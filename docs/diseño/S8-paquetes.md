@@ -49,7 +49,7 @@ Para el usuario hay una sola orden, como en pacman, que pone al día las dos cos
 
 ### El gestor: `Paq`
 
-Nombre provisional. Es una orden en `C:` y un servicio del sistema:
+El nombre está decidido (PLAN.md, S8). Es una orden en `C:` y un servicio del sistema:
 
 - `Paq Instalar <nombre>`, `Paq Quitar <nombre>`, `Paq Buscar <texto>`, `Paq Actualizar` (todo al día) y
   `Paq Volver` (deshacer la última transacción). Con alias cortos en inglés para quien venga de Linux.
@@ -94,6 +94,10 @@ Nombre provisional. Es una orden en `C:` y un servicio del sistema:
 ### Hangar en DashOS
 
 **Hangar es el catálogo y `Paq` es el motor.** Hangar no instala por su cuenta: le pide a `Paq` que lo haga.
+
+**El formato de los paquetes es el de Hangar**: manifiesto, índice firmado con ed25519, recibos y deshacer. Está en
+`docs/FORMATO_PAQUETES.md` del repositorio de Hangar (`~/Proyectos/hangar/servicio`, privado), escrito para el
+cliente del Amiga y para `Paq` a la vez. Lo que cambie para DashOS se decide allí y aquí juntos.
 
 - **El escaparate**: fichas con imágenes, búsqueda, novedades y valoraciones. Lo que Hangar ya hace.
 - **Un solo escaparate, tres mundos** (decidido por el usuario, 2026-11-10): nativos de DashOS (`Paq`), programas
