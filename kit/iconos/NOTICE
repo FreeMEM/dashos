@@ -10,3 +10,6 @@ Cambios: de cada SVG solo se guarda el trazado (el atributo `d` de su único <pa
 simbolos.lista y los emblemas de dashos.iconos. Los saca tools/iconos_material.py.
 
 La colección de DashOS (dashos.iconos) está dibujada en DashOS (MPL-2.0); sus emblemas son Material Symbols.
+
+emblemas-bc.z: los trazados de los Material Symbols que solo usan los estilos B y C de las aplicaciones, igual de
+procedencia y licencia, comprimidos con zlib por tools/iconos_material.py ("nombre trazado" por línea).

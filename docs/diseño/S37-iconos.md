@@ -44,6 +44,24 @@ Linux (rama `iconos-cajas`). Principio de S0: amigable de 2026 y nivel hacker.
   lee SVG, y el rasterizador del kit ya hace lo que hace falta. Para los temas de Linux hay un lector mínimo propio
   (`kit/src/iconos/svg.rs`).
 
+## 2b. Aplicaciones y estilos (rama `iconos-2`)
+
+- Encargo del usuario: "muchos más tipos de iconos, de todos los tipos de aplicaciones..., por lo menos tres diseños
+  de cada". `kit/iconos/aplicaciones.iconos`: 73 tipos de aplicación en 9 categorías (oficina, diseño, programación,
+  internet, multimedia, discos, sistema, seguridad, cajas), cada uno en tres estilos.
+- Los estilos: **A** tonal plano (la baldosa de siempre), **B** volumen (canto más hondo abajo, brillo arriba, sombra
+  larga, emblema con sombra) y **C** biselado (el bisel de los botones del Workbench 2: luz arriba a la izquierda,
+  sombra abajo a la derecha, esquinas casi rectas, emblema en el tono más oscuro). Cada estilo lleva su propio
+  emblema, para que sean tres dibujos y no uno con tres marcos.
+- Una forma `X@b` o `X@c` sustituye a `X` en ese estilo para todos los iconos que la usan: la carpeta B tiene volumen
+  y la C es un cajón con tirador; las hojas, igual. Lo que no tiene variante (los volúmenes dibujados enteros) sale en
+  su estilo A.
+- Se elige en Ajustes > Apariencia, fila "Estilo de iconos" (Intro pasa a la siguiente); clave `estilo` (a, b, c) de
+  `Escritorio/iconos`, el fichero del tema de iconos. De serie, A. El explorador lo lee al prepararse.
+- Tamaño: los emblemas que solo usan B y C (131, 65 KB de trazados) van comprimidos con zlib (20 KB,
+  `kit/iconos/emblemas-bc.z`) y las definiciones de B y C no se leen: las dos cosas solo al elegir B o C.
+- Hojas de comparación: `cargo run --release --example iconos_estilos -- carpeta/ [acento]`.
+
 ## 3. Temas de iconos de Linux (instalados por el usuario)
 
 - DashOS no trae ninguno: Papirus es GPL y Adwaita CC-BY-SA.
