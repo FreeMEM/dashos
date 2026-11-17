@@ -334,3 +334,6 @@ mod tests_dock;
 
 #[cfg(test)]
 mod tests_teclas;
+
+#[cfg(test)]
+mod tests_pixeles;
