@@ -15,6 +15,14 @@
 //! | 64 | el GUID de la partición de arranque (16 bytes) |
 //! | 80, 88 | el kernel del dominio Linux de x86 (`EFI/DashOS/DOMINIO.BZI`, 0 bytes si no hay) |
 //! | 96, 104 | su initramfs (`EFI/DashOS/DOMINIO.CPI`) |
+//! | 112, 120 | los ficheros de arranque de la Raspberry Pi (`EFI/DashOS/ARRANQUE.PI`, 0 bytes si no hay) |
+//! | 128 | el tamaño de la zona entera, cabecera incluida |
+//! | 136 | el CRC-32 de lo que va tras la cabecera (0: sin él; el cargador no lo pone). La Pi 5 lo pide si busca la zona
+//! |  | en su dirección fija (`memoria::VIVO_PI5`) porque el firmware no la dijo en `/chosen` |
+//!
+//! En ARM, DOMINIO.BZI y DOMINIO.CPI son la Image y el initramfs del dominio de AArch64 (e2fsck y resize2fs,
+//! `tools/dominio_ext4.py`), y ARRANQUE.PI hace que el instalador haga el plan de la Pi 5 (`tools/arranque_pi.py`).
+//! En la Pi 5 de verdad no hay UEFI: la zona entera, con esta cabecera, la carga su firmware como `initramfs`.
 //!
 //! Escrito con la especificación de UEFI 2.10: 9.1 (EFI_LOADED_IMAGE_PROTOCOL), 10.2 y 10.3 (rutas de dispositivo:
 //! el nodo de disco duro, 4/1, y el de fichero, 4/4), 13.4 y 13.5 (EFI_SIMPLE_FILE_SYSTEM_PROTOCOL, EFI_FILE_PROTOCOL).
@@ -182,12 +190,16 @@ pub(crate) fn cargar(imagen: *const c_void, bs: &ServiciosArranque, c: &mut Cons
         (Some(a), Some(c)) => (a.1, c.1),
         _ => (0, 0),
     };
+    // Los ficheros de arranque de la Raspberry Pi, si están (S32 en ARM).
+    let pi = abrir(raiz, ucs2("\\EFI\\DashOS\\ARRANQUE.PI", &mut b)).filter(|p| p.1 <= 64 << 20);
+    let tam_pi = pi.map_or(0, |p| p.1);
     let pag = |x: u64| x.div_ceil(PAGINA as u64) * PAGINA as u64;
     let (o_sistema, o_cargador) = (CABECERA as u64, CABECERA as u64 + pag(tam_sistema));
     let o_plan = o_cargador + pag(tam_cargador);
     let o_bz = o_plan + pag(tam_plan);
     let o_cpio = o_bz + pag(tam_bz);
-    let total = o_cpio + pag(tam_cpio);
+    let o_pi = o_cpio + pag(tam_cpio);
+    let total = o_pi + pag(tam_pi);
     let mut zona = 0u64;
     if (bs.reservar_paginas)(CUALQUIER_SITIO, DATOS_DEL_CARGADOR, (total / PAGINA as u64) as usize, &mut zona) != BIEN {
         let _ = writeln!(c, "DashOS: no hay memoria para el sistema en vivo ({} MB)", total >> 20);
@@ -197,7 +209,8 @@ pub(crate) fn cargar(imagen: *const c_void, bs: &ServiciosArranque, c: &mut Cons
     let bien = leer(sistema, zona + o_sistema, tam_sistema)
         && leer(cargador, zona + o_cargador, tam_cargador)
         && plan.is_none_or(|(f, t)| leer(f, zona + o_plan, t))
-        && (tam_bz == 0 || (leer(dbz.unwrap().0, zona + o_bz, tam_bz) && leer(dcpio.unwrap().0, zona + o_cpio, tam_cpio)));
+        && (tam_bz == 0 || (leer(dbz.unwrap().0, zona + o_bz, tam_bz) && leer(dcpio.unwrap().0, zona + o_cpio, tam_cpio)))
+        && pi.is_none_or(|(f, t)| leer(f, zona + o_pi, t));
     if !bien {
         let _ = writeln!(c, "DashOS: no se pudo leer el sistema en vivo del pendrive");
         return (guid, None);
@@ -217,9 +230,15 @@ pub(crate) fn cargar(imagen: *const c_void, bs: &ServiciosArranque, c: &mut Cons
     poner(88, tam_bz);
     poner(96, o_cpio);
     poner(104, tam_cpio);
+    poner(112, o_pi);
+    poner(120, tam_pi);
+    poner(128, total);
     let _ = writeln!(c, "DashOS: en vivo desde el pendrive: sistema de {} KB, cargador de {} KB{}", tam_sistema / 1024, tam_cargador / 1024, if tam_plan > 0 { ", con plan sin manos" } else { "" });
     if tam_bz > 0 {
-        let _ = writeln!(c, "DashOS: con el dominio Linux de x86: kernel de {} KB, initramfs de {} KB", tam_bz / 1024, tam_cpio / 1024);
+        let _ = writeln!(c, "DashOS: con el dominio Linux: kernel de {} KB, initramfs de {} KB", tam_bz / 1024, tam_cpio / 1024);
+    }
+    if tam_pi > 0 {
+        let _ = writeln!(c, "DashOS: con el arranque de la Raspberry Pi ({} KB)", tam_pi / 1024);
     }
     (guid, Some((zona, total)))
 }

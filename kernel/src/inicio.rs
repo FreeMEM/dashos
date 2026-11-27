@@ -93,6 +93,16 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("xhci0", programa!("xhci0"), &[("dma-xhci0", PERMISO_DMA), ("xhci0", REGISTROS)], &["ventanas"]),
     #[cfg(feature = "usb")]
     ("xhci1", programa!("xhci1"), &[("dma-xhci1", PERMISO_DMA), ("xhci1", REGISTROS)], &["ventanas"]),
+    // Con `vivo` (S32 en ARM, `docs/bitacoras/pi5-instalador.md`): el sistema en memoria que dejó el firmware, su disco
+    // (`disco-vivo`), `archivos` encima y el instalador. Sin la zona en vivo no se lanzan (les falta "vivo" o
+    // "vivo-original"). El instalador, aún sin "nvme": la Pi 5 no tiene servicio de NVMe, y el primero que nombra un canal
+    // es quien lo lee (se esperaría a sí mismo). Ve cero discos y lo dice.
+    #[cfg(feature = "vivo")]
+    ("disco-vivo", programa!("disco-vivo"), &[("vivo", DATOS)], &["disco"]),
+    #[cfg(feature = "vivo")]
+    ("archivos", programa!("archivos"), &[], &["disco", "archivos"]),
+    #[cfg(feature = "vivo")]
+    ("instalador", programa!("instalador"), &[("vivo-original", DATOS), ("hipervisor", MAQUINAS | OPCIONAL)], &["instalador"]),
 ];
 
 /// Los servicios que lanza `inicio`, en orden, con los aparatos (por nombre y tipo) y los canales (por nombre) que le
@@ -126,6 +136,10 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // se lanza (le falta "vivo") y nada cambia.
     #[cfg(feature = "virt")]
     ("disco-vivo", programa!("disco-vivo"), &[("vivo", DATOS)], &["disco"]),
+    // Y el instalador, que ve el NVMe entero por "nvme" y encoge Linux en un dominio (el permiso de máquinas). Tampoco
+    // se lanza sin sistema en vivo (le falta "vivo-original").
+    #[cfg(feature = "virt")]
+    ("instalador", programa!("instalador"), &[("vivo-original", DATOS), ("hipervisor", MAQUINAS | OPCIONAL)], &["instalador", "nvme"]),
     // Una prueba del servicio de disco (U6f), solo en `virt`: la Pi aún no tiene servicio de disco.
     #[cfg(all(feature = "virt", not(feature = "uso")))]
     ("disco", programa!("disco"), &[], &["disco"]),

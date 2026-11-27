@@ -10,3 +10,4 @@ DashOS en marcha con 4 núcleos.
 ~│   [archivos] RedoxFS abierto:
 ~│   [inicio] todo lanzado; se queda vigilando los servicios
 ~│   [sesiones] tiene el permiso de apagar
+~│   [instalador] disco nvme0

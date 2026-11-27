@@ -51,6 +51,10 @@ escritorio = ["diagnostico"]
 # registros a `xhci0` y `xhci1`. Sin `escritorio`, solo esos dos y la consola (`make pi5-usb`): cada tecla sale en
 # pantalla. Con `escritorio`, las teclas y el ratón van al compositor.
 usb = ["diagnostico"]
+# S32 en ARM, con `escritorio` (docs/bitacoras/pi5-instalador.md): en vivo desde el pendrive de la Pi 5 (`make
+# pendrive-pi5`). El sistema entero en memoria (la zona que deja el firmware por `initramfs`), servido por `disco-vivo` y
+# abierto por `archivos`, y el instalador. Sin la zona, nada de eso se lanza.
+vivo = ["escritorio"]
 # Con `virt`: cuatro programas que ocupan los cuatro núcleos mientras suena el sonido (S19, A6; `make sonido-carga`).
 carga = []
 # Con `virt`: audio.device nativo en lugar de los dos tonos (S19, fase 2; `make sonido-paula`).

@@ -118,6 +118,36 @@ pub fn vivo() -> Option<(u64, u64)> {
     (v.1 >= 4096).then_some(v)
 }
 
+/// S32, la Pi 5: dónde pide `config.txt` del pendrive en vivo que el firmware deje la zona (`initramfs vivo.img
+/// 0x10000000`): a 256 MB, lejos del kernel (en 0x80000, unos pocos MB con su BSS y sus pilas).
+#[cfg(feature = "pi5")]
+pub const VIVO_PI5: u64 = 0x1000_0000;
+
+/// La zona en vivo en `fisica`, si la hay entera: su tamaño. Ver `Paginas::iniciar`.
+#[cfg(feature = "pi5")]
+fn vivo_fijo(fisica: u64) -> Option<u64> {
+    let base = crate::mmu::virt(fisica as usize) as *const u8;
+    let u = |o: usize| unsafe { core::ptr::read_unaligned(base.add(o) as *const u64) };
+    let marca = unsafe { core::slice::from_raw_parts(base, 8) };
+    if marca != b"DashVivo" {
+        return None;
+    }
+    let (tam, crc) = (u(128), u(136));
+    if !(8192..=(1 << 30)).contains(&tam) || crc == 0 || crc > u32::MAX as u64 {
+        return None;
+    }
+    // CRC-32 (el de zlib), bit a bit: solo pasa una vez y en este caso.
+    let datos = unsafe { core::slice::from_raw_parts(base.add(4096), tam as usize - 4096) };
+    let mut c = !0u32;
+    for &b in datos {
+        c ^= b as u32;
+        for _ in 0..8 {
+            c = if c & 1 != 0 { (c >> 1) ^ 0xEDB8_8320 } else { c >> 1 };
+        }
+    }
+    (!c == crc as u32).then_some(tam)
+}
+
 /// Copia `destino.len()` bytes de la zona en vivo desde `desde`. Falso si se sale de ella. La zona está apartada del
 /// reparto (nadie más la escribe) y dentro del mapa lineal (`iniciar` lo comprueba).
 pub fn vivo_leer(desde: u64, destino: &mut [u8]) -> bool {
@@ -253,6 +283,17 @@ impl Paginas {
                     self.marcar_tramo(a, b - a, true);
                     self.vivo = (a, b - a);
                 }
+            }
+        }
+        // La Pi 5, si el firmware no lo dijo en `/chosen` (no está documentado que lo haga para un kernel que no es Linux):
+        // la zona en la dirección fija de `initramfs` en config.txt (`tools/pendrive_pi5.py`), si tiene su cabecera, su
+        // tamaño (byte 128) y su CRC-32 (byte 136, de lo que va tras la cabecera) cuadran. Así no vale una zona vieja que
+        // quedara en la RAM de un arranque anterior.
+        #[cfg(feature = "pi5")]
+        if self.vivo.1 == 0 {
+            if let Some(tam) = vivo_fijo(VIVO_PI5) {
+                self.marcar_tramo(VIVO_PI5, tam, true);
+                self.vivo = (VIVO_PI5, tam);
             }
         }
         d.cada_nodo(|n| {

@@ -1,0 +1,14 @@
+# S32 en ARM (docs/bitacoras/pi5-instalador.md): `make -C kernel prueba-instalar-arm` (tools/prueba_instalador_arm.py).
+# DashOS arranca en vivo con un disco de Raspberry Pi OS en el NVMe y un plan sin manos ("pedido encoger 2"): el
+# instalador hace el plan de la Pi 5 (ARRANQUE.PI), encoge la ext4 en el dominio Linux de ARM (e2fsck y resize2fs, con
+# solo esa partición prestada) y escribe el MBR y autoboot.txt. Lo de dentro del disco lo mira el guion desde el PC.
+~DashOS: en vivo desde el pendrive: sistema de
+~DashOS: con el dominio Linux: kernel de
+~DashOS: con el arranque de la Raspberry Pi
+DashOS en marcha con 4 núcleos.
+~vivo: arrancado en vivo; el sistema (
+~[instalador] en vivo:
+~[instalador] disco nvme0
+~[instalador] plan sin manos en el pendrive
+~[instalador] dominio: fin encoger 0
+~[instalador] SIN MANOS: instalado

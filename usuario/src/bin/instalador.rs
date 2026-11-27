@@ -7,7 +7,12 @@
 //! Lo que pone este servicio (`aplicar::Entorno`): el sistema y el cargador (los que leyó el cargador del pendrive),
 //! crecer el DashFS (el crate `dashfs`), las variables de arranque de la NVRAM (llamada 64, con su permiso) y el
 //! registro, que va a la consola, a quien pregunta y, al acabar, a `Estado:Registros/instalacion` del disco nuevo.
-//! Encoger Windows necesita el dominio Linux de x86, que aún no existe: se dice así y no se toca nada.
+//! Encoger Windows (ntfsresize) o Linux (e2fsck y resize2fs) se hace en un dominio Linux, con solo esa partición
+//! prestada: el de x86 (`dominio_x86.rs`) o el de ARM (`dominio_arm.rs`), el que traiga el pendrive.
+//!
+//! S32 en ARM (`docs/bitacoras/pi5-instalador.md`): si el pendrive trae los ficheros de arranque de la Raspberry Pi
+//! (`ARRANQUE.PI`, trozo 112 de la zona en vivo), el plan es el de la Pi 5 (`plan::Maquina::Pi5`): MBR, una FAT de
+//! arranque propia y `autoboot.txt`; por omisión sigue arrancando el sistema que había, salvo "defecto dashos".
 //!
 //! Sin manos (para el banco de pruebas): si el pendrive trae `EFI/DashOS/SINMANOS.TXT`, es un plan; se comprueba
 //! contra el disco que nombra (que no haya cambiado desde que se hizo: su huella) y se aplica, sin preguntar. Es el
@@ -16,7 +21,7 @@
 //! El canal "instalador": un mensaje (orden u32, largo u32) con dos llaves, la de la respuesta y una memoria de hasta
 //! 64 KB con el texto de entrada (de `largo` bytes); el servicio deja el de salida en esa memoria y contesta (estado
 //! i32, largo u32). Órdenes: 1 ver (los discos y lo que tienen), 2 plan (entrada: "disco <nombre>" y "pedido hueco |
-//! disco-entero | reinstalar | encoger <n>"), 3 instalar (entrada: el plan), 4 registro (lo hecho hasta ahora).
+//! disco-entero | reinstalar | encoger <n>", y en la Pi, si se quiere, "defecto dashos"), 3 instalar (entrada: el plan), 4 registro (lo hecho hasta ahora).
 //! Instalar solo vale con el plan que un administrador confirmó (S6b): quien pide arma la tanda "instalar <número>"
 //! (el CRC-32 del texto del plan), `guardian` pide la contraseña, y `sesiones` lo dice aquí por su llave sin marca
 //! (orden 5); vale una vez y cinco minutos.
@@ -38,15 +43,26 @@ mod instalador;
 use instalador::{aplicar, disco::Disco, nvram, plan};
 
 /// El dominio Linux de x86 (la pieza común, `usuario/src/dominio_x86.rs`).
+#[cfg(target_arch = "x86_64")]
 #[path = "../dominio_x86.rs"]
 #[allow(dead_code)]
-mod dominio_x86;
+mod dominio;
+/// El de ARM (`usuario/src/dominio_arm.rs`), con la misma interfaz.
+#[cfg(target_arch = "aarch64")]
+#[path = "../dominio_arm.rs"]
+#[allow(dead_code)]
+mod dominio;
 
-/// La RAM del dominio de ntfsresize (medido en `docs/bitacoras/x86-dominio.md`).
+/// La RAM del dominio (la de ntfsresize, medida en `docs/bitacoras/x86-dominio.md`; e2fsck y resize2fs, en
+/// `docs/bitacoras/pi5-instalador.md`).
 const RAM_DOMINIO_MB: u64 = 128;
-/// Su línea de órdenes, sin la frecuencia del TSC ni la orden (las pone `linea_dominio`).
-/// (La misma que `LINEA` de `tools/dominio_x86.py`, donde está el porqué de cada parte.)
+/// Su línea de órdenes, sin la orden (la pone `linea_dominio`). En x86, la misma que `LINEA` de `tools/dominio_x86.py`
+/// (donde está el porqué de cada parte), sin la frecuencia del TSC; en ARM, la de `tools/dominio_ext4.py`: el aparato
+/// virtio-mmio y la consola PL011 los dice el árbol que da `caja_vmm`.
+#[cfg(target_arch = "x86_64")]
 const LINEA_DOMINIO: &str = "earlyprintk=serial,0x3f8,115200,keep tsc=reliable printk.devkmsg=on virtio_mmio.device=4K@0xd0000000:5";
+#[cfg(target_arch = "aarch64")]
+const LINEA_DOMINIO: &str = "earlycon=pl011,0x09000000 console=ttyAMA0 printk.devkmsg=on panic=-1";
 use dashos::println;
 
 dashos::programa!(principal);
@@ -213,9 +229,12 @@ struct Vivo {
     cargador: &'static [u8],
     plan: &'static [u8],
     arranque: [u8; 16],
-    /// El dominio Linux de x86 con ntfsresize (vacíos si el pendrive no lo trae).
+    /// El dominio Linux de esta arquitectura, con ntfsresize (x86) o con e2fsck y resize2fs (ARM): su kernel y su
+    /// initramfs (vacíos si el pendrive no lo trae).
     dominio_bz: &'static [u8],
     dominio_initrd: &'static [u8],
+    /// S32 en ARM: los ficheros de arranque de DashOS en la Raspberry Pi (`ARRANQUE.PI`; vacío si no es la Pi).
+    arranque_pi: &'static [u8],
 }
 
 fn vivo(llave: u32) -> Option<Vivo> {
@@ -231,7 +250,7 @@ fn vivo(llave: u32) -> Option<Vivo> {
     let trozo = |o: usize| zona.get(u(o)..u(o).checked_add(u(o + 8))?);
     let mut arranque = [0u8; 16];
     arranque.copy_from_slice(&zona[64..80]);
-    Some(Vivo { sistema: trozo(16)?, cargador: trozo(32)?, plan: trozo(48).unwrap_or(&[]), arranque, dominio_bz: trozo(80).unwrap_or(&[]), dominio_initrd: trozo(96).unwrap_or(&[]) })
+    Some(Vivo { sistema: trozo(16)?, cargador: trozo(32)?, plan: trozo(48).unwrap_or(&[]), arranque, dominio_bz: trozo(80).unwrap_or(&[]), dominio_initrd: trozo(96).unwrap_or(&[]), arranque_pi: trozo(112).unwrap_or(&[]) })
 }
 
 /// El entorno de `aplicar` en DashOS.
@@ -282,21 +301,30 @@ impl Prestada {
     }
 }
 
-/// La línea de órdenes del dominio (`tools/dominio_x86.py`, `docs/bitacoras/x86-dominio.md`) con la frecuencia del TSC
-/// (no hay PIT ni HPET con que medirla) y la orden de ntfsresize.
-fn linea_dominio(orden: &str) -> String {
-    format!("{} tsc_early_khz={} dashos.ntfs={}", LINEA_DOMINIO, dashos::frecuencia() / 1000, orden)
+/// La línea de órdenes del dominio con la orden para su /init (`clave`: "dashos.ntfs" o "dashos.ext4"). En x86, con la
+/// frecuencia del TSC (no hay PIT ni HPET con que medirla; `docs/bitacoras/x86-dominio.md`).
+fn linea_dominio(clave: &str, orden: &str) -> String {
+    #[cfg(target_arch = "x86_64")]
+    return format!("{} tsc_early_khz={} {}={}", LINEA_DOMINIO, dashos::frecuencia() / 1000, clave, orden);
+    // En ARM, la hora (segundos desde 1970), si DashOS la sabe: el dominio no tiene reloj, y e2fsck apunta la de su
+    // comprobación, que resize2fs compara con la del último montaje (`tools/dominio_ext4.py`, `LINEA`). Sin ella, el
+    // /init pone la más reciente del superbloque más 1 s.
+    #[cfg(not(target_arch = "x86_64"))]
+    return match dashos::hora_ns() / 1_000_000_000 {
+        0 => format!("{} {}={}", LINEA_DOMINIO, clave, orden),
+        h => format!("{} dashos.hora={} {}={}", LINEA_DOMINIO, h, clave, orden),
+    };
 }
 
-/// Corre el dominio con `orden`; cada línea suya, al registro. Devuelve el código de salida de su último paso.
-fn en_el_dominio(e: &mut Entorno, orden: &str, desde: u64, hasta: u64) -> Result<(String, i64), String> {
+/// Corre el dominio con `clave`=`orden`; cada línea suya, al registro. Devuelve el código de salida de su último paso.
+fn en_el_dominio(e: &mut Entorno, clave: &str, orden: &str, desde: u64, hasta: u64) -> Result<(String, i64), String> {
     let Some(permiso) = e.hipervisor else { return Err(String::from("sin el permiso de máquinas virtuales")) };
     if e.vivo.dominio_bz.is_empty() {
-        return Err(String::from("este pendrive no trae el dominio Linux de x86 (ntfsresize): no se puede encoger"));
+        return Err(String::from("este pendrive no trae el dominio Linux (DOMINIO.BZI y DOMINIO.CPI): no se puede encoger"));
     }
     let (canal, cual, numero, sectores, tam) = e.disco;
     let p = Prestada { d: DiscoCanal { canal, cual, numero, sectores, tam }, desde, hasta };
-    let mut dom = dominio_x86::Dominio::nuevo(permiso, RAM_DOMINIO_MB, e.vivo.dominio_bz, e.vivo.dominio_initrd, &linea_dominio(orden), alloc::boxed::Box::new(p))?;
+    let mut dom = dominio::Dominio::nuevo(permiso, RAM_DOMINIO_MB, e.vivo.dominio_bz, e.vivo.dominio_initrd, &linea_dominio(clave, orden), alloc::boxed::Box::new(p))?;
     let t0 = dashos::ahora_us();
     let mut texto = String::new();
     let fin = dom.correr(600_000_000, &mut |l| {
@@ -353,18 +381,34 @@ impl aplicar::Entorno for Entorno<'_> {
     fn encoger(&mut self, d: &mut dyn Disco, desde: u64, hasta: u64, nuevo_hasta: u64) -> Result<(), String> {
         let _ = d;
         // 1. ntfsresize --info: que el NTFS se deje (ni hibernado, ni sucio, ni con su registro sin vaciar).
-        let (paso, c) = en_el_dominio(self, "info", desde, hasta)?;
+        let (paso, c) = en_el_dominio(self, "dashos.ntfs", "info", desde, hasta)?;
         if paso != "info" || c != 0 {
             return Err(String::from("ntfsresize no deja encoger este Windows (lo dice arriba): no se ha tocado nada"));
         }
         // 2. Encoger (el dominio hace antes la prueba en seco y solo sigue si sale bien).
         let bytes = (nuevo_hasta - desde) * self.disco.4 as u64;
-        let (paso, c) = en_el_dominio(self, &format!("encoger:{}", bytes), desde, hasta)?;
+        let (paso, c) = en_el_dominio(self, "dashos.ntfs", &format!("encoger:{}", bytes), desde, hasta)?;
         match (paso.as_str(), c) {
             ("encoger", 0) => Ok(()),
             ("prueba", _) => Err(String::from("la prueba en seco de ntfsresize no salió: no se ha tocado nada")),
             _ => Err(format!("ntfsresize no acabó bien ({} {}): Windows puede necesitar una comprobación de disco", paso, c)),
         }
+    }
+    fn encoger_ext4(&mut self, d: &mut dyn Disco, desde: u64, hasta: u64, nuevo_hasta: u64) -> Result<(), String> {
+        let _ = d;
+        // El dominio: e2fsck -f -n (no escribe); si sale limpio, e2fsck -f -p y resize2fs al tamaño nuevo
+        // (`caja-linux/dominios/ext4_dominio.c`). `aplicar` relee después el superbloque.
+        let bytes = (nuevo_hasta - desde) * self.disco.4 as u64;
+        let (paso, c) = en_el_dominio(self, "dashos.ext4", &format!("encoger:{}", bytes), desde, hasta)?;
+        match (paso.as_str(), c) {
+            ("encoger", 0) => Ok(()),
+            ("prueba", _) => Err(String::from("e2fsck ve problemas en este Linux (lo dice arriba): no se ha tocado nada. Arranca Linux y deja que lo compruebe")),
+            ("repaso", _) => Err(format!("e2fsck no pudo dejar limpio este Linux ({}): no se ha encogido. Arranca Linux y deja que lo compruebe", c)),
+            _ => Err(format!("resize2fs no acabó bien ({} {}): Linux puede necesitar una comprobación de disco", paso, c)),
+        }
+    }
+    fn arranque_pi(&mut self) -> Vec<(String, Vec<u8>)> {
+        ficheros_pi(self.vivo.arranque_pi)
     }
     fn nvram(&mut self, numero: u32, desde: u64, hasta: u64, guid: &[u8; 16]) -> Result<u16, String> {
         let Some(p) = self.variables else { return Err(String::from("no hay permiso de variables (¿sin servicios de ejecución de UEFI?)")) };
@@ -420,6 +464,27 @@ impl aplicar::Entorno for Entorno<'_> {
         let _ = dashos::azar(&mut b);
         u64::from_le_bytes(b)
     }
+}
+
+/// Los ficheros de `ARRANQUE.PI`: "DashOS-arranque-pi 1\n" y, por cada uno, "fichero <nombre> <largo>\n" y sus bytes
+/// (`tools/arranque_pi.py`). Nombres de la raíz de la FAT (sin "/"). Si algo no cuadra, ninguno (y no se instala).
+fn ficheros_pi(z: &[u8]) -> Vec<(String, Vec<u8>)> {
+    let mut v = Vec::new();
+    let Some(mut r) = z.strip_prefix(b"DashOS-arranque-pi 1\n".as_slice()) else { return v };
+    while !r.is_empty() {
+        let Some(fin) = r.iter().position(|&c| c == b'\n') else { return Vec::new() };
+        let linea = core::str::from_utf8(&r[..fin]).unwrap_or("");
+        let mut p = linea.split(' ');
+        let (Some("fichero"), Some(nombre), Some(largo), None) = (p.next(), p.next(), p.next(), p.next()) else { return Vec::new() };
+        let Ok(largo) = largo.parse::<usize>() else { return Vec::new() };
+        r = &r[fin + 1..];
+        if nombre.is_empty() || nombre.contains('/') || largo > r.len() {
+            return Vec::new();
+        }
+        v.push((String::from(nombre), Vec::from(&r[..largo])));
+        r = &r[largo..];
+    }
+    v
 }
 
 /// Los discos del PC: el NVMe (uno) y los del AHCI (hasta 8).
@@ -485,9 +550,12 @@ fn texto_ver(lista: &mut [(String, DiscoCanal)], arranque: &[u8; 16]) -> String 
 }
 
 /// Hace el plan de `pedido` ("disco <nombre>" y "pedido <...>").
-fn hacer_plan(lista: &mut [(String, DiscoCanal)], arranque: &[u8; 16], pedido: &str, azar: &mut dyn FnMut() -> u64) -> Result<String, String> {
+/// En la Raspberry Pi (`pi`: el pendrive trae su arranque), el plan es el de la Pi 5; "defecto dashos" hace que
+/// arranque DashOS por omisión (si no, el sistema que había).
+fn hacer_plan(lista: &mut [(String, DiscoCanal)], arranque: &[u8; 16], pi: bool, pedido: &str, azar: &mut dyn FnMut() -> u64) -> Result<String, String> {
     let mut disco = None;
     let mut que = None;
+    let mut defecto = plan::Defecto::Otro;
     for l in pedido.lines() {
         let mut p = l.split_ascii_whitespace();
         match (p.next(), p.next(), p.next()) {
@@ -496,6 +564,8 @@ fn hacer_plan(lista: &mut [(String, DiscoCanal)], arranque: &[u8; 16], pedido: &
             (Some("pedido"), Some("disco-entero"), None) => que = Some(plan::Pedido::DiscoEntero),
             (Some("pedido"), Some("reinstalar"), None) => que = Some(plan::Pedido::Reinstalar),
             (Some("pedido"), Some("encoger"), Some(n)) => que = Some(plan::Pedido::Encoger(n.parse().map_err(|_| "partición que no vale")?, 0)),
+            (Some("defecto"), Some("dashos"), None) => defecto = plan::Defecto::DashOS,
+            (Some("defecto"), Some("otro"), None) => defecto = plan::Defecto::Otro,
             (None, _, _) => {}
             _ => return Err(format!("no se entiende: {}", l)),
         }
@@ -512,7 +582,8 @@ fn hacer_plan(lista: &mut [(String, DiscoCanal)], arranque: &[u8; 16], pedido: &
         g[8] = (g[8] & 0x3F) | 0x80;
         g
     };
-    let p = plan::calcular(&v, que, &mut guid)?;
+    let maquina = if pi { plan::Maquina::Pi5 } else { plan::Maquina::Pc };
+    let p = plan::calcular_con(&v, que, plan::Opciones { maquina, defecto }, &mut guid)?;
     Ok(plan::texto(&p, &v))
 }
 
@@ -575,7 +646,7 @@ fn principal() -> u64 {
         // Un pedido en vez de un plan (las pruebas hostiles del banco): se hace el plan aquí y se aplica.
         let mut r = Ok(());
         if !texto.contains("dashos-plan") {
-            match hacer_plan(&mut lista, &vivo.arranque, &texto, &mut azar) {
+            match hacer_plan(&mut lista, &vivo.arranque, !vivo.arranque_pi.is_empty(), &texto, &mut azar) {
                 Ok(p) => {
                     for l in p.lines() {
                         println!("  [instalador] {}", l);
@@ -632,7 +703,7 @@ fn principal() -> u64 {
             let entrada = String::from(core::str::from_utf8(entrada).unwrap_or(""));
             let r = match orden {
                 VER => Ok(texto_ver(&mut lista, &vivo.arranque)),
-                PLAN => hacer_plan(&mut lista, &vivo.arranque, &entrada, &mut azar),
+                PLAN => hacer_plan(&mut lista, &vivo.arranque, !vivo.arranque_pi.is_empty(), &entrada, &mut azar),
                 INSTALAR => {
                     let n = instalador::disco::crc32(0, entrada.as_bytes());
                     let vale = autorizado.take().is_some_and(|(a, t)| a == n && dashos::ahora_us() - t < 300_000_000);

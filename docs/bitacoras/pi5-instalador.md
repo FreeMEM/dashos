@@ -188,3 +188,187 @@ plan para una ext4 de `mkfs.ext4` y la dejó con los bloques esperados.
 **Falta** (fuera de este encargo): `encoger_ext4` y `arranque_pi` en el servicio `instalador` (resize2fs en el dominio
 Linux de ARM y de x86), que el servicio y la orden `Instalar` pidan con `Maquina::Pi5` en la Pi y dejen elegir el por
 omisión, y probarlo en la Pi 5 de verdad (que su firmware lea así `autoboot.txt` y el tryboot, nada de eso visto aún).
+
+### 2026-11-27: el dominio Linux de ARM para encoger ext4
+
+Papel: implementa (sala limpia: ni el código de e2fsprogs ni el de Linux; sí sus páginas man, los Kconfig y
+`Documentation/`). Lado invitado; el monitor de DashOS va aparte. Gemelo en ARM del de x86 para NTFS
+(`docs/bitacoras/x86-dominio.md`).
+
+**Hecho**
+
+- `caja-linux/dominios/ext4_dominio.c`: el `/init`, en C sin biblioteca, solo aarch64 (`svc #0`; `clone(SIGCHLD)`,
+  `mkdirat`, `dup3`, `pipe2`, `openat`). Monta devtmpfs y proc, todo lo que dice va a `/dev/kmsg` como
+  `dominio: <línea>`, y la orden viene de `/proc/cmdline`:
+  - `dashos.ext4=info`: `e2fsck -f -n /dev/vda`. Fin `info <código>`.
+  - `dashos.ext4=encoger:<bytes>`: paso `prueba` (`e2fsck -f -n`; si no da 0, para), paso `repaso` (`e2fsck -f -p`;
+    vale 0 o 1) y paso `encoger` (`resize2fs /dev/vda <K>K`, K = bytes / 1024). Nunca `-f` en resize2fs ni `-y` en
+    e2fsck. Bytes que no son múltiplo de 1024, cero o no son un número: `fin orden 2`.
+  - Al final `dominio: memoria hijo_max_kb=... total_kb=... libre_kb=...` y `dominio: fin <paso> <código>`, sync y
+    `reboot(RB_POWER_OFF)`: PSCI SYSTEM_OFF (QEMU sale solo).
+  - El reloj (ver abajo): `dashos.hora=` si viene, y nunca por detrás de la hora más reciente del superbloque.
+- `caja-linux/dominios/arm64_ext4.config`: tinyconfig + este fichero (no lleva `comun.config`).
+- `tools/dominio_ext4.py`: `preparar`, `qemu`, `ver`, `minimo`. Todo lo bajado y compilado, en
+  `~/.cache/dashos-dominio-ext4/` (`$DASHOS_DOMINIO_EXT4`): `Image`, `initramfs.cpio`, y en `obj/` lo demás. Cada
+  arranque de QEMU va con `flock /run/user/1000/dash-emu-red.lock`.
+
+**La línea del kernel**
+
+```
+earlycon console=ttyAMA0 printk.devkmsg=on dashos.hora=<segundos desde 1970> dashos.ext4=<orden>
+```
+
+- `earlycon`: la consola temprana, sondeada, en la UART que nombra `/chosen/stdout-path` del árbol (la PL011). Sale
+  desde el primer momento.
+- `console=ttyAMA0`: luego la del controlador PL011 (la misma UART), hasta el apagado.
+- `printk.devkmsg=on`: sin esto, lo que el `/init` escribe en `/dev/kmsg` se recorta a 10 líneas cada 5 s.
+- `dashos.hora=`: la hora para lo que e2fsck y resize2fs apuntan en el superbloque. Opcional (ver el reloj).
+- `dashos.ext4=`: la orden.
+- El aparato virtio-mmio y la PL011 no van en la línea: los describe el árbol de dispositivos del VMM. Sin `quiet`:
+  con él se callarían también las líneas del `/init` (nivel 5).
+
+**El reloj**
+
+El dominio no tiene reloj de tiempo real: sin más, empieza en 1970. e2fsck apunta la hora de la comprobación con la
+del reloj, y resize2fs se niega ("Please run 'e2fsck -f /dev/vda' first", código 1) si la última comprobación es
+anterior al último montaje. Visto en QEMU: un volumen montado alguna vez (la hora de montaje puesta con `debugfs`) y
+el reloj en 1970 daba `fin encoger 1`, sin romper nada. Por eso el `/init`, tras poner `dashos.hora`, lee el
+superbloque (`s_mtime`, `s_wtime` y `s_lastcheck`, con la firma 0xEF53; `Documentation/filesystems/ext4/super.rst`) y,
+si el reloj no va por delante, lo pone en la más reciente más 1 s, y lo dice ("reloj adelantado a la hora del
+superbloque más 1 s: <n>"). No usa los 8 bits altos de esas horas (solo cuentan después de 2106). Así vale sin hora,
+y también si la de DashOS va atrasada (la Pi 5 sin pila en el RTC).
+
+**Opciones del kernel que importan**
+
+- Sin el controlador de ext4. e2fsck y resize2fs trabajan sobre `/dev/vda` desde el espacio de usuario y el kernel
+  nunca monta el volumen: no le hace falta, y así no lee nada de un sistema de archivos ajeno. Con `EXT4_FS` y
+  `EXT4_USE_FOR_EXT2` la Image pasa de 3.180.552 a 3.641.352 bytes (+450 KB). Si se quiere, son dos líneas.
+- Sin PCI, sin red (`NET=n`), sin módulos. `NR_CPUS=2` (en arm64 no baja de 2; SMP va siempre).
+- GICv2 y v3, temporizador genérico, PSCI, AMBA, PL011 con consola y `SERIAL_EARLYCON`. `TTY` sí (la consola de la
+  PL011 lo pide), sin VT ni pseudoterminales.
+- Ningún lector de tablas de particiones (`PARTITION_ADVANCED` sin MSDOS ni EFI): la partición llega entera.
+- `RANDOMIZE_BASE=n`, `HZ_100`, `NO_HZ_IDLE`. `CPU_MITIGATIONS` no se puede quitar en arm64 (no tiene opción).
+- Initramfs sin comprimir. La Image de arm64 va sin comprimir (`Image`); con `gzip -9` serían 1.153.926 bytes.
+
+**e2fsprogs**
+
+- 1.47.4, la última estable en kernel.org (`.../people/tytso/e2fsprogs/v1.47.4/e2fsprogs-1.47.4.tar.xz`). SHA-256
+  `fd5bf388cbdbe006a3d3b318d983b2948382440acc85a87f1e7d108653e8db0b`, la del `sha256sums.asc` de esa carpeta, con firma
+  buena de "Kernel.org checksum autosigner" (llave `B886 8C80 BA62 A1FF FAF5 FDA9 632D 3A06 589D A6B1`, por WKD).
+- Con la toolchain de Bootlin `aarch64--musl--stable-2026.08-1` (gcc 15.3, musl), `LDFLAGS=-static`, `-Os`,
+  `--disable-nls --disable-fuse2fs --disable-debugfs --disable-imager --disable-defrag --disable-uuidd
+  --disable-backtrace --disable-tdb --without-libarchive --enable-libuuid --enable-libblkid --enable-year2038`. Solo
+  `e2fsck` y `resize2fs`, con strip. Son binarios GPL que solo corren dentro del dominio; nada suyo va a git.
+
+**Tamaños**
+
+| | bytes |
+|---|---|
+| Image (sin comprimir) | 3.180.552 |
+| initramfs.cpio (sin comprimir) | 1.063.780 |
+| `/init` | 8.840 |
+| e2fsck | 657.680 |
+| resize2fs | 396.424 |
+
+**Las pruebas** (`tools/dominio_ext4.py qemu`)
+
+QEMU 11.1.3, `qemu-system-aarch64 -M virt,gic-version=2 -cpu cortex-a72 -accel tcg -smp 1`, `-nodefaults`,
+`-global virtio-mmio.force-legacy=false`, `virtio-blk-device` con la imagen en crudo. Disco: un ext4 de 2 GB disperso
+hecho con `mkfs.ext4 -d` (unos 310 MB en 5 ficheros grandes y 200 pequeños), con la hora de montaje puesta a la del PC
+y 5 montajes (`debugfs -w -R "ssv mtime now"`), como uno que se ha usado. Cada prueba parte de una copia.
+
+- **info**: `fin info 0`; "218/131072 files, 106107/524288 blocks".
+- **encoger a 1 GB** (`encoger:1073741824`): `fin encoger 0`, "now 262144 (4k) blocks long". En el PC, `e2fsck -f -n`
+  da 0 y `dumpe2fs -h` 262.144 bloques de 4 KB, "clean". Un `info` después: `fin info 0`.
+- **Por debajo de lo usado** (207 MB con 414 MB usados): resize2fs se niega ("New size smaller than minimum
+  (172698)"), `fin encoger 1`. En el PC sigue de 524.288 bloques, "clean", `e2fsck -f -n` da 0. Los dos e2fsck de
+  antes sí han pasado (el `-p` no cambia nada en un volumen limpio).
+- **Orden mala** (`encoger:1073742336`): `fin orden 2`, sin tocar el disco.
+- **Diario por recuperar** (`debugfs -w -R "feature needs_recovery"`, sin montar): `info` da `fin info 0` con
+  "Warning: skipping journal recovery because doing a read-only filesystem check". `encoger` pasa la prueba, el
+  repaso recupera el diario ("recovering journal") y encoge: `fin encoger 0`; en el PC, limpio y sin
+  `needs_recovery`. Ojo: aquí el diario está vacío (solo la marca). Con transacciones de verdad sin aplicar, `e2fsck
+  -n` no las aplica y puede ver diferencias y dar 4: pararía en `fin prueba 4` sin escribir. No probado.
+- **No limpio** (`ssv state 0`): `e2fsck -f -n` da 0 (con `-f` lo mira entero y no encuentra nada), y `encoger` va
+  bien; el repaso lo deja "clean".
+- **Sin `dashos.hora`**: el `/init` adelanta el reloj a la del superbloque y `info` y `encoger` dan 0. Antes de ese
+  arreglo, `fin encoger 1` ("Please run 'e2fsck -f /dev/vda' first").
+
+Tiempos, medianas de 3, en TCG (este PC, sin KVM). "Fuera" cuenta desde el primer byte de QEMU; "reloj" es la marca
+del kernel en la línea `fin`:
+
+| | info, fuera | info, reloj | encoger 2→1 GB, fuera | encoger, reloj |
+|---|---|---|---|---|
+| 128 MB | 0,30 s | 0,26 s | 1,00 s | 0,97 s |
+| 96 MB | 0,27 s | 0,24 s | 1,05 s | 1,01 s |
+| 64 MB | 0,32 s | 0,28 s | 1,12 s | 1,08 s |
+
+Memoria:
+
+- Con 128, 96 y 64 MB, todo bien (3 de 3). El dominio ve 124.112, 91.408 y 58.800 KB.
+- e2fsck llega a 668 KB; resize2fs, a 2.564 KB; e2fsck recuperando el diario, a 8.732 KB.
+- **Mínimo en QEMU, sobre 2 GB: 11 MB para info y 13 MB para encoger** (`tools/dominio_ext4.py minimo`,
+  un arranque por paso de la búsqueda).
+- La memoria de e2fsck y resize2fs crece con el volumen (mapas de bits de bloques e inodos) y con lo lleno que esté.
+  No está medido con volúmenes grandes ni llenos.
+
+**Para el monitor**
+
+- Buscar `dominio: fin <paso> <código>` en la PL011. Pasos: `info`, `prueba`, `repaso`, `encoger`, `orden`. Solo
+  `fin encoger 0` quiere decir encogido; después DashOS encoge la partición a `<bytes>` (resize2fs deja el volumen en
+  exactamente K KB).
+- Tras la línea `fin`, el kernel pide SYSTEM_OFF por PSCI (HVC o SMC, según el árbol: en QEMU virt, HVC).
+- El VMM da en el árbol: memoria, CPU con `enable-method = "psci"`, el nodo `psci`, el GIC, el temporizador, la PL011
+  con `/chosen/stdout-path` y un nodo `virtio,mmio` con su IRQ; más `linux,initrd-start/end` y `bootargs`.
+
+**No probado**
+
+- En la Pi 5 y con el VMM de DashOS (solo QEMU virt, TCG, cortex-a72).
+- Un ext4 de verdad de Raspberry Pi OS (con sus características y su tamaño), volúmenes grandes o llenos, ext2 y ext3
+  (mismo e2fsck; no se ha hecho una imagen de cada uno).
+- Un diario con transacciones sin aplicar (arriba) y un volumen con errores de verdad (`e2fsck -n` daría 4 y pararía
+  en `prueba`).
+- Un corte a medias de resize2fs.
+
+### 2026-11-27 noche: el servicio instalador en ARM y el pendrive en vivo de la Pi 5
+
+Papel: implementa. Solo con la biblioteca, la bitácora y las pruebas (nada de Linux ni de e2fsprogs leído).
+
+**El instalador en ARM** (`usuario/src/bin/instalador.rs`):
+
+- El dominio, según la arquitectura: `dominio_x86.rs` (x86) o `dominio_arm.rs` (ARM, nuevo), con la misma interfaz
+  (`nuevo`, `correr`). `dominio_arm.rs` es la máquina de `caja-linux` en pequeño: una vCPU, el GIC v2, PSCI, la PL011
+  (cada línea, al registro) y un virtio-blk con solo la partición prestada (`Prestada`, la misma de x86). Acaba con
+  "dominio: fin ...", con un apagado por PSCI sin esa línea (error) o con el plazo.
+- `encoger_ext4`: `dashos.ext4=encoger:<bytes>` al dominio; solo "fin encoger 0" vale. "prueba" o "repaso" dicen en
+  llano que arranque Linux y deje que se compruebe; lo demás, que Linux puede necesitar una comprobación. En ARM, la
+  línea lleva `dashos.hora` si DashOS sabe la hora.
+- `arranque_pi`: los ficheros de `ARRANQUE.PI` (trozo 112 de la zona en vivo; `tools/arranque_pi.py`: "DashOS-arranque-pi
+  1" y "fichero <nombre> <largo>" + bytes). Si el pendrive lo trae, el plan es el de la Pi 5 (`Maquina::Pi5`); el
+  pedido admite "defecto dashos" (la orden: `Instalar nvme0 encoger 2 dashos-primero`).
+- La zona en vivo (`uefi/src/x86_64/vivo.rs`): ARRANQUE.PI en 112/120, el tamaño total en 128 y un CRC-32 en 136 (el
+  cargador UEFI no lo pone). En ARM, DOMINIO.BZI y DOMINIO.CPI son la Image y el initramfs de `tools/dominio_ext4.py`.
+- `inicio` (virt) lanza el instalador en vivo, con "vivo-original", el permiso de máquinas y el NVMe por "nvme".
+- Prueba: `make -C kernel prueba-instalar-arm` (`tools/prueba_instalador_arm.py`): un disco de Raspberry Pi OS hecho
+  con sfdisk, mkfs.fat y mkfs.ext4 (10 GiB disperso, firma 0x2a5f1e70, p1 FAT32 de 512 MiB, p2 ext4 hasta el final
+  con un fichero de 32 MiB al azar), el plan sin manos "pedido encoger 2" y, después, desde el PC: la firma y p1 iguales,
+  p2 desde el mismo sitio y más pequeña, su ext4 limpia y dentro, el fichero igual, p3 con config.txt y
+  kernel_2712.img, cuatro particiones y autoboot.txt exacto.
+
+**El pendrive en vivo de la Pi 5** (pieza 6):
+
+- La opción `vivo` del kernel (con `escritorio`): `disco-vivo`, `archivos` y el instalador sobre el sistema en memoria.
+  El instalador va sin "nvme" (la Pi 5 aún no tiene servicio de NVMe, y quien nombra primero un canal lo lee: se
+  esperaría a sí mismo); ve cero discos.
+- `make pi5-vivo` (target/dashos-vivo.img) y `make pendrive-pi5` (`tools/pendrive_pi5.py`,
+  ~/.cache/dashos-pi5/dashos-pi5-vivo.img): MBR, FAT32 de 256 MB con config.txt (`initramfs vivo.img 0x10000000`),
+  kernel_2712.img, vivo.img, los árboles y LEEME.txt. vivo.img lleva el DashFS del disco de serie, el dominio si está
+  hecho, y ARRANQUE.PI con el escritorio como kernel instalado.
+- El kernel de la Pi 5 toma la zona de `/chosen` si el firmware la dice. Si no (no está documentado que lo haga para un
+  kernel que no es Linux), la busca en 0x10000000 (`memoria::VIVO_PI5`) y solo la acepta con su marca, un tamaño
+  razonable y el CRC-32 bien: una zona vieja de un arranque anterior no vale.
+- En QEMU: `make -C kernel arranque-virt-vivo-escritorio` (la misma lista de servicios, por UEFI).
+
+**No probado:** nada en la Pi 5 de verdad. Que el firmware cargue un `initramfs` de 13 MB en 0x10000000 con
+`os_check=0`, si deja `/chosen`, y si 0x10000000 está libre de lo suyo (el árbol, sus zonas reservadas). El respaldo
+por dirección fija no se puede probar en QEMU virt (su RAM empieza en 0x40000000).

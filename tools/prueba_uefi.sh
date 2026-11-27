@@ -25,6 +25,11 @@ fi
 if [ -n "${VIVO_IMG:-}" ]; then
     mkdir -p "$DISCO/EFI/DashOS"
     cp "$VIVO_IMG" "$DISCO/EFI/DashOS/VIVO.IMG"
+    # Y con VIVO_EXTRA (rutas separadas por espacios), esos ficheros a su lado, con su nombre: SINMANOS.TXT,
+    # DOMINIO.BZI, DOMINIO.CPI, ARRANQUE.PI (`tools/prueba_instalador_arm.py`).
+    for f in ${VIVO_EXTRA:-}; do
+        cp "$f" "$DISCO/EFI/DashOS/"
+    done
 fi
 SALIDA=$(mktemp)
 # GIC=2 por ahora (el kernel maneja el GICv2 desde U3); con GIC=3, el de los portátiles con Snapdragon y las placas de
