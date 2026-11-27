@@ -239,7 +239,7 @@ fn gpt_cortada_en_cada_sector() {
         }
         // Se puede repetir: el plan de hueco sale, sin la partición a medias.
         let v = DiscoVisto { nombre: "sata0".into(), modelo: String::new(), sectores: d.sectores, sector: 512, contenidos: vec![reconocer::Contenido::Vacia; t.particiones.len()], tabla: t, de_arranque: false };
-        let v = DiscoVisto { contenidos: v.tabla.particiones.iter().map(|p| if p.tipo == tipos::ESP { reconocer::Contenido::Fat { bits: 32, etiqueta: String::new() } } else { reconocer::Contenido::Vacia }).collect(), ..v };
+        let v = DiscoVisto { contenidos: v.tabla.particiones.iter().map(|p| if p.tipo == tipos::ESP { reconocer::Contenido::Fat { bits: 32, etiqueta: String::new(), autoboot: Some(None) } } else { reconocer::Contenido::Vacia }).collect(), ..v };
         let p = plan::calcular(&v, Pedido::Hueco(None), &mut guids()).unwrap_or_else(|e| panic!("corte {}: {}", corte, e));
         assert_eq!(p.dashos.0, 40 * 1024 * MIB);
     }
@@ -455,13 +455,17 @@ struct Falso {
     registro: Vec<String>,
     azar: u64,
     encoger_falla: bool,
+    /// Si sabe encoger ext4 (reescribe su superbloque más pequeño, como si lo hiciera resize2fs).
+    ext4: bool,
+    /// Los ficheros de la partición de arranque de DashOS en la Pi.
+    pi: Vec<(String, Vec<u8>)>,
 }
 
 impl Falso {
     fn nuevo() -> Self {
         let mut sistema = vec![0x33u8; 3 << 20];
         sistema[..8].copy_from_slice(b"DashFS\0\0");
-        Falso { sistema, cargador: vec![0xEF; 1_500_000], nvram: Vec::new(), registro: Vec::new(), azar: 7, encoger_falla: true }
+        Falso { sistema, cargador: vec![0xEF; 1_500_000], nvram: Vec::new(), registro: Vec::new(), azar: 7, encoger_falla: true, ext4: false, pi: Vec::new() }
     }
 }
 
@@ -490,6 +494,27 @@ impl aplicar::Entorno for Falso {
     fn azar(&mut self) -> u64 {
         self.azar = self.azar.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         self.azar
+    }
+    fn encoger_ext4(&mut self, d: &mut dyn Disco, desde: u64, hasta: u64, nuevo: u64) -> Result<(), String> {
+        if !self.ext4 {
+            return Err("falta el dominio Linux".into());
+        }
+        // Solo comprueba lo que le piden y deja el superbloque como lo dejaría resize2fs: menos bloques, lo usado igual.
+        let mut sb = disco::leer_bytes(d, desde * 512 + 1024, 1024).ok_or("no se lee")?;
+        let e = match reconocer::reconocer(d, desde, hasta) {
+            reconocer::Contenido::Ext(e) => e,
+            _ => return Err("no es ext4".into()),
+        };
+        assert!(e.limpio && !e.recuperar && e.impide.is_none(), "se pidió encoger un ext4 que no se deja");
+        let bytes = (nuevo - desde) * 512;
+        assert_eq!(bytes % e.bloque as u64, 0, "el tamaño nuevo no es múltiplo del bloque");
+        assert!(bytes >= e.usados(), "se pidió encoger por debajo de lo usado");
+        let bloques = bytes / e.bloque as u64;
+        poner_bloques(&mut sb, bloques, bloques - (e.bloques - e.libres));
+        disco::escribir_bytes(d, desde * 512 + 1024, &sb).map_err(|_| String::from("no se escribe"))
+    }
+    fn arranque_pi(&mut self) -> Vec<(String, Vec<u8>)> {
+        self.pi.clone()
     }
 }
 
@@ -671,4 +696,467 @@ fn gpt_encoger_cortada_en_cada_sector() {
         }
     }
     panic!("no acabó");
+}
+
+// --- S32, Pi 5 (2026-11-27): MBR de Raspberry Pi OS, ext4 encogida, autoboot.txt ---
+
+const FIRMA_DISCO: u32 = 0x1234_5678;
+const P1: (u64, u64) = (8192, 8192 + 512 * MIB);
+
+/// Los bloques y los libres de un superbloque de ext4 (con 64bit: las partes altas).
+fn poner_bloques(sb: &mut [u8], bloques: u64, libres: u64) {
+    disco::poner_u32(sb, 0x04, bloques as u32);
+    disco::poner_u32(sb, 0x150, (bloques >> 32) as u32);
+    disco::poner_u32(sb, 0x0C, libres as u32);
+    disco::poner_u32(sb, 0x158, (libres >> 32) as u32);
+}
+
+/// Un superbloque de ext4 como el de Raspberry Pi OS (bloques de 4 KiB, 64bit, extents, flex_bg, diario,
+/// metadata_csum), limpio.
+fn superbloque_ext4(bloques: u64, libres: u64) -> Vec<u8> {
+    let mut s = vec![0u8; 1024];
+    disco::poner_u32(&mut s, 0x00, 1_000_000);
+    disco::poner_u32(&mut s, 0x10, 900_000);
+    disco::poner_u32(&mut s, 0x14, 0);
+    disco::poner_u32(&mut s, 0x18, 2);
+    disco::poner_u32(&mut s, 0x20, 32768);
+    disco::poner_u32(&mut s, 0x28, 8192);
+    disco::poner_u16(&mut s, 0x38, 0xEF53);
+    disco::poner_u16(&mut s, 0x3A, 1);
+    disco::poner_u32(&mut s, 0x4C, 1);
+    disco::poner_u16(&mut s, 0x58, 256);
+    disco::poner_u32(&mut s, 0x5C, 0x4 | 0x8 | 0x10 | 0x20 | 0x1000);
+    disco::poner_u32(&mut s, 0x60, 0x2 | 0x40 | 0x80 | 0x200);
+    disco::poner_u32(&mut s, 0x64, 0x1 | 0x2 | 0x8 | 0x20 | 0x40 | 0x400);
+    s[0x78..0x7E].copy_from_slice(b"rootfs");
+    disco::poner_u32(&mut s, 0xE0, 8);
+    poner_bloques(&mut s, bloques, libres);
+    s
+}
+
+/// Cambia el superbloque de la ext4 que empieza en `desde`.
+fn cambiar_ext(d: &mut Disperso, desde: u64, f: impl FnOnce(&mut Vec<u8>)) {
+    let mut sb = disco::leer_bytes(d, desde * 512 + 1024, 1024).unwrap();
+    f(&mut sb);
+    disco::escribir_bytes(d, desde * 512 + 1024, &sb).unwrap();
+}
+
+fn mbr(d: &mut Disperso, ps: &[(u8, u64, u64)]) {
+    let mut s0 = vec![0u8; 512];
+    for (i, b) in s0[..440].iter_mut().enumerate() {
+        *b = (i * 7) as u8;
+    }
+    disco::poner_u32(&mut s0, 440, FIRMA_DISCO);
+    for (k, &(tipo, a, b)) in ps.iter().enumerate() {
+        let o = 446 + 16 * k;
+        s0[o + 4] = tipo;
+        disco::poner_u32(&mut s0, o + 8, a as u32);
+        disco::poner_u32(&mut s0, o + 12, (b - a) as u32);
+    }
+    s0[510] = 0x55;
+    s0[511] = 0xAA;
+    d.escribir(0, &s0).unwrap();
+}
+
+/// Los ficheros de la FAT de arranque de Linux.
+fn ficheros_linux() -> Vec<(&'static str, Vec<u8>)> {
+    vec![
+        ("config.txt", b"[all]\ndtparam=audio=on\n".to_vec()),
+        ("cmdline.txt", format!("console=tty1 root=PARTUUID={:08x}-02 rootfstype=ext4 rootwait\n", FIRMA_DISCO).into_bytes()),
+        ("kernel_2712.img", vec![0x4C; 300_000]),
+        ("bcm2712-rpi-5-b.dtb", vec![0xD7; 70_000]),
+    ]
+}
+
+/// Sectores de la ext4 con datos reconocibles (todos por debajo de lo que se queda Linux).
+fn marcas_ext(p2: u64) -> Vec<u64> {
+    vec![p2 + 8, p2 + 100 * MIB, p2 + 5 * 1024 * MIB, p2 + 9 * 1024 * MIB]
+}
+
+/// Un disco de Raspberry Pi OS: MBR, p1 FAT32 de arranque (512 MiB desde el sector 8192), p2 ext4 hasta el final con
+/// `usados` bytes en uso.
+fn raspberry(bytes: u64, usados: u64) -> Disperso {
+    let mut d = Disperso::nuevo(bytes);
+    let fin = d.sectores;
+    mbr(&mut d, &[(0x0C, P1.0, P1.1), (0x83, P1.1, fin)]);
+    fat::formatear_fat32(&mut d, P1.0, P1.1, "bootfs", 0x1111).unwrap();
+    let mut f = fat::Fat::abrir(&mut d, P1.0, P1.1).unwrap();
+    for (n, x) in ficheros_linux() {
+        f.poner_fichero(&mut d, 0, n, &x).unwrap();
+    }
+    let bloques = (fin - P1.1) * 512 / 4096;
+    disco::escribir_bytes(&mut d, P1.1 * 512 + 1024, &superbloque_ext4(bloques, bloques - usados / 4096)).unwrap();
+    for s in marcas_ext(P1.1) {
+        d.escribir(s, &[0xE4 ^ (s % 251) as u8; 512]).unwrap();
+    }
+    d
+}
+
+fn copia(d: &Disperso) -> Disperso {
+    Disperso { datos: d.datos.clone(), ..Disperso::nuevo(d.sectores * 512) }
+}
+
+fn falso_pi() -> Falso {
+    let mut e = Falso::nuevo();
+    e.ext4 = true;
+    e.sistema.truncate(64 * 1024);
+    e.pi = vec![
+        ("config.txt".into(), b"[pi5]\nkernel=kernel_2712.img\narm_64bit=1\nkernel_address=0x80000\nos_check=0\n[all]\n".to_vec()),
+        ("kernel_2712.img".into(), vec![0xDA; 40_000]),
+        ("bcm2712-rpi-5-b.dtb".into(), vec![0xD7; 3000]),
+    ];
+    e
+}
+
+const PI5: plan::Opciones = plan::Opciones { maquina: plan::Maquina::Pi5, defecto: plan::Defecto::Otro };
+
+/// Linux sigue arrancable: el principio del MBR (código y firma del disco) igual, p1 entera igual con sus ficheros, p2
+/// empieza donde empezaba, su ext4 cabe en ella y está limpia, sus datos iguales; y si hay autoboot.txt, es el nuestro
+/// y nombra particiones que están.
+fn linux_intacto(d: &mut Disperso, base: &Disperso, corte: usize) {
+    let (mut a, mut b) = (vec![0u8; 512], vec![0u8; 512]);
+    d.leer(0, &mut a).unwrap();
+    copia(base).leer(0, &mut b).unwrap();
+    assert_eq!(a[..446], b[..446], "corte {}: el código o la firma del MBR", corte);
+    let t = gpt::leer(d).unwrap();
+    assert_eq!(t.clase, gpt::Clase::Mbr, "corte {}", corte);
+    let p1 = t.particiones.iter().find(|q| q.numero == 1).unwrap();
+    assert_eq!((p1.desde, p1.hasta, p1.tipo[0]), (P1.0, P1.1, 0x0C), "corte {}", corte);
+    let p2 = t.particiones.iter().find(|q| q.numero == 2).unwrap();
+    assert_eq!((p2.desde, p2.tipo[0]), (P1.1, 0x83), "corte {}", corte);
+    match reconocer::reconocer(d, p2.desde, p2.hasta) {
+        reconocer::Contenido::Ext(e) => {
+            assert!(e.limpio && !e.recuperar && e.impide.is_none(), "corte {}: {:?}", corte, e);
+            assert!(e.tamano() <= (p2.hasta - p2.desde) * 512, "corte {}: la ext4 no cabe en su partición", corte);
+        }
+        c => panic!("corte {}: p2 es {:?}", corte, c),
+    }
+    for s in marcas_ext(P1.1) {
+        assert_eq!(d.datos.get(&s), base.datos.get(&s), "corte {}: el sector {} de Linux", corte, s);
+    }
+    let f = fat::Fat::abrir(d, P1.0, P1.1).unwrap();
+    for (n, x) in ficheros_linux() {
+        let e = f.buscar(d, 0, n).unwrap().unwrap_or_else(|| panic!("corte {}: falta {}", corte, n));
+        assert_eq!(f.leer(d, &e).unwrap(), x, "corte {}: {}", corte, n);
+    }
+    if let Some(e) = f.buscar(d, 0, "autoboot.txt").unwrap() {
+        let txt = f.leer(d, &e).unwrap();
+        let pi = plan::Pi { fat_linux: 1, fat_dashos: 3, dashos: 4, defecto: plan::Defecto::Otro };
+        assert_eq!(txt, plan::autoboot_txt(&pi).as_bytes(), "corte {}", corte);
+        let p3 = t.particiones.iter().find(|q| q.numero == 3).expect("autoboot.txt nombra la 3 y no está");
+        let f3 = fat::Fat::abrir(d, p3.desde, p3.hasta).unwrap();
+        assert!(f3.buscar(d, 0, "config.txt").unwrap().is_some(), "corte {}", corte);
+    }
+}
+
+#[test]
+fn ext_superbloque() {
+    let mut d = raspberry(64 * GB, 10 * GB);
+    let fin = d.sectores;
+    let ver_ext = |d: &mut Disperso| match reconocer::reconocer(d, P1.1, fin) {
+        reconocer::Contenido::Ext(e) => e,
+        c => panic!("{:?}", c),
+    };
+    let e = ver_ext(&mut d);
+    assert_eq!((e.version, e.bloque, e.etiqueta.as_str()), (4, 4096, "rootfs"));
+    assert_eq!(e.bloques, (fin - P1.1) / 8);
+    assert_eq!(e.usados(), 10 * GB);
+    assert!(e.limpio && e.diario && !e.recuperar && !e.errores && e.impide.is_none(), "{:?}", e);
+    assert_eq!((e.inodos, e.inodos_libres), (1_000_000, 900_000));
+    // 64bit: la parte alta cuenta.
+    let mut d2 = copia(&d);
+    cambiar_ext(&mut d2, P1.1, |s| poner_bloques(s, 1 << 33, 1 << 32));
+    assert_eq!(ver_ext(&mut d2).impide, Some("un tamaño mayor que su partición"));
+    // Lo que hay que recuperar, los errores y las funciones que impiden.
+    for (que, f) in [
+        ("recuperar", Box::new(|s: &mut Vec<u8>| o_u32(s, 0x60, 0x4)) as Box<dyn Fn(&mut Vec<u8>)>),
+        ("montado", Box::new(|s: &mut Vec<u8>| disco::poner_u16(s, 0x3A, 0))),
+        ("errores", Box::new(|s: &mut Vec<u8>| disco::poner_u16(s, 0x3A, 3))),
+        ("cuenta de errores", Box::new(|s: &mut Vec<u8>| disco::poner_u32(s, 0x194, 2))),
+        ("huérfanos", Box::new(|s: &mut Vec<u8>| o_u32(s, 0x64, 0x10000))),
+        ("mmp", Box::new(|s: &mut Vec<u8>| o_u32(s, 0x60, 0x100))),
+        ("bigalloc", Box::new(|s: &mut Vec<u8>| o_u32(s, 0x64, 0x200))),
+        ("desconocida", Box::new(|s: &mut Vec<u8>| o_u32(s, 0x60, 0x100_0000))),
+        ("diario fuera", Box::new(|s: &mut Vec<u8>| disco::poner_u32(s, 0xE0, 0))),
+        ("libres de más", Box::new(|s: &mut Vec<u8>| poner_bloques(s, 1000, 2000))),
+        ("bloque enorme", Box::new(|s: &mut Vec<u8>| disco::poner_u32(s, 0x18, 40))),
+    ] {
+        let mut d2 = copia(&d);
+        cambiar_ext(&mut d2, P1.1, |s| f(s));
+        let e = ver_ext(&mut d2);
+        assert!(e.recuperar || e.errores || !e.limpio || e.impide.is_some(), "{}: {:?}", que, e);
+        let v = aplicar::ver(&mut d2, "nvme0", "", &[0; 16]).unwrap();
+        assert!(plan::calcular_con(&v, Pedido::Encoger(2, 0), PI5, &mut guids()).is_err(), "{}", que);
+    }
+    // Basura en el superbloque: no se cae.
+    for i in 0..1024 {
+        let mut d2 = copia(&d);
+        cambiar_ext(&mut d2, P1.1, |s| s[i] ^= 0xFF);
+        let _ = reconocer::reconocer(&mut d2, P1.1, fin);
+    }
+}
+
+#[test]
+fn plan_pi_encoger_y_texto() {
+    let mut d = raspberry(64 * GB, 10 * GB);
+    let v = aplicar::ver(&mut d, "nvme0", "SSD", &[0; 16]).unwrap();
+    assert_eq!(v.tabla.clase, gpt::Clase::Mbr);
+    assert!(matches!(&v.contenidos[0], reconocer::Contenido::Fat { bits: 32, autoboot: Some(None), .. }));
+    // En un PC, un MBR sigue siendo solo para borrarlo entero.
+    assert!(plan::calcular(&v, Pedido::Encoger(2, 0), &mut guids()).unwrap_err().contains("MBR"));
+    let p = plan::calcular_con(&v, Pedido::Encoger(2, 0), PI5, &mut guids()).unwrap();
+    assert_eq!(p.modo, Modo::Encoger);
+    assert!(!p.nvram);
+    assert_eq!(p.pi, Some(plan::Pi { fat_linux: 1, fat_dashos: 3, dashos: 4, defecto: plan::Defecto::Otro }));
+    let (n, fin_ext) = p.encoger.unwrap();
+    assert_eq!(n, 2);
+    // Linux se queda con lo usado más su margen, en bloques enteros.
+    assert_eq!((fin_ext - P1.1) * 512, 10 * GB + plan::MARGEN_LINUX);
+    let Esp::Nueva(a, b, _) = p.esp else { panic!() };
+    assert_eq!((a, b - a), (fin_ext, plan::TAMANO_ARRANQUE_PI / 512));
+    assert_eq!(p.dashos.0, b);
+    assert_eq!(p.dashos.1, d.sectores);
+    let t = plan::texto(&p, &v);
+    assert!(t.contains("pi 1 3 4 linux") && t.contains("autoboot.txt") && t.contains("reboot \"0 tryboot\"") && t.contains("de Linux"), "{}", t);
+    assert!(t.contains("Antes:") && t.contains("Después:"), "{}", t);
+    let leido = plan::leer(&t).unwrap();
+    assert_eq!(leido, p);
+    plan::comprobar(&leido, &v).unwrap();
+    // Por omisión DashOS: el aviso y su línea.
+    let op = plan::Opciones { defecto: plan::Defecto::DashOS, ..PI5 };
+    let pd = plan::calcular_con(&v, Pedido::Encoger(2, 0), op, &mut guids()).unwrap();
+    let td = plan::texto(&pd, &v);
+    assert!(td.contains("pi 1 3 4 dashos") && td.contains("AVISO"), "{}", td);
+    plan::comprobar(&plan::leer(&td).unwrap(), &v).unwrap();
+    // Dejando a DashOS un tamaño: Linux se queda con el resto.
+    let pq = plan::calcular_con(&v, Pedido::Encoger(2, 20 * GB), PI5, &mut guids()).unwrap();
+    assert_eq!((pq.dashos.1 - pq.dashos.0) * 512, 20 * GB);
+    assert!(pq.encoger.unwrap().1 > fin_ext);
+    plan::comprobar(&pq, &v).unwrap();
+    // El autoboot.txt.
+    let pi = p.pi.unwrap();
+    assert_eq!(plan::autoboot_txt(&pi), "[all]\ntryboot_a_b=1\nboot_partition=1\n[tryboot]\nboot_partition=3\n");
+    assert_eq!(plan::autoboot_txt(&pd.pi.unwrap()), "[all]\ntryboot_a_b=1\nboot_partition=3\n[tryboot]\nboot_partition=1\n");
+    assert!(plan::autoboot_nuestro(plan::autoboot_txt(&pd.pi.unwrap()).as_bytes(), &pi));
+    assert!(!plan::autoboot_nuestro(b"[all]\nboot_partition=2\n", &pi));
+    // Hueco: con sitio libre al final (una imagen sin expandir), sin encoger.
+    let mut dh = Disperso::nuevo(64 * GB);
+    mbr(&mut dh, &[(0x0C, P1.0, P1.1), (0x83, P1.1, 8 * 1024 * MIB)]);
+    fat::formatear_fat32(&mut dh, P1.0, P1.1, "bootfs", 1).unwrap();
+    let vh = aplicar::ver(&mut dh, "nvme0", "", &[0; 16]).unwrap();
+    let ph = plan::calcular_con(&vh, Pedido::Hueco(None), PI5, &mut guids()).unwrap();
+    assert_eq!(ph.esp, Esp::Nueva(8 * 1024 * MIB, 8 * 1024 * MIB + plan::TAMANO_ARRANQUE_PI / 512, ph.esp_guid()));
+    plan::comprobar(&plan::leer(&plan::texto(&ph, &vh)).unwrap(), &vh).unwrap();
+}
+
+trait EspGuid {
+    fn esp_guid(&self) -> [u8; 16];
+}
+impl EspGuid for plan::Plan {
+    fn esp_guid(&self) -> [u8; 16] {
+        match self.esp {
+            Esp::Nueva(_, _, g) => g,
+            _ => [0; 16],
+        }
+    }
+}
+
+#[test]
+fn plan_pi_paradas() {
+    let base = raspberry(64 * GB, 10 * GB);
+    let fin = base.sectores;
+    let pide = |d: &mut Disperso| {
+        let v = aplicar::ver(d, "nvme0", "", &[0; 16]).unwrap();
+        plan::calcular_con(&v, Pedido::Encoger(2, 0), PI5, &mut guids())
+    };
+    // Ya hay un autoboot.txt que no es nuestro.
+    let mut d = copia(&base);
+    let mut f = fat::Fat::abrir(&mut d, P1.0, P1.1).unwrap();
+    f.poner_fichero(&mut d, 0, "AUTOBOOT.TXT", b"[all]\nboot_partition=2\n").unwrap();
+    assert!(pide(&mut d).unwrap_err().contains("autoboot.txt"));
+    // Cuatro primarias, tres, una extendida.
+    for ps in [
+        vec![(0x0C, P1.0, P1.1), (0x83, P1.1, fin - 4096), (0x82, fin - 4096, fin - 2048), (0x83, fin - 2048, fin)],
+        vec![(0x0C, P1.0, P1.1), (0x83, P1.1, fin - 4096), (0x82, fin - 4096, fin)],
+    ] {
+        let mut d = copia(&base);
+        mbr(&mut d, &ps);
+        let m = pide(&mut d).unwrap_err();
+        assert!(m.contains("cuatro"), "{}", m);
+    }
+    let mut d = copia(&base);
+    mbr(&mut d, &[(0x0C, P1.0, P1.1), (0x83, P1.1, fin - 4096), (0x05, fin - 4096, fin)]);
+    assert!(pide(&mut d).unwrap_err().contains("extendida"));
+    // La partición 1 no es FAT.
+    let mut d = copia(&base);
+    mbr(&mut d, &[(0x83, P1.1, fin), (0x0C, P1.0, P1.1)]);
+    assert!(pide(&mut d).unwrap_err().contains("partición 1"));
+    // Linux casi lleno, sucio, montado.
+    let mut d = raspberry(64 * GB, 60 * GB);
+    assert!(pide(&mut d).unwrap_err().contains("casi lleno"));
+    // Cabe Linux, pero no queda sitio para DashOS.
+    let mut d = raspberry(64 * GB, 57 * GB);
+    assert!(pide(&mut d).unwrap_err().contains("no hay sitio"));
+    let mut d = copia(&base);
+    cambiar_ext(&mut d, P1.1, |s| disco::poner_u16(s, 0x3A, 0));
+    assert!(pide(&mut d).unwrap_err().contains("fsck"));
+    let mut d = copia(&base);
+    cambiar_ext(&mut d, P1.1, |s| o_u32(s, 0x60, 0x4));
+    assert!(pide(&mut d).unwrap_err().contains("apágalo"));
+    // La 1 no se encoge; disco entero en la Pi, aún no; una GPT en la Pi, aún no.
+    let mut d = copia(&base);
+    let v = aplicar::ver(&mut d, "nvme0", "", &[0; 16]).unwrap();
+    assert!(plan::calcular_con(&v, Pedido::Encoger(1, 0), PI5, &mut guids()).is_err());
+    assert!(plan::calcular_con(&v, Pedido::DiscoEntero, PI5, &mut guids()).is_err());
+    let mut g = disco_con(64 * GB, &[(tipos::LINUX, MIB, 30 * 1024 * MIB)]);
+    let vg = aplicar::ver(&mut g, "nvme0", "", &[0; 16]).unwrap();
+    assert!(plan::calcular_con(&vg, Pedido::Hueco(None), PI5, &mut guids()).unwrap_err().contains("MBR"));
+    // Planes escritos a mano.
+    let p = plan::calcular_con(&v, Pedido::Encoger(2, 0), PI5, &mut guids()).unwrap();
+    let t = plan::texto(&p, &v);
+    assert!(plan::leer(&t.replace("nvram no", "nvram si")).is_err());
+    assert!(plan::leer(&t.replace("pi 1 3 4 linux", "pi 1 3 3 linux")).is_err());
+    assert!(plan::leer(&t.replace("pi 1 3 4 linux", "pi 1 3 9 linux")).is_err());
+    assert!(plan::leer(&t.replace("pi 1 3 4 linux", "pi 1 3 4 windows")).is_err());
+    let otro = plan::leer(&t.replace("pi 1 3 4 linux", "pi 1 4 3 linux")).unwrap();
+    assert!(plan::comprobar(&otro, &v).is_err());
+    // Sin la línea pi, el plan es de un PC: no casa con un MBR.
+    let sin: String = t.lines().filter(|l| !l.starts_with("pi ")).map(|l| format!("{}\n", l)).collect();
+    assert!(plan::comprobar(&plan::leer(&sin).unwrap(), &v).is_err());
+    // La FAT de arranque nueva dentro de lo que se queda Linux.
+    let Esp::Nueva(a, b, _) = p.esp else { panic!() };
+    let malo = t.replace(&format!("esp nueva {} {} ", a, b), &format!("esp nueva {} {} ", a - 2048, b - 2048));
+    assert!(plan::comprobar(&plan::leer(&malo).unwrap(), &v).is_err());
+    // Encoger por debajo de lo que dejaría el cálculo.
+    let (_, f) = p.encoger.unwrap();
+    let malo = t.replace(&format!("encoger 2 {}", f), &format!("encoger 2 {}", f - 2048));
+    assert!(plan::comprobar(&plan::leer(&malo).unwrap(), &v).is_err());
+}
+
+#[test]
+fn aplicar_pi_encoger_y_reinstalar() {
+    let base = raspberry(64 * GB, 10 * GB);
+    let mut d = copia(&base);
+    let v = aplicar::ver(&mut d, "nvme0", "SSD", &[0; 16]).unwrap();
+    let p = plan::calcular_con(&v, Pedido::Encoger(2, 0), PI5, &mut guids()).unwrap();
+    // Sin el arranque de la Pi o sin saber encoger ext4: se para sin escribir nada.
+    for e in [Falso { pi: Vec::new(), ..falso_pi() }, Falso { ext4: false, ..falso_pi() }] {
+        let mut e = e;
+        let mut d2 = copia(&base);
+        let antes = d2.escrituras;
+        assert!(aplicar::aplicar(&mut d2, &p, "nvme0", "SSD", &[0; 16], &mut e).is_err());
+        assert_eq!(d2.escrituras, antes);
+    }
+    let mut e = falso_pi();
+    aplicar::aplicar(&mut d, &p, "nvme0", "SSD", &[0; 16], &mut e).unwrap_or_else(|m| panic!("{}: {:?}", m, e.registro));
+    linux_intacto(&mut d, &base, usize::MAX);
+    assert!(e.nvram.is_empty());
+    let t = gpt::leer(&mut d).unwrap();
+    let q = |n: u32| t.particiones.iter().find(|q| q.numero == n).unwrap().clone();
+    assert_eq!(q(2).hasta, p.encoger.unwrap().1);
+    assert_eq!((q(3).tipo[0], q(3).desde), (0x0C, p.encoger.unwrap().1));
+    assert_eq!((q(4).tipo[0], q(4).desde, q(4).hasta), (0x7F, p.dashos.0, p.dashos.1));
+    let f3 = fat::Fat::abrir(&mut d, q(3).desde, q(3).hasta).unwrap();
+    for (n, x) in &e.pi {
+        let en = f3.buscar(&mut d, 0, n).unwrap().unwrap();
+        assert_eq!(&f3.leer(&mut d, &en).unwrap(), x);
+    }
+    assert!(f3.buscar(&mut d, 0, "TABLAS.BIN").unwrap().is_some());
+    let f1 = fat::Fat::abrir(&mut d, P1.0, P1.1).unwrap();
+    let ab = f1.buscar(&mut d, 0, "autoboot.txt").unwrap().unwrap();
+    assert_eq!(f1.leer(&mut d, &ab).unwrap(), plan::autoboot_txt(&p.pi.unwrap()).as_bytes());
+    // El sistema, al principio de la partición de DashOS.
+    assert_eq!(&d.datos[&p.dashos.0][..8], b"DashFS\0\0");
+    // Repetir el mismo plan: no (el disco cambió). Reinstalar, sí; y con DashOS por omisión, el autoboot cambia.
+    assert!(aplicar::aplicar(&mut d, &p, "nvme0", "SSD", &[0; 16], &mut falso_pi()).is_err());
+    let v = aplicar::ver(&mut d, "nvme0", "SSD", &[0; 16]).unwrap();
+    assert!(plan::calcular_con(&v, Pedido::Encoger(2, 0), PI5, &mut guids()).unwrap_err().contains("reinstalar"));
+    let op = plan::Opciones { defecto: plan::Defecto::DashOS, ..PI5 };
+    let p2 = plan::calcular_con(&v, Pedido::Reinstalar, op, &mut guids()).unwrap();
+    assert_eq!(p2.esp, Esp::Existente(3));
+    let t2 = plan::texto(&p2, &v);
+    aplicar::aplicar(&mut d, &plan::leer(&t2).unwrap(), "nvme0", "SSD", &[0; 16], &mut falso_pi()).unwrap();
+    let f1 = fat::Fat::abrir(&mut d, P1.0, P1.1).unwrap();
+    let ab = f1.buscar(&mut d, 0, "autoboot.txt").unwrap().unwrap();
+    assert_eq!(f1.leer(&mut d, &ab).unwrap(), b"[all]\ntryboot_a_b=1\nboot_partition=3\n[tryboot]\nboot_partition=1\n");
+}
+
+/// El corte de luz en cada sector de la instalación en la Pi: Linux arranca siempre, y la instalación se repite
+/// (encogiendo o reinstalando, según quedó) y acaba bien.
+#[test]
+fn aplicar_pi_cortado_en_cada_sector() {
+    let base = raspberry(64 * GB, 10 * GB);
+    let mut d0 = copia(&base);
+    let v = aplicar::ver(&mut d0, "nvme0", "SSD", &[0; 16]).unwrap();
+    let p = plan::calcular_con(&v, Pedido::Encoger(2, 0), PI5, &mut guids()).unwrap();
+    let antes = d0.escrituras;
+    aplicar::aplicar(&mut d0, &p, "nvme0", "SSD", &[0; 16], &mut falso_pi()).unwrap();
+    let total = d0.escrituras - antes;
+    assert!(total > 100);
+    // Cuántos cortes quedaron con la ext4 ya encogida y el MBR de antes, con el MBR nuevo sin autoboot.txt, y antes.
+    let (mut encogida, mut sin_autoboot, mut nada) = (0, 0, 0);
+    for corte in 0..total {
+        let mut d = copia(&base);
+        d.corte = Some(corte);
+        assert!(aplicar::aplicar(&mut d, &p, "nvme0", "SSD", &[0; 16], &mut falso_pi()).is_err(), "corte {}", corte);
+        d.corte = None;
+        linux_intacto(&mut d, &base, corte);
+        let v = aplicar::ver(&mut d, "nvme0", "SSD", &[0; 16]).unwrap();
+        let ya = v.tabla.particiones.iter().any(plan::es_dashos);
+        match (&v.contenidos[1], ya) {
+            (_, true) => sin_autoboot += 1,
+            (reconocer::Contenido::Ext(x), false) if x.tamano() < (v.tabla.particiones[1].hasta - P1.1) * 512 => encogida += 1,
+            _ => nada += 1,
+        }
+        let pedido = if ya { Pedido::Reinstalar } else { Pedido::Encoger(2, 0) };
+        let p2 = plan::calcular_con(&v, pedido, PI5, &mut guids()).unwrap_or_else(|m| panic!("corte {}: {}", corte, m));
+        aplicar::aplicar(&mut d, &p2, "nvme0", "SSD", &[0; 16], &mut falso_pi()).unwrap_or_else(|m| panic!("corte {}: {}", corte, m));
+        linux_intacto(&mut d, &base, corte);
+        let t = gpt::leer(&mut d).unwrap();
+        assert_eq!(t.particiones.len(), 4, "corte {}", corte);
+        let f1 = fat::Fat::abrir(&mut d, P1.0, P1.1).unwrap();
+        assert!(f1.buscar(&mut d, 0, "autoboot.txt").unwrap().is_some(), "corte {}", corte);
+    }
+    assert!(nada > 0 && encogida > 100 && sin_autoboot > 0, "{} {} {} de {}", nada, encogida, sin_autoboot, total);
+    println!("cortes: {} sin tocar, {} con la ext4 encogida, {} con el MBR nuevo y sin autoboot.txt", nada, encogida, sin_autoboot);
+}
+
+/// Un PC con Linux (GPT, ESP y ext4): se encoge la ext4 y DashOS va detrás, con su entrada en la ESP de Linux.
+#[test]
+fn aplicar_gpt_encoger_ext4() {
+    let fin_l = 60 * 1024 * MIB;
+    let mut d = disco_con(64 * GB, &[(tipos::ESP, MIB, 513 * MIB), (tipos::LINUX_RAIZ_X86_64, 513 * MIB, fin_l)]);
+    fat::formatear_fat32(&mut d, MIB, 513 * MIB, "ESP", 9).unwrap();
+    let bloques = (fin_l - 513 * MIB) / 8;
+    disco::escribir_bytes(&mut d, 513 * MIB * 512 + 1024, &superbloque_ext4(bloques, bloques - (20 * GB) / 4096)).unwrap();
+    let base = copia(&d);
+    let v = aplicar::ver(&mut d, "nvme0", "", &[0; 16]).unwrap();
+    let p = plan::calcular(&v, Pedido::Encoger(2, 0), &mut guids()).unwrap();
+    assert_eq!(p.esp, Esp::Existente(1));
+    assert_eq!((p.encoger.unwrap().1 - 513 * MIB) * 512, 24 * GB);
+    assert!(plan::texto(&p, &v).contains("de Linux"));
+    // Sin saber encoger ext4: nada escrito.
+    let antes = d.escrituras;
+    assert!(aplicar::aplicar(&mut d, &p, "nvme0", "", &[0; 16], &mut Falso::nuevo()).is_err());
+    assert_eq!(d.escrituras, antes);
+    let mut e = Falso::nuevo();
+    e.ext4 = true;
+    aplicar::aplicar(&mut d, &p, "nvme0", "", &[0; 16], &mut e).unwrap();
+    let t = gpt::leer(&mut d).unwrap();
+    assert_eq!(t.copias, Copias::Iguales);
+    let l = t.particiones.iter().find(|q| q.numero == 2).unwrap();
+    assert_eq!(l.hasta, p.encoger.unwrap().1);
+    match reconocer::reconocer(&mut d, l.desde, l.hasta) {
+        reconocer::Contenido::Ext(x) => assert_eq!(x.tamano(), (l.hasta - l.desde) * 512),
+        c => panic!("{:?}", c),
+    }
+    assert!(t.particiones.iter().any(|q| q.tipo == tipos::DASHOS && q.desde == p.dashos.0));
+    assert_eq!(e.nvram.len(), 1);
+    let _ = base;
+}
+
+/// Pone bits en un u32 del superbloque.
+fn o_u32(s: &mut [u8], o: usize, bits: u32) {
+    let v = disco::u32_en(s, o) | bits;
+    disco::poner_u32(s, o, v);
 }
