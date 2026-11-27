@@ -51,10 +51,17 @@ escritorio = ["diagnostico"]
 # registros a `xhci0` y `xhci1`. Sin `escritorio`, solo esos dos y la consola (`make pi5-usb`): cada tecla sale en
 # pantalla. Con `escritorio`, las teclas y el ratón van al compositor.
 usb = ["diagnostico"]
+# Con `diagnostico`: el NVMe del conector PCIe externo de la Pi 5 (el pcie1, docs/spec/hw/pcie-bcm2712.md), en solo
+# lectura. El kernel levanta el pcie1 y el enlace, coloca la BAR 0 del NVMe y lo cuenta en el panel, en 13 pasos
+# (`pcie1.rs`; los cuatro últimos los escribe el servicio); da sus registros y un permiso DMA a `nvme`, con la llave
+# "nvme-solo-leer", que le hace rechazar escribir, vaciar y descartar. Sin `escritorio` ni `usb` (`make pi5-nvme`), solo la
+# consola y `nvme`, que acaba avisando de apagado al disco. En QEMU virt, el NVMe del PCIe genérico, también en solo
+# lectura.
+nvme = ["diagnostico"]
 # S32 en ARM, con `escritorio` (docs/bitacoras/pi5-instalador.md): en vivo desde el pendrive de la Pi 5 (`make
 # pendrive-pi5`). El sistema entero en memoria (la zona que deja el firmware por `initramfs`), servido por `disco-vivo` y
-# abierto por `archivos`, y el instalador. Sin la zona, nada de eso se lanza.
-vivo = ["escritorio"]
+# abierto por `archivos`, y el instalador, que ve el NVMe (en solo lectura, `nvme`). Sin la zona, nada de eso se lanza.
+vivo = ["escritorio", "nvme"]
 # Con `virt`: cuatro programas que ocupan los cuatro núcleos mientras suena el sonido (S19, A6; `make sonido-carga`).
 carga = []
 # Con `virt`: audio.device nativo en lugar de los dos tonos (S19, fase 2; `make sonido-paula`).

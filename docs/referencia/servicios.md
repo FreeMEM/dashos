@@ -51,7 +51,7 @@ el segundo, el otro. La lista está en `kernel/src/inicio.rs` (`PROGRAMAS`):
 | buzon | su permiso DMA, registros del buzón, memoria de la VideoCore | "buzon" |
 | usb | permiso DMA, registros e interrupción del DWC2 | "entrada" |
 | xhci | su permiso DMA, registros del xHCI del PCIe, su INTx (opcional) | "entrada" |
-| nvme | su permiso DMA, registros del NVMe del PCIe, su interrupción (opcional) | "disco" (es quien lee) |
+| nvme | su permiso DMA, registros del NVMe del PCIe, su interrupción (opcional); en las imágenes de la Pi 5 (opción `nvme`), además "nvme-solo-leer" (no opcional) | "disco" (es quien lee); en vivo, "nvme" |
 | ahci (x86) | su permiso DMA, registros del AHCI (ABAR), su interrupción (opcional) | "sata" si hay NVMe; si no, "disco" (es quien lee) |
 | disco-sata (prueba, x86) | — | "sata" (o "disco") |
 | disco (prueba, solo `virt`) | — | "disco" |
@@ -256,6 +256,20 @@ de trabajo que diga el controlador (scratchpad, hasta 32) y, con PPC, da corrien
 
 `usuario/src/bin/nvme.rs`. Llaves: 1 su permiso DMA, 2 sus registros (la BAR 0, que busca el kernel por la clase
 0x010802), 3 su interrupción si el kernel la sabe, y después el canal "disco". Al arrancar reconoce el disco (modelo, sectores), lee los dos primeros sectores y la tabla de particiones.
+Cada llave la busca por su nombre en la tabla de llaves (el canal, la última que se llama "disco" o "nvme"; la
+interrupción, la 3 si se llama "nvme" y no es el canal); sin tabla, por su número, como antes.
+
+**Solo lectura** (la Pi 5, `docs/spec/hw/pcie-bcm2712.md` §8). Con la llave "nvme-solo-leer" (datos, una página, que da
+el kernel en las imágenes con la opción `nvme`: `make pi5-nvme`, `pi5-vivo` y sus gemelas de QEMU), escribir (2),
+vaciar (5) y descartar (6) dan -6 (sin permiso) a todos, también en el anillo, sin llegar al disco. Por debajo, el
+servicio no deja salir hacia el NVMe más órdenes que Identify, Get Log Page y crear colas (administración) y Read (E/S).
+El primer byte de la llave es el modo: 1 (`make pi5-nvme`, el diagnóstico) lee, avisa de apagado al disco (`CC.SHN`)
+y se queda quieto, sin servir; 0 sirve el disco (en vivo, al instalador) sin escribir. En las imágenes de la Pi 5,
+`nvme` pide esta llave como obligatoria: sin ella no se lanza. Escribe además los pasos 10 a 13 del diagnóstico de la
+especificación (§9.2) como "[nvme] paso N BIEN|MAL: ...", que el panel del kernel pone en su línea: Identify (modelo,
+serie, firmware), el espacio de nombres 1, los sectores 0 y 1 (firma, firma del disco, las cuatro entradas del MBR o la
+cabecera GPT) y el fin. En la Pi 5 no hay interrupción: sondea. Su permiso DMA lleva el desplazamiento del
+`dma-ranges` del pcie1 (bus = física + 0x10_0000_0000).
 
 **Tramos y tabla de particiones** (A13, A14). Solo abren el disco los programas con tramo, por el nombre que les da
 `inicio`, y cada uno ve su tramo como su disco entero: su sector 0 es el primero del tramo, los sectores de la

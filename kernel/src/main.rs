@@ -93,6 +93,8 @@ mod pantalla;
 #[cfg(target_arch = "aarch64")]
 mod pcie;
 #[cfg(target_arch = "aarch64")]
+mod pcie1;
+#[cfg(target_arch = "aarch64")]
 mod rp1;
 // Las pruebas tocan el hardware a mano; no van en la imagen normal.
 #[cfg(all(target_arch = "aarch64", feature = "pruebas"))]

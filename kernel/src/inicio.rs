@@ -60,11 +60,32 @@ fn caja_de_esta_cpu(nombre: &str, elf: &'static [u8]) -> &'static [u8] {
 /// sin escritorio, ni USB, ni disco. La caja no tiene "ventanas" ni "archivos": se queda sin compositor y sin SYS:, y
 /// prueba lo suyo (el JIT, exec y dos nativas, saludo.exe); ventana.exe y hostil.exe, que necesitan el compositor, salen
 /// mal, como se espera.
-#[cfg(all(feature = "diagnostico", not(feature = "escritorio"), not(feature = "usb")))]
+#[cfg(all(feature = "diagnostico", not(feature = "escritorio"), not(feature = "usb"), not(feature = "nvme")))]
 static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
     ("caja-amiga", programa!("caja-amiga"), &[("pagina0", PAGINA_CERO)], &[]),
 ];
+
+/// El NVMe del conector PCIe de la Pi 5 en solo lectura (opción `nvme` sin `escritorio` ni `usb`, `make pi5-nvme`;
+/// `docs/spec/hw/pcie-bcm2712.md`): la consola y `nvme`, que reconoce el disco, lee su tabla de particiones, le avisa de
+/// apagado y se queda quieto. Sus llaves: 1, el permiso DMA (con el desplazamiento de bus del pcie1); 2, sus registros
+/// (la BAR 0); 3, "nvme-solo-leer" (con el modo, `NVME_SOLO_LEER`); y su canal "disco", que no lee nadie.
+#[cfg(all(feature = "nvme", not(feature = "escritorio"), not(feature = "usb")))]
+static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
+    ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
+    ("nvme", programa!("nvme"), NVME_PI5, &["disco"]),
+];
+
+/// Las llaves de `nvme` en las imágenes de la Pi 5 (opción `nvme`): las de siempre y "nvme-solo-leer", que no es opcional:
+/// sin ella, `nvme` no se lanza (así nunca corre sin el modo de solo lectura). En la Pi 5 no hay interrupción (sondea).
+#[cfg(feature = "nvme")]
+const NVME_PI5: &[(&str, u32)] = &[("dma-nvme", PERMISO_DMA), ("nvme", REGISTROS), ("nvme", INTERRUPCION | OPCIONAL), ("nvme-solo-leer", DATOS)];
+
+/// El modo de `nvme` en la llave "nvme-solo-leer" (su primer byte; `docs/referencia/servicios.md`): 1, el diagnóstico de
+/// `make pi5-nvme` (al acabar de leer, aviso de apagado al disco y quieto, sin servir); 0, sirve el disco (en vivo, al
+/// instalador), sin escribir.
+#[cfg(feature = "nvme")]
+const NVME_MODO: u8 = if cfg!(any(feature = "escritorio", feature = "usb")) { 0 } else { 1 };
 
 /// El USB de la Pi 5 (opción `usb` sin `escritorio`, `make pi5-usb`): la consola y los dos xHCI del RP1, sin
 /// compositor: cada tecla y cada movimiento del ratón salen en el registro (y en el panel). Sus llaves: 1, el permiso
@@ -74,6 +95,8 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
     ("xhci0", programa!("xhci0"), &[("dma-xhci0", PERMISO_DMA), ("xhci0", REGISTROS)], &[]),
     ("xhci1", programa!("xhci1"), &[("dma-xhci1", PERMISO_DMA), ("xhci1", REGISTROS)], &[]),
+    #[cfg(feature = "nvme")]
+    ("nvme", programa!("nvme"), NVME_PI5, &["disco"]),
 ];
 
 /// Con `escritorio` (la Pi 5, paso 4): el escritorio en la pantalla que tenía la consola del kernel (`pantalla_del_kernel`),
@@ -93,16 +116,19 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("xhci0", programa!("xhci0"), &[("dma-xhci0", PERMISO_DMA), ("xhci0", REGISTROS)], &["ventanas"]),
     #[cfg(feature = "usb")]
     ("xhci1", programa!("xhci1"), &[("dma-xhci1", PERMISO_DMA), ("xhci1", REGISTROS)], &["ventanas"]),
+    // Con `nvme` (la Pi 5, `docs/spec/hw/pcie-bcm2712.md`): el NVMe del conector PCIe, en solo lectura. Antes que
+    // `disco-vivo` y el instalador: en vivo su canal es "nvme" (`canal`, abajo) y el primero que lo nombra es quien lo lee.
+    #[cfg(feature = "nvme")]
+    ("nvme", programa!("nvme"), NVME_PI5, &["disco"]),
     // Con `vivo` (S32 en ARM, `docs/bitacoras/pi5-instalador.md`): el sistema en memoria que dejó el firmware, su disco
-    // (`disco-vivo`), `archivos` encima y el instalador. Sin la zona en vivo no se lanzan (les falta "vivo" o
-    // "vivo-original"). El instalador, aún sin "nvme": la Pi 5 no tiene servicio de NVMe, y el primero que nombra un canal
-    // es quien lo lee (se esperaría a sí mismo). Ve cero discos y lo dice.
+    // (`disco-vivo`), `archivos` encima y el instalador, que ve el NVMe por "nvme" (de solo lectura: lo lista con sus
+    // particiones, y escribir le da -6). Sin la zona en vivo no se lanzan (les falta "vivo" o "vivo-original").
     #[cfg(feature = "vivo")]
     ("disco-vivo", programa!("disco-vivo"), &[("vivo", DATOS)], &["disco"]),
     #[cfg(feature = "vivo")]
     ("archivos", programa!("archivos"), &[], &["disco", "archivos"]),
     #[cfg(feature = "vivo")]
-    ("instalador", programa!("instalador"), &[("vivo-original", DATOS), ("hipervisor", MAQUINAS | OPCIONAL)], &["instalador"]),
+    ("instalador", programa!("instalador"), &[("vivo-original", DATOS), ("hipervisor", MAQUINAS | OPCIONAL)], &["instalador", "nvme"]),
 ];
 
 /// Los servicios que lanza `inicio`, en orden, con los aparatos (por nombre y tipo) y los canales (por nombre) que le
@@ -757,6 +783,22 @@ pub fn lanzar() -> bool {
             let permiso = Objeto::PermisoDma(alloc::sync::Arc::new(memoria::PermisoDma::nuevo(memoria::Zona::Dma1G, r.dma)));
             apuntar(&mut llaves, dma, PERMISO_DMA, Llave::nueva(permiso, DERECHOS));
         }
+    }
+    // La Pi 5 (opción `nvme`): el NVMe del conector PCIe externo, si el pcie1 sube y todo cuadra (`diagnostico::nvme_pi5`
+    // lo levanta y lo cuenta). Sus registros (la BAR 0, en la ventana de salida del pcie1) y un permiso DMA con el
+    // desplazamiento de su `dma-ranges` (física + 64 GB). Sin interrupción: `nvme` sondea. En QEMU `virt` no hay pcie1:
+    // el NVMe sale del PCIe genérico, más abajo, como siempre.
+    #[cfg(feature = "nvme")]
+    if let Some(r) = crate::diagnostico::nvme_pi5(&d) {
+        apuntar(&mut llaves, "nvme", REGISTROS, Llave::nueva(Objeto::Registros { fisica: r.bar0, tamano: r.tam }, DERECHOS));
+        let permiso = Objeto::PermisoDma(alloc::sync::Arc::new(memoria::PermisoDma::nuevo(memoria::Zona::Dma1G, r.dma)));
+        apuntar(&mut llaves, "dma-nvme", PERMISO_DMA, Llave::nueva(permiso, DERECHOS));
+    }
+    // Y su modo de solo lectura (en la Pi 5 y en las imágenes de QEMU que la imitan): sin esta llave, `nvme` no se lanza.
+    #[cfg(feature = "nvme")]
+    if let Some(m) = memoria::Memoria::nueva(memoria::PAGINA as usize, &crate::cupo::Cupo::raiz()) {
+        m.escribir(0, &[NVME_MODO]);
+        apuntar(&mut llaves, "nvme-solo-leer", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER | crate::objetos::TRANSFERIR));
     }
     // La pantalla que dejó el firmware (U4): un nodo `simple-framebuffer` del árbol, que pone el cargador UEFI. Su
     // memoria, como memoria del firmware (está fuera de la RAM o en una zona reservada), y sus medidas en un objeto de
