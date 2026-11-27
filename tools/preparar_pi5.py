@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """La tarjeta (o el SSD) para el primer arranque de DashOS en una Raspberry Pi 5 (docs/PI5_PRIMER_ARRANQUE.md).
 
-    tools/preparar_pi5.py IMAGEN_DEL_KERNEL SALIDA.img [ESCRITORIO [USB]]   (lo llama `make -C kernel tarjeta-pi5`)
+    tools/preparar_pi5.py IMAGEN_DEL_KERNEL SALIDA.img [ESCRITORIO [USB [DIAG_LE]]]   (lo llama `make -C kernel tarjeta-pi5`)
 
 Hace SALIDA.img, una imagen de disco para grabar tal cual (dd, Raspberry Pi Imager con "Use custom", balenaEtcher): una
 tabla MBR con una partición FAT32 de arranque de 64 MB y en ella:
@@ -13,6 +13,8 @@ tabla MBR con una partición FAT32 de arranque de 64 MB y en ella:
   Para probarlo, en config.txt se cambia la línea `kernel=`; con teclado y ratón USB, si el USB va;
 - dashos-usb.img, si se da: DashOS con el diagnóstico del USB (el PCIe del RP1, el RP1, sus dos xHCI, los aparatos y
   las teclas) en pantalla (`make -C kernel pi5-usb`). También se elige con la línea `kernel=`;
+- dashos-diag-le.img, si se da: el mismo diagnóstico, con la caja Amiga en little-endian (`make -C kernel pi5-le`, U7).
+  Las dos cajas escriben la línea "medida U7": la foto de las dos dice lo que cuesta girar los bytes en esta CPU;
 - los árboles de dispositivos oficiales de la Pi 5 (bcm2712-rpi-5-b.dtb y, para las placas con el chip D0,
   bcm2712d0-rpi-5-b.dtb), bajados de github.com/raspberrypi/firmware (rama stable). No van en git: se bajan aquí, a
   ~/.cache/dashos-pi5/firmware-stable. El firmware de la Pi 5 está en su EEPROM: en la tarjeta no hace falta start*.elf;
@@ -40,6 +42,8 @@ CONFIG = """\
 # kernel=dashos-usb.img
 # y para el escritorio, por
 # kernel=dashos-escritorio.img
+# y para la caja Amiga en little-endian (U7: comparar su línea "medida U7" con la de kernel_2712.img), por
+# kernel=dashos-diag-le.img
 kernel=kernel_2712.img
 arm_64bit=1
 # DashOS está enlazado para 0x80000 (si el firmware lo deja en otro sitio, DashOS se copia allí él solo).
@@ -72,6 +76,9 @@ kernel=kernel_2712.img. Con un teclado y un raton USB enchufados. Foto de la pan
 
 Para probar el escritorio: en config.txt, kernel=dashos-escritorio.img.
 
+Para medir la caja Amiga en little-endian: en config.txt, kernel=dashos-diag-le.img. Foto de la pantalla, y comparar
+su linea "medida U7" con la de kernel_2712.img.
+
 Nada de esto cambia la EEPROM de la Pi. Para volver a lo de antes, quitar la tarjeta.
 Los .dtb son los oficiales de Raspberry Pi (github.com/raspberrypi/firmware).
 """
@@ -90,11 +97,14 @@ def bajar(nombre):
 
 
 def main():
-    if len(sys.argv) not in (3, 4, 5):
+    if len(sys.argv) not in (3, 4, 5, 6):
         sys.exit(__doc__)
     kernel, salida = sys.argv[1], os.path.expanduser(sys.argv[2])
     escritorio = sys.argv[3] if len(sys.argv) >= 4 else None
-    usb = sys.argv[4] if len(sys.argv) == 5 else None
+    usb = sys.argv[4] if len(sys.argv) >= 5 else None
+    diag_le = sys.argv[5] if len(sys.argv) == 6 else None
+    if diag_le and not os.path.exists(diag_le):
+        sys.exit(f"falta {diag_le}: make -C kernel pi5-le")
     if escritorio and not os.path.exists(escritorio):
         sys.exit(f"falta {escritorio}: make -C kernel pi5-escritorio")
     if usb and not os.path.exists(usb):
@@ -121,6 +131,9 @@ def main():
         if usb:
             shutil.copyfile(usb, os.path.join(tmp, "dashos-usb.img"))
             ficheros.append(os.path.join(tmp, "dashos-usb.img"))
+        if diag_le:
+            shutil.copyfile(diag_le, os.path.join(tmp, "dashos-diag-le.img"))
+            ficheros.append(os.path.join(tmp, "dashos-diag-le.img"))
         subprocess.run(["mcopy", "-i", fat] + ficheros + ["::"], check=True)
         # El disco: 1 MB para la tabla y la FAT detrás, de tipo 0x0c (FAT32 con LBA) y marcada de arranque.
         parcial = salida + ".parte"

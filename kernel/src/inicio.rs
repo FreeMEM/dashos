@@ -38,14 +38,15 @@ static INICIO: &[u8] = programa!("inicio");
 
 /// U7: la caja Amiga en little-endian (`caja/build-le`): el JIT de Emu68 da la vuelta a los bytes del 68k, para las
 /// CPU sin big-endian en EL0 (las de Apple). Va en la imagen de `virt` (UEFI, otros ordenadores ARM) junto a la de
-/// big-endian; las Pi tienen big-endian y no la llevan.
-#[cfg(feature = "virt")]
+/// big-endian, y en la de la Pi 5 para medir en una CPU de verdad lo que cuesta el giro (`CAJA_ORDEN=le`, la medida U7
+/// de la caja). Las Pi 3 y 4 no la llevan.
+#[cfg(any(feature = "virt", feature = "pi5"))]
 static CAJA_LE: &[u8] = programa!("caja-amiga-le");
 
 /// La caja Amiga que puede correr esta CPU: la de big-endian si la CPU lo admite en EL0; si no, la de little-endian.
 /// Con `make CAJA_ORDEN=le` (cfg `caja_le`), la de little-endian siempre, para probarla en QEMU, que sí lo admite.
 fn caja_de_esta_cpu(nombre: &str, elf: &'static [u8]) -> &'static [u8] {
-    #[cfg(feature = "virt")]
+    #[cfg(any(feature = "virt", feature = "pi5"))]
     if nombre == "caja-amiga" && (cfg!(caja_le) || !crate::base::cpu::big_endian_el0()) {
         kprintln!("inicio: caja-amiga en little-endian (U7: {})",
             if cfg!(caja_le) { "pedida al compilar" } else { "la CPU no tiene big-endian en EL0" });

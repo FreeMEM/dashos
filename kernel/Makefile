@@ -21,6 +21,7 @@
 # make pi5     la imagen para la Raspberry Pi 5 (target/kernel_2712.img), con el diagnóstico en pantalla
 # make tarjeta-pi5  esa imagen en una tarjeta para grabar (~/.cache/dashos-pi5/dashos-pi5.img, tools/preparar_pi5.py)
 # make arranque-virt-diag  el diagnóstico de la Pi 5 en QEMU virt (pantalla del firmware de UEFI): sus líneas y una captura
+# make pi5-le   el diagnóstico de la Pi 5 con la caja Amiga en little-endian (U7: target/dashos-diag-le.img)
 # make pi5-usb  la imagen del USB de la Pi 5 (target/dashos-usb.img); make arranque-virt-usb, su prueba en QEMU virt
 BOOTLIN ?= $(HOME)/.local/opt/toolchains/aarch64be--glibc--stable-2026.08-1/bin
 OBJCOPY ?= $(BOOTLIN)/aarch64_be-linux-objcopy
@@ -664,8 +665,18 @@ pi5: usuario FORCE
 # La tarjeta (o el SSD) para la Pi 5: una imagen de disco con la partición FAT de arranque (config.txt, la imagen y los
 # árboles oficiales de la Pi 5, bajados de github.com/raspberrypi/firmware; nada de eso va en git). Fuera de git.
 TARJETA_PI5 ?= $(HOME)/.cache/dashos-pi5/dashos-pi5.img
-tarjeta-pi5: pi5-escritorio pi5-usb pi5
-	python3 ../tools/preparar_pi5.py $(PI5) $(TARJETA_PI5) $(PI5_ESCRITORIO) $(PI5_USB)
+tarjeta-pi5: pi5-escritorio pi5-usb pi5-le pi5
+	python3 ../tools/preparar_pi5.py $(PI5) $(TARJETA_PI5) $(PI5_ESCRITORIO) $(PI5_USB) $(PI5_LE)
+
+# U7 en la Pi 5: el mismo diagnóstico con la caja Amiga en little-endian (target/dashos-diag-le.img; en la tarjeta, se
+# elige en config.txt). Su línea "medida U7", comparada con la de kernel_2712.img, da lo que cuesta girar los bytes en
+# una CPU de verdad (Cortex-A76).
+PI5_LE := target/dashos-diag-le.img
+pi5-le: export DASHOS_CAJA_ORDEN = le
+pi5-le: usuario FORCE
+	cargo build $(CARGO_PERFIL) --features pi5
+	$(OBJCOPY) -O binary $(ELF) $(PI5_LE)
+	@ls -l $(PI5_LE)
 
 # El diagnóstico de la Pi 5 en QEMU virt: la misma consola en pantalla, con la pantalla que deja EDK2 (ramfb) en lugar
 # de la del buzón, y los mismos programas. Comprueba sus líneas en el puerto serie (pruebas/arranque_virt_diag.txt) y

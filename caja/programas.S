@@ -27,6 +27,13 @@ prog_\nombre\()_fin:
         programa ils, "pruebas68k/ils.exe"
         programa dtprueba, "pruebas68k/dtprueba.exe"
         programa cgx, "pruebas68k/cgx.exe"
+// U7: los seis trabajos de jit-host/medidas (banco.c), enlazados en 0x140000, para medir lo que tarda el JIT.
+        programa b_registros, "../jit-host/medidas/b-registros.bin"
+        programa b_copiar, "../jit-host/medidas/b-copiar.bin"
+        programa b_ordenar, "../jit-host/medidas/b-ordenar.bin"
+        programa b_crc, "../jit-host/medidas/b-crc.bin"
+        programa b_lista, "../jit-host/medidas/b-lista.bin"
+        programa b_fpu, "../jit-host/medidas/b-fpu.bin"
 // S28: los virus de laboratorio (pruebas68k/malware/).
         programa mal_arranque, "pruebas68k/malware/arranque.exe"
         programa mal_enlace, "pruebas68k/malware/enlace.exe"
