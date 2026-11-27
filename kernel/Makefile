@@ -1042,6 +1042,7 @@ x86-uso-imagen: usuario-x86-uso FORCE
 	$(OBJCOPY_X86) --strip-debug $(ELF_X86) $(NUCLEO_X86_USO)
 $(DISCO_X86): catalogos usuario-x86-uso FORCE
 	cd ../archivos/dashfs && cargo build --release --bin dashfs-ar --bin dashfs-volume
+	cd ../archivos/herramientas && cargo build --release
 	DASHOS_ARQ=x86_64 python3 ../tools/disco_archivos.py $@ $(DASHFS_AR)
 x86-uso: x86-uso-imagen $(DISCO_X86)
 	ACCEL=$(ACCEL_USO) ../tools/qemu_x86_a_mano.sh
@@ -1075,7 +1076,7 @@ vivo-x86: pendrive-x86
 # S32: la prueba del instalador en el banco de AmiCachy (`tools/banco_instalador.py`, los discos base no se tocan):
 # disco vacío, Windows con hueco, Debian con hueco, el pendrive como destino y la GPT rota, y un corte de luz.
 prueba-instalar-x86: pendrive-x86
-	python3 ../tools/prueba_instalador.py
+	python3 ../tools/prueba_instalador.py $(ESCENARIOS)
 
 clean:
 	cargo clean

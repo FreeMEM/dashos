@@ -1,10 +1,13 @@
 /* El /init del dominio Linux de ARM para ext2/3/4 (docs/bitacoras/pi5-instalador.md, 2026-11-27): comprueba y
  * encoge con e2fsck y resize2fs la partición que DashOS le presta (/dev/vda, entera, sin tabla) y dice el resultado.
  *
- * Sin biblioteca C (llamadas al sistema directas, como ntfs_dominio.c), solo aarch64. Lo que hace:
+ * Sin biblioteca C (llamadas al sistema directas, como ntfs_dominio.c), para aarch64 y x86-64. En x86 no es el /init:
+ * es /bin/ext4_dominio, y el /init de x86 (ntfs_dominio.c) le pasa el sitio con execve si la línea del kernel trae
+ * dashos.ext4= (docs/bitacoras/x86-dominio.md, 2026-11-28). Sigue siendo el proceso 1. Lo que hace:
  *
  *  - monta devtmpfs en /dev y proc en /proc, y abre /dev/kmsg: todo lo que dice va ahí, una línea por registro, con
- *    el prefijo "dominio: " (sale por la consola del kernel, la PL011);
+ *    el prefijo "dominio: " (sale por la consola del kernel: la PL011 en ARM, la temprana del 0x3F8 en x86). Si ya
+ *    estaban montados (en x86, por el /init que le pasa el sitio), el montaje falla y no pasa nada;
  *  - si la línea del kernel trae dashos.hora=<segundos desde 1970>, pone el reloj a esa hora (sin ella, el reloj
  *    empieza en 1970: el dominio no tiene reloj de tiempo real). Luego, si el reloj va por detrás de la hora más
  *    reciente que apunta el superbloque (último montaje, última escritura, última comprobación), lo adelanta a esa
@@ -25,15 +28,16 @@
  *    "dominio: fin <paso> <código de salida>", con paso info, prueba, repaso o encoger (u "orden" si la orden falta
  *    o no se entiende, con código 2). Si el programa muere por una señal, el código es 128 + la señal; si no se puede
  *    ejecutar, 127;
- *  - sync y reboot(RB_POWER_OFF): en arm64 el kernel apaga con PSCI SYSTEM_OFF.
+ *  - sync y reboot(RB_POWER_OFF): en arm64 el kernel apaga con PSCI SYSTEM_OFF; en x86 sin ACPI se para (CLI y HLT).
  *
- * En arm64 no hay fork, mkdir, dup2, pipe ni open: clone(SIGCHLD), mkdirat, dup3, pipe2 y openat.
+ * En arm64 no hay fork, mkdir, dup2, pipe ni open: clone(SIGCHLD), mkdirat, dup3, pipe2 y openat, que también están en
+ * x86-64 (allí clone lleva flags, pila, ptid, ctid, tls; con todo a 0 menos SIGCHLD es igual que fork).
  */
 
 #include <asm/unistd.h>
 
-#if !defined(__aarch64__)
-#error "solo aarch64"
+#if !defined(__aarch64__) && !defined(__x86_64__)
+#error "solo aarch64 o x86-64"
 #endif
 
 typedef unsigned long u64;
@@ -41,6 +45,7 @@ typedef long i64;
 
 /* ---- llamadas al sistema ---- */
 
+#if defined(__aarch64__)
 static i64 sc6(i64 n, i64 a, i64 b, i64 c, i64 d, i64 e, i64 f)
 {
     register i64 x8 __asm__("x8") = n;
@@ -55,6 +60,20 @@ static i64 sc6(i64 n, i64 a, i64 b, i64 c, i64 d, i64 e, i64 f)
 }
 /* La pila llega alineada a 16 (apunta a argc). */
 __asm__(".global _start\n_start:\n mov x29, #0\n mov x30, #0\n mov x0, sp\n bl principal\n1: b 1b\n");
+#else
+static i64 sc6(i64 n, i64 a, i64 b, i64 c, i64 d, i64 e, i64 f)
+{
+    register i64 r10 __asm__("r10") = d;
+    register i64 r8 __asm__("r8") = e;
+    register i64 r9 __asm__("r9") = f;
+    i64 r;
+    __asm__ volatile("syscall" : "=a"(r) : "a"(n), "D"(a), "S"(b), "d"(c), "r"(r10), "r"(r8), "r"(r9)
+                     : "rcx", "r11", "memory");
+    return r;
+}
+/* La pila llega alineada a 16 (apunta a argc); `call` deja la dirección de vuelta como espera la función. */
+__asm__(".global _start\n_start:\n xor %ebp, %ebp\n mov %rsp, %rdi\n and $-16, %rsp\n call principal\n1: hlt\n jmp 1b\n");
+#endif
 
 #define sc(n, a, b, c) sc6((n), (i64)(a), (i64)(b), (i64)(c), 0, 0, 0)
 

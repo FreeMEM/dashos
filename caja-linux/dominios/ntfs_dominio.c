@@ -17,6 +17,10 @@
  *    se entiende, con código 2). Si ntfsresize muere por una señal, el código es 128 + la señal; si no se puede
  *    ejecutar, 127;
  *  - sync y reboot(RB_POWER_OFF). Sin ACPI el kernel no sabe apagar y se para (CLI y HLT); el monitor lo ve.
+ *
+ * El mismo dominio encoge también ext2/3/4 (docs/bitacoras/x86-dominio.md, 2026-11-28): si la línea del kernel trae
+ * dashos.ext4=, este /init pasa el sitio con execve a /bin/ext4_dominio (ext4_dominio.c, el mismo de ARM), que sigue
+ * siendo el proceso 1 y hace todo lo demás. Si no se puede ejecutar: "dominio: fin orden 127".
  */
 
 #include <asm/unistd.h>
@@ -239,6 +243,17 @@ void principal(u64 *pila)
             while (i < n && linea[i] != ' ' && linea[i] != '\n' && k + 1 < sizeof valor) valor[k++] = linea[i++];
             valor[k] = 0;
             break;
+        }
+    }
+
+    /* ¿ext2/3/4? Lo hace /bin/ext4_dominio, con la misma línea del kernel (la lee él de /proc/cmdline). */
+    for (i64 i = 0; i < n; i++) {
+        if ((i == 0 || linea[i - 1] == ' ') && empieza(linea + i, "dashos.ext4=")) {
+            static char *argv[] = { "/bin/ext4_dominio", 0 };
+            static char *envp[] = { "PATH=/bin", "LANG=C", 0 };
+            sc(__NR_execve, argv[0], argv, envp);
+            decir_txt("no se pudo ejecutar /bin/ext4_dominio");
+            fin("orden", 127);
         }
     }
 
