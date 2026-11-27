@@ -240,3 +240,120 @@ ratón al compositor.
   especificación de analista o probarlo en la Pi.
 - Levantar el enlace sin el firmware (si algún día `pciex4_reset=0` no basta): también solo en código de Linux.
 - La corriente de los puertos USB (VBUS) si el firmware no la deja puesta.
+
+
+## 2026-11-27: el SSD NVMe del conector PCIe, en solo lectura (rama `pi5-nvme`)
+
+Papel: implementa (sala limpia). Fuente: `docs/spec/hw/pcie-bcm2712.md` (la escribió un analista); además
+`docs/spec/hw/pcie.md`, la norma PCI/PCIe y la de NVMe, y el árbol del firmware (`bcm2712-rpi-5-b.dtb`, un dato). Nada
+de Linux ni de U-Boot. Para la prueba del fin de semana: que DashOS vea el SSD del HAT y lo lea, **sin escribir nada en
+él** (el instalador, `docs/bitacoras/pi5-instalador.md`, pieza 2).
+
+### Lo hecho
+
+- **`kernel/src/pcie1.rs`** (sin dependencias, con pruebas en el PC, como `rp1.rs`): levanta el pcie1 en el orden de
+  la especificación (§4.4) y cuenta los pasos 1 a 9 de su §9.2, cada uno en su línea del panel con BIEN o MAL y lo
+  leído. Los cuidados: no lee nada del pcie1 con su puente en reinicio (lo mira antes en `bcm_reset`); PERST# activo a
+  mano antes y después del reinicio del puente (y apunta cómo lo deja el reinicio: hueco 6); el rescal solo si no está
+  hecho (y START vuelve a 0 siempre); la PLL a 54 MHz por MDIO y lo de la 2712 (que una lectura fallida dé todo unos)
+  antes de tocar el bus 1; el bus 1 nunca con el enlace caído (lo mira antes de cada acceso); solo la línea 43 del
+  controlador de reinicios (nunca la 42 ni la 44, la del RP1); el GPIO 28 del RP1 (la corriente) no se toca; el puente
+  no se deja en reinicio. Ventana de entrada: la BAR1 a la RAM como Linux (PCI 0x10_0000_0000, 64 GB, CPU 0); las BAR2
+  a BAR10, apagadas si estaban abiertas (sin MSI no hace falta la del MIP). Ventana de salida 0 como el árbol. Enlace a
+  la generación del árbol; si no sube, una vez a Gen1. CLKREQ# en modo "safe" y CRS visible. Puerto raíz: buses 0/1/1,
+  E/S y prefetch apagadas, memoria y bus maestro. Aparato: reintenta mientras conteste CRS (hasta 1 s), exige clase
+  010802 y cabecera 0, mide las BAR con memoria y bus maestro apagados, pone la BAR0 al principio de la ventana (PCI
+  0x8000_0000, CPU 0x1B_8000_0000) y las demás de memoria detrás, alineadas; orden 0x0406 (sin INTx). Lee CAP, VS, CC y
+  CSTS del NVMe por la CPU.
+- **El mapa**: el GB 110 (0x1B_8000_0000, el principio de la ventana de salida del pcie1) entra en las zonas de
+  periféricos de la Pi 5 (`placa.rs`); `mapa.rs` lo proyecta como dispositivo. Los registros del controlador quedan
+  apartados para el kernel (`reservar_kernel`): ninguna llave puede darlos a un proceso.
+- **`diagnostico::nvme_pi5`**: lee el nodo `pcie@1000110000` (status, `max-link-speed`, `brcm,clkreq-mode`,
+  `brcm,tperst-clk-ms`, `aspm-no-l0s`, `ranges`, `dma-ranges`, `msi-parent`, `vpcie3v3-supply`, `brcm,fifo-qos-map`) y
+  sus `resets` por phandle (el rescal, sin argumento; `bcm_reset` con la línea), y da a `pcie1` los registros con
+  lectura de sondeo y una espera por el contador. `rp1.rs` usa ahora lo mismo para su puente.
+- **`rp1.rs`**: `HARD_DEBUG` en 0x4304 (no 0x4204), y el estado del puente del RP1 se lee en `bcm_reset` (línea 44), no
+  en `RGR1_SW_INIT_1` (0x9210), que la 2712 no usa (§4.1). Nada más cambia; una prueba nueva.
+- **Las llaves** (`inicio.rs`, opción `nvme` del kernel): la BAR0 como registros de `nvme` y un permiso DMA con el
+  desplazamiento del `dma-ranges` (bus = física + 64 GB), sin interrupción (sondea). Y "nvme-solo-leer" (datos, una
+  página), que `nvme` pide como obligatoria en todas las listas de la Pi 5: sin ella no se lanza. Su primer byte es el
+  modo: 1 en `pi5-nvme` (diagnóstico), 0 en vivo.
+- **`nvme` en solo lectura** (`usuario/src/bin/nvme.rs`, `docs/referencia/servicios.md`): escribir, vaciar y descartar
+  dan -6 a todos (también por el anillo), y `enviar` no deja salir más órdenes que Identify, Get Log Page, crear colas y
+  Read, pase lo que pase más arriba. Escribe los pasos 10 a 13 ("[nvme] paso N ..."), que `pantalla.rs` pone en su
+  línea del panel. En modo diagnóstico, al acabar avisa de apagado al disco (`CC.SHN`) y se queda quieto (sin salir:
+  `inicio` lo relanzaría). Busca ahora sus llaves por nombre (antes, por número: sin interrupción y con la copia
+  "yo:disco", la 4 se tomaba por el canal).
+- **Las imágenes**: `make pi5-nvme` (opciones `pi5,nvme`: la consola y `nvme`, `target/dashos-nvme.img`), en la
+  tarjeta como `dashos-nvme.img` (se elige con `kernel=`). `vivo` lleva ahora `nvme`: en el pendrive (`pi5-vivo`), `nvme`
+  sirve "nvme" (va antes que `disco-vivo` y el instalador, que lo nombran después) y el instalador vuelve a tener
+  "nvme": lista el disco y sus particiones; si quisiera escribir, -6. `pi5`, `pi5-usb`, `pi5-le` y `pi5-escritorio` no
+  cambian. En `virt` sin `nvme`, nada cambia.
+- **`config.txt`**: `dtparam=pciex1` en la tarjeta (`preparar_pi5.py`) y en el pendrive (`pendrive_pi5.py`), con su
+  porqué: sin él, el nodo dice "disabled" salvo que el firmware vea un HAT+ o arranque del NVMe (§2.4). Su LEEME y
+  `docs/PI5_PRIMER_ARRANQUE.md` dicen qué mirar.
+
+### Qué mirar en la foto de `dashos-nvme.img`
+
+Trece líneas numeradas en el panel, cada una con BIEN o MAL (verde o magenta). La primera en MAL dice dónde se paró:
+
+1. Árbol: "pcie1 okay". Si dice apagado, falta `dtparam=pciex1` (sigue igualmente).
+2. Firmware: cómo encontró el puente, el enlace, PERST#, la BAR1 y la WIN0 (cierra los huecos 1 y 2 de la
+   especificación; el detalle de todas las ventanas va al registro, `pcie1: firmware: ...`).
+3. Corriente: BIEN si el enlace subió; "MAL?" si el enlace no ve a nadie: el LED del HAT, el cable y el SSD.
+4. Controlador: revisión, rescal (antes o ahora), MDIO, ventanas releídas. Si "no contesta", el puente o el reloj.
+5. Enlace: "Gen2 x1" es lo esperado. Si cae, la historia: "Detect" (nadie: corriente, cable), "Polling" (la PLL),
+   "Recovery" (señal o velocidad). Si a Gen2 no sube, lo intenta solo a Gen1 y lo dice.
+6. Puerto raíz: buses 0/1/1. 7. Aparato: fabricante:aparato y clase 010802. 8. BAR: la BAR0 en PCI 0x80000000 (CPU
+   0x1b80000000). 9. Registros NVMe: versión, colas, TO y si el cargador lo dejó encendido (hueco 2).
+10. DMA e Identify: modelo, serie y firmware. Si "no acaba", el DMA no llega: ventana de entrada (línea 4).
+11. Espacio de nombres: sectores y su tamaño. 12. Sectores 0 y 1: la firma 55aa, la firma del disco y las particiones
+   (Raspberry Pi OS: p1 0c, la FAT; p2 83, la ext4). 13. Fin: aviso de apagado hecho.
+
+### Pruebas
+
+- `pcie1.rs` en el PC (`make prueba` lo corre): 22 pruebas, bien. El modelo falso lleva la cuenta de lo prohibido (leer
+  el pcie1 con el puente en reinicio, tocar el bus 1 con el enlace caído, tocar otra línea de `bcm_reset`) y falla si
+  pasa. Casos: todo bien (con los valores de las tablas de §4.5.2, §4.5.3 y §4.5.4), el firmware lo dejó suelto (PERST#
+  activo antes del reinicio), rescal sin hacer y rescal que no acaba, enlace solo a Gen1, sin corriente ("Detect"),
+  sin PLL ("Polling"), aparato que no es NVMe (no se tocan sus BAR), nadie en el bus 1, CRS un rato y CRS para siempre,
+  BAR raras (de E/S, sin BAR0, de 4 GB, de 32 bits con otra de 64 detrás), el controlador o `bcm_reset` que no
+  contestan (no se escribe nada más), una lectura que falla a medias (no se suelta PERST#), MDIO mudo, no es complejo
+  raíz, apagado en el árbol (sigue), árbol sin ventanas o fuera del mapa, la ventana de salida que no llega, el NVMe que
+  dejó encendido el cargador, `tperst-clk-ms`, y los códigos de tamaño. Ninguna línea del panel pasa de 120 columnas.
+- `rp1.rs`: 9 pruebas (una nueva: `HARD_DEBUG` en 0x4304 y el puente por `bcm_reset`), bien.
+- `make arranque-virt-nvme` (nueva, `pruebas/arranque_virt_nvme.txt`): la imagen `virt,nvme` con un NVMe de QEMU que
+  imita el SSD de Raspberry Pi OS (4 GiB disperso, MBR con firma 2a5f1e70, p1 FAT32 "bootfs", p2 ext4 "rootfs"; hecho
+  con `prueba_instalador_arm.disco_raspberry`, `make disco-rpi`). "pcie1: ... no es una Pi 5"; pasos 10 a 13 BIEN (modelo
+  "QEMU NVMe Ctrl", 8388608 sectores de 512, "MBR 55aa, firma del disco 2a5f1e70; p1 0c en 8192, 512 MB; p2 83 en
+  1056768, 3580 MB", "aviso de apagado hecho", CSTS 0x9). "BIEN: el disco no cambió" (su sha256, antes y después).
+- `make arranque-virt-vivo-escritorio` (la gemela del pendrive): ahora con ese disco. `nvme` en solo lectura sirve
+  "nvme"; el instalador lista "disco nvme0 4,0 GB (Mbr)", "1: FAT, FAT32 "bootfs" (512 MB)" y "2: Linux, ext4 "rootfs"
+  (3,4 GB)". BIEN, y "BIEN: el disco no cambió".
+- `make prueba` ("BIEN: esperado.txt" y todas las de PC), `arranque-virt-vivo` (BIEN, sin cambios: allí `nvme` no lleva
+  solo lectura) y `arranque-virt` (BIEN: las seis, y el disco leído en Linux). Ojo: la primera vez el worktree tenía un
+  `third_party/Emu68` sin los parches de `patches/emu68` y la caja Amiga caía en la prueba de la línea A; con el clon
+  parcheado, bien. Nada que ver con el NVMe.
+- Compilan `pi5`, `pi5-usb`, `pi5-escritorio`, `pi5-vivo` y `pi5-nvme`; `pendrive-pi5` y `tarjeta-pi5` salen
+  (`~/.cache/dashos-pi5/`): la tarjeta lleva `dashos-nvme.img` (igual al de `target/`) y las dos `dtparam=pciex1`.
+- Sin probar en QEMU: el rechazo de escribir (-6) de punta a punta (el instalador no llega a escribir en estas pruebas;
+  lo que lo impide está en dos sitios de `nvme.rs`, mirado a mano). Sin probar en una Pi 5: todo lo del pcie1.
+
+### Huecos
+
+- **Todo el pcie1 es sin probar en una Pi 5.** QEMU no emula la BCM2712: solo el modelo falso.
+- La corriente del conector (GPIO 28 del RP1, banco "reservado"): no se toca; se confía en el firmware (§5). Si el LED
+  del HAT está apagado, DashOS no puede hacer nada.
+- `pciex4_reset=0` sigue en `config.txt`: la especificación deduce (sin comprobar) que con 1 el HAT se queda sin
+  corriente.
+- El modo CLKREQ# es siempre "safe" (el único que describe la especificación); si el árbol dice otro, se dice y se usa
+  "safe". `brcm,fifo-qos-map`: un byte por cuarto, 4 bits cada uno, en el orden de los bytes de la celda; con <3 3 3 3>
+  da 0x3333 como dice la especificación, con otros valores no se sabe el orden.
+- Las ventanas de entrada BAR2 a BAR10 se apagan si estaban abiertas (la del MIP también): sin MSI no hacen falta. La
+  BAR1 abre los 64 GB, como Linux; cerrarla a 1 GB (§4.5.2, "propuesta para después") queda para cuando funcione.
+- Sin interrupciones: `nvme` sondea (las MSI por el MIP1, §7, para más adelante).
+- En vivo, `nvme` no avisa de apagado al disco (sigue sirviéndolo). Al quitar la corriente sube el contador de
+  apagados no limpios del SMART; no se pierde nada, porque no se escribe.
+- El kernel instalado (`ARRANQUE.PI`, el escritorio) no lleva `nvme` ni `dtparam=pciex1` en su `config.txt`.
+- Si la Pi deja el firmware con el puente del pcie1 suelto, PERST# se pone activo antes de reiniciarlo: si el cargador
+  dejó el NVMe trabajando, se corta (en lectura no se pierde nada).

@@ -5,8 +5,8 @@
 
 Hace SALIDA.img, una imagen para grabar tal cual: MBR con una FAT32 de arranque y en ella:
 
-- config.txt: el firmware carga kernel_2712.img (KERNEL: `make -C kernel pi5-vivo`, el escritorio con `vivo`) y deja
-  vivo.img en 0x10000000 (`initramfs vivo.img 0x10000000`; `memoria::VIVO_PI5` en el kernel). Si además lo dice en
+- config.txt: el firmware carga kernel_2712.img (KERNEL: `make -C kernel pi5-vivo`, el escritorio con `vivo`), enciende
+  el conector PCIe externo (`dtparam=pciex1`: el SSD NVMe, que DashOS lee sin escribir) y deja vivo.img en 0x10000000 (`initramfs vivo.img 0x10000000`; `memoria::VIVO_PI5` en el kernel). Si además lo dice en
   `/chosen` del árbol, el kernel lo toma de ahí; si no, lo busca en esa dirección con su marca, su tamaño y su CRC;
 - vivo.img: la zona en vivo, con la cabecera de `uefi/src/x86_64/vivo.rs` ("DashVivo"): el sistema (el DashFS de
   DISCO_DE_SERIE), sin cargador de UEFI, el plan sin manos si se da, el dominio Linux de ARM (e2fsck y resize2fs,
@@ -14,7 +14,8 @@ Hace SALIDA.img, una imagen para grabar tal cual: MBR con una FAT32 de arranque 
   de arranque de DashOS; con KERNEL, o con el de --instalado). Tamaño (byte 128) y CRC-32 (byte 136);
 - los árboles oficiales de la Pi 5 (bajados con `preparar_pi5.py`) y LEEME.txt.
 
-En la Pi 5 nada de esto toca el NVMe ni la EEPROM: DashOS arranca con el sistema en memoria.
+En la Pi 5 nada de esto escribe en el NVMe ni toca la EEPROM: DashOS arranca con el sistema en memoria y lee el NVMe
+en solo lectura (el servicio `nvme` rechaza escribir, vaciar y descartar).
 """
 import importlib.util
 import os
@@ -81,17 +82,22 @@ uart_2ndstage=1
 disable_fw_kms_setup=1
 hdmi_force_hotplug=1
 pciex4_reset=0
+# El conector PCIe externo (donde va el SSD NVMe del HAT): que el árbol lo diga encendido arranque de donde arranque.
+# Sin esto, su nodo dice "disabled" salvo que el firmware detecte un HAT+ o arranque del NVMe
+# (docs/spec/hw/pcie-bcm2712.md §2.4). DashOS lee el SSD sin escribir en él.
+dtparam=pciex1
 [all]
 """
 
 LEEME = """\
 DashOS en vivo para la Raspberry Pi 5.
 
-El firmware carga kernel_2712.img (DashOS) y vivo.img (el sistema entero, en memoria). DashOS arranca sin tocar
-ningun disco: ni el SSD NVMe ni esta tarjeta.
+El firmware carga kernel_2712.img (DashOS) y vivo.img (el sistema entero, en memoria). DashOS arranca sin escribir
+en ningun disco: el SSD NVMe lo lee (su tabla de particiones), en solo lectura; esta tarjeta, ni eso.
 
-Que mirar: el escritorio en la pantalla (HDMI 0), y en el registro del puerto serie las lineas "vivo:" y
-"[instalador]". Hacer una foto de la pantalla.
+Que mirar: el escritorio en la pantalla (HDMI 0), y en el registro del puerto serie las lineas "vivo:", "pcie1:",
+"[nvme]" e "[instalador]". Hacer una foto de la pantalla. Si el NVMe no sale, la tarjeta de diagnostico
+(dashos-nvme.img) dice en que paso se para.
 
 Nada de esto cambia la EEPROM de la Pi. Para volver a lo de antes, quitar el pendrive o la tarjeta.
 Los .dtb son los oficiales de Raspberry Pi (github.com/raspberrypi/firmware).
