@@ -372,3 +372,16 @@ Papel: implementa. Solo con la biblioteca, la bitácora y las pruebas (nada de L
 **No probado:** nada en la Pi 5 de verdad. Que el firmware cargue un `initramfs` de 13 MB en 0x10000000 con
 `os_check=0`, si deja `/chosen`, y si 0x10000000 está libre de lo suyo (el árbol, sus zonas reservadas). El respaldo
 por dirección fija no se puede probar en QEMU virt (su RAM empieza en 0x40000000).
+
+**Escenarios malos de `prueba-instalar-arm`** (`ESCENARIOS="errores pequeno corte"`), 22 bien y 0 mal:
+
+- errores: la ext4 con los enlaces de un fichero mal (debugfs; `e2fsck -f -n` da 4). El dominio para en "fin prueba",
+  no se instala, y el MBR, p1 y los primeros 64 MiB de p2 quedan byte a byte iguales.
+- pequeno: un disco de 8 GiB (Linux con su margen de 4 GB y DashOS no caben): el plan se niega y nada cambia.
+- corte: QEMU se para en cuanto sale "Resizing the filesystem". Las tablas como antes (encoger va antes de tocarlas) y
+  la ext4 limpia según `e2fsck -f -n`. **Ojo:** no se sabe si el corte cayó con resize2fs moviendo bloques o ya al
+  final (el apagado llega como mucho medio segundo después de la línea y aquí el encogido tarda unos 2,6 s, casi todo
+  sin datos que mover). Un corte con datos de verdad moviéndose puede dejar la ext4 a medias: entonces la segunda vez
+  `e2fsck -n` lo ve y el instalador se niega sin tocar nada (es lo que hace el escenario errores), y hay que arrancar
+  Linux para que lo arregle. La segunda vez, aquí, instaló bien (p2 de 4295 MiB: el plan se rehace desde la ext4 ya
+  encogida).
