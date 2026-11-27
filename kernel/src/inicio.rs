@@ -121,6 +121,11 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("xhci", programa!("xhci"), &[("dma-xhci", PERMISO_DMA), ("xhci", REGISTROS), ("xhci", INTERRUPCION | OPCIONAL)], &["ventanas", "usb-dominio"]),
     // El disco NVMe (U6d), que sirve el disco por el canal "disco" (U6f).
     ("nvme", programa!("nvme"), &[("dma-nvme", PERMISO_DMA), ("nvme", REGISTROS), ("nvme", INTERRUPCION | OPCIONAL)], &["disco"]),
+    // S32 en ARM (`docs/bitacoras/pi5-instalador.md`): en vivo (el sistema en memoria, del pendrive), `disco-vivo` sirve el
+    // disco de `archivos` y el NVMe pasa a "nvme" (`canal`, abajo), que solo usa el instalador. Sin sistema en vivo no
+    // se lanza (le falta "vivo") y nada cambia.
+    #[cfg(feature = "virt")]
+    ("disco-vivo", programa!("disco-vivo"), &[("vivo", DATOS)], &["disco"]),
     // Una prueba del servicio de disco (U6f), solo en `virt`: la Pi aún no tiene servicio de disco.
     #[cfg(all(feature = "virt", not(feature = "uso")))]
     ("disco", programa!("disco"), &[], &["disco"]),
@@ -888,6 +893,21 @@ pub fn lanzar() -> bool {
     apuntar(&mut llaves, "memoria", AVISO_MEMORIA, Llave::nueva(Objeto::PermisoMemoria, DERECHOS));
     // S13: el de poner la hora, para `hora`. El último, por lo mismo.
     apuntar(&mut llaves, "reloj", RELOJ, Llave::nueva(Objeto::PermisoReloj, DERECHOS));
+    // S32 en ARM: arrancado en vivo. El sistema en memoria ("vivo", para `disco-vivo`) y la zona entera tal como la dejó
+    // el firmware ("vivo-original", de solo lectura, para el instalador), como en x86 (`inicio_x86.rs`).
+    let en_vivo = match vivo_en_memoria() {
+        Some((sistema, original)) => {
+            apuntar(&mut llaves, "vivo", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(sistema)), DERECHOS));
+            apuntar(&mut llaves, "vivo-original", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(original)), LEER | crate::objetos::TRANSFERIR));
+            true
+        }
+        None => false,
+    };
+    // En vivo, el canal "disco" es el de `disco-vivo`; el NVMe sirve "nvme", que solo usa el instalador.
+    let canal = |c: &'static str, programa: &str| match (c, programa) {
+        ("disco", "nvme") if en_vivo => "nvme",
+        _ => c,
+    };
     // Un servicio al que le falta algún aparato no se lanza (la GPU en QEMU, por ejemplo).
     let lanzables: Vec<_> = PROGRAMAS
         .iter()
@@ -922,8 +942,8 @@ pub fn lanzar() -> bool {
             }
         }
         let mut de_canales = 0u32;
-        for c in suyos.iter() {
-            let i = canales.iter().position(|x| x == c).unwrap_or_else(|| {
+        for c in suyos.iter().map(|c| canal(*c, nombre)) {
+            let i = canales.iter().position(|x| *x == c).unwrap_or_else(|| {
                 canales.push(c);
                 canales.len() - 1
             });
@@ -965,4 +985,41 @@ pub fn lanzar() -> bool {
             false
         }
     }
+}
+
+/// S32 en ARM: la zona del sistema en vivo (la del `initramfs` de la Pi 5, o la del cargador UEFI) en dos objetos de
+/// memoria: el sistema solo (de la cabecera "DashVivo", para `disco-vivo`) y la zona entera (para el instalador). El
+/// formato de la cabecera es el de x86 (`uefi/src/x86_64/vivo.rs`). `None` si no hay zona o no cuadra.
+fn vivo_en_memoria() -> Option<(memoria::Memoria, memoria::Memoria)> {
+    let (_, tam) = memoria::vivo()?;
+    let mut cab = [0u8; 80];
+    if !memoria::vivo_leer(0, &mut cab) || &cab[..8] != b"DashVivo" {
+        kprintln!("vivo: la zona del firmware no tiene su cabecera");
+        return None;
+    }
+    let u = |o: usize| u64::from_le_bytes(cab[o..o + 8].try_into().unwrap());
+    let (desde, largo) = (u(16), u(24));
+    if largo < 4096 || desde.checked_add(largo).is_none_or(|f| f > tam) {
+        kprintln!("vivo: el sistema se sale de la zona");
+        return None;
+    }
+    let raiz = crate::cupo::Cupo::raiz();
+    let sistema = memoria::Memoria::nueva(largo as usize, &raiz)?;
+    let original = memoria::Memoria::nueva(tam as usize, &raiz)?;
+    let mut b = alloc::vec![0u8; 1 << 20];
+    let mut o = 0u64;
+    while o < tam {
+        let n = (tam - o).min(b.len() as u64) as usize;
+        if !memoria::vivo_leer(o, &mut b[..n]) {
+            return None;
+        }
+        original.escribir(o as usize, &b[..n]);
+        let (a, z) = (o.max(desde), (o + n as u64).min(desde + largo));
+        if a < z {
+            sistema.escribir((a - desde) as usize, &b[(a - o) as usize..(z - o) as usize]);
+        }
+        o += n as u64;
+    }
+    kprintln!("vivo: arrancado en vivo; el sistema ({} KB) en memoria", largo / 1024);
+    Some((sistema, original))
 }

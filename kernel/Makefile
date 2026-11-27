@@ -728,6 +728,16 @@ arranque-virt-usb: usuario FORCE
 	GUARDAR=$(abspath target/salida_virt_usb.txt) CAPTURA=$(abspath target/usb.ppm) TECLAS=1 MAQUINA=highmem=off QEMU_EXTRA="-device ramfb $(USB_QEMU)" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_usb.txt 120
 	mkdir -p ../capturas-agente && python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])' target/usb.ppm ../capturas-agente/pi5-usb-virt.png 2>/dev/null || true
 
+# S32 en ARM (docs/bitacoras/pi5-instalador.md): el arranque en vivo en QEMU virt. El sistema es el DashFS del disco de
+# serie (`target/vivo-arm.img`, sacado de $(DISCO_NVME)), junto al cargador como EFI/DashOS/VIVO.IMG; el cargador lo
+# deja en memoria y el kernel lo sirve con `disco-vivo`. Al lado, un NVMe vacío (el disco donde se instalaría).
+VIVO_ARM := target/vivo-arm.img
+arranque-virt-vivo: virt $(DISCO_NVME)
+	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT)) cargo build --release
+	python3 -c 'import sys; sys.path.insert(0, "../tools"); import pendrive_x86 as p; open(sys.argv[2], "wb").write(p.dashfs_de(sys.argv[1]))' $(DISCO_NVME) $(VIVO_ARM)
+	rm -f target/vivo-destino-arm.img && truncate -s 16G target/vivo-destino-arm.img
+	VIVO_IMG=$(abspath $(VIVO_ARM)) GUARDAR=$(abspath target/salida_virt_vivo.txt) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb -device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0 -device usb-mouse,bus=xhci.0 -drive file=$(abspath target/vivo-destino-arm.img),if=none,id=nv,format=raw -device nvme,serial=destino,drive=nv" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_vivo.txt $(or $(TIEMPO_VIRT),300)
+
 PRUEBAS_VIRT := target/kernel8-pruebas-virt.img
 
 # Las pruebas del arranque en QEMU virt por UEFI (U3c): las que valen para las dos placas. Con GIC v3 (y su ITS): el

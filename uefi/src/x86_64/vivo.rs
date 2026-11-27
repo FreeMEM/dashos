@@ -131,10 +131,23 @@ fn leer(f: *const Fichero, destino: u64, tam: u64) -> bool {
 }
 
 /// Mira si se arrancó de un pendrive en vivo y, si sí, lo deja todo en memoria y en `info`.
+#[cfg(target_arch = "x86_64")]
 pub(super) fn buscar(imagen: *const c_void, bs: &ServiciosArranque, info: &mut super::InfoArranque, c: &mut Consola) {
+    let (guid, zona) = cargar(imagen, bs, c);
+    info.arranque_particion = guid;
+    if let Some((z, total)) = zona {
+        info.vivo = z;
+        info.vivo_tamano = total;
+    }
+}
+
+/// Lee el sistema en vivo (si junto al cargador está `VIVO.IMG`) a una zona con su cabecera. Devuelve el GUID de la
+/// partición de arranque y la zona (física, tamaño). También la usa el cargador de ARM (S32 en ARM,
+/// `docs/bitacoras/pi5-instalador.md`), que pasa la zona al kernel en el árbol.
+pub(crate) fn cargar(imagen: *const c_void, bs: &ServiciosArranque, c: &mut Consola) -> ([u8; 16], Option<(u64, u64)>) {
     let mut li: *const c_void = core::ptr::null();
     if (bs.handle_protocol)(imagen, &GUID_IMAGEN, &mut li) != BIEN || li.is_null() {
-        return;
+        return ([0; 16], None);
     }
     let li = unsafe { &*(li as *const ImagenCargada) };
     let mut guid = [0u8; 16];
@@ -144,22 +157,21 @@ pub(super) fn buscar(imagen: *const c_void, bs: &ServiciosArranque, info: &mut s
         mirar_ruta(ruta_disp as *const u8, &mut guid, &mut [0u16; 128]);
     }
     mirar_ruta(li.ruta, &mut [0u8; 16], &mut camino);
-    info.arranque_particion = guid;
     let mut fs: *const c_void = core::ptr::null();
     if (bs.handle_protocol)(li.dispositivo, &GUID_FS, &mut fs) != BIEN || fs.is_null() {
-        return;
+        return (guid, None);
     }
     let fs = fs as *const SistemaFicheros;
     let mut raiz: *const Fichero = core::ptr::null();
     if (unsafe { (*fs).abrir_volumen })(fs, &mut raiz) != BIEN || raiz.is_null() {
-        return;
+        return (guid, None);
     }
     let mut b = [0u16; 64];
-    let Some((sistema, tam_sistema)) = abrir(raiz, ucs2("\\EFI\\DashOS\\VIVO.IMG", &mut b)) else { return };
+    let Some((sistema, tam_sistema)) = abrir(raiz, ucs2("\\EFI\\DashOS\\VIVO.IMG", &mut b)) else { return (guid, None) };
     let Some((cargador, tam_cargador)) = abrir(raiz, camino.as_ptr()) else {
         let _ = writeln!(c, "DashOS: hay VIVO.IMG pero no se lee el propio cargador; no se arranca en vivo");
         (unsafe { (*sistema).cerrar })(sistema);
-        return;
+        return (guid, None);
     };
     let plan = abrir(raiz, ucs2("\\EFI\\DashOS\\SINMANOS.TXT", &mut b)).filter(|p| p.1 <= 64 * 1024);
     let tam_plan = plan.map_or(0, |p| p.1);
@@ -179,7 +191,7 @@ pub(super) fn buscar(imagen: *const c_void, bs: &ServiciosArranque, info: &mut s
     let mut zona = 0u64;
     if (bs.reservar_paginas)(CUALQUIER_SITIO, DATOS_DEL_CARGADOR, (total / PAGINA as u64) as usize, &mut zona) != BIEN {
         let _ = writeln!(c, "DashOS: no hay memoria para el sistema en vivo ({} MB)", total >> 20);
-        return;
+        return (guid, None);
     }
     unsafe { core::ptr::write_bytes(zona as *mut u8, 0, CABECERA) };
     let bien = leer(sistema, zona + o_sistema, tam_sistema)
@@ -188,7 +200,7 @@ pub(super) fn buscar(imagen: *const c_void, bs: &ServiciosArranque, info: &mut s
         && (tam_bz == 0 || (leer(dbz.unwrap().0, zona + o_bz, tam_bz) && leer(dcpio.unwrap().0, zona + o_cpio, tam_cpio)));
     if !bien {
         let _ = writeln!(c, "DashOS: no se pudo leer el sistema en vivo del pendrive");
-        return;
+        return (guid, None);
     }
     let cab = zona as *mut u8;
     let poner = |o: usize, v: u64| unsafe { core::ptr::write_unaligned(cab.add(o) as *mut u64, v) };
@@ -205,12 +217,11 @@ pub(super) fn buscar(imagen: *const c_void, bs: &ServiciosArranque, info: &mut s
     poner(88, tam_bz);
     poner(96, o_cpio);
     poner(104, tam_cpio);
-    info.vivo = zona;
-    info.vivo_tamano = total;
     let _ = writeln!(c, "DashOS: en vivo desde el pendrive: sistema de {} KB, cargador de {} KB{}", tam_sistema / 1024, tam_cargador / 1024, if tam_plan > 0 { ", con plan sin manos" } else { "" });
     if tam_bz > 0 {
         let _ = writeln!(c, "DashOS: con el dominio Linux de x86: kernel de {} KB, initramfs de {} KB", tam_bz / 1024, tam_cpio / 1024);
     }
+    (guid, Some((zona, total)))
 }
 
 /// X12: el dominio de gráficos de x86 (`tools/dominio_graficos.py`): si junto al cargador están
@@ -222,6 +233,7 @@ pub(super) fn buscar(imagen: *const c_void, bs: &ServiciosArranque, info: &mut s
 /// | 0 | "DashGraf" |
 /// | 8, 16 | el kernel: desde dónde (en la zona) y cuántos bytes |
 /// | 24, 32 | el initramfs |
+#[cfg(target_arch = "x86_64")]
 pub(super) fn graficos(imagen: *const c_void, bs: &ServiciosArranque, info: &mut super::InfoArranque, c: &mut Consola) {
     let mut li: *const c_void = core::ptr::null();
     if (bs.handle_protocol)(imagen, &GUID_IMAGEN, &mut li) != BIEN || li.is_null() {

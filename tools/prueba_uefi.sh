@@ -21,6 +21,11 @@ if [ "$ARQ" = x86_64 ]; then
 else
     cp "$EFI" "$DISCO/EFI/BOOT/BOOTAA64.EFI"
 fi
+# S32: con VIVO_IMG, el sistema en vivo junto al cargador, como en el pendrive (EFI/DashOS/VIVO.IMG).
+if [ -n "${VIVO_IMG:-}" ]; then
+    mkdir -p "$DISCO/EFI/DashOS"
+    cp "$VIVO_IMG" "$DISCO/EFI/DashOS/VIVO.IMG"
+fi
 SALIDA=$(mktemp)
 # GIC=2 por ahora (el kernel maneja el GICv2 desde U3); con GIC=3, el de los portátiles con Snapdragon y las placas de
 # servidor (los Mac usan el AIC de Apple). acpi=off: así EDK2 da el árbol de dispositivos (como U-Boot en los Mac).

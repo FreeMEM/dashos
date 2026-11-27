@@ -62,6 +62,8 @@ pub struct Paginas {
     /// Las zonas reservadas del árbol (`/memreserve/`): el kernel no las reparte. Una pantalla del firmware en RAM (la
     /// de UEFI, U4) está en una de ellas.
     reservadas: [(u64, u64); MAX_RESERVADAS],
+    /// S32 en ARM: la zona del sistema en vivo (física, tamaño), apartada del reparto. Ver `vivo`.
+    vivo: (u64, u64),
 }
 
 const MAX_RESERVADAS: usize = 64;
@@ -82,6 +84,7 @@ static PAGINAS: CerrojoIrq<Paginas> = CerrojoIrq::new(Paginas {
     libres_bajo: 0,
     ram: [(0, 0); MAX_TRAMOS],
     reservadas: [(0, 0); MAX_RESERVADAS],
+    vivo: (0, 0),
 });
 
 /// El repartidor, con su cerrojo tomado hasta que se suelte la guarda. Un `paginas().x()` lo suelta al acabar la
@@ -107,6 +110,25 @@ pub fn paginas_fijas(n: usize, alineacion: usize) -> Option<u64> {
     unsafe { core::ptr::write_bytes(k as *mut u8, 0, n * PAGINA as usize) };
     limpiar_cache(k, n * PAGINA as usize);
     Some(base)
+}
+
+/// S32 en ARM: la zona del sistema en vivo (física, tamaño), si el firmware la dejó (`/chosen` del árbol).
+pub fn vivo() -> Option<(u64, u64)> {
+    let v = paginas().vivo;
+    (v.1 >= 4096).then_some(v)
+}
+
+/// Copia `destino.len()` bytes de la zona en vivo desde `desde`. Falso si se sale de ella. La zona está apartada del
+/// reparto (nadie más la escribe) y dentro del mapa lineal (`iniciar` lo comprueba).
+pub fn vivo_leer(desde: u64, destino: &mut [u8]) -> bool {
+    let Some((zona, tam)) = vivo() else { return false };
+    let Some(fin) = desde.checked_add(destino.len() as u64) else { return false };
+    if fin > tam {
+        return false;
+    }
+    let k = crate::mmu::virt((zona + desde) as usize);
+    unsafe { core::ptr::copy_nonoverlapping(k as *const u8, destino.as_mut_ptr(), destino.len()) };
+    true
 }
 
 /// Escribe en memoria física del kernel (de `paginas_fijas`) y la saca de la caché, para que la vea un aparato que no
@@ -215,6 +237,23 @@ impl Paginas {
                 self.reservadas[i] = (dir, tam);
             }
             i += 1;
+        }
+        // S32: el sistema en vivo que dejó en memoria el firmware de la Pi 5 (`initramfs` de config.txt), o el cargador
+        // UEFI de ARM: `linux,initrd-start` y `linux,initrd-end` de `/chosen` (de 32 o de 64 bits, devicetree 0.4,
+        // 3.6). Fuera del reparto hasta que `inicio` lo copie.
+        // El cargador UEFI de ARM las pone en su propio nodo, `dashos-vivo`.
+        for c in ["chosen", "dashos-vivo"].iter().filter_map(|n| d.por_nombre(n)) {
+            let leer = |nombre: &str| match d.propiedad(&c, nombre) {
+                Some((datos, 4)) => Some(d.celda(datos, 0) as u64),
+                Some((datos, 8)) => Some((d.celda(datos, 0) as u64) << 32 | d.celda(datos, 1) as u64),
+                _ => None,
+            };
+            if let (Some(a), Some(b)) = (leer("linux,initrd-start"), leer("linux,initrd-end")) {
+                if b > a && (b as usize) / PAGINA as usize <= MAPA_LINEAL && self.vivo.1 == 0 {
+                    self.marcar_tramo(a, b - a, true);
+                    self.vivo = (a, b - a);
+                }
+            }
         }
         d.cada_nodo(|n| {
             if d.propiedad(n, "no-map").is_some() {
