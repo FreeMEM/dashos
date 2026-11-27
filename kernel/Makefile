@@ -771,7 +771,7 @@ arranque-virt-vivo: virt $(DISCO_NVME)
 prueba-instalar-arm: virt $(DISCO_NVME)
 	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT)) cargo build --release
 	python3 -c 'import sys; sys.path.insert(0, "../tools"); import pendrive_x86 as p; open(sys.argv[2], "wb").write(p.dashfs_de(sys.argv[1]))' $(DISCO_NVME) $(VIVO_ARM)
-	python3 ../tools/prueba_instalador_arm.py ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi $(VIVO_ARM) $(VIRT) $(or $(TIEMPO_VIRT),1800)
+	python3 ../tools/prueba_instalador_arm.py ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi $(VIVO_ARM) $(VIRT) $(or $(TIEMPO_VIRT),1800) $(ESCENARIOS)
 
 PRUEBAS_VIRT := target/kernel8-pruebas-virt.img
 

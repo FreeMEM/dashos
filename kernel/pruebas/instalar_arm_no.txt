@@ -1,0 +1,4 @@
+# S32 en ARM: `prueba-instalar-arm`, escenarios en los que no se instala (tools/prueba_instalador_arm.py): el motivo lo
+# mira el guion.
+~[instalador] plan sin manos en el pendrive
+~[instalador] SIN MANOS: no instalado

@@ -1,0 +1,3 @@
+# S32 en ARM: `prueba-instalar-arm`, escenario corte: en cuanto resize2fs empieza a mover, se apaga la máquina.
+~[instalador] dominio: resize2fs /dev/vda
+~[instalador] dominio: Resizing the filesystem
