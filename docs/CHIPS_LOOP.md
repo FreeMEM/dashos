@@ -886,3 +886,8 @@ audio (fase 4), el disco duro y WHDLoad (fase 5), AGA (fase 6).
     prueba.sh` (una línea que llama a `maquina.sh`) y `caja/pruebas_linux/Makefile` (la regla de `maquina.bin`). De
     `dashos-ec` (regla 9): `caja/Makefile` (`maquina.o` en la caja de Linux x86). También `caja/pegamento/src/lib.rs`
     (`mod maquina;`). No se tocó `programas_linux.S`, `plataforma_linux.c`, `motor_relevo.c`, `motor.h` ni RelevoJIT.
+
+Revisión de M1 (la sesión, 2026-11-28). Repetidas en `chips-fase2` (b10bbc67): `cargo test` de `caja/chips`, bien;
+`caja/pruebas_linux/prueba.sh`, 0 fallos, con el Kickstart 3.1 de A500 que llega a la espera del disco;
+`make -C kernel prueba`, `arranque-virt` (sin ningún FALTA) y `caja-x86`, bien. Avisadas `amiga-en-linux` (caja_linux.c,
+pruebas_linux) y `dashos-ec` (caja/Makefile). Sigue M2.
