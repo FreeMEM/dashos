@@ -1,0 +1,11 @@
+gethostname: tiene nombre
+gethostbyname(localhost): 127.0.0.1:0
+TCP: 14 bytes de vuelta: ECO DE LA CAJA
+connect a un puerto cerrado: -1, errno 61
+UDP: 9 bytes: DATAGRAMA, de 127.0.0.1:P
+escucha en P+1
+WaitSelect del que escucha: 1
+accept: entra 127.0.0.1:0
+recv: 5 bytes: hola
+recv sin esperar: -1, errno 35
+recv tras el cierre del otro: 0

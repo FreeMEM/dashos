@@ -96,6 +96,27 @@ impl<F: SistemaArchivos> Dos<F> {
         let _ = self.a_salida(c, t);
     }
 
+    /// La línea siguiente del fichero abierto `fh` (sin su salto; como mucho `max` bytes, lo demás se salta hasta el
+    /// salto), o `None` al final o con error. Para el guion de `Execute`.
+    pub fn leer_linea<C: Caja>(&mut self, c: &mut C, fh: u32, max: usize) -> Option<Vec<u8>> {
+        let mut v = Vec::new();
+        let mut algo = false;
+        loop {
+            match self.fgetc(c, fh) {
+                Ok(ch) if ch != u32::MAX => {
+                    algo = true;
+                    if ch as u8 == b'\n' {
+                        return Some(v);
+                    }
+                    if v.len() < max {
+                        v.push(ch as u8);
+                    }
+                }
+                _ => return if algo { Some(v) } else { None },
+            }
+        }
+    }
+
     /// Pone `IoErr` de la tarea en marcha.
     pub fn poner_io_err_orden<C: Caja>(&mut self, c: &mut C, e: u32) {
         self.poner_io_err(c, e);

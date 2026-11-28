@@ -49,10 +49,10 @@ propio, `third_party/Emu68` del worktree, con los parches de `patches/emu68/`.
   `caja-amiga [-v] programa [argumentos]`.
 - [x] L4 **Ficheros de Linux** (2026-11-28): `Linux:` (la raíz, de arranque; el programa empieza en el directorio
   actual), `Caja:` y `SYS:` (el cajón de la caja). Pruebas: `caja/pruebas_linux/prueba.sh`.
-- [~] L5 **Ventanas y sonido.** L5a, las ventanas por Wayland (2026-11-28), hecho; el teclado, comprobado (con
-  ydotool); el ratón, no. El sonido, en espera: la caja de DashOS tampoco saca el de los programas 68k todavía (Paula da
-  muestras y `audio.device` es un programa aparte, sin enganchar; S19 fase 2). Cuando lo tenga, en Linux irá por lo
-  que haya (PipeWire o PulseAudio por su socket, sin libc).
+- [x] L5 **Ventanas y sonido.** L5a, las ventanas por Wayland (2026-11-28), hecho; el teclado, comprobado (con
+  ydotool); el ratón, con el compositor de mentira. El sonido de ahi.device y audio.device (2026-11-28), por el
+  servidor del escritorio (el protocolo de PulseAudio, que habla PipeWire), sin libc: ver la bitácora. El de Paula
+  (los chips, ProTracker) es de dashos-2f (M6).
 - [~] L6 **Lo que falta para usarla de verdad.** Hecho: `Input()` desde la entrada estándar, Ctrl-C (SIGINT), las
   rutas de Linux en los argumentos, `$CAJA_AMIGAOS` y los segmentos a 64 KB (para Asahi; sin probar allí). Falta: medir
   en un ARM de verdad y probar en un Linux de AArch64 de verdad; el ratón, sin comprobar.
@@ -236,16 +236,16 @@ Huecos que quedan (de lo visto):
 
 | Hueco | Lo pide |
 |---|---|
-| La red de la caja de Linux (bsdsocket sobre zócalos de Linux) | Tachyon, Hangar |
-| El sonido de la caja de Linux (espera a S19) | AmigaAMP, ProTracker |
+| ~~La red de la caja de Linux (bsdsocket sobre zócalos de Linux)~~ hecha (2026-11-28, abajo) | Tachyon, Hangar |
+| ~~El sonido de la caja de Linux~~ el de AHI y audio.device, hecho (2026-11-28, abajo); el de Paula, de dashos-2f (M6) | AmigaAMP, ProTracker |
 | Los sucesos de entrada por commodities (las teclas de los filtros) | MUI (su tecla de mostrar), Exchange |
 | La datatypes.library 44.47 de 3.9 no abre (su `Open` falla sin llamar a nada); la 47.3 de 3.2 sí | AmigaAMP con el sistema de 3.9 |
 | Las secuencias de escape de MUI en los textos salen como cuadrados | MUI-Demo |
 | ExtendFont, StartNotify, screennotify.library | diskfont de 3.9, AmigaAMP, MUI |
-| Un Shell que lea `cli_CurrentInput` (Execute deja allí el guion) | Execute |
-| MakeLink y los comentarios de fichero (Filenote) en Linux | MakeLink, Filenote |
+| ~~El guion de entrada de `Execute`~~ hecho (2026-11-28, abajo); faltan las redirecciones y las órdenes internas del Shell | Execute |
+| ~~Los comentarios (Filenote)~~ hechos (2026-11-28, abajo); MakeLink, que dos aún no tiene | MakeLink, Filenote |
 | `DoPkt`, workbench.library de disco | Owner, xadList |
-| Los ficheros de Linux sin `x` salen sin la "e" | Which |
+| ~~Los ficheros de Linux sin `x` salen sin la "e"~~ hecho (2026-11-28, abajo) | Which |
 
 Las escenas de amiga-apps en la caja de Linux (`pruebas_linux/escenas.sh`, con `CAJA_AMIGAOS` el AmigaOS del usuario con
 los programas; en x86 con RelevoJIT y, algunas, en ARM con Emu68 por qemu):
@@ -282,3 +282,85 @@ prueba de malware de S28) escribir `S:Startup-Sequence`. Ahora van solo en la ca
 Pendiente: el guion de entrada de `Execute` (no hay Shell), y la ROM ($F80000-$FFFFFF) que leen algunos programas
 (Directory Opus): con los chips, de dashos-2f.
 
+### 2026-11-28: la red de la caja de Linux
+
+La bsdsocket.library nativa (`caja/bsdsocket`) ya pide la red al trait `Red`, que todo lo hace por sondeo. En Linux,
+`pegamento/src/linux/red.rs` lo da con zócalos IPv4 que no esperan (las llamadas, a mano en `linux/sys.rs`, sin libc):
+
+- TCP: `connect` que no espera; `fase` mira con `ppoll` y `SO_ERROR` (y `POLLRDHUP` para saber que el otro cerró). Un
+  error de un envío o una recepción se guarda y es lo que dice `fase` después.
+- Escuchar: la biblioteca pide varios oídos por puerto y gasta uno por entrada. En Linux, un zócalo que escucha por
+  puerto, compartido por sus oídos (`SO_REUSEADDR`, en todas las direcciones); se cierra al soltar el último.
+- UDP: un zócalo atado al puerto pedido o a uno libre, con difusión. `pendiente` cuenta 24 bytes de más por datagrama,
+  como el anillo de DashOS que espera la biblioteca.
+- Nombres: `/etc/hosts`; si no, una pregunta A al primer `nameserver` IPv4 de `/etc/resolv.conf`, por UDP, cada segundo
+  hasta tres veces. `direccion_local`, la de salida hacia ese servidor (sin ruta, 127.0.0.1). `gethostname`, de `uname`.
+
+Prueba: `red2.exe` contra `pruebas_linux/servidor_red.py` (eco TCP y UDP, y un cliente para el servidor de la caja), en
+`prueba.sh` con las dos cajas. Sin oráculo: el Amiga de FS-UAE no tiene red; `red2.esperado` va escrito a mano.
+`red_prueba.exe` (de amiga-apps) baja 4 MB de un servidor local y resuelve example.com por DNS, en x86 y en ARM.
+
+Con los programas: Hangar baja su catálogo (4943 programas) y Tachyon carga páginas. aminet.net daba entonces "502 Bad
+Gateway" (también a curl) y example.com, desde esta red, contesta sin cabeceras (curl: "Received HTTP/0.9"); Tachyon lo
+dice bien. Con una página servida en local, la pinta.
+
+Queda: IPv6 (la biblioteca es de IPv4), la pregunta por TCP si la respuesta viene truncada, y los dominios de `search`
+de `resolv.conf`.
+
+### 2026-11-28: el guion de entrada de Execute
+
+`Execute(orden, entrada, salida)` con entrada: tras la orden (que puede ir vacía), una a una las líneas de la entrada
+hasta su final. Lo que dice el oráculo (`pruebas68k/guion.c`, con `eco.exe`, que con FALLA acaba con 20): Execute espera
+a todo y devuelve DOSTRUE; las líneas vacías y las de comentario no cuentan, y desde un `;` fuera de comillas hasta el
+final de la línea es comentario (lo de antes queda tal cual, con su espacio); la que acaba con 10 o más dice "failed
+returncode" y corta el guion; la última vale aunque no tenga salto; y la entrada no se cierra (no se puede borrar hasta
+que la cierra el programa).
+
+En `pegamento/src/ordenes.rs`: al volver cada orden, `acabada` lee la línea siguiente (`Dos::leer_linea`) y lanza la
+orden con `Accion::Llamar`, sin volver al programa. Por el camino salió un fallo: una orden cargada y ejecutada dentro
+de la misma llamada nativa podía encontrar en el JIT lo traducido de la anterior en esa memoria (excepción 4 al entrar).
+Ahora, como ramlib, el JIT olvida lo traducido tras cargar la orden.
+
+Falta del Shell: las redirecciones (`<`, `>`), sus órdenes internas (`If`, `Skip`, `CD`, `FailAt`...) y las variables.
+
+### 2026-11-28: comentarios y protección en Linux; la ROM, a dashos-2f
+
+Los comentarios y la protección del Amiga van en atributos extendidos de Linux (`user.amiga.comentario`, en UTF-8, y
+`user.amiga.bits`). De Linux solo se toman, y solo se cambian, la lectura y la escritura del dueño. El resto va en el
+atributo: archivado, puro, guion, residente, no borrar, grupo y otros, y si se quitó la "e". Un fichero de Linux sin
+tocar sale como uno nuevo del Amiga (`----rwed`): antes salía sin "e" si no tenía la "x" de Linux (`Which`, el Shell),
+y con los permisos de grupo y otros de Linux. Prueba del oráculo `notas.c` (SetComment, SetProtection, Examine,
+ExNext). Con `C:Filenote`, `C:Protect` y `C:List` de 3.1 en la caja, el comentario y los bits se ven, y
+`getfattr` los enseña en Linux. Donde no hay atributos de usuario, la protección es la de serie y comentar da error.
+
+La ROM que leen algunos programas ($FFFFEC, Directory Opus): la hace dashos-2f en su M6, porque toca los motores. El
+motor capturará las lecturas de $F80000-$FFFFFF y la caja contestará con un pie sintético (el tamaño en $FFFFEC y 40.68
+en $F8000C); las escrituras irán al Enforcer. Si sale otra dirección de la ROM que lea un programa, se le pasa a
+dashos-2f.
+
+### 2026-11-28: el sonido de la caja de Linux
+
+`pegamento/src/linux/sonido.rs`: la salida de ahi.device y audio.device nativos (`caja/sonido`) va al servidor de
+sonido del escritorio por el protocolo nativo de PulseAudio (lo habla PipeWire con pipewire-pulse), a mano y sin libc,
+por `$PULSE_SERVER` o `$XDG_RUNTIME_DIR/pulse/native`. El flujo se abre la primera vez que algo suena: `AUTH`,
+`SET_CLIENT_NAME` y `CREATE_PLAYBACK_STREAM`, anunciando la versión 13 del protocolo (menos campos). Los datos salen
+en paquetes al canal del flujo, nunca más de lo que el servidor pide (`REQUEST`); lo que el zócalo no acepta se guarda
+y sale después, y la caja no espera nunca. `$CAJA_AMIGA_SONIDO` elige la salida del servidor (para las pruebas).
+
+Lo que salió por el camino, con un cliente de prueba en Python que habla lo mismo:
+- La mezcla pregunta `pendientes` antes que `hueco`: los `REQUEST` se tienen que leer en los dos, o el crédito no
+  vuelve y la mezcla se para.
+- Con `prebuf` (esperar algo antes de sonar), PipeWire no empieza con los 40 ms que la mezcla lleva por delante,
+  aunque conteste que sí. Sin `prebuf` empieza enseguida, pero lo que llega tarde se tira: el sonido salía corto y
+  con huecos. Ahora la mezcla va 100 ms por delante en Linux (`Sonido::poner_adelanto`, que DashOS no cambia) y el
+  flujo pide 150 ms de búfer.
+
+Prueba: `tono.exe` (un segundo de 440 Hz por `CMD_WRITE` de ahi.device) en `prueba.sh`, con las dos cajas. Crea una
+salida nula de prueba, graba su monitor con `parecord`, mide la grabación (`medir_tono.py`: un segundo de 440 Hz y
+sin huecos) y quita la salida al acabar. Sin servidor de sonido, se salta.
+
+AmigaAMP no abría en su escena: escribía más allá de un nodo de listbrowser.gadget (la nuestra los daba de 32 bytes),
+rompía la memoria de detrás (el Enforcer: `ListaRota` en el `FreeVec` siguiente) y, sin memoria, se cerraba. Con
+nodos de 128 bytes abre sus ventanas (con la datatypes de 3.2; con la de 3.9, sigue el hueco de antes). Aún no carga
+el MP3 que se le pasa ("no file") y algunos botones salen con letras raras: queda mirarlo. Así que el sonido aún no
+se ha oído con un programa de verdad, solo con `tono.exe`.

@@ -39,14 +39,41 @@ prueba() {   # cómo lanzar la caja
     # Sin la guardia de ficheros (CAJA_AMIGA_PROTEGER=no): en un Amiga no la hay.
     # ramlib2.exe abre manual.library de LIBS: (el SYS de la prueba).
     mkdir -p "$t/sys/Libs" && cp "$AQUI/../pruebas68k/manual.library" "$t/sys/Libs/"
-    # sistema.exe lanza eco.exe del cajón de la prueba.
+    # sistema.exe y guion.exe lanzan eco.exe del cajón de la prueba.
     cp "$AQUI/../pruebas68k/eco.exe" "$t/"
-    for p in dosasl patron formato supervisor icono dos2 imagen ramlib2 dos3 cx fuente2 notify escala sistema clase; do
+    for p in dosasl patron formato supervisor icono dos2 imagen ramlib2 dos3 cx fuente2 notify escala sistema clase guion notas; do
         s=$(cd "$t" && CAJA_AMIGA_PROTEGER=no CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/../pruebas68k/$p.exe" 2>&1); r=$?
         if [ $r = 0 ] && [ "$s" = "$(cat "$AQUI/$p.esperado")" ]; then echo "  BIEN $p.exe: como el oráculo"
         else echo "  MAL  $p.exe (código $r): no es como el oráculo"; printf '%s\n' "$s" | diff "$AQUI/$p.esperado" - | sed 's/^/      /'
             fallos=$((fallos + 1)); fi
     done
+    # La red (bsdsocket sobre zócalos de Linux), contra servidor_red.py en 127.0.0.1: sin oráculo (el Amiga de FS-UAE
+    # no tiene red); red2.esperado, escrito a mano. P, un puerto libre (P+1 escucha la caja, P+2 nadie).
+    P=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+    python3 "$AQUI/servidor_red.py" "$P" > "$t/servidor_red.txt" 2>&1 & srv=$!
+    i=0; while [ $i -lt 50 ] && ! grep -q listo "$t/servidor_red.txt" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+    s=$(cd "$t" && CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/../pruebas68k/red2.exe" "$P" 2>&1 | sed "s/:$P\$/:P/"); r=$?
+    kill $srv 2>/dev/null; wait $srv 2>/dev/null
+    if [ "$s" = "$(cat "$AQUI/red2.esperado")" ]; then echo "  BIEN red2.exe: TCP, UDP, escuchar y aceptar"
+    else echo "  MAL  red2.exe: no es lo esperado"; printf '%s\n' "$s" | diff "$AQUI/red2.esperado" - | sed 's/^/      /'
+        fallos=$((fallos + 1)); fi
+    # El sonido, por el servidor del escritorio (PipeWire o PulseAudio): tono.exe (un segundo de 440 Hz por
+    # ahi.device) en una salida nula de prueba, que se graba y se quita al acabar. Sin servidor, se salta.
+    if command -v pactl >/dev/null && command -v parecord >/dev/null && pactl info >/dev/null 2>&1; then
+        nula=caja_prueba_$$
+        m=$(pactl load-module module-null-sink sink_name=$nula 2>/dev/null)
+        # parecord solo escribe todo lo grabado si acaba solo (parado con una señal, se queda en sus primeros 64 KB).
+        timeout 5 parecord --raw --device=$nula.monitor --format=s16le --rate=48000 --channels=2 "$t/tono.raw" & rec=$!
+        sleep 0.5
+        s=$(cd "$t" && CAJA_AMIGA_SONIDO=$nula "$@" "$AQUI/../pruebas68k/tono.exe" 2>&1); r=$?
+        wait $rec 2>/dev/null
+        [ -n "$m" ] && pactl unload-module "$m"
+        s="$s
+$(python3 "$AQUI/medir_tono.py" "$t/tono.raw")"
+        comprueba "tono.exe: suena por el servidor de sonido, un segundo de 440 Hz sin huecos" 0 "$s" $r "huecos: bien"
+    else
+        echo "  SALTA tono.exe: no hay servidor de sonido"
+    fi
     # Con la guardia y sin terminal a quien preguntar: borrar un icono que ya estaba se niega.
     s=$(cd "$t" && CAJA_AMIGA_SYS="$t/sys" setsid "$@" "$AQUI/../pruebas68k/icono.exe" < /dev/null 2>&1); r=$?
     comprueba "icono.exe con la guardia y sin terminal: no borra el icono" 0 "$s" $r "DeleteDiskObject: 0"

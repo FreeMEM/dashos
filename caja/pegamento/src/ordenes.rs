@@ -8,12 +8,17 @@
 //! - `SystemTagList` y `Execute` cargan la orden por su nombre (o de `C:`); si no existe, lo dice como el Shell y
 //!   devuelve 10 (`Execute`, FALSE). `SYS_Input` y `SYS_Output` cambian la entrada y la salida mientras corre.
 //! - `SYS_Asynch`: en un proceso aparte con su CLI (`CreateNewProc`), sin esperar; devuelve 0.
-//! - Lo que falta: el guion de entrada de `Execute` (no hay Shell que lo lea).
+//! - `Execute` con entrada: tras la orden (que puede ir vacía), una a una las líneas de la entrada hasta su final,
+//!   como un Shell que no pregunta (`pruebas68k/guion.c`, contra el oráculo): sin las vacías, y de un `;` fuera de
+//!   comillas al final de la línea es comentario; la que acaba con 10 o más (FailAt) corta el guion; la última vale
+//!   aunque no tenga salto. Execute espera a todo, devuelve DOSTRUE y no cierra la entrada.
+//! - Lo que falta del Shell: las redirecciones (`<`, `>`), sus órdenes internas (`If`, `Skip`, `CD`...) y las
+//!   variables.
 
 use alloc::vec::Vec;
 
 use caja_exec::estructuras::memf;
-use caja_exec::{Accion, Continuacion, Memoria, Registros};
+use caja_exec::{Accion, Continuacion, Destino, Memoria, Registros};
 
 use crate::{Caja, CajaDos, Fin, MODO_DE_QUIEN_LLAMA};
 
@@ -35,7 +40,18 @@ pub(crate) struct Orden {
     entrada_salida: Option<(u32, u32)>,
     nombre: Vec<u8>,
     vuelta: Vuelta,
+    guion: Option<Guion>,
 }
+
+/// La entrada de `Execute` de la que se leen órdenes, y la entrada y la salida que llevan.
+#[derive(Clone, Copy)]
+pub(crate) struct Guion {
+    fh: u32,
+    entrada_salida: Option<(u32, u32)>,
+}
+
+/// Lo que hay que ejecutar para lanzar una orden: dónde, con qué registros y qué hacer al volver.
+type Lanzada = (u32, Registros, Continuacion);
 
 const TAG_USER: u32 = 0x8000_0000;
 const SYS_INPUT: u32 = TAG_USER + 32 + 1;
@@ -44,6 +60,8 @@ const SYS_ASYNCH: u32 = TAG_USER + 32 + 3;
 const PILA: u32 = 16 * 1024;
 const FALLO: u32 = 10;
 const MAX_ORDENES: usize = 32;
+/// Lo más largo de una línea de un guion.
+const MAX_LINEA: usize = 512;
 
 /// Una cadena de C de la memoria del 68k, en bytes (como mucho 1024), o None si no se puede leer.
 fn cadena(c: &Caja, d: u32) -> Option<Vec<u8>> {
@@ -80,7 +98,21 @@ fn etiquetas(c: &Caja, mut t: u32) -> Vec<(u32, u32)> {
 /// RunCommand(seglist, stacksize, paramptr, paramlength): ejecuta la orden ya cargada.
 pub(crate) fn run_command(c: &mut Caja, r: &mut Registros) -> Fin {
     let (seg, pila, args, largo) = (r.d[1], r.d[2], r.d[3], r.d[4]);
-    lanzar(c, r, seg, pila.max(4096), (args, largo), (0, 0), 0, None, Vec::new(), Vuelta::Codigo)
+    a_fin(lanzar(c, r, seg, pila.max(4096), (args, largo), (0, 0), 0, None, Vec::new(), Vuelta::Codigo, None))
+}
+
+fn a_fin(l: Option<Lanzada>) -> Fin {
+    match l {
+        Some((dir, regs, tras)) => Fin::Ejecutar { dir, regs, tras, modo: MODO_DE_QUIEN_LLAMA },
+        None => Fin::Seguir,
+    }
+}
+
+fn a_accion(l: Option<Lanzada>) -> Accion {
+    match l {
+        Some((dir, regs, tras)) => Accion::Llamar { destino: Destino::Codigo68k(dir), regs, tras },
+        None => Accion::Seguir,
+    }
 }
 
 /// SystemTagList(command, tags) y Execute(string, input, output): carga la orden de la línea y la ejecuta.
@@ -107,44 +139,103 @@ pub(crate) fn system(c: &mut Caja, r: &mut Registros, execute: bool) -> Fin {
             entrada_salida = Some((entrada.unwrap_or(cis), salida.unwrap_or(cos)));
         }
     }
+    let guion = if execute && r.d[2] != 0 { Some(Guion { fh: r.d[2], entrada_salida }) } else { None };
     if orden.is_empty() {
+        if let Some(g) = guion {
+            return a_fin(del_guion(c, r, g));
+        }
         r.d[0] = if execute { 0 } else { u32::MAX };
         return Fin::Seguir;
     }
+    let Some((seg, m, largo)) = cargar(c, &orden, resto) else {
+        // Con guion, la que no existe acaba con 10: el guion se corta.
+        r.d[0] = if guion.is_some() { u32::MAX } else if execute { 0 } else { FALLO };
+        return Fin::Seguir;
+    };
+    if asincrona {
+        r.d[0] = aparte(c, seg, m, &orden, entrada_salida);
+        let _ = c.ex.free_mem(m, largo + 1);
+        return Fin::Seguir;
+    }
+    let vuelta = if execute { Vuelta::Cierto } else { Vuelta::Codigo };
+    a_fin(lanzar(c, r, seg, PILA, (m, largo), (m, largo + 1), seg, entrada_salida, orden, vuelta, guion))
+}
+
+/// Carga la orden `orden` y pone sus argumentos (con su salto de línea y su 0) en memoria: (segmentos, argumentos,
+/// largo sin el 0). Si no existe, lo dice como el Shell (oráculo); `None` si no se pudo.
+fn cargar(c: &mut Caja, orden: &[u8], resto: Vec<u8>) -> Option<(u32, u32, u32)> {
     let mut cd = CajaDos { ex: &mut c.ex, consola: &mut c.consola, sistema: false };
-    let seg = match c.dos.cargar_orden(&mut cd, &orden) {
+    let seg = match c.dos.cargar_orden(&mut cd, orden) {
         Ok(s) => s,
         Err(e) => {
-            // Lo que dice el Shell (oráculo).
-            let mut t = orden.clone();
+            let mut t = orden.to_vec();
             t.extend_from_slice(b": Unknown command\n");
-            t.extend_from_slice(&orden);
+            t.extend_from_slice(orden);
             t.extend_from_slice(b" failed returncode 10\n");
             c.dos.decir_en_salida(&mut cd, &t);
             c.dos.poner_io_err_orden(&mut cd, e);
-            r.d[0] = if execute { 0 } else { FALLO };
-            return Fin::Seguir;
+            return None;
         }
     };
-    // Los argumentos, con su salto de línea y su 0.
+    // Código nuevo, quizá donde hubo otro ya traducido (la orden de antes): el JIT lo olvida (salvo lo que se está
+    // ejecutando, caja.c), como ramlib.
+    // SEGURIDAD: una función de caja.c sin argumentos; no ejecuta 68k.
+    unsafe { crate::caja_jit_olvidar() };
     let mut a = resto;
     a.push(b'\n');
     let largo = a.len() as u32;
     a.push(0);
     let m = c.ex.alloc_mem(a.len() as u32, memf::PUBLIC | memf::CLEAR).unwrap_or(0);
     if m == 0 || c.ex.mem.leer_mut(m, a.len() as u32).map(|b| b.copy_from_slice(&a)).is_err() {
+        if m != 0 {
+            let _ = c.ex.free_mem(m, a.len() as u32);
+        }
         let mut cd = CajaDos { ex: &mut c.ex, consola: &mut c.consola, sistema: false };
         c.dos.descargar_orden(&mut cd, seg);
-        r.d[0] = if execute { 0 } else { u32::MAX };
-        return Fin::Seguir;
+        return None;
     }
-    if asincrona {
-        r.d[0] = aparte(c, seg, m, &orden, entrada_salida);
-        let _ = c.ex.free_mem(m, a.len() as u32);
-        return Fin::Seguir;
+    Some((seg, m, largo))
+}
+
+/// Una línea de un guion sin su comentario: desde un `;` fuera de comillas (lo de antes se queda tal cual).
+fn sin_comentario(linea: &[u8]) -> &[u8] {
+    let mut comillas = false;
+    let mut k = 0;
+    while k < linea.len() {
+        match linea[k] {
+            b'"' => comillas = !comillas,
+            b'*' if comillas => k += 1,
+            b';' if !comillas => return &linea[..k],
+            _ => {}
+        }
+        k += 1;
     }
-    let vuelta = if execute { Vuelta::Cierto } else { Vuelta::Codigo };
-    lanzar(c, r, seg, PILA, (m, largo), (m, a.len() as u32), seg, entrada_salida, orden, vuelta)
+    linea
+}
+
+/// La orden siguiente del guion `g`, lanzada; o, al final de la entrada (o si la que toca no existe), `Execute`
+/// acaba con DOSTRUE.
+fn del_guion(c: &mut Caja, r: &mut Registros, g: Guion) -> Option<Lanzada> {
+    loop {
+        let mut cd = CajaDos { ex: &mut c.ex, consola: &mut c.consola, sistema: false };
+        let Some(linea) = c.dos.leer_linea(&mut cd, g.fh, MAX_LINEA) else {
+            r.d[0] = u32::MAX;
+            return None;
+        };
+        let (orden, resto) = caja_dos::ordenes::partir_orden(sin_comentario(&linea));
+        if orden.is_empty() {
+            continue;
+        }
+        let Some((seg, m, largo)) = cargar(c, &orden, resto) else {
+            r.d[0] = u32::MAX;
+            return None;
+        };
+        let l = lanzar(c, r, seg, PILA, (m, largo), (m, largo + 1), seg, g.entrada_salida, orden, Vuelta::Cierto, Some(g));
+        if l.is_none() {
+            r.d[0] = u32::MAX;
+        }
+        return l;
+    }
 }
 
 /// `SYS_Asynch`: la orden ya cargada, en un proceso aparte con su CLI (CreateNewProc, que suelta la lista de segmentos
@@ -204,7 +295,8 @@ fn lanzar(
     entrada_salida: Option<(u32, u32)>,
     nombre: Vec<u8>,
     vuelta: Vuelta,
-) -> Fin {
+    guion: Option<Guion>,
+) -> Option<Lanzada> {
     let entrada = (seg << 2).wrapping_add(4);
     let p = if c.ordenes.len() < MAX_ORDENES && seg != 0 && seg < 0x4000_0000 {
         c.ex.alloc_mem(pila, memf::PUBLIC | memf::CLEAR).unwrap_or(0)
@@ -220,7 +312,7 @@ fn lanzar(
             c.dos.descargar_orden(&mut cd, seg_propio);
         }
         r.d[0] = u32::MAX;
-        return Fin::Seguir;
+        return None;
     }
     let mut cd = CajaDos { ex: &mut c.ex, consola: &mut c.consola, sistema: false };
     let antes = c.dos.argumentos_de_ahora(&cd);
@@ -240,12 +332,13 @@ fn lanzar(
         entrada_salida: entrada_salida.map(|_| es_antes),
         nombre,
         vuelta,
+        guion,
     });
     let mut regs = *r;
     regs.a[0] = args;
     regs.d[0] = largo;
     regs.a[7] = p + pila;
-    Fin::Ejecutar { dir: entrada, regs, tras: Continuacion::DeLaCaja { id }, modo: MODO_DE_QUIEN_LLAMA }
+    Some((entrada, regs, Continuacion::DeLaCaja { id }))
 }
 
 /// Volvió la orden `id` (D0, su código en `r`): se suelta lo suyo y se deja lo que devuelve la llamada.
@@ -274,5 +367,9 @@ pub(crate) fn acabada(c: &mut Caja, id: u32, r: &mut Registros) -> Accion {
         Vuelta::Codigo => codigo,
         Vuelta::Cierto => u32::MAX,
     };
-    Accion::Seguir
+    // Del guion de Execute: la siguiente, salvo que esta acabase con FailAt o más.
+    match o.guion {
+        Some(g) if (codigo as i32) < FALLO as i32 => a_accion(del_guion(c, r, g)),
+        _ => Accion::Seguir,
+    }
 }

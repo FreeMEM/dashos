@@ -505,7 +505,7 @@ pub unsafe extern "C" fn caja_rust_arrancar(
             return 0;
         }
     };
-    let son = match caja_sonido::Sonido::instalar(&mut ex, N_SONIDO) {
+    let mut son = match caja_sonido::Sonido::instalar(&mut ex, N_SONIDO) {
         Ok(s) => s,
         Err(f) => {
             di(&format!("ahi.device y audio.device no se crean: {:?}", f));
@@ -513,6 +513,9 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         }
     };
     let salida = sonido::SalidaCaja::nueva();
+    if let Some(us) = salida.adelanto_us() {
+        son.poner_adelanto(us);
+    }
     di(&format!(
         "ahi.device y audio.device nativos (Rust): ${:x} y ${:x}, {}",
         son.base_ahi(),
