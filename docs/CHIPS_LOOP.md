@@ -957,3 +957,8 @@ pruebas_linux) y `dashos-ec` (caja/Makefile). Sigue M2.
   - Toca ficheros de otras sesiones. De `amiga-en-linux`: `caja/pruebas_linux/Makefile` (la regla de `ventana.bin`) y
     `maquina.sh` (de M1, sus partes nuevas); `maquina_oraculo.sh`, `maquina_huellas.py`, `ventana.s` y `ventana.bin` son
     nuevos, en ese mismo directorio. No se tocó `caja_linux.c`, `prueba.sh`, `plataforma_linux.c`, `red.rs` ni `sys.rs`.
+
+Revisión de M2 (la sesión, 2026-11-28). Repetidas en `chips-fase2` (c3c98f31): `cargo test` de `caja/chips` y
+`caja/pruebas_linux/prueba.sh` (0 fallos; el 3.1 y el 1.3 de A500, iguales a FS-UAE, con el JIT y con el intérprete);
+`make -C kernel prueba`, `arranque-virt` (sin ningún FALTA) y `caja-x86`, bien. Vistas las capturas: la del 3.1 sale
+igual que la de FS-UAE. Avisada `amiga-en-linux` (pruebas_linux). Sigue M3.
