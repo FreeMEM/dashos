@@ -38,6 +38,7 @@ mod faltan;
 #[cfg(all(target_arch = "x86_64", feature = "dashos"))]
 mod jit;
 mod icono;
+mod maquina;
 mod mates;
 mod memoria;
 mod multitarea;

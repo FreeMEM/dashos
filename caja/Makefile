@@ -249,6 +249,8 @@ CFLAGS_X86 = -MMD -MP -ffreestanding -fno-builtin -fno-stack-protector -fno-exce
 OBJS_X86 := $(BX)/motor_relevo.o $(BX)/hunk.o $(BX)/soporte.o $(BX)/tlsf.o
 ifneq ($(LINUX),)
 OBJS_X86 += $(BX)/caja_linux.o $(BX)/plataforma_linux.o $(BX)/entrada_linux.o $(BX)/programas_linux.o
+# M1 (docs/CHIPS_LOOP.md): la máquina entera, `caja-amiga --maquina <rom>`.
+OBJS_X86 += $(BX)/maquina.o
 else
 OBJS_X86 += $(BX)/caja.o $(BX)/plataforma_dashos.o $(BX)/entrada_x86.o $(BX)/programas.o
 endif

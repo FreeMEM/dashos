@@ -138,7 +138,7 @@ Se empieza en la caja de Linux x86 (`make -C caja linux-x86`, RelevoJIT): se pru
 ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linux.c`, `plataforma_linux.c` o
 `programas_linux.S`, avisarla (regla 9).
 
-- [ ] M1 **La máquina entera, en la caja de Linux x86.** Un modo nuevo de la caja (`--maquina <rom>` o una variable
+- [x] M1 **La máquina entera, en la caja de Linux x86.** Un modo nuevo de la caja (`--maquina <rom>` o una variable
   de entorno; los chips, encendidos):
   - **La memoria del Amiga.** Chip RAM desde 0 (512 KB; 1 MB como opción), "slow RAM" en `$C00000` (512 KB, como
     opción), la ROM en `$F80000` (512 KB; una de 256 KB, repetida en `$FC0000`). La chip RAM es la misma que ve
@@ -789,3 +789,87 @@ audio (fase 4), el disco duro y WHDLoad (fase 5), AGA (fase 6).
   reinicio, que fallaron antes), y en big-endian todas las líneas de la caja bien (chips, K7 y K8: 5 plazos, nivel 3)
   y un solo `FALTA`, el del selector de guardar, intermitente y conocido, lejos de los chips. **La fase 1 queda
   cerrada.** `chips-blitter` avanza hasta `chips-k8`.
+
+- M1 hecho (papel de implementador; sesión `dashos-2f`, rama `chips-fase2`). Fuentes: el Hardware Reference Manual,
+  de memoria; de vAmiga (MPL-2.0, cabeceras revisadas), el mapa de un A500 (`Memory.cpp`, `updateCpuMemSrcTable`, el
+  reloj ausente y la autoconfiguración sin placas), la unidad de disco (`FloppyDrive.cpp`), `POTGOR` (`PaulaRegs.cpp`)
+  y qué hace `RESET` (`CPU.cpp`: reinicia todo menos la CPU); `relevo.h` de RelevoJIT. Nada de UAE, WinUAE, FS-UAE (su
+  código), Amiberry ni AROS. Las ROM solo se ejecutan: no se miró dentro.
+  - Cómo se usa: `caja-amiga [-v] --maquina <rom> [--chip 512|1024] [--slow 0|512] [--segundos N] [--interprete]`
+    (de serie, 10 s de hora del Amiga con el JIT). Con `CAJA_AMIGA_TRAZA=maquina`, la traza por la salida de errores
+    y un resumen al final (interrupciones por nivel, accesos a nada por dirección, colores, `BPLCON0`, `DMACONR`, DF0).
+  - `caja/maquina.c` y `maquina.h` (nuevos): una CPU propia de RelevoJIT (68000, 24 bits; JIT o intérprete), sin
+    `motor_relevo.c` ni `caja.c`. Toda la memoria del Amiga en un bloque de 16 MB por encima de 4 GB (`cfg.memory`, sin
+    `RELEVO_OPT_BASE_ZERO`: Linux no deja proyectar los primeros 64 KB). La chip RAM y la slow RAM son páginas
+    `RELEVO_PAGE_RAM`, la ROM y su espejo `RELEVO_PAGE_ROM`, y todo lo demás `RELEVO_PAGE_HOST` (en el A500 no hay
+    error de bus). `OVL`: los primeros 512 KB pasan a páginas del anfitrión que leen la ROM; tras cada acceso a los
+    chips se mira `OVL` y se cambia el mapa (con `relevo_map` y `relevo_invalidate` desde la función del anfitrión).
+    Encendido con `relevo_reset` (SSP y PC de la ROM vista en 0, supervisor, SR `$2700`). `RESET` es
+    `relevo_host.reset`. El IPL de los chips, con `relevo_set_ipl` tras cada acceso y en cada plazo: RelevoJIT toma la
+    interrupción con su autovector. `STOP` (`RELEVO_STOPPED`): la hora salta al plazo siguiente. La hora de la máquina
+    es `relevo_cycles` más lo saltado. RelevoJIT no se ha tocado: tenía todo lo que hacía falta.
+  - `caja/pegamento/src/maquina.rs` (nuevo): los chips de la máquina, aparte de los de la caja nativa (`chips.rs`):
+    `Chips::nuevo` con DF0, y la chip RAM de verdad como `MemoriaChip` (un `unsafe` para hacer el trozo de memoria, con
+    su porqué). `caja_maquina_encender`, `_reiniciar` (unos chips nuevos con su hora 0 ahí; DF0 pasa tal cual),
+    `_leer`, `_escribir`, `_plazo` y `_estado`.
+  - `caja/chips`: `src/disquetera.rs` (nuevo), DF0 sin disco: con `/SEL0` abajo da `/CHNG`, `/WPRO` y `/TK0` (en el
+    cilindro 0) abajo y `/RDY` arriba; el paso con el flanco de subida de `/STEP`, cilindros 0 a 83; el motor se toma
+    al bajar `/SEL0`; la identificación de la interna, `$00000000`. DF1-DF3 no existen (sus líneas se leen a 1).
+    `Chips::poner_df0`, `df0`, `quitar_df0` (sin ella, nada cambia: la caja nativa no la usa) y `plazo_con`. Y
+    `POTGO`/`POTGOR` (un pin en entrada se lee a 1: ningún botón pulsado; antes `POTGOR` daba 0, el botón derecho
+    pulsado) y `JOY0DAT`/`JOY1DAT` a 0 (sin ratón). Pruebas: `tests/disquetera.rs` (10) y `tests/potgo.rs` (3).
+  - Lo que no existe, como un A500 sin ampliaciones (del manual y del mapa de vAmiga): la chip RAM repetida hasta
+    `$1FFFFF`; los CIA también en `$A00000`-`$BEFFFF`; los registros de los chips en `$C00000`-`$D7FFFF` (si no hay
+    slow RAM), `$D80000`-`$DBFFFF` y `$DE0000`-`$DFFFFF` (registro = dirección & `$1FE`); el reloj (`$DC0000`), que el
+    A500 no tiene: `$40` en las impares (lo que vAmiga dice leer en su A500) y 0 en las pares; la ROM otra vez en
+    `$E00000`; la autoconfiguración sin placas, `$FF`; lo demás lee 0 y no escribe.
+  - Decisiones que no salen del manual: "nada" lee 0 (vAmiga deja elegir; su valor de serie es el último del bus); con
+    `OVL`, lo escrito en los primeros 512 KB se pierde (como vAmiga); `RESET` reinicia todos los chips y los CIA
+    (también el teclado, sin sincronizar) y no la CPU ni DF0; DF0 empieza en el cilindro 0, su motor arranca y para en
+    el acto y los pasos no tienen tiempo mínimo; en `POTGOR` el pin se carga al momento; las excepciones de la traza
+    se ven haciendo del anfitrión la primera página de la chip RAM (solo con la traza): una lectura de un vector del 2
+    al 63 cuenta si el marco ya está en la pila (SR con la misma máscara y el PC que toca); sin esa comprobación, el
+    Kickstart da falsos positivos al recorrer la tabla de vectores. Las interrupciones solo se cuentan (y sale la
+    primera de cada nivel), y cada acceso a nada sale las tres primeras veces de su dirección (por páginas de 64 KB
+    fuera de los chips: el Kickstart recorre `$F00000`-`$F7FFFF` entero).
+  - La prueba: `caja/pruebas_linux/maquina.sh` (la llama `prueba.sh` con la caja de x86). Una ROM de prueba propia
+    (`maquina.s`, `maquina.bin` en git, 392 bytes, rellena hasta 256 KB al probar), con el JIT y con el intérprete:
+    la ROM en `$F80000`, `$FC0000`, `$E00000` y, con `OVL`, en 0; `OVL` a 0 y la chip RAM repetida en `$080000`; 50
+    `VERTB` (nivel 3) esperando en `STOP` en 1,0016 s de hora del Amiga; el temporizador A del CIA-A (nivel 2); lo
+    que no hay; `RESET` vuelve a poner `OVL` y deja `INTENA` a 0. Y, si está, el Kickstart 3.1 de A500 del usuario
+    (`$CAJA_KICKSTART_A500` o el zip de siempre, descomprimido a un temporal): 20 s sin caer y DF0 sondeada desde los
+    5 s. Sin él, "SALTA".
+  - Hasta dónde llega el Kickstart 3.1 (r40.63, A500), en la traza (las horas, con el intérprete, que cuenta los
+    ciclos; con el JIT, lo mismo de 0,03 a 0,4 s más tarde): `OVL` a 0 y COLOR00 `$111` a los 0,66 s (antes, unos 4,6 millones de ciclos sin tocar los chips, con la
+    ROM en 0); la CPU (instrucción ilegal y línea F a los 0,659 s, que es mirar qué CPU y FPU hay); recorre
+    `$F00000`-`$F7FFFF` (lee 0) y la autoconfiguración (`$FF`: sin placas); el reloj (lee y escribe en `$DC0000`); la
+    primera interrupción de nivel 3 (`VERTB`) a los 2,21 s y la de nivel 2 a los 2,89 s; DF0: motor en marcha y
+    parado a los 2,2 s, y a los 3,1 s el cabezal va al cilindro 0 y vuelve al 3; COLOR00 `$414` a los 4,95 s; y desde
+    los 5,7 s, un paso de DF0 cada 2,52 s (cilindro 2, 3, 2...): trackdisk mirando si hay disco. Es la espera del
+    disco. 30 s de hora del Amiga en 0,6 s con el JIT; sin caer, sin errores de bus ni de dirección, con unas 390
+    violaciones de privilegio en `$F80BC0` (las de `Supervisor()` en un 68000). Con `--slow 512` el Kickstart usa la
+    slow RAM (SSP en `$C02578`) y con `--chip 1024` la chip RAM de 1 MB (SSP en `$100000`); los dos llegan a la
+    espera. Lo que toca de los chips que no se imita: los registros de ECS y AGA (`BPLCON3`, `BEAMCON0`, `DIWHIGH`,
+    `FMODE`, `VTOTAL`, `VBSTOP`, `BPLCON4`...), `DENISEID` (se lee 0: OCS), `SERPER`, `DSKLEN` (`$4000`, el DMA del
+    disco apagado) y `BLTDDAT`. El Kickstart 1.3 (256 KB) llega a su pantalla blanca de "inserta un disco" (COLOR00
+    `$FFF` desde los 1,9 s) y sondea DF0 igual.
+  - Lo que queda para M2: si la imagen es la del oráculo. Al final de cada cuadro la 3.1 deja COLOR00-03 `$414 $EA8
+    $A76 $000` y `BPLCON0` sin planos (`$8303`, `$B302`), que es lo último que escribe su lista del Copper, no lo que se
+    ve. La CPU pasa poco tiempo en `STOP` (0,6 s de 20): sin mirar dentro de la ROM no se sabe en qué espera.
+  - Comprobado: `cargo test` en `caja/chips` (183 bien, 13 nuevas) y `cargo clippy --all-targets` sin avisos;
+    `caja/pruebas_linux/prueba.sh` (56 BIEN, 0 fallos, con las 10 de `maquina.sh`); que la caja de Linux de ARM
+    (`make -C caja linux`) compila y dice que `--maquina` es solo de x86; la 3.1 con las cuatro memorias y la 1.3;
+    `make -C kernel prueba` (BIEN), `make -C kernel arranque-virt` (BIEN entero, sin ningún `FALTA`) y después
+    `make -C kernel caja-x86` (BIEN).
+  - No comprobado: la imagen (M2); los tiempos contra FS-UAE (la hora con el JIT es una estimación, y no hay robo de
+    ciclos del DMA ni espera por la chip RAM); los niveles 1, 4, 5 y 6 con la ROM de prueba (la 1.3 usa el 1); el
+    `RESET` con el Kickstart (la 3.1 no lo ejecuta al encender en frío; solo lo prueba la ROM propia); con 1 MB de
+    chip RAM, el DMA solo llega a los primeros 512 KB (Agnus de OCS, `MASCARA_CHIP` de los chips); lo que el Blitter
+    o el Copper escriben en la chip RAM no avisa al JIT (`relevo_invalidate`): si alguna vez es código (el DMA del
+    disco), habrá que hacerlo; Ctrl-C en la máquina entera no se atiende (se acaba con `--segundos`).
+  - Toca ficheros de otras sesiones. De `amiga-en-linux`: `caja/caja_linux.c` (al principio de `caja_linux_main`,
+    tras `-v`, una línea que manda `--maquina` a `maquina()`, que pone el montón de Rust y llama a `maquina_main`;
+    y la versión débil de `maquina_main` para la caja de ARM; nada cerca de `ejecuta_hunk`), `caja/pruebas_linux/
+    prueba.sh` (una línea que llama a `maquina.sh`) y `caja/pruebas_linux/Makefile` (la regla de `maquina.bin`). De
+    `dashos-ec` (regla 9): `caja/Makefile` (`maquina.o` en la caja de Linux x86). También `caja/pegamento/src/lib.rs`
+    (`mod maquina;`). No se tocó `programas_linux.S`, `plataforma_linux.c`, `motor_relevo.c`, `motor.h` ni RelevoJIT.
