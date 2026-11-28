@@ -23,7 +23,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use dashos::println;
-use kit::controles::{Boton, Hijo, Interfaz, Texto};
+use kit::controles::{Boton, Casilla, Hijo, Interfaz, Texto};
 use kit::lienzo::{Lienzo, Rect};
 use kit::objetos::{atr, Arbol, Obj, Valor};
 use kit::tema::Tema;
@@ -211,7 +211,15 @@ fn principal() -> u64 {
         })
         .collect();
     // Los botones arriba, bajo el título: el texto (el plan con su dibujo) ocupa lo demás.
-    let mut hijos = alloc::vec![Hijo::Obj(titulo), Hijo::Obj(nota), Hijo::Fila(alloc::vec![Hijo::Obj(encoger), Hijo::Obj(hueco), Hijo::Obj(entero), Hijo::Obj(instalar)]), Hijo::Espacio(8)];
+    // En la Raspberry Pi 5 (el instalador lo dice en la primera línea de "ver"): qué arranca por omisión. Sin marcar,
+    // el sistema que ya había (DashOS, una vez, con tryboot); marcada, DashOS ("defecto dashos" en el pedido).
+    let es_pi = ver.lines().next().is_some_and(|l| l.starts_with("máquina: Raspberry Pi 5"));
+    let primero = a.crear(Casilla, &[(atr::VALOR, Valor::Bool(false)), (atr::ETIQUETA, Valor::Texto("Que la Pi arranque DashOS por omisión".into()))]);
+    let mut hijos = alloc::vec![Hijo::Obj(titulo), Hijo::Obj(nota), Hijo::Fila(alloc::vec![Hijo::Obj(encoger), Hijo::Obj(hueco), Hijo::Obj(entero), Hijo::Obj(instalar)])];
+    if es_pi {
+        hijos.push(Hijo::Obj(primero));
+    }
+    hijos.push(Hijo::Espacio(8));
     hijos.extend(lineas.iter().map(|o| Hijo::Obj(*o)));
     let mut i = Interfaz::new(a, Hijo::Columna(hijos), Tema::CLARO);
     i.margen = 24;
@@ -331,7 +339,9 @@ fn principal() -> u64 {
                 (_, _, Some((n, _))) => format!("encoger {}", n),
                 _ => String::from("hueco"),
             };
-            match pedir(inst, 2, &format!("disco {}\npedido {}\n", d, modo), 30_000_000) {
+            let dashos_primero = es_pi && i.arbol.leer(primero, atr::VALOR).is_some_and(|v| *v == Valor::Bool(true));
+            let defecto = if dashos_primero { "defecto dashos\n" } else { "" };
+            match pedir(inst, 2, &format!("disco {}\npedido {}\n{}", d, modo, defecto), 30_000_000) {
                 Some((0, t)) if ses.is_none() => {
                     // Sin `guardian` no hay quien pida la contraseña de un administrador: se ve el plan y nada más.
                     poner_texto(&mut i, &lineas, &t);

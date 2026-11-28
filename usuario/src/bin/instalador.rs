@@ -529,8 +529,13 @@ fn guardar_registro(d: &mut dyn Disco, desde: u64, hasta: u64, texto: &str) -> R
 }
 
 /// Lo que ve el instalador, en texto.
-fn texto_ver(lista: &mut [(String, DiscoCanal)], arranque: &[u8; 16]) -> String {
+/// Lo que hay: con `pi` (el pendrive trae ARRANQUE.PI), primero la línea "máquina: Raspberry Pi 5 ..." (la ventana
+/// `instalar` la mira para ofrecer que DashOS arranque por omisión).
+fn texto_ver(lista: &mut [(String, DiscoCanal)], arranque: &[u8; 16], pi: bool) -> String {
     let mut s = String::new();
+    if pi {
+        let _ = writeln!(s, "{}", MAQUINA_PI5);
+    }
     for (nombre, d) in lista.iter_mut() {
         match aplicar::ver(d, nombre, "", arranque) {
             Ok(v) => {
@@ -553,6 +558,9 @@ fn texto_ver(lista: &mut [(String, DiscoCanal)], arranque: &[u8; 16]) -> String 
 /// Hace el plan de `pedido` ("disco <nombre>" y "pedido <...>").
 /// En la Raspberry Pi (`pi`: el pendrive trae su arranque), el plan es el de la Pi 5; "defecto dashos" hace que
 /// arranque DashOS por omisión (si no, el sistema que había).
+/// La primera línea de "ver" en la Raspberry Pi 5 (la mira la ventana `instalar`).
+const MAQUINA_PI5: &str = "máquina: Raspberry Pi 5 (no tiene menú de arranque: autoboot.txt elige qué arranca)";
+
 fn hacer_plan(lista: &mut [(String, DiscoCanal)], arranque: &[u8; 16], pi: bool, pedido: &str, azar: &mut dyn FnMut() -> u64) -> Result<String, String> {
     let mut disco = None;
     let mut que = None;
@@ -632,7 +640,7 @@ fn principal() -> u64 {
         lista.len(),
         if variables.is_some() { "con las variables de la NVRAM" } else { "sin las variables de la NVRAM" }
     );
-    for l in texto_ver(&mut lista, &vivo.arranque).lines() {
+    for l in texto_ver(&mut lista, &vivo.arranque, !vivo.arranque_pi.is_empty()).lines() {
         println!("  [instalador] {}", l);
     }
     let mut azar = || {
@@ -703,7 +711,7 @@ fn principal() -> u64 {
             let entrada = unsafe { core::slice::from_raw_parts(VA_TEXTO as *const u8, largo) };
             let entrada = String::from(core::str::from_utf8(entrada).unwrap_or(""));
             let r = match orden {
-                VER => Ok(texto_ver(&mut lista, &vivo.arranque)),
+                VER => Ok(texto_ver(&mut lista, &vivo.arranque, !vivo.arranque_pi.is_empty())),
                 PLAN => hacer_plan(&mut lista, &vivo.arranque, !vivo.arranque_pi.is_empty(), &entrada, &mut azar),
                 INSTALAR => {
                     let n = instalador::disco::crc32(0, entrada.as_bytes());

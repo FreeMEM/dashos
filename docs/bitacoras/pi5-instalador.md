@@ -483,3 +483,7 @@ imposible, porque en vivo el NVMe es de solo lectura; quitar eso sí es decisió
   sistema en vivo, como el pendrive (sin él, el plan es el de un PC, que con MBR solo borra el disco entero), y el disco
   de Raspberry Pi OS de mentira es ahora de 16 GiB (en 4 no caben Linux con su margen y DashOS). Captura con el plan:
   capturas-agente/pi5-vivo-virt.png (Linux de 15,4 a 4,3 GB, la FAT de arranque de DashOS y 10,8 GB de DashFS).
+- **Qué arranca por omisión, en la ventana.** En la Pi 5, "ver" empieza ahora por "máquina: Raspberry Pi 5 (no tiene
+  menú de arranque: autoboot.txt elige qué arranca)", y la ventana ofrece entonces la casilla "Que la Pi arranque
+  DashOS por omisión": marcada, el pedido lleva "defecto dashos" (lo mismo que `dashos-primero` en la orden). Sin
+  marcar, como antes: Linux por omisión y DashOS una vez con tryboot.
