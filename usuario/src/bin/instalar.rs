@@ -43,7 +43,7 @@ use kit::lienzo::{Color, Lienzo, Rect};
 use kit::tema::Tema;
 use kit::texto::Fuente;
 use ventana_cliente::*;
-use wayland::tablas::{wl_compositor, wl_display, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface, xdg_surface, xdg_toplevel, xdg_wm_base};
+use wayland::tablas::{wl_buffer, wl_compositor, wl_display, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface, xdg_surface, xdg_toplevel, xdg_wm_base};
 use wayland::Escritor;
 
 dashos::programa!(principal);
@@ -535,9 +535,10 @@ impl Estado {
             let empieza = empieza.iter().any(|p| linea.contains(p));
             let acaba = acaba.iter().any(|p| linea.contains(p));
             if empieza || acaba {
-                // Lo que estaba en curso y no es esta, se da por hecho.
+                // Lo que estaba en curso y no es esta, se da por hecho; y lo de antes, también (la página del progreso se
+                // mira cada 200 ms: un aviso rápido puede no verse).
                 for (j, f) in self.fases.iter_mut().enumerate() {
-                    if j != k && *f == EstadoFase::EnCurso {
+                    if j != k && (*f == EstadoFase::EnCurso || j < k) {
                         *f = EstadoFase::Hecha;
                     }
                 }
@@ -1199,12 +1200,14 @@ fn principal() -> u64 {
     es.empezar(SUPERFICIE, wl_surface::req::COMMIT).fin();
     c.mandar(&es);
     let (mut ancho, mut alto) = (ANCHO, ALTO);
-    let presentar = |c: &mut Cliente, ctx: &mut Contexto, e: &Estado, px: &mut [u32], adjuntar: bool, (ancho, alto): (i32, i32)| -> Vec<(Rect, Zona)> {
+    // El búfer de ahora (otro, con un número nuevo, cada vez que cambia el tamaño: al maximizar o al aparecer la barra).
+    let mut bufer = BUFER;
+    let presentar = |c: &mut Cliente, ctx: &mut Contexto, e: &Estado, px: &mut [u32], adjuntar: Option<u32>, (ancho, alto): (i32, i32)| -> Vec<(Rect, Zona)> {
         let mut l = Lienzo::new(&mut px[..(ancho * alto) as usize], ancho, alto, ancho as usize);
         let zonas = dibujar(&mut l, ctx, e, ancho, alto);
         let mut es = Escritor::new();
-        if adjuntar {
-            es.empezar(SUPERFICIE, wl_surface::req::ATTACH).uint(BUFER).int(0).int(0).fin();
+        if let Some(b) = adjuntar {
+            es.empezar(SUPERFICIE, wl_surface::req::ATTACH).uint(b).int(0).int(0).fin();
         }
         es.empezar(SUPERFICIE, wl_surface::req::DAMAGE).int(0).int(0).int(ancho).int(alto).fin();
         es.empezar(SUPERFICIE, wl_surface::req::COMMIT).fin();
@@ -1232,6 +1235,8 @@ fn principal() -> u64 {
     };
     let (mut x, mut y) = (0i32, 0i32);
     let mut configurada = false;
+    let mut nuevo_tamano: Option<(i32, i32)> = None;
+    let mut maximizar = false;
     let mut zonas: Vec<(Rect, Zona)> = Vec::new();
     let mut pulsada: Option<Zona> = None;
     let zona_en = |zonas: &[(Rect, Zona)], x: i32, y: i32| zonas.iter().find(|(r, _)| r.contiene(x, y)).map(|(_, z)| *z);
@@ -1262,12 +1267,33 @@ fn principal() -> u64 {
                 let mut es = Escritor::new();
                 es.empezar(XDG_SUPERFICIE, xdg_surface::req::ACK_CONFIGURE).uint(palabra(0)).fin();
                 c.mandar(&es);
-                if !configurada {
+                if let (true, Some(t)) = (configurada, nuevo_tamano.take()) {
+                    if t != (ancho, alto) {
+                        // Otro búfer del tamaño nuevo en la misma memoria; el de antes se suelta.
+                        (ancho, alto) = t;
+                        let mut es = Escritor::new();
+                        es.empezar(bufer, wl_buffer::req::DESTROY).fin();
+                        bufer = if bufer == BUFER { 200 } else { bufer + 1 };
+                        es.empezar(POOL, wl_shm_pool::req::CREATE_BUFFER).uint(bufer).int(0).int(ancho).int(alto).int(ancho * 4).uint(wayland::shm::ARGB8888).fin();
+                        c.mandar(&es);
+                        zonas = presentar(&mut c, &mut ctx, &e, px, Some(bufer), (ancho, alto));
+                        println!("  [instalar] ventana de {} x {}", ancho, alto);
+                        anunciar(&e, &zonas);
+                    }
+                } else if !configurada {
                     configurada = true;
                     let mut es = Escritor::new();
-                    es.empezar(POOL, wl_shm_pool::req::CREATE_BUFFER).uint(BUFER).int(0).int(ancho).int(alto).int(ancho * 4).uint(wayland::shm::ARGB8888).fin();
+                    if let Some(t) = nuevo_tamano.take() {
+                        (ancho, alto) = t;
+                    }
+                    es.empezar(POOL, wl_shm_pool::req::CREATE_BUFFER).uint(bufer).int(0).int(ancho).int(alto).int(ancho * 4).uint(wayland::shm::ARGB8888).fin();
                     c.mandar(&es);
-                    zonas = presentar(&mut c, &mut ctx, &e, px, true, (ancho, alto));
+                    zonas = presentar(&mut c, &mut ctx, &e, px, Some(bufer), (ancho, alto));
+                    if maximizar {
+                        let mut es = Escritor::new();
+                        es.empezar(VENTANA, xdg_toplevel::req::SET_MAXIMIZED).fin();
+                        c.mandar(&es);
+                    }
                     println!("  [instalar] ventana en pantalla ({} x {}); disco que se ofrece: {:?}", ancho, alto, e.nombre_disco());
                     anunciar(&e, &zonas);
                 }
@@ -1276,6 +1302,17 @@ fn principal() -> u64 {
                 let (w, h) = (palabra(0) as i32, palabra(1) as i32);
                 if w > 0 && h > 0 {
                     (ancho, alto) = (w.clamp(ANCHO_MIN, ANCHO), h.clamp(ALTO_MIN, ALTO));
+                    // En una pantalla pequeña (lo que cabe no llega a lo más que mide), maximizada: así el compositor
+                    // la deja dentro de lo que no tapan las barras, también si la barra sale después (al entrar). Se
+                    // pide tras el primer dibujo: antes, la ventana no está en pantalla y el compositor no hace caso.
+                    maximizar = w <= ANCHO && h <= ALTO;
+                }
+            }
+            // El tamaño que pide el compositor (maximizada): se aplica en el `configure` de la superficie que sigue.
+            (VENTANA, xdg_toplevel::ev::CONFIGURE) => {
+                let (w, h) = (palabra(0) as i32, palabra(1) as i32);
+                if w > 0 && h > 0 {
+                    nuevo_tamano = Some((w.clamp(ANCHO_MIN, ANCHO), h.clamp(ALTO_MIN, ALTO)));
                 }
             }
             (PUNTERO, wl_pointer::ev::ENTER) => (x, y) = ((palabra(2) as i32) >> 8, (palabra(3) as i32) >> 8),
@@ -1406,7 +1443,7 @@ fn principal() -> u64 {
                         e.fases[2] = EstadoFase::Hecha;
                     }
                     e.paso_texto = String::from("Se pide la contraseña de un administrador");
-                    zonas = presentar(&mut c, &mut ctx, &e, px, false, (ancho, alto));
+                    zonas = presentar(&mut c, &mut ctx, &e, px, None, (ancho, alto));
                     anunciar(&e, &zonas);
                     let r = confirmar(ses, crc32(p.as_bytes()));
                     e.resultado = if r != 0 {
@@ -1421,10 +1458,10 @@ fn principal() -> u64 {
                                 }
                             }
                             e.copia = (hecho, total);
-                            presentar(&mut c, &mut ctx, &e, px, false, (ancho, alto));
+                            presentar(&mut c, &mut ctx, &e, px, None, (ancho, alto));
                         });
                         match respuesta {
-                            Some((0, _)) if pi_linux => (true, String::from("DashOS está instalado"), String::from("La Pi sigue arrancando Linux. Para entrar en DashOS una vez, desde Linux: sudo reboot \"0 tryboot\".")),
+                            Some((0, _)) if pi_linux => (true, String::from("DashOS está instalado"), String::from("La Pi sigue arrancando Linux. Para entrar en DashOS una vez, desde Linux: sudo\u{a0}reboot\u{a0}\"0\u{a0}tryboot\".")),
                             Some((0, _)) if pi => (true, String::from("DashOS está instalado"), String::from("Al reiniciar, la Pi arrancará DashOS.")),
                             Some((0, _)) => (true, String::from("DashOS está instalado"), String::from("Al reiniciar arrancará DashOS, una vez. Después, elígelo en el menú de arranque del ordenador.")),
                             Some((_, t)) => (false, String::from("No se ha instalado"), motivo_corto(&t)),
@@ -1441,8 +1478,10 @@ fn principal() -> u64 {
             cambio = true;
         }
         if cambio && configurada {
-            zonas = presentar(&mut c, &mut ctx, &e, px, false, (ancho, alto));
-            if e.pagina != antes {
+            let habia: Vec<Zona> = zonas.iter().map(|(_, z)| *z).collect();
+            zonas = presentar(&mut c, &mut ctx, &e, px, None, (ancho, alto));
+            // Se dice la página otra vez si cambia lo que se puede pulsar (al marcar la copia, "Instalar ahora").
+            if e.pagina != antes || zonas.iter().map(|(_, z)| *z).collect::<Vec<_>>() != habia {
                 anunciar(&e, &zonas);
             }
         }

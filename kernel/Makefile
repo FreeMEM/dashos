@@ -835,6 +835,15 @@ prueba-instalar-arm: virt $(DISCO_NVME)
 	python3 -c 'import sys; sys.path.insert(0, "../tools"); import pendrive_x86 as p; open(sys.argv[2], "wb").write(p.dashfs_de(sys.argv[1]))' $(DISCO_NVME) $(VIVO_ARM)
 	python3 ../tools/prueba_instalador_arm.py ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi $(VIVO_ARM) $(VIRT) $(or $(TIEMPO_VIRT),1800) $(ESCENARIOS)
 
+# Lo mismo desde la ventana, como una persona (`tools/prueba_instalador_arm.py`, escenario ventana): la imagen de uso de
+# `virt` (la pantalla de entrada de verdad, sin los programas de prueba), sin plan sin manos; `tools/guion_instalar.py`
+# entra como Ana, recorre el asistente, marca la copia de seguridad, instala y confirma con la contraseña. Capturas de
+# cada página en target/instalar-arm/capturas-ventana/.
+prueba-instalar-arm-ventana: virt-uso $(DISCO_NVME)
+	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT_USO)) cargo build --release
+	python3 -c 'import sys; sys.path.insert(0, "../tools"); import pendrive_x86 as p; open(sys.argv[2], "wb").write(p.dashfs_de(sys.argv[1]))' $(DISCO_NVME) $(VIVO_ARM)
+	python3 ../tools/prueba_instalador_arm.py ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi $(VIVO_ARM) $(VIRT_USO) $(or $(TIEMPO_VIRT),1800) ventana
+
 PRUEBAS_VIRT := target/kernel8-pruebas-virt.img
 
 # Las pruebas del arranque en QEMU virt por UEFI (U3c): las que valen para las dos placas. Con GIC v3 (y su ITS): el

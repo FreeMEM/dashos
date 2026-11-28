@@ -548,3 +548,15 @@ Lo que cambia fuera de la ventana:
   se bloquea), "Reiniciar ahora", el teclado (Intro y Esc) y varios discos a la vez.
 - **Lo que no hay a propósito:** cuenta de usuario (la crea el propio DashOS al primer arranque, con su volumen cifrado:
   la contraseña no pasa por el instalador), zona horaria, nombre del equipo y teclado (DashOS aún no los tiene).
+- **Instalado desde la ventana, de punta a punta** (`make -C kernel prueba-instalar-arm-ventana`, escenario ventana de
+  `tools/prueba_instalador_arm.py`): la imagen de uso de `virt` en vivo con un disco de Raspberry Pi OS de 10 GiB, sin
+  plan sin manos. `tools/guion_instalar.py` (GUION_INSTALAR=1) entra como Ana, recorre el asistente (encoger Linux,
+  un clic en medio del deslizador), marca la copia de seguridad, pulsa "Instalar ahora" y escribe la contraseña de Ana
+  en la ventana del sistema; luego, desde el PC, lo de siempre: 11 bien y 0 mal (Linux de 9,4 a 4,7 GB, limpio y con su
+  fichero igual; DashOS de 4,5 GB). Capturas de cada página, también Instalando (las fases con su marca, 33 % mientras
+  se encoge) y Listo, en kernel/target/instalar-arm/capturas-ventana/.
+- Arreglos que salieron: la ventana vuelve a decir la página si cambia lo que se puede pulsar (al marcar la copia
+  sale "Instalar ahora"); al empezar una fase, las de antes se dan por hechas (la página del progreso se mira cada
+  200 ms y un aviso rápido se perdía); `sudo reboot "0 tryboot"` sin partir; en una pantalla pequeña la ventana pide
+  maximizarse (tras su primer dibujo) y cambia de tamaño cuando el compositor se lo dice, para que la barra, que sale
+  al entrar, no le tape el título (la ventana se abre antes de que entre nadie).

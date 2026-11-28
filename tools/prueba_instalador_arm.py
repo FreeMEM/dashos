@@ -246,21 +246,23 @@ def comprobar(ruta, huella):
     os.remove(fat)
 
 
-def arrancar(cargador, vivo, kernel_pi, disco, esperados, segundos, etiqueta, plan="disco nvme0\npedido encoger 2\n", espera=None):
+def arrancar(cargador, vivo, kernel_pi, disco, esperados, segundos, etiqueta, plan="disco nvme0\npedido encoger 2\n", espera=None, extra_env=None, usb=False):
     """DashOS en vivo con `disco` en el NVMe y el plan sin manos. Devuelve (bien según `esperados`, la salida)."""
     extra = []
     for nombre, origen in (("DOMINIO.BZI", DOMINIO_FICHEROS[0]), ("DOMINIO.CPI", DOMINIO_FICHEROS[1])):
         shutil.copy(origen, os.path.join(T, nombre))
         extra.append(os.path.join(T, nombre))
-    with open(os.path.join(T, "SINMANOS.TXT"), "w") as g:
-        g.write(plan)
-    extra.append(os.path.join(T, "SINMANOS.TXT"))
+    if plan is not None:
+        with open(os.path.join(T, "SINMANOS.TXT"), "w") as g:
+            g.write(plan)
+        extra.append(os.path.join(T, "SINMANOS.TXT"))
     run(sys.executable, os.path.join(AQUI, "arranque_pi.py"), os.path.join(T, "ARRANQUE.PI"), kernel_pi, "--falso", stdout=subprocess.DEVNULL)
     extra.append(os.path.join(T, "ARRANQUE.PI"))
     guardar = os.path.join(T, f"salida-{etiqueta}.txt")
     env = dict(os.environ, VIVO_IMG=os.path.abspath(vivo), VIVO_EXTRA=" ".join(extra), GUARDAR=guardar,
                MEMORIA="3G", MAQUINA="highmem=off,virtualization=on", **({"ESPERA_FIN": str(espera)} if espera else {}),
-               QEMU_EXTRA=f"-device ramfb -drive file={disco},if=none,id=nv,format=raw -device nvme,serial=raspberry,drive=nv")
+               QEMU_EXTRA=("-device ramfb " + ("-device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0 -device usb-mouse,bus=xhci.0 " if usb else "")
+                           + f"-drive file={disco},if=none,id=nv,format=raw -device nvme,serial=raspberry,drive=nv"), **(extra_env or {}))
     r = subprocess.run([os.path.join(AQUI, "prueba_uefi.sh"), cargador, os.path.join(KERNEL, "pruebas", esperados), segundos], env=env)
     texto = open(guardar, errors="replace").read() if os.path.exists(guardar) else ""
     return r.returncode == 0, texto
@@ -368,8 +370,29 @@ def estado_ext4(disco):
     partes = (["desmontada bien"] if estado & 1 else ["sin desmontar bien"]) + (["con errores"] if estado & 2 else [])
     return f"{estado} ({', '.join(partes)}; s_error_count {int.from_bytes(sb[0x194:0x198], 'little')})"
 
+def escenario_ventana(a):
+    """Desde la ventana, como una persona: la imagen de uso de `virt` (a[0] es su cargador; `make -C kernel
+    prueba-instalar-arm-ventana`), sin plan sin manos. `tools/guion_instalar.py` (GUION_INSTALAR=1) entra como Ana,
+    recorre el asistente (encoger Linux, con 7,5 GB para DashOS), marca la copia de seguridad, pulsa "Instalar ahora" y
+    escribe la contraseña de Ana en la ventana del sistema. Después, desde el PC, lo de siempre."""
+    disco = os.path.join(T, "raspberry-ventana.img")
+    huella = disco_raspberry(disco)
+    capturas = os.path.join(T, "capturas-ventana")
+    if os.path.isdir(capturas):
+        shutil.rmtree(capturas)
+    env = {"GUION": os.path.join(AQUI, "guion_instalar.py"), "GUION_INSTALAR": "1", "GUION_CAPTURAS": capturas,
+           "GUION_ERRORES": os.path.join(T, "guion-ventana.txt")}
+    # Unos segundos más tras lo último esperado, para la captura de la página final.
+    bien, texto = arrancar(*a[:3], disco, "instalar_arm_ventana.txt", a[3], "ventana", plan=None, extra_env=env, usb=True, espera=6)
+    apuntar(bien, f"ventana: DashOS instalado desde el asistente (la salida, en {T}/salida-ventana.txt; capturas en {capturas})")
+    apuntar("SIN MANOS" not in texto, "ventana: sin plan sin manos")
+    comprobar(disco, huella)
+
+
 ESCENARIOS = {"bueno": escenario_bueno, "errores": escenario_errores, "pequeno": escenario_pequeno, "corte": escenario_corte,
               "moviendo": escenario_moviendo}
+# La de la ventana va aparte (otra imagen: la de uso): `make -C kernel prueba-instalar-arm-ventana`.
+APARTE = {"ventana": escenario_ventana}
 
 
 def main():
@@ -379,6 +402,7 @@ def main():
     resto = sys.argv[4:]
     segundos = resto.pop(0) if resto and resto[0].isdigit() else "1800"
     nombres = resto or list(ESCENARIOS)
+    ESCENARIOS.update(APARTE)
     if not all(os.path.exists(f) for f in DOMINIO_FICHEROS):
         raise SystemExit(f"falta el dominio Linux de ARM en {DOMINIO}: python3 tools/dominio_ext4.py preparar")
     os.makedirs(T, exist_ok=True)

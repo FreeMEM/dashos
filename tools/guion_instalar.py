@@ -12,6 +12,11 @@ primero a la esquina de arriba a la izquierda (muchos pasos negativos, que se qu
 pasos de 10. Espera también al xHCI con el ratón ("HID de arranque: ... 1 ratón").
 
 Con GUION_CAPTURAS=directorio, una captura de cada página (bienvenida.ppm, disco.ppm, donde.ppm, resumen.ppm).
+
+Con GUION_INSTALAR=1 (`make -C kernel prueba-instalar-arm-ventana`, la imagen de uso de `virt`), además: primero entra
+Ana en la pantalla de entrada (su nombre y "clave de Ana", con el teclado de QEMU); y tras el resumen marca "He hecho
+una copia de seguridad", pulsa "Instalar ahora", escribe la contraseña de Ana en la ventana del sistema (`guardian`)
+y espera al final (capturas instalando.ppm y listo.ppm).
 """
 import os
 import re
@@ -60,6 +65,12 @@ def esperar(patron, desde=0):
     sys.exit(f"no sale: {patron}")
 
 
+def teclear(texto):
+    """Letras, espacios y mayúsculas (el teclado español coincide con el de EE. UU. en esas), e Intro."""
+    teclas = ["sendkey spc" if c == " " else ("sendkey shift-" + c.lower() if c.isupper() else "sendkey " + c) for c in texto]
+    mandar(*teclas, "sendkey ret", pausa=0.12)
+
+
 def captura(nombre):
     if capturas and nombre:
         os.makedirs(capturas, exist_ok=True)
@@ -81,6 +92,14 @@ def clic(destino):
     mandar("mouse_button 0")
 
 
+instalar = os.environ.get("GUION_INSTALAR") == "1"
+if instalar:
+    esperar(r"\[guardian\] pantalla de entrada pintada")
+    time.sleep(1)
+    teclear("Ana")
+    time.sleep(0.5)
+    teclear("clave de Ana")
+    esperar(r"\[guardian\] entra Ana")
 v = esperar(r"ventana de instalar en \((\d+), (\d+)\)")
 ventana = (int(v[1]), int(v[2]))
 esperar(r"\[xhci\d?\] .*HID de arranque: \d+ teclado y [1-9]\d* ratón")
@@ -106,3 +125,23 @@ for nombre, patron, llega in PASOS:
 esperar(r"\[instalar\] página resumen:")
 time.sleep(1.5)
 captura("resumen")
+
+if instalar:
+    # La copia de seguridad, marcada: "Instalar ahora" se enciende y la página se dice otra vez.
+    antes = len(leer())
+    m = esperar(r"\[instalar\] página resumen: .*?copia en \((\d+), (\d+)\)")
+    clic((ventana[0] + int(m[1]), ventana[1] + int(m[2])))
+    m = esperar(r"\[instalar\] página resumen: .*?instalar en \((\d+), (\d+)\)", antes)
+    time.sleep(1)
+    clic((ventana[0] + int(m[1]), ventana[1] + int(m[2])))
+    print("clic en instalar ahora", file=sys.stderr)
+    esperar(r"\[guardian\] tanda en pantalla: instalar")
+    time.sleep(2)
+    teclear("clave de Ana")
+    # En cuanto confirma el administrador empieza (lo primero, encoger Linux en el dominio: unos segundos).
+    esperar(r"\[instalador\] un administrador confirmó el plan")
+    time.sleep(1.5)
+    captura("instalando")
+    esperar(r"\[instalar\] (DashOS está instalado|No se ha instalado)")
+    time.sleep(2)
+    captura("listo")
