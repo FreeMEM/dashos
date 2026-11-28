@@ -2802,9 +2802,15 @@ fn ram_orden(fs: &mut Fs, altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Opti
             });
             match (fichero, datos) {
                 (Some(f), Some(datos)) => match ram_escribir(fs, vol, (uid, gid), f, &datos) {
-                    Ok(bytes) => {
+                    Ok((bytes, tocados)) => {
                         rec.olvidar();
-                        vig.todo_cambio(vol);
+                        // Solo lo que cambió (el fichero y sus cajones), como cualquier escritura: antes, un cambio en
+                        // todas las vigilancias del volumen, y la de un fichero que nadie tocó contaba uno de más (el
+                        // intermitente de "[ram] Ana: avisos hostiles": 3 cambios en vez de 2 si el fondo escribía
+                        // su `ENV:Escritorio/fondo` justo entonces).
+                        for &n in &tocados {
+                            vig.cambio(vol, n, Cambio::Cambio);
+                        }
                         Respuesta { estado: BIEN, a: bytes, ..Default::default() }
                     }
                     Err(e) => mal(estado_de(e)),
@@ -3103,13 +3109,15 @@ fn leer_memoria(llave: u32, largo: usize) -> Option<Vec<u8>> {
 
 /// `RAM_ESCRIBIR`: `datos` en `Env/<fichero>` del volumen en memoria `vol`, con los cajones que falten (0700) y el
 /// fichero 0600, todo del `dueno`. Lo que había se sustituye. Los bytes. `fichero` ya se comprobó (`ajuste_valido`).
-fn ram_escribir(fs: &mut Fs, vol: u64, dueno: (u32, u32), fichero: &str, datos: &[u8]) -> Result<u64> {
+/// Lo que devuelve: los bytes escritos y los nodos que cambiaron, para los avisos (el fichero, su cajón y, si se creó
+/// algún cajón por el camino, el que ya estaba).
+fn ram_escribir(fs: &mut Fs, vol: u64, dueno: (u32, u32), fichero: &str, datos: &[u8]) -> Result<(u64, Vec<u32>)> {
     if fs.ram_de(vol).is_none() {
         return Err(Error::new(ENOENT));
     }
     let hora = ahora();
     let (partes, nombre) = fichero.rsplit_once('/').map_or((alloc::vec![], fichero), |(c, n)| (c.split('/').collect(), n));
-    fs.tx_in(vol, |tx| {
+    let tocados = fs.tx_in(vol, |tx| {
         let poner = |tx: &mut dashfs::Transaction<Medio>, n: TreePtr<Node>, modo: u16| -> Result<()> {
             let mut d = tx.read_tree(n)?;
             d.data_mut().set_uid(dueno.0);
@@ -3117,12 +3125,16 @@ fn ram_escribir(fs: &mut Fs, vol: u64, dueno: (u32, u32), fichero: &str, datos: 
             d.data_mut().set_mode(modo);
             tx.sync_tree(d)
         };
+        let mut tocados = Vec::new();
         let mut dir = TreePtr::<Node>::root();
         for parte in ["Env"].into_iter().chain(partes) {
             dir = match tx.find_node(dir, parte) {
                 Ok(n) if n.data().is_dir() => n.ptr(),
                 Ok(_) => return Err(Error::new(ENOTDIR)),
                 Err(_) => {
+                    if tocados.is_empty() {
+                        tocados.push(dir.id());
+                    }
                     let n = tx.create_node(dir, parte, Node::MODE_DIR | 0o700, hora.0, hora.1)?.ptr();
                     poner(tx, n, Node::MODE_DIR | 0o700)?;
                     n
@@ -3138,9 +3150,12 @@ fn ram_escribir(fs: &mut Fs, vol: u64, dueno: (u32, u32), fichero: &str, datos: 
             Err(_) => tx.create_node(dir, nombre, Node::MODE_FILE | 0o600, hora.0, hora.1)?.ptr(),
         };
         tx.write_node(n, 0, datos, hora.0, hora.1)?;
-        poner(tx, n, Node::MODE_FILE | 0o600)
+        poner(tx, n, Node::MODE_FILE | 0o600)?;
+        tocados.push(dir.id());
+        tocados.push(n.id());
+        Ok(tocados)
     })?;
-    Ok(datos.len() as u64)
+    Ok((datos.len() as u64, tocados))
 }
 
 /// Abre la sesión de quien tiene la marca `marca`, con su canal de respuesta: le da su ventana. Si ya tenía sesión,
