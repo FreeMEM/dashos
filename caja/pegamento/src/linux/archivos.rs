@@ -146,8 +146,10 @@ impl FsLinux {
     pub fn abrir_en(caja: &str) -> Option<FsLinux> {
         let mut fs = FsLinux::sin_servicio();
         let dir = |c: &str| Camino::de(c).and_then(|c| sys::openat(sys::AT_FDCWD, &c, sys::O_RDONLY | sys::O_DIRECTORY, 0).ok());
-        if let Some(c) = Camino::de(caja) {
-            let _ = sys::mkdirat(sys::AT_FDCWD, &c, 0o755);
+        if let Some(c) = Camino::de(caja)
+            && sys::mkdirat(sys::AT_FDCWD, &c, 0o755).is_ok()
+        {
+            SYS_NUEVO.store(true, core::sync::atomic::Ordering::Relaxed);
         }
         fs.raices[RAIZ_CAJA as usize] = dir(caja);
         fs.raices[RAIZ_LINUX as usize] = dir("/");
@@ -402,11 +404,42 @@ pub fn cajon_de_la_caja() -> String {
     let mut r = String::from(casa);
     for parte in ["/.local", "/share", "/caja-amiga"] {
         r.push_str(parte);
-        if let Some(c) = Camino::de(&r) {
-            let _ = sys::mkdirat(sys::AT_FDCWD, &c, 0o755);
+        if let Some(c) = Camino::de(&r)
+            && sys::mkdirat(sys::AT_FDCWD, &c, 0o755).is_ok()
+            && parte == "/caja-amiga"
+        {
+            SYS_NUEVO.store(true, core::sync::atomic::Ordering::Relaxed);
         }
     }
     r
+}
+
+/// El cajón de la caja (su `SYS:`) se ha creado ahora, en esta vez.
+static SYS_NUEVO: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// El arranque de serie (`S:Caja-Startup`, como la Startup-Sequence; lo pasa la caja por Execute antes de cada
+/// programa): se escribe al crear el cajón de la caja por primera vez, con `AddDatatypes` si el AmigaOS del usuario
+/// (`$CAJA_AMIGAOS`) lo tiene (la datatypes.library de 3.9 no abre sin él). Lo que se escribió, para decirlo.
+pub fn arranque_de_serie(caja: &str) -> Option<&'static str> {
+    if !SYS_NUEVO.load(core::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
+    let aos = entorno(b"CAJA_AMIGAOS\0")?.trim_end_matches('/');
+    let add = Camino::de(&alloc::format!("{}/C/AddDatatypes", aos))?;
+    sys::statx(sys::AT_FDCWD, &add, false).ok()?;
+    let s = alloc::format!("{}/S", caja);
+    let _ = sys::mkdirat(sys::AT_FDCWD, &Camino::de(&s)?, 0o755);
+    let f = Camino::de(&alloc::format!("{}/Caja-Startup", s))?;
+    let fd = sys::openat(sys::AT_FDCWD, &f, sys::O_RDWR | sys::O_CREAT | sys::O_EXCL, 0o644).ok()?;
+    let texto = b"; Arranque de la caja Amiga en Linux, como la Startup-Sequence: la caja lo pasa por Execute antes de cada\n\
+; programa (CAJA_AMIGA_SIN_ARRANQUE=1 se lo salta). Se pueden poner las ordenes que se quiera, una por linea (Assign...);\n\
+; lo que va tras un punto y coma es comentario.\n\
+;\n\
+; Los tipos de ficheros del AmigaOS (la datatypes.library de 3.9 no abre sin ellos):\n\
+AmigaOS:C/AddDatatypes REFRESH QUIET\n";
+    let r = sys::pwrite(fd, texto, 0);
+    sys::close(fd);
+    r.ok().map(|_| "S:Caja-Startup de serie, con AddDatatypes")
 }
 
 /// `$CAJA_AMIGAOS`, una carpeta absoluta de Linux con un AmigaOS, como camino de dos ("Linux:...").

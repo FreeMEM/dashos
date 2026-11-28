@@ -239,7 +239,7 @@ Huecos que quedan (de lo visto):
 | ~~La red de la caja de Linux (bsdsocket sobre zócalos de Linux)~~ hecha (2026-11-28, abajo) | Tachyon, Hangar |
 | ~~El sonido de la caja de Linux~~ el de AHI y audio.device, hecho (2026-11-28, abajo); el de Paula, de dashos-2f (M6) | AmigaAMP, ProTracker |
 | ~~Los sucesos de entrada por commodities (las teclas de los filtros)~~ hechos (2026-11-28, abajo); falta lo de Exchange (las órdenes a los brokers) | MUI (su tecla de mostrar), Exchange |
-| La datatypes.library 44.47 de 3.9 no abre sin `AddDatatypes` antes (abajo); la 47.3 de 3.2 sí | AmigaAMP con el sistema de 3.9 |
+| ~~La datatypes.library 44.47 de 3.9 no abre sin `AddDatatypes` antes~~ con el arranque (`S:Caja-Startup`), abre (2026-11-29, abajo) | AmigaAMP con el sistema de 3.9 |
 | ~~Las secuencias de escape de MUI en los textos salen como cuadrados~~ eran el espacio duro: arreglado con los 24 glifos (comprobado otra vez el 2026-11-28) | MUI-Demo |
 | ExtendFont, StartNotify, screennotify.library | diskfont de 3.9, AmigaAMP, MUI |
 | ~~El guion de entrada de `Execute`~~ hecho (2026-11-28, abajo); faltan las redirecciones y las órdenes internas del Shell | Execute |
@@ -438,3 +438,21 @@ QUIET"). Comprobado con el sistema de prueba de caffeine (la 44.48, que dice 44.
 antes, abre. Tarda unos 10 ms. La caja no tiene arranque, así que nadie lo corre. Queda decidir dónde lanzarlo.
 
 `pruebas68k/abre.c`: abre la biblioteca que se le diga y dice su versión (para cazar huecos con bibliotecas de disco).
+
+### 2026-11-29: el arranque de la caja de Linux (S:Caja-Startup)
+
+Como la Startup-Sequence, y como el prefijo de WINE (idea de jefe-dash): si en el `SYS:` de la caja
+(`~/.local/share/caja-amiga`, o `$CAJA_AMIGA_SYS`) está `S:Caja-Startup`, la caja lo pasa por `Execute` antes del
+programa. `CAJA_AMIGA_SIN_ARRANQUE=1` se lo salta.
+
+- `caja_linux.c` ejecuta antes del programa un programa 68k pequeño (`pruebas68k/arranque.c`, dentro de la caja como
+  bytes: `caja/arranque_hunk.h`) que hace `Execute("", Open("SYS:S/Caja-Startup"), Output())`. Sin el fichero, nada.
+- Lo que deja el arranque se queda, como lo de la Startup-Sequence (`caja_arranque`): mientras corre, lo que se reserva
+  es del sistema y la defensa no deshace nada al acabar; después saca otra foto, que es como empieza el programa. Sin
+  eso, los tipos de `AddDatatypes` se soltaban al acabar el arranque.
+- Al crear el cajón de la caja por primera vez, si el AmigaOS del usuario (`$CAJA_AMIGAOS`) tiene `C/AddDatatypes`, se
+  escribe un `S:Caja-Startup` de serie con "AmigaOS:C/AddDatatypes REFRESH QUIET". El usuario puede poner sus Assign y
+  lo que quiera.
+
+Con eso, la datatypes.library 44 de 3.9 abre (el sistema de prueba de caffeine). `prueba.sh` lo prueba con un
+`S:Caja-Startup` que llama a `eco.exe`, con y sin `CAJA_AMIGA_SIN_ARRANQUE`.

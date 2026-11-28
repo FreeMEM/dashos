@@ -90,6 +90,16 @@ $(python3 "$AQUI/medir_tono.py" "$t/tono.raw")"
     else
         echo "  SALTA tono.exe: no hay servidor de sonido"
     fi
+    # El arranque (S:Caja-Startup del SYS: de la caja, por Execute antes del programa, como la Startup-Sequence), y
+    # CAJA_AMIGA_SIN_ARRANQUE=1, que se lo salta.
+    a=$(mktemp -d) && mkdir -p "$a/sys/S" && cp "$AQUI/../pruebas68k/eco.exe" "$a/" \
+        && printf '; prueba\neco.exe desde el arranque\n' > "$a/sys/S/Caja-Startup"
+    s=$(cd "$a" && CAJA_AMIGA_SYS="$a/sys" "$@" "$AQUI/../pruebas68k/saludo.exe" 2>&1); r=$?
+    comprueba "arranque: S:Caja-Startup corre antes del programa" 0 "$s" $r "eco: GetArgStr 17 [desde el arranque]"
+    s=$(cd "$a" && CAJA_AMIGA_SIN_ARRANQUE=1 CAJA_AMIGA_SYS="$a/sys" "$@" "$AQUI/../pruebas68k/saludo.exe" 2>&1); r=$?
+    if printf '%s\n' "$s" | grep -q "desde el arranque"; then r=99; fi
+    comprueba "arranque: CAJA_AMIGA_SIN_ARRANQUE=1 se lo salta" 0 "$s" $r "Write() en Output(): bien"
+    rm -r -- "$a"
     # Con la guardia y sin terminal a quien preguntar: borrar un icono que ya estaba se niega.
     s=$(cd "$t" && CAJA_AMIGA_SYS="$t/sys" setsid "$@" "$AQUI/../pruebas68k/icono.exe" < /dev/null 2>&1); r=$?
     comprueba "icono.exe con la guardia y sin terminal: no borra el icono" 0 "$s" $r "DeleteDiskObject: 0"

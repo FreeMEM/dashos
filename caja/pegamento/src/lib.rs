@@ -220,6 +220,8 @@ struct Caja {
     negados_dichos: u32,
     /// La foto del sistema recién montado (S28) y lo que se deshizo tras el último programa.
     foto: Option<Foto>,
+    /// En el arranque de la caja de Linux (`caja_arranque`): lo que se reserve es del sistema y no se deshace al acabar.
+    arranque: bool,
     deshecho: Deshecho,
     /// El `tc_TrapCode` de las tareas de la caja (`TRAMPA_DEFECTO` de caja.h).
     trampa: u32,
@@ -624,6 +626,7 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         negados: 0,
         negados_dichos: 0,
         foto: Some(foto),
+        arranque: false,
         deshecho: Deshecho::default(),
         trampa: 0,
         anidadas: 0,
@@ -710,6 +713,11 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         #[cfg(not(feature = "dashos"))]
         if let Some(ruta) = archivos::amigaos_de_linux() {
             di(&ramlib::montar_amigaos_en(&mut c.dos, &mut cd, &ruta, ""));
+        }
+        // El arranque de serie, si el cajón de la caja es nuevo (`S:Caja-Startup`).
+        #[cfg(not(feature = "dashos"))]
+        if let Some(d) = archivos::arranque_de_serie(&archivos::cajon_de_la_caja()) {
+            di(&format!("arranque: {}", d));
         }
     }
     // La traza de `ENV:traza-amiga` también para el primer programa (no solo para los que se lanzan después).
@@ -837,6 +845,19 @@ pub extern "C" fn caja_poner_trampa(defecto: u32) {
     let _ = c.ex.mem.escribir32(b + caja_exec::estructuras::execbase::TASKTRAPCODE, defecto);
     // S28: es parte de la foto de ExecBase; si no, la defensa lo "deshará" tras cada programa.
     c.foto = Some(Foto::hacer(&c.ex));
+}
+
+/// El arranque de la caja de Linux (`S:Caja-Startup`, como la Startup-Sequence), alrededor de su programa: con `si`,
+/// lo que se reserve es del sistema (se queda al acabar, como lo que deja la Startup-Sequence: los tipos de
+/// `AddDatatypes`...) y la defensa no deshace nada; sin él, la defensa saca otra foto: lo que dejó el arranque es como
+/// el sistema empieza para el programa.
+#[unsafe(no_mangle)]
+pub extern "C" fn caja_arranque(si: i32) {
+    let Some(c) = caja() else { return };
+    c.arranque = si != 0;
+    if si == 0 {
+        c.foto = Some(Foto::hacer(&c.ex));
+    }
 }
 
 /// Dónde están los programas de AmigaOS que el usuario pone en el disco para probarlos (una ruta por línea; ver
@@ -1253,7 +1274,7 @@ pub extern "C" fn caja_tarea_fin(t: u32) -> u32 {
     }
     // S28: lo que dejó cambiado en las tablas de saltos y en ExecBase, a como estaba.
     c.deshecho = Deshecho::default();
-    if let Some(foto) = c.foto.take() {
+    if let Some(foto) = c.foto.take().filter(|_| !c.arranque) {
         let (d, campos) = foto.deshacer(&mut c.ex);
         if d.entradas > 0 {
             di(&format!("defensa: {} entradas de las tablas de saltos cambiadas por el programa: deshechas", d.entradas));
@@ -2219,7 +2240,7 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
         ));
     }
     // Lo que reserve código de una biblioteca de disco es del sistema: la biblioteca sigue al acabar la tarea.
-    let de_biblioteca = faltan::de_biblioteca(c, c.pc_llamada).is_some();
+    let de_biblioteca = c.arranque || faltan::de_biblioteca(c, c.pc_llamada).is_some();
     c.ex.memoria_del_sistema(de_biblioteca);
     // Las privadas de exec (`execPrivateN`, sin documentar): la caja no las tiene ni las puede tener (no se sabe qué
     // hacen). Quien las llama (algunas bibliotecas de un AmigaOS de verdad, en su `Init`) usaría lo que devuelven:
