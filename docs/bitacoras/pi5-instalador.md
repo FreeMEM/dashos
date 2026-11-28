@@ -437,3 +437,21 @@ Papel: implementa (solo pruebas; nada de e2fsprogs ni de Linux leído).
   disco con GPT, no. 23 de 23. En el pendrive hecho, la firma del MBR y la de la zona coinciden.
 - Hoy no cambia nada en la Pi 5: DashOS aún no lee discos USB, así que el instalador no ve el pendrive. Sí cuando lo
   lea, o si el pendrive en vivo se graba en una microSD y la SD llega a leerse.
+
+### 2026-11-28: lo que falta para que DashOS instalado en la Pi 5 use su sistema (propuesta, pendiente del usuario)
+
+Hoy el instalador pone en la partición 3 el kernel del escritorio de la Pi 5 (`pi5-escritorio`: `pi5,escritorio,usb`)
+y en la 4 el DashFS. Ese kernel arranca al escritorio, pero no lee la partición 4: no lleva ni `nvme` ni `archivos`.
+Lo que haría falta, casi todo ya hecho en `virt`:
+
+- Una opción `instalado` (`escritorio`, `usb`, `nvme`) con `archivos` sobre el canal "disco" del NVMe, como en `virt`.
+  `nvme` ya da a cada programa solo su tramo (A13/A14): a `archivos`, la partición de DashOS (tipo 0x7F en MBR,
+  `dashos::particiones`), y nada de fuera; el resto del disco (el Linux) ni lo puede nombrar.
+- Un tercer modo de "nvme-solo-leer": escribir solo dentro de los tramos (hoy, con la llave, nada se escribe). Es el
+  primer paso que escribe en el NVMe de la Pi 5, el disco con el Linux del usuario.
+- ARRANQUE.PI con ese kernel en lugar del de `pi5-escritorio`, y `dtparam=pciex1` en su `config.txt` por si el Linux
+  está en la tarjeta y DashOS en el NVMe (si arranca del NVMe, el firmware ya lo enciende).
+
+**Pregunta para el usuario:** si se hace ya (con la prueba en QEMU, sin la Pi) o si se espera a ver en la Pi 5 que el
+NVMe se lee bien (la tarjeta de diagnóstico, `kernel=dashos-nvme.img`) y que el instalador solo de ver enseña bien
+su disco.
