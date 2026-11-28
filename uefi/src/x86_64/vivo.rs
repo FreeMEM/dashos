@@ -12,7 +12,7 @@
 //! | 16, 24 | el sistema: desde dónde (en la zona) y cuántos bytes |
 //! | 32, 40 | el cargador |
 //! | 48, 56 | el plan sin manos (0 bytes si no hay) |
-//! | 64 | el GUID de la partición de arranque (16 bytes) |
+//! | 64 | el GUID de la partición de arranque (16 bytes; en el pendrive de la Pi 5, con MBR: "DashMBR\0", la firma del disco y ceros, `instalador::aplicar::MARCA_MBR`) |
 //! | 80, 88 | el kernel del dominio Linux de x86 (`EFI/DashOS/DOMINIO.BZI`, 0 bytes si no hay) |
 //! | 96, 104 | su initramfs (`EFI/DashOS/DOMINIO.CPI`) |
 //! | 112, 120 | los ficheros de arranque de la Raspberry Pi (`EFI/DashOS/ARRANQUE.PI`, 0 bytes si no hay) |

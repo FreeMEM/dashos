@@ -11,7 +11,8 @@ Hace SALIDA.img, una imagen para grabar tal cual: MBR con una FAT32 de arranque 
 - vivo.img: la zona en vivo, con la cabecera de `uefi/src/x86_64/vivo.rs` ("DashVivo"): el sistema (el DashFS de
   DISCO_DE_SERIE), sin cargador de UEFI, el plan sin manos si se da, el dominio Linux de ARM (e2fsck y resize2fs,
   `tools/dominio_ext4.py`) si se da, y ARRANQUE.PI (`tools/arranque_pi.py`: lo que el instalador pone en la partición
-  de arranque de DashOS; con KERNEL, o con el de --instalado). Tamaño (byte 128) y CRC-32 (byte 136);
+  de arranque de DashOS; con KERNEL, o con el de --instalado). Tamaño (byte 128) y CRC-32 (byte 136). El GUID de
+  arranque (byte 64) es "DashMBR\0" y la firma del MBR del pendrive, que se elige al azar: el instalador no lo ofrece;
 - los árboles oficiales de la Pi 5 (bajados con `preparar_pi5.py`) y LEEME.txt.
 
 En la Pi 5 nada de esto escribe en el NVMe ni toca la EEPROM: DashOS arranca con el sistema en memoria y lee el NVMe
@@ -131,7 +132,11 @@ def main():
     pi = arranque_pi.empaquetar([("config.txt", arranque_pi.CONFIG.encode()), ("kernel_2712.img", open(instalado, "rb").read())]
                                 + [(os.path.basename(r), open(r, "rb").read()) for r in arboles])
     dom = tuple(open(f, "rb").read() for f in dominio) if dominio else (b"", b"")
-    zona = zona_vivo(sistema, plan=open(plan[0], "rb").read() if plan else b"", dominio=dom, pi=pi)
+    # La firma del disco (MBR, bytes 440 a 443), al azar, y en la zona como GUID de arranque ("DashMBR\0" y la firma,
+    # `aplicar::MARCA_MBR`): así el instalador sabe que este pendrive es del que arrancó y no lo ofrece.
+    firma = int.from_bytes(os.urandom(4), "little") or 1
+    guid = b"DashMBR\0" + firma.to_bytes(4, "little") + bytes(4)
+    zona = zona_vivo(sistema, plan=open(plan[0], "rb").read() if plan else b"", guid=guid, dominio=dom, pi=pi)
     os.makedirs(os.path.dirname(os.path.abspath(salida)), exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         for nombre, texto in (("config.txt", CONFIG), ("LEEME.txt", LEEME)):
@@ -149,7 +154,7 @@ def main():
         parcial = salida + ".parte"
         with open(parcial, "wb") as d:
             d.truncate(MB + TAM_FAT)
-        subprocess.run(["sfdisk", "--quiet", parcial], input=f"label: dos\nstart=2048, size={TAM_FAT // 512}, type=c, bootable\n",
+        subprocess.run(["sfdisk", "--quiet", parcial], input=f"label: dos\nlabel-id: 0x{firma:08x}\nstart=2048, size={TAM_FAT // 512}, type=c, bootable\n",
                        text=True, check=True)
         with open(parcial, "r+b") as d, open(fat, "rb") as f:
             d.seek(MB)

@@ -155,7 +155,8 @@ plan para una ext4 de `mkfs.ext4` y la dejó con los bloques esperados.
    solo para borrarlo entero.
 9. MBR hasta 2 TB (sectores de 32 bits): lo de más allá no se usa.
 10. El pendrive del que arrancó DashOS se reconoce por el GUID de su partición; en MBR no hay GUID: el servicio tendrá
-    que marcar ese disco por otro lado (`DiscoVisto.de_arranque`). Pendiente.
+    que marcar ese disco por otro lado (`DiscoVisto.de_arranque`). Hecho el 2026-11-28: en el pendrive de la Pi 5 el
+    GUID de arranque de la zona es "DashMBR\0" y la firma del disco (`aplicar::MARCA_MBR`).
 
 **Cómo se llama (x86 y el servicio)**
 
@@ -425,3 +426,14 @@ Papel: implementa (solo pruebas; nada de e2fsprogs ni de Linux leído).
   QEMU no tiene ratón. El plan que pide es el mismo que el de la orden y el de sin manos, que sí se prueban.
 - La ventana mide 960 x 720: en la pantalla de 800 x 600 de QEMU, "Instalar" queda cortado a la derecha. En la Pi 5
   (HDMI, normalmente 1920 x 1080) cabe.
+
+### 2026-11-28 madrugada: el pendrive de la Pi 5 se reconoce (decisión 10)
+
+- Un MBR no tiene GUID de partición. `tools/pendrive_pi5.py` elige al azar la firma del disco (bytes 440 a 443 del
+  MBR) y pone en el GUID de arranque de la zona en vivo (byte 64) "DashMBR\0", esa firma y cuatro ceros. `aplicar::ver`
+  marca `de_arranque` en un disco con MBR y esa firma; con GPT sigue mirando el GUID de las particiones.
+- Prueba: `pendrive_mbr_de_arranque` (`usuario/src/instalador/pruebas.rs`): con su firma, los tres pedidos se niegan
+  ("es el disco desde el que ha arrancado DashOS (el pendrive)"); otra firma, ceros, la marca con algo detrás o un
+  disco con GPT, no. 23 de 23. En el pendrive hecho, la firma del MBR y la de la zona coinciden.
+- Hoy no cambia nada en la Pi 5: DashOS aún no lee discos USB, así que el instalador no ve el pendrive. Sí cuando lo
+  lea, o si el pendrive en vivo se graba en una microSD y la SD llega a leerse.

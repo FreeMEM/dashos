@@ -961,6 +961,26 @@ impl EspGuid for plan::Plan {
     }
 }
 
+/// El pendrive de la Pi 5 (MBR, sin GUID de partición) se reconoce por su firma de disco y no se ofrece.
+#[test]
+fn pendrive_mbr_de_arranque() {
+    let mut d = raspberry(16 * GB, 2 * GB);
+    let v = aplicar::ver(&mut d, "usb0", "", &aplicar::arranque_mbr(FIRMA_DISCO)).unwrap();
+    assert!(v.de_arranque);
+    for pedido in [Pedido::Encoger(2, 0), Pedido::Hueco(None), Pedido::DiscoEntero] {
+        assert!(plan::calcular_con(&v, pedido, PI5, &mut guids()).unwrap_err().contains("pendrive"));
+    }
+    // Otra firma, ceros o la marca con algo detrás: no es él.
+    assert!(!aplicar::ver(&mut d, "usb0", "", &aplicar::arranque_mbr(FIRMA_DISCO ^ 1)).unwrap().de_arranque);
+    assert!(!aplicar::ver(&mut d, "usb0", "", &[0; 16]).unwrap().de_arranque);
+    let mut raro = aplicar::arranque_mbr(FIRMA_DISCO);
+    raro[15] = 1;
+    assert!(!aplicar::ver(&mut d, "usb0", "", &raro).unwrap().de_arranque);
+    // Con GPT, la marca no es el GUID de ninguna partición.
+    let mut g = disco_con(8 * GB, &[(guid(9), 2048, 4096)]);
+    assert!(!aplicar::ver(&mut g, "nvme0", "", &aplicar::arranque_mbr(FIRMA_DISCO)).unwrap().de_arranque);
+}
+
 #[test]
 fn plan_pi_paradas() {
     let base = raspberry(64 * GB, 10 * GB);

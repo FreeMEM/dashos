@@ -73,8 +73,33 @@ pub trait Entorno {
 pub fn ver(d: &mut dyn Disco, nombre: &str, modelo: &str, de_arranque: &[u8; 16]) -> Result<DiscoVisto, String> {
     let tabla = gpt::leer(d).map_err(|e| format!("no se lee el disco: {:?}", e))?;
     let contenidos = tabla.particiones.iter().map(|p| reconocer::reconocer(d, p.desde, p.hasta)).collect();
-    let es_arranque = *de_arranque != [0; 16] && tabla.particiones.iter().any(|p| p.guid == *de_arranque);
+    let es_arranque = es_de_arranque(d, &tabla, de_arranque);
     Ok(DiscoVisto { nombre: String::from(nombre), modelo: String::from(modelo), sectores: d.sectores(), sector: d.tam_sector(), tabla, contenidos, de_arranque: es_arranque })
+}
+
+/// Cómo se nombra un pendrive con MBR (la Pi 5, `tools/pendrive_pi5.py`) en el GUID de arranque de la zona en vivo
+/// (byte 64 de su cabecera): un MBR no tiene GUID de partición, así que va "DashMBR\0", la firma del disco (bytes 440
+/// a 443 del sector 0, tal cual) y cuatro ceros.
+pub const MARCA_MBR: &[u8; 8] = b"DashMBR\0";
+
+/// El GUID de arranque de un pendrive con MBR de firma `firma` (ver `MARCA_MBR`).
+pub fn arranque_mbr(firma: u32) -> [u8; 16] {
+    let mut g = [0u8; 16];
+    g[..8].copy_from_slice(MARCA_MBR);
+    g[8..12].copy_from_slice(&firma.to_le_bytes());
+    g
+}
+
+/// Si `d` es el disco del que arrancó DashOS: con GPT, una partición con ese GUID; con MBR, la misma firma de disco
+/// (`MARCA_MBR`). Ceros: no se sabe (nada lo es).
+fn es_de_arranque(d: &mut dyn Disco, tabla: &gpt::Tabla, de_arranque: &[u8; 16]) -> bool {
+    if *de_arranque == [0; 16] {
+        return false;
+    }
+    if de_arranque[..8] == *MARCA_MBR && de_arranque[12..] == [0; 4] {
+        return tabla.clase == gpt::Clase::Mbr && leer_bytes(d, 0, 512).is_some_and(|s0| s0[440..444] == de_arranque[8..12]);
+    }
+    tabla.particiones.iter().any(|p| p.guid == *de_arranque)
 }
 
 /// La copia de las tablas: las dos puntas del disco (34 y 33 sectores de 512) y, si se encoge, el primer MiB de esa
