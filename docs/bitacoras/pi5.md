@@ -354,6 +354,14 @@ Trece líneas numeradas en el panel, cada una con BIEN o MAL (verde o magenta). 
 - Sin interrupciones: `nvme` sondea (las MSI por el MIP1, §7, para más adelante).
 - En vivo, `nvme` no avisa de apagado al disco (sigue sirviéndolo). Al quitar la corriente sube el contador de
   apagados no limpios del SMART; no se pierde nada, porque no se escribe.
-- El kernel instalado (`ARRANQUE.PI`, el escritorio) no lleva `nvme` ni `dtparam=pciex1` en su `config.txt`.
+- El kernel instalado (`ARRANQUE.PI`, el escritorio) no lleva `nvme` ni `dtparam=pciex1` en su `config.txt`. (Hecho
+  el 2026-11-28: `pi5-instalado`, ver `docs/bitacoras/pi5-instalador.md`.)
 - Si la Pi deja el firmware con el puente del pcie1 suelto, PERST# se pone activo antes de reiniciarlo: si el cargador
   dejó el NVMe trabajando, se corta (en lectura no se pierde nada).
+
+## 2026-11-28: el teclado y el ratón no llegaban al compositor
+
+El compositor solo tomaba como teclas y ratón lo de los programas "usb" y "xhci"; lo de `xhci0` y `xhci1` (el RP1) lo
+leía como Wayland y se perdía. En el escritorio de la Pi 5 con `usb` no habría habido ni teclado ni ratón. Arreglado
+con la lista `ENTRADA_USB` del compositor; visto en QEMU con `arranque-virt-vivo-escritorio` (que ahora lleva `usb` y
+pulsa un botón con el ratón). Nada probado aún en la Pi 5 de verdad.

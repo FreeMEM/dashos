@@ -472,9 +472,14 @@ imposible, porque en vivo el NVMe es de solo lectura; quitar eso sí es decisió
   limpio. **Pendiente** (afecta también a x86).
 - **No probado:** en la Pi 5 de verdad, nada; tampoco que el escritorio mínimo de la Pi 5 use algo de `archivos` (no
   tiene sesiones, ni barra, ni explorador).
-- **Abierto: el ratón en el escritorio de la Pi 5.** `arranque-virt-vivo-escritorio` lleva ahora `usb` (como
-  `pi5-vivo`: el xHCI de QEMU hace de `xhci0`) y su teclado y ratón; `xhci0` los reconoce ("HID de arranque: 1 teclado
-  y 1 ratón"). Pero moviendo el ratón de QEMU por su monitor (`mouse_move`, con y sin concentrador), en la pantalla no
-  sale el cursor, el botón no se resalta y el clic no llega a la ventana; en `arranque-virt-vivo` (lista de `virt`,
-  servicio `xhci`) lo mismo sí funciona. Sin investigar: puede pasar también en la Pi 5 de verdad (el escritorio con
-  `usb` no se ha probado nunca con ratón). Por eso el plan de la ventana no se ha visto pulsando el botón.
+- **Arreglado: el teclado y el ratón en el escritorio de la Pi 5.** El compositor solo tomaba como entrada (8 bytes,
+  W8) lo de los programas "usb" y "xhci"; lo de "xhci0" y "xhci1" (los dos xHCI del RP1) lo trataba como Wayland y se
+  perdía. En la Pi 5 de verdad, ni teclado ni ratón en el escritorio. Ahora es la lista `ENTRADA_USB` (con los cuatro).
+  Se vio así: `arranque-virt-vivo-escritorio` lleva ahora `usb` (como `pi5-vivo`; el xHCI de QEMU hace de `xhci0`), y
+  `xhci0` mandaba los eventos por "ventanas" pero el cursor no se movía.
+- **La prueba pulsa el botón.** `tools/guion_instalar.py` (por `GUION`, nuevo en `prueba_uefi.sh`) espera a la ventana,
+  al botón y al ratón, mueve el ratón de QEMU hasta "Encoger Linux" y hace clic; la ventana escribe "[instalar] plan de
+  nvme0 (encoger 2) en pantalla, solo para ver" (y "no se puede: ..." si se niega). La prueba lleva ARRANQUE.PI junto al
+  sistema en vivo, como el pendrive (sin él, el plan es el de un PC, que con MBR solo borra el disco entero), y el disco
+  de Raspberry Pi OS de mentira es ahora de 16 GiB (en 4 no caben Linux con su margen y DashOS). Captura con el plan:
+  capturas-agente/pi5-vivo-virt.png (Linux de 15,4 a 4,3 GB, la FAT de arranque de DashOS y 10,8 GB de DashFS).

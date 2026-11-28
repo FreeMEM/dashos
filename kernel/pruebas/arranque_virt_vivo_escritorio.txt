@@ -12,11 +12,13 @@ DashOS en marcha con 4 núcleos.
 ~│   [disco-vivo] el sistema en vivo,
 ~│   [archivos] RedoxFS abierto:
 ~│   [instalador] en vivo: sistema de
-~[instalador] disco nvme0 4,0 GB (Mbr, copias Ninguna)
+~[instalador] disco nvme0 16,0 GB (Mbr, copias Ninguna)
 ~[instalador]   1: FAT, FAT32 "bootfs" (512 MB)
-~[instalador]   2: Linux, ext4 "rootfs" (3,4 GB)
+~[instalador]   2: Linux, ext4 "rootfs" (15,4 GB)
 ~[inicio] todo lanzado; se queda vigilando los servicios
 # La ventana "Instalar DashOS" de solo ver (sin `guardian`), con el botón de encoger Linux.
 ~[instalar] ventana en pantalla (
 ~[instalar] se ofrece encoger la partición 2 (Linux)
 ~[xhci0] versión 1.00, 8 puertos; HID de arranque: 1 teclado y 1 ratón
+# Con el ratón (`tools/guion_instalar.py`): "Encoger Linux" pulsado, el plan de la Pi 5 en pantalla (solo para ver).
+~[instalar] plan de nvme0 (encoger 2) en pantalla, solo para ver

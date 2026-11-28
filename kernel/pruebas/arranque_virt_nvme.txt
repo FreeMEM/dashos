@@ -8,7 +8,7 @@ DashOS en marcha con 4 núcleos.
 pcie1: el árbol no trae pcie@1000110000: no es una Pi 5
 ~[nvme] solo lectura (diagnóstico: al acabar, aviso de apagado)
 ~[nvme] paso 10 DMA e Identify BIEN: modelo "QEMU NVMe Ctrl", serie "rpi"
-~[nvme] paso 11 Espacio de nombres BIEN: 8388608 sectores de 512 bytes (4096 MB)
-~[nvme] paso 12 Sectores 0 y 1 BIEN: MBR 55aa, firma del disco 2a5f1e70; p1 0c en 8192, 512 MB; p2 83 en 1056768, 3580 MB
+~[nvme] paso 11 Espacio de nombres BIEN: 33554432 sectores de 512 bytes (16384 MB)
+~[nvme] paso 12 Sectores 0 y 1 BIEN: MBR 55aa, firma del disco 2a5f1e70; p1 0c en 8192, 512 MB; p2 83 en 1056768, 15 GB
 ~[nvme] particiones: MBR; ninguna de DashOS
 ~[nvme] paso 13 Fin BIEN: aviso de apagado hecho; PCIe x1 y NVMe, solo lectura

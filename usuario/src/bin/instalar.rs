@@ -337,6 +337,7 @@ fn principal() -> u64 {
                     poner_texto(&mut i, &lineas, &t);
                     plan = None;
                     i.arbol.poner(instalar, atr::DESACTIVADO, Valor::Bool(true));
+                    println!("  [instalar] plan de {} ({}) en pantalla, solo para ver", d, modo);
                 }
                 Some((0, t)) => {
                     poner_texto(&mut i, &lineas, &t);
@@ -345,6 +346,7 @@ fn principal() -> u64 {
                     println!("  [instalar] plan de {} ({}) en pantalla", d, modo);
                 }
                 Some((_, t)) => {
+                    println!("  [instalar] plan de {} ({}): no se puede: {}", d, modo, t.lines().next().unwrap_or(""));
                     poner_texto(&mut i, &lineas, &format!("No se puede: {}", t));
                     plan = None;
                     i.arbol.poner(instalar, atr::DESACTIVADO, Valor::Bool(true));

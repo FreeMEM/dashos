@@ -732,11 +732,11 @@ pi5-nvme: usuario FORCE
 	$(OBJCOPY) -O binary $(ELF) $(PI5_NVME)
 	@ls -l $(PI5_NVME)
 
-# El disco de Raspberry Pi OS de mentira (4 GiB disperso, `tools/prueba_instalador_arm.py`: MBR con firma, p1 FAT32
+# El disco de Raspberry Pi OS de mentira (16 GiB disperso, `tools/prueba_instalador_arm.py`: MBR con firma, p1 FAT32
 # "bootfs", p2 ext4 "rootfs") y su huella, para ver que nada lo cambia.
 DISCO_RPI := target/disco-rpi.img
 disco-rpi: FORCE
-	python3 -c 'import os, sys; sys.path.insert(0, "../tools"); import prueba_instalador_arm as p; os.makedirs(p.T, exist_ok=True); p.disco_raspberry(sys.argv[1], 4 << 30)' $(DISCO_RPI)
+	python3 -c 'import os, sys; sys.path.insert(0, "../tools"); import prueba_instalador_arm as p; os.makedirs(p.T, exist_ok=True); p.disco_raspberry(sys.argv[1], 16 << 30)' $(DISCO_RPI)
 	sha256sum < $(DISCO_RPI) > $(DISCO_RPI).huella
 
 VIRT_NVME := target/kernel8-virt-nvme.img
@@ -791,13 +791,16 @@ arranque-virt-instalado: usuario FORCE
 
 VIRT_VIVO_ESCRITORIO := target/kernel8-virt-vivo-escritorio.img
 # Con el NVMe de solo lectura, como en la Pi 5: el disco de Raspberry Pi OS de mentira, que el instalador lista con sus
-# particiones y que no cambia. Con `usb`, como `pi5-vivo` (el xHCI de QEMU hace de `xhci0`), con teclado y ratón.
+# particiones y que no cambia. Con `usb`, como `pi5-vivo` (el xHCI de QEMU hace de `xhci0`), con teclado y ratón:
+# `tools/guion_instalar.py` pulsa "Encoger Linux" y la ventana enseña el plan de la Pi 5 (con ARRANQUE.PI junto al
+# sistema en vivo, como en el pendrive; la captura, con el plan).
 arranque-virt-vivo-escritorio: usuario $(DISCO_NVME) disco-rpi FORCE
 	cargo build $(CARGO_PERFIL) --features virt,escritorio,usb,vivo
 	$(OBJCOPY) -O binary $(ELF) $(VIRT_VIVO_ESCRITORIO)
 	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT_VIVO_ESCRITORIO)) cargo build --release
 	python3 -c 'import sys; sys.path.insert(0, "../tools"); import pendrive_x86 as p; open(sys.argv[2], "wb").write(p.dashfs_de(sys.argv[1]))' $(DISCO_NVME) $(VIVO_ARM)
-	VIVO_IMG=$(abspath $(VIVO_ARM)) GUARDAR=$(abspath target/salida_virt_vivo_escritorio.txt) CAPTURA=$(abspath target/pi5-vivo-virt.ppm) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb $(USB_QEMU) -drive file=$(abspath $(DISCO_RPI)),if=none,id=nv,format=raw -device nvme,serial=rpi,drive=nv" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_vivo_escritorio.txt 300
+	python3 ../tools/arranque_pi.py target/ARRANQUE.PI $(VIRT_VIVO_ESCRITORIO) --falso
+	VIVO_IMG=$(abspath $(VIVO_ARM)) VIVO_EXTRA=$(abspath target/ARRANQUE.PI) GUARDAR=$(abspath target/salida_virt_vivo_escritorio.txt) CAPTURA=$(abspath target/pi5-vivo-virt.ppm) GUION=$(abspath ../tools/guion_instalar.py) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb $(USB_QEMU) -drive file=$(abspath $(DISCO_RPI)),if=none,id=nv,format=raw -device nvme,serial=rpi,drive=nv" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_vivo_escritorio.txt 300
 	mkdir -p ../capturas-agente && python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])' target/pi5-vivo-virt.ppm ../capturas-agente/pi5-vivo-virt.png 2>/dev/null || true
 	@if sha256sum < $(DISCO_RPI) | cmp -s - $(DISCO_RPI).huella; then echo "BIEN: el disco no cambió"; else echo "MAL: el disco cambió"; exit 1; fi
 

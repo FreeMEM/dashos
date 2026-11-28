@@ -2510,6 +2510,12 @@ while time.time() - inicio < total:
 PY
     TECLAS_PID=$!
 fi
+# Con GUION=programa.py, ese guion con el monitor, los segundos y la salida serie (`tools/guion_instalar.py`: pulsa un
+# botón de la ventana "Instalar DashOS").
+if [ -n "${GUION:-}" ]; then
+    python3 -I "$GUION" "$MONITOR" "$SEGUNDOS" "$SALIDA" >/dev/null 2>"${GUION_ERRORES:-/dev/null}" &
+    GUION_PID=$!
+fi
 # Multimonitor: con MULTI=prefijo, `tools/guion_multimonitor.py` (las teclas y el ratón de `make arranque-virt-2`, sin
 # el guion de arriba).
 if [ -n "${MULTI:-}" ]; then
@@ -2638,6 +2644,7 @@ wait "$QEMU" 2>/dev/null
 [ -n "${TECLAS_PID:-}" ] && kill "$TECLAS_PID" 2>/dev/null
 [ -n "${DOMINIO_USB_PID:-}" ] && kill "$DOMINIO_USB_PID" 2>/dev/null
 [ -n "${MULTI_PID:-}" ] && kill "$MULTI_PID" 2>/dev/null
+[ -n "${GUION_PID:-}" ] && kill "$GUION_PID" 2>/dev/null
 [ -n "${CAJA_PID:-}" ] && kill "$CAJA_PID" 2>/dev/null
 [ -n "${SHELL_PID:-}" ] && kill "$SHELL_PID" 2>/dev/null
 [ -n "${MENUS_PID:-}" ] && kill "$MENUS_PID" 2>/dev/null
