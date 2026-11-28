@@ -385,3 +385,25 @@ por dirección fija no se puede probar en QEMU virt (su RAM empieza en 0x4000000
   `e2fsck -n` lo ve y el instalador se niega sin tocar nada (es lo que hace el escenario errores), y hay que arrancar
   Linux para que lo arregle. La segunda vez, aquí, instaló bien (p2 de 4295 MiB: el plan se rehace desde la ext4 ya
   encogida).
+
+### 2026-11-28 madrugada: el corte con datos moviéndose
+
+Papel: implementa (solo pruebas; nada de e2fsprogs ni de Linux leído).
+
+- **El escenario corte cortaba tarde.** Lo que resize2fs escribe por su salida (una tubería, con búfer) llega todo junto
+  al acabar: "Resizing the filesystem" y "The filesystem ... is now" salen en la misma décima de segundo, unos 5 s
+  después de la orden. Así que corte (que para al ver "Resizing") cae con la ext4 ya encogida y las tablas aún sin
+  tocar. Sigue valiendo para eso; lo dice su descripción.
+- **Escenario nuevo, moviendo** (`make -C kernel prueba-instalar-arm ESCENARIOS=moviendo`): 256 MiB al azar al final
+  de la ext4 (debugfs: un relleno con `fallocate`, que reserva sin escribir, el fichero y se borra el relleno; el
+  fichero queda a 9,2 GiB del principio). resize2fs tiene que moverlo entero. La máquina se para `ESPERA_MOVIENDO`
+  segundos tras la línea "resize2fs /dev/vda" (`prueba_uefi.sh` admite ahora `ESPERA_FIN`: lo que corre la máquina
+  tras la última línea esperada).
+- **Resultado**, igual con 2,5, 3,5 y 4,5 s (17 bien y 0 mal cada vez): las tablas como antes; `e2fsck -f -n` da 0 y el
+  árbol de tramos del fichero sigue apuntando al final (lo de la mudanza que llegó al disco no se nota); el
+  superbloque queda con `s_state` = 3 (la marca de errores: resize2fs la pone mientras trabaja). La segunda vez la
+  biblioteca lo ve y se niega antes del dominio ("el sistema de archivos de Linux tiene errores o no se desmontó bien:
+  arranca Linux, deja que lo compruebe (fsck) y vuelve"), sin tocar nada. Tras `e2fsck -f -p` desde el PC (lo que hace
+  Raspberry Pi OS al arrancar con esa marca), `s_state` = 1 y la tercera vez instala, con el fichero igual.
+- **No visto:** un corte que deje los tramos a medias (que `e2fsck -n` dé algo distinto de 0). Con este disco no ha
+  salido en tres cortes; si sale, el instalador se para igual (en "fin prueba") y el arreglo es el mismo: arrancar Linux.

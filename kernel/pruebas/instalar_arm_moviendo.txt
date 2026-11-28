@@ -1,0 +1,4 @@
+# S32 en ARM: `prueba-instalar-arm`, escenario moviendo: la máquina se para ESPERA_MOVIENDO segundos después de que el
+# dominio lance resize2fs (lo que resize2fs escribe por su salida llega todo junto al acabar: no sirve para saber
+# cuándo mueve).
+~[instalador] dominio: resize2fs /dev/vda

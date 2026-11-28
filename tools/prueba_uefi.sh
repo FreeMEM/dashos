@@ -2618,7 +2618,9 @@ while kill -0 "$QEMU" 2>/dev/null; do
             break
         fi
     elif todas; then
-        sleep 0.5
+        # ESPERA_FIN (segundos, 0,5 de serie): lo que se deja correr la máquina tras la última línea esperada antes de
+        # pararla (`prueba_instalador_arm.py`, escenario moviendo: el corte cae a mitad de resize2fs).
+        sleep "${ESPERA_FIN:-0.5}"
         if [ -n "${CAPTURA:-}" ]; then
             # Un segundo para que el compositor pinte lo último (tras desbloquear, U3, vuelve a componer todo).
             sleep 1

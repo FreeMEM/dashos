@@ -19,8 +19,12 @@ Escenarios (por omisión, todos; o los que se nombren tras los argumentos):
 - errores: la ext4 con un error (los enlaces de un fichero mal, con debugfs): e2fsck -n lo ve, el dominio para en
   "fin prueba" y no se instala. El MBR, p1 y el principio de p2, byte a byte iguales.
 - pequeno: un disco de 8 GiB, donde no caben Linux con su margen y DashOS: el plan se niega. Nada cambia.
-- corte: se apaga la máquina a mitad de resize2fs. Las tablas y p1 iguales (encoger va antes de tocarlas); se dice cómo
-  quedó la ext4. Después, otra vez el mismo pedido: o instala bien, o se niega sin tocar nada (si e2fsck ve algo).
+- corte: se apaga la máquina en cuanto sale "Resizing the filesystem". Esa línea llega al acabar resize2fs (su salida
+  va por una tubería, con búfer): el corte cae entre el encogido y el cambio de las tablas. Las tablas y p1 iguales; se
+  dice cómo quedó la ext4. Después, otra vez el mismo pedido: o instala bien, o se niega sin tocar nada.
+- moviendo: el corte con datos moviéndose. 256 MiB al final de la ext4 (resize2fs tiene que moverlos) y la máquina se
+  para ESPERA_MOVIENDO segundos (2,5 de serie) después de lanzar resize2fs, que aquí tarda unos 5 s. La segunda vez
+  se niega sin tocar las tablas; tras un `e2fsck -f -p` desde el PC (lo que hace Linux al arrancar), la tercera instala.
 
 Uso: prueba_instalador_arm.py CARGADOR.efi VIVO.IMG KERNEL_PI [segundos] [escenario...]. Sale con 0 si todo está bien.
 Los ficheros, en kernel/target/instalar-arm/.
@@ -62,8 +66,11 @@ def salida(*a):
     return subprocess.run([str(x) for x in a], check=True, capture_output=True, text=True).stdout
 
 
-def disco_raspberry(ruta, tam=TAM_DISCO, errores=False):
-    """El disco de Raspberry Pi OS (disperso). Devuelve la huella del fichero de datos."""
+def disco_raspberry(ruta, tam=TAM_DISCO, errores=False, al_final=False):
+    """El disco de Raspberry Pi OS (disperso). Devuelve la huella del fichero de datos.
+
+    Con al_final, el fichero de datos es de 256 MiB y va al final de la ext4 (`datos_al_final`): para encoger,
+    resize2fs tiene que moverlo entero."""
     if os.path.exists(ruta):
         os.remove(ruta)
     with open(ruta, "wb") as f:
@@ -91,11 +98,22 @@ def disco_raspberry(ruta, tam=TAM_DISCO, errores=False):
     os.makedirs(os.path.join(raiz, "datos"))
     with open(os.path.join(raiz, "etc", "hostname"), "w") as g:
         g.write("raspberrypi\n")
-    azar = os.urandom(32 << 20)
-    with open(os.path.join(raiz, "datos", "azar.bin"), "wb") as g:
+    azar = os.urandom((256 if al_final else 32) << 20)
+    azar_ruta = os.path.join(T, "azar.bin") if al_final else os.path.join(raiz, "datos", "azar.bin")
+    with open(azar_ruta, "wb") as g:
         g.write(azar)
     kb = (tam - P1[1] * SECTOR) // 1024
-    if not errores:
+    if al_final:
+        ext = os.path.join(T, "p2-al-final.ext4")
+        if os.path.exists(ext):
+            os.remove(ext)
+        run("mkfs.ext4", "-q", "-F", "-b", "4096", "-L", "rootfs", "-d", raiz, ext, f"{kb}k")
+        primero = datos_al_final(ext, azar_ruta)
+        print(f"al final: /datos/azar.bin desde el bloque {primero} de {kb // 4} (a {primero * 4096 >> 20} MiB del principio)", flush=True)
+        run("dd", f"if={ext}", f"of={ruta}", "bs=4M", f"seek={P1[1] * SECTOR}", "oflag=seek_bytes", "conv=notrunc,sparse", "status=none")
+        os.remove(ext)
+        os.remove(azar_ruta)
+    elif not errores:
         run("mkfs.ext4", "-q", "-F", "-L", "rootfs", "-d", raiz, "-E", f"offset={P1[1] * SECTOR}", ruta, f"{kb}k")
     else:
         # Un error que e2fsck -n ve y no arregla: el número de enlaces de /etc/hostname, mal (3 en lugar de 1). La ext4
@@ -109,6 +127,35 @@ def disco_raspberry(ruta, tam=TAM_DISCO, errores=False):
         os.remove(ext)
     shutil.rmtree(raiz)
     return hashlib.sha256(azar).hexdigest()
+
+
+def datos_al_final(ext, azar_ruta):
+    """Pone /datos/azar.bin al final de la ext4 `ext` (de bloques de 4 KiB): un relleno reservado sin escribir
+    (`fallocate` de debugfs) ocupa lo de delante, se escribe el fichero y se borra el relleno. Devuelve su primer
+    bloque."""
+    bloques = (os.path.getsize(azar_ruta) + 4095) // 4096
+    libres = int(next(l.split(":")[1] for l in salida("dumpe2fs", "-h", ext).splitlines() if l.startswith("Free blocks:")))
+    hasta = libres - bloques - 4096
+    ordenes = os.path.join(T, "debugfs-al-final.txt")
+    with open(ordenes, "w") as g:
+        g.write(f"write /dev/null relleno\nfallocate /relleno 0 {hasta}\ncd /datos\nwrite {azar_ruta} azar.bin\ncd /\nrm relleno\n")
+    run("debugfs", "-w", "-f", ordenes, ext, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    os.remove(ordenes)
+    tramos = bloques_de(ext, "/datos/azar.bin")
+    assert sum(n for _, n in tramos) == bloques, f"azar.bin no cabe entero al final: {tramos}"
+    return min(b for b, _ in tramos)
+
+
+def bloques_de(ext, fichero):
+    """Los tramos (primer bloque, largo) de `fichero` en la ext4 `ext` (una ruta; "img?offset=N" vale)."""
+    ex = salida("debugfs", "-R", f"ex {fichero}", ext)
+    tramos = []
+    for l in ex.splitlines()[1:]:
+        c = l.replace("-", " ").split()
+        # Nivel, entradas, lógico desde y hasta, físico desde y hasta, largo: solo las hojas (con su largo).
+        if len(c) >= 9:
+            tramos.append((int(c[6]), int(c[8])))
+    return tramos
 
 
 def huella_tablas(ruta):
@@ -181,7 +228,7 @@ def comprobar(ruta, huella):
     os.remove(fat)
 
 
-def arrancar(cargador, vivo, kernel_pi, disco, esperados, segundos, etiqueta, plan="disco nvme0\npedido encoger 2\n"):
+def arrancar(cargador, vivo, kernel_pi, disco, esperados, segundos, etiqueta, plan="disco nvme0\npedido encoger 2\n", espera=None):
     """DashOS en vivo con `disco` en el NVMe y el plan sin manos. Devuelve (bien según `esperados`, la salida)."""
     extra = []
     for nombre, origen in (("DOMINIO.BZI", DOMINIO_FICHEROS[0]), ("DOMINIO.CPI", DOMINIO_FICHEROS[1])):
@@ -194,7 +241,7 @@ def arrancar(cargador, vivo, kernel_pi, disco, esperados, segundos, etiqueta, pl
     extra.append(os.path.join(T, "ARRANQUE.PI"))
     guardar = os.path.join(T, f"salida-{etiqueta}.txt")
     env = dict(os.environ, VIVO_IMG=os.path.abspath(vivo), VIVO_EXTRA=" ".join(extra), GUARDAR=guardar,
-               MEMORIA="3G", MAQUINA="highmem=off,virtualization=on",
+               MEMORIA="3G", MAQUINA="highmem=off,virtualization=on", **({"ESPERA_FIN": str(espera)} if espera else {}),
                QEMU_EXTRA=f"-device ramfb -drive file={disco},if=none,id=nv,format=raw -device nvme,serial=raspberry,drive=nv")
     r = subprocess.run([os.path.join(AQUI, "prueba_uefi.sh"), cargador, os.path.join(KERNEL, "pruebas", esperados), segundos], env=env)
     texto = open(guardar, errors="replace").read() if os.path.exists(guardar) else ""
@@ -254,7 +301,57 @@ def escenario_corte(a):
         apuntar(len(particiones(disco)[1]) == 2, "corte: y no toca las tablas")
 
 
-ESCENARIOS = {"bueno": escenario_bueno, "errores": escenario_errores, "pequeno": escenario_pequeno, "corte": escenario_corte}
+def escenario_moviendo(a):
+    """El corte con datos moviéndose: 256 MiB al final de la ext4, y la máquina se para ESPERA_MOVIENDO segundos (2,5
+    de serie) después de que el dominio lance resize2fs. Aquí resize2fs tarda unos 5 s en todo; lo que escribe por su
+    salida (una tubería, con búfer) llega junto al acabar, así que no sirve para saber cuándo mueve."""
+    disco = os.path.join(T, "raspberry-moviendo.img")
+    huella = disco_raspberry(disco, al_final=True)
+    sitio = f"{disco}?offset={P1[1] * SECTOR}"
+    antes = bloques_de(sitio, "/datos/azar.bin")
+    espera = float(os.environ.get("ESPERA_MOVIENDO", "2.5"))
+    bien, texto = arrancar(*a[:3], disco, "instalar_arm_moviendo.txt", a[3], "moviendo", espera=espera)
+    apuntar(bien, f"moviendo: se apaga la máquina {espera} s después de empezar resize2fs")
+    apuntar("Resizing the" not in texto and "fin encoger" not in texto, "moviendo: el corte llega antes de que resize2fs acabe")
+    ident, ps = particiones(disco)
+    apuntar(len(ps) == 2 and ps[0][1:3] == P1 and ps[1][1] == P1[1], f"moviendo: las tablas como antes ({ps})")
+    r, sal = ext4_limpia(disco, P1[1], TAM_DISCO // SECTOR)
+    print(f"moviendo: e2fsck -f -n tras el corte da {r}:\n{sal[-1500:]}", flush=True)
+    try:
+        despues = bloques_de(sitio, "/datos/azar.bin")
+    except subprocess.CalledProcessError:
+        despues = None
+    movido = "no se puede leer" if despues is None else ("sin mover" if despues == antes else f"movido en parte o entero ({antes[:3]} -> {despues[:3]})")
+    apuntar(True, f"moviendo: tras el corte, la ext4 {'limpia' if r == 0 else f'con cosas que arreglar (e2fsck -n da {r})'} y el fichero {movido} (se apunta, no se juzga)")
+    print(f"moviendo: el estado del superbloque tras el corte: {estado_ext4(disco)}", flush=True)
+    # Otra vez el mismo pedido: o instala con el fichero entero, o se niega sin tocar las tablas.
+    bien, texto = arrancar(*a[:3], disco, "instalar_arm_otra.txt", a[3], "moviendo-otra")
+    if "SIN MANOS: instalado" in texto:
+        apuntar(bien, "moviendo: la segunda vez instala")
+        comprobar(disco, huella)
+        return
+    apuntar("dominio: fin prueba" in texto or "dominio: fin repaso" in texto or "no se desmontó bien" in texto,
+            "moviendo: la segunda vez se niega (por lo que ve e2fsck o por el estado del superbloque)")
+    apuntar(len(particiones(disco)[1]) == 2, "moviendo: y no toca las tablas")
+    # Lo que hace Raspberry Pi OS al arrancar con la ext4 marcada: la comprueba (fsck -p). Y la tercera vez, instala.
+    r = subprocess.run(["e2fsck", "-f", "-p", sitio], capture_output=True, text=True).returncode
+    apuntar(r in (0, 1), f"moviendo: e2fsck -f -p, como Linux al arrancar, la deja bien (da {r}; estado {estado_ext4(disco)})")
+    bien, texto = arrancar(*a[:3], disco, "instalar_arm_otra.txt", a[3], "moviendo-tercera")
+    apuntar(bien and "SIN MANOS: instalado" in texto, "moviendo: tras la comprobación de Linux, instala")
+    comprobar(disco, huella)
+
+
+def estado_ext4(disco):
+    """El estado de la ext4 de p2 según su superbloque (s_state: 1 limpia, 2 con errores; s_error_count)."""
+    with open(disco, "rb") as d:
+        d.seek(P1[1] * SECTOR + 1024)
+        sb = d.read(1024)
+    estado = int.from_bytes(sb[0x3A:0x3C], "little")
+    partes = (["desmontada bien"] if estado & 1 else ["sin desmontar bien"]) + (["con errores"] if estado & 2 else [])
+    return f"{estado} ({', '.join(partes)}; s_error_count {int.from_bytes(sb[0x194:0x198], 'little')})"
+
+ESCENARIOS = {"bueno": escenario_bueno, "errores": escenario_errores, "pequeno": escenario_pequeno, "corte": escenario_corte,
+              "moviendo": escenario_moviendo}
 
 
 def main():
