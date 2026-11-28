@@ -424,8 +424,10 @@ Papel: implementa (solo pruebas; nada de e2fsprogs ni de Linux leído).
 - **No probado:** pulsar los botones. En `arranque-virt-vivo` el ratón llega al botón (por el monitor de QEMU), pero
   la sesión de la prueba ya está bloqueada y el clic se lo lleva la pantalla de bloqueo; el escritorio de la Pi 5 en
   QEMU no tiene ratón. El plan que pide es el mismo que el de la orden y el de sin manos, que sí se prueban.
-- La ventana mide 960 x 720: en la pantalla de 800 x 600 de QEMU, "Instalar" queda cortado a la derecha. En la Pi 5
-  (HDMI, normalmente 1920 x 1080) cabe.
+- La ventana medía siempre 960 x 720: en la pantalla de 800 x 600 de QEMU, "Instalar" quedaba cortado. Ahora toma el
+  tamaño de `configure_bounds` (lo que cabe, que el compositor dice antes del primer `configure`), entre 640 x 400 y
+  960 x 720, y crea su búfer en ese `configure`; los botones, con textos más cortos ("Encoger Linux", "Usar el espacio
+  libre"). En QEMU: 800 x 560 en `virt` y 800 x 600 en el escritorio de la Pi 5 (el registro dice la medida).
 
 ### 2026-11-28 madrugada: el pendrive de la Pi 5 se reconoce (decisión 10)
 

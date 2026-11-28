@@ -12,4 +12,4 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] tiene el permiso de apagar
 ~│   [instalador] disco nvme0
 # La ventana "Instalar DashOS" con el disco de Raspberry Pi OS de mentira.
-~[instalar] ventana en pantalla; disco que se ofrece:
+~[instalar] ventana en pantalla (

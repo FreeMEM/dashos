@@ -34,8 +34,13 @@ use wayland::Escritor;
 dashos::programa!(principal);
 dashos::monton!();
 
+/// Lo más que mide la ventana. Si el compositor dice que cabe menos (`configure_bounds`, antes del primer `configure`),
+/// se hace de ese tamaño (en la pantalla de 800 x 600 de QEMU, "Instalar" quedaba cortado).
 const ANCHO: i32 = 960;
 const ALTO: i32 = 720;
+/// Lo menos: más estrecha, los botones no caben en su fila.
+const ANCHO_MIN: i32 = 640;
+const ALTO_MIN: i32 = 400;
 const LINEAS: usize = 24;
 const VA_TEXTO: usize = 0x47_0000_0000;
 const VA_LISTA: usize = 0x46_0000_0000;
@@ -185,13 +190,13 @@ fn principal() -> u64 {
     let nota = a.crear(Texto, &[(atr::TEXTO, Valor::Texto(nota.into())), (atr::ESTILO, Valor::Int(2))]);
     let lineas: Vec<Obj> = (0..LINEAS).map(|_| a.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(3))])).collect();
     let d = disco.clone().unwrap_or_else(|| String::from("?"));
-    let hueco = a.crear(Boton, &[(atr::TEXTO, Valor::Texto(format!("Usar el espacio libre de {}", d))), (atr::ESTILO, Valor::Int(2))]);
+    let hueco = a.crear(Boton, &[(atr::TEXTO, Valor::Texto(String::from("Usar el espacio libre"))), (atr::ESTILO, Valor::Int(2))]);
     let entero = a.crear(Boton, &[(atr::TEXTO, Valor::Texto(format!("Borrar {} entero", d))), (atr::ESTILO, Valor::Int(2))]);
     let instalar = a.crear(Boton, &[(atr::TEXTO, Valor::Texto("Instalar".into())), (atr::DESACTIVADO, Valor::Bool(true))]);
     // Hacer sitio encogiendo Windows o Linux (en la Pi 5, el Linux de la tarjeta o del NVMe), si hay qué encoger.
     let parte = disco.as_deref().and_then(|d| encogible(&ver, d));
     let encoger = a.crear(Boton, &[
-        (atr::TEXTO, Valor::Texto(parte.map_or_else(|| String::from("Encoger"), |(_, q)| format!("Encoger {} para hacer sitio", q)))),
+        (atr::TEXTO, Valor::Texto(parte.map_or_else(|| String::from("Encoger"), |(_, q)| format!("Encoger {}", q)))),
         (atr::ESTILO, Valor::Int(2)),
         (atr::DESACTIVADO, Valor::Bool(parte.is_none())),
     ]);
@@ -212,7 +217,6 @@ fn principal() -> u64 {
     i.margen = 24;
     i.esquinas = kit::tema::RADIO_VENTANA;
     poner_texto(&mut i, &lineas, &ver);
-    i.colocar(Rect::new(0, 0, ANCHO, ALTO));
 
     let tamano = (ANCHO * ALTO * 4) as usize;
     let m = dashos::memoria_crear(tamano);
@@ -229,21 +233,22 @@ fn principal() -> u64 {
     e.empezar(ASIENTO, wl_seat::req::GET_POINTER).uint(PUNTERO).fin();
     e.empezar(ASIENTO, wl_seat::req::GET_KEYBOARD).uint(TECLADO).fin();
     e.empezar(SHM, wl_shm::req::CREATE_POOL).uint(POOL).llave(copia as u32).int(tamano as i32).fin();
-    e.empezar(POOL, wl_shm_pool::req::CREATE_BUFFER).uint(BUFER).int(0).int(ANCHO).int(ALTO).int(ANCHO * 4).uint(wayland::shm::ARGB8888).fin();
     e.empezar(COMPOSITOR, wl_compositor::req::CREATE_SURFACE).uint(SUPERFICIE).fin();
     e.empezar(XDG, xdg_wm_base::req::GET_XDG_SURFACE).uint(XDG_SUPERFICIE).uint(SUPERFICIE).fin();
     e.empezar(XDG_SUPERFICIE, xdg_surface::req::GET_TOPLEVEL).uint(VENTANA).fin();
     e.empezar(VENTANA, xdg_toplevel::req::SET_TITLE).texto(Some("Instalar DashOS")).fin();
     e.empezar(SUPERFICIE, wl_surface::req::COMMIT).fin();
     c.mandar(&e);
-    let presentar = |c: &mut Cliente, i: &mut Interfaz, px: &mut [u32], adjuntar: bool| {
-        let mut l = Lienzo::new(px, ANCHO, ALTO, ANCHO as usize);
+    // El tamaño de verdad: el máximo, o lo que quepa según el compositor (el búfer se crea en el primer `configure`).
+    let (mut ancho, mut alto) = (ANCHO, ALTO);
+    let presentar = |c: &mut Cliente, i: &mut Interfaz, px: &mut [u32], adjuntar: bool, (ancho, alto): (i32, i32)| {
+        let mut l = Lienzo::new(&mut px[..(ancho * alto) as usize], ancho, alto, ancho as usize);
         i.dibujar(&mut l);
         let mut e = Escritor::new();
         if adjuntar {
             e.empezar(SUPERFICIE, wl_surface::req::ATTACH).uint(BUFER).int(0).int(0).fin();
         }
-        e.empezar(SUPERFICIE, wl_surface::req::DAMAGE).int(0).int(0).int(ANCHO).int(ALTO).fin();
+        e.empezar(SUPERFICIE, wl_surface::req::DAMAGE).int(0).int(0).int(ancho).int(alto).fin();
         e.empezar(SUPERFICIE, wl_surface::req::COMMIT).fin();
         c.mandar(&e);
     };
@@ -266,14 +271,24 @@ fn principal() -> u64 {
                 c.mandar(&e);
                 if !configurada {
                     configurada = true;
-                    presentar(&mut c, &mut i, px, true);
-                    println!("  [instalar] ventana en pantalla; disco que se ofrece: {:?}", disco);
+                    let mut e = Escritor::new();
+                    e.empezar(POOL, wl_shm_pool::req::CREATE_BUFFER).uint(BUFER).int(0).int(ancho).int(alto).int(ancho * 4).uint(wayland::shm::ARGB8888).fin();
+                    c.mandar(&e);
+                    i.colocar(Rect::new(0, 0, ancho, alto));
+                    presentar(&mut c, &mut i, px, true, (ancho, alto));
+                    println!("  [instalar] ventana en pantalla ({} x {}); disco que se ofrece: {:?}", ancho, alto, disco);
                     // Para la prueba: dónde están los botones, dentro de la ventana.
                     let centro = |o: &Obj| i.sitios.get(o).map_or((0, 0), |r| (r.x + r.w / 2, r.y + r.h / 2));
                     println!("  [instalar] botones: hueco en {:?}, entero en {:?}, instalar en {:?}", centro(&hueco), centro(&entero), centro(&instalar));
                     if let Some((n, q)) = parte {
                         println!("  [instalar] se ofrece encoger la partición {} ({}) en {:?}", n, q, centro(&encoger));
                     }
+                }
+            }
+            (VENTANA, xdg_toplevel::ev::CONFIGURE_BOUNDS) if !configurada => {
+                let (w, h) = (palabra(0) as i32, palabra(1) as i32);
+                if w > 0 && h > 0 {
+                    (ancho, alto) = (w.clamp(ANCHO_MIN, ANCHO), h.clamp(ALTO_MIN, ALTO));
                 }
             }
             (PUNTERO, wl_pointer::ev::ENTER) => {
@@ -342,13 +357,13 @@ fn principal() -> u64 {
             if let (Some(p), Some(ses)) = (plan.take(), ses) {
                 i.arbol.poner(instalar, atr::DESACTIVADO, Valor::Bool(true));
                 poner_texto(&mut i, &lineas, "Se pide la contraseña de un administrador...");
-                presentar(&mut c, &mut i, px, false);
+                presentar(&mut c, &mut i, px, false, (ancho, alto));
                 let r = confirmar(ses, crc32(p.as_bytes()));
                 let t = if r != 0 {
                     String::from("No se instala: no se confirmó con la contraseña de un administrador.")
                 } else {
                     poner_texto(&mut i, &lineas, "Instalando. No apagues el ordenador.");
-                    presentar(&mut c, &mut i, px, false);
+                    presentar(&mut c, &mut i, px, false, (ancho, alto));
                     match pedir(inst, 3, &p, 600_000_000) {
                         // En la Pi 5 no hay menú: autoboot.txt elige (línea "pi ... <linux|dashos>" del plan).
                         Some((0, t)) if p.lines().any(|l| l.starts_with("pi ") && l.ends_with(" linux")) => format!(
@@ -367,7 +382,7 @@ fn principal() -> u64 {
             }
         }
         if cambio && configurada {
-            presentar(&mut c, &mut i, px, false);
+            presentar(&mut c, &mut i, px, false, (ancho, alto));
         }
     }
 }
