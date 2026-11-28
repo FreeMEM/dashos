@@ -148,6 +148,7 @@ impl<F: SistemaArchivos> Dos<F> {
                 self.unload_seg(c, d[1])?;
                 d0(DOSTRUE)
             }
+            DO_PKT => d0(self.do_pkt(c, d[1], d[2], [d[3], d[4], d[5], d[6], d[7]])?),
             MAKE_LINK => {
                 let nombre = Self::cadena(c, d[1])?;
                 self.make_link(c, &nombre, d[2], d[3] != 0)?;
@@ -439,6 +440,7 @@ impl<F: SistemaArchivos> Dos<F> {
                 d0(if a.vol == b.vol { DOSTRUE } else { DOSFALSE })
             }
             GET_DEVICE_PROC => d0(self.get_device_proc(c, d[1], d[2])?),
+            DEVICE_PROC => d0(self.device_proc(c, d[1])?),
             FREE_DEVICE_PROC => {
                 self.free_device_proc(c, d[1]);
                 d0(0)

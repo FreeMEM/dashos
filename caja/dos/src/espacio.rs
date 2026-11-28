@@ -940,6 +940,18 @@ impl<F: SistemaArchivos> Dos<F> {
         Ok(d)
     }
 
+    /// DeviceProc(name), la de antes de GetDeviceProc: el puerto (de mentira) del volumen; con una asignación, su
+    /// cerrojo en IoErr (el del primer cajón; queda de dos, no se suelta). 0 si no existe (oráculo `paquete.c`).
+    pub(crate) fn device_proc<C: Caja>(&mut self, c: &mut C, nombre: u32) -> R<u32> {
+        let dp = self.get_device_proc(c, nombre, 0)?;
+        let (puerto, cerrojo) = (Self::l32(c, dp)?, Self::l32(c, dp + 4)?);
+        // Sin soltar su cerrojo: es lo que se devuelve en IoErr.
+        self.devprocs.remove(&dp);
+        c.liberar(dp, 16);
+        self.poner_io_err(c, cerrojo);
+        Ok(puerto)
+    }
+
     /// FreeDeviceProc(dp): suelta lo que dio GetDeviceProc (y su cerrojo, si era suyo). Con otra cosa, nada.
     pub(crate) fn free_device_proc<C: Caja>(&mut self, c: &mut C, dp: u32) {
         if let Some((l, _)) = self.devprocs.remove(&dp) {

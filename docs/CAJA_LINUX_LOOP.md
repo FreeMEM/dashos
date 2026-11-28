@@ -244,7 +244,7 @@ Huecos que quedan (de lo visto):
 | ExtendFont, StartNotify, screennotify.library | diskfont de 3.9, AmigaAMP, MUI |
 | ~~El guion de entrada de `Execute`~~ hecho (2026-11-28, abajo); faltan las redirecciones y las órdenes internas del Shell | Execute |
 | ~~Los comentarios (Filenote)~~ y ~~MakeLink~~ (los duros), hechos (2026-11-28, abajo) | MakeLink, Filenote |
-| `DoPkt`, workbench.library de disco | Owner, xadList |
+| ~~`DoPkt`~~ (las acciones más usadas, hecho 2026-11-28, abajo); workbench.library de disco | Owner, xadList |
 | ~~Los ficheros de Linux sin `x` salen sin la "e"~~ hecho (2026-11-28, abajo) | Which |
 
 Las escenas de amiga-apps en la caja de Linux (`pruebas_linux/escenas.sh`, con `CAJA_AMIGAOS` el AmigaOS del usuario con
@@ -391,3 +391,14 @@ y Linux no.
 
 De paso: `red2.exe` falló una vez en `prueba.sh`. Elegía un puerto libre P y daba por libres P+1 y P+2; si otro
 programa tenía P+2 abierto, "un puerto cerrado" no lo estaba. Ahora busca un P con los tres libres.
+
+### 2026-11-28: DoPkt y DeviceProc
+
+`DoPkt(port, action, ...)` al puerto de un volumen (el de mentira de su `DosList`, que da DeviceProc). Como en la caja
+no hay procesos que lleven los volúmenes, dos atiende las acciones más usadas con lo que ya tiene
+(`dos/src/paquetes.rs`): IS_FILESYSTEM, FLUSH, CURRENT_VOLUME, LOCATE_OBJECT, FREE_LOCK, COPY_DIR, PARENT,
+EXAMINE_OBJECT, EXAMINE_NEXT, DELETE_OBJECT, CREATE_DIR, SET_COMMENT y SET_PROTECT. D0 es el res1 y IoErr el res2; lo
+demás da ERROR_ACTION_NOT_KNOWN, como un manejador que no lo entiende. Las acciones con nombre lo buscan desde el
+cerrojo que dan. Por paquete, EXAMINE deja el nombre y el comentario de la FileInfoBlock en BSTR, como el manejador
+(es Examine de dos quien los pasa a C): lo dice el oráculo. Y `DeviceProc`, la vieja, que no estaba: el puerto, y con
+una asignación su cerrojo en IoErr. Oráculo: `pruebas68k/paquete.c`, en `RAM:`.
