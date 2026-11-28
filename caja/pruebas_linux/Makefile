@@ -4,7 +4,7 @@ A := /opt/amiga/bin/m68k-amigaos-
 CFLAGS_68K := -m68020 -O2 -ffreestanding -fno-builtin -nostdlib -nostartfiles -fomit-frame-pointer -Wall
 LIBGCC = -L$(dir $(shell $(A)gcc -m68020 -print-libgcc-file-name)) -lgcc
 
-all: cajones.exe consola.exe tipo.exe teclas.exe maquina.bin
+all: cajones.exe consola.exe tipo.exe teclas.exe maquina.bin ventana.bin
 
 %.exe: entrada.s %.c
 	$(A)as -m68020 --register-prefix-optional entrada.s -o entrada.o
@@ -17,3 +17,10 @@ maquina.bin: maquina.s
 	$(A)ld maquina.o -o maquina.exe
 	python3 ../../jit-host/pruebas68k/hunk2bin.py maquina.exe $@ 0xF80000
 	rm -f maquina.o maquina.exe
+
+# M2: la ROM de prueba de la ventana vertical (ventana.s), igual que maquina.bin. Va en git.
+ventana.bin: ventana.s
+	$(A)as -m68000 --register-prefix-optional ventana.s -o ventana.o
+	$(A)ld ventana.o -o ventana.exe
+	python3 ../../jit-host/pruebas68k/hunk2bin.py ventana.exe $@ 0xF80000
+	rm -f ventana.o ventana.exe

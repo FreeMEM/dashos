@@ -5,8 +5,14 @@
     Enforcer.
 
     caja-amiga [-v] --maquina <rom> [--chip 512|1024] [--slow 0|512] [--segundos N] [--interprete]
+               [--captura N fichero.png]... [--capturas N1,N2,... prefijo] [--volcado fichero]
 
-    Con CAJA_AMIGA_TRAZA=maquina, la traza por la salida de errores (maquina.c).
+    M2: --captura guarda la imagen de Denise (752 x 286) del cuadro N (1 es el primero acabado) como PNG, y escribe su
+    huella (FNV-1a de 64 bits de los bytes R, G, B); --capturas, varias, en <prefijo>N.png. --volcado escribe la chip
+    RAM al acabar (para mirar; lo que hay lo ha escrito la ROM: fuera de git).
+
+    Con CAJA_AMIGA_TRAZA=maquina, la traza por la salida de errores (maquina.c); con "blit", cada blit del 68k con sus
+    registros; con "custom", cada escritura del 68k en los registros de los chips (menos el Blitter, INTENA e INTREQ).
 */
 #ifndef DASHOS_MAQUINA_H
 #define DASHOS_MAQUINA_H

@@ -159,7 +159,7 @@ ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linu
     excepción del 68k, con la hora. Sirve para ver hasta dónde llega el Kickstart.
   - La prueba: el Kickstart 3.1 de A500 corre unos segundos de hora del Amiga sin caer, y la traza llega a la espera
     del disco. Lo que falte se apunta en la bitácora, con hasta dónde llega.
-- [ ] M2 **La pantalla de "inserta un disco".** La caja de Linux guarda la imagen de Denise (752 x 286) como PNG en el
+- [x] M2 **La pantalla de "inserta un disco".** La caja de Linux guarda la imagen de Denise (752 x 286) como PNG en el
   cuadro N (`--captura N fichero.png`). El oráculo: FS-UAE con el mismo Kickstart, A500, OCS, sin disco, en el mismo
   cuadro, por el cerrojo de la regla 8. Las dos imágenes tienen que coincidir (con un margen de cuadros para el
   momento en que sale la pantalla). La prueba va en `caja/pruebas_linux/`, y se salta si no está el Kickstart.
@@ -891,3 +891,69 @@ Revisión de M1 (la sesión, 2026-11-28). Repetidas en `chips-fase2` (b10bbc67):
 `caja/pruebas_linux/prueba.sh`, 0 fallos, con el Kickstart 3.1 de A500 que llega a la espera del disco;
 `make -C kernel prueba`, `arranque-virt` (sin ningún FALTA) y `caja-x86`, bien. Avisadas `amiga-en-linux` (caja_linux.c,
 pruebas_linux) y `dashos-ec` (caja/Makefile). Sigue M2.
+
+- M2 hecho (papel de implementador; sesión `dashos-2f`, rama `chips-fase2`). **Las pantallas coinciden píxel a píxel
+  con FS-UAE**: la del Kickstart 3.1 de A500 (la quieta y los siete cuadros distintos de su animación que sacó
+  FS-UAE) y la del 1.3 (las dos que sacó). Fuentes: el Hardware Reference Manual (capítulo 3) y vAmiga (MPL-2.0,
+  cabeceras revisadas): `Agnus/Sequencer/SequencerBpl.cpp`, `Sequencer.cpp` y `SequencerRegs.cpp` (el biestable vertical
+  y la máquina de DDF de OCS) y `Denise/DeniseRegs.cpp` (`DENISEID`). Nada de UAE, WinUAE, FS-UAE (su código),
+  Amiberry ni AROS. Las ROM solo se ejecutan; lo que se miró de ellas es lo que escriben en la chip RAM y en los
+  chips (sus listas del Copper y los registros), con la traza y el volcado.
+  - Lo nuevo de la máquina: `--captura N fichero.png` y `--capturas N1,N2,... prefijo` (la imagen de Denise del cuadro
+    N, 1 el primero acabado, en PNG sin comprimir; cada captura escribe su huella, FNV-1a de 64 bits de los bytes R, G,
+    B), `--volcado fichero` (la chip RAM al acabar) y dos trazas, `CAJA_AMIGA_TRAZA=blit` (cada blit del 68k con sus
+    registros) y `custom` (cada escritura del 68k en los chips). La imagen y el PNG van en `pegamento/src/maquina.rs`
+    (la escritura del fichero, con `sys.rs` sin cambiarlo); `maquina.c` pide las capturas y alarga la corrida hasta el
+    último cuadro pedido.
+  - El oráculo: `caja/pruebas_linux/maquina_oraculo.sh ROM DIR [N]`, FS-UAE como A500 de OCS (512 KB de chip RAM, sin
+    slow RAM ni fast RAM, sin disco; en su registro, "Chipset mask = 0", 68000 exacto al ciclo), en un Xvfb propio,
+    con F10 cada segundo (`teclas.py` de B4) y el cerrojo de la regla 8; `maquina_huellas.py` saca la huella de cada
+    captura "full" (sus filas pares: 752 x 286, la misma imagen que la nuestra, como en B4).
+  - Lo que se vio y se arregló (cada cosa con su prueba en `caja/chips/tests/`):
+    1. **`DENISEID` leía 0.** La Denise de OCS no tiene ese registro: se lee `$FFFF` (vAmiga, `peekDENISEID`). Con 0,
+       el Kickstart 3.1 cree que tiene otra Denise y escribe `FMODE`, `BPLCON3` y `DIWHIGH` y otras listas del Copper;
+       su pantalla salía corrida 110 bytes (el dibujo de la derecha a la izquierda). Prueba: `potgo.rs`,
+       `deniseid_de_ocs_lee_ffff`.
+    2. **La lectura de planos volvía a empezar en la misma línea.** En OCS, una vez parada, no vuelve a empezar hasta
+       la línea siguiente aunque llegue otra vez a `DDFSTRT` (vAmiga borra `SHW` al parar; ECS no). Las dos listas del
+       Kickstart dejan `DDFSTRT = $18`/`DDFSTOP = $20` al empezar el cuadro y encienden los planos y otra DDF a mitad de
+       la primera línea de la imagen: aquí esa línea leía y la imagen salía corrida una línea. Con el 1.3, la pantalla
+       se quedaba en la primera (la del cuadro 100) en vez de pasar a la del dibujo. Prueba: `denise.rs`,
+       `ocs_no_vuelve_a_leer_en_la_misma_linea` (falla sin el arreglo).
+  - Por el camino, una pista falsa que se deshizo: con el 3.1, la ventana vertical se abre en la línea 1
+    (`DIWSTRT = $0181`, `DIWSTOP = $0281`, que en OCS es `$102`) y pareció que `VSTART` no debía abrirla en el borrado
+    vertical. Para salir de dudas, una ROM de prueba propia, `caja/pruebas_linux/ventana.s` (en `ventana.bin`, 960
+    bytes, en git; sin nada del Kickstart): nueve escenas de tres segundos con su lista del Copper (`VSTART` 1 a 5 y
+    `$30` en el borrado y fuera, al empezar el cuadro y a mitad, con y sin `DIWHIGH`, `VSTOP` después del final del
+    cuadro, y la forma de la lista del 3.1 en alta). En FS-UAE, las nueve como vAmiga: el biestable vertical se abre
+    en la línea de `VSTART` también en el borrado y se cierra en `VSTOP` o en la última línea. La regla no se puso. Otras
+    cuatro ROM de borrador (fuera de git) fueron partiendo la lista del 3.1 (`ERSY` y `GAUD` en `BPLCON0`, alta, tres
+    planos, ocho colores antes, sprites, y al final las dos listas del 3.1 tal cual con un plano propio): todas iguales
+    en FS-UAE y aquí con el arreglo 2; la diferencia que quedaba era la Denise que veía el Kickstart (arreglo 1).
+  - Lo que explica la pista de M1: "COLOR00 `$414` y `BPLCON0` sin planos al final del cuadro" es la lista de
+    `COP1LC` (`$C00`), que al empezar cada cuadro pone `BPLCON0 = $8303` y salta a la de `COP2LC` en la línea `$0C`;
+    la que pinta empieza en la `$61`. El dibujo lo hacen el Blitter (líneas y rellenos) y el 68k en la chip RAM, y
+    estaba bien desde el principio: lo que fallaba era leerlo.
+  - La prueba, en `caja/pruebas_linux/maquina.sh` (la llama `prueba.sh`; no se tocó): con el 3.1 (si está), los
+    cuadros 300 a 1000 de 25 en 25, con el JIT y con el intérprete; un tercio por lo menos con la huella de la pantalla
+    quieta de FS-UAE (salen 16 de 29: la animación se repite cada 4 s); con el 1.3 (si está, `$CAJA_KICKSTART_13` o el
+    de siempre), lo mismo (29 de 29); y siempre, la ROM de la ventana, sus nueve escenas contra las huellas de FS-UAE
+    con esa misma ROM. Sin Kickstart, sus partes dicen "SALTA".
+  - Decisión: **la prueba compara huellas, no imágenes.** La imagen de FS-UAE la pinta la ROM y no va en git
+    (`AGENTS.md`, regla 2); generarla al vuelo pide FS-UAE, un Xvfb y el cerrojo compartido (con cola de decenas de
+    minutos hoy), demasiado para `prueba.sh`. La huella (64 bits de FNV-1a de la imagen) no deja sacar nada de la ROM y
+    dice si la imagen es la misma píxel a píxel; `maquina_oraculo.sh` la vuelve a sacar cuando haga falta. Se descartaron
+    las propiedades sueltas (colores, caja del dibujo): no habrían visto la imagen corrida de los dos fallos.
+  - Decisiones que no salen del manual: el umbral de un tercio de cuadros iguales (por la animación del 3.1); el cuadro
+    1 es el primero que acaba tras el encendido, y los `RESET` no vuelven a contar; el PNG va sin comprimir (650 KB).
+  - Comprobado: las huellas de FS-UAE de todas las capturas (3.1: 8 imágenes distintas en 20 capturas; 1.3: 2 en 12;
+    las cuatro ROM de prueba: 9 + 8 + 5 + 1) salen entre las nuestras, con el JIT; el 3.1 y el 1.3 también con el
+    intérprete. `cargo test` en `caja/chips` (185 bien, 2 nuevas) y `cargo clippy --all-targets` sin avisos;
+    `caja/pruebas_linux/prueba.sh` (0 fallos; `maquina.sh` con 6 BIEN nuevas); la caja de Linux de ARM (`make -C caja
+    linux`) compila.
+  - No comprobado: la ROM de AROS (M3); los tiempos de la animación contra FS-UAE (aquí la estimación del JIT; los
+    cuadros iguales salen, pero no se midió en qué cuadro exacto sale cada uno); ECS (aquí se sigue a OCS: un 3.1 en un
+    A500 con Agnus de ECS no se ha probado); la línea `$102` y los cuadros cortos con entrelazado.
+  - Toca ficheros de otras sesiones. De `amiga-en-linux`: `caja/pruebas_linux/Makefile` (la regla de `ventana.bin`) y
+    `maquina.sh` (de M1, sus partes nuevas); `maquina_oraculo.sh`, `maquina_huellas.py`, `ventana.s` y `ventana.bin` son
+    nuevos, en ese mismo directorio. No se tocó `caja_linux.c`, `prueba.sh`, `plataforma_linux.c`, `red.rs` ni `sys.rs`.

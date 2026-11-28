@@ -7,20 +7,57 @@
 //! Las horas que recibe son las de la máquina (las de `maquina.c`: los ciclos del 68k más lo saltado en `STOP`); los
 //! chips cuentan desde la hora del encendido o del último `RESET`.
 
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
 use core::cell::UnsafeCell;
+use core::ffi::{CStr, c_char};
 
+use caja_chips::denise::{ALTO, ANCHO};
 use caja_chips::disquetera::Disquetera;
 use caja_chips::{Chips, MemoriaChip};
 
 use crate::chips::CajaPlazo;
 
-/// La chip RAM, vista por los chips: palabras en el orden del 68k (big-endian), como la tiene el 68k.
-struct Ram(&'static mut [u8]);
+/// M2: la imagen de Denise, para guardar cuadros como PNG (`--captura N fichero.png`). Solo existe si se pide alguna
+/// captura: sin ella, Denise no pinta (va más deprisa).
+struct Video {
+    /// El cuadro en curso (las líneas llegan según acaban).
+    cuadro: Vec<u32>,
+    /// Los cuadros acabados desde el encendido (los `RESET` no cuentan de nuevo).
+    cuadros: u64,
+    /// Lo que falta por guardar: el número del cuadro (1 es el primero acabado) y el fichero.
+    pedidas: Vec<(u64, String)>,
+    /// Las guardadas y las que fallaron.
+    hechas: u32,
+    fallidas: u32,
+    /// La huella de la última captura: FNV-1a de 64 bits de los bytes R, G, B de cada píxel, fila a fila.
+    huella: u64,
+}
+
+/// La huella de una imagen: FNV-1a de 64 bits de los bytes R, G, B de cada píxel, fila a fila. Para comparar con la
+/// de otra captura sin guardar la imagen (`caja/pruebas_linux/maquina_pantalla.sh`).
+fn huella(pix: &[u32]) -> u64 {
+    let mut h = 0xCBF2_9CE4_8422_2325u64;
+    for &p in pix {
+        for b in [(p >> 16) as u8, (p >> 8) as u8, p as u8] {
+            h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01B3);
+        }
+    }
+    h
+}
+
+/// La chip RAM, vista por los chips: palabras en el orden del 68k (big-endian), como la tiene el 68k. Y la imagen, si
+/// se pide.
+struct Ram {
+    mem: &'static mut [u8],
+    video: Option<Video>,
+}
 
 impl MemoriaChip for Ram {
     fn leer_palabra(&mut self, dir: u32) -> u16 {
         let d = dir as usize & !1;
-        match self.0.get(d..d + 2) {
+        match self.mem.get(d..d + 2) {
             Some(p) => u16::from_be_bytes([p[0], p[1]]),
             None => 0,
         }
@@ -28,10 +65,113 @@ impl MemoriaChip for Ram {
 
     fn escribir_palabra(&mut self, dir: u32, valor: u16) {
         let d = dir as usize & !1;
-        if let Some(p) = self.0.get_mut(d..d + 2) {
+        if let Some(p) = self.mem.get_mut(d..d + 2) {
             p.copy_from_slice(&valor.to_be_bytes());
         }
     }
+
+    fn quiere_video(&self) -> bool {
+        self.video.is_some()
+    }
+
+    fn linea_de_video(&mut self, fila: usize, pixeles: &[u32]) {
+        if let Some(v) = &mut self.video {
+            if let Some(f) = v.cuadro.get_mut(fila * ANCHO..(fila + 1) * ANCHO) {
+                f.copy_from_slice(pixeles);
+            }
+        }
+    }
+
+    fn cuadro_de_video(&mut self, _largo: bool) {
+        let Some(v) = &mut self.video else { return };
+        v.cuadros += 1;
+        let n = v.cuadros;
+        while let Some(i) = v.pedidas.iter().position(|(c, _)| *c == n) {
+            let (_, ruta) = v.pedidas.swap_remove(i);
+            v.huella = huella(&v.cuadro);
+            if guardar(&ruta, &png(ANCHO, ALTO, &v.cuadro)) {
+                v.hechas += 1;
+            } else {
+                v.fallidas += 1;
+            }
+        }
+    }
+}
+
+/// Un PNG de `ancho` x `alto` píxeles `0x00RRGGBB` (RGB de 8 bits, sin entrelazar). Sin comprimir: el zlib lleva
+/// bloques "stored" de deflate (RFC 1950, 1951 y la especificación de PNG); 752 x 286 son unos 650 KB.
+fn png(ancho: usize, alto: usize, pix: &[u32]) -> Vec<u8> {
+    let mut crudo = Vec::with_capacity(alto * (1 + 3 * ancho));
+    for fila in pix.chunks(ancho).take(alto) {
+        crudo.push(0); // sin filtro
+        for &p in fila {
+            crudo.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, p as u8]);
+        }
+    }
+    let mut z = vec![0x78, 0x01];
+    let mut trozos = crudo.chunks(0xFFFF).peekable();
+    while let Some(t) = trozos.next() {
+        z.push(u8::from(trozos.peek().is_none()));
+        let n = t.len() as u16;
+        z.extend_from_slice(&n.to_le_bytes());
+        z.extend_from_slice(&(!n).to_le_bytes());
+        z.extend_from_slice(t);
+    }
+    let (mut a, mut b) = (1u32, 0u32);
+    for &x in &crudo {
+        a = (a + u32::from(x)) % 65521;
+        b = (b + a) % 65521;
+    }
+    z.extend_from_slice(&(b << 16 | a).to_be_bytes());
+
+    let mut f = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    let mut cabecera = Vec::new();
+    cabecera.extend_from_slice(&(ancho as u32).to_be_bytes());
+    cabecera.extend_from_slice(&(alto as u32).to_be_bytes());
+    cabecera.extend_from_slice(&[8, 2, 0, 0, 0]);
+    trozo_png(&mut f, b"IHDR", &cabecera);
+    trozo_png(&mut f, b"IDAT", &z);
+    trozo_png(&mut f, b"IEND", &[]);
+    f
+}
+
+fn trozo_png(f: &mut Vec<u8>, tipo: &[u8; 4], datos: &[u8]) {
+    f.extend_from_slice(&(datos.len() as u32).to_be_bytes());
+    let desde = f.len();
+    f.extend_from_slice(tipo);
+    f.extend_from_slice(datos);
+    let mut crc = !0u32;
+    for &x in &f[desde..] {
+        crc ^= u32::from(x);
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 { crc >> 1 ^ 0xEDB8_8320 } else { crc >> 1 };
+        }
+    }
+    f.extend_from_slice(&(!crc).to_be_bytes());
+}
+
+/// Escribe `datos` en el fichero `ruta` (lo crea o lo vacía). Solo en la caja de Linux.
+#[cfg(not(feature = "dashos"))]
+fn guardar(ruta: &str, datos: &[u8]) -> bool {
+    use crate::sys;
+    const O_WRONLY: u32 = 1;
+    const O_TRUNC: u32 = 0o1000;
+    let Some(c) = sys::Camino::de(ruta) else { return false };
+    let Ok(fd) = sys::openat(sys::AT_FDCWD, &c, O_WRONLY | sys::O_CREAT | O_TRUNC, 0o644) else { return false };
+    let mut hecho = 0;
+    while hecho < datos.len() {
+        match sys::pwrite(fd, &datos[hecho..], hecho as u64) {
+            Ok(n) if n > 0 => hecho += n,
+            _ => break,
+        }
+    }
+    sys::close(fd);
+    hecho == datos.len()
+}
+
+#[cfg(feature = "dashos")]
+fn guardar(_ruta: &str, _datos: &[u8]) -> bool {
+    false
 }
 
 struct Maquina {
@@ -73,7 +213,7 @@ pub unsafe extern "C" fn caja_maquina_encender(ram: *mut u8, largo: usize, hora:
     chips.poner_df0(Some(Disquetera::interna()));
     // SEGURIDAD: ver `Celda`; aquí se pone el valor.
     unsafe {
-        *MAQUINA.0.get() = Some(Maquina { chips, origen: hora, ram: Ram(ram) });
+        *MAQUINA.0.get() = Some(Maquina { chips, origen: hora, ram: Ram { mem: ram, video: None } });
     }
 }
 
@@ -114,6 +254,41 @@ pub extern "C" fn caja_maquina_plazo(hora: u64) -> CajaPlazo {
     CajaPlazo { siguiente: p.siguiente.saturating_add(m.origen), ipl: u32::from(p.ipl) }
 }
 
+/// M2: guarda como PNG en `ruta` la imagen de Denise del cuadro `cuadro` (1 es el primero que acaba tras el encendido).
+/// Enciende la imagen si no lo estaba. Se llama tras `caja_maquina_encender`, antes de correr. 0 si se apuntó.
+///
+/// # Safety
+/// `ruta` es una cadena de C terminada en 0.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn caja_maquina_captura(cuadro: u64, ruta: *const c_char) -> i32 {
+    let Some(m) = maquina() else { return -1 };
+    // SEGURIDAD: lo que pide la función.
+    let Ok(ruta) = unsafe { CStr::from_ptr(ruta) }.to_str() else { return -1 };
+    let v = m.ram.video.get_or_insert_with(|| Video {
+        cuadro: vec![0; ANCHO * ALTO],
+        cuadros: 0,
+        pedidas: Vec::new(),
+        hechas: 0,
+        fallidas: 0,
+        huella: 0,
+    });
+    v.pedidas.push((cuadro, String::from(ruta)));
+    0
+}
+
+/// M2: escribe `[datos, datos + largo)` en el fichero `ruta` (para `--volcado`, la chip RAM al acabar). 0 si fue bien.
+///
+/// # Safety
+/// `ruta` es una cadena de C terminada en 0 y `[datos, datos + largo)` se puede leer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn caja_maquina_guardar(ruta: *const c_char, datos: *const u8, largo: usize) -> i32 {
+    // SEGURIDAD: lo que pide la función.
+    let Ok(ruta) = unsafe { CStr::from_ptr(ruta) }.to_str() else { return -1 };
+    // SEGURIDAD: lo que pide la función.
+    let datos = unsafe { core::slice::from_raw_parts(datos, largo) };
+    if guardar(ruta, datos) { 0 } else { -1 }
+}
+
 /// Lo que mira `maquina.c` tras cada acceso (para `OVL` y para la traza).
 #[repr(C)]
 pub struct EstadoMaquina {
@@ -135,6 +310,12 @@ pub struct EstadoMaquina {
     /// `COLOR01` a `COLOR03` y `BPLCON0` (para el resumen del final).
     pub colores: [u32; 3],
     pub bplcon0: u32,
+    /// M2: los cuadros de la imagen acabados (0 sin capturas pedidas), y las capturas guardadas y fallidas.
+    pub cuadros: u64,
+    pub capturas: u32,
+    pub capturas_fallidas: u32,
+    /// La huella de la última captura (ver `huella`).
+    pub huella: u64,
 }
 
 /// El estado de la máquina en `*e`.
@@ -157,6 +338,10 @@ pub unsafe extern "C" fn caja_maquina_estado(e: *mut EstadoMaquina) {
         df0_motor: u32::from(motor),
         colores: [1, 2, 3].map(|n| u32::from(c.color(n))),
         bplcon0: u32::from(c.bplcon()[0]),
+        cuadros: m.ram.video.as_ref().map_or(0, |v| v.cuadros),
+        capturas: m.ram.video.as_ref().map_or(0, |v| v.hechas),
+        capturas_fallidas: m.ram.video.as_ref().map_or(0, |v| v.fallidas),
+        huella: m.ram.video.as_ref().map_or(0, |v| v.huella),
     };
     // SEGURIDAD: lo que pide la función.
     unsafe { e.write(v) };

@@ -55,6 +55,9 @@ struct estado_maquina {
     uint64_t nadie, df0_pasos;
     uint32_t ultimo_nadie, ovl, color00, led, df0_cilindro, df0_motor;
     uint32_t colores[3], bplcon0;
+    uint64_t cuadros;
+    uint32_t capturas, capturas_fallidas;
+    uint64_t huella;
 };
 void caja_maquina_encender(uint8_t *ram, size_t largo, uint64_t hora);
 void caja_maquina_reiniciar(uint64_t hora);
@@ -62,6 +65,8 @@ uint32_t caja_maquina_leer(uint32_t dir, uint32_t tam, uint64_t hora);
 void caja_maquina_escribir(uint32_t dir, uint32_t valor, uint32_t tam, uint64_t hora);
 struct caja_plazo caja_maquina_plazo(uint64_t hora);
 void caja_maquina_estado(struct estado_maquina *e);
+int caja_maquina_captura(uint64_t cuadro, const char *ruta);
+int caja_maquina_guardar(const char *ruta, const void *datos, size_t largo);
 
 /* La memoria de código del JIT (plataforma_linux.c), como en motor_relevo.c. */
 int caja_codigo_proyectar(void *ctx, size_t tam, void **rw, void **rx);
@@ -100,7 +105,7 @@ static uint8_t *mem;
 static relevo_cpu *cpu;
 static uint8_t tipo[PAGINAS];
 static uint32_t chip_largo = 512u << 10, slow_largo;
-static int traza;
+static int traza, traza_blit, traza_custom;
 
 /* El tiempo y las interrupciones. */
 static uint64_t salto;                      /* lo saltado con la CPU en STOP */
@@ -270,6 +275,11 @@ static void mirar(int escritura, uint32_t valor, unsigned largo)
         tz("OVL a %u: %s en $000000", e.ovl, e.ovl ? "la ROM" : "la chip RAM");
         mapear_ovl((int)e.ovl);
     }
+    /* M2: cada captura, con su huella, siempre (la prueba la mira). */
+    if (e.capturas != visto.capturas)
+        dice("maquina: cuadro %lu guardado, huella %016lx\n", (unsigned long)e.cuadros, (unsigned long)e.huella);
+    if (e.capturas_fallidas != visto.capturas_fallidas)
+        dice("maquina: cuadro %lu: no se pudo guardar la captura\n", (unsigned long)e.cuadros);
     if (traza) {
         if (e.color00 != visto.color00) tz("COLOR00 $%03x", e.color00);
         if (e.nadie > visto.nadie) a_nadie(e.ultimo_nadie, escritura, T_CUSTOM, valor, largo);
@@ -296,9 +306,38 @@ static uint32_t chips_leer(uint32_t dir, unsigned largo)
     return v;
 }
 
+/* M2: con CAJA_AMIGA_TRAZA=blit, cada blit del 68k (al escribir BLTSIZE) con sus registros, que se guardan aquí según
+   los escribe el 68k (los registros del Blitter son de solo escritura). Lo que escribe el Copper no se ve. */
+static uint16_t blit_reg[0x40];   /* $DFF040-$DFF07E, por palabras */
+
+static void blit_visto(uint32_t dir, uint32_t v, unsigned largo)
+{
+    uint32_t r = dir & 0x1FF;
+    if (largo == 4) {
+        blit_visto(dir, v >> 16, 2);
+        blit_visto(dir + 2, v & 0xFFFF, 2);
+        return;
+    }
+    if (largo != 2 || r < 0x40 || r >= 0x80) return;
+    blit_reg[(r - 0x40) / 2] = (uint16_t)v;
+    if (r != 0x58) return;
+#define BR(x) blit_reg[((x) - 0x40) / 2]
+    uint32_t h = v >> 6 ? v >> 6 : 1024, w = v & 63 ? v & 63 : 64;
+    tz("blit %ux%u CON0 $%04x CON1 $%04x FWM $%04x LWM $%04x A $%05x B $%05x C $%05x D $%05x "
+       "MOD A %d B %d C %d D %d DAT A $%04x B $%04x C $%04x",
+       w, h, BR(0x40), BR(0x42), BR(0x44), BR(0x46), (uint32_t)BR(0x50) << 16 | BR(0x52),
+       (uint32_t)BR(0x4C) << 16 | BR(0x4E), (uint32_t)BR(0x48) << 16 | BR(0x4A), (uint32_t)BR(0x54) << 16 | BR(0x56),
+       (int16_t)BR(0x64), (int16_t)BR(0x62), (int16_t)BR(0x60), (int16_t)BR(0x66), BR(0x74), BR(0x72), BR(0x70));
+#undef BR
+}
+
 static void chips_escribir(uint32_t dir, uint32_t v, unsigned largo)
 {
     uint64_t h = hora();
+    if (traza_blit) blit_visto(dir, v, largo);
+    if (traza_custom && (dir & 0xFFF000) == 0xDFF000 && ((dir & 0x1FF) < 0x40 || (dir & 0x1FF) >= 0x80) &&
+        (dir & 0x1FE) != 0x9A && (dir & 0x1FE) != 0x9C)
+        tz("chips: escribe $%x (%u bytes) en $%03x", v, largo, dir & 0x1FF);
     caja_maquina_escribir(dir, v, largo, h);
     tras_chips(h, 1, v, largo);
 }
@@ -451,14 +490,59 @@ static int contiene(const char *s, const char *p)
 static int uso(void)
 {
     dice("uso: caja-amiga [-v] --maquina <rom> [--chip 512|1024] [--slow 0|512] [--segundos N] [--interprete]\n");
+    dice("                [--captura N fichero.png]... [--capturas N1,N2,... prefijo] [--volcado fichero]\n");
     dice("  arranca la ROM (un Kickstart de 256 o 512 KB) en un A500 sin ampliaciones; DF0 sin disco\n");
+    dice("  --captura: la imagen de Denise (752 x 286) del cuadro N (1 es el primero) como PNG\n");
+    dice("  --capturas: los cuadros N1, N2... en <prefijo>N1.png, <prefijo>N2.png...\n");
+    dice("  --volcado: la chip RAM al acabar, tal cual (para mirar; lo que hay la ha escrito la ROM: fuera de git)\n");
     dice("  CAJA_AMIGA_TRAZA=maquina: COLOR00, RESET, accesos a nada, excepciones y DF0, con la hora\n");
+    dice("  CAJA_AMIGA_TRAZA=blit / custom: además, cada blit / cada escritura del 68k en los chips\n");
     return 2;
+}
+
+/* M2: las capturas pedidas (--captura y --capturas), hasta CAPTURAS_MAX. Las rutas de --capturas se hacen aquí. */
+#define CAPTURAS_MAX 256
+static struct { uint32_t cuadro; const char *ruta; } capturas[CAPTURAS_MAX];
+static int capturas_n;
+static char rutas[CAPTURAS_MAX][512];
+
+static int pedir_captura(uint32_t cuadro, const char *ruta)
+{
+    if (capturas_n == CAPTURAS_MAX || cuadro == 0) return 0;
+    capturas[capturas_n].cuadro = cuadro;
+    capturas[capturas_n].ruta = ruta;
+    capturas_n++;
+    return 1;
+}
+
+/* "N1,N2,..." con el prefijo: <prefijo>N.png por cada uno. */
+static int pedir_capturas(const char *lista, const char *prefijo)
+{
+    while (*lista) {
+        if (capturas_n == CAPTURAS_MAX) return 0;
+        char *r = rutas[capturas_n];
+        int k = 0;
+        for (const char *p = prefijo; *p; p++) {
+            if (k == 490) return 0;
+            r[k++] = *p;
+        }
+        uint32_t n = 0;
+        const char *a = lista;
+        while (*lista >= '0' && *lista <= '9' && lista - a < 9) {
+            n = n * 10 + (uint32_t)(*lista - '0');
+            r[k++] = *lista++;
+        }
+        if (lista == a || (*lista && *lista != ',')) return 0;
+        if (*lista) lista++;
+        r[k++] = '.', r[k++] = 'p', r[k++] = 'n', r[k++] = 'g', r[k] = 0;
+        if (!pedir_captura(n, r)) return 0;
+    }
+    return 1;
 }
 
 int maquina_main(int argc, char **argv)
 {
-    const char *rom = 0;
+    const char *rom = 0, *volcado = 0;
     uint32_t segundos = 10, kb;
     int interprete = 0;
     for (int i = 1; i < argc; i++) {
@@ -470,6 +554,13 @@ int maquina_main(int argc, char **argv)
             i++;
         } else if (igual(argv[i], "--segundos") && i + 1 < argc && numero(argv[i + 1], &segundos)) {
             i++;
+        } else if (igual(argv[i], "--captura") && i + 2 < argc && numero(argv[i + 1], &kb) &&
+                   pedir_captura(kb, argv[i + 2])) {
+            i += 2;
+        } else if (igual(argv[i], "--capturas") && i + 2 < argc && pedir_capturas(argv[i + 1], argv[i + 2])) {
+            i += 2;
+        } else if (igual(argv[i], "--volcado") && i + 1 < argc) {
+            volcado = argv[++i];
         } else if (igual(argv[i], "--interprete")) {
             interprete = 1;
         } else if (!rom && argv[i][0] != '-') {
@@ -480,6 +571,9 @@ int maquina_main(int argc, char **argv)
     }
     if (!rom) return uso();
     traza = contiene(plat_entorno("CAJA_AMIGA_TRAZA"), "maquina");
+    traza_blit = contiene(plat_entorno("CAJA_AMIGA_TRAZA"), "blit");
+    traza_custom = contiene(plat_entorno("CAJA_AMIGA_TRAZA"), "custom");
+    if (traza_blit || traza_custom) traza = 1;
 
     plat_iniciar();
     if (plat_memoria(MEM_VA, MEM_LEN, P_ESCRIBIR) <= 0) {
@@ -518,6 +612,14 @@ int maquina_main(int argc, char **argv)
        interprete ? "el intérprete de RelevoJIT" : "el JIT de RelevoJIT");
 
     caja_maquina_encender(mem, chip_largo, 0);
+    /* Las capturas: la hora llega por lo menos al cuadro más alto pedido, y unos pocos más (un cuadro PAL largo son
+       313 líneas de 227,5 ciclos de color: algo más de RELOJ / 50). */
+    uint64_t limite = (uint64_t)segundos * RELOJ;
+    for (int c = 0; c < capturas_n; c++) {
+        caja_maquina_captura(capturas[c].cuadro, capturas[c].ruta);
+        uint64_t h = (uint64_t)(capturas[c].cuadro + 5) * 313 * 455;
+        if (h > limite) limite = h;
+    }
     caja_maquina_estado(&visto);
     mapa_inicial();
     /* Encendido: SSP y PC de las dos primeras palabras largas de la ROM (vistas en 0 por OVL), supervisor y SR $2700. */
@@ -525,7 +627,6 @@ int maquina_main(int argc, char **argv)
     tz("encendido: SSP $%08x, PC $%06x", relevo_get_regs(cpu)->a[7], relevo_get_regs(cpu)->pc);
     rearmar(hora());
 
-    uint64_t limite = (uint64_t)segundos * RELOJ;
     uint64_t t0 = plat_ahora_us();
     int codigo_salida = 0;
     for (;;) {
@@ -590,6 +691,13 @@ int maquina_main(int argc, char **argv)
          "cilindro %u con %lu pasos\n",
          visto.color00, visto.colores[0], visto.colores[1], visto.colores[2], visto.bplcon0, dmacon, visto.ovl,
          visto.led ? "encendido" : "apagado", visto.df0_cilindro, (unsigned long)visto.df0_pasos);
+    if (capturas_n) {
+        dice("maquina: %lu cuadros de imagen; %u capturas guardadas de %d\n", (unsigned long)visto.cuadros,
+             visto.capturas, capturas_n);
+        if (visto.capturas != (uint32_t)capturas_n && !codigo_salida) codigo_salida = 5;
+    }
+    if (volcado && caja_maquina_guardar(volcado, mem, chip_largo))
+        dice("maquina: no se pudo escribir la chip RAM en %s\n", volcado);
     volcar();
     return codigo_salida;
 }

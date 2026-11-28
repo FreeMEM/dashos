@@ -36,3 +36,12 @@ fn sin_raton_los_contadores_quedan_a_0() {
     assert_eq!(c.leer(JOY1DAT, 2, 20), 0);
     assert_eq!(c.accesos_a_nadie, 0);
 }
+
+#[test]
+fn deniseid_de_ocs_lee_ffff() {
+    // La Denise de OCS no tiene DENISEID: se lee $FFFF (vAmiga, DeniseRegs.cpp). Con 0, el Kickstart 3.1 cree que
+    // tiene otra Denise (M2).
+    let mut c = Chips::nuevo();
+    assert_eq!(c.leer(0xDFF07C, 2, 0), 0xFFFF);
+    assert_eq!(c.accesos_a_nadie, 0);
+}

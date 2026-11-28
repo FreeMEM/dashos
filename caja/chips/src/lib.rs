@@ -138,6 +138,9 @@ pub mod custom {
     pub const JOY1DAT: u32 = 0x00C;
     /// Los pines de los potenciómetros (botones derecho y central del ratón): se leen aquí y se mandan con `POTGO`.
     pub const POTGOR: u32 = 0x016;
+    /// El número de Denise (ECS y AGA). La de OCS no lo tiene: se lee `$FFFF` (vAmiga, `DeniseRegs.cpp`,
+    /// `peekDENISEID`). Con 0, el Kickstart 3.1 cree que tiene otra Denise y hace otras listas del Copper (M2).
+    pub const DENISEID: u32 = 0x07C;
     pub const INTENAR: u32 = 0x01C;
     pub const INTREQR: u32 = 0x01E;
     pub const VPOSW: u32 = 0x02A;
@@ -887,6 +890,7 @@ impl Chips {
             // Sin ratón ni palanca (la máquina entera de M1): los contadores no se mueven de 0.
             custom::JOY0DAT | custom::JOY1DAT => 0,
             custom::POTGOR => self.potgor(),
+            custom::DENISEID => 0xFFFF,
             custom::INTENAR => self.intena,
             custom::INTREQR => self.intreq,
             paula::reg::ADKCONR => self.paula.adkcon(),
