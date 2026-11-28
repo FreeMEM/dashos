@@ -242,7 +242,7 @@ Huecos que quedan (de lo visto):
 | La datatypes.library 44.47 de 3.9 no abre (su `Open` falla sin llamar a nada); la 47.3 de 3.2 sí | AmigaAMP con el sistema de 3.9 |
 | Las secuencias de escape de MUI en los textos salen como cuadrados | MUI-Demo |
 | ExtendFont, StartNotify, screennotify.library | diskfont de 3.9, AmigaAMP, MUI |
-| Un Shell que lea `cli_CurrentInput` (Execute deja allí el guion) | Execute |
+| ~~El guion de entrada de `Execute`~~ hecho (2026-11-28, abajo); faltan las redirecciones y las órdenes internas del Shell | Execute |
 | MakeLink y los comentarios de fichero (Filenote) en Linux | MakeLink, Filenote |
 | `DoPkt`, workbench.library de disco | Owner, xadList |
 | Los ficheros de Linux sin `x` salen sin la "e" | Which |
@@ -306,3 +306,19 @@ dice bien. Con una página servida en local, la pinta.
 
 Queda: IPv6 (la biblioteca es de IPv4), la pregunta por TCP si la respuesta viene truncada, y los dominios de `search`
 de `resolv.conf`.
+
+### 2026-11-28: el guion de entrada de Execute
+
+`Execute(orden, entrada, salida)` con entrada: tras la orden (que puede ir vacía), una a una las líneas de la entrada
+hasta su final. Lo que dice el oráculo (`pruebas68k/guion.c`, con `eco.exe`, que con FALLA acaba con 20): Execute espera
+a todo y devuelve DOSTRUE; las líneas vacías y las de comentario no cuentan, y desde un `;` fuera de comillas hasta el
+final de la línea es comentario (lo de antes queda tal cual, con su espacio); la que acaba con 10 o más dice "failed
+returncode" y corta el guion; la última vale aunque no tenga salto; y la entrada no se cierra (no se puede borrar hasta
+que la cierra el programa).
+
+En `pegamento/src/ordenes.rs`: al volver cada orden, `acabada` lee la línea siguiente (`Dos::leer_linea`) y lanza la
+orden con `Accion::Llamar`, sin volver al programa. Por el camino salió un fallo: una orden cargada y ejecutada dentro
+de la misma llamada nativa podía encontrar en el JIT lo traducido de la anterior en esa memoria (excepción 4 al entrar).
+Ahora, como ramlib, el JIT olvida lo traducido tras cargar la orden.
+
+Falta del Shell: las redirecciones (`<`, `>`), sus órdenes internas (`If`, `Skip`, `CD`, `FailAt`...) y las variables.
