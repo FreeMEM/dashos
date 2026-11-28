@@ -19,3 +19,4 @@ DashOS en marcha con 4 núcleos.
 # La ventana "Instalar DashOS" de solo ver (sin `guardian`), con el botón de encoger Linux.
 ~[instalar] ventana en pantalla (
 ~[instalar] se ofrece encoger la partición 2 (Linux)
+~[xhci0] versión 1.00, 8 puertos; HID de arranque: 1 teclado y 1 ratón

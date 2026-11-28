@@ -472,3 +472,9 @@ imposible, porque en vivo el NVMe es de solo lectura; quitar eso sí es decisió
   limpio. **Pendiente** (afecta también a x86).
 - **No probado:** en la Pi 5 de verdad, nada; tampoco que el escritorio mínimo de la Pi 5 use algo de `archivos` (no
   tiene sesiones, ni barra, ni explorador).
+- **Abierto: el ratón en el escritorio de la Pi 5.** `arranque-virt-vivo-escritorio` lleva ahora `usb` (como
+  `pi5-vivo`: el xHCI de QEMU hace de `xhci0`) y su teclado y ratón; `xhci0` los reconoce ("HID de arranque: 1 teclado
+  y 1 ratón"). Pero moviendo el ratón de QEMU por su monitor (`mouse_move`, con y sin concentrador), en la pantalla no
+  sale el cursor, el botón no se resalta y el clic no llega a la ventana; en `arranque-virt-vivo` (lista de `virt`,
+  servicio `xhci`) lo mismo sí funciona. Sin investigar: puede pasar también en la Pi 5 de verdad (el escritorio con
+  `usb` no se ha probado nunca con ratón). Por eso el plan de la ventana no se ha visto pulsando el botón.
