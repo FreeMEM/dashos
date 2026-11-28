@@ -8,7 +8,8 @@
 //!    "instalar <número>"); con ella, el instalador lo aplica y aquí sale el registro.
 //!
 //! Llaves, por su nombre: "vivo-original" (solo para que `inicio` la lance en vivo), "ventanas", "instalador" y
-//! "sesiones".
+//! "sesiones". Sin "sesiones" (el pendrive en vivo de la Pi 5, sin `guardian`), solo enseña los discos y los planes:
+//! "Instalar" no se enciende.
 
 #![no_std]
 #![no_main]
@@ -106,6 +107,42 @@ fn crc32(t: &[u8]) -> u32 {
     !c
 }
 
+/// La partición que se puede encoger para hacer sitio en el disco `d`, según el texto de "ver": la mayor con NTFS
+/// (Windows) o ext2/3/4 (Linux). Su número y de quién es. Si no tiene sitio o algo lo impide, lo dice el plan.
+fn encogible(ver: &str, d: &str) -> Option<(u32, &'static str)> {
+    let mut dentro = false;
+    let mut mejor: Option<(u64, u32, &'static str)> = None;
+    for l in ver.lines() {
+        if let Some(r) = l.strip_prefix("disco ") {
+            dentro = r.split_ascii_whitespace().next() == Some(d);
+            continue;
+        }
+        let Some((n, resto)) = l.trim_start().split_once(": ") else { continue };
+        let (Ok(n), true) = (n.parse::<u32>(), dentro && l.starts_with("  ")) else { continue };
+        let quien = if resto.contains(", NTFS") {
+            "Windows"
+        } else if resto.contains(", ext2") || resto.contains(", ext3") || resto.contains(", ext4") {
+            "Linux"
+        } else {
+            continue;
+        };
+        let tam = tamano_texto(resto);
+        if mejor.is_none_or(|m| tam > m.0) {
+            mejor = Some((tam, n, quien));
+        }
+    }
+    mejor.map(|m| (m.1, m.2))
+}
+
+/// El tamaño entre paréntesis al final de una línea ("(3,4 GB)"), en MB, para comparar.
+fn tamano_texto(l: &str) -> u64 {
+    let Some(t) = l.rsplit_once('(').and_then(|(_, t)| t.strip_suffix(')')) else { return 0 };
+    let Some((num, unidad)) = t.split_once(' ') else { return 0 };
+    let (ent, dec) = num.split_once(',').unwrap_or((num, "0"));
+    let decimas = ent.parse::<u64>().unwrap_or(0) * 10 + dec.chars().next().and_then(|c| c.to_digit(10)).unwrap_or(0) as u64;
+    decimas * match unidad { "TB" => 1024 * 1024, "GB" => 1024, _ => 1 } / 10
+}
+
 /// Lo que se enseña: las líneas de un texto, en los rótulos (las que no caben, fuera; los comentarios del plan, sin "#").
 fn poner_texto(i: &mut Interfaz, lineas: &[Obj], t: &str) {
     let mut v: Vec<String> = t.lines().map(|l| String::from(l.strip_prefix("# ").unwrap_or(l))).filter(|l| !l.is_empty()).collect();
@@ -118,7 +155,8 @@ fn poner_texto(i: &mut Interfaz, lineas: &[Obj], t: &str) {
 fn principal() -> u64 {
     dashos::monton::con_nombre(&"instalar");
     let tabla = dashos::llaves::Tabla::leer();
-    let (Some(inst), Some(ses)) = (tabla.buscar("instalador"), tabla.buscar("sesiones")) else {
+    let ses = tabla.buscar("sesiones");
+    let Some(inst) = tabla.buscar("instalador") else {
         println!("  [instalar] sin el instalador: solo en vivo");
         return 0;
     };
@@ -139,15 +177,27 @@ fn principal() -> u64 {
 
     let mut a = Arbol::new();
     let titulo = a.crear(Texto, &[(atr::TEXTO, Valor::Texto("Instalar DashOS".into())), (atr::ESTILO, Valor::Int(1))]);
-    let nota = a.crear(Texto, &[(atr::TEXTO, Valor::Texto("Nada se escribe hasta que confirmes el plan. Lo de otros sistemas no se toca.".into())), (atr::ESTILO, Valor::Int(2))]);
+    let nota = if ses.is_some() {
+        "Nada se escribe hasta que confirmes el plan. Lo de otros sistemas no se toca."
+    } else {
+        "Solo para ver los discos y el plan: desde aquí no se escribe nada."
+    };
+    let nota = a.crear(Texto, &[(atr::TEXTO, Valor::Texto(nota.into())), (atr::ESTILO, Valor::Int(2))]);
     let lineas: Vec<Obj> = (0..LINEAS).map(|_| a.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(3))])).collect();
     let d = disco.clone().unwrap_or_else(|| String::from("?"));
     let hueco = a.crear(Boton, &[(atr::TEXTO, Valor::Texto(format!("Usar el espacio libre de {}", d))), (atr::ESTILO, Valor::Int(2))]);
     let entero = a.crear(Boton, &[(atr::TEXTO, Valor::Texto(format!("Borrar {} entero", d))), (atr::ESTILO, Valor::Int(2))]);
     let instalar = a.crear(Boton, &[(atr::TEXTO, Valor::Texto("Instalar".into())), (atr::DESACTIVADO, Valor::Bool(true))]);
+    // Hacer sitio encogiendo Windows o Linux (en la Pi 5, el Linux de la tarjeta o del NVMe), si hay qué encoger.
+    let parte = disco.as_deref().and_then(|d| encogible(&ver, d));
+    let encoger = a.crear(Boton, &[
+        (atr::TEXTO, Valor::Texto(parte.map_or_else(|| String::from("Encoger"), |(_, q)| format!("Encoger {} para hacer sitio", q)))),
+        (atr::ESTILO, Valor::Int(2)),
+        (atr::DESACTIVADO, Valor::Bool(parte.is_none())),
+    ]);
     // Su CLIC pasa a sí y vuelve a no en el mismo paso: cada uno lo apunta en un rótulo que no se ve (fuera del
     // diseño), que se lee y se limpia tras cada evento.
-    let marcas: Vec<Obj> = [hueco, entero, instalar]
+    let marcas: Vec<Obj> = [hueco, entero, instalar, encoger]
         .iter()
         .map(|b| {
             let m = a.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new()))]);
@@ -156,7 +206,7 @@ fn principal() -> u64 {
         })
         .collect();
     // Los botones arriba, bajo el título: el texto (el plan con su dibujo) ocupa lo demás.
-    let mut hijos = alloc::vec![Hijo::Obj(titulo), Hijo::Obj(nota), Hijo::Fila(alloc::vec![Hijo::Obj(hueco), Hijo::Obj(entero), Hijo::Obj(instalar)]), Hijo::Espacio(8)];
+    let mut hijos = alloc::vec![Hijo::Obj(titulo), Hijo::Obj(nota), Hijo::Fila(alloc::vec![Hijo::Obj(encoger), Hijo::Obj(hueco), Hijo::Obj(entero), Hijo::Obj(instalar)]), Hijo::Espacio(8)];
     hijos.extend(lineas.iter().map(|o| Hijo::Obj(*o)));
     let mut i = Interfaz::new(a, Hijo::Columna(hijos), Tema::CLARO);
     i.margen = 24;
@@ -221,6 +271,9 @@ fn principal() -> u64 {
                     // Para la prueba: dónde están los botones, dentro de la ventana.
                     let centro = |o: &Obj| i.sitios.get(o).map_or((0, 0), |r| (r.x + r.w / 2, r.y + r.h / 2));
                     println!("  [instalar] botones: hueco en {:?}, entero en {:?}, instalar en {:?}", centro(&hueco), centro(&entero), centro(&instalar));
+                    if let Some((n, q)) = parte {
+                        println!("  [instalar] se ofrece encoger la partición {} ({}) en {:?}", n, q, centro(&encoger));
+                    }
                 }
             }
             (PUNTERO, wl_pointer::ev::ENTER) => {
@@ -249,16 +302,27 @@ fn principal() -> u64 {
             _ => {}
         }
         // Los botones pulsados (sus marcas).
-        let mut pulsados = [false; 3];
+        let mut pulsados = [false; 4];
         for (k, m) in marcas.iter().enumerate() {
             if i.arbol.leer(*m, atr::TEXTO).is_some_and(|v| v.texto() == "si") {
                 i.arbol.poner(*m, atr::TEXTO, Valor::Texto(String::new()));
                 pulsados[k] = true;
             }
         }
-        if let (Some(d), true) = (&disco, pulsados[0] || pulsados[1]) {
-            let modo = if pulsados[0] { "hueco" } else { "disco-entero" };
+        if let (Some(d), true) = (&disco, pulsados[0] || pulsados[1] || (pulsados[3] && parte.is_some())) {
+            let modo = match (pulsados[0], pulsados[1], parte) {
+                (true, _, _) => String::from("hueco"),
+                (_, true, _) => String::from("disco-entero"),
+                (_, _, Some((n, _))) => format!("encoger {}", n),
+                _ => String::from("hueco"),
+            };
             match pedir(inst, 2, &format!("disco {}\npedido {}\n", d, modo), 30_000_000) {
+                Some((0, t)) if ses.is_none() => {
+                    // Sin `guardian` no hay quien pida la contraseña de un administrador: se ve el plan y nada más.
+                    poner_texto(&mut i, &lineas, &t);
+                    plan = None;
+                    i.arbol.poner(instalar, atr::DESACTIVADO, Valor::Bool(true));
+                }
                 Some((0, t)) => {
                     poner_texto(&mut i, &lineas, &t);
                     plan = Some(t);
@@ -275,7 +339,7 @@ fn principal() -> u64 {
             cambio = true;
         }
         if pulsados[2] {
-            if let Some(p) = plan.take() {
+            if let (Some(p), Some(ses)) = (plan.take(), ses) {
                 i.arbol.poner(instalar, atr::DESACTIVADO, Valor::Bool(true));
                 poner_texto(&mut i, &lineas, "Se pide la contraseña de un administrador...");
                 presentar(&mut c, &mut i, px, false);
@@ -286,6 +350,12 @@ fn principal() -> u64 {
                     poner_texto(&mut i, &lineas, "Instalando. No apagues el ordenador.");
                     presentar(&mut c, &mut i, px, false);
                     match pedir(inst, 3, &p, 600_000_000) {
+                        // En la Pi 5 no hay menú: autoboot.txt elige (línea "pi ... <linux|dashos>" del plan).
+                        Some((0, t)) if p.lines().any(|l| l.starts_with("pi ") && l.ends_with(" linux")) => format!(
+                            "Instalado. La Pi sigue arrancando Linux; para arrancar DashOS una vez, desde Linux: sudo reboot \"0 tryboot\".\n{}",
+                            t
+                        ),
+                        Some((0, t)) if p.lines().any(|l| l.starts_with("pi ")) => format!("Instalado. Al reiniciar, la Pi arrancará DashOS.\n{}", t),
                         Some((0, t)) => format!("Instalado. Al reiniciar arrancará DashOS (una vez); después, elígelo en el menú del ordenador.\n{}", t),
                         Some((_, t)) => format!("No se instaló: {}", t),
                         None => String::from("El instalador no contesta."),

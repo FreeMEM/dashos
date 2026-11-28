@@ -788,13 +788,16 @@ arranque-virt-usb: usuario FORCE
 
 # S32 en ARM (docs/bitacoras/pi5-instalador.md): el arranque en vivo en QEMU virt. El sistema es el DashFS del disco de
 # serie (`target/vivo-arm.img`, sacado de $(DISCO_NVME)), junto al cargador como EFI/DashOS/VIVO.IMG; el cargador lo
-# deja en memoria y el kernel lo sirve con `disco-vivo`. Al lado, un NVMe vacío (el disco donde se instalaría).
+# deja en memoria y el kernel lo sirve con `disco-vivo`. Al lado, en el NVMe, el disco de Raspberry Pi OS de mentira
+# ($(DISCO_RPI)), que no debe cambiar: la ventana "Instalar DashOS" lo enseña con sus particiones
+# (capturas-agente/virt-vivo-instalar.png).
 VIVO_ARM := target/vivo-arm.img
-arranque-virt-vivo: virt $(DISCO_NVME)
+arranque-virt-vivo: virt $(DISCO_NVME) disco-rpi
 	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT)) cargo build --release
 	python3 -c 'import sys; sys.path.insert(0, "../tools"); import pendrive_x86 as p; open(sys.argv[2], "wb").write(p.dashfs_de(sys.argv[1]))' $(DISCO_NVME) $(VIVO_ARM)
-	rm -f target/vivo-destino-arm.img && truncate -s 16G target/vivo-destino-arm.img
-	VIVO_IMG=$(abspath $(VIVO_ARM)) GUARDAR=$(abspath target/salida_virt_vivo.txt) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb -device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0 -device usb-mouse,bus=xhci.0 -drive file=$(abspath target/vivo-destino-arm.img),if=none,id=nv,format=raw -device nvme,serial=destino,drive=nv" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_vivo.txt $(or $(TIEMPO_VIRT),300)
+	VIVO_IMG=$(abspath $(VIVO_ARM)) GUARDAR=$(abspath target/salida_virt_vivo.txt) CAPTURA=$(abspath target/virt-vivo-instalar.ppm) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb -device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0 -device usb-mouse,bus=xhci.0 -drive file=$(abspath $(DISCO_RPI)),if=none,id=nv,format=raw -device nvme,serial=rpi,drive=nv" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_vivo.txt $(or $(TIEMPO_VIRT),300)
+	mkdir -p ../capturas-agente && python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])' target/virt-vivo-instalar.ppm ../capturas-agente/virt-vivo-instalar.png 2>/dev/null || true
+	@if sha256sum < $(DISCO_RPI) | cmp -s - $(DISCO_RPI).huella; then echo "BIEN: el disco no cambió"; else echo "MAL: el disco cambió"; exit 1; fi
 
 # S32 en ARM: el instalador junto a Raspberry Pi OS, en QEMU virt con EL2 (`tools/prueba_instalador_arm.py`): un disco
 # de Raspberry Pi OS en el NVMe, el plan de la Pi 5 sin manos y la ext4 encogida en el dominio Linux de ARM

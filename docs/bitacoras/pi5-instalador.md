@@ -407,3 +407,21 @@ Papel: implementa (solo pruebas; nada de e2fsprogs ni de Linux leído).
   Raspberry Pi OS al arrancar con esa marca), `s_state` = 1 y la tercera vez instala, con el fichero igual.
 - **No visto:** un corte que deje los tramos a medias (que `e2fsck -n` dé algo distinto de 0). Con este disco no ha
   salido en tres cortes; si sale, el instalador se para igual (en "fin prueba") y el arreglo es el mismo: arrancar Linux.
+
+### 2026-11-28 madrugada: la ventana "Instalar DashOS" en ARM
+
+- `instalar` (la ventana) tiene un botón más, "Encoger Linux para hacer sitio" (o Windows): la partición mayor con
+  ext2/3/4 o NTFS del disco que se ofrece, según el texto de "ver"; pide "pedido encoger <n>", como `Instalar nvme0
+  encoger 2`. Tras instalar en la Pi 5 (el plan lleva la línea "pi"), dice que la Pi sigue arrancando Linux y cómo
+  arrancar DashOS una vez (`sudo reboot "0 tryboot"`), o que arrancará DashOS si se eligió así.
+- Sin "sesiones" (sin `guardian`, que pide la contraseña de administrador) solo enseña: discos y planes, con
+  "Instalar" apagado y la nota "Solo para ver los discos y el plan: desde aquí no se escribe nada".
+- `virt` la lanza en vivo (al final de la lista; `make arranque-virt-vivo`, que ahora usa el disco de Raspberry Pi OS
+  de mentira y mira que no cambie; captura en capturas-agente/virt-vivo-instalar.png). El escritorio de la Pi 5 con
+  `vivo` la lanza sin "sesiones": en el pendrive en vivo de la Pi 5 se puede ver el plan para su disco de verdad sin
+  escribir nada (`arranque-virt-vivo-escritorio`, captura en capturas-agente/pi5-vivo-virt.png).
+- **No probado:** pulsar los botones. En `arranque-virt-vivo` el ratón llega al botón (por el monitor de QEMU), pero
+  la sesión de la prueba ya está bloqueada y el clic se lo lleva la pantalla de bloqueo; el escritorio de la Pi 5 en
+  QEMU no tiene ratón. El plan que pide es el mismo que el de la orden y el de sin manos, que sí se prueban.
+- La ventana mide 960 x 720: en la pantalla de 800 x 600 de QEMU, "Instalar" queda cortado a la derecha. En la Pi 5
+  (HDMI, normalmente 1920 x 1080) cabe.

@@ -16,3 +16,6 @@ DashOS en marcha con 4 núcleos.
 ~[instalador]   1: FAT, FAT32 "bootfs" (512 MB)
 ~[instalador]   2: Linux, ext4 "rootfs" (3,4 GB)
 ~[inicio] todo lanzado; se queda vigilando los servicios
+# La ventana "Instalar DashOS" de solo ver (sin `guardian`), con el botón de encoger Linux.
+~[instalar] ventana en pantalla; disco que se ofrece: Some("nvme0")
+~[instalar] se ofrece encoger la partición 2 (Linux)

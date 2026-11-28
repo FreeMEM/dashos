@@ -129,6 +129,9 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("archivos", programa!("archivos"), &[], &["disco", "archivos"]),
     #[cfg(feature = "vivo")]
     ("instalador", programa!("instalador"), &[("vivo-original", DATOS), ("hipervisor", MAQUINAS | OPCIONAL)], &["instalador", "nvme"]),
+    // Y la ventana "Instalar DashOS", sin "sesiones" (aquí no hay `guardian`): enseña los discos y los planes, sin instalar.
+    #[cfg(feature = "vivo")]
+    ("instalar", programa!("instalar"), &[("vivo-original", DATOS)], &["ventanas", "instalador"]),
 ];
 
 /// Los servicios que lanza `inicio`, en orden, con los aparatos (por nombre y tipo) y los canales (por nombre) que le
@@ -441,6 +444,10 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // los de antes. Y en la imagen de las capturas del sonido, un reproductor de prueba que suena desde el arranque.
     #[cfg(feature = "virt")]
     ("mezclador", programa!("mezclador"), &[], &["ventanas", "sonido"]),
+    // S32 en ARM (`docs/bitacoras/pi5-instalador.md`): la ventana "Instalar DashOS", como en x86. Solo en vivo (sin
+    // "vivo-original" no se lanza). Al final, para no cambiar las marcas de los de antes.
+    #[cfg(feature = "virt")]
+    ("instalar", programa!("instalar"), &[("vivo-original", DATOS)], &["ventanas", "instalador", "sesiones"]),
     #[cfg(feature = "sonido_demo")]
     ("melodia", programa!("melodia"), &[], &["sonido"]),
     #[cfg(feature = "medir")]
