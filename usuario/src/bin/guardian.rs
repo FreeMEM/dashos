@@ -746,10 +746,11 @@ fn lanzar_con_argumentos(camino: &str, como: u32, args: &str) -> (i32, u64) {
     if n == 12 { (i32::from_le_bytes(r[0..4].try_into().unwrap()), u64::from_le_bytes(r[4..12].try_into().unwrap())) } else { (i32::MIN, 0) }
 }
 
-/// U6: si el proceso `pid` sigue en la lista de `sesiones` (`guardian` los ve todos).
-fn vivo(pid: u64) -> bool {
-    let mut desde = 0u64;
-    loop {
+/// U6: si el proceso `pid` sigue en la lista de `sesiones` (`guardian` los ve todos). guion-firme: `None` si no se sabe
+/// (`sesiones` no contestó, o la lista cambiaba sin parar mientras se leía): quien espera a que acabe sigue esperando.
+/// Antes, eso era "acabó", y la lista leída por páginas podía saltarse un proceso vivo (`dashos::procesos_paginas`).
+fn vivo(pid: u64) -> Option<bool> {
+    dashos::procesos_paginas::sigue::<POR_PAGINA>(pid, |desde, fichas| {
         let mut p = [0u8; 12];
         p[0..4].copy_from_slice(&PROCESOS.to_le_bytes());
         p[4..12].copy_from_slice(&desde.to_le_bytes());
@@ -758,24 +759,21 @@ fn vivo(pid: u64) -> bool {
         let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         if n < 8 {
-            return false;
+            return None;
         }
-        let van = u32::from_le_bytes(r[0..4].try_into().unwrap()) as usize;
-        if (0..van.min(POR_PAGINA)).any(|i| r[8 + FICHA * i..8 + FICHA * i + 8] == pid.to_le_bytes()) {
-            return true;
+        let van = (u32::from_le_bytes(r[0..4].try_into().unwrap()) as usize).min(POR_PAGINA).min((n as usize - 8) / FICHA);
+        for (i, f) in fichas.iter_mut().enumerate().take(van) {
+            *f = u64::from_le_bytes(r[8 + FICHA * i..16 + FICHA * i].try_into().unwrap());
         }
-        if van < POR_PAGINA {
-            return false;
-        }
-        desde += van as u64;
-    }
+        Some(van)
+    })
 }
 
 /// U6: espera hasta `max_us` a que acabe el proceso `pid`.
 fn esperar_fin(pid: u64, max_us: u64) -> bool {
     let hasta = dashos::ahora_us() + max_us;
     while dashos::ahora_us() < hasta {
-        if !vivo(pid) {
+        if vivo(pid) == Some(false) {
             return true;
         }
         dashos::dormir_us(500_000);
@@ -807,7 +805,7 @@ fn cambio_rapido(preguntas: u32) -> bool {
     let mut espia_acaba = false;
     while e_carla == 0 && dashos::ahora_us() < hasta {
         no_carla += contestar_a_cambio(preguntas, 500_000, |_| false).1;
-        if !vivo(espia) {
+        if vivo(espia) == Some(false) {
             espia_acaba = true;
             break;
         }
@@ -1138,7 +1136,7 @@ fn esperar_atendiendo(pid: u64, max_us: u64, preguntas: u32) -> bool {
     let mut acabado = false;
     while dashos::ahora_us() < hasta {
         if !acabado && dashos::ahora_us() >= mirado + 500_000 {
-            acabado = !vivo(pid);
+            acabado = vivo(pid) == Some(false);
             mirado = dashos::ahora_us();
         }
         let mut q = [0u8; PREGUNTA];

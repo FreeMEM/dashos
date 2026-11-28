@@ -297,10 +297,11 @@ fn pedir_tanda(lista: &[u8]) -> Option<dashos::tanda::Resultado> {
     r
 }
 
-/// Si el proceso `pid` sigue (en la lista de procesos de su persona).
+/// Si el proceso `pid` sigue (en la lista de procesos de su persona). Si no se sabe (`sesiones` no contesta, o la
+/// lista cambia sin parar), sí: como antes sin respuesta. guion-firme: por `dashos::procesos_paginas`, que no se salta
+/// a nadie aunque la lista cambie entre una página y otra.
 fn vivo(pid: u64) -> bool {
-    let mut desde = 0u64;
-    for _ in 0..64 {
+    dashos::procesos_paginas::sigue::<{ s::POR_PAGINA }>(pid, |desde, fichas| {
         let mut m = [0u8; 12];
         m[0..4].copy_from_slice(&s::PROCESOS.to_le_bytes());
         m[4..12].copy_from_slice(&desde.to_le_bytes());
@@ -309,19 +310,15 @@ fn vivo(pid: u64) -> bool {
         let n = if dashos::canal_escribir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         if n < 8 {
-            return true;
+            return None;
         }
-        let van = (u32::from_le_bytes(r[0..4].try_into().unwrap()) as usize).min(s::POR_PAGINA);
-        let total = u32::from_le_bytes(r[4..8].try_into().unwrap()) as u64;
-        if (0..van).any(|i| u64::from_le_bytes(r[8 + s::FICHA * i..16 + s::FICHA * i].try_into().unwrap()) == pid) {
-            return true;
+        let van = (u32::from_le_bytes(r[0..4].try_into().unwrap()) as usize).min(s::POR_PAGINA).min((n as usize - 8) / s::FICHA);
+        for (i, f) in fichas.iter_mut().enumerate().take(van) {
+            *f = u64::from_le_bytes(r[8 + s::FICHA * i..16 + s::FICHA * i].try_into().unwrap());
         }
-        desde += van as u64;
-        if van == 0 || desde >= total {
-            return false;
-        }
-    }
-    true
+        Some(van)
+    })
+    .unwrap_or(true)
 }
 
 /// Lanza `programa` (ya leído) como ayudante, sin canal de arranque: su número.
