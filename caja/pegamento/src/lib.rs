@@ -712,6 +712,8 @@ pub unsafe extern "C" fn caja_rust_arrancar(
             di(&ramlib::montar_amigaos_en(&mut c.dos, &mut cd, &ruta, ""));
         }
     }
+    // La traza de `ENV:traza-amiga` también para el primer programa (no solo para los que se lanzan después).
+    releer_traza(&mut c);
     c.n_waittof = c.gr.numero_graphics("WaitTOF").unwrap_or(0);
     decir_compositor(&mut c);
     // SEGURIDAD: ver `caja()`; aquí se pone el valor por primera vez.

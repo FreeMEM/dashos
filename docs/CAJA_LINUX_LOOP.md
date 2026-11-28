@@ -239,7 +239,7 @@ Huecos que quedan (de lo visto):
 | ~~La red de la caja de Linux (bsdsocket sobre zócalos de Linux)~~ hecha (2026-11-28, abajo) | Tachyon, Hangar |
 | ~~El sonido de la caja de Linux~~ el de AHI y audio.device, hecho (2026-11-28, abajo); el de Paula, de dashos-2f (M6) | AmigaAMP, ProTracker |
 | ~~Los sucesos de entrada por commodities (las teclas de los filtros)~~ hechos (2026-11-28, abajo); falta lo de Exchange (las órdenes a los brokers) | MUI (su tecla de mostrar), Exchange |
-| La datatypes.library 44.47 de 3.9 no abre (su `Open` falla sin llamar a nada); la 47.3 de 3.2 sí | AmigaAMP con el sistema de 3.9 |
+| La datatypes.library 44.47 de 3.9 no abre sin `AddDatatypes` antes (abajo); la 47.3 de 3.2 sí | AmigaAMP con el sistema de 3.9 |
 | ~~Las secuencias de escape de MUI en los textos salen como cuadrados~~ eran el espacio duro: arreglado con los 24 glifos (comprobado otra vez el 2026-11-28) | MUI-Demo |
 | ExtendFont, StartNotify, screennotify.library | diskfont de 3.9, AmigaAMP, MUI |
 | ~~El guion de entrada de `Execute`~~ hecho (2026-11-28, abajo); faltan las redirecciones y las órdenes internas del Shell | Execute |
@@ -428,3 +428,13 @@ tecla al soltar no casa con "ctrl alt k".
 Falta: lo tragado le llega igual a la ventana (intuition va antes que commodities), el ratón no pasa por commodities,
 los traductores con sucesos y los objetos de usuario no hacen nada, y Exchange (sus órdenes a los brokers van por las
 funciones privadas de la biblioteca). Sin probar con el teclado de verdad: el compositor de mentira no tiene teclado.
+
+### 2026-11-28: por qué no abre la datatypes.library 44 de 3.9
+
+Su `Open` llama a `FindNamedObject` de utility (no salía en la traza de exec: con `ENV:traza-amiga` sí, que ahora
+vale también para el primer programa, no solo para los que se lanzan después) y, como no encuentra lo que busca, falla.
+Lo que busca lo crea `AddDatatypes`, que en un Amiga corre la Startup-Sequence al arrancar ("AddDatatypes REFRESH
+QUIET"). Comprobado con el sistema de prueba de caffeine (la 44.48, que dice 44.47 al abrirla): con `AddDatatypes`
+antes, abre. Tarda unos 10 ms. La caja no tiene arranque, así que nadie lo corre. Queda decidir dónde lanzarlo.
+
+`pruebas68k/abre.c`: abre la biblioteca que se le diga y dice su versión (para cazar huecos con bibliotecas de disco).
