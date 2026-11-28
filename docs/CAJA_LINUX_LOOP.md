@@ -244,7 +244,7 @@ Huecos que quedan (de lo visto):
 | ExtendFont, StartNotify, screennotify.library | diskfont de 3.9, AmigaAMP, MUI |
 | ~~El guion de entrada de `Execute`~~ hecho (2026-11-28, abajo); faltan las redirecciones y las órdenes internas del Shell | Execute |
 | ~~Los comentarios (Filenote)~~ y ~~MakeLink~~ (los duros), hechos (2026-11-28, abajo) | MakeLink, Filenote |
-| ~~`DoPkt`~~ (las acciones más usadas, hecho 2026-11-28, abajo); workbench.library de disco | Owner, xadList |
+| ~~`DoPkt`, workbench.library de disco~~ hecho (2026-11-28, abajo) | Owner, xadList |
 | ~~Los ficheros de Linux sin `x` salen sin la "e"~~ hecho (2026-11-28, abajo) | Which |
 
 Las escenas de amiga-apps en la caja de Linux (`pruebas_linux/escenas.sh`, con `CAJA_AMIGAOS` el AmigaOS del usuario con
@@ -402,3 +402,15 @@ demás da ERROR_ACTION_NOT_KNOWN, como un manejador que no lo entiende. Las acci
 cerrojo que dan. Por paquete, EXAMINE deja el nombre y el comentario de la FileInfoBlock en BSTR, como el manejador
 (es Examine de dos quien los pasa a C): lo dice el oráculo. Y `DeviceProc`, la vieja, que no estaba: el puerto, y con
 una asignación su cerrojo en IoErr. Oráculo: `pruebas68k/paquete.c`, en `RAM:`.
+
+### 2026-11-28: Owner y xadList; AmigaAMP, parado
+
+- Con el sistema de prueba de caffeine (`~/.cache/caffeine-prueba/sistema`): `xadList f.txt` lista ("unknown": no es
+  un archivo comprimido, lo correcto). `Owner f.txt 0` manda un `DoPkt` con la acción 20000, que no es de AmigaOS (será
+  de un sistema de usuarios como MuFS), y dice "packet request type unknown", como con un FFS que no la sabe. La
+  workbench.library ya es la nativa (de amiga-apps).
+- AmigaAMP: el MP3 está en su lista, pero no se pone a tocar. Probado: un clic en el segundo y en el cuarto botón de
+  su ventana principal (las etiquetas salen con letras de una fuente de símbolos que no se carga; "fbb" y "aaf" serían
+  "|<<" y ">>|", y "a" sería ">") y doble clic en la canción de la lista. Los clics llegan a la caja (el compositor
+  manda enter, motion y button a esa ventana), pero AmigaAMP no hace nada. Pinta su propia carátula; puede que atienda
+  el ratón de otra forma. Queda parado.
