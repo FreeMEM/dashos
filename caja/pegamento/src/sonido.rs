@@ -44,6 +44,11 @@ impl SalidaCaja {
         self.canal.is_some()
     }
 
+    /// Cuánto tiene que mezclar la caja por delante de lo que suena, si no vale el de serie.
+    pub fn adelanto_us(&self) -> Option<u64> {
+        None
+    }
+
     /// Abre el flujo si aún no lo está. Falso si no hay servicio o no se pudo (entonces no se reintenta).
     fn abrir(&mut self) -> bool {
         if self.abierta {

@@ -57,6 +57,23 @@ prueba() {   # cómo lanzar la caja
     if [ "$s" = "$(cat "$AQUI/red2.esperado")" ]; then echo "  BIEN red2.exe: TCP, UDP, escuchar y aceptar"
     else echo "  MAL  red2.exe: no es lo esperado"; printf '%s\n' "$s" | diff "$AQUI/red2.esperado" - | sed 's/^/      /'
         fallos=$((fallos + 1)); fi
+    # El sonido, por el servidor del escritorio (PipeWire o PulseAudio): tono.exe (un segundo de 440 Hz por
+    # ahi.device) en una salida nula de prueba, que se graba y se quita al acabar. Sin servidor, se salta.
+    if command -v pactl >/dev/null && command -v parecord >/dev/null && pactl info >/dev/null 2>&1; then
+        nula=caja_prueba_$$
+        m=$(pactl load-module module-null-sink sink_name=$nula 2>/dev/null)
+        # parecord solo escribe todo lo grabado si acaba solo (parado con una señal, se queda en sus primeros 64 KB).
+        timeout 5 parecord --raw --device=$nula.monitor --format=s16le --rate=48000 --channels=2 "$t/tono.raw" & rec=$!
+        sleep 0.5
+        s=$(cd "$t" && CAJA_AMIGA_SONIDO=$nula "$@" "$AQUI/../pruebas68k/tono.exe" 2>&1); r=$?
+        wait $rec 2>/dev/null
+        [ -n "$m" ] && pactl unload-module "$m"
+        s="$s
+$(python3 "$AQUI/medir_tono.py" "$t/tono.raw")"
+        comprueba "tono.exe: suena por el servidor de sonido, un segundo de 440 Hz sin huecos" 0 "$s" $r "huecos: bien"
+    else
+        echo "  SALTA tono.exe: no hay servidor de sonido"
+    fi
     # Con la guardia y sin terminal a quien preguntar: borrar un icono que ya estaba se niega.
     s=$(cd "$t" && CAJA_AMIGA_SYS="$t/sys" setsid "$@" "$AQUI/../pruebas68k/icono.exe" < /dev/null 2>&1); r=$?
     comprueba "icono.exe con la guardia y sin terminal: no borra el icono" 0 "$s" $r "DeleteDiskObject: 0"

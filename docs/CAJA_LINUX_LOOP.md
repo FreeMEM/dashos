@@ -49,10 +49,10 @@ propio, `third_party/Emu68` del worktree, con los parches de `patches/emu68/`.
   `caja-amiga [-v] programa [argumentos]`.
 - [x] L4 **Ficheros de Linux** (2026-11-28): `Linux:` (la raíz, de arranque; el programa empieza en el directorio
   actual), `Caja:` y `SYS:` (el cajón de la caja). Pruebas: `caja/pruebas_linux/prueba.sh`.
-- [~] L5 **Ventanas y sonido.** L5a, las ventanas por Wayland (2026-11-28), hecho; el teclado, comprobado (con
-  ydotool); el ratón, no. El sonido, en espera: la caja de DashOS tampoco saca el de los programas 68k todavía (Paula da
-  muestras y `audio.device` es un programa aparte, sin enganchar; S19 fase 2). Cuando lo tenga, en Linux irá por lo
-  que haya (PipeWire o PulseAudio por su socket, sin libc).
+- [x] L5 **Ventanas y sonido.** L5a, las ventanas por Wayland (2026-11-28), hecho; el teclado, comprobado (con
+  ydotool); el ratón, con el compositor de mentira. El sonido de ahi.device y audio.device (2026-11-28), por el
+  servidor del escritorio (el protocolo de PulseAudio, que habla PipeWire), sin libc: ver la bitácora. El de Paula
+  (los chips, ProTracker) es de dashos-2f (M6).
 - [~] L6 **Lo que falta para usarla de verdad.** Hecho: `Input()` desde la entrada estándar, Ctrl-C (SIGINT), las
   rutas de Linux en los argumentos, `$CAJA_AMIGAOS` y los segmentos a 64 KB (para Asahi; sin probar allí). Falta: medir
   en un ARM de verdad y probar en un Linux de AArch64 de verdad; el ratón, sin comprobar.
@@ -237,7 +237,7 @@ Huecos que quedan (de lo visto):
 | Hueco | Lo pide |
 |---|---|
 | ~~La red de la caja de Linux (bsdsocket sobre zócalos de Linux)~~ hecha (2026-11-28, abajo) | Tachyon, Hangar |
-| El sonido de la caja de Linux (espera a S19) | AmigaAMP, ProTracker |
+| ~~El sonido de la caja de Linux~~ el de AHI y audio.device, hecho (2026-11-28, abajo); el de Paula, de dashos-2f (M6) | AmigaAMP, ProTracker |
 | Los sucesos de entrada por commodities (las teclas de los filtros) | MUI (su tecla de mostrar), Exchange |
 | La datatypes.library 44.47 de 3.9 no abre (su `Open` falla sin llamar a nada); la 47.3 de 3.2 sí | AmigaAMP con el sistema de 3.9 |
 | Las secuencias de escape de MUI en los textos salen como cuadrados | MUI-Demo |
@@ -337,3 +337,27 @@ La ROM que leen algunos programas ($FFFFEC, Directory Opus): la hace dashos-2f e
 motor capturará las lecturas de $F80000-$FFFFFF y la caja contestará con un pie sintético (el tamaño en $FFFFEC y 40.68
 en $F8000C); las escrituras irán al Enforcer. Si sale otra dirección de la ROM que lea un programa, se le pasa a
 dashos-2f.
+
+### 2026-11-28: el sonido de la caja de Linux
+
+`pegamento/src/linux/sonido.rs`: la salida de ahi.device y audio.device nativos (`caja/sonido`) va al servidor de
+sonido del escritorio por el protocolo nativo de PulseAudio (lo habla PipeWire con pipewire-pulse), a mano y sin libc,
+por `$PULSE_SERVER` o `$XDG_RUNTIME_DIR/pulse/native`. El flujo se abre la primera vez que algo suena: `AUTH`,
+`SET_CLIENT_NAME` y `CREATE_PLAYBACK_STREAM`, anunciando la versión 13 del protocolo (menos campos). Los datos salen
+en paquetes al canal del flujo, nunca más de lo que el servidor pide (`REQUEST`); lo que el zócalo no acepta se guarda
+y sale después, y la caja no espera nunca. `$CAJA_AMIGA_SONIDO` elige la salida del servidor (para las pruebas).
+
+Lo que salió por el camino, con un cliente de prueba en Python que habla lo mismo:
+- La mezcla pregunta `pendientes` antes que `hueco`: los `REQUEST` se tienen que leer en los dos, o el crédito no
+  vuelve y la mezcla se para.
+- Con `prebuf` (esperar algo antes de sonar), PipeWire no empieza con los 40 ms que la mezcla lleva por delante,
+  aunque conteste que sí. Sin `prebuf` empieza enseguida, pero lo que llega tarde se tira: el sonido salía corto y
+  con huecos. Ahora la mezcla va 100 ms por delante en Linux (`Sonido::poner_adelanto`, que DashOS no cambia) y el
+  flujo pide 150 ms de búfer.
+
+Prueba: `tono.exe` (un segundo de 440 Hz por `CMD_WRITE` de ahi.device) en `prueba.sh`, con las dos cajas. Crea una
+salida nula de prueba, graba su monitor con `parecord`, mide la grabación (`medir_tono.py`: un segundo de 440 Hz y
+sin huecos) y quita la salida al acabar. Sin servidor de sonido, se salta.
+
+Sin probar con un programa de verdad: AmigaAMP no abre su ventana en su escena (ni con la datatypes de 3.2, aunque
+antes, a mano, sí). Queda mirarlo.
