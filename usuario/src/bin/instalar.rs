@@ -1,15 +1,25 @@
 //! S32: la ventana "Instalar DashOS". Solo en vivo (arrancado del pendrive): la lanza `inicio` junto al instalador y
-//! sale en el escritorio. Hace lo mismo que la orden `Instalar` del Shell, por el mismo servicio:
+//! sale en el escritorio. Hace lo mismo que la orden `Instalar` del Shell, por el mismo servicio, pero sin texto en
+//! bloque: todo dibujado (2026-11-28, lo pidió el usuario: "que sea gráficamente atractivo").
 //!
-//! 1. Enseña los discos y lo que tienen (y lo que no se toca y por qué).
-//! 2. Con un botón por disco y por modo ("Usar el espacio libre", "Borrar el disco entero"), pide el plan y lo enseña,
-//!    con el dibujo del disco antes y después. Hasta aquí no se escribe nada.
-//! 3. "Instalar": la ventana del sistema (`guardian`) pide la contraseña de un administrador para ese plan (la tanda
-//!    "instalar <número>"); con ella, el instalador lo aplica y aquí sale el registro.
+//! - Arriba, el disco: su icono, su nombre y tamaño, y una barra a escala con sus particiones ("Ahora"); con una
+//!   opción elegida, otra debajo con cómo quedará ("Con DashOS"), y la leyenda (color, nombre corto y tamaño).
+//! - "¿Dónde va DashOS?": una tarjeta por opción (junto a Linux o Windows, encogiéndolo; en el espacio libre; borrando
+//!   el disco). Los planes se piden al abrir la ventana: cada tarjeta dice ya cómo quedaría ("Linux 4,3 GB · DashOS
+//!   10,8 GB") o, apagada, por qué no se puede. Borrar el disco nunca se elige solo.
+//! - "Lo que pasará": los pasos del plan, uno por línea con su icono, y los avisos en un recuadro.
+//! - Abajo, "Instalar" (y en la Raspberry Pi 5, la casilla de qué arranca por omisión). "Instalar": la ventana del
+//!   sistema (`guardian`) pide la contraseña de un administrador para ese plan (la tanda "instalar-sistema <número>");
+//!   con ella, el instalador lo aplica. Mientras, una pantalla de espera; al acabar, una de resultado.
+//!
+//! Los dibujos salen de los tramos exactos que traen "ver" y el plan (líneas "#=", `plan::tramos_exactos`); los pasos,
+//! de las líneas "#   - " del plan, y los avisos, de "# Aviso: ".
 //!
 //! Llaves, por su nombre: "vivo-original" (solo para que `inicio` la lance en vivo), "ventanas", "instalador" y
-//! "sesiones". Sin "sesiones" (el pendrive en vivo de la Pi 5, sin `guardian`), solo enseña los discos y los planes:
-//! "Instalar" no se enciende.
+//! "sesiones". Sin "sesiones" (el pendrive en vivo de la Pi 5, sin `guardian`), solo enseña: "Instalar" va apagado.
+//!
+//! Para las pruebas escribe en el registro dónde están las tarjetas ("se ofrece encoger la partición N (Linux) en
+//! (x, y)") y lo que pasa al pulsarlas ("plan de nvme0 (encoger 2) en pantalla").
 
 #![no_std]
 #![no_main]
@@ -23,10 +33,12 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use dashos::println;
-use kit::controles::{Boton, Casilla, Contexto, Hijo, Interfaz, Texto};
+use kit::controles::Contexto;
+use kit::iconos::simbolo;
+use kit::iconos::Simbolo;
 use kit::lienzo::{Color, Lienzo, Rect};
-use kit::objetos::{atr, Arbol, Obj, Valor};
 use kit::tema::Tema;
+use kit::texto::Fuente;
 use ventana_cliente::*;
 use wayland::tablas::{wl_compositor, wl_display, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface, xdg_surface, xdg_toplevel, xdg_wm_base};
 use wayland::Escritor;
@@ -35,21 +47,23 @@ dashos::programa!(principal);
 dashos::monton!();
 
 /// Lo más que mide la ventana. Si el compositor dice que cabe menos (`configure_bounds`, antes del primer `configure`),
-/// se hace de ese tamaño (en la pantalla de 800 x 600 de QEMU, "Instalar" quedaba cortado).
+/// se hace de ese tamaño.
 const ANCHO: i32 = 960;
 const ALTO: i32 = 720;
-/// Lo menos: más estrecha, los botones no caben en su fila.
+/// Lo menos: más estrecha, las tarjetas no caben en su fila.
 const ANCHO_MIN: i32 = 640;
-const ALTO_MIN: i32 = 400;
-const LINEAS: usize = 24;
-/// El alto de la zona del dibujo de los discos (entre los botones y el texto): "Ahora" con el disco que se ofrece, o
-/// "Antes" y "Después" con un plan.
-const ALTO_DIBUJO: i32 = 220;
-/// Lo más que ocupa uno de los dibujos (el título, la barra y la leyenda).
-const ALTO_BLOQUE: i32 = 110;
+const ALTO_MIN: i32 = 480;
+const MARGEN: i32 = 24;
 const VA_TEXTO: usize = 0x47_0000_0000;
 const VA_LISTA: usize = 0x46_0000_0000;
 const MAX_TEXTO: usize = 64 * 1024;
+
+/// Los fondos de las tarjetas (Material 3, superficie clara: contenedor bajo y alto).
+const FONDO_TARJETA: Color = 0xfff3_edf7;
+const FONDO_ENCIMA: Color = 0xffec_e6f0;
+const FONDO_AVISO: Color = 0xfffc_eeda;
+const TEXTO_AVISO: Color = 0xff6b_4500;
+const GRIS: Color = 0xff79_747e;
 
 /// Una orden al instalador (como `ordenes/src/base/instalar.rs`): (estado, texto).
 fn pedir(llave: u32, orden: u32, entrada: &str, plazo: u64) -> Option<(i32, String)> {
@@ -153,43 +167,8 @@ fn tamano_texto(l: &str) -> u64 {
     decimas * match unidad { "TB" => 1024 * 1024, "GB" => 1024, _ => 1 } / 10
 }
 
-/// Lo que se enseña: las líneas de un texto, en los rótulos (las que no caben, fuera; los comentarios del plan, sin "#").
-/// Si `t` trae los tramos exactos ("#=", `plan::tramos_exactos`), pasa a ser lo que se dibuja (`grafico`), y del texto
-/// se quita lo que ya se ve en el dibujo: las líneas "#=", los dibujos en letras de un plan ("Antes:" hasta "Lo que se
-/// hace:") y las particiones del disco en "ver".
-fn poner_texto(i: &mut Interfaz, lineas: &[Obj], grafico: &mut String, t: &str) {
-    let con_tramos = t.lines().any(|l| l.starts_with("#= "));
-    if con_tramos {
-        *grafico = String::from(t);
-    }
-    let mut saltar = false;
-    let mut v: Vec<String> = Vec::new();
-    for l in t.lines() {
-        let l = l.strip_prefix("# ").unwrap_or(l);
-        if l.starts_with("#=") || l.is_empty() {
-            continue;
-        }
-        if con_tramos && l == "Antes:" {
-            saltar = true;
-        }
-        if l == "Lo que se hace:" {
-            saltar = false;
-        }
-        let particion = con_tramos && l.starts_with("  ") && l.trim_start().split_once(": ").is_some_and(|(n, _)| n.parse::<u32>().is_ok());
-        // La cabecera del plan (qué es y el disco): ya lo dicen la nota de arriba y el dibujo.
-        let cabecera = con_tramos && (l.starts_with("Plan de instalación de DashOS") || (l.starts_with("Disco ") && l.ends_with('.')));
-        if !saltar && !particion && !cabecera {
-            v.push(String::from(l));
-        }
-    }
-    v.truncate(lineas.len());
-    for (k, o) in lineas.iter().enumerate() {
-        i.arbol.poner(*o, atr::TEXTO, Valor::Texto(v.get(k).cloned().unwrap_or_default()));
-    }
-}
-
 /// Un tramo de "#=": dónde empieza y acaba (sectores), su tamaño escrito y su nombre.
-struct TramoDibujo<'a> {
+struct Tramo<'a> {
     desde: u64,
     hasta: u64,
     tam: &'a str,
@@ -197,7 +176,7 @@ struct TramoDibujo<'a> {
 }
 
 /// Los tramos de la clase `clase` ("ahora", "antes" o "despues") del disco `d` en `t`, con los sectores del disco.
-fn tramos<'a>(t: &'a str, d: &str, clase: &str) -> (u64, Vec<TramoDibujo<'a>>) {
+fn tramos<'a>(t: &'a str, d: &str, clase: &str) -> (u64, Vec<Tramo<'a>>) {
     let (mut sectores, mut dentro, mut v) = (0u64, false, Vec::new());
     for l in t.lines() {
         let Some(r) = l.strip_prefix("#= ") else { continue };
@@ -211,7 +190,7 @@ fn tramos<'a>(t: &'a str, d: &str, clase: &str) -> (u64, Vec<TramoDibujo<'a>>) {
             }
             [k, a, b, tam, nombre] if dentro && *k == clase => {
                 if let (Ok(desde), Ok(hasta)) = (a.parse(), b.parse()) {
-                    v.push(TramoDibujo { desde, hasta, tam, nombre });
+                    v.push(Tramo { desde, hasta, tam, nombre });
                 }
             }
             _ => {}
@@ -220,12 +199,12 @@ fn tramos<'a>(t: &'a str, d: &str, clase: &str) -> (u64, Vec<TramoDibujo<'a>>) {
     (sectores, v)
 }
 
-/// El color de una partición por lo que es, y su nombre corto (para dentro de la barra, si cabe).
+/// El color de una partición por lo que es, y su nombre corto.
 fn color_de(nombre: &str, tema: &Tema) -> (Color, &'static str) {
     if nombre.contains("DashOS, DashFS") {
         (tema.primario, "DashOS")
     } else if nombre.contains("arranque de DashOS") {
-        (0xff9a_82db, "Arranque")
+        (0xff9a_82db, "Arranque de DashOS")
     } else if nombre.contains("Linux") || nombre.contains(", ext") {
         (0xffd9_7a1c, "Linux")
     } else if nombre.contains("NTFS") || nombre.contains("Windows") {
@@ -233,63 +212,458 @@ fn color_de(nombre: &str, tema: &Tema) -> (Color, &'static str) {
     } else if nombre.contains("EFI") || nombre.contains("FAT") {
         (0xff3f_8f72, "Arranque")
     } else {
-        (tema.contorno, "")
+        (tema.contorno, "Otra")
     }
 }
 
-/// Los discos dibujados en `area`: con un plan en `texto` (tramos "antes" y "despues"), los dos; si no, el disco `d`
-/// como está ("ahora"). Cada uno: su título, una barra con las particiones a escala (lo libre, en gris; cada una, al
-/// menos 6 píxeles, para que se vean las pequeñas) y una leyenda con el color, el nombre y el tamaño de cada una.
-fn dibujar_discos(l: &mut Lienzo, ctx: &mut Contexto, area: Rect, texto: &str, d: &str) {
-    let tema = ctx.tema;
-    let (s_despues, despues) = tramos(texto, d, "despues");
-    let bloques: Vec<(&str, u64, Vec<TramoDibujo>)> = if despues.is_empty() {
-        let (s, a) = tramos(texto, d, "ahora");
-        alloc::vec![("Ahora", s, a)]
-    } else {
-        let (s, a) = tramos(texto, d, "antes");
-        alloc::vec![("Antes", s, a), ("Después", s_despues, despues)]
-    };
-    let alto = (area.h / bloques.len() as i32).min(ALTO_BLOQUE);
-    for (k, (titulo, sectores, ts)) in bloques.iter().enumerate() {
-        if *sectores == 0 {
-            continue;
-        }
-        let y = area.y + k as i32 * alto;
-        ctx.medium.dibujar(l, area.x, y + 14, titulo, 14, tema.sobre_superficie);
-        let barra = Rect::new(area.x, y + 22, area.w, 32);
-        l.redondeado(barra, 8, tema.variante_superficie);
-        let mut ocupada = barra.x;
-        for t in ts {
-            let a = barra.x + (t.desde as u128 * barra.w as u128 / *sectores as u128) as i32;
-            let b = barra.x + (t.hasta as u128 * barra.w as u128).div_ceil(*sectores as u128) as i32;
-            let a = a.max(ocupada).min(barra.x + barra.w - 6);
-            let b = b.max(a + 6).min(barra.x + barra.w);
-            ocupada = b;
-            let (color, corto) = color_de(t.nombre, &tema);
-            let r = Rect::new(a + 1, barra.y + 2, (b - a - 2).max(2), barra.h - 4);
-            l.redondeado(r, 6, color);
-            let m = ctx.medium.medir(corto, 13).ancho;
-            if !corto.is_empty() && m + 12 <= r.w {
-                ctx.medium.dibujar(l, r.x + (r.w - m) / 2, r.y + r.h / 2 + 5, corto, 13, 0xffff_ffff);
-            }
-        }
-        let (mut lx, mut ly) = (area.x, barra.y + barra.h + 18);
-        for t in ts {
-            let (color, _) = color_de(t.nombre, &tema);
-            let rotulo = format!("{} · {}", t.nombre, t.tam);
-            let w = 14 + ctx.regular.medir(&rotulo, 13).ancho + 18;
-            if lx > area.x && lx + w > area.x + area.w {
-                (lx, ly) = (area.x, ly + 18);
-            }
-            if ly > y + alto {
-                break;
-            }
-            l.redondeado(Rect::new(lx, ly - 10, 10, 10), 3, color);
-            ctx.regular.dibujar(l, lx + 14, ly, &rotulo, 13, tema.sobre_variante_superficie);
-            lx += w;
+/// Lo que va entre comillas en un nombre ("rootfs"), si lo hay.
+fn etiqueta(nombre: &str) -> Option<&str> {
+    let (_, r) = nombre.split_once('"')?;
+    let (e, _) = r.split_once('"')?;
+    (!e.is_empty()).then_some(e)
+}
+
+/// La primera parte de un motivo (hasta los dos puntos), con mayúscula: "Linux está casi lleno".
+fn motivo_corto(t: &str) -> String {
+    let p = t.lines().next().unwrap_or("").split(": ").next().unwrap_or("");
+    let mut c = p.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().chain(c).collect(),
+        None => String::from("No se puede"),
+    }
+}
+
+/// Las líneas de `texto` que caben en `ancho` a `tam` píxeles, cortando por palabras.
+fn envolver(f: &mut Fuente, texto: &str, tam: u32, ancho: i32) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    let mut linea = String::new();
+    for p in texto.split(' ').filter(|p| !p.is_empty()) {
+        let prueba = if linea.is_empty() { String::from(p) } else { format!("{} {}", linea, p) };
+        if !linea.is_empty() && f.medir(&prueba, tam).ancho > ancho {
+            v.push(core::mem::take(&mut linea));
+            linea = String::from(p);
+        } else {
+            linea = prueba;
         }
     }
+    if !linea.is_empty() {
+        v.push(linea);
+    }
+    v
+}
+
+/// `texto` en una línea de `ancho` a `tam` píxeles: entero si cabe; si no, recortado por palabras con "…".
+fn recortar(f: &mut Fuente, texto: &str, tam: u32, ancho: i32) -> String {
+    if f.medir(texto, tam).ancho <= ancho {
+        return String::from(texto);
+    }
+    let mut t = String::new();
+    for p in texto.split(' ') {
+        let prueba = if t.is_empty() { format!("{}…", p) } else { format!("{} {}…", t, p) };
+        if f.medir(&prueba, tam).ancho > ancho {
+            break;
+        }
+        t = if t.is_empty() { String::from(p) } else { format!("{} {}", t, p) };
+    }
+    t.push('…');
+    t
+}
+
+/// Los pasos ("#   - ", con sus líneas de continuación) y los avisos ("# Aviso: ") de un plan.
+fn pasos_y_avisos(plan: &str) -> (Vec<String>, Vec<String>) {
+    let (mut pasos, mut avisos): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+    for l in plan.lines() {
+        if let Some(r) = l.strip_prefix("#   - ") {
+            pasos.push(String::from(r.trim()));
+        } else if let Some(r) = l.strip_prefix("#     ") {
+            if let Some(u) = pasos.last_mut() {
+                u.push(' ');
+                u.push_str(r.trim());
+            }
+        } else if let Some(r) = l.strip_prefix("# Aviso: ") {
+            avisos.push(String::from(r.trim()));
+        }
+    }
+    (pasos, avisos)
+}
+
+/// El icono de un paso, por lo que dice.
+fn icono_paso(p: &str, tema: &Tema) -> (Simbolo, Color) {
+    if p.contains("SE BORRA") || p.contains("se pierde") {
+        (simbolo::DELETE, tema.error)
+    } else if p.contains("copia de las tablas") {
+        (simbolo::SHIELD, tema.primario)
+    } else if p.contains("encoge") {
+        (simbolo::TUNE, tema.primario)
+    } else if p.contains("autoboot") || p.contains("menú de arranque") || p.contains("próximo arranque") {
+        (simbolo::RESTART_ALT, tema.primario)
+    } else if p.starts_with("Se crea") || p.contains("se añade") {
+        (simbolo::ADD, tema.primario)
+    } else {
+        (simbolo::CHECK, tema.primario)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Opcion {
+    Encoger,
+    Hueco,
+    Borrar,
+}
+
+/// Una opción con su plan (o por qué no se puede).
+struct Eleccion {
+    op: Opcion,
+    modo: String,
+    plan: Result<String, String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Zona {
+    Tarjeta(usize),
+    Instalar,
+    Casilla,
+    Volver,
+}
+
+enum Fase {
+    Elegir,
+    Esperando(&'static str, &'static str),
+    Hecho { bien: bool, titulo: String, texto: String },
+}
+
+struct Estado {
+    ver: String,
+    disco: Option<String>,
+    /// Lo que se encoge (número y de quién), si hay algo.
+    parte: Option<(u32, &'static str)>,
+    solo_ver: bool,
+    es_pi: bool,
+    primero: bool,
+    opciones: Vec<Eleccion>,
+    elegida: Option<usize>,
+    encima: Option<Zona>,
+    fase: Fase,
+}
+
+impl Estado {
+    /// Pide los planes de todas las opciones (al abrir, y cuando cambia la casilla de la Pi).
+    fn pedir_planes(&mut self, inst: u32) {
+        let Some(d) = self.disco.clone() else { return };
+        let mut ops = Vec::new();
+        if let Some((n, _)) = self.parte {
+            ops.push((Opcion::Encoger, format!("encoger {}", n)));
+        }
+        ops.push((Opcion::Hueco, String::from("hueco")));
+        ops.push((Opcion::Borrar, String::from("disco-entero")));
+        let defecto = if self.es_pi && self.primero { "defecto dashos\n" } else { "" };
+        self.opciones = ops
+            .into_iter()
+            .map(|(op, modo)| {
+                let plan = match pedir(inst, 2, &format!("disco {}\npedido {}\n{}", d, modo, defecto), 30_000_000) {
+                    Some((0, t)) => Ok(t),
+                    Some((_, t)) => Err(t),
+                    None => Err(String::from("el instalador no contesta")),
+                };
+                Eleccion { op, modo, plan }
+            })
+            .collect();
+        // Lo que se ofrece primero: encoger o el espacio libre, si se puede. Borrar el disco, nunca solo.
+        if self.elegida.is_none_or(|k| self.opciones.get(k).is_none_or(|e| e.plan.is_err())) {
+            self.elegida = None;
+        }
+    }
+
+    fn plan_elegido(&self) -> Option<&str> {
+        self.elegida.and_then(|k| self.opciones.get(k)).and_then(|e| e.plan.as_deref().ok())
+    }
+}
+
+/// Una barra con las particiones a escala: lo libre, en gris; cada una, al menos 6 píxeles; su nombre dentro si cabe.
+fn barra(l: &mut Lienzo, ctx: &mut Contexto, r: Rect, sectores: u64, ts: &[Tramo]) {
+    let tema = ctx.tema;
+    l.redondeado(r, 8, tema.variante_superficie);
+    if sectores == 0 {
+        return;
+    }
+    let mut ocupada = r.x;
+    for t in ts {
+        let a = r.x + (t.desde as u128 * r.w as u128 / sectores as u128) as i32;
+        let b = r.x + (t.hasta as u128 * r.w as u128).div_ceil(sectores as u128) as i32;
+        let a = a.max(ocupada).min(r.x + r.w - 6);
+        let b = b.max(a + 6).min(r.x + r.w);
+        ocupada = b;
+        let (color, corto) = color_de(t.nombre, &tema);
+        let s = Rect::new(a + 1, r.y + 2, (b - a - 2).max(2), r.h - 4);
+        l.redondeado(s, 6, color);
+        let corto = if corto == "Arranque de DashOS" { "Arranque" } else { corto };
+        let m = ctx.medium.medir(corto, 13).ancho;
+        if m + 12 <= s.w && s.h >= 18 {
+            ctx.medium.dibujar(l, s.x + (s.w - m) / 2, s.y + s.h / 2 + 5, corto, 13, 0xffff_ffff);
+        }
+    }
+}
+
+/// La leyenda de unos tramos: un punto de color y "Linux «rootfs» 4,3 GB" (con "nueva" si lo es). Devuelve dónde acaba.
+fn leyenda(l: &mut Lienzo, ctx: &mut Contexto, x: i32, y: i32, ancho: i32, ts: &[Tramo]) -> i32 {
+    let tema = ctx.tema;
+    let (mut lx, mut ly) = (x, y + 14);
+    for t in ts {
+        let (color, corto) = color_de(t.nombre, &tema);
+        let mut rotulo = String::from(corto);
+        if let Some(e) = etiqueta(t.nombre) {
+            rotulo = format!("{} «{}»", rotulo, e);
+        }
+        let nueva = t.nombre.contains("nueva");
+        let w = 16 + ctx.medium.medir(&rotulo, 13).ancho + 6 + ctx.regular.medir(t.tam, 13).ancho + if nueva { 52 } else { 0 } + 22;
+        if lx > x && lx + w > x + ancho {
+            (lx, ly) = (x, ly + 20);
+        }
+        l.redondeado(Rect::new(lx, ly - 10, 10, 10), 5, color);
+        ctx.medium.dibujar(l, lx + 16, ly, &rotulo, 13, tema.sobre_superficie);
+        let tx = lx + 16 + ctx.medium.medir(&rotulo, 13).ancho + 6;
+        ctx.regular.dibujar(l, tx, ly, t.tam, 13, tema.sobre_variante_superficie);
+        if nueva {
+            let px = tx + ctx.regular.medir(t.tam, 13).ancho + 8;
+            l.redondeado(Rect::new(px, ly - 13, 44, 18), 9, tema.contenedor_primario);
+            ctx.medium.dibujar(l, px + 7, ly, "nueva", 12, tema.sobre_contenedor_primario);
+        }
+        lx += w;
+    }
+    ly + 8
+}
+
+/// Un botón relleno (o apagado) con su texto centrado.
+fn boton(l: &mut Lienzo, ctx: &mut Contexto, r: Rect, texto: &str, activo: bool, encima: bool) {
+    let tema = ctx.tema;
+    let (fondo, letra) = if !activo {
+        (tema.variante_superficie, GRIS)
+    } else if encima {
+        (0xff52_3f8f, tema.sobre_primario)
+    } else {
+        (tema.primario, tema.sobre_primario)
+    };
+    l.redondeado(r, r.h / 2, fondo);
+    let m = ctx.medium.medir(texto, 15).ancho;
+    ctx.medium.dibujar(l, r.x + (r.w - m) / 2, r.y + r.h / 2 + 6, texto, 15, letra);
+}
+
+/// Todo lo de la ventana. Devuelve las zonas que se pueden pulsar.
+fn dibujar(l: &mut Lienzo, ctx: &mut Contexto, e: &Estado, ancho: i32, alto: i32) -> Vec<(Rect, Zona)> {
+    let tema = ctx.tema;
+    let mut zonas = Vec::new();
+    let todo = Rect::new(0, 0, ancho, alto);
+    l.borrar(todo, tema.superficie);
+    let w = ancho - 2 * MARGEN;
+
+    // La cabecera.
+    ctx.regular.dibujar(l, MARGEN, MARGEN + 26, "Instalar DashOS", 26, tema.sobre_superficie);
+    let nota = if e.solo_ver { "Solo para ver: desde aquí no se escribe nada en ningún disco." } else { "Nada se escribe hasta que lo confirmes. Lo de otros sistemas no se toca." };
+    ctx.regular.dibujar(l, MARGEN, MARGEN + 50, nota, 14, tema.sobre_variante_superficie);
+    if e.solo_ver {
+        let m = ctx.medium.medir("Solo para ver", 13).ancho;
+        let chip = Rect::new(ancho - MARGEN - m - 44, MARGEN + 6, m + 44, 30);
+        l.redondeado(chip, 8, tema.contenedor_terciario);
+        ctx.simbolos.pintar(l, chip.x + 10, chip.y + 6, 18, simbolo::LOCK, tema.sobre_contenedor_terciario);
+        ctx.medium.dibujar(l, chip.x + 34, chip.y + 20, "Solo para ver", 13, tema.sobre_contenedor_terciario);
+    }
+
+    match &e.fase {
+        Fase::Esperando(titulo, texto) => {
+            let cy = alto / 2 - 40;
+            l.redondeado(Rect::new(ancho / 2 - 40, cy - 40, 80, 80), 40, tema.contenedor_primario);
+            ctx.simbolos.pintar(l, ancho / 2 - 24, cy - 24, 48, simbolo::DOWNLOAD_LLENO, tema.primario);
+            let m = ctx.regular.medir(titulo, 22).ancho;
+            ctx.regular.dibujar(l, (ancho - m) / 2, cy + 80, titulo, 22, tema.sobre_superficie);
+            let m = ctx.regular.medir(texto, 14).ancho;
+            ctx.regular.dibujar(l, (ancho - m) / 2, cy + 108, texto, 14, tema.sobre_variante_superficie);
+            // Una barra de progreso sin medida (el instalador no dice cuánto falta).
+            let b = Rect::new(ancho / 2 - 160, cy + 130, 320, 6);
+            l.redondeado(b, 3, tema.variante_superficie);
+            l.redondeado(Rect::new(b.x, b.y, b.w / 3, b.h), 3, tema.primario);
+            return zonas;
+        }
+        Fase::Hecho { bien, titulo, texto } => {
+            let cy = alto / 2 - 60;
+            let (fondo, color, s) = if *bien { (tema.contenedor_primario, tema.primario, simbolo::CHECK) } else { (0xfff9_dedc, tema.error, simbolo::CLOSE) };
+            l.redondeado(Rect::new(ancho / 2 - 44, cy - 44, 88, 88), 44, fondo);
+            ctx.simbolos.pintar(l, ancho / 2 - 28, cy - 28, 56, s, color);
+            let m = ctx.regular.medir(titulo, 24).ancho;
+            ctx.regular.dibujar(l, (ancho - m) / 2, cy + 84, titulo, 24, tema.sobre_superficie);
+            let mut y = cy + 116;
+            for linea in envolver(&mut ctx.regular, texto, 15, w.min(620)).iter().take(4) {
+                let m = ctx.regular.medir(linea, 15).ancho;
+                ctx.regular.dibujar(l, (ancho - m) / 2, y, linea, 15, tema.sobre_variante_superficie);
+                y += 22;
+            }
+            if !*bien {
+                let r = Rect::new((ancho - 140) / 2, y + 16, 140, 40);
+                boton(l, ctx, r, "Volver", true, e.encima == Some(Zona::Volver));
+                zonas.push((r, Zona::Volver));
+            }
+            return zonas;
+        }
+        Fase::Elegir => {}
+    }
+
+    // El disco.
+    let Some(d) = e.disco.as_deref() else {
+        ctx.regular.dibujar(l, MARGEN, MARGEN + 100, "No hay ningún disco donde instalar.", 16, tema.sobre_superficie);
+        return zonas;
+    };
+    let plan = e.plan_elegido();
+    let (s_ahora, ahora) = tramos(&e.ver, d, "ahora");
+    let despues = plan.map(|p| tramos(p, d, "despues"));
+    let alto_disco = if despues.is_some() { 168 } else { 128 };
+    let tarjeta = Rect::new(MARGEN, MARGEN + 70, w, alto_disco);
+    l.redondeado(tarjeta, 16, FONDO_TARJETA);
+    l.redondeado(Rect::new(tarjeta.x + 16, tarjeta.y + 14, 40, 40), 20, tema.contenedor_primario);
+    ctx.simbolos.pintar(l, tarjeta.x + 24, tarjeta.y + 22, 24, simbolo::HARD_DRIVE, tema.primario);
+    let linea_disco = e.ver.lines().find(|x| x.starts_with(&format!("disco {} ", d))).unwrap_or("");
+    let tam_disco: String = linea_disco.split_ascii_whitespace().skip(2).take(2).collect::<Vec<_>>().join(" ");
+    ctx.medium.dibujar(l, tarjeta.x + 68, tarjeta.y + 32, &format!("Disco {}", d), 16, tema.sobre_superficie);
+    ctx.regular.dibujar(l, tarjeta.x + 68, tarjeta.y + 50, &tam_disco, 13, tema.sobre_variante_superficie);
+    let col = 96;
+    let bx = tarjeta.x + 16 + col;
+    let bw = tarjeta.w - 32 - col;
+    ctx.medium.dibujar(l, tarjeta.x + 16, tarjeta.y + 84, "Ahora", 13, tema.sobre_variante_superficie);
+    barra(l, ctx, Rect::new(bx, tarjeta.y + 66, bw, 28), s_ahora, &ahora);
+    let mut y_leyenda = tarjeta.y + 100;
+    if let Some((s_d, ref ts)) = despues {
+        ctx.medium.dibujar(l, tarjeta.x + 16, tarjeta.y + 122, "Con DashOS", 13, tema.primario);
+        barra(l, ctx, Rect::new(bx, tarjeta.y + 104, bw, 28), s_d, ts);
+        y_leyenda = tarjeta.y + 138;
+        leyenda(l, ctx, bx, y_leyenda, bw, ts);
+    } else {
+        leyenda(l, ctx, bx, y_leyenda, bw, &ahora);
+    }
+
+    // Las opciones.
+    let y0 = tarjeta.y + tarjeta.h + 20;
+    ctx.medium.dibujar(l, MARGEN, y0 + 16, "¿Dónde va DashOS?", 16, tema.sobre_superficie);
+    let n = e.opciones.len().max(1) as i32;
+    let tw = (w - 12 * (n - 1)) / n;
+    let th = 96;
+    for (k, op) in e.opciones.iter().enumerate() {
+        let r = Rect::new(MARGEN + k as i32 * (tw + 12), y0 + 28, tw, th);
+        let activa = op.plan.is_ok();
+        let elegida = e.elegida == Some(k);
+        let encima = e.encima == Some(Zona::Tarjeta(k)) && activa;
+        let peligro = op.op == Opcion::Borrar;
+        let fondo = if elegida { if peligro { 0xfff9_dedc } else { tema.contenedor_primario } } else if encima { FONDO_ENCIMA } else { FONDO_TARJETA };
+        l.redondeado(r, 14, fondo);
+        if elegida {
+            l.borde(r, 14, 2, if peligro { tema.error } else { tema.primario });
+        }
+        let quien = e.parte.map_or("Linux", |p| p.1);
+        let (s, titulo, sub) = match op.op {
+            Opcion::Encoger => (simbolo::TUNE, format!("Junto a {}", quien), format!("Se le hace sitio encogiendo {}", quien)),
+            Opcion::Hueco => (simbolo::ADD, String::from("En el espacio libre"), String::from("Lo que hay no se toca")),
+            Opcion::Borrar => (simbolo::DELETE, String::from("Borrar el disco"), String::from("Se pierde todo lo que tiene")),
+        };
+        let (c_icono, c_titulo) = if !activa {
+            (GRIS, GRIS)
+        } else if peligro {
+            (tema.error, tema.sobre_superficie)
+        } else {
+            (tema.primario, tema.sobre_superficie)
+        };
+        ctx.simbolos.pintar(l, r.x + 14, r.y + 14, 24, s, c_icono);
+        ctx.medium.dibujar(l, r.x + 46, r.y + 32, &titulo, 15, c_titulo);
+        let texto = match &op.plan {
+            Ok(p) => {
+                let (_, ts) = tramos(p, d, "despues");
+                let partes: Vec<String> = ts
+                    .iter()
+                    .filter_map(|t| {
+                        let (_, corto) = color_de(t.nombre, &tema);
+                        matches!(corto, "Linux" | "Windows" | "DashOS").then(|| format!("{} {}", corto, t.tam))
+                    })
+                    .collect();
+                if partes.is_empty() { sub.clone() } else { partes.join(" · ") }
+            }
+            Err(m) => motivo_corto(m),
+        };
+        if activa {
+            // Lo que es y cómo quedaría.
+            let (a, b) = (recortar(&mut ctx.regular, &sub, 13, r.w - 28), recortar(&mut ctx.medium, &texto, 13, r.w - 28));
+            ctx.regular.dibujar(l, r.x + 14, r.y + 58, &a, 13, tema.sobre_variante_superficie);
+            ctx.medium.dibujar(l, r.x + 14, r.y + 78, &b, 13, c_titulo);
+        } else {
+            // Por qué no se puede, en dos líneas como mucho.
+            let lineas = envolver(&mut ctx.regular, &texto, 13, r.w - 28);
+            for (k, t) in lineas.iter().take(2).enumerate() {
+                let t = if k == 1 && lineas.len() > 2 { recortar(&mut ctx.regular, &format!("{} {}", t, lineas[2]), 13, r.w - 28) } else { t.clone() };
+                ctx.regular.dibujar(l, r.x + 14, r.y + 58 + 20 * k as i32, &t, 13, GRIS);
+            }
+        }
+        if activa {
+            zonas.push((r, Zona::Tarjeta(k)));
+        }
+    }
+
+    // Lo que pasará (o qué hacer).
+    let pie = alto - MARGEN - 44;
+    let mut y = y0 + 28 + th + 28;
+    match plan {
+        Some(p) => {
+            let (pasos, avisos) = pasos_y_avisos(p);
+            ctx.medium.dibujar(l, MARGEN, y, "Lo que pasará", 16, tema.sobre_superficie);
+            y += 14;
+            for a in &avisos {
+                let lineas = envolver(&mut ctx.regular, a, 13, w - 48);
+                let h = 14 + 18 * lineas.len() as i32;
+                if y + h > pie - 8 {
+                    break;
+                }
+                l.redondeado(Rect::new(MARGEN, y, w, h), 10, FONDO_AVISO);
+                ctx.simbolos.pintar(l, MARGEN + 10, y + 7, 18, simbolo::INFO, TEXTO_AVISO);
+                for (k, t) in lineas.iter().enumerate() {
+                    ctx.regular.dibujar(l, MARGEN + 36, y + 20 + 18 * k as i32, t, 13, TEXTO_AVISO);
+                }
+                y += h + 6;
+            }
+            y += 8;
+            // Un paso por línea (recortado si no cabe), con su icono.
+            for p in &pasos {
+                if y + 22 > pie - 4 {
+                    break;
+                }
+                let (s, color) = icono_paso(p, &tema);
+                ctx.simbolos.pintar(l, MARGEN, y, 18, s, color);
+                let t = recortar(&mut ctx.regular, p, 14, w - 32);
+                ctx.regular.dibujar(l, MARGEN + 28, y + 14, &t, 14, tema.sobre_superficie);
+                y += 24;
+            }
+        }
+        None => {
+            let t = if e.opciones.iter().any(|o| o.plan.is_ok()) { "Elige una opción para ver cómo quedará el disco." } else { "En este disco no se puede instalar DashOS." };
+            ctx.regular.dibujar(l, MARGEN, y + 4, t, 14, tema.sobre_variante_superficie);
+        }
+    }
+
+    // El pie: la casilla de la Pi y "Instalar".
+    let rb = Rect::new(ancho - MARGEN - 150, pie, 150, 44);
+    let activo = plan.is_some() && !e.solo_ver;
+    boton(l, ctx, rb, "Instalar", activo, e.encima == Some(Zona::Instalar));
+    if activo {
+        zonas.push((rb, Zona::Instalar));
+    }
+    if e.es_pi {
+        let caja = Rect::new(MARGEN, pie + 12, 20, 20);
+        if e.primero {
+            l.redondeado(caja, 4, tema.primario);
+            ctx.simbolos.pintar(l, caja.x + 1, caja.y + 1, 18, simbolo::CHECK, tema.sobre_primario);
+        } else {
+            l.borde(caja, 4, 2, tema.sobre_variante_superficie);
+        }
+        let t = "Que la Pi arranque DashOS por omisión";
+        ctx.regular.dibujar(l, caja.x + 30, caja.y + 15, t, 14, tema.sobre_superficie);
+        let m = ctx.regular.medir(t, 14).ancho;
+        zonas.push((Rect::new(caja.x - 4, caja.y - 8, 30 + m + 8, 36), Zona::Casilla));
+    }
+    l.esquinas_transparentes(todo, kit::tema::RADIO_VENTANA);
+    zonas
 }
 
 fn principal() -> u64 {
@@ -300,12 +674,18 @@ fn principal() -> u64 {
         println!("  [instalar] sin el instalador: solo en vivo");
         return 0;
     };
-    // Los discos, antes de la ventana: el primero que se puede usar, para sus botones.
+    // Los discos, antes de la ventana: el primero que se puede usar.
     let ver = pedir(inst, 1, "", 30_000_000).map(|r| r.1).unwrap_or_else(|| String::from("El instalador no contesta."));
     let disco = ver
         .lines()
         .filter(|l| l.starts_with("disco ") && !l.contains("no se ofrece"))
         .find_map(|l| l.split_ascii_whitespace().nth(1).map(String::from));
+    // En la Raspberry Pi 5 (el instalador lo dice en la primera línea de "ver"): qué arranca por omisión.
+    let es_pi = ver.lines().next().is_some_and(|l| l.starts_with("máquina: Raspberry Pi 5"));
+    let parte = disco.as_deref().and_then(|d| encogible(&ver, d));
+    let mut e = Estado { ver, disco, parte, solo_ver: ses.is_none(), es_pi, primero: false, opciones: Vec::new(), elegida: None, encima: None, fase: Fase::Elegir };
+    e.pedir_planes(inst);
+
     // La llave del compositor no es la 1 (antes va la del pendrive, que solo hace que se lance en vivo).
     if let Some(v) = tabla.buscar("ventanas") {
         usar_llave(v);
@@ -314,56 +694,7 @@ fn principal() -> u64 {
     let Some(globales) = c.globales() else { return 1 };
     let global = |n: &str| globales.iter().find(|g| g.1 == n).map(|g| g.0);
     let (Some(gc), Some(gs), Some(gx), Some(ga)) = (global("wl_compositor"), global("wl_shm"), global("xdg_wm_base"), global("wl_seat")) else { return 1 };
-
-    let mut a = Arbol::new();
-    let titulo = a.crear(Texto, &[(atr::TEXTO, Valor::Texto("Instalar DashOS".into())), (atr::ESTILO, Valor::Int(1))]);
-    let nota = if ses.is_some() {
-        "Nada se escribe hasta que confirmes el plan. Lo de otros sistemas no se toca."
-    } else {
-        "Solo para ver los discos y el plan: desde aquí no se escribe nada."
-    };
-    let nota = a.crear(Texto, &[(atr::TEXTO, Valor::Texto(nota.into())), (atr::ESTILO, Valor::Int(2))]);
-    let lineas: Vec<Obj> = (0..LINEAS).map(|_| a.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(3))])).collect();
-    let d = disco.clone().unwrap_or_else(|| String::from("?"));
-    let hueco = a.crear(Boton, &[(atr::TEXTO, Valor::Texto(String::from("Usar el espacio libre"))), (atr::ESTILO, Valor::Int(2))]);
-    let entero = a.crear(Boton, &[(atr::TEXTO, Valor::Texto(format!("Borrar {} entero", d))), (atr::ESTILO, Valor::Int(2))]);
-    let instalar = a.crear(Boton, &[(atr::TEXTO, Valor::Texto("Instalar".into())), (atr::DESACTIVADO, Valor::Bool(true))]);
-    // Hacer sitio encogiendo Windows o Linux (en la Pi 5, el Linux de la tarjeta o del NVMe), si hay qué encoger.
-    let parte = disco.as_deref().and_then(|d| encogible(&ver, d));
-    let encoger = a.crear(Boton, &[
-        (atr::TEXTO, Valor::Texto(parte.map_or_else(|| String::from("Encoger"), |(_, q)| format!("Encoger {}", q)))),
-        (atr::ESTILO, Valor::Int(2)),
-        (atr::DESACTIVADO, Valor::Bool(parte.is_none())),
-    ]);
-    // Su CLIC pasa a sí y vuelve a no en el mismo paso: cada uno lo apunta en un rótulo que no se ve (fuera del
-    // diseño), que se lee y se limpia tras cada evento.
-    let marcas: Vec<Obj> = [hueco, entero, instalar, encoger]
-        .iter()
-        .map(|b| {
-            let m = a.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new()))]);
-            a.notificar(*b, atr::CLIC, kit::objetos::Cuando::Igual(Valor::Bool(true)), m, atr::TEXTO, kit::objetos::Que::Fijo(Valor::Texto("si".into())));
-            m
-        })
-        .collect();
-    // Los botones arriba, bajo el título: el texto (el plan con su dibujo) ocupa lo demás.
-    // En la Raspberry Pi 5 (el instalador lo dice en la primera línea de "ver"): qué arranca por omisión. Sin marcar,
-    // el sistema que ya había (DashOS, una vez, con tryboot); marcada, DashOS ("defecto dashos" en el pedido).
-    let es_pi = ver.lines().next().is_some_and(|l| l.starts_with("máquina: Raspberry Pi 5"));
-    let primero = a.crear(Casilla, &[(atr::VALOR, Valor::Bool(false)), (atr::ETIQUETA, Valor::Texto("Que la Pi arranque DashOS por omisión".into()))]);
-    let mut hijos = alloc::vec![Hijo::Obj(titulo), Hijo::Obj(nota), Hijo::Fila(alloc::vec![Hijo::Obj(encoger), Hijo::Obj(hueco), Hijo::Obj(entero), Hijo::Obj(instalar)])];
-    if es_pi {
-        hijos.push(Hijo::Obj(primero));
-    }
-    // El hueco de los dibujos: su alto cambia con lo que se dibuja (uno o dos discos; `presentar`).
-    let k_espacio = hijos.len();
-    hijos.push(Hijo::Espacio(ALTO_DIBUJO));
-    hijos.extend(lineas.iter().map(|o| Hijo::Obj(*o)));
-    let mut i = Interfaz::new(a, Hijo::Columna(hijos), Tema::CLARO);
-    i.margen = 24;
-    i.esquinas = kit::tema::RADIO_VENTANA;
-    // Lo que se dibuja (el último texto con tramos "#="): al principio, el disco como está.
-    let mut grafico = String::new();
-    poner_texto(&mut i, &lineas, &mut grafico, &ver);
+    let mut ctx = Contexto::new(Tema::CLARO);
 
     let tamano = (ANCHO * ALTO * 4) as usize;
     let m = dashos::memoria_crear(tamano);
@@ -372,78 +703,73 @@ fn principal() -> u64 {
     }
     let copia = dashos::llave_duplicar(m, dashos::LEER | dashos::TRANSFERIR, 0);
     let px = unsafe { core::slice::from_raw_parts_mut(VA as *mut u32, (ANCHO * ALTO) as usize) };
-    let mut e = Escritor::new();
-    e.empezar(REGISTRO, wl_registry::req::BIND).uint(gc).texto(Some("wl_compositor")).uint(6).uint(COMPOSITOR).fin();
-    e.empezar(REGISTRO, wl_registry::req::BIND).uint(gs).texto(Some("wl_shm")).uint(1).uint(SHM).fin();
-    e.empezar(REGISTRO, wl_registry::req::BIND).uint(gx).texto(Some("xdg_wm_base")).uint(6).uint(XDG).fin();
-    e.empezar(REGISTRO, wl_registry::req::BIND).uint(ga).texto(Some("wl_seat")).uint(7).uint(ASIENTO).fin();
-    e.empezar(ASIENTO, wl_seat::req::GET_POINTER).uint(PUNTERO).fin();
-    e.empezar(ASIENTO, wl_seat::req::GET_KEYBOARD).uint(TECLADO).fin();
-    e.empezar(SHM, wl_shm::req::CREATE_POOL).uint(POOL).llave(copia as u32).int(tamano as i32).fin();
-    e.empezar(COMPOSITOR, wl_compositor::req::CREATE_SURFACE).uint(SUPERFICIE).fin();
-    e.empezar(XDG, xdg_wm_base::req::GET_XDG_SURFACE).uint(XDG_SUPERFICIE).uint(SUPERFICIE).fin();
-    e.empezar(XDG_SUPERFICIE, xdg_surface::req::GET_TOPLEVEL).uint(VENTANA).fin();
-    e.empezar(VENTANA, xdg_toplevel::req::SET_TITLE).texto(Some("Instalar DashOS")).fin();
-    e.empezar(SUPERFICIE, wl_surface::req::COMMIT).fin();
-    c.mandar(&e);
+    let mut es = Escritor::new();
+    es.empezar(REGISTRO, wl_registry::req::BIND).uint(gc).texto(Some("wl_compositor")).uint(6).uint(COMPOSITOR).fin();
+    es.empezar(REGISTRO, wl_registry::req::BIND).uint(gs).texto(Some("wl_shm")).uint(1).uint(SHM).fin();
+    es.empezar(REGISTRO, wl_registry::req::BIND).uint(gx).texto(Some("xdg_wm_base")).uint(6).uint(XDG).fin();
+    es.empezar(REGISTRO, wl_registry::req::BIND).uint(ga).texto(Some("wl_seat")).uint(7).uint(ASIENTO).fin();
+    es.empezar(ASIENTO, wl_seat::req::GET_POINTER).uint(PUNTERO).fin();
+    es.empezar(ASIENTO, wl_seat::req::GET_KEYBOARD).uint(TECLADO).fin();
+    es.empezar(SHM, wl_shm::req::CREATE_POOL).uint(POOL).llave(copia as u32).int(tamano as i32).fin();
+    es.empezar(COMPOSITOR, wl_compositor::req::CREATE_SURFACE).uint(SUPERFICIE).fin();
+    es.empezar(XDG, xdg_wm_base::req::GET_XDG_SURFACE).uint(XDG_SUPERFICIE).uint(SUPERFICIE).fin();
+    es.empezar(XDG_SUPERFICIE, xdg_surface::req::GET_TOPLEVEL).uint(VENTANA).fin();
+    es.empezar(VENTANA, xdg_toplevel::req::SET_TITLE).texto(Some("Instalar DashOS")).fin();
+    es.empezar(SUPERFICIE, wl_surface::req::COMMIT).fin();
+    c.mandar(&es);
     // El tamaño de verdad: el máximo, o lo que quepa según el compositor (el búfer se crea en el primer `configure`).
     let (mut ancho, mut alto) = (ANCHO, ALTO);
-    // Los dibujos de los discos van en el hueco entre los botones y la primera línea de texto: de un disco (lo que hay)
-    // o de dos (antes y después de un plan); el hueco se ajusta y se vuelve a colocar todo si cambia.
-    let d_dibujo = disco.clone().unwrap_or_default();
-    let primera = lineas[0];
-    let presentar = |c: &mut Cliente, i: &mut Interfaz, px: &mut [u32], adjuntar: bool, (ancho, alto): (i32, i32), grafico: &str| {
-        let hueco = if grafico.lines().any(|l| l.starts_with("#= despues")) { ALTO_DIBUJO } else { ALTO_BLOQUE + 8 };
-        if let Hijo::Columna(h) = &mut i.raiz {
-            if let Some(Hijo::Espacio(n)) = h.get_mut(k_espacio) {
-                if *n != hueco {
-                    *n = hueco;
-                    i.colocar(Rect::new(0, 0, ancho, alto));
-                }
-            }
-        }
-        let area = i.sitios.get(&primera).map_or(Rect::new(0, 0, 0, 0), |r| Rect::new(i.margen, r.y - hueco, ancho - 2 * i.margen, hueco - 8));
+    let presentar = |c: &mut Cliente, ctx: &mut Contexto, e: &Estado, px: &mut [u32], adjuntar: bool, (ancho, alto): (i32, i32)| -> Vec<(Rect, Zona)> {
         let mut l = Lienzo::new(&mut px[..(ancho * alto) as usize], ancho, alto, ancho as usize);
-        i.dibujar(&mut l);
-        dibujar_discos(&mut l, &mut i.ctx, area, grafico, &d_dibujo);
-        let mut e = Escritor::new();
+        let zonas = dibujar(&mut l, ctx, e, ancho, alto);
+        let mut es = Escritor::new();
         if adjuntar {
-            e.empezar(SUPERFICIE, wl_surface::req::ATTACH).uint(BUFER).int(0).int(0).fin();
+            es.empezar(SUPERFICIE, wl_surface::req::ATTACH).uint(BUFER).int(0).int(0).fin();
         }
-        e.empezar(SUPERFICIE, wl_surface::req::DAMAGE).int(0).int(0).int(ancho).int(alto).fin();
-        e.empezar(SUPERFICIE, wl_surface::req::COMMIT).fin();
-        c.mandar(&e);
+        es.empezar(SUPERFICIE, wl_surface::req::DAMAGE).int(0).int(0).int(ancho).int(alto).fin();
+        es.empezar(SUPERFICIE, wl_surface::req::COMMIT).fin();
+        c.mandar(&es);
+        zonas
     };
-    let (mut x, mut y, mut pulsado) = (0i32, 0i32, false);
+    let (mut x, mut y) = (0i32, 0i32);
     let mut configurada = false;
-    let mut plan: Option<String> = None;
+    let mut zonas: Vec<(Rect, Zona)> = Vec::new();
+    let mut pulsada: Option<Zona> = None;
+    let zona_en = |zonas: &[(Rect, Zona)], x: i32, y: i32| zonas.iter().find(|(r, _)| r.contiene(x, y)).map(|(_, z)| *z);
     loop {
         let Some((o, orden, cuerpo)) = c.evento() else { return 0 };
         let palabra = |k: usize| u32::from_le_bytes(cuerpo[4 * k..4 * k + 4].try_into().unwrap());
         let mut cambio = false;
+        let mut clic: Option<Zona> = None;
         match (o, orden) {
             (XDG, xdg_wm_base::ev::PING) => {
-                let mut e = Escritor::new();
-                e.empezar(XDG, xdg_wm_base::req::PONG).uint(palabra(0)).fin();
-                c.mandar(&e);
+                let mut es = Escritor::new();
+                es.empezar(XDG, xdg_wm_base::req::PONG).uint(palabra(0)).fin();
+                c.mandar(&es);
             }
             (XDG_SUPERFICIE, xdg_surface::ev::CONFIGURE) => {
-                let mut e = Escritor::new();
-                e.empezar(XDG_SUPERFICIE, xdg_surface::req::ACK_CONFIGURE).uint(palabra(0)).fin();
-                c.mandar(&e);
+                let mut es = Escritor::new();
+                es.empezar(XDG_SUPERFICIE, xdg_surface::req::ACK_CONFIGURE).uint(palabra(0)).fin();
+                c.mandar(&es);
                 if !configurada {
                     configurada = true;
-                    let mut e = Escritor::new();
-                    e.empezar(POOL, wl_shm_pool::req::CREATE_BUFFER).uint(BUFER).int(0).int(ancho).int(alto).int(ancho * 4).uint(wayland::shm::ARGB8888).fin();
-                    c.mandar(&e);
-                    i.colocar(Rect::new(0, 0, ancho, alto));
-                    presentar(&mut c, &mut i, px, true, (ancho, alto), &grafico);
-                    println!("  [instalar] ventana en pantalla ({} x {}); disco que se ofrece: {:?}", ancho, alto, disco);
-                    // Para la prueba: dónde están los botones, dentro de la ventana.
-                    let centro = |o: &Obj| i.sitios.get(o).map_or((0, 0), |r| (r.x + r.w / 2, r.y + r.h / 2));
-                    println!("  [instalar] botones: hueco en {:?}, entero en {:?}, instalar en {:?}", centro(&hueco), centro(&entero), centro(&instalar));
-                    if let Some((n, q)) = parte {
-                        println!("  [instalar] se ofrece encoger la partición {} ({}) en {:?}", n, q, centro(&encoger));
+                    let mut es = Escritor::new();
+                    es.empezar(POOL, wl_shm_pool::req::CREATE_BUFFER).uint(BUFER).int(0).int(ancho).int(alto).int(ancho * 4).uint(wayland::shm::ARGB8888).fin();
+                    c.mandar(&es);
+                    zonas = presentar(&mut c, &mut ctx, &e, px, true, (ancho, alto));
+                    println!("  [instalar] ventana en pantalla ({} x {}); disco que se ofrece: {:?}", ancho, alto, e.disco);
+                    // Para la prueba: dónde están las tarjetas, dentro de la ventana, y qué dice cada una.
+                    for (k, op) in e.opciones.iter().enumerate() {
+                        let centro = zonas.iter().find(|(_, z)| *z == Zona::Tarjeta(k)).map(|(r, _)| (r.x + r.w / 2, r.y + r.h / 2));
+                        match (&op.plan, centro) {
+                            (Ok(_), Some(c)) if op.op == Opcion::Encoger => {
+                                let (n, q) = e.parte.unwrap_or((0, "?"));
+                                println!("  [instalar] se ofrece encoger la partición {} ({}) en {:?}", n, q, c);
+                            }
+                            (Ok(_), Some(c)) => println!("  [instalar] se ofrece {} en {:?}", op.modo, c),
+                            (Err(m), _) => println!("  [instalar] {}: no se puede: {}", op.modo, m.lines().next().unwrap_or("")),
+                            _ => {}
+                        }
                     }
                 }
             }
@@ -453,103 +779,81 @@ fn principal() -> u64 {
                     (ancho, alto) = (w.clamp(ANCHO_MIN, ANCHO), h.clamp(ALTO_MIN, ALTO));
                 }
             }
-            (PUNTERO, wl_pointer::ev::ENTER) => {
-                (x, y) = ((palabra(2) as i32) >> 8, (palabra(3) as i32) >> 8);
-                cambio = i.raton(x, y, pulsado);
-            }
-            (PUNTERO, wl_pointer::ev::MOTION) => {
-                (x, y) = ((palabra(1) as i32) >> 8, (palabra(2) as i32) >> 8);
-                cambio = i.raton(x, y, pulsado);
-            }
+            (PUNTERO, wl_pointer::ev::ENTER) => (x, y) = ((palabra(2) as i32) >> 8, (palabra(3) as i32) >> 8),
+            (PUNTERO, wl_pointer::ev::MOTION) => (x, y) = ((palabra(1) as i32) >> 8, (palabra(2) as i32) >> 8),
             (PUNTERO, wl_pointer::ev::BUTTON) if palabra(2) == 0x110 => {
-                pulsado = palabra(3) == 1;
-                cambio = i.raton(x, y, pulsado);
+                if palabra(3) == 1 {
+                    pulsada = zona_en(&zonas, x, y);
+                } else {
+                    // Un clic: se suelta en la misma zona donde se pulsó.
+                    clic = pulsada.take().filter(|z| zona_en(&zonas, x, y) == Some(*z));
+                }
             }
             (PUNTERO, wl_pointer::ev::LEAVE) => {
-                cambio = i.raton(-1, -1, false);
-                pulsado = false;
+                (x, y) = (-1, -1);
+                pulsada = None;
             }
             (TECLADO, wl_keyboard::ev::KEYMAP) => {
                 if let Some(l) = c.juntador.tomar_llave() {
                     dashos::cerrar(l);
                 }
             }
-            (TECLADO, wl_keyboard::ev::KEY) => cambio = i.tecla(palabra(2), palabra(3) == 1),
             (1, wl_display::ev::ERROR) => return 1,
             _ => {}
         }
-        // Los botones pulsados (sus marcas).
-        let mut pulsados = [false; 4];
-        for (k, m) in marcas.iter().enumerate() {
-            if i.arbol.leer(*m, atr::TEXTO).is_some_and(|v| v.texto() == "si") {
-                i.arbol.poner(*m, atr::TEXTO, Valor::Texto(String::new()));
-                pulsados[k] = true;
-            }
-        }
-        if let (Some(d), true) = (&disco, pulsados[0] || pulsados[1] || (pulsados[3] && parte.is_some())) {
-            let modo = match (pulsados[0], pulsados[1], parte) {
-                (true, _, _) => String::from("hueco"),
-                (_, true, _) => String::from("disco-entero"),
-                (_, _, Some((n, _))) => format!("encoger {}", n),
-                _ => String::from("hueco"),
-            };
-            let dashos_primero = es_pi && i.arbol.leer(primero, atr::VALOR).is_some_and(|v| *v == Valor::Bool(true));
-            let defecto = if dashos_primero { "defecto dashos\n" } else { "" };
-            match pedir(inst, 2, &format!("disco {}\npedido {}\n{}", d, modo, defecto), 30_000_000) {
-                Some((0, t)) if ses.is_none() => {
-                    // Sin `guardian` no hay quien pida la contraseña de un administrador: se ve el plan y nada más.
-                    poner_texto(&mut i, &lineas, &mut grafico, &t);
-                    plan = None;
-                    i.arbol.poner(instalar, atr::DESACTIVADO, Valor::Bool(true));
-                    println!("  [instalar] plan de {} ({}) en pantalla, solo para ver", d, modo);
-                }
-                Some((0, t)) => {
-                    poner_texto(&mut i, &lineas, &mut grafico, &t);
-                    plan = Some(t);
-                    i.arbol.poner(instalar, atr::DESACTIVADO, Valor::Bool(false));
-                    println!("  [instalar] plan de {} ({}) en pantalla", d, modo);
-                }
-                Some((_, t)) => {
-                    println!("  [instalar] plan de {} ({}): no se puede: {}", d, modo, t.lines().next().unwrap_or(""));
-                    grafico = ver.clone();
-                    poner_texto(&mut i, &lineas, &mut grafico, &format!("No se puede: {}", t));
-                    plan = None;
-                    i.arbol.poner(instalar, atr::DESACTIVADO, Valor::Bool(true));
-                }
-                None => poner_texto(&mut i, &lineas, &mut grafico, "El instalador no contesta."),
-            }
+        let encima = zona_en(&zonas, x, y);
+        if encima != e.encima {
+            e.encima = encima;
             cambio = true;
         }
-        if pulsados[2] {
-            if let (Some(p), Some(ses)) = (plan.take(), ses) {
-                i.arbol.poner(instalar, atr::DESACTIVADO, Valor::Bool(true));
-                poner_texto(&mut i, &lineas, &mut grafico, "Se pide la contraseña de un administrador...");
-                presentar(&mut c, &mut i, px, false, (ancho, alto), &grafico);
-                let r = confirmar(ses, crc32(p.as_bytes()));
-                let t = if r != 0 {
-                    String::from("No se instala: no se confirmó con la contraseña de un administrador.")
-                } else {
-                    poner_texto(&mut i, &lineas, &mut grafico, "Instalando. No apagues el ordenador.");
-                    presentar(&mut c, &mut i, px, false, (ancho, alto), &grafico);
-                    match pedir(inst, 3, &p, 600_000_000) {
-                        // En la Pi 5 no hay menú: autoboot.txt elige (línea "pi ... <linux|dashos>" del plan).
-                        Some((0, t)) if p.lines().any(|l| l.starts_with("pi ") && l.ends_with(" linux")) => format!(
-                            "Instalado. La Pi sigue arrancando Linux; para arrancar DashOS una vez, desde Linux: sudo reboot \"0 tryboot\".\n{}",
-                            t
-                        ),
-                        Some((0, t)) if p.lines().any(|l| l.starts_with("pi ")) => format!("Instalado. Al reiniciar, la Pi arrancará DashOS.\n{}", t),
-                        Some((0, t)) => format!("Instalado. Al reiniciar arrancará DashOS (una vez); después, elígelo en el menú del ordenador.\n{}", t),
-                        Some((_, t)) => format!("No se instaló: {}", t),
-                        None => String::from("El instalador no contesta."),
-                    }
-                };
-                println!("  [instalar] {}", t.lines().next().unwrap_or(""));
-                poner_texto(&mut i, &lineas, &mut grafico, &t);
+        match clic {
+            Some(Zona::Tarjeta(k)) => {
+                e.elegida = Some(k);
+                if let (Some(d), Some(op)) = (&e.disco, e.opciones.get(k)) {
+                    println!("  [instalar] plan de {} ({}) en pantalla{}", d, op.modo, if e.solo_ver { ", solo para ver" } else { "" });
+                }
                 cambio = true;
             }
+            Some(Zona::Casilla) => {
+                e.primero = !e.primero;
+                println!("  [instalar] la Pi arrancará por omisión {}", if e.primero { "DashOS" } else { "el sistema que ya tenía" });
+                e.pedir_planes(inst);
+                cambio = true;
+            }
+            Some(Zona::Volver) => {
+                e.fase = Fase::Elegir;
+                e.pedir_planes(inst);
+                cambio = true;
+            }
+            Some(Zona::Instalar) => {
+                if let (Some(p), Some(ses)) = (e.plan_elegido().map(String::from), ses) {
+                    e.fase = Fase::Esperando("Hace falta un administrador", "Escribe la contraseña en la ventana del sistema.");
+                    zonas = presentar(&mut c, &mut ctx, &e, px, false, (ancho, alto));
+                    let r = confirmar(ses, crc32(p.as_bytes()));
+                    let (bien, titulo, texto) = if r != 0 {
+                        (false, String::from("No se ha instalado"), String::from("No se confirmó con la contraseña de un administrador. No se ha tocado nada."))
+                    } else {
+                        e.fase = Fase::Esperando("Instalando DashOS", "No apagues el ordenador.");
+                        zonas = presentar(&mut c, &mut ctx, &e, px, false, (ancho, alto));
+                        let pi_linux = p.lines().any(|l| l.starts_with("pi ") && l.ends_with(" linux"));
+                        let pi = p.lines().any(|l| l.starts_with("pi "));
+                        match pedir(inst, 3, &p, 600_000_000) {
+                            Some((0, _)) if pi_linux => (true, String::from("DashOS está instalado"), String::from("La Pi sigue arrancando Linux. Para entrar en DashOS una vez, desde Linux: sudo reboot \"0 tryboot\".")),
+                            Some((0, _)) if pi => (true, String::from("DashOS está instalado"), String::from("Al reiniciar, la Pi arrancará DashOS.")),
+                            Some((0, _)) => (true, String::from("DashOS está instalado"), String::from("Al reiniciar arrancará DashOS, una vez. Después, elígelo en el menú de arranque del ordenador.")),
+                            Some((_, t)) => (false, String::from("No se ha instalado"), motivo_corto(&t)),
+                            None => (false, String::from("No se ha instalado"), String::from("El instalador no contesta.")),
+                        }
+                    };
+                    println!("  [instalar] {}: {}", titulo, texto);
+                    e.fase = Fase::Hecho { bien, titulo, texto };
+                    cambio = true;
+                }
+            }
+            None => {}
         }
         if cambio && configurada {
-            presentar(&mut c, &mut i, px, false, (ancho, alto), &grafico);
+            zonas = presentar(&mut c, &mut ctx, &e, px, false, (ancho, alto));
         }
     }
 }

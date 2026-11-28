@@ -502,3 +502,13 @@ imposible, porque en vivo el NVMe es de solo lectura; quitar eso sí es decisió
 - Capturas: capturas-agente/virt-vivo-instalar.png ("Ahora") y capturas-agente/pi5-vivo-virt.png (el plan de la Pi 5,
   tras pulsar "Encoger Linux"). Pruebas: las de la biblioteca (23), `arranque-virt-vivo`, `arranque-virt-vivo-escritorio`
   y el banco de PC (linux-sintetico y hostiles, 21 bien).
+- **La ventana, entera dibujada** (el usuario: "huir del formato de texto"). Ya no usa los rótulos del kit: lo pinta
+  todo con el lienzo, los iconos de Material y Roboto (`usuario/src/bin/instalar.rs`, su cabecera dice cómo). Una
+  tarjeta del disco (icono, nombre y tamaño; barra "Ahora" y, con una opción elegida, "Con DashOS"; leyenda con
+  nombre corto, etiqueta, tamaño y "nueva"); "¿Dónde va DashOS?" con una tarjeta por opción (junto a Linux o Windows,
+  en el espacio libre, borrar el disco), cuyos planes se piden al abrir: cada una dice cómo quedaría ("Linux 4,3 GB ·
+  DashOS 10,8 GB") o, apagada, por qué no ("No hay sitio"); borrar el disco va en rojo y nunca se elige solo. "Lo que
+  pasará": un paso por línea con su icono (encoger, crear, autoboot, la copia de las tablas, borrar) y los avisos en
+  un recuadro ámbar. Abajo, la casilla de la Pi y "Instalar"; sin `guardian`, una etiqueta "Solo para ver" y
+  "Instalar" apagado. Al instalar: una pantalla de espera (administrador, instalando) y otra de resultado con un icono
+  grande. Sin teclado por ahora (solo ratón).
