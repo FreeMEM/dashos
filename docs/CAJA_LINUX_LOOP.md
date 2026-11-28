@@ -359,5 +359,8 @@ Prueba: `tono.exe` (un segundo de 440 Hz por `CMD_WRITE` de ahi.device) en `prue
 salida nula de prueba, graba su monitor con `parecord`, mide la grabación (`medir_tono.py`: un segundo de 440 Hz y
 sin huecos) y quita la salida al acabar. Sin servidor de sonido, se salta.
 
-Sin probar con un programa de verdad: AmigaAMP no abre su ventana en su escena (ni con la datatypes de 3.2, aunque
-antes, a mano, sí). Queda mirarlo.
+AmigaAMP no abría en su escena: escribía más allá de un nodo de listbrowser.gadget (la nuestra los daba de 32 bytes),
+rompía la memoria de detrás (el Enforcer: `ListaRota` en el `FreeVec` siguiente) y, sin memoria, se cerraba. Con
+nodos de 128 bytes abre sus ventanas (con la datatypes de 3.2; con la de 3.9, sigue el hueco de antes). Aún no carga
+el MP3 que se le pasa ("no file") y algunos botones salen con letras raras: queda mirarlo. Así que el sonido aún no
+se ha oído con un programa de verdad, solo con `tono.exe`.
