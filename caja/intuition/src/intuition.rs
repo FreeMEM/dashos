@@ -102,6 +102,9 @@ pub(crate) struct Estado {
     pub cerradas: Vec<Ventana>,
     pub hora: (u32, u32),
     pub calif: Calificadores,
+    /// Las teclas que llegaron (código del Amiga, con $80 al soltar, y calificadores), para que la caja las pase por
+    /// commodities (`tomar_sucesos`). Como mucho `MAX_SUCESOS`; lo de más se pierde.
+    pub sucesos: alloc::vec::Vec<(u16, u16)>,
     /// Ocho bytes a cero: el `IAddress` de los `RAWKEY` (las teclas anteriores, para `MapRawKey`).
     pub ceros: u32,
     pub orden: u64,

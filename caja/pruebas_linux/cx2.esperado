@@ -1,0 +1,10 @@
+errores: 0
+inactivo, ctrl alt k: nada
+ctrl alt k: mensaje tipo 32, id 7, suceso clase 1, codigo $27, calificador $18
+ctrl alt k (alt derecho): mensaje tipo 32, id 7, suceso clase 1, codigo $27, calificador $28
+k sola: nada
+ctrl alt k al soltar: nada
+ctrl alt j: nada
+ctrl alt j: la senal llego 1
+filtro apagado, ctrl alt k: nada
+broker apagado, ctrl alt k: nada

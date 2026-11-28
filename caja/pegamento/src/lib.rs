@@ -1784,6 +1784,10 @@ fn atender(c: &mut Caja) {
     }
     poner_hora(c);
     c.gr.atender(&mut c.ex);
+    // Las teclas de las ventanas, por commodities (sus teclas rápidas: la de mostrar de MUI...).
+    for (codigo, calif) in c.gr.tomar_sucesos() {
+        c.cx.tecla(&mut c.ex, codigo, calif);
+    }
     // El tope de la memoria del 68k, del ajuste de las cajas (si cambió en el centro de control, el nuevo).
     let tope = c.gr.comp.tema.ajuste.memoria_de_caja(wayland::aspecto::Caja::Amiga);
     c.ex.mem.poner_tope(tope << 20);

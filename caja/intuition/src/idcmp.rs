@@ -20,6 +20,9 @@ use crate::marco::Gadget;
 use crate::teclado;
 use crate::{CajaGrafica, Compositor, Fallo, Superficie};
 
+/// Las teclas que se guardan para commodities entre dos `tomar_sucesos`.
+const MAX_SUCESOS: usize = 64;
+
 impl<C: Compositor> CajaGrafica<C> {
     /// Manda un mensaje de clase `clase` a la ventana, si la ventana lo pidió (`IDCMPFlags`) y tiene `UserPort`.
     /// Devuelve si ha despertado a una tarea de más prioridad (la caja tiene que replanificar).
@@ -159,6 +162,11 @@ impl<C: Compositor> CajaGrafica<C> {
                 self.dibujar_pedidor(ex, w);
             }
         }
+    }
+
+    /// Las teclas que llegaron desde la última vez (código del Amiga, $80 al soltar; calificadores): para commodities.
+    pub fn tomar_sucesos(&mut self) -> alloc::vec::Vec<(u16, u16)> {
+        core::mem::take(&mut self.intui.sucesos)
     }
 
     /// Un evento del compositor para la ventana de la superficie `s`.
@@ -341,6 +349,11 @@ impl<C: Compositor> CajaGrafica<C> {
             q |= ie::NUMERICPAD;
         }
         self.intui.calif.bits = q;
+        if let Some((c, _)) = crudo
+            && self.intui.sucesos.len() < MAX_SUCESOS
+        {
+            self.intui.sucesos.push((c as u16 | if pulsada { 0 } else { 0x80 }, q));
+        }
         if pulsada {
             let ch = match caracter {
                 Some(c) if (c as u32) <= 0xFF => Some(c as u32 as u8),
