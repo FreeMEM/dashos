@@ -572,6 +572,7 @@ impl CompositorWayland {
         let mut e = Escritor::new();
         e.empezar(xdg, xdg_surface::req::ACK_CONFIGURE).uint(serie).fin();
         if primera && buf != 0 {
+            e.empezar(xdg, xdg_surface::req::SET_WINDOW_GEOMETRY).int(0).int(0).int((an * f) as i32).int((al * f) as i32).fin();
             e.empezar(sup, wl_surface::req::ATTACH).uint(buf).int(0).int(0).fin();
             e.empezar(sup, wl_surface::req::DAMAGE).int(0).int(0).int((an * f) as i32).int((al * f) as i32).fin();
             e.empezar(sup, wl_surface::req::COMMIT).fin();
@@ -976,6 +977,12 @@ impl Compositor for CompositorWayland {
             return;
         }
         if v.configurada && v.buf != 0 {
+            // La geometría de la ventana: su superficie, no sus hijas. Sin ella, un compositor como niri la calcula
+            // juntando las `wl_subsurface` de las ventanas de dentro de una pantalla propia, y una fuera de sitio la
+            // hacía enorme (y la ponía en mosaico así: crecía sin parar).
+            if v.xdg != 0 {
+                e.empezar(v.xdg, xdg_surface::req::SET_WINDOW_GEOMETRY).int(0).int(0).int((v.ancho * v.f) as i32).int((v.alto * v.f) as i32).fin();
+            }
             e.empezar(v.sup, wl_surface::req::ATTACH).uint(v.buf).int(0).int(0).fin();
             e.empezar(v.sup, wl_surface::req::DAMAGE).int(d.x0).int(d.y0).int(d.ancho() as i32).int(d.alto() as i32).fin();
             e.empezar(v.sup, wl_surface::req::COMMIT).fin();

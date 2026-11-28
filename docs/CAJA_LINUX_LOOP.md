@@ -456,3 +456,12 @@ programa. `CAJA_AMIGA_SIN_ARRANQUE=1` se lo salta.
 
 Con eso, la datatypes.library 44 de 3.9 abre (el sistema de prueba de caffeine). `prueba.sh` lo prueba con un
 `S:Caja-Startup` que llama a `eco.exe`, con y sin `CAJA_AMIGA_SIN_ARRANQUE`.
+
+### 2026-11-29: Tachyon en un escritorio de verdad (niri), y la geometría de las ventanas
+
+Pedido del usuario: Tachyon en Linux, con captura. Con el compositor de mentira, Tachyon carga aminet.net entera (el
+logo, la lista y los iconos). En niri, con la caja a 2x, la ventana de su pantalla propia ("TACHYON") crecía sin
+parar (2048x1440, 10158x2278, 10158x9314...) y se veía gris. La caja no decía la geometría de sus ventanas
+(`xdg_surface.set_window_geometry`), y niri la calculaba juntando las `wl_subsurface` de las ventanas de dentro de la
+pantalla propia: una fuera de sitio la hacía enorme. Ahora la caja la dice en cada commit (la superficie, a su
+factor): se queda en 2048x1440 y se ve Aminet.
