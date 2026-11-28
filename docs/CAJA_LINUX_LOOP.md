@@ -236,7 +236,7 @@ Huecos que quedan (de lo visto):
 
 | Hueco | Lo pide |
 |---|---|
-| La red de la caja de Linux (bsdsocket sobre zócalos de Linux) | Tachyon, Hangar |
+| ~~La red de la caja de Linux (bsdsocket sobre zócalos de Linux)~~ hecha (2026-11-28, abajo) | Tachyon, Hangar |
 | El sonido de la caja de Linux (espera a S19) | AmigaAMP, ProTracker |
 | Los sucesos de entrada por commodities (las teclas de los filtros) | MUI (su tecla de mostrar), Exchange |
 | La datatypes.library 44.47 de 3.9 no abre (su `Open` falla sin llamar a nada); la 47.3 de 3.2 sí | AmigaAMP con el sistema de 3.9 |
@@ -282,3 +282,27 @@ prueba de malware de S28) escribir `S:Startup-Sequence`. Ahora van solo en la ca
 Pendiente: el guion de entrada de `Execute` (no hay Shell), y la ROM ($F80000-$FFFFFF) que leen algunos programas
 (Directory Opus): con los chips, de dashos-2f.
 
+### 2026-11-28: la red de la caja de Linux
+
+La bsdsocket.library nativa (`caja/bsdsocket`) ya pide la red al trait `Red`, que todo lo hace por sondeo. En Linux,
+`pegamento/src/linux/red.rs` lo da con zócalos IPv4 que no esperan (las llamadas, a mano en `linux/sys.rs`, sin libc):
+
+- TCP: `connect` que no espera; `fase` mira con `ppoll` y `SO_ERROR` (y `POLLRDHUP` para saber que el otro cerró). Un
+  error de un envío o una recepción se guarda y es lo que dice `fase` después.
+- Escuchar: la biblioteca pide varios oídos por puerto y gasta uno por entrada. En Linux, un zócalo que escucha por
+  puerto, compartido por sus oídos (`SO_REUSEADDR`, en todas las direcciones); se cierra al soltar el último.
+- UDP: un zócalo atado al puerto pedido o a uno libre, con difusión. `pendiente` cuenta 24 bytes de más por datagrama,
+  como el anillo de DashOS que espera la biblioteca.
+- Nombres: `/etc/hosts`; si no, una pregunta A al primer `nameserver` IPv4 de `/etc/resolv.conf`, por UDP, cada segundo
+  hasta tres veces. `direccion_local`, la de salida hacia ese servidor (sin ruta, 127.0.0.1). `gethostname`, de `uname`.
+
+Prueba: `red2.exe` contra `pruebas_linux/servidor_red.py` (eco TCP y UDP, y un cliente para el servidor de la caja), en
+`prueba.sh` con las dos cajas. Sin oráculo: el Amiga de FS-UAE no tiene red; `red2.esperado` va escrito a mano.
+`red_prueba.exe` (de amiga-apps) baja 4 MB de un servidor local y resuelve example.com por DNS, en x86 y en ARM.
+
+Con los programas: Hangar baja su catálogo (4943 programas) y Tachyon carga páginas. aminet.net daba entonces "502 Bad
+Gateway" (también a curl) y example.com, desde esta red, contesta sin cabeceras (curl: "Received HTTP/0.9"); Tachyon lo
+dice bien. Con una página servida en local, la pinta.
+
+Queda: IPv6 (la biblioteca es de IPv4), la pregunta por TCP si la respuesta viene truncada, y los dominios de `search`
+de `resolv.conf`.

@@ -47,6 +47,16 @@ prueba() {   # cómo lanzar la caja
         else echo "  MAL  $p.exe (código $r): no es como el oráculo"; printf '%s\n' "$s" | diff "$AQUI/$p.esperado" - | sed 's/^/      /'
             fallos=$((fallos + 1)); fi
     done
+    # La red (bsdsocket sobre zócalos de Linux), contra servidor_red.py en 127.0.0.1: sin oráculo (el Amiga de FS-UAE
+    # no tiene red); red2.esperado, escrito a mano. P, un puerto libre (P+1 escucha la caja, P+2 nadie).
+    P=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+    python3 "$AQUI/servidor_red.py" "$P" > "$t/servidor_red.txt" 2>&1 & srv=$!
+    i=0; while [ $i -lt 50 ] && ! grep -q listo "$t/servidor_red.txt" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+    s=$(cd "$t" && CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/../pruebas68k/red2.exe" "$P" 2>&1 | sed "s/:$P\$/:P/"); r=$?
+    kill $srv 2>/dev/null; wait $srv 2>/dev/null
+    if [ "$s" = "$(cat "$AQUI/red2.esperado")" ]; then echo "  BIEN red2.exe: TCP, UDP, escuchar y aceptar"
+    else echo "  MAL  red2.exe: no es lo esperado"; printf '%s\n' "$s" | diff "$AQUI/red2.esperado" - | sed 's/^/      /'
+        fallos=$((fallos + 1)); fi
     # Con la guardia y sin terminal a quien preguntar: borrar un icono que ya estaba se niega.
     s=$(cd "$t" && CAJA_AMIGA_SYS="$t/sys" setsid "$@" "$AQUI/../pruebas68k/icono.exe" < /dev/null 2>&1); r=$?
     comprueba "icono.exe con la guardia y sin terminal: no borra el icono" 0 "$s" $r "DeleteDiskObject: 0"
