@@ -243,8 +243,8 @@ Huecos que quedan (de lo visto):
 | Las secuencias de escape de MUI en los textos salen como cuadrados | MUI-Demo |
 | ExtendFont, StartNotify, screennotify.library | diskfont de 3.9, AmigaAMP, MUI |
 | ~~El guion de entrada de `Execute`~~ hecho (2026-11-28, abajo); faltan las redirecciones y las órdenes internas del Shell | Execute |
-| ~~Los comentarios (Filenote)~~ hechos (2026-11-28, abajo); MakeLink, que dos aún no tiene | MakeLink, Filenote |
-| `DoPkt`, workbench.library de disco | Owner, xadList |
+| ~~Los comentarios (Filenote)~~ y ~~MakeLink~~ (los duros), hechos (2026-11-28, abajo) | MakeLink, Filenote |
+| ~~`DoPkt`~~ (las acciones más usadas, hecho 2026-11-28, abajo); workbench.library de disco | Owner, xadList |
 | ~~Los ficheros de Linux sin `x` salen sin la "e"~~ hecho (2026-11-28, abajo) | Which |
 
 Las escenas de amiga-apps en la caja de Linux (`pruebas_linux/escenas.sh`, con `CAJA_AMIGAOS` el AmigaOS del usuario con
@@ -364,3 +364,41 @@ rompía la memoria de detrás (el Enforcer: `ListaRota` en el `FreeVec` siguient
 nodos de 128 bytes abre sus ventanas (con la datatypes de 3.2; con la de 3.9, sigue el hueco de antes). Aún no carga
 el MP3 que se le pasa ("no file") y algunos botones salen con letras raras: queda mirarlo. Así que el sonido aún no
 se ha oído con un programa de verdad, solo con `tono.exe`.
+
+### 2026-11-28: AmigaAMP, más cerca; la traza de dos con nombres
+
+- `CAJA_AMIGA_TRAZA=1` enseña ahora, entre comillas, el nombre que llevan en D1 las funciones de dos que lo llevan
+  (Open, Lock, LoadSeg, MatchFirst, GetVar...): `dos Open($268c68, $3ed, ...) = $b7963 "AmigaOS:Apps/Mods/acorde.mp3"`.
+- `ENVARC:` (en un Amiga, `SYS:Prefs/Env-Archive`), en `Caja:EnvArc`, junto a `T:` y `ENV:` (solo en Linux): sin él, el `StartNotify`
+  de AmigaAMP sobre sus preferencias fallaba.
+- AmigaAMP abre sus ventanas, lee el MP3 y lo pone en su lista ("acorde --:--"), pero no se pone a tocar solo y el
+  compositor de mentira solo hacía clics en la primera ventana (aquí, una tira sin título). Ahora `clic:X,Y@N` hace
+  clic en la ventana N, y `escenas.sh` acepta `ESCENAS_ACCIONES`. Un clic en el segundo botón de la ventana principal
+  llega, pero no se pone a tocar (los botones salen con letras raras y no sé cuál es reproducir). Queda mirarlo.
+
+### 2026-11-28: MakeLink
+
+`MakeLink(name, dest, soft)`: los enlaces duros. Lo que dice el oráculo en `RAM:` de 3.1 (`pruebas68k/enlace.c`): el
+duro se hace, se lee por él y sigue tras borrar el original; Examine por un cerrojo lo da como fichero (-3). El blando
+no está hecho (ERROR_NOT_IMPLEMENTED), y sobre un nombre que ya está, ERROR_OBJECT_EXISTS. La caja hace lo mismo: el
+trait de ficheros tiene `enlazar` (de serie, no se puede), y en Linux es un enlace duro de verdad (`linkat` por
+`/proc/self/fd`, que no pide privilegios). La guardia lo trata como crear (en el cajón) y como cambiar (el objeto): un
+enlace a algo protegido dejaría escribirlo con otro nombre.
+
+Lo que no puede salir igual, y la prueba no mira: ExNext da en el Amiga el enlace como tipo -4 y el original como -3,
+y en Linux los dos nombres son el mismo fichero; y `RAM:` deja hacer un enlace de un cajón (aun dentro de sí mismo),
+y Linux no.
+
+De paso: `red2.exe` falló una vez en `prueba.sh`. Elegía un puerto libre P y daba por libres P+1 y P+2; si otro
+programa tenía P+2 abierto, "un puerto cerrado" no lo estaba. Ahora busca un P con los tres libres.
+
+### 2026-11-28: DoPkt y DeviceProc
+
+`DoPkt(port, action, ...)` al puerto de un volumen (el de mentira de su `DosList`, que da DeviceProc). Como en la caja
+no hay procesos que lleven los volúmenes, dos atiende las acciones más usadas con lo que ya tiene
+(`dos/src/paquetes.rs`): IS_FILESYSTEM, FLUSH, CURRENT_VOLUME, LOCATE_OBJECT, FREE_LOCK, COPY_DIR, PARENT,
+EXAMINE_OBJECT, EXAMINE_NEXT, DELETE_OBJECT, CREATE_DIR, SET_COMMENT y SET_PROTECT. D0 es el res1 y IoErr el res2; lo
+demás da ERROR_ACTION_NOT_KNOWN, como un manejador que no lo entiende. Las acciones con nombre lo buscan desde el
+cerrojo que dan. Por paquete, EXAMINE deja el nombre y el comentario de la FileInfoBlock en BSTR, como el manejador
+(es Examine de dos quien los pasa a C): lo dice el oráculo. Y `DeviceProc`, la vieja, que no estaba: el puerto, y con
+una asignación su cerrojo en IoErr. Oráculo: `pruebas68k/paquete.c`, en `RAM:`.

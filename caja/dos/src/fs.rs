@@ -182,4 +182,8 @@ pub trait SistemaArchivos {
     /// La raíz `raiz` es de un volumen de solo lectura (`Dos::montar`): lo que cambia el disco desde ella no se manda
     /// (la guardia, `guardia.rs`). El servicio ya lo sabe por sus raíces; por defecto, nada.
     fn marcar_solo_lectura(&mut self, _raiz: Asa) {}
+    /// Un enlace duro: `nombre` en el cajón `padre` lleva al mismo objeto que `obj` (MakeLink). De serie, no se puede.
+    fn enlazar(&mut self, _obj: Asa, _padre: Asa, _nombre: &str) -> Result<(), ErrorFs> {
+        Err(ErrorFs::NoSoportado)
+    }
 }

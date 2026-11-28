@@ -1,0 +1,11 @@
+MakeLink duro: 1, IoErr 0
+MakeLink blando: 0, IoErr 236
+MakeLink duro sobre uno que ya esta: 0, IoErr 203
+RAM:enlaces/original: tipo -3, largo 11
+RAM:enlaces/duro: tipo -3, largo 11
+RAM:enlaces/blando: Lock 0, IoErr 205
+RAM:enlaces/duro se lee: 11 bytes [hola enlace]
+RAM:enlaces/blando se lee: 0 bytes []
+borrar el original: 1
+RAM:enlaces/duro se lee: 11 bytes [hola enlace]
+RAM:enlaces/blando: Lock 0, IoErr 205
