@@ -403,6 +403,21 @@ impl<F: SistemaArchivos> SistemaArchivos for Guardia<F> {
         self.dentro.comentario(asa)
     }
 
+    /// Un enlace duro: como crear (en `padre`) y como cambiar (`obj`). Un enlace a algo protegido dejaría escribirlo con
+    /// otro nombre, y la guardia mira los nombres: se pregunta como si se cambiara.
+    fn enlazar(&mut self, obj: Asa, padre: Asa, nombre: &str) -> Result<(), ErrorFs> {
+        self.escribible(padre, "enlazar", nombre)?;
+        let n = self.nombre_de(obj);
+        let c = self.cambiable(obj, "enlazar")?;
+        if c != Clase::Normal && !self.dejar(c, &n) {
+            return Err(self.negar("enlazar", &n, c.nombre(), ErrorFs::Protegido));
+        }
+        if clase_por_nombre(nombre) == Clase::Arranque && !self.dejar(Clase::Arranque, nombre) {
+            return Err(self.negar("enlazar", nombre, Clase::Arranque.nombre(), ErrorFs::Protegido));
+        }
+        self.dentro.enlazar(obj, padre, nombre)
+    }
+
     fn comentar(&mut self, asa: Asa, comentario: &str) -> Result<(), ErrorFs> {
         let n = self.nombre_de(asa);
         self.escribible(asa, "comentar", &n)?;

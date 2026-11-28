@@ -19,6 +19,7 @@ mod nr {
     pub const OPENAT: usize = 257;
     pub const MKDIRAT: usize = 258;
     pub const UNLINKAT: usize = 263;
+    pub const LINKAT: usize = 265;
     pub const UTIMENSAT: usize = 280;
     pub const RENAMEAT2: usize = 316;
     pub const STATX: usize = 332;
@@ -55,6 +56,7 @@ mod nr {
     pub const FCNTL: usize = 25;
     pub const MKDIRAT: usize = 34;
     pub const UNLINKAT: usize = 35;
+    pub const LINKAT: usize = 37;
     pub const FSTATFS: usize = 44;
     pub const FTRUNCATE: usize = 46;
     pub const FCHMOD: usize = 52;
@@ -214,6 +216,14 @@ pub fn mkdirat(dir: i32, c: &Camino, modo: u32) -> Result<usize, isize> {
 
 pub fn unlinkat(dir: i32, c: &Camino, flags: u32) -> Result<usize, isize> {
     res(sys6(nr::UNLINKAT, dir as usize, c.p(), flags as usize, 0, 0, 0))
+}
+
+/// Un enlace duro de lo abierto en `fd` (por `/proc/self/fd`, que no pide privilegios como `AT_EMPTY_PATH`) con el nombre
+/// `c` en el cajón `dir`.
+pub fn enlazar(fd: i32, dir: i32, c: &Camino) -> Result<usize, isize> {
+    const AT_SYMLINK_FOLLOW: usize = 0x400;
+    let origen = Camino::de(&alloc::format!("/proc/self/fd/{}", fd)).ok_or(EINVAL)?;
+    res(sys6(nr::LINKAT, AT_FDCWD as usize, origen.p(), dir as usize, c.p(), AT_SYMLINK_FOLLOW, 0))
 }
 
 pub fn renameat2(dir: i32, viejo: &Camino, dir_nuevo: i32, nuevo: &Camino, flags: u32) -> Result<usize, isize> {

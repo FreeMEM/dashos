@@ -148,6 +148,11 @@ impl<F: SistemaArchivos> Dos<F> {
                 self.unload_seg(c, d[1])?;
                 d0(DOSTRUE)
             }
+            MAKE_LINK => {
+                let nombre = Self::cadena(c, d[1])?;
+                self.make_link(c, &nombre, d[2], d[3] != 0)?;
+                d0(DOSTRUE)
+            }
             SET_COMMENT => {
                 let nombre = Self::cadena(c, d[1])?;
                 let cm = Self::cadena(c, d[2])?;

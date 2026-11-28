@@ -41,7 +41,7 @@ prueba() {   # cómo lanzar la caja
     mkdir -p "$t/sys/Libs" && cp "$AQUI/../pruebas68k/manual.library" "$t/sys/Libs/"
     # sistema.exe y guion.exe lanzan eco.exe del cajón de la prueba.
     cp "$AQUI/../pruebas68k/eco.exe" "$t/"
-    for p in dosasl patron formato supervisor icono dos2 imagen ramlib2 dos3 cx fuente2 notify escala sistema clase guion notas; do
+    for p in dosasl patron formato supervisor icono dos2 imagen ramlib2 dos3 cx fuente2 notify escala sistema clase guion notas enlace; do
         s=$(cd "$t" && CAJA_AMIGA_PROTEGER=no CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/../pruebas68k/$p.exe" 2>&1); r=$?
         if [ $r = 0 ] && [ "$s" = "$(cat "$AQUI/$p.esperado")" ]; then echo "  BIEN $p.exe: como el oráculo"
         else echo "  MAL  $p.exe (código $r): no es como el oráculo"; printf '%s\n' "$s" | diff "$AQUI/$p.esperado" - | sed 's/^/      /'
@@ -49,7 +49,23 @@ prueba() {   # cómo lanzar la caja
     done
     # La red (bsdsocket sobre zócalos de Linux), contra servidor_red.py en 127.0.0.1: sin oráculo (el Amiga de FS-UAE
     # no tiene red); red2.esperado, escrito a mano. P, un puerto libre (P+1 escucha la caja, P+2 nadie).
-    P=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+    # (Con P, P+1 y P+2 libres a la vez: si otro programa tenía P+2 abierto, "un puerto cerrado" ya no lo estaba.)
+    P=$(python3 -c '
+import socket, random
+for _ in range(200):
+    p = random.randint(20000, 60000)
+    try:
+        ss = [socket.socket() for _ in range(3)]
+        for k, x in enumerate(ss):
+            x.bind(("127.0.0.1", p + k))
+        print(p)
+        break
+    except OSError:
+        pass
+    finally:
+        for x in ss:
+            x.close()
+')
     python3 "$AQUI/servidor_red.py" "$P" > "$t/servidor_red.txt" 2>&1 & srv=$!
     i=0; while [ $i -lt 50 ] && ! grep -q listo "$t/servidor_red.txt" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
     s=$(cd "$t" && CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/../pruebas68k/red2.exe" "$P" 2>&1 | sed "s/:$P\$/:P/"); r=$?

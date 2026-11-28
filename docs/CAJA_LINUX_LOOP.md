@@ -243,7 +243,7 @@ Huecos que quedan (de lo visto):
 | Las secuencias de escape de MUI en los textos salen como cuadrados | MUI-Demo |
 | ExtendFont, StartNotify, screennotify.library | diskfont de 3.9, AmigaAMP, MUI |
 | ~~El guion de entrada de `Execute`~~ hecho (2026-11-28, abajo); faltan las redirecciones y las órdenes internas del Shell | Execute |
-| ~~Los comentarios (Filenote)~~ hechos (2026-11-28, abajo); MakeLink, que dos aún no tiene | MakeLink, Filenote |
+| ~~Los comentarios (Filenote)~~ y ~~MakeLink~~ (los duros), hechos (2026-11-28, abajo) | MakeLink, Filenote |
 | `DoPkt`, workbench.library de disco | Owner, xadList |
 | ~~Los ficheros de Linux sin `x` salen sin la "e"~~ hecho (2026-11-28, abajo) | Which |
 
@@ -375,3 +375,19 @@ se ha oído con un programa de verdad, solo con `tono.exe`.
   compositor de mentira solo hacía clics en la primera ventana (aquí, una tira sin título). Ahora `clic:X,Y@N` hace
   clic en la ventana N, y `escenas.sh` acepta `ESCENAS_ACCIONES`. Un clic en el segundo botón de la ventana principal
   llega, pero no se pone a tocar (los botones salen con letras raras y no sé cuál es reproducir). Queda mirarlo.
+
+### 2026-11-28: MakeLink
+
+`MakeLink(name, dest, soft)`: los enlaces duros. Lo que dice el oráculo en `RAM:` de 3.1 (`pruebas68k/enlace.c`): el
+duro se hace, se lee por él y sigue tras borrar el original; Examine por un cerrojo lo da como fichero (-3). El blando
+no está hecho (ERROR_NOT_IMPLEMENTED), y sobre un nombre que ya está, ERROR_OBJECT_EXISTS. La caja hace lo mismo: el
+trait de ficheros tiene `enlazar` (de serie, no se puede), y en Linux es un enlace duro de verdad (`linkat` por
+`/proc/self/fd`, que no pide privilegios). La guardia lo trata como crear (en el cajón) y como cambiar (el objeto): un
+enlace a algo protegido dejaría escribirlo con otro nombre.
+
+Lo que no puede salir igual, y la prueba no mira: ExNext da en el Amiga el enlace como tipo -4 y el original como -3,
+y en Linux los dos nombres son el mismo fichero; y `RAM:` deja hacer un enlace de un cajón (aun dentro de sí mismo),
+y Linux no.
+
+De paso: `red2.exe` falló una vez en `prueba.sh`. Elegía un puerto libre P y daba por libres P+1 y P+2; si otro
+programa tenía P+2 abierto, "un puerto cerrado" no lo estaba. Ahora busca un P con los tres libres.

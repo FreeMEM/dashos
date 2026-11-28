@@ -332,6 +332,11 @@ impl SistemaArchivos for FsLinux {
         Ok(InfoVolumen { tamano: total.saturating_mul(bloque), libre: libres.saturating_mul(bloque), bloque: bloque as u32 })
     }
 
+    fn enlazar(&mut self, obj: Asa, padre: Asa, nombre: &str) -> Result<(), ErrorFs> {
+        let (fo, fp) = (self.fd(obj)?, self.fd(padre)?);
+        sys::enlazar(fo, fp, &camino(nombre)?).map(|_| ()).map_err(error)
+    }
+
     fn comentario(&mut self, asa: Asa) -> Result<String, ErrorFs> {
         let fd = self.fd(asa)?;
         let mut b = [0u8; MAX_COMENTARIO];
