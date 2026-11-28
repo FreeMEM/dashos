@@ -53,6 +53,10 @@ usuario: kit-c FORCE
 	@# H4: la caja Amiga (caja/), con el JIT de Emu68: solo si está el clon de third_party/Emu68 (toolchains/LEEME.md).
 	if [ -d ../third_party/Emu68/src ]; then $(MAKE) -C ../caja && $(MAKE) -C ../caja ORDEN=le; else echo "Sin third_party/Emu68: la caja Amiga no se compila"; fi
 
+# Dash compila en su propia carpeta (`$(DASH_DIR)/build/dashos/`), la misma para todos los worktrees de DashOS: dos
+# compilaciones a la vez se pisaban (`libkit_c.part` desaparecía) y una imagen salía sin `dash-ventana` (la prueba
+# faltaba: "[dash-ventana] idioma del catálogo"). Con este cerrojo van de una en una.
+DASH_CERROJO ?= $(or $(XDG_RUNTIME_DIR),/tmp)/dashos-dash.lock
 # Las ventanas de los programas de Dash (kit-c/): ../build/libkit_c.a, el kit con ABI de C que enlaza `./dash --dashos`
 # cuando el programa usa mui_* (docs/bitacoras/dash-ventanas.md). Con el memcpy de la biblioteca dashos débil: manda el
 # del runtime de Dash. Y su prueba, un programa de Dash con ventana (kit-c/pruebas/ventana.dash, en la imagen como
@@ -64,7 +68,7 @@ kit-c: FORCE
 	mkdir -p ../build
 	llvm-objcopy --weaken-symbol=memcpy ../kit-c/target/aarch64-unknown-none/release/libkit_c.a $(KIT_C)
 	rm -f ../build/dash-ventana ../build/DashVentana.catalog
-	if [ -x $(DASH_DIR)/dash ]; then DASHOS_DIR=$(abspath ..) $(DASH_DIR)/dash --dashos ../kit-c/pruebas/ventana.dash -o ../build/dash-ventana && python3 $(DASH_DIR)/tools/catalogo.py catalog ../kit-c/pruebas/ventana_es.ct --utf8 -o ../build/DashVentana.catalog || { echo "El Dash de $(DASH_DIR) no compila la prueba de kit-c: la imagen va sin ella"; rm -f ../build/dash-ventana; }; else echo "Sin Dash en $(DASH_DIR): la prueba de kit-c no se compila"; fi
+	if [ -x $(DASH_DIR)/dash ]; then DASHOS_DIR=$(abspath ..) flock $(DASH_CERROJO) $(DASH_DIR)/dash --dashos ../kit-c/pruebas/ventana.dash -o ../build/dash-ventana && python3 $(DASH_DIR)/tools/catalogo.py catalog ../kit-c/pruebas/ventana_es.ct --utf8 -o ../build/DashVentana.catalog || { echo "El Dash de $(DASH_DIR) no compila la prueba de kit-c: la imagen va sin ella"; rm -f ../build/dash-ventana; }; else echo "Sin Dash en $(DASH_DIR): la prueba de kit-c no se compila"; fi
 
 $(PRUEBAS): usuario FORCE
 	cargo build $(CARGO_PERFIL) --features pruebas
