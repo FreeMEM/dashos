@@ -80,4 +80,22 @@ espera a otra vuelta. Lo usan `guarda`, el selector del hostil y el de `dash-ven
 
 ### Pasadas
 
-(se completa abajo)
+La sesión geosian-46 se cerró sin probarlo (el traspaso del 18/11). Lo sigue la rama `guion-esperas` (abajo).
+
+## 2026-11-28: rama `guion-esperas` (sesión amiga-en-linux, encargo de jefe-dash)
+
+El trabajo de arriba se guardó tal cual en su rama (`guion-firme`, ac944e07) y se trajo a `guion-esperas`, desde
+`origin/main` (0d088e6d), con cherry-pick. Los intermitentes que había: el selector ("el usuario guarda C/informe.txt",
+lo de `selector_aqui`), el explorador, y "[ram] Ana: avisos hostiles".
+
+- **"[ram] Ana: avisos hostiles" no era del guion.** Con lo de arriba falló en 4 de 4 vueltas; con `main`, a la vez y
+  con la misma carga, 0 de 2. Los avisos llegaban con 3 cambios en vez de 2. El servicio de archivos, en
+  `RAM_ESCRIBIR` (un ajuste que `sesiones` escribe en `ENV:`), apuntaba un cambio en todas las vigilancias del `RAM:`
+  de la sesión (`todo_cambio`). Si el fondo escribía su `ENV:Escritorio/fondo` mientras `ram` vigilaba
+  `ENV:Sys/teclado`, a esas 63 les llegaba uno de más. Con lo de arriba, los tiempos cambian y se cruzan casi siempre.
+  Ahora avisa solo del fichero escrito, de su cajón y, si se creó algún cajón, del que ya estaba (`ram_escribir`
+  devuelve los nodos), como cualquier escritura. Con eso, 4 de 4 vueltas (BE y LE) enteras bien.
+- **El explorador**: el fallo visto fue "busca aaaa..." y luego faltaba "por Tamano". Mientras sus pasos corren no se
+  manda la "a" de fondo (el bucle hace `continue`). Pero si un paso no ve lo suyo en 20 s se rinde con la ventana
+  abierta, y la "a" de fondo, que vuelve entonces, le llega a ella. Con la máquina cargada, 20 s no bastaban. Ahora
+  45 s (`ESPERA_EX`); solo cuesta cuando va lento.

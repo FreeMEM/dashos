@@ -271,6 +271,10 @@ pos_dock = (0, 0)
 wb = 0
 wb_ventana = {}
 ex = 0
+# guion-esperas: lo que espera cada paso del explorador a lo suyo antes de rendirse. Eran 20 s, y con la máquina cargada
+# no bastaban: el paso se rendía con la ventana abierta, y la "a" de fondo de cada vuelta, que vuelve entonces, le
+# llegaba a ella ("busca aaaa..."): faltaban sus líneas de ahí en adelante ("por Tamano"). Solo cuesta cuando va lento.
+ESPERA_EX = 45
 ex_mov = {}
 bloqueo_capturado = False
 cambio = 0
@@ -1787,7 +1791,7 @@ while time.time() - inicio < total:
         # CAPTURA_EXPLORADOR=prefijo: prefijo.ppm (Fondos con miniaturas), .lista, .info, .copia y .dos.
         if ex == 0 and barra == 11 and not bloqueado_ahora and "[workbench] icono de Home en (" in texto and "[compositor] capa de workbench en (" in texto and "[explorador] listo" in texto:
             ex = 1
-            reintento = time.time() + 20
+            reintento = time.time() + ESPERA_EX
         if 1 <= ex < 90:
             import re
             captura_ex = os.environ.get("CAPTURA_EXPLORADOR")
@@ -2185,7 +2189,7 @@ while time.time() - inicio < total:
                 ex = 99
                 continue
             ex += 1
-            reintento = time.time() + 20
+            reintento = time.time() + ESPERA_EX
             continue
         # Si el selector ya se rindió (un minuto sin elegir: con el PC cargado, la sesión siguió bloqueada todo ese rato),
         # el guion no le espera más: si no, sus pasos hacían `continue` para siempre y no llegaba ni a Super+L. Sus líneas
