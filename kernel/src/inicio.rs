@@ -83,9 +83,18 @@ const NVME_PI5: &[(&str, u32)] = &[("dma-nvme", PERMISO_DMA), ("nvme", REGISTROS
 
 /// El modo de `nvme` en la llave "nvme-solo-leer" (su primer byte; `docs/referencia/servicios.md`): 1, el diagnóstico de
 /// `make pi5-nvme` (al acabar de leer, aviso de apagado al disco y quieto, sin servir); 0, sirve el disco (en vivo, al
-/// instalador), sin escribir.
+/// instalador), sin escribir; 2, DashOS instalado (`instalado`): escriben `archivos` y el comprobador en la partición de
+/// DashOS, y nadie más tiene tramo.
 #[cfg(feature = "nvme")]
-const NVME_MODO: u8 = if cfg!(any(feature = "escritorio", feature = "usb")) { 0 } else { 1 };
+const NVME_MODO: u8 = if cfg!(feature = "instalado") {
+    2
+} else if cfg!(any(feature = "escritorio", feature = "usb")) {
+    0
+} else {
+    1
+};
+#[cfg(all(feature = "instalado", feature = "vivo"))]
+compile_error!("`instalado` y `vivo` no van juntas: una es DashOS en el disco, la otra en memoria desde el pendrive");
 
 /// El USB de la Pi 5 (opción `usb` sin `escritorio`, `make pi5-usb`): la consola y los dos xHCI del RP1, sin
 /// compositor: cada tecla y cada movimiento del ratón salen en el registro (y en el panel). Sus llaves: 1, el permiso
@@ -132,6 +141,10 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // Y la ventana "Instalar DashOS", sin "sesiones" (aquí no hay `guardian`): enseña los discos y los planes, sin instalar.
     #[cfg(feature = "vivo")]
     ("instalar", programa!("instalar"), &[("vivo-original", DATOS)], &["ventanas", "instalador"]),
+    // Con `instalado` (DashOS instalado en la Pi 5): `archivos` sobre la partición de DashOS del NVMe, por su canal
+    // "disco" (`nvme` en modo 2 solo le deja su tramo, y solo él y el comprobador escriben).
+    #[cfg(feature = "instalado")]
+    ("archivos", programa!("archivos"), &[], &["disco", "archivos"]),
 ];
 
 /// Los servicios que lanza `inicio`, en orden, con los aparatos (por nombre y tipo) y los canales (por nombre) que le

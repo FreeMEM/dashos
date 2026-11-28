@@ -454,6 +454,21 @@ Lo que haría falta, casi todo ya hecho en `virt`:
 - ARRANQUE.PI con ese kernel en lugar del de `pi5-escritorio`, y `dtparam=pciex1` en su `config.txt` por si el Linux
   está en la tarjeta y DashOS en el NVMe (si arranca del NVMe, el firmware ya lo enciende).
 
-**Pregunta para el usuario:** si se hace ya (con la prueba en QEMU, sin la Pi) o si se espera a ver en la Pi 5 que el
-NVMe se lee bien (la tarjeta de diagnóstico, `kernel=dashos-nvme.img`) y que el instalador solo de ver enseña bien
-su disco.
+**Hecho el mismo día** (sin esperar al usuario: ese kernel solo corre tras una instalación, y en la Pi 5 instalar sigue
+imposible, porque en vivo el NVMe es de solo lectura; quitar eso sí es decisión suya):
+
+- La opción `instalado` (`escritorio`, `nvme`; no va con `vivo`): `archivos` en la lista del escritorio, sobre el canal
+  "disco" de `nvme`. `make -C kernel pi5-instalado` (target/dashos-instalado.img) es el kernel de ARRANQUE.PI
+  (`pendrive-pi5 --instalado`), y su `config.txt` lleva `dtparam=pciex1`.
+- `nvme`, modo 2 de "nvme-solo-leer": no es de solo lectura, pero solo `archivos` y el comprobador tienen tramo (la
+  partición de DashOS); la prueba en bruto, la caja Linux y el instalador, ninguno. No salen los pasos del diagnóstico.
+- Prueba: `make -C kernel arranque-virt-instalado`, el kernel gemelo de `virt` con una copia del disco que deja
+  `prueba-instalar-arm` (escenario bueno). `archivos` abre el DashFS de la partición 4 (5 GB) y lo de Linux (sector 0,
+  p1 y p2 enteras) queda igual byte a byte. Captura: capturas-agente/pi5-instalado-virt.png (el escritorio mínimo de
+  la Pi 5).
+- Al arrancar, `archivos` repara "1 problema": es el daño puesto a propósito en el disco de pruebas (A10, los enlaces de
+  LEEME.txt, `tools/disco_archivos.py`), no del instalador. El sistema de los pendrives (de x86 y de la Pi 5) es ese
+  disco de pruebas, con sus cuentas de prueba (Ana, Carla) y ese daño: para repartirlo haría falta un disco de serie
+  limpio. **Pendiente** (afecta también a x86).
+- **No probado:** en la Pi 5 de verdad, nada; tampoco que el escritorio mínimo de la Pi 5 use algo de `archivos` (no
+  tiene sesiones, ni barra, ni explorador).

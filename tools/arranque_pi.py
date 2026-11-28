@@ -4,7 +4,7 @@ Raspberry Pi 5, para el instalador (`Entorno::arranque_pi`, el trozo 112 de la z
 
     tools/arranque_pi.py SALIDA KERNEL [--arboles] [--falso]
 
-- KERNEL va como kernel_2712.img (el DashOS que arranca desde el disco).
+- KERNEL va como kernel_2712.img (el DashOS que arranca desde el disco: `make -C kernel pi5-instalado`).
 - config.txt: el de DashOS en la Pi 5 (como el de `preparar_pi5.py`, sin las otras imágenes de diagnóstico).
 - --arboles: los árboles oficiales de la Pi 5 (bcm2712-rpi-5-b.dtb y bcm2712d0-rpi-5-b.dtb), de la caché de
   `preparar_pi5.py` (se bajan si faltan).
@@ -31,6 +31,9 @@ enable_uart=1
 uart_2ndstage=1
 disable_fw_kms_setup=1
 hdmi_force_hotplug=1
+# El conector PCIe externo (el SSD NVMe), encendido arranque de donde arranque (si arranca del NVMe, ya lo está):
+# DashOS instalado abre su sistema desde la partición de DashOS de ese disco.
+dtparam=pciex1
 [all]
 """
 

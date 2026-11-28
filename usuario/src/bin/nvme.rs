@@ -19,7 +19,9 @@
 //! de llegar al disco, y `enviar` no deja salir ninguna otra orden aunque algo se equivoque más arriba. Escribe además los
 //! pasos 10 a 13 del diagnóstico ("[nvme] paso N", que el panel del kernel pone en su línea). El primer byte de esa
 //! llave es el modo: 1, el diagnóstico (`make pi5-nvme`): al acabar de leer, aviso de apagado al disco y se queda quieto;
-//! 0, sirve el disco (en vivo, al instalador).
+//! 0, sirve el disco (en vivo, al instalador); 2, DashOS instalado (opción `instalado`): sirve y deja escribir, pero
+//! solo a `archivos` y al comprobador, cada uno en su tramo (la partición de DashOS): nadie más tiene tramo, ni el
+//! disco entero ni la prueba en bruto, así que el resto del disco (el Linux de al lado) ni se nombra.
 
 #![no_std]
 #![no_main]
@@ -370,12 +372,18 @@ fn principal() -> u64 {
         None => (None, 3),
     };
     let mut diagnostico = false;
+    let mut instalado = false;
     if let Some(k) = tabla.buscar("nvme-solo-leer") {
-        SOLO_LECTURA.store(true, core::sync::atomic::Ordering::Relaxed);
-        if dashos::memoria_proyectar(k, VA_MODO, false) == 0 {
-            diagnostico = unsafe { core::ptr::read_volatile(VA_MODO as *const u8) } == 1;
+        // Sin poder leer el modo, solo lectura.
+        let modo = if dashos::memoria_proyectar(k, VA_MODO, false) == 0 { unsafe { core::ptr::read_volatile(VA_MODO as *const u8) } } else { 0 };
+        diagnostico = modo == 1;
+        instalado = modo == 2;
+        if instalado {
+            println!("  [nvme] DashOS instalado: escriben solo archivos y el comprobador, en la partición de DashOS");
+        } else {
+            SOLO_LECTURA.store(true, core::sync::atomic::Ordering::Relaxed);
+            println!("  [nvme] solo lectura{}", if diagnostico { " (diagnóstico: al acabar, aviso de apagado)" } else { "" });
         }
-        println!("  [nvme] solo lectura{}", if diagnostico { " (diagnóstico: al acabar, aviso de apagado)" } else { "" });
     }
     if dashos::registros_proyectar(2, VA) != 0 {
         println!("  [nvme] sin registros");
@@ -520,7 +528,11 @@ fn principal() -> u64 {
                 println!("  [nvme] la caja Linux: sectores {} a {} ({} MB)", a, b - 1, (b - a) * tam_sector as u64 >> 20);
             }
             let disco = (t.clase != Clase::Gpt).then_some((0, mb.min(t.primera).min(sectores)));
-            [disco, t.dashos, t.dashos, t.linux, Some((0, sectores))]
+            if instalado {
+                [None, t.dashos, t.dashos, None, None]
+            } else {
+                [disco, t.dashos, t.dashos, t.linux, Some((0, sectores))]
+            }
         }
         Err(e) => {
             // Una tabla que no cuadra: no se adivina dónde está nada (ni siquiera la prueba en bruto, que escribe).

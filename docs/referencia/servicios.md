@@ -264,7 +264,9 @@ el kernel en las imágenes con la opción `nvme`: `make pi5-nvme`, `pi5-vivo` y 
 vaciar (5) y descartar (6) dan -6 (sin permiso) a todos, también en el anillo, sin llegar al disco. Por debajo, el
 servicio no deja salir hacia el NVMe más órdenes que Identify, Get Log Page y crear colas (administración) y Read (E/S).
 El primer byte de la llave es el modo: 1 (`make pi5-nvme`, el diagnóstico) lee, avisa de apagado al disco (`CC.SHN`)
-y se queda quieto, sin servir; 0 sirve el disco (en vivo, al instalador) sin escribir. En las imágenes de la Pi 5,
+y se queda quieto, sin servir; 0 sirve el disco (en vivo, al instalador) sin escribir; 2 (DashOS instalado, opción
+`instalado`) no es de solo lectura: sirve y escriben `archivos` y el comprobador, cada uno en su tramo (la partición de
+DashOS); ningún otro programa tiene tramo, ni el disco entero, y no salen los pasos del diagnóstico. En las imágenes de la Pi 5,
 `nvme` pide esta llave como obligatoria: sin ella no se lanza. Escribe además los pasos 10 a 13 del diagnóstico de la
 especificación (§9.2) como "[nvme] paso N BIEN|MAL: ...", que el panel del kernel pone en su línea: Identify (modelo,
 serie, firmware), el espacio de nombres 1, los sectores 0 y 1 (firma, firma del disco, las cuatro entradas del MBR o la

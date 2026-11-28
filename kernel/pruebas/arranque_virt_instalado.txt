@@ -1,0 +1,8 @@
+# S32 en ARM (docs/bitacoras/pi5-instalador.md): `make -C kernel arranque-virt-instalado`. DashOS instalado en la Pi 5,
+# en QEMU virt: el escritorio con `archivos` sobre la partición de DashOS del disco que dejó `prueba-instalar-arm`
+# (Raspberry Pi OS encogido al lado). `nvme` en modo 2: solo `archivos` y el comprobador tienen tramo y escriben.
+DashOS en marcha con 4 núcleos.
+~[nvme] DashOS instalado: escriben solo archivos y el comprobador
+~[nvme] particiones: MBR; DashOS, sectores
+~│   [archivos] RedoxFS abierto:
+~[inicio] todo lanzado; se queda vigilando los servicios

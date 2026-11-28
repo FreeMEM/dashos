@@ -761,9 +761,33 @@ pi5-vivo: usuario FORCE
 	$(OBJCOPY) -O binary $(ELF) $(PI5_VIVO)
 	@ls -l $(PI5_VIVO)
 
-pendrive-pi5: pi5-escritorio pi5-vivo $(DISCO_NVME)
-	python3 ../tools/pendrive_pi5.py $(PENDRIVE_PI5) $(PI5_VIVO) $(DISCO_NVME) --instalado $(PI5_ESCRITORIO) \
+pendrive-pi5: pi5-instalado pi5-vivo $(DISCO_NVME)
+	python3 ../tools/pendrive_pi5.py $(PENDRIVE_PI5) $(PI5_VIVO) $(DISCO_NVME) --instalado $(PI5_INSTALADO) \
 		$(if $(wildcard $(DOMINIO_EXT4)/Image),--dominio $(DOMINIO_EXT4)/Image $(DOMINIO_EXT4)/initramfs.cpio)
+
+# DashOS instalado en la Pi 5 (el kernel que el instalador pone en su partición de arranque, ARRANQUE.PI): el escritorio
+# con `archivos` sobre la partición de DashOS del NVMe (`instalado`: `nvme` en modo 2, que solo deja escribir ahí).
+PI5_INSTALADO := target/dashos-instalado.img
+pi5-instalado: usuario FORCE
+	cargo build $(CARGO_PERFIL) --features pi5,escritorio,usb,instalado
+	$(OBJCOPY) -O binary $(ELF) $(PI5_INSTALADO)
+	@ls -l $(PI5_INSTALADO)
+
+# Su gemela en QEMU virt, con el disco que deja instalado `prueba-instalar-arm` (escenario bueno: Raspberry Pi OS
+# encogido, la FAT de arranque de DashOS y su DashFS), copiado: `archivos` abre el DashFS del NVMe, y lo de Linux (el
+# sector 0, p1 y p2) queda igual. Captura en capturas-agente/pi5-instalado-virt.png.
+VIRT_INSTALADO := target/kernel8-virt-instalado.img
+INSTALADO_ARM := target/instalar-arm/raspberry.img
+arranque-virt-instalado: usuario FORCE
+	@test -f $(INSTALADO_ARM) || { echo "falta $(INSTALADO_ARM): make prueba-instalar-arm ESCENARIOS=bueno"; exit 1; }
+	cargo build $(CARGO_PERFIL) --features virt,escritorio,instalado
+	$(OBJCOPY) -O binary $(ELF) $(VIRT_INSTALADO)
+	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT_INSTALADO)) cargo build --release
+	cp --sparse=always $(INSTALADO_ARM) target/instalado-arm.img
+	python3 -c 'import sys; sys.path.insert(0, "../tools"); import prueba_instalador_arm as p; print(p.huella_linux(sys.argv[1]))' target/instalado-arm.img > target/instalado-arm.huella
+	GUARDAR=$(abspath target/salida_virt_instalado.txt) CAPTURA=$(abspath target/pi5-instalado-virt.ppm) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb -drive file=$(abspath target/instalado-arm.img),if=none,id=nv,format=raw -device nvme,serial=rpi,drive=nv" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_instalado.txt 300
+	mkdir -p ../capturas-agente && python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])' target/pi5-instalado-virt.ppm ../capturas-agente/pi5-instalado-virt.png 2>/dev/null || true
+	@if python3 -c 'import sys; sys.path.insert(0, "../tools"); import prueba_instalador_arm as p; print(p.huella_linux(sys.argv[1]))' target/instalado-arm.img | cmp -s - target/instalado-arm.huella; then echo "BIEN: lo de Linux (sector 0, p1 y p2) no cambió"; else echo "MAL: lo de Linux cambió"; exit 1; fi
 
 VIRT_VIVO_ESCRITORIO := target/kernel8-virt-vivo-escritorio.img
 # Con el NVMe de solo lectura, como en la Pi 5: el disco de Raspberry Pi OS de mentira, que el instalador lista con sus

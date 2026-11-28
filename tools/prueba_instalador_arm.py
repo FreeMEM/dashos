@@ -129,6 +129,24 @@ def disco_raspberry(ruta, tam=TAM_DISCO, errores=False, al_final=False):
     return hashlib.sha256(azar).hexdigest()
 
 
+def huella_linux(ruta):
+    """La huella de lo que es de Linux en un disco ya instalado (`make -C kernel arranque-virt-instalado`): el sector 0
+    entero (código, firma y las cuatro entradas), p1 y p2 enteras (leídas a trozos; los huecos del disperso se leen
+    deprisa)."""
+    h = hashlib.sha256()
+    _, ps = particiones(ruta)
+    with open(ruta, "rb") as d:
+        h.update(d.read(SECTOR))
+        for _, desde, hasta, _ in ps[:2]:
+            d.seek(desde * SECTOR)
+            quedan = (hasta - desde) * SECTOR
+            while quedan:
+                b = d.read(min(quedan, 16 << 20))
+                h.update(b)
+                quedan -= len(b)
+    return h.hexdigest()
+
+
 def datos_al_final(ext, azar_ruta):
     """Pone /datos/azar.bin al final de la ext4 `ext` (de bloques de 4 KiB): un relleno reservado sin escribir
     (`fallocate` de debugfs) ocupa lo de delante, se escribe el fichero y se borra el relleno. Devuelve su primer
