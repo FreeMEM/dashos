@@ -43,6 +43,10 @@ mod nr {
     pub const GETSOCKOPT: usize = 55;
     pub const UNAME: usize = 63;
     pub const ACCEPT4: usize = 288;
+    pub const FSETXATTR: usize = 190;
+    pub const LGETXATTR: usize = 192;
+    pub const FGETXATTR: usize = 193;
+    pub const FREMOVEXATTR: usize = 199;
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -84,6 +88,10 @@ mod nr {
     pub const SETSOCKOPT: usize = 208;
     pub const GETSOCKOPT: usize = 209;
     pub const ACCEPT4: usize = 242;
+    pub const FSETXATTR: usize = 7;
+    pub const LGETXATTR: usize = 9;
+    pub const FGETXATTR: usize = 10;
+    pub const FREMOVEXATTR: usize = 16;
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -570,4 +578,39 @@ pub fn nombre_nodo(buf: &mut [u8; 65]) -> usize {
     }
     buf.copy_from_slice(&u[65..130]);
     buf.iter().position(|&b| b == 0).unwrap_or(65)
+}
+
+// --- Los atributos extendidos (linux/archivos.rs: el comentario y los bits del Amiga) ---
+
+pub const ENODATA: isize = 61;
+pub const EOPNOTSUPP: isize = 95;
+
+/// El atributo `nombre` (terminado en 0) de `fd`: cuánto ocupa (lo que no quepa en `buf`, `ERANGE`).
+pub fn leer_atributo(fd: i32, nombre: &[u8], buf: &mut [u8]) -> Result<usize, isize> {
+    if nombre.last() != Some(&0) {
+        return Err(EINVAL);
+    }
+    res(sys6(nr::FGETXATTR, fd as usize, nombre.as_ptr() as usize, buf.as_mut_ptr() as usize, buf.len(), 0, 0))
+}
+
+/// El atributo `nombre` de lo que hay en `camino` (sin seguir un enlace).
+pub fn leer_atributo_de(c: &Camino, nombre: &[u8], buf: &mut [u8]) -> Result<usize, isize> {
+    if nombre.last() != Some(&0) {
+        return Err(EINVAL);
+    }
+    res(sys6(nr::LGETXATTR, c.p(), nombre.as_ptr() as usize, buf.as_mut_ptr() as usize, buf.len(), 0, 0))
+}
+
+/// Pone el atributo `nombre` de `fd`; vacío, lo quita.
+pub fn poner_atributo(fd: i32, nombre: &[u8], valor: &[u8]) -> Result<usize, isize> {
+    if nombre.last() != Some(&0) {
+        return Err(EINVAL);
+    }
+    if valor.is_empty() {
+        return match res(sys6(nr::FREMOVEXATTR, fd as usize, nombre.as_ptr() as usize, 0, 0, 0, 0)) {
+            Err(ENODATA) => Ok(0),
+            r => r,
+        };
+    }
+    res(sys6(nr::FSETXATTR, fd as usize, nombre.as_ptr() as usize, valor.as_ptr() as usize, valor.len(), 0, 0))
 }

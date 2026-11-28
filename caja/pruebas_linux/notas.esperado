@@ -1,0 +1,11 @@
+recien creado: proteccion $00000000, comentario []
+SetComment: 1
+con comentario: proteccion $00000000, comentario [un comentario]
+SetProtection a, p y s: 1
+con bits: proteccion $00000070, comentario [un comentario]
+SetProtection sin d ni e: 1
+sin d ni e: proteccion $00000003, comentario [un comentario]
+SetComment de 79: 1
+ExNext: nota.txt, $00000000, [otro]
+comentario vacio: proteccion $00000000, comentario []
+SetComment de uno que no existe: 0, IoErr 205

@@ -2,8 +2,15 @@
 //!
 //! Cada asa es un descriptor de Linux: las raíces (0 a 15) las abre `abrir`; lo que se busca o se crea, desde la 16.
 //! Todo va con `openat` y compañía desde el descriptor de su asa, así que dos nunca arma caminos absolutos. Lee y
-//! escribe con `pread` y `pwrite` (sin posición compartida). Linux no guarda los bits ni los comentarios del Amiga:
-//! los bits salen a 0 y comentar no se puede (`NoSoportado`).
+//! escribe con `pread` y `pwrite` (sin posición compartida). Los comentarios y la protección del Amiga van en atributos
+//! extendidos del fichero (`user.amiga.comentario`, en UTF-8, y `user.amiga.bits`, ver `con_guardado`); de Linux solo
+//! se toman (y se cambian) la lectura y la escritura del dueño. Sin atributos (un fichero de Linux sin tocar, o donde
+//! no los hay), la protección es la de un fichero nuevo del Amiga y comentar no se puede (`NoSoportado`).
+//!
+//! La "e" del dueño sale puesta (como un fichero nuevo del Amiga, `----rwed`) salvo que se quitase con
+//! `SetProtection` (una marca en `user.amiga.bits`): la "x" de Linux no dice nada de un ejecutable de 68k (Linux no lo
+//! ejecuta), y los ficheros de AmigaOS copiados a Linux suelen venir sin ella (`Which`, el Shell, que no ejecuta lo que
+//! no tiene la "e"). `SetProtection` cambia lo demás y deja la "x" de Linux como estaba.
 //!
 //! No es una jaula: un enlace simbólico lleva adonde apunte, como en cualquier programa de Linux del usuario.
 
@@ -65,6 +72,59 @@ unsafe extern "C" {
 fn local(t: i64) -> i64 {
     // SEGURIDAD: un número.
     t + unsafe { plat_desfase_utc(t) } as i64
+}
+
+/// La "x" del dueño en Unix, que dos lee como la "e" del Amiga.
+const MODO_E: u16 = 0o100;
+const ATRIBUTO_COMENTARIO: &[u8] = b"user.amiga.comentario\0";
+const ATRIBUTO_BITS: &[u8] = b"user.amiga.bits\0";
+/// Lo más largo de un comentario en UTF-8 (79 caracteres de Latin-1, de hasta dos bytes).
+const MAX_COMENTARIO: usize = 160;
+
+/// `user.amiga.bits` es lo que deja `SetProtection` de lo que no es la lectura y la escritura del dueño (esas son las
+/// de Linux): los de `fs::bits` (abajo), la lectura, la escritura y la ejecución de grupo y otros (`modo & 0o77`, desde
+/// el bit 8), si está, y si se quitó la "e".
+const GRUPO_Y_OTROS: u32 = 8;
+const PRESENTE: u16 = 0x4000;
+const SIN_E: u16 = 0x8000;
+/// Sin el atributo: como un fichero nuevo del Amiga (`----rwed`, nada de grupo ni otros).
+const DE_SERIE: u16 = PRESENTE | caja_dos::fs::bits::NO_BORRAR_GRUPO | caja_dos::fs::bits::NO_BORRAR_OTROS;
+
+/// Lo guardado en `user.amiga.bits` (`leer`: el atributo en `buf`, o un error); sin él, `DE_SERIE`.
+fn bits_de(leido: Result<usize, isize>, buf: &[u8]) -> u16 {
+    let n = match leido {
+        Ok(n) => core::str::from_utf8(&buf[..n.min(buf.len())]).ok().and_then(|t| t.trim().parse::<u16>().ok()),
+        Err(_) => None,
+    };
+    n.filter(|g| g & PRESENTE != 0).unwrap_or(DE_SERIE)
+}
+
+fn texto_de(leido: Result<usize, isize>, buf: &[u8]) -> String {
+    match leido {
+        Ok(n) => String::from(core::str::from_utf8(&buf[..n.min(buf.len())]).unwrap_or("")),
+        Err(_) => String::new(),
+    }
+}
+
+/// `/proc/self/fd/<dir>/<nombre>`: un camino para lo que hay en un cajón abierto, para leer sus atributos.
+fn camino_en(dir: i32, nombre: &str) -> Option<Camino> {
+    Camino::de(&alloc::format!("/proc/self/fd/{}/{}", dir, nombre))
+}
+
+/// `d` (de `datos_de`) con lo guardado en `user.amiga.bits`: de Linux, la lectura y la escritura del dueño; lo demás,
+/// de lo guardado.
+fn con_guardado(d: Datos, g: u16) -> Datos {
+    let mut modo = (d.modo & 0o7600) | ((g >> GRUPO_Y_OTROS) & 0o77);
+    if g & SIN_E == 0 {
+        modo |= MODO_E;
+    }
+    Datos { modo, amiga: g & 0x7F, ..d }
+}
+
+/// `d` con lo guardado en el atributo de `fd`.
+fn con_bits(d: Datos, fd: i32) -> Datos {
+    let mut b = [0u8; 8];
+    con_guardado(d, bits_de(sys::leer_atributo(fd, ATRIBUTO_BITS, &mut b), &b))
 }
 
 fn datos_de(e: &sys::Estado) -> Datos {
@@ -140,7 +200,7 @@ impl SistemaArchivos for FsLinux {
         let c = camino(camino_)?;
         let fd = Self::abrir_camino(dir, &c, camino_.is_empty()).map_err(error)?;
         let d = match sys::statx(fd, &camino("")?, false) {
-            Ok(e) => datos_de(&e),
+            Ok(e) => con_bits(datos_de(&e), fd),
             Err(e) => {
                 sys::close(fd);
                 return Err(error(e));
@@ -151,7 +211,13 @@ impl SistemaArchivos for FsLinux {
 
     fn mirar(&mut self, asa: Asa, camino_: &str) -> Result<Datos, ErrorFs> {
         let dir = self.fd(asa)?;
-        sys::statx(dir, &camino(camino_)?, false).map(|e| datos_de(&e)).map_err(error)
+        let d = sys::statx(dir, &camino(camino_)?, false).map(|e| datos_de(&e)).map_err(error)?;
+        let mut b = [0u8; 8];
+        let guardado = match camino_en(dir, camino_) {
+            Some(c) => bits_de(sys::leer_atributo_de(&c, ATRIBUTO_BITS, &mut b), &b),
+            None => DE_SERIE,
+        };
+        Ok(con_guardado(d, guardado))
     }
 
     fn leer(&mut self, asa: Asa, desde: u64, buf: &mut [u8]) -> Result<usize, ErrorFs> {
@@ -198,13 +264,21 @@ impl SistemaArchivos for FsLinux {
                 n_entrada += 1;
                 let Ok(c) = camino(nombre) else { continue };
                 let Ok(e) = sys::statx(fd, &c, true) else { continue };
-                pagina.entradas.push(Entrada { nombre: String::from(nombre), comentario: String::new(), datos: datos_de(&e) });
+                let (mut comentario, mut guardado) = (String::new(), DE_SERIE);
+                if let Some(c) = camino_en(fd, nombre) {
+                    let mut b = [0u8; MAX_COMENTARIO];
+                    comentario = texto_de(sys::leer_atributo_de(&c, ATRIBUTO_COMENTARIO, &mut b), &b);
+                    guardado = bits_de(sys::leer_atributo_de(&c, ATRIBUTO_BITS, &mut b), &b);
+                }
+                let datos = con_guardado(datos_de(&e), guardado);
+                pagina.entradas.push(Entrada { nombre: String::from(nombre), comentario, datos });
             }
         }
     }
 
     fn datos(&mut self, asa: Asa) -> Result<Datos, ErrorFs> {
-        sys::statx(self.fd(asa)?, &camino("")?, false).map(|e| datos_de(&e)).map_err(error)
+        let fd = self.fd(asa)?;
+        sys::statx(fd, &camino("")?, false).map(|e| con_bits(datos_de(&e), fd)).map_err(error)
     }
 
     fn cerrar(&mut self, asa: Asa) -> Result<(), ErrorFs> {
@@ -226,7 +300,7 @@ impl SistemaArchivos for FsLinux {
         } else {
             sys::openat(dir, &c, sys::O_RDWR | sys::O_CREAT | sys::O_EXCL, 0o644).map_err(error)?
         };
-        let d = sys::statx(fd, &camino("")?, false).map(|e| datos_de(&e)).map_err(error)?;
+        let d = sys::statx(fd, &camino("")?, false).map(|e| con_guardado(datos_de(&e), DE_SERIE)).map_err(error)?;
         Ok((self.nueva_asa(fd), d))
     }
 
@@ -259,17 +333,28 @@ impl SistemaArchivos for FsLinux {
     }
 
     fn comentario(&mut self, asa: Asa) -> Result<String, ErrorFs> {
-        self.fd(asa)?;
-        Ok(String::new())
+        let fd = self.fd(asa)?;
+        let mut b = [0u8; MAX_COMENTARIO];
+        Ok(texto_de(sys::leer_atributo(fd, ATRIBUTO_COMENTARIO, &mut b), &b))
     }
 
-    fn comentar(&mut self, asa: Asa, _comentario: &str) -> Result<(), ErrorFs> {
-        self.fd(asa)?;
-        Err(ErrorFs::NoSoportado)
+    fn comentar(&mut self, asa: Asa, comentario: &str) -> Result<(), ErrorFs> {
+        let fd = self.fd(asa)?;
+        match sys::poner_atributo(fd, ATRIBUTO_COMENTARIO, comentario.as_bytes()) {
+            Ok(_) => Ok(()),
+            Err(sys::EOPNOTSUPP) => Err(ErrorFs::NoSoportado),
+            Err(e) => Err(error(e)),
+        }
     }
 
-    fn proteger(&mut self, asa: Asa, _amiga: u16, modo: u16) -> Result<(), ErrorFs> {
-        sys::fchmod(self.fd(asa)?, (modo & 0o7777) as u32).map(|_| ()).map_err(error)
+    fn proteger(&mut self, asa: Asa, amiga: u16, modo: u16) -> Result<(), ErrorFs> {
+        let fd = self.fd(asa)?;
+        // En Linux, solo la lectura y la escritura del dueño; lo demás, en el atributo (si no se puede, se pierde).
+        let antes = sys::statx(fd, &camino("")?, false).map_err(error)?.modo & 0o7777;
+        sys::fchmod(fd, ((antes & !0o600) | (modo & 0o600)) as u32).map_err(error)?;
+        let g = PRESENTE | (amiga & 0x7F) | ((modo & 0o77) << GRUPO_Y_OTROS) | if modo & MODO_E == 0 { SIN_E } else { 0 };
+        let _ = sys::poner_atributo(fd, ATRIBUTO_BITS, alloc::format!("{}", g).as_bytes());
+        Ok(())
     }
 
     fn fechar(&mut self, asa: Asa, fecha: u64) -> Result<(), ErrorFs> {

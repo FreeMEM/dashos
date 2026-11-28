@@ -243,9 +243,9 @@ Huecos que quedan (de lo visto):
 | Las secuencias de escape de MUI en los textos salen como cuadrados | MUI-Demo |
 | ExtendFont, StartNotify, screennotify.library | diskfont de 3.9, AmigaAMP, MUI |
 | ~~El guion de entrada de `Execute`~~ hecho (2026-11-28, abajo); faltan las redirecciones y las órdenes internas del Shell | Execute |
-| MakeLink y los comentarios de fichero (Filenote) en Linux | MakeLink, Filenote |
+| ~~Los comentarios (Filenote)~~ hechos (2026-11-28, abajo); MakeLink, que dos aún no tiene | MakeLink, Filenote |
 | `DoPkt`, workbench.library de disco | Owner, xadList |
-| Los ficheros de Linux sin `x` salen sin la "e" | Which |
+| ~~Los ficheros de Linux sin `x` salen sin la "e"~~ hecho (2026-11-28, abajo) | Which |
 
 Las escenas de amiga-apps en la caja de Linux (`pruebas_linux/escenas.sh`, con `CAJA_AMIGAOS` el AmigaOS del usuario con
 los programas; en x86 con RelevoJIT y, algunas, en ARM con Emu68 por qemu):
@@ -322,3 +322,18 @@ de la misma llamada nativa podía encontrar en el JIT lo traducido de la anterio
 Ahora, como ramlib, el JIT olvida lo traducido tras cargar la orden.
 
 Falta del Shell: las redirecciones (`<`, `>`), sus órdenes internas (`If`, `Skip`, `CD`, `FailAt`...) y las variables.
+
+### 2026-11-28: comentarios y protección en Linux; la ROM, a dashos-2f
+
+Los comentarios y la protección del Amiga van en atributos extendidos de Linux (`user.amiga.comentario`, en UTF-8, y
+`user.amiga.bits`). De Linux solo se toman, y solo se cambian, la lectura y la escritura del dueño. El resto va en el
+atributo: archivado, puro, guion, residente, no borrar, grupo y otros, y si se quitó la "e". Un fichero de Linux sin
+tocar sale como uno nuevo del Amiga (`----rwed`): antes salía sin "e" si no tenía la "x" de Linux (`Which`, el Shell),
+y con los permisos de grupo y otros de Linux. Prueba del oráculo `notas.c` (SetComment, SetProtection, Examine,
+ExNext). Con `C:Filenote`, `C:Protect` y `C:List` de 3.1 en la caja, el comentario y los bits se ven, y
+`getfattr` los enseña en Linux. Donde no hay atributos de usuario, la protección es la de serie y comentar da error.
+
+La ROM que leen algunos programas ($FFFFEC, Directory Opus): la hace dashos-2f en su M6, porque toca los motores. El
+motor capturará las lecturas de $F80000-$FFFFFF y la caja contestará con un pie sintético (el tamaño en $FFFFEC y 40.68
+en $F8000C); las escrituras irán al Enforcer. Si sale otra dirección de la ROM que lea un programa, se le pasa a
+dashos-2f.
