@@ -1,4 +1,4 @@
-# Chips del Amiga, fase 1: plan y bitácora
+# Chips del Amiga, fases 1 y 2: plan y bitácora
 
 Encargo del usuario (2026-11-27), por medio de `jefe-dash`: empezar la fase 1 de S18 (`docs/diseño/S18-chips.md`).
 Hay que capturar los accesos a `$DFF000` y a los CIA, con un reloj propio de la caja, sobre `caja/motor.h`, para que
@@ -39,7 +39,7 @@ S18 es del 2026-11-08 y piensa solo en Emu68. Desde entonces:
    cerrar cada fase, aviso a `jefe-dash`.
 8. **Emulador compartido.** FS-UAE, con el cerrojo `/run/user/1000/dash-emu-red.lock`; se matan solo los PIDs
    propios.
-9. **Otras sesiones.** `dashos-aarch64` toca `caja/caja.c`, `caja/programas.S` y `caja/Makefile` en su rama: antes
+9. **Otras sesiones.** `dashos-ec` (antes `dashos-aarch64`) toca `caja/caja.c`, `caja/programas.S` y `caja/Makefile` en su rama: antes
    de tocar esos ficheros, avisarla.
 
 ## Tareas
@@ -126,6 +126,55 @@ de S18).
   unidos, `SH0`, armar y desarmar, el modo a mano, prioridades con `BPLCON2` con un campo y con dos, solo dentro de
   la ventana), y los choques (`CLXCON`, `CLXDAT`). Oráculo: `caja/pruebas68k/sprites.c` con `sprites_escenas.h`,
   contra capturas de FS-UAE y su `CLXDAT`.
+
+### Fase 2: la máquina entera mínima
+
+Encargo del usuario (2026-11-28): "arranca la fase 2". La lleva la sesión `dashos-2f` (antes `dashos-x86`), en la rama
+`chips-fase2` (`.worktrees/chips2`, sale de `origin/main` 45f70f38). Los chips ya están (K1-K8, B1-B6); falta la
+máquina alrededor. La prueba de S18 (sección 10): el Kickstart 3.1 de A500 del usuario (r40.63, en
+`~/Descargas/Telegram Desktop/`, nunca en git) llega a la pantalla de "inserta un disco", igual que en FS-UAE.
+
+Se empieza en la caja de Linux x86 (`make -C caja linux-x86`, RelevoJIT): se prueba en segundos y sin QEMU. Luego,
+ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linux.c`, `plataforma_linux.c` o
+`programas_linux.S`, avisarla (regla 9).
+
+- [ ] M1 **La máquina entera, en la caja de Linux x86.** Un modo nuevo de la caja (`--maquina <rom>` o una variable
+  de entorno; los chips, encendidos):
+  - **La memoria del Amiga.** Chip RAM desde 0 (512 KB; 1 MB como opción), "slow RAM" en `$C00000` (512 KB, como
+    opción), la ROM en `$F80000` (512 KB; una de 256 KB, repetida en `$FC0000`). La chip RAM es la misma que ve
+    `MemoriaChip`: los chips y el 68k leen y escriben la misma memoria.
+  - **`OVL`.** Al encender, la ROM se ve también desde 0. Al bajar el bit 0 de `PRA` del CIA-A (`Chips::ovl`), aparece la
+    chip RAM.
+  - **El arranque.** SSP y PC salen de las dos primeras palabras largas de la ROM. La CPU en supervisor, sin la
+    caja nativa: ni exec propio, ni línea A, ni las bibliotecas de la caja. `RESET` reinicia los chips y los CIA.
+  - **Lo que no existe.** Lo que no es memoria ni chips (autoconfiguración en `$E80000`, reloj en `$DC0000`, IDE,
+    `$A00000`-`$BEFFFF` fuera de los CIA) se comporta como en un A500 sin ampliaciones (manual y vAmiga; se apunta qué
+    se elige). Sin Enforcer.
+  - **Interrupciones.** El `IPL` de los chips (K8), de 1 a 6, llega al 68k con sus vectores y su máscara. Aquí ya no
+    hay niveles reservados para la caja.
+  - **`STOP`.** Con el 68k parado, la hora salta al siguiente suceso, sin dar vueltas en vacío.
+  - **Unidades de disco sin disco.** DF0: existe y no tiene disco (las líneas del CIA-B y el ID de la unidad, por el
+    manual). DF1-DF3, ninguna.
+  - **Traza.** Con `CAJA_AMIGA_TRAZA=maquina`: cada cambio de `COLOR00`, cada `RESET`, cada acceso a "nadie" y cada
+    excepción del 68k, con la hora. Sirve para ver hasta dónde llega el Kickstart.
+  - La prueba: el Kickstart 3.1 de A500 corre unos segundos de hora del Amiga sin caer, y la traza llega a la espera
+    del disco. Lo que falte se apunta en la bitácora, con hasta dónde llega.
+- [ ] M2 **La pantalla de "inserta un disco".** La caja de Linux guarda la imagen de Denise (752 x 286) como PNG en el
+  cuadro N (`--captura N fichero.png`). El oráculo: FS-UAE con el mismo Kickstart, A500, OCS, sin disco, en el mismo
+  cuadro, por el cerrojo de la regla 8. Las dos imágenes tienen que coincidir (con un margen de cuadros para el
+  momento en que sale la pantalla). La prueba va en `caja/pruebas_linux/`, y se salta si no está el Kickstart.
+- [ ] M3 **La ROM de AROS.** Se baja al construir (con su huella comprobada; nunca en git, `AGENTS.md` regla 2) y arranca
+  en la máquina entera si no hay Kickstart. La prueba: llega a su pantalla de arranque sin disco (la imagen se compara
+  con la de FS-UAE con esa misma ROM). Lo que la ROM de AROS pida de más (su ROM de extensión, otra memoria) se
+  apunta.
+- [ ] M4 **ARM.** M1 a M3 con Emu68: la caja de Linux de ARM y la caja de DashOS en `arranque-virt` (la ROM de AROS en
+  la imagen; el Kickstart del usuario solo si está en la máquina que construye). La chip RAM y la ROM, proyectadas; los
+  chips, por el fallo y el trampolín de K6 y K7; el `IPL`, por el plazo de K8.
+- [ ] M5 **La ventana.** En DashOS, la imagen de Denise va a una ventana del compositor, a 50 cuadros por segundo. Con
+  la prueba de la captura del compositor de `arranque-virt`.
+
+Lo que no es de la fase 2: el disco ADF, el teclado y el ratón del Amiga en la ventana, el sonido hacia el servidor de
+audio (fase 4), el disco duro y WHDLoad (fase 5), AGA (fase 6).
 
 ## Bloqueos
 
