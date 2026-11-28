@@ -565,3 +565,12 @@ Lo que cambia fuera de la ventana:
   recolocarla: la ventana encoge lo que ocupa la barra) y usa la última vez que la ventana dice cada página.
   `prueba-instalar-arm-ventana`, 11 bien y 0 mal; `arranque-virt-vivo-escritorio`, `arranque-virt-vivo` y
   `arranque-virt` (entera, con el sonido) también bien.
+
+### 2026-11-28 tarde: fallos a ratos de arranque-virt con la máquina cargada (aviso de jefe-dash)
+
+Hay dos pruebas del escritorio que fallan a ratos: el selector ("el usuario guarda C/informe.txt") y el explorador, donde
+las teclas del guion acaban en la búsqueda. jefe-dash lo vio 3 veces el 2026-11-28 en ramas que no tocan nada de eso.
+Aquí también fallaron a ratos otras dos, sonido y ram. Con la máquina tranquila, todo pasa. La causa probable es el
+guion de `tools/prueba_uefi.sh`: manda las teclas con pausas fijas (0,2-0,4 s) y no espera a que el campo tenga el
+foco. **Pendiente**: que el guion espere a una línea del registro que diga quién tiene el foco antes de teclear. No es
+de esta rama (el selector viene de b84b7c51); queda apuntado por si se encarga.
