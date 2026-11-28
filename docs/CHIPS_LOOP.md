@@ -173,6 +173,19 @@ ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linu
 - [ ] M5 **La ventana.** En DashOS, la imagen de Denise va a una ventana del compositor, a 50 cuadros por segundo. Con
   la prueba de la captura del compositor de `arranque-virt`.
 
+- [ ] M6 **Los chips en la caja nativa (el modo mixto).** Lo pide `jefe-dash` (2026-11-28), para que la caja de Linux
+  lleve programas de otros. ProTracker 4.1 cae al leer `$BFE001`: la caja nativa de Linux no lleva los chips
+  (`docs/CAJA_LINUX_LOOP.md`, escenas de amiga-apps). En la caja nativa (Linux y DashOS, los dos motores):
+  - Los CIA y Paula, encendidos cuando un programa los toca, sin tirar el sistema nativo. Los temporizadores de los CIA
+    con sus interrupciones hacia el programa, en los niveles 2 y 6, sin chocar con los de la caja. Qué hace la caja con
+    el nivel 6, por decidir aquí.
+  - El sonido de Paula, hacia la salida de sonido de la caja (en Linux, la que tenga la caja; si no hay, se apunta).
+  - **El pie de la ROM** (lo pide `amiga-en-linux`): Directory Opus lee `$FFFFEC` y cae. Se capturan las lecturas de
+    `$F80000`-`$FFFFFF` y se contesta con un pie sintético: `$00080000` en `$FFFFEC`, la versión 40.68 en `$F8000C`, y
+    lo demás 0. Ni una línea de la ROM (`AGENTS.md`, regla 2). Las escrituras, al Enforcer.
+  - La prueba: ProTracker 4.1 abre y suena en la caja de Linux (con el sistema del usuario, como en las escenas), y
+    Directory Opus pasa de la lectura de `$FFFFEC`.
+
 Lo que no es de la fase 2: el disco ADF, el teclado y el ratón del Amiga en la ventana, el sonido hacia el servidor de
 audio (fase 4), el disco duro y WHDLoad (fase 5), AGA (fase 6).
 
