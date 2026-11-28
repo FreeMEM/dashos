@@ -514,10 +514,10 @@ fn dibujar(out: &mut String, titulo: &str, tramos: &[Tramo], sectores: u64, ts: 
 }
 
 /// Lo mismo que los dibujos, para quien lo pinte (la ventana `instalar`): comentarios que empiezan por "#=", con los
-/// campos separados por tabuladores. "#= disco <nombre> <sectores>" y, por cada tramo, "#= <clase> <desde> <hasta>
-/// <tamaño> <nombre>" (sectores; `hasta`, exclusivo). El Shell no los enseña.
+/// campos separados por tabuladores. "#= disco <nombre> <sectores> <bytes por sector>" y, por cada tramo, "#= <clase>
+/// <desde> <hasta> <tamaño> <nombre>" (sectores; `hasta`, exclusivo). El Shell no los enseña.
 pub fn tramos_exactos(out: &mut String, disco: &str, sectores: u64, clases: &[(&str, &[Tramo])], ts: usize) {
-    let _ = writeln!(out, "#= disco\t{}\t{}", disco, sectores);
+    let _ = writeln!(out, "#= disco\t{}\t{}\t{}", disco, sectores, ts);
     for (clase, tramos) in clases {
         for t in tramos.iter() {
             let _ = writeln!(out, "#= {}\t{}\t{}\t{}\t{}", clase, t.desde, t.hasta, tamano((t.hasta - t.desde) * ts as u64), t.nombre);
@@ -602,6 +602,8 @@ pub fn texto(p: &Plan, d: &DiscoVisto) -> String {
     dibujar(&mut s, "Antes", &antes, d.sectores, ts);
     dibujar(&mut s, "Después", &despues, d.sectores, ts);
     tramos_exactos(&mut s, &d.nombre, d.sectores, &[("antes", &antes), ("despues", &despues)], ts);
+    // Lo menos que puede tener DashOS (para el deslizador de la ventana al encoger).
+    let _ = writeln!(s, "#= dashos-minimo\t{}", MINIMO_DASHOS);
     let _ = writeln!(s, "# Lo que se hace:");
     match p.modo {
         Modo::DiscoEntero => {

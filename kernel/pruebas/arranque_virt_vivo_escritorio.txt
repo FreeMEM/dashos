@@ -22,3 +22,6 @@ DashOS en marcha con 4 núcleos.
 ~[xhci0] versión 1.00, 8 puertos; HID de arranque: 1 teclado y 1 ratón
 # Con el ratón (`tools/guion_instalar.py`): "Encoger Linux" pulsado, el plan de la Pi 5 en pantalla (solo para ver).
 ~[instalar] plan de nvme0 (encoger 2) en pantalla, solo para ver
+~GB para DashOS en nvme0
+# Y "Siguiente" hasta el resumen.
+~[instalar] página resumen:

@@ -197,8 +197,9 @@ const ESCRITORIO: &[&str] = &["fondo", "centro", "workbench", "explorador", "sel
 /// Las cajas, que salen por su nombre en el monitor (con su pastilla) si son del sistema o de quien mira; la de otra
 /// persona va sumada en "otros", como lo demás suyo.
 const CAJAS: &[(&str, u32)] = &[("caja-amiga", M_CAJA_AMIGA), ("caja-linux", M_CAJA_LINUX)];
-/// Quien puede pedir apagar, reiniciar o cerrar la sesión (decisión del usuario del 2026-11-13): el panel rápido.
-const PUEDE_APAGAR: &[&str] = &["panel"];
+/// Quien puede pedir apagar, reiniciar o cerrar la sesión (decisión del usuario del 2026-11-13): el panel rápido. Y la
+/// ventana "Instalar DashOS" (solo en vivo), para el "Reiniciar ahora" del final (2026-11-28).
+const PUEDE_APAGAR: &[&str] = &["panel", "instalar"];
 
 /// El registro de seguridad (U6): las últimas `REGISTRO_MAX` negativas y fallos en memoria, y en el disco, en su
 /// cajón (`CAMINO_REGISTRO`): la cuenta (u64) y un anillo de `DISCO_MAX` entradas. Al arrancar lee lo que hubiera.

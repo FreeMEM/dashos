@@ -512,3 +512,39 @@ imposible, porque en vivo el NVMe es de solo lectura; quitar eso sí es decisió
   un recuadro ámbar. Abajo, la casilla de la Pi y "Instalar"; sin `guardian`, una etiqueta "Solo para ver" y
   "Instalar" apagado. Al instalar: una pantalla de espera (administrador, instalando) y otra de resultado con un icono
   grande. Sin teclado por ahora (solo ratón).
+
+### 2026-11-28 mañana: el instalador completo, como asistente por pasos (lo pidió el usuario)
+
+La ventana `instalar` es ahora un asistente (cabecera de `usuario/src/bin/instalar.rs`): Bienvenida → Disco → Dónde →
+Resumen → Instalando → Listo, con el paso a paso arriba (Disco · Dónde · Resumen · Instalar), "Atrás" y el botón
+principal abajo, Intro y Esc. Todo dibujado.
+
+- **Bienvenida**: qué es, que nada cambia hasta el final, que puede ir junto a Linux o Windows, y qué arrancará (en la
+  Pi, su Linux sigue igual; en un PC, el menú del firmware).
+- **Disco**: una tarjeta por disco de "ver" con su barra; el pendrive del que se arrancó, apagado y con el porqué.
+- **Dónde**: lo de antes (tarjetas y barras) y, al encoger, "Cuánto para cada uno": una barra del hueco con el otro
+  sistema a la izquierda y DashOS a la derecha; la frontera se arrastra (a medio GB, entre lo menos que se queda el
+  otro y `plan::MINIMO_DASHOS`) y al soltar se pide el plan con ese tamaño. El plan trae "#= dashos-minimo" y la
+  línea "#= disco" lleva ahora los bytes por sector.
+- **Resumen**: el disco antes y después, un recuadro rojo si se borra el disco, los avisos, los pasos con su icono, la
+  casilla "He hecho una copia de seguridad de lo que me importa" (hace falta para "Instalar ahora" si algo se encoge
+  o se borra) y, en la Pi, qué arranca por omisión.
+- **Instalando**: la confirmación del administrador (`guardian`) y luego las fases con su marca (comprobar, copia de
+  las tablas, hacer sitio, copiar DashOS con lo copiado de lo total, el arranque, la tabla), una barra y el tanto por
+  ciento.
+- **Listo**: el resultado con un icono grande y "Reiniciar ahora" (o "Volver" si no se instaló).
+
+Lo que cambia fuera de la ventana:
+
+- El servicio `instalador`: `INSTALAR` admite una tercera llave, una página de memoria donde va contando (un contador
+  que cambia en cada aviso, el largo del texto, lo hecho y el total del paso largo, y desde el byte 24 la última línea
+  apuntada). `Entorno::avance` (nuevo, por omisión nada) da lo copiado del sistema. "pedido encoger <n> <bytes>" pide
+  ese tamaño para DashOS (`Pedido::Encoger(n, bytes)`; sin bytes, lo más que se pueda).
+- `sesiones`: `PUEDE_APAGAR` incluye "instalar", para el "Reiniciar ahora".
+- Prueba: `arranque-virt-vivo-escritorio` (con `tools/guion_instalar.py`) recorre Empezar, Siguiente, "Junto a Linux",
+  un clic en medio del deslizador (7,5 GB para DashOS) y Siguiente hasta el resumen; con `GUION_CAPTURAS=dir`, una
+  captura por página.
+- **No probado:** las páginas Instalando y Listo (en la Pi 5 en vivo no se instala; en `virt` la sesión de la prueba
+  se bloquea), "Reiniciar ahora", el teclado (Intro y Esc) y varios discos a la vez.
+- **Lo que no hay a propósito:** cuenta de usuario (la crea el propio DashOS al primer arranque, con su volumen cifrado:
+  la contraseña no pasa por el instalador), zona horaria, nombre del equipo y teclado (DashOS aún no los tiene).

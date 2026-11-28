@@ -71,6 +71,33 @@ dashos::monton!();
 const VA_VIVO: usize = 0x40_0000_0000;
 const VA_VENTANA: [usize; 2] = [0x48_0000_0000, 0x48_1000_0000];
 const VA_TEXTO: usize = 0x50_0000_0000;
+/// Donde se ve la página del progreso de una instalación (la tercera llave de `INSTALAR`, si la trae).
+const VA_PROGRESO: usize = 0x51_0000_0000;
+/// Si hay página de progreso proyectada (mientras dura un `INSTALAR` que la trajo).
+static PROGRESO: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+static PROGRESO_N: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// Escribe el progreso para la ventana (`docs/referencia/servicios.md`, instalador): en la página, un contador (u32,
+/// el último en escribirse: cambia en cada aviso), el largo del texto (u32), lo hecho y el total del paso largo (dos u64;
+/// 0 y 0 si no lo hay) y desde el byte 24, el texto del paso (la última línea apuntada, hasta 256 bytes).
+fn progreso(texto: Option<&str>, hecho: u64, total: u64) {
+    use core::sync::atomic::Ordering;
+    if !PROGRESO.load(Ordering::Relaxed) {
+        return;
+    }
+    let p = VA_PROGRESO as *mut u8;
+    unsafe {
+        if let Some(t) = texto {
+            let n = t.len().min(256);
+            core::ptr::copy_nonoverlapping(t.as_ptr(), p.add(24), n);
+            core::ptr::write_volatile(p.add(4) as *mut u32, n as u32);
+        }
+        core::ptr::write_volatile(p.add(8) as *mut u64, hecho);
+        core::ptr::write_volatile(p.add(16) as *mut u64, total);
+        let n = PROGRESO_N.fetch_add(1, Ordering::Relaxed) + 1;
+        core::ptr::write_volatile(p as *mut u32, n);
+    }
+}
 const VENTANA: usize = 128 * 1024;
 const MAX_TEXTO: usize = 64 * 1024;
 
@@ -459,6 +486,10 @@ impl aplicar::Entorno for Entorno<'_> {
     fn apuntar(&mut self, linea: &str) {
         println!("  [instalador] {}", linea);
         let _ = writeln!(self.registro, "{}", linea);
+        progreso(Some(linea), 0, 0);
+    }
+    fn avance(&mut self, hecho: u64, total: u64) {
+        progreso(None, hecho, total);
     }
     fn azar(&mut self) -> u64 {
         let mut b = [0u8; 8];
@@ -576,7 +607,14 @@ fn hacer_plan(lista: &mut [(String, DiscoCanal)], arranque: &[u8; 16], pi: bool,
             (Some("pedido"), Some("hueco"), None) => que = Some(plan::Pedido::Hueco(None)),
             (Some("pedido"), Some("disco-entero"), None) => que = Some(plan::Pedido::DiscoEntero),
             (Some("pedido"), Some("reinstalar"), None) => que = Some(plan::Pedido::Reinstalar),
-            (Some("pedido"), Some("encoger"), Some(n)) => que = Some(plan::Pedido::Encoger(n.parse().map_err(|_| "partición que no vale")?, 0)),
+            // "pedido encoger <partición> [<bytes para DashOS>]" (sin bytes: lo más que se pueda).
+            (Some("pedido"), Some("encoger"), Some(n)) => {
+                let bytes = match p.next() {
+                    Some(b) => b.parse().map_err(|_| "tamaño que no vale")?,
+                    None => 0,
+                };
+                que = Some(plan::Pedido::Encoger(n.parse().map_err(|_| "partición que no vale")?, bytes))
+            }
             (Some("defecto"), Some("dashos"), None) => defecto = plan::Defecto::DashOS,
             (Some("defecto"), Some("otro"), None) => defecto = plan::Defecto::Otro,
             (None, _, _) => {}
@@ -703,7 +741,9 @@ fn principal() -> u64 {
             continue;
         }
         let (respuesta, memoria) = (ll[0], ll[1]);
-        for &l in &ll[2..k] {
+        // La tercera, si la hay: la página del progreso (solo para `INSTALAR`).
+        let pagina_progreso = (k >= 3).then_some(ll[2]);
+        for &l in &ll[3.min(k)..k] {
             dashos::cerrar(l);
         }
         let orden = u32::from_le_bytes(buf[0..4].try_into().unwrap());
@@ -721,7 +761,16 @@ fn principal() -> u64 {
                     let n = instalador::disco::crc32(0, entrada.as_bytes());
                     let vale = autorizado.take().is_some_and(|(a, t)| a == n && dashos::ahora_us() - t < 300_000_000);
                     let r = if vale {
-                        instalar(&mut lista, &vivo, variables, hipervisor, &entrada)
+                        if let Some(pg) = pagina_progreso {
+                            if dashos::memoria_proyectar(pg, VA_PROGRESO, true) == 0 {
+                                PROGRESO.store(true, core::sync::atomic::Ordering::Relaxed);
+                            }
+                        }
+                        let r = instalar(&mut lista, &vivo, variables, hipervisor, &entrada);
+                        if PROGRESO.swap(false, core::sync::atomic::Ordering::Relaxed) {
+                            dashos::memoria_quitar(VA_PROGRESO);
+                        }
+                        r
                     } else {
                         println!("  [instalador] se pide instalar el plan {} sin la confirmación de un administrador: no", n);
                         Err(String::from("sin la confirmación de un administrador para este plan"))
@@ -751,5 +800,8 @@ fn principal() -> u64 {
         dashos::canal_escribir(respuesta, &rsp, &[]);
         dashos::cerrar(respuesta);
         dashos::cerrar(memoria);
+        if let Some(pg) = pagina_progreso {
+            dashos::cerrar(pg);
+        }
     }
 }

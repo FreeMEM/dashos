@@ -50,6 +50,8 @@ pub trait Entorno {
     fn nvram(&mut self, numero: u32, desde: u64, hasta: u64, guid: &[u8; 16]) -> Result<u16, String>;
     /// Una línea del registro de lo hecho (y del avance, para la ventana).
     fn apuntar(&mut self, linea: &str);
+    /// Cuánto va de un paso largo (la copia del sistema): `hecho` de `total` bytes. Por omisión, nada.
+    fn avance(&mut self, _hecho: u64, _total: u64) {}
     /// Una GUID nueva al azar (para el modo disco entero, si el plan no la trae).
     fn azar(&mut self) -> u64;
     /// S32 (Pi 5 y PC con Linux): encoge el ext2/3/4 de [desde, hasta) para que acabe en `nuevo_hasta` (exclusivo), sin
@@ -278,6 +280,7 @@ fn copiar_sistema(d: &mut dyn Disco, a: u64, b: u64, e: &mut dyn Entorno) -> Res
         let mut t = t.to_vec();
         t.resize((t.len() as u64).div_ceil(ts) as usize * ts as usize, 0);
         d.escribir(a + (k * trozo) as u64 / ts, &t).map_err(|_| "no se pudo escribir el sistema")?;
+        e.avance(((k + 1) * trozo).min(sistema.len()) as u64, sistema.len() as u64);
     }
     d.vaciar().map_err(|_| "no se pudo escribir el sistema")?;
     e.crecer(d, a, b)?;
