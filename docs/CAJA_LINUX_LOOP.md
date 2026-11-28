@@ -465,3 +465,11 @@ parar (2048x1440, 10158x2278, 10158x9314...) y se veía gris. La caja no decía 
 (`xdg_surface.set_window_geometry`), y niri la calculaba juntando las `wl_subsurface` de las ventanas de dentro de la
 pantalla propia: una fuera de sitio la hacía enorme. Ahora la caja la dice en cada commit (la superficie, a su
 factor): se queda en 2048x1440 y se ve Aminet.
+
+Después, lo que vio el usuario en niri:
+- La pantalla propia no cabía: medía el alto entero de la pantalla real a 2x (1440) y niri da menos (su barra). En Linux,
+  el Workbench deja un margen de 64 píxeles reales (`tamano_escritorio`): 1024x688 a 2x, y cabe.
+- Al mover una ventana dentro de una pantalla propia, desaparecía. El arrastre sumaba lo que se movía el ratón en las
+  coordenadas de la ventana, que se movía con él, y cada paso se contaba otra vez. Ahora va en las de la pantalla: dónde
+  estaba la ventana más lo que se movió el ratón desde que se pulsó. Mientras dura, la ventana no recibe el ratón (una
+  región de entrada vacía), así el compositor lo da en la pantalla. Sin comprobar aún en niri (el usuario lo prueba).
