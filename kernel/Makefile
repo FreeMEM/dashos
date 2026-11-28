@@ -744,7 +744,8 @@ arranque-virt-nvme: usuario disco-rpi FORCE
 	cargo build $(CARGO_PERFIL) --features virt,nvme
 	$(OBJCOPY) -O binary $(ELF) $(VIRT_NVME)
 	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT_NVME)) cargo build --release
-	GUARDAR=$(abspath target/salida_virt_nvme.txt) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb -drive file=$(abspath $(DISCO_RPI)),if=none,id=nv,format=raw -device nvme,serial=rpi,drive=nv" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_nvme.txt 120
+	GUARDAR=$(abspath target/salida_virt_nvme.txt) CAPTURA=$(abspath target/pi5-nvme-virt.ppm) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb -drive file=$(abspath $(DISCO_RPI)),if=none,id=nv,format=raw -device nvme,serial=rpi,drive=nv" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_nvme.txt 120
+	mkdir -p ../capturas-agente && python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])' target/pi5-nvme-virt.ppm ../capturas-agente/pi5-nvme-virt.png 2>/dev/null || true
 	@if sha256sum < $(DISCO_RPI) | cmp -s - $(DISCO_RPI).huella; then echo "BIEN: el disco no cambió"; else echo "MAL: el disco cambió"; exit 1; fi
 
 # S32 en ARM (docs/bitacoras/pi5-instalador.md): DashOS en vivo en la Pi 5. `make pi5-vivo` saca target/dashos-vivo.img
@@ -772,7 +773,8 @@ arranque-virt-vivo-escritorio: usuario $(DISCO_NVME) disco-rpi FORCE
 	$(OBJCOPY) -O binary $(ELF) $(VIRT_VIVO_ESCRITORIO)
 	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT_VIVO_ESCRITORIO)) cargo build --release
 	python3 -c 'import sys; sys.path.insert(0, "../tools"); import pendrive_x86 as p; open(sys.argv[2], "wb").write(p.dashfs_de(sys.argv[1]))' $(DISCO_NVME) $(VIVO_ARM)
-	VIVO_IMG=$(abspath $(VIVO_ARM)) GUARDAR=$(abspath target/salida_virt_vivo_escritorio.txt) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb -drive file=$(abspath $(DISCO_RPI)),if=none,id=nv,format=raw -device nvme,serial=rpi,drive=nv" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_vivo_escritorio.txt 300
+	VIVO_IMG=$(abspath $(VIVO_ARM)) GUARDAR=$(abspath target/salida_virt_vivo_escritorio.txt) CAPTURA=$(abspath target/pi5-vivo-virt.ppm) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb -drive file=$(abspath $(DISCO_RPI)),if=none,id=nv,format=raw -device nvme,serial=rpi,drive=nv" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_vivo_escritorio.txt 300
+	mkdir -p ../capturas-agente && python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])' target/pi5-vivo-virt.ppm ../capturas-agente/pi5-vivo-virt.png 2>/dev/null || true
 	@if sha256sum < $(DISCO_RPI) | cmp -s - $(DISCO_RPI).huella; then echo "BIEN: el disco no cambió"; else echo "MAL: el disco cambió"; exit 1; fi
 
 VIRT_USB := target/kernel8-virt-usb.img
