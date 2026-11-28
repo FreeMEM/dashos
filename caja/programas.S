@@ -14,6 +14,7 @@ prog_\nombre\()_fin:
         programa bucle, "pruebas68k/bucle.bin"
         programa mala, "pruebas68k/mala.bin"
         programa saludo, "pruebas68k/saludo.exe"
+        programa perdido, "pruebas68k/perdido.exe"
         programa ventana, "pruebas68k/ventana.exe"
         programa hostil, "pruebas68k/hostil.exe"
         programa anidado, "pruebas68k/anidado.exe"
@@ -27,6 +28,12 @@ prog_\nombre\()_fin:
         programa ils, "pruebas68k/ils.exe"
         programa dtprueba, "pruebas68k/dtprueba.exe"
         programa cgx, "pruebas68k/cgx.exe"
+// K3: los chips del Amiga (los CIA y el haz).
+        programa chips, "pruebas68k/chips.exe"
+// K7: lecturas de VPOSR seguidas, para medir lo que cuesta un acceso a los chips (en $138000).
+        programa vposr, "pruebas68k/vposr.bin"
+// K8: vueltas sin tocar los chips con VERTB habilitado, para el contador hacia atrás (también en $138000).
+        programa ipl, "pruebas68k/ipl.bin"
 // U7: los seis trabajos de jit-host/medidas (banco.c), enlazados en 0x140000, para medir lo que tarda el JIT.
         programa b_registros, "../jit-host/medidas/b-registros.bin"
         programa b_copiar, "../jit-host/medidas/b-copiar.bin"

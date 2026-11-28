@@ -15,6 +15,8 @@ pub mod barrera;
 pub mod graficos;
 pub mod hid;
 pub mod hid_teclas;
+/// guion-firme: si un proceso sigue, leyendo `PROCESOS` por páginas sin saltarse a nadie aunque la lista cambie.
+pub mod procesos_paginas;
 pub mod hid_informe;
 pub mod particiones;
 /// El canal "disco" para los controladores de discos que no son el NVMe (X5c: AHCI).
@@ -49,6 +51,8 @@ pub mod asignaciones;
 /// La tabla de llaves: qué es cada llave con que nace el programa (sin dependencias: se prueba en el PC).
 pub mod llaves;
 pub mod hilos;
+/// K5: el hilo trata sus propios fallos (llamadas 61 y 62).
+pub mod fallos;
 /// La cola fija de `hilos::Cola` (rama `centro-vivo`; sin dependencias: se prueba en el PC).
 pub mod anillo;
 pub mod red_cliente;

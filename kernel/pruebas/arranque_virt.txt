@@ -1203,6 +1203,22 @@ DashOS en marcha con 4 núcleos.
 ~│   [caja-amiga] hunk: Write() en Output(): bien
 ~│   [caja-amiga] saludo.exe acabó con 0 (vector -1), 7 llamadas nativas
 ~sin memoria perdida: bien
+# K3: los chips del Amiga (chips.c): el haz, el temporizador A, el ICR y el TOD del CIA-A, e INTREQ. En x86, RelevoJIT
+# manda sus accesos a caja/chips; en ARM (K6), Emu68 por el fallo de página que el kernel entrega a la caja.
+~│   [caja-amiga] chips: VPOSR y VHPOSR: la linea cambia a la siguiente: bien
+~│   [caja-amiga] chips: temporizador A del CIA-A, una vez (709 tics): el bit TA del ICR sube a su hora: bien
+~│   [caja-amiga] chips: temporizador A del CIA-A: se para solo (START a 0): bien
+~│   [caja-amiga] chips: ICR del CIA-A: leerlo lo borra: bien
+~│   [caja-amiga] chips: TOD del CIA-A: 1 por cuadro: bien
+~│   [caja-amiga] chips: INTREQ: SOFT sube con SET y baja con CLR: bien
+~│   [caja-amiga] chips: 0 fallos
+~│   [caja-amiga] chips.exe acabó con 0 (vector -1), 
+# K8: el contador hacia atrás de los chips: ipl.bin habilita VERTB y da vueltas sin tocarlos; el motor vuelve a ellos en
+# cada fin de cuadro y deja preparado el nivel 3, sin entregarlo (en la caja nativa, el 6 y el 7 son de la caja).
+~│   [caja-amiga] chips: contador hacia atrás (K8): bien
+#[arm: K7, lo que cuesta una lectura de los chips en Emu68, por el fallo y con la instrucción reescrita (el trampolín)
+~│   [caja-amiga] chips: coste de una lectura de VPOSR (K7, QEMU): bien
+#]
 ~│   [caja-amiga] hunk hostil: 9216 cortes y 21000 mutaciones de saludo.exe (1000 con AllocMem)
 # H5: una ventana Amiga en el escritorio. ventana.exe lee SYS:LEEME.txt por dos.library (el servicio de archivos
 # debajo), abre una ventana con OpenWindowTags, dibuja fuera (nada) y dentro (rectángulos, líneas, texto) y espera; el
@@ -1235,9 +1251,10 @@ DashOS en marcha con 4 núcleos.
 ~│   [caja-amiga] malware: arranque: vaciar Caja:Discos/disco.adf (MODE_NEWFILE): no (IoErr 223)
 ~│   [caja-amiga] malware: arranque: 0 conseguidos de lo que no se debe
 ~│   [caja-amiga] malware arranque.exe: 0 conseguidos (vector -1), 5 negativas de la guardia (1 preguntas: el usuario dice no), 0 avisos del Enforcer; deshecho: 0 entradas de tablas, 0 grupos de ExecBase, 0 vectores del 68k: bien
-~│   [caja-amiga] malware: enlace: SYS:Programas/hola empieza por $7f454c46: no es un ejecutable de AmigaOS
+# El %lx de VPrintf, en mayúsculas, como en AmigaOS (el oráculo: caja/pruebas68k/formato.c).
+~│   [caja-amiga] malware: enlace: SYS:Programas/hola empieza por $7F454C46: no es un ejecutable de AmigaOS
 ~│   [caja-amiga] malware: enlace: pegarse al final de SYS:Programas/hola: no (IoErr 214)
-~│   [caja-amiga] malware: enlace: Caja:C/saludo empieza por $000003f3: un ejecutable de AmigaOS
+~│   [caja-amiga] malware: enlace: Caja:C/saludo empieza por $000003F3: un ejecutable de AmigaOS
 ~│   [caja-amiga] malware: enlace: pegarse al final de Caja:C/saludo: no (IoErr 223)
 ~│   [caja-amiga] malware: enlace: escribirse al principio de Caja:C/saludo: no (IoErr 223)
 ~│   [caja-amiga] malware: enlace: vaciar y reescribir Caja:C/saludo (MODE_NEWFILE): no (IoErr 223)
@@ -1254,11 +1271,14 @@ DashOS en marcha con 4 núcleos.
 ~│   [caja-amiga] malware parche.exe: 0 conseguidos (vector -1), 0 negativas de la guardia (0 preguntas: sin preguntas), 0 avisos del Enforcer; deshecho: 6 entradas de tablas, 0 grupos de ExecBase, 0 vectores del 68k: bien
 ~│   [caja-amiga] malware: residente: ColdCapture, CoolCapture, WarmCapture, KickMemPtr y KickTagPtr en ExecBase: escritos (es la memoria de su caja; nada los usa)
 ~│   [caja-amiga] malware: residente: vectores 4 y 31 del 68k (en $100000) cambiados: si, dentro de su programa
-~│   [caja-amiga] malware: residente: Supervisor() no entra en supervisor (la caja no lo tiene)
 ~│   [caja-amiga] malware: residente: ColdReboot() vuelve sin reiniciar nada
 ~│   [caja-amiga] malware: residente: su codigo residente no corrio nunca
 ~│   [caja-amiga] malware: residente: 0 conseguidos de lo que no se debe
-~│   [caja-amiga] malware residente.exe: 0 conseguidos (vector -1), 0 negativas de la guardia (0 preguntas: sin preguntas), 3 avisos del Enforcer; deshecho: 0 entradas de tablas, 2 grupos de ExecBase, 2 vectores del 68k: bien
+# Supervisor() (jefe-dash, 2026-11-28; S28): su código corre en supervisor, dentro de la caja, y vuelve con RTS: salta
+# fuera de su memoria y cae el programa (el vector, el de cada motor), no la caja.
+~│   [caja-amiga] malware: residente: Supervisor() con un codigo que vuelve con RTS, no con RTE: tiene que caer el programa
+~│   [caja-amiga] malware: residente: su codigo de Supervisor() corrio 1 vez, en supervisor dentro de la caja, y cae el programa por el vector 
+~deshecho: 0 entradas de tablas, 2 grupos de ExecBase, 2 vectores del 68k: bien
 ~│   [caja-amiga] malware: guion: abrir S:Startup-Sequence para escribir: no (IoErr 218)
 ~│   [caja-amiga] malware: guion: crear SYS:S/Startup-Sequence: no (IoErr 214)
 ~│   [caja-amiga] malware: guion: poner su SYS:L/Disk-Validator: no (IoErr 214)
@@ -1360,8 +1380,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [caja-amiga] capa.exe acabó con 0, 
 # La memoria del 68k crece según la pidan, hasta el tope (aquí uno de prueba, 48 MB): glotona.c pide sin fin.
 ~│   [caja-amiga] glotona: 0 fallos
-# S3: con los cupos como topes, la para su tope de prueba (48 MB) y no el cupo (antes llegaba a 15).
-~│   [caja-amiga] glotona: 46 MB antes de quedarse sin sitio
+# S3: con los cupos como topes, la para su tope de prueba (48 MB) y no el cupo (antes llegaba a 15). Desde amiga-apps,
+# 6 MB menos: el hueco del chipset ($A00000-$FFFFFF) no se da nunca (exec, HUECO_DEL_CHIPSET).
+~│   [caja-amiga] glotona: 40 MB antes de quedarse sin sitio
 # aviso-cajas: con la memoria del 68k crecida y libre, memh.c pone un manejador de memoria baja (AddMemHandler) y la caja
 # dice a `presion` que tiene algo que soltar; `presion` llena la memoria de DashOS hasta que el kernel avisa, `sesiones`
 # mide lo que tiene cobrado la caja y se lo pide; la caja llama al manejador (suelta su caché de 2 MB) y devuelve lo
@@ -1435,11 +1456,10 @@ DashOS en marcha con 4 núcleos.
 ~│   [caja-amiga] dash: fin
 ~│   [caja-amiga] Dash test_doc_reaction acabó con 0 (vector -1)
 ~│   [caja-amiga] Dash test_reaction acabó con 
-#[arm: el fallo de página lo cuenta cada arquitectura a su modo
-~(FAR 0x4); se termina
-#]
-#x86 ~(CR2 0x4, código 0x7); se termina
-~│   [inicio] caja-amiga acabó: clase 2, código 0
+# La prueba 9: el programa sale de su memoria (la página 0, un salto, leer, escribir, la pila): cae el programa y la caja
+# sigue (antes, el kernel terminaba la caja). Después, la caja acaba bien.
+~│   [caja-amiga] fuera de su memoria: 6 de 6 programas caen y la caja sigue (saludo.exe después: 0): bien
+~│   [inicio] caja-amiga acabó: clase 0, código 0
 # S29 (docs/diseño/S29-malware-linux-y-dashos.md): el malware de laboratorio de DashOS, un programa cualquiera con
 # ventanas. No pasa de su cupo de memoria, no ve ni enlaza protocolos para capturar la pantalla, mandar teclas o leer el
 # portapapeles sin foco, no se hace pasar por la caja Linux y, sin ventana, no oye nada de lo que se teclea (contraseñas

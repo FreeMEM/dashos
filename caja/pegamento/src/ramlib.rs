@@ -43,8 +43,9 @@ const RECHAZADAS: [&[u8]; 22] = [
 /// Las de un AmigaOS de verdad que aún no van en la caja: su `Init` llama a funciones privadas de exec (sin
 /// documentar), y el programa que las abriera acabaría ahí. Mejor que no abran: muchos programas siguen sin ellas
 /// (MUI, sin icon.library). Lo que hace falta son nativas. Vistas en el AmigaOS 3.2 (la caja lo dice: "falta:
-/// execPrivate17").
-const SIN_SOPORTE: [&[u8]; 3] = [b"icon.library", b"workbench.library", b"asl.library"];
+/// execPrivate17"). icon, workbench, asl y commodities ya son nativas: lo nativo gana y estas no se piden; si un programa
+/// pide una por su camino (LIBS:asl.library), tampoco se carga la de disco.
+const SIN_SOPORTE: [&[u8]; 2] = [b"asl.library", b"commodities.library"];
 
 /// Dónde dice el usuario que está su AmigaOS (una carpeta del disco de DashOS; DashOS no trae ninguno).
 const PREFS_AMIGAOS: &[u8] = b"SYS:C/Prefs/amigaos";
@@ -62,8 +63,18 @@ pub(super) fn montar_amigaos<F: caja_dos::SistemaArchivos>(dos: &mut caja_dos::D
     if carpeta.is_empty() || carpeta.contains(':') || carpeta.split('/').any(|p| p == ".." || p == ".") || carpeta.len() > 200 {
         return format!("AmigaOS del usuario: \"{}\" no vale (una carpeta del disco)", carpeta);
     }
-    let ruta = format!("SYS:{}", carpeta);
-    if let Err(e) = dos.asignar(cd, "AmigaOS", &ruta) {
+    montar_amigaos_en(dos, cd, &format!("SYS:{}", carpeta), " (solo leer)")
+}
+
+/// `AmigaOS:` en `ruta` (un camino de dos), con sus cajones detrás de las asignaciones de la caja. Lo que se dice (con
+/// `nota` tras la ruta).
+pub(super) fn montar_amigaos_en<F: caja_dos::SistemaArchivos>(
+    dos: &mut caja_dos::Dos<F>,
+    cd: &mut CajaDos,
+    ruta: &str,
+    nota: &str,
+) -> alloc::string::String {
+    if let Err(e) = dos.asignar(cd, "AmigaOS", ruta) {
         return format!("AmigaOS del usuario: {} no se monta (error {})", ruta, e);
     }
     let mut hechas = Vec::new();
@@ -81,7 +92,7 @@ pub(super) fn montar_amigaos<F: caja_dos::SistemaArchivos>(dos: &mut caja_dos::D
             hechas.push(format!("{}: {}", nombre, destino));
         }
     }
-    format!("AmigaOS del usuario en {} (solo leer), detrás de lo nativo: {}", ruta, hechas.join(", "))
+    format!("AmigaOS del usuario en {}{}, detrás de lo nativo: {}", ruta, nota, hechas.join(", "))
 }
 
 /// Cuántas cargas se dicen por la consola (las demás solo se cuentan).

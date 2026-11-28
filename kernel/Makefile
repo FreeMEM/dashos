@@ -49,12 +49,16 @@ usuario: kit-c FORCE
 	cd ../usuario && cargo build --release --features archivos,ventanas,sonido,imagenes,red,caja,ordenes
 	@# El Shell nativo y las órdenes de SYS:C (van al disco, no a la imagen del kernel).
 	cd ../ordenes && cargo build --release
-	cd ../usuario && cargo build --release --target aarch64_be-unknown-none-softfloat --bin hola --bin fpu_b
+	cd ../usuario && cargo build --release --target aarch64_be-unknown-none-softfloat --bin hola --bin fpu_b --bin fallos
 	$(BOOTLIN)/aarch64_be-linux-as -EL -o $(PIE).o ../usuario/asm/pie.s
 	$(BOOTLIN)/aarch64_be-linux-ld -EL -pie --no-dynamic-linker -z noexecstack -z stack-size=32768 -o $(PIE) $(PIE).o
 	@# H4: la caja Amiga (caja/), con el JIT de Emu68: solo si está el clon de third_party/Emu68 (toolchains/LEEME.md).
 	if [ -d ../third_party/Emu68/src ]; then $(MAKE) -C ../caja && $(MAKE) -C ../caja ORDEN=le; else echo "Sin third_party/Emu68: la caja Amiga no se compila"; fi
 
+# Dash compila en su propia carpeta (`$(DASH_DIR)/build/dashos/`), la misma para todos los worktrees de DashOS: dos
+# compilaciones a la vez se pisaban (`libkit_c.part` desaparecía) y una imagen salía sin `dash-ventana` (la prueba
+# faltaba: "[dash-ventana] idioma del catálogo"). Con este cerrojo van de una en una.
+DASH_CERROJO ?= $(or $(XDG_RUNTIME_DIR),/tmp)/dashos-dash.lock
 # Las ventanas de los programas de Dash (kit-c/): ../build/libkit_c.a, el kit con ABI de C que enlaza `./dash --dashos`
 # cuando el programa usa mui_* (docs/bitacoras/dash-ventanas.md). Con el memcpy de la biblioteca dashos débil: manda el
 # del runtime de Dash. Y su prueba, un programa de Dash con ventana (kit-c/pruebas/ventana.dash, en la imagen como
@@ -66,7 +70,7 @@ kit-c: FORCE
 	mkdir -p ../build
 	llvm-objcopy --weaken-symbol=memcpy ../kit-c/target/aarch64-unknown-none/release/libkit_c.a $(KIT_C)
 	rm -f ../build/dash-ventana ../build/DashVentana.catalog
-	if [ -x $(DASH_DIR)/dash ]; then DASHOS_DIR=$(abspath ..) $(DASH_DIR)/dash --dashos ../kit-c/pruebas/ventana.dash -o ../build/dash-ventana && python3 $(DASH_DIR)/tools/catalogo.py catalog ../kit-c/pruebas/ventana_es.ct --utf8 -o ../build/DashVentana.catalog || { echo "El Dash de $(DASH_DIR) no compila la prueba de kit-c: la imagen va sin ella"; rm -f ../build/dash-ventana; }; else echo "Sin Dash en $(DASH_DIR): la prueba de kit-c no se compila"; fi
+	if [ -x $(DASH_DIR)/dash ]; then DASHOS_DIR=$(abspath ..) flock $(DASH_CERROJO) $(DASH_DIR)/dash --dashos ../kit-c/pruebas/ventana.dash -o ../build/dash-ventana && python3 $(DASH_DIR)/tools/catalogo.py catalog ../kit-c/pruebas/ventana_es.ct --utf8 -o ../build/DashVentana.catalog || { echo "El Dash de $(DASH_DIR) no compila la prueba de kit-c: la imagen va sin ella"; rm -f ../build/dash-ventana; }; else echo "Sin Dash en $(DASH_DIR): la prueba de kit-c no se compila"; fi
 
 $(PRUEBAS): usuario FORCE
 	cargo build $(CARGO_PERFIL) --features pruebas
@@ -93,6 +97,7 @@ prueba: $(PRUEBAS) catalogos
 	cd ../iconos-cajas && cargo test --quiet
 	cd ../caja-linux/vmm && cargo test --quiet
 	$(MAKE) -C ../caja/pruebas_hunk
+	$(MAKE) -C ../caja/pruebas_fallo
 	mkdir -p target && rustc --edition 2024 --test src/rp1.rs -o target/rp1_pruebas && ./target/rp1_pruebas -q
 	rustc --edition 2024 --test src/pcie1.rs -o target/pcie1_pruebas && ./target/pcie1_pruebas -q
 	cd ../usuario && mkdir -p target && rustc --edition 2024 --test src/cc_rejilla.rs -o target/cc_rejilla_pruebas && ./target/cc_rejilla_pruebas -q
@@ -128,12 +133,15 @@ prueba: $(PRUEBAS) catalogos
 	@# tecla-pegada: cada teclado de arranque lo suyo (dos a la vez, el que se va suelta lo pulsado, informes malos) y la
 	@# cola sin sitio (nunca se tira un soltar; ráfagas).
 	cd ../usuario && rustc --edition 2024 --test src/hid_teclas.rs -o target/hid_teclas_pruebas && ./target/hid_teclas_pruebas -q
+	cd ../usuario && rustc --edition 2024 --test src/procesos_paginas.rs -o target/procesos_paginas_pruebas && ./target/procesos_paginas_pruebas -q
 	@# S13, segunda parte: DNS (respuestas falsas, nombres en bucle, cortadas), SNTP, las zonas horarias y el cortafuegos de entrada.
 	cd ../usuario && rustc --edition 2024 --test src/dns.rs -o target/dns_pruebas && ./target/dns_pruebas -q
 	cd ../usuario && rustc --edition 2024 --test src/sntp.rs -o target/sntp_pruebas && ./target/sntp_pruebas -q
 	cd ../usuario && rustc --edition 2024 --test src/zona.rs -o target/zona_pruebas && ./target/zona_pruebas -q
 	cd ../usuario && rustc --edition 2024 --test src/vigilancia.rs -o target/vigilancia_pruebas && ./target/vigilancia_pruebas -q
 	cd ../usuario && rustc --edition 2024 --test src/protocolo/archivos.rs -o target/protocolo_archivos_pruebas && ./target/protocolo_archivos_pruebas -q
+	@# Rama amiga-apps: mathffp.library nativa de la caja Amiga (la coma flotante rápida de Motorola).
+	mkdir -p ../caja/pegamento/target && cd ../caja/pegamento && rustc --edition 2024 --test src/ffp.rs -o target/ffp_pruebas && ./target/ffp_pruebas -q
 	@# S35, paso 2: virtio por mensajes entre virtio-red y el servicio de un dominio (mensajes malos, colas fuera de la ventana).
 	cd ../usuario && rustc --edition 2024 --test src/protocolo/virtio_msg.rs -o target/virtio_msg_pruebas && ./target/virtio_msg_pruebas -q
 	@# S35, paso 2 con USB: el protocolo del aparato prestado entre el xHCI y el servicio del dominio.
@@ -601,6 +609,33 @@ demo: usuario catalogos FORCE
 	cd ../uefi && DASHOS_PANTALLA=$(DEMO_PANTALLA) DASHOS_NUCLEO=$(abspath $(VIRT_DEMO)) cargo build --release
 	python3 ../tools/demo.py grabar --efi ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi --disco target/demo/disco-arch.img --pantalla $(DEMO_PANTALLA) --dir $(DEMO_DIR) --guion $(DEMO_GUION)
 
+# Rama amiga-apps (docs/bitacoras/amiga-apps.md): programas Amiga de verdad (ProTracker, Directory Opus, LightWave,
+# Tachyon...) en la caja Amiga, instalados en una copia del AmigaOS del usuario (AMIGA_APPS_SISTEMA, fuera de git).
+# La imagen de la demo (`uso` y la caja de las capturas), sin el disco de la caja Linux. Cada escena
+# (tools/amiga_apps/<escena>.txt) es una copia de caja/pruebas68k/lanzador.exe que arranca sus programas; el guion
+# (`tools/amiga_apps.py`) entra como Ana, contesta a la guardia y saca las capturas que piden las escenas. Con
+# AMIGA_APPS_RED=--red, red de verdad por la red de usuario de QEMU (solo a mano: las pruebas no salen a Internet).
+AMIGA_APPS_SISTEMA ?= $(HOME)/.cache/dash-emu/sys32mui-apps
+AMIGA_APPS_ESCENAS ?= pt,dopus,lw,tachyon,forja,hangar
+AMIGA_APPS_PANTALLA ?= 1920x1080
+AMIGA_APPS_DIR ?= $(HOME)/recuperar/geosian-7d/amiga-apps/vuelta
+AMIGA_APPS_FONDO ?= $(HOME)/recuperar/geosian-7d/dms-bloqueo-capturas/fondo/fuji-256.png
+AMIGA_APPS_OPCIONES ?= --shiva
+amiga-apps: usuario catalogos FORCE
+	$(MAKE) -C ../caja B=build-demo CAJA_INTERACTIVA=1
+	$(MAKE) -C ../caja/pruebas68k lanzador.exe cia_prueba.exe red_prueba.exe
+	cd ../archivos/dashfs && cargo build --release --bin dashfs-ar --bin dashfs-volume
+	cd ../archivos/herramientas && cargo build --release
+	rm -rf target/amiga-apps && mkdir -p target/amiga-apps
+	python3 ../tools/amiga_apps.py preparar --escenas "$(AMIGA_APPS_ESCENAS)" --dir target/amiga-apps
+	DASHOS_AMIGAOS="$(AMIGA_APPS_SISTEMA)" DASHOS_PROGRAMAS_AMIGA="$$(cat target/amiga-apps/programas.txt)" DASHOS_FONDO_EXTRA="$(AMIGA_APPS_FONDO)" DASHOS_PREFS="apariencia=oscuro fondo;fondo=$(notdir $(AMIGA_APPS_FONDO))" python3 ../tools/disco_archivos.py target/amiga-apps/nvme.img $(DASHFS_AR)
+	# La imagen de la demo lleva la caja Linux (`linux`); aquí sin su núcleo: no arranca y no estorba.
+	mkdir -p target/linux && : > target/linux/Image && : > target/linux/initrd
+	cargo build $(CARGO_PERFIL) --features virt,uso,linux,demo
+	$(OBJCOPY) -O binary $(ELF) $(VIRT_DEMO)
+	cd ../uefi && DASHOS_PANTALLA=$(AMIGA_APPS_PANTALLA) DASHOS_NUCLEO=$(abspath $(VIRT_DEMO)) cargo build --release
+	python3 ../tools/amiga_apps.py correr --efi ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi --disco target/amiga-apps/nvme.img --pantalla $(AMIGA_APPS_PANTALLA) --dir $(AMIGA_APPS_DIR) $(AMIGA_APPS_OPCIONES) $(AMIGA_APPS_RED)
+
 # Los cortes del sonido con los cuatro núcleos ocupados (S19, A6): la imagen de virt con cuatro programas de carga,
 # sin disco ni USB. Mide; el WAV se comprueba, pero un fallo de la comprobación no para la orden.
 VIRT_CARGA := target/kernel8-virt-carga.img
@@ -874,7 +909,7 @@ RELEVO_PATCH := $(if $(RELEVO_DIR),--config 'patch."https://github.com/FreeMEM/R
 # X7, paso 4: los de `arranque-virt` (`inicio.rs` con `virt`) que no son de ARM, más los controladores de un PC. `paq`
 # sale de `ordenes/`, como en ARM. Y los programas del disco de la prueba (`tools/disco_archivos.py`), también de x86.
 SERVICIOS_X86 := inicio consola compositor xhci nvme disco ahci disco-sata archivos comprobador eco sesiones red virtio-red intel-red rtl-red fondo centro guardian pide entrada ficheros imagen adf-prueba ventana-a ventana-b ajustes sonido avisos barra dock avisador virtio-sonido hda tono-a tono-b selector hostil presa red-gloton red-prueba sin-red panel caida explorador workbench hola virtio-gpu presion sin-maquina espia hora commodity-prueba mezclador
-DISCO_PROGRAMAS_PRUEBA_X86 := pide cambio ram avisa guarda espera
+DISCO_PROGRAMAS_PRUEBA_X86 := pide cambio ram avisa guarda espera blanker nocapslock
 
 # X5c: el firmware del PHY de la RTL8125B (`rtl8125b-2.fw` de linux-firmware), si este sistema lo tiene: va dentro del
 # kernel de x86 (`inicio_x86.rs`) y `rtl-red` lo aplica. No va en git. Se descomprime (.zst o .xz) en
@@ -1039,7 +1074,7 @@ sata-x86: x86 FORCE
 
 # Los programas de usuario de x86-64 que no tocan aparatos (S30, X4), y el PIE de C29 (con las binutils del sistema).
 PIE_X86 := ../usuario/target/pie_x86
-BINES_X86 := hola fpu_a fpu_b malo tenis repartos tls trampas hijo padre llaves grupos lanzador tiempo muchos hilos maquina maquina_pci relevo
+BINES_X86 := hola fpu_a fpu_b malo tenis repartos tls trampas hijo padre llaves grupos lanzador tiempo muchos hilos maquina maquina_pci relevo fallos
 
 usuario-x86: FORCE
 	cd ../usuario && cargo build --release --target x86_64-unknown-none --features $(FUNCIONES_X86) $(RELEVO_PATCH) $(addprefix --bin ,$(BINES_X86))

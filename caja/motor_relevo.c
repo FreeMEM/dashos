@@ -21,11 +21,21 @@
       escribe en su código lo ve él solo; lo que escribe el anfitrión (el cargador, SetFunction...) lo avisa la caja con
       motor_olvidar y motor_olvidar_en_nativa. La línea A, las páginas del anfitrión y las excepciones van por su
       intérprete, y las interrupciones entran entre bloques traducidos.
+    - K3: los chips del Amiga (motor_chips). Encendidos, sus dos páginas ($BF0000, los CIA, y $DF0000, los registros
+      de los chips) pasan a ser del anfitrión, como la primera: anfitrion_leer y anfitrion_escribir mandan los accesos
+      a caja_chip_leer y caja_chip_escribir con la hora de relevo_cycles (los ciclos de 68000 que cuenta el intérprete;
+      el JIT los estima). Apagados, vuelven a no tener nada.
+    - K8: el contador hacia atrás de los chips (motor.h, motor_ipl_chips): con ellos encendidos, cada relevo_run lleva
+      de presupuesto las instrucciones que caben hasta el plazo (por lo bajo); al llegar, correr() pone los chips al
+      día y arma el plazo siguiente. Tras una escritura en los chips, también; si el plazo se adelanta,
+      relevo_request_stop corta la corrida y correr() vuelve a calcular el presupuesto. El nivel que piden no se
+      entrega: relevo_set_ipl sigue siendo solo de la caja (6 y 7).
 */
 
 #include <stdint.h>
 #include "caja.h"
 #include "motor.h"
+#include "plataforma.h"
 #include "relevo.h"
 
 #ifndef MOTOR_JIT
@@ -34,6 +44,28 @@
 
 static relevo_cpu *cpu;
 static volatile int nmi;    /* se pidió cortar: el nivel se queda en 7 hasta el programa siguiente */
+static int chips;           /* K3: los chips del Amiga, encendidos (motor_chips) */
+
+/* K8: el plazo de los chips (en la hora del motor: relevo_cycles), el nivel que piden, cuántas veces se llegó al plazo y
+   la hora hasta la que se calculó el presupuesto de la corrida en curso. */
+static uint64_t plazo = UINT64_MAX;
+static unsigned ipl_chips;
+static uint64_t plazos_chips;
+static uint64_t fin_corrida = UINT64_MAX;
+/* Para el presupuesto: los ciclos de una instrucción, por lo bajo (las más cortas del 68000 son de 4; la media, más
+   de 8). Con más ciclos, la corrida acaba antes del plazo y correr() da otra; si una tanda de instrucciones largas
+   (MULU, DIVU...) pasa de esta media, el plazo llega algo tarde. */
+#define CICLOS_POR_INSTRUCCION_MIN 16
+
+static void chips_rearmar(uint64_t hora)
+{
+    struct caja_plazo p = caja_chips_plazo(hora);
+    ipl_chips = p.ipl;
+    plazo = p.siguiente;
+}
+
+unsigned motor_ipl_chips(void) { return ipl_chips; }
+uint64_t motor_plazos_chips(void) { return plazos_chips; }
 
 const char *motor_nombre(void)
 {
@@ -86,21 +118,51 @@ static void volcar(relevo_regs *r)
 
 /* --- Lo que el anfitrión hace por el 68k --- */
 
-/* La primera página de 64 KB: el acceso se hace de verdad en el proceso, como con Emu68. Los 4 KB de la página 0 se
-   leen (ExecBase en la dirección 4); escribir en ellos, o tocar lo de más arriba (sin proyectar), es un fallo de página
-   y el kernel termina la caja (la prueba 9 de caja.c lo espera). */
+/* La primera página: los 4 KB de la página 0 se leen (ExecBase en la dirección 4), por su proyección de escribir, que
+   es la misma memoria (en Linux no está en la dirección 0); lo que pase de los 4 KB lee 0. Escribir en ella es salir de
+   la memoria del programa: no se escribe y se corta el programa (cae el programa, no la caja; prueba 9 de caja.c). */
 static uint32_t pagina_leer(void *ctx, uint32_t dir, unsigned largo)
 {
     (void)ctx;
     uint32_t v = 0;
-    for (unsigned i = 0; i < largo; i++) v = v << 8 | *(volatile uint8_t *)(uintptr_t)(dir + i);
+    for (unsigned i = 0; i < largo; i++)
+        v = v << 8 | (dir + i < 0x1000 ? *(volatile uint8_t *)(uintptr_t)(PAGINA0_RW + dir + i) : 0);
     return v;
 }
 
 static void pagina_escribir(void *ctx, uint32_t dir, uint32_t v, unsigned largo)
 {
     (void)ctx;
-    for (unsigned i = 0; i < largo; i++) *(volatile uint8_t *)(uintptr_t)(dir + i) = (uint8_t)(v >> (8 * (largo - 1 - i)));
+    (void)v;
+    (void)largo;
+    if (!caja_perdido) di("el programa escribe en $%x, en la página 0 de solo lectura: cae\n", dir);
+    caja_perdido = dir | 1;
+    motor_cortar();
+    relevo_request_stop(cpu);
+}
+
+/* K3: las páginas de los chips del Amiga, cada una de 64 KB, como las de RelevoJIT. */
+#define CHIPS_CIA    0x00BF0000u    /* los CIA: CIA-A en $BFE001, CIA-B en $BFD000 */
+#define CHIPS_CUSTOM 0x00DF0000u    /* los registros de los chips: $DFF000-$DFF1FF */
+
+/* Los accesos a las páginas del anfitrión: la primera (pagina_*) y, con los chips encendidos, las suyas. */
+static uint32_t anfitrion_leer(void *ctx, uint32_t dir, unsigned largo)
+{
+    if (dir < RELEVO_PAGE_SIZE) return pagina_leer(ctx, dir, largo);
+    return caja_chip_leer(dir, largo, relevo_cycles(cpu));
+}
+
+static void anfitrion_escribir(void *ctx, uint32_t dir, uint32_t v, unsigned largo)
+{
+    if (dir < RELEVO_PAGE_SIZE) {
+        pagina_escribir(ctx, dir, v, largo);
+        return;
+    }
+    uint64_t hora = relevo_cycles(cpu);
+    caja_chip_escribir(dir, v, largo, hora);
+    /* K8: una escritura puede cambiar el nivel o adelantar el plazo (INTENA, un temporizador...). */
+    chips_rearmar(hora);
+    if (plazo < fin_corrida) relevo_request_stop(cpu);
 }
 
 static relevo_trap_result linea_a(void *ctx, relevo_cpu *c, uint16_t op)
@@ -127,8 +189,8 @@ int motor_iniciar(void)
     cfg.memory = 0;
     cfg.memory_size = 0x100000000ULL - RELEVO_PAGE_SIZE;   /* todo lo que se puede ver; solo lo que se mapea vale */
     cfg.options = RELEVO_OPT_EXIT_ON_PC_ZERO | RELEVO_OPT_BASE_ZERO;
-    cfg.host.read = pagina_leer;
-    cfg.host.write = pagina_escribir;
+    cfg.host.read = anfitrion_leer;
+    cfg.host.write = anfitrion_escribir;
     cfg.host.line_a = linea_a;
     cpu = relevo_create(&cfg);
     if (!cpu) {
@@ -154,11 +216,55 @@ void motor_memoria(uint32_t desde, uint32_t hasta, int ram)
         di("RelevoJIT: no se puede mapear [%x, %x)\n", a, (uint32_t)b);
 }
 
+uint64_t motor_ciclos(void) { return cpu ? relevo_cycles(cpu) : 0; }
+
+int motor_chips(int encendidos)
+{
+    if (!cpu) return 0;
+    encendidos = encendidos != 0;
+    if (encendidos == chips) return 1;
+    /* La RAM del 68k empieza en M68K_RAM y no tiene huecos: si llega a la primera página de los chips, exec puede
+       tener bloques ahí. */
+    if (encendidos && m68k_ram_fin > CHIPS_CIA) return 0;
+    relevo_page_kind k = encendidos ? RELEVO_PAGE_HOST : RELEVO_PAGE_NONE;
+    if (relevo_map(cpu, CHIPS_CIA, RELEVO_PAGE_SIZE, k) != 0 || relevo_map(cpu, CHIPS_CUSTOM, RELEVO_PAGE_SIZE, k) != 0) {
+        di("RelevoJIT: no se pueden mapear las páginas de los chips\n");
+        relevo_map(cpu, CHIPS_CIA, RELEVO_PAGE_SIZE, RELEVO_PAGE_NONE);
+        relevo_map(cpu, CHIPS_CUSTOM, RELEVO_PAGE_SIZE, RELEVO_PAGE_NONE);
+        chips = 0;
+        return !encendidos;
+    }
+    /* Lo traducido con las páginas de antes no vale. */
+    relevo_invalidate_all(cpu);
+    chips = encendidos;
+    /* K8: el contador hacia atrás, armado o no. */
+    plazos_chips = 0;
+    if (encendidos) chips_rearmar(relevo_cycles(cpu));
+    else {
+        plazo = UINT64_MAX;
+        ipl_chips = 0;
+    }
+    return 1;
+}
+
 /* Corre hasta que el PC llega a 0. Un doble error de bus (el 68k parado) acaba el programa por el vector 2. */
 static void correr(void)
 {
     for (;;) {
-        relevo_status st = relevo_run(cpu, 1u << 22);
+        uint64_t presupuesto = 1u << 22;
+        if (chips) {
+            /* K8: el contador hacia atrás. */
+            uint64_t ahora = relevo_cycles(cpu);
+            if (ahora >= plazo) {
+                plazos_chips++;
+                chips_rearmar(ahora);
+            }
+            uint64_t n = plazo > ahora ? (plazo - ahora) / CICLOS_POR_INSTRUCCION_MIN : 0;
+            if (n == 0) n = 1;
+            if (n < presupuesto) presupuesto = n;
+            fin_corrida = plazo;
+        }
+        relevo_status st = relevo_run(cpu, presupuesto);
         if (st == RELEVO_EXIT_PC_ZERO) return;
         if (st == RELEVO_HALTED || st == RELEVO_BAD_NESTING) {
             di("RelevoJIT: el 68k se paró (%u)\n", (unsigned)st);
@@ -166,7 +272,7 @@ static void correr(void)
             pon16(MARCA, 2);
             return;
         }
-        if (st == RELEVO_STOPPED) caja_sc(SC_DORMIR, 1000, 0, 0, 0, 0);
+        if (st == RELEVO_STOPPED) plat_dormir(1000);
     }
 }
 
@@ -210,6 +316,8 @@ void motor_anidado(uint32_t pc, motor_regs *m, uint32_t sr, uint32_t usp, uint32
     correr();
     for (int i = 0; i < 8; i++) { m->d[i] = r->d[i]; m->a[i] = r->a[i]; }
     *r = antes;
+    /* K8: la corrida de fuera tiene el presupuesto de antes; que lo vuelva a calcular con el plazo de ahora. */
+    if (chips) relevo_request_stop(cpu);
 }
 
 uint32_t motor_sr(void) { return relevo_get_regs(cpu)->sr; }
@@ -237,6 +345,8 @@ uint32_t motor_d0(void) { return relevo_get_regs(cpu)->d[0]; }
 
 void motor_cortar(void)
 {
+    /* Con los vectores de la caja, que el programa puede haber cambiado (caja_vectores_del_corte). */
+    caja_vectores_del_corte();
     nmi = 1;
     relevo_set_ipl(cpu, 7);
 }

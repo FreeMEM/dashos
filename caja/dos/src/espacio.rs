@@ -16,7 +16,7 @@ use alloc::vec::Vec;
 
 use crate::errores::*;
 use crate::estructuras::*;
-use crate::fs::{Asa, Datos, ErrorFs, LARGO_CAMINO, SistemaArchivos};
+use crate::fs::{Asa, Datos, ErrorFs, LARGO_CAMINO, SistemaArchivos, Tipo};
 use crate::nombres::{self, Paso, clave_latin1, partir};
 use crate::*;
 
@@ -48,12 +48,109 @@ impl<F: SistemaArchivos> Dos<F> {
         Ok(seg)
     }
 
+    /// Escribe `datos` en un fichero nuevo (o vaciado) por su ruta del Amiga, para las bibliotecas nativas
+    /// (icon.library). Pasa por un búfer en la memoria de la caja, como un Write del 68k.
+    pub fn escribir_fichero<C: Caja>(&mut self, c: &mut C, ruta: &[u8], datos: &[u8]) -> Result<(), u32> {
+        let r = (|| -> R<()> {
+            let fh = self.open(c, ruta, MODE_NEWFILE)? >> 2;
+            let tam = datos.len().max(1) as u32;
+            let buf = match Self::reservar(c, tam) {
+                Ok(b) => b,
+                Err(e) => {
+                    let a = self.fichero(fh)?;
+                    let _ = self.cerrar_fichero(c, a);
+                    return Err(e);
+                }
+            };
+            let escrito = Self::poner(c, buf, datos).and_then(|_| self.write(c, fh, buf, datos.len() as u32));
+            c.liberar(buf, tam);
+            let a = self.fichero(fh)?;
+            let cerrado = self.cerrar_fichero(c, a);
+            match escrito {
+                Ok(n) if n == datos.len() as u32 => cerrado,
+                Ok(_) => Err(E::Io(ERROR_DISK_FULL)),
+                Err(e) => Err(e),
+            }
+        })();
+        r.map_err(|e| match e {
+            E::Io(n) => n,
+            E::Mal(f) => f.codigo(),
+        })
+    }
+
+    /// Borra un fichero (o un cajón vacío) por su ruta del Amiga, para las bibliotecas nativas.
+    pub fn borrar_fichero<C: Caja>(&mut self, c: &mut C, ruta: &[u8]) -> Result<(), u32> {
+        self.delete_file(c, ruta).map_err(|e| match e {
+            E::Io(n) => n,
+            E::Mal(f) => f.codigo(),
+        })
+    }
+
     /// Lee un fichero entero (hasta `max` bytes) por su ruta del Amiga, para la caja (sus ajustes).
     pub fn leer_fichero<C: Caja>(&mut self, c: &mut C, ruta: &[u8], max: u64) -> Result<Vec<u8>, u32> {
         self.leer_entero(c, ruta, max).map_err(|e| match e {
             E::Io(n) => n,
             E::Mal(f) => f.codigo(),
         })
+    }
+
+    /// Lo que hay en el cajón `ruta` (con sus asignaciones múltiples: todo lo de todos sus sitios, sin repetir
+    /// nombres): nombre, si es un cajón y su tamaño, como mucho `max` entradas. Para el pedidor de ficheros de
+    /// asl.library nativa. Sin ruta (`""` con el cajón actual).
+    pub fn listar_cajon<C: Caja>(&mut self, c: &mut C, ruta: &[u8], max: usize) -> Result<Vec<(Vec<u8>, bool, u64)>, u32> {
+        let codigo = |e: E| match e {
+            E::Io(n) => n,
+            E::Mal(f) => f.codigo(),
+        };
+        let sitios = self.sitios(c, ruta).map_err(codigo)?;
+        let mut v: Vec<(Vec<u8>, bool, u64)> = Vec::new();
+        let mut alguno = false;
+        let mut primer_error = ERROR_OBJECT_NOT_FOUND;
+        for s in &sitios {
+            let (asa, d) = match self.abrir_sitio(s) {
+                Ok(x) => x,
+                Err(e) => {
+                    primer_error = codigo(de_fs(e, Op::Leer));
+                    continue;
+                }
+            };
+            if d.tipo != Tipo::Cajon {
+                let _ = self.fs.cerrar(asa);
+                primer_error = ERROR_OBJECT_WRONG_TYPE;
+                continue;
+            }
+            alguno = true;
+            let mut desde = 0;
+            loop {
+                let Ok(p) = self.fs.listar(asa, desde) else { break };
+                for e in p.entradas {
+                    let n = e.nombre.into_bytes();
+                    if v.len() < max && !v.iter().any(|(x, _, _)| x.eq_ignore_ascii_case(&n)) {
+                        v.push((n, e.datos.tipo == Tipo::Cajon, e.datos.tamano));
+                    }
+                }
+                match p.siguiente {
+                    Some(s) if v.len() < max => desde = s,
+                    _ => break,
+                }
+            }
+            let _ = self.fs.cerrar(asa);
+        }
+        if !alguno {
+            return Err(primer_error);
+        }
+        Ok(v)
+    }
+
+    /// Los volúmenes y las asignaciones (sin `:`), para el pedidor de ficheros ("Volúmenes"): primero los volúmenes.
+    pub fn nombres_de_dispositivos(&self) -> Vec<(Vec<u8>, bool)> {
+        let mut v: Vec<(Vec<u8>, bool)> = self.volumenes.iter().map(|x| (x.nombre.clone(), true)).collect();
+        for n in self.nombres.values() {
+            if let Nombre::Asignacion(a) = n {
+                v.push((a.nombre.clone(), false));
+            }
+        }
+        v
     }
 
     // --- Volúmenes ---
@@ -778,5 +875,78 @@ impl<F: SistemaArchivos> Dos<F> {
             .iter()
             .find(|(_, t, n)| Self::tipo_en_marcas(*t, marcas) && k.as_ref().is_none_or(|k| clave_latin1(n) == *k))
             .map(|(d, _, _)| *d)
+    }
+
+    // --- GetDeviceProc y FreeDeviceProc ---
+
+    /// GetDeviceProc(name, dp): el "manejador" de lo que nombra `name`. En la caja no hay procesos manejadores (dos
+    /// lleva los volúmenes): `dvp_Port` es el puerto de mentira del volumen (el de su `DosList`, que no contesta
+    /// paquetes) y `dvp_DevNode` su `DosList`. `dvp_Lock`: con una asignación, un cerrojo de su cajón (lo suelta
+    /// FreeDeviceProc: `DVPF_UNLOCK` y `DVPF_ASSIGN`); con un nombre sin `:`, el cajón actual (no se suelta); con un
+    /// volumen, 0. Con `dp` de una asignación múltiple, el cajón siguiente (y `dp` se suelta); al acabar, 0 y
+    /// ERROR_NO_MORE_ENTRIES. Así funcionan los programas que solo miran a qué volumen va un nombre (Delete de
+    /// AmigaOS 3.9); los que manden paquetes al puerto no tendrán respuesta.
+    pub(crate) fn get_device_proc<C: Caja>(&mut self, c: &mut C, nombre: u32, dp: u32) -> R<u32> {
+        const DVPF_UNLOCK: u32 = 1;
+        const DVPF_ASSIGN: u32 = 2;
+        let n = Self::cadena(c, nombre)?;
+        let siguiente = match self.devprocs.get(&dp) {
+            Some(&(_, Some(k))) => k + 1,
+            Some(&(_, None)) => {
+                self.free_device_proc(c, dp);
+                return Err(E::Io(ERROR_NO_MORE_ENTRIES));
+            }
+            None => 0,
+        };
+        if dp != 0 {
+            self.free_device_proc(c, dp);
+        }
+        let (vol, cerrojo, banderas, asignacion) = match n.iter().position(|&b| b == b':') {
+            None => {
+                let l = self.campo(c, process::PR_CURRENTDIR);
+                (self.sitio_de_cerrojo(l)?.vol, l, 0, None)
+            }
+            Some(0) => (self.sitio_de_cerrojo(self.campo(c, process::PR_CURRENTDIR))?.vol, 0, 0, None),
+            Some(i) => match self.nombres.get(&clave_latin1(&n[..i])) {
+                Some(Nombre::Volumen(v)) => (*v, 0, 0, None),
+                Some(Nombre::Asignacion(_)) => {
+                    let sitios = self.sitios(c, &n[..=i])?;
+                    let Some(s) = sitios.get(siguiente).cloned() else {
+                        return Err(E::Io(if siguiente > 0 { ERROR_NO_MORE_ENTRIES } else { ERROR_OBJECT_NOT_FOUND }));
+                    };
+                    let (asa, d) = self.abrir_sitio(&s).map_err(|e| de_fs(e, Op::Leer))?;
+                    let vol = s.vol;
+                    let l = self.nuevo_cerrojo(c, s, asa, false, d.tipo == crate::fs::Tipo::Cajon)? >> 2;
+                    (vol, l, DVPF_UNLOCK | DVPF_ASSIGN, Some(siguiente))
+                }
+                None => return Err(E::Io(ERROR_DEVICE_NOT_MOUNTED)),
+            },
+        };
+        let (puerto, doslist) = self.volumenes.get(vol).map_or((0, 0), |v| (v.puerto, v.doslist));
+        let d = match Self::reservar(c, 16) {
+            Ok(d) => d,
+            Err(e) => {
+                if banderas & DVPF_UNLOCK != 0 {
+                    let _ = self.unlock(c, cerrojo);
+                }
+                return Err(e);
+            }
+        };
+        Self::e32(c, d, puerto)?;
+        Self::e32(c, d + 4, cerrojo)?;
+        Self::e32(c, d + 8, banderas)?;
+        Self::e32(c, d + 12, doslist)?;
+        self.devprocs.insert(d, (if banderas & DVPF_UNLOCK != 0 { cerrojo } else { 0 }, asignacion));
+        Ok(d)
+    }
+
+    /// FreeDeviceProc(dp): suelta lo que dio GetDeviceProc (y su cerrojo, si era suyo). Con otra cosa, nada.
+    pub(crate) fn free_device_proc<C: Caja>(&mut self, c: &mut C, dp: u32) {
+        if let Some((l, _)) = self.devprocs.remove(&dp) {
+            if l != 0 {
+                let _ = self.unlock(c, l);
+            }
+            c.liberar(dp, 16);
+        }
     }
 }

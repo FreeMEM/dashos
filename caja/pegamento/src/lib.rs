@@ -16,22 +16,64 @@
 
 extern crate alloc;
 
+#[cfg(feature = "dashos")]
 mod archivos;
+#[cfg(not(feature = "dashos"))]
+#[path = "linux/archivos.rs"]
+mod archivos;
+#[cfg(feature = "dashos")]
 mod aviso;
+#[cfg(not(feature = "dashos"))]
+#[path = "linux/aviso.rs"]
+mod aviso;
+mod chips;
 mod compositor;
+#[cfg(feature = "dashos")]
+mod transporte;
+#[cfg(not(feature = "dashos"))]
+#[path = "linux/transporte.rs"]
+mod transporte;
 mod defensa;
 mod faltan;
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", feature = "dashos"))]
 mod jit;
 mod mates;
+mod ffp;
+mod dispositivos;
+mod iconos;
+// La red y el sonido van por servicios de DashOS; en Linux, de momento, sin servicio (la caja dice que no los hay).
+#[cfg(feature = "dashos")]
+mod red;
+#[cfg(not(feature = "dashos"))]
+#[path = "linux/red.rs"]
+mod red;
+#[cfg(feature = "dashos")]
+mod sonido;
+#[cfg(not(feature = "dashos"))]
+#[path = "linux/sonido.rs"]
+mod sonido;
+mod cia;
+mod asl;
+mod comodidades;
+mod ordenes;
 mod memoria;
 mod multitarea;
+mod plataforma;
+#[cfg(feature = "dashos")]
+mod preguntador;
+#[cfg(not(feature = "dashos"))]
+#[path = "linux/preguntador.rs"]
 mod preguntador;
 mod procesos;
 mod ramlib;
+// Las llamadas al sistema de Linux (los ficheros de linux/archivos.rs).
+#[cfg(not(feature = "dashos"))]
+#[path = "linux/sys.rs"]
+mod sys;
 mod tema;
 
 /// S28: lo que comparten la caja, `sesiones` y `guardian` para preguntar por los ficheros protegidos.
+#[cfg(feature = "dashos")]
 #[path = "../../../usuario/src/preguntas_ficheros.rs"]
 #[allow(dead_code)]
 mod pf;
@@ -48,7 +90,7 @@ use caja_intuition::{CajaGrafica, Numeros};
 use caja_timer::{Reloj, Temporizador};
 use caja_utility::Utilidad;
 
-use archivos::FsDashos;
+use archivos::Fs;
 use caja_dos::guardia::Guardia;
 use defensa::{Deshecho, Foto};
 use compositor::CompositorWayland;
@@ -85,10 +127,8 @@ static MONTON: Monton = Monton;
 
 #[panic_handler]
 fn panico(info: &core::panic::PanicInfo) -> ! {
-    dashos::println!("  [caja-amiga] pánico en las bibliotecas nativas: {}", info);
-    // Se acaba el proceso entero (llamada 44): el resto del sistema sigue.
-    dashos::llamada(44, [101, 0, 0, 0, 0]);
-    loop {}
+    plataforma::decir!("  [caja-amiga] pánico en las bibliotecas nativas: {}", info);
+    plataforma::acabar()
 }
 
 // --- El estado de la caja ---
@@ -104,12 +144,32 @@ const N_TIMER: u16 = 0x880;
 const N_OPEN_LIBRARY: u16 = 92;
 /// mathieeesingbas.library (`mates.rs`).
 const N_MATES: u16 = 0xD80;
+/// Las bibliotecas nativas de la rama amiga-apps, desde 0x1000 (cybergraphics y Picasso96 llegan a 0xE7F):
+/// mathffp.library (`ffp.rs`).
+const N_FFP: u16 = 0x1000;
+/// console.device y input.device (`dispositivos.rs`).
+const N_CONSOLA: u16 = 0x1020;
+const N_ENTRADA: u16 = 0x1040;
+/// icon.library y workbench.library (`caja/icono`, `iconos.rs`): de 0x1300, 49 números.
+const N_ICONO: u16 = 0x1300;
+/// bsdsocket.library (`caja/bsdsocket`, `red.rs`): de 0x1100, 135 números.
+const N_BSD: u16 = 0x1100;
+/// ahi.device, AHI y audio.device (`caja/sonido`, `sonido.rs`): de 0x1200, 29 números.
+const N_SONIDO: u16 = 0x1200;
+/// ciaa.resource y ciab.resource (`cia.rs`): de 0x1400, 8 números.
+const N_CIA: u16 = 0x1400;
+/// asl.library (`asl.rs`): de 0x1480, 10 números.
+const N_ASL: u16 = 0x1480;
+/// commodities.library (`comodidades.rs`): de 0x1500, 35 números.
+const N_CX: u16 = 0x1500;
 const N_RAMLIB_CARGAR: u16 = 0xD00;
 const N_RAMLIB_SOLTAR: u16 = 0xD01;
 /// Las raíces de la caja en el servicio de archivos (`usuario/src/bin/inicio.rs`, S28): la 0, su cajón (leer y
 /// escribir), que es `Caja:`; la 1, el disco para leer, que es `SYS:`. Con una ficha vieja (solo la 0, el disco), `SYS:`
 /// va en la 0.
+#[cfg(feature = "dashos")]
 const RAIZ_CAJA: u32 = 0;
+#[cfg(feature = "dashos")]
 const RAIZ_SYS: u32 = 1;
 /// Negativas de la guardia que se escriben de cada tarea (las demás solo se cuentan).
 const NEGADOS_A_LA_VISTA: u32 = 4;
@@ -117,6 +177,7 @@ const NEGADOS_A_LA_VISTA: u32 = 4;
 const N_INTERRUPCION: u16 = 0xff01;
 /// Llaves de la caja (`kernel/src/inicio.rs`): 1 el permiso de página 0, 2 el canal "ventanas", 3 "archivos".
 const LLAVE_VENTANAS: u32 = 2;
+#[cfg(feature = "dashos")]
 const LLAVE_ARCHIVOS: u32 = 3;
 /// Lo más que una tarea espera en `Wait` sin que llegue nada antes de que la caja la corte.
 const ESPERA_MAXIMA_US: u64 = 60_000_000;
@@ -126,10 +187,28 @@ const AVISOS_A_LA_VISTA: u32 = 6;
 struct Caja {
     ex: Exec<MemoriaCaja>,
     consola: Consola,
-    dos: caja_dos::Dos<Guardia<FsDashos>>,
+    dos: caja_dos::Dos<Guardia<Fs>>,
     gr: CajaGrafica<CompositorWayland>,
     util: Utilidad,
     timer: Temporizador,
+    /// console.device e input.device (`dispositivos.rs`), y lo que no hicieron.
+    disp: dispositivos::Dispositivos,
+    iconos: caja_icono::Iconos,
+    bsd: caja_bsdsocket::Bsdsocket,
+    red: red::RedCaja,
+    sonido: caja_sonido::Sonido,
+    salida: sonido::SalidaCaja,
+    cias: cia::Cias,
+    asl: asl::Asl,
+    cx: comodidades::Cx,
+    /// Las órdenes de RunCommand y SystemTagList en marcha (`ordenes.rs`).
+    ordenes: Vec<ordenes::Orden>,
+    siguiente_orden: u32,
+    disp_faltan: Vec<&'static str>,
+    /// La traza de las llamadas nativas (rama amiga-apps): los nombres de las tareas que se trazan, de la variable
+    /// global `traza-amiga` (`ENV:traza-amiga`, separados por espacios; `*`, todas), que se relee al lanzar cada
+    /// programa y cada proceso nuevo. Vacía, no cuesta más que mirar si está vacía.
+    traza: Vec<Vec<u8>>,
     dos_base: u32,
     /// Hay dibujo sin mandar al compositor.
     sucio: bool,
@@ -151,6 +230,9 @@ struct Caja {
     excepciones: u32,
     /// Los procesos nuevos van sin consola (`caja_sin_consola`).
     sin_consola: bool,
+    /// El cajón del programa que se va a lanzar (`PROGDIR:`), cuando el nombre de la tarea no lo lleva: el de la caja de
+    /// Linux, que da el nombre corto del fichero (`caja_programa_cajon`). Se gasta al crear su proceso.
+    cajon_programa: Option<Vec<u8>>,
     /// El número nativo de `WaitTOF`: espera un cuadro (20 ms) atendiendo al compositor, como el Amiga espera al
     /// barrido vertical. Los bucles que leen eventos sin esperar (`GT_GetIMsg` y `WaitTOF`) los reciben así.
     n_waittof: u16,
@@ -179,6 +261,8 @@ struct Caja {
     por_reloj: u32,
     /// Lo que hay que hacer cuando acabe cada proceso de `CreateNewProc` (`procesos.rs`).
     al_acabar: alloc::collections::BTreeMap<u32, procesos::AlAcabar>,
+    /// K2: los chips del Amiga, si están encendidos (`chips.rs`).
+    chips: Option<chips::Encendidos>,
 }
 
 /// El estado, para las funciones `extern "C"`.
@@ -196,8 +280,14 @@ fn caja() -> Option<&'static mut Caja> {
 }
 
 /// Lo que dice la caja por la consola: "  [caja-amiga] ...".
+/// `CAJA_AMIGA_TRAZA=1` (en Linux): cada llamada a dos.library sale por la consola de la caja, con sus argumentos y lo
+/// que devolvió. Con `CAJA_AMIGA_TRAZA=todo`, también las de exec (al entrar, con D0, D1, A0 y A1). Para ver qué
+/// espera un programa de otros que no va.
+static TRAZA_DOS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+static TRAZA_EXEC: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 pub(crate) fn di(texto: &str) {
-    dashos::println!("  [caja-amiga] {}", texto);
+    plataforma::decir!("  [caja-amiga] {}", texto);
 }
 
 // --- dos sobre exec: la memoria y lo que dos pide a la caja ---
@@ -244,10 +334,10 @@ impl caja_dos::Caja for CajaDos<'_> {
         self.ex.tarea_actual()
     }
     fn hora(&self) -> (u64, u32) {
-        let ns = dashos::hora_ns();
+        let ns = plataforma::hora_ns();
         if ns == 0 {
             // Sin reloj de la hora (la Pi 4, QEMU sin RTC): el 1 de enero de 1978 más lo que lleva encendida.
-            let us = dashos::ahora_us();
+            let us = plataforma::ahora_us();
             return (DE_1970_A_1978 + us / 1_000_000, (us % 1_000_000) as u32);
         }
         (ns / 1_000_000_000, ((ns % 1_000_000_000) / 1000) as u32)
@@ -271,23 +361,47 @@ impl caja_dos::Caja for CajaDos<'_> {
         escribir_latin1(&v);
         datos.len()
     }
+    fn consola_leer(&mut self, buf: &mut [u8]) -> usize {
+        plataforma::leer_consola(buf)
+    }
     fn senales(&mut self, mascara: u32) -> u32 {
         self.ex.set_signal(0, mascara).unwrap_or(0) & mascara
     }
+    fn senalar(&mut self, tarea: u32, senales: u32) {
+        // La tarea despertada correrá cuando le toque (dos no cede aquí).
+        let _ = self.ex.signal(tarea, senales);
+    }
+    fn mandar_mensaje(&mut self, puerto: u32, msg: u32) {
+        let _ = self.ex.put_msg(puerto, msg);
+    }
+    fn reservar_sistema(&mut self, largo: u32) -> u32 {
+        let d = self.ex.alloc_vec(largo, memf::PUBLIC | memf::CLEAR).unwrap_or(0);
+        if d != 0 {
+            self.ex.cambiar_dueno(d - 4, 0);
+        }
+        d
+    }
 }
 
-/// Escribe texto del Amiga (Latin-1) en la consola de DashOS (UTF-8), por trozos.
+/// Escribe texto del Amiga (Latin-1) en la consola de la plataforma (UTF-8), por trozos.
 fn escribir_latin1(datos: &[u8]) {
+    // En Linux, lo que ya es UTF-8 va tal cual: el texto de un fichero de Linux que el programa copia a la salida (Type)
+    // no sale doble codificado. El Latin-1 de los programas casi nunca forma UTF-8 válido fuera del ASCII.
+    #[cfg(not(feature = "dashos"))]
+    if let Ok(s) = core::str::from_utf8(datos) {
+        plataforma::consola(s);
+        return;
+    }
     let mut s = String::new();
     for &b in datos {
         s.push(b as char);
         if s.len() >= 200 {
-            dashos::escribir(&s);
+            plataforma::consola(&s);
             s.clear();
         }
     }
     if !s.is_empty() {
-        dashos::escribir(&s);
+        plataforma::consola(&s);
     }
 }
 
@@ -297,7 +411,7 @@ use relevo as _;
 
 /// X7, x86: la frecuencia del TSC que el kernel dio a la caja al arrancar (entrada_x86.S), para `dashos::ahora_us`: la
 /// caja no arranca por `programa!`, que es quien la guarda en los programas de Rust.
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", feature = "dashos"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn caja_rust_frecuencia(f: u64) {
     dashos::FRECUENCIA.store(f, core::sync::atomic::Ordering::Relaxed);
@@ -340,35 +454,11 @@ pub unsafe extern "C" fn caja_rust_arrancar(
             return 0;
         }
     };
-    let fs = FsDashos::abrir(LLAVE_ARCHIVOS);
-    let hay_fs = fs.is_some();
-    let mut fs = fs.unwrap_or_else(FsDashos::sin_servicio);
-    let con_cajon = hay_fs && caja_dos::SistemaArchivos::mirar(&mut fs, RAIZ_SYS, "").is_ok();
-    // Con su cajón, lo de solo lectura lo ponen dos, volumen a volumen (la guardia; decisión 8), y el servicio con las
-    // raíces; con una ficha vieja, también el adaptador.
-    fs.solo_lectura = !con_cajon;
-    let servicio = if con_cajon { comprobar_servicio(&mut fs) } else { String::new() };
-    let mut dos = caja_dos::Dos::nuevo(Guardia::nueva(fs));
-    // S28: con su cajón, lo que la guardia no deja cambiar se pregunta al usuario por `sesiones` y `guardian`.
-    if con_cajon {
-        dos.fs.poner_preguntador(alloc::boxed::Box::new(preguntador::PorSesiones));
+    if let Err(f) = poner_raiz_de_dos(&mut ex, dos_base) {
+        di(&format!("dos.library: sin RootNode ({:?})", f));
     }
-    let mut vol = String::from("sin servicio de archivos");
     let mut consola = Consola::default();
-    if hay_fs {
-        let mut cd = CajaDos { ex: &mut ex, consola: &mut consola, sistema: false };
-        let sys = if con_cajon { RAIZ_SYS } else { RAIZ_CAJA };
-        vol = match dos.montar(&mut cd, "SYS", sys, true) {
-            Ok(()) => String::from("SYS: sobre el servicio de archivos (la raíz de su ficha, de solo lectura)"),
-            Err(e) => format!("SYS: no se monta (error {})", e),
-        };
-        if con_cajon {
-            match dos.montar(&mut cd, "Caja", RAIZ_CAJA, false) {
-                Ok(()) => di(&format!("Caja: su cajón, para escribir; {}", servicio)),
-                Err(e) => di(&format!("Caja: no se monta (error {})", e)),
-            }
-        }
-    }
+    let (dos, vol) = montar_volumenes(&mut ex, &mut consola);
     let comp = CompositorWayland::conectar(LLAVE_VENTANAS);
     let conectado = comp.conectado;
     let gr = match CajaGrafica::instalar(&mut ex, comp, Numeros::default()) {
@@ -392,6 +482,81 @@ pub unsafe extern "C" fn caja_rust_arrancar(
             return 0;
         }
     };
+    let disp = match dispositivos::Dispositivos::instalar(&mut ex, N_CONSOLA, N_ENTRADA) {
+        Ok(d) => d,
+        Err(f) => {
+            di(&format!("console.device e input.device no se crean: {:?}", f));
+            return 0;
+        }
+    };
+    di(&format!("console.device e input.device nativos (Rust): ${:x} y ${:x}", disp.consola, disp.entrada));
+    let iconos = match caja_icono::Iconos::instalar(&mut ex, N_ICONO) {
+        Ok(i) => i,
+        Err(f) => {
+            di(&format!("icon.library y workbench.library no se crean: {:?}", f));
+            return 0;
+        }
+    };
+    di("icon.library y workbench.library nativas (Rust)");
+    let bsd = match caja_bsdsocket::Bsdsocket::instalar(&mut ex, N_BSD) {
+        Ok(b) => b,
+        Err(f) => {
+            di(&format!("bsdsocket.library no se crea: {:?}", f));
+            return 0;
+        }
+    };
+    let mut son = match caja_sonido::Sonido::instalar(&mut ex, N_SONIDO) {
+        Ok(s) => s,
+        Err(f) => {
+            di(&format!("ahi.device y audio.device no se crean: {:?}", f));
+            return 0;
+        }
+    };
+    let salida = sonido::SalidaCaja::nueva();
+    if let Some(us) = salida.adelanto_us() {
+        son.poner_adelanto(us);
+    }
+    di(&format!(
+        "ahi.device y audio.device nativos (Rust): ${:x} y ${:x}, {}",
+        son.base_ahi(),
+        son.base_audio(),
+        if salida.hay_servicio() { "por el servicio de sonido" } else { "sin la llave del sonido: callados" }
+    ));
+    let cias = match cia::Cias::instalar(&mut ex, N_CIA) {
+        Ok(c) => c,
+        Err(f) => {
+            di(&format!("ciaa.resource y ciab.resource no se crean: {:?}", f));
+            return 0;
+        }
+    };
+    di(&format!(
+        "ciaa.resource y ciab.resource nativos (Rust): ${:x} y ${:x} ({}), sus temporizadores leídos de donde los escribe el programa",
+        cias.bases[0],
+        cias.bases[1],
+        cia::FUNCIONES.join(", ")
+    ));
+    let asl = match asl::Asl::instalar(&mut ex, N_ASL) {
+        Ok(a) => a,
+        Err(f) => {
+            di(&format!("asl.library no se crea: {:?}", f));
+            return 0;
+        }
+    };
+    di(&format!("asl.library nativa (Rust): ${:x}, con el pedidor de ficheros de la caja", asl.base));
+    let cx = match comodidades::Cx::instalar(&mut ex, N_CX) {
+        Ok(x) => x,
+        Err(f) => {
+            di(&format!("commodities.library no se crea: {:?}", f));
+            return 0;
+        }
+    };
+    di(&format!("commodities.library nativa (Rust): ${:x} (los objetos, sin sucesos de entrada aún)", cx.base));
+    let red = red::RedCaja::nueva();
+    di(&format!(
+        "bsdsocket.library nativa (Rust): ${:x}, {}",
+        bsd.base(),
+        if red.hay_servicio() { "sobre el servicio de red" } else { "sin la llave de la red: no hay red" }
+    ));
     let (an, al) = caja_intuition::Compositor::tamano_escritorio(&gr.comp);
     let base = ex.base();
     di(&format!(
@@ -411,6 +576,12 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         }
     };
     di(&format!("mathieeesingbas.library nativa (Rust): ${:x}", mates_base));
+    let nums: Vec<u16> = (0..ffp::FUNCIONES.len() as u16).map(|i| N_FFP + i).collect();
+    let cc: Vec<u16> = ffp::CON_CC.iter().map(|&i| N_FFP + i as u16).collect();
+    match ex.crear_biblioteca_nativa_con_cc("mathffp.library", 40, 1, &nums, 34, &cc) {
+        Ok(b) => di(&format!("mathffp.library nativa (Rust): ${:x}", b)),
+        Err(f) => di(&format!("mathffp.library no se crea: {:?}", f)),
+    }
     let (capas, teclas) = gr.capas_bases();
     di(&format!("layers.library y keymap.library nativas (Rust): ${:x} y ${:x}", capas, teclas));
     di(&format!("cybergraphics.library y Picasso96API.library nativas (Rust): ${:x} y ${:x}", gr.cgx_base(), gr.p96_base()));
@@ -433,6 +604,19 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         gr,
         util,
         timer,
+        disp,
+        iconos,
+        bsd,
+        red,
+        sonido: son,
+        salida,
+        cias,
+        asl,
+        cx,
+        ordenes: Vec::new(),
+        siguiente_orden: 0,
+        disp_faltan: Vec::new(),
+        traza: Vec::new(),
         dos_base,
         sucio: false,
         avisos: 0,
@@ -447,6 +631,7 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         excepciones: 0,
         n_waittof: 0,
         sin_consola: false,
+        cajon_programa: None,
         ramlib_cargas: 0,
         ramlib_soltadas: 0,
         ramlib_dichas: 0,
@@ -463,7 +648,17 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         procesos_creados: 0,
         por_reloj: 0,
         al_acabar: alloc::collections::BTreeMap::new(),
+        chips: None,
     };
+    #[cfg(not(feature = "dashos"))]
+    match sys::entorno(b"CAJA_AMIGA_TRAZA\0") {
+        Some(b"1") => TRAZA_DOS.store(true, core::sync::atomic::Ordering::Relaxed),
+        Some(b"todo") => {
+            TRAZA_DOS.store(true, core::sync::atomic::Ordering::Relaxed);
+            TRAZA_EXEC.store(true, core::sync::atomic::Ordering::Relaxed);
+        }
+        _ => {}
+    }
     // ramlib: lo que no está en memoria, de disco (`ramlib.rs`). Sus asignaciones, a los cajones que haya.
     c.ex.poner_ramlib(N_RAMLIB_CARGAR, N_RAMLIB_SOLTAR);
     {
@@ -475,6 +670,23 @@ pub unsafe extern "C" fn caja_rust_arrancar(
             }
         }
         di(&format!("ramlib: lo que no es nativo se carga de disco; {}", if hechas.is_empty() { String::from("sin cajones") } else { hechas.join(", ") }));
+        // Las de los comandos (`C:`, `S:`, `L:`, `LOCALE:`), si el cajón las tiene: Which, Execute y los programas que
+        // abren "C:..." o "LOCALE:..." las dan por hechas. Solo en la caja de Linux, que ejecuta los comandos del
+        // usuario: en DashOS, `S:` sobre el cajón de la caja dejaría a un programa escribir su `S:Startup-Sequence`
+        // (la prueba de malware de S28 lo niega).
+        #[cfg(not(feature = "dashos"))]
+        let mut comandos = Vec::new();
+        #[cfg(not(feature = "dashos"))]
+        {
+            for (nombre, ruta) in [("C", "Caja:C"), ("S", "Caja:S"), ("L", "Caja:L"), ("LOCALE", "Caja:Locale")] {
+                if c.dos.asignar(&mut cd, nombre, ruta).is_ok() {
+                    comandos.push(alloc::format!("{}: {}", nombre, ruta));
+                }
+            }
+            if !comandos.is_empty() {
+                di(&format!("comandos: {}", comandos.join(", ")));
+            }
+        }
         // `T:` y `ENV:`, que los programas dan por hechos (en un Amiga, en `RAM:`): en el cajón de la caja, que es lo que
         // tiene para escribir. Sin `T:`, Tachyon no puede dejar ahí las imágenes que decodifica (el logo de su página).
         let mut temporales = Vec::new();
@@ -487,6 +699,11 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         di(&format!("temporales: {}", temporales.join(", ")));
         // El AmigaOS del usuario, si lo dio (`SYS:C/Prefs/amigaos`): detrás de lo nativo y de la caja.
         di(&ramlib::montar_amigaos(&mut c.dos, &mut cd));
+        // En Linux, también el de `$CAJA_AMIGAOS` (una carpeta de Linux con un AmigaOS: Libs, Classes, Devs...).
+        #[cfg(not(feature = "dashos"))]
+        if let Some(ruta) = archivos::amigaos_de_linux() {
+            di(&ramlib::montar_amigaos_en(&mut c.dos, &mut cd, &ruta, ""));
+        }
     }
     c.n_waittof = c.gr.numero_graphics("WaitTOF").unwrap_or(0);
     decir_compositor(&mut c);
@@ -497,6 +714,74 @@ pub unsafe extern "C" fn caja_rust_arrancar(
     // aviso-cajas: el aviso de memoria baja, por `sesiones`.
     aviso::escuchar();
     base
+}
+
+/// Los volúmenes de dos: en DashOS, sobre el servicio de archivos: `SYS:` (el disco, de solo lectura) y `Caja:` (su
+/// cajón). Lo que dice de ellos, para la consola.
+#[cfg(feature = "dashos")]
+fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_dos::Dos<Guardia<Fs>>, String) {
+    let fs = Fs::abrir(LLAVE_ARCHIVOS);
+    let hay_fs = fs.is_some();
+    let mut fs = fs.unwrap_or_else(Fs::sin_servicio);
+    let con_cajon = hay_fs && caja_dos::SistemaArchivos::mirar(&mut fs, RAIZ_SYS, "").is_ok();
+    // Con su cajón, lo de solo lectura lo ponen dos, volumen a volumen (la guardia; decisión 8), y el servicio con las
+    // raíces; con una ficha vieja, también el adaptador.
+    fs.solo_lectura = !con_cajon;
+    let servicio = if con_cajon { comprobar_servicio(&mut fs) } else { String::new() };
+    let mut dos = caja_dos::Dos::nuevo(Guardia::nueva(fs));
+    // S28: con su cajón, lo que la guardia no deja cambiar se pregunta al usuario por `sesiones` y `guardian`.
+    if con_cajon {
+        dos.fs.poner_preguntador(alloc::boxed::Box::new(preguntador::PorSesiones));
+    }
+    let mut vol = String::from("sin servicio de archivos");
+    if hay_fs {
+        let mut cd = CajaDos { ex, consola, sistema: false };
+        let sys = if con_cajon { RAIZ_SYS } else { RAIZ_CAJA };
+        vol = match dos.montar(&mut cd, "SYS", sys, true) {
+            Ok(()) => String::from("SYS: sobre el servicio de archivos (la raíz de su ficha, de solo lectura)"),
+            Err(e) => format!("SYS: no se monta (error {})", e),
+        };
+        if con_cajon {
+            match dos.montar(&mut cd, "Caja", RAIZ_CAJA, false) {
+                Ok(()) => di(&format!("Caja: su cajón, para escribir; {}", servicio)),
+                Err(e) => di(&format!("Caja: no se monta (error {})", e)),
+            }
+        }
+    }
+    (dos, vol)
+}
+
+/// En Linux (L4, docs/CAJA_LINUX_LOOP.md), sobre sus ficheros (`linux/archivos.rs`): `Linux:` es la raíz de Linux y el
+/// volumen de arranque (el programa empieza en el directorio actual de Linux: `crear_proceso`); `Caja:` y `SYS:`, el
+/// cajón de la caja (`$CAJA_AMIGA_SYS`, o `~/.local/share/caja-amiga`), con `LIBS:`, `T:`, `ENV:`... dentro.
+#[cfg(not(feature = "dashos"))]
+fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_dos::Dos<Guardia<Fs>>, String) {
+    let cajon = archivos::cajon_de_la_caja();
+    let fs = Fs::abrir_en(&cajon).unwrap_or_else(Fs::sin_servicio);
+    let mut dos = caja_dos::Dos::nuevo(Guardia::nueva(fs));
+    // La guardia de ficheros (S28) pregunta por la terminal, o no pregunta con CAJA_AMIGA_PROTEGER=no.
+    if preguntador::proteger() {
+        dos.fs.poner_preguntador(alloc::boxed::Box::new(preguntador::PorTerminal));
+    } else {
+        dos.fs.poner_preguntador(alloc::boxed::Box::new(preguntador::Nadie));
+    }
+    let mut cd = CajaDos { ex, consola, sistema: false };
+    let mut dichos = Vec::new();
+    for (nombre, raiz) in [("Linux", archivos::RAIZ_LINUX), ("Caja", archivos::RAIZ_CAJA), ("SYS", archivos::RAIZ_SYS)] {
+        match dos.montar(&mut cd, nombre, raiz, false) {
+            Ok(()) => dichos.push(format!("{}:", nombre)),
+            Err(e) => dichos.push(format!("{}: no se monta (error {})", nombre, e)),
+        }
+    }
+    // El disco de RAM: el volumen "Ram Disk" y su asignación RAM:, como en el Amiga.
+    if archivos::cajon_ram().is_some() && dos.montar(&mut cd, "Ram Disk", archivos::RAIZ_RAM, false).is_ok() {
+        match dos.asignar(&mut cd, "RAM", "Ram Disk:") {
+            Ok(()) => dichos.push(String::from("Ram Disk: (RAM:)")),
+            Err(e) => dichos.push(format!("RAM: no se asigna (error {})", e)),
+        }
+    }
+    dos.poner_arranque("Linux");
+    (dos, format!("{} sobre los ficheros de Linux (Caja: y SYS: en {})", dichos.join(", "), cajon))
 }
 
 /// aviso-cajas: lo soltado por un aviso de memoria baja, si lo hay, al registro y a `sesiones`.
@@ -519,9 +804,10 @@ pub extern "C" fn caja_atender_memoria() {
     recoger_avisos(c);
 }
 
+#[cfg(feature = "dashos")]
 /// Que el servicio niegue escribir en `SYS:` aunque la caja se lo pida (por debajo de la guardia, como lo haría un
 /// programa que se hubiera hecho con la caja): crear, en la raíz 1 (la del disco, de leer). Lo que dice.
-fn comprobar_servicio(fs: &mut FsDashos) -> String {
+fn comprobar_servicio(fs: &mut Fs) -> String {
     use caja_dos::SistemaArchivos;
     match fs.crear(RAIZ_SYS, "caja-prueba-de-escritura", false) {
         Err(e) => format!("el servicio niega escribir en SYS: aunque la caja lo pida ({:?}): bien", e),
@@ -566,6 +852,7 @@ pub extern "C" fn caja_programa_de_disco(i: u32, nombre: *mut u8, max: u32, dato
     let ruta = ruta.to_vec();
     let Ok(v) = c.dos.leer_fichero(&mut cd, &ruta, 16 << 20) else { return 0 };
     c.programa = v;
+    releer_traza(c);
     if nombre.is_null() || datos.is_null() || largo.is_null() || max == 0 {
         return 0;
     }
@@ -726,7 +1013,7 @@ pub unsafe extern "C" fn caja_tarea_nueva(
     match crear_proceso(c, nombre, pila, pc, vuelta, args, seglist) {
         Ok((t, s)) => {
             c.principal = t;
-            c.inicio_turno = dashos::ahora_us();
+            c.inicio_turno = plataforma::ahora_us();
             // SEGURIDAD: lo garantiza quien llama.
             unsafe { *sp = s };
             t
@@ -736,6 +1023,33 @@ pub unsafe extern "C" fn caja_tarea_nueva(
             0
         }
     }
+}
+
+/// La caja de Linux: el fichero de Linux del programa que va a lanzar (`ruta`, tal como se dio: absoluto o desde el
+/// directorio actual), para su `PROGDIR:` (en Linux, el nombre de la tarea es el corto).
+///
+/// # Safety
+/// `ruta` tiene que apuntar a `largo` bytes.
+#[cfg(not(feature = "dashos"))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn caja_programa_cajon(ruta: *const u8, largo: usize) {
+    let Some(c) = caja() else { return };
+    // SEGURIDAD: lo garantiza quien llama (caja_linux.c, con argv).
+    let ruta = unsafe { core::slice::from_raw_parts(ruta, largo) };
+    let Ok(ruta) = core::str::from_utf8(ruta) else { return };
+    let cajon = match ruta.rfind('/') {
+        Some(0) => "/",
+        Some(i) => &ruta[..i],
+        None => ".",
+    };
+    c.cajon_programa = if let Some(abs) = cajon.strip_prefix('/') {
+        Some(format!("Linux:{}", abs).into_bytes())
+    } else {
+        archivos::cajon_actual().map(|cwd| {
+            let rel = cajon.trim_start_matches("./");
+            if rel == "." || rel.is_empty() { cwd.into_bytes() } else { format!("{}/{}", cwd, rel).into_bytes() }
+        })
+    };
 }
 
 /// La CLI de un proceso (`struct CommandLineInterface`) y sus tres BSTR, en un solo bloque: la CLI, el nombre del
@@ -796,12 +1110,28 @@ fn crear_proceso(
     // El cajón del programa (`pr_HomeDir`, `PROGDIR:`), si viene de disco con su ruta (los del usuario: Tachyon busca
     // ahí sus iconos). El cerrojo es de la tarea: dos lo suelta cuando acaba.
     let mut programa = 0;
-    if let Some(i) = nombre.iter().rposition(|&b| b == b'/' || b == b':') {
-        let cajon = if nombre[i] == b':' { &nombre[..=i] } else { &nombre[..i] };
+    let dado = c.cajon_programa.take();
+    let cajon = match &dado {
+        Some(v) => Some(v.as_slice()),
+        None => nombre
+            .iter()
+            .rposition(|&b| b == b'/' || b == b':')
+            .map(|i| if nombre[i] == b':' { &nombre[..=i] } else { &nombre[..i] }),
+    };
+    if let Some(cajon) = cajon {
         let mut cd = CajaDos { ex: &mut c.ex, consola: &mut c.consola, sistema: false };
         if let Ok(l) = c.dos.cerrojo_de_ruta(&mut cd, cajon) {
             c.dos.dar_cerrojo(l, t);
             programa = l;
+        }
+    }
+    // En Linux, el programa empieza en el directorio actual de Linux (en DashOS, en la raíz del volumen de arranque).
+    #[cfg(not(feature = "dashos"))]
+    if let Some(ruta) = archivos::cajon_actual() {
+        let mut cd = CajaDos { ex: &mut c.ex, consola: &mut c.consola, sistema: false };
+        if let Ok(l) = c.dos.cerrojo_de_ruta(&mut cd, ruta.as_bytes()) {
+            c.dos.dar_cerrojo(l, t);
+            c.ex.mem.escribir32(t + pr::PR_CURRENTDIR, l)?;
         }
     }
     let ex = &mut c.ex;
@@ -888,6 +1218,13 @@ pub extern "C" fn caja_tarea_fin(t: u32) -> u32 {
     let cli = c.ex.mem.leer32(t + caja_dos::estructuras::process::PR_CLI).unwrap_or(0) << 2;
     let bloques = c.ex.bloques_de(t).iter().filter(|(d, _)| *d != t && *d != pila && *d != cli).count() as u32;
     c.timer.tarea_muerta(t);
+    c.disp.tarea_muerta(t);
+    c.iconos.tarea_muerta(t);
+    c.bsd.tarea_muerta(&mut c.ex, &mut c.red, t);
+    c.sonido.tarea_muerta(t);
+    c.cias.tarea_muerta(t);
+    c.asl.tarea_muerta(t);
+    c.cx.tarea_muerta(&mut c.ex, t);
     let _ = c.ex.matar_tarea(t);
     c.ex.ramlib_cortada();
     c.util.tarea_muerta(&c.ex);
@@ -986,7 +1323,8 @@ enum Fin {
     Rechazada,
     /// Exec pide ejecutar código 68k antes de acabar (una función parcheada, el `Open` de una biblioteca 68k...):
     /// la caja lo ejecuta anidado y sigue con `tras`.
-    Ejecutar { dir: u32, regs: Registros, tras: caja_exec::Continuacion },
+    /// `modo`: el de `caja_ejecutar_68k` (0, el de quien llama; 2, supervisor hasta un RTE).
+    Ejecutar { dir: u32, regs: Registros, tras: caja_exec::Continuacion, modo: i32 },
 }
 
 /// Lo que devuelve `caja_llamada` a caja.c.
@@ -1007,6 +1345,10 @@ fn ajena(c: &mut Caja, n: u16, r: &mut Registros) -> Fin {
         r.d[0] = mates::llamar((n - N_MATES) as usize, r).unwrap_or(0);
         return Fin::Seguir;
     }
+    if (N_FFP..N_FFP + ffp::FUNCIONES.len() as u16).contains(&n) {
+        r.d[0] = ffp::llamar((n - N_FFP) as usize, r.d[0], r.d[1]);
+        return Fin::Seguir;
+    }
     if n == N_RAMLIB_CARGAR {
         r.d[0] = ramlib::cargar(c, r.a[1], r.d[1]);
         return Fin::Seguir;
@@ -1015,9 +1357,89 @@ fn ajena(c: &mut Caja, n: u16, r: &mut Registros) -> Fin {
         ramlib::soltar(c, r.d[1]);
         return Fin::Seguir;
     }
+    if c.asl.es_mio(n) {
+        let (an, al) = caja_intuition::Compositor::tamano_escritorio(&c.gr.comp);
+        let mut en = asl::EntornoAsl {
+            ex: &mut c.ex,
+            gr: &mut c.gr,
+            dos: &mut c.dos,
+            consola: &mut c.consola,
+            modo: (caja_intuition::cgx::MODO_CAJA, an as u32, al as u32),
+        };
+        let res = c.asl.llamar(&mut en, n, r);
+        c.sucio = true;
+        return match res {
+            Ok(a) => de_accion(a),
+            Err(_) => {
+                r.d[0] = 0;
+                Fin::Seguir
+            }
+        };
+    }
+    if c.cx.es_mio(n) {
+        return match c.cx.llamar(&mut c.ex, n, r) {
+            Ok(a) => de_accion(a),
+            Err(_) => {
+                r.d[0] = 0;
+                Fin::Seguir
+            }
+        };
+    }
+    if c.cias.es_mio(n) {
+        let res = c.cias.llamar(&mut c.ex, n, r);
+        multitarea::avisar_reloj(c);
+        if res.is_err() {
+            c.disp_faltan.push("cia.resource");
+        }
+        return Fin::Seguir;
+    }
+    if c.sonido.es_mio(n) {
+        let a = c.sonido.llamar(&mut c.ex, n, r);
+        multitarea::avisar_reloj(c);
+        return de_accion(a);
+    }
+    if c.bsd.es_mio(n) {
+        let a = c.bsd.llamar(&mut c.ex, &mut c.red, n, r, plataforma::ahora_us());
+        return de_accion(a);
+    }
+    if c.iconos.es_mio(n) {
+        let mut en = iconos::EntornoCaja { dos: &mut c.dos, consola: &mut c.consola, gr: &mut c.gr };
+        let a = c.iconos.llamar(&mut c.ex, n, r, &mut en);
+        c.sucio = true;
+        return de_accion(a);
+    }
+    if c.disp.es_mio(n) {
+        if c.disp.es_raw_key_convert(n) {
+            // RawKeyConvert = MapRawKey de keymap, con los mismos registros: su número, de la tabla de keymap.
+            let teclas = c.gr.capas_bases().1;
+            if let Ok(m) = c.ex.mem.leer16(teclas.wrapping_sub(42) + 2) {
+                if m != n {
+                    return ajena(c, m, r);
+                }
+            }
+            r.d[0] = u32::MAX;
+            return Fin::Seguir;
+        }
+        return match c.disp.llamar(&mut c.ex, n, r) {
+            Ok(a) => de_accion(a),
+            Err(_) => {
+                c.disp_faltan.push(if n < N_ENTRADA { "console.device" } else { "input.device" });
+                Fin::Seguir
+            }
+        };
+    }
     if c.timer.es_mio(n) {
         let reloj = reloj();
         return de_accion(c.timer.llamar(&mut c.ex, n, r, reloj));
+    }
+    // RunCommand, SystemTagList y Execute ejecutan 68k en anidado: los hace la caja (`ordenes.rs`).
+    if c.ex.ajena(n).map(|(l, _)| l) == Some(c.dos_base) {
+        match n.wrapping_sub(N_DOS) {
+            caja_dos::lvo::RUN_COMMAND => return ordenes::run_command(c, r),
+            caja_dos::lvo::SYSTEM_TAG_LIST => return ordenes::system(c, r, false),
+            caja_dos::lvo::EXECUTE => return ordenes::system(c, r, true),
+            _ => {}
+        }
     }
     if (N_DOS + caja_dos::lvo::PRIMERA..=N_DOS + caja_dos::lvo::ULTIMA).contains(&n)
         && c.ex.ajena(n).map(|(l, _)| l) == Some(c.dos_base)
@@ -1034,7 +1456,19 @@ fn ajena(c: &mut Caja, n: u16, r: &mut Registros) -> Fin {
         }
         let mut rd = caja_dos::Registros { d: r.d, a: r.a };
         let mut cd = CajaDos { ex: &mut c.ex, consola: &mut c.consola, sistema: false };
+        let antes = rd.d;
         let a = c.dos.llamar(&mut cd, n - N_DOS, &mut rd);
+        if TRAZA_DOS.load(core::sync::atomic::Ordering::Relaxed) {
+            di(&format!(
+                "dos {}(${:x}, ${:x}, ${:x}, ${:x}) = ${:x}",
+                caja_dos::lvo::nombre(n - N_DOS),
+                antes[1],
+                antes[2],
+                antes[3],
+                antes[4],
+                rd.d[0]
+            ));
+        }
         (r.d, r.a) = (rd.d, rd.a);
         return match a {
             caja_dos::Accion::Seguir => Fin::Seguir,
@@ -1079,7 +1513,10 @@ fn avanzar(c: &mut Caja, n: u16, r: &mut Registros, mut a: Accion) -> Fin {
                 if regs.a[7] == 0 {
                     regs.a[7] = r.a[7];
                 }
-                return Fin::Ejecutar { dir, regs, tras };
+                return Fin::Ejecutar { dir, regs, tras, modo: MODO_DE_QUIEN_LLAMA };
+            }
+            Accion::Llamar { destino: Destino::Supervisor(dir), regs, tras } => {
+                return Fin::Ejecutar { dir, regs, tras, modo: MODO_SUPERVISOR };
             }
             Accion::Ajena => return ajena(c, n, r),
             _ => break,
@@ -1095,11 +1532,22 @@ fn avanzar(c: &mut Caja, n: u16, r: &mut Registros, mut a: Accion) -> Fin {
 /// Quien la llama no puede tener viva ninguna referencia de `caja()`: el 68k de dentro llama a funciones nativas, que
 /// toman la suya. Después, otra con `caja()`.
 fn ejecutar_68k(dir: u32, regs: &Registros, usuario: bool) -> Result<Registros, i32> {
+    ejecutar_68k_en(dir, regs, if usuario { MODO_USUARIO } else { MODO_DE_QUIEN_LLAMA })
+}
+
+/// Los modos de `caja_ejecutar_68k` (caja.c).
+const MODO_DE_QUIEN_LLAMA: i32 = 0;
+const MODO_USUARIO: i32 = 1;
+/// En modo supervisor, con su pila, hasta un RTE (`Supervisor` de exec).
+const MODO_SUPERVISOR: i32 = 2;
+
+/// Como `ejecutar_68k`, en el modo `modo`.
+fn ejecutar_68k_en(dir: u32, regs: &Registros, modo: i32) -> Result<Registros, i32> {
     let mut v = [0u32; 16];
     v[..8].copy_from_slice(&regs.d);
     v[8..].copy_from_slice(&regs.a);
     // SEGURIDAD: `v` son 16 u32 nuestros; caja.c los lee y los escribe y no los guarda. Lo de `caja()`, arriba.
-    let e = unsafe { caja_ejecutar_68k(dir, v.as_mut_ptr(), usuario as i32) };
+    let e = unsafe { caja_ejecutar_68k(dir, v.as_mut_ptr(), modo) };
     if e != 0 {
         return Err(e);
     }
@@ -1192,6 +1640,36 @@ fn recoger_avisos(c: &mut Caja) {
         }
         textos.push(format!("{} (utility): {:?}", a.funcion, a.fallo));
     }
+    for f in core::mem::take(&mut c.asl.faltan) {
+        faltan.push(("asl.library", f));
+    }
+    for f in core::mem::take(&mut c.cx.faltan) {
+        faltan.push(("commodities.library", f));
+    }
+    for b in core::mem::take(&mut c.disp_faltan) {
+        faltan.push((b, if b == "console.device" { "OpenDevice de una consola (CON:)" } else { "?" }));
+    }
+    for a in c.sonido.tomar_avisos() {
+        if matches!(a.fallo, caja_exec::Fallo::NoImplementada { .. }) {
+            faltan.push(("ahi.device/audio.device", a.funcion));
+        }
+        textos.push(format!("{} (sonido): {:?}", a.funcion, a.fallo));
+    }
+    for a in c.bsd.tomar_avisos() {
+        if matches!(a.fallo, caja_exec::Fallo::NoImplementada { .. }) {
+            faltan.push(("bsdsocket.library", a.funcion));
+        }
+        textos.push(format!("{} (bsdsocket): {:?}", a.funcion, a.fallo));
+    }
+    for l in c.bsd.tomar_registro() {
+        di(&format!("syslog: {}", l));
+    }
+    for a in c.iconos.tomar_avisos() {
+        if matches!(a.fallo, caja_exec::Fallo::NoImplementada { .. }) {
+            faltan.push(("icon.library/workbench.library", a.funcion));
+        }
+        textos.push(format!("{} (icon/workbench): {:?}", a.funcion, a.fallo));
+    }
     for a in c.timer.tomar_avisos() {
         if matches!(a.fallo, caja_exec::Fallo::NoImplementada { .. }) {
             faltan.push(("timer.device", a.funcion));
@@ -1251,8 +1729,8 @@ fn poner_hora(c: &mut Caja) {
 /// El reloj de timer.device: el de DashOS, y la hora desde 1978 (sin reloj de la hora, el 1 de enero de 1978 más lo
 /// que lleva encendida, como `CajaDos::hora`).
 fn reloj() -> Reloj {
-    let monotono_us = dashos::ahora_us();
-    let ns = dashos::hora_ns();
+    let monotono_us = plataforma::ahora_us();
+    let ns = plataforma::hora_ns();
     let sistema_us = if ns == 0 { monotono_us } else { (ns / 1000).saturating_sub(DE_1970_A_1978 * 1_000_000) };
     Reloj { monotono_us, sistema_us }
 }
@@ -1262,11 +1740,18 @@ fn revisar_temporizador(c: &mut Caja) {
     if c.timer.pendientes() > 0 {
         let _ = c.timer.vencidos(&mut c.ex, reloj());
     }
+    // Y la red (bsdsocket): las tareas que esperan algo que ya llegó, listas (cuesta nada sin esperas).
+    if c.bsd.hay_esperas() {
+        c.bsd.atender(&mut c.ex, &mut c.red, plataforma::ahora_us());
+    }
 }
 
 /// Atiende al compositor: sus eventos pasan a mensajes IDCMP y lo dibujado se manda; y a timer.device.
 fn atender(c: &mut Caja) {
     revisar_temporizador(c);
+    if c.sonido.activo() {
+        let _ = c.sonido.atender(&mut c.ex, &mut c.salida, plataforma::ahora_us(), false);
+    }
     poner_hora(c);
     c.gr.atender(&mut c.ex);
     // El tope de la memoria del 68k, del ajuste de las cajas (si cambió en el centro de control, el nuevo).
@@ -1284,6 +1769,8 @@ enum Espera {
     /// Hay eventos de gadgets BOOPSI que atender (con el puente, fuera de aquí).
     Boopsi,
     Excepcion,
+    /// Un gancho de AHI (el jugador de un reproductor, el fin de una vuelta) que ejecutar con la pila de la tarea.
+    Sonido,
     Plazo,
 }
 
@@ -1319,7 +1806,7 @@ fn para_ctrl_c(c: &Caja, t: u32) -> u32 {
 fn esperar(c: &mut Caja, t: u32) -> Espera {
     let _ = c.ex.elegir_siguiente();
     let maxima = espera_maxima();
-    let mut hasta = dashos::ahora_us() + maxima;
+    let mut hasta = plataforma::ahora_us() + maxima;
     loop {
         atender(c);
         cerrar_si_lo_piden(c);
@@ -1339,6 +1826,11 @@ fn esperar(c: &mut Caja, t: u32) -> Espera {
             let _ = c.ex.elegir_siguiente();
             return Espera::Excepcion;
         }
+        if c.sonido.hay_gancho() || (c.cias.activo() && c.cias.hay_vencida(&c.ex, plataforma::ahora_us())) {
+            let _ = c.ex.despertar(t);
+            let _ = c.ex.elegir_siguiente();
+            return Espera::Sonido;
+        }
         if c.ex.elegir_siguiente() == Some(t) {
             return Espera::Lista;
         }
@@ -1346,10 +1838,14 @@ fn esperar(c: &mut Caja, t: u32) -> Espera {
         if let Some(p) = c.timer.proximo() {
             hasta = hasta.max(p.saturating_add(maxima));
         }
-        if dashos::ahora_us() > hasta {
+        // Con una espera de la red (un recv, un accept, un WaitSelect), lo que llegue la despierta: no se corta.
+        if c.bsd.hay_esperas() {
+            hasta = hasta.max(plataforma::ahora_us().saturating_add(maxima));
+        }
+        if plataforma::ahora_us() > hasta {
             return Espera::Plazo;
         }
-        dashos::dormir_us(5_000);
+        plataforma::dormir_us(5_000);
     }
 }
 
@@ -1357,19 +1853,19 @@ fn esperar(c: &mut Caja, t: u32) -> Espera {
 /// pila `a7` de la llamada). `false` si el programa acabó dentro de un despachador 68k.
 /// Quien la llama no puede usar después su referencia de `caja()`: pide otra.
 fn dormir(tics: u32, a7: u32) -> bool {
-    let hasta = dashos::ahora_us() + tics.min(50 * 3600) as u64 * 20_000;
+    let hasta = plataforma::ahora_us() + tics.min(50 * 3600) as u64 * 20_000;
     loop {
         if let Some(c) = caja() {
             atender(c);
         }
-        if !atender_boopsi(a7) {
+        if !atender_boopsi(a7) || !sonar(a7) {
             return false;
         }
-        let ahora = dashos::ahora_us();
+        let ahora = plataforma::ahora_us();
         if ahora >= hasta {
             return true;
         }
-        dashos::dormir_us((hasta - ahora).min(10_000));
+        plataforma::dormir_us((hasta - ahora).min(10_000));
     }
 }
 
@@ -1495,6 +1991,47 @@ impl caja_intuition::Puente for PuenteCaja {
 /// Lo de BOOPSI que quedó en la cola al atender al compositor (clics y repintados de sus gadgets), con la pila de
 /// la llamada en curso. `false` si el programa acabó dentro de un despachador 68k.
 /// Quien la llama no puede tener viva ninguna referencia de `caja()`.
+/// El sonido (`caja/sonido`): mezcla lo que toque y ejecuta los ganchos de AHI que pida (el jugador de un
+/// reproductor a su ritmo, el fin de una vuelta de un sonido), con la pila `a7` (debajo de lo de la tarea, como una
+/// interrupción). Como mucho 64 ganchos seguidos. `false` si el programa acabó dentro de uno.
+fn sonar(a7: u32) -> bool {
+    // Los temporizadores de las CIA (`cia.rs`) que hayan vencido: su interrupción, como en el Amiga.
+    for _ in 0..8 {
+        let Some(c) = caja() else { return true };
+        if !c.cias.activo() {
+            break;
+        }
+        let Some((codigo, mut regs)) = c.cias.vencida(&c.ex, plataforma::ahora_us()) else { break };
+        regs.a[7] = a7;
+        // (Sin referencias de `caja()` a partir de aquí: ver `ejecutar_68k`.)
+        let hecho = ejecutar_68k(codigo, &regs, false);
+        let Some(c) = caja() else { return true };
+        match hecho {
+            Ok(_) => c.anidadas += 1,
+            Err(ANIDADA_ACABADO) => return false,
+            Err(_) => c.anidadas_no += 1,
+        }
+    }
+    for _ in 0..64 {
+        let Some(c) = caja() else { return true };
+        if !c.sonido.activo() {
+            return true;
+        }
+        let Some(g) = c.sonido.atender(&mut c.ex, &mut c.salida, plataforma::ahora_us(), true) else { return true };
+        let regs = g.registros(a7);
+        // (Sin referencias de `caja()` a partir de aquí: ver `ejecutar_68k`.)
+        let hecho = ejecutar_68k(g.entrada, &regs, false);
+        let Some(c) = caja() else { return true };
+        c.sonido.gancho_hecho();
+        match hecho {
+            Ok(_) => c.anidadas += 1,
+            Err(ANIDADA_ACABADO) => return false,
+            Err(_) => c.anidadas_no += 1,
+        }
+    }
+    true
+}
+
 fn atender_boopsi(a7: u32) -> bool {
     let pendiente = caja().is_some_and(|c| c.gr.boopsi_pendiente());
     if !pendiente {
@@ -1524,7 +2061,77 @@ pub unsafe extern "C" fn caja_llamada(regs: *mut Registros, n: u32) -> i32 {
     // SEGURIDAD: lo garantiza quien llama (caja_nativa, con los del motor); sin copiarlos: es la llamada de cada
     // función nativa, y la copia se notaba en los cambios de tarea.
     let r = unsafe { &mut *regs };
-    llamada(n as u16, r)
+    let n = n as u16;
+    // La traza de `ENV:traza-amiga` (las tareas que se nombran ahí).
+    let quien = caja().and_then(|c| {
+        let q = trazada(c)?;
+        trazar_llamada(c, &q, n, r);
+        Some(q)
+    });
+    let res = llamada(n, r);
+    if let Some(q) = quien {
+        di(&format!("traza {}: = {:x} (a0={:x})", q, r.d[0], r.a[0]));
+    }
+    res
+}
+
+/// `DosLibrary->dl_Root` (`dos/dosextens.h`): la `RootNode` (56 bytes) con su `rn_Info` (una `DosInfo` de 36 bytes)
+/// y `rn_CliList` (una `MinList` vacía), en memoria del sistema. Directory Opus (y la biblioteca de C de SAS/C con
+/// los comodines) pone `RNF_WILDSTAR` en `rn_Flags` al arrancar: con `dl_Root` a 0 escribía en la dirección $34 y la
+/// caja entera caía. La lista de dispositivos de verdad la da `LockDosList` (`di_DevInfo` queda a 0: quien la recorra
+/// a mano la ve vacía).
+fn poner_raiz_de_dos(ex: &mut Exec<MemoriaCaja>, dos_base: u32) -> Result<(), caja_exec::Fallo> {
+    const DL_ROOT: u32 = 34;
+    const RN_INFO: u32 = 24;
+    const RN_CLILIST: u32 = 32;
+    let raiz = ex.alloc_mem(56, memf::PUBLIC | memf::CLEAR)?;
+    let info = ex.alloc_mem(36, memf::PUBLIC | memf::CLEAR)?;
+    if raiz == 0 || info == 0 {
+        return Err(caja_exec::Fallo::PunteroNulo);
+    }
+    ex.mem.escribir32(raiz + RN_INFO, info >> 2)?;
+    // MinList vacía: mlh_Head = &mlh_Tail, mlh_Tail = 0, mlh_TailPred = &mlh_Head.
+    ex.mem.escribir32(raiz + RN_CLILIST, raiz + RN_CLILIST + 4)?;
+    ex.mem.escribir32(raiz + RN_CLILIST + 8, raiz + RN_CLILIST)?;
+    ex.mem.escribir32(dos_base + DL_ROOT, raiz)
+}
+
+/// Relee qué tareas se trazan (`ENV:traza-amiga`).
+pub(crate) fn releer_traza(c: &mut Caja) {
+    let mut cd = CajaDos { ex: &mut c.ex, consola: &mut c.consola, sistema: true };
+    c.traza = match c.dos.leer_fichero(&mut cd, b"ENV:traza-amiga", 1024) {
+        Ok(v) => v.split(|b| b.is_ascii_whitespace() || *b == b',').filter(|x| !x.is_empty()).take(16).map(|x| x.to_vec()).collect(),
+        Err(_) => Vec::new(),
+    };
+}
+
+/// Si se traza la tarea en marcha: su nombre.
+fn trazada(c: &Caja) -> Option<String> {
+    if c.traza.is_empty() {
+        return None;
+    }
+    let t = c.ex.tarea_actual();
+    let n = c.ex.mem.leer32(t.wrapping_add(10)).ok().filter(|&d| d != 0)?;
+    let nombre = c.ex.leer_cadena(n).ok()?;
+    let corto = nombre.rsplit(['/', ':']).next().unwrap_or(&nombre);
+    c.traza.iter().any(|x| x.as_slice() == corto.as_bytes() || x == b"*").then(|| String::from(corto))
+}
+
+/// Una línea de la traza: la llamada `n` con sus registros (biblioteca y LVO, o el nombre si es de exec).
+fn trazar_llamada(c: &Caja, quien: &str, n: u16, r: &Registros) {
+    let que = if n <= lvo::ULTIMO_DE_EXEC {
+        String::from(lvo::nombre(n))
+    } else if let Some((lib, desp)) = c.ex.ajena(n) {
+        let nom = c.ex.mem.leer32(lib + 10).ok().and_then(|d| c.ex.leer_cadena(d).ok()).unwrap_or_default();
+        format!("{} {}", nom, desp)
+    } else {
+        format!("nativa ${:x}", n)
+    };
+    let vuelta = c.ex.mem.leer32(r.a[7]).unwrap_or(0);
+    di(&format!(
+        "traza {}: {} d0={:x} d1={:x} d2={:x} a0={:x} a1={:x} a2={:x} a6={:x} (desde ${:x})",
+        quien, que, r.d[0], r.d[1], r.d[2], r.a[0], r.a[1], r.a[2], r.a[6], vuelta
+    ));
 }
 
 /// Lo primero de la función `n`: la de exec, o `Ajena` (la sigue `avanzar`).
@@ -1533,6 +2140,10 @@ fn primera(c: &mut Caja, n: u16, r: &mut Registros) -> Accion {
 }
 
 fn llamada(n: u16, r: &mut Registros) -> i32 {
+    // El sonido, en cada llamada nativa (nada si no suena nada): mezcla y, si toca, los ganchos de AHI.
+    if caja().is_some_and(|c| c.sonido.activo() || c.cias.activo()) && !sonar(r.a[7]) {
+        return C_ACABAR;
+    }
     let Some(c) = caja() else { return C_RECHAZADA };
     revisar_temporizador(c);
     multitarea::despertar_dormidas(c);
@@ -1551,6 +2162,26 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
         return llamada(m, r);
     }
     c.pc_llamada = c.ex.mem.leer32(r.a[7]).unwrap_or(0);
+    if n <= lvo::ULTIMO_DE_EXEC && TRAZA_EXEC.load(core::sync::atomic::Ordering::Relaxed) {
+        let que = lvo::nombre(n);
+        // Lo que se abre, por su nombre (A1).
+        let nombre = if matches!(que, "OpenLibrary" | "OldOpenLibrary" | "OpenDevice" | "OpenResource") {
+            let d = if que == "OpenDevice" { r.a[0] } else { r.a[1] };
+            c.ex.leer_cadena(d).map(|t| format!(" \"{}\"", t)).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        di(&format!(
+            "exec {}(d0 ${:x}, d1 ${:x}, a0 ${:x}, a1 ${:x}){} desde ${:x}",
+            que,
+            r.d[0],
+            r.d[1],
+            r.a[0],
+            r.a[1],
+            nombre,
+            c.pc_llamada
+        ));
+    }
     // Lo que reserve código de una biblioteca de disco es del sistema: la biblioteca sigue al acabar la tarea.
     let de_biblioteca = faltan::de_biblioteca(c, c.pc_llamada).is_some();
     c.ex.memoria_del_sistema(de_biblioteca);
@@ -1564,6 +2195,14 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
         }
         di(&format!("{} llama a {}, privada de exec (sin documentar): se acaba el programa", q, lvo::nombre(n)));
         return C_ACABAR;
+    }
+    // ReplyMsg de un aviso de StartNotify (no tiene puerto de vuelta): lo atiende dos, que lo suelta y, si la petición
+    // esperaba la respuesta con cambios pendientes, manda ya el siguiente (como el manejador del Amiga, que corre antes
+    // de que ReplyMsg vuelva).
+    if n <= lvo::ULTIMO_DE_EXEC && lvo::nombre(n) == "ReplyMsg" && c.dos.es_aviso(r.a[1]) {
+        let mut cd = CajaDos { ex: &mut c.ex, consola: &mut c.consola, sistema: false };
+        c.dos.aviso_contestado(&mut cd, r.a[1]);
+        return C_SEGUIR;
     }
     if n == N_INTERRUPCION {
         // La interrupción de nivel 6 de la caja (caja.c la levanta desde otro hilo): Ctrl-C para el programa.
@@ -1649,9 +2288,9 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
                     let _ = c.ex.elegir_siguiente();
                 }
             }
-            Fin::Ejecutar { dir, regs, tras } => {
+            Fin::Ejecutar { dir, regs, tras, modo } => {
                 // (Sin referencias de `caja()` a partir de aquí: ver `ejecutar_68k`.)
-                let hecho = ejecutar_68k(dir, &regs, false);
+                let hecho = ejecutar_68k_en(dir, &regs, modo);
                 let Some(c) = caja() else { return C_RECHAZADA };
                 let rr = match hecho {
                     Ok(rr) => {
@@ -1674,6 +2313,10 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
                 // Las llamadas de dentro cambiaron de quién es lo nuevo: otra vez el de esta llamada.
                 c.ex.memoria_del_sistema(de_biblioteca);
                 a = c.ex.continuar(tras, &rr, r);
+                // Una orden de RunCommand o SystemTagList que vuelve: lo suyo (`ordenes.rs`).
+                if let Some(id) = c.ex.tomar_vuelta_caja() {
+                    a = ordenes::acabada(c, id, r);
+                }
                 continue;
             }
             Fin::Bloquear if multitarea::hay_otras(c) && multitarea::se_puede_cambiar() => {
@@ -1707,6 +2350,15 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
                     a = primera(c, n, r);
                     continue;
                 }
+                Espera::Sonido => {
+                    if !sonar(antes.a[7]) {
+                        return C_ACABAR;
+                    }
+                    let Some(c) = caja() else { return C_RECHAZADA };
+                    *r = antes;
+                    a = primera(c, n, r);
+                    continue;
+                }
                 Espera::Excepcion => {
                     if !entregar_excepciones(antes.a[7]) {
                         return C_ACABAR;
@@ -1727,7 +2379,7 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
             Fin::Terminar => res = C_ACABAR,
             Fin::Dormir(tics) if multitarea::hay_otras(c) && multitarea::se_puede_cambiar() => {
                 // Duerme aparcada hasta su hora y corre otra (`multitarea.rs`).
-                let hasta = dashos::ahora_us() + tics.min(50 * 3600) as u64 * 20_000;
+                let hasta = plataforma::ahora_us() + tics.min(50 * 3600) as u64 * 20_000;
                 if !multitarea::guardar(c, t, *r, caja_exec::Modo::Volver) {
                     return C_ACABAR;
                 }
@@ -1788,10 +2440,10 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
     multitarea::avisar_reloj(c);
     if res == C_SEGUIR && multitarea::hay_otras(c) && multitarea::se_puede_cambiar() {
         let t = c.ex.tarea_actual();
-        let turno = dashos::ahora_us().saturating_sub(c.inicio_turno) > multitarea::TURNO_US;
+        let turno = plataforma::ahora_us().saturating_sub(c.inicio_turno) > multitarea::TURNO_US;
         let cambiar = ceder || (turno && c.ex.fin_de_turno());
         if turno && !cambiar {
-            c.inicio_turno = dashos::ahora_us();
+            c.inicio_turno = plataforma::ahora_us();
         }
         if cambiar && t != 0 {
             if !multitarea::guardar(c, t, *r, caja_exec::Modo::Volver) {

@@ -1,0 +1,366 @@
+# La caja Amiga en Linux: plan y bitácora
+
+Encargo del usuario (2026-11-28, por jefe-dash): la caja Amiga de DashOS como programa de Linux, en x86-64 y AArch64.
+Es el "WINE de AmigaOS": ejecutar en Linux programas 68k de otros sin emular el Amiga entero. Las bibliotecas son
+las nativas de la caja (exec, dos, intuition...) y el 68k corre en el JIT: Emu68 en ARM, RelevoJIT en x86. En Linux,
+siempre little-endian.
+
+No confundir con `caja-linux/`, que es lo contrario: la máquina virtual de Linux dentro de DashOS.
+
+Rama `amiga-en-linux`, worktree `.worktrees/amiga-en-linux`, desde `origin/main` (4d7cea5b). Emu68 en un clon
+propio, `third_party/Emu68` del worktree, con los parches de `patches/emu68/`.
+
+## Decisiones
+
+- **Capa de plataforma** (acordado con las sesiones de DashOS): una interfaz en C y un trait de Rust, con dos
+  versiones, `dashos` y `linux`. Cubre memoria (crear, proyectar, W^X; en Linux, memfd y dos mmap), hilos, reloj,
+  consola, ficheros, ventanas, sonido y fallos (en Linux, `sigaction` de SIGSEGV y `ucontext`, que rellenan el
+  `marco_fallo` de `caja/fallo_a64.h`).
+- **La página 0 del 68k en Linux** (L1, 2026-11-28). Linux no deja proyectar nada por debajo de `vm.mmap_min_addr`
+  (64 KB de serie) sin ser root. La caja de DashOS ya pone la RAM del 68k desde $100000; en los primeros 4 GB solo
+  tiene, además, la página 0 (4 KB de solo lectura, ExecBase en la 4). Así que no hace falta que el JIT sume una base
+  a cada acceso:
+  - **ARM (Emu68):** las direcciones del 68k siguen siendo direcciones del proceso. La página 0 va a una copia de
+    solo lectura en $10000 (por encima de `mmap_min_addr`, y en la caja no hay nada entre $1000 y $100000). El JIT
+    desvía allí, al traducir, las lecturas con dirección absoluta (`move.l 4.w,a6`): parche
+    `0018-pagina0-en-linux.patch`, con `DASHOS_PAGINA0`. Las que llegan por un registro (`move.l (a0),d0` con A0 = 4,
+    o un puntero nulo) dan SIGSEGV, y el manejador las imita sobre la copia con `decodifica()` de `caja/fallo_a64.h`.
+    Una escritura en la página 0, o un acceso a lo demás de los primeros 64 KB, es un fallo del programa, como en
+    DashOS.
+  - **x86 (RelevoJIT):** sabe sumar una base (`[base + dirección]`, `relevo_config.memory`), pero no hace falta: en
+    Linux se queda como en DashOS, con base 0 (`RELEVO_OPT_BASE_ZERO`) y las direcciones del 68k como direcciones del
+    proceso. La página 0 ya es una página "del anfitrión" en `motor_relevo.c` (cada acceso llama a `pagina_leer`):
+    en Linux, `pagina_leer` lee la copia de $10000 en vez de la dirección 0. Es una línea en `motor_relevo.c`, para
+    después de K8. Sin cambios en el JIT.
+  - **Las bibliotecas nativas** pasan todas por `MemoriaCaja::sitio` (`pegamento/src/memoria.rs`), que ya lee y
+    escribe la página 0 por su proyección de escribir (por encima de 4 GB). No cambian.
+  - Así, en las dos arquitecturas, el C de la caja sigue usando las direcciones del 68k como punteros.
+  - **El programa de Linux no puede vivir en los 4 GB bajos** (los usa el 68k): se enlaza por encima, como la caja de
+    DashOS, y lo que pida al sistema (montones, pilas, el código traducido) va también arriba, con `MAP_FIXED_NOREPLACE`.
+
+## Tareas
+
+- [x] L1 **El escollo de la página 0** (2026-11-28). Probado en `jit-host` (`make ORDEN=le PAGINA0=1 run`, también en
+  big-endian): ver la bitácora.
+- [x] L2 **La capa de plataforma en la caja de DashOS** (2026-11-28). L2a, el C de `caja.c` (`plataforma.h`,
+  `plataforma_dashos.c`); L2b, el trait `Plataforma` del pegamento y la opción `dashos`; L2c, los motores (tras K8).
+  Solo `plataforma_dashos.c` llama al kernel de DashOS.
+- [x] L3 **La caja como programa de Linux** (2026-11-28): `make -C caja linux` (AArch64) y `make -C caja linux-x86`;
+  `caja-amiga [-v] programa [argumentos]`.
+- [x] L4 **Ficheros de Linux** (2026-11-28): `Linux:` (la raíz, de arranque; el programa empieza en el directorio
+  actual), `Caja:` y `SYS:` (el cajón de la caja). Pruebas: `caja/pruebas_linux/prueba.sh`.
+- [x] L5 **Ventanas y sonido.** L5a, las ventanas por Wayland (2026-11-28), hecho; el teclado, comprobado (con
+  ydotool); el ratón, con el compositor de mentira. El sonido de ahi.device y audio.device (2026-11-28), por el
+  servidor del escritorio (el protocolo de PulseAudio, que habla PipeWire), sin libc: ver la bitácora. El de Paula
+  (los chips, ProTracker) es de dashos-2f (M6).
+- [~] L6 **Lo que falta para usarla de verdad.** Hecho: `Input()` desde la entrada estándar, Ctrl-C (SIGINT), las
+  rutas de Linux en los argumentos, `$CAJA_AMIGAOS` y los segmentos a 64 KB (para Asahi; sin probar allí). Falta: medir
+  en un ARM de verdad y probar en un Linux de AArch64 de verdad; el ratón, sin comprobar.
+
+## Bitácora
+
+### 2026-11-28: L1, la página 0
+
+`jit-host` ya es Emu68 como programa de Linux (sin libc, con qemu-user). Con `PAGINA0=1` (directorio
+`build-le-p0` o `build-p0`):
+
+- `jit-host/pagina0.c`: el manejador de SIGSEGV (con `rt_sigaction` a mano, el `ucontext` de arm64 desde el byte 176)
+  y la copia de la página 0: un memfd de 4 KB, de solo lectura en $10000 y de escritura en $3800000000.
+- La prueba P0 de `host.c`: `move.l 4.w,d0`, `move.l $4.l,d1` y `movea.l 4.w,a6` (desviadas al traducir);
+  `move.l (a0),d2`, `move.w 2(a0),d3`, `movem.l (a0),d4-d5` (un LDP) y `move.l (a1),d6` con A1 = 0 (por el
+  manejador: 4 fallos). Todo bien, en little-endian y en big-endian. Con `PRUEBA=-w`, `move.l d0,4.w` acaba con
+  "escritura en la página 0" y el código 3.
+- Medida en qemu-user (en un PC x86, así que solo vale para comparar): 3 ns por vuelta con la lectura absoluta, 2,1 µs
+  con la que falla. Las lecturas de la página 0 por registro son raras (punteros nulos, sobre todo), así que el fallo
+  basta. Falta medirlo en un ARM de verdad.
+- RelevoJIT: `make test` y `cargo test` de `~/Projects/RelevoJIT` (main, 42fe7e6) pasan; sus pruebas dan la memoria
+  con `malloc`, en una base cualquiera, y comparan el JIT con el intérprete.
+- `make comparar` (sin `PAGINA0`) sigue igual: el parche 0017 no cambia nada sin `DASHOS_PAGINA0`.
+
+Acuerdos para L2 (2026-11-28):
+
+- dashos-2f no toca ahora `caja.c` ni `pegamento/`. K7 (rama chips-k7) cambia `motor_emu68.c` y `fallo_a64.h`, y
+  quizá una línea de `caja/Makefile`. K8 tocará `motor.h`, `motor_emu68.c`, `motor_relevo.c`, quizá
+  `pegamento/src/chips.rs` y la función `chips()` de `caja.c` con su prueba 4b. **`pegamento/src/chips.rs` no se toca.**
+  Al unir K7 parte `fallo_a64.h`: `caja/fallo_a64_decodifica.h` tendrá `decodifica()`, `struct acceso` y
+  `marco_fallo`, sin los chips. Avisará entonces y al cerrar K8.
+- dashos-ec tiene en su rama pi5-instalador (sin subir) `medir_u7` en `caja.c`, que escribe la línea "medida U7" (la
+  usa la imagen de diagnóstico de la Pi 5). Al unir con la capa de plataforma, esa línea tiene que seguir saliendo;
+  dashos-ec se ofrece a resolver el choque.
+- RelevoJIT y la caja de x86: nadie los lleva (dashos-x86 está cerrada). jefe-dash da vía libre con condiciones:
+  `caja-x86`, `arranque-virt` y `arranque-virt CAJA_ORDEN=le` siguen pasando y `motor_relevo.c` no se toca hasta K8.
+  L2 empieza cuando union-chips (K6, que cambia `caja.c`) llegue a main; avisa jefe-dash.
+
+Pendiente de L1: `FALLO_INC` apunta a `caja/`, pero `caja/fallo_a64.h` aún no está en main (llega con union-chips,
+de dashos-2f). Hasta entonces, `make PAGINA0=1 FALLO_INC=<dir con fallo_a64.h y un motor.h>`.
+
+### 2026-11-28: L2a, la capa de plataforma en C
+
+Rama traída a `origin/main` con union-chips (786eb010). `jit-host` con `PAGINA0=1` compila ya con el
+`caja/fallo_a64.h` de main y P0 sigue bien.
+
+- `caja/plataforma.h`: la interfaz (consola, reloj, dormir, memoria, hilos, la página 0 y `plat_hay_memoria` para la
+  comprobación de S28). `caja/plataforma_dashos.c`: `caja_sc` y todo lo que llamaba al kernel desde `caja.c`, sin
+  cambiar el orden de las llamadas. `caja.c` ya no tiene ninguna llamada al kernel; `motor_emu68.c` y
+  `motor_relevo.c` siguen con `caja_sc` (declarada en `caja.h`) hasta K8.
+- Compila en ARM (be y le) y en x86. Pruebas: `caja-x86` BIEN; `arranque-virt CAJA_ORDEN=le` BIEN entero (155
+  "bien" de la caja, el sonido sin chasquidos); `arranque-virt` (be) BIEN salvo el sonido (89 chasquidos, con el PC
+  a carga 4-6, como en REVISION_LOOP del 12/11); la caja, igual: 155 "bien", ningún "MAL".
+- Ojo para la próxima vez: no editar el árbol mientras corre una prueba que compila desde él. La primera referencia
+  de `arranque-virt` sobre main se mezcló con el cambio a medias y no vale.
+- dashos-2f ha separado el decodificador en `caja/fallo_a64_decodifica.h` (rama chips-blitter, d2383bb9, sin subir).
+  Cuando llegue a main, `jit-host/pagina0.c` lo incluye a él y deja de definir los `caja_chip_*` de mentira. K7 toca
+  también `caja.c` (la medida tras chips.exe), `programas.S` y `caja/Makefile` (`trampolin_a64.o`): habrá choque
+  pequeño con L2a al unir. En Linux, el marco de la señal guarda y repone los registros q, así que el manejador de
+  SIGSEGV puede usar la FPU.
+
+### 2026-11-28: L2b, L2c, L3, L4 y L5a
+
+Rama traída a `origin/main` con la fase 1 de los chips (ddc95f84, PR #17). El parche de la página 0 pasa a
+`0018-pagina0-en-linux.patch` (el 0017 es el plazo de los chips); los 18 se aplican sobre el clon. `jit-host/pagina0.c`
+usa `caja/fallo_a64_decodifica.h` y su regreso de la señal va en ensamblador suelto (GCC ignora `naked` en AArch64).
+
+- **L2b.** `pegamento/src/plataforma.rs`: el trait `Plataforma` (reloj, hora, dormir, consola, salida del programa,
+  final), con `Dashos` (el crate de siempre) y `Linux` (las `plat_*` de C). La opción `dashos` (por defecto) trae el
+  crate `dashos` y sus servicios; sin ella, los módulos de `src/linux/`.
+- **L2c.** `motor_emu68.c` pide a la plataforma el código traducido (`plat_codigo`, `plat_codigo_wx`) y el manejador
+  de fallos (`plat_fallos`); la entrada en ensamblador de los fallos de DashOS pasa a `plataforma_dashos.c`.
+  `motor_relevo.c`: `plat_dormir`, y `pagina_leer` lee la página 0 por `PAGINA0_RW` (ahora en `caja.h`).
+- **L3.** `plataforma_linux.c` (mmap con `MAP_FIXED_NOREPLACE`, memfd, clone y futex, SIGSEGV con el `marco_fallo`
+  desde el `ucontext` y el ESR de `__reserved`), `caja_linux.c` (incluye `caja.c` tal cual; sus pruebas del arranque
+  las quita `--gc-sections`), `entrada_linux.S`, `programas_linux.S`. Lo que escribe el programa, a la salida estándar;
+  lo que dice la caja, a la de errores con `-v`.
+- **L4.** `pegamento/src/linux/archivos.rs` y `sys.rs`: `SistemaArchivos` con descriptores (openat, pread, pwrite,
+  getdents64, statx...). No es una jaula: los enlaces simbólicos llevan adonde apunten, como en cualquier programa del
+  usuario. Linux no guarda los bits ni los comentarios del Amiga.
+- **L5a.** El compositor de la caja ya hablaba Wayland estándar: su transporte pasa a `transporte.rs` (DashOS, el
+  canal de siempre) y `linux/transporte.rs` (el socket, con SCM_RIGHTS, y los búferes en memfd).
+
+Comprobado: `prueba.sh` 12 BIEN (saludo.exe y cajones.exe, en x86-64 nativo y en AArch64 con qemu-aarch64);
+texto.exe, interp.exe y listas.exe de Dash dan su salida; ventana.exe abre y dibuja su ventana en niri, en las dos
+cajas. Las cajas de DashOS (be, le y x86) compilan en cada paso. `arranque-virt` (be) BIEN con L3; la tanda entera
+con L5a, abajo. No comprobado: ratón y teclado en las ventanas de Linux; el coste del fallo de la página 0 en un ARM de
+verdad; la caja de AArch64 en un Linux de verdad (solo qemu-user).
+
+Para las capturas de ventanas sin tocar el portapapeles: niri no da la posición de las ventanas en mosaico, así que se
+pone flotante la de la caja (`niri msg action move-window-to-floating --id N` y `move-floating-window -x 200 -y 200`) y
+`grim -g` captura solo su rectángulo.
+
+### 2026-11-28: L6, y programas de AmigaOS 3.9
+
+- **L6a.** `Read(Input())` lee la entrada estándar (de UTF-8 a Latin-1); Ctrl-C llega como `SIGBREAKF_CTRL_C` (al
+  tercero sin atender, la caja acaba con 130). **L6b.** Un argumento que es una ruta absoluta de Linux y existe pasa a
+  `Linux:...`, entre comillas si lleva espacios; lo que el programa escribe y ya es UTF-8 sale tal cual. **L6c.**
+  `$CAJA_AMIGAOS=<carpeta>` monta un AmigaOS del usuario como en DashOS (`montar_amigaos_en`). Los segmentos de la caja
+  de AArch64 van a 64 KB y el memfd de la página 0 mide 64 KB (Asahi: sin probar).
+- `prueba.sh`: 24 BIEN, 0 MAL, en las dos cajas. A mano: `teclas.exe` en niri con ydotool (con `wtype` no vale: sube
+  su propio mapa de teclado, y la caja traduce los códigos estándar sin mirarlo, como en DashOS). Antes de teclear se
+  mira que el foco sea de la caja.
+- **Programas de otros: los comandos de `C:` de un AmigaOS 3.9** (el del usuario, que ya usa la demo de DashOS),
+  con `CAJA_AMIGAOS` o un `SYS:` con enlaces a sus Libs. Van: Version (carga `version.library` de disco), Avail, Type,
+  Assign, Info, MakeDir, Copy y Protect. No van, por huecos de la caja que son también de DashOS (no de Linux):
+  - `dos.library`: `MatchFirst("")` da 205 (en AmigaOS es el cajón actual) y `MatchNext` no está: Dir, List, Search,
+    Delete y Rename (los de patrones). `DateToStr` no está: Date.
+  - `exec.library`: `Supervisor` y `CacheControl` no están: Cpu (en x86 cae después en la dirección $F; en ARM acaba).
+  - `icon.library`: la rechaza ramlib (su `Init` llama a lo privado de exec; hace falta una nativa): Calculator.
+  - Status y Which acaban con 20 (sin mirar).
+- `arranque-virt` (be) con todo hasta L5a: la caja, 158 "bien" y ningún "MAL"; solo faltó el intermitente de
+  "[ram] Ana: avisos hostiles" (el del servicio de archivos, de `X86_LOOP.md`), que no es de la caja.
+
+### 2026-11-28: los huecos de dos y exec, e icon.library (pedido por jefe-dash: nadie lleva dos ni exec)
+
+Todo comprobado contra el oráculo (FS-UAE con el Kickstart 40.68, `tools/emu_run.py` de Dash): pruebas nuevas en
+`pruebas68k/` (`dosasl.c`, `patron.c`, `formato.c`, `supervisor.c`, `icono.c`), cuya salida guarda
+`pruebas_linux/*.esperado` y compara `prueba.sh` (36 BIEN en las dos cajas). La caja de Linux es la forma más rápida
+de probar las bibliotecas: segundos, frente a los 15 minutos de `arranque-virt`.
+
+- dos: `MatchFirst("")` (el cajón actual, con el nombre vacío) y `APF_DODIR`/`APF_DIDDIR` (entrar en los cajones:
+  dentro sale todo, case o no); `DateToStr` (los cuatro formatos y `DTF_SUBST`); `ParsePattern` con el patrón
+  analizado de AmigaOS (las marcas `P_*`: Search lo arma a mano y Rename usa el búfer como nombre); `GetDeviceProc`
+  mínimo (Delete). exec y dos: `%x` en mayúsculas en `RawDoFmt` y `VPrintf`.
+- exec: `Supervisor` (la función en modo supervisor hasta su `RTE`: `caja_ejecutar_68k` con el modo 2, un marco de
+  formato 0) y `CacheControl` (un CACR de mentira).
+- icon.library nativa V40 (`pegamento/src/icono.rs`). La guardia de ficheros (S28) pregunta en Linux por `/dev/tty`;
+  sin terminal, niega; `CAJA_AMIGA_PROTEGER=no` la quita.
+- La caja de Linux, en hora local: `/etc/localtime` (TZif y su regla POSIX), sin libc; igual que `localtime_r`.
+- De AmigaOS 3.9 van ya Dir, List, Date, Search, Rename, Delete ALL, Cpu ("68040 68882") y la Calculator. Falta: los
+  signos × y ÷ en la letra topaz de la caja (salen como cuadrados).
+
+### 2026-11-28: cae el programa, no la caja; y Supervisor()
+
+Pedido por jefe-dash, en este orden; la decisión, también en `docs/diseño/S28-malware-amiga.md`.
+
+1. **Cae el programa, no la caja.** Con `Supervisor()` dado, `residente.c` (S28) tumbaba la caja entera en
+   `arranque-virt` y `caja-x86`: su código vuelve con RTS y el 68k salta fuera de su memoria. Ahora un programa que sale
+   de su memoria cae solo él: en ARM, el commit "DashOS 0019" de Emu68 (no traducir un PC fuera de la memoria del 68k: la caja lo
+   lleva a `PARADA68K` y lo corta) y el manejador de fallos siempre puesto (los accesos del código traducido: la carga da
+   0, el guardado no se hace, se corta); en x86, RelevoJIT ya daba un error de bus, y `pagina_leer` y `pagina_escribir`
+   ya no salen de la página 0. Prueba hostil `pruebas68k/perdido.c` (salta, lee, escribe, pila, cero) en la prueba 9 de
+   `caja.c` y en `prueba.sh`. No toca el kernel.
+2. **Supervisor().** Dado. El corte entra por el vector 31, que `residente.c` cambia: antes de cortar, la caja vuelve a
+   poner sus vectores y su VBR (ARM). `residente.c` espera ahora que su código de Supervisor corra una vez, en
+   supervisor dentro de la caja (no es un logro), y que caiga el programa. Cpu de AmigaOS 3.9 va en las dos cajas.
+
+Lo que se vio por el camino: el `DateToStr`, el `ParsePattern` y lo demás de dos y exec pasaron `arranque-virt` BE con la
+caja entera bien (158 "bien"); falló solo una línea del escritorio ("[sesiones] barra lanza Programas/guarda"), con otra
+sesión corriendo QEMU a la vez.
+
+Con dashos-2f y jefe-dash (2026-11-28): `third_party/Emu68` es ya un submódulo (la rama `dashos` de la bifurcación, PR
+#19). El 0019 va como commit "DashOS 0019-pc-fuera-de-memoria" (d410ba6, encima de 07d4c94), y esta rama mueve el
+puntero a él; el parche suelto, fuera. El código del submódulo es igual que el del clon con los 19 parches.
+
+### 2026-11-28: el ratón, más programas de otros, y amiga-apps traída
+
+Pedido por jefe-dash: el ratón en las ventanas de Wayland y más programas de 68k de otros (los C: de 3.9, MUI y un
+juego de sistema), apuntando los huecos. Después, llevar a main la rama `amiga-apps` (del 18-nov, parada, de otra línea).
+
+- **El ratón**: `pruebas_linux/compositor_falso.py`, un compositor de Wayland de mentira para las pruebas (no toca el
+  escritorio): clics, fotos de la primera ventana, de la última o de todas, y aviso de cada ventana nueva.
+- **Los C: de 3.9** (barrido de 38 órdenes): dos con StrToDate, ReadItem (con `CSource` y desde la línea de
+  argumentos), MaxCli, FindCliProc, FindSegment, ReadArgs con nombres vacíos, VFWritef (los formatos de BCPL) y
+  AddBuffers; las asignaciones `C:`, `S:`, `L:` y `LOCALE:`. Oráculo: `dos2.c` y `dos3.c`. Van Break, Setdate, Status,
+  Wait, Eval, Version de una biblioteca y los de antes.
+- **Un juego de sistema**: AMines (1992) se juega (DrawImage, DrawBorder y PrintIText; oráculo `imagen.c`).
+- **MUI**: commodities.library nativa (`comodidades.rs`; oráculo `cx.c`). MUI 5 arranca: MUI-Demo y AmigaAMP 3 abren sus
+  ventanas y atienden los clics. ramlib busca por nombre una biblioteca que se añade a mano y devuelve otra base desde
+  su `Init` (la mathieeedoubtrans de 3.9; oráculo `ramlib2.c`).
+- **Para cazar huecos**: `CAJA_AMIGA_TRAZA=1` (las llamadas a dos), `=todo` (también exec, con el nombre de lo que se
+  abre); y la de amiga-apps, `ENV:traza-amiga` (por tarea, todas las bibliotecas).
+- **amiga-apps**: su trabajo sin guardar, en un commit en su rama; sus 9 commits, en la rama `amiga-main` con cherry-pick.
+  DrawImage y PrintIText, los de esta rama (los suyos no daban lo del oráculo); icon.library, la suya (con
+  workbench.library), arreglada para el oráculo `icono.c`. Su red (bsdsocket) y su sonido (AHI y audio.device) van por
+  servicios de DashOS: en Linux, sin servicio de momento (`linux/red.rs`, `linux/sonido.rs`). asl, CIA, console/input y
+  mathffp valen en las dos.
+
+Huecos que quedan (de lo visto):
+
+| Hueco | Lo pide |
+|---|---|
+| ~~La red de la caja de Linux (bsdsocket sobre zócalos de Linux)~~ hecha (2026-11-28, abajo) | Tachyon, Hangar |
+| ~~El sonido de la caja de Linux~~ el de AHI y audio.device, hecho (2026-11-28, abajo); el de Paula, de dashos-2f (M6) | AmigaAMP, ProTracker |
+| Los sucesos de entrada por commodities (las teclas de los filtros) | MUI (su tecla de mostrar), Exchange |
+| La datatypes.library 44.47 de 3.9 no abre (su `Open` falla sin llamar a nada); la 47.3 de 3.2 sí | AmigaAMP con el sistema de 3.9 |
+| Las secuencias de escape de MUI en los textos salen como cuadrados | MUI-Demo |
+| ExtendFont, StartNotify, screennotify.library | diskfont de 3.9, AmigaAMP, MUI |
+| ~~El guion de entrada de `Execute`~~ hecho (2026-11-28, abajo); faltan las redirecciones y las órdenes internas del Shell | Execute |
+| ~~Los comentarios (Filenote)~~ hechos (2026-11-28, abajo); MakeLink, que dos aún no tiene | MakeLink, Filenote |
+| `DoPkt`, workbench.library de disco | Owner, xadList |
+| ~~Los ficheros de Linux sin `x` salen sin la "e"~~ hecho (2026-11-28, abajo) | Which |
+
+Las escenas de amiga-apps en la caja de Linux (`pruebas_linux/escenas.sh`, con `CAJA_AMIGAOS` el AmigaOS del usuario con
+los programas; en x86 con RelevoJIT y, algunas, en ARM con Emu68 por qemu):
+
+| Escena | x86 (RelevoJIT) | ARM (Emu68) |
+|---|---|---|
+| juegos | AMines se juega; AmiMineSweeper (Blitz) pinta en el chipset y no se ve | - |
+| forja, hangar, tachyon | abren sus ventanas (sin red: Tachyon dice el error) | - |
+| amp | no abre en la escena (con el sistema de 3.9 y su datatypes 44.47); a mano, con la 47.3, sí | - |
+| pt (ProTracker) | cae su tarea (error de bus) | lee la CIA-A ($BFE001): la caja de Linux no lleva los chips |
+| dopus | cae (error de bus) | lee $FFFFEC (la ROM) y cae |
+| lw (LightWave) | cae por la excepción 11 (instrucciones de la FPU: RelevoJIT no la tiene) | no cae, pero no abre ventana |
+| octamed | escribe en la página 0 y cae | igual |
+| multiview, modeler, musica, cia, red | sin ventana en el tiempo de la escena | - |
+
+Lo que es del motor (la FPU de RelevoJIT) y de los chips en Linux (CIA, la salida de Denise a una ventana) va a quien
+los lleva (dashos-x86, dashos-2f).
+
+Después (mismo día), cada cosa con su prueba del oráculo: StartNotify y EndNotify (`notify.c`, en RAM:), ExtendFont y
+StripFont (`fuente2.c`), ScalerDiv y BitMapScale (`escala.c`; la diskfont de 3.9 escala fuentes), `RAM:` en la caja de
+Linux (el volumen "Ram Disk" sobre `$XDG_RUNTIME_DIR/caja-amiga-ram`) y 24 glifos más en la topaz de la caja (el espacio
+duro, que MUI pone por los tabuladores: eran los cuadrados de MUI-Demo; × ÷ de la Calculator). Muchos "falta:
+X OpenLibrary" de las escenas (screennotify, bitmap.image, texteditor.gadget...) no son de la caja: son bibliotecas de
+disco que no están instaladas en ese AmigaOS (screennotify, puesta a mano, carga bien).
+
+Y `RunCommand`, `SystemTagList` y `Execute` (`sistema.c` con `eco.exe`): la orden en anidado, en la tarea que llama,
+con su pila y sus argumentos (`pegamento/src/ordenes.rs` y `Continuacion::DeLaCaja` de exec); con `SYS_Asynch`, en un
+proceso aparte (Forja lanza así una extensión al arrancar: en anidado se quedaba esperando). Y `MakeClass` con su
+tamaño como UWORD (`clase.c`; Directory Opus pone basura en la mitad alta de D0).
+
+Por el camino, arranque-virt BE pilló un fallo mío: las asignaciones `C:`/`S:` sobre `Caja:` dejaban a guion.exe (la
+prueba de malware de S28) escribir `S:Startup-Sequence`. Ahora van solo en la caja de Linux.
+
+Pendiente: el guion de entrada de `Execute` (no hay Shell), y la ROM ($F80000-$FFFFFF) que leen algunos programas
+(Directory Opus): con los chips, de dashos-2f.
+
+### 2026-11-28: la red de la caja de Linux
+
+La bsdsocket.library nativa (`caja/bsdsocket`) ya pide la red al trait `Red`, que todo lo hace por sondeo. En Linux,
+`pegamento/src/linux/red.rs` lo da con zócalos IPv4 que no esperan (las llamadas, a mano en `linux/sys.rs`, sin libc):
+
+- TCP: `connect` que no espera; `fase` mira con `ppoll` y `SO_ERROR` (y `POLLRDHUP` para saber que el otro cerró). Un
+  error de un envío o una recepción se guarda y es lo que dice `fase` después.
+- Escuchar: la biblioteca pide varios oídos por puerto y gasta uno por entrada. En Linux, un zócalo que escucha por
+  puerto, compartido por sus oídos (`SO_REUSEADDR`, en todas las direcciones); se cierra al soltar el último.
+- UDP: un zócalo atado al puerto pedido o a uno libre, con difusión. `pendiente` cuenta 24 bytes de más por datagrama,
+  como el anillo de DashOS que espera la biblioteca.
+- Nombres: `/etc/hosts`; si no, una pregunta A al primer `nameserver` IPv4 de `/etc/resolv.conf`, por UDP, cada segundo
+  hasta tres veces. `direccion_local`, la de salida hacia ese servidor (sin ruta, 127.0.0.1). `gethostname`, de `uname`.
+
+Prueba: `red2.exe` contra `pruebas_linux/servidor_red.py` (eco TCP y UDP, y un cliente para el servidor de la caja), en
+`prueba.sh` con las dos cajas. Sin oráculo: el Amiga de FS-UAE no tiene red; `red2.esperado` va escrito a mano.
+`red_prueba.exe` (de amiga-apps) baja 4 MB de un servidor local y resuelve example.com por DNS, en x86 y en ARM.
+
+Con los programas: Hangar baja su catálogo (4943 programas) y Tachyon carga páginas. aminet.net daba entonces "502 Bad
+Gateway" (también a curl) y example.com, desde esta red, contesta sin cabeceras (curl: "Received HTTP/0.9"); Tachyon lo
+dice bien. Con una página servida en local, la pinta.
+
+Queda: IPv6 (la biblioteca es de IPv4), la pregunta por TCP si la respuesta viene truncada, y los dominios de `search`
+de `resolv.conf`.
+
+### 2026-11-28: el guion de entrada de Execute
+
+`Execute(orden, entrada, salida)` con entrada: tras la orden (que puede ir vacía), una a una las líneas de la entrada
+hasta su final. Lo que dice el oráculo (`pruebas68k/guion.c`, con `eco.exe`, que con FALLA acaba con 20): Execute espera
+a todo y devuelve DOSTRUE; las líneas vacías y las de comentario no cuentan, y desde un `;` fuera de comillas hasta el
+final de la línea es comentario (lo de antes queda tal cual, con su espacio); la que acaba con 10 o más dice "failed
+returncode" y corta el guion; la última vale aunque no tenga salto; y la entrada no se cierra (no se puede borrar hasta
+que la cierra el programa).
+
+En `pegamento/src/ordenes.rs`: al volver cada orden, `acabada` lee la línea siguiente (`Dos::leer_linea`) y lanza la
+orden con `Accion::Llamar`, sin volver al programa. Por el camino salió un fallo: una orden cargada y ejecutada dentro
+de la misma llamada nativa podía encontrar en el JIT lo traducido de la anterior en esa memoria (excepción 4 al entrar).
+Ahora, como ramlib, el JIT olvida lo traducido tras cargar la orden.
+
+Falta del Shell: las redirecciones (`<`, `>`), sus órdenes internas (`If`, `Skip`, `CD`, `FailAt`...) y las variables.
+
+### 2026-11-28: comentarios y protección en Linux; la ROM, a dashos-2f
+
+Los comentarios y la protección del Amiga van en atributos extendidos de Linux (`user.amiga.comentario`, en UTF-8, y
+`user.amiga.bits`). De Linux solo se toman, y solo se cambian, la lectura y la escritura del dueño. El resto va en el
+atributo: archivado, puro, guion, residente, no borrar, grupo y otros, y si se quitó la "e". Un fichero de Linux sin
+tocar sale como uno nuevo del Amiga (`----rwed`): antes salía sin "e" si no tenía la "x" de Linux (`Which`, el Shell),
+y con los permisos de grupo y otros de Linux. Prueba del oráculo `notas.c` (SetComment, SetProtection, Examine,
+ExNext). Con `C:Filenote`, `C:Protect` y `C:List` de 3.1 en la caja, el comentario y los bits se ven, y
+`getfattr` los enseña en Linux. Donde no hay atributos de usuario, la protección es la de serie y comentar da error.
+
+La ROM que leen algunos programas ($FFFFEC, Directory Opus): la hace dashos-2f en su M6, porque toca los motores. El
+motor capturará las lecturas de $F80000-$FFFFFF y la caja contestará con un pie sintético (el tamaño en $FFFFEC y 40.68
+en $F8000C); las escrituras irán al Enforcer. Si sale otra dirección de la ROM que lea un programa, se le pasa a
+dashos-2f.
+
+### 2026-11-28: el sonido de la caja de Linux
+
+`pegamento/src/linux/sonido.rs`: la salida de ahi.device y audio.device nativos (`caja/sonido`) va al servidor de
+sonido del escritorio por el protocolo nativo de PulseAudio (lo habla PipeWire con pipewire-pulse), a mano y sin libc,
+por `$PULSE_SERVER` o `$XDG_RUNTIME_DIR/pulse/native`. El flujo se abre la primera vez que algo suena: `AUTH`,
+`SET_CLIENT_NAME` y `CREATE_PLAYBACK_STREAM`, anunciando la versión 13 del protocolo (menos campos). Los datos salen
+en paquetes al canal del flujo, nunca más de lo que el servidor pide (`REQUEST`); lo que el zócalo no acepta se guarda
+y sale después, y la caja no espera nunca. `$CAJA_AMIGA_SONIDO` elige la salida del servidor (para las pruebas).
+
+Lo que salió por el camino, con un cliente de prueba en Python que habla lo mismo:
+- La mezcla pregunta `pendientes` antes que `hueco`: los `REQUEST` se tienen que leer en los dos, o el crédito no
+  vuelve y la mezcla se para.
+- Con `prebuf` (esperar algo antes de sonar), PipeWire no empieza con los 40 ms que la mezcla lleva por delante,
+  aunque conteste que sí. Sin `prebuf` empieza enseguida, pero lo que llega tarde se tira: el sonido salía corto y
+  con huecos. Ahora la mezcla va 100 ms por delante en Linux (`Sonido::poner_adelanto`, que DashOS no cambia) y el
+  flujo pide 150 ms de búfer.
+
+Prueba: `tono.exe` (un segundo de 440 Hz por `CMD_WRITE` de ahi.device) en `prueba.sh`, con las dos cajas. Crea una
+salida nula de prueba, graba su monitor con `parecord`, mide la grabación (`medir_tono.py`: un segundo de 440 Hz y
+sin huecos) y quita la salida al acabar. Sin servidor de sonido, se salta.
+
+AmigaAMP no abría en su escena: escribía más allá de un nodo de listbrowser.gadget (la nuestra los daba de 32 bytes),
+rompía la memoria de detrás (el Enforcer: `ListaRota` en el `FreeVec` siguiente) y, sin memoria, se cerraba. Con
+nodos de 128 bytes abre sus ventanas (con la datatypes de 3.2; con la de 3.9, sigue el hueco de antes). Aún no carga
+el MP3 que se le pasa ("no file") y algunos botones salen con letras raras: queda mirarlo. Así que el sonido aún no
+se ha oído con un programa de verdad, solo con `tono.exe`.

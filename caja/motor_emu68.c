@@ -4,7 +4,7 @@
     ejecuta 68k, el SR y las pilas en registros vectoriales, las interrupciones (INTF) y la coma flotante.
 
     La llamada nativa: el JIT convierte "$A0FF <índice>" en una llamada a dashos_native_call (parche 0002 de
-    patches/emu68) con `regs` apuntando a una copia de x0..x30, donde viven D0-D7 (x19-x26) y A0-A7 (x13-x17, x27-x29);
+    Emu68) con `regs` apuntando a una copia de x0..x30, donde viven D0-D7 (x19-x26) y A0-A7 (x13-x17, x27-x29);
     aquí pasan a motor_regs para caja_nativa y vuelven a la copia, que el JIT recarga al volver.
 */
 
@@ -16,6 +16,7 @@
 #include "config.h"
 #include "caja.h"
 #include "motor.h"
+#include "plataforma.h"
 
 /* --- Lo que Emu68 define en start.c y disasm.c, y su salida por la consola de la caja --- */
 
@@ -89,21 +90,31 @@ const char *motor_nombre(void)
 #define JIT_RW   0x0000000100000000UL
 #define JIT_RX   (JIT_RW | 0x0000001000000000UL)
 #define JIT_LEN  (4UL << 20)
+/* K7: los trampolines de la instrucción reescrita, en los últimos 64 KB del código traducido (fuera del tlsf del JIT):
+   así quedan a menos de 128 MB de cualquier sitio, el alcance de un `b`. */
+#include "trampolin_a64.h"
+#define TRAMP_RW (JIT_RW + JIT_LEN - TRAMPOLINES_ZONA)
+#define TRAMP_RX (JIT_RX + JIT_LEN - TRAMPOLINES_ZONA)
+
+static int caja_fallo(struct marco_fallo *m);   /* (más abajo, con los chips) */
 
 int motor_iniciar(void)
 {
-    long jit = caja_sc(SC_MEMORIA_CREAR, JIT_LEN, 0, 0, 0, 0);
-    if (jit <= 0 || caja_sc(SC_MEMORIA_PROYECTAR, jit, JIT_RW, P_ESCRIBIR, 0, 0) != 0
-        || caja_sc(SC_MEMORIA_PROYECTAR, jit, JIT_RX, P_EJECUTAR, 0, 0) != 0) {
+    long jit = plat_codigo(JIT_RW, JIT_RX, JIT_LEN);
+    if (jit <= 0) {
         di("sin memoria para el código traducido\n");
         return 2;
     }
     /* Que la misma dirección no se pueda escribir y ejecutar: el kernel lo rechaza. */
-    if (caja_sc(SC_MEMORIA_PROYECTAR, jit, JIT_RX + JIT_LEN, P_ESCRIBIR | P_EJECUTAR, 0, 0) >= 0) {
+    if (plat_codigo_wx(jit, JIT_RX + JIT_LEN)) {
         di("MAL: el kernel deja escribir y ejecutar a la vez\n");
         return 3;
     }
-    jit_tlsf = tlsf_init_with_memory((void *)JIT_RW, JIT_LEN);
+    jit_tlsf = tlsf_init_with_memory((void *)JIT_RW, JIT_LEN - TRAMPOLINES_ZONA);
+    trampolines_iniciar(TRAMP_RW, TRAMP_RX);
+    /* Lo que sale de la memoria del 68k (y los chips, cuando se encienden) lo atiende el manejador de fallos. */
+    if (plat_fallos(caja_fallo) != 0)
+        di("sin manejador de fallos: un programa que salga de su memoria acabará con la caja\n");
 
     uint64_t ctr;
     __asm__ volatile("mrs %0, CTR_EL0" : "=r"(ctr));
@@ -126,12 +137,197 @@ int motor_iniciar(void)
 }
 
 uint32_t motor_unidades(void) { return m68k.JIT_UNIT_COUNT; }
+
+/* K2: Emu68 no cuenta ciclos. Con su contador de instrucciones (EMU68_INSN_COUNTER, en CTX_INSN_COUNT: v20.d[0],
+   fijo con -ffixed-v20), una estimación a tanto por instrucción, que es lo que se espera en K6 hasta que el traductor
+   sume ciclos; sin él, 0. */
+#define CICLOS_POR_INSTRUCCION 8
+uint64_t motor_ciclos(void)
+{
+#if EMU68_INSN_COUNTER
+    uint64_t n;
+    __asm__ volatile("umov %0, " CTX_INSN_COUNT_ASM : "=r"(n));
+    return n * CICLOS_POR_INSTRUCCION;
+#else
+    return 0;
+#endif
+}
+
+/* --- K6 (docs/CHIPS_LOOP.md): los chips del Amiga, por el fallo de página --- */
+
+/* En la caja de ARM no hay nada proyectado en $BF0000-$BFFFFF ni en $DF0000-$DFFFFF: la RAM del 68k empieza en
+   $100000 y, con los chips encendidos, no crece hasta $BF0000 (caja_ampliar_ram); lo demás de la caja está por encima
+   de 4 GB. Así un acceso del código traducido a los chips es un fallo de datos, que el kernel entrega al propio hilo
+   (K5: llamadas 61 y 62, docs/referencia/kernel.md, "Fallos del propio proceso"). El manejador decodifica la carga o
+   el guardado de A64, llama a caja_chip_leer o caja_chip_escribir, pone el registro y sigue en PC + 4.
+
+   Lo que no es suyo (un fallo fuera del código traducido, fuera de las dos zonas, o una instrucción que no sabe
+   decodificar) acaba como sin chips: quita el manejador y reanuda en la misma instrucción, que vuelve a fallar y el
+   kernel termina el proceso con su aviso de siempre. Antes lo dice con di().
+
+   K7: tras atender el fallo, el sitio se reescribe con un `b` a su trampolín (trampolin_a64.h), y los accesos
+   siguientes de ese sitio ya no pasan por el kernel. */
+
+#define CLASE_DATOS_EL0    0x24
+
+static int chips_en;
+
+uint64_t chips_fallos;   /* accesos atendidos (para las pruebas y para K7) */
+
+/* Lo llama el manejador de fallos de la plataforma (plat_fallos) con el marco. 1: atendido; 0: no es de los chips (y lo dice, si caía en ellos). */
+int chips_fallo(marco_fallo *m);
+__attribute__((used, noipa)) int chips_fallo(marco_fallo *m)
+{
+    if (((m->esr >> 26) & 0x3f) != CLASE_DATOS_EL0 || !en_zona(m->far, 1)) return 0;
+    if (m->pc < JIT_RX || m->pc >= JIT_RX + JIT_LEN || (m->pc & 3)) {
+        di("chips: acceso a %08x fuera del código traducido (PC %p)\n", (uint32_t)m->far, (void *)m->pc);
+        return 0;
+    }
+    /* Las instrucciones de A64 van siempre en little-endian, también en la caja big-endian. */
+    const volatile uint8_t *p = (const volatile uint8_t *)m->pc;
+    uint32_t ins = p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+    struct acceso a;
+    uint64_t sitio = m->pc;
+    uint64_t hora = motor_ciclos();
+    int r = chips_atiende(m, ins, hora, &a);
+    if (r == 0)
+        di("chips: no sé decodificar la instrucción %08x (en %p, acceso a %08x)\n", ins, (void *)m->pc,
+           (uint32_t)m->far);
+    else if (r < 0)
+        di("chips: la instrucción %08x (en %p) toca %u bytes en %p: no caben en los chips\n", ins, (void *)m->pc,
+           a.tam * a.pares, (void *)a.dir);
+    else {
+        chips_fallos++;
+        if (a.escribe) chips_rearmar(hora);   /* K8 */
+        trampolin_poner(sitio, ins, &a);
+    }
+    return r > 0;
+}
+
+/* --- K8: el contador hacia atrás (motor.h, motor_ipl_chips) --- */
+
+/* El plazo, en instrucciones del contador de Emu68 (la hora del motor / CICLOS_POR_INSTRUCCION, por arriba). Lo mira
+   MainLoop al volver de cada bloque mientras INTF.CHIPS esté a 1 (parche 0017; las dos, débiles allí). */
+uint64_t dashos_plazo = ~0ULL;
+static volatile unsigned ipl_chips;
+static uint64_t plazos_chips;
+
+/* Pone los chips al día a la hora `hora` y arma el plazo siguiente. La llaman también los trampolines (tras una
+   escritura): sin tocar los registros de la FPU y SIMD, que el código traducido tiene vivos (como trampolin_a64.c). */
+__attribute__((target("general-regs-only"))) void chips_rearmar(uint64_t hora)
+{
+    struct caja_plazo p = caja_chips_plazo(hora);
+    ipl_chips = p.ipl;
+    dashos_plazo = p.siguiente == ~0ULL ? ~0ULL : p.siguiente / CICLOS_POR_INSTRUCCION
+        + (p.siguiente % CICLOS_POR_INSTRUCCION != 0);
+}
+
+/* Desde MainLoop, con el contexto guardado: el contador llegó al plazo. */
+void dashos_plazo_llegado(void)
+{
+    plazos_chips++;
+    chips_rearmar(motor_ciclos());
+}
+
+unsigned motor_ipl_chips(void) { return ipl_chips; }
+uint64_t motor_plazos_chips(void) { return plazos_chips; }
+
+/* El plazo armado: INTF.CHIPS a 1 hace que MainLoop lo mire (INT64 deja de ser 0). */
+static void plazo_marca(int armado) { __atomic_store_n(&m68k.INTF.CHIPS, (uint8_t)armado, __ATOMIC_RELEASE); }
+
+/* --- Lo que sale de la memoria del 68k: cae el programa, no la caja --- */
+
+/* Un salto perdido ("DashOS 0019" en el submódulo de Emu68): MainLoop pregunta antes de traducir. Vale la memoria del 68k, en una
+   dirección par, y el 0 (por donde acaba un programa). */
+int dashos_pc_valido(uint32_t pc)
+{
+    return pc == 0 || (!(pc & 1) && en_ram68k(pc, 2));
+}
+
+/* Si no vale, el 68k va a PARADA68K (un BRA.S a sí mismo) mientras la caja corta el programa. */
+uint32_t dashos_pc_perdido(uint32_t pc)
+{
+    if (!caja_perdido) di("el programa salta a $%x, fuera de su memoria: cae\n", pc);
+    caja_perdido = pc | 1;
+    motor_cortar();
+    return (uint32_t)PARADA68K;
+}
+
+/* Un acceso del código traducido a donde no hay nada en los 4 GB del 68k (fuera de su memoria, o una escritura en la
+   página 0): la carga da 0, el guardado no se hace, se sigue en la instrucción siguiente y se corta el programa. Lo
+   demás (fuera del código traducido, por encima de 4 GB, una instrucción que no se sabe decodificar) no es suyo. */
+static int perdido_fallo(marco_fallo *m)
+{
+    if (((m->esr >> 26) & 0x3f) != CLASE_DATOS_EL0 || m->far >= 0x100000000ULL) return 0;
+    if (m->pc < JIT_RX || m->pc >= JIT_RX + JIT_LEN || (m->pc & 3)) return 0;
+    const volatile uint8_t *p = (const volatile uint8_t *)m->pc;
+    uint32_t ins = p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+    struct acceso a;
+    if (!decodifica(ins, m, &a)) return 0;
+    if (!a.escribe) {
+        unsigned regs[2] = { a.rt, a.rt2 };
+        for (int k = 0; k < a.pares; k++)
+            if (regs[k] != 31) m->x[regs[k]] = 0;
+    }
+    if (a.actualiza) {
+        if (a.rn == 31) m->sp = a.base_nueva;
+        else m->x[a.rn] = a.base_nueva;
+    }
+    if (a.estado >= 0 && a.estado != 31) m->x[a.estado] = 0;
+    m->pc += 4;
+    if (!caja_perdido)
+        di("el programa %s $%x, fuera de su memoria: cae\n", a.escribe ? "escribe en" : "lee de", (uint32_t)m->far);
+    caja_perdido = (uint32_t)m->far | 1;
+    motor_cortar();
+    return 1;
+}
+
+/* El manejador de fallos del hilo de la caja, siempre puesto (motor_iniciar): los chips, si están encendidos, y lo
+   que sale de la memoria del 68k. */
+static int caja_fallo(struct marco_fallo *m)
+{
+    if (chips_en && chips_fallo(m)) return 1;
+    return perdido_fallo(m);
+}
+
+/* K2 y K6: encendidos, el manejador de fallos del hilo de la caja atiende las dos zonas; apagados, no (un acceso ahí
+   es salir de la memoria del 68k: cae el programa). K8: y el contador hacia atrás, armado o no. */
+int motor_chips(int encendidos)
+{
+    encendidos = encendidos != 0;
+    if (encendidos == chips_en) return 1;
+    if (encendidos) {
+        /* La RAM del 68k empieza en M68K_RAM y no tiene huecos: si llega a la primera zona, exec puede tener bloques
+           ahí. */
+        if (m68k_ram_fin > CHIPS_CIA) return 0;
+        chips_fallos = chips_tramp_accesos = chips_tramp_ram = 0;
+        chips_reescritos = chips_deshechos = 0;
+        plazos_chips = 0;
+        chips_rearmar(motor_ciclos());
+        plazo_marca(1);
+    } else {
+        /* K7: que no quede nada reescrito (el sitio volvería a los chips apagados sin fallar). */
+        trampolines_deshacer();
+        plazo_marca(0);
+        dashos_plazo = ~0ULL;
+        ipl_chips = 0;
+    }
+    chips_en = encendidos;
+    return 1;
+}
 void motor_memoria(uint32_t desde, uint32_t hasta, int ram) { (void)desde; (void)hasta; (void)ram; }
 void motor_zonas(uintptr_t z[MOTOR_ZONAS]) { z[0] = (uintptr_t)&m68k; z[1] = JIT_RW; z[2] = JIT_RX; }
 uint32_t motor_d0(void) { return m68k.D[0].u32; }
 void motor_volcar(void) { M68K_PrintContext(&m68k); }
 
-void motor_cortar(void) { __atomic_store_n(&m68k.INTF.ARM_err, 1, __ATOMIC_RELEASE); }
+/* Corta el programa (la interrupción de nivel 7): con los vectores y el VBR de la caja, que el programa puede haber
+   cambiado (caja_vectores_del_corte). */
+void motor_cortar(void)
+{
+    caja_vectores_del_corte();
+    m68k.VBR = (uint32_t)VECTORES;
+    __atomic_store_n(&m68k.INTF.ARM_err, 1, __ATOMIC_RELEASE);
+}
 void motor_interrumpir(void) { __atomic_store_n(&m68k.INTF.ARM, 1, __ATOMIC_RELEASE); }
 void motor_interrupcion_atendida(void) { __atomic_store_n(&m68k.INTF.ARM, 0, __ATOMIC_RELEASE); }
 
@@ -299,6 +495,7 @@ __attribute__((noipa)) void motor_arrancar(uint32_t pc, uint32_t a7, uint32_t a6
     nativas = 0;
     m68k.CACR = 0x80008000;
     m68k.INT64 = 0;
+    plazo_marca(chips_en);    /* K8: el plazo de los chips sigue armado si están encendidos */
     __asm__ volatile("mov " CTX_LAST_PC_ASM ", %w0" ::"r"(0xffffffff));
     __asm__ volatile("mov " CTX_POINTER_ASM ", %0" ::"r"(&m68k));
     /* x29 lo guarda el asm: GCC no lo hace aunque esté en la lista (ver main_loop_anidado). */
@@ -319,6 +516,9 @@ __attribute__((noipa)) void motor_arrancar(uint32_t pc, uint32_t a7, uint32_t a6
 void motor_olvidar(void)
 {
     jit_generacion++;
+    /* K7: antes de soltar las unidades, sus sitios reescritos vuelven a su instrucción (también los de las unidades
+       fijadas, que siguen vivas: si vuelven a los chips, fallan y se reescriben otra vez). */
+    trampolines_deshacer();
     struct Node *n;
     while ((n = REMTAIL(&LRU)) != NULL) {
         struct M68KTranslationUnit *u =

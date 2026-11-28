@@ -1,0 +1,27 @@
+  eco: GetArgStr 4 [cero]
+  eco: ReadArgs [cero]
+  eco: GetArgStr 3 [uno]
+  eco: ReadArgs [uno]
+  eco: GetArgStr 17 [dos "tres cuatro"]
+  eco: ReadArgs [dos] [tres cuatro]
+  eco: GetArgStr 5 [cinco]
+  eco: ReadArgs [cinco]
+  eco: GetArgStr 5 [seis ]
+  eco: ReadArgs [seis]
+  eco: GetArgStr 14 ["siete ; ocho"]
+  eco: ReadArgs [siete ; ocho]
+Execute con orden y guion: -1
+  eco: GetArgStr 4 [solo]
+  eco: ReadArgs [solo]
+Execute sin orden, con guion: -1
+  eco: GetArgStr 5 [antes]
+  eco: ReadArgs [antes]
+  eco: GetArgStr 5 [FALLA]
+  eco: ReadArgs [FALLA]
+eco.exe failed returncode 20
+Execute con una que falla: -1
+  eco: GetArgStr 18 [sin salto al final]
+  eco: ReadArgs [sin] [salto] [al] [final]
+Execute sin salto al final: -1
+fin
+se borran: guion1 0, guion2 0, guion3 0, guion4 1

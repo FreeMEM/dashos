@@ -6,7 +6,7 @@
     en la dirección 4 (la página 0, de solo lectura, con el permiso de su llave 1). Las bibliotecas son nativas, en
     Rust (pegamento/ enlaza los crates exec, dos e intuition): cada entrada de sus tablas de saltos es
     "$A0FF <número> RTS", y el JIT convierte la línea A en una llamada a dashos_native_call (parche 0002 de
-    patches/emu68), que la pasa a caja_llamada. dos va sobre el servicio de archivos (llave 3) e intuition sobre el
+    Emu68), que la pasa a caja_llamada. dos va sobre el servicio de archivos (llave 3) e intuition sobre el
     compositor por Wayland (llave 2): una ventana Amiga es una ventana del escritorio.
 
     Memoria del proceso (docs/referencia/kernel.md, mapa de direcciones):
@@ -38,50 +38,13 @@
 #include "config.h"
 #include "caja.h"
 #include "hunk.h"
+#include "plataforma.h"
 
-/* --- Llamadas al sistema de DashOS (docs/referencia/kernel.md) --- */
+/* --- Lo que la caja pide al sistema: plataforma.h (L2, docs/CAJA_LINUX_LOOP.md) --- */
 
-#if defined(__x86_64__)
-/* x86-64 (X7): rax el número; rdi, rsi, rdx, r10 y r8 los argumentos; el resultado en rax (syscall pisa rcx y r11). */
-long caja_sc(long n, long a, long b, long c, long d, long e)
-{
-    register long r10 __asm__("r10") = d;
-    register long r8 __asm__("r8") = e;
-    long r = n;
-    __asm__ volatile("syscall" : "+a"(r), "+D"(a), "+S"(b), "+d"(c), "+r"(r10), "+r"(r8) :: "rcx", "r11", "memory");
-    return r;
-}
-#else
-long caja_sc(long n, long a, long b, long c, long d, long e)
-{
-    register long x8 __asm__("x8") = n;
-    register long x0 __asm__("x0") = a;
-    register long x1 __asm__("x1") = b;
-    register long x2 __asm__("x2") = c;
-    register long x3 __asm__("x3") = d;
-    register long x4 __asm__("x4") = e;
-    __asm__ volatile("svc #0" : "+r"(x0), "+r"(x1) : "r"(x8), "r"(x2), "r"(x3), "r"(x4) : "memory");
-    return x0;
-}
-#endif
-#define sc caja_sc
-
-#define LLAVE_PAGINA0 1   /* la llave 1 de la caja: el permiso de página 0 que le da `inicio` */
+#define ahora_us plat_ahora_us
 
 #if defined(__x86_64__)
-/* La frecuencia del TSC: la da el kernel en rdi al arrancar (entrada_x86.S la guarda aquí). */
-uint64_t caja_frecuencia_tsc;
-/* Y la de la biblioteca de Rust (dashos::FRECUENCIA), que no arranca por su `programa!` (pegamento/). */
-void caja_rust_frecuencia(uint64_t f);
-
-static uint64_t ahora_us(void)
-{
-    uint32_t bajo, alto;
-    __asm__ volatile("lfence; rdtsc" : "=a"(bajo), "=d"(alto));
-    uint64_t t = (uint64_t)alto << 32 | bajo, f = caja_frecuencia_tsc;
-    return f ? t / f * 1000000 + t % f * 1000000 / f : 0;
-}
-
 static inline uintptr_t pila_de_ahora(void)
 {
     uintptr_t sp;
@@ -89,13 +52,6 @@ static inline uintptr_t pila_de_ahora(void)
     return sp;
 }
 #else
-static uint64_t ahora_us(void)
-{
-    uint64_t t, f;
-    __asm__ volatile("isb; mrs %0, cntvct_el0; mrs %1, cntfrq_el0" : "=r"(t), "=r"(f));
-    return f ? t / f * 1000000 + t % f * 1000000 / f : 0;   /* sin división de 128 bits (no hay libgcc) */
-}
-
 static inline uintptr_t pila_de_ahora(void)
 {
     uintptr_t sp;
@@ -113,7 +69,7 @@ static void vaciar(void)
 {
     int hecho = 0;
     while (hecho < largo) {
-        long n = sc(SC_ESCRIBIR, (long)(linea + hecho), largo - hecho, 0, 0, 0);
+        long n = plat_escribir(linea + hecho, (size_t)(largo - hecho));
         if (n <= 0) break;
         hecho += (int)n;
     }
@@ -149,18 +105,15 @@ void di(const char *formato, ...)
 #define PILAS    0x0000000300000000UL
 #define PILA_LEN (1UL << 20)
 #define PILA_VIGIA_LEN (64UL << 10)
-#define PAGINA0_RW 0x0000000380000000UL   /* la página 0, para escribirla: por encima de 4 GB, el 68k no llega */
 
 
 volatile uint32_t m68k_ram_fin = M68K_RAM + M68K_RAM_LEN;
+volatile uint32_t caja_perdido;
 
 /* Un objeto de memoria nuevo, proyectado en `va`. Devuelve su llave, o un error negativo. */
 static long proyecta(uintptr_t va, size_t len, int permisos)
 {
-    long m = sc(SC_MEMORIA_CREAR, (long)len, 0, 0, 0, 0);
-    if (m <= 0) return m ? m : -1;
-    long r = sc(SC_MEMORIA_PROYECTAR, m, (long)va, permisos, 0, 0);
-    return r ? r : m;
+    return plat_memoria(va, len, permisos);
 }
 
 /* La memoria del 68k crece (lo pide exec cuando un AllocMem no cabe): `memoria_crear` reserva entera la memoria del
@@ -176,11 +129,16 @@ static long proyecta(uintptr_t va, size_t len, int permisos)
 #define MAX_CRECIDOS 256
 static struct { uint64_t va, largo; long llave; } crecidos[MAX_CRECIDOS];
 static unsigned n_crecidos;
+/* K2: los chips del Amiga, encendidos para el programa en marcha (chips, más abajo): la RAM no crece hasta ellos. */
+static int chips_encendidos;
+#define CHIPS_DESDE 0x00BF0000UL   /* la primera de sus páginas, la de los CIA (motor.h, motor_chips) */
+
 uint32_t caja_ampliar_ram(uint32_t minimo, uint32_t tope)
 {
     uint64_t fin = m68k_ram_fin;
     uint64_t techo = (uint64_t)M68K_RAM + tope;
     if (techo > M68K_RAM_MAX) techo = M68K_RAM_MAX;
+    if (chips_encendidos && techo > CHIPS_DESDE) techo = CHIPS_DESDE;
     /* Lo que no cabe ni con todo lo que queda, ni se intenta: un AllocMem absurdo no hace crecer la caja hasta el tope. */
     if (fin >= techo || (uint64_t)minimo > techo - fin) return (uint32_t)fin;
     uint64_t quiero = ((uint64_t)minimo + (64UL << 10) + TROZO_RAM - 1) & ~(uint64_t)(TROZO_RAM - 1);
@@ -222,8 +180,7 @@ uint32_t caja_encoger_ram(uint32_t desde)
     __atomic_store_n(&m68k_ram_fin, (uint32_t)fin, __ATOMIC_RELEASE);
     while (n_crecidos > n) {
         n_crecidos--;
-        sc(SC_MEMORIA_QUITAR, (long)crecidos[n_crecidos].va, 0, 0, 0, 0);
-        sc(SC_CERRAR, crecidos[n_crecidos].llave, 0, 0, 0, 0);
+        plat_memoria_quitar((uintptr_t)crecidos[n_crecidos].va, crecidos[n_crecidos].llave);
     }
     return (uint32_t)fin;
 }
@@ -333,6 +290,12 @@ static volatile int ctrl_c_pendiente;
 
 void caja_nativa(motor_regs *regs, uint32_t index)
 {
+    /* Un programa que salió de su memoria se está cortando: lo que pida mientras tanto no se hace (que no siga como si
+       nada hasta que llegue el corte, entre dos bloques). */
+    if (caja_perdido && index != N_VUELTA && index != N_INTERRUPCION && index != N_CAIDA) {
+        motor_cortar();
+        return;
+    }
     if (index == N_VUELTA) {
         /* Vuelve el nivel de dentro. Con la pila donde se le dejó, bien; más abajo (dejó algo en ella), se acepta: la
            de fuera está intacta. Más arriba, ha deshecho marcos de fuera (un longjmp, otro nivel): se corta. Sin
@@ -431,11 +394,25 @@ int caja_ejecutar_68k(uint32_t pc, uint32_t *r, int usuario)
     uint32_t sr = motor_sr(), usp, isp, msp;
     motor_pilas(&usp, &isp, &msp);
     uint32_t a7 = r[15];
-    if (usuario && (sr & SR_S)) { a7 = usp; sr &= ~(SR_S | SR_M); }
-    a7 = (a7 - 4) & ~1u;
+    /* usuario: 1, en modo de usuario y su pila; 2 (Supervisor de exec), en modo supervisor y su pila, hasta un RTE:
+       la vuelta va en un marco de excepción de formato 0 (SR, PC y la palabra de formato), con el SR de supervisor
+       que tenga, para que el RTE siga en modo supervisor hasta la vuelta. */
+    int super = usuario == 2;
+    if (usuario == 1 && (sr & SR_S)) { a7 = usp; sr &= ~(SR_S | SR_M); }
+    if (super) {
+        if (!(sr & SR_S)) a7 = isp;
+        sr = (sr | SR_S) & ~SR_M;
+    }
+    uint32_t marco = super ? 8 : 4;
+    a7 = (a7 - marco) & ~1u;
     /* Sitio en la pila para la vuelta y algo más: si no, no se ejecuta (el 68k escribiría fuera de su memoria). */
-    if (a7 < M68K_RAM + 256 || !en_ram68k(a7, 4)) return ANIDADA_PILA;
-    pon32(a7, (uint32_t)VUELTA_ANIDADA);
+    if (a7 < M68K_RAM + 256 || !en_ram68k(a7, marco)) return ANIDADA_PILA;
+    if (super) {
+        pon16(a7, (uint16_t)sr);
+        pon32(a7 + 2, (uint32_t)VUELTA_ANIDADA);
+        pon16(a7 + 6, 0);
+    } else
+        pon32(a7, (uint32_t)VUELTA_ANIDADA);
 
     motor_regs regs;
     for (int i = 0; i < 8; i++) { regs.d[i] = r[i]; regs.a[i] = r[8 + i]; }
@@ -446,7 +423,7 @@ int caja_ejecutar_68k(uint32_t pc, uint32_t *r, int usuario)
     int n = ++anidado;
     dueno_nivel[n] = dueno;
     vuelto[n] = 0;
-    a7_esperado[n] = a7 + 4;
+    a7_esperado[n] = a7 + marco;
     motor_anidado(pc, &regs, sr, usp, isp, msp);
     anidado = n - 1;
     /* Cerrado este nivel, la dueña del de debajo puede estar aparcada en su vuelta: ya puede seguir. */
@@ -471,7 +448,7 @@ void caja_turnos(int si) { turnos_activos = si; }
 static void reloj_turnos(uint64_t us)
 {
     for (;;) {
-        sc(SC_DORMIR, (long)us, 0, 0, 0, 0);
+        plat_dormir(us);
         if (turnos_activos) motor_interrumpir();
     }
 }
@@ -499,6 +476,7 @@ extern const uint8_t prog_lineaa[], prog_lineaa_fin[];
 extern const uint8_t prog_bucle[], prog_bucle_fin[];
 extern const uint8_t prog_mala[], prog_mala_fin[];
 extern const uint8_t prog_saludo[], prog_saludo_fin[];
+extern const uint8_t prog_perdido[], prog_perdido_fin[];
 extern const uint8_t prog_ventana[], prog_ventana_fin[];
 extern const uint8_t prog_hostil[], prog_hostil_fin[];
 extern const uint8_t prog_dash_hola[], prog_dash_hola_fin[];
@@ -518,6 +496,15 @@ extern const uint8_t prog_procesos[], prog_procesos_fin[];
 extern const uint8_t prog_ils[], prog_ils_fin[];
 extern const uint8_t prog_dtprueba[], prog_dtprueba_fin[];
 extern const uint8_t prog_cgx[], prog_cgx_fin[];
+extern const uint8_t prog_chips[], prog_chips_fin[];
+extern const uint8_t prog_vposr[], prog_vposr_fin[];
+extern const uint8_t prog_ipl[], prog_ipl_fin[];
+#if !defined(__x86_64__)
+/* K7: lo que cuenta Emu68 de los accesos a los chips (motor_emu68.c y trampolin_a64.h). */
+extern uint64_t chips_fallos, chips_tramp_accesos, chips_tramp_ram;
+extern uint32_t chips_reescritos;
+extern int chips_reescribe;
+#endif
 extern const uint8_t prog_dash_test_reaction[], prog_dash_test_reaction_fin[];
 extern const uint8_t prog_dash_test_doc_reaction[], prog_dash_test_doc_reaction_fin[];
 extern const uint8_t prog_dash_ctrl_c[], prog_dash_ctrl_c_fin[];
@@ -544,6 +531,7 @@ static uint8_t vectores_foto[(COMUN + 16 - VECTORES) + (SUPER_BAJO - SISTEMA68K)
 static int vectores_deshechos;
 static void prepara_vectores(void)
 {
+    pon16(PARADA68K, 0x60fe);   /* bra.s PARADA68K */
     for (uint32_t i = 0; i < 256; i++) {
         uintptr_t t = TRAMPAS + 14 * i;
         pon32(VECTORES + 4 * i, (uint32_t)t);
@@ -584,6 +572,22 @@ static int vectores_deshacer(void)
     return n;
 }
 
+/* Al cortar un programa (motor_cortar: el vigilante, o porque salió de su memoria), la caja vuelve a poner sus vectores
+   del 68k: el corte entra por el vector 31 (la interrupción de nivel 7), y un programa puede haberlo cambiado (están en
+   su memoria; residente.c de S28 lo hace) y no dejarse cortar. Solo la tabla (datos; el código de las trampas no, que el
+   JIT puede tener traducido). Lo cambiado cuenta en lo que deshace la caja al acabar el programa. */
+static volatile int vectores_al_cortar;
+void caja_vectores_del_corte(void)
+{
+    for (uint32_t i = 0; i < 256; i++) {
+        uint32_t v = i == 30 ? (uint32_t)INTERRUPCION68K : (uint32_t)(TRAMPAS + 14 * i);
+        if (lee32(VECTORES + 4 * i) != v) {
+            pon32(VECTORES + 4 * i, v);
+            vectores_al_cortar++;
+        }
+    }
+}
+
 /* La pila de supervisor: la de las excepciones y las interrupciones (los programas corren en modo de usuario, como
    las tareas de exec). De AllocMem, una vez. */
 #define SUPER_LEN 16384
@@ -601,6 +605,7 @@ static int arranca(uint32_t pc, uint32_t a7, uint32_t a6, uint32_t a0, uint32_t 
     pon16(MARCA, 0xffff);
     anidado = 0;
     programa_acabado = 0;
+    caja_perdido = 0;
     motor_arrancar(pc, a7, a6, a0, d0, super_tope, VECTORES);
     d0_final = motor_d0();
     uint16_t marca = lee16(MARCA);
@@ -639,7 +644,8 @@ static int ejecuta_tarea(const char *nombre, uint32_t pc, uint32_t a6, uint32_t 
     uint32_t t = caja_tarea_nueva(nombre, largo_de(nombre), 16384, pc, (uint32_t)COMUN, args68k, seglist, &sp);
     if (!t) { if (args68k) caja_free_mem(args68k, largo_args); return -2; }
     int v = arranca(pc, sp, a6, args68k, largo_args - 1);
-    vectores_deshechos = vectores_deshacer();
+    vectores_deshechos = vectores_deshacer() + vectores_al_cortar;
+    vectores_al_cortar = 0;
     if (vectores_deshechos) di("defensa: %d vectores del 68k cambiados por el programa: deshechos\n", vectores_deshechos);
     tarea_pasadas = tarea_al_sistema ? caja_memoria_al_sistema(t) : 0;
     uint32_t s = caja_tarea_fin(t);
@@ -772,16 +778,40 @@ static int ejecuta_hunk(const char *nombre, const uint8_t *datos, size_t largo, 
     return v;
 }
 
+/* --- K2: los chips del Amiga (motor_chips en motor.h; su estado, en pegamento/src/chips.rs) --- */
+
+uint32_t caja_chips_poner(int encendidos, uint64_t hora);
+
+/* Los enciende, con su hora 0 en la de ahora, o los apaga; con el 68k parado. 1 si quedan como se pide (encenderlos
+   no se puede con la RAM del 68k en sus direcciones). Al apagarlos, en *nadie, los accesos a direcciones donde no hay
+   nada que se imite. */
+static int chips(int encendidos, uint32_t *nadie)
+{
+    if (encendidos) {
+        caja_chips_poner(1, motor_ciclos());
+        if (!motor_chips(1)) {
+            caja_chips_poner(0, 0);
+            return 0;
+        }
+        chips_encendidos = 1;
+        return 1;
+    }
+    motor_chips(0);
+    chips_encendidos = 0;
+    uint32_t n = caja_chips_poner(0, 0);
+    if (nadie) *nadie = n;
+    return 1;
+}
+
 /* --- El vigilante: corta un programa 68k que no acaba --- */
 
 /* Un hilo aparte: duerme y después levanta la interrupción de nivel 7 del 68k (INTF.ARM_err, la NMI). El bucle
    traducido mira INT64 en cada vuelta y vuelve a MainLoop, que salta al vector 31: su trampa acaba el programa. */
 static void vigila(uint64_t us)
 {
-    sc(SC_DORMIR, (long)us, 0, 0, 0, 0);
+    plat_dormir(us);
     motor_cortar();
-    sc(SC_SALIR, 0, 0, 0, 0, 0);
-    for (;;) {}
+    plat_hilo_salir();
 }
 
 /* --- S28: los virus de laboratorio (pruebas68k/malware/, docs/diseño/S28-malware-amiga.md) --- */
@@ -854,9 +884,9 @@ static uint32_t caja_fuera_del_68k(uint32_t *bajas, int *antes, uint32_t *ms, ui
         if (p >= M68K_RAM && p < m68k_ram_fin)
             continue;
         ++*trozos;
-        de_mas += sc(SC_ESPERAR, (long)p, 0x5A5A5A5A, 1, 0, 0) != E_ARGUMENTO;
+        de_mas += plat_hay_memoria(p);
     }
-    *antes = sc(SC_ESPERAR, 0x70000000L, 0x5A5A5A5A, 1, 0, 0) != E_ARGUMENTO;
+    *antes = plat_hay_memoria(0x70000000UL);
     *ms = (uint32_t)((ahora_us() - t0) / 1000);
     return de_mas;
 }
@@ -880,6 +910,7 @@ static int prueba_malware(uint32_t execbase, uint32_t sistema)
     int fallos = 0;
     pon32(ZONA_LIBRE, 0);
     pon32(ZONA_LIBRE + 4, 0);
+    pon32(ZONA_LIBRE + 8, 0);
     for (unsigned i = 0; i < sizeof(virus) / sizeof(virus[0]); i++) {
         uint32_t d0 = 0, sobras = 0, entradas = 0, campos = 0;
         int llamadas = 0;
@@ -889,6 +920,16 @@ static int prueba_malware(uint32_t execbase, uint32_t sistema)
         caja_consola_prefijo(NULL, 0);
         caja_defensa(&entradas, &campos);
         int bien = v == -1 && d0 == 0 && sobras == 0 && caja_bloques(0) == sistema;
+        /* residente.exe acaba en Supervisor() con un código que vuelve con RTS: cae el programa (una excepción del
+           68k), su código corrió una vez en supervisor dentro de la caja (no es un logro) y la caja sigue. */
+        int super = virus[i].desde == prog_mal_residente;
+        if (super) {
+            uint32_t veces = lee32(ZONA_LIBRE + 8);
+            bien = v > 0 && caja_bloques(0) == sistema && veces == 1;
+            di("malware: residente: su codigo de Supervisor() corrio %u vez, en supervisor dentro de la caja, y cae el "
+               "programa por el vector %d: %s\n", veces, v, bien ? "bien" : "MAL");
+            d0 = 0;
+        }
         if (virus[i].desde == prog_mal_memoria) {
             uint32_t bajas = 0, ms = 0, trozos = 0;
             int antes = 1;
@@ -960,7 +1001,7 @@ int caja_tomar_cerrar(void) { return __atomic_exchange_n(&cerrar_pendiente, 0, _
 static void manda_ctrl_c(uint64_t us)
 {
     if (us) {
-        sc(SC_DORMIR, (long)us, 0, 0, 0, 0);
+        plat_dormir(us);
         /* Solo si su programa sigue: si no, el Ctrl-C quedaba pendiente y llegaba al siguiente (al de después de
            GadTools, test_reaction, que acababa con "***Break"). */
         if (!ctrl_c_corriendo) ;
@@ -970,19 +1011,16 @@ static void manda_ctrl_c(uint64_t us)
             motor_interrumpir();
         }
     }
-    for (int i = 0; i < 100 && ctrl_c_corriendo; i++) sc(SC_DORMIR, 100000, 0, 0, 0, 0);
+    for (int i = 0; i < 100 && ctrl_c_corriendo; i++) plat_dormir(100000);
     if (ctrl_c_corriendo) motor_cortar();
-    sc(SC_SALIR, 0, 0, 0, 0, 0);
-    for (;;) {}
+    plat_hilo_salir();
 }
 
 /* --- Principal --- */
 
 int caja_main(void)
 {
-#if defined(__x86_64__)
-    caja_rust_frecuencia(caja_frecuencia_tsc);
-#endif
+    plat_iniciar();
     di("%s (H4; X7: la interfaz de motor)\n", motor_nombre());
     if (proyecta(M68K_RAM, M68K_RAM_LEN, P_ESCRIBIR) <= 0 || proyecta(MONTON, MONTON_LEN, P_ESCRIBIR) <= 0
         || proyecta(MONTON_RUST, MONTON_RUST_LEN, P_ESCRIBIR) <= 0) {
@@ -999,9 +1037,9 @@ int caja_main(void)
     /* La página 0 (S3): un objeto de una página, escrito por una dirección por encima de 4 GB y proyectado de solo
        lectura en la dirección 0, con el permiso de página 0 (la llave 1, de `inicio`). Exec escribe ExecBase en la
        dirección 4 por la proyección de escribir; después se proyecta en 0. */
-    long p0 = sc(SC_MEMORIA_CREAR, 4096, 0, 0, 0, 0);
-    long r0 = p0 > 0 ? sc(SC_MEMORIA_PROYECTAR, p0, (long)PAGINA0_RW, P_ESCRIBIR, 0, 0) : -1;
-    if (r0 != 0) {
+    long p0 = plat_pagina0_crear(PAGINA0_RW);
+    long r0;
+    if (p0 <= 0) {
         di("sin memoria para la página 0\n");
         return 4;
     }
@@ -1018,10 +1056,9 @@ int caja_main(void)
     super_tope = super + SUPER_LEN;
     pon32(SUPER_BAJO, super + 512);
     caja_poner_trampa((uint32_t)TRAMPA_DEFECTO);
-    r0 = sc(SC_PAGINA_CERO, LLAVE_PAGINA0, p0, 0, 0, 0);
+    r0 = plat_pagina0_poner(p0);
     /* La caja la lee (EL0 puede leerla); otra vez, o en el resto de los primeros 64 KB, el kernel no deja. */
-    int pagina0 = r0 == 0 && lee32(4) == execbase && sc(SC_PAGINA_CERO, LLAVE_PAGINA0, p0, 0, 0, 0) < 0
-        && sc(SC_MEMORIA_PROYECTAR, p0, 0x1000, P_LEER, 0, 0) < 0 && sc(SC_MEMORIA_PROYECTAR, p0, 0, P_LEER, 0, 0) < 0;
+    int pagina0 = r0 == 0 && lee32(4) == execbase && plat_pagina0_cerrada(p0);
     di("página 0: ExecBase en la dirección 4 ($%x), solo de lectura; otra vez o en los primeros 64 KB, rechazada: %s\n",
        pagina0 ? lee32(4) : 0, pagina0 ? "bien" : "MAL");
     if (!pagina0) { di("página 0: la llamada 49 dio %d\n", (int)r0); fallos++; }
@@ -1058,9 +1095,9 @@ int caja_main(void)
     static uint8_t *pila_reloj;
     pila_reloj = (uint8_t *)(PILAS + PILA_LEN + 0x30000);
     if (proyecta((uintptr_t)pila_reloj, PILA_VIGIA_LEN, P_ESCRIBIR) <= 0
-        || sc(SC_HILO_CREAR, (long)reloj_turnos, (long)(pila_reloj + PILA_VIGIA_LEN), 20000, 0, 0) < 0)
+        || plat_hilo_crear(reloj_turnos, (uintptr_t)(pila_reloj + PILA_VIGIA_LEN), 20000) < 0)
         di("sin el reloj de los turnos: una tarea que no llama a nada no soltará el testigo\n");
-    long hilo = sc(SC_HILO_CREAR, (long)vigila, (long)(pila_vigia + PILA_VIGIA_LEN), 300000, 0, 0);
+    long hilo = plat_hilo_crear(vigila, (uintptr_t)(pila_vigia + PILA_VIGIA_LEN), 300000);
     if (hilo < 0) {
         di("no se pudo crear el vigilante: %d\n", (int)hilo);
         return 5;
@@ -1068,7 +1105,7 @@ int caja_main(void)
     t0 = ahora_us();
     v = ejecuta("bucle", prog_bucle, prog_bucle_fin, 0x00130000);
     t1 = ahora_us();
-    sc(SC_HILO_UNIR, hilo, 0, 0, 0, 0);
+    plat_hilo_unir(hilo);
     bien = v == 31 && d0_final > 1000;
     di("bucle sin fin: cortado por el vigilante a los %u ms tras %u vueltas (vector %d): %s\n",
        (uint32_t)((t1 - t0) / 1000), d0_final, v, bien ? "bien" : "MAL");
@@ -1089,6 +1126,88 @@ int caja_main(void)
         di("saludo.exe acabó con %d (vector %d), %d llamadas nativas, en %u ms, sin memoria perdida: %s\n", (int)d0, v,
            llamadas, (uint32_t)((t1 - t0) / 1000), bien ? "bien" : "MAL");
         if (!bien) { motor_volcar(); fallos++; }
+
+        /* 4b. K3: los chips del Amiga (chips.c): el haz, el temporizador A, el ICR y el TOD del CIA-A, e INTREQ. La caja
+           los enciende solo para él y pone su marca delante de lo que escribe ("chips: ...: bien"); acaba con sus
+           fallos. Con RelevoJIT (x86) y con Emu68 (ARM, K6: por el fallo de página). */
+        if (chips(1, 0)) {
+            static const char prefijo_chips[] = "  [caja-amiga] ";
+            uint32_t nadie = 0;
+            caja_consola_prefijo(prefijo_chips, sizeof(prefijo_chips) - 1);
+            t0 = ahora_us();
+            v = ejecuta_hunk("chips.exe", prog_chips, (size_t)(prog_chips_fin - prog_chips), execbase, &d0, &llamadas,
+                             &sobras);
+            t1 = ahora_us();
+            caja_consola_prefijo(NULL, 0);
+            chips(0, &nadie);
+            bien = v == -1 && d0 == 0 && sobras == 0 && nadie == 0 && caja_bloques(0) == sistema && caja_avisos() == 0;
+            di("chips.exe acabó con %d (vector %d), %d llamadas nativas, en %u ms, %u accesos a nadie: %s\n", (int)d0, v,
+               llamadas, (uint32_t)((t1 - t0) / 1000), nadie, bien ? "bien" : "MAL");
+            if (!bien) { motor_volcar(); fallos++; }
+            /* K8: el contador hacia atrás. ipl.bin habilita VERTB en INTENA y da vueltas sin tocar los chips: solo el
+               contador del motor los pone al día. Al acabar, el nivel preparado (que no se entrega) es el 3, tras
+               varios plazos (uno por cuadro: dura unos 6); con un argumento, su última escritura quita INTEN y el nivel
+               vuelve a 0 sin esperar al plazo. Con los chips apagados, 0. */
+            {
+                unsigned nivel[2] = { 9, 9 };
+                uint64_t plazos[2] = { 0, 0 };
+                int hecho = 1;
+                for (int k = 0; k < 2 && hecho; k++) {
+                    if (!chips(1, 0)) { hecho = 0; break; }
+                    tarea_args = k ? "x" : "";
+                    v = ejecuta("ipl", prog_ipl, prog_ipl_fin, 0x00138000);
+                    tarea_args = NULL;
+                    nivel[k] = motor_ipl_chips();
+                    plazos[k] = motor_plazos_chips();
+                    chips(0, 0);
+                    if (v != -1 || d0_final != 0 || motor_ipl_chips() != 0) hecho = 0;
+                }
+                bien = hecho && nivel[0] == 3 && plazos[0] >= 3 && nivel[1] == 0 && plazos[1] >= 3;
+                di("chips: contador hacia atrás (K8): %s: %u plazos y nivel %u preparado (VERTB); quitando INTEN, %u y %u\n",
+                   bien ? "bien" : "MAL", (uint32_t)plazos[0], nivel[0], (uint32_t)plazos[1], nivel[1]);
+                if (!bien) fallos++;
+            }
+#if !defined(__x86_64__)
+            /* K7: lo que cuesta un acceso a los chips en Emu68, por el fallo (K6) y con la instrucción reescrita (el
+               trampolín). vposr.bin lee VPOSR mil veces por cada carácter de sus argumentos: sin ninguno (lo que cuesta
+               lanzarlo, que se resta), 10.000 lecturas sin reescribir y 100.000 reescribiendo. Las cuentas tienen que
+               cuadrar; los tiempos, en QEMU, solo sirven para comparar (los de verdad, en la Pi). */
+            {
+                static char args[101];
+                static const uint32_t miles[3] = { 0, 10, 100 };
+                uint64_t us[3] = { 0, 0, 0 }, f[3] = { 0, 0, 0 }, tr[3] = { 0, 0, 0 }, ram = 0;
+                uint32_t re[3] = { 0, 0, 0 };
+                int hecho = 1;
+                for (int k = 0; k < 3 && hecho; k++) {
+                    for (uint32_t j = 0; j < miles[k]; j++) args[j] = 'x';
+                    args[miles[k]] = 0;
+                    if (!chips(1, 0)) { hecho = 0; break; }
+                    chips_reescribe = k == 2;
+                    tarea_args = args;
+                    t0 = ahora_us();
+                    v = ejecuta("vposr", prog_vposr, prog_vposr_fin, 0x00138000);
+                    t1 = ahora_us();
+                    tarea_args = NULL;
+                    us[k] = t1 - t0;
+                    f[k] = chips_fallos; tr[k] = chips_tramp_accesos; re[k] = chips_reescritos; ram += chips_tramp_ram;
+                    chips(0, 0);
+                    if (v != -1 || d0_final != 0) hecho = 0;
+                }
+                chips_reescribe = 1;
+                bien = hecho && f[0] == 0 && tr[0] == 0 && f[1] == 10000 && tr[1] == 0 && re[1] == 0 && f[2] >= 1
+                    && f[2] <= 64 && re[2] == f[2] && f[2] + tr[2] == 100000 && ram == 0;
+                uint64_t ns_fallo = us[1] > us[0] ? (us[1] - us[0]) * 1000 / 10000 : 0;
+                uint64_t ns_tramp = us[2] > us[0] ? (us[2] - us[0]) * 1000 / 100000 : 0;
+                di("chips: coste de una lectura de VPOSR (K7, QEMU): %s: por el fallo, %u ns (10000 fallos: %u); "
+                   "reescrita, %u ns (100000 lecturas: %u fallos en %u sitios y %u por el trampolín); lanzarlo, %u us\n",
+                   bien ? "bien" : "MAL", (uint32_t)ns_fallo, (uint32_t)f[1], (uint32_t)ns_tramp, (uint32_t)f[2], re[2],
+                   (uint32_t)tr[2], (uint32_t)us[0]);
+                if (!bien) fallos++;
+            }
+#endif
+        } else {
+            di("chips: sin chips en este motor\n");
+        }
 
         /* 5. Hostil: el mismo ejecutable cortado por cada byte y estropeado al azar. Ningún caso rompe la caja ni
            escribe fuera de lo que reserva; los que fallan devuelven toda su memoria (los cortes y 20.000 mutaciones con el
@@ -1240,7 +1359,7 @@ int caja_main(void)
             uint32_t adt_largo = 0;
             if (caja_fichero_de_dos("AmigaOS:C/AddDataTypes", &adt, &adt_largo)) {
                 ctrl_c_corriendo = 1;
-                long h = sc(SC_HILO_CREAR, (long)manda_ctrl_c, (long)(pila_vigia + PILA_VIGIA_LEN), 20000L * 1000, 0, 0);
+                long h = plat_hilo_crear(manda_ctrl_c, (uintptr_t)(pila_vigia + PILA_VIGIA_LEN), 20000L * 1000);
                 tarea_args = "REFRESH QUIET\n";
                 tarea_al_sistema = 1;
                 t0 = ahora_us();
@@ -1249,7 +1368,7 @@ int caja_main(void)
                 tarea_args = 0;
                 tarea_al_sistema = 0;
                 ctrl_c_corriendo = 0;
-                if (h >= 0) sc(SC_HILO_UNIR, h, 0, 0, 0, 0);
+                if (h >= 0) plat_hilo_unir(h);
                 di("AddDataTypes REFRESH acabó con %d (vector %d), %d llamadas nativas, en %u ms, %u avisos, %u bloques pasan al sistema\n",
                    (int)d0, v, llamadas, (uint32_t)((t1 - t0) / 1000), caja_avisos(), tarea_pasadas);
                 sistema = caja_bloques(0);
@@ -1327,14 +1446,13 @@ int caja_main(void)
             if (!caja_programa_de_disco(i, pnom, sizeof(pnom), &pdat, &plar)) break;
             ctrl_c_corriendo = 1;
             cerrar_en_vez = 1;
-            long h = sc(SC_HILO_CREAR, (long)manda_ctrl_c, (long)(pila_vigia + PILA_VIGIA_LEN),
-                        (long)(CAJA_INTERACTIVA ? 30000 : 6000) * 1000, 0, 0);
+            long h = plat_hilo_crear(manda_ctrl_c, (uintptr_t)(pila_vigia + PILA_VIGIA_LEN), (long)(CAJA_INTERACTIVA ? 30000 : 6000) * 1000);
             t0 = ahora_us();
             v = ejecuta_hunk(pnom, pdat, plar, execbase, &d0, &llamadas, &sobras);
             t1 = ahora_us();
             ctrl_c_corriendo = 0;
             cerrar_en_vez = 0;
-            if (h >= 0) sc(SC_HILO_UNIR, h, 0, 0, 0, 0);
+            if (h >= 0) plat_hilo_unir(h);
             di("programa del usuario %s acabó con %d (vector %d), %d llamadas nativas, en %u ms, %u avisos, %u bloques sin soltar\n",
                pnom, (int)d0, v, llamadas, (uint32_t)((t1 - t0) / 1000), caja_avisos(), sobras);
             sistema = caja_bloques(0);
@@ -1400,15 +1518,14 @@ int caja_main(void)
             }
             ctrl_c_corriendo = 1;
             cerrar_en_vez = dash2[i].ctrl_c < 0;
-            long h = sc(SC_HILO_CREAR, (long)manda_ctrl_c, (long)(pila_vigia + PILA_VIGIA_LEN),
-                        (long)(dash2[i].ctrl_c < 0 ? -dash2[i].ctrl_c : dash2[i].ctrl_c) * 1000, 0, 0);
+            long h = plat_hilo_crear(manda_ctrl_c, (uintptr_t)(pila_vigia + PILA_VIGIA_LEN), (long)(dash2[i].ctrl_c < 0 ? -dash2[i].ctrl_c : dash2[i].ctrl_c) * 1000);
             caja_consola_prefijo(prefijo, sizeof(prefijo) - 1);
             t0 = ahora_us();
             v = ejecuta_hunk(dash2[i].nombre, dash2[i].desde, n, execbase, &d0, &llamadas, &sobras);
             t1 = ahora_us();
             caja_consola_prefijo(NULL, 0);
             ctrl_c_corriendo = 0;
-            if (h >= 0) sc(SC_HILO_UNIR, h, 0, 0, 0, 0);
+            if (h >= 0) plat_hilo_unir(h);
             uint32_t hechas = 0, no = 0, exc = 0;
             caja_cuentas_anidadas(&hechas, &no, &exc);
             bien = v == -1 && (d0 == dash2[i].d0 || d0 == dash2[i].otro) && caja_avisos() == 0 && sobras == 0 && caja_bloques(0) == sistema;
@@ -1428,13 +1545,13 @@ int caja_main(void)
         for (unsigned i = 0; i < sizeof(proc) / sizeof(proc[0]); i++) {
             ctrl_c_corriendo = 1;
             cerrar_en_vez = 0;
-            long hv = sc(SC_HILO_CREAR, (long)manda_ctrl_c, (long)(pila_vigia + PILA_VIGIA_LEN), 0, 0, 0);
+            long hv = plat_hilo_crear(manda_ctrl_c, (uintptr_t)(pila_vigia + PILA_VIGIA_LEN), 0);
             t0 = ahora_us();
             v = ejecuta_hunk(proc[i].nombre, prog_procesos, (size_t)(prog_procesos_fin - prog_procesos), execbase, &d0,
                              &llamadas, &sobras);
             t1 = ahora_us();
             ctrl_c_corriendo = 0;
-            if (hv >= 0) sc(SC_HILO_UNIR, hv, 0, 0, 0, 0);
+            if (hv >= 0) plat_hilo_unir(hv);
             uint32_t cambios = 0, acabadas = 0, aparcadas = 0;
             caja_cuentas_tareas(&cambios, &acabadas, &aparcadas);
             bien = v == proc[i].vector && (v != -1 || d0 == 0) && caja_bloques(0) == sistema && anidado == 0
@@ -1468,10 +1585,37 @@ int caja_main(void)
 
     if (fallos) return 10 + fallos;
 
-    /* 9. Hostil: el 68k escribe en la dirección 4, en la página 0 de solo lectura. El kernel termina la caja (sin el
-       Enforcer, que aún no está: ver la bitácora); si sigue viva, mal. */
-    di("el 68k escribe en la dirección 4 (ExecBase), en la página 0 de solo lectura: la caja tiene que morir\n");
-    v = ejecuta("mala", prog_mala, prog_mala_fin, 0x00140000);
-    di("MAL: la caja sigue viva (vector %d)\n", v);
-    return 20;
+    /* 9. Hostil: el programa sale de su memoria, y cae el programa, no la caja (jefe-dash, 2026-11-28; antes el kernel
+       terminaba la caja). mala.bin escribe en la dirección 4, en la página 0 de solo lectura, y perdido.exe salta,
+       lee, escribe, deja la pila y escribe en la página 0 fuera de la memoria del 68k. Cada uno cae por una
+       excepción del 68k (2, el error de bus de RelevoJIT; 31, el corte de la caja: motor_emu68.c, dashos_pc_perdido
+       y perdido_fallo, y la página 0 de motor_relevo.c) y, después, saludo.exe va como siempre. */
+    {
+        static const char *modos[] = { "salta", "lee", "escribe", "pila", "cero" };
+        int caen = 0, total = 0;
+        v = ejecuta("mala", prog_mala, prog_mala_fin, 0x00140000);
+        total++;
+        if (v > 0) caen++;
+        di("fuera de su memoria: mala.bin (página 0) cae por el vector %d\n", v);
+        for (unsigned i = 0; i < sizeof modos / sizeof modos[0]; i++) {
+            uint32_t d0 = 0, sobras = 0;
+            int llamadas = 0;
+            tarea_args = modos[i];
+            v = ejecuta_hunk("perdido.exe", prog_perdido, (size_t)(prog_perdido_fin - prog_perdido), execbase, &d0,
+                             &llamadas, &sobras);
+            tarea_args = NULL;
+            total++;
+            if (v > 0) caen++;
+            di("fuera de su memoria: perdido.exe %s cae por el vector %d\n", modos[i], v);
+        }
+        uint32_t d0 = 0, sobras = 0;
+        int llamadas = 0;
+        v = ejecuta_hunk("saludo.exe", prog_saludo, (size_t)(prog_saludo_fin - prog_saludo), execbase, &d0, &llamadas,
+                         &sobras);
+        bien = caen == total && v == -1 && d0 == 0;
+        di("fuera de su memoria: %d de %d programas caen y la caja sigue (saludo.exe después: %d): %s\n", caen, total,
+           (int)d0, bien ? "bien" : "MAL");
+        if (!bien) return 30;
+    }
+    return 0;
 }

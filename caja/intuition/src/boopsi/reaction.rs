@@ -319,8 +319,10 @@ pub(crate) struct Nodo {
     pub raya: bool,
 }
 
-/// El tamaño de un nodo: `struct Node` y un poco más (los programas no deben mirar más allá).
-const TAMANO_NODO: u32 = 32;
+/// El tamaño de un nodo: `struct Node` y sitio de sobra. Los programas no deberían tocar más allá de la `Node`, pero
+/// alguno escribe en lo que sería privado del nodo de verdad (AmigaAMP 3, en uno de listbrowser: con 32 bytes rompía
+/// la memoria de detrás).
+const TAMANO_NODO: u32 = 128;
 
 /// Suelta lo nuestro de un objeto que se va (`OM_DISPOSE` de rootclass).
 pub(crate) fn soltar_extra<M: Memoria>(ex: &mut Exec<M>, d: &Datos) {
