@@ -560,3 +560,8 @@ Lo que cambia fuera de la ventana:
   200 ms y un aviso rápido se perdía); `sudo reboot "0 tryboot"` sin partir; en una pantalla pequeña la ventana pide
   maximizarse (tras su primer dibujo) y cambia de tamaño cuando el compositor se lo dice, para que la barra, que sale
   al entrar, no le tape el título (la ventana se abre antes de que entre nadie).
+- Comprobado tras el arreglo: la ventana se maximiza al abrirse y, al entrar Ana, el compositor la recoloca bajo la
+  barra (800 x 560); el título ya no queda tapado. El guion calcula dónde queda (el compositor no lo dice al
+  recolocarla: la ventana encoge lo que ocupa la barra) y usa la última vez que la ventana dice cada página.
+  `prueba-instalar-arm-ventana`, 11 bien y 0 mal; `arranque-virt-vivo-escritorio`, `arranque-virt-vivo` y
+  `arranque-virt` (entera, con el sonido) también bien.

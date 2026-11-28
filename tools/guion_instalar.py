@@ -57,10 +57,11 @@ def leer():
 
 
 def esperar(patron, desde=0):
+    """La última vez que sale `patron` (una página se vuelve a decir con los sitios nuevos si la ventana cambia)."""
     while time.time() - inicio < segundos:
-        m = re.search(patron, leer()[desde:])
+        m = list(re.finditer(patron, leer()[desde:]))
         if m:
-            return m
+            return m[-1]
         time.sleep(0.5)
     sys.exit(f"no sale: {patron}")
 
@@ -69,6 +70,22 @@ def teclear(texto):
     """Letras, espacios y mayúsculas (el teclado español coincide con el de EE. UU. en esas), e Intro."""
     teclas = ["sendkey spc" if c == " " else ("sendkey shift-" + c.lower() if c.isupper() else "sendkey " + c) for c in texto]
     mandar(*teclas, "sendkey ret", pausa=0.12)
+
+
+def origen():
+    """Dónde está la ventana: donde la puso el compositor al abrirla ("ventana de instalar en (x, y) de WxH") y, si
+    después cambió de tamaño al maximizarse ("[instalar] ventana de W' x H'", al salir la barra de arriba), corrida
+    lo que encogió: maximizada, queda en el origen de lo que no tapan las barras (aquí, una arriba)."""
+    t = leer()
+    v = re.search(r"ventana de instalar en \((\d+), (\d+)\) de (\d+)x(\d+)", t)
+    if not v:
+        return (0, 0)
+    x, y, w, h = (int(g) for g in v.groups())
+    cambios = re.findall(r"\[instalar\] ventana de (\d+) x (\d+)", t)
+    if cambios:
+        w2, h2 = (int(g) for g in cambios[-1])
+        return (x + w - w2, y + h - h2)
+    return (x, y)
 
 
 def captura(nombre):
@@ -107,6 +124,7 @@ for nombre, patron, llega in PASOS:
     m = esperar(patron)
     time.sleep(1.5)
     captura(nombre)
+    ventana = origen()
     destino = (ventana[0] + int(m[1]), ventana[1] + int(m[2]))
     # Hasta tres clics, por si el primero llega antes de que la ventana atienda al ratón.
     for vez in range(3):
@@ -130,6 +148,7 @@ if instalar:
     # La copia de seguridad, marcada: "Instalar ahora" se enciende y la página se dice otra vez.
     antes = len(leer())
     m = esperar(r"\[instalar\] página resumen: .*?copia en \((\d+), (\d+)\)")
+    ventana = origen()
     clic((ventana[0] + int(m[1]), ventana[1] + int(m[2])))
     m = esperar(r"\[instalar\] página resumen: .*?instalar en \((\d+), (\d+)\)", antes)
     time.sleep(1)
