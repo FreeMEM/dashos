@@ -138,9 +138,9 @@ pub fn principal(o: &mut Orden) -> u64 {
     dashos::cerrar(llave);
     match r {
         Some((0, t)) => {
-            di!(o, "{}", t);
-            if !t.ends_with('\n') {
-                di!(o, "\n");
+            // Sin las líneas "#=" (el sitio exacto de cada partición, para la ventana; el plan las ignora al leerlo).
+            for l in t.lines().filter(|l| !l.starts_with("#=")) {
+                di!(o, "{}\n", l);
             }
             o.fin(shell::RC_BIEN)
         }

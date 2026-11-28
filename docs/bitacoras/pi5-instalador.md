@@ -487,3 +487,18 @@ imposible, porque en vivo el NVMe es de solo lectura; quitar eso sí es decisió
   menú de arranque: autoboot.txt elige qué arranca)", y la ventana ofrece entonces la casilla "Que la Pi arranque
   DashOS por omisión": marcada, el pedido lleva "defecto dashos" (lo mismo que `dashos-primero` en la orden). Sin
   marcar, como antes: Linux por omisión y DashOS una vez con tryboot.
+
+### 2026-11-28 mañana: la ventana del instalador, en gráfico (lo pidió el usuario)
+
+- El plan y "ver" traen ahora, además del texto, los tramos exactos en comentarios "#=" (`plan::tramos_exactos`):
+  "#= disco <nombre> <sectores>" y "#= <ahora|antes|despues> <desde> <hasta> <tamaño> <nombre>", con tabuladores. El
+  plan los ignora al leerlo (son comentarios); el Shell (`Instalar`) y el registro del instalador no los enseñan.
+- La ventana dibuja con ellos los discos: "Ahora" (el disco que se ofrece, al abrirse) o "Antes" y "Después" (con un
+  plan). Cada uno, una barra a escala con un color por lo que es (Linux naranja, Windows azul, arranque verde, DashOS
+  y su arranque en violeta, lo libre en gris; cada partición al menos 6 píxeles) y su nombre dentro si cabe, y debajo
+  la leyenda con nombre y tamaño. El texto de debajo deja de repetir lo dibujado (los dibujos en letras, las
+  particiones de "ver" y la cabecera del plan) y se queda con "Lo que se hace" y los avisos. El hueco del dibujo se
+  ajusta a uno o dos discos.
+- Capturas: capturas-agente/virt-vivo-instalar.png ("Ahora") y capturas-agente/pi5-vivo-virt.png (el plan de la Pi 5,
+  tras pulsar "Encoger Linux"). Pruebas: las de la biblioteca (23), `arranque-virt-vivo`, `arranque-virt-vivo-escritorio`
+  y el banco de PC (linux-sintetico y hostiles, 21 bien).

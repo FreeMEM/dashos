@@ -484,10 +484,10 @@ fn calcular_pi(d: &DiscoVisto, pedido: Pedido, op: Opciones, guid: &mut dyn FnMu
 }
 
 /// Un tramo del dibujo: [desde, hasta), su nombre y si es de DashOS.
-struct Tramo {
-    desde: u64,
-    hasta: u64,
-    nombre: String,
+pub struct Tramo {
+    pub desde: u64,
+    pub hasta: u64,
+    pub nombre: String,
 }
 
 /// El dibujo de una fila (64 columnas) y su leyenda.
@@ -511,6 +511,18 @@ fn dibujar(out: &mut String, titulo: &str, tramos: &[Tramo], sectores: u64, ts: 
         let _ = writeln!(out, "#   {} {} ({})", letras[i % 26] as char, t.nombre, tamano((t.hasta - t.desde) * ts as u64));
     }
     let _ = writeln!(out, "#   . libre");
+}
+
+/// Lo mismo que los dibujos, para quien lo pinte (la ventana `instalar`): comentarios que empiezan por "#=", con los
+/// campos separados por tabuladores. "#= disco <nombre> <sectores>" y, por cada tramo, "#= <clase> <desde> <hasta>
+/// <tamaño> <nombre>" (sectores; `hasta`, exclusivo). El Shell no los enseña.
+pub fn tramos_exactos(out: &mut String, disco: &str, sectores: u64, clases: &[(&str, &[Tramo])], ts: usize) {
+    let _ = writeln!(out, "#= disco\t{}\t{}", disco, sectores);
+    for (clase, tramos) in clases {
+        for t in tramos.iter() {
+            let _ = writeln!(out, "#= {}\t{}\t{}\t{}\t{}", clase, t.desde, t.hasta, tamano((t.hasta - t.desde) * ts as u64), t.nombre);
+        }
+    }
 }
 
 /// El nombre en llano de una partición con lo que tiene dentro.
@@ -589,6 +601,7 @@ pub fn texto(p: &Plan, d: &DiscoVisto) -> String {
     despues.sort_by_key(|t| t.desde);
     dibujar(&mut s, "Antes", &antes, d.sectores, ts);
     dibujar(&mut s, "Después", &despues, d.sectores, ts);
+    tramos_exactos(&mut s, &d.nombre, d.sectores, &[("antes", &antes), ("despues", &despues)], ts);
     let _ = writeln!(s, "# Lo que se hace:");
     match p.modo {
         Modo::DiscoEntero => {

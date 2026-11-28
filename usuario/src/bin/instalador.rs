@@ -546,6 +546,10 @@ fn texto_ver(lista: &mut [(String, DiscoCanal)], arranque: &[u8; 16], pi: bool) 
                 for a in &v.tabla.avisos {
                     let _ = writeln!(s, "  aviso: {}", a);
                 }
+                // Para la ventana: las particiones con su sitio exacto ("#=", que el Shell no enseña).
+                let mut ahora: Vec<plan::Tramo> = v.tabla.particiones.iter().zip(&v.contenidos).map(|(p, c)| plan::Tramo { desde: p.desde, hasta: p.hasta, nombre: plan::nombre_particion(p, Some(c)) }).collect();
+                ahora.sort_by_key(|t| t.desde);
+                plan::tramos_exactos(&mut s, nombre, v.sectores, &[("ahora", &ahora)], v.sector as usize);
             }
             Err(m) => {
                 let _ = writeln!(s, "disco {}: {}", nombre, m);
@@ -640,7 +644,7 @@ fn principal() -> u64 {
         lista.len(),
         if variables.is_some() { "con las variables de la NVRAM" } else { "sin las variables de la NVRAM" }
     );
-    for l in texto_ver(&mut lista, &vivo.arranque, !vivo.arranque_pi.is_empty()).lines() {
+    for l in texto_ver(&mut lista, &vivo.arranque, !vivo.arranque_pi.is_empty()).lines().filter(|l| !l.starts_with("#=")) {
         println!("  [instalador] {}", l);
     }
     let mut azar = || {
@@ -657,7 +661,7 @@ fn principal() -> u64 {
         if !texto.contains("dashos-plan") {
             match hacer_plan(&mut lista, &vivo.arranque, !vivo.arranque_pi.is_empty(), &texto, &mut azar) {
                 Ok(p) => {
-                    for l in p.lines() {
+                    for l in p.lines().filter(|l| !l.starts_with("#=")) {
                         println!("  [instalador] {}", l);
                     }
                     texto = p;
