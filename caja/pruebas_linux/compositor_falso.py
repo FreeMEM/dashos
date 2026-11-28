@@ -10,6 +10,7 @@ ventana tiene su imagen, la guarda en `png` y hace las acciones, en orden:
 
     mover:X,Y        el ratón a (X, Y) en la ventana (píxeles de su búfer)
     clic:X,Y         mover y un clic del botón izquierdo
+    mover:X,Y@N, clic:X,Y@N   lo mismo en la ventana N (1, la primera; en el orden en que se abrieron)
     esperar:S        S segundos
     foto:FICHERO     la ventana en ese PNG, como esté
     fotoultima:FICHERO  la última ventana que se abrió, en ese PNG
@@ -172,7 +173,7 @@ def main():
     s.listen(1)
     s.settimeout(30)
     c, _ = s.accept()
-    resto, fds, hecha, dentro = b"", [], False, False
+    resto, fds, hecha, dentro = b"", [], False, None
     vistas = set()
     acciones = list(ACCIONES)
     siguiente = 0.0
@@ -209,11 +210,18 @@ def main():
             que, _, arg = a.partition(":")
             sup = v[0] if v else 0
             if que in ("mover", "clic"):
-                x, y = (float(t) for t in arg.split(","))
+                sitio, _, n = arg.partition("@")
+                if n:
+                    w = ventanas()
+                    sup = w[int(n) - 1][0] if 0 < int(n) <= len(w) else sup
+                x, y = (float(t) for t in sitio.split(","))
                 serie += 1
-                if not dentro:
+                if dentro != sup:
+                    if dentro is not None:
+                        evento(c, puntero, 1, struct.pack("<II", serie, dentro))                   # leave
+                        serie += 1
                     evento(c, puntero, 0, struct.pack("<II", serie, sup) + fijo(x) + fijo(y))      # enter
-                    dentro = True
+                    dentro = sup
                 else:
                     evento(c, puntero, 2, struct.pack("<I", 0) + fijo(x) + fijo(y))               # motion
                 evento(c, puntero, 5)                                                              # frame

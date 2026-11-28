@@ -372,5 +372,6 @@ se ha oído con un programa de verdad, solo con `tono.exe`.
 - `ENVARC:` (en un Amiga, `SYS:Prefs/Env-Archive`), en `Caja:EnvArc`, junto a `T:` y `ENV:`: sin él, el `StartNotify`
   de AmigaAMP sobre sus preferencias fallaba.
 - AmigaAMP abre sus ventanas, lee el MP3 y lo pone en su lista ("acorde --:--"), pero no se pone a tocar solo y el
-  compositor de mentira solo hace clics en la primera ventana (aquí, una tira sin título). Queda: clics en cualquier
-  ventana del compositor, para darle a reproducir.
+  compositor de mentira solo hacía clics en la primera ventana (aquí, una tira sin título). Ahora `clic:X,Y@N` hace
+  clic en la ventana N, y `escenas.sh` acepta `ESCENAS_ACCIONES`. Un clic en el segundo botón de la ventana principal
+  llega, pero no se pone a tocar (los botones salen con letras raras y no sé cuál es reproducir). Queda mirarlo.
