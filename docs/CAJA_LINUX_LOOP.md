@@ -364,3 +364,13 @@ rompía la memoria de detrás (el Enforcer: `ListaRota` en el `FreeVec` siguient
 nodos de 128 bytes abre sus ventanas (con la datatypes de 3.2; con la de 3.9, sigue el hueco de antes). Aún no carga
 el MP3 que se le pasa ("no file") y algunos botones salen con letras raras: queda mirarlo. Así que el sonido aún no
 se ha oído con un programa de verdad, solo con `tono.exe`.
+
+### 2026-11-28: AmigaAMP, más cerca; la traza de dos con nombres
+
+- `CAJA_AMIGA_TRAZA=1` enseña ahora, entre comillas, el nombre que llevan en D1 las funciones de dos que lo llevan
+  (Open, Lock, LoadSeg, MatchFirst, GetVar...): `dos Open($268c68, $3ed, ...) = $b7963 "AmigaOS:Apps/Mods/acorde.mp3"`.
+- `ENVARC:` (en un Amiga, `SYS:Prefs/Env-Archive`), en `Caja:EnvArc`, junto a `T:` y `ENV:`: sin él, el `StartNotify`
+  de AmigaAMP sobre sus preferencias fallaba.
+- AmigaAMP abre sus ventanas, lee el MP3 y lo pone en su lista ("acorde --:--"), pero no se pone a tocar solo y el
+  compositor de mentira solo hace clics en la primera ventana (aquí, una tira sin título). Queda: clics en cualquier
+  ventana del compositor, para darle a reproducir.

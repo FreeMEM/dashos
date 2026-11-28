@@ -689,8 +689,10 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         }
         // `T:` y `ENV:`, que los programas dan por hechos (en un Amiga, en `RAM:`): en el cajón de la caja, que es lo que
         // tiene para escribir. Sin `T:`, Tachyon no puede dejar ahí las imágenes que decodifica (el logo de su página).
+        // Y `ENVARC:` (en un Amiga, `SYS:Prefs/Env-Archive`), donde los programas guardan sus preferencias: sin él,
+        // el `StartNotify` de AmigaAMP sobre las suyas fallaba.
         let mut temporales = Vec::new();
-        for (nombre, ruta) in [("T", "Caja:T"), ("ENV", "Caja:Env")] {
+        for (nombre, ruta) in [("T", "Caja:T"), ("ENV", "Caja:Env"), ("ENVARC", "Caja:EnvArc")] {
             match c.dos.asignar_creando(&mut cd, nombre, ruta) {
                 Ok(()) => temporales.push(alloc::format!("{}: {}", nombre, ruta)),
                 Err(e) => temporales.push(alloc::format!("{}: no ({})", nombre, e)),
@@ -1460,13 +1462,14 @@ fn ajena(c: &mut Caja, n: u16, r: &mut Registros) -> Fin {
         let a = c.dos.llamar(&mut cd, n - N_DOS, &mut rd);
         if TRAZA_DOS.load(core::sync::atomic::Ordering::Relaxed) {
             di(&format!(
-                "dos {}(${:x}, ${:x}, ${:x}, ${:x}) = ${:x}",
+                "dos {}(${:x}, ${:x}, ${:x}, ${:x}) = ${:x}{}",
                 caja_dos::lvo::nombre(n - N_DOS),
                 antes[1],
                 antes[2],
                 antes[3],
                 antes[4],
-                rd.d[0]
+                rd.d[0],
+                nombre_en_d1(c, n - N_DOS, antes[1])
             ));
         }
         (r.d, r.a) = (rd.d, rd.a);
@@ -1744,6 +1747,28 @@ fn revisar_temporizador(c: &mut Caja) {
     if c.bsd.hay_esperas() {
         c.bsd.atender(&mut c.ex, &mut c.red, plataforma::ahora_us());
     }
+}
+
+/// Para la traza de dos: el nombre que llevan en D1 las funciones que lo llevan (` "nombre"`), o nada.
+fn nombre_en_d1(c: &Caja, funcion: u16, d1: u32) -> String {
+    use caja_dos::lvo::*;
+    const CON_NOMBRE: &[u16] = &[
+        OPEN, DELETE_FILE, RENAME, LOCK, CREATE_DIR, LOAD_SEG, DEVICE_PROC, SET_COMMENT, SET_PROTECTION, EXECUTE,
+        SET_FILE_DATE, MAKE_LINK, SYSTEM_TAG_LIST, ASSIGN_LATE, ASSIGN_PATH, GET_DEVICE_PROC, NEW_LOAD_SEG,
+        FIND_SEGMENT, MATCH_FIRST, PARSE_PATTERN, PARSE_PATTERN_NO_CASE, SET_VAR, GET_VAR, DELETE_VAR, SET_OWNER,
+    ];
+    if !CON_NOMBRE.contains(&funcion) || d1 == 0 {
+        return String::new();
+    }
+    let mut t = String::from(" \"");
+    for k in 0..80u32 {
+        match c.ex.mem.leer8(d1.wrapping_add(k)) {
+            Ok(0) | Err(_) => break,
+            Ok(b) => t.push(b as char),
+        }
+    }
+    t.push('"');
+    t
 }
 
 /// Atiende al compositor: sus eventos pasan a mensajes IDCMP y lo dibujado se manda; y a timer.device.
