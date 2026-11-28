@@ -302,18 +302,19 @@ impl Prestada {
 }
 
 /// La línea de órdenes del dominio con la orden para su /init (`clave`: "dashos.ntfs" o "dashos.ext4"). En x86, con la
-/// frecuencia del TSC (no hay PIT ni HPET con que medirla; `docs/bitacoras/x86-dominio.md`).
+/// frecuencia del TSC (no hay PIT ni HPET con que medirla; `docs/bitacoras/x86-dominio.md`). En las dos, la hora
+/// (segundos desde 1970), si DashOS la sabe: el dominio no tiene reloj, y e2fsck apunta la de su comprobación, que
+/// resize2fs compara con la del último montaje (`tools/dominio_ext4.py`, `LINEA`). Sin ella, el /init pone la más
+/// reciente del superbloque más 1 s. Al /init de NTFS no le hace falta y no la mira.
 fn linea_dominio(clave: &str, orden: &str) -> String {
     #[cfg(target_arch = "x86_64")]
-    return format!("{} tsc_early_khz={} {}={}", LINEA_DOMINIO, dashos::frecuencia() / 1000, clave, orden);
-    // En ARM, la hora (segundos desde 1970), si DashOS la sabe: el dominio no tiene reloj, y e2fsck apunta la de su
-    // comprobación, que resize2fs compara con la del último montaje (`tools/dominio_ext4.py`, `LINEA`). Sin ella, el
-    // /init pone la más reciente del superbloque más 1 s.
+    let base = format!("{} tsc_early_khz={}", LINEA_DOMINIO, dashos::frecuencia() / 1000);
     #[cfg(not(target_arch = "x86_64"))]
-    return match dashos::hora_ns() / 1_000_000_000 {
-        0 => format!("{} {}={}", LINEA_DOMINIO, clave, orden),
-        h => format!("{} dashos.hora={} {}={}", LINEA_DOMINIO, h, clave, orden),
-    };
+    let base = String::from(LINEA_DOMINIO);
+    match dashos::hora_ns() / 1_000_000_000 {
+        0 => format!("{} {}={}", base, clave, orden),
+        h => format!("{} dashos.hora={} {}={}", base, h, clave, orden),
+    }
 }
 
 /// Corre el dominio con `clave`=`orden`; cada línea suya, al registro. Devuelve el código de salida de su último paso.

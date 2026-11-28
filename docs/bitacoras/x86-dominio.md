@@ -280,3 +280,111 @@ las hostiles) es escribir en esa copia y volver a hacer la capa encima de su mis
 más grande que lo cambiado, 133 MB por un sector en la prueba, pero con su base). `tools/prueba_instalador.py` ya no
 llama a qemu-storage-daemon por su cuenta: todo por el banco. `encoger-sintetico` en shiva: 8 de 8 con FUSE y 8 de 8
 con `BANCO_SIN_FUSE=1`; `Editar` probado de las dos formas.
+
+## 2026-11-28: el mismo dominio encoge también ext4
+
+Papel: implementa (sala limpia: ni el código de e2fsprogs ni el de Linux; sí sus páginas man, los Kconfig y
+`Documentation/`). El pendrive de x86 lleva un solo dominio (DOMINIO.BZI y DOMINIO.CPI), así que el mismo kernel y el
+mismo initramfs sirven para NTFS y para ext2/3/4. El de ARM está en `docs/bitacoras/pi5-instalador.md`.
+
+### Qué se hizo
+
+- `caja-linux/dominios/ext4_dominio.c`, portátil: las llamadas al sistema y `_start` para aarch64 (`svc #0`) o x86-64
+  (`syscall`). Usa `clone(SIGCHLD)`, `mkdirat`, `dup3`, `pipe2`, `openat`, `pread64` y `clock_settime`, que están en
+  las dos. El binario de ARM sale igual byte a byte que el de antes (`cmp` con el del initramfs de ARM).
+- En x86 el `/init` sigue siendo `ntfs_dominio.c`. Si la línea trae `dashos.ext4=`, hace `execve` de
+  `/bin/ext4_dominio` (sigue siendo el proceso 1; sus montajes de `/dev` y `/proc` ya hechos fallan sin más). Si no
+  se puede ejecutar: `dominio: fin orden 127`. Sin `dashos.ext4=`, todo como antes: la salida de NTFS no cambia.
+- `dashos.ext4=` funciona como en ARM: `info` (`e2fsck -f -n`), `encoger:<bytes>` (pasos `prueba`, `repaso` y
+  `encoger`), `dominio: memoria hijo_max_kb=...` y `dominio: fin <paso> <código>`. `dashos.hora=` opcional; sin ella,
+  el reloj se adelanta a la hora más reciente del superbloque más 1 s.
+- `tools/dominio_x86.py preparar`: además de ntfsresize, e2fsprogs 1.47.4 (la misma versión y suma que
+  `tools/dominio_ext4.py`) con la musl de aquí (`CC=musl-gcc -static`, `-Os -march=x86-64 -mtune=generic`, las mismas
+  opciones de configure que en ARM). Con `-static` en CC: las pruebas que compila configure tienen que ejecutarse en
+  el PC, y aquí no hay cargador de musl. Ni `ymm`/`zmm` ni BMI en los binarios (mirado con objdump). El initramfs:
+  `/init`, `/bin/ntfsresize`, `/bin/ext4_dominio`, `/bin/e2fsck`, `/bin/resize2fs`. Salen en los mismos `bzImage` e
+  `initramfs.cpio` de `$DASHOS_DOMINIO_X86`.
+- El kernel no cambia: sin el controlador de ext4 (no monta nada) y ya tenía devtmpfs, proc, `FILE_LOCKING`,
+  virtio-blk y nada de tablas de particiones. Lo que piden e2fsck y resize2fs (leer y escribir `/dev/vda`,
+  `/proc/mounts` para ver que no está montado, el reloj) ya estaba.
+- `tools/dominio_x86.py`: la línea lleva `{hora}dashos.{clave}=`; las órdenes `ext4:info` y `ext4:encoger:<b>` en
+  `ver`; la prueba `ext4` (y `ntfs`, la de antes; `qemu` hace las dos). Cada arranque de QEMU, con `flock
+  /run/user/1000/dash-emu-red.lock` (como `dominio_ext4.py`).
+- `usuario/src/bin/instalador.rs`, `linea_dominio`: `dashos.hora=<segundos>` también en x86 si `dashos::hora_ns()`
+  no es 0. El `/init` de NTFS no la mira. Compila para x86 y para ARM.
+- Banco: el escenario `linux-sintetico` en `tools/prueba_instalador.py`, y `make -C kernel prueba-instalar-x86
+  ESCENARIOS="..."` para correr solo algunos. `$(DISCO_X86)` compila ahora también `archivos/herramientas` (en un
+  árbol nuevo faltaba `duenos` y `pendrive-x86` fallaba).
+
+### Tamaños
+
+| | antes | ahora |
+|---|---|---|
+| bzImage | 930.816 | 930.816 (el mismo kernel) |
+| initramfs.cpio (sin comprimir) | 356.468 | 1.310.396 |
+| `/init` (ntfs_dominio) | 13.080 | 13.128 |
+| `/bin/ntfsresize` | 342.672 | 342.672 |
+| `/bin/ext4_dominio` | | 13.080 |
+| `/bin/e2fsck` | | 592.744 |
+| `/bin/resize2fs` | | 347.680 |
+
+En el pendrive el dominio pasa de 1,2 MB a 2,2 MB.
+
+### Las pruebas en QEMU (`tools/dominio_x86.py qemu`, KVM, microvm con qboot y rtc=off)
+
+NTFS, igual que antes (con el initramfs nuevo): `info` 0; encoger a 1 GB, 0 (en el PC, volumen de 1.073.738.240
+bytes y `ntfsfix -n` 0 con la partición recortada); `info` otra vez, 1 (marcado para chkdsk); sucio, `fin info 1` y
+`fin prueba 1`; 3 de 3 con 128, 96 y 64 MB. Mismos tiempos: info 1,93 s fuera y 1,30 s de reloj; encoger 1,95 y 1,34.
+
+ext4, con la plantilla de `tools/dominio_ext4.py` (2 GB, 310 MB de ficheros, montada "de mentira" con debugfs):
+
+- **info**: `fin info 0`, "218/131072 files, 106107/524288 blocks".
+- **encoger a 1 GB**: `fin encoger 0`; en el PC `e2fsck -f -n` 0 y `dumpe2fs -h` 262.144 bloques de 4 KB, "clean".
+  Un `info` después: 0.
+- **Por debajo de lo usado** (207 MB, con 414 MB usados): resize2fs se niega, `fin encoger 1`; en el PC sigue de
+  524.288 bloques, limpio.
+- **Orden mala** (`encoger:1073742336`): `fin orden 2`.
+- **Sin `dashos.hora`**: "reloj adelantado a la hora del superbloque más 1 s" y `fin encoger 0`, limpio en el PC.
+- **Memoria**: 3 de 3 con 128, 96 y 64 MB, info y encoger. e2fsck llega a 780 KB y resize2fs a 2.540 KB (como en ARM).
+
+Tiempos, medianas de 3 (fuera: desde el primer byte de QEMU; reloj: la marca de la línea `fin`):
+
+| | info, fuera | info, reloj | encoger 2→1 GB, fuera | encoger, reloj |
+|---|---|---|---|---|
+| qboot, rtc=off, 128 MB | 1,82 s | 1,27 s | 1,88 s | 1,33 s |
+| contrato, con RTC, 128 MB (un arranque) | 0,61 s | 0,066 s | 0,68 s | 0,127 s |
+
+Como con NTFS, el segundo largo es la espera del CMOS de microvm sin RTC; con la ROM del contrato y RTC (el camino de
+DashOS) info acaba a los 0,07 s de reloj y encoger a los 0,13 s.
+
+`tools/dominio_ext4.py qemu` (ARM, TCG), con el mismo `ext4_dominio.c`: todo como en su bitácora (info, encoger,
+por debajo de lo usado, orden mala, diario por recuperar, no limpio, sin hora; 3 de 3 con 128, 96 y 64 MB). No se
+rehízo su initramfs: el `/init` nuevo sale igual byte a byte.
+
+### El banco (`make -C kernel prueba-instalar-x86 ESCENARIOS="linux-sintetico encoger-sintetico"`)
+
+Con el banco de AmiCachy en esta máquina (los discos base, sin cambios). 18 de 18.
+
+`linux-sintetico`: un disco de 26 GiB hecho aquí (GPT de `pendrive_x86.gpt`, ESP FAT32 de 100 MiB con un
+`EFI/Boot/bootx64.efi` de mentira, y una ext4 "debian" de 25,9 GiB con `mkfs.ext4 -d`, un fichero de 64 MiB al azar, y
+la hora del último montaje puesta después de la de la comprobación). Plan sin manos `encoger:2` hecho en el PC
+(`instalar-pc`). En DashOS (pendrive en vivo, q35, KVM):
+
+- El dominio: `e2fsck -f -n` limpio, `e2fsck -f -p`, `resize2fs /dev/vda 4864000K`, `fin encoger 0` en 9,7 s (todo
+  el arranque del dominio en el monitor de DashOS). Sin "reloj adelantado": le llegó `dashos.hora`.
+- En el PC: la ext4 limpia (`e2fsck -f -n` 0, "clean"), de 4.980.736.000 bytes, justo lo que mide su partición nueva
+  (antes 27.810.332.672); el fichero de 64 MiB igual (`debugfs cat`); la ESP en su sitio con sus ficheros iguales y
+  `EFI/DashOS/` nuevo (DASHOS.EFI, LEEME.TXT, TABLAS.BIN); la ext4 desde el mismo sector hasta 9.934.848; la de
+  DashOS después; la GPT con sus dos copias iguales; DashOS arranca desde su entrada de la NVRAM.
+
+`encoger-sintetico` (NTFS) con el dominio nuevo: 8 de 8, como antes (info 2,1 s y encoger 6,9 s en el dominio).
+
+### No probado
+
+- En un PC de verdad (solo QEMU y el monitor de DashOS en QEMU con KVM).
+- Un ext4 de una distribución de verdad (el de `debian12-ext4-grub` del banco está entero en el disco y sin hueco
+  posible sin encogerlo: un escenario con él no está hecho), ext2 y ext3, volúmenes llenos o de varios TB.
+- Un diario con transacciones sin aplicar y un volumen con errores de verdad (se para en `prueba`; el plan ya se
+  niega antes si el superbloque lo dice).
+- Un corte de luz en mitad de resize2fs.
+- Los escenarios de Windows del banco (tardan mucho): solo los sintéticos.
