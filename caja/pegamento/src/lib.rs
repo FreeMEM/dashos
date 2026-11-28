@@ -689,10 +689,15 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         }
         // `T:` y `ENV:`, que los programas dan por hechos (en un Amiga, en `RAM:`): en el cajón de la caja, que es lo que
         // tiene para escribir. Sin `T:`, Tachyon no puede dejar ahí las imágenes que decodifica (el logo de su página).
-        // Y `ENVARC:` (en un Amiga, `SYS:Prefs/Env-Archive`), donde los programas guardan sus preferencias: sin él,
-        // el `StartNotify` de AmigaAMP sobre las suyas fallaba.
+        // Y, en la caja de Linux, `ENVARC:` (en un Amiga, `SYS:Prefs/Env-Archive`), donde los programas guardan sus
+        // preferencias: sin él, el `StartNotify` de AmigaAMP sobre las suyas fallaba. En DashOS, no: sería un cajón
+        // más en el disco (la prueba del disco de arranque-virt lo mira entero).
         let mut temporales = Vec::new();
-        for (nombre, ruta) in [("T", "Caja:T"), ("ENV", "Caja:Env"), ("ENVARC", "Caja:EnvArc")] {
+        #[cfg(feature = "dashos")]
+        let suyas = [("T", "Caja:T"), ("ENV", "Caja:Env")];
+        #[cfg(not(feature = "dashos"))]
+        let suyas = [("T", "Caja:T"), ("ENV", "Caja:Env"), ("ENVARC", "Caja:EnvArc")];
+        for (nombre, ruta) in suyas {
             match c.dos.asignar_creando(&mut cd, nombre, ruta) {
                 Ok(()) => temporales.push(alloc::format!("{}: {}", nombre, ruta)),
                 Err(e) => temporales.push(alloc::format!("{}: no ({})", nombre, e)),

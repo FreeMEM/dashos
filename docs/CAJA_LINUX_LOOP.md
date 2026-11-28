@@ -369,7 +369,7 @@ se ha oído con un programa de verdad, solo con `tono.exe`.
 
 - `CAJA_AMIGA_TRAZA=1` enseña ahora, entre comillas, el nombre que llevan en D1 las funciones de dos que lo llevan
   (Open, Lock, LoadSeg, MatchFirst, GetVar...): `dos Open($268c68, $3ed, ...) = $b7963 "AmigaOS:Apps/Mods/acorde.mp3"`.
-- `ENVARC:` (en un Amiga, `SYS:Prefs/Env-Archive`), en `Caja:EnvArc`, junto a `T:` y `ENV:`: sin él, el `StartNotify`
+- `ENVARC:` (en un Amiga, `SYS:Prefs/Env-Archive`), en `Caja:EnvArc`, junto a `T:` y `ENV:` (solo en Linux): sin él, el `StartNotify`
   de AmigaAMP sobre sus preferencias fallaba.
 - AmigaAMP abre sus ventanas, lee el MP3 y lo pone en su lista ("acorde --:--"), pero no se pone a tocar solo y el
   compositor de mentira solo hacía clics en la primera ventana (aquí, una tira sin título). Ahora `clic:X,Y@N` hace
