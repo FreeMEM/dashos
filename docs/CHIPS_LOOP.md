@@ -1616,3 +1616,10 @@ ProTracker, que espera a que amiga-en-linux pase los eventos del compositor a lo
     `caja/caja.c`, `programas.S` ni `caja/Makefile`. Nada de `amiga-en-linux`. Ajustes (`centro.rs`, no lo lleva ninguna
     sesión ahora): la categoría nueva y sus funciones, sin tocar las demás. También `usuario/src/bin/inicio.rs` (la ficha),
     `docs/referencia/servicios.md` y los catálogos. Sin cambios en Emu68.
+
+Revisión de M7 (la sesión, 2026-11-29). Unido `origin/main` (985b9f9b, con el PR #33) en `chips-m7` (53ff0b48), sin
+conflictos. Repetidas sobre la unión: `cargo test` de `caja/chips`; `caja/pruebas_linux/prueba.sh` (0 fallos); `make -C
+kernel prueba`, `arranque-virt` (BIEN entero), `arranque-virt-amiga` (las tres vueltas: AROS sin ajuste, `ventana.rom`
+elegida con su huella, y la ROM que falta) y `caja-x86`, todo a la primera. Vistas las capturas de Ajustes con la ROM
+elegida y de la ventana con la escena de `ventana.bin`. Vale lo provisional: Ajustes escribe en `C/Prefs/Env-Archive`
+hasta que `sesiones` lance la máquina como la persona. Ajustes sale cortado por la derecha a 800x600, ya pasaba antes.
