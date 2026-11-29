@@ -1304,3 +1304,9 @@ caja/Makefile, inicio). Al unir: la rama `pi5-instalador` de `dashos-ec` tambié
     pegamento, ni intuition, ni `caja_linux.c`, `plataforma_linux.c`, `pegamento/src/linux/*` o `pruebas_linux/*`. No se
     tocó `caja/caja.c`, `caja/Makefile` ni `programas.S` (la ventana la decide `maquina_comun.c` mirando la llave). Sin
     cambios en Emu68 (sigue en 3db7155).
+
+Revisión de M5 (la sesión, 2026-11-29). Repetidas en `chips-fase2` (7d0e3798): `cargo test` de `caja/chips`,
+`caja/pruebas_linux/prueba.sh` (0 fallos), `make -C kernel prueba`, `arranque-virt` (BIEN entero, a la primera),
+`arranque-virt-amiga` (la ventana de la máquina, con las huellas de Denise) y `caja-x86`, bien. Vista la captura: la
+ventana "Amiga" con AROS esperando el disco. Avisada `dashos-ec` (inicio.rs, kernel/Makefile). **Fase 2 (M1-M5)
+cerrada.** Sigue M6.
