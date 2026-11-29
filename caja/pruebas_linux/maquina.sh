@@ -19,6 +19,8 @@
 #   Kick34005.a500): igual, contra la huella de su pantalla en FS-UAE (no tiene animación).
 # - M2, la ROM de prueba de la ventana (ventana.s, en ventana.bin, rellena hasta 256 KB), siempre: sus nueve escenas,
 #   cada una en el cuadro 75 de los suyos (75, 225, 375...), contra las huellas de FS-UAE con esa misma ROM.
+# - M3, la ROM de AROS de la caché de tools/rom_aros.sh, si está (aquí no se baja): 20 s sin caer, la espera del disco
+#   y su pantalla de arranque (entrelazada), contra las huellas de FS-UAE con esas mismas dos ROM (ver abajo).
 # Escribe "BIEN", "MAL" o "SALTA" por cada una y acaba con el número de fallos.
 AQUI=$(cd "$(dirname "$0")" && pwd)
 fallos=0
@@ -107,6 +109,56 @@ for motor in "" --interprete; do
     else mal "$n: las escenas no son las de FS-UAE (código $r)" "$(printf 'vistas:   %s\nesperadas: %s' "$vistas" "$(echo $VENTANA_HUELLAS)")"; fi
     for c in 75 225 375 525 675 825 975 1125 1275; do rm -f "$t/v$c.png"; done
 done
+# M3: la ROM de AROS (la principal y la de extensión), de la caché de tools/rom_aros.sh: aquí no se baja nada; si no
+# está o su huella no cuadra, SALTA. Sin ROM, --maquina toma esa. 20 s de hora del Amiga sin caer y con DF0 sondeada
+# (la espera del disco), con el registro de AROS por el puerto serie; y su pantalla de arranque, "Waiting for bootable
+# media", contra FS-UAE (maquina_oraculo.sh con ORACULO_EXT, la misma máquina: A500 de OCS, 512 KB de chip RAM, sin
+# disco). La pantalla es entrelazada: cada cuadro nuestro es un campo (la caja dice si es el del cuadro largo o el del
+# corto), y FS-UAE junta los dos: las filas pares son el campo largo y las impares el corto. Se toman pares de cuadros
+# seguidos (N y N + 1) del 600 al 1000, y un par vale si su campo largo y su campo corto son las filas pares y las
+# impares de una captura de FS-UAE (AROS_PARES: "pares:impares"). El texto y los iconos parpadean (medio segundo con
+# ellos y medio sin ellos, aquí y en FS-UAE): hay dos imágenes, y los pares del cambio no valen. Un tercio de los
+# pares, por lo menos, tiene que valer (salen 16 o 17 de 17).
+AROS_PARES="e59e268de4a3bd97:f75a3e437a0ee86b f2fa394a20f7b84c:52dc3cfb74a71374"
+# pares_iguales SALIDA: de las capturas de la caja (cada una con su huella y su campo), cuántos pares de cuadros
+# seguidos hay (total) y cuántos son, campo largo y campo corto, los de una captura de FS-UAE (iguales).
+pares_iguales() {
+    total=0 iguales=0
+    set -- $(printf '%s\n' "$1" | sed -n 's/^maquina: cuadro [0-9]* guardado, huella \([0-9a-f]*\)$/\1/p
+        s/^maquina: cuadro [0-9]*: campo \([a-z]*\) (entrelazado)$/\1/p')
+    while [ $# -ge 4 ]; do
+        total=$((total + 1))
+        if [ "$2" = largo ] && [ "$4" = corto ]; then par="$1:$3"
+        elif [ "$2" = corto ] && [ "$4" = largo ]; then par="$3:$1"
+        else par=; fi
+        case " $AROS_PARES " in *" $par "*) [ -n "$par" ] && iguales=$((iguales + 1)) ;; esac
+        shift 4
+    done
+}
+if sh "$AQUI/../../tools/rom_aros.sh" --mirar > /dev/null 2>&1; then
+    s=$(CAJA_AMIGA_TRAZA=maquina,serie "$@" --maquina --segundos 20 2>&1); r=$?
+    if [ $r = 0 ] && printf '%s\n' "$s" | grep -q '^maquina: 20\.0[0-9]* s de hora del Amiga' &&
+        printf '%s\n' "$s" | grep -q 'serie: ROMInfo: 1MiB ROM detected'; then
+        bien "ROM de AROS: 20 s de hora del Amiga sin caer, con su registro por el puerto serie"
+    else mal "ROM de AROS: no llega a 20 s, o no escribe su registro (código $r)" "$s"; fi
+    p=$(printf '%s\n' "$s" | grep 'DF0: paso' | sed 's/.*\[ *\([0-9]*\)\..*/\1/' | awk '$1 >= 5' | wc -l)
+    if [ "$p" -ge 4 ]; then bien "ROM de AROS: espera el disco (DF0 sondeada $p veces desde los 5 s)"
+    else mal "ROM de AROS: no llega a la espera del disco ($p pasos de DF0 desde los 5 s)" "$s"; fi
+    cuadros=$(for c in $(seq 600 25 1000); do printf '%s,%s,' $c $((c + 1)); done)
+    for motor in "" --interprete; do
+        n="ROM de AROS${motor:+ ($motor)}"
+        s=$(CAJA_AMIGA_TRAZA= "$@" --maquina $motor --capturas "${cuadros%,}" "$t/a" 2>&1); r=$?
+        pares_iguales "$s"
+        if [ $r = 0 ] && [ $total = 17 ] && [ $((3 * iguales)) -ge $total ]; then
+            bien "$n: la pantalla de arranque, igual a la de FS-UAE ($iguales de $total pares de campos)"
+        else mal "$n: la pantalla de arranque no es la de FS-UAE ($iguales de $total pares; código $r)" \
+            "$(printf '%s\n' "$s" | grep 'huella\|maquina:')"; fi
+        for c in $(seq 600 25 1000); do rm -f "$t/a$c.png" "$t/a$((c + 1)).png"; done
+    done
+else
+    echo "  SALTA ROM de AROS: no está en la caché (la baja tools/rom_aros.sh; aquí no se baja nada)"
+fi
+
 rm -f "$t/prueba.rom" "$t/kick.rom" "$t/ventana.rom"
 rmdir "$t"
 exit $fallos

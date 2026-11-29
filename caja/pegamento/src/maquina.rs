@@ -33,6 +33,8 @@ struct Video {
     fallidas: u32,
     /// La huella de la última captura: FNV-1a de 64 bits de los bytes R, G, B de cada píxel, fila a fila.
     huella: u64,
+    /// M3: si el cuadro de la última captura era largo (313 líneas, `LOF`): con entrelazado, qué campo es.
+    larga: bool,
 }
 
 /// La huella de una imagen: FNV-1a de 64 bits de los bytes R, G, B de cada píxel, fila a fila. Para comparar con la
@@ -82,13 +84,14 @@ impl MemoriaChip for Ram {
         }
     }
 
-    fn cuadro_de_video(&mut self, _largo: bool) {
+    fn cuadro_de_video(&mut self, largo: bool) {
         let Some(v) = &mut self.video else { return };
         v.cuadros += 1;
         let n = v.cuadros;
         while let Some(i) = v.pedidas.iter().position(|(c, _)| *c == n) {
             let (_, ruta) = v.pedidas.swap_remove(i);
             v.huella = huella(&v.cuadro);
+            v.larga = largo;
             if guardar(&ruta, &png(ANCHO, ALTO, &v.cuadro)) {
                 v.hechas += 1;
             } else {
@@ -271,6 +274,7 @@ pub unsafe extern "C" fn caja_maquina_captura(cuadro: u64, ruta: *const c_char) 
         hechas: 0,
         fallidas: 0,
         huella: 0,
+        larga: false,
     });
     v.pedidas.push((cuadro, String::from(ruta)));
     0
@@ -287,6 +291,18 @@ pub unsafe extern "C" fn caja_maquina_guardar(ruta: *const c_char, datos: *const
     // SEGURIDAD: lo que pide la función.
     let datos = unsafe { core::slice::from_raw_parts(datos, largo) };
     if guardar(ruta, datos) { 0 } else { -1 }
+}
+
+/// M3: saca en `[buf, buf + largo)` los bytes que han salido por el puerto serie. Dice cuántos.
+///
+/// # Safety
+/// `[buf, buf + largo)` se puede escribir.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn caja_maquina_serie(buf: *mut u8, largo: usize) -> usize {
+    let Some(m) = maquina() else { return 0 };
+    // SEGURIDAD: lo que pide la función.
+    let buf = unsafe { core::slice::from_raw_parts_mut(buf, largo) };
+    m.chips.serie(buf)
 }
 
 /// Lo que mira `maquina.c` tras cada acceso (para `OVL` y para la traza).
@@ -316,6 +332,8 @@ pub struct EstadoMaquina {
     pub capturas_fallidas: u32,
     /// La huella de la última captura (ver `huella`).
     pub huella: u64,
+    /// M3: el cuadro de la última captura era largo (`LOF`).
+    pub captura_larga: u32,
 }
 
 /// El estado de la máquina en `*e`.
@@ -342,6 +360,7 @@ pub unsafe extern "C" fn caja_maquina_estado(e: *mut EstadoMaquina) {
         capturas: m.ram.video.as_ref().map_or(0, |v| v.hechas),
         capturas_fallidas: m.ram.video.as_ref().map_or(0, |v| v.fallidas),
         huella: m.ram.video.as_ref().map_or(0, |v| v.huella),
+        captura_larga: m.ram.video.as_ref().map_or(0, |v| u32::from(v.larga)),
     };
     // SEGURIDAD: lo que pide la función.
     unsafe { e.write(v) };

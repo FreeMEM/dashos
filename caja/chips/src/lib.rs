@@ -72,7 +72,8 @@
 //!
 //! Para la máquina entera (M1, fase 2): la unidad DF0 sin disco ([`disquetera`], [`Chips::poner_df0`]), que mira las
 //! líneas del CIA-B y responde en el CIA-A; `POTGO`/`POTGOR` y `JOY0DAT`/`JOY1DAT` sin nada conectado (ningún botón
-//! pulsado, los contadores a 0); y [`Chips::plazo_con`], el plazo de K8 con la chip RAM.
+//! pulsado, los contadores a 0); y [`Chips::plazo_con`], el plazo de K8 con la chip RAM. Para M3, la salida del
+//! puerto serie ([`uart`], [`Chips::serie`]): la ROM de AROS escribe ahí su registro.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -86,6 +87,7 @@ pub mod memoria;
 pub mod paula;
 pub mod sprites;
 pub mod teclado;
+pub mod uart;
 
 use blitter::Blitter;
 use cia::Cia;
@@ -96,6 +98,7 @@ pub use memoria::{MemoriaChip, SinMemoria};
 use paula::Paula;
 use sprites::Sprites;
 use teclado::Teclado;
+use uart::Uart;
 
 /// Ciclos del 68000 por segundo en un Amiga PAL (7,09379 MHz).
 pub const RELOJ_CPU_PAL: u64 = 7_093_790;
@@ -255,6 +258,8 @@ pub struct Chips {
     dmacon: u16,
     blitter: Blitter,
     paula: Paula,
+    /// M3: el puerto serie de Paula, solo la salida.
+    uart: Uart,
     /// El DMA de planos y Denise.
     planos: Planos,
     /// El DMA de sprites, los sprites de Denise y los choques.
@@ -295,6 +300,7 @@ impl Chips {
             dmacon: 0,
             blitter: Blitter::default(),
             paula: Paula::default(),
+            uart: Uart::default(),
             planos: Planos::default(),
             sprites: Sprites::default(),
             df0: None,
@@ -595,6 +601,7 @@ impl Chips {
             self.intreq |= int::BLIT;
         }
         self.paula.avanzar(hora, self.cuadro_inicio, &mut self.intreq, mem);
+        self.uart.avanzar(hora, &mut self.intreq);
         self.hora = hora;
         self.reflejar_cias();
         cuadros
@@ -636,6 +643,9 @@ impl Chips {
             let siguiente = self.cuadro_inicio.wrapping_add((off / CICLOS_POR_LINEA + 1) * CICLOS_POR_LINEA);
             t = t.min(siguiente + (n - 1) * CICLOS_POR_LINEA);
         }
+        if let Some(u) = self.uart.siguiente_suceso() {
+            t = t.min(u.max(self.hora + 1));
+        }
         // El audio mira adelante solo hasta lo que ya se sabe (como mucho, un cuadro).
         if let Some(a) = self.paula.siguiente_suceso(t, self.cuadro_inicio, self.intreq) {
             t = t.min(a);
@@ -661,6 +671,19 @@ impl Chips {
     /// Las muestras de la salida que se perdieron porque nadie las sacó a tiempo.
     pub fn muestras_perdidas(&self) -> u64 {
         self.paula.perdidas()
+    }
+
+    // --- El puerto serie ---
+
+    /// M3: saca en `buf` los bytes que han salido por el puerto serie hasta [`Chips::hora`] (ver [`uart`]). Dice
+    /// cuántos; los que no caben se quedan para la siguiente vez.
+    pub fn serie(&mut self, buf: &mut [u8]) -> usize {
+        self.uart.sacar(buf)
+    }
+
+    /// M3: los bytes del puerto serie que se perdieron porque nadie los sacó a tiempo.
+    pub fn serie_perdidos(&self) -> u64 {
+        self.uart.perdidos()
     }
 
     /// La línea /IRQ de cada CIA llega a Paula: la del CIA-A a `PORTS` (nivel 2) y la del CIA-B a `EXTER` (nivel 6).
@@ -894,6 +917,7 @@ impl Chips {
             custom::INTENAR => self.intena,
             custom::INTREQR => self.intreq,
             paula::reg::ADKCONR => self.paula.adkcon(),
+            uart::reg::SERDATR => self.uart.serdatr(self.intreq),
             sprites::reg::CLXDAT => self.leer_clxdat(),
             _ => {
                 self.nadie(dir);
@@ -933,6 +957,9 @@ impl Chips {
             return;
         }
         if self.paula.escribir_registro(off, v, self.hora, self.cuadro_inicio, &mut self.intreq) {
+            return;
+        }
+        if self.uart.escribir_registro(off, v, self.hora) {
             return;
         }
         match off {

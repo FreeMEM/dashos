@@ -14,7 +14,8 @@
       chips otra vez (el registro es la dirección & $1FE). $D80000-$DBFFFF y $DE0000-$DFFFFF: los registros de los
       chips. $DC0000: el reloj, que el A500 no tiene: lee $40 en las direcciones impares (lo que vAmiga dice leer en su
       A500) y 0 en las pares. $DD0000: nada.
-    - $E00000-$E7FFFF: la ROM otra vez. $E80000: la autoconfiguración, sin placas: lee $FF. $E90000-$F7FFFF: nada.
+    - $E00000-$E7FFFF: la ROM otra vez; con una ROM de extensión (M3: la de AROS), la extensión. $E80000: la
+      autoconfiguración, sin placas: lee $FF. $E90000-$F7FFFF: nada.
     - $F80000-$FFFFFF: la ROM (una de 256 KB, dos veces).
     "Nada" lee 0 y no escribe (en el A500 no hay error de bus; vAmiga deja elegir entre el último valor del bus, 0 y
     $FF: aquí, 0). Con CAJA_AMIGA_TRAZA=maquina, cada acceso a nada (las primeras veces de cada dirección) sale en la
@@ -34,6 +35,16 @@
     palabra larga alineada) es la CPU tomando esa excepción. Una lectura del programa a la tabla de vectores saldría
     igual (los vectores 0 y 1 no se miran: el 1 es AbsExecBase). Las interrupciones (vectores 25 a 30) solo se
     cuentan, y sale la primera de cada nivel.
+
+    M3: la ROM de AROS. Son dos ficheros de 512 KB, la principal ($F80000) y la de extensión ($E00000): --ext da la
+    segunda, como kickstart_ext_file en FS-UAE (el oráculo toma así los mismos dos ficheros). También vale un fichero
+    de 1 MB con las dos juntas, la extensión primero (la forma en que se juntan para quien carga una sola ROM).
+    Sin ROM, --maquina toma la de AROS de la caché de tools/rom_aros.sh ($DASHOS_ROM_AROS o ~/.cache/dashos-rom-aros:
+    aros-rom.bin y aros-ext.bin). La extensión es memoria de solo lectura en $E00000-$E7FFFF; en el A500 ahí se ve la
+    ROM otra vez (vAmiga, Memory.cpp), y una placa con la ROM de extensión la tapa (como el CDTV o el A1000 con su
+    WCS: el manual no lo cuenta).
+    El puerto serie (caja/chips, uart.rs): AROS escribe su registro por ahí. Con CAJA_AMIGA_TRAZA=serie sale por la
+    traza, línea a línea; con --serie fichero, en un fichero al acabar.
 
     Fichero propio de DashOS (MPL-2.0).
 */
@@ -58,6 +69,7 @@ struct estado_maquina {
     uint64_t cuadros;
     uint32_t capturas, capturas_fallidas;
     uint64_t huella;
+    uint32_t captura_larga;
 };
 void caja_maquina_encender(uint8_t *ram, size_t largo, uint64_t hora);
 void caja_maquina_reiniciar(uint64_t hora);
@@ -67,6 +79,7 @@ struct caja_plazo caja_maquina_plazo(uint64_t hora);
 void caja_maquina_estado(struct estado_maquina *e);
 int caja_maquina_captura(uint64_t cuadro, const char *ruta);
 int caja_maquina_guardar(const char *ruta, const void *datos, size_t largo);
+size_t caja_maquina_serie(uint8_t *buf, size_t largo);
 
 /* La memoria de código del JIT (plataforma_linux.c), como en motor_relevo.c. */
 int caja_codigo_proyectar(void *ctx, size_t tam, void **rw, void **rx);
@@ -105,7 +118,15 @@ static uint8_t *mem;
 static relevo_cpu *cpu;
 static uint8_t tipo[PAGINAS];
 static uint32_t chip_largo = 512u << 10, slow_largo;
-static int traza, traza_blit, traza_custom;
+static int traza, traza_blit, traza_custom, traza_serie;
+
+/* M3: lo que sale por el puerto serie: para la traza, la línea en curso; para --serie, todo (hasta SERIE_MAX). */
+#define SERIE_MAX (1u << 20)
+static char serie_linea[160];
+static unsigned serie_largo_linea;
+static uint8_t serie_todo[SERIE_MAX];
+static size_t serie_n;
+static uint64_t serie_bytes;
 
 /* El tiempo y las interrupciones. */
 static uint64_t salto;                      /* lo saltado con la CPU en STOP */
@@ -267,17 +288,45 @@ static void rearmar(uint64_t h)
     }
 }
 
+static void serie_sacar(void)
+{
+    uint8_t b[256];
+    size_t n;
+    while ((n = caja_maquina_serie(b, sizeof b)) > 0) {
+        serie_bytes += n;
+        for (size_t i = 0; i < n; i++) {
+            if (serie_n < SERIE_MAX) serie_todo[serie_n++] = b[i];
+            if (!traza_serie) continue;
+            char c = (char)b[i];
+            if (c == '\r') continue;
+            if (c != '\n' && serie_largo_linea < sizeof serie_linea - 1) {
+                serie_linea[serie_largo_linea++] = c >= ' ' && c < 127 ? c : '.';
+                continue;
+            }
+            serie_linea[serie_largo_linea] = 0;
+            tz("serie: %s", serie_linea);
+            serie_largo_linea = 0;
+        }
+    }
+}
+
 static void mirar(int escritura, uint32_t valor, unsigned largo)
 {
     struct estado_maquina e;
     caja_maquina_estado(&e);
+    serie_sacar();
     if (e.ovl != visto.ovl) {
         tz("OVL a %u: %s en $000000", e.ovl, e.ovl ? "la ROM" : "la chip RAM");
         mapear_ovl((int)e.ovl);
     }
     /* M2: cada captura, con su huella, siempre (la prueba la mira). */
-    if (e.capturas != visto.capturas)
+    if (e.capturas != visto.capturas) {
         dice("maquina: cuadro %lu guardado, huella %016lx\n", (unsigned long)e.cuadros, (unsigned long)e.huella);
+        /* M3: con entrelazado (BPLCON0, LACE), qué campo es: el del cuadro largo (313 líneas) o el del corto. */
+        if (e.bplcon0 & 4)
+            dice("maquina: cuadro %lu: campo %s (entrelazado)\n", (unsigned long)e.cuadros,
+                 e.captura_larga ? "largo" : "corto");
+    }
     if (e.capturas_fallidas != visto.capturas_fallidas)
         dice("maquina: cuadro %lu: no se pudo guardar la captura\n", (unsigned long)e.cuadros);
     if (traza) {
@@ -489,14 +538,19 @@ static int contiene(const char *s, const char *p)
 
 static int uso(void)
 {
-    dice("uso: caja-amiga [-v] --maquina <rom> [--chip 512|1024] [--slow 0|512] [--segundos N] [--interprete]\n");
-    dice("                [--captura N fichero.png]... [--capturas N1,N2,... prefijo] [--volcado fichero]\n");
+    dice("uso: caja-amiga [-v] --maquina [<rom> [--ext <rom>]] [--chip 512|1024] [--slow 0|512] [--segundos N]\n");
+    dice("                [--interprete] [--captura N fichero.png]... [--capturas N1,N2,... prefijo]\n");
+    dice("                [--volcado fichero] [--serie fichero]\n");
     dice("  arranca la ROM (un Kickstart de 256 o 512 KB) en un A500 sin ampliaciones; DF0 sin disco\n");
+    dice("  --ext: la ROM de extensión (512 KB, en $E00000), como la de AROS; o una ROM de 1 MB con las dos\n");
+    dice("  sin ROM: la de AROS, de la caché de tools/rom_aros.sh ($DASHOS_ROM_AROS o ~/.cache/dashos-rom-aros)\n");
+    dice("  --serie: lo que sale por el puerto serie, al acabar, en un fichero\n");
     dice("  --captura: la imagen de Denise (752 x 286) del cuadro N (1 es el primero) como PNG\n");
     dice("  --capturas: los cuadros N1, N2... en <prefijo>N1.png, <prefijo>N2.png...\n");
     dice("  --volcado: la chip RAM al acabar, tal cual (para mirar; lo que hay la ha escrito la ROM: fuera de git)\n");
     dice("  CAJA_AMIGA_TRAZA=maquina: COLOR00, RESET, accesos a nada, excepciones y DF0, con la hora\n");
     dice("  CAJA_AMIGA_TRAZA=blit / custom: además, cada blit / cada escritura del 68k en los chips\n");
+    dice("  CAJA_AMIGA_TRAZA=serie: lo que sale por el puerto serie, línea a línea\n");
     return 2;
 }
 
@@ -540,9 +594,42 @@ static int pedir_capturas(const char *lista, const char *prefijo)
     return 1;
 }
 
+/* M3: las rutas de la ROM de AROS en la caché de tools/rom_aros.sh. 1 si se pueden hacer (no mira si están). */
+static char ruta_rom_aros[512], ruta_ext_aros[512];
+
+static int juntar(char *d, size_t max, const char *a, const char *b)
+{
+    size_t k = 0;
+    for (const char *p = a; *p; p++) {
+        if (k + 1 >= max) return 0;
+        d[k++] = *p;
+    }
+    for (const char *p = b; *p; p++) {
+        if (k + 1 >= max) return 0;
+        d[k++] = *p;
+    }
+    d[k] = 0;
+    return 1;
+}
+
+static int rom_aros(void)
+{
+    const char *dir = plat_entorno("DASHOS_ROM_AROS");
+    char base[400];
+    if (dir && *dir) {
+        if (!juntar(base, sizeof base, dir, "/")) return 0;
+    } else {
+        const char *home = plat_entorno("HOME");
+        if (!home || !juntar(base, sizeof base, home, "/.cache/dashos-rom-aros/")) return 0;
+    }
+    return juntar(ruta_rom_aros, sizeof ruta_rom_aros, base, "aros-rom.bin") &&
+           juntar(ruta_ext_aros, sizeof ruta_ext_aros, base, "aros-ext.bin");
+}
+
 int maquina_main(int argc, char **argv)
 {
-    const char *rom = 0, *volcado = 0;
+    const char *rom = 0, *ext = 0, *volcado = 0, *serie = 0;
+    int de_la_cache = 0;
     uint32_t segundos = 10, kb;
     int interprete = 0;
     for (int i = 1; i < argc; i++) {
@@ -561,6 +648,10 @@ int maquina_main(int argc, char **argv)
             i += 2;
         } else if (igual(argv[i], "--volcado") && i + 1 < argc) {
             volcado = argv[++i];
+        } else if (igual(argv[i], "--ext") && i + 1 < argc) {
+            ext = argv[++i];
+        } else if (igual(argv[i], "--serie") && i + 1 < argc) {
+            serie = argv[++i];
         } else if (igual(argv[i], "--interprete")) {
             interprete = 1;
         } else if (!rom && argv[i][0] != '-') {
@@ -569,11 +660,22 @@ int maquina_main(int argc, char **argv)
             return uso();
         }
     }
-    if (!rom) return uso();
+    if (ext && !rom) return uso();
+    if (!rom) {
+        /* M3: la ROM de AROS de la caché. */
+        if (!rom_aros()) {
+            dice("caja-amiga: sin ROM, y no se sabe dónde está la caché de la de AROS (falta HOME)\n");
+            return 2;
+        }
+        rom = ruta_rom_aros;
+        ext = ruta_ext_aros;
+        de_la_cache = 1;
+    }
     traza = contiene(plat_entorno("CAJA_AMIGA_TRAZA"), "maquina");
     traza_blit = contiene(plat_entorno("CAJA_AMIGA_TRAZA"), "blit");
     traza_custom = contiene(plat_entorno("CAJA_AMIGA_TRAZA"), "custom");
-    if (traza_blit || traza_custom) traza = 1;
+    traza_serie = contiene(plat_entorno("CAJA_AMIGA_TRAZA"), "serie");
+    if (traza_blit || traza_custom || traza_serie) traza = 1;
 
     plat_iniciar();
     if (plat_memoria(MEM_VA, MEM_LEN, P_ESCRIBIR) <= 0) {
@@ -581,16 +683,31 @@ int maquina_main(int argc, char **argv)
         return 4;
     }
     mem = (uint8_t *)MEM_VA;
-    /* Se lee en la chip RAM (cabe un byte más, para ver si es más larga) y se lleva a su sitio. */
-    long largo = plat_fichero_leer(rom, mem, ROM_LEN + 1);
-    if (largo != (long)ROM_LEN && largo != (long)(ROM_LEN / 2)) {
-        dice("caja-amiga: %s: %s\n", rom, largo < 0 ? "no se puede leer" : "una ROM tiene que medir 256 o 512 KB");
+    /* Se lee en la chip RAM (cabe un byte más, para ver si es más larga) y se lleva a su sitio. Una de 1 MB son las
+       dos: la extensión ($E00000) y la principal ($F80000). */
+    long largo = plat_fichero_leer(rom, mem, 2 * ROM_LEN + 1);
+    if (largo == (long)(2 * ROM_LEN) && !ext) {
+        memcpy(mem + ROM_ESPEJO, mem, ROM_LEN);
+        memcpy(mem + ROM, mem + ROM_LEN, ROM_LEN);
+    } else if (largo == (long)ROM_LEN || largo == (long)(ROM_LEN / 2)) {
+        memcpy(mem + ROM, mem, (size_t)largo);
+        if (largo == (long)(ROM_LEN / 2)) memcpy(mem + ROM + ROM_LEN / 2, mem, ROM_LEN / 2);
+        memcpy(mem + ROM_ESPEJO, mem + ROM, ROM_LEN);
+    } else {
+        dice("caja-amiga: %s: %s\n", rom,
+             largo < 0 ? "no se puede leer" : "una ROM tiene que medir 256 o 512 KB (o 1 MB, con la extensión)");
+        if (de_la_cache) dice("caja-amiga: sin ROM se usa la de AROS; la baja tools/rom_aros.sh\n");
         return 2;
     }
-    memcpy(mem + ROM, mem, (size_t)largo);
-    if (largo == (long)(ROM_LEN / 2)) memcpy(mem + ROM + ROM_LEN / 2, mem, ROM_LEN / 2);
-    memset(mem, 0, ROM_LEN + 1);
-    memcpy(mem + ROM_ESPEJO, mem + ROM, ROM_LEN);
+    if (ext) {
+        long l = plat_fichero_leer(ext, mem, ROM_LEN + 1);
+        if (l != (long)ROM_LEN) {
+            dice("caja-amiga: %s: %s\n", ext, l < 0 ? "no se puede leer" : "la ROM de extensión tiene que medir 512 KB");
+            return 2;
+        }
+        memcpy(mem + ROM_ESPEJO, mem, ROM_LEN);
+    }
+    memset(mem, 0, 2 * ROM_LEN + 1);
 
     relevo_config cfg = { 0 };
     cfg.model = RELEVO_68000;
@@ -607,9 +724,9 @@ int maquina_main(int argc, char **argv)
         dice("caja-amiga: RelevoJIT no arranca\n");
         return 2;
     }
-    di("la máquina entera: A500, %u KB de chip RAM, %u KB de slow RAM, ROM de %u KB (%s), %u s; %s\n",
-       chip_largo >> 10, slow_largo >> 10, (unsigned)(largo >> 10), rom, segundos,
-       interprete ? "el intérprete de RelevoJIT" : "el JIT de RelevoJIT");
+    di("la máquina entera: A500, %u KB de chip RAM, %u KB de slow RAM, ROM de %u KB (%s%s%s), %u s; %s\n",
+       chip_largo >> 10, slow_largo >> 10, (unsigned)(largo >> 10), rom, ext ? ", extensión " : "", ext ? ext : "",
+       segundos, interprete ? "el intérprete de RelevoJIT" : "el JIT de RelevoJIT");
 
     caja_maquina_encender(mem, chip_largo, 0);
     /* Las capturas: la hora llega por lo menos al cuadro más alto pedido, y unos pocos más (un cuadro PAL largo son
@@ -698,6 +815,10 @@ int maquina_main(int argc, char **argv)
     }
     if (volcado && caja_maquina_guardar(volcado, mem, chip_largo))
         dice("maquina: no se pudo escribir la chip RAM en %s\n", volcado);
+    serie_sacar();
+    if (serie_bytes) dice("maquina: %lu bytes por el puerto serie\n", (unsigned long)serie_bytes);
+    if (serie && caja_maquina_guardar(serie, serie_todo, serie_n))
+        dice("maquina: no se pudo escribir lo del puerto serie en %s\n", serie);
     volcar();
     return codigo_salida;
 }

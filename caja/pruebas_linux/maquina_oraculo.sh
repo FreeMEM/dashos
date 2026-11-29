@@ -7,6 +7,13 @@
 #
 #   maquina_oraculo.sh ROM DIR [N]
 #
+# M3: con la ROM de AROS hace falta su ROM de extensión ($E00000) y otra máquina. Se dan con variables:
+#   ORACULO_EXT=fichero      la ROM de extensión (kickstart_ext_file de FS-UAE)
+#   ORACULO_MODELO=A500      amiga_model de FS-UAE (de serie, A500)
+#   ORACULO_CHIP=512         chip RAM en KB; ORACULO_SLOW=0 slow RAM en KB; ORACULO_FAST=0 fast RAM en MB
+#   ORACULO_ESPERA=3         los segundos antes de la primera captura; ORACULO_CADA=1, los segundos entre capturas
+#   ORACULO_SERIE=1          lo que sale por el puerto serie, en DIR/serie.txt (AROS escribe ahí su registro)
+#
 # Una ROM de menos de 256 KB (la de prueba, ventana.bin) se rellena hasta 256 KB con la suma de comprobación de una ROM
 # del Amiga (la suma con acarreo de todas sus palabras largas da $FFFFFFFF; va 24 bytes antes del final), en DIR.
 #
@@ -16,6 +23,7 @@ set -eu
 rom=$(readlink -f "$1")
 dir=$(mkdir -p "$2" && readlink -f "$2")
 n=${3:-20}
+ext=${ORACULO_EXT:+$(readlink -f "$ORACULO_EXT")}
 aqui=$(dirname "$(readlink -f "$0")")
 if [ "$(stat -c %s "$rom")" -lt 262144 ]; then
     python3 -I - "$rom" "$dir/rom256.rom" <<'EOP'
@@ -34,11 +42,13 @@ fi
 teclas="$aqui/../chips/tests/denise_oraculo/teclas.py"
 cat > "$dir/a500.fs-uae" <<EOC
 [fs-uae]
-amiga_model = A500
+amiga_model = ${ORACULO_MODELO:-A500}
 kickstart_file = $rom
-chip_memory = 512
-slow_memory = 0
-fast_memory = 0
+${ext:+kickstart_ext_file = $ext}
+${ORACULO_SERIE:+serial_port = $dir/serie.txt}
+chip_memory = ${ORACULO_CHIP:-512}
+slow_memory = ${ORACULO_SLOW:-0}
+fast_memory = ${ORACULO_FAST:-0}
 floppy_drive_0 =
 floppy_drive_count = 1
 fullscreen = 0
@@ -54,7 +64,7 @@ cat > "$dir/dentro.sh" <<EOS
 #!/bin/bash
 unset WAYLAND_DISPLAY
 export SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy ALSOFT_DRIVERS=null
-python3 -I "$teclas" 3 1 $n > "$dir/teclas.txt" 2>&1 &
+python3 -I "$teclas" ${ORACULO_ESPERA:-3} ${ORACULO_CADA:-1} $n > "$dir/teclas.txt" 2>&1 &
 t=\$!
 fs-uae "$dir/a500.fs-uae" > "$dir/fsuae.log" 2>&1 &
 f=\$!

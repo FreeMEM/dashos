@@ -163,7 +163,7 @@ ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linu
   cuadro N (`--captura N fichero.png`). El oráculo: FS-UAE con el mismo Kickstart, A500, OCS, sin disco, en el mismo
   cuadro, por el cerrojo de la regla 8. Las dos imágenes tienen que coincidir (con un margen de cuadros para el
   momento en que sale la pantalla). La prueba va en `caja/pruebas_linux/`, y se salta si no está el Kickstart.
-- [ ] M3 **La ROM de AROS.** Se baja al construir (con su huella comprobada; nunca en git, `AGENTS.md` regla 2) y arranca
+- [x] M3 **La ROM de AROS.** Se baja al construir (con su huella comprobada; nunca en git, `AGENTS.md` regla 2) y arranca
   en la máquina entera si no hay Kickstart. La prueba: llega a su pantalla de arranque sin disco (la imagen se compara
   con la de FS-UAE con esa misma ROM). Lo que la ROM de AROS pida de más (su ROM de extensión, otra memoria) se
   apunta.
@@ -962,3 +962,71 @@ Revisión de M2 (la sesión, 2026-11-28). Repetidas en `chips-fase2` (c3c98f31):
 `caja/pruebas_linux/prueba.sh` (0 fallos; el 3.1 y el 1.3 de A500, iguales a FS-UAE, con el JIT y con el intérprete);
 `make -C kernel prueba`, `arranque-virt` (sin ningún FALTA) y `caja-x86`, bien. Vistas las capturas: la del 3.1 sale
 igual que la de FS-UAE. Avisada `amiga-en-linux` (pruebas_linux). Sigue M3.
+
+- M3 hecho (papel de implementador; sesión `dashos-2f`, rama `chips-fase2`). **La ROM de AROS llega a su pantalla de
+  arranque sin disco ("Waiting for bootable media", con los ojos, el logotipo y cuatro iconos) y es la de FS-UAE píxel
+  a píxel**, con el JIT y con el intérprete, en un A500 de OCS con 512 KB de chip RAM, sin slow RAM ni fast RAM. Lo
+  único que pidió de más: su ROM de extensión y el puerto serie. Fuentes: el Hardware Reference Manual (capítulo 8,
+  el puerto serie) y vAmiga (MPL-2.0, cabeceras revisadas): `Core/Components/Paula/UART/UART.cpp`, `UARTEvents.cpp` y
+  `UART.h`. De AROS solo se leyó su documentación pública (la página de descargas y el wikilibro "Aros/Platforms/68k
+  support", que dice que son dos ROM: la principal en `$F80000` y la de extensión en `$E00000`). Nada de su código,
+  ni de UAE, WinUAE, FS-UAE (su código) ni Amiberry. La ROM solo se ejecuta; lo que se miró es lo que escribe en los
+  chips y en el puerto serie.
+  - La ROM: `tools/rom_aros.sh` la baja a `~/.cache/dashos-rom-aros` (o `$DASHOS_ROM_AROS`), fuera del repositorio, y
+    comprueba su SHA-256; si no cuadra, falla diciendo las dos huellas (lo bajado que no cuadra se borra). `--mirar`
+    solo comprueba. Es la
+    compilación de AROS del 13.10.2026 para amiga-m68k (exec 51.10, "Version Git e46ecb2e00"): `aros-rom.bin`
+    (`5de61cb5...7031fb`) y `aros-ext.bin` (`29f8e1ff...cbedbe`), de 512 KB cada una. AROS no publica versiones fijas
+    de la ROM de 68k: solo compilaciones de cada noche, que en SourceForge duran unos días. Se baja la que trae
+    Amiberry en su repositorio, fijada por commit (`2a622d26`, su versión 8.5.0): esa URL no cambia. Licencia: AROS
+    Public License 1.1 (basada en la MPL); el código fuente, en github.com/aros-development-team/AROS, commit
+    `e46ecb2e00`. Las dos cosas van en el guion y en el `LEEME` de la caché.
+  - La máquina: `--ext fichero` da la ROM de extensión (en `$E00000`-`$E7FFFF`, de solo lectura, en vez de la
+    principal repetida). Se eligió un segundo fichero porque así reparte AROS su ROM y así la pide FS-UAE
+    (`kickstart_ext_file`): el oráculo toma los mismos dos ficheros, sin juntarlos. También vale un fichero de 1 MB
+    con las dos (la extensión primero), por quien las tenga juntas. Sin ROM, `--maquina` toma la de AROS de la caché;
+    si no está, lo dice y dice qué guion la baja.
+  - Lo que se arregló: **el puerto serie no existía.** AROS escribe su registro por él (`ROMInfo: 1MiB ROM
+    detected`...) y espera a que salga cada byte mirando `TBE` en `SERDATR`. Sin la UART, `SERDATR` leía 0 y se
+    quedaba ahí para siempre, a los 4,4 s. Nuevo `caja/chips/src/uart.rs`: la salida de la UART de Paula (`SERPER`,
+    `SERDAT`, `SERDATR`, la interrupción `TBE`), sin recepción (nada conectado: `RXD` a 1). Prueba: `tests/uart.rs`
+    (4 pruebas). Lo que sale se ve con `CAJA_AMIGA_TRAZA=serie` o se guarda con `--serie fichero`.
+  - Lo que toca y no hay en un A500, y se deja como está (lee 0 o `$FF`, no escribe; vAmiga y el manual): mira si hay
+    una ROM en `$F00000`, la autoconfiguración (`$E80000`, sin placas), el reloj (`$DC0000`), escribe en `$DD0000` y
+    en registros de ECS y AGA (`BPLCON3`, `FMODE`, una escritura en `$DFF07C`). Pide la CPU con una instrucción ilegal
+    y una de línea F, y sigue con el 68000. No pidió más memoria ni otra CPU.
+  - La pantalla es de alta resolución, entrelazada, con 4 planos. La caja da un campo por cuadro, y ahora dice cuál
+    (`maquina: cuadro N: campo largo` o `corto`, solo con `LACE`). FS-UAE junta los dos campos en su captura: las filas
+    pares son el campo largo y las impares el corto (se vio en sus capturas; `maquina_huellas.py` saca ahora también la
+    huella de las impares). El texto y los iconos parpadean: medio segundo con ellos y medio sin ellos (cuatro blits
+    de 14 x 57 palabras, uno por plano, cada 26 cuadros). Una primera tanda de FS-UAE, una captura por segundo, dio
+    siempre la imagen con texto: era el muestreo (casi el mismo periodo). Con una captura cada 0,25 s
+    (`ORACULO_CADA=0.15`), FS-UAE parpadea igual que aquí, dos capturas con texto y dos sin él.
+  - Lo que coincide: los campos de las dos imágenes (con y sin texto) son las filas pares e impares de las capturas
+    de FS-UAE; también las tres imágenes de antes de entrelazar y los campos del fundido de entrada. Las capturas de
+    FS-UAE que no salen aquí son a mitad de un blit o del fundido (cuestión de en qué momento se toma).
+  - El oráculo: `maquina_oraculo.sh` acepta ahora `ORACULO_EXT`, `ORACULO_MODELO`, `ORACULO_CHIP`, `ORACULO_SLOW`,
+    `ORACULO_FAST`, `ORACULO_ESPERA`, `ORACULO_CADA` y `ORACULO_SERIE` (sin ellas, lo de M2).
+  - La prueba, en `caja/pruebas_linux/maquina.sh`: si la ROM de AROS está en la caché (`rom_aros.sh --mirar`; no se
+    baja nada), 20 s sin caer y con su registro por el puerto serie, la espera del disco (DF0 sondeada), y los pares
+    de cuadros 600 y 601, 625 y 626... hasta 1000 y 1001, con el JIT y con el intérprete: un par vale si su campo largo
+    y su campo corto son los de una captura de FS-UAE. Tiene que valer un tercio; salen 16 o 17 de 17. Sin la ROM,
+    "SALTA".
+  - Decisiones que no salen del manual: bajar la ROM del repositorio de Amiberry (fijado por commit) y no de AROS,
+    que no guarda las compilaciones; la caché en `~/.cache`, compartida por los worktrees; `--ext` y el fichero de 1
+    MB; la ROM de extensión tapa la principal repetida en `$E00000`; la escritura en `SERDAT` llena el buffer al
+    momento (vAmiga la retrasa un ciclo de color; solo se ve si se lee `SERDATR` en esos 2 ciclos); el umbral de un
+    tercio de pares.
+  - Comprobado: `cargo test` en `caja/chips` (todas bien, 4 nuevas) y `cargo clippy --all-targets` sin avisos;
+    `caja/pruebas_linux/prueba.sh` (66 BIEN, 0 fallos; el 3.1 y el 1.3, iguales a FS-UAE; la ROM de AROS, 4 BIEN);
+    `maquina.sh` sin las ROM (las tres partes dicen "SALTA"); la caja de Linux de ARM (`make -C caja linux`) compila;
+    `tools/rom_aros.sh` con la caché vacía, con una ROM que no cuadra y con `--mirar`; la ROM de 1 MB y `--ext` dan la
+    misma imagen; `make -C kernel prueba` (BIEN), `make -C kernel arranque-virt` (BIEN, sin ningún `FALTA`) y después
+    `make -C kernel caja-x86` (BIEN).
+  - No comprobado: la recepción del puerto serie; lo que AROS hace con un disco (no hay disco en la máquina); AROS
+    con más memoria o con otra CPU; el momento exacto en que sale cada imagen contra FS-UAE (aquí, la estimación de
+    los ciclos del JIT); ECS.
+  - Toca ficheros de otras sesiones. De `amiga-en-linux`: `caja/pruebas_linux/maquina.sh`, `maquina_oraculo.sh` y
+    `maquina_huellas.py` (de M1 y M2, sus partes nuevas). No se tocó `caja_linux.c`, `prueba.sh`, `escenas.sh`,
+    `compositor_falso.py`, `red.rs` ni `sys.rs`. Nuevos: `tools/rom_aros.sh`, `caja/chips/src/uart.rs` y
+    `caja/chips/tests/uart.rs`.
