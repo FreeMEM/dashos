@@ -255,8 +255,8 @@ los programas; en x86 con RelevoJIT y, algunas, en ARM con Emu68 por qemu):
 | juegos | AMines se juega; AmiMineSweeper (Blitz) pinta en el chipset y no se ve | - |
 | forja, hangar, tachyon | abren sus ventanas (sin red: Tachyon dice el error) | - |
 | amp | no abre en la escena (con el sistema de 3.9 y su datatypes 44.47); a mano, con la 47.3, sí | - |
-| pt (ProTracker) | cae su tarea (error de bus) | lee la CIA-A ($BFE001): la caja de Linux no lleva los chips |
-| dopus | cae (error de bus) | lee $FFFFEC (la ROM) y cae |
+| pt (ProTracker) | abre su pantalla entera (640x480, "PT4.1 RTG"), con los chips de M6 (PR #30); no falta nada | sin probar desde M6 |
+| dopus | abre su escritorio (SYS, Caja, Linux), una barra de botones y un lister ("DOS error: device (or volume) is not mounted"); solo faltan bibliotecas de disco que no están instaladas | sin probar desde M6 |
 | lw (LightWave) | cae por la excepción 11 (instrucciones de la FPU: RelevoJIT no la tiene) | no cae, pero no abre ventana |
 | octamed | escribe en la página 0 y cae | igual |
 | multiview, modeler, musica, cia, red | sin ventana en el tiempo de la escena | - |
@@ -522,6 +522,27 @@ Lo que queda:
 - Las etiquetas de sus botones salen con letras ("a", "fbb"...): son de una fuente de símbolos que no se carga.
 - La salida de DashOS sin la llave del sonido (`pegamento/src/sonido.rs`) tiene el mismo hueco 0: AHI tampoco
   devolvería las escrituras. Sin tocar (no es de Linux).
+
+### 2026-11-29: lo que les faltaba a ProTracker y Directory Opus
+
+Pedido por jefe-dash tras M6 (los chips en la caja nativa, PR #30, de dashos-2f): con los chips, ProTracker 4.1 abre su
+pantalla y Directory Opus 5 pasa de la ROM, y las escenas decían las funciones que les faltaban. Cada una con su prueba
+del oráculo (FS-UAE con el Kickstart 40.68), que `prueba.sh` pasa en las dos cajas:
+- `gfx2.c` (graphics): `LoadView` (queda en `GfxBase->ActiView`; no hay copper que cargar), `EraseRect` (con la pluma 0
+  sin capa o con el relleno de serie; nada con `LAYERS_NOBACKFILL`; un gancho de 68k aún no se llama) y `TextFit`
+  (cuántas letras caben en un ancho y un alto, con el rectángulo límite y hacia atrás). De paso, `SetSoftStyle` y
+  `AskSoftStyle`, que no hacían nada, y `TextExtent`, que no contaba la negrita (`tf_BoldSmear` a la derecha) ni la
+  cursiva (media altura a cada lado) ni daba lo del oráculo sin letras.
+- `dos4.c` (dos): `SetProgramName`, `SetPrompt` y `SetCurrentDirName` (siempre DOSTRUE; cortan a 102, 58 y 78
+  letras). Los `Get` del CLI con el búfer corto devuelven DOSTRUE, cortado, con IoErr 120 (antes, DOSFALSE y vacío).
+- `intui2.c` (intuition): `DrawImageState` (una `Image` de siempre, como `DrawImage` en cualquier estado; a una BOOPSI,
+  `IM_DRAW` con una copia del `RastPort`; `DrawImage` de una BOOPSI también, que antes daba `NoImplementada`),
+  `ObtainGIRPort` y `ReleaseGIRPort` (un `RastPort` por ventana con su capa, su mapa y su fuente, plumas 1 y 0, JAM1).
+  El `GM_RENDER` de los gadgets BOOPSI lleva ahora ese mismo `RastPort`, como en el Amiga.
+
+`gfx2` e `intui2` abren ventanas: `prueba.sh` las pasa con el compositor de mentira. Escenas pt, dopus, forja, hangar,
+tachyon y juegos en la caja de x86: las mismas ventanas que antes, y a pt y dopus ya no les falta ninguna función de la
+caja.
 
 
 ### 2026-11-29: las ventanas de una pantalla propia, sueltas (Tachyon como una ventana de Linux)

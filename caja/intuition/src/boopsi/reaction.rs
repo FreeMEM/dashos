@@ -1532,7 +1532,7 @@ fn imagen_ra<P: Puente>(p: &mut P, k: Nativa, cl: u32, obj: u32, msg: u32, id: u
 
 /// `IM_DRAW` de las imágenes de ReAction (la llama sistema.rs con la caja ya calculada).
 pub(crate) fn dibujar_imagen<P: Puente>(p: &mut P, k: Nativa, obj: u32, rp: u32, r: Rect, estado: u32) -> R<()> {
-    let w = p.partes().1.ventana_de_rp(rp).unwrap_or(0);
+    let w = { let (ex, gr) = p.partes(); gr.ventana_de_rp(ex, rp).unwrap_or(0) };
     let (texto, estilo) = datos(p, obj).map(|d| (d.texto.clone(), d.orient)).unwrap_or_default();
     match k {
         Nativa::Etiqueta => {

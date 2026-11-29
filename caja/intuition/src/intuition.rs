@@ -91,6 +91,9 @@ pub(crate) struct Ventana {
     pub maximo: (i32, i32),
     /// La ventana ya se cerró y espera a que vuelvan sus mensajes.
     pub dir: u32,
+    /// El `RastPort` de `ObtainGIRPort` (0 hasta que se pide) y cuántas veces está pedido sin soltar.
+    pub gir: u32,
+    pub gir_cuenta: u32,
 }
 
 #[derive(Default)]
@@ -736,6 +739,8 @@ impl<C: Compositor> CajaGrafica<C> {
                 minimo,
                 maximo,
                 dir: w,
+                gir: 0,
+                gir_cuenta: 0,
             },
         );
         self.dibujar_marco(ex, w);
@@ -943,6 +948,9 @@ impl<C: Compositor> CajaGrafica<C> {
         ex.soltar(v.cliprect, cliprect::TAMANO)?;
         ex.soltar(v.respuesta, msgport::TAMANO)?;
         ex.soltar(v.rp, rp_::TAMANO)?;
+        if v.gir != 0 {
+            ex.soltar(v.gir, rp_::TAMANO)?;
+        }
         ex.soltar(v.capa, layer::TAMANO)?;
         ex.soltar(v.bm, crate::estructuras::bitmap::TAMANO)?;
         ex.soltar(v.dir, win::TAMANO)
