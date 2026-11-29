@@ -16,6 +16,8 @@ ventana tiene su imagen, la guarda en `png` y hace las acciones, en orden:
     foto:FICHERO     la ventana en ese PNG, como esté
     fotoultima:FICHERO  la última ventana que se abrió, en ese PNG
     fotos:PREFIJO    cada ventana en PREFIJO-1.png, PREFIJO-2.png...
+    tamano:AxL       un xdg_toplevel.configure de A x L a la ventana (como un compositor en mosaico, o al
+                     redimensionarla); tamano:AxL@N, a la ventana N
 
 Escribe por la salida lo que pasa ("ventana 320x200: Título", "clic en 5,5", "otra ventana 200x100: Título"...) y acaba
 cuando el cliente se va.
@@ -234,6 +236,19 @@ def main():
                         evento(c, puntero, 5)
                         time.sleep(0.05)
                 decir("%s en %s" % (que, arg))
+                siguiente = time.time() + 0.3
+            elif que == "tamano":
+                medida, _, n = arg.partition("@")
+                if n:
+                    w = ventanas()
+                    sup = w[int(n) - 1][0] if 0 < int(n) <= len(w) else sup
+                an, al = (int(t) for t in medida.split("x"))
+                for top, xs in top_de.items():
+                    if xdg_de.get(xs) == sup:
+                        evento(c, top, 0, struct.pack("<ii", an, al) + struct.pack("<I", 0))   # configure, sin estados
+                        serie += 1
+                        evento(c, xs, 0, struct.pack("<I", serie))                              # xdg_surface.configure
+                decir("tamaño %s" % arg)
                 siguiente = time.time() + 0.3
             elif que == "esperar":
                 siguiente = time.time() + float(arg)

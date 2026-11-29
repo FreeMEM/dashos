@@ -523,3 +523,25 @@ Lo que queda:
 - La salida de DashOS sin la llave del sonido (`pegamento/src/sonido.rs`) tiene el mismo hueco 0: AHI tampoco
   devolvería las escrituras. Sin tocar (no es de Linux).
 
+
+### 2026-11-29: las ventanas de una pantalla propia, sueltas (Tachyon como una ventana de Linux)
+
+Pedido del usuario, tras probar Tachyon en niri: la ventana de Tachyon quedaba dentro de la de su pantalla propia
+("TACHYON"), con el gris alrededor. Quiere que se ajuste a la ventana del anfitrión, que parezca una de Linux, y que
+redimensionarla vaya en los dos sentidos (su gadget de tamaño mueve la del anfitrión, y el mosaico de niri la ajusta).
+
+En la caja de Linux (`Compositor::pantallas_sueltas`), una pantalla propia ya no es una ventana del anfitrión: sus
+ventanas van sueltas, como las del Workbench (cada una, un `xdg_toplevel`). Eso trae lo que ya tenían esas: el
+`configure` del compositor con otro tamaño llega como `IDCMP_NEWSIZE` (con los límites de la ventana y de su pantalla),
+y el gadget de tamaño pide al compositor que la redimensione (`xdg_toplevel.resize`). Los menús van en la barra de la
+ventana, como siempre. La pantalla solo tiene ventana si el programa pinta en ella (lo que se pinta al abrirla no
+cuenta), y desde el principio si trae su propio mapa (`SA_BitMap`: juegos y demos). `CAJA_AMIGA_PANTALLAS=propias` lo
+deja como antes. En DashOS no cambia nada.
+
+Probado con el compositor de mentira, que ahora sabe mandar un tamaño (`tamano:AxL`): Tachyon abre solo su ventana
+(768x482) y se ajusta a 560x380 y a 790x536 (el alto, el de su pantalla). ProTracker pinta en su pantalla y la sigue
+teniendo. Prueba nueva: `pantallas_sueltas` en `intuition/tests/pantallas.rs`.
+
+GNOME: sin pantalla (`gnome-shell --headless`, en su propio bus) la caja se conecta, pero GNOME se queda colgado en
+cuanto un cliente pide el ratón y el teclado de un asiento sin aparatos (les pasa también a los suyos), y no da
+capturas a otros programas. Falta probarlo en una sesión de GNOME de verdad.

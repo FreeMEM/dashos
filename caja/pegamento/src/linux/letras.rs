@@ -53,6 +53,11 @@ pub fn nitida() -> bool {
     sys::entorno(b"CAJA_AMIGA_LETRA\0") != Some(b"topaz")
 }
 
+/// Si las pantallas propias van sueltas (`Compositor::pantallas_sueltas`): sí, salvo `CAJA_AMIGA_PANTALLAS=propias`.
+pub fn pantallas_sueltas() -> bool {
+    sys::entorno(b"CAJA_AMIGA_PANTALLAS\0") != Some(b"propias")
+}
+
 /// Un fichero entero, en memoria para siempre (la fuente vive lo que la caja).
 fn leer(camino: &str) -> Option<&'static [u8]> {
     let fd = sys::openat(sys::AT_FDCWD, &Camino::de(camino)?, sys::O_RDONLY, 0).ok()?;
