@@ -1228,3 +1228,10 @@ Emu68 (3db7155) está sin subir. Sigue M4b.
     `plat_llave`, `plat_marca`, `plat_entorno_poner` y `plat_entorno`). También `usuario/src/bin/inicio.rs` (el tope),
     `kernel/src/inicio.rs`, `kernel/build.rs` y `kernel/Makefile`. No se tocó `programas.S`, `plataforma_linux.c`,
     `caja_linux.c`, `pruebas_linux/*`, `pegamento/src/linux/*`, `prueba.sh`, `escenas.sh` ni `compositor_falso.py`.
+
+Revisión de M4b (la sesión, 2026-11-29). Repetidas en `chips-fase2` (1ae5408e): `cargo test` de `caja/chips`,
+`caja/pruebas_linux/prueba.sh` (0 fallos), `make -C kernel prueba`, `arranque-virt` dos veces seguidas (BIEN entero las
+dos, a la primera, con las líneas de `caja-maquina` y la ROM de AROS en la imagen) y `caja-x86`, bien. La caja de la
+máquina corriendo a la vez no hizo salir los fallos sueltos en estas dos vueltas. Avisada `dashos-ec` (caja.c,
+caja/Makefile, inicio). Al unir: la rama `pi5-instalador` de `dashos-ec` también toca `kernel/src/inicio.rs` y
+`kernel/Makefile`. Sigue M5.
