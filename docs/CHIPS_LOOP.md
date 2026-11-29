@@ -189,6 +189,18 @@ ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linu
     Directory Opus pasa de la lectura de `$FFFFEC`. Hecho (bitácora del 2026-11-29): la prueba automática es
     `mixto.c`, en las cuatro cajas; ProTracker abre (no se le hizo sonar: ver la bitácora) y Directory Opus pasa.
 
+- [ ] M7 **La ROM del Amiga, elegida en Ajustes.** Lo pide el usuario (2026-11-29): poder poner otra ROM (un Kickstart
+  propio) sin tocar la imagen ni `DASHOS_KICKSTART`.
+  - En Ajustes (`usuario/src/bin/ajustes.rs` o `centro.rs`, lo que sea el centro de control), una entrada "ROM del
+    Amiga" con "Elegir ROM..." (el selector de ficheros) y "Usar AROS" (volver a la libre).
+  - Se guarda como texto en `ENVARC:` (S36, regla 1), por ejemplo `kickstart = Home:Amiga/ROM/kick40068.A1200`. La ROM
+    no se copia ni se mira por dentro: solo se comprueba que mide 256 KB, 512 KB o 1 MB.
+  - `caja-maquina` lee ese ajuste al arrancar. Sin ajuste, o si el fichero ya no está, usa AROS y lo dice.
+  - Más adelante: un ajuste por juego, en el fichero de texto junto al juego.
+  - Antes de tocar Ajustes, avisar a la sesión que lo lleva (preguntar a `jefe-dash` cuál es).
+  - La prueba: en `arranque-virt-amiga`, con un ajuste que apunte a la ROM de prueba propia (`ventana.bin`), la ventana
+    pinta sus escenas y no las de AROS; sin ajuste, AROS como ahora.
+
 Lo que no es de la fase 2: el disco ADF, el teclado y el ratón del Amiga en la ventana, el sonido hacia el servidor de
 audio (fase 4), el disco duro y WHDLoad (fase 5), AGA (fase 6).
 
