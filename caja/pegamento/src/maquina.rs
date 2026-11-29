@@ -17,7 +17,7 @@ use core::cell::UnsafeCell;
 use core::ffi::{CStr, c_char};
 
 use caja_chips::denise::{ALTO, ANCHO};
-use caja_chips::disquetera::Disquetera;
+use caja_chips::disquetera::{Disco, Disquetera};
 use caja_chips::{Chips, MemoriaChip};
 
 use crate::chips::CajaPlazo;
@@ -77,6 +77,8 @@ fn huella(pix: &[u32]) -> u64 {
 struct Ram {
     mem: &'static mut [u8],
     video: Option<Video>,
+    /// N1: lo que ha escrito el DMA del disco desde la última vez que se preguntó (`caja_maquina_dma`): desde, hasta.
+    dma: Option<(u32, u32)>,
 }
 
 impl MemoriaChip for Ram {
@@ -93,6 +95,11 @@ impl MemoriaChip for Ram {
         if let Some(p) = self.mem.get_mut(d..d + 2) {
             p.copy_from_slice(&valor.to_be_bytes());
         }
+    }
+
+    fn escrito_por_dma(&mut self, dir: u32, largo: u32) {
+        let fin = dir.saturating_add(largo);
+        self.dma = Some(self.dma.map_or((dir, fin), |(a, b)| (a.min(dir), b.max(fin))));
     }
 
     fn quiere_video(&self) -> bool {
@@ -257,7 +264,7 @@ pub unsafe extern "C" fn caja_maquina_encender(ram: *mut u8, largo: usize, hora:
     chips.poner_df0(Some(Disquetera::interna()));
     // SEGURIDAD: ver `Celda`; aquí se pone el valor.
     unsafe {
-        *MAQUINA.0.get() = Some(Maquina { chips, origen: hora, ram: Ram { mem: ram, video: None } });
+        *MAQUINA.0.get() = Some(Maquina { chips, origen: hora, ram: Ram { mem: ram, video: None, dma: None } });
     }
 }
 
@@ -270,6 +277,36 @@ pub extern "C" fn caja_maquina_reiniciar(hora: u64) {
     m.chips = Chips::nuevo();
     m.chips.poner_df0(df0);
     m.origen = hora;
+}
+
+/// N1: mete en DF0 el disco del ADF `[adf, adf + largo)` (se copia). 0 si se metió; -1 si no mide lo que un ADF de
+/// un disco DD (901 120 bytes).
+///
+/// # Safety
+/// `[adf, adf + largo)` se puede leer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn caja_maquina_df0(adf: *const u8, largo: usize) -> i32 {
+    let Some(m) = maquina() else { return -1 };
+    // SEGURIDAD: lo que pide la función.
+    let adf = unsafe { core::slice::from_raw_parts(adf, largo) };
+    let Some(d) = Disco::de_adf(adf) else { return -1 };
+    if m.chips.meter_disco(d).is_err() { -1 } else { 0 }
+}
+
+/// N1: lo que ha escrito el DMA del disco en la chip RAM desde la última vez, en `*desde` y `*largo`; 1 si hay algo
+/// (y lo olvida), 0 si no. Para que el JIT del 68k olvide lo traducido de ahí.
+///
+/// # Safety
+/// `desde` y `largo` son válidos para escribir un `u32`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn caja_maquina_dma(desde: *mut u32, largo: *mut u32) -> i32 {
+    let Some((a, b)) = maquina().and_then(|m| m.ram.dma.take()) else { return 0 };
+    // SEGURIDAD: lo que pide la función.
+    unsafe {
+        desde.write(a);
+        largo.write(b - a);
+    }
+    1
 }
 
 /// Un acceso de lectura del 68k a los chips: `tam` bytes (1, 2 o 4) en `dir` (ya en `$BFxxxx` o `$DFFxxx`), a la hora
@@ -371,6 +408,12 @@ pub struct EstadoMaquina {
     pub huella: u64,
     /// M3: el cuadro de la última captura era largo (`LOF`).
     pub captura_larga: u32,
+    /// N1: hay disco en DF0, cuántos DMA del disco han acabado (`DSKBLK`), cuántas palabras han ido a la chip RAM y
+    /// cuántas vueltas ha dado el disco.
+    pub df0_disco: u32,
+    pub df0_bloques: u64,
+    pub df0_palabras: u64,
+    pub df0_vueltas: u64,
 }
 
 /// El estado de la máquina en `*e`.
@@ -398,6 +441,10 @@ pub unsafe extern "C" fn caja_maquina_estado(e: *mut EstadoMaquina) {
         capturas_fallidas: m.ram.video.as_ref().map_or(0, |v| v.fallidas),
         huella: m.ram.video.as_ref().map_or(0, |v| v.huella),
         captura_larga: m.ram.video.as_ref().map_or(0, |v| u32::from(v.larga)),
+        df0_disco: u32::from(c.df0().is_some_and(Disquetera::con_disco)),
+        df0_bloques: c.disco().bloques,
+        df0_palabras: c.disco().palabras,
+        df0_vueltas: c.df0().map_or(0, |d| d.vueltas),
     };
     // SEGURIDAD: lo que pide la función.
     unsafe { e.write(v) };

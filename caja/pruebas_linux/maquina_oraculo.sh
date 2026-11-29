@@ -13,6 +13,10 @@
 #   ORACULO_CHIP=512         chip RAM en KB; ORACULO_SLOW=0 slow RAM en KB; ORACULO_FAST=0 fast RAM en MB
 #   ORACULO_ESPERA=3         los segundos antes de la primera captura; ORACULO_CADA=1, los segundos entre capturas
 #   ORACULO_SERIE=1          lo que sale por el puerto serie, en DIR/serie.txt (AROS escribe ahí su registro)
+# N1: con un disco en DF0:
+#   ORACULO_DF0=fichero.adf  el ADF (floppy_drive_0), a la velocidad de una unidad de verdad (floppy_drive_speed =
+#                            100). Se copia a DIR sin permiso de escritura: FS-UAE no lo cambia y la unidad lo ve
+#                            protegido contra escritura, como caja-amiga --df0
 #
 # Una ROM de menos de 256 KB (la de prueba, ventana.bin) se rellena hasta 256 KB con la suma de comprobación de una ROM
 # del Amiga (la suma con acarreo de todas sus palabras largas da $FFFFFFFF; va 24 bytes antes del final), en DIR.
@@ -24,6 +28,13 @@ rom=$(readlink -f "$1")
 dir=$(mkdir -p "$2" && readlink -f "$2")
 n=${3:-20}
 ext=${ORACULO_EXT:+$(readlink -f "$ORACULO_EXT")}
+df0=
+if [ -n "${ORACULO_DF0:-}" ]; then
+    df0="$dir/df0.adf"
+    rm -f "$df0"
+    cp "$ORACULO_DF0" "$df0"
+    chmod a-w "$df0"
+fi
 aqui=$(dirname "$(readlink -f "$0")")
 if [ "$(stat -c %s "$rom")" -lt 262144 ]; then
     python3 -I - "$rom" "$dir/rom256.rom" <<'EOP'
@@ -49,8 +60,9 @@ ${ORACULO_SERIE:+serial_port = $dir/serie.txt}
 chip_memory = ${ORACULO_CHIP:-512}
 slow_memory = ${ORACULO_SLOW:-0}
 fast_memory = ${ORACULO_FAST:-0}
-floppy_drive_0 =
+floppy_drive_0 = $df0
 floppy_drive_count = 1
+floppy_drive_speed = 100
 fullscreen = 0
 volume = 0
 floppy_drive_volume = 0
