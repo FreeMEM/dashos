@@ -255,8 +255,8 @@ los programas; en x86 con RelevoJIT y, algunas, en ARM con Emu68 por qemu):
 | juegos | AMines se juega; AmiMineSweeper (Blitz) pinta en el chipset y no se ve | - |
 | forja, hangar, tachyon | abren sus ventanas (sin red: Tachyon dice el error) | - |
 | amp | no abre en la escena (con el sistema de 3.9 y su datatypes 44.47); a mano, con la 47.3, sí | - |
-| pt (ProTracker) | cae su tarea (error de bus) | lee la CIA-A ($BFE001): la caja de Linux no lleva los chips |
-| dopus | cae (error de bus) | lee $FFFFEC (la ROM) y cae |
+| pt (ProTracker) | abre su pantalla entera (640x480, "PT4.1 RTG"), con los chips de M6 (PR #30); falta LoadView | sin probar desde M6 |
+| dopus | abre su escritorio (SYS, Caja, Linux), una barra de botones y un lister ("DOS error: device (or volume) is not mounted"); faltan EraseRect, TextFit, DrawImageState, ObtainGIRPort y SetProgramName | sin probar desde M6 |
 | lw (LightWave) | cae por la excepción 11 (instrucciones de la FPU: RelevoJIT no la tiene) | no cae, pero no abre ventana |
 | octamed | escribe en la página 0 y cae | igual |
 | multiview, modeler, musica, cia, red | sin ventana en el tiempo de la escena | - |
