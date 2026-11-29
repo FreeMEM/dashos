@@ -76,6 +76,10 @@ mod dock_ajustes;
 #[path = "../discos_ajustes.rs"]
 #[allow(dead_code)]
 mod discos_ajustes;
+// M7 (`docs/CHIPS_LOOP.md`): Ajustes > Caja Amiga, la ROM de la máquina entera (`ENVARC:Amiga/maquina`).
+#[path = "../rom_amiga.rs"]
+#[allow(dead_code)]
+mod rom_amiga;
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -147,12 +151,14 @@ const CATEGORIAS: &[(&str, &str)] = &[
     ("dock", "Dock"),
     // Rama sonido-pro: también tras Acerca de.
     ("sonido", "Sonido"),
+    // M7: también tras Acerca de.
+    ("amiga", "Caja Amiga"),
 ];
 /// El icono de cada categoría (Material Symbols, en el orden de `CATEGORIAS`).
 const ICONOS_CATEGORIAS: [kit::iconos::Simbolo; CATEGORIAS.len()] = {
     use kit::iconos::simbolo as m;
     // Unión de union-dms: Cuentas, Barra, Avisos, Centro de control y Dock, tras Acerca de.
-    [m::KEY, m::SHIELD, m::HARD_DRIVE, m::MONITOR, m::PALETTE, m::MONITOR_HEART, m::DASHBOARD, m::INFO, m::MANAGE_ACCOUNTS, m::TOOLBAR, m::NOTIFICATIONS, m::TUNE, m::DOCK_TO_BOTTOM, m::VOLUME_UP]
+    [m::KEY, m::SHIELD, m::HARD_DRIVE, m::MONITOR, m::PALETTE, m::MONITOR_HEART, m::DASHBOARD, m::INFO, m::MANAGE_ACCOUNTS, m::TOOLBAR, m::NOTIFICATIONS, m::TUNE, m::DOCK_TO_BOTTOM, m::VOLUME_UP, m::MEMORY]
 };
 /// El nombre que se ve de la categoría `k` de `CATEGORIAS`, en el idioma del usuario (el de la tabla es el de la
 /// consola, siempre en castellano).
@@ -173,6 +179,7 @@ fn nombre_categoria(k: usize) -> &'static str {
         11 => tr(201, "Centro de control"),
         12 => tr(126, "Dock"),
         13 => tr(900, "Sonido"),
+        14 => tr(914, "Caja Amiga"),
         _ => "",
     }
 }
@@ -189,6 +196,8 @@ const BARRA_CAT: usize = 9;
 const DOCK: usize = 12;
 /// Rama sonido-pro: Ajustes > Sonido.
 const SONIDO_CAT: usize = 13;
+/// M7: Ajustes > Caja Amiga (la ROM de la máquina entera).
+const AMIGA_CAT: usize = 14;
 const FICHERO_MONITOR: &str = "monitor";
 /// Cada cuánto se vuelve a medir con el monitor a la vista.
 const CADA_MONITOR_US: u64 = 2_000_000;
@@ -2132,6 +2141,254 @@ fn usar_sonido(a: &AjSonido) -> bool {
     ok
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// M7 (`docs/CHIPS_LOOP.md`; lo pidió el usuario, 2026-11-29): Ajustes > Caja Amiga, la ROM de la máquina entera
+// (`caja-maquina`). El ajuste es `ENVARC:Amiga/maquina` (`usuario/src/rom_amiga.rs`): `kickstart = <camino>`, o sin él la
+// de AROS. "Elegir ROM…" enseña lo que hay en `Home:Amiga/ROM`, como Apariencia enseña los fondos de `Fondos/` (el
+// selector de ficheros no sirve aquí: da la asa y el nombre, nunca el camino, y el ajuste es un camino). La ROM no se
+// copia ni se lee: solo se mira lo que mide (256 KB, 512 KB o 1 MB).
+//
+// Provisional, como la máquina: a `caja-maquina` la lanza `inicio`, que le da `C` como `Home:` (y el disco como `SYS:`);
+// el centro también tiene `C` como raíz 0. Así que aquí `Home:` es la raíz 0 y `ENVARC:` es `Home:Prefs/Env-Archive`
+// sobre `SYS:Prefs/Env-Archive` (lo de fábrica), los mismos sitios que mira la máquina. Cuando `sesiones` lance la
+// máquina como la persona, los dos irán por su `ENV:`/`ENVARC:` de verdad (`escribir_env` y `guardar_en_envarc`).
+
+/// El ajuste desde la raíz 0 (el `Home:` provisional) y desde el disco (lo de fábrica).
+const AMIGA_ENVARC: &str = "Prefs/Env-Archive/Amiga/maquina";
+
+/// Lo de Ajustes > Caja Amiga.
+struct AjAmiga {
+    eleccion: rom_amiga::Eleccion,
+    /// Lo que no se entendió del ajuste, si algo.
+    problema: Option<String>,
+    /// Lo que hay en `Home:Amiga/ROM` (nombre y tamaño), tras "Elegir ROM…".
+    roms: Option<Vec<(String, u64)>>,
+}
+
+/// La raíz y el camino desde ella de un camino de ROM: `Home:` es la raíz 0, `SYS:` la 1. Otros nombres, nada.
+fn raiz_de_camino(camino: &str) -> Option<(u32, &str)> {
+    let (v, resto) = camino.split_once(':')?;
+    if v.eq_ignore_ascii_case("Home") {
+        Some((0, resto))
+    } else if v.eq_ignore_ascii_case("SYS") {
+        Some((1, resto))
+    } else {
+        None
+    }
+}
+
+/// El texto del ajuste: el de la raíz 0 y, si no está, el de fábrica. `Err` con el porqué ("no hay").
+fn texto_rom_amiga() -> Result<(Vec<u8>, bool), String> {
+    use dashos::protocolo::archivos as a;
+    let ses = Sesion::abrir().ok_or_else(|| String::from("sin servicio de archivos"))?;
+    let max = kit::idioma::texto::MAX_FICHERO as u64;
+    for (raiz, propio) in [(0u32, true), (1, false)] {
+        let (e, _, leidos, _, total) = ses.pedir_bytes(a::LEER_NOMBRE, raiz, 0, max, AMIGA_ENVARC.as_bytes());
+        match e {
+            a::BIEN if leidos == total => return Ok((ses.ventana()[..leidos as usize].to_vec(), propio)),
+            a::BIEN => return Err("demasiado grande".into()),
+            a::NO_EXISTE | a::ASA_MALA => {}
+            e => return Err(alloc::format!("no se deja leer ({})", e)),
+        }
+    }
+    Err("no hay".into())
+}
+
+fn leer_rom_amiga() -> AjAmiga {
+    let (eleccion, problema) = match texto_rom_amiga() {
+        Ok((b, _)) => match kit::idioma::texto::Ajustes::leer(&b) {
+            Ok(x) => {
+                let pares: Vec<(String, String)> = x.todos().map(|(c, v)| (String::from(c), String::from(v))).collect();
+                let (e, p) = rom_amiga::de_pares(pares.iter().map(|(c, v)| (c.as_str(), v.as_str())));
+                (e, p.first().map(|p| p.texto()))
+            }
+            Err(_) => (rom_amiga::Eleccion::Aros, Some(String::from("no es texto"))),
+        },
+        Err(porque) if porque == "no hay" => (rom_amiga::Eleccion::Aros, None),
+        Err(porque) => (rom_amiga::Eleccion::Aros, Some(porque)),
+    };
+    AjAmiga { eleccion, problema, roms: None }
+}
+
+/// Lo que mide el fichero `camino` (`Home:` o `SYS:`), o `Err` con el porqué.
+fn mide_rom(camino: &str) -> Result<u64, String> {
+    use dashos::protocolo::archivos as a;
+    let (raiz, resto) = raiz_de_camino(camino).ok_or_else(|| String::from("no se sabe mirar ese volumen"))?;
+    let ses = Sesion::abrir().ok_or_else(|| String::from("sin servicio de archivos"))?;
+    let (e, _, tam, _, modo) = ses.pedir_bytes(a::BUSCAR, raiz, 1, 0, resto.as_bytes());
+    match e {
+        a::BIEN if ((modo >> 16) & 0xff) as u8 != a::FICHERO => Err(String::from(tr(916, "no es un fichero"))),
+        a::BIEN => Ok(tam),
+        a::NO_EXISTE => Err(String::from(tr(917, "ya no está"))),
+        e => Err(alloc::format!("no se deja mirar ({})", e)),
+    }
+}
+
+/// Los ficheros de `Home:Amiga/ROM` (como mucho 32), con lo que miden, por orden.
+fn roms_en_cajon() -> Vec<(String, u64)> {
+    use dashos::protocolo::archivos as a;
+    let mut l = Vec::new();
+    let Some(ses) = Sesion::abrir() else { return l };
+    let Some((_, cajon)) = raiz_de_camino(rom_amiga::CAJON) else { return l };
+    let (e, asa, _, _, _) = ses.pedir(a::BUSCAR, 0, 0, 0, cajon);
+    if e != a::BIEN {
+        return l;
+    }
+    let mut desde = 0u64;
+    'pag: while l.len() < 32 {
+        let (e, _, cuantas, siguiente, usados) = ses.pedir(a::LISTAR, asa, desde, 0, "");
+        if e != a::BIEN || cuantas == 0 {
+            break;
+        }
+        let v = ses.ventana();
+        let mut p = 0usize;
+        for _ in 0..cuantas {
+            if p + 24 > (usados as usize).min(v.len()) {
+                break 'pag;
+            }
+            let (tipo, ln, lc) = (v[p + 18], v[p + 19] as usize, v[p + 22] as usize);
+            let tam = u64::from_le_bytes(v[p..p + 8].try_into().unwrap());
+            let nombre = v.get(p + 24..p + 24 + ln).and_then(|b| core::str::from_utf8(b).ok()).unwrap_or("");
+            if tipo == a::FICHERO && !nombre.is_empty() && !nombre.contains('|') && rom_amiga::camino_valido(&rom_amiga::camino_en_cajon(nombre)) && l.len() < 32 {
+                l.push((String::from(nombre), tam));
+            }
+            p = (p + 24 + ln + lc).next_multiple_of(8);
+        }
+        if siguiente == u64::MAX {
+            break;
+        }
+        desde = siguiente;
+    }
+    ses.pedir(a::CERRAR, asa, 0, 0, "");
+    l.sort();
+    l
+}
+
+/// Guarda la elección en el ajuste de la raíz 0 (sobre lo que había: sus comentarios y lo demás se quedan), con sus
+/// cajones si faltan. Lo que pasó, para la consola.
+fn guardar_rom_amiga(e: &rom_amiga::Eleccion) -> String {
+    use dashos::protocolo::archivos as a;
+    use kit::idioma::texto::Ajustes;
+    let antes = texto_rom_amiga().ok().filter(|(_, propio)| *propio).map(|(b, _)| b);
+    let mut x = antes.as_deref().and_then(|b| Ajustes::leer(b).ok()).unwrap_or_else(|| {
+        let mut x = Ajustes::nuevo();
+        x.comentar(rom_amiga::CABECERA);
+        x
+    });
+    match rom_amiga::valor(e) {
+        Some(v) => {
+            if x.poner(rom_amiga::CLAVE, v).is_err() {
+                return String::from("el camino no cabe en el ajuste");
+            }
+        }
+        None => {
+            x.quitar(rom_amiga::CLAVE);
+        }
+    }
+    let texto = x.texto();
+    let Some(ses) = Sesion::abrir() else { return String::from("sin servicio de archivos") };
+    if texto.len() > ses.ventana().len() {
+        return String::from("demasiado grande");
+    }
+    // Los cajones de delante (Prefs, Env-Archive, Amiga), como `escribir_env`.
+    let (cajones, fichero) = AMIGA_ENVARC.rsplit_once('/').unwrap();
+    let mut dir = 0u32;
+    for parte in cajones.split('/') {
+        let (mut e, mut asa, _, _, _) = ses.pedir(a::BUSCAR, dir, 0, 0, parte);
+        if e == a::NO_EXISTE {
+            (e, asa, _, _, _) = ses.pedir(a::CREAR, dir, a::CAJON as u64, 0, parte);
+        }
+        if dir != 0 {
+            ses.pedir(a::CERRAR, dir, 0, 0, "");
+        }
+        if e != a::BIEN {
+            return alloc::format!("Home:{} ({})", cajones, e);
+        }
+        dir = asa;
+    }
+    let (mut e, mut asa, _, _, _) = ses.pedir(a::BUSCAR, dir, 0, 0, fichero);
+    if e == a::NO_EXISTE {
+        (e, asa, _, _, _) = ses.pedir(a::CREAR, dir, a::FICHERO as u64, 0, fichero);
+    }
+    ses.pedir(a::CERRAR, dir, 0, 0, "");
+    if e != a::BIEN {
+        return alloc::format!("Home:{} ({})", AMIGA_ENVARC, e);
+    }
+    ses.ventana()[..texto.len()].copy_from_slice(texto.as_bytes());
+    let recorta = ses.pedir(a::TAMANO, asa, 0, texto.len() as u64, "").0;
+    let (escribe, _, escritos, _, _) = ses.pedir(a::ESCRIBIR, asa, 0, texto.len() as u64, "");
+    ses.pedir(a::CERRAR, asa, 0, 0, "");
+    let estado = if recorta != a::BIEN { recorta } else { escribe };
+    alloc::format!("ENVARC:{} (Home:{}): {}, {} bytes", rom_amiga::FICHERO, AMIGA_ENVARC, estado, escritos)
+}
+
+/// Las filas de Ajustes > Caja Amiga: la ROM en uso, "Elegir ROM…", "Usar AROS" y, tras elegir, las de
+/// `Home:Amiga/ROM`.
+fn lineas_amiga(aj: &AjAmiga) -> Vec<String> {
+    let elegido = |si: bool| if si { alloc::format!(" · {}", tr(32, "elegido")) } else { String::new() };
+    let en_uso = match &aj.eleccion {
+        rom_amiga::Eleccion::Aros => String::from(tr(918, "AROS (la libre, de serie)")),
+        rom_amiga::Eleccion::Rom(c) => match mide_rom(c) {
+            Ok(t) if rom_amiga::largo_valido(t) => alloc::format!("{} ({})", c, rom_amiga::tamano_visible(t)),
+            Ok(t) => trf(919, "{} · mide {}: va la de AROS", &[c, &rom_amiga::tamano_visible(t)]),
+            Err(porque) => trf(920, "{} · {}: va la de AROS", &[c, &porque]),
+        },
+    };
+    let mut l = alloc::vec![trf(921, "ROM del Amiga: {}", &[&en_uso])];
+    if let Some(p) = &aj.problema {
+        l[0].push_str(&alloc::format!(" ({})", p));
+    }
+    l.push(trf(922, "Elegir ROM… (en {})", &[&rom_amiga::CAJON]));
+    l.push(alloc::format!("{}{}", tr(923, "Usar AROS"), elegido(aj.eleccion == rom_amiga::Eleccion::Aros)));
+    if let Some(roms) = &aj.roms {
+        if roms.is_empty() {
+            l.push(trf(924, "En {} no hay nada: pon ahí tu ROM", &[&rom_amiga::CAJON]));
+        }
+        for (n, t) in roms {
+            let camino = rom_amiga::camino_en_cajon(n);
+            if rom_amiga::largo_valido(*t) {
+                l.push(alloc::format!("{}{}", trf(925, "ROM: {} · {}", &[n, &rom_amiga::tamano_visible(*t)]), elegido(aj.eleccion == rom_amiga::Eleccion::Rom(camino))));
+            } else {
+                l.push(trf(926, "{} · {}: no es una ROM (256 KB, 512 KB o 1 MB)", &[n, &rom_amiga::tamano_visible(*t)]));
+            }
+        }
+    }
+    l.into_iter().map(|f| f.replace('|', "¦")).collect()
+}
+
+/// La fila `k` de Ajustes > Caja Amiga: 1 enseña las ROM de `Home:Amiga/ROM`; 2 vuelve a AROS; las de las ROM la eligen
+/// (si mide lo que una ROM). Lo que pasó, para la consola.
+fn cambiar_amiga(aj: &mut AjAmiga, k: usize) -> Option<String> {
+    match k {
+        1 => {
+            let roms = roms_en_cajon();
+            let n = roms.len();
+            aj.roms = Some(roms);
+            Some(alloc::format!("elegir ROM: {} ficheros en {}", n, rom_amiga::CAJON))
+        }
+        2 => {
+            aj.eleccion = rom_amiga::Eleccion::Aros;
+            aj.problema = None;
+            Some(alloc::format!("usar AROS; {}", guardar_rom_amiga(&aj.eleccion)))
+        }
+        k if k >= 3 => {
+            let (n, _) = aj.roms.as_ref()?.get(k - 3)?.clone();
+            let camino = rom_amiga::camino_en_cajon(&n);
+            // Lo que mide ahora (pudo cambiar desde que se listó).
+            match mide_rom(&camino) {
+                Ok(t) if rom_amiga::largo_valido(t) => {
+                    aj.eleccion = rom_amiga::Eleccion::Rom(camino.clone());
+                    aj.problema = None;
+                    Some(alloc::format!("ROM {} ({}); {}", camino, rom_amiga::tamano_visible(t), guardar_rom_amiga(&aj.eleccion)))
+                }
+                Ok(t) => Some(alloc::format!("{}: mide {}, no es una ROM; no se elige", camino, rom_amiga::tamano_visible(t))),
+                Err(porque) => Some(alloc::format!("{}: {}; no se elige", camino, porque)),
+            }
+        }
+        _ => None,
+    }
+}
+
 /// Las filas de Ajustes > Sonido.
 fn lineas_sonido(a: &AjSonido) -> Vec<String> {
     let latencia = match a.latencia {
@@ -2627,6 +2884,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let (mut aj_dock, mut aj_osd, mut aj_discos) = leer_dock();
     // Rama sonido-pro: los ajustes del sonido guardados, al servicio (al arrancar el centro: así quedan tras reiniciar).
     let mut aj_sonido = leer_sonido();
+    // M7: la ROM de la máquina entera (se lee al entrar en la categoría).
+    let mut aj_amiga = AjAmiga { eleccion: rom_amiga::Eleccion::Aros, problema: None, roms: None };
     if aj_sonido != AjSonido::DE_SERIE {
         let dicho = usar_sonido(&aj_sonido);
         println!("  [centro] los ajustes del sonido guardados, al servicio: {}", if dicho { "sí" } else { "no" });
@@ -2658,6 +2917,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
             (tr(161, "El dock, los avisos en pantalla y los discos del escritorio, como en DMS. Intro cambia una fila."), reg.join("|"))
         } else if cat == SONIDO_CAT {
             (tr(913, "Sonidos, efectos y latencia. Intro cambia una fila."), reg.join("|"))
+        } else if cat == AMIGA_CAT {
+            (tr(915, "La ROM de la máquina entera: un Kickstart tuyo o AROS. Intro o doble clic para elegir; vale al arrancarla."), reg.join("|"))
         } else {
             (tr(94, "El sistema."), reg.join("|"))
         };
@@ -2727,6 +2988,9 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         lineas_registro = lineas_dock(&aj_dock, &aj_osd, &aj_discos);
     } else if cat == SONIDO_CAT {
         lineas_registro = lineas_sonido(&aj_sonido);
+    } else if cat == AMIGA_CAT {
+        aj_amiga = leer_rom_amiga();
+        lineas_registro = lineas_amiga(&aj_amiga);
     } else if cat != PERMISOS {
         lineas_registro = acerca();
     }
@@ -3002,6 +3266,10 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                             aj_sonido = leer_sonido();
                             lineas_sonido(&aj_sonido)
                         }
+                        AMIGA_CAT => {
+                            aj_amiga = leer_rom_amiga();
+                            lineas_amiga(&aj_amiga)
+                        }
                         _ => acerca(),
                     };
                     println!("  [centro] {}: {}", CATEGORIAS[cat].1, lineas_registro.join("; "));
@@ -3168,6 +3436,16 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                     if let Some(r) = usize::try_from(v).ok().and_then(|k| cambiar_sonido(&mut aj_sonido, k)) {
                         lineas_registro = lineas_sonido(&aj_sonido);
                         println!("  [centro] Sonido: {}; {}", lineas_registro[v as usize], r);
+                        i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));
+                        cambio = true;
+                    }
+                }
+                Some("elegir") if cat == AMIGA_CAT => {
+                    i.arbol.poner(marca, atr::TEXTO, Valor::Texto(String::new()));
+                    let v = i.arbol.leer(permisos, atr::VALOR).map_or(-1, Valor::int);
+                    if let Some(r) = usize::try_from(v).ok().and_then(|k| cambiar_amiga(&mut aj_amiga, k)) {
+                        lineas_registro = lineas_amiga(&aj_amiga);
+                        println!("  [centro] Caja Amiga: {}; {}", r, lineas_registro.join("; "));
                         i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));
                         cambio = true;
                     }

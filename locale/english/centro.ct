@@ -617,6 +617,45 @@ Try the notification sound
 MSG_913
 Sounds, effects and latency. Enter changes a row.
 ; Sonidos, efectos y latencia. Intro cambia una fila.
+MSG_914
+Amiga box
+; Caja Amiga
+MSG_915
+The ROM of the whole machine: your own Kickstart or AROS. Enter or double-click to choose; it applies when the machine starts.
+; La ROM de la máquina entera: un Kickstart tuyo o AROS. Intro o doble clic para elegir; vale al arrancarla.
+MSG_916
+not a file
+; no es un fichero
+MSG_917
+no longer there
+; ya no está
+MSG_918
+AROS (the free one, default)
+; AROS (la libre, de serie)
+MSG_919
+{} · {} long: AROS is used
+; {} · mide {}: va la de AROS
+MSG_920
+{} · {}: AROS is used
+; {} · {}: va la de AROS
+MSG_921
+Amiga ROM: {}
+; ROM del Amiga: {}
+MSG_922
+Choose ROM… (in {})
+; Elegir ROM… (en {})
+MSG_923
+Use AROS
+; Usar AROS
+MSG_924
+There is nothing in {}: put your ROM there
+; En {} no hay nada: pon ahí tu ROM
+MSG_925
+ROM: {} · {}
+; ROM: {} · {}
+MSG_926
+{} · {}: not a ROM (256 KB, 512 KB or 1 MB)
+; {} · {}: no es una ROM (256 KB, 512 KB o 1 MB)
 MSG_240
 Desktop wallpapers: open the wallpaper tool…
 ; Fondos de escritorio: abrir la herramienta…

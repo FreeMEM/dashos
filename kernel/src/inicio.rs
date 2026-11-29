@@ -97,11 +97,15 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
 /// M5 (`docs/CHIPS_LOOP.md`, `make arranque-virt-amiga`): la ventana de la máquina entera. Solo el compositor y la caja
 /// de la máquina, con la ROM de AROS de la imagen ("rom-amiga") y el canal "ventanas": con él abre su ventana (sin él,
 /// como en `arranque-virt`, no). Nada más en pantalla, para que la captura vea la ventana entera.
+/// M7: y el disco NVMe con el servicio de archivos, por donde la máquina lee la ROM elegida en Ajustes
+/// (`ENVARC:Amiga/maquina`; sin ella, la de AROS de la imagen).
 #[cfg(feature = "ventana_amiga")]
 static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
     ("compositor", programa!("compositor"), &[("pantalla", FIRMWARE), ("pantalla-info", DATOS)], &["ventanas"]),
-    ("caja-maquina", programa!("caja-amiga"), &[("rom-amiga", DATOS)], &["ventanas"]),
+    ("nvme", programa!("nvme"), &[("dma-nvme", PERMISO_DMA), ("nvme", REGISTROS), ("nvme", INTERRUPCION | OPCIONAL)], &["disco"]),
+    ("archivos", programa!("archivos"), &[], &["disco", "archivos"]),
+    ("caja-maquina", programa!("caja-amiga"), &[("rom-amiga", DATOS)], &["ventanas", "archivos"]),
 ];
 
 /// Los servicios que lanza `inicio`, en orden, con los aparatos (por nombre y tipo) y los canales (por nombre) que le
@@ -350,8 +354,9 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // de `build.rs`; sin ella, la caja dice que se salta) y dice si llega a la espera del disco. Es la misma caja: con
     // esa llave no hace lo nativo. Sin canales y sin esperarla: corre mientras la otra caja hace sus pruebas. Con
     // `DASHOS_KICKSTART` al construir, otra con el Kickstart del usuario (llave "kickstart"; no va en las pruebas).
+    // M7: con "archivos", para leer la ROM elegida en Ajustes (`ENVARC:Amiga/maquina`); sin ella, la de AROS.
     #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "uso")))]
-    ("caja-maquina", programa!("caja-amiga"), &[("rom-amiga", DATOS)], &[]),
+    ("caja-maquina", programa!("caja-amiga"), &[("rom-amiga", DATOS)], &["archivos"]),
     #[cfg(all(feature = "virt", kickstart_usuario, not(feature = "paula"), not(feature = "carga"), not(feature = "uso")))]
     ("caja-kickstart", programa!("caja-amiga"), &[("kickstart", DATOS)], &[]),
     #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "uso")))]

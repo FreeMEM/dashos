@@ -762,16 +762,25 @@ arranque-virt-usb: usuario FORCE
 # capturas), a 1024 × 768 (la ventana, 768 × 580 con la barra de DashOS encima). Comprueba sus líneas
 # (pruebas/arranque_virt_amiga.txt) y que la imagen de la ventana en la captura (target/amiga-ventana.ppm, y .png) tiene
 # los campos que dice la caja (tools/captura_maquina.py). Sin la ROM de AROS en la caché de tools/rom_aros.sh, se salta.
+# M7: con un disco NVMe pequeño (tools/disco_rom_amiga.py) y tres vueltas: sin ROM elegida en Ajustes (AROS, como en
+# M5), con la ROM de prueba de la ventana elegida (ENVARC:Amiga/maquina; sus escenas, pruebas/arranque_virt_amiga_rom.txt,
+# y la captura en target/amiga-ventana-rom.png) y con una elegida que ya no está (AROS, y lo dice).
 VIRT_AMIGA := target/kernel8-virt-amiga.img
+VIRT_AMIGA_QEMU = MAQUINA=highmem=off QEMU_EXTRA="-device ramfb -drive file=$(abspath target/amiga-$(1).img),if=none,id=nv,format=raw -device nvme,serial=dashos,drive=nv"
 arranque-virt-amiga: usuario FORCE
 	@if ! sh ../tools/rom_aros.sh --mirar >/dev/null 2>&1; then echo "Sin la ROM de AROS (tools/rom_aros.sh): arranque-virt-amiga se salta"; exit 0; fi; \
 	set -e; \
 	cargo build $(CARGO_PERFIL) --features virt,ventana_amiga; \
 	$(OBJCOPY) -O binary $(ELF) $(VIRT_AMIGA); \
 	(cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT_AMIGA)) DASHOS_PANTALLA=1024x768 cargo build --release); \
-	rm -f target/amiga-ventana.ppm target/amiga-ventana.png; \
-	GUARDAR=$(abspath target/salida_virt_amiga.txt) CAPTURA=$(abspath target/amiga-ventana.ppm) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_amiga.txt 240; \
-	python3 ../tools/captura_maquina.py target/amiga-ventana.ppm target/salida_virt_amiga.txt target/amiga-ventana.png
+	(cd ../archivos/dashfs && cargo build --release --bin dashfs-ar) && (cd ../archivos/herramientas && cargo build --release); \
+	for c in sin rom falta; do python3 ../tools/disco_rom_amiga.py target/amiga-$$c.img $(DASHFS_AR) $$c; done; \
+	rm -f target/amiga-ventana.ppm target/amiga-ventana.png target/amiga-ventana-rom.ppm target/amiga-ventana-rom.png; \
+	GUARDAR=$(abspath target/salida_virt_amiga.txt) CAPTURA=$(abspath target/amiga-ventana.ppm) $(call VIRT_AMIGA_QEMU,sin) ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_amiga.txt 240; \
+	python3 ../tools/captura_maquina.py target/amiga-ventana.ppm target/salida_virt_amiga.txt target/amiga-ventana.png; \
+	GUARDAR=$(abspath target/salida_virt_amiga_rom.txt) CAPTURA=$(abspath target/amiga-ventana-rom.ppm) $(call VIRT_AMIGA_QEMU,rom) ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_amiga_rom.txt 240; \
+	python3 ../tools/captura_maquina.py target/amiga-ventana-rom.ppm target/salida_virt_amiga_rom.txt target/amiga-ventana-rom.png; \
+	GUARDAR=$(abspath target/salida_virt_amiga_falta.txt) $(call VIRT_AMIGA_QEMU,falta) ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_amiga_falta.txt 240
 
 PRUEBAS_VIRT := target/kernel8-pruebas-virt.img
 

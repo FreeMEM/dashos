@@ -1,0 +1,17 @@
+# M7 (docs/CHIPS_LOOP.md, `make arranque-virt-amiga`, la segunda vuelta): la ROM de la máquina elegida en Ajustes. El
+# disco (tools/disco_rom_amiga.py rom) lleva `ENVARC:Amiga/maquina` con `kickstart = Home:Amiga/ROM/ventana.rom`, la ROM
+# de prueba propia de la ventana (caja/pruebas_linux/ventana.s, rellena hasta 256 KB). La máquina la toma en lugar de la
+# de AROS de la imagen y pinta sus escenas: del cuadro 300 al 449 la C (azul), con la huella de FS-UAE de maquina.sh
+# (39dc328fb280689d), en los cuadros que mira (--huellas) y en lo que deja en la ventana al acabar, con las líneas
+# dobladas (no es entrelazada). Ni la espera del disco ni los pares de AROS: no son de esta ROM. Después,
+# tools/captura_maquina.py mira que la ventana de la captura tenga esa misma imagen.
+DashOS 0.0.1
+~[compositor] pantalla de UEFI de
+~[caja-maquina] maquina: ROM: la ROM elegida en Ajustes: Home:Amiga/ROM/ventana.rom (256 KB)
+~[caja-maquina] maquina: ROM: la espera del disco y la pantalla de FS-UAE son de la de AROS: no se miran
+~[caja-maquina] maquina: ventana: abierta, "Amiga", de 768x580 (la imagen, de 752x572, en x = 8), con la barra de DashOS
+~[compositor] ventana de caja-maquina en (
+~[caja-maquina] maquina: cuadro 350 visto, huella 39dc328fb280689d
+~[caja-maquina] maquina: cuadro 396 visto, huella 39dc328fb280689d
+~[caja-maquina] maquina: ventana: en pantalla, el cuadro 39dc328fb280689d con las líneas dobladas
+~[caja-maquina] maquina: ventana: abierta con el último cuadro hasta que se cierre
