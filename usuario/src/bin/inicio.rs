@@ -66,6 +66,10 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     // aunque alguien se hiciera con la caja. Provisional, como todo `FICHAS`: con `sesiones`, su cajón será
     // `Home:Datos/<paquete>` (S6b).
     ("caja-amiga", 1000, 1000, 0, "Estado/Servicios/caja-amiga"),
+    // M7 (`docs/CHIPS_LOOP.md`): la máquina entera de la caja Amiga, de Ana, sin derechos y encerrada en `C`, que es su
+    // `Home:` provisional (como el del centro, que es donde Ajustes elige la ROM): lee su ajuste
+    // (`ENVARC:Amiga/maquina`) y la ROM que dice. El disco, solo para leer (`RAICES_DE_MAS`): su `SYS:`, con lo de fábrica.
+    ("caja-maquina", 1000, 1000, 0, "C"),
     // kit-c: la prueba de las ventanas de Dash, de Ana, sin derechos y encerrada en su cajón: lee su catálogo de
     // `Locale/Catalogs` de ahí (LOCALE:, provisional hasta las asignaciones).
     ("dash-ventana", 1000, 1000, 0, "Estado/Servicios/dash-ventana"),
@@ -97,6 +101,8 @@ const RAICES_DE_MAS: &[(&str, u8, u8, &str)] = &[
     ("dock", 1, 4, ""),
     // Rama `fondos`: el fondo de escritorio, igual: los fondos del sistema (`SYS:Fondos`), solo para leer.
     ("fondo", 1, 4, ""),
+    // M7: la máquina entera, igual: `SYS:Prefs/Env-Archive` (lo de fábrica de `ENVARC:`), solo para leer.
+    ("caja-maquina", 1, 4, ""),
 ];
 /// Los servicios cuyas llaves reparte `sesiones` (U4): de ellos recibe una copia sin marca, para hacer copias marcadas
 /// con el número de cada programa al que se las da. Del resto (archivos), una con la suya, como cualquier cliente.

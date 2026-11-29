@@ -259,7 +259,8 @@ los programas; en x86 con RelevoJIT y, algunas, en ARM con Emu68 por qemu):
 | dopus | abre su escritorio (SYS, Caja, Linux), una barra de botones y un lister ("DOS error: device (or volume) is not mounted"); solo faltan bibliotecas de disco que no están instaladas | sin probar desde M6 |
 | lw (LightWave) | cae por la excepción 11 (instrucciones de la FPU: RelevoJIT no la tiene) | no cae, pero no abre ventana |
 | octamed | escribe en la página 0 y cae | igual |
-| multiview, modeler, musica, cia, red | sin ventana en el tiempo de la escena | - |
+| musica (HippoPlayer) | abre, carga mod.Elysium y suena por Paula con los chips de M6b (PR #32); los botones salen sin letras | sin probar |
+| multiview, modeler, cia, red | sin ventana en el tiempo de la escena | - |
 
 Lo que es del motor (la FPU de RelevoJIT) y de los chips en Linux (CIA, la salida de Denise a una ventana) va a quien
 los lleva (dashos-x86, dashos-2f).
@@ -568,6 +569,29 @@ Prueba nueva: `manejador.exe` en `prueba.sh` (con el compositor de mentira: un m
 el movimiento con su `is_Data` y se come el clic, que no llega a la ventana; sin oráculo: en FS-UAE no hay quien haga
 el clic) y `intuition/tests/entrada.rs`. Escenas de Directory Opus (que también pone un manejador), juegos y Hangar con
 clics: las mismas ventanas que antes.
+
+
+### 2026-11-29: las ventanas de una pantalla propia, sueltas (Tachyon como una ventana de Linux)
+
+Pedido del usuario, tras probar Tachyon en niri: la ventana de Tachyon quedaba dentro de la de su pantalla propia
+("TACHYON"), con el gris alrededor. Quiere que se ajuste a la ventana del anfitrión, que parezca una de Linux, y que
+redimensionarla vaya en los dos sentidos (su gadget de tamaño mueve la del anfitrión, y el mosaico de niri la ajusta).
+
+En la caja de Linux (`Compositor::pantallas_sueltas`), una pantalla propia ya no es una ventana del anfitrión: sus
+ventanas van sueltas, como las del Workbench (cada una, un `xdg_toplevel`). Eso trae lo que ya tenían esas: el
+`configure` del compositor con otro tamaño llega como `IDCMP_NEWSIZE` (con los límites de la ventana y de su pantalla),
+y el gadget de tamaño pide al compositor que la redimensione (`xdg_toplevel.resize`). Los menús van en la barra de la
+ventana, como siempre. La pantalla solo tiene ventana si el programa pinta en ella (lo que se pinta al abrirla no
+cuenta), y desde el principio si trae su propio mapa (`SA_BitMap`: juegos y demos). `CAJA_AMIGA_PANTALLAS=propias` lo
+deja como antes. En DashOS no cambia nada.
+
+Probado con el compositor de mentira, que ahora sabe mandar un tamaño (`tamano:AxL`): Tachyon abre solo su ventana
+(768x482) y se ajusta a 560x380 y a 790x536 (el alto, el de su pantalla). ProTracker pinta en su pantalla y la sigue
+teniendo. Prueba nueva: `pantallas_sueltas` en `intuition/tests/pantallas.rs`.
+
+GNOME: sin pantalla (`gnome-shell --headless`, en su propio bus) la caja se conecta, pero GNOME se queda colgado en
+cuanto un cliente pide el ratón y el teclado de un asiento sin aparatos (les pasa también a los suyos), y no da
+capturas a otros programas. Falta probarlo en una sesión de GNOME de verdad.
 
 ### 2026-11-29: Tachyon abre webs por https (AmiSSL)
 

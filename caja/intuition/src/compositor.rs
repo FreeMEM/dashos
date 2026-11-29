@@ -182,6 +182,12 @@ pub trait Compositor {
     fn pone_barra(&self) -> bool {
         false
     }
+    /// Si las pantallas propias van sin superficie y sus ventanas sueltas, como las del Workbench (la caja de Linux:
+    /// cada ventana Amiga, una ventana del anfitrión, que se ajusta y se redimensiona como las suyas). La pantalla solo
+    /// tendrá superficie si el programa pinta en ella (`presentar_pantallas`).
+    fn pantallas_sueltas(&self) -> bool {
+        false
+    }
 }
 
 /// Una ventana del compositor de prueba.
@@ -231,6 +237,8 @@ pub struct CompositorDePrueba {
     pub version_tema: u32,
     /// Si pone la barra de DashOS (`pone_barra`).
     pub barra: bool,
+    /// `pantallas_sueltas`.
+    pub sueltas: bool,
     siguiente: Superficie,
 }
 
@@ -249,6 +257,7 @@ impl CompositorDePrueba {
             originales: Vec::new(),
             version_tema: 0,
             barra: false,
+            sueltas: false,
             siguiente: 1,
         }
     }
@@ -408,5 +417,8 @@ impl Compositor for CompositorDePrueba {
     }
     fn pone_barra(&self) -> bool {
         self.barra
+    }
+    fn pantallas_sueltas(&self) -> bool {
+        self.sueltas
     }
 }
