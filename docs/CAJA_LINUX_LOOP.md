@@ -568,3 +568,18 @@ Prueba nueva: `manejador.exe` en `prueba.sh` (con el compositor de mentira: un m
 el movimiento con su `is_Data` y se come el clic, que no llega a la ventana; sin oráculo: en FS-UAE no hay quien haga
 el clic) y `intuition/tests/entrada.rs`. Escenas de Directory Opus (que también pone un manejador), juegos y Hangar con
 clics: las mismas ventanas que antes.
+
+### 2026-11-29: Tachyon abre webs por https (AmiSSL)
+
+Lo vio el usuario en niri: `https://tachyon.freemem.space` daba "timed out connecting". Eran tres cosas:
+- AmiSSL estaba instalado (`AmigaOS:AmiSSL`), pero la caja no ponía lo que pone su instalador en `S:User-Startup`:
+  ahora, como `MUI:`, `AmiSSL:` y `LIBS: AmigaOS:AmiSSL/Libs` si el AmigaOS del usuario los trae (`ramlib.rs`).
+- `amissl_v362.library` tiene 5461 funciones (OpenSSL: todas las que caben con LVO de 16 bits) y exec solo contaba
+  4096: `InitResident` la rechazaba (`TablaMala`) y amisslmaster probaba versiones viejas. Ahora, hasta 32768 / 6.
+- AmiSSL busca sus certificados en `AmiSSL:certs/` y la carpeta es `Certs`: la caja de Linux distinguía mayúsculas y
+  minúsculas. Ahora, como un disco del Amiga, lo que no está tal cual se busca componente a componente sin mirarlas
+  (`con_su_caja` en `linux/archivos.rs`; solo cuando no está tal cual).
+Con eso, en la caja de ARM la página carga entera (25 s bajo qemu). En la de x86 llega y luego Tachyon cae por la
+excepción 11 al pintarla (instrucciones de la FPU: RelevoJIT aún no la tiene; la lleva la sesión de x86).
+
+Pruebas nuevas: `make_library_con_5461_funciones` (exec) y un camino con otras mayúsculas en `prueba.sh`.

@@ -141,6 +141,29 @@ fn open_parcheado_pasa_por_el_parche() {
     let _ = t;
 }
 
+/// Las 5461 funciones de AmiSSL (OpenSSL): todas las que caben con LVO de 16 bits. Una más ya no.
+#[test]
+fn make_library_con_5461_funciones() {
+    let (mut e, _t) = caja_con_tarea();
+    for (n, bien) in [(5461u32, true), (5462, false)] {
+        let vectores = e.alloc_mem(4 * n + 4, memf::CLEAR).unwrap();
+        for i in 0..n {
+            e.mem.escribir32(vectores + 4 * i, 0x0010_0000 + 2 * i).unwrap();
+        }
+        e.mem.escribir32(vectores + 4 * n, 0xFFFF_FFFF).unwrap();
+        let mut r = Registros::default();
+        r.a[0] = vectores;
+        r.d[0] = 34;
+        assert_eq!(llamar(&mut e, "MakeLibrary", &mut r), Accion::Seguir);
+        let lib = r.d[0];
+        assert_eq!(lib != 0, bien, "{n} funciones");
+        if bien {
+            assert_eq!(e.mem.leer16(lib + library::LIB_NEGSIZE).unwrap() as u32, (6 * n + 3) & !3, "redondeado a 4");
+            assert_eq!(e.entrada(lib - 6 * n).unwrap(), caja_exec::Entrada::Salto(0x0010_0000 + 2 * (n - 1)));
+        }
+    }
+}
+
 #[test]
 fn make_library_con_vectores_absolutos_e_init_struct() {
     let (mut e, _t) = caja_con_tarea();

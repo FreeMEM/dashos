@@ -360,8 +360,10 @@ impl<M: Memoria> Exec<M> {
         Ok(6 * n)
     }
 
+    /// Cuántas funciones tiene una tabla de vectores (hasta el -1). Como mucho las que caben con LVO de 16 bits
+    /// (32768 / 6 = 5461: las tiene AmiSSL, que es OpenSSL).
     fn contar_vectores(&self, tabla: u32, cortos: bool) -> Result<u32, Fallo> {
-        for i in 0..4096 {
+        for i in 0..=32768 / 6 {
             let fin = if cortos {
                 self.l16(tabla.wrapping_add(2 * i))? == 0xFFFF
             } else {
