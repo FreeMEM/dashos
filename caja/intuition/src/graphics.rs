@@ -1352,7 +1352,7 @@ impl<C: Compositor> CajaGrafica<C> {
         let mut m = Medida { alto, base, izq: 0, der: 0, espacio: i.espacio, fu };
         if estilo & FSF_BOLD != 0 {
             let f = if i.fuente != 0 { i.fuente } else { self.gfx.topaz };
-            m.der += ex.l16(f + tf::TF_BOLDSMEAR)? as i16 as i32;
+            m.der += ex.l16(f.wrapping_add(tf::TF_BOLDSMEAR))? as i16 as i32;
         }
         if estilo & FSF_ITALIC != 0 {
             m.izq = (-(alto - base - 1)).div_euclid(2).min(0);
@@ -1452,7 +1452,7 @@ impl<C: Compositor> CajaGrafica<C> {
             return Ok(());
         }
         let capa = ex.l32(rp + rp_::LAYER)?;
-        if capa != 0 && ex.l32(capa + crate::estructuras::layer::BACKFILL)? == LAYERS_NOBACKFILL {
+        if capa != 0 && ex.l32(capa.wrapping_add(crate::estructuras::layer::BACKFILL))? == LAYERS_NOBACKFILL {
             return Ok(());
         }
         let cm = self.cm_de(i.bm);
@@ -1469,7 +1469,7 @@ impl<C: Compositor> CajaGrafica<C> {
     pub fn ask_soft_style<M: Memoria>(&mut self, ex: &mut Exec<M>, rp: u32) -> Result<u32, Fallo> {
         let i = self.leer_rp(ex, rp)?;
         let f = if i.fuente != 0 { i.fuente } else { self.gfx.topaz };
-        Ok(!(ex.l8(f + tf::TF_STYLE)? as u32))
+        Ok(!(ex.l8(f.wrapping_add(tf::TF_STYLE))? as u32))
     }
 
     /// `SetSoftStyle(rp, style, enable)`: pone en `rp_AlgoStyle` los bits de `style` que dice `enable` (y que el
@@ -1478,7 +1478,7 @@ impl<C: Compositor> CajaGrafica<C> {
     pub fn set_soft_style<M: Memoria>(&mut self, ex: &mut Exec<M>, rp: u32, estilo: u32, cuales: u32) -> Result<u32, Fallo> {
         let i = self.leer_rp(ex, rp)?;
         let f = if i.fuente != 0 { i.fuente } else { self.gfx.topaz };
-        let propio = ex.l8(f + tf::TF_STYLE)?;
+        let propio = ex.l8(f.wrapping_add(tf::TF_STYLE))?;
         let cuales = (cuales as u8) & !propio;
         let algo = (ex.l8(rp + rp_::ALGOSTYLE)? & !cuales) | (estilo as u8 & cuales);
         ex.e8(rp + rp_::ALGOSTYLE, algo)?;
