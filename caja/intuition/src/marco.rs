@@ -158,21 +158,8 @@ impl<C: Compositor> CajaGrafica<C> {
             }
             // El título, con la fuente de la pantalla, cortado antes del gadget de profundidad.
             let arriba = ((ba - fuente::ALTO as i32) / 2).max(1);
-            let mut x = x0;
-            for &c in &titulo {
-                if x + fuente::ANCHO as i32 > x1 {
-                    break;
-                }
-                let gl = glifos.get(if (32..=255).contains(&c) { c as usize } else { 256 }).copied().unwrap_or([0; 8]);
-                for (f, fila) in gl.iter().enumerate() {
-                    for b in 0..8 {
-                        if fila & (0x80 >> b) != 0 {
-                            l.poner(x + b, arriba + f as i32, tinta);
-                        }
-                    }
-                }
-                x += fuente::ANCHO as i32;
-            }
+            // Por `texto_n`: en una ventana nítida, el compositor lo escribe con la letra del anfitrión.
+            crate::gadtools::texto_n(l, glifos, x0, arriba, &titulo, tinta, x1, crate::nitido::Alinea::Izquierda, crate::nitido::Estilo::Normal);
         }
         if g.flags & wflg::SIZEGADGET != 0 {
             let r = Rect::nuevo(an - GADGET_TAMANO.0, al - GADGET_TAMANO.1, an - 1, al - 1);

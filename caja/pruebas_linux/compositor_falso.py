@@ -5,7 +5,8 @@ escritorio de quien las corre (ni su ratón ni su portapapeles).
     compositor_falso.py <socket> <png> [acción...]
 
 Escucha en `socket` (la caja lo usa con WAYLAND_DISPLAY=<socket>, un camino absoluto), da a un cliente lo mínimo que
-pide la caja (wl_compositor, wl_shm, xdg_wm_base, wl_seat con ratón y una wl_output de 800x600) y, cuando la primera
+pide la caja (wl_compositor, wl_shm, xdg_wm_base, wl_seat con ratón y una wl_output de 800x600, o la de
+$COMPOSITOR_FALSO_PANTALLA, como 2560x1440) y, cuando la primera
 ventana tiene su imagen, la guarda en `png` y hace las acciones, en orden:
 
     mover:X,Y        el ratón a (X, Y) en la ventana (píxeles de su búfer)
@@ -108,7 +109,8 @@ def peticion(c, obj, orden, b, fds):
         elif nombre == "wl_shm":
             evento(c, nid, 0, struct.pack("<I", 1))         # format XRGB8888
         elif nombre == "wl_output":
-            evento(c, nid, 1, struct.pack("<Iiii", 3, 800, 600, 60000))   # mode: actual y preferido
+            an, al = (int(v) for v in os.environ.get("COMPOSITOR_FALSO_PANTALLA", "800x600").split("x"))
+            evento(c, nid, 1, struct.pack("<Iiii", 3, an, al, 60000))   # mode: actual y preferido
             evento(c, nid, 2)                                              # done
     elif tipo == "wl_compositor" and orden == 0:
         objetos[struct.unpack_from("<I", b)[0]] = "wl_surface"

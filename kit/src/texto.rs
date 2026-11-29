@@ -74,6 +74,20 @@ impl Fuente {
         Self::de(MONO)
     }
 
+    /// Otra fuente TrueType u OpenType, de sus bytes (la de un sistema anfitrión: la caja Amiga en Linux). `None` si no
+    /// se entiende.
+    pub fn de_bytes(bytes: &'static [u8]) -> Option<Self> {
+        Some(Self { cara: Face::parse(bytes, 0).ok()?, glifos: BTreeMap::new() })
+    }
+
+    /// La altura de las mayúsculas y lo que baja por debajo de la línea base a `tam` píxeles, de la fuente (sin la
+    /// altura de las mayúsculas en su tabla, el 70 % de lo que sube).
+    pub fn alturas(&self, tam: u32) -> (i32, i32) {
+        let e = self.escala(tam);
+        let mayus = self.cara.capital_height().map_or(self.cara.ascender() as f32 * 0.7, |h| h as f32);
+        ((mayus * e + 0.5) as i32, (-(self.cara.descender() as f32) * e * 0.85 + 0.5) as i32)
+    }
+
     /// Lo que avanza la pluma con `c` a `tam` píxeles (en una de ancho fijo, el ancho de cualquier letra).
     pub fn avance(&mut self, c: char, tam: u32) -> f32 {
         self.glifo(c, tam).avance

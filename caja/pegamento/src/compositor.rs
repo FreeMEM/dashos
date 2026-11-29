@@ -113,8 +113,16 @@ struct LetrasKit {
 }
 
 impl LetrasKit {
+    #[cfg(feature = "dashos")]
     fn nuevas() -> LetrasKit {
         LetrasKit { normal: kit::texto::Fuente::regular(), grueso: kit::texto::Fuente::medium(), mono: kit::texto::Fuente::mono() }
+    }
+    /// En la caja de Linux, las del anfitrión (`linux/letras.rs`).
+    #[cfg(not(feature = "dashos"))]
+    fn nuevas() -> LetrasKit {
+        let (normal, grueso, mono, dicho) = crate::letras::del_anfitrion();
+        crate::di(&dicho);
+        LetrasKit { normal, grueso, mono }
     }
     fn de(&mut self, e: Estilo) -> &mut kit::texto::Fuente {
         match e {
@@ -129,16 +137,17 @@ impl Letras for LetrasKit {
     fn ancho(&mut self, e: Estilo, texto: &str, tam: u32) -> i32 {
         self.de(e).medir(texto, tam).ancho
     }
-    fn alturas(&mut self, _e: Estilo, tam: u32) -> (i32, i32) {
-        // Roboto: mayúsculas de 1456/2048 del cuerpo y lo que baja la g, unos 430/2048.
-        (((tam * 1456 + 1024) / 2048) as i32, ((tam * 430 + 1024) / 2048) as i32)
+    fn alturas(&mut self, e: Estilo, tam: u32) -> (i32, i32) {
+        // De la fuente (con Roboto: mayúsculas de 1456/2048 del cuerpo y lo que baja la g, unos 430/2048).
+        self.de(e).alturas(tam)
     }
     fn escribir(&mut self, e: Estilo, px: &mut [u32], ancho: i32, alto: i32, x: i32, base: i32, texto: &str, tam: u32, color: u32) {
         if ancho <= 0 || alto <= 0 || px.len() < ancho as usize * alto as usize {
             return;
         }
         let mut l = kit::lienzo::Lienzo::new(px, ancho, alto, ancho as usize);
-        self.de(e).dibujar(&mut l, x, base, texto, tam, color);
+        // Opaca: las plumas de una paleta del Amiga llegan con el alfa a 0, y la letra del kit mezcla según él.
+        self.de(e).dibujar(&mut l, x, base, texto, tam, color | 0xFF00_0000);
     }
     fn tiene(&mut self, e: Estilo, c: char) -> bool {
         self.de(e).tiene(c)
@@ -1119,5 +1128,10 @@ impl Compositor for CompositorWayland {
     }
     fn pone_barra(&self) -> bool {
         self.deco_mgr != 0
+    }
+    /// En la caja de Linux, los textos con la letra del anfitrión al ampliar (salvo `CAJA_AMIGA_LETRA=topaz`).
+    #[cfg(not(feature = "dashos"))]
+    fn letra_nitida(&self, _programa: &str) -> bool {
+        crate::letras::nitida()
     }
 }

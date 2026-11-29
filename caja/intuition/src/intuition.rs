@@ -618,9 +618,10 @@ impl<C: Compositor> CajaGrafica<C> {
             }
             None => self.color(cm, 0) | 0xFF00_0000,
         };
-        // "Como DashOS": los textos de nuestras bibliotecas, con la letra de DashOS al ampliar (`nitido.rs`).
+        // "Como DashOS", o la caja de Linux: los textos, con la letra del sistema al ampliar (`nitido.rs`).
+        let nitido = aspecto.is_some() || self.comp.letra_nitida(&programa);
         if let Some(l) = self.gfx.lienzos.get_mut(&bm) {
-            l.nitido = aspecto.is_some();
+            l.nitido = nitido;
             // Entera al compositor la primera vez (sin bordes de intuition, nadie más la daña toda).
             let r = l.rect();
             l.danar(r);

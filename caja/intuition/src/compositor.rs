@@ -171,6 +171,11 @@ pub trait Compositor {
     fn version_tema(&self) -> u32 {
         0
     }
+    /// Si los textos de las ventanas de `programa` se ven con la letra del sistema al ampliarlas (`nitido.rs`), aunque
+    /// no vaya "como DashOS" (la caja de Linux, con la letra del anfitrión).
+    fn letra_nitida(&self, _programa: &str) -> bool {
+        false
+    }
     /// Si el compositor puede poner su barra (título, cerrar, maximizar, esquinas y sombra) a una ventana que la pide
     /// (`NuevaVentana::barra_dashos`). Con ella, cerrar llega como `Evento::Cerrar` y cambiar el tamaño desde su borde,
     /// como `Evento::Tamano`.
