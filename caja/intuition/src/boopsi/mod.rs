@@ -1106,7 +1106,7 @@ fn draw_image_state<P: Puente>(p: &mut P, rp: u32, im: u32, x: i32, y: i32, esta
     if im == 0 {
         return Ok(0);
     }
-    let hondo = { let (ex, _) = p.partes(); ex.l16(im + crate::itexto::image::DEPTH)? as i16 };
+    let hondo = { let (ex, _) = p.partes(); ex.l16(im.wrapping_add(crate::itexto::image::DEPTH))? as i16 };
     if hondo != CUSTOMIMAGEDEPTH {
         let (ex, gr) = p.partes();
         gr.draw_image(ex, rp, im, x, y)?;

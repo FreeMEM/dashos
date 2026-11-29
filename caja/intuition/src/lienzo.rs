@@ -81,6 +81,9 @@ pub struct Lienzo {
     /// "como DashOS".
     pub nitido: bool,
     textos: Vec<TextoNitido>,
+    /// Donde se dejó la letra nítida porque se editaba (`apuntar_texto`): lo que se escriba ahí va en topaz hasta que
+    /// el programa vuelva a escribir la zona entera de una vez.
+    zonas_topaz: Vec<Rect>,
     /// Lo presentado, en ARGB (`ancho` x `alto`; vacío hasta la primera vez).
     presentado: Vec<u32>,
     /// En los de 8 bits (`Formato::Lut8`): los 256 colores de su paleta (la de su pantalla), para pintar colores
@@ -102,6 +105,7 @@ impl Lienzo {
             dano: None,
             nitido: false,
             textos: Vec::new(),
+            zonas_topaz: Vec::new(),
             presentado: Vec::new(),
             lut: Vec::new(),
             cerca: None,
@@ -241,6 +245,7 @@ impl Lienzo {
         // Los textos que ya no caben, fuera (los demás dejan de valer solos si el programa pinta encima).
         let r = Rect::de_tamano(ancho, alto);
         self.textos.retain(|t| t.r.interseccion(&r) == t.r);
+        self.zonas_topaz.retain(|z| z.interseccion(&r) == *z);
         self.presentado = Vec::new();
         self.dano = None;
         self.danar(Rect::de_tamano(ancho, alto));
@@ -253,6 +258,7 @@ impl Lienzo {
     /// Olvida los textos nítidos (al cambiar de tema).
     pub fn olvidar_textos(&mut self) {
         self.textos.clear();
+        self.zonas_topaz.clear();
     }
     /// Apunta una zona como cambiada (para mandarla entera al compositor).
     pub fn danar(&mut self, r: Rect) {
@@ -390,6 +396,7 @@ impl<M: Memoria> Vista<'_, M> {
         let c = self.copiar(t.r);
         c.len() == t.despues.len() && c.iter().zip(&t.despues).all(|(a, b)| a | 0xFF00_0000 == b | 0xFF00_0000)
     }
+
 }
 
 impl<M: Memoria> Pinta for Vista<'_, M> {
@@ -468,6 +475,35 @@ impl<M: Memoria> Pinta for Vista<'_, M> {
             || r.interseccion(&self.l.rect()) != r
             || antes.len() != r.ancho() as usize * r.alto() as usize
         {
+            return;
+        }
+        // Escrita de una vez una zona que se editaba (entera, o su línea desde el principio: el programa vuelve a
+        // escribir el campo al soltarlo): vuelve la letra nítida. Lo que cae en otra que se edita, en topaz.
+        self.l.zonas_topaz.retain(|z| z.interseccion(&r) != *z && !(z.y0 == r.y0 && z.y1 == r.y1 && r.x0 <= z.x0));
+        if self.l.zonas_topaz.iter().any(|z| !z.interseccion(&r).vacio()) {
+            self.l.textos.retain(|t| t.r != r);
+            return;
+        }
+        // Un texto que pisa en parte a otro de la misma línea (la misma altura: un campo que se edita, donde el programa
+        // vuelve a escribir desde el cursor, y la letra del cursor aparte): las letras nítidas no casarían con las de
+        // topaz (ni el cursor), así que van en topaz, y el de antes se repinta entero (si no, en la ventana del
+        // anfitrión se quedaría su letra nítida). Las filas de una lista que se desplaza no son la misma línea.
+        let pisados: Vec<Rect> = self
+            .l
+            .textos
+            .iter()
+            .filter(|t| t.r != r && t.r.y0 == r.y0 && t.r.y1 == r.y1 && !t.r.interseccion(&r).vacio())
+            .map(|t| t.r)
+            .collect();
+        if !pisados.is_empty() {
+            self.l.textos.retain(|t| t.r != r && !pisados.contains(&t.r));
+            for p in pisados {
+                self.l.danar(p);
+                if self.l.zonas_topaz.len() >= MAX_TEXTOS {
+                    self.l.zonas_topaz.remove(0);
+                }
+                self.l.zonas_topaz.push(p);
+            }
             return;
         }
         let despues = self.copiar(r);

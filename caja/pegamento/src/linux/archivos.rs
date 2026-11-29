@@ -12,6 +12,10 @@
 //! ejecuta), y los ficheros de AmigaOS copiados a Linux suelen venir sin ella (`Which`, el Shell, que no ejecuta lo que
 //! no tiene la "e"). `SetProtection` cambia lo demás y deja la "x" de Linux como estaba.
 //!
+//! Los nombres, como en un disco del Amiga, sin distinguir mayúsculas de minúsculas: lo que no está tal cual se busca
+//! componente a componente con otras (`con_su_caja`; AmiSSL busca `AmiSSL:certs/` y la carpeta es `Certs`). Solo si
+//! no está tal cual: lo de siempre no cuesta nada más.
+//!
 //! No es una jaula: un enlace simbólico lleva adonde apunte, como en cualquier programa de Linux del usuario.
 
 use alloc::string::String;
@@ -104,6 +108,60 @@ fn texto_de(leido: Result<usize, isize>, buf: &[u8]) -> String {
         Ok(n) => String::from(core::str::from_utf8(&buf[..n.min(buf.len())]).unwrap_or("")),
         Err(_) => String::new(),
     }
+}
+
+/// El nombre de lo que hay en el cajón `fd` que es `nombre` sin mirar mayúsculas ni minúsculas (el primero que se
+/// encuentre), o `None`.
+fn parecido(fd: i32, nombre: &str) -> Option<String> {
+    sys::lseek0(fd).ok()?;
+    let buscado = nombre.to_lowercase();
+    let mut buf = [0u8; 4096];
+    loop {
+        let n = sys::getdents64(fd, &mut buf).ok()?;
+        if n == 0 {
+            return None;
+        }
+        let mut i = 0;
+        while i + 19 <= n {
+            let largo = u16::from_ne_bytes([buf[i + 16], buf[i + 17]]) as usize;
+            if largo == 0 || i + largo > n {
+                break;
+            }
+            let crudo = &buf[i + 19..i + largo];
+            let crudo = &crudo[..crudo.iter().position(|&b| b == 0).unwrap_or(crudo.len())];
+            i += largo;
+            if let Ok(s) = core::str::from_utf8(crudo)
+                && s != "."
+                && s != ".."
+                && s.to_lowercase() == buscado
+            {
+                return Some(String::from(s));
+            }
+        }
+    }
+}
+
+/// `c` (relativo a `dir`) con las mayúsculas y minúsculas que tiene en el disco: cada componente que no está tal cual,
+/// con el que es igual sin mirarlas. `None` si alguno no está de ninguna forma (o el camino trae `.`, `..` o partes
+/// vacías: eso no lo arregla).
+fn con_su_caja(dir: i32, c: &str) -> Option<String> {
+    let mut hecho = String::new();
+    for parte in c.split('/') {
+        if parte.is_empty() || parte == "." || parte == ".." {
+            return None;
+        }
+        let tal_cual = if hecho.is_empty() { String::from(parte) } else { alloc::format!("{}/{}", hecho, parte) };
+        if sys::statx(dir, &camino(&tal_cual).ok()?, true).is_ok() {
+            hecho = tal_cual;
+            continue;
+        }
+        let fd = if hecho.is_empty() { sys::dup(dir).ok()? } else { sys::openat(dir, &camino(&hecho).ok()?, sys::O_RDONLY | sys::O_DIRECTORY, 0).ok()? };
+        let encontrado = parecido(fd, parte);
+        sys::close(fd);
+        let encontrado = encontrado?;
+        hecho = if hecho.is_empty() { encontrado } else { alloc::format!("{}/{}", hecho, encontrado) };
+    }
+    Some(hecho)
 }
 
 /// `/proc/self/fd/<dir>/<nombre>`: un camino para lo que hay en un cajón abierto, para leer sus atributos.
@@ -200,7 +258,14 @@ impl SistemaArchivos for FsLinux {
     fn buscar(&mut self, asa: Asa, camino_: &str) -> Result<(Asa, Datos), ErrorFs> {
         let dir = self.fd(asa)?;
         let c = camino(camino_)?;
-        let fd = Self::abrir_camino(dir, &c, camino_.is_empty()).map_err(error)?;
+        let fd = match Self::abrir_camino(dir, &c, camino_.is_empty()) {
+            // Con otras mayúsculas o minúsculas, como en el Amiga.
+            Err(sys::ENOENT) => match con_su_caja(dir, camino_) {
+                Some(otro) => Self::abrir_camino(dir, &camino(&otro)?, false).map_err(error)?,
+                None => return Err(error(sys::ENOENT)),
+            },
+            r => r.map_err(error)?,
+        };
         let d = match sys::statx(fd, &camino("")?, false) {
             Ok(e) => con_bits(datos_de(&e), fd),
             Err(e) => {
@@ -213,7 +278,16 @@ impl SistemaArchivos for FsLinux {
 
     fn mirar(&mut self, asa: Asa, camino_: &str) -> Result<Datos, ErrorFs> {
         let dir = self.fd(asa)?;
-        let d = sys::statx(dir, &camino(camino_)?, false).map(|e| datos_de(&e)).map_err(error)?;
+        let (d, camino_) = match sys::statx(dir, &camino(camino_)?, false) {
+            Ok(e) => (datos_de(&e), String::from(camino_)),
+            // Con otras mayúsculas o minúsculas, como en el Amiga.
+            Err(sys::ENOENT) => {
+                let otro = con_su_caja(dir, camino_).ok_or(error(sys::ENOENT))?;
+                (sys::statx(dir, &camino(&otro)?, false).map(|e| datos_de(&e)).map_err(error)?, otro)
+            }
+            Err(e) => return Err(error(e)),
+        };
+        let camino_ = camino_.as_str();
         let mut b = [0u8; 8];
         let guardado = match camino_en(dir, camino_) {
             Some(c) => bits_de(sys::leer_atributo_de(&c, ATRIBUTO_BITS, &mut b), &b),

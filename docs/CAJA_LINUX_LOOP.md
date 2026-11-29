@@ -592,3 +592,42 @@ teniendo. Prueba nueva: `pantallas_sueltas` en `intuition/tests/pantallas.rs`.
 GNOME: sin pantalla (`gnome-shell --headless`, en su propio bus) la caja se conecta, pero GNOME se queda colgado en
 cuanto un cliente pide el ratón y el teclado de un asiento sin aparatos (les pasa también a los suyos), y no da
 capturas a otros programas. Falta probarlo en una sesión de GNOME de verdad.
+
+### 2026-11-29: Tachyon abre webs por https (AmiSSL)
+
+Lo vio el usuario en niri: `https://tachyon.freemem.space` daba "timed out connecting". Eran tres cosas:
+- AmiSSL estaba instalado (`AmigaOS:AmiSSL`), pero la caja no ponía lo que pone su instalador en `S:User-Startup`:
+  ahora, como `MUI:`, `AmiSSL:` y `LIBS: AmigaOS:AmiSSL/Libs` si el AmigaOS del usuario los trae (`ramlib.rs`).
+- `amissl_v362.library` tiene 5461 funciones (OpenSSL: todas las que caben con LVO de 16 bits) y exec solo contaba
+  4096: `InitResident` la rechazaba (`TablaMala`) y amisslmaster probaba versiones viejas. Ahora, hasta 32768 / 6.
+- AmiSSL busca sus certificados en `AmiSSL:certs/` y la carpeta es `Certs`: la caja de Linux distinguía mayúsculas y
+  minúsculas. Ahora, como un disco del Amiga, lo que no está tal cual se busca componente a componente sin mirarlas
+  (`con_su_caja` en `linux/archivos.rs`; solo cuando no está tal cual).
+Con eso, en la caja de ARM la página carga entera (25 s bajo qemu). En la de x86 llega y luego Tachyon cae por la
+excepción 11 al pintarla (instrucciones de la FPU: RelevoJIT aún no la tiene; la lleva la sesión de x86).
+
+Pruebas nuevas: `make_library_con_5461_funciones` (exec) y un camino con otras mayúsculas en `prueba.sh`.
+
+### 2026-11-29: la letra nítida al editar un campo
+
+Lo vio el usuario en niri: al escribir en medio de la URL de Tachyon, el campo mezclaba la letra del anfitrión con la
+topaz ampliada y dejaba restos de lo de antes. MUI vuelve a escribir el campo desde el cursor, y la letra del cursor
+aparte:
+- Un texto nítido que dejaba de valer porque el programa pintaba encima de una parte solo se repintaba en esa parte:
+  en la ventana se quedaba la letra nítida en el resto. Ahora el daño crece con todos los textos que toca, valgan o no
+  (`dano_con_textos`), y se repintan enteros.
+- Un texto que pisa en parte a otro de la misma línea es una edición: los dos van en topaz (la letra nítida no casa
+  con las posiciones de topaz ni con el cursor) y la zona se queda en topaz hasta que el programa la vuelve a escribir
+  entera, o su línea desde el principio (`zonas_topaz` en el lienzo). Las filas de una lista que se desplaza no son la
+  misma línea: siguen nítidas.
+Mientras se edita, el campo se ve entero en topaz, sin mezclas; cuando el programa lo vuelve a escribir entero, otra vez
+con la letra del anfitrión. El compositor de mentira sabe escribir (`teclas:TEXTO`).
+
+Prueba nueva: `dano_crece_con_los_que_ya_no_valen` (nitido.rs). Probado con Tachyon a 2560x1440 (clic en medio de la
+URL, letras, borrar, Intro) y Hangar a 2x (la lista, nítida).
+
+Y `LockLayerRom`, `UnlockLayerRom` y `AttemptLockLayerRom` de graphics (lo vio el usuario: ProTracker 4.1 salía gris
+en niri, con "falta: AttemptLockLayerRom"; la tarea que pinta su pantalla RTG no conseguía el cerrojo). Como los de
+layers.library, no esperan, y el intento siempre lo consigue: lo dice el oráculo (`pruebas68k/capa2.c`). Sin comprobar
+aún en niri que ProTracker ya no sale gris.
+

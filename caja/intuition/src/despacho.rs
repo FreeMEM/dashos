@@ -33,7 +33,8 @@ filas!(G;
     SETMAXPEN = "SetMaxPen", ALLOCBITMAP = "AllocBitMap", FREEBITMAP = "FreeBitMap", GETBITMAPATTR = "GetBitMapAttr",
     RELEASEPEN = "ReleasePen", OBTAINPEN = "ObtainPen", OBTAINBESTPENA = "ObtainBestPenA", FINDCOLOR = "FindColor",
     WRITECHUNKYPIXELS = "WriteChunkyPixels", VBEAMPOS = "VBeamPos", GETVPMODEID = "GetVPModeID",
-    TEXTEXTENT = "TextExtent", TEXTFIT = "TextFit", ERASERECT = "EraseRect", LOADVIEW = "LoadView",
+    TEXTEXTENT = "TextExtent", TEXTFIT = "TextFit", LOCKLAYERROM = "LockLayerRom", UNLOCKLAYERROM = "UnlockLayerRom",
+    ATTEMPTLOCKLAYERROM = "AttemptLockLayerRom", ERASERECT = "EraseRect", LOADVIEW = "LoadView",
     SETRPATTRSA = "SetRPAttrsA", GETDISPLAYINFODATA = "GetDisplayInfoData",
     WEIGHTAMATCH = "WeighTAMatch", NEWREGION = "NewRegion", DISPOSEREGION = "DisposeRegion",
     CLEARREGION = "ClearRegion", ORRECTREGION = "OrRectRegion", ANDRECTREGION = "AndRectRegion",
@@ -239,6 +240,12 @@ impl<C: Compositor> CajaGrafica<C> {
                 self.erase_rect(ex, a[1], crate::lienzo::Rect::nuevo(w(0), w(1), w(2), w(3)))?;
                 0
             }
+            // LockLayerRom(layer)(a5), UnlockLayerRom(layer)(a5), AttemptLockLayerRom(layer)(a5): como los cerrojos de
+            // layers.library (`capas.rs`), no esperan (en la caja hay una sola tarea 68k a la vez); el intento siempre
+            // consigue el cerrojo (TRUE). Lo dice el oráculo (`pruebas68k/capa2.c`): libre o ya de la misma tarea, TRUE.
+            // ProTracker 4.1 no pintaba su pantalla RTG sin él.
+            LOCKLAYERROM | UNLOCKLAYERROM => 0,
+            ATTEMPTLOCKLAYERROM => (a[5] != 0) as u32,
             // LoadView(view)(a1)
             LOADVIEW => {
                 self.load_view(ex, a[1])?;

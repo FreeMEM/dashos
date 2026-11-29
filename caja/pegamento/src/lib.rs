@@ -2145,8 +2145,8 @@ fn cadena_entrada(a7: u32) -> bool {
     // Los manejadores: (prioridad, is_Data, is_Code), de la más alta a la más baja.
     let mut hs: Vec<(i8, u32, u32)> = Vec::new();
     for &(h, _) in &c.disp.manejadores {
-        let pri = c.ex.mem.leer8(h + 9).unwrap_or(0) as i8;
-        let (dato, codigo) = (c.ex.mem.leer32(h + 14).unwrap_or(0), c.ex.mem.leer32(h + 18).unwrap_or(0));
+        let pri = c.ex.mem.leer8(h.wrapping_add(9)).unwrap_or(0) as i8;
+        let (dato, codigo) = (c.ex.mem.leer32(h.wrapping_add(14)).unwrap_or(0), c.ex.mem.leer32(h.wrapping_add(18)).unwrap_or(0));
         if codigo != 0 {
             hs.push((pri, dato, codigo));
         }

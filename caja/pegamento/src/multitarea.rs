@@ -186,7 +186,8 @@ pub(crate) fn siguiente(r: &mut Registros, anfitriona: Option<(u32, u32)>) -> Si
                 let _ = c.ex.despertar(t);
             }
         }
-        if c.gr.boopsi_pendiente()
+        // (Y la cadena de entrada de input.device, que `atender_boopsi` atiende antes.)
+        if (c.gr.boopsi_pendiente() || c.gr.entrada_pendiente())
             && let Some((h, a7)) = anfitriona
             && c.ex.tareas().contains(&h)
         {

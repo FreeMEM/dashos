@@ -36,6 +36,9 @@ prueba() {   # cómo lanzar la caja
     s=$(cd / && CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/tipo.exe" "$t/con espacio/año.txt" 2>&1); r=$?
     comprueba "tipo.exe: una ruta absoluta de Linux pasa a Linux:, con comillas" 0 "$s" $r "args: [\"Linux:${t#/}/con espacio/año.txt\"]"
     comprueba "tipo.exe: el texto UTF-8 del fichero sale tal cual" 0 "$s" $r "texto con ñ"
+    # Los nombres, sin distinguir mayúsculas de minúsculas, como en un disco del Amiga.
+    s=$(cd "$t" && CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/tipo.exe" "Linux:${t#/}/CON ESPACIO/AÑO.TXT" 2>&1); r=$?
+    comprueba "tipo.exe: otras mayúsculas en el camino, el mismo fichero" 0 "$s" $r "texto con ñ"
     s=$(cd "$t" && CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/tipo.exe" /no/existe 2>&1); r=$?
     comprueba "tipo.exe: lo que no existe en Linux queda como está" 10 "$s" $r "object not found"
     # Pruebas del oráculo: la salida de FS-UAE con el Kickstart (tools/emu_run.py de Dash), guardada en *.esperado.
@@ -51,7 +54,7 @@ prueba() {   # cómo lanzar la caja
             fallos=$((fallos + 1)); fi
     done
     # Las del oráculo que abren ventanas, con el compositor de Wayland de mentira (sin tocar el escritorio).
-    for p in gfx2 intui2; do
+    for p in gfx2 intui2 capa2; do
         (cd "$t" && exec timeout 60 python3 "$AQUI/compositor_falso.py" wl.sock "$p.png" esperar:50 > "comp-$p.txt" 2>&1) &
         cp=$!
         sleep 0.5
