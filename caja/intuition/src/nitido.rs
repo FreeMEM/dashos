@@ -335,12 +335,22 @@ fn subrayar(l: &mut dyn Letras, estilo: Estilo, p: &Plan, ry: Raya, f: u32, px: 
     }
 }
 
-/// El daño `dano` (1x) agrandado con los huecos de los textos que valen y lo tocan: esos se escriben enteros.
-pub fn dano_con_textos(dano: Rect, textos: &[TextoNitido], pix: &[u32], ancho: u32, alto: u32) -> Rect {
+/// El daño `dano` (1x) agrandado con los huecos de los textos que lo tocan: esos se repintan enteros (y se escriben con
+/// la letra nueva los que valen).
+pub fn dano_con_textos(dano: Rect, textos: &[TextoNitido], _pix: &[u32], _ancho: u32, _alto: u32) -> Rect {
+    // Todos los que tocan lo dañado, valgan o no: uno que deja de valer porque el programa pinta encima en parte se
+    // repinta entero (si no, en la ventana del anfitrión se quedaría su letra nítida en lo que no se tocó). Hasta que
+    // no crezca más (uno puede llevar a tocar otro).
     let mut d = dano;
-    for t in textos {
-        if !t.r.interseccion(&d).vacio() && t.vale(pix, ancho, alto) {
-            d = d.union(&t.r);
+    for _ in 0..8 {
+        let antes = d;
+        for t in textos {
+            if !t.r.interseccion(&d).vacio() {
+                d = d.union(&t.r);
+            }
+        }
+        if d == antes {
+            break;
         }
     }
     d
@@ -626,5 +636,21 @@ mod pruebas {
         let t = texto(Rect::nuevo(2, 1, 9, 8), b"Ab", &pix, an);
         assert_eq!(dano_con_textos(Rect::nuevo(5, 5, 5, 5), core::slice::from_ref(&t), &pix, an, al), Rect::nuevo(2, 1, 9, 8));
         assert_eq!(dano_con_textos(Rect::nuevo(15, 5, 16, 5), core::slice::from_ref(&t), &pix, an, al), Rect::nuevo(15, 5, 16, 5));
+    }
+
+    /// Un texto que ya no vale (el programa pintó encima de una parte) también hace crecer el daño a su hueco entero:
+    /// si no, en la ventana se quedaría la letra nítida en lo que no se tocó.
+    #[test]
+    fn dano_crece_con_los_que_ya_no_valen() {
+        let (an, al) = (20u32, 10u32);
+        let mut pix = vec![0xff80_8080u32; (an * al) as usize];
+        let t = texto(Rect::nuevo(2, 1, 9, 8), b"Ab", &pix, an);
+        // Dos colores distintos encima: no es nada que se sepa repetir.
+        for x in 3..9 {
+            pix[(5 * an + x) as usize] = 0xff00_0000;
+            pix[(6 * an + x) as usize] = 0xffff_0000;
+        }
+        assert!(!t.vale(&pix, an, al));
+        assert_eq!(dano_con_textos(Rect::nuevo(5, 5, 5, 5), core::slice::from_ref(&t), &pix, an, al), Rect::nuevo(2, 1, 9, 8));
     }
 }

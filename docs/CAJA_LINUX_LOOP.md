@@ -583,3 +583,21 @@ Con eso, en la caja de ARM la página carga entera (25 s bajo qemu). En la de x8
 excepción 11 al pintarla (instrucciones de la FPU: RelevoJIT aún no la tiene; la lleva la sesión de x86).
 
 Pruebas nuevas: `make_library_con_5461_funciones` (exec) y un camino con otras mayúsculas en `prueba.sh`.
+
+### 2026-11-29: la letra nítida al editar un campo
+
+Lo vio el usuario en niri: al escribir en medio de la URL de Tachyon, el campo mezclaba la letra del anfitrión con la
+topaz ampliada y dejaba restos de lo de antes. MUI vuelve a escribir el campo desde el cursor, y la letra del cursor
+aparte:
+- Un texto nítido que dejaba de valer porque el programa pintaba encima de una parte solo se repintaba en esa parte:
+  en la ventana se quedaba la letra nítida en el resto. Ahora el daño crece con todos los textos que toca, valgan o no
+  (`dano_con_textos`), y se repintan enteros.
+- Un texto que pisa en parte a otro de la misma línea es una edición: los dos van en topaz (la letra nítida no casa
+  con las posiciones de topaz ni con el cursor) y la zona se queda en topaz hasta que el programa la vuelve a escribir
+  entera, o su línea desde el principio (`zonas_topaz` en el lienzo). Las filas de una lista que se desplaza no son la
+  misma línea: siguen nítidas.
+Mientras se edita, el campo se ve entero en topaz, sin mezclas; cuando el programa lo vuelve a escribir entero, otra vez
+con la letra del anfitrión. El compositor de mentira sabe escribir (`teclas:TEXTO`).
+
+Prueba nueva: `dano_crece_con_los_que_ya_no_valen` (nitido.rs). Probado con Tachyon a 2560x1440 (clic en medio de la
+URL, letras, borrar, Intro) y Hangar a 2x (la lista, nítida).
