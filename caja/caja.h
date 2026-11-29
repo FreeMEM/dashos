@@ -79,12 +79,13 @@ static inline uint32_t lee32(uintptr_t a) { return CAJA_BE32(*(volatile uint32_t
 #endif
 
 /* M6 (docs/CHIPS_LOOP.md): lo que nunca es RAM del 68k, aunque la memoria crezca por encima (caja_ampliar_ram lo
-   salta): las páginas de los CIA ($BF0000) y de los registros de los chips ($DF0000), y el pie de la ROM
-   ($F80000-$FFFFFF). El motor las da a los chips (pegamento/src/chips.rs). Lo mismo en pegamento/src/memoria.rs
-   (HUECOS). */
-#define CAJA_HUECOS 3
+   salta): las páginas de los CIA ($BF0000) y de los registros de los chips ($DF0000), el pie de la ROM
+   ($F80000-$FFFFFF) y (M6b) la del reloj ($DC0000). El motor las da a los chips (pegamento/src/chips.rs). Lo mismo en
+   pegamento/src/memoria.rs (HUECOS). */
+#define CAJA_HUECOS 4
 static const uint32_t caja_huecos[CAJA_HUECOS][2] = {
-    { 0x00BF0000u, 0x00C00000u }, { 0x00DF0000u, 0x00E00000u }, { 0x00F80000u, 0x01000000u } };
+    { 0x00BF0000u, 0x00C00000u }, { 0x00DF0000u, 0x00E00000u }, { 0x00F80000u, 0x01000000u },
+    { 0x00DC0000u, 0x00DD0000u } };
 
 /* ¿Toca [a, a + n) alguno de esos huecos? */
 static inline int en_hueco68k(uint64_t a, uint64_t n)
