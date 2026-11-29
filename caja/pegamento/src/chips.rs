@@ -32,6 +32,12 @@
 //! M6b: **el reloj** (`$DC0000`-`$DCFFFF`): HippoPlayer lee ahí para la semilla de su orden al azar, y sin nada caía
 //! (error de bus). Se contesta como un Amiga sin reloj ([`reloj`]), con los chips encendidos o no; lo escrito se pierde.
 //!
+//! M6c: **los botones del ratón**, para los programas que los leen del hardware (ProTracker 4.1): en cada lectura del
+//! modo mixto, los chips toman los de intuition (`CajaGrafica::botones_raton`, tal como llegan del compositor, aunque un
+//! manejador de input.device se coma el evento): el izquierdo en el bit 6 del `PRA` del CIA-A (`$BFE001`), el derecho y
+//! el central en `POTGOR` (`$DFF016`, bits 10 y 8), a 0 al pulsar (`Chips::raton`). Con los chips apagados, el motor
+//! los enciende en el primer acceso ([`caja_chips_mixto`]) y la lectura llega aquí igual.
+//!
 //! El estado va en la `Caja` (`lib.rs`), y lo toman y lo sueltan en cada acceso, como las funciones nativas. El motor
 //! llama desde el hilo de la caja, con el 68k en marcha, cuando ninguna función de Rust tiene la `Caja` tomada (ver
 //! `Celda`). Desde un trampolín de Emu68 (K7) no se tocan los registros de la FPU: esto es Rust softfloat, y la hora
@@ -334,7 +340,20 @@ pub extern "C" fn caja_chip_leer(dir: u32, tam: u32, hora: u64) -> u32 {
     let Some(e) = c.chips.as_mut() else { return 0 };
     let h = e.hora(hora);
     let t = u8::try_from(tam).unwrap_or(0);
-    if e.mixto { e.chips.leer_con(dir, t, h, &mut MemChip(&mut c.ex.mem)) } else { e.chips.leer(dir, t, h) }
+    if e.mixto {
+        poner_botones(&mut e.chips, c.gr.botones_raton());
+        e.chips.leer_con(dir, t, h, &mut MemChip(&mut c.ex.mem))
+    } else {
+        e.chips.leer(dir, t, h)
+    }
+}
+
+/// M6c: los botones del ratón de intuition (`IEQUALIFIER_LEFTBUTTON`, `RBUTTON`, `MIDBUTTON`) en los chips.
+fn poner_botones(chips: &mut Chips, calif: u16) {
+    const LEFTBUTTON: u16 = 0x4000;
+    const RBUTTON: u16 = 0x2000;
+    const MIDBUTTON: u16 = 0x1000;
+    chips.raton(calif & LEFTBUTTON != 0, calif & RBUTTON != 0, calif & MIDBUTTON != 0);
 }
 
 /// Un acceso de escritura del 68k a los chips: los `tam` bytes bajos de `valor` en `dir`, a la hora `hora` del motor.

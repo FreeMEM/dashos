@@ -208,6 +208,19 @@ ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linu
     carga el módulo: solo lo hace con el ratón o el teclado, que le llegan por su manejador de input.device, y la caja
     no pasa eventos a los manejadores (de amiga-en-linux).
 
+- [ ] M6c **Los botones del ratón en los chips, y ProTracker tocando.** Lo pide `jefe-dash` (2026-11-29), tras la
+  cadena de entrada de amiga-en-linux (`caja-linux-10`: los manejadores de input.device ya reciben el ratón, y
+  `CajaGrafica::botones_raton()` da los botones tal como llegan del compositor).
+  - En la caja nativa (modo mixto, `pegamento/src/chips.rs`): el botón izquierdo en el bit 6 del `PRA` del CIA-A
+    (`$BFE001`, `/FIR0`; 0 = pulsado), el derecho en `DATLY` (bit 10 de `POTGOR`, `$DFF016`) y el central en `DATLX`
+    (bit 8), los dos a 0 al pulsar, con el pin en entrada o en salida (Hardware Reference Manual; en vAmiga el ratón
+    baja el pin igual). Leer ahí con los chips apagados los enciende (como M6) y da también los botones.
+  - Del lado de `caja/chips`: los botones derecho y central del puerto 0 (`Chips::raton`), con sus pruebas.
+  - ProTracker 4.1 toca el módulo de prueba (`modulo.py`) en la caja de Linux: un guion de escena propio (no `pt.txt`)
+    y el compositor de mentira hacen los clics (DISK OP., el fichero, PLAY). La grabación (`medir_modulo.py`): los
+    tonos en orden y sin huecos. Prueba automática que se salte sin el sistema del usuario (como `modulo.sh`), y una
+    captura del patrón avanzando.
+
 - [ ] M7 **La ROM del Amiga, elegida en Ajustes.** Lo pide el usuario (2026-11-29): poder poner otra ROM (un Kickstart
   propio) sin tocar la imagen ni `DASHOS_KICKSTART`.
   - En Ajustes (`usuario/src/bin/ajustes.rs` o `centro.rs`, lo que sea el centro de control), una entrada "ROM del
