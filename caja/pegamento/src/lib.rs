@@ -39,6 +39,9 @@ mod faltan;
 mod jit;
 mod maquina;
 mod maquina_ventana;
+// M7: la ROM de la máquina entera elegida en Ajustes (`ENVARC:Amiga/maquina`), por el servicio de archivos de DashOS.
+#[cfg(feature = "dashos")]
+mod maquina_rom;
 mod mates;
 mod ffp;
 mod dispositivos;

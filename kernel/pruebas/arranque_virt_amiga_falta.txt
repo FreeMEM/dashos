@@ -1,0 +1,10 @@
+# M7 (docs/CHIPS_LOOP.md, `make arranque-virt-amiga`, la tercera vuelta): la ROM elegida en Ajustes ya no está. El
+# disco (tools/disco_rom_amiga.py falta) lleva `kickstart = Home:Amiga/ROM/ya-no-esta.rom`, que no existe. La máquina lo
+# dice y arranca la ROM de AROS de la imagen, entera, como sin ajuste (con su espera del disco y su pantalla de FS-UAE).
+DashOS 0.0.1
+~[compositor] pantalla de UEFI de
+~[caja-maquina] maquina: ROM: la ROM elegida en Ajustes, Home:Amiga/ROM/ya-no-esta.rom, ya no está: la ROM de AROS
+~[caja-maquina] maquina: ventana: abierta, "Amiga"
+~[caja-maquina] maquina: la espera del disco: 8 s de hora del Amiga sin caer, DF0 sondeada
+~pares de campos: bien
+~[caja-maquina] maquina: ventana: la pantalla de FS-UAE, tejida: bien
