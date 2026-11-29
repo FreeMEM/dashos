@@ -39,6 +39,7 @@ mod faltan;
 mod jit;
 mod icono;
 mod maquina;
+mod maquina_ventana;
 mod mates;
 mod memoria;
 mod multitarea;

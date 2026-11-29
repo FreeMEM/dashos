@@ -6,6 +6,9 @@
 //! Sin la `Caja` de `lib.rs` (en la máquina entera no hay bibliotecas nativas): su estado va aparte, en [`MAQUINA`].
 //! Las horas que recibe son las de la máquina (las de `maquina.c`: los ciclos del 68k más lo saltado en `STOP`); los
 //! chips cuentan desde la hora del encendido o del último `RESET`.
+//!
+//! M5: con la ventana (`caja_maquina_ventana`, `maquina_ventana.rs`), cada campo acabado de Denise va a la imagen de la
+//! ventana, y al volver de cada llamada a los chips se presenta y se lleva el ritmo (`Maquina::tras_chips`).
 
 use alloc::string::String;
 use alloc::vec;
@@ -18,6 +21,7 @@ use caja_chips::disquetera::Disquetera;
 use caja_chips::{Chips, MemoriaChip};
 
 use crate::chips::CajaPlazo;
+use crate::maquina_ventana::{self, VentanaMaquina};
 
 /// M2: la imagen de Denise, para guardar cuadros como PNG (`--captura N fichero.png`). Solo existe si se pide alguna
 /// captura: sin ella, Denise no pinta (va más deprisa).
@@ -35,6 +39,25 @@ struct Video {
     huella: u64,
     /// M3: si el cuadro de la última captura era largo (313 líneas, `LOF`): con entrelazado, qué campo es.
     larga: bool,
+    /// M5: la ventana del compositor, si se abrió, y si hay un campo nuevo en ella sin presentar.
+    ventana: Option<VentanaMaquina>,
+    listo: bool,
+}
+
+impl Video {
+    fn nuevo() -> Video {
+        Video {
+            cuadro: vec![0; ANCHO * ALTO],
+            cuadros: 0,
+            pedidas: Vec::new(),
+            hechas: 0,
+            fallidas: 0,
+            huella: 0,
+            larga: false,
+            ventana: None,
+            listo: false,
+        }
+    }
 }
 
 /// La huella de una imagen: FNV-1a de 64 bits de los bytes R, G, B de cada píxel, fila a fila. Para comparar con la
@@ -87,6 +110,11 @@ impl MemoriaChip for Ram {
     fn cuadro_de_video(&mut self, largo: bool) {
         let Some(v) = &mut self.video else { return };
         v.cuadros += 1;
+        // M5: el campo, a la imagen de la ventana; se presenta al volver de los chips (`tras_chips`, con la hora).
+        if let Some(w) = &mut v.ventana {
+            w.campo(&v.cuadro, largo);
+            v.listo = true;
+        }
         let n = v.cuadros;
         while let Some(i) = v.pedidas.iter().position(|(c, _)| *c == n) {
             let (_, ruta) = v.pedidas.swap_remove(i);
@@ -189,6 +217,18 @@ impl Maquina {
     fn hora(&self, maquina: u64) -> u64 {
         maquina.saturating_sub(self.origen)
     }
+
+    /// M5: tras cada llamada a los chips, si acabó un campo, a la ventana y al ritmo (con la hora de la máquina).
+    fn tras_chips(&mut self, hora: u64) {
+        let Some(v) = &mut self.ram.video else { return };
+        if !core::mem::take(&mut v.listo) {
+            return;
+        }
+        if let Some(w) = &mut v.ventana {
+            w.presentar();
+            w.ritmo(hora);
+        }
+    }
 }
 
 struct Celda(UnsafeCell<Option<Maquina>>);
@@ -238,7 +278,9 @@ pub extern "C" fn caja_maquina_reiniciar(hora: u64) {
 pub extern "C" fn caja_maquina_leer(dir: u32, tam: u32, hora: u64) -> u32 {
     let Some(m) = maquina() else { return 0 };
     let h = m.hora(hora);
-    m.chips.leer_con(dir, u8::try_from(tam).unwrap_or(0), h, &mut m.ram)
+    let v = m.chips.leer_con(dir, u8::try_from(tam).unwrap_or(0), h, &mut m.ram);
+    m.tras_chips(hora);
+    v
 }
 
 /// Un acceso de escritura del 68k a los chips.
@@ -247,6 +289,7 @@ pub extern "C" fn caja_maquina_escribir(dir: u32, valor: u32, tam: u32, hora: u6
     let Some(m) = maquina() else { return };
     let h = m.hora(hora);
     m.chips.escribir_con(dir, valor, u8::try_from(tam).unwrap_or(0), h, &mut m.ram);
+    m.tras_chips(hora);
 }
 
 /// Pone los chips al día hasta `hora` y dice el nivel que piden y la hora (de la máquina) del siguiente suceso.
@@ -255,6 +298,7 @@ pub extern "C" fn caja_maquina_plazo(hora: u64) -> CajaPlazo {
     let Some(m) = maquina() else { return CajaPlazo { siguiente: u64::MAX, ipl: 0 } };
     let h = m.hora(hora);
     let p = m.chips.plazo_con(h, &mut m.ram);
+    m.tras_chips(hora);
     CajaPlazo { siguiente: p.siguiente.saturating_add(m.origen), ipl: u32::from(p.ipl) }
 }
 
@@ -268,15 +312,7 @@ pub unsafe extern "C" fn caja_maquina_captura(cuadro: u64, ruta: *const c_char) 
     let Some(m) = maquina() else { return -1 };
     // SEGURIDAD: lo que pide la función.
     let Ok(ruta) = unsafe { CStr::from_ptr(ruta) }.to_str() else { return -1 };
-    let v = m.ram.video.get_or_insert_with(|| Video {
-        cuadro: vec![0; ANCHO * ALTO],
-        cuadros: 0,
-        pedidas: Vec::new(),
-        hechas: 0,
-        fallidas: 0,
-        huella: 0,
-        larga: false,
-    });
+    let v = m.ram.video.get_or_insert_with(Video::nuevo);
     v.pedidas.push((cuadro, String::from(ruta)));
     0
 }
@@ -365,4 +401,75 @@ pub unsafe extern "C" fn caja_maquina_estado(e: *mut EstadoMaquina) {
     };
     // SEGURIDAD: lo que pide la función.
     unsafe { e.write(v) };
+}
+
+/// M5: la ventana del compositor (`maquina_ventana.rs`), con su título. `llave`: el canal "ventanas" en DashOS (en
+/// Linux no cuenta: el compositor de la sesión). Enciende la imagen de Denise. Se llama tras `caja_maquina_encender`.
+/// 0 si se abrió.
+#[unsafe(no_mangle)]
+pub extern "C" fn caja_maquina_ventana(llave: u32) -> i32 {
+    let Some(m) = maquina() else { return -1 };
+    let Some(w) = VentanaMaquina::abrir(llave, "Amiga") else { return -1 };
+    m.ram.video.get_or_insert_with(Video::nuevo).ventana = Some(w);
+    0
+}
+
+/// Lo que dice `caja_maquina_ventana_estado`.
+#[repr(C)]
+pub struct EstadoVentana {
+    /// Cuadros dados al compositor, cuadros sin búfer libre y lo dormido para ir a la hora del Amiga (µs).
+    pub presentados: u64,
+    pub saltados: u64,
+    pub dormido_us: u64,
+    /// Las huellas de lo que se ve (tras `caja_maquina_ventana_final`): las filas pares y las impares de la imagen.
+    pub huella_pares: u64,
+    pub huella_impares: u64,
+    /// 0 sin ventana, 1 abierta, 2 cerrada por el usuario, 3 sin conexión con el compositor.
+    pub abierta: u32,
+    pub con_barra: u32,
+    pub entrelazada: u32,
+    /// El búfer y la imagen dentro de él (en `x_imagen`, arriba del todo).
+    pub ancho: u32,
+    pub alto: u32,
+    pub x_imagen: u32,
+}
+
+/// El estado de la ventana en `*e`.
+///
+/// # Safety
+/// `e` es válido para escribir un [`EstadoVentana`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn caja_maquina_ventana_estado(e: *mut EstadoVentana) {
+    let w = maquina().and_then(|m| m.ram.video.as_ref()).and_then(|v| v.ventana.as_ref());
+    let (pares, impares) = w.map_or((0, 0), |w| w.huellas());
+    let v = EstadoVentana {
+        presentados: w.map_or(0, |w| w.presentados),
+        saltados: w.map_or(0, |w| w.saltados),
+        dormido_us: w.map_or(0, |w| w.dormido_us),
+        huella_pares: pares,
+        huella_impares: impares,
+        abierta: w.map_or(0, |w| if w.cerrada { 2 } else if !w.conectada { 3 } else { 1 }),
+        con_barra: w.map_or(0, |w| u32::from(w.con_barra)),
+        entrelazada: w.map_or(0, |w| u32::from(w.entrelazada)),
+        ancho: maquina_ventana::ANCHO_BUFER as u32,
+        alto: maquina_ventana::ALTO_BUFER as u32,
+        x_imagen: maquina_ventana::MARGEN as u32,
+    };
+    // SEGURIDAD: lo que pide la función.
+    unsafe { e.write(v) };
+}
+
+/// M5: al acabar la corrida, la imagen de ahora en la ventana (espera a un búfer libre). 0 si se ve.
+#[unsafe(no_mangle)]
+pub extern "C" fn caja_maquina_ventana_final() -> i32 {
+    let w = maquina().and_then(|m| m.ram.video.as_mut()).and_then(|v| v.ventana.as_mut());
+    if w.is_some_and(|w| w.final_()) { 0 } else { -1 }
+}
+
+/// M5: deja la ventana abierta con lo último hasta que el usuario la cierre (o se pierda el compositor).
+#[unsafe(no_mangle)]
+pub extern "C" fn caja_maquina_ventana_esperar() {
+    if let Some(w) = maquina().and_then(|m| m.ram.video.as_mut()).and_then(|v| v.ventana.as_mut()) {
+        w.esperar();
+    }
 }

@@ -1029,5 +1029,13 @@ los dos.
   `wl_shm` XRGB8888 del tamaño de la ventana entera; los bordes y gadgets de Intuition van dentro del búfer. El
   compositor la coloca en cascada y la nombra "caja-amiga". El tamaño de la pantalla de Workbench es el modo actual
   del primer `wl_output`.
+- **La máquina entera** (M4b y M5, `docs/CHIPS_LOOP.md`): la misma caja, lanzada como `caja-maquina` con la llave
+  "rom-amiga" (o `caja-kickstart`, con "kickstart"), es un A500 entero que arranca esa ROM. Si además tiene el canal
+  "ventanas" (solo en la imagen de `make arranque-virt-amiga`; en `arranque-virt` no lo tiene), pone la imagen de
+  Denise en una ventana: un `xdg_toplevel` "Amiga" (`app_id` "caja-maquina"), de 768 x 580 y tamaño fijo, con la barra
+  de DashOS, y dos búferes `wl_shm` XRGB8888 que se turnan (se escribe en el que el compositor ha soltado). La imagen,
+  752 x 572 (las líneas dobladas, o los dos campos tejidos con entrelazado), en x = 8, con un margen negro de 8 a los
+  lados y abajo para el borde de la marca y las esquinas. El compositor le pone la marca de la caja Amiga (por los
+  nombres `caja-maquina` y `caja-kickstart`, como a `caja-amiga`).
 
 Bitácora: `docs/bitacoras/caja-amiga.md`.

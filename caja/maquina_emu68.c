@@ -402,5 +402,5 @@ int maquina_main(int argc, char **argv)
     motor_arrancar_maquina(pc, ssp);
     int codigo_salida = resumen(codigo_fin, plat_ahora_us() - t0);
     volcar();
-    return codigo_salida;
+    return ventana_acabar(codigo_salida);
 }

@@ -723,6 +723,22 @@ arranque-virt-usb: usuario FORCE
 	GUARDAR=$(abspath target/salida_virt_usb.txt) CAPTURA=$(abspath target/usb.ppm) TECLAS=1 MAQUINA=highmem=off QEMU_EXTRA="-device ramfb $(USB_QEMU)" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_usb.txt 120
 	mkdir -p ../capturas-agente && python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])' target/usb.ppm ../capturas-agente/pi5-usb-virt.png 2>/dev/null || true
 
+# M5 (docs/CHIPS_LOOP.md): la ventana de la máquina entera, en una imagen aparte (`virt,ventana_amiga`): solo el
+# compositor y la caja de la máquina con el canal "ventanas" (en `arranque-virt` va sin él: sin ventana, sin tocar sus
+# capturas), a 1024 × 768 (la ventana, 768 × 580 con la barra de DashOS encima). Comprueba sus líneas
+# (pruebas/arranque_virt_amiga.txt) y que la imagen de la ventana en la captura (target/amiga-ventana.ppm, y .png) tiene
+# los campos que dice la caja (tools/captura_maquina.py). Sin la ROM de AROS en la caché de tools/rom_aros.sh, se salta.
+VIRT_AMIGA := target/kernel8-virt-amiga.img
+arranque-virt-amiga: usuario FORCE
+	@if ! sh ../tools/rom_aros.sh --mirar >/dev/null 2>&1; then echo "Sin la ROM de AROS (tools/rom_aros.sh): arranque-virt-amiga se salta"; exit 0; fi; \
+	set -e; \
+	cargo build $(CARGO_PERFIL) --features virt,ventana_amiga; \
+	$(OBJCOPY) -O binary $(ELF) $(VIRT_AMIGA); \
+	(cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT_AMIGA)) DASHOS_PANTALLA=1024x768 cargo build --release); \
+	rm -f target/amiga-ventana.ppm target/amiga-ventana.png; \
+	GUARDAR=$(abspath target/salida_virt_amiga.txt) CAPTURA=$(abspath target/amiga-ventana.ppm) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_amiga.txt 240; \
+	python3 ../tools/captura_maquina.py target/amiga-ventana.ppm target/salida_virt_amiga.txt target/amiga-ventana.png
+
 PRUEBAS_VIRT := target/kernel8-pruebas-virt.img
 
 # Las pruebas del arranque en QEMU virt por UEFI (U3c): las que valen para las dos placas. Con GIC v3 (y su ITS): el

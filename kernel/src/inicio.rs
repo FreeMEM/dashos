@@ -79,7 +79,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
 /// sin GPU, teclado ni ratón. El compositor, dos clientes de Wayland, Ajustes y la caja Amiga, ahora con "ventanas": su
 /// ventana.exe abre una ventana Amiga en el escritorio (sin SYS:, que no hay servicio de archivos). Sin `sesiones` ni
 /// `archivos`: nada de fondo, barra ni centro.
-#[cfg(feature = "escritorio")]
+#[cfg(all(feature = "escritorio", not(feature = "ventana_amiga")))]
 static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
     ("compositor", programa!("compositor"), &[("pantalla", FIRMWARE), ("pantalla-info", DATOS)], &["ventanas"]),
@@ -92,6 +92,16 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("xhci0", programa!("xhci0"), &[("dma-xhci0", PERMISO_DMA), ("xhci0", REGISTROS)], &["ventanas"]),
     #[cfg(feature = "usb")]
     ("xhci1", programa!("xhci1"), &[("dma-xhci1", PERMISO_DMA), ("xhci1", REGISTROS)], &["ventanas"]),
+];
+
+/// M5 (`docs/CHIPS_LOOP.md`, `make arranque-virt-amiga`): la ventana de la máquina entera. Solo el compositor y la caja
+/// de la máquina, con la ROM de AROS de la imagen ("rom-amiga") y el canal "ventanas": con él abre su ventana (sin él,
+/// como en `arranque-virt`, no). Nada más en pantalla, para que la captura vea la ventana entera.
+#[cfg(feature = "ventana_amiga")]
+static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
+    ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
+    ("compositor", programa!("compositor"), &[("pantalla", FIRMWARE), ("pantalla-info", DATOS)], &["ventanas"]),
+    ("caja-maquina", programa!("caja-amiga"), &[("rom-amiga", DATOS)], &["ventanas"]),
 ];
 
 /// Los servicios que lanza `inicio`, en orden, con los aparatos (por nombre y tipo) y los canales (por nombre) que le

@@ -171,8 +171,9 @@ ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linu
   la imagen; el Kickstart del usuario solo si está en la máquina que construye). La chip RAM y la ROM, proyectadas; los
   chips, por el fallo y el trampolín de K6 y K7; el `IPL`, por el plazo de K8. M4a (la caja de Linux de ARM) y M4b (la
   caja de DashOS, `caja-maquina`): bitácora del 2026-11-29.
-- [ ] M5 **La ventana.** En DashOS, la imagen de Denise va a una ventana del compositor, a 50 cuadros por segundo. Con
-  la prueba de la captura del compositor de `arranque-virt`.
+- [x] M5 **La ventana.** En DashOS, la imagen de Denise va a una ventana del compositor, a 50 cuadros por segundo. Con
+  la prueba de la captura del compositor, en una imagen aparte (`make -C kernel arranque-virt-amiga`; bitácora del
+  2026-11-29).
 
 - [ ] M6 **Los chips en la caja nativa (el modo mixto).** Lo pide `jefe-dash` (2026-11-28), para que la caja de Linux
   lleve programas de otros. ProTracker 4.1 cae al leer `$BFE001`: la caja nativa de Linux no lleva los chips
@@ -1235,3 +1236,71 @@ dos, a la primera, con las líneas de `caja-maquina` y la ROM de AROS en la imag
 máquina corriendo a la vez no hizo salir los fallos sueltos en estas dos vueltas. Avisada `dashos-ec` (caja.c,
 caja/Makefile, inicio). Al unir: la rama `pi5-instalador` de `dashos-ec` también toca `kernel/src/inicio.rs` y
 `kernel/Makefile`. Sigue M5.
+
+- M5 hecho (papel de implementador; sesión `dashos-2f`, rama `chips-fase2`): **la ventana.** En DashOS, la imagen de
+  Denise va a una ventana del compositor, "Amiga", con la barra de DashOS y la marca de la caja Amiga. La prueba, `make
+  -C kernel arranque-virt-amiga`: la ventana de la captura de QEMU tiene, píxel a píxel, los dos campos de la pantalla de
+  arranque de AROS ("Waiting for bootable media") con las huellas de FS-UAE de M3, en big-endian y en little-endian.
+  Fuentes: `docs/referencia/servicios.md` (compositor, caja Amiga), el protocolo de Wayland (`wayland/src/tablas.rs`) y
+  el código de M4b y de `pegamento/src/compositor.rs` (solo leído). Nada de UAE, WinUAE, Amiberry ni AROS.
+  - El cliente (decisión): uno propio, `caja/pegamento/src/maquina_ventana.rs`, por el mismo transporte que intuition
+    (`transporte.rs`: el canal "ventanas" en DashOS, el socket de la sesión en Linux), sin tocar `compositor.rs` (es de
+    `amiga-en-linux`, y lleva escala, tema y eventos que aquí sobran). Un `xdg_toplevel` de tamaño fijo con **dos
+    búferes** `wl_shm` XRGB8888: se escribe en el que el compositor ha soltado (`wl_buffer.release`) y se da con
+    `attach`/`commit`; nunca se escribe en el que se ve. Si los dos están ocupados, ese cuadro no va (se cuenta). La caja
+    nativa usa uno solo; aquí hacen falta dos porque se pinta entera 50 veces por segundo.
+  - El tamaño (decisión): 752 x 572. Con entrelazado (el `LOF` cambia de un campo al siguiente), los dos campos tejidos:
+    el largo en las filas pares y el corto en las impares, que es la pantalla de 572 líneas; sin él, cada línea dos
+    veces. La pantalla de AROS es entrelazada: sin tejer, parpadearía entre sus dos campos. El búfer mide 768 x 580: la
+    imagen en x = 8, con 8 píxeles negros a los lados y abajo, donde caen el borde de la marca (`marca::GROSOR`, 3) y las
+    esquinas redondeadas de la barra (`decoracion::RADIO_MARCO`, 8), que así no tapan la imagen. Con la barra, 768 x 620.
+  - El ritmo (decisión): un cuadro a la ventana por campo, 50 por segundo de hora del Amiga. Al acabar cada campo, si la
+    hora del Amiga (los ciclos de la máquina, con lo saltado en `STOP`) va por delante de la real, la máquina duerme lo que
+    sobra (hasta 100 ms de una vez); si va por detrás, el retraso de más de 100 ms se olvida, para no correr después más
+    deprisa que un A500. Sin ventana, sin ritmo (como antes: las pruebas de Linux corren lo que pueden).
+  - El final (decisión): al acabar los segundos pedidos, la máquina da a la ventana la última imagen (espera a un búfer
+    libre y a un `sync`), dice sus huellas (filas pares e impares) y, con `--pares`, si son un par de FS-UAE ("la pantalla
+    de FS-UAE, tejida: bien"); después la deja abierta hasta que se cierre (la X de la barra) o se pierda el compositor.
+    Cerrarla mientras corre la quita y la máquina sigue sin ella hasta su hora. Sin teclado ni ratón del Amiga (no son de
+    la fase 2).
+  - Cómo se abre (decisión, la opción 1 con la 3): la máquina abre ventana solo si tiene el canal "ventanas" (DashOS) o
+    `--ventana` (Linux). En `arranque-virt` sigue sin él, como en M4b: esa prueba no cambia (ni sus capturas, ni la
+    ventana de Ana, ni el foco del teclado, ni la carga). La ventana se prueba en una imagen aparte, `virt,ventana_amiga`
+    (`make arranque-virt-amiga`): solo la consola, el compositor y `caja-maquina` con "rom-amiga" y "ventanas", a 1024 x
+    768 (`DASHOS_PANTALLA` en el cargador; a 800 x 600 la ventana con su barra no cabe). Por qué no dentro de
+    `arranque-virt`: una ventana de 768 x 620 en una pantalla de 800 x 600 tapa el escritorio que miran las capturas, una
+    ventana nueva se lleva el teclado que usa el guion, y componerla 50 veces por segundo carga una prueba que ya tiene
+    fallos sueltos. Aparte, nada de eso la toca, y la captura ve la ventana entera, sin nada encima.
+  - La prueba: `kernel/pruebas/arranque_virt_amiga.txt` (las líneas de la máquina y de su ventana) y
+    `tools/captura_maquina.py`, que recorta la imagen de la ventana en la captura (el sitio, de la línea del compositor),
+    separa las filas pares y las impares y les saca la huella de `maquina.rs`: tienen que ser las que dice la caja, que a
+    su vez son las de FS-UAE. Deja `target/amiga-ventana.ppm` y `.png`. Sin la ROM de AROS en la caché, se salta.
+  - La marca (decisión): el compositor (`usuario/src/bin/compositor.rs`) pone la de la caja Amiga ("68K", azul) también
+    a `caja-maquina` y `caja-kickstart`: la máquina corre lo que diga su ROM, y su ventana podría imitar a una de DashOS
+    (S29). Y el tope de memoria de la máquina, de 48 a 52 MB (`usuario/src/bin/inicio.rs`), por los dos búferes.
+  - Linux (lo opcional): `--ventana` en la caja de Linux, al compositor de `$WAYLAND_DISPLAY`. Probada con un compositor
+    de mentira (un guion de Python que contesta lo justo, apunta los cuadros y guarda el último; fuera de git), no con uno
+    de verdad, para no abrir una ventana en el escritorio del usuario: en x86, 8,059 s de hora del Amiga en 8,028 s (6,8 s
+    dormidos: el ritmo), 402 cuadros, el último con los campos de FS-UAE, y el PPM del compositor con esas huellas; en ARM
+    (`qemu-aarch64`), 400 cuadros y los mismos campos. Sin cambios en `caja_linux.c`, `plataforma_linux.c` ni
+    `pegamento/src/linux/*`.
+  - Lo medido (QEMU `virt`, la imagen aparte): 8,062 s de hora del Amiga en 16,9 s (17,3 en little-endian), 403 cuadros a
+    la ventana y ninguno sin búfer libre; 0,44 s dormidos aun así (tras los saltos de `STOP` la hora del Amiga va por
+    delante un momento). El compositor, unos 17 cuadros por segundo componiendo (168 en 10 s, un 7 % de un núcleo).
+  - Sin NEON ni nada optimizado: la copia al búfer va píxel a píxel, con los bytes dados la vuelta en big-endian.
+  - Comprobado: `cargo test` en `caja/chips` (189, bien); `caja/pruebas_linux/prueba.sh` (0 fallos); `make -C kernel
+    arranque-virt-amiga`, BIEN con la caja big-endian y con `CAJA_ORDEN=le` (las líneas y `captura_maquina.py`, a la
+    primera las dos); `make -C kernel prueba` (BIEN), `arranque-virt` (BIEN entero a la primera, con las capturas de
+    siempre y la ventana de Ana; la máquina, sin ventana) y `caja-x86` (BIEN), en ese orden; y al final `arranque-virt`
+    otras dos veces seguidas, BIEN entero las dos a la primera (ni el selector de guardar ni los avisos hostiles).
+  - No comprobado: la ventana con un compositor de Linux de verdad (solo con el de mentira); el ritmo durmiendo de
+    verdad en DashOS (en QEMU la máquina va más despacio que un A500: solo duerme tras los saltos de `STOP`); la X de la
+    barra en DashOS (nadie pulsa en la prueba; en Linux, el cierre que manda el compositor de mentira, sí); la ventana de
+    `caja-kickstart`; la Pi de verdad.
+  - Toca ficheros de otras sesiones. De `dashos-ec`: `kernel/src/inicio.rs` (el `cfg` de la lista de `escritorio`, que
+    ahora no va con `ventana_amiga`, y la lista nueva de `ventana_amiga`) y `kernel/Makefile` (el objetivo
+    `arranque-virt-amiga`, sin tocar los demás). También `kernel/Cargo.toml` (la opción), `usuario/src/bin/inicio.rs` (el
+    tope) y `usuario/src/bin/compositor.rs` (la marca: una línea). Nada de `amiga-en-linux`: ni `compositor.rs` del
+    pegamento, ni intuition, ni `caja_linux.c`, `plataforma_linux.c`, `pegamento/src/linux/*` o `pruebas_linux/*`. No se
+    tocó `caja/caja.c`, `caja/Makefile` ni `programas.S` (la ventana la decide `maquina_comun.c` mirando la llave). Sin
+    cambios en Emu68 (sigue en 3db7155).

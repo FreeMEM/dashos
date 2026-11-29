@@ -7,7 +7,7 @@
 
     caja-amiga [-v] --maquina [<rom> [--ext <rom>]] [--chip 512|1024] [--slow 0|512] [--segundos N] [--interprete]
                [--captura N fichero.png]... [--capturas N1,N2,... prefijo] [--volcado fichero] [--serie fichero]
-               [--huellas N1,N2,...] [--pares L:C...] [--espera-disco]
+               [--huellas N1,N2,...] [--pares L:C...] [--espera-disco] [--ventana]
 
     M2: --captura guarda la imagen de Denise (752 x 286) del cuadro N (1 es el primero acabado) como PNG, y escribe su
     huella (FNV-1a de 64 bits de los bytes R, G, B); --capturas, varias, en <prefijo>N.png. --volcado escribe la chip
@@ -23,6 +23,12 @@
     --espera-disco dice al acabar si llegó a la hora pedida sin caer y con DF0 sondeada por lo menos dos veces desde los
     4 s (la espera del disco), y con --pares, si un tercio de los pares es de los esperados. CAJA_AMIGA_TRAZA=serie o
     df0, sin "maquina", saca solo esas líneas de la traza (lo que sale por el puerto serie, lo que hace DF0).
+
+    M5: --ventana pone la imagen en una ventana del compositor (pegamento/src/maquina_ventana.rs): 752 x 572, con las
+    líneas dobladas o, con entrelazado, los dos campos tejidos; a 50 cuadros por segundo de hora del Amiga, durmiendo si
+    va por delante de la hora real. Al acabar, se queda con el último cuadro hasta que se cierre, y dice sus huellas (con
+    --pares, si son las de FS-UAE). En DashOS va sola si `inicio` le da el canal "ventanas"; en Linux, al compositor de
+    la sesión ($WAYLAND_DISPLAY).
 
     Con CAJA_AMIGA_TRAZA=maquina, la traza por la salida de errores (maquina.c); con "blit", cada blit del 68k con sus
     registros; con "custom", cada escritura del 68k en los registros de los chips (menos el Blitter, INTENA e INTREQ).

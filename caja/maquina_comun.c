@@ -80,6 +80,15 @@ void caja_maquina_estado(struct estado_maquina *e);
 int caja_maquina_captura(uint64_t cuadro, const char *ruta);
 int caja_maquina_guardar(const char *ruta, const void *datos, size_t largo);
 size_t caja_maquina_serie(uint8_t *buf, size_t largo);
+/* M5: la ventana del compositor (pegamento/src/maquina_ventana.rs). */
+struct estado_ventana {
+    uint64_t presentados, saltados, dormido_us, huella_pares, huella_impares;
+    uint32_t abierta, con_barra, entrelazada, ancho, alto, x_imagen;
+};
+int caja_maquina_ventana(uint32_t llave);
+void caja_maquina_ventana_estado(struct estado_ventana *e);
+int caja_maquina_ventana_final(void);
+void caja_maquina_ventana_esperar(void);
 
 /* --- El mapa --- */
 
@@ -515,6 +524,7 @@ static int uso(void)
     dice("uso: caja-amiga [-v] --maquina [<rom> [--ext <rom>]] [--chip 512|1024] [--slow 0|512] [--segundos N]\n");
     dice("                [--interprete] [--captura N fichero.png]... [--capturas N1,N2,... prefijo]\n");
     dice("                [--volcado fichero] [--serie fichero] [--huellas N1,N2,...] [--pares L:C...] [--espera-disco]\n");
+    dice("                [--ventana]\n");
     dice("  arranca la ROM (un Kickstart de 256 o 512 KB) en un A500 sin ampliaciones; DF0 sin disco\n");
     dice("  --ext: la ROM de extensión (512 KB, en $E00000), como la de AROS; o una ROM de 1 MB con las dos\n");
     dice("  sin ROM: la de AROS, de la caché de tools/rom_aros.sh ($DASHOS_ROM_AROS o ~/.cache/dashos-rom-aros)\n");
@@ -526,6 +536,8 @@ static int uso(void)
     dice("  --huellas: la huella de los cuadros N1, N2..., sin guardarlos\n");
     dice("  --pares: las huellas esperadas de una pantalla entrelazada (campo largo:campo corto, en hexadecimal)\n");
     dice("  --espera-disco: al acabar, si llegó sin caer, con DF0 sondeada desde los 4 s (y los --pares)\n");
+    dice("  --ventana: la imagen en una ventana del compositor (752 x 572), a la hora del Amiga; al acabar se queda\n");
+    dice("             abierta con el último cuadro hasta que se cierre (en DashOS, si tiene el canal \"ventanas\")\n");
     dice("  CAJA_AMIGA_TRAZA=maquina: COLOR00, RESET, accesos a nada, excepciones y DF0, con la hora\n");
     dice("  CAJA_AMIGA_TRAZA=blit / custom: además, cada blit / cada escritura del 68k en los chips\n");
     dice("  CAJA_AMIGA_TRAZA=serie / df0: lo que sale por el puerto serie, línea a línea / lo que hace DF0\n");
@@ -685,7 +697,7 @@ static int rom_aros(void)
 
 /* Lo pedido en la línea de órdenes. */
 static const char *rom, *ext, *volcado, *serie;
-static int de_la_cache, interprete, espera_disco;
+static int de_la_cache, interprete, espera_disco, ventana;
 static uint32_t segundos = 10;
 static long rom_largo;
 
@@ -713,6 +725,8 @@ static int argumentos(int argc, char **argv)
             i++;
         } else if (igual(argv[i], "--espera-disco")) {
             espera_disco = 1;
+        } else if (igual(argv[i], "--ventana")) {
+            ventana = 1;
         } else if (igual(argv[i], "--volcado") && i + 1 < argc) {
             volcado = argv[++i];
         } else if (igual(argv[i], "--ext") && i + 1 < argc) {
@@ -744,6 +758,10 @@ static int argumentos(int argc, char **argv)
     traza_serie = contiene(plat_entorno("CAJA_AMIGA_TRAZA"), "serie");
     traza_df0 = contiene(plat_entorno("CAJA_AMIGA_TRAZA"), "df0");
     if (traza_blit || traza_custom) traza = 1;
+#if !defined(CAJA_LINUX)
+    /* M5: en DashOS, la ventana va si `inicio` le dio el canal "ventanas" (sin él, como en M4b: sin ventana). */
+    if (plat_llave("ventanas") > 0) ventana = 1;
+#endif
     return 0;
 }
 
@@ -792,7 +810,57 @@ static uint64_t encender(void)
         if (h > limite) limite = h;
     }
     caja_maquina_estado(&visto);
+    if (ventana) {
+#if defined(CAJA_LINUX)
+        long llave = 0;
+#else
+        long llave = plat_llave("ventanas");
+#endif
+        struct estado_ventana e;
+        if (caja_maquina_ventana(llave > 0 ? (uint32_t)llave : 0)) {
+            ventana = 0;
+            dice("maquina: ventana: no se pudo abrir (sin compositor, o le falta algo): sigue sin ella\n");
+        } else {
+            caja_maquina_ventana_estado(&e);
+            dice("maquina: ventana: abierta, \"Amiga\", de %ux%u (la imagen, de 752x572, en x = %u)%s\n", e.ancho,
+                 e.alto, e.x_imagen, e.con_barra ? ", con la barra de DashOS" : "");
+        }
+    }
     return limite;
+}
+
+/* M5: tras el resumen, la ventana: lo último en pantalla, sus huellas (con --pares, si son de FS-UAE) y abierta hasta
+   que se cierre. Devuelve el código de salida. */
+static int ventana_acabar(int codigo_salida)
+{
+    if (!ventana) return codigo_salida;
+    int vista = caja_maquina_ventana_final() == 0;
+    struct estado_ventana e;
+    caja_maquina_ventana_estado(&e);
+    dice("maquina: ventana: %lu cuadros a la ventana, %lu sin búfer libre, %lu.%03lu s dormidos para ir a la hora del "
+         "Amiga\n", (unsigned long)e.presentados, (unsigned long)e.saltados, (unsigned long)(e.dormido_us / 1000000),
+         (unsigned long)(e.dormido_us % 1000000 / 1000));
+    if (!vista) {
+        dice("maquina: ventana: %s\n", e.abierta == 2 ? "la cerró el usuario" : "el último cuadro no llegó al compositor");
+        return codigo_salida;
+    }
+    if (e.entrelazada)
+        dice("maquina: ventana: en pantalla, los campos %016lx (largo, filas pares) y %016lx (corto, filas impares)\n",
+             (unsigned long)e.huella_pares, (unsigned long)e.huella_impares);
+    else
+        dice("maquina: ventana: en pantalla, el cuadro %016lx con las líneas dobladas\n", (unsigned long)e.huella_pares);
+    if (pares_n) {
+        int de = 0;
+        for (int p = 0; p < pares_n; p++)
+            if (pares[p][0] == e.huella_pares && pares[p][1] == e.huella_impares) de = 1;
+        dice("maquina: ventana: la pantalla de FS-UAE, tejida: %s\n", e.entrelazada && de ? "bien" : "MAL");
+        if (!(e.entrelazada && de) && !codigo_salida) codigo_salida = 7;
+    }
+    dice("maquina: ventana: abierta con el último cuadro hasta que se cierre\n");
+    caja_maquina_ventana_esperar();
+    caja_maquina_ventana_estado(&e);
+    dice("maquina: ventana: %s\n", e.abierta == 2 ? "cerrada" : "sin compositor");
+    return codigo_salida;
 }
 
 /* Lo que se dice al acabar (con la hora real de la corrida, `us`); devuelve el código de salida. */
