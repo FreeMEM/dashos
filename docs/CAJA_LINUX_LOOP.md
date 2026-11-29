@@ -259,7 +259,8 @@ los programas; en x86 con RelevoJIT y, algunas, en ARM con Emu68 por qemu):
 | dopus | abre su escritorio (SYS, Caja, Linux), una barra de botones y un lister ("DOS error: device (or volume) is not mounted"); solo faltan bibliotecas de disco que no están instaladas | sin probar desde M6 |
 | lw (LightWave) | cae por la excepción 11 (instrucciones de la FPU: RelevoJIT no la tiene) | no cae, pero no abre ventana |
 | octamed | escribe en la página 0 y cae | igual |
-| multiview, modeler, musica, cia, red | sin ventana en el tiempo de la escena | - |
+| musica (HippoPlayer) | abre, carga mod.Elysium y suena por Paula con los chips de M6b (PR #32); los botones salen sin letras | sin probar |
+| multiview, modeler, cia, red | sin ventana en el tiempo de la escena | - |
 
 Lo que es del motor (la FPU de RelevoJIT) y de los chips en Linux (CIA, la salida de Denise a una ventana) va a quien
 los lleva (dashos-x86, dashos-2f).
