@@ -26,6 +26,7 @@
 #   (MAQUINA_ARM=1).
 # - M6: mixto.sh, los chips en la caja nativa (el modo mixto), con cada una de las dos cajas.
 # - M6b: modulo.sh, HippoPlayer toca el módulo de prueba (modulo.py) por Paula, con cada una de las dos cajas.
+# - M6c: protracker.sh, ProTracker 4.1 lo carga y lo toca con los clics del compositor de mentira, con las dos cajas.
 # Escribe "BIEN", "MAL" o "SALTA" por cada una y acaba con el número de fallos.
 AQUI=$(cd "$(dirname "$0")" && pwd)
 fallos=0
@@ -180,6 +181,10 @@ fallos=$((fallos + $?))
 # M6b: un reproductor de módulos de verdad (HippoPlayer, del AmigaOS del usuario; sin él, se salta) toca el módulo de
 # prueba por Paula, con esta misma caja.
 sh "$AQUI/modulo.sh" "$@"
+fallos=$((fallos + $?))
+# M6c: ProTracker 4.1 (del AmigaOS del usuario; sin él, se salta) carga y toca el módulo de prueba con los clics del
+# compositor de mentira (el ratón en su manejador de input.device y los botones en los chips).
+sh "$AQUI/protracker.sh" "$@"
 fallos=$((fallos + $?))
 
 # M4: la caja de ARM, con las mismas pruebas (una vez, desde la de x86).

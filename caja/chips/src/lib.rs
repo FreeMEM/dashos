@@ -67,8 +67,8 @@
 //!
 //! Los dos CIA ([`cia`]) con sus temporizadores, el TOD y el registro serie. El teclado ([`teclado`]) va en el
 //! registro serie del CIA-A: [`Chips::tecla`] lo alimenta, y el saludo es el CIA-A pasando el registro serie a salida
-//! y volviendo. Los puertos: [`Chips::ovl`], [`Chips::led`], [`Chips::fuego`], [`Chips::disco_senales`] y
-//! [`Chips::disco_lineas`]. [`Chips::tras_el_arranque`] los deja como el Kickstart, para la caja nativa.
+//! y volviendo. Los puertos: [`Chips::ovl`], [`Chips::led`], [`Chips::fuego`], [`Chips::raton`] (M6c, los tres botones
+//! del ratón del puerto 0), [`Chips::disco_senales`] y [`Chips::disco_lineas`]. [`Chips::tras_el_arranque`] los deja como el Kickstart, para la caja nativa.
 //!
 //! Para la máquina entera (M1, fase 2): la unidad DF0 sin disco ([`disquetera`], [`Chips::poner_df0`]), que mira las
 //! líneas del CIA-B y responde en el CIA-A; `POTGO`/`POTGOR` y `JOY0DAT`/`JOY1DAT` sin nada conectado (ningún botón
@@ -268,6 +268,8 @@ pub struct Chips {
     df0: Option<Disquetera>,
     /// `POTGO`: qué pines de los potenciómetros son salidas y qué ponen.
     potgo: u16,
+    /// M6c: los pines de `POTGOR` que baja un botón pulsado (el derecho y el central del ratón del puerto 0).
+    pot_abajo: u16,
     /// Accesos a direcciones sin nada que se imite: leen 0 y no escriben.
     pub accesos_a_nadie: u64,
     /// La última de esas direcciones.
@@ -305,6 +307,7 @@ impl Chips {
             sprites: Sprites::default(),
             df0: None,
             potgo: 0,
+            pot_abajo: 0,
             accesos_a_nadie: 0,
             ultimo_a_nadie: 0,
         }
@@ -367,6 +370,14 @@ impl Chips {
     pub fn fuego(&mut self, puerto: u8, pulsado: bool) {
         let bit = if puerto == 0 { 0x40 } else { 0x80 };
         set_bit(&mut self.cia_a.entrada_a, bit, !pulsado);
+    }
+
+    /// M6c: los tres botones del ratón del puerto 0: el izquierdo en `/FIR0` (CIA-A, PA6, como [`Chips::fuego`]), el
+    /// derecho en `DATLY` (bit 10 de `POTGOR`) y el central en `DATLX` (bit 8). Pulsados, a 0. Un botón pulsado baja su
+    /// pin de `POTGOR` aunque esté en salida (el manual: el botón une el pin a masa; en vAmiga, `Mouse::changePotgo`).
+    pub fn raton(&mut self, izquierdo: bool, derecho: bool, central: bool) {
+        self.fuego(0, izquierdo);
+        self.pot_abajo = if derecho { 1 << 10 } else { 0 } | if central { 1 << 8 } else { 0 };
     }
 
     /// Las líneas que el disco manda al CIA-A (PA2-PA5, activas a 0), para quien haga el disco: `cambio` (`/CHNG`,
@@ -936,7 +947,8 @@ impl Chips {
     /// `POTGOR`: los cuatro pines (`DATLX` en el bit 8, `DATLY` en el 10, `DATRX` en el 12, `DATRY` en el 14). Uno en
     /// salida (su bit `OUT`, el de encima, en `POTGO`) da lo que se escribió en su `DAT`; uno en entrada, 1: nada lo
     /// baja (sin ratón, ningún botón pulsado). Del manual (capítulo 8 y `POTGO`); en vAmiga el pin en entrada se carga
-    /// poco a poco tras haberlo puesto a 0, aquí al momento. Los demás bits, 0.
+    /// poco a poco tras haberlo puesto a 0, aquí al momento. Los demás bits, 0. M6c: un botón pulsado ([`Chips::raton`])
+    /// lo baja siempre.
     fn potgor(&self) -> u16 {
         let mut v = 0;
         for dat in [8, 10, 12, 14] {
@@ -946,7 +958,7 @@ impl Chips {
                 v |= 1 << dat;
             }
         }
-        v
+        v & !self.pot_abajo
     }
 
     /// El DMA del Blitter: `DMAEN` y `BLTEN`.

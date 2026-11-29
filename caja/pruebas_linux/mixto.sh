@@ -7,6 +7,9 @@
 #   $F8000C). Su salida tiene que ser la del oráculo (FS-UAE con el Kickstart 40.68 del usuario, mixto.esperado), sin la
 #   línea de medidas. Y la caja dice que Paula dio cuadros con sonido.
 # - mixto.exe rom: escribir en la ROM es el Enforcer: cae el programa (no la caja).
+# - M6c, raton.exe (caja/pruebas68k/raton.c): sin esperar nunca, lee los botones del ratón en el CIA-A y en POTGOR. Con
+#   el compositor de mentira: con un clic, ve el izquierdo pulsado y luego suelto, y el derecho y el central no; sin
+#   clic, ninguno. Sin oráculo (en FS-UAE no hay quien haga el clic).
 # - Si hay servidor de sonido (PipeWire o PulseAudio): la muestra de Paula llega a la salida de sonido (una salida nula
 #   de prueba, que se graba y se quita al acabar; como tono.exe en prueba.sh). Sin él, se salta.
 # Escribe "BIEN", "MAL" o "SALTA" por cada una y acaba con el número de fallos.
@@ -33,6 +36,36 @@ s=$(cd "$t" && CAJA_AMIGA_SYS="$t/sys" timeout 60 "$@" -v "$P" rom 2>&1); r=$?
 if [ $r = 3 ] && printf '%s\n' "$s" | grep -q 'escribe en \$f80000' && ! printf '%s\n' "$s" | grep -q 'sigue tras'; then
     bien "$n rom: escribir en la ROM es el Enforcer (cae el programa)"
 else mal "$n rom: escribir en la ROM no lo para (código $r)" "$s"; fi
+
+# raton ACCIONES...: raton.exe (con la caja de $CAJA) y el compositor de mentira con esas acciones; lo que dice, en
+# $s, y su código en $r.
+CAJA="$*"
+raton() {
+    (cd "$t" && exec timeout 60 python3 -I "$AQUI/compositor_falso.py" "$t/wl.sock" "$t/raton.png" "$@" \
+        > "$t/comp-raton.txt" 2>&1) &
+    cp_pid=$!
+    sleep 0.5
+    # shellcheck disable=SC2086
+    s=$(cd "$t" && XDG_RUNTIME_DIR="$t" WAYLAND_DISPLAY="$t/wl.sock" CAJA_AMIGA_SYS="$t/sys" timeout 60 $CAJA \
+        "$AQUI/../pruebas68k/raton.exe" 2>&1); r=$?
+    kill $cp_pid 2>/dev/null
+    wait $cp_pid 2>/dev/null
+    rm -f "$t/wl.sock" "$t/raton.png" "$t/comp-raton.txt"
+    # La RAM: de la caja (XDG_RUNTIME_DIR es el cajón de la prueba).
+    [ -d "$t/caja-amiga-ram" ] && rm -r -- "$t/caja-amiga-ram"
+}
+nr="raton.exe ($(basename "$(dirname "$(eval echo \$$#)")"))"
+raton esperar:1 clic:100,50
+if [ $r = 0 ] && printf '%s\n' "$s" | grep -q "raton: lecturas muchas" \
+    && printf '%s\n' "$s" | grep -q "raton: izquierdo pulsado si, suelto despues si" \
+    && printf '%s\n' "$s" | grep -q "raton: derecho pulsado no, central pulsado no"; then
+    bien "$nr: con un clic, el botón izquierdo en el CIA-A, pulsado y suelto, sin esperar nunca"
+else mal "$nr: el clic no llega al CIA-A (código $r)" "$s"; fi
+raton esperar:1 mover:100,50
+if [ $r = 0 ] && printf '%s\n' "$s" | grep -q "raton: izquierdo pulsado no" \
+    && printf '%s\n' "$s" | grep -q "raton: derecho pulsado no, central pulsado no"; then
+    bien "$nr: sin clic, ningún botón pulsado en el CIA-A ni en POTGOR"
+else mal "$nr: sin clic, sale algún botón pulsado (código $r)" "$s"; fi
 
 if command -v pactl >/dev/null && command -v parecord >/dev/null && pactl info >/dev/null 2>&1; then
     nula=caja_mixto_$$

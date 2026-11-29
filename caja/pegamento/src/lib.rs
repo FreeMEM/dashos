@@ -1817,8 +1817,20 @@ fn nombre_en_d1(c: &Caja, funcion: u16, d1: u32) -> String {
     t
 }
 
+/// Cuándo se atendió al compositor por última vez (`atender`, en µs de `plataforma::ahora_us`).
+static ATENDIDO: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// M6c: cada cuánto, como mucho, se atiende al compositor desde una llamada nativa aunque no haya nada dibujado: un
+/// cuadro de PAL.
+const ATENDER_CADA_US: u64 = 20_000;
+
+/// M6c: si hace un cuadro o más que no se atiende al compositor.
+fn toca_atender() -> bool {
+    plataforma::ahora_us() >= ATENDIDO.load(core::sync::atomic::Ordering::Relaxed) + ATENDER_CADA_US
+}
+
 /// Atiende al compositor: sus eventos pasan a mensajes IDCMP y lo dibujado se manda; y a timer.device.
 fn atender(c: &mut Caja) {
+    ATENDIDO.store(plataforma::ahora_us(), core::sync::atomic::Ordering::Relaxed);
     revisar_temporizador(c);
     if c.sonido.activo() {
         let _ = c.sonido.atender(&mut c.ex, &mut c.salida, plataforma::ahora_us(), false);
@@ -2547,7 +2559,7 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
                 }
                 continue;
             }
-            Fin::Bloquear if multitarea::hay_otras(c) && multitarea::se_puede_cambiar() => {
+            Fin::Bloquear if multitarea::puede_ceder(c) => {
                 // Se para con su llamada por repetir y corre otra (`multitarea.rs`).
                 if !multitarea::guardar(c, t, antes, caja_exec::Modo::Repetir(n)) {
                     return C_ACABAR;
@@ -2605,7 +2617,7 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
                 }
             },
             Fin::Terminar => res = C_ACABAR,
-            Fin::Dormir(tics) if multitarea::hay_otras(c) && multitarea::se_puede_cambiar() => {
+            Fin::Dormir(tics) if multitarea::puede_ceder(c) => {
                 // Duerme aparcada hasta su hora y corre otra (`multitarea.rs`).
                 let hasta = plataforma::ahora_us() + tics.min(50 * 3600) as u64 * 20_000;
                 if !multitarea::guardar(c, t, *r, caja_exec::Modo::Volver) {
@@ -2634,8 +2646,11 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
         break;
     }
     let Some(c) = caja() else { return C_RECHAZADA };
-    // Lo dibujado va al compositor en cuanto el programa hace otra cosa que dibujar (exec o dos).
-    if c.sucio && n < 0x400 {
+    // Lo dibujado va al compositor en cuanto el programa hace otra cosa que dibujar (exec o dos). M6c: y, aunque no
+    // haya nada, una vez por cuadro: un programa que no espera nunca (ProTracker 4.1 da vueltas con `SetSignal` y lee
+    // el ratón de su manejador de input.device y de los chips) también recibe los eventos, y lo que pinta sin llamar
+    // a nadie (su pantalla RTG) llega al compositor.
+    if n < 0x400 && (c.sucio || toca_atender()) {
         atender(c);
         if !atender_boopsi(r.a[7]) {
             return C_ACABAR;
@@ -2666,7 +2681,7 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
     // Varias tareas: cede si hay otra de más prioridad lista o si acabó su turno y hay otra de la suya.
     let Some(c) = caja() else { return res };
     multitarea::avisar_reloj(c);
-    if res == C_SEGUIR && multitarea::hay_otras(c) && multitarea::se_puede_cambiar() {
+    if res == C_SEGUIR && multitarea::puede_ceder(c) {
         let t = c.ex.tarea_actual();
         let turno = plataforma::ahora_us().saturating_sub(c.inicio_turno) > multitarea::TURNO_US;
         let cambiar = ceder || (turno && c.ex.fin_de_turno());

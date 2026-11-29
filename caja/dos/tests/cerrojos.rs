@@ -77,6 +77,32 @@ fn exnext_mientras_se_borra() {
 }
 
 #[test]
+fn exnext_aunque_el_programa_cambie_el_nombre_del_fib() {
+    // M6c: ProTracker 4.1 le quita el "mod." a fib_FileName entre dos ExNext. Cada entrada sale una vez.
+    let mut b = Banco::nuevo();
+    for n in ["mod.uno", "mod.dos", "mod.tres"] {
+        b.dos.fs.fs.poner(b.ram, &format!("m/{n}"), b"x");
+    }
+    let l = b.lock("RAM:m", SHARED_LOCK);
+    let (_, f) = b.examine(l);
+    let mut vistos = Vec::new();
+    while b.llamar(lvo::EX_NEXT, &[l, f]) == DOSTRUE {
+        vistos.push(b.nombre_fib(f));
+        assert!(vistos.len() <= 3, "{vistos:?}");
+        // "mod.uno" -> "UNO".
+        let n = b.nombre_fib(f).trim_start_matches("mod.").to_uppercase();
+        for (i, ch) in n.bytes().chain([0]).enumerate() {
+            b.caja.mem.escribir8(f + fib::FIB_FILENAME + i as u32, ch);
+        }
+    }
+    assert_eq!(b.io_err(), ERROR_NO_MORE_ENTRIES);
+    vistos.sort();
+    assert_eq!(vistos, ["mod.dos", "mod.tres", "mod.uno"]);
+    b.unlock(l);
+    b.limpio(0, 1);
+}
+
+#[test]
 fn exnext_con_fib_basura() {
     let mut b = Banco::nuevo();
     b.dos.fs.fs.poner(b.ram, "a", b"");
