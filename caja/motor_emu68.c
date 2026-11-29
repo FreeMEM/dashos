@@ -190,6 +190,7 @@ __attribute__((used, noipa)) int chips_fallo(marco_fallo *m)
     uint64_t sitio = m->pc;
     uint64_t hora = motor_ciclos();
     int r = chips_atiende(m, ins, hora, &a);
+    if (r == -2) return 0;   /* M6: escribe en el pie de la ROM: el Enforcer */
     if (r == 0)
         di("chips: no sé decodificar la instrucción %08x (en %p, acceso a %08x)\n", ins, (void *)m->pc,
            (uint32_t)m->far);
@@ -336,28 +337,41 @@ static int perdido_fallo(marco_fallo *m)
 }
 
 /* El manejador de fallos del hilo de la caja, siempre puesto (motor_iniciar): los chips, si están encendidos, y lo
-   que sale de la memoria del 68k. */
+   que sale de la memoria del 68k. M6: el primer acceso a los chips con ellos apagados los enciende en el modo mixto
+   (caja_chips_mixto y motor_chips(2)); el pie de la ROM se lee siempre (las escrituras, al Enforcer). */
 static int caja_fallo(struct marco_fallo *m)
 {
-    if (chips_en && chips_fallo(m)) return 1;
+    if (((m->esr >> 26) & 0x3f) == CLASE_DATOS_EL0) {
+        if (en_chips(m->far, 1)) {
+            if (!chips_en && caja_chips_mixto()) motor_chips(2);
+            if (chips_en && chips_fallo(m)) return 1;
+        } else if (en_pie(m->far, 1) && chips_fallo(m))
+            return 1;
+    }
     return perdido_fallo(m);
 }
 
 /* K2 y K6: encendidos, el manejador de fallos del hilo de la caja atiende las dos zonas; apagados, no (un acceso ahí
    es salir de la memoria del 68k: cae el programa). K8: y el contador hacia atrás, armado o no. */
-int motor_chips(int encendidos)
+int motor_chips(int modo)
 {
-    encendidos = encendidos != 0;
+    int encendidos = modo != 0;
     if (encendidos == chips_en) return 1;
     if (encendidos) {
-        /* La RAM del 68k empieza en M68K_RAM y no tiene huecos: si llega a la primera zona, exec puede tener bloques
-           ahí. */
-        if (m68k_ram_fin > CHIPS_CIA) return 0;
+        /* M6: sus zonas nunca son RAM (CAJA_HUECOS, caja.h): la memoria del 68k crece saltándolas. */
         chips_fallos = chips_tramp_accesos = chips_tramp_ram = 0;
         chips_reescritos = chips_deshechos = 0;
         plazos_chips = 0;
-        chips_rearmar(motor_ciclos());
-        plazo_marca(1);
+        if (modo == 1) {
+            /* Las pruebas: el contador hacia atrás (K8). */
+            chips_rearmar(motor_ciclos());
+            plazo_marca(1);
+        } else {
+            /* M6, el modo mixto: sin plazo y sin volver a llamar a la caja (vale desde una función nativa y desde el
+               manejador de fallos). */
+            dashos_plazo = ~0ULL;
+            ipl_chips = 0;
+        }
     } else {
         /* K7: que no quede nada reescrito (el sitio volvería a los chips apagados sin fallar). */
         trampolines_deshacer();

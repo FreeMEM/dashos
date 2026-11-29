@@ -23,6 +23,22 @@ DashOS: arranque por UEFI en x86-64
 # K8: el contador hacia atrás de los chips: ipl.bin habilita VERTB y da vueltas sin tocarlos; el motor vuelve a ellos en
 # cada fin de cuadro y deja preparado el nivel 3, sin entregarlo (en la caja nativa, el 6 y el 7 son de la caja).
 ~│   [caja-amiga] chips: contador hacia atrás (K8): bien
+# M6 (docs/CHIPS_LOOP.md): los chips en la caja nativa (el modo mixto), con mixto.c: el programa los enciende al pedir un
+# temporizador del CIA-B con ciab.resource; sus interrupciones le llegan por exec nativo mientras espera; Paula toca una
+# muestra (audio.device y SetIntVector de AUD0) hacia la mezcla de sonido; y el pie sintético de la ROM. Las líneas, las
+# del oráculo (FS-UAE con el Kickstart 40.68).
+~│   [caja-amiga] mixto: ciab.resource abre: bien
+~│   [caja-amiga] mixto: un temporizador del CIA-B con AddICRVector: bien
+~│   [caja-amiga] mixto: llegan 20 interrupciones del CIA-B con el programa esperando: bien
+~│   [caja-amiga] mixto: unas 100 interrupciones de 10 ms en un segundo de Delay: bien
+~│   [caja-amiga] mixto: parado y quitado, no llega ninguna mas: bien
+~│   [caja-amiga] mixto: audio.device da el canal 0: bien
+~│   [caja-amiga] mixto: Paula toca la muestra: unos 50 bloques de 10 ms en medio segundo (SetIntVector de AUD0): bien
+~│   [caja-amiga] mixto: la ROM: $00080000 en $FFFFEC, $00280044 en $F8000C
+~│   [caja-amiga] mixto: el tamano de la ROM en $FFFFEC es 512 KB: bien
+~│   [caja-amiga] mixto: la version en $F8000C es 40.68: bien
+~│   [caja-amiga] mixto: 0 fallos
+~│   [caja-amiga] mixto.exe acabó con 0 (vector -1), 
 # Las tareas de procesos.c (modo a), con la coma flotante extendida guardada al cambiar de tarea.
 ~│   [caja-amiga] procesos: la coma flotante extendida sigue igual tras cambiar de tarea: bien
 ~│   [caja-amiga] procesos: 0 fallos (modo a)

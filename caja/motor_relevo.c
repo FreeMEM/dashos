@@ -30,6 +30,11 @@
       día y arma el plazo siguiente. Tras una escritura en los chips, también; si el plazo se adelanta,
       relevo_request_stop corta la corrida y correr() vuelve a calcular el presupuesto. El nivel que piden no se
       entrega: relevo_set_ipl sigue siendo solo de la caja (6 y 7).
+    - M6, el modo mixto: las páginas de los chips y las del pie de la ROM ($F80000-$FFFFFF) son del anfitrión siempre
+      (también si la RAM crece por encima: nunca son RAM, CAJA_HUECOS). Con los chips apagados, el primer acceso a las
+      de los chips los enciende (caja_chips_mixto y motor_chips(2)); si la caja no puede, cae el programa (el Enforcer,
+      como la escritura en la página 0: el anfitrión no puede dar un error de bus). El pie de la ROM se lee de la caja
+      (caja_chip_leer); escribir ahí es el Enforcer.
 */
 
 #include <stdint.h>
@@ -44,7 +49,7 @@
 
 static relevo_cpu *cpu;
 static volatile int nmi;    /* se pidió cortar: el nivel se queda en 7 hasta el programa siguiente */
-static int chips;           /* K3: los chips del Amiga, encendidos (motor_chips) */
+static int chips;           /* K3: los chips del Amiga, encendidos (motor_chips): 1 las pruebas, 2 el modo mixto (M6) */
 
 /* K8: el plazo de los chips (en la hora del motor: relevo_cycles), el nivel que piden, cuántas veces se llegó al plazo y
    la hora hasta la que se calculó el presupuesto de la corrida en curso. */
@@ -141,14 +146,36 @@ static void pagina_escribir(void *ctx, uint32_t dir, uint32_t v, unsigned largo)
     relevo_request_stop(cpu);
 }
 
-/* K3: las páginas de los chips del Amiga, cada una de 64 KB, como las de RelevoJIT. */
-#define CHIPS_CIA    0x00BF0000u    /* los CIA: CIA-A en $BFE001, CIA-B en $BFD000 */
-#define CHIPS_CUSTOM 0x00DF0000u    /* los registros de los chips: $DFF000-$DFF1FF */
+/* K3: las páginas de los chips del Amiga, cada una de 64 KB, como las de RelevoJIT. M6: y las del pie de la ROM. */
+#define PIE_ROM      0x00F80000u    /* el pie de la ROM, hasta $FFFFFF */
+#define PIE_ROM_FIN  0x01000000u
 
-/* Los accesos a las páginas del anfitrión: la primera (pagina_*) y, con los chips encendidos, las suyas. */
+/* M6: el Enforcer de las páginas del anfitrión (como la escritura en la página 0): cae el programa. */
+static void fuera(uint32_t dir, int escribe)
+{
+    if (!caja_perdido) di("el programa %s $%x, fuera de su memoria: cae\n", escribe ? "escribe en" : "lee de", dir);
+    caja_perdido = dir | 1;
+    motor_cortar();
+    relevo_request_stop(cpu);
+}
+
+/* M6: los chips, encendidos en el modo mixto si no lo estaban (el primer acceso de un programa). */
+static int chips_a_mano(void)
+{
+    if (chips) return 1;
+    if (!caja_chips_mixto()) return 0;
+    return motor_chips(2);
+}
+
+/* Los accesos a las páginas del anfitrión: la primera (pagina_*), las de los chips y las del pie de la ROM. */
 static uint32_t anfitrion_leer(void *ctx, uint32_t dir, unsigned largo)
 {
     if (dir < RELEVO_PAGE_SIZE) return pagina_leer(ctx, dir, largo);
+    if (dir >= PIE_ROM && dir < PIE_ROM_FIN) return caja_chip_leer(dir, largo, relevo_cycles(cpu));
+    if (!chips_a_mano()) {
+        fuera(dir, 0);
+        return 0;
+    }
     return caja_chip_leer(dir, largo, relevo_cycles(cpu));
 }
 
@@ -158,11 +185,26 @@ static void anfitrion_escribir(void *ctx, uint32_t dir, uint32_t v, unsigned lar
         pagina_escribir(ctx, dir, v, largo);
         return;
     }
+    if ((dir >= PIE_ROM && dir < PIE_ROM_FIN) || !chips_a_mano()) {
+        fuera(dir, 1);
+        return;
+    }
     uint64_t hora = relevo_cycles(cpu);
     caja_chip_escribir(dir, v, largo, hora);
     /* K8: una escritura puede cambiar el nivel o adelantar el plazo (INTENA, un temporizador...). */
     chips_rearmar(hora);
     if (plazo < fin_corrida) relevo_request_stop(cpu);
+}
+
+/* M6: las páginas de los huecos (CAJA_HUECOS: los chips y el pie de la ROM) que caen en [a, b), del anfitrión. */
+static void huecos_del_anfitrion(uint64_t a, uint64_t b)
+{
+    for (int i = 0; i < CAJA_HUECOS; i++) {
+        uint64_t h0 = caja_huecos[i][0] > a ? caja_huecos[i][0] : a;
+        uint64_t h1 = caja_huecos[i][1] < b ? caja_huecos[i][1] : b;
+        if (h0 < h1 && relevo_map(cpu, (uint32_t)h0, h1 - h0, RELEVO_PAGE_HOST) != 0)
+            di("RelevoJIT: no se pueden mapear las páginas de los chips\n");
+    }
 }
 
 static relevo_trap_result linea_a(void *ctx, relevo_cpu *c, uint16_t op)
@@ -204,6 +246,7 @@ int motor_iniciar(void)
         return 3;
     }
     motor_memoria(M68K_RAM, m68k_ram_fin, 1);
+    huecos_del_anfitrion(0, 0x100000000ULL);
     return 0;
 }
 
@@ -214,6 +257,8 @@ void motor_memoria(uint32_t desde, uint32_t hasta, int ram)
     uint64_t b = ((uint64_t)hasta + RELEVO_PAGE_SIZE - 1) & ~(uint64_t)(RELEVO_PAGE_SIZE - 1);
     if (relevo_map(cpu, a, b - a, ram ? RELEVO_PAGE_RAM : RELEVO_PAGE_NONE) != 0)
         di("RelevoJIT: no se puede mapear [%x, %x)\n", a, (uint32_t)b);
+    /* M6: los huecos de los chips siguen siendo del anfitrión aunque la RAM pase por encima. */
+    huecos_del_anfitrion(a, b);
 }
 
 uint64_t motor_ciclos(void) { return cpu ? relevo_cycles(cpu) : 0; }
@@ -221,29 +266,15 @@ uint64_t motor_ciclos(void) { return cpu ? relevo_cycles(cpu) : 0; }
 int motor_chips(int encendidos)
 {
     if (!cpu) return 0;
-    encendidos = encendidos != 0;
+    /* M6: las páginas ya son del anfitrión (huecos_del_anfitrion): aquí no se mapea nada, así que vale también desde
+       una función del anfitrión, con el 68k a medias (el modo mixto, 2). */
     if (encendidos == chips) return 1;
-    /* La RAM del 68k empieza en M68K_RAM y no tiene huecos: si llega a la primera página de los chips, exec puede
-       tener bloques ahí. */
-    if (encendidos && m68k_ram_fin > CHIPS_CIA) return 0;
-    relevo_page_kind k = encendidos ? RELEVO_PAGE_HOST : RELEVO_PAGE_NONE;
-    if (relevo_map(cpu, CHIPS_CIA, RELEVO_PAGE_SIZE, k) != 0 || relevo_map(cpu, CHIPS_CUSTOM, RELEVO_PAGE_SIZE, k) != 0) {
-        di("RelevoJIT: no se pueden mapear las páginas de los chips\n");
-        relevo_map(cpu, CHIPS_CIA, RELEVO_PAGE_SIZE, RELEVO_PAGE_NONE);
-        relevo_map(cpu, CHIPS_CUSTOM, RELEVO_PAGE_SIZE, RELEVO_PAGE_NONE);
-        chips = 0;
-        return !encendidos;
-    }
-    /* Lo traducido con las páginas de antes no vale. */
-    relevo_invalidate_all(cpu);
     chips = encendidos;
-    /* K8: el contador hacia atrás, armado o no. */
+    /* K8: el contador hacia atrás, armado solo para las pruebas (1). */
     plazos_chips = 0;
-    if (encendidos) chips_rearmar(relevo_cycles(cpu));
-    else {
-        plazo = UINT64_MAX;
-        ipl_chips = 0;
-    }
+    plazo = UINT64_MAX;
+    ipl_chips = 0;
+    if (encendidos == 1) chips_rearmar(relevo_cycles(cpu));
     return 1;
 }
 
@@ -252,7 +283,7 @@ static void correr(void)
 {
     for (;;) {
         uint64_t presupuesto = 1u << 22;
-        if (chips) {
+        if (chips == 1) {
             /* K8: el contador hacia atrás. */
             uint64_t ahora = relevo_cycles(cpu);
             if (ahora >= plazo) {

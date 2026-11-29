@@ -175,7 +175,7 @@ ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linu
   la prueba de la captura del compositor, en una imagen aparte (`make -C kernel arranque-virt-amiga`; bitácora del
   2026-11-29).
 
-- [ ] M6 **Los chips en la caja nativa (el modo mixto).** Lo pide `jefe-dash` (2026-11-28), para que la caja de Linux
+- [x] M6 **Los chips en la caja nativa (el modo mixto).** Lo pide `jefe-dash` (2026-11-28), para que la caja de Linux
   lleve programas de otros. ProTracker 4.1 cae al leer `$BFE001`: la caja nativa de Linux no lleva los chips
   (`docs/CAJA_LINUX_LOOP.md`, escenas de amiga-apps). En la caja nativa (Linux y DashOS, los dos motores):
   - Los CIA y Paula, encendidos cuando un programa los toca, sin tirar el sistema nativo. Los temporizadores de los CIA
@@ -186,7 +186,20 @@ ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linu
     `$F80000`-`$FFFFFF` y se contesta con un pie sintético: `$00080000` en `$FFFFEC`, la versión 40.68 en `$F8000C`, y
     lo demás 0. Ni una línea de la ROM (`AGENTS.md`, regla 2). Las escrituras, al Enforcer.
   - La prueba: ProTracker 4.1 abre y suena en la caja de Linux (con el sistema del usuario, como en las escenas), y
-    Directory Opus pasa de la lectura de `$FFFFEC`.
+    Directory Opus pasa de la lectura de `$FFFFEC`. Hecho (bitácora del 2026-11-29): la prueba automática es
+    `mixto.c`, en las cuatro cajas; ProTracker abre (no se le hizo sonar: ver la bitácora) y Directory Opus pasa.
+
+- [ ] M7 **La ROM del Amiga, elegida en Ajustes.** Lo pide el usuario (2026-11-29): poder poner otra ROM (un Kickstart
+  propio) sin tocar la imagen ni `DASHOS_KICKSTART`.
+  - En Ajustes (`usuario/src/bin/ajustes.rs` o `centro.rs`, lo que sea el centro de control), una entrada "ROM del
+    Amiga" con "Elegir ROM..." (el selector de ficheros) y "Usar AROS" (volver a la libre).
+  - Se guarda como texto en `ENVARC:` (S36, regla 1), por ejemplo `kickstart = Home:Amiga/ROM/kick40068.A1200`. La ROM
+    no se copia ni se mira por dentro: solo se comprueba que mide 256 KB, 512 KB o 1 MB.
+  - `caja-maquina` lee ese ajuste al arrancar. Sin ajuste, o si el fichero ya no está, usa AROS y lo dice.
+  - Más adelante: un ajuste por juego, en el fichero de texto junto al juego.
+  - Antes de tocar Ajustes, avisar a la sesión que lo lleva (preguntar a `jefe-dash` cuál es).
+  - La prueba: en `arranque-virt-amiga`, con un ajuste que apunte a la ROM de prueba propia (`ventana.bin`), la ventana
+    pinta sus escenas y no las de AROS; sin ajuste, AROS como ahora.
 
 Lo que no es de la fase 2: el disco ADF, el teclado y el ratón del Amiga en la ventana, el sonido hacia el servidor de
 audio (fase 4), el disco duro y WHDLoad (fase 5), AGA (fase 6).
@@ -1319,3 +1332,145 @@ cerrada.** Sigue M6.
   `caja/pruebas_linux/prueba.sh` (0 fallos, con `tono.exe` por el servidor de sonido), `make -C kernel prueba` (BIEN),
   `arranque-virt` (BIEN entero, ningún `FALTA`), `arranque-virt-amiga` (la ventana de la máquina con las huellas de
   Denise) y `caja-x86` (BIEN).
+
+- M6 hecho (papel de implementador; sesión `dashos-2f`, rama `chips-fase2`): **los chips en la caja nativa (el modo
+  mixto).** Un programa que usa el sistema y toca el hardware enciende los chips para él, sin tirar el sistema nativo:
+  sus interrupciones de los CIA y de Paula le llegan por exec nativo, el sonido de Paula va a la mezcla de la caja, y
+  el pie sintético de la ROM contesta en `$F80000`-`$FFFFFF`. En las cuatro cajas (Linux x86 y ARM, DashOS BE y LE), con
+  los dos motores. Fuentes: el Hardware Reference Manual (los registros, el mapa de niveles, `DMACON`), los autodocs de
+  exec (`SetIntVector`, `AddIntServer`, `RemIntServer`, `Cause`) y de cia.resource, `exec/interrupts.h`,
+  `hardware/intbits.h` y `exec/nodes.h` del NDK, y el capítulo "Exec Interrupts" del ROM Kernel Reference Manual
+  (Libraries); y lo medido en FS-UAE con el Kickstart 40.68 del usuario (`mixto.c`). Nada de UAE, WinUAE, Amiberry ni
+  AROS; no se miró dentro de ninguna ROM.
+  - **Antes**, `origin/main` traído a la rama dos veces (la unión, 780f503d, y el avance a `chips-fase2-pr`, 3254cc34, con
+    el PR #29), con el sí de `jefe-dash`: M6 necesitaba de `main` la salida de sonido (`caja/sonido`), las escenas de
+    amiga-apps y el hueco del chipset de exec. Y, aparte, la ROM de AROS se baja de la release de FreeMEM (27d16bba).
+  - **Cuándo se encienden** (decisión): al primer acceso a `$BF0000`-`$BFFFFF` o `$DF0000`-`$DFFFFF` (hasta ahora, un
+    fallo del Enforcer), o cuando el programa pide algo que los necesita (`AddICRVector`, `AddIntServer`,
+    `SetIntVector`); se apagan al acabar el programa (`caja_tarea_fin`). No para todos: con ellos encendidos, Emu68 mira
+    cosas entre bloques y RelevoJIT va por las páginas del anfitrión, y un programa que no los toca no tiene por qué
+    pagarlo. Encenderlos a medias (desde el manejador de fallos de Emu68 o una función del anfitrión de RelevoJIT) es
+    `caja_chips_mixto` más `motor_chips(2)`, que no mapea nada ni vuelve a llamar a la caja. Los chips del modo mixto
+    están preparados de antes (`chips_listos`): `Chips` mide unos 19 KB y en la pila de 64 KB del manejador de fallos no
+    caben las copias que haría falta para crearlos ahí.
+  - **La memoria** (decisión): las páginas de los chips (`$BF0000`, `$DF0000`) y el pie de la ROM (`$F80000`-`$FFFFFF`)
+    no son nunca RAM del 68k (`CAJA_HUECOS` en `caja.h`, `HUECOS` en `memoria.rs`): `caja_ampliar_ram` las salta (un
+    trozo sin llave en `crecidos`) aunque la memoria crezca por encima, `en_ram68k` y `MemoriaCaja` no las dan por
+    memoria, y en RelevoJIT son páginas del anfitrión siempre. Ya no hace falta el techo de la RAM en `$BF0000` con los
+    chips encendidos (K2), ni que `motor_chips` diga 0 si la RAM llegaba ahí. El hueco del chipset de exec (de `main`)
+    sigue: nadie reparte esa memoria. Lo pilló `glotona` en DashOS (la primera vuelta de `caja-x86`): al crecer por
+    encima del hueco, exec borra todo lo nuevo antes de darlo por libre (S28) y la página sin memoria lo paraba
+    (`FueraDeMemoria` en `$900000`). Ahora `Exec::cero` (`caja/exec/src/lib.rs`) no borra nada dentro de
+    `HUECO_DEL_CHIPSET`, que nunca se da.
+  - **La hora** (decisión): la real, en ciclos de 68000 (en ARM, del contador del sistema, `cntvct_el0`, que se puede
+    leer desde un trampolín de Emu68 sin tocar la FPU; en x86, `plataforma::ahora_us`), no la del motor. Un JIT corre el
+    68k cientos de veces más deprisa que un 68000, y el programa pasa casi todo el tiempo esperando dentro de exec, donde
+    el motor no cuenta: un temporizador del CIA tiene que llegar a su hora de verdad (el tempo de la música). Sin plazo
+    para el motor: el siguiente suceso de los chips se apunta (`AVISO`, en ciclos reales) y el reloj de la caja
+    (`reloj_turnos` en `caja.c`, el de los turnos, que ahora duerme hasta el que llegue antes, medio milisegundo como
+    poco) levanta la interrupción de nivel 6 de la caja cuando llega. Una escritura que deja un nivel pedido la levanta
+    también (en `caja_chips_plazo`, que los motores ya llaman tras cada escritura). Las pruebas de K3 y K8 (`chips()` en
+    `caja.c`, `motor_chips(1)`) siguen con la hora del motor y su plazo.
+  - **Los niveles** (decisión): el `IPL` de los chips nunca llega a los vectores del 68k. El 68k solo ve el 6, el de la
+    caja (el 7 sigue siendo el corte). Con él (y en cada llamada nativa y en la espera de exec, donde el 68k no corre),
+    la caja pone los chips al día y atiende lo que piden (`chips::atender`), del nivel más alto al más bajo y, dentro de
+    uno, del bit más alto: `EXTER` y `PORTS` leen el `ICR` de su CIA (lo borra) y llaman a los vectores de
+    `cia.resource` de sus bits y después a los servidores de su cadena; `VERTB` y `COPER`, a su cadena; los demás, a su
+    manejador de `SetIntVector`. Al acabar, la caja borra el bit en `INTREQ` (en los de manejador, solo si él no lo
+    hizo). Mientras atiende no atiende otra por debajo. Así los niveles 2 y 6 de los CIA no chocan con el 6 de la caja:
+    van multiplexados en él, y quien los reparte es exec nativo, como el exec del Amiga reparte los suyos.
+  - **exec y cia.resource** (`interrupciones.rs`, nuevo; `cia.rs`, rehecho): `SetIntVector`, `AddIntServer`
+    (`AddIntServer` habilita el bit en `INTENA`), `RemIntServer` y `Cause` (la interrupción de software, con su
+    `ln_Type` a `NT_SOFTINT` mientras espera, por prioridad; la caja la llama tras la interrupción que la pidió o en la
+    siguiente llamada nativa, y levanta su nivel 6 para que sea pronto). Lo puesto por una tarea se quita al morir.
+    `cia.resource` deja de leer de la RAM los registros que escribía el programa (lo de amiga-apps) y usa los CIA de
+    `caja/chips`: `AddICRVector` y `AbleICR` ponen la máscara en el `ICR` del CIA, `SetICR` con el bit 7 pide la
+    interrupción. Los registros de un servidor: A0 = `$DFF000`, A1 = `is_Data`, A5 = `is_Code`, A6 = ExecBase; la cadena
+    sigue si vuelve con D0 a 0 (decisión: la caja no ve el Z del 68k al volver; `moveq #0,d0` deja los dos).
+  - **Los chips del modo mixto** (`chips.rs`, `poner_mixto`): los de `tras_el_arranque`, con `INTENA` a
+    `INTEN|PORTS|EXTER` (como exec en el Amiga), `DMACON` a `DMAEN|BLTEN` (el Blitter, para quien espere a `BBUSY`; el
+    Copper apagado: no hay lista suya) y las máscaras de `cia.resource` en los `ICR`. El DMA lee y escribe la memoria
+    del 68k (nunca por debajo de `$100000`: la página 0 guarda ExecBase), con los punteros de Paula y del Blitter a 2
+    MB (`Chips::poner_mascara_chip`, nuevo en `caja/chips`: la "chip" de la caja llega a `$200000`; el Copper, los
+    planos y los sprites siguen con 512 KB). Lo que pinte un programa en el chipset no se ve (no hay Denise en la caja
+    nativa; ya estaba apuntado con AmiMineSweeper).
+  - **El sonido**: la salida de Paula (`Chips::sonido` a 48 kHz, con el filtro) se saca en cada `atender` y va a la
+    mezcla de `caja/sonido` como un canal más (`Sonido::externa_poner`, nuevo): si solo suena eso, se mezcla lo que hay
+    sin rellenar con silencio y, tras quedarse sin nada, se espera a juntar lo que la mezcla lleva por delante (40 ms en
+    DashOS, 100 ms en Linux) o a que deje de llegar (30 ms). Sin eso, la grabación tenía un hueco de 10 ms cada 40 (la
+    mezcla iba justo detrás de lo que llegaba). Más de 200 ms sin mezclar se pierden. No hizo falta tocar
+    `pegamento/src/linux/sonido.rs` ni `pegamento/src/sonido.rs` (el hueco 0 sin llave en DashOS no le afecta: la
+    prueba cuenta lo que Paula da a la mezcla).
+  - **El pie de la ROM**: `caja_chip_leer` contesta en `$F80000`-`$FFFFFF` con `$00080000` en `$FFFFEC` y `$0028`,
+    `$0044` (40.68) en `$F8000C`, y 0 en lo demás, con los chips encendidos o no. Fuente de lo que hay en esas dos
+    direcciones: el encargo (amiga-en-linux) y lo medido en FS-UAE con el Kickstart 40.68 del usuario (`mixto.c` lee las
+    dos palabras largas y las escribe: `$00080000` y `$00280044`); no se miró dentro de la ROM. Las escrituras van al
+    Enforcer (cae el programa): en Emu68 (`chips_atiende` da -2 y el trampolín no las toma) y en RelevoJIT (sus páginas
+    del anfitrión; como la escritura en la página 0).
+  - La prueba: `caja/pruebas68k/mixto.c` (`mixto.exe` en git). Pide un temporizador del CIA-B con `AddICRVector` (el A o
+    el B), lo pone a 10 ms y cuenta sus interrupciones mientras espera con `Delay` (20; unas 100 en un segundo; ninguna
+    tras pararlo y quitarlo); toca una muestra de 100 bytes con Paula (el canal 0 de audio.device, `SetIntVector` de
+    `INTB_AUD0`, unos 50 bloques de 10 ms en medio segundo); y lee el pie de la ROM. En FS-UAE (A1200, Kickstart 40.68,
+    `emu_run.py --machine a1200`), sus 11 líneas, bien; guardadas en `caja/pruebas_linux/mixto.esperado`. Con "rom",
+    escribe en `$F80000`; con "paula", solo la muestra.
+    - En Linux, `caja/pruebas_linux/mixto.sh` (lo lanza `maquina.sh`, con las dos cajas): las líneas del oráculo, los
+      cuadros con sonido que Paula da a la mezcla, la escritura en la ROM (cae el programa) y, con servidor de sonido,
+      la muestra grabada de una salida nula: 42-51 trozos de 10 ms seguidos, sin huecos, a la izquierda y nada a la
+      derecha.
+    - En DashOS, la prueba 4c de `caja.c`, tras las de los chips: las mismas líneas en `arranque_virt.txt` (BE y LE) y en
+      `caja_x86.txt`, y "mixto.exe acabó con 0" con 100 interrupciones o más y 10.000 cuadros de Paula con sonido o más.
+      Ahí la salida de Paula se cuenta pero no va a la mezcla (`caja_chips_mudo`, solo para esa prueba): la primera vez
+      sí iba, y la prueba del sonido de `arranque-virt` (que graba la salida de QEMU y solo espera sus tonos) la vio:
+      "la izquierda y la derecha no son iguales" y chasquidos, con 27.070 cuadros de Paula mezclados en BE y LE. O sea,
+      que llega al servicio de sonido de DashOS; lo que suena se comprueba grabado en Linux.
+  - Medido (Linux, x86): 100 interrupciones del CIA-B en un segundo de `Delay`, 49 bloques de Paula en medio segundo; en
+    ARM (`qemu-aarch64`), 99 y 48; en FS-UAE, 102 y 50.
+  - Medido en DashOS (QEMU `virt`, la prueba 4c): 99 interrupciones en un segundo y 49 bloques en BE, 98 y 48 en LE; en
+    `caja-x86`, 97 y 48. La prueba entera dura unos 1,9 s.
+  - **ProTracker 4.1 y Directory Opus**, a mano, con el AmigaOS del usuario (`CAJA_AMIGAOS=~/.cache/dash-emu/sys32mui-apps`,
+    `escenas.sh pt dopus`, en x86 y en ARM con `qemu-aarch64`; no van en las pruebas automáticas):
+    - ProTracker ya no cae: enciende los chips al tocar `$BFE001`, pide su temporizador del CIA-B (unas 50
+      interrupciones por segundo, 999 en 20 s) y desde ella llama a `Cause` (por eso `Cause`), y abre su pantalla "PT4.1
+      RTG" entera (la captura, en el scratchpad: `entrega/m6_protracker.png`). Antes de `DMACON` con `BLTEN` se quedaba
+      esperando a `BBUSY` tras `OwnBlitter` (de ahí el DMA del Blitter encendido). **No se le hizo sonar**: la escena
+      no carga ningún módulo (pasarle `AmigaOS:Apps/Mods/mod.Elysium` como argumento no lo carga, y un clic en PLAY sin
+      módulo no da nada), y según `tools/amiga_apps/pt.txt` esta versión suena por AHI, no por Paula. Le falta
+      `LoadView` de graphics (amiga-en-linux).
+    - Directory Opus pasa de la lectura de `$FFFFEC` y abre sus ventanas (la de los iconos de los discos, la barra de
+      "Directory Opus" y dos más); la escena acaba por tiempo, sin caer. Lo que le falta es de amiga-en-linux
+      (amigaguide, `SetProgramName`, `EraseRect`, `TextFit`, `DrawImageState`, `ObtainGIRPort`...).
+  - Comprobado: `cargo test` en `caja/chips` (con la prueba nueva de la máscara de 2 MB), `caja/sonido` (con la de lo de
+    fuera) y `caja/exec`, y `cargo clippy --all-targets` de `caja/chips` y `caja/sonido`, sin avisos; `mixto.exe` en
+    FS-UAE con el Kickstart 40.68 (las 11 líneas de `mixto.esperado`; el binario de antes de añadir el modo "paula", que
+    no cambia el camino de serie: con el de ahora no se pudo, el cerrojo de FS-UAE estuvo ocupado por otras sesiones
+    más de 40 minutos);
+    `caja/pruebas_linux/prueba.sh` con 0 fallos (con `mixto.sh` en las dos cajas y las huellas de la máquina entera de
+    siempre); `make -C kernel prueba` (BIEN a la segunda; la primera, un `FALTA` lejos de la caja, "proceso con ASID 3 en el
+    núcleo 1", del planificador, que no se había visto apuntado), `arranque-virt` con la caja big-endian y con `CAJA_ORDEN=le` (BIEN
+    entero los dos, a la primera tras el arreglo de `glotona` y el de la grabación del sonido), `arranque-virt-amiga`
+    (BIEN) y `caja-x86` (BIEN). Antes, dos vueltas con fallos míos (`glotona` y la grabación del sonido, arriba) y el
+    `FALTA` conocido del selector de guardar.
+  - No comprobado: la Pi de verdad; Linux en ARM de verdad (solo `qemu-aarch64`); ProTracker tocando un módulo; un
+    programa que use `VERTB` con `AddIntServer` o `PORTS` con servidores (la prueba usa `cia.resource` y
+    `SetIntVector`); `Cause` desde una tarea (solo desde la interrupción de ProTracker); la salida de Paula en DashOS más
+    allá de que llega a la mezcla (la prueba la calla; en la primera vuelta se oyó en la grabación de QEMU); qué pasa si
+    un manejador tarda más que el periodo del temporizador (como en el Amiga, se pierden cuentas).
+  - Toca ficheros de otras sesiones. De `dashos-ec`: `caja/caja.c` (la prueba 4c, el reloj de los turnos, el salto de
+    los huecos en `caja_ampliar_ram` y `caja_encoger_ram`, y sin el techo de los chips), `caja/programas.S` (`mixto`) y
+    `caja/Makefile` (`mixto.exe` en `PROGRAMAS_DEPS`). De amiga-apps (en `main`): `caja/exec/src/lib.rs` (`cero`),
+    `caja/sonido` (`lib.rs`, `mezcla.rs` y su prueba), `caja/pegamento/src/cia.rs` (rehecho), `multitarea.rs` y
+    `lib.rs` del pegamento. También `caja/caja.h`, `motor.h`, los dos motores, `fallo_a64.h`, `trampolin_a64.c`,
+    `caja/chips`, `pegamento/src/memoria.rs` y `chips.rs`, `pruebas_linux/maquina.sh`, `kernel/pruebas/arranque_virt.txt`
+    y `caja_x86.txt`, y `docs/referencia/servicios.md`. No se tocó `caja_linux.c`, `plataforma_linux.c`,
+    `pegamento/src/linux/*`, `compositor.rs`, `intuition/*`, `prueba.sh`, `escenas.sh` ni `compositor_falso.py`. Sin
+    cambios en Emu68 (sigue en 3db7155).
+  - Para amiga-en-linux: la tabla de escenas de `docs/CAJA_LINUX_LOOP.md` (pt y dopus) ya no es así; no se tocó (es suya).
+
+
+Revisión de M6 (la sesión, 2026-11-29). Repetidas en `chips-fase2` (3fe89a81): `cargo test` de `caja/chips`,
+`caja/sonido` y `caja/exec`; `caja/pruebas_linux/prueba.sh` (0 fallos, con `mixto.exe` en las cajas de x86 y ARM y la
+muestra de Paula por el servidor de sonido, sin huecos); `make -C kernel prueba`, `arranque-virt` big-endian y
+little-endian (BIEN entero los dos, el sonido también), `arranque-virt-amiga` y `caja-x86`, todo a la primera. Vista la
+captura de ProTracker 4.1 con su pantalla entera. Quitado un volcado de qemu (`caja/qemu_caja-amiga_*.core`, 54 MB,
+fuera de git) que quedó de la tarea. Sin comprobar, como dice la entrada: la Pi, ProTracker tocando un módulo, `VERTB`
+y `PORTS` con servidores, y `Cause` desde una tarea.

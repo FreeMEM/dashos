@@ -184,6 +184,24 @@ fn varios_bloques_leen_lc_cada_vez() {
     }
 }
 
+/// M6: con la máscara de 2 MB (la chip RAM de la caja nativa), los punteros del audio pasan de los 512 KB; sin ella,
+/// se quedan dentro (como en OCS).
+#[test]
+fn la_mascara_de_2_mb_deja_punteros_altos() {
+    for (mascara, esperada) in [(None, 0x0005_2000), (Some(0x001F_FFFE), 0x0015_2000)] {
+        let mut a = Amiga::nuevo();
+        if let Some(m) = mascara {
+            a.c.poner_mascara_chip(m);
+        }
+        a.canal(0, 0x0015_2000, 2, 150, 64);
+        a.w(DMACON, dma::SET_CLR | dma::DMAEN | dma::AUD0EN);
+        a.espera(int::AUD0, 313 * LINEA).unwrap();
+        a.w(INTREQ, int::AUD0);
+        a.espera(int::AUD0, 313 * LINEA).unwrap();
+        assert_eq!(a.m.leidas[1], esperada, "con la máscara {mascara:x?}");
+    }
+}
+
 #[test]
 fn lc_y_len_nuevos_se_toman_en_la_vuelta_siguiente() {
     let mut a = Amiga::nuevo();

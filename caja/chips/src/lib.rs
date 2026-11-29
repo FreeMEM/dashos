@@ -655,6 +655,13 @@ impl Chips {
 
     // --- El sonido ---
 
+    /// M6: una chip RAM mayor que los 512 KB de OCS (la de la caja nativa llega a 2 MB): los punteros del audio y del
+    /// Blitter, con la máscara `m` (`$1FFFFE` para 2 MB). El Copper, los planos y los sprites siguen con 512 KB.
+    pub fn poner_mascara_chip(&mut self, m: u32) {
+        self.paula.poner_mascara_chip(m);
+        self.blitter.poner_mascara_chip(m);
+    }
+
     /// Enciende la salida de Paula a `frecuencia` Hz desde ahora (0 la apaga), con el filtro de paso bajo o sin él.
     pub fn sonido(&mut self, frecuencia: u32, filtro: bool) {
         self.paula.sonido(frecuencia, filtro, self.hora);

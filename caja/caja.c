@@ -130,16 +130,15 @@ static long proyecta(uintptr_t va, size_t len, int permisos)
 #define MAX_CRECIDOS 256
 static struct { uint64_t va, largo; long llave; } crecidos[MAX_CRECIDOS];
 static unsigned n_crecidos;
-/* K2: los chips del Amiga, encendidos para el programa en marcha (chips, más abajo): la RAM no crece hasta ellos. */
+/* K2: los chips del Amiga, encendidos para el programa en marcha (chips, más abajo). M6: sus páginas no son RAM nunca
+   (CAJA_HUECOS, en caja.h): la memoria crece por encima de ellas, saltándolas. */
 static int chips_encendidos;
-#define CHIPS_DESDE 0x00BF0000UL   /* la primera de sus páginas, la de los CIA (motor.h, motor_chips) */
 
 uint32_t caja_ampliar_ram(uint32_t minimo, uint32_t tope)
 {
     uint64_t fin = m68k_ram_fin;
     uint64_t techo = (uint64_t)M68K_RAM + tope;
     if (techo > M68K_RAM_MAX) techo = M68K_RAM_MAX;
-    if (chips_encendidos && techo > CHIPS_DESDE) techo = CHIPS_DESDE;
     /* Lo que no cabe ni con todo lo que queda, ni se intenta: un AllocMem absurdo no hace crecer la caja hasta el tope. */
     if (fin >= techo || (uint64_t)minimo > techo - fin) return (uint32_t)fin;
     uint64_t quiero = ((uint64_t)minimo + (64UL << 10) + TROZO_RAM - 1) & ~(uint64_t)(TROZO_RAM - 1);
@@ -148,8 +147,21 @@ uint32_t caja_ampliar_ram(uint32_t minimo, uint32_t tope)
     if (fin + quiero > techo) quiero = techo - fin;
     while (quiero > 0) {
         uint64_t n = quiero < TROZO_RAM_MAX ? quiero : TROZO_RAM_MAX;
-        long m = proyecta((uintptr_t)fin, (size_t)n, P_ESCRIBIR);
-        if (m <= 0) break;
+        /* M6: un hueco de los chips (CAJA_HUECOS) no se proyecta: se apunta sin llave y se sigue detrás. */
+        long m = 0;
+        int en_hueco = 0;
+        for (int i = 0; i < CAJA_HUECOS; i++) {
+            uint64_t h0 = caja_huecos[i][0], h1 = caja_huecos[i][1];
+            if (fin >= h0 && fin < h1) {
+                n = (h1 - fin < quiero ? h1 - fin : quiero);
+                en_hueco = 1;
+            } else if (fin < h0 && fin + n > h0)
+                n = h0 - fin;
+        }
+        if (!en_hueco) {
+            m = proyecta((uintptr_t)fin, (size_t)n, P_ESCRIBIR);
+            if (m <= 0) break;
+        }
         /* Sin sitio para apuntarlo, no se podrá devolver (ni lo de debajo): se queda, como antes. */
         if (n_crecidos < MAX_CRECIDOS) {
             crecidos[n_crecidos].va = fin;
@@ -181,7 +193,8 @@ uint32_t caja_encoger_ram(uint32_t desde)
     __atomic_store_n(&m68k_ram_fin, (uint32_t)fin, __ATOMIC_RELEASE);
     while (n_crecidos > n) {
         n_crecidos--;
-        plat_memoria_quitar((uintptr_t)crecidos[n_crecidos].va, crecidos[n_crecidos].llave);
+        if (crecidos[n_crecidos].llave > 0)   /* (un hueco de los chips no tiene) */
+            plat_memoria_quitar((uintptr_t)crecidos[n_crecidos].va, crecidos[n_crecidos].llave);
     }
     return (uint32_t)fin;
 }
@@ -443,14 +456,28 @@ int caja_ejecutar_68k(uint32_t pc, uint32_t *r, int usuario)
 int caja_tomar_ctrl_c(void) { return __atomic_exchange_n(&ctrl_c_pendiente, 0, __ATOMIC_ACQ_REL); }
 
 /* El reloj de los turnos: con varias tareas, un hilo levanta la interrupción de nivel 6 cada 20 ms; en ella, la caja
-   mira si la tarea en marcha acabó su turno (una que no llama a nada no lo suelta de otra forma). */
+   mira si la tarea en marcha acabó su turno (una que no llama a nada no lo suelta de otra forma).
+   M6: también la levanta cuando llega el siguiente suceso de los chips del modo mixto (caja_chips_reloj, de
+   pegamento/src/chips.rs: un temporizador de un CIA, el fin de un bloque de Paula...), y duerme hasta entonces si es
+   antes (medio milisegundo como poco). */
 static volatile int turnos_activos;
 void caja_turnos(int si) { turnos_activos = si; }
+uint64_t caja_chips_reloj(void);
 static void reloj_turnos(uint64_t us)
 {
+    uint64_t falta = us;
     for (;;) {
-        plat_dormir(us);
-        if (turnos_activos) motor_interrumpir();
+        uint64_t d = falta, c = caja_chips_reloj();
+        if (c == 0) motor_interrumpir();
+        else if (c < d) d = c < 500 ? 500 : c;
+        uint64_t t0 = plat_ahora_us();
+        plat_dormir(d);
+        uint64_t t = plat_ahora_us() - t0;
+        if (t + 100 >= falta) {
+            falta = us;
+            if (turnos_activos) motor_interrumpir();
+        } else
+            falta -= t;
     }
 }
 
@@ -498,6 +525,9 @@ extern const uint8_t prog_ils[], prog_ils_fin[];
 extern const uint8_t prog_dtprueba[], prog_dtprueba_fin[];
 extern const uint8_t prog_cgx[], prog_cgx_fin[];
 extern const uint8_t prog_chips[], prog_chips_fin[];
+extern const uint8_t prog_mixto[], prog_mixto_fin[];
+void caja_chips_mixto_cuentas(uint64_t c[2]);
+void caja_chips_mudo(int si);
 extern const uint8_t prog_vposr[], prog_vposr_fin[];
 extern const uint8_t prog_ipl[], prog_ipl_fin[];
 #if !defined(__x86_64__)
@@ -1240,6 +1270,31 @@ int caja_main(void)
 #endif
         } else {
             di("chips: sin chips en este motor\n");
+        }
+
+        /* 4c. M6: los chips en la caja nativa (mixto.c), sin que la caja los encienda: el programa pide un temporizador
+           del CIA-B con ciab.resource y los enciende (el modo mixto), toca una muestra con Paula (audio.device y
+           SetIntVector) y lee el pie de la ROM. Sus líneas, como las del oráculo; la caja cuenta las interrupciones que
+           dio al programa y los cuadros con sonido de Paula, que aquí no van a la mezcla (caja_chips_mudo: la prueba
+           del sonido de arranque-virt graba la salida y solo espera sus tonos; la de Paula se graba en Linux). */
+        {
+            static const char prefijo_mixto[] = "  [caja-amiga] ";
+            uint64_t cuentas[2] = { 0, 0 };
+            caja_consola_prefijo(prefijo_mixto, sizeof(prefijo_mixto) - 1);
+            caja_chips_mudo(1);
+            t0 = ahora_us();
+            v = ejecuta_hunk("mixto.exe", prog_mixto, (size_t)(prog_mixto_fin - prog_mixto), execbase, &d0, &llamadas,
+                             &sobras);
+            t1 = ahora_us();
+            caja_chips_mudo(0);
+            caja_consola_prefijo(NULL, 0);
+            caja_chips_mixto_cuentas(cuentas);
+            bien = v == -1 && d0 == 0 && sobras == 0 && caja_bloques(0) == sistema && caja_avisos() == 0
+                && cuentas[0] >= 100 && cuentas[1] >= 10000;
+            di("mixto.exe acabó con %d (vector %d), %d llamadas nativas, en %u ms, %u interrupciones, %u cuadros de Paula "
+               "con sonido: %s\n", (int)d0, v, llamadas, (uint32_t)((t1 - t0) / 1000), (uint32_t)cuentas[0],
+               (uint32_t)cuentas[1], bien ? "bien" : "MAL");
+            if (!bien) { motor_volcar(); fallos++; }
         }
 
         /* 5. Hostil: el mismo ejecutable cortado por cada byte y estropeado al azar. Ningún caso rompe la caja ni

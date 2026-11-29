@@ -1219,6 +1219,22 @@ DashOS en marcha con 4 núcleos.
 #[arm: K7, lo que cuesta una lectura de los chips en Emu68, por el fallo y con la instrucción reescrita (el trampolín)
 ~│   [caja-amiga] chips: coste de una lectura de VPOSR (K7, QEMU): bien
 #]
+# M6 (docs/CHIPS_LOOP.md): los chips en la caja nativa (el modo mixto), con mixto.c: el programa los enciende al pedir un
+# temporizador del CIA-B con ciab.resource; sus interrupciones le llegan por exec nativo mientras espera; Paula toca una
+# muestra (audio.device y SetIntVector de AUD0) hacia la mezcla de sonido; y el pie sintético de la ROM. Las líneas, las
+# del oráculo (FS-UAE con el Kickstart 40.68).
+~│   [caja-amiga] mixto: ciab.resource abre: bien
+~│   [caja-amiga] mixto: un temporizador del CIA-B con AddICRVector: bien
+~│   [caja-amiga] mixto: llegan 20 interrupciones del CIA-B con el programa esperando: bien
+~│   [caja-amiga] mixto: unas 100 interrupciones de 10 ms en un segundo de Delay: bien
+~│   [caja-amiga] mixto: parado y quitado, no llega ninguna mas: bien
+~│   [caja-amiga] mixto: audio.device da el canal 0: bien
+~│   [caja-amiga] mixto: Paula toca la muestra: unos 50 bloques de 10 ms en medio segundo (SetIntVector de AUD0): bien
+~│   [caja-amiga] mixto: la ROM: $00080000 en $FFFFEC, $00280044 en $F8000C
+~│   [caja-amiga] mixto: el tamano de la ROM en $FFFFEC es 512 KB: bien
+~│   [caja-amiga] mixto: la version en $F8000C es 40.68: bien
+~│   [caja-amiga] mixto: 0 fallos
+~│   [caja-amiga] mixto.exe acabó con 0 (vector -1), 
 # M4b (docs/CHIPS_LOOP.md): la máquina entera. Otra caja (`caja-maquina`, la misma con la llave "rom-amiga") es un A500
 # que arranca la ROM de AROS de la imagen, a la vez que la nativa. En 8 s de hora del Amiga escribe su registro por el
 # puerto serie, busca el disco en DF0 (la espera del disco) y pinta su pantalla de arranque, con las huellas de FS-UAE

@@ -24,6 +24,9 @@ pub struct MemoriaCaja {
 }
 
 const PAGINA: u64 = 0x1000;
+/// M6: lo que nunca es RAM del 68k aunque la memoria crezca por encima (`CAJA_HUECOS` en `caja.h`): las páginas de los
+/// CIA y de los registros de los chips y el pie de la ROM. El motor las da a los chips (`chips.rs`).
+pub const HUECOS: [(u32, u32); 3] = [(0x00BF_0000, 0x00C0_0000), (0x00DF_0000, 0x00E0_0000), (0x00F8_0000, 0x0100_0000)];
 
 impl MemoriaCaja {
     /// `ram` y `largo` tienen que ser la memoria del 68k que la caja ya ha proyectado para leer y escribir, y `pagina0`
@@ -61,7 +64,10 @@ impl MemoriaCaja {
         if fin <= PAGINA {
             return Some(self.pagina0 + dir as usize);
         }
-        if dir >= self.ram && fin <= self.ram as u64 + self.largo as u64 {
+        if dir >= self.ram
+            && fin <= self.ram as u64 + self.largo as u64
+            && !HUECOS.iter().any(|&(h0, h1)| (dir as u64) < h1 as u64 && fin > h0 as u64)
+        {
             return Some(dir as usize);
         }
         None

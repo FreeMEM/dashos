@@ -126,7 +126,8 @@ __attribute__((used, noipa)) int caja_trampolin_c(marco_fallo *m, struct trampol
             return 1;
         }
     } else
-        suyo = en_zona(a.dir, a.tam * a.pares);
+        /* M6: una escritura en el pie de la ROM no es suya: el acceso normal falla y va al Enforcer. */
+        suyo = en_zona(a.dir, a.tam * a.pares) && !(a.escribe && en_pie(a.dir, a.tam * a.pares));
     if (!suyo) {
         /* RAM (o algo que cruza: el acceso normal falla y K6 lo trata como siempre). */
         chips_tramp_ram++;

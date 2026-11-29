@@ -26,7 +26,9 @@ void caja_nativa(motor_regs *r, uint32_t indice);
 /* K2 (docs/CHIPS_LOOP.md): con los chips encendidos (motor_chips), un acceso del 68k a $BF0000-$BFFFFF (los CIA) o a
    $DF0000-$DFFFFF (los registros de los chips): `tam` bytes (1, 2 o 4) en `dir`, a la hora `hora` (motor_ciclos, la
    del acceso). Los valores, en el orden del 68k (el byte de la dirección menor, el más alto). Los da pegamento/
-   (chips.rs, sobre caja/chips). Lo que no se imita lee 0 y no escribe. */
+   (chips.rs, sobre caja/chips). Lo que no se imita lee 0 y no escribe. M6: caja_chip_leer da también el pie sintético
+   de la ROM en $F80000-$FFFFFF (con los chips encendidos o no); las escrituras ahí no llegan: van al Enforcer (cae el
+   programa), en los dos motores. */
 uint32_t caja_chip_leer(uint32_t dir, unsigned tam, uint64_t hora);
 void caja_chip_escribir(uint32_t dir, uint32_t valor, unsigned tam, uint64_t hora);
 /* K8: pone los chips al día hasta `hora` (la del motor) y dice cuándo tiene que volver el motor (la hora del siguiente
@@ -35,6 +37,10 @@ void caja_chip_escribir(uint32_t dir, uint32_t valor, unsigned tam, uint64_t hor
    del Amiga). Con los chips apagados, { UINT64_MAX, 0 }. La da pegamento/ (chips.rs). */
 struct caja_plazo { uint64_t siguiente; uint32_t ipl; };
 struct caja_plazo caja_chips_plazo(uint64_t hora);
+/* M6, el modo mixto (docs/CHIPS_LOOP.md): el programa toca $BF0000-$BFFFFF o $DF0000-$DFFFFF con los chips apagados.
+   La caja los enciende (con la hora real, sin plazo para el motor) y dice 1; el motor llama después a motor_chips(2).
+   0 si no se puede: el acceso va al Enforcer, como sin chips. La da pegamento/ (chips.rs). */
+int caja_chips_mixto(void);
 
 /* --- Lo que el motor da a la caja --- */
 
@@ -91,6 +97,11 @@ uint64_t motor_ciclos(void);
    no hace nada para encenderlos: el mismo binario corre en un Amiga de verdad (K4). Más adelante, una marca del
    programa. */
 int motor_chips(int encendidos);
+/* M6: motor_chips(2) los enciende en el modo mixto: sin plazo (INTF.CHIPS a 0 en Emu68; el presupuesto de siempre en
+   RelevoJIT), y sin volver a llamar a la caja: vale desde una función nativa y desde el manejador de fallos, con el 68k
+   a medias. Lo piden la caja (AddICRVector, AddIntServer, SetIntVector) o el propio motor, al primer acceso, tras
+   caja_chips_mixto. Los niveles los entrega la caja con su interrupción de nivel 6 (pegamento/src/chips.rs, atender);
+   apagados (0), al acabar el programa. */
 /* K8: el contador hacia atrás. Con los chips encendidos, el motor vuelve a ellos (caja_chips_plazo) cuando su hora
    llega al plazo que le dieron, entre bloques traducidos (como mira las interrupciones), y tras cada escritura del 68k
    en los chips (INTENA, INTREQ, un temporizador... cambian el nivel o el plazo); cada vez guarda el nivel que piden y
@@ -100,7 +111,7 @@ int motor_chips(int encendidos);
      bucles internos de una unidad también vuelven a MainLoop en cada vuelta: con los chips encendidos no se los salta.
    - RelevoJIT (x86): el presupuesto de instrucciones de relevo_run hasta el plazo (con una estimación por lo bajo
      de los ciclos de cada instrucción); si una escritura lo adelanta, relevo_request_stop.
-   El nivel NO se entrega al 68k: en la caja nativa los niveles 6 y 7 son de la caja (motor_interrumpir, la de la caja,
+   El nivel NO se entrega al 68k (M6: en el modo mixto tampoco; lo atiende la caja con su nivel 6): en la caja nativa los niveles 6 y 7 son de la caja (motor_interrumpir, la de la caja,
    y motor_cortar, la NMI) y exec es nativo, sin vectores de nivel 1 a 6 que atender. motor_ipl_chips() lo da para las
    pruebas (caja.c, ipl.bin) y para la fase 2 de S18 (la máquina entera, con el Kickstart o la ROM de AROS en el 68k):
    allí el motor lo entregará como el IPL del 68000, el más alto entre el de los chips y el suyo: en Emu68, en el nivel

@@ -1,0 +1,11 @@
+mixto: ciab.resource abre: bien
+mixto: un temporizador del CIA-B con AddICRVector: bien
+mixto: llegan 20 interrupciones del CIA-B con el programa esperando: bien
+mixto: unas 100 interrupciones de 10 ms en un segundo de Delay: bien
+mixto: parado y quitado, no llega ninguna mas: bien
+mixto: audio.device da el canal 0: bien
+mixto: Paula toca la muestra: unos 50 bloques de 10 ms en medio segundo (SetIntVector de AUD0): bien
+mixto: la ROM: $00080000 en $FFFFEC, $00280044 en $F8000C
+mixto: el tamano de la ROM en $FFFFEC es 512 KB: bien
+mixto: la version en $F8000C es 40.68: bien
+mixto: 0 fallos

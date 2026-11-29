@@ -192,6 +192,9 @@ struct Canales {
     adkcon: u16,
     /// `AUDxON` de cada canal (`DMAEN` y `AUDxEN`), en los bits 0-3.
     dma: u16,
+    /// M6: los bits de los punteros por encima de los 512 KB de OCS (`MASCARA_CHIP`), si la chip RAM es mayor (la
+    /// caja nativa la tiene hasta los 2 MB). De serie, ninguno.
+    mas_chip: u32,
 }
 
 /// Lo que los canales ven de fuera mientras avanzan.
@@ -205,6 +208,10 @@ struct Fuera<'a> {
 impl Canales {
     fn on(&self, x: usize) -> bool {
         self.dma >> x & 1 != 0
+    }
+
+    fn mascara(&self) -> u32 {
+        MASCARA_CHIP | self.mas_chip
     }
 
     fn av(&self, x: usize) -> bool {
@@ -244,9 +251,10 @@ impl Canales {
                 *f.intreq |= int::AUD0 << x;
             }
             Suceso::Lectura => {
+                let m = self.mascara();
                 let c = &mut self.c[x];
                 c.lecturas = [c.lecturas[1], None];
-                let v = f.mem.leer_palabra(c.pt & MASCARA_CHIP);
+                let v = f.mem.leer_palabra(c.pt & m);
                 c.pt = c.pt.wrapping_add(2);
                 self.dat(x, v, ahora, f);
             }
@@ -530,6 +538,11 @@ pub struct Paula {
 }
 
 impl Paula {
+    /// M6: la máscara de los punteros del audio (`MASCARA_CHIP` y lo que se añada, para una chip RAM mayor).
+    pub fn poner_mascara_chip(&mut self, m: u32) {
+        self.canales.mas_chip = m & !MASCARA_CHIP & 0x00FF_FFFE;
+    }
+
     /// Escribe un registro del audio (`AUDx*` o `ADKCON`) a la hora `ahora`. Dice si `off` es uno de ellos.
     pub fn escribir_registro(&mut self, off: u32, v: u16, ahora: u64, cuadro_inicio: u64, intreq: &mut u16) -> bool {
         if off == reg::ADKCON {
@@ -540,9 +553,10 @@ impl Paula {
             return false;
         }
         let x = ((off - reg::AUD0LCH) / reg::PASO_CANAL) as usize;
+        let m = self.canales.mascara();
         let c = &mut self.canales.c[x];
         match (off - reg::AUD0LCH) % reg::PASO_CANAL {
-            0x0 => c.lc = (c.lc & 0xFFFF) | (u32::from(v) << 16 & MASCARA_CHIP),
+            0x0 => c.lc = (c.lc & 0xFFFF) | (u32::from(v) << 16 & m),
             0x2 => c.lc = (c.lc & !0xFFFF) | u32::from(v & 0xFFFE),
             0x4 => c.len_escrito = v,
             0x6 => c.per = v,

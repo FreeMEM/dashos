@@ -78,11 +78,27 @@ static inline uint32_t lee32(uintptr_t a) { return CAJA_BE32(*(volatile uint32_t
 #define SR_M 0x1000
 #endif
 
+/* M6 (docs/CHIPS_LOOP.md): lo que nunca es RAM del 68k, aunque la memoria crezca por encima (caja_ampliar_ram lo
+   salta): las páginas de los CIA ($BF0000) y de los registros de los chips ($DF0000), y el pie de la ROM
+   ($F80000-$FFFFFF). El motor las da a los chips (pegamento/src/chips.rs). Lo mismo en pegamento/src/memoria.rs
+   (HUECOS). */
+#define CAJA_HUECOS 3
+static const uint32_t caja_huecos[CAJA_HUECOS][2] = {
+    { 0x00BF0000u, 0x00C00000u }, { 0x00DF0000u, 0x00E00000u }, { 0x00F80000u, 0x01000000u } };
+
+/* ¿Toca [a, a + n) alguno de esos huecos? */
+static inline int en_hueco68k(uint64_t a, uint64_t n)
+{
+    for (int i = 0; i < CAJA_HUECOS; i++)
+        if (a < caja_huecos[i][1] && a + n > caja_huecos[i][0]) return 1;
+    return 0;
+}
+
 /* ¿Está [a, a + n) dentro de la memoria del 68k? */
 static inline int en_ram68k(uint32_t a, uint32_t n)
 {
     uint32_t largo = m68k_ram_fin - M68K_RAM;
-    return a >= M68K_RAM && n <= largo && a - M68K_RAM <= largo - n;
+    return a >= M68K_RAM && n <= largo && a - M68K_RAM <= largo - n && !en_hueco68k(a, n);
 }
 
 /* Lo que dice la caja: "  [caja-amiga] ..."; y un carácter suelto (la salida de los motores). */

@@ -367,3 +367,30 @@ fn hostil() {
 }
 
 const N_PAULA: [&str; 4] = ["audio.device Open", "audio.device Close", "audio.device BeginIO", "audio.device AbortIO"];
+
+/// M6: lo de fuera (la Paula de los chips del modo mixto) se mezcla tal cual, sin rellenar con silencio si solo suena
+/// eso, y lo que pasa de 200 ms sin mezclar se pierde (lo más viejo).
+#[test]
+fn lo_de_fuera_se_mezcla_tal_cual() {
+    let mut c = caja();
+    let muestras: Vec<i16> = (0..2 * 480).map(|i| if i % 2 == 0 { 1000 } else { -1000 }).collect();
+    let ahora = c.ahora;
+    c.s.externa_poner(&muestras, ahora);
+    assert!(c.s.activo() && c.s.externa_hay());
+    // Menos del cebo (40 ms): espera a que deje de llegar (30 ms).
+    c.pasar(20_000);
+    assert!(c.salida.escritos.is_empty());
+    c.pasar(20_000);
+    assert_eq!(c.salida.escritos.len(), 480, "solo lo que había");
+    assert!(c.salida.escritos.iter().all(|f| *f == [1000, -1000]));
+    assert_eq!(c.s.externa_mezclados(), 480);
+    assert!(!c.s.externa_hay());
+    // Un segundo entero sin mezclar: quedan 200 ms, los últimos.
+    let mucho: Vec<i16> = (0..2 * 48_000).map(|i| (i / 2) as i16).collect();
+    let ahora = c.ahora;
+    c.s.externa_poner(&mucho, ahora);
+    c.pasar(500_000);
+    let nuevos = &c.salida.escritos[480..];
+    assert_eq!(nuevos.len(), 9_600);
+    assert_eq!(nuevos[0], [38_400, 38_400].map(|x: i32| x as i16));
+}

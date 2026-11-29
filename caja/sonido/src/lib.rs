@@ -305,7 +305,23 @@ pub struct Sonido {
     buf: Vec<[i16; 2]>,
     tmp: Vec<[i16; 2]>,
     avisos: Vec<Aviso>,
+    /// M6 (`docs/CHIPS_LOOP.md`): lo que suena por fuera de los dispositivos (la Paula de los chips del modo mixto),
+    /// a 48 kHz, que la mezcla suma como un canal más; y los cuadros suyos que ya se han mezclado.
+    externa: VecDeque<[i16; 2]>,
+    externa_mezclados: u64,
+    externa_perdidos: u64,
+    /// Lo de fuera llega a trozos, cuando la caja lo saca (cada pocos ms): tras quedarse sin nada, no se mezcla hasta que
+    /// se junte lo que la mezcla lleva por delante (`adelanto`; o deje de llegar), para que la salida no se quede sin
+    /// nada entre trozo y trozo.
+    externa_cebando: bool,
+    /// Cuándo llegó lo último de fuera (`ahora_us`).
+    externa_ultima: u64,
 }
+
+/// Lo más que se guarda de lo de fuera sin mezclar: 200 ms (lo de antes se pierde).
+pub(crate) const EXTERNA_MAX: usize = FRECUENCIA as usize / 5;
+/// Si no llega nada de fuera en este tiempo, se mezcla lo que haya aunque no llegue al cebo (el final de un sonido).
+pub(crate) const EXTERNA_QUIETA_US: u64 = 30_000;
 
 impl Sonido {
     /// Crea ahi.device y audio.device en la caja, con sus números nativos desde `primero` (`NUMEROS` seguidos).
@@ -370,7 +386,36 @@ impl Sonido {
             buf: Vec::new(),
             tmp: Vec::new(),
             avisos: Vec::new(),
+            externa: VecDeque::new(),
+            externa_mezclados: 0,
+            externa_perdidos: 0,
+            externa_cebando: true,
+            externa_ultima: 0,
         })
+    }
+
+    /// M6: cuadros estéreo de fuera (izquierda y derecha alternas, a [`FRECUENCIA`]) para la mezcla, detrás de los que
+    /// haya, a la hora `ahora_us`. Si se juntan más de 200 ms, se pierden los más viejos.
+    pub fn externa_poner(&mut self, intercaladas: &[i16], ahora_us: u64) {
+        self.externa_ultima = ahora_us;
+        self.externa.extend(intercaladas.chunks_exact(2).map(|c| [c[0], c[1]]));
+        let sobra = self.externa.len().saturating_sub(EXTERNA_MAX);
+        self.externa.drain(..sobra);
+        self.externa_perdidos += sobra as u64;
+    }
+
+    /// M6: si queda algo de fuera por mezclar.
+    pub fn externa_hay(&self) -> bool {
+        !self.externa.is_empty()
+    }
+
+    /// M6: los cuadros de fuera que ya se han mezclado hacia la salida, y los que se perdieron sin mezclar.
+    pub fn externa_mezclados(&self) -> u64 {
+        self.externa_mezclados
+    }
+
+    pub fn externa_perdidos(&self) -> u64 {
+        self.externa_perdidos
     }
 
     pub fn base_ahi(&self) -> u32 {
@@ -499,6 +544,7 @@ impl Sonido {
             || (0..4).any(|i| self.paula.sonando(i).is_some())
             || !self.vueltas.is_empty()
             || !self.ganchos.is_empty()
+            || !self.externa.is_empty()
     }
 
     /// Si hay un gancho pedido que `atender` devolverá.
