@@ -175,7 +175,11 @@ Cada paso, con sus pruebas en ARM y en x86 (sección 1).
 4. **El puente con el ARexx de la caja.**
 5. **Lo que falta de DMS** (sección 2), por las oleadas de S27, y los widgets de terceros.
 
-## 7. Preguntas para el usuario
+## 7. Preguntas para el usuario (aceptadas las cuatro recomendaciones el 2026-11-29)
+
+El usuario: "Sí a todo". Queda decidido: "puertos" y la orden `Puerto` para lo nativo, "ARexx" para la caja;
+Dash como lenguaje de guiones, REXX solo en la caja; la Isla y el Punto después de las columnas de niri; y F1 a F12
+solas para FKey, con la confirmación del usuario en Exchange.
 
 1. **El nombre.** Recomiendo "puertos" para lo nativo y la orden `Puerto`, y dejar "ARexx" para el de la caja. Otra
    opción es llamar ARexx a todo, aunque el lenguaje principal sea Dash.
