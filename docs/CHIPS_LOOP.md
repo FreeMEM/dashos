@@ -169,7 +169,8 @@ ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linu
   apunta.
 - [ ] M4 **ARM.** M1 a M3 con Emu68: la caja de Linux de ARM y la caja de DashOS en `arranque-virt` (la ROM de AROS en
   la imagen; el Kickstart del usuario solo si está en la máquina que construye). La chip RAM y la ROM, proyectadas; los
-  chips, por el fallo y el trampolín de K6 y K7; el `IPL`, por el plazo de K8.
+  chips, por el fallo y el trampolín de K6 y K7; el `IPL`, por el plazo de K8. M4a (la caja de Linux de ARM) hecho;
+  M4b (la caja de DashOS), pendiente: bitácora del 2026-11-29.
 - [ ] M5 **La ventana.** En DashOS, la imagen de Denise va a una ventana del compositor, a 50 cuadros por segundo. Con
   la prueba de la captura del compositor de `arranque-virt`.
 
@@ -1036,3 +1037,126 @@ Revisión de M3 (la sesión, 2026-11-29). Repetidas en `chips-fase2` (2de5cbb5):
 prueba`, `arranque-virt` (sin ningún FALTA) y `caja-x86`, bien. Vistas las capturas: iguales. Pendiente del usuario: de
 dónde se baja la ROM de AROS (hoy, del repositorio de Amiberry fijado por commit; propuesta: una release de FreeMEM).
 Sigue M4.
+
+### 2026-11-29
+
+- M4a hecho (papel de implementador; sesión `dashos-2f`, rama `chips-fase2`): **la máquina entera en la caja de Linux de
+  ARM, con Emu68.** El Kickstart 3.1 y el 1.3 de A500 y la ROM de AROS llegan a su pantalla, con las mismas huellas
+  de FS-UAE que en x86, en `qemu-aarch64`. M4b (la caja de DashOS en `arranque-virt`) queda por hacer: abajo, lo que
+  falta. Fuentes: el manual del 68040 (CACR tras el reinicio, la caché de instrucciones apagada con IE a 0), el de
+  ARMv8-A (las operaciones de caché desde EL0) y el código de Emu68 (`ExecutionLoop.c`, `cache.c`, `M68k_LINE4.c`,
+  `M68k_LINEF.c`, `M68k_ExceptionEntry.c`, `md5.c`, `M68k_Translator.c`). Nada de UAE, WinUAE, FS-UAE (su código),
+  Amiberry ni AROS. Las ROM solo se ejecutan; de AROS se miró lo que escribe en la chip RAM (su tabla de saltos) y la
+  traza de lo que traduce Emu68, no su código.
+  - Cómo se usa: lo mismo que en x86 (`caja-amiga --maquina ...`, con la caja de `make -C caja linux`), sin
+    `--interprete` (Emu68 solo tiene el JIT: lo dice y sigue con él). Al acabar dice también los fallos, los sitios
+    reescritos y los accesos por un trampolín, y el CACR.
+  - El código: lo común de la máquina sale de `maquina.c` a `maquina_comun.c` (el mapa, la memoria en `mem`, `leer` y
+    `escribir`, los chips, la traza, los argumentos, la ROM y el resumen), que incluyen `maquina.c` (x86, RelevoJIT,
+    igual que antes) y el nuevo `maquina_emu68.c` (ARM). Este se compila con `-mgeneral-regs-only` (lo que corre desde
+    un trampolín no toca la FPU ni SIMD; comprobado con objdump: ni una instrucción de SIMD, y `memcpy`/`memset` solo
+    desde `maquina_main`), y por eso no incluye `M68k.h` ni el `support.h` de Emu68 (traen `RegLock.h`): lo que mira
+    del 68k se lo pide a `motor_emu68.c` (`motor_maquina_*`, en `maquina.h`).
+  - La memoria (decisión): los 16 MB del Amiga son una memoria compartida (`plat_compartida`, un memfd en Linux),
+    entera en `MEM_VA` (24 GB) para la caja y los chips (la chip RAM de `MemoriaChip` es esa), y página a página (64 KB)
+    en su propia dirección para el 68k (Emu68 usa las direcciones del 68k como del proceso): la chip RAM y la slow RAM,
+    de lectura y escritura; la chip RAM repetida hasta `$1FFFFF`, la misma página otra vez; la ROM y su espejo (o la
+    extensión), de solo lectura (lo escrito falla y se pierde); lo demás, reservado sin nada (`plat_reservar`, falla).
+    **OVL**: `$010000`-`$07FFFF` pasa de la ROM (de solo lectura) a la chip RAM cambiando la proyección
+    (`plat_compartida_poner`, con `MAP_FIXED` sobre lo reservado), en el manejador de fallos o en el gancho; lo
+    traducido se olvida en el gancho siguiente. Nuevas en `plataforma.h`: `plat_reservar`, `plat_compartida` y
+    `plat_compartida_poner` (solo en Linux de momento).
+  - **Los primeros 64 KB** (decisión): Linux no deja proyectar nada por debajo de `vm.mmap_min_addr`. Los accesos del
+    68k ahí fallan y se hacen sobre `MEM_VA` (o la ROM, con OVL), y el sitio se reescribe con su trampolín (K7): con
+    el Kickstart, ExecBase, la tabla de saltos de exec y la pila del principio están ahí (unos 9,6 millones de accesos
+    por un trampolín en 20 s de hora del Amiga). Lo que lee Emu68 él mismo de ahí (las líneas de su caché de
+    instrucciones al traducir, los vectores al tomar una excepción) va por `dashos_dir`, y la página 0 de la caja
+    nativa (0018) no se desvía en la máquina. Se probó, con `qemu-aarch64 -B` y la página 0 proyectada de verdad, que
+    el fallo de AROS de abajo no venía de esto.
+  - Los accesos: el manejador de fallos (`plat_fallos`, SIGSEGV en Linux) decodifica la instrucción
+    (`fallo_a64_decodifica.h`), la hace con `leer`/`escribir` de `maquina_comun.c` (memoria, CIA, chips, reloj,
+    autoconfiguración, nada; de 4 bytes como mucho, byte a byte si cruza de página) y reescribe el sitio. El trampolín
+    (`trampolin_a64.c`, nuevo gancho `trampolin_maquina`) llama a la máquina en vez de a los chips de la caja; si el
+    acceso no es suyo, el camino normal de K7. No van por el trampolín (decisión): las escrituras en PRA y DDRA del
+    CIA-A (OVL cambia las proyecciones, que se cambian con la FPU guardada, en el manejador) y, con la traza, lo que
+    escribe en ella (los chips y lo que no hay). OVL, las capturas y la traza se miran en el manejador y en el gancho;
+    desde un trampolín, en el gancho siguiente (hasta el siguiente suceso de los chips).
+  - Por encima de los 16 MB (decisión): nada (lee 0, no escribe). Emu68 es un 68040 con 32 bits de dirección; primero
+    se repetían los 16 MB del 68000, y es lo que no hay que hacer si alguien busca memoria arriba.
+  - El tiempo y las interrupciones: la hora es el contador de instrucciones por 8 (K6) más lo saltado en STOP. Emu68,
+    "DashOS 0020-maquina-entera" (abajo): MainLoop entrega el nivel de `INTF.IPL` (los niveles del 1 al 6, con su
+    autovector, sin reservar ninguno: la caja nativa no corre); el plazo de K8 llama al gancho de la máquina
+    (`motor_maquina`), que pone los chips al día, mira OVL, capturas y traza, y acaba la corrida poniendo el PC a 0.
+    **STOP**: el traductor ya no emite `wfi`, sino `INTF.STOP` a 1 (el bloque acaba con STOP); el gancho salta la hora
+    de plazo en plazo hasta que el nivel pasa la máscara del SR. **RESET**: `INTF.RESET` a 1; el gancho reinicia los
+    chips y los CIA (OVL a 1) y la CPU sigue. La traza de las excepciones sale de una cuenta por vector que lleva Emu68
+    (`dashos_excepciones`): de las interrupciones, la primera de cada nivel; de las demás, cuántas.
+  - **La CPU, un 68040** (lo que cambia respecto al 68000 de x86): el Kickstart 3.1 no da la excepción de línea F (hay
+    FPU), da unas 280 violaciones de privilegio (en x86, 390), enciende la caché de instrucciones (CACR `$8000`) y
+    escribe registros de ECS y AGA (como en x86); el 1.3 no toca el CACR. Lo que hubo que arreglar:
+    1. **CINV y CPUSH** mataban la caja (`mrs clidr_el1`, de EL1): en un proceso de usuario no se toca la caché de
+       datos de ARM (las de "todo" son de EL1, y `dc ivac` en una dirección del 68k sin proyectar fallaría), y la de
+       instrucciones ya no copia el epílogo a `icache_epilogue` (son datos, no se pueden ejecutar: sigue en su
+       unidad, que no se suelta).
+    2. **AROS no arrancaba**: tras su prueba de CPU (una instrucción ilegal; en x86, ilegal y línea F) caía a los
+       1,77 s en una recursión SetFunction → CacheClearU → SetFunction sin fin, hasta pisar ExecBase con la pila. La
+       tabla de saltos (en `$12F4`, CacheClearU) estaba ya cambiada en la memoria, pero Emu68 seguía con lo traducido
+       antes. Con las cachés encendidas desde el encendido (CACR `$80008000`, como el Emu68 de la PiStorm) eso es lo que
+       haría un 68040; tras el reinicio el CACR está a 0 (manual del 68040). Ahora, CACR a 0 al encender y, con IE a 0,
+       Emu68 lee el código de la memoria y no de su caché imitada (`cache.c`); su modo sin caché ya comprueba cada bloque
+       antes de ejecutarlo. **Es un cambio en el emulador de la CPU** (su caché, no las instrucciones), sacado del
+       manual del 68040: queda para revisar. Con eso AROS llega a su pantalla igual que en x86. El Kickstart 1.3 corre
+       todo el rato en el modo sin caché (más lento: 20 s en 9,3 s con `qemu-aarch64`).
+  - Emu68: commit "DashOS 0020-maquina-entera" en la rama `dashos` del submódulo (MPL-2.0; sin subir: lo sube la sesión).
+    `M68k.h` (`INTF.STOP`, `dashos_dir`, `dashos_baja_base`/`fin`, `dashos_excepciones`), `ExecutionLoop.c` (el gancho
+    también con STOP y RESET, salir con el PC a 0, el nivel de `INTF.IPL`, el vector por `dashos_dir`), `cache.c` (las
+    líneas por `dashos_dir`; sin la caché imitada con IE a 0), `M68k_ExceptionEntry.c` (el vector y la cuenta),
+    `M68k_EA.c` (0018 sin desvío en la máquina), `M68k_LINE4.c` (STOP y RESET) y `M68k_LINEF.c` (CINV y CPUSH). Sin la
+    máquina (`dashos_baja_fin` a 0, CACR con IE, chips apagados) nada cambia para la caja nativa ni para jit-host.
+  - Otros cambios: `motor_emu68.c` (los ganchos de la máquina en `dashos_plazo_llegado`, `dashos_pc_valido` y
+    `dashos_pc_perdido`; `motor_arrancar_maquina`, `motor_en_codigo` y `motor_maquina_*`); `plataforma_linux.c`
+    (`plat_fallos` pone el manejador de SIGSEGV, que antes ponía solo la página 0, y la página 0 no atiende si no
+    existe); `caja_linux.c` (`maquina()` proyecta también el montón de Emu68).
+  - La prueba: `caja/pruebas_linux/maquina.sh`, al acabar con la caja de x86, se llama a sí misma con la de ARM
+    (`MAQUINA_ARM=1`, con `qemu-aarch64` si el PC no es ARM) si está construida: las mismas pruebas y las mismas
+    huellas, solo con el JIT. Así `prueba.sh` (que no se tocó) la corre para los dos motores.
+  - Lo medido en ARM (`qemu-aarch64`, en este PC; no vale como medida de la Pi): la ROM de prueba, bien (50 VERTB en
+    1,0016 s, RESET, niveles 3 y 2); el 3.1, 20 s de hora del Amiga en unos 8 s, la espera del disco (DF0 sondeada 5
+    veces desde los 5 s; en x86, 6) y 14 de 29 cuadros con la huella de FS-UAE (en x86, 16: la fase de la animación,
+    por la estimación de la hora); el 1.3, 29 de 29; la ventana, las nueve escenas; AROS, 20 s sin caer con su
+    registro por el puerto serie, la espera del disco y 16 de 17 pares de campos. Con el Kickstart, los 1.024
+    trampolines se llenan y se vacían a menudo (58.000 sitios reescritos en 20 s); con 4.096 iba un 8 % más deprisa, y
+    no se cambió (le quitaría sitio al JIT de la caja nativa).
+  - Comprobado: `cargo test` en `caja/chips` (189, bien); `caja/pruebas_linux/prueba.sh` (0 fallos: las dos cajas
+    nativas y `maquina.sh` con x86 y ARM, dos veces); `make -C jit-host run` (bien); `make -C kernel prueba` (BIEN, con
+    `pruebas_fallo`: K6 y K7 sin fallos); `make -C kernel arranque-virt` con la caja big-endian, BIEN entero a la
+    tercera (la primera, un `FALTA` lejos de la caja: los avisos hostiles del disco RAM, faltaban 47 timbres, el mismo
+    de K6; la segunda, el del selector de guardar; las líneas de la caja, bien en las tres); con `CAJA_ORDEN=le`,
+    BIEN entero a la segunda (la primera, el del selector de guardar); y `make -C kernel caja-x86` tras cada una
+    (BIEN).
+  - No comprobado: la Pi de verdad (ni Linux en ARM de verdad: solo `qemu-aarch64`); Linux con páginas de 16 o 64 KB
+    (todo va alineado a 64 KB, sin probar); el `RESET` con el Kickstart (solo la ROM de prueba lo ejecuta); el Blitter o
+    el Copper escribiendo código (Emu68 no lo vería hasta un CINV); FS-UAE (no hacía falta: las huellas son las de M2 y
+    M3).
+  - Toca ficheros de otras sesiones. De `dashos-ec` (regla 9): `caja/Makefile` (`maquina_emu68.o` en la caja de Linux de
+    ARM, con su regla y `-mgeneral-regs-only`). De `amiga-en-linux`: `caja/caja_linux.c` (en `maquina()`, el montón de
+    Emu68, y el texto de la `maquina_main` débil; nada cerca de `ejecuta_hunk`), `caja/plataforma_linux.c` y
+    `caja/plataforma.h` (la memoria compartida, el manejador en `plat_fallos` y la página 0) y
+    `caja/pruebas_linux/maquina.sh`. No se tocó `caja.c`, `programas.S`, `prueba.sh`, `escenas.sh`,
+    `compositor_falso.py`, `red.rs` ni `sys.rs`.
+  - **M4b, lo que falta** (la caja de DashOS en `arranque-virt`, con la ROM de AROS en la imagen):
+    1. `plat_reservar`, `plat_compartida` y `plat_compartida_poner` en `plataforma_dashos.c`. DashOS proyecta un objeto
+       de memoria entero (`SC_MEMORIA_CREAR`/`PROYECTAR`, sin desplazamiento): un objeto por página de 64 KB del Amiga
+       (la chip RAM, la slow RAM, la ROM y la extensión), proyectado en su dirección del 68k y otra vez en `MEM_VA`;
+       cambiar una página es `SC_MEMORIA_QUITAR` y proyectar otra. Mirar que el kernel deje proyectar el mismo objeto
+       en varios sitios y de solo lectura. La página 0 no hace falta proyectarla: falla, y el manejador de K5 hace lo
+       mismo que en Linux.
+    2. La ROM en la caja: la de DashOS no lee ficheros (`plat_fichero_leer` es de Linux). La imagen la llevaría como
+       llevan lo que no va en git (como `third_party/pkg2` o los fondos), sacada de la caché de `tools/rom_aros.sh`
+       con su `LEEME` (de dónde sale su código); sin ella, la prueba dice que se salta y la imagen se construye igual. El
+       Kickstart del usuario, igual y solo si está en la máquina que construye.
+    3. Lanzarla: un paso nuevo en `caja.c` (de `dashos-ec`) tras las pruebas de los chips, que llame a `maquina_main`
+       (`maquina_emu68.o` en el `Makefile` de DashOS, en los dos órdenes; `plat_entorno` no existe allí), unos pocos
+       segundos de hora del Amiga (con QEMU entero y el fallo por el kernel, mucho más lento que `qemu-aarch64`), y una
+       línea en `kernel/pruebas/arranque_virt.txt` con su registro por el puerto serie ("ROMInfo") y DF0 sondeada. La
+       huella de la pantalla, si da tiempo a llegar al cuadro.

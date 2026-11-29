@@ -21,9 +21,15 @@
 #   cada una en el cuadro 75 de los suyos (75, 225, 375...), contra las huellas de FS-UAE con esa misma ROM.
 # - M3, la ROM de AROS de la caché de tools/rom_aros.sh, si está (aquí no se baja): 20 s sin caer, la espera del disco
 #   y su pantalla de arranque (entrelazada), contra las huellas de FS-UAE con esas mismas dos ROM (ver abajo).
+# - M4: al acabar con la de x86, lo mismo con la caja de ARM (Emu68; build-linux/caja-amiga, con qemu-aarch64 si el PC
+#   no es ARM), si está: las mismas pruebas y las mismas huellas. Emu68 no tiene intérprete: en ARM, solo el JIT
+#   (MAQUINA_ARM=1).
 # Escribe "BIEN", "MAL" o "SALTA" por cada una y acaba con el número de fallos.
 AQUI=$(cd "$(dirname "$0")" && pwd)
 fallos=0
+# Los motores de la CPU: el JIT ("") y, en x86, el intérprete de RelevoJIT.
+if [ -n "$MAQUINA_ARM" ]; then MOTORES="jit"; else MOTORES="jit interprete"; fi
+opcion() { [ "$1" = interprete ] && echo --interprete; }
 
 bien() { echo "  BIEN $1"; }
 mal() { echo "  MAL  $1"; printf '%s\n' "$2" | tail -40 | sed 's/^/      /'; fallos=$((fallos + 1)); }
@@ -36,7 +42,8 @@ hora_de() { printf '%s\n' "$1" | grep -F -- "$2" | head -1 | sed 's/.*\[ *\([0-9
 pantalla() {
     nombre=$1 rom=$2 huella=$3
     shift 3
-    for motor in "" --interprete; do
+    for m in $MOTORES; do
+        motor=$(opcion $m)
         n="$nombre${motor:+ ($motor)}"
         s=$(CAJA_AMIGA_TRAZA= "$@" --maquina "$rom" $motor --capturas "$(seq -s, 300 25 1000)" "$t/c" 2>&1); r=$?
         total=$(printf '%s\n' "$s" | grep -c 'guardado, huella')
@@ -53,7 +60,8 @@ echo "$* --maquina"
 t=$(mktemp -d) || exit 1
 
 cp "$AQUI/maquina.bin" "$t/prueba.rom" && truncate -s 262144 "$t/prueba.rom"
-for motor in "" --interprete; do
+for m in $MOTORES; do
+    motor=$(opcion $m)
     n="ROM de prueba${motor:+ ($motor)}"
     s=$(CAJA_AMIGA_TRAZA=maquina "$@" --maquina "$t/prueba.rom" --segundos 3 $motor 2>&1); r=$?
     if [ $r != 0 ] || ! printf '%s\n' "$s" | grep -q 'COLOR00 \$0f0'; then mal "$n: no acaba en COLOR00 \$0F0 (código $r)" "$s"; continue; fi
@@ -99,7 +107,8 @@ else echo "  SALTA Kickstart 1.3 de A500: no está (CAJA_KICKSTART_13 o $k13)"; 
 VENTANA_HUELLAS="36292d6e60b0b9e5 6569c0e6e6539065 39dc328fb280689d 024d0c4ba7dcb305 70921efab2cf51c5
 d8d793835670b125 5dbb9a2f01de38ed 5dd103c04d8c9985 79c49fd4fd6a909d"
 cp "$AQUI/ventana.bin" "$t/ventana.rom" && truncate -s 262144 "$t/ventana.rom"
-for motor in "" --interprete; do
+for m in $MOTORES; do
+    motor=$(opcion $m)
     n="ROM de la ventana${motor:+ ($motor)}"
     s=$(CAJA_AMIGA_TRAZA= "$@" --maquina "$t/ventana.rom" $motor --capturas 75,225,375,525,675,825,975,1125,1275 \
         "$t/v" 2>&1); r=$?
@@ -145,7 +154,8 @@ if sh "$AQUI/../../tools/rom_aros.sh" --mirar > /dev/null 2>&1; then
     if [ "$p" -ge 4 ]; then bien "ROM de AROS: espera el disco (DF0 sondeada $p veces desde los 5 s)"
     else mal "ROM de AROS: no llega a la espera del disco ($p pasos de DF0 desde los 5 s)" "$s"; fi
     cuadros=$(for c in $(seq 600 25 1000); do printf '%s,%s,' $c $((c + 1)); done)
-    for motor in "" --interprete; do
+    for m in $MOTORES; do
+        motor=$(opcion $m)
         n="ROM de AROS${motor:+ ($motor)}"
         s=$(CAJA_AMIGA_TRAZA= "$@" --maquina $motor --capturas "${cuadros%,}" "$t/a" 2>&1); r=$?
         pares_iguales "$s"
@@ -161,4 +171,11 @@ fi
 
 rm -f "$t/prueba.rom" "$t/kick.rom" "$t/ventana.rom"
 rmdir "$t"
+
+# M4: la caja de ARM, con las mismas pruebas (una vez, desde la de x86).
+if [ -z "$MAQUINA_ARM" ] && [ -x "$AQUI/../build-linux/caja-amiga" ]; then
+    case $(uname -m) in aarch64) A64= ;; *) A64=qemu-aarch64 ;; esac
+    MAQUINA_ARM=1 sh "$0" $A64 "$AQUI/../build-linux/caja-amiga"
+    fallos=$((fallos + $?))
+fi
 exit $fallos

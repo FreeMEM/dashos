@@ -68,6 +68,8 @@ OBJS := $(JIT_C:%=$(B)/%.o) $(JIT_CXX:%=$(B)/%.o) $(MATH:%=$(B)/math_%.o) \
 	$(B)/motor_emu68.o $(B)/trampolin_a64.o $(B)/hunk.o
 ifneq ($(LINUX),)
 OBJS += $(B)/caja_linux.o $(B)/plataforma_linux.o $(B)/entrada_linux.o $(B)/programas_linux.o
+# M4 (docs/CHIPS_LOOP.md): la máquina entera con Emu68, `caja-amiga --maquina <rom>`.
+OBJS += $(B)/maquina_emu68.o
 else
 OBJS += $(B)/caja.o $(B)/plataforma_dashos.o $(B)/entrada.o $(B)/programas.o
 endif
@@ -108,6 +110,9 @@ $(B)/trampolin_a64.o: trampolin_a64.c | $(B)
 	$(CC) $(CFLAGS) -mgeneral-regs-only -c $< -o $@
 	@if $(TC)objdump -dr $@ | grep -E 'R_AARCH64_(CALL|JUMP)26[[:space:]]+(memset|memcpy|memmove)'; then \
 		echo "trampolin_a64.o llama a memset o memcpy, que pueden usar SIMD"; rm -f $@; exit 1; fi
+# M4: lo de la máquina entera corre también desde un trampolín: sin la FPU ni SIMD (como trampolin_a64.o).
+$(B)/maquina_emu68.o: maquina_emu68.c | $(B)
+	$(CC) $(CFLAGS) -mgeneral-regs-only -fno-tree-loop-distribute-patterns -c $< -o $@
 $(B)/hunk.o: hunk.c | $(B)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(B)/entrada.o: entrada.S | $(B)

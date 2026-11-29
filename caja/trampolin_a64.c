@@ -10,6 +10,7 @@
 uint64_t chips_tramp_accesos, chips_tramp_ram;
 uint32_t chips_reescritos, chips_deshechos;
 int chips_reescribe = 1;
+int (*trampolin_maquina)(marco_fallo *m, uint32_t ins, struct acceso *a);
 
 static uintptr_t zona_rw, zona_rx;
 static unsigned usados;
@@ -113,7 +114,20 @@ __attribute__((used, noipa)) int caja_trampolin_c(marco_fallo *m, struct trampol
 {
     struct acceso a;
     if (!decodifica(t->ins, m, &a)) return 0;
-    if (!en_zona(a.dir, a.tam * a.pares)) {
+    int suyo;
+    if (trampolin_maquina) {
+        /* M4: la máquina entera */
+        uint64_t pc = m->pc;
+        suyo = trampolin_maquina(m, t->ins, &a);
+        m->pc = pc;
+        if (suyo) {
+            t->ram_seguidas = 0;
+            chips_tramp_accesos++;
+            return 1;
+        }
+    } else
+        suyo = en_zona(a.dir, a.tam * a.pares);
+    if (!suyo) {
         /* RAM (o algo que cruza: el acceso normal falla y K6 lo trata como siempre). */
         chips_tramp_ram++;
         if (++t->ram_seguidas >= TRAMPOLIN_RAM_SEGUIDAS) {

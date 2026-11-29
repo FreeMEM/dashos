@@ -103,13 +103,13 @@ static void al_ctrl_c(void)
     motor_interrumpir();
 }
 
-/* M1 (docs/CHIPS_LOOP.md): la máquina entera, `--maquina <rom>` (maquina.c, solo en la caja de x86). */
+/* M1 (docs/CHIPS_LOOP.md): la máquina entera, `--maquina <rom>` (maquina.c en x86; M4, maquina_emu68.c en ARM). */
 #include "maquina.h"
 __attribute__((weak)) int maquina_main(int argc, char **argv)
 {
     (void)argc;
     (void)argv;
-    error("caja-amiga: --maquina solo está en la caja de x86", 0);
+    error("caja-amiga: esta caja no lleva la máquina entera (--maquina)", 0);
     return 2;
 }
 static int es_maquina(const char *a)
@@ -118,7 +118,7 @@ static int es_maquina(const char *a)
     while (*a && *a == *b) a++, b++;
     return !*a && !*b;
 }
-/* Sin la caja nativa, pero con el montón de Rust (RelevoJIT y los chips están en pegamento/). */
+/* Sin la caja nativa, pero con el montón de Rust (RelevoJIT y los chips están en pegamento/) y, en ARM, el de Emu68. */
 static int maquina(int argc, char **argv)
 {
     if (proyecta(MONTON_RUST, MONTON_RUST_LEN, P_ESCRIBIR) <= 0) {
@@ -126,6 +126,13 @@ static int maquina(int argc, char **argv)
         return 4;
     }
     tlsf_rust = tlsf_init_with_memory((void *)MONTON_RUST, MONTON_RUST_LEN);
+#if defined(__aarch64__)
+    if (proyecta(MONTON, MONTON_LEN, P_ESCRIBIR) <= 0) {
+        error("caja-amiga: sin memoria para el montón de Emu68", 0);
+        return 4;
+    }
+    tlsf = tlsf_init_with_memory((void *)MONTON, MONTON_LEN);
+#endif
     return maquina_main(argc, argv);
 }
 

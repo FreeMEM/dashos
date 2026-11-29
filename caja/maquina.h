@@ -1,8 +1,9 @@
 /*
-    DashOS, M1 (docs/CHIPS_LOOP.md, fase 2): la máquina entera en la caja de Linux x86. Un A500 desnudo (512 KB de
-    chip RAM, OCS, PAL, sin ampliaciones, DF0 sin disco) que arranca una ROM de Kickstart con el 68000 de RelevoJIT y
-    los chips de caja/chips, sin nada de la caja nativa: ni exec propio, ni línea A, ni las bibliotecas de la caja, ni
-    Enforcer.
+    DashOS, M1 (docs/CHIPS_LOOP.md, fase 2): la máquina entera en la caja de Linux. Un A500 desnudo (512 KB de chip
+    RAM, OCS, PAL, sin ampliaciones, DF0 sin disco) que arranca una ROM de Kickstart con los chips de caja/chips, sin
+    nada de la caja nativa: ni exec propio, ni línea A, ni las bibliotecas de la caja, ni Enforcer. En x86, con el
+    68000 de RelevoJIT (maquina.c); M4, en ARM, con el 68040 de Emu68 (maquina_emu68.c). Lo común, en
+    maquina_comun.c.
 
     caja-amiga [-v] --maquina [<rom> [--ext <rom>]] [--chip 512|1024] [--slow 0|512] [--segundos N] [--interprete]
                [--captura N fichero.png]... [--capturas N1,N2,... prefijo] [--volcado fichero] [--serie fichero]
@@ -21,7 +22,26 @@
 #ifndef DASHOS_MAQUINA_H
 #define DASHOS_MAQUINA_H
 
+#include <stdint.h>
+
 /* La máquina entera: argv[0] es "--maquina". Devuelve el código de salida de la caja. */
 int maquina_main(int argc, char **argv);
+
+#if defined(__aarch64__)
+/* M4: lo que la máquina entera de ARM (maquina_emu68.c) pide a motor_emu68.c. motor_maquina: los ganchos de MainLoop
+   (el plazo de los chips, o el 68k ejecutó STOP o RESET; el PC antes de traducir). motor_arrancar_maquina: el 68k desde
+   el encendido, en supervisor, hasta que la máquina pone el PC a 0. motor_en_codigo: 1 si `pc` es del código
+   traducido (de ejecutar). */
+void motor_maquina(void (*plazo)(void), int (*pc_valido)(uint32_t), uint32_t (*pc_perdido)(uint32_t));
+void motor_arrancar_maquina(uint32_t pc, uint32_t ssp);
+int motor_en_codigo(uint64_t pc);
+/* Lo que mira y cambia del 68k: el nivel de los chips (INTF.IPL, también desde un trampolín); si ejecutó STOP o RESET
+   (y lo borra); el PC a 0 (acaba); los registros D0-D7, A0-A7, PC, SR, USP, ISP y CACR. */
+void motor_maquina_nivel(unsigned n);
+int motor_maquina_stop(void);
+int motor_maquina_reset(void);
+void motor_maquina_acabar(void);
+void motor_maquina_regs(uint32_t r[21]);
+#endif
 
 #endif
