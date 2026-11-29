@@ -71,7 +71,7 @@ filas!(I;
     PUBSCREENSTATUS = "PubScreenStatus", LOCKPUBSCREENLIST = "LockPubScreenList",
     UNLOCKPUBSCREENLIST = "UnlockPubScreenList", NEXTPUBSCREEN = "NextPubScreen", SETDEFAULTPUBSCREEN = "SetDefaultPubScreen",
     SETPUBSCREENMODES = "SetPubScreenModes", LOCKIBASE = "LockIBase", UNLOCKIBASE = "UnlockIBase", REPORTMOUSE = "ReportMouse", DOUBLECLICK = "DoubleClick",
-    DRAWBORDER = "DrawBorder",
+    DRAWBORDER = "DrawBorder", OBTAINGIRPORT = "ObtainGIRPort", RELEASEGIRPORT = "ReleaseGIRPort",
 );
 
 /// Las funciones que devuelven -1 al fallar.
@@ -612,6 +612,12 @@ impl<C: Compositor> CajaGrafica<C> {
             }
             DRAWBORDER => hecho(self.draw_border(ex, a[0], a[1], d[0] as i32, d[1] as i32)),
             DRAWIMAGE => hecho(self.draw_image(ex, a[0], a[1], w(0), w(1))),
+            // ObtainGIRPort(gInfo)(a0), ReleaseGIRPort(rp)(a0)
+            OBTAINGIRPORT => self.obtain_gir_port(ex, a[0]),
+            RELEASEGIRPORT => {
+                self.release_gir_port(a[0]);
+                Ok(0)
+            }
             // ModifyProp y NewModifyProp(gadget, window, req, flags, horizPot, vertPot, horizBody, vertBody[, n]):
             // los valores nuevos a su PropInfo (gadget->SpecialInfo). Los gadgets de proporción clásicos aún no se
             // pintan (solo los de GadTools y BOOPSI): se apunta el valor, como pide el programa.

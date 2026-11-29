@@ -44,8 +44,20 @@ prueba() {   # cómo lanzar la caja
     mkdir -p "$t/sys/Libs" && cp "$AQUI/../pruebas68k/manual.library" "$t/sys/Libs/"
     # sistema.exe y guion.exe lanzan eco.exe del cajón de la prueba.
     cp "$AQUI/../pruebas68k/eco.exe" "$t/"
-    for p in dosasl patron formato supervisor icono dos2 imagen ramlib2 dos3 cx fuente2 notify escala sistema clase guion notas enlace paquete cx2 gfx2 dos4; do
+    for p in dosasl patron formato supervisor icono dos2 imagen ramlib2 dos3 cx fuente2 notify escala sistema clase guion notas enlace paquete cx2 dos4; do
         s=$(cd "$t" && CAJA_AMIGA_PROTEGER=no CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/../pruebas68k/$p.exe" 2>&1); r=$?
+        if [ $r = 0 ] && [ "$s" = "$(cat "$AQUI/$p.esperado")" ]; then echo "  BIEN $p.exe: como el oráculo"
+        else echo "  MAL  $p.exe (código $r): no es como el oráculo"; printf '%s\n' "$s" | diff "$AQUI/$p.esperado" - | sed 's/^/      /'
+            fallos=$((fallos + 1)); fi
+    done
+    # Las del oráculo que abren ventanas, con el compositor de Wayland de mentira (sin tocar el escritorio).
+    for p in gfx2 intui2; do
+        (cd "$t" && exec timeout 60 python3 "$AQUI/compositor_falso.py" wl.sock "$p.png" esperar:50 > "comp-$p.txt" 2>&1) &
+        cp=$!
+        sleep 0.5
+        s=$(cd "$t" && XDG_RUNTIME_DIR=. WAYLAND_DISPLAY=wl.sock CAJA_AMIGA_PROTEGER=no CAJA_AMIGA_SYS="$t/sys" timeout 60 "$@" "$AQUI/../pruebas68k/$p.exe" 2>&1); r=$?
+        kill $cp 2>/dev/null
+        rm -f "$t/wl.sock"
         if [ $r = 0 ] && [ "$s" = "$(cat "$AQUI/$p.esperado")" ]; then echo "  BIEN $p.exe: como el oráculo"
         else echo "  MAL  $p.exe (código $r): no es como el oráculo"; printf '%s\n' "$s" | diff "$AQUI/$p.esperado" - | sed 's/^/      /'
             fallos=$((fallos + 1)); fi
