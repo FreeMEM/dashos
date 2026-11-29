@@ -625,3 +625,9 @@ con la letra del anfitrión. El compositor de mentira sabe escribir (`teclas:TEX
 
 Prueba nueva: `dano_crece_con_los_que_ya_no_valen` (nitido.rs). Probado con Tachyon a 2560x1440 (clic en medio de la
 URL, letras, borrar, Intro) y Hangar a 2x (la lista, nítida).
+
+Y `LockLayerRom`, `UnlockLayerRom` y `AttemptLockLayerRom` de graphics (lo vio el usuario: ProTracker 4.1 salía gris
+en niri, con "falta: AttemptLockLayerRom"; la tarea que pinta su pantalla RTG no conseguía el cerrojo). Como los de
+layers.library, no esperan, y el intento siempre lo consigue: lo dice el oráculo (`pruebas68k/capa2.c`). Sin comprobar
+aún en niri que ProTracker ya no sale gris.
+
