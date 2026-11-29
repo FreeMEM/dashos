@@ -497,3 +497,29 @@ y lo que quedó, y al ampliar, si el hueco sigue igual, se escribe con la letra 
 Probado con el compositor de mentira a 2560x1440 (`COMPOSITOR_FALSO_PANTALLA`): Tachyon (la página de Aminet entera,
 el campo de la URL y el título), Hangar (la lista y los botones de MUI, también los desactivados), Forja y AmigaAMP, en
 la caja de x86 y en la de ARM. Las escenas abren las mismas ventanas que main.
+
+### 2026-11-29: AmigaAMP toca
+
+Con la pista de jefe-dash (mirar qué IDCMP pide al abrir sus ventanas): las tres ventanas de AmigaAMP son de
+window.class y llevan `WINDOW_SharedPort`, su propio puerto para todas. La caja no lo atendía: cada ventana tenía su
+puerto, con otra señal, y AmigaAMP esperaba en el suyo sin enterarse de nada (los clics llegaban, pero a otro puerto).
+Ahora:
+- Con `WINDOW_SharedPort`, la ventana se abre sin IDCMP, se le pone ese puerto y después `ModifyIDCMP`, como en el
+  Amiga. `WINDOW_SigMask` da su señal, también antes de abrirla. `WM_HANDLEINPUT` saca solo los mensajes de su
+  ventana (en el puerto hay de las otras). Cerrar una no toca el puerto: es del programa.
+- Al tocar, AHI no devolvía nunca la primera escritura sin servidor de sonido (las escenas no lo tienen): la salida
+  callada tenía hueco 0 y la mezcla no avanzaba. Ahora la salida callada acepta y tira, y la mezcla va al ritmo del
+  reloj: las peticiones acaban igual. `prueba.sh` lo prueba con `tono.exe` sin servidor (antes se colgaba).
+
+Con eso, un clic en el botón de tocar y AmigaAMP decodifica el MP3 y lo toca: el tiempo avanza y la canción acaba.
+Prueba nueva: `puerto_compartido` en `intuition/tests/reaction.rs` (dos ventanas en un puerto; sin oráculo:
+window.class no está en el Kickstart 3.1).
+
+Lo que queda:
+- En la caja de x86, el decodificador de MP3 instalado en el sistema de prueba (`mpega.library` para 68040/60 con FPU)
+  cae por la excepción 11: RelevoJIT aún no tiene FPU (la lleva la sesión de x86). Con la `mpega040.library` del mismo
+  paquete (sin FPU) toca. En la caja de ARM (Emu68, con FPU), la de serie no cae.
+- Las etiquetas de sus botones salen con letras ("a", "fbb"...): son de una fuente de símbolos que no se carga.
+- La salida de DashOS sin la llave del sonido (`pegamento/src/sonido.rs`) tiene el mismo hueco 0: AHI tampoco
+  devolvería las escrituras. Sin tocar (no es de Linux).
+
