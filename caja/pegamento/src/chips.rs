@@ -29,6 +29,9 @@
 //! Los dos valores, medidos en FS-UAE con el Kickstart 40.68 del usuario (`caja/pruebas68k/mixto.c`). Las escrituras
 //! no llegan aquí: el motor las da al Enforcer.
 //!
+//! M6b: **el reloj** (`$DC0000`-`$DCFFFF`): HippoPlayer lee ahí para la semilla de su orden al azar, y sin nada caía
+//! (error de bus). Se contesta como un Amiga sin reloj ([`reloj`]), con los chips encendidos o no; lo escrito se pierde.
+//!
 //! El estado va en la `Caja` (`lib.rs`), y lo toman y lo sueltan en cada acceso, como las funciones nativas. El motor
 //! llama desde el hilo de la caja, con el 68k en marcha, cuando ninguna función de Rust tiene la `Caja` tomada (ver
 //! `Celda`). Desde un trampolín de Emu68 (K7) no se tocan los registros de la FPU: esto es Rust softfloat, y la hora
@@ -53,6 +56,9 @@ const RELOJ_CPU: u64 = 7_093_790;
 const PIE_DESDE: u32 = 0x00F8_0000;
 const PIE_HASTA: u32 = 0x0100_0000;
 const PIE: [(u32, u32); 2] = [(0x00FF_FFEC, 0x0008_0000), (0x00F8_000C, (40 << 16) | 68)];
+/// M6b: la página del reloj (`HUECOS` en `memoria.rs`).
+const RELOJ_DESDE: u32 = 0x00DC_0000;
+const RELOJ_HASTA: u32 = 0x00DD_0000;
 /// Los registros que usa la caja (Hardware Reference Manual).
 const INTENAR: u32 = 0x00DF_F01C;
 const INTREQR: u32 = 0x00DF_F01E;
@@ -306,12 +312,23 @@ fn pie(dir: u32, tam: u32) -> u32 {
     v
 }
 
+/// M6b: el reloj (`$DC0000`), como en un Amiga sin él: `$40` en las direcciones impares y 0 en las pares, lo mismo que
+/// la máquina entera (`maquina_comun.c`, de lo que vAmiga dice leer en su A500). Sin error de bus: HippoPlayer lee ahí
+/// cuatro palabras largas para la semilla de su orden al azar.
+fn reloj(dir: u32, tam: u32) -> u32 {
+    (0..tam.min(4)).fold(0, |v, i| v << 8 | if dir.wrapping_add(i) & 1 != 0 { 0x40 } else { 0 })
+}
+
 /// Un acceso de lectura del 68k a los chips: `tam` bytes (1, 2 o 4) en `dir`, a la hora `hora` del motor. El valor, en
-/// el orden del 68k. Con los chips apagados (no debería llegar), 0. M6: en `$F80000`-`$FFFFFF`, el pie de la ROM.
+/// el orden del 68k. Con los chips apagados (no debería llegar), 0. M6: en `$F80000`-`$FFFFFF`, el pie de la ROM; M6b:
+/// en `$DC0000`-`$DCFFFF`, el reloj (los dos, con los chips encendidos o no).
 #[unsafe(no_mangle)]
 pub extern "C" fn caja_chip_leer(dir: u32, tam: u32, hora: u64) -> u32 {
     if (PIE_DESDE..PIE_HASTA).contains(&dir) {
         return pie(dir, tam);
+    }
+    if (RELOJ_DESDE..RELOJ_HASTA).contains(&dir) {
+        return reloj(dir, tam);
     }
     let Some(c) = caja() else { return 0 };
     let Some(e) = c.chips.as_mut() else { return 0 };
@@ -321,10 +338,10 @@ pub extern "C" fn caja_chip_leer(dir: u32, tam: u32, hora: u64) -> u32 {
 }
 
 /// Un acceso de escritura del 68k a los chips: los `tam` bytes bajos de `valor` en `dir`, a la hora `hora` del motor.
-/// Con los chips apagados, nada.
+/// Con los chips apagados, nada. En el reloj (M6b), nada.
 #[unsafe(no_mangle)]
 pub extern "C" fn caja_chip_escribir(dir: u32, valor: u32, tam: u32, hora: u64) {
-    if (PIE_DESDE..PIE_HASTA).contains(&dir) {
+    if (PIE_DESDE..PIE_HASTA).contains(&dir) || (RELOJ_DESDE..RELOJ_HASTA).contains(&dir) {
         return;
     }
     let Some(c) = caja() else { return };
@@ -503,3 +520,4 @@ pub(crate) fn atender(a7: u32) -> bool {
     }
     true
 }
+
