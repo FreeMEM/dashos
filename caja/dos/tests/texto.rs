@@ -316,8 +316,15 @@ fn proceso_y_cli() {
     assert_eq!(b.llamar(lvo::CLI, &[]), cli);
     assert_eq!(b.llamar(lvo::GET_PROGRAM_NAME, &[buf, 32]), DOSTRUE);
     assert_eq!(b.cadena_en(buf), "Copy");
-    assert_eq!(b.llamar(lvo::GET_PROGRAM_NAME, &[buf, 3]), 0);
+    // Con el búfer corto (lo dice el oráculo, pruebas68k/dos4.c): DOSTRUE, cortado, e IoErr 120.
+    assert_eq!(b.llamar(lvo::GET_PROGRAM_NAME, &[buf, 3]), DOSTRUE);
+    assert_eq!(b.cadena_en(buf), "Co");
     assert_eq!(b.io_err(), ERROR_LINE_TOO_LONG);
+    // SetProgramName: en el BSTR del CLI, como mucho 102 letras.
+    let otro = b.cad("Dir");
+    assert_eq!(b.llamar(lvo::SET_PROGRAM_NAME, &[otro]), DOSTRUE);
+    assert_eq!(b.llamar(lvo::GET_PROGRAM_NAME, &[buf, 32]), DOSTRUE);
+    assert_eq!(b.cadena_en(buf), "Dir");
     // GetArgStr, SetArgStr.
     let a = b.cad("args");
     assert_eq!(b.llamar(lvo::SET_ARG_STR, &[a]), 0);

@@ -33,7 +33,8 @@ filas!(G;
     SETMAXPEN = "SetMaxPen", ALLOCBITMAP = "AllocBitMap", FREEBITMAP = "FreeBitMap", GETBITMAPATTR = "GetBitMapAttr",
     RELEASEPEN = "ReleasePen", OBTAINPEN = "ObtainPen", OBTAINBESTPENA = "ObtainBestPenA", FINDCOLOR = "FindColor",
     WRITECHUNKYPIXELS = "WriteChunkyPixels", VBEAMPOS = "VBeamPos", GETVPMODEID = "GetVPModeID",
-    TEXTEXTENT = "TextExtent", SETRPATTRSA = "SetRPAttrsA", GETDISPLAYINFODATA = "GetDisplayInfoData",
+    TEXTEXTENT = "TextExtent", TEXTFIT = "TextFit", ERASERECT = "EraseRect", LOADVIEW = "LoadView",
+    SETRPATTRSA = "SetRPAttrsA", GETDISPLAYINFODATA = "GetDisplayInfoData",
     WEIGHTAMATCH = "WeighTAMatch", NEWREGION = "NewRegion", DISPOSEREGION = "DisposeRegion",
     CLEARREGION = "ClearRegion", ORRECTREGION = "OrRectRegion", ANDRECTREGION = "AndRectRegion",
     CLEARRECTREGION = "ClearRectRegion", XORRECTREGION = "XorRectRegion", ORREGIONREGION = "OrRegionRegion",
@@ -70,7 +71,7 @@ filas!(I;
     PUBSCREENSTATUS = "PubScreenStatus", LOCKPUBSCREENLIST = "LockPubScreenList",
     UNLOCKPUBSCREENLIST = "UnlockPubScreenList", NEXTPUBSCREEN = "NextPubScreen", SETDEFAULTPUBSCREEN = "SetDefaultPubScreen",
     SETPUBSCREENMODES = "SetPubScreenModes", LOCKIBASE = "LockIBase", UNLOCKIBASE = "UnlockIBase", REPORTMOUSE = "ReportMouse", DOUBLECLICK = "DoubleClick",
-    DRAWBORDER = "DrawBorder",
+    DRAWBORDER = "DrawBorder", OBTAINGIRPORT = "ObtainGIRPort", RELEASEGIRPORT = "ReleaseGIRPort",
 );
 
 /// Las funciones que devuelven -1 al fallar.
@@ -230,6 +231,19 @@ impl<C: Compositor> CajaGrafica<C> {
                 self.text_extent(ex, a[1], a[0], d[0], a[2])?;
                 0
             }
+            // TextFit(rp, string, strLen, textExtent, constrainingExtent, strDirection, constrainingBitWidth,
+            // constrainingBitHeight)(a1/a0/d0/a2/a3/d1/d2/d3)
+            TEXTFIT => self.text_fit(ex, a[1], a[0], d[0], a[2], a[3], w(1), d[2], d[3])?,
+            // EraseRect(rp, xMin, yMin, xMax, yMax)(a1/d0/d1/d2/d3)
+            ERASERECT => {
+                self.erase_rect(ex, a[1], crate::lienzo::Rect::nuevo(w(0), w(1), w(2), w(3)))?;
+                0
+            }
+            // LoadView(view)(a1)
+            LOADVIEW => {
+                self.load_view(ex, a[1])?;
+                0
+            }
             // SetRPAttrsA(rp, tags)(a0/a1): fuente y plumas (lo demás de rpattr.h no cambia nada aquí: la máscara de
             // escritura y la pluma máxima no se usan, y DrawBounds es solo para leer).
             SETRPATTRSA => {
@@ -288,10 +302,10 @@ impl<C: Compositor> CajaGrafica<C> {
                 0
             }
             // Sin estilos algorítmicos todavía (negrita, cursiva, subrayado): ninguno disponible.
-            ASKSOFTSTYLE | SETSOFTSTYLE => {
-                self.leer_rp(ex, a[1])?;
-                0
-            }
+            // AskSoftStyle(rp)(a1)
+            ASKSOFTSTYLE => self.ask_soft_style(ex, a[1])?,
+            // SetSoftStyle(rp, style, enable)(a1/d0/d1)
+            SETSOFTSTYLE => self.set_soft_style(ex, a[1], d[0], d[1])?,
             LOADRGB4 => {
                 self.load_rgb4(ex, a[0], a[1], d[0])?;
                 0
@@ -598,6 +612,12 @@ impl<C: Compositor> CajaGrafica<C> {
             }
             DRAWBORDER => hecho(self.draw_border(ex, a[0], a[1], d[0] as i32, d[1] as i32)),
             DRAWIMAGE => hecho(self.draw_image(ex, a[0], a[1], w(0), w(1))),
+            // ObtainGIRPort(gInfo)(a0), ReleaseGIRPort(rp)(a0)
+            OBTAINGIRPORT => self.obtain_gir_port(ex, a[0]),
+            RELEASEGIRPORT => {
+                self.release_gir_port(a[0]);
+                Ok(0)
+            }
             // ModifyProp y NewModifyProp(gadget, window, req, flags, horizPot, vertPot, horizBody, vertBody[, n]):
             // los valores nuevos a su PropInfo (gadget->SpecialInfo). Los gadgets de proporción clásicos aún no se
             // pintan (solo los de GadTools y BOOPSI): se apunta el valor, como pide el programa.

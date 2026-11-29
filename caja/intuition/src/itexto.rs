@@ -26,7 +26,7 @@ use crate::{CajaGrafica, Compositor, Fallo};
 const MAX_CADENA: usize = 4096;
 
 /// `struct Image`.
-mod image {
+pub(crate) mod image {
     pub const LEFTEDGE: u32 = 0;
     pub const TOPEDGE: u32 = 2;
     pub const WIDTH: u32 = 4;
