@@ -41,7 +41,7 @@ prueba() {   # cómo lanzar la caja
     mkdir -p "$t/sys/Libs" && cp "$AQUI/../pruebas68k/manual.library" "$t/sys/Libs/"
     # sistema.exe y guion.exe lanzan eco.exe del cajón de la prueba.
     cp "$AQUI/../pruebas68k/eco.exe" "$t/"
-    for p in dosasl patron formato supervisor icono dos2 imagen ramlib2 dos3 cx fuente2 notify escala sistema clase guion notas enlace paquete; do
+    for p in dosasl patron formato supervisor icono dos2 imagen ramlib2 dos3 cx fuente2 notify escala sistema clase guion notas enlace paquete cx2; do
         s=$(cd "$t" && CAJA_AMIGA_PROTEGER=no CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/../pruebas68k/$p.exe" 2>&1); r=$?
         if [ $r = 0 ] && [ "$s" = "$(cat "$AQUI/$p.esperado")" ]; then echo "  BIEN $p.exe: como el oráculo"
         else echo "  MAL  $p.exe (código $r): no es como el oráculo"; printf '%s\n' "$s" | diff "$AQUI/$p.esperado" - | sed 's/^/      /'
@@ -90,6 +90,16 @@ $(python3 "$AQUI/medir_tono.py" "$t/tono.raw")"
     else
         echo "  SALTA tono.exe: no hay servidor de sonido"
     fi
+    # El arranque (S:Caja-Startup del SYS: de la caja, por Execute antes del programa, como la Startup-Sequence), y
+    # CAJA_AMIGA_SIN_ARRANQUE=1, que se lo salta.
+    a=$(mktemp -d) && mkdir -p "$a/sys/S" && cp "$AQUI/../pruebas68k/eco.exe" "$a/" \
+        && printf '; prueba\neco.exe desde el arranque\n' > "$a/sys/S/Caja-Startup"
+    s=$(cd "$a" && CAJA_AMIGA_SYS="$a/sys" "$@" "$AQUI/../pruebas68k/saludo.exe" 2>&1); r=$?
+    comprueba "arranque: S:Caja-Startup corre antes del programa" 0 "$s" $r "eco: GetArgStr 17 [desde el arranque]"
+    s=$(cd "$a" && CAJA_AMIGA_SIN_ARRANQUE=1 CAJA_AMIGA_SYS="$a/sys" "$@" "$AQUI/../pruebas68k/saludo.exe" 2>&1); r=$?
+    if printf '%s\n' "$s" | grep -q "desde el arranque"; then r=99; fi
+    comprueba "arranque: CAJA_AMIGA_SIN_ARRANQUE=1 se lo salta" 0 "$s" $r "Write() en Output(): bien"
+    rm -r -- "$a"
     # Con la guardia y sin terminal a quien preguntar: borrar un icono que ya estaba se niega.
     s=$(cd "$t" && CAJA_AMIGA_SYS="$t/sys" setsid "$@" "$AQUI/../pruebas68k/icono.exe" < /dev/null 2>&1); r=$?
     comprueba "icono.exe con la guardia y sin terminal: no borra el icono" 0 "$s" $r "DeleteDiskObject: 0"

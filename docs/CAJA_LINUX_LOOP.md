@@ -238,13 +238,13 @@ Huecos que quedan (de lo visto):
 |---|---|
 | ~~La red de la caja de Linux (bsdsocket sobre zócalos de Linux)~~ hecha (2026-11-28, abajo) | Tachyon, Hangar |
 | ~~El sonido de la caja de Linux~~ el de AHI y audio.device, hecho (2026-11-28, abajo); el de Paula, de dashos-2f (M6) | AmigaAMP, ProTracker |
-| Los sucesos de entrada por commodities (las teclas de los filtros) | MUI (su tecla de mostrar), Exchange |
-| La datatypes.library 44.47 de 3.9 no abre (su `Open` falla sin llamar a nada); la 47.3 de 3.2 sí | AmigaAMP con el sistema de 3.9 |
-| Las secuencias de escape de MUI en los textos salen como cuadrados | MUI-Demo |
+| ~~Los sucesos de entrada por commodities (las teclas de los filtros)~~ hechos (2026-11-28, abajo); falta lo de Exchange (las órdenes a los brokers) | MUI (su tecla de mostrar), Exchange |
+| ~~La datatypes.library 44.47 de 3.9 no abre sin `AddDatatypes` antes~~ con el arranque (`S:Caja-Startup`), abre (2026-11-29, abajo) | AmigaAMP con el sistema de 3.9 |
+| ~~Las secuencias de escape de MUI en los textos salen como cuadrados~~ eran el espacio duro: arreglado con los 24 glifos (comprobado otra vez el 2026-11-28) | MUI-Demo |
 | ExtendFont, StartNotify, screennotify.library | diskfont de 3.9, AmigaAMP, MUI |
 | ~~El guion de entrada de `Execute`~~ hecho (2026-11-28, abajo); faltan las redirecciones y las órdenes internas del Shell | Execute |
 | ~~Los comentarios (Filenote)~~ y ~~MakeLink~~ (los duros), hechos (2026-11-28, abajo) | MakeLink, Filenote |
-| ~~`DoPkt`~~ (las acciones más usadas, hecho 2026-11-28, abajo); workbench.library de disco | Owner, xadList |
+| ~~`DoPkt`, workbench.library de disco~~ hecho (2026-11-28, abajo) | Owner, xadList |
 | ~~Los ficheros de Linux sin `x` salen sin la "e"~~ hecho (2026-11-28, abajo) | Which |
 
 Las escenas de amiga-apps en la caja de Linux (`pruebas_linux/escenas.sh`, con `CAJA_AMIGAOS` el AmigaOS del usuario con
@@ -402,3 +402,74 @@ demás da ERROR_ACTION_NOT_KNOWN, como un manejador que no lo entiende. Las acci
 cerrojo que dan. Por paquete, EXAMINE deja el nombre y el comentario de la FileInfoBlock en BSTR, como el manejador
 (es Examine de dos quien los pasa a C): lo dice el oráculo. Y `DeviceProc`, la vieja, que no estaba: el puerto, y con
 una asignación su cerrojo en IoErr. Oráculo: `pruebas68k/paquete.c`, en `RAM:`.
+
+### 2026-11-28: Owner y xadList; AmigaAMP, parado
+
+- Con el sistema de prueba de caffeine (`~/.cache/caffeine-prueba/sistema`): `xadList f.txt` lista ("unknown": no es
+  un archivo comprimido, lo correcto). `Owner f.txt 0` manda un `DoPkt` con la acción 20000, que no es de AmigaOS (será
+  de un sistema de usuarios como MuFS), y dice "packet request type unknown", como con un FFS que no la sabe. La
+  workbench.library ya es la nativa (de amiga-apps).
+- AmigaAMP: el MP3 está en su lista, pero no se pone a tocar. Probado: un clic en el segundo y en el cuarto botón de
+  su ventana principal (las etiquetas salen con letras de una fuente de símbolos que no se carga; "fbb" y "aaf" serían
+  "|<<" y ">>|", y "a" sería ">") y doble clic en la canción de la lista. Los clics llegan a la caja (el compositor
+  manda enter, motion y button a esa ventana), pero AmigaAMP no hace nada. Pinta su propia carátula; puede que atienda
+  el ratón de otra forma. Queda parado.
+
+### 2026-11-28: los sucesos de entrada por commodities
+
+Las teclas de las ventanas de la caja y lo que meta `AddIEvents` pasan por commodities (`comodidades.rs`, `suceso`):
+por los brokers activos, en orden de prioridad, y por sus filtros activos que casen (`MatchIX`). De un filtro que casa,
+un remitente manda un `CXM_IEVENT` con su identificador y una copia del suceso (`CxMsgData`), una señal señala a su
+tarea y un traductor a nada se lo traga. Intuition guarda cada tecla (código del Amiga y calificadores) y la caja las
+pasa a commodities tras atender al compositor (`CajaGrafica::tomar_sucesos`). Oráculo `cx2.c`, con la
+commodities.library 45.2: con el broker apagado o el filtro apagado no llega nada; "alt" casa con los dos Alt; una
+tecla al soltar no casa con "ctrl alt k".
+
+Falta: lo tragado le llega igual a la ventana (intuition va antes que commodities), el ratón no pasa por commodities,
+los traductores con sucesos y los objetos de usuario no hacen nada, y Exchange (sus órdenes a los brokers van por las
+funciones privadas de la biblioteca). Sin probar con el teclado de verdad: el compositor de mentira no tiene teclado.
+
+### 2026-11-28: por qué no abre la datatypes.library 44 de 3.9
+
+Su `Open` llama a `FindNamedObject` de utility (no salía en la traza de exec: con `ENV:traza-amiga` sí, que ahora
+vale también para el primer programa, no solo para los que se lanzan después) y, como no encuentra lo que busca, falla.
+Lo que busca lo crea `AddDatatypes`, que en un Amiga corre la Startup-Sequence al arrancar ("AddDatatypes REFRESH
+QUIET"). Comprobado con el sistema de prueba de caffeine (la 44.48, que dice 44.47 al abrirla): con `AddDatatypes`
+antes, abre. Tarda unos 10 ms. La caja no tiene arranque, así que nadie lo corre. Queda decidir dónde lanzarlo.
+
+`pruebas68k/abre.c`: abre la biblioteca que se le diga y dice su versión (para cazar huecos con bibliotecas de disco).
+
+### 2026-11-29: el arranque de la caja de Linux (S:Caja-Startup)
+
+Como la Startup-Sequence, y como el prefijo de WINE (idea de jefe-dash): si en el `SYS:` de la caja
+(`~/.local/share/caja-amiga`, o `$CAJA_AMIGA_SYS`) está `S:Caja-Startup`, la caja lo pasa por `Execute` antes del
+programa. `CAJA_AMIGA_SIN_ARRANQUE=1` se lo salta.
+
+- `caja_linux.c` ejecuta antes del programa un programa 68k pequeño (`pruebas68k/arranque.c`, dentro de la caja como
+  bytes: `caja/arranque_hunk.h`) que hace `Execute("", Open("SYS:S/Caja-Startup"), Output())`. Sin el fichero, nada.
+- Lo que deja el arranque se queda, como lo de la Startup-Sequence (`caja_arranque`): mientras corre, lo que se reserva
+  es del sistema y la defensa no deshace nada al acabar; después saca otra foto, que es como empieza el programa. Sin
+  eso, los tipos de `AddDatatypes` se soltaban al acabar el arranque.
+- Al crear el cajón de la caja por primera vez, si el AmigaOS del usuario (`$CAJA_AMIGAOS`) tiene `C/AddDatatypes`, se
+  escribe un `S:Caja-Startup` de serie con "AmigaOS:C/AddDatatypes REFRESH QUIET". El usuario puede poner sus Assign y
+  lo que quiera.
+
+Con eso, la datatypes.library 44 de 3.9 abre (el sistema de prueba de caffeine). `prueba.sh` lo prueba con un
+`S:Caja-Startup` que llama a `eco.exe`, con y sin `CAJA_AMIGA_SIN_ARRANQUE`.
+
+### 2026-11-29: Tachyon en un escritorio de verdad (niri), y la geometría de las ventanas
+
+Pedido del usuario: Tachyon en Linux, con captura. Con el compositor de mentira, Tachyon carga aminet.net entera (el
+logo, la lista y los iconos). En niri, con la caja a 2x, la ventana de su pantalla propia ("TACHYON") crecía sin
+parar (2048x1440, 10158x2278, 10158x9314...) y se veía gris. La caja no decía la geometría de sus ventanas
+(`xdg_surface.set_window_geometry`), y niri la calculaba juntando las `wl_subsurface` de las ventanas de dentro de la
+pantalla propia: una fuera de sitio la hacía enorme. Ahora la caja la dice en cada commit (la superficie, a su
+factor): se queda en 2048x1440 y se ve Aminet.
+
+Después, lo que vio el usuario en niri:
+- La pantalla propia no cabía: medía el alto entero de la pantalla real a 2x (1440) y niri da menos (su barra). En Linux,
+  el Workbench deja un margen de 64 píxeles reales (`tamano_escritorio`): 1024x688 a 2x, y cabe.
+- Al mover una ventana dentro de una pantalla propia, desaparecía. El arrastre sumaba lo que se movía el ratón en las
+  coordenadas de la ventana, que se movía con él, y cada paso se contaba otra vez. Ahora va en las de la pantalla: dónde
+  estaba la ventana más lo que se movió el ratón desde que se pulsó. Mientras dura, la ventana no recibe el ratón (una
+  región de entrada vacía), así el compositor lo da en la pantalla. Sin comprobar aún en niri (el usuario lo prueba).
