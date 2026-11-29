@@ -1693,3 +1693,12 @@ kernel prueba`, `arranque-virt` (BIEN entero), `arranque-virt-amiga` (las tres v
 elegida con su huella, y la ROM que falta) y `caja-x86`, todo a la primera. Vistas las capturas de Ajustes con la ROM
 elegida y de la ventana con la escena de `ventana.bin`. Vale lo provisional: Ajustes escribe en `C/Prefs/Env-Archive`
 hasta que `sesiones` lance la máquina como la persona. Ajustes sale cortado por la derecha a 800x600, ya pasaba antes.
+
+Revisión de M6c (la sesión, 2026-11-29). Unido `origin/main` (983c589b, con M7 y el #34) en `chips-raton` (e5417392); solo
+chocó esta bitácora (quedan las dos entradas). Repetidas sobre la unión: `cargo test` de `caja/chips`, `caja/sonido`,
+`caja/exec` y `caja/dos`; `caja/pruebas_linux/prueba.sh` (0 fallos al repetir `protracker.sh` en la caja de ARM, que
+falló una vez por el sonido con otro ProTracker abierto en el escritorio y `qemu-aarch64` cargado; a la segunda, 4 vueltas
+en orden y 0 huecos); `make -C kernel prueba`, `arranque-virt`, `arranque-virt-amiga` y `caja-x86`, bien. Vista la
+captura del patrón avanzando. En niri, a mano: ProTracker salía gris porque faltaba `AttemptLockLayerRom`; con el
+arreglo de amiga-en-linux (`caja-linux-11`, 15a61cc0) pinta su pantalla entera. Sin comprobar en niri que suene con
+clics de verdad.
