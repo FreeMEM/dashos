@@ -1134,4 +1134,11 @@ impl Compositor for CompositorWayland {
     fn letra_nitida(&self, _programa: &str) -> bool {
         crate::letras::nitida()
     }
+    /// En la caja de Linux, las ventanas de una pantalla propia van sueltas, como ventanas del anfitrión (se ajustan y
+    /// se redimensionan como las suyas); la pantalla solo se ve si el programa pinta en ella. `CAJA_AMIGA_PANTALLAS=propias`
+    /// lo deja como en DashOS: la pantalla, una ventana, con las suyas dentro.
+    #[cfg(not(feature = "dashos"))]
+    fn pantallas_sueltas(&self) -> bool {
+        crate::letras::pantallas_sueltas()
+    }
 }

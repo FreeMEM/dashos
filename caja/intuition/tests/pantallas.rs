@@ -7,7 +7,7 @@ mod comun;
 
 use caja_exec::estructuras::task;
 use caja_exec::{Config, Exec, Memoria, MemoriaVec};
-use caja_intuition::estructuras::{drawinfo as dri, screen, wa, window as win};
+use caja_intuition::estructuras::{drawinfo as dri, screen, wa, wflg, window as win};
 use caja_intuition::modos::{id, workbench};
 use caja_intuition::lienzo::Rect;
 use caja_intuition::{CajaGrafica, CompositorDePrueba, Numeros};
@@ -159,6 +159,41 @@ fn se_ve_lo_de_su_mapa() {
     let azul = color(&mut c, cm, 3);
     assert_eq!(c.1.comp.ventana(sup).pixel(150, 120) & 0x00FF_FFFF, azul);
     // Al cerrarla, su superficie también.
+    assert_eq!(i(&mut c, "CloseScreen", &[], &[s]), 1);
+    assert!(c.1.comp.ventana(sup).cerrada);
+}
+
+/// Con `pantallas_sueltas` (la caja de Linux): la pantalla propia no tiene superficie y sus ventanas van sueltas (sin
+/// padre), como las del Workbench; si el programa pinta en la pantalla, entonces la tiene. Con su propio mapa
+/// (`SA_BitMap`), la tiene desde el principio.
+#[test]
+fn pantallas_sueltas() {
+    let mut c = caja_fhd();
+    c.1.comp.sueltas = true;
+    let s = abrir(&mut c, &[(0x8000_0032, id(1, 3))]);
+    assert_ne!(s, 0);
+    c.1.presentar(&c.0);
+    assert_eq!(c.1.superficie_de_pantalla(s), None, "sin superficie mientras no pinte en ella");
+    let t = etiquetas(
+        &mut c,
+        &[(wa::WIDTH, 200), (wa::HEIGHT, 100), (wa::FLAGS, wflg::DRAGBAR | wflg::SIZEGADGET), (wa::CUSTOMSCREEN, s)],
+    );
+    let w = i(&mut c, "OpenWindowTagList", &[], &[0, t]);
+    assert_ne!(w, 0, "{:?}", c.1.avisos());
+    let vs = c.1.superficie(w).expect("su superficie");
+    assert_eq!(c.1.comp.ventana(vs).pedida.padre, None, "suelta, como las del Workbench");
+    c.1.presentar(&c.0);
+    assert_eq!(c.1.superficie_de_pantalla(s), None, "pintar en la ventana no es pintar en la pantalla");
+    // El programa pinta en la pantalla: ahora la tiene, y se ve lo pintado.
+    let rp = s + screen::RASTPORT;
+    let cm = l32(&c, s + screen::VIEWPORT + 4);
+    pen(&mut c, rp, 3);
+    rect(&mut c, rp, 100, 100, 200, 150);
+    c.1.presentar(&c.0);
+    let sup = c.1.superficie_de_pantalla(s).expect("su superficie, al pintar en ella");
+    let azul = color(&mut c, cm, 3);
+    assert_eq!(c.1.comp.ventana(sup).pixel(150, 120) & 0x00FF_FFFF, azul);
+    i(&mut c, "CloseWindow", &[], &[w]);
     assert_eq!(i(&mut c, "CloseScreen", &[], &[s]), 1);
     assert!(c.1.comp.ventana(sup).cerrada);
 }

@@ -272,6 +272,14 @@ impl Lienzo {
     pub fn dano(&self) -> Option<Rect> {
         self.dano
     }
+    /// Si hay algo pintado desde la última presentación.
+    pub fn danado(&self) -> bool {
+        self.dano.is_some()
+    }
+    /// Olvida lo pintado hasta ahora (no hay a quién presentarlo).
+    pub fn olvidar_dano(&mut self) {
+        self.dano = None;
+    }
     /// Cambia el color de fondo (lo que aún no se ha dibujado y lo que aparezca al agrandar).
     pub fn poner_fondo(&mut self, fondo: u32) {
         self.fondo = fondo | 0xFF00_0000;
