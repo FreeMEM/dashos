@@ -20,6 +20,9 @@ use crate::marco::Gadget;
 use crate::teclado;
 use crate::{CajaGrafica, Compositor, Fallo, Superficie};
 
+/// Las teclas que se guardan para commodities entre dos `tomar_sucesos`.
+const MAX_SUCESOS: usize = 64;
+
 impl<C: Compositor> CajaGrafica<C> {
     /// Manda un mensaje de clase `clase` a la ventana, si la ventana lo pidió (`IDCMPFlags`) y tiene `UserPort`.
     /// Devuelve si ha despertado a una tarea de más prioridad (la caja tiene que replanificar).
@@ -114,8 +117,9 @@ impl<C: Compositor> CajaGrafica<C> {
         for w in self.ventanas() {
             let Some(v) = self.intui.ventanas.get(&w) else { continue };
             let (bm, viejo, [bi, ba, bd, bb]) = (v.bm, v.fondo, v.geometria.bordes);
+            let programa = v.programa.clone();
             // Si para esta ventana no ha cambiado nada (otro evento del tema con lo mismo), no se toca.
-            let aspecto = self.comp.tema_amiga(&v.programa);
+            let aspecto = self.comp.tema_amiga(&programa);
             if aspecto == v.aspecto {
                 continue;
             }
@@ -126,7 +130,7 @@ impl<C: Compositor> CajaGrafica<C> {
             if let Some(mut l) = crate::graphics::vista(&mut self.gfx.lienzos, ex, bm) {
                 let l = &mut l;
                 l.l.olvidar_textos();
-                l.l.nitido = aspecto.is_some();
+                l.l.nitido = aspecto.is_some() || self.comp.letra_nitida(&programa);
             }
             let nuevo = match self.tema_de(w).como().fondo_ventana() {
                 Some(f) => f | 0xFF00_0000,
@@ -155,7 +159,15 @@ impl<C: Compositor> CajaGrafica<C> {
             if self.requesters.iter().any(|q| q.w == w) {
                 self.dibujar_requester(ex, w);
             }
+            if self.es_pedidor(w) {
+                self.dibujar_pedidor(ex, w);
+            }
         }
+    }
+
+    /// Las teclas que llegaron desde la última vez (código del Amiga, $80 al soltar; calificadores): para commodities.
+    pub fn tomar_sucesos(&mut self) -> alloc::vec::Vec<(u16, u16)> {
+        core::mem::take(&mut self.intui.sucesos)
     }
 
     /// Un evento del compositor para la ventana de la superficie `s`.
@@ -174,7 +186,7 @@ impl<C: Compositor> CajaGrafica<C> {
                 ex.e16(w + win::TOPEDGE, y as u16)?;
                 self.enviar(ex, w, idcmp::CHANGEWINDOW, 0, 0)
             }
-            Evento::Cerrar => match self.requester_cerrar(ex, w) {
+            Evento::Cerrar => match self.requester_cerrar(ex, w).or_else(|| self.pedidor_cerrado(ex, w)) {
                 Some(r) => r,
                 None => self.enviar(ex, w, idcmp::CLOSEWINDOW, 0, 0),
             },
@@ -243,6 +255,18 @@ impl<C: Compositor> CajaGrafica<C> {
             && let Some(r) = self.requester_boton(ex, w, x, y, pulsado)
         {
             return r;
+        }
+        if boton == BTN_LEFT && self.es_pedidor(w) {
+            let (s, us) = self.intui.hora;
+            let ahora = s as u64 * 1_000_000 + us as u64;
+            if let Some(r) = self.pedidor_boton(ex, w, x, y, pulsado, ahora) {
+                return r;
+            }
+        }
+        // Con un requester clásico puesto (`Request`: MUI lo pone mientras el programa está ocupado), dentro de la
+        // ventana no se atiende al ratón; los bordes (mover, cerrar) sí.
+        if self.bloqueos.iter().any(|&(x, _)| x == w) && g.zona(x, y).is_none() {
+            return Ok(false);
         }
         match boton {
             BTN_LEFT if pulsado => match g.zona(x, y) {
@@ -326,12 +350,23 @@ impl<C: Compositor> CajaGrafica<C> {
             q |= ie::NUMERICPAD;
         }
         self.intui.calif.bits = q;
+        if let Some((c, _)) = crudo
+            && self.intui.sucesos.len() < MAX_SUCESOS
+        {
+            self.intui.sucesos.push((c as u16 | if pulsada { 0 } else { 0x80 }, q));
+        }
         if pulsada {
             let ch = match caracter {
                 Some(c) if (c as u32) <= 0xFF => Some(c as u32 as u8),
                 Some(_) => None,
                 None => teclado::caracter_por_defecto(codigo, self.intui.calif),
             };
+            if self.es_pedidor(w)
+                && let Some(r) = self.pedidor_tecla(ex, w, crudo.map(|(c, _)| c), ch)
+            {
+                self.intui.calif.bits = base;
+                return r;
+            }
             if let Some(r) = self.gadget_tecla(ex, w, crudo.map(|(c, _)| c), ch) {
                 self.intui.calif.bits = base;
                 return r;

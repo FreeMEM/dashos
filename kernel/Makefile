@@ -53,6 +53,10 @@ usuario: kit-c FORCE
 	@# H4: la caja Amiga (caja/), con el JIT de Emu68: solo si está el clon de third_party/Emu68 (toolchains/LEEME.md).
 	if [ -d ../third_party/Emu68/src ]; then $(MAKE) -C ../caja && $(MAKE) -C ../caja ORDEN=le; else echo "Sin third_party/Emu68: la caja Amiga no se compila"; fi
 
+# Dash compila en su propia carpeta (`$(DASH_DIR)/build/dashos/`), la misma para todos los worktrees de DashOS: dos
+# compilaciones a la vez se pisaban (`libkit_c.part` desaparecía) y una imagen salía sin `dash-ventana` (la prueba
+# faltaba: "[dash-ventana] idioma del catálogo"). Con este cerrojo van de una en una.
+DASH_CERROJO ?= $(or $(XDG_RUNTIME_DIR),/tmp)/dashos-dash.lock
 # Las ventanas de los programas de Dash (kit-c/): ../build/libkit_c.a, el kit con ABI de C que enlaza `./dash --dashos`
 # cuando el programa usa mui_* (docs/bitacoras/dash-ventanas.md). Con el memcpy de la biblioteca dashos débil: manda el
 # del runtime de Dash. Y su prueba, un programa de Dash con ventana (kit-c/pruebas/ventana.dash, en la imagen como
@@ -64,7 +68,7 @@ kit-c: FORCE
 	mkdir -p ../build
 	llvm-objcopy --weaken-symbol=memcpy ../kit-c/target/aarch64-unknown-none/release/libkit_c.a $(KIT_C)
 	rm -f ../build/dash-ventana ../build/DashVentana.catalog
-	if [ -x $(DASH_DIR)/dash ]; then DASHOS_DIR=$(abspath ..) $(DASH_DIR)/dash --dashos ../kit-c/pruebas/ventana.dash -o ../build/dash-ventana && python3 $(DASH_DIR)/tools/catalogo.py catalog ../kit-c/pruebas/ventana_es.ct --utf8 -o ../build/DashVentana.catalog || { echo "El Dash de $(DASH_DIR) no compila la prueba de kit-c: la imagen va sin ella"; rm -f ../build/dash-ventana; }; else echo "Sin Dash en $(DASH_DIR): la prueba de kit-c no se compila"; fi
+	if [ -x $(DASH_DIR)/dash ]; then DASHOS_DIR=$(abspath ..) flock $(DASH_CERROJO) $(DASH_DIR)/dash --dashos ../kit-c/pruebas/ventana.dash -o ../build/dash-ventana && python3 $(DASH_DIR)/tools/catalogo.py catalog ../kit-c/pruebas/ventana_es.ct --utf8 -o ../build/DashVentana.catalog || { echo "El Dash de $(DASH_DIR) no compila la prueba de kit-c: la imagen va sin ella"; rm -f ../build/dash-ventana; }; else echo "Sin Dash en $(DASH_DIR): la prueba de kit-c no se compila"; fi
 
 $(PRUEBAS): usuario FORCE
 	cargo build $(CARGO_PERFIL) --features pruebas
@@ -126,12 +130,15 @@ prueba: $(PRUEBAS) catalogos
 	@# tecla-pegada: cada teclado de arranque lo suyo (dos a la vez, el que se va suelta lo pulsado, informes malos) y la
 	@# cola sin sitio (nunca se tira un soltar; ráfagas).
 	cd ../usuario && rustc --edition 2024 --test src/hid_teclas.rs -o target/hid_teclas_pruebas && ./target/hid_teclas_pruebas -q
+	cd ../usuario && rustc --edition 2024 --test src/procesos_paginas.rs -o target/procesos_paginas_pruebas && ./target/procesos_paginas_pruebas -q
 	@# S13, segunda parte: DNS (respuestas falsas, nombres en bucle, cortadas), SNTP, las zonas horarias y el cortafuegos de entrada.
 	cd ../usuario && rustc --edition 2024 --test src/dns.rs -o target/dns_pruebas && ./target/dns_pruebas -q
 	cd ../usuario && rustc --edition 2024 --test src/sntp.rs -o target/sntp_pruebas && ./target/sntp_pruebas -q
 	cd ../usuario && rustc --edition 2024 --test src/zona.rs -o target/zona_pruebas && ./target/zona_pruebas -q
 	cd ../usuario && rustc --edition 2024 --test src/vigilancia.rs -o target/vigilancia_pruebas && ./target/vigilancia_pruebas -q
 	cd ../usuario && rustc --edition 2024 --test src/protocolo/archivos.rs -o target/protocolo_archivos_pruebas && ./target/protocolo_archivos_pruebas -q
+	@# Rama amiga-apps: mathffp.library nativa de la caja Amiga (la coma flotante rápida de Motorola).
+	mkdir -p ../caja/pegamento/target && cd ../caja/pegamento && rustc --edition 2024 --test src/ffp.rs -o target/ffp_pruebas && ./target/ffp_pruebas -q
 	@# S35, paso 2: virtio por mensajes entre virtio-red y el servicio de un dominio (mensajes malos, colas fuera de la ventana).
 	cd ../usuario && rustc --edition 2024 --test src/protocolo/virtio_msg.rs -o target/virtio_msg_pruebas && ./target/virtio_msg_pruebas -q
 	@# S35, paso 2 con USB: el protocolo del aparato prestado entre el xHCI y el servicio del dominio.
@@ -603,6 +610,33 @@ demo: usuario catalogos FORCE
 	$(OBJCOPY) -O binary $(ELF) $(VIRT_DEMO)
 	cd ../uefi && DASHOS_PANTALLA=$(DEMO_PANTALLA) DASHOS_NUCLEO=$(abspath $(VIRT_DEMO)) cargo build --release
 	python3 ../tools/demo.py grabar --efi ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi --disco target/demo/disco-arch.img --pantalla $(DEMO_PANTALLA) --dir $(DEMO_DIR) --guion $(DEMO_GUION)
+
+# Rama amiga-apps (docs/bitacoras/amiga-apps.md): programas Amiga de verdad (ProTracker, Directory Opus, LightWave,
+# Tachyon...) en la caja Amiga, instalados en una copia del AmigaOS del usuario (AMIGA_APPS_SISTEMA, fuera de git).
+# La imagen de la demo (`uso` y la caja de las capturas), sin el disco de la caja Linux. Cada escena
+# (tools/amiga_apps/<escena>.txt) es una copia de caja/pruebas68k/lanzador.exe que arranca sus programas; el guion
+# (`tools/amiga_apps.py`) entra como Ana, contesta a la guardia y saca las capturas que piden las escenas. Con
+# AMIGA_APPS_RED=--red, red de verdad por la red de usuario de QEMU (solo a mano: las pruebas no salen a Internet).
+AMIGA_APPS_SISTEMA ?= $(HOME)/.cache/dash-emu/sys32mui-apps
+AMIGA_APPS_ESCENAS ?= pt,dopus,lw,tachyon,forja,hangar
+AMIGA_APPS_PANTALLA ?= 1920x1080
+AMIGA_APPS_DIR ?= $(HOME)/recuperar/geosian-7d/amiga-apps/vuelta
+AMIGA_APPS_FONDO ?= $(HOME)/recuperar/geosian-7d/dms-bloqueo-capturas/fondo/fuji-256.png
+AMIGA_APPS_OPCIONES ?= --shiva
+amiga-apps: usuario catalogos FORCE
+	$(MAKE) -C ../caja B=build-demo CAJA_INTERACTIVA=1
+	$(MAKE) -C ../caja/pruebas68k lanzador.exe cia_prueba.exe red_prueba.exe
+	cd ../archivos/dashfs && cargo build --release --bin dashfs-ar --bin dashfs-volume
+	cd ../archivos/herramientas && cargo build --release
+	rm -rf target/amiga-apps && mkdir -p target/amiga-apps
+	python3 ../tools/amiga_apps.py preparar --escenas "$(AMIGA_APPS_ESCENAS)" --dir target/amiga-apps
+	DASHOS_AMIGAOS="$(AMIGA_APPS_SISTEMA)" DASHOS_PROGRAMAS_AMIGA="$$(cat target/amiga-apps/programas.txt)" DASHOS_FONDO_EXTRA="$(AMIGA_APPS_FONDO)" DASHOS_PREFS="apariencia=oscuro fondo;fondo=$(notdir $(AMIGA_APPS_FONDO))" python3 ../tools/disco_archivos.py target/amiga-apps/nvme.img $(DASHFS_AR)
+	# La imagen de la demo lleva la caja Linux (`linux`); aquí sin su núcleo: no arranca y no estorba.
+	mkdir -p target/linux && : > target/linux/Image && : > target/linux/initrd
+	cargo build $(CARGO_PERFIL) --features virt,uso,linux,demo
+	$(OBJCOPY) -O binary $(ELF) $(VIRT_DEMO)
+	cd ../uefi && DASHOS_PANTALLA=$(AMIGA_APPS_PANTALLA) DASHOS_NUCLEO=$(abspath $(VIRT_DEMO)) cargo build --release
+	python3 ../tools/amiga_apps.py correr --efi ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi --disco target/amiga-apps/nvme.img --pantalla $(AMIGA_APPS_PANTALLA) --dir $(AMIGA_APPS_DIR) $(AMIGA_APPS_OPCIONES) $(AMIGA_APPS_RED)
 
 # Los cortes del sonido con los cuatro núcleos ocupados (S19, A6): la imagen de virt con cuatro programas de carga,
 # sin disco ni USB. Mide; el WAV se comprueba, pero un fallo de la comprobación no para la orden.

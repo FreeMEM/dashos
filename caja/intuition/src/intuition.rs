@@ -102,6 +102,9 @@ pub(crate) struct Estado {
     pub cerradas: Vec<Ventana>,
     pub hora: (u32, u32),
     pub calif: Calificadores,
+    /// Las teclas que llegaron (código del Amiga, con $80 al soltar, y calificadores), para que la caja las pase por
+    /// commodities (`tomar_sucesos`). Como mucho `MAX_SUCESOS`; lo de más se pierde.
+    pub sucesos: alloc::vec::Vec<(u16, u16)>,
     /// Ocho bytes a cero: el `IAddress` de los `RAWKEY` (las teclas anteriores, para `MapRawKey`).
     pub ceros: u32,
     pub orden: u64,
@@ -615,9 +618,10 @@ impl<C: Compositor> CajaGrafica<C> {
             }
             None => self.color(cm, 0) | 0xFF00_0000,
         };
-        // "Como DashOS": los textos de nuestras bibliotecas, con la letra de DashOS al ampliar (`nitido.rs`).
+        // "Como DashOS", o la caja de Linux: los textos, con la letra del sistema al ampliar (`nitido.rs`).
+        let nitido = aspecto.is_some() || self.comp.letra_nitida(&programa);
         if let Some(l) = self.gfx.lienzos.get_mut(&bm) {
-            l.nitido = aspecto.is_some();
+            l.nitido = nitido;
             // Entera al compositor la primera vez (sin bordes de intuition, nadie más la daña toda).
             let r = l.rect();
             l.danar(r);
@@ -867,6 +871,7 @@ impl<C: Compositor> CajaGrafica<C> {
     /// contestar hacen que la ventana quede pendiente (su memoria y su `WindowPort` siguen vivos) hasta que los
     /// conteste. Cerrar dos veces, o una que no es, da un aviso.
     pub fn close_window<M: Memoria>(&mut self, ex: &mut Exec<M>, w: u32) -> Result<(), Fallo> {
+        self.bloqueos.retain(|&(x, _)| x != w);
         self.ventana(w)?;
         self.gadtools_ventana_cerrada(w);
         self.boopsi_ventana_cerrada(w);
@@ -1012,6 +1017,7 @@ impl<C: Compositor> CajaGrafica<C> {
     /// Cierra las ventanas de una tarea que se va a matar. La caja lo llama antes de `Exec::matar_tarea`.
     pub fn tarea_muerta<M: Memoria>(&mut self, ex: &mut Exec<M>, t: u32) {
         self.requesters_tarea_muerta(ex, t);
+        self.pedidores_tarea_muerta(ex, t);
         let ws: Vec<u32> = self.intui.ventanas.iter().filter(|(_, v)| v.tarea == t).map(|(w, _)| *w).collect();
         for w in ws {
             if let Err(f) = self.close_window(ex, w) {

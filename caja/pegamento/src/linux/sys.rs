@@ -19,6 +19,7 @@ mod nr {
     pub const OPENAT: usize = 257;
     pub const MKDIRAT: usize = 258;
     pub const UNLINKAT: usize = 263;
+    pub const LINKAT: usize = 265;
     pub const UTIMENSAT: usize = 280;
     pub const RENAMEAT2: usize = 316;
     pub const STATX: usize = 332;
@@ -32,6 +33,21 @@ mod nr {
     pub const RECVMSG: usize = 47;
     pub const PPOLL: usize = 271;
     pub const MEMFD_CREATE: usize = 319;
+    pub const IOCTL: usize = 16;
+    pub const SENDTO: usize = 44;
+    pub const RECVFROM: usize = 45;
+    pub const BIND: usize = 49;
+    pub const LISTEN: usize = 50;
+    pub const GETSOCKNAME: usize = 51;
+    pub const GETPEERNAME: usize = 52;
+    pub const SETSOCKOPT: usize = 54;
+    pub const GETSOCKOPT: usize = 55;
+    pub const UNAME: usize = 63;
+    pub const ACCEPT4: usize = 288;
+    pub const FSETXATTR: usize = 190;
+    pub const LGETXATTR: usize = 192;
+    pub const FGETXATTR: usize = 193;
+    pub const FREMOVEXATTR: usize = 199;
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -40,6 +56,7 @@ mod nr {
     pub const FCNTL: usize = 25;
     pub const MKDIRAT: usize = 34;
     pub const UNLINKAT: usize = 35;
+    pub const LINKAT: usize = 37;
     pub const FSTATFS: usize = 44;
     pub const FTRUNCATE: usize = 46;
     pub const FCHMOD: usize = 52;
@@ -62,6 +79,21 @@ mod nr {
     pub const MUNMAP: usize = 215;
     pub const MMAP: usize = 222;
     pub const MEMFD_CREATE: usize = 279;
+    pub const IOCTL: usize = 29;
+    pub const UNAME: usize = 160;
+    pub const BIND: usize = 200;
+    pub const LISTEN: usize = 201;
+    pub const GETSOCKNAME: usize = 204;
+    pub const GETPEERNAME: usize = 205;
+    pub const SENDTO: usize = 206;
+    pub const RECVFROM: usize = 207;
+    pub const SETSOCKOPT: usize = 208;
+    pub const GETSOCKOPT: usize = 209;
+    pub const ACCEPT4: usize = 242;
+    pub const FSETXATTR: usize = 7;
+    pub const LGETXATTR: usize = 9;
+    pub const FGETXATTR: usize = 10;
+    pub const FREMOVEXATTR: usize = 16;
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -184,6 +216,14 @@ pub fn mkdirat(dir: i32, c: &Camino, modo: u32) -> Result<usize, isize> {
 
 pub fn unlinkat(dir: i32, c: &Camino, flags: u32) -> Result<usize, isize> {
     res(sys6(nr::UNLINKAT, dir as usize, c.p(), flags as usize, 0, 0, 0))
+}
+
+/// Un enlace duro de lo abierto en `fd` (por `/proc/self/fd`, que no pide privilegios como `AT_EMPTY_PATH`) con el nombre
+/// `c` en el cajón `dir`.
+pub fn enlazar(fd: i32, dir: i32, c: &Camino) -> Result<usize, isize> {
+    const AT_SYMLINK_FOLLOW: usize = 0x400;
+    let origen = Camino::de(&alloc::format!("/proc/self/fd/{}", fd)).ok_or(EINVAL)?;
+    res(sys6(nr::LINKAT, AT_FDCWD as usize, origen.p(), dir as usize, c.p(), AT_SYMLINK_FOLLOW, 0))
 }
 
 pub fn renameat2(dir: i32, viejo: &Camino, dir_nuevo: i32, nuevo: &Camino, flags: u32) -> Result<usize, isize> {
@@ -408,4 +448,179 @@ pub fn leer_fd(fd: i32, buf: &mut [u8]) -> Result<usize, isize> {
 
 pub fn escribir_fd(fd: i32, datos: &[u8]) -> Result<usize, isize> {
     res(sys6(nr::WRITE, fd as usize, datos.as_ptr() as usize, datos.len(), 0, 0, 0))
+}
+
+// --- La red IPv4 (linux/red.rs): zócalos que nunca esperan ---
+
+const AF_INET: usize = 2;
+const SOCK_DGRAM: usize = 2;
+const SOCK_NONBLOCK: usize = 0o4000;
+const MSG_DONTWAIT: usize = 0x40;
+const MSG_TRUNC: usize = 0x20;
+pub const SO_REUSEADDR: i32 = 2;
+pub const SO_ERROR: i32 = 4;
+pub const SO_BROADCAST: i32 = 6;
+pub const POLLIN_: i16 = 1;
+pub const POLLOUT: i16 = 4;
+pub const POLLERR: i16 = 8;
+pub const POLLHUP: i16 = 0x10;
+pub const POLLRDHUP: i16 = 0x2000;
+const FIONREAD: usize = 0x541B;
+pub const EPIPE: isize = 32;
+pub const EADDRINUSE: isize = 98;
+pub const ENETUNREACH: isize = 101;
+pub const ECONNABORTED: isize = 103;
+pub const ECONNRESET: isize = 104;
+pub const ETIMEDOUT: isize = 110;
+pub const ECONNREFUSED: isize = 111;
+pub const EHOSTUNREACH: isize = 113;
+pub const EINPROGRESS: isize = 115;
+
+/// struct sockaddr_in: familia (u16), puerto (big-endian), dirección (en el orden de la red) y 8 ceros.
+fn sockaddr_in(ip: [u8; 4], puerto: u16) -> [u8; 16] {
+    let mut d = [0u8; 16];
+    d[0..2].copy_from_slice(&(AF_INET as u16).to_ne_bytes());
+    d[2..4].copy_from_slice(&puerto.to_be_bytes());
+    d[4..8].copy_from_slice(&ip);
+    d
+}
+
+fn de_sockaddr_in(d: &[u8; 16]) -> ([u8; 4], u16) {
+    ([d[4], d[5], d[6], d[7]], u16::from_be_bytes([d[2], d[3]]))
+}
+
+/// Un zócalo IPv4 que no espera: TCP (`udp` falso) o UDP.
+pub fn zocalo_inet(udp: bool) -> Result<i32, isize> {
+    let tipo = if udp { SOCK_DGRAM } else { SOCK_STREAM };
+    res(sys6(nr::SOCKET, AF_INET, tipo | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, 0, 0, 0)).map(|f| f as i32)
+}
+
+/// `connect` a `ip:puerto`: un TCP que no espera da `EINPROGRESS` y se mira después con `sondear`.
+pub fn conectar_inet(fd: i32, ip: [u8; 4], puerto: u16) -> Result<usize, isize> {
+    let d = sockaddr_in(ip, puerto);
+    res(sys6(nr::CONNECT, fd as usize, d.as_ptr() as usize, 16, 0, 0, 0))
+}
+
+pub fn atar_inet(fd: i32, ip: [u8; 4], puerto: u16) -> Result<usize, isize> {
+    let d = sockaddr_in(ip, puerto);
+    res(sys6(nr::BIND, fd as usize, d.as_ptr() as usize, 16, 0, 0, 0))
+}
+
+pub fn listen(fd: i32, cola: usize) -> Result<usize, isize> {
+    res(sys6(nr::LISTEN, fd as usize, cola, 0, 0, 0, 0))
+}
+
+/// Una entrada por un zócalo que escucha, si la hay (la nueva tampoco espera).
+pub fn accept(fd: i32) -> Result<i32, isize> {
+    res(sys6(nr::ACCEPT4, fd as usize, 0, 0, SOCK_NONBLOCK | SOCK_CLOEXEC, 0, 0)).map(|f| f as i32)
+}
+
+pub fn opcion(fd: i32, nombre: i32, valor: i32) -> Result<usize, isize> {
+    res(sys6(nr::SETSOCKOPT, fd as usize, SOL_SOCKET as usize, nombre as usize, &valor as *const i32 as usize, 4, 0))
+}
+
+pub fn leer_opcion(fd: i32, nombre: i32) -> Result<i32, isize> {
+    let mut v: i32 = 0;
+    let mut l: u32 = 4;
+    res(sys6(nr::GETSOCKOPT, fd as usize, SOL_SOCKET as usize, nombre as usize, &mut v as *mut i32 as usize,
+             &mut l as *mut u32 as usize, 0))?;
+    Ok(v)
+}
+
+/// Manda sin esperar (a `destino`, si lo hay: UDP). `EAGAIN` si no cabe; nunca `SIGPIPE`.
+pub fn mandar(fd: i32, datos: &[u8], destino: Option<([u8; 4], u16)>) -> Result<usize, isize> {
+    let d = destino.map(|(ip, p)| sockaddr_in(ip, p));
+    let (pd, ld) = match &d {
+        Some(d) => (d.as_ptr() as usize, 16),
+        None => (0, 0),
+    };
+    res(sys6(nr::SENDTO, fd as usize, datos.as_ptr() as usize, datos.len(), MSG_DONTWAIT | MSG_NOSIGNAL, pd, ld))
+}
+
+/// Recibe sin esperar: cuánto medía (en UDP, aunque no quepa en `buf`) y de quién.
+pub fn tomar(fd: i32, buf: &mut [u8], udp: bool) -> Result<(usize, [u8; 4], u16), isize> {
+    let mut d = [0u8; 16];
+    let mut l: u32 = 16;
+    let flags = MSG_DONTWAIT | if udp { MSG_TRUNC } else { 0 };
+    let n = res(sys6(nr::RECVFROM, fd as usize, buf.as_mut_ptr() as usize, buf.len(), flags,
+                     d.as_mut_ptr() as usize, &mut l as *mut u32 as usize))?;
+    let (ip, p) = de_sockaddr_in(&d);
+    Ok((n, ip, p))
+}
+
+/// La dirección de este lado (`otro` falso) o del otro.
+pub fn extremo(fd: i32, otro: bool) -> Result<([u8; 4], u16), isize> {
+    let mut d = [0u8; 16];
+    let mut l: u32 = 16;
+    let n = if otro { nr::GETPEERNAME } else { nr::GETSOCKNAME };
+    res(sys6(n, fd as usize, d.as_mut_ptr() as usize, &mut l as *mut u32 as usize, 0, 0, 0))?;
+    Ok(de_sockaddr_in(&d))
+}
+
+/// Bytes por leer (en UDP, los del siguiente datagrama).
+pub fn por_leer(fd: i32) -> Result<usize, isize> {
+    let mut n: i32 = 0;
+    res(sys6(nr::IOCTL, fd as usize, FIONREAD, &mut n as *mut i32 as usize, 0, 0, 0))?;
+    Ok(n.max(0) as usize)
+}
+
+/// Lo que dice `poll` de `fd` ahora mismo, sin esperar.
+pub fn sondear(fd: i32, eventos: i16) -> i16 {
+    #[repr(C)]
+    struct Pollfd {
+        fd: i32,
+        eventos: i16,
+        devueltos: i16,
+    }
+    let mut p = Pollfd { fd, eventos, devueltos: 0 };
+    let t: [i64; 2] = [0, 0];
+    match res(sys6(nr::PPOLL, &mut p as *mut Pollfd as usize, 1, t.as_ptr() as usize, 0, 8, 0)) {
+        Ok(n) if n > 0 => p.devueltos,
+        _ => 0,
+    }
+}
+
+/// El nombre de la máquina (`nodename` de `uname`).
+pub fn nombre_nodo(buf: &mut [u8; 65]) -> usize {
+    let mut u = [0u8; 65 * 6];
+    if sys6(nr::UNAME, u.as_mut_ptr() as usize, 0, 0, 0, 0, 0) < 0 {
+        return 0;
+    }
+    buf.copy_from_slice(&u[65..130]);
+    buf.iter().position(|&b| b == 0).unwrap_or(65)
+}
+
+// --- Los atributos extendidos (linux/archivos.rs: el comentario y los bits del Amiga) ---
+
+pub const ENODATA: isize = 61;
+pub const EOPNOTSUPP: isize = 95;
+
+/// El atributo `nombre` (terminado en 0) de `fd`: cuánto ocupa (lo que no quepa en `buf`, `ERANGE`).
+pub fn leer_atributo(fd: i32, nombre: &[u8], buf: &mut [u8]) -> Result<usize, isize> {
+    if nombre.last() != Some(&0) {
+        return Err(EINVAL);
+    }
+    res(sys6(nr::FGETXATTR, fd as usize, nombre.as_ptr() as usize, buf.as_mut_ptr() as usize, buf.len(), 0, 0))
+}
+
+/// El atributo `nombre` de lo que hay en `camino` (sin seguir un enlace).
+pub fn leer_atributo_de(c: &Camino, nombre: &[u8], buf: &mut [u8]) -> Result<usize, isize> {
+    if nombre.last() != Some(&0) {
+        return Err(EINVAL);
+    }
+    res(sys6(nr::LGETXATTR, c.p(), nombre.as_ptr() as usize, buf.as_mut_ptr() as usize, buf.len(), 0, 0))
+}
+
+/// Pone el atributo `nombre` de `fd`; vacío, lo quita.
+pub fn poner_atributo(fd: i32, nombre: &[u8], valor: &[u8]) -> Result<usize, isize> {
+    if nombre.last() != Some(&0) {
+        return Err(EINVAL);
+    }
+    if valor.is_empty() {
+        return match res(sys6(nr::FREMOVEXATTR, fd as usize, nombre.as_ptr() as usize, 0, 0, 0, 0)) {
+            Err(ENODATA) => Ok(0),
+            r => r,
+        };
+    }
+    res(sys6(nr::FSETXATTR, fd as usize, nombre.as_ptr() as usize, valor.as_ptr() as usize, valor.len(), 0, 0))
 }

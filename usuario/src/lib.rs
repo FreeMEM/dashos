@@ -15,6 +15,8 @@ pub mod barrera;
 pub mod graficos;
 pub mod hid;
 pub mod hid_teclas;
+/// guion-firme: si un proceso sigue, leyendo `PROCESOS` por páginas sin saltarse a nadie aunque la lista cambie.
+pub mod procesos_paginas;
 pub mod hid_informe;
 pub mod particiones;
 /// El canal "disco" para los controladores de discos que no son el NVMe (X5c: AHCI).

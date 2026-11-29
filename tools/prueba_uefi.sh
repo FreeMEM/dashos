@@ -136,7 +136,38 @@ def esperar_teclado_guardian(plazo=10):
         time.sleep(0.1)
     return False
 
-def mandar(*ordenes, pausa=0.0):
+# guion-firme: la ventana que tiene el teclado, según la barra de DashOS (nombra la ventana con el teclado cada vez que
+# cambia: la última que nombró; "" si aún ninguna). Las capas (las de `guardian`, el panel) no la cambian.
+def teclado_en(t):
+    i = t.rfind("[barra] título: ")
+    if i < 0:
+        return ""
+    j = t.find("\n", i)
+    return t[i + len("[barra] título: "):j if j >= 0 else len(t)].strip()
+
+# guion-firme: un paso que escribe en una ventana durante varias vueltas (el selector del hostil) la pone aquí, con su
+# título; mientras, lo de fondo (el clic y la "a" de cada vuelta) no se manda: le llegaría a ella, a media secuencia.
+escribiendo = None
+
+def mandar(*ordenes, pausa=0.0, para=None):
+    # guion-firme: con `para` (el título de una ventana), las teclas solo salen si la barra dice que esa ventana tiene el
+    # teclado; si no, se retienen (otra ventana que salió encima, o un clic de otro paso, se lo llevó: le llegarían a
+    # ella, como el Intro del selector que acabó en el campo de Ajustes, "Nombre guardado"). El paso lo ve (devuelve
+    # False) y trae su ventana delante antes de repetir.
+    if para is not None and not contestando and any(o.startswith("sendkey ") for o in ordenes):
+        quien = teclado_en(open(serie, errors="replace").read())
+        if quien != para:
+            retenidas = [o for o in ordenes if o.startswith("sendkey ")]
+            ordenes = tuple(o for o in ordenes if not o.startswith("sendkey "))
+            if TRAZA:
+                try:
+                    with open(TRAZA, "a") as f:
+                        f.write("%.2f %d RETENIDO (el teclado lo tiene %r, no %r): %s\n" % (time.time(), os.path.getsize(serie), quien, para, " | ".join(retenidas)))
+                except OSError:
+                    pass
+            if ordenes:
+                mandar(*ordenes, pausa=pausa)
+            return False
     if not contestando and any(o.startswith("sendkey ") or (o.startswith("mouse_button ") and o != "mouse_button 0") for o in ordenes) \
             and guardian_pendiente(open(serie, errors="replace").read()):
         retenidas = [o for o in ordenes if o.startswith("sendkey ") or o.startswith("mouse_button ")]
@@ -183,6 +214,42 @@ def cerrar_amiga(x, y, m):
         return (x + int(m.group(1)) * int(m.group(2) or 1) - 4 - 16, y - 20)
     return (x + 10, y + 5)
 
+# guion-firme: lo que se ha dicho de la ventana del selector que está en pantalla (la última que sacó): su sitio, que
+# dice el compositor, y lo de dentro (lista, campo, botones), que dice él. El compositor lo dice un poco después: antes,
+# con lo que había hasta entonces, se usaba el sitio de la ventana de antes. Así, en `guarda`, el clic en "Guardar" de la
+# segunda ventana cayó 224 px a la derecha, en el sitio de la primera (ya cerrada), y la prueba se quedó ahí.
+def selector_aqui(t):
+    i = t.rfind("[selector] ventana de ")
+    return t[i:] if i >= 0 else ""
+
+selector_foco = 0.0
+centro_sin_teclado = 0
+selector_sitio = 0
+
+def traer_selector(titulo, plazo=0.0):
+    # guion-firme: si la ventana del selector (`titulo`: "Abrir", "Elegir carpeta") tiene el teclado, según la barra.
+    # Si no, un clic en su cabecera (como mucho uno cada 1,5 s; alterna la derecha, que Ajustes no tapa, y la
+    # izquierda, que no tapa el centro de control), que la trae delante y le da el teclado, y espera hasta `plazo` s a
+    # que la barra lo diga. Sus teclas van con `para`: si entre medias otra se lo lleva, se retienen.
+    global selector_foco, selector_sitio
+    import re
+    fin = time.time() + plazo
+    while True:
+        t = open(serie, errors="replace").read()
+        if teclado_en(t) == titulo:
+            return True
+        vs = re.findall(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", selector_aqui(t))
+        if vs and time.time() > selector_foco:
+            selector_foco = time.time() + 1.5
+            dx, dy = ((440, 20), (20, 30))[selector_sitio % 2]
+            selector_sitio += 1
+            ir_a(int(vs[-1][0]) + dx, int(vs[-1][1]) + dy)
+            time.sleep(0.3)
+            mandar("mouse_button 1", "mouse_button 0", pausa=0.08)
+        if time.time() >= fin:
+            return False
+        time.sleep(0.2)
+
 menu = 0
 preguntas = 0
 selector = 0
@@ -204,6 +271,10 @@ pos_dock = (0, 0)
 wb = 0
 wb_ventana = {}
 ex = 0
+# guion-esperas: lo que espera cada paso del explorador a lo suyo antes de rendirse. Eran 20 s, y con la máquina cargada
+# no bastaban: el paso se rendía con la ventana abierta, y la "a" de fondo de cada vuelta, que vuelve entonces, le
+# llegaba a ella ("busca aaaa..."): faltaban sus líneas de ahí en adelante ("por Tamano"). Solo cuesta cuando va lento.
+ESPERA_EX = 45
 ex_mov = {}
 bloqueo_capturado = False
 cambio = 0
@@ -343,7 +414,7 @@ while time.time() - inicio < total:
                 ir_a(790, 590)
             def en_selector(patron):
                 # El último sitio que dijo el selector (dentro de su ventana), ya en la pantalla.
-                v = re.findall(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", texto)
+                v = re.findall(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", selector_aqui(texto))
                 s = re.findall(patron, texto)
                 return (int(v[-1][0]) + int(s[-1][0]), int(v[-1][1]) + int(s[-1][1])) if v and s else None
             con_nombre = texto.count("[selector] campo Nombre en (") - texto.count("), con 0 letras")
@@ -374,12 +445,11 @@ while time.time() - inicio < total:
                 if sitio:
                     clic_guarda(*sitio)
                     time.sleep(0.5)
-                    mandar("sendkey end", *["sendkey backspace"] * 11, "sendkey ret", pausa=0.2)
-                    hecho = True
+                    # guion-firme: solo con el teclado en el selector (si no, en otra vuelta, con otro clic).
+                    hecho = mandar("sendkey end", *["sendkey backspace"] * 11, "sendkey ret", pausa=0.2, para="Guardar como")
             elif guarda_paso == 6 and "[selector] el nombre del campo no vale" in texto:
                 time.sleep(0.5)
-                mandar(*["sendkey " + ("dot" if c == "." else c) for c in "informe.txt"], "sendkey ret", pausa=0.2)
-                hecho = True
+                hecho = mandar(*["sendkey " + ("dot" if c == "." else c) for c in "informe.txt"], "sendkey ret", pausa=0.2, para="Guardar como")
             elif guarda_paso == 7 and "[selector] botón Sustituir en (" in texto:
                 time.sleep(0.7)
                 sitio = en_selector(r"\[selector\] botón Sustituir en \((\d+), (\d+)\)")
@@ -388,13 +458,12 @@ while time.time() - inicio < total:
                     hecho = True
             elif guarda_paso == 8 and "[selector] ventana de abrir en pantalla, para guarda" in texto:
                 time.sleep(1)
-                v = re.findall(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", texto)
+                v = re.findall(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", selector_aqui(texto))
                 if v:
                     # Un clic en el título de la ventana (no en la lista), para que tenga el teclado.
                     clic_guarda(int(v[-1][0]) + 230, int(v[-1][1]) + 36)
                     time.sleep(0.5)
-                    mandar("sendkey end", "sendkey ret", pausa=0.4)
-                    hecho = True
+                    hecho = mandar("sendkey end", "sendkey ret", pausa=0.4, para="Abrir")
             if hecho:
                 guarda_paso, guarda_desde = guarda_paso + 1, time.time()
             time.sleep(0.25)
@@ -485,8 +554,8 @@ while time.time() - inicio < total:
         # dentro, en la 2 (nota.txt; la primera es "../"). Las filas miden 56. Privado es la tercera (tras Fondos y
         # Prefs) si en C no hay más cajones: si entra en otro, Retroceso y la fila siguiente.
         def dash_fila(fila):
-            vs = re.findall(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", texto)
-            ls = re.findall(r"\[selector\] lista en \((\d+), (\d+)\)", texto)
+            vs = re.findall(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", selector_aqui(texto))
+            ls = re.findall(r"\[selector\] lista en \((\d+), (\d+)\)", selector_aqui(texto))
             if not vs or not ls:
                 return False
             ir_a(int(vs[-1][0]) + int(ls[-1][0]) + 60, int(vs[-1][1]) + int(ls[-1][1]) + 28 + 56 * fila)
@@ -518,8 +587,8 @@ while time.time() - inicio < total:
             continue
         if dash_nativo == 4 and "[selector] ventana de elegir carpeta en pantalla, para dash-ventana" in texto:
             time.sleep(0.8)
-            vs = re.findall(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", texto)
-            bs = re.findall(r"\[selector\] botón Elegir en \((\d+), (\d+)\)", texto)
+            vs = re.findall(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", selector_aqui(texto))
+            bs = re.findall(r"\[selector\] botón Elegir en \((\d+), (\d+)\)", selector_aqui(texto))
             if vs and bs:
                 ir_a(int(vs[-1][0]) + int(bs[-1][0]), int(vs[-1][1]) + int(bs[-1][1]))
                 time.sleep(0.3)
@@ -898,6 +967,20 @@ while time.time() - inicio < total:
                 ir_a(int(vc[-1][0]) + 546, int(vc[-1][1]) + 40)
                 mandar("mouse_button 1", "mouse_button 0", pausa=0.08)
                 time.sleep(0.4)
+        # guion-firme: las teclas del centro, solo con el teclado en su ventana (lo dice la barra); si no, se retienen y
+        # el paso no sigue (el clic de arriba lo trae delante cada 3 s, y se repite). Antes le podían llegar a otra
+        # ventana que saliera encima (Inicio y flechas a un campo de Ajustes, por ejemplo). Si en 20 s no lo recupera
+        # (maximizado, el clic de arriba ya no se da), se mandan como antes, a ciegas: el guion no se queda parado aquí.
+        def tc(*o, pausa=0.0):
+            global centro_sin_teclado
+            if centro_sin_teclado and time.time() - centro_sin_teclado > 20:
+                centro_sin_teclado = 0
+                return mandar(*o, pausa=pausa)
+            if mandar(*o, pausa=pausa, para="Centro de control"):
+                centro_sin_teclado = 0
+                return True
+            centro_sin_teclado = centro_sin_teclado or time.time()
+            return False
         if not selector_espera and centro == 1:
             # Con todo lo que hace falta para el clic ya leído: el centro dice dónde están la lista y el botón, y el
             # compositor, dónde está la ventana, cada uno por su lado. Si se seguía con solo lo primero, a veces la línea
@@ -939,9 +1022,9 @@ while time.time() - inicio < total:
                 ir(vx + int(b.group(1)), vy + int(b.group(2)))
                 mandar("mouse_button 1", "mouse_button 0", pausa=0.08)
             else:
-                mandar("sendkey down")
+                tc("sendkey down")
                 time.sleep(0.3)
-                mandar("sendkey delete")
+                tc("sendkey delete")
             reintento = time.time() + 4
         if not selector_espera and centro == 2:
             if "[centro] quita a " not in texto:
@@ -962,24 +1045,27 @@ while time.time() - inicio < total:
                             time.sleep(0.5)
                         time.sleep(0.25)
                         continue
-                    mandar("sendkey down")
+                    tc("sendkey down")
                     time.sleep(0.3)
-                    mandar("sendkey delete")
+                    tc("sendkey delete")
                 time.sleep(0.25)
                 continue
             centro = 5
             time.sleep(0.5)
-            mandar("sendkey shift-tab")
+            if not tc("sendkey shift-tab"):
+                centro = 2
+                time.sleep(0.25)
+                continue
             time.sleep(0.3)
-            mandar("sendkey down")
+            tc("sendkey down")
             reintento = time.time() + 4
         if not selector_espera and centro == 5:
             if "[centro] Seguridad, " not in texto:
                 if time.time() > reintento:
                     reintento = time.time() + 4
-                    mandar("sendkey shift-tab")
+                    tc("sendkey shift-tab")
                     time.sleep(0.3)
-                    mandar("sendkey down")
+                    tc("sendkey down")
                 time.sleep(0.25)
                 continue
             centro = 6
@@ -987,20 +1073,26 @@ while time.time() - inicio < total:
                 time.sleep(0.8)
                 mandar("screendump " + captura_centro + ".seg.ppm")
             time.sleep(0.5)
-            mandar("sendkey down")
+            if not tc("sendkey down"):
+                centro = 5
+                time.sleep(0.25)
+                continue
             reintento = time.time() + 4
         # Y una más abajo, Discos; otra, Acerca de; después, Esc.
         if not selector_espera and centro == 6:
             if "[centro] Discos: " not in texto:
                 if time.time() > reintento:
                     reintento = time.time() + 4
-                    mandar("sendkey down")
+                    tc("sendkey down")
                 time.sleep(0.25)
                 continue
             centro = 14
             time.sleep(0.5)
             # Comprobar el disco: Tab a la lista, Fin (la última fila) e Intro; `guardian` contesta como administradora.
-            mandar("sendkey tab", "sendkey end", "sendkey ret", pausa=0.3)
+            if not tc("sendkey tab", "sendkey end", "sendkey ret", pausa=0.3):
+                centro = 6
+                time.sleep(0.25)
+                continue
             reintento = time.time() + 30
         if not selector_espera and centro == 14:
             if "[centro] Comprobar el disco: " not in texto and time.time() < reintento:
@@ -1011,31 +1103,40 @@ while time.time() - inicio < total:
                 time.sleep(0.8)
                 mandar("screendump " + captura_centro + ".discos.ppm")
             time.sleep(0.5)
-            mandar("sendkey shift-tab", "sendkey down", pausa=0.3)
+            if not tc("sendkey shift-tab", "sendkey down", pausa=0.3):
+                centro = 14
+                time.sleep(0.25)
+                continue
             reintento = time.time() + 4
         # Pantallas; y otra abajo, Apariencia.
         if not selector_espera and centro == 11:
             if "[centro] Pantallas: " not in texto:
                 if time.time() > reintento:
                     reintento = time.time() + 4
-                    mandar("sendkey down")
+                    tc("sendkey down")
                 time.sleep(0.25)
                 continue
             centro = 8
             time.sleep(0.5)
-            mandar("sendkey down")
+            if not tc("sendkey down"):
+                centro = 11
+                time.sleep(0.25)
+                continue
             reintento = time.time() + 4
         # Apariencia: Tab a su lista, dos abajo (modo oscuro) e Intro; luego Tab a las categorías y abajo.
         if not selector_espera and centro == 8:
             if "[centro] Apariencia: Modo claro" not in texto:
                 if time.time() > reintento:
                     reintento = time.time() + 4
-                    mandar("sendkey down")
+                    tc("sendkey down")
                 time.sleep(0.25)
                 continue
             centro = 9
             time.sleep(0.5)
-            mandar("sendkey tab", "sendkey down", "sendkey down", "sendkey ret", pausa=0.3)
+            if not tc("sendkey tab", "sendkey down", "sendkey down", "sendkey ret", pausa=0.3):
+                centro = 8
+                time.sleep(0.25)
+                continue
             reintento = time.time() + 4
         if not selector_espera and centro == 9:
             if "[centro] Apariencia: oscuro" not in texto:
@@ -1075,15 +1176,17 @@ while time.time() - inicio < total:
             return next((k for k, f in enumerate(filas) if f.startswith(empieza)), None)
         def elegir_fila(empieza):
             k = fila_apariencia(empieza)
-            if k is not None:
-                mandar("sendkey home", *["sendkey down"] * k, "sendkey ret", pausa=0.2)
+            return k is None or tc("sendkey home", *["sendkey down"] * k, "sendkey ret", pausa=0.2)
         if not selector_espera and centro == 10:
             if "[centro] Apariencia: oscuro, color Azul" not in texto and time.time() < reintento:
                 time.sleep(0.25)
                 continue
             centro = 15
             time.sleep(0.5)
-            elegir_fila("Fondo: ondas.png")
+            if not elegir_fila("Fondo: ondas.png"):
+                centro = 10
+                time.sleep(0.25)
+                continue
             reintento = time.time() + 30
         if not selector_espera and centro == 15:
             if "[centro] Fondo ondas.png: " not in texto and time.time() < reintento:
@@ -1094,7 +1197,10 @@ while time.time() - inicio < total:
                 time.sleep(0.8)
                 mandar("screendump " + captura_centro + ".fondo-ondas.ppm")
             time.sleep(0.5)
-            elegir_fila("Paleta del fondo")
+            if not elegir_fila("Paleta del fondo"):
+                centro = 15
+                time.sleep(0.25)
+                continue
             reintento = time.time() + 30
         if not selector_espera and centro == 16:
             if "[centro] Apariencia: oscuro, color Del fondo" not in texto and time.time() < reintento:
@@ -1105,7 +1211,10 @@ while time.time() - inicio < total:
                 time.sleep(0.8)
                 mandar("screendump " + captura_centro + ".fondo-color.ppm")
             time.sleep(0.5)
-            elegir_fila("Fondo: rota.png")
+            if not elegir_fila("Fondo: rota.png"):
+                centro = 16
+                time.sleep(0.25)
+                continue
             reintento = time.time() + 30
         if not selector_espera and centro == 17:
             if "[centro] Fondo rota.png: " not in texto and time.time() < reintento:
@@ -1113,7 +1222,10 @@ while time.time() - inicio < total:
                 continue
             centro = 18
             time.sleep(0.5)
-            elegir_fila("Fondo: atardecer.png")
+            if not elegir_fila("Fondo: atardecer.png"):
+                centro = 17
+                time.sleep(0.25)
+                continue
             reintento = time.time() + 30
         if not selector_espera and centro == 18:
             if texto.count("[centro] Apariencia: oscuro, color Del fondo") < 2 and time.time() < reintento:
@@ -1126,7 +1238,10 @@ while time.time() - inicio < total:
             time.sleep(0.5)
             # Decisión del usuario del 2026-11-13: la fila "Ampliar ventanas Amiga", de automático a 1x (en 800 x 600
             # la automática ya es 1x: la caja Amiga se ve igual). Por su nombre, como los fondos.
-            elegir_fila("Ampliar ventanas Amiga")
+            if not elegir_fila("Ampliar ventanas Amiga"):
+                centro = 18
+                time.sleep(0.25)
+                continue
             reintento = time.time() + 15
         if not selector_espera and centro == 19:
             if "[centro] Ampliar ventanas Amiga: 1x" not in texto and time.time() < reintento:
@@ -1134,7 +1249,10 @@ while time.time() - inicio < total:
                 continue
             # Decisión del usuario del 2026-11-13: la memoria de la caja Amiga, de 256 MB (de serie) a 512.
             time.sleep(0.5)
-            elegir_fila("Memoria de la caja Amiga")
+            if not elegir_fila("Memoria de la caja Amiga"):
+                centro = 19
+                time.sleep(0.25)
+                continue
             reintento = time.time() + 15
             centro = 20
         if not selector_espera and centro == 20:
@@ -1143,7 +1261,10 @@ while time.time() - inicio < total:
                 continue
             centro = 7
             time.sleep(0.5)
-            mandar("sendkey shift-tab", "sendkey down", pausa=0.3)
+            if not tc("sendkey shift-tab", "sendkey down", pausa=0.3):
+                centro = 20
+                time.sleep(0.25)
+                continue
             reintento = time.time() + 4
         if not selector_espera and centro == 7:
             if "[centro] Acerca de: " not in texto:
@@ -1157,7 +1278,7 @@ while time.time() - inicio < total:
                         ir_a(int(v.group(1)) + 546, int(v.group(2)) + 40)
                         mandar("mouse_button 1", "mouse_button 0", pausa=0.08)
                         time.sleep(0.3)
-                    mandar("sendkey down")
+                    tc("sendkey down")
                 time.sleep(0.25)
                 continue
             centro = 12
@@ -1166,7 +1287,10 @@ while time.time() - inicio < total:
                 mandar("screendump " + captura_centro + ".acerca.ppm")
             time.sleep(0.5)
             # Super+Arriba la maximiza y Super+Abajo la devuelve; luego, Esc.
-            mandar("sendkey meta_l-up")
+            if not tc("sendkey meta_l-up"):
+                centro = 7
+                time.sleep(0.25)
+                continue
             reintento = time.time() + 4
         if not selector_espera and centro == 12:
             if "[centro] el compositor pide " not in texto:
@@ -1179,14 +1303,17 @@ while time.time() - inicio < total:
                 mandar("screendump " + captura_centro + ".max.ppm")
                 # La barra de DMS (docs/bitacoras/dms-barra.md): Ajustes > Barra, maximizada (dos más abajo, tras
                 # Cuentas), y vuelta.
-                mandar("sendkey down", "sendkey down", pausa=0.3)
+                tc("sendkey down", "sendkey down", pausa=0.3)
                 time.sleep(2)
                 mandar("screendump " + captura_centro + ".barra.ppm")
                 time.sleep(0.5)
-                mandar("sendkey up", "sendkey up", pausa=0.3)
+                tc("sendkey up", "sendkey up", pausa=0.3)
                 time.sleep(0.8)
             time.sleep(0.5)
-            mandar("sendkey meta_l-down")
+            if not tc("sendkey meta_l-down"):
+                centro = 12
+                time.sleep(0.25)
+                continue
             reintento = time.time() + 4
         if not selector_espera and centro == 13:
             if "[centro] vuelve a " not in texto:
@@ -1195,13 +1322,16 @@ while time.time() - inicio < total:
                     continue
             centro = 3
             time.sleep(0.5)
-            mandar("sendkey esc")
+            if not tc("sendkey esc"):
+                centro = 13
+                time.sleep(0.25)
+                continue
             reintento = time.time() + 4
         if not selector_espera and centro == 3:
             if "[centro] cerrado" not in texto:
                 if time.time() > reintento:
                     reintento = time.time() + 4
-                    mandar("sendkey esc")
+                    tc("sendkey esc")
                 time.sleep(0.25)
                 continue
             centro = 4
@@ -1661,7 +1791,7 @@ while time.time() - inicio < total:
         # CAPTURA_EXPLORADOR=prefijo: prefijo.ppm (Fondos con miniaturas), .lista, .info, .copia y .dos.
         if ex == 0 and barra == 11 and not bloqueado_ahora and "[workbench] icono de Home en (" in texto and "[compositor] capa de workbench en (" in texto and "[explorador] listo" in texto:
             ex = 1
-            reintento = time.time() + 20
+            reintento = time.time() + ESPERA_EX
         if 1 <= ex < 90:
             import re
             captura_ex = os.environ.get("CAPTURA_EXPLORADOR")
@@ -2059,44 +2189,43 @@ while time.time() - inicio < total:
                 ex = 99
                 continue
             ex += 1
-            reintento = time.time() + 20
+            reintento = time.time() + ESPERA_EX
             continue
         # Si el selector ya se rindió (un minuto sin elegir: con el PC cargado, la sesión siguió bloqueada todo ese rato),
         # el guion no le espera más: si no, sus pasos hacían `continue` para siempre y no llegaba ni a Super+L. Sus líneas
         # faltarán y lo dirán.
         if selector in (1, 2, 17, 18) and "[selector] el usuario no elige nada" in texto:
-            selector, espera_carpeta = 3, time.time() + 15
+            selector, espera_carpeta, escribiendo = 3, time.time() + 15, "Elegir carpeta"
         if selector in (4, 5) and "[selector] el usuario no elige carpeta" in texto:
-            selector = 6
+            selector, escribiendo = 6, None
         if bloqueado_ahora and selector in (1, 2, 4, 5, 17, 18):
             reintento = max(reintento, time.time() + 4)
         # U5: la ventana del selector. Mientras está, nada de lo de siempre (un clic podría caer en Cancelar). Primero un
         # Intro sin nada elegido, que no debe abrir nada; luego flecha abajo hasta Privado (el tercer cajón) e Intro para
         # entrar; dentro, Fin (el último, nota.txt; el primero es "../") e Intro.
         if not bloqueado_ahora and selector == 0 and "[selector] ventana de abrir en pantalla" in texto:
-            selector = 1
             time.sleep(0.5)
-            # Antes, un clic en su cabecera, a la derecha (donde no hay nada que pulsar y Ajustes, que puede estar encima,
-            # no llega: el selector mide 460 de ancho), para que tenga el teclado: si el paso de Ajustes pulsó en Ajustes
-            # justo después de salir el selector, se lo quitó. Con más programas en el arranque (los avisos), Ajustes y
-            # el selector salen más juntos.
-            import re
-            vs = re.search(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", texto)
-            if vs:
-                ir_a(int(vs.group(1)) + 440, int(vs.group(2)) + 20)
-                time.sleep(0.3)
-                mandar("mouse_button 1", "mouse_button 0", pausa=0.08)
-                time.sleep(0.5)
-            mandar("sendkey ret")
+            # Antes, que tenga el teclado: si no lo dice la barra, un clic en su cabecera (`traer_selector`). Si el paso de
+            # Ajustes pulsó en Ajustes justo después de salir el selector, se lo quitó; con la máquina cargada, una
+            # ventana de la caja Amiga también (guion-firme: las flechas le llegaban a ella y entraba en C/Prefs). Sin
+            # el teclado en 6 s, sigue con el reintento de abajo (el Intro sin nada elegido no se habrá probado: faltará).
+            selector = 1
+            escribiendo = "Abrir"
+            if not traer_selector("Abrir", 6):
+                reintento = 0
+                time.sleep(0.25)
+                continue
+            time.sleep(0.3)
+            mandar("sendkey ret", para="Abrir")
             time.sleep(0.5)
             # Tres abajo: los cajones van primero, y `Fondos` (C3) y `Prefs` (S10c) van antes que `Privado`.
-            mandar("sendkey down")
+            mandar("sendkey down", para="Abrir")
             time.sleep(0.3)
-            mandar("sendkey down")
+            mandar("sendkey down", para="Abrir")
             time.sleep(0.3)
-            mandar("sendkey down")
+            mandar("sendkey down", para="Abrir")
             time.sleep(0.3)
-            mandar("sendkey ret")
+            mandar("sendkey ret", para="Abrir")
             reintento = time.time() + 4
         if not bloqueado_ahora and selector == 1:
             if "[selector] entra en C/Privado" not in texto:
@@ -2106,24 +2235,21 @@ while time.time() - inicio < total:
                 # hasta Privado (van antes `Fondos` y `Prefs`).
                 if time.time() > reintento:
                     reintento = time.time() + 4
-                    import re
-                    vs = re.search(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", texto)
-                    if vs:
-                        ir_a(int(vs.group(1)) + 20, int(vs.group(2)) + 30)
+                    if traer_selector("Abrir", 3):
                         time.sleep(0.3)
-                        mandar("mouse_button 1", "mouse_button 0", pausa=0.08)
+                        mandar("sendkey home", para="Abrir")
                         time.sleep(0.3)
-                    mandar("sendkey home")
-                    time.sleep(0.3)
-                    mandar("sendkey down", "sendkey down", "sendkey down", pausa=0.3)
-                    time.sleep(0.3)
-                    mandar("sendkey ret")
+                        mandar("sendkey down", "sendkey down", "sendkey down", pausa=0.3, para="Abrir")
+                        time.sleep(0.3)
+                        mandar("sendkey ret", para="Abrir")
                 time.sleep(0.25)
                 continue
             # Dentro, Retroceso sube a C; y otra vez abajo, abajo e Intro para volver a entrar.
             if not bloqueado_ahora and selector == 1 and "[selector] sube a C," not in texto:
                 time.sleep(0.5)
-                mandar("sendkey backspace")
+                if not (traer_selector("Abrir", 3) and mandar("sendkey backspace", para="Abrir")):
+                    time.sleep(0.25)
+                    continue
                 selector = 17
                 reintento = time.time() + 4
         if not bloqueado_ahora and selector == 17:
@@ -2131,7 +2257,10 @@ while time.time() - inicio < total:
                 time.sleep(0.25)
                 continue
             time.sleep(0.5)
-            mandar("sendkey down", "sendkey down", "sendkey down", "sendkey ret", pausa=0.3)
+            if not (traer_selector("Abrir", 3) and mandar("sendkey down", "sendkey down", "sendkey down", "sendkey ret", pausa=0.3, para="Abrir")):
+                reintento = time.time() + 4
+                time.sleep(0.25)
+                continue
             selector = 18
             reintento = time.time() + 4
         if not bloqueado_ahora and selector == 18:
@@ -2143,8 +2272,8 @@ while time.time() - inicio < total:
             # Dentro, con el ratón: doble clic en la segunda fila (nota.txt; la primera es "../"). Dónde: lo dicen el
             # compositor (la ventana) y el selector (su lista). Si no se sabe, con el teclado: Fin e Intro.
             import re
-            v = re.search(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", texto)
-            l = re.search(r"\[selector\] lista en \((\d+), (\d+)\)", texto)
+            v = re.search(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", selector_aqui(texto))
+            l = re.search(r"\[selector\] lista en \((\d+), (\d+)\)", selector_aqui(texto))
             if v and l:
                 x, y = int(v.group(1)) + int(l.group(1)) + 60, int(v.group(2)) + int(l.group(2)) + 56 + 28
                 mandar(*["mouse_move -100 -100"] * 12, pausa=0.05)
@@ -2162,48 +2291,69 @@ while time.time() - inicio < total:
                     mandar("screendump " + captura_selector)
                 time.sleep(0.8)
                 mandar("mouse_button 1", "mouse_button 0", "mouse_button 1", "mouse_button 0", pausa=0.08)
-            else:
-                mandar("sendkey end")
+            elif traer_selector("Abrir", 3):
+                mandar("sendkey end", para="Abrir")
                 time.sleep(0.3)
-                mandar("sendkey ret")
+                mandar("sendkey ret", para="Abrir")
             reintento = time.time() + 4
         if not bloqueado_ahora and selector == 2:
             if "[selector] el usuario " not in texto:
                 if time.time() > reintento:
                     reintento = time.time() + 4
-                    mandar("sendkey end")
-                    time.sleep(0.3)
-                    mandar("sendkey ret")
+                    if traer_selector("Abrir", 3):
+                        mandar("sendkey end", para="Abrir")
+                        time.sleep(0.3)
+                        mandar("sendkey ret", para="Abrir")
                 time.sleep(0.25)
                 continue
             selector = 3
             espera_carpeta = time.time() + 15
+            # Lo de fondo, callado hasta que salga la de elegir carpeta (un clic de fondo caería en su Cancelar), o 45 s
+            # más tras los 15 de esperarla sin hacer nada más.
+            escribiendo = "Elegir carpeta"
         # U5: la carpeta para guardar (el hostil pide "carpeta"): abajo tres veces (Privado, tras Fondos y Prefs), Intro para entrar y, ya
         # dentro, clic en "Elegir esta carpeta" (los botones del kit no toman el teclado).
         # El hostil la pide justo después de lo de antes: hasta que sale, nada de lo de siempre (un clic caería en Cancelar).
         if not bloqueado_ahora and selector == 3 and "[selector] ventana de elegir carpeta en pantalla" not in texto and time.time() < espera_carpeta:
             time.sleep(0.25)
             continue
+        if selector == 3 and escribiendo and "[selector] ventana de elegir carpeta en pantalla" not in texto and time.time() > espera_carpeta + 45:
+            escribiendo = None
         if not bloqueado_ahora and selector == 3 and "[selector] ventana de elegir carpeta en pantalla" in texto:
+            # guion-firme: antes, que tenga el teclado (si no, un clic en su cabecera). Con la máquina cargada, el clic
+            # del paso de la ventana Amiga (que corre cuando esto deja de esperar) se lo llevó: las flechas e Intro
+            # fueron a la ventana Amiga, y luego los Intro de cada reintento, a Ajustes ("Nombre guardado"); el selector
+            # se rindió al minuto.
+            # Sin el teclado en 6 s, sigue con el reintento de abajo.
             selector = 4
+            escribiendo = "Elegir carpeta"
             # Las veces que ya entró en C/Privado (el flujo de antes también entra): hace falta una más.
             entradas_antes = texto.count("[selector] entra en C/Privado")
+            if not traer_selector("Elegir carpeta", 6):
+                reintento = 0
+                time.sleep(0.25)
+                continue
             time.sleep(0.5)
-            mandar("sendkey down", "sendkey down", "sendkey down", pausa=0.3)
+            # Inicio primero: la fila marcada, la primera, aunque algo la moviera.
+            mandar("sendkey home", "sendkey down", "sendkey down", "sendkey down", pausa=0.3, para="Elegir carpeta")
             time.sleep(0.3)
-            mandar("sendkey ret")
+            mandar("sendkey ret", para="Elegir carpeta")
             reintento = time.time() + 4
         if not bloqueado_ahora and selector == 4:
             if texto.count("[selector] entra en C/Privado") <= entradas_antes:
                 if time.time() > reintento:
                     reintento = time.time() + 4
-                    mandar("sendkey ret")
+                    # Otra vez entera (si se perdieron las flechas, Intro solo entraría en otro cajón), con el teclado.
+                    if traer_selector("Elegir carpeta", 3):
+                        mandar("sendkey home", "sendkey down", "sendkey down", "sendkey down", pausa=0.3, para="Elegir carpeta")
+                        time.sleep(0.3)
+                        mandar("sendkey ret", para="Elegir carpeta")
                 time.sleep(0.25)
                 continue
             selector = 5
             import re
-            v = re.findall(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", texto)
-            b = re.search(r"\[selector\] botón Elegir en \((\d+), (\d+)\)", texto)
+            v = re.findall(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", selector_aqui(texto))
+            b = re.search(r"\[selector\] botón Elegir en \((\d+), (\d+)\)", selector_aqui(texto))
             if v and b:
                 x, y = int(v[-1][0]) + int(b.group(1)), int(v[-1][1]) + int(b.group(2))
                 time.sleep(0.5)
@@ -2226,6 +2376,7 @@ while time.time() - inicio < total:
                 if time.time() < reintento:
                     continue
             selector = 6
+            escribiendo = None
         if bloqueo == 0 and "[guardian] pantalla de bloqueo pintada" in texto:
             bloqueo = 1
             time.sleep(0.5)
@@ -2428,14 +2579,32 @@ while time.time() - inicio < total:
             ir_a(vx + 296, vy + 26)
             mandar("mouse_button 1", "mouse_button 0", pausa=0.1)
             ir_a(vx + 196, vy + 196)
-            time.sleep(0.5)
-            mandar("sendkey meta_l-up")
-            time.sleep(2)
-            mandar("sendkey meta_l-down")
-            ajustes_desde = time.time()
-            time.sleep(1)
-            if open(serie, errors="replace").read().count("[guardian] pregunta en pantalla: ") > preguntas_antes:
-                ajustes = False
+            # guion-firme: sus teclas, solo con el teclado en Ajustes (lo dice la barra; hasta 3 s tras el clic). Si no le
+            # llega (otra ventana salió encima), otra vuelta, hasta tres. Y la "a" de su campo la manda este paso, ya con
+            # el teclado: antes era la de fondo, que le llegaba cuando le tocara (con la máquina cargada, después de
+            # otras teclas que no eran para ella).
+            def teclado_ajustes(plazo):
+                fin = time.time() + plazo
+                while teclado_en(open(serie, errors="replace").read()) != "Ajustes":
+                    if time.time() >= fin:
+                        return False
+                    time.sleep(0.2)
+                return True
+            if not teclado_ajustes(3):
+                if ajustes_intentos < 3:
+                    ajustes, ajustes_intentos = False, ajustes_intentos + 1
+            else:
+                if "[ajustes] el campo dice: " not in texto:
+                    mandar("sendkey a", para="Ajustes")
+                time.sleep(0.5)
+                if mandar("sendkey meta_l-up", para="Ajustes"):
+                    time.sleep(2)
+                    teclado_ajustes(3)
+                    mandar("sendkey meta_l-down", para="Ajustes")
+                ajustes_desde = time.time()
+                time.sleep(1)
+                if open(serie, errors="replace").read().count("[guardian] pregunta en pantalla: ") > preguntas_antes:
+                    ajustes = False
         # El desplegable de Ajustes, cuando su campo ya tiene su "a" (antes, un clic en él se llevaría las "a"): el cursor
         # a la esquina y al desplegable (donde lo dicen el compositor y Ajustes), un clic abre el menú; con
         # CAPTURA_MENU=fichero.ppm, la pantalla así; un clic en la segunda opción la elige. El cursor va después abajo a la
@@ -2490,9 +2659,11 @@ while time.time() - inicio < total:
             menu = 0
         paso += 1
         ordenes = ["mouse_move 10 5"]
-        if paso >= 15:
+        # guion-firme: con un paso escribiendo en una ventana (`escribiendo`), ni el clic ni la "a": le llegarían a ella.
+        if paso >= 15 and not escribiendo:
             ordenes += ["mouse_button 1", "mouse_button 0"]
-        ordenes.append("sendkey a")
+        if not escribiendo:
+            ordenes.append("sendkey a")
         mandar(*ordenes, pausa=0.05)
     except OSError:
         pass

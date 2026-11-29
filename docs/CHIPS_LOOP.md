@@ -1310,3 +1310,12 @@ Revisión de M5 (la sesión, 2026-11-29). Repetidas en `chips-fase2` (7d0e3798):
 `arranque-virt-amiga` (la ventana de la máquina, con las huellas de Denise) y `caja-x86`, bien. Vista la captura: la
 ventana "Amiga" con AROS esperando el disco. Avisada `dashos-ec` (inicio.rs, kernel/Makefile). **Fase 2 (M1-M5)
 cerrada.** Sigue M6.
+
+- Unión de `origin/main` (cb9d28ba, PR #27) en `chips-fase2` (la sesión, papel de implementador; con el sí de `jefe-dash`,
+  antes de M6, que necesita de `main` la salida de sonido, `caja/sonido`, las escenas de amiga-apps y el hueco del chipset
+  de exec). Un solo conflicto, `caja/pegamento/src/lib.rs`: quedan los `mod` de los dos lados (`maquina` y
+  `maquina_ventana` de aquí; `icono` se fue en `main`, que lo cambió por `iconos`). `main` no mueve el submódulo de
+  Emu68: sigue en 3db7155 (el 0020). Comprobado sobre la unión, todo a la primera: `cargo test` de `caja/chips`,
+  `caja/pruebas_linux/prueba.sh` (0 fallos, con `tono.exe` por el servidor de sonido), `make -C kernel prueba` (BIEN),
+  `arranque-virt` (BIEN entero, ningún `FALTA`), `arranque-virt-amiga` (la ventana de la máquina con las huellas de
+  Denise) y `caja-x86` (BIEN).

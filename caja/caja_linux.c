@@ -11,6 +11,7 @@
 
 #define caja_main caja_main_dashos
 #include "caja.c"
+#include "arranque_hunk.h"
 #undef caja_main
 
 extern int plat_detalle;   /* plataforma_linux.c: 1, lo que dice la caja sale por la salida de errores */
@@ -18,6 +19,10 @@ extern int plat_detalle;   /* plataforma_linux.c: 1, lo que dice la caja sale po
 /* El programa, en memoria de la caja por encima de 4 GB (la ventana del servicio de archivos en DashOS). */
 #define PROGRAMA     0x0000000400000000UL
 #define PROGRAMA_MAX (64UL << 20)
+
+/* El cajón del programa para su PROGDIR: (pegamento, solo en Linux: aquí el nombre de la tarea es el corto). */
+void caja_programa_cajon(const char *ruta, size_t largo);
+void caja_arranque(int si);
 
 /* El entorno de Linux (tras argv en la pila del arranque), para plat_entorno. */
 static char **entorno;
@@ -226,7 +231,21 @@ int caja_linux_main(void)
 
     uint32_t d0 = 0, sobras = 0;
     int llamadas = 0;
+    /* El arranque, como la Startup-Sequence: SYS:S/Caja-Startup por Execute (arranque_hunk.h), antes del programa.
+       CAJA_AMIGA_SIN_ARRANQUE=1 se lo salta. */
+    const char *sin_arranque = plat_entorno("CAJA_AMIGA_SIN_ARRANQUE");
+    if (!(sin_arranque && sin_arranque[0] == '1' && sin_arranque[1] == 0)) {
+        uint32_t d0_a = 0, sobras_a = 0;
+        int llamadas_a = 0;
+        tarea_args = NULL;
+        caja_arranque(1);
+        int va = ejecuta_hunk("arranque", ARRANQUE_HUNK, sizeof ARRANQUE_HUNK, execbase, &d0_a, &llamadas_a, &sobras_a);
+        caja_arranque(0);
+        if (va != -1)
+            di("el arranque (S:Caja-Startup) acabó por la excepción del 68k número %d\n", va);
+    }
     tarea_args = linea_args;
+    caja_programa_cajon(ruta, largo_de(ruta));
     int v = ejecuta_hunk(nombre_de(ruta), (const uint8_t *)PROGRAMA, (size_t)largo, execbase, &d0, &llamadas, &sobras);
     tarea_args = NULL;
     if (v == -3) {

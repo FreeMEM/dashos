@@ -42,7 +42,7 @@ use crate::transporte::{Recogido, Transporte};
 use crate::tema::TemaCaja;
 use wayland::tablas::{
     dashos_tema_v1, wl_buffer, wl_callback, wl_compositor, wl_display, wl_keyboard, wl_output, wl_pointer, wl_registry, wl_seat,
-    wl_shm, wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface, xdg_surface, xdg_toplevel, xdg_wm_base,
+    wl_region, wl_shm, wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface, xdg_surface, xdg_toplevel, xdg_wm_base,
     zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1,
 };
 use wayland::aspecto::{Caja, MAX_ESCALA};
@@ -97,7 +97,9 @@ struct Ventana {
 struct Arrastre {
     s: Superficie,
     tamano: bool,
+    /// Dónde se pulsó, en la pantalla (1x), y dónde estaba la ventana entonces.
     ancla: (i32, i32),
+    desde: (i32, i32),
     /// El tamaño al empezar y el que lleva (al cambiarlo).
     inicio: (u32, u32),
     nuevo: (u32, u32),
@@ -111,8 +113,16 @@ struct LetrasKit {
 }
 
 impl LetrasKit {
+    #[cfg(feature = "dashos")]
     fn nuevas() -> LetrasKit {
         LetrasKit { normal: kit::texto::Fuente::regular(), grueso: kit::texto::Fuente::medium(), mono: kit::texto::Fuente::mono() }
+    }
+    /// En la caja de Linux, las del anfitrión (`linux/letras.rs`).
+    #[cfg(not(feature = "dashos"))]
+    fn nuevas() -> LetrasKit {
+        let (normal, grueso, mono, dicho) = crate::letras::del_anfitrion();
+        crate::di(&dicho);
+        LetrasKit { normal, grueso, mono }
     }
     fn de(&mut self, e: Estilo) -> &mut kit::texto::Fuente {
         match e {
@@ -127,16 +137,17 @@ impl Letras for LetrasKit {
     fn ancho(&mut self, e: Estilo, texto: &str, tam: u32) -> i32 {
         self.de(e).medir(texto, tam).ancho
     }
-    fn alturas(&mut self, _e: Estilo, tam: u32) -> (i32, i32) {
-        // Roboto: mayúsculas de 1456/2048 del cuerpo y lo que baja la g, unos 430/2048.
-        (((tam * 1456 + 1024) / 2048) as i32, ((tam * 430 + 1024) / 2048) as i32)
+    fn alturas(&mut self, e: Estilo, tam: u32) -> (i32, i32) {
+        // De la fuente (con Roboto: mayúsculas de 1456/2048 del cuerpo y lo que baja la g, unos 430/2048).
+        self.de(e).alturas(tam)
     }
     fn escribir(&mut self, e: Estilo, px: &mut [u32], ancho: i32, alto: i32, x: i32, base: i32, texto: &str, tam: u32, color: u32) {
         if ancho <= 0 || alto <= 0 || px.len() < ancho as usize * alto as usize {
             return;
         }
         let mut l = kit::lienzo::Lienzo::new(px, ancho, alto, ancho as usize);
-        self.de(e).dibujar(&mut l, x, base, texto, tam, color);
+        // Opaca: las plumas de una paleta del Amiga llegan con el alfa a 0, y la letra del kit mezcla según él.
+        self.de(e).dibujar(&mut l, x, base, texto, tam, color | 0xFF00_0000);
     }
     fn tiene(&mut self, e: Estilo, c: char) -> bool {
         self.de(e).tiene(c)
@@ -501,8 +512,21 @@ impl CompositorWayland {
                 if let Some(s) = self.puntero {
                     let (x, y) = self.al_programa(s, palabra(c, 1), palabra(c, 2));
                     self.raton_en = (x, y);
-                    if self.arrastre.is_some_and(|a| a.s == s) {
-                        self.seguir_arrastre(x, y);
+                    // Con una ventana de pantalla en marcha, el ratón en la pantalla: el compositor lo da en la ventana
+                    // que está debajo, que es la pantalla (la arrastrada no lo recibe mientras: `sin_entrada`) o, al
+                    // empezar, aún ella.
+                    let en_pantalla = self.arrastre.and_then(|a| {
+                        let v = self.ventanas.get(&a.s)?;
+                        if a.s == s {
+                            Some((v.sitio.0 + x, v.sitio.1 + y))
+                        } else if v.padre == Some(s) {
+                            Some((x, y))
+                        } else {
+                            None
+                        }
+                    });
+                    if let Some((px, py)) = en_pantalla {
+                        self.seguir_arrastre(px, py);
                     } else {
                         self.eventos.push((s, Evento::Raton { x, y }));
                     }
@@ -572,6 +596,7 @@ impl CompositorWayland {
         let mut e = Escritor::new();
         e.empezar(xdg, xdg_surface::req::ACK_CONFIGURE).uint(serie).fin();
         if primera && buf != 0 {
+            e.empezar(xdg, xdg_surface::req::SET_WINDOW_GEOMETRY).int(0).int(0).int((an * f) as i32).int((al * f) as i32).fin();
             e.empezar(sup, wl_surface::req::ATTACH).uint(buf).int(0).int(0).fin();
             e.empezar(sup, wl_surface::req::DAMAGE).int(0).int(0).int((an * f) as i32).int((al * f) as i32).fin();
             e.empezar(sup, wl_surface::req::COMMIT).fin();
@@ -656,28 +681,46 @@ impl CompositorWayland {
         }
     }
 
-    /// Una ventana de pantalla en marcha con el ratón en `(x, y)` (1x, en ella): movida (con el ratón donde se pulsó) o
-    /// con el tamaño nuevo apuntado (se pide al soltar).
+    /// Una ventana de pantalla en marcha con el ratón en `(x, y)` (1x, en la pantalla): movida (lo que se movió el ratón
+    /// desde que se pulsó, desde donde estaba) o con el tamaño nuevo apuntado (se pide al soltar). En coordenadas de la
+    /// pantalla, que no se mueve: en las de la ventana, que se mueve con él, cada paso se sumaba otra vez y la ventana
+    /// salía disparada de la pantalla (en niri desaparecía al moverla).
     fn seguir_arrastre(&mut self, x: i32, y: i32) {
         let Some(mut a) = self.arrastre else { return };
+        let (dx, dy) = (x.saturating_sub(a.ancla.0), y.saturating_sub(a.ancla.1));
         if a.tamano {
-            let an = (a.inicio.0 as i64 + (x - a.ancla.0) as i64).clamp(1, MAX_LADO as i64) as u32;
-            let al = (a.inicio.1 as i64 + (y - a.ancla.1) as i64).clamp(1, MAX_LADO as i64) as u32;
+            let an = (a.inicio.0 as i64 + dx as i64).clamp(1, MAX_LADO as i64) as u32;
+            let al = (a.inicio.1 as i64 + dy as i64).clamp(1, MAX_LADO as i64) as u32;
             a.nuevo = (an, al);
             self.arrastre = Some(a);
             return;
         }
-        let Some(v) = self.ventanas.get(&a.s) else { return };
-        let (dx, dy) = (x - a.ancla.0, y - a.ancla.1);
-        if (dx, dy) == (0, 0) {
-            return;
+        let sitio = (a.desde.0.saturating_add(dx), a.desde.1.saturating_add(dy));
+        if self.ventanas.get(&a.s).is_some_and(|v| v.sitio != sitio) {
+            self.colocar_hija(a.s, sitio);
         }
-        let sitio = (v.sitio.0.saturating_add(dx), v.sitio.1.saturating_add(dy));
-        self.colocar_hija(a.s, sitio);
+    }
+
+    /// Mientras se arrastra una ventana de pantalla, que no reciba el ratón (una región de entrada vacía): así el
+    /// compositor lo da en la pantalla, que no se mueve. Al soltar, la de siempre (toda).
+    fn sin_entrada(&mut self, s: Superficie, si: bool) {
+        let Some(sup) = self.ventanas.get(&s).map(|v| v.sup) else { return };
+        let mut e = Escritor::new();
+        if si {
+            let r = self.nuevo_id();
+            e.empezar(self.compositor, wl_compositor::req::CREATE_REGION).uint(r).fin();
+            e.empezar(sup, wl_surface::req::SET_INPUT_REGION).uint(r).fin();
+            e.empezar(r, wl_region::req::DESTROY).fin();
+        } else {
+            e.empezar(sup, wl_surface::req::SET_INPUT_REGION).uint(0).fin();
+        }
+        e.empezar(sup, wl_surface::req::COMMIT).fin();
+        self.mandar(&e);
     }
 
     /// Suelta el ratón: la ventana, en su sitio (intuition lo apunta) o con su tamaño nuevo.
     fn acabar_arrastre(&mut self, a: Arrastre) {
+        self.sin_entrada(a.s, false);
         if a.tamano {
             if a.nuevo != a.inicio {
                 self.eventos.push((a.s, Evento::Tamano { ancho: a.nuevo.0, alto: a.nuevo.1 }));
@@ -801,7 +844,13 @@ impl Compositor for CompositorWayland {
         // La pantalla de Workbench lleva un lienzo de 32 bits de su tamaño en el montón de la caja (8 MB): como mucho
         // 1024 x 768. Con escala, la pantalla real entre el factor de la caja (1920 x 1080 a 2x: 960 x 540).
         let f = self.tema.ajuste.escala_de_caja(Caja::Amiga).factor(self.pantalla.0, self.pantalla.1);
-        ((self.pantalla.0 / f).min(1024), (self.pantalla.1 / f).min(768))
+        // En Linux, un margen para las barras del escritorio (la de niri, los paneles...): sin él, una pantalla propia
+        // del tamaño del Workbench a 2x medía el alto entero de la pantalla real y no cabía en lo que da el compositor.
+        #[cfg(not(feature = "dashos"))]
+        const MARGEN: u32 = 64;
+        #[cfg(feature = "dashos")]
+        const MARGEN: u32 = 0;
+        ((self.pantalla.0 / f).min(1024), (self.pantalla.1.saturating_sub(MARGEN) / f).clamp(200, 768))
     }
 
     fn crear_ventana(&mut self, v: &NuevaVentana) -> Option<Superficie> {
@@ -976,6 +1025,12 @@ impl Compositor for CompositorWayland {
             return;
         }
         if v.configurada && v.buf != 0 {
+            // La geometría de la ventana: su superficie, no sus hijas. Sin ella, un compositor como niri la calcula
+            // juntando las `wl_subsurface` de las ventanas de dentro de una pantalla propia, y una fuera de sitio la
+            // hacía enorme (y la ponía en mosaico así: crecía sin parar).
+            if v.xdg != 0 {
+                e.empezar(v.xdg, xdg_surface::req::SET_WINDOW_GEOMETRY).int(0).int(0).int((v.ancho * v.f) as i32).int((v.alto * v.f) as i32).fin();
+            }
             e.empezar(v.sup, wl_surface::req::ATTACH).uint(v.buf).int(0).int(0).fin();
             e.empezar(v.sup, wl_surface::req::DAMAGE).int(d.x0).int(d.y0).int(d.ancho() as i32).int(d.alto() as i32).fin();
             e.empezar(v.sup, wl_surface::req::COMMIT).fin();
@@ -1031,7 +1086,9 @@ impl Compositor for CompositorWayland {
     fn arrastrar(&mut self, s: Superficie) {
         let Some(v) = self.ventanas.get(&s) else { return };
         if v.padre.is_some() {
-            self.arrastre = Some(Arrastre { s, tamano: false, ancla: self.raton_en, inicio: (v.ancho, v.alto), nuevo: (v.ancho, v.alto) });
+            let ancla = (v.sitio.0 + self.raton_en.0, v.sitio.1 + self.raton_en.1);
+            self.arrastre = Some(Arrastre { s, tamano: false, ancla, desde: v.sitio, inicio: (v.ancho, v.alto), nuevo: (v.ancho, v.alto) });
+            self.sin_entrada(s, true);
             return;
         }
         if self.asiento == 0 {
@@ -1045,7 +1102,9 @@ impl Compositor for CompositorWayland {
     fn redimensionar(&mut self, s: Superficie) {
         let Some(v) = self.ventanas.get(&s) else { return };
         if v.padre.is_some() {
-            self.arrastre = Some(Arrastre { s, tamano: true, ancla: self.raton_en, inicio: (v.ancho, v.alto), nuevo: (v.ancho, v.alto) });
+            let ancla = (v.sitio.0 + self.raton_en.0, v.sitio.1 + self.raton_en.1);
+            self.arrastre = Some(Arrastre { s, tamano: true, ancla, desde: v.sitio, inicio: (v.ancho, v.alto), nuevo: (v.ancho, v.alto) });
+            self.sin_entrada(s, true);
             return;
         }
         if self.asiento == 0 {
@@ -1069,5 +1128,10 @@ impl Compositor for CompositorWayland {
     }
     fn pone_barra(&self) -> bool {
         self.deco_mgr != 0
+    }
+    /// En la caja de Linux, los textos con la letra del anfitrión al ampliar (salvo `CAJA_AMIGA_LETRA=topaz`).
+    #[cfg(not(feature = "dashos"))]
+    fn letra_nitida(&self, _programa: &str) -> bool {
+        crate::letras::nitida()
     }
 }
