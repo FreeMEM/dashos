@@ -473,3 +473,27 @@ Después, lo que vio el usuario en niri:
   coordenadas de la ventana, que se movía con él, y cada paso se contaba otra vez. Ahora va en las de la pantalla: dónde
   estaba la ventana más lo que se movió el ratón desde que se pulsó. Mientras dura, la ventana no recibe el ratón (una
   región de entrada vacía), así el compositor lo da en la pantalla. Sin comprobar aún en niri (el usuario lo prueba).
+
+### 2026-11-29: la letra del anfitrión
+
+Pedido del usuario: que las letras se integren mejor con el sistema. Ampliada (a 2x en pantallas grandes), la caja de
+Linux escribe ahora todo el texto en topaz con la letra del anfitrión: Noto Sans (normal, gruesa y fija), o DejaVu o
+Liberation si no está, y Roboto (la de DashOS) si no hay ninguna. `CAJA_AMIGA_LETRA`, `CAJA_AMIGA_LETRA_GRUESA` y
+`CAJA_AMIGA_LETRA_FIJA` eligen otro `.ttf`; `CAJA_AMIGA_LETRA=topaz` lo apaga. Sin fontconfig: la caja no tiene libc.
+A 1x no cambia nada (el texto nítido solo se escribe al ampliar). En DashOS sigue como estaba (solo con el aspecto
+"como DashOS").
+
+Es el mismo mecanismo del aspecto "como DashOS" (`nitido.rs`): se pinta topaz a 1x, se apunta el hueco con lo de debajo
+y lo que quedó, y al ampliar, si el hueco sigue igual, se escribe con la letra del anfitrión. Lo nuevo:
+- Todo el `Text()` de los programas, no solo los gadgets de intuition, y el título de las ventanas del aspecto clásico.
+- Solo con topaz. Otra fuente la eligió el programa y puede ser de dibujos.
+- Los textos que un programa pinta en un mapa aparte y copia a la ventana (Tachyon pinta la página así): se apuntan en
+  el mapa y pasan con la copia (`textos_que_pasan`).
+- Con región de recorte, o si el texto se sale del recorte por la derecha: el hueco acaba ahí y la letra se corta
+  igual (`Alinea::Recorte`: ni se encoge ni lleva "…").
+- Lo que MUI pinta tras el texto ya no lo estropea (`Encima`): el subrayado de la tecla rápida va bajo su letra, y un
+  botón desactivado (su tinta repintada en gris) sale en gris.
+
+Probado con el compositor de mentira a 2560x1440 (`COMPOSITOR_FALSO_PANTALLA`): Tachyon (la página de Aminet entera,
+el campo de la URL y el título), Hangar (la lista y los botones de MUI, también los desactivados), Forja y AmigaAMP, en
+la caja de x86 y en la de ARM. Las escenas abren las mismas ventanas que main.

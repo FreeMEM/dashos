@@ -117,8 +117,9 @@ impl<C: Compositor> CajaGrafica<C> {
         for w in self.ventanas() {
             let Some(v) = self.intui.ventanas.get(&w) else { continue };
             let (bm, viejo, [bi, ba, bd, bb]) = (v.bm, v.fondo, v.geometria.bordes);
+            let programa = v.programa.clone();
             // Si para esta ventana no ha cambiado nada (otro evento del tema con lo mismo), no se toca.
-            let aspecto = self.comp.tema_amiga(&v.programa);
+            let aspecto = self.comp.tema_amiga(&programa);
             if aspecto == v.aspecto {
                 continue;
             }
@@ -129,7 +130,7 @@ impl<C: Compositor> CajaGrafica<C> {
             if let Some(mut l) = crate::graphics::vista(&mut self.gfx.lienzos, ex, bm) {
                 let l = &mut l;
                 l.l.olvidar_textos();
-                l.l.nitido = aspecto.is_some();
+                l.l.nitido = aspecto.is_some() || self.comp.letra_nitida(&programa);
             }
             let nuevo = match self.tema_de(w).como().fondo_ventana() {
                 Some(f) => f | 0xFF00_0000,

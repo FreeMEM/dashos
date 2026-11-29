@@ -39,6 +39,9 @@ pub enum Alinea {
     Izquierda,
     Centro,
     Derecha,
+    /// A la izquierda, sin encoger la letra ni poner "…": lo que no cabe se corta. El texto de un programa (`Text()`),
+    /// que lo midió en topaz y lo recorta como ella.
+    Recorte,
 }
 
 /// Con qué letra.
@@ -72,26 +75,102 @@ pub struct TextoNitido {
 }
 
 impl TextoNitido {
-    /// Si el hueco de `pix` (`ancho` x `alto`) sigue como quedó al pintarlo.
+    /// Si el hueco de `pix` (`ancho` x `alto`) sigue como quedó al pintarlo (o solo con un subrayado: `comparar`).
     pub fn vale(&self, pix: &[u32], ancho: u32, alto: u32) -> bool {
+        self.comparar(pix, ancho, alto).is_some()
+    }
+
+    /// Cómo está el hueco en `pix`: como quedó (`Some(None)`), con algo encima que se sabe repetir con la letra nueva
+    /// (`Some(Some(..))`, ver `Encima`), o cambiado (`None`).
+    pub fn comparar(&self, pix: &[u32], ancho: u32, alto: u32) -> Option<Option<Encima>> {
         let r = self.r;
         if r.vacio() || r.x0 < 0 || r.y0 < 0 || r.x1 >= ancho as i32 || r.y1 >= alto as i32 {
-            return false;
+            return None;
         }
-        let (an, w) = (ancho as usize, r.ancho() as usize);
-        if self.despues.len() != w * r.alto() as usize || pix.len() < an * alto as usize {
-            return false;
+        let (an, w, h) = (ancho as usize, r.ancho() as usize, r.alto() as usize);
+        if self.despues.len() != w * h || pix.len() < an * alto as usize {
+            return None;
         }
-        (0..r.alto() as usize).all(|f| {
+        // Lo cambiado: la tinta de la letra que cambia de color (toda al mismo) y lo demás (todo de otro color).
+        let tinta = self.color | 0xFF00_0000;
+        let (mut nuevo_color, mut color) = (None, None);
+        let mut puntos: Vec<(u16, u16)> = Vec::new();
+        for f in 0..h {
             let i = (r.y0 as usize + f) * an + r.x0 as usize;
-            pix[i..i + w].iter().zip(&self.despues[f * w..(f + 1) * w]).all(|(a, b)| a | 0xFF00_0000 == b | 0xFF00_0000)
-        })
+            for (x, (a, b)) in pix[i..i + w].iter().zip(&self.despues[f * w..(f + 1) * w]).enumerate() {
+                let (a, b) = (a | 0xFF00_0000, b | 0xFF00_0000);
+                if a == b {
+                    continue;
+                }
+                if self.estilo == Estilo::Celdas {
+                    return None;
+                }
+                let grupo = if b == tinta { &mut nuevo_color } else { &mut color };
+                match *grupo {
+                    None => *grupo = Some(a),
+                    Some(c) if c == a => {}
+                    Some(_) => return None,
+                }
+                if b != tinta {
+                    if puntos.len() * 2 >= w * h {
+                        return None;
+                    }
+                    puntos.push((x as u16, f as u16));
+                }
+            }
+        }
+        let mut encima = Encima { color: nuevo_color, raya: None, trama: None };
+        let Some(color) = color else {
+            return Some(nuevo_color.map(|_| encima));
+        };
+        let y = puntos[0].1 as usize;
+        if puntos.iter().all(|p| p.1 as usize == y) && y * 2 >= h {
+            // Una raya: entera, con lo que ya era de su color a los lados (la letra de topaz que pisa).
+            let fila = &pix[(r.y0 as usize + y) * an + r.x0 as usize..][..w];
+            let (mut x0, mut x1) = (puntos[0].0 as usize, puntos[puntos.len() - 1].0 as usize);
+            while x0 > 0 && fila[x0 - 1] | 0xFF00_0000 == color {
+                x0 -= 1;
+            }
+            while x1 + 1 < w && fila[x1 + 1] | 0xFF00_0000 == color {
+                x1 += 1;
+            }
+            encima.raya = Some(Raya { x0: x0 as i32, x1: x1 as i32, y: y as i32, color });
+            return Some(Some(encima));
+        }
+        // Puntos sueltos (ninguno al lado de otro en su fila) en tres filas o más: una trama.
+        let filas = puntos.windows(2).filter(|p| p[0].1 != p[1].1).count() + 1;
+        if filas >= 3 && puntos.windows(2).all(|p| p[0].1 != p[1].1 || p[1].0 > p[0].0 + 1) {
+            encima.trama = Some((color, puntos));
+            return Some(Some(encima));
+        }
+        None
     }
 
     /// El texto en caracteres: Latin-1 tal cual; los de control, como espacios.
     pub fn caracteres(&self) -> String {
         self.texto.iter().map(|&b| if b < 32 || (127..160).contains(&b) { ' ' } else { b as char }).collect()
     }
+}
+
+/// Un subrayado en el hueco de un texto (columnas `x0..=x1` y fila `y`, desde su esquina), y su color.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Raya {
+    pub x0: i32,
+    pub x1: i32,
+    pub y: i32,
+    pub color: u32,
+}
+
+/// Lo que un programa cambia de un texto tras pintarlo y la letra nueva repite (`TextoNitido::comparar`). Un botón
+/// de MUI: el subrayado de su tecla rápida, y desactivado, la letra de otro color.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Encima {
+    /// La letra, de otro color (el programa repintó su tinta).
+    pub color: Option<u32>,
+    /// Un subrayado: va bajo la letra que subrayaba en topaz (la raya mide lo que una letra suya), ahora en su sitio.
+    pub raya: Option<Raya>,
+    /// Una trama de puntos (de su color, desde la esquina del hueco): igual, sobre la letra.
+    pub trama: Option<(u32, Vec<(u16, u16)>)>,
 }
 
 /// La letra de DashOS: la pone quien amplía (la caja, con el kit). En píxeles de la pantalla.
@@ -135,6 +214,10 @@ pub fn plan(l: &mut dyn Letras, estilo: Estilo, texto: &str, alinea: Alinea, anc
     let mut texto: String = texto.chars().map(|c| if l.tiene(estilo, c) { c } else { '?' }).collect();
     let mut tam = tam0;
     let mut w = l.ancho(estilo, &texto, tam);
+    if alinea == Alinea::Recorte {
+        let (sube, baja) = l.alturas(estilo, tam);
+        return Some(Plan { tam, texto, x: 0, base: (alto - (sube + baja)) / 2 + sube });
+    }
     while w > ancho && tam > minimo {
         tam -= 1;
         w = l.ancho(estilo, &texto, tam);
@@ -157,7 +240,7 @@ pub fn plan(l: &mut dyn Letras, estilo: Estilo, texto: &str, alinea: Alinea, anc
     let (sube, baja) = l.alturas(estilo, tam);
     let base = (alto - (sube + baja)) / 2 + sube;
     let x = match alinea {
-        Alinea::Izquierda => 0,
+        Alinea::Izquierda | Alinea::Recorte => 0,
         Alinea::Centro => (ancho - w) / 2,
         Alinea::Derecha => ancho - w,
     };
@@ -166,6 +249,11 @@ pub fn plan(l: &mut dyn Letras, estilo: Estilo, texto: &str, alinea: Alinea, anc
 
 /// Escribe el texto `t` en `px` (su hueco ampliado `f` veces, ya con el fondo).
 pub fn escribir(l: &mut dyn Letras, t: &TextoNitido, f: u32, px: &mut [u32]) {
+    escribir_con(l, t, f, px, None);
+}
+
+/// Como `escribir`, con lo que el programa pintó encima (`TextoNitido::comparar`).
+pub fn escribir_con(l: &mut dyn Letras, t: &TextoNitido, f: u32, px: &mut [u32], encima: Option<Encima>) {
     let (an, al) = ((t.r.ancho() * f) as i32, (t.r.alto() * f) as i32);
     if px.len() < (an as usize) * (al as usize) {
         return;
@@ -208,7 +296,42 @@ pub fn escribir(l: &mut dyn Letras, t: &TextoNitido, f: u32, px: &mut [u32]) {
         return;
     }
     if let Some(p) = plan(l, t.estilo, &texto, t.alinea, an, al) {
-        l.escribir(t.estilo, px, an, al, p.x, p.base, &p.texto, p.tam, t.color);
+        let e = encima.unwrap_or_default();
+        l.escribir(t.estilo, px, an, al, p.x, p.base, &p.texto, p.tam, e.color.unwrap_or(t.color));
+        if let Some(ry) = e.raya {
+            subrayar(l, t.estilo, &p, ry, f, px, an, al);
+        }
+        if let Some((color, puntos)) = e.trama {
+            let fi = f as i32;
+            for (x, y) in puntos {
+                for yy in y as i32 * fi..(y as i32 + 1) * fi {
+                    for xx in x as i32 * fi..(x as i32 + 1) * fi {
+                        if xx < an && yy < al {
+                            px[(yy * an + xx) as usize] = color | 0xFF00_0000;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn subrayar(l: &mut dyn Letras, estilo: Estilo, p: &Plan, ry: Raya, f: u32, px: &mut [u32], an: i32, al: i32) {
+    let paso = ry.x1 - ry.x0 + 1;
+    let letras: Vec<char> = p.texto.chars().collect();
+    let k = (ry.x0 / paso.max(1)) as usize;
+    let Some(c) = letras.get(k) else { return };
+    let antes: String = letras[..k].iter().collect();
+    let mut b = [0u8; 4];
+    let xa = p.x + l.ancho(estilo, &antes, p.tam);
+    let xb = xa + l.ancho(estilo, c.encode_utf8(&mut b), p.tam);
+    let grosor = (f as i32 / 2).max(1);
+    let ya = (p.base + f as i32).min(al - grosor);
+    for y in ya.max(0)..(ya + grosor).min(al) {
+        for x in xa.max(0)..xb.min(an) {
+            px[(y * an + x) as usize] = ry.color | 0xFF00_0000;
+        }
     }
 }
 
@@ -247,9 +370,10 @@ pub fn componer(
     }
     for t in textos {
         let r = t.r;
-        if r.interseccion(&dano).vacio() || !t.vale(pix, ancho, alto) || t.antes.len() != t.despues.len() {
+        if r.interseccion(&dano).vacio() || t.antes.len() != t.despues.len() {
             continue;
         }
+        let Some(encima) = t.comparar(pix, ancho, alto) else { continue };
         let (w, h) = (r.ancho() as usize, r.alto() as usize);
         let (wf, hf) = (w * fu, h * fu);
         // El fondo sin las letras de topaz, ampliado.
@@ -259,7 +383,7 @@ pub fn componer(
                 px[y * wf + x] = t.antes[(y / fu) * w + x / fu] | 0xFF00_0000;
             }
         }
-        escribir(l, t, f, &mut px);
+        escribir_con(l, t, f, &mut px, encima);
         for y in 0..hf {
             let d = (r.y0 as usize * fu + y) * anf + r.x0 as usize * fu;
             for (k, p) in px[y * wf..(y + 1) * wf].iter().enumerate() {
@@ -321,6 +445,9 @@ mod pruebas {
         assert!(plan(&mut l, Estilo::Normal, "Hola", Alinea::Izquierda, -5, -5).is_none());
         assert!(plan(&mut l, Estilo::Normal, "", Alinea::Izquierda, 50, 16).is_none());
         assert!(plan(&mut l, Estilo::Normal, "Hola", Alinea::Izquierda, 2, 16).is_none());
+        // Con `Recorte`, ni se encoge ni lleva elipsis: se corta al escribir.
+        let p = plan(&mut l, Estilo::Normal, "Hola mundo", Alinea::Recorte, 22, 16).unwrap();
+        assert_eq!((p.tam, p.x, p.texto.as_str()), (14, 0, "Hola mundo"));
         // Lo que la letra no tiene sale como "?".
         assert_eq!(plan(&mut l, Estilo::Normal, "a\u{1F600}", Alinea::Izquierda, 100, 16).unwrap().texto, "a?");
         // Un texto enorme en un hueco pequeño: acaba, recortado.
@@ -338,6 +465,80 @@ mod pruebas {
             }
         }
         TextoNitido { r, texto: s.to_vec(), color: 0xff00_00ff, alinea: Alinea::Izquierda, estilo: Estilo::Normal, antes: vec![0xffff_ffff; w * h], despues, cursor: None }
+    }
+
+    #[test]
+    fn un_subrayado_no_estropea_el_texto() {
+        // Hueco de 8 x 8 en (2, 1), con "Ab": la raya de la segunda letra (columnas 4..7 del hueco) en su fila 7.
+        let (an, al) = (20u32, 10u32);
+        let mut pix = vec![0xff80_8080u32; (an * al) as usize];
+        let t = texto(Rect::nuevo(2, 1, 9, 8), b"Ab", &pix, an);
+        for x in 6..10 {
+            pix[8 * 20 + x] = 0xff00_0000;
+        }
+        assert_eq!(t.comparar(&pix, an, al), Some(Some(Encima { raya: Some(Raya { x0: 4, x1: 7, y: 7, color: 0xff00_0000 }), ..Default::default() })));
+        // A 2x, la raya va bajo la "b" (la letra de mentira mide tam / 2 = 7: de 7 a 14).
+        let f = 2;
+        let mut dst = vec![0u32; (an * f * al * f) as usize];
+        crate::escala::ampliar(&pix, an, al, f, Rect::de_tamano(an, al), &mut dst, |p| p);
+        componer(&mut Falsa, core::slice::from_ref(&t), &pix, an, al, f, Rect::de_tamano(an, al), &mut dst, |p| p);
+        let anf = (an * f) as usize;
+        let negras: Vec<usize> = (0..16).filter(|&x| (0..16).any(|y| dst[(2 + y) * anf + 4 + x] == 0xff00_0000)).collect();
+        assert_eq!(negras, (7..14).collect::<Vec<_>>());
+        // Una raya en la mitad de arriba, o de dos colores, ya no es un subrayado.
+        let mut otro = pix.clone();
+        for x in 3..6 {
+            otro[2 * 20 + x] = 0xff00_0000;
+        }
+        assert_eq!(t.comparar(&otro, an, al), None);
+        let mut otro = pix.clone();
+        otro[8 * 20 + 9] = 0xffff_0000;
+        assert_eq!(t.comparar(&otro, an, al), None);
+    }
+
+    #[test]
+    fn la_trama_de_un_boton_desactivado_va_encima() {
+        let (an, al) = (20u32, 10u32);
+        let mut pix = vec![0xff80_8080u32; (an * al) as usize];
+        let t = texto(Rect::nuevo(2, 1, 9, 8), b"Ab", &pix, an);
+        // Un punto de cada cuatro, como la de MUI.
+        for y in 1..9 {
+            for x in (2 + (y % 2) * 2..10).step_by(4) {
+                pix[y * 20 + x] = 0xff00_0000;
+            }
+        }
+        let Some(Some(Encima { trama: Some((c, puntos)), .. })) = t.comparar(&pix, an, al) else { panic!() };
+        assert_eq!((c, puntos.len()), (0xff00_0000, 16));
+        let f = 2;
+        let mut dst = vec![0u32; (an * f * al * f) as usize];
+        crate::escala::ampliar(&pix, an, al, f, Rect::de_tamano(an, al), &mut dst, |p| p);
+        componer(&mut Falsa, core::slice::from_ref(&t), &pix, an, al, f, Rect::de_tamano(an, al), &mut dst, |p| p);
+        // El punto de (2, 2) → (4..6, 4..6), encima de lo que haya escrito la letra; el hueco de al lado, sin él.
+        let anf = (an * f) as usize;
+        assert_eq!((dst[4 * anf + 4], dst[5 * anf + 5]), (0xff00_0000, 0xff00_0000));
+        assert_ne!(dst[4 * anf + 6], 0xff00_0000);
+    }
+
+    #[test]
+    fn la_letra_repintada_de_otro_color() {
+        // La tinta (del color del texto) pasa a gris y se añade el subrayado en gris: un botón de MUI desactivado.
+        let (an, al) = (20u32, 10u32);
+        let mut pix = vec![0xff80_8080u32; (an * al) as usize];
+        for y in 2..6 {
+            pix[y * 20 + 4] = 0xff00_00ff;
+        }
+        let t = texto(Rect::nuevo(2, 1, 9, 8), b"Ab", &pix, an);
+        for y in 2..6 {
+            pix[y * 20 + 4] = 0xff55_5555;
+        }
+        for x in 2..6 {
+            pix[8 * 20 + x] = 0xff55_5555;
+        }
+        let e = t.comparar(&pix, an, al).unwrap().unwrap();
+        assert_eq!((e.color, e.raya.map(|r| (r.x0, r.x1, r.y))), (Some(0xff55_5555), Some((0, 3, 7))));
+        // La tinta de dos colores, no.
+        pix[3 * 20 + 4] = 0xff11_1111;
+        assert_eq!(t.comparar(&pix, an, al), None);
     }
 
     #[test]

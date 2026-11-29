@@ -47,6 +47,9 @@ mod red;
 #[cfg(not(feature = "dashos"))]
 #[path = "linux/red.rs"]
 mod red;
+#[cfg(not(feature = "dashos"))]
+#[path = "linux/letras.rs"]
+mod letras;
 #[cfg(feature = "dashos")]
 mod sonido;
 #[cfg(not(feature = "dashos"))]

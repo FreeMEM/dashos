@@ -254,7 +254,14 @@ pub(crate) fn leer_etiquetas<M: Memoria>(ex: &Exec<M>, mut d: u32) -> Result<Vec
 }
 
 /// Un texto con la fuente topaz/8 en el lienzo: arriba a la izquierda en `(x, y)`, cortado en `hasta` (x exclusiva).
+/// Un texto de topaz/8 en `(x, y)` hasta `hasta`; en un lienzo nítido (la caja de Linux, "como DashOS"), apuntado para
+/// la letra del sistema al ampliar (`texto_n`, a la izquierda). Devuelve dónde acaba.
 pub(crate) fn texto(l: &mut dyn Pinta, glifos: &[[u8; 8]], x: i32, y: i32, s: &[u8], c: u32, hasta: i32) -> i32 {
+    texto_n(l, glifos, x, y, s, c, hasta, Alinea::Izquierda, Estilo::Normal)
+}
+
+/// Las letras de topaz, sin más (lo que pinta `texto`).
+pub(crate) fn texto_crudo(l: &mut dyn Pinta, glifos: &[[u8; 8]], x: i32, y: i32, s: &[u8], c: u32, hasta: i32) -> i32 {
     let mut x = x;
     for &b in s {
         if x + fuente::ANCHO as i32 > hasta {
@@ -289,7 +296,7 @@ pub(crate) fn texto_n(
     estilo: Estilo,
 ) -> i32 {
     if !l.nitido() || s.is_empty() {
-        return texto(l, glifos, x, y, s, c, hasta);
+        return texto_crudo(l, glifos, x, y, s, c, hasta);
     }
     let fw = fuente::ANCHO as i64;
     let (x64, hasta64) = (x as i64, hasta as i64);
@@ -300,7 +307,7 @@ pub(crate) fn texto_n(
         .then(|| Rect::nuevo(x, y, fin as i32 - 1, y + fuente::ALTO as i32 - 1))
         .filter(|r| r.interseccion(&l.rect()) == *r);
     let antes = r.map(|r| l.antes_de(r).unwrap_or_else(|| l.copiar(r)));
-    let fin_x = texto(l, glifos, x, y, s, c, hasta);
+    let fin_x = texto_crudo(l, glifos, x, y, s, c, hasta);
     if let (Some(r), Some(antes)) = (r, antes) {
         let t = if estilo == Estilo::Celdas { &s[..caben as usize] } else { s };
         l.apuntar_texto(r, antes, t, c, alinea, estilo);

@@ -59,6 +59,25 @@ pub(crate) struct Estado {
     pub reservados: Tabla<Vec<(u32, u32)>>,
     /// Los mapas de programas que son el de una pantalla (`SA_BitMap`): lo que ha cambiado (`vigia.rs`).
     pub vigilados: Tabla<crate::vigia::Vigilado>,
+    /// Los textos de `Text` en mapas que no son de una ventana (los de un programa que pinta aparte y copia a la ventana:
+    /// Tachyon): al copiarlos a un lienzo nítido, pasan a él (`nitido.rs`).
+    pub textos_fuera: Tabla<Vec<TextoFuera>>,
+}
+
+/// El hueco de un texto nítido (`hueco_nitido`): dónde, lo de debajo, el color y si es de un lienzo nativo.
+type Hueco = (Rect, Vec<u32>, u32, bool);
+/// Un texto de un mapa aparte que pasa con una copia (`textos_que_pasan`): dónde, lo de debajo, el texto, el color y el
+/// estilo.
+type Pasa = (Rect, Vec<u32>, Vec<u8>, u32, crate::nitido::Estilo);
+
+/// Un texto de `Text` en un mapa aparte: dónde, qué, de qué color y estilo, y lo de debajo y lo que quedó (ARGB).
+pub(crate) struct TextoFuera {
+    r: Rect,
+    texto: Vec<u8>,
+    color: u32,
+    estilo: crate::nitido::Estilo,
+    antes: Vec<u32>,
+    despues: Vec<u32>,
 }
 
 /// `struct BitScaleArgs` (`graphics/scale.h`).
@@ -727,6 +746,27 @@ impl<C: Compositor> CajaGrafica<C> {
             return Ok(0);
         }
         let datos = self.leer_rect(ex, origen, mo, ro);
+        // Los textos nítidos de un mapa aparte que pasan con la copia a un lienzo nítido (una copia tal cual).
+        // Con región de recorte en el destino, como en `hueco_nitido`: el que empieza en uno de sus rectángulos, cortado.
+        let pasan = if m == 0xC0
+            && plantilla.is_none()
+            && matches!(md, Mapa::Nativo)
+            && self.gfx.lienzos.get(&destino).is_some_and(|l| l.nitido)
+        {
+            let mut v = self.textos_que_pasan(ex, origen, ro, dx, dy);
+            if let Some(reg) = &region {
+                v = v
+                    .into_iter()
+                    .filter_map(|(r, antes, texto, color, estilo)| {
+                        let c = reg.iter().find_map(|q| cortar_derecha(r, q))?;
+                        Some((c, recortar_filas(antes, r, c), texto, color, estilo))
+                    })
+                    .collect();
+            }
+            v
+        } else {
+            Vec::new()
+        };
         // Las filas de la plantilla que caen en lo copiado (en coordenadas del origen), leídas antes de pintar.
         let filas_plantilla = match plantilla {
             Some(pl) => {
@@ -788,6 +828,18 @@ impl<C: Compositor> CajaGrafica<C> {
                     minterm(m, b, c)
                 };
                 p.crudo(tx, ty, v);
+            }
+        }
+        drop(p);
+        if !pasan.is_empty()
+            && let Some(mut l) = vista(&mut self.gfx.lienzos, ex, destino)
+        {
+            use crate::lienzo::Pinta;
+            let lim = l.rect().interseccion(&lim_d);
+            for (r, antes, texto, color, estilo) in pasan {
+                if r.interseccion(&lim) == r {
+                    l.apuntar_texto(r, antes, &texto, color, crate::nitido::Alinea::Recorte, estilo);
+                }
             }
         }
         Ok(planos)
@@ -1060,6 +1112,16 @@ impl<C: Compositor> CajaGrafica<C> {
         self.leer_fuente(ex, i.fuente)
     }
 
+    /// Si la fuente `f` es topaz (la del sistema o una de disco con su nombre). Solo esa se cambia por la letra
+    /// nítida: otra la eligió el programa, y puede ser de dibujos (los botones de AmigaAMP).
+    fn es_topaz<M: Memoria>(&self, ex: &Exec<M>, f: u32) -> bool {
+        if f == 0 || f == self.gfx.topaz {
+            return true;
+        }
+        let nombre = ex.l32(f + 10).ok().filter(|&d| d != 0).and_then(|d| ex.cadena(d).ok());
+        nombre.is_some_and(|n| n.eq_ignore_ascii_case(crate::fuente::NOMBRE.as_bytes()))
+    }
+
     /// `TextLength`: el avance de `n` caracteres (con el interletraje y `TxSpacing`).
     pub fn text_length<M: Memoria>(&mut self, ex: &mut Exec<M>, rp: u32, s: u32, n: u32) -> Result<u32, Fallo> {
         let i = self.leer_rp(ex, rp)?;
@@ -1263,6 +1325,7 @@ impl<C: Compositor> CajaGrafica<C> {
         }
         let fu = self.fuente_de(ex, &i, "Text")?;
         let texto = ex.bytes(s, n)?;
+        let letras = texto.clone();
         // Leer antes los glifos: el pintor tiene prestada la memoria si el mapa es planar.
         let mut glifos = Vec::with_capacity(texto.len());
         for c in texto {
@@ -1280,6 +1343,8 @@ impl<C: Compositor> CajaGrafica<C> {
             glifos.push((bit & 7, ancho, avance, kern, filas));
         }
         let arriba = i.y - fu.base as i32;
+        let ancho: i32 = glifos.iter().map(|g| g.2 + g.3 + i.espacio).sum();
+        let nitido = if self.es_topaz(ex, i.fuente) { self.hueco_nitido(ex, &i, arriba, ancho, fu.alto as i32)? } else { None };
         let mut x = i.x;
         {
             let mut p = self.pintor(ex, &i)?;
@@ -1294,7 +1359,120 @@ impl<C: Compositor> CajaGrafica<C> {
                 x += avance + kern + i.espacio;
             }
         }
+        if let Some((r, antes, color, nativo)) = nitido {
+            let estilo = if self.negrita(ex, rp, &i) { crate::nitido::Estilo::Grueso } else { crate::nitido::Estilo::Normal };
+            if nativo {
+                if let Some(mut l) = vista(&mut self.gfx.lienzos, ex, i.bm) {
+                    use crate::lienzo::Pinta;
+                    l.apuntar_texto(r, antes, &letras, color, crate::nitido::Alinea::Recorte, estilo);
+                }
+            } else if letras.len() <= crate::nitido::MAX_LETRAS {
+                let despues = self.argb_rect(ex, i.bm, r)?;
+                let lista = self.gfx.textos_fuera.entry(i.bm).or_default();
+                lista.retain(|t| t.r != r);
+                if lista.len() >= crate::nitido::MAX_TEXTOS {
+                    lista.remove(0);
+                }
+                lista.push(TextoFuera { r, texto: letras, color, estilo, antes, despues });
+            }
+        }
         ex.e16(rp + rp_::CP_X, x as u16)
+    }
+
+    /// El hueco de un texto de `Text` para escribirlo con la letra del sistema al ampliar (`nitido.rs`), con lo de debajo
+    /// y su color: en un lienzo que lo pide (la caja de Linux, o "como DashOS"), en JAM1 o JAM2 (en JAM2, lo de debajo es
+    /// la pluma B, que `Text` pone), sin región de recorte y entero dentro de la capa. `None` si no.
+    fn hueco_nitido<M: Memoria>(
+        &mut self,
+        ex: &mut Exec<M>,
+        i: &InfoRp,
+        arriba: i32,
+        ancho: i32,
+        alto: i32,
+    ) -> Result<Option<Hueco>, Fallo> {
+        if ancho <= 0 || alto <= 0 || i.modo & (drmd::COMPLEMENT | drmd::INVERSVID) != 0 {
+            return Ok(None);
+        }
+        let mapa = self.mapa(ex, i.bm)?;
+        let (dx, dy) = self.origen_capa(i.capa);
+        let (x0, y0) = (i.x.saturating_add(dx), arriba.saturating_add(dy));
+        let mut r = Rect::nuevo(x0, y0, x0.saturating_add(ancho - 1), y0.saturating_add(alto - 1));
+        // Con región de recorte, solo si el principio del texto y su alto caben en uno de sus rectángulos.
+        if let Some(reg) = self.region_en_mapa(ex, i.capa, dx, dy)? {
+            let Some(c) = reg.iter().find_map(|q| cortar_derecha(r, q)) else { return Ok(None) };
+            r = c;
+        }
+        let capa = self.recorte_capa(i.capa);
+        let cm = self.cm_de(i.bm);
+        let (fg, bg) = (self.color(cm, i.fg), self.color(cm, i.bg));
+        // Un lienzo que no es de una ventana nítida (uno de `AllocBitMap` amigo de una ventana, donde pinta un programa
+        // para copiarlo después) va como un mapa aparte.
+        let aparte = !matches!(mapa, Mapa::Nativo) || self.gfx.lienzos.get(&i.bm).is_some_and(|l| !l.nitido);
+        if aparte {
+            // Un mapa aparte: solo si alguna ventana va nítida (si no, no se copiará a ninguna que lo use).
+            let mut lim = self.limites(i.bm, mapa);
+            if let Some(c) = capa {
+                lim = lim.interseccion(&c);
+            }
+            if !self.gfx.lienzos.values().any(|l| l.nitido) {
+                return Ok(None);
+            }
+            let Some(r) = cortar_derecha(r, &lim) else { return Ok(None) };
+            let antes = if i.modo & drmd::JAM2 != 0 { vec![bg; (r.ancho() * r.alto()) as usize] } else { self.argb_rect(ex, i.bm, r)? };
+            return Ok(Some((r, antes, fg, false)));
+        }
+        let Some(mut l) = vista(&mut self.gfx.lienzos, ex, i.bm) else { return Ok(None) };
+        use crate::lienzo::Pinta;
+        let mut clip = l.rect();
+        if let Some(c) = capa {
+            clip = clip.interseccion(&c);
+        }
+        if !l.nitido() {
+            return Ok(None);
+        }
+        let Some(r) = cortar_derecha(r, &clip) else { return Ok(None) };
+        let antes = if i.modo & drmd::JAM2 != 0 {
+            vec![bg; (r.ancho() * r.alto()) as usize]
+        } else {
+            l.antes_de(r).unwrap_or_else(|| l.copiar(r))
+        };
+        Ok(Some((r, antes, fg, true)))
+    }
+
+    /// Lo que hay en `r` de un mapa, en ARGB (un mapa de plumas, con su paleta).
+    fn argb_rect<M: Memoria>(&self, ex: &Exec<M>, bm: u32, r: Rect) -> Result<Vec<u32>, Fallo> {
+        let mapa = self.mapa(ex, bm)?;
+        let datos = self.leer_rect(ex, bm, mapa, r);
+        if self.de_color(bm, mapa) {
+            return Ok(datos);
+        }
+        let cm = self.cm_de(bm);
+        Ok(datos.iter().map(|&v| self.color(cm, v as u8)).collect())
+    }
+
+    /// Los textos de un mapa aparte enteros dentro de `ro` que siguen como se pintaron, movidos `(dx, dy)`: para
+    /// apuntarlos en el lienzo de destino tras copiar (`copiar`).
+    fn textos_que_pasan<M: Memoria>(&self, ex: &Exec<M>, origen: u32, ro: Rect, dx: i32, dy: i32) -> Vec<Pasa> {
+        let Some(lista) = self.gfx.textos_fuera.get(&origen) else { return Vec::new() };
+        let mut v = Vec::new();
+        for t in lista {
+            // Uno que se sale de lo copiado por la derecha pasa cortado (como su topaz).
+            let Some(c) = cortar_derecha(t.r, &ro) else { continue };
+            if self.argb_rect(ex, origen, t.r).ok().as_ref() != Some(&t.despues) {
+                continue;
+            }
+            let antes = recortar_filas(t.antes.clone(), t.r, c);
+            let r = Rect::nuevo(c.x0 + dx, c.y0 + dy, c.x1 + dx, c.y1 + dy);
+            v.push((r, antes, t.texto.clone(), t.color, t.estilo));
+        }
+        v
+    }
+
+    /// Si el texto de este `RastPort` va en negrita (la fuente o el estilo del algoritmo).
+    fn negrita<M: Memoria>(&self, ex: &Exec<M>, rp: u32, i: &InfoRp) -> bool {
+        const FSF_BOLD: u8 = 2;
+        let estilo = if i.fuente != 0 { ex.l8(i.fuente + tf::TF_STYLE).unwrap_or(0) } else { 0 };
+        (estilo | ex.l8(rp + rp_::ALGOSTYLE).unwrap_or(0)) & FSF_BOLD != 0
     }
 
     /// `SetFont`: la fuente y sus medidas en el `RastPort`.
@@ -1690,6 +1868,7 @@ impl<C: Compositor> CajaGrafica<C> {
         let Some(bloques) = self.gfx.reservados.remove(&bm) else { return Err(Fallo::NoReservado { dir: bm }) };
         self.gfx.lienzos.remove(&bm);
         self.gfx.chunkies.remove(&bm);
+        self.gfx.textos_fuera.remove(&bm);
         self.cgx_mapa_soltado(ex, bm);
         for (d, l) in bloques {
             ex.soltar(d, l)?;
@@ -1949,4 +2128,19 @@ impl<C: Compositor> CajaGrafica<C> {
             u.remove(&(n as u8));
         }
     }
+}
+
+/// El hueco de un texto `r` recortado por `q`: si su principio y su alto caben en `q`, acaba donde `q` si se sale por la
+/// derecha (el compositor recorta la letra al hueco, como el recorte recorta la de topaz). Si no, nada.
+fn cortar_derecha(r: Rect, q: &Rect) -> Option<Rect> {
+    (q.x0 <= r.x0 && r.x0 <= q.x1 && q.y0 <= r.y0 && r.y1 <= q.y1).then(|| Rect::nuevo(r.x0, r.y0, r.x1.min(q.x1), r.y1))
+}
+
+/// Las filas de `px` (del tamaño de `r`) cortadas al ancho de `c` (`r` cortado por la derecha con `cortar_derecha`).
+fn recortar_filas(px: Vec<u32>, r: Rect, c: Rect) -> Vec<u32> {
+    let (w, wc) = (r.ancho() as usize, c.ancho() as usize);
+    if wc == w || w == 0 {
+        return px;
+    }
+    px.chunks(w).flat_map(|f| f[..wc.min(f.len())].iter().copied()).collect()
 }
