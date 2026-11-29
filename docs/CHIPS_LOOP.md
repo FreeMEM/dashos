@@ -1454,3 +1454,11 @@ cerrada.** Sigue M6.
     cambios en Emu68 (sigue en 3db7155).
   - Para amiga-en-linux: la tabla de escenas de `docs/CAJA_LINUX_LOOP.md` (pt y dopus) ya no es así; no se tocó (es suya).
 
+
+Revisión de M6 (la sesión, 2026-11-29). Repetidas en `chips-fase2` (3fe89a81): `cargo test` de `caja/chips`,
+`caja/sonido` y `caja/exec`; `caja/pruebas_linux/prueba.sh` (0 fallos, con `mixto.exe` en las cajas de x86 y ARM y la
+muestra de Paula por el servidor de sonido, sin huecos); `make -C kernel prueba`, `arranque-virt` big-endian y
+little-endian (BIEN entero los dos, el sonido también), `arranque-virt-amiga` y `caja-x86`, todo a la primera. Vista la
+captura de ProTracker 4.1 con su pantalla entera. Quitado un volcado de qemu (`caja/qemu_caja-amiga_*.core`, 54 MB,
+fuera de git) que quedó de la tarea. Sin comprobar, como dice la entrada: la Pi, ProTracker tocando un módulo, `VERTB`
+y `PORTS` con servidores, y `Cause` desde una tarea.
