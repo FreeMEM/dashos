@@ -91,7 +91,13 @@ impl<C: Compositor> CajaGrafica<C> {
     pub fn atender<M: Memoria>(&mut self, ex: &mut Exec<M>) -> bool {
         self.reclamar_todo(ex);
         let mut replan = false;
-        for (s, e) in self.comp.sacar_eventos() {
+        let mut eventos = self.comp.sacar_eventos();
+        self.apuntar_botones(&eventos);
+        // Con manejadores de input.device, los eventos esperan a la cadena de entrada (`entrada.rs`).
+        if self.entrada.retener {
+            self.entrada.retenidos.append(&mut eventos);
+        }
+        for (s, e) in eventos {
             match self.evento(ex, s, e) {
                 Ok(r) => replan |= r,
                 Err(f) => self.avisar(ex, "(evento)", f),

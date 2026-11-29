@@ -42,6 +42,7 @@ pub mod nitido;
 pub mod p96;
 pub mod regiones;
 pub mod teclado;
+pub mod entrada;
 
 mod acceso;
 mod apilado;
@@ -169,6 +170,8 @@ pub struct CajaGrafica<C: Compositor> {
     reg: regiones::Estado,
     cgx: cgx::Estado,
     p96: p96::Estado,
+    /// La cadena de entrada de input.device (`entrada.rs`).
+    entrada: entrada::Estado,
     /// La versión del tema de DashOS con la que se pintaron las ventanas (`Compositor::version_tema`): si cambia, se
     /// repintan (tema.rs).
     version_tema: u32,
@@ -198,6 +201,7 @@ impl<C: Compositor> CajaGrafica<C> {
             reg: regiones::Estado::default(),
             cgx: cgx::Estado::default(),
             p96: p96::Estado::default(),
+            entrada: entrada::Estado::default(),
             version_tema: 0,
             requesters: Vec::new(),
             requester_titulos: Vec::new(),
