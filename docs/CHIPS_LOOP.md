@@ -1160,3 +1160,11 @@ Sigue M4.
        segundos de hora del Amiga (con QEMU entero y el fallo por el kernel, mucho más lento que `qemu-aarch64`), y una
        línea en `kernel/pruebas/arranque_virt.txt` con su registro por el puerto serie ("ROMInfo") y DF0 sondeada. La
        huella de la pantalla, si da tiempo a llegar al cuadro.
+
+Revisión de M4a (la sesión, 2026-11-29). Repetidas en `chips-fase2` (8b74080d, Emu68 en 3db7155): `cargo test` de
+`caja/chips`, `caja/pruebas_linux/prueba.sh` (0 fallos, x86 y ARM), `make -C kernel prueba`, `arranque-virt` (sin ningún
+FALTA, a la primera) y `caja-x86`, bien. Revisado el 0020 de Emu68: casi todo actúa solo con la máquina entera
+(`dashos_baja_fin`, `INTF.STOP`/`RESET`, CACR con IE a 0; la caja nativa pone CACR a `$80008000`). Dos cosas llegan
+también a la caja nativa: CINV y CPUSH sin tocar la caché de datos de ARM, y el epílogo de la caché de instrucciones sin
+copiar a datos; los dos caminos mataban la caja antes. Avisadas `amiga-en-linux` y `dashos-ec`. La bifurcación de
+Emu68 (3db7155) está sin subir. Sigue M4b.
