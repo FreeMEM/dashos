@@ -768,9 +768,36 @@ static int argumentos(int argc, char **argv)
 /* La ROM (y la extensión) a su sitio en `mem`: 0, o el código de salida. Se lee en la chip RAM (cabe un byte más, para
    ver si es más larga) y se lleva a su sitio. Una de 1 MB son las dos: la extensión ($E00000) y la principal
    ($F80000). */
+#if !defined(CAJA_LINUX)
+/* M7: la ROM elegida en Ajustes (pegamento/src/maquina_rom.rs): su largo, ya en `destino`, o 0 si va la de AROS. */
+long caja_maquina_rom_ajuste(uint8_t *destino, size_t max, char *camino, size_t max_camino, char *mensaje,
+                             size_t max_mensaje);
+#endif
+
 static int cargar_rom(void)
 {
-    long largo = plat_fichero_leer(rom, mem, 2 * ROM_LEN + 1);
+    long largo = -1;
+#if !defined(CAJA_LINUX)
+    /* M7: en DashOS, antes de la ROM de la imagen (la llave "rom-amiga", de AROS), la que se eligió en Ajustes
+       (ENVARC:Amiga/maquina). Sin ella, o si ya no está o no mide lo que una ROM, la de la imagen, y se dice. Con
+       ella, lo que se mira al acabar (la espera del disco y los pares de campos de FS-UAE) es de AROS: no vale. */
+    static char camino[256], mensaje[384];
+    if (rom[0] == 'l' && rom[1] == 'l' && rom[2] == 'a' && rom[3] == 'v' && rom[4] == 'e' && rom[5] == ':') {
+        long n = caja_maquina_rom_ajuste(mem, 2 * ROM_LEN + 1, camino, sizeof camino, mensaje, sizeof mensaje);
+        dice("maquina: ROM: %s\n", mensaje);
+        if (n > 0) {
+            largo = n;
+            rom = camino;
+            ext = 0;
+            if (pares_n || espera_disco)
+                dice("maquina: ROM: la espera del disco y la pantalla de FS-UAE son de la de AROS: no se miran\n");
+            pares_n = 0;
+            espera_disco = 0;
+        }
+    }
+    if (largo < 0)
+#endif
+    largo = plat_fichero_leer(rom, mem, 2 * ROM_LEN + 1);
     if (largo == (long)(2 * ROM_LEN) && !ext) {
         memcpy(mem + ROM_ESPEJO, mem, ROM_LEN);
         memcpy(mem + ROM, mem + ROM_LEN, ROM_LEN);

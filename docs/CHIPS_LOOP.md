@@ -224,7 +224,7 @@ ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linu
   - Hecho (bitácora del 2026-11-29): `raton.exe` en `mixto.sh` y `protracker.sh`, con las dos cajas de Linux. Hizo
     falta también atender al compositor una vez por cuadro, no ceder con una tarea prestada y arreglar `ExNext`.
 
-- [ ] M7 **La ROM del Amiga, elegida en Ajustes.** Lo pide el usuario (2026-11-29): poder poner otra ROM (un Kickstart
+- [x] M7 **La ROM del Amiga, elegida en Ajustes.** Lo pide el usuario (2026-11-29): poder poner otra ROM (un Kickstart
   propio) sin tocar la imagen ni `DASHOS_KICKSTART`.
   - En Ajustes (`usuario/src/bin/ajustes.rs` o `centro.rs`, lo que sea el centro de control), una entrada "ROM del
     Amiga" con "Elegir ROM..." (el selector de ficheros) y "Usar AROS" (volver a la libre).
@@ -235,6 +235,8 @@ ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linu
   - Antes de tocar Ajustes, avisar a la sesión que lo lleva (preguntar a `jefe-dash` cuál es).
   - La prueba: en `arranque-virt-amiga`, con un ajuste que apunte a la ROM de prueba propia (`ventana.bin`), la ventana
     pinta sus escenas y no las de AROS; sin ajuste, AROS como ahora.
+  - Hecho (bitácora del 2026-11-29): Ajustes > Caja Amiga, `ENVARC:Amiga/maquina` y las tres vueltas de
+    `arranque-virt-amiga`. Provisional: la máquina la lanza `inicio`, y su `Home:` es `C`, como el del centro.
 
 Lo que no es de la fase 2: el disco ADF, el teclado y el ratón del Amiga en la ventana, el sonido hacia el servidor de
 audio (fase 4), el disco duro y WHDLoad (fase 5), AGA (fase 6).
@@ -1634,3 +1636,60 @@ ProTracker, que espera a que amiga-en-linux pase los eventos del compositor a lo
     `caja/pruebas68k/Makefile` (`raton.exe`). De amiga-en-linux, ninguno de los suyos (`caja_linux.c`,
     `plataforma_linux.c`, `pegamento/src/linux/*`, `compositor.rs`, `intuition/*`, `prueba.sh`, `escenas.sh`,
     `compositor_falso.py`, `pt.txt`). Sin cambios en Emu68 (sigue en 3db7155).
+
+- M7 hecho (papel de implementador, sala limpia; rama `chips-m7`, sale de `origin/main` 2689b2fe): **la ROM de la
+  máquina entera, elegida en Ajustes** (lo pidió el usuario). Fuentes: este fichero, `docs/referencia/servicios.md`
+  (archivos, selector, caja Amiga), S36 y S4b (`ENVARC:`), y el código de M4b, M5, del centro y del fondo. Ninguna ROM de
+  otros se miró ni entró en git: solo la de la ventana (`ventana.bin`, nuestra).
+  - El ajuste (decisión): `ENVARC:Amiga/maquina`, texto `clave = valor` (`usuario/src/rom_amiga.rs`, con sus pruebas de PC).
+    `kickstart = Home:Amiga/ROM/kick40068.A1200` elige esa ROM; sin el fichero, sin la clave, vacía o `aros`, la de AROS. Un
+    camino sin volumen, con `..` o con letras de control no vale y queda AROS. La ROM solo se mide: 256 KB, 512 KB o 1 MB.
+  - La máquina: `caja-maquina` tiene ahora el canal "archivos" (en `arranque-virt` y en la imagen de la ventana) y su
+    ficha en `inicio` (`FICHAS`: de Ana, sin derechos, encerrada en `C`; `RAICES_DE_MAS`: el disco solo para leer en la
+    raíz 1). En `cargar_rom` (`maquina_comun.c`), si la ROM es la de la imagen ("llave:..."), antes pregunta a
+    `pegamento/src/maquina_rom.rs`: lee el ajuste por el servicio de archivos, abre la ROM, mira su tipo y lo que mide, y la
+    lee en la memoria del Amiga. Lo dice en "maquina: ROM: ...": la elegida, "sin ROM elegida en Ajustes", "ya no está",
+    "mide X", "no es un fichero". Con una elegida, `--pares` y `--espera-disco` (que son de AROS, puestos por `caja.c`) no se
+    miran, y lo dice. Sin tocar `caja.c`: la línea "la ROM de AROS de la imagen" que escribe antes sigue saliendo.
+  - Los nombres (decisión, provisional): a `caja-maquina` la lanza `inicio`, sin sesión ni tabla de `sesiones`. Usa una
+    fija: `Home:` es su raíz 0 (`C`, el `Home:` provisional de lo que lanza `inicio`, como el Workbench o el fondo), `SYS:`
+    la 1, y `ENVARC:` es `Home:Prefs/Env-Archive` sobre `SYS:Prefs/Env-Archive`. Cuando la lance `sesiones` como la persona,
+    irá por su tabla y su `ENVARC:` de verdad (su volumen cifrado).
+  - Ajustes (decisión): una categoría nueva, "Caja Amiga" (la última, para no mover las del guion de la prueba), en
+    `centro.rs`. Filas: la ROM en uso (con lo que mide, o "ya no está: va la de AROS"), "Elegir ROM… (en Home:Amiga/ROM)",
+    "Usar AROS" y, tras elegir, los ficheros de `Home:Amiga/ROM` con lo que miden (los que no miden lo de una ROM salen,
+    pero no se eligen). Elegir una vuelve a medirla y escribe su camino; "Usar AROS" quita la clave; lo demás del fichero
+    (comentarios, otras claves) se queda. No usa el selector de ficheros: da la asa y el nombre, nunca el camino (S6b), y
+    el ajuste es un camino; se hizo como los fondos de Apariencia, una lista de un cajón. El centro escribe el ajuste en su
+    raíz 0 (`C/Prefs/Env-Archive/Amiga/maquina`, el mismo sitio que lee la máquina), no por `ENV:` y `GUARDAR_ENV` de
+    `sesiones`, que lo dejarían en el volumen de Ana, donde la máquina de hoy no llega. Los textos nuevos, en el catálogo
+    (`locale/centro.cd` y el inglés).
+  - La prueba (`make arranque-virt-amiga`): la imagen de la ventana lleva ahora `nvme` y `archivos`, y tres vueltas, cada
+    una con un disco pequeño de `tools/disco_rom_amiga.py` (la ROM de la ventana rellena hasta 256 KB en
+    `C/Amiga/ROM/ventana.rom`). Sin ajuste: AROS como en M5, con sus huellas y la captura. Con `kickstart =
+    Home:Amiga/ROM/ventana.rom`: la ventana pinta la escena C (la de los cuadros 300 a 449) con la huella de FS-UAE de
+    `maquina.sh` (39dc328fb280689d) en los cuadros 350 a 396 y en lo que queda en la ventana, y `captura_maquina.py` la ve
+    igual en la captura de QEMU (`target/amiga-ventana-rom.png`). Con una que ya no está: lo dice y va AROS entera.
+  - Capturas: Ajustes > Caja Amiga con la ROM elegida (y antes, con AROS), con la imagen de usar y un guion de un momento
+    (fuera de git: entra Ana, botón derecho en la barra, a Caja Amiga, "Elegir ROM…" y la ROM); y la ventana de la máquina
+    con la ROM de la ventana. El centro dijo "ENVARC:Amiga/maquina (Home:Prefs/Env-Archive/Amiga/maquina): 0, 287 bytes".
+  - Comprobado: las pruebas de PC de `rom_amiga.rs` (4); `cargo test` de `caja/chips`; `make -C kernel arranque-virt-amiga`
+    (las tres vueltas y las dos capturas, BIEN a la primera); la captura de Ajustes (elegir y guardar, en la imagen de usar).
+    Después, con el commit a1ea903d: `caja/pruebas_linux/prueba.sh` (0 fallos), `make -C kernel prueba`, `arranque-virt`
+    (BIEN entero a la primera, ningún `FALTA`; su `caja-maquina` dice "sin ROM elegida en Ajustes" y sigue con AROS como
+    antes) y `caja-x86` (BIEN).
+  - No comprobado: la máquina con un Kickstart de verdad elegido en Ajustes (no hay uno en la imagen de prueba, y no se
+    mira ninguno ajeno); una ROM de 512 KB o de 1 MB elegida (el código es el de `--maquina`, ya probado con esas); que la
+    ROM elegida en la imagen de usar llegue a una máquina (en esa imagen no hay `caja-maquina`); la Pi de verdad.
+  - Ficheros de otras sesiones: de `dashos-ec`, `kernel/src/inicio.rs` (el canal "archivos" de `caja-maquina` en las dos
+    listas, y `nvme` y `archivos` en la de `ventana_amiga`) y `kernel/Makefile` (solo `arranque-virt-amiga`). No se tocó
+    `caja/caja.c`, `programas.S` ni `caja/Makefile`. Nada de `amiga-en-linux`. Ajustes (`centro.rs`, no lo lleva ninguna
+    sesión ahora): la categoría nueva y sus funciones, sin tocar las demás. También `usuario/src/bin/inicio.rs` (la ficha),
+    `docs/referencia/servicios.md` y los catálogos. Sin cambios en Emu68.
+
+Revisión de M7 (la sesión, 2026-11-29). Unido `origin/main` (985b9f9b, con el PR #33) en `chips-m7` (53ff0b48), sin
+conflictos. Repetidas sobre la unión: `cargo test` de `caja/chips`; `caja/pruebas_linux/prueba.sh` (0 fallos); `make -C
+kernel prueba`, `arranque-virt` (BIEN entero), `arranque-virt-amiga` (las tres vueltas: AROS sin ajuste, `ventana.rom`
+elegida con su huella, y la ROM que falta) y `caja-x86`, todo a la primera. Vistas las capturas de Ajustes con la ROM
+elegida y de la ventana con la escena de `ventana.bin`. Vale lo provisional: Ajustes escribe en `C/Prefs/Env-Archive`
+hasta que `sesiones` lance la máquina como la persona. Ajustes sale cortado por la derecha a 800x600, ya pasaba antes.

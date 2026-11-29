@@ -46,6 +46,8 @@ pub(crate) struct Pantalla {
     pub aviso: Option<(u32, u8)>,
     /// Su superficie del compositor (0: ninguna), para que se vea lo que se pinta en su mapa.
     pub superficie: Superficie,
+    /// Con `pantallas_sueltas`, la superficie que tendrá si el programa pinta en ella (hasta entonces, ninguna).
+    pub pendiente: Option<crate::compositor::NuevaVentana>,
     /// El mapa del programa (`SA_BitMap`), si lo dio (0: el suyo, un lienzo).
     pub mapa_programa: u32,
     /// Su última ventana activa (0: ninguna): la que recibe el teclado cuando el compositor da el foco a la pantalla.
@@ -240,6 +242,7 @@ impl<C: Compositor> CajaGrafica<C> {
             privada: false,
             aviso: None,
             superficie: 0,
+            pendiente: None,
             mapa_programa: 0,
             activa: 0,
             orden: 0,
