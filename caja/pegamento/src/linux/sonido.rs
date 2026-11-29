@@ -3,7 +3,7 @@
 //! habla PipeWire, con pipewire-pulse), a mano y sin libc. La de DashOS es `../sonido.rs`.
 //!
 //! - El zócalo: `$PULSE_SERVER` (`unix:camino`) o `$XDG_RUNTIME_DIR/pulse/native`. Sin él, callada, como DashOS sin la
-//!   llave "sonido". La salida, la de serie del servidor o la que diga `$CAJA_AMIGA_SONIDO` (su nombre).
+//!   llave "sonido": lo que suena se tira al ritmo del reloj, y las peticiones de AHI acaban igual. La salida, la de serie del servidor o la que diga `$CAJA_AMIGA_SONIDO` (su nombre).
 //! - El flujo se abre la primera vez que algo suena (la caja no ocupa el servidor si nadie suena): `AUTH` (con la galleta
 //!   de `~/.config/pulse/cookie`, si está), `SET_CLIENT_NAME` y `CREATE_PLAYBACK_STREAM`. Se anuncia la versión 13 del
 //!   protocolo, la más vieja que tiene todo lo que hace falta: menos campos que rellenar.
@@ -99,21 +99,19 @@ impl caja_sonido::Salida for SalidaCaja {
     fn hueco(&self) -> usize {
         self.atender();
         match &*self.estado.borrow() {
-            // Aún sin abrir: lo que cabrá cuando se abra (se abre al escribir).
-            Estado::Cerrada => {
-                if self.zocalo.is_some() {
-                    (OBJETIVO / CUADRO) as usize
-                } else {
-                    0
-                }
-            }
+            // Aún sin abrir: lo que cabrá cuando se abra (se abre al escribir). Callada (sin servidor, o cortado), lo
+            // mismo: lo escrito se tira y la mezcla va al ritmo del reloj (`pendientes` da `None`). Con 0, AHI no
+            // devolvía nunca las escrituras y el programa se quedaba esperando (AmigaAMP).
+            Estado::Cerrada | Estado::Fallida => (OBJETIVO / CUADRO) as usize,
             Estado::Abierta(f) => f.credito / CUADRO as usize,
-            Estado::Fallida => 0,
         }
     }
 
     fn escribir(&mut self, cuadros: &[[i16; 2]]) {
         if cuadros.is_empty() {
+            return;
+        }
+        if self.zocalo.is_none() {
             return;
         }
         if matches!(*self.estado.borrow(), Estado::Cerrada) {

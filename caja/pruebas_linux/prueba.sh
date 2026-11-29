@@ -29,6 +29,9 @@ prueba() {   # cómo lanzar la caja
     comprueba "consola.exe: cuenta los bytes en Latin-1" 0 "$s" $r "20 bytes leidos"
     s=$(cd "$t" && { CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/consola.exe" espera & p=$!; sleep 2; kill -INT $p; wait $p; } 2>&1); r=$?
     comprueba "consola.exe espera: Ctrl-C llega como SIGBREAKF_CTRL_C" 5 "$s" $r "***Break"
+    # Sin servidor de sonido, callada: el CMD_WRITE de AHI acaba igual, al ritmo del reloj (antes no volvía nunca).
+    s=$(cd "$t" && env -u PULSE_SERVER XDG_RUNTIME_DIR="$t" CAJA_AMIGA_SYS="$t/sys" timeout 20 "$@" "$AQUI/../pruebas68k/tono.exe" 2>&1); r=$?
+    comprueba "tono.exe sin servidor de sonido: el CMD_WRITE de 1 s acaba" 0 "$s" $r "tono: CMD_WRITE de 1 s: 0"
     mkdir -p "$t/con espacio" && printf 'texto con ñ\n' > "$t/con espacio/año.txt"
     s=$(cd / && CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/tipo.exe" "$t/con espacio/año.txt" 2>&1); r=$?
     comprueba "tipo.exe: una ruta absoluta de Linux pasa a Linux:, con comillas" 0 "$s" $r "args: [\"Linux:${t#/}/con espacio/año.txt\"]"
