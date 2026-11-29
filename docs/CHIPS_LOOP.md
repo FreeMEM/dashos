@@ -1556,3 +1556,11 @@ y `PORTS` con servidores, y `Cause` desde una tarea.
     `kernel/Makefile` no se tocaron). De amiga-en-linux, ninguno. `caja/caja.h`, `fallo_a64.h`, los dos motores,
     `pegamento/src/chips.rs` y `memoria.rs` son de M6. `docs/referencia/servicios.md`: la línea del reloj. Sin cambios
     en Emu68 (sigue en 3db7155).
+
+Revisión de M6b (la sesión, 2026-11-29). Repetidas en `chips-pt` (bcdb3ff2): `cargo test` de `caja/chips`, `caja/sonido`
+y `caja/exec`; `caja/pruebas_linux/prueba.sh` (0 fallos, con `modulo.sh` en las cajas de x86 y ARM); `make -C kernel
+prueba`, `arranque-virt`, `arranque-virt-amiga` y `caja-x86`, bien. Dos fallos sueltos en la primera pasada, ajenos a
+M6b y bien al repetir: `tono.exe` de `prueba.sh` (el servidor de sonido) y, en `arranque-virt`, el explorador al cambiar el
+nombre de `Home:Viaje/grande.txt`. Vista la captura de HippoPlayer con el tiempo avanzando. M6b queda a medias: falta
+ProTracker, que espera a que amiga-en-linux pase los eventos del compositor a los manejadores de `input.device`
+(`caja-linux-10`, acordado); luego, aquí, el botón del ratón en los chips (`PRA` del CIA-A, bit 6, y `POTGOR`).
