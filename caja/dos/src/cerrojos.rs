@@ -352,6 +352,7 @@ impl<F: SistemaArchivos> Dos<F> {
             nombres::a_latin1(&n).or_else(|| nombres::a_latin1(&tecleado)).unwrap_or_default()
         };
         // fib_DiskKey es la posición de ExNext: empieza en 0.
+        self.ex_next_ultimo.remove(&fib);
         Self::rellenar_fib(c, fib, 0, &nombre, &comentario, &datos, raiz)
     }
 
@@ -375,8 +376,15 @@ impl<F: SistemaArchivos> Dos<F> {
                 return Err(E::Io(ERROR_NO_MORE_ENTRIES));
             }
             let idx = Self::l32(c, fib + fib::FIB_DISKKEY)? as u64;
-            let previo = Self::bytes(c, fib + fib::FIB_FILENAME, fib::LARGO_NOMBRE)?;
-            let previo = &previo[..previo.iter().position(|&b| b == 0).unwrap_or(previo.len())];
+            // Lo que dio la vez anterior en este FIB; si no se sabe, su `fib_FileName`.
+            let previo = match self.ex_next_ultimo.get(&fib) {
+                Some(n) => n.clone(),
+                None => {
+                    let b = Self::bytes(c, fib + fib::FIB_FILENAME, fib::LARGO_NOMBRE)?;
+                    b[..b.iter().position(|&x| x == 0).unwrap_or(b.len())].to_vec()
+                }
+            };
+            let previo = previo.as_slice();
             let mut desde = idx;
             if idx > 0 {
                 let p = self.fs.listar(asa, idx - 1).map_err(|e| de_fs(e, Op::Leer))?;
@@ -398,7 +406,13 @@ impl<F: SistemaArchivos> Dos<F> {
                     }
                     let cm = nombres::a_latin1(&e.comentario).unwrap_or_default();
                     let pos = (desde + i as u64 + 1).min(u32::MAX as u64) as u32;
-                    return Self::rellenar_fib(c, fib, pos, &n, &cm, &e.datos, false);
+                    Self::rellenar_fib(c, fib, pos, &n, &cm, &e.datos, false)?;
+                    let corto = n[..n.len().min(nombres::LARGO_NOMBRE)].to_vec();
+                    if self.ex_next_ultimo.len() >= 256 && !self.ex_next_ultimo.contains_key(&fib) {
+                        self.ex_next_ultimo.clear();
+                    }
+                    self.ex_next_ultimo.insert(fib, corto);
+                    return Ok(());
                 }
                 match p.siguiente {
                     Some(n) if n > desde => desde = n,
