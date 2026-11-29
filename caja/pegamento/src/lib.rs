@@ -58,6 +58,7 @@ mod sonido;
 #[path = "linux/sonido.rs"]
 mod sonido;
 mod cia;
+mod interrupciones;
 mod asl;
 mod comodidades;
 mod ordenes;
@@ -270,6 +271,10 @@ struct Caja {
     al_acabar: alloc::collections::BTreeMap<u32, procesos::AlAcabar>,
     /// K2: los chips del Amiga, si están encendidos (`chips.rs`).
     chips: Option<chips::Encendidos>,
+    /// M6: unos chips preparados para el modo mixto (`chips.rs`, `preparados`), y las interrupciones de exec
+    /// (`SetIntVector`, `AddIntServer`: `interrupciones.rs`).
+    chips_listos: Option<alloc::boxed::Box<caja_chips::Chips>>,
+    interrupciones: interrupciones::Interrupciones,
 }
 
 /// El estado, para las funciones `extern "C"`.
@@ -537,7 +542,7 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         }
     };
     di(&format!(
-        "ciaa.resource y ciab.resource nativos (Rust): ${:x} y ${:x} ({}), sus temporizadores leídos de donde los escribe el programa",
+        "ciaa.resource y ciab.resource nativos (Rust): ${:x} y ${:x} ({}), sobre los CIA de los chips (el modo mixto)",
         cias.bases[0],
         cias.bases[1],
         cia::FUNCIONES.join(", ")
@@ -657,6 +662,8 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         por_reloj: 0,
         al_acabar: alloc::collections::BTreeMap::new(),
         chips: None,
+        chips_listos: chips::preparados(),
+        interrupciones: interrupciones::Interrupciones::default(),
     };
     #[cfg(not(feature = "dashos"))]
     match sys::entorno(b"CAJA_AMIGA_TRAZA\0") {
@@ -1257,7 +1264,10 @@ pub extern "C" fn caja_tarea_fin(t: u32) -> u32 {
     c.iconos.tarea_muerta(t);
     c.bsd.tarea_muerta(&mut c.ex, &mut c.red, t);
     c.sonido.tarea_muerta(t);
-    c.cias.tarea_muerta(t);
+    let _ = c.cias.tarea_muerta(t);
+    c.interrupciones.tarea_muerta(t);
+    // M6: el programa acabó: los chips del modo mixto, apagados.
+    chips::al_acabar_programa(c);
     c.asl.tarea_muerta(t);
     c.cx.tarea_muerta(&mut c.ex, t);
     let _ = c.ex.matar_tarea(t);
@@ -1421,11 +1431,11 @@ fn ajena(c: &mut Caja, n: u16, r: &mut Registros) -> Fin {
         };
     }
     if c.cias.es_mio(n) {
-        let res = c.cias.llamar(&mut c.ex, n, r);
-        multitarea::avisar_reloj(c);
-        if res.is_err() {
-            c.disp_faltan.push("cia.resource");
+        match c.cias.llamar(&mut c.ex, n, r) {
+            Ok(d) => chips::tras_cia(c, d),
+            Err(_) => c.disp_faltan.push("cia.resource"),
         }
+        multitarea::avisar_reloj(c);
         return Fin::Seguir;
     }
     if c.sonido.es_mio(n) {
@@ -1888,7 +1898,7 @@ fn esperar(c: &mut Caja, t: u32) -> Espera {
             let _ = c.ex.elegir_siguiente();
             return Espera::Excepcion;
         }
-        if c.sonido.hay_gancho() || (c.cias.activo() && c.cias.hay_vencida(&c.ex, plataforma::ahora_us())) {
+        if c.sonido.hay_gancho() || (chips::mixto(c) && chips::al_dia(c)) {
             let _ = c.ex.despertar(t);
             let _ = c.ex.elegir_siguiente();
             return Espera::Sonido;
@@ -2057,22 +2067,9 @@ impl caja_intuition::Puente for PuenteCaja {
 /// reproductor a su ritmo, el fin de una vuelta de un sonido), con la pila `a7` (debajo de lo de la tarea, como una
 /// interrupción). Como mucho 64 ganchos seguidos. `false` si el programa acabó dentro de uno.
 fn sonar(a7: u32) -> bool {
-    // Los temporizadores de las CIA (`cia.rs`) que hayan vencido: su interrupción, como en el Amiga.
-    for _ in 0..8 {
-        let Some(c) = caja() else { return true };
-        if !c.cias.activo() {
-            break;
-        }
-        let Some((codigo, mut regs)) = c.cias.vencida(&c.ex, plataforma::ahora_us()) else { break };
-        regs.a[7] = a7;
-        // (Sin referencias de `caja()` a partir de aquí: ver `ejecutar_68k`.)
-        let hecho = ejecutar_68k(codigo, &regs, false);
-        let Some(c) = caja() else { return true };
-        match hecho {
-            Ok(_) => c.anidadas += 1,
-            Err(ANIDADA_ACABADO) => return false,
-            Err(_) => c.anidadas_no += 1,
-        }
+    // M6: lo que piden los chips del modo mixto (los CIA, Paula...), hacia el programa (`chips.rs`).
+    if !chips::atender(a7) {
+        return false;
     }
     for _ in 0..64 {
         let Some(c) = caja() else { return true };
@@ -2203,7 +2200,7 @@ fn primera(c: &mut Caja, n: u16, r: &mut Registros) -> Accion {
 
 fn llamada(n: u16, r: &mut Registros) -> i32 {
     // El sonido, en cada llamada nativa (nada si no suena nada): mezcla y, si toca, los ganchos de AHI.
-    if caja().is_some_and(|c| c.sonido.activo() || c.cias.activo()) && !sonar(r.a[7]) {
+    if caja().is_some_and(|c| c.sonido.activo() || chips::mixto(c) || c.interrupciones.hay_blandas()) && !sonar(r.a[7]) {
         return C_ACABAR;
     }
     let Some(c) = caja() else { return C_RECHAZADA };
@@ -2324,6 +2321,25 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
             return C_ACABAR;
         }
         return if entregar_excepciones(r.a[7]) { C_SEGUIR } else { C_ACABAR };
+    }
+    // M6: SetIntVector, AddIntServer, RemIntServer y Cause de exec (`interrupciones.rs`): las interrupciones de los chips
+    // del modo mixto (que se encienden) y las de software.
+    if interrupciones::Interrupciones::es_mia(n) {
+        match c.interrupciones.llamar(&mut c.ex, n, r) {
+            Ok(d) if n == interrupciones::CAUSE => {
+                if d.levantar {
+                    chips::levantar();
+                }
+            }
+            Ok(d) => chips::tras_interrupciones(c, d.habilitar),
+            Err(f) => {
+                if c.interrupciones.avisos < 8 {
+                    c.interrupciones.avisos += 1;
+                    di(&format!("{}: {:?}", lvo::nombre(n), f));
+                }
+            }
+        }
+        return C_SEGUIR;
     }
     // aviso-cajas: con un aviso de memoria baja sin atender, antes de esta llamada a exec se llama a los manejadores de
     // los programas y se suelta lo que se pueda (`caja_exec::memoria_baja`); después sigue la llamada.

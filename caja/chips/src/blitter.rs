@@ -155,12 +155,25 @@ pub struct Blitter {
     cero: bool,
     /// Si está ocupado y no pendiente: la hora en que acaba.
     fin: u64,
+    /// M6: los bits de los punteros por encima de los 512 KB de OCS, si la chip RAM es mayor (la caja nativa la tiene
+    /// hasta los 2 MB). De serie, ninguno.
+    mas_chip: u32,
 }
 
 impl Blitter {
+    /// M6: la máscara de los punteros (`MASCARA_CHIP` y lo que se añada, para una chip RAM mayor).
+    pub fn poner_mascara_chip(&mut self, m: u32) {
+        self.mas_chip = m & !MASCARA_CHIP & 0x00FF_FFFE;
+    }
+
+    fn mascara(&self) -> u32 {
+        MASCARA_CHIP | self.mas_chip
+    }
+
     /// Escribe un registro del Blitter que no arranca nada. Dice si `off` es uno de ellos.
     pub fn escribir_registro(&mut self, off: u32, v: u16) -> bool {
-        let alto = |p: u32| (p & 0xFFFF) | (u32::from(v) << 16 & MASCARA_CHIP);
+        let m = self.mascara();
+        let alto = |p: u32| (p & 0xFFFF) | (u32::from(v) << 16 & m);
         let bajo = |p: u32| (p & !0xFFFF) | u32::from(v & 0xFFFE);
         match off {
             reg::BLTCON0 => self.bltcon0 = v,
@@ -282,15 +295,15 @@ impl Blitter {
                     mascara &= self.alwm;
                 }
                 if usa_a {
-                    self.anew = mem.leer_palabra(self.apt & MASCARA_CHIP);
+                    self.anew = mem.leer_palabra(self.apt & self.mascara());
                     self.apt = self.apt.wrapping_add(paso);
                 }
                 if usa_b {
-                    self.bnew = mem.leer_palabra(self.bpt & MASCARA_CHIP);
+                    self.bnew = mem.leer_palabra(self.bpt & self.mascara());
                     self.bpt = self.bpt.wrapping_add(paso);
                 }
                 if usa_c {
-                    self.chold = mem.leer_palabra(self.cpt & MASCARA_CHIP);
+                    self.chold = mem.leer_palabra(self.cpt & self.mascara());
                     self.cpt = self.cpt.wrapping_add(paso);
                 }
                 // A pasa por el desplazador aunque no tenga DMA; B, solo con DMA (si no, ya pasó al escribir
@@ -309,7 +322,7 @@ impl Blitter {
                     self.cero = false;
                 }
                 if usa_d {
-                    mem.escribir_palabra(self.dpt & MASCARA_CHIP, d);
+                    mem.escribir_palabra(self.dpt & self.mascara(), d);
                     self.dpt = self.dpt.wrapping_add(paso);
                 }
                 mascara = 0xFFFF;
@@ -348,11 +361,11 @@ impl Blitter {
 
         for _ in 0..filas {
             if usa_b {
-                self.bnew = mem.leer_palabra(self.bpt & MASCARA_CHIP);
+                self.bnew = mem.leer_palabra(self.bpt & self.mascara());
                 self.bpt = self.bpt.wrapping_add(self.bmod as u32);
             }
             if usa_c {
-                self.chold = mem.leer_palabra(self.cpt & MASCARA_CHIP);
+                self.chold = mem.leer_palabra(self.cpt & self.mascara());
             }
             let ahold = (self.anew & self.afwm) >> ash;
             // El patrón: el bit BSH de B; el siguiente punto usa el de la derecha.
@@ -404,7 +417,7 @@ impl Blitter {
                 self.cero = false;
             }
             if escribe {
-                mem.escribir_palabra(self.dpt & MASCARA_CHIP, d);
+                mem.escribir_palabra(self.dpt & self.mascara(), d);
             }
             self.dpt = self.cpt;
         }

@@ -1037,5 +1037,12 @@ los dos.
   752 x 572 (las líneas dobladas, o los dos campos tejidos con entrelazado), en x = 8, con un margen negro de 8 a los
   lados y abajo para el borde de la marca y las esquinas. El compositor le pone la marca de la caja Amiga (por los
   nombres `caja-maquina` y `caja-kickstart`, como a `caja-amiga`).
+- **Los chips en la caja nativa** (M6, `docs/CHIPS_LOOP.md`): un programa que toca `$BF0000`-`$BFFFFF` o
+  `$DF0000`-`$DFFFFF`, o que pide `AddICRVector`, `AddIntServer` o `SetIntVector`, enciende los chips del Amiga (los CIA,
+  Paula, el Blitter) hasta que acaba, con la hora real. Sus interrupciones le llegan por exec nativo (los vectores de
+  `cia.resource`, los servidores, los manejadores y `Cause`), nunca por los vectores del 68k; el sonido de Paula va a la
+  mezcla de la caja (el servicio de sonido, como ahi.device). Esas páginas y el pie de la ROM (`$F80000`-`$FFFFFF`) no
+  son nunca RAM del 68k; del pie se lee un pie sintético (`$00080000` en `$FFFFEC`, 40.68 en `$F8000C`, lo demás 0), y
+  escribir ahí es el Enforcer.
 
 Bitácora: `docs/bitacoras/caja-amiga.md`.

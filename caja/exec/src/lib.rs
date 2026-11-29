@@ -665,6 +665,19 @@ impl<M: Memoria> Exec<M> {
     }
     pub(crate) fn cero(&mut self, dir: u32, largo: u32) -> Result<(), Fallo> {
         self.comprobar(dir, largo, true)?;
+        // M6 (docs/CHIPS_LOOP.md): el hueco del chipset no se da nunca, y en la caja nativa tiene páginas sin memoria
+        // (las de los chips y el pie de la ROM, que el motor da a los chips): de él no se borra nada.
+        let (h0, h1) = HUECO_DEL_CHIPSET;
+        let fin = dir as u64 + largo as u64;
+        if (dir as u64) < h1 as u64 && fin > h0 as u64 {
+            if dir < h0 {
+                self.mem.leer_mut(dir, h0 - dir)?.fill(0);
+            }
+            if fin > h1 as u64 {
+                self.mem.leer_mut(h1, (fin - h1 as u64) as u32)?.fill(0);
+            }
+            return Ok(());
+        }
         self.mem.leer_mut(dir, largo)?.fill(0);
         Ok(())
     }

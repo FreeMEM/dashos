@@ -34,6 +34,8 @@ prog_\nombre\()_fin:
         programa vposr, "pruebas68k/vposr.bin"
 // K8: vueltas sin tocar los chips con VERTB habilitado, para el contador hacia atrás (también en $138000).
         programa ipl, "pruebas68k/ipl.bin"
+// M6: los chips en la caja nativa (el modo mixto): CIA-B, Paula y el pie de la ROM.
+        programa mixto, "pruebas68k/mixto.exe"
 // S28: los virus de laboratorio (pruebas68k/malware/).
         programa mal_arranque, "pruebas68k/malware/arranque.exe"
         programa mal_enlace, "pruebas68k/malware/enlace.exe"
