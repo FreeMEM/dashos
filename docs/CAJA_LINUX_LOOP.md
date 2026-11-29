@@ -631,3 +631,12 @@ en niri, con "falta: AttemptLockLayerRom"; la tarea que pinta su pantalla RTG no
 layers.library, no esperan, y el intento siempre lo consigue: lo dice el oráculo (`pruebas68k/capa2.c`). Sin comprobar
 aún en niri que ProTracker ya no sale gris.
 
+
+### 2026-11-29: el app_id de las ventanas (CAJA_AMIGA_APP_ID)
+
+Pedido del usuario: HippoPlayer en su dock con su icono. Las ventanas de la caja tenían todas el `app_id`
+"caja-amiga", y el escritorio no podía juntar la de un programa con su lanzador. Ahora `CAJA_AMIGA_APP_ID` lo elige
+(letras, números, `.`, `-` y `_`; sin ella, "caja-amiga"); el `.desktop` del programa se llama igual. En DashOS no
+cambia. Para el usuario: `~/.local/share/applications/hippoplayer-amiga.desktop`, con el icono del `.info` de
+HippoPlayer pasado a PNG y un lanzador que espera (HippoPlayer se separa de la consola y la caja quita las tareas que
+quedan al acabar el programa: eso está por arreglar).

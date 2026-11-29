@@ -886,7 +886,11 @@ impl Compositor for CompositorWayland {
         e.empezar(xdg, xdg_surface::req::GET_TOPLEVEL).uint(top).fin();
         let titulo: String = v.titulo.chars().take(200).collect();
         e.empezar(top, xdg_toplevel::req::SET_TITLE).texto(Some(&titulo)).fin();
-        e.empezar(top, xdg_toplevel::req::SET_APP_ID).texto(Some("caja-amiga")).fin();
+        #[cfg(not(feature = "dashos"))]
+        let app_id = crate::letras::app_id();
+        #[cfg(feature = "dashos")]
+        let app_id = "caja-amiga";
+        e.empezar(top, xdg_toplevel::req::SET_APP_ID).texto(Some(app_id)).fin();
         // La barra de DashOS: antes del primer commit (en la versión 1, una ventana con búfer ya no puede pedirla).
         let deco = if barra {
             let d = self.nuevo_id();
