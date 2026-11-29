@@ -1821,6 +1821,9 @@ fn atender(c: &mut Caja) {
         let _ = c.sonido.atender(&mut c.ex, &mut c.salida, plataforma::ahora_us(), false);
     }
     poner_hora(c);
+    // Con manejadores de input.device, los eventos esperan a la cadena de entrada (`cadena_entrada`).
+    let hay = !c.disp.manejadores.is_empty();
+    c.gr.retener_entrada(&mut c.ex, hay);
     c.gr.atender(&mut c.ex);
     // Las teclas de las ventanas, por commodities (sus teclas rápidas: la de mostrar de MUI...).
     for (codigo, calif) in c.gr.tomar_sucesos() {
@@ -1882,8 +1885,9 @@ fn esperar(c: &mut Caja, t: u32) -> Espera {
     loop {
         atender(c);
         cerrar_si_lo_piden(c);
-        if c.gr.boopsi_pendiente() {
-            // La tarea vuelve a tener el testigo: se atiende BOOPSI con ella y la espera se repite.
+        if c.gr.boopsi_pendiente() || c.gr.entrada_pendiente() {
+            // La tarea vuelve a tener el testigo: se atiende BOOPSI (y la cadena de entrada) con ella y la espera se
+            // repite.
             let _ = c.ex.despertar(t);
             let _ = c.ex.elegir_siguiente();
             return Espera::Boopsi;
@@ -2092,6 +2096,9 @@ fn sonar(a7: u32) -> bool {
 }
 
 fn atender_boopsi(a7: u32) -> bool {
+    if !cadena_entrada(a7) {
+        return false;
+    }
     let pendiente = caja().is_some_and(|c| c.gr.boopsi_pendiente());
     if !pendiente {
         return true;
@@ -2101,6 +2108,146 @@ fn atender_boopsi(a7: u32) -> bool {
         c.sucio = true;
     }
     bien
+}
+
+/// La cadena de entrada de input.device (`dispositivos.rs`, `caja_intuition::entrada`): los eventos retenidos del
+/// compositor, de uno en uno como una `struct InputEvent`, pasan por los manejadores de los programas
+/// (`IND_ADDHANDLER`), de la prioridad más alta a la más baja, cada uno con A0 = la lista y A1 = su `is_Data`; lo que
+/// devuelve en D0 es la lista para el siguiente. De uno en uno porque así llegan en el Amiga, y hay manejadores que no
+/// saben con más (el de ProTracker 4.1 descoloca su pila con dos). Intuition va en la prioridad 50: los de más de 50
+/// van antes y pueden quitar el evento (si no sigue en la lista, a intuition no le llega; lo que cambien o añadan no le
+/// llega); los demás lo reciben después, si sigue. Con la pila `a7` (como BOOPSI). `false` si el programa acabó dentro
+/// de un manejador.
+fn cadena_entrada(a7: u32) -> bool {
+    const IE_TAMANO: u32 = 22;
+    const PRI_INTUITION: i8 = 50;
+    let Some(c) = caja() else { return true };
+    if !c.gr.entrada_pendiente() {
+        return true;
+    }
+    let eventos = c.gr.tomar_entrada();
+    let datos = c.gr.como_input_event(&eventos);
+    // Los manejadores: (prioridad, is_Data, is_Code), de la más alta a la más baja.
+    let mut hs: Vec<(i8, u32, u32)> = Vec::new();
+    for &(h, _) in &c.disp.manejadores {
+        let pri = c.ex.mem.leer8(h + 9).unwrap_or(0) as i8;
+        let (dato, codigo) = (c.ex.mem.leer32(h + 14).unwrap_or(0), c.ex.mem.leer32(h + 18).unwrap_or(0));
+        if codigo != 0 {
+            hs.push((pri, dato, codigo));
+        }
+    }
+    hs.sort_by_key(|h| core::cmp::Reverse(h.0));
+    if hs.is_empty() || datos.iter().all(|d| d.is_none()) {
+        c.gr.atender_entrada(&mut c.ex, eventos);
+        return true;
+    }
+    let memf = caja_exec::estructuras::memf::PUBLIC | caja_exec::estructuras::memf::CLEAR;
+    let Ok(ie) = c.ex.alloc_mem(IE_TAMANO, memf) else {
+        c.gr.atender_entrada(&mut c.ex, eventos);
+        return true;
+    };
+    // Un manejador con el evento: la lista que devuelve.
+    let pasar = |lista: u32, dato: u32, codigo: u32| -> Option<u32> {
+        let mut r = Registros::default();
+        r.a[0] = lista;
+        r.a[1] = dato;
+        r.a[7] = a7;
+        // (Sin referencias de `caja()` a partir de aquí: ver `ejecutar_68k`.)
+        let hecho = ejecutar_68k(codigo, &r, false);
+        let c = caja()?;
+        match hecho {
+            Ok(r) => {
+                c.anidadas += 1;
+                Some(r.d[0])
+            }
+            Err(ANIDADA_ACABADO) => {
+                di(&format!("input.device: el programa acabó dentro del manejador de ${:x}", codigo));
+                None
+            }
+            Err(e) => {
+                c.anidadas_no += 1;
+                if c.anidadas_no <= 3 {
+                    di(&format!(
+                        "input.device: el manejador de ${:x}: {}",
+                        codigo,
+                        if e == ANIDADA_TOPE { "demasiados niveles" } else { "su pila no vale" }
+                    ));
+                }
+                Some(lista)
+            }
+        }
+    };
+    let mut acabado = false;
+    let mut para_intuition = Vec::with_capacity(eventos.len());
+    for (ev, d) in eventos.into_iter().zip(datos) {
+        let Some(d) = d else {
+            para_intuition.push(ev);
+            continue;
+        };
+        if acabado {
+            continue;
+        }
+        let Some(c) = caja() else { return true };
+        let ahora = plataforma::ahora_us();
+        let m = &mut c.ex.mem;
+        let _ = m.escribir32(ie, 0);
+        let _ = m.escribir8(ie + 4, d.clase);
+        let _ = m.escribir8(ie + 5, 0);
+        let _ = m.escribir16(ie + 6, d.codigo);
+        let _ = m.escribir16(ie + 8, d.calif);
+        let _ = m.escribir16(ie + 10, d.x as u16);
+        let _ = m.escribir16(ie + 12, d.y as u16);
+        let _ = m.escribir32(ie + 14, (ahora / 1_000_000) as u32);
+        let _ = m.escribir32(ie + 18, (ahora % 1_000_000) as u32);
+        // Los de antes de intuition.
+        let mut lista = ie;
+        for &(_, dato, codigo) in hs.iter().filter(|h| h.0 > PRI_INTUITION) {
+            match pasar(lista, dato, codigo) {
+                Some(l) => lista = l,
+                None => {
+                    acabado = true;
+                    break;
+                }
+            }
+        }
+        if acabado {
+            break;
+        }
+        // ¿Sigue el nuestro en la lista?
+        let Some(c) = caja() else { return true };
+        let mut sigue = false;
+        let mut x = lista;
+        for _ in 0..256 {
+            if x == 0 {
+                break;
+            }
+            if x == ie {
+                sigue = true;
+                break;
+            }
+            x = c.ex.mem.leer32(x).unwrap_or(0);
+        }
+        if !sigue {
+            continue;
+        }
+        para_intuition.push(ev);
+        // Los de después de intuition.
+        for &(_, dato, codigo) in hs.iter().filter(|h| h.0 <= PRI_INTUITION) {
+            match pasar(lista, dato, codigo) {
+                Some(l) => lista = l,
+                None => {
+                    acabado = true;
+                    break;
+                }
+            }
+        }
+    }
+    if let Some(c) = caja() {
+        let _ = c.ex.free_mem(ie, IE_TAMANO);
+        c.gr.atender_entrada(&mut c.ex, para_intuition);
+        c.sucio = true;
+    }
+    !acabado
 }
 
 /// La llama `dashos_native_call` (caja.c) con la copia de x0..x30 que hace el JIT y el número de la función.

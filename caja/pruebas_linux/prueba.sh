@@ -133,6 +133,17 @@ $(python3 "$AQUI/medir_tono.py" "$t/tono.raw")"
     s=$(cd "$t" && XDG_RUNTIME_DIR=. WAYLAND_DISPLAY=wl.sock CAJA_AMIGA_SYS="$t/sys" timeout 60 "$@" -v "$AQUI/../pruebas68k/ventana.exe" 2>&1); r=$?
     comprueba "ventana.exe: un clic de ratón en su gadget de cerrar la cierra" 0 "$s" $r "IDCMP_CLOSEWINDOW recibido"
     rm -f "$t/wl.sock"
+    # La cadena de entrada de input.device: un manejador de prioridad 51 ve el clic y el movimiento (con su is_Data) y
+    # se come el clic, que no llega a la ventana (sin oráculo: en FS-UAE no hay quien haga el clic).
+    (cd "$t" && exec timeout 60 python3 "$AQUI/compositor_falso.py" wl.sock manejador.png esperar:0.5 mover:60,50 mover:80,60 clic:100,70 mover:120,80 > comp-manejador.txt 2>&1) &
+    cp=$!
+    sleep 0.5
+    s=$(cd "$t" && XDG_RUNTIME_DIR=. WAYLAND_DISPLAY=wl.sock CAJA_AMIGA_SYS="$t/sys" timeout 60 "$@" "$AQUI/../pruebas68k/manejador.exe" 2>&1); r=$?
+    kill $cp 2>/dev/null
+    rm -f "$t/wl.sock"
+    comprueba "manejador.exe: el manejador de input.device ve el clic y el movimiento" 0 "$s" $r "vio 2 botones, 1 movimientos y 0 teclas; is_Data bien 1"
+    comprueba "manejador.exe: el botón izquierdo, al pulsar y al soltar" 0 "$s" $r "código 68, calificador C000"
+    comprueba "manejador.exe: el clic que se comió no llega a la ventana; el movimiento, sí" 0 "$s" $r "0 IDCMP_MOUSEBUTTONS (el manejador se los comió), IDCMP_MOUSEMOVE 1"
     s=$(cd "$t" && "$@" no-existe.exe 2>&1); r=$?
     comprueba "un programa que no está" 2 "$s" $r "no se puede leer"
     s=$(cd "$t" && "$@" "$AQUI/../pruebas68k/sistema.s" 2>&1); r=$?
