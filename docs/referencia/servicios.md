@@ -1044,6 +1044,9 @@ los dos.
   mezcla de la caja (el servicio de sonido, como ahi.device). Esas páginas y el pie de la ROM (`$F80000`-`$FFFFFF`) no
   son nunca RAM del 68k; del pie se lee un pie sintético (`$00080000` en `$FFFFEC`, 40.68 en `$F8000C`, lo demás 0), y
   escribir ahí es el Enforcer. La página del reloj (`$DC0000`-`$DCFFFF`, M6b) tampoco es RAM: se lee como en un Amiga
-  sin reloj (`$40` en las direcciones impares, 0 en las pares) y lo escrito se pierde.
+  sin reloj (`$40` en las direcciones impares, 0 en las pares) y lo escrito se pierde. Los botones del ratón (M6c), tal
+  como llegan del compositor: el izquierdo en el bit 6 del `PRA` del CIA-A (`$BFE001`), el derecho y el central en los
+  bits 10 y 8 de `POTGOR` (`$DFF016`), a 0 al pulsar. La caja atiende al compositor por lo menos una vez por cuadro
+  desde las llamadas de exec y dos, aunque el programa no espere nunca.
 
 Bitácora: `docs/bitacoras/caja-amiga.md`.
