@@ -25,6 +25,7 @@
 #   no es ARM), si está: las mismas pruebas y las mismas huellas. Emu68 no tiene intérprete: en ARM, solo el JIT
 #   (MAQUINA_ARM=1).
 # - M6: mixto.sh, los chips en la caja nativa (el modo mixto), con cada una de las dos cajas.
+# - M6b: modulo.sh, HippoPlayer toca el módulo de prueba (modulo.py) por Paula, con cada una de las dos cajas.
 # Escribe "BIEN", "MAL" o "SALTA" por cada una y acaba con el número de fallos.
 AQUI=$(cd "$(dirname "$0")" && pwd)
 fallos=0
@@ -175,6 +176,10 @@ rmdir "$t"
 
 # M6: los chips en la caja nativa (el modo mixto), con esta misma caja.
 sh "$AQUI/mixto.sh" "$@"
+fallos=$((fallos + $?))
+# M6b: un reproductor de módulos de verdad (HippoPlayer, del AmigaOS del usuario; sin él, se salta) toca el módulo de
+# prueba por Paula, con esta misma caja.
+sh "$AQUI/modulo.sh" "$@"
 fallos=$((fallos + $?))
 
 # M4: la caja de ARM, con las mismas pruebas (una vez, desde la de x86).

@@ -189,6 +189,25 @@ ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linu
     Directory Opus pasa de la lectura de `$FFFFEC`. Hecho (bitácora del 2026-11-29): la prueba automática es
     `mixto.c`, en las cuatro cajas; ProTracker abre (no se le hizo sonar: ver la bitácora) y Directory Opus pasa.
 
+- [ ] M6b **ProTracker toca un módulo de verdad.** Lo pide `jefe-dash` (2026-11-29). M6 dejó ProTracker 4.1 abriendo su
+  pantalla en la caja nativa, pero sin sonar: la escena no carga ningún módulo, y la 4.1 suena por AHI, no por Paula.
+  - Un módulo de prueba propio, hecho por un guion nuestro: muestras sintéticas (seno, cuadrada), varias notas, los 4
+    canales y algún efecto sencillo. Es creación propia y puede ir en git; ningún módulo de otros en git.
+  - Que ProTracker lo cargue y lo toque en la caja de Linux (x86 y, si se puede, ARM con `qemu-aarch64`), y que el
+    sonido salga por el servidor de sonido sin huecos. Ver qué camino usa (AHI de la caja o Paula por M6) y arreglar lo
+    que falle en él. Si en el sistema del usuario hay un programa que toque por Paula directamente (ProTracker 2.x/3.x,
+    u otro), probarlo también: es el que de verdad ejercita M6.
+  - Cargar el módulo sin teclado ni ratón de verdad: con lo que ya den las escenas (argumentos, ARexx, guion de
+    arranque, los clics del compositor de mentira). Sin tocar `escenas.sh` ni los ficheros de amiga-en-linux.
+  - La prueba automática: grabar la salida (como `mixto.sh`) y comprobar que las frecuencias de las muestras salen, en
+    orden y sin huecos. Sin ProTracker ni el sistema del usuario (no van en git), se salta. Comparar con FS-UAE y el
+    Kickstart 40.68 si hay algo comparable que medir.
+  - Si sale natural, ProTracker en DashOS (`arranque-virt`); si no, queda pendiente.
+  - A medias (bitácora del 2026-11-29): HippoPlayer (Aminet, del sistema del usuario) toca el módulo por Paula en las
+    dos cajas de Linux, sin huecos y a su tempo, como en FS-UAE (`modulo.sh`, `modulo_oraculo.sh`). ProTracker 4.1 no
+    carga el módulo: solo lo hace con el ratón o el teclado, que le llegan por su manejador de input.device, y la caja
+    no pasa eventos a los manejadores (de amiga-en-linux).
+
 - [ ] M7 **La ROM del Amiga, elegida en Ajustes.** Lo pide el usuario (2026-11-29): poder poner otra ROM (un Kickstart
   propio) sin tocar la imagen ni `DASHOS_KICKSTART`.
   - En Ajustes (`usuario/src/bin/ajustes.rs` o `centro.rs`, lo que sea el centro de control), una entrada "ROM del
@@ -1474,3 +1493,66 @@ little-endian (BIEN entero los dos, el sonido también), `arranque-virt-amiga` y
 captura de ProTracker 4.1 con su pantalla entera. Quitado un volcado de qemu (`caja/qemu_caja-amiga_*.core`, 54 MB,
 fuera de git) que quedó de la tarea. Sin comprobar, como dice la entrada: la Pi, ProTracker tocando un módulo, `VERTB`
 y `PORTS` con servidores, y `Cause` desde una tarea.
+
+- M6b a medias (papel de implementador; rama `chips-pt`, sale de `origin/main` 0efc4c16): **un reproductor de módulos
+  de verdad toca por Paula, en la caja de Linux; ProTracker 4.1 todavía no**. Fuentes: el Hardware Reference Manual (el
+  mapa: `$DC0000`, el reloj), el formato de los módulos de ProTracker (el de siempre, "M.K."), lo que la máquina entera
+  ya leía en `$DC0000` (`maquina_comun.c`, de vAmiga) y lo medido en FS-UAE con el Kickstart 40.68 del usuario. Para
+  saber qué hacen ProTracker 4.1 y HippoPlayer se leyó su código, que es público (github.com/akustikrausch/protracker4,
+  github.com/koobo/HippoPlayer; no es de la ROM, ni de UAE ni de AROS). Nada de UAE, WinUAE, Amiberry ni AROS; no se
+  miró dentro de ninguna ROM.
+  - **El módulo de prueba** (`caja/pruebas_linux/modulo.py`, hecho aquí, va en git; el `.mod` no, se hace al probar):
+    un seno y una cuadrada de 32 bytes por ciclo; cada canal (1, 2, 3, 4) toca una nota sola 4 filas y se corta con C00
+    al entrar la siguiente, y después una bajada de volumen (A01) y una subida del tono (102); vuelve a empezar (D00).
+    Cinco tonos (259, 327, 389, 518 y 436 Hz), 2,88 s por vuelta. `medir_modulo.py` mide una grabación: en trozos de
+    20 ms, qué tono domina (Goertzel), las vueltas con los cinco en orden, los huecos y lo que dura una vuelta. Con lo
+    que saca `openmpt123` del módulo, una vuelta en orden y sin huecos.
+  - **ProTracker 4.1 no carga el módulo** en la caja, y no se arregló: no carga nada por argumentos, ni por ARexx, ni
+    por un guion (el de pruebas de su código, `PT:autotest.txt`, no está en el ejecutable que se reparte). Solo con el
+    ratón (DISK OP., dos clics en el fichero, PLAY) o el teclado. Y los dos le llegan por **su manejador de
+    input.device** (`IND_ADDHANDLER`: los `IECLASS_RAWMOUSE` con el movimiento relativo, los `IECLASS_RAWKEY`), más el
+    botón izquierdo leído en el CIA-A (`$BFE001`, bit 6; un millón de lecturas en 20 s) y el derecho en `POTGOR`. La
+    caja apunta los manejadores pero no les pasa eventos (`pegamento/src/dispositivos.rs`: "los recibe intuition
+    directamente"), así que los clics del compositor de mentira no le llegan. Hacerlo es de amiga-en-linux: intuition
+    (o el compositor de la caja) tendría que dejar sacar los eventos del ratón y del teclado para pasarlos por la cadena
+    de manejadores de 68k (con `ejecutar_68k`, del de más prioridad al de menos), y el botón del ratón tendría que
+    llegar a los chips (el bit 6 del puerto A del CIA-A y `POTGOR`, del lado de `caja/chips`, que es de aquí). No se
+    tocó intuition ni `compositor.rs`.
+  - **Qué camino de sonido usaría ProTracker**: Paula. Al arrancar elige él (AHI si funciona y no está puesto en el
+    controlador de Paula); en la caja su línea de estado dice "AUTO SETUP: RTG SCREEN", sin AHI. Así que, con el
+    módulo cargado, tocaría por los chips del modo mixto (M6), no por el ahi.device de la caja. Sin comprobar.
+  - **HippoPlayer 2.67** (Aminet, en el sistema del usuario, la escena `musica`): toca módulos por Paula y carga el
+    que se le da de argumento. Caía nada más empezar (error de bus en x86; en ARM, "lee de `$DC0000`, fuera de su
+    memoria"): para la semilla de su orden al azar suma cuatro palabras largas de `$DC0000`, el reloj. Ahora la página
+    del reloj (`$DC0000`-`$DCFFFF`) es un hueco más (`CAJA_HUECOS` en `caja.h`, `HUECOS` en `memoria.rs`) y la contesta
+    `caja_chip_leer` como un Amiga sin reloj: `$40` en las impares y 0 en las pares (lo mismo que la máquina entera), con
+    los chips encendidos o no; lo escrito se pierde. En RelevoJIT, sus páginas del anfitrión (`motor_relevo.c`); en
+    Emu68, el fallo y el trampolín (`en_reloj` en `fallo_a64.h`, `caja_fallo` en `motor_emu68.c`). Con eso HippoPlayer
+    toca el módulo de prueba: enciende los chips, pide su temporizador del CIA y Paula da sonido a la mezcla.
+  - La prueba: `caja/pruebas_linux/modulo.sh` (la lanza `maquina.sh`, tras `mixto.sh`, con las dos cajas). HippoPlayer,
+    del AmigaOS del usuario (`CAJA_AMIGAOS` o `~/.cache/dash-emu/sys32mui-apps`; sin él, se salta), con el lanzador de
+    las escenas (un guion propio, el módulo de argumento) y el compositor de mentira, 10 s: no cae y Paula da más de
+    400.000 cuadros con sonido; con servidor de sonido, se graba una salida nula y `medir_modulo.py` tiene que oír dos
+    vueltas por lo menos con los cinco tonos en orden, ningún hueco de 20 ms y la vuelta a menos de un 2 % de 2,88 s.
+    - Medido: en x86, 3 vueltas en orden, de 2,880 s (otras veces 2,870 y 2,887), sin huecos; en ARM (`qemu-aarch64`),
+      3 vueltas de 2,880 s, sin huecos. Unos 470.000 cuadros de Paula con sonido en 10 s, ninguno perdido.
+  - **El oráculo**: `caja/pruebas_linux/modulo_oraculo.sh` (a mano, no va en `prueba.sh`): el mismo HippoPlayer con el
+    mismo módulo en FS-UAE (A1200, Kickstart 40.68 del usuario), grabado de una salida nula (FS-UAE por OpenAL, con
+    `PULSE_SINK`) y medido igual. 7 vueltas en orden, de 2,873 y 2,877 s (dos vueltas), sin huecos. Los lados, como en
+    la caja: los canales 1 y 4 a la izquierda, 2 y 3 a la derecha (FS-UAE mezcla un poco el otro lado; la caja, nada), y
+    el seno a un 70 % de la cuadrada en los dos.
+  - Captura (en el scratchpad, `entrega/m6b_hippoplayer.png`): HippoPlayer en la caja de x86 con el módulo ("Dashos
+    M6b", "Protracker"), el tiempo de 00:03 a 00:07. Las letras de sus botones no salen (las fuentes; de amiga-en-linux,
+    como en AmigaAMP). **De ProTracker tocando no hay captura**: no carga el módulo (arriba).
+  - Comprobado: `cargo test` de `caja/chips`, `caja/sonido` y `caja/exec`; `pruebas_fallo` (el decodificador y el
+    trampolín, con el reloj en `en_zona`; 0 fallos); `modulo.sh` con las dos cajas; `modulo_oraculo.sh` en FS-UAE;
+    `caja/pruebas_linux/prueba.sh` (0 fallos, con `modulo.sh` en las dos cajas); `make -C kernel prueba`,
+    `arranque-virt` (BIEN entero, el sonido también), `arranque-virt-amiga` y `caja-x86`, todo a la primera y sin
+    ningún `FALTA`.
+  - No comprobado: ProTracker 4.1 tocando (no carga); ProTracker en DashOS (`arranque-virt`), pendiente: ni el sistema
+    del usuario ni HippoPlayer van en la imagen, y el ratón le llegaría igual de mal; HippoPlayer en DashOS, tampoco;
+    un programa que escriba en el reloj (lo escrito se pierde, sin oráculo); la Pi de verdad.
+  - Ficheros de otras sesiones: ninguno de `dashos-ec` (`caja.c`, `programas.S`, `caja/Makefile`, `kernel/src/inicio.rs`,
+    `kernel/Makefile` no se tocaron). De amiga-en-linux, ninguno. `caja/caja.h`, `fallo_a64.h`, los dos motores,
+    `pegamento/src/chips.rs` y `memoria.rs` son de M6. `docs/referencia/servicios.md`: la línea del reloj. Sin cambios
+    en Emu68 (sigue en 3db7155).

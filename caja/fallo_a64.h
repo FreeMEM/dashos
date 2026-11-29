@@ -16,6 +16,8 @@
 #define CHIPS_ZONA   0x00010000u    /* cada zona, 64 KB */
 #define PIE_ROM      0x00F80000u    /* M6: el pie de la ROM, $F80000-$FFFFFF (solo se lee; caja_chip_leer) */
 #define PIE_ROM_ZONA 0x00080000u
+#define RELOJ_RTC    0x00DC0000u    /* M6b: el reloj, $DC0000-$DCFFFF (sin reloj: lo de caja_chip_leer; no escribe) */
+#define RELOJ_RTC_ZONA 0x00010000u
 
 /* Un trozo de memoria tal como lo vería la instrucción: los bytes en el orden del 68k, leídos o escritos en el orden
    de la caja. Así la carga da al registro lo mismo que daría sobre la memoria del 68k (en big-endian, el valor; en
@@ -63,6 +65,12 @@ static inline int en_pie(uint64_t dir, unsigned n)
     return dir >= PIE_ROM && dir + n <= PIE_ROM + PIE_ROM_ZONA;
 }
 
+/* ¿Cae [dir, dir + n) entero en la página del reloj (M6b)? */
+static inline int en_reloj(uint64_t dir, unsigned n)
+{
+    return dir >= RELOJ_RTC && dir + n <= RELOJ_RTC + RELOJ_RTC_ZONA;
+}
+
 /* ¿Cae [dir, dir + n) entero en una de las dos zonas de los chips? */
 static inline int en_chips(uint64_t dir, unsigned n)
 {
@@ -70,11 +78,11 @@ static inline int en_chips(uint64_t dir, unsigned n)
     return (dir >= CHIPS_CIA && fin <= CHIPS_CIA + CHIPS_ZONA) || (dir >= CHIPS_CUSTOM && fin <= CHIPS_CUSTOM + CHIPS_ZONA);
 }
 
-/* ¿Cae [dir, dir + n) entero en una de las dos zonas, o en el pie de la ROM (M6)? Un acceso que cruza de una zona a lo
-   de fuera (otra zona, RAM o nada) no se parte: no es de los chips, y acaba como sin ellos. */
+/* ¿Cae [dir, dir + n) entero en una de las dos zonas, en el pie de la ROM (M6) o en el reloj (M6b)? Un acceso que
+   cruza de una zona a lo de fuera (otra zona, RAM o nada) no se parte: no es de los chips, y acaba como sin ellos. */
 static inline int en_zona(uint64_t dir, unsigned n)
 {
-    return en_chips(dir, n) || en_pie(dir, n);
+    return en_chips(dir, n) || en_pie(dir, n) || en_reloj(dir, n);
 }
 
 /* Atiende la instrucción `ins` del marco con los chips, a la hora `hora`: pone los registros y PC + 4 en el marco.

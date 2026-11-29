@@ -34,7 +34,8 @@
       (también si la RAM crece por encima: nunca son RAM, CAJA_HUECOS). Con los chips apagados, el primer acceso a las
       de los chips los enciende (caja_chips_mixto y motor_chips(2)); si la caja no puede, cae el programa (el Enforcer,
       como la escritura en la página 0: el anfitrión no puede dar un error de bus). El pie de la ROM se lee de la caja
-      (caja_chip_leer); escribir ahí es el Enforcer.
+      (caja_chip_leer); escribir ahí es el Enforcer. M6b: la página del reloj ($DC0000) también es del anfitrión: se
+      lee de la caja, como en un Amiga sin reloj, y lo escrito se pierde (HippoPlayer lee de ahí para su semilla).
 */
 
 #include <stdint.h>
@@ -149,6 +150,8 @@ static void pagina_escribir(void *ctx, uint32_t dir, uint32_t v, unsigned largo)
 /* K3: las páginas de los chips del Amiga, cada una de 64 KB, como las de RelevoJIT. M6: y las del pie de la ROM. */
 #define PIE_ROM      0x00F80000u    /* el pie de la ROM, hasta $FFFFFF */
 #define PIE_ROM_FIN  0x01000000u
+#define RELOJ_RTC    0x00DC0000u    /* M6b: el reloj, una página de 64 KB (caja_chip_leer; no escribe) */
+#define RELOJ_RTC_FIN 0x00DD0000u
 
 /* M6: el Enforcer de las páginas del anfitrión (como la escritura en la página 0): cae el programa. */
 static void fuera(uint32_t dir, int escribe)
@@ -171,7 +174,8 @@ static int chips_a_mano(void)
 static uint32_t anfitrion_leer(void *ctx, uint32_t dir, unsigned largo)
 {
     if (dir < RELEVO_PAGE_SIZE) return pagina_leer(ctx, dir, largo);
-    if (dir >= PIE_ROM && dir < PIE_ROM_FIN) return caja_chip_leer(dir, largo, relevo_cycles(cpu));
+    if ((dir >= PIE_ROM && dir < PIE_ROM_FIN) || (dir >= RELOJ_RTC && dir < RELOJ_RTC_FIN))
+        return caja_chip_leer(dir, largo, relevo_cycles(cpu));
     if (!chips_a_mano()) {
         fuera(dir, 0);
         return 0;
@@ -185,6 +189,7 @@ static void anfitrion_escribir(void *ctx, uint32_t dir, uint32_t v, unsigned lar
         pagina_escribir(ctx, dir, v, largo);
         return;
     }
+    if (dir >= RELOJ_RTC && dir < RELOJ_RTC_FIN) return;   /* M6b: el reloj no se pone */
     if ((dir >= PIE_ROM && dir < PIE_ROM_FIN) || !chips_a_mano()) {
         fuera(dir, 1);
         return;

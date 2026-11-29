@@ -338,14 +338,15 @@ static int perdido_fallo(marco_fallo *m)
 
 /* El manejador de fallos del hilo de la caja, siempre puesto (motor_iniciar): los chips, si están encendidos, y lo
    que sale de la memoria del 68k. M6: el primer acceso a los chips con ellos apagados los enciende en el modo mixto
-   (caja_chips_mixto y motor_chips(2)); el pie de la ROM se lee siempre (las escrituras, al Enforcer). */
+   (caja_chips_mixto y motor_chips(2)); el pie de la ROM se lee siempre (las escrituras, al Enforcer), y el reloj
+   (M6b) también (las escrituras no hacen nada). */
 static int caja_fallo(struct marco_fallo *m)
 {
     if (((m->esr >> 26) & 0x3f) == CLASE_DATOS_EL0) {
         if (en_chips(m->far, 1)) {
             if (!chips_en && caja_chips_mixto()) motor_chips(2);
             if (chips_en && chips_fallo(m)) return 1;
-        } else if (en_pie(m->far, 1) && chips_fallo(m))
+        } else if ((en_pie(m->far, 1) || en_reloj(m->far, 1)) && chips_fallo(m))
             return 1;
     }
     return perdido_fallo(m);
