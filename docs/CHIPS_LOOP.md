@@ -1,4 +1,4 @@
-# Chips del Amiga, fases 1 y 2: plan y bitácora
+# Chips del Amiga, fases 1, 2 y 3: plan y bitácora
 
 Encargo del usuario (2026-11-27), por medio de `jefe-dash`: empezar la fase 1 de S18 (`docs/diseño/S18-chips.md`).
 Hay que capturar los accesos a `$DFF000` y a los CIA, con un reloj propio de la caja, sobre `caja/motor.h`, para que
@@ -240,6 +240,39 @@ ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linu
 
 Lo que no es de la fase 2: el disco ADF, el teclado y el ratón del Amiga en la ventana, el sonido hacia el servidor de
 audio (fase 4), el disco duro y WHDLoad (fase 5), AGA (fase 6).
+
+### Fase 3: disco, teclado, ratón y sonido de la máquina entera
+
+Encargo del usuario (2026-11-29, en esta sesión): seguir con la fase 3. Es la fase 4 de S18 (sección 10): Paula hacia
+el sonido, el disco ADF por DMA, teclado, ratón y joystick, y todo ello en la ventana de DashOS. Se enseña con un ADF
+propio que arranca y suena, y con un juego del usuario jugable (en local, nunca en git). Como en la fase 2: primero en
+la caja de Linux x86 (RelevoJIT), luego ARM (Emu68) y DashOS. Oráculo: FS-UAE con el Kickstart 3.1 de A500.
+
+- [ ] N1 **El disco ADF por DMA.** `--df0 <fichero.adf>` (y el ajuste de M7 cuando toque): la unidad con disco (motor,
+  cabezal, pista 0, índice, cambio de disco, protección contra escritura), la pista en MFM a partir del ADF (sectores
+  con su cabecera, sus sumas y el hueco), `DSKPT`, `DSKLEN` (las dos escrituras), `DSKSYNC`, `ADKCON` (`WORDSYNC`,
+  `MFMPREC`), `DSKBYTR` y las interrupciones `DSKBLK` y `DSKSYNC`, a la hora del nivel línea. Solo lectura de momento.
+  Fuentes: el Hardware Reference Manual, el formato de disco de AmigaDOS (el RKM de dispositivos, trackdisk) y vAmiga
+  (`Core`, MPL, con su aviso). La prueba: un ADF propio, hecho por un guion de `tools/` (bloque de arranque con su suma
+  que pinta la pantalla y escribe por la serie), arranca con el Kickstart 3.1 y con AROS igual que en FS-UAE (huellas y
+  serie); y el Kickstart 3.1 lee un ADF de datos propio con `trackdisk.device` (DiskChange, lectura de pistas sueltas).
+- [ ] N2 **Teclado, ratón y joystick de la máquina.** El teclado por el registro serie del CIA-A (`SP`, `KDAT`, el
+  saludo con `KCLK`, los códigos crudos del A500, el arranque del teclado con `$FD`/`$FE`), el ratón por los contadores
+  de `JOY0DAT` y los botones (`PRA` y `POTGOR`, ya de M6c), y el joystick por `JOY1DAT` y el disparo. De la ventana de
+  la caja de Linux (Wayland) y de la de DashOS. La prueba: un ADF propio que enseña en pantalla y por la serie las teclas
+  y el ratón que le llegan, con eventos de prueba (el compositor de mentira, `compositor_falso.py`, y en DashOS las
+  teclas de QEMU), contra lo que se espera; y el Kickstart 3.1 con su pantalla de "inserta un disco" no se cuelga con
+  teclas.
+- [ ] N3 **El sonido de la máquina.** Paula de la máquina entera hacia el sonido del anfitrión: en Linux por el
+  servidor de sonido (como el modo mixto, M6), en DashOS por el servicio de sonido, a su hora (sin huecos ni deriva; la
+  máquina manda el ritmo y el sonido se ajusta). La prueba: un ADF propio que toca un tono y una muestra por los cuatro
+  canales, grabado, con las frecuencias y los lados de FS-UAE.
+- [ ] N4 **En DashOS.** La máquina con disco en la ventana: el ADF desde `Home:` (o el ajuste de M7, ampliado con
+  `df0 = ...`), las teclas y el ratón de la ventana hacia N2, y el sonido de N3. La prueba: `arranque-virt-amiga` con el
+  ADF propio de N1 arranca, pinta y suena; las teclas de QEMU llegan.
+- [ ] N5 **Un juego del usuario, jugable.** Con un ADF del usuario (en local; nunca en git ni en capturas que se
+  publiquen fuera), en Linux y en DashOS: arranca, se ve, suena y se juega con teclado y ratón o joystick. Tabla con lo
+  que va y lo que no, como la de las escenas. Lo que salga se arregla aquí o pasa a la tarea que toque.
 
 ## Bloqueos
 
