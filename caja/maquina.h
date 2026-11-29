@@ -7,6 +7,7 @@
 
     caja-amiga [-v] --maquina [<rom> [--ext <rom>]] [--chip 512|1024] [--slow 0|512] [--segundos N] [--interprete]
                [--captura N fichero.png]... [--capturas N1,N2,... prefijo] [--volcado fichero] [--serie fichero]
+               [--huellas N1,N2,...] [--pares L:C...] [--espera-disco]
 
     M2: --captura guarda la imagen de Denise (752 x 286) del cuadro N (1 es el primero acabado) como PNG, y escribe su
     huella (FNV-1a de 64 bits de los bytes R, G, B); --capturas, varias, en <prefijo>N.png. --volcado escribe la chip
@@ -15,6 +16,13 @@
     M3: --ext da la ROM de extensión (512 KB, en $E00000), como la de AROS; vale también una ROM de 1 MB con las dos
     (la extensión primero). Sin ROM, la de AROS de la caché de tools/rom_aros.sh. --serie guarda lo que sale por el
     puerto serie (AROS escribe ahí su registro); CAJA_AMIGA_TRAZA=serie lo saca por la traza.
+
+    M4b (la caja de DashOS, en arranque-virt): --huellas da la huella de esos cuadros sin guardarlos (DashOS no tiene
+    ficheros para la caja); --pares, las huellas que se esperan de una pantalla entrelazada, de dos en dos (campo largo y
+    campo corto, las de FS-UAE de maquina.sh), y al acabar se dice cuántos pares de cuadros seguidos son de esos;
+    --espera-disco dice al acabar si llegó a la hora pedida sin caer y con DF0 sondeada por lo menos dos veces desde los
+    4 s (la espera del disco), y con --pares, si un tercio de los pares es de los esperados. CAJA_AMIGA_TRAZA=serie o
+    df0, sin "maquina", saca solo esas líneas de la traza (lo que sale por el puerto serie, lo que hace DF0).
 
     Con CAJA_AMIGA_TRAZA=maquina, la traza por la salida de errores (maquina.c); con "blit", cada blit del 68k con sus
     registros; con "custom", cada escritura del 68k en los registros de los chips (menos el Blitter, INTENA e INTREQ).

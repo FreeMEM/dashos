@@ -92,7 +92,8 @@ impl MemoriaChip for Ram {
             let (_, ruta) = v.pedidas.swap_remove(i);
             v.huella = huella(&v.cuadro);
             v.larga = largo;
-            if guardar(&ruta, &png(ANCHO, ALTO, &v.cuadro)) {
+            // M4b: sin fichero (`--huellas`), solo la huella.
+            if ruta.is_empty() || guardar(&ruta, &png(ANCHO, ALTO, &v.cuadro)) {
                 v.hechas += 1;
             } else {
                 v.fallidas += 1;
@@ -258,7 +259,7 @@ pub extern "C" fn caja_maquina_plazo(hora: u64) -> CajaPlazo {
 }
 
 /// M2: guarda como PNG en `ruta` la imagen de Denise del cuadro `cuadro` (1 es el primero que acaba tras el encendido).
-/// Enciende la imagen si no lo estaba. Se llama tras `caja_maquina_encender`, antes de correr. 0 si se apuntó.
+/// Con `ruta` vacía (M4b, `--huellas`), solo su huella. Enciende la imagen si no lo estaba. Se llama tras `caja_maquina_encender`, antes de correr. 0 si se apuntó.
 ///
 /// # Safety
 /// `ruta` es una cadena de C terminada en 0.

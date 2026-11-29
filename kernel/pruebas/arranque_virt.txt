@@ -1219,6 +1219,19 @@ DashOS en marcha con 4 núcleos.
 #[arm: K7, lo que cuesta una lectura de los chips en Emu68, por el fallo y con la instrucción reescrita (el trampolín)
 ~│   [caja-amiga] chips: coste de una lectura de VPOSR (K7, QEMU): bien
 #]
+# M4b (docs/CHIPS_LOOP.md): la máquina entera. Otra caja (`caja-maquina`, la misma con la llave "rom-amiga") es un A500
+# que arranca la ROM de AROS de la imagen, a la vez que la nativa. En 8 s de hora del Amiga escribe su registro por el
+# puerto serie, busca el disco en DF0 (la espera del disco) y pinta su pantalla de arranque, con las huellas de FS-UAE
+# de M3. Solo en ARM (con Emu68); y solo si la ROM estaba en la caché de tools/rom_aros.sh al construir: si no, el
+# Makefile quita el bloque de "#[arm aros" y espera la línea de que se salta.
+#[arm aros: la ROM de AROS en la imagen
+~│   [caja-maquina] máquina entera (M4b): la ROM de AROS de la imagen
+~│   [caja-maquina] máquina entera: Código fuente: https://github.com/aros-development-team/AROS
+~│   [caja-maquina] maquina: [   1.
+~serie: ROMInfo: 1MiB ROM detected
+~│   [caja-maquina] maquina: la espera del disco: 8 s de hora del Amiga sin caer, DF0 sondeada
+~pares de campos: bien
+#]
 ~│   [caja-amiga] hunk hostil: 9216 cortes y 21000 mutaciones de saludo.exe (1000 con AllocMem)
 # H5: una ventana Amiga en el escritorio. ventana.exe lee SYS:LEEME.txt por dos.library (el servicio de archivos
 # debajo), abre una ventana con OpenWindowTags, dibuja fuera (nada) y dentro (rectángulos, líneas, texto) y espera; el

@@ -91,6 +91,15 @@ long plat_reservar(uintptr_t va, size_t largo);
 long plat_compartida(size_t largo);
 long plat_compartida_poner(long llave, size_t desde, uintptr_t va, size_t largo, int permisos);
 
+/* M4b (docs/CHIPS_LOOP.md), solo en DashOS: la llave de nacimiento que se llama `nombre` en la tabla de llaves (llamada
+   56), o 0 si no hay; y el entorno de la máquina entera, que en DashOS no existe: lo pone la caja (plat_entorno lo lee,
+   como en Linux). En DashOS, plat_fichero_leer lee también "llave:<nombre>" (los datos de esa llave, un objeto de
+   memoria de `inicio` con la ROM: plataforma_dashos.c) y "llave:<nombre>:LEEME" (el texto que va con ella). */
+long plat_llave(const char *nombre);
+void plat_marca(const char *marca);   /* lo que va delante de cada trozo de plat_error */
+void plat_entorno_poner(const char *nombre, const char *valor);
+const char *plat_entorno(const char *nombre);
+
 /* En Linux, lo que lee el programa de la consola (la entrada estándar): lo leído, 0 al final, o un error. */
 long plat_consola_leer(char *s, size_t n);
 

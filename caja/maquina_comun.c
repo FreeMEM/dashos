@@ -59,7 +59,6 @@ void *memset(void *ptr, int fill, size_t sz);
 #include "support.h"
 #endif
 
-const char *plat_entorno(const char *nombre);   /* caja_linux.c */
 
 /* --- Los chips de la máquina (pegamento/src/maquina.rs) --- */
 
@@ -111,7 +110,7 @@ static const char *const nombre_tipo[] = { "nada", "RAM", "ROM", "chip RAM (espe
 static uint8_t *mem;
 static uint8_t tipo[PAGINAS];
 static uint32_t chip_largo = 512u << 10, slow_largo;
-static int traza, traza_blit, traza_custom, traza_serie;
+static int traza, traza_blit, traza_custom, traza_serie, traza_df0;
 
 /* M3: lo que sale por el puerto serie: para la traza, la línea en curso; para --serie, todo (hasta SERIE_MAX). */
 #define SERIE_MAX (1u << 20)
@@ -164,17 +163,32 @@ static void dice(const char *f, ...)
 }
 
 /* Una línea de la traza: la hora (segundos de la máquina y ciclos) y el PC. */
-static void tz(const char *f, ...)
+static void vtz(const char *f, va_list v)
 {
-    if (!traza) return;
     uint64_t h = hora();
     dice("maquina: [%4u.%06u s, %10lu] PC $%06x ", (unsigned)(h / RELOJ), (unsigned)(h % RELOJ * 1000000 / RELOJ),
          (unsigned long)h, pc_ahora() & 0xFFFFFF);
+    vkprintf_pc(tpon, 0, f, v);
+    tpon(0, '\n');
+}
+
+static void tz(const char *f, ...)
+{
+    if (!traza) return;
     va_list v;
     va_start(v, f);
-    vkprintf_pc(tpon, 0, f, v);
+    vtz(f, v);
     va_end(v);
-    tpon(0, '\n');
+}
+
+/* M4b: las líneas de la traza que se piden sueltas (CAJA_AMIGA_TRAZA=serie o df0, sin "maquina"): solo esas. */
+static void tz_suelta(int pedida, const char *f, ...)
+{
+    if (!traza && !pedida) return;
+    va_list v;
+    va_start(v, f);
+    vtz(f, v);
+    va_end(v);
 }
 
 /* Los accesos a nada (fuera de los chips, y los de los chips que no se imitan): cuántos de cada dirección. Cada una
@@ -273,6 +287,16 @@ static void mapa_inicial(void)
 
 static struct estado_maquina visto;
 
+/* M4b: la espera del disco (--espera-disco): los pasos de DF0 desde los ESPERA_DESDE s de hora del Amiga. Tras el
+   arranque, el Kickstart 3.1 y AROS buscan el disco moviendo el cabezal cada 2,5 s más o menos (la primera vez, antes
+   de los 3 s). */
+#define ESPERA_DESDE 4
+static uint64_t df0_tarde;
+
+/* M4b: las capturas, para comparar las de la pantalla entrelazada con --pares. (Más abajo, con los argumentos.) */
+static int captura_sin_fichero(uint64_t cuadro);
+static void huella_vista(uint64_t cuadro, uint64_t huella, int campo);
+
 static void rearmar(uint64_t h)
 {
     struct caja_plazo p = caja_maquina_plazo(h);
@@ -300,7 +324,7 @@ static void serie_sacar(void)
                 continue;
             }
             serie_linea[serie_largo_linea] = 0;
-            tz("serie: %s", serie_linea);
+            tz_suelta(1, "serie: %s", serie_linea);
             serie_largo_linea = 0;
         }
     }
@@ -315,22 +339,27 @@ static void mirar(int escritura, uint32_t valor, unsigned largo)
         tz("OVL a %u: %s en $000000", e.ovl, e.ovl ? "la ROM" : "la chip RAM");
         mapear_ovl((int)e.ovl);
     }
-    /* M2: cada captura, con su huella, siempre (la prueba la mira). */
+    /* M2: cada captura, con su huella, siempre (la prueba la mira). M4b: las de --huellas no van a un fichero. */
     if (e.capturas != visto.capturas) {
-        dice("maquina: cuadro %lu guardado, huella %016lx\n", (unsigned long)e.cuadros, (unsigned long)e.huella);
+        dice("maquina: cuadro %lu %s, huella %016lx\n", (unsigned long)e.cuadros,
+             captura_sin_fichero(e.cuadros) ? "visto" : "guardado", (unsigned long)e.huella);
         /* M3: con entrelazado (BPLCON0, LACE), qué campo es: el del cuadro largo (313 líneas) o el del corto. */
         if (e.bplcon0 & 4)
             dice("maquina: cuadro %lu: campo %s (entrelazado)\n", (unsigned long)e.cuadros,
                  e.captura_larga ? "largo" : "corto");
+        huella_vista(e.cuadros, e.huella, e.bplcon0 & 4 ? (e.captura_larga ? 1 : 2) : 0);
     }
     if (e.capturas_fallidas != visto.capturas_fallidas)
         dice("maquina: cuadro %lu: no se pudo guardar la captura\n", (unsigned long)e.cuadros);
     if (traza) {
         if (e.color00 != visto.color00) tz("COLOR00 $%03x", e.color00);
         if (e.nadie > visto.nadie) a_nadie(e.ultimo_nadie, escritura, T_CUSTOM, valor, largo);
-        if (e.df0_motor != visto.df0_motor) tz("DF0: motor %s", e.df0_motor ? "en marcha" : "parado");
-        if (e.df0_pasos != visto.df0_pasos) tz("DF0: paso, cilindro %u", e.df0_cilindro);
         if (e.led != visto.led) tz("LED %s", e.led ? "encendido" : "apagado");
+    }
+    if (e.df0_motor != visto.df0_motor) tz_suelta(traza_df0, "DF0: motor %s", e.df0_motor ? "en marcha" : "parado");
+    if (e.df0_pasos != visto.df0_pasos) {
+        tz_suelta(traza_df0, "DF0: paso, cilindro %u", e.df0_cilindro);
+        if (hora() >= (uint64_t)ESPERA_DESDE * RELOJ) df0_tarde += e.df0_pasos - visto.df0_pasos;
     }
     visto = e;
 }
@@ -485,7 +514,7 @@ static int uso(void)
 {
     dice("uso: caja-amiga [-v] --maquina [<rom> [--ext <rom>]] [--chip 512|1024] [--slow 0|512] [--segundos N]\n");
     dice("                [--interprete] [--captura N fichero.png]... [--capturas N1,N2,... prefijo]\n");
-    dice("                [--volcado fichero] [--serie fichero]\n");
+    dice("                [--volcado fichero] [--serie fichero] [--huellas N1,N2,...] [--pares L:C...] [--espera-disco]\n");
     dice("  arranca la ROM (un Kickstart de 256 o 512 KB) en un A500 sin ampliaciones; DF0 sin disco\n");
     dice("  --ext: la ROM de extensión (512 KB, en $E00000), como la de AROS; o una ROM de 1 MB con las dos\n");
     dice("  sin ROM: la de AROS, de la caché de tools/rom_aros.sh ($DASHOS_ROM_AROS o ~/.cache/dashos-rom-aros)\n");
@@ -494,9 +523,12 @@ static int uso(void)
     dice("  --captura: la imagen de Denise (752 x 286) del cuadro N (1 es el primero) como PNG\n");
     dice("  --capturas: los cuadros N1, N2... en <prefijo>N1.png, <prefijo>N2.png...\n");
     dice("  --volcado: la chip RAM al acabar, tal cual (para mirar; lo que hay la ha escrito la ROM: fuera de git)\n");
+    dice("  --huellas: la huella de los cuadros N1, N2..., sin guardarlos\n");
+    dice("  --pares: las huellas esperadas de una pantalla entrelazada (campo largo:campo corto, en hexadecimal)\n");
+    dice("  --espera-disco: al acabar, si llegó sin caer, con DF0 sondeada desde los 4 s (y los --pares)\n");
     dice("  CAJA_AMIGA_TRAZA=maquina: COLOR00, RESET, accesos a nada, excepciones y DF0, con la hora\n");
     dice("  CAJA_AMIGA_TRAZA=blit / custom: además, cada blit / cada escritura del 68k en los chips\n");
-    dice("  CAJA_AMIGA_TRAZA=serie: lo que sale por el puerto serie, línea a línea\n");
+    dice("  CAJA_AMIGA_TRAZA=serie / df0: lo que sale por el puerto serie, línea a línea / lo que hace DF0\n");
     return 2;
 }
 
@@ -515,13 +547,23 @@ static int pedir_captura(uint32_t cuadro, const char *ruta)
     return 1;
 }
 
-/* "N1,N2,..." con el prefijo: <prefijo>N.png por cada uno. */
+/* "N1,N2,..." con el prefijo: <prefijo>N.png por cada uno. M4b: sin prefijo (--huellas), sin fichero: solo la huella. */
 static int pedir_capturas(const char *lista, const char *prefijo)
 {
     while (*lista) {
         if (capturas_n == CAPTURAS_MAX) return 0;
         char *r = rutas[capturas_n];
         int k = 0;
+        if (!prefijo) {
+            uint32_t n = 0;
+            const char *a = lista;
+            while (*lista >= '0' && *lista <= '9' && lista - a < 9) n = n * 10 + (uint32_t)(*lista++ - '0');
+            if (lista == a || (*lista && *lista != ',')) return 0;
+            if (*lista) lista++;
+            r[0] = 0;
+            if (!pedir_captura(n, r)) return 0;
+            continue;
+        }
         for (const char *p = prefijo; *p; p++) {
             if (k == 490) return 0;
             r[k++] = *p;
@@ -538,6 +580,75 @@ static int pedir_capturas(const char *lista, const char *prefijo)
         if (!pedir_captura(n, r)) return 0;
     }
     return 1;
+}
+
+static int captura_sin_fichero(uint64_t cuadro)
+{
+    for (int c = 0; c < capturas_n; c++)
+        if (capturas[c].cuadro == cuadro) return !capturas[c].ruta[0];
+    return 0;
+}
+
+/* M4b: --pares "L1:C1 L2:C2 ...": las huellas de una pantalla entrelazada que se esperan, de dos en dos (la del campo
+   largo y la del corto; las de maquina.sh, sacadas de FS-UAE). Con ellas, cada dos capturas de cuadros seguidos (N y
+   N + 1), una de cada campo, son un par; al acabar se dice cuántos pares son de los esperados. */
+#define PARES_MAX 8
+static uint64_t pares[PARES_MAX][2];
+static int pares_n;
+static struct { uint64_t cuadro, huella; int campo; } vistas[CAPTURAS_MAX];
+static int vistas_n;
+
+static void huella_vista(uint64_t cuadro, uint64_t huella, int campo)
+{
+    if (vistas_n == CAPTURAS_MAX) return;
+    vistas[vistas_n].cuadro = cuadro;
+    vistas[vistas_n].huella = huella;
+    vistas[vistas_n].campo = campo;
+    vistas_n++;
+}
+
+static int hex(const char **s, uint64_t *v)
+{
+    uint64_t n = 0;
+    int k = 0;
+    for (;; (*s)++, k++) {
+        char c = **s;
+        unsigned d = c >= '0' && c <= '9' ? (unsigned)(c - '0') : c >= 'a' && c <= 'f' ? (unsigned)(c - 'a' + 10) : 16;
+        if (d == 16) break;
+        n = n << 4 | d;
+    }
+    *v = n;
+    return k > 0 && k <= 16;
+}
+
+static int leer_pares(const char *s)
+{
+    while (*s) {
+        if (*s == ' ') { s++; continue; }
+        if (pares_n == PARES_MAX || !hex(&s, &pares[pares_n][0]) || *s++ != ':' || !hex(&s, &pares[pares_n][1]))
+            return 0;
+        pares_n++;
+    }
+    return pares_n > 0;
+}
+
+/* Cuántos pares de capturas seguidas hay (`total`) y cuántos son de los esperados. */
+static unsigned pares_iguales(unsigned *total)
+{
+    unsigned t = 0, iguales = 0;
+    for (int i = 0; i + 1 < vistas_n; i++) {
+        if (vistas[i + 1].cuadro != vistas[i].cuadro + 1) continue;
+        t++;
+        int a = vistas[i].campo, b = vistas[i + 1].campo;
+        uint64_t largo = a == 1 ? vistas[i].huella : vistas[i + 1].huella;
+        uint64_t corto = a == 1 ? vistas[i + 1].huella : vistas[i].huella;
+        if (a && b && a != b)
+            for (int p = 0; p < pares_n; p++)
+                if (pares[p][0] == largo && pares[p][1] == corto) { iguales++; break; }
+        i++;
+    }
+    *total = t;
+    return iguales;
 }
 
 /* M3: las rutas de la ROM de AROS en la caché de tools/rom_aros.sh. 1 si se pueden hacer (no mira si están). */
@@ -574,7 +685,7 @@ static int rom_aros(void)
 
 /* Lo pedido en la línea de órdenes. */
 static const char *rom, *ext, *volcado, *serie;
-static int de_la_cache, interprete;
+static int de_la_cache, interprete, espera_disco;
 static uint32_t segundos = 10;
 static long rom_largo;
 
@@ -596,6 +707,12 @@ static int argumentos(int argc, char **argv)
             i += 2;
         } else if (igual(argv[i], "--capturas") && i + 2 < argc && pedir_capturas(argv[i + 1], argv[i + 2])) {
             i += 2;
+        } else if (igual(argv[i], "--huellas") && i + 1 < argc && pedir_capturas(argv[i + 1], 0)) {
+            i++;
+        } else if (igual(argv[i], "--pares") && i + 1 < argc && leer_pares(argv[i + 1])) {
+            i++;
+        } else if (igual(argv[i], "--espera-disco")) {
+            espera_disco = 1;
         } else if (igual(argv[i], "--volcado") && i + 1 < argc) {
             volcado = argv[++i];
         } else if (igual(argv[i], "--ext") && i + 1 < argc) {
@@ -625,7 +742,8 @@ static int argumentos(int argc, char **argv)
     traza_blit = contiene(plat_entorno("CAJA_AMIGA_TRAZA"), "blit");
     traza_custom = contiene(plat_entorno("CAJA_AMIGA_TRAZA"), "custom");
     traza_serie = contiene(plat_entorno("CAJA_AMIGA_TRAZA"), "serie");
-    if (traza_blit || traza_custom || traza_serie) traza = 1;
+    traza_df0 = contiene(plat_entorno("CAJA_AMIGA_TRAZA"), "df0");
+    if (traza_blit || traza_custom) traza = 1;
     return 0;
 }
 
@@ -716,5 +834,20 @@ static int resumen(int codigo_salida, uint64_t us)
     if (serie_bytes) dice("maquina: %lu bytes por el puerto serie\n", (unsigned long)serie_bytes);
     if (serie && caja_maquina_guardar(serie, serie_todo, serie_n))
         dice("maquina: no se pudo escribir lo del puerto serie en %s\n", serie);
+    /* M4b: --espera-disco: los segundos pedidos sin caer, y DF0 sondeada por lo menos dos veces desde los ESPERA_DESDE
+       s; con --pares, además, un tercio de los pares de campos (y por lo menos uno) con las huellas esperadas. */
+    if (espera_disco) {
+        unsigned total = 0, iguales = pares_n ? pares_iguales(&total) : 0;
+        int bien = codigo_salida == 0 && h >= (uint64_t)segundos * RELOJ && df0_tarde >= 2 &&
+                   (!pares_n || (iguales && 3 * iguales >= total));
+        if (pares_n)
+            dice("maquina: la espera del disco: %u s de hora del Amiga sin caer, DF0 sondeada %lu veces desde los %u s, "
+                 "la pantalla en %u de %u pares de campos: %s\n",
+                 segundos, (unsigned long)df0_tarde, ESPERA_DESDE, iguales, total, bien ? "bien" : "MAL");
+        else
+            dice("maquina: la espera del disco: %u s de hora del Amiga sin caer, DF0 sondeada %lu veces desde los %u s: "
+                 "%s\n", segundos, (unsigned long)df0_tarde, ESPERA_DESDE, bien ? "bien" : "MAL");
+        if (!bien && !codigo_salida) codigo_salida = 6;
+    }
     return codigo_salida;
 }

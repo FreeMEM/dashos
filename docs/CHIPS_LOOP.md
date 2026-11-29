@@ -167,10 +167,10 @@ ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linu
   en la máquina entera si no hay Kickstart. La prueba: llega a su pantalla de arranque sin disco (la imagen se compara
   con la de FS-UAE con esa misma ROM). Lo que la ROM de AROS pida de más (su ROM de extensión, otra memoria) se
   apunta.
-- [ ] M4 **ARM.** M1 a M3 con Emu68: la caja de Linux de ARM y la caja de DashOS en `arranque-virt` (la ROM de AROS en
+- [x] M4 **ARM.** M1 a M3 con Emu68: la caja de Linux de ARM y la caja de DashOS en `arranque-virt` (la ROM de AROS en
   la imagen; el Kickstart del usuario solo si está en la máquina que construye). La chip RAM y la ROM, proyectadas; los
-  chips, por el fallo y el trampolín de K6 y K7; el `IPL`, por el plazo de K8. M4a (la caja de Linux de ARM) hecho;
-  M4b (la caja de DashOS), pendiente: bitácora del 2026-11-29.
+  chips, por el fallo y el trampolín de K6 y K7; el `IPL`, por el plazo de K8. M4a (la caja de Linux de ARM) y M4b (la
+  caja de DashOS, `caja-maquina`): bitácora del 2026-11-29.
 - [ ] M5 **La ventana.** En DashOS, la imagen de Denise va a una ventana del compositor, a 50 cuadros por segundo. Con
   la prueba de la captura del compositor de `arranque-virt`.
 
@@ -1168,3 +1168,63 @@ FALTA, a la primera) y `caja-x86`, bien. Revisado el 0020 de Emu68: casi todo ac
 también a la caja nativa: CINV y CPUSH sin tocar la caché de datos de ARM, y el epílogo de la caché de instrucciones sin
 copiar a datos; los dos caminos mataban la caja antes. Avisadas `amiga-en-linux` y `dashos-ec`. La bifurcación de
 Emu68 (3db7155) está sin subir. Sigue M4b.
+
+- M4b hecho (papel de implementador; sesión `dashos-2f`, rama `chips-fase2`): **la máquina entera en la caja de DashOS,
+  en `arranque-virt`.** Con la ROM de AROS de la imagen llega a la espera del disco y a su pantalla de arranque, con las
+  huellas de FS-UAE de M3, en big-endian y en little-endian. Fuentes: `docs/referencia/kernel.md` (llamadas 7, 8, 21, 56
+  y 61/62) y el código de M4a. Nada de UAE, WinUAE, FS-UAE (su código), Amiberry ni AROS; la ROM solo se ejecuta.
+  - Cómo se lanza (decisión): es la misma caja. `inicio` la lanza otra vez, como `caja-maquina`, con una sola llave,
+    "rom-amiga" (datos de solo lectura); `caja_main` mira su tabla de llaves (llamada 56) y, si la tiene, no hace lo
+    nativo: `caja_maquina` (en `caja.c`) pone los montones de Emu68 y de Rust y llama a `maquina_main` con
+    `--segundos 8 --espera-disco --huellas ... --pares ...`. Sin canales y sin esperarla (`SE_ESPERAN`): corre a la vez
+    que la caja nativa (8 s de hora del Amiga en 17 a 20 s de QEMU), así que `arranque-virt` no se alarga. Su tope, 48
+    MB (`usuario/src/bin/inicio.rs`). Habla con la marca `[caja-maquina]` (`di` y `plat_marca`, para lo que escribe
+    `maquina_comun.c` por `plat_error`). En little-endian, `caja_de_esta_cpu` le da también la caja de `build-le`.
+  - La ROM (decisión): en la imagen del kernel, como la Image de la caja Linux. `kernel/build.rs` (`roms_amiga`) toma
+    la caché de `tools/rom_aros.sh` (`$DASHOS_ROM_AROS` o `~/.cache/dashos-rom-aros`) si `rom_aros.sh --mirar` dice que
+    está y cuadra su huella (aquí no se baja nada), junta las dos (la de extensión primero, el formato de 1 MB de
+    `cargar_rom`) con su `LEEME` y lo deja comprimido en `OUT_DIR/rom-amiga.lz4` (unos 770 KB en la imagen). `inicio.rs`
+    lo pone en un objeto de memoria, la llave "rom-amiga": u64 el largo de la ROM, u64 el del texto, la ROM y el texto.
+    La caja lo lee con `plat_fichero_leer("llave:rom-amiga")` (y `":LEEME"`), que en DashOS proyecta la llave un
+    momento en 28 GB, copia y quita. Al arrancar dice de dónde sale el código fuente de AROS (la línea "Código fuente"
+    del `LEEME`). Sin la ROM en la caché, los largos van a 0, la imagen se construye igual, la caja dice "sin ROM en la
+    imagen (...): se salta" y el Makefile quita de lo esperado el bloque `#[arm aros` y espera esa línea
+    (`target/esperados_virt.txt`). **Sin probar entero así**: solo que `build.rs` saca los 16 bytes y que compila.
+  - El Kickstart del usuario: solo con `DASHOS_KICKSTART=<ruta>` al construir (256 o 512 KB; si no, un aviso de cargo y
+    la imagen va sin él): `kickstart.lz4`, el cfg `kickstart_usuario` y otra caja, `caja-kickstart`, con la llave
+    "kickstart" (sin `--pares`). Nunca en git. **Sin probar en QEMU**: solo que compila con el 1.3 de A500.
+  - La memoria (`plataforma_dashos.c`): DashOS proyecta un objeto entero, sin desplazamiento (llamada 8). Así que cada
+    página de 64 KB de la compartida es un objeto propio (256 como mucho, creados la primera vez que se proyectan), y
+    `plat_compartida_poner` proyecta página a página (y quita lo que hubiera con la llamada 21). `plat_reservar` solo
+    mira que no haya nada (en DashOS nada aparece donde no se proyecta). Los 16 MB en `MEM_VA` son 256 proyecciones, más
+    unas 50 en las direcciones del 68k (el kernel deja 1.024 por proceso y 1.024 llaves). El mismo objeto, para escribir
+    en `MEM_VA` y en la chip RAM, y de solo lectura en la ROM y con OVL: el kernel lo deja. Ningún cambio en el kernel.
+  - La página 0: el kernel no deja proyectar nada en los primeros 64 KB (solo una página de 4 KB, de solo lectura y con
+    el permiso de página 0). Lo más sencillo es lo de Linux: fallan, y el manejador de K5 y el trampolín de K7 los hacen
+    sobre `MEM_VA` (`dashos_baja_fin`, sin tocar Emu68).
+  - Lo nuevo de `maquina_comun.c` (también en Linux, sin cambiar lo de antes): `--huellas N1,N2,...` (la huella sin
+    fichero: en DashOS la caja no tiene ficheros; `maquina.rs` no guarda con la ruta vacía), `--pares "L:C ..."` (los
+    pares de campos de `maquina.sh`, contados en C) y `--espera-disco` (al acabar, "la espera del disco: ... bien" si
+    llegó a la hora sin caer, con DF0 sondeada dos veces desde los 4 s y, con `--pares`, un tercio de pares iguales).
+    `CAJA_AMIGA_TRAZA=serie` o `df0` sin `maquina` saca solo esas líneas (antes "serie" encendía toda la traza: con
+    ella, menos accesos van por el trampolín). En DashOS no hay entorno: `plat_entorno` lee lo que pone la caja.
+  - Lo medido (QEMU `virt`, 4 núcleos, a la vez que la caja nativa): 8,062 s de hora del Amiga en 17 a 20 s; los mismos
+    números que `qemu-aarch64` en Linux (154.552 fallos, 153.552 sitios reescritos, 731.360 accesos por un trampolín,
+    el registro serie y los pasos de DF0 en las mismas horas): la hora sale del contador de instrucciones.
+  - Las capturas de pantalla: no hay. La máquina no tiene ventana (M5); solo las huellas, que van en la prueba.
+  - Comprobado: `cargo test` en `caja/chips` (189, bien); `caja/pruebas_linux/prueba.sh` (0 fallos; las huellas de
+    siempre: el 3.1, 16 de 29 en x86 y 14 de 29 en ARM; AROS, 16 de 17); `make -C kernel prueba` (BIEN); `make -C
+    kernel arranque-virt` con la caja big-endian, BIEN entero a la tercera (las dos primeras, el `FALTA` conocido del
+    selector de guardar, en la línea 4.590 de la salida, mucho después de acabar la máquina, en la 735); con
+    `CAJA_ORDEN=le`, BIEN entero a la tercera (antes, el del selector y el de los avisos hostiles del disco RAM, que
+    faltaban 47 timbres, el mismo de M4a); las líneas de la máquina, bien en todas; y `make -C kernel caja-x86` tras
+    la última (BIEN). Sin cambios en Emu68 (sigue en 3db7155).
+  - No comprobado: `arranque-virt` entero sin la ROM en la caché (solo lo que saca `build.rs` y que compila) y con
+    `DASHOS_KICKSTART` (solo que compila, con el 1.3 de A500); la Pi de verdad; la caja de x86 de DashOS (no corre la
+    máquina: la máquina de RelevoJIT, `maquina.c`, no va en la caja de DashOS de x86).
+  - Toca ficheros de otras sesiones. De `dashos-ec`: `caja/caja.c` (la marca de `di` en una variable, `caja_maquina` y
+    las dos líneas del principio de `caja_main`, solo en ARM y fuera de Linux) y `caja/Makefile` (`maquina_emu68.o` en
+    las dos cajas, no solo en la de Linux). Nada de `amiga-en-linux` salvo `caja/plataforma.h` (las declaraciones de
+    `plat_llave`, `plat_marca`, `plat_entorno_poner` y `plat_entorno`). También `usuario/src/bin/inicio.rs` (el tope),
+    `kernel/src/inicio.rs`, `kernel/build.rs` y `kernel/Makefile`. No se tocó `programas.S`, `plataforma_linux.c`,
+    `caja_linux.c`, `pruebas_linux/*`, `pegamento/src/linux/*`, `prueba.sh`, `escenas.sh` ni `compositor_falso.py`.

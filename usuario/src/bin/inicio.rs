@@ -531,6 +531,9 @@ fn principal() -> u64 {
             // `sesiones`, que tiene la llave de su grupo (con el alta), le pone el del ajuste (llamada 54) al darla de
             // alta y cada vez que el centro lo cambia. S3: ya no hace falta la cuarta parte de lo libre.
             "caja-amiga" => (32 << 20) + MEMORIA_AMIGA_DE_SERIE,
+            // M4b: la máquina entera (la caja con la llave de una ROM): lo de la caja (su ejecutable, el código traducido,
+            // los montones de Emu68 y de Rust, con la imagen de Denise, y las pilas: 24 MB) y los 16 MB del Amiga.
+            "caja-maquina" | "caja-kickstart" => 48 << 20,
             // aviso-cajas: la prueba del aviso de memoria baja llena la memoria de verdad (solo en las imágenes de prueba).
             "presion" => 1 << 40,
             // S32: el instalador (solo en vivo): copias del sistema y del cargador que instala, y el DashFS de la

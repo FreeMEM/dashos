@@ -46,8 +46,8 @@ static CAJA_LE: &[u8] = programa!("caja-amiga-le");
 /// Con `make CAJA_ORDEN=le` (cfg `caja_le`), la de little-endian siempre, para probarla en QEMU, que sí lo admite.
 fn caja_de_esta_cpu(nombre: &str, elf: &'static [u8]) -> &'static [u8] {
     #[cfg(feature = "virt")]
-    if nombre == "caja-amiga" && (cfg!(caja_le) || !crate::base::cpu::big_endian_el0()) {
-        kprintln!("inicio: caja-amiga en little-endian (U7: {})",
+    if matches!(nombre, "caja-amiga" | "caja-maquina" | "caja-kickstart") && (cfg!(caja_le) || !crate::base::cpu::big_endian_el0()) {
+        kprintln!("inicio: {} en little-endian (U7: {})", nombre,
             if cfg!(caja_le) { "pedida al compilar" } else { "la CPU no tiene big-endian en EL0" });
         return CAJA_LE;
     }
@@ -336,6 +336,14 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // para que su ventana (abierta hasta 40 s si nadie la cierra) no retrase a nadie (antes iba delante de la caja
     // Linux, y `sin-maquina` llegaba tarde a su pregunta).
     // Con `uso`, fuera de momento: aún corre sus programas de prueba (los virus de laboratorio preguntan uno tras otro).
+    // M4b (`docs/CHIPS_LOOP.md`): la máquina entera, un A500 que arranca la ROM de AROS de la imagen (llave "rom-amiga",
+    // de `build.rs`; sin ella, la caja dice que se salta) y dice si llega a la espera del disco. Es la misma caja: con
+    // esa llave no hace lo nativo. Sin canales y sin esperarla: corre mientras la otra caja hace sus pruebas. Con
+    // `DASHOS_KICKSTART` al construir, otra con el Kickstart del usuario (llave "kickstart"; no va en las pruebas).
+    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "uso")))]
+    ("caja-maquina", programa!("caja-amiga"), &[("rom-amiga", DATOS)], &[]),
+    #[cfg(all(feature = "virt", kickstart_usuario, not(feature = "paula"), not(feature = "carga"), not(feature = "uso")))]
+    ("caja-kickstart", programa!("caja-amiga"), &[("kickstart", DATOS)], &[]),
     #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "uso")))]
     ("caja-amiga", programa!("caja-amiga"), &[("pagina0", PAGINA_CERO)], &["ventanas", "archivos", "sesiones", "presion"]),
     // La demo (`make demo`): la caja Amiga en la imagen de usar, sin "presion" (es de una prueba: nadie lo sirve aquí).
@@ -785,6 +793,24 @@ pub fn lanzar() -> bool {
         {
             m.escribir(0, INITRD);
             apuntar(&mut llaves, "initrd", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER | crate::objetos::TRANSFERIR));
+        }
+    }
+    // M4b: las ROM de la máquina entera de la caja Amiga (`build.rs`, `roms_amiga`), en objetos de memoria de solo
+    // lectura: la de AROS (vacía si no estaba al construir) y, si se dio al construir, el Kickstart del usuario.
+    #[cfg(feature = "virt")]
+    {
+        static ROM_AMIGA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/rom-amiga.lz4"));
+        #[cfg(kickstart_usuario)]
+        static KICKSTART: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/kickstart.lz4"));
+        #[cfg(not(kickstart_usuario))]
+        static KICKSTART: &[u8] = &[];
+        for (nombre, comprimida) in [("rom-amiga", ROM_AMIGA), ("kickstart", KICKSTART)] {
+            if let Some(datos) = crate::lz4::programa(comprimida)
+                && let Some(m) = memoria::Memoria::nueva(datos.len(), &crate::cupo::Cupo::raiz())
+            {
+                m.escribir(0, &datos);
+                apuntar(&mut llaves, nombre, DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER | crate::objetos::TRANSFERIR));
+            }
         }
     }
     // La V3D (C50): solo si su puente contesta. QEMU no la emula, y leer su ventana daría un fallo de bus: se sondea.

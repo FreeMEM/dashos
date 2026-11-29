@@ -68,11 +68,12 @@ OBJS := $(JIT_C:%=$(B)/%.o) $(JIT_CXX:%=$(B)/%.o) $(MATH:%=$(B)/math_%.o) \
 	$(B)/motor_emu68.o $(B)/trampolin_a64.o $(B)/hunk.o
 ifneq ($(LINUX),)
 OBJS += $(B)/caja_linux.o $(B)/plataforma_linux.o $(B)/entrada_linux.o $(B)/programas_linux.o
-# M4 (docs/CHIPS_LOOP.md): la máquina entera con Emu68, `caja-amiga --maquina <rom>`.
-OBJS += $(B)/maquina_emu68.o
 else
 OBJS += $(B)/caja.o $(B)/plataforma_dashos.o $(B)/entrada.o $(B)/programas.o
 endif
+# M4 (docs/CHIPS_LOOP.md): la máquina entera con Emu68, `caja-amiga --maquina <rom>` en Linux; en DashOS (M4b), la caja
+# que `inicio` lanza con la llave "rom-amiga" (caja.c).
+OBJS += $(B)/maquina_emu68.o
 
 # La pila del ELF (64 KB, la de siempre) solo se usa al empezar: entrada.S pasa enseguida a una por encima de 4 GB.
 all: $(B)/caja-amiga
