@@ -207,8 +207,9 @@ ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linu
     dos cajas de Linux, sin huecos y a su tempo, como en FS-UAE (`modulo.sh`, `modulo_oraculo.sh`). ProTracker 4.1 no
     carga el módulo: solo lo hace con el ratón o el teclado, que le llegan por su manejador de input.device, y la caja
     no pasa eventos a los manejadores (de amiga-en-linux).
+    ProTracker 4.1 tocando en la caja de Linux: hecho en M6c. Queda ProTracker en DashOS (`arranque-virt`).
 
-- [ ] M6c **Los botones del ratón en los chips, y ProTracker tocando.** Lo pide `jefe-dash` (2026-11-29), tras la
+- [x] M6c **Los botones del ratón en los chips, y ProTracker tocando.** Lo pide `jefe-dash` (2026-11-29), tras la
   cadena de entrada de amiga-en-linux (`caja-linux-10`: los manejadores de input.device ya reciben el ratón, y
   `CajaGrafica::botones_raton()` da los botones tal como llegan del compositor).
   - En la caja nativa (modo mixto, `pegamento/src/chips.rs`): el botón izquierdo en el bit 6 del `PRA` del CIA-A
@@ -220,6 +221,8 @@ ARM y DashOS. La caja de Linux es de `amiga-en-linux`: antes de tocar `caja_linu
     y el compositor de mentira hacen los clics (DISK OP., el fichero, PLAY). La grabación (`medir_modulo.py`): los
     tonos en orden y sin huecos. Prueba automática que se salte sin el sistema del usuario (como `modulo.sh`), y una
     captura del patrón avanzando.
+  - Hecho (bitácora del 2026-11-29): `raton.exe` en `mixto.sh` y `protracker.sh`, con las dos cajas de Linux. Hizo
+    falta también atender al compositor una vez por cuadro, no ceder con una tarea prestada y arreglar `ExNext`.
 
 - [ ] M7 **La ROM del Amiga, elegida en Ajustes.** Lo pide el usuario (2026-11-29): poder poner otra ROM (un Kickstart
   propio) sin tocar la imagen ni `DASHOS_KICKSTART`.
@@ -1577,3 +1580,57 @@ M6b y bien al repetir: `tono.exe` de `prueba.sh` (el servidor de sonido) y, en `
 nombre de `Home:Viaje/grande.txt`. Vista la captura de HippoPlayer con el tiempo avanzando. M6b queda a medias: falta
 ProTracker, que espera a que amiga-en-linux pase los eventos del compositor a los manejadores de `input.device`
 (`caja-linux-10`, acordado); luego, aquí, el botón del ratón en los chips (`PRA` del CIA-A, bit 6, y `POTGOR`).
+
+- M6c hecho (papel de implementador; rama `chips-raton`, sale de 89ddb677, el commit de la cadena de entrada de
+  amiga-en-linux; unida después con `origin/main` 985b9f9b, el PR #33, sin conflictos): **los botones del ratón en los
+  chips, y ProTracker 4.1 carga y toca el módulo de prueba con clics**. Fuentes: el Hardware Reference Manual (el CIA-A,
+  `POTGO` y `POTGOR`), vAmiga (`Mouse::changePotgo`: el botón baja el pin aunque esté en salida) y el código público de
+  ProTracker 4 (github.com/akustikrausch/protracker4, ya usado en M6b) para saber dónde están sus botones y cómo cuenta
+  el ratón. Nada de UAE, WinUAE, Amiberry ni AROS.
+  - **Los botones** (`caja/chips`, `Chips::raton`): el izquierdo en `/FIR0` (PA6 del CIA-A), el derecho en `DATLY` (bit
+    10 de `POTGOR`) y el central en `DATLX` (bit 8), a 0 al pulsar. En el modo mixto (`pegamento/src/chips.rs`), cada
+    lectura de los chips toma los de `CajaGrafica::botones_raton()`. Con los chips apagados, el motor los enciende al
+    primer acceso (M6) y la lectura llega igual.
+  - **Lo que faltaba en la caja para ProTracker**, que salió al probarlo:
+    - ProTracker no espera nunca: da vueltas con `SetSignal`, `AvailMem` y `DateStamp`. La caja solo atendía al
+      compositor al esperar o tras dibujar, así que ni le llegaban los eventos ni se mandaba su pantalla RTG. Ahora
+      (`pegamento/src/lib.rs`) se atiende también una vez por cuadro (20 ms) desde las llamadas de exec y dos.
+    - Moría en el `Delay` de su primer clic ("no se puede retomar"): con la tarea dormida en `multitarea::siguiente`,
+      la caja corre con su pila las interrupciones de Paula (M6); una de ellas despertaba a otra tarea suya de más
+      prioridad, la caja cedía y guardaba otra vez la tarea, encima del contexto de su espera. Ahora una tarea
+      "prestada" (con su contexto guardado) no cede (`multitarea::prestada` y `puede_ceder`, también en el turno por
+      reloj).
+    - `ExNext` daba el mismo fichero sin fin: ProTracker le quita el "mod." a `fib_FileName` entre dos llamadas, y la
+      caja miraba ese nombre para saber si se había borrado la entrada anterior. Ahora `caja/dos` recuerda lo que dio
+      en cada FIB (prueba nueva en `dos/tests/cerrojos.rs`).
+  - **Cómo se le hace clic** (`caja/pruebas_linux/protracker.sh`): ProTracker lleva su puntero sumando lo que se
+    mueve (su manejador de input.device) y cuenta la vertical al doble (su pantalla nativa es de 256 líneas, a 112 de
+    arriba en la de 640x480): el botón de la línea L de la imagen está en la Y 2 * (L - 112). Primero el ratón a la
+    esquina y al (0, 0), para que su puntero empiece ahí. Su ruta de módulos es `ST-00:MODULES`: el guion asigna
+    `ST-00:` al cajón de la prueba. Abre el fichero con el nombre que enseña, en mayúsculas (`MOD.M6C`), y `Linux:`
+    distingue mayúsculas: el módulo se guarda así.
+  - Las pruebas: `raton.exe` en `mixto.sh` (con las dos cajas, sin el sistema del usuario: sin esperar nunca, con un
+    clic del compositor de mentira ve el izquierdo pulsado y suelto, y sin clic ninguno; sin oráculo, en FS-UAE no hay
+    quien haga el clic) y `protracker.sh` en `maquina.sh` (con las dos cajas; sin ProTracker 4.1 del usuario, se
+    salta): DISK OP., READ DIR, dos clics en el fichero, MAIN MENU y PLAY; la grabación, con `medir_modulo.py`.
+    - Medido: en x86, 4 vueltas en orden de 2,880 s en 12,8 s, sin huecos, 691.405 cuadros de Paula con sonido; en
+      ARM (`qemu-aarch64`), 4 vueltas de 2,880 s en 12,7 s, sin huecos, 676.758 cuadros.
+  - Captura (scratchpad, `entrega/m6c_protracker.png`): ProTracker tocando "DASHOS M6B", el patrón en la fila 11 a los
+    4 s y en la 21 a los 8 s.
+  - Comprobado (tras unir `origin/main`): `cargo test` de `caja/chips`, `caja/sonido`, `caja/exec` y `caja/dos`;
+    `caja/pruebas_linux/prueba.sh` (152 BIEN, 0 fallos, con `raton.exe`, `modulo.sh` y `protracker.sh` en las cajas de
+    x86 y ARM); `make -C kernel prueba` y `caja-x86`, bien a la primera; `arranque-virt`, bien al repetir: la primera
+    vez falló una prueba del servicio de RAM del kernel (`[ram] Ana: avisos hostiles`, llegaron 16 timbres de 63), que no
+    pasa por la caja.
+  - No comprobado: ProTracker en DashOS (`arranque-virt`; ni el sistema del usuario ni ProTracker van en la imagen) y
+    `raton.exe` en la caja de DashOS (no hay quien haga el clic en esas pruebas); los botones derecho y central con un
+    ratón de verdad (el compositor de mentira solo hace clics del izquierdo; los dos, solo en `cargo test`); la Pi.
+  - Para amiga-en-linux (sin tocar): `Linux:` distingue mayúsculas, y los programas del Amiga no (ProTracker abre
+    `MOD.M6C` para `mod.m6c`); `multitarea::siguiente` atiende BOOPSI con la anfitriona pero no mira
+    `entrada_pendiente` (la cadena de entrada espera a la siguiente llamada nativa).
+  - Ficheros de otras sesiones: `caja/pegamento/src/lib.rs` (el `atender` de cada cuadro al final de `llamada` y
+    `puede_ceder` en sus tres cambios de tarea), `caja/pegamento/src/multitarea.rs` (`prestada`, `puede_ceder`, el
+    turno por reloj), `caja/dos/src/cerrojos.rs`, `caja/dos/src/lib.rs` y `caja/dos/tests/cerrojos.rs` (`ExNext`),
+    `caja/pruebas68k/Makefile` (`raton.exe`). De amiga-en-linux, ninguno de los suyos (`caja_linux.c`,
+    `plataforma_linux.c`, `pegamento/src/linux/*`, `compositor.rs`, `intuition/*`, `prueba.sh`, `escenas.sh`,
+    `compositor_falso.py`, `pt.txt`). Sin cambios en Emu68 (sigue en 3db7155).
