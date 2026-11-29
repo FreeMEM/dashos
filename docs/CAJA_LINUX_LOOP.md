@@ -543,3 +543,28 @@ del oráculo (FS-UAE con el Kickstart 40.68), que `prueba.sh` pasa en las dos ca
 `gfx2` e `intui2` abren ventanas: `prueba.sh` las pasa con el compositor de mentira. Escenas pt, dopus, forja, hangar,
 tachyon y juegos en la caja de x86: las mismas ventanas que antes, y a pt y dopus ya no les falta ninguna función de la
 caja.
+
+### 2026-11-29: la cadena de entrada de input.device
+
+Pedido por dashos-2f (M6b): ProTracker 4.1 no carga módulos sin ratón ni teclado, y los lee con un manejador que pone
+en input.device (`IND_ADDHANDLER`). La caja los apuntaba, pero no les llamaba. Ahora, mientras haya alguno:
+- intuition retiene los eventos del compositor (`retener_entrada`), y la caja los pasa por la cadena con la pila de
+  una tarea, como BOOPSI (`cadena_entrada` en `pegamento/src/lib.rs`): cada evento como una `struct InputEvent`
+  (`caja_intuition::entrada`): el ratón como `IECLASS_RAWMOUSE` (botones y lo que se movió), las teclas como
+  `IECLASS_RAWKEY`, con sus calificadores y la hora;
+- de la prioridad más alta a la más baja; intuition va en la 50: los de más de 50 pueden quitar el evento y entonces
+  no le llega; los demás lo reciben después;
+- de uno en uno, como en el Amiga: el manejador de ProTracker descoloca su pila con dos en la lista (vuelve a meter A2
+  por cada evento y lo saca una sola vez), y el programa caía al primer clic;
+- el primer movimiento en una superficie cuenta desde su (0, 0): ProTracker lleva su propio puntero sumando lo que se
+  mueve, y así lo tiene donde el de verdad.
+Sin manejadores, todo va como antes.
+
+Los botones, ProTracker no los lee de la cadena (de `IECLASS_RAWMOUSE` solo usa el movimiento): los lee del hardware
+(CIA-A, `POTGOR`). Para eso, `CajaGrafica::botones_raton()` da los que están pulsados tal como llegan del compositor,
+aunque un manejador se coma el evento; los chips del modo mixto los ponen ahí (dashos-2f).
+
+Prueba nueva: `manejador.exe` en `prueba.sh` (con el compositor de mentira: un manejador de prioridad 51 ve el clic y
+el movimiento con su `is_Data` y se come el clic, que no llega a la ventana; sin oráculo: en FS-UAE no hay quien haga
+el clic) y `intuition/tests/entrada.rs`. Escenas de Directory Opus (que también pone un manejador), juegos y Hangar con
+clics: las mismas ventanas que antes.
