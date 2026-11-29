@@ -1,0 +1,59 @@
+LoadView(NULL): ActiView nula 1
+LoadView(la de antes): ActiView como antes 1
+EraseRect sin capa (SetRast 3, plumas 2 y 1):
+333333333333333333333333
+330000000033333333333333
+330000000033333333333333
+330000000033333333333333
+330000000033333333333333
+333333333333333333333333
+333333333333333333330333
+333333333333333333333333
+las plumas quedan: 2 1
+EraseRect en una ventana sin borde (RectFill 2):
+222222222222222222000000
+222222222222222222000000
+222000000002222222000000
+222000000002222222000000
+222000000002222222222222
+222000000002222222222222
+222222222222222222222222
+222222222222222222222222
+TextExtent Hola: ancho 32 alto 8 (0,-6)-(31,1)
+TextExtent 0 letras: ancho 0 alto 0 (0,0)-(-1,-1)
+TextFit 40x8: 5 ancho 40 alto 8 (0,-6)-(39,1)
+TextFit 44x8: 5 ancho 40 alto 8 (0,-6)-(39,1)
+TextFit 1000x100: 10 ancho 80 alto 8 (0,-6)-(79,1)
+TextFit 0x8: 0 ancho 0 alto 8 (0,-6)-(-1,1)
+TextFit 7x8: 0 ancho 0 alto 8 (0,-6)-(-1,1)
+TextFit 8x8: 1 ancho 8 alto 8 (0,-6)-(7,1)
+TextFit 40x7: 0 ancho 0 alto 0 (0,0)-(-1,-1)
+TextFit 0 letras: 0 ancho 0 alto 0 (0,0)-(-1,-1)
+TextFit hacia atras 24x8: 3 ancho 24 alto 8 (0,-6)-(23,1)
+TextFit limite (0,-6)-(23,1): 2 ancho 16 alto 8 (0,-6)-(15,1)
+TextFit limite (0,-5)-(23,1): 0 ancho 0 alto 0 (0,0)-(-1,-1)
+TextFit limite (0,-6)-(100,2) y 30x8: 3 ancho 24 alto 8 (0,-6)-(23,1)
+TextFit limite 24x8 (-100,-100)-(100,100): 3 ancho 24 alto 8 (0,-6)-(23,1)
+TextFit limite (1,-100)-(1000,100): 0 ancho 0 alto 0 (0,0)-(-1,-1)
+TextFit limite (0,-6)-(24,1): 3 ancho 24 alto 8 (0,-6)-(23,1)
+TextFit limite (0,-6)-(24,0): 0 ancho 0 alto 0 (0,0)-(-1,-1)
+AskSoftStyle: -1
+SetSoftStyle(negrita): 2
+  AlgoStyle 2
+TextFit negrita limite 32x100: 4 ancho 32 alto 8 (0,-6)-(32,1)
+TextExtent negrita Hola: ancho 32 alto 8 (0,-6)-(32,1)
+TextExtent negrita 0 letras: ancho 0 alto 0 (0,0)-(-1,-1)
+TextFit negrita 40x8: 4 ancho 32 alto 8 (0,-6)-(32,1)
+TextFit negrita 41x8: 5 ancho 40 alto 8 (0,-6)-(40,1)
+SetSoftStyle(cursiva): 4
+SetSoftStyle(subrayado, solo eso): 5
+  AlgoStyle 5
+SetSoftStyle(todo): 255
+  AlgoStyle 255
+TextFit cursiva 40x8: 4 ancho 32 alto 8 (-1,-6)-(34,1)
+TextExtent cursiva Hola: ancho 32 alto 8 (-1,-6)-(34,1)
+TextExtent cursiva 0 letras: ancho 0 alto 0 (0,0)-(-1,-1)
+  AlgoStyle 0
+TextExtent TxSpacing 2 Hola: ancho 40 alto 8 (0,-6)-(39,1)
+TextFit TxSpacing 2 40x8: 4 ancho 40 alto 8 (0,-6)-(39,1)
+tras SetFont: AlgoStyle 0

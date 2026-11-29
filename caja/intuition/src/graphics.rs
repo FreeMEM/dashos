@@ -158,6 +158,32 @@ pub(crate) struct Fuente {
     kern: u32,
 }
 
+/// Lo que mide una fuente con su estilo del algoritmo (`CajaGrafica::medida`): `izq` y `der`, lo que se sale el
+/// rectángulo del texto por la izquierda y la derecha (negrita y cursiva).
+struct Medida {
+    alto: i32,
+    base: i32,
+    izq: i32,
+    der: i32,
+    espacio: i32,
+    fu: Fuente,
+}
+
+impl Medida {
+    /// La `TextExtent` (te_Width, te_Height, MinX, MinY, MaxX, MaxY) de un texto de `ancho` de avance.
+    fn extension(&self, ancho: i32) -> [i32; 6] {
+        [ancho, self.alto, self.izq, -self.base, ancho - 1 + self.der, self.alto - self.base - 1]
+    }
+}
+
+/// Escribe una `struct TextExtent`.
+fn poner_extension<M: Memoria>(ex: &mut Exec<M>, te: u32, v: [i32; 6]) -> Result<(), Fallo> {
+    for (k, x) in v.into_iter().enumerate() {
+        ex.e16(te + 2 * k as u32, x as i16 as u16)?;
+    }
+    Ok(())
+}
+
 /// La paleta de arranque del Workbench: los cuatro colores de 3.1 (gris, negro, blanco, azul), cuatro más para
 /// las plumas 4-7 y, detrás, un cubo de 6 x 6 x 6 y una rampa de grises. Provisional.
 fn paleta_inicial() -> Vec<u32> {
@@ -1299,19 +1325,170 @@ impl<C: Compositor> CajaGrafica<C> {
     }
 
     /// `TextExtent(rp, string, count, textExtent)`: el ancho (como `TextLength`), el alto de la fuente y el rectángulo
-    /// que ocupa respecto a la posición actual (la línea base): de 0 a ancho - 1 y de -base a alto - base - 1.
+    /// que ocupa respecto a la posición actual (la línea base): de 0 a ancho - 1 y de -base a alto - base - 1, más lo
+    /// que añaden la negrita y la cursiva del algoritmo (`Medida`). Sin letras, todo a 0 y el rectángulo de (0, 0) a
+    /// (-1, -1). Lo dice el oráculo (`pruebas68k/gfx2.c`).
     pub fn text_extent<M: Memoria>(&mut self, ex: &mut Exec<M>, rp: u32, s: u32, n: u32, te: u32) -> Result<(), Fallo> {
         ex.tramo(te, 12)?;
-        let ancho = self.text_length(ex, rp, s, n)?;
+        let n = n & 0xFFFF;
+        if n == 0 {
+            return poner_extension(ex, te, [0, 0, 0, 0, -1, -1]);
+        }
+        let ancho = self.text_length(ex, rp, s, n)? as i32;
+        let m = self.medida(ex, rp, "TextExtent")?;
+        poner_extension(ex, te, m.extension(ancho))
+    }
+
+    /// Lo que mide la fuente de un `RastPort` y lo que añade su estilo del algoritmo (`rp_AlgoStyle`, el que puso
+    /// `SetSoftStyle`): la negrita, `tf_BoldSmear` puntos a la derecha; la cursiva, la fila de arriba (`-base`)
+    /// desplazada `base / 2` a la derecha y la de abajo hasta `(alto - base - 1) / 2` a la izquierda, por defecto.
+    fn medida<M: Memoria>(&mut self, ex: &Exec<M>, rp: u32, funcion: &'static str) -> Result<Medida, Fallo> {
+        const FSF_BOLD: u8 = 2;
+        const FSF_ITALIC: u8 = 4;
         let i = self.leer_rp(ex, rp)?;
-        let fu = self.fuente_de(ex, &i, "TextExtent")?;
+        let fu = self.fuente_de(ex, &i, funcion)?;
         let (alto, base) = (fu.alto.min(0x7FFF) as i32, fu.base.min(0x7FFF) as i32);
-        ex.e16(te, ancho as u16)?;
-        ex.e16(te + 2, alto as u16)?;
-        ex.e16(te + 4, 0)?;
-        ex.e16(te + 6, (-base) as i16 as u16)?;
-        ex.e16(te + 8, (ancho as i32 - 1).max(0) as i16 as u16)?;
-        ex.e16(te + 10, (alto - base - 1) as i16 as u16)?;
+        let estilo = ex.l8(rp + rp_::ALGOSTYLE)?;
+        let mut m = Medida { alto, base, izq: 0, der: 0, espacio: i.espacio, fu };
+        if estilo & FSF_BOLD != 0 {
+            let f = if i.fuente != 0 { i.fuente } else { self.gfx.topaz };
+            m.der += ex.l16(f + tf::TF_BOLDSMEAR)? as i16 as i32;
+        }
+        if estilo & FSF_ITALIC != 0 {
+            m.izq = (-(alto - base - 1)).div_euclid(2).min(0);
+            m.der += base.div_euclid(2).max(0);
+        }
+        Ok(m)
+    }
+
+    /// `TextFit(rp, string, strLen, textExtent, constrainingExtent, strDirection, constrainingBitWidth,
+    /// constrainingBitHeight)`: cuántas letras caben, contando desde `string` hacia delante (`strDirection` 1) o hacia
+    /// atrás (-1: `string` es la última), y su `TextExtent`. Lo que dice el oráculo (`pruebas68k/gfx2.c`):
+    /// - caben si el rectángulo que ocupan (`TextExtent`) mide de ancho como mucho `constrainingBitWidth` y de alto
+    ///   como mucho `constrainingBitHeight`;
+    /// - con `constrainingExtent`, además, su `te_Width` y `te_Height` limitan el ancho (el avance) y el alto, y el
+    ///   rectángulo tiene que quedar dentro del suyo (el borde derecho, sin tocarlo);
+    /// - si ni el texto vacío cabe (por el alto o por el rectángulo), o no hay letras, devuelve 0 y la `TextExtent` a
+    ///   0 (de (0, 0) a (-1, -1)); si cabe el vacío pero no una letra, 0 con el alto de la fuente.
+    #[allow(clippy::too_many_arguments)]
+    pub fn text_fit<M: Memoria>(
+        &mut self,
+        ex: &mut Exec<M>,
+        rp: u32,
+        s: u32,
+        n: u32,
+        te: u32,
+        lim: u32,
+        dir: i32,
+        an: u32,
+        al: u32,
+    ) -> Result<u32, Fallo> {
+        ex.tramo(te, 12)?;
+        let n = n & 0xFFFF;
+        let (an, al) = (an & 0xFFFF, al & 0xFFFF);
+        if n == 0 {
+            poner_extension(ex, te, [0, 0, 0, 0, -1, -1])?;
+            return Ok(0);
+        }
+        let m = self.medida(ex, rp, "TextFit")?;
+        // El rectángulo que limita: (te_Width, te_Height, MinX, MinY, MaxX, MaxY).
+        let limite = if lim != 0 {
+            ex.tramo(lim, 12)?;
+            let mut v = [0i32; 6];
+            for (k, x) in v.iter_mut().enumerate() {
+                let p = ex.l16(lim + 2 * k as u32)?;
+                // te_Width y te_Height son UWORD; el rectángulo, WORD.
+                *x = if k < 2 { p as i32 } else { p as i16 as i32 };
+            }
+            Some(v)
+        } else {
+            None
+        };
+        let cabe = |e: &[i32; 6]| {
+            let (ancho, alto) = (e[4] - e[2] + 1, e[5] - e[3] + 1);
+            if ancho > an as i32 || alto > al as i32 {
+                return false;
+            }
+            match &limite {
+                None => true,
+                Some(l) => e[0] <= l[0] && alto <= l[1] && e[2] >= l[2] && e[3] >= l[3] && e[4] < l[4] && e[5] <= l[5],
+            }
+        };
+        let vacio = [0, m.alto, 0, -m.base, -1, m.alto - m.base - 1];
+        if !cabe(&vacio) {
+            poner_extension(ex, te, [0, 0, 0, 0, -1, -1])?;
+            return Ok(0);
+        }
+        // Las letras en el orden en que se cuentan.
+        let desde = if dir < 0 { s.wrapping_sub(n - 1) } else { s };
+        let mut letras = ex.bytes(desde, n)?;
+        if dir < 0 {
+            letras.reverse();
+        }
+        let (mut ancho, mut caben, mut mejor) = (0i32, 0u32, vacio);
+        for c in letras {
+            let (_, _, avance, kern) = self.glifo(ex, &m.fu, c)?;
+            let nuevo = (ancho + avance + kern + m.espacio).clamp(0, 0x7FFF);
+            let e = m.extension(nuevo);
+            if !cabe(&e) {
+                break;
+            }
+            ancho = nuevo;
+            caben += 1;
+            mejor = e;
+        }
+        poner_extension(ex, te, mejor)?;
+        Ok(caben)
+    }
+
+    /// `EraseRect(rp, xMin, yMin, xMax, yMax)`: borra el rectángulo con el relleno de la capa. Sin capa, o con el
+    /// relleno de serie (`LAYERS_BACKFILL`), con la pluma 0 (sin cambiar las del `RastPort`); con `LAYERS_NOBACKFILL`,
+    /// nada. Un gancho de 68k aún no se llama (como en `InstallLayerHook`): se borra con la pluma 0. Al revés (máximo
+    /// menor que mínimo), nada. Lo dice el oráculo (`pruebas68k/gfx2.c`).
+    pub fn erase_rect<M: Memoria>(&mut self, ex: &mut Exec<M>, rp: u32, r: Rect) -> Result<(), Fallo> {
+        const LAYERS_NOBACKFILL: u32 = 1;
+        let i = self.leer_rp(ex, rp)?;
+        if r.x1 < r.x0 || r.y1 < r.y0 {
+            return Ok(());
+        }
+        let capa = ex.l32(rp + rp_::LAYER)?;
+        if capa != 0 && ex.l32(capa + crate::estructuras::layer::BACKFILL)? == LAYERS_NOBACKFILL {
+            return Ok(());
+        }
+        let cm = self.cm_de(i.bm);
+        let t = Tinta { pen: 0, argb: self.color(cm, 0) };
+        let mut p = self.pintor(ex, &i)?;
+        p.a = t;
+        p.modo = 0;
+        p.rectangulo(r, &[]);
+        Ok(())
+    }
+
+    /// `AskSoftStyle(rp)`: los estilos que puede poner el algoritmo, los que la fuente no trae: `~tf_Style`, con
+    /// todos los bits de arriba (topaz da -1). Lo dice el oráculo (`pruebas68k/gfx2.c`).
+    pub fn ask_soft_style<M: Memoria>(&mut self, ex: &mut Exec<M>, rp: u32) -> Result<u32, Fallo> {
+        let i = self.leer_rp(ex, rp)?;
+        let f = if i.fuente != 0 { i.fuente } else { self.gfx.topaz };
+        Ok(!(ex.l8(f + tf::TF_STYLE)? as u32))
+    }
+
+    /// `SetSoftStyle(rp, style, enable)`: pone en `rp_AlgoStyle` los bits de `style` que dice `enable` (y que el
+    /// algoritmo puede poner, `AskSoftStyle`); los demás quedan. Devuelve el estilo que resulta: el de la fuente y el
+    /// del algoritmo. Lo dice el oráculo (`pruebas68k/gfx2.c`). El texto se mide con él (`medida`).
+    pub fn set_soft_style<M: Memoria>(&mut self, ex: &mut Exec<M>, rp: u32, estilo: u32, cuales: u32) -> Result<u32, Fallo> {
+        let i = self.leer_rp(ex, rp)?;
+        let f = if i.fuente != 0 { i.fuente } else { self.gfx.topaz };
+        let propio = ex.l8(f + tf::TF_STYLE)?;
+        let cuales = (cuales as u8) & !propio;
+        let algo = (ex.l8(rp + rp_::ALGOSTYLE)? & !cuales) | (estilo as u8 & cuales);
+        ex.e8(rp + rp_::ALGOSTYLE, algo)?;
+        Ok((propio | algo) as u32)
+    }
+
+    /// `LoadView(view)`: en la caja no hay copper que cargar (lo que se ve lo lleva el compositor); queda en
+    /// `GfxBase->ActiView`, que es lo que miran los programas para volver a la de antes (ProTracker).
+    pub fn load_view<M: Memoria>(&mut self, ex: &mut Exec<M>, view: u32) -> Result<(), Fallo> {
+        ex.e32(self.gfx.base + crate::estructuras::gfxbase::ACTIVIEW, view)?;
         Ok(())
     }
 

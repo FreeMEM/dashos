@@ -465,10 +465,15 @@ const ADDCLASS: &str = "AddClass";
 const REMOVECLASS: &str = "RemoveClass";
 const FREECLASS: &str = "FreeClass";
 const DOGADGETMETHODA: &str = "DoGadgetMethodA";
+const DRAWIMAGE: &str = "DrawImage";
+const DRAWIMAGESTATE: &str = "DrawImageState";
 
 fn funcion_boopsi(fila: usize) -> Option<&'static str> {
     let n = crate::lvo::INTUITION.get(fila)?.0;
-    [NEWOBJECTA, DISPOSEOBJECT, SETATTRSA, GETATTR, SETGADGETATTRSA, NEXTOBJECT, MAKECLASS, ADDCLASS, REMOVECLASS, FREECLASS, DOGADGETMETHODA]
+    [
+        NEWOBJECTA, DISPOSEOBJECT, SETATTRSA, GETATTR, SETGADGETATTRSA, NEXTOBJECT, MAKECLASS, ADDCLASS, REMOVECLASS, FREECLASS,
+        DOGADGETMETHODA, DRAWIMAGE, DRAWIMAGESTATE,
+    ]
         .into_iter()
         .find(|&f| f == n)
 }
@@ -510,6 +515,8 @@ pub fn llamar<P: Puente>(p: &mut P, n: u16, r: &mut Registros) -> Hecho {
             REMOVECLASS => remove_class(p, a[0]).map(|_| 0),
             FREECLASS => free_class(p, a[0]),
             DOGADGETMETHODA => do_gadget_method(p, a[0], a[1], a[3]),
+            DRAWIMAGE => draw_image_state(p, a[0], a[1], d[0] as i16 as i32, d[1] as i16 as i32, 0, 0),
+            DRAWIMAGESTATE => draw_image_state(p, a[0], a[1], d[0] as i16 as i32, d[1] as i16 as i32, d[2], a[2]),
             _ => Ok(0),
         }
     };
@@ -1077,16 +1084,45 @@ pub(crate) fn atender_cola<P: Puente>(p: &mut P) -> R<()> {
     Ok(())
 }
 
-/// `GM_RENDER` a un gadget de la ventana.
+/// `GM_RENDER` a un gadget de la ventana, con el `RastPort` de `ObtainGIRPort` (como en AmigaOS: lo dice el oráculo,
+/// `pruebas68k/intui2.c`).
 pub(crate) fn pintar_gadget<P: Puente>(p: &mut P, w: u32, g: u32, modo: u32) -> R<()> {
-    let rp = match p.partes().1.intui.ventanas.get(&w) {
-        Some(v) => v.rp,
-        None => return Ok(()),
-    };
-    if !p.partes().1.es_objeto(g) {
+    if !p.partes().1.intui.ventanas.contains_key(&w) || !p.partes().1.es_objeto(g) {
         return Ok(());
     }
-    con_ginfo(p, w, |p, gi| metodo(p, g, &[gm::RENDER, gi, rp, modo])).map(|_| ())
+    let rp = { let (ex, gr) = p.partes(); gr.gir_de_ventana(ex, w)? };
+    let r = con_ginfo(p, w, |p, gi| metodo(p, g, &[gm::RENDER, gi, rp, modo])).map(|_| ());
+    p.partes().1.release_gir_port(rp);
+    r
+}
+
+/// `DrawImage(rp, image, left, top)` y `DrawImageState(rp, image, left, top, state, drawInfo)`. Lo que dice el
+/// oráculo (`pruebas68k/intui2.c`): una `Image` de siempre se pinta igual en cualquier estado (como `DrawImage`); a
+/// una BOOPSI (`Depth` -1) le llega un `IM_DRAW` con el desplazamiento tal cual, el estado y la DrawInfo (con
+/// `DrawImage`, `IDS_NORMAL` y NULL) y una copia del `RastPort`, no el del programa.
+fn draw_image_state<P: Puente>(p: &mut P, rp: u32, im: u32, x: i32, y: i32, estado: u32, dri: u32) -> R<u32> {
+    use crate::estructuras::rastport as rp_;
+    const CUSTOMIMAGEDEPTH: i16 = -1;
+    if im == 0 {
+        return Ok(0);
+    }
+    let hondo = { let (ex, _) = p.partes(); ex.l16(im + crate::itexto::image::DEPTH)? as i16 };
+    if hondo != CUSTOMIMAGEDEPTH {
+        let (ex, gr) = p.partes();
+        gr.draw_image(ex, rp, im, x, y)?;
+        return Ok(0);
+    }
+    let copia = {
+        let ex = p.partes().0;
+        ex.tramo(rp, rp_::TAMANO)?;
+        let c = ex.reservar(rp_::TAMANO, memf::CLEAR)?;
+        ex.copy_mem(rp, c, rp_::TAMANO)?;
+        c
+    };
+    let desplazamiento = ((x as u16 as u32) << 16) | y as u16 as u32;
+    let r = metodo(p, im, &[im::DRAW, copia, desplazamiento, estado, dri]);
+    let _ = p.partes().0.soltar(copia, rp_::TAMANO);
+    r.map(|_| 0)
 }
 
 /// `GM_LAYOUT` a los gadgets de la ventana con `GFLG_RELSPECIAL` o relativos, y los repinta.
