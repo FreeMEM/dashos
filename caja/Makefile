@@ -71,6 +71,9 @@ OBJS += $(B)/caja_linux.o $(B)/plataforma_linux.o $(B)/entrada_linux.o $(B)/prog
 else
 OBJS += $(B)/caja.o $(B)/plataforma_dashos.o $(B)/entrada.o $(B)/programas.o
 endif
+# M4 (docs/CHIPS_LOOP.md): la máquina entera con Emu68, `caja-amiga --maquina <rom>` en Linux; en DashOS (M4b), la caja
+# que `inicio` lanza con la llave "rom-amiga" (caja.c).
+OBJS += $(B)/maquina_emu68.o
 
 # La pila del ELF (64 KB, la de siempre) solo se usa al empezar: entrada.S pasa enseguida a una por encima de 4 GB.
 all: $(B)/caja-amiga
@@ -108,6 +111,9 @@ $(B)/trampolin_a64.o: trampolin_a64.c | $(B)
 	$(CC) $(CFLAGS) -mgeneral-regs-only -c $< -o $@
 	@if $(TC)objdump -dr $@ | grep -E 'R_AARCH64_(CALL|JUMP)26[[:space:]]+(memset|memcpy|memmove)'; then \
 		echo "trampolin_a64.o llama a memset o memcpy, que pueden usar SIMD"; rm -f $@; exit 1; fi
+# M4: lo de la máquina entera corre también desde un trampolín: sin la FPU ni SIMD (como trampolin_a64.o).
+$(B)/maquina_emu68.o: maquina_emu68.c | $(B)
+	$(CC) $(CFLAGS) -mgeneral-regs-only -fno-tree-loop-distribute-patterns -c $< -o $@
 $(B)/hunk.o: hunk.c | $(B)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(B)/entrada.o: entrada.S | $(B)
@@ -249,6 +255,8 @@ CFLAGS_X86 = -MMD -MP -ffreestanding -fno-builtin -fno-stack-protector -fno-exce
 OBJS_X86 := $(BX)/motor_relevo.o $(BX)/hunk.o $(BX)/soporte.o $(BX)/tlsf.o
 ifneq ($(LINUX),)
 OBJS_X86 += $(BX)/caja_linux.o $(BX)/plataforma_linux.o $(BX)/entrada_linux.o $(BX)/programas_linux.o
+# M1 (docs/CHIPS_LOOP.md): la máquina entera, `caja-amiga --maquina <rom>`.
+OBJS_X86 += $(BX)/maquina.o
 else
 OBJS_X86 += $(BX)/caja.o $(BX)/plataforma_dashos.o $(BX)/entrada_x86.o $(BX)/programas.o
 endif

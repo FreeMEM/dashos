@@ -135,5 +135,7 @@ case "$(uname -m)" in
 esac
 [ -x ../build-linux-x86/caja-amiga ] && prueba $X86 "$AQUI/../build-linux-x86/caja-amiga"
 [ -x ../build-linux/caja-amiga ] && prueba $A64 "$AQUI/../build-linux/caja-amiga"
+# M1: la máquina entera, solo en la de x86-64 (maquina.sh).
+[ -x ../build-linux-x86/caja-amiga ] && { sh "$AQUI/maquina.sh" $X86 "$AQUI/../build-linux-x86/caja-amiga"; fallos=$((fallos + $?)); }
 echo "fallos: $fallos"
 exit $fallos

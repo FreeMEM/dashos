@@ -83,11 +83,12 @@ void caja_pon_c(void *data, char c)
     if (c == '\n' || largo == (int)sizeof(linea)) vaciar();
 }
 
-/* Lo que dice la caja: "  [caja-amiga] ..." */
+/* Lo que dice la caja: "  [caja-amiga] ..." (M4b: la máquina entera, "  [caja-maquina] ...") */
+static const char *di_marca = "  [caja-amiga] ";
 void di(const char *formato, ...)
 {
     va_list v;
-    for (const char *m = "  [caja-amiga] "; *m; m++) caja_pon_c(NULL, *m);
+    for (const char *m = di_marca; *m; m++) caja_pon_c(NULL, *m);
     va_start(v, formato);
     vkprintf_pc(caja_pon_c, NULL, formato, v);
     va_end(v);
@@ -985,10 +986,73 @@ static void manda_ctrl_c(uint64_t us)
     plat_hilo_salir();
 }
 
+/* --- M4b (docs/CHIPS_LOOP.md): la máquina entera --- */
+
+#if defined(__aarch64__) && !defined(CAJA_LINUX)
+#include "maquina.h"
+/* Si `inicio` la lanza con la llave "rom-amiga" (la ROM de AROS de la imagen) o "kickstart" (el del usuario, si lo había
+   al construir), la caja no es la nativa: es un A500 entero (maquina_emu68.c) que arranca esa ROM unos segundos y
+   dice si llega a la espera del disco (con AROS, también si su pantalla es la de FS-UAE: las huellas de
+   caja/pruebas_linux/maquina.sh). Sin la caja nativa, pero con el montón de Rust (los chips) y el de Emu68. */
+#define MAQUINA_SEGUNDOS "8"
+#define MAQUINA_HUELLAS "350,351,365,366,380,381,395,396"
+#define AROS_PARES "e59e268de4a3bd97:f75a3e437a0ee86b f2fa394a20f7b84c:52dc3cfb74a71374"
+static int caja_maquina(const char *llave)
+{
+    static char ruta[32] = "llave:", leeme[1024];
+    int k = 6;
+    for (const char *p = llave; *p && k < 24; p++) ruta[k++] = *p;
+    ruta[k] = 0;
+    int aros = llave[0] == 'r';
+    /* Lo suyo con su marca (también lo que dice la máquina por plat_error): corre a la vez que la caja nativa. */
+    di_marca = aros ? "  [caja-maquina] " : "  [caja-kickstart] ";
+    plat_marca(di_marca);
+    long largo = plat_fichero_leer(ruta, 0, 0x7FFFFFFF);
+    di("máquina entera (M4b): %s\n", aros ? "la ROM de AROS de la imagen" : "el Kickstart que había al construir");
+    if (largo <= 0) {
+        di("máquina entera: sin ROM en la imagen (la baja tools/rom_aros.sh antes de construir): se salta\n");
+        return 0;
+    }
+    /* Su LEEME: de dónde sale su código fuente (la licencia de AROS lo pide al repartirla). */
+    ruta[k] = ':', ruta[k + 1] = 'L', ruta[k + 2] = 'E', ruta[k + 3] = 'E', ruta[k + 4] = 'M', ruta[k + 5] = 'E';
+    ruta[k + 6] = 0;
+    long n = plat_fichero_leer(ruta, leeme, sizeof leeme - 1);
+    leeme[n > 0 ? n : 0] = 0;
+    for (char *l = leeme; *l;) {
+        char *f = l;
+        while (*f && *f != '\n') f++;
+        char c = *f;
+        *f = 0;
+        static const char fuente[] = "Código fuente:";
+        int i = 0;
+        while (fuente[i] && l[i] == fuente[i]) i++;
+        if (!fuente[i]) di("máquina entera: %s\n", l);
+        if (!c) break;
+        l = f + 1;
+    }
+    if (proyecta(MONTON_RUST, MONTON_RUST_LEN, P_ESCRIBIR) <= 0 || proyecta(MONTON, MONTON_LEN, P_ESCRIBIR) <= 0) {
+        di("máquina entera: sin memoria para los montones\n");
+        return 4;
+    }
+    tlsf_rust = tlsf_init_with_memory((void *)MONTON_RUST, MONTON_RUST_LEN);
+    tlsf = tlsf_init_with_memory((void *)MONTON, MONTON_LEN);
+    ruta[k] = 0;
+    plat_entorno_poner("CAJA_AMIGA_TRAZA", "serie,df0");
+    char *argv[] = { "--maquina", ruta, "--segundos", MAQUINA_SEGUNDOS, "--espera-disco", "--huellas", MAQUINA_HUELLAS,
+                     "--pares", AROS_PARES, 0 };
+    return maquina_main(aros ? 9 : 5, argv);
+}
+#endif
+
 /* --- Principal --- */
 
 int caja_main(void)
 {
+#if defined(__aarch64__) && !defined(CAJA_LINUX)
+    /* M4b: la máquina entera, si la lanzan para eso (con su ROM). */
+    if (plat_llave("rom-amiga") > 0) return caja_maquina("rom-amiga");
+    if (plat_llave("kickstart") > 0) return caja_maquina("kickstart");
+#endif
     plat_iniciar();
     di("%s (H4; X7: la interfaz de motor)\n", motor_nombre());
     if (proyecta(M68K_RAM, M68K_RAM_LEN, P_ESCRIBIR) <= 0 || proyecta(MONTON, MONTON_LEN, P_ESCRIBIR) <= 0

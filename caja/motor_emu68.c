@@ -222,9 +222,60 @@ __attribute__((target("general-regs-only"))) void chips_rearmar(uint64_t hora)
         + (p.siguiente % CICLOS_POR_INSTRUCCION != 0);
 }
 
-/* Desde MainLoop, con el contexto guardado: el contador llegó al plazo. */
+/* M4 (docs/CHIPS_LOOP.md): la máquina entera (maquina_emu68.c, maquina.h) en vez de la caja nativa. */
+static void (*maquina_plazo)(void);
+static int (*maquina_pc_valido)(uint32_t pc);
+static uint32_t (*maquina_pc_perdido)(uint32_t pc);
+
+void motor_maquina(void (*plazo)(void), int (*pc_valido)(uint32_t), uint32_t (*pc_perdido)(uint32_t))
+{
+    maquina_plazo = plazo;
+    maquina_pc_valido = pc_valido;
+    maquina_pc_perdido = pc_perdido;
+}
+
+int motor_en_codigo(uint64_t pc) { return pc >= JIT_RX && pc < JIT_RX + JIT_LEN && !(pc & 3); }
+
+/* Lo que la máquina mira y cambia del 68k (maquina_emu68.c no incluye M68k.h: no va con -mgeneral-regs-only). El
+   nivel, también desde un trampolín. Lo demás, desde el gancho (con el contexto guardado) o con el 68k parado. */
+__attribute__((target("general-regs-only"))) void motor_maquina_nivel(unsigned n)
+{
+    __atomic_store_n(&m68k.INTF.IPL, (uint8_t)n, __ATOMIC_RELEASE);
+}
+
+int motor_maquina_stop(void)
+{
+    int s = m68k.INTF.STOP;
+    m68k.INTF.STOP = 0;
+    return s;
+}
+
+int motor_maquina_reset(void)
+{
+    int r = m68k.INTF.RESET;
+    m68k.INTF.RESET = 0;
+    return r;
+}
+
+void motor_maquina_acabar(void) { m68k.PC = 0; }
+
+void motor_maquina_regs(uint32_t r[21])
+{
+    for (int i = 0; i < 8; i++) { r[i] = m68k.D[i].u32; r[8 + i] = m68k.A[i].u32; }
+    r[16] = m68k.PC;
+    r[17] = m68k.SR;
+    r[18] = m68k.USP.u32;
+    r[19] = m68k.ISP.u32;
+    r[20] = m68k.CACR;
+}
+
+/* Desde MainLoop, con el contexto guardado: el contador llegó al plazo (M4: o el 68k ejecutó STOP o RESET). */
 void dashos_plazo_llegado(void)
 {
+    if (maquina_plazo) {
+        maquina_plazo();
+        return;
+    }
     plazos_chips++;
     chips_rearmar(motor_ciclos());
 }
@@ -241,12 +292,14 @@ static void plazo_marca(int armado) { __atomic_store_n(&m68k.INTF.CHIPS, (uint8_
    dirección par, y el 0 (por donde acaba un programa). */
 int dashos_pc_valido(uint32_t pc)
 {
+    if (maquina_pc_valido) return maquina_pc_valido(pc);
     return pc == 0 || (!(pc & 1) && en_ram68k(pc, 2));
 }
 
 /* Si no vale, el 68k va a PARADA68K (un BRA.S a sí mismo) mientras la caja corta el programa. */
 uint32_t dashos_pc_perdido(uint32_t pc)
 {
+    if (maquina_pc_perdido) return maquina_pc_perdido(pc);
     if (!caja_perdido) di("el programa salta a $%x, fuera de su memoria: cae\n", pc);
     caja_perdido = pc | 1;
     motor_cortar();
@@ -499,6 +552,36 @@ __attribute__((noipa)) void motor_arrancar(uint32_t pc, uint32_t a7, uint32_t a6
     __asm__ volatile("mov " CTX_LAST_PC_ASM ", %w0" ::"r"(0xffffffff));
     __asm__ volatile("mov " CTX_POINTER_ASM ", %0" ::"r"(&m68k));
     /* x29 lo guarda el asm: GCC no lo hace aunque esté en la lista (ver main_loop_anidado). */
+    __asm__ volatile("str x29, [sp, #-16]!\n" "bl MainLoop\n" "ldr x29, [sp], #16"
+                     ::: "x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10",
+                     "x11", "x12", "x13", "x14", "x15", "x16", "x17", "x18", "x19", "x20", "x21", "x22",
+                     "x23", "x24", "x25", "x26", "x27", "x28", "x30", "v0", "v1", "v2", "v3", "v4",
+                     "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", "v16", "v17",
+                     "v18", "v27", "v28", "v29", "v30", "v31", "memory", "cc");
+}
+
+/* M4: la máquina entera. El 68k desde el encendido: supervisor, SR $2700, A7 = ISP = MSP = `ssp`, el PC `pc`, VBR 0 y
+   los demás registros a 0, con el plazo de los chips armado (INTF.CHIPS). CACR a 0, las cachés apagadas, como un 68040
+   tras el reinicio (su manual; el Emu68 de la PiStorm las enciende al arrancar, y AROS no arranca así: maquina_emu68.c).
+   Hasta que la máquina pone el PC a 0 (desde su gancho del plazo). */
+__attribute__((noipa)) void motor_arrancar_maquina(uint32_t pc, uint32_t ssp)
+{
+    for (int i = 0; i < 8; i++) { m68k.D[i].u32 = 0; m68k.A[i].u32 = 0; }
+    for (int fp = 0; fp < 8; fp++) m68k.FP[fp].u64 = 0x7fffffffffffffffULL;
+    m68k.A[7].u32 = ssp;
+    m68k.USP.u32 = 0;
+    m68k.ISP.u32 = ssp;
+    m68k.MSP.u32 = ssp;
+    m68k.VBR = 0;
+    m68k.PC = pc;
+    m68k.SR = 0x2700;
+    m68k.INSN_COUNT = 0;   /* la hora de la máquina empieza en 0 (motor_ciclos) */
+    nativas = 0;
+    m68k.CACR = 0;
+    m68k.INT64 = 0;
+    plazo_marca(1);
+    __asm__ volatile("mov " CTX_LAST_PC_ASM ", %w0" ::"r"(0xffffffff));
+    __asm__ volatile("mov " CTX_POINTER_ASM ", %0" ::"r"(&m68k));
     __asm__ volatile("str x29, [sp, #-16]!\n" "bl MainLoop\n" "ldr x29, [sp], #16"
                      ::: "x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10",
                      "x11", "x12", "x13", "x14", "x15", "x16", "x17", "x18", "x19", "x20", "x21", "x22",

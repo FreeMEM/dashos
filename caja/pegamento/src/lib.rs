@@ -37,6 +37,8 @@ mod defensa;
 mod faltan;
 #[cfg(all(target_arch = "x86_64", feature = "dashos"))]
 mod jit;
+mod maquina;
+mod maquina_ventana;
 mod mates;
 mod ffp;
 mod dispositivos;

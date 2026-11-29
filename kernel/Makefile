@@ -216,8 +216,13 @@ arranque-virt: virt $(DISCO_NVME)
 	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT)) cargo build --release
 	rm -f target/explorador*.ppm target/captura.ppm target/amiga.ppm target/dash.ppm target/dash-nativo.ppm target/dash-nativo-pregunta.ppm target/gadtools.ppm target/gadtools-menu.ppm target/gadtools-dash.ppm target/requester.ppm target/reaction.ppm target/reaction.orig.ppm target/sonido.wav $(RED)/qemu.sock $(RED)/pc.sock $(RED)/qemu2.sock $(RED)/vecino.sock target/u6.ana.ppm target/u6.carla.ppm
 	mkdir -p $(RED)
+	@# M4b: sin la ROM de AROS en la caché de tools/rom_aros.sh, la imagen va sin ella y la máquina entera dice que se
+	@# salta: fuera el bloque "#[arm aros" de lo esperado.
+	if sh ../tools/rom_aros.sh --mirar >/dev/null 2>&1; then cp pruebas/arranque_virt.txt target/esperados_virt.txt; \
+	else { awk '/^#\[arm aros/ { fuera = 1; next } /^#\]/ { fuera = 0; next } fuera { next } { print }' pruebas/arranque_virt.txt; \
+	echo "~│   [caja-maquina] máquina entera: sin ROM en la imagen"; } > target/esperados_virt.txt; echo "Sin la ROM de AROS: la máquina entera se salta"; fi
 	python3 -I ../tools/red_basura.py $(RED) $(RED_MAC) 300 & BASURA=$$!; $(RED_ANTES); \
-	GUARDAR=$(abspath target/salida_virt.txt) CAPTURA=$(abspath target/captura.ppm) CAPTURA_AMIGA=$(abspath target/amiga.ppm) CAPTURA_DASH=$(abspath target/dash.ppm) CAPTURA_DASHOS=$(abspath target/dash-nativo.ppm) CAPTURA_GT=$(abspath target/gadtools.ppm) CAPTURA_GT_MENU=$(abspath target/gadtools-menu.ppm) CAPTURA_GT_DASH=$(abspath target/gadtools-dash.ppm) CAPTURA_REQ=$(abspath target/requester.ppm) CAPTURA_RA=$(abspath target/reaction) CAPTURA_EXPLORADOR=$(abspath target/explorador) CAPTURA_U6=$(abspath target/u6) CAPTURA_MONITOR=$(abspath target/monitor) REINICIO=$(abspath pruebas/arranque_virt_reinicio.txt) TECLAS=1 MAQUINA=highmem=off QEMU_EXTRA="-device ramfb -device qemu-xhci,id=xhci -device usb-hub,bus=xhci.0,port=1 -device usb-kbd,bus=xhci.0,port=1.1 -device usb-mouse,bus=xhci.0,port=2 -drive file=$(abspath $(DISCO_NVME)),if=none,id=nv,format=raw,discard=unmap -device nvme,serial=dashos,drive=nv -audiodev wav,id=snd0,path=$(abspath target/sonido.wav),out.frequency=48000 -device virtio-sound-pci,audiodev=snd0 $(RED_QEMU)" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt.txt $(or $(TIEMPO_VIRT),900); \
+	GUARDAR=$(abspath target/salida_virt.txt) CAPTURA=$(abspath target/captura.ppm) CAPTURA_AMIGA=$(abspath target/amiga.ppm) CAPTURA_DASH=$(abspath target/dash.ppm) CAPTURA_DASHOS=$(abspath target/dash-nativo.ppm) CAPTURA_GT=$(abspath target/gadtools.ppm) CAPTURA_GT_MENU=$(abspath target/gadtools-menu.ppm) CAPTURA_GT_DASH=$(abspath target/gadtools-dash.ppm) CAPTURA_REQ=$(abspath target/requester.ppm) CAPTURA_RA=$(abspath target/reaction) CAPTURA_EXPLORADOR=$(abspath target/explorador) CAPTURA_U6=$(abspath target/u6) CAPTURA_MONITOR=$(abspath target/monitor) REINICIO=$(abspath pruebas/arranque_virt_reinicio.txt) TECLAS=1 MAQUINA=highmem=off QEMU_EXTRA="-device ramfb -device qemu-xhci,id=xhci -device usb-hub,bus=xhci.0,port=1 -device usb-kbd,bus=xhci.0,port=1.1 -device usb-mouse,bus=xhci.0,port=2 -drive file=$(abspath $(DISCO_NVME)),if=none,id=nv,format=raw,discard=unmap -device nvme,serial=dashos,drive=nv -audiodev wav,id=snd0,path=$(abspath target/sonido.wav),out.frequency=48000 -device virtio-sound-pci,audiodev=snd0 $(RED_QEMU)" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi target/esperados_virt.txt $(or $(TIEMPO_VIRT),900); \
 	R=$$?; $(RED_DESPUES); exit $$R
 	python3 ../tools/disco_archivos.py --comprobar $(DISCO_NVME) $(VER)
 	python3 ../tools/captura_ventanas.py target/captura.ppm
@@ -751,6 +756,22 @@ arranque-virt-usb: usuario FORCE
 	rm -f target/usb.ppm
 	GUARDAR=$(abspath target/salida_virt_usb.txt) CAPTURA=$(abspath target/usb.ppm) TECLAS=1 MAQUINA=highmem=off QEMU_EXTRA="-device ramfb $(USB_QEMU)" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_usb.txt 120
 	mkdir -p ../capturas-agente && python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])' target/usb.ppm ../capturas-agente/pi5-usb-virt.png 2>/dev/null || true
+
+# M5 (docs/CHIPS_LOOP.md): la ventana de la máquina entera, en una imagen aparte (`virt,ventana_amiga`): solo el
+# compositor y la caja de la máquina con el canal "ventanas" (en `arranque-virt` va sin él: sin ventana, sin tocar sus
+# capturas), a 1024 × 768 (la ventana, 768 × 580 con la barra de DashOS encima). Comprueba sus líneas
+# (pruebas/arranque_virt_amiga.txt) y que la imagen de la ventana en la captura (target/amiga-ventana.ppm, y .png) tiene
+# los campos que dice la caja (tools/captura_maquina.py). Sin la ROM de AROS en la caché de tools/rom_aros.sh, se salta.
+VIRT_AMIGA := target/kernel8-virt-amiga.img
+arranque-virt-amiga: usuario FORCE
+	@if ! sh ../tools/rom_aros.sh --mirar >/dev/null 2>&1; then echo "Sin la ROM de AROS (tools/rom_aros.sh): arranque-virt-amiga se salta"; exit 0; fi; \
+	set -e; \
+	cargo build $(CARGO_PERFIL) --features virt,ventana_amiga; \
+	$(OBJCOPY) -O binary $(ELF) $(VIRT_AMIGA); \
+	(cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT_AMIGA)) DASHOS_PANTALLA=1024x768 cargo build --release); \
+	rm -f target/amiga-ventana.ppm target/amiga-ventana.png; \
+	GUARDAR=$(abspath target/salida_virt_amiga.txt) CAPTURA=$(abspath target/amiga-ventana.ppm) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_amiga.txt 240; \
+	python3 ../tools/captura_maquina.py target/amiga-ventana.ppm target/salida_virt_amiga.txt target/amiga-ventana.png
 
 PRUEBAS_VIRT := target/kernel8-pruebas-virt.img
 

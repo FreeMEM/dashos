@@ -455,6 +455,35 @@ void caja_codigo_escrito(void *ctx, size_t desde, size_t tam)
 }
 #endif
 
+/* --- M4: memoria compartida (la de la máquina entera, vista en varios sitios; plataforma.h) --- */
+
+long plat_reservar(uintptr_t va, size_t largo)
+{
+    return proyectar(va, largo, 0, MAP_PRIVATE | MAP_ANONYMOUS, -1);
+}
+
+long plat_compartida(size_t largo)
+{
+    long fd = sys(NR_memfd_create, "caja-maquina", 0, 0);
+    if (fd < 0) return fd;
+    long r = sys(NR_ftruncate, fd, largo, 0);
+    if (r) {
+        sys(NR_close, fd, 0, 0);
+        return r;
+    }
+    return fd + 1;
+}
+
+/* MAP_FIXED: pisa lo que haya; solo se usa sobre lo reservado con plat_reservar. */
+long plat_compartida_poner(long llave, size_t desde, uintptr_t va, size_t largo, int permisos)
+{
+    long r = permisos ? sys6(NR_mmap, (long)va, (long)largo, prot_de(permisos), MAP_SHARED | MAP_FIXED, llave - 1,
+                             (long)desde)
+                      : sys6(NR_mmap, (long)va, (long)largo, 0, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    if (r < 0 && r > -4096) return r;
+    return (uintptr_t)r == va ? 0 : -17;
+}
+
 /* --- La página 0 --- */
 
 static uintptr_t pagina0_rw;
@@ -609,7 +638,8 @@ uint64_t plat_pagina0_fallos;
 long plat_fallos(int (*atiende)(struct marco_fallo *m))
 {
     atiende_fallo = atiende;
-    return 0;
+    /* M4: la máquina entera no pone la página 0, que era quien ponía el manejador */
+    return atiende ? instalar_manejador() : 0;
 }
 
 /* La sigcontext de arm64, desde el byte 176 de la ucontext: fault_address, x0-x30, sp, pc, pstate y, alineado a 16,
@@ -639,6 +669,7 @@ static uint64_t esr_de(const struct sigcontexto *sc)
 static int pagina0_atiende(marco_fallo *m, uint32_t ins)
 {
     struct acceso a;
+    if (!pagina0_rw) return 0;   /* sin página 0 (M4: la máquina entera atiende ella la memoria baja) */
     if (m->far >= 0x1000 || !decodifica(ins, m, &a) || a.escribe || a.dir + a.tam * a.pares > 0x1000 || m->far < a.dir)
         return 0;
     const uint8_t *p0 = (const uint8_t *)pagina0_rw;

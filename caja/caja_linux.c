@@ -108,6 +108,39 @@ static void al_ctrl_c(void)
     motor_interrumpir();
 }
 
+/* M1 (docs/CHIPS_LOOP.md): la máquina entera, `--maquina <rom>` (maquina.c en x86; M4, maquina_emu68.c en ARM). */
+#include "maquina.h"
+__attribute__((weak)) int maquina_main(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    error("caja-amiga: esta caja no lleva la máquina entera (--maquina)", 0);
+    return 2;
+}
+static int es_maquina(const char *a)
+{
+    const char *b = "--maquina";
+    while (*a && *a == *b) a++, b++;
+    return !*a && !*b;
+}
+/* Sin la caja nativa, pero con el montón de Rust (RelevoJIT y los chips están en pegamento/) y, en ARM, el de Emu68. */
+static int maquina(int argc, char **argv)
+{
+    if (proyecta(MONTON_RUST, MONTON_RUST_LEN, P_ESCRIBIR) <= 0) {
+        error("caja-amiga: sin memoria para el montón", 0);
+        return 4;
+    }
+    tlsf_rust = tlsf_init_with_memory((void *)MONTON_RUST, MONTON_RUST_LEN);
+#if defined(__aarch64__)
+    if (proyecta(MONTON, MONTON_LEN, P_ESCRIBIR) <= 0) {
+        error("caja-amiga: sin memoria para el montón de Emu68", 0);
+        return 4;
+    }
+    tlsf = tlsf_init_with_memory((void *)MONTON, MONTON_LEN);
+#endif
+    return maquina_main(argc, argv);
+}
+
 int caja_linux_main(void)
 {
     /* Lo que dejó Linux en la pila al arrancar: argc y argv. */
@@ -120,6 +153,7 @@ int caja_linux_main(void)
         plat_detalle = 1;
         i++;
     }
+    if (i < argc && es_maquina(argv[i])) return maquina(argc - i, argv + i);
     if (i >= argc) {
         error("uso: caja-amiga [-v] programa [argumentos...]", 0);
         error("  ejecuta un programa de AmigaOS (68k, ejecutable hunk) con las bibliotecas nativas de DashOS", 0);
