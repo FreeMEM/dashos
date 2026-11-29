@@ -910,9 +910,48 @@ impl<C: Compositor> CajaGrafica<C> {
         v
     }
 
-    /// Dibuja un gadget de GadTools (los demás, nada todavía) en el lienzo de su ventana.
+    /// Dibuja un gadget clásico de intuition (ni de GadTools, ni BOOPSI, ni del sistema) en su ventana: su
+    /// `GadgetRender` (una `Image` con `GFLG_GADGIMAGE`, si no un `Border`; el `SelectRender` si está seleccionado y
+    /// lleva `GFLG_GADGHIMAGE`) y luego su `GadgetText` (`IntuiText`), desde su esquina (con los `GFLG_REL*`). Lo dice
+    /// el oráculo (`pruebas68k/gadget.c`). HippoPlayer escribe así las letras de sus botones.
+    fn dibujar_clasico<M: Memoria>(&mut self, ex: &mut Exec<M>, w: u32, g: u32) {
+        const GFLG_GADGIMAGE: u16 = 4;
+        const GFLG_GADGHIMAGE: u16 = 2;
+        const GFLG_GADGHIGHBITS: u16 = 3;
+        const GTYP_SYSGADGET: u16 = 0x8000;
+        if self.es_gadget_boopsi(ex, g) || ex.l16(g.wrapping_add(gadget::GADGETTYPE)).unwrap_or(0) & GTYP_SYSGADGET != 0 {
+            return;
+        }
+        let Some(r) = crate::boopsi::caja_gadget(ex, self, w, g) else { return };
+        let Some(rp) = self.intui.ventanas.get(&w).map(|v| v.rp) else { return };
+        let flags = ex.l16(g.wrapping_add(gadget::FLAGS)).unwrap_or(0);
+        let elegido = flags & gadget::GFLG_SELECTED != 0 && flags & GFLG_GADGHIGHBITS == GFLG_GADGHIMAGE;
+        let otro = ex.l32(g.wrapping_add(gadget::SELECTRENDER)).unwrap_or(0);
+        let dibujo = if elegido && otro != 0 { otro } else { ex.l32(g.wrapping_add(gadget::GADGETRENDER)).unwrap_or(0) };
+        if dibujo != 0 {
+            let hecho = if flags & GFLG_GADGIMAGE != 0 {
+                self.draw_image(ex, rp, dibujo, r.x0, r.y0)
+            } else {
+                self.draw_border(ex, rp, dibujo, r.x0, r.y0)
+            };
+            if let Err(f) = hecho {
+                self.avisar(ex, "(gadget)", f);
+            }
+        }
+        let texto = ex.l32(g.wrapping_add(gadget::GADGETTEXT)).unwrap_or(0);
+        if texto != 0
+            && let Err(f) = self.print_i_text(ex, rp, texto, r.x0, r.y0)
+        {
+            self.avisar(ex, "(gadget)", f);
+        }
+    }
+
+    /// Dibuja un gadget de GadTools en el lienzo de su ventana; uno clásico, con `dibujar_clasico`.
     pub(crate) fn dibujar_gt<M: Memoria>(&mut self, ex: &mut Exec<M>, w: u32, g: u32) {
-        let Some(s) = self.gt.gadgets.get(&g).cloned() else { return };
+        let Some(s) = self.gt.gadgets.get(&g).cloned() else {
+            self.dibujar_clasico(ex, w, g);
+            return;
+        };
         if s.tipo == kind::CONTEXTO {
             return;
         }

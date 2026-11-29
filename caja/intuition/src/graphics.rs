@@ -206,6 +206,12 @@ fn paleta_inicial() -> Vec<u32> {
         i += 1;
         k += 1;
     }
+    // Las cuatro últimas repiten las cuatro primeras: invertir una pluma (COMPLEMENT, el minitérmino $50) en 8 bits da
+    // 255 - n, y así se ve como en un Workbench de 4 colores (el gris pasa a azul, el negro a blanco). HippoPlayer
+    // marca así la fila elegida de su lista.
+    for k in 0..4 {
+        p[252 + k] = p[k];
+    }
     p
 }
 

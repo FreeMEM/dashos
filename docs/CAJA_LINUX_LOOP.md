@@ -640,3 +640,17 @@ Pedido del usuario: HippoPlayer en su dock con su icono. Las ventanas de la caja
 cambia. Para el usuario: `~/.local/share/applications/hippoplayer-amiga.desktop`, con el icono del `.info` de
 HippoPlayer pasado a PNG y un lanzador que espera (HippoPlayer se separa de la consola y la caja quita las tareas que
 quedan al acabar el programa: eso está por arreglar).
+
+### 2026-11-29: HippoPlayer se ve (minitérminos, gadgets clásicos y las cuatro últimas plumas)
+
+Lo vio el usuario en niri: HippoPlayer suena, pero su ventana salía negra salvo los marcos. Tres cosas:
+- Borra sus botones con `ClipBlit` y el minitérmino `$0A` (los 4 bits de arriba a 0: la pluma 0). En un mapa de color,
+  la caja aplicaba el minitérmino al ARGB y salía negro. Ahora va sobre la pluma (la más cercana de la paleta del
+  destino) y vuelve a su color. Oráculo: `pruebas68k/clip.c`.
+- La caja no pintaba los gadgets clásicos de intuition (solo los de GadTools y BOOPSI): ni su `GadgetRender` (imagen o
+  borde) ni su `GadgetText`. Ahora sí, al abrir la ventana y con `RefreshGList`. Las letras de los botones de
+  HippoPlayer eran eso. Oráculo: `pruebas68k/gadget.c` (el texto, como un bloque: la topaz de la caja no es la del
+  Kickstart).
+- Marca la fila elegida invirtiendo (`$50`): en el Workbench de 8 bits de la caja, la pluma n pasa a 255 - n, y las
+  cuatro últimas eran grises de la rampa. Ahora repiten las cuatro primeras: se ve como en un Workbench de 4 colores.
+Escenas de AMines y Directory Opus, iguales que antes.
