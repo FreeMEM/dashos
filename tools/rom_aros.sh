@@ -12,10 +12,9 @@
 #   aros-ext.bin  512 KB, la ROM de extensión, en $E00000
 #
 # Qué ROM es: la compilación de AROS del 13.10.2026 (exec 51.10, "Version Git e46ecb2e00"), para amiga-m68k. AROS no
-# publica versiones fijas de la ROM de 68k: solo compilaciones de cada noche, que en SourceForge duran unos días
-# (aros.sourceforge.io/nightly1.html, nightly2/AAAAMMDD/Binaries/AROS-AAAAMMDD-amiga-m68k-boot-floppy.lha). Por eso se
-# baja la que trae Amiberry en su repositorio, fijada por commit (la versión 8.5.0): esa URL no cambia. Solo se bajan
-# los dos binarios de AROS; del repositorio de Amiberry no se lee nada más. Si cambiaran los bytes, la huella falla.
+# publica versiones fijas de la ROM de 68k: solo compilaciones de cada noche, que en SourceForge duran unos días. Por
+# eso DashOS vuelve a publicar esa compilación, sin cambiar nada, en una release suya (rom-aros-20261013); la APL lo
+# permite si se dice dónde está el código fuente (abajo). La huella se comprueba igual: si cambiaran los bytes, falla.
 #
 # Licencia: AROS Public License 1.1 (APL, basada en la MPL), https://aros.sourceforge.io/license.html. Se puede
 # repartir el binario; hay que decir dónde está su código fuente:
@@ -23,7 +22,7 @@
 set -eu
 
 DESTINO=${DASHOS_ROM_AROS:-$HOME/.cache/dashos-rom-aros}
-ORIGEN=https://raw.githubusercontent.com/BlitterStudio/amiberry/2a622d2674c4114d3600c4cda004c857d4878bdf/roms
+ORIGEN=https://github.com/FreeMEM/dashos/releases/download/rom-aros-20261013
 FUENTE="https://github.com/aros-development-team/AROS (commit e46ecb2e00aca13c2ce28d31463868467a6ff85c, 2026-10-13)"
 
 # fichero huella
