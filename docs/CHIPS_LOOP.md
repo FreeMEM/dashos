@@ -1030,3 +1030,9 @@ igual que la de FS-UAE. Avisada `amiga-en-linux` (pruebas_linux). Sigue M3.
     `maquina_huellas.py` (de M1 y M2, sus partes nuevas). No se tocó `caja_linux.c`, `prueba.sh`, `escenas.sh`,
     `compositor_falso.py`, `red.rs` ni `sys.rs`. Nuevos: `tools/rom_aros.sh`, `caja/chips/src/uart.rs` y
     `caja/chips/tests/uart.rs`.
+
+Revisión de M3 (la sesión, 2026-11-29). Repetidas en `chips-fase2` (2de5cbb5): `cargo test` de `caja/chips` y
+`caja/pruebas_linux/prueba.sh` (0 fallos; AROS, igual a FS-UAE con el JIT y con el intérprete); `make -C kernel
+prueba`, `arranque-virt` (sin ningún FALTA) y `caja-x86`, bien. Vistas las capturas: iguales. Pendiente del usuario: de
+dónde se baja la ROM de AROS (hoy, del repositorio de Amiberry fijado por commit; propuesta: una release de FreeMEM).
+Sigue M4.
