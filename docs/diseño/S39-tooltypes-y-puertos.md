@@ -135,6 +135,27 @@ El equivalente de los destinos de `dms ipc`, cada uno con su servicio:
 - `SESIONES`: bloquear, apagar y reiniciar (estas tres, delicadas).
 - `WORKBENCH`: abrir cajones, "Información" e iconos, como el puerto de Workbench de AmigaOS 3.5 (S10).
 
+## 4b. Commodities, atadas a lo anterior
+
+El usuario (2026-11-29): "También me gusta la idea de las commodities". Ya están diseñadas (S10, "Commodities y
+Exchange") y hechas en main (`docs/bitacoras/commodities.md`): nadie recibe toda la entrada, cada commodity pide al
+compositor solo lo suyo (una combinación de teclas, la inactividad, un comportamiento) con su permiso. Exchange es una
+ventana y una orden. Blanker, NoCapsLock, FKey, ClickToFront y AutoPoint son nativas, y la caja tiene su
+`commodities.library` (MUI 5 arranca con ella). Con este documento ganan:
+
+- **Sus tooltypes de siempre, con la plantilla de la sección 3**: `CX_PRIORITY`, `CX_POPKEY` y `CX_POPUP`, como en el
+  Amiga, más los propios de cada una (el plazo de Blanker, las teclas de FKey). "Información" de su icono los enseña
+  como formulario, y la tecla se elige pulsándola.
+- **Un puerto cada una** (sección 4): activar, desactivar, enseñar y quitar desde un guion, como pedía S10. Exchange
+  pasa a ser un cliente más de esos puertos.
+- **FKey lanza guiones de Dash**, además de programas: una tecla que mueve ventanas, cambia el fondo o manda órdenes
+  a otro programa, con los permisos del guion (no los de FKey).
+- **Commodities de terceros por Paq**, cada una con los permisos que declare ("atajos", "fondo"), como cualquier
+  programa (S8).
+
+Pendiente de antes, que sigue: las teclas de función solas (F1 a F12) como atajos globales (hoy hace falta Ctrl+Alt a
+la vez, para no quitar teclas a los programas; pregunta 4) y Exchange como categoría de Ajustes.
+
 ## 5. Widgets de terceros, más seguros que los plugins de DMS
 
 En DMS, un plugin es QML que corre dentro del escritorio, con todos los permisos de la sesión: lo dice su propia
@@ -161,3 +182,6 @@ Cada paso, con sus pruebas en ARM y en x86 (sección 1).
 2. **El lenguaje.** Recomiendo Dash como lenguaje de guiones nativo, y REXX solo dentro de la caja, sin un intérprete
    REXX nativo.
 3. **La Isla y el Punto de DMS 2.1.** Recomiendo dejarlos para después de las columnas de niri.
+4. **F1 a F12 solas para FKey.** Hoy un atajo global necesita Ctrl y Alt a la vez. Recomiendo dejar que una commodity
+   pida una tecla de función sola si el usuario lo confirma al darla en Exchange, porque así lo hacía FKey en el
+   Amiga. El programa que la usaba se queda sin ella mientras tanto, y Exchange lo dice.
