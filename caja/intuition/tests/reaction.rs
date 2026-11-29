@@ -461,3 +461,56 @@ fn layouts_hostiles() {
     assert!(p.c.1.ventanas().is_empty(), "DisposeObject la cierra");
     let _ = (Registros::default(), tag::TAG_DONE);
 }
+
+const WINDOW_SHAREDPORT: u32 = RD + 0x25000 + 7;
+
+/// Una ventana con un botón (`GA_ID` `id`) en el puerto compartido `puerto`.
+fn ventana_compartida(p: &mut Prueba, puerto: u32, id: u32, x: u32) -> (u32, u32) {
+    let c_layout = clase(p, "layout.gadget");
+    let c_ventana = clase(p, "window.class");
+    let raiz = nuevo(p, c_layout, "", &[(LAYOUT_ORIENTATION, 1)]);
+    let t = cadena(&mut p.c, "Botón");
+    let boton = nuevo(p, 0, "button.gadget", &[(ga::ID, id), (ga::TEXT, t), (ga::RELVERIFY, 1)]);
+    set_g(p, raiz, 0, &[(LAYOUT_ADDCHILD, boton)]);
+    let wo = nuevo(p, c_ventana, "", &[(wa::LEFT, x), (wa::WIDTH, 160), (wa::HEIGHT, 60), (WINDOW_SHAREDPORT, puerto), (WINDOW_LAYOUT, raiz)]);
+    assert_ne!(wo, 0);
+    (wo, boton)
+}
+
+/// `WINDOW_SharedPort` (AmigaAMP lo usa en sus tres ventanas): las ventanas usan el puerto del programa, `WINDOW_SigMask`
+/// da su señal (también antes de abrir), cada `WM_HANDLEINPUT` saca solo los mensajes de su ventana y cerrar una no
+/// borra el puerto.
+#[test]
+fn puerto_compartido() {
+    let mut p = prueba();
+    let puerto = p.c.0.create_msg_port().unwrap();
+    assert_ne!(puerto, 0);
+    let senal = 1u32 << (l8(&p.c, puerto + 15) & 31);
+    let (wo1, b1) = ventana_compartida(&mut p, puerto, 7, 0);
+    let (wo2, b2) = ventana_compartida(&mut p, puerto, 8, 200);
+    assert_eq!(get(&mut p, wo1, WINDOW_SIGMASK), senal, "antes de abrir");
+    let w1 = metodo(&mut p, wo1, &[WM_OPEN, 0]);
+    let w2 = metodo(&mut p, wo2, &[WM_OPEN, 0]);
+    assert!(w1 != 0 && w2 != 0);
+    atender(&mut p);
+    assert_eq!((l32(&p.c, w1 + win::USERPORT), l32(&p.c, w2 + win::USERPORT)), (puerto, puerto));
+    assert_eq!((get(&mut p, wo1, WINDOW_SIGMASK), get(&mut p, wo2, WINDOW_SIGMASK)), (senal, senal));
+    assert_ne!(l32(&p.c, w1 + win::IDCMPFLAGS) & caja_intuition::estructuras::idcmp::GADGETUP, 0);
+    // Un clic en cada una, primero en la segunda: cada ventana saca solo lo suyo.
+    let (x, y) = centro(&p, b2);
+    clic(&mut p, w2, x, y);
+    let (x, y) = centro(&p, b1);
+    clic(&mut p, w1, x, y);
+    let e1 = eventos(&mut p, wo1);
+    assert!(e1.iter().any(|e| e.0 == WMHI_GADGETUP | 7) && !e1.iter().any(|e| e.0 == WMHI_GADGETUP | 8), "{e1:x?}");
+    let e2 = eventos(&mut p, wo2);
+    assert!(e2.iter().any(|e| e.0 == WMHI_GADGETUP | 8), "{e2:x?}");
+    // Cerrar las dos: el puerto sigue (es del programa), vacío.
+    metodo(&mut p, wo1, &[WM_CLOSE]);
+    metodo(&mut p, wo2, &[WM_CLOSE]);
+    assert_eq!(p.c.0.get_msg(puerto).unwrap(), 0);
+    dispose(&mut p, wo1);
+    dispose(&mut p, wo2);
+    p.c.0.delete_msg_port(puerto).unwrap();
+    assert_eq!(avisos(&p), 0, "{:?}", p.c.1.avisos());
+}
