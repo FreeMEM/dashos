@@ -87,14 +87,14 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use dashos::println;
 use dashos::protocolo::sesiones as s;
 use dashos::servicio::{cerrar_llaves, recibir, Recibido, MAX_DATOS, MAX_LLAVES};
-use kit::controles::{Boton, Campo, Hijo, Interfaz, Lista, Texto};
+use kit::controles::{Boton, Campo, Ciclo, Hijo, Interfaz, Interruptor, Lista, Muestras, Segmentado, Texto};
 use kit::lienzo::{Lienzo, Rect};
 use kit::objetos::{atr, Arbol, Cuando, Que, Valor};
 use kit::tema::Tema;
 use ventana_cliente::*;
 use wayland::tablas::{
     dashos_tema_v1, wl_buffer, wl_compositor, wl_display, wl_keyboard, wl_output, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
-    xdg_surface, xdg_toplevel, xdg_wm_base,
+    xdg_surface, xdg_toplevel, xdg_wm_base, zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1,
 };
 use wayland::aspecto::{self, Ajuste, Aspecto, Caja, Escala};
 use wayland::Escritor;
@@ -121,8 +121,9 @@ const SESIONES: u32 = 3;
 /// C3: el fondo de escritorio, que dice su color y pone otra imagen.
 const FONDO: u32 = 4;
 const CANAL: u32 = 5;
-const ANCHO: i32 = 560;
-const ALTO: i32 = 420;
+/// Lo que mide al abrirse (cabe en la pantalla de 800 × 600 de las pruebas); se agranda por sus bordes o maximizada.
+const ANCHO: i32 = 720;
+const ALTO: i32 = 500;
 /// Lo más que se pide de memoria para la ventana maximizada (una pantalla de 1920 × 1200).
 const MAX_ANCHO: i32 = 1920;
 const MAX_ALTO: i32 = 1200;
@@ -211,6 +212,10 @@ const SALIDAS_MAS: u32 = 50;
 const MAX_PANTALLAS: usize = 8;
 /// El objeto del tema del sistema (`dashos_tema_v1`).
 const TEMA_OBJ: u32 = 43;
+/// La barra de DashOS (la del compositor, como la de los programas de las cajas): moverla, redimensionarla por sus
+/// bordes, maximizarla y cerrarla (`zxdg_decoration_manager_v1`, modo del servidor). Lo pidió el usuario (2026-12-01).
+const DECO_MGR: u32 = 46;
+const DECO: u32 = 47;
 /// Los colores de acento que se ofrecen (el primero, el violeta de referencia de Material 3).
 // Los acentos y, detrás, el monocromo (dms-barra: el `scheme-monochrome` de matugen que usa DMS en shiva).
 const COLORES: &[(&str, u32)] = &[kit::tema::ACENTOS[0], kit::tema::ACENTOS[1], kit::tema::ACENTOS[2], kit::tema::ACENTOS[3], ("Monocromo", kit::tema::MONOCROMO)];
@@ -228,6 +233,8 @@ const FILA_MEMORIA_AMIGA: usize = FILA_PALETA + 4;
 const FILAS_FIJAS: usize = FILA_PALETA + 5;
 /// Los topes de memoria de la caja Amiga que da su fila, en MB.
 const MEMORIAS_AMIGA: [u32; 5] = [64, 128, 256, 512, 1024];
+/// Lo que se elige en el desplegable de ampliar las ventanas Amiga, en su orden.
+const ESCALAS_AMIGA: [Escala; 4] = [Escala::Auto, Escala::Fija(1), Escala::Fija(2), Escala::Fija(3)];
 
 /// Cómo se dice la escala de las ventanas Amiga en su fila.
 fn nombre_escala(e: Escala) -> String {
@@ -1387,21 +1394,13 @@ fn leer_cajas() -> Result<Ajuste, &'static str> {
 }
 
 
-/// Las filas de Apariencia: los dos modos, los colores y el del fondo, con una marca en lo elegido; y los fondos de
-/// `Fondos/`, con una marca en el que se ve (C3). También los nombres de los fondos, en el orden de las filas.
-fn apariencia(ap: &Apariencia, cajas: &Ajuste) -> (Vec<String>, Vec<String>) {
+/// Las filas de la lista de Apariencia: los fondos de `Fondos/`, con una marca en el que se ve (C3), los temas de iconos y
+/// la herramienta de fondos. El modo, el color, el aspecto de las cajas, su escala y su memoria van en controles (lo
+/// pidió el usuario el 2026-12-01): cada uno hace lo de su fila de antes, que sigue numerada igual (`FILA_*`); las de la
+/// lista van desde `FILAS_FIJAS`. También los nombres de los fondos.
+fn apariencia(_ap: &Apariencia, _cajas: &Ajuste) -> (Vec<String>, Vec<String>) {
     let marca = |si: bool| if si { alloc::format!(" · {}", tr(32, "elegido")) } else { String::new() };
-    let mut l = alloc::vec![alloc::format!("{}{}", tr(33, "Modo claro"), marca(!ap.oscuro)), alloc::format!("{}{}", tr(34, "Modo oscuro"), marca(ap.oscuro))];
-    l.extend((0..COLORES.len()).map(|k| alloc::format!("{}{}", trf(35, "Color fijo {}", &[&kit::tema::nombre_acento(k).to_lowercase()]), marca(k == ap.color))));
-    l.push(alloc::format!("{}{}", tr(36, "Paleta del fondo"), marca(ap.color == DEL_FONDO)));
-    // S26: los programas de las cajas (Amiga, Linux), con el tema de DashOS o con el suyo. Las excepciones por caja y
-    // por programa van en `Prefs/cajas`; aquí se dice si las hay.
-    let excepciones = cajas.cajas.len() + cajas.programas.len();
-    let mas = if excepciones > 0 { alloc::format!(" {}", trf(37, "({} excepciones)", &[&excepciones])) } else { String::new() };
-    l.push(alloc::format!("{}{}{}", tr(38, "Programas de las cajas: como DashOS"), marca(cajas.general == Aspecto::Dashos), if cajas.general == Aspecto::Dashos { mas.as_str() } else { "" }));
-    l.push(alloc::format!("{}{}{}", tr(39, "Programas de las cajas: originales"), marca(cajas.general == Aspecto::Original), if cajas.general == Aspecto::Original { mas.as_str() } else { "" }));
-    l.push(trf(40, "Ampliar ventanas Amiga: {}", &[&escala_visible(cajas.escala_de_caja(Caja::Amiga))]));
-    l.push(trf(41, "Memoria de la caja Amiga: {} MB", &[&cajas.memoria_de_caja(Caja::Amiga)]));
+    let mut l: Vec<String> = Vec::new();
     let lista = fondos();
     let (estado, _, _, _, _, visto) = al_fondo("semilla");
     for f in &lista {
@@ -2782,6 +2781,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     // Todas las pantallas (multimonitor): un `wl_output` por cada una.
     let gps: Vec<u32> = globales.iter().filter(|g| g.1 == "wl_output").map(|g| g.0).take(MAX_PANTALLAS).collect();
     let gt = global("dashos_tema_v1");
+    let gd = global("zxdg_decoration_manager_v1");
     // La versión del tema que se enlaza: la 2 trae los esquemas (C3).
     // La 3, el aspecto de los programas de las cajas (S26).
     let version_tema = globales.iter().find(|g| g.1 == "dashos_tema_v1").map_or(1, |g| g.2.min(3));
@@ -2798,6 +2798,16 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         (atr::ESTILO, Valor::Int(1)),
         (atr::ICONOS, Valor::Texto(ICONOS_CATEGORIAS.map(|s| s.trazado()).join("|"))),
     ]);
+    // Apariencia (2026-12-01): sus controles, creados antes que la lista y los botones: Tab va en el orden en que se
+    // crearon (de la lista de la izquierda al modo, el color, la paleta, las cajas, la escala, la memoria y la lista).
+    let ap_modo_t = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(tr(929, "Modo").into()))]);
+    let ap_color_t = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(tr(930, "Color de acento").into()))]);
+    let ap_modo = arbol.crear(Segmentado, &[(atr::OPCIONES, Valor::Texto(alloc::format!("{}|{}", tr(33, "Modo claro"), tr(34, "Modo oscuro")))), (atr::VALOR, Valor::Int(0))]);
+    let ap_color = arbol.crear(Muestras, &[(atr::OPCIONES, Valor::Texto(COLORES.iter().map(|c| alloc::format!("{:06x}", c.1 & 0xff_ffff)).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0))]);
+    let ap_fondo = arbol.crear(Interruptor, &[(atr::ETIQUETA, Valor::Texto(tr(36, "Paleta del fondo").into())), (atr::VALOR, Valor::Bool(false))]);
+    let ap_cajas = arbol.crear(Interruptor, &[(atr::ETIQUETA, Valor::Texto(tr(38, "Programas de las cajas: como DashOS").into())), (atr::VALOR, Valor::Bool(true))]);
+    let ap_escala = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(ESCALAS_AMIGA.iter().map(|&e| escala_visible(e)).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(927, "Ampliar ventanas Amiga").into()))]);
+    let ap_memoria = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(MEMORIAS_AMIGA.iter().map(|m| alloc::format!("{} MB", m)).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(928, "Memoria de la caja Amiga").into()))]);
     // Material 3: la categoría como título y su explicación como texto secundario; Quitar, tonal; Cerrar, de texto.
     let titulo = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(1))]);
     let explica = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(2))]);
@@ -2822,12 +2832,42 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let grupo = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(115, "Grupo").into())), (atr::ESTILO, Valor::Int(2))]);
     let hueco_2 = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new()))]);
     arbol.notificar(grupo, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto("grupo".into())));
+    // Apariencia con controles de verdad (lo pidió el usuario el 2026-12-01): cada uno, al cambiar, deja su nombre en la
+    // marca y el bucle hace lo de su fila (`ap-*`).
+    for (o, que) in [(ap_modo, "ap-modo"), (ap_color, "ap-color"), (ap_fondo, "ap-fondo"), (ap_cajas, "ap-cajas"), (ap_escala, "ap-escala"), (ap_memoria, "ap-memoria")] {
+        arbol.notificar(o, atr::VALOR, Cuando::Siempre, marca, atr::TEXTO, Que::Fijo(Valor::Texto(que.into())));
+    }
+    // Los controles de Apariencia, como están la apariencia y las cajas (solo lo que cambia; lo que dejen en la marca
+    // se borra: no es del usuario).
+    let sincronizar = |i: &mut Interfaz, ap: &Apariencia, cajas: &Ajuste| {
+        let valores = [
+            (ap_modo, Valor::Int(ap.oscuro as i64)),
+            (ap_color, Valor::Int(if ap.color < COLORES.len() { ap.color as i64 } else { -1 })),
+            (ap_fondo, Valor::Bool(ap.color == DEL_FONDO)),
+            (ap_cajas, Valor::Bool(cajas.general == Aspecto::Dashos)),
+            (ap_escala, Valor::Int(ESCALAS_AMIGA.iter().position(|&e| e == cajas.escala_de_caja(Caja::Amiga)).unwrap_or(0) as i64)),
+            (ap_memoria, Valor::Int(MEMORIAS_AMIGA.iter().position(|&m| m == cajas.memoria_de_caja(Caja::Amiga)).unwrap_or(2) as i64)),
+        ];
+        for (o, v) in valores {
+            if i.arbol.leer(o, atr::VALOR) != Some(&v) {
+                i.arbol.poner(o, atr::VALOR, v);
+            }
+        }
+        i.arbol.poner(marca, atr::TEXTO, Valor::Texto(String::new()));
+    };
     // Lo de la derecha: en Cuentas, con el campo y el botón de los grupos.
     // En Cuentas, dos filas de botones (en una no caben a lo ancho de la ventana): Crear, Grupo y Borrar, con lo que hay
     // en el campo y la cuenta elegida; debajo, Mi contraseña y Cerrar.
-    let raiz_de = |con_cuentas: bool| {
+    let raiz_de = |cat: usize| {
+        let con_cuentas = cat == CUENTAS;
         // Unión de `dms-barra`: el editor de la barra bajo la lista (sin tamaño fuera de Ajustes > Barra).
-        let mut columna = alloc::vec![Hijo::Obj(titulo), Hijo::Obj(explica), Hijo::Obj(permisos), Hijo::Obj(editor)];
+        let mut columna = alloc::vec![Hijo::Obj(titulo), Hijo::Obj(explica)];
+        // Apariencia: sus controles delante de la lista (los fondos).
+        if cat == APARIENCIA {
+            columna.extend([ap_modo_t, ap_modo, ap_color_t, ap_color, ap_fondo, ap_cajas].map(Hijo::Obj));
+            columna.push(Hijo::Fila(alloc::vec![Hijo::Obj(ap_escala), Hijo::Obj(ap_memoria)]));
+        }
+        columna.extend([Hijo::Obj(permisos), Hijo::Obj(editor)]);
         if con_cuentas {
             columna.push(Hijo::Obj(campo));
             columna.push(Hijo::Fila(alloc::vec![Hijo::Obj(hueco), Hijo::Obj(cancelar), Hijo::Obj(grupo), Hijo::Obj(quitar)]));
@@ -2837,7 +2877,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         }
         Hijo::Fila(alloc::vec![Hijo::Obj(lado), Hijo::Columna(columna)])
     };
-    let raiz = raiz_de(categoria == CUENTAS);
+    let raiz = raiz_de(categoria);
     let mut i = Interfaz::new(arbol, raiz, Tema::CLARO);
     // Material 3: esquinas redondeadas (el búfer es ARGB); maximizada, en ángulo recto. 24 de margen.
     i.esquinas = kit::tema::RADIO_VENTANA;
@@ -3033,6 +3073,12 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         e.empezar(XDG, xdg_wm_base::req::GET_XDG_SURFACE).uint(XDG_SUPERFICIE).uint(SUPERFICIE).fin();
         e.empezar(XDG_SUPERFICIE, xdg_surface::req::GET_TOPLEVEL).uint(VENTANA).fin();
         e.empezar(VENTANA, xdg_toplevel::req::SET_TITLE).texto(Some(tr(96, "Centro de control"))).fin();
+        // La barra de DashOS, antes del primer commit.
+        if let Some(gd) = gd {
+            e.empezar(REGISTRO, wl_registry::req::BIND).uint(gd).texto(Some("zxdg_decoration_manager_v1")).uint(1).uint(DECO_MGR).fin();
+            e.empezar(DECO_MGR, zxdg_decoration_manager_v1::req::GET_TOPLEVEL_DECORATION).uint(DECO).uint(VENTANA).fin();
+            e.empezar(DECO, zxdg_toplevel_decoration_v1::req::SET_MODE).uint(2).fin();
+        }
         e.empezar(SUPERFICIE, wl_surface::req::COMMIT).fin();
         c.mandar(&e);
         let presentar = |c: &mut Cliente, i: &mut Interfaz, px: &mut [u32], (w, h): (i32, i32), adjuntar: Option<u32>| {
@@ -3230,6 +3276,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                         APARIENCIA => {
                             let (l, f) = apariencia(&ap, &cajas);
                             lista_fondos = f;
+                            sincronizar(&mut i, &ap, &cajas);
+                            println!("  [centro] Apariencia: {}, color {}; cajas {}", ap.modo(), ap.nombre(), if cajas.general == Aspecto::Dashos { "como DashOS" } else { "originales" });
                             l
                         }
                         MONITOR_SIS => {
@@ -3280,7 +3328,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                 }
                 poner(&mut i, cat, &lista, &lineas_registro);
                 // Rama `cuentas-2`: Cuentas lleva el campo y el botón de los grupos; las demás, no.
-                i.raiz = raiz_de(cat == CUENTAS);
+                i.raiz = raiz_de(cat);
                 // Lo de la derecha cambió de medida (trasfondo: las columnas del monitor): se vuelve a colocar.
                 i.colocar(Rect::new(0, 0, medida.0, medida.1));
                 if cat == CUENTAS {
@@ -3393,6 +3441,24 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                     i.colocar(Rect::new(0, 0, medida.0, medida.1));
                     cambio = true;
                 }
+            }
+            // Apariencia: un control cambiado hace lo de su fila (`ap_fila`), como "elegir" en la lista de antes.
+            let mut ap_fila: Option<i64> = None;
+            if cat == APARIENCIA
+                && let Some(que) = i.arbol.leer(marca, atr::TEXTO).map(Valor::texto).filter(|t| t.starts_with("ap-"))
+            {
+                let v = |o| i.arbol.leer(o, atr::VALOR);
+                ap_fila = match que.as_str() {
+                    "ap-modo" => v(ap_modo).map(|x| x.int().clamp(0, 1)),
+                    "ap-color" => v(ap_color).map(|x| 2 + x.int()).filter(|&k| k >= 2),
+                    // Encender la paleta del fondo es su fila; apagarla, volver al primer color fijo.
+                    "ap-fondo" => Some(if v(ap_fondo).is_some_and(|x| x.bool()) { FILA_PALETA as i64 } else { 2 }),
+                    "ap-cajas" => Some(if v(ap_cajas).is_some_and(|x| x.bool()) { FILA_CAJAS_DASHOS } else { FILA_CAJAS_ORIGINAL } as i64),
+                    "ap-escala" => Some(FILA_ESCALA_AMIGA as i64),
+                    "ap-memoria" => Some(FILA_MEMORIA_AMIGA as i64),
+                    _ => None,
+                };
+                i.arbol.poner(marca, atr::TEXTO, Valor::Texto(if ap_fila.is_some() { "elegir".into() } else { String::new() }));
             }
             match i.arbol.leer(marca, atr::TEXTO).map(Valor::texto).as_deref() {
                 Some("cerrar") => return Some(()),
@@ -3539,7 +3605,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                 }
                 Some("elegir") if cat == APARIENCIA => {
                     i.arbol.poner(marca, atr::TEXTO, Valor::Texto(String::new()));
-                    let v = i.arbol.leer(permisos, atr::VALOR).map_or(-1, Valor::int);
+                    let v = ap_fila.unwrap_or_else(|| i.arbol.leer(permisos, atr::VALOR).map_or(-1, Valor::int).max(-1 - FILAS_FIJAS as i64) + FILAS_FIJAS as i64);
+                    let v = if v < 0 { -1 } else { v };
                     let antes = ap;
                     match v {
                         0 | 1 => ap.oscuro = v == 1,
@@ -3569,11 +3636,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                         // automático). Se guarda en `Prefs/cajas` (`escala amiga ...`; sin línea, automático) y se da
                         // al compositor, como el aspecto.
                         k if k == FILA_ESCALA_AMIGA as i64 => {
-                            let siguiente = match cajas.escala_de_caja(Caja::Amiga) {
-                                Escala::Auto => Escala::Fija(1),
-                                Escala::Fija(f) if f < aspecto::MAX_ESCALA => Escala::Fija(f + 1),
-                                Escala::Fija(_) => Escala::Auto,
-                            };
+                            let siguiente = ESCALAS_AMIGA[i.arbol.leer(ap_escala, atr::VALOR).map_or(0, Valor::int).clamp(0, ESCALAS_AMIGA.len() as i64 - 1) as usize];
                             cajas.escalas.retain(|c| c.0 != Caja::Amiga);
                             if siguiente != Escala::Auto {
                                 cajas.escalas.push((Caja::Amiga, siguiente));
@@ -3595,8 +3658,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                         // vez 64). Se guarda en `Prefs/cajas` (`memoria amiga ...`; sin línea, el de serie) y se da al
                         // compositor, que lo reparte a la caja: su 68k crece según pidan sus programas, hasta ahí.
                         k if k == FILA_MEMORIA_AMIGA as i64 => {
-                            let ahora = cajas.memoria_de_caja(Caja::Amiga);
-                            let siguiente = MEMORIAS_AMIGA.iter().copied().find(|&m| m > ahora).unwrap_or(MEMORIAS_AMIGA[0]);
+                            let siguiente = MEMORIAS_AMIGA[i.arbol.leer(ap_memoria, atr::VALOR).map_or(2, Valor::int).clamp(0, MEMORIAS_AMIGA.len() as i64 - 1) as usize];
                             cajas.memorias.retain(|c| c.0 != Caja::Amiga);
                             if siguiente != aspecto::MEMORIA_DE_SERIE {
                                 cajas.memorias.push((Caja::Amiga, siguiente));
@@ -3638,7 +3700,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                             cambio = true;
                         }
                         // Rama `fondos`: la herramienta de fondos (la última fila). La abre `fondo`, encima de todo.
-                        k if k as usize + 1 == lineas_registro.len() && lineas_registro.last().is_some_and(|l| l.starts_with(tr(240, "Fondos de escritorio: abrir la herramienta…"))) => {
+                        k if k as usize + 1 == FILAS_FIJAS + lineas_registro.len() && lineas_registro.last().is_some_and(|l| l.starts_with(tr(240, "Fondos de escritorio: abrir la herramienta…"))) => {
                             let (estado, ..) = al_fondo("abrir");
                             println!("  [centro] Apariencia: abre la herramienta de fondos: {}", estado);
                         }
@@ -3682,6 +3744,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                         }
                         cambio = true;
                     }
+                    sincronizar(&mut i, &ap, &cajas);
+                    cambio = true;
                 }
                 // Ajustes en texto: Guardar (`ENV:` a `ENVARC:`, por `sesiones`), Usar (se queda en `ENV:`, sin guardar) y
                 // Cancelar (vuelve a como estaba al abrir).
@@ -3740,6 +3804,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                     }
                     let usado = usar_apariencia(&ap);
                     println!("  [centro] Apariencia: Cancelar: vuelve a {}, color {} ({})", ap.modo(), ap.nombre(), usado.map_or_else(|p| p, |b| alloc::format!("{} bytes en ENV:", b)));
+                    sincronizar(&mut i, &ap, &cajas);
                     cambio = true;
                 }
                 Some("usar") | Some("cancelar") => {

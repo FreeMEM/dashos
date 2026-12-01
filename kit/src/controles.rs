@@ -245,6 +245,259 @@ impl Clase for Casilla {
     }
 }
 
+/// El texto de cada opción (`OPCIONES`, separadas por `|`).
+fn opciones_de(attrs: &BTreeMap<Atr, Valor>) -> Vec<alloc::string::String> {
+    let t = attrs.get(&atr::OPCIONES).map(Valor::texto).unwrap_or_default();
+    if t.is_empty() { Vec::new() } else { t.split('|').map(alloc::string::String::from).collect() }
+}
+
+/// Un interruptor de Material 3 (Ajustes, pedido por el usuario el 2026-12-01): la etiqueta a la izquierda y el
+/// interruptor al final de la fila. Carril de 52 × 32 redondo; apagado, el contenedor más alto con contorno de 2 y el
+/// asa de 16 en el color del contorno a la izquierda; encendido, el carril en el primario y el asa de 24 en el color
+/// sobre el primario a la derecha (28 al pulsar). `VALOR` (bool); el clic y el espacio lo cambian.
+pub struct Interruptor;
+
+const INTERRUPTOR_ANCHO: i32 = 52;
+
+impl Clase for Interruptor {
+    fn nombre(&self) -> &'static str {
+        "interruptor"
+    }
+
+    fn medida(&self, attrs: &BTreeMap<Atr, Valor>, ctx: &mut Contexto) -> Medida {
+        let etiqueta = attrs.get(&atr::ETIQUETA).map(Valor::texto).unwrap_or_default();
+        let m = if etiqueta.is_empty() { 0 } else { ctx.regular.medir(&etiqueta, ctx.tema.letra_texto).ancho + 16 };
+        Medida { min: (m + INTERRUPTOR_ANCHO + 8, 48), max: (SIN_MAX, 48), peso: 100 }
+    }
+
+    fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
+        let encendido = attrs.get(&atr::VALOR).is_some_and(Valor::bool);
+        let etiqueta = attrs.get(&atr::ETIQUETA).map(Valor::texto).unwrap_or_default();
+        if !etiqueta.is_empty() {
+            let tam = ctx.tema.letra_texto;
+            let m = ctx.regular.medir(&etiqueta, tam);
+            let tinta = if e.desactivado { tema::apagado(ctx.tema.sobre_superficie) } else { ctx.tema.sobre_superficie };
+            ctx.regular.dibujar(l, r.x, r.y + (r.h - m.alto()) / 2 + m.sube, &etiqueta, tam, tinta);
+        }
+        let t = &ctx.tema;
+        let carril = Rect::new(r.x + r.w - INTERRUPTOR_ANCHO - 4, r.y + (r.h - 32) / 2, INTERRUPTOR_ANCHO, 32);
+        let cy = carril.y + 16;
+        if encendido {
+            let fondo = if e.desactivado { tema::apagado(t.sobre_superficie) } else { t.primario };
+            l.redondeado(carril, 16, fondo);
+        } else {
+            l.redondeado(carril, 16, if e.desactivado { tema::apagado(t.variante_superficie) } else { t.contenedor_alto() });
+            l.borde(carril, 16, 2, if e.desactivado { tema::apagado(t.sobre_superficie) } else { t.contorno });
+        }
+        let lado = if e.pulsado { 28 } else if encendido { 24 } else { 16 };
+        let cx = if encendido { carril.x + carril.w - 16 } else { carril.x + 16 };
+        // La capa de estado, un círculo de 40 alrededor del asa.
+        if let Some(c) = tema::capa(e, if encendido { t.primario } else { t.sobre_superficie }) {
+            l.redondeado(Rect::new(cx - 20, cy - 20, 40, 40), 20, c);
+        }
+        let asa = if e.desactivado { t.superficie } else if encendido { t.sobre_primario } else { t.contorno };
+        l.redondeado(Rect::new(cx - lado / 2, cy - lado / 2, lado, lado), lado / 2, asa);
+        if e.anillo && !e.desactivado {
+            l.borde(Rect::new(carril.x - 4, carril.y - 4, carril.w + 8, carril.h + 8), 20, 3, t.secundario);
+        }
+    }
+
+    fn pulsable(&self) -> bool {
+        true
+    }
+
+    fn usa_teclado(&self) -> bool {
+        true
+    }
+
+    fn escribir(&self, attrs: &BTreeMap<Atr, Valor>, tecla: crate::teclado::Tecla) -> Vec<(Atr, Valor)> {
+        match tecla {
+            crate::teclado::Tecla::Letra(' ') => self.clic(attrs),
+            _ => Vec::new(),
+        }
+    }
+
+    fn clic(&self, attrs: &BTreeMap<Atr, Valor>) -> Vec<(Atr, Valor)> {
+        let v = attrs.get(&atr::VALOR).is_some_and(Valor::bool);
+        alloc::vec![(atr::VALOR, Valor::Bool(!v))]
+    }
+}
+
+/// Botones segmentados de Material 3, de una sola elección: `OPCIONES` (`a|b|c`) en una fila de 40 de alto con
+/// contorno y los extremos redondos; la elegida (`VALOR`, su número) en el contenedor secundario con una marca delante.
+/// Pulsar elige la que está debajo; con el foco, las flechas pasan a la de al lado.
+pub struct Segmentado;
+
+impl Segmentado {
+    fn tramo(r: Rect, n: usize, k: usize) -> Rect {
+        let n = n.max(1) as i32;
+        let x0 = r.x + r.w * k as i32 / n;
+        let x1 = r.x + r.w * (k as i32 + 1) / n;
+        Rect::new(x0, r.y + (r.h - 40) / 2, x1 - x0, 40)
+    }
+}
+
+impl Clase for Segmentado {
+    fn nombre(&self) -> &'static str {
+        "segmentado"
+    }
+
+    fn ajustar(&self, a: Atr, valor: Valor, attrs: &BTreeMap<Atr, Valor>) -> Option<Valor> {
+        if a != atr::VALOR {
+            return Some(valor);
+        }
+        let n = opciones_de(attrs).len().max(1) as i64;
+        Some(Valor::Int(valor.int().clamp(0, n - 1)))
+    }
+
+    fn medida(&self, attrs: &BTreeMap<Atr, Valor>, ctx: &mut Contexto) -> Medida {
+        let tam = ctx.tema.letra_etiqueta;
+        let o = opciones_de(attrs);
+        // Cada tramo, del ancho de la más larga, con la marca (18 y 8) y 12 de relleno a cada lado.
+        let ancho = o.iter().map(|x| ctx.medium.medir(x, tam).ancho).max().unwrap_or(0) + 18 + 8 + 24;
+        Medida { min: (ancho * o.len().max(1) as i32, 48), max: (SIN_MAX, 48), peso: 100 }
+    }
+
+    fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
+        let o = opciones_de(attrs);
+        let elegida = attrs.get(&atr::VALOR).map_or(0, Valor::int) as usize;
+        let n = o.len();
+        if n == 0 {
+            return;
+        }
+        let fila = Self::tramo(r, 1, 0);
+        let tam = ctx.tema.letra_etiqueta;
+        for (k, texto) in o.iter().enumerate() {
+            let t = &ctx.tema;
+            let tr = Self::tramo(r, n, k);
+            let (izq, der) = (if k == 0 { 20 } else { 0 }, if k + 1 == n { 20 } else { 0 });
+            if k == elegida {
+                l.redondeado_lados(tr, izq, der, if e.desactivado { tema::apagado(t.sobre_superficie) } else { t.contenedor_secundario() });
+            }
+            let tinta = if e.desactivado { tema::apagado(t.sobre_superficie) } else if k == elegida { t.sobre_contenedor_secundario() } else { t.sobre_superficie };
+            let m = ctx.medium.medir(texto, tam);
+            let con_marca = k == elegida;
+            let ancho = m.ancho + if con_marca { 26 } else { 0 };
+            let x = tr.x + (tr.w - ancho) / 2;
+            if con_marca {
+                // La marca "check" en 18, como la de la casilla.
+                let (cx, cy) = (x, tr.y + 11);
+                let p = |a: i32, b: i32| (cx * 8 + a, cy * 8 + b);
+                l.trazo(p(30, 74), p(58, 102), 16, tinta);
+                l.trazo(p(58, 102), p(115, 45), 16, tinta);
+            }
+            ctx.medium.dibujar(l, x + if con_marca { 26 } else { 0 }, tr.y + (tr.h - m.alto()) / 2 + m.sube, texto, tam, tinta);
+            if k > 0 {
+                l.rellenar(Rect::new(tr.x, tr.y, 1, tr.h), ctx.tema.contorno);
+            }
+        }
+        let t = &ctx.tema;
+        l.borde(fila, 20, 1, if e.desactivado { tema::apagado(t.sobre_superficie) } else { t.contorno });
+        if e.anillo && !e.desactivado {
+            l.borde(Rect::new(fila.x - 3, fila.y - 3, fila.w + 6, fila.h + 6), 23, 3, t.secundario);
+        }
+    }
+
+    fn pulsable(&self) -> bool {
+        true
+    }
+
+    fn usa_teclado(&self) -> bool {
+        true
+    }
+
+    fn arrastrar(&self, attrs: &BTreeMap<Atr, Valor>, r: Rect, x: i32, _y: i32) -> Vec<(Atr, Valor)> {
+        let n = opciones_de(attrs).len();
+        match (0..n).find(|&k| { let t = Self::tramo(r, n, k); x >= t.x && x < t.x + t.w }) {
+            Some(k) => alloc::vec![(atr::VALOR, Valor::Int(k as i64))],
+            None => Vec::new(),
+        }
+    }
+
+    fn escribir(&self, attrs: &BTreeMap<Atr, Valor>, tecla: crate::teclado::Tecla) -> Vec<(Atr, Valor)> {
+        let v = attrs.get(&atr::VALOR).map_or(0, Valor::int);
+        match tecla {
+            crate::teclado::Tecla::Izquierda => alloc::vec![(atr::VALOR, Valor::Int(v - 1))],
+            crate::teclado::Tecla::Derecha => alloc::vec![(atr::VALOR, Valor::Int(v + 1))],
+            crate::teclado::Tecla::Inicio => alloc::vec![(atr::VALOR, Valor::Int(0))],
+            crate::teclado::Tecla::Fin => alloc::vec![(atr::VALOR, Valor::Int(i64::MAX / 2))],
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// Muestras de color de Material 3 (el acento): `OPCIONES` con los colores en hexadecimal (`6750a4|0061a4`), círculos
+/// de 36 en una fila, 12 entre uno y otro; el elegido (`VALOR`; -1, ninguno) con un anillo y la marca dentro. Pulsar
+/// elige el de debajo; con el foco, las flechas pasan al de al lado.
+pub struct Muestras;
+
+const MUESTRA: i32 = 36;
+const MUESTRA_PASO: i32 = 48;
+
+impl Clase for Muestras {
+    fn nombre(&self) -> &'static str {
+        "muestras"
+    }
+
+    fn ajustar(&self, a: Atr, valor: Valor, attrs: &BTreeMap<Atr, Valor>) -> Option<Valor> {
+        if a != atr::VALOR {
+            return Some(valor);
+        }
+        // -1: ninguno elegido (el acento sale de otro sitio, como la paleta del fondo).
+        let n = opciones_de(attrs).len().max(1) as i64;
+        Some(Valor::Int(valor.int().clamp(-1, n - 1)))
+    }
+
+    fn medida(&self, attrs: &BTreeMap<Atr, Valor>, _ctx: &mut Contexto) -> Medida {
+        let n = opciones_de(attrs).len() as i32;
+        Medida { min: (n * MUESTRA_PASO, 56), max: (SIN_MAX, 56), peso: 100 }
+    }
+
+    fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
+        let elegida = attrs.get(&atr::VALOR).map_or(-1, Valor::int);
+        let t = &ctx.tema;
+        for (k, hex) in opciones_de(attrs).iter().enumerate() {
+            let color = 0xff00_0000 | u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap_or(0x808080);
+            let (cx, cy) = (r.x + k as i32 * MUESTRA_PASO + MUESTRA_PASO / 2, r.y + r.h / 2);
+            if k as i64 == elegida {
+                l.borde(Rect::new(cx - 24, cy - 24, 48, 48), 24, 2, if e.anillo { t.secundario } else { t.sobre_superficie });
+            }
+            l.redondeado(Rect::new(cx - MUESTRA / 2, cy - MUESTRA / 2, MUESTRA, MUESTRA), MUESTRA / 2, if e.desactivado { tema::apagado(color) } else { color });
+            if k as i64 == elegida {
+                let (x0, y0) = (cx - 9, cy - 9);
+                let p = |a: i32, b: i32| (x0 * 8 + a, y0 * 8 + b);
+                l.trazo(p(30, 74), p(58, 102), 16, 0xffff_ffff);
+                l.trazo(p(58, 102), p(115, 45), 16, 0xffff_ffff);
+            }
+        }
+    }
+
+    fn pulsable(&self) -> bool {
+        true
+    }
+
+    fn usa_teclado(&self) -> bool {
+        true
+    }
+
+    fn arrastrar(&self, attrs: &BTreeMap<Atr, Valor>, r: Rect, x: i32, _y: i32) -> Vec<(Atr, Valor)> {
+        let n = opciones_de(attrs).len() as i32;
+        let k = (x - r.x) / MUESTRA_PASO;
+        if x >= r.x && k < n { alloc::vec![(atr::VALOR, Valor::Int(k as i64))] } else { Vec::new() }
+    }
+
+    fn escribir(&self, attrs: &BTreeMap<Atr, Valor>, tecla: crate::teclado::Tecla) -> Vec<(Atr, Valor)> {
+        let v = attrs.get(&atr::VALOR).map_or(0, Valor::int);
+        match tecla {
+            crate::teclado::Tecla::Izquierda => alloc::vec![(atr::VALOR, Valor::Int(v - 1))],
+            crate::teclado::Tecla::Derecha => alloc::vec![(atr::VALOR, Valor::Int(v + 1))],
+            crate::teclado::Tecla::Inicio => alloc::vec![(atr::VALOR, Valor::Int(0))],
+            crate::teclado::Tecla::Fin => alloc::vec![(atr::VALOR, Valor::Int(i64::MAX / 2))],
+            _ => Vec::new(),
+        }
+    }
+}
+
 /// Un deslizador de Material 3 (el de 2024): carril de 16 de alto y esquinas redondas, el tramo activo en el primario
 /// y el otro en el contenedor secundario, separados 6 del agarre, que es una barra de 4 × 44 (de 2 al pulsar o con el
 /// foco); al final del tramo inactivo, un punto de 4 (la parada). Desactivado: el activo y el agarre al 38 % y el
