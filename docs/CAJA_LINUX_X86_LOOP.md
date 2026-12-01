@@ -78,6 +78,11 @@ Papel de esta sesión: implementa. Sala limpia (AGENTS.md): sin leer código de 
   "cookbook" de Redox o los PKGBUILD de Arch. Necesita POSIX nativo (va detrás); con las licencias de cada uno (GPL:
   la fuente, con el paquete).
 
+- **Los programas "*Craft"** (PhotoCraft y los demás hechos con IA a imagen de programas conocidos): de sus
+  repositorios, compilados y empaquetados en Hangar como los demás. PhotoCraft ya es un programa Amiga (motor en C,
+  interfaz en Dash con MUI): en la caja Amiga hoy, y nativo de DashOS si su interfaz de Dash compila para DashOS.
+  Antes de publicar cada uno: su licencia y que su origen sea limpio.
+
 ## Cómo se prueba
 
 ```bash
