@@ -179,6 +179,29 @@ make -C jit-host run           # programa 68k en el JIT, en big-endian
 make -C jit-host ORDEN=le run  # lo mismo con la CPU en little-endian (necesita qemu-aarch64)
 ```
 
+### Programas de Amiga en Linux (experimental, todavía verde)
+
+La caja Amiga de DashOS también corre como un programa normal de Linux: ejecuta programas de AmigaOS 68k sin emular
+el Amiga entero ni usar el Kickstart. Un JIT traduce el código 68k (RelevoJIT en x86-64, Emu68 en AArch64), las
+bibliotecas de AmigaOS (exec, dos, graphics, intuition...) están hechas en nativo, cada ventana del Amiga es una
+ventana de Wayland y el sonido sale por PulseAudio o PipeWire.
+
+**No está madura.** Van programas sencillos y algunos grandes (HippoPlayer suena, ProTracker 4.1 y Directory Opus 5
+abren), pero a muchos les faltan funciones (la caja lo dice: `falta: <función>`), otros caen (LightWave, OctaMED)
+y en AArch64 falta probarla en un ARM de verdad. El detalle, programa a programa, en `docs/CAJA_LINUX_LOOP.md`.
+
+Hace falta Rust nightly, `gcc`, Python 3 y el submódulo de Emu68 (`git clone --recursive`). En x86-64:
+
+```sh
+make -C caja linux-x86                          # caja/build-linux-x86/caja-amiga
+caja/build-linux-x86/caja-amiga programa [argumentos]
+CAJA_AMIGAOS=~/mi-amigaos caja/build-linux-x86/caja-amiga programa   # con las Libs, C, Fonts... de tu AmigaOS
+```
+
+En AArch64, `make -C caja linux` (con el compilador de Bootlin de arriba). Dentro, `Linux:` es la raíz de Linux (el
+programa empieza en el directorio actual), `SYS:` y `Caja:` son el cajón de la caja y `RAM:` va a
+`$XDG_RUNTIME_DIR`. `-v` cuenta lo que hace.
+
 ## Qué hay en el repositorio
 
 | Carpeta | Qué |
