@@ -72,6 +72,12 @@ Papel de esta sesión: implementa. Sala limpia (AGENTS.md): sin leer código de 
   mitigaciones, la memoria (zram, cupos) y la energía. Lo que solo se puede al compilar (instrucciones de x86-64-v3/v4)
   iría con varias versiones de las funciones calientes, elegidas al arrancar. Sin diseñar.
 
+- **Los programas de siempre, nativos y de sus fuentes originales** (ssh, git, coreutils, vim, top, btop...): en
+  Hangar, con una receta por programa (la fuente de su proyecto, versión y huella, los parches para DashOS), compilados
+  y empaquetados en una granja de compilación, firmados, y puestos al día cuando el proyecto saca otra versión. Como el
+  "cookbook" de Redox o los PKGBUILD de Arch. Necesita POSIX nativo (va detrás); con las licencias de cada uno (GPL:
+  la fuente, con el paquete).
+
 ## Cómo se prueba
 
 ```bash
