@@ -51,6 +51,18 @@ Papel de esta sesión: implementa. Sala limpia (AGENTS.md): sin leer código de 
   - L5: Firefox fijado en el dock (abrir un programa de Linux desde DashOS: falta un agente en el invitado).
   - L6: pruebas y capturas en Full HD.
 
+## Decisiones del usuario (2026-12-02)
+
+- **Orden**: programas de Amiga en el dock y el explorador (A1-A3), luego Ajustes (rama `ajustes-controles`), luego la
+  caja Linux en x86 (L1-L6), y **POSIX nativo detrás** (S7, relibc; por fases: ficheros, hilos y sockets; luego `mmap`
+  de ficheros y `poll`; señales y `fork` al final).
+- **Paneles de control gráficos para todo**: lo de POSIX y todos los aspectos de DashOS se administran desde Ajustes,
+  de forma gráfica y elegante. La consola tiene que ser muy potente, pero lo gráfico más: "los usuarios de Amiga no
+  se quieren encontrar un Linux".
+- **Paq y Hangar, muy bien diseñados**: DashOS como una distribución. Una instalación mínima, y el resto del sistema
+  (y los programas nativos de DashOS) se completa desde Hangar. Parte de `docs/diseño/S8-paquetes.md`; falta el
+  diseño de qué es lo mínimo, cómo se parte el sistema en paquetes y cómo se pone al día.
+
 ## Cómo se prueba
 
 ```bash
