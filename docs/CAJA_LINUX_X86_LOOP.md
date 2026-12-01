@@ -61,7 +61,10 @@ Papel de esta sesión: implementa. Sala limpia (AGENTS.md): sin leer código de 
   se quieren encontrar un Linux".
 - **Paq y Hangar, muy bien diseñados**: DashOS como una distribución. Una instalación mínima, y el resto del sistema
   (y los programas nativos de DashOS) se completa desde Hangar. Parte de `docs/diseño/S8-paquetes.md`; falta el
-  diseño de qué es lo mínimo, cómo se parte el sistema en paquetes y cómo se pone al día.
+  diseño de qué es lo mínimo, cómo se parte el sistema en paquetes y cómo se pone al día. El sistema, repartido en
+  paquetes con sus dependencias (escritorio → compositor, barra, dock, kit...; caja-amiga → exec, dos, intuition...), y
+  la instalación mínima como un metapaquete. Y **distribuciones al gusto**: cada una, un metapaquete (o una lista
+  firmada) de paquetes de Hangar, con sus ajustes de serie y su aspecto; todas tiran del mismo Hangar.
 
 ## Cómo se prueba
 
