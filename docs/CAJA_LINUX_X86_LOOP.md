@@ -119,6 +119,9 @@ python3 tools/guion_caja_x86.py <carpeta> entrar "espera 8" sys "espera 3" "cosa
   `dock_modelo.rs` (30). Sin pasar aún `make -C kernel arranque-x86`, `caja-x86` ni las de ARM.
 - A3, en ARM (`virt-uso` en QEMU con TCG, 1920x1080): lo mismo, de punta a punta: el explorador abre HiP, se fija,
   se cierra con el botón del centro y se vuelve a abrir desde el dock ("dock abre el programa Amiga ...: 0").
+- Pruebas de make (2026-12-02): `arranque-virt` BIEN. `arranque-x86` (KVM) falla en "[ventana] tecla 30 recibida"
+  (una ventana Amiga sale y se lleva el teclado entre el clic y la "a"), dos de dos; `main` limpio (053bf0e8) falla
+  igual: no es de esta rama.
 - Pendiente: el ejecutable que no deja leer su `.info` sale con la letra; la caja lanza los programas como el
   sistema, no como la persona de delante.
 
