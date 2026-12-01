@@ -27,6 +27,8 @@ caja-linux/vhost-prueba/target/
 caja/build-pc/
 caja/build-x86/
 caja/build-x86-uso/
+caja/build-uso/
+caja/build-uso-le/
 caja/build-le/
 caja/build-linux/
 caja/build-linux-x86/
