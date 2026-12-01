@@ -486,8 +486,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [centro] Comprobar el disco: 0, 0 problemas
 # Pantallas: lo que dice el compositor de la de virt (ramfb, 800x600).
 ~│   [centro] Pantallas: Pantalla DASHOS-1: 800 × 600; Frecuencia: 60,000 Hz; Escala: 1
-# Apariencia (C3): modo oscuro, y la ventana se repinta con el esquema oscuro.
-~│   [centro] Apariencia: Modo claro · elegido
+# Apariencia (C3; con controles desde el 2026-12-01): modo oscuro, y la ventana se repinta con el esquema oscuro.
+~│   [centro] Apariencia: Fondo: 
 # S26: la de serie es la paleta del fondo; aquí, sin fondo aún (el guardado es el enorme), sin calcular.
 ~│   [centro] Apariencia: oscuro, color Paleta del fondo (sin calcular); en uso (sin sesión: no se guarda)
 # Con el ratón: doble clic en "Color fijo azul" (dos clics en la misma fila, en menos de 500 ms).
