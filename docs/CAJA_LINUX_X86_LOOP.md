@@ -83,6 +83,11 @@ Papel de esta sesión: implementa. Sala limpia (AGENTS.md): sin leer código de 
   interfaz en Dash con MUI): en la caja Amiga hoy, y nativo de DashOS si su interfaz de Dash compila para DashOS.
   Antes de publicar cada uno: su licencia y que su origen sea limpio.
 
+- **Muchos lenguajes, nativos de DashOS** (usuario, 2026-12-02): no solo Dash; también Rust, C, Go y otros,
+  compilando para DashOS (con sus bibliotecas nativas: kit, ventanas, llaves), no por la caja Linux. Rust con su `std`
+  para DashOS; C con relibc y las cabeceras de la API nativa; Go con su runtime portado (`GOOS=dashos`). Amplía lo de
+  PLAN.md ("Compiladores dentro de DashOS: Dash, Rust y C").
+
 ## Cómo se prueba
 
 ```bash
