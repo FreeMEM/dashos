@@ -81,3 +81,12 @@ python3 tools/guion_caja_x86.py <carpeta> entrar "espera 8" sys "espera 3" "cosa
   `dock_modelo.rs` (30). Sin pasar aún `make -C kernel arranque-x86`, `caja-x86` ni las de ARM.
 - Pendiente: A3 (ARM); el ejecutable que no deja leer su `.info` sale con la letra; la caja lanza los programas como el
   sistema, no como la persona de delante.
+
+### Pendiente, fuera de este encargo (visto por el usuario el 2026-12-01)
+
+- **La ventana de Ajustes** en el escritorio de PC (Permisos, Seguridad, Discos, Pantallas, Apariencia, Monitor del
+  sistema, Escritorio) no se puede mover ni redimensionar, y no tiene controles de verdad: en Apariencia solo hay
+  líneas de texto ("Modo claro · elegido", "Color fijo azul · elegido") que se eligen con Intro o doble clic, sin
+  interruptores, botones de opción, deslizadores ni muestras de color; solo los botones de abajo (Cancelar, Usar,
+  Guardar, Cerrar) y la lista de la izquierda. El usuario quiere una ventana de ajustes normal: con barra para moverla
+  y redimensionarla, y con controles. Va detrás de A3 y de la caja Linux en x86, o a otra sesión si jefe-dash lo da.
