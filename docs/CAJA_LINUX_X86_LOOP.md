@@ -66,6 +66,12 @@ Papel de esta sesión: implementa. Sala limpia (AGENTS.md): sin leer código de 
   la instalación mínima como un metapaquete. Y **distribuciones al gusto**: cada una, un metapaquete (o una lista
   firmada) de paquetes de Hangar, con sus ajustes de serie y su aspecto; todas tiran del mismo Hangar.
 
+- **Perfiles del kernel en vez de varios kernels** (idea del usuario, como los kernels de CachyOS): un solo kernel y
+  configuraciones hechas (escritorio de baja latencia, ahorro, servidor, juegos o caja Amiga...), que se eligen y se
+  retocan en Ajustes: el planificador (turnos, prioridades, núcleos), el reloj, PCID (hoy opción al compilar), las
+  mitigaciones, la memoria (zram, cupos) y la energía. Lo que solo se puede al compilar (instrucciones de x86-64-v3/v4)
+  iría con varias versiones de las funciones calientes, elegidas al arrancar. Sin diseñar.
+
 ## Cómo se prueba
 
 ```bash
