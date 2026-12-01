@@ -321,6 +321,7 @@ impl<C: Compositor> CajaGrafica<C> {
             minimo: (an, al),
             maximo: (an, al),
             programa: Self::nombre_programa(ex, tarea),
+            app: Self::app_programa(ex, tarea),
             barra_dashos: false,
             hueco_marca: None,
             padre: None,

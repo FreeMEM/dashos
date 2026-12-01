@@ -17,7 +17,7 @@
 # El ratón es una tableta USB (posición absoluta): va donde esté el del PC, sin capturarlo. El disco es una copia del de
 # serie (`target/nvme-x86.img`): lo que se haga en DashOS se pierde al volver a lanzarlo. Lo que dice DashOS por el puerto
 # serie queda en kernel/target/x86-uso/serie.txt. Usuarios: Ana ("clave de Ana") y Carla ("clave de Carla").
-# Sin la caja Linux ni la caja Amiga: aún no van en x86.
+# Con la caja Amiga de usar (A1, docs/CAJA_LINUX_X86_LOOP.md); sin la caja Linux: aún no va en x86.
 set -eu
 cd "$(dirname "$0")/../kernel"
 PANTALLA=${PANTALLA:-1920x1080}

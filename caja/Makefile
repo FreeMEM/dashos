@@ -134,7 +134,7 @@ DASH_EXES := build/dash/hola.exe build/dash/texto.exe build/dash/texto_gcc.exe b
 	build/dash/interp.exe build/dash/listas.exe build/dash/ctrl_c.exe build/dash/ctrl_c_gcc.exe build/dash/ctrl_c_for.exe \
 	build/dash/trap_ilegal.exe build/dash/trap_divcero.exe build/dash/test_gadtools.exe \
 	build/dash/test_reaction.exe build/dash/test_doc_reaction.exe
-PROGRAMAS_DEPS := programas.S pruebas68k/sistema.bin pruebas68k/hola.bin pruebas68k/lineaa.bin pruebas68k/bucle.bin pruebas68k/mala.bin pruebas68k/saludo.exe pruebas68k/perdido.exe pruebas68k/ventana.exe pruebas68k/hostil.exe pruebas68k/anidado.exe pruebas68k/gadtools.exe pruebas68k/boopsi.exe pruebas68k/ramlib.exe pruebas68k/capa.exe pruebas68k/glotona.exe pruebas68k/memh.exe pruebas68k/procesos.exe pruebas68k/actualiza.exe pruebas68k/ils.exe pruebas68k/dtprueba.exe pruebas68k/cgx.exe pruebas68k/chips.exe pruebas68k/mixto.exe pruebas68k/vposr.bin pruebas68k/ipl.bin $(MALWARE) $(DASH_EXES)
+PROGRAMAS_DEPS := programas.S pruebas68k/sistema.bin pruebas68k/hola.bin pruebas68k/lineaa.bin pruebas68k/bucle.bin pruebas68k/mala.bin pruebas68k/saludo.exe pruebas68k/perdido.exe pruebas68k/ventana.exe pruebas68k/hostil.exe pruebas68k/anidado.exe pruebas68k/gadtools.exe pruebas68k/boopsi.exe pruebas68k/ramlib.exe pruebas68k/capa.exe pruebas68k/servidor.exe pruebas68k/glotona.exe pruebas68k/memh.exe pruebas68k/procesos.exe pruebas68k/actualiza.exe pruebas68k/ils.exe pruebas68k/dtprueba.exe pruebas68k/cgx.exe pruebas68k/chips.exe pruebas68k/mixto.exe pruebas68k/vposr.bin pruebas68k/ipl.bin $(MALWARE) $(DASH_EXES)
 $(B)/programas.o: $(PROGRAMAS_DEPS) | $(B)
 	$(CC) $(COMMON) -c $< -o $@
 
@@ -238,7 +238,10 @@ FORCE:
 # programas 68k son los de ARM (los de Dash, en build/dash/). RelevoJIT sale de GitHub con el `rev` de
 # pegamento/Cargo.toml (Cargo lo baja; su include/relevo.h se busca con `cargo metadata`). RELEVO_DIR=<ruta> usa un
 # clon local en su lugar.
-BX := $(if $(LINUX),build-linux-x86,build-x86)
+# A1 (docs/CAJA_LINUX_X86_LOOP.md): `make x86-uso` (USO=1), la caja de la imagen de usar de x86, sin sus pruebas
+# (CAJA_USO en caja.c), en build-x86-uso.
+USO ?=
+BX := $(if $(LINUX),build-linux-x86,$(if $(USO),build-x86-uso,build-x86))
 CC_X86 ?= gcc
 MOTOR ?= jit
 ifeq ($(filter $(MOTOR),jit interprete),)
@@ -251,7 +254,7 @@ RELEVO_INC = $(eval RELEVO_INC := $(if $(RELEVO_DIR),$(abspath $(RELEVO_DIR))/in
 	print(next(os.path.dirname(p["manifest_path"]) for p in json.load(sys.stdin)["packages"] if p["name"] == "relevo"))')/include))$(RELEVO_INC)
 CFLAGS_X86 = -MMD -MP -ffreestanding -fno-builtin -fno-stack-protector -fno-exceptions -fno-unwind-tables \
 	-fno-asynchronous-unwind-tables -fpie -O2 -fno-tree-loop-distribute-patterns -std=gnu23 \
-	-Ix86 -I. -I$(EMU68)/include -I$(RELEVO_INC) $(if $(LINUX),-DCAJA_LINUX=1 -ffunction-sections -fdata-sections)
+	-Ix86 -I. -I$(EMU68)/include -I$(RELEVO_INC) $(if $(LINUX),-DCAJA_LINUX=1 -ffunction-sections -fdata-sections) $(if $(USO),-DCAJA_USO=1)
 OBJS_X86 := $(BX)/motor_relevo.o $(BX)/hunk.o $(BX)/soporte.o $(BX)/tlsf.o
 ifneq ($(LINUX),)
 OBJS_X86 += $(BX)/caja_linux.o $(BX)/plataforma_linux.o $(BX)/entrada_linux.o $(BX)/programas_linux.o
@@ -264,6 +267,8 @@ RUST_A_X86 := pegamento/$(if $(LINUX),target-linux,target)/x86_64-unknown-none/r
 RELEVO_PATCH := $(if $(RELEVO_DIR),--config 'patch."https://github.com/FreeMEM/RelevoJIT".relevo.path="$(abspath $(RELEVO_DIR))"')
 
 x86: $(BX)/caja-amiga
+x86-uso:
+	$(MAKE) x86 USO=1
 
 $(BX)/%.o: %.c Makefile | $(BX)
 	$(CC_X86) $(CFLAGS_X86) -c $< -o $@

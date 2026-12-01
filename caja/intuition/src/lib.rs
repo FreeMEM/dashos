@@ -325,6 +325,15 @@ impl<C: Compositor> CajaGrafica<C> {
         n[desde..].iter().take(255).map(|&c| c as char).collect()
     }
 
+    /// A2: el `app_id` del programa de una tarea (`Exec::app_de`: la ruta con que se lanzó, propia o heredada), o su
+    /// nombre (`nombre_programa`).
+    pub(crate) fn app_programa<M: Memoria>(ex: &Exec<M>, tarea: u32) -> alloc::string::String {
+        match ex.app_de(tarea) {
+            Some(v) => v.iter().map(|&c| c as char).collect(),
+            None => Self::nombre_programa(ex, tarea),
+        }
+    }
+
     pub(crate) fn avisar<M: Memoria>(&mut self, ex: &Exec<M>, funcion: &'static str, fallo: Fallo) {
         if self.avisos.len() >= MAX_AVISOS {
             self.avisos.remove(0);

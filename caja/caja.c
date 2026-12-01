@@ -273,9 +273,16 @@ int memcmp(const void *a, const void *b, size_t n)
 /* BOOPSI y ReAction (boopsi.c): sin esperar; en el modo de las capturas, su ventana de ReAction 20 s con cada aspecto
    (el segundo, con la excepción "original" de DASHOS_PREFS para ese nombre). */
 #define BOOPSI_NOMBRE (CAJA_INTERACTIVA ? "boopsi-20" : "boopsi-0")
+/* CAJA_USO=1 al compilar (make -C caja x86-uso): la caja de la imagen de usar (docs/CAJA_LINUX_X86_LOOP.md, A1), sin
+   sus pruebas: arranca, pone los tipos de datatypes y deja en marcha su servidor (pruebas68k/servidor.c), que lanza los
+   programas del usuario y lo que pida DashOS. */
+#ifndef CAJA_USO
+#define CAJA_USO 0
+#endif
 
-/* Lo más que una tarea espera sin que llegue nada antes de que la caja la corte (pegamento/: esperar). */
-uint64_t caja_espera_maxima_us(void) { return (CAJA_INTERACTIVA ? 600ULL : 60ULL) * 1000000ULL; }
+/* Lo más que una tarea espera sin que llegue nada antes de que la caja la corte (pegamento/: esperar). En la de usar,
+   sin tope: un programa espera a su usuario lo que haga falta. */
+uint64_t caja_espera_maxima_us(void) { return CAJA_USO ? UINT64_MAX : (CAJA_INTERACTIVA ? 600ULL : 60ULL) * 1000000ULL; }
 
 static volatile int llamadas_nativas;
 static volatile int rechazadas;
@@ -523,6 +530,7 @@ extern const uint8_t prog_memh[], prog_memh_fin[];
 extern const uint8_t prog_procesos[], prog_procesos_fin[];
 extern const uint8_t prog_ils[], prog_ils_fin[];
 extern const uint8_t prog_dtprueba[], prog_dtprueba_fin[];
+extern const uint8_t prog_servidor[], prog_servidor_fin[];
 extern const uint8_t prog_cgx[], prog_cgx_fin[];
 extern const uint8_t prog_chips[], prog_chips_fin[];
 extern const uint8_t prog_mixto[], prog_mixto_fin[];
@@ -662,6 +670,7 @@ static int tarea_al_sistema;
 static uint32_t tarea_pasadas;
 uint32_t caja_memoria_al_sistema(uint32_t t);
 int caja_fichero_de_dos(const char *ruta, const uint8_t **datos, uint32_t *largo);
+void caja_lanzar_escuchar(void);   /* pegamento/src/lanzar.rs (A2): lo que pide DashOS, al servidor */
 static int ejecuta_tarea(const char *nombre, uint32_t pc, uint32_t a6, uint32_t seglist, uint32_t *sobras)
 {
     const char *args = tarea_args ? tarea_args : "\n";
@@ -1076,6 +1085,50 @@ static int caja_maquina(const char *llave)
 
 /* --- Principal --- */
 
+#if CAJA_USO
+/* La caja de la imagen de usar (A1): con la página 0 puesta, el reloj de los turnos, los tipos de datatypes del AmigaOS
+   del usuario (como su Startup-Sequence) y el servidor, que no acaba. Si acabara (cayó), la caja acaba con él y sus
+   programas. */
+static int caja_uso(uint32_t execbase)
+{
+    static uint8_t *pila_reloj, *pila_vigia;
+    pila_reloj = (uint8_t *)(PILAS + PILA_LEN + 0x30000);
+    pila_vigia = (uint8_t *)(PILAS + PILA_LEN + 0x10000);
+    if (proyecta((uintptr_t)pila_reloj, PILA_VIGIA_LEN, P_ESCRIBIR) <= 0
+        || plat_hilo_crear(reloj_turnos, (uintptr_t)(pila_reloj + PILA_VIGIA_LEN), 20000) < 0)
+        di("sin el reloj de los turnos: una tarea que no llama a nada no soltará el testigo\n");
+    if (proyecta((uintptr_t)pila_vigia, PILA_VIGIA_LEN, P_ESCRIBIR) <= 0) {
+        di("sin memoria para el vigilante\n");
+        return 4;
+    }
+    uint32_t d0 = 0, sobras = 0;
+    int llamadas = 0, v;
+    const uint8_t *adt = 0;
+    uint32_t adt_largo = 0;
+    if (caja_fichero_de_dos("AmigaOS:C/AddDataTypes", &adt, &adt_largo)) {
+        /* Como en las pruebas (8b3a): a los 20 s, el vigilante lo corta. */
+        ctrl_c_corriendo = 1;
+        long h = plat_hilo_crear(manda_ctrl_c, (uintptr_t)(pila_vigia + PILA_VIGIA_LEN), 20000L * 1000);
+        tarea_args = "REFRESH QUIET\n";
+        tarea_al_sistema = 1;
+        v = ejecuta_hunk("AddDataTypes", adt, adt_largo, execbase, &d0, &llamadas, &sobras);
+        tarea_args = 0;
+        tarea_al_sistema = 0;
+        ctrl_c_corriendo = 0;
+        if (h >= 0) plat_hilo_unir(h);
+        di("AddDataTypes REFRESH acabó con %d (vector %d)\n", (int)d0, v);
+    } else {
+        di("sin el AmigaOS del usuario (AmigaOS:C/AddDataTypes): datatypes sin tipos\n");
+    }
+    caja_lanzar_escuchar();
+    di("caja de uso: el servidor espera programas\n");
+    v = ejecuta_hunk("servidor-amiga", prog_servidor, (size_t)(prog_servidor_fin - prog_servidor), execbase, &d0,
+                     &llamadas, &sobras);
+    di("el servidor acabó (vector %d, D0 %d): la caja acaba\n", v, (int)d0);
+    return 7;
+}
+#endif
+
 int caja_main(void)
 {
 #if defined(__aarch64__) && !defined(CAJA_LINUX)
@@ -1125,6 +1178,10 @@ int caja_main(void)
     di("página 0: ExecBase en la dirección 4 ($%x), solo de lectura; otra vez o en los primeros 64 KB, rechazada: %s\n",
        pagina0 ? lee32(4) : 0, pagina0 ? "bien" : "MAL");
     if (!pagina0) { di("página 0: la llamada 49 dio %d\n", (int)r0); fallos++; }
+#if CAJA_USO
+    if (!pagina0) return 4;
+    return caja_uso(execbase);
+#endif
 
     /* 1. La suma de 1 a 100.000 y su texto, por la dos.library nativa. */
     uint64_t t0 = ahora_us();

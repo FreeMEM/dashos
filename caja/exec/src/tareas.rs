@@ -264,8 +264,33 @@ impl<M: Memoria> Exec<M> {
         self.e8(t + task::TC_STATE, ts::READY)?;
         self.enqueue(self.base + execbase::TASKREADY, t)?;
         let creadora = self.dueno_de_lo_nuevo();
-        self.tareas.insert(t, InfoTarea { pc: inicial_pc, sp, creadora, ..Default::default() });
+        let app = if creadora != 0 { self.app_de(creadora) } else { None };
+        self.tareas.insert(t, InfoTarea { pc: inicial_pc, sp, creadora, app, ..Default::default() });
         Ok(t)
+    }
+
+    /// A2: el programa de la tarea `t` para DashOS: la orden con que se lanzó su proceso (`cli_CommandName` de su CLI,
+    /// `pr_CLI` en +172 y `cli_CommandName` en +16, un BSTR) si es una ruta de dos (lleva ':'), o el que heredó al
+    /// crearse (`add_task`). El servidor de la caja de usar pone ahí la ruta del programa que lanza.
+    pub fn app_de(&self, t: u32) -> Option<Vec<u8>> {
+        const NT_PROCESS: u8 = 13;
+        let orden = (|| {
+            if self.l8(t + node::LN_TYPE).ok()? != NT_PROCESS {
+                return None;
+            }
+            let cli = self.l32(t + 172).ok()? << 2;
+            if cli == 0 {
+                return None;
+            }
+            let b = self.l32(cli + 16).ok()? << 2;
+            if b == 0 {
+                return None;
+            }
+            let n = self.l8(b).ok()? as u32;
+            let v: Vec<u8> = (1..=n).filter_map(|i| self.l8(b + i).ok()).take(200).collect();
+            v.contains(&b':').then_some(v)
+        })();
+        orden.or_else(|| self.tareas.get(&t).and_then(|i| i.app.clone()))
     }
 
     /// Crea y añade una tarea como `CreateTask` de amiga.lib: la estructura, el nombre y la pila van en un

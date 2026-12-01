@@ -235,6 +235,25 @@ struct Estado {
     letra: core::cell::RefCell<Fuente>,
     /// El botón izquierdo pulsado sobre un elemento (dock, elemento): se abre al soltar, o se arrastra si es un fijado.
     pulsado: Option<(usize, usize)>,
+    /// A2: los iconos de los programas de la caja Amiga (su `.info`), leídos una vez; `None` si no tiene.
+    iconos_amiga: core::cell::RefCell<alloc::collections::BTreeMap<String, Option<kit::imagen::Imagen>>>,
+}
+
+impl Estado {
+    /// A2: pinta con `pintar` el icono `.info` de `programa` (lo lee la primera vez). Falso si no tiene.
+    fn icono_de_amiga(&self, programa: &str, pintar: impl FnOnce(&kit::imagen::Imagen)) -> bool {
+        let mut m = self.iconos_amiga.borrow_mut();
+        if !m.contains_key(programa) && m.len() < 64 {
+            m.insert(programa.to_string(), icono_amiga(programa));
+        }
+        match m.get(programa) {
+            Some(Some(img)) => {
+                pintar(img);
+                true
+            }
+            _ => false,
+        }
+    }
 }
 
 fn caja_a_rect(c: Caja) -> Rect {
@@ -590,6 +609,59 @@ fn lanzar(c: &mut Cliente, nombre: &str) -> (i32, u64) {
     if n == 12 { (i32::from_le_bytes(r[0..4].try_into().unwrap()), u64::from_le_bytes(r[4..12].try_into().unwrap())) } else { (i32::MIN, 0) }
 }
 
+/// A2 (`docs/CAJA_LINUX_X86_LOOP.md`): pide a `sesiones` que la caja Amiga abra `ruta` (su ruta de dos). El estado.
+fn lanzar_amiga(c: &mut Cliente, ruta: &str) -> i32 {
+    let n = ruta.len().min(s::MAX_CAMINO_AMIGA);
+    let mut p = Vec::with_capacity(8 + n);
+    p.extend_from_slice(&s::LANZAR_AMIGA.to_le_bytes());
+    p.extend_from_slice(&(n as u32).to_le_bytes());
+    p.extend_from_slice(&ruta.as_bytes()[..n]);
+    let (lectura, suyo) = dashos::canal_crear();
+    let mut r = [0u8; 4];
+    let leido = if dashos::canal_escribir(SESIONES(), &p, &[suyo]) == 0 {
+        let hasta = dashos::ahora_us() + PLAZO_LANZAR_US;
+        loop {
+            let n = dashos::canal_leer_plazo(lectura, &mut r, &mut [], 20_000).0;
+            if n != dashos::E_PLAZO || dashos::ahora_us() >= hasta {
+                break n;
+            }
+            while c.recoger() {}
+        }
+    } else {
+        -1
+    };
+    dashos::cerrar(lectura);
+    if leido == 4 { i32::from_le_bytes(r) } else { i32::MIN }
+}
+
+/// A2: el icono de un programa de la caja Amiga (`amiga:<ruta de dos>`): su `.info` al lado, leído por el servicio de
+/// archivos (`AmigaOS:` es `SYS:Amiga/AmigaOS`, donde lo pone el disco), con `iconos_cajas`. `None` si no lo hay o no se
+/// entiende.
+fn icono_amiga(programa: &str) -> Option<kit::imagen::Imagen> {
+    let ruta = programa.strip_prefix(ajustes::PREFIJO_AMIGA)?;
+    let (vol, resto) = ruta.split_once(':')?;
+    let base = match vol {
+        v if v.eq_ignore_ascii_case("AmigaOS") => "Amiga/AmigaOS/",
+        v if v.eq_ignore_ascii_case("SYS") => "",
+        _ => return None,
+    };
+    let camino = alloc::format!("{}{}.info", base, resto);
+    let ses = Sesion::abrir()?;
+    let max = a::VENTANA as u64;
+    let (e, _, leidos, _, total) = ses.pedir(a::LEER_NOMBRE, 1, 0, max, camino.as_bytes());
+    if e != a::BIEN || leidos != total {
+        println!("  [dock] {}: sin icono ({})", camino, e);
+        return None;
+    }
+    match iconos_cajas::amiga::leer(&ses.ventana()[..leidos as usize]) {
+        Ok(ic) => Some(ic.normal),
+        Err(_) => {
+            println!("  [dock] {}: el icono no se entiende", camino);
+            None
+        }
+    }
+}
+
 // --- Pintar ------------------------------------------------------------------------------------------------------
 
 /// Los nueve puntos del lanzador (`LauncherLogo` en modo "apps"), centrados en `r`, de `lado`.
@@ -800,6 +872,7 @@ fn pintar_dock(px: &mut [u32], w: i32, h: i32, e: &Estado, m: &Muelle, ahora: u6
                     e.medio_dibujar(&mut l, br.x + (bw - mm) / 2, br.y + 13, &txt, t.sobre_primario);
                 }
             }
+            _ if it.programa.starts_with(ajustes::PREFIJO_AMIGA) && e.icono_de_amiga(&it.programa, |img| iconos_cajas::dibujo::pintar(&mut l, r.x, r.y, lado, img)) => {}
             _ => {
                 match icono_programa::icono(&it.programa, lado as u32) {
                     Some(ic) if ic.px.len() == (ic.lado * ic.lado) as usize => {
@@ -1481,6 +1554,11 @@ impl Estado {
     }
 
     fn abrir_programa(&self, c: &mut Cliente, programa: &str) {
+        if let Some(ruta) = programa.strip_prefix(ajustes::PREFIJO_AMIGA) {
+            let estado = lanzar_amiga(c, ruta);
+            println!("  [dock] pide a la caja Amiga {}: {}", ruta, estado);
+            return;
+        }
         let (estado, pid) = lanzar(c, programa);
         println!("  [dock] lanza Programas/{}: {} (proceso {})", programa, estado, pid);
     }
@@ -1717,6 +1795,7 @@ fn principal() -> u64 {
         medio: Fuente::medium(),
         letra: core::cell::RefCell::new(Fuente::medium()),
         pulsado: None,
+        iconos_amiga: core::cell::RefCell::new(alloc::collections::BTreeMap::new()),
     };
     let mut vigila = Vigila { ids: [0; 2], temporizador: 0 };
     vigila.armar(puerta);

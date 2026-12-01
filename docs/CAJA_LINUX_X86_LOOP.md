@@ -1,0 +1,83 @@
+# Bucle: programas de Amiga desde el dock y el explorador, y la caja Linux en x86
+
+Rama `caja-linux-x86` (worktree `.worktrees/caja-linux-x86`), sacada de `main` (053bf0e8). Encargo del usuario del
+2026-12-01, por la sesión "dash". Orden de prioridad que dio el usuario:
+
+1. Abrir a mano programas de Amiga desde DashOS: doble clic en el explorador sobre un ejecutable de Amiga, y fijarlos en
+   el dock con su icono `.info`. La caja no los ejecuta sola al arrancar.
+2. La caja Amiga en el escritorio de PC (`make -C kernel x86-uso`).
+3. La caja Linux en x86, con un Arch de x86-64 y Firefox fijado en el dock.
+
+Papel de esta sesión: implementa. Sala limpia (AGENTS.md): sin leer código de Linux, QEMU, KVM, Xen ni crosvm.
+
+## Tareas
+
+- [x] **A1. La caja de usar en x86.** `make -C caja x86-uso` (`USO=1`, `caja/build-x86-uso`) compila la caja con
+  `CAJA_USO`: sin sus pruebas, arranca, pone los tipos de datatypes del AmigaOS del usuario y deja en marcha su servidor
+  (`caja/pruebas68k/servidor.c`), que no acaba. Sin tope de espera para las tareas. `kernel/src/inicio_x86_uso.rs` la
+  lanza al final (marcas de los demás sin cambiar) con "ventanas", "archivos", "sesiones", "red" y "sonido";
+  `make x86-uso-imagen` la compila antes. `tools/disco_archivos.py`: un programa de `DASHOS_PROGRAMAS_AMIGA` que está
+  dentro de `DASHOS_AMIGAOS` se apunta como `AmigaOS:...` y no se copia.
+- [x] **A2. Abrir programas de Amiga desde DashOS** (en x86; el código es común a ARM).
+  - `sesiones`: `ESCUCHAR_LANZAR` (solo la caja Amiga del sistema se apunta, con un canal suyo) y `LANZAR_AMIGA` (de
+    la barra, el dock o el explorador, con alguien delante: una ruta de dos de hasta 200 bytes, sin letras de control;
+    se pasa tal cual a la caja).
+  - La caja (`pegamento/src/lanzar.rs`): un hilo lee el canal y deja las peticiones en una cola fija; en cada llamada
+    nativa, si la tarea en marcha es el servidor, se la pone en su variable local `DashOS-lanzar`. El servidor la mira
+    cada 200 ms y lanza el programa (LoadSeg y CreateNewProc, con su CLI, su cajón y `NP_CommandName` = la ruta).
+  - El `app_id` de las ventanas Amiga es la ruta con que se lanzó su programa (`Exec::app_de`: el `cli_CommandName`
+    del proceso, o el que heredó una tarea de quien la creó; HippoPlayer y ProTracker abren sus ventanas desde tareas
+    suyas, con otro nombre). El dock ve `amiga:AmigaOS:Apps/hippoplayer/HippoPlayer/HiP`.
+  - El dock: fija `amiga:<ruta>` (hasta 160 bytes), enseña el nombre tras la última barra, pinta el `.info` de al lado
+    (`iconos_cajas::amiga`, leído una vez por el servicio de archivos; `AmigaOS:` es `SYS:Amiga/AmigaOS`) y lo abre con
+    `LANZAR_AMIGA`.
+  - El explorador: doble clic en un fichero de `SYS:Amiga/` sin extensión o `.exe` lo pide a la caja; el lugar "Amiga"
+    de la barra lateral es ahora el AmigaOS del usuario (`SYS:Amiga/AmigaOS`).
+- [ ] **A3. Lo mismo en ARM.** La imagen de usar de ARM no lleva la caja (`inicio.rs`: "Con `uso`, fuera de momento").
+  Falta compilar la caja de ARM con `CAJA_USO` y ponerla en la lista de `uso`, como en x86. Sin probar en ARM.
+- [ ] **L1-L6. La caja Linux en x86** (detrás de A3). Lo que ya hay: el hipervisor (`base/x86_64/hiper.rs`), el monitor
+  de x86 sin DashOS (`caja-linux/vmm/src/x86/`: bzImage, tabla MP, APIC local, IOAPIC, virtio-mmio) y el dominio de
+  `usuario/src/dominio_x86.rs` (una vCPU), que ya arranca Linux para el instalador y el dominio de gráficos. Lo que
+  falta, en orden:
+  - L1: el servicio `caja-linux` de x86 sobre `dominio_x86` con los aparatos de ARM que no dependen del GIC: consola,
+    disco por el servicio "disco" (sacar `DiscoNvme` de `caja_linux.rs` a un módulo común), red, vsock con el puente de
+    Wayland (`puente_caja.rs`, con la RAM del invitado en 0) y el globo.
+  - L2: el kernel de x86-64 para Arch (`x86_64.config` y lo de `FRAGMENTO_ARCH`: systemd, zram, vsock, sin ACPI ni PCI,
+    virtio-mmio por la línea de órdenes) y el disco de Arch de x86-64 con Firefox (`caja_linux_invitado.py`, con los
+    repositorios y la firma de Arch de x86-64; el puente para `x86_64-unknown-linux-musl`).
+  - L3: varias vCPU (INIT y SIPI en el APIC del monitor, un hilo por vCPU, IPI entre ellas).
+  - L4: la partición de la caja Linux en el disco de x86-uso y su lanzamiento.
+  - L5: Firefox fijado en el dock (abrir un programa de Linux desde DashOS: falta un agente en el invitado).
+  - L6: pruebas y capturas en Full HD.
+
+## Cómo se prueba
+
+```bash
+export DASHOS_AMIGAOS=~/.cache/dash-emu/sys32mui-apps   # nunca a git
+make -C kernel x86-uso-imagen target/nvme-x86.img
+python3 tools/guion_caja_x86.py <carpeta> entrar "espera 8" sys "espera 3" "cosa lugar.Amiga uno" ...
+```
+
+`tools/guion_caja_x86.py` arranca `qemu_x86_a_mano.sh` sin ventana (KVM, Full HD) y sigue pasos como una persona
+(entrar, el explorador en SYS:, clics en lo que dicen el explorador y el dock por la serie, capturas).
+
+## Bitácora
+
+### 2026-12-01: A1 y A2 en x86
+
+- La caja de usar arranca en `x86-uso` (RelevoJIT, JIT): monta el AmigaOS del usuario, `AddDataTypes REFRESH`, y el
+  servidor queda esperando. Sin programas que arranquen solos.
+- Probado en QEMU con KVM, 1920x1080, con el AmigaOS de `sys32mui-apps`:
+  - Explorador > Amiga > Apps > hippoplayer > HippoPlayer > doble clic en `HiP`: "explorador abre el programa Amiga
+    AmigaOS:Apps/hippoplayer/HippoPlayer/HiP: 0", la caja lo lanza y sale su ventana; en el dock, con el hipopótamo de
+    su `HiP.info`.
+  - Fijado desde el menú del dock ("fija amiga:AmigaOS:Apps/hippoplayer/HippoPlayer/HiP: en ENV: 0; guardado: 0"),
+    cerrado con el botón del centro y vuelto a abrir con un clic en el fijado: "dock abre el programa Amiga ...: 0" y
+    su ventana otra vez.
+  - ProTracker 4.1 igual: abre su pantalla ("PT4.1 RTG") desde el explorador y se fija en el dock.
+- Lo que se vio y no es de esta rama: los botones de HippoPlayer salen negros (lo arregla la PR #39, sin fusionar).
+  Sin probar el sonido de HippoPlayer (no se cargó ningún módulo).
+- Pruebas: `cargo test` de `caja/exec`, `caja/dos` e `caja/intuition`; `rustc --test` de `dock_ajustes.rs` (12) y
+  `dock_modelo.rs` (30). Sin pasar aún `make -C kernel arranque-x86`, `caja-x86` ni las de ARM.
+- Pendiente: A3 (ARM); el ejecutable que no deja leer su `.info` sale con la letra; la caja lanza los programas como el
+  sistema, no como la persona de delante.

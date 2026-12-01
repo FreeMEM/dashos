@@ -325,6 +325,9 @@ pub(crate) struct InfoTarea {
     aparcada: bool,
     /// Ha corrido (la caja la retomó o la puso en marcha): sin contexto guardado ya no se puede retomar.
     corrido: bool,
+    /// A2 (`docs/CAJA_LINUX_X86_LOOP.md`): el programa al que pertenece para DashOS (la ruta con que se lanzó el
+    /// proceso de su creadora, o el de ella), heredado al crearla: sigue aunque la creadora acabe.
+    app: Option<Vec<u8>>,
 }
 
 const MAX_AVISOS: usize = 1024;

@@ -140,6 +140,7 @@ fn comprimido(datos: &[u8]) -> Vec<u8> {
 /// usarse: es de otra placa o de otra prueba).
 fn comprimir_programas(dir: &str, fuente: &str, destino: &str) {
     let usuario = format!("{}/../usuario/target/{}/release", dir, destino);
+    let uso_x86 = fuente == "src/inicio_x86_uso.rs";
     println!("cargo:rerun-if-changed={}", fuente);
     let fuente = std::fs::read_to_string(format!("{}/{}", dir, fuente)).unwrap();
     let out = std::env::var("OUT_DIR").unwrap();
@@ -152,6 +153,9 @@ fn comprimir_programas(dir: &str, fuente: &str, destino: &str) {
         // La demo (`make demo`) lleva la caja de las capturas, compilada aparte en caja/build-demo.
         let ruta = if nombre == "caja-amiga" && std::env::var_os("CARGO_FEATURE_DEMO").is_some() {
             format!("{}/../caja/build-demo/{}", dir, nombre)
+        } else if nombre == "caja-amiga" && uso_x86 {
+            // A1 (`docs/CAJA_LINUX_X86_LOOP.md`): la de la imagen de usar de x86, sin sus pruebas (`make -C caja x86-uso`).
+            format!("{}/../caja/build-x86-uso/{}", dir, nombre)
         } else if nombre == "caja-amiga" && destino.starts_with("x86_64") {
             // X7: la de x86-64, con RelevoJIT (`make -C caja x86`).
             format!("{}/../caja/build-x86/{}", dir, nombre)
