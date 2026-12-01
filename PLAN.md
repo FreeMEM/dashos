@@ -463,3 +463,11 @@ estabilidad y velocidad, por ese orden.
   aparte; CUDA, por reenvío de la interfaz de Nvidia. Con dos gráficas, dos dominios: pantalla (integrada, con el
   monitor) y cómputo (dedicada). Dominio desde 4 GB y apagable. En la Pi, sin dominio.
 
+
+## Decisiones del usuario del 2026-12-01
+
+- **La caja Amiga también en AROS** ("también nos gustaría hacer funcionar esto en AROS"): como en Linux, una versión
+  de la capa de plataforma (`caja/plataforma.h`) para AROS x86-64, con sus ventanas y su sonido. Aún sin empezar ni
+  diseñar.
+- **La documentación cuenta lo que hay**: el README dice el estado de ARM y de x86-64, y cómo probar la caja Amiga
+  como programa de Linux, avisando de que todavía no está madura (a raíz de la pregunta de Miki en el grupo de AROS).

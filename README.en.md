@@ -2,16 +2,18 @@
 
 [Español](README.md)
 
-DashOS is a new operating system for ARM computers, starting with the Raspberry Pi 4. It is modern inside and Amiga
-outside: its own kernel in Rust, protected memory and all CPU cores, with the layout, ideas and programs of AmigaOS.
+DashOS is a new operating system for ARM boards (the Raspberry Pi first) and x86-64 PCs. It is modern inside and
+Amiga outside: its own kernel in Rust, protected memory and all CPU cores, with the layout, ideas and programs of
+AmigaOS.
 
-AmigaOS 3.x 68k programs run without emulating a whole Amiga. A JIT (a translator that turns 68k code into ARM code
-as it runs) executes their code, and their system calls go to native libraries. It is the idea behind Petunia in
+AmigaOS 3.x 68k programs run without emulating a whole Amiga. A JIT (a translator that turns 68k code into ARM or
+x86-64 code as it runs) executes their code, and their system calls go to native libraries. It is the idea behind Petunia in
 AmigaOS 4 and Trance in MorphOS. DashOS will also imitate the Amiga chips, so that games and demos that drive the
 hardware directly work too.
 
-The project is at an early stage. There is a kernel that boots and passes its tests in QEMU, but it cannot be used as
-a system yet: there is no desktop and no Amiga box. What is done and what is missing is listed below.
+The project is in development and there is no release to use yet. In QEMU it already boots to the desktop, with the
+Amiga box, the Amiga chips and the Linux box, on ARM and on x86-64; on real machines almost everything is still to be
+tried. What is done and what is missing is listed below.
 
 The design documents and work logs are in Spanish.
 
@@ -50,6 +52,8 @@ state is in the next section.
 - Own chips (Paula, Blitter, Copper, Denise, Agnus, CIA) for games and demos that drive the hardware, with the CPU in
   the JIT and accuracy at the level of a screen line. A500 or A1200 speed. With the user's Kickstart.
 - PowerPC box: WarpOS and PowerUP programs, then MorphOS, and AmigaOS 4 last.
+- The Amiga box outside DashOS too: as a Linux program (the "WINE of AmigaOS", already started) and, we would like,
+  as an AROS program.
 - Native `bsdsocket.library` (networking in the box) and, later, a native `amissl.library`.
 
 **Amiga-style layout**
@@ -96,10 +100,12 @@ state is in the next section.
 - User interface engine with the MUI model, and ReAction and GadTools faces on top.
 - System applications and libraries are written in Dash.
 
-**Boards**
+**Machines**
 
 - Raspberry Pi 4 first, the Pi 3 too, and the Pi 5 later.
-- Other ARM computers that boot through UEFI: boards, ARM laptops and, in the long run, Apple Silicon Macs.
+- x86-64 PCs (since 2026-11-14): desktops and laptops, booting through UEFI from a USB stick. The 68k JIT for x86 is
+  [RelevoJIT](https://github.com/FreeMEM/RelevoJIT), a separate project.
+- Other ARM computers that boot through UEFI, with lower priority: boards, ARM laptops and Apple Silicon Macs.
 - Candidates: THEA500 Mini and THEA1200.
 
 Measurable goals (`docs/diseño/S0-principios.md`), not measured yet: power-on to desktop in under 5 s on a Pi 4,
@@ -107,52 +113,69 @@ under 128 MB of memory at idle, and 60 frames per second moving windows with all
 
 ## State
 
-Everything done has been tested in QEMU. Nothing has been tested on a real board yet.
+Almost everything has only been tried in QEMU: `raspi4b` and `virt` on ARM, `q35` on PC. For real machines, the Pi 5
+image (`docs/PI5_PRIMER_ARRANQUE.md`) and the PC USB stick are ready.
 
-### Done
+### Done on ARM (AArch64)
 
-- **Kernel** in Rust, little-endian, in QEMU `raspi4b`: exceptions, device tree, physical memory, MMU, timer and
-  interrupts, all four cores, threads with a fair scheduler and a deadline class, isolated processes, keys and
-  channels, shared memory, DMA memory, creating, killing and waiting for processes, memory quotas per group.
-  Little-endian or big-endian processes, each with its own byte order.
+- **Kernel** in Rust, little-endian: exceptions, device tree and ACPI, physical memory, MMU, timer and interrupts,
+  all cores, threads with a fair scheduler and a deadline class, isolated processes, keys and channels, shared
+  memory, DMA memory, creating, killing and waiting for processes, memory quotas per group. Little-endian or
+  big-endian processes, each with its own byte order.
 - **Kernel security**: four hardening phases, each closed with an independent audit (`docs/seguridad/`), and hostile
-  tests for every fixed bug.
-- **Drivers outside the kernel**, as processes: serial console, SD card, USB (keyboard and mouse), VideoCore mailbox
-  and a provisional compositor that draws with the CPU on the firmware's screen. They are started by `inicio`, the
-  first program.
-- **UEFI boot** in QEMU `virt`: with device tree or ACPI, GICv2 or GICv3, firmware screen, keyboard and mouse through
-  xHCI, NVMe disk and MSI-X interrupts.
-- **68k JIT**: the Emu68 JIT calls native functions from 68k code, and runs on a little-endian CPU by swapping bytes
-  (for CPUs without big-endian, such as Apple's). Tested on a test bench under Linux.
-- **PowerPC JIT**, first phase: integers, loads and stores, FPU and branches, compared against `qemu-ppc` on a bench.
-  The fixes have been sent to Emu68.
-- **Design** of the whole system (S0 to S18), with the decisions taken: `docs/diseño/RESUMEN.md`.
-- **Dash** compiles programs for DashOS (AArch64), with its own functions for processes, channels, keys and memory.
-  That lives in the Dash repository.
+  tests for every fixed bug. Defence against Amiga and Linux malware in the boxes (S28, S29).
+- **Machines**: Raspberry Pi 4 and Pi 3 in QEMU; QEMU `virt` through UEFI (device tree or ACPI, GICv2 or GICv3, xHCI,
+  NVMe, MSI-X); the Pi 5 through the Pi firmware, with screen, keyboard and mouse through the RP1.
+- **Drivers outside the kernel**, as processes: serial, SD, USB, NVMe, network, sound (virtio-sound), virtio-gpu.
+  Also driver domains with Linux for what has no driver of its own (S35: lent network and USB).
+- **Desktop**: Wayland compositor; MUI-style interface kit with Material 3 and colours from the wallpaper; a desktop
+  like DMS (configurable bar, dock, launcher, control centre, quick panel, notifications, lock screen, process
+  monitor); animated wallpapers; icons; menus in the window or in the bar; several monitors; native Workbench, file
+  manager, native Shell, Commodities and Exchange, and built-in Trasfondo.
+- **System**: DashFS (copy on write, Amiga attributes, check and repair, snapshots, encrypted volumes); user accounts
+  with fast switching, per-application permissions and their log; network; sound with mixing and deadlines;
+  languages and catalogs; assigns; text settings; Paq, the package manager; the installer and the live USB stick;
+  read-only ADF and HDF disks.
+- **Amiga box** (H4, H5): exec, dos, graphics, layers, intuition, gadtools and more, native in Rust, with the Emu68 JIT
+  (also on CPUs without big-endian: U7). MUI 5, ReAction and real programs work (in the DashOS box or the Linux one):
+  AMines, AmigaAMP, Directory Opus 5, ProTracker 4.1, HippoPlayer, Tachyon. Their windows are desktop windows.
+- **Amiga chips** (S18): CIA, Blitter, Copper, Paula, Denise and sprites, for programs that drive them, and the
+  minimal whole machine with the user's ROM, chosen in Settings.
+- **Linux box** (H9): Arch Linux ARM in a virtual machine, with its windows (Firefox) on the DashOS desktop.
+- **PowerPC JIT**, first phase: integers, loads, FPU and branches, compared with `qemu-ppc` on a bench. The fixes have
+  been sent to Emu68.
+- **Dash** compiles programs for DashOS (AArch64) with its own functions for processes, channels, keys and memory, and
+  kit windows. That lives in the Dash repository.
+- **Design** of the whole system, with the decisions taken: `docs/diseño/RESUMEN.md`.
+
+### Done on PC (x86-64)
+
+Since 2026-11-14 the PC is a platform too (`docs/diseño/S30-x86.md`, log in `docs/X86_LOOP.md`).
+
+- **Kernel**: UEFI boot, own GDT, IDT and page tables, ACPI, local APIC (x2APIC when present), all cores, ring 3
+  processes with `syscall`. The same calls and services as on ARM.
+- **Devices**: PCIe with MSI and MSI-X, xHCI, NVMe, IOMMU (Intel VT-d and AMD-Vi) and the RTL8125B network card.
+- **Screen**: the same desktop as on ARM, in QEMU with KVM (`make -C kernel x86-uso`).
+- **Amiga box** with [RelevoJIT](https://github.com/FreeMEM/RelevoJIT), our own 68k JIT for x86 (interpreter and
+  JIT), with the 68k bytes swapped as in U7.
+- **The live USB stick** with the installer, tried on a bench of disks (empty, with Windows, with Debian), and a Linux
+  domain that shrinks Windows to make room.
 
 ### In progress
 
-- **DashFS file system**, based on RedoxFS: the service reads and writes the NVMe disk from DashOS, with power-cut
-  tests. Done: folders that ignore case, the Amiga comment and protection bits, a tool that checks and repairs the
-  disk, and snapshots (DashFS 4: take, delete and roll back to one). Still to do: each user's encrypted drawer and
-  SD card care.
+- **The Amiga box as a Linux program** (below) and, later, as an AROS program.
+- **DashFS**: each user's encrypted drawer and SD card care are missing.
 
 ### Missing
 
-In roadmap order (`docs/diseño/S15-hoja-de-ruta.md`):
+- **Real machines**: the Pi 4 (H6: boot, network, HDMI, sound, USB over PCIe), the Pi 5 and a real PC (X9), with each
+  PC's devices (AHCI, HDA sound, more network cards).
+- **DashOS 0.1** (H8): signed A/B updates and the base system as an image, and trying everything on real machines.
+- **The shared graphics card on PC** (S34): a domain with the vendor drivers for Intel, AMD and NVIDIA.
+- **RelevoJIT as the only engine**, on ARM too, once it beats Emu68 on real programs.
+- Later: GPU with Mesa, Wi-Fi and Bluetooth, and the PowerPC box (S17, postponed on x86).
 
-| Milestone | What |
-|---|---|
-| H3 | A compositor that speaks Wayland (today's is provisional) |
-| H4 | The Amiga box: native exec and dos.library, compared against a real Amiga |
-| H5 | The box with windows: graphics, layers, intuition, gadtools; 68k MUI and ReAction |
-| H6 | The real Pi 4: boot, network, HDMI, sound, USB over PCIe |
-| H7 | Native Dash, user interface engine and desktop; users, permissions and encryption |
-| H8 | Packages and safe updates: **DashOS 0.1** |
-| H9 | The Linux box: **DashOS 0.2** |
-
-After that: GPU with Mesa, Wi-Fi and Bluetooth, the Pi 5, the Amiga chips (S18) and the PowerPC box (S17), which can
-come earlier if there are hands to do them.
+Order and details in `docs/diseño/S15-hoja-de-ruta.md` and in the logs in `docs/`.
 
 ## Trying what exists
 
@@ -179,6 +202,16 @@ make -C jit-host run           # a 68k program in the JIT, big-endian
 make -C jit-host ORDEN=le run  # the same with the CPU in little-endian (needs qemu-aarch64)
 ```
 
+On PC you also need `qemu-system-x86_64` and OVMF (EDK2 for x86-64, in `/usr/share/edk2/x64/` or the `OVMF`
+variable); with `/dev/kvm` it runs with KVM:
+
+```sh
+make -C kernel prueba-x86      # x86 kernel tests in QEMU q35
+make -C kernel caja-x86        # the Amiga box with RelevoJIT
+make -C kernel x86-uso         # the desktop, to use by hand
+make -C kernel vivo-x86        # the live USB stick, with an empty disk next to it to install on
+```
+
 ### Amiga programs on Linux (experimental, still green)
 
 DashOS's Amiga box also runs as a normal Linux program: it runs 68k AmigaOS programs without emulating the whole
@@ -202,6 +235,10 @@ On AArch64, `make -C caja linux` (with the Bootlin compiler above). Inside, `Lin
 starts in the current directory), `SYS:` and `Caja:` are the box's drawer and `RAM:` lives in `$XDG_RUNTIME_DIR`.
 `-v` tells what it does.
 
+We would like to bring it to **AROS** (x86-64) too. The box already keeps what depends on the system in a platform
+layer (`caja/plataforma.h`, with one version for DashOS and one for Linux): it would need one for AROS, with its
+windows and sound. Not started yet.
+
 ## What is in the repository
 
 | Folder | What |
@@ -209,11 +246,22 @@ starts in the current directory), `SYS:` and `Caja:` are the box's drawer and `R
 | `kernel/` | The kernel (Rust) and its tests |
 | `usuario/` | Library for programs, and the services: `inicio`, console, USB, SD, NVMe, xHCI, compositor... |
 | `uefi/` | The UEFI program that loads the kernel |
+| `caja/` | The Amiga box: the JIT's C (Emu68 or RelevoJIT), the native libraries in Rust (`pegamento/`), the chips and the Linux version |
+| `caja-linux/` | The Linux box: the virtual machine monitor, the guest and the driver domains |
+| `kit/`, `kit-c/` | The interface kit (the MUI model with Material 3) and its C ABI for Dash programs |
+| `wayland/`, `puente/` | Wayland messages over channels and keys, and the bridge with the Linux box |
+| `archivos/` | DashFS and its tools |
+| `amigados/` | OFS and FFS reading, to mount ADF and HDF |
+| `shell/`, `ordenes/` | The native AmigaDOS-style Shell and the `SYS:C` commands |
+| `sonido/`, `audiodevice/` | The sound service's mixing and the native `audio.device` |
+| `paq/` | Paq, the package manager |
+| `idioma/`, `locale/` | Languages, catalogs and their texts |
+| `iconos-cajas/` | The icons of the boxes' programs (Amiga `.info` and Linux themes) |
 | `jit-host/` | Test benches for the Emu68 JITs (68k and PowerPC) as Linux programs |
 | `third_party/Emu68` | Emu68 with our changes: submodule, `dashos` branch of FreeMEM/Emu68 |
 | `toolchains/` | CMake files and wrappers for the Bootlin compilers |
 | `tools/` | Scripts to boot and check in QEMU |
-| `docs/diseño/` | The design, S0 to S18, and its summary |
+| `docs/diseño/` | The design (S0 onwards) and its summary |
 | `docs/referencia/` | Kernel calls and service protocols |
 | `docs/spec/` | Hardware specifications written in a clean room |
 | `docs/seguridad/` | Kernel audits |
