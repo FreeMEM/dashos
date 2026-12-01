@@ -55,6 +55,11 @@ CFLAGS  := $(COMMON) -std=gnu23 -Wno-error
 ifneq ($(CAJA_INTERACTIVA),)
 CFLAGS  += -DCAJA_INTERACTIVA=$(CAJA_INTERACTIVA)
 endif
+# A3 (docs/CAJA_LINUX_X86_LOOP.md): la caja de la imagen de usar de ARM, sin sus pruebas (`make uso`: build-uso y
+# build-uso-le), como `make x86-uso` en x86.
+ifneq ($(CAJA_USO),)
+CFLAGS  += -DCAJA_USO=$(CAJA_USO)
+endif
 CXXFLAGS:= $(COMMON) -std=gnu++23 -fno-rtti -Wno-error
 
 JIT_C := M68k_Translator M68k_SR M68k_MULDIV M68k_MOVE M68k_EA M68k_LINE0 M68k_LINE4 M68k_LINE5 \
@@ -267,6 +272,9 @@ RUST_A_X86 := pegamento/$(if $(LINUX),target-linux,target)/x86_64-unknown-none/r
 RELEVO_PATCH := $(if $(RELEVO_DIR),--config 'patch."https://github.com/FreeMEM/RelevoJIT".relevo.path="$(abspath $(RELEVO_DIR))"')
 
 x86: $(BX)/caja-amiga
+uso:
+	$(MAKE) B=build-uso CAJA_USO=1
+	$(MAKE) ORDEN=le B=build-uso-le CAJA_USO=1
 x86-uso:
 	$(MAKE) x86 USO=1
 

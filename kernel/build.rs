@@ -141,6 +141,7 @@ fn comprimido(datos: &[u8]) -> Vec<u8> {
 fn comprimir_programas(dir: &str, fuente: &str, destino: &str) {
     let usuario = format!("{}/../usuario/target/{}/release", dir, destino);
     let uso_x86 = fuente == "src/inicio_x86_uso.rs";
+    let uso_arm = !destino.starts_with("x86_64") && std::env::var_os("CARGO_FEATURE_USO").is_some() && std::env::var_os("CARGO_FEATURE_DEMO").is_none();
     println!("cargo:rerun-if-changed={}", fuente);
     let fuente = std::fs::read_to_string(format!("{}/{}", dir, fuente)).unwrap();
     let out = std::env::var("OUT_DIR").unwrap();
@@ -153,6 +154,14 @@ fn comprimir_programas(dir: &str, fuente: &str, destino: &str) {
         // La demo (`make demo`) lleva la caja de las capturas, compilada aparte en caja/build-demo.
         let ruta = if nombre == "caja-amiga" && std::env::var_os("CARGO_FEATURE_DEMO").is_some() {
             format!("{}/../caja/build-demo/{}", dir, nombre)
+        } else if (nombre == "caja-amiga" || nombre == "caja-amiga-le") && uso_arm {
+            // A3: la de la imagen de usar de ARM, sin sus pruebas (`make -C caja uso`); sin ella, vacía (`inicio` no la
+            // puede lanzar y lo dice).
+            let ruta = format!("{}/../caja/build-uso{}/caja-amiga", dir, if nombre == "caja-amiga-le" { "-le" } else { "" });
+            println!("cargo:rerun-if-changed={}", ruta);
+            let datos = std::fs::read(&ruta).unwrap_or_default();
+            std::fs::write(format!("{}/{}.lz4", out, nombre), comprimido(&datos)).unwrap();
+            continue;
         } else if nombre == "caja-amiga" && uso_x86 {
             // A1 (`docs/CAJA_LINUX_X86_LOOP.md`): la de la imagen de usar de x86, sin sus pruebas (`make -C caja x86-uso`).
             format!("{}/../caja/build-x86-uso/{}", dir, nombre)

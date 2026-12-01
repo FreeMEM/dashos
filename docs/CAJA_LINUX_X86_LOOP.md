@@ -33,8 +33,9 @@ Papel de esta sesión: implementa. Sala limpia (AGENTS.md): sin leer código de 
     `LANZAR_AMIGA`.
   - El explorador: doble clic en un fichero de `SYS:Amiga/` sin extensión o `.exe` lo pide a la caja; el lugar "Amiga"
     de la barra lateral es ahora el AmigaOS del usuario (`SYS:Amiga/AmigaOS`).
-- [ ] **A3. Lo mismo en ARM.** La imagen de usar de ARM no lleva la caja (`inicio.rs`: "Con `uso`, fuera de momento").
-  Falta compilar la caja de ARM con `CAJA_USO` y ponerla en la lista de `uso`, como en x86. Sin probar en ARM.
+- [x] **A3. Lo mismo en ARM.** `make -C caja uso` (build-uso y build-uso-le, `CAJA_USO`), que hace `make virt-uso`;
+  `inicio.rs` la lanza al final en las imágenes `uso` que no son la demo (la demo lleva la suya). `build.rs` toma esas
+  (vacías si faltan). `tools/qemu_a_mano.sh` admite `VENTANA=none` y `QMP=ruta`; el guion, `ARQ=arm`.
 - [ ] **L1-L6. La caja Linux en x86** (detrás de A3). Lo que ya hay: el hipervisor (`base/x86_64/hiper.rs`), el monitor
   de x86 sin DashOS (`caja-linux/vmm/src/x86/`: bzImage, tabla MP, APIC local, IOAPIC, virtio-mmio) y el dominio de
   `usuario/src/dominio_x86.rs` (una vCPU), que ya arranca Linux para el instalador y el dominio de gráficos. Lo que
@@ -79,7 +80,9 @@ python3 tools/guion_caja_x86.py <carpeta> entrar "espera 8" sys "espera 3" "cosa
   Sin probar el sonido de HippoPlayer (no se cargó ningún módulo).
 - Pruebas: `cargo test` de `caja/exec`, `caja/dos` e `caja/intuition`; `rustc --test` de `dock_ajustes.rs` (12) y
   `dock_modelo.rs` (30). Sin pasar aún `make -C kernel arranque-x86`, `caja-x86` ni las de ARM.
-- Pendiente: A3 (ARM); el ejecutable que no deja leer su `.info` sale con la letra; la caja lanza los programas como el
+- A3, en ARM (`virt-uso` en QEMU con TCG, 1920x1080): lo mismo, de punta a punta: el explorador abre HiP, se fija,
+  se cierra con el botón del centro y se vuelve a abrir desde el dock ("dock abre el programa Amiga ...: 0").
+- Pendiente: el ejecutable que no deja leer su `.info` sale con la letra; la caja lanza los programas como el
   sistema, no como la persona de delante.
 
 ### Pendiente, fuera de este encargo (visto por el usuario el 2026-12-01)

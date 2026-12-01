@@ -37,8 +37,11 @@ pasos = sys.argv[2:]
 os.makedirs(carpeta, exist_ok=True)
 PANTALLA = os.environ.get("PANTALLA", "1920x1080")
 ANCHO, ALTO = map(int, PANTALLA.split("x"))
-serie = os.path.join(RAIZ, "kernel/target/x86-uso/serie.txt")
-qmp_ruta = os.path.join(carpeta, "qmp.sock")
+# ARQ=arm: la imagen de usar de ARM (`tools/qemu_a_mano.sh`, que la compila), en TCG.
+ARM = os.environ.get("ARQ") == "arm"
+serie = os.path.join(RAIZ, "kernel/target/a-mano/serie.txt" if ARM else "kernel/target/x86-uso/serie.txt")
+# Corto: la ruta de un socket de Unix no pasa de 108 bytes (la de la carpeta temporal puede pasar).
+qmp_ruta = os.path.join(RAIZ, "kernel/target/qmp-guion.sock")
 inicio = time.time()
 
 
@@ -50,13 +53,16 @@ def apuntar(t):
 
 class Qmp:
     def __init__(self, ruta):
-        for _ in range(300):
+        # Hasta 15 minutos: en ARM, `qemu_a_mano.sh` compila antes de arrancar QEMU.
+        for _ in range(4500):
             try:
                 self.s = socket.socket(socket.AF_UNIX)
                 self.s.connect(ruta)
                 break
             except OSError:
                 time.sleep(0.2)
+        else:
+            raise SystemExit("QEMU no abrió su QMP")
         self.f = self.s.makefile("rwb")
         self.f.readline()
         self.orden("qmp_capabilities")
@@ -145,11 +151,12 @@ def icono_dock(que):
 
 
 entorno = dict(os.environ, VENTANA="none", QMP=qmp_ruta, PANTALLA=PANTALLA)
-if os.path.exists("/dev/kvm") and "ACCEL" not in os.environ:
+if os.path.exists("/dev/kvm") and "ACCEL" not in os.environ and not ARM:
     entorno["ACCEL"] = "kvm"
 if os.path.exists(qmp_ruta):
     os.unlink(qmp_ruta)
-qemu = subprocess.Popen([os.path.join(RAIZ, "tools/qemu_x86_a_mano.sh")], env=entorno, stdout=subprocess.DEVNULL,
+orden = [os.path.join(RAIZ, "tools/qemu_a_mano.sh"), PANTALLA] if ARM else [os.path.join(RAIZ, "tools/qemu_x86_a_mano.sh")]
+qemu = subprocess.Popen(orden, env=entorno, stdout=subprocess.DEVNULL,
                         stderr=open(os.path.join(carpeta, "qemu.err"), "w"))
 apuntar(f"QEMU en marcha (proceso {qemu.pid})")
 q = Qmp(qmp_ruta)

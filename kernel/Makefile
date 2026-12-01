@@ -290,6 +290,7 @@ arranque-virt-fondos: virt-uso $(DISCO_NVME)
 # de entrada de verdad. No es una prueba: nada la comprueba.
 VIRT_USO := target/kernel8-virt-uso.img
 virt-uso: usuario FORCE
+	$(MAKE) -C ../caja uso
 	cargo build $(CARGO_PERFIL) --features virt,uso
 	$(OBJCOPY) -O binary $(ELF) $(VIRT_USO)
 
