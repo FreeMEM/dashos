@@ -179,6 +179,29 @@ make -C jit-host run           # a 68k program in the JIT, big-endian
 make -C jit-host ORDEN=le run  # the same with the CPU in little-endian (needs qemu-aarch64)
 ```
 
+### Amiga programs on Linux (experimental, still green)
+
+DashOS's Amiga box also runs as a normal Linux program: it runs 68k AmigaOS programs without emulating the whole
+Amiga or using the Kickstart. A JIT translates the 68k code (RelevoJIT on x86-64, Emu68 on AArch64), the AmigaOS
+libraries (exec, dos, graphics, intuition...) are native, each Amiga window is a Wayland window and sound goes out
+through PulseAudio or PipeWire.
+
+**It is not mature.** Simple programs and some big ones work (HippoPlayer plays, ProTracker 4.1 and Directory Opus 5
+open), but many still miss functions (the box says so: `falta: <function>`), others crash (LightWave, OctaMED) and AArch64
+still has to be tried on real ARM hardware. Program by program details in `docs/CAJA_LINUX_LOOP.md` (Spanish).
+
+You need Rust nightly, `gcc`, Python 3 and the Emu68 submodule (`git clone --recursive`). On x86-64:
+
+```sh
+make -C caja linux-x86                          # caja/build-linux-x86/caja-amiga
+caja/build-linux-x86/caja-amiga program [arguments]
+CAJA_AMIGAOS=~/my-amigaos caja/build-linux-x86/caja-amiga program   # with the Libs, C, Fonts... of your AmigaOS
+```
+
+On AArch64, `make -C caja linux` (with the Bootlin compiler above). Inside, `Linux:` is the Linux root (the program
+starts in the current directory), `SYS:` and `Caja:` are the box's drawer and `RAM:` lives in `$XDG_RUNTIME_DIR`.
+`-v` tells what it does.
+
 ## What is in the repository
 
 | Folder | What |
