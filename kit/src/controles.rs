@@ -926,6 +926,26 @@ impl Lista {
 /// El ancho de cada columna de una lista con tabuladores (trasfondo).
 const COLUMNA: i32 = 76;
 
+/// Estilo 2, "de ajustes" (Ajustes, 2026-12-01): cada fila "Etiqueta: valor" es un ajuste; con sí o no, un interruptor a
+/// la derecha; con otro valor, el valor y una flecha. Un clic en esa zona (`ZONA_AJUSTE` por la derecha) lo cambia, como
+/// Intro o el doble clic.
+const ESTILO_AJUSTES: i64 = 2;
+const ZONA_AJUSTE: i32 = 96;
+
+/// Una fila de ajustes: (etiqueta, valor) si lleva ": ".
+fn partir_ajuste(o: &str) -> Option<(&str, &str)> {
+    o.rsplit_once(": ").filter(|(a, b)| !a.is_empty() && !b.is_empty())
+}
+
+/// Si un valor es un sí o un no (en los idiomas de DashOS).
+fn si_no_de(v: &str) -> Option<bool> {
+    match v.trim().to_lowercase().as_str() {
+        "sí" | "si" | "yes" | "on" | "activado" => Some(true),
+        "no" | "off" | "desactivado" => Some(false),
+        _ => None,
+    }
+}
+
 impl Clase for Lista {
     fn nombre(&self) -> &'static str {
         "lista"
@@ -946,8 +966,10 @@ impl Clase for Lista {
             .unwrap_or(0);
         let alto = Self::filas(attrs) as i32 * FILA;
         let con_iconos = attrs.get(&atr::ICONOS).is_some_and(|v| !v.texto().is_empty());
-        // Con iconos: 8, el de 20, 6, el texto y 6 (8 más que sin ellos).
-        Medida { min: (ancho + 32 + if con_iconos { 8 } else { 0 }, alto), max: (SIN_MAX, alto), peso: 100 }
+        let ajustes = attrs.get(&atr::ESTILO).map_or(0, Valor::int) == ESTILO_AJUSTES;
+        // Con iconos: 8, el de 20, 6, el texto y 6 (8 más que sin ellos). De ajustes, el sitio de su control.
+        // La de ajustes crece hacia abajo con lo que sobre (se ven más filas).
+        Medida { min: (ancho + 32 + if con_iconos { 8 } else { 0 } + if ajustes { ZONA_AJUSTE / 2 } else { 0 }, alto), max: (SIN_MAX, if ajustes { SIN_MAX } else { alto }), peso: 100 }
     }
 
     fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
@@ -957,6 +979,7 @@ impl Clase for Lista {
         let actual = if e.anillo && !e.desactivado { Self::actual(attrs) } else { -1 };
         let primera = attrs.get(&atr::PRIMERA).map_or(0, Valor::int).max(0) as usize;
         let navegacion = attrs.get(&atr::ESTILO).map_or(0, Valor::int) == 1;
+        let ajustes = attrs.get(&atr::ESTILO).map_or(0, Valor::int) == ESTILO_AJUSTES;
         let (tam, f) = if navegacion { (t.letra_etiqueta, &mut ctx.medium) } else { (t.letra_texto, &mut ctx.regular) };
         let iconos = attrs.get(&atr::ICONOS).map(Valor::texto).unwrap_or_default();
         let iconos: Vec<&str> = if iconos.is_empty() { Vec::new() } else { iconos.split('|').collect() };
@@ -967,7 +990,8 @@ impl Clase for Lista {
             l.redondeado(r, 12, t.contenedor_bajo());
         }
         l.recortar(r);
-        for (k, o) in opciones.iter().enumerate().skip(primera).take(Self::filas(attrs) as usize) {
+        let visibles = if ajustes { (Self::filas(attrs) as usize).max((r.h / FILA) as usize) } else { Self::filas(attrs) as usize };
+        for (k, o) in opciones.iter().enumerate().skip(primera).take(visibles) {
             let fila = Rect::new(r.x, r.y + (k - primera) as i32 * FILA, r.w, FILA);
             if k as i64 == elegida {
                 let fondo = if e.desactivado { tema::fondo_apagado(t.sobre_superficie) } else { t.contenedor_secundario() };
@@ -1005,6 +1029,35 @@ impl Clase for Lista {
                 ctx.simbolos.pintar_trazado(l, fila.x + 8, fila.y + (FILA - 20) / 2, 20, d, tinta);
                 x_texto = fila.x + 8 + 20 + 6;
             }
+            if ajustes && let Some((etiqueta, valor)) = partir_ajuste(primera_parte) {
+                // La etiqueta a la izquierda; a la derecha, el interruptor (sí o no) o el valor con su flecha.
+                f.dibujar(l, x_texto, base, etiqueta, tam, tinta);
+                let der = fila.x + fila.w - 16;
+                let cy = fila.y + FILA / 2;
+                match si_no_de(valor) {
+                    Some(on) => {
+                        let carril = Rect::new(der - 52, cy - 16, 52, 32);
+                        if on {
+                            l.redondeado(carril, 16, if e.desactivado { tema::apagado(t.sobre_superficie) } else { t.primario });
+                            l.redondeado(Rect::new(carril.x + carril.w - 28, cy - 12, 24, 24), 12, t.sobre_primario);
+                        } else {
+                            l.redondeado(carril, 16, t.contenedor_alto());
+                            l.borde(carril, 16, 2, t.contorno);
+                            l.redondeado(Rect::new(carril.x + 8, cy - 8, 16, 16), 8, t.contorno);
+                        }
+                    }
+                    None => {
+                        let suave = if e.desactivado { tinta } else { t.sobre_variante_superficie };
+                        let w = f.medir(valor, tam).ancho;
+                        f.dibujar(l, der - 18 - w, base, valor, tam, suave);
+                        // La flecha (chevron_right) en 8 × 12.
+                        let p = |x: i32, y: i32| (x * 8, y * 8);
+                        l.trazo(p(der - 9, cy - 6), p(der - 3, cy), 16, suave);
+                        l.trazo(p(der - 3, cy), p(der - 9, cy + 6), 16, suave);
+                    }
+                }
+                continue;
+            }
             f.dibujar(l, x_texto, base, primera_parte, tam, tinta);
             for (j, c) in resto.iter().enumerate() {
                 let derecha = fila.x + fila.w - 16 - (resto.len() - 1 - j) as i32 * COLUMNA;
@@ -1031,13 +1084,29 @@ impl Clase for Lista {
         if nueva == primera { Vec::new() } else { alloc::vec![(atr::PRIMERA, Valor::Int(nueva))] }
     }
 
-    fn arrastrar(&self, attrs: &BTreeMap<Atr, Valor>, r: Rect, _x: i32, y: i32) -> Vec<(Atr, Valor)> {
+    fn arrastrar(&self, attrs: &BTreeMap<Atr, Valor>, r: Rect, x: i32, y: i32) -> Vec<(Atr, Valor)> {
         let primera = attrs.get(&atr::PRIMERA).map_or(0, Valor::int);
         let k = primera + ((y - r.y).max(0) / FILA) as i64;
-        if k >= Ciclo::opciones(attrs).len() as i64 {
+        let opciones = Ciclo::opciones(attrs);
+        if k >= opciones.len() as i64 {
             return Vec::new();
         }
-        Self::elegir(attrs, k)
+        let mut v = Self::elegir(attrs, k);
+        // De ajustes: si se pulsa en su control (por la derecha), lo apunta (en `CURSOR`) para el clic.
+        if attrs.get(&atr::ESTILO).map_or(0, Valor::int) == ESTILO_AJUSTES {
+            let en_control = x >= r.x + r.w - ZONA_AJUSTE && opciones.get(k as usize).is_some_and(|o| partir_ajuste(o).is_some());
+            v.push((atr::CURSOR, Valor::Int(en_control as i64)));
+        }
+        v
+    }
+
+    /// De ajustes: un clic en el control de una fila la cambia (como Intro o el doble clic).
+    fn clic(&self, attrs: &BTreeMap<Atr, Valor>) -> Vec<(Atr, Valor)> {
+        if attrs.get(&atr::ESTILO).map_or(0, Valor::int) == ESTILO_AJUSTES && attrs.get(&atr::CURSOR).map_or(0, Valor::int) == 1 {
+            alloc::vec![(atr::CURSOR, Valor::Int(0)), (atr::DOBLE, Valor::Bool(true)), (atr::DOBLE, Valor::Bool(false))]
+        } else {
+            Vec::new()
+        }
     }
 
     fn escribir(&self, attrs: &BTreeMap<Atr, Valor>, tecla: crate::teclado::Tecla) -> Vec<(Atr, Valor)> {

@@ -2965,6 +2965,10 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         i.arbol.poner(titulo, atr::TEXTO, Valor::Texto(nombre_categoria(cat).into()));
         i.arbol.poner(explica, atr::TEXTO, Valor::Texto(explicacion.into()));
         i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(contenido));
+        // Las categorías de ajustes ("Etiqueta: valor" por fila): la lista de ajustes del kit, con sus interruptores y
+        // sus valores, que se cambian con un clic (lo pidió el usuario el 2026-12-01).
+        let de_ajustes = matches!(cat, DOCK | SONIDO_CAT | AVISOS_CAT | PANEL_FONDO | AMIGA_CAT);
+        i.arbol.poner(permisos, atr::ESTILO, Valor::Int(if de_ajustes { 2 } else { 0 }));
         // Rama `cuentas-2`: en Cuentas, debajo de la lista van el campo y dos filas de botones: la lista pide menos filas
         // (crece con lo que sobre) para que todo quepa en la ventana (las filas, más abajo, con las de Barra).
         i.arbol.poner(permisos, atr::VALOR, Valor::Int(-1));
