@@ -9,6 +9,7 @@
 //! azar, el TLS y la salida. Lo que no está hecho devuelve `-ENOSYS` y lo dice una vez por el registro.
 
 #![no_std]
+#![feature(thread_local)]
 #![allow(dead_code)]
 
 extern crate alloc;
@@ -16,6 +17,7 @@ extern crate alloc;
 mod arranque;
 mod consola;
 mod ficheros;
+mod hilos;
 mod memoria;
 
 #[cfg(target_arch = "x86_64")]
@@ -105,7 +107,8 @@ pub fn llamar(n: usize, a: [usize; 6]) -> usize {
 
         nr::GETRANDOM => getrandom(a[0] as *mut u8, a[1]),
         nr::UNAME => uname(a[0] as *mut [u8; 65]),
-        nr::GETPID | nr::GETTID | nr::SET_TID_ADDRESS => PID,
+        nr::GETPID => PID,
+        nr::GETTID | nr::SET_TID_ADDRESS => hilos::gettid(),
         nr::GETPPID => 1,
         nr::GETUID | nr::GETEUID => UID,
         nr::GETGID | nr::GETEGID => GID,
@@ -115,11 +118,13 @@ pub fn llamar(n: usize, a: [usize; 6]) -> usize {
 
         // Señales: se aceptan y no hacen nada hasta P5.
         nr::RT_SIGACTION | nr::RT_SIGPROCMASK | nr::SIGALTSTACK | nr::SET_ROBUST_LIST => 0,
-        nr::FUTEX => futex(a[0] as *const u32, a[1], a[2] as u32),
+        nr::FUTEX => hilos::futex(a[0], a[1], a[2] as u32, a[3] as *const [i64; 2]),
 
         #[cfg(target_arch = "x86_64")]
         nr::ARCH_PRCTL => arch_prctl(a[0], a[1]),
 
+        // relibc acaba con `exit` tanto un hilo como el proceso: se distinguen por la pila (`hilos.rs`).
+        nr::EXIT if hilos::es_hilo() => hilos::__dashos_posix_fin_hilo(a[0]),
         nr::EXIT | nr::EXIT_GROUP => salir_con(a[0]),
         _ => sin_hacer(n),
     }
@@ -286,26 +291,6 @@ fn prlimit(viejo: *mut [u64; 2]) -> usize {
         unsafe { *viejo = [u64::MAX, u64::MAX] };
     }
     0
-}
-
-/// Con un solo hilo (hasta P2), esperar en un futex solo puede volver: si el valor cambió, `EAGAIN`.
-fn futex(palabra: *const u32, op: usize, valor: u32) -> usize {
-    const FUTEX_WAIT: usize = 0;
-    const FUTEX_WAKE: usize = 1;
-    const FUTEX_WAIT_BITSET: usize = 9;
-    const FUTEX_WAKE_BITSET: usize = 10;
-    const PRIVADO: usize = 128;
-    match op & !PRIVADO {
-        FUTEX_WAIT | FUTEX_WAIT_BITSET => {
-            if palabra.is_null() {
-                return error(EFAULT);
-            }
-            let _ = valor;
-            error(EAGAIN)
-        }
-        FUTEX_WAKE | FUTEX_WAKE_BITSET => 0,
-        _ => error(ENOSYS),
-    }
 }
 
 #[cfg(target_arch = "x86_64")]

@@ -6,7 +6,7 @@
 
 use crate::{ENOMEM, ENOSYS, EINVAL, ENODEV, error};
 use core::cell::UnsafeCell;
-use core::sync::atomic::{AtomicBool, Ordering};
+
 
 const PAGINA: usize = 4096;
 /// Lo que mide como mucho un objeto de `memoria_crear`.
@@ -37,7 +37,7 @@ struct Tabla {
 }
 
 struct Cerrada {
-    cerrojo: AtomicBool,
+    cerrojo: dashos::hilos::Cerrojo,
     tabla: UnsafeCell<Tabla>,
 }
 
@@ -45,17 +45,15 @@ struct Cerrada {
 unsafe impl Sync for Cerrada {}
 
 static TABLA: Cerrada = Cerrada {
-    cerrojo: AtomicBool::new(false),
+    cerrojo: dashos::hilos::Cerrojo::nuevo(),
     tabla: UnsafeCell::new(Tabla { trozos: [Trozo { va: 0, largo: 0, puesto: false }; MAX_TROZOS], n: 0, repartido: 0 }),
 };
 
 fn con_tabla<R>(f: impl FnOnce(&mut Tabla) -> R) -> R {
-    while TABLA.cerrojo.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
-        core::hint::spin_loop();
-    }
+    TABLA.cerrojo.tomar();
     // SAFETY: el cerrojo está tomado: nadie más la toca.
     let r = f(unsafe { &mut *TABLA.tabla.get() });
-    TABLA.cerrojo.store(false, Ordering::Release);
+    TABLA.cerrojo.soltar();
     r
 }
 

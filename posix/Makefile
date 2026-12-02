@@ -37,15 +37,17 @@ ENLAZAR = ld.lld -static -nostdlib --no-pie -z separate-loadable-segments -z nor
 
 all: $(if $(ARCH),$(ARCH),$(ARCHS))
 
-PRUEBAS_C := hola ficheros
+PRUEBAS_C := hola ficheros hilos
 
 $(ARCHS): %: target/%/sysroot/lib/libc.a target/%/sysroot/lib/crt0.o target/%/sysroot/include/stdio.h $(foreach p,$(PRUEBAS_C),target/%/$(p))
 
 FUENTES := $(shell find linux/src sc/src -name '*.rs') linux/Cargo.toml sc/Cargo.toml $(wildcard ../usuario/src/*.rs)
 
 # relibc tal cual, con el `sc` de DashOS en vez del de crates.io.
-target/%/librelibc.a: $(FUENTES)
+target/%/librelibc.a: $(FUENTES) $(wildcard parches/relibc/*.patch)
 	mkdir -p $(call destino,$*)
+	@# Los parches de relibc (parches/relibc: los hilos, P2), sobre el submódulo si aún no están puestos.
+	cd $(RELIBC) && for p in $(AQUI)/parches/relibc/*.patch; do git apply --reverse --check $$p 2>/dev/null || git apply $$p; done
 	@# Lo poco de C que compila relibc (build.rs, con cc-rs), con clang para el objetivo.
 	cd $(RELIBC) && CARGO_TARGET_DIR=$(call destino,$*)/cargo CC_$(subst -,_,$(call triple,$*))=clang \
 		AR_$(subst -,_,$(call triple,$*))=$(AR) cargo +$(TOOLCHAIN) rustc --release \
@@ -91,7 +93,7 @@ target/%/sysroot/include/stdio.h: target/%/librelibc.a
 		fi; \
 	done
 
-# Los programas de prueba (pruebas/*.c): `hola` va en las pruebas del arranque; `ficheros`, al disco como
+# Los programas de prueba (pruebas/*.c): `hola` e `hilos` van en las pruebas del arranque; `ficheros`, al disco como
 # `C:posix-ficheros` (lo ejecuta el guion del Shell).
 define programa_c
 target/$(1)/$(2): pruebas/$(2).c target/$(1)/sysroot/lib/libc.a target/$(1)/sysroot/lib/crt0.o target/$(1)/sysroot/include/stdio.h

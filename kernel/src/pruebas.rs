@@ -1527,14 +1527,19 @@ static FALLOS: &[u8] = include_bytes!("../../usuario/target/aarch64-unknown-none
 /// escribe, pide memoria, formatea coma flotante, duerme, mira el sistema y el azar, y sale con 42. Lo saca
 /// `make -C posix ARCH=aarch64`.
 static POSIX_HOLA: &[u8] = include_bytes!("../../posix/target/aarch64/hola");
+/// P2: hilos de POSIX (`posix/pruebas/hilos.c`): mutex, condición, join, TLS y `gettid` de cada hilo, y 300 hilos
+/// seguidos (más de los 256 sin unir que deja el kernel). Sale con 43.
+static POSIX_HILOS: &[u8] = include_bytes!("../../posix/target/aarch64/hilos");
 
 fn prueba_posix() {
     use objetos::Fin;
-    let Some(grupo) = crate::cupo::Cupo::raiz().hijo(64 << 20) else { return };
-    let fin = lanzar_elf_en(POSIX_HOLA, alloc::vec::Vec::new(), 2, grupo.clone()).and_then(|c| esperar_fin(&c, 3000));
-    let usado = esperar_cero(&grupo);
-    kprintln!("  hola de C acabó: {:?}; usado en su grupo al final: {} bytes", fin, usado);
-    kprintln!("P1a: un programa de C con relibc {}", if fin == Some(Fin::Salida(42)) && usado == 0 { "bien" } else { "MAL" });
+    for (elf, nombre, codigo, tarea) in [(POSIX_HOLA, "hola de C", 42, "P1a: un programa de C con relibc"), (POSIX_HILOS, "hilos de C", 43, "P2: hilos de POSIX con relibc")] {
+        let Some(grupo) = crate::cupo::Cupo::raiz().hijo(256 << 20) else { return };
+        let fin = lanzar_elf_en(elf, alloc::vec::Vec::new(), 2, grupo.clone()).and_then(|c| esperar_fin(&c, 6000));
+        let usado = esperar_cero(&grupo);
+        kprintln!("  {} acabó: {:?}; usado en su grupo al final: {} bytes", nombre, fin, usado);
+        kprintln!("{} {}", tarea, if fin == Some(Fin::Salida(codigo)) && usado == 0 { "bien" } else { "MAL" });
+    }
 }
 
 static FALLOS_BE: &[u8] = include_bytes!("../../usuario/target/aarch64_be-unknown-none-softfloat/release/fallos");

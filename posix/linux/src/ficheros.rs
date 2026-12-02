@@ -96,14 +96,14 @@ struct Estado {
 }
 
 struct Cerrado {
-    cerrojo: AtomicBool,
+    cerrojo: dashos::hilos::Cerrojo,
     estado: UnsafeCell<Option<Estado>>,
 }
 
 // SAFETY: el estado solo se toca con el cerrojo tomado (`con_estado`).
 unsafe impl Sync for Cerrado {}
 
-static ESTADO: Cerrado = Cerrado { cerrojo: AtomicBool::new(false), estado: UnsafeCell::new(None) };
+static ESTADO: Cerrado = Cerrado { cerrojo: dashos::hilos::Cerrojo::nuevo(), estado: UnsafeCell::new(None) };
 
 /// Si algún descriptor de 0 a 2 dejó de ser la consola de serie (un `dup2` o un `close`): entonces la consola también
 /// pasa por la tabla. Mientras no, escribir en 1 y 2 va directo (sin el cerrojo: así un aviso de relibc desde dentro de
@@ -111,14 +111,12 @@ static ESTADO: Cerrado = Cerrado { cerrojo: AtomicBool::new(false), estado: Unsa
 static CONSOLA_CAMBIADA: AtomicBool = AtomicBool::new(false);
 
 fn con_estado<R>(f: impl FnOnce(&mut Estado) -> R) -> R {
-    while ESTADO.cerrojo.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
-        core::hint::spin_loop();
-    }
+    ESTADO.cerrojo.tomar();
     // SAFETY: el cerrojo está tomado: nadie más lo toca.
     let e = unsafe { &mut *ESTADO.estado.get() };
     let e = e.get_or_insert_with(Estado::nuevo);
     let r = f(e);
-    ESTADO.cerrojo.store(false, Ordering::Release);
+    ESTADO.cerrojo.soltar();
     r
 }
 
