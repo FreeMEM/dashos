@@ -204,6 +204,10 @@ fn globales_con(base: &[Global], salidas: &[Salida]) -> Vec<Global> {
     g
 }
 
+/// Los programas cuya entrada por "ventanas" son teclas y ratón (8 bytes, W8), no Wayland: el xHCI de `virt` y de los PC
+/// ("xhci"), "usb", y los dos del RP1 de la Pi 5 ("xhci0" y "xhci1"; antes faltaban y su entrada se tiraba como si
+/// fuera de un cliente de Wayland).
+const ENTRADA_USB: &[&str] = &["usb", "xhci", "xhci0", "xhci1"];
 /// Quién puede cambiar el tema del sistema (S10c): el centro de control.
 const PONEN_TEMA: &[&str] = &["centro"];
 /// Los programas con el poder de escritorio, por el nombre que da `inicio` a su marca (solo esos nombres valen: uno
@@ -1055,7 +1059,7 @@ fn principal() -> u64 {
         }
         // La entrada de los controladores de USB (W8): 8 bytes; 1 tecla (uso HID, pulsada), 2 ratón (botones, x, y, rueda),
         // 3 tableta (botones, x e y absolutas en dos bytes cada una, rueda).
-        if matches!(nombres.get(&marca).map(String::as_str), Some("usb" | "xhci")) {
+        if nombres.get(&marca).is_some_and(|n| ENTRADA_USB.contains(&n.as_str())) {
             llaves.iter().for_each(|&l| { dashos::cerrar(l); });
             let entrada = match (n, buf[0]) {
                 (8, 1) => escena.tecla(buf[1], buf[2] != 0),
@@ -1102,7 +1106,7 @@ fn principal() -> u64 {
                 }
             }
         }
-        let de_ventanas = !matches!(nombres.get(&marca).map(String::as_str), Some("usb" | "xhci")) && de_sesiones.is_none() && !de_gpu;
+        let de_ventanas = !nombres.get(&marca).is_some_and(|n| ENTRADA_USB.contains(&n.as_str())) && de_sesiones.is_none() && !de_gpu;
         let mut soltar = false;
         let mut soltar_sub: Option<Cliente> = None;
         match buf.first().copied().filter(|_| de_ventanas) {

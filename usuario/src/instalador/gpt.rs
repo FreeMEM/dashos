@@ -155,10 +155,39 @@ pub struct Tabla {
     /// La huella de la tabla (el CRC de los primeros 34 sectores y la cabecera del final): el plan la lleva para no
     /// aplicarse a un disco que cambió.
     pub huella: u32,
+    /// Los sectores del disco (para los huecos de un MBR, que no tiene cabecera que diga dónde acaba lo utilizable).
+    pub sectores: u64,
 }
 
 /// Más entradas que estas, no.
 const MAX_ENTRADAS: u32 = 1024;
+
+/// Hasta dónde llega un MBR: sus sectores son de 32 bits (2 TB con sectores de 512).
+pub const MBR_MAX: u64 = 1 << 32;
+
+/// Los tipos de partición del MBR que se usan o se nombran.
+pub mod tipos_mbr {
+    pub const FAT32_LBA: u8 = 0x0C;
+    pub const LINUX: u8 = 0x83;
+    /// La de DashOS (la misma que lee `particiones.rs`).
+    pub const DASHOS: u8 = 0x7F;
+
+    /// Su nombre en llano, para el plan y la ventana.
+    pub fn nombre(t: u8) -> &'static str {
+        match t {
+            0x01 | 0x04 | 0x06 | 0x0B | 0x0C | 0x0E => "FAT",
+            0x07 => "NTFS o exFAT",
+            0x05 | 0x0F | 0x85 => "extendida",
+            0x82 => "intercambio de Linux",
+            0x83 => "Linux",
+            0x8E => "LVM de Linux",
+            0xEF => "partición de arranque EFI",
+            0xFD => "RAID de Linux",
+            DASHOS => "DashOS",
+            _ => "desconocida",
+        }
+    }
+}
 
 fn sumar_aviso(t: &mut Tabla, s: &str) {
     t.avisos.push(String::from(s));
@@ -282,7 +311,7 @@ pub fn leer(d: &mut dyn Disco) -> Result<Tabla, Fallo> {
     if !(512..=4096).contains(&ts) || !ts.is_power_of_two() || sectores < 64 {
         return Err(Fallo::Sector);
     }
-    let mut t = Tabla { clase: Clase::Ninguna, copias: Copias::Ninguna, cabecera: None, lista: Vec::new(), particiones: Vec::new(), avisos: Vec::new(), huella: 0 };
+    let mut t = Tabla { clase: Clase::Ninguna, copias: Copias::Ninguna, cabecera: None, lista: Vec::new(), particiones: Vec::new(), avisos: Vec::new(), huella: 0, sectores };
     // La huella: lo de las dos puntas del disco (34 sectores de 512 al principio, 33 al final).
     let cab_bytes = 34 * 512;
     let ini = leer_bytes(d, 0, cab_bytes.max(2 * ts)).ok_or(Fallo::Lectura)?;
@@ -414,14 +443,17 @@ impl Tabla {
         self.clase == Clase::Gpt && matches!(self.copias, Copias::Iguales | Copias::SoloDashOS) && self.cabecera.is_some()
     }
 
-    /// Los huecos libres de la GPT, alineados a `alinear` sectores: [desde, hasta).
+    /// Los huecos libres de la GPT (o del MBR), alineados a `alinear` sectores: [desde, hasta).
     pub fn huecos(&self, alinear: u64) -> Vec<(u64, u64)> {
-        let Some(c) = self.cabecera else { return Vec::new() };
+        let (primero, fin) = match (self.cabecera, self.clase) {
+            (Some(c), _) => (c.primer_util, c.ultimo_util + 1),
+            (None, Clase::Mbr) => (1, self.sectores.min(MBR_MAX)),
+            _ => return Vec::new(),
+        };
         let mut ps: Vec<(u64, u64)> = self.particiones.iter().map(|p| (p.desde, p.hasta)).collect();
         ps.sort();
         let mut v = Vec::new();
-        let mut cur = c.primer_util;
-        let fin = c.ultimo_util + 1;
+        let mut cur = primero;
         for (a, b) in ps.into_iter().chain(core::iter::once((fin, fin))) {
             let desde = cur.div_ceil(alinear) * alinear;
             let hasta = a.min(fin) / alinear * alinear;
@@ -574,7 +606,7 @@ pub fn tabla_vacia(sectores: u64, ts: usize, disco_guid: [u8; 16]) -> Tabla {
         tam_e: 128,
         crc_lista: 0,
     };
-    Tabla { clase: Clase::Gpt, copias: Copias::Iguales, cabecera: Some(cab), lista: vec![0; 128 * 128], particiones: Vec::new(), avisos: Vec::new(), huella: 0 }
+    Tabla { clase: Clase::Gpt, copias: Copias::Iguales, cabecera: Some(cab), lista: vec![0; 128 * 128], particiones: Vec::new(), avisos: Vec::new(), huella: 0, sectores }
 }
 
 /// El MBR protector de un disco de `sectores` sectores (para el modo "disco entero"; se escribe el último).
@@ -611,4 +643,97 @@ pub fn con_encogida(t: &Tabla, numero: u32, nuevo_hasta: u64) -> Result<Tabla, F
         q.hasta = nuevo_hasta;
     }
     Ok(n)
+}
+
+/// S32 (Pi 5): una entrada nueva del MBR, en la casilla `numero` (1 a 4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NuevaMbr {
+    pub numero: u32,
+    pub tipo: u8,
+    pub desde: u64,
+    pub hasta: u64,
+}
+
+impl Tabla {
+    /// Si se puede escribir en este MBR (añadir primarias, encoger una). `Err` dice por qué no, en llano.
+    pub fn escribible_mbr(&self) -> Result<(), &'static str> {
+        if self.clase != Clase::Mbr {
+            return Err("no es una tabla MBR");
+        }
+        if self.particiones.iter().any(|p| matches!(p.tipo[0], 0x05 | 0x0F | 0x85)) {
+            return Err("el MBR tiene una partición extendida (con lógicas dentro): no se toca");
+        }
+        if self.avisos.iter().any(|a| a.contains("pisan") || a.contains("fuera del disco")) {
+            return Err("el MBR tiene particiones que se pisan o se salen del disco: no se toca");
+        }
+        Ok(())
+    }
+
+    /// Las casillas libres del MBR (1 a 4).
+    pub fn casillas_libres(&self) -> Vec<u32> {
+        (1..=4).filter(|n| !self.particiones.iter().any(|p| p.numero == *n)).collect()
+    }
+}
+
+/// S32 (Pi 5): el sector 0 nuevo: el de ahora (`s0`, con su código de arranque y su firma de disco, que Linux usa en
+/// `PARTUUID=`, intactos) con la partición `encoger` (número, nuevo final exclusivo) más corta y las `nuevas` en sus
+/// casillas. Comprueba que las casillas están libres, que nada se pisa ni se sale y que lo encogido solo encoge.
+/// Las entradas nuevas llevan CHS 0xFE 0xFF 0xFF (solo LBA, como cualquier disco de más de 8 GB).
+pub fn mbr_nuevo(t: &Tabla, s0: &[u8], encoger: Option<(u32, u64)>, nuevas: &[NuevaMbr]) -> Result<Vec<u8>, FalloEscribir> {
+    t.escribible_mbr().map_err(|_| FalloEscribir::NoEscribible)?;
+    if s0.len() < 512 || s0[510] != 0x55 || s0[511] != 0xAA {
+        return Err(FalloEscribir::NoEscribible);
+    }
+    let mut s = s0.to_vec();
+    let mut ocupadas: Vec<(u64, u64)> = Vec::new();
+    for p in &t.particiones {
+        let mut hasta = p.hasta;
+        if let Some((n, f)) = encoger {
+            if n == p.numero {
+                if f <= p.desde || f > p.hasta {
+                    return Err(FalloEscribir::NoCabe);
+                }
+                hasta = f;
+                let o = 446 + 16 * (n as usize - 1);
+                poner_u32(&mut s, o + 12, (f - p.desde) as u32);
+                s[o + 5..o + 8].copy_from_slice(&[0xFE, 0xFF, 0xFF]);
+            }
+        }
+        ocupadas.push((p.desde, hasta));
+    }
+    if let Some((n, _)) = encoger {
+        if !t.particiones.iter().any(|p| p.numero == n) {
+            return Err(FalloEscribir::NoCabe);
+        }
+    }
+    let fin = t.sectores.min(MBR_MAX);
+    for n in nuevas {
+        if !(1..=4).contains(&n.numero) || t.particiones.iter().any(|p| p.numero == n.numero) || nuevas.iter().filter(|m| m.numero == n.numero).count() > 1 {
+            return Err(FalloEscribir::SinEntrada);
+        }
+        if n.desde == 0 || n.desde >= n.hasta || n.hasta > fin || n.tipo == 0 {
+            return Err(FalloEscribir::NoCabe);
+        }
+        if ocupadas.iter().any(|&(a, b)| n.desde < b && a < n.hasta) {
+            return Err(FalloEscribir::NoCabe);
+        }
+        ocupadas.push((n.desde, n.hasta));
+        let o = 446 + 16 * (n.numero as usize - 1);
+        s[o..o + 16].fill(0);
+        s[o + 1..o + 4].copy_from_slice(&[0xFE, 0xFF, 0xFF]);
+        s[o + 4] = n.tipo;
+        s[o + 5..o + 8].copy_from_slice(&[0xFE, 0xFF, 0xFF]);
+        poner_u32(&mut s, o + 8, n.desde as u32);
+        poner_u32(&mut s, o + 12, (n.hasta - n.desde) as u32);
+    }
+    Ok(s)
+}
+
+/// Escribe el sector 0 (el MBR entero de una vez: un solo sector, que el disco escribe entero o no escribe) y vacía.
+pub fn escribir_mbr(d: &mut dyn Disco, s0: &[u8]) -> Result<(), FalloEscribir> {
+    if s0.len() != d.tam_sector() {
+        return Err(FalloEscribir::NoEscribible);
+    }
+    d.escribir(0, s0).map_err(|_| FalloEscribir::Escritura)?;
+    d.vaciar().map_err(|_| FalloEscribir::Escritura)
 }

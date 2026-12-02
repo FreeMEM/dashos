@@ -2,7 +2,9 @@
 //! una capa de qcow2 exportada con qemu-storage-daemon) y calcula el plan, con la misma biblioteca que DashOS.
 //!
 //!     instalar-pc ver <disco> [nombre]
-//!     instalar-pc plan <disco> <nombre> hueco|disco-entero|reinstalar|encoger:<n>
+//!     instalar-pc plan <disco> <nombre> hueco|disco-entero|reinstalar|encoger:<n> [pi5]
+//!
+//! Con `pi5`, el plan de la Raspberry Pi 5 (disco MBR, `autoboot.txt`; por omisión arranca Linux).
 //!
 //! Compilar: `rustc --edition 2024 -O usuario/src/instalador/pc.rs -o usuario/target/instalar-pc`. No escribe nada.
 
@@ -55,7 +57,7 @@ impl disco::Disco for Fichero {
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let uso = || -> ! {
-        eprintln!("uso: instalar-pc ver <disco> [nombre] | plan <disco> <nombre> hueco|disco-entero|reinstalar|encoger:<n>");
+        eprintln!("uso: instalar-pc ver <disco> [nombre] | plan <disco> <nombre> hueco|disco-entero|reinstalar|encoger:<n> [pi5]");
         std::process::exit(2)
     };
     if a.len() < 3 {
@@ -101,7 +103,12 @@ fn main() {
                 g[8] = (g[8] & 0x3F) | 0x80;
                 g
             };
-            match plan::calcular(&v, pedido, &mut guid) {
+            let op = match a.get(5).map(String::as_str) {
+                None => plan::Opciones::default(),
+                Some("pi5") => plan::Opciones { maquina: plan::Maquina::Pi5, ..Default::default() },
+                _ => uso(),
+            };
+            match plan::calcular_con(&v, pedido, op, &mut guid) {
                 Ok(p) => print!("{}", plan::texto(&p, &v)),
                 Err(m) => {
                     eprintln!("no hay plan: {}", m);

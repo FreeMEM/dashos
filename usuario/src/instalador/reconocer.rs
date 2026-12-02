@@ -25,16 +25,60 @@ pub struct Ntfs {
     pub etiqueta: String,
 }
 
+/// El estado de un ext2/3/4, leído de su superbloque (byte 1024 de la partición). Escrito con la especificación pública
+/// del formato ("ext4 Data Structures and Algorithms", kernel.org, "The Super Block").
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Ext {
+    /// 2, 3 o 4 (por sus funciones: 4 si tiene extents, 64bit o flex_bg; 3 si tiene diario).
+    pub version: u8,
+    /// `s_state` dice "desmontado limpio" y no "con errores".
+    pub limpio: bool,
+    pub etiqueta: String,
+    /// El tamaño de bloque en bytes (1024 << s_log_block_size).
+    pub bloque: u32,
+    /// Bloques del sistema de archivos (`s_blocks_count`, con la parte alta si tiene 64bit).
+    pub bloques: u64,
+    /// Bloques libres (`s_free_blocks_count`; Linux lo pone al día al desmontar).
+    pub libres: u64,
+    /// Inodos y libres.
+    pub inodos: u32,
+    pub inodos_libres: u32,
+    /// Tiene diario (`has_journal`).
+    pub diario: bool,
+    /// Hay que recuperarlo antes de tocarlo: el diario con cambios sin aplicar (`needs_recovery`: montado, o Linux se
+    /// cortó), huérfanos a medias (`s_state` 4, `orphan_present`).
+    pub recuperar: bool,
+    /// Errores apuntados (`s_state` 2, o `s_error_count` > 0).
+    pub errores: bool,
+    /// Lo que impide encogerlo desde fuera, en llano (una función que no se conoce o que no se deja tocar). `None`:
+    /// nada.
+    pub impide: Option<&'static str>,
+}
+
+impl Ext {
+    /// Los bytes en uso.
+    pub fn usados(&self) -> u64 {
+        self.bloques.saturating_sub(self.libres) * self.bloque as u64
+    }
+    /// Lo que mide el sistema de archivos, en bytes.
+    pub fn tamano(&self) -> u64 {
+        self.bloques * self.bloque as u64
+    }
+}
+
 /// Lo que hay en una partición.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Contenido {
     /// Todo ceros al principio.
     Vacia,
-    Fat { bits: u8, etiqueta: String },
+    /// `autoboot`: el `autoboot.txt` del cajón raíz (el del arranque de la Raspberry Pi). `None`: no se pudo leer el
+    /// cajón raíz; `Some(None)`: no hay; `Some(Some(bytes))`: lo que tiene (hasta 4 KB; uno más grande se da como
+    /// `b"(grande)"`, que no es de DashOS).
+    Fat { bits: u8, etiqueta: String, autoboot: Option<Option<Vec<u8>>> },
     ExFat,
     Ntfs(Ntfs),
     BitLocker,
-    Ext { version: u8, limpio: bool, etiqueta: String },
+    Ext(Ext),
     Btrfs,
     Swap,
     Luks,
@@ -56,9 +100,9 @@ impl Contenido {
             Contenido::ExFat => "exFAT",
             Contenido::Ntfs(_) => "NTFS",
             Contenido::BitLocker => "BitLocker (cifrada)",
-            Contenido::Ext { version: 4, .. } => "ext4",
-            Contenido::Ext { version: 3, .. } => "ext3",
-            Contenido::Ext { .. } => "ext2",
+            Contenido::Ext(e) if e.version == 4 => "ext4",
+            Contenido::Ext(e) if e.version == 3 => "ext3",
+            Contenido::Ext(_) => "ext2",
             Contenido::Btrfs => "btrfs",
             Contenido::Swap => "intercambio (swap)",
             Contenido::Luks => "LUKS (cifrada)",
@@ -110,11 +154,8 @@ pub fn reconocer(d: &mut dyn Disco, desde: u64, hasta: u64) -> Contenido {
             return Contenido::Lvm;
         }
     }
-    if c.len() >= 1024 + 136 && u16_en(&c, 1024 + 56) == 0xEF53 {
-        let s = &c[1024..];
-        let (compat, incompat) = (u32_en(s, 92), u32_en(s, 96));
-        let version = if incompat & (0x40 | 0x80 | 0x200) != 0 { 4 } else if compat & 0x4 != 0 { 3 } else { 2 };
-        return Contenido::Ext { version, limpio: u16_en(s, 58) & 1 == 1 && u16_en(s, 58) & 2 == 0, etiqueta: texto(&s[120..136]) };
+    if c.len() >= 2048 && u16_en(&c, 1024 + 56) == 0xEF53 {
+        return Contenido::Ext(ext(&c[1024..2048], largo));
     }
     if largo >= 0x10000 + 0x48 {
         if let Some(b) = leer_bytes(d, base + 0x10040, 8) {
@@ -125,19 +166,109 @@ pub fn reconocer(d: &mut dyn Disco, desde: u64, hasta: u64) -> Contenido {
     }
     if c[510] == 0x55 && c[511] == 0xAA && u16_en(&c, 11).is_power_of_two() && u16_en(&c, 11) >= 512 && c[13] != 0 && c[13].is_power_of_two() {
         if &c[82..87] == b"FAT32" {
-            return Contenido::Fat { bits: 32, etiqueta: texto(&c[71..82]) };
+            return Contenido::Fat { bits: 32, etiqueta: texto(&c[71..82]), autoboot: autoboot(d, desde, hasta) };
         }
         if &c[54..59] == b"FAT16" {
-            return Contenido::Fat { bits: 16, etiqueta: texto(&c[43..54]) };
+            return Contenido::Fat { bits: 16, etiqueta: texto(&c[43..54]), autoboot: autoboot(d, desde, hasta) };
         }
         if &c[54..59] == b"FAT12" {
-            return Contenido::Fat { bits: 12, etiqueta: texto(&c[43..54]) };
+            return Contenido::Fat { bits: 12, etiqueta: texto(&c[43..54]), autoboot: None };
         }
     }
     if c.iter().all(|&b| b == 0) {
         return Contenido::Vacia;
     }
     Contenido::Desconocido
+}
+
+/// El `autoboot.txt` del cajón raíz de una FAT16/32 (ver `Contenido::Fat`).
+fn autoboot(d: &mut dyn Disco, desde: u64, hasta: u64) -> Option<Option<Vec<u8>>> {
+    let f = super::fat::Fat::abrir(d, desde, hasta).ok()?;
+    let Some(e) = f.buscar(d, 0, "autoboot.txt")? else { return Some(None) };
+    if e.tamano > 4096 {
+        return Some(Some(Vec::from(&b"(grande)"[..])));
+    }
+    Some(Some(f.leer(d, &e)?))
+}
+
+/// Las funciones de ext2/3/4 (`s_feature_*`), de la especificación.
+mod ext_f {
+    pub const COMPAT_HAS_JOURNAL: u32 = 0x4;
+    pub const INCOMPAT_COMPRESSION: u32 = 0x1;
+    pub const INCOMPAT_RECOVER: u32 = 0x4;
+    pub const INCOMPAT_JOURNAL_DEV: u32 = 0x8;
+    pub const INCOMPAT_EXTENTS: u32 = 0x40;
+    pub const INCOMPAT_64BIT: u32 = 0x80;
+    pub const INCOMPAT_MMP: u32 = 0x100;
+    pub const INCOMPAT_FLEX_BG: u32 = 0x200;
+    pub const INCOMPAT_DIRDATA: u32 = 0x1000;
+    /// Todas las que da la especificación (filetype, meta_bg, ea_inode, csum_seed, largedir, inline_data, encrypt,
+    /// casefold y las de arriba).
+    pub const INCOMPAT_CONOCIDAS: u32 = 0x1 | 0x2 | 0x4 | 0x8 | 0x10 | 0x40 | 0x80 | 0x100 | 0x200 | 0x400 | 0x1000 | 0x2000 | 0x4000 | 0x8000 | 0x10000 | 0x20000;
+    pub const RO_HAS_SNAPSHOT: u32 = 0x80;
+    pub const RO_BIGALLOC: u32 = 0x200;
+    pub const RO_REPLICA: u32 = 0x800;
+    pub const RO_READONLY: u32 = 0x1000;
+    pub const RO_ORPHAN_PRESENT: u32 = 0x10000;
+    /// Las de la especificación (0x4000 no sale en ella).
+    pub const RO_CONOCIDAS: u32 = 0x1FFFF & !0x4000;
+}
+
+/// El superbloque de ext2/3/4 (1024 bytes) de una partición de `largo` bytes.
+fn ext(s: &[u8], largo: u64) -> Ext {
+    use ext_f::*;
+    let (compat, incompat, ro) = (u32_en(s, 0x5C), u32_en(s, 0x60), u32_en(s, 0x64));
+    let version = if incompat & (INCOMPAT_EXTENTS | INCOMPAT_64BIT | INCOMPAT_FLEX_BG) != 0 {
+        4
+    } else if compat & COMPAT_HAS_JOURNAL != 0 {
+        3
+    } else {
+        2
+    };
+    let estado = u16_en(s, 0x3A);
+    let log = u32_en(s, 0x18);
+    let bloque = if log <= 6 { 1024u32 << log } else { 0 };
+    let alto = |o: usize| if incompat & INCOMPAT_64BIT != 0 { (u32_en(s, o) as u64) << 32 } else { 0 };
+    let bloques = u32_en(s, 0x04) as u64 | alto(0x150);
+    let libres = u32_en(s, 0x0C) as u64 | alto(0x158);
+    let mut e = Ext {
+        version,
+        limpio: estado & 1 == 1 && estado & 2 == 0,
+        etiqueta: texto(&s[0x78..0x88]),
+        bloque,
+        bloques,
+        libres,
+        inodos: u32_en(s, 0x00),
+        inodos_libres: u32_en(s, 0x10),
+        diario: compat & COMPAT_HAS_JOURNAL != 0,
+        recuperar: incompat & INCOMPAT_RECOVER != 0 || estado & 4 != 0 || ro & RO_ORPHAN_PRESENT != 0,
+        errores: estado & 2 != 0 || u32_en(s, 0x194) != 0,
+        impide: None,
+    };
+    // Lo que no cuadra o no se conoce: no se encoge desde fuera (S32, decisión en `docs/bitacoras/pi5-instalador.md`).
+    let primer = u32_en(s, 0x14);
+    e.impide = if bloque == 0 || bloques == 0 || libres > bloques || e.inodos == 0 || e.inodos_libres > e.inodos || primer as u64 >= bloques || (bloque == 1024 && primer == 0) {
+        Some("un superbloque que no cuadra")
+    } else if bloques.checked_mul(bloque as u64).is_none_or(|t| t > largo) {
+        Some("un tamaño mayor que su partición")
+    } else if incompat & INCOMPAT_JOURNAL_DEV != 0 {
+        Some("es el diario de otro sistema de archivos")
+    } else if e.diario && u32_en(s, 0xE0) == 0 {
+        Some("un diario en otro disco")
+    } else if incompat & INCOMPAT_MMP != 0 {
+        Some("la protección de montaje múltiple (MMP)")
+    } else if incompat & (INCOMPAT_COMPRESSION | INCOMPAT_DIRDATA) != 0 || ro & (RO_HAS_SNAPSHOT | RO_REPLICA) != 0 {
+        Some("funciones que Linux no lleva de serie (compresión, dirdata, instantáneas o réplica)")
+    } else if ro & RO_BIGALLOC != 0 {
+        Some("bigalloc (no se sabe cuánto ocupa)")
+    } else if ro & RO_READONLY != 0 {
+        Some("la marca de solo lectura")
+    } else if incompat & !INCOMPAT_CONOCIDAS != 0 || ro & !RO_CONOCIDAS != 0 {
+        Some("funciones que no se conocen")
+    } else {
+        None
+    };
+    e
 }
 
 /// Un texto de largo fijo (ASCII, relleno de espacios o ceros).

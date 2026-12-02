@@ -89,6 +89,15 @@ fabricante y producto, y cuántos teclados y ratones de arranque encontró. Si a
 se paró. La tarjeta lleva `pciex4_reset=0` en `config.txt`: el firmware deja el RP1 configurado para DashOS (no cambia
 la EEPROM).
 
+## El SSD NVMe del HAT, solo leyendo
+
+**`dashos-nvme.img`** (en `config.txt`, `kernel=dashos-nvme.img`), con el SSD en el HAT y su cable plano puesto. DashOS
+levanta el conector PCIe externo, encuentra el NVMe, le pide su modelo y lee su tabla de particiones. **No escribe nada
+en el SSD.** Foto del panel a los 15 s: 13 líneas numeradas, cada una con BIEN o MAL (verde o magenta). La primera en
+MAL dice dónde se paró; si es la 5 (el enlace) y dice "Detect", mirar el LED del HAT y el cable. La tarjeta lleva
+`dtparam=pciex1` en `config.txt` (enciende ese conector en el árbol; no cambia la EEPROM). Detalle: `docs/bitacoras/pi5.md`,
+"El SSD NVMe del conector PCIe".
+
 ## Después, si hay tiempo: el escritorio
 
 En la misma tarjeta va también `dashos-escritorio.img`: el escritorio de DashOS en la pantalla del firmware, sin

@@ -62,6 +62,8 @@ pub struct Paginas {
     /// Las zonas reservadas del árbol (`/memreserve/`): el kernel no las reparte. Una pantalla del firmware en RAM (la
     /// de UEFI, U4) está en una de ellas.
     reservadas: [(u64, u64); MAX_RESERVADAS],
+    /// S32 en ARM: la zona del sistema en vivo (física, tamaño), apartada del reparto. Ver `vivo`.
+    vivo: (u64, u64),
 }
 
 const MAX_RESERVADAS: usize = 64;
@@ -82,6 +84,7 @@ static PAGINAS: CerrojoIrq<Paginas> = CerrojoIrq::new(Paginas {
     libres_bajo: 0,
     ram: [(0, 0); MAX_TRAMOS],
     reservadas: [(0, 0); MAX_RESERVADAS],
+    vivo: (0, 0),
 });
 
 /// El repartidor, con su cerrojo tomado hasta que se suelte la guarda. Un `paginas().x()` lo suelta al acabar la
@@ -107,6 +110,55 @@ pub fn paginas_fijas(n: usize, alineacion: usize) -> Option<u64> {
     unsafe { core::ptr::write_bytes(k as *mut u8, 0, n * PAGINA as usize) };
     limpiar_cache(k, n * PAGINA as usize);
     Some(base)
+}
+
+/// S32 en ARM: la zona del sistema en vivo (física, tamaño), si el firmware la dejó (`/chosen` del árbol).
+pub fn vivo() -> Option<(u64, u64)> {
+    let v = paginas().vivo;
+    (v.1 >= 4096).then_some(v)
+}
+
+/// S32, la Pi 5: dónde pide `config.txt` del pendrive en vivo que el firmware deje la zona (`initramfs vivo.img
+/// 0x10000000`): a 256 MB, lejos del kernel (en 0x80000, unos pocos MB con su BSS y sus pilas).
+#[cfg(feature = "pi5")]
+pub const VIVO_PI5: u64 = 0x1000_0000;
+
+/// La zona en vivo en `fisica`, si la hay entera: su tamaño. Ver `Paginas::iniciar`.
+#[cfg(feature = "pi5")]
+fn vivo_fijo(fisica: u64) -> Option<u64> {
+    let base = crate::mmu::virt(fisica as usize) as *const u8;
+    let u = |o: usize| unsafe { core::ptr::read_unaligned(base.add(o) as *const u64) };
+    let marca = unsafe { core::slice::from_raw_parts(base, 8) };
+    if marca != b"DashVivo" {
+        return None;
+    }
+    let (tam, crc) = (u(128), u(136));
+    if !(8192..=(1 << 30)).contains(&tam) || crc == 0 || crc > u32::MAX as u64 {
+        return None;
+    }
+    // CRC-32 (el de zlib), bit a bit: solo pasa una vez y en este caso.
+    let datos = unsafe { core::slice::from_raw_parts(base.add(4096), tam as usize - 4096) };
+    let mut c = !0u32;
+    for &b in datos {
+        c ^= b as u32;
+        for _ in 0..8 {
+            c = if c & 1 != 0 { (c >> 1) ^ 0xEDB8_8320 } else { c >> 1 };
+        }
+    }
+    (!c == crc as u32).then_some(tam)
+}
+
+/// Copia `destino.len()` bytes de la zona en vivo desde `desde`. Falso si se sale de ella. La zona está apartada del
+/// reparto (nadie más la escribe) y dentro del mapa lineal (`iniciar` lo comprueba).
+pub fn vivo_leer(desde: u64, destino: &mut [u8]) -> bool {
+    let Some((zona, tam)) = vivo() else { return false };
+    let Some(fin) = desde.checked_add(destino.len() as u64) else { return false };
+    if fin > tam {
+        return false;
+    }
+    let k = crate::mmu::virt((zona + desde) as usize);
+    unsafe { core::ptr::copy_nonoverlapping(k as *const u8, destino.as_mut_ptr(), destino.len()) };
+    true
 }
 
 /// Escribe en memoria física del kernel (de `paginas_fijas`) y la saca de la caché, para que la vea un aparato que no
@@ -215,6 +267,34 @@ impl Paginas {
                 self.reservadas[i] = (dir, tam);
             }
             i += 1;
+        }
+        // S32: el sistema en vivo que dejó en memoria el firmware de la Pi 5 (`initramfs` de config.txt), o el cargador
+        // UEFI de ARM: `linux,initrd-start` y `linux,initrd-end` de `/chosen` (de 32 o de 64 bits, devicetree 0.4,
+        // 3.6). Fuera del reparto hasta que `inicio` lo copie.
+        // El cargador UEFI de ARM las pone en su propio nodo, `dashos-vivo`.
+        for c in ["chosen", "dashos-vivo"].iter().filter_map(|n| d.por_nombre(n)) {
+            let leer = |nombre: &str| match d.propiedad(&c, nombre) {
+                Some((datos, 4)) => Some(d.celda(datos, 0) as u64),
+                Some((datos, 8)) => Some((d.celda(datos, 0) as u64) << 32 | d.celda(datos, 1) as u64),
+                _ => None,
+            };
+            if let (Some(a), Some(b)) = (leer("linux,initrd-start"), leer("linux,initrd-end")) {
+                if b > a && (b as usize) / PAGINA as usize <= MAPA_LINEAL && self.vivo.1 == 0 {
+                    self.marcar_tramo(a, b - a, true);
+                    self.vivo = (a, b - a);
+                }
+            }
+        }
+        // La Pi 5, si el firmware no lo dijo en `/chosen` (no está documentado que lo haga para un kernel que no es Linux):
+        // la zona en la dirección fija de `initramfs` en config.txt (`tools/pendrive_pi5.py`), si tiene su cabecera, su
+        // tamaño (byte 128) y su CRC-32 (byte 136, de lo que va tras la cabecera) cuadran. Así no vale una zona vieja que
+        // quedara en la RAM de un arranque anterior.
+        #[cfg(feature = "pi5")]
+        if self.vivo.1 == 0 {
+            if let Some(tam) = vivo_fijo(VIVO_PI5) {
+                self.marcar_tramo(VIVO_PI5, tam, true);
+                self.vivo = (VIVO_PI5, tam);
+            }
         }
         d.cada_nodo(|n| {
             if d.propiedad(n, "no-map").is_some() {

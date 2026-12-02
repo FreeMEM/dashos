@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """La tarjeta (o el SSD) para el primer arranque de DashOS en una Raspberry Pi 5 (docs/PI5_PRIMER_ARRANQUE.md).
 
-    tools/preparar_pi5.py IMAGEN_DEL_KERNEL SALIDA.img [ESCRITORIO [USB]]   (lo llama `make -C kernel tarjeta-pi5`)
+    tools/preparar_pi5.py IMAGEN_DEL_KERNEL SALIDA.img [ESCRITORIO [USB [DIAG_LE [NVME]]]]   (lo llama `make -C kernel tarjeta-pi5`)
 
 Hace SALIDA.img, una imagen de disco para grabar tal cual (dd, Raspberry Pi Imager con "Use custom", balenaEtcher): una
 tabla MBR con una partición FAT32 de arranque de 64 MB y en ella:
@@ -13,6 +13,10 @@ tabla MBR con una partición FAT32 de arranque de 64 MB y en ella:
   Para probarlo, en config.txt se cambia la línea `kernel=`; con teclado y ratón USB, si el USB va;
 - dashos-usb.img, si se da: DashOS con el diagnóstico del USB (el PCIe del RP1, el RP1, sus dos xHCI, los aparatos y
   las teclas) en pantalla (`make -C kernel pi5-usb`). También se elige con la línea `kernel=`;
+- dashos-diag-le.img, si se da: el mismo diagnóstico, con la caja Amiga en little-endian (`make -C kernel pi5-le`, U7).
+  Las dos cajas escriben la línea "medida U7": la foto de las dos dice lo que cuesta girar los bytes en esta CPU;
+- dashos-nvme.img, si se da: el diagnóstico del SSD NVMe del conector PCIe externo, en solo lectura (`make -C kernel
+  pi5-nvme`): 13 pasos en pantalla, del árbol a la tabla de particiones. También se elige con la línea `kernel=`;
 - los árboles de dispositivos oficiales de la Pi 5 (bcm2712-rpi-5-b.dtb y, para las placas con el chip D0,
   bcm2712d0-rpi-5-b.dtb), bajados de github.com/raspberrypi/firmware (rama stable). No van en git: se bajan aquí, a
   ~/.cache/dashos-pi5/firmware-stable. El firmware de la Pi 5 está en su EEPROM: en la tarjeta no hace falta start*.elf;
@@ -40,6 +44,10 @@ CONFIG = """\
 # kernel=dashos-usb.img
 # y para el escritorio, por
 # kernel=dashos-escritorio.img
+# y para la caja Amiga en little-endian (U7: comparar su línea "medida U7" con la de kernel_2712.img), por
+# kernel=dashos-diag-le.img
+# y para el SSD NVMe del conector PCIe (solo lo lee: 13 pasos en pantalla), por
+# kernel=dashos-nvme.img
 kernel=kernel_2712.img
 arm_64bit=1
 # DashOS está enlazado para 0x80000 (si el firmware lo deja en otro sitio, DashOS se copia allí él solo).
@@ -57,6 +65,10 @@ hdmi_force_hotplug=1
 # Que el firmware no reinicie el PCIe del RP1 (el chip del USB) al saltar a DashOS: DashOS usa el enlace y las ventanas
 # que dejó el firmware (documentado en config.txt de Raspberry Pi, "pciex4_reset"). No persiste: solo vale esta vez.
 pciex4_reset=0
+# El conector PCIe externo (donde va el SSD NVMe del HAT): que el árbol lo diga encendido arranque de donde arranque.
+# Sin esto, su nodo dice "disabled" salvo que el firmware detecte un HAT+ o arranque del NVMe
+# (docs/spec/hw/pcie-bcm2712.md §2.4). Solo lo usa dashos-nvme.img, que lee el SSD sin escribir en él.
+dtparam=pciex1
 [all]
 """
 
@@ -71,6 +83,13 @@ Para el diagnostico del USB (teclado y raton): en config.txt, kernel=dashos-usb.
 kernel=kernel_2712.img. Con un teclado y un raton USB enchufados. Foto de la pantalla; luego pulsar teclas y otra foto.
 
 Para probar el escritorio: en config.txt, kernel=dashos-escritorio.img.
+
+Para medir la caja Amiga en little-endian: en config.txt, kernel=dashos-diag-le.img. Foto de la pantalla, y comparar
+su linea "medida U7" con la de kernel_2712.img.
+
+Para el SSD NVMe del conector PCIe (el del HAT): en config.txt, kernel=dashos-nvme.img. Solo lo lee: no escribe nada en
+el. Foto de la pantalla: 13 lineas numeradas, cada una con BIEN o MAL; la primera en MAL dice donde se paro. Si el
+enlace no sube, mirar tambien el LED del HAT.
 
 Nada de esto cambia la EEPROM de la Pi. Para volver a lo de antes, quitar la tarjeta.
 Los .dtb son los oficiales de Raspberry Pi (github.com/raspberrypi/firmware).
@@ -90,11 +109,17 @@ def bajar(nombre):
 
 
 def main():
-    if len(sys.argv) not in (3, 4, 5):
+    if len(sys.argv) not in (3, 4, 5, 6, 7):
         sys.exit(__doc__)
     kernel, salida = sys.argv[1], os.path.expanduser(sys.argv[2])
     escritorio = sys.argv[3] if len(sys.argv) >= 4 else None
-    usb = sys.argv[4] if len(sys.argv) == 5 else None
+    usb = sys.argv[4] if len(sys.argv) >= 5 else None
+    diag_le = sys.argv[5] if len(sys.argv) >= 6 else None
+    nvme = sys.argv[6] if len(sys.argv) == 7 else None
+    if nvme and not os.path.exists(nvme):
+        sys.exit(f"falta {nvme}: make -C kernel pi5-nvme")
+    if diag_le and not os.path.exists(diag_le):
+        sys.exit(f"falta {diag_le}: make -C kernel pi5-le")
     if escritorio and not os.path.exists(escritorio):
         sys.exit(f"falta {escritorio}: make -C kernel pi5-escritorio")
     if usb and not os.path.exists(usb):
@@ -121,6 +146,12 @@ def main():
         if usb:
             shutil.copyfile(usb, os.path.join(tmp, "dashos-usb.img"))
             ficheros.append(os.path.join(tmp, "dashos-usb.img"))
+        if diag_le:
+            shutil.copyfile(diag_le, os.path.join(tmp, "dashos-diag-le.img"))
+            ficheros.append(os.path.join(tmp, "dashos-diag-le.img"))
+        if nvme:
+            shutil.copyfile(nvme, os.path.join(tmp, "dashos-nvme.img"))
+            ficheros.append(os.path.join(tmp, "dashos-nvme.img"))
         subprocess.run(["mcopy", "-i", fat] + ficheros + ["::"], check=True)
         # El disco: 1 MB para la tabla y la FAT detrás, de tipo 0x0c (FAT32 con LBA) y marcada de arranque.
         parcial = salida + ".parte"

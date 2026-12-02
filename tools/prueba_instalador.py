@@ -11,11 +11,14 @@ después, lo que tiene que pasar:
   capa). Se instala en el hueco: las particiones de Windows, byte a byte iguales, y de la ESP, sus ficheros iguales y solo
   `EFI/DashOS` nuevo. DashOS arranca (NVRAM y menú) y Windows también, hasta su pantalla de entrada (con captura).
 - debian: igual con Debian (hueco hecho en `deb-hueco-base`), hasta su `login:`.
+- encoger-sintetico: un NTFS hecho con mkntfs (sin el banco de AmiCachy), encogido con ntfsresize en el dominio.
+- linux-sintetico: lo mismo con Linux: GPT, ESP y una ext4 hecha con mkfs.ext4, encogida con e2fsck y resize2fs en el
+  mismo dominio (dashos.ext4=).
 - hostiles: el pendrive como destino (no se ofrece); la GPT con su copia del final rota (no se escribe); sin hueco
   suficiente; NTFS sucio, hibernado o BitLocker (se dice y no se toca); un corte de luz a media instalación (Windows
   intacto, y se repite y acaba).
 
-Uso: prueba_instalador.py [escenario...] (por omisión, todos). El resumen, en BANCO/prueba.txt. Las capturas, en
+Uso: prueba_instalador.py [escenario...] (por omisión, todos; `make -C kernel prueba-instalar-x86 ESCENARIOS="..."`). El resumen, en BANCO/prueba.txt. Las capturas, en
 CAPTURAS. Se lanzan de uno en uno (Windows pide 4 GB).
 """
 import importlib.util
@@ -37,7 +40,7 @@ INSTALAR_PC = os.path.join(RAIZ, "usuario", "target", "instalar-pc")
 CARGADOR = os.path.join(banco.BANCO, "cargador-del-pendrive.efi")
 SISTEMA = os.path.join(RAIZ, "kernel", "target", "nvme-x86.img")
 PENDRIVE = os.path.join(RAIZ, "kernel", "target", "pendrive-x86.img")
-# El dominio Linux de x86 con ntfsresize (`tools/dominio_x86.py preparar`), para encoger.
+# El dominio Linux de x86 con ntfsresize, e2fsck y resize2fs (`tools/dominio_x86.py preparar`), para encoger.
 DOMINIO_X86 = os.path.expanduser(os.environ.get("DASHOS_DOMINIO_X86", "~/recuperar/geosian-7d/dominio-x86"))
 DOMINIO_FICHEROS = [os.path.join(DOMINIO_X86, f) for f in ("bzImage", "initramfs.cpio")]
 COMO_PREPARAR = f"python3 tools/dominio_x86.py preparar (o DASHOS_DOMINIO_X86=<carpeta> con bzImage e initramfs.cpio)"
@@ -383,7 +386,135 @@ def escenario_encoger_sintetico():
     apuntar(ok, "sintético: DashOS arranca desde su entrada de la NVRAM")
 
 
-ESCENARIOS = {"encoger-sintetico": escenario_encoger_sintetico, "encoger": escenario_encoger, "vacio": escenario_vacio, "windows": escenario_windows, "debian": escenario_debian, "hostiles": escenario_hostiles}
+LINUX_FS = "0FC63DAF-8483-4772-8E79-3D69D8477DE4"
+
+
+def disco_linux(nombre):
+    """Un disco "con Linux" sin el banco de AmiCachy: GPT, una ESP (FAT32, con un `EFI/Boot/bootx64.efi` de mentira) y
+    una ext4 de 24 GB hecha con `mkfs.ext4 -d` (sin montar), con un fichero de 64 MB al azar dentro y la hora del
+    último montaje después de la de su comprobación (como una que se ha usado: resize2fs lo mira). Como qcow2 en BANCO.
+    Devuelve (desde, hasta) de la ext4 en sectores, la huella del fichero y los ficheros de la ESP."""
+    import hashlib
+    import shutil
+    import uuid
+    sys.path.insert(0, AQUI)
+    from pendrive_x86 import gpt
+    mib = 2048
+    total = 26 * 1024 * mib
+    esp = (mib, 101 * mib)
+    ext = (101 * mib, total - mib)
+    crudo = banco.mio(os.path.join(B, f"{nombre}.raw"))
+    with open(crudo, "wb") as f:
+        f.truncate(total * 512)
+    principio, final = gpt(total, [(uuid.UUID("C12A7328-F81F-11D2-BA4B-00A0C93EC93B"), uuid.uuid4(), *esp, "EFI system partition"),
+                                   (uuid.UUID(LINUX_FS), uuid.uuid4(), *ext, "Linux filesystem")], uuid.uuid4())
+    with open(crudo, "r+b") as f:
+        f.write(principio)
+        f.seek(total * 512 - len(final))
+        f.write(final)
+    d = f"{crudo}@@{esp[0] * 512}"
+    subprocess.run(["mformat", "-i", d, "-F", "-T", str(esp[1] - esp[0]), "-v", "SYSTEM", "::"], check=True)
+    cargador = banco.mio(os.path.join(B, f"{nombre}.bootx64"))
+    open(cargador, "wb").write(b"no es un cargador de verdad" * 100)
+    for c in ("::EFI", "::EFI/Boot"):
+        subprocess.run(["mmd", "-i", d, c], check=True)
+    subprocess.run(["mcopy", "-i", d, cargador, "::EFI/Boot/bootx64.efi"], check=True)
+    os.unlink(cargador)
+    # La ext4: en su propio fichero (debugfs no sabe de desplazamientos), y luego dentro del disco.
+    raiz = banco.mio(os.path.join(B, f"{nombre}.raiz"))
+    if os.path.exists(raiz):
+        shutil.rmtree(raiz)
+    os.makedirs(os.path.join(raiz, "etc"))
+    os.makedirs(os.path.join(raiz, "datos"))
+    open(os.path.join(raiz, "etc", "hostname"), "w").write("debian\n")
+    azar = os.urandom(64 << 20)
+    open(os.path.join(raiz, "datos", "azar.bin"), "wb").write(azar)
+    parte = banco.mio(os.path.join(B, f"{nombre}.ext4"))
+    with open(parte, "wb") as f:
+        f.truncate((ext[1] - ext[0]) * 512)
+    subprocess.run(["mkfs.ext4", "-q", "-F", "-L", "debian", "-d", raiz, parte], check=True)
+    shutil.rmtree(raiz)
+    time.sleep(1.1)
+    for orden in ("ssv mtime now", "ssv mnt_count 7"):
+        subprocess.run(["debugfs", "-w", "-R", orden, parte], check=True, capture_output=True)
+    with open(crudo, "r+b") as f, open(parte, "rb") as n:
+        f.seek(ext[0] * 512)
+        while True:
+            b = n.read(16 << 20)
+            if not b:
+                break
+            if b.count(0) == len(b):
+                f.seek(len(b), 1)
+            else:
+                f.write(b)
+    os.unlink(parte)
+    esp_antes = banco.ficheros_fat(crudo, esp[0])
+    base = banco.mio(os.path.join(B, f"{nombre}.qcow2"))
+    if os.path.exists(base):
+        os.unlink(base)
+    subprocess.run([banco.QEMU_IMG, "convert", "-q", "-f", "raw", "-O", "qcow2", crudo, base], check=True)
+    os.unlink(crudo)
+    return ext, hashlib.sha256(azar).hexdigest(), esp, esp_antes
+
+
+def ext4_en_el_pc(capa, desde, hasta, huella):
+    """La ext4 [desde, hasta) de la capa, en el PC (solo leer): `e2fsck -f -n`, `dumpe2fs -h` y el fichero con
+    `debugfs`. Devuelve (limpia, bytes del sistema de archivos, fichero igual, texto)."""
+    import hashlib
+    f = os.path.join(B, f"{capa}.ext4")
+    p = banco.exportar_particion(capa, desde, hasta, f)
+    try:
+        env = dict(os.environ, LANG="C")
+        r = subprocess.run(["e2fsck", "-f", "-n", f], capture_output=True, text=True, env=env)
+        cab = subprocess.run(["dumpe2fs", "-h", f], capture_output=True, text=True, env=env).stdout
+        campos = dict(l.split(":", 1) for l in cab.splitlines() if ":" in l)
+        bloques, bloque = int(campos["Block count"]), int(campos["Block size"])
+        datos = subprocess.run(["debugfs", "-R", "cat /datos/azar.bin", f], capture_output=True).stdout
+        texto = (f"e2fsck -f -n: {r.returncode}; {bloques} bloques de {bloque}; estado {campos.get('Filesystem state', '?').strip()}"
+                 + ("" if r.returncode == 0 else "\n" + r.stdout + r.stderr))
+        return r.returncode == 0, bloques * bloque, hashlib.sha256(datos).hexdigest() == huella, texto
+    finally:
+        banco.soltar(f, p)
+
+
+def escenario_linux_sintetico():
+    """Encoger una ext4 hecha con mkfs.ext4 (sin el banco de AmiCachy): el instalador en DashOS (pendrive en vivo, x86,
+    KVM) la encoge con e2fsck y resize2fs en el dominio Linux de x86 (dashos.ext4=) e instala en el hueco; en el PC, la
+    ext4 limpia, dentro de su partición y con su fichero, la ESP con EFI/DashOS y la partición de DashOS."""
+    ext, huella, esp, esp_antes = disco_linux("linux-base")
+    banco.capa("linux-1", "linux-base")
+    c, plan, err = instalar_pc("linux-1", "plan", "nvme0", "encoger:2")
+    apuntar(c == 0, f"linux: plan de encoger la ext4 ({err.strip() or 'hecho en el PC'})")
+    if c != 0:
+        return
+    nuevo = int(re.findall(r"^encoger 2 (\d+)$", plan, re.M)[0])
+    motivo, t = en_vivo("linux-1", "linux-instala", pendrive("linux-1", plan), segundos=900)
+    apuntar(instalado(t) and "dominio: fin encoger 0" in t, f"linux: encogida por resize2fs en el dominio e instalado en el hueco ({motivo})")
+    tiempos = re.findall(r"dominio: (\w+) acabó con \d+ en (\d+) ms", t)
+    apuntar(bool(tiempos), f"linux: tiempos del dominio {tiempos}")
+    limpia, tam_fs, igual, texto = ext4_en_el_pc("linux-1", ext[0], nuevo, huella)
+    apuntar(limpia, f"linux: la ext4 encogida, limpia en el PC ({texto})")
+    apuntar(tam_fs <= (nuevo - ext[0]) * 512 and tam_fs < (ext[1] - ext[0]) * 512, f"linux: la ext4 ({tam_fs} bytes) cabe en su partición encogida ({(nuevo - ext[0]) * 512} bytes; antes {(ext[1] - ext[0]) * 512})")
+    apuntar(igual, "linux: el fichero de 64 MB, igual tras encogerla")
+    f = os.path.join(B, "linux-1.raw")
+    pr = banco.exportar("linux-1", f)
+    try:
+        ps = banco.particiones(f)
+        esp_despues = banco.ficheros_fat(f, esp[0])
+    finally:
+        banco.soltar(f, pr)
+    por = {n: (a, b) for n, a, b in ps}
+    apuntar(por.get(1) == esp and por.get(2) == (ext[0], nuevo) and len(ps) == 3, f"linux: la ESP igual, la ext4 desde el mismo sitio hasta {nuevo}, y una más (DashOS): {ps}")
+    cambiados = [c for c, h in esp_antes.items() if esp_despues.get(c) != h]
+    nuevos = sorted(c for c in esp_despues if c not in esp_antes)
+    apuntar(not cambiados and nuevos and all(c.upper().startswith("EFI/DASHOS/") for c in nuevos), f"linux: la ESP con sus ficheros de antes iguales y EFI/DashOS nuevo ({nuevos}; cambiados: {cambiados})")
+    _, ver, _ = instalar_pc("linux-1", "ver", "nvme0")
+    apuntar("copias Iguales" in ver and "DashFS" in ver and "ext4" in ver, "linux: la GPT con la ext4 encogida y la de DashOS (DashFS), sus dos copias iguales")
+    ok, _ = dashos_arranca("linux-1", "linux-dashos")
+    apuntar(ok, "linux: DashOS arranca desde su entrada de la NVRAM")
+
+
+ESCENARIOS = {"linux-sintetico": escenario_linux_sintetico, "encoger-sintetico": escenario_encoger_sintetico, "encoger": escenario_encoger, "vacio": escenario_vacio, "windows": escenario_windows, "debian": escenario_debian, "hostiles": escenario_hostiles}
 
 
 def main():
@@ -398,9 +529,9 @@ def main():
     if malos:
         sys.exit(f"escenarios que no hay: {malos}; los que hay: {list(ESCENARIOS)}")
     if not hay_dominio():
-        encoger = [n for n in pedidos if n.startswith("encoger")]
+        encoger = [n for n in pedidos if n.startswith("encoger") or n == "linux-sintetico"]
         if encoger:
-            sys.exit(f"NO: {encoger} necesitan el dominio Linux de x86 con ntfsresize, y no está en {DOMINIO_X86}. Prepáralo: {COMO_PREPARAR}")
+            sys.exit(f"NO: {encoger} necesitan el dominio Linux de x86, y no está en {DOMINIO_X86}. Prepáralo: {COMO_PREPARAR}")
         print(f"AVISO: sin el dominio Linux de x86 en {DOMINIO_X86}: los pendrives van sin él (encoger Windows no se podría). Para tenerlo: {COMO_PREPARAR}")
     for n in pedidos:
         ESCENARIOS[n]()

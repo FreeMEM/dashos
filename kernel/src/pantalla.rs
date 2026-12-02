@@ -37,9 +37,9 @@ pub const L_BIG_ENDIAN: usize = 4;
 pub const L_MEMORIA: usize = 5;
 pub const L_SISTEMA: usize = 6;
 pub const L_CAJA: usize = 7;
-#[cfg(not(feature = "usb"))]
+#[cfg(not(any(feature = "usb", feature = "nvme")))]
 const PRIMERA_FIJADA: usize = 8;
-#[cfg(not(feature = "usb"))]
+#[cfg(not(any(feature = "usb", feature = "nvme")))]
 const LINEAS_PANEL: usize = 14;
 /// Con `usb` (la Pi 5): en lugar de la caja Amiga, cinco líneas del PCIe, el RP1 y sus dos xHCI (`rp1.rs`, desde
 /// `L_USB`), la última tecla o movimiento del ratón (`L_TECLA`) y, debajo, lo que importa de `xhci0` y `xhci1`.
@@ -47,10 +47,26 @@ const LINEAS_PANEL: usize = 14;
 pub const L_USB: usize = 7;
 #[cfg(feature = "usb")]
 pub const L_TECLA: usize = 12;
-#[cfg(feature = "usb")]
+#[cfg(all(feature = "usb", not(feature = "nvme")))]
 const PRIMERA_FIJADA: usize = 13;
-#[cfg(feature = "usb")]
+#[cfg(all(feature = "usb", not(feature = "nvme")))]
 const LINEAS_PANEL: usize = 21;
+/// Con `nvme` (la Pi 5): trece líneas, una por paso del diagnóstico del conector PCIe externo y del NVMe
+/// (`docs/spec/hw/pcie-bcm2712.md` §9.2). Las nueve primeras las pinta el kernel (`pcie1.rs`); las cuatro últimas, el
+/// servicio `nvme` ("[nvme] paso N" en el registro, `fijar_si_importa`). Sin `usb`, en lugar de la caja Amiga; con
+/// `usb`, tras la línea del teclado.
+#[cfg(all(feature = "nvme", not(feature = "usb")))]
+pub const L_NVME: usize = 7;
+#[cfg(all(feature = "nvme", not(feature = "usb")))]
+const PRIMERA_FIJADA: usize = 20;
+#[cfg(all(feature = "nvme", not(feature = "usb")))]
+const LINEAS_PANEL: usize = 26;
+#[cfg(all(feature = "nvme", feature = "usb"))]
+pub const L_NVME: usize = 13;
+#[cfg(all(feature = "nvme", feature = "usb"))]
+const PRIMERA_FIJADA: usize = 26;
+#[cfg(all(feature = "nvme", feature = "usb"))]
+const LINEAS_PANEL: usize = 32;
 const LARGO: usize = 160;
 
 #[derive(Clone, Copy)]
@@ -223,6 +239,30 @@ impl Estado {
             self.pintar_panel(L_TECLA);
             return;
         }
+        // Con `nvme`: cada paso del servicio, en su línea ("[nvme] paso N ...", N de 10 a 13).
+        #[cfg(feature = "nvme")]
+        if let Some(i) = (0..l.n).find(|&i| l.b[i..l.n].starts_with(b"[nvme] paso ")) {
+            let ini = i + 12;
+            let mut n = 0usize;
+            let mut k = ini;
+            while k < l.n && l.b[k].is_ascii_digit() && n < 100 {
+                n = n * 10 + (l.b[k] - b'0') as usize;
+                k += 1;
+            }
+            if (1..=13).contains(&n) {
+                let mut f = Linea::VACIA;
+                for &b in &l.b[ini..l.n] {
+                    if f.n < LARGO {
+                        f.b[f.n] = b;
+                        f.n += 1;
+                    }
+                }
+                f.color = color_de(&f.b[..f.n]);
+                self.panel[L_NVME + n - 1] = f;
+                self.pintar_panel(L_NVME + n - 1);
+                return;
+            }
+        }
         #[cfg(feature = "usb")]
         let xhci = tiene("[xhci")
             && ["DMA bien", "MAL", "aparato", "no se activa", "HID de arranque", "no hay", "sin registros"].iter().any(|p| tiene(p));
@@ -232,7 +272,7 @@ impl Estado {
             && ["el 68k dio", "saludo.exe: ", "saludo.exe acab", "hunk: hola", "hunk: 168", "no arrancan", "sin memoria para"]
                 .iter()
                 .any(|p| tiene(p));
-        if caja || tiene("caja-amiga acab") || tiene("inicio: caja-amiga no se lanza") || tiene("PÁNICO") || (cfg!(feature = "usb") && tiene("inicio: xhci")) {
+        if caja || tiene("caja-amiga acab") || tiene("inicio: caja-amiga no se lanza") || tiene("PÁNICO") || (cfg!(feature = "usb") && tiene("inicio: xhci")) || (cfg!(feature = "nvme") && tiene("inicio: nvme")) {
             // Sin la marca "| ", los espacios del principio ni "[caja-amiga] ".
             let mut ini = 0;
             while ini < l.n && (l.b[ini] == b'|' || l.b[ini] == b' ') {
