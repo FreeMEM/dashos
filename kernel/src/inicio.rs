@@ -803,7 +803,7 @@ pub fn lanzar() -> bool {
     // A3 (`docs/CAJA_LINUX_X86_LOOP.md`): la marca de la caja Amiga de usar ("caja-uso"): `inicio` no la espera.
     #[cfg(all(feature = "uso", not(feature = "demo")))]
     if let Some(m) = memoria::Memoria::nueva(memoria::PAGINA as usize, &crate::cupo::Cupo::raiz()) {
-        apuntar(&mut llaves, "caja-uso", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER));
+        apuntar(&mut llaves, "caja-uso", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER | crate::objetos::TRANSFERIR));
     }
     // La caja Linux (H9) con un kernel de Linux de verdad: su Image, en un objeto de memoria solo de lectura.
     #[cfg(feature = "linux")]

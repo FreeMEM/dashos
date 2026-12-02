@@ -14,7 +14,7 @@ use caja_exec::Memoria;
 use dashos::protocolo::sesiones as s;
 
 use crate::Caja;
-use crate::preguntador::LLAVE_SESIONES;
+use crate::preguntador::llave_sesiones;
 
 /// El nombre de la tarea del servidor (`caja.c`) y su variable.
 const SERVIDOR: &[u8] = b"servidor-amiga";
@@ -49,7 +49,7 @@ pub extern "C" fn caja_lanzar_escuchar() {
     }
     let (lectura, escritura) = dashos::canal_crear();
     let (resp, vuelta) = dashos::canal_crear();
-    if dashos::canal_escribir(LLAVE_SESIONES, &s::ESCUCHAR_LANZAR.to_le_bytes(), &[vuelta, escritura]) != 0 {
+    if dashos::canal_escribir(llave_sesiones(), &s::ESCUCHAR_LANZAR.to_le_bytes(), &[vuelta, escritura]) != 0 {
         for k in [lectura, escritura, resp, vuelta] {
             dashos::cerrar(k);
         }

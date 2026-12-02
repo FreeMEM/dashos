@@ -1070,17 +1070,29 @@ x86-uso-imagen: usuario-x86-uso FORCE
 	$(OBJCOPY_X86) --strip-debug $(ELF_X86) $(NUCLEO_X86_USO)
 $(DISCO_X86): catalogos usuario-x86-uso FORCE
 	cd ../archivos/dashfs && cargo build --release --bin dashfs-ar --bin dashfs-volume
+	cd ../archivos/herramientas && cargo build --release
 	DASHOS_ARQ=x86_64 python3 ../tools/disco_archivos.py $@ $(DASHFS_AR)
+# Lo pidió el usuario (2026-12-02): la imagen de usar de x86 como la de ARM, con el fondo de serie (el atardecer, como en
+# las pruebas de ARM) y HippoPlayer y ProTracker fijados en el dock de fábrica. Así que lleva el AmigaOS del usuario si está (AMIGAOS_X86, de su equipo: se copia al disco de la
+# imagen y nunca va a git; DASHOS_AMIGAOS manda si se da) y fija sus dos programas. Solo en estas dos imágenes de usar:
+# el pendrive (`pendrive-x86`) no lo lleva.
+AMIGAOS_X86 ?= $(HOME)/.cache/dash-emu/sys32mui-apps
+AMIGA_DOCK_X86 := amiga:AmigaOS:Apps/hippoplayer/HippoPlayer/HiP, amiga:AmigaOS:Apps/ProTracker41/ProTracker41
+AMIGAOS_USO_X86 := $(or $(DASHOS_AMIGAOS),$(wildcard $(AMIGAOS_X86)))
+DOCK_X86 ?= $(if $(AMIGAOS_USO_X86),$(AMIGA_DOCK_X86))
+x86-uso: export DASHOS_AMIGAOS = $(AMIGAOS_USO_X86)
+x86-uso: export DASHOS_PREFS = fondo=atardecer.png$(if $(DOCK_X86),;dock=$(DOCK_X86))
 x86-uso: x86-uso-imagen $(DISCO_X86)
 	ACCEL=$(ACCEL_USO) ../tools/qemu_x86_a_mano.sh
 
 # L6 (docs/CAJA_LINUX_X86_LOOP.md): la imagen de usar de x86 con la caja Linux: Arch de x86-64 con Firefox (el kernel y
 # el disco, fuera de git: `DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 tools/caja_linux_invitado.py preparar-arch`), 512 MB
 # para el invitado, Firefox fijado en el dock de fábrica y la RAM de QEMU en 4 GB (MEMORIA cambia eso). El disco: el de serie con la partición de la caja detrás (`target/disco-x86-linux.img`).
-# DOCK_X86_LINUX: los fijados de fábrica.
-DOCK_X86_LINUX ?= linux:firefox, linux:foot
+# DOCK_X86_LINUX: los fijados de fábrica (con el AmigaOS del usuario, HippoPlayer y ProTracker delante).
+DOCK_X86_LINUX ?= $(if $(AMIGAOS_USO_X86),$(AMIGA_DOCK_X86)$(coma) )linux:firefox, linux:foot
+x86-uso-linux: export DASHOS_AMIGAOS = $(AMIGAOS_USO_X86)
 x86-uso-linux: export DASHOS_CAJA_LINUX_MB = 512
-x86-uso-linux: export DASHOS_PREFS = dock=$(DOCK_X86_LINUX)
+x86-uso-linux: export DASHOS_PREFS = fondo=atardecer.png;dock=$(DOCK_X86_LINUX)
 x86-uso-linux: export DASHOS_ICONOS_LINUX = $(dir $(LINUX_X86))iconos
 x86-uso-linux: FORCE
 	@test -f "$(LINUX_X86)" || { echo "Falta el kernel de la caja (LINUX_X86=$(LINUX_X86)): DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 tools/caja_linux_invitado.py preparar-arch"; exit 1; }
