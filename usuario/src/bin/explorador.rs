@@ -353,6 +353,31 @@ fn lanzar(c: &mut Cliente, nombre: &str) -> (i32, u64) {
     }
 }
 
+/// A2: la ruta de dos, en la caja Amiga, de un fichero de `SYS:Amiga/` que puede ser un programa (sin extensión, o
+/// `.exe`): lo del AmigaOS del usuario como `AmigaOS:...` (como lo lanza la caja y lo fija el dock); lo demás, `SYS:...`.
+fn ruta_amiga(donde: &Lugar, e: &Entrada) -> Option<String> {
+    if e.cajon || donde.raiz != RAIZ_SISTEMA || donde.nombres.first().map(String::as_str) != Some("Amiga") {
+        return None;
+    }
+    if e.extension().is_some_and(|x| x != "exe") {
+        return None;
+    }
+    let mut n: Vec<&str> = donde.nombres.iter().map(String::as_str).collect();
+    n.push(&e.nombre);
+    let ruta = if n.get(1) == Some(&"AmigaOS") { alloc::format!("AmigaOS:{}", n[2..].join("/")) } else { alloc::format!("SYS:{}", n.join("/")) };
+    (ruta.len() <= s::MAX_CAMINO_AMIGA).then_some(ruta)
+}
+
+/// A2: pide a `sesiones` que la caja Amiga abra `ruta`. El estado.
+fn lanzar_amiga(c: &mut Cliente, ruta: &str) -> i32 {
+    let mut p = Vec::with_capacity(8 + ruta.len());
+    p.extend_from_slice(&s::LANZAR_AMIGA.to_le_bytes());
+    p.extend_from_slice(&(ruta.len() as u32).to_le_bytes());
+    p.extend_from_slice(ruta.as_bytes());
+    let mut r = [0u8; 4];
+    if a_sesiones(c, &p, &mut r) == 4 { i32::from_le_bytes(r) } else { i32::MIN }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Los lugares de la barra lateral.
 
@@ -381,7 +406,8 @@ pub fn sitios() -> [Sitio; 6] {
         Sitio { nombre: "SYS:", fijo: "SYS:", lugar: Lugar::raiz(RAIZ_SISTEMA), icono: Icono::Disco, marca: None },
         Sitio { nombre: "RAM:", fijo: "RAM:", lugar: Lugar::raiz(RAIZ_RAM), icono: Icono::Disco, marca: None },
         Sitio { nombre: "Work:", fijo: "Work:", lugar: Lugar::raiz(RAIZ_WORK), icono: Icono::Disco, marca: None },
-        Sitio { nombre: "Amiga", fijo: "Amiga", lugar: Lugar::raiz(RAIZ_AMIGA), icono: Icono::Amiga, marca: Some("68K") },
+        // A2: el AmigaOS del usuario (`SYS:Amiga/AmigaOS`, donde lo pone el disco), con sus programas.
+        Sitio { nombre: "Amiga", fijo: "Amiga", lugar: Lugar::raiz(RAIZ_SISTEMA).hijo("Amiga").hijo("AmigaOS"), icono: Icono::Amiga, marca: Some("68K") },
     ]
 }
 
@@ -1249,6 +1275,12 @@ impl App {
         if es_programa {
             let (estado, pid) = lanzar(&mut self.c, &c.e.nombre);
             println!("  [explorador] lanza Programas/{}: {} (proceso {})", c.e.nombre, estado, pid);
+            let t = if estado == 0 { trf(6, "\"{}\" está en marcha", &[&c.e.nombre]) } else { trf(7, "\"{}\" no se pudo lanzar ({})", &[&c.e.nombre, &estado]) };
+            self.avisar(k, t, None);
+        } else if let Some(ruta) = ruta_amiga(&c.donde, &c.e) {
+            // A2 (`docs/CAJA_LINUX_X86_LOOP.md`): un ejecutable de Amiga, a la caja Amiga (por `sesiones`).
+            let estado = lanzar_amiga(&mut self.c, &ruta);
+            println!("  [explorador] pide a la caja Amiga {}: {}", ruta, estado);
             let t = if estado == 0 { trf(6, "\"{}\" está en marcha", &[&c.e.nombre]) } else { trf(7, "\"{}\" no se pudo lanzar ({})", &[&c.e.nombre, &estado]) };
             self.avisar(k, t, None);
         } else {

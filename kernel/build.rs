@@ -21,6 +21,7 @@ fn main() {
         roms_amiga(&dir);
     } else {
         firmware_rtl8125(&dir);
+        linux_x86(&dir);
         let con = |f: &str| std::env::var_os(format!("CARGO_FEATURE_{}", f)).is_some();
         if con("USO") {
             // La imagen de usar de x86 (`make x86-uso`) lleva todo el escritorio: sin comprimir no cabe por debajo de lo
@@ -43,6 +44,16 @@ fn main() {
     if !x86 && std::path::Path::new(&format!("{}/../build/dash-ventana", dir)).exists() {
         println!("cargo:rustc-cfg=dash_ventana");
     }
+}
+
+/// L1 (`docs/CAJA_LINUX_X86_LOOP.md`): el kernel de la caja Linux de x86 (`target/linux-x86/bzImage`, que deja el
+/// Makefile con LINUX_X86; no va en git), para `src/inicio_x86.rs` (llave "linux"). Sin él, vacío: no hay caja Linux.
+fn linux_x86(dir: &str) {
+    let ruta = format!("{}/target/linux-x86/bzImage", dir);
+    println!("cargo:rerun-if-changed={}", ruta);
+    let datos = std::fs::read(&ruta).unwrap_or_default();
+    let out = std::env::var("OUT_DIR").unwrap();
+    std::fs::write(format!("{}/linux-x86.bz", out), datos).unwrap();
 }
 
 /// X5c: el firmware del PHY de la RTL8125B para `src/inicio_x86.rs`. El Makefile lo deja descomprimido en
@@ -140,6 +151,8 @@ fn comprimido(datos: &[u8]) -> Vec<u8> {
 /// usarse: es de otra placa o de otra prueba).
 fn comprimir_programas(dir: &str, fuente: &str, destino: &str) {
     let usuario = format!("{}/../usuario/target/{}/release", dir, destino);
+    let uso_x86 = fuente == "src/inicio_x86_uso.rs";
+    let uso_arm = !destino.starts_with("x86_64") && std::env::var_os("CARGO_FEATURE_USO").is_some() && std::env::var_os("CARGO_FEATURE_DEMO").is_none();
     println!("cargo:rerun-if-changed={}", fuente);
     let fuente = std::fs::read_to_string(format!("{}/{}", dir, fuente)).unwrap();
     let out = std::env::var("OUT_DIR").unwrap();
@@ -152,6 +165,17 @@ fn comprimir_programas(dir: &str, fuente: &str, destino: &str) {
         // La demo (`make demo`) lleva la caja de las capturas, compilada aparte en caja/build-demo.
         let ruta = if nombre == "caja-amiga" && std::env::var_os("CARGO_FEATURE_DEMO").is_some() {
             format!("{}/../caja/build-demo/{}", dir, nombre)
+        } else if (nombre == "caja-amiga" || nombre == "caja-amiga-le") && uso_arm {
+            // A3: la de la imagen de usar de ARM, sin sus pruebas (`make -C caja uso`); sin ella, vacía (`inicio` no la
+            // puede lanzar y lo dice).
+            let ruta = format!("{}/../caja/build-uso{}/caja-amiga", dir, if nombre == "caja-amiga-le" { "-le" } else { "" });
+            println!("cargo:rerun-if-changed={}", ruta);
+            let datos = std::fs::read(&ruta).unwrap_or_default();
+            std::fs::write(format!("{}/{}.lz4", out, nombre), comprimido(&datos)).unwrap();
+            continue;
+        } else if nombre == "caja-amiga" && uso_x86 {
+            // A1 (`docs/CAJA_LINUX_X86_LOOP.md`): la de la imagen de usar de x86, sin sus pruebas (`make -C caja x86-uso`).
+            format!("{}/../caja/build-x86-uso/{}", dir, nombre)
         } else if nombre == "caja-amiga" && destino.starts_with("x86_64") {
             // X7: la de x86-64, con RelevoJIT (`make -C caja x86`).
             format!("{}/../caja/build-x86/{}", dir, nombre)

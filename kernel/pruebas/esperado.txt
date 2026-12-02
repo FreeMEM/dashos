@@ -154,5 +154,20 @@ C46: memoria DMA con permiso bien
 C52: hilos de usuario bien
 K5: fallos de EL0 al manejador del proceso (little-endian): lectura, escritura e instrucción no definida bien; un fallo dentro del manejador lo mata bien
 K5: fallos de EL0 al manejador del proceso (big-endian): lectura, escritura e instrucción no definida bien; un fallo dentro del manejador lo mata bien
+# P1a (docs/POSIX_LOOP.md): un programa de C con relibc sobre la capa de Linux de DashOS (posix/pruebas/hola.c).
+posix: hola desde C con relibc (programa, 1 argumento)
+posix: malloc de 3 MB bien
+posix: coma flotante 1.414 bien
+posix: dormir 20 ms bien
+posix: uname DashOS aarch64
+posix: getrandom bien
+posix: stderr bien
+P1a: un programa de C con relibc bien
+# P2: hilos de POSIX (posix/pruebas/hilos.c).
+posix-hilos: 4 hilos suman 80000 con un mutex bien
+posix-hilos: condición, join y TLS de cada uno bien
+posix-hilos: gettid distinto en cada hilo bien
+posix-hilos: 300 hilos creados y unidos uno tras otro: 300 bien
+P2: hilos de POSIX con relibc bien
 PÁNICO: panicked at src/base/excepciones.rs
 pila del kernel desbordada

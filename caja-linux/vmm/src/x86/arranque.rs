@@ -52,6 +52,11 @@ fn u32_en(b: &[u8], i: usize) -> u32 {
 
 /// Carga `bz` e `initrd` en una RAM de `ram` bytes desde 0, con la línea `linea`.
 pub fn cargar(mem: &mut dyn MemoriaInvitado, ram: u64, bz: &[u8], initrd: &[u8], linea: &str) -> Result<Cargado, FalloArranque> {
+    cargar_con_cpus(mem, ram, bz, initrd, linea, 1)
+}
+
+/// Como `cargar`, con `cpus` CPU en la tabla MP (L3; la 0, la de arranque).
+pub fn cargar_con_cpus(mem: &mut dyn MemoriaInvitado, ram: u64, bz: &[u8], initrd: &[u8], linea: &str, cpus: usize) -> Result<Cargado, FalloArranque> {
     if bz.len() < 0x300 || &bz[0x202..0x206] != b"HdrS" {
         return Err(FalloArranque::NoEsBzImage);
     }
@@ -107,7 +112,7 @@ pub fn cargar(mem: &mut dyn MemoriaInvitado, ram: u64, bz: &[u8], initrd: &[u8],
     }
     cero[0x1E8] = e820.len() as u8;
     m(mem.escribir(CERO, &cero))?;
-    m(mem.escribir(MP, &tabla_mp()))?;
+    m(mem.escribir(MP, &tabla_mp_con(cpus)))?;
     Ok(Cargado { entrada: u32_en(bz, 0x214) as u64, cero: CERO, initrd: (initrd_dir, n) })
 }
 
@@ -117,28 +122,41 @@ fn suma(b: &[u8]) -> u8 {
 
 /// El puntero flotante (16 bytes en `MP`) y la tabla de configuración detrás (en `MP + 16`).
 pub fn tabla_mp() -> Vec<u8> {
+    tabla_mp_con(1)
+}
+
+/// El ID del IOAPIC con `cpus` CPU: 1 con una (como siempre); con varias, el siguiente al de la última.
+pub fn id_ioapic(cpus: usize) -> u8 {
+    if cpus <= 1 { 1 } else { cpus.min(16) as u8 }
+}
+
+/// Como `tabla_mp`, con `cpus` procesadores (APIC 0, 1...; el 0, el de arranque).
+pub fn tabla_mp_con(cpus: usize) -> Vec<u8> {
     let mut t: Vec<u8> = Vec::new();
     // Cabecera (44 bytes), rellena luego.
     t.resize(44, 0);
     let mut n = 0u16;
-    // Procesador: APIC 0, versión 0x14, activo y el de arranque; firma y rasgos del CPUID (FPU, APIC).
-    t.extend_from_slice(&[0, 0, 0x14, 0x03]);
-    t.extend_from_slice(&0x0006_0F00u32.to_le_bytes());
-    t.extend_from_slice(&((1u32 << 0) | (1 << 9)).to_le_bytes());
-    t.extend_from_slice(&[0; 8]);
-    n += 1;
+    // Cada procesador: su APIC, versión 0x14, activo (y el 0, el de arranque); firma y rasgos del CPUID (FPU, APIC).
+    for c in 0..cpus.clamp(1, 16) as u8 {
+        t.extend_from_slice(&[0, c, 0x14, if c == 0 { 0x03 } else { 0x01 }]);
+        t.extend_from_slice(&0x0006_0F00u32.to_le_bytes());
+        t.extend_from_slice(&((1u32 << 0) | (1 << 9)).to_le_bytes());
+        t.extend_from_slice(&[0; 8]);
+        n += 1;
+    }
     // El bus ISA 0.
     t.extend_from_slice(&[1, 0]);
     t.extend_from_slice(b"ISA   ");
     n += 1;
-    // El IOAPIC 1, versión 0x11, activo.
-    t.extend_from_slice(&[2, 1, 0x11, 1]);
+    // El IOAPIC, versión 0x11, activo: el 1 con una CPU; con varias, detrás de sus ID (no pueden repetirse).
+    let io = id_ioapic(cpus);
+    t.extend_from_slice(&[2, io, 0x11, 1]);
     t.extend_from_slice(&(IOAPIC as u32).to_le_bytes());
     n += 1;
     // Las 16 de ISA a sus pines (como en un PC: la 0 al pin 2 no, aquí todas a su pin, sin PIT que la use). Por nivel
     // y activas en alto (banderas 0b1101), como las líneas de virtio-mmio; el invitado las ve así.
     for irq in 0..16u8 {
-        t.extend_from_slice(&[3, 0, 0x0D, 0, 0, irq, 1, irq]);
+        t.extend_from_slice(&[3, 0, 0x0D, 0, 0, irq, io, irq]);
         n += 1;
     }
     let largo = t.len() as u16;

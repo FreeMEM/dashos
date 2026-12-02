@@ -107,7 +107,12 @@ fn puede_ajuste(f: &Ficha, fichero: &[u8]) -> bool {
 /// S10 (Commodities): `atajos`, `fondo` y `commodities` no dan llave: son poderes del compositor (`PODERES_COMPOSITOR`),
 /// que se le dicen sin marca (`AVISO_PODER`). Al final, para no cambiar el número de los de antes en lo guardado.
 /// S32: al final, el instalador (solo en vivo), con su llave sin marca de `inicio` (`INSTALADOR`).
-const REPARTE: &[(&str, u32)] = &[("eco", 5), ("plazo", PLAZO), ("sonido", SIN_NUMERO), ("avisos", SIN_NUMERO), ("maquinas", MAQUINAS), ("atajos", SIN_NUMERO), ("fondo", SIN_NUMERO), ("commodities", SIN_NUMERO), ("instalador", SIN_NUMERO)];
+/// P3 de POSIX (docs/POSIX_LOOP.md): al final, la red y el permiso de escuchar (S13: "más adelante, `sesiones`"), con
+/// las llaves sin marca de sus canales que da `inicio`.
+const REPARTE: &[(&str, u32)] = &[("eco", 5), ("plazo", PLAZO), ("sonido", SIN_NUMERO), ("avisos", SIN_NUMERO), ("maquinas", MAQUINAS), ("atajos", SIN_NUMERO), ("fondo", SIN_NUMERO), ("commodities", SIN_NUMERO), ("instalador", SIN_NUMERO), ("red", SIN_NUMERO), ("red-escuchar", SIN_NUMERO)];
+/// P3: las llaves sin marca de los canales "red" y "red-escuchar", que da `inicio`; 0 si no hay.
+static RED: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static RED_ESCUCHAR: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 /// S32: la llave sin marca del instalador (solo en vivo), que da `inicio`; 0 si no hay.
 static INSTALADOR: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 const SIN_NUMERO: u32 = 0;
@@ -1710,6 +1715,8 @@ impl Siguen {
             ("sonido", _) => self.sonido,
             ("avisos", _) => self.avisos,
             ("instalador", _) => INSTALADOR.load(core::sync::atomic::Ordering::Relaxed),
+            ("red", _) => RED.load(core::sync::atomic::Ordering::Relaxed),
+            ("red-escuchar", _) => RED_ESCUCHAR.load(core::sync::atomic::Ordering::Relaxed),
             (_, n) => n,
         }
     }
@@ -1905,6 +1912,10 @@ fn tope_caja_amiga(mb: u64, fichas: &[Option<Ficha>]) -> i32 {
 /// aviso-cajas: las cajas que escuchan el aviso de memoria baja (`ESCUCHAR_MEMORIA`), por su sitio en `CAJAS`: el
 /// lado de escribir de su canal, una copia de la llave de su grupo (para medir lo que tiene cobrado) y lo que tenía
 /// cobrado al llegar el último aviso. Las pone el hilo principal y las lee el del aviso.
+/// A2: el lado de escribir del canal de la caja Amiga para `LANZAR_AMIGA` (`ESCUCHAR_LANZAR`), o 0.
+static OYENTE_AMIGA: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+/// L5: el de la caja Linux, para `LANZAR_LINUX`.
+static OYENTE_LINUX: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 static OYENTES: [core::sync::atomic::AtomicU32; 2] = [const { core::sync::atomic::AtomicU32::new(0) }; 2];
 static GRUPOS_CAJAS: [core::sync::atomic::AtomicU32; 2] = [const { core::sync::atomic::AtomicU32::new(0) }; 2];
 static ANTES_DEL_AVISO: [core::sync::atomic::AtomicU64; 2] = [const { core::sync::atomic::AtomicU64::new(0) }; 2];
@@ -2312,6 +2323,14 @@ fn principal() -> u64 {
                     INSTALADOR.store(ll[0], core::sync::atomic::Ordering::Relaxed);
                     usadas = 1;
                     println!("  [sesiones] en vivo: dará el instalador a la orden Instalar");
+                }
+                // P3: los canales de la red, para dar a los programas con permiso.
+                for (canal, llave) in [("red", &RED), ("red-escuchar", &RED_ESCUCHAR)] {
+                    if nombre(&quien) == canal && llave.load(core::sync::atomic::Ordering::Relaxed) == 0 {
+                        llave.store(ll[0], core::sync::atomic::Ordering::Relaxed);
+                        usadas = 1;
+                        println!("  [sesiones] dará \"{}\" a los programas con permiso", canal);
+                    }
                 }
                 // S8: el canal del servicio `paq`, para las tandas de paquetes.
                 if nombre(&quien) == "paq" && sp::CANAL.load(core::sync::atomic::Ordering::Relaxed) == 0 {
@@ -3812,6 +3831,73 @@ fn principal() -> u64 {
                             PROTEGIDO
                         }
                     };
+                    dashos::canal_escribir(respuesta, &r.to_le_bytes(), &[]);
+                }
+                ESCUCHAR_LANZAR => {
+                    // A2 (`docs/CAJA_LINUX_X86_LOOP.md`): solo la caja Amiga del sistema, con el lado de escribir de su
+                    // canal. A cualquier otro, `PROTEGIDO`.
+                    let r = match yo.as_ref().and_then(sitio_caja) {
+                        Some(i @ (0 | 1)) if k >= 2 => {
+                            let oyente = if i == 0 { &OYENTE_AMIGA } else { &OYENTE_LINUX };
+                            let viejo = oyente.swap(ll[1], core::sync::atomic::Ordering::AcqRel);
+                            if viejo != 0 {
+                                dashos::cerrar(viejo);
+                            }
+                            usadas = 2;
+                            println!("  [sesiones] {} escucha los programas que se piden", if i == 0 { "caja-amiga" } else { "caja-linux" });
+                            BIEN
+                        }
+                        _ => {
+                            let quien = yo.map(|f| f.nombre).unwrap_or([b'?'; 16]);
+                            registro.apuntar(R_SERVICIO, PROTEGIDO, &quien, b"lanzar-amiga");
+                            PROTEGIDO
+                        }
+                    };
+                    dashos::canal_escribir(respuesta, &r.to_le_bytes(), &[]);
+                }
+                LANZAR_LINUX => {
+                    // L5: un programa de la caja Linux (el nombre de su .desktop), a la caja: como LANZAR_AMIGA.
+                    let nl = u32_en(4) as usize;
+                    let id = m.get(8..8 + nl).unwrap_or(b"");
+                    let pide = yo.map(|f| f.nombre).unwrap_or([b'?'; 16]);
+                    let vale = !id.is_empty() && nl <= MAX_PROGRAMA_LINUX && id.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'));
+                    let oyente = OYENTE_LINUX.load(core::sync::atomic::Ordering::Acquire);
+                    let r = if !(vale && yo.is_some_and(|f| es(&f, LANZADORES)) && activa != 0) {
+                        registro.apuntar(R_LANZAR, PROTEGIDO, &pide, id);
+                        PROTEGIDO
+                    } else if oyente == 0 {
+                        NO_EXISTE
+                    } else {
+                        let mut p = [0u8; 8 + MAX_PROGRAMA_LINUX];
+                        p[0..4].copy_from_slice(&LANZAR_LINUX.to_le_bytes());
+                        p[4..8].copy_from_slice(&(nl as u32).to_le_bytes());
+                        p[8..8 + nl].copy_from_slice(id);
+                        if dashos::canal_escribir(oyente, &p[..8 + nl], &[]) == 0 { BIEN } else { NO_EXISTE }
+                    };
+                    println!("  [sesiones] {} abre el programa de Linux {}: {}", nombre(&pide), core::str::from_utf8(id).unwrap_or("?"), r);
+                    dashos::canal_escribir(respuesta, &r.to_le_bytes(), &[]);
+                }
+                LANZAR_AMIGA => {
+                    // A2: un programa Amiga, a la caja: de la barra, el dock o el explorador, con alguien delante; el
+                    // camino, corto y sin letras de control (la caja pregunta antes de ejecutarlo, S28).
+                    let nl = u32_en(4) as usize;
+                    let camino = m.get(8..8 + nl).unwrap_or(b"");
+                    let pide = yo.map(|f| f.nombre).unwrap_or([b'?'; 16]);
+                    let vale = !camino.is_empty() && nl <= MAX_CAMINO_AMIGA && !camino.iter().any(|&c| c < 0x20 || c == 0x7f);
+                    let oyente = OYENTE_AMIGA.load(core::sync::atomic::Ordering::Acquire);
+                    let r = if !(vale && yo.is_some_and(|f| es(&f, LANZADORES)) && activa != 0) {
+                        registro.apuntar(R_LANZAR, PROTEGIDO, &pide, camino);
+                        PROTEGIDO
+                    } else if oyente == 0 {
+                        NO_EXISTE
+                    } else {
+                        let mut p = [0u8; 8 + MAX_CAMINO_AMIGA];
+                        p[0..4].copy_from_slice(&LANZAR_AMIGA.to_le_bytes());
+                        p[4..8].copy_from_slice(&(nl as u32).to_le_bytes());
+                        p[8..8 + nl].copy_from_slice(camino);
+                        if dashos::canal_escribir(oyente, &p[..8 + nl], &[]) == 0 { BIEN } else { NO_EXISTE }
+                    };
+                    println!("  [sesiones] {} abre el programa Amiga {}: {}", nombre(&pide), core::str::from_utf8(camino).unwrap_or("?"), r);
                     dashos::canal_escribir(respuesta, &r.to_le_bytes(), &[]);
                 }
                 SOLTADO => {

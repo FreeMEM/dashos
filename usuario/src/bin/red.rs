@@ -51,6 +51,10 @@ use dashos::println;
 use dashos::cortafuegos;
 use dashos::cortafuegos_caja;
 use dashos::dns;
+
+#[path = "../lanzables.rs"]
+#[allow(dead_code)]
+mod lanzables;
 use dashos::protocolo::archivos as a;
 use dashos::protocolo::red as p;
 use dashos::sntp;
@@ -972,8 +976,11 @@ impl Servicio {
             return cerrar_llaves(llaves);
         }
         let quien = self.quienes.get(&marca).map(|s| s.as_str());
-        let controlador = matches!(quien, Some("virtio-red" | "intel-red" | "rtl-red"));
-        let (conocido, caja) = (quien.is_some(), quien == Some("caja-linux"));
+        // Los poderes de controlador y de caja, solo a lo que lanzó `inicio` (marca baja): desde P3 de POSIX también
+        // `sesiones` presenta clientes, y un programa de usuario puede llamarse como uno del sistema.
+        let del_sistema = marca < lanzables::PRIMER_PID_PROPIO;
+        let controlador = del_sistema && matches!(quien, Some("virtio-red" | "intel-red" | "rtl-red"));
+        let (conocido, caja) = (quien.is_some(), del_sistema && quien == Some("caja-linux"));
         let orden = w(0);
         // Una marca que `inicio` no dio no se atiende. Y por el canal de escuchar solo va lo de escuchar.
         if !conocido || n < 4 || (por_escuchar && !matches!(orden, p::ESCUCHAR | p::UDP | p::AVISO | p::CERRAR | p::ESTADO)) {

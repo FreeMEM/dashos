@@ -16,6 +16,7 @@
 # make arranque-virt-linux  lo mismo, y la caja arranca Linux hasta busybox (LINUX=Image, INITRD=cpio.gz, fuera de git)
 # make arranque-virt-arch  lo mismo con Arch Linux ARM desde la partición de la caja en el NVMe (fuera de git)
 # make arranque-virt-wayland  lo mismo, con programas gráficos de Linux en ventanas de DashOS (el puente de Wayland)
+# make x86-uso-linux  el escritorio de PC (x86-64) con la caja Linux: Arch de x86-64 y Firefox fijado en el dock
 # make arranque-virt-gpu  lo mismo, con programas de GL de Linux por Wayland y por la virtio-gpu de la caja (S25)
 # make demo    el vídeo de la demo: el escritorio, la caja Amiga y la caja Linux, grabados (tools/demo.py)
 # make pi5     la imagen para la Raspberry Pi 5 (target/kernel_2712.img), con el diagnóstico en pantalla
@@ -70,7 +71,11 @@ kit-c: FORCE
 	rm -f ../build/dash-ventana ../build/DashVentana.catalog
 	if [ -x $(DASH_DIR)/dash ]; then DASHOS_DIR=$(abspath ..) flock $(DASH_CERROJO) $(DASH_DIR)/dash --dashos ../kit-c/pruebas/ventana.dash -o ../build/dash-ventana && python3 $(DASH_DIR)/tools/catalogo.py catalog ../kit-c/pruebas/ventana_es.ct --utf8 -o ../build/DashVentana.catalog || { echo "El Dash de $(DASH_DIR) no compila la prueba de kit-c: la imagen va sin ella"; rm -f ../build/dash-ventana; }; else echo "Sin Dash en $(DASH_DIR): la prueba de kit-c no se compila"; fi
 
-$(PRUEBAS): usuario FORCE
+# P1a (docs/POSIX_LOOP.md): el hola de C con relibc que lanzan las pruebas de ARM.
+posix-arm: FORCE
+	$(MAKE) -C ../posix ARCH=aarch64
+
+$(PRUEBAS): usuario posix-arm FORCE
 	cargo build $(CARGO_PERFIL) --features pruebas
 	$(OBJCOPY) -O binary $(ELF) $(PRUEBAS)
 
@@ -187,10 +192,10 @@ virt: usuario FORCE
 DISCO_NVME := target/nvme.img
 DASHFS_AR := ../archivos/dashfs/target/release/dashfs-ar
 VER := ../archivos/herramientas/target/release/ver
-$(DISCO_NVME): catalogos FORCE
+$(DISCO_NVME): catalogos posix-arm FORCE
 	cd ../archivos/dashfs && cargo build --release --bin dashfs-ar --bin dashfs-volume
 	cd ../archivos/herramientas && cargo build --release
-	python3 ../tools/disco_archivos.py $@ $(DASHFS_AR)
+	DASHOS_POSIX=$(DASHOS_POSIX_DISCO) python3 ../tools/disco_archivos.py $@ $(DASHFS_AR)
 
 # La red (S13): una tarjeta virtio-net en un concentrador con la red de usuario de QEMU (DHCP, 10.0.2.15; el eco del PC
 # en 10.0.2.100:7, `tools/red_eco.py`, lanzado por QEMU para cada conexión) y con `tools/red_basura.py`, que manda
@@ -200,18 +205,23 @@ RED_MAC := 52:54:00:12:34:56
 # S13, segunda parte. En el mismo concentrador, `tools/red_vecino.py`: otro aparato (10.0.2.53) con un servidor de
 # nombres de mentira, la hora (SNTP) y un eco por UDP, para probar sin Internet. Y un puerto libre del PC (se busca
 # antes de arrancar QEMU), que QEMU reenvía al 7777 de DashOS (`hostfwd`): por él entra `tools/red_entra.py`.
-RED_ANTES := RED_PUERTO=$$(python3 -I -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])"); python3 -I ../tools/red_vecino.py $(RED) $(RED_MAC) 900 & VECINO=$$!; python3 -I ../tools/red_entra.py $$RED_PUERTO 900 & ENTRA=$$!
-RED_DESPUES := kill $$BASURA $$VECINO $$ENTRA 2>/dev/null
+# P3 de POSIX (docs/POSIX_LOOP.md): otro puerto libre del PC, que QEMU reenvía al 7778, donde escucha `C:posix-red`; por
+# él entra otro `red_entra.py`.
+RED_ANTES_POSIX := RED_PUERTO2=$$(python3 -I -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])"); python3 -I ../tools/red_entra.py $$RED_PUERTO2 900 & ENTRA2=$$!
+RED_ANTES := RED_PUERTO=$$(python3 -I -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])"); python3 -I ../tools/red_vecino.py $(RED) $(RED_MAC) 900 & VECINO=$$!; python3 -I ../tools/red_entra.py $$RED_PUERTO 900 & ENTRA=$$!; $(RED_ANTES_POSIX)
+RED_DESPUES := kill $$BASURA $$VECINO $$ENTRA $$ENTRA2 2>/dev/null
 # Con `restrict=on`, la red de usuario de QEMU no deja salir nada al PC ni a Internet (DHCP, `guestfwd` y `hostfwd` sí):
 # ninguna prueba habla con fuera (ni el DNS de QEMU, 10.0.2.3, que reenviaría al del PC). Así su DHCP no da puerta de
 # enlace ni servidor de nombres: DashOS no tiene ruta hacia fuera.
-RED_HUB := -netdev user,id=red0,restrict=on,hostfwd=tcp:127.0.0.1:$$RED_PUERTO-10.0.2.15:7777,guestfwd=tcp:10.0.2.100:7-cmd:$(abspath ../tools/red_eco.py) -netdev dgram,id=red5,local.type=unix,local.path=$(RED)/qemu2.sock,remote.type=unix,remote.path=$(RED)/vecino.sock -netdev hubport,id=red6,hubid=0,netdev=red5 -netdev dgram,id=red1,local.type=unix,local.path=$(RED)/qemu.sock,remote.type=unix,remote.path=$(RED)/pc.sock -netdev hubport,id=red2,hubid=0,netdev=red0 -netdev hubport,id=red3,hubid=0,netdev=red1 -netdev hubport,id=red4,hubid=0
+RED_HUB := -netdev user,id=red0,restrict=on,hostfwd=tcp:127.0.0.1:$$RED_PUERTO-10.0.2.15:7777,hostfwd=tcp:127.0.0.1:$$RED_PUERTO2-10.0.2.15:7778,guestfwd=tcp:10.0.2.100:7-cmd:$(abspath ../tools/red_eco.py) -netdev dgram,id=red5,local.type=unix,local.path=$(RED)/qemu2.sock,remote.type=unix,remote.path=$(RED)/vecino.sock -netdev hubport,id=red6,hubid=0,netdev=red5 -netdev dgram,id=red1,local.type=unix,local.path=$(RED)/qemu.sock,remote.type=unix,remote.path=$(RED)/pc.sock -netdev hubport,id=red2,hubid=0,netdev=red0 -netdev hubport,id=red3,hubid=0,netdev=red1 -netdev hubport,id=red4,hubid=0
 RED_QEMU := $(RED_HUB) -device virtio-net-pci,netdev=red4,disable-legacy=on,mac=$(RED_MAC),romfile=
 
 # Al final, el guion pulsa Reiniciar en el menú de apagado del panel y se espera al segundo arranque (REINICIO,
 # pruebas/arranque_virt_reinicio.txt; decisión del usuario del 2026-11-13). 900 s (antes 720): con las ramas de DMS y
 # de los iconos unidas, el guion hace también el dock, los avisos, el Dash y los iconos de la caja Amiga, y no llegaba
 # al último paso (el selector desde `guarda`).
+# POSIX (docs/POSIX_LOOP.md): el disco de esta prueba lleva `C:posix-ficheros` y `C:posix-red` (y crece 1 MB).
+arranque-virt: DASHOS_POSIX_DISCO := 1
 arranque-virt: virt $(DISCO_NVME)
 	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT)) cargo build --release
 	rm -f target/explorador*.ppm target/captura.ppm target/amiga.ppm target/dash.ppm target/dash-nativo.ppm target/dash-nativo-pregunta.ppm target/gadtools.ppm target/gadtools-menu.ppm target/gadtools-dash.ppm target/requester.ppm target/reaction.ppm target/reaction.orig.ppm target/sonido.wav $(RED)/qemu.sock $(RED)/pc.sock $(RED)/qemu2.sock $(RED)/vecino.sock target/u6.ana.ppm target/u6.carla.ppm
@@ -224,7 +234,7 @@ arranque-virt: virt $(DISCO_NVME)
 	python3 -I ../tools/red_basura.py $(RED) $(RED_MAC) 300 & BASURA=$$!; $(RED_ANTES); \
 	GUARDAR=$(abspath target/salida_virt.txt) CAPTURA=$(abspath target/captura.ppm) CAPTURA_AMIGA=$(abspath target/amiga.ppm) CAPTURA_DASH=$(abspath target/dash.ppm) CAPTURA_DASHOS=$(abspath target/dash-nativo.ppm) CAPTURA_GT=$(abspath target/gadtools.ppm) CAPTURA_GT_MENU=$(abspath target/gadtools-menu.ppm) CAPTURA_GT_DASH=$(abspath target/gadtools-dash.ppm) CAPTURA_REQ=$(abspath target/requester.ppm) CAPTURA_RA=$(abspath target/reaction) CAPTURA_EXPLORADOR=$(abspath target/explorador) CAPTURA_U6=$(abspath target/u6) CAPTURA_MONITOR=$(abspath target/monitor) REINICIO=$(abspath pruebas/arranque_virt_reinicio.txt) TECLAS=1 MAQUINA=highmem=off QEMU_EXTRA="-device ramfb -device qemu-xhci,id=xhci -device usb-hub,bus=xhci.0,port=1 -device usb-kbd,bus=xhci.0,port=1.1 -device usb-mouse,bus=xhci.0,port=2 -drive file=$(abspath $(DISCO_NVME)),if=none,id=nv,format=raw,discard=unmap -device nvme,serial=dashos,drive=nv -audiodev wav,id=snd0,path=$(abspath target/sonido.wav),out.frequency=48000 -device virtio-sound-pci,audiodev=snd0 $(RED_QEMU)" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi target/esperados_virt.txt $(or $(TIEMPO_VIRT),900); \
 	R=$$?; $(RED_DESPUES); exit $$R
-	python3 ../tools/disco_archivos.py --comprobar $(DISCO_NVME) $(VER)
+	DASHOS_POSIX=$(DASHOS_POSIX_DISCO) python3 ../tools/disco_archivos.py --comprobar $(DISCO_NVME) $(VER)
 	python3 ../tools/captura_ventanas.py target/captura.ppm
 	python3 ../tools/sonido_wav.py target/sonido.wav
 	python3 ../tools/captura_cambio.py target/u6.ana.ppm target/u6.carla.ppm
@@ -290,6 +300,7 @@ arranque-virt-fondos: virt-uso $(DISCO_NVME)
 # de entrada de verdad. No es una prueba: nada la comprueba.
 VIRT_USO := target/kernel8-virt-uso.img
 virt-uso: usuario FORCE
+	$(MAKE) -C ../caja uso
 	cargo build $(CARGO_PERFIL) --features virt,uso
 	$(OBJCOPY) -O binary $(ELF) $(VIRT_USO)
 
@@ -786,7 +797,7 @@ PRUEBAS_VIRT := target/kernel8-pruebas-virt.img
 
 # Las pruebas del arranque en QEMU virt por UEFI (U3c): las que valen para las dos placas. Con GIC v3 (y su ITS): el
 # v2 ya lo prueban `make prueba` (la Pi) y `make arranque-virt`.
-prueba-virt: usuario FORCE
+prueba-virt: usuario posix-arm FORCE
 	cargo build $(CARGO_PERFIL) --features pruebas,virt
 	$(OBJCOPY) -O binary $(ELF) $(PRUEBAS_VIRT)
 	cd ../uefi && DASHOS_NUCLEO=$(abspath $(PRUEBAS_VIRT)) cargo build --release
@@ -991,7 +1002,11 @@ NUCLEO_X86_PRUEBAS := target/kernel-x86-pruebas.elf
 # X11: el aparato `edu` de QEMU, para pasarlo a una máquina (con DMA de 32 bits: la prueba le hace escribir en
 # 0xFEE0_0000).
 EDU_X11 := -device edu,dma_mask=0xffffffff
-prueba-x86: usuario-x86 firmware-x86 FORCE
+# P1a (docs/POSIX_LOOP.md): el hola de C con relibc que lanza la prueba.
+posix-x86: FORCE
+	$(MAKE) -C ../posix ARCH=x86_64
+
+prueba-x86: usuario-x86 firmware-x86 posix-x86 FORCE
 	cargo build $(CARGO_PERFIL) --target x86_64-unknown-none --features pruebas$(if $(PCID),$(coma)pcid)
 	$(OBJCOPY_X86) --strip-debug $(ELF_X86) $(NUCLEO_X86_PRUEBAS)
 	cd ../uefi && DASHOS_NUCLEO=$(abspath $(NUCLEO_X86_PRUEBAS)) cargo build --release --target x86_64-unknown-uefi
@@ -1034,8 +1049,9 @@ caja-x86: firmware-x86 $(DISCO_NVME) FORCE
 # con OVMF, en una ventana, con KVM si hay /dev/kvm (SIN_KVM=1 lo quita), una tableta USB y el teclado, el disco de
 # serie (compilado para x86: DASHOS_ARQ=x86_64), la red de usuario de QEMU, el sonido y la pantalla por virtio-gpu
 # (x86-gpu). Lo arranca `tools/qemu_x86_a_mano.sh` (PANTALLA=ANCHOxALTO, SONIDO_X86=hda|virtio, GPU_X86=virtio|vga,
-# VENTANA=gtk|sdl|none). No es una prueba: nada la comprueba. Sin la caja Linux ni la caja Amiga (aún no van en x86).
-SERVICIOS_X86_USO := inicio consola compositor xhci nvme ahci disco-vivo instalador instalar archivos comprobador eco sesiones red virtio-red fondo centro guardian imagen sonido avisos barra virtio-sonido hda selector panel explorador workbench hora virtio-gpu dock mezclador
+# VENTANA=gtk|sdl|none). No es una prueba: nada la comprueba. Con la caja Amiga de usar (A1, docs/CAJA_LINUX_X86_LOOP.md:
+# DASHOS_AMIGAOS para el AmigaOS del usuario, como en ARM). Con la caja Linux (Arch y Firefox), `make x86-uso-linux`.
+SERVICIOS_X86_USO := caja-linux-x86 inicio consola compositor xhci nvme ahci disco-vivo instalador instalar archivos comprobador eco sesiones red virtio-red fondo centro guardian imagen sonido avisos barra virtio-sonido hda selector panel explorador workbench hora virtio-gpu dock mezclador
 # (`paq`, el servicio de paquetes, sale de `ordenes/`, que se compila entero aquí debajo.)
 # Los programas que van en el disco (`tools/disco_archivos.py`), también de x86.
 DISCO_PROGRAMAS_X86 := hola pide cambio ram avisa guarda espera blanker nocapslock
@@ -1046,14 +1062,46 @@ ACCEL_USO := $(if $(SIN_KVM),,$(if $(wildcard /dev/kvm),kvm))
 usuario-x86-uso: FORCE
 	cd ../usuario && cargo build --release --target x86_64-unknown-none --features $(FUNCIONES_X86_USO) $(addprefix --bin ,$(SERVICIOS_X86_USO) $(DISCO_PROGRAMAS_X86))
 	cd ../ordenes && cargo build --release --target x86_64-unknown-none
+# L1: el kernel de la caja Linux de x86 (LINUX_X86; no va en git: `DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1
+# tools/caja_linux_invitado.py preparar-arch`). Sin él, la imagen va sin caja Linux.
+LINUX_X86 ?= $(HOME)/.cache/dashos-caja-linux-x86-apps/bzImage-arch
 x86-uso-imagen: usuario-x86-uso FORCE
+	mkdir -p target/linux-x86
+	if [ -f "$(LINUX_X86)" ]; then cmp -s "$(LINUX_X86)" target/linux-x86/bzImage || cp "$(LINUX_X86)" target/linux-x86/bzImage; else rm -f target/linux-x86/bzImage; fi
+	$(MAKE) -C ../caja x86-uso MOTOR=$(MOTOR) $(if $(RELEVO_DIR),RELEVO_DIR=$(abspath $(RELEVO_DIR)))
 	cargo build $(CARGO_PERFIL) --target x86_64-unknown-none --features uso$(if $(PCID),$(coma)pcid)
 	$(OBJCOPY_X86) --strip-debug $(ELF_X86) $(NUCLEO_X86_USO)
 $(DISCO_X86): catalogos usuario-x86-uso FORCE
 	cd ../archivos/dashfs && cargo build --release --bin dashfs-ar --bin dashfs-volume
+	cd ../archivos/herramientas && cargo build --release
 	DASHOS_ARQ=x86_64 python3 ../tools/disco_archivos.py $@ $(DASHFS_AR)
+# Lo pidió el usuario (2026-12-02): la imagen de usar de x86 como la de ARM, con el fondo de serie (el atardecer, como en
+# las pruebas de ARM) y HippoPlayer y ProTracker fijados en el dock de fábrica. Así que lleva el AmigaOS del usuario si está (AMIGAOS_X86, de su equipo: se copia al disco de la
+# imagen y nunca va a git; DASHOS_AMIGAOS manda si se da) y fija sus dos programas. Solo en estas dos imágenes de usar:
+# el pendrive (`pendrive-x86`) no lo lleva.
+AMIGAOS_X86 ?= $(HOME)/.cache/dash-emu/sys32mui-apps
+AMIGA_DOCK_X86 := amiga:AmigaOS:Apps/hippoplayer/HippoPlayer/HiP, amiga:AmigaOS:Apps/ProTracker41/ProTracker41
+AMIGAOS_USO_X86 := $(or $(DASHOS_AMIGAOS),$(wildcard $(AMIGAOS_X86)))
+DOCK_X86 ?= $(if $(AMIGAOS_USO_X86),$(AMIGA_DOCK_X86))
+x86-uso: export DASHOS_AMIGAOS = $(AMIGAOS_USO_X86)
+x86-uso: export DASHOS_PREFS = fondo=atardecer.png$(if $(DOCK_X86),;dock=$(DOCK_X86))
 x86-uso: x86-uso-imagen $(DISCO_X86)
 	ACCEL=$(ACCEL_USO) ../tools/qemu_x86_a_mano.sh
+
+# L6 (docs/CAJA_LINUX_X86_LOOP.md): la imagen de usar de x86 con la caja Linux: Arch de x86-64 con Firefox (el kernel y
+# el disco, fuera de git: `DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 tools/caja_linux_invitado.py preparar-arch`), 512 MB
+# para el invitado, Firefox fijado en el dock de fábrica y la RAM de QEMU en 4 GB (MEMORIA cambia eso). El disco: el de serie con la partición de la caja detrás (`target/disco-x86-linux.img`).
+# DOCK_X86_LINUX: los fijados de fábrica (con el AmigaOS del usuario, HippoPlayer y ProTracker delante).
+DOCK_X86_LINUX ?= $(if $(AMIGAOS_USO_X86),$(AMIGA_DOCK_X86)$(coma) )linux:firefox, linux:foot
+x86-uso-linux: export DASHOS_AMIGAOS = $(AMIGAOS_USO_X86)
+x86-uso-linux: export DASHOS_CAJA_LINUX_MB = 512
+x86-uso-linux: export DASHOS_PREFS = fondo=atardecer.png;dock=$(DOCK_X86_LINUX)
+x86-uso-linux: export DASHOS_ICONOS_LINUX = $(dir $(LINUX_X86))iconos
+x86-uso-linux: FORCE
+	@test -f "$(LINUX_X86)" || { echo "Falta el kernel de la caja (LINUX_X86=$(LINUX_X86)): DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 tools/caja_linux_invitado.py preparar-arch"; exit 1; }
+	$(MAKE) x86-uso-imagen $(DISCO_X86)
+	DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 python3 ../tools/caja_linux_invitado.py disco-x86 $(DISCO_X86) target/disco-x86-linux.img
+	ACCEL=$(ACCEL_USO) DISCO=$(abspath target/disco-x86-linux.img) MEMORIA=$(or $(MEMORIA),4G) ../tools/qemu_x86_a_mano.sh
 
 # S32: el pendrive en vivo de x86 (`target/pendrive-x86.img`, para grabarlo en un USB con dd): GPT con una ESP que
 # lleva el cargador (con la imagen de usar dentro) como EFI/BOOT/BOOTX64.EFI y el sistema (el DashFS del disco de

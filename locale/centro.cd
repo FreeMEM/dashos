@@ -69,20 +69,10 @@ MSG_33 (33//)
 Modo claro
 MSG_34 (34//)
 Modo oscuro
-MSG_35 (35//)
-Color fijo {}
 MSG_36 (36//)
 Paleta del fondo
-MSG_37 (37//)
-({} excepciones)
 MSG_38 (38//)
 Programas de las cajas: como DashOS
-MSG_39 (39//)
-Programas de las cajas: originales
-MSG_40 (40//)
-Ampliar ventanas Amiga: {}
-MSG_41 (41//)
-Memoria de la caja Amiga: {} MB
 MSG_42 (42//)
 en pantalla
 MSG_43 (43//)
@@ -439,3 +429,11 @@ MSG_925 (925//)
 ROM: {} · {}
 MSG_926 (926//)
 {} · {}: no es una ROM (256 KB, 512 KB o 1 MB)
+MSG_927 (927//)
+Ampliar ventanas Amiga
+MSG_928 (928//)
+Memoria de la caja Amiga
+MSG_929 (929//)
+Modo
+MSG_930 (930//)
+Color de acento

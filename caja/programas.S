@@ -22,6 +22,7 @@ prog_\nombre\()_fin:
         programa boopsi, "pruebas68k/boopsi.exe"
         programa ramlib, "pruebas68k/ramlib.exe"
         programa capa, "pruebas68k/capa.exe"
+        programa servidor, "pruebas68k/servidor.exe"
         programa glotona, "pruebas68k/glotona.exe"
         programa memh, "pruebas68k/memh.exe"
         programa procesos, "pruebas68k/procesos.exe"

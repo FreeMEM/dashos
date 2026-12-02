@@ -128,7 +128,9 @@ impl<M: Memorias> Escena<M> {
     /// El programa de una ventana de `c`: el nombre del que la abrió; en las cajas, su prefijo y su `app_id`.
     fn programa_de_ventana(&self, c: Cliente, app: &str) -> String {
         let marca = c & ((1u64 << crate::canal::BITS_MARCA) - 1);
-        let caja = if self.de_caja.contains(&marca) {
+        // Las de los programas del puente llevan la marca de la caja en su subconexión (`c`); la caja, en la suya (sin
+        // ventana propia, como la de x86, su marca no está).
+        let caja = if self.de_caja.contains(&marca) || self.de_caja.contains(&c) {
             Some("linux:")
         } else if self.de_caja_amiga.contains(&marca) {
             Some("amiga:")

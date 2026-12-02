@@ -1,0 +1,13 @@
+# El crate `sc` 0.2.7 (github.com/japaric/syscall.rs, MIT o Apache-2.0) para relibc en DashOS (docs/POSIX_LOOP.md):
+# la misma API (la macro `syscall!`, `nr` y `syscallN`), pero cada llamada va a la capa de Linux de DashOS
+# (`dashos-posix`) en vez de al kernel. relibc lo toma por un `[patch.crates-io]`.
+[package]
+authors = [ "The syscall.rs Project Developers", "DashOS" ]
+description = "Raw system calls (DashOS: a la capa de Linux de DashOS)"
+license = "MIT OR Apache-2.0"
+name = "sc"
+version = "0.2.7"
+edition = "2018"
+
+[dependencies]
+dashos-posix = { path = "../linux" }

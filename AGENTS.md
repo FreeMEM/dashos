@@ -67,6 +67,8 @@ las pruebas no valen como oráculo.
   `make -C kernel` si está `third_party/Emu68`; `inicio` la lanza en `make -C kernel arranque-virt`. La
   imagen de `virt` lleva también la caja en little-endian (`caja/build-le`) y la usa si la CPU no tiene big-endian en
   EL0; `CAJA_ORDEN=le` la fuerza (U7, `docs/UEFI_LOOP.md`).
+- `posix/`: POSIX nativo (`docs/POSIX_LOOP.md`): relibc (`third_party/relibc`, submódulo) sobre una capa que hace
+  las llamadas de Linux con DashOS (`posix/linux`). `make -C posix` saca el sysroot de C de x86-64 y de AArch64.
 - `toolchains/`: ficheros de CMake y envoltorios para las toolchains de Bootlin. `toolchains/LEEME.md` explica cómo
   compilar Emu68.
 - `third_party/Emu68`: submódulo de git, la rama `dashos` de la bifurcación de Emu68 (MPL), con nuestros cambios encima

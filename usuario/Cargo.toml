@@ -23,6 +23,8 @@ relevo = ["monton", "dep:relevo"]
 # El protocolo del Shell nativo (docs/bitacoras/shell-nativa.md), para quien lo lanza con argumentos (`guardian`).
 # El Shell y sus órdenes están en `ordenes/`.
 ordenes = ["dep:shell"]
+# Dentro de relibc (docs/POSIX_LOOP.md): sin el `memcpy` propio de ARM, que chocaría con el de la libc.
+posix = []
 
 [dependencies]
 linked_list_allocator = { version = "0.10.6", default-features = false, optional = true }
@@ -375,6 +377,13 @@ test = false
 [[bin]]
 name = "caja-linux"
 path = "src/bin/caja_linux.rs"
+test = false
+required-features = ["caja", "ventanas"]
+
+# L1 (docs/CAJA_LINUX_X86_LOOP.md): la caja Linux de x86-64.
+[[bin]]
+name = "caja-linux-x86"
+path = "src/bin/caja_linux_x86.rs"
 test = false
 required-features = ["caja", "ventanas"]
 

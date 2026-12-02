@@ -203,6 +203,21 @@ pub const CAJAS_CAMBIADAS: u32 = 26;
 /// manda `sesiones`, y nadie más (nadie más tiene esa llave), `SOLTAR`. Contesta un i32: 0, o `PROTEGIDO` a cualquier
 /// otro programa (que se queda sin ser oído). Una caja que vuelve (relanzada) se apunta otra vez y la llave vieja se
 /// cierra.
+/// De la caja Amiga de la imagen de usar (`docs/CAJA_LINUX_X86_LOOP.md`, A2): se apunta para recibir los programas
+/// Amiga que se piden desde DashOS (orden y la llave de escribir de un canal que solo ella lee; contesta un i32). Solo
+/// `caja-amiga` del sistema; una vez. Por ese canal le llega `LANZAR_AMIGA` tal cual.
+pub const ESCUCHAR_LANZAR: u32 = 32;
+/// De la barra o el dock (A2): abrir un programa Amiga en la caja (orden, largo del camino (u32), el camino de dos con
+/// sus argumentos detrás, como en el Shell del Amiga: `AmigaOS:Apps/hippoplayer/HippoPlayer`). Solo con alguien
+/// delante, y como mucho `MAX_CAMINO_AMIGA` bytes sin letras de control. Contesta un i32: 0, o `NO_EXISTE` si no hay caja
+/// que escuche.
+pub const LANZAR_AMIGA: u32 = 33;
+pub const MAX_CAMINO_AMIGA: usize = 200;
+/// De la barra o el dock (L5 de `docs/CAJA_LINUX_X86_LOOP.md`): abrir un programa de la caja Linux (orden, largo (u32) y
+/// el nombre de su `.desktop`, sin ".desktop": `firefox`; letras, cifras, '.', '_' y '-', hasta `MAX_PROGRAMA_LINUX`).
+/// Como `LANZAR_AMIGA`, a la caja que escucha (la caja Linux también se apunta con `ESCUCHAR_LANZAR`).
+pub const LANZAR_LINUX: u32 = 34;
+pub const MAX_PROGRAMA_LINUX: usize = 64;
 pub const ESCUCHAR_MEMORIA: u32 = 27;
 /// De `sesiones` a una caja, por su canal de `ESCUCHAR_MEMORIA`: el aviso de memoria baja del kernel (llamada 53). La
 /// orden, el nivel (u32: 1 memoria baja, que suelte lo que pueda; 0 otra vez normal), los bytes libres para procesos
