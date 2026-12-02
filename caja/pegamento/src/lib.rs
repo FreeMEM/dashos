@@ -188,9 +188,15 @@ const NEGADOS_A_LA_VISTA: u32 = 4;
 /// La interrupción de nivel 6 de la caja (`N_INTERRUPCION` de caja.h).
 const N_INTERRUPCION: u16 = 0xff01;
 /// Llaves de la caja (`kernel/src/inicio.rs`): 1 el permiso de página 0, 2 el canal "ventanas", 3 "archivos".
-const LLAVE_VENTANAS: u32 = 2;
+/// Las llaves de los canales, por su nombre en la tabla de llaves (A1: la caja de usar lleva una de datos más,
+/// "caja-uso", y los números se corren); sin tabla, las de siempre.
+fn llave_ventanas() -> u32 {
+    dashos::llaves::buscar("ventanas").unwrap_or(2)
+}
 #[cfg(feature = "dashos")]
-const LLAVE_ARCHIVOS: u32 = 3;
+fn llave_archivos() -> u32 {
+    dashos::llaves::buscar("archivos").unwrap_or(3)
+}
 /// Lo más que una tarea espera en `Wait` sin que llegue nada antes de que la caja la corte.
 const ESPERA_MAXIMA_US: u64 = 60_000_000;
 /// Avisos del Enforcer que se escriben de cada tarea (los demás solo se cuentan).
@@ -477,7 +483,7 @@ pub unsafe extern "C" fn caja_rust_arrancar(
     }
     let mut consola = Consola::default();
     let (dos, vol) = montar_volumenes(&mut ex, &mut consola);
-    let comp = CompositorWayland::conectar(LLAVE_VENTANAS);
+    let comp = CompositorWayland::conectar(llave_ventanas());
     let conectado = comp.conectado;
     let gr = match CajaGrafica::instalar(&mut ex, comp, Numeros::default()) {
         Ok(g) => g,
@@ -755,7 +761,7 @@ pub unsafe extern "C" fn caja_rust_arrancar(
 /// cajón). Lo que dice de ellos, para la consola.
 #[cfg(feature = "dashos")]
 fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_dos::Dos<Guardia<Fs>>, String) {
-    let fs = Fs::abrir(LLAVE_ARCHIVOS);
+    let fs = Fs::abrir(llave_archivos());
     let hay_fs = fs.is_some();
     let mut fs = fs.unwrap_or_else(Fs::sin_servicio);
     let con_cajon = hay_fs && caja_dos::SistemaArchivos::mirar(&mut fs, RAIZ_SYS, "").is_ok();

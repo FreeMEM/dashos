@@ -218,3 +218,25 @@ hvc1 y dice "listo": hasta entonces la caja guarda las órdenes (la primera lleg
 perdía). `DASHOS_CAJA_LINUX_YA` al compilar la arranca enseguida (para pruebas).
 
 Medido (KVM anidado): del clic en Firefox, con Linux apagado, a "firefox: empieza", unos 5 s; su ventana, poco después.
+
+### 2026-12-02: la imagen de usar de x86, como la de ARM (lo pidió el usuario)
+
+Lo vio el usuario con `make -C kernel x86-uso-linux` (4 GB, tras #46): la caja Amiga no arrancaba, HippoPlayer no iba en
+el dock y el escritorio no tenía fondo.
+- **La caja Amiga no se lanzaba** ("caja-amiga: no se pudo lanzar (-3)"): la llave de datos "caja-uso" (la marca de la
+  caja de usar, L-commit `6dbac356`) se creaba solo con leer, sin transferir, y `proceso_crear` daba `E_DERECHOS`. Ahora
+  con transferir, en x86 y en ARM (`inicio.rs`, `inicio_x86.rs`).
+- **Y, lanzada, no hablaba con nadie**: con esa llave de más delante, los canales se corrían un número, y la caja los
+  usaba por número (2 ventanas, 3 archivos, 4 sesiones): `sesiones` daba -4 y no veía el AmigaOS del usuario. Ahora los
+  busca por su nombre en la tabla de llaves (como ya hacían sonido, red y aviso), con los números de siempre si no hay
+  tabla (`caja/pegamento`).
+- **El dock**: `x86-uso` y `x86-uso-linux` llevan el AmigaOS del usuario si está (`AMIGAOS_X86`, de serie
+  `~/.cache/dash-emu/sys32mui-apps`; se copia al disco de la imagen, nunca a git; el pendrive no lo lleva) y fijan
+  HippoPlayer y ProTracker de fábrica (en `x86-uso-linux`, delante de Firefox y foot).
+- **El fondo**: el atardecer de serie, como en las pruebas de ARM (`fondo=atardecer.png`).
+- El disco de x86 compila también `archivos/herramientas` (en un worktree nuevo faltaba `duenos`).
+- Visto en QEMU (KVM, 4 GB, 1920x1080, sin la caja Linux): la caja arranca con el AmigaOS del usuario, el dock enseña
+  HippoPlayer y ProTracker con sus iconos, y los dos se abren desde él; HippoPlayer, entero.
+- Queda: la pantalla de ProTracker (640x480 a 2x) sale negra; los servicios de las dos imágenes son los mismos (Ajustes es
+  el centro de control, en las dos); si el dock debe dejar de esconderse solo, lo decide el usuario (hoy, como el de
+  shiva). Sin probar: `x86-uso-linux` con Firefox y la caja de usar de ARM (`virt-uso`), que tenía los dos mismos fallos.

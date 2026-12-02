@@ -411,7 +411,7 @@ pub fn lanzar(_a: &crate::base::acpi::Acpi, funciones: &[Funcion]) -> bool {
     // A1: la marca de la caja Amiga de usar ("caja-uso"): `inicio` no la espera.
     #[cfg(feature = "uso")]
     if let Some(m) = memoria::Memoria::nueva(memoria::PAGINA as usize, &crate::cupo::Cupo::raiz()) {
-        apuntar(&mut llaves, "caja-uso", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER));
+        apuntar(&mut llaves, "caja-uso", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER | crate::objetos::TRANSFERIR));
     }
     // L1 (`docs/CAJA_LINUX_X86_LOOP.md`): el kernel de la caja Linux de x86 (`build.rs`, vacío si no se dio al compilar),
     // en un objeto de memoria de solo lectura.
