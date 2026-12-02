@@ -471,3 +471,9 @@ estabilidad y velocidad, por ese orden.
   diseñar.
 - **La documentación cuenta lo que hay**: el README dice el estado de ARM y de x86-64, y cómo probar la caja Amiga
   como programa de Linux, avisando de que todavía no está madura (a raíz de la pregunta de Miki en el grupo de AROS).
+
+## Decisiones del usuario del 2026-12-02
+
+- **DashOS en máquinas PowerPC (Mirari, AmigaOne X5000, Pegasos II, A1222): parado.** Primero x86 y ARM. Lo pensado
+  queda en `docs/diseño/S40-ppc-anfitrion.md`, con sus preguntas sin contestar, para cuando se retome. No toca a la
+  caja PowerPC (S17), que corre programas PPC dentro de DashOS en ARM.

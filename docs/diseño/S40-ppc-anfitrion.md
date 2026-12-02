@@ -2,7 +2,10 @@
 
 Encargo del usuario del 2026-12-02: planificar qué haría falta para que DashOS arranque en las máquinas PowerPC de la
 comunidad Amiga. No es la caja PowerPC (S17, el JIT de PPC para programas de OS4 y MorphOS dentro de DashOS en ARM o
-x86): aquí DashOS corre **en** la máquina PPC. Estado: plan, sin empezar.
+x86): aquí DashOS corre **en** la máquina PPC.
+
+**Estado: parado** (usuario, 2026-12-02: "lo vamos a parar, vamos a centrarnos primero en x86 y ARM"). El plan
+se guarda tal cual para retomarlo; las preguntas del final siguen abiertas.
 
 ## Las máquinas
 
