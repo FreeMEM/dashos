@@ -54,7 +54,7 @@ prueba() {   # cómo lanzar la caja
             fallos=$((fallos + 1)); fi
     done
     # Las del oráculo que abren ventanas, con el compositor de Wayland de mentira (sin tocar el escritorio).
-    for p in gfx2 intui2 capa2; do
+    for p in gfx2 intui2 capa2 clip gadget; do
         (cd "$t" && exec timeout 60 python3 "$AQUI/compositor_falso.py" wl.sock "$p.png" esperar:50 > "comp-$p.txt" 2>&1) &
         cp=$!
         sleep 0.5

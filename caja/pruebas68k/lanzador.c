@@ -18,6 +18,10 @@
       hasta N                      espera a que acaben todos los lanzados, como mucho N décimas
       ventana texto N              espera, como mucho N décimas, a que haya una ventana cuyo título lleve `texto` (en
                                    cualquier pantalla) y dice a los cuántos segundos salió: lo que tarda en abrir
+      mientras texto N             espera, como mucho N décimas, mientras haya una ventana cuyo título lleve `texto`:
+                                   para los programas que se separan de la consola (HippoPlayer), que la caja no se
+                                   quede abierta cuando se cierran sus ventanas. Con `*` (en `ventana` también),
+                                   una ventana cualquiera
 
     Al final espera a que acaben todos los que lanzó (si acabara antes, se los llevaría con él: en la caja, las tareas
     de un programa mueren con él). Cada cosa que hace la dice por la consola, con su tiempo desde que empezó, para
@@ -143,7 +147,8 @@ static int contiene(const char *pajar, const char *aguja)
     return 0;
 }
 
-/* Una ventana con ese texto en el título, en alguna pantalla (las listas de IntuitionBase, con LockIBase). */
+/* Una ventana con ese texto en el título, en alguna pantalla (las listas de IntuitionBase, con LockIBase); con "*",
+   una cualquiera. */
 static int hay_ventana(const char *texto)
 {
     if (!IntuitionBase) return 0;
@@ -151,7 +156,7 @@ static int hay_ventana(const char *texto)
     ULONG l = LockIBase(0);
     for (struct Screen *s = IntuitionBase->FirstScreen; s && !si; s = s->NextScreen)
         for (struct Window *w = s->FirstWindow; w && !si; w = w->NextWindow)
-            si = contiene((const char *)w->Title, texto);
+            si = (texto[0] == '*' && !texto[1]) || contiene((const char *)w->Title, texto);
     UnlockIBase(l);
     return si;
 }
@@ -276,6 +281,11 @@ LONG inicio(void)
             while (texto && !hay_ventana(texto) && ahora_decimas() < tope) Delay(5);
             if (texto && hay_ventana(texto)) di("ventana \"%s\" a los %ld ms de pedirla\n", (LONG)texto, (LONG)(ahora_decimas() - t) * 100, 0);
             else di("ventana \"%s\": no sale\n", (LONG)(texto ? texto : ""), 0, 0);
+        } else if (igual(orden, "mientras")) {
+            char *texto = palabra(&q);
+            ULONG tope = ahora_decimas() + (ULONG)numero(palabra(&q));
+            while (texto && hay_ventana(texto) && ahora_decimas() < tope) Delay(10);
+            di("mientras \"%s\": ya no está\n", (LONG)(texto ? texto : ""), 0, 0);
         } else if (igual(orden, "hasta")) {
             ULONG tope = ahora_decimas() + (ULONG)numero(palabra(&q));
             while (quedan() && ahora_decimas() < tope) Delay(10);

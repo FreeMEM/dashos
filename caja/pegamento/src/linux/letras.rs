@@ -58,6 +58,15 @@ pub fn pantallas_sueltas() -> bool {
     sys::entorno(b"CAJA_AMIGA_PANTALLAS\0") != Some(b"propias")
 }
 
+/// El `app_id` de las ventanas (`xdg_toplevel.set_app_id`), para que el escritorio las junte con su lanzador (su
+/// icono en el dock): `CAJA_AMIGA_APP_ID` (letras, números, `.`, `-` y `_`; como mucho 64), o "caja-amiga".
+pub fn app_id() -> &'static str {
+    match sys::entorno(b"CAJA_AMIGA_APP_ID\0").and_then(|v| core::str::from_utf8(v).ok()) {
+        Some(s) if !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) => s,
+        _ => "caja-amiga",
+    }
+}
+
 /// Un fichero entero, en memoria para siempre (la fuente vive lo que la caja).
 fn leer(camino: &str) -> Option<&'static [u8]> {
     let fd = sys::openat(sys::AT_FDCWD, &Camino::de(camino)?, sys::O_RDONLY, 0).ok()?;
