@@ -17,6 +17,8 @@ haya compilado `make -C kernel x86-uso-imagen target/nvme-x86.img`, y sigue los 
     tecla A [B...]             una combinación (nombres de QMP: ret, esc, meta_l...)
     dock TEXTO [derecho|centro] un clic en el icono del dock cuyo programa lleve TEXTO (lo que dice el dock por la serie)
     menu fijar                 en el menú abierto del dock, un clic en "Fijar" o "Quitar"
+    ajustes                    abre Ajustes (el centro de control) desde el desplegable de procesos de la barra
+    arrastra X1 Y1 X2 Y2       arrastra con el botón izquierdo
     sys                        abre el explorador en SYS: (doble clic en su disco del Workbench)
     cosa NOMBRE [uno]          doble clic (o uno) en NOMBRE del explorador (lo que dice de sus sitios)
     apagar                     apaga QEMU
@@ -189,6 +191,15 @@ try:
             captura(a[0])
         elif o == "clic":
             clic(int(a[0]), int(a[1]), "right" if a[2:] == ["derecho"] else "left")
+        elif o == "arrastra":
+            # Pulsa en (X1, Y1), lleva el ratón a (X2, Y2) en pasos y suelta.
+            x1, y1, x2, y2 = map(int, a[:4])
+            ir(x1, y1)
+            q.orden("input-send-event", events=[{"type": "btn", "data": {"down": True, "button": "left"}}])
+            for k in range(1, 11):
+                ir(x1 + (x2 - x1) * k // 10, y1 + (y2 - y1) * k // 10)
+            q.orden("input-send-event", events=[{"type": "btn", "data": {"down": False, "button": "left"}}])
+            apuntar(f"arrastra de ({x1}, {y1}) a ({x2}, {y2})")
         elif o == "ir":
             ir(int(a[0]), int(a[1]))
         elif o == "teclea":
@@ -213,6 +224,21 @@ try:
                 apuntar(f"menú: {a[0]}")
             else:
                 apuntar(f"menú sin {a[0]}")
+        elif o == "ajustes":
+            # Ajustes (el centro, en el monitor del sistema), desde el pie del desplegable de procesos de la barra.
+            desde = len(texto())
+            p_ = re.findall(r"\[barra\] CPU y memoria: [^\n]*; en \((\d+), (\d+)\)", texto())
+            if not p_:
+                apuntar("sin el botón de CPU y memoria de la barra")
+                continue
+            clic(int(p_[-1][0]), int(p_[-1][1]))
+            d = hasta(r"\[barra\] procesos abiertos: [^\n]*abrir el monitor en \((\d+), (\d+)\)", 15, desde)
+            esquina = re.findall(r"\[compositor\] capa de (?:barra|procesos)[^\n]* en \((\d+), (\d+)\)", texto())
+            if d:
+                ex, ey = (int(esquina[-1][0]), int(esquina[-1][1])) if esquina else (0, 0)
+                clic(ex + int(d[-1][0]), ey + int(d[-1][1]))
+                apuntar(f"Ajustes desde el desplegable ({ex + int(d[-1][0])}, {ey + int(d[-1][1])})")
+            hasta(r"\[compositor\] ventana de centro en", 20, desde)
         elif o == "sys":
             # El explorador en SYS:, con un doble clic en su disco del Workbench (su capa y el sitio del icono).
             c = re.findall(r"\[compositor\] capa de workbench en \((\d+), (\d+)\)", texto())

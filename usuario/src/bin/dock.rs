@@ -609,11 +609,12 @@ fn lanzar(c: &mut Cliente, nombre: &str) -> (i32, u64) {
     if n == 12 { (i32::from_le_bytes(r[0..4].try_into().unwrap()), u64::from_le_bytes(r[4..12].try_into().unwrap())) } else { (i32::MIN, 0) }
 }
 
-/// A2 (`docs/CAJA_LINUX_X86_LOOP.md`): pide a `sesiones` que la caja Amiga abra `ruta` (su ruta de dos). El estado.
-fn lanzar_amiga(c: &mut Cliente, ruta: &str) -> i32 {
+/// A2 y L5 (`docs/CAJA_LINUX_X86_LOOP.md`): pide a `sesiones` que una caja abra un programa (`LANZAR_AMIGA` con su ruta
+/// de dos, o `LANZAR_LINUX` con el nombre de su .desktop). El estado.
+fn lanzar_caja(c: &mut Cliente, orden: u32, ruta: &str) -> i32 {
     let n = ruta.len().min(s::MAX_CAMINO_AMIGA);
     let mut p = Vec::with_capacity(8 + n);
-    p.extend_from_slice(&s::LANZAR_AMIGA.to_le_bytes());
+    p.extend_from_slice(&orden.to_le_bytes());
     p.extend_from_slice(&(n as u32).to_le_bytes());
     p.extend_from_slice(&ruta.as_bytes()[..n]);
     let (lectura, suyo) = dashos::canal_crear();
@@ -638,6 +639,16 @@ fn lanzar_amiga(c: &mut Cliente, ruta: &str) -> i32 {
 /// archivos (`AmigaOS:` es `SYS:Amiga/AmigaOS`, donde lo pone el disco), con `iconos_cajas`. `None` si no lo hay o no se
 /// entiende.
 fn icono_amiga(programa: &str) -> Option<kit::imagen::Imagen> {
+    // L7: los de la caja Linux (`linux:<id>`), su PNG en `SYS:Iconos/Linux` (de `caja_linux_invitado.py`).
+    if let Some(id) = programa.strip_prefix(ajustes::PREFIJO_LINUX) {
+        let camino = alloc::format!("Iconos/Linux/{}.png", id);
+        let ses = Sesion::abrir()?;
+        let (e, _, leidos, _, total) = ses.pedir(a::LEER_NOMBRE, 1, 0, a::VENTANA as u64, camino.as_bytes());
+        if e != a::BIEN || leidos != total {
+            return None;
+        }
+        return kit::png::leer(&ses.ventana()[..leidos as usize], 512 * 512).ok();
+    }
     let ruta = programa.strip_prefix(ajustes::PREFIJO_AMIGA)?;
     let (vol, resto) = ruta.split_once(':')?;
     let base = match vol {
@@ -872,7 +883,7 @@ fn pintar_dock(px: &mut [u32], w: i32, h: i32, e: &Estado, m: &Muelle, ahora: u6
                     e.medio_dibujar(&mut l, br.x + (bw - mm) / 2, br.y + 13, &txt, t.sobre_primario);
                 }
             }
-            _ if it.programa.starts_with(ajustes::PREFIJO_AMIGA) && e.icono_de_amiga(&it.programa, |img| iconos_cajas::dibujo::pintar(&mut l, r.x, r.y, lado, img)) => {}
+            _ if (it.programa.starts_with(ajustes::PREFIJO_AMIGA) || it.programa.starts_with(ajustes::PREFIJO_LINUX)) && e.icono_de_amiga(&it.programa, |img| iconos_cajas::dibujo::pintar(&mut l, r.x, r.y, lado, img)) => {}
             _ => {
                 match icono_programa::icono(&it.programa, lado as u32) {
                     Some(ic) if ic.px.len() == (ic.lado * ic.lado) as usize => {
@@ -1554,8 +1565,13 @@ impl Estado {
     }
 
     fn abrir_programa(&self, c: &mut Cliente, programa: &str) {
+        if let Some(id) = programa.strip_prefix(ajustes::PREFIJO_LINUX) {
+            let estado = lanzar_caja(c, s::LANZAR_LINUX, id);
+            println!("  [dock] pide a la caja Linux {}: {}", id, estado);
+            return;
+        }
         if let Some(ruta) = programa.strip_prefix(ajustes::PREFIJO_AMIGA) {
-            let estado = lanzar_amiga(c, ruta);
+            let estado = lanzar_caja(c, s::LANZAR_AMIGA, ruta);
             println!("  [dock] pide a la caja Amiga {}: {}", ruta, estado);
             return;
         }

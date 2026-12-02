@@ -368,7 +368,13 @@ fn numero(clave: &str, v: &str, min: i32, max: i32, problemas: &mut Vec<Problema
 pub const PREFIJO_AMIGA: &str = "amiga:";
 pub const MAX_AMIGA: usize = 160;
 
+/// L5: un programa de la caja Linux se fija como `linux:` y el nombre de su `.desktop` (`linux:firefox`).
+pub const PREFIJO_LINUX: &str = "linux:";
+
 pub fn nombre_valido(n: &str) -> bool {
+    if let Some(r) = n.strip_prefix(PREFIJO_LINUX) {
+        return !r.is_empty() && r.len() <= 64 && r.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'));
+    }
     if let Some(r) = n.strip_prefix(PREFIJO_AMIGA) {
         return r.contains(':') && n.len() <= MAX_AMIGA && !r.starts_with(':') && !r.contains(',') && !r.chars().any(char::is_control);
     }
@@ -525,7 +531,7 @@ indicador (indicatorStyle): circulo, linea o ninguno. borde, color_borde (texto,
 lanzador (launcherEnabled). max_fijados y max_abiertos (maxVisibleApps, maxVisibleRunningApps; 0 sin límite). insignia_desbordado.\n\
 aumento (magnification), escala_aumento (105-160), perfil_aumento (parabolico, coseno, gauss), aumento_expandir (magnificationExpand).\n\
 al_abrir (no está en DMS): latido (el punto de abierto late hasta que sale la ventana), rebote o nada. clic_central: cerrar o abrir. pantalla_completa.\n\
-fijados: los programas fijados, por su nombre en Programas (o amiga: y su ruta en la caja Amiga), separados por comas.";
+fijados: los programas fijados, por su nombre en Programas (o amiga: y su ruta en la caja Amiga, o linux: y su .desktop), separados por comas.";
 
 impl Osd {
     pub fn de_pares<'a>(pares: impl IntoIterator<Item = (&'a str, &'a str)>) -> (Osd, Vec<Problema>) {

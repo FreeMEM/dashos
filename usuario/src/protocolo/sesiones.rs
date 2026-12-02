@@ -213,6 +213,11 @@ pub const ESCUCHAR_LANZAR: u32 = 32;
 /// que escuche.
 pub const LANZAR_AMIGA: u32 = 33;
 pub const MAX_CAMINO_AMIGA: usize = 200;
+/// De la barra o el dock (L5 de `docs/CAJA_LINUX_X86_LOOP.md`): abrir un programa de la caja Linux (orden, largo (u32) y
+/// el nombre de su `.desktop`, sin ".desktop": `firefox`; letras, cifras, '.', '_' y '-', hasta `MAX_PROGRAMA_LINUX`).
+/// Como `LANZAR_AMIGA`, a la caja que escucha (la caja Linux también se apunta con `ESCUCHAR_LANZAR`).
+pub const LANZAR_LINUX: u32 = 34;
+pub const MAX_PROGRAMA_LINUX: usize = 64;
 pub const ESCUCHAR_MEMORIA: u32 = 27;
 /// De `sesiones` a una caja, por su canal de `ESCUCHAR_MEMORIA`: el aviso de memoria baja del kernel (llamada 53). La
 /// orden, el nivel (u32: 1 memoria baja, que suelte lo que pueda; 0 otra vez normal), los bytes libres para procesos

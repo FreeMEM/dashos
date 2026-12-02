@@ -1,0 +1,626 @@
+//! La caja Linux de x86-64 (L1 de `docs/CAJA_LINUX_X86_LOOP.md`): Arch Linux de x86-64 en una máquina del hipervisor de
+//! x86 (`base/x86_64/hiper.rs`), con sus ventanas en el escritorio de DashOS por el puente de Wayland, como la de ARM
+//! (`caja_linux.rs`, H9).
+//!
+//! La máquina es la del dominio de x86 (`dominio_x86.rs` y `caja_vmm::x86`: el bzImage por el protocolo de 32 bits, la
+//! tabla MP, el APIC local y el IOAPIC emulados, COM1 para `earlyprintk`), con los aparatos virtio-mmio de la caja de
+//! ARM, que Linux encuentra por su línea de órdenes (`virtio_mmio.device=`):
+//! - la consola (virtio-console, hvc0): cada línea, al registro con "linux: " delante;
+//! - el disco (virtio-blk): la partición de la caja Linux en el disco, por el servicio "disco" (`disco_caja.rs`);
+//! - vsock: el puente de Wayland (`puente_caja.rs`): los programas gráficos de Linux, en ventanas de DashOS.
+//!
+//! Con `VCPUS` vCPU (L3), cada una en su hilo: la máquina (los aparatos, los APIC y el IOAPIC) la comparten con un
+//! cerrojo; las secundarias esperan su SIPI (Linux las arranca con INIT y SIPI por el APIC) y arrancan en modo real.
+//! Acaba cuando Linux se apaga ("reboot: Power down") o la máquina muere.
+//!
+//! Llaves, por su nombre (`dashos::llaves`): "sistema" (la RAM y si hay hipervisor), "linux" (el bzImage, de solo
+//! lectura) y los canales "ventanas", "disco", "sesiones" (el permiso de máquinas virtuales) y "red".
+
+#![no_std]
+#![no_main]
+
+extern crate alloc;
+
+#[allow(dead_code)]
+#[path = "../ventana_cliente.rs"]
+mod ventana_cliente;
+#[allow(dead_code)]
+#[path = "../puente_caja.rs"]
+mod puente_caja;
+#[allow(dead_code)]
+#[path = "../disco_caja.rs"]
+mod disco_caja;
+#[path = "../dominio_x86.rs"]
+mod dominio_x86;
+#[path = "../red_caja.rs"]
+mod red_caja;
+
+use alloc::boxed::Box;
+use alloc::rc::Rc;
+use alloc::string::String;
+use alloc::vec::Vec;
+use caja_vmm::virtio::bloque::Bloque;
+use caja_vmm::virtio::consola::{Consola, ExtremoConsola};
+use caja_vmm::virtio::mmio::TransporteMmio;
+use caja_vmm::virtio::vsock::Vsock;
+use caja_vmm::x86::apic::Lapic;
+use core::cell::{RefCell, UnsafeCell};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use dashos::println;
+use disco_caja::{CuentasDisco, DiscoNvme};
+use dominio_x86::{Dominio, Extra};
+
+dashos::programa!(principal);
+dashos::monton!();
+
+/// Un dato que comparten los hilos de la caja, con su cerrojo (como en `caja_linux.rs`; lo usa `puente_caja`).
+struct Compartida<T> {
+    cerrojo: dashos::hilos::Cerrojo,
+    dato: UnsafeCell<T>,
+}
+
+// SAFETY: `dato` solo se toca con el cerrojo tomado (`con`), y `con` no se anida.
+unsafe impl<T> Sync for Compartida<T> {}
+
+impl<T> Compartida<T> {
+    const fn nueva(t: T) -> Self {
+        Self { cerrojo: dashos::hilos::Cerrojo::nuevo(), dato: UnsafeCell::new(t) }
+    }
+
+    fn con<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        self.cerrojo.tomar();
+        // SAFETY: con el cerrojo tomado nadie más lo toca.
+        let r = f(unsafe { &mut *self.dato.get() });
+        self.cerrojo.soltar();
+        r
+    }
+}
+
+/// Lo que comparten la vCPU y los hilos que dejan algo para el invitado (el del puente de Wayland).
+struct Compartido {
+    /// Hay algo nuevo para el invitado: los aparatos tienen que mirar (`MaquinaX86::sondear`).
+    aviso: AtomicBool,
+    /// La llave de la vCPU (0 si no hay máquina): quien deja algo la patea, y ella lo mira.
+    vcpu0: AtomicU32,
+}
+
+static COMPARTIDO: Compartido = Compartido { aviso: AtomicBool::new(false), vcpu0: AtomicU32::new(0) };
+
+impl Compartido {
+    fn avisar(&self) {
+        self.aviso.store(true, Ordering::Release);
+        let v = self.vcpu0.load(Ordering::Acquire);
+        if v != 0 {
+            dashos::maquina_patear(v);
+        }
+    }
+}
+
+/// Las vCPU del invitado (L3).
+const VCPUS: usize = 4;
+
+/// La máquina, compartida por los hilos de las vCPU.
+static CAJA: Compartida<Option<(Dominio, Cmos)>> = Compartida::nueva(None);
+/// La llave de cada vCPU (0: aún no).
+static LLAVES: [AtomicU32; VCPUS] = [const { AtomicU32::new(0) }; VCPUS];
+/// La SIPI que espera cada vCPU secundaria: su vector + 1 (0: ninguna).
+static SIPI: [AtomicU32; VCPUS] = [const { AtomicU32::new(0) }; VCPUS];
+/// Se acabó la máquina (Linux se apagó o algo fue mal): los hilos salen.
+static FIN: AtomicBool = AtomicBool::new(false);
+/// Salidas, entre todas.
+static SALIDAS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// Dónde se leen el bzImage y lo del sistema.
+const VA_SISTEMA: usize = 0x1800_0000;
+const VA_LINUX: usize = 0x2000_0000;
+/// Los aparatos virtio-mmio: de 4 KB, seguidos desde aquí, cada uno con su pin del IOAPIC (de los de ISA que la tabla MP
+/// lleva a sus pines, sin el 4 de COM1 ni el 8 del reloj del CMOS).
+const VIRTIO: u64 = 0xD000_0000;
+const PINES: [usize; 6] = [5, 6, 7, 9, 10, 11];
+/// La línea de órdenes del kernel: la consola temprana por COM1 y la de verdad por hvc0, el disco como raíz, la frecuencia
+/// del TSC (no la calibra) y los aparatos.
+fn linea(aparatos: usize) -> String {
+    let mut l = alloc::format!(
+        "earlyprintk=serial,0x3f8,115200 console=hvc0 root=/dev/vda rw rootwait panic=-1 tsc_early_khz={} tsc=reliable printk.devkmsg=on",
+        dashos::frecuencia() / 1000
+    );
+    for (k, pin) in PINES.iter().enumerate().take(aparatos) {
+        l.push_str(&alloc::format!(" virtio_mmio.device=4K@{:#x}:{}", VIRTIO + 0x1000 * k as u64, pin));
+    }
+    l
+}
+
+/// Un objeto de memoria de datos, proyectado de solo lectura en `va`.
+fn datos(llave: u32, va: usize) -> Option<&'static [u8]> {
+    let tam = dashos::memoria_tamano(llave);
+    if tam <= 0 || dashos::memoria_proyectar(llave, va, false) != 0 {
+        return None;
+    }
+    // SAFETY: recién proyectado aquí, solo de lectura, `tam` bytes.
+    Some(unsafe { core::slice::from_raw_parts(va as *const u8, tam as usize) })
+}
+
+/// Pide a `sesiones` el permiso de máquinas virtuales (como la caja de ARM): se reintenta hasta 60 s, porque `sesiones`
+/// puede estar arrancando. La llave, o el estado.
+fn pedir_permiso(sesiones: u32) -> Result<u32, i64> {
+    let nombre = b"maquinas";
+    let mut m = [0u8; 20];
+    m[0..4].copy_from_slice(&dashos::protocolo::sesiones::SERVICIO.to_le_bytes());
+    m[4..8].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
+    m[12..20].copy_from_slice(nombre);
+    let hasta = dashos::ahora_us() + 60_000_000;
+    let mut ultimo = -1;
+    while dashos::ahora_us() < hasta {
+        let (lectura, suyo) = dashos::canal_crear();
+        if dashos::canal_escribir(sesiones, &m, &[suyo]) != 0 {
+            dashos::cerrar(lectura);
+            dashos::cerrar(suyo);
+            dashos::dormir_us(200_000);
+            continue;
+        }
+        let mut r = [0u8; 4];
+        let mut ll = [0u32; 1];
+        let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 5_000_000);
+        dashos::cerrar(lectura);
+        if n == 4 && k == 1 && i32::from_le_bytes(r) == 0 {
+            return Ok(ll[0]);
+        }
+        if k == 1 {
+            dashos::cerrar(ll[0]);
+        }
+        ultimo = if n == 4 { i32::from_le_bytes(r) as i64 } else { n };
+        if ultimo == -2 {
+            break;
+        }
+    }
+    Err(ultimo)
+}
+
+/// La consola del invitado (hvc0): cada línea, al registro. Sin entrada de momento (la terminal, después).
+struct Registro {
+    linea: Vec<u8>,
+}
+
+impl ExtremoConsola for Registro {
+    fn salida(&mut self, datos: &[u8]) {
+        for &b in datos {
+            if b == b'\n' {
+                let l = String::from_utf8_lossy(&self.linea).into_owned();
+                println!("  [caja-linux] linux: {}", l.trim_end_matches('\r'));
+                self.linea.clear();
+            } else if self.linea.len() < 512 {
+                self.linea.push(b);
+            }
+        }
+    }
+    fn hay_entrada(&self) -> bool {
+        false
+    }
+    fn entrada(&mut self, _buf: &mut [u8]) -> usize {
+        0
+    }
+}
+
+// --- L5: los programas de Linux que pide DashOS (el dock), al agente del invitado ---
+//
+// La caja se apunta en `sesiones` (`ESCUCHAR_LANZAR`) con un canal que solo ella lee; por él le llegan los
+// `LANZAR_LINUX` (el nombre de un .desktop). Un hilo los pasa a "abrir <id>" en la cola de la segunda consola (hvc1),
+// que lee el agente del invitado (`dashos-agente`, de `caja_linux_invitado.py`), y avisa a la vCPU.
+
+static ORDENES: Compartida<alloc::collections::VecDeque<u8>> = Compartida::nueva(alloc::collections::VecDeque::new());
+
+struct PilaHilo(UnsafeCell<[u8; 32 << 10]>);
+// SAFETY: solo la usa el hilo de las órdenes, que se crea una vez.
+unsafe impl Sync for PilaHilo {}
+static PILA_ORDENES: PilaHilo = PilaHilo(UnsafeCell::new([0; 32 << 10]));
+
+/// Se apunta en `sesiones` y escucha en un hilo. Verdadero si escucha.
+fn escuchar_programas(sesiones: u32) -> bool {
+    use dashos::protocolo::sesiones as ps;
+    let (lectura, escritura) = dashos::canal_crear();
+    let (resp, vuelta) = dashos::canal_crear();
+    if dashos::canal_escribir(sesiones, &ps::ESCUCHAR_LANZAR.to_le_bytes(), &[vuelta, escritura]) != 0 {
+        for k in [lectura, escritura, resp, vuelta] {
+            dashos::cerrar(k);
+        }
+        return false;
+    }
+    let mut b = [0u8; 4];
+    let (n, _, _) = dashos::canal_leer_plazo(resp, &mut b, &mut [], 10_000_000);
+    dashos::cerrar(resp);
+    if n != 4 || i32::from_le_bytes(b) != 0 {
+        dashos::cerrar(lectura);
+        return false;
+    }
+    // SAFETY: solo se llama una vez; la pila es del hilo desde ahora.
+    let pila = unsafe { &mut *PILA_ORDENES.0.get() };
+    dashos::hilos::crear(hilo_ordenes, lectura as u64, pila, 0) >= 0
+}
+
+fn hilo_ordenes(lectura: u64) -> u64 {
+    use dashos::protocolo::sesiones as ps;
+    let mut b = [0u8; 8 + ps::MAX_PROGRAMA_LINUX];
+    loop {
+        let (n, _) = dashos::canal_leer(lectura as u32, &mut b, &mut []);
+        if n == dashos::E_CERRADO {
+            return 0;
+        }
+        if n < 8 || u32::from_le_bytes(b[0..4].try_into().unwrap()) != ps::LANZAR_LINUX {
+            continue;
+        }
+        let nl = u32::from_le_bytes(b[4..8].try_into().unwrap()) as usize;
+        let Some(id) = b.get(8..8 + nl).filter(|id| nl <= ps::MAX_PROGRAMA_LINUX && 8 + nl <= n as usize && !id.is_empty())
+        else {
+            continue;
+        };
+        if !id.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-')) {
+            continue;
+        }
+        println!("  [caja-linux] DashOS pide {}", core::str::from_utf8(id).unwrap_or("?"));
+        ORDENES.con(|q| {
+            if q.len() < 4096 {
+                q.extend(b"abrir ");
+                q.extend(id.iter());
+                q.push_back(b'\n');
+            }
+        });
+        COMPARTIDO.avisar();
+    }
+}
+
+/// La segunda consola (hvc1): lo que lee el agente del invitado. Las órdenes se guardan hasta que él dice "listo" (con
+/// la caja bajo demanda, la primera llega antes de que Linux arranque; antes de que el agente abra hvc1 se perderían).
+struct Agente;
+
+static AGENTE_LISTO: AtomicBool = AtomicBool::new(false);
+
+impl ExtremoConsola for Agente {
+    /// De lo que escribe el agente por hvc1 solo cuenta "listo" (lo demás lo dice por hvc0).
+    fn salida(&mut self, datos: &[u8]) {
+        if datos.windows(5).any(|w| w == b"listo") && !AGENTE_LISTO.swap(true, Ordering::AcqRel) {
+            println!("  [caja-linux] el agente del invitado está listo");
+            COMPARTIDO.aviso.store(true, Ordering::Release);
+        }
+    }
+    fn hay_entrada(&self) -> bool {
+        AGENTE_LISTO.load(Ordering::Acquire) && ORDENES.con(|q| !q.is_empty())
+    }
+    fn entrada(&mut self, buf: &mut [u8]) -> usize {
+        if !AGENTE_LISTO.load(Ordering::Acquire) {
+            return 0;
+        }
+        ORDENES.con(|q| {
+            let n = buf.len().min(q.len());
+            for (d, s) in buf.iter_mut().zip(q.drain(..n)) {
+                *d = s;
+            }
+            n
+        })
+    }
+}
+
+/// Lo que añade la caja a la máquina del dominio: el reloj del CMOS (puertos 0x70 y 0x71), con la hora de DashOS: sin
+/// él, el invitado leería ceros (el año 2000) y Firefox no se fiaría de ningún certificado. Solo leer: en BCD y de 24
+/// horas (registro B a 0x02), sin la marca de "actualizando" (A) y con la pila buena (D).
+struct Cmos {
+    indice: u8,
+}
+
+/// (año, mes, día, hora, minuto, segundo, día de la semana 1-7 con el domingo 1) de unos segundos desde 1970 (UTC).
+fn fecha(seg: u64) -> (u64, u64, u64, u64, u64, u64, u64) {
+    let dias = seg / 86400;
+    let (h, m, s_) = ((seg % 86400) / 3600, (seg % 3600) / 60, seg % 60);
+    // Días a fecha civil (el algoritmo de los ciclos de 400 años).
+    let z = dias as i64 + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let mes = if mp < 10 { mp + 3 } else { mp - 9 };
+    let ano = yoe + era * 400 + if mes <= 2 { 1 } else { 0 };
+    let semana = (dias + 4) % 7 + 1;
+    (ano as u64, mes as u64, d as u64, h, m, s_, semana)
+}
+
+fn bcd(v: u64) -> u64 {
+    (v / 10 % 10) << 4 | v % 10
+}
+
+impl Extra for Cmos {
+    fn puerto(&mut self, puerto: u16, _tam: u8, escribir: Option<u64>) -> Option<u64> {
+        match (puerto, escribir) {
+            (0x70, Some(v)) => {
+                self.indice = (v & 0x7F) as u8;
+                Some(0)
+            }
+            (0x70, None) => Some(self.indice as u64),
+            (0x71, Some(_)) => Some(0),
+            (0x71, None) => {
+                let (a, me, d, h, mi, se, sem) = fecha(dashos::hora_ns() / 1_000_000_000);
+                Some(match self.indice {
+                    0x00 => bcd(se),
+                    0x02 => bcd(mi),
+                    0x04 => bcd(h),
+                    0x06 => sem,
+                    0x07 => bcd(d),
+                    0x08 => bcd(me),
+                    0x09 => bcd(a % 100),
+                    0x32 => bcd(a / 100),
+                    0x0A => 0x26,
+                    0x0B => 0x02,
+                    0x0D => 0x80,
+                    _ => 0,
+                })
+            }
+            _ => None,
+        }
+    }
+    fn mmio(&mut self, _: u64, _: u8, _: Option<u64>) -> Option<u64> {
+        None
+    }
+    fn antes(&mut self, _: &mut Lapic) {}
+}
+
+/// La vCPU `k`: espera su SIPI (las secundarias), y corre: lo que hay que entregar, al kernel (sus huecos y su
+/// temporizador) con el cerrojo; el invitado, sin él; y la salida, con él otra vez.
+fn hilo_vcpu(k: u64) -> u64 {
+    use dashos::maquina as m;
+    let k = k as usize;
+    if k > 0 {
+        loop {
+            if FIN.load(Ordering::Acquire) {
+                return 0;
+            }
+            let s = SIPI[k].swap(0, Ordering::AcqRel);
+            if s != 0 {
+                let r = dashos::maquina_reiniciar_modo(LLAVES[k].load(Ordering::Acquire), ((s - 1) as u64) << 12, 0, m::MODO_REAL);
+                println!("  [caja-linux] x86: la vCPU {} arranca por su SIPI en {:#x}: {}", k, (s - 1) << 12, r);
+                break;
+            }
+            dashos::dormir_us(1_000);
+        }
+    }
+    let llave = LLAVES[k].load(Ordering::Acquire);
+    let mut inf = m::Informe::default();
+    let mut irq = m::Interrupciones::default();
+    let mut en_huecos = [0u8; m::LRS];
+    let mut valor = 0u64;
+    while !FIN.load(Ordering::Acquire) {
+        CAJA.con(|c| {
+            let Some((d, _)) = c.as_mut() else { return };
+            let (mq, mem) = d.partes();
+            if k == 0 && COMPARTIDO.aviso.swap(false, Ordering::AcqRel) {
+                mq.sondear(mem);
+            }
+            let l = &mut mq.lapics[k];
+            for h in 0..m::LRS {
+                if en_huecos[h] != 0 && irq.lr[h] == 0 {
+                    l.entregado(en_huecos[h]);
+                    en_huecos[h] = 0;
+                }
+            }
+            if irq.temporizador & m::TEMPORIZADOR_ENTREGADO != 0 {
+                l.entregado((irq.temporizador >> 8) as u8);
+            }
+            for v in l.sacar_pendientes() {
+                match (0..m::LRS).find(|&h| en_huecos[h] == 0 && irq.lr[h] == 0) {
+                    Some(h) => {
+                        irq.lr[h] = v as u64 | m::HUECO_PENDIENTE;
+                        en_huecos[h] = v;
+                    }
+                    None => l.poner_pendiente(v),
+                }
+            }
+            irq.temporizador = l.temporizador() | m::ESPERAR_WFI;
+        });
+        let r = dashos::maquina_correr_irq(llave, &mut inf, valor, &mut irq);
+        valor = 0;
+        SALIDAS.fetch_add(1, Ordering::Relaxed);
+        let i = inf;
+        CAJA.con(|c| {
+            let Some((d, cmos)) = c.as_mut() else { return };
+            let (mq, mem) = d.partes();
+            match r {
+                m::LECTURA => match mq.leer_de(k, i.direccion, i.tamano as u8, mem) {
+                    Some(v) => valor = v,
+                    None => {
+                        dashos::maquina_aborto(llave);
+                    }
+                },
+                m::ESCRITURA => {
+                    mq.escribir_de(k, i.direccion, i.tamano as u8, i.valor, mem);
+                }
+                m::PUERTO => {
+                    let puerto = i.direccion as u16;
+                    if i.x1 == 1 {
+                        valor = cmos.puerto(puerto, i.tamano as u8, None).unwrap_or_else(|| mq.puerto_leer(puerto, i.tamano as u8));
+                    } else if cmos.puerto(puerto, i.tamano as u8, Some(i.valor)).is_none() {
+                        mq.puerto_escribir(puerto, i.valor);
+                    }
+                }
+                m::REGISTRO => match mq.msr_de(k, i.direccion as u32, if i.x1 == 1 { None } else { Some(i.valor) }) {
+                    caja_vmm::x86::maquina::Msr::Vale(v) => valor = if i.x1 == 1 { v } else { 0 },
+                    caja_vmm::x86::maquina::Msr::NoExiste => {
+                        dashos::maquina_aborto(llave);
+                    }
+                },
+                m::WFI | m::INTERRUMPIDO | m::HVC => {}
+                r => {
+                    println!("  [caja-linux] x86: la vCPU {} paró: motivo {} en {:#x} (dirección {:#x}, código {:#x})", k, r, i.pc, i.direccion, i.esr);
+                    FIN.store(true, Ordering::Release);
+                }
+            }
+            for l in mq.sacar_lineas() {
+                println!("  [caja-linux] com1: {}", l);
+                if l.contains("reboot: Power down") || l.contains("System halted") {
+                    FIN.store(true, Ordering::Release);
+                }
+            }
+            for p in mq.sacar_patadas() {
+                let v = LLAVES.get(p).map_or(0, |x| x.load(Ordering::Acquire));
+                if p != k && v != 0 {
+                    dashos::maquina_patear(v);
+                }
+            }
+            for (c, a) in mq.sacar_arranques() {
+                if let (caja_vmm::x86::maquina::Arranque::Sipi(v), Some(s)) = (a, SIPI.get(c)) {
+                    s.store(v as u32 + 1, Ordering::Release);
+                }
+            }
+        });
+    }
+    // Que salgan las demás (las que duermen en su HLT).
+    for l in LLAVES.iter() {
+        let v = l.load(Ordering::Acquire);
+        if v != 0 {
+            dashos::maquina_patear(v);
+        }
+    }
+    0
+}
+
+fn principal() -> u64 {
+    let llave = |n: &str| dashos::llaves::buscar(n);
+    let (Some(sistema), Some(sesiones)) = (llave("sistema"), llave("sesiones")) else {
+        println!("  [caja-linux] x86: sin las llaves de sistema y de sesiones; no hay caja");
+        return 1;
+    };
+    let Some(s) = datos(sistema, VA_SISTEMA) else { return 1 };
+    let total = u64::from_le_bytes(s[0..8].try_into().unwrap());
+    let pedida = s.get(16..24).map_or(0, |b| u64::from_le_bytes(b.try_into().unwrap()));
+    if s[8] == 0 {
+        println!("  [caja-linux] x86: este ordenador no tiene hipervisor (VT-x o AMD-V): no hay caja Linux");
+        return 0;
+    }
+    let Some(bz) = llave("linux").and_then(|k| datos(k, VA_LINUX)).filter(|b| !b.is_empty()) else {
+        println!("  [caja-linux] x86: sin el kernel de Linux (la imagen no lo lleva): no hay caja Linux");
+        return 0;
+    };
+    let cuentas = Rc::new(RefCell::new(CuentasDisco::default()));
+    let disco = match llave("disco").map(|d| DiscoNvme::abrir(d, &cuentas)) {
+        Some(Ok(d)) => d,
+        Some(Err(e)) => {
+            println!("  [caja-linux] x86: sin disco para Arch: {}", e);
+            return 0;
+        }
+        None => {
+            println!("  [caja-linux] x86: sin el servicio de disco");
+            return 0;
+        }
+    };
+    // S7 ("arranque bajo demanda"): la caja escucha los programas que pida DashOS y no arranca Linux hasta el primero
+    // (sin él, no gasta la RAM del invitado). `DASHOS_CAJA_LINUX_YA` al compilar la arranca enseguida (pruebas).
+    let escucha = escuchar_programas(sesiones);
+    println!("  [caja-linux] x86: los programas que pida DashOS, al agente del invitado: {}", if escucha { "sí" } else { "no" });
+    if escucha && option_env!("DASHOS_CAJA_LINUX_YA").is_none() {
+        println!("  [caja-linux] x86: espera al primer programa de Linux para arrancar");
+        while ORDENES.con(|q| q.is_empty()) {
+            dashos::dormir_us(100_000);
+        }
+        println!("  [caja-linux] x86: se pide un programa: arranca Linux");
+    }
+    let permiso = match pedir_permiso(sesiones) {
+        Ok(p) => p,
+        Err(e) => {
+            println!("  [caja-linux] x86: sesiones no da el permiso de máquinas virtuales ({})", e);
+            return 1;
+        }
+    };
+    // La regla de la caja de ARM (la misma con que `inicio` le da el cupo): 256 MB con 2 GB, 512 con 4, 1 GB con 8 o más;
+    // o lo pedido al compilar (`DASHOS_CAJA_LINUX_MB`). Firefox necesita 512 (caja-linux.md).
+    let mb = dashos::maquina::memoria_invitado_con(total, pedida) >> 20;
+    let n_aparatos = 5;
+    let l = linea(n_aparatos);
+    let mut d = match Dominio::con_cpus(permiso, mb, bz, &[], &l, VCPUS) {
+        Ok(d) => d,
+        Err(e) => {
+            println!("  [caja-linux] x86: {}", e);
+            return 1;
+        }
+    };
+    let sectores = {
+        use caja_vmm::virtio::bloque::Bloques;
+        disco.sectores()
+    };
+    let mut consola = Consola::nueva(Box::new(Registro { linea: Vec::new() }));
+    consola.tamaño(80, 25);
+    d.mq.poner(VIRTIO, Box::new(TransporteMmio::nuevo(consola)), PINES[0]);
+    d.mq.poner(VIRTIO + 0x1000, Box::new(TransporteMmio::nuevo(Bloque::nuevo(Box::new(disco)))), PINES[1]);
+    // El puente de Wayland: con la RAM del invitado (desde 0), el compositor lee sus búferes sin copia.
+    let wayland = llave("ventanas").is_some_and(|v| puente_caja::abrir(v, d.trozos(), 0));
+    if wayland {
+        d.mq.poner(VIRTIO + 0x2000, Box::new(TransporteMmio::nuevo(Vsock::nuevo(Box::new(puente_caja::ExtremoPuente)))), PINES[2]);
+    }
+    // La red: una virtio-net con su MAC (local, al azar: 02:da:...), por un puerto del servicio de red (`red_caja.rs`).
+    let perdidas = Rc::new(RefCell::new((0u64, 0u64, 0u64, 0u64)));
+    let mut mac = [0x02, 0xda, 0x86, 0, 0, 0];
+    let mut azar = [0u8; 3];
+    let _ = dashos::azar(&mut azar);
+    mac[3..].copy_from_slice(&azar);
+    let red = llave("red").and_then(|r| red_caja::abrir_red(r, mac, &perdidas));
+    let con_red = red.is_some();
+    if let Some(r) = red {
+        d.mq.poner(VIRTIO + 0x4000, Box::new(TransporteMmio::nuevo(caja_vmm::virtio::red::Red::nueva(Box::new(r), mac))), PINES[4]);
+    }
+    // L5: la segunda consola, la del agente (los programas que pide el dock).
+    d.mq.poner(VIRTIO + 0x3000, Box::new(TransporteMmio::nuevo(Consola::nueva(Box::new(Agente)))), PINES[3]);
+    println!(
+        "  [caja-linux] x86: bzImage de {} KB, {} MB de RAM, {} vCPU, virtio-console, virtio-blk de {} MB{}{}; arranca",
+        bz.len() / 1024,
+        mb,
+        VCPUS,
+        sectores >> 11,
+        if con_red { ", virtio-net por el servicio de red" } else { "" },
+        if wayland { " y vsock para el puente de Wayland" } else { "" }
+    );
+    COMPARTIDO.vcpu0.store(d.vcpu(), Ordering::Release);
+    LLAVES[0].store(d.vcpu(), Ordering::Release);
+    // Las secundarias: creadas ya, paradas hasta su SIPI.
+    for (j, ll) in LLAVES.iter().enumerate().skip(1) {
+        let r = dashos::maquina_vcpu(d.vcpu(), j as u64, 0, 0);
+        if r > 0 {
+            ll.store(r as u32, Ordering::Release);
+        } else {
+            println!("  [caja-linux] x86: la vCPU {} no se crea ({})", j, r);
+        }
+    }
+    let vm = d.vcpu();
+    CAJA.con(|c| *c = Some((d, Cmos { indice: 0 })));
+    let t0 = dashos::ahora_us();
+    // Un hilo por vCPU secundaria (su pila, del montón: vive lo que la caja); la 0, en este.
+    let mut hilos = Vec::new();
+    for j in 1..VCPUS {
+        if LLAVES[j].load(Ordering::Acquire) == 0 {
+            continue;
+        }
+        let pila: &'static mut [u8] = Box::leak(alloc::vec![0u8; 256 << 10].into_boxed_slice());
+        let h = dashos::hilos::crear(hilo_vcpu, j as u64, pila, 0);
+        if h >= 0 {
+            hilos.push(h);
+        }
+    }
+    hilo_vcpu(0);
+    for h in hilos {
+        dashos::hilos::unir(h as u64);
+    }
+    COMPARTIDO.vcpu0.store(0, Ordering::Release);
+    let r = "fin";
+    let _ = vm;
+    let _d = CAJA.con(|c| c.take()).map(|(d, _)| d);
+    let salidas = SALIDAS.load(Ordering::Relaxed);
+    let c = *cuentas.borrow();
+    println!(
+        "  [caja-linux] x86: se para a los {} s ({}), {} salidas; disco: {} lecturas ({} KB), {} escrituras ({} KB), {} errores",
+        (dashos::ahora_us() - t0) / 1_000_000,
+        r,
+        salidas,
+        c.lecturas,
+        c.kb_leidos,
+        c.escrituras,
+        c.kb_escritos,
+        c.errores
+    );
+    0
+}

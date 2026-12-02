@@ -257,6 +257,32 @@ y con sus asignaciones (las de todos, en la tabla de nombres de cada proceso). G
 un almacén con cada versión y el cambio de vista por nombres; lo de todos, con una tanda de `guardian`; lo de cada uno
 en `Home:Paquetes`, sin administrador. Lo que queda, en la bitácora.
 
+## Propuesta del 2026-12-02: DashOS como distribución
+
+Idea del usuario: instalar lo mínimo y completar el sistema desde Hangar, como una distribución de Linux; y que
+cualquiera pueda hacer **distribuciones al gusto** que tiren del mismo Hangar. Encaja con los dos niveles de arriba
+si el primero se queda pequeño. Pendiente del sí del usuario.
+
+- **La imagen de `SYS:`, mínima**: el kernel, `inicio`, los servicios sin los que no se arranca ni se instala nada
+  (disco, archivos, sesiones, guardian, la consola, la red y `Paq`) y los controladores de la máquina. Firmada entera y
+  con vuelta atrás, como ahora.
+- **Todo lo demás, paquetes con dependencias**, también lo que hoy va fijo en la imagen: el escritorio (compositor,
+  barra, dock, panel, centro, explorador, Workbench, kit), las cajas (la Amiga: su motor y sus bibliotecas; la Linux:
+  su servicio y su invitado), los programas y las órdenes de `C:`. Para eso, `inicio` tiene que poder lanzar
+  servicios de un paquete instalado (hoy solo los que lleva dentro el kernel): un manifiesto firmado por servicio
+  (qué aparatos y canales pide), que `sesiones` y `guardian` enseñan al instalarlo.
+- **Metapaquetes**: un paquete sin ficheros que solo depende de otros. `dashos-escritorio`, `dashos-caja-amiga`,
+  `dashos-caja-linux`, `dashos-desarrollo` (compiladores, POSIX). La instalación mínima los ofrece en Ajustes y en
+  `Paq`.
+- **Distribuciones**: una distribución es un metapaquete firmado por quien la hace, con sus ajustes de fábrica
+  (tema, fondo, fijados del dock, `Prefs`) en su propio paquete de ajustes. Ejemplos: "Amiga clásica" (Workbench y la
+  caja Amiga delante), "mínima" (para la Pi 3), "desarrollo", "multimedia". Cambiar de distribución es instalar otro
+  metapaquete: con las generaciones, se puede volver.
+- **Lo que no se rompe**: un núcleo común que toda distribución comparte (la imagen mínima y la API del sistema), y
+  una regla: una distribución no puede pisar paquetes del núcleo, solo añadir y ajustar.
+- **Programas de sus fuentes** (S7, POSIX nativo): recetas por programa (fuente del proyecto con su huella, parches
+  para DashOS), una granja que compila para ARM y x86, firma y publica en Hangar, y vigila las versiones nuevas.
+
 ## Cómo encaja
 
 - Con S0: principio 3 (todo o nada) y principio 4 (un solo sistema).

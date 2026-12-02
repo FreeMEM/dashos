@@ -1196,6 +1196,13 @@ with tempfile.TemporaryDirectory() as t:
             with open(os.path.join(escritorio, "barra"), "wb") as f:
                 f.write(open(perfil, "rb").read())
             continue
+        if nombre == "dock":
+            # L5 (docs/CAJA_LINUX_X86_LOOP.md): el dock de fábrica con estos fijados ("linux:firefox, amiga:...").
+            escritorio = os.path.join(raiz, "Prefs", "Env-Archive", "Escritorio")
+            os.makedirs(escritorio, exist_ok=True)
+            with open(os.path.join(escritorio, "dock"), "w") as f:
+                f.write(f"fijados = {contenido}\n")
+            continue
         if nombre == "fondo_de":
             # Un fondo de fuera (para las capturas; nunca en git): se copia a C/Fondos y se pone.
             os.makedirs(os.path.join(raiz, "C", "Fondos"), exist_ok=True)
@@ -1233,6 +1240,12 @@ with tempfile.TemporaryDirectory() as t:
     # U5: un nombre con '|', que el selector no debe enseñar (separa las filas de su lista y correría las de después).
     with open(os.path.join(raiz, "C", "raro|nombre.txt"), "w") as f:
         f.write("no se enseña\n")
+    # L7 (docs/CAJA_LINUX_X86_LOOP.md): con DASHOS_ICONOS_LINUX=carpeta, los iconos de los programas de la caja Linux
+    # (<id>.png, de `caja_linux_invitado.py preparar-arch`) en SYS:Iconos/Linux, para el dock.
+    iconos_linux = os.environ.get("DASHOS_ICONOS_LINUX")
+    if iconos_linux and os.path.isdir(iconos_linux):
+        import shutil
+        shutil.copytree(iconos_linux, os.path.join(raiz, "Iconos", "Linux"), dirs_exist_ok=True)
     # La caja Amiga, paso 2: con DASHOS_AMIGAOS=carpeta (la del AmigaOS del usuario, de su equipo: nunca va a git), una
     # copia en Amiga/AmigaOS y su ajuste en C/Prefs/amigaos, y el disco crece lo que haga falta.
     tamano = 7 << 20

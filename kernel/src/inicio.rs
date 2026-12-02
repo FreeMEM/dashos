@@ -424,7 +424,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // de programas (los que se abren desde el explorador y el dock, por `sesiones`). Al final: las marcas de los demás no
     // cambian. La demo lleva la suya (la de las capturas), más arriba.
     #[cfg(all(feature = "virt", feature = "uso", not(feature = "demo")))]
-    ("caja-amiga", programa!("caja-amiga"), &[("pagina0", PAGINA_CERO)], &["ventanas", "archivos", "sesiones", "red", "sonido"]),
+    ("caja-amiga", programa!("caja-amiga"), &[("pagina0", PAGINA_CERO), ("caja-uso", DATOS)], &["ventanas", "archivos", "sesiones", "red", "sonido"]),
     #[cfg(feature = "sonido_demo")]
     ("melodia", programa!("melodia"), &[], &["sonido"]),
     #[cfg(feature = "medir")]
@@ -799,6 +799,11 @@ pub fn lanzar() -> bool {
         datos[16..24].copy_from_slice(&(caja_linux_mb() << 20).to_le_bytes());
         m.escribir(0, &datos);
         apuntar(&mut llaves, "sistema", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER | crate::objetos::TRANSFERIR));
+    }
+    // A3 (`docs/CAJA_LINUX_X86_LOOP.md`): la marca de la caja Amiga de usar ("caja-uso"): `inicio` no la espera.
+    #[cfg(all(feature = "uso", not(feature = "demo")))]
+    if let Some(m) = memoria::Memoria::nueva(memoria::PAGINA as usize, &crate::cupo::Cupo::raiz()) {
+        apuntar(&mut llaves, "caja-uso", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER));
     }
     // La caja Linux (H9) con un kernel de Linux de verdad: su Image, en un objeto de memoria solo de lectura.
     #[cfg(feature = "linux")]
