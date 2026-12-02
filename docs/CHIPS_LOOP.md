@@ -248,7 +248,7 @@ el sonido, el disco ADF por DMA, teclado, ratón y joystick, y todo ello en la v
 propio que arranca y suena, y con un juego del usuario jugable (en local, nunca en git). Como en la fase 2: primero en
 la caja de Linux x86 (RelevoJIT), luego ARM (Emu68) y DashOS. Oráculo: FS-UAE con el Kickstart 3.1 de A500.
 
-- [ ] N1 **El disco ADF por DMA.** `--df0 <fichero.adf>` (y el ajuste de M7 cuando toque): la unidad con disco (motor,
+- [x] N1 **El disco ADF por DMA.** `--df0 <fichero.adf>` (y el ajuste de M7 cuando toque): la unidad con disco (motor,
   cabezal, pista 0, índice, cambio de disco, protección contra escritura), la pista en MFM a partir del ADF (sectores
   con su cabecera, sus sumas y el hueco), `DSKPT`, `DSKLEN` (las dos escrituras), `DSKSYNC`, `ADKCON` (`WORDSYNC`,
   `MFMPREC`), `DSKBYTR` y las interrupciones `DSKBLK` y `DSKSYNC`, a la hora del nivel línea. Solo lectura de momento.
@@ -1735,3 +1735,12 @@ en orden y 0 huecos); `make -C kernel prueba`, `arranque-virt`, `arranque-virt-a
 captura del patrón avanzando. En niri, a mano: ProTracker salía gris porque faltaba `AttemptLockLayerRom`; con el
 arreglo de amiga-en-linux (`caja-linux-11`, 15a61cc0) pinta su pantalla entera. Sin comprobar en niri que suene con
 clics de verdad.
+
+### 2026-12-02
+
+- N1 hecho (rama `chips-fase3`, unida en la limpieza de pendientes): la unidad DF0 con disco, la pista en MFM desde
+  el ADF (`caja/chips/src/mfm.rs`) y el controlador de disco de Paula con el DMA de Agnus (`caja/chips/src/disco.rs`),
+  solo lectura; `--df0 <fichero.adf>`. Los ADF propios, de `tools/adf_propio.py`; la prueba, `disco.sh`, contra FS-UAE.
+  La pantalla de AROS con el ADF de datos tiene animación: en vez de tres cuadros contra una huella (fallaba según
+  cayera), 200 cuadros y por lo menos 15 la de FS-UAE (salen 26 con el JIT y 32 con el intérprete).
+  `prueba.sh` con las dos cajas: 177 BIEN y 0 fallos. Siguen N2 a N5.
