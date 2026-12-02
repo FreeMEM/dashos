@@ -1066,8 +1066,7 @@ x86-uso: x86-uso-imagen $(DISCO_X86)
 
 # L6 (docs/CAJA_LINUX_X86_LOOP.md): la imagen de usar de x86 con la caja Linux: Arch de x86-64 con Firefox (el kernel y
 # el disco, fuera de git: `DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 tools/caja_linux_invitado.py preparar-arch`), 512 MB
-# para el invitado, Firefox fijado en el dock de fábrica y la RAM de QEMU en 2800 MB (con más, el kernel de x86 cae al
-# arrancar; ver la bitácora). El disco: el de serie con la partición de la caja detrás (`target/disco-x86-linux.img`).
+# para el invitado, Firefox fijado en el dock de fábrica y la RAM de QEMU en 4 GB (MEMORIA cambia eso). El disco: el de serie con la partición de la caja detrás (`target/disco-x86-linux.img`).
 # DOCK_X86_LINUX: los fijados de fábrica.
 DOCK_X86_LINUX ?= linux:firefox, linux:foot
 x86-uso-linux: export DASHOS_CAJA_LINUX_MB = 512
@@ -1077,7 +1076,7 @@ x86-uso-linux: FORCE
 	@test -f "$(LINUX_X86)" || { echo "Falta el kernel de la caja (LINUX_X86=$(LINUX_X86)): DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 tools/caja_linux_invitado.py preparar-arch"; exit 1; }
 	$(MAKE) x86-uso-imagen $(DISCO_X86)
 	DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 python3 ../tools/caja_linux_invitado.py disco-x86 $(DISCO_X86) target/disco-x86-linux.img
-	ACCEL=$(ACCEL_USO) DISCO=$(abspath target/disco-x86-linux.img) MEMORIA=$(or $(MEMORIA),2800M) ../tools/qemu_x86_a_mano.sh
+	ACCEL=$(ACCEL_USO) DISCO=$(abspath target/disco-x86-linux.img) MEMORIA=$(or $(MEMORIA),4G) ../tools/qemu_x86_a_mano.sh
 
 # S32: el pendrive en vivo de x86 (`target/pendrive-x86.img`, para grabarlo en un USB con dd): GPT con una ESP que
 # lleva el cargador (con la imagen de usar dentro) como EFI/BOOT/BOOTX64.EFI y el sistema (el DashFS del disco de

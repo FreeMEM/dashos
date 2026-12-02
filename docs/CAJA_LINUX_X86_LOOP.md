@@ -166,6 +166,10 @@ una ventana de DashOS con hola.html.
 Lo que falta o se vio:
 - Con más de 2,75 GB en QEMU (`MEMORIA=4G`), DashOS de x86 cae al arrancar (fallo de página en un memcpy justo tras
   cargar la GDT y la IDT, leyendo por encima de 4 GB): es del kernel de x86, no de esta rama. Para la otra sesión.
+  Arreglado en la rama x86-memoria-alta: con más de ~2,75 GB, OVMF carga el cargador UEFI por encima de 4 GB, y con él
+  la `InfoArranque` y el mapa de memoria, que eran variables suyas; el kernel los lee al empezar, cuando solo ve los 4
+  primeros GB. El cargador los pone ahora en páginas por debajo de 4 GB. Probado con 2, 4 y 8 GB: llega al escritorio.
+  `x86-uso-linux` pasa a 4 GB.
 - La ventana de Firefox salía en el dock como "?", aparte de su fijado: la marca de caja solo se miraba en la conexión
   de la caja (la de x86 no tiene ventana propia). Arreglado en `dock_escena.rs` (la subconexión también cuenta).
 - Sin red en el invitado, sin varias vCPU (L3), sin terminal de la caja, sin el icono de Firefox en el dock y sin la
