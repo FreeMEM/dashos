@@ -396,7 +396,7 @@ que le falta al compositor de DashOS, donde hoy todas las ventanas flotan:
   una tecla.
 - **Control por un socket** con `mmsg`, que contesta en JSON. Para DashOS, lo mismo que las órdenes de DMS: ARexx.
 
-**Orden propuesto** (pendiente de que el usuario lo apruebe):
+**Orden aprobado por el usuario** (2026-12-02):
 
 1. La disposición por espacio de trabajo (flotante, columnas, maestro y pila, rejilla, monóculo) con la vista general.
 2. Las animaciones de las ventanas.
