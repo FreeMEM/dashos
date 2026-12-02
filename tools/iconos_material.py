@@ -4,7 +4,7 @@
 Uso: python3 tools/iconos_material.py [--cache DIR] [--sin-red]
 
 Lee la lista de `kit/iconos/simbolos.lista` (nombre y variantes: contorno, lleno) y los emblemas de la colección de
-DashOS (`kit/iconos/dashos.iconos`, "emblema=", siempre llenos). Baja cada SVG del repositorio oficial de Google
+DashOS (`kit/iconos/dashos.iconos` y `aplicaciones.iconos`: "emblema=", "a=", "b=", "c=", siempre llenos). Baja cada SVG del repositorio oficial de Google
 (github.com/google/material-design-icons, Apache 2.0), fijado en `COMMIT`, a una caché fuera de git
 (`~/.cache/dashos-iconos/` si no se dice otra). De cada SVG solo se queda el trazado (el atributo `d` de su único
 `<path>`, en la caja 0 -960 960 960): eso es lo que pinta el kit.
@@ -18,14 +18,16 @@ import re
 import sys
 import urllib.error
 import urllib.request
+import zlib
 
 COMMIT = "10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7"  # master del 2026-10-23
 REPO = "https://raw.githubusercontent.com/google/material-design-icons"
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LISTA = os.path.join(RAIZ, "kit/iconos/simbolos.lista")
-COLECCION = os.path.join(RAIZ, "kit/iconos/dashos.iconos")
+COLECCIONES = [os.path.join(RAIZ, "kit/iconos/dashos.iconos"), os.path.join(RAIZ, "kit/iconos/aplicaciones.iconos")]
 SALIDA = os.path.join(RAIZ, "kit/src/iconos/simbolos_datos.rs")
 LICENCIA = os.path.join(RAIZ, "kit/iconos/LICENCIA-material-symbols.txt")
+EMBLEMAS_BC = os.path.join(RAIZ, "kit/iconos/emblemas-bc.z")
 TRAZADO_BUENO = re.compile(r"^[MmLlHhVvCcSsQqTtAaZz0-9.,\- eE]+$")
 
 
@@ -43,10 +45,20 @@ def leer_lista():
             if v not in ("contorno", "lleno"):
                 sys.exit(f"{LISTA}:{n}: variante desconocida: {v!r}")
             pedidos.setdefault(nombre, set()).add(v == "lleno")
-    for linea in open(COLECCION, encoding="utf-8"):
-        for m in re.finditer(r"\bemblema=([a-z0-9_]+)", linea.split("#", 1)[0]):
-            pedidos.setdefault(m.group(1), set()).add(True)
-    return pedidos
+    # "emblema=" en los iconos; "a=", "b=" y "c=" (un emblema por estilo) en las aplicaciones. Los que solo salen en
+    # "b=" o "c=" van aparte, comprimidos (`EMBLEMAS_BC`): solo se descomprimen si se elige el estilo B o el C.
+    solo_bc = set()
+    for coleccion in COLECCIONES:
+        for linea in open(coleccion, encoding="utf-8"):
+            for m in re.finditer(r"(?:^|\s)(emblema|a|b|c)=([a-z0-9_]+)", linea.split("#", 1)[0]):
+                if m.group(1) in ("b", "c"):
+                    solo_bc.add(m.group(2))
+                else:
+                    pedidos.setdefault(m.group(2), set()).add(True)
+    solo_bc = {n for n in solo_bc if True not in pedidos.get(n, set())}
+    for n in solo_bc:
+        pedidos.setdefault(n, set()).add(True)
+    return pedidos, solo_bc
 
 
 def url(nombre, lleno):
@@ -104,7 +116,7 @@ def main():
     ap.add_argument("--sin-red", action="store_true")
     a = ap.parse_args()
     cache = os.path.join(a.cache, COMMIT)
-    pedidos = leer_lista()
+    pedidos, solo_bc = leer_lista()
     filas = []
     for nombre in sorted(pedidos):
         for lleno in sorted(pedidos[nombre]):
@@ -114,12 +126,24 @@ def main():
                 # Los que no cambian al llenarlos no tienen variante llena: la de contorno es la misma.
                 u = url(nombre, False)
                 svg = bajar(u, os.path.join(cache, f"{nombre}_24px.svg"), a.sin_red)
+            if lleno and 'viewBox="0 -960 960 960"' not in svg.decode("utf-8", "replace"):
+                # Unos pocos llenos aún están en el formato viejo (caja de 24): se usa el de contorno.
+                print(f"aviso: {nombre} lleno viene en el formato viejo; va el de contorno")
+                u = url(nombre, False)
+                svg = bajar(u, os.path.join(cache, f"{nombre}_24px.svg"), a.sin_red)
             filas.append((nombre, lleno, trazado(svg, u)))
     licencia = bajar(f"{REPO}/{COMMIT}/LICENSE", os.path.join(cache, "LICENSE"), a.sin_red)
     if b"Apache License" not in licencia or b"Version 2.0" not in licencia:
         sys.exit("la licencia del repositorio no es la Apache 2.0 de siempre")
     with open(LICENCIA, "wb") as f:
         f.write(licencia)
+    aparte = [f for f in filas if f[1] and f[0] in solo_bc]
+    filas = [f for f in filas if not (f[1] and f[0] in solo_bc)]
+    texto_bc = "".join(f"{n} {d}\n" for n, _, d in aparte).encode()
+    with open(EMBLEMAS_BC + ".nuevo", "wb") as f:
+        f.write(zlib.compress(texto_bc, 9))
+    os.replace(EMBLEMAS_BC + ".nuevo", EMBLEMAS_BC)
+    print(f"{len(aparte)} emblemas solo de los estilos B y C: {len(texto_bc)} bytes, {os.path.getsize(EMBLEMAS_BC)} comprimidos")
     bytes_trazados = sum(len(d) for _, _, d in filas)
     out = []
     out.append("// Generado por `tools/iconos_material.py` desde `kit/iconos/simbolos.lista` y los emblemas de\n")
