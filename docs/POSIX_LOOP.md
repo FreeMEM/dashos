@@ -33,8 +33,8 @@ semántica de cada llamada sale de las páginas de manual (man-pages) y de lo qu
 |---|---|---|
 | P0 | relibc compila; `posix/sc`, `posix/linux`, `posix/crt0`; sysroot (`posix/Makefile`) | hecho |
 | P1a | Un "hola" en C con `printf` (también de coma flotante), `malloc`, la hora y la salida, como prueba del arranque en x86 y ARM | hecho |
-| P1b | Ficheros por el servicio de archivos: `open`, `read`, `write`, `lseek`, `fstat`, `getdents64`, `getcwd`, `chdir`, `mkdir`, `unlink`, `rename`; los caminos POSIX sobre las raíces del programa. `cat` y `ls` de prueba | |
-| P1c | Argumentos y entorno al lanzar (de `sesiones`, del Shell nativo) y la salida estándar a una consola de verdad | |
+| P1b | Ficheros por el servicio de archivos: `open`, `read`, `write`, `lseek`, `fstat`, `getdents64`, `getcwd`, `chdir`, `mkdir`, `unlink`, `rename`; los caminos POSIX sobre las raíces del programa | hecho en ARM (x86: falta su disco) |
+| P1c | Argumentos y entorno al lanzar (de `sesiones`, del Shell nativo) y la salida estándar a una consola de verdad | hecho en ARM (x86: falta su disco) |
 | P2 | Hilos: `clone` sobre `hilo_crear` y `futex` | |
 | P3 | Sockets sobre el servicio de red, DNS | |
 | P4 | `mmap` de ficheros, `poll`/`select`, temporizadores, la terminal (`ioctl`) | |
@@ -80,7 +80,7 @@ semántica de cada llamada sale de las páginas de manual (man-pages) y de lo qu
 - `stripcore.sh` de relibc quita las funciones de matemáticas de Rust para que no choquen con las de openlibm; con la
   capa (que usa las órdenes) llvm-objcopy se niega ("named in a relocation"). Se hacen débiles en vez de quitarlas.
 
-### 2026-12-02: P1b y P1c, escritos; falta probarlos en el sistema entero
+### 2026-12-02: P1b y P1c, ficheros y el Shell
 
 - `consola.rs`: con el canal de arranque del Shell (como una orden de `SYS:C`), la salida y la de errores van a su
   ventana por la puerta (`ESCRIBIR`), la entrada es `LEER`, Ctrl-C acaba con 20 y la salida sin lector con 0; al
@@ -95,3 +95,14 @@ semántica de cada llamada sale de las páginas de manual (man-pages) y de lo qu
   propio con los volúmenes y las asignaciones del proceso.
 - La prueba: `posix/pruebas/ficheros.c` va al disco como `C:posix-ficheros` y el guion `S:Prueba-Shell` la ejecuta desde
   `Home:` con dos argumentos (`make -C kernel arranque-virt`).
+- Probado en `make -C kernel arranque-virt` (ARM, el sistema entero): pasa todo. El Shell lanza `C:posix-ficheros uno
+  "dos tres"` desde `Home:`; el programa ve sus dos argumentos, su cajón actual (`/Home`), y hace bien `mkdir` (y
+  `EEXIST`), `chdir`, `fopen`/`fprintf`/`fgets`, añadir, `stat`, `lseek` y `read`, un camino absoluto, `ENOENT`,
+  `rename`, `readdir` (también de `/`, con los volúmenes), `unlink` y `rmdir`; la salida y la de errores salen en la
+  consola del Shell.
+- Lo que pasó por el camino: la primera vez fallaba todo lo que creaba algo, porque los 267 KB del programa llenaban el
+  disco de las pruebas (7 MB; Paq también decía "no cabe" y la prueba de memoria de archivos fallaba). Ahora, con
+  `DASHOS_POSIX=1` (solo `arranque-virt`, por una variable del objetivo en el Makefile), el disco crece 512 KB fijos y
+  las seis líneas que dicen su tamaño (solo de ARM) van con los valores nuevos. El de `arranque-virt-arch` no cambia: va
+  en una partición de 7 MB del disco de Arch.
+- Falta: el disco de x86 (`arranque-x86`) aún no lleva el programa (sus líneas van en un bloque `#[arm`).

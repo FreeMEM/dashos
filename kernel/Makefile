@@ -195,7 +195,7 @@ VER := ../archivos/herramientas/target/release/ver
 $(DISCO_NVME): catalogos posix-arm FORCE
 	cd ../archivos/dashfs && cargo build --release --bin dashfs-ar --bin dashfs-volume
 	cd ../archivos/herramientas && cargo build --release
-	python3 ../tools/disco_archivos.py $@ $(DASHFS_AR)
+	DASHOS_POSIX=$(DASHOS_POSIX_DISCO) python3 ../tools/disco_archivos.py $@ $(DASHFS_AR)
 
 # La red (S13): una tarjeta virtio-net en un concentrador con la red de usuario de QEMU (DHCP, 10.0.2.15; el eco del PC
 # en 10.0.2.100:7, `tools/red_eco.py`, lanzado por QEMU para cada conexión) y con `tools/red_basura.py`, que manda
@@ -217,6 +217,8 @@ RED_QEMU := $(RED_HUB) -device virtio-net-pci,netdev=red4,disable-legacy=on,mac=
 # pruebas/arranque_virt_reinicio.txt; decisión del usuario del 2026-11-13). 900 s (antes 720): con las ramas de DMS y
 # de los iconos unidas, el guion hace también el dock, los avisos, el Dash y los iconos de la caja Amiga, y no llegaba
 # al último paso (el selector desde `guarda`).
+# POSIX (docs/POSIX_LOOP.md): el disco de esta prueba lleva `C:posix-ficheros` (y crece 512 KB).
+arranque-virt: DASHOS_POSIX_DISCO := 1
 arranque-virt: virt $(DISCO_NVME)
 	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT)) cargo build --release
 	rm -f target/explorador*.ppm target/captura.ppm target/amiga.ppm target/dash.ppm target/dash-nativo.ppm target/dash-nativo-pregunta.ppm target/gadtools.ppm target/gadtools-menu.ppm target/gadtools-dash.ppm target/requester.ppm target/reaction.ppm target/reaction.orig.ppm target/sonido.wav $(RED)/qemu.sock $(RED)/pc.sock $(RED)/qemu2.sock $(RED)/vecino.sock target/u6.ana.ppm target/u6.carla.ppm
