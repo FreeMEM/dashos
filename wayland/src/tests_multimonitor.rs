@@ -507,6 +507,25 @@ fn la_sombra_no_pasa_de_salida() {
     assert_ne!(pantalla[12 * 180 + 50], 0xFF80_8080);
 }
 
+/// Una capa que flota (sin zona exclusiva: el dock) no echa sombra: escondido, su búfer es transparente y la sombra
+/// de su rectángulo se veía en el borde, vacía (lo contó el usuario, 2026-12-02).
+#[test]
+fn la_capa_que_flota_no_echa_sombra() {
+    let (mut escena, mut pantalla) = escena_doble();
+    escena.sombras = true;
+    escena.fondo = 0xFF80_8080;
+    let mut dock = Conexion::new();
+    capa(&mut escena, &mut dock, 9, None, 0, (40, 10), crate::escena::ABAJO, 0, [0; 4]);
+    escena.danos.push(Rect { x: 0, y: 0, w: 180, h: 80 });
+    componer(&mut escena, &mut pantalla);
+    // La salida principal es de 100 × 60: el dock va en (30, 50) y su sombra caería encima y a los lados.
+    for y in 40..50 {
+        for x in 20..80 {
+            assert_eq!(pantalla[y * 180 + x], 0xFF80_8080, "sombra del dock en ({x}, {y})");
+        }
+    }
+}
+
 /// Arrastrar con Super y el botón izquierdo: la ventana va con el cursor, también a la otra salida; el clic no le
 /// llega; al soltar, se dice que cambió de salida. Sin Super, el clic es un clic.
 #[test]

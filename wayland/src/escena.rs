@@ -1886,13 +1886,17 @@ impl<M: Memorias> Escena<M> {
         for (c, id) in self.raices() {
             let Some(cli) = self.clientes.get(&c) else { continue };
             let Some((x, y)) = cli.superficies.get(&id).and_then(|s| s.sitio) else { continue };
-            let de_fondo = cli.superficies.get(&id).and_then(|s| s.capa).and_then(|k| cli.capas.get(&k)).is_some_and(|k| k.actual.capa == 0);
+            // Una capa echa sombra solo si aparta las ventanas (zona exclusiva: la barra de arriba). Las que flotan (el
+            // dock, el OSD, los avisos) tienen el búfer mayor que lo que se ve y se pintan su sombra: con la del
+            // compositor, el dock escondido dejaba en el borde la sombra de un rectángulo vacío (lo contó el usuario,
+            // 2026-12-02). El fondo (capa 0) nunca.
+            let sin_sombra = cli.superficies.get(&id).and_then(|s| s.capa).and_then(|k| cli.capas.get(&k)).is_some_and(|k| k.actual.capa == 0 || k.actual.zona <= 0);
             // H9: la sombra rodea también la barra de DashOS; un programa que se pinta su sombra (su geometría es
             // menor que su búfer: GTK) no lleva otra.
             let geometria = cli.superficies.get(&id).and_then(|s| s.rol).and_then(|r| cli.xdg.get(&r)).and_then(|x| x.geometria);
             let propia = geometria.zip(rect_de(cli, id)).is_some_and(|(g, r)| g.w < r.w || g.h < r.h);
             if self.sombras
-                && !de_fondo
+                && !sin_sombra
                 && !propia
                 && self.bloqueo.is_none()
                 && let Some(r) = decoracion::ventana_de(cli, id)
