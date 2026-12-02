@@ -53,3 +53,38 @@ animado entero, cuatro ventanas y sombras:
 - Nada en una Pi ni en un PC con DashOS. DashOS no ha compuesto nada en la GPU: el servidor corre fuera de DashOS.
 - Venus por rutabaga.
 - La memoria de un dominio con Mesa.
+
+## 2026-12-02: G3 (el pintor como interfaz y el pintor remoto)
+
+### Lo hecho
+
+- El compositor pinta por la interfaz `Pintor`. `PintorCpu` es el de siempre y no cambia un píxel
+  (`tests_pixeles.rs`). `PintorRemoto` describe la escena con el protocolo y se la manda a `componer_gl`, que ahora
+  hace de servidor.
+- Arreglo: el transporte de mentira de la medida (`Nulo`, en `tests_pintor.rs`) nunca contestaba "nada" y la medida
+  se quedaba colgada. Ahora contesta "listo" una vez y "hecho" a cada cuadro.
+- Arreglo: `tools/gpu_componer.py` compilaba el servidor del PC sin las rutas de libdrm (`xf86drm.h`). Las pide a
+  `pkg-config`.
+
+### Lo medido
+
+`medir_pintores_1080` en el PC (Arc A310), CPU del compositor por cuadro a 1920 × 1080, mediana:
+
+| Caso | CPU | Servidor, memoria compartida |
+|---|---|---|
+| Pantalla entera | 3027 µs | 4 µs (el servidor, 343 µs de CPU y 948 de pared) |
+| Arrastrar una ventana de 800 × 600 | 1203 µs | 5 µs |
+| Una letra que cambia | 2 µs | 4 µs |
+| El fondo cambia entero | 2994 µs | 11 µs (el servidor, 1031 µs de CPU) |
+
+Con la ventana mandada en línea y no por memoria compartida, el fondo que cambia entero cuesta 1196 µs y 8 MB por
+cuadro: las ventanas grandes tienen que ir por memoria compartida.
+
+### Pruebas
+
+- `cargo test --release` de `wayland`: 154 bien.
+- `make prueba` en `kernel/`: bien. `make arranque-virt`: ver el PR (el guion falla a ratos también en `main`).
+
+### Lo que NO se ha comprobado
+
+- El pintor remoto dentro de DashOS: la medida corre en el PC, con el servidor como programa de Linux.
