@@ -39,11 +39,15 @@ RAIZ = Path(__file__).resolve().parent.parent
 # H9 (caja-linux-apps): con DASHOS_CAJA_APPS=1, la imagen de Arch de los programas grandes (GTK4 y Firefox, con lo del
 # rootfs que necesitan puesto al día, en un disco de 6 GB) y en su propia caché: la de siempre no cambia (ni su tamaño,
 # que dicen las líneas esperadas de `arranque-virt-arch`).
-APPS = os.environ.get("DASHOS_CAJA_APPS") == "1"
+# linux-apps-grandes: con DASHOS_CAJA_APPS=programas, lo mismo y además los programas grandes de verdad (Chrome, VS Code,
+# Claude Desktop, LibreOffice, GIMP, y Blender y OBS en un contenedor de Debian: `tools/caja_linux_programas.py`), en
+# `~/.cache/dashos-caja-linux-programas` y un disco de 16 GB.
+PROGRAMAS = os.environ.get("DASHOS_CAJA_APPS") == "programas"
+APPS = os.environ.get("DASHOS_CAJA_APPS") == "1" or PROGRAMAS
 # L2 (docs/CAJA_LINUX_X86_LOOP.md): con DASHOS_CAJA_ARQ=x86_64, el invitado de la caja Linux de x86 (Arch Linux de
 # x86-64, su kernel como bzImage), en su propia caché; sin ella, el de ARM, como siempre.
 X86 = os.environ.get("DASHOS_CAJA_ARQ") == "x86_64"
-CACHE = Path(os.environ.get("DASHOS_CAJA_LINUX_CACHE", Path.home() / ".cache" / ("dashos-caja-linux" + ("-x86" if X86 else "") + ("-apps" if APPS else ""))))
+CACHE = Path(os.environ.get("DASHOS_CAJA_LINUX_CACHE", Path.home() / ".cache" / ("dashos-caja-linux" + ("-x86" if X86 else "") + ("-programas" if PROGRAMAS else "-apps" if APPS else ""))))
 # Para compilar los programas del invitado: el triplete de C y el objetivo de Rust (estático, musl).
 TRIPLETE = "x86_64-linux-gnu" if X86 else "aarch64-linux-gnu"
 RUST_MUSL = "x86_64-unknown-linux-musl" if X86 else "aarch64-unknown-linux-musl"
@@ -494,7 +498,8 @@ TIPO_CAJA_LINUX = "d0a18dbf-bbf4-4b0e-8627-ce5006b50018"
 TIPO_DASHOS = "d0a18dbf-bbf4-4b0e-8627-ce5006b50017"
 DISCO_ARCH = ARCH / "disco-arch.img"
 # 4 GB; 6 con DASHOS_CAJA_APPS=1 (H9, caja-linux-apps: GTK4 y Firefox con lo que piden ocupan 1,2 GB más).
-TAM_DISCO_ARCH = (6 if APPS else 4) << 30
+# 16 con DASHOS_CAJA_APPS=programas (linux-apps-grandes: unos 9 GB de sistema y programas, y sitio para usarlos).
+TAM_DISCO_ARCH = (16 if PROGRAMAS else 6 if APPS else 4) << 30
 # La partición de DashOS: del MB 1 al 8, lo mismo que el RedoxFS del disco de las pruebas (`nvme.img`, 8 MB).
 INICIO_DASHOS = 1 << 20
 TAM_DASHOS = 7 << 20
@@ -673,6 +678,191 @@ ARCH_FICHEROS["./etc/systemd/system/dashos-agente.service"] = (
     "[Unit]\nDescription=Agente de DashOS: abre los programas que pide DashOS (hvc1)\nConditionPathExists=/dev/hvc1\n"
     "After=dashos-puente.service\n\n[Service]\nExecStart=/usr/local/bin/dashos-agente\nRestart=always\nRestartSec=1\n\n"
     "[Install]\nWantedBy=multi-user.target\n")
+# linux-apps-grandes: el usuario de la caja (los programas gráficos no van como root: Chrome y Electron no arrancan como
+# root sin quitar su sandbox, y un navegador con la red de verdad no debe ir como root). Líneas al final de esos ficheros
+# del rootfs y lo suyo en /home/caja (la configuración de serie de los programas). Vacíos sin DASHOS_CAJA_APPS=programas.
+ARCH_ANADIR = {}
+ARCH_DE_CAJA = {}
+
+
+def png_prueba(ancho=320, alto=240):
+    """Una imagen PNG de prueba (un degradado con una banda), hecha aquí: para abrirla en GIMP."""
+    import struct
+    import zlib
+    filas = b"".join(b"\x00" + bytes(v for x in range(ancho) for v in (
+        (x * 255) // ancho, (y * 255) // alto, 200 if 100 <= y < 140 else 90)) for y in range(alto))
+
+    def trozo(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return (b"\x89PNG\r\n\x1a\n" + trozo(b"IHDR", struct.pack(">IIBBBBB", ancho, alto, 8, 2, 0, 0, 0))
+            + trozo(b"IDAT", zlib.compress(filas, 9)) + trozo(b"IEND", b""))
+
+
+if PROGRAMAS:
+    ARCH_ANADIR.update({
+        # uid 1100: el 1000 es `alarm`, el usuario de serie del rootfs de Arch Linux ARM.
+        "./etc/passwd": "caja:x:1100:1100:Usuario de la caja de DashOS:/home/caja:/bin/bash\n",
+        "./etc/group": "caja:x:1100:\n",
+        "./etc/shadow": "caja:!*:20000::::::\n",
+        "./etc/gshadow": "caja:!*::\n",
+    })
+    ARCH_FICHEROS.update({
+        # /run/user/1100 al arrancar (sin sesión de logind: nadie entra como caja por getty).
+        "./usr/lib/tmpfiles.d/dashos-caja.conf": "d /run/user/1100 0700 caja caja -\n",
+        # Lo que abren los programas en la prueba: todo local (ninguna prueba sale a Internet).
+        "./usr/local/share/dashos/pagina.html":
+            "<!doctype html><meta charset=utf-8><title>Página de DashOS</title>"
+            "<body style='font-family:sans-serif;background:#eef3fb;color:#1b1d22;margin:32px'>"
+            "<h1>Hola desde Chrome</h1><p>Una página local, en la caja Linux de DashOS, por Wayland.</p>"
+            "<p><input id=campo value='escribe aquí'> <button onclick=\"document.title='Pulsado en DashOS'\">Pulsar</button></p>"
+            "<p><select><option>uno<option>dos<option>tres</select></p></body>\n",
+        "./usr/local/share/dashos/ejemplo.c":
+            "/* Un fichero de C para abrir en Visual Studio Code, en la caja Linux de DashOS. */\n#include <stdio.h>\n\n"
+            "int main(void)\n{\n    printf(\"Hola desde la caja Linux\\n\");\n    return 0;\n}\n",
+        "./usr/local/share/dashos/carta.fodt":
+            '<?xml version="1.0" encoding="UTF-8"?>\n<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+            'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3" '
+            'office:mimetype="application/vnd.oasis.opendocument.text"><office:body><office:text>'
+            '<text:h text:outline-level="1">Carta desde DashOS</text:h>'
+            '<text:p>Un documento de LibreOffice Writer abierto en la caja Linux de DashOS, por Wayland.</text:p>'
+            '</office:text></office:body></office:document>\n',
+    })
+    ARCH_DE_CAJA.update({
+        # VS Code: sin telemetría, sin buscar actualizaciones ni enseñar la bienvenida, sin preguntar si se fía de la carpeta.
+        "./home/caja/.config/Code/User/settings.json":
+            '{\n  "telemetry.telemetryLevel": "off",\n  "update.mode": "none",\n  "extensions.autoCheckUpdates": false,\n'
+            '  "workbench.startupEditor": "none",\n  "security.workspace.trust.enabled": false,\n  "window.restoreWindows": "none"\n}\n',
+        # LibreOffice: sin el consejo del día ni el "qué hay de nuevo".
+        "./home/caja/.config/libreoffice/4/user/registrymodifications.xcu":
+            '<?xml version="1.0" encoding="UTF-8"?>\n<oor:items xmlns:oor="http://openoffice.org/2001/registry" '
+            'xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n'
+            '<item oor:path="/org.openoffice.Office.Common/Misc"><prop oor:name="ShowTipOfTheDay" oor:op="fuse"><value>false</value></prop></item>\n'
+            '<item oor:path="/org.openoffice.Setup/Product"><prop oor:name="ooSetupLastVersion" oor:op="fuse"><value>99.0</value></prop></item>\n'
+            '<item oor:path="/org.openoffice.Office.Common/Misc"><prop oor:name="FirstRun" oor:op="fuse"><value>false</value></prop></item>\n'
+            '</oor:items>\n',
+        # GIMP 3.2: sin la ventana de bienvenida.
+        "./home/caja/.config/GIMP/3.2/gimprc": "(show-welcome-dialog no)\n",
+        # OBS: sin el asistente del primer arranque, un perfil de 1280x720 a 30 cuadros y una escena con una fuente de color.
+        "./home/caja/.config/obs-studio/global.ini":
+            "[General]\nFirstRun=true\nLastVersion=503447552\nEnableAutoUpdates=false\n\n[Basic]\nProfile=DashOS\nProfileDir=DashOS\n"
+            "SceneCollection=DashOS\nSceneCollectionFile=DashOS\nConfigOnNewProfile=false\n",
+        "./home/caja/.config/obs-studio/basic/profiles/DashOS/basic.ini":
+            "[General]\nName=DashOS\n\n[Video]\nBaseCX=1280\nBaseCY=720\nOutputCX=1280\nOutputCY=720\nFPSType=0\nFPSCommon=30\n\n"
+            "[Output]\nMode=Simple\n\n[SimpleOutput]\nFilePath=/home/caja\nRecFormat2=mkv\nRecEncoder=x264\nStreamEncoder=x264\n",
+        "./home/caja/.config/obs-studio/basic/scenes/DashOS.json":
+            '{"name": "DashOS", "current_scene": "Color", "current_program_scene": "Color", "scene_order": [{"name": "Color"}],'
+            ' "sources": [{"id": "scene", "versioned_id": "scene", "name": "Color", "settings": {"id_counter": 1, "items": ['
+            '{"name": "Fondo de DashOS", "id": 1, "visible": true, "locked": false, "pos": {"x": 0.0, "y": 0.0}, "scale": {"x": 1.0, "y": 1.0},'
+            ' "rot": 0.0, "align": 5, "bounds_type": 0, "bounds": {"x": 0.0, "y": 0.0}}]}},'
+            ' {"id": "color_source", "versioned_id": "color_source_v3", "name": "Fondo de DashOS",'
+            ' "settings": {"color": 4290799679, "width": 1280, "height": 720}}], "transitions": [], "current_transition": "Fade",'
+            ' "transition_duration": 300}\n',
+        "./home/caja/imagen.png": png_prueba(),
+    })
+    ARCH_GUIONES.update({
+        # Un programa gráfico como el usuario de la caja, por Wayland (el puente).
+        "./usr/local/bin/como-caja":
+            "#!/bin/sh\n# Un programa como el usuario de la caja (no root), con su sesión: Wayland por el puente.\n"
+            "install -d -m 700 -o caja -g caja /run/user/1100\n"
+            "# En su carpeta: lanzado desde la terminal de root, se quedaba en /root, que no puede leer (soffice hace `cd`\n"
+            "# a la carpeta de donde lo lanzan y moría con \"cd: /root: Permission denied\").\n"
+            "cd /home/caja\n"
+            "exec runuser -u caja -- env HOME=/home/caja USER=caja LOGNAME=caja XDG_RUNTIME_DIR=/run/user/1100 "
+            "WAYLAND_DISPLAY=/run/wayland-0 LANG=C.UTF-8 \"$@\"\n",
+        # Blender y OBS: del contenedor de Debian (caja_linux_programas), con bwrap, como el usuario de la caja.
+        "./usr/local/bin/debian-caja":
+            "#!/bin/sh\n# Un programa del contenedor de Debian testing (/opt/debian): ve un Debian, con /dev, /proc, /sys, /run (el\n"
+            "# socket de Wayland), /tmp y /home de la caja, y sus ficheros de usuarios y de red.\n"
+            "exec bwrap --ro-bind /opt/debian / --dev-bind /dev /dev --proc /proc --ro-bind /sys /sys --bind /run /run "
+            "--bind /tmp /tmp --bind /home /home --ro-bind /etc/passwd /etc/passwd --ro-bind /etc/group /etc/group "
+            "--ro-bind-try /etc/resolv.conf /etc/resolv.conf --ro-bind-try /etc/hosts /etc/hosts "
+            "--ro-bind-try /etc/localtime /etc/localtime --ro-bind-try /etc/machine-id /etc/machine-id "
+            "--ro-bind /usr/local/share/dashos /usr/local/share/dashos --die-with-parent -- \"$@\"\n",
+        # La memoria de lo que corre como el usuario de la caja (los programas gráficos): PSS sumada (lo compartido entre
+        # sus procesos, repartido) y lo que queda en la caja, en una línea por hvc0.
+        "./usr/local/bin/prueba-memoria-caja":
+            "#!/bin/sh\n# La memoria que gastan los programas del usuario de la caja: PSS de sus procesos, en una línea por hvc0.\n"
+            "p=0; n=0\nfor d in /proc/[0-9]*; do\n  [ \"$(stat -c %u $d 2>/dev/null)\" = 1100 ] || continue\n"
+            "  v=$(awk '/^Pss:/ {print $2}' $d/smaps_rollup 2>/dev/null)\n  [ -n \"$v\" ] || continue\n"
+            "  p=$((p + v)); n=$((n + 1))\ndone\n"
+            "echo \"memoria $1: $((p / 1024)) MB (PSS) en $n procesos; $(free -m | awk '/^Mem:/ {printf \"RAM %d de %d MB\", $3, $2} "
+            "/^Swap:/ {printf \", intercambio %d de %d MB\", $3, $2}')\" > /dev/hvc0\n",
+        # Cada programa: dice que empieza (el guion mide desde ahí hasta su primera ventana en DashOS) y lo abre con su acción.
+        "./usr/local/bin/prueba-chrome":
+            "#!/bin/sh\n# Google Chrome por Wayland (Ozone), dibujando por la CPU, con una página local.\n"
+            "echo \"chrome: empieza\" > /dev/hvc0\n"
+            "exec como-caja google-chrome-stable --ozone-platform=wayland --no-first-run --no-default-browser-check "
+            "--password-store=basic --disable-gpu --user-data-dir=/home/caja/.config/chrome-dashos "
+            "\"${1:-${PAGINA_CHROME:-file:///usr/local/share/dashos/pagina.html}}\" > /tmp/chrome.log 2>&1\n",
+        "./usr/local/bin/prueba-code":
+            "#!/bin/sh\n# Visual Studio Code (Electron) por Wayland, con un fichero de C.\n"
+            "echo \"code: empieza\" > /dev/hvc0\n"
+            "exec como-caja env ELECTRON_OZONE_PLATFORM_HINT=wayland /usr/share/code/code --ozone-platform=wayland --disable-gpu --password-store=basic "
+            "\"${1:-/usr/local/share/dashos/ejemplo.c}\" > /tmp/code.log 2>&1\n",
+        "./usr/local/bin/prueba-claude":
+            "#!/bin/sh\n# Claude Desktop (Electron, el .deb oficial de Anthropic para arm64) por Wayland. Sin iniciar sesión.\n"
+            "echo \"claude: empieza\" > /dev/hvc0\n"
+            "exec como-caja env ELECTRON_OZONE_PLATFORM_HINT=wayland claude-desktop --ozone-platform=wayland --disable-gpu --password-store=basic > /tmp/claude.log 2>&1\n",
+        "./usr/local/bin/prueba-libreoffice":
+            "#!/bin/sh\n# LibreOffice Writer con su VCL de GTK 3 por Wayland, con un documento local.\n"
+            "echo \"libreoffice: empieza\" > /dev/hvc0\n"
+            "exec como-caja env SAL_USE_VCLPLUGIN=gtk3 GDK_BACKEND=wayland NO_AT_BRIDGE=1 soffice --nologo --norestore "
+            "--writer \"${1:-/usr/local/share/dashos/carta.fodt}\" > /tmp/libreoffice.log 2>&1\n",
+        "./usr/local/bin/prueba-gimp":
+            "#!/bin/sh\n# GIMP 3 (GTK 3) por Wayland, con una imagen local.\n"
+            "echo \"gimp: empieza\" > /dev/hvc0\n"
+            "exec como-caja env GDK_BACKEND=wayland NO_AT_BRIDGE=1 gimp --no-splash \"${1:-/home/caja/imagen.png}\" > /tmp/gimp.log 2>&1\n",
+        "./usr/local/bin/prueba-blender":
+            "#!/bin/sh\n# Blender (Debian, en su contenedor) por Wayland, OpenGL con Mesa por software (llvmpipe), con su cubo.\n"
+            "echo \"blender: empieza\" > /dev/hvc0\n"
+            ": > /tmp/blender.log\n"
+            "como-caja debian-caja blender --factory-startup --python-expr \"import bpy; print('blender: escena con ' + "
+            "', '.join(o.name for o in bpy.data.objects), flush=True)\" > /tmp/blender.log 2>&1 &\n"
+            "p=$!\ntail --pid=$p -F /tmp/blender.log 2>/dev/null | grep --line-buffered '^blender:' > /dev/hvc0 &\nwait $p\n",
+        "./usr/local/bin/prueba-obs":
+            "#!/bin/sh\n# OBS Studio (Debian, en su contenedor) por Wayland (Qt), con una escena de color.\n"
+            "echo \"obs: empieza\" > /dev/hvc0\n"
+            "exec como-caja env QT_QPA_PLATFORM=wayland debian-caja obs --disable-shutdown-check --collection DashOS "
+            "--profile DashOS --scene Color > /tmp/obs.log 2>&1\n",
+        # Varios a la vez (la captura con varios programas de Linux junto a los de DashOS): los abre, espera sus títulos,
+        # deja $PAUSA s, dice la memoria de todos y los cierra.
+        "./usr/local/bin/prueba-varios":
+            "#!/bin/sh\n# Varios programas grandes a la vez: abrirlos, esperar sus ventanas, memoria, cerrarlos.\n"
+            "PAUSA=${PAUSA:-240}; t0=$(date +%s); k=0\n"
+            "for p in ${@:-chrome libreoffice gimp}; do prueba-$p & k=$((k + 1)); done\n"
+            "n=0\nwhile [ $n -lt 1200 ] && [ $(journalctl -u dashos-puente -o cat --since @$t0 2>/dev/null | grep -c 'título') -lt $k ]; do sleep 2; n=$((n + 2)); done\n"
+            "echo \"varios: $k títulos a los $(( $(date +%s) - t0 )) s\" > /dev/hvc0\nsleep $PAUSA\nprueba-memoria-caja varios\n"
+            "pkill -u caja; sleep 10; pkill -9 -u caja\necho \"varios: hecho\" > /dev/hvc0\n",
+        # La red de la caja, de punta a punta (make arranque-virt-programas, con `tools/red_aislada.py`: sin Internet): la
+        # dirección y la puerta por DHCP, un nombre por el DNS y una descarga de 64 MB por HTTP, con lo que tarda.
+        "./usr/local/bin/prueba-red":
+            "#!/bin/sh\n# La red de la caja: DHCP, DNS y una descarga, en líneas por hvc0.\n"
+            "for i in $(seq 90); do ip route | grep -q '^default' && break; sleep 1; done\n"
+            "echo \"red: eth0 $(ip -4 -o addr show eth0 | awk '{print $4}'), puerta $(ip route | awk '/^default/ {print $3; exit}')\" > /dev/hvc0\n"
+            "n=${1:-web.prueba}\necho \"red: $n es $(getent ahostsv4 $n | awk '{print $1; exit}')\" > /dev/hvc0\n"
+            "curl -s -o /dev/null -w 'red: %{http_code}, %{size_download} bytes en %{time_total} s, %{speed_download} B/s\\n' "
+            "\"${2:-http://$n/grande.bin}\" > /dev/hvc0 2>&1\n",
+        # El director de la prueba (make arranque-virt-programas): cada programa por turno. Dice que empieza, lo abre, espera
+        # a que el puente vea su título (su primera ventana), deja $ESPERA s para que se asiente, dice su memoria y espera a
+        # que el guion lo cierre como una persona (atajo o botón), como mucho $PAUSA s; si no, lo cierra él.
+        "./usr/local/bin/prueba-programas":
+            "#!/bin/sh\n# Los programas grandes uno a uno (para el guion): abrir, esperar la ventana, memoria, cerrar.\n"
+            "ESPERA=${ESPERA:-30}; PAUSA=${PAUSA:-400}; T0=$(date +%s)\n"
+            "for p in ${@:-chrome code claude libreoffice gimp blender obs}; do\n"
+            "  t0=$(date +%s)\n  prueba-$p &\n"
+            "  n=0\n  while [ $n -lt 900 ] && ! journalctl -u dashos-puente -o cat --since @$t0 2>/dev/null | grep -q 'título'; do\n"
+            "    sleep 2; n=$((n + 2))\n    [ $n -gt 10 ] && ! pgrep -u caja > /dev/null && break\n  done\n"
+            "  if pgrep -u caja > /dev/null; then echo \"programas: $p tiene título a los $(( $(date +%s) - t0 )) s\" > /dev/hvc0\n"
+            "  else echo \"programas: $p acabó sin ventana a los $n s; su salida:\" > /dev/hvc0; tail -n 25 /tmp/$p.log | sed \"s/^/$p dice: /\" > /dev/hvc0; fi\n"
+            "  sleep $ESPERA\n  prueba-memoria-caja $p\n"
+            "  n=0\n  while [ $n -lt $PAUSA ] && pgrep -u caja > /dev/null; do sleep 2; n=$((n + 2)); done\n"
+            "  if pgrep -u caja > /dev/null; then echo \"programas: $p sigue abierto a los $PAUSA s: se cierra\" > /dev/hvc0; "
+            "pkill -u caja; sleep 10; pkill -9 -u caja; else echo \"programas: $p cerrado a los $n s\" > /dev/hvc0; fi\n"
+            "  sleep 3\ndone\n"
+            "# Lo que dijo el puente de cada uno (sus cuadros, con o sin copia, y su CPU), al acabar.\n"
+            "journalctl -u dashos-puente -o cat --no-pager --since @$T0 | grep -E 'título|cuadros' | sed 's/^/puente dice: /' > /dev/hvc0\n"
+            "echo \"programas: hecho\" > /dev/hvc0\n",
+    })
 ARCH_ENLACES = {"./etc/systemd/system/multi-user.target.wants/dashos-puente.service":
                 "/etc/systemd/system/dashos-puente.service",
                 "./etc/systemd/system/multi-user.target.wants/dashos-agente.service":
@@ -686,6 +876,11 @@ ARCH_ENLACES.update(ARCH_ENLACES_X86)
 # medir los gráficos de la caja (S25). Con DASHOS_CAJA_APPS=1 (H9, caja-linux-apps), GTK4 con sus demos (gtk4-demo,
 # gtk4-widget-factory) y Firefox.
 ARCH_PAQUETES = ["wayland", "foot", "ttf-dejavu", "mesa-utils", "vulkan-swrast", "vulkan-tools"] + (["gtk4-demos", "firefox", "strace"] if APPS else [])
+# linux-apps-grandes: LibreOffice (con su VCL de GTK 3, que va por Wayland) y GIMP 3 de Arch Linux ARM, bwrap para el
+# contenedor de Debian y lo que piden los .deb oficiales (`caja_linux_programas.ARCH_PARA_DEBS`).
+if PROGRAMAS:
+    import caja_linux_programas as programas_grandes
+    ARCH_PAQUETES += ["libreoffice-fresh", "gimp", "bubblewrap", "procps-ng"] + programas_grandes.ARCH_PARA_DEBS
 ARCH_REPO = "http://mirror.archlinuxarm.org/aarch64"
 ARCH_REPOS = ["core", "extra", "alarm"]
 # L2: Arch Linux de x86-64. El espejo de Arch (geo.mirror.pkgbuild.com), sus repositorios y su anillo de claves.
@@ -810,10 +1005,12 @@ def arch_caches(dentro, poner):
                 poner(f"./usr/share/mime/{f.name}", f.read_bytes())
 
 
-def arch_tar(origen, destino, paquetes=(), propios=()):
+def arch_tar(origen, destino, paquetes=(), propios=(), anadidos=()):
     """El tar del rootfs con los cambios de ARCH_FICHEROS, ARCH_MASCARAS y ARCH_QUITAR, los paquetes de `paquetes`
     (instalados a mano: sus ficheros y su entrada en la base de pacman) y los ficheros `propios` (ruta del invitado,
-    fichero del PC); sin comprimir, para mke2fs. Con las cachés de `arch_caches`."""
+    fichero del PC); sin comprimir, para mke2fs. Con las cachés de `arch_caches`. linux-apps-grandes: las líneas de
+    `ARCH_ANADIR` al final de esos ficheros del rootfs (el usuario de la caja), lo de `ARCH_DE_CAJA` en su carpeta y
+    suyo, y lo de los tar de `anadidos` (lo que no es de Arch: `caja_linux_programas.hacer_tar`)."""
     hecho = set()
     nombres = set()
     mtime_usr = 0
@@ -851,6 +1048,11 @@ def arch_tar(origen, destino, paquetes=(), propios=()):
             if m.name == "./usr":
                 mtime_usr = m.mtime
             nombres.add(m.name.rstrip("/"))
+            if m.name in ARCH_ANADIR:
+                datos = ent.extractfile(m).read() + ARCH_ANADIR[m.name].encode()
+                m.size = len(datos)
+                sal.addfile(m, io.BytesIO(datos))
+                continue
             if m.name in ARCH_FICHEROS:
                 datos = ARCH_FICHEROS[m.name].encode()
                 m.size = len(datos)
@@ -866,9 +1068,10 @@ def arch_tar(origen, destino, paquetes=(), propios=()):
             sal.addfile(m, ent.extractfile(m) if m.isreg() else None)
         ahora = int(time.time())
 
-        def poner(nombre, tipo=tarfile.REGTYPE, datos=b"", enlace="", modo=0o644):
+        def poner(nombre, tipo=tarfile.REGTYPE, datos=b"", enlace="", modo=0o644, uid=0):
             i = tarfile.TarInfo(nombre)
-            i.type, i.mode, i.mtime, i.uid, i.gid, i.uname, i.gname = tipo, modo, ahora, 0, 0, "root", "root"
+            i.type, i.mode, i.mtime, i.uid, i.gid = tipo, modo, ahora, uid, uid
+            i.uname = i.gname = "root" if uid == 0 else "caja"
             i.linkname, i.size = enlace, len(datos)
             sal.addfile(i, io.BytesIO(datos) if tipo == tarfile.REGTYPE else None)
             nombres.add(nombre)
@@ -932,6 +1135,25 @@ def arch_tar(origen, destino, paquetes=(), propios=()):
                   datos=("%FILES%\n" + "".join(f + "\n" for f in sorted(ficheros)) + "\n").encode())
         for destino_inv, fichero in propios:
             poner(destino_inv, datos=Path(fichero).read_bytes(), modo=0o755)
+        # linux-apps-grandes: lo de fuera de Arch (los .deb oficiales y el contenedor de Debian), sin pisar lo que hay.
+        for extra in anadidos:
+            with tarfile.open(extra) as t:
+                for m in t:
+                    if m.name in nombres:
+                        continue
+                    nombres.add(m.name)
+                    sal.addfile(m, t.extractfile(m) if m.isreg() else None)
+        # La carpeta del usuario de la caja y lo suyo (configuración de los programas), suyo.
+        if ARCH_DE_CAJA:
+            carpetas = set()
+            for n in ARCH_DE_CAJA:
+                partes = n.split("/")
+                carpetas.update("/".join(partes[:k]) for k in range(3, len(partes)))
+            for c in sorted(carpetas, key=lambda c: c.count("/")):
+                if c not in nombres:
+                    poner(c, tarfile.DIRTYPE, modo=0o700 if c == "./home/caja" else 0o755, uid=1100)
+            for n, d in ARCH_DE_CAJA.items():
+                poner(n, datos=d if isinstance(d, bytes) else d.encode(), uid=1100)
         # Las cachés (H9): las carpetas copiadas, con la hora que tienen en el tar.
         for d, t in sorted(mtimes.items(), key=lambda x: -len(str(x[0]))):
             os.utime(d, (t, t))
@@ -948,16 +1170,18 @@ def arch_tar(origen, destino, paquetes=(), propios=()):
     tmp.rename(destino)
 
 
-def arch_disco(tar, paquetes=(), propios=()):
+def arch_disco(tar, paquetes=(), propios=(), anadidos=()):
     raiz = ARCH / "raiz.tar"
     # Se rehace si cambia lo que lleva (los paquetes, lo propio, este fichero) o el rootfs.
     huella = hashlib.sha256(json.dumps([str(tar), tar.stat().st_mtime, [str(p) for p in paquetes],
                                         [(d, str(f), Path(f).stat().st_mtime) for d, f in propios],
-                                        Path(__file__).read_text()]).encode()).hexdigest()
+                                        [(str(a), Path(a).stat().st_mtime) for a in anadidos],
+                                        Path(__file__).read_text(),
+                                        (Path(__file__).parent / "caja_linux_programas.py").read_text() if PROGRAMAS else ""]).encode()).hexdigest()
     marca = raiz.with_suffix(".huella")
     if not raiz.exists() or not marca.exists() or marca.read_text() != huella:
         print("haciendo", raiz, flush=True)
-        arch_tar(tar, raiz, paquetes, propios)
+        arch_tar(tar, raiz, paquetes, propios, anadidos)
         marca.write_text(huella)
     tmp = DISCO_ARCH.with_suffix(".part")
     if tmp.exists():
@@ -1314,10 +1538,25 @@ def preparar_arch(_args):
     propios = [("./usr/local/bin/puente", puente), ("./usr/local/bin/ventana_wayland", ventana),
                ("./usr/local/bin/cuadros_gl", cuadros)]
     fuentes = [tar, Path(__file__), puente, ventana, cuadros, *paquetes]
+    anadidos = []
+    if PROGRAMAS:
+        # Lo de fuera de Arch Linux ARM (linux-apps-grandes): los .deb oficiales y el contenedor de Debian, en un tar.
+        extra = ARCH / "programas.tar"
+        modulo = Path(__file__).parent / "caja_linux_programas.py"
+        if not extra.exists() or extra.stat().st_mtime < modulo.stat().st_mtime or time.time() - extra.stat().st_mtime > 7 * 86400:
+            for v in programas_grandes.hacer_tar(CACHE, extra):
+                print("  ", v)
+        anadidos.append(extra)
+        fuentes += [extra, modulo]
     if DISCO_ARCH.exists() and DISCO_ARCH.stat().st_mtime > max(f.stat().st_mtime for f in fuentes):
         print("ya está", DISCO_ARCH)
     else:
-        arch_disco(tar, paquetes, propios)
+        arch_disco(tar, paquetes, propios, anadidos)
+    if PROGRAMAS:
+        falta = programas_grandes.faltan(ARCH / "raiz.tar")
+        for so, quien in sorted(falta.items()):
+            print(f"falta {so} (lo pide {quien[0]}{' y otros' if len(quien) > 1 else ''})")
+        print("bibliotecas de los programas de fuera:", "todas" if not falta else f"faltan {len(falta)}")
 
 
 # La placa virt de QEMU, sacada de su DTB (qemu-system-aarch64 -M virt,dumpdtb=x.dtb): GICv2 en 0x08000000 (CPU en

@@ -1,0 +1,38 @@
+# Los programas grandes de verdad en la caja Linux (`make arranque-virt-programas`, linux-apps-grandes): Arch Linux ARM
+# con el disco de los programas grandes (16 GB), 2 GB para el invitado en una máquina de 16 GB. La red de la caja de
+# punta a punta contra la red aislada de la prueba (DHCP, DNS y 64 MB por HTTP, sin Internet); después, uno a uno y con su
+# acción: Google Chrome (una página local), VS Code (un fichero de C), Claude Desktop (sin iniciar sesión), LibreOffice
+# Writer (un documento), GIMP (una imagen), Blender (su cubo) y OBS (una escena de color), y Chrome otra vez (cerrar y
+# volver a abrir). Cada uno dice su memoria y se cierra con su atajo (o el botón de la barra de DashOS). Al final, varios
+# a la vez. Lo medido, en target/caja-programas.medidas.txt.
+Hipervisor: EL2 instalado en 4 núcleos
+~[caja-linux] arch: la partición de la caja Linux, 16375 MB, como disco del invitado
+~[caja-linux] linux: la máquina tiene 15360 MB de RAM: hasta 2048 MB para el invitado
+~[caja-linux] linux: caja login: root (automatic login)
+~[caja-linux] wayland: el puente de Linux conecta por vsock
+~linux: red: web.prueba es 192.0.2.1
+~linux: red: 200, 67108864 bytes en
+~linux: chrome: empieza
+~título: Linux · Página de DashOS
+~linux: memoria chrome:
+~linux: code: empieza
+~título: Linux · ejemplo.c
+~linux: memoria code:
+~linux: claude: empieza
+~linux: memoria claude:
+~linux: libreoffice: empieza
+~título: Linux · carta.fodt
+~linux: memoria libreoffice:
+~linux: gimp: empieza
+~linux: memoria gimp:
+~linux: blender: empieza
+~linux: blender: escena con
+~linux: memoria blender:
+~linux: obs: empieza
+~linux: memoria obs:
+~linux: chrome: empieza
+~linux: memoria chrome:
+~linux: programas: hecho
+~linux: memoria varios:
+~linux: varios: hecho
+~Linux apagó la máquina por PSCI

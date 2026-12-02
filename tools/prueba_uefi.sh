@@ -24,7 +24,8 @@ fi
 SALIDA=$(mktemp)
 # GIC=2 por ahora (el kernel maneja el GICv2 desde U3); con GIC=3, el de los portátiles con Snapdragon y las placas de
 # servidor (los Mac usan el AIC de Apple). acpi=off: así EDK2 da el árbol de dispositivos (como U-Boot en los Mac).
-# Los portátiles dan ACPI: queda para después.
+# Los portátiles dan ACPI: queda para después. CPU=cortex-a76 (linux-apps-grandes): la de la Pi 5 (ARMv8.2), que piden
+# algunos programas de Linux (Blender 5 se compila para ARMv8.2-A con LSE, dotprod y fp16); la de serie, la de la Pi 4.
 MONITOR=$SALIDA.mon
 if [ "$ARQ" = x86_64 ]; then
     OVMF=${OVMF:-/usr/share/edk2/x64/OVMF_CODE.4m.fd}
@@ -36,7 +37,7 @@ if [ "$ARQ" = x86_64 ]; then
         -drive file=fat:rw:"$DISCO",format=raw,if=virtio \
         -display none -serial file:"$SALIDA" -net none ${QEMU_EXTRA:-} >/dev/null 2>&1 &
 else
-    timeout "$SEGUNDOS" qemu-system-aarch64 -monitor unix:"$MONITOR",server,nowait -M virt,gic-version=${GIC:-2},acpi=${ACPI:-off}${MAQUINA:+,$MAQUINA} -cpu cortex-a72 -smp 4 -m ${MEMORIA:-2G} \
+    timeout "$SEGUNDOS" qemu-system-aarch64 -monitor unix:"$MONITOR",server,nowait -M virt,gic-version=${GIC:-2},acpi=${ACPI:-off}${MAQUINA:+,$MAQUINA} -cpu ${CPU:-cortex-a72} -smp 4 -m ${MEMORIA:-2G} \
         -bios "$FIRMWARE" -drive file=fat:rw:"$DISCO",format=raw,if=virtio \
         -display none -serial file:"$SALIDA" -net none ${QEMU_EXTRA:-} >/dev/null 2>&1 &
 fi

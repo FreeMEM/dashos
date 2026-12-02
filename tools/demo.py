@@ -222,7 +222,7 @@ def sockets(d):
 def qemu_orden(args, d, disco_):
     return ["qemu-system-aarch64", "-name", "DashOS",
             "-M", "virt,gic-version=2,acpi=off,highmem=on,highmem-ecam=off,highmem-mmio=off,virtualization=on",
-            "-cpu", "cortex-a72", "-smp", "4", "-m", os.environ.get("DEMO_MEMORIA", "8G"),
+            "-cpu", os.environ.get("DEMO_CPU", "cortex-a72"), "-smp", "4", "-m", os.environ.get("DEMO_MEMORIA", "8G"),
             "-bios", os.environ.get("EDK2", "/usr/share/edk2/aarch64/QEMU_EFI.fd"),
             "-drive", f"file=fat:rw:{d / 'arranque'},format=raw,if=virtio",
             "-display", "none", "-serial", f"file:{d / 'serie.txt'}",
@@ -234,8 +234,10 @@ def qemu_orden(args, d, disco_):
             "-device", "usb-kbd,bus=xhci.0,port=1.1", "-device", "usb-tablet,bus=xhci.0,port=2",
             "-drive", f"file={disco_},if=none,id=nv,format=raw,snapshot=on", "-device", "nvme,serial=caja,drive=nv",
             "-audiodev", "none,id=snd0", "-device", "virtio-sound-pci,audiodev=snd0",
-            # Sin salida al PC ni a Internet: DHCP sí (la caja Linux toma dirección), nada más.
-            "-netdev", "user,id=red0,restrict=on",
+            # Sin salida al PC ni a Internet: DHCP sí (la caja Linux toma dirección), nada más. Con DEMO_RED=real
+            # (linux-apps-grandes: las capturas de los programas de Linux con la red de verdad), la red de usuario de
+            # QEMU entera: puerta de enlace, DNS e Internet, como en una casa.
+            "-netdev", "user,id=red0" + ("" if os.environ.get("DEMO_RED") == "real" else ",restrict=on"),
             "-device", "virtio-net-pci,netdev=red0,disable-legacy=on,mac=52:54:00:12:34:56,romfile="]
 
 

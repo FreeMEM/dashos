@@ -309,6 +309,14 @@ fn atender(pr: &mut Programa, conexion: u32, pu: &mut Puente) {
             }
         }
         let mut suyas = Vec::new();
+        // linux-apps-grandes: el título de cada ventana, en la salida del puente (el director de la prueba de los
+        // programas grandes espera ahí la primera ventana de cada programa; y sirve para saber quién es cada cliente).
+        if iface.name == "xdg_toplevel" && mensaje.name == "set_title"
+            && let Some(Valor::Str(Some(t))) = args.first()
+        {
+            let corto: String = t.chars().take(80).collect();
+            println!("puente: cliente {}: título «{}»", conexion, corto);
+        }
         match (iface.name, orden) {
             ("wl_shm", wl_shm::req::CREATE_POOL) if fds.len() == 1 && args.len() == 3 => {
                 let (id, tamano) = (args[0].uint(), args[2].uint() as usize);
@@ -750,6 +758,12 @@ fn main() {
     };
     let _ = std::fs::remove_file(ruta);
     let escucha = UnixListener::bind(ruta).expect("no se abre el socket de Wayland");
+    // linux-apps-grandes: el socket, para cualquier usuario de la caja (los programas gráficos van como el usuario de la
+    // caja, no como root, y el puente corre como root). Es la pantalla de la caja: quien entra en ella puede abrir ventanas.
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(ruta, std::fs::Permissions::from_mode(0o666));
+    }
     escucha.set_nonblocking(true).unwrap();
     // En la caja, el puente puede arrancar antes de que DashOS escuche: se reintenta un rato.
     let mut t = conectar(transporte);
