@@ -2,3 +2,7 @@
 	path = third_party/Emu68
 	url = https://github.com/FreeMEM/Emu68.git
 	branch = dashos
+[submodule "third_party/relibc"]
+	path = third_party/relibc
+	url = https://gitlab.redox-os.org/redox-os/relibc.git
+	ignore = dirty

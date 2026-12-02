@@ -72,6 +72,7 @@ pub fn ejecutar() {
     prueba_fallos();
     prueba_maquinas();
     prueba_relevo();
+    prueba_posix();
 }
 
 fn bien(b: bool) -> &'static str {
@@ -752,6 +753,21 @@ fn prueba_relevo() {
     let usado = esperar_cero(&grupo);
     kprintln!("  relevo acabó: {:?}; usado en su grupo al final: {} bytes", fin, usado);
     kprintln!("X7a: RelevoJIT dentro de un proceso {}", bien(fin == Some(Fin::Salida(70)) && usado == 0));
+}
+
+/// P1a (docs/POSIX_LOOP.md): un programa de C con relibc, sobre la capa de Linux de DashOS (`posix/pruebas/hola.c`):
+/// escribe, pide memoria, formatea coma flotante, duerme, mira el sistema y el azar, y sale con 42. Lo saca
+/// `make -C posix ARCH=x86_64`.
+static POSIX_HOLA: &[u8] = include_bytes!("../../posix/target/x86_64/hola");
+
+fn prueba_posix() {
+    use objetos::Fin;
+    llamadas::SALIDAS_VISIBLES.store(true, Ordering::Relaxed);
+    let Some(grupo) = crate::cupo::Cupo::raiz().hijo(64 << 20) else { return };
+    let fin = lanzar_elf_en(POSIX_HOLA, alloc::vec::Vec::new(), 2, grupo.clone()).and_then(|c| esperar_fin(&c, 3000));
+    let usado = esperar_cero(&grupo);
+    kprintln!("  hola de C acabó: {:?}; usado en su grupo al final: {} bytes", fin, usado);
+    kprintln!("P1a: un programa de C con relibc {}", bien(fin == Some(Fin::Salida(42)) && usado == 0));
 }
 
 /// X11: pasar un aparato del PCIe a una máquina virtual (`pasar.rs`, llamada 60), con el `edu` de QEMU (`make -C

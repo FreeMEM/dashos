@@ -1,0 +1,859 @@
+//! Los ficheros (P1b, docs/POSIX_LOOP.md): la tabla de descriptores del programa y las llamadas de ficheros y cajones
+//! sobre el servicio de archivos, con `ordenes::Sistema` (lo mismo que usan las órdenes del Shell: la tabla de nombres
+//! del proceso, las asignaciones con capas y el cajón actual).
+//!
+//! **Los caminos.** Como ixemul en el Amiga: `/Work/notas.txt` es `Work:notas.txt`, y `/SYS/C` es `SYS:C`. La raíz `/`
+//! es un cajón que solo existe aquí: dentro están los volúmenes y las asignaciones del proceso. Lo relativo va desde el
+//! cajón actual, que empieza donde estaba el Shell que lo lanzó (o en `Home:`, o en `SYS:`). `.` y `..` se resuelven
+//! aquí, antes de llegar al servicio. No hay enlaces simbólicos.
+//!
+//! **Los descriptores.** Cada uno apunta a un abierto (como la "descripción de fichero abierto" de POSIX: `dup` comparte
+//! la posición). 0, 1 y 2 empiezan en la consola (`consola.rs`). Un fichero lleva su asa del servicio, su posición y lo
+//! que mide; un cajón, su lista, que se pide la primera vez que se lee.
+//!
+//! Lo que no hace todavía: permisos al crear (va lo de serie del servicio, 0644 menos la máscara), `rename` que pisa
+//! (borra antes el destino: no es atómico), `fstatfs`, tuberías.
+
+use crate::{EBADF, EFAULT, EINVAL, ENOENT, ESPIPE, error};
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::cell::UnsafeCell;
+use core::sync::atomic::{AtomicBool, Ordering};
+use dashos::protocolo::archivos as a;
+use ordenes::{Datos, Sistema};
+
+const EEXIST: isize = 17;
+const ENOTDIR: isize = 20;
+const EISDIR: isize = 21;
+const ENFILE: isize = 23;
+const EMFILE: isize = 24;
+const ENOSPC: isize = 28;
+const EROFS: isize = 30;
+const EACCES: isize = 13;
+const EBUSY: isize = 16;
+const ENOTEMPTY: isize = 39;
+const ELOOP: isize = 40;
+const ENAMETOOLONG: isize = 36;
+const ERANGE: isize = 34;
+
+// Las banderas de `open` de relibc (las de Linux en x86-64; relibc usa las mismas en AArch64).
+const O_ACCMODE: usize = 3;
+const O_RDONLY: usize = 0;
+const O_CREAT: usize = 0x40;
+const O_EXCL: usize = 0x80;
+const O_TRUNC: usize = 0x200;
+const O_APPEND: usize = 0x400;
+const O_DIRECTORY: usize = 0x1_0000;
+const AT_FDCWD: i32 = -100;
+const AT_REMOVEDIR: usize = 0x200;
+const AT_EMPTY_PATH: usize = 0x1000;
+
+const MAX_FD: usize = 1024;
+
+/// Un estado del servicio de archivos (o de los nombres) como error de Linux.
+fn errno(e: i32) -> isize {
+    match e {
+        a::MAL_FORMADO => EINVAL,
+        a::NO_EXISTE => ENOENT,
+        a::NO_ES_CAJON => ENOTDIR,
+        a::ES_CAJON => EISDIR,
+        a::ASA_MALA => EBADF,
+        a::SIN_SITIO => ENFILE,
+        a::SOLO_LECTURA => EROFS,
+        a::YA_EXISTE => EEXIST,
+        a::NO_VACIO => ENOTEMPTY,
+        a::LLENO => ENOSPC,
+        a::PROTEGIDO => EACCES,
+        a::EN_USO => EBUSY,
+        a::SIN_MEMORIA => crate::ENOMEM,
+        dashos::asignaciones::BUCLE => ELOOP,
+        dashos::asignaciones::NO_CABE => ENAMETOOLONG,
+        _ => crate::EIO,
+    }
+}
+
+enum Clase {
+    /// La consola: 0 la entrada, 1 la salida, 2 la de errores.
+    Consola(u8),
+    Fichero { asa: u32, tam: u64, datos: Datos, acceso: usize, anadir: bool },
+    /// Un cajón (`asa` es `None` en la raíz `/`), con su camino POSIX y su lista, pedida la primera vez.
+    Cajon { asa: Option<u32>, camino: String, datos: Datos, lista: Option<Vec<(String, u8)>> },
+}
+
+struct Abierto {
+    clase: Clase,
+    /// La posición en un fichero; en un cajón, la entrada siguiente.
+    pos: u64,
+    refs: u32,
+}
+
+struct Estado {
+    sis: Option<Sistema>,
+    /// El cajón actual, como camino POSIX normalizado (`/Work/proyectos`; `/` es la raíz).
+    actual: String,
+    fds: Vec<Option<usize>>,
+    abiertos: Vec<Option<Abierto>>,
+}
+
+struct Cerrado {
+    cerrojo: AtomicBool,
+    estado: UnsafeCell<Option<Estado>>,
+}
+
+// SAFETY: el estado solo se toca con el cerrojo tomado (`con_estado`).
+unsafe impl Sync for Cerrado {}
+
+static ESTADO: Cerrado = Cerrado { cerrojo: AtomicBool::new(false), estado: UnsafeCell::new(None) };
+
+/// Si algún descriptor de 0 a 2 dejó de ser la consola de serie (un `dup2` o un `close`): entonces la consola también
+/// pasa por la tabla. Mientras no, escribir en 1 y 2 va directo (sin el cerrojo: así un aviso de relibc desde dentro de
+/// una llamada de ficheros no se queda esperándolo).
+static CONSOLA_CAMBIADA: AtomicBool = AtomicBool::new(false);
+
+fn con_estado<R>(f: impl FnOnce(&mut Estado) -> R) -> R {
+    while ESTADO.cerrojo.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
+        core::hint::spin_loop();
+    }
+    // SAFETY: el cerrojo está tomado: nadie más lo toca.
+    let e = unsafe { &mut *ESTADO.estado.get() };
+    let e = e.get_or_insert_with(Estado::nuevo);
+    let r = f(e);
+    ESTADO.cerrojo.store(false, Ordering::Release);
+    r
+}
+
+/// Un camino del Amiga (`Work:x/y`, `SYS:`) como camino POSIX (`/Work/x/y`, `/SYS`).
+fn posix_de_amiga(c: &[u8]) -> String {
+    let texto = String::from_utf8_lossy(c);
+    match texto.split_once(':') {
+        Some((vol, resto)) => {
+            let mut s = String::from("/");
+            s.push_str(vol);
+            for parte in resto.split('/').filter(|x| !x.is_empty()) {
+                s.push('/');
+                s.push_str(parte);
+            }
+            s
+        }
+        None => String::from("/"),
+    }
+}
+
+/// `camino` desde `base` (un camino POSIX normalizado), normalizado: sin `.`, `..` ni barras de más.
+fn normalizar(base: &str, camino: &[u8]) -> Result<String, isize> {
+    let camino = core::str::from_utf8(camino).map_err(|_| EINVAL)?;
+    let mut partes: Vec<&str> = Vec::new();
+    let todo = if camino.starts_with('/') { [""; 2] } else { [base, ""] };
+    for p in todo[0].split('/').chain(camino.split('/')) {
+        match p {
+            "" | "." => {}
+            ".." => {
+                partes.pop();
+            }
+            x => partes.push(x),
+        }
+    }
+    let mut s = String::new();
+    for p in &partes {
+        s.push('/');
+        s.push_str(p);
+    }
+    if s.is_empty() {
+        s.push('/');
+    }
+    Ok(s)
+}
+
+/// Un camino POSIX normalizado como camino del Amiga; `None` es la raíz.
+fn amiga(posix: &str) -> Option<String> {
+    let resto = posix.strip_prefix('/')?;
+    if resto.is_empty() {
+        return None;
+    }
+    let (vol, dentro) = resto.split_once('/').unwrap_or((resto, ""));
+    let mut s = String::from(vol);
+    s.push(':');
+    s.push_str(dentro);
+    Some(s)
+}
+
+/// Un número para `st_ino`, del camino.
+fn inodo(c: &str) -> u64 {
+    c.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b.to_ascii_lowercase() as u64).wrapping_mul(0x100_0000_01b3))
+}
+
+impl Estado {
+    fn nuevo() -> Estado {
+        let sis = Sistema::nuevo();
+        let lanzado = crate::arranque::lanzado().actual();
+        let actual = if !lanzado.is_empty() {
+            posix_de_amiga(lanzado)
+        } else {
+            match &sis {
+                Some(s) if s.tabla.buscar(b"Home").is_some() => String::from("/Home"),
+                Some(_) => String::from("/SYS"),
+                None => String::from("/"),
+            }
+        };
+        let mut e = Estado { sis, actual, fds: Vec::new(), abiertos: Vec::new() };
+        for i in 0..3u8 {
+            let k = e.nuevo_abierto(Clase::Consola(i));
+            e.fds.push(Some(k));
+        }
+        e
+    }
+
+    fn nuevo_abierto(&mut self, clase: Clase) -> usize {
+        let a = Abierto { clase, pos: 0, refs: 1 };
+        match self.abiertos.iter().position(|x| x.is_none()) {
+            Some(i) => {
+                self.abiertos[i] = Some(a);
+                i
+            }
+            None => {
+                self.abiertos.push(Some(a));
+                self.abiertos.len() - 1
+            }
+        }
+    }
+
+    /// El descriptor libre más bajo desde `desde`.
+    fn fd_libre(&mut self, desde: usize) -> Result<usize, isize> {
+        let i = (desde..MAX_FD).find(|&i| self.fds.get(i).is_none_or(|x| x.is_none())).ok_or(EMFILE)?;
+        if self.fds.len() <= i {
+            self.fds.resize(i + 1, None);
+        }
+        Ok(i)
+    }
+
+    fn abierto(&mut self, fd: usize) -> Result<&mut Abierto, isize> {
+        let k = self.fds.get(fd).copied().flatten().ok_or(EBADF)?;
+        self.abiertos[k].as_mut().ok_or(EBADF)
+    }
+
+    fn sis(&mut self) -> Result<&mut Sistema, isize> {
+        self.sis.as_mut().ok_or(ENOENT)
+    }
+
+    /// La base para un camino relativo de `*at`: el cajón actual o el del descriptor `dirfd`.
+    fn base(&mut self, dirfd: i32) -> Result<String, isize> {
+        if dirfd == AT_FDCWD {
+            return Ok(self.actual.clone());
+        }
+        match &self.abierto(dirfd as usize)?.clase {
+            Clase::Cajon { camino, .. } => Ok(camino.clone()),
+            _ => Err(ENOTDIR),
+        }
+    }
+
+    /// El camino POSIX normalizado de `camino` (un texto de C) desde `dirfd`.
+    fn resolver(&mut self, dirfd: i32, camino: *const u8) -> Result<String, isize> {
+        let c = texto_c(camino)?;
+        if c.is_empty() {
+            return Err(ENOENT);
+        }
+        let base = if c.starts_with(b"/") { String::new() } else { self.base(dirfd)? };
+        normalizar(&base, c)
+    }
+
+    /// Los datos de un camino POSIX: la raíz es un cajón.
+    fn mirar(&mut self, posix: &str) -> Result<Datos, isize> {
+        match amiga(posix) {
+            None => Ok(Datos { tipo: a::CAJON, modo: 0o755, ..Default::default() }),
+            Some(c) => self.sis()?.mirar(&c).map_err(errno),
+        }
+    }
+
+    fn soltar(&mut self, fd: usize) -> Result<(), isize> {
+        let k = self.fds.get(fd).copied().flatten().ok_or(EBADF)?;
+        self.fds[fd] = None;
+        if fd <= 2 {
+            CONSOLA_CAMBIADA.store(true, Ordering::Relaxed);
+        }
+        let ab = self.abiertos[k].as_mut().ok_or(EBADF)?;
+        ab.refs -= 1;
+        if ab.refs == 0 {
+            let ab = self.abiertos[k].take().unwrap();
+            if let Clase::Fichero { asa, .. } | Clase::Cajon { asa: Some(asa), .. } = ab.clase
+                && let Some(s) = self.sis.as_mut()
+            {
+                s.cerrar(asa);
+            }
+        }
+        Ok(())
+    }
+}
+
+fn texto_c<'a>(p: *const u8) -> Result<&'a [u8], isize> {
+    if p.is_null() {
+        return Err(EFAULT);
+    }
+    // SAFETY: un texto de C del programa, acabado en cero.
+    Ok(unsafe { core::ffi::CStr::from_ptr(p.cast()) }.to_bytes())
+}
+
+fn r(x: Result<usize, isize>) -> usize {
+    match x {
+        Ok(v) => v,
+        Err(e) => error(e),
+    }
+}
+
+/// Rellena un `struct stat` de relibc (el de Linux en x86-64; 144 bytes).
+fn poner_stat(st: *mut u8, d: &Datos, ino: u64, tam: u64) -> usize {
+    if st.is_null() {
+        return error(EFAULT);
+    }
+    const S_IFDIR: u32 = 0o040000;
+    const S_IFREG: u32 = 0o100000;
+    let (tipo, de_serie) = if d.cajon() { (S_IFDIR, 0o755) } else { (S_IFREG, 0o644) };
+    let modo = if d.modo != 0 { d.modo as u32 & 0o7777 } else { de_serie };
+    // SAFETY: el programa da un `struct stat`.
+    unsafe {
+        core::ptr::write_bytes(st, 0, 144);
+        let u64_en = |o: usize, v: u64| (st.add(o) as *mut u64).write_unaligned(v);
+        let u32_en = |o: usize, v: u32| (st.add(o) as *mut u32).write_unaligned(v);
+        u64_en(0, 1);
+        u64_en(8, ino);
+        u64_en(16, 1);
+        u32_en(24, tipo | modo);
+        u32_en(28, crate::UID as u32);
+        u32_en(32, crate::GID as u32);
+        u64_en(48, tam);
+        u64_en(56, 4096);
+        u64_en(64, tam.div_ceil(512));
+        for o in [72, 88, 104] {
+            u64_en(o, d.fecha);
+        }
+    }
+    0
+}
+
+/// `struct stat` de la consola: un dispositivo de caracteres.
+fn stat_consola(st: *mut u8) -> usize {
+    if st.is_null() {
+        return error(EFAULT);
+    }
+    // SAFETY: el programa da un `struct stat`.
+    unsafe {
+        core::ptr::write_bytes(st, 0, 144);
+        (st.add(24) as *mut u32).write_unaligned(0o020000 | 0o620);
+        (st.add(28) as *mut u32).write_unaligned(crate::UID as u32);
+        (st.add(56) as *mut u64).write_unaligned(1024);
+    }
+    0
+}
+
+// --- Las llamadas ---
+
+pub fn openat(dirfd: i32, camino: *const u8, banderas: usize, _modo: usize) -> usize {
+    r(con_estado(|e| {
+        let posix = e.resolver(dirfd, camino)?;
+        let acceso = banderas & O_ACCMODE;
+        let clase = match amiga(&posix) {
+            None => {
+                if acceso != O_RDONLY {
+                    return Err(EISDIR);
+                }
+                Clase::Cajon { asa: None, camino: posix, datos: Datos { tipo: a::CAJON, ..Default::default() }, lista: None }
+            }
+            Some(c) => {
+                let s = e.sis()?;
+                match s.abrir(&c) {
+                    Ok((asa, d)) => {
+                        let fallo = if banderas & O_CREAT != 0 && banderas & O_EXCL != 0 {
+                            Some(EEXIST)
+                        } else if d.cajon() && acceso != O_RDONLY {
+                            Some(EISDIR)
+                        } else if !d.cajon() && banderas & O_DIRECTORY != 0 {
+                            Some(ENOTDIR)
+                        } else {
+                            None
+                        };
+                        if let Some(f) = fallo {
+                            s.cerrar(asa);
+                            return Err(f);
+                        }
+                        if d.cajon() {
+                            Clase::Cajon { asa: Some(asa), camino: posix, datos: d, lista: None }
+                        } else {
+                            let mut tam = d.tamano;
+                            if banderas & O_TRUNC != 0 && acceso != O_RDONLY {
+                                let x = s.fs.orden(a::TAMANO, asa, 0, 0, b"");
+                                if x.e != a::BIEN {
+                                    s.cerrar(asa);
+                                    return Err(errno(x.e));
+                                }
+                                tam = 0;
+                            }
+                            Clase::Fichero { asa, tam, datos: d, acceso, anadir: banderas & O_APPEND != 0 }
+                        }
+                    }
+                    Err(a::NO_EXISTE) if banderas & O_CREAT != 0 => {
+                        let asa = s.crear(&c, a::FICHERO).map_err(errno)?;
+                        let datos = Datos { tipo: a::FICHERO, fecha: crate::hora_real() / 1_000_000_000, ..Default::default() };
+                        Clase::Fichero { asa, tam: 0, datos, acceso, anadir: banderas & O_APPEND != 0 }
+                    }
+                    Err(x) => return Err(errno(x)),
+                }
+            }
+        };
+        let fd = match e.fd_libre(0) {
+            Ok(fd) => fd,
+            Err(x) => {
+                if let Clase::Fichero { asa, .. } | Clase::Cajon { asa: Some(asa), .. } = clase
+                    && let Some(s) = e.sis.as_mut()
+                {
+                    s.cerrar(asa);
+                }
+                return Err(x);
+            }
+        };
+        let k = e.nuevo_abierto(clase);
+        e.fds[fd] = Some(k);
+        Ok(fd)
+    }))
+}
+
+pub fn close(fd: usize) -> usize {
+    r(con_estado(|e| e.soltar(fd).map(|_| 0)))
+}
+
+/// Escribir en 1 o 2 mientras sean la consola de serie: directo, sin la tabla.
+fn consola_directa(fd: usize) -> Option<bool> {
+    (!CONSOLA_CAMBIADA.load(Ordering::Relaxed) && (fd == 1 || fd == 2)).then_some(fd == 2)
+}
+
+fn slice<'a>(p: *const u8, n: usize) -> Result<&'a [u8], isize> {
+    if n == 0 {
+        return Ok(&[]);
+    }
+    if p.is_null() {
+        return Err(EFAULT);
+    }
+    // SAFETY: el búfer y su largo, del programa.
+    Ok(unsafe { core::slice::from_raw_parts(p, n) })
+}
+
+fn slice_mut<'a>(p: *mut u8, n: usize) -> Result<&'a mut [u8], isize> {
+    if n == 0 {
+        return Ok(&mut []);
+    }
+    if p.is_null() {
+        return Err(EFAULT);
+    }
+    // SAFETY: el búfer y su largo, del programa.
+    Ok(unsafe { core::slice::from_raw_parts_mut(p, n) })
+}
+
+/// Escribe en `fd`, en su posición (`en` = `None`) o en `en` sin moverla (`pwrite`).
+fn escribir_en(fd: usize, datos: &[u8], en: Option<u64>) -> Result<usize, isize> {
+    if let Some(errores) = consola_directa(fd) {
+        if en.is_some() {
+            return Err(ESPIPE);
+        }
+        crate::consola::escribir(errores, datos);
+        return Ok(datos.len());
+    }
+    // La consola, fuera del cerrojo (el Shell puede tardar en contestar).
+    let consola = con_estado(|e| match e.abierto(fd)?.clase {
+        Clase::Consola(c) => Ok::<_, isize>(Some(c)),
+        _ => Ok(None),
+    })?;
+    if let Some(c) = consola {
+        if c == 0 {
+            return Err(EBADF);
+        }
+        crate::consola::escribir(c == 2, datos);
+        return Ok(datos.len());
+    }
+    con_estado(|e| {
+        let ab = e.abierto(fd)?;
+        let Clase::Fichero { asa, tam, acceso, anadir, .. } = &mut ab.clase else { return Err(EISDIR) };
+        if *acceso == O_RDONLY {
+            return Err(EBADF);
+        }
+        let desde = match en {
+            Some(x) => x,
+            None if *anadir => *tam,
+            None => ab.pos,
+        };
+        let asa = *asa;
+        let s = e.sis.as_mut().ok_or(EBADF)?;
+        s.escribir(asa, desde, datos).map_err(errno)?;
+        let ab = e.abierto(fd)?;
+        if let Clase::Fichero { tam, .. } = &mut ab.clase {
+            *tam = (*tam).max(desde + datos.len() as u64);
+        }
+        if en.is_none() {
+            ab.pos = desde + datos.len() as u64;
+        }
+        Ok(datos.len())
+    })
+}
+
+/// Lee de `fd`, en su posición o en `en` sin moverla (`pread`).
+fn leer_de(fd: usize, buf: &mut [u8], en: Option<u64>) -> Result<usize, isize> {
+    let consola = con_estado(|e| match e.abierto(fd)?.clase {
+        Clase::Consola(c) => Ok::<_, isize>(Some(c)),
+        _ => Ok(None),
+    })?;
+    if let Some(c) = consola {
+        if c != 0 || en.is_some() {
+            return Err(if en.is_some() { ESPIPE } else { EBADF });
+        }
+        return Ok(crate::consola::leer(buf));
+    }
+    con_estado(|e| {
+        let ab = e.abierto(fd)?;
+        let Clase::Fichero { asa, acceso, .. } = &ab.clase else { return Err(EISDIR) };
+        if *acceso == 1 {
+            return Err(EBADF);
+        }
+        let (asa, desde) = (*asa, en.unwrap_or(ab.pos));
+        let s = e.sis.as_mut().ok_or(EBADF)?;
+        let mut hecho = 0;
+        while hecho < buf.len() {
+            let n = s.leer(asa, desde + hecho as u64, &mut buf[hecho..]).map_err(errno)?;
+            if n == 0 {
+                break;
+            }
+            hecho += n;
+        }
+        if en.is_none() {
+            e.abierto(fd)?.pos = desde + hecho as u64;
+        }
+        Ok(hecho)
+    })
+}
+
+pub fn write(fd: usize, p: *const u8, n: usize) -> usize {
+    r(slice(p, n).and_then(|d| escribir_en(fd, d, None)))
+}
+
+pub fn pwrite(fd: usize, p: *const u8, n: usize, en: usize) -> usize {
+    r(slice(p, n).and_then(|d| escribir_en(fd, d, Some(en as u64))))
+}
+
+pub fn read(fd: usize, p: *mut u8, n: usize) -> usize {
+    r(slice_mut(p, n).and_then(|b| leer_de(fd, b, None)))
+}
+
+pub fn pread(fd: usize, p: *mut u8, n: usize, en: usize) -> usize {
+    r(slice_mut(p, n).and_then(|b| leer_de(fd, b, Some(en as u64))))
+}
+
+/// `writev` y `readv`: trozo a trozo.
+pub fn varios(fd: usize, iov: *const [usize; 2], cuantos: usize, escribir: bool) -> usize {
+    if iov.is_null() && cuantos > 0 {
+        return error(EFAULT);
+    }
+    let mut total = 0usize;
+    for i in 0..cuantos {
+        // SAFETY: `iovcnt` estructuras `iovec` (base, largo), como en Linux.
+        let [base, largo] = unsafe { *iov.add(i) };
+        let x = if escribir {
+            slice(base as *const u8, largo).and_then(|d| escribir_en(fd, d, None))
+        } else {
+            slice_mut(base as *mut u8, largo).and_then(|b| leer_de(fd, b, None))
+        };
+        match x {
+            Ok(n) => {
+                total += n;
+                if n < largo {
+                    break;
+                }
+            }
+            Err(x) => return if total > 0 { total } else { error(x) },
+        }
+    }
+    total
+}
+
+pub fn lseek(fd: usize, desp: i64, desde: usize) -> usize {
+    const SEEK_SET: usize = 0;
+    const SEEK_CUR: usize = 1;
+    const SEEK_END: usize = 2;
+    r(con_estado(|e| {
+        let ab = e.abierto(fd)?;
+        let fin = match &ab.clase {
+            Clase::Consola(_) => return Err(ESPIPE),
+            Clase::Fichero { tam, .. } => *tam as i64,
+            Clase::Cajon { .. } => {
+                // Un cajón solo vuelve a una entrada que ya dio (`seekdir`, `rewinddir`).
+                if desde != SEEK_SET || desp < 0 {
+                    return Err(EINVAL);
+                }
+                ab.pos = desp as u64;
+                return Ok(desp as usize);
+            }
+        };
+        let nueva = match desde {
+            SEEK_SET => desp,
+            SEEK_CUR => ab.pos as i64 + desp,
+            SEEK_END => fin + desp,
+            _ => return Err(EINVAL),
+        };
+        if nueva < 0 {
+            return Err(EINVAL);
+        }
+        ab.pos = nueva as u64;
+        Ok(nueva as usize)
+    }))
+}
+
+pub fn fstat(fd: usize, st: *mut u8) -> usize {
+    r(con_estado(|e| {
+        let ab = e.abierto(fd)?;
+        Ok(match &ab.clase {
+            Clase::Consola(_) => stat_consola(st),
+            Clase::Fichero { datos, tam, asa, .. } => poner_stat(st, datos, *asa as u64 | 1 << 40, *tam),
+            Clase::Cajon { datos, camino, .. } => poner_stat(st, datos, inodo(camino), 0),
+        })
+    }))
+}
+
+pub fn newfstatat(dirfd: i32, camino: *const u8, st: *mut u8, banderas: usize) -> usize {
+    if banderas & AT_EMPTY_PATH != 0 && texto_c(camino).is_ok_and(|c| c.is_empty()) {
+        if dirfd != AT_FDCWD {
+            return fstat(dirfd as usize, st);
+        }
+        return r(con_estado(|e| {
+            let posix = e.actual.clone();
+            let d = e.mirar(&posix)?;
+            Ok(poner_stat(st, &d, inodo(&posix), 0))
+        }));
+    }
+    r(con_estado(|e| {
+        let posix = e.resolver(dirfd, camino)?;
+        let d = e.mirar(&posix)?;
+        Ok(poner_stat(st, &d, inodo(&posix), if d.cajon() { 0 } else { d.tamano }))
+    }))
+}
+
+pub fn faccessat(dirfd: i32, camino: *const u8) -> usize {
+    r(con_estado(|e| {
+        let posix = e.resolver(dirfd, camino)?;
+        e.mirar(&posix).map(|_| 0)
+    }))
+}
+
+pub fn getcwd(p: *mut u8, n: usize) -> usize {
+    r(con_estado(|e| {
+        let c = e.actual.as_bytes();
+        if n < c.len() + 1 {
+            return Err(ERANGE);
+        }
+        let b = slice_mut(p, n)?;
+        b[..c.len()].copy_from_slice(c);
+        b[c.len()] = 0;
+        Ok(c.len() + 1)
+    }))
+}
+
+pub fn chdir(camino: *const u8) -> usize {
+    r(con_estado(|e| {
+        let posix = e.resolver(AT_FDCWD, camino)?;
+        if !e.mirar(&posix)?.cajon() {
+            return Err(ENOTDIR);
+        }
+        e.actual = posix;
+        Ok(0)
+    }))
+}
+
+pub fn fchdir(fd: usize) -> usize {
+    r(con_estado(|e| {
+        let Clase::Cajon { camino, .. } = &e.abierto(fd)?.clase else { return Err(ENOTDIR) };
+        e.actual = camino.clone();
+        Ok(0)
+    }))
+}
+
+pub fn mkdirat(dirfd: i32, camino: *const u8) -> usize {
+    r(con_estado(|e| {
+        let posix = e.resolver(dirfd, camino)?;
+        let c = amiga(&posix).ok_or(EEXIST)?;
+        let s = e.sis()?;
+        if s.mirar(&c).is_ok() {
+            return Err(EEXIST);
+        }
+        let asa = s.crear(&c, a::CAJON).map_err(errno)?;
+        s.cerrar(asa);
+        Ok(0)
+    }))
+}
+
+pub fn unlinkat(dirfd: i32, camino: *const u8, banderas: usize) -> usize {
+    r(con_estado(|e| {
+        let posix = e.resolver(dirfd, camino)?;
+        let c = amiga(&posix).ok_or(EBUSY)?;
+        let s = e.sis()?;
+        let d = s.mirar(&c).map_err(errno)?;
+        match (d.cajon(), banderas & AT_REMOVEDIR != 0) {
+            (true, false) => Err(EISDIR),
+            (false, true) => Err(ENOTDIR),
+            _ => s.borrar(&c).map(|_| 0).map_err(errno),
+        }
+    }))
+}
+
+pub fn renameat(dirviejo: i32, viejo: *const u8, dirnuevo: i32, nuevo: *const u8) -> usize {
+    r(con_estado(|e| {
+        let (de, hacia) = (e.resolver(dirviejo, viejo)?, e.resolver(dirnuevo, nuevo)?);
+        let (de, hacia) = (amiga(&de).ok_or(EBUSY)?, amiga(&hacia).ok_or(EBUSY)?);
+        let s = e.sis()?;
+        let origen = s.mirar(&de).map_err(errno)?;
+        // POSIX pisa el destino; el servicio no: se borra antes (no es atómico).
+        if let Ok(d) = s.mirar(&hacia) {
+            if d.cajon() != origen.cajon() {
+                return Err(if d.cajon() { EISDIR } else { ENOTDIR });
+            }
+            s.borrar(&hacia).map_err(errno)?;
+        }
+        s.renombrar(&de, &hacia).map(|_| 0).map_err(errno)
+    }))
+}
+
+pub fn ftruncate(fd: usize, largo: usize) -> usize {
+    r(con_estado(|e| {
+        let ab = e.abierto(fd)?;
+        let Clase::Fichero { asa, tam, acceso, .. } = &mut ab.clase else { return Err(EINVAL) };
+        if *acceso == O_RDONLY {
+            return Err(EBADF);
+        }
+        let asa = *asa;
+        *tam = largo as u64;
+        let s = e.sis.as_mut().ok_or(EBADF)?;
+        let x = s.fs.orden(a::TAMANO, asa, largo as u64, 0, b"");
+        if x.e == a::BIEN { Ok(0) } else { Err(errno(x.e)) }
+    }))
+}
+
+/// `struct linux_dirent64`: d_ino (u64), d_off (i64), d_reclen (u16), d_type (u8) y el nombre con su cero, a 8 bytes.
+pub fn getdents64(fd: usize, p: *mut u8, n: usize) -> usize {
+    const DT_DIR: u8 = 4;
+    const DT_REG: u8 = 8;
+    r(con_estado(|e| {
+        let buf = slice_mut(p, n)?;
+        // La lista, la primera vez: `.`, `..` y lo de dentro (en la raíz, los volúmenes y las asignaciones).
+        let falta = match &e.abierto(fd)?.clase {
+            Clase::Cajon { lista: None, asa, camino, .. } => Some((asa.is_none(), camino.clone())),
+            Clase::Cajon { .. } => None,
+            _ => return Err(ENOTDIR),
+        };
+        if let Some((raiz, camino)) = falta {
+            let mut v = alloc::vec![(String::from("."), DT_DIR), (String::from(".."), DT_DIR)];
+            let s = e.sis()?;
+            if raiz {
+                for l in s.tabla.lineas() {
+                    let nombre = String::from_utf8_lossy(l.nombre).into_owned();
+                    if !v.iter().any(|(x, _)| x.eq_ignore_ascii_case(&nombre)) {
+                        v.push((nombre, DT_DIR));
+                    }
+                }
+            } else {
+                let c = amiga(&camino).unwrap_or_default();
+                for x in s.listar(&c).map_err(errno)? {
+                    v.push((x.nombre, if x.datos.cajon() { DT_DIR } else { DT_REG }));
+                }
+            }
+            if let Clase::Cajon { lista, .. } = &mut e.abierto(fd)?.clase {
+                *lista = Some(v);
+            }
+        }
+        let ab = e.abierto(fd)?;
+        let Clase::Cajon { lista: Some(lista), camino, .. } = &ab.clase else { return Err(ENOTDIR) };
+        let mut usado = 0;
+        while let Some((nombre, tipo)) = lista.get(ab.pos as usize) {
+            let largo = (19 + nombre.len() + 1).div_ceil(8) * 8;
+            if usado + largo > buf.len() {
+                if usado == 0 {
+                    return Err(EINVAL);
+                }
+                break;
+            }
+            let d = &mut buf[usado..usado + largo];
+            d.fill(0);
+            let mut ruta = camino.clone();
+            ruta.push('/');
+            ruta.push_str(nombre);
+            d[0..8].copy_from_slice(&inodo(&ruta).to_le_bytes());
+            d[8..16].copy_from_slice(&(ab.pos + 1).to_le_bytes());
+            d[16..18].copy_from_slice(&(largo as u16).to_le_bytes());
+            d[18] = *tipo;
+            d[19..19 + nombre.len()].copy_from_slice(nombre.as_bytes());
+            usado += largo;
+            ab.pos += 1;
+        }
+        Ok(usado)
+    }))
+}
+
+pub fn dup(fd: usize, desde: usize) -> usize {
+    r(con_estado(|e| {
+        let k = e.fds.get(fd).copied().flatten().ok_or(EBADF)?;
+        let nuevo = e.fd_libre(desde)?;
+        e.abiertos[k].as_mut().ok_or(EBADF)?.refs += 1;
+        e.fds[nuevo] = Some(k);
+        Ok(nuevo)
+    }))
+}
+
+pub fn dup3(viejo: usize, nuevo: usize) -> usize {
+    if viejo == nuevo {
+        return error(EINVAL);
+    }
+    if nuevo >= MAX_FD {
+        return error(EBADF);
+    }
+    r(con_estado(|e| {
+        let k = e.fds.get(viejo).copied().flatten().ok_or(EBADF)?;
+        if e.fds.get(nuevo).copied().flatten().is_some() {
+            e.soltar(nuevo)?;
+        }
+        if e.fds.len() <= nuevo {
+            e.fds.resize(nuevo + 1, None);
+        }
+        e.abiertos[k].as_mut().ok_or(EBADF)?.refs += 1;
+        e.fds[nuevo] = Some(k);
+        if nuevo <= 2 {
+            CONSOLA_CAMBIADA.store(true, Ordering::Relaxed);
+        }
+        Ok(nuevo)
+    }))
+}
+
+pub fn fcntl(fd: usize, orden: usize, arg: usize) -> usize {
+    const F_DUPFD: usize = 0;
+    const F_GETFD: usize = 1;
+    const F_SETFD: usize = 2;
+    const F_GETFL: usize = 3;
+    const F_SETFL: usize = 4;
+    const F_DUPFD_CLOEXEC: usize = 1030;
+    match orden {
+        F_DUPFD | F_DUPFD_CLOEXEC => dup(fd, arg),
+        F_GETFD | F_SETFD | F_SETFL => r(con_estado(|e| e.abierto(fd).map(|_| 0))),
+        F_GETFL => r(con_estado(|e| {
+            Ok(match &e.abierto(fd)?.clase {
+                Clase::Consola(0) => O_RDONLY,
+                Clase::Consola(_) => 1,
+                Clase::Fichero { acceso, anadir, .. } => acceso | if *anadir { O_APPEND } else { 0 },
+                Clase::Cajon { .. } => O_RDONLY | O_DIRECTORY,
+            })
+        })),
+        _ => error(EINVAL),
+    }
+}
+
+pub fn ioctl(fd: usize, peticion: usize, arg: usize) -> usize {
+    let consola = con_estado(|e| match e.abierto(fd)?.clase {
+        Clase::Consola(c) => Ok::<_, isize>(Some(c)),
+        _ => Ok(None),
+    });
+    match consola {
+        Ok(Some(c)) => crate::consola::ioctl(c as usize, peticion, arg),
+        Ok(None) => error(crate::ENOTTY),
+        Err(x) => error(x),
+    }
+}

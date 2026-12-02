@@ -38,3 +38,8 @@ caja-linux/aspecto/target/
 caja/build-demo/
 third_party/pkg2/
 third_party/docs/
+
+# POSIX nativo (docs/POSIX_LOOP.md): lo que saca posix/Makefile y la compilación de prueba de la capa.
+posix/target/
+posix/linux/target/
+posix/linux/Cargo.lock

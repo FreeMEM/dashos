@@ -985,6 +985,13 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] tanda de Shell: no es la contraseña de un administrador; no se hace nada
 ~│   [shell] Paq: no se hace nada: no se confirmó con la contraseña de un administrador (el detalle, en Registro)
 ~  Quitar letras 1.0; Quitar saludo 1.0: 0 paquetes (en uso)
+# P1b, P1c (docs/POSIX_LOOP.md): `C:posix-ficheros`, un programa de C con relibc, desde el guion del Shell.
+~│   [shell] posix-ficheros: 2 argumentos: [uno] [dos tres]
+~│   [shell] posix-ficheros: el cajón actual es /Home
+~│   [shell] posix-ficheros: readdir de la raíz (los volúmenes) bien
+~│   [shell] posix-ficheros: rmdir bien
+~│   [shell] posix-ficheros: por la salida de errores
+~│   [shell] posix-ficheros: todo bien
 ~│   [shell] Home:PruebaShell borrado
 ~│   [shell] Fin de la prueba del Shell
 ~│   [shell] acaba con el código 0
