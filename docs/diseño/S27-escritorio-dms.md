@@ -363,3 +363,47 @@ Portado de DMS v2.1.2 (MIT; sección 0). Detalle en `docs/bitacoras/dms-bloqueo.
 - **El monitor de procesos** es el desplegable de las píldoras de CPU y memoria de la barra, como el de DMS: tarjetas con
   gráfica, buscador, filtros, columnas que ordenan y cerrar el elegido (lo de quien está delante con `MATAR`; un
   programa del escritorio o una caja del sistema, con la tanda de administrador).
+
+## 10. Lo que aún pueden aportar DMS y mango (2026-12-02)
+
+Lo pidió el usuario: "una investigación de cómo funciona DMS y Mangowm. Qué nos pueden aportar a nuestro escritorio en
+DashOS?". Y después: "Guarda estas ideas". Se miraron solo su documentación, sus README y artículos sobre ellos; no su
+código.
+
+**DMS** (DankMaterialShell, hoy Dux Shell; MIT, sección 0) es lo visible del escritorio, aparte del compositor: un
+interfaz en QML (Quickshell) con un servicio en Go que habla con él por un socket y con el sistema por DBus. Casi todo
+lo que se ve ya está portado (oleadas 1, 2, 3 y 6). Queda por tomar:
+
+- **El color del fondo en los programas de fuera.** DMS (con matugen) tiñe GTK, Qt, los terminales y los editores con
+  los colores sacados del fondo. En DashOS: que el tema del kit llegue a Firefox, foot y los demás programas de la caja
+  Linux, igual que la rama `aspecto-cajas` lo lleva a la caja Amiga.
+- **Complementos** para la barra, el centro de control y el lanzador.
+- **El lanzador completo** (oleada 5): calculadora, ficheros, emojis, ventanas abiertas y órdenes.
+- **El historial del portapapeles** (oleada 5).
+- **Órdenes desde fuera para todo el escritorio**, como `dms ipc call spotlight toggle`, `controlcenter toggle` o
+  `session lock`. En DashOS, por los puertos ARexx (S39).
+
+**mango** (mangowm, antes MangoWC) es un compositor de mosaico ligero hecho a partir de dwl, sobre wlroots y scenefx.
+Es GPL, como dwl (sin comprobar en su repositorio): de él solo se toman ideas, nunca código (regla 1). Trae justo lo
+que le falta al compositor de DashOS, donde hoy todas las ventanas flotan:
+
+- **Etiquetas con su disposición cada una**: desplazamiento (como niri), maestro y pila, rejilla, monóculo, mazo,
+  centrada. Cualquier ventana puede flotar encima. Es lo que S10 pide por espacio de trabajo y la oleada 4 (sección 3).
+- **Animaciones** al abrir, mover y cerrar ventanas, al cambiar de etiqueta y en las capas (oleada 7). Con desenfoque,
+  sombras, esquinas y opacidad.
+- **Vista general** de todas las ventanas (al estilo de hycov). `docs/bitacoras/dock-discos.md` apunta que hoy no hay.
+- **Ventanas de quita y pon** (scratchpads, también con nombre): una terminal o unas notas que salen y se esconden con
+  una tecla.
+- **Control por un socket** con `mmsg`, que contesta en JSON. Para DashOS, lo mismo que las órdenes de DMS: ARexx.
+
+**Orden propuesto** (pendiente de que el usuario lo apruebe):
+
+1. La disposición por espacio de trabajo (flotante, columnas, maestro y pila, rejilla, monóculo) con la vista general.
+2. Las animaciones de las ventanas.
+3. El color del fondo en los programas de la caja Linux.
+4. Lo demás: lanzador completo, portapapeles, complementos, ventanas de quita y pon, órdenes por ARexx.
+
+Fuentes: [DMS](https://github.com/AvengeMedia/DankMaterialShell), [su documentación](https://danklinux.com/docs),
+[DMS 1.6](https://linuxiac.com/?p=218768), [mango](https://github.com/mangowm/mango),
+[su documentación](https://mangowm.github.io/docs), [`mmsg`](https://man.archlinux.org/man/mmsg.1.en.txt),
+[mango en It's FOSS](https://itsfoss.com/mangowm-explore/).
