@@ -170,3 +170,16 @@ Lo que falta o se vio:
   de la caja (la de x86 no tiene ventana propia). Arreglado en `dock_escena.rs` (la subconexión también cuenta).
 - Sin red en el invitado, sin varias vCPU (L3), sin terminal de la caja, sin el icono de Firefox en el dock y sin la
   hora del CMOS (systemd la toma de `clock-epoch`).
+
+### 2026-12-02: red, hora y el dock agrupado
+
+- **Red** (`red_caja.rs`, sacado de `caja_linux.rs`, común con ARM): la virtio-net por un puerto del servicio de red;
+  en el invitado de x86, systemd-networkd con DHCP y systemd-resolved (el rootfs de arranque de Arch no los trae
+  puestos). Firefox abre una web de verdad por https.
+- **Hora**: el reloj del CMOS (0x70 y 0x71) con la de DashOS, en BCD y 24 horas (`Cmos`, un `Extra` de la máquina):
+  `rtc_cmos` pone el reloj del sistema al arrancar. Sin ella, el año 2000 y ningún certificado vale.
+- **Dock**: la ventana de Firefox se agrupa con su fijado (`linux:firefox`).
+- El agente ya no devuelve su eco por hvc1 (se ignora lo que escribe ahí).
+
+Visto y pendiente: al teclear deprisa en Firefox se pierden letras ("example.org" llegó "e.org"), con una sola vCPU
+muy ocupada. Mirarlo con varias vCPU (L3).

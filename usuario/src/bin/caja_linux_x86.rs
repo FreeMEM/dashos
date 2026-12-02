@@ -30,6 +30,8 @@ mod puente_caja;
 mod disco_caja;
 #[path = "../dominio_x86.rs"]
 mod dominio_x86;
+#[path = "../red_caja.rs"]
+mod red_caja;
 
 use alloc::boxed::Box;
 use alloc::rc::Rc;
@@ -254,9 +256,8 @@ fn hilo_ordenes(lectura: u64) -> u64 {
 struct Agente;
 
 impl ExtremoConsola for Agente {
-    fn salida(&mut self, datos: &[u8]) {
-        println!("  [caja-linux] agente: {}", String::from_utf8_lossy(datos).trim_end());
-    }
+    /// Lo que escribe el agente por hvc1 no se usa (lo suyo lo dice por hvc0).
+    fn salida(&mut self, _datos: &[u8]) {}
     fn hay_entrada(&self) -> bool {
         ORDENES.con(|q| !q.is_empty())
     }
@@ -271,12 +272,63 @@ impl ExtremoConsola for Agente {
     }
 }
 
-/// Nada que añadir a la máquina del dominio.
-struct Nada;
+/// Lo que añade la caja a la máquina del dominio: el reloj del CMOS (puertos 0x70 y 0x71), con la hora de DashOS: sin
+/// él, el invitado leería ceros (el año 2000) y Firefox no se fiaría de ningún certificado. Solo leer: en BCD y de 24
+/// horas (registro B a 0x02), sin la marca de "actualizando" (A) y con la pila buena (D).
+struct Cmos {
+    indice: u8,
+}
 
-impl Extra for Nada {
-    fn puerto(&mut self, _: u16, _: u8, _: Option<u64>) -> Option<u64> {
-        None
+/// (año, mes, día, hora, minuto, segundo, día de la semana 1-7 con el domingo 1) de unos segundos desde 1970 (UTC).
+fn fecha(seg: u64) -> (u64, u64, u64, u64, u64, u64, u64) {
+    let dias = seg / 86400;
+    let (h, m, s_) = ((seg % 86400) / 3600, (seg % 3600) / 60, seg % 60);
+    // Días a fecha civil (el algoritmo de los ciclos de 400 años).
+    let z = dias as i64 + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let mes = if mp < 10 { mp + 3 } else { mp - 9 };
+    let ano = yoe + era * 400 + if mes <= 2 { 1 } else { 0 };
+    let semana = (dias + 4) % 7 + 1;
+    (ano as u64, mes as u64, d as u64, h, m, s_, semana)
+}
+
+fn bcd(v: u64) -> u64 {
+    (v / 10 % 10) << 4 | v % 10
+}
+
+impl Extra for Cmos {
+    fn puerto(&mut self, puerto: u16, _tam: u8, escribir: Option<u64>) -> Option<u64> {
+        match (puerto, escribir) {
+            (0x70, Some(v)) => {
+                self.indice = (v & 0x7F) as u8;
+                Some(0)
+            }
+            (0x70, None) => Some(self.indice as u64),
+            (0x71, Some(_)) => Some(0),
+            (0x71, None) => {
+                let (a, me, d, h, mi, se, sem) = fecha(dashos::hora_ns() / 1_000_000_000);
+                Some(match self.indice {
+                    0x00 => bcd(se),
+                    0x02 => bcd(mi),
+                    0x04 => bcd(h),
+                    0x06 => sem,
+                    0x07 => bcd(d),
+                    0x08 => bcd(me),
+                    0x09 => bcd(a % 100),
+                    0x32 => bcd(a / 100),
+                    0x0A => 0x26,
+                    0x0B => 0x02,
+                    0x0D => 0x80,
+                    _ => 0,
+                })
+            }
+            _ => None,
+        }
     }
     fn mmio(&mut self, _: u64, _: u8, _: Option<u64>) -> Option<u64> {
         None
@@ -323,7 +375,7 @@ fn principal() -> u64 {
     // La regla de la caja de ARM (la misma con que `inicio` le da el cupo): 256 MB con 2 GB, 512 con 4, 1 GB con 8 o más;
     // o lo pedido al compilar (`DASHOS_CAJA_LINUX_MB`). Firefox necesita 512 (caja-linux.md).
     let mb = dashos::maquina::memoria_invitado_con(total, pedida) >> 20;
-    let n_aparatos = 4;
+    let n_aparatos = 5;
     let l = linea(n_aparatos);
     let mut d = match Dominio::sin_disco(permiso, mb, bz, &[], &l) {
         Ok(d) => d,
@@ -345,15 +397,27 @@ fn principal() -> u64 {
     if wayland {
         d.mq.poner(VIRTIO + 0x2000, Box::new(TransporteMmio::nuevo(Vsock::nuevo(Box::new(puente_caja::ExtremoPuente)))), PINES[2]);
     }
+    // La red: una virtio-net con su MAC (local, al azar: 02:da:...), por un puerto del servicio de red (`red_caja.rs`).
+    let perdidas = Rc::new(RefCell::new((0u64, 0u64, 0u64, 0u64)));
+    let mut mac = [0x02, 0xda, 0x86, 0, 0, 0];
+    let mut azar = [0u8; 3];
+    let _ = dashos::azar(&mut azar);
+    mac[3..].copy_from_slice(&azar);
+    let red = llave("red").and_then(|r| red_caja::abrir_red(r, mac, &perdidas));
+    let con_red = red.is_some();
+    if let Some(r) = red {
+        d.mq.poner(VIRTIO + 0x4000, Box::new(TransporteMmio::nuevo(caja_vmm::virtio::red::Red::nueva(Box::new(r), mac))), PINES[4]);
+    }
     // L5: la segunda consola, la del agente (los programas que pide el dock).
     d.mq.poner(VIRTIO + 0x3000, Box::new(TransporteMmio::nuevo(Consola::nueva(Box::new(Agente)))), PINES[3]);
     let escucha = escuchar_programas(sesiones);
     println!("  [caja-linux] x86: los programas que pida DashOS, al agente del invitado: {}", if escucha { "sí" } else { "no" });
     println!(
-        "  [caja-linux] x86: bzImage de {} KB, {} MB de RAM, 1 vCPU, virtio-console, virtio-blk de {} MB{}; arranca",
+        "  [caja-linux] x86: bzImage de {} KB, {} MB de RAM, 1 vCPU, virtio-console, virtio-blk de {} MB{}{}; arranca",
         bz.len() / 1024,
         mb,
         sectores >> 11,
+        if con_red { ", virtio-net por el servicio de red" } else { "" },
         if wayland { " y vsock para el puente de Wayland" } else { "" }
     );
     COMPARTIDO.vcpu0.store(d.vcpu(), Ordering::Release);
@@ -365,7 +429,7 @@ fn principal() -> u64 {
             println!("  [caja-linux] com1: {}", l);
             l.contains("reboot: Power down") || l.contains("System halted")
         },
-        &mut Nada,
+        &mut Cmos { indice: 0 },
     );
     COMPARTIDO.vcpu0.store(0, Ordering::Release);
     let c = *cuentas.borrow();

@@ -632,6 +632,19 @@ ARCH_FICHEROS["./etc/systemd/system/dashos-zram.service"] = (
     "ConditionPathExists=/sys/block/zram0\nDefaultDependencies=no\nBefore=swap.target\n\n"
     "[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/usr/local/lib/dashos/zram\n\n"
     "[Install]\nWantedBy=swap.target\n")
+# L6: la red en x86 (el rootfs de arranque de Arch no la trae puesta, el de Arch Linux ARM sí): systemd-networkd con DHCP
+# en la tarjeta virtio de la caja, y systemd-resolved para los nombres.
+if X86:
+    ARCH_FICHEROS["./etc/systemd/network/20-caja.network"] = "[Match]\nName=en* eth*\n\n[Network]\nDHCP=yes\n"
+    ARCH_ENLACES_X86 = {
+        "./etc/systemd/system/multi-user.target.wants/systemd-networkd.service": "/usr/lib/systemd/system/systemd-networkd.service",
+        "./etc/systemd/system/sockets.target.wants/systemd-networkd.socket": "/usr/lib/systemd/system/systemd-networkd.socket",
+        "./etc/systemd/system/multi-user.target.wants/systemd-resolved.service": "/usr/lib/systemd/system/systemd-resolved.service",
+        "./etc/resolv.conf": "/run/systemd/resolve/stub-resolv.conf",
+    }
+else:
+    ARCH_ENLACES_X86 = {}
+
 # L5 (docs/CAJA_LINUX_X86_LOOP.md): el agente que abre programas cuando DashOS lo pide (un programa fijado en el dock).
 # Lee órdenes de la segunda consola de la caja (/dev/hvc1; solo la escribe la caja), una por línea: "abrir <id>", donde
 # <id> es el nombre de un .desktop instalado (firefox, foot...). Con un guion propio en /usr/local/bin/dashos-abrir-<id>,
@@ -663,6 +676,7 @@ ARCH_ENLACES = {"./etc/systemd/system/multi-user.target.wants/dashos-puente.serv
                 "/etc/systemd/system/dashos-agente.service",
                 "./etc/systemd/system/swap.target.wants/dashos-zram.service":
                 "/etc/systemd/system/dashos-zram.service"}
+ARCH_ENLACES.update(ARCH_ENLACES_X86)
 # Lo que se lleva ya instalado en la imagen (bajado de los servidores de Arch Linux ARM en el PC, con su firma
 # comprobada): libwayland para el cliente de prueba y foot, una terminal de Wayland de verdad, con una letra.
 # Con GL y Vulkan por software (Mesa: llvmpipe y lavapipe) y sus programas de prueba (es2gears_wayland, vkcube), para
