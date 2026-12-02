@@ -9,7 +9,9 @@
 //! - el disco (virtio-blk): la partición de la caja Linux en el disco, por el servicio "disco" (`disco_caja.rs`);
 //! - vsock: el puente de Wayland (`puente_caja.rs`): los programas gráficos de Linux, en ventanas de DashOS.
 //!
-//! Una vCPU de momento (L3: varias). Acaba cuando Linux se apaga ("reboot: Power down") o la máquina muere.
+//! Con `VCPUS` vCPU (L3), cada una en su hilo: la máquina (los aparatos, los APIC y el IOAPIC) la comparten con un
+//! cerrojo; las secundarias esperan su SIPI (Linux las arranca con INIT y SIPI por el APIC) y arrancan en modo real.
+//! Acaba cuando Linux se apaga ("reboot: Power down") o la máquina muere.
 //!
 //! Llaves, por su nombre (`dashos::llaves`): "sistema" (la RAM y si hay hipervisor), "linux" (el bzImage, de solo
 //! lectura) y los canales "ventanas", "disco", "sesiones" (el permiso de máquinas virtuales) y "red".
@@ -93,6 +95,20 @@ impl Compartido {
         }
     }
 }
+
+/// Las vCPU del invitado (L3).
+const VCPUS: usize = 4;
+
+/// La máquina, compartida por los hilos de las vCPU.
+static CAJA: Compartida<Option<(Dominio, Cmos)>> = Compartida::nueva(None);
+/// La llave de cada vCPU (0: aún no).
+static LLAVES: [AtomicU32; VCPUS] = [const { AtomicU32::new(0) }; VCPUS];
+/// La SIPI que espera cada vCPU secundaria: su vector + 1 (0: ninguna).
+static SIPI: [AtomicU32; VCPUS] = [const { AtomicU32::new(0) }; VCPUS];
+/// Se acabó la máquina (Linux se apagó o algo fue mal): los hilos salen.
+static FIN: AtomicBool = AtomicBool::new(false);
+/// Salidas, entre todas.
+static SALIDAS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// Dónde se leen el bzImage y lo del sistema.
 const VA_SISTEMA: usize = 0x1800_0000;
@@ -336,6 +352,124 @@ impl Extra for Cmos {
     fn antes(&mut self, _: &mut Lapic) {}
 }
 
+/// La vCPU `k`: espera su SIPI (las secundarias), y corre: lo que hay que entregar, al kernel (sus huecos y su
+/// temporizador) con el cerrojo; el invitado, sin él; y la salida, con él otra vez.
+fn hilo_vcpu(k: u64) -> u64 {
+    use dashos::maquina as m;
+    let k = k as usize;
+    if k > 0 {
+        loop {
+            if FIN.load(Ordering::Acquire) {
+                return 0;
+            }
+            let s = SIPI[k].swap(0, Ordering::AcqRel);
+            if s != 0 {
+                let r = dashos::maquina_reiniciar_modo(LLAVES[k].load(Ordering::Acquire), ((s - 1) as u64) << 12, 0, m::MODO_REAL);
+                println!("  [caja-linux] x86: la vCPU {} arranca por su SIPI en {:#x}: {}", k, (s - 1) << 12, r);
+                break;
+            }
+            dashos::dormir_us(1_000);
+        }
+    }
+    let llave = LLAVES[k].load(Ordering::Acquire);
+    let mut inf = m::Informe::default();
+    let mut irq = m::Interrupciones::default();
+    let mut en_huecos = [0u8; m::LRS];
+    let mut valor = 0u64;
+    while !FIN.load(Ordering::Acquire) {
+        CAJA.con(|c| {
+            let Some((d, _)) = c.as_mut() else { return };
+            let (mq, mem) = d.partes();
+            if k == 0 && COMPARTIDO.aviso.swap(false, Ordering::AcqRel) {
+                mq.sondear(mem);
+            }
+            let l = &mut mq.lapics[k];
+            for h in 0..m::LRS {
+                if en_huecos[h] != 0 && irq.lr[h] == 0 {
+                    l.entregado(en_huecos[h]);
+                    en_huecos[h] = 0;
+                }
+            }
+            if irq.temporizador & m::TEMPORIZADOR_ENTREGADO != 0 {
+                l.entregado((irq.temporizador >> 8) as u8);
+            }
+            for v in l.sacar_pendientes() {
+                match (0..m::LRS).find(|&h| en_huecos[h] == 0 && irq.lr[h] == 0) {
+                    Some(h) => {
+                        irq.lr[h] = v as u64 | m::HUECO_PENDIENTE;
+                        en_huecos[h] = v;
+                    }
+                    None => l.poner_pendiente(v),
+                }
+            }
+            irq.temporizador = l.temporizador() | m::ESPERAR_WFI;
+        });
+        let r = dashos::maquina_correr_irq(llave, &mut inf, valor, &mut irq);
+        valor = 0;
+        SALIDAS.fetch_add(1, Ordering::Relaxed);
+        let i = inf;
+        CAJA.con(|c| {
+            let Some((d, cmos)) = c.as_mut() else { return };
+            let (mq, mem) = d.partes();
+            match r {
+                m::LECTURA => match mq.leer_de(k, i.direccion, i.tamano as u8, mem) {
+                    Some(v) => valor = v,
+                    None => {
+                        dashos::maquina_aborto(llave);
+                    }
+                },
+                m::ESCRITURA => {
+                    mq.escribir_de(k, i.direccion, i.tamano as u8, i.valor, mem);
+                }
+                m::PUERTO => {
+                    let puerto = i.direccion as u16;
+                    if i.x1 == 1 {
+                        valor = cmos.puerto(puerto, i.tamano as u8, None).unwrap_or_else(|| mq.puerto_leer(puerto, i.tamano as u8));
+                    } else if cmos.puerto(puerto, i.tamano as u8, Some(i.valor)).is_none() {
+                        mq.puerto_escribir(puerto, i.valor);
+                    }
+                }
+                m::REGISTRO => match mq.msr_de(k, i.direccion as u32, if i.x1 == 1 { None } else { Some(i.valor) }) {
+                    caja_vmm::x86::maquina::Msr::Vale(v) => valor = if i.x1 == 1 { v } else { 0 },
+                    caja_vmm::x86::maquina::Msr::NoExiste => {
+                        dashos::maquina_aborto(llave);
+                    }
+                },
+                m::WFI | m::INTERRUMPIDO | m::HVC => {}
+                r => {
+                    println!("  [caja-linux] x86: la vCPU {} paró: motivo {} en {:#x} (dirección {:#x}, código {:#x})", k, r, i.pc, i.direccion, i.esr);
+                    FIN.store(true, Ordering::Release);
+                }
+            }
+            for l in mq.sacar_lineas() {
+                println!("  [caja-linux] com1: {}", l);
+                if l.contains("reboot: Power down") || l.contains("System halted") {
+                    FIN.store(true, Ordering::Release);
+                }
+            }
+            for p in mq.sacar_patadas() {
+                let v = LLAVES.get(p).map_or(0, |x| x.load(Ordering::Acquire));
+                if p != k && v != 0 {
+                    dashos::maquina_patear(v);
+                }
+            }
+            for (c, a) in mq.sacar_arranques() {
+                if let (caja_vmm::x86::maquina::Arranque::Sipi(v), Some(s)) = (a, SIPI.get(c)) {
+                    s.store(v as u32 + 1, Ordering::Release);
+                }
+            }
+        });
+    }
+    // Que salgan las demás (las que duermen en su HLT).
+    for l in LLAVES.iter() {
+        let v = l.load(Ordering::Acquire);
+        if v != 0 {
+            dashos::maquina_patear(v);
+        }
+    }
+    0
+}
+
 fn principal() -> u64 {
     let llave = |n: &str| dashos::llaves::buscar(n);
     let (Some(sistema), Some(sesiones)) = (llave("sistema"), llave("sesiones")) else {
@@ -377,7 +511,7 @@ fn principal() -> u64 {
     let mb = dashos::maquina::memoria_invitado_con(total, pedida) >> 20;
     let n_aparatos = 5;
     let l = linea(n_aparatos);
-    let mut d = match Dominio::sin_disco(permiso, mb, bz, &[], &l) {
+    let mut d = match Dominio::con_cpus(permiso, mb, bz, &[], &l, VCPUS) {
         Ok(d) => d,
         Err(e) => {
             println!("  [caja-linux] x86: {}", e);
@@ -413,31 +547,55 @@ fn principal() -> u64 {
     let escucha = escuchar_programas(sesiones);
     println!("  [caja-linux] x86: los programas que pida DashOS, al agente del invitado: {}", if escucha { "sí" } else { "no" });
     println!(
-        "  [caja-linux] x86: bzImage de {} KB, {} MB de RAM, 1 vCPU, virtio-console, virtio-blk de {} MB{}{}; arranca",
+        "  [caja-linux] x86: bzImage de {} KB, {} MB de RAM, {} vCPU, virtio-console, virtio-blk de {} MB{}{}; arranca",
         bz.len() / 1024,
         mb,
+        VCPUS,
         sectores >> 11,
         if con_red { ", virtio-net por el servicio de red" } else { "" },
         if wayland { " y vsock para el puente de Wayland" } else { "" }
     );
     COMPARTIDO.vcpu0.store(d.vcpu(), Ordering::Release);
+    LLAVES[0].store(d.vcpu(), Ordering::Release);
+    // Las secundarias: creadas ya, paradas hasta su SIPI.
+    for (j, ll) in LLAVES.iter().enumerate().skip(1) {
+        let r = dashos::maquina_vcpu(d.vcpu(), j as u64, 0, 0);
+        if r > 0 {
+            ll.store(r as u32, Ordering::Release);
+        } else {
+            println!("  [caja-linux] x86: la vCPU {} no se crea ({})", j, r);
+        }
+    }
+    let vm = d.vcpu();
+    CAJA.con(|c| *c = Some((d, Cmos { indice: 0 })));
     let t0 = dashos::ahora_us();
-    let r = d.correr_hasta(
-        u64::MAX,
-        &COMPARTIDO.aviso,
-        &mut |l| {
-            println!("  [caja-linux] com1: {}", l);
-            l.contains("reboot: Power down") || l.contains("System halted")
-        },
-        &mut Cmos { indice: 0 },
-    );
+    // Un hilo por vCPU secundaria (su pila, del montón: vive lo que la caja); la 0, en este.
+    let mut hilos = Vec::new();
+    for j in 1..VCPUS {
+        if LLAVES[j].load(Ordering::Acquire) == 0 {
+            continue;
+        }
+        let pila: &'static mut [u8] = Box::leak(alloc::vec![0u8; 256 << 10].into_boxed_slice());
+        let h = dashos::hilos::crear(hilo_vcpu, j as u64, pila, 0);
+        if h >= 0 {
+            hilos.push(h);
+        }
+    }
+    hilo_vcpu(0);
+    for h in hilos {
+        dashos::hilos::unir(h as u64);
+    }
     COMPARTIDO.vcpu0.store(0, Ordering::Release);
+    let r = "fin";
+    let _ = vm;
+    let _d = CAJA.con(|c| c.take()).map(|(d, _)| d);
+    let salidas = SALIDAS.load(Ordering::Relaxed);
     let c = *cuentas.borrow();
     println!(
-        "  [caja-linux] x86: se para a los {} s ({:?}), {} salidas; disco: {} lecturas ({} KB), {} escrituras ({} KB), {} errores",
+        "  [caja-linux] x86: se para a los {} s ({}), {} salidas; disco: {} lecturas ({} KB), {} escrituras ({} KB), {} errores",
         (dashos::ahora_us() - t0) / 1_000_000,
         r,
-        d.salidas(),
+        salidas,
         c.lecturas,
         c.kb_leidos,
         c.escrituras,

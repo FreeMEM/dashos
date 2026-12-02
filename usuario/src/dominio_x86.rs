@@ -72,6 +72,12 @@ impl Dominio {
 
     /// Como `nuevo`, sin el disco (X12: el dominio de gráficos no tiene).
     pub fn sin_disco(permiso: u32, ram_mb: u64, bz: &[u8], initrd: &[u8], linea: &str) -> Result<Dominio, String> {
+        Self::con_cpus(permiso, ram_mb, bz, initrd, linea, 1)
+    }
+
+    /// Como `sin_disco`, con `cpus` CPU en la tabla MP y en la máquina (L3 de `docs/CAJA_LINUX_X86_LOOP.md`: las demás
+    /// vCPU las crea y las arranca quien la use, con su SIPI).
+    pub fn con_cpus(permiso: u32, ram_mb: u64, bz: &[u8], initrd: &[u8], linea: &str, cpus: usize) -> Result<Dominio, String> {
         // La RAM, en trozos de 16 MB (lo más que mide un objeto de memoria), seguidos aquí y en el invitado.
         let tam = ram_mb.div_ceil(16) * (16 << 20);
         let mut trozos: alloc::vec::Vec<u32> = alloc::vec::Vec::new();
@@ -93,7 +99,7 @@ impl Dominio {
         // invitado la ve a la vez, como su RAM: para eso es).
         let datos: &'static mut [u8] = unsafe { core::slice::from_raw_parts_mut(VA_RAM as *mut u8, tam as usize) };
         let mut mem = Ram { base: 0, datos };
-        let c = match arranque::cargar(&mut mem, tam, bz, initrd, linea) {
+        let c = match arranque::cargar_con_cpus(&mut mem, tam, bz, initrd, linea, cpus) {
             Ok(c) => c,
             Err(e) => {
                 soltar(&trozos);
@@ -114,7 +120,7 @@ impl Dominio {
                 return Err(format!("maquina_memoria: {}", r));
             }
         }
-        let mq = MaquinaX86::nueva();
+        let mq = MaquinaX86::con_cpus(cpus);
         Ok(Dominio { maquina: m as u32, trozos, mq, mem, inf: Informe::default(), irq: Interrupciones::default(), en_huecos: [0; maquina::LRS], salidas: 0 })
     }
 
@@ -132,6 +138,11 @@ impl Dominio {
     /// La RAM del invitado, para los aparatos.
     pub fn ram(&mut self) -> &mut Ram<&'static mut [u8]> {
         &mut self.mem
+    }
+
+    /// La máquina y la RAM a la vez (para el monitor de varias vCPU).
+    pub fn partes(&mut self) -> (&mut MaquinaX86, &mut Ram<&'static mut [u8]>) {
+        (&mut self.mq, &mut self.mem)
     }
 
     /// Las salidas del invitado hasta ahora.
@@ -177,28 +188,28 @@ impl Dominio {
             if aviso.swap(false, core::sync::atomic::Ordering::AcqRel) {
                 self.mq.sondear(&mut self.mem);
             }
-            extra.antes(&mut self.mq.lapic);
+            extra.antes(&mut self.mq.lapics[0]);
             // Lo que el kernel entregó en la vuelta de antes: en servicio en el APIC.
             for k in 0..maquina::LRS {
                 if self.en_huecos[k] != 0 && self.irq.lr[k] == 0 {
-                    self.mq.lapic.entregado(self.en_huecos[k]);
+                    self.mq.lapics[0].entregado(self.en_huecos[k]);
                     self.en_huecos[k] = 0;
                 }
             }
             if self.irq.temporizador & maquina::TEMPORIZADOR_ENTREGADO != 0 {
-                self.mq.lapic.entregado((self.irq.temporizador >> 8) as u8);
+                self.mq.lapics[0].entregado((self.irq.temporizador >> 8) as u8);
             }
             // Lo que hay que entregar, a los huecos libres.
-            for v in self.mq.lapic.sacar_pendientes() {
+            for v in self.mq.lapics[0].sacar_pendientes() {
                 match (0..maquina::LRS).find(|&k| self.en_huecos[k] == 0 && self.irq.lr[k] == 0) {
                     Some(k) => {
                         self.irq.lr[k] = v as u64 | maquina::HUECO_PENDIENTE;
                         self.en_huecos[k] = v;
                     }
-                    None => self.mq.lapic.poner_pendiente(v),
+                    None => self.mq.lapics[0].poner_pendiente(v),
                 }
             }
-            self.irq.temporizador = self.mq.lapic.temporizador() | maquina::ESPERAR_WFI;
+            self.irq.temporizador = self.mq.lapics[0].temporizador() | maquina::ESPERAR_WFI;
             let r = dashos::maquina_correr_irq(self.maquina, &mut self.inf, valor, &mut self.irq);
             valor = 0;
             self.salidas += 1;

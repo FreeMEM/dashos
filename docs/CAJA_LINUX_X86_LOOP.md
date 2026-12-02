@@ -183,3 +183,15 @@ Lo que falta o se vio:
 
 Visto y pendiente: al teclear deprisa en Firefox se pierden letras ("example.org" llegó "e.org"), con una sola vCPU
 muy ocupada. Mirarlo con varias vCPU (L3).
+
+### 2026-12-02: L3, cuatro vCPU
+
+- `caja_vmm::x86`: un APIC local por CPU (con su ID), las IPI del ICR (fijas a otras CPU, INIT y SIPI, abreviaturas,
+  destino físico y lógico plano) que la máquina reparte (`MaquinaX86::con_cpus`, `leer_de`, `escribir_de`, `msr_de`,
+  `sacar_patadas`, `sacar_arranques`); el IOAPIC entrega a la CPU de destino de cada entrada; la tabla MP con todas las
+  CPU (y el IOAPIC detrás de sus ID). Pruebas nuevas (`varias_cpu_ipi_init_sipi_y_destinos`).
+- `caja_linux_x86.rs`: `VCPUS` = 4, un hilo por vCPU, la máquina en un cerrojo (`CAJA`); las secundarias se crean
+  paradas y arrancan en modo real con su SIPI (`maquina_reiniciar_modo`); lo que llega para otra CPU la patea.
+- Probado (KVM anidado): "smp: Brought up 1 node, 4 CPUs"; Firefox abre y navega. Al teclear justo tras Ctrl+L se
+  pierde la primera letra (con una vCPU se perdían varias): parece del guion (teclea antes de que la barra tenga el
+  foco), sin comprobar.
