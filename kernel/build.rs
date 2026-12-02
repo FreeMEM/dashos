@@ -21,6 +21,7 @@ fn main() {
         roms_amiga(&dir);
     } else {
         firmware_rtl8125(&dir);
+        linux_x86(&dir);
         let con = |f: &str| std::env::var_os(format!("CARGO_FEATURE_{}", f)).is_some();
         if con("USO") {
             // La imagen de usar de x86 (`make x86-uso`) lleva todo el escritorio: sin comprimir no cabe por debajo de lo
@@ -43,6 +44,16 @@ fn main() {
     if !x86 && std::path::Path::new(&format!("{}/../build/dash-ventana", dir)).exists() {
         println!("cargo:rustc-cfg=dash_ventana");
     }
+}
+
+/// L1 (`docs/CAJA_LINUX_X86_LOOP.md`): el kernel de la caja Linux de x86 (`target/linux-x86/bzImage`, que deja el
+/// Makefile con LINUX_X86; no va en git), para `src/inicio_x86.rs` (llave "linux"). Sin él, vacío: no hay caja Linux.
+fn linux_x86(dir: &str) {
+    let ruta = format!("{}/target/linux-x86/bzImage", dir);
+    println!("cargo:rerun-if-changed={}", ruta);
+    let datos = std::fs::read(&ruta).unwrap_or_default();
+    let out = std::env::var("OUT_DIR").unwrap();
+    std::fs::write(format!("{}/linux-x86.bz", out), datos).unwrap();
 }
 
 /// X5c: el firmware del PHY de la RTL8125B para `src/inicio_x86.rs`. El Makefile lo deja descomprimido en

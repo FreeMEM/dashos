@@ -123,6 +123,17 @@ impl Dominio {
         self.maquina
     }
 
+    /// Los objetos de memoria de su RAM (trozos de 16 MB seguidos desde la dirección 0 del invitado): el puente de
+    /// Wayland de la caja Linux los usa para leer los búferes sin copia.
+    pub fn trozos(&self) -> &[u32] {
+        &self.trozos
+    }
+
+    /// La RAM del invitado, para los aparatos.
+    pub fn ram(&mut self) -> &mut Ram<&'static mut [u8]> {
+        &mut self.mem
+    }
+
     /// Las salidas del invitado hasta ahora.
     pub fn salidas(&self) -> u64 {
         self.salidas
@@ -136,9 +147,36 @@ impl Dominio {
 
     /// Como `correr`, con lo que añade `extra` a la máquina.
     pub fn correr_con(&mut self, plazo_us: u64, linea: &mut dyn FnMut(&str), extra: &mut dyn Extra) -> Result<String, String> {
-        let hasta = dashos::ahora_us() + plazo_us;
+        static NUNCA: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+        let mut fin = String::new();
+        let r = self.correr_hasta(
+            plazo_us,
+            &NUNCA,
+            &mut |l| {
+                linea(l);
+                match l.find("dominio: fin ") {
+                    Some(p) => {
+                        fin = String::from(&l[p..]);
+                        true
+                    }
+                    None => false,
+                }
+            },
+            extra,
+        );
+        r.map(|_| fin)
+    }
+
+    /// L1 (`docs/CAJA_LINUX_X86_LOOP.md`, la caja Linux de x86): corre el invitado hasta que `linea` diga que ya (con
+    /// cada línea de su consola COM1), muera, o pase `plazo_us`. Cuando alguien deja algo para el invitado (el puente de
+    /// Wayland, la terminal...) pone `aviso` y patea la vCPU: aquí se atienden los aparatos (`MaquinaX86::sondear`).
+    pub fn correr_hasta(&mut self, plazo_us: u64, aviso: &core::sync::atomic::AtomicBool, linea: &mut dyn FnMut(&str) -> bool, extra: &mut dyn Extra) -> Result<(), String> {
+        let hasta = dashos::ahora_us().saturating_add(plazo_us);
         let mut valor = 0u64;
         loop {
+            if aviso.swap(false, core::sync::atomic::Ordering::AcqRel) {
+                self.mq.sondear(&mut self.mem);
+            }
             extra.antes(&mut self.mq.lapic);
             // Lo que el kernel entregó en la vuelta de antes: en servicio en el APIC.
             for k in 0..maquina::LRS {
@@ -195,9 +233,8 @@ impl Dominio {
                 r => return Err(format!("el dominio paró: motivo {} en {:#x} (dirección {:#x}, código de la CPU {:#x}), tras {} salidas", r, i.pc, i.direccion, i.esr, self.salidas)),
             }
             for l in self.mq.sacar_lineas() {
-                linea(&l);
-                if let Some(p) = l.find("dominio: fin ") {
-                    return Ok(String::from(&l[p..]));
+                if linea(&l) {
+                    return Ok(());
                 }
             }
             if dashos::ahora_us() > hasta {

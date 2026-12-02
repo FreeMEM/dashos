@@ -1037,7 +1037,7 @@ caja-x86: firmware-x86 $(DISCO_NVME) FORCE
 # (x86-gpu). Lo arranca `tools/qemu_x86_a_mano.sh` (PANTALLA=ANCHOxALTO, SONIDO_X86=hda|virtio, GPU_X86=virtio|vga,
 # VENTANA=gtk|sdl|none). No es una prueba: nada la comprueba. Con la caja Amiga de usar (A1, docs/CAJA_LINUX_X86_LOOP.md:
 # DASHOS_AMIGAOS y DASHOS_PROGRAMAS_AMIGA, como en ARM); sin la caja Linux (aún no va en x86).
-SERVICIOS_X86_USO := inicio consola compositor xhci nvme ahci disco-vivo instalador instalar archivos comprobador eco sesiones red virtio-red fondo centro guardian imagen sonido avisos barra virtio-sonido hda selector panel explorador workbench hora virtio-gpu dock mezclador
+SERVICIOS_X86_USO := caja-linux-x86 inicio consola compositor xhci nvme ahci disco-vivo instalador instalar archivos comprobador eco sesiones red virtio-red fondo centro guardian imagen sonido avisos barra virtio-sonido hda selector panel explorador workbench hora virtio-gpu dock mezclador
 # (`paq`, el servicio de paquetes, sale de `ordenes/`, que se compila entero aquí debajo.)
 # Los programas que van en el disco (`tools/disco_archivos.py`), también de x86.
 DISCO_PROGRAMAS_X86 := hola pide cambio ram avisa guarda espera blanker nocapslock
@@ -1048,7 +1048,12 @@ ACCEL_USO := $(if $(SIN_KVM),,$(if $(wildcard /dev/kvm),kvm))
 usuario-x86-uso: FORCE
 	cd ../usuario && cargo build --release --target x86_64-unknown-none --features $(FUNCIONES_X86_USO) $(addprefix --bin ,$(SERVICIOS_X86_USO) $(DISCO_PROGRAMAS_X86))
 	cd ../ordenes && cargo build --release --target x86_64-unknown-none
+# L1: el kernel de la caja Linux de x86 (LINUX_X86; no va en git: `DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1
+# tools/caja_linux_invitado.py preparar-arch`). Sin él, la imagen va sin caja Linux.
+LINUX_X86 ?= $(HOME)/.cache/dashos-caja-linux-x86-apps/bzImage-arch
 x86-uso-imagen: usuario-x86-uso FORCE
+	mkdir -p target/linux-x86
+	if [ -f "$(LINUX_X86)" ]; then cmp -s "$(LINUX_X86)" target/linux-x86/bzImage || cp "$(LINUX_X86)" target/linux-x86/bzImage; else rm -f target/linux-x86/bzImage; fi
 	$(MAKE) -C ../caja x86-uso MOTOR=$(MOTOR) $(if $(RELEVO_DIR),RELEVO_DIR=$(abspath $(RELEVO_DIR)))
 	cargo build $(CARGO_PERFIL) --target x86_64-unknown-none --features uso$(if $(PCID),$(coma)pcid)
 	$(OBJCOPY_X86) --strip-debug $(ELF_X86) $(NUCLEO_X86_USO)

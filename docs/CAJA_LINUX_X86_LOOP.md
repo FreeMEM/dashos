@@ -133,3 +133,40 @@ python3 tools/guion_caja_x86.py <carpeta> entrar "espera 8" sys "espera 3" "cosa
   interruptores, botones de opción, deslizadores ni muestras de color; solo los botones de abajo (Cancelar, Usar,
   Guardar, Cerrar) y la lista de la izquierda. El usuario quiere una ventana de ajustes normal: con barra para moverla
   y redimensionarla, y con controles. Va detrás de A3 y de la caja Linux en x86, o a otra sesión si jefe-dash lo da.
+
+### 2026-12-02: la caja Linux de x86 arranca Arch y abre Firefox desde el dock (L1, L2, L4 y L5, primera vuelta)
+
+Rama `caja-linux-x86-l` (sobre `caja-linux-x86`).
+
+- **L2, el invitado**: `tools/caja_linux_invitado.py` con `DASHOS_CAJA_ARQ=x86_64` (caché propia,
+  `~/.cache/dashos-caja-linux-x86-apps`): el kernel 6.18 de tinyconfig como bzImage (`FRAGMENTO_ARCH_X86`: lo de la caja
+  de ARM sin lo de ARM, más la máquina del monitor de x86: sin ACPI ni PCI, tabla MP, APIC e IOAPIC, virtio-mmio por la
+  línea de órdenes, 8250, CMOS), 2,9 MB; el rootfs de arranque de Arch x86-64 (archlinux-bootstrap, con su firma: la
+  clave la firma una maestra de `archlinux-trusted`, como pacman-key), reempaquetado como el de ARM; `base` y los
+  paquetes de siempre (GTK4, Firefox...) del espejo de Arch, con su suma y su firma; el puente para
+  `x86_64-unknown-linux-musl`. El disco: 6 GB.
+- **L1, el servicio** (`usuario/src/bin/caja_linux_x86.rs`, lanzado como `caja-linux` en `x86-uso`): la máquina del
+  dominio de x86 (`dominio_x86.rs`, ahora con `correr_hasta`, el aviso de los aparatos y `MaquinaX86::sondear`), una
+  vCPU, la consola (hvc0, al registro), el disco por "disco" (`DiscoNvme`, sacado a `disco_caja.rs`, común con ARM) y
+  vsock con el puente de Wayland (`puente_caja.rs`, la RAM desde 0). La RAM, con la regla de la caja de ARM o
+  `DASHOS_CAJA_LINUX_MB` al compilar (en `sistema`, también en x86).
+- **L4, el disco**: `caja_linux_invitado.py disco-x86 <nvme-x86.img> <salida>`: la partición de DashOS del de serie y,
+  detrás, la de la caja Linux con el ext4 de Arch. `tools/qemu_x86_a_mano.sh` con `DISCO=` y `MEMORIA=`.
+- **L5, abrir desde el dock**: `sesiones` `LANZAR_LINUX` (el nombre de un .desktop) a la caja que escucha
+  (`ESCUCHAR_LANZAR`, ahora también la caja Linux); la caja lo pasa al agente del invitado (`dashos-agente`, por una
+  segunda consola, hvc1), que lo abre (un guion propio `dashos-abrir-<id>` o el Exec del .desktop). El dock fija
+  `linux:<id>`. `DASHOS_PREFS="dock=linux:firefox, ..."` pone fijados de fábrica.
+- **inicio**: no esperaba nunca al resto tras la caja Amiga de usar (estaba en `SE_ESPERAN` y no acaba): ahora la de usar
+  lleva la marca "caja-uso" y no se espera (en x86 y en ARM). Lo vio esta prueba: la caja Linux, detrás, no se lanzaba.
+
+Probado en QEMU con KVM (anidado), 1920x1080, `MEMORIA=2800M`, 512 MB para el invitado: Arch arranca hasta el login
+de root en hvc0 en unos 6 s; el puente conecta por vsock; un clic en el Firefox fijado del dock lo abre (unos 5 s) en
+una ventana de DashOS con hola.html.
+
+Lo que falta o se vio:
+- Con más de 2,75 GB en QEMU (`MEMORIA=4G`), DashOS de x86 cae al arrancar (fallo de página en un memcpy justo tras
+  cargar la GDT y la IDT, leyendo por encima de 4 GB): es del kernel de x86, no de esta rama. Para la otra sesión.
+- La ventana de Firefox salía en el dock como "?", aparte de su fijado: la marca de caja solo se miraba en la conexión
+  de la caja (la de x86 no tiene ventana propia). Arreglado en `dock_escena.rs` (la subconexión también cuenta).
+- Sin red en el invitado, sin varias vCPU (L3), sin terminal de la caja, sin el icono de Firefox en el dock y sin la
+  hora del CMOS (systemd la toma de `clock-epoch`).

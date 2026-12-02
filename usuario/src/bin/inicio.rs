@@ -606,7 +606,8 @@ fn principal() -> u64 {
         }
         // Los servicios de verdad (consola, USB) no acaban; los de prueba, sí: a esos se les espera. La caja Amiga
         // lleva el permiso de página 0 y también se espera (H4).
-        if k == 0 || SE_ESPERAN.contains(&nombre(nombre_cab)) {
+        // La caja Amiga de usar (con la marca "caja-uso", A1 y A3 de docs/CAJA_LINUX_X86_LOOP.md) no acaba: no se espera.
+        if k == 0 || (SE_ESPERAN.contains(&nombre(nombre_cab)) && !tiene_aparato(cab, aparatos, n, "caja-uso")) {
             let (clase, codigo) = proceso_esperar(proceso as u32);
             println!("  [inicio] {} acabó: clase {}, código {}", nombre(nombre_cab), clase, codigo);
         }

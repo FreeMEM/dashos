@@ -3,7 +3,7 @@
 //! en ARM; cambian los controladores (el NVMe y el AHCI, el xHCI, virtio-net, virtio-sound y el HDA). La virtio-gpu,
 //! como en ARM, al final.
 //!
-//! Fuera, de momento: la caja Linux (su VMM es de ARM: virtio por MMIO, GIC, PSCI, árbol de dispositivos). La caja
+//! La caja Linux, la de x86 (`caja_linux_x86.rs`, L1). La caja
 //! Amiga va con RelevoJIT, la de usar (A1 de `docs/CAJA_LINUX_X86_LOOP.md`). `sesiones` tiene igual el permiso de máquinas
 //! virtuales: si alguien pide una caja, no hay programa que la sirva y no se cuelga nada. También fuera lo que en
 //! `virt` sirve solo a las pruebas (`disco`, `ficheros`, los tonos, `hostil`...) y la GPU de la Pi.
@@ -71,5 +71,10 @@ pub(super) static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // `caja/build-x86-uso`): sin sus pruebas, con su servidor de programas (los de `C/Prefs/programas-amiga` y lo que
     // pida el dock por `sesiones`). Con "red" (bsdsocket) y "sonido" (AHI, audio.device y Paula), como en ARM. Al
     // final: las marcas de los demás no cambian.
-    ("caja-amiga", programa!("caja-amiga"), &[("pagina0", PAGINA_CERO)], &["ventanas", "archivos", "sesiones", "red", "sonido"]),
+    // Con "caja-uso", la marca de la de usar: `inicio` no la espera (no acaba).
+    ("caja-amiga", programa!("caja-amiga"), &[("pagina0", PAGINA_CERO), ("caja-uso", DATOS)], &["ventanas", "archivos", "sesiones", "red", "sonido"]),
+    // L1 (`docs/CAJA_LINUX_X86_LOOP.md`): la caja Linux de x86 (`caja_linux_x86.rs`), con el nombre de la de ARM (el que
+    // `sesiones` conoce para el permiso de máquinas): el kernel (llave "linux", si la imagen lo lleva), la partición de la
+    // caja por "disco" y el puente de Wayland por "ventanas". Sin kernel o sin partición, no hace nada.
+    ("caja-linux", programa!("caja-linux-x86"), &[("sistema", DATOS), ("linux", DATOS | OPCIONAL)], &["ventanas", "sesiones", "red", "disco"]),
 ];

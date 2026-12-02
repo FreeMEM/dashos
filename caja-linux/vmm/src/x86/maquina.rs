@@ -97,6 +97,15 @@ impl MaquinaX86 {
         false
     }
 
+    /// Lo que tienen los aparatos de su lado (teclas para la consola, datos del puente de Wayland...): que lo atiendan,
+    /// y sus líneas al IOAPIC. El monitor lo llama cuando le avisan, no en cada salida (como `Maquina::sondear` en ARM).
+    pub fn sondear(&mut self, mem: &mut dyn MemoriaInvitado) {
+        for (_, a, _) in self.aparatos.iter_mut() {
+            a.sondear(mem);
+        }
+        self.lineas_aparatos();
+    }
+
     /// Las líneas de los aparatos, al IOAPIC (tras cada acceso a uno, o cuando el monitor lo pide).
     pub fn lineas_aparatos(&mut self) {
         for (_, a, pin) in self.aparatos.iter() {

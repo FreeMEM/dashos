@@ -40,7 +40,13 @@ RAIZ = Path(__file__).resolve().parent.parent
 # rootfs que necesitan puesto al día, en un disco de 6 GB) y en su propia caché: la de siempre no cambia (ni su tamaño,
 # que dicen las líneas esperadas de `arranque-virt-arch`).
 APPS = os.environ.get("DASHOS_CAJA_APPS") == "1"
-CACHE = Path(os.environ.get("DASHOS_CAJA_LINUX_CACHE", Path.home() / ".cache" / ("dashos-caja-linux-apps" if APPS else "dashos-caja-linux")))
+# L2 (docs/CAJA_LINUX_X86_LOOP.md): con DASHOS_CAJA_ARQ=x86_64, el invitado de la caja Linux de x86 (Arch Linux de
+# x86-64, su kernel como bzImage), en su propia caché; sin ella, el de ARM, como siempre.
+X86 = os.environ.get("DASHOS_CAJA_ARQ") == "x86_64"
+CACHE = Path(os.environ.get("DASHOS_CAJA_LINUX_CACHE", Path.home() / ".cache" / ("dashos-caja-linux" + ("-x86" if X86 else "") + ("-apps" if APPS else ""))))
+# Para compilar los programas del invitado: el triplete de C y el objetivo de Rust (estático, musl).
+TRIPLETE = "x86_64-linux-gnu" if X86 else "aarch64-linux-gnu"
+RUST_MUSL = "x86_64-unknown-linux-musl" if X86 else "aarch64-unknown-linux-musl"
 TOOLCHAIN = Path.home() / ".local/opt/toolchains/aarch64--musl--stable-2026.08-1/bin/aarch64-buildroot-linux-musl-"
 BUSYBOX = "1.37.0"
 NUCLEOS = os.cpu_count() or 8
@@ -212,6 +218,38 @@ CONFIG_ZRAM_BACKEND_LZ4=y
 CONFIG_ZRAM_DEF_COMP_ZSTD=y
 """
 
+# L2: lo mismo para x86-64 (bzImage-arch). Lo de ARM fuera (AMBA, PL011, GIC, temporizador, PSCI, árbol de
+# dispositivos, NEON, PL031) y lo de la máquina del monitor de x86 (caja-linux/vmm/src/x86/, como en
+# caja-linux/dominios/x86_ntfs.config): sin ACPI ni PCI, la tabla MP con el APIC local y el IOAPIC, los aparatos
+# virtio-mmio por la línea de órdenes, la consola 8250 en COM1 (earlyprintk) y la hora del CMOS.
+_SOLO_ARM = ("CONFIG_ARM_", "CONFIG_SERIAL_AMBA_PL011", "CONFIG_KERNEL_MODE_NEON", "CONFIG_OF=", "CONFIG_RTC_DRV_PL031")
+FRAGMENTO_ARCH_X86 = "\n".join(l for l in FRAGMENTO_ARCH.splitlines() if not l.startswith(_SOLO_ARM)) + """
+CONFIG_64BIT=y
+CONFIG_SMP=y
+CONFIG_NR_CPUS=8
+CONFIG_X86_LOCAL_APIC=y
+CONFIG_X86_IO_APIC=y
+CONFIG_X86_MPPARSE=y
+CONFIG_X86_X2APIC=n
+CONFIG_ACPI=n
+CONFIG_PCI=n
+CONFIG_HYPERVISOR_GUEST=n
+CONFIG_PARAVIRT=n
+CONFIG_DMI=n
+CONFIG_X86_MCE=n
+CONFIG_RANDOMIZE_BASE=n
+CONFIG_IA32_EMULATION=n
+CONFIG_HZ_100=y
+CONFIG_VIRTIO_MMIO_CMDLINE_DEVICES=y
+CONFIG_EARLY_PRINTK=y
+CONFIG_SERIAL_8250=y
+CONFIG_SERIAL_8250_CONSOLE=y
+CONFIG_RTC_DRV_CMOS=y
+CONFIG_PARTITION_ADVANCED=y
+CONFIG_EFI_PARTITION=n
+CONFIG_MSDOS_PARTITION=n
+"""
+
 INIT = r"""#!/bin/sh
 mount -t proc proc /proc
 mount -t sysfs sys /sys
@@ -342,7 +380,7 @@ def kernel_pequeno(nombre="Image-caja", fragmento=FRAGMENTO_CAJA, carpeta="linux
         if not fuente.exists():
             run("tar", "-xf", tar, "-C", CACHE)
     salida.mkdir(exist_ok=True)
-    mk = ["make", "-C", fuente, f"O={salida}", "ARCH=arm64", "LLVM=1", f"-j{NUCLEOS}"]
+    mk = ["make", "-C", fuente, f"O={salida}", "ARCH=x86" if X86 else "ARCH=arm64", "LLVM=1", f"-j{NUCLEOS}"]
     run(*mk, "tinyconfig")
     (salida / "caja.config").write_text(fragmento)
     run(fuente / "scripts/kconfig/merge_config.sh", "-m", "-O", salida, salida / ".config", salida / "caja.config",
@@ -352,8 +390,8 @@ def kernel_pequeno(nombre="Image-caja", fragmento=FRAGMENTO_CAJA, carpeta="linux
     faltan = [l for l in fragmento.split() if l.endswith("=y") and l not in config.splitlines()]
     if faltan:
         print("aviso: no quedaron en la configuración:", " ".join(faltan))
-    run(*mk, "Image")
-    shutil.copy(salida / "arch/arm64/boot/Image", imagen)
+    run(*mk, "bzImage" if X86 else "Image")
+    shutil.copy(salida / ("arch/x86/boot/bzImage" if X86 else "arch/arm64/boot/Image"), imagen)
     hecha.write_text(fragmento)
 
 
@@ -543,7 +581,7 @@ ARCH_FICHEROS.update({
     "./usr/local/share/dashos/hola.html":
         "<!doctype html><meta charset=utf-8><title>Firefox en DashOS</title>"
         "<body style='font-family:sans-serif;background:#f3edf7;color:#1d1b20;margin:32px'>"
-        "<h1>Hola desde Firefox</h1><p>Arch Linux ARM en la caja Linux de DashOS, por Wayland.</p>"
+        "<h1>Hola desde Firefox</h1><p>Arch Linux " + ("de x86-64" if X86 else "ARM") + " en la caja Linux de DashOS, por Wayland.</p>"
         "<p><input value='texto para copiar'></p></body>\n",
 })
 # Hostil (caja-linux-grandes): un programa del invitado que se come toda su memoria. `tail` guarda una "línea" de
@@ -594,8 +632,35 @@ ARCH_FICHEROS["./etc/systemd/system/dashos-zram.service"] = (
     "ConditionPathExists=/sys/block/zram0\nDefaultDependencies=no\nBefore=swap.target\n\n"
     "[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/usr/local/lib/dashos/zram\n\n"
     "[Install]\nWantedBy=swap.target\n")
+# L5 (docs/CAJA_LINUX_X86_LOOP.md): el agente que abre programas cuando DashOS lo pide (un programa fijado en el dock).
+# Lee órdenes de la segunda consola de la caja (/dev/hvc1; solo la escribe la caja), una por línea: "abrir <id>", donde
+# <id> es el nombre de un .desktop instalado (firefox, foot...). Con un guion propio en /usr/local/bin/dashos-abrir-<id>,
+# ese (Firefox con lo suyo para poca memoria); si no, la orden Exec del .desktop sin sus códigos de campo (%u, %F...).
+# Nada más: ni rutas ni argumentos de fuera.
+ARCH_GUIONES["./usr/local/bin/dashos-agente"] = (
+    "#!/bin/sh\n# El agente de la caja Linux de DashOS: abre los programas que pide DashOS por /dev/hvc1.\n"
+    "export WAYLAND_DISPLAY=/run/wayland-0 LANG=C.UTF-8 GTK_A11Y=none NO_AT_BRIDGE=1 MOZ_ENABLE_WAYLAND=1\n"
+    "# Sin eco: lo que llega por hvc1 no vuelve a DashOS.\nstty -F /dev/hvc1 -echo 2>/dev/null\n"
+    "while read -r orden id; do\n"
+    "  case \"$orden:$id\" in abrir:*[!A-Za-z0-9._-]*|abrir:) echo \"agente: no vale: $id\" > /dev/hvc0; continue;; abrir:*) ;; *) continue;; esac\n"
+    "  if [ -x \"/usr/local/bin/dashos-abrir-$id\" ]; then\n"
+    "    echo \"agente: abre $id\" > /dev/hvc0; setsid \"/usr/local/bin/dashos-abrir-$id\" > /dev/null 2>&1 &\n"
+    "    continue\n  fi\n"
+    "  d=\"\"; for c in /usr/local/share/applications /usr/share/applications; do [ -f \"$c/$id.desktop\" ] && d=\"$c/$id.desktop\" && break; done\n"
+    "  if [ -z \"$d\" ]; then echo \"agente: no hay $id\" > /dev/hvc0; continue; fi\n"
+    "  e=$(sed -n 's/^Exec=//p' \"$d\" | head -1 | sed 's/ *%[a-zA-Z]//g')\n"
+    "  echo \"agente: abre $id ($e)\" > /dev/hvc0; setsid sh -c \"exec $e\" > /dev/null 2>&1 &\n"
+    "done < /dev/hvc1\n")
+ARCH_GUIONES["./usr/local/bin/dashos-abrir-firefox"] = (
+    "#!/bin/sh\n# Firefox desde el dock de DashOS: lo de prueba-firefox, sin el aviso por hvc0.\nexec prueba-firefox \"$@\"\n")
+ARCH_FICHEROS["./etc/systemd/system/dashos-agente.service"] = (
+    "[Unit]\nDescription=Agente de DashOS: abre los programas que pide DashOS (hvc1)\nConditionPathExists=/dev/hvc1\n"
+    "After=dashos-puente.service\n\n[Service]\nExecStart=/usr/local/bin/dashos-agente\nRestart=always\nRestartSec=1\n\n"
+    "[Install]\nWantedBy=multi-user.target\n")
 ARCH_ENLACES = {"./etc/systemd/system/multi-user.target.wants/dashos-puente.service":
                 "/etc/systemd/system/dashos-puente.service",
+                "./etc/systemd/system/multi-user.target.wants/dashos-agente.service":
+                "/etc/systemd/system/dashos-agente.service",
                 "./etc/systemd/system/swap.target.wants/dashos-zram.service":
                 "/etc/systemd/system/dashos-zram.service"}
 # Lo que se lleva ya instalado en la imagen (bajado de los servidores de Arch Linux ARM en el PC, con su firma
@@ -606,11 +671,72 @@ ARCH_ENLACES = {"./etc/systemd/system/multi-user.target.wants/dashos-puente.serv
 ARCH_PAQUETES = ["wayland", "foot", "ttf-dejavu", "mesa-utils", "vulkan-swrast", "vulkan-tools"] + (["gtk4-demos", "firefox", "strace"] if APPS else [])
 ARCH_REPO = "http://mirror.archlinuxarm.org/aarch64"
 ARCH_REPOS = ["core", "extra", "alarm"]
+# L2: Arch Linux de x86-64. El espejo de Arch (geo.mirror.pkgbuild.com), sus repositorios y su anillo de claves.
+ESPEJO_X86 = "https://geo.mirror.pkgbuild.com"
+if X86:
+    ARCH_REPOS = ["core", "extra"]
+    # `base` (systemd, el shell, coreutils...): el rootfs de x86 es el de arranque de Arch (bootstrap), que solo trae
+    # pacman y lo suyo.
+    ARCH_PAQUETES = ["base"] + ARCH_PAQUETES
+ANILLO = "archlinux" if X86 else "archlinuxarm"
+
+
+def url_repo(repo, fichero):
+    """Dónde está `fichero` del repositorio `repo` (la base de datos o un paquete)."""
+    return f"{ESPEJO_X86}/{repo}/os/x86_64/{fichero}" if X86 else f"{ARCH_REPO}/{repo}/{fichero}"
 PAQUETES = ARCH / "paquetes"
 SYSROOT = ARCH / "sysroot"
 
 
+def arch_bajar_x86():
+    """L2: el rootfs de arranque de Arch Linux de x86-64 (archlinux-bootstrap), con su firma comprobada con el anillo de
+    claves de Arch del PC (una clave de las de confianza, no revocada). Se vuelve a empaquetar como el de ARM (nombres
+    con "./" delante, sin comprimir), para que lo demás valga igual."""
+    ARCH.mkdir(parents=True, exist_ok=True)
+    destino = ARCH / "rootfs-x86_64.tar"
+    zst = ARCH / "archlinux-bootstrap-x86_64.tar.zst"
+    if destino.exists():
+        return destino
+    for ext in (".sig", ""):
+        bajar(f"{ESPEJO_X86}/iso/latest/{zst.name}{ext}", ARCH / (zst.name + ext))
+    anillos = Path("/usr/share/pacman/keyrings")
+    confianza = [l.split(":")[0] for l in (anillos / "archlinux-trusted").read_text().splitlines() if l and not l.startswith("#")]
+    revocadas = (anillos / "archlinux-revoked").read_text().split()
+    # Como pacman-key: vale la clave que firma si está firmada por una de las maestras de Arch (archlinux-trusted, que
+    # pacman-key pone con confianza plena) y no está revocada.
+    with tempfile.TemporaryDirectory() as gpg:
+        entorno = dict(os.environ, GNUPGHOME=gpg)
+        subprocess.run(["gpg", "-q", "--import", anillos / "archlinux.gpg"], env=entorno, check=True, capture_output=True)
+        r = subprocess.run(["gpg", "--status-fd", "1", "--verify", str(zst) + ".sig", zst], env=entorno,
+                           capture_output=True, text=True)
+        validas = [l.split() for l in r.stdout.splitlines() if l.startswith("[GNUPG:] VALIDSIG")]
+        firmantes = set()
+        if validas:
+            sigs = subprocess.run(["gpg", "--with-colons", "--list-sigs", validas[0][-1]], env=entorno,
+                                  capture_output=True, text=True).stdout
+            firmantes = {l.split(":")[4] for l in sigs.splitlines() if l.startswith("sig:")}
+    maestra = any(h[-16:] in firmantes for h in confianza)
+    # VALIDSIG <huella de la subclave> ... <huella de la principal> (la última).
+    if not validas or not maestra or validas[0][2] in revocadas or validas[0][-1] in revocadas:
+        raise SystemExit("la firma del rootfs de Arch no es de una clave de confianza:\n" + r.stdout + r.stderr)
+    print("rootfs de arranque de Arch Linux (x86-64): firma bien (clave", validas[0][-1] + ")")
+    tmp = destino.with_suffix(".part")
+    with tarfile.open(zst, "r:zst") as t, tarfile.open(tmp, "w", format=tarfile.PAX_FORMAT) as o:
+        for m in t:
+            n = m.name
+            if not n.startswith("root.x86_64"):
+                continue
+            m.name = "." + n[len("root.x86_64"):] if n != "root.x86_64" else "."
+            if m.islnk():
+                m.linkname = "./" + m.linkname[len("root.x86_64/"):]
+            o.addfile(m, t.extractfile(m) if m.isreg() else None)
+    tmp.rename(destino)
+    return destino
+
+
 def arch_bajar():
+    if X86:
+        return arch_bajar_x86()
     ARCH.mkdir(parents=True, exist_ok=True)
     tar = ARCH / "ArchLinuxARM-aarch64-latest.tar.gz"
     for ext in (".md5", ".sig", ""):
@@ -701,7 +827,7 @@ def arch_tar(origen, destino, paquetes=(), propios=()):
             viejos.append(re.compile(r"^\./var/lib/pacman/local/" + re.escape(ACTUALIZAR[str(pk)]) + r"-[0-9]"))
             with tarfile.open(pk) as t:
                 pisar.update("./" + m.name.lstrip("./").rstrip("/") for m in t if not m.isdir())
-    with tarfile.open(origen, "r:gz") as ent, tarfile.open(tmp, "w", format=tarfile.PAX_FORMAT) as sal:
+    with tarfile.open(origen) as ent, tarfile.open(tmp, "w", format=tarfile.PAX_FORMAT) as sal:
         for m in ent:
             if m.name in ARCH_QUITAR or (not m.isdir() and m.name in pisar) or any(v.match(m.name) for v in viejos):
                 continue
@@ -849,6 +975,34 @@ def poner_dashos(args):
     print(f"RedoxFS de {nvme} en la partición de DashOS de {disco}")
 
 
+def disco_x86(args):
+    """L4 (docs/CAJA_LINUX_X86_LOOP.md): el disco de la imagen de usar de x86 con la caja Linux: la GPT del disco de serie
+    (`target/nvme-x86.img`, su partición de DashOS tal cual, en su sitio) y, detrás, la partición de la caja Linux con el
+    ext4 de Arch de x86-64 (el de `disco-arch.img`, copiado sin los huecos). El de serie y el de Arch no se tocan."""
+    nvme, salida = Path(args.nvme), Path(args.salida)
+    arch = Path(args.arch) if args.arch else DISCO_ARCH
+    tabla = subprocess.run(["sgdisk", "-p", nvme], capture_output=True, text=True, check=True).stdout
+    filas = [l.split() for l in tabla.splitlines() if l.strip()[:1].isdigit() and len(l.split()) >= 6]
+    if len(filas) != 1:
+        raise SystemExit(f"{nvme}: se esperaba una partición (la de DashOS)")
+    d0, d1 = int(filas[0][1]), int(filas[0][2])
+    primero = (d1 + 1 + 2047) // 2048 * 2048
+    tam = TAM_PARTICION_ARCH
+    total = primero * 512 + tam + (1 << 20)
+    tmp = salida.with_suffix(".part")
+    with open(tmp, "wb") as f:
+        f.truncate(total)
+    run("dd", f"if={nvme}", f"of={tmp}", "bs=1M", "conv=sparse,notrunc", "status=none")
+    run("dd", f"if={arch}", f"of={tmp}", "bs=1M", f"skip={INICIO_PARTICION >> 20}", f"seek={primero * 512 >> 20}",
+        f"count={tam >> 20}", "conv=sparse,notrunc", "status=none")
+    run("sgdisk", "-Z", tmp, capture_output=True)
+    run("sgdisk", "-o", "-n", f"1:{d0}:{d1}", "-t", f"1:{TIPO_DASHOS}", "-c", "1:DashOS",
+        "-n", f"2:{primero}:{primero + tam // 512 - 1}", "-t", f"2:{TIPO_CAJA_LINUX}", "-c", "2:caja Linux", tmp,
+        capture_output=True)
+    tmp.rename(salida)
+    print(f"disco de x86 con la caja Linux: {salida}, {total >> 20} MB (DashOS {(d1 - d0 + 1) >> 11} MB, caja Linux {tam >> 20} MB)")
+
+
 def arch_bases():
     """Las bases de datos de los repositorios de Arch Linux ARM: nombre → (repo, desc) y lo que da cada paquete."""
     PAQUETES.mkdir(parents=True, exist_ok=True)
@@ -858,7 +1012,7 @@ def arch_bases():
         # Las bases cambian a diario: se bajan si tienen más de un día.
         if db.exists() and time.time() - db.stat().st_mtime > 86400:
             db.unlink()
-        bajar(f"{ARCH_REPO}/{repo}/{repo}.db", db)
+        bajar(url_repo(repo, f"{repo}.db"), db)
         # Cada paquete es una carpeta con `desc` y, en algunas bases, `depends` aparte: se juntan.
         carpetas = {}
         with tarfile.open(db) as t:
@@ -887,7 +1041,7 @@ def arch_instalados(tar):
     if cache.exists() and cache.stat().st_mtime > tar.stat().st_mtime:
         return set(json.loads(cache.read_text()))
     hay = set()
-    with tarfile.open(tar, "r:gz") as t:
+    with tarfile.open(tar) as t:
         for m in t:
             if m.name.startswith("./var/lib/pacman/local/") and m.name.endswith("/desc"):
                 clave = None
@@ -937,7 +1091,7 @@ def arch_versiones(tar):
     if cache.exists() and cache.stat().st_mtime > tar.stat().st_mtime:
         return json.loads(cache.read_text())
     v = {}
-    with tarfile.open(tar, "r:gz") as t:
+    with tarfile.open(tar) as t:
         for m in t:
             if m.name.startswith("./var/lib/pacman/local/") and m.name.endswith("/desc"):
                 campos, clave = {}, None
@@ -1000,15 +1154,15 @@ def arch_paquetes(tar):
     with tempfile.TemporaryDirectory() as gpg:
         entorno = dict(os.environ, GNUPGHOME=gpg)
         with tarfile.open(tar) as t:
-            (Path(gpg) / "anillo.gpg").write_bytes(t.extractfile("./usr/share/pacman/keyrings/archlinuxarm.gpg").read())
-            revocadas = t.extractfile("./usr/share/pacman/keyrings/archlinuxarm-revoked").read().decode().split()
+            (Path(gpg) / "anillo.gpg").write_bytes(t.extractfile(f"./usr/share/pacman/keyrings/{ANILLO}.gpg").read())
+            revocadas = t.extractfile(f"./usr/share/pacman/keyrings/{ANILLO}-revoked").read().decode().split()
         subprocess.run(["gpg", "-q", "--import", Path(gpg) / "anillo.gpg"], env=entorno, check=True, capture_output=True)
         ficheros = []
         for n in quiero:
             repo, d = por_nombre[n]
             f = PAQUETES / d["FILENAME"][0]
-            bajar(f"{ARCH_REPO}/{repo}/{f.name}", f)
-            bajar(f"{ARCH_REPO}/{repo}/{f.name}.sig", Path(str(f) + ".sig"))
+            bajar(url_repo(repo, f.name), f)
+            bajar(url_repo(repo, f.name + ".sig"), Path(str(f) + ".sig"))
             if hashlib.sha256(f.read_bytes()).hexdigest() != d["SHA256SUM"][0]:
                 f.unlink()
                 raise SystemExit(f"la suma de {f.name} no casa con la de la base de {repo}: borrado, vuelve a probar")
@@ -1062,7 +1216,7 @@ def arch_ventana(sysroot):
         run("wayland-scanner", "private-code", x, gen / f"{xml}-protocol.c")
         codigo.append(gen / f"{xml}-protocol.c")
     lib = sysroot / "usr/lib"
-    run("clang", "--target=aarch64-linux-gnu", f"--sysroot={sysroot}", "-fuse-ld=lld", "-O2", "-Wall", "-nostdlib",
+    run("clang", f"--target={TRIPLETE}", f"--sysroot={sysroot}", "-fuse-ld=lld", "-O2", "-Wall", "-nostdlib",
         f"-I{gen}", "-o", sal, lib / "Scrt1.o", lib / "crti.o", fuente, *codigo,
         "-lwayland-client", "-lc", lib / "crtn.o")
     return sal
@@ -1074,7 +1228,7 @@ def arch_cuadros(sysroot):
     fuente = RAIZ / "caja-linux/invitado/cuadros_gl.c"
     gen = ARCH / "gen"
     lib = sysroot / "usr/lib"
-    run("clang", "--target=aarch64-linux-gnu", f"--sysroot={sysroot}", "-fuse-ld=lld", "-O2", "-Wall", "-nostdlib",
+    run("clang", f"--target={TRIPLETE}", f"--sysroot={sysroot}", "-fuse-ld=lld", "-O2", "-Wall", "-nostdlib",
         f"-I{gen}", f"-I{sysroot}/usr/include/libdrm", "-o", sal, lib / "Scrt1.o", lib / "crti.o", fuente,
         gen / "xdg-shell-protocol.c", "-lEGL", "-lGLESv2", "-lgbm", "-ldrm", "-lwayland-client", "-lwayland-egl", "-lm",
         "-lc", lib / "crtn.o")
@@ -1084,16 +1238,19 @@ def arch_cuadros(sysroot):
 def arch_puente():
     """El puente de Wayland (puente/, Rust) para aarch64, estático (musl)."""
     run("cargo", "build", "--release", "--quiet", "--offline", "--manifest-path", RAIZ / "puente/Cargo.toml",
-        "--target", "aarch64-unknown-linux-musl", "--bin", "puente",
-        env=dict(os.environ, CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER="rust-lld"))
-    return RAIZ / "puente/target/aarch64-unknown-linux-musl/release/puente"
+        "--target", RUST_MUSL, "--bin", "puente",
+        env=dict(os.environ, CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER="rust-lld", CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER="rust-lld"))
+    return RAIZ / f"puente/target/{RUST_MUSL}/release/puente"
 
 
 def preparar_arch(_args):
     """Image-arch (el kernel) y el disco de Arch Linux ARM, en ~/.cache/dashos-caja-linux, con el puente de Wayland,
     el cliente de prueba y los paquetes de `ARCH_PAQUETES` ya dentro."""
     CACHE.mkdir(parents=True, exist_ok=True)
-    kernel_pequeno("Image-arch", FRAGMENTO_ARCH, "linux-build-arch")
+    if X86:
+        kernel_pequeno("bzImage-arch", FRAGMENTO_ARCH_X86, "linux-build-arch")
+    else:
+        kernel_pequeno("Image-arch", FRAGMENTO_ARCH, "linux-build-arch")
     tar = arch_bajar()
     paquetes = arch_paquetes(tar)
     sysroot = arch_sysroot(tar, paquetes)
@@ -1307,6 +1464,11 @@ def main():
     pd.add_argument("nvme")
     pd.add_argument("disco", nargs="?", default=str(DISCO_ARCH))
     pd.set_defaults(f=poner_dashos)
+    dx = sub.add_parser("disco-x86")
+    dx.add_argument("nvme")
+    dx.add_argument("salida")
+    dx.add_argument("--arch")
+    dx.set_defaults(f=disco_x86)
     pa = sub.add_parser("probar-arch")
     pa.add_argument("--cpus", type=int, default=1)
     pa.add_argument("--memoria", type=int, default=256, help="MiB")

@@ -378,6 +378,13 @@ path = "src/bin/caja_linux.rs"
 test = false
 required-features = ["caja", "ventanas"]
 
+# L1 (docs/CAJA_LINUX_X86_LOOP.md): la caja Linux de x86-64.
+[[bin]]
+name = "caja-linux-x86"
+path = "src/bin/caja_linux_x86.rs"
+test = false
+required-features = ["caja", "ventanas"]
+
 # S35, paso 2 (docs/bitacoras/dominio-red.md): un dominio de controladores que presta una tarjeta a un Linux mínimo y
 # recibe de él una red virtio, y su prueba.
 [[bin]]
