@@ -123,6 +123,12 @@ posix: uname DashOS x86_64
 posix: getrandom bien
 posix: stderr bien
 P1a: un programa de C con relibc bien
+# P2: hilos de POSIX (posix/pruebas/hilos.c).
+posix-hilos: 4 hilos suman 80000 con un mutex bien
+posix-hilos: condición, join y TLS de cada uno bien
+posix-hilos: gettid distinto en cada hilo bien
+posix-hilos: 300 hilos creados y unidos uno tras otro: 300 bien
+P2: hilos de POSIX con relibc bien
 # X11: pasar un aparato del PCIe (el edu de QEMU) a una máquina virtual, con `usuario/src/bin/maquina_pci.rs` de
 # monitor y su invitado mínimo. Sin IOMMU, la llamada se niega; con ella, los pasos están en esperado_x86_iommu.txt.
 X11: pasar un aparato a una máquina virtual bien

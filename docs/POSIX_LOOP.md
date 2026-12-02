@@ -14,8 +14,9 @@ Rust, `posix/linux` (crate `dashos-posix`), que hace lo que haría Linux con las
 - relibc se compila para `x86_64-unknown-linux-gnu` y `aarch64-unknown-linux-gnu`. Para el programa, DashOS es "un
   Linux": los números de error, las constantes y las estructuras (`stat`, `dirent64`, `timespec`) son las de Linux.
   Así `configure` y los programas de siempre no necesitan casos nuevos.
-- relibc va tal cual (submódulo `third_party/relibc`, la de Redox). Solo hay que tocarla donde hace llamadas sin
-  pasar por `sc`: el `clone` de los hilos y el trampolín de las señales (fases 2 y 5). Ahí se bifurca.
+- relibc va tal cual (submódulo `third_party/relibc`, la de Redox) salvo donde hace llamadas sin pasar por `sc`: el
+  `clone` de los hilos (P2) y el trampolín de las señales (P5). Eso va en parches (`posix/parches/relibc/`), que
+  `posix/Makefile` aplica sobre el submódulo si no están; si crecen, se pasa a una bifurcación, como Emu68.
 - La capa también le vale a lo que llame a la libc o a `syscall()` (Rust con `std` para Linux, P6).
 - El arranque es propio (`posix/crt0`): el kernel no deja `argc`, `argv`, entorno ni vector auxiliar en la pila
   (`docs/referencia/kernel.md`), así que `_start` los monta (con `AT_PHDR` sacado de la cabecera ELF del propio
@@ -35,7 +36,7 @@ semántica de cada llamada sale de las páginas de manual (man-pages) y de lo qu
 | P1a | Un "hola" en C con `printf` (también de coma flotante), `malloc`, la hora y la salida, como prueba del arranque en x86 y ARM | hecho |
 | P1b | Ficheros por el servicio de archivos: `open`, `read`, `write`, `lseek`, `fstat`, `getdents64`, `getcwd`, `chdir`, `mkdir`, `unlink`, `rename`; los caminos POSIX sobre las raíces del programa | hecho en ARM (x86: falta su disco) |
 | P1c | Argumentos y entorno al lanzar (de `sesiones`, del Shell nativo) y la salida estándar a una consola de verdad | hecho en ARM (x86: falta su disco) |
-| P2 | Hilos: `clone` sobre `hilo_crear` y `futex` | |
+| P2 | Hilos: `clone` sobre `hilo_crear` y `futex` | hecho |
 | P3 | Sockets sobre el servicio de red, DNS | |
 | P4 | `mmap` de ficheros, `poll`/`select`, temporizadores, la terminal (`ioctl`) | |
 | P5 | Señales y `posix_spawn` | |
@@ -106,3 +107,24 @@ semántica de cada llamada sale de las páginas de manual (man-pages) y de lo qu
   las seis líneas que dicen su tamaño (solo de ARM) van con los valores nuevos. El de `arranque-virt-arch` no cambia: va
   en una partición de 7 MB del disco de Arch.
 - Falta: el disco de x86 (`arranque-x86`) aún no lleva el programa (sus líneas van en un bloque `#[arm`).
+
+### 2026-12-02: P2, los hilos
+
+- Parche de relibc (`posix/parches/relibc/0001-hilos-dashos.patch`): `rlct_clone` (que hacía `clone` en ensamblador)
+  llama a `__dashos_posix_clonar` de la capa, y `exit_thread` (que en Linux no soltaba la pila: "TODO") a
+  `__dashos_posix_salir_hilo`. Nada más.
+- `hilos.rs`: el hilo con `hilo_crear` (llamada 40) y un trampolín que hace lo que el hijo de `clone`: la pila de relibc
+  llega en el argumento (el kernel pide la suya alineada a 16 y la de relibc no lo está en x86), se sacan la función y
+  sus argumentos y se llama. `exit` acaba el hilo o el proceso según la pila (la del ELF, por debajo de 2 GB, es la
+  del principal; las de los hilos son de `mmap`, desde 4 GB). Un hilo acabado lo une el siguiente `pthread_create`
+  (el kernel no deja más de 256 sin unir) y suelta entonces su pila. `gettid` es el número del hilo en el kernel (y en
+  TLS). `futex` con `esperar` y `despertar` (llamadas 42 y 43), con plazo relativo o absoluto.
+- Los cerrojos de la capa (ficheros y memoria) son `dashos::hilos::Cerrojo` (sin llamar al kernel si no hay que
+  esperar), en vez de girar.
+- Prueba: `posix/pruebas/hilos.c` en las pruebas del arranque de x86 y ARM: 4 hilos suman 80000 con un mutex, una
+  condición los suelta a la vez, `join` con su resultado y el TLS de cada uno, `gettid` distinto, y 300 hilos seguidos.
+  Pasa en las dos; el grupo queda a cero. La primera vez, los 300 seguidos se quedaban en 240: la pila de cada hilo
+  (1 MB) no se soltaba y el grupo de 256 MB se llenaba.
+- Queda: la memoria del TCB de cada hilo no se suelta (relibc en Linux tampoco: `dealloc_thread`, "TODO"); unos KB
+  por hilo hasta que acaba el proceso. Una pila puesta por el programa (`pthread_attr_setstack`) que sea justo una
+  proyección suya se soltaría al unir el hilo.

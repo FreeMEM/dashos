@@ -163,5 +163,11 @@ posix: uname DashOS aarch64
 posix: getrandom bien
 posix: stderr bien
 P1a: un programa de C con relibc bien
+# P2: hilos de POSIX (posix/pruebas/hilos.c).
+posix-hilos: 4 hilos suman 80000 con un mutex bien
+posix-hilos: condición, join y TLS de cada uno bien
+posix-hilos: gettid distinto en cada hilo bien
+posix-hilos: 300 hilos creados y unidos uno tras otro: 300 bien
+P2: hilos de POSIX con relibc bien
 PÁNICO: panicked at src/base/excepciones.rs
 pila del kernel desbordada
