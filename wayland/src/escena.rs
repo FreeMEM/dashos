@@ -10,6 +10,7 @@
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
+use crate::pintor::{cursor_rect, sombra_fuera, Capa as CapaCuadro, Cuadro, DeSuperficie, Fuente, Pintado, Pintor, PintorCpu, SOMBRA_RADIO};
 use crate::servidor::{Conexion, ErrorProtocolo, Servicio, INVALID_METHOD};
 use crate::shm::{Memorias, Shm, ARGB8888};
 use crate::tablas::{
@@ -557,6 +558,9 @@ pub struct Escena<M: Memorias> {
     pub sombras: bool,
     /// Daños de la pantalla que aún no se han compuesto (en coordenadas de la pantalla).
     pub danos: Vec<Rect>,
+    /// G3, solo en las pruebas: el servidor de composición con que se compara cada cuadro (`DASHOS_PINTOR_REMOTO`).
+    #[cfg(test)]
+    pub(crate) comparador: Option<crate::tests_pintor::Comparador>,
     /// Cuántas ventanas se han colocado: la siguiente va en cascada.
     colocadas: i32,
     /// El tema del sistema (S10c, `dashos_tema_v1`): color de acento (ARGB) y si es oscuro.
@@ -851,6 +855,8 @@ impl<M: Memorias> Escena<M> {
             orden: Vec::new(),
             fondo,
             danos: todo,
+            #[cfg(test)]
+            comparador: crate::tests_pintor::Comparador::de_entorno(),
             colocadas: 0,
             recien_colocadas: Vec::new(),
             tema: (TEMA_DE_SERIE, false),
@@ -1856,6 +1862,27 @@ impl<M: Memorias> Escena<M> {
         ms: u32,
         avisar: &mut impl FnMut(Cliente, u32, u32),
     ) -> Vec<Rect> {
+        // G3: con DASHOS_PINTOR_REMOTO puesto, las pruebas pintan además cada cuadro en el servidor de composición y
+        // comparan lo que sale, píxel a píxel (`pintor_remoto::prueba`).
+        #[cfg(test)]
+        if let Some(mut c) = self.comparador.take() {
+            let danos = self.componer_con(&mut c.doble(pantalla, linea), ancho, alto, ms, avisar);
+            self.comparador = Some(c);
+            return danos;
+        }
+        self.componer_con(&mut PintorCpu { pantalla, linea }, ancho, alto, ms, avisar)
+    }
+
+    /// G3: compone con el pintor que se le dé. Decide qué se ve y dónde, lo describe (`pintor::Cuadro`) y el pintor lo
+    /// pinta. Devuelve lo que hay que presentar.
+    pub fn componer_con(
+        &mut self,
+        pintor: &mut dyn Pintor,
+        ancho: i32,
+        alto: i32,
+        ms: u32,
+        avisar: &mut dyn FnMut(Cliente, u32, u32),
+    ) -> Vec<Rect> {
         let todo = Rect { x: 0, y: 0, w: ancho, h: alto };
         // Sin salidas puestas (`poner_salidas`), una sola: la pantalla entera.
         if !self.salidas_propias && (self.medidas != (ancho, alto) || self.salidas.is_empty()) {
@@ -1964,13 +1991,18 @@ impl<M: Memorias> Escena<M> {
             }
         }
         self.sombras_antes = ahora;
-        // Los daños de cada superficie, pasados a la pantalla.
+        // Los daños de cada superficie, pasados a la pantalla. G3: y guardados tal cual, para el pintor que guarda copias
+        // de las superficies (la GPU): solo sube lo que cambió.
+        let mut danos_sup: Vec<Vec<Rect>> = Vec::with_capacity(capas.len());
         for &(c, id, x, y) in &capas {
+            let mut propios = Vec::new();
             if let Some(s) = self.clientes.get_mut(&c).and_then(|cli| cli.superficies.get_mut(&id)) {
                 for d in s.danos.drain(..) {
                     self.danos.push(Rect { x: x.saturating_add(d.x), y: y.saturating_add(d.y), w: d.w, h: d.h });
+                    propios.push(d);
                 }
             }
+            danos_sup.push(propios);
         }
         let fondo = if self.bloqueo.is_some() { 0xFF00_0000 } else { self.fondo };
         // Multimonitor: cada daño, partido por salidas. Lo que no cae en ninguna (el hueco entre salidas de distinto
@@ -2006,8 +2038,8 @@ impl<M: Memorias> Escena<M> {
                 }
             }
         }
-        // Las capas con búfer, de abajo arriba: (sitio en pantalla, origen, píxeles, búfer, sombra). Una sombra va como
-        // una capa sin píxeles (`Some(ventana)`), nunca opaca, justo antes de su ventana.
+        // G3: las capas con búfer, de abajo arriba (`pintor::Capa`). Una sombra va como una capa sin píxeles, nunca opaca,
+        // justo antes de su ventana.
         // S29: una fila del color de la caja, tan ancha como la marca más ancha (las tiras del borde la repiten).
         let ancho_marcas = marcas.iter().map(|m| m.1.w.max(0) as usize).max().unwrap_or(0);
         let fila_marca: Vec<u8> = marca::COLOR_LINUX.to_le_bytes().repeat(ancho_marcas);
@@ -2018,8 +2050,10 @@ impl<M: Memorias> Escena<M> {
             2 => &fila_desarrollo,
             _ => &fila_marca,
         };
-        let mut con_bufer: Vec<(Rect, i32, i32, &[u8], crate::shm::Bufer, Option<(Rect, i32)>)> = Vec::new();
-        let mut esquinas: Vec<Option<Rect>> = Vec::new();
+        fn de_marca((r, x, y, px, b, _): marca::Capa<'_>) -> CapaCuadro<'_> {
+            CapaCuadro::propia(r, (x, y), px, b)
+        }
+        let mut lista: Vec<CapaCuadro> = Vec::new();
         let mut s_i = 0;
         let mut b_i = 0;
         let mut m_i = 0;
@@ -2027,7 +2061,7 @@ impl<M: Memorias> Escena<M> {
             // S29: la marca de la ventana de antes, si acabó en la capa anterior.
             while m_i < marcas.len() && marcas[m_i].0 == k {
                 let (fila, pestana) = (fila_de(marcas[m_i].3), self.pestana_de(marcas[m_i].3));
-                con_bufer.extend(marca::capas(marcas[m_i].1, marcas[m_i].2, fila, &pestana.px, marcas[m_i].4));
+                lista.extend(marca::capas(marcas[m_i].1, marcas[m_i].2, fila, &pestana.px, marcas[m_i].4).into_iter().map(de_marca));
                 m_i += 1;
             }
             // Las barras de DashOS van tras la sombra de su ventana (más abajo).
@@ -2044,7 +2078,7 @@ impl<M: Memorias> Escena<M> {
                 if let (Some(r), None) = (suyas.next(), suyas.next()) {
                     fuera = fuera.cruce(r);
                 }
-                con_bufer.push((fuera, 0, 0, &[], crate::shm::Bufer::default(), Some((v, radio))));
+                lista.push(CapaCuadro { rect: fuera, origen: (0, 0), fuente: Fuente::Sombra { ventana: v, radio }, esquinas: None, opacidad: 255 });
                 s_i += 1;
             }
             for bi in barras_aqui {
@@ -2052,7 +2086,7 @@ impl<M: Memorias> Escena<M> {
                 let Some(m) = self.marcos.get(&v) else { continue };
                 let bufer = crate::shm::Bufer { pool: 0, desplazamiento: 0, ancho: b.w as u32, alto: b.h as u32, linea: b.w as usize * 4, formato: ARGB8888 };
                 if m.px.len() >= bufer.linea * b.h as usize && m.rect == b {
-                    con_bufer.push((b, b.x, b.y, &m.px[..], bufer, None));
+                    lista.push(CapaCuadro::propia(b, (b.x, b.y), &m.px[..], bufer));
                 }
             }
             let cli = &self.clientes[&c];
@@ -2067,133 +2101,28 @@ impl<M: Memorias> Escena<M> {
                 }
             }
             // H9: una ventana con la barra de DashOS lleva también redondeadas las esquinas de abajo.
-            while esquinas.len() < con_bufer.len() {
-                esquinas.push(None);
-            }
-            esquinas.push(decoracion::con_barra(cli, id).then_some(r));
-            con_bufer.push((r, x, y, px, bufer, None));
+            let esquinas = decoracion::con_barra(cli, id).then_some(r);
+            let superficie = Some(DeSuperficie { clave: (c, id), danos: &danos_sup[k] });
+            lista.push(CapaCuadro { rect: r, origen: (x, y), fuente: Fuente::Pixeles { px, bufer, superficie }, esquinas, opacidad: 255 });
         }
         // S29: la marca de la última ventana.
         for m in &marcas[m_i..] {
             let (fila, pestana) = (fila_de(m.3), self.pestana_de(m.3));
-            con_bufer.extend(marca::capas(m.1, m.2, fila, &pestana.px, m.4));
+            lista.extend(marca::capas(m.1, m.2, fila, &pestana.px, m.4).into_iter().map(de_marca));
         }
-        esquinas.resize(con_bufer.len(), None);
-        // Lo que se queda fuera de las esquinas de abajo en la fila `fila` de la ventana `r` (0: nada; fuera de esas
-        // filas, `None`).
-        let radio_abajo = |r: Rect, fila: i32| -> Option<i32> {
-            let rr = decoracion::RADIO_MARCO.min(r.w / 2).min(r.h / 2);
-            let j = r.y + r.h - 1 - fila;
-            if j < 0 || j >= rr {
-                return None;
-            }
-            let d = 2 * (rr - j) - 1;
-            Some(rr - ((4 * rr * rr - d * d) as u32 / 4).isqrt() as i32)
+        // G3: el cuadro descrito, al pintor. S10: con la pantalla apagada (Blanker), negro encima de todo y sin cursor;
+        // lo de debajo se compone igual: así los avisos de frame siguen saliendo y al despertar no hay nada atrasado.
+        let cuadro = Cuadro {
+            medidas: (ancho, alto),
+            fondo,
+            danos: &danos,
+            zonas: &zonas,
+            capas: &lista,
+            oscuro: self.cx.oscuro,
+            cursor: self.con_cursor.then_some(self.cursor),
         };
-        // E8: por cada fila dañada, tramos entre los bordes de las capas. En cada tramo se empieza por la capa opaca
-        // (XRGB) más alta que lo cubre, o por el fondo si no hay: lo que queda debajo de una opaca no se pinta.
-        let mut bordes: Vec<i32> = Vec::new();
-        let mut activas: Vec<usize> = Vec::new();
-        for d in &danos {
-            for fila in d.y..d.y + d.h {
-                activas.clear();
-                bordes.clear();
-                bordes.push(d.x);
-                bordes.push(d.x + d.w);
-                for (k, (r, ..)) in con_bufer.iter().enumerate() {
-                    if fila >= r.y && fila < r.y + r.h && r.x < d.x + d.w && r.x + r.w > d.x {
-                        activas.push(k);
-                        bordes.push(r.x.max(d.x));
-                        bordes.push((r.x + r.w).min(d.x + d.w));
-                    }
-                }
-                bordes.sort_unstable();
-                bordes.dedup();
-                let base_fila = fila as usize * linea;
-                for t in bordes.windows(2) {
-                    let (a, b) = (t[0], t[1]);
-                    let cubre = |k: &usize| {
-                        let r = &con_bufer[*k].0;
-                        r.x <= a && r.x + r.w >= b
-                    };
-                    // Un tramo ARGB del todo opaco también tapa (las ventanas del kit son ARGB por sus esquinas
-                    // redondeadas: si no, se pintaría debajo, sombra incluida, toda su superficie).
-                    let opaco_en = |k: usize| {
-                        let (_, x, y, px, bufer, sombra) = &con_bufer[k];
-                        if sombra.is_some() || esquinas[k].and_then(|r| radio_abajo(r, fila)).is_some() {
-                            return false;
-                        }
-                        if bufer.formato != ARGB8888 {
-                            return true;
-                        }
-                        let origen = (fila - y) as usize * bufer.linea + (a - x) as usize * 4;
-                        px[origen..origen + 4 * (b - a) as usize].chunks_exact(4).all(|o| o[3] == 255)
-                    };
-                    let desde = activas.iter().rposition(|k| cubre(k) && opaco_en(*k));
-                    let destino = &mut pantalla[base_fila + a as usize..base_fila + b as usize];
-                    if desde.is_none() {
-                        destino.fill(fondo);
-                    }
-                    for k in activas[desde.unwrap_or(0)..].iter().filter(|k| cubre(k)) {
-                        if let Some((v, radio)) = con_bufer[*k].5 {
-                            for (j, d) in destino.iter_mut().enumerate() {
-                                let al = alfa_sombra(v, radio, a + j as i32, fila);
-                                if al > 0 {
-                                    *d = mezclar(al << 24, *d);
-                                }
-                            }
-                            continue;
-                        }
-                        let (_, x, y, px, bufer, _) = &con_bufer[*k];
-                        let origen = (fila - y) as usize * bufer.linea + (a - x) as usize * 4;
-                        let de = &px[origen..origen + 4 * destino.len()];
-                        // H9: en las filas de las esquinas de abajo, solo lo de dentro.
-                        if let Some((r, fuera)) = esquinas[*k].and_then(|r| radio_abajo(r, fila).map(|f| (r, f))) {
-                            for (j, (d, o)) in destino.iter_mut().zip(de.chunks_exact(4)).enumerate() {
-                                let xx = a + j as i32;
-                                if xx >= r.x + fuera && xx < r.x + r.w - fuera {
-                                    *d = mezclar(u32::from_le_bytes([o[0], o[1], o[2], o[3]]) | if bufer.formato != ARGB8888 { 0xFF00_0000 } else { 0 }, *d);
-                                }
-                            }
-                            continue;
-                        }
-                        // Un tramo ARGB del todo opaco (en una ventana, casi siempre) se copia; si no, se mezcla entero,
-                        // sin saltos por píxel.
-                        let opaco = bufer.formato != ARGB8888 || de.chunks_exact(4).all(|o| o[3] == 255);
-                        if !opaco {
-                            for (d, o) in destino.iter_mut().zip(de.chunks_exact(4)) {
-                                *d = mezclar(u32::from_le_bytes([o[0], o[1], o[2], o[3]]), *d);
-                            }
-                        } else {
-                            for (d, o) in destino.iter_mut().zip(de.chunks_exact(4)) {
-                                *d = u32::from_le_bytes([o[0], o[1], o[2], o[3]]) | 0xFF00_0000;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        // S10: con la pantalla apagada (Blanker), negro encima de todo y sin cursor. Lo de debajo se compone igual: así
-        // los avisos de frame siguen saliendo y al despertar no hay nada atrasado.
-        if self.cx.oscuro {
-            for d in &danos {
-                for fila in d.y..d.y + d.h {
-                    let i = fila as usize * linea + d.x as usize;
-                    pantalla[i..i + d.w as usize].fill(0xFF00_0000);
-                }
-            }
-        }
-        // El cursor, encima de todo.
-        for d in danos.iter().filter(|_| self.con_cursor && !self.cx.oscuro) {
-            let r = cursor_rect(self.cursor).cruce(*d);
-            for fila in r.y..r.y + r.h {
-                for col in r.x..r.x + r.w {
-                    if let Some(c) = cursor_pixel(col - self.cursor.0, fila - self.cursor.1) {
-                        pantalla[fila as usize * linea + col as usize] = c;
-                    }
-                }
-            }
-        }
+        let pintado = pintor.pintar(&cuadro);
+        drop(lista);
         // Los avisos de frame: de lo que está en pantalla, se haya dañado o no (el cliente espera su turno).
         // Rama `fondos`: una capa de fondo que no se ve (tapada por ventanas opacas o maximizadas, con la pantalla
         // apagada o bloqueada) no recibe el suyo hasta que se vea: un fondo animado se para solo y no gasta nada.
@@ -2208,7 +2137,15 @@ impl<M: Memorias> Escena<M> {
                 }
             }
         }
-        danos
+        match pintado {
+            Pintado::Danos => danos,
+            Pintado::Todo => zonas,
+            // Nada pintado: todo, en el siguiente.
+            Pintado::Fallo => {
+                self.danos.extend(zonas);
+                Vec::new()
+            }
+        }
     }
 
     /// Rama `fondos`: si la capa `k` de `capas` (de abajo arriba) es de fondo y no se ve nada de ella: la pantalla
@@ -2267,39 +2204,6 @@ pub fn restar(a: Rect, b: Rect) -> Vec<Rect> {
         v.push(Rect { x: c.x + c.w, y: c.y, w: a.x + a.w - c.x - c.w, h: c.h });
     }
     v
-}
-
-/// La sombra de una ventana (Material 3, elevación baja): 4 abajo, difuminada en `SOMBRA_BORROSA`, con las esquinas de
-/// la ventana (`radio_de`; 16 si es opaca, como las de antes del kit).
-const SOMBRA_BAJA: i32 = 4;
-const SOMBRA_BORROSA: i32 = 14;
-const SOMBRA_RADIO: i32 = 16;
-/// Lo más oscura (de 255), bajo la ventana.
-const SOMBRA_ALFA: u32 = 70;
-
-/// Lo que ocupa la sombra de la ventana `v` en la pantalla.
-fn sombra_fuera(v: Rect) -> Rect {
-    Rect { x: v.x - SOMBRA_BORROSA, y: v.y + SOMBRA_BAJA - SOMBRA_BORROSA, w: v.w + 2 * SOMBRA_BORROSA, h: v.h + 2 * SOMBRA_BORROSA }
-}
-
-/// El alfa de la sombra de `v` en (x, y): por la distancia al rectángulo redondeado (bajado `SOMBRA_BAJA`), cayendo
-/// en cuadrado. Sin coma flotante (el compositor no tiene FPU): la raíz, entera.
-fn alfa_sombra(v: Rect, radio: i32, x: i32, y: i32) -> u32 {
-    let r = radio.max(0).min(v.w / 2).min(v.h / 2);
-    let (x0, y0, x1, y1) = (v.x + r, v.y + SOMBRA_BAJA + r, v.x + v.w - r, v.y + SOMBRA_BAJA + v.h - r);
-    let dx = if x < x0 { x0 - x } else if x >= x1 { x - x1 + 1 } else { 0 };
-    let dy = if y < y0 { y0 - y } else if y >= y1 { y - y1 + 1 } else { 0 };
-    let q = (dx * dx + dy * dy) as u32;
-    let lejos = (r + SOMBRA_BORROSA) as u32;
-    if q >= lejos * lejos {
-        return 0;
-    }
-    let dist = q.isqrt() as i32 - r;
-    if dist <= 0 {
-        return SOMBRA_ALFA;
-    }
-    let f = (SOMBRA_BORROSA - dist).max(0) as u32;
-    SOMBRA_ALFA * f * f / (SOMBRA_BORROSA * SOMBRA_BORROSA) as u32
 }
 
 /// Un píxel ARGB premultiplicado (como manda Wayland) sobre el fondo.
@@ -3353,27 +3257,6 @@ pub fn avisar_frame(con: &mut Conexion, aviso: u32, ms: u32) {
         con.salida.empezar(aviso, wl_callback::ev::DONE).uint(ms).fin();
         con.quitar(aviso);
     }
-}
-
-/// El cursor: una flecha de 12 × 18, blanca con borde negro. `None` donde es transparente.
-fn cursor_pixel(x: i32, y: i32) -> Option<u32> {
-    if !(0..12).contains(&x) || !(0..18).contains(&y) {
-        return None;
-    }
-    // Un triángulo con el vértice arriba a la izquierda y la punta abajo, como la flecha de siempre.
-    let borde = x == 0 || x == y.min(11) || (y == 17 && x <= 6);
-    let dentro = x < y.min(11) && y < 17;
-    if borde {
-        Some(0xff00_0000)
-    } else if dentro {
-        Some(0xffff_ffff)
-    } else {
-        None
-    }
-}
-
-fn cursor_rect(c: (i32, i32)) -> Rect {
-    Rect { x: c.0, y: c.1, w: 12, h: 18 }
 }
 
 /// Lo que le llega a un cliente por la entrada (W8): lo traduce `escribir_entrada` a eventos de `wl_pointer` y
