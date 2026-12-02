@@ -56,6 +56,7 @@ pub fn ejecutar(dtb: usize, nucleos: u32) {
     prueba_dma_proceso();
     prueba_hilos_usuario();
     prueba_fallos();
+    prueba_posix();
     prueba_its();
     prueba_desborde();
 }
@@ -1522,6 +1523,20 @@ fn lanzar_hilos(orden: &[u8], bytes: u64, nucleo: usize) -> Option<(alloc::sync:
 /// en uno big-endian (el marco va en el orden de bytes del proceso). El programa manda 0 por su llave si la lectura, la
 /// escritura y la instrucción no definida volvieron bien; después falla dentro del manejador, y tiene que morir.
 static FALLOS: &[u8] = include_bytes!("../../usuario/target/aarch64-unknown-none-softfloat/release/fallos");
+/// P1a (docs/POSIX_LOOP.md): un programa de C con relibc, sobre la capa de Linux de DashOS (`posix/pruebas/hola.c`):
+/// escribe, pide memoria, formatea coma flotante, duerme, mira el sistema y el azar, y sale con 42. Lo saca
+/// `make -C posix ARCH=aarch64`.
+static POSIX_HOLA: &[u8] = include_bytes!("../../posix/target/aarch64/hola");
+
+fn prueba_posix() {
+    use objetos::Fin;
+    let Some(grupo) = crate::cupo::Cupo::raiz().hijo(64 << 20) else { return };
+    let fin = lanzar_elf_en(POSIX_HOLA, alloc::vec::Vec::new(), 2, grupo.clone()).and_then(|c| esperar_fin(&c, 3000));
+    let usado = esperar_cero(&grupo);
+    kprintln!("  hola de C acabó: {:?}; usado en su grupo al final: {} bytes", fin, usado);
+    kprintln!("P1a: un programa de C con relibc {}", if fin == Some(Fin::Salida(42)) && usado == 0 { "bien" } else { "MAL" });
+}
+
 static FALLOS_BE: &[u8] = include_bytes!("../../usuario/target/aarch64_be-unknown-none-softfloat/release/fallos");
 
 fn prueba_fallos() {

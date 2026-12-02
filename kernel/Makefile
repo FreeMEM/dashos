@@ -71,7 +71,11 @@ kit-c: FORCE
 	rm -f ../build/dash-ventana ../build/DashVentana.catalog
 	if [ -x $(DASH_DIR)/dash ]; then DASHOS_DIR=$(abspath ..) flock $(DASH_CERROJO) $(DASH_DIR)/dash --dashos ../kit-c/pruebas/ventana.dash -o ../build/dash-ventana && python3 $(DASH_DIR)/tools/catalogo.py catalog ../kit-c/pruebas/ventana_es.ct --utf8 -o ../build/DashVentana.catalog || { echo "El Dash de $(DASH_DIR) no compila la prueba de kit-c: la imagen va sin ella"; rm -f ../build/dash-ventana; }; else echo "Sin Dash en $(DASH_DIR): la prueba de kit-c no se compila"; fi
 
-$(PRUEBAS): usuario FORCE
+# P1a (docs/POSIX_LOOP.md): el hola de C con relibc que lanzan las pruebas de ARM.
+posix-arm: FORCE
+	$(MAKE) -C ../posix ARCH=aarch64
+
+$(PRUEBAS): usuario posix-arm FORCE
 	cargo build $(CARGO_PERFIL) --features pruebas
 	$(OBJCOPY) -O binary $(ELF) $(PRUEBAS)
 
@@ -188,10 +192,10 @@ virt: usuario FORCE
 DISCO_NVME := target/nvme.img
 DASHFS_AR := ../archivos/dashfs/target/release/dashfs-ar
 VER := ../archivos/herramientas/target/release/ver
-$(DISCO_NVME): catalogos FORCE
+$(DISCO_NVME): catalogos posix-arm FORCE
 	cd ../archivos/dashfs && cargo build --release --bin dashfs-ar --bin dashfs-volume
 	cd ../archivos/herramientas && cargo build --release
-	python3 ../tools/disco_archivos.py $@ $(DASHFS_AR)
+	DASHOS_POSIX=$(DASHOS_POSIX_DISCO) python3 ../tools/disco_archivos.py $@ $(DASHFS_AR)
 
 # La red (S13): una tarjeta virtio-net en un concentrador con la red de usuario de QEMU (DHCP, 10.0.2.15; el eco del PC
 # en 10.0.2.100:7, `tools/red_eco.py`, lanzado por QEMU para cada conexión) y con `tools/red_basura.py`, que manda
@@ -213,6 +217,8 @@ RED_QEMU := $(RED_HUB) -device virtio-net-pci,netdev=red4,disable-legacy=on,mac=
 # pruebas/arranque_virt_reinicio.txt; decisión del usuario del 2026-11-13). 900 s (antes 720): con las ramas de DMS y
 # de los iconos unidas, el guion hace también el dock, los avisos, el Dash y los iconos de la caja Amiga, y no llegaba
 # al último paso (el selector desde `guarda`).
+# POSIX (docs/POSIX_LOOP.md): el disco de esta prueba lleva `C:posix-ficheros` (y crece 512 KB).
+arranque-virt: DASHOS_POSIX_DISCO := 1
 arranque-virt: virt $(DISCO_NVME)
 	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT)) cargo build --release
 	rm -f target/explorador*.ppm target/captura.ppm target/amiga.ppm target/dash.ppm target/dash-nativo.ppm target/dash-nativo-pregunta.ppm target/gadtools.ppm target/gadtools-menu.ppm target/gadtools-dash.ppm target/requester.ppm target/reaction.ppm target/reaction.orig.ppm target/sonido.wav $(RED)/qemu.sock $(RED)/pc.sock $(RED)/qemu2.sock $(RED)/vecino.sock target/u6.ana.ppm target/u6.carla.ppm
@@ -788,7 +794,7 @@ PRUEBAS_VIRT := target/kernel8-pruebas-virt.img
 
 # Las pruebas del arranque en QEMU virt por UEFI (U3c): las que valen para las dos placas. Con GIC v3 (y su ITS): el
 # v2 ya lo prueban `make prueba` (la Pi) y `make arranque-virt`.
-prueba-virt: usuario FORCE
+prueba-virt: usuario posix-arm FORCE
 	cargo build $(CARGO_PERFIL) --features pruebas,virt
 	$(OBJCOPY) -O binary $(ELF) $(PRUEBAS_VIRT)
 	cd ../uefi && DASHOS_NUCLEO=$(abspath $(PRUEBAS_VIRT)) cargo build --release
@@ -993,7 +999,11 @@ NUCLEO_X86_PRUEBAS := target/kernel-x86-pruebas.elf
 # X11: el aparato `edu` de QEMU, para pasarlo a una máquina (con DMA de 32 bits: la prueba le hace escribir en
 # 0xFEE0_0000).
 EDU_X11 := -device edu,dma_mask=0xffffffff
-prueba-x86: usuario-x86 firmware-x86 FORCE
+# P1a (docs/POSIX_LOOP.md): el hola de C con relibc que lanza la prueba.
+posix-x86: FORCE
+	$(MAKE) -C ../posix ARCH=x86_64
+
+prueba-x86: usuario-x86 firmware-x86 posix-x86 FORCE
 	cargo build $(CARGO_PERFIL) --target x86_64-unknown-none --features pruebas$(if $(PCID),$(coma)pcid)
 	$(OBJCOPY_X86) --strip-debug $(ELF_X86) $(NUCLEO_X86_PRUEBAS)
 	cd ../uefi && DASHOS_NUCLEO=$(abspath $(NUCLEO_X86_PRUEBAS)) cargo build --release --target x86_64-unknown-uefi

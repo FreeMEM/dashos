@@ -46,6 +46,12 @@ DESTINO = "x86_64-unknown-none" if os.environ.get("DASHOS_ARQ") == "x86_64" else
 HOLA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "usuario", "target", DESTINO, "release", "hola")
 # Y `pide`: lanzado desde el disco, nace con su canal con `sesiones` y repite la prueba de U4 con su número nuevo.
 PIDE = os.path.join(os.path.dirname(HOLA), "pide")
+# POSIX nativo (docs/POSIX_LOOP.md): un programa de C con relibc, `C:posix-ficheros`, que ejecuta el guion del Shell.
+# Solo con DASHOS_POSIX=1 (`make arranque-virt`), y el disco crece 512 KB: así queda al menos el mismo sitio libre para
+# las pruebas que lo llenan, y el disco de `arranque-virt-arch` (que va en una partición de 7 MB) no cambia. Lo saca
+# `make -C posix`; sin él, el guion lo salta.
+POSIX_FICHEROS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "posix", "target",
+                              "x86_64" if DESTINO.startswith("x86_64") else "aarch64", "ficheros")
 # U6: `cambio`, la prueba del cambio rápido de usuario (lo lanza `guardian`, como Ana y como Carla).
 CAMBIO = os.path.join(os.path.dirname(HOLA), "cambio")
 # `RAM:` en memoria: `ram`, su prueba (la lanza `guardian`, como Ana y como Carla).
@@ -610,6 +616,12 @@ PRUEBA_SHELL = "\n".join([
     "Delete Paquetes:Paq/Generaciones/4",
     "Paq Instalar letras",
     "Paq Generaciones",
+    "; POSIX nativo (docs/POSIX_LOOP.md): un programa de C con relibc, con argumentos, ficheros y cajones por caminos",
+    "; POSIX, desde Home:.",
+    "Cd Home:",
+    "If EXISTS C:posix-ficheros",
+    '  C:posix-ficheros uno "dos tres"',
+    "EndIf",
     "; Se deja todo como estaba.",
     "Cd Home:",
     "Assign Prueba: REMOVE",
@@ -1129,6 +1141,10 @@ with tempfile.TemporaryDirectory() as t:
         with open(os.path.join(raiz, *destino), "wb") as f:
             f.write(open(origen, "rb").read())
         os.chmod(os.path.join(raiz, *destino), 0o755)
+    if os.environ.get("DASHOS_POSIX") == "1" and os.path.exists(POSIX_FICHEROS):
+        with open(os.path.join(raiz, "C", "posix-ficheros"), "wb") as f:
+            f.write(open(POSIX_FICHEROS, "rb").read())
+        os.chmod(os.path.join(raiz, "C", "posix-ficheros"), 0o755)
     with open(os.path.join(raiz, "Programas", "hola"), "wb") as f:
         f.write(open(HOLA, "rb").read())
     os.chmod(os.path.join(raiz, "Programas", "hola"), 0o755)
@@ -1254,6 +1270,11 @@ with tempfile.TemporaryDirectory() as t:
     # mismo tamaño quedarían unos 150 KB menos libres que en ARM, y las pruebas que llenan el disco (la copia del
     # explorador) no caben.
     tamano += int(os.environ.get("DASHOS_DISCO_MAS_KB", "0")) << 10
+    if os.environ.get("DASHOS_POSIX") == "1" and os.path.exists(POSIX_FICHEROS):
+        # Siempre 512 KB, para que lo que dicen del disco las pruebas no cambie con el programa (arranque_virt.txt).
+        if os.path.getsize(POSIX_FICHEROS) > 448 << 10:
+            raise SystemExit(f"{POSIX_FICHEROS} pasa de 448 KB: no cabe en los 512 KB que crece el disco")
+        tamano += 512 << 10
     amigaos = os.environ.get("DASHOS_AMIGAOS")
     if amigaos:
         import shutil
