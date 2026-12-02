@@ -47,11 +47,14 @@ HOLA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "usuario",
 # Y `pide`: lanzado desde el disco, nace con su canal con `sesiones` y repite la prueba de U4 con su número nuevo.
 PIDE = os.path.join(os.path.dirname(HOLA), "pide")
 # POSIX nativo (docs/POSIX_LOOP.md): un programa de C con relibc, `C:posix-ficheros`, que ejecuta el guion del Shell.
-# Solo con DASHOS_POSIX=1 (`make arranque-virt`), y el disco crece 512 KB: así queda al menos el mismo sitio libre para
+# Solo con DASHOS_POSIX=1 (`make arranque-virt`), y el disco crece 1 MB: así queda al menos el mismo sitio libre para
 # las pruebas que lo llenan, y el disco de `arranque-virt-arch` (que va en una partición de 7 MB) no cambia. Lo saca
 # `make -C posix`; sin él, el guion lo salta.
-POSIX_FICHEROS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "posix", "target",
-                              "x86_64" if DESTINO.startswith("x86_64") else "aarch64", "ficheros")
+POSIX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "posix", "target",
+                         "x86_64" if DESTINO.startswith("x86_64") else "aarch64")
+POSIX_FICHEROS = os.path.join(POSIX_DIR, "ficheros")
+# Los programas de C que van a `C:` (posix-ficheros, posix-red), de `make -C posix`.
+POSIX_PROGRAMAS = [("posix-ficheros", POSIX_FICHEROS), ("posix-red", os.path.join(POSIX_DIR, "red"))]
 # U6: `cambio`, la prueba del cambio rápido de usuario (lo lanza `guardian`, como Ana y como Carla).
 CAMBIO = os.path.join(os.path.dirname(HOLA), "cambio")
 # `RAM:` en memoria: `ram`, su prueba (la lanza `guardian`, como Ana y como Carla).
@@ -488,6 +491,18 @@ PRUEBA_SHELL = "\n".join([
     "Permiso QUITAR pide plazo",
     "Permiso QUITAR pide eco",
     "Type Home:Prefs/Permisos/concedidos",
+    "; POSIX nativo (docs/POSIX_LOOP.md): un programa de C con relibc, con argumentos, ficheros y cajones por caminos",
+    "; POSIX, desde Home:. Aquí, tras los permisos: posix-red pide la red y escuchar, y en este punto el guion de QEMU",
+    "; contesta (al principio del guion y tras las tandas de Paq, la pregunta caducaba sin respuesta).",
+    "Cd Home:",
+    "If EXISTS C:posix-ficheros",
+    '  C:posix-ficheros uno "dos tres"',
+    "EndIf",
+    "; P3: sockets (el eco TCP del PC, el UDP del vecino y escuchar en el 7778). La primera vez pide la red.",
+    "If EXISTS C:posix-red",
+    "  C:posix-red",
+    "EndIf",
+    "Cd Home:PruebaShell",
     "; S36, decisión 1: la tanda de acciones de administrador. Una tanda es una acción: la ventana del sistema enseña",
     "; la lista entera, en llano, y pide la contraseña una vez (en la prueba la teclea el guion de QEMU). Lo que no es de",
     "; administrador no se enseña ni se hace.",
@@ -616,12 +631,6 @@ PRUEBA_SHELL = "\n".join([
     "Delete Paquetes:Paq/Generaciones/4",
     "Paq Instalar letras",
     "Paq Generaciones",
-    "; POSIX nativo (docs/POSIX_LOOP.md): un programa de C con relibc, con argumentos, ficheros y cajones por caminos",
-    "; POSIX, desde Home:.",
-    "Cd Home:",
-    "If EXISTS C:posix-ficheros",
-    '  C:posix-ficheros uno "dos tres"',
-    "EndIf",
     "; Se deja todo como estaba.",
     "Cd Home:",
     "Assign Prueba: REMOVE",
@@ -746,6 +755,8 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         f"C/Ordenes {os.path.getsize(ORDENES)}",
         f"C/Paq {os.path.getsize(PAQ)}",
         *[f"C/{n} {os.path.getsize(orden(n))}" for n in SUELTAS],
+        # POSIX (docs/POSIX_LOOP.md): los programas de C, con DASHOS_POSIX=1 (los deja como estaban).
+        *[f"C/{n} {os.path.getsize(o)}" for n, o in POSIX_PROGRAMAS if os.environ.get("DASHOS_POSIX") == "1" and os.path.exists(o)],
         f"System/Shell {os.path.getsize(SHELL)}",
         # El explorador de archivos: su papelera en Home (vacía al acabar: lo tirado se restauró), la carpeta que crea
         # (Viaje, con grande.txt copiado y renombrado), y datos.bin copiado ahí y arrastrado luego a Privado.
@@ -1141,10 +1152,11 @@ with tempfile.TemporaryDirectory() as t:
         with open(os.path.join(raiz, *destino), "wb") as f:
             f.write(open(origen, "rb").read())
         os.chmod(os.path.join(raiz, *destino), 0o755)
-    if os.environ.get("DASHOS_POSIX") == "1" and os.path.exists(POSIX_FICHEROS):
-        with open(os.path.join(raiz, "C", "posix-ficheros"), "wb") as f:
-            f.write(open(POSIX_FICHEROS, "rb").read())
-        os.chmod(os.path.join(raiz, "C", "posix-ficheros"), 0o755)
+    for nombre, origen in POSIX_PROGRAMAS:
+        if os.environ.get("DASHOS_POSIX") == "1" and os.path.exists(origen):
+            with open(os.path.join(raiz, "C", nombre), "wb") as f:
+                f.write(open(origen, "rb").read())
+            os.chmod(os.path.join(raiz, "C", nombre), 0o755)
     with open(os.path.join(raiz, "Programas", "hola"), "wb") as f:
         f.write(open(HOLA, "rb").read())
     os.chmod(os.path.join(raiz, "Programas", "hola"), 0o755)
@@ -1270,11 +1282,12 @@ with tempfile.TemporaryDirectory() as t:
     # mismo tamaño quedarían unos 150 KB menos libres que en ARM, y las pruebas que llenan el disco (la copia del
     # explorador) no caben.
     tamano += int(os.environ.get("DASHOS_DISCO_MAS_KB", "0")) << 10
-    if os.environ.get("DASHOS_POSIX") == "1" and os.path.exists(POSIX_FICHEROS):
-        # Siempre 512 KB, para que lo que dicen del disco las pruebas no cambie con el programa (arranque_virt.txt).
-        if os.path.getsize(POSIX_FICHEROS) > 448 << 10:
-            raise SystemExit(f"{POSIX_FICHEROS} pasa de 448 KB: no cabe en los 512 KB que crece el disco")
-        tamano += 512 << 10
+    if os.environ.get("DASHOS_POSIX") == "1":
+        # Siempre 1 MB, para que lo que dicen del disco las pruebas no cambie con los programas (arranque_virt.txt).
+        juntos = sum(os.path.getsize(o) for _, o in POSIX_PROGRAMAS if os.path.exists(o))
+        if juntos > 960 << 10:
+            raise SystemExit(f"los programas de POSIX pasan de 960 KB ({juntos >> 10} KB): no caben en el MB que crece el disco")
+        tamano += 1 << 20
     amigaos = os.environ.get("DASHOS_AMIGAOS")
     if amigaos:
         import shutil

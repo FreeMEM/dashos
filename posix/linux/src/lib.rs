@@ -19,6 +19,7 @@ mod consola;
 mod ficheros;
 mod hilos;
 mod memoria;
+mod zocalos;
 
 #[cfg(target_arch = "x86_64")]
 #[path = "../../sc/src/platform/linux-x86_64/nr.rs"]
@@ -87,6 +88,22 @@ pub fn llamar(n: usize, a: [usize; 6]) -> usize {
         nr::FTRUNCATE => ficheros::ftruncate(a[0], a[1]),
         nr::FSYNC | nr::FDATASYNC => 0,
         nr::READLINKAT => error(EINVAL),
+
+        nr::SOCKET => zocalos::socket(a[0], a[1], a[2]),
+        nr::CONNECT => zocalos::connect(a[0], a[1] as *const u8, a[2]),
+        nr::BIND => zocalos::bind(a[0], a[1] as *const u8, a[2]),
+        nr::LISTEN => zocalos::listen(a[0], a[1]),
+        nr::ACCEPT => zocalos::accept4(a[0], a[1] as *mut u8, a[2] as *mut u32, 0),
+        nr::ACCEPT4 => zocalos::accept4(a[0], a[1] as *mut u8, a[2] as *mut u32, a[3]),
+        nr::SENDTO => zocalos::sendto(a[0], a[1] as *const u8, a[2], a[3], a[4] as *const u8, a[5]),
+        nr::RECVFROM => zocalos::recvfrom(a[0], a[1] as *mut u8, a[2], a[3], a[4] as *mut u8, a[5] as *mut u32),
+        nr::SENDMSG => zocalos::sendmsg(a[0], a[1] as *const usize, a[2]),
+        nr::RECVMSG => zocalos::recvmsg(a[0], a[1] as *mut usize, a[2]),
+        nr::GETSOCKNAME => zocalos::getsockname(a[0], a[1] as *mut u8, a[2] as *mut u32),
+        nr::GETPEERNAME => zocalos::getpeername(a[0], a[1] as *mut u8, a[2] as *mut u32),
+        nr::SETSOCKOPT => zocalos::setsockopt(a[0], a[1], a[2], a[3] as *const u8, a[4]),
+        nr::GETSOCKOPT => zocalos::getsockopt(a[0], a[1], a[2], a[3] as *mut u8, a[4] as *mut u32),
+        nr::SHUTDOWN => zocalos::shutdown(a[0]),
 
         nr::MMAP => memoria::mmap(a[0], a[1], a[2], a[3], a[4] as isize, a[5]),
         nr::MUNMAP => memoria::munmap(a[0], a[1]),

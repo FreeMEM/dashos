@@ -30,8 +30,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [xhci] avisos por su interrupción
 # U6d: un disco NVMe de 8 MB (target/nvme.img), su modelo y sus dos primeros sectores.
 ~nvme: en el PCIe 0:
-#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 512 KB por POSIX
-~│   [nvme] disco de 17408 sectores de 512 bytes (8704 KB)
+#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
+~│   [nvme] disco de 18432 sectores de 512 bytes (9216 KB)
 #]
 #x86 ~│   [nvme] disco de 16896 sectores de 512 bytes (8448 KB)
 ~│   [nvme] sector 0: "DashOS: sector 0 del disco NVMe", firma 0xaa55
@@ -39,8 +39,8 @@ DashOS en marcha con 4 núcleos.
 # U6i: el NVMe espera sus órdenes con su interrupción.
 ~│   [nvme] avisos por su interrupción
 ~│   [nvme] descartar: sí
-#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 512 KB por POSIX
-~│   [nvme] particiones: MBR; DashOS, sectores 2048 a 17407
+#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
+~│   [nvme] particiones: MBR; DashOS, sectores 2048 a 18431
 #]
 #x86 ~│   [nvme] particiones: MBR; DashOS, sectores 2048 a 16895
 # U6f: el servicio de disco, con un cliente de prueba.
@@ -54,13 +54,13 @@ DashOS en marcha con 4 núcleos.
 ~│   [disco] anillo con órdenes a la vez, en su orden: bien
 ~│   [disco] anillo otra vez: el nuevo va: bien; el viejo ya no se atiende: bien
 # A15: el comprobador aparte, con la partición de DashOS solo para leer (escribir y descartar, -6).
-#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 512 KB por POSIX
-~│   [comprobador] la partición de DashOS, solo para leer: 15360 sectores, firma DashFS; escribir -6, descartar -6, fuera -2: bien
+#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
+~│   [comprobador] la partición de DashOS, solo para leer: 16384 sectores, firma DashFS; escribir -6, descartar -6, fuera -2: bien
 #]
 #x86 ~│   [comprobador] la partición de DashOS, solo para leer: 14848 sectores, firma DashFS; escribir -6, descartar -6, fuera -2: bien
 # FS1: el servicio de archivos abre el RedoxFS que empieza en el MB 1 del disco, sin escribir nada.
-#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 512 KB por POSIX
-~│   [archivos] RedoxFS abierto: 7680 KB,
+#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
+~│   [archivos] RedoxFS abierto: 8192 KB,
 #]
 #x86 ~│   [archivos] RedoxFS abierto: 7424 KB,
 # FS3: un cliente del protocolo de ficheros por el canal "archivos".
@@ -73,8 +73,8 @@ DashOS en marcha con 4 núcleos.
 # A3 (docs/REVISION_LOOP.md): buscar, leer y cerrar en un viaje.
 ~│   [ficheros] A3 leer por nombre: bien
 ~│   [ficheros] C/grande.txt: 313890 bytes, 25000 líneas: bien
-#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 512 KB por POSIX
-~│   [ficheros] datos: bien; volumen: 7680 KB,
+#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
+~│   [ficheros] datos: bien; volumen: 8192 KB,
 #]
 #x86 ~│   [ficheros] datos: bien; volumen: 7424 KB,
 ~│   [ficheros] rechazos: bien; desde un cajón: bien
@@ -282,8 +282,8 @@ DashOS en marcha con 4 núcleos.
 # Y Seguridad: el registro de sesiones, con lo que se le negó al hostil.
 ~│   [centro] Seguridad, con negativas del hostil: sí;
 # Discos: el disco de pruebas, 7 MB (sin derechos: solo INFO).
-#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 512 KB por POSIX
-~│   [centro] Discos: Disco del sistema: 7,5 MB; Ocupado: 
+#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
+~│   [centro] Discos: Disco del sistema: 8,0 MB; Ocupado: 
 #]
 #x86 ~│   [centro] Discos: Disco del sistema: 7,2 MB; Ocupado: 
 # Y comprobar el disco desde ahí: acción de administrador; `guardian` contesta (en la prueba, como Ana).
@@ -992,6 +992,14 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] posix-ficheros: rmdir bien
 ~│   [shell] posix-ficheros: por la salida de errores
 ~│   [shell] posix-ficheros: todo bien
+~│   [sesiones] dará "red" a los programas con permiso
+~│   [shell] posix-red: getaddrinfo de localhost da 127.0.0.1 bien
+~│   [shell] posix-red: TCP: connect, send y recv con el eco bien
+~│   [shell] posix-red: getsockname y getpeername bien
+~│   [shell] posix-red: TCP: 192 KB de ida y vuelta con write y recv bien
+~│   [shell] posix-red: UDP: sendto y recvfrom con el eco bien
+~│   [shell] posix-red: bind, listen y accept: entra uno de fuera y se le hace eco bien
+~│   [shell] posix-red: todo bien
 #]
 ~│   [shell] Home:PruebaShell borrado
 ~│   [shell] Fin de la prueba del Shell

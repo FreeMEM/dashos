@@ -37,7 +37,7 @@ semántica de cada llamada sale de las páginas de manual (man-pages) y de lo qu
 | P1b | Ficheros por el servicio de archivos: `open`, `read`, `write`, `lseek`, `fstat`, `getdents64`, `getcwd`, `chdir`, `mkdir`, `unlink`, `rename`; los caminos POSIX sobre las raíces del programa | hecho en ARM (x86: falta su disco) |
 | P1c | Argumentos y entorno al lanzar (de `sesiones`, del Shell nativo) y la salida estándar a una consola de verdad | hecho en ARM (x86: falta su disco) |
 | P2 | Hilos: `clone` sobre `hilo_crear` y `futex` | hecho |
-| P3 | Sockets sobre el servicio de red, DNS | |
+| P3 | Sockets sobre el servicio de red, DNS | hecho (probado en ARM) |
 | P4 | `mmap` de ficheros, `poll`/`select`, temporizadores, la terminal (`ioctl`) | |
 | P5 | Señales y `posix_spawn` | |
 | P6 | Rust con `std` (para Linux, sobre relibc) y los primeros programas de Hangar | |
@@ -128,3 +128,26 @@ semántica de cada llamada sale de las páginas de manual (man-pages) y de lo qu
 - Queda: la memoria del TCB de cada hilo no se suelta (relibc en Linux tampoco: `dealloc_thread`, "TODO"); unos KB
   por hilo hasta que acaba el proceso. Una pila puesta por el programa (`pthread_attr_setstack`) que sea justo una
   proyección suya se soltaría al unir el hilo.
+
+### 2026-12-02: P3, los sockets
+
+- `zocalos.rs`: la API de Berkeley sobre el servicio de red (`dashos::red_cliente`): `socket`, `connect`, `bind`,
+  `listen`, `accept4`, `sendto`, `recvfrom`, `sendmsg`, `recvmsg`, `getsockname`, `getpeername`, `setsockopt`
+  (`SO_RCVTIMEO`), `getsockopt`, `shutdown`, y `read`/`write`/`close`/`fstat`/`fcntl(O_NONBLOCK)`/`ioctl(FIONBIO)` de un
+  socket. TCP con `Conexion` y `Oido` (hasta 4 entradas a la vez por puerto), UDP con `Udp`; anillos de 64 KB en un tramo
+  reservado (`memoria::reservar`). Bloquea como Linux; con `O_NONBLOCK` o `MSG_DONTWAIT`, `EAGAIN`.
+- **Los nombres**: relibc pregunta por DNS al servidor de `/etc/resolv.conf`. La capa da ese fichero (y `/etc/hosts`)
+  con `127.0.0.53`, que no sale a la red: la capa contesta como un servidor DNS (RFC 1035) con el resolvedor del servicio
+  (`hosts`, caché y el servidor del DHCP).
+- **El permiso**: la red la da ahora `sesiones` (lo que S13 dejó para "más adelante"): `inicio` le pasa las copias sin
+  marca de los canales "red" y "red-escuchar" (por el nombre del canal: `red` sirve tres), y `sesiones` las reparte con
+  su pregunta al usuario (`REPARTE`, al final). Un programa lanzado por el Shell pregunta con el nombre del Shell (un
+  ayudante lleva su identidad, S6b). El servicio de red da los poderes de controlador y de caja solo a lo que lanzó
+  `inicio` (marca baja): un programa de usuario puede llamarse `virtio-red`.
+- Prueba: `posix/pruebas/red.c` (`C:posix-red`, en el guion del Shell tras los permisos): `getaddrinfo("localhost")`,
+  TCP con el eco del PC (y 192 KB de ida y vuelta), UDP con el eco del vecino (10.0.2.53:4007) y `bind`/`listen`/`accept`
+  en el 7778, por el que entra otro `red_entra.py` (un `hostfwd` más). Pasa todo `make -C kernel arranque-virt`.
+- Por el camino: el guion de QEMU contestaba la pregunta de la red con una "s" minúscula, y "Sí" es Mayús+S; los dos
+  programas de C ya no caben en 512 KB: el disco de esa prueba crece 1 MB; la comprobación final del disco los cuenta.
+- Sin probar: `arranque-x86` (lleva el `hostfwd` y el `red_entra.py` de más, y `sesiones` con la red; sus esperados no
+  cambian), y los sockets en x86.

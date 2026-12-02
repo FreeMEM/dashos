@@ -44,6 +44,7 @@ const O_EXCL: usize = 0x80;
 const O_TRUNC: usize = 0x200;
 const O_APPEND: usize = 0x400;
 const O_DIRECTORY: usize = 0x1_0000;
+const O_NONBLOCK: usize = 0o4000;
 const AT_FDCWD: i32 = -100;
 const AT_REMOVEDIR: usize = 0x200;
 const AT_EMPTY_PATH: usize = 0x1000;
@@ -78,6 +79,21 @@ enum Clase {
     Fichero { asa: u32, tam: u64, datos: Datos, acceso: usize, anadir: bool },
     /// Un cajón (`asa` es `None` en la raíz `/`), con su camino POSIX y su lista, pedida la primera vez.
     Cajon { asa: Option<u32>, camino: String, datos: Datos, lista: Option<Vec<(String, u8)>> },
+    /// Un socket (`zocalos.rs`): el `Box`, que se suelta al cerrar el último descriptor.
+    Zocalo(*mut crate::zocalos::Zocalo),
+    /// Un fichero que da la capa (`/etc/resolv.conf`, `/etc/hosts`): solo para leer.
+    Propio(&'static [u8]),
+}
+
+/// Los ficheros que da la capa, en `/etc`: el servidor de nombres es el de la capa (`zocalos.rs`, `DNS_PROPIO`), que
+/// contesta con el resolvedor del servicio de red (con su `hosts`).
+const PROPIOS: &[(&str, &[u8])] = &[
+    ("/etc/resolv.conf", b"# DashOS: los nombres los resuelve el servicio de red.\nnameserver 127.0.0.53\n"),
+    ("/etc/hosts", b"127.0.0.1 localhost\n::1 localhost\n"),
+];
+
+fn propio(posix: &str) -> Option<&'static [u8]> {
+    PROPIOS.iter().find(|(c, _)| *c == posix).map(|(_, d)| *d)
 }
 
 struct Abierto {
@@ -256,6 +272,9 @@ impl Estado {
 
     /// Los datos de un camino POSIX: la raíz es un cajón.
     fn mirar(&mut self, posix: &str) -> Result<Datos, isize> {
+        if let Some(d) = propio(posix) {
+            return Ok(Datos { tipo: a::FICHERO, tamano: d.len() as u64, modo: 0o444, ..Default::default() });
+        }
         match amiga(posix) {
             None => Ok(Datos { tipo: a::CAJON, modo: 0o755, ..Default::default() }),
             Some(c) => self.sis()?.mirar(&c).map_err(errno),
@@ -272,6 +291,11 @@ impl Estado {
         ab.refs -= 1;
         if ab.refs == 0 {
             let ab = self.abiertos[k].take().unwrap();
+            if let Clase::Zocalo(z) = ab.clase {
+                // SAFETY: es el `Box` de `nuevo_zocalo`, y este era su último descriptor.
+                drop(unsafe { alloc::boxed::Box::from_raw(z) });
+                return Ok(());
+            }
             if let Clase::Fichero { asa, .. } | Clase::Cajon { asa: Some(asa), .. } = ab.clase
                 && let Some(s) = self.sis.as_mut()
             {
@@ -348,7 +372,15 @@ pub fn openat(dirfd: i32, camino: *const u8, banderas: usize, _modo: usize) -> u
     r(con_estado(|e| {
         let posix = e.resolver(dirfd, camino)?;
         let acceso = banderas & O_ACCMODE;
-        let clase = match amiga(&posix) {
+        let clase = if let Some(d) = propio(&posix) {
+            if acceso != O_RDONLY {
+                return Err(EACCES);
+            }
+            Clase::Propio(d)
+        } else if posix.starts_with("/etc/") || posix == "/etc" {
+            return Err(ENOENT);
+        } else {
+            match amiga(&posix) {
             None => {
                 if acceso != O_RDONLY {
                     return Err(EISDIR);
@@ -395,6 +427,7 @@ pub fn openat(dirfd: i32, camino: *const u8, banderas: usize, _modo: usize) -> u
                     Err(x) => return Err(errno(x)),
                 }
             }
+        }
         };
         let fd = match e.fd_libre(0) {
             Ok(fd) => fd,
@@ -453,11 +486,11 @@ fn escribir_en(fd: usize, datos: &[u8], en: Option<u64>) -> Result<usize, isize>
         crate::consola::escribir(errores, datos);
         return Ok(datos.len());
     }
-    // La consola, fuera del cerrojo (el Shell puede tardar en contestar).
-    let consola = con_estado(|e| match e.abierto(fd)?.clase {
-        Clase::Consola(c) => Ok::<_, isize>(Some(c)),
-        _ => Ok(None),
-    })?;
+    // La consola y los sockets, fuera del cerrojo (pueden tardar).
+    let (consola, es_zocalo) = clase_rapida(fd)?;
+    if es_zocalo {
+        return crate::zocalos::enviar(fd, datos, None, false);
+    }
     if let Some(c) = consola {
         if c == 0 {
             return Err(EBADF);
@@ -492,10 +525,10 @@ fn escribir_en(fd: usize, datos: &[u8], en: Option<u64>) -> Result<usize, isize>
 
 /// Lee de `fd`, en su posición o en `en` sin moverla (`pread`).
 fn leer_de(fd: usize, buf: &mut [u8], en: Option<u64>) -> Result<usize, isize> {
-    let consola = con_estado(|e| match e.abierto(fd)?.clase {
-        Clase::Consola(c) => Ok::<_, isize>(Some(c)),
-        _ => Ok(None),
-    })?;
+    let (consola, es_zocalo) = clase_rapida(fd)?;
+    if es_zocalo {
+        return crate::zocalos::recibir(fd, buf, false).map(|r| r.0);
+    }
     if let Some(c) = consola {
         if c != 0 || en.is_some() {
             return Err(if en.is_some() { ESPIPE } else { EBADF });
@@ -504,6 +537,15 @@ fn leer_de(fd: usize, buf: &mut [u8], en: Option<u64>) -> Result<usize, isize> {
     }
     con_estado(|e| {
         let ab = e.abierto(fd)?;
+        if let Clase::Propio(d) = ab.clase {
+            let desde = (en.unwrap_or(ab.pos) as usize).min(d.len());
+            let n = (d.len() - desde).min(buf.len());
+            buf[..n].copy_from_slice(&d[desde..desde + n]);
+            if en.is_none() {
+                ab.pos += n as u64;
+            }
+            return Ok(n);
+        }
         let Clase::Fichero { asa, acceso, .. } = &ab.clase else { return Err(EISDIR) };
         if *acceso == 1 {
             return Err(EBADF);
@@ -575,7 +617,8 @@ pub fn lseek(fd: usize, desp: i64, desde: usize) -> usize {
     r(con_estado(|e| {
         let ab = e.abierto(fd)?;
         let fin = match &ab.clase {
-            Clase::Consola(_) => return Err(ESPIPE),
+            Clase::Consola(_) | Clase::Zocalo(_) => return Err(ESPIPE),
+            Clase::Propio(d) => d.len() as i64,
             Clase::Fichero { tam, .. } => *tam as i64,
             Clase::Cajon { .. } => {
                 // Un cajón solo vuelve a una entrada que ya dio (`seekdir`, `rewinddir`).
@@ -605,6 +648,13 @@ pub fn fstat(fd: usize, st: *mut u8) -> usize {
         let ab = e.abierto(fd)?;
         Ok(match &ab.clase {
             Clase::Consola(_) => stat_consola(st),
+            Clase::Zocalo(_) => {
+                let r = stat_consola(st);
+                // SAFETY: `stat_consola` comprobó el puntero; el modo, en el byte 24: un socket.
+                unsafe { (st.add(24) as *mut u32).write_unaligned(0o140000 | 0o777) };
+                r
+            }
+            Clase::Propio(d) => poner_stat(st, &Datos { tipo: a::FICHERO, modo: 0o444, ..Default::default() }, 7, d.len() as u64),
             Clase::Fichero { datos, tam, asa, .. } => poner_stat(st, datos, *asa as u64 | 1 << 40, *tam),
             Clase::Cajon { datos, camino, .. } => poner_stat(st, datos, inodo(camino), 0),
         })
@@ -831,13 +881,23 @@ pub fn fcntl(fd: usize, orden: usize, arg: usize) -> usize {
     const F_DUPFD_CLOEXEC: usize = 1030;
     match orden {
         F_DUPFD | F_DUPFD_CLOEXEC => dup(fd, arg),
-        F_GETFD | F_SETFD | F_SETFL => r(con_estado(|e| e.abierto(fd).map(|_| 0))),
+        F_SETFL => {
+            if let Some(z) = zocalo(fd) {
+                // SAFETY: el zócalo vive mientras su descriptor esté abierto.
+                unsafe { (*z).no_bloquea = arg & O_NONBLOCK != 0 };
+            }
+            r(con_estado(|e| e.abierto(fd).map(|_| 0)))
+        }
+        F_GETFD | F_SETFD => r(con_estado(|e| e.abierto(fd).map(|_| 0))),
         F_GETFL => r(con_estado(|e| {
             Ok(match &e.abierto(fd)?.clase {
                 Clase::Consola(0) => O_RDONLY,
                 Clase::Consola(_) => 1,
                 Clase::Fichero { acceso, anadir, .. } => acceso | if *anadir { O_APPEND } else { 0 },
                 Clase::Cajon { .. } => O_RDONLY | O_DIRECTORY,
+                Clase::Propio(_) => O_RDONLY,
+                // SAFETY: el zócalo vive mientras su descriptor esté abierto.
+                Clase::Zocalo(z) => 2 | if unsafe { (**z).no_bloquea } { O_NONBLOCK } else { 0 },
             })
         })),
         _ => error(EINVAL),
@@ -845,6 +905,15 @@ pub fn fcntl(fd: usize, orden: usize, arg: usize) -> usize {
 }
 
 pub fn ioctl(fd: usize, peticion: usize, arg: usize) -> usize {
+    const FIONBIO: usize = 0x5421;
+    if let Some(z) = zocalo(fd) {
+        if peticion == FIONBIO && arg != 0 {
+            // SAFETY: un `int` del programa; el zócalo vive mientras su descriptor esté abierto.
+            unsafe { (*z).no_bloquea = *(arg as *const i32) != 0 };
+            return 0;
+        }
+        return error(crate::ENOTTY);
+    }
     let consola = con_estado(|e| match e.abierto(fd)?.clase {
         Clase::Consola(c) => Ok::<_, isize>(Some(c)),
         _ => Ok(None),
@@ -854,4 +923,38 @@ pub fn ioctl(fd: usize, peticion: usize, arg: usize) -> usize {
         Ok(None) => error(crate::ENOTTY),
         Err(x) => error(x),
     }
+}
+
+/// Si `fd` es la consola (cuál) o un socket, sin quedarse con el cerrojo.
+fn clase_rapida(fd: usize) -> Result<(Option<u8>, bool), isize> {
+    con_estado(|e| match e.abierto(fd)?.clase {
+        Clase::Consola(c) => Ok((Some(c), false)),
+        Clase::Zocalo(_) => Ok((None, true)),
+        _ => Ok((None, false)),
+    })
+}
+
+/// Un descriptor nuevo para el socket `z`, o el error (en negativo, como las llamadas).
+pub(crate) fn nuevo_zocalo(z: alloc::boxed::Box<crate::zocalos::Zocalo>) -> usize {
+    let z = alloc::boxed::Box::into_raw(z);
+    r(con_estado(|e| match e.fd_libre(0) {
+        Ok(fd) => {
+            let k = e.nuevo_abierto(Clase::Zocalo(z));
+            e.fds[fd] = Some(k);
+            Ok(fd)
+        }
+        Err(x) => {
+            // SAFETY: el `Box` de arriba, que nadie más tiene.
+            drop(unsafe { alloc::boxed::Box::from_raw(z) });
+            Err(x)
+        }
+    }))
+}
+
+/// El socket del descriptor `fd`, si lo es.
+pub(crate) fn zocalo(fd: usize) -> Option<*mut crate::zocalos::Zocalo> {
+    con_estado(|e| match e.abierto(fd).ok()?.clase {
+        Clase::Zocalo(z) => Some(z),
+        _ => None,
+    })
 }
