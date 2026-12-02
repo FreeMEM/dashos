@@ -183,6 +183,31 @@ Sale de las dos preguntas de S0. Aquí se dice qué tiene que existir; el format
 - **Los puertos publicados** (S14: `servicio publicar caja-linux 80`, acción de administrador) tienen también su
   botón en Ajustes, y la lista de lo publicado es texto en los ajustes de la máquina (`Estado:Prefs`, S4b).
 
+## POSIX nativo: el plan (2026-12-02)
+
+Decidido por el usuario el 2026-12-02: va detrás de la caja Linux en x86, con paneles gráficos para administrar todo,
+y abre la puerta a los programas de siempre (ssh, git, coreutils, vim...) compilados de sus fuentes en Hangar, y a
+otros lenguajes nativos (Rust con `std`, C, Go...).
+
+- **relibc con una plataforma nueva, `dashos`.** relibc separa lo que depende del sistema en su plataforma (hoy, Linux
+  y Redox): ahí van las llamadas de DashOS y los servicios. Los descriptores de fichero viven en el propio programa
+  (una tabla en relibc): cada uno es un fichero abierto en el servicio de archivos, un socket del servicio de red, un
+  extremo de canal o una tubería.
+- **Por fases**, cada una con sus pruebas y algún programa de verdad:
+  1. Ficheros y la consola: `open`, `read`, `write`, `stat`, cajones, `getcwd`, el entorno, `exit`. Primeras pruebas:
+     un `cat`, un `ls` y la suite de relibc que se pueda.
+  2. Hilos: `pthread` sobre los hilos de DashOS y un futex (o su equivalente con los cerrojos que ya hay).
+  3. Sockets: la API BSD sobre el servicio de red (`socket`, `connect`, `bind`, `listen`, `accept`, DNS). Con esto, ssh
+     y git.
+  4. `mmap` de ficheros, `poll`/`select`, temporizadores, `ioctl` de la terminal (para vim, top, btop).
+  5. Señales (sobre los canales) y `posix_spawn`; `fork` quizá nunca, o emulado solo para `exec` inmediato.
+- **Las herramientas**: clang con `--target` y el sysroot de relibc para C; un objetivo de Rust (`x86_64-unknown-dashos`
+  y `aarch64-unknown-dashos`) con relibc como su libc, como hace Redox, para el `std`.
+- **Dónde vive**: una bifurcación de relibc (MIT) como submódulo, como Emu68. Pendiente del sí del usuario (es crear un
+  repositorio fuera).
+- **Su panel**: lo que se instale con POSIX (usuarios Unix, rutas, `PATH`, variables) se ve y se cambia en Ajustes,
+  no solo en la consola.
+
 ## Lo que queda abierto
 
 1. ¿Este orden: biblioteca POSIX nativa, después caja Linux en máquina virtual, y la capa de llamadas solo si hace
