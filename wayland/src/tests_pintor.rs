@@ -815,23 +815,42 @@ mod con_servidor {
 
 /// Un transporte que no manda nada (lo que cuesta solo describir y escribir el cuadro) y que dice que todo está en
 /// memoria compartida (como sería con G6).
-struct Nulo(bool);
+/// Un servidor que no pinta: contesta `LISTO` al empezar y un `HECHO` por cada `CUADRO` que le llega (con su número),
+/// y luego nada. Sin ese "nada", `ponerse_al_dia` no acabaría nunca.
+struct Nulo {
+    listo: bool,
+    hecho: Option<u32>,
+}
+impl Nulo {
+    fn new() -> Nulo {
+        Nulo { listo: true, hecho: None }
+    }
+}
 impl Transporte for Nulo {
     fn conectar(&mut self) -> bool {
         true
     }
     fn enviar(&mut self, b: &[u8]) -> bool {
         core::hint::black_box(b);
+        let palabra = |i: usize| b.get(4 * i..4 * i + 4).map(|p| u32::from_le_bytes(p.try_into().unwrap()));
+        if palabra(0) == Some(CUADRO) {
+            self.hecho = palabra(2);
+        }
         true
     }
     fn recibir(&mut self, _: u32, m: &mut Vec<u8>) -> Recibido {
-        if self.0 {
-            self.0 = false;
+        if self.listo {
+            self.listo = false;
             *m = mensaje(LISTO, &[VERSION, 16384, 0]);
             return Recibido::Mensaje;
         }
-        *m = mensaje(HECHO, &[u32::MAX, 0, 0]);
-        Recibido::Mensaje
+        match self.hecho.take() {
+            Some(n) => {
+                *m = mensaje(HECHO, &[n, 0, 0]);
+                Recibido::Mensaje
+            }
+            None => Recibido::Nada,
+        }
     }
     fn memoria_de(&mut self, px: &[u8]) -> Option<(u32, u64)> {
         Some((1, px.as_ptr() as u64 & 0xFFFF))
@@ -882,7 +901,7 @@ fn medir_pintores_1080() {
             escena.colocar(c, 7, x, y);
         }
         let mut pantalla = vec![0u32; (w * h) as usize];
-        let mut nulo = PintorRemoto::new(Nulo(true));
+        let mut nulo = PintorRemoto::new(Nulo::new());
         let mut remoto = servidor.as_ref().map(|s| {
             let mut t = TransporteSocket::new(&s.dir);
             if variante.ends_with("compartida") {
