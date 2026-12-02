@@ -536,3 +536,49 @@ fn arrastrar_a_la_otra_salida() {
     assert_eq!(escena.clientes[&1].superficies[&7].sitio, Some((140, 40)));
 }
 
+
+/// S27 (sección 10): Super+T cambia la disposición del espacio y las ventanas se reparten en su salida; Super+Izquierda
+/// pasa el teclado a la de al lado; Super+F saca una del reparto y la otra se queda con todo.
+#[test]
+fn reparto_de_ventanas() {
+    let (mut escena, _) = escena_doble();
+    let (mut a, mut b) = (Conexion::new(), Conexion::new());
+    cursor_a(&mut escena, 20, 20);
+    abrir(&mut escena, &mut a, 1, 0x40);
+    abrir(&mut escena, &mut b, 2, 0x41);
+    escena.pendientes.clear();
+    let pulsar = |escena: &mut Escena<Mem>, uso: u8| {
+        escena.tecla(0xE3, true);
+        let ev = escena.tecla(uso, true);
+        escena.tecla(uso, false);
+        escena.tecla(0xE3, false);
+        ev
+    };
+    // Flotante de serie: nada cambia.
+    escena.revisar_mosaico();
+    assert!(escena.pendientes.is_empty());
+    // Super+T dos veces: columnas y luego maestro y pila.
+    pulsar(&mut escena, 0x17);
+    pulsar(&mut escena, 0x17);
+    assert_eq!(escena.mosaico.disposicion(1), crate::escena::mosaico::Disposicion::MaestroPila);
+    escena.revisar_mosaico();
+    let ev = core::mem::take(&mut escena.pendientes);
+    assert!(ev.contains(&(1, Entrada::Configura { xdg: 9, ancho: 41, alto: 44, maximizada: false })), "{ev:?}");
+    assert!(ev.contains(&(2, Entrada::Configura { xdg: 9, ancho: 35, alto: 44, maximizada: false })), "{ev:?}");
+    assert_eq!(escena.clientes[&1].superficies[&7].sitio, Some((8, 8)));
+    assert_eq!(escena.clientes[&2].superficies[&7].sitio, Some((57, 8)));
+    // Otra vuelta sin cambios: no se dice nada.
+    escena.revisar_mosaico();
+    assert!(escena.pendientes.is_empty());
+    // Super+Izquierda: el teclado, de la segunda a la primera; no llega a la ventana.
+    assert_eq!(escena.teclado, Some((2, 7)));
+    let ev = pulsar(&mut escena, 0x50);
+    assert!(!ev.iter().any(|e| matches!(e.1, Entrada::Tecla { codigo: 105, .. })));
+    assert_eq!(escena.teclado, Some((1, 7)));
+    // Super+F: la primera flota y la segunda se queda con todo.
+    pulsar(&mut escena, 0x09);
+    escena.pendientes.clear();
+    escena.revisar_mosaico();
+    assert_eq!(escena.pendientes, [(2, Entrada::Configura { xdg: 9, ancho: 84, alto: 44, maximizada: false })]);
+    assert_eq!(escena.clientes[&2].superficies[&7].sitio, Some((8, 8)));
+}

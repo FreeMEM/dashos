@@ -1261,6 +1261,12 @@ fn principal() -> u64 {
         for (cl, x, y) in core::mem::take(&mut escena.capas_colocadas) {
             println!("  [compositor] capa de {} en ({}, {})", nombres.get(&cl).map_or("?", |s| s), x, y);
         }
+        // S27 (sección 10): el reparto de las ventanas del espacio que se ve, si cambió algo (lo que pida va a
+        // `pendientes`, aquí abajo).
+        for (espacio, d) in core::mem::take(&mut escena.mosaico.cambios) {
+            println!("  [compositor] el espacio {} pasa a {}", espacio, d.nombre());
+        }
+        escena.revisar_mosaico();
         // La entrada que salió de las peticiones (el teclado a una ventana nueva).
         let ms = (dashos::ahora_us() / 1000) as u32;
         for (cl, ev) in core::mem::take(&mut escena.pendientes) {
