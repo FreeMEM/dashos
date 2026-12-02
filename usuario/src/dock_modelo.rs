@@ -469,7 +469,7 @@ pub fn indicador(aj: &Dock, e: &Elemento, celda: Caja) -> Vec<(Caja, bool)> {
 
 /// La letra que sale cuando no hay icono (`DockAppButton`: la primera del nombre, en mayúscula; "?" sin nombre).
 pub fn inicial(programa: &str) -> String {
-    let nombre = programa.rsplit(':').next().unwrap_or(programa);
+    let nombre = programa.rsplit([':', '/']).next().unwrap_or(programa);
     match nombre.chars().next() {
         Some(c) => c.to_uppercase().collect(),
         None => "?".to_string(),
@@ -478,7 +478,8 @@ pub fn inicial(programa: &str) -> String {
 
 /// El nombre que se enseña de un programa: el de `Programas/` tal cual; el de una caja, sin el prefijo.
 pub fn nombre_visible(programa: &str) -> &str {
-    programa.rsplit(':').next().filter(|s| !s.is_empty()).unwrap_or(programa)
+    // A2: los de la caja Amiga llevan su ruta ("amiga:AmigaOS:Apps/hippoplayerupdate/HiP"): lo de tras la última barra.
+    programa.rsplit([':', '/']).next().filter(|s| !s.is_empty()).unwrap_or(programa)
 }
 
 /// Cuándo se ve el dock (`DockBody.reveal`) y cómo se mueve: el deslizamiento al esconderse y el saltito de cada icono.
@@ -970,6 +971,8 @@ mod pruebas {
         assert_eq!(inicial(""), "?");
         assert_eq!(inicial("ñu"), "Ñ");
         assert_eq!(nombre_visible("amiga:Workbench"), "Workbench");
+        assert_eq!(nombre_visible("amiga:AmigaOS:Apps/hippoplayerupdate/HiP"), "HiP");
+        assert_eq!(inicial("amiga:AmigaOS:Apps/ProTracker41/ProTracker41"), "P");
         assert_eq!(nombre_visible("linux:"), "linux:");
     }
 }

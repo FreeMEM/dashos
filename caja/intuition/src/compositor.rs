@@ -67,6 +67,10 @@ pub struct NuevaVentana {
     pub maximo: (u32, u32),
     /// El programa que la abre (el nombre de su tarea, sin camino): su escala puede ser otra (S26, `escala-programa`).
     pub programa: String,
+    /// A2 (`docs/CAJA_LINUX_X86_LOOP.md`): el `app_id` de la ventana para DashOS: la orden con que se lanzó el programa
+    /// (`cli_CommandName` de su proceso: el servidor de la caja de usar pone ahí su ruta de dos, como el Shell lo que se
+    /// teclea), o el nombre de su tarea. Por él lo fija el dock y lo vuelve a abrir.
+    pub app: String,
     /// Con la barra de DashOS (la del compositor, como las ventanas de Linux): intuition no pinta la suya. Solo si el
     /// compositor la pone (`Compositor::pone_barra`).
     pub barra_dashos: bool,

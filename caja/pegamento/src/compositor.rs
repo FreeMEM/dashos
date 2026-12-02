@@ -886,7 +886,10 @@ impl Compositor for CompositorWayland {
         e.empezar(xdg, xdg_surface::req::GET_TOPLEVEL).uint(top).fin();
         let titulo: String = v.titulo.chars().take(200).collect();
         e.empezar(top, xdg_toplevel::req::SET_TITLE).texto(Some(&titulo)).fin();
-        e.empezar(top, xdg_toplevel::req::SET_APP_ID).texto(Some("caja-amiga")).fin();
+        // A2: el de su programa (la ruta con que se lanzó), para que el dock lo fije y lo vuelva a abrir.
+        let app: String = v.app.chars().take(200).collect();
+        crate::di(&alloc::format!("ventana \"{}\" de {}: app_id {}", v.titulo, v.programa, if app.is_empty() { "caja-amiga" } else { &app }));
+        e.empezar(top, xdg_toplevel::req::SET_APP_ID).texto(Some(if app.is_empty() { "caja-amiga" } else { &app })).fin();
         // La barra de DashOS: antes del primer commit (en la versión 1, una ventana con búfer ya no puede pedirla).
         let deco = if barra {
             let d = self.nuevo_id();

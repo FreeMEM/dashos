@@ -28,6 +28,9 @@ mod aviso;
 mod aviso;
 mod chips;
 mod compositor;
+// A2: los programas Amiga que se piden desde DashOS (el dock), a la caja de usar.
+#[cfg(feature = "dashos")]
+mod lanzar;
 #[cfg(feature = "dashos")]
 mod transporte;
 #[cfg(not(feature = "dashos"))]
@@ -2366,6 +2369,8 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
         return C_ACABAR;
     }
     let Some(c) = caja() else { return C_RECHAZADA };
+    #[cfg(feature = "dashos")]
+    lanzar::poner(c);
     revisar_temporizador(c);
     multitarea::despertar_dormidas(c);
     let antes = *r;

@@ -1257,6 +1257,13 @@ with tempfile.TemporaryDirectory() as t:
         lista = []
         for p in programas:
             n = os.path.basename(p.rstrip("/"))
+            # A1 (docs/CAJA_LINUX_X86_LOOP.md): uno que ya está dentro del AmigaOS del usuario (HippoPlayer, ProTracker
+            # en su Apps/) no se copia: se ejecuta de allí (AmigaOS:...), con lo que lleva al lado en su cajón.
+            if amigaos and os.path.isfile(os.path.expanduser(p)):
+                rel = os.path.relpath(os.path.realpath(os.path.expanduser(p)), os.path.realpath(os.path.expanduser(amigaos)))
+                if not rel.startswith(".."):
+                    lista.append(f"AmigaOS:{rel}\n")
+                    continue
             # Un cajón (los iconos de Tachyon, que busca en PROGDIR:iconos/) se copia entero y no se ejecuta.
             if os.path.isdir(os.path.expanduser(p)):
                 shutil.copytree(os.path.expanduser(p), os.path.join(raiz, "Amiga", "Programas", n))

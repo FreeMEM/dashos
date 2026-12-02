@@ -349,7 +349,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // al usuario por ahí, con permisos sin llave). `inicio` la espera (`SE_ESPERAN`): va la última,
     // para que su ventana (abierta hasta 40 s si nadie la cierra) no retrase a nadie (antes iba delante de la caja
     // Linux, y `sin-maquina` llegaba tarde a su pregunta).
-    // Con `uso`, fuera de momento: aún corre sus programas de prueba (los virus de laboratorio preguntan uno tras otro).
+    // Con `uso`, esta no (corre sus programas de prueba): la de usar, sin pruebas, va al final de la lista (A3).
     // M4b (`docs/CHIPS_LOOP.md`): la máquina entera, un A500 que arranca la ROM de AROS de la imagen (llave "rom-amiga",
     // de `build.rs`; sin ella, la caja dice que se salta) y dice si llega a la espera del disco. Es la misma caja: con
     // esa llave no hace lo nativo. Sin canales y sin esperarla: corre mientras la otra caja hace sus pruebas. Con
@@ -420,6 +420,11 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // los de antes. Y en la imagen de las capturas del sonido, un reproductor de prueba que suena desde el arranque.
     #[cfg(feature = "virt")]
     ("mezclador", programa!("mezclador"), &[], &["ventanas", "sonido"]),
+    // A3 (`docs/CAJA_LINUX_X86_LOOP.md`): la caja Amiga de usar (`make -C caja uso`), sin sus pruebas, con su servidor
+    // de programas (los que se abren desde el explorador y el dock, por `sesiones`). Al final: las marcas de los demás no
+    // cambian. La demo lleva la suya (la de las capturas), más arriba.
+    #[cfg(all(feature = "virt", feature = "uso", not(feature = "demo")))]
+    ("caja-amiga", programa!("caja-amiga"), &[("pagina0", PAGINA_CERO)], &["ventanas", "archivos", "sesiones", "red", "sonido"]),
     #[cfg(feature = "sonido_demo")]
     ("melodia", programa!("melodia"), &[], &["sonido"]),
     #[cfg(feature = "medir")]

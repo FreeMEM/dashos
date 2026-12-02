@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""El guion de la caja Amiga y la caja Linux en la imagen de usar de x86 (`docs/CAJA_LINUX_X86_LOOP.md`). No es una
+prueba que pase o falle sola: hace lo que diga la lista de pasos, como una persona, y deja capturas y lo que vio.
+
+    guion_caja_x86.py CARPETA PASO [PASO...]
+
+Arranca `tools/qemu_x86_a_mano.sh` sin ventana (VENTANA=none, con QMP; PANTALLA, de serie 1920x1080), con lo que ya
+haya compilado `make -C kernel x86-uso-imagen target/nvme-x86.img`, y sigue los pasos en orden:
+
+    entrar                     espera la pantalla de entrada y entra Ana
+    espera SEG                 espera SEG segundos
+    hasta TEXTO SEG            espera, como mucho SEG segundos, una línea de la serie que lleve TEXTO (expresión regular)
+    captura NOMBRE             CARPETA/NOMBRE.png
+    clic X Y [derecho]         un clic en (X, Y)
+    ir X Y                     lleva el ratón a (X, Y)
+    teclea TEXTO               teclea TEXTO (teclado español) sin Intro
+    tecla A [B...]             una combinación (nombres de QMP: ret, esc, meta_l...)
+    dock TEXTO [derecho|centro] un clic en el icono del dock cuyo programa lleve TEXTO (lo que dice el dock por la serie)
+    menu fijar                 en el menú abierto del dock, un clic en "Fijar" o "Quitar"
+    sys                        abre el explorador en SYS: (doble clic en su disco del Workbench)
+    cosa NOMBRE [uno]          doble clic (o uno) en NOMBRE del explorador (lo que dice de sus sitios)
+    apagar                     apaga QEMU
+
+La salida serie queda en CARPETA/serie.txt; lo que hace el guion, en CARPETA/guion.txt. Con ACCEL=kvm si hay /dev/kvm.
+"""
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+carpeta = os.path.abspath(sys.argv[1])
+pasos = sys.argv[2:]
+os.makedirs(carpeta, exist_ok=True)
+PANTALLA = os.environ.get("PANTALLA", "1920x1080")
+ANCHO, ALTO = map(int, PANTALLA.split("x"))
+# ARQ=arm: la imagen de usar de ARM (`tools/qemu_a_mano.sh`, que la compila), en TCG.
+ARM = os.environ.get("ARQ") == "arm"
+serie = os.path.join(RAIZ, "kernel/target/a-mano/serie.txt" if ARM else "kernel/target/x86-uso/serie.txt")
+# Corto: la ruta de un socket de Unix no pasa de 108 bytes (la de la carpeta temporal puede pasar).
+qmp_ruta = os.path.join(RAIZ, "kernel/target/qmp-guion.sock")
+inicio = time.time()
+
+
+def apuntar(t):
+    print(f"{time.time() - inicio:6.1f} s: {t}", flush=True)
+    with open(os.path.join(carpeta, "guion.txt"), "a") as f:
+        f.write(f"{time.time() - inicio:6.1f} s: {t}\n")
+
+
+class Qmp:
+    def __init__(self, ruta):
+        # Hasta 15 minutos: en ARM, `qemu_a_mano.sh` compila antes de arrancar QEMU.
+        for _ in range(4500):
+            try:
+                self.s = socket.socket(socket.AF_UNIX)
+                self.s.connect(ruta)
+                break
+            except OSError:
+                time.sleep(0.2)
+        else:
+            raise SystemExit("QEMU no abrió su QMP")
+        self.f = self.s.makefile("rwb")
+        self.f.readline()
+        self.orden("qmp_capabilities")
+
+    def orden(self, nombre, **argumentos):
+        m = {"execute": nombre}
+        if argumentos:
+            m["arguments"] = argumentos
+        self.f.write(json.dumps(m).encode() + b"\n")
+        self.f.flush()
+        while True:
+            r = json.loads(self.f.readline())
+            if "return" in r or "error" in r:
+                if "error" in r:
+                    apuntar(f"QMP {nombre}: {r['error']}")
+                return r
+
+
+def texto():
+    try:
+        return re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", open(serie, errors="replace").read())
+    except OSError:
+        return ""
+
+
+def hasta(patron, segundos, desde=0):
+    fin = time.time() + segundos
+    while time.time() < fin:
+        m = re.findall(patron, texto()[desde:])
+        if m:
+            return m
+        time.sleep(0.25)
+    apuntar(f"no sale: {patron}")
+    return None
+
+
+def ir(x, y):
+    q.orden("input-send-event", events=[
+        {"type": "abs", "data": {"axis": "x", "value": int(x * 32767 / (ANCHO - 1))}},
+        {"type": "abs", "data": {"axis": "y", "value": int(y * 32767 / (ALTO - 1))}}])
+    time.sleep(0.15)
+
+
+def clic(x, y, boton="left"):
+    ir(x, y)
+    q.orden("input-send-event", events=[{"type": "btn", "data": {"down": True, "button": boton}}])
+    time.sleep(0.08)
+    q.orden("input-send-event", events=[{"type": "btn", "data": {"down": False, "button": boton}}])
+    time.sleep(0.12)
+
+
+def tecla(*nombres):
+    q.orden("send-key", keys=[{"type": "qcode", "data": n} for n in nombres])
+    time.sleep(0.12)
+
+
+ESPECIALES = {" ": ("spc",), "-": ("slash",), ".": ("dot",), ",": ("comma",), "/": ("shift", "7"), "=": ("shift", "0"),
+              ":": ("shift", "dot"), "_": ("shift", "slash"), '"': ("shift", "2"), "?": ("shift", "minus")}
+
+
+def teclear(t):
+    for c in t:
+        if c in ESPECIALES:
+            tecla(*ESPECIALES[c])
+        elif c.isupper():
+            tecla("shift", c.lower())
+        else:
+            tecla(c)
+
+
+def captura(nombre):
+    ruta = os.path.join(carpeta, nombre + ".png")
+    r = q.orden("screendump", filename=ruta, format="png")
+    apuntar(f"captura {nombre}" + ("" if "return" in r else " MAL"))
+
+
+def icono_dock(que):
+    """Dónde está el icono del dock de un programa (por su nombre visible): la última línea "[dock] se ve: ..."."""
+    lineas = re.findall(r"\[dock\] se ve: ([^\n]*)", texto())
+    if not lineas:
+        return None
+    for n, x, y in re.findall(r"(?:^|, )(.+?) en \((\d+), (\d+)\)", lineas[-1]):
+        if re.search(que, n):
+            return int(x), int(y)
+    return None
+
+
+entorno = dict(os.environ, VENTANA="none", QMP=qmp_ruta, PANTALLA=PANTALLA)
+if os.path.exists("/dev/kvm") and "ACCEL" not in os.environ and not ARM:
+    entorno["ACCEL"] = "kvm"
+if os.path.exists(qmp_ruta):
+    os.unlink(qmp_ruta)
+orden = [os.path.join(RAIZ, "tools/qemu_a_mano.sh"), PANTALLA] if ARM else [os.path.join(RAIZ, "tools/qemu_x86_a_mano.sh")]
+qemu = subprocess.Popen(orden, env=entorno, stdout=subprocess.DEVNULL,
+                        stderr=open(os.path.join(carpeta, "qemu.err"), "w"))
+apuntar(f"QEMU en marcha (proceso {qemu.pid})")
+q = Qmp(qmp_ruta)
+try:
+    i = 0
+    while i < len(pasos):
+        p = pasos[i].split()
+        i += 1
+        if not p:
+            continue
+        o, a = p[0], p[1:]
+        if o == "entrar":
+            if not hasta(r"\[guardian\] pantalla de entrada pintada", 300):
+                captura("sin-entrada")
+                break
+            teclear("Ana")
+            tecla("ret")
+            time.sleep(1.0)
+            teclear("clave de Ana")
+            tecla("ret")
+            if hasta(r"\[guardian\] entra Ana", 60):
+                apuntar("entra Ana")
+        elif o == "espera":
+            time.sleep(float(a[0]))
+        elif o == "hasta":
+            r = hasta(" ".join(a[:-1]), float(a[-1]))
+            if r:
+                apuntar(f"sale: {' '.join(a[:-1])}")
+        elif o == "captura":
+            captura(a[0])
+        elif o == "clic":
+            clic(int(a[0]), int(a[1]), "right" if a[2:] == ["derecho"] else "left")
+        elif o == "ir":
+            ir(int(a[0]), int(a[1]))
+        elif o == "teclea":
+            teclear(" ".join(a))
+        elif o == "tecla":
+            tecla(*a)
+        elif o == "dock":
+            ir(ANCHO // 2, ALTO - 1)
+            time.sleep(1.5)
+            s = icono_dock(a[0])
+            if not s:
+                apuntar(f"el dock no tiene {a[0]}")
+                continue
+            ir(s[0], s[1])
+            time.sleep(0.5)
+            clic(s[0], s[1], {"derecho": "right", "centro": "middle"}.get(a[1] if a[1:] else "", "left"))
+            apuntar(f"clic en {a[0]} del dock, en {s}")
+        elif o == "menu":
+            m = re.findall(r"\[dock\] menú de [^\n]*; fijar en \((\d+), (\d+)\)", texto())
+            if m:
+                clic(int(m[-1][0]), int(m[-1][1]))
+                apuntar(f"menú: {a[0]}")
+            else:
+                apuntar(f"menú sin {a[0]}")
+        elif o == "sys":
+            # El explorador en SYS:, con un doble clic en su disco del Workbench (su capa y el sitio del icono).
+            c = re.findall(r"\[compositor\] capa de workbench en \((\d+), (\d+)\)", texto())
+            ic = re.findall(r"icono de SYS en \((\d+), (\d+)\)", texto())
+            if not c or not ic:
+                apuntar("sin el disco SYS: del Workbench")
+                continue
+            x, y = int(c[-1][0]) + int(ic[-1][0]), int(c[-1][1]) + int(ic[-1][1])
+            clic(x, y)
+            time.sleep(0.05)
+            clic(x, y)
+            apuntar(f"doble clic en SYS: del Workbench, en ({x}, {y})")
+        elif o == "cosa":
+            # Un doble clic (o uno, con "uno") en lo que el explorador dice que está en NOMBRE: su última línea de sitios.
+            lineas = re.findall(r"\[explorador\] ventana \d+, (?:lista|rejilla): ([^\n]*)", texto())
+            sitio = None
+            for n, x, y in re.findall(r"(?:^|; )(.+?) en \((\d+), (\d+)\)", lineas[-1] if lineas else ""):
+                if re.fullmatch(a[0], n):
+                    sitio = (int(x), int(y))
+            if not sitio:
+                apuntar(f"el explorador no enseña {a[0]}")
+                continue
+            w = re.findall(r"\[compositor\] ventana de explorador en \((-?\d+), (-?\d+)\)", texto())
+            if w:
+                sitio = (sitio[0] + int(w[-1][0]), sitio[1] + int(w[-1][1]))
+            clic(*sitio)
+            if a[1:] != ["uno"]:
+                time.sleep(0.05)
+                clic(*sitio)
+            apuntar(f"clic en {a[0]} del explorador, en {sitio}")
+        elif o == "apagar":
+            break
+        else:
+            apuntar(f"paso desconocido: {pasos[i - 1]}")
+finally:
+    try:
+        q.orden("quit")
+    except Exception:
+        pass
+    try:
+        qemu.wait(20)
+    except subprocess.TimeoutExpired:
+        qemu.kill()
+    subprocess.run(["cp", serie, os.path.join(carpeta, "serie.txt")])
+    apuntar("fin")

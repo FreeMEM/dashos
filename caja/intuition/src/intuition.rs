@@ -699,6 +699,7 @@ impl<C: Compositor> CajaGrafica<C> {
             minimo: (minimo.0 as u32, minimo.1 as u32),
             maximo: (maximo.0 as u32, maximo.1 as u32),
             programa: programa.clone(),
+            app: Self::app_programa(ex, ex.tarea_actual()),
             barra_dashos: dashos && tiene_barra && p.flags & wflg::BACKDROP == 0,
             // La pestaña de la caja va en la barra de intuition, a la izquierda del gadget de profundidad (si no, tapaba
             // el de cerrar, arriba a la izquierda).

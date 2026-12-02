@@ -421,6 +421,17 @@ impl<F: SistemaArchivos> Dos<F> {
     }
 
     /// Ficheros abiertos y no cerrados.
+    /// Pone la variable local `nombre` (de tipo `LV_VAR`) de la tarea `tarea`, como su `SetVar` con `GVF_LOCAL_ONLY`.
+    /// Falso si ya la tenía (no se pisa). Para la caja (A2: lo que pide DashOS, a su servidor).
+    pub fn poner_local(&mut self, tarea: u32, nombre: &[u8], valor: &[u8]) -> bool {
+        let k = (tarea, gvf::LV_VAR, nombres::clave_latin1(nombre));
+        if self.locales.contains_key(&k) {
+            return false;
+        }
+        self.locales.insert(k, valor.to_vec());
+        true
+    }
+
     pub fn ficheros_abiertos(&self) -> usize {
         self.ficheros.len()
     }
