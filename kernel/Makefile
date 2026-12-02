@@ -16,6 +16,7 @@
 # make arranque-virt-linux  lo mismo, y la caja arranca Linux hasta busybox (LINUX=Image, INITRD=cpio.gz, fuera de git)
 # make arranque-virt-arch  lo mismo con Arch Linux ARM desde la partición de la caja en el NVMe (fuera de git)
 # make arranque-virt-wayland  lo mismo, con programas gráficos de Linux en ventanas de DashOS (el puente de Wayland)
+# make x86-uso-linux  el escritorio de PC (x86-64) con la caja Linux: Arch de x86-64 y Firefox fijado en el dock
 # make arranque-virt-gpu  lo mismo, con programas de GL de Linux por Wayland y por la virtio-gpu de la caja (S25)
 # make demo    el vídeo de la demo: el escritorio, la caja Amiga y la caja Linux, grabados (tools/demo.py)
 # make pi5     la imagen para la Raspberry Pi 5 (target/kernel_2712.img), con el diagnóstico en pantalla
@@ -1036,7 +1037,7 @@ caja-x86: firmware-x86 $(DISCO_NVME) FORCE
 # serie (compilado para x86: DASHOS_ARQ=x86_64), la red de usuario de QEMU, el sonido y la pantalla por virtio-gpu
 # (x86-gpu). Lo arranca `tools/qemu_x86_a_mano.sh` (PANTALLA=ANCHOxALTO, SONIDO_X86=hda|virtio, GPU_X86=virtio|vga,
 # VENTANA=gtk|sdl|none). No es una prueba: nada la comprueba. Con la caja Amiga de usar (A1, docs/CAJA_LINUX_X86_LOOP.md:
-# DASHOS_AMIGAOS y DASHOS_PROGRAMAS_AMIGA, como en ARM); sin la caja Linux (aún no va en x86).
+# DASHOS_AMIGAOS para el AmigaOS del usuario, como en ARM). Con la caja Linux (Arch y Firefox), `make x86-uso-linux`.
 SERVICIOS_X86_USO := caja-linux-x86 inicio consola compositor xhci nvme ahci disco-vivo instalador instalar archivos comprobador eco sesiones red virtio-red fondo centro guardian imagen sonido avisos barra virtio-sonido hda selector panel explorador workbench hora virtio-gpu dock mezclador
 # (`paq`, el servicio de paquetes, sale de `ordenes/`, que se compila entero aquí debajo.)
 # Los programas que van en el disco (`tools/disco_archivos.py`), también de x86.
@@ -1062,6 +1063,20 @@ $(DISCO_X86): catalogos usuario-x86-uso FORCE
 	DASHOS_ARQ=x86_64 python3 ../tools/disco_archivos.py $@ $(DASHFS_AR)
 x86-uso: x86-uso-imagen $(DISCO_X86)
 	ACCEL=$(ACCEL_USO) ../tools/qemu_x86_a_mano.sh
+
+# L6 (docs/CAJA_LINUX_X86_LOOP.md): la imagen de usar de x86 con la caja Linux: Arch de x86-64 con Firefox (el kernel y
+# el disco, fuera de git: `DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 tools/caja_linux_invitado.py preparar-arch`), 512 MB
+# para el invitado, Firefox fijado en el dock de fábrica y la RAM de QEMU en 2800 MB (con más, el kernel de x86 cae al
+# arrancar; ver la bitácora). El disco: el de serie con la partición de la caja detrás (`target/disco-x86-linux.img`).
+# DOCK_X86_LINUX: los fijados de fábrica.
+DOCK_X86_LINUX ?= linux:firefox
+x86-uso-linux: export DASHOS_CAJA_LINUX_MB = 512
+x86-uso-linux: export DASHOS_PREFS = dock=$(DOCK_X86_LINUX)
+x86-uso-linux: FORCE
+	@test -f "$(LINUX_X86)" || { echo "Falta el kernel de la caja (LINUX_X86=$(LINUX_X86)): DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 tools/caja_linux_invitado.py preparar-arch"; exit 1; }
+	$(MAKE) x86-uso-imagen $(DISCO_X86)
+	DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 python3 ../tools/caja_linux_invitado.py disco-x86 $(DISCO_X86) target/disco-x86-linux.img
+	ACCEL=$(ACCEL_USO) DISCO=$(abspath target/disco-x86-linux.img) MEMORIA=$(or $(MEMORIA),2800M) ../tools/qemu_x86_a_mano.sh
 
 # S32: el pendrive en vivo de x86 (`target/pendrive-x86.img`, para grabarlo en un USB con dd): GPT con una ESP que
 # lleva el cargador (con la imagen de usar dentro) como EFI/BOOT/BOOTX64.EFI y el sistema (el DashFS del disco de
