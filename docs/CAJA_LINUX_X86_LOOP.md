@@ -205,3 +205,12 @@ muy ocupada. Mirarlo con varias vCPU (L3).
   de `linux:<id>`. Solo los de los programas que trae la imagen: los que se instalen después en el invitado salen con
   la letra (falta que el agente los mande).
 - foot (la terminal de Linux) se abre desde el dock, como Firefox.
+
+### 2026-12-02: la caja Linux de x86, bajo demanda
+
+Como decidió S7 ("arranque bajo demanda"): la caja escucha los programas que pida DashOS y no arranca Linux hasta el
+primero; mientras, no gasta la RAM del invitado. El agente del invitado espera al socket del puente de Wayland, abre
+hvc1 y dice "listo": hasta entonces la caja guarda las órdenes (la primera llegaba antes de que Linux arrancara y se
+perdía). `DASHOS_CAJA_LINUX_YA` al compilar la arranca enseguida (para pruebas).
+
+Medido (KVM anidado): del clic en Firefox, con Linux apagado, a "firefox: empieza", unos 5 s; su ventana, poco después.

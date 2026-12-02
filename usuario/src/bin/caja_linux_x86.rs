@@ -268,16 +268,27 @@ fn hilo_ordenes(lectura: u64) -> u64 {
     }
 }
 
-/// La segunda consola (hvc1): lo que lee el agente del invitado. Lo que escribe él, al registro.
+/// La segunda consola (hvc1): lo que lee el agente del invitado. Las órdenes se guardan hasta que él dice "listo" (con
+/// la caja bajo demanda, la primera llega antes de que Linux arranque; antes de que el agente abra hvc1 se perderían).
 struct Agente;
 
+static AGENTE_LISTO: AtomicBool = AtomicBool::new(false);
+
 impl ExtremoConsola for Agente {
-    /// Lo que escribe el agente por hvc1 no se usa (lo suyo lo dice por hvc0).
-    fn salida(&mut self, _datos: &[u8]) {}
+    /// De lo que escribe el agente por hvc1 solo cuenta "listo" (lo demás lo dice por hvc0).
+    fn salida(&mut self, datos: &[u8]) {
+        if datos.windows(5).any(|w| w == b"listo") && !AGENTE_LISTO.swap(true, Ordering::AcqRel) {
+            println!("  [caja-linux] el agente del invitado está listo");
+            COMPARTIDO.aviso.store(true, Ordering::Release);
+        }
+    }
     fn hay_entrada(&self) -> bool {
-        ORDENES.con(|q| !q.is_empty())
+        AGENTE_LISTO.load(Ordering::Acquire) && ORDENES.con(|q| !q.is_empty())
     }
     fn entrada(&mut self, buf: &mut [u8]) -> usize {
+        if !AGENTE_LISTO.load(Ordering::Acquire) {
+            return 0;
+        }
         ORDENES.con(|q| {
             let n = buf.len().min(q.len());
             for (d, s) in buf.iter_mut().zip(q.drain(..n)) {
@@ -499,6 +510,17 @@ fn principal() -> u64 {
             return 0;
         }
     };
+    // S7 ("arranque bajo demanda"): la caja escucha los programas que pida DashOS y no arranca Linux hasta el primero
+    // (sin él, no gasta la RAM del invitado). `DASHOS_CAJA_LINUX_YA` al compilar la arranca enseguida (pruebas).
+    let escucha = escuchar_programas(sesiones);
+    println!("  [caja-linux] x86: los programas que pida DashOS, al agente del invitado: {}", if escucha { "sí" } else { "no" });
+    if escucha && option_env!("DASHOS_CAJA_LINUX_YA").is_none() {
+        println!("  [caja-linux] x86: espera al primer programa de Linux para arrancar");
+        while ORDENES.con(|q| q.is_empty()) {
+            dashos::dormir_us(100_000);
+        }
+        println!("  [caja-linux] x86: se pide un programa: arranca Linux");
+    }
     let permiso = match pedir_permiso(sesiones) {
         Ok(p) => p,
         Err(e) => {
@@ -544,8 +566,6 @@ fn principal() -> u64 {
     }
     // L5: la segunda consola, la del agente (los programas que pide el dock).
     d.mq.poner(VIRTIO + 0x3000, Box::new(TransporteMmio::nuevo(Consola::nueva(Box::new(Agente)))), PINES[3]);
-    let escucha = escuchar_programas(sesiones);
-    println!("  [caja-linux] x86: los programas que pida DashOS, al agente del invitado: {}", if escucha { "sí" } else { "no" });
     println!(
         "  [caja-linux] x86: bzImage de {} KB, {} MB de RAM, {} vCPU, virtio-console, virtio-blk de {} MB{}{}; arranca",
         bz.len() / 1024,

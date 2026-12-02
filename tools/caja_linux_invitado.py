@@ -653,8 +653,11 @@ else:
 ARCH_GUIONES["./usr/local/bin/dashos-agente"] = (
     "#!/bin/sh\n# El agente de la caja Linux de DashOS: abre los programas que pide DashOS por /dev/hvc1.\n"
     "export WAYLAND_DISPLAY=/run/wayland-0 LANG=C.UTF-8 GTK_A11Y=none NO_AT_BRIDGE=1 MOZ_ENABLE_WAYLAND=1\n"
-    "# Sin eco: lo que llega por hvc1 no vuelve a DashOS.\nstty -F /dev/hvc1 -echo 2>/dev/null\n"
-    "while read -r orden id; do\n"
+    "# Hasta que el puente de Wayland tenga su socket, nada (los programas no tendrían dónde abrir su ventana).\n"
+    "i=0; while [ ! -S /run/wayland-0 ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done\n"
+    "# hvc1 abierto todo el rato (sin eco), y \"listo\" a la caja: hasta entonces guarda las órdenes.\n"
+    "exec 3<>/dev/hvc1\nstty -echo <&3 2>/dev/null\necho listo >&3\n"
+    "while read -r orden id <&3; do\n"
     "  case \"$orden:$id\" in abrir:*[!A-Za-z0-9._-]*|abrir:) echo \"agente: no vale: $id\" > /dev/hvc0; continue;; abrir:*) ;; *) continue;; esac\n"
     "  if [ -x \"/usr/local/bin/dashos-abrir-$id\" ]; then\n"
     "    echo \"agente: abre $id\" > /dev/hvc0; setsid \"/usr/local/bin/dashos-abrir-$id\" > /dev/null 2>&1 &\n"
@@ -663,7 +666,7 @@ ARCH_GUIONES["./usr/local/bin/dashos-agente"] = (
     "  if [ -z \"$d\" ]; then echo \"agente: no hay $id\" > /dev/hvc0; continue; fi\n"
     "  e=$(sed -n 's/^Exec=//p' \"$d\" | head -1 | sed 's/ *%[a-zA-Z]//g')\n"
     "  echo \"agente: abre $id ($e)\" > /dev/hvc0; setsid sh -c \"exec $e\" > /dev/null 2>&1 &\n"
-    "done < /dev/hvc1\n")
+    "done\n")
 ARCH_GUIONES["./usr/local/bin/dashos-abrir-firefox"] = (
     "#!/bin/sh\n# Firefox desde el dock de DashOS: lo de prueba-firefox, sin el aviso por hvc0.\nexec prueba-firefox \"$@\"\n")
 ARCH_FICHEROS["./etc/systemd/system/dashos-agente.service"] = (
