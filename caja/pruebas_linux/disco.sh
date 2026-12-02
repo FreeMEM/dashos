@@ -51,7 +51,9 @@ N1: la pantalla, pintada"
 HUELLA_BARRAS=977e431fa9acf425
 # El Kickstart 3.1 con el ADF de datos: la pantalla quieta de "inserta un disco" (la de M2, igual en FS-UAE con el ADF).
 HUELLA_K31_INSERTA=9068373f35aaa127
-# AROS con el ADF de datos: la pantalla de FS-UAE con ese ADF (ver la bitácora de N1).
+# AROS con el ADF de datos: la pantalla de FS-UAE con ese ADF. Tiene animación (unas ocho imágenes que se repiten), así
+# que, como en M2, se miran 200 cuadros (del 1200 al 2195, de 5 en 5) y por lo menos 15 tienen que ser esta (salen 26
+# con el JIT y 32 con el intérprete; una pantalla mal pintada, o la de un disco que no se lee, no da ninguno).
 HUELLA_AROS_DATOS=92bf518356f13aa5
 
 echo "$* --maquina --df0"
@@ -119,12 +121,12 @@ if [ -n "$aros" ]; then
     for m in $MOTORES; do
         motor=$(opcion $m)
         n="ROM de AROS, ADF de datos${motor:+ ($motor)}"
-        s=$(CAJA_AMIGA_TRAZA=df0 $CAJA --maquina --df0 "$t/datos.adf" $motor --segundos 25 --huellas 1300,1350,1400 2>&1); r=$?
+        s=$(CAJA_AMIGA_TRAZA=df0 $CAJA --maquina --df0 "$t/datos.adf" $motor --segundos 46 --huellas "$(seq -s, 1200 5 2195)" 2>&1); r=$?
         dma=$(printf '%s\n' "$s" | grep -c 'DMA del disco acabado (')
         iguales=$(printf '%s\n' "$s" | grep -c "visto, huella $HUELLA_AROS_DATOS\$")
-        if [ $r = 0 ] && [ "$dma" -ge 1 ] && [ "$iguales" = 3 ]; then
-            bien "$n: lo lee por DMA ($dma DMA del disco) y su pantalla es la de FS-UAE"
-        else mal "$n: no lo lee o la pantalla no es la de FS-UAE ($dma DMA, $iguales de 3 cuadros; código $r)" "$s"; fi
+        if [ $r = 0 ] && [ "$dma" -ge 1 ] && [ "$iguales" -ge 15 ]; then
+            bien "$n: lo lee por DMA ($dma DMA del disco) y su pantalla es la de FS-UAE ($iguales de 200 cuadros)"
+        else mal "$n: no lo lee o la pantalla no es la de FS-UAE ($dma DMA, $iguales de 200 cuadros; código $r)" "$s"; fi
     done
 else
     echo "  SALTA ROM de AROS: no está en la caché (la baja tools/rom_aros.sh; aquí no se baja nada)"
