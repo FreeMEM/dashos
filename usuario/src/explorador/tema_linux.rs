@@ -70,9 +70,14 @@ impl App {
         None
     }
 
-    /// Lee la elección y, si es un tema, su cadena (él, los que hereda y `hicolor`).
+    /// Lee la elección: el estilo de los iconos de DashOS y, si hay un tema, su cadena (él, los que hereda y
+    /// `hicolor`).
     pub fn cargar_tema_iconos(&mut self) {
-        let eleccion = self.leer_eleccion().and_then(|b| fd::eleccion_de(&b));
+        let texto = self.leer_eleccion();
+        let estilo = texto.as_deref().map_or(Default::default(), fd::estilo_de);
+        self.iconos.poner_estilo(estilo);
+        println!("  [explorador] estilo de iconos: {}", estilo.nombre());
+        let eleccion = texto.and_then(|b| fd::eleccion_de(&b));
         let cadena = {
             let mut fs = self.fs();
             match &eleccion {
