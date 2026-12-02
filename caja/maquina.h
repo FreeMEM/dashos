@@ -7,7 +7,7 @@
 
     caja-amiga [-v] --maquina [<rom> [--ext <rom>]] [--chip 512|1024] [--slow 0|512] [--segundos N] [--interprete]
                [--captura N fichero.png]... [--capturas N1,N2,... prefijo] [--volcado fichero] [--serie fichero]
-               [--huellas N1,N2,...] [--pares L:C...] [--espera-disco] [--ventana]
+               [--huellas N1,N2,...] [--pares L:C...] [--espera-disco] [--ventana] [--df0 fichero.adf]
 
     M2: --captura guarda la imagen de Denise (752 x 286) del cuadro N (1 es el primero acabado) como PNG, y escribe su
     huella (FNV-1a de 64 bits de los bytes R, G, B); --capturas, varias, en <prefijo>N.png. --volcado escribe la chip
@@ -29,6 +29,10 @@
     va por delante de la hora real. Al acabar, se queda con el último cuadro hasta que se cierre, y dice sus huellas (con
     --pares, si son las de FS-UAE). En DashOS va sola si `inicio` le da el canal "ventanas"; en Linux, al compositor de
     la sesión ($WAYLAND_DISPLAY).
+
+    N1 (fase 3): --df0 mete en DF0 un disco de un ADF (880 KB, un disco DD), protegido contra escritura: la unidad lo
+    da en MFM al controlador de disco de Paula, que lo lee por DMA (caja/chips: disquetera.rs, mfm.rs y disco.rs). Con
+    CAJA_AMIGA_TRAZA=df0, cada DMA del disco acabado.
 
     Con CAJA_AMIGA_TRAZA=maquina, la traza por la salida de errores (maquina.c); con "blit", cada blit del 68k con sus
     registros; con "custom", cada escritura del 68k en los registros de los chips (menos el Blitter, INTENA e INTREQ).

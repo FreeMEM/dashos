@@ -9,6 +9,7 @@
         static void motor_nivel(unsigned ipl);      el nivel que piden los chips cambió
         static void motor_plazo(void);              el plazo de los chips cambió (en `plazo`)
         static void tras_chips(uint64_t h, int escritura, uint32_t valor, unsigned largo);  tras un acceso a los chips
+        static void motor_dma(uint32_t desde, uint32_t largo);  N1: el DMA del disco escribió ahí en la chip RAM
 
     El mapa (A500 sin ampliaciones; del Hardware Reference Manual y, para lo que no está, de Memory.cpp de vAmiga,
     MPL-2.0, `updateCpuMemSrcTable` con la placa de un A500; solo se toma el mapa, sin código):
@@ -41,6 +42,12 @@
     El puerto serie (caja/chips, uart.rs): AROS escribe su registro por ahí. Con CAJA_AMIGA_TRAZA=serie sale por la
     traza, línea a línea; con --serie fichero, en un fichero al acabar.
 
+    N1 (fase 3): --df0 fichero.adf mete un disco en DF0 (un ADF de un disco DD, 901 120 bytes; solo lectura: el disco
+    va protegido contra escritura). El fichero se lee en la zona sin nada de `mem` ($200000-$9FFFFF, que el 68k no ve
+    como memoria), se copia a los chips (caja/chips: disquetera.rs, mfm.rs y disco.rs) y se borra. Lo que escribe el
+    DMA del disco en la chip RAM se le dice al motor (motor_dma), por si es código. Con CAJA_AMIGA_TRAZA=df0 (o
+    maquina), cada DMA del disco acabado.
+
     Fichero propio de DashOS (MPL-2.0).
 */
 
@@ -70,6 +77,8 @@ struct estado_maquina {
     uint32_t capturas, capturas_fallidas;
     uint64_t huella;
     uint32_t captura_larga;
+    uint32_t df0_disco;
+    uint64_t df0_bloques, df0_palabras, df0_vueltas;
 };
 void caja_maquina_encender(uint8_t *ram, size_t largo, uint64_t hora);
 void caja_maquina_reiniciar(uint64_t hora);
@@ -80,6 +89,8 @@ void caja_maquina_estado(struct estado_maquina *e);
 int caja_maquina_captura(uint64_t cuadro, const char *ruta);
 int caja_maquina_guardar(const char *ruta, const void *datos, size_t largo);
 size_t caja_maquina_serie(uint8_t *buf, size_t largo);
+int caja_maquina_df0(const uint8_t *adf, size_t largo);
+int caja_maquina_dma(uint32_t *desde, uint32_t *largo);
 /* M5: la ventana del compositor (pegamento/src/maquina_ventana.rs). */
 struct estado_ventana {
     uint64_t presentados, saltados, dormido_us, huella_pares, huella_impares;
@@ -142,6 +153,7 @@ static void motor_ovl(int ovl);
 static void motor_nivel(unsigned ipl);
 static void motor_plazo(void);
 static void tras_chips(uint64_t h, int escritura, uint32_t valor, unsigned largo);
+static void motor_dma(uint32_t desde, uint32_t largo);
 
 /* --- La traza --- */
 
@@ -310,6 +322,9 @@ static void rearmar(uint64_t h)
 {
     struct caja_plazo p = caja_maquina_plazo(h);
     plazo = p.siguiente;
+    /* N1: lo que haya escrito el DMA del disco, al motor (puede ser código que se acaba de cargar). */
+    uint32_t dma_desde, dma_largo;
+    if (caja_maquina_dma(&dma_desde, &dma_largo)) motor_dma(dma_desde, dma_largo);
     if (p.ipl != ipl) {
         ipl = p.ipl;
         motor_nivel(ipl);
@@ -366,6 +381,9 @@ static void mirar(int escritura, uint32_t valor, unsigned largo)
         if (e.led != visto.led) tz("LED %s", e.led ? "encendido" : "apagado");
     }
     if (e.df0_motor != visto.df0_motor) tz_suelta(traza_df0, "DF0: motor %s", e.df0_motor ? "en marcha" : "parado");
+    if (e.df0_bloques != visto.df0_bloques && e.df0_bloques)
+        tz_suelta(traza_df0, "DF0: DMA del disco acabado (%lu en total, %lu palabras), cilindro %u",
+                  (unsigned long)e.df0_bloques, (unsigned long)e.df0_palabras, e.df0_cilindro);
     if (e.df0_pasos != visto.df0_pasos) {
         tz_suelta(traza_df0, "DF0: paso, cilindro %u", e.df0_cilindro);
         if (hora() >= (uint64_t)ESPERA_DESDE * RELOJ) df0_tarde += e.df0_pasos - visto.df0_pasos;
@@ -524,8 +542,9 @@ static int uso(void)
     dice("uso: caja-amiga [-v] --maquina [<rom> [--ext <rom>]] [--chip 512|1024] [--slow 0|512] [--segundos N]\n");
     dice("                [--interprete] [--captura N fichero.png]... [--capturas N1,N2,... prefijo]\n");
     dice("                [--volcado fichero] [--serie fichero] [--huellas N1,N2,...] [--pares L:C...] [--espera-disco]\n");
-    dice("                [--ventana]\n");
+    dice("                [--ventana] [--df0 fichero.adf]\n");
     dice("  arranca la ROM (un Kickstart de 256 o 512 KB) en un A500 sin ampliaciones; DF0 sin disco\n");
+    dice("  --df0: un disco en DF0 (un ADF de 880 KB), protegido contra escritura\n");
     dice("  --ext: la ROM de extensión (512 KB, en $E00000), como la de AROS; o una ROM de 1 MB con las dos\n");
     dice("  sin ROM: la de AROS, de la caché de tools/rom_aros.sh ($DASHOS_ROM_AROS o ~/.cache/dashos-rom-aros)\n");
     dice("  --interprete: el intérprete de RelevoJIT (solo en x86)\n");
@@ -696,7 +715,7 @@ static int rom_aros(void)
 }
 
 /* Lo pedido en la línea de órdenes. */
-static const char *rom, *ext, *volcado, *serie;
+static const char *rom, *ext, *volcado, *serie, *df0;
 static int de_la_cache, interprete, espera_disco, ventana;
 static uint32_t segundos = 10;
 static long rom_largo;
@@ -733,6 +752,8 @@ static int argumentos(int argc, char **argv)
             ext = argv[++i];
         } else if (igual(argv[i], "--serie") && i + 1 < argc) {
             serie = argv[++i];
+        } else if (igual(argv[i], "--df0") && i + 1 < argc) {
+            df0 = argv[++i];
         } else if (igual(argv[i], "--interprete")) {
             interprete = 1;
         } else if (!rom && argv[i][0] != '-') {
@@ -827,6 +848,24 @@ static int cargar_rom(void)
 /* Enciende los chips y pide las capturas: la hora a la que acaba la corrida. Las capturas: la hora llega por lo menos
    al cuadro más alto pedido, y unos pocos más (un cuadro PAL largo son 313 líneas de 227,5 ciclos de color: algo más
    de RELOJ / 50). */
+/* N1: el ADF de --df0, a DF0. Se lee en la zona sin nada de `mem` (el 68k no la ve como memoria) y se borra. */
+#define ADF_LARGO 901120u
+#define ADF_SITIO 0x00200000u
+
+static int meter_df0(void)
+{
+    if (!df0) return 0;
+    long l = plat_fichero_leer(df0, mem + ADF_SITIO, ADF_LARGO + 1);
+    int r = l == (long)ADF_LARGO ? caja_maquina_df0(mem + ADF_SITIO, ADF_LARGO) : -1;
+    memset(mem + ADF_SITIO, 0, ADF_LARGO + 1);
+    if (r) {
+        dice("caja-amiga: %s: %s\n", df0, l < 0 ? "no se puede leer" : "un ADF tiene que medir 901120 bytes (880 KB)");
+        return 2;
+    }
+    di("DF0: %s (protegido contra escritura)\n", df0);
+    return 0;
+}
+
 static uint64_t encender(void)
 {
     caja_maquina_encender(mem, chip_largo, 0);
@@ -918,6 +957,9 @@ static int resumen(int codigo_salida, uint64_t us)
          "cilindro %u con %lu pasos\n",
          visto.color00, visto.colores[0], visto.colores[1], visto.colores[2], visto.bplcon0, dmacon, visto.ovl,
          visto.led ? "encendido" : "apagado", visto.df0_cilindro, (unsigned long)visto.df0_pasos);
+    if (visto.df0_disco)
+        dice("maquina: DF0 con disco: %lu DMA del disco acabados, %lu palabras leídas, %lu vueltas\n",
+             (unsigned long)visto.df0_bloques, (unsigned long)visto.df0_palabras, (unsigned long)visto.df0_vueltas);
     if (capturas_n) {
         dice("maquina: %lu cuadros de imagen; %u capturas guardadas de %d\n", (unsigned long)visto.cuadros,
              visto.capturas, capturas_n);

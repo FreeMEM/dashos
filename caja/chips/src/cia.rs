@@ -326,6 +326,17 @@ impl Cia {
         }
     }
 
+    /// N1: un flanco de bajada en el pin `FLAG` (en el CIA-B del Amiga, el pulso del índice del disco): sube `FLG` en
+    /// el ICR (la hoja de datos del 8520).
+    pub fn flag(&mut self) {
+        self.icr |= icr::FLG;
+    }
+
+    /// N1: la máscara del ICR (los bits que suben /IRQ).
+    pub fn mascara(&self) -> u8 {
+        self.mascara
+    }
+
     /// La línea /IRQ: algún bit de ICR con su máscara puesta.
     pub fn irq(&self) -> bool {
         self.icr & self.mascara != 0

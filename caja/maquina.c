@@ -61,6 +61,9 @@ static void motor_ovl(int ovl)
 static void motor_nivel(unsigned n) { relevo_set_ipl(cpu, n); }
 static void motor_plazo(void) {}
 
+/* N1: lo que escribe el DMA del disco en la chip RAM no lo ve el JIT (no pasa por el 68k): que olvide lo traducido. */
+static void motor_dma(uint32_t desde, uint32_t largo) { relevo_invalidate(cpu, desde, largo); }
+
 /* Tras leer o escribir en los chips: los chips nuevos pueden pedir otro nivel o adelantar el plazo. */
 static void tras_chips(uint64_t h, int escritura, uint32_t valor, unsigned largo)
 {
@@ -156,6 +159,8 @@ int maquina_main(int argc, char **argv)
        segundos, interprete ? "el intérprete de RelevoJIT" : "el JIT de RelevoJIT");
 
     uint64_t limite = encender();
+    e = meter_df0();
+    if (e) return e;
     mapa_inicial();
     /* Encendido: SSP y PC de las dos primeras palabras largas de la ROM (vistas en 0 por OVL), supervisor y SR $2700. */
     relevo_reset(cpu);
