@@ -195,3 +195,13 @@ muy ocupada. Mirarlo con varias vCPU (L3).
 - Probado (KVM anidado): "smp: Brought up 1 node, 4 CPUs"; Firefox abre y navega. Al teclear justo tras Ctrl+L se
   pierde la primera letra (con una vCPU se perdían varias): parece del guion (teclea antes de que la barra tenga el
   foco), sin comprobar.
+
+### 2026-12-02: `make x86-uso-linux` y los iconos de Linux en el dock (L6, L7)
+
+- `make -C kernel x86-uso-linux`: lo construye todo (la imagen con 512 MB para el invitado, el disco con la partición
+  de la caja) y arranca el escritorio de PC con Firefox y foot fijados en el dock (`DOCK_X86_LINUX`).
+- Los iconos: `preparar-arch` saca el PNG de cada programa instalado (su .desktop, su `Icon=`, el de 48 del tema
+  hicolor) a `iconos/`; `disco_archivos.py` los pone en `SYS:Iconos/Linux` (`DASHOS_ICONOS_LINUX`) y el dock pinta el
+  de `linux:<id>`. Solo los de los programas que trae la imagen: los que se instalen después en el invitado salen con
+  la letra (falta que el agente los mande).
+- foot (la terminal de Linux) se abre desde el dock, como Firefox.

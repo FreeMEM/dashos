@@ -1240,6 +1240,12 @@ with tempfile.TemporaryDirectory() as t:
     # U5: un nombre con '|', que el selector no debe enseñar (separa las filas de su lista y correría las de después).
     with open(os.path.join(raiz, "C", "raro|nombre.txt"), "w") as f:
         f.write("no se enseña\n")
+    # L7 (docs/CAJA_LINUX_X86_LOOP.md): con DASHOS_ICONOS_LINUX=carpeta, los iconos de los programas de la caja Linux
+    # (<id>.png, de `caja_linux_invitado.py preparar-arch`) en SYS:Iconos/Linux, para el dock.
+    iconos_linux = os.environ.get("DASHOS_ICONOS_LINUX")
+    if iconos_linux and os.path.isdir(iconos_linux):
+        import shutil
+        shutil.copytree(iconos_linux, os.path.join(raiz, "Iconos", "Linux"), dirs_exist_ok=True)
     # La caja Amiga, paso 2: con DASHOS_AMIGAOS=carpeta (la del AmigaOS del usuario, de su equipo: nunca va a git), una
     # copia en Amiga/AmigaOS y su ajuste en C/Prefs/amigaos, y el disco crece lo que haga falta.
     tamano = 7 << 20

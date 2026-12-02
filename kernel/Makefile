@@ -1069,9 +1069,10 @@ x86-uso: x86-uso-imagen $(DISCO_X86)
 # para el invitado, Firefox fijado en el dock de fábrica y la RAM de QEMU en 2800 MB (con más, el kernel de x86 cae al
 # arrancar; ver la bitácora). El disco: el de serie con la partición de la caja detrás (`target/disco-x86-linux.img`).
 # DOCK_X86_LINUX: los fijados de fábrica.
-DOCK_X86_LINUX ?= linux:firefox
+DOCK_X86_LINUX ?= linux:firefox, linux:foot
 x86-uso-linux: export DASHOS_CAJA_LINUX_MB = 512
 x86-uso-linux: export DASHOS_PREFS = dock=$(DOCK_X86_LINUX)
+x86-uso-linux: export DASHOS_ICONOS_LINUX = $(dir $(LINUX_X86))iconos
 x86-uso-linux: FORCE
 	@test -f "$(LINUX_X86)" || { echo "Falta el kernel de la caja (LINUX_X86=$(LINUX_X86)): DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 tools/caja_linux_invitado.py preparar-arch"; exit 1; }
 	$(MAKE) x86-uso-imagen $(DISCO_X86)

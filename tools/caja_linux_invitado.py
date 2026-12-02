@@ -1257,6 +1257,42 @@ def arch_puente():
     return RAIZ / f"puente/target/{RUST_MUSL}/release/puente"
 
 
+def arch_iconos(paquetes):
+    """L7 (docs/CAJA_LINUX_X86_LOOP.md): el icono de cada programa instalado (su .desktop y su Icon=, el PNG de 48 o el
+    más parecido del tema hicolor de los paquetes), en CACHE/iconos/<id>.png, para el disco de DashOS
+    (`SYS:Iconos/Linux`, DASHOS_ICONOS_LINUX en disco_archivos.py): el dock los pinta junto a sus programas fijados."""
+    destino = CACHE / "iconos"
+    destino.mkdir(parents=True, exist_ok=True)
+    escritorios, pngs = {}, {}
+    for pk in paquetes:
+        with tarfile.open(pk) as t:
+            for m in t:
+                n = m.name.lstrip("./")
+                if not m.isreg():
+                    continue
+                if n.startswith("usr/share/applications/") and n.endswith(".desktop") and n.count("/") == 3:
+                    texto = t.extractfile(m).read().decode(errors="replace")
+                    icono = next((l[5:].strip() for l in texto.splitlines() if l.startswith("Icon=")), "")
+                    if icono:
+                        escritorios[n.rsplit("/", 1)[1][:-8]] = icono
+                elif n.startswith("usr/share/icons/hicolor/") and n.endswith(".png") and "/apps/" in n:
+                    tam = n.split("/")[4].split("x")[0]
+                    if tam.isdigit():
+                        pngs.setdefault(n.rsplit("/", 1)[1][:-4], []).append((int(tam), pk, m.name))
+    hechos = 0
+    for ident, icono in sorted(escritorios.items()):
+        opciones = pngs.get(icono)
+        if not opciones:
+            continue
+        # El de 48, o el más pequeño de los de más de 48, o el más grande.
+        mayores = sorted(o for o in opciones if o[0] >= 48)
+        tam, pk, nombre = mayores[0] if mayores else max(opciones)
+        with tarfile.open(pk) as t:
+            (destino / f"{ident}.png").write_bytes(t.extractfile(nombre).read())
+        hechos += 1
+    print(f"iconos de los programas de Linux: {hechos} en {destino}")
+
+
 def preparar_arch(_args):
     """Image-arch (el kernel) y el disco de Arch Linux ARM, en ~/.cache/dashos-caja-linux, con el puente de Wayland,
     el cliente de prueba y los paquetes de `ARCH_PAQUETES` ya dentro."""
@@ -1271,6 +1307,7 @@ def preparar_arch(_args):
     ventana = arch_ventana(sysroot)
     cuadros = arch_cuadros(sysroot)
     puente = arch_puente()
+    arch_iconos(paquetes)
     propios = [("./usr/local/bin/puente", puente), ("./usr/local/bin/ventana_wayland", ventana),
                ("./usr/local/bin/cuadros_gl", cuadros)]
     fuentes = [tar, Path(__file__), puente, ventana, cuadros, *paquetes]
