@@ -76,8 +76,38 @@ long plat_consola(const char *s, size_t n)
     return sc(SC_ESCRIBIR, (long)s, (long)n, 0, 0, 0);
 }
 
+/* M4b: con marca (plat_marca, la máquina entera), cada línea la lleva delante (la máquina escribe una línea en uno o
+   varios trozos). */
+static const char *marca_error;
+static size_t marca_largo;
+static int a_media_linea;
+
+void plat_marca(const char *m)
+{
+    marca_error = m;
+    marca_largo = 0;
+    while (m && m[marca_largo]) marca_largo++;
+}
+
 long plat_error(const char *s, size_t n)
 {
+    int empieza = !a_media_linea;
+    if (n) a_media_linea = s[n - 1] != '\n';
+    if (marca_error && empieza) {
+        char b[320];
+        if (marca_largo + n <= sizeof b) {
+            for (size_t i = 0; i < marca_largo; i++) b[i] = marca_error[i];
+            for (size_t i = 0; i < n; i++) b[marca_largo + i] = s[i];
+            size_t hecho = 0, todo = marca_largo + n;   /* el kernel toma 256 bytes como mucho cada vez */
+            while (hecho < todo) {
+                long r = sc(SC_ESCRIBIR, (long)(b + hecho), (long)(todo - hecho), 0, 0, 0);
+                if (r <= 0) return r < 0 ? r : -1;
+                hecho += (size_t)r;
+            }
+            return (long)n;
+        }
+        sc(SC_ESCRIBIR, (long)marca_error, (long)marca_largo, 0, 0, 0);
+    }
     return sc(SC_ESCRIBIR, (long)s, (long)n, 0, 0, 0);
 }
 
@@ -247,4 +277,137 @@ int plat_pagina0_cerrada(long llave)
 {
     return sc(SC_PAGINA_CERO, LLAVE_PAGINA0, llave, 0, 0, 0) < 0 && sc(SC_MEMORIA_PROYECTAR, llave, 0x1000, P_LEER, 0, 0) < 0
         && sc(SC_MEMORIA_PROYECTAR, llave, 0, P_LEER, 0, 0) < 0;
+}
+
+/* --- M4b (docs/CHIPS_LOOP.md): la máquina entera en la caja de DashOS --- */
+
+#define SC_LLAVES_NOMBRES 56
+#define LLAVES_NOMBRE 16
+#define LLAVES_MAX 8
+
+long plat_llave(const char *nombre)
+{
+    static uint8_t t[LLAVES_NOMBRE * LLAVES_MAX];
+    long n = sc(SC_LLAVES_NOMBRES, (long)t, (long)sizeof t, 0, 0, 0);
+    for (long k = 0; k < n && k < LLAVES_MAX; k++) {
+        const uint8_t *a = t + k * LLAVES_NOMBRE;
+        int i = 0;
+        while (i < LLAVES_NOMBRE && nombre[i] && a[i] == (uint8_t)nombre[i]) i++;
+        if (!nombre[i] && (i == LLAVES_NOMBRE || !a[i])) return k + 1;
+    }
+    return 0;
+}
+
+/* El entorno: en DashOS no hay; lo pone la caja antes de la máquina (caja.c). */
+#define ENTORNO_MAX 4
+static const char *entorno_nombre[ENTORNO_MAX], *entorno_valor[ENTORNO_MAX];
+
+static int mismo(const char *a, const char *b)
+{
+    while (*a && *a == *b) a++, b++;
+    return *a == *b;
+}
+
+void plat_entorno_poner(const char *nombre, const char *valor)
+{
+    for (int i = 0; i < ENTORNO_MAX; i++)
+        if (!entorno_nombre[i] || mismo(entorno_nombre[i], nombre)) {
+            entorno_nombre[i] = nombre;
+            entorno_valor[i] = valor;
+            return;
+        }
+}
+
+const char *plat_entorno(const char *nombre)
+{
+    for (int i = 0; i < ENTORNO_MAX && entorno_nombre[i]; i++)
+        if (mismo(entorno_nombre[i], nombre)) return entorno_valor[i];
+    return 0;
+}
+
+/* "llave:<nombre>" y "llave:<nombre>:LEEME": los datos de una llave de nacimiento, un objeto de memoria de solo
+   lectura de `inicio` (kernel/src/inicio.rs, "rom-amiga"): u64 el largo de los datos y u64 el del texto, en
+   little-endian, y detrás los datos y el texto. Se proyecta un momento por encima de 4 GB, se copia y se quita. Lo
+   leído (hasta `max`), o un error negativo. Con `buf` NULL no copia nada: dice el largo (hasta `max`). */
+#define DATOS_VA 0x0000000700000000UL   /* 28 GB: libre en la caja (caja.c, motor_emu68.c, maquina_emu68.c) */
+
+static uint64_t le64(const volatile uint8_t *p)
+{
+    uint64_t v = 0;
+    for (int i = 7; i >= 0; i--) v = v << 8 | p[i];
+    return v;
+}
+
+long plat_fichero_leer(const char *ruta, void *buf, size_t max)
+{
+    static const char pre[] = "llave:";
+    char nombre[LLAVES_NOMBRE + 1];
+    int i = 0, k = 0, leeme = 0;
+    for (; pre[i]; i++)
+        if (ruta[i] != pre[i]) return -1;
+    while (ruta[i] && ruta[i] != ':' && k < LLAVES_NOMBRE) nombre[k++] = ruta[i++];
+    nombre[k] = 0;
+    if (ruta[i] == ':') leeme = mismo(ruta + i + 1, "LEEME");
+    if (ruta[i] && !leeme) return -1;
+    long llave = plat_llave(nombre);
+    if (llave <= 0) return -1;
+    if (sc(SC_MEMORIA_PROYECTAR, llave, (long)DATOS_VA, P_LEER, 0, 0) != 0) return -1;
+    const volatile uint8_t *d = (const volatile uint8_t *)DATOS_VA;
+    uint64_t largo = le64(d), texto = le64(d + 8);
+    const volatile uint8_t *desde = d + 16 + (leeme ? largo : 0);
+    uint64_t n = leeme ? texto : largo;
+    if (n > max) n = max;
+    if (buf)   /* sin búfer, solo el largo */
+        for (uint64_t j = 0; j < n; j++) ((uint8_t *)buf)[j] = desde[j];
+    sc(SC_MEMORIA_QUITAR, (long)DATOS_VA, 0, 0, 0, 0);
+    return (long)n;
+}
+
+int plat_existe(const char *ruta)
+{
+    return plat_fichero_leer(ruta, 0, 0) >= 0;
+}
+
+/* La memoria compartida de la máquina (plataforma.h): DashOS proyecta un objeto de memoria entero, sin desplazamiento.
+   Por eso cada página de 64 KB de la compartida es un objeto propio (se crea la primera vez que se proyecta), y una
+   proyección de varias páginas son varias. Solo una compartida (la de la máquina), de 16 MB como mucho. */
+#define COMP_PAGINA (64u << 10)
+#define COMP_MAX    256
+static long comp_obj[COMP_MAX];
+static size_t comp_paginas;
+
+/* No hay que reservar: en DashOS nada aparece donde no se proyecta. Solo se mira que no haya nada. */
+long plat_reservar(uintptr_t va, size_t largo)
+{
+    for (size_t d = 0; d < largo; d += COMP_PAGINA)
+        if (plat_hay_memoria(va + d)) return -1;
+    return 0;
+}
+
+long plat_compartida(size_t largo)
+{
+    if (comp_paginas || !largo || largo % COMP_PAGINA || largo / COMP_PAGINA > COMP_MAX) return -1;
+    comp_paginas = largo / COMP_PAGINA;
+    return 1;
+}
+
+long plat_compartida_poner(long llave, size_t desde, uintptr_t va, size_t largo, int permisos)
+{
+    if ((permisos && llave != 1) || desde % COMP_PAGINA || va % COMP_PAGINA || largo % COMP_PAGINA) return -1;
+    long r = 0;
+    for (size_t p = 0; p < largo / COMP_PAGINA; p++) {
+        uintptr_t d = va + p * COMP_PAGINA;
+        sc(SC_MEMORIA_QUITAR, (long)d, 0, 0, 0, 0);   /* lo que hubiera (si no había nada, E_ARGUMENTO) */
+        if (!permisos) continue;
+        size_t i = desde / COMP_PAGINA + p;
+        if (i >= comp_paginas) return -1;
+        if (!comp_obj[i]) {
+            long m = sc(SC_MEMORIA_CREAR, COMP_PAGINA, 0, 0, 0, 0);
+            if (m <= 0) return m ? m : -1;
+            comp_obj[i] = m;
+        }
+        long e = sc(SC_MEMORIA_PROYECTAR, comp_obj[i], (long)d, permisos, 0, 0);
+        if (e) r = e;
+    }
+    return r;
 }

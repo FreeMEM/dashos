@@ -26,6 +26,9 @@ caja-linux/vmm/target/
 caja-linux/vhost-prueba/target/
 caja/build-pc/
 caja/build-x86/
+caja/build-x86-uso/
+caja/build-uso/
+caja/build-uso-le/
 caja/build-le/
 caja/build-linux/
 caja/build-linux-x86/
@@ -35,3 +38,8 @@ caja-linux/aspecto/target/
 caja/build-demo/
 third_party/pkg2/
 third_party/docs/
+
+# POSIX nativo (docs/POSIX_LOOP.md): lo que saca posix/Makefile y la compilación de prueba de la capa.
+posix/target/
+posix/linux/target/
+posix/linux/Cargo.lock

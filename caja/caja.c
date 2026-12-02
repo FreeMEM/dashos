@@ -83,11 +83,12 @@ void caja_pon_c(void *data, char c)
     if (c == '\n' || largo == (int)sizeof(linea)) vaciar();
 }
 
-/* Lo que dice la caja: "  [caja-amiga] ..." */
+/* Lo que dice la caja: "  [caja-amiga] ..." (M4b: la máquina entera, "  [caja-maquina] ...") */
+static const char *di_marca = "  [caja-amiga] ";
 void di(const char *formato, ...)
 {
     va_list v;
-    for (const char *m = "  [caja-amiga] "; *m; m++) caja_pon_c(NULL, *m);
+    for (const char *m = di_marca; *m; m++) caja_pon_c(NULL, *m);
     va_start(v, formato);
     vkprintf_pc(caja_pon_c, NULL, formato, v);
     va_end(v);
@@ -129,16 +130,15 @@ static long proyecta(uintptr_t va, size_t len, int permisos)
 #define MAX_CRECIDOS 256
 static struct { uint64_t va, largo; long llave; } crecidos[MAX_CRECIDOS];
 static unsigned n_crecidos;
-/* K2: los chips del Amiga, encendidos para el programa en marcha (chips, más abajo): la RAM no crece hasta ellos. */
+/* K2: los chips del Amiga, encendidos para el programa en marcha (chips, más abajo). M6: sus páginas no son RAM nunca
+   (CAJA_HUECOS, en caja.h): la memoria crece por encima de ellas, saltándolas. */
 static int chips_encendidos;
-#define CHIPS_DESDE 0x00BF0000UL   /* la primera de sus páginas, la de los CIA (motor.h, motor_chips) */
 
 uint32_t caja_ampliar_ram(uint32_t minimo, uint32_t tope)
 {
     uint64_t fin = m68k_ram_fin;
     uint64_t techo = (uint64_t)M68K_RAM + tope;
     if (techo > M68K_RAM_MAX) techo = M68K_RAM_MAX;
-    if (chips_encendidos && techo > CHIPS_DESDE) techo = CHIPS_DESDE;
     /* Lo que no cabe ni con todo lo que queda, ni se intenta: un AllocMem absurdo no hace crecer la caja hasta el tope. */
     if (fin >= techo || (uint64_t)minimo > techo - fin) return (uint32_t)fin;
     uint64_t quiero = ((uint64_t)minimo + (64UL << 10) + TROZO_RAM - 1) & ~(uint64_t)(TROZO_RAM - 1);
@@ -147,8 +147,21 @@ uint32_t caja_ampliar_ram(uint32_t minimo, uint32_t tope)
     if (fin + quiero > techo) quiero = techo - fin;
     while (quiero > 0) {
         uint64_t n = quiero < TROZO_RAM_MAX ? quiero : TROZO_RAM_MAX;
-        long m = proyecta((uintptr_t)fin, (size_t)n, P_ESCRIBIR);
-        if (m <= 0) break;
+        /* M6: un hueco de los chips (CAJA_HUECOS) no se proyecta: se apunta sin llave y se sigue detrás. */
+        long m = 0;
+        int en_hueco = 0;
+        for (int i = 0; i < CAJA_HUECOS; i++) {
+            uint64_t h0 = caja_huecos[i][0], h1 = caja_huecos[i][1];
+            if (fin >= h0 && fin < h1) {
+                n = (h1 - fin < quiero ? h1 - fin : quiero);
+                en_hueco = 1;
+            } else if (fin < h0 && fin + n > h0)
+                n = h0 - fin;
+        }
+        if (!en_hueco) {
+            m = proyecta((uintptr_t)fin, (size_t)n, P_ESCRIBIR);
+            if (m <= 0) break;
+        }
         /* Sin sitio para apuntarlo, no se podrá devolver (ni lo de debajo): se queda, como antes. */
         if (n_crecidos < MAX_CRECIDOS) {
             crecidos[n_crecidos].va = fin;
@@ -180,7 +193,8 @@ uint32_t caja_encoger_ram(uint32_t desde)
     __atomic_store_n(&m68k_ram_fin, (uint32_t)fin, __ATOMIC_RELEASE);
     while (n_crecidos > n) {
         n_crecidos--;
-        plat_memoria_quitar((uintptr_t)crecidos[n_crecidos].va, crecidos[n_crecidos].llave);
+        if (crecidos[n_crecidos].llave > 0)   /* (un hueco de los chips no tiene) */
+            plat_memoria_quitar((uintptr_t)crecidos[n_crecidos].va, crecidos[n_crecidos].llave);
     }
     return (uint32_t)fin;
 }
@@ -259,9 +273,16 @@ int memcmp(const void *a, const void *b, size_t n)
 /* BOOPSI y ReAction (boopsi.c): sin esperar; en el modo de las capturas, su ventana de ReAction 20 s con cada aspecto
    (el segundo, con la excepción "original" de DASHOS_PREFS para ese nombre). */
 #define BOOPSI_NOMBRE (CAJA_INTERACTIVA ? "boopsi-20" : "boopsi-0")
+/* CAJA_USO=1 al compilar (make -C caja x86-uso): la caja de la imagen de usar (docs/CAJA_LINUX_X86_LOOP.md, A1), sin
+   sus pruebas: arranca, pone los tipos de datatypes y deja en marcha su servidor (pruebas68k/servidor.c), que lanza los
+   programas del usuario y lo que pida DashOS. */
+#ifndef CAJA_USO
+#define CAJA_USO 0
+#endif
 
-/* Lo más que una tarea espera sin que llegue nada antes de que la caja la corte (pegamento/: esperar). */
-uint64_t caja_espera_maxima_us(void) { return (CAJA_INTERACTIVA ? 600ULL : 60ULL) * 1000000ULL; }
+/* Lo más que una tarea espera sin que llegue nada antes de que la caja la corte (pegamento/: esperar). En la de usar,
+   sin tope: un programa espera a su usuario lo que haga falta. */
+uint64_t caja_espera_maxima_us(void) { return CAJA_USO ? UINT64_MAX : (CAJA_INTERACTIVA ? 600ULL : 60ULL) * 1000000ULL; }
 
 static volatile int llamadas_nativas;
 static volatile int rechazadas;
@@ -442,14 +463,28 @@ int caja_ejecutar_68k(uint32_t pc, uint32_t *r, int usuario)
 int caja_tomar_ctrl_c(void) { return __atomic_exchange_n(&ctrl_c_pendiente, 0, __ATOMIC_ACQ_REL); }
 
 /* El reloj de los turnos: con varias tareas, un hilo levanta la interrupción de nivel 6 cada 20 ms; en ella, la caja
-   mira si la tarea en marcha acabó su turno (una que no llama a nada no lo suelta de otra forma). */
+   mira si la tarea en marcha acabó su turno (una que no llama a nada no lo suelta de otra forma).
+   M6: también la levanta cuando llega el siguiente suceso de los chips del modo mixto (caja_chips_reloj, de
+   pegamento/src/chips.rs: un temporizador de un CIA, el fin de un bloque de Paula...), y duerme hasta entonces si es
+   antes (medio milisegundo como poco). */
 static volatile int turnos_activos;
 void caja_turnos(int si) { turnos_activos = si; }
+uint64_t caja_chips_reloj(void);
 static void reloj_turnos(uint64_t us)
 {
+    uint64_t falta = us;
     for (;;) {
-        plat_dormir(us);
-        if (turnos_activos) motor_interrumpir();
+        uint64_t d = falta, c = caja_chips_reloj();
+        if (c == 0) motor_interrumpir();
+        else if (c < d) d = c < 500 ? 500 : c;
+        uint64_t t0 = plat_ahora_us();
+        plat_dormir(d);
+        uint64_t t = plat_ahora_us() - t0;
+        if (t + 100 >= falta) {
+            falta = us;
+            if (turnos_activos) motor_interrumpir();
+        } else
+            falta -= t;
     }
 }
 
@@ -495,8 +530,12 @@ extern const uint8_t prog_memh[], prog_memh_fin[];
 extern const uint8_t prog_procesos[], prog_procesos_fin[];
 extern const uint8_t prog_ils[], prog_ils_fin[];
 extern const uint8_t prog_dtprueba[], prog_dtprueba_fin[];
+extern const uint8_t prog_servidor[], prog_servidor_fin[];
 extern const uint8_t prog_cgx[], prog_cgx_fin[];
 extern const uint8_t prog_chips[], prog_chips_fin[];
+extern const uint8_t prog_mixto[], prog_mixto_fin[];
+void caja_chips_mixto_cuentas(uint64_t c[2]);
+void caja_chips_mudo(int si);
 extern const uint8_t prog_vposr[], prog_vposr_fin[];
 extern const uint8_t prog_ipl[], prog_ipl_fin[];
 #if !defined(__x86_64__)
@@ -631,6 +670,7 @@ static int tarea_al_sistema;
 static uint32_t tarea_pasadas;
 uint32_t caja_memoria_al_sistema(uint32_t t);
 int caja_fichero_de_dos(const char *ruta, const uint8_t **datos, uint32_t *largo);
+void caja_lanzar_escuchar(void);   /* pegamento/src/lanzar.rs (A2): lo que pide DashOS, al servidor */
 static int ejecuta_tarea(const char *nombre, uint32_t pc, uint32_t a6, uint32_t seglist, uint32_t *sobras)
 {
     const char *args = tarea_args ? tarea_args : "\n";
@@ -1016,10 +1056,117 @@ static void manda_ctrl_c(uint64_t us)
     plat_hilo_salir();
 }
 
+/* --- M4b (docs/CHIPS_LOOP.md): la máquina entera --- */
+
+#if defined(__aarch64__) && !defined(CAJA_LINUX)
+#include "maquina.h"
+/* Si `inicio` la lanza con la llave "rom-amiga" (la ROM de AROS de la imagen) o "kickstart" (el del usuario, si lo había
+   al construir), la caja no es la nativa: es un A500 entero (maquina_emu68.c) que arranca esa ROM unos segundos y
+   dice si llega a la espera del disco (con AROS, también si su pantalla es la de FS-UAE: las huellas de
+   caja/pruebas_linux/maquina.sh). Sin la caja nativa, pero con el montón de Rust (los chips) y el de Emu68. */
+#define MAQUINA_SEGUNDOS "8"
+#define MAQUINA_HUELLAS "350,351,365,366,380,381,395,396"
+#define AROS_PARES "e59e268de4a3bd97:f75a3e437a0ee86b f2fa394a20f7b84c:52dc3cfb74a71374"
+static int caja_maquina(const char *llave)
+{
+    static char ruta[32] = "llave:", leeme[1024];
+    int k = 6;
+    for (const char *p = llave; *p && k < 24; p++) ruta[k++] = *p;
+    ruta[k] = 0;
+    int aros = llave[0] == 'r';
+    /* Lo suyo con su marca (también lo que dice la máquina por plat_error): corre a la vez que la caja nativa. */
+    di_marca = aros ? "  [caja-maquina] " : "  [caja-kickstart] ";
+    plat_marca(di_marca);
+    long largo = plat_fichero_leer(ruta, 0, 0x7FFFFFFF);
+    di("máquina entera (M4b): %s\n", aros ? "la ROM de AROS de la imagen" : "el Kickstart que había al construir");
+    if (largo <= 0) {
+        di("máquina entera: sin ROM en la imagen (la baja tools/rom_aros.sh antes de construir): se salta\n");
+        return 0;
+    }
+    /* Su LEEME: de dónde sale su código fuente (la licencia de AROS lo pide al repartirla). */
+    ruta[k] = ':', ruta[k + 1] = 'L', ruta[k + 2] = 'E', ruta[k + 3] = 'E', ruta[k + 4] = 'M', ruta[k + 5] = 'E';
+    ruta[k + 6] = 0;
+    long n = plat_fichero_leer(ruta, leeme, sizeof leeme - 1);
+    leeme[n > 0 ? n : 0] = 0;
+    for (char *l = leeme; *l;) {
+        char *f = l;
+        while (*f && *f != '\n') f++;
+        char c = *f;
+        *f = 0;
+        static const char fuente[] = "Código fuente:";
+        int i = 0;
+        while (fuente[i] && l[i] == fuente[i]) i++;
+        if (!fuente[i]) di("máquina entera: %s\n", l);
+        if (!c) break;
+        l = f + 1;
+    }
+    if (proyecta(MONTON_RUST, MONTON_RUST_LEN, P_ESCRIBIR) <= 0 || proyecta(MONTON, MONTON_LEN, P_ESCRIBIR) <= 0) {
+        di("máquina entera: sin memoria para los montones\n");
+        return 4;
+    }
+    tlsf_rust = tlsf_init_with_memory((void *)MONTON_RUST, MONTON_RUST_LEN);
+    tlsf = tlsf_init_with_memory((void *)MONTON, MONTON_LEN);
+    ruta[k] = 0;
+    plat_entorno_poner("CAJA_AMIGA_TRAZA", "serie,df0");
+    char *argv[] = { "--maquina", ruta, "--segundos", MAQUINA_SEGUNDOS, "--espera-disco", "--huellas", MAQUINA_HUELLAS,
+                     "--pares", AROS_PARES, 0 };
+    return maquina_main(aros ? 9 : 5, argv);
+}
+#endif
+
 /* --- Principal --- */
+
+#if CAJA_USO
+/* La caja de la imagen de usar (A1): con la página 0 puesta, el reloj de los turnos, los tipos de datatypes del AmigaOS
+   del usuario (como su Startup-Sequence) y el servidor, que no acaba. Si acabara (cayó), la caja acaba con él y sus
+   programas. */
+static int caja_uso(uint32_t execbase)
+{
+    static uint8_t *pila_reloj, *pila_vigia;
+    pila_reloj = (uint8_t *)(PILAS + PILA_LEN + 0x30000);
+    pila_vigia = (uint8_t *)(PILAS + PILA_LEN + 0x10000);
+    if (proyecta((uintptr_t)pila_reloj, PILA_VIGIA_LEN, P_ESCRIBIR) <= 0
+        || plat_hilo_crear(reloj_turnos, (uintptr_t)(pila_reloj + PILA_VIGIA_LEN), 20000) < 0)
+        di("sin el reloj de los turnos: una tarea que no llama a nada no soltará el testigo\n");
+    if (proyecta((uintptr_t)pila_vigia, PILA_VIGIA_LEN, P_ESCRIBIR) <= 0) {
+        di("sin memoria para el vigilante\n");
+        return 4;
+    }
+    uint32_t d0 = 0, sobras = 0;
+    int llamadas = 0, v;
+    const uint8_t *adt = 0;
+    uint32_t adt_largo = 0;
+    if (caja_fichero_de_dos("AmigaOS:C/AddDataTypes", &adt, &adt_largo)) {
+        /* Como en las pruebas (8b3a): a los 20 s, el vigilante lo corta. */
+        ctrl_c_corriendo = 1;
+        long h = plat_hilo_crear(manda_ctrl_c, (uintptr_t)(pila_vigia + PILA_VIGIA_LEN), 20000L * 1000);
+        tarea_args = "REFRESH QUIET\n";
+        tarea_al_sistema = 1;
+        v = ejecuta_hunk("AddDataTypes", adt, adt_largo, execbase, &d0, &llamadas, &sobras);
+        tarea_args = 0;
+        tarea_al_sistema = 0;
+        ctrl_c_corriendo = 0;
+        if (h >= 0) plat_hilo_unir(h);
+        di("AddDataTypes REFRESH acabó con %d (vector %d)\n", (int)d0, v);
+    } else {
+        di("sin el AmigaOS del usuario (AmigaOS:C/AddDataTypes): datatypes sin tipos\n");
+    }
+    caja_lanzar_escuchar();
+    di("caja de uso: el servidor espera programas\n");
+    v = ejecuta_hunk("servidor-amiga", prog_servidor, (size_t)(prog_servidor_fin - prog_servidor), execbase, &d0,
+                     &llamadas, &sobras);
+    di("el servidor acabó (vector %d, D0 %d): la caja acaba\n", v, (int)d0);
+    return 7;
+}
+#endif
 
 int caja_main(void)
 {
+#if defined(__aarch64__) && !defined(CAJA_LINUX)
+    /* M4b: la máquina entera, si la lanzan para eso (con su ROM). */
+    if (plat_llave("rom-amiga") > 0) return caja_maquina("rom-amiga");
+    if (plat_llave("kickstart") > 0) return caja_maquina("kickstart");
+#endif
     plat_iniciar();
     di("%s (H4; X7: la interfaz de motor)\n", motor_nombre());
     if (proyecta(M68K_RAM, M68K_RAM_LEN, P_ESCRIBIR) <= 0 || proyecta(MONTON, MONTON_LEN, P_ESCRIBIR) <= 0
@@ -1062,6 +1209,10 @@ int caja_main(void)
     di("página 0: ExecBase en la dirección 4 ($%x), solo de lectura; otra vez o en los primeros 64 KB, rechazada: %s\n",
        pagina0 ? lee32(4) : 0, pagina0 ? "bien" : "MAL");
     if (!pagina0) { di("página 0: la llamada 49 dio %d\n", (int)r0); fallos++; }
+#if CAJA_USO
+    if (!pagina0) return 4;
+    return caja_uso(execbase);
+#endif
 
     /* 1. La suma de 1 a 100.000 y su texto, por la dos.library nativa. */
     uint64_t t0 = ahora_us();
@@ -1207,6 +1358,31 @@ int caja_main(void)
 #endif
         } else {
             di("chips: sin chips en este motor\n");
+        }
+
+        /* 4c. M6: los chips en la caja nativa (mixto.c), sin que la caja los encienda: el programa pide un temporizador
+           del CIA-B con ciab.resource y los enciende (el modo mixto), toca una muestra con Paula (audio.device y
+           SetIntVector) y lee el pie de la ROM. Sus líneas, como las del oráculo; la caja cuenta las interrupciones que
+           dio al programa y los cuadros con sonido de Paula, que aquí no van a la mezcla (caja_chips_mudo: la prueba
+           del sonido de arranque-virt graba la salida y solo espera sus tonos; la de Paula se graba en Linux). */
+        {
+            static const char prefijo_mixto[] = "  [caja-amiga] ";
+            uint64_t cuentas[2] = { 0, 0 };
+            caja_consola_prefijo(prefijo_mixto, sizeof(prefijo_mixto) - 1);
+            caja_chips_mudo(1);
+            t0 = ahora_us();
+            v = ejecuta_hunk("mixto.exe", prog_mixto, (size_t)(prog_mixto_fin - prog_mixto), execbase, &d0, &llamadas,
+                             &sobras);
+            t1 = ahora_us();
+            caja_chips_mudo(0);
+            caja_consola_prefijo(NULL, 0);
+            caja_chips_mixto_cuentas(cuentas);
+            bien = v == -1 && d0 == 0 && sobras == 0 && caja_bloques(0) == sistema && caja_avisos() == 0
+                && cuentas[0] >= 100 && cuentas[1] >= 10000;
+            di("mixto.exe acabó con %d (vector %d), %d llamadas nativas, en %u ms, %u interrupciones, %u cuadros de Paula "
+               "con sonido: %s\n", (int)d0, v, llamadas, (uint32_t)((t1 - t0) / 1000), (uint32_t)cuentas[0],
+               (uint32_t)cuentas[1], bien ? "bien" : "MAL");
+            if (!bien) { motor_volcar(); fallos++; }
         }
 
         /* 5. Hostil: el mismo ejecutable cortado por cada byte y estropeado al azar. Ningún caso rompe la caja ni

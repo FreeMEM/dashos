@@ -46,6 +46,8 @@ pub(crate) struct Pantalla {
     pub aviso: Option<(u32, u8)>,
     /// Su superficie del compositor (0: ninguna), para que se vea lo que se pinta en su mapa.
     pub superficie: Superficie,
+    /// Con `pantallas_sueltas`, la superficie que tendrá si el programa pinta en ella (hasta entonces, ninguna).
+    pub pendiente: Option<crate::compositor::NuevaVentana>,
     /// El mapa del programa (`SA_BitMap`), si lo dio (0: el suyo, un lienzo).
     pub mapa_programa: u32,
     /// Su última ventana activa (0: ninguna): la que recibe el teclado cuando el compositor da el foco a la pantalla.
@@ -89,6 +91,9 @@ pub(crate) struct Ventana {
     pub maximo: (i32, i32),
     /// La ventana ya se cerró y espera a que vuelvan sus mensajes.
     pub dir: u32,
+    /// El `RastPort` de `ObtainGIRPort` (0 hasta que se pide) y cuántas veces está pedido sin soltar.
+    pub gir: u32,
+    pub gir_cuenta: u32,
 }
 
 #[derive(Default)]
@@ -102,6 +107,9 @@ pub(crate) struct Estado {
     pub cerradas: Vec<Ventana>,
     pub hora: (u32, u32),
     pub calif: Calificadores,
+    /// Las teclas que llegaron (código del Amiga, con $80 al soltar, y calificadores), para que la caja las pase por
+    /// commodities (`tomar_sucesos`). Como mucho `MAX_SUCESOS`; lo de más se pierde.
+    pub sucesos: alloc::vec::Vec<(u16, u16)>,
     /// Ocho bytes a cero: el `IAddress` de los `RAWKEY` (las teclas anteriores, para `MapRawKey`).
     pub ceros: u32,
     pub orden: u64,
@@ -234,6 +242,7 @@ impl<C: Compositor> CajaGrafica<C> {
             privada: false,
             aviso: None,
             superficie: 0,
+            pendiente: None,
             mapa_programa: 0,
             activa: 0,
             orden: 0,
@@ -615,9 +624,10 @@ impl<C: Compositor> CajaGrafica<C> {
             }
             None => self.color(cm, 0) | 0xFF00_0000,
         };
-        // "Como DashOS": los textos de nuestras bibliotecas, con la letra de DashOS al ampliar (`nitido.rs`).
+        // "Como DashOS", o la caja de Linux: los textos, con la letra del sistema al ampliar (`nitido.rs`).
+        let nitido = aspecto.is_some() || self.comp.letra_nitida(&programa);
         if let Some(l) = self.gfx.lienzos.get_mut(&bm) {
-            l.nitido = aspecto.is_some();
+            l.nitido = nitido;
             // Entera al compositor la primera vez (sin bordes de intuition, nadie más la daña toda).
             let r = l.rect();
             l.danar(r);
@@ -689,6 +699,7 @@ impl<C: Compositor> CajaGrafica<C> {
             minimo: (minimo.0 as u32, minimo.1 as u32),
             maximo: (maximo.0 as u32, maximo.1 as u32),
             programa: programa.clone(),
+            app: Self::app_programa(ex, ex.tarea_actual()),
             barra_dashos: dashos && tiene_barra && p.flags & wflg::BACKDROP == 0,
             // La pestaña de la caja va en la barra de intuition, a la izquierda del gadget de profundidad (si no, tapaba
             // el de cerrar, arriba a la izquierda).
@@ -729,6 +740,8 @@ impl<C: Compositor> CajaGrafica<C> {
                 minimo,
                 maximo,
                 dir: w,
+                gir: 0,
+                gir_cuenta: 0,
             },
         );
         self.dibujar_marco(ex, w);
@@ -936,6 +949,9 @@ impl<C: Compositor> CajaGrafica<C> {
         ex.soltar(v.cliprect, cliprect::TAMANO)?;
         ex.soltar(v.respuesta, msgport::TAMANO)?;
         ex.soltar(v.rp, rp_::TAMANO)?;
+        if v.gir != 0 {
+            ex.soltar(v.gir, rp_::TAMANO)?;
+        }
         ex.soltar(v.capa, layer::TAMANO)?;
         ex.soltar(v.bm, crate::estructuras::bitmap::TAMANO)?;
         ex.soltar(v.dir, win::TAMANO)

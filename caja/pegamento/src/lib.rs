@@ -28,6 +28,9 @@ mod aviso;
 mod aviso;
 mod chips;
 mod compositor;
+// A2: los programas Amiga que se piden desde DashOS (el dock), a la caja de usar.
+#[cfg(feature = "dashos")]
+mod lanzar;
 #[cfg(feature = "dashos")]
 mod transporte;
 #[cfg(not(feature = "dashos"))]
@@ -37,6 +40,11 @@ mod defensa;
 mod faltan;
 #[cfg(all(target_arch = "x86_64", feature = "dashos"))]
 mod jit;
+mod maquina;
+mod maquina_ventana;
+// M7: la ROM de la máquina entera elegida en Ajustes (`ENVARC:Amiga/maquina`), por el servicio de archivos de DashOS.
+#[cfg(feature = "dashos")]
+mod maquina_rom;
 mod mates;
 mod ffp;
 mod dispositivos;
@@ -47,12 +55,16 @@ mod red;
 #[cfg(not(feature = "dashos"))]
 #[path = "linux/red.rs"]
 mod red;
+#[cfg(not(feature = "dashos"))]
+#[path = "linux/letras.rs"]
+mod letras;
 #[cfg(feature = "dashos")]
 mod sonido;
 #[cfg(not(feature = "dashos"))]
 #[path = "linux/sonido.rs"]
 mod sonido;
 mod cia;
+mod interrupciones;
 mod asl;
 mod comodidades;
 mod ordenes;
@@ -176,9 +188,15 @@ const NEGADOS_A_LA_VISTA: u32 = 4;
 /// La interrupción de nivel 6 de la caja (`N_INTERRUPCION` de caja.h).
 const N_INTERRUPCION: u16 = 0xff01;
 /// Llaves de la caja (`kernel/src/inicio.rs`): 1 el permiso de página 0, 2 el canal "ventanas", 3 "archivos".
-const LLAVE_VENTANAS: u32 = 2;
+/// Las llaves de los canales, por su nombre en la tabla de llaves (A1: la caja de usar lleva una de datos más,
+/// "caja-uso", y los números se corren); sin tabla, las de siempre.
+fn llave_ventanas() -> u32 {
+    dashos::llaves::buscar("ventanas").unwrap_or(2)
+}
 #[cfg(feature = "dashos")]
-const LLAVE_ARCHIVOS: u32 = 3;
+fn llave_archivos() -> u32 {
+    dashos::llaves::buscar("archivos").unwrap_or(3)
+}
 /// Lo más que una tarea espera en `Wait` sin que llegue nada antes de que la caja la corte.
 const ESPERA_MAXIMA_US: u64 = 60_000_000;
 /// Avisos del Enforcer que se escriben de cada tarea (los demás solo se cuentan).
@@ -220,6 +238,8 @@ struct Caja {
     negados_dichos: u32,
     /// La foto del sistema recién montado (S28) y lo que se deshizo tras el último programa.
     foto: Option<Foto>,
+    /// En el arranque de la caja de Linux (`caja_arranque`): lo que se reserve es del sistema y no se deshace al acabar.
+    arranque: bool,
     deshecho: Deshecho,
     /// El `tc_TrapCode` de las tareas de la caja (`TRAMPA_DEFECTO` de caja.h).
     trampa: u32,
@@ -263,6 +283,10 @@ struct Caja {
     al_acabar: alloc::collections::BTreeMap<u32, procesos::AlAcabar>,
     /// K2: los chips del Amiga, si están encendidos (`chips.rs`).
     chips: Option<chips::Encendidos>,
+    /// M6: unos chips preparados para el modo mixto (`chips.rs`, `preparados`), y las interrupciones de exec
+    /// (`SetIntVector`, `AddIntServer`: `interrupciones.rs`).
+    chips_listos: Option<alloc::boxed::Box<caja_chips::Chips>>,
+    interrupciones: interrupciones::Interrupciones,
 }
 
 /// El estado, para las funciones `extern "C"`.
@@ -459,7 +483,7 @@ pub unsafe extern "C" fn caja_rust_arrancar(
     }
     let mut consola = Consola::default();
     let (dos, vol) = montar_volumenes(&mut ex, &mut consola);
-    let comp = CompositorWayland::conectar(LLAVE_VENTANAS);
+    let comp = CompositorWayland::conectar(llave_ventanas());
     let conectado = comp.conectado;
     let gr = match CajaGrafica::instalar(&mut ex, comp, Numeros::default()) {
         Ok(g) => g,
@@ -530,7 +554,7 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         }
     };
     di(&format!(
-        "ciaa.resource y ciab.resource nativos (Rust): ${:x} y ${:x} ({}), sus temporizadores leídos de donde los escribe el programa",
+        "ciaa.resource y ciab.resource nativos (Rust): ${:x} y ${:x} ({}), sobre los CIA de los chips (el modo mixto)",
         cias.bases[0],
         cias.bases[1],
         cia::FUNCIONES.join(", ")
@@ -624,6 +648,7 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         negados: 0,
         negados_dichos: 0,
         foto: Some(foto),
+        arranque: false,
         deshecho: Deshecho::default(),
         trampa: 0,
         anidadas: 0,
@@ -649,6 +674,8 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         por_reloj: 0,
         al_acabar: alloc::collections::BTreeMap::new(),
         chips: None,
+        chips_listos: chips::preparados(),
+        interrupciones: interrupciones::Interrupciones::default(),
     };
     #[cfg(not(feature = "dashos"))]
     match sys::entorno(b"CAJA_AMIGA_TRAZA\0") {
@@ -689,8 +716,15 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         }
         // `T:` y `ENV:`, que los programas dan por hechos (en un Amiga, en `RAM:`): en el cajón de la caja, que es lo que
         // tiene para escribir. Sin `T:`, Tachyon no puede dejar ahí las imágenes que decodifica (el logo de su página).
+        // Y, en la caja de Linux, `ENVARC:` (en un Amiga, `SYS:Prefs/Env-Archive`), donde los programas guardan sus
+        // preferencias: sin él, el `StartNotify` de AmigaAMP sobre las suyas fallaba. En DashOS, no: sería un cajón
+        // más en el disco (la prueba del disco de arranque-virt lo mira entero).
         let mut temporales = Vec::new();
-        for (nombre, ruta) in [("T", "Caja:T"), ("ENV", "Caja:Env")] {
+        #[cfg(feature = "dashos")]
+        let suyas = [("T", "Caja:T"), ("ENV", "Caja:Env")];
+        #[cfg(not(feature = "dashos"))]
+        let suyas = [("T", "Caja:T"), ("ENV", "Caja:Env"), ("ENVARC", "Caja:EnvArc")];
+        for (nombre, ruta) in suyas {
             match c.dos.asignar_creando(&mut cd, nombre, ruta) {
                 Ok(()) => temporales.push(alloc::format!("{}: {}", nombre, ruta)),
                 Err(e) => temporales.push(alloc::format!("{}: no ({})", nombre, e)),
@@ -704,7 +738,14 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         if let Some(ruta) = archivos::amigaos_de_linux() {
             di(&ramlib::montar_amigaos_en(&mut c.dos, &mut cd, &ruta, ""));
         }
+        // El arranque de serie, si el cajón de la caja es nuevo (`S:Caja-Startup`).
+        #[cfg(not(feature = "dashos"))]
+        if let Some(d) = archivos::arranque_de_serie(&archivos::cajon_de_la_caja()) {
+            di(&format!("arranque: {}", d));
+        }
     }
+    // La traza de `ENV:traza-amiga` también para el primer programa (no solo para los que se lanzan después).
+    releer_traza(&mut c);
     c.n_waittof = c.gr.numero_graphics("WaitTOF").unwrap_or(0);
     decir_compositor(&mut c);
     // SEGURIDAD: ver `caja()`; aquí se pone el valor por primera vez.
@@ -720,7 +761,7 @@ pub unsafe extern "C" fn caja_rust_arrancar(
 /// cajón). Lo que dice de ellos, para la consola.
 #[cfg(feature = "dashos")]
 fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_dos::Dos<Guardia<Fs>>, String) {
-    let fs = Fs::abrir(LLAVE_ARCHIVOS);
+    let fs = Fs::abrir(llave_archivos());
     let hay_fs = fs.is_some();
     let mut fs = fs.unwrap_or_else(Fs::sin_servicio);
     let con_cajon = hay_fs && caja_dos::SistemaArchivos::mirar(&mut fs, RAIZ_SYS, "").is_ok();
@@ -828,6 +869,19 @@ pub extern "C" fn caja_poner_trampa(defecto: u32) {
     let _ = c.ex.mem.escribir32(b + caja_exec::estructuras::execbase::TASKTRAPCODE, defecto);
     // S28: es parte de la foto de ExecBase; si no, la defensa lo "deshará" tras cada programa.
     c.foto = Some(Foto::hacer(&c.ex));
+}
+
+/// El arranque de la caja de Linux (`S:Caja-Startup`, como la Startup-Sequence), alrededor de su programa: con `si`,
+/// lo que se reserve es del sistema (se queda al acabar, como lo que deja la Startup-Sequence: los tipos de
+/// `AddDatatypes`...) y la defensa no deshace nada; sin él, la defensa saca otra foto: lo que dejó el arranque es como
+/// el sistema empieza para el programa.
+#[unsafe(no_mangle)]
+pub extern "C" fn caja_arranque(si: i32) {
+    let Some(c) = caja() else { return };
+    c.arranque = si != 0;
+    if si == 0 {
+        c.foto = Some(Foto::hacer(&c.ex));
+    }
 }
 
 /// Dónde están los programas de AmigaOS que el usuario pone en el disco para probarlos (una ruta por línea; ver
@@ -1222,7 +1276,10 @@ pub extern "C" fn caja_tarea_fin(t: u32) -> u32 {
     c.iconos.tarea_muerta(t);
     c.bsd.tarea_muerta(&mut c.ex, &mut c.red, t);
     c.sonido.tarea_muerta(t);
-    c.cias.tarea_muerta(t);
+    let _ = c.cias.tarea_muerta(t);
+    c.interrupciones.tarea_muerta(t);
+    // M6: el programa acabó: los chips del modo mixto, apagados.
+    chips::al_acabar_programa(c);
     c.asl.tarea_muerta(t);
     c.cx.tarea_muerta(&mut c.ex, t);
     let _ = c.ex.matar_tarea(t);
@@ -1244,7 +1301,7 @@ pub extern "C" fn caja_tarea_fin(t: u32) -> u32 {
     }
     // S28: lo que dejó cambiado en las tablas de saltos y en ExecBase, a como estaba.
     c.deshecho = Deshecho::default();
-    if let Some(foto) = c.foto.take() {
+    if let Some(foto) = c.foto.take().filter(|_| !c.arranque) {
         let (d, campos) = foto.deshacer(&mut c.ex);
         if d.entradas > 0 {
             di(&format!("defensa: {} entradas de las tablas de saltos cambiadas por el programa: deshechas", d.entradas));
@@ -1386,11 +1443,11 @@ fn ajena(c: &mut Caja, n: u16, r: &mut Registros) -> Fin {
         };
     }
     if c.cias.es_mio(n) {
-        let res = c.cias.llamar(&mut c.ex, n, r);
-        multitarea::avisar_reloj(c);
-        if res.is_err() {
-            c.disp_faltan.push("cia.resource");
+        match c.cias.llamar(&mut c.ex, n, r) {
+            Ok(d) => chips::tras_cia(c, d),
+            Err(_) => c.disp_faltan.push("cia.resource"),
         }
+        multitarea::avisar_reloj(c);
         return Fin::Seguir;
     }
     if c.sonido.es_mio(n) {
@@ -1460,13 +1517,14 @@ fn ajena(c: &mut Caja, n: u16, r: &mut Registros) -> Fin {
         let a = c.dos.llamar(&mut cd, n - N_DOS, &mut rd);
         if TRAZA_DOS.load(core::sync::atomic::Ordering::Relaxed) {
             di(&format!(
-                "dos {}(${:x}, ${:x}, ${:x}, ${:x}) = ${:x}",
+                "dos {}(${:x}, ${:x}, ${:x}, ${:x}) = ${:x}{}",
                 caja_dos::lvo::nombre(n - N_DOS),
                 antes[1],
                 antes[2],
                 antes[3],
                 antes[4],
-                rd.d[0]
+                rd.d[0],
+                nombre_en_d1(c, n - N_DOS, antes[1])
             ));
         }
         (r.d, r.a) = (rd.d, rd.a);
@@ -1746,14 +1804,55 @@ fn revisar_temporizador(c: &mut Caja) {
     }
 }
 
+/// Para la traza de dos: el nombre que llevan en D1 las funciones que lo llevan (` "nombre"`), o nada.
+fn nombre_en_d1(c: &Caja, funcion: u16, d1: u32) -> String {
+    use caja_dos::lvo::*;
+    const CON_NOMBRE: &[u16] = &[
+        OPEN, DELETE_FILE, RENAME, LOCK, CREATE_DIR, LOAD_SEG, DEVICE_PROC, SET_COMMENT, SET_PROTECTION, EXECUTE,
+        SET_FILE_DATE, MAKE_LINK, SYSTEM_TAG_LIST, ASSIGN_LATE, ASSIGN_PATH, GET_DEVICE_PROC, NEW_LOAD_SEG,
+        FIND_SEGMENT, MATCH_FIRST, PARSE_PATTERN, PARSE_PATTERN_NO_CASE, SET_VAR, GET_VAR, DELETE_VAR, SET_OWNER,
+    ];
+    if !CON_NOMBRE.contains(&funcion) || d1 == 0 {
+        return String::new();
+    }
+    let mut t = String::from(" \"");
+    for k in 0..80u32 {
+        match c.ex.mem.leer8(d1.wrapping_add(k)) {
+            Ok(0) | Err(_) => break,
+            Ok(b) => t.push(b as char),
+        }
+    }
+    t.push('"');
+    t
+}
+
+/// Cuándo se atendió al compositor por última vez (`atender`, en µs de `plataforma::ahora_us`).
+static ATENDIDO: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// M6c: cada cuánto, como mucho, se atiende al compositor desde una llamada nativa aunque no haya nada dibujado: un
+/// cuadro de PAL.
+const ATENDER_CADA_US: u64 = 20_000;
+
+/// M6c: si hace un cuadro o más que no se atiende al compositor.
+fn toca_atender() -> bool {
+    plataforma::ahora_us() >= ATENDIDO.load(core::sync::atomic::Ordering::Relaxed) + ATENDER_CADA_US
+}
+
 /// Atiende al compositor: sus eventos pasan a mensajes IDCMP y lo dibujado se manda; y a timer.device.
 fn atender(c: &mut Caja) {
+    ATENDIDO.store(plataforma::ahora_us(), core::sync::atomic::Ordering::Relaxed);
     revisar_temporizador(c);
     if c.sonido.activo() {
         let _ = c.sonido.atender(&mut c.ex, &mut c.salida, plataforma::ahora_us(), false);
     }
     poner_hora(c);
+    // Con manejadores de input.device, los eventos esperan a la cadena de entrada (`cadena_entrada`).
+    let hay = !c.disp.manejadores.is_empty();
+    c.gr.retener_entrada(&mut c.ex, hay);
     c.gr.atender(&mut c.ex);
+    // Las teclas de las ventanas, por commodities (sus teclas rápidas: la de mostrar de MUI...).
+    for (codigo, calif) in c.gr.tomar_sucesos() {
+        c.cx.tecla(&mut c.ex, codigo, calif);
+    }
     // El tope de la memoria del 68k, del ajuste de las cajas (si cambió en el centro de control, el nuevo).
     let tope = c.gr.comp.tema.ajuste.memoria_de_caja(wayland::aspecto::Caja::Amiga);
     c.ex.mem.poner_tope(tope << 20);
@@ -1810,8 +1909,9 @@ fn esperar(c: &mut Caja, t: u32) -> Espera {
     loop {
         atender(c);
         cerrar_si_lo_piden(c);
-        if c.gr.boopsi_pendiente() {
-            // La tarea vuelve a tener el testigo: se atiende BOOPSI con ella y la espera se repite.
+        if c.gr.boopsi_pendiente() || c.gr.entrada_pendiente() {
+            // La tarea vuelve a tener el testigo: se atiende BOOPSI (y la cadena de entrada) con ella y la espera se
+            // repite.
             let _ = c.ex.despertar(t);
             let _ = c.ex.elegir_siguiente();
             return Espera::Boopsi;
@@ -1826,7 +1926,7 @@ fn esperar(c: &mut Caja, t: u32) -> Espera {
             let _ = c.ex.elegir_siguiente();
             return Espera::Excepcion;
         }
-        if c.sonido.hay_gancho() || (c.cias.activo() && c.cias.hay_vencida(&c.ex, plataforma::ahora_us())) {
+        if c.sonido.hay_gancho() || (chips::mixto(c) && chips::al_dia(c)) {
             let _ = c.ex.despertar(t);
             let _ = c.ex.elegir_siguiente();
             return Espera::Sonido;
@@ -1995,22 +2095,9 @@ impl caja_intuition::Puente for PuenteCaja {
 /// reproductor a su ritmo, el fin de una vuelta de un sonido), con la pila `a7` (debajo de lo de la tarea, como una
 /// interrupción). Como mucho 64 ganchos seguidos. `false` si el programa acabó dentro de uno.
 fn sonar(a7: u32) -> bool {
-    // Los temporizadores de las CIA (`cia.rs`) que hayan vencido: su interrupción, como en el Amiga.
-    for _ in 0..8 {
-        let Some(c) = caja() else { return true };
-        if !c.cias.activo() {
-            break;
-        }
-        let Some((codigo, mut regs)) = c.cias.vencida(&c.ex, plataforma::ahora_us()) else { break };
-        regs.a[7] = a7;
-        // (Sin referencias de `caja()` a partir de aquí: ver `ejecutar_68k`.)
-        let hecho = ejecutar_68k(codigo, &regs, false);
-        let Some(c) = caja() else { return true };
-        match hecho {
-            Ok(_) => c.anidadas += 1,
-            Err(ANIDADA_ACABADO) => return false,
-            Err(_) => c.anidadas_no += 1,
-        }
+    // M6: lo que piden los chips del modo mixto (los CIA, Paula...), hacia el programa (`chips.rs`).
+    if !chips::atender(a7) {
+        return false;
     }
     for _ in 0..64 {
         let Some(c) = caja() else { return true };
@@ -2033,6 +2120,9 @@ fn sonar(a7: u32) -> bool {
 }
 
 fn atender_boopsi(a7: u32) -> bool {
+    if !cadena_entrada(a7) {
+        return false;
+    }
     let pendiente = caja().is_some_and(|c| c.gr.boopsi_pendiente());
     if !pendiente {
         return true;
@@ -2042,6 +2132,146 @@ fn atender_boopsi(a7: u32) -> bool {
         c.sucio = true;
     }
     bien
+}
+
+/// La cadena de entrada de input.device (`dispositivos.rs`, `caja_intuition::entrada`): los eventos retenidos del
+/// compositor, de uno en uno como una `struct InputEvent`, pasan por los manejadores de los programas
+/// (`IND_ADDHANDLER`), de la prioridad más alta a la más baja, cada uno con A0 = la lista y A1 = su `is_Data`; lo que
+/// devuelve en D0 es la lista para el siguiente. De uno en uno porque así llegan en el Amiga, y hay manejadores que no
+/// saben con más (el de ProTracker 4.1 descoloca su pila con dos). Intuition va en la prioridad 50: los de más de 50
+/// van antes y pueden quitar el evento (si no sigue en la lista, a intuition no le llega; lo que cambien o añadan no le
+/// llega); los demás lo reciben después, si sigue. Con la pila `a7` (como BOOPSI). `false` si el programa acabó dentro
+/// de un manejador.
+fn cadena_entrada(a7: u32) -> bool {
+    const IE_TAMANO: u32 = 22;
+    const PRI_INTUITION: i8 = 50;
+    let Some(c) = caja() else { return true };
+    if !c.gr.entrada_pendiente() {
+        return true;
+    }
+    let eventos = c.gr.tomar_entrada();
+    let datos = c.gr.como_input_event(&eventos);
+    // Los manejadores: (prioridad, is_Data, is_Code), de la más alta a la más baja.
+    let mut hs: Vec<(i8, u32, u32)> = Vec::new();
+    for &(h, _) in &c.disp.manejadores {
+        let pri = c.ex.mem.leer8(h.wrapping_add(9)).unwrap_or(0) as i8;
+        let (dato, codigo) = (c.ex.mem.leer32(h.wrapping_add(14)).unwrap_or(0), c.ex.mem.leer32(h.wrapping_add(18)).unwrap_or(0));
+        if codigo != 0 {
+            hs.push((pri, dato, codigo));
+        }
+    }
+    hs.sort_by_key(|h| core::cmp::Reverse(h.0));
+    if hs.is_empty() || datos.iter().all(|d| d.is_none()) {
+        c.gr.atender_entrada(&mut c.ex, eventos);
+        return true;
+    }
+    let memf = caja_exec::estructuras::memf::PUBLIC | caja_exec::estructuras::memf::CLEAR;
+    let Ok(ie) = c.ex.alloc_mem(IE_TAMANO, memf) else {
+        c.gr.atender_entrada(&mut c.ex, eventos);
+        return true;
+    };
+    // Un manejador con el evento: la lista que devuelve.
+    let pasar = |lista: u32, dato: u32, codigo: u32| -> Option<u32> {
+        let mut r = Registros::default();
+        r.a[0] = lista;
+        r.a[1] = dato;
+        r.a[7] = a7;
+        // (Sin referencias de `caja()` a partir de aquí: ver `ejecutar_68k`.)
+        let hecho = ejecutar_68k(codigo, &r, false);
+        let c = caja()?;
+        match hecho {
+            Ok(r) => {
+                c.anidadas += 1;
+                Some(r.d[0])
+            }
+            Err(ANIDADA_ACABADO) => {
+                di(&format!("input.device: el programa acabó dentro del manejador de ${:x}", codigo));
+                None
+            }
+            Err(e) => {
+                c.anidadas_no += 1;
+                if c.anidadas_no <= 3 {
+                    di(&format!(
+                        "input.device: el manejador de ${:x}: {}",
+                        codigo,
+                        if e == ANIDADA_TOPE { "demasiados niveles" } else { "su pila no vale" }
+                    ));
+                }
+                Some(lista)
+            }
+        }
+    };
+    let mut acabado = false;
+    let mut para_intuition = Vec::with_capacity(eventos.len());
+    for (ev, d) in eventos.into_iter().zip(datos) {
+        let Some(d) = d else {
+            para_intuition.push(ev);
+            continue;
+        };
+        if acabado {
+            continue;
+        }
+        let Some(c) = caja() else { return true };
+        let ahora = plataforma::ahora_us();
+        let m = &mut c.ex.mem;
+        let _ = m.escribir32(ie, 0);
+        let _ = m.escribir8(ie + 4, d.clase);
+        let _ = m.escribir8(ie + 5, 0);
+        let _ = m.escribir16(ie + 6, d.codigo);
+        let _ = m.escribir16(ie + 8, d.calif);
+        let _ = m.escribir16(ie + 10, d.x as u16);
+        let _ = m.escribir16(ie + 12, d.y as u16);
+        let _ = m.escribir32(ie + 14, (ahora / 1_000_000) as u32);
+        let _ = m.escribir32(ie + 18, (ahora % 1_000_000) as u32);
+        // Los de antes de intuition.
+        let mut lista = ie;
+        for &(_, dato, codigo) in hs.iter().filter(|h| h.0 > PRI_INTUITION) {
+            match pasar(lista, dato, codigo) {
+                Some(l) => lista = l,
+                None => {
+                    acabado = true;
+                    break;
+                }
+            }
+        }
+        if acabado {
+            break;
+        }
+        // ¿Sigue el nuestro en la lista?
+        let Some(c) = caja() else { return true };
+        let mut sigue = false;
+        let mut x = lista;
+        for _ in 0..256 {
+            if x == 0 {
+                break;
+            }
+            if x == ie {
+                sigue = true;
+                break;
+            }
+            x = c.ex.mem.leer32(x).unwrap_or(0);
+        }
+        if !sigue {
+            continue;
+        }
+        para_intuition.push(ev);
+        // Los de después de intuition.
+        for &(_, dato, codigo) in hs.iter().filter(|h| h.0 <= PRI_INTUITION) {
+            match pasar(lista, dato, codigo) {
+                Some(l) => lista = l,
+                None => {
+                    acabado = true;
+                    break;
+                }
+            }
+        }
+    }
+    if let Some(c) = caja() {
+        let _ = c.ex.free_mem(ie, IE_TAMANO);
+        c.gr.atender_entrada(&mut c.ex, para_intuition);
+        c.sucio = true;
+    }
+    !acabado
 }
 
 /// La llama `dashos_native_call` (caja.c) con la copia de x0..x30 que hace el JIT y el número de la función.
@@ -2141,10 +2371,12 @@ fn primera(c: &mut Caja, n: u16, r: &mut Registros) -> Accion {
 
 fn llamada(n: u16, r: &mut Registros) -> i32 {
     // El sonido, en cada llamada nativa (nada si no suena nada): mezcla y, si toca, los ganchos de AHI.
-    if caja().is_some_and(|c| c.sonido.activo() || c.cias.activo()) && !sonar(r.a[7]) {
+    if caja().is_some_and(|c| c.sonido.activo() || chips::mixto(c) || c.interrupciones.hay_blandas()) && !sonar(r.a[7]) {
         return C_ACABAR;
     }
     let Some(c) = caja() else { return C_RECHAZADA };
+    #[cfg(feature = "dashos")]
+    lanzar::poner(c);
     revisar_temporizador(c);
     multitarea::despertar_dormidas(c);
     let antes = *r;
@@ -2183,7 +2415,7 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
         ));
     }
     // Lo que reserve código de una biblioteca de disco es del sistema: la biblioteca sigue al acabar la tarea.
-    let de_biblioteca = faltan::de_biblioteca(c, c.pc_llamada).is_some();
+    let de_biblioteca = c.arranque || faltan::de_biblioteca(c, c.pc_llamada).is_some();
     c.ex.memoria_del_sistema(de_biblioteca);
     // Las privadas de exec (`execPrivateN`, sin documentar): la caja no las tiene ni las puede tener (no se sabe qué
     // hacen). Quien las llama (algunas bibliotecas de un AmigaOS de verdad, en su `Init`) usaría lo que devuelven:
@@ -2263,6 +2495,25 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
         }
         return if entregar_excepciones(r.a[7]) { C_SEGUIR } else { C_ACABAR };
     }
+    // M6: SetIntVector, AddIntServer, RemIntServer y Cause de exec (`interrupciones.rs`): las interrupciones de los chips
+    // del modo mixto (que se encienden) y las de software.
+    if interrupciones::Interrupciones::es_mia(n) {
+        match c.interrupciones.llamar(&mut c.ex, n, r) {
+            Ok(d) if n == interrupciones::CAUSE => {
+                if d.levantar {
+                    chips::levantar();
+                }
+            }
+            Ok(d) => chips::tras_interrupciones(c, d.habilitar),
+            Err(f) => {
+                if c.interrupciones.avisos < 8 {
+                    c.interrupciones.avisos += 1;
+                    di(&format!("{}: {:?}", lvo::nombre(n), f));
+                }
+            }
+        }
+        return C_SEGUIR;
+    }
     // aviso-cajas: con un aviso de memoria baja sin atender, antes de esta llamada a exec se llama a los manejadores de
     // los programas y se suelta lo que se pueda (`caja_exec::memoria_baja`); después sigue la llamada.
     if aviso::tomar_pedido() {
@@ -2319,7 +2570,7 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
                 }
                 continue;
             }
-            Fin::Bloquear if multitarea::hay_otras(c) && multitarea::se_puede_cambiar() => {
+            Fin::Bloquear if multitarea::puede_ceder(c) => {
                 // Se para con su llamada por repetir y corre otra (`multitarea.rs`).
                 if !multitarea::guardar(c, t, antes, caja_exec::Modo::Repetir(n)) {
                     return C_ACABAR;
@@ -2377,7 +2628,7 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
                 }
             },
             Fin::Terminar => res = C_ACABAR,
-            Fin::Dormir(tics) if multitarea::hay_otras(c) && multitarea::se_puede_cambiar() => {
+            Fin::Dormir(tics) if multitarea::puede_ceder(c) => {
                 // Duerme aparcada hasta su hora y corre otra (`multitarea.rs`).
                 let hasta = plataforma::ahora_us() + tics.min(50 * 3600) as u64 * 20_000;
                 if !multitarea::guardar(c, t, *r, caja_exec::Modo::Volver) {
@@ -2406,8 +2657,11 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
         break;
     }
     let Some(c) = caja() else { return C_RECHAZADA };
-    // Lo dibujado va al compositor en cuanto el programa hace otra cosa que dibujar (exec o dos).
-    if c.sucio && n < 0x400 {
+    // Lo dibujado va al compositor en cuanto el programa hace otra cosa que dibujar (exec o dos). M6c: y, aunque no
+    // haya nada, una vez por cuadro: un programa que no espera nunca (ProTracker 4.1 da vueltas con `SetSignal` y lee
+    // el ratón de su manejador de input.device y de los chips) también recibe los eventos, y lo que pinta sin llamar
+    // a nadie (su pantalla RTG) llega al compositor.
+    if n < 0x400 && (c.sucio || toca_atender()) {
         atender(c);
         if !atender_boopsi(r.a[7]) {
             return C_ACABAR;
@@ -2438,7 +2692,7 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
     // Varias tareas: cede si hay otra de más prioridad lista o si acabó su turno y hay otra de la suya.
     let Some(c) = caja() else { return res };
     multitarea::avisar_reloj(c);
-    if res == C_SEGUIR && multitarea::hay_otras(c) && multitarea::se_puede_cambiar() {
+    if res == C_SEGUIR && multitarea::puede_ceder(c) {
         let t = c.ex.tarea_actual();
         let turno = plataforma::ahora_us().saturating_sub(c.inicio_turno) > multitarea::TURNO_US;
         let cambiar = ceder || (turno && c.ex.fin_de_turno());

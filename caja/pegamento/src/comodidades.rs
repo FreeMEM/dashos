@@ -16,9 +16,16 @@
 //!   con una descripción mala, `COERR_BADFILTER` (que `SetFilter` quita con una buena). No pasan a quien lo engancha.
 //! - `ParseIX`, `MatchIX` e `InvertKeyMap`: abajo.
 //!
-//! Lo que falta: a los objetos no les llega ningún suceso de entrada (la caja aún no pasa el teclado ni el ratón por
-//! commodities): las teclas de los filtros no saltan y `AddIEvents` no mete nada (lo dice: "falta"). Los mensajes que
-//! hace la biblioteca (`CXCMD_UNIQUE`) los suelta ella cuando el programa los contesta.
+//! - Los sucesos de entrada (`suceso`): las teclas de las ventanas de la caja (`CajaGrafica::tomar_sucesos`) y lo que
+//!   meta `AddIEvents` pasan por los brokers activos, en orden de prioridad, y por sus filtros activos que casen
+//!   (`MatchIX`). De un filtro que casa: un remitente manda un `CXM_IEVENT` con su identificador y una copia del
+//!   suceso (`CxMsgData`), una señal señala a su tarea y un traductor a nada se lo traga (oráculo `cx2.c`, con la
+//!   commodities.library 45.2).
+//!
+//! Lo que falta: lo tragado le llega igual a la ventana (la caja pasa las teclas a intuition antes que a commodities);
+//! el ratón no pasa por commodities; los traductores con sucesos, los objetos de usuario y los de depuración no hacen
+//! nada; `DivertCxMsg` y `RouteCxMsg`, tampoco. Los mensajes que hace la biblioteca los suelta ella cuando el programa
+//! los contesta.
 
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
@@ -89,7 +96,9 @@ const CBERR_SYSERR: u32 = 1;
 const CBERR_DUP: u32 = 2;
 const NBU_UNIQUE: u16 = 1;
 const NBU_NOTIFY: u16 = 2;
+const CXM_IEVENT: u32 = 32;
 const CXM_COMMAND: u32 = 64;
+const IECLASS_RAWKEY: u8 = 1;
 const CXCMD_UNIQUE: u32 = 25;
 
 /// `struct NewBroker`.
@@ -106,14 +115,19 @@ const MSG_TIPO: u32 = 20;
 const MSG_ID: u32 = 24;
 const MSG_DATO: u32 = 28;
 const MSG_TAMANO: u32 = 32;
+/// Tras el mensaje, una `struct InputEvent` (22 bytes) para los `CXM_IEVENT`: lo que da `CxMsgData`.
+const MSG_SUCESO: u32 = MSG_TAMANO;
+const MSG_RESERVA: u32 = MSG_TAMANO + 24;
 const OBJ_TAMANO: u32 = 16;
 const MAX_OBJETOS: usize = 4096;
 
 enum Clase {
     Broker { nombre: Vec<u8>, unico: u16, puerto: u32 },
-    // El IX del filtro: lo mirará MatchIX cuando la caja pase los sucesos de entrada por commodities.
-    #[allow(dead_code)]
     Filtro(Ix),
+    Remitente { puerto: u32, id: u32 },
+    Senal { tarea: u32, bit: u32 },
+    /// Un traductor: la lista de sucesos que pone en lugar del que llega (0: a nada, se lo traga).
+    Traductor { lista: u32 },
     Otro,
 }
 
@@ -283,7 +297,7 @@ impl Cx {
         let mut quedan = Vec::new();
         for &m in &self.mensajes {
             if ex.mem.leer8(m + 8).ok() == Some(nt::FREEMSG) {
-                let _ = ex.free_mem(m, MSG_TAMANO);
+                let _ = ex.free_mem(m, MSG_RESERVA);
             } else {
                 quedan.push(m);
             }
@@ -296,7 +310,7 @@ impl Cx {
         if puerto == 0 || self.mensajes.len() >= 256 {
             return Ok(Accion::Seguir);
         }
-        let m = reservar(ex, MSG_TAMANO)?;
+        let m = reservar(ex, MSG_RESERVA)?;
         if m == 0 {
             return Ok(Accion::Seguir);
         }
@@ -306,6 +320,73 @@ impl Cx {
         ex.mem.escribir32(m + MSG_ID, id)?;
         self.mensajes.push(m);
         ex.put_msg(puerto, m)
+    }
+
+    /// Un suceso de entrada por los brokers activos (por prioridad) y sus filtros activos que casen. Devuelve si un
+    /// traductor a nada se lo tragó.
+    pub fn suceso(&mut self, ex: &mut Exec<MemoriaCaja>, clase: u8, codigo: u16, calif: u16) -> Result<bool, Fallo> {
+        self.recoger(ex);
+        let mut brokers: Vec<(i8, u32)> = self
+            .objetos
+            .iter()
+            .filter(|(_, o)| o.tipo == CX_BROKER && o.activo && o.padre == 0)
+            .map(|(&d, o)| (o.pri, d))
+            .collect();
+        brokers.sort_by(|a, b| b.0.cmp(&a.0));
+        let mut tragado = false;
+        for (_, b) in brokers {
+            let filtros = self.objetos.get(&b).map(|o| o.hijos.clone()).unwrap_or_default();
+            for f in filtros {
+                let casa = matches!(self.objetos.get(&f),
+                    Some(Objeto { tipo: CX_FILTER, activo: true, clase: Clase::Filtro(ix), .. }) if match_ix(clase, codigo, calif, ix));
+                if !casa {
+                    continue;
+                }
+                let hijos = self.objetos.get(&f).map(|o| o.hijos.clone()).unwrap_or_default();
+                for h in hijos {
+                    let Some(o) = self.objetos.get(&h).filter(|o| o.activo) else { continue };
+                    match o.clase {
+                        Clase::Remitente { puerto, id } => {
+                            if let Some(m) = self.mensaje(ex, CXM_IEVENT, id)? {
+                                ex.mem.escribir8(m + MSG_SUCESO + 4, clase)?;
+                                ex.mem.escribir16(m + MSG_SUCESO + 6, codigo)?;
+                                ex.mem.escribir16(m + MSG_SUCESO + 8, calif)?;
+                                ex.mem.escribir32(m + MSG_DATO, m + MSG_SUCESO)?;
+                                let _ = ex.put_msg(puerto, m)?;
+                            }
+                        }
+                        Clase::Senal { tarea, bit } if bit < 32 => {
+                            let _ = ex.signal(tarea, 1 << bit)?;
+                        }
+                        Clase::Traductor { lista: 0 } => tragado = true,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        Ok(tragado)
+    }
+
+    /// Una tecla de una ventana de la caja (código del Amiga, $80 al soltar; calificadores), por commodities.
+    pub fn tecla(&mut self, ex: &mut Exec<MemoriaCaja>, codigo: u16, calif: u16) -> bool {
+        self.suceso(ex, IECLASS_RAWKEY, codigo, calif).unwrap_or(false)
+    }
+
+    /// Un mensaje de la biblioteca, sin mandar: su dirección (`None` si no hay sitio).
+    fn mensaje(&mut self, ex: &mut Exec<MemoriaCaja>, tipo: u32, id: u32) -> Result<Option<u32>, Fallo> {
+        if self.mensajes.len() >= 256 {
+            return Ok(None);
+        }
+        let m = reservar(ex, MSG_RESERVA)?;
+        if m == 0 {
+            return Ok(None);
+        }
+        ex.mem.escribir8(m + 8, nt::MESSAGE)?;
+        ex.mem.escribir16(m + 18, MSG_TAMANO as u16)?;
+        ex.mem.escribir32(m + MSG_TIPO, tipo)?;
+        ex.mem.escribir32(m + MSG_ID, id)?;
+        self.mensajes.push(m);
+        Ok(Some(m))
     }
 
     pub(crate) fn llamar(&mut self, ex: &mut Exec<MemoriaCaja>, n: u16, r: &mut Registros) -> Result<Accion, Fallo> {
@@ -326,9 +407,10 @@ impl Cx {
                         }
                         o
                     }
-                    CX_TYPEFILTER | CX_SEND | CX_SIGNAL | CX_TRANSLATE | CX_DEBUG | CX_CUSTOM | CX_ZERO => {
-                        self.nuevo(ex, tipo, Clase::Otro)?
-                    }
+                    CX_SEND => self.nuevo(ex, tipo, Clase::Remitente { puerto: a[0], id: a[1] })?,
+                    CX_SIGNAL => self.nuevo(ex, tipo, Clase::Senal { tarea: a[0], bit: a[1] })?,
+                    CX_TRANSLATE => self.nuevo(ex, tipo, Clase::Traductor { lista: a[0] })?,
+                    CX_TYPEFILTER | CX_DEBUG | CX_CUSTOM | CX_ZERO => self.nuevo(ex, tipo, Clase::Otro)?,
                     _ => 0,
                 }
             }
@@ -427,7 +509,14 @@ impl Cx {
                 self.soltar_de_padre(a[0]);
                 0
             }
-            "SetTranslate" => 0,
+            "SetTranslate" => {
+                if let Some(o) = self.objetos.get_mut(&a[0])
+                    && let Clase::Traductor { lista } = &mut o.clase
+                {
+                    *lista = a[1];
+                }
+                0
+            }
             "SetFilter" => {
                 let (res, ix) = if a[1] == 0 { (0, Ix::default()) } else { parse_ix(&cadena(ex, a[1])?) };
                 if let Some(o) = self.objetos.get_mut(&a[0])
@@ -475,7 +564,7 @@ impl Cx {
             "DisposeCxMsg" => {
                 if let Some(k) = self.mensajes.iter().position(|&m| m == a[0]) {
                     self.mensajes.remove(k);
-                    let _ = ex.free_mem(a[0], MSG_TAMANO);
+                    let _ = ex.free_mem(a[0], MSG_RESERVA);
                 }
                 0
             }
@@ -489,8 +578,14 @@ impl Cx {
                 _ => 0,
             },
             "AddIEvents" => {
-                if !self.faltan.contains(&"AddIEvents") {
-                    self.faltan.push("AddIEvents");
+                // La lista de sucesos (por `ie_NextEvent`), uno a uno; como mucho 64.
+                let mut e = a[0];
+                let mut n = 0;
+                while e != 0 && n < 64 {
+                    let (clase, codigo, calif) = (l8(ex, e + 4)?, l16(ex, e + 6)?, l16(ex, e + 8)?);
+                    self.suceso(ex, clase, codigo, calif)?;
+                    e = l32(ex, e)?;
+                    n += 1;
                 }
                 0
             }

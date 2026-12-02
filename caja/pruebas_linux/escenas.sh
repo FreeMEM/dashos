@@ -21,13 +21,15 @@ if [ -z "$ESCENAS" ]; then
     ESCENAS=$(cd "$RAIZ/tools/amiga_apps" && ls *.txt | sed 's/\.txt$//' | grep -v '^todos$')
 fi
 SEGUNDOS=${ESCENAS_SEGUNDOS:-30}
+# Acciones del compositor antes de las fotos (compositor_falso.py: "esperar:10 clic:90,93@2"...), separadas por espacios.
+ESCENAS_ACCIONES=${ESCENAS_ACCIONES:-}
 # La caja de ARM en un PC: CAJA_X=../build-linux/caja-amiga CAJA_EMU=qemu-aarch64.
 for e in $ESCENAS; do
     t=$(mktemp -d) || exit 1
     cp "$AQUI/../pruebas68k/lanzador.exe" "$t/$e"
     mkdir "$t/lanzador" "$t/sys"
     cp "$RAIZ/tools/amiga_apps/$e.txt" "$t/lanzador/"
-    (cd "$t" && python3 "$AQUI/compositor_falso.py" wl.sock "$SALIDA/$e-0.png" "esperar:$((SEGUNDOS - 8))" "fotos:$SALIDA/$e" \
+    (cd "$t" && python3 "$AQUI/compositor_falso.py" wl.sock "$SALIDA/$e-0.png" $ESCENAS_ACCIONES "esperar:$((SEGUNDOS - 8))" "fotos:$SALIDA/$e" \
         > "$SALIDA/$e-compositor.txt" 2>&1) &
     cp_pid=$!
     sleep 0.5

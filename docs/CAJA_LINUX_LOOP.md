@@ -238,13 +238,13 @@ Huecos que quedan (de lo visto):
 |---|---|
 | ~~La red de la caja de Linux (bsdsocket sobre zócalos de Linux)~~ hecha (2026-11-28, abajo) | Tachyon, Hangar |
 | ~~El sonido de la caja de Linux~~ el de AHI y audio.device, hecho (2026-11-28, abajo); el de Paula, de dashos-2f (M6) | AmigaAMP, ProTracker |
-| Los sucesos de entrada por commodities (las teclas de los filtros) | MUI (su tecla de mostrar), Exchange |
-| La datatypes.library 44.47 de 3.9 no abre (su `Open` falla sin llamar a nada); la 47.3 de 3.2 sí | AmigaAMP con el sistema de 3.9 |
-| Las secuencias de escape de MUI en los textos salen como cuadrados | MUI-Demo |
+| ~~Los sucesos de entrada por commodities (las teclas de los filtros)~~ hechos (2026-11-28, abajo); falta lo de Exchange (las órdenes a los brokers) | MUI (su tecla de mostrar), Exchange |
+| ~~La datatypes.library 44.47 de 3.9 no abre sin `AddDatatypes` antes~~ con el arranque (`S:Caja-Startup`), abre (2026-11-29, abajo) | AmigaAMP con el sistema de 3.9 |
+| ~~Las secuencias de escape de MUI en los textos salen como cuadrados~~ eran el espacio duro: arreglado con los 24 glifos (comprobado otra vez el 2026-11-28) | MUI-Demo |
 | ExtendFont, StartNotify, screennotify.library | diskfont de 3.9, AmigaAMP, MUI |
 | ~~El guion de entrada de `Execute`~~ hecho (2026-11-28, abajo); faltan las redirecciones y las órdenes internas del Shell | Execute |
-| ~~Los comentarios (Filenote)~~ hechos (2026-11-28, abajo); MakeLink, que dos aún no tiene | MakeLink, Filenote |
-| `DoPkt`, workbench.library de disco | Owner, xadList |
+| ~~Los comentarios (Filenote)~~ y ~~MakeLink~~ (los duros), hechos (2026-11-28, abajo) | MakeLink, Filenote |
+| ~~`DoPkt`, workbench.library de disco~~ hecho (2026-11-28, abajo) | Owner, xadList |
 | ~~Los ficheros de Linux sin `x` salen sin la "e"~~ hecho (2026-11-28, abajo) | Which |
 
 Las escenas de amiga-apps en la caja de Linux (`pruebas_linux/escenas.sh`, con `CAJA_AMIGAOS` el AmigaOS del usuario con
@@ -255,11 +255,12 @@ los programas; en x86 con RelevoJIT y, algunas, en ARM con Emu68 por qemu):
 | juegos | AMines se juega; AmiMineSweeper (Blitz) pinta en el chipset y no se ve | - |
 | forja, hangar, tachyon | abren sus ventanas (sin red: Tachyon dice el error) | - |
 | amp | no abre en la escena (con el sistema de 3.9 y su datatypes 44.47); a mano, con la 47.3, sí | - |
-| pt (ProTracker) | cae su tarea (error de bus) | lee la CIA-A ($BFE001): la caja de Linux no lleva los chips |
-| dopus | cae (error de bus) | lee $FFFFEC (la ROM) y cae |
+| pt (ProTracker) | abre su pantalla entera (640x480, "PT4.1 RTG"), con los chips de M6 (PR #30); no falta nada | sin probar desde M6 |
+| dopus | abre su escritorio (SYS, Caja, Linux), una barra de botones y un lister ("DOS error: device (or volume) is not mounted"); solo faltan bibliotecas de disco que no están instaladas | sin probar desde M6 |
 | lw (LightWave) | cae por la excepción 11 (instrucciones de la FPU: RelevoJIT no la tiene) | no cae, pero no abre ventana |
 | octamed | escribe en la página 0 y cae | igual |
-| multiview, modeler, musica, cia, red | sin ventana en el tiempo de la escena | - |
+| musica (HippoPlayer) | abre, carga mod.Elysium y suena por Paula con los chips de M6b (PR #32); los botones salen sin letras | sin probar |
+| multiview, modeler, cia, red | sin ventana en el tiempo de la escena | - |
 
 Lo que es del motor (la FPU de RelevoJIT) y de los chips en Linux (CIA, la salida de Denise a una ventana) va a quien
 los lleva (dashos-x86, dashos-2f).
@@ -364,3 +365,269 @@ rompía la memoria de detrás (el Enforcer: `ListaRota` en el `FreeVec` siguient
 nodos de 128 bytes abre sus ventanas (con la datatypes de 3.2; con la de 3.9, sigue el hueco de antes). Aún no carga
 el MP3 que se le pasa ("no file") y algunos botones salen con letras raras: queda mirarlo. Así que el sonido aún no
 se ha oído con un programa de verdad, solo con `tono.exe`.
+
+### 2026-11-28: AmigaAMP, más cerca; la traza de dos con nombres
+
+- `CAJA_AMIGA_TRAZA=1` enseña ahora, entre comillas, el nombre que llevan en D1 las funciones de dos que lo llevan
+  (Open, Lock, LoadSeg, MatchFirst, GetVar...): `dos Open($268c68, $3ed, ...) = $b7963 "AmigaOS:Apps/Mods/acorde.mp3"`.
+- `ENVARC:` (en un Amiga, `SYS:Prefs/Env-Archive`), en `Caja:EnvArc`, junto a `T:` y `ENV:` (solo en Linux): sin él, el `StartNotify`
+  de AmigaAMP sobre sus preferencias fallaba.
+- AmigaAMP abre sus ventanas, lee el MP3 y lo pone en su lista ("acorde --:--"), pero no se pone a tocar solo y el
+  compositor de mentira solo hacía clics en la primera ventana (aquí, una tira sin título). Ahora `clic:X,Y@N` hace
+  clic en la ventana N, y `escenas.sh` acepta `ESCENAS_ACCIONES`. Un clic en el segundo botón de la ventana principal
+  llega, pero no se pone a tocar (los botones salen con letras raras y no sé cuál es reproducir). Queda mirarlo.
+
+### 2026-11-28: MakeLink
+
+`MakeLink(name, dest, soft)`: los enlaces duros. Lo que dice el oráculo en `RAM:` de 3.1 (`pruebas68k/enlace.c`): el
+duro se hace, se lee por él y sigue tras borrar el original; Examine por un cerrojo lo da como fichero (-3). El blando
+no está hecho (ERROR_NOT_IMPLEMENTED), y sobre un nombre que ya está, ERROR_OBJECT_EXISTS. La caja hace lo mismo: el
+trait de ficheros tiene `enlazar` (de serie, no se puede), y en Linux es un enlace duro de verdad (`linkat` por
+`/proc/self/fd`, que no pide privilegios). La guardia lo trata como crear (en el cajón) y como cambiar (el objeto): un
+enlace a algo protegido dejaría escribirlo con otro nombre.
+
+Lo que no puede salir igual, y la prueba no mira: ExNext da en el Amiga el enlace como tipo -4 y el original como -3,
+y en Linux los dos nombres son el mismo fichero; y `RAM:` deja hacer un enlace de un cajón (aun dentro de sí mismo),
+y Linux no.
+
+De paso: `red2.exe` falló una vez en `prueba.sh`. Elegía un puerto libre P y daba por libres P+1 y P+2; si otro
+programa tenía P+2 abierto, "un puerto cerrado" no lo estaba. Ahora busca un P con los tres libres.
+
+### 2026-11-28: DoPkt y DeviceProc
+
+`DoPkt(port, action, ...)` al puerto de un volumen (el de mentira de su `DosList`, que da DeviceProc). Como en la caja
+no hay procesos que lleven los volúmenes, dos atiende las acciones más usadas con lo que ya tiene
+(`dos/src/paquetes.rs`): IS_FILESYSTEM, FLUSH, CURRENT_VOLUME, LOCATE_OBJECT, FREE_LOCK, COPY_DIR, PARENT,
+EXAMINE_OBJECT, EXAMINE_NEXT, DELETE_OBJECT, CREATE_DIR, SET_COMMENT y SET_PROTECT. D0 es el res1 y IoErr el res2; lo
+demás da ERROR_ACTION_NOT_KNOWN, como un manejador que no lo entiende. Las acciones con nombre lo buscan desde el
+cerrojo que dan. Por paquete, EXAMINE deja el nombre y el comentario de la FileInfoBlock en BSTR, como el manejador
+(es Examine de dos quien los pasa a C): lo dice el oráculo. Y `DeviceProc`, la vieja, que no estaba: el puerto, y con
+una asignación su cerrojo en IoErr. Oráculo: `pruebas68k/paquete.c`, en `RAM:`.
+
+### 2026-11-28: Owner y xadList; AmigaAMP, parado
+
+- Con el sistema de prueba de caffeine (`~/.cache/caffeine-prueba/sistema`): `xadList f.txt` lista ("unknown": no es
+  un archivo comprimido, lo correcto). `Owner f.txt 0` manda un `DoPkt` con la acción 20000, que no es de AmigaOS (será
+  de un sistema de usuarios como MuFS), y dice "packet request type unknown", como con un FFS que no la sabe. La
+  workbench.library ya es la nativa (de amiga-apps).
+- AmigaAMP: el MP3 está en su lista, pero no se pone a tocar. Probado: un clic en el segundo y en el cuarto botón de
+  su ventana principal (las etiquetas salen con letras de una fuente de símbolos que no se carga; "fbb" y "aaf" serían
+  "|<<" y ">>|", y "a" sería ">") y doble clic en la canción de la lista. Los clics llegan a la caja (el compositor
+  manda enter, motion y button a esa ventana), pero AmigaAMP no hace nada. Pinta su propia carátula; puede que atienda
+  el ratón de otra forma. Queda parado.
+
+### 2026-11-28: los sucesos de entrada por commodities
+
+Las teclas de las ventanas de la caja y lo que meta `AddIEvents` pasan por commodities (`comodidades.rs`, `suceso`):
+por los brokers activos, en orden de prioridad, y por sus filtros activos que casen (`MatchIX`). De un filtro que casa,
+un remitente manda un `CXM_IEVENT` con su identificador y una copia del suceso (`CxMsgData`), una señal señala a su
+tarea y un traductor a nada se lo traga. Intuition guarda cada tecla (código del Amiga y calificadores) y la caja las
+pasa a commodities tras atender al compositor (`CajaGrafica::tomar_sucesos`). Oráculo `cx2.c`, con la
+commodities.library 45.2: con el broker apagado o el filtro apagado no llega nada; "alt" casa con los dos Alt; una
+tecla al soltar no casa con "ctrl alt k".
+
+Falta: lo tragado le llega igual a la ventana (intuition va antes que commodities), el ratón no pasa por commodities,
+los traductores con sucesos y los objetos de usuario no hacen nada, y Exchange (sus órdenes a los brokers van por las
+funciones privadas de la biblioteca). Sin probar con el teclado de verdad: el compositor de mentira no tiene teclado.
+
+### 2026-11-28: por qué no abre la datatypes.library 44 de 3.9
+
+Su `Open` llama a `FindNamedObject` de utility (no salía en la traza de exec: con `ENV:traza-amiga` sí, que ahora
+vale también para el primer programa, no solo para los que se lanzan después) y, como no encuentra lo que busca, falla.
+Lo que busca lo crea `AddDatatypes`, que en un Amiga corre la Startup-Sequence al arrancar ("AddDatatypes REFRESH
+QUIET"). Comprobado con el sistema de prueba de caffeine (la 44.48, que dice 44.47 al abrirla): con `AddDatatypes`
+antes, abre. Tarda unos 10 ms. La caja no tiene arranque, así que nadie lo corre. Queda decidir dónde lanzarlo.
+
+`pruebas68k/abre.c`: abre la biblioteca que se le diga y dice su versión (para cazar huecos con bibliotecas de disco).
+
+### 2026-11-29: el arranque de la caja de Linux (S:Caja-Startup)
+
+Como la Startup-Sequence, y como el prefijo de WINE (idea de jefe-dash): si en el `SYS:` de la caja
+(`~/.local/share/caja-amiga`, o `$CAJA_AMIGA_SYS`) está `S:Caja-Startup`, la caja lo pasa por `Execute` antes del
+programa. `CAJA_AMIGA_SIN_ARRANQUE=1` se lo salta.
+
+- `caja_linux.c` ejecuta antes del programa un programa 68k pequeño (`pruebas68k/arranque.c`, dentro de la caja como
+  bytes: `caja/arranque_hunk.h`) que hace `Execute("", Open("SYS:S/Caja-Startup"), Output())`. Sin el fichero, nada.
+- Lo que deja el arranque se queda, como lo de la Startup-Sequence (`caja_arranque`): mientras corre, lo que se reserva
+  es del sistema y la defensa no deshace nada al acabar; después saca otra foto, que es como empieza el programa. Sin
+  eso, los tipos de `AddDatatypes` se soltaban al acabar el arranque.
+- Al crear el cajón de la caja por primera vez, si el AmigaOS del usuario (`$CAJA_AMIGAOS`) tiene `C/AddDatatypes`, se
+  escribe un `S:Caja-Startup` de serie con "AmigaOS:C/AddDatatypes REFRESH QUIET". El usuario puede poner sus Assign y
+  lo que quiera.
+
+Con eso, la datatypes.library 44 de 3.9 abre (el sistema de prueba de caffeine). `prueba.sh` lo prueba con un
+`S:Caja-Startup` que llama a `eco.exe`, con y sin `CAJA_AMIGA_SIN_ARRANQUE`.
+
+### 2026-11-29: Tachyon en un escritorio de verdad (niri), y la geometría de las ventanas
+
+Pedido del usuario: Tachyon en Linux, con captura. Con el compositor de mentira, Tachyon carga aminet.net entera (el
+logo, la lista y los iconos). En niri, con la caja a 2x, la ventana de su pantalla propia ("TACHYON") crecía sin
+parar (2048x1440, 10158x2278, 10158x9314...) y se veía gris. La caja no decía la geometría de sus ventanas
+(`xdg_surface.set_window_geometry`), y niri la calculaba juntando las `wl_subsurface` de las ventanas de dentro de la
+pantalla propia: una fuera de sitio la hacía enorme. Ahora la caja la dice en cada commit (la superficie, a su
+factor): se queda en 2048x1440 y se ve Aminet.
+
+Después, lo que vio el usuario en niri:
+- La pantalla propia no cabía: medía el alto entero de la pantalla real a 2x (1440) y niri da menos (su barra). En Linux,
+  el Workbench deja un margen de 64 píxeles reales (`tamano_escritorio`): 1024x688 a 2x, y cabe.
+- Al mover una ventana dentro de una pantalla propia, desaparecía. El arrastre sumaba lo que se movía el ratón en las
+  coordenadas de la ventana, que se movía con él, y cada paso se contaba otra vez. Ahora va en las de la pantalla: dónde
+  estaba la ventana más lo que se movió el ratón desde que se pulsó. Mientras dura, la ventana no recibe el ratón (una
+  región de entrada vacía), así el compositor lo da en la pantalla. Sin comprobar aún en niri (el usuario lo prueba).
+
+### 2026-11-29: la letra del anfitrión
+
+Pedido del usuario: que las letras se integren mejor con el sistema. Ampliada (a 2x en pantallas grandes), la caja de
+Linux escribe ahora todo el texto en topaz con la letra del anfitrión: Noto Sans (normal, gruesa y fija), o DejaVu o
+Liberation si no está, y Roboto (la de DashOS) si no hay ninguna. `CAJA_AMIGA_LETRA`, `CAJA_AMIGA_LETRA_GRUESA` y
+`CAJA_AMIGA_LETRA_FIJA` eligen otro `.ttf`; `CAJA_AMIGA_LETRA=topaz` lo apaga. Sin fontconfig: la caja no tiene libc.
+A 1x no cambia nada (el texto nítido solo se escribe al ampliar). En DashOS sigue como estaba (solo con el aspecto
+"como DashOS").
+
+Es el mismo mecanismo del aspecto "como DashOS" (`nitido.rs`): se pinta topaz a 1x, se apunta el hueco con lo de debajo
+y lo que quedó, y al ampliar, si el hueco sigue igual, se escribe con la letra del anfitrión. Lo nuevo:
+- Todo el `Text()` de los programas, no solo los gadgets de intuition, y el título de las ventanas del aspecto clásico.
+- Solo con topaz. Otra fuente la eligió el programa y puede ser de dibujos.
+- Los textos que un programa pinta en un mapa aparte y copia a la ventana (Tachyon pinta la página así): se apuntan en
+  el mapa y pasan con la copia (`textos_que_pasan`).
+- Con región de recorte, o si el texto se sale del recorte por la derecha: el hueco acaba ahí y la letra se corta
+  igual (`Alinea::Recorte`: ni se encoge ni lleva "…").
+- Lo que MUI pinta tras el texto ya no lo estropea (`Encima`): el subrayado de la tecla rápida va bajo su letra, y un
+  botón desactivado (su tinta repintada en gris) sale en gris.
+
+Probado con el compositor de mentira a 2560x1440 (`COMPOSITOR_FALSO_PANTALLA`): Tachyon (la página de Aminet entera,
+el campo de la URL y el título), Hangar (la lista y los botones de MUI, también los desactivados), Forja y AmigaAMP, en
+la caja de x86 y en la de ARM. Las escenas abren las mismas ventanas que main.
+
+### 2026-11-29: AmigaAMP toca
+
+Con la pista de jefe-dash (mirar qué IDCMP pide al abrir sus ventanas): las tres ventanas de AmigaAMP son de
+window.class y llevan `WINDOW_SharedPort`, su propio puerto para todas. La caja no lo atendía: cada ventana tenía su
+puerto, con otra señal, y AmigaAMP esperaba en el suyo sin enterarse de nada (los clics llegaban, pero a otro puerto).
+Ahora:
+- Con `WINDOW_SharedPort`, la ventana se abre sin IDCMP, se le pone ese puerto y después `ModifyIDCMP`, como en el
+  Amiga. `WINDOW_SigMask` da su señal, también antes de abrirla. `WM_HANDLEINPUT` saca solo los mensajes de su
+  ventana (en el puerto hay de las otras). Cerrar una no toca el puerto: es del programa.
+- Al tocar, AHI no devolvía nunca la primera escritura sin servidor de sonido (las escenas no lo tienen): la salida
+  callada tenía hueco 0 y la mezcla no avanzaba. Ahora la salida callada acepta y tira, y la mezcla va al ritmo del
+  reloj: las peticiones acaban igual. `prueba.sh` lo prueba con `tono.exe` sin servidor (antes se colgaba).
+
+Con eso, un clic en el botón de tocar y AmigaAMP decodifica el MP3 y lo toca: el tiempo avanza y la canción acaba.
+Prueba nueva: `puerto_compartido` en `intuition/tests/reaction.rs` (dos ventanas en un puerto; sin oráculo:
+window.class no está en el Kickstart 3.1).
+
+Lo que queda:
+- En la caja de x86, el decodificador de MP3 instalado en el sistema de prueba (`mpega.library` para 68040/60 con FPU)
+  cae por la excepción 11: RelevoJIT aún no tiene FPU (la lleva la sesión de x86). Con la `mpega040.library` del mismo
+  paquete (sin FPU) toca. En la caja de ARM (Emu68, con FPU), la de serie no cae.
+- Las etiquetas de sus botones salen con letras ("a", "fbb"...): son de una fuente de símbolos que no se carga.
+- La salida de DashOS sin la llave del sonido (`pegamento/src/sonido.rs`) tiene el mismo hueco 0: AHI tampoco
+  devolvería las escrituras. Sin tocar (no es de Linux).
+
+### 2026-11-29: lo que les faltaba a ProTracker y Directory Opus
+
+Pedido por jefe-dash tras M6 (los chips en la caja nativa, PR #30, de dashos-2f): con los chips, ProTracker 4.1 abre su
+pantalla y Directory Opus 5 pasa de la ROM, y las escenas decían las funciones que les faltaban. Cada una con su prueba
+del oráculo (FS-UAE con el Kickstart 40.68), que `prueba.sh` pasa en las dos cajas:
+- `gfx2.c` (graphics): `LoadView` (queda en `GfxBase->ActiView`; no hay copper que cargar), `EraseRect` (con la pluma 0
+  sin capa o con el relleno de serie; nada con `LAYERS_NOBACKFILL`; un gancho de 68k aún no se llama) y `TextFit`
+  (cuántas letras caben en un ancho y un alto, con el rectángulo límite y hacia atrás). De paso, `SetSoftStyle` y
+  `AskSoftStyle`, que no hacían nada, y `TextExtent`, que no contaba la negrita (`tf_BoldSmear` a la derecha) ni la
+  cursiva (media altura a cada lado) ni daba lo del oráculo sin letras.
+- `dos4.c` (dos): `SetProgramName`, `SetPrompt` y `SetCurrentDirName` (siempre DOSTRUE; cortan a 102, 58 y 78
+  letras). Los `Get` del CLI con el búfer corto devuelven DOSTRUE, cortado, con IoErr 120 (antes, DOSFALSE y vacío).
+- `intui2.c` (intuition): `DrawImageState` (una `Image` de siempre, como `DrawImage` en cualquier estado; a una BOOPSI,
+  `IM_DRAW` con una copia del `RastPort`; `DrawImage` de una BOOPSI también, que antes daba `NoImplementada`),
+  `ObtainGIRPort` y `ReleaseGIRPort` (un `RastPort` por ventana con su capa, su mapa y su fuente, plumas 1 y 0, JAM1).
+  El `GM_RENDER` de los gadgets BOOPSI lleva ahora ese mismo `RastPort`, como en el Amiga.
+
+`gfx2` e `intui2` abren ventanas: `prueba.sh` las pasa con el compositor de mentira. Escenas pt, dopus, forja, hangar,
+tachyon y juegos en la caja de x86: las mismas ventanas que antes, y a pt y dopus ya no les falta ninguna función de la
+caja.
+
+### 2026-11-29: la cadena de entrada de input.device
+
+Pedido por dashos-2f (M6b): ProTracker 4.1 no carga módulos sin ratón ni teclado, y los lee con un manejador que pone
+en input.device (`IND_ADDHANDLER`). La caja los apuntaba, pero no les llamaba. Ahora, mientras haya alguno:
+- intuition retiene los eventos del compositor (`retener_entrada`), y la caja los pasa por la cadena con la pila de
+  una tarea, como BOOPSI (`cadena_entrada` en `pegamento/src/lib.rs`): cada evento como una `struct InputEvent`
+  (`caja_intuition::entrada`): el ratón como `IECLASS_RAWMOUSE` (botones y lo que se movió), las teclas como
+  `IECLASS_RAWKEY`, con sus calificadores y la hora;
+- de la prioridad más alta a la más baja; intuition va en la 50: los de más de 50 pueden quitar el evento y entonces
+  no le llega; los demás lo reciben después;
+- de uno en uno, como en el Amiga: el manejador de ProTracker descoloca su pila con dos en la lista (vuelve a meter A2
+  por cada evento y lo saca una sola vez), y el programa caía al primer clic;
+- el primer movimiento en una superficie cuenta desde su (0, 0): ProTracker lleva su propio puntero sumando lo que se
+  mueve, y así lo tiene donde el de verdad.
+Sin manejadores, todo va como antes.
+
+Los botones, ProTracker no los lee de la cadena (de `IECLASS_RAWMOUSE` solo usa el movimiento): los lee del hardware
+(CIA-A, `POTGOR`). Para eso, `CajaGrafica::botones_raton()` da los que están pulsados tal como llegan del compositor,
+aunque un manejador se coma el evento; los chips del modo mixto los ponen ahí (dashos-2f).
+
+Prueba nueva: `manejador.exe` en `prueba.sh` (con el compositor de mentira: un manejador de prioridad 51 ve el clic y
+el movimiento con su `is_Data` y se come el clic, que no llega a la ventana; sin oráculo: en FS-UAE no hay quien haga
+el clic) y `intuition/tests/entrada.rs`. Escenas de Directory Opus (que también pone un manejador), juegos y Hangar con
+clics: las mismas ventanas que antes.
+
+
+### 2026-11-29: las ventanas de una pantalla propia, sueltas (Tachyon como una ventana de Linux)
+
+Pedido del usuario, tras probar Tachyon en niri: la ventana de Tachyon quedaba dentro de la de su pantalla propia
+("TACHYON"), con el gris alrededor. Quiere que se ajuste a la ventana del anfitrión, que parezca una de Linux, y que
+redimensionarla vaya en los dos sentidos (su gadget de tamaño mueve la del anfitrión, y el mosaico de niri la ajusta).
+
+En la caja de Linux (`Compositor::pantallas_sueltas`), una pantalla propia ya no es una ventana del anfitrión: sus
+ventanas van sueltas, como las del Workbench (cada una, un `xdg_toplevel`). Eso trae lo que ya tenían esas: el
+`configure` del compositor con otro tamaño llega como `IDCMP_NEWSIZE` (con los límites de la ventana y de su pantalla),
+y el gadget de tamaño pide al compositor que la redimensione (`xdg_toplevel.resize`). Los menús van en la barra de la
+ventana, como siempre. La pantalla solo tiene ventana si el programa pinta en ella (lo que se pinta al abrirla no
+cuenta), y desde el principio si trae su propio mapa (`SA_BitMap`: juegos y demos). `CAJA_AMIGA_PANTALLAS=propias` lo
+deja como antes. En DashOS no cambia nada.
+
+Probado con el compositor de mentira, que ahora sabe mandar un tamaño (`tamano:AxL`): Tachyon abre solo su ventana
+(768x482) y se ajusta a 560x380 y a 790x536 (el alto, el de su pantalla). ProTracker pinta en su pantalla y la sigue
+teniendo. Prueba nueva: `pantallas_sueltas` en `intuition/tests/pantallas.rs`.
+
+GNOME: sin pantalla (`gnome-shell --headless`, en su propio bus) la caja se conecta, pero GNOME se queda colgado en
+cuanto un cliente pide el ratón y el teclado de un asiento sin aparatos (les pasa también a los suyos), y no da
+capturas a otros programas. Falta probarlo en una sesión de GNOME de verdad.
+
+### 2026-11-29: Tachyon abre webs por https (AmiSSL)
+
+Lo vio el usuario en niri: `https://tachyon.freemem.space` daba "timed out connecting". Eran tres cosas:
+- AmiSSL estaba instalado (`AmigaOS:AmiSSL`), pero la caja no ponía lo que pone su instalador en `S:User-Startup`:
+  ahora, como `MUI:`, `AmiSSL:` y `LIBS: AmigaOS:AmiSSL/Libs` si el AmigaOS del usuario los trae (`ramlib.rs`).
+- `amissl_v362.library` tiene 5461 funciones (OpenSSL: todas las que caben con LVO de 16 bits) y exec solo contaba
+  4096: `InitResident` la rechazaba (`TablaMala`) y amisslmaster probaba versiones viejas. Ahora, hasta 32768 / 6.
+- AmiSSL busca sus certificados en `AmiSSL:certs/` y la carpeta es `Certs`: la caja de Linux distinguía mayúsculas y
+  minúsculas. Ahora, como un disco del Amiga, lo que no está tal cual se busca componente a componente sin mirarlas
+  (`con_su_caja` en `linux/archivos.rs`; solo cuando no está tal cual).
+Con eso, en la caja de ARM la página carga entera (25 s bajo qemu). En la de x86 llega y luego Tachyon cae por la
+excepción 11 al pintarla (instrucciones de la FPU: RelevoJIT aún no la tiene; la lleva la sesión de x86).
+
+Pruebas nuevas: `make_library_con_5461_funciones` (exec) y un camino con otras mayúsculas en `prueba.sh`.
+
+### 2026-11-29: la letra nítida al editar un campo
+
+Lo vio el usuario en niri: al escribir en medio de la URL de Tachyon, el campo mezclaba la letra del anfitrión con la
+topaz ampliada y dejaba restos de lo de antes. MUI vuelve a escribir el campo desde el cursor, y la letra del cursor
+aparte:
+- Un texto nítido que dejaba de valer porque el programa pintaba encima de una parte solo se repintaba en esa parte:
+  en la ventana se quedaba la letra nítida en el resto. Ahora el daño crece con todos los textos que toca, valgan o no
+  (`dano_con_textos`), y se repintan enteros.
+- Un texto que pisa en parte a otro de la misma línea es una edición: los dos van en topaz (la letra nítida no casa
+  con las posiciones de topaz ni con el cursor) y la zona se queda en topaz hasta que el programa la vuelve a escribir
+  entera, o su línea desde el principio (`zonas_topaz` en el lienzo). Las filas de una lista que se desplaza no son la
+  misma línea: siguen nítidas.
+Mientras se edita, el campo se ve entero en topaz, sin mezclas; cuando el programa lo vuelve a escribir entero, otra vez
+con la letra del anfitrión. El compositor de mentira sabe escribir (`teclas:TEXTO`).
+
+Prueba nueva: `dano_crece_con_los_que_ya_no_valen` (nitido.rs). Probado con Tachyon a 2560x1440 (clic en medio de la
+URL, letras, borrar, Intro) y Hangar a 2x (la lista, nítida).
+
+Y `LockLayerRom`, `UnlockLayerRom` y `AttemptLockLayerRom` de graphics (lo vio el usuario: ProTracker 4.1 salía gris
+en niri, con "falta: AttemptLockLayerRom"; la tarea que pinta su pantalla RTG no conseguía el cerrojo). Como los de
+layers.library, no esperan, y el intento siempre lo consigue: lo dice el oráculo (`pruebas68k/capa2.c`). Sin comprobar
+aún en niri que ProTracker ya no sale gris.
+

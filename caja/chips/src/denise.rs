@@ -23,7 +23,10 @@
 //!   ventana vertical, la lectura empieza en `DDFSTRT` (bits 7-2, y no antes de `$18`) por unidades de 8 ciclos de
 //!   color; al llegar a `DDFSTOP` (o a `$D8`), la unidad siguiente es la última, y en ella cada plano suma su módulo
 //!   tras su última palabra. Baja resolución: un plano por ciclo, en el orden `-,4,6,2,-,3,5,1`. Alta: `4,2,3,1` dos
-//!   veces. Los ciclos que usan los planos no los tiene el Copper.
+//!   veces. Los ciclos que usan los planos no los tiene el Copper. Una vez parada, la lectura no vuelve a empezar en
+//!   esa línea aunque llegue otra vez a `DDFSTRT` (OCS; vAmiga, `SequencerBpl.cpp`, borra `SHW` al parar). Lo pide la
+//!   pantalla del Kickstart 1.3 y del 3.1 (M2): su lista deja `DDFSTRT = $18`/`DDFSTOP = $20` al empezar el cuadro y
+//!   enciende los planos y otra DDF a mitad de la primera línea; FS-UAE (OCS) no lee en esa línea.
 //! - **Denise.** `BPL1DAT`-`BPL6DAT` (del DMA o del 68k), `BPLCON0` (planos, `HIRES`, `HAM`, `DPF`), `BPLCON1` (el
 //!   desplazamiento fino de cada campo), `BPLCON2` (`PF2PRI`), `COLOR00`-`COLOR31` y `DIWSTRT`/`DIWSTOP` (la parte
 //!   horizontal). Escribir `BPL1DAT` pasa los seis registros a la "tubería" y la arma; Denise la dibuja en el
@@ -148,19 +151,22 @@ struct Ddf {
     parar: bool,
     /// La unidad en curso es la última: cada plano suma su módulo tras su última palabra.
     ultima: bool,
+    /// Ya leyó y paró en esta línea: en OCS no vuelve a empezar hasta la siguiente, aunque llegue otra vez a
+    /// `DDFSTRT` (vAmiga, `SequencerBpl.cpp`: al parar, OCS borra `SHW`, que solo se pone en `$18`; ECS no lo borra).
+    acabada: bool,
 }
 
 impl Ddf {
     /// Lo que hace Agnus en el ciclo `h`: qué plano lee (0 a 5) y si suma su módulo después.
     fn paso(&mut self, h: u64, p: &Planos, bplcon0: u16, dma: bool) -> Option<(usize, bool)> {
         if !(dma && p.bpv) {
-            *self = Ddf::default();
+            *self = Ddf { acabada: self.acabada, ..Ddf::default() };
             return None;
         }
         if self.corre && (h == u64::from(p.ddfstop) || h == RHW) {
             self.parar = true;
         }
-        if !self.corre && h == u64::from(p.ddfstrt) && h >= SHW {
+        if !self.corre && !self.acabada && h == u64::from(p.ddfstrt) && h >= SHW {
             self.corre = true;
             self.cnt = 0;
         }
@@ -169,7 +175,7 @@ impl Ddf {
         }
         if self.cnt == 0 {
             if self.ultima {
-                *self = Ddf::default();
+                *self = Ddf { acabada: true, ..Ddf::default() };
                 return None;
             }
             if self.parar {
@@ -441,7 +447,7 @@ impl Chips {
                     self.sprites_ciclo(h, false, false, mem);
                 }
             }
-            self.planos.ddf = Ddf::default();
+            self.planos.ddf = Ddf { acabada: self.planos.ddf.acabada, ..Ddf::default() };
             self.planos.h = hasta;
             return;
         }
@@ -455,7 +461,8 @@ impl Chips {
             if sprites && h & 1 == 1 {
                 // OCS: los planos se quedan el ciclo de sprites anterior al primero suyo, y los siguientes.
                 let p = &self.planos;
-                let empiezan = dma && p.bpv && u64::from(p.ddfstrt) == h + 1 && h + 1 >= SHW;
+                let empiezan =
+                    dma && p.bpv && !p.ddf.acabada && u64::from(p.ddfstrt) == h + 1 && h + 1 >= SHW;
                 self.sprites_ciclo(h, p.ddf.corre || empiezan, video, mem);
             }
             if let Some((n, modulo)) = leido {

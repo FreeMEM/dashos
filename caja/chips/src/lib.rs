@@ -67,8 +67,13 @@
 //!
 //! Los dos CIA ([`cia`]) con sus temporizadores, el TOD y el registro serie. El teclado ([`teclado`]) va en el
 //! registro serie del CIA-A: [`Chips::tecla`] lo alimenta, y el saludo es el CIA-A pasando el registro serie a salida
-//! y volviendo. Los puertos: [`Chips::ovl`], [`Chips::led`], [`Chips::fuego`], [`Chips::disco_senales`] y
-//! [`Chips::disco_lineas`]. [`Chips::tras_el_arranque`] los deja como el Kickstart, para la caja nativa.
+//! y volviendo. Los puertos: [`Chips::ovl`], [`Chips::led`], [`Chips::fuego`], [`Chips::raton`] (M6c, los tres botones
+//! del ratón del puerto 0), [`Chips::disco_senales`] y [`Chips::disco_lineas`]. [`Chips::tras_el_arranque`] los deja como el Kickstart, para la caja nativa.
+//!
+//! Para la máquina entera (M1, fase 2): la unidad DF0 sin disco ([`disquetera`], [`Chips::poner_df0`]), que mira las
+//! líneas del CIA-B y responde en el CIA-A; `POTGO`/`POTGOR` y `JOY0DAT`/`JOY1DAT` sin nada conectado (ningún botón
+//! pulsado, los contadores a 0); y [`Chips::plazo_con`], el plazo de K8 con la chip RAM. Para M3, la salida del
+//! puerto serie ([`uart`], [`Chips::serie`]): la ROM de AROS escribe ahí su registro.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -77,19 +82,23 @@ pub mod blitter;
 pub mod cia;
 pub mod copper;
 pub mod denise;
+pub mod disquetera;
 pub mod memoria;
 pub mod paula;
 pub mod sprites;
 pub mod teclado;
+pub mod uart;
 
 use blitter::Blitter;
 use cia::Cia;
 use copper::Copper;
 use denise::Planos;
+use disquetera::Disquetera;
 pub use memoria::{MemoriaChip, SinMemoria};
 use paula::Paula;
 use sprites::Sprites;
 use teclado::Teclado;
+use uart::Uart;
 
 /// Ciclos del 68000 por segundo en un Amiga PAL (7,09379 MHz).
 pub const RELOJ_CPU_PAL: u64 = 7_093_790;
@@ -127,11 +136,20 @@ pub mod custom {
     pub const DMACONR: u32 = 0x002;
     pub const VPOSR: u32 = 0x004;
     pub const VHPOSR: u32 = 0x006;
+    /// Los contadores del ratón o la palanca de los puertos 0 y 1.
+    pub const JOY0DAT: u32 = 0x00A;
+    pub const JOY1DAT: u32 = 0x00C;
+    /// Los pines de los potenciómetros (botones derecho y central del ratón): se leen aquí y se mandan con `POTGO`.
+    pub const POTGOR: u32 = 0x016;
+    /// El número de Denise (ECS y AGA). La de OCS no lo tiene: se lee `$FFFF` (vAmiga, `DeniseRegs.cpp`,
+    /// `peekDENISEID`). Con 0, el Kickstart 3.1 cree que tiene otra Denise y hace otras listas del Copper (M2).
+    pub const DENISEID: u32 = 0x07C;
     pub const INTENAR: u32 = 0x01C;
     pub const INTREQR: u32 = 0x01E;
     pub const VPOSW: u32 = 0x02A;
     pub const VHPOSW: u32 = 0x02C;
     pub const COPCON: u32 = 0x02E;
+    pub const POTGO: u32 = 0x034;
     pub const COP1LCH: u32 = 0x080;
     pub const COP1LCL: u32 = 0x082;
     pub const COP2LCH: u32 = 0x084;
@@ -240,10 +258,18 @@ pub struct Chips {
     dmacon: u16,
     blitter: Blitter,
     paula: Paula,
+    /// M3: el puerto serie de Paula, solo la salida.
+    uart: Uart,
     /// El DMA de planos y Denise.
     planos: Planos,
     /// El DMA de sprites, los sprites de Denise y los choques.
     sprites: Sprites,
+    /// M1: la unidad DF0, si está conectada (la máquina entera; la caja nativa no la tiene).
+    df0: Option<Disquetera>,
+    /// `POTGO`: qué pines de los potenciómetros son salidas y qué ponen.
+    potgo: u16,
+    /// M6c: los pines de `POTGOR` que baja un botón pulsado (el derecho y el central del ratón del puerto 0).
+    pot_abajo: u16,
     /// Accesos a direcciones sin nada que se imite: leen 0 y no escriben.
     pub accesos_a_nadie: u64,
     /// La última de esas direcciones.
@@ -276,8 +302,12 @@ impl Chips {
             dmacon: 0,
             blitter: Blitter::default(),
             paula: Paula::default(),
+            uart: Uart::default(),
             planos: Planos::default(),
             sprites: Sprites::default(),
+            df0: None,
+            potgo: 0,
+            pot_abajo: 0,
             accesos_a_nadie: 0,
             ultimo_a_nadie: 0,
         }
@@ -342,6 +372,14 @@ impl Chips {
         set_bit(&mut self.cia_a.entrada_a, bit, !pulsado);
     }
 
+    /// M6c: los tres botones del ratón del puerto 0: el izquierdo en `/FIR0` (CIA-A, PA6, como [`Chips::fuego`]), el
+    /// derecho en `DATLY` (bit 10 de `POTGOR`) y el central en `DATLX` (bit 8). Pulsados, a 0. Un botón pulsado baja su
+    /// pin de `POTGOR` aunque esté en salida (el manual: el botón une el pin a masa; en vAmiga, `Mouse::changePotgo`).
+    pub fn raton(&mut self, izquierdo: bool, derecho: bool, central: bool) {
+        self.fuego(0, izquierdo);
+        self.pot_abajo = if derecho { 1 << 10 } else { 0 } | if central { 1 << 8 } else { 0 };
+    }
+
     /// Las líneas que el disco manda al CIA-A (PA2-PA5, activas a 0), para quien haga el disco: `cambio` (`/CHNG`,
     /// se sacó el disco), `protegido` (`/WPRO`), `pista0` (`/TK0`, el cabezal en la pista 0) y `listo` (`/RDY`).
     pub fn disco_senales(&mut self, cambio: bool, protegido: bool, pista0: bool, listo: bool) {
@@ -353,6 +391,50 @@ impl Chips {
     /// Las líneas de mando del disco, como están en los pines del puerto B del CIA-B.
     pub fn disco_lineas(&self) -> LineasDisco {
         LineasDisco(self.cia_b.puerto_b())
+    }
+
+    /// M1: conecta la unidad DF0 (o la quita con `None`). Toma las líneas del CIA-B como están ahora, sin flancos, y
+    /// pone las suyas en el CIA-A. Con ella, cada escritura en el CIA-B le llega ([`Disquetera::lineas`]) y sus
+    /// señales van a PA2-PA5 del CIA-A; [`Chips::disco_senales`] ya no hace falta.
+    pub fn poner_df0(&mut self, unidad: Option<Disquetera>) {
+        self.df0 = unidad;
+        if let Some(d) = self.df0.as_mut() {
+            d.sincronizar(self.cia_b.puerto_b());
+        }
+        self.reflejar_df0();
+    }
+
+    /// M1: la unidad DF0, si está conectada.
+    pub fn df0(&self) -> Option<&Disquetera> {
+        self.df0.as_ref()
+    }
+
+    /// M1: quita la unidad DF0 y la devuelve (para pasarla a otros chips tras un `RESET`).
+    pub fn quitar_df0(&mut self) -> Option<Disquetera> {
+        let d = self.df0.take();
+        self.reflejar_df0();
+        d
+    }
+
+    /// Las señales de DF0 en PA2-PA5 del CIA-A (sin ella, no se tocan).
+    fn reflejar_df0(&mut self) {
+        if let Some(d) = self.df0.as_ref() {
+            let m = disquetera::pra::TODAS;
+            self.cia_a.entrada_a = (self.cia_a.entrada_a & !m) | (d.senales() & m);
+        }
+    }
+
+    /// Escribe en el CIA-B y, si cambian las líneas del puerto B, se lo dice a DF0.
+    fn escribir_cia_b(&mut self, r: u8, v: u8) {
+        let antes = self.cia_b.puerto_b();
+        self.cia_b.escribir(r, v);
+        let ahora = self.cia_b.puerto_b();
+        if antes != ahora {
+            if let Some(d) = self.df0.as_mut() {
+                d.lineas(ahora);
+            }
+            self.reflejar_df0();
+        }
     }
 
     // --- El teclado ---
@@ -530,6 +612,7 @@ impl Chips {
             self.intreq |= int::BLIT;
         }
         self.paula.avanzar(hora, self.cuadro_inicio, &mut self.intreq, mem);
+        self.uart.avanzar(hora, &mut self.intreq);
         self.hora = hora;
         self.reflejar_cias();
         cuadros
@@ -571,6 +654,9 @@ impl Chips {
             let siguiente = self.cuadro_inicio.wrapping_add((off / CICLOS_POR_LINEA + 1) * CICLOS_POR_LINEA);
             t = t.min(siguiente + (n - 1) * CICLOS_POR_LINEA);
         }
+        if let Some(u) = self.uart.siguiente_suceso() {
+            t = t.min(u.max(self.hora + 1));
+        }
         // El audio mira adelante solo hasta lo que ya se sabe (como mucho, un cuadro).
         if let Some(a) = self.paula.siguiente_suceso(t, self.cuadro_inicio, self.intreq) {
             t = t.min(a);
@@ -579,6 +665,13 @@ impl Chips {
     }
 
     // --- El sonido ---
+
+    /// M6: una chip RAM mayor que los 512 KB de OCS (la de la caja nativa llega a 2 MB): los punteros del audio y del
+    /// Blitter, con la máscara `m` (`$1FFFFE` para 2 MB). El Copper, los planos y los sprites siguen con 512 KB.
+    pub fn poner_mascara_chip(&mut self, m: u32) {
+        self.paula.poner_mascara_chip(m);
+        self.blitter.poner_mascara_chip(m);
+    }
 
     /// Enciende la salida de Paula a `frecuencia` Hz desde ahora (0 la apaga), con el filtro de paso bajo o sin él.
     pub fn sonido(&mut self, frecuencia: u32, filtro: bool) {
@@ -596,6 +689,19 @@ impl Chips {
     /// Las muestras de la salida que se perdieron porque nadie las sacó a tiempo.
     pub fn muestras_perdidas(&self) -> u64 {
         self.paula.perdidas()
+    }
+
+    // --- El puerto serie ---
+
+    /// M3: saca en `buf` los bytes que han salido por el puerto serie hasta [`Chips::hora`] (ver [`uart`]). Dice
+    /// cuántos; los que no caben se quedan para la siguiente vez.
+    pub fn serie(&mut self, buf: &mut [u8]) -> usize {
+        self.uart.sacar(buf)
+    }
+
+    /// M3: los bytes del puerto serie que se perdieron porque nadie los sacó a tiempo.
+    pub fn serie_perdidos(&self) -> u64 {
+        self.uart.perdidos()
     }
 
     /// La línea /IRQ de cada CIA llega a Paula: la del CIA-A a `PORTS` (nivel 2) y la del CIA-B a `EXTER` (nivel 6).
@@ -619,7 +725,12 @@ impl Chips {
     /// hora y tras escribir en los chips (una escritura puede cambiar las dos cosas: `INTENA`, `INTREQ`, un
     /// temporizador, `BLTSIZE`...).
     pub fn plazo(&mut self, hora: u64) -> Plazo {
-        self.avanzar(hora);
+        self.plazo_con(hora, &mut SinMemoria)
+    }
+
+    /// [`Chips::plazo`] con la chip RAM `mem` (el Copper y el DMA, como en [`Chips::avanzar_con`]).
+    pub fn plazo_con(&mut self, hora: u64, mem: &mut dyn MemoriaChip) -> Plazo {
+        self.avanzar_con(hora, mem);
         Plazo { ipl: self.ipl(), siguiente: self.siguiente_suceso() }
     }
 
@@ -771,7 +882,7 @@ impl Chips {
         // El 68000 pone el byte en las dos mitades del bus: lo toma el CIA elegido, sea par o impar la dirección.
         if let Some((a, b, r)) = Self::cias(dir) {
             if b {
-                self.cia_b.escribir(r, v);
+                self.escribir_cia_b(r, v);
             }
             if a {
                 self.escribir_cia_a(r, v);
@@ -790,7 +901,7 @@ impl Chips {
         let [alto, bajo] = v.to_be_bytes();
         if let (Some((a, b, r)), 0) = (Self::cias(dir), dir & 1) {
             if b {
-                self.cia_b.escribir(r, alto);
+                self.escribir_cia_b(r, alto);
             }
             if a {
                 self.escribir_cia_a(r, bajo);
@@ -817,15 +928,37 @@ impl Chips {
                 let (v, h) = self.posicion();
                 ((v as u16 & 0xFF) << 8) | h as u16
             }
+            // Sin ratón ni palanca (la máquina entera de M1): los contadores no se mueven de 0.
+            custom::JOY0DAT | custom::JOY1DAT => 0,
+            custom::POTGOR => self.potgor(),
+            custom::DENISEID => 0xFFFF,
             custom::INTENAR => self.intena,
             custom::INTREQR => self.intreq,
             paula::reg::ADKCONR => self.paula.adkcon(),
+            uart::reg::SERDATR => self.uart.serdatr(self.intreq),
             sprites::reg::CLXDAT => self.leer_clxdat(),
             _ => {
                 self.nadie(dir);
                 0
             }
         }
+    }
+
+    /// `POTGOR`: los cuatro pines (`DATLX` en el bit 8, `DATLY` en el 10, `DATRX` en el 12, `DATRY` en el 14). Uno en
+    /// salida (su bit `OUT`, el de encima, en `POTGO`) da lo que se escribió en su `DAT`; uno en entrada, 1: nada lo
+    /// baja (sin ratón, ningún botón pulsado). Del manual (capítulo 8 y `POTGO`); en vAmiga el pin en entrada se carga
+    /// poco a poco tras haberlo puesto a 0, aquí al momento. Los demás bits, 0. M6c: un botón pulsado ([`Chips::raton`])
+    /// lo baja siempre.
+    fn potgor(&self) -> u16 {
+        let mut v = 0;
+        for dat in [8, 10, 12, 14] {
+            let salida = self.potgo & (1 << (dat + 1)) != 0;
+            let alto = if salida { self.potgo & (1 << dat) != 0 } else { true };
+            if alto {
+                v |= 1 << dat;
+            }
+        }
+        v & !self.pot_abajo
     }
 
     /// El DMA del Blitter: `DMAEN` y `BLTEN`.
@@ -843,6 +976,9 @@ impl Chips {
             return;
         }
         if self.paula.escribir_registro(off, v, self.hora, self.cuadro_inicio, &mut self.intreq) {
+            return;
+        }
+        if self.uart.escribir_registro(off, v, self.hora) {
             return;
         }
         match off {
@@ -878,6 +1014,8 @@ impl Chips {
                 let audio = self.dma_audio();
                 self.paula.dma(audio, self.hora, self.cuadro_inicio, &mut self.intreq);
             }
+            // El bit START (0), que mide los potenciómetros, no se imita: POT0DAT y POT1DAT siguen siendo de nadie.
+            custom::POTGO => self.potgo = v,
             custom::INTENA => set_clr(&mut self.intena, v, 0x7FFF),
             // El bit 14 de INTREQ no tiene uso, pero se guarda y se lee en INTREQR: medido en FS-UAE (`cia.c`,
             // "INTREQ bit 14": $4040 tras ponerlo), y vAmiga lo guarda igual (los 15 bits bajos).

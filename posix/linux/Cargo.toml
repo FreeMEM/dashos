@@ -1,0 +1,13 @@
+# La capa de Linux de DashOS (docs/POSIX_LOOP.md): las llamadas al sistema de Linux que hace relibc, hechas dentro del
+# programa con las llamadas y los servicios de DashOS. La usa el crate `sc` de DashOS (`../sc`).
+[package]
+name = "dashos-posix"
+version = "0.0.1"
+edition = "2024"
+license = "MPL-2.0"
+
+[dependencies]
+dashos = { package = "dashos-usuario", path = "../../usuario", default-features = false, features = ["posix"] }
+# Los ficheros por su ruta con nombre y el arranque desde el Shell nativo (P1b, P1c), como las órdenes de SYS:C.
+ordenes = { package = "dashos-ordenes", path = "../../ordenes" }
+shell = { package = "dashos-shell", path = "../../shell" }

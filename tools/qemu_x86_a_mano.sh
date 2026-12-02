@@ -13,11 +13,13 @@
 #                      VGA de QEMU sola (solo el GOP, como un PC sin controlador de su tarjeta).
 #   AUDIO=pipewire     el sonido del PC (por omisión pipewire; none, en silencio).
 #   QMP=ruta           un socket de QMP en esa ruta (para capturas y entrada por guion, `tools/x86_uso_capturas.py`).
+#   DISCO=fichero      otro disco en vez del de serie (L4: el de la caja Linux, `caja_linux_invitado.py disco-x86`).
+#   MEMORIA=4G         la RAM de la máquina (de serie, 2G; la caja Linux con Firefox pide 4G o más).
 #
 # El ratón es una tableta USB (posición absoluta): va donde esté el del PC, sin capturarlo. El disco es una copia del de
 # serie (`target/nvme-x86.img`): lo que se haga en DashOS se pierde al volver a lanzarlo. Lo que dice DashOS por el puerto
 # serie queda en kernel/target/x86-uso/serie.txt. Usuarios: Ana ("clave de Ana") y Carla ("clave de Carla").
-# Sin la caja Linux ni la caja Amiga: aún no van en x86.
+# Con la caja Amiga de usar (A1, docs/CAJA_LINUX_X86_LOOP.md); sin la caja Linux: aún no va en x86.
 set -eu
 cd "$(dirname "$0")/../kernel"
 PANTALLA=${PANTALLA:-1920x1080}
@@ -28,7 +30,7 @@ D=target/x86-uso
 rm -rf "$D"
 mkdir -p "$D/arranque/EFI/BOOT"
 cp ../uefi/target/x86_64-unknown-uefi/release/dashos-uefi.efi "$D/arranque/EFI/BOOT/BOOTX64.EFI"
-cp --reflink=auto target/nvme-x86.img "$D/disco.img"
+cp --reflink=auto "${DISCO:-target/nvme-x86.img}" "$D/disco.img"
 OVMF=${OVMF:-/usr/share/edk2/x64/OVMF_CODE.4m.fd}
 cp "${OVMF_VARS:-/usr/share/edk2/x64/OVMF_VARS.4m.fd}" "$D/vars.fd"
 if [ "${ACCEL:-}" = kvm ]; then
@@ -55,7 +57,7 @@ case "${SONIDO_X86:-hda}" in
     *) echo "SONIDO_X86 tiene que ser hda o virtio" >&2; exit 1 ;;
 esac
 # shellcheck disable=SC2086 # CPU, PANTALLA_QEMU, GPU y SONIDO son varias opciones de QEMU.
-exec qemu-system-x86_64 -name DashOS -M q35 $CPU -smp 4 -m 2G \
+exec qemu-system-x86_64 -name DashOS -M q35 $CPU -smp 4 -m "${MEMORIA:-2G}" \
     -drive if=pflash,format=raw,readonly=on,file="$OVMF" -drive if=pflash,format=raw,file="$D/vars.fd" \
     -drive file=fat:rw:"$D/arranque",format=raw,if=virtio \
     $PANTALLA_QEMU $GPU -serial file:"$D/serie.txt" ${QMP:+-qmp unix:"$QMP",server,nowait} \

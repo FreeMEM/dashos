@@ -6,6 +6,9 @@ use alloc::vec::Vec;
 
 use caja_exec::{Exec, Memoria};
 
+use crate::Fallo;
+use crate::acceso::Acceso;
+
 use crate::gadtools::Gt;
 use crate::lienzo::{Pinta, Rect};
 use crate::nitido::{Alinea, Estilo};
@@ -125,9 +128,66 @@ impl<C: Compositor> CajaGrafica<C> {
         l.danar(r.interseccion(&l.rect()));
     }
 
-    /// La ventana cuyo `RastPort` es `rp` (para pintar las imágenes en su lienzo con el tema).
-    pub(crate) fn ventana_de_rp(&self, rp: u32) -> Option<u32> {
-        self.intui.ventanas.iter().find(|(_, v)| v.rp == rp).map(|(w, _)| *w)
+    /// La ventana cuyo `RastPort` es `rp` (para pintar las imágenes en su lienzo con el tema): el suyo, el de
+    /// `ObtainGIRPort` u otro con su capa (la copia que manda `DrawImageState` en el `IM_DRAW`).
+    pub(crate) fn ventana_de_rp<M: Memoria>(&self, ex: &Exec<M>, rp: u32) -> Option<u32> {
+        let capa = ex.l32(rp.wrapping_add(crate::estructuras::rastport::LAYER)).unwrap_or(0);
+        let es = |v: &crate::intuition::Ventana| v.rp == rp || (v.gir != 0 && v.gir == rp) || (capa != 0 && v.capa == capa);
+        self.intui.ventanas.iter().find(|(_, v)| es(v)).map(|(w, _)| *w)
+    }
+
+    /// `ObtainGIRPort(gInfo)`: el `RastPort` para pintar un gadget, el mismo que lleva el `GM_RENDER`. Lo que dice el
+    /// oráculo (`pruebas68k/intui2.c`): con NULL, NULL; el de la ventana no es, pero tiene su capa, su mapa y su
+    /// fuente, con las plumas 1 y 0, JAM1 y sin estilo; y pedido otra vez da el mismo. Uno por ventana, que se prepara
+    /// cuando nadie lo tiene pedido. Sin ventana de la caja, el `gi_RastPort`.
+    pub(crate) fn obtain_gir_port<M: Memoria>(&mut self, ex: &mut Exec<M>, gi: u32) -> Result<u32, Fallo> {
+        use crate::boopsi::cte::ginfo;
+        if gi == 0 {
+            return Ok(0);
+        }
+        ex.tramo(gi, ginfo::TAMANO)?;
+        let w = ex.l32(gi + ginfo::WINDOW)?;
+        if !self.intui.ventanas.contains_key(&w) {
+            return ex.l32(gi + ginfo::RASTPORT);
+        }
+        self.gir_de_ventana(ex, w)
+    }
+
+    /// El `RastPort` de `ObtainGIRPort` de la ventana `w` (pedido una vez más).
+    pub(crate) fn gir_de_ventana<M: Memoria>(&mut self, ex: &mut Exec<M>, w: u32) -> Result<u32, Fallo> {
+        use crate::estructuras::rastport as rp_;
+        let Some(v) = self.intui.ventanas.get(&w) else { return Ok(0) };
+        let (rp, mut gir, cuenta) = (v.rp, v.gir, v.gir_cuenta);
+        if gir == 0 {
+            gir = ex.reservar(rp_::TAMANO, caja_exec::estructuras::memf::CLEAR)?;
+        }
+        if cuenta == 0 {
+            self.init_rast_port(ex, gir)?;
+            ex.e32(gir + rp_::BITMAP, ex.l32(rp + rp_::BITMAP)?)?;
+            ex.e32(gir + rp_::LAYER, ex.l32(rp + rp_::LAYER)?)?;
+            let f = ex.l32(rp + rp_::FONT)?;
+            if f != 0 {
+                self.set_font(ex, gir, f)?;
+            }
+            ex.e8(gir + rp_::FGPEN, 1)?;
+            ex.e8(gir + rp_::BGPEN, 0)?;
+            ex.e8(gir + rp_::DRAWMODE, 0)?;
+        }
+        if let Some(v) = self.intui.ventanas.get_mut(&w) {
+            v.gir = gir;
+            v.gir_cuenta = cuenta + 1;
+        }
+        Ok(gir)
+    }
+
+    /// `ReleaseGIRPort(rp)`: suelta lo que pidió `ObtainGIRPort` (otro `RastPort`, o NULL, no hace nada).
+    pub(crate) fn release_gir_port(&mut self, rp: u32) {
+        if rp == 0 {
+            return;
+        }
+        if let Some(v) = self.intui.ventanas.values_mut().find(|v| v.gir == rp) {
+            v.gir_cuenta = v.gir_cuenta.saturating_sub(1);
+        }
     }
 }
 

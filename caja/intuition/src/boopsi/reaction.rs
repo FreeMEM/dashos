@@ -37,6 +37,7 @@ mod t {
     pub const WINDOW: u32 = RD + 0x25000;
     pub const WINDOW_WINDOW: u32 = WINDOW + 1;
     pub const WINDOW_SIGMASK: u32 = WINDOW + 2;
+    pub const WINDOW_SHAREDPORT: u32 = WINDOW + 7;
     pub const WINDOW_MENUSTRIP: u32 = WINDOW + 4;
     pub const WINDOW_LAYOUT: u32 = WINDOW + 5;
     pub const WINDOW_USERDATA: u32 = WINDOW + 6;
@@ -224,6 +225,8 @@ pub(crate) struct VentanaRa {
     pub posicion: u32,
     pub menu: u32,
     pub datos: u32,
+    /// `WINDOW_SharedPort`: el puerto del programa para sus ventanas (si no, intuition crea uno por ventana).
+    pub compartido: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -628,6 +631,11 @@ fn poner_ventana<P: Puente>(p: &mut P, o: u32, e: &[(u32, u32)]) -> R<()> {
                     x.datos = v;
                 }
             }
+            WINDOW_SHAREDPORT => {
+                if let Some(x) = ventana_de_obj(p, o) {
+                    x.compartido = v;
+                }
+            }
             WINDOW_MENUSTRIP => {
                 if let Some(x) = ventana_de_obj(p, o) {
                     x.menu = v;
@@ -679,19 +687,17 @@ fn ventana<P: Puente>(p: &mut P, cl: u32, obj: u32, msg: u32, id: u32) -> R<u32>
         om::GET => {
             let (attr, st) = (l32(p, msg + 4)?, l32(p, msg + 8)?);
             let Some(x) = ventana_de_obj(p, obj) else { return Ok(0) };
-            let (w, layout, datos_u, menu) = (x.ventana, x.layout, x.datos, x.menu);
+            let (w, layout, datos_u, menu, compartido) = (x.ventana, x.layout, x.datos, x.menu, x.compartido);
             let v = match attr {
                 WINDOW_WINDOW => w,
                 WINDOW_LAYOUT => layout,
                 WINDOW_USERDATA => datos_u,
                 WINDOW_MENUSTRIP => menu,
+                WINDOW_SHAREDPORT => compartido,
                 WINDOW_SIGMASK => {
-                    if w == 0 {
-                        0
-                    } else {
-                        let puerto = l32(p, w + win::USERPORT)?;
-                        if puerto == 0 { 0 } else { 1u32 << (p.partes().0.l8(puerto + 15)? & 31) }
-                    }
+                    // La del puerto de la ventana; con uno compartido, la suya también antes de abrirla.
+                    let puerto = if w != 0 { l32(p, w + win::USERPORT)? } else { compartido };
+                    if puerto == 0 { 0 } else { 1u32 << (p.partes().0.l8(puerto + 15)? & 31) }
                 }
                 _ => return Ok(0),
             };
@@ -729,7 +735,7 @@ fn abrir_ventana<P: Puente>(p: &mut P, obj: u32) -> R<u32> {
     if x.ventana != 0 {
         return Ok(x.ventana);
     }
-    let (tags, layout, posicion, menu) = (x.tags.clone(), x.layout, x.posicion, x.menu);
+    let (tags, layout, posicion, menu, compartido) = (x.tags.clone(), x.layout, x.posicion, x.menu, x.compartido);
     let layout = if p.partes().1.es_objeto(layout) { layout } else { 0 };
     let (min_an, min_al) = if layout != 0 { dominio(p, layout, 0)? } else { (0, 0) };
     // Su pantalla: la de WA_CustomScreen (una propia que exista), o la de Workbench.
@@ -786,7 +792,8 @@ fn abrir_ventana<P: Puente>(p: &mut P, obj: u32) -> R<u32> {
         (wa::TOP, y0.max(0) as u32),
         (wa::WIDTH, an as u32),
         (wa::HEIGHT, al as u32),
-        (wa::IDCMP, idcmp),
+        // Con puerto compartido, se abre sin IDCMP (sin puerto propio) y se le pone después, como en el Amiga.
+        (wa::IDCMP, if compartido != 0 { 0 } else { idcmp }),
         (wa::MINWIDTH, (min_an + bi + bd).max(40) as u32),
         (wa::MINHEIGHT, (min_al + ba + bb).max(20) as u32),
         (wa::MAXWIDTH, u32::MAX),
@@ -801,6 +808,11 @@ fn abrir_ventana<P: Puente>(p: &mut P, obj: u32) -> R<u32> {
     }
     if let Some(x) = ventana_de_obj(p, obj) {
         x.ventana = w;
+    }
+    if compartido != 0 {
+        e32(p, w + win::USERPORT, compartido)?;
+        let (ex, gr) = p.partes();
+        gr.modify_idcmp(ex, w, idcmp)?;
     }
     if layout != 0 {
         // El layout, en todo lo de dentro, como gadget de la ventana; con RELSPECIAL se recoloca al cambiar de tamaño.
@@ -866,7 +878,17 @@ fn manejar<P: Puente>(p: &mut P, obj: u32, codigo: u32) -> R<u32> {
         return Ok(0);
     }
     for _ in 0..256 {
-        let m = p.partes().0.get_msg(puerto)?;
+        // El primero de esta ventana (en un puerto compartido hay de otras, que son de su WM_HANDLEINPUT).
+        let m = {
+            let (ex, _) = p.partes();
+            use crate::estructuras::intuimessage as im;
+            let nodos = ex.nodos(puerto + caja_exec::estructuras::msgport::MP_MSGLIST)?;
+            let m = nodos.into_iter().find(|&m| ex.l32(m + im::IDCMPWINDOW).ok() == Some(w)).unwrap_or(0);
+            if m != 0 {
+                ex.remove(m)?;
+            }
+            m
+        };
         if m == 0 {
             return Ok(0);
         }
@@ -1510,7 +1532,7 @@ fn imagen_ra<P: Puente>(p: &mut P, k: Nativa, cl: u32, obj: u32, msg: u32, id: u
 
 /// `IM_DRAW` de las imágenes de ReAction (la llama sistema.rs con la caja ya calculada).
 pub(crate) fn dibujar_imagen<P: Puente>(p: &mut P, k: Nativa, obj: u32, rp: u32, r: Rect, estado: u32) -> R<()> {
-    let w = p.partes().1.ventana_de_rp(rp).unwrap_or(0);
+    let w = { let (ex, gr) = p.partes(); gr.ventana_de_rp(ex, rp).unwrap_or(0) };
     let (texto, estilo) = datos(p, obj).map(|d| (d.texto.clone(), d.orient)).unwrap_or_default();
     match k {
         Nativa::Etiqueta => {

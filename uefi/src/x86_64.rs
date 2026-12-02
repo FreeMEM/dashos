@@ -19,6 +19,11 @@ static NUCLEO: &[u8] = include_bytes!(env!("DASHOS_NUCLEO"));
 
 /// Tipo de memoria del kernel: código del cargador. OVMF marca los datos del cargador como no ejecutables.
 const CODIGO_DEL_CARGADOR: u32 = 1;
+/// Reservar por debajo de una dirección (UEFI 2.10, 7.2), memoria de datos del cargador y el tope de 4 GB: para lo que
+/// el kernel lee al empezar.
+const POR_DEBAJO_DE: u32 = 1;
+const DATOS_DEL_CARGADOR: u32 = 2;
+const DEBAJO_DE_4GB: u64 = 0xFFFF_FFFF;
 
 /// EFI_ACPI_20_TABLE_GUID, 8868e871-e4f1-11d3-bc22-0080c73c8881, y el de ACPI 1.0 (ACPI_TABLE_GUID),
 /// eb9d2d30-2d88-11d3-9a16-0090273fc14d, en orden de memoria.
@@ -245,17 +250,31 @@ extern "efiapi" fn principal(imagen: *const c_void, st: *const TablaSistema) -> 
     let _ = writeln!(c, "DashOS: kernel ELF de {} bytes en {:#x}..{:#x}, entrada en {:#x}", NUCLEO.len(), elf.inicio, elf.fin, elf.entrada);
     // El mapa de memoria y la salida de los servicios de arranque, sin nada en medio que pueda cambiar el mapa. Si
     // cambió (la llave ya no vale), otra vuelta.
-    let mapa = &raw mut MAPA;
+    // La InfoArranque y el mapa van por debajo de 4 GB: el kernel los lee al empezar, cuando sus tablas solo ven los 4
+    // primeros GB (arranque.s). Con más de ~2,75 GB de RAM, OVMF carga este cargador por encima de 4 GB, y con él
+    // INFO y MAPA: el kernel caía al leerlos. Una página para la InfoArranque y detrás el mapa; si no se puede
+    // reservar, los de siempre.
+    let mut bajo = DEBAJO_DE_4GB;
+    let paginas_bajo = 1 + unsafe { (*(&raw const MAPA)).len() }.div_ceil(PAGINA);
+    let (destino, mapa, capacidad) = if (bs.reservar_paginas)(POR_DEBAJO_DE, DATOS_DEL_CARGADOR, paginas_bajo, &mut bajo) == BIEN {
+        (bajo as *mut InfoArranque, (bajo as usize + PAGINA) as *mut u8, (paginas_bajo - 1) * PAGINA)
+    } else {
+        let _ = writeln!(c, "DashOS: no hay memoria libre por debajo de 4 GB para el mapa; con más RAM el kernel puede caer");
+        (info as *mut InfoArranque, (&raw mut MAPA) as *mut u8, unsafe { (*(&raw const MAPA)).len() })
+    };
     for _ in 0..4 {
-        let (mut tamano, mut llave, mut tam_desc, mut version) = (unsafe { (*mapa).len() }, 0usize, 0usize, 0u32);
-        if (bs.mapa_memoria)(&mut tamano, mapa as *mut u8, &mut llave, &mut tam_desc, &mut version) != BIEN || tam_desc == 0 {
+        let (mut tamano, mut llave, mut tam_desc, mut version) = (capacidad, 0usize, 0usize, 0u32);
+        if (bs.mapa_memoria)(&mut tamano, mapa, &mut llave, &mut tam_desc, &mut version) != BIEN || tam_desc == 0 {
             break;
         }
         (info.mapa, info.mapa_tamano, info.mapa_descriptor, info.mapa_version) = (mapa as u64, tamano as u64, tam_desc as u64, version);
         if (bs.salir_servicios)(imagen, llave) == BIEN {
             // Desde aquí, sin firmware: solo el hardware.
             let _ = writeln!(Serie, "DashOS: fuera de los servicios de arranque; mapa de memoria de {} entradas", tamano / tam_desc);
-            saltar(elf.entrada, info as *const InfoArranque as u64);
+            if !core::ptr::eq(destino, info) {
+                unsafe { core::ptr::copy_nonoverlapping(info as *const InfoArranque, destino, 1) };
+            }
+            saltar(elf.entrada, destino as u64);
         }
     }
     let _ = writeln!(c, "DashOS: no se pudo salir de los servicios de arranque");

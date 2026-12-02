@@ -32,6 +32,7 @@ pub mod hunk;
 pub mod lvo;
 pub mod memfs;
 mod notificar;
+mod paquetes;
 pub mod ordenes;
 pub mod memoria;
 pub mod nombres;
@@ -338,6 +339,9 @@ pub struct Dos<F: SistemaArchivos> {
     /// El volumen de arranque: el del cerrojo 0.
     pub(crate) arranque: Option<usize>,
     pub(crate) cerrojos: BTreeMap<u32, Cerrojo>,
+    /// Lo último que dio ExNext en cada `FileInfoBlock` (su dirección → el nombre): para ver si se borró, sin fiarse
+    /// de `fib_FileName`, que hay programas que cambian entre dos llamadas (ProTracker 4.1 le quita el "mod.").
+    pub(crate) ex_next_ultimo: BTreeMap<u32, Vec<u8>>,
     pub(crate) ficheros: BTreeMap<u32, Fichero>,
     /// Campos del `Process` de las tareas que no son procesos (dos no debería llamarse desde ellas, pero no se cae).
     pub(crate) campos: BTreeMap<(u32, u32), u32>,
@@ -375,6 +379,7 @@ impl<F: SistemaArchivos> Dos<F> {
             nombres: BTreeMap::new(),
             arranque: None,
             cerrojos: BTreeMap::new(),
+            ex_next_ultimo: BTreeMap::new(),
             ficheros: BTreeMap::new(),
             campos: BTreeMap::new(),
             argumentos: BTreeMap::new(),
@@ -416,6 +421,17 @@ impl<F: SistemaArchivos> Dos<F> {
     }
 
     /// Ficheros abiertos y no cerrados.
+    /// Pone la variable local `nombre` (de tipo `LV_VAR`) de la tarea `tarea`, como su `SetVar` con `GVF_LOCAL_ONLY`.
+    /// Falso si ya la tenía (no se pisa). Para la caja (A2: lo que pide DashOS, a su servidor).
+    pub fn poner_local(&mut self, tarea: u32, nombre: &[u8], valor: &[u8]) -> bool {
+        let k = (tarea, gvf::LV_VAR, nombres::clave_latin1(nombre));
+        if self.locales.contains_key(&k) {
+            return false;
+        }
+        self.locales.insert(k, valor.to_vec());
+        true
+    }
+
     pub fn ficheros_abiertos(&self) -> usize {
         self.ficheros.len()
     }

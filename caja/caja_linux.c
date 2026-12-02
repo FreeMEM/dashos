@@ -11,6 +11,7 @@
 
 #define caja_main caja_main_dashos
 #include "caja.c"
+#include "arranque_hunk.h"
 #undef caja_main
 
 extern int plat_detalle;   /* plataforma_linux.c: 1, lo que dice la caja sale por la salida de errores */
@@ -21,6 +22,7 @@ extern int plat_detalle;   /* plataforma_linux.c: 1, lo que dice la caja sale po
 
 /* El cajón del programa para su PROGDIR: (pegamento, solo en Linux: aquí el nombre de la tarea es el corto). */
 void caja_programa_cajon(const char *ruta, size_t largo);
+void caja_arranque(int si);
 
 /* El entorno de Linux (tras argv en la pila del arranque), para plat_entorno. */
 static char **entorno;
@@ -106,6 +108,39 @@ static void al_ctrl_c(void)
     motor_interrumpir();
 }
 
+/* M1 (docs/CHIPS_LOOP.md): la máquina entera, `--maquina <rom>` (maquina.c en x86; M4, maquina_emu68.c en ARM). */
+#include "maquina.h"
+__attribute__((weak)) int maquina_main(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    error("caja-amiga: esta caja no lleva la máquina entera (--maquina)", 0);
+    return 2;
+}
+static int es_maquina(const char *a)
+{
+    const char *b = "--maquina";
+    while (*a && *a == *b) a++, b++;
+    return !*a && !*b;
+}
+/* Sin la caja nativa, pero con el montón de Rust (RelevoJIT y los chips están en pegamento/) y, en ARM, el de Emu68. */
+static int maquina(int argc, char **argv)
+{
+    if (proyecta(MONTON_RUST, MONTON_RUST_LEN, P_ESCRIBIR) <= 0) {
+        error("caja-amiga: sin memoria para el montón", 0);
+        return 4;
+    }
+    tlsf_rust = tlsf_init_with_memory((void *)MONTON_RUST, MONTON_RUST_LEN);
+#if defined(__aarch64__)
+    if (proyecta(MONTON, MONTON_LEN, P_ESCRIBIR) <= 0) {
+        error("caja-amiga: sin memoria para el montón de Emu68", 0);
+        return 4;
+    }
+    tlsf = tlsf_init_with_memory((void *)MONTON, MONTON_LEN);
+#endif
+    return maquina_main(argc, argv);
+}
+
 int caja_linux_main(void)
 {
     /* Lo que dejó Linux en la pila al arrancar: argc y argv. */
@@ -118,6 +153,7 @@ int caja_linux_main(void)
         plat_detalle = 1;
         i++;
     }
+    if (i < argc && es_maquina(argv[i])) return maquina(argc - i, argv + i);
     if (i >= argc) {
         error("uso: caja-amiga [-v] programa [argumentos...]", 0);
         error("  ejecuta un programa de AmigaOS (68k, ejecutable hunk) con las bibliotecas nativas de DashOS", 0);
@@ -195,6 +231,19 @@ int caja_linux_main(void)
 
     uint32_t d0 = 0, sobras = 0;
     int llamadas = 0;
+    /* El arranque, como la Startup-Sequence: SYS:S/Caja-Startup por Execute (arranque_hunk.h), antes del programa.
+       CAJA_AMIGA_SIN_ARRANQUE=1 se lo salta. */
+    const char *sin_arranque = plat_entorno("CAJA_AMIGA_SIN_ARRANQUE");
+    if (!(sin_arranque && sin_arranque[0] == '1' && sin_arranque[1] == 0)) {
+        uint32_t d0_a = 0, sobras_a = 0;
+        int llamadas_a = 0;
+        tarea_args = NULL;
+        caja_arranque(1);
+        int va = ejecuta_hunk("arranque", ARRANQUE_HUNK, sizeof ARRANQUE_HUNK, execbase, &d0_a, &llamadas_a, &sobras_a);
+        caja_arranque(0);
+        if (va != -1)
+            di("el arranque (S:Caja-Startup) acabó por la excepción del 68k número %d\n", va);
+    }
     tarea_args = linea_args;
     caja_programa_cajon(ruta, largo_de(ruta));
     int v = ejecuta_hunk(nombre_de(ruta), (const uint8_t *)PROGRAMA, (size_t)largo, execbase, &d0, &llamadas, &sobras);

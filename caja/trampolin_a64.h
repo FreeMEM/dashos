@@ -63,6 +63,11 @@ int trampolin_poner(uint64_t sitio, uint32_t ins, const struct acceso *a);
 void trampolines_deshacer(void);
 /* ¿Está `pc` (proyección de ejecutar) en la zona de los trampolines? */
 int en_trampolines(uint64_t pc);
+/* M4 (docs/CHIPS_LOOP.md): la máquina entera (maquina_emu68.c) atiende ella los sitios reescritos. Con el acceso `a`
+   de `ins` sobre el marco `m`: 1 si era suyo y lo hizo (el marco trae los registros que cambiaron; el PC no cuenta),
+   0 si no (se hace el acceso normal). Corre con la FPU y SIMD del JIT vivas: ni ella ni lo que llama las tocan. NULL
+   (de serie): los chips de la caja (en_zona, chips_atiende, chips_rearmar). */
+extern int (*trampolin_maquina)(marco_fallo *m, uint32_t ins, struct acceso *a);
 /* K8: tras una escritura en los chips, a su hora: los pone al día y vuelve a armar el plazo del contador hacia atrás
    (motor_emu68.c; sin tocar la FPU ni SIMD). */
 void chips_rearmar(uint64_t hora);

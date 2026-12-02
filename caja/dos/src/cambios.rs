@@ -92,6 +92,40 @@ impl<F: SistemaArchivos> Dos<F> {
         Ok(asa)
     }
 
+    /// MakeLink(name, dest, soft): un enlace duro (`dest`, el cerrojo de un fichero) con el nombre `name`. Los blandos,
+    /// no (como el `RAM:` de AmigaOS 3.1, oráculo `enlace.c`: ERROR_NOT_IMPLEMENTED). En Linux, un enlace duro de verdad;
+    /// Linux no sabe cuál de los dos nombres es el enlace, así que ExNext los da a los dos como fichero.
+    pub(crate) fn make_link<C: Caja>(&mut self, c: &mut C, ruta: &[u8], destino: u32, blando: bool) -> R<()> {
+        if blando {
+            return Err(E::Io(ERROR_NOT_IMPLEMENTED));
+        }
+        let sitios = self.sitios(c, ruta)?;
+        let s = sitios.first().cloned().ok_or(E::Io(ERROR_OBJECT_NOT_FOUND))?;
+        if self.mirar_sitio(&s).is_ok() {
+            return Err(E::Io(ERROR_OBJECT_EXISTS));
+        }
+        let (_, obj, d, _) = self.abrir_cerrojo(destino)?;
+        if d.tipo == fs::Tipo::Cajon {
+            let _ = self.fs.cerrar(obj);
+            return Err(E::Io(ERROR_OBJECT_WRONG_TYPE));
+        }
+        let r = match self.abrir_padre(&s) {
+            Ok((padre, nombre)) => {
+                let r = self.fs.enlazar(obj, padre, &nombre).map_err(|e| match e {
+                    fs::ErrorFs::NoSoportado => E::Io(ERROR_NOT_IMPLEMENTED),
+                    e => de_fs(e, Op::Escribir),
+                });
+                let _ = self.fs.cerrar(padre);
+                r
+            }
+            Err(e) => Err(e),
+        };
+        let _ = self.fs.cerrar(obj);
+        r?;
+        self.notificar(c, &s);
+        Ok(())
+    }
+
     /// SetComment(name, comment): hasta 79 caracteres.
     pub(crate) fn set_comment<C: Caja>(&mut self, c: &mut C, ruta: &[u8], comentario: &[u8]) -> R<()> {
         if comentario.len() > nombres::LARGO_COMENTARIO {

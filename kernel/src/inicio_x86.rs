@@ -396,14 +396,34 @@ pub fn lanzar(_a: &crate::base::acpi::Acpi, funciones: &[Funcion]) -> bool {
         }
     }
     // Como en `inicio.rs`: lo que se sabe de la máquina ("sistema": la RAM, si hay hipervisor y la RAM pedida para el
-    // invitado de la caja Linux, aquí 0), el permiso de máquinas virtuales y los de apagar, del aviso de memoria y
+    // invitado de la caja Linux), el permiso de máquinas virtuales y los de apagar, del aviso de memoria y
     // del reloj. `inicio` los da a quien los nombra (`sesiones`, `hora`) o los busca por su nombre.
     if let Some(m) = memoria::Memoria::nueva(memoria::PAGINA as usize, &crate::cupo::Cupo::raiz()) {
         let mut datos = [0u8; 24];
         datos[0..8].copy_from_slice(&(memoria::paginas().total() as u64 * memoria::PAGINA).to_le_bytes());
         datos[8..16].copy_from_slice(&(crate::base::hiper::hay() as u64).to_le_bytes());
+        // L1: la RAM pedida para el invitado de la caja Linux al compilar (`DASHOS_CAJA_LINUX_MB`, como en ARM), o 0.
+        let mb = option_env!("DASHOS_CAJA_LINUX_MB").and_then(|t| t.parse::<u64>().ok()).unwrap_or(0);
+        datos[16..24].copy_from_slice(&(mb << 20).to_le_bytes());
         m.escribir(0, &datos);
         apuntar(&mut llaves, "sistema", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER | crate::objetos::TRANSFERIR));
+    }
+    // A1: la marca de la caja Amiga de usar ("caja-uso"): `inicio` no la espera.
+    #[cfg(feature = "uso")]
+    if let Some(m) = memoria::Memoria::nueva(memoria::PAGINA as usize, &crate::cupo::Cupo::raiz()) {
+        apuntar(&mut llaves, "caja-uso", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER | crate::objetos::TRANSFERIR));
+    }
+    // L1 (`docs/CAJA_LINUX_X86_LOOP.md`): el kernel de la caja Linux de x86 (`build.rs`, vacío si no se dio al compilar),
+    // en un objeto de memoria de solo lectura.
+    #[cfg(feature = "uso")]
+    {
+        static LINUX: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/linux-x86.bz"));
+        if !LINUX.is_empty()
+            && let Some(m) = memoria::Memoria::nueva(LINUX.len(), &crate::cupo::Cupo::raiz())
+        {
+            m.escribir(0, LINUX);
+            apuntar(&mut llaves, "linux", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER | crate::objetos::TRANSFERIR));
+        }
     }
     apuntar(&mut llaves, "hipervisor", MAQUINAS, Llave::nueva(Objeto::PermisoMaquina, DERECHOS));
     apuntar(&mut llaves, "apagar", APAGAR, Llave::nueva(Objeto::PermisoApagar, DERECHOS));

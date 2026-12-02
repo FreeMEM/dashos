@@ -66,6 +66,10 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     // aunque alguien se hiciera con la caja. Provisional, como todo `FICHAS`: con `sesiones`, su cajón será
     // `Home:Datos/<paquete>` (S6b).
     ("caja-amiga", 1000, 1000, 0, "Estado/Servicios/caja-amiga"),
+    // M7 (`docs/CHIPS_LOOP.md`): la máquina entera de la caja Amiga, de Ana, sin derechos y encerrada en `C`, que es su
+    // `Home:` provisional (como el del centro, que es donde Ajustes elige la ROM): lee su ajuste
+    // (`ENVARC:Amiga/maquina`) y la ROM que dice. El disco, solo para leer (`RAICES_DE_MAS`): su `SYS:`, con lo de fábrica.
+    ("caja-maquina", 1000, 1000, 0, "C"),
     // kit-c: la prueba de las ventanas de Dash, de Ana, sin derechos y encerrada en su cajón: lee su catálogo de
     // `Locale/Catalogs` de ahí (LOCALE:, provisional hasta las asignaciones).
     ("dash-ventana", 1000, 1000, 0, "Estado/Servicios/dash-ventana"),
@@ -97,6 +101,8 @@ const RAICES_DE_MAS: &[(&str, u8, u8, &str)] = &[
     ("dock", 1, 4, ""),
     // Rama `fondos`: el fondo de escritorio, igual: los fondos del sistema (`SYS:Fondos`), solo para leer.
     ("fondo", 1, 4, ""),
+    // M7: la máquina entera, igual: `SYS:Prefs/Env-Archive` (lo de fábrica de `ENVARC:`), solo para leer.
+    ("caja-maquina", 1, 4, ""),
 ];
 /// Los servicios cuyas llaves reparte `sesiones` (U4): de ellos recibe una copia sin marca, para hacer copias marcadas
 /// con el número de cada programa al que se las da. Del resto (archivos), una con la suya, como cualquier cliente.
@@ -116,6 +122,24 @@ const A_SESIONES: &[&str] = &["selector", "instalador", "paq"];
 /// Si `sesiones` recibe una copia sin marca del canal que sirve `programa`.
 fn va_a_sesiones(programa: &str) -> bool {
     SIGUEN_SESIONES.contains(&programa) || A_SESIONES.contains(&programa)
+}
+
+/// P3 de POSIX (docs/POSIX_LOOP.md): los canales del servicio de red que `sesiones` reparte con permiso (S13, "más
+/// adelante, `sesiones`"). Van por el nombre del canal, no por el del programa: `red` sirve tres.
+const RED_A_SESIONES: &[&str] = &["red", "red-escuchar"];
+
+/// El nombre con que `sesiones` recibe la copia sin marca del canal `canal`, que sirve `programa`: el del programa (los
+/// de `va_a_sesiones`) o el del canal (`RED_A_SESIONES`). `None` si no la recibe.
+fn para_sesiones(programa: &str, canal: &[u8; 16]) -> Option<[u8; 16]> {
+    if va_a_sesiones(programa) {
+        let mut n = [0u8; 16];
+        let l = programa.len().min(16);
+        n[..l].copy_from_slice(&programa.as_bytes()[..l]);
+        return Some(n);
+    }
+    let fin = canal.iter().position(|&b| b == 0).unwrap_or(16);
+    let c = core::str::from_utf8(&canal[..fin]).unwrap_or("");
+    (programa == "red" && RED_A_SESIONES.contains(&c)).then_some(*canal)
 }
 
 /// Programas de prueba que llevan alguna llave de aparato y que, aun así, se esperan (como los que no llevan ninguna):
@@ -155,15 +179,16 @@ fn permiso_a_sesiones(canal: u32, cual: &core::sync::atomic::AtomicU32, orden: u
     dashos::cerrar(copia as u32);
 }
 
-/// Manda a `sesiones` (por `canal`, sin marca) una copia sin marca del canal `extremo`, que sirve `nombre_cab`.
-fn canal_a_sesiones(canal: u32, extremo: u32, nombre_cab: usize) {
+/// Manda a `sesiones` (por `canal`, sin marca) una copia sin marca del canal `extremo`, con el nombre `quien`
+/// (`para_sesiones`).
+fn canal_a_sesiones(canal: u32, extremo: u32, quien: &[u8; 16]) {
     let copia = llave_duplicar(extremo, 7, 0);
     if copia <= 0 {
         return;
     }
     let mut m = [0u8; 20];
     m[0..4].copy_from_slice(&dashos::protocolo::sesiones::CANAL_SISTEMA.to_le_bytes());
-    m[4..20].copy_from_slice(unsafe { core::slice::from_raw_parts(nombre_cab as *const u8, 16) });
+    m[4..20].copy_from_slice(quien);
     // Hasta 5 s: sin ella, las ventanas de una sesión de detrás se verían.
     for _ in 0..500 {
         if dashos::canal_escribir(canal, &m, &[copia as u32]) == 0 {
@@ -393,8 +418,10 @@ fn principal() -> u64 {
                     lector[c] = cab;
                     // U6: si lo sirve uno que sigue las sesiones y `sesiones` ya está, su copia sin marca (si no, se la
                     // da al lanzarlo).
-                    if sesiones != 0 && va_a_sesiones(nombre(nombre_cab)) {
-                        canal_a_sesiones(sesiones, b, nombre_cab);
+                    if sesiones != 0
+                        && let Some(quien) = para_sesiones(nombre(nombre_cab), &nombre_canal(c))
+                    {
+                        canal_a_sesiones(sesiones, b, &quien);
                     }
                     lee |= 1 << c;
                     suyas[k] = a;
@@ -531,6 +558,10 @@ fn principal() -> u64 {
             // `sesiones`, que tiene la llave de su grupo (con el alta), le pone el del ajuste (llamada 54) al darla de
             // alta y cada vez que el centro lo cambia. S3: ya no hace falta la cuarta parte de lo libre.
             "caja-amiga" => (32 << 20) + MEMORIA_AMIGA_DE_SERIE,
+            // M4b: la máquina entera (la caja con la llave de una ROM): lo de la caja (su ejecutable, el código traducido,
+            // los montones de Emu68 y de Rust, con la imagen de Denise, y las pilas: 24 MB) y los 16 MB del Amiga. M5:
+            // con el canal "ventanas", los dos búferes de su ventana (1,8 MB cada uno): 52 MB.
+            "caja-maquina" | "caja-kickstart" => 52 << 20,
             // aviso-cajas: la prueba del aviso de memoria baja llena la memoria de verdad (solo en las imágenes de prueba).
             "presion" => 1 << 40,
             // S32: el instalador (solo en vivo): copias del sistema y del cargador que instala, y el DashFS de la
@@ -566,8 +597,10 @@ fn principal() -> u64 {
             if let Some(c) = (0..32).find(|&c| lee & (1 << c) != 0) {
                 sesiones = pendientes[c];
             }
-            for c in (0..32).filter(|&c| pendientes[c] != 0 && va_a_sesiones(nombre(lector[c] + 16))) {
-                canal_a_sesiones(sesiones, pendientes[c], lector[c] + 16);
+            for c in (0..32).filter(|&c| pendientes[c] != 0) {
+                if let Some(quien) = para_sesiones(nombre(lector[c] + 16), &nombre_canal(c)) {
+                    canal_a_sesiones(sesiones, pendientes[c], &quien);
+                }
             }
             apagar_a_sesiones(sesiones);
             for &(cab, marca, grupo, p) in &antes[..n_antes] {
@@ -596,7 +629,8 @@ fn principal() -> u64 {
         }
         // Los servicios de verdad (consola, USB) no acaban; los de prueba, sí: a esos se les espera. La caja Amiga
         // lleva el permiso de página 0 y también se espera (H4).
-        if k == 0 || SE_ESPERAN.contains(&nombre(nombre_cab)) {
+        // La caja Amiga de usar (con la marca "caja-uso", A1 y A3 de docs/CAJA_LINUX_X86_LOOP.md) no acaba: no se espera.
+        if k == 0 || (SE_ESPERAN.contains(&nombre(nombre_cab)) && !tiene_aparato(cab, aparatos, n, "caja-uso")) {
             let (clase, codigo) = proceso_esperar(proceso as u32);
             println!("  [inicio] {} acabó: clase {}, código {}", nombre(nombre_cab), clase, codigo);
         }

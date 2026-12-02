@@ -5,15 +5,21 @@ escritorio de quien las corre (ni su ratón ni su portapapeles).
     compositor_falso.py <socket> <png> [acción...]
 
 Escucha en `socket` (la caja lo usa con WAYLAND_DISPLAY=<socket>, un camino absoluto), da a un cliente lo mínimo que
-pide la caja (wl_compositor, wl_shm, xdg_wm_base, wl_seat con ratón y una wl_output de 800x600) y, cuando la primera
+pide la caja (wl_compositor, wl_shm, xdg_wm_base, wl_seat con ratón y una wl_output de 800x600, o la de
+$COMPOSITOR_FALSO_PANTALLA, como 2560x1440) y, cuando la primera
 ventana tiene su imagen, la guarda en `png` y hace las acciones, en orden:
 
     mover:X,Y        el ratón a (X, Y) en la ventana (píxeles de su búfer)
     clic:X,Y         mover y un clic del botón izquierdo
+    mover:X,Y@N, clic:X,Y@N   lo mismo en la ventana N (1, la primera; en el orden en que se abrieron)
     esperar:S        S segundos
     foto:FICHERO     la ventana en ese PNG, como esté
     fotoultima:FICHERO  la última ventana que se abrió, en ese PNG
     fotos:PREFIJO    cada ventana en PREFIJO-1.png, PREFIJO-2.png...
+    teclas:TEXTO     escribe TEXTO con el teclado (distribución estadounidense; `_` es un espacio, `<` borra hacia
+                     atrás y `|` es Intro); teclas:TEXTO@N, en la ventana N
+    tamano:AxL       un xdg_toplevel.configure de A x L a la ventana (como un compositor en mosaico, o al
+                     redimensionarla); tamano:AxL@N, a la ventana N
 
 Escribe por la salida lo que pasa ("ventana 320x200: Título", "clic en 5,5", "otra ventana 200x100: Título"...) y acaba
 cuando el cliente se va.
@@ -40,7 +46,16 @@ xdg_de = {}                          # xdg_surface -> wl_surface
 top_de = {}                          # xdg_toplevel -> xdg_surface
 titulos = {}
 puntero = 0
+teclado = 0
 serie = 1
+# evdev de cada carácter (distribución estadounidense) y si va con Mayúsculas.
+TECLAS = {c: (k, False) for c, k in zip("1234567890", range(2, 12))}
+TECLAS.update({c: (k, False) for c, k in zip("qwertyuiop", range(16, 26))})
+TECLAS.update({c: (k, False) for c, k in zip("asdfghjkl", range(30, 39))})
+TECLAS.update({c: (k, False) for c, k in zip("zxcvbnm", range(44, 51))})
+TECLAS.update({c.upper(): (k, True) for c, (k, _) in list(TECLAS.items()) if c.isalpha()})
+TECLAS.update({"-": (12, False), ".": (52, False), "/": (53, False), ":": (39, True), "_": (57, False),
+               "<": (14, False), "|": (28, False)})
 GLOBALES = [("wl_compositor", 4), ("wl_shm", 1), ("xdg_wm_base", 2), ("wl_seat", 5), ("wl_output", 2)]
 
 
@@ -86,7 +101,7 @@ def png(fichero, sup):
 
 
 def peticion(c, obj, orden, b, fds):
-    global puntero, serie
+    global puntero, teclado, serie
     tipo = objetos.get(obj, "?")
     if tipo == "wl_display":
         nid = struct.unpack_from("<I", b)[0]
@@ -103,11 +118,12 @@ def peticion(c, obj, orden, b, fds):
         _ver, nid = struct.unpack_from("<II", b, i)
         objetos[nid] = nombre
         if nombre == "wl_seat":
-            evento(c, nid, 0, struct.pack("<I", 1))         # capabilities: pointer
+            evento(c, nid, 0, struct.pack("<I", 3))         # capabilities: pointer y keyboard
         elif nombre == "wl_shm":
             evento(c, nid, 0, struct.pack("<I", 1))         # format XRGB8888
         elif nombre == "wl_output":
-            evento(c, nid, 1, struct.pack("<Iiii", 3, 800, 600, 60000))   # mode: actual y preferido
+            an, al = (int(v) for v in os.environ.get("COMPOSITOR_FALSO_PANTALLA", "800x600").split("x"))
+            evento(c, nid, 1, struct.pack("<Iiii", 3, an, al, 60000))   # mode: actual y preferido
             evento(c, nid, 2)                                              # done
     elif tipo == "wl_compositor" and orden == 0:
         objetos[struct.unpack_from("<I", b)[0]] = "wl_surface"
@@ -142,8 +158,9 @@ def peticion(c, obj, orden, b, fds):
     elif tipo == "wl_seat" and orden == 0:       # get_pointer
         puntero = struct.unpack_from("<I", b)[0]
         objetos[puntero] = "wl_pointer"
-    elif tipo == "wl_seat" and orden == 1:       # get_keyboard: sin teclado
-        objetos[struct.unpack_from("<I", b)[0]] = "wl_keyboard"
+    elif tipo == "wl_seat" and orden == 1:       # get_keyboard
+        teclado = struct.unpack_from("<I", b)[0]
+        objetos[teclado] = "wl_keyboard"
 
 
 def ventanas():
@@ -172,7 +189,7 @@ def main():
     s.listen(1)
     s.settimeout(30)
     c, _ = s.accept()
-    resto, fds, hecha, dentro = b"", [], False, False
+    resto, fds, hecha, dentro, foco = b"", [], False, None, None
     vistas = set()
     acciones = list(ACCIONES)
     siguiente = 0.0
@@ -209,11 +226,18 @@ def main():
             que, _, arg = a.partition(":")
             sup = v[0] if v else 0
             if que in ("mover", "clic"):
-                x, y = (float(t) for t in arg.split(","))
+                sitio, _, n = arg.partition("@")
+                if n:
+                    w = ventanas()
+                    sup = w[int(n) - 1][0] if 0 < int(n) <= len(w) else sup
+                x, y = (float(t) for t in sitio.split(","))
                 serie += 1
-                if not dentro:
+                if dentro != sup:
+                    if dentro is not None:
+                        evento(c, puntero, 1, struct.pack("<II", serie, dentro))                   # leave
+                        serie += 1
                     evento(c, puntero, 0, struct.pack("<II", serie, sup) + fijo(x) + fijo(y))      # enter
-                    dentro = True
+                    dentro = sup
                 else:
                     evento(c, puntero, 2, struct.pack("<I", 0) + fijo(x) + fijo(y))               # motion
                 evento(c, puntero, 5)                                                              # frame
@@ -224,6 +248,43 @@ def main():
                         evento(c, puntero, 5)
                         time.sleep(0.05)
                 decir("%s en %s" % (que, arg))
+                siguiente = time.time() + 0.3
+            elif que == "teclas":
+                texto, _, n = arg.partition("@")
+                if n:
+                    w = ventanas()
+                    sup = w[int(n) - 1][0] if 0 < int(n) <= len(w) else sup
+                if teclado and foco != sup:
+                    serie += 1
+                    evento(c, teclado, 1, struct.pack("<III", serie, sup, 0))                      # enter, sin teclas
+                    foco = sup
+                for ch in texto:
+                    k, mayus = TECLAS.get(ch, (0, False))
+                    if not k or not teclado:
+                        continue
+                    for estado in (1, 0):
+                        if mayus and estado == 1:
+                            serie += 1
+                            evento(c, teclado, 3, struct.pack("<IIII", serie, 0, 42, 1))
+                        serie += 1
+                        evento(c, teclado, 3, struct.pack("<IIII", serie, 0, k, estado))         # key
+                        if mayus and estado == 0:
+                            serie += 1
+                            evento(c, teclado, 3, struct.pack("<IIII", serie, 0, 42, 0))
+                    time.sleep(0.08)
+                decir("teclas %s" % arg)
+            elif que == "tamano":
+                medida, _, n = arg.partition("@")
+                if n:
+                    w = ventanas()
+                    sup = w[int(n) - 1][0] if 0 < int(n) <= len(w) else sup
+                an, al = (int(t) for t in medida.split("x"))
+                for top, xs in top_de.items():
+                    if xdg_de.get(xs) == sup:
+                        evento(c, top, 0, struct.pack("<ii", an, al) + struct.pack("<I", 0))   # configure, sin estados
+                        serie += 1
+                        evento(c, xs, 0, struct.pack("<I", serie))                              # xdg_surface.configure
+                decir("tamaño %s" % arg)
                 siguiente = time.time() + 0.3
             elif que == "esperar":
                 siguiente = time.time() + float(arg)

@@ -22,6 +22,7 @@ prog_\nombre\()_fin:
         programa boopsi, "pruebas68k/boopsi.exe"
         programa ramlib, "pruebas68k/ramlib.exe"
         programa capa, "pruebas68k/capa.exe"
+        programa servidor, "pruebas68k/servidor.exe"
         programa glotona, "pruebas68k/glotona.exe"
         programa memh, "pruebas68k/memh.exe"
         programa procesos, "pruebas68k/procesos.exe"
@@ -34,6 +35,8 @@ prog_\nombre\()_fin:
         programa vposr, "pruebas68k/vposr.bin"
 // K8: vueltas sin tocar los chips con VERTB habilitado, para el contador hacia atrás (también en $138000).
         programa ipl, "pruebas68k/ipl.bin"
+// M6: los chips en la caja nativa (el modo mixto): CIA-B, Paula y el pie de la ROM.
+        programa mixto, "pruebas68k/mixto.exe"
 // U7: los seis trabajos de jit-host/medidas (banco.c), enlazados en 0x140000, para medir lo que tarda el JIT.
         programa b_registros, "../jit-host/medidas/b-registros.bin"
         programa b_copiar, "../jit-host/medidas/b-copiar.bin"

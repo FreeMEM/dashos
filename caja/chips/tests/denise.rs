@@ -567,3 +567,25 @@ fn bplcon2_no_es_de_nadie() {
     assert_eq!(c.bplcon(), [0, 0x11, 0x24]);
     assert_eq!(c.accesos_a_nadie, 0);
 }
+
+// --- OCS: la lectura no vuelve a empezar en la misma línea (M2) ---
+
+#[test]
+fn ocs_no_vuelve_a_leer_en_la_misma_linea() {
+    // DDF de $18 a $20: dos unidades (dos palabras) por línea. En la línea $50, ya parada la lectura, el Copper pone
+    // DDFSTRT = $38 y DDFSTOP = $D0 (en el ciclo $30): en OCS esa línea no vuelve a leer al llegar a $38 (vAmiga,
+    // SequencerBpl.cpp: al parar, OCS borra SHW). Desde la $51, 20 palabras por línea.
+    let mut a = Amiga::nuevo();
+    let mut l = lista_baja(0x1200, 1, &[0x000, 0xFFF], &[]);
+    l[2] = mov(DDFSTRT, 0x18);
+    l[3] = mov(DDFSTOP, 0x20);
+    l.pop();
+    l.push(wait(0x50, 0x30));
+    l.push(mov(DDFSTRT, 0x38));
+    l.push(mov(DDFSTOP, 0xD0));
+    l.push(FIN);
+    a.mostrar(&l);
+    let lineas_cortas = 0x51 - 0x2C;
+    let lineas_largas = 0x12C - 0x51;
+    assert_eq!(a.planos().puntero(0), MAPA + 4 * lineas_cortas + 40 * lineas_largas);
+}

@@ -10,8 +10,9 @@
 //!   consola en una ventana, `CON:`) no está todavía: `IOERR_OPENFAIL`. `CDInputHandler` devuelve los eventos tal
 //!   cual (no hay consolas que los quieran). `RawKeyConvert(events, buffer, length, keyMap)` (A0/A1/D1/A2) es lo mismo
 //!   que `MapRawKey` de keymap.library, con los mismos registros: la caja la pasa a la de keymap nativa.
-//! - input.device: `Open` de la unidad 0. `IND_ADDHANDLER` y `IND_REMHANDLER` se apuntan (la caja todavía no pasa sus
-//!   eventos por una cadena de manejadores de 68k: los recibe intuition directamente) y vuelven bien; `IND_WRITEEVENT`,
+//! - input.device: `Open` de la unidad 0. `IND_ADDHANDLER` y `IND_REMHANDLER` ponen y quitan un manejador; mientras
+//!   haya alguno, los eventos del ratón y del teclado pasan por ellos antes de llegar a intuition (`cadena_entrada` en
+//!   lib.rs, `caja_intuition::entrada`). `IND_WRITEEVENT`,
 //!   `IND_SETTHRESH`, `IND_SETPERIOD`, `IND_SETMPORT`, `IND_SETMTYPE` y `IND_SETMTRIG` vuelven bien sin hacer nada.
 //!   `PeekQualifier` da los calificadores que dice intuition (por ahora, ninguno pulsado: 0).
 

@@ -1045,5 +1045,36 @@ los dos.
   `wl_shm` XRGB8888 del tamaño de la ventana entera; los bordes y gadgets de Intuition van dentro del búfer. El
   compositor la coloca en cascada y la nombra "caja-amiga". El tamaño de la pantalla de Workbench es el modo actual
   del primer `wl_output`.
+- **La máquina entera** (M4b y M5, `docs/CHIPS_LOOP.md`): la misma caja, lanzada como `caja-maquina` con la llave
+  "rom-amiga" (o `caja-kickstart`, con "kickstart"), es un A500 entero que arranca esa ROM. Si además tiene el canal
+  "ventanas" (solo en la imagen de `make arranque-virt-amiga`; en `arranque-virt` no lo tiene), pone la imagen de
+  Denise en una ventana: un `xdg_toplevel` "Amiga" (`app_id` "caja-maquina"), de 768 x 580 y tamaño fijo, con la barra
+  de DashOS, y dos búferes `wl_shm` XRGB8888 que se turnan (se escribe en el que el compositor ha soltado). La imagen,
+  752 x 572 (las líneas dobladas, o los dos campos tejidos con entrelazado), en x = 8, con un margen negro de 8 a los
+  lados y abajo para el borde de la marca y las esquinas. El compositor le pone la marca de la caja Amiga (por los
+  nombres `caja-maquina` y `caja-kickstart`, como a `caja-amiga`).
+- **La ROM de la máquina, elegida en Ajustes** (M7, `docs/CHIPS_LOOP.md`; lo pidió el usuario): `caja-maquina` tiene
+  también el canal "archivos" (su ficha en `inicio`: de Ana, sin derechos, encerrada en `C`, y el disco solo para leer en
+  la raíz 1). Al arrancar lee `ENVARC:Amiga/maquina`, un fichero de texto (`clave = valor`, `usuario/src/rom_amiga.rs`):
+  `kickstart = Home:Amiga/ROM/kick40068.A1200` elige esa ROM; sin el fichero, sin la clave o con `kickstart = aros`, la
+  de AROS de la imagen. La ROM se lee tal cual y solo se mira lo que mide: 256 KB, 512 KB o 1 MB (la principal y la de
+  extensión juntas, la extensión primero). Si el fichero ya no está, no es un fichero o mide otra cosa, va la de AROS.
+  En los dos casos lo dice en su primera línea, "maquina: ROM: ...". Con una ROM elegida, la espera del disco y los
+  pares de campos de FS-UAE (que son de AROS) no se miran. Sus nombres son fijos y provisionales mientras la lance
+  `inicio` y no `sesiones`: `Home:` es su raíz 0 (`C`), `SYS:` la 1, y `ENVARC:` es `Home:Prefs/Env-Archive` sobre
+  `SYS:Prefs/Env-Archive`. Lo escribe Ajustes > Caja Amiga (el centro de control): "Elegir ROM…" enseña los ficheros de
+  `Home:Amiga/ROM` con lo que miden, y elegir uno escribe su camino en el ajuste; "Usar AROS" quita la clave. Vale
+  también escribirlo a mano. Vale la próxima vez que arranque la máquina.
+- **Los chips en la caja nativa** (M6, `docs/CHIPS_LOOP.md`): un programa que toca `$BF0000`-`$BFFFFF` o
+  `$DF0000`-`$DFFFFF`, o que pide `AddICRVector`, `AddIntServer` o `SetIntVector`, enciende los chips del Amiga (los CIA,
+  Paula, el Blitter) hasta que acaba, con la hora real. Sus interrupciones le llegan por exec nativo (los vectores de
+  `cia.resource`, los servidores, los manejadores y `Cause`), nunca por los vectores del 68k; el sonido de Paula va a la
+  mezcla de la caja (el servicio de sonido, como ahi.device). Esas páginas y el pie de la ROM (`$F80000`-`$FFFFFF`) no
+  son nunca RAM del 68k; del pie se lee un pie sintético (`$00080000` en `$FFFFEC`, 40.68 en `$F8000C`, lo demás 0), y
+  escribir ahí es el Enforcer. La página del reloj (`$DC0000`-`$DCFFFF`, M6b) tampoco es RAM: se lee como en un Amiga
+  sin reloj (`$40` en las direcciones impares, 0 en las pares) y lo escrito se pierde. Los botones del ratón (M6c), tal
+  como llegan del compositor: el izquierdo en el bit 6 del `PRA` del CIA-A (`$BFE001`), el derecho y el central en los
+  bits 10 y 8 de `POTGOR` (`$DFF016`), a 0 al pulsar. La caja atiende al compositor por lo menos una vez por cuadro
+  desde las llamadas de exec y dos, aunque el programa no espere nunca.
 
 Bitácora: `docs/bitacoras/caja-amiga.md`.

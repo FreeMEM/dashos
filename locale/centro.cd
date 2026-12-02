@@ -69,20 +69,10 @@ MSG_33 (33//)
 Modo claro
 MSG_34 (34//)
 Modo oscuro
-MSG_35 (35//)
-Color fijo {}
 MSG_36 (36//)
 Paleta del fondo
-MSG_37 (37//)
-({} excepciones)
 MSG_38 (38//)
 Programas de las cajas: como DashOS
-MSG_39 (39//)
-Programas de las cajas: originales
-MSG_40 (40//)
-Ampliar ventanas Amiga: {}
-MSG_41 (41//)
-Memoria de la caja Amiga: {} MB
 MSG_42 (42//)
 en pantalla
 MSG_43 (43//)
@@ -413,3 +403,37 @@ MSG_912 (912//)
 Probar el sonido de aviso
 MSG_913 (913//)
 Sonidos, efectos y latencia. Intro cambia una fila.
+MSG_914 (914//)
+Caja Amiga
+MSG_915 (915//)
+La ROM de la máquina entera: un Kickstart tuyo o AROS. Intro o doble clic para elegir; vale al arrancarla.
+MSG_916 (916//)
+no es un fichero
+MSG_917 (917//)
+ya no está
+MSG_918 (918//)
+AROS (la libre, de serie)
+MSG_919 (919//)
+{} · mide {}: va la de AROS
+MSG_920 (920//)
+{} · {}: va la de AROS
+MSG_921 (921//)
+ROM del Amiga: {}
+MSG_922 (922//)
+Elegir ROM… (en {})
+MSG_923 (923//)
+Usar AROS
+MSG_924 (924//)
+En {} no hay nada: pon ahí tu ROM
+MSG_925 (925//)
+ROM: {} · {}
+MSG_926 (926//)
+{} · {}: no es una ROM (256 KB, 512 KB o 1 MB)
+MSG_927 (927//)
+Ampliar ventanas Amiga
+MSG_928 (928//)
+Memoria de la caja Amiga
+MSG_929 (929//)
+Modo
+MSG_930 (930//)
+Color de acento

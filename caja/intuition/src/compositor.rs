@@ -67,6 +67,10 @@ pub struct NuevaVentana {
     pub maximo: (u32, u32),
     /// El programa que la abre (el nombre de su tarea, sin camino): su escala puede ser otra (S26, `escala-programa`).
     pub programa: String,
+    /// A2 (`docs/CAJA_LINUX_X86_LOOP.md`): el `app_id` de la ventana para DashOS: la orden con que se lanzó el programa
+    /// (`cli_CommandName` de su proceso: el servidor de la caja de usar pone ahí su ruta de dos, como el Shell lo que se
+    /// teclea), o el nombre de su tarea. Por él lo fija el dock y lo vuelve a abrir.
+    pub app: String,
     /// Con la barra de DashOS (la del compositor, como las ventanas de Linux): intuition no pinta la suya. Solo si el
     /// compositor la pone (`Compositor::pone_barra`).
     pub barra_dashos: bool,
@@ -171,10 +175,21 @@ pub trait Compositor {
     fn version_tema(&self) -> u32 {
         0
     }
+    /// Si los textos de las ventanas de `programa` se ven con la letra del sistema al ampliarlas (`nitido.rs`), aunque
+    /// no vaya "como DashOS" (la caja de Linux, con la letra del anfitrión).
+    fn letra_nitida(&self, _programa: &str) -> bool {
+        false
+    }
     /// Si el compositor puede poner su barra (título, cerrar, maximizar, esquinas y sombra) a una ventana que la pide
     /// (`NuevaVentana::barra_dashos`). Con ella, cerrar llega como `Evento::Cerrar` y cambiar el tamaño desde su borde,
     /// como `Evento::Tamano`.
     fn pone_barra(&self) -> bool {
+        false
+    }
+    /// Si las pantallas propias van sin superficie y sus ventanas sueltas, como las del Workbench (la caja de Linux:
+    /// cada ventana Amiga, una ventana del anfitrión, que se ajusta y se redimensiona como las suyas). La pantalla solo
+    /// tendrá superficie si el programa pinta en ella (`presentar_pantallas`).
+    fn pantallas_sueltas(&self) -> bool {
         false
     }
 }
@@ -226,6 +241,8 @@ pub struct CompositorDePrueba {
     pub version_tema: u32,
     /// Si pone la barra de DashOS (`pone_barra`).
     pub barra: bool,
+    /// `pantallas_sueltas`.
+    pub sueltas: bool,
     siguiente: Superficie,
 }
 
@@ -244,6 +261,7 @@ impl CompositorDePrueba {
             originales: Vec::new(),
             version_tema: 0,
             barra: false,
+            sueltas: false,
             siguiente: 1,
         }
     }
@@ -403,5 +421,8 @@ impl Compositor for CompositorDePrueba {
     }
     fn pone_barra(&self) -> bool {
         self.barra
+    }
+    fn pantallas_sueltas(&self) -> bool {
+        self.sueltas
     }
 }

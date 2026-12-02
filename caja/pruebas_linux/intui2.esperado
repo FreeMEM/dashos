@@ -1,0 +1,37 @@
+DrawImageState normal:
+00000000000000000000
+00033332222111100000
+00011110000333322220
+00022223333000011110
+00000001111222233330
+00000000000000000000
+DrawImageState seleccionada:
+00000000000000000000
+00033332222111100000
+00011110000333322220
+00022223333000011110
+00000001111222233330
+00000000000000000000
+DrawImageState desactivada:
+00000000000000000000
+00033332222111100000
+00011110000333322220
+00022223333000011110
+00000001111222233330
+00000000000000000000
+DrawImageState inactiva:
+00000000000000000000
+00033332222111100000
+00011110000333322220
+00022223333000011110
+00000001111222233330
+00000000000000000000
+las plumas quedan: 3 0 1
+DrawImageState seleccionada: 1 IM_DRAW, metodo 202, su RastPort 0, en (10,20), estado 1, DrawInfo 1 (nula 0)
+DrawImageState desactivada sin DrawInfo: 1 IM_DRAW, metodo 202, su RastPort 0, en (-3,4), estado 2, DrawInfo 1 (nula 1)
+DrawImage: 1 IM_DRAW, metodo 202, su RastPort 0, en (3,4), estado 0, DrawInfo 1 (nula 1)
+ObtainGIRPort(NULL): 0
+GM_RENDER: 1; ObtainGIRPort da uno 1, el del mensaje 1, el de la ventana 0
+  su capa 1, su mapa 1, la fuente de la ventana 1, la de la pantalla 1
+  plumas 1 0, modo 0, estilo 0
+  otra vez, el mismo 1

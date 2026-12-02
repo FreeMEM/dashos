@@ -43,7 +43,6 @@ use core::cell::{RefCell, UnsafeCell};
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use dashos::maquina::{self as m, Informe};
 use dashos::println;
-use dashos::protocolo::red as rp;
 
 #[path = "../ventana_cliente.rs"]
 #[allow(dead_code)]
@@ -57,6 +56,12 @@ mod terminal;
 mod pantalla_caja;
 #[path = "../puente_caja.rs"]
 mod puente_caja;
+#[path = "../disco_caja.rs"]
+mod disco_caja;
+#[path = "../red_caja.rs"]
+mod red_caja;
+use red_caja::abrir_red;
+use disco_caja::{CuentasDisco, DiscoNvme};
 
 use kit::lienzo::{Lienzo, Rect};
 use kit::teclado::{Tecla, Teclado};
@@ -1380,152 +1385,8 @@ impl Bloques for Disco {
     }
 }
 
-// --- El disco de Arch: la partición de la caja Linux en el NVMe, por el servicio de disco ---
-//
-// El servicio de disco (`nvme`, protocolo en `docs/referencia/servicios.md`) da a la caja, por su nombre, la partición
-// de la caja Linux de la tabla GPT (`dashos::particiones`), como si fuera un disco entero: su sector 0 es el primero de
-// la partición y no puede nombrar nada de fuera. Al abrir, da una ventana de memoria DMA de 128 KB que comparten los dos;
-// cada lectura o escritura es una petición por el canal con los sectores y el sitio en la ventana, y el disco lee o
-// escribe ahí sin copias. La caja copia entre la ventana y la RAM del invitado. Las peticiones van de una en una, con la
-// vCPU parada en su escritura a QueueNotify (una vCPU: el invitado no hace nada mientras tanto).
-
-const VA_VENTANA_DISCO: usize = 0x32_0000_0000;
-/// Lo que se pide al disco de una vez (la mitad de la ventana; la otra es para lo que el servicio lee por adelantado).
-const PIEZA_DISCO: usize = 64 * 1024;
-const D_ABRIR: u32 = 0;
-const D_LEER: u32 = 1;
-const D_ESCRIBIR: u32 = 2;
-const D_VACIAR: u32 = 5;
-/// Lo que se espera una respuesta del servicio de disco: al abrir, puede estar arrancando todavía.
-const PLAZO_ABRIR_US: u64 = 30_000_000;
-const PLAZO_DISCO_US: u64 = 10_000_000;
-
-/// Lecturas, escrituras (peticiones al servicio y KB) y errores del disco de Arch.
-#[derive(Default, Clone, Copy)]
-struct CuentasDisco {
-    lecturas: u64,
-    kb_leidos: u64,
-    escrituras: u64,
-    kb_escritos: u64,
-    vaciados: u64,
-    errores: u64,
-}
-
-struct DiscoNvme {
-    canal: u32,
-    lectura: u32,
-    vuelta: u32,
-    sectores: u64,
-    cuentas: Rc<RefCell<CuentasDisco>>,
-}
-
-impl DiscoNvme {
-    /// Una petición y su respuesta: (estado, sectores de su tramo, tamaño del sector, la llave que venga).
-    fn pedir(&self, orden: u32, cuantos: u32, primero: u64, plazo_us: u64) -> Option<(i32, u64, u32, Option<u32>)> {
-        let mut p = [0u8; 24];
-        p[0..4].copy_from_slice(&orden.to_le_bytes());
-        p[4..8].copy_from_slice(&cuantos.to_le_bytes());
-        p[8..16].copy_from_slice(&primero.to_le_bytes());
-        let copia = dashos::llave_duplicar(self.vuelta, dashos::ESCRIBIR | dashos::TRANSFERIR, 0);
-        if copia <= 0 {
-            return None;
-        }
-        if dashos::canal_escribir(self.canal, &p, &[copia as u32]) != 0 {
-            dashos::cerrar(copia as u32);
-            return None;
-        }
-        let mut r = [0u8; 24];
-        let mut ll = [0u32; 1];
-        let (n, k, _) = dashos::canal_leer_plazo(self.lectura, &mut r, &mut ll, plazo_us);
-        if n != 24 {
-            if k > 0 {
-                dashos::cerrar(ll[0]);
-            }
-            return None;
-        }
-        let u32_en = |i: usize| u32::from_le_bytes(r[i..i + 4].try_into().unwrap());
-        Some((u32_en(0) as i32, u32_en(8) as u64 | (u32_en(12) as u64) << 32, u32_en(16), (k > 0).then_some(ll[0])))
-    }
-
-    /// Abre la partición de la caja: el disco, o por qué no.
-    fn abrir(canal: u32, cuentas: &Rc<RefCell<CuentasDisco>>) -> Result<Self, String> {
-        let (lectura, vuelta) = dashos::canal_crear();
-        let d = DiscoNvme { canal, lectura, vuelta, sectores: 0, cuentas: cuentas.clone() };
-        let Some((estado, sectores, tam_sector, ventana)) = d.pedir(D_ABRIR, 0, 0, PLAZO_ABRIR_US) else {
-            return Err(String::from("el servicio de disco no contesta"));
-        };
-        let Some(v) = ventana.filter(|_| estado == 0) else {
-            // -6: sin tramo (no hay partición de la caja Linux en el disco).
-            return Err(alloc::format!("el servicio de disco no lo abre (estado {})", estado));
-        };
-        if tam_sector != 512 || sectores == 0 {
-            return Err(alloc::format!("sectores de {} bytes (se esperan de 512)", tam_sector));
-        }
-        if dashos::memoria_tamano(v) < 2 * PIEZA_DISCO as i64 || dashos::memoria_proyectar(v, VA_VENTANA_DISCO, true) != 0 {
-            return Err(String::from("su ventana no se proyecta"));
-        }
-        Ok(DiscoNvme { sectores, ..d })
-    }
-
-    /// Lee o escribe `n` sectores desde `sector` por la ventana (de pieza en pieza). Para escribir, `copiar` pone los
-    /// datos en la ventana antes; para leer, los saca después.
-    fn mover(&mut self, orden: u32, sector: u64, buf_len: usize, mut copiar: impl FnMut(usize, &mut [u8])) -> Result<(), ErrorBloques> {
-        let mut hecho = 0;
-        while hecho < buf_len {
-            let k = (buf_len - hecho).min(PIEZA_DISCO);
-            // SAFETY: la ventana del servicio de disco, proyectada en `VA_VENTANA_DISCO` (al menos 128 KB); solo la
-            // tocan el servicio (cuando se le pide) y este hilo.
-            let ventana = unsafe { core::slice::from_raw_parts_mut(VA_VENTANA_DISCO as *mut u8, k) };
-            if orden == D_ESCRIBIR {
-                copiar(hecho, ventana);
-                dashos::barrera();
-            }
-            let r = self.pedir(orden, (k / 512) as u32, sector + (hecho / 512) as u64, PLAZO_DISCO_US);
-            let mut c = self.cuentas.borrow_mut();
-            if !matches!(r, Some((0, ..))) {
-                c.errores += 1;
-                return Err(ErrorBloques);
-            }
-            if orden == D_LEER {
-                dashos::barrera();
-                copiar(hecho, ventana);
-                c.lecturas += 1;
-                c.kb_leidos += k as u64 / 1024;
-            } else {
-                c.escrituras += 1;
-                c.kb_escritos += k as u64 / 1024;
-            }
-            hecho += k;
-        }
-        Ok(())
-    }
-}
-
-impl Bloques for DiscoNvme {
-    fn sectores(&self) -> u64 {
-        self.sectores
-    }
-    fn leer(&mut self, sector: u64, buf: &mut [u8]) -> Result<(), ErrorBloques> {
-        let n = buf.len();
-        self.mover(D_LEER, sector, n, |o, v| buf[o..o + v.len()].copy_from_slice(v))
-    }
-    fn escribir(&mut self, sector: u64, datos: &[u8]) -> Result<(), ErrorBloques> {
-        self.mover(D_ESCRIBIR, sector, datos.len(), |o, v| v.copy_from_slice(&datos[o..o + v.len()]))
-    }
-    fn vaciar(&mut self) -> Result<(), ErrorBloques> {
-        self.cuentas.borrow_mut().vaciados += 1;
-        match self.pedir(D_VACIAR, 0, 0, PLAZO_DISCO_US) {
-            Some((0, ..)) => Ok(()),
-            _ => {
-                self.cuentas.borrow_mut().errores += 1;
-                Err(ErrorBloques)
-            }
-        }
-    }
-    fn id(&self) -> [u8; 20] {
-        *b"dashos-caja-arch\0\0\0\0"
-    }
-}
+// --- El disco de Arch: la partición de la caja Linux en el NVMe, por el servicio de disco (`disco_caja.rs`, común con
+// la caja de x86) ---
 
 /// La hora del calendario de DashOS para el PL031 del invitado.
 struct RelojDashOS;
@@ -1536,146 +1397,7 @@ impl Reloj for RelojDashOS {
     }
 }
 
-// --- La red del invitado: un puerto del servicio de red (H9, `protocolo::red::PUERTO`) ---
-//
-// La tarjeta virtio-net del invitado tiene su propia MAC y sale a la red por la tarjeta de verdad de DashOS: el servicio
-// de red hace de puente (lo que llega para esa MAC o de difusión va al puerto; lo que sale del puerto, con esa MAC de
-// origen, a la tarjeta). Las tramas van por una memoria que crea el servicio: ranuras de recibir (las escribe él) y de
-// enviar (las escribe la caja). Un hilo espera en el canal sus avisos y despierta a la vCPU.
-
-const VA_RED: usize = 0x31_0000_0000;
-const PILA_RED: usize = 64 * 1024;
-
-/// El lado de la caja del puerto: el `ExtremoRed` de la virtio-net del invitado.
-struct RedCaja {
-    red: u32,
-    rx: u32,
-    tx: u32,
-    /// Tramas del invitado que no cupieron, y tramas del servicio con un largo imposible.
-    perdidas: Rc<RefCell<(u64, u64, u64, u64)>>,
-}
-
-fn red_palabra(i: usize) -> u32 {
-    // SAFETY: la memoria del puerto, proyectada en `VA_RED` mientras vive la caja; las palabras de la cabecera.
-    unsafe { core::ptr::read_volatile((VA_RED + 4 * i) as *const u32) }
-}
-
-fn red_poner(i: usize, v: u32) {
-    // SAFETY: como `red_palabra`.
-    unsafe { core::ptr::write_volatile((VA_RED + 4 * i) as *mut u32, v) }
-}
-
-impl caja_vmm::virtio::red::ExtremoRed for RedCaja {
-    fn enviar(&mut self, trama: &[u8]) {
-        let escritas = red_palabra(rp::T_TX_ESCRITAS);
-        let mut c = self.perdidas.borrow_mut();
-        if escritas.wrapping_sub(red_palabra(rp::T_TX_LEIDAS)) >= self.tx || trama.len() > rp::MAX_TRAMA {
-            c.0 += 1;
-            return;
-        }
-        let ranura = VA_RED + 64 + (self.rx + escritas % self.tx) as usize * rp::RANURA;
-        // SAFETY: una ranura de enviar del puerto, dentro de su memoria; la trama cabe (`MAX_TRAMA` < `RANURA` - 16).
-        unsafe {
-            core::ptr::copy_nonoverlapping(trama.as_ptr(), (ranura + rp::RANURA_DATOS) as *mut u8, trama.len());
-            core::ptr::write_volatile(ranura as *mut u32, trama.len() as u32);
-        }
-        dashos::barrera();
-        red_poner(rp::T_TX_ESCRITAS, escritas.wrapping_add(1));
-        c.2 += 1;
-        let m = rp::TRAMAS_PUERTO.to_le_bytes();
-        dashos::canal_escribir(self.red, &m, &[]);
-    }
-
-    fn hay_trama(&self) -> bool {
-        red_palabra(rp::T_RX_ESCRITAS) != red_palabra(rp::T_RX_LEIDAS)
-    }
-
-    fn recibir(&mut self) -> Option<Vec<u8>> {
-        let (escritas, leidas) = (red_palabra(rp::T_RX_ESCRITAS), red_palabra(rp::T_RX_LEIDAS));
-        if escritas == leidas {
-            return None;
-        }
-        let mut c = self.perdidas.borrow_mut();
-        // El servicio no puede tener más llenas que ranuras: si lo dice, se tira todo.
-        if escritas.wrapping_sub(leidas) > self.rx {
-            c.1 += 1;
-            red_poner(rp::T_RX_LEIDAS, escritas);
-            return None;
-        }
-        dashos::barrera();
-        let ranura = VA_RED + 64 + (leidas % self.rx) as usize * rp::RANURA;
-        // SAFETY: una ranura de recibir del puerto.
-        let n = unsafe { core::ptr::read_volatile(ranura as *const u32) } as usize;
-        let t = (rp::MIN_TRAMA..=rp::MAX_TRAMA).contains(&n).then(|| {
-            let mut v = alloc::vec![0u8; n];
-            // SAFETY: como arriba; `n` cabe en la ranura.
-            unsafe { core::ptr::copy_nonoverlapping((ranura + rp::RANURA_DATOS) as *const u8, v.as_mut_ptr(), n) };
-            v
-        });
-        dashos::barrera();
-        red_poner(rp::T_RX_LEIDAS, leidas.wrapping_add(1));
-        match t {
-            Some(t) => {
-                c.3 += 1;
-                Some(t)
-            }
-            None => {
-                c.1 += 1;
-                // Una trama vacía: el aparato devuelve el búfer sin nada.
-                Some(Vec::new())
-            }
-        }
-    }
-}
-
-/// Pide al servicio de red un puerto para la MAC `mac` (5 s como mucho) y lanza el hilo que espera sus avisos.
-fn abrir_red(red: u32, mac: [u8; 6], perdidas: &Rc<RefCell<(u64, u64, u64, u64)>>) -> Option<RedCaja> {
-    let (lectura, suyo) = dashos::canal_crear();
-    let mut m = [0u8; 10];
-    m[0..4].copy_from_slice(&rp::PUERTO.to_le_bytes());
-    m[4..10].copy_from_slice(&mac);
-    if dashos::canal_escribir(red, &m, &[suyo]) != 0 {
-        dashos::cerrar(lectura);
-        dashos::cerrar(suyo);
-        return None;
-    }
-    let mut r = [0u8; 8];
-    let mut ll = [0u32; 1];
-    let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 5_000_000);
-    let estado = if n == 8 { i32::from_le_bytes(r[4..8].try_into().unwrap()) } else { n as i32 };
-    if n != 8 || k != 1 || estado != 0 || dashos::memoria_proyectar(ll[0], VA_RED, true) != 0 {
-        println!("  [caja-linux] red: el servicio de red no da un puerto ({}): sin red", estado);
-        dashos::cerrar(lectura);
-        return None;
-    }
-    let (rx, tx) = (red_palabra(rp::T_RANURAS_RX), red_palabra(rp::T_RANURAS_TX));
-    let tam = dashos::memoria_tamano(ll[0]);
-    if !(1..=256).contains(&rx) || !(1..=256).contains(&tx) || 64 + (rx + tx) as i64 * rp::RANURA as i64 > tam {
-        println!("  [caja-linux] red: el puerto no cuadra ({} y {} ranuras en {} bytes): sin red", rx, tx, tam);
-        return None;
-    }
-    let pila: &'static mut [u8] = Box::leak(alloc::vec![0u8; PILA_RED].into_boxed_slice());
-    if dashos::hilos::crear(hilo_red, lectura as u64, pila, 0) < 0 {
-        return None;
-    }
-    Some(RedCaja { red, rx, tx, perdidas: perdidas.clone() })
-}
-
-/// Espera los avisos del servicio de red (tramas para el invitado) y despierta a la vCPU.
-fn hilo_red(lectura: u64) -> u64 {
-    let mut b = [0u8; 16];
-    let mut ll = [0u32; 4];
-    loop {
-        let (n, k) = dashos::canal_leer(lectura as u32, &mut b, &mut ll);
-        for &l in &ll[..k.min(4)] {
-            dashos::cerrar(l);
-        }
-        if n < 0 {
-            return 0;
-        }
-        COMPARTIDO.avisar();
-    }
-}
+// --- La red del invitado: un puerto del servicio de red (`red_caja.rs`, común con la caja de x86) ---
 
 /// Un objeto de datos (llave `llave`) proyectado en `va`, solo de lectura.
 fn datos(llave: u32, va: usize) -> Option<&'static [u8]> {

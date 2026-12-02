@@ -20,6 +20,9 @@ use crate::marco::Gadget;
 use crate::teclado;
 use crate::{CajaGrafica, Compositor, Fallo, Superficie};
 
+/// Las teclas que se guardan para commodities entre dos `tomar_sucesos`.
+const MAX_SUCESOS: usize = 64;
+
 impl<C: Compositor> CajaGrafica<C> {
     /// Manda un mensaje de clase `clase` a la ventana, si la ventana lo pidió (`IDCMPFlags`) y tiene `UserPort`.
     /// Devuelve si ha despertado a una tarea de más prioridad (la caja tiene que replanificar).
@@ -88,7 +91,13 @@ impl<C: Compositor> CajaGrafica<C> {
     pub fn atender<M: Memoria>(&mut self, ex: &mut Exec<M>) -> bool {
         self.reclamar_todo(ex);
         let mut replan = false;
-        for (s, e) in self.comp.sacar_eventos() {
+        let mut eventos = self.comp.sacar_eventos();
+        self.apuntar_botones(&eventos);
+        // Con manejadores de input.device, los eventos esperan a la cadena de entrada (`entrada.rs`).
+        if self.entrada.retener {
+            self.entrada.retenidos.append(&mut eventos);
+        }
+        for (s, e) in eventos {
             match self.evento(ex, s, e) {
                 Ok(r) => replan |= r,
                 Err(f) => self.avisar(ex, "(evento)", f),
@@ -114,8 +123,9 @@ impl<C: Compositor> CajaGrafica<C> {
         for w in self.ventanas() {
             let Some(v) = self.intui.ventanas.get(&w) else { continue };
             let (bm, viejo, [bi, ba, bd, bb]) = (v.bm, v.fondo, v.geometria.bordes);
+            let programa = v.programa.clone();
             // Si para esta ventana no ha cambiado nada (otro evento del tema con lo mismo), no se toca.
-            let aspecto = self.comp.tema_amiga(&v.programa);
+            let aspecto = self.comp.tema_amiga(&programa);
             if aspecto == v.aspecto {
                 continue;
             }
@@ -126,7 +136,7 @@ impl<C: Compositor> CajaGrafica<C> {
             if let Some(mut l) = crate::graphics::vista(&mut self.gfx.lienzos, ex, bm) {
                 let l = &mut l;
                 l.l.olvidar_textos();
-                l.l.nitido = aspecto.is_some();
+                l.l.nitido = aspecto.is_some() || self.comp.letra_nitida(&programa);
             }
             let nuevo = match self.tema_de(w).como().fondo_ventana() {
                 Some(f) => f | 0xFF00_0000,
@@ -159,6 +169,11 @@ impl<C: Compositor> CajaGrafica<C> {
                 self.dibujar_pedidor(ex, w);
             }
         }
+    }
+
+    /// Las teclas que llegaron desde la última vez (código del Amiga, $80 al soltar; calificadores): para commodities.
+    pub fn tomar_sucesos(&mut self) -> alloc::vec::Vec<(u16, u16)> {
+        core::mem::take(&mut self.intui.sucesos)
     }
 
     /// Un evento del compositor para la ventana de la superficie `s`.
@@ -341,6 +356,11 @@ impl<C: Compositor> CajaGrafica<C> {
             q |= ie::NUMERICPAD;
         }
         self.intui.calif.bits = q;
+        if let Some((c, _)) = crudo
+            && self.intui.sucesos.len() < MAX_SUCESOS
+        {
+            self.intui.sucesos.push((c as u16 | if pulsada { 0 } else { 0x80 }, q));
+        }
         if pulsada {
             let ch = match caracter {
                 Some(c) if (c as u32) <= 0xFF => Some(c as u32 as u8),

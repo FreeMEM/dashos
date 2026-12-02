@@ -16,7 +16,11 @@ use dashos::protocolo::sesiones::SERVICIO;
 use crate::pf;
 
 /// La llave del canal de `sesiones`, marcada con el número de la caja.
-pub const LLAVE_SESIONES: u32 = 4;
+/// El canal con `sesiones`: por su nombre en la tabla de llaves (A1: la caja de usar lleva una llave de datos más,
+/// "caja-uso", y los números se corren); sin tabla, la 4 de siempre.
+pub fn llave_sesiones() -> u32 {
+    dashos::llaves::buscar("sesiones").unwrap_or(4)
+}
 /// Lo más que se espera la respuesta: los 30 s de `guardian` y lo que tarde en llegarle la pregunta.
 const ESPERA_US: u64 = 60_000_000;
 /// Lo que dice `ULTIMO_COMO` cuando no se ha preguntado nada.
@@ -71,7 +75,7 @@ fn pedir(permiso: &[u8], detalle: &[u8]) -> (i32, u32) {
     m[12 + permiso.len()..12 + permiso.len() + detalle.len()].copy_from_slice(detalle);
     let largo = 12 + permiso.len() + detalle.len();
     let (lectura, vuelta) = dashos::canal_crear();
-    if dashos::canal_escribir(LLAVE_SESIONES, &m[..largo], &[vuelta]) != 0 {
+    if dashos::canal_escribir(llave_sesiones(), &m[..largo], &[vuelta]) != 0 {
         dashos::cerrar(lectura);
         dashos::cerrar(vuelta);
         return (-1, pf::SIN_PREGUNTAR);
@@ -103,7 +107,7 @@ pub fn apuntar(que: &str, motivo: &str) {
     m[28..28 + lq].copy_from_slice(&q[..lq]);
     m[28 + lq..28 + lq + lm].copy_from_slice(&mo[..lm]);
     let (lectura, vuelta) = dashos::canal_crear();
-    if dashos::canal_escribir(LLAVE_SESIONES, &m[..28 + lq + lm], &[vuelta]) != 0 {
+    if dashos::canal_escribir(llave_sesiones(), &m[..28 + lq + lm], &[vuelta]) != 0 {
         dashos::cerrar(lectura);
         dashos::cerrar(vuelta);
         return;

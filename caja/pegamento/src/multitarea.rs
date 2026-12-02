@@ -44,11 +44,26 @@ pub(crate) fn hay_otras(c: &Caja) -> bool {
     c.ex.num_tareas() > 1
 }
 
+/// M6c: si la tarea en marcha está prestada: tiene su contexto guardado (espera en `siguiente`) y corre solo para un
+/// gancho de AHI, una interrupción de los chips o BOOPSI, con su pila. Entonces no se le puede quitar el testigo:
+/// guardarla otra vez pisaría el contexto de su espera, y ya no se podría retomar (ProTracker 4.1 moría así en el
+/// `Delay` de su primer clic, con una interrupción de Paula que despertaba a otra de sus tareas).
+pub(crate) fn prestada(c: &Caja) -> bool {
+    let t = c.ex.tarea_actual();
+    t != 0 && c.ex.contexto(t).is_some()
+}
+
+/// Si se puede quitar el testigo a la tarea en marcha en la llamada nativa en curso: hay otras, está en modo de
+/// usuario y no está prestada.
+pub(crate) fn puede_ceder(c: &Caja) -> bool {
+    hay_otras(c) && se_puede_cambiar() && !prestada(c)
+}
+
 /// Le dice al reloj de la caja si hay varias tareas (entonces mira el turno en su interrupción).
 pub(crate) fn avisar_reloj(c: &Caja) {
     // SEGURIDAD: una función de caja.c que guarda un entero.
     // Con sonido, también con una sola tarea: el nivel 6 cada 20 ms deja mezclar aunque el 68k no llame a nada.
-    unsafe { caja_turnos((hay_otras(c) || c.sonido.activo() || c.cias.activo()) as i32) };
+    unsafe { caja_turnos((hay_otras(c) || c.sonido.activo() || crate::chips::mixto(c)) as i32) };
 }
 
 /// La interrupción de la caja llegó con la tarea en marcha en modo de usuario, en `pc` con `sr` y su pila en `usp`:
@@ -56,7 +71,7 @@ pub(crate) fn avisar_reloj(c: &Caja) {
 /// CCR y su PC van a su pila (los saca el `RTR` en `rtr`) y corre otra, con sus registros en `r`. `true` si cambió.
 pub(crate) fn turno_por_reloj(r: &mut Registros, usp: u32, pc: u32, sr: u32, rtr: u32) -> bool {
     let Some(c) = caja() else { return false };
-    if !hay_otras(c) || !c.ex.interrupciones_activas() {
+    if !hay_otras(c) || !c.ex.interrupciones_activas() || prestada(c) {
         return false;
     }
     let ahora = plataforma::ahora_us();
@@ -171,7 +186,8 @@ pub(crate) fn siguiente(r: &mut Registros, anfitriona: Option<(u32, u32)>) -> Si
                 let _ = c.ex.despertar(t);
             }
         }
-        if c.gr.boopsi_pendiente()
+        // (Y la cadena de entrada de input.device, que `atender_boopsi` atiende antes.)
+        if (c.gr.boopsi_pendiente() || c.gr.entrada_pendiente())
             && let Some((h, a7)) = anfitriona
             && c.ex.tareas().contains(&h)
         {
@@ -191,7 +207,7 @@ pub(crate) fn siguiente(r: &mut Registros, anfitriona: Option<(u32, u32)>) -> Si
             continue;
         }
         // Un gancho de AHI con todas esperando: se ejecuta con la pila de la anfitriona (como BOOPSI).
-        if (c.sonido.hay_gancho() || (c.cias.activo() && c.cias.hay_vencida(&c.ex, plataforma::ahora_us())))
+        if (c.sonido.hay_gancho() || (crate::chips::mixto(c) && crate::chips::al_dia(c)))
             && let Some((h, a7)) = anfitriona
             && c.ex.tareas().contains(&h)
         {
@@ -268,7 +284,10 @@ pub(crate) fn quitar_tarea(c: &mut Caja, t: u32, a_la_fuerza: bool) {
     c.iconos.tarea_muerta(t);
     c.bsd.tarea_muerta(&mut c.ex, &mut c.red, t);
     c.sonido.tarea_muerta(t);
-    c.cias.tarea_muerta(t);
+    if c.cias.tarea_muerta(t) && crate::chips::mixto(c) {
+        crate::chips::tras_cia(c, crate::cia::Despues::Mascara);
+    }
+    c.interrupciones.tarea_muerta(t);
     c.asl.tarea_muerta(t);
     c.cx.tarea_muerta(&mut c.ex, t);
     c.dormidas.retain(|&(x, _)| x != t);

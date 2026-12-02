@@ -47,8 +47,8 @@ static CAJA_LE: &[u8] = programa!("caja-amiga-le");
 /// Con `make CAJA_ORDEN=le` (cfg `caja_le`), la de little-endian siempre, para probarla en QEMU, que sí lo admite.
 fn caja_de_esta_cpu(nombre: &str, elf: &'static [u8]) -> &'static [u8] {
     #[cfg(any(feature = "virt", feature = "pi5"))]
-    if nombre == "caja-amiga" && (cfg!(caja_le) || !crate::base::cpu::big_endian_el0()) {
-        kprintln!("inicio: caja-amiga en little-endian (U7: {})",
+    if matches!(nombre, "caja-amiga" | "caja-maquina" | "caja-kickstart") && (cfg!(caja_le) || !crate::base::cpu::big_endian_el0()) {
+        kprintln!("inicio: {} en little-endian (U7: {})", nombre,
             if cfg!(caja_le) { "pedida al compilar" } else { "la CPU no tiene big-endian en EL0" });
         return CAJA_LE;
     }
@@ -112,7 +112,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
 /// sin GPU, teclado ni ratón. El compositor, dos clientes de Wayland, Ajustes y la caja Amiga, ahora con "ventanas": su
 /// ventana.exe abre una ventana Amiga en el escritorio (sin SYS:, que no hay servicio de archivos). Sin `sesiones` ni
 /// `archivos`: nada de fondo, barra ni centro.
-#[cfg(feature = "escritorio")]
+#[cfg(all(feature = "escritorio", not(feature = "ventana_amiga")))]
 static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
     ("compositor", programa!("compositor"), &[("pantalla", FIRMWARE), ("pantalla-info", DATOS)], &["ventanas"]),
@@ -145,6 +145,20 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // "disco" (`nvme` en modo 2 solo le deja su tramo, y solo él y el comprobador escriben).
     #[cfg(feature = "instalado")]
     ("archivos", programa!("archivos"), &[], &["disco", "archivos"]),
+];
+
+/// M5 (`docs/CHIPS_LOOP.md`, `make arranque-virt-amiga`): la ventana de la máquina entera. Solo el compositor y la caja
+/// de la máquina, con la ROM de AROS de la imagen ("rom-amiga") y el canal "ventanas": con él abre su ventana (sin él,
+/// como en `arranque-virt`, no). Nada más en pantalla, para que la captura vea la ventana entera.
+/// M7: y el disco NVMe con el servicio de archivos, por donde la máquina lee la ROM elegida en Ajustes
+/// (`ENVARC:Amiga/maquina`; sin ella, la de AROS de la imagen).
+#[cfg(feature = "ventana_amiga")]
+static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
+    ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
+    ("compositor", programa!("compositor"), &[("pantalla", FIRMWARE), ("pantalla-info", DATOS)], &["ventanas"]),
+    ("nvme", programa!("nvme"), &[("dma-nvme", PERMISO_DMA), ("nvme", REGISTROS), ("nvme", INTERRUPCION | OPCIONAL)], &["disco"]),
+    ("archivos", programa!("archivos"), &[], &["disco", "archivos"]),
+    ("caja-maquina", programa!("caja-amiga"), &[("rom-amiga", DATOS)], &["ventanas", "archivos"]),
 ];
 
 /// Los servicios que lanza `inicio`, en orden, con los aparatos (por nombre y tipo) y los canales (por nombre) que le
@@ -397,7 +411,16 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // al usuario por ahí, con permisos sin llave). `inicio` la espera (`SE_ESPERAN`): va la última,
     // para que su ventana (abierta hasta 40 s si nadie la cierra) no retrase a nadie (antes iba delante de la caja
     // Linux, y `sin-maquina` llegaba tarde a su pregunta).
-    // Con `uso`, fuera de momento: aún corre sus programas de prueba (los virus de laboratorio preguntan uno tras otro).
+    // Con `uso`, esta no (corre sus programas de prueba): la de usar, sin pruebas, va al final de la lista (A3).
+    // M4b (`docs/CHIPS_LOOP.md`): la máquina entera, un A500 que arranca la ROM de AROS de la imagen (llave "rom-amiga",
+    // de `build.rs`; sin ella, la caja dice que se salta) y dice si llega a la espera del disco. Es la misma caja: con
+    // esa llave no hace lo nativo. Sin canales y sin esperarla: corre mientras la otra caja hace sus pruebas. Con
+    // `DASHOS_KICKSTART` al construir, otra con el Kickstart del usuario (llave "kickstart"; no va en las pruebas).
+    // M7: con "archivos", para leer la ROM elegida en Ajustes (`ENVARC:Amiga/maquina`); sin ella, la de AROS.
+    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "uso")))]
+    ("caja-maquina", programa!("caja-amiga"), &[("rom-amiga", DATOS)], &["archivos"]),
+    #[cfg(all(feature = "virt", kickstart_usuario, not(feature = "paula"), not(feature = "carga"), not(feature = "uso")))]
+    ("caja-kickstart", programa!("caja-amiga"), &[("kickstart", DATOS)], &[]),
     #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "uso")))]
     // Rama amiga-apps: y "red" (bsdsocket.library nativa, S13) y "sonido" (ahi.device y audio.device nativos, S19);
     // la caja las busca por su nombre en su tabla de llaves.
@@ -463,6 +486,11 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // "vivo-original" no se lanza). Al final, para no cambiar las marcas de los de antes.
     #[cfg(feature = "virt")]
     ("instalar", programa!("instalar"), &[("vivo-original", DATOS)], &["ventanas", "instalador", "sesiones"]),
+    // A3 (`docs/CAJA_LINUX_X86_LOOP.md`): la caja Amiga de usar (`make -C caja uso`), sin sus pruebas, con su servidor
+    // de programas (los que se abren desde el explorador y el dock, por `sesiones`). Al final: las marcas de los demás no
+    // cambian. La demo lleva la suya (la de las capturas), más arriba.
+    #[cfg(all(feature = "virt", feature = "uso", not(feature = "demo")))]
+    ("caja-amiga", programa!("caja-amiga"), &[("pagina0", PAGINA_CERO), ("caja-uso", DATOS)], &["ventanas", "archivos", "sesiones", "red", "sonido"]),
     #[cfg(feature = "sonido_demo")]
     ("melodia", programa!("melodia"), &[], &["sonido"]),
     #[cfg(feature = "medir")]
@@ -854,6 +882,11 @@ pub fn lanzar() -> bool {
         m.escribir(0, &datos);
         apuntar(&mut llaves, "sistema", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER | crate::objetos::TRANSFERIR));
     }
+    // A3 (`docs/CAJA_LINUX_X86_LOOP.md`): la marca de la caja Amiga de usar ("caja-uso"): `inicio` no la espera.
+    #[cfg(all(feature = "uso", not(feature = "demo")))]
+    if let Some(m) = memoria::Memoria::nueva(memoria::PAGINA as usize, &crate::cupo::Cupo::raiz()) {
+        apuntar(&mut llaves, "caja-uso", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER | crate::objetos::TRANSFERIR));
+    }
     // La caja Linux (H9) con un kernel de Linux de verdad: su Image, en un objeto de memoria solo de lectura.
     #[cfg(feature = "linux")]
     {
@@ -869,6 +902,24 @@ pub fn lanzar() -> bool {
         {
             m.escribir(0, INITRD);
             apuntar(&mut llaves, "initrd", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER | crate::objetos::TRANSFERIR));
+        }
+    }
+    // M4b: las ROM de la máquina entera de la caja Amiga (`build.rs`, `roms_amiga`), en objetos de memoria de solo
+    // lectura: la de AROS (vacía si no estaba al construir) y, si se dio al construir, el Kickstart del usuario.
+    #[cfg(feature = "virt")]
+    {
+        static ROM_AMIGA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/rom-amiga.lz4"));
+        #[cfg(kickstart_usuario)]
+        static KICKSTART: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/kickstart.lz4"));
+        #[cfg(not(kickstart_usuario))]
+        static KICKSTART: &[u8] = &[];
+        for (nombre, comprimida) in [("rom-amiga", ROM_AMIGA), ("kickstart", KICKSTART)] {
+            if let Some(datos) = crate::lz4::programa(comprimida)
+                && let Some(m) = memoria::Memoria::nueva(datos.len(), &crate::cupo::Cupo::raiz())
+            {
+                m.escribir(0, &datos);
+                apuntar(&mut llaves, nombre, DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER | crate::objetos::TRANSFERIR));
+            }
         }
     }
     // La V3D (C50): solo si su puente contesta. QEMU no la emula, y leer su ventana daría un fallo de bus: se sondea.

@@ -29,10 +29,16 @@ prueba() {   # cómo lanzar la caja
     comprueba "consola.exe: cuenta los bytes en Latin-1" 0 "$s" $r "20 bytes leidos"
     s=$(cd "$t" && { CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/consola.exe" espera & p=$!; sleep 2; kill -INT $p; wait $p; } 2>&1); r=$?
     comprueba "consola.exe espera: Ctrl-C llega como SIGBREAKF_CTRL_C" 5 "$s" $r "***Break"
+    # Sin servidor de sonido, callada: el CMD_WRITE de AHI acaba igual, al ritmo del reloj (antes no volvía nunca).
+    s=$(cd "$t" && env -u PULSE_SERVER XDG_RUNTIME_DIR="$t" CAJA_AMIGA_SYS="$t/sys" timeout 20 "$@" "$AQUI/../pruebas68k/tono.exe" 2>&1); r=$?
+    comprueba "tono.exe sin servidor de sonido: el CMD_WRITE de 1 s acaba" 0 "$s" $r "tono: CMD_WRITE de 1 s: 0"
     mkdir -p "$t/con espacio" && printf 'texto con ñ\n' > "$t/con espacio/año.txt"
     s=$(cd / && CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/tipo.exe" "$t/con espacio/año.txt" 2>&1); r=$?
     comprueba "tipo.exe: una ruta absoluta de Linux pasa a Linux:, con comillas" 0 "$s" $r "args: [\"Linux:${t#/}/con espacio/año.txt\"]"
     comprueba "tipo.exe: el texto UTF-8 del fichero sale tal cual" 0 "$s" $r "texto con ñ"
+    # Los nombres, sin distinguir mayúsculas de minúsculas, como en un disco del Amiga.
+    s=$(cd "$t" && CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/tipo.exe" "Linux:${t#/}/CON ESPACIO/AÑO.TXT" 2>&1); r=$?
+    comprueba "tipo.exe: otras mayúsculas en el camino, el mismo fichero" 0 "$s" $r "texto con ñ"
     s=$(cd "$t" && CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/tipo.exe" /no/existe 2>&1); r=$?
     comprueba "tipo.exe: lo que no existe en Linux queda como está" 10 "$s" $r "object not found"
     # Pruebas del oráculo: la salida de FS-UAE con el Kickstart (tools/emu_run.py de Dash), guardada en *.esperado.
@@ -41,15 +47,43 @@ prueba() {   # cómo lanzar la caja
     mkdir -p "$t/sys/Libs" && cp "$AQUI/../pruebas68k/manual.library" "$t/sys/Libs/"
     # sistema.exe y guion.exe lanzan eco.exe del cajón de la prueba.
     cp "$AQUI/../pruebas68k/eco.exe" "$t/"
-    for p in dosasl patron formato supervisor icono dos2 imagen ramlib2 dos3 cx fuente2 notify escala sistema clase guion notas; do
+    for p in dosasl patron formato supervisor icono dos2 imagen ramlib2 dos3 cx fuente2 notify escala sistema clase guion notas enlace paquete cx2 dos4; do
         s=$(cd "$t" && CAJA_AMIGA_PROTEGER=no CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/../pruebas68k/$p.exe" 2>&1); r=$?
+        if [ $r = 0 ] && [ "$s" = "$(cat "$AQUI/$p.esperado")" ]; then echo "  BIEN $p.exe: como el oráculo"
+        else echo "  MAL  $p.exe (código $r): no es como el oráculo"; printf '%s\n' "$s" | diff "$AQUI/$p.esperado" - | sed 's/^/      /'
+            fallos=$((fallos + 1)); fi
+    done
+    # Las del oráculo que abren ventanas, con el compositor de Wayland de mentira (sin tocar el escritorio).
+    for p in gfx2 intui2 capa2; do
+        (cd "$t" && exec timeout 60 python3 "$AQUI/compositor_falso.py" wl.sock "$p.png" esperar:50 > "comp-$p.txt" 2>&1) &
+        cp=$!
+        sleep 0.5
+        s=$(cd "$t" && XDG_RUNTIME_DIR=. WAYLAND_DISPLAY=wl.sock CAJA_AMIGA_PROTEGER=no CAJA_AMIGA_SYS="$t/sys" timeout 60 "$@" "$AQUI/../pruebas68k/$p.exe" 2>&1); r=$?
+        kill $cp 2>/dev/null
+        rm -f "$t/wl.sock"
         if [ $r = 0 ] && [ "$s" = "$(cat "$AQUI/$p.esperado")" ]; then echo "  BIEN $p.exe: como el oráculo"
         else echo "  MAL  $p.exe (código $r): no es como el oráculo"; printf '%s\n' "$s" | diff "$AQUI/$p.esperado" - | sed 's/^/      /'
             fallos=$((fallos + 1)); fi
     done
     # La red (bsdsocket sobre zócalos de Linux), contra servidor_red.py en 127.0.0.1: sin oráculo (el Amiga de FS-UAE
     # no tiene red); red2.esperado, escrito a mano. P, un puerto libre (P+1 escucha la caja, P+2 nadie).
-    P=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+    # (Con P, P+1 y P+2 libres a la vez: si otro programa tenía P+2 abierto, "un puerto cerrado" ya no lo estaba.)
+    P=$(python3 -c '
+import socket, random
+for _ in range(200):
+    p = random.randint(20000, 60000)
+    try:
+        ss = [socket.socket() for _ in range(3)]
+        for k, x in enumerate(ss):
+            x.bind(("127.0.0.1", p + k))
+        print(p)
+        break
+    except OSError:
+        pass
+    finally:
+        for x in ss:
+            x.close()
+')
     python3 "$AQUI/servidor_red.py" "$P" > "$t/servidor_red.txt" 2>&1 & srv=$!
     i=0; while [ $i -lt 50 ] && ! grep -q listo "$t/servidor_red.txt" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
     s=$(cd "$t" && CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/../pruebas68k/red2.exe" "$P" 2>&1 | sed "s/:$P\$/:P/"); r=$?
@@ -74,6 +108,16 @@ $(python3 "$AQUI/medir_tono.py" "$t/tono.raw")"
     else
         echo "  SALTA tono.exe: no hay servidor de sonido"
     fi
+    # El arranque (S:Caja-Startup del SYS: de la caja, por Execute antes del programa, como la Startup-Sequence), y
+    # CAJA_AMIGA_SIN_ARRANQUE=1, que se lo salta.
+    a=$(mktemp -d) && mkdir -p "$a/sys/S" && cp "$AQUI/../pruebas68k/eco.exe" "$a/" \
+        && printf '; prueba\neco.exe desde el arranque\n' > "$a/sys/S/Caja-Startup"
+    s=$(cd "$a" && CAJA_AMIGA_SYS="$a/sys" "$@" "$AQUI/../pruebas68k/saludo.exe" 2>&1); r=$?
+    comprueba "arranque: S:Caja-Startup corre antes del programa" 0 "$s" $r "eco: GetArgStr 17 [desde el arranque]"
+    s=$(cd "$a" && CAJA_AMIGA_SIN_ARRANQUE=1 CAJA_AMIGA_SYS="$a/sys" "$@" "$AQUI/../pruebas68k/saludo.exe" 2>&1); r=$?
+    if printf '%s\n' "$s" | grep -q "desde el arranque"; then r=99; fi
+    comprueba "arranque: CAJA_AMIGA_SIN_ARRANQUE=1 se lo salta" 0 "$s" $r "Write() en Output(): bien"
+    rm -r -- "$a"
     # Con la guardia y sin terminal a quien preguntar: borrar un icono que ya estaba se niega.
     s=$(cd "$t" && CAJA_AMIGA_SYS="$t/sys" setsid "$@" "$AQUI/../pruebas68k/icono.exe" < /dev/null 2>&1); r=$?
     comprueba "icono.exe con la guardia y sin terminal: no borra el icono" 0 "$s" $r "DeleteDiskObject: 0"
@@ -92,6 +136,17 @@ $(python3 "$AQUI/medir_tono.py" "$t/tono.raw")"
     s=$(cd "$t" && XDG_RUNTIME_DIR=. WAYLAND_DISPLAY=wl.sock CAJA_AMIGA_SYS="$t/sys" timeout 60 "$@" -v "$AQUI/../pruebas68k/ventana.exe" 2>&1); r=$?
     comprueba "ventana.exe: un clic de ratón en su gadget de cerrar la cierra" 0 "$s" $r "IDCMP_CLOSEWINDOW recibido"
     rm -f "$t/wl.sock"
+    # La cadena de entrada de input.device: un manejador de prioridad 51 ve el clic y el movimiento (con su is_Data) y
+    # se come el clic, que no llega a la ventana (sin oráculo: en FS-UAE no hay quien haga el clic).
+    (cd "$t" && exec timeout 60 python3 "$AQUI/compositor_falso.py" wl.sock manejador.png esperar:0.5 mover:60,50 mover:80,60 clic:100,70 mover:120,80 > comp-manejador.txt 2>&1) &
+    cp=$!
+    sleep 0.5
+    s=$(cd "$t" && XDG_RUNTIME_DIR=. WAYLAND_DISPLAY=wl.sock CAJA_AMIGA_SYS="$t/sys" timeout 60 "$@" "$AQUI/../pruebas68k/manejador.exe" 2>&1); r=$?
+    kill $cp 2>/dev/null
+    rm -f "$t/wl.sock"
+    comprueba "manejador.exe: el manejador de input.device ve el clic y el movimiento" 0 "$s" $r "vio 2 botones, 1 movimientos y 0 teclas; is_Data bien 1"
+    comprueba "manejador.exe: el botón izquierdo, al pulsar y al soltar" 0 "$s" $r "código 68, calificador C000"
+    comprueba "manejador.exe: el clic que se comió no llega a la ventana; el movimiento, sí" 0 "$s" $r "0 IDCMP_MOUSEBUTTONS (el manejador se los comió), IDCMP_MOUSEMOVE 1"
     s=$(cd "$t" && "$@" no-existe.exe 2>&1); r=$?
     comprueba "un programa que no está" 2 "$s" $r "no se puede leer"
     s=$(cd "$t" && "$@" "$AQUI/../pruebas68k/sistema.s" 2>&1); r=$?
@@ -106,5 +161,7 @@ case "$(uname -m)" in
 esac
 [ -x ../build-linux-x86/caja-amiga ] && prueba $X86 "$AQUI/../build-linux-x86/caja-amiga"
 [ -x ../build-linux/caja-amiga ] && prueba $A64 "$AQUI/../build-linux/caja-amiga"
+# M1: la máquina entera, solo en la de x86-64 (maquina.sh).
+[ -x ../build-linux-x86/caja-amiga ] && { sh "$AQUI/maquina.sh" $X86 "$AQUI/../build-linux-x86/caja-amiga"; fallos=$((fallos + $?)); }
 echo "fallos: $fallos"
 exit $fallos

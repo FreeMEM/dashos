@@ -321,11 +321,16 @@ impl<C: Compositor> CajaGrafica<C> {
             minimo: (an, al),
             maximo: (an, al),
             programa: Self::nombre_programa(ex, tarea),
+            app: Self::app_programa(ex, tarea),
             barra_dashos: false,
             hueco_marca: None,
             padre: None,
         };
-        let superficie = self.comp.crear_ventana(&pedida).unwrap_or(0);
+        // Con `pantallas_sueltas` (la caja de Linux), sin superficie hasta que el programa pinte en ella: sus ventanas
+        // van sueltas, como las del Workbench. Con su propio mapa (`SA_BitMap`: un juego, una demo), la tiene ya.
+        let suelta = q.mapa == 0 && self.comp.pantallas_sueltas();
+        let superficie = if suelta { 0 } else { self.comp.crear_ventana(&pedida).unwrap_or(0) };
+        let pendiente = suelta.then_some(pedida);
         let nombre = if q.nombre != 0 { self.nombre_libre(ex, q.nombre)? } else { None };
         let aviso = q.senal.map(|b| (if q.tarea_aviso != 0 { q.tarea_aviso } else { tarea }, b));
         self.intui.pantallas.insert(
@@ -346,6 +351,7 @@ impl<C: Compositor> CajaGrafica<C> {
                 nombre,
                 aviso,
                 superficie,
+                pendiente,
                 mapa_programa: q.mapa,
                 activa: 0,
                 orden: {
@@ -356,6 +362,10 @@ impl<C: Compositor> CajaGrafica<C> {
         );
         if q.mapa != 0 {
             self.gfx.vigilados.entry(q.mapa).or_insert_with(crate::vigia::Vigilado::nuevo);
+        }
+        // Lo que se pintó al abrirla (el fondo) no cuenta para darle superficie.
+        if suelta && let Some(l) = self.gfx.lienzos.get_mut(&bm) {
+            l.olvidar_dano();
         }
         Ok(Some(s))
     }
@@ -468,6 +478,22 @@ impl<C: Compositor> CajaGrafica<C> {
     /// Presenta al compositor lo que ha cambiado en el mapa de cada pantalla propia (el lienzo, con su daño; el mapa
     /// del programa, con lo apuntado y lo que se vea en sus filas: `vigia.rs`).
     pub(crate) fn presentar_pantallas<M: Memoria>(&mut self, ex: &Exec<M>) {
+        // Una pantalla suelta en la que el programa ha pintado: ahora sí, su superficie (sus ventanas siguen sueltas).
+        let pintadas: Vec<u32> = self
+            .intui
+            .pantallas
+            .values()
+            .filter(|p| p.superficie == 0 && p.pendiente.is_some())
+            .filter(|p| self.gfx.lienzos.get(&(p.dir + sc::BITMAP)).is_some_and(|l| l.danado()))
+            .map(|p| p.dir)
+            .collect();
+        for s in pintadas {
+            let Some(pedida) = self.intui.pantallas.get_mut(&s).and_then(|p| p.pendiente.take()) else { continue };
+            let sup = self.comp.crear_ventana(&pedida).unwrap_or(0);
+            if let Some(p) = self.intui.pantallas.get_mut(&s) {
+                p.superficie = sup;
+            }
+        }
         let todas: Vec<(u32, Superficie, u32, u32, u32, u32)> = self
             .intui
             .pantallas

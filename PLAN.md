@@ -314,6 +314,14 @@ resumido, en `docs/diseño/RESUMEN.md`.
   - Para leerlo (2026-11-12, rama `pi5`): una imagen para la Pi 5 que lo pinta en la pantalla y lo prueba de verdad
     con un programa big-endian en EL0, y corre la caja Amiga (`docs/PI5_PRIMER_ARRANQUE.md`, `docs/bitacoras/pi5.md`).
 - Comprobar que "DashOS" no choca con otro proyecto conocido antes de publicar.
+- **Servicio de llaves nativo** (idea del usuario, 2026-11-30, a raíz del gestor de contraseñas de Tachyon, tarea
+  63g de su plan). En la caja Amiga los programas 68k comparten la memoria: un depósito de contraseñas abierto dentro
+  de la caja lo puede leer cualquier otro programa 68k. La idea: un servicio nativo, fuera de la caja, que guarda las
+  llaves (contraseñas de webs, claves de programas) en un volumen cifrado (servicio 25, "abrir volumen") y las da de
+  una en una a quien tenga permiso, sin que la lista entera entre nunca en la caja. Por pensar: quién puede pedir qué
+  llave (por programa, por usuario de S6b), cómo se desbloquea (al entrar en la sesión o con su propia contraseña),
+  cuándo se cierra solo, y la puerta para los programas 68k (una biblioteca de la caja o un puerto ARexx). Mientras
+  no exista, lo recomendable es correr Tachyon en su propia caja (S4, apartado 5).
 
 ## Herramientas
 
@@ -455,3 +463,17 @@ estabilidad y velocidad, por ese orden.
   aparte; CUDA, por reenvío de la interfaz de Nvidia. Con dos gráficas, dos dominios: pantalla (integrada, con el
   monitor) y cómputo (dedicada). Dominio desde 4 GB y apagable. En la Pi, sin dominio.
 
+
+## Decisiones del usuario del 2026-12-01
+
+- **La caja Amiga también en AROS** ("también nos gustaría hacer funcionar esto en AROS"): como en Linux, una versión
+  de la capa de plataforma (`caja/plataforma.h`) para AROS x86-64, con sus ventanas y su sonido. Aún sin empezar ni
+  diseñar.
+- **La documentación cuenta lo que hay**: el README dice el estado de ARM y de x86-64, y cómo probar la caja Amiga
+  como programa de Linux, avisando de que todavía no está madura (a raíz de la pregunta de Miki en el grupo de AROS).
+
+## Decisiones del usuario del 2026-12-02
+
+- **DashOS en máquinas PowerPC (Mirari, AmigaOne X5000, Pegasos II, A1222): parado.** Primero x86 y ARM. Lo pensado
+  queda en `docs/diseño/S40-ppc-anfitrion.md`, con sus preguntas sin contestar, para cuando se retome. No toca a la
+  caja PowerPC (S17), que corre programas PPC dentro de DashOS en ARM.

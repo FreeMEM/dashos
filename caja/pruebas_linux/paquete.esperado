@@ -1,0 +1,16 @@
+DeviceProc(RAM:): un puerto
+IS_FILESYSTEM: -1, IoErr 0
+FLUSH: -1
+LOCATE_OBJECT paquete.txt: un cerrojo, IoErr 0
+EXAMINE_OBJECT: -1; paquete.txt, 12 bytes, tipo -3
+COPY_DIR: otro cerrojo; SAME_LOCK: 0
+PARENT: un cerrojo; es RAM: 1
+FREE_LOCK de la copia: -1
+LOCATE_OBJECT no-existe: 0, IoErr 205
+SET_COMMENT: -1
+SET_PROTECT: -1
+Examine: comentario [por paquete], proteccion $10
+CREATE_DIR: un cerrojo
+DELETE_OBJECT del cajon: -1
+DELETE_OBJECT otra vez: 0, IoErr 205
+una accion que no hay: 0, IoErr 209

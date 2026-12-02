@@ -148,6 +148,12 @@ impl<F: SistemaArchivos> Dos<F> {
                 self.unload_seg(c, d[1])?;
                 d0(DOSTRUE)
             }
+            DO_PKT => d0(self.do_pkt(c, d[1], d[2], [d[3], d[4], d[5], d[6], d[7]])?),
+            MAKE_LINK => {
+                let nombre = Self::cadena(c, d[1])?;
+                self.make_link(c, &nombre, d[2], d[3] != 0)?;
+                d0(DOSTRUE)
+            }
             SET_COMMENT => {
                 let nombre = Self::cadena(c, d[1])?;
                 let cm = Self::cadena(c, d[2])?;
@@ -325,6 +331,9 @@ impl<F: SistemaArchivos> Dos<F> {
                 self.poner_campo(c, campo, d[1]);
                 d0(v)
             }
+            SET_PROGRAM_NAME => d0(self.poner_texto_de_cli(c, cli::CLI_COMMANDNAME, d[1], 102)?),
+            SET_CURRENT_DIR_NAME => d0(self.poner_texto_de_cli(c, cli::CLI_SETNAME, d[1], 78)?),
+            SET_PROMPT => d0(self.poner_texto_de_cli(c, cli::CLI_PROMPT, d[1], 58)?),
             GET_PROGRAM_NAME | GET_CURRENT_DIR_NAME | GET_PROMPT => {
                 let campo = match n {
                     GET_PROGRAM_NAME => cli::CLI_COMMANDNAME,
@@ -434,6 +443,7 @@ impl<F: SistemaArchivos> Dos<F> {
                 d0(if a.vol == b.vol { DOSTRUE } else { DOSFALSE })
             }
             GET_DEVICE_PROC => d0(self.get_device_proc(c, d[1], d[2])?),
+            DEVICE_PROC => d0(self.device_proc(c, d[1])?),
             FREE_DEVICE_PROC => {
                 self.free_device_proc(c, d[1]);
                 d0(0)
@@ -621,23 +631,50 @@ impl<F: SistemaArchivos> Dos<F> {
     }
 
     /// GetProgramName, GetCurrentDirName, GetPrompt: un BSTR del CLI a un búfer. Sin CLI, cadena vacía y DOSFALSE.
+    /// Lo que dice el oráculo (`pruebas68k/dos4.c`): con CLI, siempre DOSTRUE; si el texto y su cero no caben con un
+    /// byte de sobra (largo + 1 >= el búfer), va cortado a lo que quepa y IoErr es `ERROR_LINE_TOO_LONG` (también con
+    /// el búfer de 0 bytes, donde no se escribe nada).
     fn texto_de_cli<C: Caja>(&mut self, c: &mut C, campo: u32, buf: u32, largo: u32) -> R<u32> {
-        if (largo as i32) <= 0 {
-            return Ok(DOSFALSE);
-        }
-        Self::tramo(c, buf, largo)?;
+        let largo = (largo as i32).max(0) as u32;
         let cli = Self::baddr(self.campo(c, process::PR_CLI))?;
         if cli == 0 {
-            Self::e8(c, buf, 0)?;
+            if largo > 0 {
+                Self::tramo(c, buf, largo)?;
+                Self::e8(c, buf, 0)?;
+            }
             return Ok(DOSFALSE);
         }
         Self::comprobar(cli, cli::TAMANO)?;
         let b = Self::baddr(Self::l32(c, cli + campo)?)?;
         let t = if b == 0 { alloc::vec::Vec::new() } else { Self::bytes(c, b + 1, Self::l8(c, b)? as u32)? };
-        if !Self::poner_cadena(c, buf, largo, &t)? {
-            Self::e8(c, buf, 0)?;
-            return Err(E::Io(ERROR_LINE_TOO_LONG));
+        if largo > 0 {
+            Self::tramo(c, buf, largo)?;
+            let n = t.len().min(largo as usize - 1);
+            Self::poner_cadena(c, buf, largo, &t[..n])?;
         }
+        if t.len() as u64 + 1 >= largo as u64 {
+            self.poner_io_err(c, ERROR_LINE_TOO_LONG);
+        }
+        Ok(DOSTRUE)
+    }
+
+    /// SetProgramName, SetCurrentDirName, SetPrompt: el texto al BSTR del CLI. Lo que dice el oráculo
+    /// (`pruebas68k/dos4.c`): con CLI, siempre DOSTRUE, y lo que no cabe se corta (`maximo` letras: 102, 78 y 58, lo
+    /// que dejan sus búferes en AmigaOS; los de la caja son mayores). Sin CLI, DOSFALSE.
+    fn poner_texto_de_cli<C: Caja>(&mut self, c: &mut C, campo: u32, texto: u32, maximo: usize) -> R<u32> {
+        let cli = Self::baddr(self.campo(c, process::PR_CLI))?;
+        if cli == 0 {
+            return Ok(DOSFALSE);
+        }
+        Self::comprobar(cli, cli::TAMANO)?;
+        let b = Self::baddr(Self::l32(c, cli + campo)?)?;
+        if b == 0 {
+            return Ok(DOSFALSE);
+        }
+        let mut t = if texto == 0 { alloc::vec::Vec::new() } else { Self::cadena(c, texto)? };
+        t.truncate(maximo);
+        Self::e8(c, b, t.len() as u8)?;
+        Self::poner(c, b + 1, &t)?;
         Ok(DOSTRUE)
     }
 }

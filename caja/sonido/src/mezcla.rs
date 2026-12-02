@@ -60,6 +60,7 @@ impl Sonido {
         self.escrituras.values().any(|e| e.voz.is_some())
             || self.controles.values().any(|c| c.tocando)
             || (0..4).any(|i| self.paula.sonando(i).is_some())
+            || !self.externa.is_empty()
     }
 
     /// El sondeo de la caja, en su bucle de espera y en cada llamada nativa (`ahora_us`, el reloj de DashOS):
@@ -178,6 +179,24 @@ impl Sonido {
                 n = n.min(((c.siguiente_tic >> 16) - self.producidos).max(1) as usize);
             }
         }
+        // M6: si solo suena lo de fuera, no más de lo que hay (no se rellena con silencio: llega al ritmo del reloj).
+        let solo_externa = self.escrituras.is_empty()
+            && !self.controles.values().any(|c| c.tocando)
+            && !(0..4).any(|i| self.paula.sonando(i).is_some());
+        if solo_externa {
+            if self.externa_cebando
+                && self.externa.len() < (self.adelanto as usize).min(EXTERNA_MAX / 2)
+                && ahora_us.saturating_sub(self.externa_ultima) < EXTERNA_QUIETA_US
+            {
+                return false;
+            }
+            self.externa_cebando = false;
+            n = n.min(self.externa.len());
+            if n == 0 {
+                self.externa_cebando = true;
+                return false;
+            }
+        }
         self.buf.clear();
         self.buf.resize(n, [0, 0]);
         self.tmp.resize(n, [0, 0]);
@@ -201,6 +220,14 @@ impl Sonido {
         if (0..4).any(|i| self.paula.sonando(i).is_some()) {
             self.paula.mezclar_con(&mut tmp[..n], &mem);
             sumar(buf, &tmp[..n]);
+        }
+        if !self.externa.is_empty() {
+            let k = n.min(self.externa.len());
+            for (t, e) in tmp[..n].iter_mut().zip(self.externa.drain(..k).chain(core::iter::repeat([0, 0]))) {
+                *t = e;
+            }
+            sumar(buf, &tmp[..n]);
+            self.externa_mezclados += k as u64;
         }
         salida.escribir(&self.buf[..n]);
         self.producidos += n as u64;

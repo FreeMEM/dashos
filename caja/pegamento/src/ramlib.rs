@@ -52,7 +52,7 @@ const PREFS_AMIGAOS: &[u8] = b"SYS:C/Prefs/amigaos";
 
 /// Monta el AmigaOS del usuario, si lo dio en `SYS:C/Prefs/amigaos` (una línea: su carpeta, desde la raíz del disco):
 /// `AmigaOS:` es esa carpeta (de solo leer: `SYS:` lo es) y sus `Libs`, `Classes`, `Devs`, `Fonts` y `Locale` van
-/// detrás de las asignaciones de la caja (`LIBS:`, `Classes:`...), y `MUI:` si lo trae. Lo nativo gana siempre: ramlib
+/// detrás de las asignaciones de la caja (`LIBS:`, `Classes:`...), y `MUI:` y `AmiSSL:` si los trae. Lo nativo gana siempre: ramlib
 /// solo carga lo que no está. Devuelve lo que se dice por la consola.
 pub(super) fn montar_amigaos<F: caja_dos::SistemaArchivos>(dos: &mut caja_dos::Dos<F>, cd: &mut CajaDos) -> alloc::string::String {
     let Ok(texto) = dos.leer_fichero(cd, PREFS_AMIGAOS, 4096) else {
@@ -86,6 +86,9 @@ pub(super) fn montar_amigaos_en<F: caja_dos::SistemaArchivos>(
         ("LOCALE", "Locale"),
         ("MUI", "MUI"),
         ("LIBS", "MUI/Libs"),
+        // AmiSSL (lo que pone su instalador en S:User-Startup): Tachyon lo necesita para https.
+        ("AmiSSL", "AmiSSL"),
+        ("LIBS", "AmiSSL/Libs"),
     ] {
         let destino = format!("AmigaOS:{}", sub);
         if dos.asignar_mas(cd, nombre, &destino).is_ok() {

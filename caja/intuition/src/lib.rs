@@ -42,6 +42,7 @@ pub mod nitido;
 pub mod p96;
 pub mod regiones;
 pub mod teclado;
+pub mod entrada;
 
 mod acceso;
 mod apilado;
@@ -169,6 +170,8 @@ pub struct CajaGrafica<C: Compositor> {
     reg: regiones::Estado,
     cgx: cgx::Estado,
     p96: p96::Estado,
+    /// La cadena de entrada de input.device (`entrada.rs`).
+    entrada: entrada::Estado,
     /// La versión del tema de DashOS con la que se pintaron las ventanas (`Compositor::version_tema`): si cambia, se
     /// repintan (tema.rs).
     version_tema: u32,
@@ -198,6 +201,7 @@ impl<C: Compositor> CajaGrafica<C> {
             reg: regiones::Estado::default(),
             cgx: cgx::Estado::default(),
             p96: p96::Estado::default(),
+            entrada: entrada::Estado::default(),
             version_tema: 0,
             requesters: Vec::new(),
             requester_titulos: Vec::new(),
@@ -319,6 +323,15 @@ impl<C: Compositor> CajaGrafica<C> {
         let n = if d != 0 { ex.cadena(d).unwrap_or_default() } else { Vec::new() };
         let desde = n.iter().rposition(|&c| c == b':' || c == b'/').map_or(0, |k| k + 1);
         n[desde..].iter().take(255).map(|&c| c as char).collect()
+    }
+
+    /// A2: el `app_id` del programa de una tarea (`Exec::app_de`: la ruta con que se lanzó, propia o heredada), o su
+    /// nombre (`nombre_programa`).
+    pub(crate) fn app_programa<M: Memoria>(ex: &Exec<M>, tarea: u32) -> alloc::string::String {
+        match ex.app_de(tarea) {
+            Some(v) => v.iter().map(|&c| c as char).collect(),
+            None => Self::nombre_programa(ex, tarea),
+        }
     }
 
     pub(crate) fn avisar<M: Memoria>(&mut self, ex: &Exec<M>, funcion: &'static str, fallo: Fallo) {
