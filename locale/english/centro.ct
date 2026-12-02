@@ -104,27 +104,12 @@ Light mode
 MSG_34
 Dark mode
 ; Modo oscuro
-MSG_35
-Fixed color: {}
-; Color fijo {}
 MSG_36
 Wallpaper palette
 ; Paleta del fondo
-MSG_37
-({} exceptions)
-; ({} excepciones)
 MSG_38
 Sandboxed programs: DashOS look
 ; Programas de las cajas: como DashOS
-MSG_39
-Sandboxed programs: original look
-; Programas de las cajas: originales
-MSG_40
-Scale Amiga windows: {}
-; Ampliar ventanas Amiga: {}
-MSG_41
-Amiga sandbox memory: {} MB
-; Memoria de la caja Amiga: {} MB
 MSG_42
 on screen
 ; en pantalla
@@ -659,3 +644,15 @@ MSG_926
 MSG_240
 Desktop wallpapers: open the wallpaper tool…
 ; Fondos de escritorio: abrir la herramienta…
+MSG_927
+Scale Amiga windows
+; Ampliar ventanas Amiga
+MSG_928
+Amiga sandbox memory
+; Memoria de la caja Amiga
+MSG_929
+Mode
+; Modo
+MSG_930
+Accent color
+; Color de acento

@@ -1123,9 +1123,10 @@ while time.time() - inicio < total:
                 time.sleep(0.25)
                 continue
             reintento = time.time() + 4
-        # Apariencia: Tab a su lista, dos abajo (modo oscuro) e Intro; luego Tab a las categorías y abajo.
+        # Apariencia (con controles desde el 2026-12-01: modo, color, paleta del fondo, cajas, escala, memoria y la lista
+        # de los fondos, en ese orden para Tab): Tab al modo y la flecha a la derecha (modo oscuro).
         if not selector_espera and centro == 8:
-            if "[centro] Apariencia: Modo claro" not in texto:
+            if "[centro] Apariencia: Fondo: " not in texto:
                 if time.time() > reintento:
                     reintento = time.time() + 4
                     tc("sendkey down")
@@ -1133,7 +1134,7 @@ while time.time() - inicio < total:
                 continue
             centro = 9
             time.sleep(0.5)
-            if not tc("sendkey tab", "sendkey down", "sendkey down", "sendkey ret", pausa=0.3):
+            if not tc("sendkey tab", "sendkey right", pausa=0.3):
                 centro = 8
                 time.sleep(0.25)
                 continue
@@ -1146,23 +1147,8 @@ while time.time() - inicio < total:
             if captura_centro:
                 time.sleep(0.8)
                 mandar("screendump " + captura_centro + ".apariencia.ppm")
-            # Con el ratón: doble clic en la cuarta fila (color azul). Dónde: lo dicen el compositor (la ventana) y el
-            # centro (su lista, dentro de la ventana). El puntero, a la esquina (0, 0) y de ahí, en pasos de 100 como
-            # mucho, al centro de la fila.
-            import re
-            v = re.search(r"\[compositor\] ventana de centro en \((\d+), (\d+)\)", texto)
-            l = re.search(r"\[centro\] lista en \((\d+), (\d+)\)", texto)
-            if v and l:
-                x, y = int(v.group(1)) + int(l.group(1)) + 60, int(v.group(2)) + int(l.group(2)) + 56 * 3 + 28
-                mandar(*["mouse_move -100 -100"] * 12, pausa=0.05)
-                pasos = []
-                while x > 0 or y > 0:
-                    dx, dy = min(x, 100), min(y, 100)
-                    pasos.append(f"mouse_move {dx} {dy}")
-                    x, y = x - dx, y - dy
-                mandar(*pasos, pausa=0.05)
-                time.sleep(0.3)
-                mandar("mouse_button 1", "mouse_button 0", "mouse_button 1", "mouse_button 0", pausa=0.08)
+            # El color: Tab a las muestras, Inicio (violeta) y a la derecha (azul).
+            tc("sendkey tab", "sendkey home", "sendkey right", pausa=0.3)
             reintento = time.time() + 5
         # C3: los fondos y el color del fondo. Con el teclado en la lista de Apariencia (Inicio, abajo hasta la fila,
         # Intro): poner ondas.png (en el disco, el guardado es el enorme, que no se pone), elegir "Paleta del fondo",
@@ -1171,19 +1157,20 @@ while time.time() - inicio < total:
         # fichero.fondo-color.ppm y fichero.fondo-atardecer.ppm.
         def fila_apariencia(empieza):
             import re
-            m = re.search(r"\[centro\] Apariencia: (Modo claro[^\n]*)", texto)
+            m = re.search(r"\[centro\] Apariencia: (Fondo: [^\n]*)", texto)
             filas = m.group(1).split("; ") if m else []
             return next((k for k, f in enumerate(filas) if f.startswith(empieza)), None)
-        def elegir_fila(empieza):
+        def elegir_fila(empieza, antes=()):
             k = fila_apariencia(empieza)
-            return k is None or tc("sendkey home", *["sendkey down"] * k, "sendkey ret", pausa=0.2)
+            return k is None or tc(*antes, "sendkey home", *["sendkey down"] * k, "sendkey ret", pausa=0.2)
         if not selector_espera and centro == 10:
             if "[centro] Apariencia: oscuro, color Azul" not in texto and time.time() < reintento:
                 time.sleep(0.25)
                 continue
             centro = 15
             time.sleep(0.5)
-            if not elegir_fila("Fondo: ondas.png"):
+            # De las muestras a la lista de los fondos: cinco Tab.
+            if not elegir_fila("Fondo: ondas.png", ["sendkey tab"] * 5):
                 centro = 10
                 time.sleep(0.25)
                 continue
@@ -1197,7 +1184,8 @@ while time.time() - inicio < total:
                 time.sleep(0.8)
                 mandar("screendump " + captura_centro + ".fondo-ondas.ppm")
             time.sleep(0.5)
-            if not elegir_fila("Paleta del fondo"):
+            # La paleta del fondo, su interruptor: de la lista, cuatro atrás, y espacio.
+            if not tc(*["sendkey shift-tab"] * 4, "sendkey spc", pausa=0.2):
                 centro = 15
                 time.sleep(0.25)
                 continue
@@ -1211,7 +1199,7 @@ while time.time() - inicio < total:
                 time.sleep(0.8)
                 mandar("screendump " + captura_centro + ".fondo-color.ppm")
             time.sleep(0.5)
-            if not elegir_fila("Fondo: rota.png"):
+            if not elegir_fila("Fondo: rota.png", ["sendkey tab"] * 4):
                 centro = 16
                 time.sleep(0.25)
                 continue
@@ -1238,7 +1226,8 @@ while time.time() - inicio < total:
             time.sleep(0.5)
             # Decisión del usuario del 2026-11-13: la fila "Ampliar ventanas Amiga", de automático a 1x (en 800 x 600
             # la automática ya es 1x: la caja Amiga se ve igual). Por su nombre, como los fondos.
-            if not elegir_fila("Ampliar ventanas Amiga"):
+            # Su desplegable: de la lista, dos atrás, y abajo (de automático a 1x).
+            if not tc("sendkey shift-tab", "sendkey shift-tab", "sendkey down", pausa=0.2):
                 centro = 18
                 time.sleep(0.25)
                 continue
@@ -1249,7 +1238,8 @@ while time.time() - inicio < total:
                 continue
             # Decisión del usuario del 2026-11-13: la memoria de la caja Amiga, de 256 MB (de serie) a 512.
             time.sleep(0.5)
-            if not elegir_fila("Memoria de la caja Amiga"):
+            # El desplegable de al lado (de 256 a 512).
+            if not tc("sendkey tab", "sendkey down", pausa=0.2):
                 centro = 19
                 time.sleep(0.25)
                 continue
@@ -1261,7 +1251,8 @@ while time.time() - inicio < total:
                 continue
             centro = 7
             time.sleep(0.5)
-            if not tc("sendkey shift-tab", "sendkey down", pausa=0.3):
+            # De la memoria a las categorías (escala, cajas, paleta, color, modo y la lista de la izquierda) y abajo.
+            if not tc(*["sendkey shift-tab"] * 6, "sendkey down", pausa=0.3):
                 centro = 20
                 time.sleep(0.25)
                 continue
