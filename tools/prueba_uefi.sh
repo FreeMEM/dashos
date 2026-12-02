@@ -923,6 +923,11 @@ while time.time() - inicio < total:
             if "¿pide " in linea:
                 time.sleep(1.3)
                 mandar("sendkey shift-s")
+            elif "¿Shell puede usar red" in linea:
+                # P3 de POSIX (docs/POSIX_LOOP.md): `C:posix-red`, un programa de C que lanza el Shell (y que pregunta con
+                # su nombre: un ayudante lleva la identidad de quien lo lanza), pide la red y escuchar: sí (Mayús+S).
+                time.sleep(1.3)
+                mandar("sendkey shift-s")
             elif "pregunta en pantalla: cambiar permiso: " in linea:
                 # S6b, S36: la orden `Permiso` del Shell: a `pide`, que sí; a otro, que no. La primera vez, antes, la D
                 # (los detalles: el nombre interno del permiso).

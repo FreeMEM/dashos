@@ -107,7 +107,12 @@ fn puede_ajuste(f: &Ficha, fichero: &[u8]) -> bool {
 /// S10 (Commodities): `atajos`, `fondo` y `commodities` no dan llave: son poderes del compositor (`PODERES_COMPOSITOR`),
 /// que se le dicen sin marca (`AVISO_PODER`). Al final, para no cambiar el número de los de antes en lo guardado.
 /// S32: al final, el instalador (solo en vivo), con su llave sin marca de `inicio` (`INSTALADOR`).
-const REPARTE: &[(&str, u32)] = &[("eco", 5), ("plazo", PLAZO), ("sonido", SIN_NUMERO), ("avisos", SIN_NUMERO), ("maquinas", MAQUINAS), ("atajos", SIN_NUMERO), ("fondo", SIN_NUMERO), ("commodities", SIN_NUMERO), ("instalador", SIN_NUMERO)];
+/// P3 de POSIX (docs/POSIX_LOOP.md): al final, la red y el permiso de escuchar (S13: "más adelante, `sesiones`"), con
+/// las llaves sin marca de sus canales que da `inicio`.
+const REPARTE: &[(&str, u32)] = &[("eco", 5), ("plazo", PLAZO), ("sonido", SIN_NUMERO), ("avisos", SIN_NUMERO), ("maquinas", MAQUINAS), ("atajos", SIN_NUMERO), ("fondo", SIN_NUMERO), ("commodities", SIN_NUMERO), ("instalador", SIN_NUMERO), ("red", SIN_NUMERO), ("red-escuchar", SIN_NUMERO)];
+/// P3: las llaves sin marca de los canales "red" y "red-escuchar", que da `inicio`; 0 si no hay.
+static RED: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static RED_ESCUCHAR: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 /// S32: la llave sin marca del instalador (solo en vivo), que da `inicio`; 0 si no hay.
 static INSTALADOR: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 const SIN_NUMERO: u32 = 0;
@@ -1710,6 +1715,8 @@ impl Siguen {
             ("sonido", _) => self.sonido,
             ("avisos", _) => self.avisos,
             ("instalador", _) => INSTALADOR.load(core::sync::atomic::Ordering::Relaxed),
+            ("red", _) => RED.load(core::sync::atomic::Ordering::Relaxed),
+            ("red-escuchar", _) => RED_ESCUCHAR.load(core::sync::atomic::Ordering::Relaxed),
             (_, n) => n,
         }
     }
@@ -2316,6 +2323,14 @@ fn principal() -> u64 {
                     INSTALADOR.store(ll[0], core::sync::atomic::Ordering::Relaxed);
                     usadas = 1;
                     println!("  [sesiones] en vivo: dará el instalador a la orden Instalar");
+                }
+                // P3: los canales de la red, para dar a los programas con permiso.
+                for (canal, llave) in [("red", &RED), ("red-escuchar", &RED_ESCUCHAR)] {
+                    if nombre(&quien) == canal && llave.load(core::sync::atomic::Ordering::Relaxed) == 0 {
+                        llave.store(ll[0], core::sync::atomic::Ordering::Relaxed);
+                        usadas = 1;
+                        println!("  [sesiones] dará \"{}\" a los programas con permiso", canal);
+                    }
                 }
                 // S8: el canal del servicio `paq`, para las tandas de paquetes.
                 if nombre(&quien) == "paq" && sp::CANAL.load(core::sync::atomic::Ordering::Relaxed) == 0 {

@@ -149,6 +149,13 @@ pub fn mmap(dir: usize, largo: usize, prot: usize, banderas: usize, _fd: isize, 
     })
 }
 
+/// Un tramo de direcciones libre de `largo` bytes, sin memoria detrás: para proyectar ahí la de otro (la de una
+/// conexión de red, que da el servicio). Se suelta con `munmap`.
+pub(crate) fn reservar(largo: usize) -> Option<usize> {
+    let r = mmap(0, largo, 0, MAP_ANONYMOUS, -1, 0);
+    ((r as isize) > 0).then_some(r)
+}
+
 pub fn munmap(dir: usize, largo: usize) -> usize {
     if dir % PAGINA != 0 || largo == 0 {
         return error(EINVAL);

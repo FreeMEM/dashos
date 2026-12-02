@@ -124,6 +124,24 @@ fn va_a_sesiones(programa: &str) -> bool {
     SIGUEN_SESIONES.contains(&programa) || A_SESIONES.contains(&programa)
 }
 
+/// P3 de POSIX (docs/POSIX_LOOP.md): los canales del servicio de red que `sesiones` reparte con permiso (S13, "más
+/// adelante, `sesiones`"). Van por el nombre del canal, no por el del programa: `red` sirve tres.
+const RED_A_SESIONES: &[&str] = &["red", "red-escuchar"];
+
+/// El nombre con que `sesiones` recibe la copia sin marca del canal `canal`, que sirve `programa`: el del programa (los
+/// de `va_a_sesiones`) o el del canal (`RED_A_SESIONES`). `None` si no la recibe.
+fn para_sesiones(programa: &str, canal: &[u8; 16]) -> Option<[u8; 16]> {
+    if va_a_sesiones(programa) {
+        let mut n = [0u8; 16];
+        let l = programa.len().min(16);
+        n[..l].copy_from_slice(&programa.as_bytes()[..l]);
+        return Some(n);
+    }
+    let fin = canal.iter().position(|&b| b == 0).unwrap_or(16);
+    let c = core::str::from_utf8(&canal[..fin]).unwrap_or("");
+    (programa == "red" && RED_A_SESIONES.contains(&c)).then_some(*canal)
+}
+
 /// Programas de prueba que llevan alguna llave de aparato y que, aun así, se esperan (como los que no llevan ninguna):
 /// la caja Amiga, con el permiso de página 0 (H4).
 const SE_ESPERAN: &[&str] = &["caja-amiga"];
@@ -161,15 +179,16 @@ fn permiso_a_sesiones(canal: u32, cual: &core::sync::atomic::AtomicU32, orden: u
     dashos::cerrar(copia as u32);
 }
 
-/// Manda a `sesiones` (por `canal`, sin marca) una copia sin marca del canal `extremo`, que sirve `nombre_cab`.
-fn canal_a_sesiones(canal: u32, extremo: u32, nombre_cab: usize) {
+/// Manda a `sesiones` (por `canal`, sin marca) una copia sin marca del canal `extremo`, con el nombre `quien`
+/// (`para_sesiones`).
+fn canal_a_sesiones(canal: u32, extremo: u32, quien: &[u8; 16]) {
     let copia = llave_duplicar(extremo, 7, 0);
     if copia <= 0 {
         return;
     }
     let mut m = [0u8; 20];
     m[0..4].copy_from_slice(&dashos::protocolo::sesiones::CANAL_SISTEMA.to_le_bytes());
-    m[4..20].copy_from_slice(unsafe { core::slice::from_raw_parts(nombre_cab as *const u8, 16) });
+    m[4..20].copy_from_slice(quien);
     // Hasta 5 s: sin ella, las ventanas de una sesión de detrás se verían.
     for _ in 0..500 {
         if dashos::canal_escribir(canal, &m, &[copia as u32]) == 0 {
@@ -399,8 +418,10 @@ fn principal() -> u64 {
                     lector[c] = cab;
                     // U6: si lo sirve uno que sigue las sesiones y `sesiones` ya está, su copia sin marca (si no, se la
                     // da al lanzarlo).
-                    if sesiones != 0 && va_a_sesiones(nombre(nombre_cab)) {
-                        canal_a_sesiones(sesiones, b, nombre_cab);
+                    if sesiones != 0
+                        && let Some(quien) = para_sesiones(nombre(nombre_cab), &nombre_canal(c))
+                    {
+                        canal_a_sesiones(sesiones, b, &quien);
                     }
                     lee |= 1 << c;
                     suyas[k] = a;
@@ -576,8 +597,10 @@ fn principal() -> u64 {
             if let Some(c) = (0..32).find(|&c| lee & (1 << c) != 0) {
                 sesiones = pendientes[c];
             }
-            for c in (0..32).filter(|&c| pendientes[c] != 0 && va_a_sesiones(nombre(lector[c] + 16))) {
-                canal_a_sesiones(sesiones, pendientes[c], lector[c] + 16);
+            for c in (0..32).filter(|&c| pendientes[c] != 0) {
+                if let Some(quien) = para_sesiones(nombre(lector[c] + 16), &nombre_canal(c)) {
+                    canal_a_sesiones(sesiones, pendientes[c], &quien);
+                }
             }
             apagar_a_sesiones(sesiones);
             for &(cab, marca, grupo, p) in &antes[..n_antes] {
