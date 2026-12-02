@@ -13,13 +13,25 @@
 //!    o sin ESP, una nueva, formateada antes de que la tabla la nombre.
 //! 6. La tabla (`gpt::escribir_gpt`, en su orden). Cortado aquí, se reconoce la instalación a medias y se puede repetir.
 //! 7. La entrada del menú de arranque (NVRAM). Si falla, DashOS está instalado pero no sale en el menú: se dice.
+//!
+//! S32 (Pi 5, 2026-11-27), en un disco MBR como el de Raspberry Pi OS (`Plan::pi`). Los pasos 1 a 4 son los mismos (en
+//! el 3, un ext2/3/4 lo encoge `Entorno::encoger_ext4` y luego se relee su superbloque: tiene que caber en su partición
+//! nueva y estar limpio, o se para antes de tocar ninguna tabla). Después:
+//! 5. La partición de arranque de DashOS, en el hueco y aún sin entrada en la tabla: FAT32 nueva con los ficheros de
+//!    `Entorno::arranque_pi` (`config.txt`, el kernel, los árboles), la copia de las tablas y un LEEME.
+//! 6. El MBR, de una vez (un sector): la partición encogida y las dos nuevas. El código de arranque y la firma del disco
+//!    (Linux la usa en `PARTUUID=`) no cambian.
+//! 7. `autoboot.txt` en la FAT de la partición 1 (`plan::autoboot_txt`), en el orden de `fat.rs`: o no está, o está
+//!    entero. Sin él el firmware arranca la partición 1, como antes.
+//! Cortado en cualquier sector, Linux arranca: antes del 6 su partición es la de antes y su ext4 cabe en ella; tras el 6
+//! sin el 7, el firmware sigue en la partición 1. Y se repite: antes del 6, con el mismo pedido; después, reinstalando.
 
 use super::disco::{Disco, guid_texto, leer_bytes};
 use super::fat;
-use super::gpt::{self, Nueva, tipos};
+use super::gpt::{self, Nueva, NuevaMbr, tipos, tipos_mbr};
 use super::nvram;
-use super::plan::{self, DiscoVisto, Esp, Modo, Plan};
-use super::reconocer;
+use super::plan::{self, DiscoVisto, Esp, Modo, Pi, Plan};
+use super::reconocer::{self, Contenido};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -38,16 +50,58 @@ pub trait Entorno {
     fn nvram(&mut self, numero: u32, desde: u64, hasta: u64, guid: &[u8; 16]) -> Result<u16, String>;
     /// Una línea del registro de lo hecho (y del avance, para la ventana).
     fn apuntar(&mut self, linea: &str);
+    /// Cuánto va de un paso largo (la copia del sistema): `hecho` de `total` bytes. Por omisión, nada.
+    fn avance(&mut self, _hecho: u64, _total: u64) {}
     /// Una GUID nueva al azar (para el modo disco entero, si el plan no la trae).
     fn azar(&mut self) -> u64;
+    /// S32 (Pi 5 y PC con Linux): encoge el ext2/3/4 de [desde, hasta) para que acabe en `nuevo_hasta` (exclusivo), sin
+    /// mover su principio. El tamaño nuevo en bytes es `(nuevo_hasta - desde) * tam_sector`, múltiplo de su bloque. Lo
+    /// hace el servicio en el dominio Linux (`e2fsck -f` y `resize2fs`, con solo esa partición prestada). Se llama
+    /// antes de tocar ninguna tabla, y solo si el sistema de archivos no cabe ya; después `aplicar` relee el superbloque
+    /// y comprueba que cabe y que quedó limpio. Por omisión no se sabe hacer, y no se toca nada.
+    fn encoger_ext4(&mut self, d: &mut dyn Disco, desde: u64, hasta: u64, nuevo_hasta: u64) -> Result<(), String> {
+        let _ = (d, desde, hasta, nuevo_hasta);
+        Err(String::from("este instalador aún no sabe encoger Linux (ext4): falta el dominio Linux con resize2fs"))
+    }
+    /// S32 (Pi 5): los ficheros de la partición de arranque de DashOS, (nombre, bytes), en su cajón raíz: `config.txt`
+    /// (obligatorio: sin él el firmware de la Pi 5 no arranca esa partición), el kernel que nombra y los árboles de
+    /// dispositivos. Por omisión, ninguno: en la Pi no se instala.
+    fn arranque_pi(&mut self) -> Vec<(String, Vec<u8>)> {
+        Vec::new()
+    }
 }
 
 /// Lee lo que ve el instalador de un disco.
 pub fn ver(d: &mut dyn Disco, nombre: &str, modelo: &str, de_arranque: &[u8; 16]) -> Result<DiscoVisto, String> {
     let tabla = gpt::leer(d).map_err(|e| format!("no se lee el disco: {:?}", e))?;
     let contenidos = tabla.particiones.iter().map(|p| reconocer::reconocer(d, p.desde, p.hasta)).collect();
-    let es_arranque = *de_arranque != [0; 16] && tabla.particiones.iter().any(|p| p.guid == *de_arranque);
+    let es_arranque = es_de_arranque(d, &tabla, de_arranque);
     Ok(DiscoVisto { nombre: String::from(nombre), modelo: String::from(modelo), sectores: d.sectores(), sector: d.tam_sector(), tabla, contenidos, de_arranque: es_arranque })
+}
+
+/// Cómo se nombra un pendrive con MBR (la Pi 5, `tools/pendrive_pi5.py`) en el GUID de arranque de la zona en vivo
+/// (byte 64 de su cabecera): un MBR no tiene GUID de partición, así que va "DashMBR\0", la firma del disco (bytes 440
+/// a 443 del sector 0, tal cual) y cuatro ceros.
+pub const MARCA_MBR: &[u8; 8] = b"DashMBR\0";
+
+/// El GUID de arranque de un pendrive con MBR de firma `firma` (ver `MARCA_MBR`).
+pub fn arranque_mbr(firma: u32) -> [u8; 16] {
+    let mut g = [0u8; 16];
+    g[..8].copy_from_slice(MARCA_MBR);
+    g[8..12].copy_from_slice(&firma.to_le_bytes());
+    g
+}
+
+/// Si `d` es el disco del que arrancó DashOS: con GPT, una partición con ese GUID; con MBR, la misma firma de disco
+/// (`MARCA_MBR`). Ceros: no se sabe (nada lo es).
+fn es_de_arranque(d: &mut dyn Disco, tabla: &gpt::Tabla, de_arranque: &[u8; 16]) -> bool {
+    if *de_arranque == [0; 16] {
+        return false;
+    }
+    if de_arranque[..8] == *MARCA_MBR && de_arranque[12..] == [0; 4] {
+        return tabla.clase == gpt::Clase::Mbr && leer_bytes(d, 0, 512).is_some_and(|s0| s0[440..444] == de_arranque[8..12]);
+    }
+    tabla.particiones.iter().any(|p| p.guid == *de_arranque)
 }
 
 /// La copia de las tablas: las dos puntas del disco (34 y 33 sectores de 512) y, si se encoge, el primer MiB de esa
@@ -85,38 +139,52 @@ pub fn aplicar(d: &mut dyn Disco, p: &Plan, nombre: &str, modelo: &str, de_arran
     let v = ver(d, nombre, modelo, de_arranque)?;
     plan::comprobar(p, &v)?;
     e.apuntar(&format!("plan comprobado: disco {}, modo {:?}", p.disco, p.modo));
+    // En la Pi, lo que va en su partición de arranque, antes de tocar nada.
+    let ficheros_pi = match p.pi {
+        Some(_) => {
+            let f = e.arranque_pi();
+            if !f.iter().any(|(n, _)| n.eq_ignore_ascii_case("config.txt")) {
+                return Err(String::from("este instalador no trae el arranque de DashOS para la Raspberry Pi (config.txt y el kernel): no se ha tocado nada"));
+            }
+            f
+        }
+        None => Vec::new(),
+    };
     // 2.
     let extra = p.encoger.and_then(|(n, _)| v.tabla.particiones.iter().find(|q| q.numero == n)).map(|q| q.desde);
     let copia = copia_tablas(d, extra)?;
     e.apuntar(&format!("copia de las tablas hecha ({} bytes)", copia.len()));
     // 3.
     if let Some((n, nuevo)) = p.encoger {
-        let q = v.tabla.particiones.iter().find(|q| q.numero == n).ok_or("la partición que se encoge no está")?.clone();
+        let k = v.tabla.particiones.iter().position(|q| q.numero == n).ok_or("la partición que se encoge no está")?;
+        let q = v.tabla.particiones[k].clone();
         e.apuntar(&format!("encoger la partición {}: de {} a {} sectores", n, q.hasta - q.desde, nuevo - q.desde));
-        e.encoger(d, q.desde, q.hasta, nuevo)?;
+        match &v.contenidos[k] {
+            Contenido::Ext(x) => {
+                let cabe = (nuevo - q.desde) * ts;
+                if x.tamano() <= cabe {
+                    e.apuntar("el ext4 ya cabe en su partición encogida (una instalación de antes lo encogió)");
+                } else {
+                    e.encoger_ext4(d, q.desde, q.hasta, nuevo)?;
+                }
+                // Que de verdad quepa y esté limpio antes de tocar la tabla.
+                match reconocer::reconocer(d, q.desde, q.hasta) {
+                    Contenido::Ext(y) if y.tamano() <= cabe && y.limpio && !y.recuperar && !y.errores && y.impide.is_none() => {}
+                    _ => return Err(String::from("tras encogerlo, el ext4 no cabe en su partición encogida o no quedó limpio: no se ha tocado la tabla")),
+                }
+            }
+            _ => e.encoger(d, q.desde, q.hasta, nuevo)?,
+        }
         e.apuntar("encogida");
     }
     // La tabla de partida: la del disco, o una nueva (disco entero).
     let tabla = if p.modo == Modo::DiscoEntero { gpt::tabla_vacia(p.sectores, ts as usize, p.disco_guid.unwrap()) } else { v.tabla.clone() };
     // 4.
     let (a, b, guid_dashos) = p.dashos;
-    let sistema = e.sistema().to_vec();
-    if sistema.len() as u64 > (b - a) * ts {
-        return Err(String::from("el sistema no cabe en la partición"));
+    copiar_sistema(d, a, b, e)?;
+    if let Some(pi) = p.pi {
+        return aplicar_pi(d, p, &v, pi, &copia, &ficheros_pi, e);
     }
-    if &sistema[..8] != b"DashFS\0\0" && &sistema[..8] != b"RedoxFS\0" {
-        return Err(String::from("el sistema que se instala no es un DashFS"));
-    }
-    e.apuntar(&format!("copiando el sistema ({} KB) a los sectores {}..{}", sistema.len() / 1024, a, b));
-    let trozo = (1usize << 20).next_multiple_of(ts as usize);
-    for (k, t) in sistema.chunks(trozo).enumerate() {
-        let mut t = t.to_vec();
-        t.resize((t.len() as u64).div_ceil(ts) as usize * ts as usize, 0);
-        d.escribir(a + (k * trozo) as u64 / ts, &t).map_err(|_| "no se pudo escribir el sistema")?;
-    }
-    d.vaciar().map_err(|_| "no se pudo escribir el sistema")?;
-    e.crecer(d, a, b)?;
-    e.apuntar("sistema copiado y crecido hasta el final de su partición");
     // 5.
     let (esp_num, esp_desde, esp_hasta, esp_guid, nueva_esp) = match p.esp {
         Esp::Existente(n) => {
@@ -194,4 +262,100 @@ pub fn aplicar(d: &mut dyn Disco, p: &Plan, nombre: &str, modelo: &str, de_arran
 /// `nvram::decidir`.
 pub fn entrada_nvram(numero: u32, desde: u64, hasta: u64, guid: &[u8; 16]) -> Vec<u8> {
     nvram::opcion(nvram::DESCRIPCION, numero, desde, hasta, guid, nvram::CAMINO)
+}
+
+/// Paso 4: el sistema copiado al principio de [a, b) y crecido hasta `b`.
+fn copiar_sistema(d: &mut dyn Disco, a: u64, b: u64, e: &mut dyn Entorno) -> Result<(), String> {
+    let ts = d.tam_sector() as u64;
+    let sistema = e.sistema().to_vec();
+    if sistema.len() as u64 > (b - a) * ts {
+        return Err(String::from("el sistema no cabe en la partición"));
+    }
+    if sistema.len() < 8 || (&sistema[..8] != b"DashFS\0\0" && &sistema[..8] != b"RedoxFS\0") {
+        return Err(String::from("el sistema que se instala no es un DashFS"));
+    }
+    e.apuntar(&format!("copiando el sistema ({} KB) a los sectores {}..{}", sistema.len() / 1024, a, b));
+    let trozo = (1usize << 20).next_multiple_of(ts as usize);
+    for (k, t) in sistema.chunks(trozo).enumerate() {
+        let mut t = t.to_vec();
+        t.resize((t.len() as u64).div_ceil(ts) as usize * ts as usize, 0);
+        d.escribir(a + (k * trozo) as u64 / ts, &t).map_err(|_| "no se pudo escribir el sistema")?;
+        e.avance(((k + 1) * trozo).min(sistema.len()) as u64, sistema.len() as u64);
+    }
+    d.vaciar().map_err(|_| "no se pudo escribir el sistema")?;
+    e.crecer(d, a, b)?;
+    e.apuntar("sistema copiado y crecido hasta el final de su partición");
+    Ok(())
+}
+
+/// S32 (Pi 5): los pasos 5 a 7 en un disco MBR (ver la cabecera del módulo).
+fn aplicar_pi(d: &mut dyn Disco, p: &Plan, v: &DiscoVisto, pi: Pi, copia: &[u8], ficheros: &[(String, Vec<u8>)], e: &mut dyn Entorno) -> Result<(), String> {
+    let (a, b, _) = p.dashos;
+    // 5.
+    let (fd, fh) = match p.esp {
+        Esp::Nueva(x, y, g) => {
+            e.apuntar("formateando la partición de arranque de DashOS (FAT32)");
+            fat::formatear_fat32(d, x, y, plan::ETIQUETA_ARRANQUE_PI, u32::from_le_bytes([g[0], g[1], g[2], g[3]])).map_err(String::from)?;
+            (x, y)
+        }
+        Esp::Existente(n) => {
+            let q = v.tabla.particiones.iter().find(|q| q.numero == n).ok_or("la partición de arranque de DashOS no está")?;
+            (q.desde, q.hasta)
+        }
+    };
+    let mut f = fat::Fat::abrir(d, fd, fh).map_err(|m| format!("la partición de arranque de DashOS: {}", m))?;
+    let falta = ficheros.iter().map(|(_, x)| x.len() as u64).sum::<u64>() + copia.len() as u64 + 64 * 1024;
+    if (f.libres() as u64) * f.bytes_cluster() < falta {
+        return Err(format!("no hay sitio en la partición de arranque de DashOS: hacen falta {} KB", falta / 1024));
+    }
+    for (nombre, datos) in ficheros {
+        f.poner_fichero(d, 0, nombre, datos).map_err(|m| format!("{}: {}", nombre, m))?;
+    }
+    f.poner_fichero(d, 0, "TABLAS.BIN", copia).map_err(String::from)?;
+    let leeme = format!(
+        "DashOS\r\n\r\nLa particion de arranque de DashOS en la Raspberry Pi 5 (config.txt y el kernel) y la copia de las tablas\r\nde particiones de antes de instalarlo (TABLAS.BIN). DashOS esta en la particion {}. Lo elige autoboot.txt,\r\nen la particion {}: para arrancar DashOS una vez desde Linux, sudo reboot \"0 tryboot\".\r\n",
+        pi.dashos, pi.fat_linux
+    );
+    f.poner_fichero(d, 0, "LEEME.TXT", leeme.as_bytes()).map_err(String::from)?;
+    e.apuntar(&format!("partición de arranque de DashOS lista ({} ficheros)", ficheros.len()));
+    // 6.
+    if p.modo != Modo::Reinstalar {
+        let ts = d.tam_sector();
+        let mut s0 = alloc::vec![0u8; ts];
+        d.leer(0, &mut s0).map_err(|_| "no se lee el MBR")?;
+        let nuevas = [
+            NuevaMbr { numero: pi.fat_dashos, tipo: tipos_mbr::FAT32_LBA, desde: fd, hasta: fh },
+            NuevaMbr { numero: pi.dashos, tipo: tipos_mbr::DASHOS, desde: a, hasta: b },
+        ];
+        let nuevo = gpt::mbr_nuevo(&v.tabla, &s0, p.encoger, &nuevas).map_err(|f| format!("el MBR nuevo: {:?}", f))?;
+        gpt::escribir_mbr(d, &nuevo).map_err(|f| format!("escribiendo el MBR: {:?}", f))?;
+        e.apuntar("tabla MBR escrita");
+        let t = gpt::leer(d).map_err(|_| "no se relee la tabla")?;
+        let esta = |n: u32, desde: u64, hasta: u64| t.particiones.iter().any(|q| q.numero == n && q.desde == desde && q.hasta == hasta);
+        if t.clase != gpt::Clase::Mbr || !esta(pi.fat_dashos, fd, fh) || !esta(pi.dashos, a, b) {
+            return Err(String::from("la tabla escrita no se lee bien"));
+        }
+    }
+    // 7.
+    let q1 = v.tabla.particiones.iter().find(|q| q.numero == pi.fat_linux).ok_or("la partición de arranque de Linux no está")?;
+    let mut f1 = fat::Fat::abrir(d, q1.desde, q1.hasta).map_err(|m| format!("la partición de arranque de Linux: {}", m))?;
+    let txt = plan::autoboot_txt(&pi);
+    let antes = match f1.buscar(d, 0, "autoboot.txt").ok_or("no se lee la partición de arranque de Linux")? {
+        None => None,
+        Some(x) => Some(f1.leer(d, &x).ok_or("no se lee autoboot.txt")?),
+    };
+    match antes {
+        Some(b) if b == txt.as_bytes() => {}
+        Some(b) if !plan::autoboot_nuestro(&b, &pi) => {
+            return Err(String::from("ya hay un autoboot.txt que no es de DashOS: no se pisa (DashOS está instalado, pero el firmware no lo elegirá)"));
+        }
+        _ => f1.poner_fichero(d, 0, "autoboot.txt", txt.as_bytes()).map_err(|m| format!("autoboot.txt: {}", m))?,
+    }
+    e.apuntar(&format!(
+        "autoboot.txt en la partición {}: arranca {} por omisión; la otra, una vez, con reboot \"0 tryboot\"",
+        pi.fat_linux,
+        if pi.defecto == plan::Defecto::DashOS { "DashOS" } else { "Linux" }
+    ));
+    e.apuntar("instalación terminada");
+    Ok(())
 }

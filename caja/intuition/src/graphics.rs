@@ -206,6 +206,12 @@ fn paleta_inicial() -> Vec<u32> {
         i += 1;
         k += 1;
     }
+    // Las cuatro últimas repiten las cuatro primeras: invertir una pluma (COMPLEMENT, el minitérmino $50) en 8 bits da
+    // 255 - n, y así se ve como en un Workbench de 4 colores (el gris pasa a azul, el negro a blanco). HippoPlayer
+    // marca así la fila elegida de su lista.
+    for k in 0..4 {
+        p[252 + k] = p[k];
+    }
     p
 }
 
@@ -824,6 +830,15 @@ impl<C: Compositor> CajaGrafica<C> {
             _ => 8,
         };
         let nativo = self.de_color(destino, md);
+        // En un destino de color, el minitérmino va sobre las plumas (el color más cercano de su paleta), como en los
+        // planos del Amiga, y el resultado vuelve a su color: "borrar" (los 4 bits de arriba a 0, HippoPlayer con
+        // $0A) es la pluma 0, no el negro.
+        let pal_d: Vec<u32> = if nativo && m != 0xC0 { self.paleta(cm_d).to_vec() } else { Vec::new() };
+        let mut plumas: alloc::collections::BTreeMap<u32, u8> = alloc::collections::BTreeMap::new();
+        let mut pluma = |c: u32| -> u8 {
+            let c = c & 0x00FF_FFFF;
+            *plumas.entry(c).or_insert_with(|| mas_cercano(&pal_d, c))
+        };
         let mut p = self.pintor_mapa(ex, destino, md, capa, 0, 0, drmd::JAM2, mascara)?;
         if let Some(r) = region {
             p.recortar_con(r);
@@ -849,6 +864,10 @@ impl<C: Compositor> CajaGrafica<C> {
                 }
                 let v = if m == 0xC0 {
                     b
+                } else if nativo && !pal_d.is_empty() {
+                    let c = p.leer(tx, ty);
+                    let r = (minterm(m, pluma(b) as u32, pluma(c) as u32) & 0xFF) as usize;
+                    pal_d.get(r).copied().unwrap_or(0)
                 } else {
                     let c = p.leer(tx, ty);
                     minterm(m, b, c)

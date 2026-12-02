@@ -23,6 +23,8 @@ pub mod atajos;
 pub mod canal;
 pub mod escena;
 pub mod menus;
+pub mod pintor;
+pub mod pintor_remoto;
 pub mod puente;
 pub mod servidor;
 pub mod shm;
@@ -337,3 +339,6 @@ mod tests_teclas;
 
 #[cfg(test)]
 mod tests_pixeles;
+
+#[cfg(test)]
+mod tests_pintor;

@@ -474,3 +474,120 @@ fn numeros_sin_parse() {
         assert!(r.is_none() || !r.unwrap().is_finite(), "{malo}: {r:?}");
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Aplicaciones y estilos (iconos-2)
+
+use super::coleccion::Estilo;
+
+fn huella(i: &mut Iconos, nombre: &str, lado: i32, t: &Tema) -> Vec<u32> {
+    let mut px = lienzo_de(lado);
+    let mut l = Lienzo::new(&mut px, lado, lado, lado as usize);
+    i.pintar_nombre(&mut l, 0, 0, lado, nombre, t);
+    drop(l);
+    px
+}
+
+#[test]
+fn las_aplicaciones_en_tres_estilos() {
+    let mut i = Iconos::new();
+    let apps: Vec<&str> = i.nombres().filter(|n| i.buscar(n).is_some_and(|k| !i.categoria(k).is_empty())).collect();
+    assert!(apps.len() >= 60, "{} tipos de aplicación", apps.len());
+    let categorias: alloc::collections::BTreeSet<&str> = apps.iter().map(|n| i.categoria(i.buscar(n).unwrap())).collect();
+    assert!(categorias.len() >= 8, "{categorias:?}");
+    // Sin elegir otro estilo, B y C no se han leído.
+    assert_eq!(i.estilo(), Estilo::A);
+    let azul = Tema::del_sistema(0xff00_61a4, false);
+    for t in [&Tema::CLARO, &Tema::OSCURO, &azul] {
+        for lado in [16, 24, 48, 72] {
+            for n in &apps {
+                let mut h = Vec::new();
+                for e in Estilo::TODOS {
+                    i.poner_estilo(e);
+                    let px = huella(&mut i, n, lado, t);
+                    let k = tinta(&px);
+                    assert!(k * 4 > (lado * lado) as usize, "{n} {e:?} a {lado}: {k}");
+                    h.push(px);
+                }
+                // Los tres diseños son distintos (otra forma y otro emblema).
+                assert!(h[0] != h[1] && h[1] != h[2] && h[0] != h[2], "{n} a {lado}: estilos iguales");
+            }
+        }
+    }
+    assert!(i.bytes() <= TOPE_CACHE);
+}
+
+#[test]
+fn los_estilos_cambian_carpetas_y_hojas() {
+    let mut i = Iconos::new();
+    for n in ["carpeta", "carpeta-musica", "documento", "texto"] {
+        let a = huella(&mut i, n, 48, &Tema::CLARO);
+        i.poner_estilo(Estilo::B);
+        let b = huella(&mut i, n, 48, &Tema::CLARO);
+        i.poner_estilo(Estilo::C);
+        let c = huella(&mut i, n, 48, &Tema::CLARO);
+        i.poner_estilo(Estilo::A);
+        assert!(a != b && b != c && a != c, "{n}");
+    }
+    // Lo que no tiene variante (los aparatos de baldosa sí; un disco no) sale en su estilo A, sin reserva.
+    i.poner_estilo(Estilo::C);
+    let c = huella(&mut i, "usb", 48, &Tema::CLARO);
+    i.poner_estilo(Estilo::A);
+    assert_eq!(c, huella(&mut i, "usb", 48, &Tema::CLARO));
+    // Buscar no da las variantes por su nombre con @.
+    assert!(i.buscar("procesador-textos").is_some());
+    assert!(i.buscar("procesador-textos@b").is_none());
+}
+
+#[test]
+fn aplicaciones_malas() {
+    let base = "forma baldosa\nfondo M0 0h64v64H0z\nemblema 18 18 28 siempre\nforma baldosa@b\nfondo M0 0h64v64H0z\nemblema 18 18 28 siempre\nforma baldosa@c\nfondo M0 0h64v64H0z\nemblema 18 18 28 siempre\n";
+    for (resto, linea) in [
+        ("app x a=home b=home", 10),
+        ("app x a=home b=home c=no_existe_esto", 10),
+        ("app x@b a=home b=home c=home", 10),
+        ("app x a=home b=home c=home d=home", 10),
+        ("app x familia=morado a=home b=home c=home", 10),
+        ("app x a=home b=home c=home\napp x a=home b=home c=home", 11),
+        ("forma raro@z\nfondo M0 0h1v1z", 10),
+        ("icono y@q", 10),
+        ("app", 10),
+    ] {
+        let texto: &'static str = alloc::boxed::Box::leak(alloc::format!("{base}{resto}").into_boxed_str());
+        match Coleccion::leer(texto) {
+            Err((n, _)) => assert_eq!(n, linea, "{resto:?}"),
+            Ok(_) => panic!("{resto:?} se leyó"),
+        }
+    }
+    // Sin la baldosa de un estilo, una aplicación no se puede hacer.
+    assert!(Coleccion::leer("forma baldosa\nfondo M0 0h1v1z\nemblema 1 1 1\napp x a=home b=home c=home").is_err());
+}
+
+#[test]
+fn el_estilo_en_texto() {
+    use super::freedesktop::{eleccion_de, estilo_de, texto_de_eleccion, texto_de_estilo};
+    assert_eq!(estilo_de(b""), Estilo::A);
+    assert_eq!(estilo_de(b"estilo = b\n"), Estilo::B);
+    assert_eq!(estilo_de(b"estilo = Z\n"), Estilo::A);
+    assert_eq!(estilo_de(b"\xff\xfe"), Estilo::A);
+    // El estilo y el tema van en el mismo fichero sin pisarse.
+    let t = texto_de_eleccion(Some("Papirus"), None);
+    let t = texto_de_estilo(Estilo::C, Some(t.as_bytes()));
+    assert_eq!(estilo_de(t.as_bytes()), Estilo::C);
+    assert_eq!(eleccion_de(t.as_bytes()).as_deref(), Some("Papirus"));
+    assert_eq!(Estilo::A.siguiente().siguiente().siguiente(), Estilo::A);
+}
+
+#[test]
+fn los_emblemas_comprimidos() {
+    use super::coleccion::{emblemas_de, EMBLEMAS_BC};
+    let v = emblemas_de(EMBLEMAS_BC);
+    assert!(v.len() >= 100, "{}", v.len());
+    for s in &v {
+        assert!(mascara_material(s.d, 24).is_some(), "{}", s.nombre);
+    }
+    // Basura, cortado o vacío: ninguno, sin caer (y entonces B y C salen con su emblema de reserva).
+    assert!(emblemas_de(b"").is_empty());
+    assert!(emblemas_de(b"no es zlib").is_empty());
+    assert!(emblemas_de(&EMBLEMAS_BC[..EMBLEMAS_BC.len() / 2]).is_empty());
+}

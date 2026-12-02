@@ -6,6 +6,9 @@ pub trait MemoriaChip {
     fn leer_palabra(&mut self, dir: u32) -> u16;
     /// Escribe la palabra en `dir` (par). Fuera de la chip RAM, nada.
     fn escribir_palabra(&mut self, dir: u32, valor: u16);
+    /// N1: el DMA del disco ha escrito `largo` bytes en `dir` (el JIT del 68k tiene que olvidar lo traducido de ahí, si
+    /// lo hay: puede ser código que se acaba de cargar). De serie, nada.
+    fn escrito_por_dma(&mut self, _dir: u32, _largo: u32) {}
     /// Si quiere la imagen. Si no (lo de serie), Denise no pinta.
     fn quiere_video(&self) -> bool {
         false

@@ -37,6 +37,13 @@ prog_\nombre\()_fin:
         programa ipl, "pruebas68k/ipl.bin"
 // M6: los chips en la caja nativa (el modo mixto): CIA-B, Paula y el pie de la ROM.
         programa mixto, "pruebas68k/mixto.exe"
+// U7: los seis trabajos de jit-host/medidas (banco.c), enlazados en 0x140000, para medir lo que tarda el JIT.
+        programa b_registros, "../jit-host/medidas/b-registros.bin"
+        programa b_copiar, "../jit-host/medidas/b-copiar.bin"
+        programa b_ordenar, "../jit-host/medidas/b-ordenar.bin"
+        programa b_crc, "../jit-host/medidas/b-crc.bin"
+        programa b_lista, "../jit-host/medidas/b-lista.bin"
+        programa b_fpu, "../jit-host/medidas/b-fpu.bin"
 // S28: los virus de laboratorio (pruebas68k/malware/).
         programa mal_arranque, "pruebas68k/malware/arranque.exe"
         programa mal_enlace, "pruebas68k/malware/enlace.exe"

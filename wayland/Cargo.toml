@@ -8,3 +8,7 @@ description = "Wayland para DashOS: el formato de los mensajes sobre canales y l
 [lib]
 name = "wayland"
 path = "src/lib.rs"
+
+# Solo para las pruebas del pintor remoto (G3): memfd y descriptores por un socket de Unix. MIT o Apache-2.0.
+[dev-dependencies]
+libc = "0.2"

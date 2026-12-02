@@ -1,0 +1,9 @@
+# S32 en ARM: `make -C kernel prueba-instalar-arm-ventana`. La imagen de uso de virt en vivo, con un disco de Raspberry
+# Pi OS en el NVMe y sin plan sin manos: `tools/guion_instalar.py` entra como Ana, recorre el asistente de la ventana
+# "Instalar DashOS" y confirma con la contraseña de Ana.
+~[guardian] entra Ana
+~[instalar] página resumen:
+~[guardian] tanda en pantalla: instalar
+~[instalador] un administrador confirmó el plan
+~[instalador] copiando el sistema
+~[instalar] DashOS está instalado

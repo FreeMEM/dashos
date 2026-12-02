@@ -23,7 +23,9 @@
 # make pi5     la imagen para la Raspberry Pi 5 (target/kernel_2712.img), con el diagnóstico en pantalla
 # make tarjeta-pi5  esa imagen en una tarjeta para grabar (~/.cache/dashos-pi5/dashos-pi5.img, tools/preparar_pi5.py)
 # make arranque-virt-diag  el diagnóstico de la Pi 5 en QEMU virt (pantalla del firmware de UEFI): sus líneas y una captura
+# make pi5-le   el diagnóstico de la Pi 5 con la caja Amiga en little-endian (U7: target/dashos-diag-le.img)
 # make pi5-usb  la imagen del USB de la Pi 5 (target/dashos-usb.img); make arranque-virt-usb, su prueba en QEMU virt
+# make pi5-nvme la imagen del NVMe de la Pi 5, solo lectura (target/dashos-nvme.img); make arranque-virt-nvme, en QEMU virt
 BOOTLIN ?= $(HOME)/.local/opt/toolchains/aarch64be--glibc--stable-2026.08-1/bin
 OBJCOPY ?= $(BOOTLIN)/aarch64_be-linux-objcopy
 PIE     := ../usuario/target/pie
@@ -103,6 +105,7 @@ prueba: $(PRUEBAS) catalogos
 	$(MAKE) -C ../caja/pruebas_hunk
 	$(MAKE) -C ../caja/pruebas_fallo
 	mkdir -p target && rustc --edition 2024 --test src/rp1.rs -o target/rp1_pruebas && ./target/rp1_pruebas -q
+	rustc --edition 2024 --test src/pcie1.rs -o target/pcie1_pruebas && ./target/pcie1_pruebas -q
 	cd ../usuario && mkdir -p target && rustc --edition 2024 --test src/cc_rejilla.rs -o target/cc_rejilla_pruebas && ./target/cc_rejilla_pruebas -q
 	cd ../usuario && rustc --edition 2024 --test src/lanzables.rs -o target/lanzables_pruebas && ./target/lanzables_pruebas -q
 	@# centro-vivo: la cola fija entre hilos (la del canal del centro y la del fondo).
@@ -781,8 +784,18 @@ pi5: usuario FORCE
 # La tarjeta (o el SSD) para la Pi 5: una imagen de disco con la partición FAT de arranque (config.txt, la imagen y los
 # árboles oficiales de la Pi 5, bajados de github.com/raspberrypi/firmware; nada de eso va en git). Fuera de git.
 TARJETA_PI5 ?= $(HOME)/.cache/dashos-pi5/dashos-pi5.img
-tarjeta-pi5: pi5-escritorio pi5-usb pi5
-	python3 ../tools/preparar_pi5.py $(PI5) $(TARJETA_PI5) $(PI5_ESCRITORIO) $(PI5_USB)
+tarjeta-pi5: pi5-escritorio pi5-usb pi5-le pi5-nvme pi5
+	python3 ../tools/preparar_pi5.py $(PI5) $(TARJETA_PI5) $(PI5_ESCRITORIO) $(PI5_USB) $(PI5_LE) $(PI5_NVME)
+
+# U7 en la Pi 5: el mismo diagnóstico con la caja Amiga en little-endian (target/dashos-diag-le.img; en la tarjeta, se
+# elige en config.txt). Su línea "medida U7", comparada con la de kernel_2712.img, da lo que cuesta girar los bytes en
+# una CPU de verdad (Cortex-A76).
+PI5_LE := target/dashos-diag-le.img
+pi5-le: export DASHOS_CAJA_ORDEN = le
+pi5-le: usuario FORCE
+	cargo build $(CARGO_PERFIL) --features pi5
+	$(OBJCOPY) -O binary $(ELF) $(PI5_LE)
+	@ls -l $(PI5_LE)
 
 # El diagnóstico de la Pi 5 en QEMU virt: la misma consola en pantalla, con la pantalla que deja EDK2 (ramfb) en lugar
 # de la del buzón, y los mismos programas. Comprueba sus líneas en el puerto serie (pruebas/arranque_virt_diag.txt) y
@@ -825,6 +838,89 @@ pi5-usb: usuario FORCE
 	$(OBJCOPY) -O binary $(ELF) $(PI5_USB)
 	@ls -l $(PI5_USB)
 
+# El NVMe del conector PCIe externo de la Pi 5, en solo lectura (docs/spec/hw/pcie-bcm2712.md, docs/bitacoras/pi5.md):
+# `make pi5-nvme` saca target/dashos-nvme.img, el diagnóstico con los 13 pasos en el panel (el kernel levanta el pcie1,
+# `pcie1.rs`; el servicio `nvme` identifica el disco, lee su tabla y le avisa de apagado). `tarjeta-pi5` lo mete en la
+# tarjeta (se elige en config.txt). En QEMU virt, `arranque-virt-nvme`: sin pcie1 (el panel lo dice), con un NVMe de QEMU
+# que imita el disco de Raspberry Pi OS (MBR, FAT32 y ext4); comprueba los pasos 10 a 13 y que el disco no cambia.
+PI5_NVME := target/dashos-nvme.img
+pi5-nvme: usuario FORCE
+	cargo build $(CARGO_PERFIL) --features pi5,nvme
+	$(OBJCOPY) -O binary $(ELF) $(PI5_NVME)
+	@ls -l $(PI5_NVME)
+
+# El disco de Raspberry Pi OS de mentira (16 GiB disperso, `tools/prueba_instalador_arm.py`: MBR con firma, p1 FAT32
+# "bootfs", p2 ext4 "rootfs") y su huella, para ver que nada lo cambia.
+DISCO_RPI := target/disco-rpi.img
+disco-rpi: FORCE
+	python3 -c 'import os, sys; sys.path.insert(0, "../tools"); import prueba_instalador_arm as p; os.makedirs(p.T, exist_ok=True); p.disco_raspberry(sys.argv[1], 16 << 30)' $(DISCO_RPI)
+	sha256sum < $(DISCO_RPI) > $(DISCO_RPI).huella
+
+VIRT_NVME := target/kernel8-virt-nvme.img
+arranque-virt-nvme: usuario disco-rpi FORCE
+	cargo build $(CARGO_PERFIL) --features virt,nvme
+	$(OBJCOPY) -O binary $(ELF) $(VIRT_NVME)
+	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT_NVME)) cargo build --release
+	GUARDAR=$(abspath target/salida_virt_nvme.txt) CAPTURA=$(abspath target/pi5-nvme-virt.ppm) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb -drive file=$(abspath $(DISCO_RPI)),if=none,id=nv,format=raw -device nvme,serial=rpi,drive=nv" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_nvme.txt 120
+	mkdir -p ../capturas-agente && python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])' target/pi5-nvme-virt.ppm ../capturas-agente/pi5-nvme-virt.png 2>/dev/null || true
+	@if sha256sum < $(DISCO_RPI) | cmp -s - $(DISCO_RPI).huella; then echo "BIEN: el disco no cambió"; else echo "MAL: el disco cambió"; exit 1; fi
+
+# S32 en ARM (docs/bitacoras/pi5-instalador.md): DashOS en vivo en la Pi 5. `make pi5-vivo` saca target/dashos-vivo.img
+# (el escritorio con USB y `vivo`: disco-vivo, archivos y el instalador sobre el sistema en memoria). `make pendrive-pi5`
+# hace el pendrive (~/.cache/dashos-pi5/dashos-pi5-vivo.img, tools/pendrive_pi5.py): ese kernel, vivo.img (el DashFS del
+# disco de serie, el dominio Linux de ARM si está hecho y ARRANQUE.PI con el escritorio como kernel instalado) y
+# `initramfs vivo.img 0x10000000` en config.txt. En QEMU virt, `arranque-virt-vivo-escritorio`: lo mismo por UEFI.
+PI5_VIVO := target/dashos-vivo.img
+PENDRIVE_PI5 ?= $(HOME)/.cache/dashos-pi5/dashos-pi5-vivo.img
+DOMINIO_EXT4 ?= $(HOME)/.cache/dashos-dominio-ext4
+pi5-vivo: usuario FORCE
+	cargo build $(CARGO_PERFIL) --features pi5,escritorio,usb,vivo
+	$(OBJCOPY) -O binary $(ELF) $(PI5_VIVO)
+	@ls -l $(PI5_VIVO)
+
+pendrive-pi5: pi5-instalado pi5-vivo $(DISCO_NVME)
+	python3 ../tools/pendrive_pi5.py $(PENDRIVE_PI5) $(PI5_VIVO) $(DISCO_NVME) --instalado $(PI5_INSTALADO) \
+		$(if $(wildcard $(DOMINIO_EXT4)/Image),--dominio $(DOMINIO_EXT4)/Image $(DOMINIO_EXT4)/initramfs.cpio)
+
+# DashOS instalado en la Pi 5 (el kernel que el instalador pone en su partición de arranque, ARRANQUE.PI): el escritorio
+# con `archivos` sobre la partición de DashOS del NVMe (`instalado`: `nvme` en modo 2, que solo deja escribir ahí).
+PI5_INSTALADO := target/dashos-instalado.img
+pi5-instalado: usuario FORCE
+	cargo build $(CARGO_PERFIL) --features pi5,escritorio,usb,instalado
+	$(OBJCOPY) -O binary $(ELF) $(PI5_INSTALADO)
+	@ls -l $(PI5_INSTALADO)
+
+# Su gemela en QEMU virt, con el disco que deja instalado `prueba-instalar-arm` (escenario bueno: Raspberry Pi OS
+# encogido, la FAT de arranque de DashOS y su DashFS), copiado: `archivos` abre el DashFS del NVMe, y lo de Linux (el
+# sector 0, p1 y p2) queda igual. Captura en capturas-agente/pi5-instalado-virt.png.
+VIRT_INSTALADO := target/kernel8-virt-instalado.img
+INSTALADO_ARM := target/instalar-arm/raspberry.img
+arranque-virt-instalado: usuario FORCE
+	@test -f $(INSTALADO_ARM) || { echo "falta $(INSTALADO_ARM): make prueba-instalar-arm ESCENARIOS=bueno"; exit 1; }
+	cargo build $(CARGO_PERFIL) --features virt,escritorio,instalado
+	$(OBJCOPY) -O binary $(ELF) $(VIRT_INSTALADO)
+	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT_INSTALADO)) cargo build --release
+	cp --sparse=always $(INSTALADO_ARM) target/instalado-arm.img
+	python3 -c 'import sys; sys.path.insert(0, "../tools"); import prueba_instalador_arm as p; print(p.huella_linux(sys.argv[1]))' target/instalado-arm.img > target/instalado-arm.huella
+	GUARDAR=$(abspath target/salida_virt_instalado.txt) CAPTURA=$(abspath target/pi5-instalado-virt.ppm) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb -drive file=$(abspath target/instalado-arm.img),if=none,id=nv,format=raw -device nvme,serial=rpi,drive=nv" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_instalado.txt 300
+	mkdir -p ../capturas-agente && python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])' target/pi5-instalado-virt.ppm ../capturas-agente/pi5-instalado-virt.png 2>/dev/null || true
+	@if python3 -c 'import sys; sys.path.insert(0, "../tools"); import prueba_instalador_arm as p; print(p.huella_linux(sys.argv[1]))' target/instalado-arm.img | cmp -s - target/instalado-arm.huella; then echo "BIEN: lo de Linux (sector 0, p1 y p2) no cambió"; else echo "MAL: lo de Linux cambió"; exit 1; fi
+
+VIRT_VIVO_ESCRITORIO := target/kernel8-virt-vivo-escritorio.img
+# Con el NVMe de solo lectura, como en la Pi 5: el disco de Raspberry Pi OS de mentira, que el instalador lista con sus
+# particiones y que no cambia. Con `usb`, como `pi5-vivo` (el xHCI de QEMU hace de `xhci0`), con teclado y ratón:
+# `tools/guion_instalar.py` pulsa "Encoger Linux" y la ventana enseña el plan de la Pi 5 (con ARRANQUE.PI junto al
+# sistema en vivo, como en el pendrive; la captura, con el plan).
+arranque-virt-vivo-escritorio: usuario $(DISCO_NVME) disco-rpi FORCE
+	cargo build $(CARGO_PERFIL) --features virt,escritorio,usb,vivo
+	$(OBJCOPY) -O binary $(ELF) $(VIRT_VIVO_ESCRITORIO)
+	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT_VIVO_ESCRITORIO)) cargo build --release
+	python3 -c 'import sys; sys.path.insert(0, "../tools"); import pendrive_x86 as p; open(sys.argv[2], "wb").write(p.dashfs_de(sys.argv[1]))' $(DISCO_NVME) $(VIVO_ARM)
+	python3 ../tools/arranque_pi.py target/ARRANQUE.PI $(VIRT_VIVO_ESCRITORIO) --falso
+	VIVO_IMG=$(abspath $(VIVO_ARM)) VIVO_EXTRA=$(abspath target/ARRANQUE.PI) GUARDAR=$(abspath target/salida_virt_vivo_escritorio.txt) CAPTURA=$(abspath target/pi5-vivo-virt.ppm) GUION=$(abspath ../tools/guion_instalar.py) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb $(USB_QEMU) -drive file=$(abspath $(DISCO_RPI)),if=none,id=nv,format=raw -device nvme,serial=rpi,drive=nv" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_vivo_escritorio.txt 300
+	mkdir -p ../capturas-agente && python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])' target/pi5-vivo-virt.ppm ../capturas-agente/pi5-vivo-virt.png 2>/dev/null || true
+	@if sha256sum < $(DISCO_RPI) | cmp -s - $(DISCO_RPI).huella; then echo "BIEN: el disco no cambió"; else echo "MAL: el disco cambió"; exit 1; fi
+
 VIRT_USB := target/kernel8-virt-usb.img
 arranque-virt-usb: usuario FORCE
 	cargo build $(CARGO_PERFIL) --features virt,usb
@@ -833,6 +929,37 @@ arranque-virt-usb: usuario FORCE
 	rm -f target/usb.ppm
 	GUARDAR=$(abspath target/salida_virt_usb.txt) CAPTURA=$(abspath target/usb.ppm) TECLAS=1 MAQUINA=highmem=off QEMU_EXTRA="-device ramfb $(USB_QEMU)" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_usb.txt 120
 	mkdir -p ../capturas-agente && python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])' target/usb.ppm ../capturas-agente/pi5-usb-virt.png 2>/dev/null || true
+
+# S32 en ARM (docs/bitacoras/pi5-instalador.md): el arranque en vivo en QEMU virt. El sistema es el DashFS del disco de
+# serie (`target/vivo-arm.img`, sacado de $(DISCO_NVME)), junto al cargador como EFI/DashOS/VIVO.IMG; el cargador lo
+# deja en memoria y el kernel lo sirve con `disco-vivo`. Al lado, en el NVMe, el disco de Raspberry Pi OS de mentira
+# ($(DISCO_RPI)), que no debe cambiar: la ventana "Instalar DashOS" lo enseña con sus particiones
+# (capturas-agente/virt-vivo-instalar.png).
+VIVO_ARM := target/vivo-arm.img
+arranque-virt-vivo: virt $(DISCO_NVME) disco-rpi
+	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT)) cargo build --release
+	python3 -c 'import sys; sys.path.insert(0, "../tools"); import pendrive_x86 as p; open(sys.argv[2], "wb").write(p.dashfs_de(sys.argv[1]))' $(DISCO_NVME) $(VIVO_ARM)
+	VIVO_IMG=$(abspath $(VIVO_ARM)) GUARDAR=$(abspath target/salida_virt_vivo.txt) CAPTURA=$(abspath target/virt-vivo-instalar.ppm) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb -device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0 -device usb-mouse,bus=xhci.0 -drive file=$(abspath $(DISCO_RPI)),if=none,id=nv,format=raw -device nvme,serial=rpi,drive=nv" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_vivo.txt $(or $(TIEMPO_VIRT),300)
+	mkdir -p ../capturas-agente && python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])' target/virt-vivo-instalar.ppm ../capturas-agente/virt-vivo-instalar.png 2>/dev/null || true
+	@if sha256sum < $(DISCO_RPI) | cmp -s - $(DISCO_RPI).huella; then echo "BIEN: el disco no cambió"; else echo "MAL: el disco cambió"; exit 1; fi
+
+# S32 en ARM: el instalador junto a Raspberry Pi OS, en QEMU virt con EL2 (`tools/prueba_instalador_arm.py`): un disco
+# de Raspberry Pi OS en el NVMe, el plan de la Pi 5 sin manos y la ext4 encogida en el dominio Linux de ARM
+# (`tools/dominio_ext4.py preparar`, fuera de git). Lo de dentro del disco se mira después desde el PC. El kernel de la
+# Pi que va en ARRANQUE.PI es aquí el de virt: el instalador solo lo copia.
+prueba-instalar-arm: virt $(DISCO_NVME)
+	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT)) cargo build --release
+	python3 -c 'import sys; sys.path.insert(0, "../tools"); import pendrive_x86 as p; open(sys.argv[2], "wb").write(p.dashfs_de(sys.argv[1]))' $(DISCO_NVME) $(VIVO_ARM)
+	python3 ../tools/prueba_instalador_arm.py ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi $(VIVO_ARM) $(VIRT) $(or $(TIEMPO_VIRT),1800) $(ESCENARIOS)
+
+# Lo mismo desde la ventana, como una persona (`tools/prueba_instalador_arm.py`, escenario ventana): la imagen de uso de
+# `virt` (la pantalla de entrada de verdad, sin los programas de prueba), sin plan sin manos; `tools/guion_instalar.py`
+# entra como Ana, recorre el asistente, marca la copia de seguridad, instala y confirma con la contraseña. Capturas de
+# cada página en target/instalar-arm/capturas-ventana/.
+prueba-instalar-arm-ventana: virt-uso $(DISCO_NVME)
+	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT_USO)) cargo build --release
+	python3 -c 'import sys; sys.path.insert(0, "../tools"); import pendrive_x86 as p; open(sys.argv[2], "wb").write(p.dashfs_de(sys.argv[1]))' $(DISCO_NVME) $(VIVO_ARM)
+	python3 ../tools/prueba_instalador_arm.py ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi $(VIVO_ARM) $(VIRT_USO) $(or $(TIEMPO_VIRT),1800) ventana
 
 # M5 (docs/CHIPS_LOOP.md): la ventana de la máquina entera, en una imagen aparte (`virt,ventana_amiga`): solo el
 # compositor y la caja de la máquina con el canal "ventanas" (en `arranque-virt` va sin él: sin ventana, sin tocar sus
@@ -1198,7 +1325,7 @@ vivo-x86: pendrive-x86
 # S32: la prueba del instalador en el banco de AmiCachy (`tools/banco_instalador.py`, los discos base no se tocan):
 # disco vacío, Windows con hueco, Debian con hueco, el pendrive como destino y la GPT rota, y un corte de luz.
 prueba-instalar-x86: pendrive-x86
-	python3 ../tools/prueba_instalador.py
+	python3 ../tools/prueba_instalador.py $(ESCENARIOS)
 
 clean:
 	cargo clean

@@ -1,21 +1,30 @@
 #!/usr/bin/env python3
-"""El dominio Linux mínimo de x86-64 (docs/bitacoras/x86-dominio.md), lado invitado: su kernel, ntfsresize estático,
-su /init y la prueba en QEMU. DashOS lo arrancará en su propio hipervisor para ejecutar ntfsresize sobre una partición
-NTFS prestada.
+"""El dominio Linux mínimo de x86-64 (docs/bitacoras/x86-dominio.md), lado invitado: su kernel, ntfsresize, e2fsck y
+resize2fs estáticos, su /init y la prueba en QEMU. DashOS lo arranca en su propio hipervisor para encoger una partición
+prestada: NTFS (dashos.ntfs=, con ntfsresize) o ext2/3/4 (dashos.ext4=, con e2fsck y resize2fs; el /init pasa el sitio
+a /bin/ext4_dominio, el mismo /init del dominio de ARM, tools/dominio_ext4.py). Un solo kernel y un solo initramfs para
+las dos: el pendrive de x86 lleva un solo dominio.
 
 Nada de lo que se baja o se compila va a git: se queda en $DASHOS_DOMINIO_X86 (por defecto
 ~/recuperar/geosian-7d/dominio-x86). El código de Linux es el de medir-linux ($DASHOS_MEDIR_LINUX/linux-<versión>, de
 kernel.org, comprobado allí). Lo de fuera se baja de su sitio oficial y se comprueba su suma antes de usarlo:
-ntfs-3g (Tuxera; la SHA-256 de su página de publicación) y musl (musl.libc.org; la de aquí, de la firma de su llave).
+ntfs-3g (Tuxera; la SHA-256 de su página de publicación), musl (musl.libc.org; la de aquí, de la firma de su llave) y
+e2fsprogs (kernel.org; la suma de tools/dominio_ext4.py).
 
     tools/dominio_x86.py preparar          el kernel (tinyconfig + caja-linux/dominios/x86_ntfs.config): bzImage;
-                                           musl y ntfsresize estático con ella; el /init
-                                           (caja-linux/dominios/ntfs_dominio.c) y el initramfs: initramfs.cpio
-    tools/dominio_x86.py qemu [kvm|tcg]    la prueba en qemu-system-x86_64 -M microvm (sin ACPI, PIC, PIT ni RTC) con
+                                           musl, y ntfsresize, e2fsck y resize2fs estáticos con ella; los /init
+                                           (caja-linux/dominios/ntfs_dominio.c, y ext4_dominio.c en /bin) y el
+                                           initramfs: initramfs.cpio
+    tools/dominio_x86.py qemu [kvm|tcg]    las dos pruebas de abajo, una detrás de otra
+    tools/dominio_x86.py ntfs [kvm|tcg]    la prueba en qemu-system-x86_64 -M microvm (sin ACPI, PIC, PIT ni RTC) con
                                            una imagen NTFS de 2 GB hecha aquí: info, encoger a 1 GB (y se comprueba
                                            desde el PC con ntfsresize --info y ntfsfix -n) y el volumen sucio
                                            (se niega); tiempos hasta "dominio: fin" y memoria (128, 96 y 64 MB)
-    tools/dominio_x86.py ver ORDEN [MB] [kvm|tcg]   un arranque con la salida entera (ORDEN: info o encoger:<bytes>)
+    tools/dominio_x86.py ext4 [kvm|tcg]    lo mismo con un ext4 de 2 GB (la plantilla de tools/dominio_ext4.py): info,
+                                           encoger a la mitad (y desde el PC e2fsck -f -n y dumpe2fs -h), por debajo
+                                           de lo usado (se niega), orden mala, sin dashos.hora; tiempos y memoria
+    tools/dominio_x86.py ver ORDEN [MB] [kvm|tcg]   un arranque con la salida entera (ORDEN: info o encoger:<bytes>,
+                                           de NTFS; ext4:info o ext4:encoger:<bytes>, de ext4)
     tools/dominio_x86.py minimo [kvm|tcg]  la menor memoria (MB) con la que "info" acaba bien
     tools/dominio_x86.py grande [kvm|tcg]  info y encoger en volúmenes de 256 GB y 1 TB (dispersos) con 128 MB
     ... [rtc]                              con un RTC en QEMU (rtc=on): sin él, el CMOS de microvm lee 0xff y el
@@ -25,6 +34,8 @@ ntfs-3g (Tuxera; la SHA-256 de su página de publicación) y musl (musl.libc.org
     tools/dominio_x86.py accesos [intel]   un arranque en TCG con las trazas de QEMU (puertos, MMIO, LAPIC, IOAPIC) y
                                            un complemento de TCG que apunta cada RDMSR/WRMSR: lo que el monitor de
                                            DashOS tendrá que atender, en accesos.txt
+
+Cada arranque de QEMU va con el cerrojo compartido del emulador (flock CERROJO): hay otras sesiones usándolo.
 
 La línea del kernel es LINEA (abajo, con el porqué de cada parte); en QEMU cambia solo el aparato virtio-mmio, que
 microvm pone en 0xfeb00e00 (512 bytes, IRQ 12) y no en 0xd0000000:5.
@@ -44,6 +55,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from medir_dominios import FUENTE, cpio_newc, leer_config, pedido, run  # noqa: E402
+import dominio_ext4  # noqa: E402  (e2fsprogs: su versión y su suma; la imagen ext4 de prueba)
 
 RAIZ = Path(__file__).resolve().parent.parent
 DOMINIOS = RAIZ / "caja-linux" / "dominios"
@@ -53,6 +65,7 @@ OBJ = TRABAJO / "obj"
 BZIMAGE = TRABAJO / "bzImage"
 INITRD = TRABAJO / "initramfs.cpio"
 NUCLEOS = min(os.cpu_count() or 8, 8)  # la máquina es compartida
+CERROJO = dominio_ext4.CERROJO
 
 NTFS3G = ("ntfs-3g_ntfsprogs-2026.9.28.tgz", "https://download.tuxera.com/opensource/ntfs-3g_ntfsprogs-2026.9.28.tgz",
           "350d9415c59f7c3fa74e23985ad2d56423c6a168337368f672e2e362d8f295c8")
@@ -72,13 +85,16 @@ MUSL = ("musl-1.2.6.tar.gz", "https://musl.libc.org/releases/musl-1.2.6.tar.gz",
 #    el MSR TSC_ADJUST (0x3B) por si alguien lo ha movido.
 #  - virtio_mmio.device=4K@0xd0000000:5: el disco (virtio-blk), su página de registros y su IRQ (pin 5 del IOAPIC).
 #  - printk.devkmsg=on: lo que escribe el /init en /dev/kmsg no se recorta (de serie, 10 líneas cada 5 s).
-#  - dashos.ntfs=...: la orden para el /init (info o encoger:<bytes>); el kernel no la entiende y la deja estar.
+#  - dashos.hora=<segundos desde 1970>: opcional, solo para ext4 (ver LINEA en tools/dominio_ext4.py); el /init de
+#    NTFS no la mira.
+#  - dashos.ntfs=... o dashos.ext4=...: la orden para el /init (info o encoger:<bytes>); el kernel no la entiende y la
+#    deja estar. Con dashos.ext4, el /init pasa el sitio a /bin/ext4_dominio.
 # No hace falta nolapic_timer (el temporizador del LAPIC en plazo del TSC existe) ni no_timer_check (sin PIC no se
 # comprueba el IRQ0 del PIT) ni lpj= (sale de tsc_early_khz). Sin "quiet": el registro entero sale por el 0x3F8 (unos
 # 8,5 KB, una escritura de puerto por byte y una lectura del LSR); con quiet saldrían solo los errores, y el /init
 # escribe con nivel 5 (notice), que quiet también calla.
 LINEA = ("earlyprintk=serial,0x3f8,115200,keep tsc_early_khz={khz} tsc=reliable printk.devkmsg=on "
-         "virtio_mmio.device=4K@0xd0000000:5 dashos.ntfs={orden}")
+         "virtio_mmio.device=4K@0xd0000000:5 {hora}dashos.{clave}={orden}")
 # En QEMU microvm el aparato virtio-mmio está en otro sitio (ver orden_qemu).
 MICROVM_VIRTIO = "virtio_mmio.device=512@0x{base:x}:{irq}"
 
@@ -163,10 +179,40 @@ def ntfsresize():
     return limpio
 
 
-def init():
-    binario = OBJ / "ntfs_dominio"
+def e2fsprogs():
+    """Solo e2fsck y resize2fs, de e2fsprogs, estáticos con la musl de aquí (x86-64 de base), con las mismas opciones
+    que en ARM (tools/dominio_ext4.py)."""
+    prefijo = musl()
+    nombre = dominio_ext4.E2FSPROGS[0].removesuffix(".tar.xz")
+    fuente = desempaquetar(bajar(*dominio_ext4.E2FSPROGS), nombre)
+    build = OBJ / "e2fsprogs"
+    e2fsck, resize2fs = build / "e2fsck" / "e2fsck", build / "resize" / "resize2fs"
+    if not (e2fsck.exists() and resize2fs.exists()):
+        build.mkdir(parents=True, exist_ok=True)
+        # CC con -static: las pruebas que compila configure tienen que poder ejecutarse aquí (no hay cargador de musl).
+        run(fuente / "configure", f"CC={prefijo / 'bin' / 'musl-gcc'} -static", "CFLAGS=-Os -march=x86-64 -mtune=generic",
+            "LDFLAGS=-static", "--disable-nls", "--disable-rpath", "--disable-fuse2fs", "--disable-debugfs",
+            "--disable-imager", "--disable-defrag", "--disable-uuidd", "--disable-backtrace", "--disable-tdb",
+            "--without-libarchive", "--enable-libuuid", "--enable-libblkid", "--enable-year2038",
+            "--disable-elf-shlibs", cwd=build, stdout=subprocess.DEVNULL)
+        run("make", f"-j{NUCLEOS}", "libs", cwd=build, stdout=subprocess.DEVNULL)
+        run("make", f"-j{NUCLEOS}", "-C", "e2fsck", "e2fsck", cwd=build, stdout=subprocess.DEVNULL)
+        run("make", f"-j{NUCLEOS}", "-C", "resize", "resize2fs", cwd=build, stdout=subprocess.DEVNULL)
+    limpios = []
+    for b in (e2fsck, resize2fs):
+        limpio = OBJ / b.name
+        run("strip", "-o", limpio, b)
+        tipo = subprocess.run(["file", "-b", str(limpio)], capture_output=True, text=True).stdout
+        if "statically linked" not in tipo or "x86-64" not in tipo:
+            raise SystemExit(f"{limpio}: no es un x86-64 estático: {tipo}")
+        limpios.append(limpio)
+    return limpios
+
+
+def init(nombre="ntfs_dominio"):
+    binario = OBJ / nombre
     run("gcc", "-Os", "-static", "-nostdlib", "-ffreestanding", "-fno-stack-protector", "-fno-builtin", "-Wall",
-        "-fno-pie", "-no-pie", "-Wl,--gc-sections", "-s", "-o", binario, DOMINIOS / "ntfs_dominio.c")
+        "-fno-pie", "-no-pie", "-Wl,--gc-sections", "-s", "-o", binario, DOMINIOS / f"{nombre}.c")
     return binario
 
 
@@ -183,13 +229,16 @@ def preparar():
     OBJ.mkdir(parents=True, exist_ok=True)
     fuente_linux()
     kernel()
-    nr, ini = ntfsresize(), init()
+    nr, ini, ini4 = ntfsresize(), init(), init("ext4_dominio")
+    e2fsck, resize2fs = e2fsprogs()
     entradas = [(d, 0o040755, b"", (0, 0)) for d in ("bin", "dev", "proc")]
     entradas.append(("init", 0o100755, ini.read_bytes(), (0, 0)))
-    entradas.append(("bin/ntfsresize", 0o100755, nr.read_bytes(), (0, 0)))
+    for f in (nr, ini4, e2fsck, resize2fs):
+        entradas.append((f"bin/{f.name}", 0o100755, f.read_bytes(), (0, 0)))
     INITRD.write_bytes(cpio_newc(entradas))
     print(f"kernel: {BZIMAGE} ({BZIMAGE.stat().st_size} bytes); initramfs: {INITRD} ({INITRD.stat().st_size} bytes; "
-          f"/init {ini.stat().st_size}, ntfsresize {nr.stat().st_size})", flush=True)
+          f"/init {ini.stat().st_size}, ntfsresize {nr.stat().st_size}, /bin/ext4_dominio {ini4.stat().st_size}, "
+          f"e2fsck {e2fsck.stat().st_size}, resize2fs {resize2fs.stat().st_size})", flush=True)
 
 
 # ---- la prueba en QEMU ----
@@ -281,8 +330,17 @@ def khz_del_pc():
         return 2_000_000
 
 
-def orden_qemu(orden, mb=128, acel="kvm", disco=IMAGEN, extra=()):
-    linea = LINEA.format(khz=khz_del_pc(), orden=orden)
+def partir_orden(orden):
+    """"info" o "encoger:<b>" son de NTFS; "ext4:info" o "ext4:encoger:<b>", de ext4. Devuelve (clave, orden)."""
+    return ("ext4", orden[5:]) if orden.startswith("ext4:") else ("ntfs", orden)
+
+
+def orden_qemu(orden, mb=128, acel="kvm", disco=IMAGEN, extra=(), hora=None):
+    """`hora`: None, la del PC (solo con ext4); "" sin dashos.hora; o un número."""
+    clave, orden = partir_orden(orden)
+    if hora is None:
+        hora = int(time.time()) if clave == "ext4" else ""
+    linea = LINEA.format(khz=khz_del_pc(), clave=clave, orden=orden, hora=f"dashos.hora={hora} " if hora != "" else "")
     # El aparato virtio-mmio de microvm (lo que hay en DashOS en 0xd0000000:5): sin ioapic2, microvm pone 8 huecos
     # (0xfeb00000 + 512 * i, IRQ 5 + i) y el primer aparato va al último (lo que pone microvm con
     # auto-kernel-cmdline=on: 512@0xfeb00e00:12).
@@ -292,7 +350,7 @@ def orden_qemu(orden, mb=128, acel="kvm", disco=IMAGEN, extra=()):
         arranque = firmware_contrato(linea, mb)
     else:
         arranque = ["-kernel", str(BZIMAGE), "-initrd", str(INITRD), "-append", linea]
-    return ["qemu-system-x86_64",
+    return ["flock", CERROJO, "qemu-system-x86_64",
             "-M", f"microvm,acpi=off,pic=off,pit=off,rtc={RTC},isa-serial=on,ioapic2=off,auto-kernel-cmdline=off",
             *cpu, "-smp", "1", "-m", f"{mb}M", "-nodefaults", "-no-user-config", "-nographic", "-serial", "stdio",
             "-monitor", "none", "-no-reboot",
@@ -423,18 +481,24 @@ FIRMWARE = "qboot"
 CPU_TCG = "max,-x2apic"
 
 
-def arrancar(orden, mb=128, acel="kvm", espera=120, ver=False, disco=IMAGEN, extra=()):
-    o = [str(x) for x in orden_qemu(orden, mb, acel, disco, extra)]
-    t0 = time.monotonic()
-    p = subprocess.Popen(o, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    texto, t_fin = b"", None
+def arrancar(orden, mb=128, acel="kvm", espera=120, ver=False, disco=IMAGEN, extra=(), hora=None):
+    """Un arranque. El tiempo "fuera" empieza cuando QEMU saca su primer byte (no al pedir el cerrojo, que puede
+    tardar si otra sesión usa el emulador)."""
+    o = [str(x) for x in orden_qemu(orden, mb, acel, disco, extra, hora)]
+    # En su propio grupo de procesos (flock y su QEMU): al acabar se mata el grupo entero, que es solo nuestro.
+    p = subprocess.Popen(o, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         start_new_session=True)
+    texto, t0, t_fin = b"", None, None
+    limite = time.monotonic() + espera + 1800  # hasta media hora esperando el cerrojo
     try:
-        while time.monotonic() - t0 < espera:
+        while time.monotonic() < limite and (t0 is None or time.monotonic() - t0 < espera):
             r, _, _ = select.select([p.stdout], [], [], 0.05)
             if r:
                 trozo = os.read(p.stdout.fileno(), 65536)
                 if not trozo:
                     break
+                if t0 is None:
+                    t0 = time.monotonic()
                 texto += trozo
                 s = texto.decode(errors="replace")
                 if t_fin is None and re.search(r"dominio: fin \w+ \d+", s):
@@ -445,9 +509,14 @@ def arrancar(orden, mb=128, acel="kvm", espera=120, ver=False, disco=IMAGEN, ext
                     if select.select([p.stdout], [], [], 0)[0]:
                         texto += os.read(p.stdout.fileno(), 65536)
                     break
+            elif p.poll() is not None:
+                break
     finally:
         if p.poll() is None:
-            p.kill()  # nuestro propio hijo, por su PID
+            try:
+                os.killpg(p.pid, 9)  # el grupo que se creó arriba: flock y su QEMU
+            except ProcessLookupError:
+                pass
         p.wait()
     s = texto.decode(errors="replace")
     if ver:
@@ -456,7 +525,7 @@ def arrancar(orden, mb=128, acel="kvm", espera=120, ver=False, disco=IMAGEN, ext
     r = dict(orden=orden, mb=mb, acel=acel, ok=bool(m) and not MALO.search(s), fuera_s=t_fin,
              paso=m and m.group(2), codigo=m and int(m.group(3)), reloj_s=m and float(m.group(1)),
              apagado="System halted" in s or "Power down" in s)
-    mm = re.search(r"dominio: memoria ntfsresize_max_kb=(\d+) total_kb=(\d+) libre_kb=(\d+)", s)
+    mm = re.search(r"dominio: memoria (?:ntfsresize|hijo)_max_kb=(\d+) total_kb=(\d+) libre_kb=(\d+)", s)
     if mm:
         r.update(max_kb=int(mm.group(1)), total_kb=int(mm.group(2)), libre_kb=int(mm.group(3)))
     r["lineas"] = [x.split("dominio: ", 1)[1].rstrip("\r") for x in s.splitlines() if "dominio: " in x]
@@ -479,7 +548,7 @@ def tam_volumen(salida):
 def imprimir(r, todo=False):
     print(f"  {r['orden']} {r['mb']} MB {r['acel']}: {'bien' if r['ok'] else 'MAL'} paso={r['paso']} "
           f"código={r['codigo']} fin a {r['fuera_s'] and round(r['fuera_s'], 2)} s desde fuera, "
-          f"{r['reloj_s']} s de reloj del dominio, ntfsresize_max={r.get('max_kb')} KB, total={r.get('total_kb')} KB, "
+          f"{r['reloj_s']} s de reloj del dominio, hijo_max={r.get('max_kb')} KB, total={r.get('total_kb')} KB, "
           f"apagado={'sí' if r['apagado'] else 'no'}", flush=True)
     if todo:
         for x in r["lineas"]:
@@ -489,6 +558,11 @@ def imprimir(r, todo=False):
 
 
 def qemu(acel="kvm"):
+    ntfs(acel)
+    ext4(acel)
+
+
+def ntfs(acel="kvm"):
     print("== info", flush=True)
     imagen_nueva()
     r = arrancar("info", acel=acel)
@@ -546,6 +620,97 @@ def qemu(acel="kvm"):
                       f"ntfsresize hasta {max(x['max_kb'] for x in buenos)} KB, "
                       f"el dominio ve {buenos[0]['total_kb']} KB y le quedan {min(x['libre_kb'] for x in buenos)} "
                       f"KB libres", flush=True)
+
+
+IMAGEN_EXT4 = OBJ / "prueba.ext4"
+MB = 1 << 20
+
+
+def comprobar_ext4(titulo):
+    c, s = dominio_ext4.del_pc("e2fsck", "-f", "-n", IMAGEN_EXT4)
+    sb = dominio_ext4.superbloque(IMAGEN_EXT4)
+    print(f"  en el PC ({titulo}): e2fsck -f -n código {c}; dumpe2fs -h: {sb.get('Block count')} bloques de "
+          f"{sb.get('Block size')} bytes, estado \"{sb.get('Filesystem state')}\"", flush=True)
+    if c != 0:
+        print("".join(f"     | {x}\n" for x in s.splitlines()), end="")
+    return c, sb
+
+
+def ext4(acel="kvm"):
+    """Lo de tools/dominio_ext4.py qemu, en x86 (microvm): el /init de NTFS pasa el sitio a /bin/ext4_dominio. Las
+    imágenes salen de la plantilla de dominio_ext4.py (en su carpeta de trabajo); la copia de cada prueba, aquí."""
+    ok = []
+    nueva = lambda: dominio_ext4.imagen_nueva(IMAGEN_EXT4)  # noqa: E731
+
+    print("== ext4: info", flush=True)
+    nueva()
+    r = arrancar("ext4:info", acel=acel, disco=IMAGEN_EXT4)
+    imprimir(r, todo=True)
+    ok.append(("info", r["ok"] and (r["paso"], r["codigo"]) == ("info", 0)))
+
+    print("== ext4: encoger a la mitad (1 GB)", flush=True)
+    r = arrancar(f"ext4:encoger:{GB}", acel=acel, disco=IMAGEN_EXT4)
+    imprimir(r, todo=True)
+    c, sb = comprobar_ext4("tras encoger")
+    esperado = GB // int(sb["Block size"])
+    bien = r["ok"] and (r["paso"], r["codigo"]) == ("encoger", 0) and c == 0 and int(sb["Block count"]) == esperado
+    print(f"  bloques: {sb['Block count']}, se esperaban {esperado}")
+    ok.append(("encoger a la mitad", bien))
+    print("== ext4: otra vez info tras encoger", flush=True)
+    r = arrancar("ext4:info", acel=acel, disco=IMAGEN_EXT4)
+    imprimir(r, todo=True)
+    ok.append(("info tras encoger", r["ok"] and (r["paso"], r["codigo"]) == ("info", 0)))
+
+    print("== ext4: encoger por debajo de lo usado", flush=True)
+    nueva()
+    antes = dominio_ext4.superbloque(IMAGEN_EXT4)["Block count"]
+    usado = dominio_ext4.usado_bytes(IMAGEN_EXT4)
+    poco = (usado // 2) // MB * MB
+    print(f"  usado: {usado} bytes; se pide {poco}")
+    r = arrancar(f"ext4:encoger:{poco}", acel=acel, disco=IMAGEN_EXT4)
+    imprimir(r, todo=True)
+    c, sb = comprobar_ext4("tras negarse")
+    ok.append(("por debajo de lo usado (se niega)", r["ok"] and r["paso"] == "encoger" and r["codigo"] != 0
+               and c == 0 and sb["Block count"] == antes))
+
+    print("== ext4: orden mala (bytes no múltiplo de 1024)", flush=True)
+    r = arrancar(f"ext4:encoger:{GB + 512}", acel=acel, disco=IMAGEN_EXT4)
+    imprimir(r, todo=True)
+    ok.append(("orden mala", r["ok"] and (r["paso"], r["codigo"]) == ("orden", 2)))
+
+    print("== ext4: sin dashos.hora (el reloj del dominio en 1970: el /init lo adelanta a la del superbloque)",
+          flush=True)
+    nueva()
+    r = arrancar(f"ext4:encoger:{GB}", acel=acel, disco=IMAGEN_EXT4, hora="")
+    imprimir(r, todo=True)
+    c, sb = comprobar_ext4("tras encoger sin hora")
+    ok.append(("encoger sin hora", r["ok"] and (r["paso"], r["codigo"]) == ("encoger", 0) and c == 0
+               and int(sb["Block count"]) == GB // int(sb["Block size"])))
+
+    print("== ext4: tiempos y memoria (info y encoger, 3 veces cada uno)", flush=True)
+    for mb in (128, 96, 64):
+        for orden in ("ext4:info", f"ext4:encoger:{GB}"):
+            rs = []
+            for _ in range(3):
+                nueva()
+                rs.append(arrancar(orden, mb=mb, acel=acel, disco=IMAGEN_EXT4))
+            buenos = [x for x in rs if x["ok"] and x["codigo"] == 0]
+            for x in rs:
+                if not (x["ok"] and x["codigo"] == 0):
+                    imprimir(x)
+            ok.append((f"{orden} {mb} MB 3 veces", len(buenos) == 3))
+            if buenos:
+                print(f"  {orden} {mb} MB {acel}: {len(buenos)}/3 bien, fin a "
+                      f"{statistics.median(x['fuera_s'] for x in buenos):.2f} s desde fuera (mediana), "
+                      f"{statistics.median(x['reloj_s'] for x in buenos):.2f} s de reloj del dominio, "
+                      f"hijo hasta {max(x['max_kb'] for x in buenos)} KB, "
+                      f"el dominio ve {buenos[0]['total_kb']} KB y le quedan {min(x['libre_kb'] for x in buenos)} "
+                      f"KB libres", flush=True)
+    print("== ext4: resumen", flush=True)
+    for nombre, b in ok:
+        print(f"  {'BIEN' if b else 'MAL '} {nombre}")
+    IMAGEN_EXT4.unlink(missing_ok=True)
+    return all(b for _, b in ok)
 
 
 def grande(acel="kvm"):
@@ -725,10 +890,16 @@ def main():
         preparar()
     elif a[0] == "qemu":
         qemu(acel)
+    elif a[0] == "ntfs":
+        ntfs(acel)
+    elif a[0] == "ext4":
+        sys.exit(0 if ext4(acel) else 1)
     elif a[0] == "ver":
-        if not IMAGEN.exists():
-            imagen_nueva()
-        imprimir(arrancar(a[1] if len(a) > 1 else "info", int(a[2]) if len(a) > 2 else 128, acel, ver=True))
+        orden = a[1] if len(a) > 1 else "info"
+        disco = IMAGEN_EXT4 if orden.startswith("ext4:") else IMAGEN
+        if not disco.exists():
+            dominio_ext4.imagen_nueva(disco) if disco == IMAGEN_EXT4 else imagen_nueva()
+        imprimir(arrancar(orden, int(a[2]) if len(a) > 2 else 128, acel, ver=True, disco=disco))
     elif a[0] == "minimo":
         minimo(acel)
     elif a[0] == "grande":

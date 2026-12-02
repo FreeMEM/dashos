@@ -1,0 +1,100 @@
+# Los iconos de aplicación de DashOS, por categorías, en tres estilos (Ajustes > Apariencia > Estilo de iconos):
+# A tonal plano (la baldosa de `dashos.iconos`), B con volumen (`baldosa@b`) y C biselado, con guiño al Workbench
+# (`baldosa@c`). Dibujados aquí, MPL-2.0; los emblemas son Material Symbols llenos (Apache 2.0, `NOTICE`).
+#
+#   app NOMBRE categoria=C familia=F a=EMBLEMA b=EMBLEMA c=EMBLEMA linux=NOMBRES
+#
+# da tres iconos: NOMBRE (estilo A), NOMBRE@b y NOMBRE@c. Cada estilo lleva su emblema: el mismo tipo de programa
+# dicho con otro dibujo, para que los tres diseños no sean el mismo con otro marco. `linux=` son los nombres de la norma
+# de freedesktop (categorías de los .desktop y nombres de iconos de aplicación) para que un tema de Linux los sustituya.
+
+# --- Oficina ---------------------------------------------------------------------------------------------------
+app procesador-textos categoria=oficina familia=primario a=description b=edit_document c=article linux=x-office-document,accessories-text-editor-wp
+app hoja-calculo-app categoria=oficina familia=terciario a=table_chart b=grid_on c=table_view linux=x-office-spreadsheet-app
+app presentaciones categoria=oficina familia=error a=slideshow b=co_present c=present_to_all linux=x-office-presentation-app
+app base-datos categoria=oficina familia=secundario a=database b=storage c=dataset linux=x-office-database-app
+app autoedicion categoria=oficina familia=primario a=newspaper b=auto_stories c=view_quilt linux=x-office-publisher
+app notas categoria=oficina familia=terciario a=sticky_note_2 b=note_alt c=edit_note linux=accessories-notes,notes
+app lector-pdf categoria=oficina familia=error a=picture_as_pdf b=menu_book c=chrome_reader_mode linux=document-viewer,application-pdf-viewer
+app calendario-app categoria=oficina familia=primario a=calendar_month b=event c=today linux=office-calendar
+app contactos categoria=oficina familia=secundario a=contacts b=person_book c=contact_page linux=x-office-address-book
+app calculadora categoria=oficina familia=neutro a=calculate b=functions c=percent linux=accessories-calculator
+app traductor categoria=oficina familia=secundario a=translate b=g_translate c=language linux=accessories-dictionary
+
+# --- Diseño y gráficos -------------------------------------------------------------------------------------------
+app dibujo-vectorial categoria=diseno familia=terciario a=draw b=polyline c=shape_line linux=graphics-vector-editor,inkscape
+app pintura categoria=diseno familia=error a=brush b=palette c=format_paint linux=graphics-paint,applications-graphics
+app retoque-fotos categoria=diseno familia=terciario a=filter_vintage b=wand_stars c=healing linux=graphics-photo-editor
+app modelado-3d categoria=diseno familia=primario a=view_in_ar b=deployed_code c=3d_rotation linux=graphics-3d-modeler
+app cad categoria=diseno familia=secundario a=architecture b=square_foot c=design_services linux=graphics-cad
+app diseno-interfaces categoria=diseno familia=primario a=web b=dashboard_customize c=space_dashboard linux=graphics-ui-designer
+app tipografias categoria=diseno familia=neutro a=font_download b=text_fields c=format_size linux=preferences-desktop-font,font-manager
+app visor-imagenes categoria=diseno familia=terciario a=image b=photo_library c=burst_mode linux=image-viewer
+app escaner-app categoria=diseno familia=secundario a=scanner b=document_scanner c=adf_scanner linux=scanner,xsane
+
+# --- Programación ------------------------------------------------------------------------------------------------
+app ide categoria=programacion familia=primario a=code b=integration_instructions c=code_blocks linux=development-ide,applications-development
+app editor-texto categoria=programacion familia=secundario a=text_snippet b=edit c=notes linux=accessories-text-editor,text-editor
+app terminal-app categoria=programacion familia=neutro a=terminal b=keyboard_command_key c=segment linux=utilities-terminal-app,terminal
+app control-versiones categoria=programacion familia=secundario a=commit b=merge c=call_split linux=git,vcs
+app compilador categoria=programacion familia=terciario a=build b=construction c=precision_manufacturing linux=development-build
+app depurador categoria=programacion familia=error a=bug_report b=pest_control c=troubleshoot linux=development-debugger
+app editor-hexadecimal categoria=programacion familia=neutro a=data_array b=pin c=memory linux=development-hex-editor,okteta
+
+# --- Internet y comunicación -------------------------------------------------------------------------------------
+app navegador categoria=internet familia=primario a=public b=language c=travel_explore linux=web-browser,internet-web-browser
+app correo-app categoria=internet familia=primario a=mail b=alternate_email c=drafts linux=internet-mail,mail-client
+app mensajeria categoria=internet familia=terciario a=chat b=forum c=sms linux=internet-chat,im-client
+app videollamada categoria=internet familia=secundario a=videocam b=video_call c=voice_chat linux=camera-web,video-call
+app descargas categoria=internet familia=secundario a=download b=download_for_offline c=cloud_download linux=download-manager,internet-download
+app torrents categoria=internet familia=terciario a=swap_vert b=hub c=share linux=torrent,transmission
+app mapas categoria=internet familia=terciario a=map b=explore c=location_on linux=maps,gnome-maps
+app tiempo categoria=internet familia=secundario a=partly_cloudy_day b=sunny c=thunderstorm linux=weather,weather-few-clouds
+app noticias categoria=internet familia=error a=rss_feed b=feed c=podcasts linux=news-reader,rss
+app red-app categoria=internet familia=secundario a=lan b=wifi c=router linux=preferences-system-network,network-workgroup
+app cortafuegos categoria=internet familia=error a=local_fire_department b=shield c=gpp_maybe linux=firewall,gufw
+app vpn categoria=internet familia=primario a=vpn_lock b=vpn_key c=lock_person linux=network-vpn
+
+# --- Multimedia --------------------------------------------------------------------------------------------------
+app musica categoria=multimedia familia=terciario a=music_note b=library_music c=album linux=multimedia-audio-player,music
+app video-app categoria=multimedia familia=error a=movie b=smart_display c=theaters linux=multimedia-video-player,video-player
+app edicion-audio categoria=multimedia familia=terciario a=graphic_eq b=equalizer c=waves linux=audio-editor,audacity
+app edicion-video categoria=multimedia familia=error a=movie_edit b=content_cut c=animation linux=video-editor,kdenlive
+app grabacion categoria=multimedia familia=error a=mic b=radio_button_checked c=fiber_manual_record linux=audio-recorder,media-record
+app camara-app categoria=multimedia familia=secundario a=photo_camera b=camera c=linked_camera linux=camera-photo-app,cheese
+app radio categoria=multimedia familia=secundario a=radio b=podcasts c=settings_input_antenna linux=radio,podcast
+app juegos categoria=multimedia familia=terciario a=sports_esports b=stadia_controller c=joystick linux=applications-games,games
+app emulador categoria=multimedia familia=amiga a=videogame_asset b=gamepad c=developer_board linux=emulator,applications-emulators
+
+# --- Discos y sistema --------------------------------------------------------------------------------------------
+app discos-particiones categoria=discos familia=secundario a=hard_drive b=storage c=pie_chart linux=gnome-disks,partitionmanager
+app comprobar-disco categoria=discos familia=secundario a=fact_check b=rule c=find_in_page linux=disk-check
+app reparar-disco categoria=discos familia=error a=build_circle b=healing c=handyman linux=disk-repair
+app copiar-disco categoria=discos familia=primario a=file_copy b=content_copy c=copy_all linux=disk-copy
+app imagen-disco-app categoria=discos familia=primario a=album b=save_as c=disc_full linux=disk-image-writer,media-optical-burn
+app borrar-seguro categoria=discos familia=error a=delete_forever b=auto_delete c=cleaning_services linux=shredder,disk-wipe
+app copias-seguridad categoria=discos familia=primario a=backup b=settings_backup_restore c=history linux=backup,deja-dup
+app compresor categoria=discos familia=neutro a=folder_zip b=compress c=inventory_2 linux=file-roller,archive-manager
+app gestor-ficheros categoria=discos familia=primario a=folder_open b=folder_copy c=snippet_folder linux=system-file-manager,file-manager
+
+# --- Sistema y utilidades ----------------------------------------------------------------------------------------
+app monitor-sistema categoria=sistema familia=terciario a=monitor_heart b=speed c=browse_activity linux=utilities-system-monitor
+app ajustes-app categoria=sistema familia=neutro a=settings b=tune c=settings_applications linux=preferences-system,preferences-desktop
+app paquetes-app categoria=sistema familia=secundario a=package_2 b=deployed_code_update c=unarchive linux=system-software-install,package-manager
+app tienda categoria=sistema familia=primario a=storefront b=shopping_bag c=local_mall linux=software-store,system-software-update
+app impresoras categoria=sistema familia=secundario a=print b=print_add c=receipt linux=printer-app,system-config-printer
+app reloj categoria=sistema familia=terciario a=schedule b=alarm c=timer linux=clock,alarm-clock
+app usuarios categoria=sistema familia=secundario a=group b=manage_accounts c=person linux=system-users,preferences-desktop-user
+app registros categoria=sistema familia=neutro a=receipt_long b=list_alt c=history_edu linux=logviewer,system-log-out
+app ayuda categoria=sistema familia=primario a=help b=live_help c=contact_support linux=help-browser,system-help
+app accesibilidad categoria=sistema familia=primario a=accessibility_new b=accessible c=visibility linux=preferences-desktop-accessibility
+
+# --- Seguridad ---------------------------------------------------------------------------------------------------
+app contrasenas categoria=seguridad familia=error a=key b=password c=passkey linux=dialog-password,password-manager
+app cifrado categoria=seguridad familia=neutro a=lock b=enhanced_encryption c=encrypted linux=encryption,kleopatra
+app seguridad-app categoria=seguridad familia=error a=security b=verified_user c=admin_panel_settings linux=security-high,preferences-system-privacy
+
+# --- Cajas -------------------------------------------------------------------------------------------------------
+app caja-amiga categoria=cajas familia=amiga a=joystick b=save c=keyboard_alt linux=amiga,fs-uae
+app caja-linux categoria=cajas familia=neutro a=dns b=terminal c=keyboard_command_key linux=linux,penguin
+app maquina-virtual categoria=cajas familia=secundario a=computer b=screen_share c=devices linux=virtualbox,virt-manager

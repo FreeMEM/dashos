@@ -74,16 +74,25 @@
 //! líneas del CIA-B y responde en el CIA-A; `POTGO`/`POTGOR` y `JOY0DAT`/`JOY1DAT` sin nada conectado (ningún botón
 //! pulsado, los contadores a 0); y [`Chips::plazo_con`], el plazo de K8 con la chip RAM. Para M3, la salida del
 //! puerto serie ([`uart`], [`Chips::serie`]): la ROM de AROS escribe ahí su registro.
+//!
+//! N1 (fase 3): el disco. DF0 con un disco de un ADF ([`disquetera::Disco`], [`Chips::meter_disco`]), pasado a MFM
+//! pista a pista ([`mfm`]), y el controlador de disco de Paula con el DMA de Agnus ([`disco`]): `DSKPT`, `DSKLEN`,
+//! `DSKSYNC`, `DSKBYTR`, `WORDSYNC` de `ADKCON` y las interrupciones `DSKBLK` y `DSKSYN`; el índice, al `FLAG` del
+//! CIA-B. Solo lectura. El crate usa `alloc` (el ADF y la pista en MFM): quien lo enlaza da el asignador.
 
 #![no_std]
 #![forbid(unsafe_code)]
+
+extern crate alloc;
 
 pub mod blitter;
 pub mod cia;
 pub mod copper;
 pub mod denise;
+pub mod disco;
 pub mod disquetera;
 pub mod memoria;
+pub mod mfm;
 pub mod paula;
 pub mod sprites;
 pub mod teclado;
@@ -93,7 +102,8 @@ use blitter::Blitter;
 use cia::Cia;
 use copper::Copper;
 use denise::Planos;
-use disquetera::Disquetera;
+use disco::Controlador;
+use disquetera::{Disco, Disquetera};
 pub use memoria::{MemoriaChip, SinMemoria};
 use paula::Paula;
 use sprites::Sprites;
@@ -184,6 +194,8 @@ pub mod dma {
     pub const COPEN: u16 = 0x0080;
     pub const BLTEN: u16 = 0x0040;
     pub const SPREN: u16 = 0x0020;
+    /// N1: el DMA del disco.
+    pub const DSKEN: u16 = 0x0010;
     pub const AUD3EN: u16 = 0x0008;
     pub const AUD2EN: u16 = 0x0004;
     pub const AUD1EN: u16 = 0x0002;
@@ -266,6 +278,8 @@ pub struct Chips {
     sprites: Sprites,
     /// M1: la unidad DF0, si está conectada (la máquina entera; la caja nativa no la tiene).
     df0: Option<Disquetera>,
+    /// N1: el controlador de disco y su DMA.
+    disco: Controlador,
     /// `POTGO`: qué pines de los potenciómetros son salidas y qué ponen.
     potgo: u16,
     /// M6c: los pines de `POTGOR` que baja un botón pulsado (el derecho y el central del ratón del puerto 0).
@@ -306,6 +320,7 @@ impl Chips {
             planos: Planos::default(),
             sprites: Sprites::default(),
             df0: None,
+            disco: Controlador::default(),
             potgo: 0,
             pot_abajo: 0,
             accesos_a_nadie: 0,
@@ -414,6 +429,39 @@ impl Chips {
         let d = self.df0.take();
         self.reflejar_df0();
         d
+    }
+
+    /// N1: mete un disco en DF0 (si está conectada; si no, lo devuelve). `/CHNG` sigue abajo hasta el primer paso.
+    pub fn meter_disco(&mut self, disco: Disco) -> Result<(), Disco> {
+        let Some(d) = self.df0.as_mut() else { return Err(disco) };
+        d.meter(disco);
+        self.reflejar_df0();
+        self.preparar_disco();
+        Ok(())
+    }
+
+    /// N1: saca el disco de DF0, si hay. `/CHNG` baja.
+    pub fn sacar_disco(&mut self) -> Option<Disco> {
+        let d = self.df0.as_mut()?.sacar();
+        self.reflejar_df0();
+        d
+    }
+
+    /// N1: el controlador de disco (para la traza y las pruebas).
+    pub fn disco(&self) -> &Controlador {
+        &self.disco
+    }
+
+    /// N1: la pista de debajo del cabezal de DF0, lista en MFM con sus sincronías (tras cambiar de pista o `DSKSYNC`).
+    fn preparar_disco(&mut self) {
+        if let Some(d) = self.df0.as_mut() {
+            d.preparar(self.disco.dsksync());
+        }
+    }
+
+    /// N1: el DMA del disco: `DMAEN` y `DSKEN`.
+    fn dma_disco(&self) -> bool {
+        self.dmacon & (dma::DMAEN | dma::DSKEN) == dma::DMAEN | dma::DSKEN
     }
 
     /// Las señales de DF0 en PA2-PA5 del CIA-A (sin ella, no se tocan).
@@ -613,6 +661,8 @@ impl Chips {
         }
         self.paula.avanzar(hora, self.cuadro_inicio, &mut self.intreq, mem);
         self.uart.avanzar(hora, &mut self.intreq);
+        let dma_disco = self.dma_disco();
+        self.disco.avanzar(self.hora, hora, self.df0.as_mut(), mem, dma_disco, &mut self.intreq, &mut self.cia_b);
         self.hora = hora;
         self.reflejar_cias();
         cuadros
@@ -657,6 +707,12 @@ impl Chips {
         if let Some(u) = self.uart.siguiente_suceso() {
             t = t.min(u.max(self.hora + 1));
         }
+        // N1: el fin del DMA del disco, la próxima sincronía y el próximo índice.
+        let sincronia = self.intena & (int::INTEN | int::DSKSYN) == int::INTEN | int::DSKSYN;
+        let indice = self.cia_b.mascara() & cia::icr::FLG != 0;
+        if let Some(d) = self.disco.siguiente_suceso(self.hora, self.df0.as_ref(), self.dma_disco(), sincronia, indice) {
+            t = t.min(d.max(self.hora + 1));
+        }
         // El audio mira adelante solo hasta lo que ya se sabe (como mucho, un cuadro).
         if let Some(a) = self.paula.siguiente_suceso(t, self.cuadro_inicio, self.intreq) {
             t = t.min(a);
@@ -671,6 +727,7 @@ impl Chips {
     pub fn poner_mascara_chip(&mut self, m: u32) {
         self.paula.poner_mascara_chip(m);
         self.blitter.poner_mascara_chip(m);
+        self.disco.poner_mascara_chip(m);
     }
 
     /// Enciende la salida de Paula a `frecuencia` Hz desde ahora (0 la apaga), con el filtro de paso bajo o sin él.
@@ -797,6 +854,7 @@ impl Chips {
             }
             _ => self.nadie(dir),
         }
+        self.preparar_disco();
         self.reflejar_cias();
         self.avanzar_con(self.hora, mem);
     }
@@ -935,6 +993,10 @@ impl Chips {
             custom::INTENAR => self.intena,
             custom::INTREQR => self.intreq,
             paula::reg::ADKCONR => self.paula.adkcon(),
+            disco::reg::DSKBYTR => {
+                let dma = self.dma_disco();
+                self.disco.dskbytr(self.hora, dma)
+            }
             uart::reg::SERDATR => self.uart.serdatr(self.intreq),
             sprites::reg::CLXDAT => self.leer_clxdat(),
             _ => {
@@ -979,6 +1041,9 @@ impl Chips {
             return;
         }
         if self.uart.escribir_registro(off, v, self.hora) {
+            return;
+        }
+        if self.disco.escribir_registro(off, v, self.paula.adkcon(), &mut self.intreq) {
             return;
         }
         match off {

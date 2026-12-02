@@ -92,6 +92,15 @@ static void motor_ovl(int ovl)
     if (!en_gancho) dashos_plazo = 0;
 }
 
+/* N1: lo que escribe el DMA del disco en la chip RAM. Nada que hacer: con las cachés apagadas Emu68 comprueba cada
+   bloque antes de ejecutarlo (0020), y con ellas encendidas es el programa el que las vacía tras el DMA, como en un
+   68040 de verdad (CachePostDMA, CacheClearU). */
+static void motor_dma(uint32_t desde, uint32_t largo)
+{
+    (void)desde;
+    (void)largo;
+}
+
 /* --- El nivel y el plazo (también desde un trampolín) --- */
 
 static void motor_nivel(unsigned n) { motor_maquina_nivel(n); }
@@ -389,6 +398,8 @@ int maquina_main(int argc, char **argv)
        segundos);
 
     limite = encender();
+    e = meter_df0();
+    if (e) return e;
     mapa_inicial();
     olvidar = 0;
     /* Encendido: SSP y PC de las dos primeras palabras largas de la ROM (vistas en 0 por OVL), supervisor y SR $2700. */
