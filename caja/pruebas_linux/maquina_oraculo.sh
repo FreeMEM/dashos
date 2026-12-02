@@ -50,6 +50,8 @@ open(sys.argv[2], "wb").write(b)
 EOP
     rom="$dir/rom256.rom"
 fi
+# N1: FS-UAE abre el fichero del puerto serie sin crearlo: tiene que existir.
+[ -n "${ORACULO_SERIE:-}" ] && : > "$dir/serie.txt"
 teclas="$aqui/../chips/tests/denise_oraculo/teclas.py"
 cat > "$dir/a500.fs-uae" <<EOC
 [fs-uae]
