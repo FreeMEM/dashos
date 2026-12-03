@@ -321,3 +321,18 @@ No había cómo cerrar una ventana Amiga colgada, ni una pantalla cuyo programa 
 
 Sin probar: la caja de ARM y en x86-uso. Queda: un programa lanzado como el Workbench que se cierra a la fuerza no
 devuelve su `WBStartup`: el servidor no suelta su código ni el cerrojo de su cajón (poco, pero se pierde).
+
+### 2026-12-03: el menú con los programas de Amiga y de Linux (S43, parte 1; lo pidió el usuario)
+
+El lanzador de la barra enseña ahora los programas de los tres mundos en una lista, cada uno con su marca ("68K",
+"Linux"). Diseño en `docs/diseño/S43-menu.md`.
+
+- La imagen escribe dos listas en `SYS:Prefs/Menu` (`tools/disco_archivos.py`): `Amiga`, con las herramientas con
+  icono de `Apps/` del AmigaOS del usuario (hasta dos cajones por debajo), y `Linux`, con los `.desktop` de la caja que
+  se ven en un menú (`linea_menu` en `tools/caja_linux_invitado.py`, al lado de sus iconos).
+- La barra las lee por su raíz de `Prefs` (`lanzador_lista::de_amiga`, `de_linux`) y abre lo elegido por `sesiones`:
+  `LANZAR_AMIGA` o `LANZAR_LINUX`, como el dock.
+
+Probado en x86-uso-linux por QMP: 36 programas (17 de Amiga, 10 de Linux); "f" da Firefox, Foot y Forja; HippoPlayer
+elegido en el menú abre aunque la caja aún arrancaba. Queda (partes 2 y 3): los iconos, las pestañas, buscar archivos
+y lo que instale Paq.

@@ -96,7 +96,7 @@ use dashos::protocolo::archivos as a;
 use dashos::protocolo::sesiones as s;
 use kit::iconos::{simbolo, Simbolos};
 use kit::lienzo::{Color, Lienzo, Rect};
-use lanzador_lista::{Lista, MAX_PROGRAMAS};
+use lanzador_lista::{Entrada, Lista, MAX_PROGRAMAS, Mundo};
 use kit::teclado::{Tecla, Teclado};
 use kit::tema::{con_opacidad, Tema};
 use kit::texto::Fuente;
@@ -176,6 +176,11 @@ const KEY_ESC: u32 = 1;
 const KEY_SUPR: u32 = 111;
 /// Lo que se espera a `sesiones` y a archivos, como mucho.
 const PLAZO_LANZAR_US: u64 = 5_000_000;
+/// La raíz de los ajustes del sistema (`SYS:Prefs`) en el servicio de archivos, solo para leer (`RAICES_DE_MAS` de
+/// `inicio`): la zona horaria y, S43, las listas de programas de las cajas.
+const RAIZ_PREFS: u32 = 1;
+/// Lo más que se lee de cada lista de programas de las cajas.
+const MAX_LISTA_CAJA: usize = 64 * 1024;
 const PLAZO_ARCHIVOS_US: u64 = 1_000_000;
 
 /// El estado de la barra: el tema, las barras configuradas (`ENV:Escritorio/barra`, lo da el centro), lo que enseñan
@@ -510,16 +515,25 @@ fn pintar_lanzador(px: &mut [u32], la: &Lanzador, t: &Tema, fuente: &mut Fuente,
         } else if la.encima == Some(v) {
             l.redondeado(r, 16, con_opacidad(t.sobre_superficie, 20));
         }
-        let nombre = &lista.programas[lista.vistos[v]];
+        let entrada = &lista.programas[lista.vistos[v]];
+        let nombre = &entrada.nombre;
         let icono = Rect::new(r.x + 12, r.y + 8, 40, 40);
         l.redondeado(icono, 12, t.contenedor_primario);
         let inicial: String = nombre.chars().find(|c| !c.is_control()).map(|c| c.to_uppercase().collect()).unwrap_or_default();
         centrado(medio, &mut l, icono, icono.y + 27, &inicial, 18, t.sobre_contenedor_primario);
         let ancho = r.w - 68 - if elegido { 80 } else { 16 };
-        let visto = que_quepa(medio, nombre, 16, ancho);
+        // S43: los de las cajas llevan su marca ("68K", "Linux") en una etiqueta tras el nombre.
+        let marca = entrada.mundo.marca();
+        let ancho_marca = if marca.is_empty() { 0 } else { fuente.medir(marca, 11).ancho + 12 + 8 };
+        let visto = que_quepa(medio, nombre, 16, ancho - ancho_marca);
         medio.dibujar(&mut l, r.x + 68, r.y + 25, &visto, 16, t.sobre_superficie);
-        let de = alloc::format!("Programas/{}", nombre);
-        let de = que_quepa(fuente, &de, 12, ancho);
+        if !marca.is_empty() {
+            let x = r.x + 68 + medio.medir(&visto, 16).ancho + 8;
+            let e = Rect::new(x, r.y + 10, ancho_marca - 8, 18);
+            l.redondeado(e, 6, t.contenedor_terciario);
+            centrado(fuente, &mut l, e, e.y + 13, marca, 11, t.sobre_contenedor_terciario);
+        }
+        let de = que_quepa(fuente, &entrada.de, 12, ancho);
         fuente.dibujar(&mut l, r.x + 68, r.y + 44, &de, 12, t.sobre_variante_superficie);
         if elegido {
             // "Intro" en una etiqueta con contorno.
@@ -566,8 +580,9 @@ fn esperar(c: &mut Cliente, lectura: u32, buf: &mut [u8], plazo_us: u64) -> i64 
 }
 
 /// Los programas de `Programas/` (la raíz de la barra en el servicio de archivos): los ficheros que se pueden ejecutar
-/// y que `sesiones` le dejaría lanzar, por nombre.
-fn listar(c: &mut Cliente) -> Result<Vec<String>, &'static str> {
+/// y que `sesiones` le dejaría lanzar, por nombre. S43: y los de las cajas, de sus listas en los ajustes del sistema
+/// (la raíz 1, `SYS:Prefs`, solo para leer): `Menu/Amiga` y `Menu/Linux`. Sin ellas, solo los de DashOS.
+fn listar(c: &mut Cliente) -> Result<Vec<Entrada>, &'static str> {
     let (lectura, suyo) = dashos::canal_crear();
     let mut cab = [0u8; a::CABECERA];
     cab[0..4].copy_from_slice(&a::SESION.to_le_bytes());
@@ -630,14 +645,38 @@ fn listar(c: &mut Cliente) -> Result<Vec<String>, &'static str> {
         }
         desde = siguiente;
     }
-    dashos::memoria_quitar(VA_ARCHIVOS);
-    dashos::cerrar(lectura);
     // El Shell nativo no está en `Programas/` sino en `SYS:System` (S4b): va en la lista con su nombre.
     if !programas.iter().any(|p| p == lanzables::NOMBRE_SHELL) {
         programas.push(String::from(lanzables::NOMBRE_SHELL));
     }
-    programas.sort_by_key(|p| p.to_lowercase());
-    resultado.map(|_| programas)
+    let mut entradas: Vec<Entrada> = programas.iter().map(|p| Entrada::dashos(p)).collect();
+    for (camino, leer) in [
+        ("Menu/Amiga", lanzador_lista::de_amiga as fn(&str) -> Vec<Entrada>),
+        ("Menu/Linux", lanzador_lista::de_linux),
+    ] {
+        let mut p = [0u8; a::CABECERA + 32];
+        p[0..4].copy_from_slice(&a::LEER_NOMBRE.to_le_bytes());
+        p[4..8].copy_from_slice(&RAIZ_PREFS.to_le_bytes());
+        p[16..24].copy_from_slice(&(MAX_LISTA_CAJA as u64).to_le_bytes());
+        p[24..28].copy_from_slice(&(camino.len() as u32).to_le_bytes());
+        p[32..32 + camino.len()].copy_from_slice(camino.as_bytes());
+        let mut r = [0u8; 32];
+        if dashos::canal_escribir(ARCHIVOS, &p[..32 + camino.len()], &[]) != 0 || esperar(c, lectura, &mut r, PLAZO_ARCHIVOS_US) != 32 {
+            break;
+        }
+        let estado = i32::from_le_bytes(r[0..4].try_into().unwrap());
+        let leidos = (u64::from_le_bytes(r[8..16].try_into().unwrap()) as usize).min(MAX_LISTA_CAJA);
+        if estado != a::BIEN {
+            continue;
+        }
+        let v = unsafe { core::slice::from_raw_parts(VA_ARCHIVOS as *const u8, leidos) };
+        let antes = entradas.len();
+        entradas.extend(leer(&String::from_utf8_lossy(v)));
+        println!("  [barra] {}: {} programas", camino, entradas.len() - antes);
+    }
+    dashos::memoria_quitar(VA_ARCHIVOS);
+    dashos::cerrar(lectura);
+    resultado.map(|_| entradas)
 }
 
 /// Pide a `sesiones` que lance `Programas/<nombre>` (como quien está delante): su estado y el número del proceso.
@@ -657,6 +696,21 @@ fn lanzar(c: &mut Cliente, nombre: &str) -> (i32, u64) {
     let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { esperar(c, lectura, &mut r, PLAZO_LANZAR_US) } else { -1 };
     dashos::cerrar(lectura);
     if n == 12 { (i32::from_le_bytes(r[0..4].try_into().unwrap()), u64::from_le_bytes(r[4..12].try_into().unwrap())) } else { (i32::MIN, 0) }
+}
+
+/// S43: pide a `sesiones` que una caja abra un programa (`LANZAR_AMIGA` con su ruta de dos, o `LANZAR_LINUX` con el
+/// nombre de su `.desktop`), como el dock. El estado; si la caja aún arranca, `sesiones` lo guarda hasta que esté.
+fn lanzar_caja(c: &mut Cliente, orden: u32, ruta: &str) -> i32 {
+    let n = ruta.len().min(s::MAX_CAMINO_AMIGA);
+    let mut p = Vec::with_capacity(8 + n);
+    p.extend_from_slice(&orden.to_le_bytes());
+    p.extend_from_slice(&(n as u32).to_le_bytes());
+    p.extend_from_slice(&ruta.as_bytes()[..n]);
+    let (lectura, suyo) = dashos::canal_crear();
+    let mut r = [0u8; 4];
+    let leido = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { esperar(c, lectura, &mut r, PLAZO_LANZAR_US) } else { -1 };
+    dashos::cerrar(lectura);
+    if leido == 4 { i32::from_le_bytes(r) } else { i32::MIN }
 }
 
 /// Trasfondo: el desplegable de los procesos, mientras se ve. S27, oleada 6: el monitor de procesos de DMS
@@ -1487,10 +1541,16 @@ fn principal() -> u64 {
         };
         // Lanza lo elegido y cierra el lanzador.
         let lanzar_elegido = |c: &mut Cliente, b: &mut Barra, bs: &mut Barras, la: &mut Lanzador, configurado: &mut bool, fuente: &mut Fuente, medio: &mut Fuente| {
-            let Some(nombre) = la.lista.elegido_nombre().map(String::from) else { return };
+            let Some(e) = la.lista.elegido().cloned() else { return };
             alternar(c, b, bs, la, configurado, fuente, medio);
-            let (estado, pid) = lanzar(c, &nombre);
-            println!("  [barra] lanza Programas/{}: {} (proceso {})", nombre, estado, pid);
+            match e.mundo {
+                Mundo::DashOS => {
+                    let (estado, pid) = lanzar(c, &e.clave);
+                    println!("  [barra] lanza Programas/{}: {} (proceso {})", e.clave, estado, pid);
+                }
+                Mundo::Amiga => println!("  [barra] pide a la caja Amiga {}: {}", e.clave, lanzar_caja(c, s::LANZAR_AMIGA, &e.clave)),
+                Mundo::Linux => println!("  [barra] pide a la caja Linux {}: {}", e.clave, lanzar_caja(c, s::LANZAR_LINUX, &e.clave)),
+            }
         };
         // S10: lo de los menús del programa activo.
         if let Some(repintar) = b.mb.evento(&mut c, o, orden, &cuerpo, &b.tema.clone(), &mut fuente, &mut medio) {
