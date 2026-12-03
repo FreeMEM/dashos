@@ -126,5 +126,18 @@ Solo lo lee un administrador.
 Pruebas: `registro.rs` (`la_consola_del_sistema`, el tope), `consola_cola.rs`, y en `arranque-virt` las dos líneas de
 la suscripción y, en el disco leído desde Linux, el fichero con sus líneas (`tools/disco_archivos.py`).
 
-Queda (decidido con el usuario): mandarlo fuera por syslog (RFC 5424) por UDP a la máquina que se configure. Y lo que
-el kernel escribe antes de que la consola tome el registro no llega al fichero (solo sale por la serie).
+Lo que el kernel escribe antes de que la consola tome el registro no llega al fichero (solo sale por la serie).
+
+## 2026-12-03: el registro por syslog (lo pidió el usuario)
+
+Lo de la consola sale también por la red: syslog (RFC 5424) por UDP a la máquina de `Prefs/Red/registro` (dirección
+IPv4 y puerto). Lo manda el servicio de red con lo que le pasa `sesiones` (ver `docs/referencia/servicios.md`, "El
+registro hacia fuera"); formato y lectura del ajuste en `usuario/src/syslog.rs`, con pruebas en el PC. En
+`arranque-virt`, el vecino de la prueba hace de servidor de syslog y `tools/syslog_comprobar.py` mira que todo lo que
+llega es de RFC 5424 y que está la línea de la suscripción de la consola.
+
+Para usarlo con un Grafana, un rsyslog o lo que escuche syslog por UDP: poner en `SYS:Prefs/Red/registro` la dirección
+y el puerto (por ejemplo `192.168.1.10:514`) y relanzar el servicio de red (o reiniciar).
+
+Queda: los otros ficheros del registro (`seguridad`, `sistema`, `programas`) no salen aún por la red; un nombre en vez
+de dirección; TCP con TLS (RFC 5425) para mandarlo fuera de la red local; y verlo en Ajustes.

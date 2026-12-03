@@ -28,6 +28,10 @@
 //!   no (salvo la puerta de enlace y el DNS para lo justo), ni hacerse pasar por la puerta por ARP. Las primeras
 //!   `AVISOS_CORTAFUEGOS` tramas cortadas se dicen en el registro.
 //!
+//! - El registro hacia fuera (`REGISTRO`, solo de `sesiones`): las líneas del registro común que le pasa, por syslog
+//!   (RFC 5424, `dashos::syslog`) por UDP a la máquina de `Prefs/Red/registro`, desde un zócalo propio. Sin ese fichero
+//!   no se manda nada. Lo que no cabe en el zócalo se tira y se cuenta. Nada de lo que pasa al mandar se escribe en la
+//!   consola: volvería aquí por el registro.
 //! - El estado, solo para leer (decisión del usuario del 2026-11-13): el canal "red-estado" lo atiende un hilo aparte
 //!   (`atender_estado`), que solo contesta `ESTADO` con una foto que deja aquí el bucle principal (`FOTO`): sin
 //!   conexiones propias ni lo de otros. Con esa llave no se llega al bucle, así que no se abre nada. Es la del panel.
@@ -161,6 +165,10 @@ const VA_PUERTO: usize = 0x42_0000_0000;
 const HUECO: usize = 2 << 20;
 /// La ventana del servicio de archivos, mientras se leen los ajustes.
 const VA_ARCHIVOS: usize = 0x43_0000_0000;
+/// Las tandas del registro que manda `sesiones`, mientras se leen.
+const VA_REGISTRO: usize = 0x44_0000_0000;
+/// Lo más que se lee de una tanda.
+const MAX_TANDA_REGISTRO: usize = 16 * 1024;
 /// Los búferes de cada zócalo UDP en la pila: hasta 16 datagramas y 24 KB en cada sentido.
 const UDP_PAQUETES: usize = 16;
 const UDP_BYTES: usize = 24 * 1024;
@@ -914,6 +922,10 @@ struct Servicio {
     nombres: Nombres,
     generacion: u32,
     rechazos: u32,
+    /// El zócalo del registro hacia fuera, cuando hace falta, y cuántas líneas salieron y cuántas se tiraron.
+    syslog: Option<SocketHandle>,
+    syslog_enviadas: u64,
+    syslog_tiradas: u64,
 }
 
 fn cerrar_llaves(ll: &[u32]) {
@@ -923,6 +935,41 @@ fn cerrar_llaves(ll: &[u32]) {
 }
 
 impl Servicio {
+    /// Manda fuera por syslog las líneas de una tanda del registro (`REGISTRO`), si hay destino y tarjeta. Sin escribir
+    /// nada en la consola: volvería aquí.
+    fn registro_fuera(&mut self, largo: usize, memoria: u32) {
+        let (Some((dir, puerto)), Some(r)) = (self.nombres.registro, self.red.as_mut()) else { return };
+        let largo = largo.min(MAX_TANDA_REGISTRO);
+        if dashos::memoria_tamano(memoria) < largo as i64 || dashos::memoria_proyectar(memoria, VA_REGISTRO, false) != 0 {
+            return;
+        }
+        let h = *self.syslog.get_or_insert_with(|| {
+            let usado = |c: u16| c == PUERTO_DHCP || r.tarjeta.udp_abiertos.contains(&c);
+            let mut s = udp::Socket::new(
+                udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 1], vec![0u8; 64]),
+                // Una tanda entera (16 KB, unas 200 líneas, con su cabecera de syslog) cabe de una vez.
+                udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 256], vec![0u8; 64 * 1024]),
+            );
+            let _ = s.bind(efimero(usado));
+            r.sockets.add(s)
+        });
+        let s = r.sockets.get_mut::<udp::Socket>(h);
+        // SAFETY: el objeto recién proyectado en VA_REGISTRO, solo para leer, de `largo` bytes como poco.
+        let t = unsafe { core::slice::from_raw_parts(VA_REGISTRO as *const u8, largo) };
+        let mut m = [0u8; dashos::syslog::MAX_MENSAJE];
+        for linea in t.split(|&c| c == b'\n').filter(|l| !l.is_empty()) {
+            let n = dashos::syslog::mensaje(linea, &mut m);
+            if n == 0 {
+                continue;
+            }
+            match s.send_slice(&m[..n], (IpAddress::Ipv4(Ipv4Address::from(dir)), puerto)) {
+                Ok(()) => self.syslog_enviadas += 1,
+                Err(_) => self.syslog_tiradas += 1,
+            }
+        }
+        dashos::memoria_quitar(VA_REGISTRO);
+    }
+
     /// Las palabras de `R_ESTADO` (sin `E_SUYAS` ni `E_RECHAZOS`, que son de quien pregunta por el canal "red").
     fn estado(&self) -> [u32; p::E_PALABRAS] {
         let mut e = [0u32; p::E_PALABRAS];
@@ -967,6 +1014,11 @@ impl Servicio {
         let (n, k) = (m.len(), llaves.len());
         let w = |i: usize| if 4 * i + 4 <= n { u32::from_le_bytes(m[4 * i..4 * i + 4].try_into().unwrap()) } else { 0 };
         if marca == 0 {
+            // De `sesiones` (también tiene una copia sin marca): una tanda del registro para mandar fuera.
+            if n == 8 && k == 1 && w(0) == p::REGISTRO {
+                self.registro_fuera(w(1) as usize, llaves[0]);
+                return cerrar_llaves(llaves);
+            }
             // De `inicio`: qué marca es de quién.
             if n == 24 {
                 let quien = u64::from_le_bytes(m[..8].try_into().unwrap());
@@ -994,7 +1046,11 @@ impl Servicio {
                     cerrar_llaves(llaves);
                 } else if orden == p::TARJETA && self.red.is_none() && k == 2 && n >= 10 {
                     match tarjeta_nueva(&m[4..10], llaves[0], llaves[1]) {
-                        Some(r) => self.red = Some(r),
+                        Some(r) => {
+                            self.red = Some(r);
+                            // El zócalo del registro era de la pila de antes.
+                            self.syslog = None;
+                        }
                         None => cerrar_llaves(llaves),
                     }
                 } else if orden == p::TARJETA && k == 2 && n >= 10 && self.red.as_ref().is_some_and(|r| r.tarjeta.mac == m[4..10]) {
@@ -1003,6 +1059,7 @@ impl Servicio {
                     // la dirección y las conexiones no se pierden.
                     if !relevar_tarjeta(self.red.as_mut().unwrap(), llaves[0], llaves[1]) {
                         self.red = None;
+                        self.syslog = None;
                         cerrar_llaves(llaves);
                     }
                 } else {
@@ -1262,6 +1319,9 @@ fn principal() -> u64 {
         nombres: Nombres::nuevo(),
         generacion: 0,
         rechazos: 0,
+        syslog: None,
+        syslog_enviadas: 0,
+        syslog_tiradas: 0,
     };
     let mut buf = [0u8; 256];
     let mut ll = [0u32; 8];
@@ -1675,6 +1735,8 @@ struct Nombres {
     hora_proxima: u64,
     /// Sin servidor de hora a propósito (`Prefs/Red/hora` dice `ninguno`, no se entiende o no se pudo leer).
     hora_apagada: bool,
+    /// A dónde va el registro hacia fuera (`Prefs/Red/registro`), si a algún sitio.
+    registro: Option<([u8; 4], u16)>,
 }
 
 /// La respuesta a `RESOLVER` por `aviso`, que se cierra (0: nadie espera).
@@ -1709,6 +1771,7 @@ impl Nombres {
             hora_ip: 0,
             hora_proxima: 0,
             hora_apagada: false,
+            registro: None,
         };
         let ajustes = Ajustes::abrir();
         let hay = ajustes.is_some();
@@ -1726,7 +1789,12 @@ impl Nombres {
                     }
                 }
                 fichero_hora = aj.leer("hora", 256);
+                n.registro = aj.leer("registro", 1024).ok().and_then(|t| dashos::syslog::destino(&t));
             }
+        }
+        match n.registro {
+            Some((d, puerto)) => println!("  [red] el registro va también a {}.{}.{}.{}:{} por syslog", d[0], d[1], d[2], d[3], puerto),
+            None => println!("  [red] el registro no sale de aquí (sin Prefs/Red/registro)"),
         }
         // El servidor de hora: el de serie, el del ajuste, o ninguno (apagado, o sin saber qué dice el ajuste: así una
         // prueba o una máquina sin sus ajustes no habla con un tercero).

@@ -1150,6 +1150,7 @@ DashOS en marcha con 4 núcleos.
 # desde fuera por un puerto reenviado (`tools/red_entra.py`).
 # Lo que se configura, en Prefs/Red del disco: hosts (tres nombres y una línea que no vale) y el servidor de hora, que
 # el servicio resuelve con hosts. IPv6: la dirección del prefijo que anuncia QEMU, por SLAAC.
+~│   [red] el registro va también a 10.0.2.53:514 por syslog
 ~│   [red] Prefs/Red: 3 nombres en hosts; servidor de hora hora.prueba
 ~│   [red] servidor de hora: 10.0.2.53
 ~│   [red] IPv6 por SLAAC: fec0::5054:ff:fe12:3456/64

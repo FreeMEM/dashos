@@ -227,10 +227,46 @@ struct Registro {
     /// por cada una.
     consola: [u8; CONSOLA_TANDA],
     consola_n: usize,
+    /// Lo mismo, para el servicio de red (syslog): se junta hasta `FUERA_TANDA` y sale en la ronda o al llenarse, para
+    /// no llenar la cola del canal de la red (16 mensajes, compartida con sus clientes) en las ráfagas del arranque.
+    fuera: [u8; FUERA_TANDA],
+    fuera_n: usize,
 }
+
+/// Pasa al servicio de red (por la copia sin marca de su canal) unas líneas del registro para mandarlas fuera
+/// (`protocolo::red::REGISTRO`): en un objeto de memoria, solo para leer. Si no hay red o su cola está llena, se tiran.
+fn registro_fuera(lineas: &[u8]) {
+    let red = RED.load(core::sync::atomic::Ordering::Relaxed);
+    if red == 0 || lineas.is_empty() {
+        return;
+    }
+    let m = dashos::memoria_crear(lineas.len());
+    if (m as i32) <= 0 {
+        return;
+    }
+    if dashos::memoria_proyectar(m, VA_FUERA, true) == 0 {
+        // SAFETY: el objeto recién proyectado en VA_FUERA, de `lineas.len()` bytes, solo del hilo principal.
+        unsafe { core::ptr::copy_nonoverlapping(lineas.as_ptr(), VA_FUERA as *mut u8, lineas.len()) };
+        dashos::memoria_quitar(VA_FUERA);
+        let solo_leer = dashos::llave_duplicar(m, dashos::LEER | dashos::TRANSFERIR, 0);
+        if solo_leer > 0 {
+            let mut o = [0u8; 8];
+            o[0..4].copy_from_slice(&dashos::protocolo::red::REGISTRO.to_le_bytes());
+            o[4..8].copy_from_slice(&(lineas.len() as u32).to_le_bytes());
+            if dashos::canal_escribir(red, &o, &[solo_leer as u32]) != 0 {
+                dashos::cerrar(solo_leer as u32);
+            }
+        }
+    }
+    dashos::cerrar(m);
+}
+/// Donde se llena lo que va al servicio de red.
+const VA_FUERA: usize = 0x70_0000_0000;
 
 /// Lo que se junta de la consola antes de escribirlo (cabe en la ventana del cliente de archivos, de 4 KB como poco).
 const CONSOLA_TANDA: usize = 4096;
+/// Lo que se junta para el servicio de red antes de mandárselo (su tope de una tanda, `MAX_TANDA_REGISTRO` en `red`).
+const FUERA_TANDA: usize = 16 * 1024;
 /// Lo más que se lee de una tanda de la consola, y dónde se proyecta.
 const CONSOLA_MAX_TANDA: usize = 16 * 1024;
 const VA_CONSOLA: usize = 0x6C_0000_0000;
@@ -263,20 +299,36 @@ impl Registro {
         for t in m.split(|&c| c == b'\n').filter(|t| !t.is_empty()) {
             let n = rg::linea_de_consola(hora, t, &mut l);
             if self.consola_n + n > CONSOLA_TANDA {
-                self.vaciar_consola();
+                self.vaciar_consola(false);
             }
             self.consola[self.consola_n..self.consola_n + n].copy_from_slice(&l[..n]);
             self.consola_n += n;
         }
     }
 
-    /// Lleva al disco lo que se juntó de la consola.
-    fn vaciar_consola(&mut self) {
+    /// Lleva al disco lo que se juntó de la consola, y al servicio de red, que lo manda fuera por syslog si
+    /// `Prefs/Red/registro` dice a dónde (`dashos::syslog`).
+    /// Lleva lo juntado de la consola al disco; y lo junta para la red, que sale si se llena o si `ronda` (la ronda y el
+    /// apagado).
+    fn vaciar_consola(&mut self, ronda: bool) {
         if self.consola_n > 0 {
             let n = core::mem::replace(&mut self.consola_n, 0);
             let tanda = self.consola;
             self.texto.anadir(rg::CONSOLA, &tanda[..n]);
+            if self.fuera_n + n > FUERA_TANDA {
+                self.mandar_fuera();
+            }
+            self.fuera[self.fuera_n..self.fuera_n + n].copy_from_slice(&tanda[..n]);
+            self.fuera_n += n;
         }
+        if ronda {
+            self.mandar_fuera();
+        }
+    }
+
+    fn mandar_fuera(&mut self) {
+        let n = core::mem::replace(&mut self.fuera_n, 0);
+        registro_fuera(&self.fuera[..n]);
     }
 
     fn apuntar(&mut self, tipo: u32, estado: i32, quien: &[u8], que: &[u8]) {
@@ -1858,7 +1910,7 @@ fn apagar_ya(permiso: u32, reiniciar: bool, quien: &[u8; 16], registro: &mut Reg
     }
     println!("  [sesiones] {} pide {}: se {} la máquina", nombre(quien), core::str::from_utf8(que).unwrap_or("?"), if reiniciar { "reinicia" } else { "apaga" });
     // Lo último de la consola, al disco (lo que aún llegue se pierde con el apagado).
-    registro.vaciar_consola();
+    registro.vaciar_consola(true);
     let r = dashos::apagar(permiso, reiniciar);
     println!("  [sesiones] el kernel no puede {}: {}", core::str::from_utf8(que).unwrap_or("?"), r);
 }
@@ -2089,7 +2141,7 @@ fn principal() -> u64 {
     // H9: lo de `SIN_PREGUNTAR` (por su servicio en `REPARTE`) que quien está delante quitó en el centro de control.
     let mut sin_preguntar_quitado = [false; 8];
     let mut siguiente_pregunta = 1u32;
-    let mut registro = Registro { entradas: [[0; ENTRADA_REGISTRO]; REGISTRO_MAX], total: 0, pendientes: 0, asa: 0, texto: sd::Registro::sin_disco(), uid: 0, consola: [0; CONSOLA_TANDA], consola_n: 0 };
+    let mut registro = Registro { entradas: [[0; ENTRADA_REGISTRO]; REGISTRO_MAX], total: 0, pendientes: 0, asa: 0, texto: sd::Registro::sin_disco(), uid: 0, consola: [0; CONSOLA_TANDA], consola_n: 0, fuera: [0; FUERA_TANDA], fuera_n: 0 };
     let mut siguiente_pid = PRIMER_PID_PROPIO;
     // Las últimas bajas, para decir cuándo vuelve un servicio relanzado por `inicio`.
     // Los usuarios con la sesión abierta (U2/U3): solo como ellos puede `guardian` lanzar algo.
@@ -2202,7 +2254,7 @@ fn principal() -> u64 {
         // S6, S36: la ronda de los topes y lo que manda el hilo del aviso de memoria baja (nivel, 0, libres y total).
         if marca == MARCA_RONDA || marca == MARCA_MEMORIA {
             if marca == MARCA_RONDA {
-                registro.vaciar_consola();
+                registro.vaciar_consola(true);
                 ronda_topes(&fichas, &mut topados, &mut registro);
             } else if n == 24 && (u32_en(0) == 1) != memoria_baja {
                 memoria_baja = u32_en(0) == 1;

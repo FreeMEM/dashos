@@ -65,6 +65,7 @@ pub mod rtl8125_fw;
 pub mod cortafuegos;
 pub mod dns;
 pub mod sntp;
+pub mod syslog;
 pub mod zona;
 /// S6, S36: el registro común en `Estado:Registros/` (el formato de la línea, quién ve qué, el ritmo) y los permisos
 /// concedidos en texto con su frase en llano (sin dependencias: se prueban en el PC).
