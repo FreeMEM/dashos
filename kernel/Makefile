@@ -1282,12 +1282,12 @@ x86-uso: x86-uso-imagen $(DISCO_X86)
 	ACCEL=$(ACCEL_USO) ../tools/qemu_x86_a_mano.sh
 
 # L6 (docs/CAJA_LINUX_X86_LOOP.md): la imagen de usar de x86 con la caja Linux: Arch de x86-64 con Firefox (el kernel y
-# el disco, fuera de git: `DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 tools/caja_linux_invitado.py preparar-arch`), 512 MB
+# el disco, fuera de git: `DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 tools/caja_linux_invitado.py preparar-arch`), 1,5 GB
 # para el invitado, Firefox fijado en el dock de fábrica y la RAM de QEMU en 4 GB (MEMORIA cambia eso). El disco: el de serie con la partición de la caja detrás (`target/disco-x86-linux.img`).
 # DOCK_X86_LINUX: los fijados de fábrica (con el AmigaOS del usuario, HippoPlayer y ProTracker delante).
 DOCK_X86_LINUX ?= $(if $(AMIGAOS_USO_X86),$(AMIGA_DOCK_X86)$(coma) )linux:firefox, linux:foot
 x86-uso-linux: export DASHOS_AMIGAOS = $(AMIGAOS_USO_X86)
-x86-uso-linux: export DASHOS_CAJA_LINUX_MB = 512
+x86-uso-linux: export DASHOS_CAJA_LINUX_MB = 1536
 x86-uso-linux: export DASHOS_PREFS = fondo=atardecer.png;dock=$(DOCK_X86_LINUX)
 x86-uso-linux: export DASHOS_ICONOS_LINUX = $(dir $(LINUX_X86))iconos
 x86-uso-linux: FORCE
