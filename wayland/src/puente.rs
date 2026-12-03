@@ -20,6 +20,7 @@
 //! en el PC.
 
 use alloc::collections::{BTreeMap, VecDeque};
+use alloc::format;
 use alloc::vec::Vec;
 
 use crate::canal::{self, CABECERA_SUB, MAX_CANAL, MAX_LLAVES, TROZO_SUB_ADIOS, TROZO_SUB_CONECTAR, TROZO_SUB_DATOS};
@@ -234,6 +235,8 @@ pub trait Sistema {
     fn ahora_ms(&mut self) -> u64 {
         0
     }
+    /// Un aviso para el registro: una memoria que no cabe, un cliente que se cierra por ello.
+    fn aviso(&mut self, _texto: &str) {}
 }
 
 /// Tubos a la vez por transporte (H9).
@@ -264,8 +267,9 @@ struct Tubo {
 /// Lo más que mide una memoria del invitado (el tope de `memoria_crear`).
 pub const MAX_MEMORIA: u64 = 16 << 20;
 /// Lo más de memoria del invitado a la vez, en total (lo paga el grupo de la caja: entra en su margen,
-/// `dashos::maquina::MARGEN_SERVICIO`). Una ventana de 1920 × 1080 con dos búferes cabe justa.
-pub const MAX_MEMORIA_TOTAL: u64 = 24 << 20;
+/// `dashos::maquina::MARGEN_SERVICIO`). Con 24 MB, LibreOffice a 1805 × 1017 (con sombras, unos 7,5 MB por búfer)
+/// no cabía al abrir un menú y se cerraba; con 64, tres ventanas de 1920 × 1080 con dos búferes y sus emergentes.
+pub const MAX_MEMORIA_TOTAL: u64 = 64 << 20;
 /// Memorias del invitado a la vez.
 pub const MAX_MEMORIAS: usize = 256;
 /// Clientes de Wayland del invitado a la vez.
@@ -372,7 +376,7 @@ impl<S: Sistema> Puente<S> {
                     self.sis.memoria_escribir(llave, desde, bytes);
                     self.cuentas.bytes_de_memoria += bytes.len() as u64;
                 }
-                _ => self.cuentas.malas += 1,
+                _ => self.mala(line!()),
             },
             Pieza::Trama { tipo, conexion, datos } => self.trama(tipo, conexion, datos),
         }
@@ -405,7 +409,7 @@ impl<S: Sistema> Puente<S> {
         match tipo {
             CONECTAR => {
                 if c > 0xffff || self.conexiones.contains_key(&c) || self.conexiones.len() >= MAX_CONEXIONES {
-                    self.cuentas.malas += 1;
+                    self.mala(line!());
                     self.al_invitado(ADIOS, c, &[]);
                     return;
                 }
@@ -419,11 +423,11 @@ impl<S: Sistema> Puente<S> {
             }
             DATOS => {
                 if !self.conexiones.contains_key(&c) {
-                    self.cuentas.malas += 1;
+                    self.mala(line!());
                     return;
                 }
                 let Some((numeros, bytes)) = partir_datos(d) else {
-                    self.cuentas.malas += 1;
+                    self.mala(line!());
                     self.cerrar_cliente(c, true);
                     return;
                 };
@@ -442,7 +446,8 @@ impl<S: Sistema> Puente<S> {
                             for l in llaves {
                                 self.sis.cerrar(l);
                             }
-                            self.cuentas.malas += 1;
+                            self.mala(line!());
+                            self.sis.aviso(&format!("cliente {}: usa la memoria {:#x}, que no hay: se cierra", c, n));
                             self.cerrar_cliente(c, true);
                             return;
                         }
@@ -469,13 +474,14 @@ impl<S: Sistema> Puente<S> {
             }
             MEMORIA_NUEVA => {
                 let (Some(n), Some(tam)) = (Self::u32_en(d, 0), Self::u64_en(d, 4)) else {
-                    self.cuentas.malas += 1;
+                    self.mala(line!());
                     return;
                 };
                 self.soltar_memoria(n);
                 let tam = tam.max(1);
                 if tam > MAX_MEMORIA || self.total + tam > MAX_MEMORIA_TOTAL || self.memorias.len() >= MAX_MEMORIAS {
-                    self.cuentas.malas += 1;
+                    self.mala(line!());
+                    self.no_cabe(n, tam);
                     return;
                 }
                 match self.sis.memoria_nueva(tam) {
@@ -484,19 +490,22 @@ impl<S: Sistema> Puente<S> {
                         self.total += tam;
                         self.cuentas.memorias += 1;
                     }
-                    None => self.cuentas.malas += 1,
+                    None => {
+                        self.mala(line!());
+                        self.sis.aviso(&format!("DashOS no da la memoria {:#x} de {} KB", n, tam / 1024));
+                    }
                 }
             }
             MEMORIA_VISTA => {
                 let (Some(n), Some(tam), Some(k)) = (Self::u32_en(d, 0), Self::u64_en(d, 4), Self::u32_en(d, 12)) else {
-                    self.cuentas.malas += 1;
+                    self.mala(line!());
                     return;
                 };
                 self.soltar_memoria(n);
                 // Una página por cada 4 KB del tamaño, ni una más; tantas como dice; y como mucho `MAX_MEMORIA`.
                 let k = k as usize;
                 if tam == 0 || tam > MAX_MEMORIA || k as u64 != tam.div_ceil(4096) || d.len() != 16 + 8 * k || self.memorias.len() >= MAX_MEMORIAS {
-                    self.cuentas.malas += 1;
+                    self.mala(line!());
                     return;
                 }
                 let direcciones: Vec<u64> = d[16..].chunks_exact(8).map(|b| u64::from_le_bytes(b.try_into().unwrap())).collect();
@@ -514,18 +523,20 @@ impl<S: Sistema> Puente<S> {
                     self.memorias.insert(n, Memoria { llave, tam, vista: false });
                     self.total += tam;
                     self.cuentas.memorias += 1;
+                } else {
+                    self.no_cabe(n, tam);
                 }
                 self.al_invitado(VISTA_NO, 0, &n.to_le_bytes());
             }
             MEMORIA_SOLTAR => match Self::u32_en(d, 0) {
                 Some(n) => self.soltar_memoria(n),
-                None => self.cuentas.malas += 1,
+                None => self.mala(line!()),
             },
             MEMORIA_CRECER => {
                 // Un objeto de memoria de DashOS no crece: vale si el nuevo tamaño cabe en lo que ya mide (las páginas
                 // de más). Si no, lo que el compositor lea más allá le dará error al cliente, no al puente.
                 let (Some(n), Some(tam)) = (Self::u32_en(d, 0), Self::u64_en(d, 4)) else {
-                    self.cuentas.malas += 1;
+                    self.mala(line!());
                     return;
                 };
                 if let Some(m) = self.memorias.get_mut(&n) {
@@ -536,18 +547,18 @@ impl<S: Sistema> Puente<S> {
                         }
                         m.tam = tam.max(1);
                     } else {
-                        self.cuentas.malas += 1;
+                        self.mala(line!());
                     }
                 }
             }
             TUBO_NUEVO | TUBO_DATOS | TUBO_FIN | TUBO_LEIDO => {
                 let Some(n) = Self::u32_en(d, 0) else {
-                    self.cuentas.malas += 1;
+                    self.mala(line!());
                     return;
                 };
                 self.tubo_del_invitado(tipo, n, &d[4..]);
             }
-            _ => self.cuentas.malas += 1,
+            _ => self.mala(line!()),
         }
     }
 
@@ -557,7 +568,7 @@ impl<S: Sistema> Puente<S> {
         match tipo {
             TUBO_NUEVO => {
                 if self.tubos.contains_key(&n) || self.tubos.len() >= MAX_TUBOS {
-                    self.cuentas.malas += 1;
+                    self.mala(line!());
                     self.al_invitado(TUBO_FIN, 0, &n.to_le_bytes());
                     return;
                 }
@@ -570,14 +581,14 @@ impl<S: Sistema> Puente<S> {
             }
             TUBO_DATOS => {
                 let Some(t) = self.tubos.get_mut(&n).filter(|t| !t.lee && !t.fin) else {
-                    self.cuentas.malas += 1;
+                    self.mala(line!());
                     return;
                 };
                 t.bytes += d.len() as u64;
                 t.ultimo_ms = ahora;
                 self.cuentas.bytes_de_tubos += d.len() as u64;
                 if t.bytes > MAX_TUBO || t.pendiente.len() + d.len() > MAX_TUBO_PENDIENTE {
-                    self.cuentas.malas += 1;
+                    self.mala(line!());
                     self.cortar_tubo(n, true);
                     return;
                 }
@@ -592,7 +603,7 @@ impl<S: Sistema> Puente<S> {
                         t.en_vuelo = t.en_vuelo.saturating_sub(k);
                         t.ultimo_ms = ahora;
                     }
-                    None => self.cuentas.malas += 1,
+                    None => self.mala(line!()),
                 }
             }
             _ => {
@@ -664,7 +675,7 @@ impl<S: Sistema> Puente<S> {
         for n in numeros {
             let Some(t) = self.tubos.get(&n) else { continue };
             if ahora.saturating_sub(t.ultimo_ms) > PLAZO_TUBO_MS {
-                self.cuentas.malas += 1;
+                self.mala(line!());
                 self.cortar_tubo(n, true);
                 continue;
             }
@@ -695,7 +706,7 @@ impl<S: Sistema> Puente<S> {
                 t.ultimo_ms = ahora;
                 self.cuentas.bytes_de_tubos += k;
                 if t.bytes > MAX_TUBO {
-                    self.cuentas.malas += 1;
+                    self.mala(line!());
                     self.cortar_tubo(n, true);
                     continue;
                 }
@@ -710,6 +721,27 @@ impl<S: Sistema> Puente<S> {
     /// Tubos vivos (para las pruebas y el registro).
     pub fn tubos_vivos(&self) -> usize {
         self.tubos.len()
+    }
+
+    /// Una memoria del invitado que no se hace (no cabe en los topes): se dice, con lo que hay.
+    /// Una trama o una petición del invitado que no vale: se cuenta y, las primeras, se avisan con su sitio en este fichero.
+    fn mala(&mut self, linea: u32) {
+        self.cuentas.malas += 1;
+        if self.cuentas.malas <= 32 {
+            self.sis.aviso(&format!("trama mala del invitado (puente.rs:{})", linea));
+        }
+    }
+
+    fn no_cabe(&mut self, n: u32, tam: u64) {
+        let texto = format!(
+            "la memoria {:#x} de {} KB no cabe: {} de {} KB en {} memorias",
+            n,
+            tam / 1024,
+            self.total / 1024,
+            MAX_MEMORIA_TOTAL / 1024,
+            self.memorias.len()
+        );
+        self.sis.aviso(&texto);
     }
 
     fn soltar_memoria(&mut self, n: u32) {
@@ -793,6 +825,7 @@ impl<S: Sistema> Puente<S> {
             for &l in llaves {
                 self.sis.cerrar(l);
             }
+            self.sis.aviso(&format!("cliente {}: el compositor lo cierra", c));
             self.cerrar_cliente(c, false);
             return;
         }
@@ -807,7 +840,7 @@ impl<S: Sistema> Puente<S> {
                 if self.tubos.len() >= MAX_TUBOS {
                     // Sin sitio: el número va igual (los descriptores del mensaje casan) y el tubo nace acabado.
                     self.sis.cerrar(l);
-                    self.cuentas.malas += 1;
+                    self.mala(line!());
                     self.al_invitado(TUBO_FIN, 0, &n.to_le_bytes());
                 } else {
                     let ahora = self.sis.ahora_ms();
@@ -838,6 +871,7 @@ impl<S: Sistema> Puente<S> {
         self.al_invitado(DATOS, c, &juntar_datos(&numeros, bytes));
         if self.salida.len() > MAX_SALIDA {
             // El invitado no lee lo suyo: fuera ese cliente, y lo pendiente no se manda (salvo su ADIOS).
+            self.sis.aviso(&format!("cliente {}: el invitado no lee ({} KB esperan): se cierra", c, self.salida.len() / 1024));
             self.salida.clear();
             self.cerrar_cliente(c, true);
         }

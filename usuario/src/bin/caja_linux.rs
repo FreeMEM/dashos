@@ -1587,7 +1587,10 @@ fn linux(l: &Llaves, ram_invitado: usize) -> bool {
     }
     let t0 = dashos::ahora_us();
     CAJA.poner(Caja::nueva(&llaves, maq, &config.memoria, true));
-    let plazo_s = if arch { 1500 } else if terminal { 600 } else { 240 };
+    // linux-apps-grandes: con `DASHOS_CAJA_PLAZO_S` al compilar, otro plazo para Arch (la prueba de los programas grandes
+    // abre siete, uno a uno, en QEMU sin aceleración: más de los 25 minutos de serie).
+    let plazo_arch = option_env!("DASHOS_CAJA_PLAZO_S").and_then(|t| t.parse::<u64>().ok()).filter(|&s| s > 0).unwrap_or(1500);
+    let plazo_s = if arch { plazo_arch } else if terminal { 600 } else { 240 };
     let (fin, unidos) = CAJA.correr(plazo_s * 1_000_000);
     let ms = (dashos::ahora_us() - t0) / 1000;
     COMPARTIDO.vcpu0.store(0, Ordering::Release);

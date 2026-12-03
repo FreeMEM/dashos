@@ -132,6 +132,9 @@ pub const BAD_SIBLING: u32 = 0;
 /// Lo más hondo de un árbol de subsuperficies.
 const MAX_HONDO: usize = 16;
 
+/// `xdg_toplevel.wm_capabilities`: lo que el compositor hace con las ventanas, en u32 (`maximize` = 2).
+const CAPACIDADES: [u8; 4] = 2u32.to_le_bytes();
+
 /// Errores de `xdg_wm_base` y `xdg_surface` (de `xdg-shell.xml`).
 pub const XDG_WM_BASE_ROLE: u32 = 0;
 pub const INVALID_SURFACE_STATE: u32 = 4;
@@ -2889,6 +2892,13 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                                     con.salida.empezar(d, crate::tablas::zxdg_toplevel_decoration_v1::ev::CONFIGURE).uint(decoracion::MODO_SERVIDOR).fin();
                                     x.deco_modo = Some(decoracion::MODO_SERVIDOR);
                                     x.ssd = true;
+                                }
+                                // Desde la versión 5, lo que sabe hacer el compositor con una ventana, antes del primer
+                                // configure (lo pide xdg-shell). linux-apps-grandes: sin él, Chrome y Electron (VS Code,
+                                // Claude) entienden que no hay ninguna y quitan de su barra maximizar. DashOS maximiza;
+                                // no minimiza ni pone a pantalla completa, ni tiene menú de la ventana.
+                                if con.objetos.get(&toplevel).is_some_and(|o| o.version >= 5) {
+                                    con.salida.empezar(toplevel, xdg_toplevel::ev::WM_CAPABILITIES).array(&CAPACIDADES).fin();
                                 }
                                 // Desde la versión 4, lo que cabe (H9: GTK no abre más grande que la pantalla), sin la
                                 // barra de DashOS si la lleva.

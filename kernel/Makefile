@@ -17,6 +17,7 @@
 # make arranque-virt-arch  lo mismo con Arch Linux ARM desde la partición de la caja en el NVMe (fuera de git)
 # make arranque-virt-wayland  lo mismo, con programas gráficos de Linux en ventanas de DashOS (el puente de Wayland)
 # make x86-uso-linux  el escritorio de PC (x86-64) con la caja Linux: Arch de x86-64 y Firefox fijado en el dock
+# make arranque-virt-programas  los programas grandes (Chrome, VS Code, Claude, LibreOffice, GIMP, Blender, OBS) en la caja
 # make arranque-virt-gpu  lo mismo, con programas de GL de Linux por Wayland y por la virtio-gpu de la caja (S25)
 # make demo    el vídeo de la demo: el escritorio, la caja Amiga y la caja Linux, grabados (tools/demo.py)
 # make pi5     la imagen para la Raspberry Pi 5 (target/kernel_2712.img), con el diagnóstico en pantalla
@@ -529,6 +530,71 @@ arranque-virt-wayland: usuario $(DISCO_NVME) FORCE
 	cp target/caja-wayland.foot.png ../capturas-agente/caja-linux-wayland-foot.png 2>/dev/null || true
 	cp target/caja-wayland.grande.png ../capturas-agente/caja-linux-wayland-grande.png 2>/dev/null || true
 	for c in portapapeles gtk gtk-menu gtk-grande firefox; do cp target/caja-wayland.$$c.png ../capturas-agente/caja-linux-wayland-$$c.png 2>/dev/null || true; done
+
+# linux-apps-grandes (docs/bitacoras/linux-apps-grandes.md): los programas grandes de verdad en la caja Linux, por el
+# puente de Wayland y con Mesa por software: Google Chrome, VS Code y Claude Desktop (los .deb oficiales de arm64),
+# LibreOffice y GIMP (Arch Linux ARM), y Blender y OBS (Debian 13, en un contenedor). El disco, en su propia caché:
+# DASHOS_CAJA_APPS=programas tools/caja_linux_invitado.py preparar-arch (16 GB, fuera de git). El guion (modo
+# programas) prueba la red de la caja y abre cada uno con su acción, lo mide (primera ventana, teclado, mover,
+# redimensionar, memoria), lo cierra con su atajo y al final abre varios a la vez; capturas en capturas-agente/.
+# QEMU con 16 GB y el invitado con PROG_CAJA_MB (2 GB, lo más que admite la caja). La red, la de usuario de QEMU sin
+# `restrict=on` pero dentro de un espacio de red sin salida (`unshare -rn`, `tools/red_aislada.py`): DHCP, DNS y una web
+# de prueba como en una casa, y nada sale del PC.
+PROG_IMAGE ?= $(HOME)/.cache/dashos-caja-linux-programas/Image-arch
+PROG_DISCO ?= $(HOME)/.cache/dashos-caja-linux-programas/arch/disco-arch.img
+PROG_MEMORIA ?= 16G
+PROG_CAJA_MB ?= 2048
+# La CPU de la Pi 5 (Cortex-A76, ARMv8.2): Blender 5 no corre en la de la Pi 4 (ARMv8.0; su CMake pide
+# -march=armv8.2-a+dotprod+fp16+lse en aarch64, y en la A72 muere con SIGILL en un `ldadd`). PROG_CPU=cortex-a72 para la otra.
+PROG_CPU ?= cortex-a76
+PROG_PANTALLA ?= 1920x1080
+arranque-virt-programas: export DASHOS_CAJA_PLAZO_S = 14400
+arranque-virt-programas: export DASHOS_CAJA_LINUX_MB = $(PROG_CAJA_MB)
+arranque-virt-programas: usuario $(DISCO_NVME) FORCE
+	@test -f "$(PROG_IMAGE)" || { echo "Falta el kernel (PROG_IMAGE=$(PROG_IMAGE)): DASHOS_CAJA_APPS=programas tools/caja_linux_invitado.py preparar-arch"; exit 1; }
+	@test -f "$(PROG_DISCO)" || { echo "Falta el disco (PROG_DISCO=$(PROG_DISCO)): DASHOS_CAJA_APPS=programas tools/caja_linux_invitado.py preparar-arch"; exit 1; }
+	mkdir -p target/linux
+	cp "$(PROG_IMAGE)" target/linux/Image
+	: > target/linux/initrd
+	cp --reflink=auto "$(PROG_DISCO)" $(DISCO_ARCH_COPIA)
+	python3 ../tools/caja_linux_invitado.py poner-dashos $(DISCO_NVME) $(DISCO_ARCH_COPIA)
+	cargo build $(CARGO_PERFIL) --features virt,linux
+	$(OBJCOPY) -O binary $(ELF) $(VIRT_ARCH)
+	cd ../uefi && DASHOS_PANTALLA=$(PROG_PANTALLA) DASHOS_NUCLEO=$(abspath $(VIRT_ARCH)) cargo build --release
+	rm -f target/caja-programas* target/red-programas.*
+	unshare -rn python3 -I ../tools/red_aislada.py $(abspath target/red-programas) -- env GUARDAR=$(abspath target/salida_virt_programas.txt) CPU=$(PROG_CPU) MEMORIA=$(PROG_MEMORIA) MAQUINA=$(MAQUINA_GRANDE),virtualization=on CAJA_LINUX=$(abspath target/caja-programas) CAJA_MODO=programas QEMU_EXTRA="-device ramfb $(USB_QEMU) $(RED_CAJA) -drive file=$(abspath $(DISCO_ARCH_COPIA)),if=none,id=nv,format=raw,snapshot=on -device nvme,serial=caja,drive=nv" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_programas.txt 14400
+	cat target/caja-programas.medidas.txt 2>/dev/null || true
+	cat target/red-programas.web 2>/dev/null || true
+	sort target/red-programas.dns 2>/dev/null | awk '{ $$1 = ""; print }' | sort | uniq -c | sort -rn | head -40 || true
+	mkdir -p ../capturas-agente && for f in target/caja-programas.*.png; do [ -f "$$f" ] && cp "$$f" ../capturas-agente/linux-apps-grandes-$${f#target/caja-programas.}; done; true
+
+# linux-apps-grandes: las capturas de los programas grandes con el aspecto del usuario (no es una prueba). La imagen de
+# usar a 1920x1080 con la caja Linux y el disco de los programas grandes, el fondo del usuario (CAPTURAS_FONDO, solo en
+# el disco de esta vuelta, nunca en git) y la red de verdad (la de usuario de QEMU sin `restrict`: Chrome abre una página
+# de Internet). `tools/demo.py grabar --guion no` arranca QEMU y `tools/guion_capturas_programas.py` entra como Ana, pone
+# el tema oscuro y la barra de shiva, y abre cada programa con su captura en CAPTURAS_DIR.
+CAPTURAS_DIR ?= $(HOME)/recuperar/geosian-7d/linux-apps-grandes-capturas
+CAPTURAS_FONDO ?= $(HOME)/recuperar/geosian-7d/dms-bloqueo-capturas/fondo/fuji-256.png
+CAPTURAS_LISTA ?= chrome code claude libreoffice gimp blender obs
+VIRT_CAPTURAS := target/kernel8-virt-capturas.img
+capturas-programas: export DASHOS_CAJA_PLAZO_S = 14400
+capturas-programas: export DASHOS_CAJA_LINUX_MB = $(PROG_CAJA_MB)
+capturas-programas: usuario catalogos FORCE
+	@test -f "$(PROG_DISCO)" || { echo "Falta el disco (PROG_DISCO=$(PROG_DISCO))"; exit 1; }
+	@test -f "$(CAPTURAS_FONDO)" || { echo "Falta el fondo (CAPTURAS_FONDO=$(CAPTURAS_FONDO))"; exit 1; }
+	cd ../archivos/dashfs && cargo build --release --bin dashfs-ar --bin dashfs-volume
+	cd ../archivos/herramientas && cargo build --release
+	rm -rf target/capturas && mkdir -p target/capturas target/linux
+	DASHOS_FONDO_EXTRA="$(CAPTURAS_FONDO)" DASHOS_PREFS="apariencia=oscuro fondo;fondo=$(notdir $(CAPTURAS_FONDO))" python3 ../tools/disco_archivos.py target/capturas/nvme.img $(DASHFS_AR)
+	cp "$(PROG_IMAGE)" target/linux/Image
+	: > target/linux/initrd
+	python3 ../tools/demo.py disco target/capturas/nvme.img "$(PROG_DISCO)" target/capturas/disco-arch.img
+	cargo build $(CARGO_PERFIL) --features virt,uso,linux
+	$(OBJCOPY) -O binary $(ELF) $(VIRT_CAPTURAS)
+	cd ../uefi && DASHOS_PANTALLA=1920x1080 DASHOS_NUCLEO=$(abspath $(VIRT_CAPTURAS)) cargo build --release
+	DEMO_CPU=$(PROG_CPU) DEMO_MEMORIA=$(PROG_MEMORIA) DEMO_RED=real DEMO_FPS=0.2 python3 ../tools/demo.py grabar --efi ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi --disco target/capturas/disco-arch.img --pantalla 1920x1080 --dir target/capturas --guion no --tope 7200 & QEMU=$$!; \
+	sleep 5; python3 ../tools/guion_capturas_programas.py target/capturas "$(CAPTURAS_DIR)" $(CAPTURAS_LISTA); \
+	kill $$(cat target/capturas/grabacion/qemu.pid) 2>/dev/null; wait $$QEMU; cat "$(CAPTURAS_DIR)/guion.txt"
 
 # S26 (docs/diseño/S26-aspecto-de-las-cajas.md): el aspecto de los programas de la caja Linux. Lo mismo que
 # `arranque-virt-wayland`, con la imagen de `tools/aspecto_caja_linux.py preparar` (la de los programas grandes, con GTK,

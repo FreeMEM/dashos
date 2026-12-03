@@ -37,6 +37,13 @@ Con MODO "aspecto" (`make arranque-virt-aspecto`, S26), lo mismo hasta el prompt
 programas de Linux: espera al agente del aspecto y abre `muestra-gtk4` y foot, uno a uno, con su captura
 (PREFIJO.gtk4.png y PREFIJO.foot.png). GTK 3, aún no (aborta en la caja al cargar sus iconos).
 
+Con MODO "programas" (`make arranque-virt-programas`, linux-apps-grandes), lo mismo hasta el prompt de root; después la
+red (`prueba-red`, contra la red aislada de la prueba) y los programas grandes uno a uno con `prueba-programas` (Chrome,
+VS Code, Claude Desktop, LibreOffice, GIMP, Blender y OBS, y Chrome otra vez): de cada uno, su primera ventana, el título
+de su acción, una captura (PREFIJO.<programa>.png), lo que tarda en responder a una tecla, el menú del botón derecho,
+moverlo y agrandarlo (cuadros por segundo), su memoria, y cerrarlo con su atajo. Al final, varios a la vez
+(PREFIJO.varios.png). Lo medido, en PREFIJO.medidas.txt.
+
 Cada paso espera su línea en la salida serie y repite la orden (hasta tres veces) si no llega. Teclado español: el
 guion de la orden "-" es la tecla de la barra en el de EE. UU.
 """
@@ -334,6 +341,216 @@ def terminal_dashos():
 # CAJA_SOLO=gtk, firefox o grandes (los dos; para probarlos sin esperar a lo demás, caja-linux-grandes): en el modo wayland, solo eso
 # programa grande, sin la ventana de prueba, foot ni los hostiles. Las líneas esperadas de siempre no salen enteras.
 solo = os.environ.get("CAJA_SOLO", "")
+
+# linux-apps-grandes (`make arranque-virt-programas`): los programas grandes de verdad, uno a uno. Qué se espera de cada
+# uno: el título que pone en la barra de DashOS su acción (la página, el fichero, el documento, la imagen), una línea suya
+# por hvc0 si la hay, el atajo con que se cierra (como una persona; "barra": el botón de cerrar de la barra de DashOS) y
+# una tecla que cambia lo que se ve (para medir lo que tarda en responder al teclado).
+PROGRAMAS = {
+    "chrome": dict(titulo=r"Página de DashOS", cerrar="ctrl-shift-w", tecla="ctrl-l", nombre="Google Chrome"),
+    "code": dict(titulo=r"ejemplo\.c", cerrar="ctrl-q", tecla="ret", nombre="Visual Studio Code"),
+    "claude": dict(titulo=r"Claude", cerrar="ctrl-q", tecla=None, nombre="Claude Desktop"),
+    "libreoffice": dict(titulo=r"carta\.fodt", cerrar="ctrl-q", tecla="a", nombre="LibreOffice Writer"),
+    "gimp": dict(titulo=r"imagen", cerrar="ctrl-q", tecla="shift-equal", nombre="GIMP"),
+    "blender": dict(titulo=r"Blender", linea=r"blender: escena con [^\n]*Cube", cerrar="ctrl-q", tecla="n", nombre="Blender"),
+    "obs": dict(titulo=r"OBS", cerrar="barra", tecla=None, nombre="OBS Studio"),
+}
+
+
+def ppm_igual(a, b):
+    try:
+        return open(a, "rb").read() == open(b, "rb").read()
+    except OSError:
+        return True
+
+
+def latencia_tecla(tecla, plazo=20.0):
+    """Lo que tarda la pantalla en cambiar tras una tecla: capturas seguidas hasta que una es distinta de la de antes
+    (cada `screendump` de 1920x1080 tarda en QEMU; la medida es gruesa, de unas décimas)."""
+    antes = prefijo + ".lat0.ppm"
+    mandar("screendump " + antes)
+    time.sleep(1.0)
+    t0 = time.time()
+    mandar("sendkey " + tecla)
+    k = 0
+    while time.time() - t0 < plazo:
+        k += 1
+        ahora = prefijo + f".lat{k % 2 + 1}.ppm"
+        mandar("screendump " + ahora)
+        time.sleep(0.15)
+        if not ppm_igual(antes, ahora):
+            return time.time() - t0
+    return None
+
+
+def arrastrar_despacio(desde, pasos, paso):
+    """Como `arrastrar`, con el botón pulsado 1,5 s antes de moverse y 3 s después (sin soltar), y unos pasos más."""
+    ir_a(*desde)
+    mandar("mouse_button 1", pausa=0.1)
+    time.sleep(1.5)
+    mandar(*[f"mouse_move {paso[0]} {paso[1]}" for _ in range(pasos)], pausa=0.06)
+    time.sleep(3.0)
+    mandar(*[f"mouse_move {paso[0]} {paso[1]}" for _ in range(3)], pausa=0.2)
+    time.sleep(1.0)
+    mandar("mouse_button 0", pausa=0.1)
+    time.sleep(0.5)
+
+
+def emergentes():
+    return len(re.findall(r"\[compositor\] emergente de caja-linux", texto()))
+
+
+def arrastres():
+    return re.findall(r"\[compositor\] arrastre: ([^\n]*)", texto())
+
+
+def un_programa(p, cfg, vez):
+    nom = cfg["nombre"]
+    n = len(ventanas_linux())
+    marca = len(texto())
+    if not esperar_n(rf"linux: {p}: empieza", vez, 600):
+        fallo(f"{nom}: no empezó")
+        return
+    t0 = time.time()
+    # Cuentan las ventanas de antes de que empiece, no las de antes de llegar aquí: tras un programa que el director
+    # tuvo que cerrar, el siguiente empieza enseguida y su ventana puede salir antes de que este guion vuelva.
+    empieza = list(re.finditer(rf"linux: {p}: empieza", texto()))[vez - 1]
+    n = len(re.findall(VENTANA_LINUX, texto()[: empieza.start()]))
+    # Su primera ventana, o el director dice que acabó sin ella (con lo que dijo el programa).
+    muertos = len(re.findall(rf"linux: programas: {p} acabó sin ventana", texto()))
+    v = None
+    while time.time() - t0 < 1200 and time.time() - inicio < total:
+        v = esperar_ventana(n, 2)
+        if v or len(re.findall(rf"linux: programas: {p} acabó sin ventana", texto())) > muertos:
+            break
+    if not v:
+        time.sleep(3.0)
+        dice = re.findall(rf"linux: {p} dice: ([^\n]*)", texto())[-6:]
+        fallo(f"{nom}: sin ventana a los {time.time() - t0:.0f} s" + (": " + " | ".join(d.strip() for d in dice) if dice else ""))
+        return
+    t_ventana = time.time() - t0
+    x, y, geo = v
+    w = ventanas_linux()[n]
+    ancho, alto = (int(w[6]), int(w[7])) if w[6] else (800, 600)
+    csd = geo is not None
+    gx, gy, gw, gh = geo if geo else (0, 0, ancho, alto)
+    apuntar(f"{nom}: primera ventana a los {t_ventana:.1f} s ({'se pinta su barra' if csd else 'con la barra de DashOS'}, {gw}x{gh})")
+    # La acción: su título en la barra de DashOS (la ventana con el teclado), y su línea si la tiene.
+    if esperar(r"\[barra\] título: Linux · [^\n]*" + cfg["titulo"], 600):
+        apuntar(f"{nom}: título con su acción a los {time.time() - t0:.1f} s: {titulos()[-1]}")
+    else:
+        fallo(f"{nom}: la barra no dijo su título ({cfg['titulo']})")
+    if cfg.get("linea"):
+        if esperar(cfg["linea"], 300):
+            apuntar(f"{nom}: {re.findall(cfg['linea'], texto())[-1].strip()}")
+        else:
+            fallo(f"{nom}: no salió «{cfg['linea']}»")
+    time.sleep(15.0)
+    capturar(prefijo + "." + p + (f"-{vez}" if vez > 1 else ""))
+    centro = (x + gx + gw // 2, y + gy + gh // 2)
+    # Que tenga el teclado (un clic en medio) y lo que tarda en responder a una tecla.
+    if vez == 1:
+        clic(*centro)
+        time.sleep(3.0)
+        if cfg["tecla"]:
+            lat = latencia_tecla(cfg["tecla"])
+            apuntar(f"{nom}: la pantalla cambia {f'a los {lat:.2f} s' if lat else 'no cambia en 20 s'} de pulsar {cfg['tecla']}")
+            mandar("sendkey esc")
+            time.sleep(2.0)
+        # Un menú del botón derecho (emergente, xdg_popup) en medio de la ventana.
+        n_em = emergentes()
+        ir_a(*centro)
+        mandar("mouse_button 2", "mouse_button 0", pausa=0.08)
+        if esperar_n(r"\[compositor\] emergente de caja-linux", n_em + 1, 40):
+            time.sleep(5.0)
+            capturar(prefijo + "." + p + "-menu")
+            apuntar(f"{nom}: el menú del botón derecho, emergente")
+        else:
+            apuntar(f"{nom}: el botón derecho no abre un emergente de Wayland (o lo pinta dentro de su ventana)")
+        mandar("sendkey esc")
+        time.sleep(2.0)
+        # Moverla por su barra y agrandarla por su borde izquierdo: los cuadros por segundo de cada cosa.
+        # Con el botón pulsado un rato antes y después de moverse: un programa que se pinta su barra (Chrome, Electron,
+        # GTK) pide `xdg_toplevel.move` cuando ve el arrastre, y en QEMU sin aceleración eso llega tarde; si el botón ya se
+        # soltó, el compositor no lo atiende (como cualquiera: el arrastre es del botón pulsado).
+        antes = len(arrastres())
+        barra = (x + gx + gw // 3, y + gy + 14) if csd else (x + 120, y - 20)
+        arrastrar_despacio(barra, 30, (3, 2))
+        if esperar_n(r"\[compositor\] arrastre: ", antes + 1, 40):
+            apuntar(f"{nom}: mover, {arrastres()[-1]}")
+            x, y = x + 90, y + 60
+        else:
+            apuntar(f"{nom}: no se movió arrastrando su barra")
+        # El borde izquierdo: el de DashOS (fuera de la ventana) o, si se pinta la suya, el suyo (por dentro).
+        antes = len(arrastres())
+        arrastrar_despacio((x + gx + 2 if csd else x - 3, y + gy + gh // 2), 20, (-3, 0))
+        if esperar_n(r"\[compositor\] arrastre: ", antes + 1, 40):
+            apuntar(f"{nom}: redimensionar, {arrastres()[-1]}")
+        else:
+            apuntar(f"{nom}: no se agrandó arrastrando su borde izquierdo")
+        time.sleep(8.0)
+        capturar(prefijo + "." + p + "-movida")
+        x -= 60
+        gw += 60
+    # Su memoria (la dice el director a los 30 s de tener título).
+    if esperar(rf"linux: memoria {p}: [^\n]*", 600):
+        m = re.findall(rf"linux: memoria {p}: ([^\n]*)", texto())[-1].strip()
+        apuntar(f"{nom}: memoria: {m}")
+    # Cerrarlo como una persona: un clic dentro y su atajo, o el botón de cerrar de la barra de DashOS.
+    hecho = rf"linux: programas: {p} cerrado"
+    antes = len(re.findall(hecho, texto()))
+    if cfg["cerrar"] == "barra":
+        clic(x + ancho - 20, y - 20)
+    else:
+        clic(x + gx + gw // 2, y + gy + gh // 2)
+        time.sleep(1.0)
+        mandar("sendkey " + cfg["cerrar"])
+    if esperar_n(hecho, antes + 1, 120):
+        apuntar(f"{nom}: cerrado con {cfg['cerrar']}")
+    else:
+        apuntar(f"{nom}: no se cerró con {cfg['cerrar']} en 2 minutos (lo cierra el director)")
+        esperar(rf"linux: programas: {p} sigue abierto", 900)
+
+
+if modo == "programas":
+    lista = os.environ.get("CAJA_PROGRAMAS", "chrome code claude libreoffice gimp blender obs chrome").split()
+    if not esperar(r"login: root \(automatic login\)", total):
+        sys.exit(1)
+    time.sleep(5.0)
+    clic_en_ventana()
+    paso("systemctl is-active dashos-puente", r"linux: active\s*$|linux: active\n", 120)
+    # La red de punta a punta (DHCP, DNS, HTTP) contra la red aislada de la prueba (`tools/red_aislada.py`).
+    if paso("prueba-red", r"linux: red: \d+, \d+ bytes en [^\n]*B/s", 300):
+        for l in re.findall(r"linux: (red: [^\n]*)", texto()):
+            apuntar(l.strip())
+    teclear("prueba-programas " + " ".join(lista))
+    vistos = {}
+    for p in lista:
+        vistos[p] = vistos.get(p, 0) + 1
+        if p in PROGRAMAS:
+            un_programa(p, PROGRAMAS[p], vistos[p])
+    if not esperar(r"linux: programas: hecho", 1800):
+        fallo("el director no acabó")
+    # Varios a la vez, con la terminal de la caja (nativa) a la vista.
+    time.sleep(5.0)
+    a_la_terminal()
+    varios = os.environ.get("CAJA_VARIOS", "chrome libreoffice gimp").split()
+    n = len(ventanas_linux())
+    if varios:
+        teclear("prueba-varios " + " ".join(varios))
+    if varios and esperar(r"linux: varios: \d+ títulos a los \d+ s", 1800):
+        esperar_ventana(n + len(varios) - 1, 300)
+        time.sleep(30.0)
+        capturar(prefijo + ".varios")
+        apuntar(re.findall(r"linux: (varios: \d+ títulos[^\n]*)", texto())[-1].strip())
+    if varios and esperar(r"linux: memoria varios: [^\n]*", 600):
+        apuntar("varios: memoria: " + re.findall(r"linux: memoria varios: ([^\n]*)", texto())[-1].strip())
+    if varios:
+        esperar(r"linux: varios: hecho", 600)
+    time.sleep(5.0)
+    a_la_terminal()
+    teclear("poweroff")
+    sys.exit(0)
 
 if modo == "wayland":
     if not esperar(r"login: root \(automatic login\)", total):
