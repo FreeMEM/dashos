@@ -51,6 +51,9 @@ pub const ESPERA_ARRANQUE_US: u64 = 200_000;
 /// Lo que se ve el dock al arrancar el escritorio antes de esconderse solo: así se sabe dónde está (lo pidió el
 /// usuario, 2026-12-03).
 pub const ENSENAR_AL_ARRANCAR_US: u64 = 5_000_000;
+/// Lo que mide de grueso la raya del borde que saca el dock escondido. En DMS, 1; con 1, en una ventana de QEMU escalada
+/// el ratón no llegaba a ella y el dock no salía (lo contó el usuario, 2026-12-03).
+pub const RAYA_ESCONDIDO: i32 = 6;
 
 /// Una ventana abierta, como la da el compositor (`dashos_dock_v1.ventana`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -397,10 +400,11 @@ pub fn disponer(aj: &Dock, items: &[Elemento], desplegado: bool, pantalla: (i32,
         celdas_eje.push((pos, margen + aj.relleno, l, aj.iconos));
         pos += l + aj.separacion;
     }
-    // Lo que recibe el ratón: visto, el cuerpo con su relleno y el hueco del saltito; escondido, una raya de 1 en el
-    // borde de la pantalla, de lo que mide el cuerpo con su relleno (`dockMouseArea` con `reveal` falso).
+    // Lo que recibe el ratón: visto, el cuerpo con su relleno y el hueco del saltito; escondido, una raya de
+    // `RAYA_ESCONDIDO` en el borde de la pantalla, de lo que mide el cuerpo con su relleno (`dockMouseArea` con `reveal`
+    // falso; en DMS, de 1).
     let vista_eje = (0, 0, largo_capa, (superficie + borde + cabecera).min(a_traves));
-    let escondida_eje = (0, 0, largo_capa, 1);
+    let escondida_eje = (0, 0, largo_capa, RAYA_ESCONDIDO.min(a_traves));
     // Del eje a la capa: `cross` 0 es el borde de la pantalla.
     let a_capa = |(a, c, l, g): (i32, i32, i32, i32)| -> Caja {
         match aj.posicion {
@@ -822,7 +826,7 @@ mod pruebas {
         assert_eq!(d.escondido, 58);
         assert_eq!(d.celdas[0], Caja { x: 8, y: 30, w: 40, h: 40 });
         assert_eq!(d.celdas[1].x, 52);
-        assert_eq!(d.entrada_escondida, Caja { x: 0, y: 73, w: 188, h: 1 });
+        assert_eq!(d.entrada_escondida, Caja { x: 0, y: 68, w: 188, h: 6 });
         // El indicador, en los 4 de relleno de abajo: 4 × 4, el activo de 12.
         let p = indicador(&aj, &it[2], d.celdas[2]);
         assert_eq!(p, alloc::vec![(Caja { x: d.celdas[2].x + 14, y: 70, w: 12, h: 4 }, true)]);
