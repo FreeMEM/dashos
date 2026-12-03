@@ -17,8 +17,12 @@
 //! - la referencia de registros pública de un DWC3 de otra casa (la de AMD-Xilinx para la Zynq UltraScale+, UG1087):
 //!   GSNPSID en 0xC120 y GCTL en 0xC110. Solo se leen, para la foto.
 //!
-//! Lo que no se sabe y la Pi 5 dirá: si los MISC_* están donde en la 2711, el valor de `EXT_CFG_INDEX` que deja el
-//! firmware, el número de aparato del RP1, si el firmware deja abierta la ventana de entrada y si enciende el bus maestro.
+//! Lo que no se sabe y la Pi 5 dirá: el valor de `EXT_CFG_INDEX` que deja el firmware, el número de aparato del RP1, si
+//! el firmware deja abierta la ventana de entrada y si enciende el bus maestro.
+//!
+//! Desde `docs/spec/hw/pcie-bcm2712.md` (§4.1): los MISC_* están donde en la 2711, salvo `HARD_DEBUG`, que en la 2712
+//! está en 0x4304 (no en 0x4204), y `RGR1_SW_INIT_1` (0x9210), que la 2712 no usa: el reinicio del puente va por el
+//! controlador de reinicios `bcm_reset` (la línea de `resets` del árbol; la 44 para el RP1). Se lee su estado ahí.
 
 use core::fmt::{self, Arguments};
 
@@ -41,6 +45,8 @@ pub struct Datos {
     pub rp1: Option<(u64, u64)>,
     /// Los dos xHCI (`snps,dwc3` bajo `rp1`), como direcciones del RP1 (0xC0_4020_0000...).
     pub usb: [Option<u64>; 2],
+    /// El reinicio del puente (`resets`, "bridge"): los registros del controlador de reinicios y la línea. Solo se lee.
+    pub puente: Option<(u64, u32)>,
 }
 
 /// Las líneas del panel que pinta `examinar` (su número; quien llama las pone donde quiera).
@@ -78,10 +84,9 @@ const WIN0_BASE_LIMIT: u64 = 0x4070;
 const WIN0_BASE_HI: u64 = 0x4080;
 const WIN0_LIMIT_HI: u64 = 0x4084;
 const UBUS_BAR2_REMAP: u64 = 0x40B4;
-const HARD_DEBUG: u64 = 0x4204;
+const HARD_DEBUG: u64 = 0x4304;
 const EXT_CFG_DATA: u64 = 0x8000;
 const EXT_CFG_INDEX: u64 = 0x9000;
-const SW_INIT_1: u64 = 0x9210;
 
 /// El fabricante de PCI de Raspberry Pi Ltd (lista pública de la PCI-SIG).
 pub const FABRICANTE_RPI: u32 = 0x1DE4;
@@ -121,11 +126,18 @@ pub fn examinar(bus: &mut dyn Bus, d: &Datos, s: &mut dyn Salida) -> Option<Resu
         return None;
     };
     let estado = r(bus, PCIE_STATUS).unwrap_or(0);
-    let init = r(bus, SW_INIT_1).unwrap_or(0);
+    // El estado del reinicio del puente, en su banco del controlador de reinicios (registro de estado en +8; un banco
+    // cada 0x18 por cada 32 líneas): "sí" si sigue en reinicio.
+    let init = d.puente.and_then(|(base, linea)| bus.leer(base + 0x18 * (linea / 32) as u64 + 8).map(|v| v & (1 << (linea % 32)) != 0));
+    let init = match init {
+        Some(true) => "sí",
+        Some(false) => "no",
+        None => "?",
+    };
     let depurar = r(bus, HARD_DEBUG).unwrap_or(0);
     let ctrl = r(bus, MISC_CTRL).unwrap_or(0);
     s.registro(format_args!(
-        "rp1: PCIe {:#x}: revisión {:#x}, MISC_PCIE_STATUS {:#x}, RGR1_SW_INIT_1 {:#x}, HARD_DEBUG {:#x}, MISC_CTRL {:#x}",
+        "rp1: PCIe {:#x}: revisión {:#x}, MISC_PCIE_STATUS {:#x}, puente en reinicio {}, HARD_DEBUG {:#x}, MISC_CTRL {:#x}",
         rc, revision, estado, init, depurar, ctrl
     ));
     let (modo_rc, dl, phy) = (estado & (1 << 7) != 0, estado & (1 << 5) != 0, estado & (1 << 4) != 0);
@@ -134,7 +146,7 @@ pub fn examinar(bus: &mut dyn Bus, d: &Datos, s: &mut dyn Salida) -> Option<Resu
             P_PCIE,
             Some(false),
             format_args!(
-                "PCIe del RP1: enlace CAÍDO (estado {:#x}, rev {:#x}, init {:#x}): ¿falta pciex4_reset=0 en config.txt?",
+                "PCIe del RP1: enlace CAÍDO (estado {:#x}, rev {:#x}, puente en reinicio {}): ¿falta pciex4_reset=0 en config.txt?",
                 estado, revision, init
             ),
         );
@@ -503,6 +515,7 @@ mod pruebas {
             entrada: Some((0x10_0000_0000, 0, 0x10_0000_0000)),
             rp1: Some((0xC0_4000_0000, 0)),
             usb: [Some(0xC0_4020_0000), Some(0xC0_4030_0000)],
+            puente: None,
         }
     }
 
@@ -590,6 +603,19 @@ mod pruebas {
         assert_eq!(r.usb[0], Some(VENTANA + 0x0120_0000));
         assert_eq!(r.usb[1], None);
         assert_eq!(p.panel[&P_USB1].0, Some(false));
+    }
+
+    #[test]
+    fn hard_debug_y_puente_de_la_2712() {
+        // HARD_DEBUG en 0x4304 y el reinicio del puente por su controlador (aquí, un banco falso dentro del modelo).
+        let mut m = Modelo::nuevo();
+        m.regs.insert(RC + 0x4304, 0xABC);
+        m.regs.insert(RC + 0x100 + 0x18 + 8, 1 << 12);
+        let mut d = datos();
+        d.puente = Some((RC + 0x100, 44));
+        let mut p = Pantalla::default();
+        assert!(examinar(&mut m, &d, &mut p).is_some());
+        assert!(p.registro[0].contains("puente en reinicio sí") && p.registro[0].contains("HARD_DEBUG 0xabc"), "{}", p.registro[0]);
     }
 
     #[test]

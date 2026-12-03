@@ -706,6 +706,37 @@ static int ejecuta(const char *nombre, const uint8_t *desde, const uint8_t *hast
     return ejecuta_tarea(nombre, (uint32_t)donde, caja_dosbase(), 0, NULL);
 }
 
+/* U7: lo que tarda el JIT en seis trabajos típicos de un programa del Amiga (jit-host/medidas/banco.c), en la zona de
+   los programas planos (0x140000, la de mala.bin, que va después). Es para comparar en la misma CPU la caja que gira
+   los bytes (little-endian) con la de siempre: el mismo kernel con CAJA_ORDEN=le y sin él. Cada uno, la mejor de
+   tres vueltas (la primera traduce). No es prueba: no suma fallos. */
+extern const uint8_t prog_b_registros[], prog_b_registros_fin[], prog_b_copiar[], prog_b_copiar_fin[],
+    prog_b_ordenar[], prog_b_ordenar_fin[], prog_b_crc[], prog_b_crc_fin[], prog_b_lista[], prog_b_lista_fin[],
+    prog_b_fpu[], prog_b_fpu_fin[];
+
+static void medir_u7(void)
+{
+    static const struct { const char *nombre; const uint8_t *desde, *hasta; } b[] = {
+        { "registros", prog_b_registros, prog_b_registros_fin }, { "copiar", prog_b_copiar, prog_b_copiar_fin },
+        { "ordenar", prog_b_ordenar, prog_b_ordenar_fin }, { "crc", prog_b_crc, prog_b_crc_fin },
+        { "lista", prog_b_lista, prog_b_lista_fin }, { "fpu", prog_b_fpu, prog_b_fpu_fin },
+    };
+    uint32_t us[6], total = 0;
+    for (int i = 0; i < 6; i++) {
+        uint64_t mejor = ~0ULL;
+        for (int vuelta = 0; vuelta < 3; vuelta++) {
+            uint64_t t0 = ahora_us();
+            ejecuta(b[i].nombre, b[i].desde, b[i].hasta, 0x00140000);
+            uint64_t t = ahora_us() - t0;
+            if (t < mejor) mejor = t;
+        }
+        us[i] = (uint32_t)mejor;
+        total += us[i];
+    }
+    di("medida U7 (%s, us, la mejor de 3): registros %u, copiar %u, ordenar %u, crc %u, lista %u, fpu %u; total %u\n",
+       motor_nombre(), us[0], us[1], us[2], us[3], us[4], us[5], total);
+}
+
 /* --- Ejecutables hunk (hunk.c): su memoria, de AllocMem de exec --- */
 
 static int hunks_vivos;
@@ -1725,6 +1756,8 @@ int caja_main(void)
         }
 #endif
     }
+
+    medir_u7();
 
     if (fallos) return 10 + fallos;
 

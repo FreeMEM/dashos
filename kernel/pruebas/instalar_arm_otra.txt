@@ -1,0 +1,3 @@
+# S32 en ARM: `prueba-instalar-arm`, escenario corte, la segunda vez: o instala o se niega (lo mira el guion).
+~[instalador] plan sin manos en el pendrive
+~[instalador] SIN MANOS:

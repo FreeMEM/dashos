@@ -1407,13 +1407,17 @@ fn apariencia(_ap: &Apariencia, _cajas: &Ajuste) -> (Vec<String>, Vec<String>) {
         let en_pantalla = if estado == 0 && *f == visto { alloc::format!(" · {}", tr(42, "en pantalla")) } else { String::new() };
         l.push(alloc::format!("{}{}", trf(43, "Fondo: {}", &[f]), en_pantalla));
     }
+    // S37: el estilo de los iconos de DashOS (A tonal, B volumen, C biselado), que cambia con cada Intro.
+    let actual = leer_ajuste(FICHERO_ICONOS).ok();
+    let estilo = actual.as_deref().map_or(Default::default(), kit::iconos::freedesktop::estilo_de);
+    l.push(alloc::format!("Estilo de iconos: {}", estilo.nombre()));
     // S37: los iconos de los ficheros, si el usuario ha instalado algún tema de Linux en `Home:Iconos/` (si no, no hay
     // nada que elegir y no sale): los de DashOS o uno de ellos.
     let temas = temas_iconos();
     // Rama `fondos`: la herramienta de fondos (al final, para no mover las filas de antes).
     let herramienta = String::from(tr(240, "Fondos de escritorio: abrir la herramienta…"));
     if !temas.is_empty() {
-        let elegido = leer_ajuste(FICHERO_ICONOS).ok().and_then(|b| kit::iconos::freedesktop::eleccion_de(&b));
+        let elegido = actual.as_deref().and_then(kit::iconos::freedesktop::eleccion_de);
         l.push(alloc::format!("{}{}", "Iconos: los de DashOS", marca(elegido.is_none())));
         for (cajon, nombre) in &temas {
             l.push(alloc::format!("Iconos: {}{}", nombre, marca(elegido.as_deref() == Some(cajon.as_str()))));
@@ -3710,9 +3714,21 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                         }
                         // S37: los iconos de los ficheros (los de DashOS o un tema de Linux de `Home:Iconos/`). Va a
                         // `ENV:` y se guarda en `ENVARC:`; el explorador lo lee al prepararse.
-                        k if k >= (FILAS_FIJAS + lista_fondos.len()) as i64 => {
+                        // S37: el estilo de los iconos: el siguiente (A, B, C y otra vez A), en `ENV:` y `ENVARC:`.
+                        k if k == (FILAS_FIJAS + lista_fondos.len()) as i64 => {
+                            let antes = leer_ajuste(FICHERO_ICONOS).ok();
+                            let siguiente = antes.as_deref().map_or(Default::default(), kit::iconos::freedesktop::estilo_de).siguiente();
+                            let texto = kit::iconos::freedesktop::texto_de_estilo(siguiente, antes.as_deref());
+                            let usado = escribir_env(FICHERO_ICONOS, texto.as_bytes());
+                            let guardado = if usado.is_ok() { guardar_en_envarc(FICHERO_ICONOS) } else { -1 };
+                            println!("  [centro] Estilo de iconos: {}; en ENV: {:?}; guardado: {}", siguiente.nombre(), usado, guardado);
+                            (lineas_registro, lista_fondos) = apariencia(&ap, &cajas);
+                            i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));
+                            cambio = true;
+                        }
+                        k if k > (FILAS_FIJAS + lista_fondos.len()) as i64 => {
                             let temas = temas_iconos();
-                            let j = k as usize - FILAS_FIJAS - lista_fondos.len();
+                            let j = k as usize - FILAS_FIJAS - lista_fondos.len() - 1;
                             if j <= temas.len() {
                                 let tema = if j == 0 { None } else { Some(temas[j - 1].0.as_str()) };
                                 let antes = leer_ajuste(FICHERO_ICONOS).ok();

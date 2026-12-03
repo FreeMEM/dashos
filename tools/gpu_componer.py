@@ -39,7 +39,11 @@ TRANSPORTES = caja.QEMU_VIRT["virtio"] + ["0x0a003800:44"]
 
 
 def compilar_pc(sal):
-    subprocess.run(["gcc", "-O2", "-Wall", "-o", str(sal), str(FUENTE), "-lEGL", "-lGLESv2", "-lgbm", "-lm"], check=True)
+    # componer_gl.c incluye xf86drm.h, que vive en la carpeta de libdrm.
+    drm = subprocess.run(["pkg-config", "--cflags", "--libs", "libdrm"], capture_output=True, text=True,
+                         check=True).stdout.split()
+    subprocess.run(["gcc", "-O2", "-Wall", "-o", str(sal), str(FUENTE), *drm, "-lEGL", "-lGLESv2", "-lgbm", "-lm"],
+                   check=True)
 
 
 def compilar_aarch64(sal):

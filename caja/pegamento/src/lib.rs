@@ -190,8 +190,14 @@ const N_INTERRUPCION: u16 = 0xff01;
 /// Llaves de la caja (`kernel/src/inicio.rs`): 1 el permiso de página 0, 2 el canal "ventanas", 3 "archivos".
 /// Las llaves de los canales, por su nombre en la tabla de llaves (A1: la caja de usar lleva una de datos más,
 /// "caja-uso", y los números se corren); sin tabla, las de siempre.
+#[cfg(feature = "dashos")]
 fn llave_ventanas() -> u32 {
     dashos::llaves::buscar("ventanas").unwrap_or(2)
+}
+/// En la caja de Linux no hay tabla de llaves: la de siempre.
+#[cfg(not(feature = "dashos"))]
+fn llave_ventanas() -> u32 {
+    2
 }
 #[cfg(feature = "dashos")]
 fn llave_archivos() -> u32 {

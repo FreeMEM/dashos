@@ -12,6 +12,7 @@ ventana tiene su imagen, la guarda en `png` y hace las acciones, en orden:
     mover:X,Y        el ratón a (X, Y) en la ventana (píxeles de su búfer)
     clic:X,Y         mover y un clic del botón izquierdo
     mover:X,Y@N, clic:X,Y@N   lo mismo en la ventana N (1, la primera; en el orden en que se abrieron)
+    apretar:X,Y[@N]  mover y apretar el botón izquierdo (sin soltarlo); soltar: soltarlo
     esperar:S        S segundos
     foto:FICHERO     la ventana en ese PNG, como esté
     fotoultima:FICHERO  la última ventana que se abrió, en ese PNG
@@ -225,7 +226,13 @@ def main():
             a = acciones.pop(0)
             que, _, arg = a.partition(":")
             sup = v[0] if v else 0
-            if que in ("mover", "clic"):
+            if que == "soltar":
+                serie += 1
+                evento(c, puntero, 3, struct.pack("<IIII", serie, 0, 0x110, 0))
+                evento(c, puntero, 5)
+                decir("soltar")
+                siguiente = time.time() + 0.3
+            elif que in ("mover", "clic", "apretar"):
                 sitio, _, n = arg.partition("@")
                 if n:
                     w = ventanas()
@@ -241,6 +248,10 @@ def main():
                 else:
                     evento(c, puntero, 2, struct.pack("<I", 0) + fijo(x) + fijo(y))               # motion
                 evento(c, puntero, 5)                                                              # frame
+                if que == "apretar":
+                    serie += 1
+                    evento(c, puntero, 3, struct.pack("<IIII", serie, 0, 0x110, 1))
+                    evento(c, puntero, 5)
                 if que == "clic":
                     for estado in (1, 0):
                         serie += 1

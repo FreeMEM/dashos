@@ -888,6 +888,12 @@ impl Compositor for CompositorWayland {
         e.empezar(top, xdg_toplevel::req::SET_TITLE).texto(Some(&titulo)).fin();
         // A2: el de su programa (la ruta con que se lanzó), para que el dock lo fije y lo vuelva a abrir.
         let app: String = v.app.chars().take(200).collect();
+        // En Linux, `CAJA_AMIGA_APP_ID` (si se da) manda sobre el del programa: junta las ventanas con su lanzador.
+        #[cfg(not(feature = "dashos"))]
+        let app: String = match crate::letras::app_id() {
+            "caja-amiga" => app,
+            elegido => String::from(elegido),
+        };
         crate::di(&alloc::format!("ventana \"{}\" de {}: app_id {}", v.titulo, v.programa, if app.is_empty() { "caja-amiga" } else { &app }));
         e.empezar(top, xdg_toplevel::req::SET_APP_ID).texto(Some(if app.is_empty() { "caja-amiga" } else { &app })).fin();
         // La barra de DashOS: antes del primer commit (en la versión 1, una ventana con búfer ya no puede pedirla).

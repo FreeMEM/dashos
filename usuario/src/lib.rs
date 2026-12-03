@@ -482,9 +482,9 @@ pub mod maquina {
 
     /// Lo que necesita el servicio de la caja Linux además de la RAM de su invitado: las tablas de la etapa 2, su
     /// montón (el disco del invitado, la ventana de la terminal), las pilas de sus hilos y las memorias del puente de
-    /// Wayland (los búferes de los programas gráficos de Linux, hasta `wayland::puente::MAX_MEMORIA_TOTAL`, 24 MB) y
+    /// Wayland (los búferes de los programas gráficos de Linux, hasta `wayland::puente::MAX_MEMORIA_TOTAL`, 64 MB) y
     /// la virtio-gpu de la caja (S25: 8 MB de recursos y 1,2 MB de la ventana de su pantalla).
-    pub const MARGEN_SERVICIO: u64 = 66 << 20;
+    pub const MARGEN_SERVICIO: u64 = 106 << 20;
 
     /// La RAM de serie del invitado de la caja Linux con `ram` bytes en la máquina (decisiones del usuario del
     /// 2026-11-12 y del 2026-11-13): 1 GB con 8 GB o más, 512 MB con 4 GB o más, 256 MB con 2 GB o más y 128 MB con

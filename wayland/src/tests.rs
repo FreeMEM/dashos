@@ -1599,7 +1599,7 @@ mod ventanas {
         preparar(&mut e, llave);
         e.empezar(7, wl_surface::req::COMMIT).fin();
         let ev = mandar(escena, con, c, &e);
-        let conf: Vec<_> = ev.iter().filter(|x| (x.0 == 9 || x.0 == 10) && !(x.0 == 10 && x.1 == xdg_toplevel::ev::CONFIGURE_BOUNDS)).collect();
+        let conf: Vec<_> = ev.iter().filter(|x| (x.0 == 9 || x.0 == 10) && !(x.0 == 10 && matches!(x.1, xdg_toplevel::ev::CONFIGURE_BOUNDS | xdg_toplevel::ev::WM_CAPABILITIES))).collect();
         assert_eq!((conf[0].0, conf[0].1), (10, xdg_toplevel::ev::CONFIGURE));
         assert_eq!((conf[1].0, conf[1].1), (9, xdg_surface::ev::CONFIGURE));
         let serie = u32::from_le_bytes(conf[1].2[..4].try_into().unwrap());
@@ -1612,6 +1612,35 @@ mod ventanas {
         mandar(escena, con, c, &e);
         assert!(con.roto.is_none(), "{:?}", con.roto);
         serie
+    }
+
+    /// linux-apps-grandes: desde xdg_wm_base 5, `wm_capabilities` antes del primer configure, con lo que DashOS hace
+    /// (maximizar). Sin él, Chrome y Electron quitaban su botón de maximizar. Con la versión 4, no se manda.
+    #[test]
+    fn capacidades_de_la_ventana() {
+        for (version, manda) in [(6u32, true), (5, true), (4, false)] {
+            let mut escena = Escena::new(Mem::default(), 0);
+            let mut con = Conexion::new();
+            // Como `preparar`, con la versión de la vuelta y sin búfer.
+            let mut b = Escritor::new();
+            b.empezar(1, wl_display::req::GET_REGISTRY).uint(2).fin();
+            b.empezar(2, wl_registry::req::BIND).uint(1).texto(Some("wl_compositor")).uint(6).uint(3).fin();
+            b.empezar(2, wl_registry::req::BIND).uint(3).texto(Some("xdg_wm_base")).uint(version).uint(8).fin();
+            b.empezar(3, wl_compositor::req::CREATE_SURFACE).uint(7).fin();
+            b.empezar(8, xdg_wm_base::req::GET_XDG_SURFACE).uint(9).uint(7).fin();
+            b.empezar(9, xdg_surface::req::GET_TOPLEVEL).uint(10).fin();
+            b.empezar(7, wl_surface::req::COMMIT).fin();
+            let ev = mandar(&mut escena, &mut con, 1, &b);
+            assert!(con.roto.is_none(), "{:?}", con.roto);
+            let cap = ev.iter().position(|x| x.0 == 10 && x.1 == xdg_toplevel::ev::WM_CAPABILITIES);
+            let conf = ev.iter().position(|x| x.0 == 10 && x.1 == xdg_toplevel::ev::CONFIGURE).unwrap();
+            assert_eq!(cap.is_some(), manda, "versión {version}: {ev:?}");
+            if let Some(k) = cap {
+                assert!(k < conf, "antes del configure");
+                // El array: su largo (4) y un u32 con maximize (2).
+                assert_eq!(ev[k].2, [4, 0, 0, 0, 2, 0, 0, 0]);
+            }
+        }
     }
 
     /// S8: mientras se escribe en una ventana, una nueva de otro programa no se lleva el teclado.

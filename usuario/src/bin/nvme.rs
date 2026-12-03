@@ -13,6 +13,15 @@
 //! dirección de bus es la física. Con páginas de 4 KB (CC.MPS = 0): una transferencia de hasta dos páginas se
 //! describe con PRP1 y PRP2; una mayor, hasta la ventana entera (64 KB), con PRP2 apuntando a una lista de páginas
 //! (4.1.1, "PRP List"; paso F de docs/MULTITAREA_LOOP.md: antes, 8 KB por orden como mucho).
+//!
+//! **Solo lectura** (la Pi 5, `docs/spec/hw/pcie-bcm2712.md` §8 y §9.2): con la llave "nvme-solo-leer" (de `inicio`), no
+//! manda al disco más que Identify, crear las colas de E/S y Read; escribir, vaciar y descartar se rechazan con -6 antes
+//! de llegar al disco, y `enviar` no deja salir ninguna otra orden aunque algo se equivoque más arriba. Escribe además los
+//! pasos 10 a 13 del diagnóstico ("[nvme] paso N", que el panel del kernel pone en su línea). El primer byte de esa
+//! llave es el modo: 1, el diagnóstico (`make pi5-nvme`): al acabar de leer, aviso de apagado al disco y se queda quieto;
+//! 0, sirve el disco (en vivo, al instalador); 2, DashOS instalado (opción `instalado`): sirve y deja escribir, pero
+//! solo a `archivos` y al comprobador, cada uno en su tramo (la partición de DashOS): nadie más tiene tramo, ni el
+//! disco entero ni la prueba en bruto, así que el resto del disco (el Linux de al lado) ni se nombra.
 
 #![no_std]
 #![no_main]
@@ -106,6 +115,31 @@ const PEDIR_DESCARTAR: u32 = 6;
 /// A16, para probar: leer como la orden 1, pero sin esperar la terminada (vence el plazo, como un disco que tropieza).
 /// Solo a quien tiene tramo, y solo de lo suyo. Lo siguiente tiene que seguir yendo bien.
 const PEDIR_LEER_SIN_ESPERA: u32 = 7;
+/// Solo lectura (la llave "nvme-solo-leer"): nada que cambie el disco sale hacia él.
+static SOLO_LECTURA: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+/// Get Log Page (orden de administración): solo lee.
+const O_LEER_REGISTRO: u8 = 0x02;
+/// Donde se ve la llave "nvme-solo-leer" (una página, solo de lectura).
+const VA_MODO: usize = 0x32_0000_0000;
+
+fn solo_lectura() -> bool {
+    SOLO_LECTURA.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// Una línea de los pasos 10 a 13 del diagnóstico de la Pi 5 (`docs/spec/hw/pcie-bcm2712.md` §9.2), solo en lectura.
+fn paso(n: u32, bien: bool, texto: core::fmt::Arguments) {
+    if solo_lectura() {
+        // Los títulos, como los de `kernel/src/pcie1.rs` (TITULOS).
+        let titulo = match n {
+            10 => "DMA e Identify",
+            11 => "Espacio de nombres",
+            12 => "Sectores 0 y 1",
+            _ => "Fin",
+        };
+        println!("  [nvme] paso {} {} {}: {}", n, titulo, if bien { "BIEN" } else { "MAL" }, texto);
+    }
+}
+
 /// La dirección de bus de la página para la lista de tramos de un descarte (la de los datos de Identify, que después
 /// no se usa); 0 si el disco no admite Dataset Management (ONCS, bit 2).
 static DSM_BUS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
@@ -190,6 +224,14 @@ impl Nvme {
     fn enviar(&self, c: &mut Cola, opcode: u8, nsid: u32, prp: (u64, u64), cdw: [u32; 6]) -> Option<u16> {
         if (c.cola + 1) % ENTRADAS == c.sq_cabeza {
             return None;
+        }
+        // Solo lectura: lo que no esté en la lista no sale, se pida como se pida.
+        if solo_lectura() {
+            let permitida = if c.id == 0 { matches!(opcode, O_IDENTIFICAR | O_CREAR_CQ | O_CREAR_SQ | O_LEER_REGISTRO) } else { opcode == O_LEER };
+            if !permitida {
+                println!("  [nvme] solo lectura: la orden {:#x} de la cola {} no sale", opcode, c.id);
+                return None;
+            }
         }
         let (prp1, prp2) = prp;
         let e = c.sq + 64 * c.cola;
@@ -318,9 +360,34 @@ fn principal() -> u64 {
         }
         copia > 0
     };
-    let (irq, disco) = if existe(4) { (Some(3), 4) } else { (None, 3) };
+    // Con la tabla de llaves: el canal es la última llave que se llama "disco" o "nvme" (en vivo, el canal es "nvme",
+    // como la interrupción); la interrupción, la 3 si se llama "nvme" y no es el canal; el modo, "nvme-solo-leer". Sin
+    // tabla, como antes: si hay llave 4, la 3 es la interrupción y la 4 el canal "disco"; si no, el canal es la 3.
+    let tabla = dashos::llaves::Tabla::leer();
+    let es = |k: u32, n: &str| tabla.nombre(k) == Some(n.as_bytes());
+    let canal = (3..=tabla.cuantas() as u32).rev().find(|&k| es(k, "disco") || es(k, "nvme"));
+    let (irq, disco) = match canal {
+        Some(c) => ((c != 3 && es(3, "nvme")).then_some(3), c),
+        None if existe(4) => (Some(3), 4),
+        None => (None, 3),
+    };
+    let mut diagnostico = false;
+    let mut instalado = false;
+    if let Some(k) = tabla.buscar("nvme-solo-leer") {
+        // Sin poder leer el modo, solo lectura.
+        let modo = if dashos::memoria_proyectar(k, VA_MODO, false) == 0 { unsafe { core::ptr::read_volatile(VA_MODO as *const u8) } } else { 0 };
+        diagnostico = modo == 1;
+        instalado = modo == 2;
+        if instalado {
+            println!("  [nvme] DashOS instalado: escriben solo archivos y el comprobador, en la partición de DashOS");
+        } else {
+            SOLO_LECTURA.store(true, core::sync::atomic::Ordering::Relaxed);
+            println!("  [nvme] solo lectura{}", if diagnostico { " (diagnóstico: al acabar, aviso de apagado)" } else { "" });
+        }
+    }
     if dashos::registros_proyectar(2, VA) != 0 {
         println!("  [nvme] sin registros");
+        paso(10, false, format_args!("sin los registros del NVMe"));
         return 1;
     }
     let avisos = irq.and_then(|i| {
@@ -332,12 +399,14 @@ fn principal() -> u64 {
     let n = Nvme { avisos, paso: 4 << ((cap >> 32) & 0xf), espera_ms: 500 * ((cap >> 24) & 0xff).max(1), sin_esperar: core::cell::Cell::new(false) };
     if (cap >> 48) & 0xf != 0 {
         println!("  [nvme] no admite páginas de 4 KB");
+        paso(10, false, format_args!("no admite páginas de 4 KB (CAP {:#x})", cap));
         return 2;
     }
     // Apagar (por si el firmware lo dejó encendido) y esperar a que deje de estar listo (3.5.2).
     escribir(CC, leer(CC) & !CC_EN);
     if !esperar(n.espera_ms, || leer(CSTS) & CSTS_RDY == 0) {
         println!("  [nvme] no se apaga");
+        paso(10, false, format_args!("el controlador no se apaga (CSTS {:#x})", leer(CSTS)));
         return 3;
     }
     // Con el controlador apagado, lo que dejara en cuarentena uno anterior puede volver (M5).
@@ -346,6 +415,7 @@ fn principal() -> u64 {
     LISTA_BUS.store(bus + M_LISTA as u64, core::sync::atomic::Ordering::Relaxed);
     if m <= 0 || dashos::memoria_proyectar(m as u32, VA_DMA, true) != 0 {
         println!("  [nvme] sin memoria DMA");
+        paso(10, false, format_args!("sin memoria DMA"));
         return 4;
     }
     for i in (0..TAM_DMA).step_by(4) {
@@ -359,6 +429,7 @@ fn principal() -> u64 {
     escribir(CC, CC_TAMANOS | CC_EN);
     if !esperar(n.espera_ms, || leer(CSTS) & (CSTS_RDY | CSTS_CFS) != 0) || leer(CSTS) & CSTS_CFS != 0 {
         println!("  [nvme] no se enciende");
+        paso(10, false, format_args!("no se enciende (CSTS {:#x}): ¿el DMA no llega? Mira las líneas 4 (entrada) y 8 (bus maestro)", leer(CSTS)));
         return 5;
     }
     let mut adm = Cola { id: 0, sq: M_ADM_SQ, cq: M_ADM_CQ, cola: 0, cabeza: 0, fase: 1, cid: 0, sq_cabeza: 0 };
@@ -366,10 +437,19 @@ fn principal() -> u64 {
     // Identify del controlador (CNS 1): modelo en los bytes 24 a 63.
     if n.orden(&mut adm, O_IDENTIFICAR, 0, (datos, 0), [1, 0, 0, 0, 0, 0]).is_err() {
         println!("  [nvme] Identify falla");
+        paso(10, false, format_args!("Identify no acaba (CSTS {:#x}): el DMA no llega; mira la línea 4 (entrada)", leer(CSTS)));
         return 6;
     }
     let mut b = [0u8; 64];
     println!("  [nvme] versión {}.{}, modelo \"{}\"", vs >> 16, (vs >> 8) & 0xff, texto(M_DATOS + 24, 40, &mut b));
+    {
+        let (mut b1, mut b2) = ([0u8; 64], [0u8; 64]);
+        paso(
+            10,
+            true,
+            format_args!("modelo \"{}\", serie \"{}\", firmware \"{}\"", texto(M_DATOS + 24, 40, &mut b), texto(M_DATOS + 4, 20, &mut b1), texto(M_DATOS + 64, 8, &mut b2)),
+        );
+    }
     // MDTS (byte 77): lo más que admite una transferencia, 2^MDTS páginas (0 = sin tope). Si no llega a la ventana,
     // las transferencias se quedan en dos páginas, como antes.
     let mdts = dma8(M_DATOS + 77);
@@ -383,6 +463,7 @@ fn principal() -> u64 {
     // Identify del espacio de nombres 1 (CNS 0): sectores (NSZE) y su tamaño (el formato que dice FLBAS).
     if n.orden(&mut adm, O_IDENTIFICAR, 1, (datos, 0), [0, 0, 0, 0, 0, 0]).is_err() {
         println!("  [nvme] sin espacio de nombres 1");
+        paso(11, false, format_args!("sin espacio de nombres 1"));
         return 7;
     }
     let sectores = dma32(M_DATOS) as u64 | (dma32(M_DATOS + 4) as u64) << 32;
@@ -391,8 +472,10 @@ fn principal() -> u64 {
     println!("  [nvme] disco de {} sectores de {} bytes ({} KB)", sectores, tam_sector, sectores * tam_sector as u64 / 1024);
     if tam_sector > 2048 {
         println!("  [nvme] sectores demasiado grandes");
+        paso(11, false, format_args!("{} sectores de {} bytes: demasiado grandes", sectores, tam_sector));
         return 8;
     }
+    paso(11, true, format_args!("{} sectores de {} bytes ({} MB)", sectores, tam_sector, sectores * tam_sector as u64 >> 20));
     // Una cola de E/S, la 1: primero la de terminadas (con interrupción, la del vector 0, si la hay) y luego la de
     // envío (5.4, 5.5).
     let tam = q << 16 | 1;
@@ -400,12 +483,14 @@ fn principal() -> u64 {
         || n.orden(&mut adm, O_CREAR_SQ, 0, (bus + M_ES_SQ as u64, 0), [tam, 1 << 16 | 1, 0, 0, 0, 0]).is_err()
     {
         println!("  [nvme] no crea la cola de E/S");
+        paso(12, false, format_args!("no crea la cola de E/S"));
         return 9;
     }
     let mut es = Cola { id: 1, sq: M_ES_SQ, cq: M_ES_CQ, cola: 0, cabeza: 0, fase: 1, cid: 0, sq_cabeza: 0 };
     // Los dos primeros sectores (NLB va menos uno).
     if let Err(e) = n.orden(&mut es, O_LEER, 1, (datos, 0), [0, 0, 1, 0, 0, 0]) {
         println!("  [nvme] la lectura falla (estado {:#x})", e);
+        paso(12, false, format_args!("la lectura de los sectores 0 y 1 falla (estado {:#x})", e));
         return 10;
     }
     for s in 0..2 {
@@ -413,6 +498,9 @@ fn principal() -> u64 {
         let firma = dma8(off + 510) as u16 | (dma8(off + 511) as u16) << 8;
         let l = (0..64).find(|&i| dma8(off + i) == 0).unwrap_or(64);
         println!("  [nvme] sector {}: \"{}\", firma {:#06x}", s, texto(off, l, &mut b), firma);
+    }
+    if solo_lectura() {
+        paso_12(tam_sector);
     }
     println!("  [nvme] avisos {}", if n.avisos.is_some() { "por su interrupción" } else { "girando" });
     println!("  [nvme] descartar: {}", if DSM_BUS.load(core::sync::atomic::Ordering::Relaxed) != 0 { "sí" } else { "no" });
@@ -440,7 +528,11 @@ fn principal() -> u64 {
                 println!("  [nvme] la caja Linux: sectores {} a {} ({} MB)", a, b - 1, (b - a) * tam_sector as u64 >> 20);
             }
             let disco = (t.clase != Clase::Gpt).then_some((0, mb.min(t.primera).min(sectores)));
-            [disco, t.dashos, t.dashos, t.linux, Some((0, sectores))]
+            if instalado {
+                [None, t.dashos, t.dashos, None, None]
+            } else {
+                [disco, t.dashos, t.dashos, t.linux, Some((0, sectores))]
+            }
         }
         Err(e) => {
             // Una tabla que no cuadra: no se adivina dónde está nada (ni siquiera la prueba en bruto, que escribe).
@@ -448,7 +540,85 @@ fn principal() -> u64 {
             [None, None, None, None, Some((0, sectores))]
         }
     };
+    if diagnostico {
+        // Paso 13 del diagnóstico: aviso de apagado (CC.SHN = 01; listo cuando CSTS.SHST = 10, norma NVMe 3.6.2) y
+        // quieto. Sin salir: `inicio` lo relanzaría.
+        escribir(CC, (crate::leer(CC) & !(3 << 14)) | (1 << 14));
+        let hecho = esperar(n.espera_ms, || (crate::leer(CSTS) >> 2) & 3 == 2);
+        paso(13, hecho, format_args!("{}; PCIe x1 y NVMe, solo lectura (CSTS {:#x})", if hecho { "aviso de apagado hecho" } else { "el aviso de apagado no acaba" }, crate::leer(CSTS)));
+        loop {
+            dashos::dormir_us(1_000_000_000);
+        }
+    }
+    paso(13, true, format_args!("PCIe x1 y NVMe, solo lectura: sirve el disco; escribir, vaciar y descartar dan -6"));
     servir(&n, &mut es, tramos, tam_sector, disco)
+}
+
+/// El paso 12 del diagnóstico: lo que dicen los sectores 0 y 1 (en la página de datos): la firma 0x55AA, la firma del
+/// disco y las cuatro entradas del MBR (tipo, primer sector y tamaño); con una GPT (tipo 0xEE), su cabecera.
+fn paso_12(tam_sector: usize) {
+    let u32_en = |o: usize| u32::from_le_bytes([dma8(o), dma8(o + 1), dma8(o + 2), dma8(o + 3)]);
+    let firma = dma8(M_DATOS + 510) as u16 | (dma8(M_DATOS + 511) as u16) << 8;
+    if firma != 0xAA55 {
+        paso(12, false, format_args!("sin la firma 55aa en el sector 0 ({:04x}): el disco no tiene tabla MBR", firma));
+        return;
+    }
+    let mut t = [0u8; 160];
+    let mut n = 0;
+    let mut poner = |s: &str| {
+        for &c in s.as_bytes() {
+            if n < t.len() {
+                t[n] = c;
+                n += 1;
+            }
+        }
+    };
+    let mut gpt = false;
+    for i in 0..4 {
+        let e = M_DATOS + 446 + 16 * i;
+        let tipo = dma8(e + 4);
+        if tipo == 0 {
+            continue;
+        }
+        gpt |= tipo == 0xEE;
+        let (inicio, cuantos) = (u32_en(e + 8) as u64, u32_en(e + 12) as u64);
+        let mb = cuantos * tam_sector as u64 >> 20;
+        let mut b = [0u8; 64];
+        let mut w = Buf { b: &mut b, n: 0 };
+        let _ = core::fmt::write(
+            &mut w,
+            format_args!("; p{} {:02x} en {}, {}", i + 1, tipo, inicio, if mb >= 10240 { mb >> 10 } else { mb }),
+        );
+        let l = w.n;
+        poner(core::str::from_utf8(&b[..l]).unwrap_or(""));
+        poner(if mb >= 10240 { " GB" } else { " MB" });
+    }
+    let texto = core::str::from_utf8(&t[..n]).unwrap_or("");
+    if gpt {
+        let cab = M_DATOS + tam_sector;
+        let efi = (0..8).all(|i| dma8(cab + i) == b"EFI PART"[i]);
+        paso(12, efi, format_args!("MBR protector{}; cabecera GPT {}", texto, if efi { "EFI PART" } else { "que no vale" }));
+    } else {
+        paso(12, true, format_args!("MBR 55aa, firma del disco {:08x}{}", u32_en(M_DATOS + 440), texto));
+    }
+}
+
+/// Un texto sobre un búfer, sin memoria dinámica.
+struct Buf<'a> {
+    b: &'a mut [u8],
+    n: usize,
+}
+
+impl core::fmt::Write for Buf<'_> {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        for &c in s.as_bytes() {
+            if self.n < self.b.len() {
+                self.b[self.n] = c;
+                self.n += 1;
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Un cliente: su marca, su ventana (la llave y su dirección de bus) y, si lo pidió, su anillo (la llave de su
@@ -477,6 +647,9 @@ fn transferir(n: &Nvme, es: &mut Cola, c: &Cliente, orden: u32, cuantos: u64, pr
         n.sin_esperar.set(false);
         return r;
     }
+    if orden == PEDIR_VACIAR && solo_lectura() {
+        return SIN_PERMISO;
+    }
     if orden == PEDIR_VACIAR {
         // Cuando llega aquí no hay nada en vuelo: todas las escrituras de antes ya terminaron.
         return if n.orden(es, O_VACIAR, 1, (0, 0), [0; 6]).is_ok() { 0 } else { ERROR_DEL_DISCO };
@@ -496,7 +669,7 @@ fn preparar(c: &Cliente, orden: u32, cuantos: u64, primero: u64, off: usize, tam
     let bytes = cuantos as usize * tam_sector;
     if orden != PEDIR_LEER && orden != PEDIR_ESCRIBIR && orden != PEDIR_DESCARTAR {
         Err(MAL_FORMADO)
-    } else if c.solo_leer && orden != PEDIR_LEER {
+    } else if (c.solo_leer || solo_lectura()) && orden != PEDIR_LEER {
         Err(SIN_PERMISO)
     } else if cuantos == 0 || primero.checked_add(cuantos).is_none_or(|f| f > c.tramo.1 - c.tramo.0) {
         // Fuera de su tramo, que para él es todo el disco (A13, A14).

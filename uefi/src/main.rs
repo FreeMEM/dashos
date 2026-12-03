@@ -22,6 +22,10 @@ mod acpi;
 mod fdt;
 #[cfg(target_arch = "x86_64")]
 mod x86_64;
+/// S32 en ARM: el pendrive en vivo, con el mismo `VIVO.IMG` y la misma cabecera que en x86.
+#[cfg(target_arch = "aarch64")]
+#[path = "x86_64/vivo.rs"]
+mod vivo;
 
 type Estado = usize;
 const BIEN: Estado = 0;
@@ -412,6 +416,30 @@ fn nodo_pantalla(p: &Pantalla, base_cadenas: u32, estructura: &mut [u8; 256], ca
     (n, NOMBRES.len())
 }
 
+/// S32 en ARM: un nodo `dashos-vivo` con la zona del sistema en vivo, con las mismas propiedades que deja el firmware
+/// de la Pi 5 en `/chosen` para su `initramfs` (`linux,initrd-start` y `linux,initrd-end`, de 64 bits): así el kernel
+/// la encuentra igual venga de donde venga (`base/memoria.rs`, `iniciar`).
+#[cfg(target_arch = "aarch64")]
+fn nodo_vivo(zona: (u64, u64), base_cadenas: u32, estructura: &mut [u8], cadenas: &mut [u8]) -> (usize, usize) {
+    const NOMBRES: &[u8] = b"linux,initrd-start\0linux,initrd-end\0";
+    cadenas[..NOMBRES.len()].copy_from_slice(NOMBRES);
+    let mut n = 0;
+    let mut poner = |b: &[u8]| {
+        estructura[n..n + b.len()].copy_from_slice(b);
+        n += b.len().next_multiple_of(4);
+    };
+    poner(&1u32.to_be_bytes()); // FDT_BEGIN_NODE
+    poner(b"dashos-vivo\0");
+    for (desp, valor) in [(0u32, zona.0), (19, zona.0 + zona.1)] {
+        poner(&3u32.to_be_bytes()); // FDT_PROP
+        poner(&8u32.to_be_bytes());
+        poner(&(base_cadenas + desp).to_be_bytes());
+        poner(&valor.to_be_bytes());
+    }
+    poner(&2u32.to_be_bytes()); // FDT_END_NODE
+    (n, NOMBRES.len())
+}
+
 /// Escribe texto con formato en un trozo de bytes, cortando lo que no quepa.
 #[cfg(target_arch = "aarch64")]
 struct Trozo<'a>(&'a mut [u8], usize);
@@ -434,7 +462,7 @@ impl Write for Trozo<'_> {
 /// en un par a cero), bloque de estructura y bloque de cadenas. Devuelve el tamaño nuevo, o `None` si no cabe.
 /// Con `pantalla`, añade al final de la raíz su nodo `simple-framebuffer` (U4).
 #[cfg(target_arch = "aarch64")]
-fn copiar_arbol(origen: *const u8, destino: *mut u8, capacidad: usize, reservas: &[(u64, u64)], pantalla: Option<&Pantalla>) -> Option<usize> {
+fn copiar_arbol(origen: *const u8, destino: *mut u8, capacidad: usize, reservas: &[(u64, u64)], pantalla: Option<&Pantalla>, vivo: Option<(u64, u64)>) -> Option<usize> {
     let (tam_estructura, off_estructura) = (be32(unsafe { origen.add(36) }) as usize, be32(unsafe { origen.add(8) }) as usize);
     let (tam_cadenas, off_cadenas) = (be32(unsafe { origen.add(32) }) as usize, be32(unsafe { origen.add(12) }) as usize);
     let off_reservas = be32(unsafe { origen.add(16) }) as usize;
@@ -443,11 +471,16 @@ fn copiar_arbol(origen: *const u8, destino: *mut u8, capacidad: usize, reservas:
         viejas += 1;
     }
     let n_reservas = viejas + reservas.len() + 1;
-    let (mut nodo, mut nuevas_cadenas) = ([0u8; 256], [0u8; 64]);
-    let (tam_nodo, tam_nuevas) = match pantalla {
-        Some(p) => nodo_pantalla(p, tam_cadenas as u32, &mut nodo, &mut nuevas_cadenas),
+    let (mut nodo, mut nuevas_cadenas) = ([0u8; 384], [0u8; 112]);
+    let (mut tam_nodo, mut tam_nuevas) = match pantalla {
+        Some(p) => nodo_pantalla(p, tam_cadenas as u32, (&mut nodo[..256]).try_into().unwrap(), (&mut nuevas_cadenas[..64]).try_into().unwrap()),
         None => (0, 0),
     };
+    if let Some(z) = vivo {
+        let (n, k) = nodo_vivo(z, (tam_cadenas + tam_nuevas) as u32, &mut nodo[tam_nodo..], &mut nuevas_cadenas[tam_nuevas..]);
+        tam_nodo += n;
+        tam_nuevas += k;
+    }
     let nuevo_reservas = 40usize.next_multiple_of(8);
     let nuevo_estructura = nuevo_reservas + 16 * n_reservas;
     let tam_estructura_nueva = tam_estructura + tam_nodo;
@@ -625,7 +658,9 @@ extern "efiapi" fn principal(imagen: *const c_void, st: *const TablaSistema) -> 
     unsafe { core::ptr::copy_nonoverlapping(NUCLEO.as_ptr(), dir as *mut u8, NUCLEO.len()) };
     let _ = writeln!(c, "DashOS: kernel de {} bytes en {:#x}", NUCLEO.len(), dir);
     // Sitio para la copia del árbol, con hueco para 128 zonas reservadas más.
-    let capacidad = tam_arbol as usize + 16 * 128 + 64 + 256 + 64;
+    let capacidad = tam_arbol as usize + 16 * 128 + 64 + 384 + 112;
+    // S32 en ARM: el sistema en vivo, si junto al cargador está `VIVO.IMG` (va al árbol en el nodo `dashos-vivo`).
+    let (_, vivo) = vivo::cargar(imagen, bs, &mut c);
     let mut copia = DEBAJO_DE_4GB;
     if (bs.reservar_paginas)(POR_DEBAJO_DE, DATOS_DEL_CARGADOR, capacidad.div_ceil(PAGINA), &mut copia) != BIEN {
         let _ = writeln!(c, "DashOS: sin memoria para el árbol");
@@ -667,7 +702,7 @@ extern "efiapi" fn principal(imagen: *const c_void, st: *const TablaSistema) -> 
                 reservas[n] = (desde, (p.base + p.tamano).div_ceil(PAGINA as u64) * PAGINA as u64 - desde);
                 n += 1;
             }
-        let Some(nuevo) = copiar_arbol(arbol as *const u8, copia as *mut u8, capacidad, &reservas[..n], pantalla.as_ref()) else { break };
+        let Some(nuevo) = copiar_arbol(arbol as *const u8, copia as *mut u8, capacidad, &reservas[..n], pantalla.as_ref(), vivo) else { break };
         if (bs.salir_servicios)(imagen, llave) == BIEN {
             // Desde aquí, sin firmware: solo el hardware.
             let _ = writeln!(Serie, "DashOS: fuera de los servicios de arranque; árbol en {:#x}, {} bytes, {} zonas de UEFI reservadas", copia, nuevo, n);

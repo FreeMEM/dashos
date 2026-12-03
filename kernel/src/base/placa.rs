@@ -13,12 +13,15 @@ pub const PERIFERICOS: (u64, u64) = (0x3F00_0000, 0x4020_0000);
 /// La Pi 5: el bus "soc" del árbol (`ranges` = 0 → 0x10_0000_0000, 2 GB): el buzón, el UART de depuración, el
 /// GIC-400 (0x10_7FFF_9000), el controlador del PCIe del RP1 (0x10_0012_0000), la SD... Los GB 64 y 65 enteros, en
 /// bloques de 1 GB (arranque.s y mapa.rs). Y el GB 124 (0x1F_0000_0000): la ventana de salida del PCIe del RP1 (USB,
-/// Ethernet, GPIO), según el `ranges` de `pcie@1000120000` en el árbol oficial. Entre medias, nada: `ZONAS` dice qué
-/// partes de la ventana son de verdad periféricos.
+/// Ethernet, GPIO), según el `ranges` de `pcie@1000120000` en el árbol oficial. Y el GB 110 (0x1B_8000_0000): el
+/// principio de la ventana de salida de 32 bits del conector PCIe externo (pcie1), donde va la BAR 0 del NVMe
+/// (`docs/spec/hw/pcie-bcm2712.md` §4.5.3, `pcie1.rs`). Entre medias, nada: `ZONAS` dice qué partes de la ventana son
+/// de verdad periféricos.
 #[cfg(feature = "pi5")]
 pub const PERIFERICOS: (u64, u64) = (0x10_0000_0000, 0x1F_4000_0000);
 #[cfg(feature = "pi5")]
-const ZONAS: &[(u64, u64)] = &[(0x10_0000_0000, 0x10_8000_0000), (0x1F_0000_0000, 0x1F_4000_0000)];
+const ZONAS: &[(u64, u64)] =
+    &[(0x10_0000_0000, 0x10_8000_0000), (0x1B_8000_0000, 0x1B_C000_0000), (0x1F_0000_0000, 0x1F_4000_0000)];
 #[cfg(not(feature = "pi5"))]
 const ZONAS: &[(u64, u64)] = &[PERIFERICOS];
 /// En `virt` todo el primer GB son aparatos (flash, GIC, PL011, virtio, ventanas del PCIe); la RAM empieza en 1 GB.

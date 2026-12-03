@@ -27,6 +27,7 @@
 # - M6: mixto.sh, los chips en la caja nativa (el modo mixto), con cada una de las dos cajas.
 # - M6b: modulo.sh, HippoPlayer toca el módulo de prueba (modulo.py) por Paula, con cada una de las dos cajas.
 # - M6c: protracker.sh, ProTracker 4.1 lo carga y lo toca con los clics del compositor de mentira, con las dos cajas.
+# - N1: disco.sh, el disco ADF por DMA (--df0, con los ADF propios de tools/adf_propio.py), con las dos cajas.
 # Escribe "BIEN", "MAL" o "SALTA" por cada una y acaba con el número de fallos.
 AQUI=$(cd "$(dirname "$0")" && pwd)
 fallos=0
@@ -174,6 +175,10 @@ fi
 
 rm -f "$t/prueba.rom" "$t/kick.rom" "$t/ventana.rom"
 rmdir "$t"
+
+# N1: el disco ADF por DMA, con esta misma caja.
+sh "$AQUI/disco.sh" "$@"
+fallos=$((fallos + $?))
 
 # M6: los chips en la caja nativa (el modo mixto), con esta misma caja.
 sh "$AQUI/mixto.sh" "$@"

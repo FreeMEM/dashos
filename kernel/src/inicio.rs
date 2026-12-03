@@ -38,14 +38,15 @@ static INICIO: &[u8] = programa!("inicio");
 
 /// U7: la caja Amiga en little-endian (`caja/build-le`): el JIT de Emu68 da la vuelta a los bytes del 68k, para las
 /// CPU sin big-endian en EL0 (las de Apple). Va en la imagen de `virt` (UEFI, otros ordenadores ARM) junto a la de
-/// big-endian; las Pi tienen big-endian y no la llevan.
-#[cfg(feature = "virt")]
+/// big-endian, y en la de la Pi 5 para medir en una CPU de verdad lo que cuesta el giro (`CAJA_ORDEN=le`, la medida U7
+/// de la caja). Las Pi 3 y 4 no la llevan.
+#[cfg(any(feature = "virt", feature = "pi5"))]
 static CAJA_LE: &[u8] = programa!("caja-amiga-le");
 
 /// La caja Amiga que puede correr esta CPU: la de big-endian si la CPU lo admite en EL0; si no, la de little-endian.
 /// Con `make CAJA_ORDEN=le` (cfg `caja_le`), la de little-endian siempre, para probarla en QEMU, que sí lo admite.
 fn caja_de_esta_cpu(nombre: &str, elf: &'static [u8]) -> &'static [u8] {
-    #[cfg(feature = "virt")]
+    #[cfg(any(feature = "virt", feature = "pi5"))]
     if matches!(nombre, "caja-amiga" | "caja-maquina" | "caja-kickstart") && (cfg!(caja_le) || !crate::base::cpu::big_endian_el0()) {
         kprintln!("inicio: {} en little-endian (U7: {})", nombre,
             if cfg!(caja_le) { "pedida al compilar" } else { "la CPU no tiene big-endian en EL0" });
@@ -59,11 +60,41 @@ fn caja_de_esta_cpu(nombre: &str, elf: &'static [u8]) -> &'static [u8] {
 /// sin escritorio, ni USB, ni disco. La caja no tiene "ventanas" ni "archivos": se queda sin compositor y sin SYS:, y
 /// prueba lo suyo (el JIT, exec y dos nativas, saludo.exe); ventana.exe y hostil.exe, que necesitan el compositor, salen
 /// mal, como se espera.
-#[cfg(all(feature = "diagnostico", not(feature = "escritorio"), not(feature = "usb")))]
+#[cfg(all(feature = "diagnostico", not(feature = "escritorio"), not(feature = "usb"), not(feature = "nvme")))]
 static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
     ("caja-amiga", programa!("caja-amiga"), &[("pagina0", PAGINA_CERO)], &[]),
 ];
+
+/// El NVMe del conector PCIe de la Pi 5 en solo lectura (opción `nvme` sin `escritorio` ni `usb`, `make pi5-nvme`;
+/// `docs/spec/hw/pcie-bcm2712.md`): la consola y `nvme`, que reconoce el disco, lee su tabla de particiones, le avisa de
+/// apagado y se queda quieto. Sus llaves: 1, el permiso DMA (con el desplazamiento de bus del pcie1); 2, sus registros
+/// (la BAR 0); 3, "nvme-solo-leer" (con el modo, `NVME_SOLO_LEER`); y su canal "disco", que no lee nadie.
+#[cfg(all(feature = "nvme", not(feature = "escritorio"), not(feature = "usb")))]
+static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
+    ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
+    ("nvme", programa!("nvme"), NVME_PI5, &["disco"]),
+];
+
+/// Las llaves de `nvme` en las imágenes de la Pi 5 (opción `nvme`): las de siempre y "nvme-solo-leer", que no es opcional:
+/// sin ella, `nvme` no se lanza (así nunca corre sin el modo de solo lectura). En la Pi 5 no hay interrupción (sondea).
+#[cfg(feature = "nvme")]
+const NVME_PI5: &[(&str, u32)] = &[("dma-nvme", PERMISO_DMA), ("nvme", REGISTROS), ("nvme", INTERRUPCION | OPCIONAL), ("nvme-solo-leer", DATOS)];
+
+/// El modo de `nvme` en la llave "nvme-solo-leer" (su primer byte; `docs/referencia/servicios.md`): 1, el diagnóstico de
+/// `make pi5-nvme` (al acabar de leer, aviso de apagado al disco y quieto, sin servir); 0, sirve el disco (en vivo, al
+/// instalador), sin escribir; 2, DashOS instalado (`instalado`): escriben `archivos` y el comprobador en la partición de
+/// DashOS, y nadie más tiene tramo.
+#[cfg(feature = "nvme")]
+const NVME_MODO: u8 = if cfg!(feature = "instalado") {
+    2
+} else if cfg!(any(feature = "escritorio", feature = "usb")) {
+    0
+} else {
+    1
+};
+#[cfg(all(feature = "instalado", feature = "vivo"))]
+compile_error!("`instalado` y `vivo` no van juntas: una es DashOS en el disco, la otra en memoria desde el pendrive");
 
 /// El USB de la Pi 5 (opción `usb` sin `escritorio`, `make pi5-usb`): la consola y los dos xHCI del RP1, sin
 /// compositor: cada tecla y cada movimiento del ratón salen en el registro (y en el panel). Sus llaves: 1, el permiso
@@ -73,6 +104,8 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
     ("xhci0", programa!("xhci0"), &[("dma-xhci0", PERMISO_DMA), ("xhci0", REGISTROS)], &[]),
     ("xhci1", programa!("xhci1"), &[("dma-xhci1", PERMISO_DMA), ("xhci1", REGISTROS)], &[]),
+    #[cfg(feature = "nvme")]
+    ("nvme", programa!("nvme"), NVME_PI5, &["disco"]),
 ];
 
 /// Con `escritorio` (la Pi 5, paso 4): el escritorio en la pantalla que tenía la consola del kernel (`pantalla_del_kernel`),
@@ -92,6 +125,26 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("xhci0", programa!("xhci0"), &[("dma-xhci0", PERMISO_DMA), ("xhci0", REGISTROS)], &["ventanas"]),
     #[cfg(feature = "usb")]
     ("xhci1", programa!("xhci1"), &[("dma-xhci1", PERMISO_DMA), ("xhci1", REGISTROS)], &["ventanas"]),
+    // Con `nvme` (la Pi 5, `docs/spec/hw/pcie-bcm2712.md`): el NVMe del conector PCIe, en solo lectura. Antes que
+    // `disco-vivo` y el instalador: en vivo su canal es "nvme" (`canal`, abajo) y el primero que lo nombra es quien lo lee.
+    #[cfg(feature = "nvme")]
+    ("nvme", programa!("nvme"), NVME_PI5, &["disco"]),
+    // Con `vivo` (S32 en ARM, `docs/bitacoras/pi5-instalador.md`): el sistema en memoria que dejó el firmware, su disco
+    // (`disco-vivo`), `archivos` encima y el instalador, que ve el NVMe por "nvme" (de solo lectura: lo lista con sus
+    // particiones, y escribir le da -6). Sin la zona en vivo no se lanzan (les falta "vivo" o "vivo-original").
+    #[cfg(feature = "vivo")]
+    ("disco-vivo", programa!("disco-vivo"), &[("vivo", DATOS)], &["disco"]),
+    #[cfg(feature = "vivo")]
+    ("archivos", programa!("archivos"), &[], &["disco", "archivos"]),
+    #[cfg(feature = "vivo")]
+    ("instalador", programa!("instalador"), &[("vivo-original", DATOS), ("hipervisor", MAQUINAS | OPCIONAL)], &["instalador", "nvme"]),
+    // Y la ventana "Instalar DashOS", sin "sesiones" (aquí no hay `guardian`): enseña los discos y los planes, sin instalar.
+    #[cfg(feature = "vivo")]
+    ("instalar", programa!("instalar"), &[("vivo-original", DATOS)], &["ventanas", "instalador"]),
+    // Con `instalado` (DashOS instalado en la Pi 5): `archivos` sobre la partición de DashOS del NVMe, por su canal
+    // "disco" (`nvme` en modo 2 solo le deja su tramo, y solo él y el comprobador escriben).
+    #[cfg(feature = "instalado")]
+    ("archivos", programa!("archivos"), &[], &["disco", "archivos"]),
 ];
 
 /// M5 (`docs/CHIPS_LOOP.md`, `make arranque-virt-amiga`): la ventana de la máquina entera. Solo el compositor y la caja
@@ -134,6 +187,15 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("xhci", programa!("xhci"), &[("dma-xhci", PERMISO_DMA), ("xhci", REGISTROS), ("xhci", INTERRUPCION | OPCIONAL)], &["ventanas", "usb-dominio"]),
     // El disco NVMe (U6d), que sirve el disco por el canal "disco" (U6f).
     ("nvme", programa!("nvme"), &[("dma-nvme", PERMISO_DMA), ("nvme", REGISTROS), ("nvme", INTERRUPCION | OPCIONAL)], &["disco"]),
+    // S32 en ARM (`docs/bitacoras/pi5-instalador.md`): en vivo (el sistema en memoria, del pendrive), `disco-vivo` sirve el
+    // disco de `archivos` y el NVMe pasa a "nvme" (`canal`, abajo), que solo usa el instalador. Sin sistema en vivo no
+    // se lanza (le falta "vivo") y nada cambia.
+    #[cfg(feature = "virt")]
+    ("disco-vivo", programa!("disco-vivo"), &[("vivo", DATOS)], &["disco"]),
+    // Y el instalador, que ve el NVMe entero por "nvme" y encoge Linux en un dominio (el permiso de máquinas). Tampoco
+    // se lanza sin sistema en vivo (le falta "vivo-original").
+    #[cfg(feature = "virt")]
+    ("instalador", programa!("instalador"), &[("vivo-original", DATOS), ("hipervisor", MAQUINAS | OPCIONAL)], &["instalador", "nvme"]),
     // Una prueba del servicio de disco (U6f), solo en `virt`: la Pi aún no tiene servicio de disco.
     #[cfg(all(feature = "virt", not(feature = "uso")))]
     ("disco", programa!("disco"), &[], &["disco"]),
@@ -420,6 +482,10 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // los de antes. Y en la imagen de las capturas del sonido, un reproductor de prueba que suena desde el arranque.
     #[cfg(feature = "virt")]
     ("mezclador", programa!("mezclador"), &[], &["ventanas", "sonido"]),
+    // S32 en ARM (`docs/bitacoras/pi5-instalador.md`): la ventana "Instalar DashOS", como en x86. Solo en vivo (sin
+    // "vivo-original" no se lanza). Al final, para no cambiar las marcas de los de antes.
+    #[cfg(feature = "virt")]
+    ("instalar", programa!("instalar"), &[("vivo-original", DATOS)], &["ventanas", "instalador", "sesiones"]),
     // A3 (`docs/CAJA_LINUX_X86_LOOP.md`): la caja Amiga de usar (`make -C caja uso`), sin sus pruebas, con su servidor
     // de programas (los que se abren desde el explorador y el dock, por `sesiones`). Al final: las marcas de los demás no
     // cambian. La demo lleva la suya (la de las capturas), más arriba.
@@ -768,6 +834,22 @@ pub fn lanzar() -> bool {
             apuntar(&mut llaves, dma, PERMISO_DMA, Llave::nueva(permiso, DERECHOS));
         }
     }
+    // La Pi 5 (opción `nvme`): el NVMe del conector PCIe externo, si el pcie1 sube y todo cuadra (`diagnostico::nvme_pi5`
+    // lo levanta y lo cuenta). Sus registros (la BAR 0, en la ventana de salida del pcie1) y un permiso DMA con el
+    // desplazamiento de su `dma-ranges` (física + 64 GB). Sin interrupción: `nvme` sondea. En QEMU `virt` no hay pcie1:
+    // el NVMe sale del PCIe genérico, más abajo, como siempre.
+    #[cfg(feature = "nvme")]
+    if let Some(r) = crate::diagnostico::nvme_pi5(&d) {
+        apuntar(&mut llaves, "nvme", REGISTROS, Llave::nueva(Objeto::Registros { fisica: r.bar0, tamano: r.tam }, DERECHOS));
+        let permiso = Objeto::PermisoDma(alloc::sync::Arc::new(memoria::PermisoDma::nuevo(memoria::Zona::Dma1G, r.dma)));
+        apuntar(&mut llaves, "dma-nvme", PERMISO_DMA, Llave::nueva(permiso, DERECHOS));
+    }
+    // Y su modo de solo lectura (en la Pi 5 y en las imágenes de QEMU que la imitan): sin esta llave, `nvme` no se lanza.
+    #[cfg(feature = "nvme")]
+    if let Some(m) = memoria::Memoria::nueva(memoria::PAGINA as usize, &crate::cupo::Cupo::raiz()) {
+        m.escribir(0, &[NVME_MODO]);
+        apuntar(&mut llaves, "nvme-solo-leer", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER | crate::objetos::TRANSFERIR));
+    }
     // La pantalla que dejó el firmware (U4): un nodo `simple-framebuffer` del árbol, que pone el cargador UEFI. Su
     // memoria, como memoria del firmware (está fuera de la RAM o en una zona reservada), y sus medidas en un objeto de
     // memoria: ancho, alto, bytes por línea, formato (0 a8r8g8b8, 1 a8b8g8r8) y desplazamiento dentro de la página.
@@ -940,6 +1022,21 @@ pub fn lanzar() -> bool {
     apuntar(&mut llaves, "memoria", AVISO_MEMORIA, Llave::nueva(Objeto::PermisoMemoria, DERECHOS));
     // S13: el de poner la hora, para `hora`. El último, por lo mismo.
     apuntar(&mut llaves, "reloj", RELOJ, Llave::nueva(Objeto::PermisoReloj, DERECHOS));
+    // S32 en ARM: arrancado en vivo. El sistema en memoria ("vivo", para `disco-vivo`) y la zona entera tal como la dejó
+    // el firmware ("vivo-original", de solo lectura, para el instalador), como en x86 (`inicio_x86.rs`).
+    let en_vivo = match vivo_en_memoria() {
+        Some((sistema, original)) => {
+            apuntar(&mut llaves, "vivo", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(sistema)), DERECHOS));
+            apuntar(&mut llaves, "vivo-original", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(original)), LEER | crate::objetos::TRANSFERIR));
+            true
+        }
+        None => false,
+    };
+    // En vivo, el canal "disco" es el de `disco-vivo`; el NVMe sirve "nvme", que solo usa el instalador.
+    let canal = |c: &'static str, programa: &str| match (c, programa) {
+        ("disco", "nvme") if en_vivo => "nvme",
+        _ => c,
+    };
     // Un servicio al que le falta algún aparato no se lanza (la GPU en QEMU, por ejemplo).
     let lanzables: Vec<_> = PROGRAMAS
         .iter()
@@ -974,8 +1071,8 @@ pub fn lanzar() -> bool {
             }
         }
         let mut de_canales = 0u32;
-        for c in suyos.iter() {
-            let i = canales.iter().position(|x| x == c).unwrap_or_else(|| {
+        for c in suyos.iter().map(|c| canal(*c, nombre)) {
+            let i = canales.iter().position(|x| *x == c).unwrap_or_else(|| {
                 canales.push(c);
                 canales.len() - 1
             });
@@ -1017,4 +1114,41 @@ pub fn lanzar() -> bool {
             false
         }
     }
+}
+
+/// S32 en ARM: la zona del sistema en vivo (la del `initramfs` de la Pi 5, o la del cargador UEFI) en dos objetos de
+/// memoria: el sistema solo (de la cabecera "DashVivo", para `disco-vivo`) y la zona entera (para el instalador). El
+/// formato de la cabecera es el de x86 (`uefi/src/x86_64/vivo.rs`). `None` si no hay zona o no cuadra.
+fn vivo_en_memoria() -> Option<(memoria::Memoria, memoria::Memoria)> {
+    let (_, tam) = memoria::vivo()?;
+    let mut cab = [0u8; 80];
+    if !memoria::vivo_leer(0, &mut cab) || &cab[..8] != b"DashVivo" {
+        kprintln!("vivo: la zona del firmware no tiene su cabecera");
+        return None;
+    }
+    let u = |o: usize| u64::from_le_bytes(cab[o..o + 8].try_into().unwrap());
+    let (desde, largo) = (u(16), u(24));
+    if largo < 4096 || desde.checked_add(largo).is_none_or(|f| f > tam) {
+        kprintln!("vivo: el sistema se sale de la zona");
+        return None;
+    }
+    let raiz = crate::cupo::Cupo::raiz();
+    let sistema = memoria::Memoria::nueva(largo as usize, &raiz)?;
+    let original = memoria::Memoria::nueva(tam as usize, &raiz)?;
+    let mut b = alloc::vec![0u8; 1 << 20];
+    let mut o = 0u64;
+    while o < tam {
+        let n = (tam - o).min(b.len() as u64) as usize;
+        if !memoria::vivo_leer(o, &mut b[..n]) {
+            return None;
+        }
+        original.escribir(o as usize, &b[..n]);
+        let (a, z) = (o.max(desde), (o + n as u64).min(desde + largo));
+        if a < z {
+            sistema.escribir((a - desde) as usize, &b[(a - o) as usize..(z - o) as usize]);
+        }
+        o += n as u64;
+    }
+    kprintln!("vivo: arrancado en vivo; el sistema ({} KB) en memoria", largo / 1024);
+    Some((sistema, original))
 }

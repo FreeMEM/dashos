@@ -484,17 +484,22 @@ impl<M: Memoria> Pinta for Vista<'_, M> {
             self.l.textos.retain(|t| t.r != r);
             return;
         }
-        // Un texto que pisa en parte a otro de la misma línea (la misma altura: un campo que se edita, donde el programa
-        // vuelve a escribir desde el cursor, y la letra del cursor aparte): las letras nítidas no casarían con las de
-        // topaz (ni el cursor), así que van en topaz, y el de antes se repinta entero (si no, en la ventana del
-        // anfitrión se quedaría su letra nítida). Las filas de una lista que se desplaza no son la misma línea.
-        let pisados: Vec<Rect> = self
-            .l
-            .textos
-            .iter()
-            .filter(|t| t.r != r && t.r.y0 == r.y0 && t.r.y1 == r.y1 && !t.r.interseccion(&r).vacio())
-            .map(|t| t.r)
-            .collect();
+        // La letra del cursor de un campo que se edita (MUI la escribe aparte, invertida, encima de la misma letra del
+        // texto): una sola letra, en la misma línea, en la casilla de esa misma letra de otro texto apuntado. Desde ahí
+        // el campo se edita: las letras nítidas no casarían con las de topaz (ni el cursor), así que esa zona va en
+        // topaz (`zonas_topaz`), y el texto de antes se repinta entero (si no, en la ventana del anfitrión se quedaría
+        // su letra nítida). Dos textos que solo se solapan (unos puntos y un "Off" encima, en HippoPrefs) no lo son.
+        let es_cursor = |t: &TextoNitido| {
+            if texto.len() != 1 || t.r == r || t.r.y0 != r.y0 || t.r.y1 != r.y1 || t.texto.is_empty() || r.x0 < t.r.x0 {
+                return false;
+            }
+            let casilla = t.r.ancho() as i32 / t.texto.len() as i32;
+            if casilla <= 0 || t.r.ancho() as i32 % t.texto.len() as i32 != 0 || (r.x0 - t.r.x0) % casilla != 0 {
+                return false;
+            }
+            t.texto.get(((r.x0 - t.r.x0) / casilla) as usize) == Some(&texto[0])
+        };
+        let pisados: Vec<Rect> = self.l.textos.iter().filter(|t| es_cursor(t)).map(|t| t.r).collect();
         if !pisados.is_empty() {
             self.l.textos.retain(|t| t.r != r && !pisados.contains(&t.r));
             for p in pisados {

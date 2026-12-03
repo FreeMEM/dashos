@@ -21,10 +21,21 @@ if [ "$ARQ" = x86_64 ]; then
 else
     cp "$EFI" "$DISCO/EFI/BOOT/BOOTAA64.EFI"
 fi
+# S32: con VIVO_IMG, el sistema en vivo junto al cargador, como en el pendrive (EFI/DashOS/VIVO.IMG).
+if [ -n "${VIVO_IMG:-}" ]; then
+    mkdir -p "$DISCO/EFI/DashOS"
+    cp "$VIVO_IMG" "$DISCO/EFI/DashOS/VIVO.IMG"
+    # Y con VIVO_EXTRA (rutas separadas por espacios), esos ficheros a su lado, con su nombre: SINMANOS.TXT,
+    # DOMINIO.BZI, DOMINIO.CPI, ARRANQUE.PI (`tools/prueba_instalador_arm.py`).
+    for f in ${VIVO_EXTRA:-}; do
+        cp "$f" "$DISCO/EFI/DashOS/"
+    done
+fi
 SALIDA=$(mktemp)
 # GIC=2 por ahora (el kernel maneja el GICv2 desde U3); con GIC=3, el de los portátiles con Snapdragon y las placas de
 # servidor (los Mac usan el AIC de Apple). acpi=off: así EDK2 da el árbol de dispositivos (como U-Boot en los Mac).
-# Los portátiles dan ACPI: queda para después.
+# Los portátiles dan ACPI: queda para después. CPU=cortex-a76 (linux-apps-grandes): la de la Pi 5 (ARMv8.2), que piden
+# algunos programas de Linux (Blender 5 se compila para ARMv8.2-A con LSE, dotprod y fp16); la de serie, la de la Pi 4.
 MONITOR=$SALIDA.mon
 if [ "$ARQ" = x86_64 ]; then
     OVMF=${OVMF:-/usr/share/edk2/x64/OVMF_CODE.4m.fd}
@@ -36,7 +47,7 @@ if [ "$ARQ" = x86_64 ]; then
         -drive file=fat:rw:"$DISCO",format=raw,if=virtio \
         -display none -serial file:"$SALIDA" -net none ${QEMU_EXTRA:-} >/dev/null 2>&1 &
 else
-    timeout "$SEGUNDOS" qemu-system-aarch64 -monitor unix:"$MONITOR",server,nowait -M virt,gic-version=${GIC:-2},acpi=${ACPI:-off}${MAQUINA:+,$MAQUINA} -cpu cortex-a72 -smp 4 -m ${MEMORIA:-2G} \
+    timeout "$SEGUNDOS" qemu-system-aarch64 -monitor unix:"$MONITOR",server,nowait -M virt,gic-version=${GIC:-2},acpi=${ACPI:-off}${MAQUINA:+,$MAQUINA} -cpu ${CPU:-cortex-a72} -smp 4 -m ${MEMORIA:-2G} \
         -bios "$FIRMWARE" -drive file=fat:rw:"$DISCO",format=raw,if=virtio \
         -display none -serial file:"$SALIDA" -net none ${QEMU_EXTRA:-} >/dev/null 2>&1 &
 fi
@@ -2667,6 +2678,12 @@ while time.time() - inicio < total:
 PY
     TECLAS_PID=$!
 fi
+# Con GUION=programa.py, ese guion con el monitor, los segundos y la salida serie (`tools/guion_instalar.py`: pulsa un
+# botón de la ventana "Instalar DashOS").
+if [ -n "${GUION:-}" ]; then
+    python3 -I "$GUION" "$MONITOR" "$SEGUNDOS" "$SALIDA" >/dev/null 2>"${GUION_ERRORES:-/dev/null}" &
+    GUION_PID=$!
+fi
 # Multimonitor: con MULTI=prefijo, `tools/guion_multimonitor.py` (las teclas y el ratón de `make arranque-virt-2`, sin
 # el guion de arriba).
 if [ -n "${MULTI:-}" ]; then
@@ -2775,7 +2792,9 @@ while kill -0 "$QEMU" 2>/dev/null; do
             break
         fi
     elif todas; then
-        sleep 0.5
+        # ESPERA_FIN (segundos, 0,5 de serie): lo que se deja correr la máquina tras la última línea esperada antes de
+        # pararla (`prueba_instalador_arm.py`, escenario moviendo: el corte cae a mitad de resize2fs).
+        sleep "${ESPERA_FIN:-0.5}"
         if [ -n "${CAPTURA:-}" ]; then
             # Un segundo para que el compositor pinte lo último (tras desbloquear, U3, vuelve a componer todo).
             sleep 1
@@ -2793,6 +2812,7 @@ wait "$QEMU" 2>/dev/null
 [ -n "${TECLAS_PID:-}" ] && kill "$TECLAS_PID" 2>/dev/null
 [ -n "${DOMINIO_USB_PID:-}" ] && kill "$DOMINIO_USB_PID" 2>/dev/null
 [ -n "${MULTI_PID:-}" ] && kill "$MULTI_PID" 2>/dev/null
+[ -n "${GUION_PID:-}" ] && kill "$GUION_PID" 2>/dev/null
 [ -n "${CAJA_PID:-}" ] && kill "$CAJA_PID" 2>/dev/null
 [ -n "${SHELL_PID:-}" ] && kill "$SHELL_PID" 2>/dev/null
 [ -n "${MENUS_PID:-}" ] && kill "$MENUS_PID" 2>/dev/null

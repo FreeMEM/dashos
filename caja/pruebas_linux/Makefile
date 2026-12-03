@@ -4,7 +4,7 @@ A := /opt/amiga/bin/m68k-amigaos-
 CFLAGS_68K := -m68020 -O2 -ffreestanding -fno-builtin -nostdlib -nostartfiles -fomit-frame-pointer -Wall
 LIBGCC = -L$(dir $(shell $(A)gcc -m68020 -print-libgcc-file-name)) -lgcc
 
-all: cajones.exe consola.exe tipo.exe teclas.exe maquina.bin ventana.bin
+all: cajones.exe consola.exe tipo.exe teclas.exe maquina.bin ventana.bin disco.bin
 
 %.exe: entrada.s %.c
 	$(A)as -m68020 --register-prefix-optional entrada.s -o entrada.o
@@ -24,3 +24,11 @@ ventana.bin: ventana.s
 	$(A)ld ventana.o -o ventana.exe
 	python3 ../../jit-host/pruebas68k/hunk2bin.py ventana.exe $@ 0xF80000
 	rm -f ventana.o ventana.exe
+
+# N1: el código del bloque de arranque del ADF propio (disco.s), en un binario plano sin reubicaciones (desde el byte 12
+# del bloque); tools/adf_propio.py hace el ADF con él. Va en git.
+disco.bin: disco.s
+	$(A)as -m68000 --register-prefix-optional disco.s -o disco.o
+	$(A)ld disco.o -o disco.exe
+	python3 ../../jit-host/pruebas68k/hunk2bin.py disco.exe $@ 0
+	rm -f disco.o disco.exe
