@@ -275,6 +275,7 @@ centro = 0
 panel = 0
 barra = 0
 dock_paso = 0
+desde_dock = 0
 avisos_paso = 0
 reintento_avisos = 0
 reintento_dock = 0
@@ -1599,6 +1600,9 @@ while time.time() - inicio < total:
                     mandar(f"mouse_button {boton}", "mouse_button 0", pausa=0.08)
             ancho_dock = int(re.search(r"\[dock\] en [^ ]+ \((\d+)x(\d+)\)", texto).group(1))
             alto_dock = int(re.search(r"\[dock\] en [^ ]+ \((\d+)x(\d+)\)", texto).group(2))
+            # Al arrancar el escritorio el dock se ve 5 s y ya dijo "se ve" (con los sitios de entonces): solo cuenta lo que
+            # diga desde aquí.
+            desde_dock = len(texto)
             ir_dock(ancho_dock // 2, alto_dock + 50)
             pos_dock = (ancho_dock // 2, alto_dock - 1)
             dock_paso = 1
@@ -1606,7 +1610,7 @@ while time.time() - inicio < total:
         if 1 <= dock_paso <= 6:
             captura_barra = os.environ.get("CAPTURA_BARRA")
             desde_mayus = texto.find("[dock] OSD mayusculas")
-            espera = {1: "[dock] se ve: " in texto,
+            espera = {1: "[dock] se ve: " in texto[desde_dock:],
                       2: "[dock] trae la ventana" in texto,
                       3: "[dock] menú de " in texto,
                       4: "[dock] fija " in texto,
@@ -1622,7 +1626,7 @@ while time.time() - inicio < total:
                 time.sleep(0.25)
                 continue
             time.sleep(0.6)
-            primero = re.search(r"\[dock\] se ve: lanzador en \((\d+), (\d+)\), [^,]+ en \((\d+), (\d+)\)", texto)
+            primero = re.search(r"\[dock\] se ve: lanzador en \((\d+), (\d+)\), [^,]+ en \((\d+), (\d+)\)", texto[desde_dock:])
             if dock_paso == 1:
                 if captura_barra:
                     mandar("screendump " + captura_barra[:-4] + ".dock.ppm")

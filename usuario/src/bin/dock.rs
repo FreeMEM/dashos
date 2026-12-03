@@ -1840,8 +1840,10 @@ fn principal() -> u64 {
         }
         cpu.vuelta(animando);
         for m in &est.muelles {
-            if let Some(h) = m.vista.gracia_hasta {
-                plazo = plazo.min(h.saturating_sub(ahora).max(1));
+            // Solo una gracia que no ha pasado: una pasada se queda apuntada (no se borra) y daba un plazo de 1 µs, que
+            // tenía al dock despierto sin parar (6 s de CPU cada 10 en QEMU).
+            if let Some(h) = m.vista.gracia_hasta.filter(|&h| h > ahora) {
+                plazo = plazo.min(h - ahora);
             }
             if ahora < m.vista.arranque_us {
                 plazo = plazo.min(m.vista.arranque_us - ahora);
