@@ -1502,10 +1502,11 @@ def arch_puente():
 def arch_iconos(paquetes):
     """L7 (docs/CAJA_LINUX_X86_LOOP.md): el icono de cada programa instalado (su .desktop y su Icon=, el PNG de 48 o el
     más parecido del tema hicolor de los paquetes), en CACHE/iconos/<id>.png, para el disco de DashOS
-    (`SYS:Iconos/Linux`, DASHOS_ICONOS_LINUX en disco_archivos.py): el dock los pinta junto a sus programas fijados."""
+    (`SYS:Iconos/Linux`, DASHOS_ICONOS_LINUX en disco_archivos.py): el dock los pinta junto a sus programas fijados.
+    S43 (docs/diseño/S43-menu.md): y al lado, `Programas`, la lista de los que se ven en un menú, para el de la barra."""
     destino = CACHE / "iconos"
     destino.mkdir(parents=True, exist_ok=True)
-    escritorios, pngs = {}, {}
+    escritorios, pngs, menu = {}, {}, {}
     for pk in paquetes:
         with tarfile.open(pk) as t:
             for m in t:
@@ -1517,6 +1518,9 @@ def arch_iconos(paquetes):
                     icono = next((l[5:].strip() for l in texto.splitlines() if l.startswith("Icon=")), "")
                     if icono:
                         escritorios[n.rsplit("/", 1)[1][:-8]] = icono
+                    linea = linea_menu(n.rsplit("/", 1)[1][:-8], texto)
+                    if linea:
+                        menu[n.rsplit("/", 1)[1][:-8]] = linea
                 elif n.startswith("usr/share/icons/hicolor/") and n.endswith(".png") and "/apps/" in n:
                     tam = n.split("/")[4].split("x")[0]
                     if tam.isdigit():
@@ -1532,7 +1536,29 @@ def arch_iconos(paquetes):
         with tarfile.open(pk) as t:
             (destino / f"{ident}.png").write_bytes(t.extractfile(nombre).read())
         hechos += 1
-    print(f"iconos de los programas de Linux: {hechos} en {destino}")
+    (destino / "Programas").write_text("".join(menu[k] for k in sorted(menu)))
+    print(f"iconos de los programas de Linux: {hechos} en {destino}; en el menú, {len(menu)}")
+
+
+def linea_menu(ident, texto):
+    """S43: la línea de un .desktop en `SYS:Iconos/Linux/Programas`: su nombre (sin ".desktop"), lo que se ve y su
+    comentario, separados por tabuladores (en español si lo trae). Nada si no es una aplicación que se ve en un menú
+    (Type=Application, sin NoDisplay ni Hidden)."""
+    campos, dentro = {}, False
+    for l in texto.splitlines():
+        l = l.strip()
+        if l.startswith("["):
+            dentro = l == "[Desktop Entry]"
+            continue
+        if dentro and "=" in l:
+            k, v = l.split("=", 1)
+            campos.setdefault(k.strip(), v.strip())
+    if campos.get("Type") != "Application" or campos.get("NoDisplay") == "true" or campos.get("Hidden") == "true":
+        return ""
+    limpio = lambda t: " ".join(t.replace("\t", " ").split())[:128]
+    nombre = limpio(campos.get("Name[es]") or campos.get("Name", ""))
+    comentario = limpio(campos.get("Comment[es]") or campos.get("Comment") or campos.get("GenericName[es]") or campos.get("GenericName", ""))
+    return f"{ident}\t{nombre}\t{comentario}\n"
 
 
 def preparar_arch(_args):

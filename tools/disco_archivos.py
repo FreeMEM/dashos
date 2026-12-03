@@ -107,6 +107,35 @@ REGISTROS = "Estado/Registros"
 TOPE_REGISTRO = 64 * 1024
 
 
+def menu_amiga(amigaos):
+    """S43 (docs/diseño/S43-menu.md): los programas Amiga del menú de la barra, como los vería el usuario al abrir Apps
+    en su Workbench: las herramientas con icono (WBTOOL) de `Apps/`, hasta dos cajones por debajo. Una línea por
+    programa, con su ruta de dos y el nombre que se ve, separados por un tabulador. El nombre es el del fichero; si es
+    muy corto (HiP) y su cajón empieza igual (HippoPlayer), el del cajón."""
+    apps = os.path.join(amigaos, "Apps")
+    lineas = []
+    for d, cajones, ficheros in os.walk(apps):
+        # Apps/<cajón>/<cajón>, no más: más abajo van sus piezas (los osciloscopios de HippoPlayer).
+        if os.path.relpath(d, amigaos).count(os.sep) >= 2:
+            cajones[:] = []
+        cajones.sort()
+        for f in sorted(ficheros):
+            if not f.endswith(".info") or not os.path.isfile(os.path.join(d, f[:-5])):
+                continue
+            with open(os.path.join(d, f), "rb") as g:
+                cab = g.read(0x31)
+            # El tipo del DiskObject, en el byte 0x30, tras su número mágico (0xe310): 3 es WBTOOL.
+            if len(cab) < 0x31 or cab[:2] != b"\xe3\x10" or cab[0x30] != 3:
+                continue
+            nombre, padre = f[:-5], os.path.basename(d)
+            if len(nombre) <= 4 and padre.lower().startswith(nombre.lower()) and padre != "Apps":
+                nombre = padre
+            ruta = "/".join(os.path.relpath(os.path.join(d, f[:-5]), amigaos).split(os.sep))
+            if "\t" not in ruta and "\n" not in ruta:
+                lineas.append(f"AmigaOS:{ruta}\t{nombre}\n")
+    return lineas
+
+
 def cambiar_tooltype(icono, de, a):
     """Cambia el tooltype `de` por `a` en un icono (.info). Cada tooltype va con su largo delante (ULONG, con el 0 del
     final) y el icono se lee por orden, así que puede cambiar de largo. Si no está, lo dice y no cambia nada."""
@@ -924,7 +953,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
     arbol_paq = [l for l in arbol if l.startswith(("Paquetes/", "Work/Repos/", "Estado/Paq/"))]
     arbol = [l for l in arbol if l not in arbol_paq]
     # Paso 2 de la caja Amiga: el AmigaOS del usuario (con DASHOS_AMIGAOS) no es parte de lo que se compara.
-    arbol = [l for l in arbol if not l.startswith("Amiga/") and not l.startswith(("C/Prefs/amigaos ", "C/Prefs/programas-amiga "))]
+    arbol = [l for l in arbol if not l.startswith(("Amiga/", "Prefs/Menu/")) and not l.startswith(("C/Prefs/amigaos ", "C/Prefs/programas-amiga "))]
     if basico:
         # En x86 sin el escritorio entero: solo lo que escriben `ficheros` y el servicio de archivos.
         faltan = [l for l in ("C/grande.txt 313890", "Escrito/ cajón", "Escrito/hola.txt 19 bits=0x4 : Saludo de DashOS, ñandú", "LEEME.txt 19") if l not in arbol]
@@ -1299,6 +1328,10 @@ with tempfile.TemporaryDirectory() as t:
     if iconos_linux and os.path.isdir(iconos_linux):
         import shutil
         shutil.copytree(iconos_linux, os.path.join(raiz, "Iconos", "Linux"), dirs_exist_ok=True)
+        # S43: y la lista de sus programas que se ven en un menú, para el de la barra (Prefs/Menu/Linux).
+        if os.path.isfile(os.path.join(iconos_linux, "Programas")):
+            os.makedirs(os.path.join(raiz, "Prefs", "Menu"), exist_ok=True)
+            shutil.copy(os.path.join(iconos_linux, "Programas"), os.path.join(raiz, "Prefs", "Menu", "Linux"))
     # La caja Amiga, paso 2: con DASHOS_AMIGAOS=carpeta (la del AmigaOS del usuario, de su equipo: nunca va a git), una
     # copia en Amiga/AmigaOS y su ajuste en C/Prefs/amigaos, y el disco crece lo que haga falta.
     tamano = 7 << 20
@@ -1326,6 +1359,11 @@ with tempfile.TemporaryDirectory() as t:
             icono, _, de_a = cambio.partition(":")
             de, _, a = de_a.partition(">")
             cambiar_tooltype(os.path.join(raiz, "Amiga", "AmigaOS", icono), de, a)
+        # S43 (docs/diseño/S43-menu.md): los programas Amiga del menú de la barra, en Prefs/Menu/Amiga.
+        menu = menu_amiga(os.path.join(raiz, "Amiga", "AmigaOS"))
+        os.makedirs(os.path.join(raiz, "Prefs", "Menu"), exist_ok=True)
+        with open(os.path.join(raiz, "Prefs", "Menu", "Amiga"), "w") as f:
+            f.write("".join(menu))
     # Paso 3: con DASHOS_PROGRAMAS_AMIGA=fichero:fichero... (programas de AmigaOS del usuario: demos de MUI, Tachyon...,
     # tampoco van a git), una copia en Amiga/Programas y su lista en C/Prefs/programas-amiga (la caja los ejecuta). Un
     # cajón de la lista se copia también allí (lo que el programa lee de PROGDIR:), sin ejecutarlo.
