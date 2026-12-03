@@ -1916,23 +1916,25 @@ impl<M: Memorias> Escena<M> {
         for (c, id) in self.raices() {
             let Some(cli) = self.clientes.get(&c) else { continue };
             let Some((x, y)) = cli.superficies.get(&id).and_then(|s| s.sitio) else { continue };
-            // Las capas de fondo (capa 0) no echan sombra, ni una capa sin nada que se vea (todo su búfer transparente):
-            // el dock escondido sigue ahí, transparente, y dejaba en el borde la sombra de un rectángulo vacío (lo contó
-            // el usuario, 2026-12-02). Las demás capas que flotan (el lanzador, los menús) sí la echan.
+            // Las capas de fondo (capa 0) no echan sombra. Las demás capas, alrededor de lo que se ve de ellas (sus píxeles
+            // con alfa), no de todo su búfer: el dock tiene sitio encima para el saltito de los iconos y, escondido, es
+            // transparente del todo; con la sombra del búfer entero se veía una franja oscura encima del dock, o en el
+            // borde sin dock (lo contó el usuario, 2026-12-02 y 2026-12-03). Sin nada que se vea, sin sombra.
             let capa = cli.superficies.get(&id).and_then(|s| s.capa).and_then(|k| cli.capas.get(&k));
-            let sin_sombra = capa.is_some_and(|k| k.actual.capa == 0 || transparente(cli, id));
+            let de_fondo = capa.is_some_and(|k| k.actual.capa == 0);
             // H9: la sombra rodea también la barra de DashOS; un programa que se pinta su sombra (su geometría es
             // menor que su búfer: GTK) no lleva otra.
             let geometria = cli.superficies.get(&id).and_then(|s| s.rol).and_then(|r| cli.xdg.get(&r)).and_then(|x| x.geometria);
             let propia = geometria.zip(rect_de(cli, id)).is_some_and(|(g, r)| g.w < r.w || g.h < r.h);
-            if self.sombras
-                && !sin_sombra
-                && !propia
-                && self.bloqueo.is_none()
-                && let Some(r) = decoracion::ventana_de(cli, id)
-            {
-                let radio = if decoracion::con_barra(cli, id) { decoracion::RADIO_MARCO } else { radio_de(cli, id) };
-                sombras.push((capas.len(), r, radio));
+            if self.sombras && !de_fondo && !propia && self.bloqueo.is_none() {
+                let sombra = if capa.is_some() {
+                    visible(cli, id)
+                } else {
+                    decoracion::ventana_de(cli, id).map(|r| (r, if decoracion::con_barra(cli, id) { decoracion::RADIO_MARCO } else { radio_de(cli, id) }))
+                };
+                if let Some((r, radio)) = sombra {
+                    sombras.push((capas.len(), r, radio));
+                }
             }
             if let Some(b) = decoracion::barra_de(cli, id) {
                 barras.push((capas.len(), b, (c, id)));
@@ -2253,16 +2255,28 @@ pub(crate) fn radio_por_diagonal(alfas: impl Iterator<Item = u8>) -> i32 {
     (n * 1000 + 146) / 293
 }
 
-/// Si el búfer de una superficie no tiene nada que se vea: con alfa, y todos sus alfas por debajo de 8. Para en el primer
-/// píxel que se ve (una capa normal, en las primeras filas); solo recorre entero el de una capa vacía (el dock
-/// escondido, unos 17.000 píxeles).
-fn transparente(c: &DeCliente, id: u32) -> bool {
-    let Some((px, b)) = c.superficies.get(&id).and_then(|s| s.bufer).and_then(|bu| c.shm.pixeles(bu)) else { return false };
+/// Lo que se ve de una superficie (para su sombra): el rectángulo que encierra sus píxeles con alfa de 8 o más, en la
+/// pantalla, y el radio de su esquina de arriba a la izquierda (`radio_por_diagonal`, desde esa esquina). Sin alfa, todo
+/// el búfer con `SOMBRA_RADIO`. `None` sin búfer o si no se ve nada. Busca desde los bordes hacia dentro y para en lo
+/// primero que se ve: una capa opaca cuesta cuatro filas o columnas; solo una vacía (el dock escondido, unos 17.000
+/// píxeles) se recorre entera.
+fn visible(c: &DeCliente, id: u32) -> Option<(Rect, i32)> {
+    let r = rect_de(c, id)?;
+    let (px, b) = c.superficies.get(&id).and_then(|s| s.bufer).and_then(|bu| c.shm.pixeles(bu))?;
     if b.formato != ARGB8888 {
-        return false;
+        return Some((r, SOMBRA_RADIO));
     }
-    let fila = b.ancho as usize * 4;
-    (0..b.alto as usize).all(|y| px.get(y * b.linea..y * b.linea + fila).is_some_and(|f| f.chunks_exact(4).all(|p| p[3] < 8)))
+    let (w, h) = (b.ancho as usize, b.alto as usize);
+    let ve = |x: usize, y: usize| px.get(y * b.linea + x * 4 + 3).is_some_and(|&a| a >= 8);
+    let fila = |y: usize| (0..w).any(|x| ve(x, y));
+    let arriba = (0..h).find(|&y| fila(y))?;
+    let abajo = (arriba..h).rev().find(|&y| fila(y))?;
+    let columna = |x: usize| (arriba..=abajo).any(|y| ve(x, y));
+    let izquierda = (0..w).find(|&x| columna(x))?;
+    let derecha = (izquierda..w).rev().find(|&x| columna(x))?;
+    let (vw, vh) = (derecha - izquierda + 1, abajo - arriba + 1);
+    let radio = radio_por_diagonal((0..vw.min(vh).min(24)).map(|n| px.get((arriba + n) * b.linea + (izquierda + n) * 4 + 3).copied().unwrap_or(0)));
+    Some((Rect { x: r.x + izquierda as i32, y: r.y + arriba as i32, w: vw as i32, h: vh as i32 }, radio))
 }
 
 fn rect_de(c: &DeCliente, id: u32) -> Option<Rect> {

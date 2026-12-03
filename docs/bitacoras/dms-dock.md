@@ -168,6 +168,11 @@ como siempre.
 
 Escondido, el dock sigue siendo una capa de su tamaño, transparente, y el compositor le ponía sombra: en el borde de
 abajo se veía la sombra de un rectángulo vacío (lo contó el usuario). El PR #51 quitaba la sombra a toda capa sin zona
-exclusiva, pero así también la perdían el lanzador y los menús, que no se pintan la suya. Ahora no echa sombra una capa
-cuyo búfer no tiene nada que se vea (todos sus alfas por debajo de 8; `transparente` en `wayland/src/escena.rs`); las
-demás, sí. Prueba: `la_capa_vacia_no_echa_sombra`.
+exclusiva, pero así también la perdían el lanzador y los menús, que no se pintan la suya. Ahora la sombra de una capa rodea lo que se
+ve de ella (sus píxeles con alfa de 8 o más; `visible` en `wayland/src/escena.rs`), no su búfer entero: el dock visible
+ya no lleva una franja oscura encima (su capa deja sitio para el saltito), y escondido, sin nada que se vea, no echa
+ninguna. El lanzador y los menús la siguen teniendo. Prueba: `la_capa_vacia_no_echa_sombra`.
+
+Los 5 s del arranque pasaban detrás de la pantalla de entrada: el dock se enseña también cuando entra alguien (la
+primera vez que hay `ENV:`; `[dock] entra alguien: se ve 5 s`). Y una gracia ya pasada daba al dock un plazo de 1 µs:
+despierto sin parar (6,4 s de CPU cada 10 en QEMU; pasaba en main tras pasar el ratón).

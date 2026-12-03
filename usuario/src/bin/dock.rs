@@ -1967,6 +1967,15 @@ fn principal() -> u64 {
             let hubo = vigila.avisos();
             let antes = vigila.ids;
             vigila.armar(puerta);
+            // Alguien entra (hay `ENV:` por primera vez): se abre su escritorio y el dock se ve 5 s, como al arrancar
+            // (lo de arrancar pasa detrás de la pantalla de entrada).
+            if antes == [0; 2] && vigila.ids != [0; 2] {
+                let ahora = dashos::ahora_us();
+                for m in &mut est.muelles {
+                    m.vista.ensenar(ahora);
+                }
+                println!("  [dock] entra alguien: se ve 5 s");
+            }
             if hubo || antes != vigila.ids {
                 let (aj, osd_aj, dicho) = leer_ajustes();
                 for d in &dicho {

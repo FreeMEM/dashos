@@ -521,6 +521,13 @@ impl Vista {
         Vista { arranque_us, raton: false, menu: false, gracia_hasta, pantalla_completa: false, tapado: false, desliz, saltos: Vec::new() }
     }
 
+    /// Se ve `ENSENAR_AL_ARRANCAR_US` desde ahora (al abrirse el escritorio de alguien), si el ratón no está ya encima.
+    pub fn ensenar(&mut self, ahora_us: u64) {
+        if !self.raton {
+            self.gracia_hasta = Some(ahora_us.max(self.arranque_us).saturating_add(ENSENAR_AL_ARRANCAR_US));
+        }
+    }
+
     /// `reveal`.
     pub fn se_ve(&self, aj: &Dock, ahora_us: u64) -> bool {
         if ahora_us < self.arranque_us || !aj.activo {
@@ -899,6 +906,10 @@ mod pruebas {
         assert!(!vista.se_ve(&aj, 100_000), "no antes de 200 ms");
         assert!(vista.se_ve(&aj, 300_000) && vista.se_ve(&aj, 5_100_000), "al arrancar, 5 s a la vista");
         assert!(!vista.se_ve(&aj, 5_300_000), "autoocultar: luego, escondido sin el ratón");
+        // Al entrar alguien, otros 5 s.
+        let mut otra = vista.clone();
+        otra.ensenar(20_000_000);
+        assert!(otra.se_ve(&aj, 24_900_000) && !otra.se_ve(&aj, 25_100_000));
         vista.poner_raton(true, &aj, 5_300_000);
         assert!(vista.apuntar(&aj, &d, 5_300_000));
         let mut t = 5_300_000;
