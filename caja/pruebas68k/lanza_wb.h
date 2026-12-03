@@ -5,7 +5,8 @@
 
     `lanzar_wb` da el proceso, o 0 si el programa no tiene un icono de herramienta (WBTOOL) o no se puede lanzar:
     entonces se lanza como siempre, con su CLI. Cuando el programa acaba, su `WBStartup` vuelve a `respuesta`:
-    `recoger_wb` suelta lo que quedaba (el código, el cerrojo de su cajón y el mensaje).
+    `recoger_wb` suelta lo que quedaba (el código, el cerrojo de su cajón y el mensaje). Un programa que la caja cierra a
+    la fuerza no lo devuelve: `recoger_wb` lo suelta igual cuando su tarea ya no está (como mucho `MAX_WB` a la vez).
 
     Necesita SysBase y DOSBase; abre icon.library solo mientras lee el icono.
 */
@@ -20,6 +21,10 @@
 #include <proto/icon.h>
 
 struct Library *IconBase;
+
+/* Los `WBStartup` que aún no han vuelto: para soltar los de los programas cerrados a la fuerza. */
+#define MAX_WB 16
+static struct WBStartup *wb_fuera[MAX_WB];
 
 /* La pila que pide su icono, o 0 si no es un icono de herramienta. */
 static LONG pila_del_icono(const char *prog)
@@ -85,20 +90,49 @@ static struct Process *lanzar_wb(const char *prog, struct MsgPort *respuesta, LO
     w->sm_ArgList = arg;
     arg->wa_Lock = dir;
     arg->wa_Name = (void *)nombre;
+    for (int i = 0; i < MAX_WB; i++)
+        if (!wb_fuera[i]) {
+            wb_fuera[i] = w;
+            break;
+        }
     PutMsg(&p->pr_MsgPort, &w->sm_Message);
     return p;
 }
 
-/* Los `WBStartup` de los programas que acabaron. */
-static void recoger_wb(struct MsgPort *respuesta)
+static void soltar_wb(struct WBStartup *w)
+{
+    for (int i = 0; i < MAX_WB; i++)
+        if (wb_fuera[i] == w) wb_fuera[i] = 0;
+    UnLoadSeg(w->sm_Segment);
+    UnLock(w->sm_ArgList[0].wa_Lock);
+    FreeVec(w);
+}
+
+/* Los `WBStartup` de los programas que acabaron, y los de los que la caja cerró a la fuerza (su tarea ya no está, y no
+   lo devolverán). Da cuántos de estos últimos soltó. */
+static int recoger_wb(struct MsgPort *respuesta)
 {
     struct Message *m;
-    while ((m = GetMsg(respuesta))) {
-        struct WBStartup *w = (struct WBStartup *)m;
-        UnLoadSeg(w->sm_Segment);
-        UnLock(w->sm_ArgList[0].wa_Lock);
-        FreeVec(w);
+    while ((m = GetMsg(respuesta))) soltar_wb((struct WBStartup *)m);
+    /* Sin que corra nadie, para que ninguno lo devuelva mientras se mira: los que vuelvan ahora, al montón, y los que
+       no tienen tarea, también. Se sueltan después (UnLock puede esperar, y eso rompería el Forbid). */
+    struct WBStartup *sueltos[MAX_WB * 2];
+    int n = 0, forzados = 0;
+    Forbid();
+    while (n < MAX_WB && (m = GetMsg(respuesta))) sueltos[n++] = (struct WBStartup *)m;
+    for (int i = 0; i < MAX_WB; i++) {
+        struct WBStartup *w = wb_fuera[i];
+        int ya = 0;
+        for (int k = 0; k < n; k++) ya |= sueltos[k] == w;
+        if (w && !ya && !FindTask((CONST_STRPTR)w->sm_ArgList[0].wa_Name)) {
+            sueltos[n++] = w;
+            wb_fuera[i] = 0;
+            forzados++;
+        }
     }
+    Permit();
+    for (int k = 0; k < n; k++) soltar_wb(sueltos[k]);
+    return forzados;
 }
 
 #endif
