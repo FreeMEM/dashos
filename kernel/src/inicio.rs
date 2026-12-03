@@ -165,7 +165,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
 /// pasa a cada uno. Lo que ve cada servicio de los demás está en `docs/referencia/servicios.md`.
 #[cfg(not(feature = "diagnostico"))]
 static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
-    ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
+    ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &["consola"]),
     ("buzon", programa!("buzon"), &[("dma-buzon", PERMISO_DMA), ("buzon", REGISTROS), ("vc", FIRMWARE)], &["buzon"]),
     // El compositor nombra "ventanas" antes que los controladores de USB y que los clientes de Wayland: el primero que
     // nombra un canal es quien lee (el servidor), y los demás le escriben con copias marcadas (U6, W7). Un proceso solo

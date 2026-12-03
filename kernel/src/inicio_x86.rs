@@ -74,7 +74,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
 #[cfg(not(any(feature = "uso", feature = "graficos", feature = "caja", feature = "pruebas")))]
 static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // La consola (C48), con el registro y los puertos de COM1 (X6).
-    ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", PUERTOS)], &[]),
+    ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", PUERTOS)], &["consola"]),
     // El compositor (X6), con la pantalla del GOP: nombra "ventanas" antes que el xHCI y que los clientes de Wayland,
     // así es quien lee (el servidor), como en ARM.
     ("compositor", programa!("compositor"), &[("pantalla", FIRMWARE), ("pantalla-info", DATOS)], &["ventanas"]),

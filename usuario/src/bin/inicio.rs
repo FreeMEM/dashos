@@ -118,7 +118,9 @@ const SIGUEN_SESIONES: &[&str] = &["compositor", "sonido", "avisos"];
 /// S32: y el instalador (solo en vivo): `sesiones` da su llave a la orden `Instalar` y le autoriza el plan que confirma
 /// un administrador (la acción "instalar-sistema" de una tanda).
 /// S8: y el servicio `paq`: solo `sesiones` le manda las tandas de paquetes ya confirmadas.
-const A_SESIONES: &[&str] = &["selector", "instalador", "paq"];
+/// La consola: `sesiones` le da por ahí la llave por la que le manda lo que sale por la serie, para apuntarlo en
+/// `Estado:Registros/consola` (lo contó el usuario, 2026-12-03).
+const A_SESIONES: &[&str] = &["selector", "instalador", "paq", "consola"];
 /// Si `sesiones` recibe una copia sin marca del canal que sirve `programa`.
 fn va_a_sesiones(programa: &str) -> bool {
     SIGUEN_SESIONES.contains(&programa) || A_SESIONES.contains(&programa)

@@ -277,7 +277,7 @@ impl Registro {
                 self.perdidas += 1;
                 return;
             }
-            if r::rota(self.f[i].1, linea.len()) {
+            if r::rota_en(r::tope(i), self.f[i].1, linea.len()) {
                 self.rotar(i);
             }
             let c = self.c.as_ref().unwrap();
@@ -363,7 +363,7 @@ impl Registro {
                 Ok(m) => {
                     // SAFETY: el objeto de memoria recién proyectado en VA_LEER, de `cuanto` bytes como poco.
                     let v = unsafe { core::slice::from_raw_parts_mut(VA_LEER as *mut u8, cuanto) };
-                    let largo = quedarse_con(v, lector, todo);
+                    let largo = quedarse_con(i, v, lector, todo);
                     dashos::memoria_quitar(VA_LEER);
                     let solo_leer = dashos::llave_duplicar(m, dashos::LEER | dashos::TRANSFERIR, 0);
                     dashos::cerrar(m);
@@ -405,13 +405,13 @@ fn leer_a_memoria(c: &Cliente, asa: u32, desde: u64, cuanto: usize) -> Result<u3
 }
 
 /// Deja al principio de `v` solo las líneas enteras que ve `lector`, una tras otra; devuelve lo que miden.
-pub fn quedarse_con(v: &mut [u8], lector: &str, todo: bool) -> usize {
+pub fn quedarse_con(i: usize, v: &mut [u8], lector: &str, todo: bool) -> usize {
     let mut leo = 0;
     let mut escribo = 0;
     while leo < v.len() {
         let Some(fin) = v[leo..].iter().position(|&c| c == b'\n') else { break };
         let linea = leo..leo + fin + 1;
-        let ve = core::str::from_utf8(&v[linea.clone()]).is_ok_and(|l| r::ve(lector, todo, l));
+        let ve = core::str::from_utf8(&v[linea.clone()]).is_ok_and(|l| r::ve_en(i, lector, todo, l));
         if ve {
             v.copy_within(linea.clone(), escribo);
             escribo += linea.len();

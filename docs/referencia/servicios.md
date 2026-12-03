@@ -47,7 +47,7 @@ el segundo, el otro. La lista está en `kernel/src/inicio.rs` (`PROGRAMAS`):
 
 | Servicio | Aparatos | Canales |
 |---|---|---|
-| consola | registro, registros del puerto serie (en x86, los puertos de COM1) | — |
+| consola | registro, registros del puerto serie (en x86, los puertos de COM1) | "consola" (con `sesiones`) |
 | buzon | su permiso DMA, registros del buzón, memoria de la VideoCore | "buzon" |
 | usb | permiso DMA, registros e interrupción del DWC2 | "entrada" |
 | xhci | su permiso DMA, registros del xHCI del PCIe, su INTx (opcional) | "entrada" |
@@ -543,6 +543,18 @@ escribe, y solo al final; a los 64 KB el fichero pasa a `.1`. Lo escribe con un 
 aparte, raíz con `HUECO_SUYO`). Cada uno lee lo suyo y lo del sistema; todo, con la acción de administrador
 "registro". Lo que un programa apunta lleva siempre su nombre y su usuario: no elige ni el fichero ni la clase (salvo
 los del sistema, entre `registro::CLASES_DEL_SISTEMA`), y va con un ritmo por programa y usuario (`registro::RAFAGA`).
+
+**La consola en el registro** (2026-12-03, lo contó el usuario). Lo que sale por el puerto serie (lo que escriben los
+programas y el kernel desde que la consola toma el registro) va también a `Estado/Registros/consola`. `inicio` da a
+`sesiones` la copia sin marca del canal "consola"; `sesiones` manda por ahí `CONSOLA_SUSCRIBIR` con una llave a su
+propio canal (marca `MARCA_CONSOLA`, que no tiene nadie más), y la consola le manda por ella tandas: cuántos bytes y un
+objeto de memoria solo para leer con líneas enteras, hasta 16 KB (una línea de más de 256 bytes se recorta). Una tanda
+cada vez: la siguiente, tras `CONSOLA_SIGUE`, para no llenar la cola de `sesiones` (16 mensajes de todos sus
+clientes). Lo que espera lo guarda la consola (32 KB, por líneas; lo que no cabe se pierde y se dice). `sesiones` pone
+a cada línea la hora y, como programa, lo que va entre corchetes al principio ("[compositor]"; sin "│ " delante,
+`kernel`): el nombre lo escribe cada programa, así que sirve para filtrar, no para saber quién fue. Lo escribe en
+trozos de 4 KB, en la ronda (cada 2 s) y antes de apagar. Su tope es 1 MB (`registro::TOPE_CONSOLA`). Solo lo lee un
+administrador ("registro"): lleva lo de todos los usuarios.
 
 **Lo concedido** (S6b, regla 3 de S36). En texto: lo de cada persona en su `Home:Prefs/Permisos/concedidos` (se lee
 al entrar y se escribe al cambiar; si su volumen está cerrado, cuando entre), y lo de los programas del sistema en

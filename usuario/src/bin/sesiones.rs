@@ -222,7 +222,18 @@ struct Registro {
     texto: sd::Registro,
     /// El usuario de lo que se apunta ahora: el de quien pide en el mensaje que se atiende (lo pone el bucle).
     uid: u32,
+    /// Lo que manda la consola, ya en líneas del registro, hasta llevarlo a `Estado:Registros/consola` de una vez
+    /// (cuando se llena o en la ronda, cada `RONDA_US`): una escritura por línea sería un viaje al servicio de archivos
+    /// por cada una.
+    consola: [u8; CONSOLA_TANDA],
+    consola_n: usize,
 }
+
+/// Lo que se junta de la consola antes de escribirlo (cabe en la ventana del cliente de archivos, de 4 KB como poco).
+const CONSOLA_TANDA: usize = 4096;
+/// Lo más que se lee de una tanda de la consola, y dónde se proyecta.
+const CONSOLA_MAX_TANDA: usize = 16 * 1024;
+const VA_CONSOLA: usize = 0x6C_0000_0000;
 
 impl Registro {
     /// S6, S36: una línea en el registro común (fichero `f` de `dashos::registro`), de `programa` como `uid`. La hora la
@@ -240,6 +251,32 @@ impl Registro {
         let mut l = [0u8; rg::MAX_LINEA];
         let n = rg::linea(core::str::from_utf8(&h[..hn]).unwrap_or("?"), programa, usuario.bytes(), clase, que, motivo, &mut l);
         self.texto.anadir(f, &l[..n]);
+    }
+
+    /// Lo que manda la consola (líneas enteras, como salen por la serie): cada una, con la hora y su programa, a la
+    /// tanda de `Estado:Registros/consola`.
+    fn de_consola(&mut self, m: &[u8]) {
+        let mut h = [0u8; 24];
+        let hn = rg::hora(dashos::hora_ns(), dashos::ahora_us(), &mut h);
+        let hora = core::str::from_utf8(&h[..hn]).unwrap_or("?");
+        let mut l = [0u8; rg::MAX_LINEA];
+        for t in m.split(|&c| c == b'\n').filter(|t| !t.is_empty()) {
+            let n = rg::linea_de_consola(hora, t, &mut l);
+            if self.consola_n + n > CONSOLA_TANDA {
+                self.vaciar_consola();
+            }
+            self.consola[self.consola_n..self.consola_n + n].copy_from_slice(&l[..n]);
+            self.consola_n += n;
+        }
+    }
+
+    /// Lleva al disco lo que se juntó de la consola.
+    fn vaciar_consola(&mut self) {
+        if self.consola_n > 0 {
+            let n = core::mem::replace(&mut self.consola_n, 0);
+            let tanda = self.consola;
+            self.texto.anadir(rg::CONSOLA, &tanda[..n]);
+        }
     }
 
     fn apuntar(&mut self, tipo: u32, estado: i32, quien: &[u8], que: &[u8]) {
@@ -972,6 +1009,9 @@ const RONDA_US: u64 = 2_000_000;
 const MARCA_MEMORIA: u64 = MARCA_COMPROBADOR | 3;
 /// S8: la respuesta del servicio `paq` a una tanda de paquetes (va al hueco del comprobador: o uno o el otro).
 const MARCA_PAQ: u64 = MARCA_COMPROBADOR | 4;
+/// La de lo que manda la consola (lo que sale por la serie), para `Estado:Registros/consola`: la llave se la da
+/// `sesiones` al recibir su canal (`CONSOLA_SUSCRIBIR`), y nadie más la tiene.
+const MARCA_CONSOLA: u64 = MARCA_COMPROBADOR | 5;
 
 /// S8: lee las asignaciones de los paquetes de todos (`sp::CAMINO`), al arrancar y tras cada tanda de paquetes.
 fn cargar_paquetes(a: &Archivos) {
@@ -1817,6 +1857,8 @@ fn apagar_ya(permiso: u32, reiniciar: bool, quien: &[u8; 16], registro: &mut Reg
         registro.guardar(a);
     }
     println!("  [sesiones] {} pide {}: se {} la máquina", nombre(quien), core::str::from_utf8(que).unwrap_or("?"), if reiniciar { "reinicia" } else { "apaga" });
+    // Lo último de la consola, al disco (lo que aún llegue se pierde con el apagado).
+    registro.vaciar_consola();
     let r = dashos::apagar(permiso, reiniciar);
     println!("  [sesiones] el kernel no puede {}: {}", core::str::from_utf8(que).unwrap_or("?"), r);
 }
@@ -2047,7 +2089,7 @@ fn principal() -> u64 {
     // H9: lo de `SIN_PREGUNTAR` (por su servicio en `REPARTE`) que quien está delante quitó en el centro de control.
     let mut sin_preguntar_quitado = [false; 8];
     let mut siguiente_pregunta = 1u32;
-    let mut registro = Registro { entradas: [[0; ENTRADA_REGISTRO]; REGISTRO_MAX], total: 0, pendientes: 0, asa: 0, texto: sd::Registro::sin_disco(), uid: 0 };
+    let mut registro = Registro { entradas: [[0; ENTRADA_REGISTRO]; REGISTRO_MAX], total: 0, pendientes: 0, asa: 0, texto: sd::Registro::sin_disco(), uid: 0, consola: [0; CONSOLA_TANDA], consola_n: 0 };
     let mut siguiente_pid = PRIMER_PID_PROPIO;
     // Las últimas bajas, para decir cuándo vuelve un servicio relanzado por `inicio`.
     // Los usuarios con la sesión abierta (U2/U3): solo como ellos puede `guardian` lanzar algo.
@@ -2074,6 +2116,8 @@ fn principal() -> u64 {
     let mut memoria_baja = false;
     // S6b, S36: las personas con lo concedido aún sin escribir en su `Home:Prefs/Permisos/` (su volumen estaba cerrado).
     let mut por_guardar = [0u32; 8];
+    // El canal de la consola (copia sin marca de `inicio`), para `CONSOLA_SIGUE`; 0 si no hay.
+    let mut consola = 0u32;
     let mut b = [0u8; dashos::servicio::MAX_DATOS];
     let mut ll = [0u32; dashos::servicio::MAX_LLAVES];
     let archivos = Archivos::abrir();
@@ -2135,9 +2179,30 @@ fn principal() -> u64 {
         let m = &b[..n];
         let u32_en = |i: usize| m.get(i..i + 4).map_or(0, |x| u32::from_le_bytes(x.try_into().unwrap()));
         let u64_en = |i: usize| m.get(i..i + 8).map_or(0, |x| u64::from_le_bytes(x.try_into().unwrap()));
+        // Lo que sale por la consola, para su fichero del registro: una tanda en un objeto de memoria (cuántos bytes, u32,
+        // y su llave solo para leer). Después, que mande la siguiente.
+        if marca == MARCA_CONSOLA {
+            if k == 1 && n >= 4 {
+                let largo = (u32_en(0) as usize).min(CONSOLA_MAX_TANDA);
+                if dashos::memoria_tamano(ll[0]) >= largo as i64 && dashos::memoria_proyectar(ll[0], VA_CONSOLA, false) == 0 {
+                    // SAFETY: el objeto recién proyectado en VA_CONSOLA, solo para leer, de `largo` bytes como poco.
+                    let t = unsafe { core::slice::from_raw_parts(VA_CONSOLA as *const u8, largo) };
+                    registro.de_consola(t);
+                    dashos::memoria_quitar(VA_CONSOLA);
+                }
+            }
+            for &l in &ll[..k] {
+                dashos::cerrar(l);
+            }
+            if consola != 0 {
+                dashos::canal_escribir(consola, &CONSOLA_SIGUE.to_le_bytes(), &[]);
+            }
+            continue;
+        }
         // S6, S36: la ronda de los topes y lo que manda el hilo del aviso de memoria baja (nivel, 0, libres y total).
         if marca == MARCA_RONDA || marca == MARCA_MEMORIA {
             if marca == MARCA_RONDA {
+                registro.vaciar_consola();
                 ronda_topes(&fichas, &mut topados, &mut registro);
             } else if n == 24 && (u32_en(0) == 1) != memoria_baja {
                 memoria_baja = u32_en(0) == 1;
@@ -2338,6 +2403,23 @@ fn principal() -> u64 {
                     sp::CANAL.store(ll[0], core::sync::atomic::Ordering::Relaxed);
                     usadas = 1;
                     println!("  [sesiones] pasará las tandas de paquetes al servicio paq");
+                }
+                // La consola: se le da la llave por la que manda lo que sale por la serie (`Estado:Registros/consola`), y se
+                // guarda su canal para decirle cuándo puede mandar la tanda siguiente.
+                if nombre(&quien) == "consola" && consola == 0 {
+                    consola = ll[0];
+                    usadas = 1;
+                    let llave = u32::try_from(dashos::llave_duplicar(PROPIO, dashos::ESCRIBIR | dashos::TRANSFERIR | dashos::UNA_VEZ, MARCA_CONSOLA)).unwrap_or(0);
+                    let mut o = [0u8; 4];
+                    o.copy_from_slice(&CONSOLA_SUSCRIBIR.to_le_bytes());
+                    if llave != 0 && dashos::canal_escribir(ll[0], &o, &[llave]) == 0 {
+                        println!("  [sesiones] apunta la consola en Estado:Registros/consola");
+                    } else {
+                        if llave != 0 {
+                            dashos::cerrar(llave);
+                        }
+                        println!("  [sesiones] no puede apuntar la consola");
+                    }
                 }
                 if nombre(&quien) == "selector" && selector == 0 {
                     selector = ll[0];

@@ -310,6 +310,15 @@ pub const LARGO_REGISTRO_LEER: usize = 24;
 /// al fichero de su dominio, solo del servicio de un dominio: `registro::DOMINIOS`). Contesta un i32:
 /// 0, o `OCUPADO` si va más deprisa que `registro::RAFAGA` (no se apunta; se cuenta y se dice luego).
 pub const APUNTAR: u32 = 81;
+/// De `sesiones` a la consola, por la copia sin marca de su canal que le da `inicio`: la orden y una llave para
+/// escribir en el canal de `sesiones`, con su marca. Por ella la consola manda, desde entonces, lo que saca por la serie
+/// (también lo de antes que aún tenga): mensajes de 4 bytes (cuántos bytes, u32) con una llave de memoria solo para
+/// leer con líneas enteras (las de más de 256 bytes, recortadas). `sesiones` lo apunta en `Estado:Registros/consola`
+/// (`registro::CONSOLA`) y contesta `CONSOLA_SIGUE`: hasta entonces la consola no manda otra. Si llega otra
+/// `CONSOLA_SUSCRIBIR`, sustituye a la de antes (un `sesiones` relanzado).
+pub const CONSOLA_SUSCRIBIR: u32 = 140;
+/// De `sesiones` a la consola: acabó con la tanda de antes; puede mandar otra. Solo la orden.
+pub const CONSOLA_SIGUE: u32 = 141;
 /// S6b, S36 (regla 3): lo concedido a los programas del usuario de quien pide, para la orden `Permiso`; ver lo propio es
 /// libre. Como `CONCEDIDOS` (orden y desde u32; la misma respuesta), pero de cualquier programa y solo lo de su usuario.
 pub const PERMISOS_PROPIOS: u32 = 82;

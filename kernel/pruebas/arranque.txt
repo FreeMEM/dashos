@@ -14,7 +14,7 @@ DashOS en marcha con 4 núcleos.
 │   [inicio]   llave 3: permiso DMA de dma-buzon
 │   [inicio]   llave 4: registro de registro
 │   [inicio]   llave 5: memoria del firmware de vc
-│   [inicio] consola lanzado en su grupo, con 2 llaves
+│   [inicio] consola lanzado en su grupo, con 4 llaves
 ~registro: la consola pasa a un proceso; el kernel deja el puerto serie
 │   [inicio] buzon lanzado en su grupo, con 4 llaves
 │   [inicio] compositor lanzado en su grupo, con 2 llaves

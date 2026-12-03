@@ -18,7 +18,7 @@ use super::{DATOS, FIRMWARE, INTERRUPCION, MAQUINAS, OPCIONAL, PAGINA_CERO, PERM
 /// pasa a cada uno. El orden de los canales es el de `inicio.rs` (el primero que nombra un canal lo sirve), con los
 /// controladores de x86 en el sitio de los de ARM.
 pub(super) static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
-    ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", PUERTOS)], &[]),
+    ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", PUERTOS)], &["consola"]),
     // El compositor, con la pantalla del GOP: nombra "ventanas" antes que nadie.
     ("compositor", programa!("compositor"), &[("pantalla", FIRMWARE), ("pantalla-info", DATOS)], &["ventanas"]),
     ("xhci", programa!("xhci"), &[("dma-xhci", PERMISO_DMA), ("xhci", REGISTROS), ("xhci", INTERRUPCION | OPCIONAL)], &["ventanas"]),
