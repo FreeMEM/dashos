@@ -36,16 +36,27 @@ pub struct IconosAmiga {
 /// Las cosas de cada cajón por su nombre (en la búsqueda hay de varios cajones).
 type PorNombre<'a> = BTreeMap<(&'a Lugar, &'a str), &'a Entrada>;
 
+/// Dónde se habla con iconos `.info`: el disco de la caja Amiga y el AmigaOS del usuario en `SYS:Amiga/AmigaOS` (el
+/// sitio "Amiga" de la barra lleva ahí), con lo que cuelga de ellos.
+pub fn es_amiga(l: &Lugar) -> bool {
+    l.raiz == RAIZ_AMIGA || (l.raiz == RAIZ_SISTEMA && l.nombres.len() >= 2 && l.nombres[0] == "Amiga" && l.nombres[1] == "AmigaOS")
+}
+
+/// La raíz del volumen Amiga de `l` (donde está su `Disk.info`).
+fn es_volumen(l: &Lugar) -> bool {
+    (l.raiz == RAIZ_AMIGA && l.nombres.is_empty()) || (l.raiz == RAIZ_SISTEMA && l.nombres.len() == 2 && es_amiga(l))
+}
+
 fn por_nombre(cosas: &[Cosa]) -> PorNombre<'_> {
-    cosas.iter().filter(|c| c.donde.raiz == RAIZ_AMIGA).map(|c| ((&c.donde, c.e.nombre.as_str()), &c.e)).collect()
+    cosas.iter().filter(|c| es_amiga(&c.donde)).map(|c| ((&c.donde, c.e.nombre.as_str()), &c.e)).collect()
 }
 
 /// Si `nombre` (en `donde`) es un `.info` de otra cosa del mismo cajón, o el `Disk.info` del volumen: se esconde.
 fn de_otro(donde: &Lugar, nombre: &str, hay: &PorNombre) -> bool {
-    if donde.raiz != RAIZ_AMIGA {
+    if !es_amiga(donde) {
         return false;
     }
-    if donde.nombres.is_empty() && nombre == "Disk.info" {
+    if es_volumen(donde) && nombre == "Disk.info" {
         return true;
     }
     nombre.strip_suffix(".info").is_some_and(|base| !base.is_empty() && hay.contains_key(&(donde, base)))
@@ -73,7 +84,7 @@ fn leer(datos: &[u8]) -> Result<amiga::Icono, amiga::Error> {
 impl IconosAmiga {
     /// La imagen de `c` (la de seleccionado si está elegida y la hay), si tiene `.info` y ya se leyó bien.
     pub fn de(&self, c: &Cosa, hermanos: &[Cosa], elegida: bool) -> Option<&Imagen> {
-        if c.donde.raiz != RAIZ_AMIGA {
+        if !es_amiga(&c.donde) {
             return None;
         }
         let info = if c.e.nombre.len() > 5 && c.e.nombre.ends_with(".info") {
@@ -156,7 +167,7 @@ impl App {
         let mut hacen_falta = 0;
         for v in &self.ventanas {
             let p = v.p();
-            if !p.cosas.iter().any(|c| c.donde.raiz == RAIZ_AMIGA) {
+            if !p.cosas.iter().any(|c| es_amiga(&c.donde)) {
                 continue;
             }
             let hay = por_nombre(&p.cosas);
