@@ -377,3 +377,22 @@ Cuando Firefox caía, su programa de avisos de fallo (crashreporter) abría una 
 escena de Firefox lo apaga (`MOZ_CRASHREPORTER_DISABLE=1`) y, si Firefox acaba con error, lo escribe en la consola
 ("firefox: acaba con N"). Probado en x86-uso: Firefox arranca desde el dock y enseña su página. Sin probar: el caso de
 una caída de verdad, que no se sabe provocar.
+
+### 2026-12-04: los restos de DISK OP. de ProTracker, sin arreglar
+
+Al abrir DISK OP. en ProTracker 4.1 quedan encima textos del menú principal: los números de la derecha salen en amarillo
+sobre la lista de ficheros, y a la izquierda, letras rojas sobre "RESET PATTS" y "FORMAT DISK". Pasa en x86-uso (como
+ventana del Workbench) y también en la caja de Linux, en su pantalla propia: allí los clics sí le llegan, con el
+compositor de mentira a 1600x1200 (`lanza` o `abre`, y `clic:550,368@2` en DISK OP.). Lo averiguado:
+
+- ProTracker no dibuja con graphics. Pide el blitter (`OwnBlitter`), dibuja en un mapa de planos suyo en la memoria
+  chip, y lo copia a su pantalla con `WriteChunkyPixels` o, como ventana, con `WriteLUTPixelArray`.
+- Las letras las pinta el blitter de los chips (modo mixto), en dos planos, con punteros impares (bit 0 fuera,
+  `ASH` y `BSH` de 8) y B fijo (módulo -4). Al abrir DISK OP., el blitter solo borra otro búfer de un plano (118 filas);
+  el panel nuevo lo copia la CPU.
+- No usa los registros de ECS (`BLTCON0L`, `BLTSIZV`, `BLTSIZH`), que el blitter de la caja no tiene.
+- No es el tiempo: con el blit acabado al momento sale igual.
+
+Siguiente paso: una prueba del oráculo con los blits de ProTracker tal cual (sus `BLTCON`, máscaras, módulos y punteros
+impares) sobre un búfer conocido, para ver si el blitter de la caja da lo mismo que el del Amiga. Y si da lo mismo,
+mirar qué planos borra la CPU al cambiar de panel.
