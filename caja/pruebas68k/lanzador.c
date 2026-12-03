@@ -128,7 +128,7 @@ static struct MsgPort *respuestas_wb;
 
 static int quedan(void)
 {
-    if (respuestas_wb) recoger_wb(respuestas_wb);
+    if (respuestas_wb && recoger_wb(respuestas_wb)) di("suelta lo de un programa cerrado a la fuerza\n", 0, 0, 0);
     int n = 0;
     for (int i = 0; i < nhijos; i++)
         if (hijos[i] && vivo(i)) n++;

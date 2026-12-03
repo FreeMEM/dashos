@@ -346,3 +346,11 @@ y lo que instale Paq.
   del original eran solo de su dueño (600) y la barra no es Ana.
 
 Probado en x86-uso-linux por QMP: 23 iconos leídos; faltan los 4 programas de Linux que no traen PNG.
+### 2026-12-03: lo abierto como el Workbench y cerrado a la fuerza ya no se pierde
+
+Un programa abierto como el Workbench (`lanza_wb.h`) y cerrado a la fuerza no devuelve su `WBStartup`: el servidor y el
+lanzador no soltaban su código ni el cerrojo de su cajón. Ahora `recoger_wb` apunta los que están fuera (16 como mucho)
+y, sin que corra nadie (`Forbid`), suelta los que ya no tienen tarea (`FindTask` por su nombre); los que vuelven en ese
+momento se sueltan una sola vez. `forzar.sh` cierra a la fuerza ProTracker abierto de las dos maneras, y abre
+`wbsale.exe`, que acaba bien y devuelve su mensaje: no se toma por cerrado a la fuerza. Tres de tres en la caja de
+Linux de x86. Sin probar: ARM y x86-uso.
