@@ -1165,6 +1165,16 @@ def arch_tar(origen, destino, paquetes=(), propios=(), anadidos=()):
         if APPS:
             if "./var/cache/fontconfig" not in nombres:
                 poner("./var/cache/fontconfig", tarfile.DIRTYPE, modo=0o755)
+            # Lo que hace el gancho de fontconfig de pacman (40-fontconfig-config): /etc/fonts/conf.d/<x> apunta a
+            # /usr/share/fontconfig/conf.default/<x>. Sin esas reglas, "sans-serif" no era ninguna fuente y Firefox
+            # pintaba las páginas con una de máquina de escribir (lo contó el usuario, 2026-12-03). En la copia, con
+            # enlaces relativos: fc-cache --sysroot las lee antes de hacer la caché.
+            confd = copia / "etc/fonts/conf.d"
+            for regla in sorted((copia / "usr/share/fontconfig/conf.default").glob("*.conf")):
+                nombre = f"./etc/fonts/conf.d/{regla.name}"
+                if confd.is_dir() and not (confd / regla.name).exists() and nombre not in nombres:
+                    (confd / regla.name).symlink_to(f"../../../usr/share/fontconfig/conf.default/{regla.name}")
+                    poner(nombre, tarfile.SYMTYPE, enlace=f"/usr/share/fontconfig/conf.default/{regla.name}", modo=0o777)
             arch_caches(copia, lambda ruta, datos: poner(ruta, datos=datos))
         shutil.rmtree(copia, ignore_errors=True)
         # /etc y /var al día respecto de /usr (ConditionNeedsUpdate): sin ldconfig, hwdb ni catálogo en el primer

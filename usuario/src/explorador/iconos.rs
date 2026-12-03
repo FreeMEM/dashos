@@ -28,7 +28,7 @@ pub struct Fichero<'a> {
 
 impl<'a> Fichero<'a> {
     pub fn de(e: &'a Entrada, donde: &Lugar) -> Self {
-        let caja = if donde.raiz == crate::RAIZ_AMIGA { Some("amiga") } else { None };
+        let caja = if crate::iconos_amiga::es_amiga(donde) { Some("amiga") } else { None };
         Fichero { e, raiz: donde.raiz, caja, info: None }
     }
 

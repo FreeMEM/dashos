@@ -159,3 +159,22 @@ aspecto común (`dms-barra`).
 - Esconderse si una ventana lo tapa (`ocultar_con_ventanas`, `smartAutoHide`): se lee; falta que el compositor diga si
   una ventana tapa el borde.
 - Pantalla completa: DashOS no tiene ventanas a pantalla completa aún; el ajuste se lee.
+
+## 2026-12-03: se ve al arrancar y no deja sombra escondido
+
+Lo pidió el usuario: el dock se esconde solo, como en shiva, pero al arrancar el escritorio se ve 5 s
+(`ENSENAR_AL_ARRANCAR_US`, en `dock_modelo.rs`), para que se sepa dónde está. Pasar el ratón por el borde lo saca
+como siempre.
+
+Escondido, el dock sigue siendo una capa de su tamaño, transparente, y el compositor le ponía sombra: en el borde de
+abajo se veía la sombra de un rectángulo vacío (lo contó el usuario). El PR #51 quitaba la sombra a toda capa sin zona
+exclusiva, pero así también la perdían el lanzador y los menús, que no se pintan la suya. Ahora la sombra de una capa rodea lo que se
+ve de ella (sus píxeles con alfa de 8 o más; `visible` en `wayland/src/escena.rs`), no su búfer entero: el dock visible
+ya no lleva una franja oscura encima (su capa deja sitio para el saltito), y escondido, sin nada que se vea, no echa
+ninguna. El lanzador y los menús la siguen teniendo. Prueba: `la_capa_vacia_no_echa_sombra`. Lo que se ve se mira una vez tras cada
+commit (`Superficie::alfa`), no en cada cuadro: recorrer los búferes en cada cuadro frenaba `virt` y `arranque-virt`
+fallaba cada vez en un sitio.
+
+Los 5 s del arranque pasaban detrás de la pantalla de entrada: el dock se enseña también cuando entra alguien (la
+primera vez que hay `ENV:`; `[dock] entra alguien: se ve 5 s`). Y una gracia ya pasada daba al dock un plazo de 1 µs:
+despierto sin parar (6,4 s de CPU cada 10 en QEMU; pasaba en main tras pasar el ratón).

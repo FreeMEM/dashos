@@ -99,6 +99,12 @@ paso desde su raíz: una ficha retocada no saca nada de la raíz. No es la papel
 - Mirado en las capturas y arreglado: las migas no cabían (la raíz pasa a ser un icono), la pastilla de lo elegido se
   pisaba con el aviso, las esquinas del diálogo de Propiedades dejaban ver el escritorio, iconos de la rejilla a 72.
 
+## 2026-12-03: los .info del sitio Amiga (lo contó el usuario)
+
+El sitio "Amiga" de la barra abre `SYS:Amiga/AmigaOS`. Los iconos `.info` solo se miraban en la raíz de la caja Amiga,
+así que ahí cada programa salía dos veces: el fichero y su `.info`. Ahora `iconos_amiga::es_amiga` reconoce las dos
+raíces. Comprobado en x86, en `Apps/DOpus5`: DirectoryOpus y Help salen con su icono y sin el `.info` al lado.
+
 ## Lo que no se probó o no está
 
 - El fantasma de lo que se arrastra no salió en la captura de 800 × 600 (el soltar sí funcionó). Sin mirar a fondo.

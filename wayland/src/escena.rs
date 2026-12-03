@@ -317,6 +317,9 @@ pub struct Superficie {
     pub capa: Option<u32>,
     /// Su `ext_session_lock_surface_v1`, si es la pantalla de bloqueo (G5).
     pub bloqueo: Option<u32>,
+    /// Lo que se ve de su búfer (píxeles con alfa), respecto al búfer, y el radio de su sombra: se calcula al componer
+    /// la primera vez tras cada commit, no en cada cuadro (`visible`). `None`: por calcular; `Some(None)`: no se ve nada.
+    pub alfa: core::cell::Cell<Option<Option<(Rect, i32)>>>,
 }
 
 /// Lo que pide una capa del escritorio (G4): tamaño (0: lo que dé la pantalla entre sus anclas), anclas, zona
@@ -1562,6 +1565,7 @@ impl<M: Memorias> Escena<M> {
             }
         }
         let s = yo.superficies.get_mut(&id).unwrap();
+        s.alfa.set(None);
         s.danos.extend(p.danos);
         // Varios commit antes de componer: también con tope.
         if s.danos.len() > MAX_DANOS {
@@ -1916,19 +1920,25 @@ impl<M: Memorias> Escena<M> {
         for (c, id) in self.raices() {
             let Some(cli) = self.clientes.get(&c) else { continue };
             let Some((x, y)) = cli.superficies.get(&id).and_then(|s| s.sitio) else { continue };
-            let de_fondo = cli.superficies.get(&id).and_then(|s| s.capa).and_then(|k| cli.capas.get(&k)).is_some_and(|k| k.actual.capa == 0);
+            // Las capas de fondo (capa 0) no echan sombra. Las demás capas, alrededor de lo que se ve de ellas (sus píxeles
+            // con alfa), no de todo su búfer: el dock tiene sitio encima para el saltito de los iconos y, escondido, es
+            // transparente del todo; con la sombra del búfer entero se veía una franja oscura encima del dock, o en el
+            // borde sin dock (lo contó el usuario, 2026-12-02 y 2026-12-03). Sin nada que se vea, sin sombra.
+            let capa = cli.superficies.get(&id).and_then(|s| s.capa).and_then(|k| cli.capas.get(&k));
+            let de_fondo = capa.is_some_and(|k| k.actual.capa == 0);
             // H9: la sombra rodea también la barra de DashOS; un programa que se pinta su sombra (su geometría es
             // menor que su búfer: GTK) no lleva otra.
             let geometria = cli.superficies.get(&id).and_then(|s| s.rol).and_then(|r| cli.xdg.get(&r)).and_then(|x| x.geometria);
             let propia = geometria.zip(rect_de(cli, id)).is_some_and(|(g, r)| g.w < r.w || g.h < r.h);
-            if self.sombras
-                && !de_fondo
-                && !propia
-                && self.bloqueo.is_none()
-                && let Some(r) = decoracion::ventana_de(cli, id)
-            {
-                let radio = if decoracion::con_barra(cli, id) { decoracion::RADIO_MARCO } else { radio_de(cli, id) };
-                sombras.push((capas.len(), r, radio));
+            if self.sombras && !de_fondo && !propia && self.bloqueo.is_none() {
+                let sombra = if capa.is_some() {
+                    visible(cli, id)
+                } else {
+                    decoracion::ventana_de(cli, id).map(|r| (r, if decoracion::con_barra(cli, id) { decoracion::RADIO_MARCO } else { radio_de(cli, id) }))
+                };
+                if let Some((r, radio)) = sombra {
+                    sombras.push((capas.len(), r, radio));
+                }
             }
             if let Some(b) = decoracion::barra_de(cli, id) {
                 barras.push((capas.len(), b, (c, id)));
@@ -2247,6 +2257,45 @@ fn radio_de(c: &DeCliente, id: u32) -> i32 {
 pub(crate) fn radio_por_diagonal(alfas: impl Iterator<Item = u8>) -> i32 {
     let n = alfas.take_while(|&a| a < 128).count() as i32;
     (n * 1000 + 146) / 293
+}
+
+/// Lo que se ve de una superficie (para su sombra): el rectángulo que encierra sus píxeles con alfa de 8 o más, en la
+/// pantalla, y el radio de su esquina de arriba a la izquierda (`radio_por_diagonal`, desde esa esquina). Sin alfa, todo
+/// el búfer con `SOMBRA_RADIO`. `None` sin búfer o si no se ve nada. Busca desde los bordes hacia dentro y para en lo
+/// primero que se ve: una capa opaca cuesta cuatro filas o columnas; solo una vacía (el dock escondido, unos 17.000
+/// píxeles) se recorre entera.
+fn visible(c: &DeCliente, id: u32) -> Option<(Rect, i32)> {
+    let r = rect_de(c, id)?;
+    let s = c.superficies.get(&id)?;
+    let alfa = match s.alfa.get() {
+        Some(a) => a,
+        None => {
+            let a = alfa_de(c, s);
+            s.alfa.set(Some(a));
+            a
+        }
+    };
+    alfa.map(|(v, radio)| (Rect { x: r.x + v.x, y: r.y + v.y, ..v }, radio))
+}
+
+/// Lo que se ve del búfer de `s` (sus píxeles con alfa ≥ 8), respecto al búfer, y el radio de su sombra. Recorre el
+/// búfer: solo tras un commit (`Superficie::alfa`).
+fn alfa_de(c: &DeCliente, s: &Superficie) -> Option<(Rect, i32)> {
+    let (px, b) = s.bufer.and_then(|bu| c.shm.pixeles(bu))?;
+    if b.formato != ARGB8888 {
+        return Some((Rect { x: 0, y: 0, w: b.ancho as i32, h: b.alto as i32 }, SOMBRA_RADIO));
+    }
+    let (w, h) = (b.ancho as usize, b.alto as usize);
+    let ve = |x: usize, y: usize| px.get(y * b.linea + x * 4 + 3).is_some_and(|&a| a >= 8);
+    let fila = |y: usize| (0..w).any(|x| ve(x, y));
+    let arriba = (0..h).find(|&y| fila(y))?;
+    let abajo = (arriba..h).rev().find(|&y| fila(y))?;
+    let columna = |x: usize| (arriba..=abajo).any(|y| ve(x, y));
+    let izquierda = (0..w).find(|&x| columna(x))?;
+    let derecha = (izquierda..w).rev().find(|&x| columna(x))?;
+    let (vw, vh) = (derecha - izquierda + 1, abajo - arriba + 1);
+    let radio = radio_por_diagonal((0..vw.min(vh).min(24)).map(|n| px.get((arriba + n) * b.linea + (izquierda + n) * 4 + 3).copied().unwrap_or(0)));
+    Some((Rect { x: izquierda as i32, y: arriba as i32, w: vw as i32, h: vh as i32 }, radio))
 }
 
 fn rect_de(c: &DeCliente, id: u32) -> Option<Rect> {

@@ -121,3 +121,21 @@ Lo que queda:
 - **Blender**: le falta el módulo de Python `cattrs` (no es grave: solo un complemento no se carga).
 - **GIMP tarda 146 s** en su primera ventana en QEMU sin aceleración.
 - **Chrome copia 1,4 MB por cuadro**: sus búferes van casi todos con copia (las vistas no se hacen en QEMU).
+
+## 2026-12-03: Firefox en la imagen de usar de x86 (lo contó el usuario)
+
+Probando la imagen de usar de x86 con la caja Linux, salieron cuatro fallos:
+
+- **QEMU se congelaba al abrir Firefox.** El kernel paraba con #NM: `fp_soltar` guardaba la FPU del dueño con CR0.TS
+  puesto. Ahora quita TS antes (`kernel/src/base/planificador.rs`).
+- **Las letras salían raras.** `/etc/fonts/conf.d` estaba vacío porque los ganchos de pacman no corren al montar el
+  disco. `caja_linux_invitado.py` crea los enlaces a `conf.default` y Firefox sale con DejaVu Sans.
+- **Firefox se moría por memoria.** El invitado de `x86-uso-linux` pasa de 512 MB a 1536 MB.
+- **Firefox se cerraba a los 3 o 4 segundos de abrir una página.** El compositor lo echaba por "demasiados pools".
+  Firefox guarda búferes de pools que ya destruyó y, con sus emergentes, pasaba de 16. Ahora el tope es 64
+  (`wayland/src/shm.rs`). El usuario lo probó con Google y va bien.
+
+El lanzador de x86 (`tools/qemu_x86_a_mano.sh`) guarda el registro serie de las 10 veces anteriores en
+`kernel/target/registros-x86`. Antes se borraba al volver a lanzarlo.
+
+Queda: la ventana de avisos de fallo de Firefox (`crashreporter`) sale vacía.

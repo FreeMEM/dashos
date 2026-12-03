@@ -7,7 +7,7 @@
 //!
 //! - **El dock**: una capa en el borde que digan los ajustes (de serie, abajo, como en shiva), en cada monitor que toque,
 //!   con el lanzador, los programas fijados y las ventanas abiertas (`dashos_dock_v1`, que solo el dock ve), agrupadas o
-//!   no. Se esconde solo (autoocultar): una raya de 1 píxel en el borde lo saca al pasar el ratón, y se va 250 ms después
+//!   no. Al arrancar se ve 5 s; luego se esconde solo (autoocultar): una raya de 6 píxeles en el borde lo saca al pasar el ratón, y se va 250 ms después
 //!   de salir. Un clic trae la ventana (aunque esté en otro espacio), abre el programa fijado o el lanzador de la barra;
 //!   con varias ventanas agrupadas, pasa a la siguiente. El botón del centro cierra la ventana; el derecho abre el menú
 //!   (sus ventanas, fijar o quitar, cerrar). La burbuja con el nombre sale a los 250 ms.
@@ -1840,8 +1840,10 @@ fn principal() -> u64 {
         }
         cpu.vuelta(animando);
         for m in &est.muelles {
-            if let Some(h) = m.vista.gracia_hasta {
-                plazo = plazo.min(h.saturating_sub(ahora).max(1));
+            // Solo una gracia que no ha pasado: una pasada se queda apuntada (no se borra) y daba un plazo de 1 µs, que
+            // tenía al dock despierto sin parar (6 s de CPU cada 10 en QEMU).
+            if let Some(h) = m.vista.gracia_hasta.filter(|&h| h > ahora) {
+                plazo = plazo.min(h - ahora);
             }
             if ahora < m.vista.arranque_us {
                 plazo = plazo.min(m.vista.arranque_us - ahora);
@@ -1965,6 +1967,15 @@ fn principal() -> u64 {
             let hubo = vigila.avisos();
             let antes = vigila.ids;
             vigila.armar(puerta);
+            // Alguien entra (hay `ENV:` por primera vez): se abre su escritorio y el dock se ve 5 s, como al arrancar
+            // (lo de arrancar pasa detrás de la pantalla de entrada).
+            if antes == [0; 2] && vigila.ids != [0; 2] {
+                let ahora = dashos::ahora_us();
+                for m in &mut est.muelles {
+                    m.vista.ensenar(ahora);
+                }
+                println!("  [dock] entra alguien: se ve 5 s");
+            }
             if hubo || antes != vigila.ids {
                 let (aj, osd_aj, dicho) = leer_ajustes();
                 for d in &dicho {

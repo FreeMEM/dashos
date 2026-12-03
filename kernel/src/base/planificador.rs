@@ -2003,6 +2003,10 @@ pub fn fp_soltar() {
     let Some(nucleo) = g.as_mut() else { return };
     let viejo = nucleo.fp_dueno;
     if !viejo.is_null() {
+        // x86: si el dueño no es el hilo que corre, la FPU está atrapada (CR0.TS) y XSAVE daría #NM en el kernel: se
+        // libera antes, como en `fp_atrapado`. Pasaba al arrancar la caja Linux de x86 (Firefox desde el dock).
+        #[cfg(target_arch = "x86_64")]
+        fp_libre(true);
         // SAFETY: el dueño es un hilo de este núcleo, vivo mientras lo sea (al liberarse deja de serlo).
         unsafe {
             match estado_fp(&mut (*viejo).fp) {

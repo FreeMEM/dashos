@@ -48,6 +48,12 @@ pub const MAX_PUNTOS: usize = 4;
 pub const ESPERA_ESCONDER_US: u64 = 250_000;
 pub const ESPERA_BURBUJA_US: u64 = 250_000;
 pub const ESPERA_ARRANQUE_US: u64 = 200_000;
+/// Lo que se ve el dock al arrancar el escritorio antes de esconderse solo: así se sabe dónde está (lo pidió el
+/// usuario, 2026-12-03).
+pub const ENSENAR_AL_ARRANCAR_US: u64 = 5_000_000;
+/// Lo que mide de grueso la raya del borde que saca el dock escondido. En DMS, 1; con 1, en una ventana de QEMU escalada
+/// el ratón no llegaba a ella y el dock no salía (lo contó el usuario, 2026-12-03).
+pub const RAYA_ESCONDIDO: i32 = 6;
 
 /// Una ventana abierta, como la da el compositor (`dashos_dock_v1.ventana`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -394,10 +400,11 @@ pub fn disponer(aj: &Dock, items: &[Elemento], desplegado: bool, pantalla: (i32,
         celdas_eje.push((pos, margen + aj.relleno, l, aj.iconos));
         pos += l + aj.separacion;
     }
-    // Lo que recibe el ratón: visto, el cuerpo con su relleno y el hueco del saltito; escondido, una raya de 1 en el
-    // borde de la pantalla, de lo que mide el cuerpo con su relleno (`dockMouseArea` con `reveal` falso).
+    // Lo que recibe el ratón: visto, el cuerpo con su relleno y el hueco del saltito; escondido, una raya de
+    // `RAYA_ESCONDIDO` en el borde de la pantalla, de lo que mide el cuerpo con su relleno (`dockMouseArea` con `reveal`
+    // falso; en DMS, de 1).
     let vista_eje = (0, 0, largo_capa, (superficie + borde + cabecera).min(a_traves));
-    let escondida_eje = (0, 0, largo_capa, 1);
+    let escondida_eje = (0, 0, largo_capa, RAYA_ESCONDIDO.min(a_traves));
     // Del eje a la capa: `cross` 0 es el borde de la pantalla.
     let a_capa = |(a, c, l, g): (i32, i32, i32, i32)| -> Caja {
         match aj.posicion {
@@ -513,7 +520,16 @@ impl Vista {
     pub fn nueva(ahora_us: u64, escondido: i32) -> Vista {
         let mut desliz = Muelle::preset(Preset::Rapido, muelle::corta_ms(muelle::BASE_MS));
         desliz.saltar(escondido as i64 * UNO);
-        Vista { arranque_us: ahora_us.saturating_add(ESPERA_ARRANQUE_US), raton: false, menu: false, gracia_hasta: None, pantalla_completa: false, tapado: false, desliz, saltos: Vec::new() }
+        let arranque_us = ahora_us.saturating_add(ESPERA_ARRANQUE_US);
+        let gracia_hasta = Some(arranque_us.saturating_add(ENSENAR_AL_ARRANCAR_US));
+        Vista { arranque_us, raton: false, menu: false, gracia_hasta, pantalla_completa: false, tapado: false, desliz, saltos: Vec::new() }
+    }
+
+    /// Se ve `ENSENAR_AL_ARRANCAR_US` desde ahora (al abrirse el escritorio de alguien), si el ratón no está ya encima.
+    pub fn ensenar(&mut self, ahora_us: u64) {
+        if !self.raton {
+            self.gracia_hasta = Some(ahora_us.max(self.arranque_us).saturating_add(ENSENAR_AL_ARRANCAR_US));
+        }
     }
 
     /// `reveal`.
@@ -810,7 +826,7 @@ mod pruebas {
         assert_eq!(d.escondido, 58);
         assert_eq!(d.celdas[0], Caja { x: 8, y: 30, w: 40, h: 40 });
         assert_eq!(d.celdas[1].x, 52);
-        assert_eq!(d.entrada_escondida, Caja { x: 0, y: 73, w: 188, h: 1 });
+        assert_eq!(d.entrada_escondida, Caja { x: 0, y: 68, w: 188, h: 6 });
         // El indicador, en los 4 de relleno de abajo: 4 × 4, el activo de 12.
         let p = indicador(&aj, &it[2], d.celdas[2]);
         assert_eq!(p, alloc::vec![(Caja { x: d.celdas[2].x + 14, y: 70, w: 12, h: 4 }, true)]);
@@ -892,13 +908,18 @@ mod pruebas {
         let d = disponer(&aj, &it, false, (1920, 1080));
         let mut vista = Vista::nueva(0, d.escondido);
         assert!(!vista.se_ve(&aj, 100_000), "no antes de 200 ms");
-        assert!(!vista.se_ve(&aj, 300_000), "autoocultar: escondido sin el ratón");
-        vista.poner_raton(true, &aj, 300_000);
-        assert!(vista.apuntar(&aj, &d, 300_000));
-        let mut t = 300_000;
+        assert!(vista.se_ve(&aj, 300_000) && vista.se_ve(&aj, 5_100_000), "al arrancar, 5 s a la vista");
+        assert!(!vista.se_ve(&aj, 5_300_000), "autoocultar: luego, escondido sin el ratón");
+        // Al entrar alguien, otros 5 s.
+        let mut otra = vista.clone();
+        otra.ensenar(20_000_000);
+        assert!(otra.se_ve(&aj, 24_900_000) && !otra.se_ve(&aj, 25_100_000));
+        vista.poner_raton(true, &aj, 5_300_000);
+        assert!(vista.apuntar(&aj, &d, 5_300_000));
+        let mut t = 5_300_000;
         while vista.avanzar(t, 16_667, aj.iconos) {
             t += 16_667;
-            assert!(t < 2_000_000);
+            assert!(t < 7_000_000);
         }
         assert_eq!(vista.desliz.entero(), 0);
         vista.poner_raton(false, &aj, t);
