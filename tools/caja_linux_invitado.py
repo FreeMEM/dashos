@@ -578,9 +578,12 @@ ARCH_GUIONES.update({
         "user_pref(\"app.update.enabled\", false);\n"
         "user_pref(\"browser.tabs.remote.autostart\", true);\n"
         "FIN\n"
-        "export LANG=C.UTF-8 MOZ_ENABLE_WAYLAND=1 GDK_BACKEND=wayland GTK_A11Y=none NO_AT_BRIDGE=1\n"
+        "# Sin la ventana de avisos de fallo (crashreporter): salía vacía (docs/bitacoras/linux-apps-grandes.md). Si\n"
+        "# Firefox cae, se cierra sin más, y se dice por hvc0.\n"
+        "export LANG=C.UTF-8 MOZ_ENABLE_WAYLAND=1 GDK_BACKEND=wayland GTK_A11Y=none NO_AT_BRIDGE=1 MOZ_CRASHREPORTER_DISABLE=1\n"
         "echo \"firefox: empieza\" > /dev/hvc0\n"
-        "exec firefox --no-remote --profile /tmp/ff \"${1:-file:///usr/local/share/dashos/hola.html}\"\n",
+        "firefox --no-remote --profile /tmp/ff \"${1:-file:///usr/local/share/dashos/hola.html}\"\n"
+        "r=$?\n[ $r -ne 0 ] && echo \"firefox: acaba con $r\" > /dev/hvc0\nexit $r\n",
 })
 ARCH_FICHEROS.update({
     "./usr/local/share/dashos/hola.html":

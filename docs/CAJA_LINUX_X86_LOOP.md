@@ -370,3 +370,10 @@ no la encontraba, lo tomaba por cerrado a la fuerza y soltaba su código mientra
 en una escena con ProTracker abierto como el Workbench. Ahora se mira por su dirección en las listas de exec
 (`tarea_viva` en `lanza_wb.h`), también en el lanzador, que por lo mismo lo daba por acabado antes de tiempo (la prueba
 de #73 pasaba por eso). `forzar.sh` da MAL si se suelta sin cerrar a la fuerza o si una tarea cae. Tres de tres.
+
+### 2026-12-03: Firefox sin la ventana vacía de avisos de fallo
+
+Cuando Firefox caía, su programa de avisos de fallo (crashreporter) abría una ventana que en la caja salía vacía. La
+escena de Firefox lo apaga (`MOZ_CRASHREPORTER_DISABLE=1`) y, si Firefox acaba con error, lo escribe en la consola
+("firefox: acaba con N"). Probado en x86-uso: Firefox arranca desde el dock y enseña su página. Sin probar: el caso de
+una caída de verdad, que no se sabe provocar.
