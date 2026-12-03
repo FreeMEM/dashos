@@ -110,6 +110,11 @@ pub(crate) struct Estado {
     /// Las teclas que llegaron (código del Amiga, con $80 al soltar, y calificadores), para que la caja las pase por
     /// commodities (`tomar_sucesos`). Como mucho `MAX_SUCESOS`; lo de más se pierde.
     pub sucesos: alloc::vec::Vec<(u16, u16)>,
+    /// Cerrar desde la barra de DashOS: cuándo se pidió por primera vez (µs de `hora`), por ventana o pantalla. Si se
+    /// pide otra vez pasados `ESPERA_FORZAR_US` y sigue abierta, el programa no responde: su tarea va a `forzar`.
+    pub cierres: BTreeMap<u32, u64>,
+    /// Las tareas cuyo programa hay que cerrar a la fuerza (la caja las toma con `tomar_forzados`).
+    pub forzar: Vec<u32>,
     /// Ocho bytes a cero: el `IAddress` de los `RAWKEY` (las teclas anteriores, para `MapRawKey`).
     pub ceros: u32,
     pub orden: u64,

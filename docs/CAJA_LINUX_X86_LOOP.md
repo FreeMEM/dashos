@@ -305,3 +305,19 @@ cerrar. Queda: un programa que no escucha `CLOSEWINDOW` (o que se cuelga) necesi
   x86-uso: ProTracker pulsado a los 4 s de entrar abre cuando arranca la caja.
 - El dock espera hasta 10 s (antes 2) a que conteste el servicio de archivos, que al arrancar comprueba el disco: una vez
   de cuatro salía sin sus fijados. En la prueba no pasó, pero como era una vez de cuatro, no queda demostrado.
+
+### 2026-12-03: cerrar a la fuerza un programa Amiga que no responde (lo contó el usuario)
+
+No había cómo cerrar una ventana Amiga colgada, ni una pantalla cuyo programa no escucha `IDCMP_CLOSEWINDOW`. Ahora:
+
+- Cerrar (la barra de DashOS, o la del compositor en Linux) se pide al programa, como siempre. Si se pide otra vez
+  pasados 2 s y sigue abierta (`ESPERA_FORZAR_US`), intuition apunta su tarea (`pedir_cierre`, `tomar_forzados`).
+- La caja manda Ctrl-C a todas las tareas del programa (la de arriba, la que creó el servidor o el lanzador, y las que
+  creó ella); muchos acaban con eso. Las que sigan se quitan como las de una tarea que cae (`forzar_cierre`), cuando
+  ninguna es la que corre ni tiene un nivel anidado abierto: quitar la que corría dejaba la caja parada. Se mira al
+  atender al compositor y en cada cambio de tarea. El programa principal de la caja (el servidor) no se cierra así.
+- `caja/pruebas_linux/forzar.sh` (en `maquina.sh`): ProTracker en su pantalla, cerrar dos veces; acaba y la caja sigue
+  (tres de tres, unas veces con el Ctrl-C y otras quitando sus tareas). El compositor de mentira sabe `cerrar@N`.
+
+Sin probar: la caja de ARM y en x86-uso. Queda: un programa lanzado como el Workbench que se cierra a la fuerza no
+devuelve su `WBStartup`: el servidor no suelta su código ni el cerrojo de su cajón (poco, pero se pierde).

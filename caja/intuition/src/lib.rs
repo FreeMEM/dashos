@@ -155,6 +155,8 @@ const MAX_AVISOS: usize = 1024;
 
 /// Lo más que separa los dos clics de un doble clic (`DoubleClick`), en µs: el de DashOS (`kit::controles::DOBLE_MS`).
 pub const DOBLE_CLIC_US: i64 = 500_000;
+/// Lo que se espera entre dos "cerrar" de la barra de DashOS para cerrar a la fuerza un programa que no responde.
+pub const ESPERA_FORZAR_US: u64 = 2_000_000;
 
 /// graphics.library e intuition.library de una caja, con su puente al compositor.
 pub struct CajaGrafica<C: Compositor> {

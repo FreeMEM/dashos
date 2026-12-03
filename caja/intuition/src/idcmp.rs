@@ -171,6 +171,35 @@ impl<C: Compositor> CajaGrafica<C> {
         }
     }
 
+    /// Cerrar la ventana o pantalla `obj` (de la tarea `tarea`) desde la barra de DashOS. La primera vez se apunta y se
+    /// pide al programa (verdad: no). Si ya se pidió hace `ESPERA_FORZAR_US` o más y sigue abierta, el programa no
+    /// responde (o no escucha `CLOSEWINDOW`): se apunta para cerrarlo a la fuerza y da verdad (lo contó el usuario).
+    pub(crate) fn pedir_cierre(&mut self, obj: u32, tarea: u32) -> bool {
+        let ahora = self.intui.hora.0 as u64 * 1_000_000 + self.intui.hora.1 as u64;
+        match self.intui.cierres.get(&obj) {
+            Some(&antes) if ahora.saturating_sub(antes) >= crate::ESPERA_FORZAR_US => {
+                self.intui.cierres.remove(&obj);
+                if tarea != 0 && !self.intui.forzar.contains(&tarea) {
+                    self.intui.forzar.push(tarea);
+                }
+                true
+            }
+            Some(_) => false,
+            None => {
+                self.intui.cierres.insert(obj, ahora);
+                false
+            }
+        }
+    }
+
+    /// Las tareas de los programas que hay que cerrar a la fuerza (`pedir_cierre`). Olvida los cierres pedidos de lo que
+    /// ya se cerró.
+    pub fn tomar_forzados(&mut self) -> Vec<u32> {
+        let (ventanas, pantallas) = (&self.intui.ventanas, &self.intui.pantallas);
+        self.intui.cierres.retain(|o, _| ventanas.contains_key(o) || pantallas.contains_key(o));
+        core::mem::take(&mut self.intui.forzar)
+    }
+
     /// Las teclas que llegaron desde la última vez (código del Amiga, $80 al soltar; calificadores): para commodities.
     pub fn tomar_sucesos(&mut self) -> alloc::vec::Vec<(u16, u16)> {
         core::mem::take(&mut self.intui.sucesos)
@@ -194,7 +223,13 @@ impl<C: Compositor> CajaGrafica<C> {
             }
             Evento::Cerrar => match self.requester_cerrar(ex, w).or_else(|| self.pedidor_cerrado(ex, w)) {
                 Some(r) => r,
-                None => self.enviar(ex, w, idcmp::CLOSEWINDOW, 0, 0),
+                None => {
+                    let tarea = self.ventana(w)?.tarea;
+                    if self.pedir_cierre(w, tarea) {
+                        return Ok(false);
+                    }
+                    self.enviar(ex, w, idcmp::CLOSEWINDOW, 0, 0)
+                }
             },
             Evento::Exponer => {
                 let bm = self.ventana(w)?.bm;
