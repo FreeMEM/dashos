@@ -48,6 +48,9 @@ pub const MAX_PUNTOS: usize = 4;
 pub const ESPERA_ESCONDER_US: u64 = 250_000;
 pub const ESPERA_BURBUJA_US: u64 = 250_000;
 pub const ESPERA_ARRANQUE_US: u64 = 200_000;
+/// Lo que se ve el dock al arrancar el escritorio antes de esconderse solo: así se sabe dónde está (lo pidió el
+/// usuario, 2026-12-03).
+pub const ENSENAR_AL_ARRANCAR_US: u64 = 5_000_000;
 
 /// Una ventana abierta, como la da el compositor (`dashos_dock_v1.ventana`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -513,7 +516,9 @@ impl Vista {
     pub fn nueva(ahora_us: u64, escondido: i32) -> Vista {
         let mut desliz = Muelle::preset(Preset::Rapido, muelle::corta_ms(muelle::BASE_MS));
         desliz.saltar(escondido as i64 * UNO);
-        Vista { arranque_us: ahora_us.saturating_add(ESPERA_ARRANQUE_US), raton: false, menu: false, gracia_hasta: None, pantalla_completa: false, tapado: false, desliz, saltos: Vec::new() }
+        let arranque_us = ahora_us.saturating_add(ESPERA_ARRANQUE_US);
+        let gracia_hasta = Some(arranque_us.saturating_add(ENSENAR_AL_ARRANCAR_US));
+        Vista { arranque_us, raton: false, menu: false, gracia_hasta, pantalla_completa: false, tapado: false, desliz, saltos: Vec::new() }
     }
 
     /// `reveal`.
@@ -892,13 +897,14 @@ mod pruebas {
         let d = disponer(&aj, &it, false, (1920, 1080));
         let mut vista = Vista::nueva(0, d.escondido);
         assert!(!vista.se_ve(&aj, 100_000), "no antes de 200 ms");
-        assert!(!vista.se_ve(&aj, 300_000), "autoocultar: escondido sin el ratón");
-        vista.poner_raton(true, &aj, 300_000);
-        assert!(vista.apuntar(&aj, &d, 300_000));
-        let mut t = 300_000;
+        assert!(vista.se_ve(&aj, 300_000) && vista.se_ve(&aj, 5_100_000), "al arrancar, 5 s a la vista");
+        assert!(!vista.se_ve(&aj, 5_300_000), "autoocultar: luego, escondido sin el ratón");
+        vista.poner_raton(true, &aj, 5_300_000);
+        assert!(vista.apuntar(&aj, &d, 5_300_000));
+        let mut t = 5_300_000;
         while vista.avanzar(t, 16_667, aj.iconos) {
             t += 16_667;
-            assert!(t < 2_000_000);
+            assert!(t < 7_000_000);
         }
         assert_eq!(vista.desliz.entero(), 0);
         vista.poner_raton(false, &aj, t);

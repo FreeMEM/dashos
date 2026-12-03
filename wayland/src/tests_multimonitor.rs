@@ -10,7 +10,7 @@ use alloc::vec::Vec;
 
 use crate::escena::*;
 use crate::servidor::*;
-use crate::shm::{Memorias, XRGB8888};
+use crate::shm::{Memorias, ARGB8888, XRGB8888};
 use crate::tablas::{
     self, ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1, wl_compositor, wl_display, wl_output, wl_registry, wl_seat,
     wl_shm, wl_shm_pool, wl_surface, xdg_surface, xdg_wm_base, zwlr_layer_shell_v1, zwlr_layer_surface_v1,
@@ -112,6 +112,12 @@ fn abrir(escena: &mut Escena<Mem>, con: &mut Conexion, c: Cliente, llave: u32) {
 /// enlaza, el `wl_output` del global `global` como 35. Devuelve el tamaño de su configure.
 #[allow(clippy::too_many_arguments)]
 fn capa(escena: &mut Escena<Mem>, con: &mut Conexion, c: Cliente, global: Option<u32>, salida: u32, tam: (u32, u32), anclas: u32, zona: i32, margenes: [i32; 4]) -> (u32, u32) {
+    capa_con(escena, con, c, global, salida, tam, anclas, zona, margenes, XRGB8888)
+}
+
+/// Como `capa`, con el búfer en el formato `formato`.
+#[allow(clippy::too_many_arguments)]
+fn capa_con(escena: &mut Escena<Mem>, con: &mut Conexion, c: Cliente, global: Option<u32>, salida: u32, tam: (u32, u32), anclas: u32, zona: i32, margenes: [i32; 4], formato: u32) -> (u32, u32) {
     let mut e = Escritor::new();
     e.empezar(1, wl_display::req::GET_REGISTRY).uint(2).fin();
     e.empezar(2, wl_registry::req::BIND).uint(1).texto(Some("wl_compositor")).uint(6).uint(3).fin();
@@ -135,7 +141,7 @@ fn capa(escena: &mut Escena<Mem>, con: &mut Conexion, c: Cliente, global: Option
     let mut e = Escritor::new();
     e.empezar(32, zwlr_layer_surface_v1::req::ACK_CONFIGURE).uint(serie).fin();
     e.empezar(4, wl_shm::req::CREATE_POOL).uint(33).llave(80 + c as u32).int((w * h * 4) as i32).fin();
-    e.empezar(33, wl_shm_pool::req::CREATE_BUFFER).uint(34).int(0).int(w as i32).int(h as i32).int(w as i32 * 4).uint(XRGB8888).fin();
+    e.empezar(33, wl_shm_pool::req::CREATE_BUFFER).uint(34).int(0).int(w as i32).int(h as i32).int(w as i32 * 4).uint(formato).fin();
     e.empezar(31, wl_surface::req::ATTACH).uint(34).int(0).int(0).fin();
     e.empezar(31, wl_surface::req::COMMIT).fin();
     mandar(escena, con, c, &e);
@@ -507,23 +513,24 @@ fn la_sombra_no_pasa_de_salida() {
     assert_ne!(pantalla[12 * 180 + 50], 0xFF80_8080);
 }
 
-/// Una capa que flota (sin zona exclusiva: el dock) no echa sombra: escondido, su búfer es transparente y la sombra
-/// de su rectángulo se veía en el borde, vacía (lo contó el usuario, 2026-12-02).
+/// Una capa sin nada que se vea (el dock escondido: su búfer, transparente) no echa sombra; se veía en el borde la de su
+/// rectángulo, vacía (lo contó el usuario, 2026-12-02). Una que flota con algo dentro (el lanzador, un menú), sí.
 #[test]
-fn la_capa_que_flota_no_echa_sombra() {
-    let (mut escena, mut pantalla) = escena_doble();
-    escena.sombras = true;
-    escena.fondo = 0xFF80_8080;
-    let mut dock = Conexion::new();
-    capa(&mut escena, &mut dock, 9, None, 0, (40, 10), crate::escena::ABAJO, 0, [0; 4]);
-    escena.danos.push(Rect { x: 0, y: 0, w: 180, h: 80 });
-    componer(&mut escena, &mut pantalla);
-    // La salida principal es de 100 × 60: el dock va en (30, 50) y su sombra caería encima y a los lados.
-    for y in 40..50 {
-        for x in 20..80 {
-            assert_eq!(pantalla[y * 180 + x], 0xFF80_8080, "sombra del dock en ({x}, {y})");
-        }
-    }
+fn la_capa_vacia_no_echa_sombra() {
+    // La salida principal es de 100 × 60: la capa va en (30, 50) y su sombra caería encima y a los lados.
+    let sombra = |formato| {
+        let (mut escena, mut pantalla) = escena_doble();
+        escena.sombras = true;
+        escena.fondo = 0xFF80_8080;
+        let mut dock = Conexion::new();
+        // El cliente 176: su memoria es la llave 256, que la de mentira llena con 0 (alfa 0: transparente).
+        capa_con(&mut escena, &mut dock, 176, None, 0, (40, 10), crate::escena::ABAJO, 0, [0; 4], formato);
+        escena.danos.push(Rect { x: 0, y: 0, w: 180, h: 80 });
+        componer(&mut escena, &mut pantalla);
+        (40..50).flat_map(|y| (20..80).map(move |x| (x, y))).filter(|&(x, y)| pantalla[y * 180 + x] != 0xFF80_8080).count()
+    };
+    assert_eq!(sombra(ARGB8888), 0, "la capa vacía echa sombra");
+    assert!(sombra(XRGB8888) > 0, "la capa con algo dentro no echa sombra");
 }
 
 /// Arrastrar con Super y el botón izquierdo: la ventana va con el cursor, también a la otra salida; el clic no le

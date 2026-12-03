@@ -7,7 +7,7 @@
 //!
 //! - **El dock**: una capa en el borde que digan los ajustes (de serie, abajo, como en shiva), en cada monitor que toque,
 //!   con el lanzador, los programas fijados y las ventanas abiertas (`dashos_dock_v1`, que solo el dock ve), agrupadas o
-//!   no. Se esconde solo (autoocultar): una raya de 1 píxel en el borde lo saca al pasar el ratón, y se va 250 ms después
+//!   no. Al arrancar se ve 5 s; luego se esconde solo (autoocultar): una raya de 1 píxel en el borde lo saca al pasar el ratón, y se va 250 ms después
 //!   de salir. Un clic trae la ventana (aunque esté en otro espacio), abre el programa fijado o el lanzador de la barra;
 //!   con varias ventanas agrupadas, pasa a la siguiente. El botón del centro cierra la ventana; el derecho abre el menú
 //!   (sus ventanas, fijar o quitar, cerrar). La burbuja con el nombre sale a los 250 ms.

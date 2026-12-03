@@ -159,3 +159,15 @@ aspecto común (`dms-barra`).
 - Esconderse si una ventana lo tapa (`ocultar_con_ventanas`, `smartAutoHide`): se lee; falta que el compositor diga si
   una ventana tapa el borde.
 - Pantalla completa: DashOS no tiene ventanas a pantalla completa aún; el ajuste se lee.
+
+## 2026-12-03: se ve al arrancar y no deja sombra escondido
+
+Lo pidió el usuario: el dock se esconde solo, como en shiva, pero al arrancar el escritorio se ve 5 s
+(`ENSENAR_AL_ARRANCAR_US`, en `dock_modelo.rs`), para que se sepa dónde está. Pasar el ratón por el borde lo saca
+como siempre.
+
+Escondido, el dock sigue siendo una capa de su tamaño, transparente, y el compositor le ponía sombra: en el borde de
+abajo se veía la sombra de un rectángulo vacío (lo contó el usuario). El PR #51 quitaba la sombra a toda capa sin zona
+exclusiva, pero así también la perdían el lanzador y los menús, que no se pintan la suya. Ahora no echa sombra una capa
+cuyo búfer no tiene nada que se vea (todos sus alfas por debajo de 8; `transparente` en `wayland/src/escena.rs`); las
+demás, sí. Prueba: `la_capa_vacia_no_echa_sombra`.

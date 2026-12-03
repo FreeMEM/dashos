@@ -1916,11 +1916,11 @@ impl<M: Memorias> Escena<M> {
         for (c, id) in self.raices() {
             let Some(cli) = self.clientes.get(&c) else { continue };
             let Some((x, y)) = cli.superficies.get(&id).and_then(|s| s.sitio) else { continue };
-            // Una capa echa sombra solo si aparta las ventanas (zona exclusiva: la barra de arriba). Las que flotan (el
-            // dock, el OSD, los avisos) tienen el búfer mayor que lo que se ve y se pintan su sombra: con la del
-            // compositor, el dock escondido dejaba en el borde la sombra de un rectángulo vacío (lo contó el usuario,
-            // 2026-12-02). El fondo (capa 0) nunca.
-            let sin_sombra = cli.superficies.get(&id).and_then(|s| s.capa).and_then(|k| cli.capas.get(&k)).is_some_and(|k| k.actual.capa == 0 || k.actual.zona <= 0);
+            // Las capas de fondo (capa 0) no echan sombra, ni una capa sin nada que se vea (todo su búfer transparente):
+            // el dock escondido sigue ahí, transparente, y dejaba en el borde la sombra de un rectángulo vacío (lo contó
+            // el usuario, 2026-12-02). Las demás capas que flotan (el lanzador, los menús) sí la echan.
+            let capa = cli.superficies.get(&id).and_then(|s| s.capa).and_then(|k| cli.capas.get(&k));
+            let sin_sombra = capa.is_some_and(|k| k.actual.capa == 0 || transparente(cli, id));
             // H9: la sombra rodea también la barra de DashOS; un programa que se pinta su sombra (su geometría es
             // menor que su búfer: GTK) no lleva otra.
             let geometria = cli.superficies.get(&id).and_then(|s| s.rol).and_then(|r| cli.xdg.get(&r)).and_then(|x| x.geometria);
@@ -2251,6 +2251,18 @@ fn radio_de(c: &DeCliente, id: u32) -> i32 {
 pub(crate) fn radio_por_diagonal(alfas: impl Iterator<Item = u8>) -> i32 {
     let n = alfas.take_while(|&a| a < 128).count() as i32;
     (n * 1000 + 146) / 293
+}
+
+/// Si el búfer de una superficie no tiene nada que se vea: con alfa, y todos sus alfas por debajo de 8. Para en el primer
+/// píxel que se ve (una capa normal, en las primeras filas); solo recorre entero el de una capa vacía (el dock
+/// escondido, unos 17.000 píxeles).
+fn transparente(c: &DeCliente, id: u32) -> bool {
+    let Some((px, b)) = c.superficies.get(&id).and_then(|s| s.bufer).and_then(|bu| c.shm.pixeles(bu)) else { return false };
+    if b.formato != ARGB8888 {
+        return false;
+    }
+    let fila = b.ancho as usize * 4;
+    (0..b.alto as usize).all(|y| px.get(y * b.linea..y * b.linea + fila).is_some_and(|f| f.chunks_exact(4).all(|p| p[3] < 8)))
 }
 
 fn rect_de(c: &DeCliente, id: u32) -> Option<Rect> {
