@@ -113,3 +113,18 @@ Nada de rendimiento: cada línea es un `ESCRIBIR` al servicio de archivos desde 
   la pregunta (no cabe en los 168 bytes de `PREGUNTA`: tendría que ir en un objeto de memoria, como las líneas del
   registro) y que el servicio que la hace compruebe cada cosa contra la lista enseñada.
 - El registro en Ajustes (la misma lista), y los avisos en pantalla cuando algo se repite.
+
+## 2026-12-03: la consola en el registro (lo contó el usuario)
+
+El usuario pidió un registro centralizado, rotado y que se pueda mandar fuera. El registro común ya estaba, pero lo que
+sale por la consola (donde salió, por ejemplo, por qué se cerraba Firefox) solo iba al puerto serie y se perdía al
+apagar. Ahora va también a `Estado:Registros/consola` (ver `docs/referencia/servicios.md`, "La consola en el
+registro"): lo manda la consola a `sesiones`, con su cola por si `sesiones` aún no está (`usuario/src/consola_cola.rs`,
+con sus pruebas en el PC); `sesiones` le pone la hora y el programa y lo escribe por tandas. Tope de 1 MB, con su `.1`.
+Solo lo lee un administrador.
+
+Pruebas: `registro.rs` (`la_consola_del_sistema`, el tope), `consola_cola.rs`, y en `arranque-virt` las dos líneas de
+la suscripción y, en el disco leído desde Linux, el fichero con sus líneas (`tools/disco_archivos.py`).
+
+Queda (decidido con el usuario): mandarlo fuera por syslog (RFC 5424) por UDP a la máquina que se configure. Y lo que
+el kernel escribe antes de que la consola tome el registro no llega al fichero (solo sale por la serie).

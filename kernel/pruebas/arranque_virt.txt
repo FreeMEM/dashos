@@ -11,7 +11,7 @@ Orden de bytes: little-endian
 ~Hora: del reloj de la placa
 Memoria física:
 DashOS en marcha con 4 núcleos.
-│   [inicio] consola lanzado en su grupo, con 2 llaves
+│   [inicio] consola lanzado en su grupo, con 4 llaves
 │   hola desde Rust en EL0 (DashOS, little-endian)
 │   [inicio] paquete de arranque suelto: quedan sus cabeceras (
 │   [inicio] todo lanzado; se queda vigilando los servicios
@@ -254,6 +254,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [paq] el cerrojo de antes de arrancar (tanda de antes de apagar; arranque 0; desde 0) se quita
 # S6, S36: el registro común, con su cliente propio de archivos (cajón suyo, 0700).
 ~│   [sesiones] registro común en Estado:Registros/: seguridad, sistema y programas
+# La consola manda a `sesiones` lo que sale por la serie, para Estado:Registros/consola (lo contó el usuario, 2026-12-03).
+~│   [sesiones] apunta la consola en Estado:Registros/consola
+~│   [consola] lo que sale por aquí se apunta también en Estado:Registros/consola
 ~│   [sesiones] permisos concedidos (sistema): 0 leídos de su Prefs/Permisos
 # Y barre lo que dejó a medias una transacción cortada (el disco trae un cajón a medio desempaquetar).
 ~│   [paq] Paquetes: en orden: generación 0, 0 paquetes; de una transacción cortada, 1 restos borrados y 0 cajones movidos

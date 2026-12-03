@@ -925,13 +925,14 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         regs = {l.split(" ")[0][len(REGISTROS) + 1:]: l for l in arbol_entero if l.startswith(REGISTROS + "/")}
         leer_reg = lambda n: subprocess.run([ver, disco, desde, f"{REGISTROS}/{n}"], capture_output=True).stdout
         # `dominio-red` (rama dominio-red, el cuarto fichero del registro común) sale si el dominio de red apuntó algo.
-        if not {"", "seguridad", "sistema", "programas", "programas.1"} <= set(regs) <= {"", "seguridad", "sistema", "programas", "programas.1", "dominio-red"}:
+        # `consola`: lo que sale por la serie, desde que `sesiones` se suscribe (y su `.1` si pasa de 1 MB).
+        if not {"", "seguridad", "sistema", "programas", "programas.1", "consola"} <= set(regs) <= {"", "seguridad", "sistema", "programas", "programas.1", "dominio-red", "consola", "consola.1"}:
             fallos.append(f"Estado/Registros: {sorted(regs)}")
         elif leer_reg("programas.1") != REGISTRO_VIEJO:
             fallos.append("Estado/Registros/programas.1 no es lo de antes de rotar")
         else:
             hora = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ|arranque\+\d+\.\d{3}s) \S+ \S+ \S+ .+$")
-            texto = {n: leer_reg(n).decode("utf-8", errors="replace") for n in ("seguridad", "sistema", "programas", "dominio-red") if n in regs}
+            texto = {n: leer_reg(n).decode("utf-8", errors="replace") for n in ("seguridad", "sistema", "programas", "dominio-red", "consola") if n in regs}
             for n, t in texto.items():
                 # Cada línea, de las que da `registro::linea`: como mucho 384 bytes con su salto.
                 malas = [l for l in t.split("\n")[:-1] if not hora.match(l) or any(ord(c) < 32 or 0x7f <= ord(c) < 0xa0 for c in l) or len(l.encode()) > 383]
@@ -949,7 +950,10 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
                               # S27: el dock solo escribe y guarda su fichero de ajustes; lo ajeno, negado y apuntado.
                               ("seguridad", " dock Ana ajustes no escribe ENV:Escritorio/menus (estado -2)"),
                               ("seguridad", " dock Ana ajustes no guarda ENV:Sys/locale en ENVARC: (estado -2)"),
-                              ("seguridad", " dock Ana ajustes no escribe ENV:Prefs/Red/hora (estado -2)")]:
+                              ("seguridad", " dock Ana ajustes no escribe ENV:Prefs/Red/hora (estado -2)"),
+                              # La consola del sistema, con el programa sacado de su "[nombre]".
+                              ("consola", " consola sistema consola [consola] lo que sale por aquí se apunta también en Estado:Registros/consola"),
+                              ("consola", " compositor sistema consola [compositor] ")]:
                 if quiere not in texto[n]:
                     fallos.append(f"Estado/Registros/{n}: falta {quiere!r}")
 

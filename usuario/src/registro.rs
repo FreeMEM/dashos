@@ -6,6 +6,10 @@
 //! escribe ni en qué fichero, y nadie borra ni reescribe: solo se añade al final, y al llegar a `TOPE` el fichero pasa
 //! a `<nombre>.1` (el `.1` de antes se pierde). Así cada fichero ocupa como mucho dos veces `TOPE`.
 //!
+//! La consola del sistema (todo lo que escriben el kernel y los programas, lo que sale por el puerto serie) va a su
+//! fichero, `consola`, con su propio tope (`TOPE_CONSOLA`): la manda el servicio `consola` (lo contó el usuario,
+//! 2026-12-03: sin ella, lo que decía el sistema se perdía al apagar). Solo la lee un administrador: lleva lo de todos.
+//!
 //! Tres ficheros, para que lo que manda un programa no se coma lo de seguridad: `seguridad` (lo que decide `sesiones`:
 //! permisos dados, quitados y negados, acciones de administrador, entradas), `sistema` (servicios que se caen y vuelven,
 //! memoria) y `programas` (lo que apunta cada programa, con un ritmo máximo por programa). Y uno por dominio de
@@ -31,11 +35,12 @@
 /// El cajón de los registros, desde la raíz del disco (`Estado:Registros/`, S4b).
 pub const CAJON: &str = "Estado/Registros";
 /// Los ficheros, por su número en el protocolo (`REGISTRO_LEER` de `protocolo::sesiones`).
-pub const FICHEROS: [&str; 4] = ["seguridad", "sistema", "programas", "dominio-red"];
+pub const FICHEROS: [&str; 5] = ["seguridad", "sistema", "programas", "dominio-red", "consola"];
 pub const SEGURIDAD: usize = 0;
 pub const SISTEMA: usize = 1;
 pub const PROGRAMAS: usize = 2;
 pub const DOMINIO_RED: usize = 3;
+pub const CONSOLA: usize = 4;
 /// Los servicios de dominios de controladores y su fichero: solo ellos apuntan "consola", y va a su fichero.
 pub const DOMINIOS: &[(&str, usize)] = &[("dominio", DOMINIO_RED)];
 /// La consola de un dominio va a otro ritmo (un arranque de su kernel son decenas de líneas seguidas): una ráfaga de
@@ -51,6 +56,13 @@ pub fn fichero_de_consola(programa: &[u8]) -> Option<usize> {
 }
 /// Lo que crece un fichero antes de pasar a `.1`.
 pub const TOPE: u64 = 64 * 1024;
+/// El de la consola, que escribe mucho más (decenas de líneas por segundo con el escritorio en marcha).
+pub const TOPE_CONSOLA: u64 = 1024 * 1024;
+
+/// El tope del fichero `i`.
+pub fn tope(i: usize) -> u64 {
+    if i == CONSOLA { TOPE_CONSOLA } else { TOPE }
+}
 /// Lo más que mide una línea entera, con su salto.
 pub const MAX_LINEA: usize = 384;
 /// Lo más que mide el texto que manda un programa (qué y motivo juntos).
@@ -308,6 +320,26 @@ fn limpiar_hora(h: &str, sal: &mut [u8; 24]) -> usize {
     b.len()
 }
 
+/// Una línea de la consola del sistema para su fichero: la hora, el programa que la dijo (lo que va entre corchetes al
+/// principio, "[compositor]"; las del kernel no llevan "│ " delante y son de `kernel`), `sistema`, la clase `consola`
+/// y el texto sin la "│ " ni los espacios del principio. El nombre lo escribe cada programa: sirve para filtrar, no
+/// para saber quién es (eso no lo sabe la consola).
+pub fn linea_de_consola(hora: &str, texto: &[u8], sal: &mut [u8; MAX_LINEA]) -> usize {
+    let texto = texto.strip_suffix(b"\n").unwrap_or(texto);
+    let texto = texto.strip_suffix(b"\r").unwrap_or(texto);
+    let (de_programa, t) = match texto.strip_prefix("│".as_bytes()) {
+        Some(t) => (true, t),
+        None => (false, texto),
+    };
+    let t = &t[t.iter().position(|&c| c != b' ' && c != b'\t').unwrap_or(t.len())..];
+    let programa: &[u8] = match t.strip_prefix(b"[").and_then(|r| r.iter().position(|&c| c == b']').map(|f| &r[..f])) {
+        Some(n) if !n.is_empty() && n.len() <= MAX_NOMBRE && !n.contains(&b' ') => n,
+        _ if de_programa => b"programa",
+        _ => b"kernel",
+    };
+    linea(hora, programa, DEL_SISTEMA.as_bytes(), "consola", t, b"", sal)
+}
+
 /// Una línea leída del registro, por sus campos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Linea<'a> {
@@ -339,6 +371,11 @@ pub fn ve(lector: &str, todo: bool, l: &str) -> bool {
         Some(x) => x.usuario == DEL_SISTEMA || (!lector.is_empty() && x.usuario == lector),
         None => false,
     }
+}
+
+/// Como `ve`, en el fichero `i`: la consola, solo con `todo` (lleva lo de todos los usuarios).
+pub fn ve_en(i: usize, lector: &str, todo: bool, l: &str) -> bool {
+    if i == CONSOLA { todo } else { ve(lector, todo, l) }
 }
 
 /// Lo que se pide al leer: por programa, por clase y por fecha (desde y hasta, por el principio de la hora: "2026-11",
@@ -378,7 +415,12 @@ impl Filtro<'_> {
 /// Si al añadir `largo` bytes a un fichero de `tam` se pasa de `TOPE` y toca empezar otro (el viejo, a `.1`). Uno vacío
 /// no rota nunca, por larga que sea la línea.
 pub fn rota(tam: u64, largo: usize) -> bool {
-    tam > 0 && tam.saturating_add(largo as u64) > TOPE
+    rota_en(TOPE, tam, largo)
+}
+
+/// Como `rota`, con el tope de un fichero (`tope`).
+pub fn rota_en(tope: u64, tam: u64, largo: usize) -> bool {
+    tam > 0 && tam.saturating_add(largo as u64) > tope
 }
 
 /// El ritmo de lo que apunta cada programa: una ráfaga de `RAFAGA` líneas y luego una cada `CADA_US`. Lo que pasa de
@@ -574,6 +616,36 @@ mod pruebas {
         assert!(!rota(TOPE - 10, 10));
         assert!(rota(TOPE - 10, 11));
         assert!(rota(u64::MAX - 1, 10));
+        // La consola, con su tope.
+        assert_eq!(tope(CONSOLA), TOPE_CONSOLA);
+        assert_eq!(tope(SEGURIDAD), TOPE);
+        assert!(!rota_en(tope(CONSOLA), TOPE, 10));
+        assert!(rota_en(tope(CONSOLA), TOPE_CONSOLA - 10, 11));
+    }
+
+    #[test]
+    fn la_consola_del_sistema() {
+        let mut sal = [0u8; MAX_LINEA];
+        let mut una = |t: &str| {
+            let n = linea_de_consola("2026-12-03T11:13:00Z", t.as_bytes(), &mut sal);
+            String::from(core::str::from_utf8(&sal[..n]).unwrap())
+        };
+        assert_eq!(
+            una("│   [compositor] error de protocolo de caja-linux: demasiados pools\n"),
+            "2026-12-03T11:13:00Z compositor sistema consola [compositor] error de protocolo de caja-linux: demasiados pools\n"
+        );
+        assert_eq!(una("registro: la consola pasa a un proceso"), "2026-12-03T11:13:00Z kernel sistema consola registro: la consola pasa a un proceso\n");
+        assert_eq!(una("│ hola"), "2026-12-03T11:13:00Z programa sistema consola hola\n");
+        // Un nombre raro no se cuela en el campo del programa.
+        assert!(una("│ [a b] x").starts_with("2026-12-03T11:13:00Z programa sistema consola "));
+        assert!(una("│ [esto-es-un-nombre-largo] x").starts_with("2026-12-03T11:13:00Z programa "));
+        let l = una("│   [dock] se ve");
+        assert_eq!(leer(&l).map(|x| (x.programa, x.clase)), Some(("dock", "consola")));
+        // Solo la lee un administrador.
+        assert!(!ve_en(CONSOLA, "Ana", false, &l));
+        assert!(ve_en(CONSOLA, "", true, &l));
+        assert!(ve_en(SISTEMA, "Ana", false, &l));
+        assert_eq!(FICHEROS[CONSOLA], "consola");
     }
 
     #[test]
