@@ -21,6 +21,8 @@ ventana tiene su imagen, la guarda en `png` y hace las acciones, en orden:
                      atrás y `|` es Intro); teclas:TEXTO@N, en la ventana N
     tamano:AxL       un xdg_toplevel.configure de A x L a la ventana (como un compositor en mosaico, o al
                      redimensionarla); tamano:AxL@N, a la ventana N
+    cerrar[@N]       un xdg_toplevel.close a la ventana (el botón de cerrar de la barra del compositor); cerrar@N, a la
+                     ventana N
 
 Escribe por la salida lo que pasa ("ventana 320x200: Título", "clic en 5,5", "otra ventana 200x100: Título"...) y acaba
 cuando el cliente se va.
@@ -225,6 +227,8 @@ def main():
         if hecha and acciones and time.time() >= siguiente:
             a = acciones.pop(0)
             que, _, arg = a.partition(":")
+            if que.startswith("cerrar@"):
+                que, arg = "cerrar", que[6:]
             sup = v[0] if v else 0
             if que == "soltar":
                 serie += 1
@@ -296,6 +300,16 @@ def main():
                         serie += 1
                         evento(c, xs, 0, struct.pack("<I", serie))                              # xdg_surface.configure
                 decir("tamaño %s" % arg)
+                siguiente = time.time() + 0.3
+            elif que == "cerrar":
+                if arg.startswith("@"):
+                    w = ventanas()
+                    n = int(arg[1:])
+                    sup = w[n - 1][0] if 0 < n <= len(w) else sup
+                for top, xs in top_de.items():
+                    if xdg_de.get(xs) == sup:
+                        evento(c, top, 1, b"")                                                     # close
+                decir("cerrar %s" % arg)
                 siguiente = time.time() + 0.3
             elif que == "esperar":
                 siguiente = time.time() + float(arg)

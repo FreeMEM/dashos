@@ -277,6 +277,8 @@ struct Caja {
     /// hasta cuándo; cuándo empezó el turno de la que corre; y cuentas para las pruebas (cambios de tarea, tareas
     /// acabadas, aparcadas en la vuelta de un nivel anidado).
     principal: u32,
+    /// Las tareas de los programas que hay que cerrar a la fuerza y aún no se pudo (corría una de ellas).
+    por_forzar: Vec<u32>,
     dormidas: Vec<(u32, u64)>,
     inicio_turno: u64,
     cambios: u32,
@@ -671,6 +673,7 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         pc_llamada: 0,
         programa: Vec::new(),
         principal: 0,
+        por_forzar: Vec::new(),
         dormidas: Vec::new(),
         inicio_turno: 0,
         cambios: 0,
@@ -1843,6 +1846,71 @@ fn toca_atender() -> bool {
     plataforma::ahora_us() >= ATENDIDO.load(core::sync::atomic::Ordering::Relaxed) + ATENDER_CADA_US
 }
 
+/// Lo primero al cerrar a la fuerza: Ctrl-C a todas las tareas del programa de `t` (muchos acaban con él). Quitarlas
+/// puede tener que esperar (una con un nivel anidado abierto no se puede quitar hasta que lo cierre).
+fn avisar_ctrl_c(c: &mut Caja, t: u32) {
+    let Some(todas) = tareas_del_programa(c, t) else { return };
+    for x in todas {
+        let _ = c.ex.senal_ctrl_c(x);
+    }
+}
+
+/// Las tareas del programa de `t`: la de arriba (la que creó el programa principal de la caja) y todas las que creó
+/// ella, las de más abajo primero. `None` si es el programa principal de la caja (ese no se cierra así) o no existe.
+fn tareas_del_programa(c: &Caja, t: u32) -> Option<Vec<u32>> {
+    if !c.ex.tareas().contains(&t) || c.principal == 0 {
+        return None;
+    }
+    let mut arriba = t;
+    for _ in 0..64 {
+        let cr = c.ex.creadora(arriba);
+        if cr == 0 || cr == c.principal {
+            break;
+        }
+        arriba = cr;
+    }
+    if arriba == c.principal {
+        return None;
+    }
+    let mut todas = c.ex.descendientes(arriba);
+    todas.push(arriba);
+    Some(todas)
+}
+
+/// Los cierres a la fuerza pendientes (`forzar_cierre`).
+pub(crate) fn forzar_pendientes(c: &mut Caja) {
+    for t in core::mem::take(&mut c.por_forzar) {
+        forzar_cierre(c, t);
+    }
+}
+
+/// Cierra a la fuerza el programa de la tarea `t` (lo contó el usuario: no había cómo cerrar una ventana colgada): su
+/// tarea de arriba (la que creó el programa principal de la caja, el servidor de la caja de uso), con todas las que creó
+/// ella, se quitan como las de un programa que cae: dos, intuition (sus ventanas y pantallas), los dispositivos y exec
+/// sueltan lo suyo. El programa principal de la caja no se cierra así. Si corre una de ellas (o una tiene un nivel
+/// anidado abierto), espera: se mira otra vez al atender al compositor y en cada cambio de tarea (`siguiente`).
+fn forzar_cierre(c: &mut Caja, t: u32) {
+    if !c.ex.tareas().contains(&t) {
+        return;
+    }
+    let Some(todas) = tareas_del_programa(c, t) else {
+        di("no se cierra a la fuerza: es el programa de la caja");
+        return;
+    };
+    let arriba = *todas.last().unwrap_or(&t);
+    // Una con niveles anidados abiertos no se puede quitar (como al caer): se espera.
+    if todas.contains(&c.ex.tarea_actual()) || todas.iter().any(|&x| multitarea::tiene_nivel(x)) {
+        c.por_forzar.push(t);
+        return;
+    }
+    let nombre = c.ex.mem.leer32(arriba + node::LN_NAME).ok().and_then(|n| c.ex.leer_cadena(n).ok()).unwrap_or_default();
+    di(&format!("\"{}\" no responde a cerrar: se cierra a la fuerza ({} tareas)", nombre, todas.len()));
+    for x in todas {
+        multitarea::quitar_tarea(c, x, true);
+    }
+    recoger_avisos(c);
+}
+
 /// Atiende al compositor: sus eventos pasan a mensajes IDCMP y lo dibujado se manda; y a timer.device.
 fn atender(c: &mut Caja) {
     ATENDIDO.store(plataforma::ahora_us(), core::sync::atomic::Ordering::Relaxed);
@@ -1855,6 +1923,13 @@ fn atender(c: &mut Caja) {
     let hay = !c.disp.manejadores.is_empty();
     c.gr.retener_entrada(&mut c.ex, hay);
     c.gr.atender(&mut c.ex);
+    // Los programas que no se cierran (cerrar dos veces en la barra de DashOS): a la fuerza.
+    let forzados = c.gr.tomar_forzados();
+    for &t in &forzados {
+        avisar_ctrl_c(c, t);
+    }
+    c.por_forzar.extend(forzados);
+    forzar_pendientes(c);
     // Las teclas de las ventanas, por commodities (sus teclas rápidas: la de mostrar de MUI...).
     for (codigo, calif) in c.gr.tomar_sucesos() {
         c.cx.tecla(&mut c.ex, codigo, calif);

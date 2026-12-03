@@ -157,6 +157,11 @@ pub(crate) fn siguiente(r: &mut Registros, anfitriona: Option<(u32, u32)>) -> Si
     loop {
         let Some(c) = caja() else { return Siguiente::Plazo };
         despertar_dormidas(c);
+        // Un programa que no responde y que hay que cerrar a la fuerza, si la que corre no es suya (quitar la que corre
+        // aquí dejaba la caja parada).
+        if !c.por_forzar.is_empty() {
+            crate::forzar_pendientes(c);
+        }
         if let Some(u) = c.ex.elegir_siguiente() {
             match c.ex.reanudar(u) {
                 Ok(ctx) => {
