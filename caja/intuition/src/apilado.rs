@@ -190,6 +190,23 @@ impl<C: Compositor> CajaGrafica<C> {
                 self.exponer_pantalla(ex, s);
                 Ok(false)
             }
+            // Cerrar desde la barra de DashOS: una pantalla no se cierra desde fuera; se pide a cada ventana suya que
+            // escuche `IDCMP_CLOSEWINDOW` (el programa decide, como con el gadget de cerrar).
+            Evento::Cerrar => {
+                let mut w = ex.l32(s + sc::FIRSTWINDOW)?;
+                let mut algo = false;
+                for _ in 0..64 {
+                    if w == 0 {
+                        break;
+                    }
+                    let siguiente = ex.l32(w + crate::estructuras::window::NEXTWINDOW)?;
+                    if self.intui.ventanas.contains_key(&w) {
+                        algo |= self.enviar(ex, w, crate::estructuras::idcmp::CLOSEWINDOW, 0, 0)?;
+                    }
+                    w = siguiente;
+                }
+                Ok(algo)
+            }
             _ => Ok(false),
         }
     }

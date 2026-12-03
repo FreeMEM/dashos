@@ -322,7 +322,9 @@ impl<C: Compositor> CajaGrafica<C> {
             maximo: (an, al),
             programa: Self::nombre_programa(ex, tarea),
             app: Self::app_programa(ex, tarea),
-            barra_dashos: false,
+            // Con la barra de DashOS, si el compositor la pone: así se mueve y se cierra, como una ventana más (lo contó
+            // el usuario: la de ProTracker no se podía ni mover ni cerrar).
+            barra_dashos: self.comp.pone_barra(),
             hueco_marca: None,
             padre: None,
         };
