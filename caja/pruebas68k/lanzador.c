@@ -11,6 +11,8 @@
       variable nombre valor        SetVar global (ENV:)
       cajon camino                 el cajón actual de lo que se lance después (y del propio lanzador)
       lanza programa argumentos    LoadSeg y CreateNewProc con su CLI, sus argumentos y su cajón (el de la orden
+      abre programa                como el Workbench desde su icono (lanza_wb.h: sin CLI, con un WBStartup, y lee
+                                   sus tooltypes); sin icono de herramienta, como `lanza`
                                    cajon; si no hay, el del programa); no espera a que acabe
       espera N                     N décimas de segundo
       marca texto                  escribe "lanzador: marca texto" (el guion de las capturas lo espera para
@@ -42,6 +44,7 @@
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <proto/intuition.h>
+#include "lanza_wb.h"
 
 struct ExecBase *SysBase;
 struct DosLibrary *DOSBase;
@@ -121,8 +124,11 @@ static int vivo(int i)
     return t == hijos[i];
 }
 
+static struct MsgPort *respuestas_wb;
+
 static int quedan(void)
 {
+    if (respuestas_wb) recoger_wb(respuestas_wb);
     int n = 0;
     for (int i = 0; i < nhijos; i++)
         if (hijos[i] && vivo(i)) n++;
@@ -269,6 +275,17 @@ LONG inicio(void)
         } else if (igual(orden, "lanza")) {
             char *prog = palabra(&q);
             if (prog) lanzar(prog, q);
+        } else if (igual(orden, "abre")) {
+            char *prog = palabra(&q);
+            if (!prog) continue;
+            if (!respuestas_wb) respuestas_wb = CreateMsgPort();
+            struct Process *pw = (respuestas_wb && nhijos < MAX_HIJOS) ? lanzar_wb(prog, respuestas_wb, 65536) : 0;
+            if (pw) {
+                hijos[nhijos++] = &pw->pr_Task;
+                di("abre %s (como el Workbench)\n", (LONG)prog, 0, 0);
+            } else {
+                lanzar(prog, q);
+            }
         } else if (igual(orden, "espera")) {
             Delay(numero(palabra(&q)) * 5);
         } else if (igual(orden, "marca")) {

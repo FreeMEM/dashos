@@ -269,3 +269,21 @@ cargar un módulo. reqtools necesitaba tres cosas que la caja no tenía:
 Probado en la caja de Linux (escena `tools/amiga_apps/hipadd.txt`) y en x86-uso por QMP: Add abre "Select files & dirs
 to add" con SYS: listado. Queda: `ActivateGadget` (intuition) sin hacer (reqtools la llama para poner el cursor en el
 texto; sin ella hay que pulsar en el campo); y las letras subrayadas de los botones dejan un hueco ("C lear").
+
+### 2026-12-03: ProTracker como ventana del Workbench (lo contó el usuario)
+
+ProTracker 4.1 abría su pantalla de 640x480 con su interfaz de 640x256 en medio (franjas azules arriba y abajo), y esa
+ventana no se podía mover ni cerrar. Tiene un modo ventana (RTG WINDOW: ventana del Workbench, se redimensiona y escala
+la imagen) que elige solo con un Workbench de 800x600 o más; el de la caja, a 2x en 1080, mide 960x500. Se fuerza con el
+tooltype `RTG=WINDOW`, que solo lee si se lanza desde el Workbench. Así que:
+
+- El servidor de la caja de uso lanza como el Workbench (sin CLI, con un `WBStartup`) los programas con icono de
+  herramienta y sin argumentos (`caja/pruebas68k/lanza_wb.h`); el lanzador de las escenas lo hace con `abre`. Mientras
+  crea el proceso, la orden de su CLI es la ruta del programa: sus ventanas llevan ese app_id y el dock las reconoce.
+- La imagen de usar de x86 cambia `(RTG)` por `RTG=WINDOW` en el icono de ProTracker de la copia del AmigaOS
+  (`DASHOS_AMIGA_TOOLTYPES`, `tools/disco_archivos.py`); el del usuario no se toca.
+- En DashOS, el Workbench de la caja resta las dos barras (la de arriba y la de título, 80): una ventana de su alto cabe.
+
+Probado en x86-uso por QMP: ProTracker sale como ventana con la barra de DashOS (mover, cerrar), de 1280x1040, y llega
+justo al borde de abajo. Queda: los 6 avisos de `FreeMem` del Enforcer al arrancar ProTracker (ya salían antes); y una
+vez, de cuatro, el dock arrancó antes que el servicio de archivos y salió sin fijados.
