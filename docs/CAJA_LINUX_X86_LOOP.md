@@ -240,3 +240,16 @@ el dock y el escritorio no tenía fondo.
 - Queda: la pantalla de ProTracker (640x480 a 2x) sale negra; los servicios de las dos imágenes son los mismos (Ajustes es
   el centro de control, en las dos); si el dock debe dejar de esconderse solo, lo decide el usuario (hoy, como el de
   shiva). Sin probar: `x86-uso-linux` con Firefox y la caja de usar de ARM (`virt-uso`), que tenía los dos mismos fallos.
+
+### 2026-12-03: ProTracker en negro (lo contó el usuario)
+
+ProTracker 4.1 RTG, desde el dock de x86-uso, salía en negro. Dibuja en el mapa de su pantalla propia, y la pantalla
+se presenta bien. Pero su ventana es una `wl_subsurface` encima, del tamaño de la pantalla, que nunca se presenta, y se
+creaba con su búfer vacío puesto: negro y opaco (XRGB), tapaba todo. En la caja de Linux con el compositor de mentira
+no se veía, porque allí no hay `wl_subcompositor` y cada ventana es de primer nivel. Ahora la subsuperficie no lleva
+búfer hasta su primer `presentar` (`caja/pegamento/src/compositor.rs`, `crear_hija`). Probado en x86-uso por QMP:
+ProTracker se ve y DISK OP. abre su panel.
+
+Queda: al abrir DISK OP. quedan restos de dibujo encima; la pantalla de 640x480 a 2x (1280x960) no cabe en 1080 de alto
+con la barra; y si se pulsa un programa Amiga del dock antes de que la caja esté lista, `sesiones` da -1 y no se abre
+(no se reintenta). HippoPlayer: en la prueba, sus botones responden ("i" abre HippoInfo).
