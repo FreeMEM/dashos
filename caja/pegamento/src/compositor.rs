@@ -797,9 +797,9 @@ impl CompositorWayland {
         e.empezar(self.subcompositor, wl_subcompositor::req::GET_SUBSURFACE).uint(sub).uint(sup).uint(madre).fin();
         e.empezar(sub, wl_subsurface::req::SET_POSITION).int(x * f as i32).int(y * f as i32).fin();
         e.empezar(sub, wl_subsurface::req::SET_DESYNC).fin();
-        e.empezar(sup, wl_surface::req::ATTACH).uint(buf).int(0).int(0).fin();
-        e.empezar(sup, wl_surface::req::DAMAGE).int(0).int(0).int((v.ancho * f) as i32).int((v.alto * f) as i32).fin();
-        e.empezar(sup, wl_surface::req::COMMIT).fin();
+        // Sin búfer hasta que pinte (su primer `presentar`): uno vacío es negro y opaco (XRGB), y una ventana que no se
+        // pinta nunca, porque el programa dibuja en el mapa de su pantalla (ProTracker 4.1 RTG), tapaba la pantalla
+        // entera con él (lo contó el usuario).
         // El sitio y el orden de una subsuperficie valen con el siguiente commit de su madre.
         e.empezar(madre, wl_surface::req::COMMIT).fin();
         let titulo: String = v.titulo.chars().take(200).collect();
