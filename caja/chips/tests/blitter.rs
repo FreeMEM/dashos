@@ -433,6 +433,21 @@ const ORACULO: &[(u32, bool)] = &[
     (0xBD11BF8E, false),
     (0xCC07B70C, false),
     (0xCF7C89FF, false),
+    (0x99C54558, false),
+    (0x77565BEC, false),
+    (0x9AC5AD76, false),
+    (0xC3880C6A, false),
+    (0x167F6F8F, false),
+    (0xE7271DAB, false),
+    (0xCBC20D96, false),
+    (0x32A8D7D1, false),
+    (0x634AC10D, false),
+    (0xA247CBD8, false),
+    (0x58CB2951, false),
+    (0x2114B0E9, false),
+    (0x0EC29224, false),
+    (0xD97FD097, false),
+    (0x6250B6C6, false),
 ];
 
 fn numeros(args: &str) -> Vec<i64> {
