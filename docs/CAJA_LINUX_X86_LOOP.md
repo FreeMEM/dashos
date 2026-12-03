@@ -336,3 +336,13 @@ El lanzador de la barra enseña ahora los programas de los tres mundos en una li
 Probado en x86-uso-linux por QMP: 36 programas (17 de Amiga, 10 de Linux); "f" da Firefox, Foot y Forja; HippoPlayer
 elegido en el menú abre aunque la caja aún arrancaba. Queda (partes 2 y 3): los iconos, las pestañas, buscar archivos
 y lo que instale Paq.
+
+### 2026-12-03: los iconos en el menú (S43)
+
+- Cada programa de las cajas lleva su icono en el menú de la barra: el `.info` de al lado para los de Amiga, y el PNG de
+  `SYS:Iconos/Linux` para los de Linux, con el lector del dock (`iconos_cajas`). Se leen una vez y se guardan (128 como
+  mucho). Los de DashOS siguen con su inicial. La barra lee el disco entero, solo para leer (su raíz 2 en `inicio`).
+- La copia del AmigaOS del usuario en la imagen se deja legible para todos (`tools/disco_archivos.py`): algunos iconos
+  del original eran solo de su dueño (600) y la barra no es Ana.
+
+Probado en x86-uso-linux por QMP: 23 iconos leídos; faltan los 4 programas de Linux que no traen PNG.

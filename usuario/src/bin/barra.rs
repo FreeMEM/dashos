@@ -179,6 +179,10 @@ const PLAZO_LANZAR_US: u64 = 5_000_000;
 /// La raíz de los ajustes del sistema (`SYS:Prefs`) en el servicio de archivos, solo para leer (`RAICES_DE_MAS` de
 /// `inicio`): la zona horaria y, S43, las listas de programas de las cajas.
 const RAIZ_PREFS: u32 = 1;
+/// S43: el disco del sistema entero, solo para leer: los iconos de los programas de las cajas.
+const RAIZ_DISCO: u32 = 2;
+/// Los iconos de las cajas que se guardan, como mucho.
+const MAX_ICONOS: usize = 128;
 /// Lo más que se lee de cada lista de programas de las cajas.
 const MAX_LISTA_CAJA: usize = 64 * 1024;
 const PLAZO_ARCHIVOS_US: u64 = 1_000_000;
@@ -454,6 +458,53 @@ struct Lanzador {
     /// La memoria de su búfer, mientras está abierto.
     hoja: Option<Lamina>,
     simbolos: Simbolos,
+    /// S43: los iconos de los programas de las cajas (su `.info` o su PNG), por `clave_icono`, leídos una vez; `None`
+    /// si no tiene.
+    iconos: alloc::collections::BTreeMap<String, Option<kit::imagen::Imagen>>,
+}
+
+/// S43: la clave de un programa en `Lanzador::iconos`.
+fn clave_icono(e: &Entrada) -> String {
+    alloc::format!("{}:{}", e.mundo.marca(), e.clave)
+}
+
+/// S43: dónde está el icono de un programa de las cajas, desde la raíz del disco: el `.info` al lado del programa Amiga
+/// (`AmigaOS:` es `Amiga/AmigaOS`, donde lo pone el disco) o el PNG del de Linux (`Iconos/Linux`, de
+/// `caja_linux_invitado.py`). `None` para los de DashOS, que aún no traen icono (la inicial).
+fn camino_icono(e: &Entrada) -> Option<String> {
+    match e.mundo {
+        Mundo::DashOS => None,
+        Mundo::Linux => Some(alloc::format!("Iconos/Linux/{}.png", e.clave)),
+        Mundo::Amiga => {
+            let (vol, resto) = e.clave.split_once(':')?;
+            let base = match vol {
+                v if v.eq_ignore_ascii_case("AmigaOS") => "Amiga/AmigaOS/",
+                v if v.eq_ignore_ascii_case("SYS") => "",
+                _ => return None,
+            };
+            Some(alloc::format!("{}{}.info", base, resto))
+        }
+    }
+}
+
+/// Lee entero `camino` de la raíz `raiz` en la ventana del servicio de archivos: los bytes, o `None` si no está, no
+/// cabe en `max` o no contesta.
+fn leer_entero(c: &mut Cliente, lectura: u32, raiz: u32, camino: &str, max: usize) -> Option<usize> {
+    if camino.len() > 224 {
+        return None;
+    }
+    let mut p = [0u8; a::CABECERA + 224];
+    p[0..4].copy_from_slice(&a::LEER_NOMBRE.to_le_bytes());
+    p[4..8].copy_from_slice(&raiz.to_le_bytes());
+    p[16..24].copy_from_slice(&(max.min(a::VENTANA) as u64).to_le_bytes());
+    p[24..28].copy_from_slice(&(camino.len() as u32).to_le_bytes());
+    p[32..32 + camino.len()].copy_from_slice(camino.as_bytes());
+    let mut r = [0u8; 32];
+    if dashos::canal_escribir(ARCHIVOS, &p[..32 + camino.len()], &[]) != 0 || esperar(c, lectura, &mut r, PLAZO_ARCHIVOS_US) != 32 {
+        return None;
+    }
+    let u = |i: usize| u64::from_le_bytes(r[i..i + 8].try_into().unwrap()) as usize;
+    (i32::from_le_bytes(r[0..4].try_into().unwrap()) == a::BIEN && u(8) == u(24) && u(8) <= max.min(a::VENTANA)).then(|| u(8))
 }
 
 /// La altura del lanzador con `n` programas: hasta `FILAS` filas, y al menos una (para decir que no hay). Se fija al
@@ -518,9 +569,13 @@ fn pintar_lanzador(px: &mut [u32], la: &Lanzador, t: &Tema, fuente: &mut Fuente,
         let entrada = &lista.programas[lista.vistos[v]];
         let nombre = &entrada.nombre;
         let icono = Rect::new(r.x + 12, r.y + 8, 40, 40);
-        l.redondeado(icono, 12, t.contenedor_primario);
-        let inicial: String = nombre.chars().find(|c| !c.is_control()).map(|c| c.to_uppercase().collect()).unwrap_or_default();
-        centrado(medio, &mut l, icono, icono.y + 27, &inicial, 18, t.sobre_contenedor_primario);
+        if let Some(Some(img)) = la.iconos.get(&clave_icono(entrada)) {
+            iconos_cajas::dibujo::pintar(&mut l, icono.x, icono.y, icono.w, img);
+        } else {
+            l.redondeado(icono, 12, t.contenedor_primario);
+            let inicial: String = nombre.chars().find(|c| !c.is_control()).map(|c| c.to_uppercase().collect()).unwrap_or_default();
+            centrado(medio, &mut l, icono, icono.y + 27, &inicial, 18, t.sobre_contenedor_primario);
+        }
         let ancho = r.w - 68 - if elegido { 80 } else { 16 };
         // S43: los de las cajas llevan su marca ("68K", "Linux") en una etiqueta tras el nombre.
         let marca = entrada.mundo.marca();
@@ -582,7 +637,7 @@ fn esperar(c: &mut Cliente, lectura: u32, buf: &mut [u8], plazo_us: u64) -> i64 
 /// Los programas de `Programas/` (la raíz de la barra en el servicio de archivos): los ficheros que se pueden ejecutar
 /// y que `sesiones` le dejaría lanzar, por nombre. S43: y los de las cajas, de sus listas en los ajustes del sistema
 /// (la raíz 1, `SYS:Prefs`, solo para leer): `Menu/Amiga` y `Menu/Linux`. Sin ellas, solo los de DashOS.
-fn listar(c: &mut Cliente) -> Result<Vec<Entrada>, &'static str> {
+fn listar(c: &mut Cliente, iconos: &mut alloc::collections::BTreeMap<String, Option<kit::imagen::Imagen>>) -> Result<Vec<Entrada>, &'static str> {
     let (lectura, suyo) = dashos::canal_crear();
     let mut cab = [0u8; a::CABECERA];
     cab[0..4].copy_from_slice(&a::SESION.to_le_bytes());
@@ -654,25 +709,32 @@ fn listar(c: &mut Cliente) -> Result<Vec<Entrada>, &'static str> {
         ("Menu/Amiga", lanzador_lista::de_amiga as fn(&str) -> Vec<Entrada>),
         ("Menu/Linux", lanzador_lista::de_linux),
     ] {
-        let mut p = [0u8; a::CABECERA + 32];
-        p[0..4].copy_from_slice(&a::LEER_NOMBRE.to_le_bytes());
-        p[4..8].copy_from_slice(&RAIZ_PREFS.to_le_bytes());
-        p[16..24].copy_from_slice(&(MAX_LISTA_CAJA as u64).to_le_bytes());
-        p[24..28].copy_from_slice(&(camino.len() as u32).to_le_bytes());
-        p[32..32 + camino.len()].copy_from_slice(camino.as_bytes());
-        let mut r = [0u8; 32];
-        if dashos::canal_escribir(ARCHIVOS, &p[..32 + camino.len()], &[]) != 0 || esperar(c, lectura, &mut r, PLAZO_ARCHIVOS_US) != 32 {
-            break;
-        }
-        let estado = i32::from_le_bytes(r[0..4].try_into().unwrap());
-        let leidos = (u64::from_le_bytes(r[8..16].try_into().unwrap()) as usize).min(MAX_LISTA_CAJA);
-        if estado != a::BIEN {
-            continue;
-        }
+        let Some(leidos) = leer_entero(c, lectura, RAIZ_PREFS, camino, MAX_LISTA_CAJA) else { continue };
         let v = unsafe { core::slice::from_raw_parts(VA_ARCHIVOS as *const u8, leidos) };
         let antes = entradas.len();
         entradas.extend(leer(&String::from_utf8_lossy(v)));
         println!("  [barra] {}: {} programas", camino, entradas.len() - antes);
+    }
+    // S43: los iconos de los de las cajas que aún no se leyeron (como mucho `MAX_ICONOS`, por la memoria).
+    let (mut leidos_ahora, mut sin) = (0, 0);
+    for e in &entradas {
+        let clave = clave_icono(e);
+        if iconos.len() >= MAX_ICONOS || iconos.contains_key(&clave) {
+            continue;
+        }
+        let Some(camino) = camino_icono(e) else { continue };
+        let img = leer_entero(c, lectura, RAIZ_DISCO, &camino, a::VENTANA).and_then(|n| {
+            let v = unsafe { core::slice::from_raw_parts(VA_ARCHIVOS as *const u8, n) };
+            match e.mundo {
+                Mundo::Linux => kit::png::leer(v, 512 * 512).ok(),
+                _ => iconos_cajas::amiga::leer(v).ok().map(|ic| ic.normal),
+            }
+        });
+        if img.is_some() { leidos_ahora += 1 } else { sin += 1 }
+        iconos.insert(clave, img);
+    }
+    if leidos_ahora + sin > 0 {
+        println!("  [barra] iconos de las cajas: {} leídos, {} sin icono", leidos_ahora, sin);
     }
     dashos::memoria_quitar(VA_ARCHIVOS);
     dashos::cerrar(lectura);
@@ -1297,7 +1359,7 @@ fn principal() -> u64 {
     }
     let reloj = || avisos_vista::Reloj { ns: dashos::hora_ns(), zona: zona_de_ahora() };
     let mut dash: Option<dash_reloj::Dash> = None;
-    let mut la = Lanzador { lista: Lista::default(), encima: None, fallo: None, alto: 0, hoja: None, simbolos: Simbolos::new() };
+    let mut la = Lanzador { lista: Lista::default(), encima: None, fallo: None, alto: 0, hoja: None, simbolos: Simbolos::new(), iconos: Default::default() };
     let mut lanzador_configurado = false;
     let mut teclado = Teclado::new();
     // Dónde está el puntero: en qué superficie y en qué punto.
@@ -1505,7 +1567,7 @@ fn principal() -> u64 {
                 println!("  [barra] lanzador cerrado");
             } else {
                 // Los programas, cada vez: pueden haber llegado otros.
-                let programas = match listar(c) {
+                let programas = match listar(c, &mut la.iconos) {
                     Ok(p) => {
                         la.fallo = None;
                         p

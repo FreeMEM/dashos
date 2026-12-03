@@ -1350,6 +1350,19 @@ with tempfile.TemporaryDirectory() as t:
     if amigaos:
         import shutil
         shutil.copytree(os.path.expanduser(amigaos), os.path.join(raiz, "Amiga", "AmigaOS"))
+        # S43: la copia es de todos y nadie la escribe: todo se puede leer (y entrar en los cajones, y ejecutar lo que su
+        # dueño ejecutaba), aunque el original fuera solo de su dueño (iconos 600, cajones 766). Si no, la barra, que no
+        # es Ana, no ve sus iconos.
+        for d, cajones, ficheros in os.walk(os.path.join(raiz, "Amiga", "AmigaOS")):
+            for n in cajones:
+                ruta = os.path.join(d, n)
+                if not os.path.islink(ruta):
+                    os.chmod(ruta, os.stat(ruta).st_mode | 0o555)
+            for n in ficheros:
+                ruta = os.path.join(d, n)
+                if not os.path.islink(ruta):
+                    m = os.stat(ruta).st_mode
+                    os.chmod(ruta, m | 0o444 | (0o111 if m & 0o100 else 0))
         with open(os.path.join(raiz, "C", "Prefs", "amigaos"), "w") as f:
             f.write("Amiga/AmigaOS\n")
         # Con DASHOS_AMIGA_TOOLTYPES="icono:viejo>nuevo;...", tooltypes cambiados en los iconos de la copia (el AmigaOS del
