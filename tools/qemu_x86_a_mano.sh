@@ -18,7 +18,7 @@
 #
 # El ratón es una tableta USB (posición absoluta): va donde esté el del PC, sin capturarlo. El disco es una copia del de
 # serie (`target/nvme-x86.img`): lo que se haga en DashOS se pierde al volver a lanzarlo. Lo que dice DashOS por el puerto
-# serie queda en kernel/target/x86-uso/serie.txt. Usuarios: Ana ("clave de Ana") y Carla ("clave de Carla").
+# serie queda en kernel/target/x86-uso/serie.txt (el de las 10 veces anteriores, en kernel/target/registros-x86). Usuarios: Ana ("clave de Ana") y Carla ("clave de Carla").
 # Con la caja Amiga de usar (A1, docs/CAJA_LINUX_X86_LOOP.md); sin la caja Linux: aún no va en x86.
 set -eu
 cd "$(dirname "$0")/../kernel"
@@ -27,6 +27,13 @@ NUCLEO=$(realpath target/kernel-x86-uso.elf)
 # El cargador UEFI con la imagen dentro; el modo de pantalla va en él al compilar (DASHOS_PANTALLA).
 (cd ../uefi && DASHOS_PANTALLA="$PANTALLA" DASHOS_NUCLEO="$NUCLEO" cargo build --release --target x86_64-unknown-uefi)
 D=target/x86-uso
+# El registro serie de la vez anterior se guarda en target/registros-x86 (los 10 últimos), antes de vaciar $D.
+R=target/registros-x86
+if [ -s "$D/serie.txt" ]; then
+    mkdir -p "$R"
+    mv "$D/serie.txt" "$R/serie-$(date -r "$D/serie.txt" +%Y%m%d-%H%M%S).txt"
+    ls -1t "$R" | tail -n +11 | while read -r viejo; do rm -f "$R/$viejo"; done
+fi
 rm -rf "$D"
 mkdir -p "$D/arranque/EFI/BOOT"
 cp ../uefi/target/x86_64-unknown-uefi/release/dashos-uefi.efi "$D/arranque/EFI/BOOT/BOOTX64.EFI"

@@ -376,6 +376,20 @@ mod memoria_compartida {
         assert_eq!(m.sueltas, [70]);
     }
 
+    /// Un cliente que guarda muchos búferes de pools ya destruidos (Firefox) cabe hasta `MAX_POOLS`; uno más, no.
+    #[test]
+    fn tope_de_pools() {
+        let (mut m, mut shm) = (Falsas::default(), Shm::default());
+        for i in 0..MAX_POOLS as u32 {
+            shm.crear_pool(&mut m, 3, 10 + 2 * i, 100 + i, 4096).unwrap();
+            shm.crear_bufer(10 + 2 * i, 11 + 2 * i, 0, 16, 16, 64, ARGB8888).unwrap();
+            shm.destruir_pool(&mut m, 10 + 2 * i);
+        }
+        assert!(MAX_POOLS > 16);
+        let e = shm.crear_pool(&mut m, 3, 1000, 1000, 4096).unwrap_err();
+        assert_eq!(e.codigo, crate::servidor::NO_MEMORY);
+    }
+
     #[test]
     fn errores() {
         let (mut m, mut shm) = (Falsas::default(), Shm::default());

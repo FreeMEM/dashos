@@ -21,8 +21,9 @@ pub const INVALID_FD: u32 = 2;
 
 /// Lo más grande que se acepta de un pool: 64 MB (una pantalla 4K a 32 bits, dos veces, cabe).
 pub const MAX_POOL: usize = 64 << 20;
-/// Lo más de pools de un cliente (E3): cada uno es una proyección en el compositor.
-pub const MAX_POOLS: usize = 16;
+/// Lo más de pools de un cliente (E3): cada uno es una proyección en el compositor. Cuentan también los que el cliente
+/// destruyó y aún sostienen búferes: Firefox, con sus emergentes, pasa de 16 y lo echaban (lo contó el usuario).
+pub const MAX_POOLS: usize = 64;
 
 /// Quien proyecta los objetos de memoria: en DashOS, `memoria_proyectar` solo para leer; en las pruebas, vectores.
 pub trait Memorias {
