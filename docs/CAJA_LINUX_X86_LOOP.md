@@ -297,3 +297,11 @@ cierra desde fuera, decide el programa.
 
 Probado en x86-uso por QMP (ProTracker sin su tooltype): la pantalla sale con la barra y se arrastra. Sin probar:
 cerrar. Queda: un programa que no escucha `CLOSEWINDOW` (o que se cuelga) necesita que DashOS lo cierre a la fuerza.
+
+### 2026-12-03: el dock antes de que la caja esté lista (lo contó el usuario)
+
+- Un programa Amiga o de Linux pulsado en el dock antes de que su caja escuche ya no se pierde (`sesiones` daba -1):
+  espera en una cola de `sesiones` (8 por caja) y se manda cuando la caja se apunta (`ESCUCHAR_LANZAR`). Probado en
+  x86-uso: ProTracker pulsado a los 4 s de entrar abre cuando arranca la caja.
+- El dock espera hasta 10 s (antes 2) a que conteste el servicio de archivos, que al arrancar comprueba el disco: una vez
+  de cuatro salía sin sus fijados. En la prueba no pasó, pero como era una vez de cuatro, no queda demostrado.

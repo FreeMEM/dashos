@@ -2007,6 +2007,41 @@ fn tope_caja_amiga(mb: u64, fichas: &[Option<Ficha>]) -> i32 {
 /// aviso-cajas: las cajas que escuchan el aviso de memoria baja (`ESCUCHAR_MEMORIA`), por su sitio en `CAJAS`: el
 /// lado de escribir de su canal, una copia de la llave de su grupo (para medir lo que tiene cobrado) y lo que tenía
 /// cobrado al llegar el último aviso. Las pone el hilo principal y las lee el del aviso.
+/// Los pedidos que esperan a que su caja escuche, como mucho.
+const MAX_ESPERANDO: usize = 8;
+
+/// Lo que mide como mucho un pedido de programa (`LANZAR_AMIGA`, el más largo).
+const MAX_PEDIDO: usize = 8 + MAX_CAMINO_AMIGA;
+
+/// Los pedidos de una caja que esperan a que escuche.
+struct Esperando {
+    p: [[u8; MAX_PEDIDO]; MAX_ESPERANDO],
+    largo: [usize; MAX_ESPERANDO],
+    n: usize,
+}
+
+impl Esperando {
+    const fn nueva() -> Esperando {
+        Esperando { p: [[0; MAX_PEDIDO]; MAX_ESPERANDO], largo: [0; MAX_ESPERANDO], n: 0 }
+    }
+}
+
+/// Manda un pedido de programa a la caja que escucha en `oyente`; si aún no escucha (arranca), lo guarda en `cola` para
+/// cuando se apunte. `BIEN` si se mandó o se guardó; `NO_EXISTE` si no se pudo.
+fn mandar_o_esperar(oyente: u32, cola: &mut Esperando, p: &[u8]) -> i32 {
+    if oyente != 0 {
+        return if dashos::canal_escribir(oyente, p, &[]) == 0 { BIEN } else { NO_EXISTE };
+    }
+    if cola.n >= MAX_ESPERANDO || p.len() > MAX_PEDIDO {
+        return NO_EXISTE;
+    }
+    cola.p[cola.n][..p.len()].copy_from_slice(p);
+    cola.largo[cola.n] = p.len();
+    cola.n += 1;
+    println!("  [sesiones] la caja aún no escucha: el pedido espera a que arranque");
+    BIEN
+}
+
 /// A2: el lado de escribir del canal de la caja Amiga para `LANZAR_AMIGA` (`ESCUCHAR_LANZAR`), o 0.
 static OYENTE_AMIGA: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 /// L5: el de la caja Linux, para `LANZAR_LINUX`.
@@ -2141,6 +2176,9 @@ fn principal() -> u64 {
     // H9: lo de `SIN_PREGUNTAR` (por su servicio en `REPARTE`) que quien está delante quitó en el centro de control.
     let mut sin_preguntar_quitado = [false; 8];
     let mut siguiente_pregunta = 1u32;
+    // Los programas pedidos a una caja (0 la Amiga, 1 la Linux) antes de que escuche (se pulsa el dock mientras arranca):
+    // se mandan en cuanto se apunta, en vez de perderse (lo contó el usuario). Como mucho `MAX_ESPERANDO` de cada una.
+    let mut esperando = [Esperando::nueva(), Esperando::nueva()];
     let mut registro = Registro { entradas: [[0; ENTRADA_REGISTRO]; REGISTRO_MAX], total: 0, pendientes: 0, asa: 0, texto: sd::Registro::sin_disco(), uid: 0, consola: [0; CONSOLA_TANDA], consola_n: 0, fuera: [0; FUERA_TANDA], fuera_n: 0 };
     let mut siguiente_pid = PRIMER_PID_PROPIO;
     // Las últimas bajas, para decir cuándo vuelve un servicio relanzado por `inicio`.
@@ -3980,6 +4018,11 @@ fn principal() -> u64 {
                             }
                             usadas = 2;
                             println!("  [sesiones] {} escucha los programas que se piden", if i == 0 { "caja-amiga" } else { "caja-linux" });
+                            let cola = &mut esperando[i];
+                            for j in 0..core::mem::take(&mut cola.n) {
+                                let r = dashos::canal_escribir(ll[1], &cola.p[j][..cola.largo[j]], &[]);
+                                println!("  [sesiones] manda a {} lo pedido mientras arrancaba: {}", if i == 0 { "caja-amiga" } else { "caja-linux" }, r);
+                            }
                             BIEN
                         }
                         _ => {
@@ -4000,14 +4043,12 @@ fn principal() -> u64 {
                     let r = if !(vale && yo.is_some_and(|f| es(&f, LANZADORES)) && activa != 0) {
                         registro.apuntar(R_LANZAR, PROTEGIDO, &pide, id);
                         PROTEGIDO
-                    } else if oyente == 0 {
-                        NO_EXISTE
                     } else {
                         let mut p = [0u8; 8 + MAX_PROGRAMA_LINUX];
                         p[0..4].copy_from_slice(&LANZAR_LINUX.to_le_bytes());
                         p[4..8].copy_from_slice(&(nl as u32).to_le_bytes());
                         p[8..8 + nl].copy_from_slice(id);
-                        if dashos::canal_escribir(oyente, &p[..8 + nl], &[]) == 0 { BIEN } else { NO_EXISTE }
+                        mandar_o_esperar(oyente, &mut esperando[1], &p[..8 + nl])
                     };
                     println!("  [sesiones] {} abre el programa de Linux {}: {}", nombre(&pide), core::str::from_utf8(id).unwrap_or("?"), r);
                     dashos::canal_escribir(respuesta, &r.to_le_bytes(), &[]);
@@ -4023,14 +4064,12 @@ fn principal() -> u64 {
                     let r = if !(vale && yo.is_some_and(|f| es(&f, LANZADORES)) && activa != 0) {
                         registro.apuntar(R_LANZAR, PROTEGIDO, &pide, camino);
                         PROTEGIDO
-                    } else if oyente == 0 {
-                        NO_EXISTE
                     } else {
                         let mut p = [0u8; 8 + MAX_CAMINO_AMIGA];
                         p[0..4].copy_from_slice(&LANZAR_AMIGA.to_le_bytes());
                         p[4..8].copy_from_slice(&(nl as u32).to_le_bytes());
                         p[8..8 + nl].copy_from_slice(camino);
-                        if dashos::canal_escribir(oyente, &p[..8 + nl], &[]) == 0 { BIEN } else { NO_EXISTE }
+                        mandar_o_esperar(oyente, &mut esperando[0], &p[..8 + nl])
                     };
                     println!("  [sesiones] {} abre el programa Amiga {}: {}", nombre(&pide), core::str::from_utf8(camino).unwrap_or("?"), r);
                     dashos::canal_escribir(respuesta, &r.to_le_bytes(), &[]);
