@@ -66,3 +66,4 @@ denise.exe: denise_modos.h
 
 # B6: sprites.exe lee sus escenas de sprites_escenas.h (también las lee la prueba de Rust de ../chips).
 sprites.exe: sprites_escenas.h
+lanzador.exe servidor.exe: lanza_wb.h

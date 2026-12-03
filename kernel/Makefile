@@ -1276,8 +1276,12 @@ $(DISCO_X86): catalogos usuario-x86-uso FORCE
 AMIGAOS_X86 ?= $(HOME)/.cache/dash-emu/sys32mui-apps
 AMIGA_DOCK_X86 := amiga:AmigaOS:Apps/hippoplayer/HippoPlayer/HiP, amiga:AmigaOS:Apps/ProTracker41/ProTracker41
 AMIGAOS_USO_X86 := $(or $(DASHOS_AMIGAOS),$(wildcard $(AMIGAOS_X86)))
+# Tooltypes cambiados en la copia del AmigaOS (`tools/disco_archivos.py`): ProTracker como ventana del Workbench, que se
+# mueve, se cierra y cabe en 1080 (lo contó el usuario). Lo lee porque el dock lo lanza como el Workbench.
+AMIGA_TOOLTYPES_X86 := Apps/ProTracker41/ProTracker41.info:(RTG)>RTG=WINDOW
 DOCK_X86 ?= $(if $(AMIGAOS_USO_X86),$(AMIGA_DOCK_X86))
 x86-uso: export DASHOS_AMIGAOS = $(AMIGAOS_USO_X86)
+x86-uso: export DASHOS_AMIGA_TOOLTYPES = $(AMIGA_TOOLTYPES_X86)
 x86-uso: export DASHOS_PREFS = fondo=atardecer.png$(if $(DOCK_X86),;dock=$(DOCK_X86))
 x86-uso: x86-uso-imagen $(DISCO_X86)
 	ACCEL=$(ACCEL_USO) ../tools/qemu_x86_a_mano.sh
@@ -1288,6 +1292,7 @@ x86-uso: x86-uso-imagen $(DISCO_X86)
 # DOCK_X86_LINUX: los fijados de fábrica (con el AmigaOS del usuario, HippoPlayer y ProTracker delante).
 DOCK_X86_LINUX ?= $(if $(AMIGAOS_USO_X86),$(AMIGA_DOCK_X86)$(coma) )linux:firefox, linux:foot
 x86-uso-linux: export DASHOS_AMIGAOS = $(AMIGAOS_USO_X86)
+x86-uso-linux: export DASHOS_AMIGA_TOOLTYPES = $(AMIGA_TOOLTYPES_X86)
 x86-uso-linux: export DASHOS_CAJA_LINUX_MB = 1536
 x86-uso-linux: export DASHOS_PREFS = fondo=atardecer.png;dock=$(DOCK_X86_LINUX)
 x86-uso-linux: export DASHOS_ICONOS_LINUX = $(dir $(LINUX_X86))iconos

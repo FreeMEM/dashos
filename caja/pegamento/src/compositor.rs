@@ -848,8 +848,10 @@ impl Compositor for CompositorWayland {
         // del tamaño del Workbench a 2x medía el alto entero de la pantalla real y no cabía en lo que da el compositor.
         #[cfg(not(feature = "dashos"))]
         const MARGEN: u32 = 64;
+        // En DashOS, la barra de arriba (40) y la de título de la ventana (40): un programa que abre su ventana del alto
+        // del Workbench (ProTracker 4.1 en RTG=WINDOW) cabe entera, sin tapar el dock (lo contó el usuario).
         #[cfg(feature = "dashos")]
-        const MARGEN: u32 = 0;
+        const MARGEN: u32 = 80;
         ((self.pantalla.0 / f).min(1024), (self.pantalla.1.saturating_sub(MARGEN) / f).clamp(200, 768))
     }
 

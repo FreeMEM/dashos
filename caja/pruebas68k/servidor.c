@@ -8,8 +8,10 @@
       DashOS pide un programa (el dock o el explorador, por `sesiones`). La borra y lanza lo que diga: su ruta de dos
       y, detrás, sus argumentos.
 
-    Cada programa va en su proceso (LoadSeg y CreateNewProc, con su CLI y sus argumentos), con su cajón como cajón
-    actual y PROGDIR:, como si se abriera desde su icono. Lo que hace lo dice por la consola de la caja.
+    Un programa con icono de herramienta y sin argumentos se lanza como el Workbench desde su icono (lanza_wb.h: sin
+    CLI, con un WBStartup), y así lee sus tooltypes (ProTracker 4.1, RTG=WINDOW; lo contó el usuario). Si no, en su
+    proceso con su CLI y sus argumentos (LoadSeg y CreateNewProc). Con su cajón como cajón actual y PROGDIR:. Lo que
+    hace lo dice por la consola de la caja.
 
     Lo que lanza un programa del lanzador (pruebas68k/lanzador.c) es lo mismo; este no lee guiones.
 */
@@ -22,6 +24,7 @@
 #include <dos/var.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
+#include "lanza_wb.h"
 
 struct ExecBase *SysBase;
 struct DosLibrary *DOSBase;
@@ -57,12 +60,22 @@ static char *palabra(char **p)
     return ini;
 }
 
+static struct MsgPort *respuestas_wb;
+
 /* Lanza la línea `lin` (ruta y argumentos) en su proceso, sin esperar. */
 static void lanzar(char *lin)
 {
     char *q = lin;
     char *prog = palabra(&q);
     if (!prog || prog[0] == '#') return;
+    {
+        char *r = q;
+        while (es_blanco(*r)) r++;
+        if (!*r && respuestas_wb && lanzar_wb(prog, respuestas_wb, 65536)) {
+            di("abre %s (como el Workbench)\n", (LONG)prog, 0);
+            return;
+        }
+    }
     BPTR seg = LoadSeg((CONST_STRPTR)prog);
     if (!seg) { di("%s no carga (IoErr %ld)\n", (LONG)prog, IoErr()); return; }
     /* Sus argumentos, con el salto de línea del final (como los da el Shell); los suelta dos al acabar el proceso. */
@@ -103,10 +116,12 @@ LONG inicio(void)
     DOSBase = (struct DosLibrary *)OpenLibrary((CONST_STRPTR)"dos.library", 37);
     if (!DOSBase) return 20;
     static char linea[MAX_LINEA + 1];
+    respuestas_wb = CreateMsgPort();
     di("listo: espera lo que pida DashOS\n", 0, 0);
     /* Lo que pide DashOS, para siempre. */
     for (;;) {
         Delay(10);
+        if (respuestas_wb) recoger_wb(respuestas_wb);
         LONG n = GetVar((CONST_STRPTR)VARIABLE, (STRPTR)linea, MAX_LINEA, GVF_LOCAL_ONLY);
         if (n > 0) {
             DeleteVar((CONST_STRPTR)VARIABLE, GVF_LOCAL_ONLY);

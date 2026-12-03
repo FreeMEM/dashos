@@ -107,6 +107,24 @@ REGISTROS = "Estado/Registros"
 TOPE_REGISTRO = 64 * 1024
 
 
+def cambiar_tooltype(icono, de, a):
+    """Cambia el tooltype `de` por `a` en un icono (.info). Cada tooltype va con su largo delante (ULONG, con el 0 del
+    final) y el icono se lee por orden, así que puede cambiar de largo. Si no está, lo dice y no cambia nada."""
+    import struct
+    try:
+        with open(icono, "rb") as f:
+            d = f.read()
+    except OSError as e:
+        print(f"  tooltype de {icono}: no se lee ({e})")
+        return
+    viejo = struct.pack(">I", len(de) + 1) + de.encode("latin-1") + b"\0"
+    if d.count(viejo) != 1:
+        print(f"  tooltype de {icono}: {de} no está (o está {d.count(viejo)} veces); se queda como estaba")
+        return
+    with open(icono, "wb") as f:
+        f.write(d.replace(viejo, struct.pack(">I", len(a) + 1) + a.encode("latin-1") + b"\0"))
+
+
 def registro_viejo():
     lineas, total, i = [], 0, 0
     while True:
@@ -1301,6 +1319,13 @@ with tempfile.TemporaryDirectory() as t:
         shutil.copytree(os.path.expanduser(amigaos), os.path.join(raiz, "Amiga", "AmigaOS"))
         with open(os.path.join(raiz, "C", "Prefs", "amigaos"), "w") as f:
             f.write("Amiga/AmigaOS\n")
+        # Con DASHOS_AMIGA_TOOLTYPES="icono:viejo>nuevo;...", tooltypes cambiados en los iconos de la copia (el AmigaOS del
+        # usuario no se toca): ProTracker 4.1 con RTG=WINDOW, una ventana del Workbench en vez de su pantalla de
+        # 640x480 (lo contó el usuario).
+        for cambio in [c for c in os.environ.get("DASHOS_AMIGA_TOOLTYPES", "").split(";") if c]:
+            icono, _, de_a = cambio.partition(":")
+            de, _, a = de_a.partition(">")
+            cambiar_tooltype(os.path.join(raiz, "Amiga", "AmigaOS", icono), de, a)
     # Paso 3: con DASHOS_PROGRAMAS_AMIGA=fichero:fichero... (programas de AmigaOS del usuario: demos de MUI, Tachyon...,
     # tampoco van a git), una copia en Amiga/Programas y su lista en C/Prefs/programas-amiga (la caja los ejecuta). Un
     # cajón de la lista se copia también allí (lo que el programa lee de PROGDIR:), sin ejecutarlo.
