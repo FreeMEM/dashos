@@ -287,3 +287,13 @@ tooltype `RTG=WINDOW`, que solo lee si se lanza desde el Workbench. Así que:
 Probado en x86-uso por QMP: ProTracker sale como ventana con la barra de DashOS (mover, cerrar), de 1280x1040, y llega
 justo al borde de abajo. Queda: los 6 avisos de `FreeMem` del Enforcer al arrancar ProTracker (ya salían antes); y una
 vez, de cuatro, el dock arrancó antes que el servicio de archivos y salió sin fijados.
+
+### 2026-12-03: las pantallas propias, con la barra de DashOS (lo contó el usuario)
+
+La ventana de una pantalla propia (un programa que abre la suya: ProTracker sin RTG=WINDOW, juegos, demos) no tenía
+barra: no se podía mover ni cerrar. Ahora pide la barra de DashOS si el compositor la pone (`pantallas.rs`). Cerrar
+desde ella manda `IDCMP_CLOSEWINDOW` a cada ventana de la pantalla que lo escuche (`apilado.rs`): una pantalla no se
+cierra desde fuera, decide el programa.
+
+Probado en x86-uso por QMP (ProTracker sin su tooltype): la pantalla sale con la barra y se arrastra. Sin probar:
+cerrar. Queda: un programa que no escucha `CLOSEWINDOW` (o que se cuelga) necesita que DashOS lo cierre a la fuerza.
