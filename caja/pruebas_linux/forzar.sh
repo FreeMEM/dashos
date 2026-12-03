@@ -38,7 +38,11 @@ kill $cp_pid 2>/dev/null
 wait $cp_pid 2>/dev/null
 forzado=$(printf '%s\n' "$s" | grep -q "a la fuerza (" && echo si)
 suelto=$(printf '%s\n' "$s" | grep -q "suelta lo de un programa cerrado a la fuerza" && echo si)
-if [ $r -eq 0 ] && printf '%s\n' "$s" | grep -q "todos acabaron" && { [ "$como" = lanza ] || [ "$forzado" != si ] || [ "$suelto" = si ]; }; then
+# Soltar su WBStartup sin haberlo cerrado a la fuerza sería soltar el código de un programa que aún corre (pasó con
+# ProTracker, que se cambia el nombre de su tarea): entonces cae.
+cae=$(printf '%s\n' "$s" | grep -q "cae por la excepción" && echo si)
+if [ $r -eq 0 ] && printf '%s\n' "$s" | grep -q "todos acabaron" && [ "$cae" != si ] \
+    && { [ "$suelto" != si ] || [ "$forzado" = si ]; } && { [ "$como" = lanza ] || [ "$forzado" != si ] || [ "$suelto" = si ]; }; then
     como_acabo=$([ "$forzado" = si ] && echo "la caja quitó sus tareas" || echo "acabó con el Ctrl-C")
     [ "$suelto" = si ] && como_acabo="$como_acabo y se soltó su WBStartup"
     echo "  BIEN $n, con \"$como\": $como_acabo, y la caja sigue"

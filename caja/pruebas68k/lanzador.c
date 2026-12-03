@@ -117,11 +117,12 @@ static void quitar_dos_puntos(char *n)
 
 static int vivo(int i)
 {
-    /* La tarea sigue si está en las listas de exec (FindTask por su nombre devuelve esta misma). */
+    /* La tarea sigue si está en las listas de exec, por su dirección (lanza_wb.h): un programa puede cambiarse el
+       nombre (ProTracker 4.1 se llama "PT4.1 RTG"). */
     Forbid();
-    struct Task *t = FindTask((CONST_STRPTR)nombres[i]);
+    int v = tarea_viva(hijos[i]);
     Permit();
-    return t == hijos[i];
+    return v;
 }
 
 static struct MsgPort *respuestas_wb;
