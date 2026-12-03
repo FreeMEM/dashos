@@ -73,6 +73,7 @@ filas!(I;
     UNLOCKPUBSCREENLIST = "UnlockPubScreenList", NEXTPUBSCREEN = "NextPubScreen", SETDEFAULTPUBSCREEN = "SetDefaultPubScreen",
     SETPUBSCREENMODES = "SetPubScreenModes", LOCKIBASE = "LockIBase", UNLOCKIBASE = "UnlockIBase", REPORTMOUSE = "ReportMouse", DOUBLECLICK = "DoubleClick",
     DRAWBORDER = "DrawBorder", OBTAINGIRPORT = "ObtainGIRPort", RELEASEGIRPORT = "ReleaseGIRPort",
+    ACTIVATEGADGET = "ActivateGadget",
 );
 
 /// Las funciones que devuelven -1 al fallar.
@@ -549,6 +550,8 @@ impl<C: Compositor> CajaGrafica<C> {
                 Ok(0)
             }
             ONGADGET | OFFGADGET => hecho(self.on_off_gadget(ex, a[0], a[1], f == ONGADGET)),
+            // ActivateGadget(gadget, window, requester)(a0/a1/a2): el cursor en un campo de texto (`gadtools.rs`).
+            ACTIVATEGADGET => self.activate_gadget(ex, a[0], a[1]).map(|b| b as u32),
             ITEMADDRESS => self.item_address(ex, a[0], d[0]),
             ONMENU | OFFMENU => hecho(self.on_off_menu(ex, a[0], d[0], f == ONMENU)),
             // Una pantalla propia es, de momento, el Workbench (cada ventana ya es una del escritorio): se cuenta

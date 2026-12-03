@@ -615,7 +615,8 @@ impl<C: Compositor> CajaGrafica<C> {
                 ex.e32(si.wrapping_add(stringinfo::UNDOBUFFER), undo)?;
                 ex.e16(si.wrapping_add(stringinfo::MAXCHARS), max as u16)?;
                 ex.e16(si.wrapping_add(stringinfo::NUMCHARS), inicial.len() as u16)?;
-                ex.e16(si.wrapping_add(stringinfo::BUFFERPOS), inicial.len() as u16)?;
+                // El cursor, al principio (como GadTools: `pruebas68k/activa.c`).
+                ex.e16(si.wrapping_add(stringinfo::BUFFERPOS), 0)?;
                 if entero {
                     ex.e32(si.wrapping_add(stringinfo::LONGINT), et(gt::IN_NUMBER, 0))?;
                     activacion |= gadget::GACT_LONGINT;
@@ -911,6 +912,35 @@ impl<C: Compositor> CajaGrafica<C> {
             self.gt.activo = None;
         }
         Ok(p as u32)
+    }
+
+    /// `ActivateGadget`: pone el cursor en un campo de texto o de números de GadTools, como si se hubiera pulsado (sin
+    /// moverlo de donde estaba), y lo marca seleccionado. Lo que dice el oráculo (`pruebas68k/activa.c`): no con un
+    /// botón, ni con un campo desactivado, ni si ya hay otro gadget activo. Los campos de intuition que no son de
+    /// GadTools, la caja aún no los edita: tampoco.
+    pub(crate) fn activate_gadget<M: Memoria>(&mut self, ex: &mut Exec<M>, g: u32, w: u32) -> Result<bool, Fallo> {
+        if self.gt.activo.is_some() || !self.intui.ventanas.contains_key(&w) {
+            return Ok(false);
+        }
+        let Some(s) = self.gt.gadgets.get(&g) else { return Ok(false) };
+        if !matches!(s.tipo, kind::STRING | kind::INTEGER) || s.info == 0 {
+            return Ok(false);
+        }
+        let f = ex.l16(g.wrapping_add(gadget::FLAGS))?;
+        if f & gadget::GFLG_DISABLED != 0 {
+            return Ok(false);
+        }
+        ex.e16(g.wrapping_add(gadget::FLAGS), f | gadget::GFLG_SELECTED)?;
+        self.gt.activo = Some(Activo::Texto { w, g });
+        self.dibujar_gt(ex, w, g);
+        Ok(true)
+    }
+
+    /// Un campo de texto deja de estar activo: ya no está seleccionado.
+    fn soltar_texto<M: Memoria>(&mut self, ex: &mut Exec<M>, g: u32) {
+        if let Ok(f) = ex.l16(g.wrapping_add(gadget::FLAGS)) {
+            let _ = ex.e16(g.wrapping_add(gadget::FLAGS), f & !gadget::GFLG_SELECTED);
+        }
     }
 
     /// `OnGadget`/`OffGadget`: cambia `GFLG_DISABLED` y lo vuelve a dibujar.
@@ -1328,6 +1358,7 @@ impl<C: Compositor> CajaGrafica<C> {
         if let Some(Activo::Texto { w: tw, g: tg }) = self.gt.activo {
             self.gt.activo = None;
             if self.intui.ventanas.contains_key(&tw) {
+                self.soltar_texto(ex, tg);
                 self.dibujar_gt(ex, tw, tg);
             }
         }
@@ -1364,6 +1395,8 @@ impl<C: Compositor> CajaGrafica<C> {
                 let n = ex.cadena(buf).map(|v| v.len()).unwrap_or(0) as i32;
                 let pos = ((x - r.x0 - 6) / fuente::ANCHO as i32).clamp(0, n);
                 ex.e16(s.info.wrapping_add(stringinfo::BUFFERPOS), pos as u16)?;
+                let f = ex.l16(g.wrapping_add(gadget::FLAGS))?;
+                ex.e16(g.wrapping_add(gadget::FLAGS), f | gadget::GFLG_SELECTED)?;
                 self.gt.activo = Some(Activo::Texto { w, g });
                 self.dibujar_gt(ex, w, g);
                 Ok(false)
@@ -1584,6 +1617,7 @@ impl<C: Compositor> CajaGrafica<C> {
         }
         if let Some(codigo) = fin {
             self.gt.activo = None;
+            self.soltar_texto(ex, g);
             self.dibujar_gt(ex, w, g);
             return self.enviar(ex, w, idcmp::GADGETUP, codigo, g);
         }

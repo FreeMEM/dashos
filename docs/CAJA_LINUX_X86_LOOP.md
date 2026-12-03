@@ -354,3 +354,11 @@ y, sin que corra nadie (`Forbid`), suelta los que ya no tienen tarea (`FindTask`
 momento se sueltan una sola vez. `forzar.sh` cierra a la fuerza ProTracker abierto de las dos maneras, y abre
 `wbsale.exe`, que acaba bien y devuelve su mensaje: no se toma por cerrado a la fuerza. Tres de tres en la caja de
 Linux de x86. Sin probar: ARM y x86-uso.
+
+### 2026-12-03: ActivateGadget
+
+`ActivateGadget` (intuition) pone el cursor en un campo de texto o de números de GadTools, sin moverlo, y lo marca
+seleccionado; reqtools la llama al abrir sus pedidores. Lo que dice el oráculo (`caja/pruebas68k/activa.c`): no con un
+botón, ni con un campo desactivado, ni si ya hay otro activo. Y un campo nuevo de GadTools nace con el cursor al
+principio (la caja lo ponía al final). Los campos de intuition que no son de GadTools, la caja aún no los edita: tampoco
+se activan. `prueba.sh` entera sin fallos, con las dos cajas de Linux.
