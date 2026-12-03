@@ -1,0 +1,5 @@
+# HippoPlayer 2.45 (el del dock de x86-uso): su botón Add abre el pedidor de reqtools.
+variable traza-amiga -
+cajon AmigaOS:Apps/hippoplayer/HippoPlayer
+lanza AmigaOS:Apps/hippoplayer/HippoPlayer/HiP
+espera 600

@@ -15,7 +15,7 @@ use caja_exec::{Exec, Memoria};
 
 use crate::acceso::{Acceso, puntero};
 use crate::dibujo::{PLANO_UNOS, Pintor, Planar, Sup, Tinta, mas_cercano};
-use crate::estructuras::{bitmap, colormap, drmd, gfxbase, rastport as rp_, textattr, textfont as tf, viewport};
+use crate::estructuras::{bitmap, colormap, drmd, gfxbase, rastport as rp_, tag, textattr, textfont as tf, viewport, viewportextra, vtag};
 use crate::chunky::{Chunky, Formato};
 use crate::lienzo::{self, Lienzo, Rect};
 use crate::{CajaGrafica, Compositor, Fallo, Tabla, fuente, lvo};
@@ -2129,7 +2129,65 @@ impl<C: Compositor> CajaGrafica<C> {
         let bajos = ex.l32(cm + colormap::LOWCOLORBITS)?;
         ex.soltar(tabla, n * 2)?;
         ex.soltar(bajos, n * 2)?;
+        // La ViewPortExtra que le dio `VideoControl`, si se la pidieron.
+        let vpe = ex.l32(cm + colormap::CM_VPE)?;
+        if vpe != 0 {
+            ex.soltar(vpe, viewportextra::TAMANO)?;
+        }
         ex.soltar(cm, colormap::TAMANO)
+    }
+
+    /// `VideoControl(colorMap, tags)`: de lo que se le pide, solo `VTAG_VIEWPORTEXTRA_GET`, que deja en el `ti_Data` de
+    /// su etiqueta la `ViewPortExtra` del `ColorMap` (la crea la primera vez: la misma después). Lo demás no cambia nada
+    /// en la caja, que no tiene copper; y devuelve 0 (sin error), como el Kickstart también con una etiqueta que no
+    /// conoce. Lo que dice el oráculo (`pruebas68k/video.c`): su `ViewPort` es NULL, su `DisplayClip` empieza en (0, 0)
+    /// y mide la pantalla. El pedidor de reqtools (el botón Add de HippoPlayer) la pide para saber lo que se ve.
+    pub fn video_control<M: Memoria>(&mut self, ex: &mut Exec<M>, cm: u32, mut d: u32) -> Result<u32, Fallo> {
+        if cm == 0 {
+            return Err(caja_exec::Fallo::PunteroNulo.into());
+        }
+        let mut vueltas = 0;
+        while d != 0 {
+            vueltas += 1;
+            if vueltas > 4096 {
+                return Err(Fallo::EtiquetasMalas { dir: d });
+            }
+            let (t, x) = (ex.l32(d.wrapping_add(tag::TI_TAG))?, ex.l32(d.wrapping_add(tag::TI_DATA))?);
+            match t {
+                tag::TAG_DONE => break,
+                tag::TAG_MORE => {
+                    d = x;
+                    continue;
+                }
+                tag::TAG_SKIP => d = d.wrapping_add(tag::TAMANO * x),
+                vtag::VIEWPORTEXTRA_GET => {
+                    let vpe = self.viewport_extra(ex, cm)?;
+                    ex.e32(d.wrapping_add(tag::TI_DATA), vpe)?;
+                }
+                _ => {}
+            }
+            d = d.wrapping_add(tag::TAMANO);
+        }
+        Ok(0)
+    }
+
+    /// La `ViewPortExtra` de un `ColorMap` (`cm_vpe`): la primera vez, una nueva, con el `DisplayClip` del tamaño de su
+    /// `ViewPort` (el de `cm_vp`; sin él, nada que recortar).
+    fn viewport_extra<M: Memoria>(&mut self, ex: &mut Exec<M>, cm: u32) -> Result<u32, Fallo> {
+        let ya = ex.l32(cm + colormap::CM_VPE)?;
+        if ya != 0 {
+            return Ok(ya);
+        }
+        let vp = ex.l32(cm + colormap::CM_VP)?;
+        let (an, al) = if vp != 0 { (ex.l16(vp + viewport::DWIDTH)?, ex.l16(vp + viewport::DHEIGHT)?) } else { (0, 0) };
+        let vpe = ex.reservar(viewportextra::TAMANO, memf::CLEAR)?;
+        ex.e8(vpe + viewportextra::SUBSISTEMA, viewportextra::SS_GRAPHICS)?;
+        ex.e8(vpe + viewportextra::SUBTIPO, viewportextra::VIEWPORT_EXTRA_TYPE)?;
+        let c = vpe + viewportextra::DISPLAYCLIP;
+        ex.e16(c + 4, an.saturating_sub(1))?;
+        ex.e16(c + 6, al.saturating_sub(1))?;
+        ex.e32(cm + colormap::CM_VPE, vpe)?;
+        Ok(vpe)
     }
 
     /// El `ColorMap` de un `ViewPort`, si graphics lo conoce.

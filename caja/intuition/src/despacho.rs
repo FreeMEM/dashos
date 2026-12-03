@@ -32,7 +32,7 @@ filas!(G;
     GETOUTLINEPEN = "GetOutlinePen", SETOUTLINEPEN = "SetOutlinePen", SETWRITEMASK = "SetWriteMask",
     SETMAXPEN = "SetMaxPen", ALLOCBITMAP = "AllocBitMap", FREEBITMAP = "FreeBitMap", GETBITMAPATTR = "GetBitMapAttr",
     RELEASEPEN = "ReleasePen", OBTAINPEN = "ObtainPen", OBTAINBESTPENA = "ObtainBestPenA", FINDCOLOR = "FindColor",
-    WRITECHUNKYPIXELS = "WriteChunkyPixels", VBEAMPOS = "VBeamPos", GETVPMODEID = "GetVPModeID",
+    WRITECHUNKYPIXELS = "WriteChunkyPixels", VBEAMPOS = "VBeamPos", GETVPMODEID = "GetVPModeID", VIDEOCONTROL = "VideoControl", GFXLOOKUP = "GfxLookUp",
     TEXTEXTENT = "TextExtent", TEXTFIT = "TextFit", LOCKLAYERROM = "LockLayerRom", UNLOCKLAYERROM = "UnlockLayerRom",
     ATTEMPTLOCKLAYERROM = "AttemptLockLayerRom", ERASERECT = "EraseRect", LOADVIEW = "LoadView",
     SETRPATTRSA = "SetRPAttrsA", GETDISPLAYINFODATA = "GetDisplayInfoData",
@@ -468,6 +468,11 @@ impl<C: Compositor> CajaGrafica<C> {
             WAITTOF | WAITBLIT | OWNBLITTER | DISOWNBLITTER | VBEAMPOS => 0,
             // El modo de la pantalla: "PAL:HighRes" (PAL_MONITOR_ID | HIRES_KEY), el del Workbench de un A1200.
             GETVPMODEID => self.modo_de_vp(a[0]),
+            // VideoControl(colorMap, tags)(a0/a1): `video_control`.
+            VIDEOCONTROL => self.video_control(ex, a[0], a[1])?,
+            // GfxLookUp(node)(a0): lo que se asoció a `node` con GfxAssociate, que la caja no tiene: nada (el oráculo,
+            // `pruebas68k/video.c`: con el ViewPort de la pantalla de Workbench, NULL también en el Kickstart).
+            GFXLOOKUP => 0,
             _ => return Err(Fallo::NoImplementada { n: self.numeros.graphics + f as u16 }),
         })
     }
