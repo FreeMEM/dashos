@@ -19,12 +19,29 @@
 #include <workbench/workbench.h>
 #include <workbench/startup.h>
 #include <proto/icon.h>
+#include <exec/execbase.h>
 
 struct Library *IconBase;
 
-/* Los `WBStartup` que aún no han vuelto: para soltar los de los programas cerrados a la fuerza. */
+/* Los `WBStartup` que aún no han vuelto, con su tarea: para soltar los de los programas cerrados a la fuerza. */
 #define MAX_WB 16
 static struct WBStartup *wb_fuera[MAX_WB];
+static struct Task *wb_tarea[MAX_WB];
+
+/* Si la tarea `t` sigue en exec: la que corre, o en la lista de las listas o de las que esperan. Por su dirección y no
+   por su nombre: un programa puede cambiárselo (ProTracker 4.1 se llama "PT4.1 RTG"). Con Forbid puesto. */
+static int tarea_viva(struct Task *t)
+{
+    struct ExecBase *e = SysBase;
+    if (e->ThisTask == t) return 1;
+    struct List *listas[2] = { &e->TaskReady, &e->TaskWait };
+    for (int k = 0; k < 2; k++) {
+        int n = 0;
+        for (struct Node *x = listas[k]->lh_Head; x && x->ln_Succ && n < 10000; x = x->ln_Succ, n++)
+            if ((struct Task *)x == t) return 1;
+    }
+    return 0;
+}
 
 /* La pila que pide su icono, o 0 si no es un icono de herramienta. */
 static LONG pila_del_icono(const char *prog)
@@ -93,6 +110,7 @@ static struct Process *lanzar_wb(const char *prog, struct MsgPort *respuesta, LO
     for (int i = 0; i < MAX_WB; i++)
         if (!wb_fuera[i]) {
             wb_fuera[i] = w;
+            wb_tarea[i] = &p->pr_Task;
             break;
         }
     PutMsg(&p->pr_MsgPort, &w->sm_Message);
@@ -115,7 +133,7 @@ static int recoger_wb(struct MsgPort *respuesta)
     struct Message *m;
     while ((m = GetMsg(respuesta))) soltar_wb((struct WBStartup *)m);
     /* Sin que corra nadie, para que ninguno lo devuelva mientras se mira: los que vuelvan ahora, al montón, y los que
-       no tienen tarea, también. Se sueltan después (UnLock puede esperar, y eso rompería el Forbid). */
+       no tienen tarea, también (por su dirección: `tarea_viva`). Se sueltan después (UnLock puede esperar, y eso rompería el Forbid). */
     struct WBStartup *sueltos[MAX_WB * 2];
     int n = 0, forzados = 0;
     Forbid();
@@ -124,7 +142,7 @@ static int recoger_wb(struct MsgPort *respuesta)
         struct WBStartup *w = wb_fuera[i];
         int ya = 0;
         for (int k = 0; k < n; k++) ya |= sueltos[k] == w;
-        if (w && !ya && !FindTask((CONST_STRPTR)w->sm_ArgList[0].wa_Name)) {
+        if (w && !ya && !tarea_viva(wb_tarea[i])) {
             sueltos[n++] = w;
             wb_fuera[i] = 0;
             forzados++;

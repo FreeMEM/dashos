@@ -362,3 +362,11 @@ seleccionado; reqtools la llama al abrir sus pedidores. Lo que dice el oráculo 
 botón, ni con un campo desactivado, ni si ya hay otro activo. Y un campo nuevo de GadTools nace con el cursor al
 principio (la caja lo ponía al final). Los campos de intuition que no son de GadTools, la caja aún no los edita: tampoco
 se activan. `prueba.sh` entera sin fallos, con las dos cajas de Linux.
+
+### 2026-12-03: arreglo de lo anterior: la tarea viva, por su dirección
+
+Lo de #73 buscaba la tarea del programa por su nombre (`FindTask`). ProTracker 4.1 se cambia el nombre ("PT4.1 RTG"):
+no la encontraba, lo tomaba por cerrado a la fuerza y soltaba su código mientras corría, y caía (excepción 4). Se vio
+en una escena con ProTracker abierto como el Workbench. Ahora se mira por su dirección en las listas de exec
+(`tarea_viva` en `lanza_wb.h`), también en el lanzador, que por lo mismo lo daba por acabado antes de tiempo (la prueba
+de #73 pasaba por eso). `forzar.sh` da MAL si se suelta sin cerrar a la fuerza o si una tarea cae. Tres de tres.
