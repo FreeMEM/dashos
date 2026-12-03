@@ -274,7 +274,20 @@ impl Sesion {
         cab[0..4].copy_from_slice(&a::SESION.to_le_bytes());
         let mut r = [0u8; 32];
         let mut ll = [0u32; 1];
-        let (n, k, _) = if dashos::canal_escribir(ARCHIVOS(), &cab, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 2_000_000) } else { (-1, 0, 0) };
+        // Al arrancar, el servicio de archivos puede tardar más de 2 s en contestar (comprueba el disco): se espera hasta
+        // 10 s, y el dock no sale sin sus fijados (una vez de cuatro, en x86-uso).
+        let (n, k, _) = if dashos::canal_escribir(ARCHIVOS(), &cab, &[suyo]) == 0 {
+            let mut x = (dashos::E_PLAZO, 0, 0);
+            for _ in 0..5 {
+                x = dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 2_000_000);
+                if x.0 != dashos::E_PLAZO {
+                    break;
+                }
+            }
+            x
+        } else {
+            (-1, 0, 0)
+        };
         if n != 32 || k != 1 || dashos::memoria_proyectar(ll[0], VA_ARCHIVOS, true) != 0 {
             if k == 1 {
                 dashos::cerrar(ll[0]);
