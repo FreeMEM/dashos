@@ -90,6 +90,9 @@ const RAICES_DE_MAS: &[(&str, u8, u8, &str)] = &[
     ("caja-amiga", dashos::protocolo::archivos::HUECO_PAPELERA, 6, "Estado/Servicios/caja-amiga.papelera"),
     // S13: los ajustes del sistema, solo para leer, para la barra: de ahí saca la zona horaria (`Prefs/zona`).
     ("barra", 1, 4, "Prefs"),
+    // S43: y el disco entero, solo para leer: los iconos de los programas de las cajas en su menú (los `.info` del
+    // AmigaOS del usuario y `Iconos/Linux`).
+    ("barra", 2, 4, ""),
     // Idiomas (paso 4): el centro de control lee su idioma y sus catálogos del disco (su `SYS:`, donde está `LOCALE:`),
     // solo para leer, y de `ENV:`, que está en el `RAM:` de la sesión: esa raíz (la 3, solo para leer) no va aquí,
     // porque `RAM:` es un volumen en memoria que no existe hasta que entra su usuario: se la pone `sesiones` entonces
