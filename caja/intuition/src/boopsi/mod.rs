@@ -230,6 +230,9 @@ pub(crate) enum Pendiente {
     Colocar { w: u32 },
     /// Un evento para los gadgets BOOPSI de una ventana.
     Entrada { w: u32, e: Entrada },
+    /// Pintar un gadget clásico (no BOOPSI) cuya imagen es un objeto BOOPSI (`GFLG_GADGIMAGE` con una imagen de
+    /// `Depth` -1, como los botones de los pedidores de reqtools): hace falta su `IM_DRAW`.
+    Clasico { w: u32, g: u32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -386,7 +389,7 @@ impl<C: Compositor> CajaGrafica<C> {
             self.boopsi.activo = None;
         }
         self.boopsi.cola.retain(|p| match *p {
-            Pendiente::Pintar { w, .. } | Pendiente::Colocar { w } | Pendiente::Entrada { w, .. } => {
+            Pendiente::Pintar { w, .. } | Pendiente::Colocar { w } | Pendiente::Entrada { w, .. } | Pendiente::Clasico { w, .. } => {
                 self.intui.ventanas.contains_key(&w)
             }
         });
@@ -398,7 +401,9 @@ impl<C: Compositor> CajaGrafica<C> {
             self.boopsi.activo = None;
         }
         self.boopsi.cola.retain(|p| match *p {
-            Pendiente::Pintar { w: x, .. } | Pendiente::Colocar { w: x } | Pendiente::Entrada { w: x, .. } => x != w,
+            Pendiente::Pintar { w: x, .. } | Pendiente::Colocar { w: x } | Pendiente::Entrada { w: x, .. } | Pendiente::Clasico { w: x, .. } => {
+                x != w
+            }
         });
     }
 
@@ -1071,6 +1076,7 @@ pub(crate) fn atender_cola<P: Puente>(p: &mut P) -> R<()> {
             Pendiente::Pintar { w, g } => pintar_gadget(p, w, g, gm::GREDRAW_REDRAW),
             Pendiente::Colocar { w } => colocar(p, w),
             Pendiente::Entrada { w, e } => entrada(p, w, e),
+            Pendiente::Clasico { w, g } => pintar_clasico(p, w, g),
         };
         match r {
             Err(Error::Cortado) => return Err(Error::Cortado),
@@ -1094,6 +1100,36 @@ pub(crate) fn pintar_gadget<P: Puente>(p: &mut P, w: u32, g: u32, modo: u32) -> 
     let r = con_ginfo(p, w, |p, gi| metodo(p, g, &[gm::RENDER, gi, rp, modo])).map(|_| ());
     p.partes().1.release_gir_port(rp);
     r
+}
+
+/// Un gadget clásico con imagen BOOPSI: su imagen (`IM_DRAW`, elegida si el gadget lo está y se resalta con su
+/// imagen; con la `DrawInfo` de su pantalla, como intuition) en su esquina, y luego su `GadgetText`.
+fn pintar_clasico<P: Puente>(p: &mut P, w: u32, g: u32) -> R<()> {
+    use crate::gadtools::gadget as gd;
+    const GFLG_GADGHIMAGE: u16 = 2;
+    let (r, rp, dri) = {
+        let (ex, gr) = p.partes();
+        let Some(r) = caja_gadget(ex, gr, w, g) else { return Ok(()) };
+        let Some(rp) = gr.intui.ventanas.get(&w).map(|v| v.rp) else { return Ok(()) };
+        (r, rp, gr.pantalla_de(w).drawinfo)
+    };
+    let flags = l16(p, g + gd::FLAGS)?;
+    let elegido = flags & gd::GFLG_SELECTED != 0 && flags & 3 == GFLG_GADGHIMAGE;
+    let otra = l32(p, g + gd::SELECTRENDER)?;
+    let im = if elegido && otra != 0 { otra } else { l32(p, g + gd::GADGETRENDER)? };
+    let estado = match (elegido, flags & gd::GFLG_DISABLED != 0) {
+        (true, true) => ids::SELECTEDDISABLED,
+        (true, false) => ids::SELECTED,
+        (false, true) => ids::DISABLED,
+        (false, false) => ids::NORMAL,
+    };
+    draw_image_state(p, rp, im, r.x0, r.y0, estado, dri)?;
+    let texto = l32(p, g + gd::GADGETTEXT)?;
+    if texto != 0 {
+        let (ex, gr) = p.partes();
+        gr.print_i_text(ex, rp, texto, r.x0, r.y0)?;
+    }
+    Ok(())
 }
 
 /// `DrawImage(rp, image, left, top)` y `DrawImageState(rp, image, left, top, state, drawInfo)`. Lo que dice el

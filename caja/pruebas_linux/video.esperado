@@ -1,0 +1,8 @@
+VideoControl(VIEWPORTEXTRA_GET): 0, con ViewPortExtra: 1
+su ViewPort es el de la pantalla: 0; es NULL: 1
+DisplayClip desde (0, 0): 1; mide la pantalla como poco: 1
+GfxLookUp da la misma: 0; da NULL: 1
+otra vez, la misma: 1
+VideoControl(BORDERBLANK_GET): 0
+VideoControl(una que no existe): 0
+fin

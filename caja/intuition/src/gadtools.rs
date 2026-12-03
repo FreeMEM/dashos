@@ -59,11 +59,14 @@ pub mod gadget {
     pub const GADGETID: u32 = 38;
     pub const USERDATA: u32 = 40;
     pub const TAMANO: u32 = 44;
+    /// `struct ExtGadget` (V39): la `Gadget` y `MoreFlags`, sus límites y `GadgetBoundsLeftEdge`... (56 bytes).
+    pub const TAMANO_EXT: u32 = 56;
 
     pub const GFLG_GADGHNONE: u16 = 3;
     pub const GFLG_SELECTED: u16 = 0x80;
     pub const GFLG_DISABLED: u16 = 0x100;
     pub const GFLG_TABCYCLE: u16 = 0x200;
+    pub const GFLG_EXTENDED: u16 = 0x8000;
     pub const GACT_RELVERIFY: u16 = 1;
     pub const GACT_IMMEDIATE: u16 = 2;
     pub const GACT_FOLLOWMOUSE: u16 = 8;
@@ -97,6 +100,7 @@ pub mod newgadget {
     pub const WIDTH: u32 = 4;
     pub const HEIGHT: u32 = 6;
     pub const GADGETTEXT: u32 = 8;
+    pub const TEXTATTR: u32 = 12;
     pub const GADGETID: u32 = 16;
     pub const FLAGS: u32 = 18;
     pub const VISUALINFO: u32 = 22;
@@ -218,10 +222,16 @@ pub(crate) enum Activo {
 pub(crate) struct Estado {
     pub base: u32,
     pub gadgets: BTreeMap<u32, Gt>,
+    /// Los de `GENERIC_KIND`: gadgets de intuition sin más (los dibuja y atiende el programa), con su tarea y sus
+    /// bloques, para `FreeGadgets`.
+    pub genericos: BTreeMap<u32, (u32, Vec<(u32, u32)>)>,
     /// `VisualInfo` repartidos: dirección → tarea.
     pub visuales: BTreeMap<u32, u32>,
     pub activo: Option<Activo>,
 }
+
+/// `struct IntuiText`: FrontPen, BackPen, DrawMode, LeftEdge (4), TopEdge (6), ITextFont (8), IText (12), NextText.
+const ITEXT_TAMANO: u32 = 20;
 
 /// Tope de etiquetas de una lista (más es una lista en círculo).
 const MAX_ETIQUETAS: u32 = 4096;
@@ -502,7 +512,7 @@ impl<C: Compositor> CajaGrafica<C> {
         if prev == 0 {
             return Ok(0);
         }
-        if !matches!(tipo, 1..=9 | 11..=13) {
+        if !matches!(tipo, 0..=9 | 11..=13) {
             return Err(Fallo::Sospechoso { dir: tipo });
         }
         ex.tramo(ng, newgadget::TAMANO)?;
@@ -510,6 +520,9 @@ impl<C: Compositor> CajaGrafica<C> {
         let vi = ex.l32(ng.wrapping_add(newgadget::VISUALINFO))?;
         if !self.gt.visuales.contains_key(&vi) {
             return Err(Fallo::Sospechoso { dir: vi });
+        }
+        if tipo == kind::GENERIC {
+            return self.create_generico(ex, prev, ng);
         }
         let etiquetas = leer_etiquetas(ex, tags)?;
         let et = |t: u32, defecto: u32| etiquetas.iter().rev().find(|(x, _)| *x == t).map_or(defecto, |(_, d)| *d);
@@ -649,6 +662,56 @@ impl<C: Compositor> CajaGrafica<C> {
         Ok(g)
     }
 
+    /// `CreateGadgetA` con `GENERIC_KIND`: una `ExtGadget` de intuition que dibuja y atiende el programa (los pedidores
+    /// de reqtools). Lo que dice el oráculo (`pruebas68k/generico.c`): el sitio, el tamaño, el número y los datos de
+    /// la `NewGadget`; `Flags` `GFLG_EXTENDED`, sin `Activation`, `GadgetType` `GTYP_GADTOOLS`, sin imágenes ni
+    /// `SpecialInfo`; y la etiqueta, si la hay, en una `IntuiText` (con la fuente que se pide, donde dice
+    /// `ng_Flags`).
+    fn create_generico<M: Memoria>(&mut self, ex: &mut Exec<M>, prev: u32, ng: u32) -> Result<u32, Fallo> {
+        let mut bloques = Vec::new();
+        let g = self.nuevo_bloque(ex, gadget::TAMANO_EXT, &mut bloques)?;
+        let (x, y) = (ex.l16(ng.wrapping_add(newgadget::LEFTEDGE))?, ex.l16(ng.wrapping_add(newgadget::TOPEDGE))?);
+        let (an, al) = (ex.l16(ng.wrapping_add(newgadget::WIDTH))?, ex.l16(ng.wrapping_add(newgadget::HEIGHT))?);
+        ex.e16(g.wrapping_add(gadget::LEFTEDGE), x)?;
+        ex.e16(g.wrapping_add(gadget::TOPEDGE), y)?;
+        ex.e16(g.wrapping_add(gadget::WIDTH), an)?;
+        ex.e16(g.wrapping_add(gadget::HEIGHT), al)?;
+        ex.e16(g.wrapping_add(gadget::FLAGS), gadget::GFLG_EXTENDED)?;
+        ex.e16(g.wrapping_add(gadget::GADGETTYPE), gadget::GTYP_GADTOOLS)?;
+        ex.e16(g.wrapping_add(gadget::GADGETID), ex.l16(ng.wrapping_add(newgadget::GADGETID))?)?;
+        ex.e32(g.wrapping_add(gadget::USERDATA), ex.l32(ng.wrapping_add(newgadget::USERDATA))?)?;
+        let texto = ex.l32(ng.wrapping_add(newgadget::GADGETTEXT))?;
+        if texto != 0 {
+            let it = self.nuevo_bloque(ex, ITEXT_TAMANO, &mut bloques)?;
+            let n = cadena_corta(ex, texto, 128).len() as i32;
+            let (tw, th, w, h) = (n * fuente::ANCHO as i32, fuente::ALTO as i32, an as i16 as i32, al as i16 as i32);
+            let (ix, iy) = match ex.l32(ng.wrapping_add(newgadget::FLAGS))? & 0x1F {
+                gt::PLACETEXT_LEFT => (-tw - 8, (h - th) / 2),
+                gt::PLACETEXT_RIGHT => (w + 8, (h - th) / 2),
+                gt::PLACETEXT_ABOVE => ((w - tw) / 2, -th - 2),
+                gt::PLACETEXT_BELOW => ((w - tw) / 2, h + 2),
+                _ => ((w - tw) / 2, (h - th) / 2),
+            };
+            ex.e8(it, 1)?;
+            ex.e16(it.wrapping_add(4), ix as u16)?;
+            ex.e16(it.wrapping_add(6), iy as u16)?;
+            ex.e32(it.wrapping_add(8), ex.l32(ng.wrapping_add(newgadget::TEXTATTR))?)?;
+            ex.e32(it.wrapping_add(12), texto)?;
+            ex.e32(g.wrapping_add(gadget::GADGETTEXT), it)?;
+        }
+        self.gt.genericos.insert(g, (ex.tarea_actual(), bloques));
+        let mut ultimo = prev;
+        for _ in 0..10_000 {
+            let n = ex.l32(ultimo.wrapping_add(gadget::NEXTGADGET))?;
+            if n == 0 {
+                break;
+            }
+            ultimo = n;
+        }
+        ex.e32(ultimo.wrapping_add(gadget::NEXTGADGET), g)?;
+        Ok(g)
+    }
+
     /// `FreeGadgets(glist)`: suelta los gadgets de GadTools de la lista (los demás se quedan).
     fn free_gadgets<M: Memoria>(&mut self, ex: &mut Exec<M>, glist: u32) -> Result<(), Fallo> {
         let mut g = glist;
@@ -667,7 +730,14 @@ impl<C: Compositor> CajaGrafica<C> {
                     }
                 }
                 None => {
-                    if g == glist {
+                    if let Some((_, bloques)) = self.gt.genericos.remove(&g) {
+                        if matches!(self.gt.activo, Some(Activo::Intuition { g: x, .. }) if x == g) {
+                            self.gt.activo = None;
+                        }
+                        for (d, n) in bloques {
+                            ex.free_mem(d, n)?;
+                        }
+                    } else if g == glist {
                         return Err(Fallo::Sospechoso { dir: g });
                     }
                 }
@@ -680,6 +750,7 @@ impl<C: Compositor> CajaGrafica<C> {
     /// La tarea `t` ha muerto: sus gadgets y sus `VisualInfo` (la memoria la suelta exec).
     pub(crate) fn gadtools_tarea_muerta(&mut self, t: u32) {
         self.gt.gadgets.retain(|_, g| g.tarea != t);
+        self.gt.genericos.retain(|_, (x, _)| *x != t);
         self.gt.visuales.retain(|_, x| *x != t);
         self.gt.activo = None;
         self.menus_tarea_muerta(t);
@@ -928,6 +999,14 @@ impl<C: Compositor> CajaGrafica<C> {
         let elegido = flags & gadget::GFLG_SELECTED != 0 && flags & GFLG_GADGHIGHBITS == GFLG_GADGHIMAGE;
         let otro = ex.l32(g.wrapping_add(gadget::SELECTRENDER)).unwrap_or(0);
         let dibujo = if elegido && otro != 0 { otro } else { ex.l32(g.wrapping_add(gadget::GADGETRENDER)).unwrap_or(0) };
+        // Una imagen BOOPSI (`Depth` -1) se pinta con su `IM_DRAW`, que corre en el 68k: luego, desde la cola.
+        if dibujo != 0
+            && flags & GFLG_GADGIMAGE != 0
+            && ex.l16(dibujo.wrapping_add(crate::itexto::image::DEPTH)).unwrap_or(0) as i16 == -1
+        {
+            self.apuntar(crate::boopsi::Pendiente::Clasico { w, g });
+            return;
+        }
         if dibujo != 0 {
             let hecho = if flags & GFLG_GADGIMAGE != 0 {
                 self.draw_image(ex, rp, dibujo, r.x0, r.y0)

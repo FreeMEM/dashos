@@ -253,3 +253,19 @@ ProTracker se ve y DISK OP. abre su panel.
 Queda: al abrir DISK OP. quedan restos de dibujo encima; la pantalla de 640x480 a 2x (1280x960) no cabe en 1080 de alto
 con la barra; y si se pulsa un programa Amiga del dock antes de que la caja esté lista, `sesiones` da -1 y no se abre
 (no se reintenta). HippoPlayer: en la prueba, sus botones responden ("i" abre HippoInfo).
+
+### 2026-12-03: HippoPlayer no podía añadir canciones (lo contó el usuario)
+
+Los botones de HippoPlayer respondían, pero Add no abría el pedidor de ficheros de reqtools, así que no había manera de
+cargar un módulo. reqtools necesitaba tres cosas que la caja no tenía:
+
+- `VideoControl` con `VTAG_VIEWPORTEXTRA_GET` (graphics): da la `ViewPortExtra` del mapa de colores de la pantalla, que
+  se crea cuando se pide, con su `DisplayClip` del tamaño de la pantalla. `GfxLookUp` da NULL, como en el Kickstart.
+  Prueba del oráculo: `caja/pruebas68k/video.c`.
+- `GENERIC_KIND` en `CreateGadget` (gadtools): un gadget vacío, con su texto si lo lleva, que el programa dibuja.
+  Prueba del oráculo: `caja/pruebas68k/generico.c`.
+- Los gadgets clásicos con una imagen BOOPSI (Depth -1) se dibujan con `IM_DRAW`, desde la cola con el puente a 68k.
+
+Probado en la caja de Linux (escena `tools/amiga_apps/hipadd.txt`) y en x86-uso por QMP: Add abre "Select files & dirs
+to add" con SYS: listado. Queda: `ActivateGadget` (intuition) sin hacer (reqtools la llama para poner el cursor en el
+texto; sin ella hay que pulsar en el campo); y las letras subrayadas de los botones dejan un hueco ("C lear").

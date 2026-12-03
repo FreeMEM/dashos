@@ -197,6 +197,25 @@ pub mod colormap {
     pub const COLORMAP_TYPE_V39: u8 = 2;
 }
 
+/// `struct ViewPortExtra` (`graphics/view.h`): un `ExtendedNode` de `GfxNew` y lo que se ve del `ViewPort`.
+pub mod viewportextra {
+    /// `xln_Subsystem` y `xln_Subtype` del `ExtendedNode` (`graphics/gfxnodes.h`).
+    pub const SUBSISTEMA: u32 = 14;
+    pub const SUBTIPO: u32 = 15;
+    pub const VIEWPORT: u32 = 24;
+    /// `DisplayClip`, un `struct Rectangle`: MinX, MinY, MaxX y MaxY (WORD).
+    pub const DISPLAYCLIP: u32 = 28;
+    pub const TAMANO: u32 = 66;
+
+    pub const SS_GRAPHICS: u8 = 0x02;
+    pub const VIEWPORT_EXTRA_TYPE: u8 = 2;
+}
+
+/// Etiquetas de `VideoControl` (`graphics/videocontrol.h`).
+pub mod vtag {
+    pub const VIEWPORTEXTRA_GET: u32 = 0x8000_0013;
+}
+
 /// `struct ViewPort`.
 pub mod viewport {
     pub const NEXT: u32 = 0;

@@ -1,0 +1,20 @@
+con texto: creado 1
+  sitio 10,20
+  medida 30 x 12
+  Flags $8000, Activation $0
+  GadgetType $100, GadgetID 7
+  GadgetRender 0, SelectRender 0
+  GadgetText 1, SpecialInfo 0
+  MutualExclude 0, UserData $1234
+  su texto: "Hola", siguiente 0
+detras del contexto: 1
+sin texto: creado 1
+  sitio 50,20
+  medida 30 x 12
+  Flags $8000, Activation $0
+  GadgetType $100, GadgetID 8
+  GadgetRender 0, SelectRender 0
+  GadgetText 0, SpecialInfo 0
+  MutualExclude 0, UserData $1234
+detras del primero: 1
+fin
