@@ -396,3 +396,23 @@ compositor de mentira a 1600x1200 (`lanza` o `abre`, y `clic:550,368@2` en DISK 
 Siguiente paso: una prueba del oráculo con los blits de ProTracker tal cual (sus `BLTCON`, máscaras, módulos y punteros
 impares) sobre un búfer conocido, para ver si el blitter de la caja da lo mismo que el del Amiga. Y si da lo mismo,
 mirar qué planos borra la CPU al cambiar de panel.
+
+### 2026-12-04: DISK OP. de ProTracker: el blitter va bien; la causa está en LoadSeg, y debajo hay otra
+
+- **El blitter da lo mismo que el del Amiga.** Los blits de ProTracker tal cual (letras con punteros impares, `ASH` y
+  `BSH` de 8, B fijo; rectángulos sin `USEA`; inversiones; una franja de 40 palabras) son los casos 43 a 57 de
+  `caja/pruebas68k/blitter_casos.h`: en FS-UAE con el Kickstart y en `caja/chips` salen iguales.
+- **La causa de los restos: `LoadSeg` no respeta la memoria chip.** Los hunks 2 y 3 de ProTracker (47 KB de datos y
+  78 KB de BSS) piden chip en su cabecera (`HUNKF_CHIP`). El cargador de dos (`caja/dos/src/hunk.rs`) lo ignora y los
+  pone en fast ($25xxxx). El blitter del modo mixto solo ve 2 MB: sus blits a esos búferes caen por debajo de la RAM
+  del 68k y se pierden. Por eso no se borra lo del menú principal.
+- **Con el arreglo, sale otra cosa.** `LoadSeg` en chip lo comprueba el oráculo (un ejecutable con un hunk
+  `HUNKF_CHIP` y otro con `MEMF_CHIP` en sus atributos: los dos en chip, según `TypeOfMem`). Con eso, los restos de la
+  lista de ficheros se van, pero la pantalla principal sale peor: textos de la columna de la derecha también a la
+  izquierda ("SINGLE", "DOWN", "PATTERN"), "TRK#80N" en lugar de "POS" y el logo tapado. Así que hay otra diferencia
+  debajo: lo que el blitter pinta ahora se ve donde no debe. No usa los registros de ECS ni de AGA.
+- No se fusiona: arreglar `LoadSeg` solo dejaría ProTracker peor que hoy. El arreglo y su prueba del oráculo
+  (`chipseg.c`) están guardados fuera del repositorio, para la sesión que lo siga.
+
+Siguiente paso: averiguar por qué los textos del blitter caen en otro sitio. Por ejemplo, volcar los planos del BSS
+chip de ProTracker antes y después de un blit de una letra mal puesta, y ver quién convierte esos planos a la pantalla.
