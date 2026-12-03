@@ -923,6 +923,16 @@ hora: no se habla con un tercero sin saber qué dice el ajuste (`dashos::sntp::s
 `E_HORA_APAGADA`). Las imágenes de prueba lo llevan apuntando al vecino de mentira (`tools/red_vecino.py`) o sin
 disco, apagado. El servicio lo lee al arrancar; para que vea un cambio hay que relanzarlo.
 
+**El registro hacia fuera** (2026-12-03, decidido con el usuario). `Prefs/Red/registro`: la primera línea que no está
+vacía ni empieza por `#`, con una dirección IPv4 y, si se quiere, `:puerto` (514 si no). Sin fichero, o con `ninguno`,
+no se manda nada. Hoy no vale un nombre: solo dirección. `sesiones` pasa al servicio de red, por su copia sin marca del
+canal, lo que escribe en `Estado:Registros/consola`, juntado hasta 16 KB y mandado en su ronda (cada 2 s) o al llenarse, para no llenar la cola del canal de la red, que es de 16 mensajes y la comparten sus clientes (`REGISTRO`: cuántos bytes y un objeto de memoria
+solo para leer; no contesta). El servicio manda cada línea en un datagrama de syslog (RFC 5424, por UDP como en el RFC
+5426), desde un zócalo propio en un puerto al azar: `<14>1 hora dashos programa - clase - texto`
+(`usuario/src/syslog.rs`). Lo que no cabe en el zócalo (64 KB) se tira y se cuenta. Lo que se escribió antes de que `sesiones` tenga el canal de la red (el principio del arranque) solo queda en el disco. Al mandar no escribe nada en la
+consola, porque volvería al registro y de ahí a la red. En la prueba de `virt`, el vecino lo recibe en el 514 y
+`tools/syslog_comprobar.py` mira lo que llegó.
+
 **La hora por la red** (`usuario/src/bin/hora.rs`, con `usuario/src/sntp.rs`). `hora` es el único programa con el
 permiso del reloj (llamada 39 con 1, `docs/referencia/kernel.md`); de la red tiene solo la llave de conectar. Pregunta
 por SNTP (UDP, puerto 123) al servidor que el servicio de red da resuelto en su estado (`E_HORA`), pone el reloj de

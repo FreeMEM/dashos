@@ -10,6 +10,8 @@
 # - UDP: un eco (4007), que además manda un datagrama haciéndose pasar por otra dirección; una ráfaga (4009), y
 #   "llama" (4011), que manda datagramas que nadie ha pedido a dos puertos de DashOS desde otra dirección y dice si
 #   DashOS contestó algo a esa dirección.
+# - Syslog (514): lo que DashOS manda de su registro (`Prefs/Red/registro`), una línea por datagrama, a `syslog.txt`
+#   del directorio de los sockets.
 #
 # No usa los puertos de siempre para DNS ni para el eco: la red de usuario de QEMU también ve estas tramas (es un
 # concentrador) y las reenvía al PC (127.0.0.1), donde en el 53 puede haber un servidor de verdad que conteste.
@@ -38,7 +40,8 @@ IP = bytes([10, 0, 2, 53])
 # Otra dirección, que no es de nadie: desde ella van las tramas de quien se hace pasar por otro.
 OTRO = bytes([10, 0, 2, 66])
 DNS_QEMU = bytes([10, 0, 2, 3])
-P_DNS, P_SNTP, P_ECO, P_RAFAGA, P_LLAMA = 10053, 123, 4007, 4009, 4011
+P_DNS, P_SNTP, P_ECO, P_RAFAGA, P_LLAMA, P_SYSLOG = 10053, 123, 4007, 4009, 4011, 514
+syslog = open(os.path.join(directorio, "syslog.txt"), "wb", buffering=0)
 
 
 def suma(datos):
@@ -208,7 +211,9 @@ def atender(t):
     de_ip = t[26:30]
     de_puerto, puerto, largo = struct.unpack("!HHH", t[34:40])
     datos = t[42:34 + largo]
-    if puerto == P_DNS:
+    if puerto == P_SYSLOG:
+        syslog.write(datos.replace(b"\n", b" ") + b"\n")
+    elif puerto == P_DNS:
         dns(datos, de_ip, de_puerto)
     elif puerto == P_SNTP:
         sntp(datos, de_ip, de_puerto)

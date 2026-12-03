@@ -79,6 +79,11 @@ pub const ESCUCHAR: u32 = 8;
 /// Solo del propio servicio (su hilo del canal "red-escuchar" pasa así al bucle principal lo que le llega: la marca de
 /// quien lo mandó, en 8 bytes, y el mensaje detrás). De otro, se rechaza.
 pub const REENVIADO: u32 = 104;
+/// Solo de `sesiones`, por su copia sin marca del canal: una tanda de líneas del registro común (hoy, las de la
+/// consola) para mandar fuera por syslog (`dashos::syslog`) a la máquina de `Prefs/Red/registro`. Datos: la orden y
+/// cuántos bytes (u32); llave: un objeto de memoria con las líneas, solo para leer. No contesta. Sin destino, o si no
+/// caben en el zócalo, se tiran (y se cuentan).
+pub const REGISTRO: u32 = 105;
 /// Solo del controlador.
 pub const TARJETA: u32 = 100;
 pub const TRAMAS: u32 = 101;

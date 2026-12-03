@@ -75,6 +75,8 @@ CAJA = "Estado/Servicios/caja-amiga"
 # S13: `Prefs/Red/hosts` y `Prefs/Red/hora` (el vecino de la prueba, `tools/red_vecino.py`, da la hora) y `Prefs/zona`.
 RED_HOSTS = "# Nombres que se saben sin preguntar a nadie.\n10.0.2.53 hora.prueba vecino.prueba\nfec0::53 vecino.prueba\nesto no es una línea de hosts\n"
 RED_HORA = "hora.prueba\n"
+# El registro hacia fuera, por syslog: al vecino, que apunta lo que le llega en `target/red/syslog.txt`.
+RED_REGISTRO = "# El registro, por syslog, al vecino de la prueba.\n10.0.2.53:514\n"
 ZONA = "Europe/Madrid\n"
 SALUDO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "caja", "pruebas68k", "saludo.exe")
 CAJA_ICONO = bytes([0xE3, 0x10, 0, 1]) + bytes(74) + b"saludo\0"
@@ -840,6 +842,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         "Prefs/Red/ cajón",
         f"Prefs/Red/hora {len(RED_HORA)}",
         f"Prefs/Red/hosts {len(RED_HOSTS.encode())}",
+        f"Prefs/Red/registro {len(RED_REGISTRO.encode())}",
         "Prefs/fuente 8",
         f"Prefs/zona {len(ZONA)}",
         "Programas/ cajón",
@@ -1088,7 +1091,7 @@ with tempfile.TemporaryDirectory() as t:
         f.write("Topaz 8\n")
     # S13: `Prefs/Red` (hosts y el servidor de hora, que es el vecino de la prueba) y la zona horaria.
     os.makedirs(os.path.join(raiz, "Prefs", "Red"))
-    for nombre, texto in (("Red/hosts", RED_HOSTS), ("Red/hora", RED_HORA), ("zona", ZONA)):
+    for nombre, texto in (("Red/hosts", RED_HOSTS), ("Red/hora", RED_HORA), ("Red/registro", RED_REGISTRO), ("zona", ZONA)):
         with open(os.path.join(raiz, "Prefs", *nombre.split("/")), "w") as f:
             f.write(texto)
     os.makedirs(os.path.join(raiz, "Programas"))
