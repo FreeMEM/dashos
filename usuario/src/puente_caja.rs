@@ -183,6 +183,10 @@ impl Sistema for SistemaCaja {
             _ => Err(true),
         }
     }
+
+    fn aviso(&mut self, texto: &str) {
+        println!("  [caja-linux] wayland: {}", texto);
+    }
 }
 
 /// Un transporte en marcha: la conexión de vsock y su puente.

@@ -412,6 +412,10 @@ def un_programa(p, cfg, vez):
         fallo(f"{nom}: no empezó")
         return
     t0 = time.time()
+    # Cuentan las ventanas de antes de que empiece, no las de antes de llegar aquí: tras un programa que el director
+    # tuvo que cerrar, el siguiente empieza enseguida y su ventana puede salir antes de que este guion vuelva.
+    empieza = list(re.finditer(rf"linux: {p}: empieza", texto()))[vez - 1]
+    n = len(re.findall(VENTANA_LINUX, texto()[: empieza.start()]))
     # Su primera ventana, o el director dice que acabó sin ella (con lo que dijo el programa).
     muertos = len(re.findall(rf"linux: programas: {p} acabó sin ventana", texto()))
     v = None

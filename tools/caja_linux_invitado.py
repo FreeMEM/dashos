@@ -855,12 +855,17 @@ if PROGRAMAS:
             "  if pgrep -u caja > /dev/null; then echo \"programas: $p tiene título a los $(( $(date +%s) - t0 )) s\" > /dev/hvc0\n"
             "  else echo \"programas: $p acabó sin ventana a los $n s; su salida:\" > /dev/hvc0; tail -n 25 /tmp/$p.log | sed \"s/^/$p dice: /\" > /dev/hvc0; fi\n"
             "  sleep $ESPERA\n  prueba-memoria-caja $p\n"
+            "  # Si ya no corre (murió con su ventana abierta), lo que dijo: para saber de qué.\n"
+            "  pgrep -u caja > /dev/null || { echo \"programas: $p ya no corre; su salida:\" > /dev/hvc0; "
+            "tail -n 25 /tmp/$p.log | sed \"s/^/$p dice: /\" > /dev/hvc0; }\n"
             "  n=0\n  while [ $n -lt $PAUSA ] && pgrep -u caja > /dev/null; do sleep 2; n=$((n + 2)); done\n"
             "  if pgrep -u caja > /dev/null; then echo \"programas: $p sigue abierto a los $PAUSA s: se cierra\" > /dev/hvc0; "
             "pkill -u caja; sleep 10; pkill -9 -u caja; else echo \"programas: $p cerrado a los $n s\" > /dev/hvc0; fi\n"
             "  sleep 3\ndone\n"
             "# Lo que dijo el puente de cada uno (sus cuadros, con o sin copia, y su CPU), al acabar.\n"
             "journalctl -u dashos-puente -o cat --no-pager --since @$T0 | grep -E 'título|cuadros' | sed 's/^/puente dice: /' > /dev/hvc0\n"
+            "# Y lo demás que dijo (avisos y errores), las últimas 60 líneas, sin lo que se repite.\n"
+            "journalctl -u dashos-puente -o cat --no-pager --since @$T0 | grep -vE 'título|cuadros|no hizo la vista|un pool crece' | tail -n 60 | sed 's/^/puente avisa: /' > /dev/hvc0\n"
             "echo \"programas: hecho\" > /dev/hvc0\n",
     })
 ARCH_ENLACES = {"./etc/systemd/system/multi-user.target.wants/dashos-puente.service":

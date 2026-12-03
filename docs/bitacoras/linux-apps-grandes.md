@@ -78,3 +78,46 @@ lo demás, "no existe" (y se apunta: así se ve qué intentan los programas). Y 
 documentación que para el cortafuegos de la caja es "de fuera", como una web de verdad: una página y 64 MB. Así se
 prueba la red de punta a punta (DHCP de QEMU por el puente de tramas de DashOS, el DNS, el cortafuegos de la caja y
 TCP) sin salir, y sin cambiar el cortafuegos ni las otras pruebas.
+
+## 2026-12-03: los programas que se caían
+
+En la vuelta del 2026-12-02, Chrome, VS Code y Claude abrían su ventana, pero LibreOffice moría al sacar su menú
+("Error reading events from display: Broken pipe"), y los de detrás ya no llegaban a conectar (GIMP: "Cannot open
+display"; Blender y Chrome, conexión rota). En el compositor de PC (`compositor_pc`) no pasaba, porque no usa
+`wayland::puente`.
+
+- **El repositorio de Claude Desktop no tiene `InRelease`** (da 404). `tools/caja_linux_programas.py` prueba ahora
+  primero `InRelease` y, si no está, baja `Release` y `Release.gpg` y los comprueba con `gpg --verify`, con la misma
+  huella fijada. Cada día se vuelven a bajar los índices.
+- **El puente de DashOS callaba lo que tiraba.** Contaba las tramas malas y cerraba clientes sin decirlo. Ahora avisa
+  (`[caja-linux] wayland: ...`): cada trama mala con su línea en `wayland/src/puente.rs` (las 32 primeras); una memoria
+  que no cabe en el tope o que DashOS no da; un cliente que usa una memoria que no hay; un cliente que cierra el
+  compositor, y uno que se cierra porque el invitado no lee. El puente del invitado dice cuándo DashOS cierra un
+  cliente y cuándo se va solo. El director de la prueba saca lo que dijo cada programa que ya no corre y los avisos
+  del puente, sin los que se repiten (vistas no hechas, pools que crecen).
+- **El tope de memoria de las ventanas de Linux sube de 24 a 64 MB** (`MAX_MEMORIA_TOTAL`). Con las vistas que no se
+  hacen en QEMU, cada búfer es una copia, y una ventana de LibreOffice de 1805x1017 son unos 7,5 MB por búfer, con dos o
+  tres búferes. El margen que `sesiones` da al servicio de la caja Linux sube con él, de 66 a 106 MB
+  (`MARGEN_SERVICIO`).
+- **Qué lo arregló, sin saberlo del todo.** Con el tope de 64 MB y la imagen del invitado sin rehacer, se seguían
+  cayendo, sin ningún aviso de memoria y con 8 tramas malas. Con la imagen rehecha (el puente del invitado al día con
+  el de DashOS), 0 tramas malas y LibreOffice, GIMP y Chrome abren, se usan y se cierran. Lo más probable es que el
+  puente del invitado de aquella imagen fuera viejo; el tope de 24 MB sí se habría quedado corto con LibreOffice.
+- **El guion contaba mal las ventanas.** Tras un programa que el director tiene que cerrar (GIMP no se cierra con
+  ctrl-q: pregunta si guardar), el siguiente empieza enseguida y su ventana salía antes de que el guion empezara a
+  contar. Ahora cuentan las ventanas de antes de la línea "`<programa>: empieza`".
+
+La vuelta entera (`make -C kernel arranque-virt-programas`, 2026-12-03) sale bien: Chrome (13 s), VS Code (12 s),
+Claude (16 s), LibreOffice (13 s), GIMP (153 s) y Blender abren su ventana, se usan y se cierran (con ctrl-q, o los
+cierra el director: GIMP pregunta si guardar, Blender también); OBS saca su diálogo; Chrome otra vez y los tres a la vez,
+también. Ningún programa se cae y el puente no avisa de nada.
+
+Lo que queda:
+
+- **Las medidas de detrás de un programa que cierra el director** salen a 0 s, y el título puede ser el de antes: el
+  guion llega cuando la ventana ya está. La prueba vale; los tiempos de esos, no.
+- **OBS no tiene GL**: sin controlador de GPU en el invitado (Mesa cae en ZINK y no hay Vulkan), solo sale su diálogo
+  de error. Llegará con la GPU de la caja.
+- **Blender**: le falta el módulo de Python `cattrs` (no es grave: solo un complemento no se carga).
+- **GIMP tarda 146 s** en su primera ventana en QEMU sin aceleración.
+- **Chrome copia 1,4 MB por cuadro**: sus búferes van casi todos con copia (las vistas no se hacen en QEMU).

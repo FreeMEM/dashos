@@ -27,6 +27,7 @@ import subprocess
 import tarfile
 import tempfile
 import time
+import urllib.error
 import urllib.request
 import gzip
 from pathlib import Path
@@ -160,26 +161,38 @@ class Repo:
         clave = _bajar(url_clave, d / "clave.asc")
         inrelease = d / "InRelease"
         # El índice cambia: se baja otra vez si tiene más de un día.
-        if inrelease.exists() and time.time() - inrelease.stat().st_mtime > 86400:
-            for f in d.glob("InRelease*"):
-                f.unlink()
-            for f in d.glob("Packages*"):
-                f.unlink()
-        _bajar(f"{base}/dists/{suite}/InRelease", inrelease)
+        for f in [d / "InRelease", d / "Release"]:
+            if f.exists() and time.time() - f.stat().st_mtime > 86400:
+                for g in [*d.glob("InRelease*"), *d.glob("Release*"), *d.glob("Packages*")]:
+                    g.unlink()
+        # El InRelease (firmado en claro) o, si el repositorio no lo publica (el de Claude Desktop), el Release con su
+        # firma aparte en Release.gpg.
+        try:
+            _bajar(f"{base}/dists/{suite}/InRelease", inrelease)
+            firmado, firma = inrelease, None
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            firmado = _bajar(f"{base}/dists/{suite}/Release", d / "Release")
+            firma = _bajar(f"{base}/dists/{suite}/Release.gpg", d / "Release.gpg")
         with tempfile.TemporaryDirectory() as gpg:
             entorno = dict(os.environ, GNUPGHOME=gpg)
             subprocess.run(["gpg", "-q", "--import", str(clave)], env=entorno, check=True, capture_output=True)
-            r = subprocess.run(["gpg", "--status-fd", "1", "--verify", str(inrelease)], env=entorno,
-                               capture_output=True, text=True)
+            orden = ["gpg", "--status-fd", "1", "--verify"] + ([str(firma)] if firma else []) + [str(firmado)]
+            r = subprocess.run(orden, env=entorno, capture_output=True, text=True)
             # VALIDSIG <subclave> ... <clave principal>: la principal tiene que ser la fijada.
             validas = [l.split()[-1] for l in r.stdout.splitlines() if l.startswith("[GNUPG:] VALIDSIG")]
             if huella not in validas:
-                inrelease.unlink()
-                raise SystemExit(f"{nombre}: el InRelease no lo firma la clave {huella}:\n{r.stdout}{r.stderr}")
-            # Lo firmado, sin la firma (gpg --decrypt de un texto firmado en claro). Sale con 2 si alguna otra firma es
-            # de una clave que no se importó (Debian firma con las de dos versiones): vale con la VALIDSIG de arriba.
-            claro = subprocess.run(["gpg", "-q", "--decrypt", str(inrelease)], env=entorno,
-                                   capture_output=True).stdout.decode()
+                firmado.unlink()
+                raise SystemExit(f"{nombre}: el {firmado.name} no lo firma la clave {huella}:\n{r.stdout}{r.stderr}")
+            if firma:
+                claro = firmado.read_text()
+            else:
+                # Lo firmado, sin la firma (gpg --decrypt de un texto firmado en claro). Sale con 2 si alguna otra
+                # firma es de una clave que no se importó (Debian firma con las de dos versiones): vale con la
+                # VALIDSIG de arriba.
+                claro = subprocess.run(["gpg", "-q", "--decrypt", str(inrelease)], env=entorno,
+                                       capture_output=True).stdout.decode()
         release = _parrafos(claro)[0]
         sumas = {}
         for l in release.get("SHA256", "").splitlines():
@@ -212,7 +225,7 @@ class Repo:
                 x = x.split("(")[0].strip()
                 if x:
                     self.da.setdefault(x, n)
-        print(f"{nombre}: {len(self.paquetes)} paquetes de arm64, InRelease firmado por {huella}", flush=True)
+        print(f"{nombre}: {len(self.paquetes)} paquetes de arm64, índice firmado por {huella}", flush=True)
 
     def deb(self, nombre):
         """Baja el .deb de `nombre` y comprueba su suma (la del índice, que da el InRelease firmado)."""

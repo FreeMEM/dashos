@@ -808,6 +808,7 @@ fn main() {
         for (&c, pr) in programas.iter_mut() {
             let mut fds = Vec::new();
             if p::recibir(pr.sock.as_raw_fd(), &mut pr.entrada, &mut fds).is_none() {
+                println!("puente: cliente {}: se fue", c);
                 fuera.push(c);
                 continue;
             }
@@ -881,7 +882,9 @@ fn main() {
                     }
                 }
                 p::ADIOS => {
-                    programas.remove(&t.conexion);
+                    if programas.remove(&t.conexion).is_some() {
+                        println!("puente: cliente {}: DashOS lo cierra", t.conexion);
+                    }
                 }
                 p::VISTAS => {
                     pu.vistas = pu.pagemap.is_some();
