@@ -2841,13 +2841,14 @@ pub unsafe extern "C" fn caja_cuentas_tareas(cambios: *mut u32, acabadas: *mut u
     }
 }
 
-/// Una tarea cae por una excepción sin `tc_TrapCode` (caja.c, `N_CAIDA`): si no es la del programa ni tiene niveles
+/// Una tarea cae por una excepción sin `tc_TrapCode` (caja.c, `N_CAIDA`; el PC de su marco y, en un error de bus o de
+/// dirección, la dirección que falló, o `u32::MAX`): si no es la del programa ni tiene niveles
 /// anidados abiertos, se quita y corre otra (sus registros, en `regs`): 1. Si no, 0: el programa acaba.
 ///
 /// # Safety
 /// `regs` tiene que apuntar a unos `Registros` que se puedan leer y escribir.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn caja_caida(regs: *mut Registros, vector: u32) -> i32 {
+pub unsafe extern "C" fn caja_caida(regs: *mut Registros, vector: u32, pc: u32, dir: u32) -> i32 {
     if regs.is_null() {
         return 0;
     }
@@ -2859,7 +2860,8 @@ pub unsafe extern "C" fn caja_caida(regs: *mut Registros, vector: u32) -> i32 {
         return 0;
     }
     let nombre = c.ex.mem.leer32(t + node::LN_NAME).ok().and_then(|n| c.ex.leer_cadena(n).ok()).unwrap_or_default();
-    di(&format!("la tarea \"{}\" cae por la excepción {} sin tc_TrapCode: se quita; el programa sigue", nombre, vector));
+    let donde = if dir == u32::MAX { format!("PC ${:x}", pc) } else { format!("PC ${:x}, dirección ${:x}", pc, dir) };
+    di(&format!("la tarea \"{}\" cae por la excepción {} ({}) sin tc_TrapCode: se quita; el programa sigue", nombre, vector, donde));
     multitarea::quitar_tarea(c, t, true);
     recoger_avisos(c);
     match multitarea::siguiente(&mut r, None) {

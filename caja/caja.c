@@ -357,7 +357,12 @@ void caja_nativa(motor_regs *regs, uint32_t index)
         if (programa_acabado || !en_ram68k(marco, 8) || (lee16(marco) & SR_S)) return;
         uint32_t largo = largos[lee16(marco + 6) >> 12];
         if (!largo || !en_ram68k(marco, largo)) return;
-        if (caja_caida(regs, lee16(sp + 2)) != 1) return;
+        /* La dirección que falló, en los marcos de error de bus y de dirección: el 2 (68040, error de dirección), el 7
+           (68040, error de acceso), el A y el B (68020 y 68030). */
+        uint32_t formato = lee16(marco + 6) >> 12;
+        uint32_t dir = formato == 2 ? lee32(marco + 8) : formato == 7 ? lee32(marco + 20)
+                     : formato == 0xA || formato == 0xB ? lee32(marco + 16) : 0xffffffffu;
+        if (caja_caida(regs, lee16(sp + 2), lee32(marco + 2), dir) != 1) return;
         uint32_t usp = regs->a[7];
         uint32_t f = marco + largo - 8;
         pon16(f, 0);                                   /* SR: usuario, sin máscara */
