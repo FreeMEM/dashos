@@ -687,7 +687,7 @@ fn elegir_dentro(sv: &mut Servicio, camino: &mut Camino, quien: &str, p: &Pedido
                             match p.modo { Modo::Carpeta => "elegir carpeta", Modo::Guardar => "guardar", Modo::Abrir => "abrir" }, quien, camino.texto(), raros, entradas.len());
                         // Dónde queda la lista en la ventana (las pruebas del ratón la buscan).
                         if let Some(r) = i.sitios.get(&lista) {
-                            println!("  [selector] lista en ({}, {}), filas de 56", r.x, r.y);
+                            println!("  [selector] lista en ({}, {}), filas de {}", r.x, r.y, kit::tema::medidas().fila);
                         }
                         // El botón de elegir carpeta (con el ratón: los botones del kit no toman el teclado).
                         if let Some(r) = i.sitios.get(&esta).filter(|_| carpeta) {

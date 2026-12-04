@@ -233,6 +233,12 @@ def selector_aqui(t):
     i = t.rfind("[selector] ventana de ")
     return t[i:] if i >= 0 else ""
 
+# El alto de las filas de la lista de `quien` (selector, centro), como lo dice al decir dónde está; 56 si no lo dijo.
+def fila_de(quien):
+    import re
+    m = re.findall(r"\[%s\] lista en \(\d+, \d+\), filas de (\d+)" % quien, texto)
+    return int(m[-1]) if m else 56
+
 selector_foco = 0.0
 centro_sin_teclado = 0
 selector_sitio = 0
@@ -563,14 +569,16 @@ while time.time() - inicio < total:
             time.sleep(0.25)
             continue
         # El selector, para dash-ventana: dónde está (el compositor) y su lista (él). Doble clic en la fila de Privado y,
-        # dentro, en la 2 (nota.txt; la primera es "../"). Las filas miden 56. Privado es la tercera (tras Fondos y
+        # dentro, en la 2 (nota.txt; la primera es "../"). Las filas miden lo que dice el selector (56 con las medidas de
+        # Material 3, 30 con las compactas: `fila_de`). Privado es la tercera (tras Fondos y
         # Prefs) si en C no hay más cajones: si entra en otro, Retroceso y la fila siguiente.
         def dash_fila(fila):
             vs = re.findall(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", selector_aqui(texto))
             ls = re.findall(r"\[selector\] lista en \((\d+), (\d+)\)", selector_aqui(texto))
             if not vs or not ls:
                 return False
-            ir_a(int(vs[-1][0]) + int(ls[-1][0]) + 60, int(vs[-1][1]) + int(ls[-1][1]) + 28 + 56 * fila)
+            f = fila_de("selector")
+            ir_a(int(vs[-1][0]) + int(ls[-1][0]) + 60, int(vs[-1][1]) + int(ls[-1][1]) + f // 2 + f * fila)
             time.sleep(0.3)
             mandar("mouse_button 1", "mouse_button 0", "mouse_button 1", "mouse_button 0", pausa=0.08)
             ir_a(790, 590)
@@ -1030,7 +1038,7 @@ while time.time() - inicio < total:
                 ir(vx + 546, vy + 40)
                 mandar("mouse_button 1", "mouse_button 0", pausa=0.08)
                 time.sleep(0.4)
-                ir(vx + int(l.group(1)) + 60, vy + int(l.group(2)) + 28)
+                ir(vx + int(l.group(1)) + 60, vy + int(l.group(2)) + fila_de("centro") // 2)
                 mandar("mouse_button 1", "mouse_button 0", pausa=0.08)
                 if captura_centro:
                     time.sleep(0.6)
@@ -1055,7 +1063,7 @@ while time.time() - inicio < total:
                     b = re.search(r"\[centro\] botón Quitar en \((\d+), (\d+)\)", texto)
                     if v and l and b:
                         vx, vy = int(v.group(1)), int(v.group(2))
-                        for x, y in ((vx + 546, vy + 40), (vx + int(l.group(1)) + 60, vy + int(l.group(2)) + 28), (vx + int(b.group(1)), vy + int(b.group(2)))):
+                        for x, y in ((vx + 546, vy + 40), (vx + int(l.group(1)) + 60, vy + int(l.group(2)) + fila_de("centro") // 2), (vx + int(b.group(1)), vy + int(b.group(2)))):
                             ir_a(x, y)
                             time.sleep(0.3)
                             mandar("mouse_button 1", "mouse_button 0", pausa=0.08)
@@ -2286,7 +2294,8 @@ while time.time() - inicio < total:
             v = re.search(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", selector_aqui(texto))
             l = re.search(r"\[selector\] lista en \((\d+), (\d+)\)", selector_aqui(texto))
             if v and l:
-                x, y = int(v.group(1)) + int(l.group(1)) + 60, int(v.group(2)) + int(l.group(2)) + 56 + 28
+                f = fila_de("selector")
+                x, y = int(v.group(1)) + int(l.group(1)) + 60, int(v.group(2)) + int(l.group(2)) + f + f // 2
                 mandar(*["mouse_move -100 -100"] * 12, pausa=0.05)
                 pasos = []
                 while x > 0 or y > 0:
