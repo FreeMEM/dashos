@@ -33,7 +33,8 @@ pub enum Mundo {
 }
 
 impl Mundo {
-    /// La marca que lleva su fila: nada para los de DashOS.
+    /// La marca de su mundo, para el registro y las claves de los iconos. No se pinta en la lista (lo pidió el
+    /// usuario el 2026-12-04: que no se sepa en qué caja va un programa).
     pub fn marca(self) -> &'static str {
         match self {
             Mundo::DashOS => "",
@@ -116,7 +117,9 @@ pub fn de_linux(texto: &str) -> Vec<Entrada> {
             nombre: if nombre.is_empty() { String::from(id) } else { nombre },
             mundo: Mundo::Linux,
             clave: String::from(id),
-            de: if comentario.is_empty() { String::from("Caja Linux") } else { comentario },
+            // Sin comentario, su nombre de `.desktop` (no "Caja Linux": que no se sepa en qué caja va, lo pidió el
+            // usuario el 2026-12-04).
+            de: if comentario.is_empty() { String::from(id) } else { comentario },
         });
     }
     v
@@ -307,7 +310,7 @@ mod pruebas {
         assert_eq!(amiga[1].nombre, "Tenis");
         let linux = de_linux("firefox\tFirefox\tNavegador web\nfoot\n../mal\tMalo\nvlc\t\u{202e}VLC\x07\n");
         assert_eq!(linux.iter().map(|e| (e.nombre.as_str(), e.clave.as_str(), e.de.as_str())).collect::<Vec<_>>(),
-                   [("Firefox", "firefox", "Navegador web"), ("foot", "foot", "Caja Linux"), ("VLC", "vlc", "Caja Linux")]);
+                   [("Firefox", "firefox", "Navegador web"), ("foot", "foot", "foot"), ("VLC", "vlc", "vlc")]);
         let mut todos = alloc::vec![Entrada::dashos("Tenis"), Entrada::dashos("workbench")];
         todos.extend(amiga);
         todos.extend(linux);
