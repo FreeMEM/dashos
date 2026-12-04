@@ -133,7 +133,7 @@ def principal():
             continue
         apuntar(f"{p}: ventana a los {time.time() - t0:.1f} s")
         hasta = time.time() + 120
-        while time.time() < hasta and not re.search(r"\[barra\] título: Linux · [^\n]*" + TITULO[p], d.texto()[marca:]):
+        while time.time() < hasta and not re.search(r"\[barra\] título: [^\n]*" + TITULO[p], d.texto()[marca:]):
             time.sleep(1)
         time.sleep(20)
         captura(p)

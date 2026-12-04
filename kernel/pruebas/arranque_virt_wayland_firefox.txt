@@ -9,8 +9,8 @@ Hipervisor: EL2 instalado en 4 núcleos
 ~[caja-linux] linux: puente hostil: hecho
 ~[caja-linux] linux: la máquina tiene 8192 MB de RAM: hasta 1024 MB para el invitado
 ~firefox: empieza
-~título: Linux · Firefox en DashOS
-~título: Linux · Index of file:///usr/local/share/dashos/
+~título: Firefox en DashOS
+~título: Index of file:///usr/local/share/dashos/
 ~memoria: RAM
 ~firefox: hecho
 ~Linux apagó la máquina por PSCI

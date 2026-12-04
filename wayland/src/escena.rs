@@ -29,6 +29,9 @@ pub mod portapapeles;
 // S29: la marca de las ventanas de las cajas, en su fichero.
 #[path = "marca.rs"]
 pub mod marca;
+// Los efectos del escritorio (el neón del borde de las cajas, el destello al abrir y cerrar), en su fichero.
+#[path = "efectos.rs"]
+pub mod efectos;
 // S10: Commodities y Exchange (atajos, inactividad, oscurecer, comportamientos), en su fichero.
 #[path = "commodities.rs"]
 pub mod commodities;
@@ -691,15 +694,23 @@ pub struct Escena<M: Memorias> {
     /// H9: los emergentes que acaban de salir (quien atiende lo dice y lo vacía).
     pub emergentes_colocados: Vec<(Cliente, i32, i32)>,
     /// S29: los clientes de la caja Linux (su terminal, la pantalla del invitado y cada programa de su puente), por el
-    /// nombre que da `inicio`: lo pone quien atiende. Sus ventanas llevan la marca de la caja (`marca`). Dónde se pintó
-    /// la marca en el último cuadro (como `sombras_antes`), y la pestaña ya pintada.
+    /// nombre que da `inicio`: lo pone quien atiende. Sus ventanas llevan el borde de las cajas (`efectos`: neutro, el
+    /// mismo en las dos cajas y sin nombre, lo pidió el usuario el 2026-12-04). Dónde se pintaron las marcas en el
+    /// último cuadro (como `sombras_antes`).
     pub de_caja: Vec<Cliente>,
     /// Lo mismo para la caja Amiga (rama `amiga-integrada`): sus ventanas pueden llevar la barra de DashOS y los
-    /// controles de Material, así que también llevan la marca, con su color y "68K".
+    /// controles de Material, así que también llevan el borde.
     pub de_caja_amiga: Vec<Cliente>,
     marcas_antes: Vec<Rect>,
-    pestana_linux: marca::Pestana,
-    pestana_amiga: marca::Pestana,
+    /// Los efectos de cada cosa (`efectos::Efectos`). Ninguno al empezar: el compositor pone los de fábrica (como las
+    /// sombras; las pruebas de daños y colores exactos van sin ellos).
+    pub efectos: efectos::Efectos,
+    /// Los destellos que corren por los bordes de las ventanas que se abren o se cierran.
+    destellos: Vec<efectos::Destello>,
+    /// Las ventanas que se vieron en el último cuadro y dónde: si una aparece o se va, su destello.
+    ventanas_antes: Vec<((Cliente, u32), Rect)>,
+    /// Si en el último cuadro había un borde de caja con neón a la vista.
+    neon_a_la_vista: bool,
     /// S6b, S36: la de una aplicación en modo de desarrollo.
     pestana_desarrollo: marca::Pestana,
     /// S6b, S36: los clientes de una aplicación en modo de desarrollo (lo dice `sesiones`, `AVISO_DESARROLLO`).
@@ -926,9 +937,11 @@ impl<M: Memorias> Escena<M> {
             emergentes_colocados: Vec::new(),
             de_caja: Vec::new(),
             marcas_antes: Vec::new(),
-            pestana_linux: marca::Pestana::de_pixeles(marca::TEXTO_LINUX, marca::COLOR_LINUX, marca::TINTA),
             de_caja_amiga: Vec::new(),
-            pestana_amiga: marca::Pestana::de_pixeles(marca::TEXTO_AMIGA, marca::COLOR_AMIGA, marca::TINTA_AMIGA),
+            efectos: efectos::Efectos::ninguno(),
+            destellos: Vec::new(),
+            ventanas_antes: Vec::new(),
+            neon_a_la_vista: false,
             pestana_desarrollo: marca::Pestana::de_pixeles(marca::TEXTO_DESARROLLO, marca::COLOR_DESARROLLO, marca::TINTA_DESARROLLO),
             de_desarrollo: Vec::new(),
             pegar_con_entrada: true,
@@ -939,28 +952,24 @@ impl<M: Memorias> Escena<M> {
         }
     }
 
-    /// S29: las pestañas de las ventanas de las cajas sin la barra de DashOS, pintadas por el compositor con el kit (la
-    /// de Linux y la de la caja Amiga). Una vacía o de medida que no cuadra no cambia la que había.
-    pub fn poner_pestanas(&mut self, linux: marca::Pestana, amiga: marca::Pestana) {
-        let vale = |p: &marca::Pestana| p.w > 0 && p.h > 0 && p.w <= 400 && p.h <= 100 && p.px.len() == (p.w * p.h * 4) as usize;
-        if vale(&linux) {
-            self.pestana_linux = linux;
-        }
-        if vale(&amiga) {
-            self.pestana_amiga = amiga;
-        }
+    /// Los efectos, de su texto (`efectos::Efectos::de_texto`). Lo que cambia se daña entero en el siguiente cuadro.
+    pub fn poner_efectos(&mut self, texto: &str) {
+        self.efectos = efectos::Efectos::de_texto(texto);
+        self.danos.extend(self.marcas_antes.iter().copied());
     }
 
-    /// La pestaña de cada clase de marca (0 Linux, 1 Amiga, 2 modo de desarrollo).
-    fn pestana_de(&self, clase: u8) -> &marca::Pestana {
-        match clase {
-            1 => &self.pestana_amiga,
-            2 => &self.pestana_desarrollo,
-            _ => &self.pestana_linux,
-        }
+    /// Si algo se está animando (un destello, o un borde de caja con neón a la vista): quien atiende compone cada
+    /// `efectos::PASO_MS` aunque no llegue nada.
+    pub fn animando(&self) -> bool {
+        !self.destellos.is_empty() || self.neon_a_la_vista
     }
 
-    /// S6b, S36: la pestaña del modo de desarrollo, pintada con el kit (como `poner_pestanas`).
+    /// Si `c` es un cliente de una caja (la Linux o la Amiga).
+    pub fn es_de_caja(&self, c: Cliente) -> bool {
+        self.de_caja.contains(&c) || self.de_caja_amiga.contains(&c)
+    }
+
+    /// S6b, S36: la pestaña del modo de desarrollo, pintada con el kit.
     pub fn poner_pestana_desarrollo(&mut self, p: marca::Pestana) {
         if p.w > 0 && p.h > 0 && p.w <= 400 && p.h <= 100 && p.px.len() == (p.w * p.h * 4) as usize {
             self.pestana_desarrollo = p;
@@ -1401,24 +1410,13 @@ impl<M: Memorias> Escena<M> {
     /// S10: si cambió el título de la ventana con el teclado, se dice a cada barra (cortado a `MAX_TITULO` bytes, por
     /// una frontera de letra). Quien atiende lo llama tras cada mensaje.
     pub fn revisar_titulo(&mut self) {
-        // S29: el de una ventana de la caja Linux, con "Linux · " delante (un programa de Linux no se hace pasar por
-        // una ventana del sistema en la barra).
-        let de_caja = self.ventana_con_titulo().is_some_and(|v| self.de_caja.contains(&v.0));
-        let de_amiga = self.ventana_con_titulo().is_some_and(|v| self.de_caja_amiga.contains(&v.0));
-        // S6b, S36: y el de una aplicación en modo de desarrollo, con "Desarrollo · ".
-        let de_desarrollo = self.ventana_con_titulo().is_some_and(|v| self.de_desarrollo.contains(&v.0));
+        // Las de las cajas, tal cual: sin "Linux · " ni "68K · " (lo pidió el usuario el 2026-12-04: que no se sepa en
+        // qué caja va un programa; se ve en el monitor). S6b, S36: el de una aplicación en modo de desarrollo, con
+        // "Desarrollo · ".
+        let de_desarrollo = self.ventana_con_titulo().is_some_and(|v| self.de_desarrollo.contains(&v.0) && !self.es_de_caja(v.0));
         let t_caja;
-        let t = if de_caja || de_amiga || de_desarrollo {
-            t_caja = marca::titulo_con(
-                if de_amiga {
-                    marca::PREFIJO_AMIGA
-                } else if de_desarrollo {
-                    marca::PREFIJO_DESARROLLO
-                } else {
-                    marca::PREFIJO_LINUX
-                },
-                self.titulo_activo(),
-            );
+        let t = if de_desarrollo {
+            t_caja = marca::titulo_con(marca::PREFIJO_DESARROLLO, self.titulo_activo());
             t_caja.as_str()
         } else {
             self.titulo_activo()
@@ -1822,6 +1820,48 @@ impl<M: Memorias> Escena<M> {
     }
 
     /// Lo que se pinta, de abajo arriba: capas de fondo y de abajo, las ventanas, y las capas de arriba y de encima.
+    /// Las ventanas que se ven en este cuadro (`ahora`), contra las del anterior: la que aparece lleva el destello de
+    /// abrir y la que se va, el de cerrar (en el sitio donde estaba). Si cambian más de tres a la vez (se cambió de
+    /// sesión o de espacio), ninguno. Con la pantalla apagada o bloqueada, tampoco. Los acabados se quitan, y se daña
+    /// por donde corrían.
+    fn revisar_destellos(&mut self, ahora: Vec<((Cliente, u32), Rect)>, ms: u32) {
+        let (abrir, cerrar) = (
+            self.efectos.de(efectos::Objetivo::Ventanas, efectos::Momento::Abrir),
+            self.efectos.de(efectos::Objetivo::Ventanas, efectos::Momento::Cerrar),
+        );
+        // Bloqueada, `raices` solo da la pantalla de bloqueo: se guardan las de antes, y al volver no destellan.
+        if self.bloqueo.is_some() {
+            self.destellos.clear();
+            return;
+        }
+        let nuevas: Vec<Rect> = ahora.iter().filter(|v| !self.ventanas_antes.iter().any(|a| a.0 == v.0)).map(|v| v.1).collect();
+        let idas: Vec<Rect> = self.ventanas_antes.iter().filter(|a| !ahora.iter().any(|v| v.0 == a.0)).map(|a| a.1).collect();
+        if nuevas.len() + idas.len() <= 3 && !self.cx.oscuro {
+            let de = |r: Rect, efecto: efectos::Efecto, cerrar: bool| efectos::Destello { rect: r, desde_ms: ms, efecto, cerrar };
+            if abrir.tipo == efectos::Tipo::Destello {
+                self.destellos.extend(nuevas.into_iter().map(|r| de(r, abrir, false)));
+            }
+            if cerrar.tipo == efectos::Tipo::Destello {
+                self.destellos.extend(idas.into_iter().map(|r| de(r, cerrar, true)));
+            }
+        }
+        self.ventanas_antes = ahora;
+        let mut k = 0;
+        while k < self.destellos.len() {
+            if self.destellos[k].acabado(ms) {
+                let d = self.destellos.remove(k);
+                self.danos.extend(d.tiras());
+            } else {
+                k += 1;
+            }
+        }
+        // Que no se acumulen (una ráfaga de ventanas): los ocho más nuevos.
+        while self.destellos.len() > 8 {
+            let d = self.destellos.remove(0);
+            self.danos.extend(d.tiras());
+        }
+    }
+
     pub fn raices(&self) -> Vec<(Cliente, u32)> {
         // Bloqueada: solo la pantalla de bloqueo (G5).
         if let Some(b) = &self.bloqueo {
@@ -1913,8 +1953,12 @@ impl<M: Memorias> Escena<M> {
         // capas de fondo (C3: el fondo de escritorio, que puede ir en franjas), tampoco: no están encima de nada.
         let mut sombras: Vec<(usize, Rect, i32)> = Vec::new();
         // S29: las marcas de las ventanas de las cajas: antes de qué capa van, lo que ocupa la ventana y su pestaña.
-        // La clase de la marca: 0 la caja Linux, 1 la caja Amiga, 2 el modo de desarrollo (S6b, S36).
+        // La clase de la marca: 2 el modo de desarrollo (S6b, S36: borde magenta y pestaña), 3 una caja (el borde
+        // neutro del lado izquierdo, `efectos`).
         let mut marcas: Vec<(usize, Rect, Rect, u8, bool)> = Vec::new();
+        let borde = self.efectos.de(efectos::Objetivo::Bordes, efectos::Momento::Siempre);
+        // Las ventanas de verdad que se ven (ni capas como el dock o el fondo, ni emergentes), para sus destellos.
+        let mut ventanas: Vec<((Cliente, u32), Rect)> = Vec::new();
         // S29: las capas de esas ventanas (de la primera a antes de la última) y a qué se recortan.
         let mut recortes: Vec<(usize, usize, Rect)> = Vec::new();
         for (c, id) in self.raices() {
@@ -1949,15 +1993,28 @@ impl<M: Memorias> Escena<M> {
             capas.extend(a.into_iter().map(|(s, x, y)| (c, s, x, y)));
             // S29: la marca de una ventana de la caja, encima de todo lo suyo (antes de la capa de la ventana siguiente);
             // lo suyo, recortado a lo que rodea la marca.
-            let amiga = self.de_caja_amiga.contains(&c);
-            let desarrollo = self.de_desarrollo.contains(&c);
-            let clase = if amiga { 1 } else if desarrollo { 2 } else { 0 };
-            if (self.de_caja.contains(&c) || amiga || desarrollo)
+            if capa.is_none()
+                && cli.superficies.get(&id).and_then(|s| s.rol).and_then(|r| cli.xdg.get(&r)).is_some_and(|x| x.emergente.is_none())
+                && let Some(v) = decoracion::ventana_de(cli, id)
+            {
+                ventanas.push(((c, id), v));
+            }
+            let de_caja = self.es_de_caja(c);
+            let desarrollo = self.de_desarrollo.contains(&c) && !de_caja;
+            if de_caja
+                && borde.tipo != efectos::Tipo::Ninguno
                 && self.bloqueo.is_none()
                 && let Some(caja) = marca::caja_de(cli, id)
             {
+                marcas.push((capas.len(), caja, Rect { x: caja.x, y: caja.y, w: 0, h: 0 }, 3, true));
+                recortes.push((desde, capas.len(), caja));
+            } else if desarrollo
+                && self.bloqueo.is_none()
+                && let Some(caja) = marca::caja_de(cli, id)
+            {
+                let amiga = false;
                 let area = self.area_de(self.salida_de(caja));
-                let p = self.pestana_de(clase);
+                let p = &self.pestana_desarrollo;
                 // Con la barra de DashOS la marca va dentro de la barra (la pinta `decoracion`): sin pestaña. Sin barra,
                 // la pestaña va por dentro de la ventana, nunca fuera (sin solapas: lo pidió el usuario el 2026-11-13).
                 let mut sin_arriba = false;
@@ -1970,15 +2027,31 @@ impl<M: Memorias> Escena<M> {
                     sin_arriba = amiga && hueco.is_some_and(|(_, alto)| alto > 0);
                     marca::sitio_pestana(caja, area, (p.w, p.h), amiga, hueco)
                 };
-                marcas.push((capas.len(), caja, sitio, clase, sin_arriba));
+                marcas.push((capas.len(), caja, sitio, 2, sin_arriba));
                 recortes.push((desde, capas.len(), caja));
             }
+        }
+        self.revisar_destellos(ventanas, ms);
+        // El borde de las cajas, con neón: se daña cada cuadro (es una tira fina) mientras se vea.
+        self.neon_a_la_vista = borde.tipo == efectos::Tipo::Neon && !self.cx.oscuro && marcas.iter().any(|m| m.3 == 3);
+        if self.neon_a_la_vista {
+            self.danos.extend(marcas.iter().filter(|m| m.3 == 3).map(|m| efectos::tira_borde(m.1)));
+        }
+        // Los destellos: se daña por donde corren, cada cuadro.
+        for d in &self.destellos {
+            self.danos.extend(d.tiras());
         }
         // S29: lo que ocupan las marcas: si una aparece, se mueve o se va, se daña donde estaba y donde está.
         // (Con la tira de arriba, también ella: si se quita o vuelve, se daña.)
         let marcas_ahora: Vec<Rect> = marcas
             .iter()
-            .flat_map(|m| [Some(m.1), Some(m.2), (!m.4).then(|| marca::tiras(m.1)[0])])
+            .flat_map(|m| {
+                if m.3 == 3 {
+                    [Some(efectos::tira_borde(m.1)), None, None]
+                } else {
+                    [Some(m.1), Some(m.2), (!m.4).then(|| marca::tiras(m.1)[0])]
+                }
+            })
             .flatten()
             .collect();
         for r in &self.marcas_antes {
@@ -2053,19 +2126,24 @@ impl<M: Memorias> Escena<M> {
         }
         // G3: las capas con búfer, de abajo arriba (`pintor::Capa`). Una sombra va como una capa sin píxeles, nunca opaca,
         // justo antes de su ventana.
-        // S29: una fila del color de la caja, tan ancha como la marca más ancha (las tiras del borde la repiten).
+        // S29: una fila del color del modo de desarrollo, tan ancha como la marca más ancha (las tiras del borde la
+        // repiten). Y los píxeles del borde de cada caja a esta hora (vacíos en las demás).
         let ancho_marcas = marcas.iter().map(|m| m.1.w.max(0) as usize).max().unwrap_or(0);
-        let fila_marca: Vec<u8> = marca::COLOR_LINUX.to_le_bytes().repeat(ancho_marcas);
-        let fila_amiga: Vec<u8> = if marcas.iter().any(|m| m.3 == 1) { marca::COLOR_AMIGA.to_le_bytes().repeat(ancho_marcas) } else { Vec::new() };
         let fila_desarrollo: Vec<u8> = if marcas.iter().any(|m| m.3 == 2) { marca::COLOR_DESARROLLO.to_le_bytes().repeat(ancho_marcas) } else { Vec::new() };
-        let fila_de = |clase: u8| match clase {
-            1 => &fila_amiga,
-            2 => &fila_desarrollo,
-            _ => &fila_marca,
-        };
+        let bordes: Vec<Vec<u8>> = marcas.iter().map(|m| if m.3 == 3 { efectos::pixeles_borde(&borde, m.1.h, ms) } else { Vec::new() }).collect();
+        let brillos: Vec<(Rect, Vec<u8>)> = self.destellos.iter().flat_map(|d| d.pixeles(ms)).collect();
         fn de_marca((r, x, y, px, b, _): marca::Capa<'_>) -> CapaCuadro<'_> {
             CapaCuadro::propia(r, (x, y), px, b)
         }
+        let pestana = &self.pestana_desarrollo;
+        let capas_marca = |k: usize| {
+            let m = &marcas[k];
+            if m.3 == 3 {
+                marca::capas_borde(efectos::tira_borde(m.1), &bordes[k]).into_iter().map(de_marca).collect::<Vec<_>>()
+            } else {
+                marca::capas(m.1, m.2, &fila_desarrollo, &pestana.px, m.4).into_iter().map(de_marca).collect::<Vec<_>>()
+            }
+        };
         let mut lista: Vec<CapaCuadro> = Vec::new();
         let mut s_i = 0;
         let mut b_i = 0;
@@ -2073,8 +2151,7 @@ impl<M: Memorias> Escena<M> {
         for (k, &(c, id, x, y)) in capas.iter().enumerate() {
             // S29: la marca de la ventana de antes, si acabó en la capa anterior.
             while m_i < marcas.len() && marcas[m_i].0 == k {
-                let (fila, pestana) = (fila_de(marcas[m_i].3), self.pestana_de(marcas[m_i].3));
-                lista.extend(marca::capas(marcas[m_i].1, marcas[m_i].2, fila, &pestana.px, marcas[m_i].4).into_iter().map(de_marca));
+                lista.extend(capas_marca(m_i));
                 m_i += 1;
             }
             // Las barras de DashOS van tras la sombra de su ventana (más abajo).
@@ -2119,9 +2196,13 @@ impl<M: Memorias> Escena<M> {
             lista.push(CapaCuadro { rect: r, origen: (x, y), fuente: Fuente::Pixeles { px, bufer, superficie }, esquinas, opacidad: 255 });
         }
         // S29: la marca de la última ventana.
-        for m in &marcas[m_i..] {
-            let (fila, pestana) = (fila_de(m.3), self.pestana_de(m.3));
-            lista.extend(marca::capas(m.1, m.2, fila, &pestana.px, m.4).into_iter().map(de_marca));
+        for k in m_i..marcas.len() {
+            lista.extend(capas_marca(k));
+        }
+        // Los destellos, encima de todo.
+        for (r, px) in &brillos {
+            let b = crate::shm::Bufer { pool: 0, desplazamiento: 0, ancho: r.w as u32, alto: r.h as u32, linea: r.w as usize * 4, formato: ARGB8888 };
+            lista.push(CapaCuadro::propia(*r, (r.x, r.y), px, b));
         }
         // G3: el cuadro descrito, al pintor. S10: con la pantalla apagada (Blanker), negro encima de todo y sin cursor;
         // lo de debajo se compone igual: así los avisos de frame siguen saliendo y al despertar no hay nada atrasado.

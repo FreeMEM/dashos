@@ -14,10 +14,14 @@
 //! nombre que da `inicio`, como los poderes. Es la idea de Qubes (el borde de color de cada dominio que pinta el gestor
 //! de ventanas de dom0), contada en su documentación.
 //!
-//! Y la barra de la pantalla recibe el título de una ventana de la caja con "Linux · " delante.
-//!
 //! Desde la rama `amiga-integrada`, también la caja Amiga (sus ventanas llevan la barra de DashOS y los controles de
 //! Material "como DashOS"): azul, "68K" y "68K · ".
+//!
+//! Desde el 2026-12-04 (lo pidió el usuario: que no se sepa en qué caja va un programa, hay quien no quiere ver
+//! "Linux" en sus ventanas), las ventanas de las dos cajas llevan lo mismo: una tira fina de un color neutro en el lado
+//! izquierdo, con su neón, sin nombre, sin pestaña y sin nada delante del título (`efectos`). Se sigue notando que la
+//! ventana no es de DashOS. Lo de aquí (el borde entero, la pestaña con su nombre y "Desarrollo · " en la barra) queda
+//! para el modo de desarrollo. Los colores y los nombres de las cajas, para la pastilla del monitor de procesos.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -30,8 +34,6 @@ pub const GROSOR: i32 = 3;
 pub const COLOR_LINUX: u32 = 0xffe0_8a1e;
 /// La letra de la pestaña, sobre el ámbar.
 pub const TINTA: u32 = 0xff1d_1b20;
-/// Lo que se pone delante del título de una ventana de la caja en la barra de la pantalla.
-pub const PREFIJO_LINUX: &str = "Linux · ";
 /// El texto de la pestaña.
 pub const TEXTO_LINUX: &str = "LINUX";
 /// La caja Amiga (rama `amiga-integrada`): azul (el del Workbench de siempre), con la letra blanca; "68K" en la
@@ -40,11 +42,6 @@ pub const TEXTO_LINUX: &str = "LINUX";
 pub const COLOR_AMIGA: u32 = 0xff00_55aa;
 pub const TINTA_AMIGA: u32 = 0xffff_ffff;
 /// Para comparar (el usuario quiere verlas): `DASHOS_MARCA_AMIGA=classic` o `icono` al compilar; si no, "68K".
-pub const PREFIJO_AMIGA: &str = match option_env!("DASHOS_MARCA_AMIGA") {
-    Some(v) if v.as_bytes().len() == 7 => "Classic · ",
-    Some(v) if v.as_bytes().len() == 5 => "",
-    _ => "68K · ",
-};
 pub const TEXTO_AMIGA: &str = match option_env!("DASHOS_MARCA_AMIGA") {
     Some(v) if v.as_bytes().len() == 7 => "CLASSIC",
     // El icono: un chip, como una "letra" más de la tabla.
@@ -189,11 +186,6 @@ const MARGEN_HUECO: i32 = 6;
 /// Sin hueco de la caja: lo que se deja a la derecha (lo de un gadget de profundidad a 2x y un poco).
 const MARGEN_DERECHA: i32 = 56;
 
-/// El título para la barra de la pantalla de una ventana de la caja.
-pub fn titulo_de_caja(titulo: &str) -> String {
-    titulo_con(PREFIJO_LINUX, titulo)
-}
-
 /// El título para la barra de la pantalla con el prefijo de su caja.
 pub fn titulo_con(prefijo: &str, titulo: &str) -> String {
     if titulo.is_empty() {
@@ -206,6 +198,16 @@ pub fn titulo_con(prefijo: &str, titulo: &str) -> String {
 
 /// Una capa de la composición: sitio en la pantalla, origen, píxeles, búfer y sombra (ver `Escena::componer`).
 pub(super) type Capa<'a> = (Rect, i32, i32, &'a [u8], crate::shm::Bufer, Option<(Rect, i32)>);
+
+/// La capa del borde de una caja (`efectos::tira_borde`), con sus píxeles (`efectos::pixeles_borde`: ARGB
+/// premultiplicado, mezclado con lo de debajo).
+pub(super) fn capas_borde(tira: Rect, px: &[u8]) -> Vec<Capa<'_>> {
+    if tira.w <= 0 || tira.h <= 0 || px.len() < (tira.w * tira.h * 4) as usize {
+        return Vec::new();
+    }
+    let b = crate::shm::Bufer { pool: 0, desplazamiento: 0, ancho: tira.w as u32, alto: tira.h as u32, linea: tira.w as usize * 4, formato: crate::shm::ARGB8888 };
+    alloc::vec![(tira, tira.x, tira.y, px, b, None)]
+}
 
 /// Las capas que pintan la marca de una ventana que ocupa `caja`, con la pestaña en `sitio`: las cuatro tiras del
 /// borde, de un color liso (`fila`: una fila de ese color al menos tan ancha como la caja; cada tira la repite, con
