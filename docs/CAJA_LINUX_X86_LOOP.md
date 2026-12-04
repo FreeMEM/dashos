@@ -416,3 +416,19 @@ mirar qué planos borra la CPU al cambiar de panel.
 
 Siguiente paso: averiguar por qué los textos del blitter caen en otro sitio. Por ejemplo, volcar los planos del BSS
 chip de ProTracker antes y después de un blit de una letra mal puesta, y ver quién convierte esos planos a la pantalla.
+
+### 2026-12-04: la imagen de usar de x86, sin los ficheros de las pruebas (S44, parte 1)
+
+- Lo decidió el usuario (S44). `tools/disco_archivos.py` con `DASHOS_DISCO=uso` (lo pone `kernel/Makefile` en el disco de
+  `x86-uso`, `x86-uso-linux` y `pendrive-x86`) deja fuera lo que solo sirve a las pruebas: `LEEME.txt`, `Imagenes/`,
+  `DeCarla/`, los ficheros grandes y raros de `C`, `C/Privado`, los fondos rotos, los catálogos rotos, el centro de
+  control roto, `S/Prueba-Shell`, la apariencia mala de Ana, la transacción de Paq cortada y su cerrojo, el registro casi
+  lleno, los programas de prueba de `Programas/` y lo de prueba del cajón de la caja Amiga (ejecutables, bibliotecas,
+  ADF, iconos). Y no estropea el disco (el daño de A10): sale sano. Al hacerlo comprueba que no queda nada de la lista
+  (`USO_FUERA`) y que la comprobación del disco sale limpia.
+- Se queda, de momento: las cuentas de Ana y Carla con sus claves de prueba (parte 2, `Home:`), el repositorio de Paq de
+  pruebas (no hay otro) y `C/` como Home provisional.
+- Comprobado en QEMU (x86, 1920x1080): entra Ana, el menú enseña 18 programas (el Shell y 17 del AmigaOS) y abre
+  HippoPlayer. El disco de las pruebas sale igual que antes (mismo árbol con `ver`).
+- Sin hacer: el de ARM. Su imagen de usar (`virt-uso`) arranca con el disco de las pruebas (`DISCO_NVME`), que comparte con
+  ellas; hace falta un disco suyo.

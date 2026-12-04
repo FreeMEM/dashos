@@ -1265,10 +1265,11 @@ x86-uso-imagen: usuario-x86-uso FORCE
 	$(MAKE) -C ../caja x86-uso MOTOR=$(MOTOR) $(if $(RELEVO_DIR),RELEVO_DIR=$(abspath $(RELEVO_DIR)))
 	cargo build $(CARGO_PERFIL) --target x86_64-unknown-none --features uso$(if $(PCID),$(coma)pcid)
 	$(OBJCOPY_X86) --strip-debug $(ELF_X86) $(NUCLEO_X86_USO)
+# S44, parte 1 (lo decidió el usuario): el disco de las imágenes de usar, sin lo que solo sirve a las pruebas.
 $(DISCO_X86): catalogos usuario-x86-uso FORCE
 	cd ../archivos/dashfs && cargo build --release --bin dashfs-ar --bin dashfs-volume
 	cd ../archivos/herramientas && cargo build --release
-	DASHOS_ARQ=x86_64 python3 ../tools/disco_archivos.py $@ $(DASHFS_AR)
+	DASHOS_ARQ=x86_64 DASHOS_DISCO=uso python3 ../tools/disco_archivos.py $@ $(DASHFS_AR)
 # Lo pidió el usuario (2026-12-02): la imagen de usar de x86 como la de ARM, con el fondo de serie (el atardecer, como en
 # las pruebas de ARM) y HippoPlayer y ProTracker fijados en el dock de fábrica. Así que lleva el AmigaOS del usuario si está (AMIGAOS_X86, de su equipo: se copia al disco de la
 # imagen y nunca va a git; DASHOS_AMIGAOS manda si se da) y fija sus dos programas. Solo en estas dos imágenes de usar:

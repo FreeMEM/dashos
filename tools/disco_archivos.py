@@ -42,6 +42,19 @@ import iconos_amiga_prueba  # noqa: E402
 # Los programas del disco son de la arquitectura de la imagen: de ARM, o de x86-64 con DASHOS_ARQ=x86_64 (`make
 # x86-uso`).
 DESTINO = "x86_64-unknown-none" if os.environ.get("DASHOS_ARQ") == "x86_64" else "aarch64-unknown-none-softfloat"
+# S44, parte 1 (lo decidió el usuario, 2026-12-04): con DASHOS_DISCO=uso, el disco de las imágenes de usar, sin lo que
+# solo sirve a las pruebas (ficheros de muestra, cosas rotas a propósito, lo de la otra usuaria, el daño de A10). Las
+# pruebas siguen con el disco entero. `USO_FUERA` es lo que no puede estar en él (lo mira `--comprobar-uso`).
+USO = os.environ.get("DASHOS_DISCO") == "uso"
+USO_FUERA = ["LEEME.txt", "Imagenes/", "DeCarla/", "C/grande.txt", "C/datos.bin", "C/frio.bin", "C/Privado/",
+             "C/raro|nombre.txt", "C/Fondos/rota.png", "C/Fondos/enorme.png", "S/Prueba-Shell",
+             "Prefs/Env-Archive/Escritorio/centro-control", "Locale/Catalogs/english/rota.catalog",
+             "Locale/Catalogs/english/ajena.catalog", "Paquetes/Paq/Almacen/letras/", "Paquetes/Paq/Cerrojo",
+             "Estado/Servicios/caja-amiga/C/viejo", "Estado/Servicios/caja-amiga/C/saludo",
+             "Estado/Servicios/caja-amiga/Discos/", "Estado/Servicios/caja-amiga/Libs/",
+             "Estado/Servicios/caja-amiga/datos.txt",
+             "Estado/Servicios/caja-amiga/Iconos/", "Estado/Servicios/caja-amiga/Iconos.info",
+             *[f"Programas/{n}" for n in ("hola", "pide", "guarda", "avisa", "espera", "cambio", "ram", "panel")]]
 # U2: un programa en el disco, para que `sesiones` lo lance desde ahí (el mismo `hola` que se construye).
 HOLA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "usuario", "target", DESTINO, "release", "hola")
 # Y `pide`: lanzado desde el disco, nace con su canal con `sesiones` y repite la prueba de U4 con su número nuevo.
@@ -740,8 +753,9 @@ def locale_ficheros():
     kit = dict(ficheros).get("Locale/Catalogs/english/kit.catalog")
     if kit is None:
         sys.exit("disco de pruebas: falta build/Locale (make -C kernel catalogos)")
-    ficheros.append(("Locale/Catalogs/english/rota.catalog", kit[: len(kit) // 2]))
-    ficheros.append(("Locale/Catalogs/english/ajena.catalog", kit))
+    if not USO:
+        ficheros.append(("Locale/Catalogs/english/rota.catalog", kit[: len(kit) // 2]))
+        ficheros.append(("Locale/Catalogs/english/ajena.catalog", kit))
     return sorted(ficheros)
 
 
@@ -1106,14 +1120,8 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
     print("BIEN: el disco tras la prueba, leído en Linux")
     sys.exit(0)
 
-sin_cuentas = sys.argv[1] == "--sin-cuentas"
-if sin_cuentas:
-    del sys.argv[1]
-salida, ar = sys.argv[1], sys.argv[2]
-with tempfile.TemporaryDirectory() as t:
-    raiz = os.path.join(t, "raiz")
-    os.makedirs(os.path.join(raiz, "C"))
-    os.makedirs(os.path.join(raiz, "Prefs"))
+def prueba_ficheros_grandes(raiz):
+    """Los ficheros de muestra de las pruebas: el ADF, LEEME.txt y tres grandes en `C`."""
     os.makedirs(os.path.join(raiz, "Imagenes"))
     adf = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kernel", "pruebas", "disquete.adf.gz")
     with open(os.path.join(raiz, "Imagenes", "disquete.adf"), "wb") as f:
@@ -1134,6 +1142,18 @@ with tempfile.TemporaryDirectory() as t:
         frio.append(x & 0xFF)
     with open(os.path.join(raiz, "C", "frio.bin"), "wb") as f:
         f.write(frio)
+
+
+sin_cuentas = sys.argv[1] == "--sin-cuentas"
+if sin_cuentas:
+    del sys.argv[1]
+salida, ar = sys.argv[1], sys.argv[2]
+with tempfile.TemporaryDirectory() as t:
+    raiz = os.path.join(t, "raiz")
+    os.makedirs(os.path.join(raiz, "C"))
+    os.makedirs(os.path.join(raiz, "Prefs"))
+    if not USO:
+        prueba_ficheros_grandes(raiz)
     with open(os.path.join(raiz, "Prefs", "fuente"), "w") as f:
         f.write("Topaz 8\n")
     # S13: `Prefs/Red` (hosts y el servidor de hora, que es el vecino de la prueba) y la zona horaria.
@@ -1154,8 +1174,9 @@ with tempfile.TemporaryDirectory() as t:
     # máquina (S4b), donde `sesiones` crea `Permisos` para lo concedido a los programas del sistema.
     os.makedirs(os.path.join(raiz, *REGISTROS.split("/")))
     os.chmod(os.path.join(raiz, *REGISTROS.split("/")), 0o700)
-    with open(os.path.join(raiz, *REGISTROS.split("/"), "programas"), "wb") as f:
-        f.write(REGISTRO_VIEJO)
+    if not USO:
+        with open(os.path.join(raiz, *REGISTROS.split("/"), "programas"), "wb") as f:
+            f.write(REGISTRO_VIEJO)
     os.makedirs(os.path.join(raiz, "Estado", "Prefs"))
     cuentas = os.path.join(raiz, *CUENTAS.split("/"))
     os.makedirs(cuentas)
@@ -1173,7 +1194,7 @@ with tempfile.TemporaryDirectory() as t:
     # nada; `C` ya existe y guarda, provisional, lo del Home del escritorio). `Prefs` ya existe (con `fuente`).
     for cajon in SYS_CAJONES:
         os.makedirs(os.path.join(raiz, *cajon.split("/")), exist_ok=True)
-    for nombre, datos in SYS_FICHEROS + locale_ficheros():
+    for nombre, datos in [(n, d) for n, d in SYS_FICHEROS + locale_ficheros() if not (USO and n in USO_FUERA)]:
         os.makedirs(os.path.dirname(os.path.join(raiz, *nombre.split("/"))), exist_ok=True)
         with open(os.path.join(raiz, *nombre.split("/")), "wb") as f:
             f.write(datos)
@@ -1183,24 +1204,28 @@ with tempfile.TemporaryDirectory() as t:
         os.chmod(os.path.join(raiz, *nombre.split("/")), 0o755)
     # S28: el cajón de la caja Amiga (de Ana, como todo; solo suyo).
     caja = os.path.join(raiz, *CAJA.split("/"))
-    for sub, nombre, datos in [("C", "saludo", open(SALUDO, "rb").read()), ("C", "saludo.info", CAJA_ICONO),
-                               ("C", "viejo", CAJA_VIEJO),
-                               ("S", "Startup-Sequence", CAJA_GUION), ("Discos", "disco.adf", CAJA_ADF),
-                               ("", "datos.txt", b"datos de la caja\n"),
-                               *[("Libs", n, d) for n, d in CAJA_LIBS], *CAJA_ICONOS]:
+    de_prueba = [("C", "saludo", open(SALUDO, "rb").read()), ("C", "saludo.info", CAJA_ICONO), ("C", "viejo", CAJA_VIEJO),
+                 ("S", "Startup-Sequence", CAJA_GUION), ("Discos", "disco.adf", CAJA_ADF),
+                 ("", "datos.txt", b"datos de la caja\n"), *[("Libs", n, d) for n, d in CAJA_LIBS]]
+    # En el de usar, la caja empieza con su guion de arranque vacío y sus iconos.
+    de_uso = [("S", "Startup-Sequence", b"; el arranque de la caja Amiga\n")]
+    for sub, nombre, datos in (de_uso + CAJA_ICONOS[:1] if USO else de_prueba + CAJA_ICONOS):
         os.makedirs(os.path.join(caja, sub), exist_ok=True)
         with open(os.path.join(caja, sub, nombre), "wb") as f:
             f.write(datos)
     os.chmod(caja, 0o700)
     # S8 (rama `paq`): el repositorio de pruebas (`tools/repo_paq.py`, en `Work/Repos`), la lista y la clave
     # (`Estado/Paq`), y `Paquetes/` con lo que deja una transacción cortada.
+    # En el de usar no hay transacción cortada (el repositorio de pruebas se queda: aún no hay otro).
     repo_paq.hacer(raiz)
-    os.makedirs(os.path.join(raiz, *PAQUETES_CORTADO.split("/")))
-    with open(os.path.join(raiz, *PAQUETES_CORTADO.split("/"), "abc"), "wb") as f:
-        f.write(b"a medias\n")
+    if not USO:
+        os.makedirs(os.path.join(raiz, *PAQUETES_CORTADO.split("/")))
+        with open(os.path.join(raiz, *PAQUETES_CORTADO.split("/"), "abc"), "wb") as f:
+            f.write(b"a medias\n")
     os.makedirs(os.path.join(raiz, "Paquetes", "Paq", "Generaciones"))
-    with open(os.path.join(raiz, "Paquetes", "Paq", "Cerrojo"), "wb") as f:
-        f.write(b"tanda de antes de apagar; arranque 0; desde 0\n")
+    if not USO:
+        with open(os.path.join(raiz, "Paquetes", "Paq", "Cerrojo"), "wb") as f:
+            f.write(b"tanda de antes de apagar; arranque 0; desde 0\n")
     # El Shell nativo y sus órdenes.
     for destino, origen in [(("System", "Shell"), SHELL), (("C", "Ordenes"), ORDENES), (("C", "Paq"), PAQ)] + [(("C", n), orden(n)) for n in SUELTAS]:
         with open(os.path.join(raiz, *destino), "wb") as f:
@@ -1211,37 +1236,40 @@ with tempfile.TemporaryDirectory() as t:
             with open(os.path.join(raiz, "C", nombre), "wb") as f:
                 f.write(open(origen, "rb").read())
             os.chmod(os.path.join(raiz, "C", nombre), 0o755)
-    with open(os.path.join(raiz, "Programas", "hola"), "wb") as f:
-        f.write(open(HOLA, "rb").read())
-    os.chmod(os.path.join(raiz, "Programas", "hola"), 0o755)
-    with open(os.path.join(raiz, "Programas", "pide"), "wb") as f:
-        f.write(open(PIDE, "rb").read())
-    os.chmod(os.path.join(raiz, "Programas", "pide"), 0o755)
-    with open(os.path.join(raiz, "Programas", "guarda"), "wb") as f:
-        f.write(open(GUARDA, "rb").read())
-    os.chmod(os.path.join(raiz, "Programas", "guarda"), 0o755)
-    with open(os.path.join(raiz, "Programas", "avisa"), "wb") as f:
-        f.write(open(AVISA, "rb").read())
-    os.chmod(os.path.join(raiz, "Programas", "avisa"), 0o755)
-    with open(os.path.join(raiz, "Programas", "espera"), "wb") as f:
-        f.write(open(ESPERA, "rb").read())
-    os.chmod(os.path.join(raiz, "Programas", "espera"), 0o755)
-    with open(os.path.join(raiz, "Programas", "cambio"), "wb") as f:
-        f.write(open(CAMBIO, "rb").read())
-    os.chmod(os.path.join(raiz, "Programas", "cambio"), 0o755)
-    with open(os.path.join(raiz, "Programas", "ram"), "wb") as f:
-        f.write(open(RAM, "rb").read())
-    os.chmod(os.path.join(raiz, "Programas", "ram"), 0o755)
-    # U6, paso 2, prueba hostil: una copia de `cambio` con el nombre del panel rápido; lanzada del disco no tiene sus poderes.
-    with open(os.path.join(raiz, "Programas", "panel"), "wb") as f:
-        f.write(open(CAMBIO, "rb").read())
-    os.chmod(os.path.join(raiz, "Programas", "panel"), 0o755)
-    privado = os.path.join(raiz, "C", "Privado")
-    os.makedirs(privado)
-    with open(os.path.join(privado, "nota.txt"), "w") as f:
-        f.write("privado de prueba\n")
-    os.chmod(os.path.join(privado, "nota.txt"), 0o600)
-    os.chmod(privado, 0o700)
+    # Los programas de prueba del lanzador (en el de usar, `Programas/` se queda vacío).
+    if not USO:
+        with open(os.path.join(raiz, "Programas", "hola"), "wb") as f:
+            f.write(open(HOLA, "rb").read())
+        os.chmod(os.path.join(raiz, "Programas", "hola"), 0o755)
+        with open(os.path.join(raiz, "Programas", "pide"), "wb") as f:
+            f.write(open(PIDE, "rb").read())
+        os.chmod(os.path.join(raiz, "Programas", "pide"), 0o755)
+        with open(os.path.join(raiz, "Programas", "guarda"), "wb") as f:
+            f.write(open(GUARDA, "rb").read())
+        os.chmod(os.path.join(raiz, "Programas", "guarda"), 0o755)
+        with open(os.path.join(raiz, "Programas", "avisa"), "wb") as f:
+            f.write(open(AVISA, "rb").read())
+        os.chmod(os.path.join(raiz, "Programas", "avisa"), 0o755)
+        with open(os.path.join(raiz, "Programas", "espera"), "wb") as f:
+            f.write(open(ESPERA, "rb").read())
+        os.chmod(os.path.join(raiz, "Programas", "espera"), 0o755)
+        with open(os.path.join(raiz, "Programas", "cambio"), "wb") as f:
+            f.write(open(CAMBIO, "rb").read())
+        os.chmod(os.path.join(raiz, "Programas", "cambio"), 0o755)
+        with open(os.path.join(raiz, "Programas", "ram"), "wb") as f:
+            f.write(open(RAM, "rb").read())
+        os.chmod(os.path.join(raiz, "Programas", "ram"), 0o755)
+        # U6, paso 2, prueba hostil: una copia de `cambio` con el nombre del panel rápido; lanzada del disco no tiene sus poderes.
+        with open(os.path.join(raiz, "Programas", "panel"), "wb") as f:
+            f.write(open(CAMBIO, "rb").read())
+        os.chmod(os.path.join(raiz, "Programas", "panel"), 0o755)
+    if not USO:
+        privado = os.path.join(raiz, "C", "Privado")
+        os.makedirs(privado)
+        with open(os.path.join(privado, "nota.txt"), "w") as f:
+            f.write("privado de prueba\n")
+        os.chmod(os.path.join(privado, "nota.txt"), 0o600)
+        os.chmod(privado, 0o700)
     # Lo que el centro de control guarda en `Prefs` (el panel y el fondo; la apariencia va en `ENVARC:`, abajo): cajón
     # 0700 y ficheros 0600, que el hostil no ve.
     prefs = os.path.join(raiz, "C", "Prefs")
@@ -1254,7 +1282,7 @@ with tempfile.TemporaryDirectory() as t:
     hechos = os.path.join(os.path.dirname(os.path.abspath(salida)), "fondos-prueba")
     fondos_prueba.fondos(hechos)
     os.makedirs(os.path.join(raiz, "C", "Fondos"))
-    for n in fondos_prueba.FONDOS:
+    for n in [n for n in fondos_prueba.FONDOS if not (USO and f"C/Fondos/{n}" in USO_FUERA)]:
         with open(os.path.join(raiz, "C", "Fondos", n), "wb") as f:
             f.write(open(os.path.join(hechos, n), "rb").read())
     # S27: con DASHOS_FONDO_EXTRA=imagen.png, un fondo más (para las capturas con el fondo del usuario: nunca en git).
@@ -1263,7 +1291,7 @@ with tempfile.TemporaryDirectory() as t:
         with open(os.path.join(raiz, "C", "Fondos", os.path.basename(extra)), "wb") as f:
             f.write(open(extra, "rb").read())
     with open(os.path.join(prefs, "fondo"), "w") as f:
-        f.write("enorme.png\n")
+        f.write("atardecer.png\n" if USO else "enorme.png\n")
     os.chmod(os.path.join(prefs, "fondo"), 0o600)
     # S26 (`tools/aspecto_caja_linux.py`): con DASHOS_PREFS="fichero=contenido;...", otros Prefs del usuario (el fondo,
     # la apariencia, el aspecto de las cajas) para las capturas del aspecto. "\n" en el contenido es un salto de línea.
@@ -1311,17 +1339,18 @@ with tempfile.TemporaryDirectory() as t:
     # S10: el cajón de otra persona, de Carla y solo suyo (el dueño se pone abajo, con `duenos`), y un nombre con un
     # tabulador en Imagenes (RedoxFS no admite ':'): el Workbench de Ana no abre lo primero ni enseña lo segundo. En la
     # raíz y en Imagenes, no en `C`: así no cambia lo que ven el selector y el hostil.
-    carla = os.path.join(raiz, "DeCarla")
-    os.makedirs(carla)
-    with open(os.path.join(carla, "carta.txt"), "w") as f:
-        f.write("solo para Carla.\n")
-    os.chmod(os.path.join(carla, "carta.txt"), 0o600)
-    os.chmod(carla, 0o700)
-    with open(os.path.join(raiz, "Imagenes", "raro\tdos.txt"), "w") as f:
-        f.write("no se enseña\n")
-    # U5: un nombre con '|', que el selector no debe enseñar (separa las filas de su lista y correría las de después).
-    with open(os.path.join(raiz, "C", "raro|nombre.txt"), "w") as f:
-        f.write("no se enseña\n")
+    if not USO:
+        carla = os.path.join(raiz, "DeCarla")
+        os.makedirs(carla)
+        with open(os.path.join(carla, "carta.txt"), "w") as f:
+            f.write("solo para Carla.\n")
+        os.chmod(os.path.join(carla, "carta.txt"), 0o600)
+        os.chmod(carla, 0o700)
+        with open(os.path.join(raiz, "Imagenes", "raro\tdos.txt"), "w") as f:
+            f.write("no se enseña\n")
+        # U5: un nombre con '|', que el selector no debe enseñar (separa las filas de su lista y correría las de después).
+        with open(os.path.join(raiz, "C", "raro|nombre.txt"), "w") as f:
+            f.write("no se enseña\n")
     # L7 (docs/CAJA_LINUX_X86_LOOP.md): con DASHOS_ICONOS_LINUX=carpeta, los iconos de los programas de la caja Linux
     # (<id>.png, de `caja_linux_invitado.py preparar-arch`) en SYS:Iconos/Linux, para el dock.
     iconos_linux = os.environ.get("DASHOS_ICONOS_LINUX")
@@ -1427,24 +1456,35 @@ with tempfile.TemporaryDirectory() as t:
     # Ajustes en texto, hostil: la apariencia guardada de Ana (su `ENVARC:`, en su volumen), puesta a mano y mal (un
     # modo que no existe). Al entrar ella, `sesiones` la copia a su `ENV:` y el centro dice que no se entiende y deja el
     # tema que hay; `Ajuste tema` la arregla (prueba del Shell).
-    apariencia_ana = os.path.join(t, "apariencia")
-    with open(apariencia_ana, "w") as f:
-        f.write("# puesto a mano\nmodo = morado\n")
-    subprocess.run([os.path.join(os.path.dirname(duenos), "poner"), fs, "0", "Ana", "1000:1000", APARIENCIA_ANA, apariencia_ana],
-                   input=b"clave de Ana\n", check=True)
+    if not USO:
+        apariencia_ana = os.path.join(t, "apariencia")
+        with open(apariencia_ana, "w") as f:
+            f.write("# puesto a mano\nmodo = morado\n")
+        subprocess.run([os.path.join(os.path.dirname(duenos), "poner"), fs, "0", "Ana", "1000:1000", APARIENCIA_ANA, apariencia_ana],
+                       input=b"clave de Ana\n", check=True)
     subprocess.run([duenos, fs, "0", "1:1", "camino=Estado/Servicios/sesiones"], check=True)
     subprocess.run([duenos, fs, "0", "1:1", "camino=" + REGISTROS], check=True)
     subprocess.run([duenos, fs, "0", "1:1", "camino=" + CUENTAS], check=True)
-    subprocess.run([duenos, fs, "0", "1001:1001", "camino=DeCarla"], check=True)
+    if not USO:
+        subprocess.run([duenos, fs, "0", "1001:1001", "camino=DeCarla"], check=True)
     subprocess.run([duenos, fs, "0", PAQUETES_UID, "camino=Paquetes"], check=True)
     # A10: un daño que la comprobación encuentra y la reparación arregla (los enlaces de LEEME.txt, 7 en vez de 1).
     # El servicio de archivos repara al arrancar; al final, la comprobación desde Linux tiene que salir limpia.
-    estropear = os.path.join(os.path.dirname(duenos), "estropear")
-    subprocess.run([estropear, fs, "0", "LEEME.txt", "7"], check=True)
     ver = os.path.join(os.path.dirname(duenos), "ver")
-    roto = subprocess.run([ver, fs, "0", "--comprobar"], capture_output=True, text=True).stdout
-    if roto == "sin problemas\n":
-        sys.exit("disco de pruebas: el daño de A10 no se ve al comprobar")
+    if USO:
+        # El de usar, sano y sin nada de lo de las pruebas.
+        if subprocess.run([ver, fs, "0", "--comprobar"], capture_output=True, text=True).stdout != "sin problemas\n":
+            sys.exit("disco de usar: la comprobación encuentra daños")
+        arbol = subprocess.run([ver, fs, "0"], check=True, capture_output=True, text=True).stdout.splitlines()
+        sobran = [l for l in arbol if any(l.startswith(f + (" " if not f.endswith("/") else "")) or l.startswith(f) and f.endswith("/") for f in USO_FUERA)]
+        if sobran:
+            sys.exit("disco de usar: lleva cosas de las pruebas: " + ", ".join(sobran))
+    else:
+        estropear = os.path.join(os.path.dirname(duenos), "estropear")
+        subprocess.run([estropear, fs, "0", "LEEME.txt", "7"], check=True)
+        roto = subprocess.run([ver, fs, "0", "--comprobar"], capture_output=True, text=True).stdout
+        if roto == "sin problemas\n":
+            sys.exit("disco de pruebas: el daño de A10 no se ve al comprobar")
     d = bytearray(1 << 20)
     s0 = b"DashOS: sector 0 del disco NVMe"
     d[: len(s0)] = s0
