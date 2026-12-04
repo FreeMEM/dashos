@@ -2692,6 +2692,28 @@ fn hacer_papelera(fs: &mut Fs, vol: &str, cam: &str, uid: u32, gid: u32) -> Opti
     .ok()
 }
 
+/// `RAM_RAIZ` y `VOL_RAIZ`: la raíz del volumen `vol` en el hueco `hueco` del cliente de la marca `de` (y de su alta), con
+/// el tope `tope`. `BIEN`, o `NO_EXISTE` si no hay ni cliente ni alta con esa marca.
+fn dar_raiz(fs: &mut Fs, altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Option<Cliente>], de: u64, hueco: usize, vol: u64, tope: u16) -> i32 {
+    let raiz = Some((vol, TreePtr::<Node>::root(), tope));
+    let mut estado = NO_EXISTE;
+    if let Some(f) = altas.get_mut(&de) {
+        f.raices[hueco] = raiz;
+        estado = BIEN;
+    }
+    if let Some(c) = clientes.iter_mut().flatten().find(|c| c.marca == de) {
+        // Si tenía otra cosa en ese hueco, se cierra; la nueva cuenta como abierta mientras la tenga.
+        if let Some((v, n, _)) = c.raices[hueco].take() {
+            cerrar_nodo(fs, v, n);
+        }
+        fs.contar_uso(vol, TreePtr::<Node>::root().id());
+        c.raices[hueco] = raiz;
+        c.ficha.raices[hueco] = raiz;
+        estado = BIEN;
+    }
+    estado
+}
+
 /// Las órdenes de los volúmenes en memoria (`RAM_CREAR`, `RAM_QUITAR`, `RAM_RAIZ`, `RAM_COPIAR`), sin marca: `m` es el
 /// mensaje entero y `ll` sus llaves. La última es la de la respuesta (en crear, tras la de la memoria); las que no se
 /// usan se cierran.
@@ -2771,23 +2793,24 @@ fn ram_orden(fs: &mut Fs, altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Opti
             } else if fs.ram_de(vol).is_none() {
                 mal(NO_EXISTE)
             } else {
-                let raiz = Some((vol, TreePtr::<Node>::root(), tope));
-                let mut estado = NO_EXISTE;
-                if let Some(f) = altas.get_mut(&de) {
-                    f.raices[hueco] = raiz;
-                    estado = BIEN;
-                }
-                if let Some(c) = clientes.iter_mut().flatten().find(|c| c.marca == de) {
-                    // Si tenía otra cosa en ese hueco, se cierra; la nueva cuenta como abierta mientras la tenga.
-                    if let Some((v, n, _)) = c.raices[hueco].take() {
-                        cerrar_nodo(fs, v, n);
+                Respuesta { estado: dar_raiz(fs, altas, clientes, de, hueco, vol, tope), ..Default::default() }
+            }
+        }
+        // S44, parte 2: la raíz del volumen cifrado de la persona (`sesion`, su usuario), abierto y suyo.
+        VOL_RAIZ => {
+            let de = u64::from_le_bytes(m[8..16].try_into().unwrap());
+            let (hueco, tope, lv) = (m[16] as usize, m[17] as u16, m[18] as usize);
+            match m.get(CABECERA..CABECERA + lv).and_then(|b| core::str::from_utf8(b).ok()).filter(|n| !n.is_empty()) {
+                Some(nombre) if hueco != 0 && hueco < RAICES && (tope == R || tope == R | W) && de != 0 => {
+                    // Cerrado, su raíz no se lee (no está su llave).
+                    let dueno = fs.tx(|tx| tx.find_volume(nombre)).and_then(|id| fs.tx_in(id, |tx| Ok((id, tx.read_tree(TreePtr::<Node>::root())?.data().uid()))));
+                    match dueno {
+                        Ok((id, u)) if u == sesion => Respuesta { estado: dar_raiz(fs, altas, clientes, de, hueco, id, tope), ..Default::default() },
+                        Ok(_) => mal(PROTEGIDO),
+                        Err(_) => mal(NO_EXISTE),
                     }
-                    fs.contar_uso(vol, TreePtr::<Node>::root().id());
-                    c.raices[hueco] = raiz;
-                    c.ficha.raices[hueco] = raiz;
-                    estado = BIEN;
                 }
-                Respuesta { estado, ..Default::default() }
+                _ => mal(MAL_FORMADO),
             }
         }
         // S27: un fichero de ajustes escrito en `ENV:`, en nombre de `sesiones` (que ya miró que se pueda).
@@ -3378,7 +3401,7 @@ fn principal() -> u64 {
             continue;
         }
         // `RAM:`: los volúmenes en memoria de las sesiones, también de quien reparte las llaves (`sesiones`).
-        if marca == 0 && n >= CABECERA && matches!(u32_en(0), RAM_CREAR | RAM_QUITAR | RAM_RAIZ | RAM_COPIAR | RAM_GUARDAR | RAM_ESCRIBIR) {
+        if marca == 0 && n >= CABECERA && matches!(u32_en(0), RAM_CREAR | RAM_QUITAR | RAM_RAIZ | VOL_RAIZ | RAM_COPIAR | RAM_GUARDAR | RAM_ESCRIBIR) {
             ram_orden(&mut fs, &mut altas, &mut clientes, &mut recuerdos, &mut vig, &buf[..n], &ll[..k]);
             tocar_timbres(&mut vig, &mut reintento);
             continue;

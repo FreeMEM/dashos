@@ -1074,7 +1074,8 @@ fn sesiones(memoria: u32) -> bool {
         println!("  [hostil] sesiones: retirar a pide su permiso da {} (tenía que dar -2)", retirar);
     }
     // U5: una acción de administrador, dos veces: `guardian` contesta con una contraseña mala y luego con la de quien
-    // no es administradora. Las dos, -2.
+    // no es administradora. Las dos, -2. Se espera hasta 30 s: `guardian` pregunta de una en una, y delante puede tener
+    // otra que contesta el guion (la de `pide`, en x86 con la parte 2 de S44).
     let administrar = || {
         let mut p = [0u8; 21];
         p[0..4].copy_from_slice(&s::ADMINISTRAR.to_le_bytes());
@@ -1082,7 +1083,7 @@ fn sesiones(memoria: u32) -> bool {
         p[12..21].copy_from_slice(b"comprobar");
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 12];
-        let e = if escribir(SESIONES, &p, &[suyo]) && dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 == 12 {
+        let e = if escribir(SESIONES, &p, &[suyo]) && dashos::canal_leer_plazo(lectura, &mut r, &mut [], 30_000_000).0 == 12 {
             i32::from_le_bytes(r[0..4].try_into().unwrap())
         } else {
             i32::MIN

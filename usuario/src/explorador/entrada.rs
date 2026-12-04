@@ -9,13 +9,18 @@ const UMBRAL: i32 = 6;
 pub fn bucle(app: &mut App) -> u64 {
     let mut buf = [0u8; 256];
     let mut ll = [0u32; 4];
-    // Lo de empezar, tras 40 s o antes del primer pedido.
+    // Lo de empezar, tras 40 s o antes del primer pedido, y con `Home:` (S44, parte 2: llega cuando entra la persona;
+    // hasta entonces se mira cada segundo).
     let mut preparado = false;
-    let preparar_en = dashos::ahora_us() + 40_000_000;
+    let mut preparar_en = dashos::ahora_us() + 40_000_000;
     loop {
         if !preparado && dashos::ahora_us() >= preparar_en {
-            preparado = true;
-            preparar(app);
+            if app.home_lista() {
+                preparado = true;
+                preparar(app);
+            } else {
+                preparar_en = dashos::ahora_us() + 1_000_000;
+            }
         }
         let ocupado = !app.trabajos.is_empty() || app.ventanas.iter().any(|v| v.pestanas.iter().any(|p| p.busca.as_ref().is_some_and(|b| !b.acabada)));
         let plazo = if ocupado { 1_000 } else { 200_000 };
@@ -36,7 +41,7 @@ pub fn bucle(app: &mut App) -> u64 {
             for &l in ll.iter().take(k as usize) {
                 dashos::cerrar(l);
             }
-            if !preparado && marca != 0 {
+            if !preparado && marca != 0 && app.home_lista() {
                 preparado = true;
                 preparar(app);
             }

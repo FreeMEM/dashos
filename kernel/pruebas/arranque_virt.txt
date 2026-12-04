@@ -31,18 +31,18 @@ DashOS en marcha con 4 núcleos.
 # U6d: un disco NVMe de 8 MB (target/nvme.img), su modelo y sus dos primeros sectores.
 ~nvme: en el PCIe 0:
 #[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
-~│   [nvme] disco de 18432 sectores de 512 bytes (9216 KB)
+~│   [nvme] disco de 24576 sectores de 512 bytes (12288 KB)
 #]
-#x86 ~│   [nvme] disco de 16896 sectores de 512 bytes (8448 KB)
+#x86 ~│   [nvme] disco de 23040 sectores de 512 bytes (11520 KB)
 ~│   [nvme] sector 0: "DashOS: sector 0 del disco NVMe", firma 0xaa55
 ~│   [nvme] sector 1: "DashOS: sector 1", firma 0x0000
 # U6i: el NVMe espera sus órdenes con su interrupción.
 ~│   [nvme] avisos por su interrupción
 ~│   [nvme] descartar: sí
 #[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
-~│   [nvme] particiones: MBR; DashOS, sectores 2048 a 18431
+~│   [nvme] particiones: MBR; DashOS, sectores 2048 a 24575
 #]
-#x86 ~│   [nvme] particiones: MBR; DashOS, sectores 2048 a 16895
+#x86 ~│   [nvme] particiones: MBR; DashOS, sectores 2048 a 23039
 # U6f: el servicio de disco, con un cliente de prueba.
 ~│   [disco] abierto: 2048 sectores de 512 bytes
 ~│   [disco] leer: bien; escribir y releer: bien; cruzando páginas: bien; rechazos: bien; vaciar: bien
@@ -55,14 +55,14 @@ DashOS en marcha con 4 núcleos.
 ~│   [disco] anillo otra vez: el nuevo va: bien; el viejo ya no se atiende: bien
 # A15: el comprobador aparte, con la partición de DashOS solo para leer (escribir y descartar, -6).
 #[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
-~│   [comprobador] la partición de DashOS, solo para leer: 16384 sectores, firma DashFS; escribir -6, descartar -6, fuera -2: bien
+~│   [comprobador] la partición de DashOS, solo para leer: 22528 sectores, firma DashFS; escribir -6, descartar -6, fuera -2: bien
 #]
-#x86 ~│   [comprobador] la partición de DashOS, solo para leer: 14848 sectores, firma DashFS; escribir -6, descartar -6, fuera -2: bien
+#x86 ~│   [comprobador] la partición de DashOS, solo para leer: 20992 sectores, firma DashFS; escribir -6, descartar -6, fuera -2: bien
 # FS1: el servicio de archivos abre el RedoxFS que empieza en el MB 1 del disco, sin escribir nada.
 #[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
-~│   [archivos] RedoxFS abierto: 8192 KB,
+~│   [archivos] RedoxFS abierto: 11264 KB,
 #]
-#x86 ~│   [archivos] RedoxFS abierto: 7424 KB,
+#x86 ~│   [archivos] RedoxFS abierto: 10496 KB,
 # FS3: un cliente del protocolo de ficheros por el canal "archivos".
 ~│   [archivos] comprobado al arrancar: 1 problemas; reparado, quedan 0
 # A7: la memoria de la caché de páginas, creada al arrancar (24 MB).
@@ -74,9 +74,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [ficheros] A3 leer por nombre: bien
 ~│   [ficheros] C/grande.txt: 313890 bytes, 25000 líneas: bien
 #[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
-~│   [ficheros] datos: bien; volumen: 8192 KB,
+~│   [ficheros] datos: bien; volumen: 11264 KB,
 #]
-#x86 ~│   [ficheros] datos: bien; volumen: 7424 KB,
+#x86 ~│   [ficheros] datos: bien; volumen: 10496 KB,
 ~│   [ficheros] rechazos: bien; desde un cajón: bien
 # FS4: escribir; tools/disco_archivos.py --comprobar mira después el disco en Linux.
 ~│   [ficheros] escribir 200 KB: bien; releer: bien; ocupa sitio: bien
@@ -286,9 +286,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [centro] Seguridad, con negativas del hostil: sí;
 # Discos: el disco de pruebas, 7 MB (sin derechos: solo INFO).
 #[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
-~│   [centro] Discos: Disco del sistema: 8,0 MB; Ocupado: 
+~│   [centro] Discos: Disco del sistema: 11,0 MB; Ocupado: 
 #]
-#x86 ~│   [centro] Discos: Disco del sistema: 7,2 MB; Ocupado: 
+#x86 ~│   [centro] Discos: Disco del sistema: 10,2 MB; Ocupado: 
 # Y comprobar el disco desde ahí: acción de administrador; `guardian` contesta (en la prueba, como Ana).
 ~│   [guardian] centro pide comprobar: contesta como Ana
 # S10c: la pantalla de bloqueo y la de entrada siguen el tema del sistema (el del centro: oscuro, del fondo, C3).
@@ -363,12 +363,15 @@ DashOS en marcha con 4 núcleos.
 ~│   [dock] hostil: escribir y guardar lo ajeno: Escritorio/menus -2/-2, Sys/locale -2/-2, Prefs/Red/hora -2/-2, ../Escritorio/dock -3/-3, Escritorio/../menus -3/-3, /Escritorio/dock -3/-3, Escritorio/dock/../../Sys/locale -3/-3: bien
 ~│   [sesiones] dock pide escribir ENV:"Escritorio/menus": -2
 ~│   [sesiones] dock escribe ENV:Escritorio/dock: 
-# S10: el Workbench de Ana. Sus raíces: el disco solo para leer (SYS:) y `C` (Home, provisional). No lista el cajón
-# de `sesiones` ni el de Carla, no abre sus ficheros, no crea por SYS: ni sube por encima de Home; y los nombres con
-# '|' o ':' no salen.
-~│   [workbench] raíces: SYS: solo para leer 0, Home: 0, Work: 0; RAM: la pone sesiones al entrar
-~│   [workbench] lo ajeno: listar el cajón de sesiones -12, abrir su registro -12; listar DeCarla -12, abrir su fichero -12; crear por SYS: -12; ".." desde Home: no se abre: bien
-~│   [workbench] nombres raros: 1 sin enseñar en Home:, 1 en SYS:Imagenes; "..", "a/b", "x:y" no se buscan: bien
+# S10: el Workbench de Ana. Sus raíces: el disco solo para leer (SYS:) y Work:; Home: es su volumen cifrado, que le da
+# `sesiones` cuando entra (S44, parte 2), como al explorador. No lista el cajón de `sesiones` ni el de Carla, no abre
+# sus ficheros, no crea por SYS: ni sube por encima de Home; y los nombres con '|' o ':' no salen.
+~│   [workbench] raíces: SYS: solo para leer 0, Work: 0; Home: y RAM: los pone sesiones al entrar
+~│   [workbench] lo ajeno: listar el cajón de sesiones -12, abrir su registro -12; listar DeCarla -12, abrir su fichero -12; crear por SYS: -12: bien
+~│   [workbench] nombres raros: 1 sin enseñar en SYS:Imagenes; "..", "a/b", "x:y" no se buscan: bien
+~│   [sesiones] Home: de Ana a workbench: 0
+~│   [sesiones] Home: de Ana a explorador: 0
+~│   [workbench] Home: (su volumen, de sesiones): se lista true, ".." no se abre, 1 nombres raros sin enseñar: bien
 # Sus discos, en una capa de abajo (rama dock-discos: un panel flotante de 248 de ancho, arriba a la derecha, a 12 de
 # los bordes y bajo la barra; antes, una columna de iconos de 104 de alto entero); Home y RAM, con la sesión de Ana.
 ~│   [compositor] capa de workbench en (540, 52)
@@ -380,11 +383,11 @@ DashOS en marcha con 4 núcleos.
 # El explorador de archivos (como Nautilus): de Ana, con sus raíces (SYS: para leer, Home y el cajón de la caja
 # Amiga). Lo de Carla no se lista ni se copia, no sube con "..", no crea por SYS:, ni él ni el servicio aceptan "." y
 # ".." como nombres, y nada se mete dentro de sí mismo. Crea su papelera en Home.
-~│   [explorador] raíces: SYS: solo para leer 0, Home: 0, Work: 0, Amiga 0; RAM: la pone sesiones al entrar; ventana del servicio de 256 KB
+~│   [explorador] raíces: SYS: solo para leer 0, Work: 0, Amiga 0; Home: y RAM: los pone sesiones al entrar; ventana del servicio de 256 KB
 ~│   [explorador] lo ajeno: listar DeCarla Some(-12), abrir su carta -12, copiarla no; ".." desde Home: no; crear por SYS: -12; renombrar a ".." -1 (servicio -1), crear ".." -1; Privado dentro de sí no (servicio
 ~): bien
 ~│   [explorador] papelera en Home:.Papelera: lista
-~│   [explorador] nombres: C:grande.txt = SYS:C/grande.txt; LIBS: = SYS:Libs; ENVARC:Sys = SYS:Prefs/Env-Archive/Sys; T: = no existe en ninguna de sus capas;
+~│   [explorador] nombres: C:grande.txt = SYS:C/grande.txt; LIBS: = SYS:Libs; ENVARC:Sys = SYS:Prefs/Env-Archive/Sys; T: = RAM:T;
 ~Amiga: = sin ese nombre; SYS:DeCarla = SYS:DeCarla; listar SYS:DeCarla Some(-12): bien
 ~│   [explorador] listo: espera a que el Workbench le pida abrir algo
 # Con el ratón y el teclado (el guion, al final): el doble clic en el icono de SYS: del Workbench lo abre; DeCarla

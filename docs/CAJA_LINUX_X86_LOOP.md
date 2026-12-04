@@ -432,3 +432,20 @@ chip de ProTracker antes y después de un blit de una letra mal puesta, y ver qu
   HippoPlayer. El disco de las pruebas sale igual que antes (mismo árbol con `ver`).
 - Sin hacer: el de ARM. Su imagen de usar (`virt-uso`) arranca con el disco de las pruebas (`DISCO_NVME`), que comparte con
   ellas; hace falta un disco suyo.
+
+### 2026-12-04: el Workbench y el explorador, con el Home: de verdad (S44, parte 2a)
+
+- Lo decidió el usuario (S44, la parte 2 entera). El Workbench y el explorador ya no se ceden el cajón `C` como `Home:`:
+  `sesiones`, al entrar la persona, les da la raíz de su volumen cifrado (`home_entrar`, con la orden nueva `VOL_RAIZ` del
+  servicio de archivos, hermana de `RAM_RAIZ`: solo si el volumen está abierto y es de esa persona). Al salir, el volumen
+  se cierra y la raíz deja de valer.
+- Antes de entrar no tienen `Home:`. El Workbench mira lo de `Home:` (que ".." no sube, que no enseña los nombres con
+  '|') cuando entra la persona; el explorador espera a tener `Home:` para sus comprobaciones y su papelera (lo mira cada
+  segundo; antes las hacía a los 40 s).
+- El disco de las pruebas lleva en el volumen de Ana lo que usan de su casa (fondos, `Privado`, los tres ficheros
+  grandes, el nombre raro), con `poner`, que ahora copia una carpeta entera con sus permisos. El disco crece 3 MB.
+- `hostil` espera hasta 30 s (antes 5) la respuesta a su acción de administrador: con los tiempos nuevos del arranque,
+  en x86 `guardian` tenía delante la pregunta de `pide`, que contesta el guion.
+- Comprobado: `make -C kernel arranque-virt` y `arranque-x86` pasan enteras (con la comprobación del disco). Una pasada
+  de ARM se quedó en el desplegable de Ajustes (la ventana de GadTools encima justo antes del clic); la siguiente pasó.
+- Falta (2b a 2d): el centro, el dock, la máquina de la caja y el fondo siguen con `C`; `C` sigue llevando lo de Ana.

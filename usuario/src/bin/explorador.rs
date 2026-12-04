@@ -247,9 +247,9 @@ impl Servicio {
         Resp { e: i32::from_le_bytes(r[0..4].try_into().unwrap()), asa: u32::from_le_bytes(r[4..8].try_into().unwrap()), a: u64_en(8), b: u64_en(16), c: u64_en(24) }
     }
 
-    /// Se cede a sí mismo sus raíces (S6b, capa 2): el estado de cada una. `RAM:` no: es el volumen en memoria de la
-    /// sesión, y su raíz se la pone `sesiones` cuando entra su usuario.
-    fn ceder_raices(&self, c: &mut Cliente) -> [i32; 4] {
+    /// Se cede a sí mismo sus raíces (S6b, capa 2): el estado de cada una. `Home:` y `RAM:` no: son el volumen cifrado de
+    /// la persona y el volumen en memoria de su sesión, y sus raíces se las pone `sesiones` cuando entra (S44, parte 2).
+    fn ceder_raices(&self, c: &mut Cliente) -> [i32; 3] {
         let mut ceder = |camino: &[u8], derechos: u64, hueco: u32| {
             let r = self.pedir_una(c, a::BUSCAR, 0, 0, 0, camino);
             if r.e != a::BIEN {
@@ -261,7 +261,6 @@ impl Servicio {
         };
         [
             ceder(b"", 4, RAIZ_SISTEMA),
-            ceder(b"C", 4 | 2, RAIZ_HOME),
             ceder(s::CAMINO_WORK.as_bytes(), 4 | 2, RAIZ_WORK),
             ceder(CAMINO_AMIGA, 4 | 2, RAIZ_AMIGA),
         ]
@@ -293,7 +292,7 @@ impl Fs for Real<'_> {
         let r = self.s.pedir_una(self.c, orden, asa, x, y, nombre);
         // Al volver el disco a una instantánea, el servicio suelta las raíces de todos: se ceden otra vez (si esa raíz
         // de verdad ya no vale; una asa mala puede ser también la del destino de renombrar).
-        if r.e == a::ASA_MALA && (RAIZ_SISTEMA..=RAIZ_AMIGA).contains(&asa) && self.s.pedir_una(self.c, a::DATOS, asa, 0, 0, b"").e == a::ASA_MALA {
+        if r.e == a::ASA_MALA && (RAIZ_SISTEMA..=RAIZ_AMIGA).contains(&asa) && asa != RAIZ_HOME && self.s.pedir_una(self.c, a::DATOS, asa, 0, 0, b"").e == a::ASA_MALA {
             let e = self.s.ceder_raices(self.c);
             println!("  [explorador] sus raíces ya no valían: otra vez {:?}", e);
             return self.s.pedir_una(self.c, orden, asa, x, y, nombre);
@@ -1456,6 +1455,11 @@ impl App {
         self.disco_libre();
     }
 
+    /// Si ya tiene `Home:`: la raíz del volumen cifrado de la persona, que le da `sesiones` cuando entra (S44, parte 2).
+    pub fn home_lista(&mut self) -> bool {
+        self.sv.pedir_una(&mut self.c, a::DATOS, RAIZ_HOME, 0, 0, b"").e == a::BIEN
+    }
+
     fn disco_libre(&mut self) {
         let r = self.fs().pedir(a::INFO, 0, 0, 0, b"");
         if r.e == a::BIEN {
@@ -2325,8 +2329,8 @@ fn ventana_vacia() -> Ventana {
 #[path = "../explorador/entrada.rs"]
 mod entrada;
 
-/// Lo que no debe ver ni hacer (S6b), con sus raíces ya puestas: lo de Carla, subir por encima de Home, crear por la
-/// raíz de solo lectura y nombres raros al crear, renombrar y buscar.
+/// Lo que no debe ver ni hacer (S6b), con sus raíces ya puestas (`Home:` también: se espera a que entre la persona): lo
+/// de Carla, subir por encima de Home, crear por la raíz de solo lectura y nombres raros al crear, renombrar y buscar.
 pub fn preparar(app: &mut App) {
     comprobar_lo_ajeno(app);
     comprobar_nombres(app);
@@ -2338,7 +2342,7 @@ pub fn preparar(app: &mut App) {
 
 /// Paso 2 de las asignaciones: pide su tabla de nombres a `sesiones` y mira que los caminos con nombre llevan donde
 /// deben, por sus capas: `C:` a `SYS:C` (no hay `Home:C`), `LIBS:` y `ENVARC:` a `SYS:`, `Programas:` a `SYS:Programas`;
-/// que `T:` (`RAM:T`) no existe todavía, porque `RAM:` es de la sesión y aún no ha entrado nadie; que un camino que sube no vale; que por un nombre no se abre lo de Carla; y que un nombre que no
+/// que `T:` es `RAM:T` (se mira con la persona dentro: S44, parte 2); que un camino que sube no vale; que por un nombre no se abre lo de Carla; y que un nombre que no
 /// está deja paso a lo de siempre.
 fn comprobar_nombres(app: &mut App) {
     match dashos::asignaciones::pedir_tabla(SESIONES) {
@@ -2357,7 +2361,7 @@ fn comprobar_nombres(app: &mut App) {
     };
     let casos = ["C:grande.txt", "LIBS:", "ENVARC:Sys", "T:", "Programas:hola", "Home:../DeCarla", "SYS:/Libs", "Nada:x", "Amiga:", "SYS:DeCarla"];
     let quiere = [
-        "SYS:C/grande.txt", "SYS:Libs", "SYS:Prefs/Env-Archive/Sys", "no existe en ninguna de sus capas", "SYS:Programas/hola", "ese camino no vale", "ese camino no vale", "sin ese nombre",
+        "SYS:C/grande.txt", "SYS:Libs", "SYS:Prefs/Env-Archive/Sys", "RAM:T", "SYS:Programas/hola", "ese camino no vale", "ese camino no vale", "sin ese nombre",
         "sin ese nombre", "SYS:DeCarla",
     ];
     let dan: Vec<String> = casos.iter().map(|c| ver(app, c)).collect();
@@ -2484,10 +2488,10 @@ fn principal() -> u64 {
     };
     let raices = sv.ceder_raices(&mut c);
     println!(
-        "  [explorador] raíces: SYS: solo para leer {}, Home: {}, Work: {}, Amiga {}; RAM: la pone sesiones al entrar; ventana del servicio de {} KB",
-        raices[0], raices[1], raices[2], raices[3], sv.tam / 1024
+        "  [explorador] raíces: SYS: solo para leer {}, Work: {}, Amiga {}; Home: y RAM: los pone sesiones al entrar; ventana del servicio de {} KB",
+        raices[0], raices[1], raices[2], sv.tam / 1024
     );
-    if raices[0] != a::BIEN || raices[1] != a::BIEN {
+    if raices[0] != a::BIEN {
         return 5;
     }
     let mut e = Escritor::new();

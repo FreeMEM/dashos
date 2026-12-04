@@ -182,6 +182,23 @@ amipkg 68k funcionaría dentro de la caja Amiga como el cliente 68k de Hangar, i
 caja (decidido el 2026-11-15, S8); `Paq` sigue instalando en `Paquetes:Amiga/`. Que haya dos maneras de instalar un
 programa Amiga está por estudiar en el proyecto Hangar (que `Paq` reconozca lo de amipkg, o al revés).
 
+## La parte 2, por pasos (2026-12-04)
+
+Hoy el escritorio nace antes de que entre nadie, como Ana (usuario 1000), y usa el cajón `C` del disco como su casa
+(`FICHAS` de `usuario/src/bin/inicio.rs`). Lo que se lanza desde el Shell ya tiene el `Home:` de verdad: el volumen
+cifrado de la persona. Los pasos, un PR cada uno:
+
+- **2a. El Workbench y el explorador**: `Home:` es el volumen cifrado, que `sesiones` les da al entrar
+  (`home_entrar`, con la orden nueva `VOL_RAIZ` del servicio de archivos, como `RAM_RAIZ`). Antes de entrar no tienen
+  `Home:`; sus comprobaciones de `Home:` esperan a que entre. El disco de las pruebas lleva en el volumen de Ana lo que
+  ellas usan de su casa (`poner` copia una carpeta entera). **Hecho.**
+- **2b. El centro, el dock y la máquina de la caja**: dejan de leer `ENVARC:` de `C/Prefs/Env-Archive`; leen `ENV:` (que
+  `sesiones` copia al entrar de `Home:Prefs/Env-Archive`) y guardan por `sesiones` (`RAM_GUARDAR`), como ya hace el
+  dock con lo suyo. Sus fichas dejan de estar encerradas en `C`.
+- **2c. El fondo**: los fondos de la persona, en `Home:Fondos`, y su ajuste en `ENV:`.
+- **2d. El disco**: lo de `C` que es de Ana (`Fondos`, `Prefs`, `Privado` y los ficheros de prueba) va a su volumen;
+  `C` se queda con las órdenes del Shell. Las pruebas que miran `C` (el selector, `hostil`, `ram`) se cambian a la vez.
+
 ## Lo que no se comprobó
 
 - Que `pacman` funcione dentro de la caja Linux de la imagen de usar (red, espacio) ni que lo instalado dure.
