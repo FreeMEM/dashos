@@ -140,7 +140,7 @@ Work:                     datos compartidos
 
 Cada parte, un PR pequeño a `main`:
 
-1. **Separar el disco de usar del de pruebas.** La imagen de usar sin los ficheros de prueba (`LEEME.txt`,
+1. **Separar el disco de usar del de pruebas.** Hecho en x86 el 2026-12-04 (`DASHOS_DISCO=uso`); falta ARM. La imagen de usar sin los ficheros de prueba (`LEEME.txt`,
    `DeCarla/`, `Imagenes/`, las bibliotecas rotas). Es lo que más se nota y lo más barato.
 2. **`Home:` de verdad.** Que Ana use su volumen cifrado como `Home:` en todo, y que `C/` vuelva a ser solo las
    órdenes del Shell.
