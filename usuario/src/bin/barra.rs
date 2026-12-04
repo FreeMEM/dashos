@@ -577,17 +577,9 @@ fn pintar_lanzador(px: &mut [u32], la: &Lanzador, t: &Tema, fuente: &mut Fuente,
             centrado(medio, &mut l, icono, icono.y + 27, &inicial, 18, t.sobre_contenedor_primario);
         }
         let ancho = r.w - 68 - if elegido { 80 } else { 16 };
-        // S43: los de las cajas llevan su marca ("68K", "Linux") en una etiqueta tras el nombre.
-        let marca = entrada.mundo.marca();
-        let ancho_marca = if marca.is_empty() { 0 } else { fuente.medir(marca, 11).ancho + 12 + 8 };
-        let visto = que_quepa(medio, nombre, 16, ancho - ancho_marca);
+        // Los de las cajas, sin etiqueta de su caja (lo pidió el usuario el 2026-12-04): solo el nombre.
+        let visto = que_quepa(medio, nombre, 16, ancho);
         medio.dibujar(&mut l, r.x + 68, r.y + 25, &visto, 16, t.sobre_superficie);
-        if !marca.is_empty() {
-            let x = r.x + 68 + medio.medir(&visto, 16).ancho + 8;
-            let e = Rect::new(x, r.y + 10, ancho_marca - 8, 18);
-            l.redondeado(e, 6, t.contenedor_terciario);
-            centrado(fuente, &mut l, e, e.y + 13, marca, 11, t.sobre_contenedor_terciario);
-        }
         let de = que_quepa(fuente, &entrada.de, 12, ancho);
         fuente.dibujar(&mut l, r.x + 68, r.y + 44, &de, 12, t.sobre_variante_superficie);
         if elegido {
