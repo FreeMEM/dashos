@@ -122,7 +122,7 @@ LONG inicio(void)
     for (;;) {
         Delay(10);
         if (respuestas_wb && recoger_wb(respuestas_wb))
-            di("servidor: suelta lo de un programa cerrado a la fuerza (su código y su cajón)\n", 0, 0);
+            di("suelta lo de un programa cerrado a la fuerza (su c\363digo y su caj\363n)\n", 0, 0);
         LONG n = GetVar((CONST_STRPTR)VARIABLE, (STRPTR)linea, MAX_LINEA, GVF_LOCAL_ONLY);
         if (n > 0) {
             DeleteVar((CONST_STRPTR)VARIABLE, GVF_LOCAL_ONLY);
