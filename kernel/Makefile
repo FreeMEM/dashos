@@ -1167,7 +1167,7 @@ arranque-x86: x86 $(DISCO_NVME_X86)
 	DASHOS_ARQ=x86_64 DASHOS_SALIDA=$(abspath target/salida_x86.txt) python3 ../tools/disco_archivos.py --comprobar $(DISCO_NVME_X86) $(VER)
 	python3 ../tools/disco_sata.py comprobar target/sata0.img 0
 	python3 ../tools/disco_sata.py comprobar target/sata1.img 1
-	python3 ../tools/captura_ventanas.py target/captura-x86.ppm
+	python3 ../tools/captura_ventanas.py target/captura-x86.ppm target/salida_x86.txt
 	python3 ../tools/sonido_wav.py target/sonido-x86.wav
 	python3 ../tools/captura_cambio.py target/u6-x86.ana.ppm target/u6-x86.carla.ppm
 
