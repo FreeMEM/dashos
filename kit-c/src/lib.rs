@@ -1137,8 +1137,8 @@ pub extern "C" fn dash_ui_window_end() {
     let hijos = v.pila.pop().map(|m| m.hijos).unwrap_or_default();
     let arbol = v.arbol.take().unwrap_or_default();
     let mut i = Interfaz::new(arbol, Hijo::Columna(hijos), tema);
-    // Material 3: como un diálogo, 24 de margen y esquinas redondas (el búfer es ARGB).
-    i.margen = 24;
+    // Como un diálogo: su margen (24 con Material 3) y esquinas redondas (el búfer es ARGB).
+    i.margen = kit::tema::medidas().margen_dialogo;
     i.esquinas = kit::tema::RADIO_VENTANA;
     v.interfaz = Some(i);
     if !e.ventanas[w].menus.is_empty() {
@@ -1669,7 +1669,7 @@ pub unsafe extern "C" fn dash_ui_request(win: i32, titulo: *const c_char, t: *co
     }
     hijos.push(Hijo::Fila(fila));
     let mut i = Interfaz::new(a, Hijo::Columna(hijos), e.tema);
-    i.margen = 24;
+    i.margen = kit::tema::medidas().margen_dialogo;
     i.esquinas = kit::tema::RADIO_DIALOGO;
     e.ventanas.push(Ventana {
         titulo: if titulo.is_empty() { "?".into() } else { titulo },

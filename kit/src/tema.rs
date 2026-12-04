@@ -36,9 +36,102 @@ pub struct Tema {
     pub error: Color,
     /// Radio de las esquinas de los botones (Material 3: completamente redondos, la mitad del alto).
     pub radio_boton: i32,
-    /// Tamaño de letra de las etiquetas (label large: 14) y del texto (body large: 16).
+    /// Tamaño de letra de las etiquetas (label large: 14) y del texto (body large: 16; con las medidas compactas, el de
+    /// las medidas, ver `Tema::letra`).
     pub letra_etiqueta: u32,
     pub letra_texto: u32,
+}
+
+/// Lo que miden los controles y los huecos entre ellos. Material 3 está hecho para el dedo (botón de 40, campo de 56,
+/// fila de 56); en un escritorio con ratón desaprovecha mucho sitio (lo dijo el usuario el 2026-12-04, "debería ser
+/// mucho más compacto"). `COMPACTA` sale de medir el mismo diálogo en GTK 4 (Adwaita: controles de 34, huecos de 6,
+/// márgenes de 12, letra de 14,7) y en Qt 6 (Fusion: 25, huecos de 6, márgenes de 11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Medidas {
+    /// Alto de un botón y lo que lleva a cada lado del texto (a la mitad en uno de texto).
+    pub boton: i32,
+    pub boton_relleno: i32,
+    /// Alto de un campo de texto o un desplegable, y su relleno a la izquierda del texto.
+    pub campo: i32,
+    pub campo_relleno: i32,
+    /// La zona de una casilla (su capa de estado; la casilla, dentro) y su lado.
+    pub casilla_zona: i32,
+    pub casilla: i32,
+    /// Alto de una fila de lista, de una opción de menú, de un deslizador, de un interruptor y de los segmentos.
+    pub fila: i32,
+    pub menu_opcion: i32,
+    pub deslizador: i32,
+    pub interruptor: i32,
+    pub segmentado: i32,
+    /// Entre controles de un grupo; alrededor de una ventana y de un diálogo.
+    pub hueco: i32,
+    pub margen: i32,
+    pub margen_dialogo: i32,
+    /// La letra del texto, si es más pequeña que la del tema (14 en las compactas, como la de GTK; 0, la del tema).
+    pub letra: u32,
+}
+
+impl Medidas {
+    pub const MATERIAL: Medidas = Medidas {
+        boton: 40,
+        boton_relleno: 24,
+        campo: 56,
+        campo_relleno: 16,
+        casilla_zona: 40,
+        casilla: 18,
+        fila: 56,
+        menu_opcion: 44,
+        deslizador: 44,
+        interruptor: 48,
+        segmentado: 48,
+        hueco: 8,
+        margen: 16,
+        margen_dialogo: 24,
+        letra: 0,
+    };
+
+    pub const COMPACTA: Medidas = Medidas {
+        boton: 32,
+        boton_relleno: 16,
+        campo: 34,
+        campo_relleno: 10,
+        casilla_zona: 24,
+        casilla: 16,
+        fila: 30,
+        menu_opcion: 30,
+        deslizador: 28,
+        interruptor: 34,
+        segmentado: 32,
+        hueco: 6,
+        margen: 12,
+        margen_dialogo: 12,
+        letra: 14,
+    };
+}
+
+/// Si el programa usa las medidas de Material 3 (para el dedo) en vez de las compactas (de serie). Una sola para
+/// todo el programa: la miran también las cosas que no tienen el tema a mano (dónde cae un clic en una lista). Las
+/// pruebas comprueban las medidas de Material 3 (las de la especificación), salvo `medidas_compactas`.
+static MEDIDAS_MATERIAL: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(cfg!(test));
+
+/// Las medidas de los controles de este programa.
+pub fn medidas() -> Medidas {
+    if MEDIDAS_MATERIAL.load(Ordering::Relaxed) { Medidas::MATERIAL } else { Medidas::COMPACTA }
+}
+
+impl Tema {
+    /// La letra del texto: la del tema o, si es más pequeña, la de las medidas.
+    pub fn letra(&self) -> u32 {
+        match medidas().letra {
+            0 => self.letra_texto,
+            l => l.min(self.letra_texto),
+        }
+    }
+}
+
+/// Pasa a las medidas de Material 3 (sí) o a las compactas (no), antes de medir nada.
+pub fn usar_medidas_material(si: bool) {
+    MEDIDAS_MATERIAL.store(si, Ordering::Relaxed);
 }
 
 impl Tema {
