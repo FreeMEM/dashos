@@ -192,10 +192,17 @@ cifrado de la persona. Los pasos, un PR cada uno:
   (`home_entrar`, con la orden nueva `VOL_RAIZ` del servicio de archivos, como `RAM_RAIZ`). Antes de entrar no tienen
   `Home:`; sus comprobaciones de `Home:` esperan a que entre. El disco de las pruebas lleva en el volumen de Ana lo que
   ellas usan de su casa (`poner` copia una carpeta entera). **Hecho.**
-- **2b. El centro, el dock y la máquina de la caja**: dejan de leer `ENVARC:` de `C/Prefs/Env-Archive`; leen `ENV:` (que
-  `sesiones` copia al entrar de `Home:Prefs/Env-Archive`) y guardan por `sesiones` (`RAM_GUARDAR`), como ya hace el
-  dock con lo suyo. Sus fichas dejan de estar encerradas en `C`.
-- **2c. El fondo**: los fondos de la persona, en `Home:Fondos`, y su ajuste en `ENV:`.
+- **2b. El centro, el dock y la máquina de la caja**: el aspecto de las cajas (`Escritorio/cajas`) y la ROM de la
+  máquina (`Amiga/maquina`) van en `ENV:` y se guardan por `sesiones`, como los demás ajustes en texto; antes de entrar
+  nadie se quedan en uso sin guardarse. `sesiones` le da también al centro el `Home:` de verdad (`RECIBEN_HOME`): de ahí
+  saca las ROM (`Home:Amiga/ROM`) y los temas de iconos (`Home:Iconos`). El dock no leía nada de `C`: su raíz pasa a un
+  cajón suyo vacío. La máquina de la caja la lanza el kernel antes de que entre nadie (solo en las imágenes de prueba),
+  así que no puede tener el `Home:` de una persona: su raíz pasa a su cajón (`Estado/Servicios/caja-maquina`), que hace
+  de su `Home:` hasta que la lance `sesiones` como la persona. **Hecho.**
+- **2c. El fondo**: los fondos de la persona, en `Home:Fondos`, y su ajuste en `ENV:`. Con él, lo que al centro le
+  queda en `C`: la lista de fondos de Apariencia, el fondo elegido (`Prefs/fondo`) y el panel del monitor
+  (`Prefs/monitor`, que lee el fondo). Las pruebas de Apariencia corren antes de entrar nadie: los fondos de prueba van
+  a `SYS:Fondos`, que se ve sin sesión. Entonces el centro deja `C`.
 - **2d. El disco**: lo de `C` que es de Ana (`Fondos`, `Prefs`, `Privado` y los ficheros de prueba) va a su volumen;
   `C` se queda con las órdenes del Shell. Las pruebas que miran `C` (el selector, `hostil`, `ram`) se cambian a la vez.
 

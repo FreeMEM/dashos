@@ -46,9 +46,10 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     // S10: la barra, para listar los programas de su lanzador: del sistema, sin derechos y encerrada en `Programas`.
     // Lanzar no lo hace ella: lo hace `sesiones`, como la persona que está delante.
     ("barra", 1, 1, 0, "Programas"),
-    // S27: el dock, para leer sus ajustes (`ENV:Escritorio/dock` y `osd`): como el centro, de Ana, sin derechos y
-    // encerrado en `C`; el disco para leer y el `RAM:` de la sesión se los ponen `RAICES_DE_MAS` y `sesiones`.
-    ("dock", 1000, 1000, 0, "C"),
+    // S27: el dock, para leer sus ajustes (`ENV:Escritorio/dock` y `osd`): de Ana y sin derechos. S44, parte 2: no lee
+    // nada de su raíz 0, que es un cajón suyo vacío (sin raíz no hay alta); el disco para leer y el `RAM:` de la sesión
+    // se los ponen `RAICES_DE_MAS` y `sesiones`, y lo que guarda va por `sesiones`.
+    ("dock", 1000, 1000, 0, "Estado/Servicios/dock"),
     // C3: el fondo de escritorio, para leer las imágenes de `C/Fondos` y su nombre en `C/Prefs/fondo`.
     ("fondo", 1000, 1000, 0, "C"),
     // S10: el Workbench, de Ana (1000), con el derecho de repartir, como el selector: al empezar se cede a sí mismo el
@@ -66,10 +67,11 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     // aunque alguien se hiciera con la caja. Provisional, como todo `FICHAS`: con `sesiones`, su cajón será
     // `Home:Datos/<paquete>` (S6b).
     ("caja-amiga", 1000, 1000, 0, "Estado/Servicios/caja-amiga"),
-    // M7 (`docs/CHIPS_LOOP.md`): la máquina entera de la caja Amiga, de Ana, sin derechos y encerrada en `C`, que es su
-    // `Home:` provisional (como el del centro, que es donde Ajustes elige la ROM): lee su ajuste
-    // (`ENVARC:Amiga/maquina`) y la ROM que dice. El disco, solo para leer (`RAICES_DE_MAS`): su `SYS:`, con lo de fábrica.
-    ("caja-maquina", 1000, 1000, 0, "C"),
+    // M7 (`docs/CHIPS_LOOP.md`): la máquina entera de la caja Amiga, de Ana y sin derechos. La lanza el kernel antes de
+    // que entre nadie, así que no tiene el `Home:` de una persona: S44, parte 2, su raíz 0 es su cajón, que hace de su
+    // `Home:` hasta que la lance `sesiones` como la persona. Lee de ahí su ajuste (`ENVARC:Amiga/maquina`) y la ROM que
+    // dice. El disco, solo para leer (`RAICES_DE_MAS`): su `SYS:`, con lo de fábrica.
+    ("caja-maquina", 1000, 1000, 0, "Estado/Servicios/caja-maquina"),
     // kit-c: la prueba de las ventanas de Dash, de Ana, sin derechos y encerrada en su cajón: lee su catálogo de
     // `Locale/Catalogs` de ahí (LOCALE:, provisional hasta las asignaciones).
     ("dash-ventana", 1000, 1000, 0, "Estado/Servicios/dash-ventana"),

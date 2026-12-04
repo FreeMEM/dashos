@@ -582,8 +582,12 @@ const PREFS: &str = "Prefs";
 const FICHERO_FONDO: &str = "fondo";
 /// Rama `fondos`: los ajustes del fondo de escritorio en texto (los escriben la herramienta de fondos y la orden `Fondo`).
 const FICHERO_FONDO_ENV: &str = "Escritorio/fondo";
-/// S26: el aspecto de los programas de las cajas (el texto de `wayland::aspecto`), al lado.
-const FICHERO_CAJAS: &str = "cajas";
+/// S26: el aspecto de los programas de las cajas (el texto de `wayland::aspecto`). S44, parte 2: en `ENV:` (en uso) y
+/// `ENVARC:` (guardado), como los demás ajustes en texto.
+const FICHERO_CAJAS: &str = "Escritorio/cajas";
+/// S44, parte 2: el `Home:` de verdad (el volumen cifrado de quien entra), que `sesiones` le da al centro al entrar.
+/// Antes de entrar nadie no está: lo que se mira ahí sale vacío.
+const RAIZ_HOME: u32 = dashos::protocolo::sesiones::RAIZ_HOME as u32;
 /// S37: el tema de iconos elegido, `Escritorio/iconos` de `ENV:` y `ENVARC:` (`kit::iconos::freedesktop`).
 const FICHERO_ICONOS: &str = kit::iconos::freedesktop::FICHERO_ELECCION;
 
@@ -1386,11 +1390,28 @@ fn colores_del_fondo(ap: &mut Apariencia, semilla: Option<u32>) -> Result<(), St
     Ok(())
 }
 
-/// S26: el aspecto de los programas de las cajas guardado en `Prefs/cajas`. `Err` con el porqué si no hay o no se
-/// entiende (y entonces, el de serie: todo como DashOS).
-fn leer_cajas() -> Result<Ajuste, &'static str> {
-    let bytes = leer_prefs(FICHERO_CAJAS, aspecto::MAX_TEXTO as u64).map_err(|e| if e == "no se entiende" { "demasiado largo" } else { e })?;
-    Ajuste::entender(&bytes).map_err(|_| "no se entiende")
+/// S26: el aspecto de los programas de las cajas, de `ENV:Escritorio/cajas` (o `ENVARC:`, o lo de fábrica). `Err` con
+/// el porqué si no hay o no se entiende (y entonces, el de serie: todo como DashOS).
+fn leer_cajas() -> Result<Ajuste, String> {
+    let bytes = leer_ajuste(FICHERO_CAJAS)?;
+    if bytes.len() > aspecto::MAX_TEXTO {
+        return Err("demasiado largo".into());
+    }
+    Ajuste::entender(&bytes).map_err(|_| String::from("no se entiende"))
+}
+
+/// S44, parte 2: el ajuste de las cajas, en `ENV:` y guardado en `ENVARC:` (por `sesiones`). Lo que pasó, para la
+/// consola: antes de entrar nadie no hay `ENV:`, y se queda en uso sin guardarse (como la apariencia).
+fn guardar_cajas(cajas: &Ajuste) -> String {
+    match escribir_env(FICHERO_CAJAS, cajas.escribir().as_bytes()) {
+        Ok(n) => {
+            let guardado = guardar_en_envarc(FICHERO_CAJAS);
+            let releido = leer_cajas().as_ref() == Ok(cajas);
+            alloc::format!("guardado: {} ({} bytes); releído: {}", guardado, n, if releido { "sí" } else { "no" })
+        }
+        Err(porque) if porque == "sin sesión" => String::from("en uso (sin sesión: no se guarda)"),
+        Err(porque) => alloc::format!("no se guarda ({})", porque),
+    }
 }
 
 
@@ -1434,7 +1455,7 @@ fn temas_iconos() -> Vec<(String, String)> {
     use kit::iconos::freedesktop as fd;
     let mut l = Vec::new();
     let Some(ses) = Sesion::abrir() else { return l };
-    let (e, asa, _, _, _) = ses.pedir(a::BUSCAR, 0, 0, 0, fd::CAJON_TEMAS);
+    let (e, asa, _, _, _) = ses.pedir(a::BUSCAR, RAIZ_HOME, 0, 0, fd::CAJON_TEMAS);
     if e != a::BIEN {
         return l;
     }
@@ -1465,7 +1486,7 @@ fn temas_iconos() -> Vec<(String, String)> {
     }
     ses.pedir(a::CERRAR, asa, 0, 0, "");
     for c in cajones {
-        let (e, asa, tam, _, _) = ses.pedir(a::BUSCAR, 0, 0, 0, &alloc::format!("{}/{}/index.theme", fd::CAJON_TEMAS, c));
+        let (e, asa, tam, _, _) = ses.pedir(a::BUSCAR, RAIZ_HOME, 0, 0, &alloc::format!("{}/{}/index.theme", fd::CAJON_TEMAS, c));
         if e != a::BIEN {
             continue;
         }
@@ -2151,13 +2172,11 @@ fn usar_sonido(a: &AjSonido) -> bool {
 // selector de ficheros no sirve aquí: da la asa y el nombre, nunca el camino, y el ajuste es un camino). La ROM no se
 // copia ni se lee: solo se mira lo que mide (256 KB, 512 KB o 1 MB).
 //
-// Provisional, como la máquina: a `caja-maquina` la lanza `inicio`, que le da `C` como `Home:` (y el disco como `SYS:`);
-// el centro también tiene `C` como raíz 0. Así que aquí `Home:` es la raíz 0 y `ENVARC:` es `Home:Prefs/Env-Archive`
-// sobre `SYS:Prefs/Env-Archive` (lo de fábrica), los mismos sitios que mira la máquina. Cuando `sesiones` lance la
-// máquina como la persona, los dos irán por su `ENV:`/`ENVARC:` de verdad (`escribir_env` y `guardar_en_envarc`).
-
-/// El ajuste desde la raíz 0 (el `Home:` provisional) y desde el disco (lo de fábrica).
-const AMIGA_ENVARC: &str = "Prefs/Env-Archive/Amiga/maquina";
+// S44, parte 2: el ajuste es el de la persona, en `ENV:` (en uso) y `ENVARC:` (guardado, por `sesiones`), y `Home:`
+// es su volumen cifrado (`RAIZ_HOME`, que `sesiones` le da al centro al entrar). Antes de entrar nadie no hay ni lo
+// uno ni lo otro: se ve lo de fábrica y no se guarda. La máquina de las pruebas la lanza el kernel antes de entrar
+// nadie, así que aún no ve esto: lee su propio cajón (`caja/pegamento/src/maquina_rom.rs`) hasta que la lance
+// `sesiones` como la persona.
 
 /// Lo de Ajustes > Caja Amiga.
 struct AjAmiga {
@@ -2168,11 +2187,11 @@ struct AjAmiga {
     roms: Option<Vec<(String, u64)>>,
 }
 
-/// La raíz y el camino desde ella de un camino de ROM: `Home:` es la raíz 0, `SYS:` la 1. Otros nombres, nada.
+/// La raíz y el camino desde ella de un camino de ROM: `Home:` es `RAIZ_HOME`, `SYS:` la 1. Otros nombres, nada.
 fn raiz_de_camino(camino: &str) -> Option<(u32, &str)> {
     let (v, resto) = camino.split_once(':')?;
     if v.eq_ignore_ascii_case("Home") {
-        Some((0, resto))
+        Some((RAIZ_HOME, resto))
     } else if v.eq_ignore_ascii_case("SYS") {
         Some((1, resto))
     } else {
@@ -2180,26 +2199,14 @@ fn raiz_de_camino(camino: &str) -> Option<(u32, &str)> {
     }
 }
 
-/// El texto del ajuste: el de la raíz 0 y, si no está, el de fábrica. `Err` con el porqué ("no hay").
-fn texto_rom_amiga() -> Result<(Vec<u8>, bool), String> {
-    use dashos::protocolo::archivos as a;
-    let ses = Sesion::abrir().ok_or_else(|| String::from("sin servicio de archivos"))?;
-    let max = kit::idioma::texto::MAX_FICHERO as u64;
-    for (raiz, propio) in [(0u32, true), (1, false)] {
-        let (e, _, leidos, _, total) = ses.pedir_bytes(a::LEER_NOMBRE, raiz, 0, max, AMIGA_ENVARC.as_bytes());
-        match e {
-            a::BIEN if leidos == total => return Ok((ses.ventana()[..leidos as usize].to_vec(), propio)),
-            a::BIEN => return Err("demasiado grande".into()),
-            a::NO_EXISTE | a::ASA_MALA => {}
-            e => return Err(alloc::format!("no se deja leer ({})", e)),
-        }
-    }
-    Err("no hay".into())
+/// El texto del ajuste (`ENV:`, `ENVARC:` o lo de fábrica). `Err` con el porqué ("no hay").
+fn texto_rom_amiga() -> Result<Vec<u8>, String> {
+    leer_ajuste(rom_amiga::FICHERO)
 }
 
 fn leer_rom_amiga() -> AjAmiga {
     let (eleccion, problema) = match texto_rom_amiga() {
-        Ok((b, _)) => match kit::idioma::texto::Ajustes::leer(&b) {
+        Ok(b) => match kit::idioma::texto::Ajustes::leer(&b) {
             Ok(x) => {
                 let pares: Vec<(String, String)> = x.todos().map(|(c, v)| (String::from(c), String::from(v))).collect();
                 let (e, p) = rom_amiga::de_pares(pares.iter().map(|(c, v)| (c.as_str(), v.as_str())));
@@ -2233,7 +2240,7 @@ fn roms_en_cajon() -> Vec<(String, u64)> {
     let mut l = Vec::new();
     let Some(ses) = Sesion::abrir() else { return l };
     let Some((_, cajon)) = raiz_de_camino(rom_amiga::CAJON) else { return l };
-    let (e, asa, _, _, _) = ses.pedir(a::BUSCAR, 0, 0, 0, cajon);
+    let (e, asa, _, _, _) = ses.pedir(a::BUSCAR, RAIZ_HOME, 0, 0, cajon);
     if e != a::BIEN {
         return l;
     }
@@ -2267,12 +2274,11 @@ fn roms_en_cajon() -> Vec<(String, u64)> {
     l
 }
 
-/// Guarda la elección en el ajuste de la raíz 0 (sobre lo que había: sus comentarios y lo demás se quedan), con sus
-/// cajones si faltan. Lo que pasó, para la consola.
+/// Pone la elección en `ENV:` (sobre lo que había: sus comentarios y lo demás se quedan) y la guarda en `ENVARC:`, por
+/// `sesiones`. Lo que pasó, para la consola.
 fn guardar_rom_amiga(e: &rom_amiga::Eleccion) -> String {
-    use dashos::protocolo::archivos as a;
     use kit::idioma::texto::Ajustes;
-    let antes = texto_rom_amiga().ok().filter(|(_, propio)| *propio).map(|(b, _)| b);
+    let antes = texto_rom_amiga().ok();
     let mut x = antes.as_deref().and_then(|b| Ajustes::leer(b).ok()).unwrap_or_else(|| {
         let mut x = Ajustes::nuevo();
         x.comentar(rom_amiga::CABECERA);
@@ -2288,41 +2294,11 @@ fn guardar_rom_amiga(e: &rom_amiga::Eleccion) -> String {
             x.quitar(rom_amiga::CLAVE);
         }
     }
-    let texto = x.texto();
-    let Some(ses) = Sesion::abrir() else { return String::from("sin servicio de archivos") };
-    if texto.len() > ses.ventana().len() {
-        return String::from("demasiado grande");
+    match escribir_env(rom_amiga::FICHERO, x.texto().as_bytes()) {
+        Ok(n) => alloc::format!("ENV:{}: {} bytes; guardado en ENVARC:: {}", rom_amiga::FICHERO, n, guardar_en_envarc(rom_amiga::FICHERO)),
+        Err(porque) if porque == "sin sesión" => String::from("sin sesión: no se guarda"),
+        Err(porque) => alloc::format!("ENV:{}: no se escribe ({})", rom_amiga::FICHERO, porque),
     }
-    // Los cajones de delante (Prefs, Env-Archive, Amiga), como `escribir_env`.
-    let (cajones, fichero) = AMIGA_ENVARC.rsplit_once('/').unwrap();
-    let mut dir = 0u32;
-    for parte in cajones.split('/') {
-        let (mut e, mut asa, _, _, _) = ses.pedir(a::BUSCAR, dir, 0, 0, parte);
-        if e == a::NO_EXISTE {
-            (e, asa, _, _, _) = ses.pedir(a::CREAR, dir, a::CAJON as u64, 0, parte);
-        }
-        if dir != 0 {
-            ses.pedir(a::CERRAR, dir, 0, 0, "");
-        }
-        if e != a::BIEN {
-            return alloc::format!("Home:{} ({})", cajones, e);
-        }
-        dir = asa;
-    }
-    let (mut e, mut asa, _, _, _) = ses.pedir(a::BUSCAR, dir, 0, 0, fichero);
-    if e == a::NO_EXISTE {
-        (e, asa, _, _, _) = ses.pedir(a::CREAR, dir, a::FICHERO as u64, 0, fichero);
-    }
-    ses.pedir(a::CERRAR, dir, 0, 0, "");
-    if e != a::BIEN {
-        return alloc::format!("Home:{} ({})", AMIGA_ENVARC, e);
-    }
-    ses.ventana()[..texto.len()].copy_from_slice(texto.as_bytes());
-    let recorta = ses.pedir(a::TAMANO, asa, 0, texto.len() as u64, "").0;
-    let (escribe, _, escritos, _, _) = ses.pedir(a::ESCRIBIR, asa, 0, texto.len() as u64, "");
-    ses.pedir(a::CERRAR, asa, 0, 0, "");
-    let estado = if recorta != a::BIEN { recorta } else { escribe };
-    alloc::format!("ENVARC:{} (Home:{}): {}, {} bytes", rom_amiga::FICHERO, AMIGA_ENVARC, estado, escritos)
 }
 
 /// Las filas de Ajustes > Caja Amiga: la ROM en uso, "Elegir ROM…", "Usar AROS" y, tras elegir, las de
@@ -3633,9 +3609,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                                 e.empezar(TEMA_OBJ, dashos_tema_v1::req::CAJAS).texto(Some(&texto)).fin();
                                 c.mandar(&e);
                             }
-                            let (guardado, bytes) = guardar_prefs(FICHERO_CAJAS, texto.as_bytes());
-                            let releido = leer_cajas() == Ok(cajas.clone());
-                            println!("  [centro] Programas de las cajas: {}; guardado: {} ({} bytes); releído: {}", if general == Aspecto::Dashos { "como DashOS" } else { "originales" }, guardado, bytes, if releido { "sí" } else { "no" });
+                            println!("  [centro] Programas de las cajas: {}; {}", if general == Aspecto::Dashos { "como DashOS" } else { "originales" }, guardar_cajas(&cajas));
                             (lineas_registro, lista_fondos) = apariencia(&ap, &cajas);
                             i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));
                             cambio = true;
@@ -3655,9 +3629,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                                 e.empezar(TEMA_OBJ, dashos_tema_v1::req::CAJAS).texto(Some(&texto)).fin();
                                 c.mandar(&e);
                             }
-                            let (guardado, bytes) = guardar_prefs(FICHERO_CAJAS, texto.as_bytes());
-                            let releido = leer_cajas() == Ok(cajas.clone());
-                            println!("  [centro] Ampliar ventanas Amiga: {}; guardado: {} ({} bytes); releído: {}", nombre_escala(siguiente), guardado, bytes, if releido { "sí" } else { "no" });
+                            println!("  [centro] Ampliar ventanas Amiga: {}; {}", nombre_escala(siguiente), guardar_cajas(&cajas));
                             (lineas_registro, lista_fondos) = apariencia(&ap, &cajas);
                             i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));
                             cambio = true;
@@ -3677,11 +3649,10 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                                 e.empezar(TEMA_OBJ, dashos_tema_v1::req::CAJAS).texto(Some(&texto)).fin();
                                 c.mandar(&e);
                             }
-                            let (guardado, bytes) = guardar_prefs(FICHERO_CAJAS, texto.as_bytes());
-                            let releido = leer_cajas() == Ok(cajas.clone());
-                            // S3: el tope de verdad lo pone el kernel; se lo pide `sesiones`, que relee el fichero.
+                            let guardado = guardar_cajas(&cajas);
+                            // S3: el tope de verdad lo pone el kernel; se lo pide `sesiones` (se lo dice el centro).
                             let tope = cajas_a_sesiones(siguiente);
-                            println!("  [centro] Memoria de la caja Amiga: {} MB; guardado: {} ({} bytes); releído: {}; tope del grupo: {}", siguiente, guardado, bytes, if releido { "sí" } else { "no" }, tope);
+                            println!("  [centro] Memoria de la caja Amiga: {} MB; {}; tope del grupo: {}", siguiente, guardado, tope);
                             (lineas_registro, lista_fondos) = apariencia(&ap, &cajas);
                             i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));
                             cambio = true;

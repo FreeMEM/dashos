@@ -80,6 +80,10 @@ const ARCHIVOS_ALTAS: u32 = 8;
 /// Los programas del escritorio que se ceden a sí mismos esas mismas raíces (S6b): su tabla de nombres lleva también
 /// los volúmenes.
 const CEDEN_RAICES: &[&str] = &["workbench", "explorador"];
+/// S44, parte 2: los programas del escritorio que reciben al entrar el `Home:` de verdad de su usuario (su volumen
+/// cifrado, en `RAIZ_HOME`, para leer y escribir; `home_entrar`): los que se ceden raíces y el centro de control (la ROM
+/// de la caja Amiga, de `Home:Amiga/ROM`, y los temas de iconos, de `Home:Iconos`).
+const RECIBEN_HOME: &[&str] = &["workbench", "explorador", "centro"];
 /// Idiomas (paso 4): programas de `inicio` que nacen con el disco en la raíz 1, solo para leer (`RAICES_DE_MAS` de
 /// `inicio`), y a los que `sesiones` pone en la 3, también solo para leer, el `RAM:` de la sesión de su usuario cuando
 /// entra (`ram_entrar`): su tabla de nombres trae `SYS:` y `RAM:`, y por ellos leen `LOCALE:` y `ENV:`.
@@ -866,7 +870,7 @@ fn copiar_a_ram(uid: u32, vol: &[u8], origen: &[u8], destino: &[u8], solo_cajon:
 fn home_entrar(uid: u32, cuenta: &str, fichas: &[Option<Ficha>]) {
     use dashos::protocolo::archivos as a;
     let vol = &cuenta.as_bytes()[..cuenta.len().min(16)];
-    for f in fichas.iter().flatten().filter(|f| f.uid == uid && es(f, CEDEN_RAICES)) {
+    for f in fichas.iter().flatten().filter(|f| f.uid == uid && es(f, RECIBEN_HOME)) {
         let mut r = cabecera_ram(a::VOL_RAIZ, uid, uid);
         r[8..16].copy_from_slice(&f.marca.to_le_bytes());
         r[16] = RAIZ_HOME;
@@ -1055,6 +1059,10 @@ fn tabla_de(f: &Ficha, asignaciones: &Tabla, progdir: u8) -> Tabla {
     }
     if es(f, LEEN_IDIOMA) {
         let _ = propia.poner_volumen(b"SYS", RAIZ_SYS, b"");
+        // S44, parte 2: el centro, también su `Home:` (`RECIBEN_HOME`).
+        if es(f, RECIBEN_HOME) && tiene_cuenta(f.uid) {
+            let _ = propia.poner_volumen(b"Home", RAIZ_HOME, b"");
+        }
         let _ = propia.poner_volumen(b"RAM", RAIZ_RAM, b"");
     }
     // Shell nativo: el `PROGDIR:` de un ayudante está en otra raíz (o no está).
