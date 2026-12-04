@@ -1894,7 +1894,12 @@ while time.time() - inicio < total:
                       36: True,
                       37: "[explorador] acabado: Mover \"datos.bin\" a Privado" in texto,
                       38: "[explorador] cierra la ventana 2" in texto,
-                      39: "[explorador] sin ventanas abiertas" in texto}
+                      39: "[explorador] sin ventanas abiertas" in texto,
+                      # S43: buscar en los archivos desde el menú de la barra (Super, "nota", Intro en la última fila).
+                      40: texto.count("[barra] lanzador abierto") > globals().get("lanzador_ex", 1 << 30),
+                      41: '[barra] busca "nota": ' in texto,
+                      42: '[explorador] buscar "nota" desde el menú: en la ventana 3' in texto and origen_ex(3),
+                      43: cuenta("[explorador] sin ventanas abiertas") >= 2}
             if ex > 1 and not espera.get(ex - 1, True):
                 if time.time() > reintento:
                     # No llegó: se deja (las líneas que falten lo dirán).
@@ -2203,6 +2208,26 @@ while time.time() - inicio < total:
                     tecla_ex("ctrl-w")
             elif ex == 39:
                 sitio = True
+            elif ex == 40:
+                # S43: el menú de la barra con Super; "nota" deja solo la fila de buscarlo en los archivos.
+                sitio = True
+                globals()["lanzador_ex"] = texto.count("[barra] lanzador abierto")
+                tecla_ex("meta_l")
+            elif ex == 41:
+                sitio = True
+                escribir_ex("nota")
+            elif ex == 42:
+                sitio = True
+                tecla_ex("ret")
+            elif ex == 43:
+                # La ventana de la búsqueda, cerrada (un clic en ella para darle el teclado y Ctrl+W).
+                o3 = origen_ex(3)
+                if o3:
+                    sitio = True
+                    ir_ex(o3[0] + 300, o3[1] + 300)
+                    clic_ex()
+                    time.sleep(0.4)
+                    tecla_ex("ctrl-w")
             if sitio is None:
                 # No se sabe dónde: se deja.
                 ex = 99

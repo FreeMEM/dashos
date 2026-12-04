@@ -127,7 +127,9 @@ const SIGUEN_SESIONES: &[&str] = &["compositor", "sonido", "avisos"];
 /// S8: y el servicio `paq`: solo `sesiones` le manda las tandas de paquetes ya confirmadas.
 /// La consola: `sesiones` le da por ahí la llave por la que le manda lo que sale por la serie, para apuntarlo en
 /// `Estado:Registros/consola` (lo contó el usuario, 2026-12-03).
-const A_SESIONES: &[&str] = &["selector", "instalador", "paq", "consola"];
+/// S43: y el explorador: `sesiones` le pasa lo que se busca en los archivos desde el menú de la barra
+/// (`BUSCAR_ARCHIVOS`).
+const A_SESIONES: &[&str] = &["selector", "instalador", "paq", "consola", "explorador"];
 /// Si `sesiones` recibe una copia sin marca del canal que sirve `programa`.
 fn va_a_sesiones(programa: &str) -> bool {
     SIGUEN_SESIONES.contains(&programa) || A_SESIONES.contains(&programa)

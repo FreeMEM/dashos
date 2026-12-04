@@ -473,7 +473,7 @@ fn clave_icono(e: &Entrada) -> String {
 /// `caja_linux_invitado.py`). `None` para los de DashOS, que aún no traen icono (la inicial).
 fn camino_icono(e: &Entrada) -> Option<String> {
     match e.mundo {
-        Mundo::DashOS => None,
+        Mundo::DashOS | Mundo::Archivos => None,
         Mundo::Linux => Some(alloc::format!("Iconos/Linux/{}.png", e.clave)),
         Mundo::Amiga => {
             let (vol, resto) = e.clave.split_once(':')?;
@@ -1604,6 +1604,8 @@ fn principal() -> u64 {
                 }
                 Mundo::Amiga => println!("  [barra] pide a la caja Amiga {}: {}", e.clave, lanzar_caja(c, s::LANZAR_AMIGA, &e.clave)),
                 Mundo::Linux => println!("  [barra] pide a la caja Linux {}: {}", e.clave, lanzar_caja(c, s::LANZAR_LINUX, &e.clave)),
+                // S43: buscar en los archivos, por `sesiones` y el explorador de quien está delante.
+                Mundo::Archivos => println!("  [barra] busca \"{}\" en los archivos: {}", e.clave, lanzar_caja(c, s::BUSCAR_ARCHIVOS, &e.clave)),
             }
         };
         // S10: lo de los menús del programa activo.

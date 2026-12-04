@@ -66,8 +66,32 @@ pub fn bucle(app: &mut App) -> u64 {
 }
 
 /// Un pedido por el canal "explorador": solo del Workbench (por el nombre que da `inicio` a su marca). "abrir", la
-/// raíz (un byte) y los nombres separados por un 0; cada uno tiene que valer.
+/// raíz (un byte) y los nombres separados por un 0; cada uno tiene que valer. Y, sin marca (solo `sesiones` e `inicio`
+/// escriben así), lo que se busca desde el menú de la barra (S43, `BUSCAR_ARCHIVOS`): una ventana en `Home:` que lo
+/// busca en él y en lo de dentro. Sin `Home:` (no ha entrado nadie), nada.
 fn atender_pedido(app: &mut App, m: &[u8], marca: u64) {
+    use dashos::protocolo::sesiones::{MAX_BUSCAR, PEDIDO_BUSCAR};
+    if marca == 0
+        && let Some(texto) = m.strip_prefix(PEDIDO_BUSCAR)
+    {
+        let Some(texto) = core::str::from_utf8(texto).ok().filter(|t| !t.trim().is_empty() && t.len() <= MAX_BUSCAR && !t.chars().any(char::is_control)) else {
+            println!("  [explorador] buscar desde el menú: lo que se busca no vale");
+            return;
+        };
+        if !app.home_lista() {
+            println!("  [explorador] buscar \"{}\" desde el menú: sin Home: todavía", texto);
+            return;
+        }
+        let lugar = Lugar::raiz(RAIZ_HOME);
+        if !app.nueva_ventana(lugar.clone()) {
+            let Some(k) = app.ventanas.len().checked_sub(1) else { return };
+            app.nueva_pestana(k, lugar);
+        }
+        let k = app.ventanas.len() - 1;
+        println!("  [explorador] buscar \"{}\" desde el menú: en la ventana {}", texto, app.ventanas[k].numero);
+        app.empezar_busqueda(k, texto);
+        return;
+    }
     if marca == 0 {
         if m.len() == 24 {
             let quien = u64::from_le_bytes(m[..8].try_into().unwrap());

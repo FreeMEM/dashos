@@ -30,6 +30,9 @@ pub enum Mundo {
     Amiga,
     /// La caja Linux, con el nombre de su `.desktop` (`LANZAR_LINUX`).
     Linux,
+    /// S43: la última fila, mientras se escribe: buscar lo escrito en los archivos (`BUSCAR_ARCHIVOS`, por el
+    /// explorador). No es un programa: no sale en `nombres` ni casa con la búsqueda.
+    Archivos,
 }
 
 impl Mundo {
@@ -40,6 +43,7 @@ impl Mundo {
             Mundo::DashOS => "",
             Mundo::Amiga => "68K",
             Mundo::Linux => "Linux",
+            Mundo::Archivos => "Archivos",
         }
     }
 }
@@ -56,6 +60,16 @@ pub struct Entrada {
 }
 
 impl Entrada {
+    /// La fila de buscar `busca` en los archivos.
+    pub fn buscar(busca: &str) -> Entrada {
+        Entrada {
+            nombre: alloc::format!("Buscar \"{}\" en los archivos", busca.trim()),
+            mundo: Mundo::Archivos,
+            clave: String::from(busca.trim()),
+            de: String::from("Carpeta personal y lo de dentro"),
+        }
+    }
+
     pub fn dashos(nombre: &str) -> Entrada {
         Entrada { nombre: String::from(nombre), mundo: Mundo::DashOS, clave: String::from(nombre), de: alloc::format!("Programas/{}", nombre) }
     }
@@ -153,7 +167,13 @@ impl Lista {
         self.filtrar();
     }
 
+    /// Los que casan con la búsqueda: primero los que empiezan por ella y luego los que la contienen. Con algo escrito,
+    /// al final, la fila de buscarlo en los archivos.
     pub fn filtrar(&mut self) {
+        if self.programas.last().is_some_and(|p| p.mundo == Mundo::Archivos) {
+            self.programas.pop();
+            self.minusculas.pop();
+        }
         let b = self.busca.to_lowercase();
         let mut empiezan = Vec::new();
         let mut contienen = Vec::new();
@@ -165,6 +185,11 @@ impl Lista {
             }
         }
         empiezan.extend(contienen);
+        if !self.busca.trim().is_empty() {
+            self.programas.push(Entrada::buscar(&self.busca));
+            self.minusculas.push(String::new());
+            empiezan.push(self.programas.len() - 1);
+        }
         self.vistos = empiezan;
         self.elegido = 0;
         self.primero = 0;
@@ -213,11 +238,12 @@ impl Lista {
 
     /// Los nombres que casan, para el registro (los primeros 8, y cuántos más).
     pub fn nombres(&self) -> String {
-        if self.vistos.is_empty() {
+        let vistos: Vec<usize> = self.vistos.iter().copied().filter(|&i| self.programas[i].mundo != Mundo::Archivos).collect();
+        if vistos.is_empty() {
             return String::from("ninguno");
         }
         let mut s = String::new();
-        for (k, &i) in self.vistos.iter().take(8).enumerate() {
+        for (k, &i) in vistos.iter().take(8).enumerate() {
             if k > 0 {
                 s.push(' ');
             }
@@ -226,8 +252,8 @@ impl Lista {
                 s.push_str(&alloc::format!("({})", self.programas[i].mundo.marca()));
             }
         }
-        if self.vistos.len() > 8 {
-            s.push_str(&alloc::format!(" y {} más", self.vistos.len() - 8));
+        if vistos.len() > 8 {
+            s.push_str(&alloc::format!(" y {} más", vistos.len() - 8));
         }
         s
     }
@@ -266,9 +292,18 @@ mod pruebas {
         assert_eq!(l.en_fila(2), Some(5));
         assert_eq!(l.en_fila(3), None);
         l.escribir('x');
-        assert_eq!((l.nombres().as_str(), l.elegido().map(|e| e.nombre.as_str())), ("ninguno", None));
+        // Ningún programa; queda la fila de buscar "x" en los archivos (no sale en `nombres`).
+        assert_eq!(l.nombres(), "ninguno");
+        assert_eq!(l.elegido().map(|e| (e.mundo, e.clave.as_str())), Some((Mundo::Archivos, "x")));
         l.mover(true);
-        assert_eq!(l.en_fila(0), None);
+        assert_eq!(l.en_fila(0), Some(0));
+        assert_eq!(l.en_fila(1), None);
+        // Al borrar, se va; con espacios solos, no sale.
+        l.borrar();
+        assert!(l.programas.iter().all(|p| p.mundo != Mundo::Archivos));
+        l.escribir(' ');
+        assert!(l.programas.iter().all(|p| p.mundo != Mundo::Archivos));
+        assert_eq!(l.programas.len(), 6);
     }
 
     /// Hostil: miles de programas con nombres enormes y raros, búsquedas largas, letras de control y moverse de más.
@@ -285,11 +320,13 @@ mod pruebas {
         }
         assert_eq!(l.busca.chars().count(), MAX_BUSCA);
         assert!(!l.escribir('\u{7}'));
-        assert_eq!(l.vistos.len(), MAX_PROGRAMAS);
+        // Todos casan, y al final la fila de buscarlo en los archivos.
+        assert_eq!(l.vistos.len(), MAX_PROGRAMAS + 1);
         for _ in 0..20_000 {
             l.mover(true);
         }
-        assert_eq!(l.elegido, MAX_PROGRAMAS - 1);
+        assert_eq!(l.elegido, MAX_PROGRAMAS);
+        assert_eq!(l.elegido().map(|e| e.mundo), Some(Mundo::Archivos));
         assert!(l.elegido >= l.primero && l.elegido < l.primero + l.filas);
         for _ in 0..20_000 {
             l.mover(false);

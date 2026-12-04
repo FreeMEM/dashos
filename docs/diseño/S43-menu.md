@@ -50,6 +50,12 @@ Como en DMS: arriba la caja de buscar, debajo unas pestañas y la lista.
   DashOS sepa qué programa abre cada tipo.
 - Buscar dentro de los archivos necesita un índice. Queda para después.
 
+**Hecho, primera forma (2026-12-04).** Con algo escrito, la última fila del menú es "Buscar "…" en los archivos". Intro
+la pide a `sesiones` (`BUSCAR_ARCHIVOS`): la barra es del sistema y no lee `Home:`. `sesiones` se la pasa al explorador
+de quien está delante, por la copia sin marca de su canal, y el explorador abre una ventana en `Home:` que busca por
+nombre ahí y en lo de dentro, con su búsqueda de siempre. Así los resultados salen en el explorador, no en el menú.
+Falta lo de arriba: los resultados en el propio menú, `Work:`, los topes y abrir la carpeta con el archivo elegido.
+
 ## Por partes
 
 1. La lista de tres mundos con su marca, y abrir por `sesiones`. Sin pestañas todavía.

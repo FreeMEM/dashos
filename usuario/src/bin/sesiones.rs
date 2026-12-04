@@ -2221,6 +2221,8 @@ fn principal() -> u64 {
     // La llave sin marca del selector de ficheros (0 hasta que llegue de `inicio`): de ella sale la que se da a lo que
     // se lanza, y por ella se le presenta.
     let mut selector = 0u32;
+    // S43: la copia sin marca del canal del explorador, para `BUSCAR_ARCHIVOS`; 0 si no hay.
+    let mut explorador = 0u32;
     let mut detras_dicho = [0u32; MAX_DETRAS];
     let mut idos = [0u64; 8];
     let mut ido = 0;
@@ -2543,6 +2545,11 @@ fn principal() -> u64 {
                     selector = ll[0];
                     usadas = 1;
                     println!("  [sesiones] dará el selector de ficheros a lo que lance");
+                }
+                if nombre(&quien) == "explorador" && explorador == 0 {
+                    explorador = ll[0];
+                    usadas = 1;
+                    println!("  [sesiones] pasará al explorador lo que se busque en los archivos desde el menú");
                 }
                 let hueco = match nombre(&quien) {
                     "compositor" => Some(&mut siguen.compositor),
@@ -4081,6 +4088,29 @@ fn principal() -> u64 {
                         mandar_o_esperar(oyente, &mut esperando[1], &p[..8 + nl])
                     };
                     println!("  [sesiones] {} abre el programa de Linux {}: {}", nombre(&pide), core::str::from_utf8(id).unwrap_or("?"), r);
+                    dashos::canal_escribir(respuesta, &r.to_le_bytes(), &[]);
+                }
+                BUSCAR_ARCHIVOS => {
+                    // S43: buscar en los archivos desde el menú de la barra. La barra no lee `Home:`: el explorador de
+                    // quien está delante, sí. Solo de la barra, con alguien delante y un texto corto sin letras de control.
+                    let nl = u32_en(4) as usize;
+                    let texto = m.get(8..8 + nl).unwrap_or(b"");
+                    let pide = yo.map(|f| f.nombre).unwrap_or([b'?'; 16]);
+                    let vale = !texto.is_empty() && nl <= MAX_BUSCAR && core::str::from_utf8(texto).is_ok_and(|t| !t.chars().any(char::is_control));
+                    let suyo = fichas.iter().flatten().any(|f| nombre(&f.nombre) == "explorador" && f.uid == activa);
+                    let r = if !(vale && yo.is_some_and(|f| es(&f, &["barra"])) && activa != 0) {
+                        registro.apuntar(R_LANZAR, PROTEGIDO, &pide, texto);
+                        PROTEGIDO
+                    } else if explorador == 0 || !suyo {
+                        NO_EXISTE
+                    } else {
+                        let mut p = [0u8; 8 + MAX_BUSCAR];
+                        let n = PEDIDO_BUSCAR.len();
+                        p[..n].copy_from_slice(PEDIDO_BUSCAR);
+                        p[n..n + nl].copy_from_slice(texto);
+                        if dashos::canal_escribir(explorador, &p[..n + nl], &[]) == 0 { 0 } else { NO_EXISTE }
+                    };
+                    println!("  [sesiones] {} busca \"{}\" en los archivos: {}", nombre(&pide), core::str::from_utf8(texto).unwrap_or("?"), r);
                     dashos::canal_escribir(respuesta, &r.to_le_bytes(), &[]);
                 }
                 LANZAR_AMIGA => {
