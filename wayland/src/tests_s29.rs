@@ -9,7 +9,8 @@ use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::escena::marca::{self, COLOR_LINUX, GROSOR};
+use crate::escena::marca::{self, GROSOR};
+use crate::escena::efectos;
 use crate::escena::portapapeles::{escribir_aviso, Aviso, Tipo, PEGAR_MS};
 use crate::escena::*;
 use crate::servidor::*;
@@ -109,6 +110,7 @@ fn abrir(escena: &mut Escena<Mem>, con: &mut Conexion, c: Cliente, w: i32, h: i3
 fn escena_800() -> Escena<Mem> {
     let mut escena = Escena::new(Mem::default(), 0xff20_4060);
     escena.sombras = false;
+    escena.efectos = efectos::Efectos::default();
     escena.poner_salidas(vec![Salida { global: 6, nombre: "DASHOS-1".into(), descripcion: String::new(), rect: Rect { x: 0, y: 0, w: 800, h: 600 }, mhz: 60_000 }]);
     escena
 }
@@ -127,9 +129,16 @@ fn en(p: &[u32], x: i32, y: i32) -> u32 {
     p[(y * 800 + x) as usize] | 0xff00_0000
 }
 
-/// Un programa de la caja Linux (subconexión: marca 9 con el número encima) lleva el borde ámbar por dentro de su
-/// ventana y la pestaña "LINUX" encima de su esquina; uno nativo con la misma ventana, no. Al irse la ventana, la marca
-/// se va (se daña donde estaba).
+/// Si el píxel es del borde de las cajas: claro (el gris neutro del neón, aunque titile), ni lo del programa
+/// (0x404040) ni el fondo.
+fn es_borde(p: &[u32], x: i32, y: i32) -> bool {
+    let c = en(p, x, y);
+    [16, 8, 0].iter().all(|s| (c >> s) & 0xff > 0x70)
+}
+
+/// Un programa de la caja Linux (subconexión: marca 9 con el número encima) lleva el borde neutro en el lado izquierdo
+/// de su ventana, sin pestaña ni nombre (lo pidió el usuario el 2026-12-04); uno nativo con la misma ventana, no. Al
+/// irse la ventana, el borde se va (se daña donde estaba).
 #[test]
 fn marca_de_las_ventanas_de_la_caja() {
     let mut escena = escena_800();
@@ -142,31 +151,27 @@ fn marca_de_las_ventanas_de_la_caja() {
     escena.colocar(2, 7, 450, 300);
     let ((lx, ly), (nx, ny)) = (sitio(&escena, linux), sitio(&escena, 2));
     let p = componer(&mut escena);
-    // El borde: las cuatro tiras, por dentro.
-    for (x, y) in [(lx, ly + 60), (lx + GROSOR - 1, ly + 60), (lx + 199, ly + 60), (lx + 100, ly), (lx + 100, ly + 119)] {
-        assert_eq!(en(&p, x, y), COLOR_LINUX, "borde en ({x}, {y})");
+    // El borde: solo el lado izquierdo, de arriba abajo.
+    for y in [ly, ly + 60, ly + 119] {
+        assert!(es_borde(&p, lx, y), "borde en ({lx}, {y}): {:#x}", en(&p, lx, y));
     }
-    // Dentro del borde, lo del programa (0x40404040 de la memoria de prueba).
-    assert_eq!(en(&p, lx + GROSOR + 2, ly + 60) & 0xffffff, 0x404040);
-    // La pestaña, por dentro de la esquina (sin solapas: nada fuera de la ventana): su fondo es ámbar; encima de la
-    // ventana, nada suyo.
-    let (pw, ph) = marca::medida_pestana(marca::TEXTO_LINUX);
-    assert_eq!(en(&p, lx + GROSOR + 1, ly + GROSOR + 1), COLOR_LINUX);
-    assert!((0..pw).any(|x| (0..ph).any(|y| en(&p, lx + GROSOR + x, ly + GROSOR + y) == marca::TINTA)), "las letras");
-    assert_ne!(en(&p, lx + 1, ly - 2), COLOR_LINUX, "fuera de la ventana, nada");
-    // La nativa: ni borde ni pestaña.
-    assert_ne!(en(&p, nx, ny + 60), COLOR_LINUX);
-    assert_ne!(en(&p, nx + GROSOR + 1, ny + GROSOR + 1), COLOR_LINUX);
-    // Se va la de Linux: lo de donde estaba la pestaña vuelve al fondo (o a lo que hubiera debajo).
+    // Los otros lados y la esquina de la pestaña de antes, lo del programa.
+    for (x, y) in [(lx + 199, ly + 60), (lx + 100, ly + 1), (lx + 100, ly + 118), (lx + GROSOR + 2, ly + GROSOR + 2), (lx + efectos::ANCHO_BORDE, ly + 60)] {
+        assert_eq!(en(&p, x, y) & 0xffffff, 0x404040, "sin borde en ({x}, {y})");
+    }
+    // La nativa: sin borde.
+    assert!(!es_borde(&p, nx, ny + 60));
+    // Se va la de Linux: donde estaba el borde vuelve al fondo.
     escena.adios(linux);
     let mut p2 = p.clone();
     escena.componer(&mut p2, 800, 600, 800, 0, &mut |_, _, _| {});
-    assert_ne!(en(&p2, lx + 1, ly - ph + 1), COLOR_LINUX);
+    assert!(!es_borde(&p2, lx, ly + 60));
     assert!(escena.de_caja.is_empty());
 }
 
-/// La caja Amiga (rama `amiga-integrada`): su marca es azul con "68K" en la pestaña, junto a una de la caja Linux
-/// (ámbar); el título en la barra de la pantalla, con "68K · " delante.
+/// La caja Amiga y la Linux llevan el mismo borde, del mismo color: no se sabe cuál es cuál. El título, en la barra de
+/// la pantalla, tal cual. Lo que dice la caja del hueco de su barra (`dashos_tema_v1.marca`) se guarda, y lo absurdo no
+/// rompe nada.
 #[test]
 fn marca_de_la_caja_amiga() {
     let mut escena = escena_800();
@@ -180,56 +185,86 @@ fn marca_de_la_caja_amiga() {
     escena.colocar(linux, 7, 450, 300);
     let ((ax, ay), (lx, ly)) = (sitio(&escena, amiga), sitio(&escena, linux));
     let p = componer(&mut escena);
-    assert_eq!(en(&p, ax, ay + 60), marca::COLOR_AMIGA);
-    assert_eq!(en(&p, lx, ly + 60), COLOR_LINUX);
-    let (pw, ph) = marca::medida_pestana(marca::TEXTO_AMIGA);
-    // La pestaña de la caja Amiga va arriba a la derecha (a la izquierda tapaba el gadget de cerrar de intuition): sin
-    // hueco de la caja, con el margen fijo.
-    let caja = Rect { x: ax, y: ay, w: 200, h: 120 };
-    let s0 = marca::sitio_pestana(caja, caja, (pw, ph), true, None);
-    assert_eq!(en(&p, ax + 20, ay + 1), marca::COLOR_AMIGA, "sin hueco, la tira de arriba");
-    assert!(s0.x > ax + GROSOR + pw && s0.x + pw <= ax + 200 - GROSOR && s0.y == ay + GROSOR, "{s0:?}");
-    let letras = |p: &[u32], s: Rect| (0..pw).any(|x| (0..ph).any(|y| en(p, s.x + x, s.y + y) == marca::TINTA_AMIGA));
-    assert!(letras(&p, s0), "las letras, a la derecha");
-    assert!(!letras(&p, Rect { x: ax + GROSOR, y: ay + GROSOR, w: pw, h: ph }), "nada a la izquierda (el gadget de cerrar)");
-    // La caja dice el hueco de su barra (`dashos_tema_v1.marca`): la pestaña, justo a su izquierda.
+    for d in [0, 30, 60, 119] {
+        assert!(es_borde(&p, ax, ay + d));
+        assert_eq!(en(&p, ax, ay + d), en(&p, lx, ly + d), "el mismo borde a {d}");
+    }
+    assert_eq!(en(&p, ax + 20, ay + 1) & 0xffffff, 0x404040, "arriba, sin tira ni pestaña");
     let mut e = Escritor::new();
     e.empezar(2, wl_registry::req::BIND).uint(6).texto(Some("dashos_tema_v1")).uint(6).uint(60).fin();
     e.empezar(60, dashos_tema_v1::req::MARCA).uint(7).int(46).int(22).fin();
     mandar(&mut escena, &mut a, amiga, &e);
     assert_eq!(escena.clientes[&amiga].superficies[&7].hueco_marca, Some((46, 22)));
     let mut p = p;
-    escena.componer(&mut p, 800, 600, 800, 0, &mut |_, _, _| {});
-    // La tira de arriba ya no tapa la barra de intuition (su título y sus gadgets); las de los lados siguen.
-    assert_ne!(en(&p, ax + 20, ay + 1), marca::COLOR_AMIGA, "la tira de arriba, fuera");
-    assert_eq!(en(&p, ax + 1, ay + 60), marca::COLOR_AMIGA, "la de la izquierda sigue");
-    let s1 = marca::sitio_pestana(caja, caja, (pw, ph), true, Some((46, 22)));
-    assert_eq!(s1.x + pw, ax + 200 - 46 - 6);
-    assert!(letras(&p, s1), "las letras, a la izquierda de los gadgets");
-    // Huecos absurdos (por el protocolo): la pestaña sigue en su ventana, entera, y no se va.
-    for (d, h) in [(-5, 22), (100_000, 22), (10, -1), (10, 100_000), (i32::MIN, i32::MAX), (i32::MAX, i32::MIN), (200, 22)] {
+    for (d, h) in [(-5, 22), (100_000, 22), (i32::MIN, i32::MAX), (200, 22)] {
         let mut e = Escritor::new();
         e.empezar(60, dashos_tema_v1::req::MARCA).uint(7).int(d).int(h).fin();
         mandar(&mut escena, &mut a, amiga, &e);
-        let s = marca::sitio_pestana(caja, caja, (pw, ph), true, Some((d, h)));
-        assert!(s.x >= ax + GROSOR && s.x + pw <= ax + 200 - GROSOR && s.y == ay + GROSOR, "({d}, {h}): {s:?}");
         escena.componer(&mut p, 800, 600, 800, 0, &mut |_, _, _| {});
-        assert!(letras(&p, s), "({d}, {h}): la pestaña se fue");
+        assert!(es_borde(&p, ax, ay + 60), "({d}, {h}): el borde sigue");
     }
-    // De una superficie que no es suya, o que no existe: nada (ni se rompe la conexión).
+    // De una superficie que no existe: nada (ni se rompe la conexión).
     let mut e = Escritor::new();
     e.empezar(60, dashos_tema_v1::req::MARCA).uint(999).int(46).int(22).fin();
     mandar(&mut escena, &mut a, amiga, &e);
-    // Una ventana más pequeña que la pestaña: a la izquierda del todo, dentro.
-    let chica = Rect { x: 10, y: 10, w: 30, h: 20 };
-    let s = marca::sitio_pestana(chica, chica, (pw, ph), true, Some((5, 5)));
-    assert_eq!((s.x, s.y), (10 + GROSOR, 10 + GROSOR));
-    // Las de Linux, como antes: a la izquierda.
-    assert_eq!(marca::sitio_pestana(caja, caja, (pw, ph), false, Some((46, 22))).x, ax + GROSOR);
-    assert_eq!(marca::titulo_con(marca::PREFIJO_AMIGA, "GadTools"), "68K · GadTools");
-    assert_eq!(marca::titulo_con(marca::PREFIJO_AMIGA, ""), "");
+    escena.barras.push(77);
+    escena.revisar_titulo();
+    assert!(escena.avisos_titulo.iter().all(|t| !t.2.contains("68K") && !t.2.contains("Linux")), "{:?}", escena.avisos_titulo);
     escena.adios(amiga);
     assert!(escena.de_caja_amiga.is_empty());
+}
+
+/// Con los efectos de borde "fijo", el borde no cambia con el tiempo; con "ninguno", no hay borde. Con el neón, cambia
+/// y la escena se anima (quien atiende compone cada `PASO_MS`).
+#[test]
+fn efectos_del_borde() {
+    let mut escena = escena_800();
+    let linux: Cliente = 9 | (5 << 40);
+    escena.de_caja.push(linux);
+    let mut a = Conexion::new();
+    abrir(&mut escena, &mut a, linux, 200, 120, "foot");
+    escena.colocar(linux, 7, 100, 100);
+    let (lx, ly) = sitio(&escena, linux);
+    let mut p = componer(&mut escena);
+    assert!(escena.animando());
+    let antes: Vec<u32> = (0..120).map(|y| en(&p, lx, ly + y)).collect();
+    escena.componer(&mut p, 800, 600, 800, 700, &mut |_, _, _| {});
+    assert_ne!((0..120).map(|y| en(&p, lx, ly + y)).collect::<Vec<_>>(), antes, "el neón cambia");
+    escena.poner_efectos("bordes.siempre = fijo\nventanas.abrir = ninguno\nventanas.cerrar = ninguno\n");
+    escena.componer(&mut p, 800, 600, 800, 5000, &mut |_, _, _| {});
+    assert!(!escena.animando(), "fijo y sin destellos: nada que animar");
+    let fijo = en(&p, lx, ly + 60);
+    escena.componer(&mut p, 800, 600, 800, 9000, &mut |_, _, _| {});
+    assert_eq!(en(&p, lx, ly + 60), fijo);
+    escena.poner_efectos("bordes.siempre = ninguno\n");
+    escena.componer(&mut p, 800, 600, 800, 9100, &mut |_, _, _| {});
+    assert_eq!(en(&p, lx, ly + 60) & 0xffffff, 0x404040, "sin borde");
+}
+
+/// Al abrir una ventana, un brillo corre por sus bordes y se va; al cerrarla, otro donde estaba.
+#[test]
+fn destello_al_abrir_y_cerrar() {
+    let mut escena = escena_800();
+    let mut a = Conexion::new();
+    abrir(&mut escena, &mut a, 2, 200, 120, "Notas");
+    escena.colocar(2, 7, 100, 100);
+    let (x, y) = sitio(&escena, 2);
+    let mut p = componer(&mut escena);
+    assert!(escena.animando(), "el destello de abrir");
+    escena.componer(&mut p, 800, 600, 800, 300, &mut |_, _, _| {});
+    let encima = |p: &[u32]| (x - 1..x + 201).filter(|&i| en(p, i, y - 1) != 0xff20_4060).count();
+    assert!(encima(&p) > 20, "a media, el brillo por arriba: {}", encima(&p));
+    escena.componer(&mut p, 800, 600, 800, 700, &mut |_, _, _| {});
+    escena.componer(&mut p, 800, 600, 800, 740, &mut |_, _, _| {});
+    assert!(!escena.animando());
+    assert_eq!(encima(&p), 0, "acabado, se borra");
+    escena.adios(2);
+    escena.componer(&mut p, 800, 600, 800, 1000, &mut |_, _, _| {});
+    assert!(escena.animando(), "el destello de cerrar");
+    escena.componer(&mut p, 800, 600, 800, 1500, &mut |_, _, _| {});
+    escena.componer(&mut p, 800, 600, 800, 1540, &mut |_, _, _| {});
+    assert!(!escena.animando());
+    assert_eq!(encima(&p), 0);
 }
 
 /// La caja Amiga pone sus ventanas delante o detrás (`dashos_tema_v1.apilar`, versión 7: `ScreenToFront` y
@@ -269,38 +304,9 @@ fn apilar_de_la_caja_amiga() {
     escena.adios(amiga);
 }
 
-/// La pestaña que pone el compositor (`poner_pestanas`): se usa la suya, sus esquinas transparentes dejan ver la
-/// ventana; una de medida falsa (píxeles que no cuadran, enorme o vacía) no cambia la que había.
-#[test]
-fn pestana_del_compositor() {
-    let mut escena = escena_800();
-    let linux: Cliente = 9 | (3 << 40);
-    escena.de_caja.push(linux);
-    let mut b = Conexion::new();
-    abrir(&mut escena, &mut b, linux, 200, 120, "foot");
-    escena.colocar(linux, 7, 100, 100);
-    let (lx, ly) = sitio(&escena, linux);
-    // 20 × 10: opaca de un color propio salvo la esquina de abajo a la derecha, transparente.
-    let (w, h) = (20, 10);
-    let mut px = vec![0xff12_3456u32; (w * h) as usize];
-    px[(w * h - 1) as usize] = 0;
-    let buena = marca::Pestana { px: px.iter().flat_map(|p| p.to_le_bytes()).collect(), w, h };
-    let falsa = |w: i32, h: i32, n: usize| marca::Pestana { px: vec![0xff; n], w, h };
-    escena.poner_pestanas(buena, falsa(1000, 10, 40_000));
-    let p = componer(&mut escena);
-    assert_eq!(en(&p, lx + GROSOR + 1, ly + GROSOR + 1), 0xff12_3456, "la del compositor");
-    assert_eq!(en(&p, lx + GROSOR + w - 1, ly + GROSOR + h - 1) & 0xffffff, 0x404040, "por la esquina, la ventana");
-    // Las falsas no entran: píxeles de menos, vacía.
-    escena.poner_pestanas(falsa(20, 10, 10), falsa(0, 0, 0));
-    // Se mueve la ventana para que se componga otra vez.
-    escena.colocar(linux, 7, 300, 300);
-    let (lx, ly) = sitio(&escena, linux);
-    let p = componer(&mut escena);
-    assert_eq!(en(&p, lx + GROSOR + 1, ly + GROSOR + 1), 0xff12_3456, "sigue la buena");
-}
-
 /// Hostil: el programa de la caja pone una subsuperficie (con su búfer) lejos de su ventana para pintar fuera del
-/// borde, y otra encima del borde para taparlo. El borde rodea también a la lejana, y se pinta encima de la que tapa.
+/// borde, y otra encima del borde para taparlo. El borde llega también a la altura de la lejana, y se pinta encima de la
+/// que tapa.
 #[test]
 fn marca_hostil_subsuperficies() {
     let mut escena = escena_800();
@@ -338,13 +344,14 @@ fn marca_hostil_subsuperficies() {
     let caja = marca::caja_de(&escena.clientes[&linux], 7).unwrap();
     assert_eq!(caja, Rect { x: lx, y: ly, w: 400, h: 250 });
     let p = componer(&mut escena);
-    // El borde de abajo a la derecha, tras la lejana; y el de arriba, encima de la que lo tapa.
-    assert_eq!(en(&p, lx + 399, ly + 249), COLOR_LINUX);
-    assert_eq!(en(&p, lx + 50, ly), COLOR_LINUX);
-    assert_eq!(en(&p, lx + 150, ly + GROSOR) & 0xffffff, 0x404040, "bajo el borde, lo que pintó (lejos de la pestaña)");
+    // El borde, hasta abajo de la lejana; y arriba, encima de la que lo tapa.
+    assert!(es_borde(&p, lx, ly + 249));
+    assert!(es_borde(&p, lx, ly + 5));
+    assert_eq!(en(&p, lx + 150, ly + GROSOR) & 0xffffff, 0x404040, "lo que pintó");
 }
 
-/// La barra de la pantalla recibe el título de una ventana de la caja con "Linux · " delante; el de una nativa, tal cual.
+/// La barra de la pantalla recibe el título de una ventana de la caja tal cual, como el de una nativa (sin "Linux · ":
+/// lo pidió el usuario el 2026-12-04).
 #[test]
 fn titulo_de_la_caja_en_la_barra() {
     let mut escena = escena_800();
@@ -361,7 +368,7 @@ fn titulo_de_la_caja_en_la_barra() {
     assert_eq!(core::mem::take(&mut escena.avisos_titulo), [(5, 60, String::from("Notas"))]);
     abrir(&mut escena, &mut a, linux, 100, 100, "Guardián: contraseña");
     escena.revisar_titulo();
-    assert_eq!(core::mem::take(&mut escena.avisos_titulo), [(5, 60, String::from("Linux · Guardián: contraseña"))]);
+    assert_eq!(core::mem::take(&mut escena.avisos_titulo), [(5, 60, String::from("Guardián: contraseña"))]);
     let _ = dashos_tema_v1::ev::TEMA;
 }
 
@@ -462,9 +469,9 @@ fn marca_con_geometria_recorta() {
     // Fuera de la geometría (dentro del búfer): el fondo, no lo del programa.
     assert_eq!(en(&p, 105, 105), 0xff20_4060);
     assert_eq!(en(&p, 290, 150), 0xff20_4060);
-    // El borde, en la geometría; dentro, lo suyo.
-    assert_eq!(en(&p, 120, 150), COLOR_LINUX);
-    assert_eq!(en(&p, 279, 150), COLOR_LINUX);
+    // El borde, en la geometría (su lado izquierdo); dentro, lo suyo.
+    assert!(es_borde(&p, 120, 150));
+    assert_eq!(en(&p, 279, 150) & 0xffffff, 0x404040);
     assert_eq!(en(&p, 150, 150) & 0xffffff, 0x404040);
 }
 

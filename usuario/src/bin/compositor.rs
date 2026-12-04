@@ -870,12 +870,13 @@ fn principal() -> u64 {
     let mut escena = Escena::new(Proyecciones::default(), FONDO);
     // Material 3: las ventanas echan sombra.
     escena.sombras = true;
+    // Los efectos de fábrica: el neón del borde de las cajas y el destello al abrir y cerrar ventanas.
+    escena.efectos = escena::efectos::Efectos::default();
     // H9: la barra de DashOS, con el kit.
     escena.pintor = Some(pintor());
     {
         use escena::marca as m;
-        escena.poner_pestanas(pestana_kit(m::TEXTO_LINUX, m::COLOR_LINUX, m::TINTA), pestana_kit(m::TEXTO_AMIGA, m::COLOR_AMIGA, m::TINTA_AMIGA));
-        // S6b, S36: la del modo de desarrollo.
+        // S6b, S36: la pestaña del modo de desarrollo (las cajas ya no llevan pestaña: su borde es de `efectos`).
         escena.poner_pestana_desarrollo(pestana_kit(m::TEXTO_DESARROLLO, m::COLOR_DESARROLLO, m::TINTA_DESARROLLO));
     }
     escena.poner_salidas(vec![Salida { global: GLOBAL_SALIDAS[0], nombre: "DASHOS-1".into(), descripcion: "Pantalla de DashOS".into(), rect, mhz: 60_000 }]);
@@ -918,6 +919,8 @@ fn principal() -> u64 {
         };
         // U6: las ventanas de una sesión de detrás que esperan su aviso de frame, a ritmo bajo.
         let espera = if escena.hay_avisos_ocultos() { Some(espera.map_or(escena::RITMO_OCULTO_MS, |e| e.min(escena::RITMO_OCULTO_MS))) } else { espera };
+        // Mientras algo se anima (el neón del borde de las cajas, un destello), se compone cada `PASO_MS`.
+        let espera = if escena.animando() { Some(espera.map_or(escena::efectos::PASO_MS, |e| e.min(escena::efectos::PASO_MS))) } else { espera };
         let (n, k, marca) = match espera {
             None => match dashos::servicio::recibir(ventanas, &mut buf, &mut ll) {
                 dashos::servicio::Recibido::Mensaje { n, k, marca } => (n, k, marca),
@@ -939,6 +942,23 @@ fn principal() -> u64 {
             c.vaciar_gpu();
             falta = avisar_inactividad(&mut escena, &mut clientes, &mut caidos);
             avisar_ocultos(&mut escena, &mut clientes, &mut caidos);
+            // Lo que se anima, su siguiente cuadro (y los avisos de frame de lo que se vio).
+            if escena.animando() {
+                let t0 = dashos::ahora_us();
+                let mut avisos = Vec::new();
+                let danos = escena.componer(&mut c.marco, ancho, alto, ancho as usize, (t0 / 1000) as u32, &mut |cl, aviso, ms| {
+                    avisos.push((cl, aviso, ms));
+                });
+                c.presentar(&danos);
+                for (cl, aviso, ms) in avisos {
+                    if let Some(cli) = clientes.get_mut(&cl) {
+                        escena::avisar_frame(&mut cli.con, aviso, ms);
+                        if !mandar(cli) {
+                            caidos.push(cl);
+                        }
+                    }
+                }
+            }
             vaciar_todos(&mut clientes, &mut caidos);
             for cl in core::mem::take(&mut caidos) {
                 println!("  [compositor] {} no lee sus eventos: se le suelta", nombre_de(&nombres, &lanzados, cl));

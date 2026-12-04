@@ -185,11 +185,8 @@ impl<M: Memorias> Escena<M> {
             let Some(cli) = self.clientes.get(&c) else { continue };
             let Some(b) = barra_de(cli, sup) else { continue };
             let titulo = cli.superficies.get(&sup).and_then(|s| s.rol).and_then(|r| cli.xdg.get(&r)).map_or("", |x| x.titulo.as_str());
-            let marca: MarcaBarra = if self.de_caja_amiga.contains(&c) {
-                Some((crate::escena::marca::TEXTO_AMIGA, crate::escena::marca::COLOR_AMIGA, crate::escena::marca::TINTA_AMIGA))
-            } else if self.de_caja.contains(&c) {
-                Some((crate::escena::marca::TEXTO_LINUX, crate::escena::marca::COLOR_LINUX, crate::escena::marca::TINTA))
-            } else if self.de_desarrollo.contains(&c) {
+            // Las de las cajas, sin pastilla (lo pidió el usuario el 2026-12-04: llevan el borde neutro de `efectos`).
+            let marca: MarcaBarra = if self.de_desarrollo.contains(&c) && !self.es_de_caja(c) {
                 Some((crate::escena::marca::TEXTO_DESARROLLO, crate::escena::marca::COLOR_DESARROLLO, crate::escena::marca::TINTA_DESARROLLO))
             } else {
                 None

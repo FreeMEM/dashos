@@ -99,7 +99,7 @@ ESPECIALES = {" ": "spc", "-": "slash", ".": "dot", ",": "comma", "/": "shift-7"
 
 
 # La terminal de la caja (su ventana nativa), por su título en la barra de DashOS.
-TERMINAL = r"^Linux · Linux \(caja\)$"
+TERMINAL = r"^Linux \(caja\)$"
 
 
 def a_la_terminal_si_no_la_tiene():
@@ -436,7 +436,7 @@ def un_programa(p, cfg, vez):
     gx, gy, gw, gh = geo if geo else (0, 0, ancho, alto)
     apuntar(f"{nom}: primera ventana a los {t_ventana:.1f} s ({'se pinta su barra' if csd else 'con la barra de DashOS'}, {gw}x{gh})")
     # La acción: su título en la barra de DashOS (la ventana con el teclado), y su línea si la tiene.
-    if esperar(r"\[barra\] título: Linux · [^\n]*" + cfg["titulo"], 600):
+    if esperar(r"\[barra\] título: [^\n]*" + cfg["titulo"], 600):
         apuntar(f"{nom}: título con su acción a los {time.time() - t0:.1f} s: {titulos()[-1]}")
     else:
         fallo(f"{nom}: la barra no dijo su título ({cfg['titulo']})")
@@ -573,7 +573,7 @@ if modo == "wayland":
             # tardaba más de los 2 s en que una ventana nueva de otro programa puede llevarse el teclado, S8).
             def pulsar():
                 clic(x + 160, y + 120)
-            if not teclear_en(r"^Linux · Hola desde Linux", pulsar, lambda: mandar("sendkey a"), r"ventana_wayland: tecla 30 pulsada", 30, "ventana_wayland"):
+            if not teclear_en(r"^Hola desde Linux", pulsar, lambda: mandar("sendkey a"), r"ventana_wayland: tecla 30 pulsada", 30, "ventana_wayland"):
                 fallo("ventana_wayland: no le llegó la tecla \"a\"")
             esperar(r"ventana_wayland: en marcha", 60)
             time.sleep(1.0)
@@ -830,7 +830,7 @@ if modo == "wayland":
                 f = None
             if f:
                 apuntar(f"firefox: primera ventana a los {time.time() - t0:.1f} s (desde que empieza, en el reloj del PC)")
-                esperar(r"título: Linux · Firefox en DashOS", 60)
+                esperar(r"título: Firefox en DashOS", 60)
                 time.sleep(20.0)
                 fx, fy = f[0] + (f[2][0] if f[2] else 0), f[1] + (f[2][1] if f[2] else 0)
                 # Un clic en su barra de direcciones (la segunda fila, bajo las pestañas: Firefox se pinta su barra),
@@ -846,7 +846,7 @@ if modo == "wayland":
                 def teclas():
                     mandar("sendkey ctrl-a")
                     teclear("file:///usr/local/share/dashos/", terminal=False)
-                if teclear_en(r"Mozilla Firefox$", pulsar, teclas, r"título: Linux · Index of file:///usr/local/share/dashos/", 60, "firefox"):
+                if teclear_en(r"Mozilla Firefox$", pulsar, teclas, r"título: Index of file:///usr/local/share/dashos/", 60, "firefox"):
                     apuntar(f"firefox: clic en su barra de direcciones y dirección tecleada, bien (a los {time.time() - t0:.1f} s)")
                 else:
                     fallo("firefox: no hizo caso al clic ni a lo tecleado (título: " + (titulos() or ["?"])[-1] + ")")

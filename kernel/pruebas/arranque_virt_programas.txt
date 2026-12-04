@@ -13,15 +13,15 @@ Hipervisor: EL2 instalado en 4 núcleos
 ~linux: red: web.prueba es 192.0.2.1
 ~linux: red: 200, 67108864 bytes en
 ~linux: chrome: empieza
-~título: Linux · Página de DashOS
+~título: Página de DashOS
 ~linux: memoria chrome:
 ~linux: code: empieza
-~título: Linux · ejemplo.c
+~título: ejemplo.c
 ~linux: memoria code:
 ~linux: claude: empieza
 ~linux: memoria claude:
 ~linux: libreoffice: empieza
-~título: Linux · carta.fodt
+~título: carta.fodt
 ~linux: memoria libreoffice:
 ~linux: gimp: empieza
 ~linux: memoria gimp:
