@@ -212,6 +212,14 @@ cifrado de la persona. Los pasos, un PR cada uno:
   También `C/Prefs/amigaos`, que lee la caja Amiga (`SYS:C/Prefs/amigaos`, el AmigaOS del usuario): es de la máquina,
   y va a `SYS:Prefs`.
 
+  **Hecho** (2026-12-04), con un cambio: los ficheros de prueba no van al volumen de Ana sino a un cajón del disco,
+  `Pruebas`, porque las pruebas que los usan (`ficheros`, `ram`, `hostil`, el selector de prueba, el Shell) corren
+  antes de que entre nadie, cuando el volumen cifrado aún está cerrado. El volumen de Ana ya llevaba su copia (2a). En
+  la imagen de usar, `Pruebas` no está. `hostil` queda encerrado en `Pruebas` y el selector de prueba parte de ahí (en
+  `Pruebas`, `Privado` es el único cajón: el guion baja una fila en vez de tres). `C/Fondos` y `C/Prefs` ya no
+  existen; el ajuste del AmigaOS del usuario y la lista de sus programas van a `SYS:Prefs/amigaos` y
+  `SYS:Prefs/programas-amiga`. En `C` quedan las órdenes del Shell.
+
 ## Lo que no se comprobó
 
 - Que `pacman` funcione dentro de la caja Linux de la imagen de usar (red, espacio) ni que lo instalado dure.

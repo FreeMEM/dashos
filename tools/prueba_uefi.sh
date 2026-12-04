@@ -504,7 +504,7 @@ while time.time() - inicio < total:
         # fichero.ppm, la pantalla así (tras un clic en su margen, que la trae delante); luego un clic en su botón
         # "Añadir" (1). El programa pregunta si guardar (mui_request): con la captura (fichero-pregunta.ppm), un clic en
         # "Guardar" (2); guarda en su cajón y pide al selector un fichero: doble clic en Privado y en nota.txt (3 y 4); y
-        # una carpeta: "Elegir esta carpeta", C (5). Luego acaba (6). Cuando `guardian` acabó su prueba (sus bloqueos se
+        # una carpeta: "Elegir esta carpeta", Pruebas (5). Luego acaba (6). Cuando `guardian` acabó su prueba (sus bloqueos se
         # llevarían los clics y las teclas), tras el selector del hostil y el desplegable de Ajustes, sin el centro de
         # control, sin preguntas ni bloqueo. Al principio de la vuelta: mientras dura, los pasos de abajo esperan (con
         # "continue"), y cada paso, como mucho 30 s.
@@ -570,8 +570,8 @@ while time.time() - inicio < total:
             continue
         # El selector, para dash-ventana: dónde está (el compositor) y su lista (él). Doble clic en la fila de Privado y,
         # dentro, en la 2 (nota.txt; la primera es "../"). Las filas miden lo que dice el selector (56 con las medidas de
-        # Material 3, 30 con las compactas: `fila_de`). Privado es la tercera (tras Fondos y
-        # Prefs) si en C no hay más cajones: si entra en otro, Retroceso y la fila siguiente.
+        # Material 3, 30 con las compactas: `fila_de`). Privado es la primera (S44, 2d: el único cajón de `Pruebas`): si
+        # entra en otro, Retroceso y la fila siguiente.
         def dash_fila(fila):
             vs = re.findall(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", selector_aqui(texto))
             ls = re.findall(r"\[selector\] lista en \((\d+), (\d+)\)", selector_aqui(texto))
@@ -585,23 +585,23 @@ while time.time() - inicio < total:
             return True
         if dash_nativo == 2 and "[selector] ventana de abrir en pantalla, para dash-ventana" in texto:
             time.sleep(0.8)
-            dash_entradas, dash_fila_n = texto.count("[selector] entra en C/"), 2
+            dash_entradas, dash_fila_n = texto.count("[selector] entra en Pruebas/"), 0
             if dash_fila(dash_fila_n):
                 dash_nativo, dash_desde = 3, time.time()
             continue
-        if dash_nativo == 3 and texto.count("[selector] entra en C/") > dash_entradas:
+        if dash_nativo == 3 and texto.count("[selector] entra en Pruebas/") > dash_entradas:
             time.sleep(0.8)
-            if re.findall(r"\[selector\] entra en (C/[^,]+),", texto)[-1] == "C/Privado":
+            if re.findall(r"\[selector\] entra en (Pruebas/[^,]+),", texto)[-1] == "Pruebas/Privado":
                 if dash_fila(1):
                     dash_nativo, dash_desde = 4, time.time()
             elif dash_fila_n < 8:
-                dash_subidas = texto.count("[selector] sube a C,")
+                dash_subidas = texto.count("[selector] sube a Pruebas,")
                 mandar("sendkey backspace")
                 dash_nativo = 31
             continue
-        if dash_nativo == 31 and texto.count("[selector] sube a C,") > dash_subidas:
+        if dash_nativo == 31 and texto.count("[selector] sube a Pruebas,") > dash_subidas:
             time.sleep(0.8)
-            dash_entradas, dash_fila_n = texto.count("[selector] entra en C/"), dash_fila_n + 1
+            dash_entradas, dash_fila_n = texto.count("[selector] entra en Pruebas/"), dash_fila_n + 1
             if dash_fila(dash_fila_n):
                 dash_nativo = 3
             continue
@@ -2220,13 +2220,13 @@ while time.time() - inicio < total:
         if bloqueado_ahora and selector in (1, 2, 4, 5, 17, 18):
             reintento = max(reintento, time.time() + 4)
         # U5: la ventana del selector. Mientras está, nada de lo de siempre (un clic podría caer en Cancelar). Primero un
-        # Intro sin nada elegido, que no debe abrir nada; luego flecha abajo hasta Privado (el tercer cajón) e Intro para
+        # Intro sin nada elegido, que no debe abrir nada; luego flecha abajo hasta Privado (el primer cajón) e Intro para
         # entrar; dentro, Fin (el último, nota.txt; el primero es "../") e Intro.
         if not bloqueado_ahora and selector == 0 and "[selector] ventana de abrir en pantalla" in texto:
             time.sleep(0.5)
             # Antes, que tenga el teclado: si no lo dice la barra, un clic en su cabecera (`traer_selector`). Si el paso de
             # Ajustes pulsó en Ajustes justo después de salir el selector, se lo quitó; con la máquina cargada, una
-            # ventana de la caja Amiga también (guion-firme: las flechas le llegaban a ella y entraba en C/Prefs). Sin
+            # ventana de la caja Amiga también (guion-firme: las flechas le llegaban a ella y entraba en otro cajón). Sin
             # el teclado en 6 s, sigue con el reintento de abajo (el Intro sin nada elegido no se habrá probado: faltará).
             selector = 1
             escribiendo = "Abrir"
@@ -2237,34 +2237,30 @@ while time.time() - inicio < total:
             time.sleep(0.3)
             mandar("sendkey ret", para="Abrir")
             time.sleep(0.5)
-            # Tres abajo: los cajones van primero, y `Fondos` (C3) y `Prefs` (S10c) van antes que `Privado`.
-            mandar("sendkey down", para="Abrir")
-            time.sleep(0.3)
-            mandar("sendkey down", para="Abrir")
-            time.sleep(0.3)
+            # Uno abajo: los cajones van primero, y `Privado` es el único de `Pruebas` (S44, parte 2d).
             mandar("sendkey down", para="Abrir")
             time.sleep(0.3)
             mandar("sendkey ret", para="Abrir")
             reintento = time.time() + 4
         if not bloqueado_ahora and selector == 1:
-            if "[selector] entra en C/Privado" not in texto:
+            if "[selector] entra en Pruebas/Privado" not in texto:
                 # Si una pregunta de `guardian` (que toma el teclado) o la ventana del centro de control (sale en (168, 180),
                 # encima) se llevó las teclas, otra vez: antes, un clic arriba a la izquierda del selector, que el centro
-                # no tapa (empieza 32 más a la derecha), para devolverle el teclado; Inicio (el primero) y tres abajo
-                # hasta Privado (van antes `Fondos` y `Prefs`).
+                # no tapa (empieza 32 más a la derecha), para devolverle el teclado; Inicio (el primero) y uno abajo
+                # hasta Privado.
                 if time.time() > reintento:
                     reintento = time.time() + 4
                     if traer_selector("Abrir", 3):
                         time.sleep(0.3)
                         mandar("sendkey home", para="Abrir")
                         time.sleep(0.3)
-                        mandar("sendkey down", "sendkey down", "sendkey down", pausa=0.3, para="Abrir")
+                        mandar("sendkey down", pausa=0.3, para="Abrir")
                         time.sleep(0.3)
                         mandar("sendkey ret", para="Abrir")
                 time.sleep(0.25)
                 continue
-            # Dentro, Retroceso sube a C; y otra vez abajo, abajo e Intro para volver a entrar.
-            if not bloqueado_ahora and selector == 1 and "[selector] sube a C," not in texto:
+            # Dentro, Retroceso sube a Pruebas; y otra vez abajo e Intro para volver a entrar.
+            if not bloqueado_ahora and selector == 1 and "[selector] sube a Pruebas," not in texto:
                 time.sleep(0.5)
                 if not (traer_selector("Abrir", 3) and mandar("sendkey backspace", para="Abrir")):
                     time.sleep(0.25)
@@ -2272,18 +2268,18 @@ while time.time() - inicio < total:
                 selector = 17
                 reintento = time.time() + 4
         if not bloqueado_ahora and selector == 17:
-            if "[selector] sube a C," not in texto and time.time() < reintento:
+            if "[selector] sube a Pruebas," not in texto and time.time() < reintento:
                 time.sleep(0.25)
                 continue
             time.sleep(0.5)
-            if not (traer_selector("Abrir", 3) and mandar("sendkey down", "sendkey down", "sendkey down", "sendkey ret", pausa=0.3, para="Abrir")):
+            if not (traer_selector("Abrir", 3) and mandar("sendkey down", "sendkey ret", pausa=0.3, para="Abrir")):
                 reintento = time.time() + 4
                 time.sleep(0.25)
                 continue
             selector = 18
             reintento = time.time() + 4
         if not bloqueado_ahora and selector == 18:
-            if texto.count("[selector] entra en C/Privado") < 2 and time.time() < reintento:
+            if texto.count("[selector] entra en Pruebas/Privado") < 2 and time.time() < reintento:
                 time.sleep(0.25)
                 continue
             selector = 2
@@ -2331,7 +2327,7 @@ while time.time() - inicio < total:
             # Lo de fondo, callado hasta que salga la de elegir carpeta (un clic de fondo caería en su Cancelar), o 45 s
             # más tras los 15 de esperarla sin hacer nada más.
             escribiendo = "Elegir carpeta"
-        # U5: la carpeta para guardar (el hostil pide "carpeta"): abajo tres veces (Privado, tras Fondos y Prefs), Intro para entrar y, ya
+        # U5: la carpeta para guardar (el hostil pide "carpeta"): abajo una vez (Privado, el único cajón), Intro para entrar y, ya
         # dentro, clic en "Elegir esta carpeta" (los botones del kit no toman el teclado).
         # El hostil la pide justo después de lo de antes: hasta que sale, nada de lo de siempre (un clic caería en Cancelar).
         if not bloqueado_ahora and selector == 3 and "[selector] ventana de elegir carpeta en pantalla" not in texto and time.time() < espera_carpeta:
@@ -2347,25 +2343,25 @@ while time.time() - inicio < total:
             # Sin el teclado en 6 s, sigue con el reintento de abajo.
             selector = 4
             escribiendo = "Elegir carpeta"
-            # Las veces que ya entró en C/Privado (el flujo de antes también entra): hace falta una más.
-            entradas_antes = texto.count("[selector] entra en C/Privado")
+            # Las veces que ya entró en Pruebas/Privado (el flujo de antes también entra): hace falta una más.
+            entradas_antes = texto.count("[selector] entra en Pruebas/Privado")
             if not traer_selector("Elegir carpeta", 6):
                 reintento = 0
                 time.sleep(0.25)
                 continue
             time.sleep(0.5)
             # Inicio primero: la fila marcada, la primera, aunque algo la moviera.
-            mandar("sendkey home", "sendkey down", "sendkey down", "sendkey down", pausa=0.3, para="Elegir carpeta")
+            mandar("sendkey home", "sendkey down", pausa=0.3, para="Elegir carpeta")
             time.sleep(0.3)
             mandar("sendkey ret", para="Elegir carpeta")
             reintento = time.time() + 4
         if not bloqueado_ahora and selector == 4:
-            if texto.count("[selector] entra en C/Privado") <= entradas_antes:
+            if texto.count("[selector] entra en Pruebas/Privado") <= entradas_antes:
                 if time.time() > reintento:
                     reintento = time.time() + 4
                     # Otra vez entera (si se perdieron las flechas, Intro solo entraría en otro cajón), con el teclado.
                     if traer_selector("Elegir carpeta", 3):
-                        mandar("sendkey home", "sendkey down", "sendkey down", "sendkey down", pausa=0.3, para="Elegir carpeta")
+                        mandar("sendkey home", "sendkey down", pausa=0.3, para="Elegir carpeta")
                         time.sleep(0.3)
                         mandar("sendkey ret", para="Elegir carpeta")
                 time.sleep(0.25)

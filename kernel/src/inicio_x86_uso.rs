@@ -68,7 +68,7 @@ pub(super) static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // Rama sonido-pro: la ventana "Sonido" (el mezclador). Tras la GPU, para no cambiar las marcas de los de antes.
     ("mezclador", programa!("mezclador"), &[], &["ventanas", "sonido"]),
     // A1 (`docs/CAJA_LINUX_X86_LOOP.md`): la caja Amiga de x86 (RelevoJIT), la de usar (`make -C caja x86-uso`, en
-    // `caja/build-x86-uso`): sin sus pruebas, con su servidor de programas (los de `C/Prefs/programas-amiga` y lo que
+    // `caja/build-x86-uso`): sin sus pruebas, con su servidor de programas (los de `Prefs/programas-amiga` y lo que
     // pida el dock por `sesiones`). Con "red" (bsdsocket) y "sonido" (AHI, audio.device y Paula), como en ARM. Al
     // final: las marcas de los demás no cambian.
     // Con "caja-uso", la marca de la de usar: `inicio` no la espera (no acaba).

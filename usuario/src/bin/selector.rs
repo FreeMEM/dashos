@@ -63,8 +63,9 @@ const TECLA_RETROCESO: u32 = 14;
 /// El objeto del tema del sistema (`dashos_tema_v1`, S10c), tras los de `ventana_cliente`.
 const TEMA: u32 = 43;
 const CANAL: u32 = 3;
-/// Donde empieza y de donde no se sale (en la prueba, lo del usuario 1000; `C/Privado` el hostil no lo puede abrir).
-const RAIZ: &str = "C";
+/// Donde empieza y de donde no se sale (en la prueba, lo del usuario 1000: sus ficheros de prueba; `Pruebas/Privado`
+/// el hostil no lo puede abrir). S44, parte 2d: ya no `C`, que solo lleva las órdenes del Shell.
+const RAIZ: &str = "Pruebas";
 /// La fila para volver al cajón de arriba.
 const SUBIR: &str = "../";
 /// Dónde se proyecta la ventana del servicio de archivos (la de Wayland va en `VA`).
@@ -348,8 +349,8 @@ impl Servicio {
             // Las peticiones de antes: el texto tal cual, y se contesta con 4 bytes.
             usadas = 1;
             if m.starts_with(b"raiz") {
-                // S6b, capa 2 (solo para la prueba del hostil de `inicio`): `C` como raíz 2, solo para leer. A nadie
-                // más: sería leer todo `C` sin que el usuario elija nada. Un programa del disco que se llame "hostil"
+                // S6b, capa 2 (solo para la prueba del hostil de `inicio`): `RAIZ` como raíz 2, solo para leer. A nadie
+                // más: sería leer todo `RAIZ` sin que el usuario elija nada. Un programa del disco que se llame "hostil"
                 // tampoco (`del_sistema`).
                 let respuesta = if lanzables::del_sistema(marca, self.quien(marca), &["hostil"]) {
                     let lectura = self.lectura;
@@ -358,10 +359,10 @@ impl Servicio {
                     if e == a::BIEN {
                         pedir(lectura, a::CERRAR, mia, 0, 0, "");
                     }
-                    println!("  [selector] cede C como raíz solo para leer: {} (hueco {})", estado, hueco);
+                    println!("  [selector] cede {} como raíz solo para leer: {} (hueco {})", RAIZ, estado, hueco);
                     if estado == a::BIEN { hueco } else { 0 }
                 } else {
-                    println!("  [selector] {} pide C entero como raíz: no (eso no lo elige el usuario)", self.quien(marca));
+                    println!("  [selector] {} pide {} entero como raíz: no (eso no lo elige el usuario)", self.quien(marca), RAIZ);
                     0
                 };
                 responder(ll[0], false, s::BIEN, respuesta, 0, "");
@@ -964,12 +965,12 @@ fn principal() -> u64 {
         println!("  [selector] sin servicio de archivos");
         return 1;
     }
-    // S6b, capa 2: se cede a sí mismo `C` como raíz 1, solo para leer. Por su raíz 0 crea y borra en `C` (es suyo);
+    // S6b, capa 2: se cede a sí mismo `RAIZ` como raíz 1, solo para leer. Por su raíz 0 crea y borra en ella (es suyo);
     // por la 1, no: el tope de la raíz manda aunque el fichero lo permita. Ni por lo que abre desde ella.
     let raices = {
-        let (e, c) = pedir(lectura, a::BUSCAR, 0, 0, 0, "C");
+        let (e, c) = pedir(lectura, a::BUSCAR, 0, 0, 0, RAIZ);
         let cedida = if e == a::BIEN { pedir(lectura, a::CEDER, c, a::YO, 4 | 1 << 8, "").0 } else { e };
-        // Por la asa de `C` que sale de su raíz 0, sí crea.
+        // Por la asa de `RAIZ` que sale de su raíz 0, sí crea.
         let por_0 = pedir(lectura, a::CREAR, c, a::FICHERO as u64, 0, "raiz.txt");
         if por_0.0 == a::BIEN {
             pedir(lectura, a::CERRAR, por_0.1, 0, 0, "");

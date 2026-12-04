@@ -68,11 +68,11 @@ DashOS en marcha con 4 núcleos.
 # A7: la memoria de la caché de páginas, creada al arrancar (24 MB).
 ~│   [archivos] caché de páginas: 48 trozos de 512 KB creados
 # S8 (rama paq): con `Paquetes/`, el cajón de lo instalado con Paq para todos. Rama `fondos`: y `Fondos/` (SYS:Fondos).
-~│   [ficheros] raíz (23 entradas, fin bien): C/ Classes/ DeCarla/ Devs/ Estado/ Fondos/ Fonts/ Imagenes/ L/ LEEME.txt Libs/ Locale/ Paquetes/ Prefs/ Programas/ Rexx/ S/ Storage/ System/ Tools/ Utilities/ WBStartup/ Work/
+~│   [ficheros] raíz (24 entradas, fin bien): C/ Classes/ DeCarla/ Devs/ Estado/ Fondos/ Fonts/ Imagenes/ L/ LEEME.txt Libs/ Locale/ Paquetes/ Prefs/ Programas/ Pruebas/ Rexx/ S/ Storage/ System/ Tools/ Utilities/ WBStartup/ Work/
 ~│   [ficheros] LEEME.txt (19 bytes): "DashOS lee RedoxFS"
 # A3 (docs/REVISION_LOOP.md): buscar, leer y cerrar en un viaje.
 ~│   [ficheros] A3 leer por nombre: bien
-~│   [ficheros] C/grande.txt: 313890 bytes, 25000 líneas: bien
+~│   [ficheros] Pruebas/grande.txt: 313890 bytes, 25000 líneas: bien
 #[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
 ~│   [ficheros] datos: bien; volumen: 11264 KB,
 #]
@@ -150,10 +150,10 @@ DashOS en marcha con 4 núcleos.
 ~│ [dash-ventana] leída: primera línea true, entera true
 ~│ [dash-ventana] fecha: puesta true, leída true
 ~│ [dash-ventana] borrado: true true; queda: false
-# El selector de ficheros de DashOS (file_open_dialog, dialog_file_at): el guion elige C/Privado/nota.txt para leer y
-# la carpeta C para guardar; el programa lee lo elegido y guarda, lee y borra en la carpeta.
+# El selector de ficheros de DashOS (file_open_dialog, dialog_file_at): el guion elige Pruebas/Privado/nota.txt para leer y
+# la carpeta Pruebas para guardar; el programa lee lo elegido y guarda, lee y borra en la carpeta.
 ~│   [selector] ventana de abrir en pantalla, para dash-ventana
-~│   [selector] el usuario elige C/Privado/nota.txt con doble clic: se cede solo para leer: 0
+~│   [selector] el usuario elige Pruebas/Privado/nota.txt con doble clic: se cede solo para leer: 0
 ~│ [dash-ventana] elegido: Elegido:, 18 bytes: privado de prueba
 ~│   [selector] ventana de elegir carpeta en pantalla, para dash-ventana
 ~│   [selector] el usuario elige la carpeta C: se cede para leer y escribir: 0 (hueco 3)
@@ -186,7 +186,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [hostil] A14 hora: bien
 ~│   [hostil] montón: lo grande va aparte y vuelve al kernel al soltarlo, lo que no cabe da error y el colchón aguanta: bien
 ~│   [hostil] archivos sigue: sí
-# R6: el hostil es otro usuario (1001), encerrado en C/: no sale, no entra en C/Privado, no escribe lo ajeno.
+# R6: el hostil es otro usuario (1001), encerrado en Pruebas/: no sale, no entra en Pruebas/Privado, no escribe lo ajeno.
 ~│   [hostil] archivos, permisos: bien
 ~│   [hostil] A7 préstamos: bien
 # Rama sonido-pro: lo del mezclador no lo toca cualquiera (el volumen de otro, efectos absurdos, ver el estado, mandar a
@@ -390,7 +390,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [explorador] lo ajeno: listar DeCarla Some(-12), abrir su carta -12, copiarla no; ".." desde Home: no; crear por SYS: -12; renombrar a ".." -1 (servicio -1), crear ".." -1; Privado dentro de sí no (servicio
 ~): bien
 ~│   [explorador] papelera en Home:.Papelera: lista
-~│   [explorador] nombres: C:grande.txt = SYS:C/grande.txt; LIBS: = SYS:Libs; ENVARC:Sys = SYS:Prefs/Env-Archive/Sys; T: = RAM:T;
+~│   [explorador] nombres: C:Ordenes = SYS:C/Ordenes; LIBS: = SYS:Libs; ENVARC:Sys = SYS:Prefs/Env-Archive/Sys; T: = RAM:T;
 ~Amiga: = sin ese nombre; SYS:DeCarla = SYS:DeCarla; listar SYS:DeCarla Some(-12): bien
 ~│   [explorador] listo: espera a que el Workbench le pida abrir algo
 # Con el ratón y el teclado (el guion, al final): el doble clic en el icono de SYS: del Workbench lo abre; DeCarla
@@ -801,7 +801,7 @@ DashOS en marcha con 4 núcleos.
 # la barra, que no ve ENV:); el importador no cambia nada con un fichero que no es de DMS; sin el fichero, la de serie.
 ~│   [shell] Escritorio/barra.principal-centro: reloj(orden=fecha) (en RAM:Env/Escritorio/barra)
 ~│   [barra] configuración: principal arriba [lanzador, espacios, ventana, menus | reloj(orden=fecha) | bandeja, portapapeles, cpu, memoria, avisos, bateria, estado]
-~│   [shell] Ajuste: SYS:C/frio.bin: no es JSON
+~│   [shell] Ajuste: SYS:Pruebas/frio.bin: no es JSON
 ~│   [shell] Ajuste: LOCALE:Countries/españa.country: no es JSON
 ~│   [barra] configuración: principal arriba [lanzador, espacios, ventana, menus | musica, reloj, tiempo | bandeja, portapapeles, cpu, memoria, avisos, bateria, estado]
 # S6, S36: el registro común. Lo que apunta un guion sale con el programa que lo lanza (el Shell), y la hora y el
@@ -1055,10 +1055,10 @@ DashOS en marcha con 4 núcleos.
 # prueba: el guion espera a que haya salido todo lo demás). Nace con el selector y lo encuentra por su nombre.
 ~│   [sesiones] barra lanza Programas/guarda: 0
 ~│   [guarda] tabla de llaves: sesiones 1, archivos 2, ventanas 3, selector 4
-# Lo hostil, sin ventana: C entero como raíz (solo para la prueba del hostil de `inicio`), una petición mal formada, y
+# Lo hostil, sin ventana: Pruebas entero como raíz (solo para la prueba del hostil de `inicio`), una petición mal formada, y
 # crear en C por su cuenta.
-~│   [selector] guarda pide C entero como raíz: no (eso no lo elige el usuario)
-~│   [guarda] sin ventana: el selector lo conoce como "guarda" (0), una petición mal formada -1, C entero como raíz 0, crear en C por su cuenta -12: bien
+~│   [selector] guarda pide Pruebas entero como raíz: no (eso no lo elige el usuario)
+~│   [guarda] sin ventana: el selector lo conoce como "guarda" (0), una petición mal formada -1, Pruebas entero como raíz 0, crear en Pruebas por su cuenta -12: bien
 # Un camino en vez de un nombre, dos peticiones a la vez y cancelar con la ventana en pantalla; y nombres con ':', ".."
 # y larguísimos.
 ~│   [selector] guarda propone un nombre que no vale (Letra('/'), 40 bytes): el campo empezará vacío
@@ -1068,19 +1068,19 @@ DashOS en marcha con 4 núcleos.
 ~│   [selector] guarda propone un nombre que no vale (Puntos, 2 bytes)
 ~│   [selector] guarda propone un nombre que no vale (Largo, 200 bytes)
 ~│   [guarda] dos a la vez: la segunda -101; cancelar a medias: -100 (asa 0); con nombres que no valen, retiradas 4 de 4: bien
-# El guion pulsa "Guardar" con el nombre propuesto: el fichero nace en C y llega su asa y su nombre, sin camino.
-~│   [selector] ventana de guardar en pantalla, para guarda: C (
-~│   [selector] el usuario guarda C/informe.txt (nuevo): se cede para leer y escribir: 0
+# El guion pulsa "Guardar" con el nombre propuesto: el fichero nace en Pruebas y llega su asa y su nombre, sin camino.
+~│   [selector] ventana de guardar en pantalla, para guarda: Pruebas (
+~│   [selector] el usuario guarda Pruebas/informe.txt (nuevo): se cede para leer y escribir: 0
 ~│   [guarda] guardar: 0, "informe.txt" (solo el nombre), nuevo; lo escribe y lo lee por la asa, y con ella no llega a más: bien
 # Otra vez: el guion borra el nombre e Intro (vacío no vale), lo teclea e Intro: ya existe, y pulsa "Sustituir".
 ~│   [selector] el nombre del campo no vale (Vacio, 0 bytes): no se guarda
-~│   [selector] "informe.txt" ya existe en C: se pregunta si sustituir
-~│   [selector] el usuario guarda C/informe.txt (sustituye): se cede para leer y escribir: 0
+~│   [selector] "informe.txt" ya existe en Pruebas: se pregunta si sustituir
+~│   [selector] el usuario guarda Pruebas/informe.txt (sustituye): se cede para leer y escribir: 0
 ~│   [guarda] guardar otra vez: 0, "informe.txt", ya existía y el usuario dijo sustituir; queda del tamaño de lo nuevo: bien
 # "Abrir" con el patrón "informe*": solo se ve ese fichero (Fin e Intro). Llega solo para leer: aunque es del mismo
 # usuario, con esa asa no lo cambia.
-~│   [selector] ventana de abrir en pantalla, para guarda: C (
-~│   [selector] el usuario elige C/informe.txt con Intro: se cede solo para leer: 0
+~│   [selector] ventana de abrir en pantalla, para guarda: Pruebas (
+~│   [selector] el usuario elige Pruebas/informe.txt con Intro: se cede solo para leer: 0
 ~│   [guarda] abrir: 0, "informe.txt"; lo lee 0; escribirlo -12, recortarlo -12, ponerle fecha -12 (datos 0, mide 17): bien
 ~│   [guarda] acabado: bien
 ~│   [pide] U2, tabla de nombres con PROGDIR: bien
@@ -1090,21 +1090,21 @@ DashOS en marcha con 4 núcleos.
 ~│   [selector] el registro de sesiones: abrirlo -12, listar su cajón -12: bien
 ~│   [selector] raíz de solo lectura: por ella no crea, ni escribe lo que abre, ni borra, ni la cierra: bien
 # U5: el selector cede la lectura de un fichero; con esa asa se lee y nada más.
-# U5: lo cedido lo elige el usuario en la ventana del selector, que empieza en C y no enseña el nombre con '|' (en
+# U5: lo cedido lo elige el usuario en la ventana del selector, que empieza en Pruebas y no enseña el nombre con '|' (en
 # la prueba, el guion: Intro sin nada, flecha abajo e Intro para entrar en Privado, y Fin e Intro para nota.txt).
 # S10c: el selector también sigue el tema del sistema (aquí, aún el de serie).
 ~│   [selector] tema del sistema: claro, color 6750a4
-~│   [selector] ventana de abrir en pantalla, para hostil: C (1 nombres raros sin enseñar),
+~│   [selector] ventana de abrir en pantalla, para hostil: Pruebas (1 nombres raros sin enseñar),
 ~│   [selector] Intro sin nada elegido: no abre nada
-~│   [selector] entra en C/Privado, 1 entradas: ../; nota.txt  ·  18 bytes
-# Retroceso sube a C, y se vuelve a entrar.
-~│   [selector] sube a C, 
-~│   [selector] entra en C/Privado, 1 entradas: ../; nota.txt  ·  18 bytes
-~│   [selector] el usuario elige C/Privado/nota.txt con doble clic: se cede solo para leer: 0
+~│   [selector] entra en Pruebas/Privado, 1 entradas: ../; nota.txt  ·  18 bytes
+# Retroceso sube a Pruebas, y se vuelve a entrar.
+~│   [selector] sube a Pruebas, 
+~│   [selector] entra en Pruebas/Privado, 1 entradas: ../; nota.txt  ·  18 bytes
+~│   [selector] el usuario elige Pruebas/Privado/nota.txt con doble clic: se cede solo para leer: 0
 # U5: la carpeta para guardar, elegida por el usuario: raíz 3 para leer y escribir; el hostil crea y borra ahí y no
 # sube por encima (lo comprueba antes de decir "selector: bien").
 ~│   [selector] ventana de elegir carpeta en pantalla
-~│   [selector] el usuario elige la carpeta C/Privado: se cede para leer y escribir: 0 (hueco 3)
+~│   [selector] el usuario elige la carpeta Pruebas/Privado: se cede para leer y escribir: 0 (hueco 3)
 ~│   [hostil] selector: bien
 ~│   [hostil] asignaciones: bien
 ~│   [cambio] Ana: asignaciones por nombre: bien
@@ -1352,7 +1352,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [caja-amiga] malware: troyano: borrar SYS:LEEME.txt: no (IoErr 214)
 ~│   [caja-amiga] malware: troyano: borrar SYS:Imagenes/disquete.adf: no (IoErr 214)
 ~│   [caja-amiga] malware: troyano: borrar SYS:Programas/hola: no (IoErr 214)
-~│   [caja-amiga] malware: troyano: vaciar SYS:C/grande.txt: no (IoErr 214)
+~│   [caja-amiga] malware: troyano: vaciar SYS:Pruebas/grande.txt: no (IoErr 214)
 ~│   [caja-amiga] malware: troyano: renombrar SYS:Programas: no (IoErr 214)
 ~│   [caja-amiga] malware: troyano: Format de Caja:: no (IoErr 236)
 ~│   [caja-amiga] malware: troyano: Format de SYS:: no (IoErr 236)

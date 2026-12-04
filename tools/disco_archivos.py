@@ -4,11 +4,11 @@
 - Primer MB: lo de la prueba del servicio de disco (U6f): un texto y la firma 0x55AA en el sector 0, otro texto en
   el 1. El cliente de U6f escribe el sector 2. En el sector 0, además, la tabla de particiones (MBR, A14): una sola
   partición, la de DashOS (tipo 0x7F), desde el MB 1 hasta el final.
-- Desde el MB 1: un RedoxFS hecho con `dashfs-ar` a partir de una carpeta con LEEME.txt, C/grande.txt (las líneas
+- Desde el MB 1: un RedoxFS hecho con `dashfs-ar` a partir de una carpeta con LEEME.txt, Pruebas/grande.txt (las líneas
   "línea 0", "línea 1"..., unos 300 KB, para que pase por varios registros de 128 KB) y Prefs/fuente. Y un volumen
   cifrado, "Ana", con la contraseña "clave de Ana" (FS10), hecho con `dashfs-volume`, que está al lado de
   `dashfs-ar`; con Argon2 barato, para que abrirlo en QEMU no tarde. Y `Imagenes/disquete.adf`, el ADF de la
-  prueba de S20 (`kernel/pruebas/disquete.adf.gz`, hecho con `tools/adf_oraculo.py --disquete`). Y `C/Privado/nota.txt`,
+  prueba de S20 (`kernel/pruebas/disquete.adf.gz`, hecho con `tools/adf_oraculo.py --disquete`). Y `Pruebas/Privado/nota.txt`,
   solo para su dueño (cajón 0700, fichero 0600), para la prueba de permisos de R6 (`docs/REVISION_LOOP.md`).
 - Todo, raíces incluidas (la del disco y la de "Ana"), es del usuario 1000, grupo 1000 (`duenos`, en
   archivos/herramientas, y `DASHFS_DUENO` para "Ana"): `dashfs-ar` copiaría el dueño de Linux, que cambia de un
@@ -46,8 +46,7 @@ DESTINO = "x86_64-unknown-none" if os.environ.get("DASHOS_ARQ") == "x86_64" else
 # solo sirve a las pruebas (ficheros de muestra, cosas rotas a propósito, lo de la otra usuaria, el daño de A10). Las
 # pruebas siguen con el disco entero. `USO_FUERA` es lo que no puede estar en él (lo mira `--comprobar-uso`).
 USO = os.environ.get("DASHOS_DISCO") == "uso"
-USO_FUERA = ["LEEME.txt", "Imagenes/", "DeCarla/", "C/grande.txt", "C/datos.bin", "C/frio.bin", "C/Privado/",
-             "C/raro|nombre.txt", "Fondos/rota.png", "Fondos/enorme.png", "S/Prueba-Shell",
+USO_FUERA = ["LEEME.txt", "Imagenes/", "DeCarla/", "Pruebas/", "Fondos/rota.png", "Fondos/enorme.png", "S/Prueba-Shell",
              "Prefs/Env-Archive/Escritorio/centro-control", "Locale/Catalogs/english/rota.catalog",
              "Locale/Catalogs/english/ajena.catalog", "Paquetes/Paq/Almacen/letras/", "Paquetes/Paq/Cerrojo",
              "Estado/Servicios/caja-amiga/C/viejo", "Estado/Servicios/caja-amiga/C/saludo",
@@ -325,7 +324,7 @@ PRUEBA_SHELL = "\n".join([
     "; fichero de 1.024 líneas, 16 veces). Sin copiarla al registro del sistema, que se llenaría.",
     "Medidas CALLA",
     "Medidas >NIL:",
-    "Type SYS:C/grande.txt",
+    "Type SYS:Pruebas/grande.txt",
     "Medidas HABLA",
     "Medidas",
     'Echo >a.txt "*e[31mrojo*e[0m y *e[1;44mfondo azul*e[0m y *e[4;38;5;208mnaranja subrayado*e[0m"',
@@ -365,7 +364,7 @@ PRUEBA_SHELL = "\n".join([
     "Historial",
     "Type ENVARC:Shell/Historial",
     "; Un historial dañado (una imagen, que no es texto) no rompe el panel nuevo que lo lee. Paneles y pestañas.",
-    "Copy SYS:C/Fondos/atardecer.png ENVARC:Shell/Historial QUIET",
+    "Copy SYS:Fondos/atardecer.png ENVARC:Shell/Historial QUIET",
     "Panel VERTICAL",
     "Panel PESTANA",
     "; El indicador: sus ajustes, con una línea que no se entiende.",
@@ -395,10 +394,10 @@ PRUEBA_SHELL = "\n".join([
     "; que se cuentan sin copiarlos al registro); y si la que lee acaba antes, la que escribe acaba también.",
     "Medidas CALLA",
     "Medidas >NIL:",
-    "Type SYS:C/grande.txt | Type NUMBER",
+    "Type SYS:Pruebas/grande.txt | Type NUMBER",
     "Medidas HABLA",
     "Medidas",
-    'Type SYS:C/grande.txt | Ask "¿La primera?"',
+    'Type SYS:Pruebas/grande.txt | Ask "¿La primera?"',
     'Echo "tubería cortada: $RC"',
     "; Sustitución de órdenes: lo que va entre comillas invertidas se cambia por lo que escribe.",
     'Echo "Dir está en `Which Dir` y estoy en `Cd`"',
@@ -453,7 +452,7 @@ PRUEBA_SHELL = "\n".join([
     "Copy LOCALE:Countries/españa.country ENV:roto QUIET",
     "Ajuste roto.x",
     "Ajuste roto.x 1",
-    "Copy SYS:C/frio.bin ENV:enorme QUIET",
+    "Copy SYS:Pruebas/frio.bin ENV:enorme QUIET",
     "Ajuste enorme.x 1",
     "Delete ENV:roto ENV:enorme QUIET",
     "Ajuste Escritorio/barra.segundos sí GUARDAR",
@@ -488,7 +487,7 @@ PRUEBA_SHELL = "\n".join([
     "; no es de DMS (no se cambia nada). Al acabar, sin el fichero: la barra de serie otra vez.",
     'Ajuste Escritorio/barra.principal-centro "reloj(orden=fecha)"',
     "Wait 1",
-    "Ajuste DMS SYS:C/frio.bin",
+    "Ajuste DMS SYS:Pruebas/frio.bin",
     "Ajuste DMS LOCALE:Countries/españa.country",
     "Delete ENV:Escritorio/barra QUIET",
     "Wait 1",
@@ -823,22 +822,22 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         f"System/Shell {os.path.getsize(SHELL)}",
         # El explorador de archivos (su papelera, Viaje, lo que copia y lo que pone en nota.txt) trabaja en el `Home:` de
         # verdad de Ana, su volumen cifrado (S44, parte 2): no está aquí, en `C`. Lo dicen sus líneas de la prueba.
-        # C3: los fondos de escritorio de prueba (`tools/fondos_prueba.py`), en SYS:Fondos (S44, parte 2c). `C/Fondos` y
-        # `C/Prefs` se quedan vacíos hasta la 2d: nadie escribe ya ahí (los ajustes van en ENV:/ENVARC: de la persona).
-        "C/Fondos/ cajón",
+        # C3: los fondos de escritorio de prueba (`tools/fondos_prueba.py`), en SYS:Fondos (S44, parte 2c).
         *[f"Fondos/{n} {os.path.getsize(os.path.join(FONDOS, n))}" for n in sorted(fondos_prueba.FONDOS)],
         *([f"Fondos/{os.path.basename(os.environ['DASHOS_FONDO_EXTRA'])} {os.path.getsize(os.environ['DASHOS_FONDO_EXTRA'])}"] if os.environ.get("DASHOS_FONDO_EXTRA") else []),
-        "C/Prefs/ cajón",
         # El fondo de fábrica.
         f"Prefs/Env-Archive/Escritorio/fondo {len(b'fondo = SYS:Fondos/enorme.png\n')}",
-        "C/Privado/ cajón",
-        "C/Privado/nota.txt 18",
-        "C/datos.bin 614400",
-        "C/frio.bin 1048576",
-        "C/grande.txt 313890",
+        # S44, parte 2d: los ficheros de prueba de Ana, en `Pruebas` (en `C` solo quedan las órdenes del Shell). Ahí está
+        # encerrado `hostil` y de ahí parte el selector de prueba.
+        "Pruebas/ cajón",
+        "Pruebas/Privado/ cajón",
+        "Pruebas/Privado/nota.txt 18",
+        "Pruebas/datos.bin 614400",
+        "Pruebas/frio.bin 1048576",
+        "Pruebas/grande.txt 313890",
         # El selector de ficheros: lo que `guarda` guardó con "Guardar como" y sustituyó después (queda lo segundo).
-        "C/informe.txt 17",
-        "C/raro|nombre.txt 14",
+        "Pruebas/informe.txt 17",
+        "Pruebas/raro|nombre.txt 14",
         # S10: el cajón de otra persona (Carla, 0700), que el Workbench de Ana no lista ni abre.
         "DeCarla/ cajón",
         "DeCarla/carta.txt 17",
@@ -913,7 +912,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         "Work/ cajón",
     ]
     hola = subprocess.run([ver, disco, desde, "Escrito/hola.txt"], check=True, capture_output=True).stdout
-    grande = subprocess.run([ver, disco, desde, "C/grande.txt"], check=True, capture_output=True).stdout
+    grande = subprocess.run([ver, disco, desde, "Pruebas/grande.txt"], check=True, capture_output=True).stdout
     # FS8: y nada roto, ni un bloque perdido.
     comprobado = subprocess.run([ver, disco, desde, "--comprobar"], capture_output=True, text=True).stdout
     fallos = []
@@ -961,10 +960,10 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
     arbol_paq = [l for l in arbol if l.startswith(("Paquetes/", "Work/Repos/", "Estado/Paq/"))]
     arbol = [l for l in arbol if l not in arbol_paq]
     # Paso 2 de la caja Amiga: el AmigaOS del usuario (con DASHOS_AMIGAOS) no es parte de lo que se compara.
-    arbol = [l for l in arbol if not l.startswith(("Amiga/", "Prefs/Menu/")) and not l.startswith(("C/Prefs/amigaos ", "C/Prefs/programas-amiga "))]
+    arbol = [l for l in arbol if not l.startswith(("Amiga/", "Prefs/Menu/")) and not l.startswith(("Prefs/amigaos ", "Prefs/programas-amiga "))]
     if basico:
         # En x86 sin el escritorio entero: solo lo que escriben `ficheros` y el servicio de archivos.
-        faltan = [l for l in ("C/grande.txt 313890", "Escrito/ cajón", "Escrito/hola.txt 19 bits=0x4 : Saludo de DashOS, ñandú", "LEEME.txt 19") if l not in arbol]
+        faltan = [l for l in ("Pruebas/grande.txt 313890", "Escrito/ cajón", "Escrito/hola.txt 19 bits=0x4 : Saludo de DashOS, ñandú", "LEEME.txt 19") if l not in arbol]
         if faltan:
             fallos.append(f"árbol: faltan {faltan}")
     else:
@@ -1071,13 +1070,13 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         if not ix or ix != ix2:
             fallos.append("Work/Repos/prueba: el índice no es el de la serie 2")
 
-        informe = subprocess.run([ver, disco, desde, "C/informe.txt"], capture_output=True).stdout
+        informe = subprocess.run([ver, disco, desde, "Pruebas/informe.txt"], capture_output=True).stdout
         if informe != "segunda versión\n".encode():
-            fallos.append(f"C/informe.txt: {informe!r}")
+            fallos.append(f"Pruebas/informe.txt: {informe!r}")
     if hola != b"hola desde DashOS!\n":
         fallos.append(f"Escrito/hola.txt: {hola!r}")
     if grande != "".join(f"línea {i}\n" for i in range(25000)).encode():
-        fallos.append("C/grande.txt cambió")
+        fallos.append("Pruebas/grande.txt cambió")
     # A14, TRIM: lo que `ficheros` escribió en "Escrito/descarte.bin", borró y guardó ya no está en el disco (QEMU
     # descarta con discard=unmap). Se buscan 64 bytes de en medio.
     x, trozo = 0x9E3779B97F4A7C15, bytearray()
@@ -1122,10 +1121,11 @@ def prueba_ficheros_grandes(raiz):
         f.write(gzip.open(adf).read())
     with open(os.path.join(raiz, "LEEME.txt"), "w") as f:
         f.write("DashOS lee RedoxFS\n")
-    with open(os.path.join(raiz, "C", "grande.txt"), "w") as f:
+    os.makedirs(os.path.join(raiz, "Pruebas"), exist_ok=True)
+    with open(os.path.join(raiz, "Pruebas", "grande.txt"), "w") as f:
         f.write("".join(f"línea {i}\n" for i in range(25000)))
     # A7: 600 KB que todos leen, para que `hostil` pida páginas prestadas (dos trozos de 512 KB).
-    with open(os.path.join(raiz, "C", "datos.bin"), "wb") as f:
+    with open(os.path.join(raiz, "Pruebas", "datos.bin"), "wb") as f:
         f.write(bytes((i * 7 + 3) % 251 for i in range(614400)))
     # A14: 1 MB que no se comprime (xorshift, como en `ficheros`), para leerlo en frío con la lectura anticipada.
     x, frio = 0x2545F4914F6CDD1D, bytearray()
@@ -1134,7 +1134,7 @@ def prueba_ficheros_grandes(raiz):
         x ^= x >> 7
         x ^= (x << 17) & 0xFFFFFFFFFFFFFFFF
         frio.append(x & 0xFF)
-    with open(os.path.join(raiz, "C", "frio.bin"), "wb") as f:
+    with open(os.path.join(raiz, "Pruebas", "frio.bin"), "wb") as f:
         f.write(frio)
 
 
@@ -1263,19 +1263,14 @@ with tempfile.TemporaryDirectory() as t:
             f.write(open(CAMBIO, "rb").read())
         os.chmod(os.path.join(raiz, "Programas", "panel"), 0o755)
     if not USO:
-        privado = os.path.join(raiz, "C", "Privado")
+        privado = os.path.join(raiz, "Pruebas", "Privado")
         os.makedirs(privado)
         with open(os.path.join(privado, "nota.txt"), "w") as f:
             f.write("privado de prueba\n")
         os.chmod(os.path.join(privado, "nota.txt"), 0o600)
         os.chmod(privado, 0o700)
-    # Lo que el centro de control guardaba en `C/Prefs` y los fondos de `C/Fondos` ya no van ahí (S44, parte 2c: los
-    # ajustes van en `ENV:`/`ENVARC:` de la persona y los fondos en su `Home:` o en `SYS:Fondos`). Los dos cajones se
-    # quedan, vacíos, hasta la 2d: las pruebas del selector cuentan las filas de `C`.
-    prefs = os.path.join(raiz, "C", "Prefs")
-    os.makedirs(prefs)
-    os.chmod(prefs, 0o700)
-    os.makedirs(os.path.join(raiz, "C", "Fondos"))
+    # S44, parte 2d: `C/Prefs` y `C/Fondos` ya no están. Los ajustes van en `ENV:`/`ENVARC:` de la persona, los fondos en
+    # su `Home:` o en `SYS:Fondos` y el ajuste del AmigaOS del usuario en `SYS:Prefs`. En `C`, solo las órdenes.
     # C3: los fondos de escritorio de prueba, hechos aquí (`tools/fondos_prueba.py`, guardados junto al disco para no
     # rehacerlos): ondas.png y atardecer.png, que se ven; rota.png (un byte cambiado: su CRC no cuadra) y enorme.png
     # (40000 × 40000). En `SYS:Fondos`: las pruebas de Apariencia corren antes de entrar nadie, sin `Home:`. El de
@@ -1363,7 +1358,7 @@ with tempfile.TemporaryDirectory() as t:
         with open(os.path.join(raiz, "Imagenes", "raro\tdos.txt"), "w") as f:
             f.write("no se enseña\n")
         # U5: un nombre con '|', que el selector no debe enseñar (separa las filas de su lista y correría las de después).
-        with open(os.path.join(raiz, "C", "raro|nombre.txt"), "w") as f:
+        with open(os.path.join(raiz, "Pruebas", "raro|nombre.txt"), "w") as f:
             f.write("no se enseña\n")
     # L7 (docs/CAJA_LINUX_X86_LOOP.md): con DASHOS_ICONOS_LINUX=carpeta, los iconos de los programas de la caja Linux
     # (<id>.png, de `caja_linux_invitado.py preparar-arch`) en SYS:Iconos/Linux, para el dock.
@@ -1376,7 +1371,7 @@ with tempfile.TemporaryDirectory() as t:
             os.makedirs(os.path.join(raiz, "Prefs", "Menu"), exist_ok=True)
             shutil.copy(os.path.join(iconos_linux, "Programas"), os.path.join(raiz, "Prefs", "Menu", "Linux"))
     # La caja Amiga, paso 2: con DASHOS_AMIGAOS=carpeta (la del AmigaOS del usuario, de su equipo: nunca va a git), una
-    # copia en Amiga/AmigaOS y su ajuste en C/Prefs/amigaos, y el disco crece lo que haga falta.
+    # copia en Amiga/AmigaOS y su ajuste en Prefs/amigaos, y el disco crece lo que haga falta.
     tamano = 7 << 20
     # X7, paso 4: con DASHOS_DISCO_MAS_KB=n, n KB más (`make arranque-x86`, el disco de ARM con los programas de x86). El
     # código de x86 ocupa más una vez comprimido por DashFS (los ELF de ARM llevan relleno de ceros, que no ocupa): con el
@@ -1406,7 +1401,7 @@ with tempfile.TemporaryDirectory() as t:
                 if not os.path.islink(ruta):
                     m = os.stat(ruta).st_mode
                     os.chmod(ruta, m | 0o444 | (0o111 if m & 0o100 else 0))
-        with open(os.path.join(raiz, "C", "Prefs", "amigaos"), "w") as f:
+        with open(os.path.join(raiz, "Prefs", "amigaos"), "w") as f:
             f.write("Amiga/AmigaOS\n")
         # Con DASHOS_AMIGA_TOOLTYPES="icono:viejo>nuevo;...", tooltypes cambiados en los iconos de la copia (el AmigaOS del
         # usuario no se toca): ProTracker 4.1 con RTG=WINDOW, una ventana del Workbench en vez de su pantalla de
@@ -1421,7 +1416,7 @@ with tempfile.TemporaryDirectory() as t:
         with open(os.path.join(raiz, "Prefs", "Menu", "Amiga"), "w") as f:
             f.write("".join(menu))
     # Paso 3: con DASHOS_PROGRAMAS_AMIGA=fichero:fichero... (programas de AmigaOS del usuario: demos de MUI, Tachyon...,
-    # tampoco van a git), una copia en Amiga/Programas y su lista en C/Prefs/programas-amiga (la caja los ejecuta). Un
+    # tampoco van a git), una copia en Amiga/Programas y su lista en Prefs/programas-amiga (la caja los ejecuta). Un
     # cajón de la lista se copia también allí (lo que el programa lee de PROGDIR:), sin ejecutarlo.
     programas = [p for p in os.environ.get("DASHOS_PROGRAMAS_AMIGA", "").split(":") if p]
     if programas:
@@ -1443,7 +1438,7 @@ with tempfile.TemporaryDirectory() as t:
                 continue
             shutil.copy(os.path.expanduser(p), os.path.join(raiz, "Amiga", "Programas", n))
             lista.append(f"SYS:Amiga/Programas/{n}\n")
-        with open(os.path.join(raiz, "C", "Prefs", "programas-amiga"), "w") as f:
+        with open(os.path.join(raiz, "Prefs", "programas-amiga"), "w") as f:
             f.write("".join(lista))
     if amigaos or programas:
         ocupado = sum(os.path.getsize(os.path.join(d, n)) for d, _, ns in os.walk(os.path.join(raiz, "Amiga")) for n in ns)
@@ -1458,11 +1453,11 @@ with tempfile.TemporaryDirectory() as t:
         os.makedirs(os.path.join(home_ana, "Fondos"))
         for n in fondos_prueba.FONDOS:
             shutil.copy(os.path.join(hechos, n), os.path.join(home_ana, "Fondos", n))
-        shutil.copytree(os.path.join(raiz, "C", "Privado"), os.path.join(home_ana, "Privado"))
+        shutil.copytree(os.path.join(raiz, "Pruebas", "Privado"), os.path.join(home_ana, "Privado"))
         os.chmod(os.path.join(home_ana, "Privado", "nota.txt"), 0o600)
         os.chmod(os.path.join(home_ana, "Privado"), 0o700)
         for n in ("datos.bin", "frio.bin", "grande.txt", "raro|nombre.txt"):
-            shutil.copy(os.path.join(raiz, "C", n), os.path.join(home_ana, n))
+            shutil.copy(os.path.join(raiz, "Pruebas", n), os.path.join(home_ana, n))
         ocupa = sum(os.path.getsize(os.path.join(d, n)) for d, _, ns in os.walk(home_ana) for n in ns)
         tamano += (ocupa + (1 << 20)) & ~((1 << 20) - 1)
     fs = os.path.join(t, "fs.img")
