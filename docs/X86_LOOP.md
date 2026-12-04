@@ -1411,3 +1411,12 @@ en cálculo puro, igual o algo más lenta en TCG donde se traduce mucho). ARM pa
 medir contra Emu68 y X9 en máquinas de verdad; X5c (aparatos de un PC) sin hardware; los intermitentes de `ram` y la
 pregunta del Shell que pierde el teclado en `arranque-x86`; subir `motor` (espera el sí del usuario).
 
+
+## Pendiente: leer el AML de ACPI (2026-12-05)
+
+Lo pidió el usuario. DashOS no lee el AML: no puede apagar el PC (`\_S5`, `kernel/src/base/x86_64/nucleos.rs`) ni
+saber la interrupción INTx de un aparato (`_PRT`, X5). Candidato: el crate `aml` de
+[rust-osdev/acpi](https://github.com/rust-osdev/acpi) (Apache-2.0, en Rust; se puede usar con su aviso). Mirar si
+cabe en `no_std` sin montón o con el montón del kernel, y qué pide al sistema (leer y escribir puertos, memoria y PCI:
+desde `base`, regla 6). SlopOS (GPL-3.0) tiene su propio intérprete de AML: no se lee para esto; si hiciera falta un
+comportamiento concreto, solo un analista y en prosa.
