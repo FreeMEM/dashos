@@ -177,3 +177,14 @@ Las tres primeras, como se recomendaba: sí, sí, y el monitor a la integrada (m
 
 S33 (su sección de gráficas en PC se sustituye por esta), S7 y S25 (caja Linux y su GPU), S9 (compositor y Mesa),
 S30 (x86: IOMMU e hipervisor), S6 (capacidades), regla 7 de `AGENTS.md` (zona GPL: el dominio vive ahí, entero).
+
+## Pendiente: leer FLAMEWAKE antes de seguir (2026-12-05)
+
+Lo pidió el usuario. [FLAMEWAKE](https://github.com/echobrave/FLAMEWAKE) (MIT) hizo casi este camino: un núcleo propio
+de x86-64 con un hipervisor VT-x que pasa una gráfica Nvidia de consumo, con EPT y VT-d, a un Linux pequeño aislado.
+Su resultado es negativo y está documentado: con el controlador abierto de Nvidia dentro del invitado, el arranque del
+firmware de seguridad (FSP) acaba, pero la máscara del falcon del GSP se queda cerrada; por el camino directo, se para
+en el paso del FSP al GSP-RM. Antes de diseñar el dominio para la RTX 3050, leer sus dos informes
+(`docs/Owner-Boot-Wall-Field-Report.pdf` y `docs/GSP-Falcon-TargetMask-Field-Report.pdf`) y anotar aquí qué
+diferencia hay con un hipervisor que pase la gráfica entera, como QEMU con VFIO, donde el controlador de Nvidia sí
+funciona. Con AMD e Intel puede que no haya ese muro. Sin leer aún: solo se vio su README.
