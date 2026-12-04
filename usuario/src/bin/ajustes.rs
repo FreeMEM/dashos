@@ -315,7 +315,7 @@ fn principal() -> u64 {
                 nombre_antes = n;
             }
             let abierto = i.menu_abierto().is_some();
-            if abierto && !menu_antes && menus_dichos < 3 {
+            if abierto && !menu_antes && menus_dichos < 10 {
                 menus_dichos += 1;
                 // Para la prueba: dónde cae la segunda opción.
                 if let Some(o) = i.sitio_opcion_menu(1) {

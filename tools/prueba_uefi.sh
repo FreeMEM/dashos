@@ -2658,7 +2658,7 @@ while time.time() - inicio < total:
                 # Una pregunta salió con el menú abierto: se cierra; otra vez cuando se conteste.
                 menu_intentos += 1
                 menu = 0
-            elif len(abiertos) > menus_antes:
+            elif len(abiertos) > menus_antes and sin_amiga:
                 v = re.search(r"\[compositor\] ventana de ajustes en \((\d+), (\d+)\)", texto)
                 o = abiertos[-1]
                 if os.environ.get("CAPTURA_MENU"):
@@ -2669,16 +2669,18 @@ while time.time() - inicio < total:
                 menu = 2
                 menu_desde = time.time()
             elif time.time() - menu_desde > 6 and menu_intentos < 3:
-                # No se abrió (algo lo tapaba, o el PC va lento): otra vez, hasta tres.
-                menu_intentos += 1
+                # No se abrió (algo lo tapaba, o el PC va lento): otra vez, hasta tres. Si lo tapaba una ventana de la
+                # caja Amiga, no cuenta (el clic le llegó a ella).
+                menu_intentos += 0 if not sin_amiga else 1
                 menu = 0
             if menu == 1:
                 # Con el menú abierto o por abrirse, nada de lo de siempre: un clic fuera lo cierra sin elegir.
                 time.sleep(0.25)
                 continue
         elif menu == 2 and "[ajustes] el desplegable dice: " not in texto and time.time() - menu_desde > 6 and menu_intentos < 3:
-            # El clic en la segunda opción no la eligió (otra ventana o una pregunta lo tapó): otra vez, desde abrirlo.
-            menu_intentos += 1
+            # El clic en la segunda opción no la eligió (otra ventana o una pregunta lo tapó): otra vez, desde abrirlo
+            # (sin contarlo si salió una ventana de la caja Amiga).
+            menu_intentos += 0 if not sin_amiga else 1
             menu = 0
         paso += 1
         ordenes = ["mouse_move 10 5"]
