@@ -2637,7 +2637,10 @@ while time.time() - inicio < total:
         # nada más y, con el PC lento, Super+L llegaba tarde): menu 1 = clic dado, esperando el menú; 2 = elegida.
         # Ni con una pregunta de `guardian` en pantalla (`libre_caja`): sale encima y se lleva el teclado, y el menú se
         # cierra (firefox-firme: con el PC cargado, las de la caja Amiga salían justo entre abrir el menú y elegir).
-        if ajustes and menu == 0 and sin_centro and libre_caja and not bloqueado_ahora and not selector_espera and "[ajustes] el campo dice: DashOSa" in texto:
+        # Ni con una ventana de la caja Amiga en pantalla (las pruebas de Dash de ARM): con el kit compacto, el desplegable
+        # queda donde sale la suya (264, 344) y el clic le llegaba a ella. Lo dice la última lista de ventanas del dock.
+        sin_amiga = "amiga:" not in texto[texto.rfind("[dock] ventanas: "):].split("\n", 1)[0]
+        if ajustes and menu == 0 and sin_centro and sin_amiga and libre_caja and not bloqueado_ahora and not selector_espera and "[ajustes] el campo dice: DashOSa" in texto:
             import re
             v = re.search(r"\[compositor\] ventana de ajustes en \((\d+), (\d+)\)", texto)
             d = re.search(r"\[ajustes\] desplegable en \((\d+), (\d+)\)", texto)
