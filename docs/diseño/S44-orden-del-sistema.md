@@ -161,6 +161,27 @@ Cada parte, un PR pequeño a `main`:
 3. **¿Los programas Amiga instalados en `Paquetes:Amiga/<programa>`?** Ya estaba en S8. Recomendado: sí.
 4. **¿Por dónde empezar?** Recomendado: la parte 1, que limpia lo que se ve, y luego la 2.
 
+## Decidido el 2026-12-04
+
+El usuario: "sí a las decisiones que esperabas". Las cuatro, como se recomendaban:
+
+1. **"ROM" y disco, como el Amiga**: lo justo en la imagen; los controladores en `SYS:Devs/` (y `SYS:Storage/` para
+   apagarlos), el escritorio en `SYS:System/`, las órdenes en `SYS:C/`.
+2. **`AmigaOS:` como volumen propio**, fuera de `SYS:`.
+3. **Los programas Amiga que instala `Paq`, en `Paquetes:Amiga/<programa>`.**
+4. **Se empieza por la parte 1** (la imagen de usar sin los ficheros de prueba) y luego la 2 (`Home:` de verdad, y `C/`
+   solo con las órdenes del Shell).
+
+Buscar archivos desde el menú (lo pidió el usuario, S43): la barra es un proceso del sistema y no lee `Home:`. Primero
+se delega en el explorador, que corre como el usuario y ya busca; más adelante, si hace falta, un buscador del usuario
+que solo le devuelve nombres a la barra.
+
+**amipkg** (correo con su autor, Thomas Lübker, 2026-11-28 y 29): Hangar publicará su catálogo también en el formato de
+amipkg (`packages.json` firmado) y enseñará la línea `amipkg install` de lo que ya está en su catálogo. Para DashOS: el
+amipkg 68k funcionaría dentro de la caja Amiga como el cliente 68k de Hangar, instalando por su cuenta en el cajón de la
+caja (decidido el 2026-11-15, S8); `Paq` sigue instalando en `Paquetes:Amiga/`. Que haya dos maneras de instalar un
+programa Amiga está por estudiar en el proyecto Hangar (que `Paq` reconozca lo de amipkg, o al revés).
+
 ## Lo que no se comprobó
 
 - Que `pacman` funcione dentro de la caja Linux de la imagen de usar (red, espacio) ni que lo instalado dure.
