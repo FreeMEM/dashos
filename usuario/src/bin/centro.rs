@@ -199,7 +199,8 @@ const DOCK: usize = 12;
 const SONIDO_CAT: usize = 13;
 /// M7: Ajustes > Caja Amiga (la ROM de la máquina entera).
 const AMIGA_CAT: usize = 14;
-const FICHERO_MONITOR: &str = "monitor";
+/// Los ajustes del panel del monitor (S44, parte 2: en `ENV:` y `ENVARC:`, como los demás ajustes en texto).
+const FICHERO_MONITOR: &str = "Escritorio/monitor";
 /// Cada cuánto se vuelve a medir con el monitor a la vista.
 const CADA_MONITOR_US: u64 = 2_000_000;
 const DISCOS: usize = 2;
@@ -576,10 +577,6 @@ fn comprobar_disco() -> (i32, u64) {
 
 /// Donde se proyecta la ventana de la sesión con `archivos` (la de Wayland va en `VA`).
 const VA_ARCHIVOS: usize = 0x50_0000_0000;
-/// Dónde se guarda la apariencia, desde su raíz (`C`, lo del usuario): un cajón 0700 y un fichero 0600.
-const PREFS: &str = "Prefs";
-/// C3: el fondo de escritorio que se ve (su nombre en `Fondos/`), al lado.
-const FICHERO_FONDO: &str = "fondo";
 /// Rama `fondos`: los ajustes del fondo de escritorio en texto (los escriben la herramienta de fondos y la orden `Fondo`).
 const FICHERO_FONDO_ENV: &str = "Escritorio/fondo";
 /// S26: el aspecto de los programas de las cajas (el texto de `wayland::aspecto`). S44, parte 2: en `ENV:` (en uso) y
@@ -685,54 +682,6 @@ fn poner_idioma(antes: Option<idiomas::Idiomas>) -> Option<idiomas::Idiomas> {
         }
     }
     Some(idiomas::arrancar(&mut fs, &tabla, &TEXTOS, CATALOGO))
-}
-
-/// Lee `Prefs/<fichero>` (como mucho `max` bytes). `Err` con el porqué si no hay, no se lee o es más largo.
-fn leer_prefs(fichero: &str, max: u64) -> Result<Vec<u8>, &'static str> {
-    use dashos::protocolo::archivos as a;
-    let ses = Sesion::abrir().ok_or("sin servicio de archivos")?;
-    let (e, asa, tam, _, _) = ses.pedir(a::BUSCAR, 0, 0, 0, &alloc::format!("{}/{}", PREFS, fichero));
-    if e != a::BIEN {
-        return Err("no hay");
-    }
-    let (e, _, leidos, _, _) = ses.pedir(a::LEER, asa, 0, tam.min(max), "");
-    ses.pedir(a::CERRAR, asa, 0, 0, "");
-    if e != a::BIEN || tam > max {
-        return Err("no se entiende");
-    }
-    Ok(ses.ventana()[..leidos.min(max) as usize].to_vec())
-}
-
-/// Guarda `bytes` en `Prefs/<fichero>` (lo crea, cajón 0700 y fichero 0600, si no está). El estado y los bytes.
-fn guardar_prefs(fichero: &str, bytes: &[u8]) -> (i32, usize) {
-    use dashos::protocolo::archivos as a;
-    let Some(ses) = Sesion::abrir() else { return (-1, 0) };
-    let (mut e, mut asa, _, _, _) = ses.pedir(a::BUSCAR, 0, 0, 0, &alloc::format!("{}/{}", PREFS, fichero));
-    if e == a::NO_EXISTE {
-        let (e1, mut dir, _, _, _) = ses.pedir(a::BUSCAR, 0, 0, 0, PREFS);
-        if e1 == a::NO_EXISTE {
-            let r = ses.pedir(a::CREAR, 0, a::CAJON as u64, 0, PREFS);
-            dir = r.1;
-            if r.0 == a::BIEN {
-                ses.pedir(a::PROTEGER, dir, 0, 0o700, "");
-            }
-        }
-        let r = ses.pedir(a::CREAR, dir, a::FICHERO as u64, 0, fichero);
-        (e, asa) = (r.0, r.1);
-        if e == a::BIEN {
-            ses.pedir(a::PROTEGER, asa, 0, 0o600, "");
-        }
-        ses.pedir(a::CERRAR, dir, 0, 0, "");
-    }
-    if e != a::BIEN {
-        return (e, 0);
-    }
-    ses.ventana()[..bytes.len()].copy_from_slice(bytes);
-    let recorta = ses.pedir(a::TAMANO, asa, 0, 0, "").0;
-    let (escribe, _, escritos, _, _) = ses.pedir(a::ESCRIBIR, asa, 0, bytes.len() as u64, "");
-    ses.pedir(a::CERRAR, asa, 0, 0, "");
-    let estado = if recorta != a::BIEN { recorta } else { escribe };
-    (estado, escritos as usize)
 }
 
 /// C3: los colores del fondo: la semilla y sus dos esquemas (claro y oscuro, diez colores cada uno, en el orden de
@@ -1306,8 +1255,8 @@ fn al_fondo(pedido: &str) -> (i32, u32, u32, u32, u32, String) {
     (u(0) as i32, u(4), u(8), u(12), u(16), String::from(nombre))
 }
 
-/// Rama `centro-vivo`: al entrar alguien, que `fondo` ponga el fondo guardado ("guardado": lo lee de `Prefs/fondo`; si
-/// ya es el que se ve, no lo vuelve a pintar). `fondo` arranca antes que el servicio de archivos y entonces no puede
+/// Rama `centro-vivo`: al entrar alguien, que `fondo` ponga el fondo guardado ("guardado": lo lee de
+/// `ENV:Escritorio/fondo`; si ya es el que se ve, no lo vuelve a pintar). `fondo` arranca antes que el servicio de archivos y entonces no puede
 /// leerlo; al salir `ENV:`, la sesión y el disco ya están. La semilla del que se ve, si se ve alguno.
 fn fondo_al_entrar() -> Option<u32> {
     let (estado, semilla, w, h, ms, nombre) = al_fondo("guardado");
@@ -1320,12 +1269,25 @@ fn fondo_al_entrar() -> Option<u32> {
     }
 }
 
-/// C3: los fondos que hay (los PNG de `Fondos/`, como mucho 16), por orden.
+/// C3: los fondos que hay (los PNG de `Home:Fondos` y de `SYS:Fondos`, como mucho 16), por orden y sin repetir: un
+/// nombre de los dos es el de `Home:`, como lo busca el fondo. Antes de entrar nadie no hay `Home:`: los del sistema.
 fn fondos() -> Vec<String> {
+    let mut l = fondos_de(RAIZ_HOME);
+    for n in fondos_de(1) {
+        if l.len() < 16 && !l.contains(&n) {
+            l.push(n);
+        }
+    }
+    l.sort();
+    l
+}
+
+/// Los PNG de `Fondos` de la raíz `raiz` (como mucho 16).
+fn fondos_de(raiz: u32) -> Vec<String> {
     use dashos::protocolo::archivos as a;
     let mut l = Vec::new();
     let Some(ses) = Sesion::abrir() else { return l };
-    let (e, asa, _, _, _) = ses.pedir(a::BUSCAR, 0, 0, 0, "Fondos");
+    let (e, asa, _, _, _) = ses.pedir(a::BUSCAR, raiz, 0, 0, "Fondos");
     if e != a::BIEN {
         return l;
     }
@@ -1355,7 +1317,6 @@ fn fondos() -> Vec<String> {
         desde = siguiente;
     }
     ses.pedir(a::CERRAR, asa, 0, 0, "");
-    l.sort();
     l
 }
 
@@ -1735,9 +1696,9 @@ fn lineas_monitor(v: &VistaMonitor) -> Vec<String> {
 
 /// Trasfondo: los ajustes del panel del escritorio (los de serie si no hay o no se entienden).
 fn leer_ajustes_monitor() -> monitor::Ajustes {
-    match leer_prefs(FICHERO_MONITOR, 512).map(|b| String::from(core::str::from_utf8(&b).unwrap_or(""))) {
+    match leer_ajuste(FICHERO_MONITOR).map(|b| String::from(core::str::from_utf8(&b).unwrap_or(""))) {
         Ok(t) => monitor::Ajustes::leer(&t).unwrap_or_else(|porque| {
-            println!("  [centro] Prefs/monitor: {}; los de serie", porque);
+            println!("  [centro] {}: {}; los de serie", FICHERO_MONITOR, porque);
             monitor::Ajustes::DE_SERIE
         }),
         Err(_) => monitor::Ajustes::DE_SERIE,
@@ -1807,10 +1768,12 @@ fn cambiar_panel(aj: &mut monitor::Ajustes, k: usize) -> Option<String> {
         _ => return None,
     }
     let texto = aj.escribir();
-    let (guardado, bytes) = guardar_prefs(FICHERO_MONITOR, texto.as_bytes());
-    let releido = leer_ajustes_monitor() == *aj;
+    let guardado = match escribir_env(FICHERO_MONITOR, texto.as_bytes()) {
+        Ok(n) => alloc::format!("guardado: {} ({} bytes); releído: {}", guardar_en_envarc(FICHERO_MONITOR), n, if leer_ajustes_monitor() == *aj { "sí" } else { "no" }),
+        Err(porque) => alloc::format!("no se guarda ({})", porque),
+    };
     let fondo = al_fondo("monitor").0;
-    Some(alloc::format!("guardado: {} ({} bytes); releído: {}; el fondo: {}", guardado, bytes, if releido { "sí" } else { "no" }, fondo))
+    Some(alloc::format!("{}; el fondo: {}", guardado, fondo))
 }
 
 /// S27, Ajustes > Dock: los ajustes del dock y de los avisos en pantalla en uso (`ENV:Escritorio/dock` y `osd`, o los
@@ -3666,7 +3629,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                             let nombre = lista_fondos[k as usize - FILAS_FIJAS].clone();
                             let (estado, semilla, w, h, ms, _) = al_fondo(&alloc::format!("poner {}", nombre));
                             if estado == 0 {
-                                let (guardado, _) = guardar_prefs(FICHERO_FONDO, alloc::format!("{}\n", nombre).as_bytes());
+                                // `fondo` ya lo apuntó en `ENV:Escritorio/fondo`: se guarda en `ENVARC:` (sin sesión, no).
+                                let guardado = guardar_en_envarc(FICHERO_FONDO_ENV);
                                 println!("  [centro] Fondo {}: en pantalla ({} × {}, {} ms), semilla {:06x}; guardado: {}", nombre, w, h, ms, semilla & 0xff_ffff, guardado);
                                 if ap.color == DEL_FONDO && let Err(porque) = colores_del_fondo(&mut ap, Some(semilla)) {
                                     println!("  [centro] Color del fondo: {}; se queda el de antes", porque);

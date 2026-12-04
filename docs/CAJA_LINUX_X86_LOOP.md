@@ -464,3 +464,16 @@ chip de ProTracker antes y después de un blit de una letra mal puesta, y ver qu
   `arranque-virt-amiga` pone ahí la ROM y el ajuste.
 - Falta (2c): el centro sigue con `C` para la lista de fondos, el fondo elegido y el panel del monitor, que van con el
   fondo.
+
+### 2026-12-04: el fondo y lo que le quedaba al centro, fuera de C (S44, parte 2c)
+
+- Lo decidió el usuario (S44, la parte 2 entera). `sesiones` da el `Home:` de verdad también al fondo. Un fondo por su
+  nombre se busca en `Home:Fondos` y, si no está, en `SYS:Fondos`. Antes de entrar nadie vale el ajuste de fábrica,
+  `SYS:Prefs/Env-Archive/Escritorio/fondo`; ya no hay `Prefs/fondo`.
+- El centro lista los fondos de los dos sitios; lo que se elige en Apariencia lo apunta el fondo en `ENV:` y el centro
+  lo guarda en `ENVARC:`. El panel del monitor pasa a `ENV:Escritorio/monitor`.
+- El centro y el fondo tienen un cajón suyo vacío como raíz (`Estado/Servicios/centro` y `fondo`).
+- En el disco de las pruebas, los fondos de prueba van a `SYS:Fondos` y el de fábrica es `enorme.png` (las pruebas de
+  Apariencia corren antes de entrar nadie); en la imagen de usar, `atardecer.png`. `DASHOS_PREFS` con `fondo=` o
+  `cajas=` pone el de fábrica.
+- `C/Fondos` y `C/Prefs` se quedan vacíos hasta la 2d, porque el guion del selector cuenta las filas de `C`.

@@ -47,7 +47,7 @@ DESTINO = "x86_64-unknown-none" if os.environ.get("DASHOS_ARQ") == "x86_64" else
 # pruebas siguen con el disco entero. `USO_FUERA` es lo que no puede estar en él (lo mira `--comprobar-uso`).
 USO = os.environ.get("DASHOS_DISCO") == "uso"
 USO_FUERA = ["LEEME.txt", "Imagenes/", "DeCarla/", "C/grande.txt", "C/datos.bin", "C/frio.bin", "C/Privado/",
-             "C/raro|nombre.txt", "C/Fondos/rota.png", "C/Fondos/enorme.png", "S/Prueba-Shell",
+             "C/raro|nombre.txt", "Fondos/rota.png", "Fondos/enorme.png", "S/Prueba-Shell",
              "Prefs/Env-Archive/Escritorio/centro-control", "Locale/Catalogs/english/rota.catalog",
              "Locale/Catalogs/english/ajena.catalog", "Paquetes/Paq/Almacen/letras/", "Paquetes/Paq/Cerrojo",
              "Estado/Servicios/caja-amiga/C/viejo", "Estado/Servicios/caja-amiga/C/saludo",
@@ -811,7 +811,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
     # Por la tabla de particiones, con el mismo lector que el servicio de disco (A14).
     desde = "tabla"
     arbol = subprocess.run([ver, disco, desde], check=True, capture_output=True, text=True).stdout.splitlines()
-    fondo = subprocess.run([ver, disco, desde, "C/Prefs/fondo"], capture_output=True).stdout
+    fondo = subprocess.run([ver, disco, desde, "Prefs/Env-Archive/Escritorio/fondo"], capture_output=True).stdout
     esperado = [
         "C/ cajón",
         # El Shell nativo: sus órdenes, en SYS:C, y el programa, en SYS:System.
@@ -823,16 +823,14 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         f"System/Shell {os.path.getsize(SHELL)}",
         # El explorador de archivos (su papelera, Viaje, lo que copia y lo que pone en nota.txt) trabaja en el `Home:` de
         # verdad de Ana, su volumen cifrado (S44, parte 2): no está aquí, en `C`. Lo dicen sus líneas de la prueba.
-        # C3: los fondos de escritorio de prueba (`tools/fondos_prueba.py`).
+        # C3: los fondos de escritorio de prueba (`tools/fondos_prueba.py`), en SYS:Fondos (S44, parte 2c). `C/Fondos` y
+        # `C/Prefs` se quedan vacíos hasta la 2d: nadie escribe ya ahí (los ajustes van en ENV:/ENVARC: de la persona).
         "C/Fondos/ cajón",
-        *[f"C/Fondos/{n} {os.path.getsize(os.path.join(FONDOS, n))}" for n in sorted(fondos_prueba.FONDOS)],
-        *([f"C/Fondos/{os.path.basename(os.environ['DASHOS_FONDO_EXTRA'])} {os.path.getsize(os.environ['DASHOS_FONDO_EXTRA'])}"] if os.environ.get("DASHOS_FONDO_EXTRA") else []),
+        *[f"Fondos/{n} {os.path.getsize(os.path.join(FONDOS, n))}" for n in sorted(fondos_prueba.FONDOS)],
+        *([f"Fondos/{os.path.basename(os.environ['DASHOS_FONDO_EXTRA'])} {os.path.getsize(os.environ['DASHOS_FONDO_EXTRA'])}"] if os.environ.get("DASHOS_FONDO_EXTRA") else []),
         "C/Prefs/ cajón",
-        # Ajustes en texto: la apariencia ya no va aquí, sino en ENV:/ENVARC:Escritorio/apariencia (un solo sitio): en
-        # C/Prefs no tiene que estar.
-        # El aspecto de las cajas tampoco (S44, parte 2): va en ENV:/ENVARC:Escritorio/cajas, de la persona.
-        # C3: el fondo que se quedó, el último que se puso desde el centro.
-        "C/Prefs/fondo 14",
+        # El fondo de fábrica.
+        f"Prefs/Env-Archive/Escritorio/fondo {len(b'fondo = SYS:Fondos/enorme.png\n')}",
         "C/Privado/ cajón",
         "C/Privado/nota.txt 18",
         "C/datos.bin 614400",
@@ -874,14 +872,16 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         # El fichero que el virus de guiones crea, intenta renombrar a User-Startup y borra.
         f"{PAPELERA}/inocente 21",
         f"{PAPELERA}/{LARGO} 3",
-        # S44, parte 2: los cajones de la máquina de la caja Amiga y del dock (su raíz 0), vacíos.
+        # S44, parte 2: los cajones de la máquina de la caja Amiga, del centro, del dock y del fondo (su raíz 0), vacíos.
         "Estado/Servicios/caja-maquina/ cajón",
+        "Estado/Servicios/centro/ cajón",
         # kit-c: el catálogo de la prueba de las ventanas de Dash, si se compiló (`make kit-c`, con Dash), en su cajón.
         *([] if not os.path.exists(CATALOGO_DASH) else [
             f"{DASH_VENTANA}/ cajón", f"{DASH_VENTANA}/Locale/ cajón", f"{DASH_VENTANA}/Locale/Catalogs/ cajón",
             f"{DASH_VENTANA}/Locale/Catalogs/español/ cajón",
             f"{DASH_VENTANA}/Locale/Catalogs/español/DashVentana.catalog {os.path.getsize(CATALOGO_DASH)}"]),
         "Estado/Servicios/dock/ cajón",
+        "Estado/Servicios/fondo/ cajón",
         "Estado/Servicios/sesiones/ cajón",
         # S6b, S36: lo concedido ya no va en el cajón de `sesiones`: el de los programas del sistema, en la capa de la
         # máquina (el de las personas, en su Home:Prefs/Permisos, cifrado: lo mira el guion del Shell). Su fichero, aparte.
@@ -917,8 +917,8 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
     # FS8: y nada roto, ni un bloque perdido.
     comprobado = subprocess.run([ver, disco, desde, "--comprobar"], capture_output=True, text=True).stdout
     fallos = []
-    if not basico and fondo != b"atardecer.png\n":
-        fallos.append(f"C/Prefs/fondo: {fondo!r}")
+    if not basico and fondo != b"fondo = SYS:Fondos/enorme.png\n":
+        fallos.append(f"SYS:Prefs/Env-Archive/Escritorio/fondo: {fondo!r}")
     # A14: lo que DashOS escribió lleva la hora del reloj de la placa (en QEMU, la de este PC, en UTC): de esta prueba,
     # no de 1970 ni del futuro.
     fecha = subprocess.run([ver, disco, desde, "--fecha", "Escrito/hola.txt"], capture_output=True, text=True).stdout.split()
@@ -1161,9 +1161,9 @@ with tempfile.TemporaryDirectory() as t:
         os.makedirs(cat)
         with open(os.path.join(cat, "DashVentana.catalog"), "wb") as f:
             f.write(open(CATALOGO_DASH, "rb").read())
-    # S44, parte 2: los cajones del dock y de la máquina de la caja Amiga, su raíz 0 en `FICHAS` de `inicio` (sin raíz
-    # no hay alta), de Ana y vacíos: ya no van encerrados en `C`.
-    for n in ("dock", "caja-maquina"):
+    # S44, parte 2: los cajones del dock, de la máquina de la caja Amiga, del centro y del fondo, su raíz 0 en `FICHAS`
+    # de `inicio` (sin raíz no hay alta), de Ana y vacíos: ya no van encerrados en `C`.
+    for n in ("dock", "caja-maquina", "centro", "fondo"):
         os.makedirs(os.path.join(raiz, "Estado", "Servicios", n))
         os.chmod(os.path.join(raiz, "Estado", "Servicios", n), 0o700)
     # U6: el cajón de `sesiones` (S6b: `Estado:Servicios/<nombre>`), suyo (usuario 1) y de nadie más.
@@ -1269,29 +1269,29 @@ with tempfile.TemporaryDirectory() as t:
             f.write("privado de prueba\n")
         os.chmod(os.path.join(privado, "nota.txt"), 0o600)
         os.chmod(privado, 0o700)
-    # Lo que el centro de control guarda en `Prefs` (el panel y el fondo; la apariencia va en `ENVARC:`, abajo): cajón
-    # 0700 y ficheros 0600, que el hostil no ve.
+    # Lo que el centro de control guardaba en `C/Prefs` y los fondos de `C/Fondos` ya no van ahí (S44, parte 2c: los
+    # ajustes van en `ENV:`/`ENVARC:` de la persona y los fondos en su `Home:` o en `SYS:Fondos`). Los dos cajones se
+    # quedan, vacíos, hasta la 2d: las pruebas del selector cuentan las filas de `C`.
     prefs = os.path.join(raiz, "C", "Prefs")
     os.makedirs(prefs)
     os.chmod(prefs, 0o700)
+    os.makedirs(os.path.join(raiz, "C", "Fondos"))
     # C3: los fondos de escritorio de prueba, hechos aquí (`tools/fondos_prueba.py`, guardados junto al disco para no
     # rehacerlos): ondas.png y atardecer.png, que se ven; rota.png (un byte cambiado: su CRC no cuadra) y enorme.png
-    # (40000 × 40000). El guardado es el enorme: el fondo no lo pone y se queda el color liso hasta que el centro pone
-    # otro.
+    # (40000 × 40000). En `SYS:Fondos`: las pruebas de Apariencia corren antes de entrar nadie, sin `Home:`. El de
+    # fábrica (`SYS:Prefs/Env-Archive/Escritorio/fondo`) es el enorme: el fondo no lo pone y se queda el color liso hasta
+    # que el centro pone otro. En la imagen de usar, el atardecer.
     hechos = os.path.join(os.path.dirname(os.path.abspath(salida)), "fondos-prueba")
     fondos_prueba.fondos(hechos)
-    os.makedirs(os.path.join(raiz, "C", "Fondos"))
-    for n in [n for n in fondos_prueba.FONDOS if not (USO and f"C/Fondos/{n}" in USO_FUERA)]:
-        with open(os.path.join(raiz, "C", "Fondos", n), "wb") as f:
+    for n in [n for n in fondos_prueba.FONDOS if not (USO and f"Fondos/{n}" in USO_FUERA)]:
+        with open(os.path.join(raiz, "Fondos", n), "wb") as f:
             f.write(open(os.path.join(hechos, n), "rb").read())
+    de_fabrica = "atardecer.png" if USO else "enorme.png"
     # S27: con DASHOS_FONDO_EXTRA=imagen.png, un fondo más (para las capturas con el fondo del usuario: nunca en git).
     extra = os.environ.get("DASHOS_FONDO_EXTRA")
     if extra:
-        with open(os.path.join(raiz, "C", "Fondos", os.path.basename(extra)), "wb") as f:
+        with open(os.path.join(raiz, "Fondos", os.path.basename(extra)), "wb") as f:
             f.write(open(extra, "rb").read())
-    with open(os.path.join(prefs, "fondo"), "w") as f:
-        f.write("atardecer.png\n" if USO else "enorme.png\n")
-    os.chmod(os.path.join(prefs, "fondo"), 0o600)
     # S26 (`tools/aspecto_caja_linux.py`): con DASHOS_PREFS="fichero=contenido;...", otros Prefs del usuario (el fondo,
     # la apariencia, el aspecto de las cajas) para las capturas del aspecto. "\n" en el contenido es un salto de línea.
     for par in filter(None, os.environ.get("DASHOS_PREFS", "").split(";")):
@@ -1313,13 +1313,11 @@ with tempfile.TemporaryDirectory() as t:
                 f.write(f"fijados = {contenido}\n")
             continue
         if nombre == "fondo_de":
-            # Un fondo de fuera (para las capturas; nunca en git): se copia a C/Fondos y se pone.
-            os.makedirs(os.path.join(raiz, "C", "Fondos"), exist_ok=True)
+            # Un fondo de fuera (para las capturas; nunca en git): se copia a SYS:Fondos y es el de fábrica.
             destino = os.path.basename(contenido)
-            with open(os.path.join(raiz, "C", "Fondos", destino), "wb") as f:
+            with open(os.path.join(raiz, "Fondos", destino), "wb") as f:
                 f.write(open(contenido, "rb").read())
-            with open(os.path.join(prefs, "fondo"), "w") as f:
-                f.write(destino + "\n")
+            de_fabrica = destino
             continue
         if nombre not in ("apariencia", "fondo", "cajas", "panel"):
             raise SystemExit(f"DASHOS_PREFS: {nombre} no es un Prefs del centro")
@@ -1332,9 +1330,26 @@ with tempfile.TemporaryDirectory() as t:
             with open(os.path.join(escritorio, "apariencia"), "w") as f:
                 f.write(f"modo = {modo}\nacento = {acento.split(' ')[0] or 'fondo'}\n")
             continue
+        if nombre == "fondo":
+            # S44, parte 2c: el fondo, el de fábrica (un PNG de SYS:Fondos), como el de las pruebas.
+            de_fabrica = contenido
+            continue
+        if nombre == "cajas":
+            # S44, parte 2b: el aspecto de las cajas, el de fábrica (`SYS:Prefs/Env-Archive/Escritorio/cajas`).
+            escritorio = os.path.join(raiz, "Prefs", "Env-Archive", "Escritorio")
+            os.makedirs(escritorio, exist_ok=True)
+            with open(os.path.join(escritorio, "cajas"), "w") as f:
+                f.write(contenido.replace("\\n", "\n") + "\n")
+            continue
         with open(os.path.join(prefs, nombre), "w") as f:
             f.write(contenido.replace("\\n", "\n") + "\n")
         os.chmod(os.path.join(prefs, nombre), 0o600)
+    # S44, parte 2c: el fondo de fábrica (`SYS:Prefs/Env-Archive/Escritorio/fondo`): el que se ve antes de entrar nadie y
+    # el de quien no ha elegido otro.
+    escritorio = os.path.join(raiz, "Prefs", "Env-Archive", "Escritorio")
+    os.makedirs(escritorio, exist_ok=True)
+    with open(os.path.join(escritorio, "fondo"), "w") as f:
+        f.write(f"fondo = SYS:Fondos/{de_fabrica}\n")
     # S10: el cajón de otra persona, de Carla y solo suyo (el dueño se pone abajo, con `duenos`), y un nombre con un
     # tabulador en Imagenes (RedoxFS no admite ':'): el Workbench de Ana no abre lo primero ni enseña lo segundo. En la
     # raíz y en Imagenes, no en `C`: así no cambia lo que ven el selector y el hostil.
@@ -1440,7 +1455,9 @@ with tempfile.TemporaryDirectory() as t:
     if not USO:
         import shutil
         os.makedirs(home_ana)
-        shutil.copytree(os.path.join(raiz, "C", "Fondos"), os.path.join(home_ana, "Fondos"))
+        os.makedirs(os.path.join(home_ana, "Fondos"))
+        for n in fondos_prueba.FONDOS:
+            shutil.copy(os.path.join(hechos, n), os.path.join(home_ana, "Fondos", n))
         shutil.copytree(os.path.join(raiz, "C", "Privado"), os.path.join(home_ana, "Privado"))
         os.chmod(os.path.join(home_ana, "Privado", "nota.txt"), 0o600)
         os.chmod(os.path.join(home_ana, "Privado"), 0o700)
