@@ -859,6 +859,25 @@ fn copiar_a_ram(uid: u32, vol: &[u8], origen: &[u8], destino: &[u8], solo_cajon:
     (e, ficheros)
 }
 
+/// S44, parte 2 (lo decidió el usuario, 2026-12-04): al entrar `cuenta` (el usuario `uid`), su volumen cifrado como
+/// `Home:` (`RAIZ_HOME`, para leer y escribir) a los programas del escritorio que son suyos y se ceden sus raíces (el
+/// Workbench y el explorador), que nacieron antes de que entrara. Se va con él: al salir, el volumen se cierra y la raíz
+/// deja de valer.
+fn home_entrar(uid: u32, cuenta: &str, fichas: &[Option<Ficha>]) {
+    use dashos::protocolo::archivos as a;
+    let vol = &cuenta.as_bytes()[..cuenta.len().min(16)];
+    for f in fichas.iter().flatten().filter(|f| f.uid == uid && es(f, CEDEN_RAICES)) {
+        let mut r = cabecera_ram(a::VOL_RAIZ, uid, uid);
+        r[8..16].copy_from_slice(&f.marca.to_le_bytes());
+        r[16] = RAIZ_HOME;
+        r[17] = 6;
+        r[18] = vol.len() as u8;
+        r[a::CABECERA..a::CABECERA + vol.len()].copy_from_slice(vol);
+        let (e, _, _) = orden_ram(&r[..a::CABECERA + vol.len()], None);
+        println!("  [sesiones] Home: de {} a {}: {}", cuenta, nombre(&f.nombre), e);
+    }
+}
+
 /// Al entrar `cuenta` (el usuario `uid`): el grupo de recursos de su sesión y, cobrado a él, su `RAM:`, un volumen en
 /// memoria que crea el servicio de archivos sobre un objeto de memoria disperso; con `T` (`T:`) y `Env` (`ENV:`), que es
 /// una copia de `ENVARC:`: lo de fábrica (`SYS:Prefs/Env-Archive`) y, encima, lo suyo (`Home:Prefs/Env-Archive`). A los
@@ -2634,6 +2653,8 @@ fn principal() -> u64 {
                                 ENTRAR if !abiertas.contains(&uid) => {
                                     if let Some(i) = abiertas.iter().position(|x| *x == 0) {
                                         abiertas[i] = uid;
+                                        // Su `Home:` (su volumen cifrado, ya abierto) al escritorio que nació antes.
+                                        home_entrar(uid, vol.as_str(), &fichas);
                                         // Su `RAM:`, con `T:` y `ENV:`, antes de que corra nada suyo.
                                         grupos_sesion[i] = ram_entrar(uid, vol.as_str(), &fichas, t_entrar);
                                         // S6b, S36: lo que concedió, de su `Home:Prefs/Permisos/`; y lo que se le concedió

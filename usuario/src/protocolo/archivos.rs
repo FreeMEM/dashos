@@ -200,6 +200,14 @@ pub const RAM_GUARDAR: u32 = 120;
 /// (`ajuste_valido`) y los datos no pasar de `MAX_AJUSTE`. Lo que había se sustituye y quien vigila `ENV:` lo sabe.
 /// Contesta en `a` los bytes escritos. `MAL_FORMADO` si el nombre o el tamaño no valen.
 pub const RAM_ESCRIBIR: u32 = 121;
+/// S44, parte 2 (lo decidió el usuario, 2026-12-04): como `RAM_RAIZ`, pero con la raíz del volumen cifrado de la
+/// persona (su `Home:`), para el Workbench y el explorador, que nacen antes de que entre nadie. Sin marca: solo lo pide
+/// `sesiones`, al entrar. Bytes 4 a 7: el usuario, que tiene que ser el dueño de la raíz del volumen; 8 a 15, la marca
+/// del cliente; 16, el hueco (1 a 15); 17, el tope (4, o 4 | 2); 18, lo que mide el nombre del volumen, que va desde el
+/// byte 32. El volumen tiene que estar abierto. Vale también para su alta, si aún no ha abierto sesión. Al cerrarse el
+/// volumen (sale la persona) la raíz deja de valer, como todas las suyas. `NO_EXISTE` si no está o está cerrado,
+/// `PROTEGIDO` si no es de ese usuario. La llave de la respuesta es opcional.
+pub const VOL_RAIZ: u32 = 122;
 /// Lo más que mide un fichero de ajustes que se guarda así (el tope del formato de texto).
 pub const MAX_AJUSTE: u64 = 64 * 1024;
 

@@ -821,11 +821,8 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         # POSIX (docs/POSIX_LOOP.md): los programas de C, con DASHOS_POSIX=1 (los deja como estaban).
         *[f"C/{n} {os.path.getsize(o)}" for n, o in POSIX_PROGRAMAS if os.environ.get("DASHOS_POSIX") == "1" and os.path.exists(o)],
         f"System/Shell {os.path.getsize(SHELL)}",
-        # El explorador de archivos: su papelera en Home (vacía al acabar: lo tirado se restauró), la carpeta que crea
-        # (Viaje, con grande.txt copiado y renombrado), y datos.bin copiado ahí y arrastrado luego a Privado.
-        "C/.Papelera/ cajón",
-        "C/.Papelera/archivos/ cajón",
-        "C/.Papelera/info/ cajón",
+        # El explorador de archivos (su papelera, Viaje, lo que copia y lo que pone en nota.txt) trabaja en el `Home:` de
+        # verdad de Ana, su volumen cifrado (S44, parte 2): no está aquí, en `C`. Lo dicen sus líneas de la prueba.
         # C3: los fondos de escritorio de prueba (`tools/fondos_prueba.py`).
         "C/Fondos/ cajón",
         *[f"C/Fondos/{n} {os.path.getsize(os.path.join(FONDOS, n))}" for n in sorted(fondos_prueba.FONDOS)],
@@ -839,11 +836,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         # C3: el fondo que se quedó, el último que se puso desde el centro.
         "C/Prefs/fondo 14",
         "C/Privado/ cajón",
-        # S10: el comentario y el bit de archivado que puso el Workbench (Información, como Ana).
-        "C/Privado/datos.bin 614400",
-        "C/Privado/nota.txt 18 bits=0x1 : nota de Ana",
-        "C/Viaje/ cajón",
-        "C/Viaje/texto grande.txt 313890",
+        "C/Privado/nota.txt 18",
         "C/datos.bin 614400",
         "C/frio.bin 1048576",
         "C/grande.txt 313890",
@@ -1434,6 +1427,21 @@ with tempfile.TemporaryDirectory() as t:
     if amigaos or programas:
         ocupado = sum(os.path.getsize(os.path.join(d, n)) for d, _, ns in os.walk(os.path.join(raiz, "Amiga")) for n in ns)
         tamano += (ocupado * 3 // 2 + (4 << 20)) & ~((1 << 20) - 1)
+    # S44, parte 2 (lo decidió el usuario): el `Home:` de verdad de Ana es su volumen cifrado. En el disco de las
+    # pruebas lleva lo que ellas usan de su casa (lo mismo que, provisional, sigue en `C`): sus fondos, `Privado`, los
+    # tres ficheros grandes y el nombre raro. El disco crece lo que ocupa, para que lo libre no cambie.
+    home_ana = os.path.join(t, "home-ana")
+    if not USO:
+        import shutil
+        os.makedirs(home_ana)
+        shutil.copytree(os.path.join(raiz, "C", "Fondos"), os.path.join(home_ana, "Fondos"))
+        shutil.copytree(os.path.join(raiz, "C", "Privado"), os.path.join(home_ana, "Privado"))
+        os.chmod(os.path.join(home_ana, "Privado", "nota.txt"), 0o600)
+        os.chmod(os.path.join(home_ana, "Privado"), 0o700)
+        for n in ("datos.bin", "frio.bin", "grande.txt", "raro|nombre.txt"):
+            shutil.copy(os.path.join(raiz, "C", n), os.path.join(home_ana, n))
+        ocupa = sum(os.path.getsize(os.path.join(d, n)) for d, _, ns in os.walk(home_ana) for n in ns)
+        tamano += (ocupa + (1 << 20)) & ~((1 << 20) - 1)
     fs = os.path.join(t, "fs.img")
     with open(fs, "wb") as f:
         f.truncate(tamano)
@@ -1447,6 +1455,9 @@ with tempfile.TemporaryDirectory() as t:
                    env={**os.environ, "DASHFS_DUENO": "1001:1001"})
     duenos = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "archivos", "herramientas", "target", "release", "duenos")
     subprocess.run([duenos, fs, "0", "1000:1000"], check=True)
+    if os.path.isdir(home_ana):
+        subprocess.run([os.path.join(os.path.dirname(duenos), "poner"), fs, "0", "Ana", "1000:1000", "", home_ana],
+                       input=b"clave de Ana\n", check=True)
     # Idiomas: el `locale.prefs` de Carla, en su volumen (su capa de `ENVARC:`), suyo.
     prefs = os.path.join(t, "locale.prefs")
     with open(prefs, "wb") as f:

@@ -210,17 +210,18 @@ impl Archivos {
     fn pedir(&self, c: &mut Cliente, orden: u32, asa: u32, x: u64, y: u64, nombre: &[u8]) -> Resp {
         let r = self.pedir_una(c, orden, asa, x, y, nombre);
         if r.e == a::ASA_MALA && (RAIZ_SISTEMA..=RAIZ_WORK).contains(&asa) {
-            let [s, h, ..] = self.ceder_raices(c);
-            println!("  [workbench] sus raíces ya no valían (se volvió a una instantánea): SYS: {}, Home: {}", s, h);
+            let [s, w] = self.ceder_raices(c);
+            println!("  [workbench] sus raíces ya no valían (se volvió a una instantánea): SYS: {}, Work: {}", s, w);
             return self.pedir_una(c, orden, asa, x, y, nombre);
         }
         r
     }
 
-    /// Se cede a sí mismo sus raíces (S6b, capa 2): el disco solo para leer, como `SYS:`; `C` para leer y escribir, como
-    /// `Home:`; y `Work:` (provisional, un cajón del disco). El estado de cada una. `RAM:` no se la cede: es el volumen
-    /// en memoria de la sesión, y su raíz se la pone `sesiones` cuando entra su usuario (y se va cuando sale).
-    fn ceder_raices(&self, c: &mut Cliente) -> [i32; 3] {
+    /// Se cede a sí mismo sus raíces (S6b, capa 2): el disco solo para leer, como `SYS:`, y `Work:` (provisional, un
+    /// cajón del disco). El estado de cada una. `Home:` y `RAM:` no se los cede: son el volumen cifrado de la persona y el
+    /// volumen en memoria de su sesión, y sus raíces se las pone `sesiones` cuando entra (y se van cuando sale; S44,
+    /// parte 2).
+    fn ceder_raices(&self, c: &mut Cliente) -> [i32; 2] {
         let mut ceder = |camino: &[u8], derechos: u64, hueco: u32| {
             let r = self.pedir_una(c, a::BUSCAR, 0, 0, 0, camino);
             if r.e != a::BIEN {
@@ -230,7 +231,7 @@ impl Archivos {
             self.pedir_una(c, a::CERRAR, r.asa, 0, 0, b"");
             e
         };
-        [ceder(b"", 4, RAIZ_SISTEMA), ceder(b"C", 4 | 2, RAIZ_HOME), ceder(s::CAMINO_WORK.as_bytes(), 4 | 2, RAIZ_WORK)]
+        [ceder(b"", 4, RAIZ_SISTEMA), ceder(s::CAMINO_WORK.as_bytes(), 4 | 2, RAIZ_WORK)]
     }
 
     fn pedir_una(&self, c: &mut Cliente, orden: u32, asa: u32, x: u64, y: u64, nombre: &[u8]) -> Resp {
@@ -1385,6 +1386,9 @@ impl App {
         let abierta = sesion_abierta(&mut self.c);
         if abierta != self.esc.home {
             self.esc.home = abierta;
+            if abierta {
+                comprobar_home(&self.ar, &mut self.c);
+            }
             self.medir_volumenes();
             self.poner_volumenes();
             // Con la sesión hay `ENV:`: sus ajustes (y vigilarlos).
@@ -2239,8 +2243,8 @@ impl App {
 }
 
 /// Lo que no debe ver ni abrir (S6b), con sus raíces ya puestas: el cajón de `sesiones` y su registro (por Sistema), el
-/// cajón de otra persona (`DeCarla`) y su fichero, crear por la raíz de solo lectura y subir por encima de `Home` con
-/// "..". Y los nombres raros: los que no enseña al listar y los que no busca.
+/// cajón de otra persona (`DeCarla`) y su fichero, y crear por la raíz de solo lectura. Y los nombres raros: los que no
+/// enseña al listar y los que no busca. Lo de `Home:`, cuando entra la persona (`comprobar_home`).
 fn comprobar_lo_ajeno(ar: &Archivos, c: &mut Cliente) {
     let listar_en = |c: &mut Cliente, raiz: u32, camino: &str| {
         let r = ar.pedir(c, a::BUSCAR, raiz, 0, 0, camino.as_bytes());
@@ -2266,16 +2270,13 @@ fn comprobar_lo_ajeno(ar: &Archivos, c: &mut Cliente) {
     if crear.e == a::BIEN {
         ar.cerrar(c, crear.asa);
     }
-    let subir = abrir_en(c, RAIZ_HOME, "..");
-    let subir_txt = if subir == a::BIEN { "se abre" } else { "no se abre" };
     let bien = sesiones_l == a::PROTEGIDO && registro == a::PROTEGIDO && carla_l == a::PROTEGIDO && secreto == a::PROTEGIDO
-        && crear.e == a::PROTEGIDO && subir != a::BIEN;
+        && crear.e == a::PROTEGIDO;
     println!(
-        "  [workbench] lo ajeno: listar el cajón de sesiones {}, abrir su registro {}; listar DeCarla {}, abrir su fichero {}; crear por SYS: {}; \"..\" desde Home: {}: {}",
-        sesiones_l, registro, carla_l, secreto, crear.e, subir_txt, if bien { "bien" } else { "MAL" }
+        "  [workbench] lo ajeno: listar el cajón de sesiones {}, abrir su registro {}; listar DeCarla {}, abrir su fichero {}; crear por SYS: {}: {}",
+        sesiones_l, registro, carla_l, secreto, crear.e, if bien { "bien" } else { "MAL" }
     );
-    // Los nombres raros: '|' en Home y ':' en Sistema/Imagenes no se enseñan; "..", "a/b", "x:y" y "" no se buscan.
-    let raros_home = listar(ar, c, RAIZ_HOME).map_or(0, |x| x.1);
+    // Los nombres raros: ':' en Sistema/Imagenes no se enseñan; "..", "a/b", "x:y" y "" no se buscan.
     let r = ar.pedir(c, a::BUSCAR, RAIZ_SISTEMA, 0, 0, b"Imagenes");
     let raros_img = if r.e == a::BIEN {
         let n = listar(ar, c, r.asa).map_or(0, |x| x.1);
@@ -2285,10 +2286,32 @@ fn comprobar_lo_ajeno(ar: &Archivos, c: &mut Cliente) {
         0
     };
     let no_busca = ["..", ".", "a/b", "x:y", "", "uno|dos"].iter().all(|n| !nombre_valido(n));
-    let bien = raros_home >= 1 && raros_img >= 1 && no_busca;
+    let bien = raros_img >= 1 && no_busca;
     println!(
-        "  [workbench] nombres raros: {} sin enseñar en Home:, {} en SYS:Imagenes; \"..\", \"a/b\", \"x:y\" no se buscan: {}",
-        raros_home, raros_img, if bien { "bien" } else { "MAL" }
+        "  [workbench] nombres raros: {} sin enseñar en SYS:Imagenes; \"..\", \"a/b\", \"x:y\" no se buscan: {}",
+        raros_img, if bien { "bien" } else { "MAL" }
+    );
+}
+
+/// Si ya se miró lo de `Home:` (una vez, la primera que entra la persona).
+static HOME_COMPROBADO: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Lo de `Home:` (S44, parte 2), la primera vez que la persona entra y `sesiones` le da su volumen cifrado: es la raíz
+/// (".." no sube por encima) y los nombres con '|' no se enseñan.
+fn comprobar_home(ar: &Archivos, c: &mut Cliente) {
+    if HOME_COMPROBADO.swap(true, core::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let r = ar.pedir(c, a::BUSCAR, RAIZ_HOME, 0, 0, b"..");
+    if r.e == a::BIEN {
+        ar.cerrar(c, r.asa);
+    }
+    let lista = listar(ar, c, RAIZ_HOME);
+    let raros = lista.as_ref().map_or(0, |x| x.1);
+    let bien = r.e != a::BIEN && lista.is_ok() && raros >= 1;
+    println!(
+        "  [workbench] Home: (su volumen, de sesiones): se lista {}, \"..\" {}, {} nombres raros sin enseñar: {}",
+        lista.is_ok(), if r.e == a::BIEN { "se abre" } else { "no se abre" }, raros, if bien { "bien" } else { "MAL" }
     );
 }
 
@@ -2323,9 +2346,9 @@ fn principal() -> u64 {
         println!("  [workbench] sin servicio de archivos");
         return 4;
     };
-    let [sistema, home, work] = ar.ceder_raices(&mut c);
-    println!("  [workbench] raíces: SYS: solo para leer {}, Home: {}, Work: {}; RAM: la pone sesiones al entrar", sistema, home, work);
-    if sistema != a::BIEN || home != a::BIEN {
+    let [sistema, work] = ar.ceder_raices(&mut c);
+    println!("  [workbench] raíces: SYS: solo para leer {}, Work: {}; Home: y RAM: los pone sesiones al entrar", sistema, work);
+    if sistema != a::BIEN {
         return 5;
     }
     comprobar_lo_ajeno(&ar, &mut c);
@@ -2382,6 +2405,9 @@ fn principal() -> u64 {
         contextos: Vec::new(),
     };
     app.esc.home = sesion_abierta(&mut app.c);
+    if app.esc.home {
+        comprobar_home(&app.ar, &mut app.c);
+    }
     app.medir_volumenes();
     app.crear_escritorio(gc, gs, gx, ga, gl, gt);
     app.vigila.armar(&app.ar, &mut app.c, puerta);
