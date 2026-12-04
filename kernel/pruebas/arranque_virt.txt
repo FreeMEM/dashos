@@ -369,8 +369,10 @@ DashOS en marcha con 4 núcleos.
 ~│   [workbench] raíces: SYS: solo para leer 0, Work: 0; Home: y RAM: los pone sesiones al entrar
 ~│   [workbench] lo ajeno: listar el cajón de sesiones -12, abrir su registro -12; listar DeCarla -12, abrir su fichero -12; crear por SYS: -12: bien
 ~│   [workbench] nombres raros: 1 sin enseñar en SYS:Imagenes; "..", "a/b", "x:y" no se buscan: bien
+# Y al centro (S44, 2b): la ROM de la caja Amiga y los temas de iconos, de su Home:.
 ~│   [sesiones] Home: de Ana a workbench: 0
 ~│   [sesiones] Home: de Ana a explorador: 0
+~│   [sesiones] Home: de Ana a centro: 0
 ~│   [workbench] Home: (su volumen, de sesiones): se lista true, ".." no se abre, 1 nombres raros sin enseñar: bien
 # Sus discos, en una capa de abajo (rama dock-discos: un panel flotante de 248 de ancho, arriba a la derecha, a 12 de
 # los bordes y bajo la barra; antes, una columna de iconos de 104 de alto entero); Home y RAM, con la sesión de Ana.
@@ -520,12 +522,13 @@ DashOS en marcha con 4 núcleos.
 ~│   [centro] Fondo atardecer.png: en pantalla (640 × 480, 
 ~│   [centro] colores del fondo: semilla c44e68, esquemas claro y oscuro en 
 ~│   [ajustes] tema del sistema: oscuro, color c44e68, esquema del centro (
-# La fila "Ampliar ventanas Amiga" (decisión del usuario del 2026-11-13): de automático a 1x, en `Prefs/cajas`.
-~│   [centro] Ampliar ventanas Amiga: 1x; guardado: 0 (30 bytes); releído: sí
+# La fila "Ampliar ventanas Amiga" (decisión del usuario del 2026-11-13): de automático a 1x, en `ENV:Escritorio/cajas`
+# (S44, parte 2: el ajuste es de la persona; antes de entrar nadie, como aquí, se queda en uso sin guardarse).
+~│   [centro] Ampliar ventanas Amiga: 1x; en uso (sin sesión: no se guarda)
 # La fila "Memoria de la caja Amiga" (decisión del usuario del 2026-11-13: crece según el programa, hasta este tope;
-# de serie, 256 MB): a 512 MB, en `Prefs/cajas`.
-~│   [centro] Memoria de la caja Amiga: 512 MB; guardado: 0 (48 bytes); releído: sí; tope del grupo: 0
-# S3: el tope del grupo de la caja lo pone el kernel; se lo pide `sesiones`, que relee Prefs/cajas.
+# de serie, 256 MB): a 512 MB, igual.
+~│   [centro] Memoria de la caja Amiga: 512 MB; en uso (sin sesión: no se guarda); tope del grupo: 0
+# S3: el tope del grupo de la caja lo pone el kernel; se lo pide `sesiones`, a quien se lo dice el centro.
 ~│   [sesiones] caja-amiga: tope de 288 MB (memoria amiga 256): 0
 # Cuando el centro cambia el ajuste, la caja de pruebas ya acabó: sesiones lo guarda y lo pondrá al lanzarla.
 ~│   [sesiones] caja-amiga: no está en marcha; memoria amiga 512 al lanzarla

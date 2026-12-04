@@ -5,8 +5,9 @@ Uso: disco_rom_amiga.py SALIDA DASHFS_AR CASO
 
 Un disco pequeño (el primer MB con la tabla de particiones, como el de `disco_archivos.py`, y desde el MB 1 un RedoxFS
 de 4 MB, todo del usuario 1000) con la ROM de prueba propia de la ventana (`caja/pruebas_linux/ventana.s`, en
-`ventana.bin`, rellena con ceros hasta 256 KB, como en `maquina.sh`) en `C/Amiga/ROM/ventana.rom`: el `Home:Amiga/ROM`
-provisional de `caja-maquina`. Lo que cambia es el ajuste, `C/Prefs/Env-Archive/Amiga/maquina` (su `ENVARC:`):
+`ventana.bin`, rellena con ceros hasta 256 KB, como en `maquina.sh`) en `Amiga/ROM/ventana.rom` del cajón de
+`caja-maquina` (`Estado/Servicios/caja-maquina`, que hace de su `Home:` hasta que la lance `sesiones` como la persona;
+S44, parte 2). Lo que cambia es el ajuste, `Prefs/Env-Archive/Amiga/maquina` de ese cajón (su `ENVARC:`):
 
 - `sin`: no hay ajuste. La máquina arranca la ROM de AROS de la imagen, como antes.
 - `rom`: `kickstart = Home:Amiga/ROM/ventana.rom`. La máquina arranca esa y pinta sus escenas.
@@ -37,7 +38,8 @@ def main():
     salida, ar, caso = sys.argv[1:]
     with tempfile.TemporaryDirectory() as t:
         raiz = os.path.join(t, "raiz")
-        rom = os.path.join(raiz, "C", "Amiga", "ROM")
+        home = os.path.join(raiz, "Estado", "Servicios", "caja-maquina")
+        rom = os.path.join(home, "Amiga", "ROM")
         os.makedirs(rom)
         datos = open(VENTANA, "rb").read()
         with open(os.path.join(rom, "ventana.rom"), "wb") as f:
@@ -46,7 +48,7 @@ def main():
         with open(os.path.join(rom, "LEEME.txt"), "w") as f:
             f.write("Las ROM de la caja Amiga: 256 KB, 512 KB o 1 MB.\n")
         if CASOS[caso]:
-            amiga = os.path.join(raiz, "C", "Prefs", "Env-Archive", "Amiga")
+            amiga = os.path.join(home, "Prefs", "Env-Archive", "Amiga")
             os.makedirs(amiga)
             with open(os.path.join(amiga, "maquina"), "w") as f:
                 f.write(CABECERA + f"kickstart = {CASOS[caso]}\n")

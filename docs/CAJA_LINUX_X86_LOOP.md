@@ -449,3 +449,18 @@ chip de ProTracker antes y después de un blit de una letra mal puesta, y ver qu
 - Comprobado: `make -C kernel arranque-virt` y `arranque-x86` pasan enteras (con la comprobación del disco). Una pasada
   de ARM se quedó en el desplegable de Ajustes (la ventana de GadTools encima justo antes del clic); la siguiente pasó.
 - Falta (2b a 2d): el centro, el dock, la máquina de la caja y el fondo siguen con `C`; `C` sigue llevando lo de Ana.
+
+### 2026-12-04: el centro, el dock y la máquina de la caja, fuera de C (S44, parte 2b)
+
+- Lo decidió el usuario (S44, la parte 2 entera). El aspecto de las cajas pasa de `C/Prefs/cajas` a
+  `ENV:Escritorio/cajas`, y la ROM de la máquina de `C/Prefs/Env-Archive/Amiga/maquina` a `ENV:Amiga/maquina`; los dos
+  se guardan en `ENVARC:` por `sesiones`. Antes de entrar nadie, como en las pruebas de Apariencia, se quedan en uso
+  sin guardarse.
+- `sesiones` da al centro el `Home:` de verdad al entrar, como al Workbench y al explorador (`RECIBEN_HOME`): las ROM de
+  `Home:Amiga/ROM` y los temas de iconos de `Home:Iconos` salen de ahí.
+- El dock no leía nada de `C`. Su raíz pasa a un cajón suyo vacío, `Estado/Servicios/dock` (sin raíz no hay alta).
+- La máquina de la caja la lanza el kernel antes de que entre nadie, y solo en las imágenes de prueba. Su raíz pasa a
+  `Estado/Servicios/caja-maquina`, que hace de su `Home:` hasta que la lance `sesiones` como la persona; el disco de
+  `arranque-virt-amiga` pone ahí la ROM y el ajuste.
+- Falta (2c): el centro sigue con `C` para la lista de fondos, el fondo elegido y el panel del monitor, que van con el
+  fondo.

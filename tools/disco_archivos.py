@@ -830,9 +830,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         "C/Prefs/ cajón",
         # Ajustes en texto: la apariencia ya no va aquí, sino en ENV:/ENVARC:Escritorio/apariencia (un solo sitio): en
         # C/Prefs no tiene que estar.
-        # La escala de las ventanas Amiga, que pone el guion con la fila de Apariencia: "general dashos" y
-        # "escala amiga 1".
-        "C/Prefs/cajas 48",
+        # El aspecto de las cajas tampoco (S44, parte 2): va en ENV:/ENVARC:Escritorio/cajas, de la persona.
         # C3: el fondo que se quedó, el último que se puso desde el centro.
         "C/Prefs/fondo 14",
         "C/Privado/ cajón",
@@ -876,11 +874,14 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         # El fichero que el virus de guiones crea, intenta renombrar a User-Startup y borra.
         f"{PAPELERA}/inocente 21",
         f"{PAPELERA}/{LARGO} 3",
+        # S44, parte 2: los cajones de la máquina de la caja Amiga y del dock (su raíz 0), vacíos.
+        "Estado/Servicios/caja-maquina/ cajón",
         # kit-c: el catálogo de la prueba de las ventanas de Dash, si se compiló (`make kit-c`, con Dash), en su cajón.
         *([] if not os.path.exists(CATALOGO_DASH) else [
             f"{DASH_VENTANA}/ cajón", f"{DASH_VENTANA}/Locale/ cajón", f"{DASH_VENTANA}/Locale/Catalogs/ cajón",
             f"{DASH_VENTANA}/Locale/Catalogs/español/ cajón",
             f"{DASH_VENTANA}/Locale/Catalogs/español/DashVentana.catalog {os.path.getsize(CATALOGO_DASH)}"]),
+        "Estado/Servicios/dock/ cajón",
         "Estado/Servicios/sesiones/ cajón",
         # S6b, S36: lo concedido ya no va en el cajón de `sesiones`: el de los programas del sistema, en la capa de la
         # máquina (el de las personas, en su Home:Prefs/Permisos, cifrado: lo mira el guion del Shell). Su fichero, aparte.
@@ -1160,6 +1161,11 @@ with tempfile.TemporaryDirectory() as t:
         os.makedirs(cat)
         with open(os.path.join(cat, "DashVentana.catalog"), "wb") as f:
             f.write(open(CATALOGO_DASH, "rb").read())
+    # S44, parte 2: los cajones del dock y de la máquina de la caja Amiga, su raíz 0 en `FICHAS` de `inicio` (sin raíz
+    # no hay alta), de Ana y vacíos: ya no van encerrados en `C`.
+    for n in ("dock", "caja-maquina"):
+        os.makedirs(os.path.join(raiz, "Estado", "Servicios", n))
+        os.chmod(os.path.join(raiz, "Estado", "Servicios", n), 0o700)
     # U6: el cajón de `sesiones` (S6b: `Estado:Servicios/<nombre>`), suyo (usuario 1) y de nadie más.
     os.makedirs(os.path.join(raiz, "Estado", "Servicios", "sesiones"))
     os.chmod(os.path.join(raiz, "Estado", "Servicios", "sesiones"), 0o700)
