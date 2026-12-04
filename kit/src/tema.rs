@@ -69,6 +69,11 @@ pub struct Medidas {
     pub margen_dialogo: i32,
     /// La letra del texto, si es más pequeña que la del tema (14 en las compactas, como la de GTK; 0, la del tema).
     pub letra: u32,
+    /// Botones como los de un escritorio (GTK, Qt): esquinas de este radio (0: las del tema, redondos del todo) y,
+    /// los normales, con el fondo del contenedor alto y el texto de siempre, no del primario (el primario queda
+    /// para los tonales).
+    pub boton_radio: i32,
+    pub boton_neutro: bool,
 }
 
 impl Medidas {
@@ -88,6 +93,8 @@ impl Medidas {
         margen: 16,
         margen_dialogo: 24,
         letra: 0,
+        boton_radio: 0,
+        boton_neutro: false,
     };
 
     pub const COMPACTA: Medidas = Medidas {
@@ -106,6 +113,8 @@ impl Medidas {
         margen: 12,
         margen_dialogo: 12,
         letra: 14,
+        boton_radio: 6,
+        boton_neutro: true,
     };
 }
 

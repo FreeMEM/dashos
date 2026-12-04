@@ -114,9 +114,14 @@ impl Clase for Boton {
             (true, _) => (Some(tema::fondo_apagado(t.sobre_superficie)), tema::apagado(t.sobre_superficie)),
             (false, 1) => (Some(t.contenedor_secundario()), t.sobre_contenedor_secundario()),
             (false, 2) => (None, t.primario),
+            (false, _) if tema::medidas().boton_neutro => (Some(t.contenedor_alto()), t.sobre_superficie),
             (false, _) => (Some(t.primario), t.sobre_primario),
         };
-        let radio = t.radio_boton.min(r.h / 2);
+        let radio = match tema::medidas().boton_radio {
+            0 => t.radio_boton,
+            r => r,
+        }
+        .min(r.h / 2);
         if let Some(fondo) = fondo {
             l.redondeado(r, radio, fondo);
         }
