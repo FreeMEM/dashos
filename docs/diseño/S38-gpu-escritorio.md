@@ -280,3 +280,42 @@ El usuario aceptó las seis recomendaciones ("Si"):
    de desarrollo.
 5. Con batería, animación a pocos cuadros, con un ajuste de tres valores: siempre, solo con corriente, nunca.
 6. Este documento pasa a S38 (S37 ya era el de los iconos).
+
+## La GPU completa: lo que queda (2026-12-04)
+
+Lo pidió el usuario: "vete añadiendo el tema de GPU para que sea lo más completo posible". Va en la cola detrás de la
+parte 2 de S44, buscar archivos, las distribuciones de teclado y los husos horarios (`docs/bitacoras/idiomas.md`).
+
+Hecho: G2 (los fondos animados por CPU, rama `fondos`), G3 (el pintor como interfaz, el protocolo de escena y
+`componer_gl` hecho servidor), G5 (el dominio de gráficos de x86 con la GPU de QEMU, X12) y G6 (la ventana compartida
+sin copia con el dominio, X13).
+
+Lo que queda, en orden:
+
+1. **G1, la CPU más barata**: sombras en caché y NEON en `mezclar`, rellenar y copiar (los programas de ARM aún se
+   compilan sin NEON). Es la reserva de todas las máquinas y ayuda ya.
+2. **G4 de punta a punta**: el compositor de DashOS manda cada cuadro al servidor del dominio por el protocolo de
+   escena, con las ventanas por la memoria compartida de X13, y el dominio lo saca por KMS. Con caída a la CPU si el
+   dominio no está o se cae. Se prueba con `graficos-x86` y se mide la CPU antes y después.
+3. **El escritorio acelerado en la imagen de usar de x86**: el dominio de gráficos arranca solo si hay GPU, y el ajuste
+   de animación con batería (siempre, solo con corriente, nunca; decisión 5).
+4. **G8, una GPU de verdad en un PC** (la integrada de pegaso o shiva): la tabla de MSI-X en otra página, las RMRR de
+   Intel, BAR por encima de 4 GB, la ROM, la VGA heredada y más escrituras de configuración (X12). Interrupciones sin
+   salir del invitado (AVIC/APICv) si el gasto lo pide.
+5. **La caja Linux con 3D de verdad**: hoy sus programas usan virgl solo en QEMU. En un PC, la caja recibe una
+   virtio-gpu 3D cuyo otro lado es el dominio de gráficos (virglrenderer para OpenGL, Venus para Vulkan), y sus
+   búferes llegan al compositor sin copia (`linux-dmabuf`, G6 de `GRAFICOS_LOOP.md`). Comprobar Vulkan (Venus) con un
+   programa de verdad.
+6. **G7, los planos del HVS en la Pi** (sin GPU: cada ventana en un plano mientras quepan).
+7. **La V3D de la Pi**, en un dominio con su MMU vigilada (decisión 3), con el mismo servidor de composición; y la
+   caja Linux de la Pi con 3D por ese dominio, como en el punto 5.
+8. **OpenGL ES y Vulkan para los programas nativos**: una biblioteca para los programas de DashOS que mande el trabajo
+   al dominio de gráficos por un canal (como virgl o Venus), en vez de portar Mesa y un controlador al sistema. Pide
+   decidir el camino (ver abajo).
+9. **3D en la caja Amiga**: Warp3D (y Warp3D Nova de OS4) sobre lo del punto 8, para los juegos y programas de Amiga
+   que lo usan. Detrás de lo nativo.
+10. **Vídeo por la GPU** (S33): decodificar en el dominio y mostrar sin copia.
+
+Lo que decide el usuario cuando lleguemos al punto 8: Mesa portado sobre la capa POSIX (relibc) con un controlador que
+hable con el dominio, o una API propia más pequeña (solo GLES 2/3 y Vulkan por Venus) que traduzca la biblioteca del
+programa. Lo primero da más programas; lo segundo, menos código en DashOS.

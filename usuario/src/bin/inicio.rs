@@ -41,8 +41,9 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     ("sesiones", 1, 1, 1, ""),
     // U5: el selector de prueba, del usuario 1000, con el derecho de repartir (ceder asas).
     ("selector", 1000, 1000, 2, ""),
-    // S10c: el centro de control, para ver cuánto ocupa el disco (INFO): sin derechos y encerrado en `C`.
-    ("centro", 1000, 1000, 0, "C"),
+    // S10c: el centro de control, para ver cuánto ocupa el disco (INFO): sin derechos. S44, parte 2c: su raíz 0 es un
+    // cajón suyo vacío (sin raíz no hay alta); sus ajustes van en `ENV:` y su `Home:` se lo da `sesiones` al entrar.
+    ("centro", 1000, 1000, 0, "Estado/Servicios/centro"),
     // S10: la barra, para listar los programas de su lanzador: del sistema, sin derechos y encerrada en `Programas`.
     // Lanzar no lo hace ella: lo hace `sesiones`, como la persona que está delante.
     ("barra", 1, 1, 0, "Programas"),
@@ -50,8 +51,9 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     // nada de su raíz 0, que es un cajón suyo vacío (sin raíz no hay alta); el disco para leer y el `RAM:` de la sesión
     // se los ponen `RAICES_DE_MAS` y `sesiones`, y lo que guarda va por `sesiones`.
     ("dock", 1000, 1000, 0, "Estado/Servicios/dock"),
-    // C3: el fondo de escritorio, para leer las imágenes de `C/Fondos` y su nombre en `C/Prefs/fondo`.
-    ("fondo", 1000, 1000, 0, "C"),
+    // C3: el fondo de escritorio, para leer las imágenes y su ajuste. S44, parte 2c: como el centro, un cajón suyo vacío;
+    // los fondos, de `SYS:Fondos` y del `Home:` que le da `sesiones` al entrar; su ajuste, de `ENV:`.
+    ("fondo", 1000, 1000, 0, "Estado/Servicios/fondo"),
     // S10: el Workbench, de Ana (1000), con el derecho de repartir, como el selector: al empezar se cede a sí mismo el
     // disco solo para leer (raíz 1, "Sistema") y `C` para leer y escribir (raíz 2, "Home" provisional), y solo va por
     // ellas.

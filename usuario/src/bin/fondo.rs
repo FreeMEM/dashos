@@ -9,17 +9,19 @@
 //!
 //! Lo que se pone lo dice `Escritorio/fondo` de `ENV:` (`kit::fondos::ajustes`): un fondo para todas las pantallas o
 //! uno por pantalla, y otro para el modo oscuro. Se vigila (avisos de cambio) y se aplica en marcha: lo escriben la
-//! herramienta, la orden `Fondo` y quien lo edite a mano. Sin `ENV:` (antes de entrar nadie), `Prefs/fondo` (una línea
-//! con el nombre de un PNG de `Fondos/`), como antes.
+//! herramienta, la orden `Fondo` y quien lo edite a mano. Sin `ENV:` (antes de entrar nadie), el de `ENVARC:`, que
+//! entonces es solo lo de fábrica (`SYS:Prefs/Env-Archive`): S44, parte 2, `Home:` es el volumen cifrado de la persona,
+//! que `sesiones` da al entrar.
 //!
 //! La herramienta de fondos (`fondo_herramienta.rs`) va dentro de este programa, en una capa encima de todo: se abre
 //! con "abrir" por el canal, o escribiendo `ENV:Escritorio/fondo-pide` (la orden `Fondo` del Shell).
 //!
 //! Por su canal "fondo" le hablan el centro de control y `guardian`, por el nombre que da `inicio`, con una llave para
 //! la respuesta:
-//! - "poner <nombre>": pone `Fondos/<nombre>` en todas las pantallas (lo de C3; también lo apunta en `ENV:`);
+//! - "poner <nombre>": pone `Home:Fondos/<nombre>` (o, si no está, `SYS:Fondos/<nombre>`) en todas las pantallas (lo de
+//!   C3; también lo apunta en `ENV:`);
 //! - "semilla": el color del fondo de ahora (el de la primera pantalla);
-//! - "guardado": pone el de `ENV:Escritorio/fondo` (o el de `Prefs/fondo`), si no es ya el que se ve; lo pide el centro
+//! - "guardado": pone el de `ENV:Escritorio/fondo` (o el de `ENVARC:`), si no es ya el que se ve; lo pide el centro
 //!   al entrar alguien;
 //! - "abrir" y "cerrar": la herramienta;
 //! - "siguiente": el siguiente de la carpeta del pase;
@@ -89,8 +91,6 @@ dashos::programa!(principal);
 dashos::monton!();
 
 const CANAL: u32 = 5;
-/// Lo de antes de esta rama: el fondo si no hay nada (en `Fondos/`, el cajón del usuario).
-const DE_SERIE: &str = "ondas.png";
 /// Lo más que se lee de un fichero (32 MB) y los píxeles que se dejan (16 millones: 4096 × 4096). Más, "demasiado
 /// grande", sin leerlo.
 const MAX_FICHERO: u64 = 32 << 20;
@@ -137,7 +137,8 @@ const SIN_MEMORIA: i32 = -5;
 const SIN_PANTALLA: i32 = -6;
 const SIN_FONDO: i32 = -7;
 
-/// Un nombre de fondo de lo de C3 ("poner <nombre>"): un fichero de `Fondos`, sin caminos ni cosas raras.
+/// Un nombre de fondo de lo de C3 ("poner <nombre>"): un fichero de `Fondos`, sin caminos ni cosas raras. Es el de
+/// `Home:Fondos` o, si ahí no está (o no hay `Home:`, antes de entrar nadie), el de `SYS:Fondos`.
 fn nombre_vale(n: &str) -> bool {
     !n.is_empty() && n.len() <= 64 && !n.starts_with('.') && !n.contains('/') && !n.contains(':') && !n.chars().any(char::is_control)
 }
@@ -191,7 +192,7 @@ struct Fondo {
     /// Lo que manda (el fichero de ajustes), y su texto tal cual (para no aplicar dos veces lo mismo).
     config: Config,
     texto_config: Option<Vec<u8>>,
-    /// Si la configuración viene de `ENV:` (si no, de `Prefs/fondo`).
+    /// Si la configuración viene de `ENV:` (si no, los de serie).
     de_env: bool,
     /// El tema del sistema: color y si es oscuro.
     tema: (u32, bool),
@@ -308,7 +309,7 @@ impl Fondo {
         })
     }
 
-    /// Lee los ajustes: de `ENV:` (o `ENVARC:`), o, si no hay, de `Prefs/fondo` (lo de antes). Si cambiaron.
+    /// Lee los ajustes: de `ENV:` (o `ENVARC:`, o lo de fábrica), o, si no hay, los de serie. Si cambiaron.
     fn leer_config(&mut self) -> bool {
         match lector::leer_ajuste(ajustes::FICHERO) {
             Ok(Some(b)) => {
@@ -325,30 +326,15 @@ impl Fondo {
                 self.config = c;
                 cambia
             }
-            Ok(None) | Err(_) => {
-                // Lo de antes: `Prefs/fondo`, una línea con el nombre de un PNG de `Fondos/`.
-                let nombre = match lector::leer(lector::VA_PRINCIPAL, "Home:Prefs/fondo", 128) {
-                    Ok(b) => match core::str::from_utf8(&b).map(|t| t.trim_end_matches('\n')) {
-                        Ok(n) if nombre_vale(n) => String::from(n),
-                        _ => {
-                            println!("  [fondo] Prefs/fondo no se entiende: el de serie");
-                            String::from(DE_SERIE)
-                        }
-                    },
-                    Err(_) => String::from(DE_SERIE),
-                };
-                let mut c = if self.de_env { Config::default() } else { self.config.clone() };
-                c.fondo = ajustes::camino(&nombre);
+            otro => {
+                if let Err(porque) = otro {
+                    println!("  [fondo] {}: {}; los de serie", ajustes::FICHERO, porque);
+                }
+                let c = Config::default();
                 self.de_env = false;
                 self.texto_config = None;
                 let cambia = c != self.config;
                 self.config = c;
-                // Con `ENV:` (ha entrado alguien) y sin el fichero: se escribe en `ENV:` (sin guardarlo) con lo de
-                // `Prefs/fondo`, para que la orden `Fondo` y la herramienta partan de lo que se ve.
-                if self.vigila.id != 0 {
-                    let r = self.escribir_config(false);
-                    println!("  [fondo] {} no estaba: se escribe con lo de Prefs/fondo ({})", ajustes::FICHERO, r);
-                }
                 cambia
             }
         }
@@ -620,9 +606,9 @@ impl Fondo {
     }
 }
 
-/// El nombre como lo decía C3: sin `Home:Fondos/` (las pruebas y el centro lo esperan así).
+/// El nombre como lo decía C3: sin `Home:Fondos/` ni `SYS:Fondos/` (las pruebas y el centro lo esperan así).
 fn corto(camino: &str) -> &str {
-    camino.strip_prefix("Home:Fondos/").unwrap_or(camino)
+    camino.strip_prefix("Home:Fondos/").or_else(|| camino.strip_prefix("SYS:Fondos/")).unwrap_or(camino)
 }
 
 /// Un texto de Wayland (largo con el cero, y los bytes) de un cuerpo.
@@ -639,8 +625,8 @@ fn contestar(llave: u32, (estado, semilla, w, h, ms): (i32, u32, u32, u32, u32),
     r[8..12].copy_from_slice(&w.to_le_bytes());
     r[12..16].copy_from_slice(&h.to_le_bytes());
     r[16..20].copy_from_slice(&ms.to_le_bytes());
-    // El nombre, como lo conocía el centro (C3): sin `Home:Fondos/`.
-    let nombre = nombre.strip_prefix("Home:Fondos/").unwrap_or(nombre);
+    // El nombre, como lo conocía el centro (C3).
+    let nombre = corto(nombre);
     let n = nombre.len().min(64);
     r[20..20 + n].copy_from_slice(&nombre.as_bytes()[..n]);
     dashos::canal_escribir(llave, &r[..20 + n], &[]);
@@ -920,6 +906,7 @@ fn atender(m: Mensaje, f: &mut Fondo, nombres: &mut BTreeMap<u64, String>, malos
         Some(nombre) if del_centro && nombre_vale(nombre) => {
             // Lo de C3 (Ajustes > Apariencia): el fondo de todas las pantallas, también en `ENV:` si lo hay.
             let camino = ajustes::camino(nombre);
+            let camino = if lector::existe(lector::VA_PRINCIPAL, &camino) { camino } else { alloc::format!("SYS:Fondos/{}", nombre) };
             let mut r = (SIN_PANTALLA, 0, 0, 0, 0);
             for s in 0..f.salidas.len() {
                 let x = f.poner_en(s, &camino, None);

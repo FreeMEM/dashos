@@ -1,6 +1,6 @@
 //! Trasfondo nativo: lo que miden el panel del fondo, la barra y el centro de control, sin dibujo. Las cuentas del uso
 //! de CPU (por núcleo y por proceso) y de la red a partir de contadores que solo suben, las entradas de `MONITOR` de
-//! `sesiones` y los ajustes del panel (`Prefs/monitor`).
+//! `sesiones` y los ajustes del panel (`ENV:Escritorio/monitor`).
 //!
 //! Los contadores pueden dar sorpresas, y ninguna tumba nada ni da un número imposible:
 //! - un contador que baja (dio la vuelta, o el servicio volvió a empezar): esa medida no cuenta, se empieza de nuevo;
@@ -357,7 +357,7 @@ pub const BLOQUES: [(&str, &str); 6] = [
 /// Los intervalos que se ofrecen, en segundos (como Trasfondo).
 pub const INTERVALOS: [u32; 4] = [1, 2, 5, 10];
 
-/// Los ajustes del panel (`Prefs/monitor`), como TrasfondoPrefs.
+/// Los ajustes del panel (`ENV:Escritorio/monitor`), como TrasfondoPrefs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ajustes {
     pub mostrar: bool,

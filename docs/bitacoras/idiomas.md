@@ -196,6 +196,16 @@ existe") y una a `sesiones` por su tabla.
 
 ## Lo que queda
 
+**Lo siguiente, en este orden** (lo decidió el usuario el 2026-12-04, tras la parte 2 de S44):
+
+1. **Las distribuciones de teclado.** Hoy hay una sola: el ajuste `ENVARC:Sys/teclado` existe (`es`), pero no se
+   elige nada con él. Falta: varias distribuciones (al menos `es`, `us`, `gb`, `de`, `fr`), que el compositor dé a los
+   clientes el mapa de xkb de la elegida, cambiarla en marcha, su sitio en Ajustes y el dato de la barra
+   (`keyboard_layout_name`, hoy con el aviso "hay una sola distribución del teclado"). Y la caja Amiga, con su keymap.
+2. **Los husos horarios de fuera de Europa** (`usuario/src/zona.rs`): las reglas de Estados Unidos y Canadá, Chile,
+   Australia y las demás con cambio de hora, la historia (antes de 1996) y, mejor, leer la base de datos de la IANA en
+   vez de una tabla propia.
+
 - **Una orden de vigilar en `archivos`**, para que el idioma cambie al momento (S4b). Hoy: al abrir el programa (y
   el centro, al reabrir su ventana).
 - **El editor de idioma** (la sección "Idioma y región" de Ajustes, y `SYS:Prefs/Idioma`): `Prefs::escribir` ya
@@ -212,7 +222,7 @@ existe") y una a `sesiones` por su tabla.
 - **En la caja Amiga**, `locale.library` dando estos catálogos en Latin-1 a los 68k: es otro paso. `tools/catalogo.py
   catalog --latin1` ya los compila así.
 - **El editor de catálogos en Dash** (`SYS:Utilities`): es de la sesión de Dash.
-- Zonas horarias y cambio de hora.
+- Zonas horarias y cambio de hora: ver "Lo siguiente", arriba.
 
 ## Lo que no se ha comprobado
 

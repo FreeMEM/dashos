@@ -4,8 +4,9 @@
 //! `RAM:` que pone `sesiones` al entrar alguien (solo para leer); se escribe y se guarda pidiéndoselo a `sesiones`
 //! (`ESCRIBIR_ENV`, `GUARDAR_ENV`), que solo deja el suyo.
 //!
-//! Antes de entrar nadie (sin tabla de nombres, o sin `RAM:`), `Home:` es la raíz propia (`C`) y no hay `ENV:`: vale lo
-//! de `Prefs/fondo` (lo de antes de esta rama).
+//! Antes de entrar nadie no hay `Home:` ni `ENV:` (S44, parte 2: `Home:` es el volumen cifrado de la persona, que
+//! `sesiones` da al entrar): valen los ajustes de fábrica (`SYS:Prefs/Env-Archive`) y los fondos de `SYS:Fondos`. Sin
+//! tabla de nombres (al arrancar, `sesiones` aún no contesta), `SYS:` es la raíz 1 (el disco, solo para leer).
 //!
 //! Lo usan dos hilos (el principal y el de las miniaturas): cada uno con su ventana de `archivos` en su dirección.
 
@@ -131,25 +132,35 @@ impl dashos::asignaciones::Fs for PorSesion<'_> {
     }
 }
 
-/// Un camino abierto: por la tabla de nombres si la hay; si no, `Home:` es la raíz propia. La asa, el tamaño y el tipo.
+/// Un camino abierto: por la tabla de nombres si la hay; si no, `SYS:` es la raíz 1. La asa, el tamaño y el tipo.
 fn abrir(ses: &Sesion, camino: &str) -> Result<(u32, u64, u8), (bool, String)> {
     let tabla = dashos::asignaciones::pedir_tabla(SESIONES);
     let por_tabla = tabla.as_ref().map(|t| dashos::asignaciones::abrir(&mut PorSesion(ses), t, camino.as_bytes()));
     let r = match por_tabla {
         Some(Ok((r, _))) => Ok((r.asa, r.a, (r.c >> 16) as u8)),
-        // Sin tabla, o sin `Home:` en ella (antes de entrar nadie): la raíz propia.
-        otro => match camino.strip_prefix("Home:") {
+        // Sin tabla (al arrancar): `SYS:`, por la raíz 1.
+        None => match camino.strip_prefix("SYS:") {
             Some(resto) => {
-                let (e, asa, tam, _, c) = ses.pedir(a::BUSCAR, 0, 0, 0, resto.as_bytes());
+                let (e, asa, tam, _, c) = ses.pedir(a::BUSCAR, 1, 0, 0, resto.as_bytes());
                 if e == a::BIEN { Ok((asa, tam, (c >> 16) as u8)) } else { Err(e) }
             }
-            None => Err(match otro {
-                Some(Err(e)) => e,
-                _ => return Err((false, String::from("sin tabla de nombres"))),
-            }),
+            None => return Err((false, String::from("sin tabla de nombres"))),
         },
+        Some(Err(e)) => Err(e),
     };
     r.map_err(|e| (e == a::NO_EXISTE, if e == a::NO_EXISTE { String::from("no está") } else { alloc::format!("no se abre ({})", e) }))
+}
+
+/// Si hay algo en `camino`.
+pub fn existe(va: usize, camino: &str) -> bool {
+    let Some(ses) = Sesion::abrir(va) else { return false };
+    match abrir(&ses, camino) {
+        Ok((asa, _, _)) => {
+            ses.pedir(a::CERRAR, asa, 0, 0, b"");
+            true
+        }
+        Err(_) => false,
+    }
 }
 
 /// El fichero `camino` entero (como mucho `max` bytes). `Err` con el porqué.
@@ -216,11 +227,20 @@ pub fn listar(va: usize, camino: &str, max: usize) -> Result<Vec<(String, u64)>,
     Ok(v)
 }
 
-/// `Escritorio/fondo` de `ENV:` o, si no está, de `ENVARC:` (sin tabla: el de fábrica). `Ok(None)` si en ninguno.
+/// El ajuste `fichero` de `ENV:` o, si no está, de `ENVARC:` (sin tabla: el de fábrica, por la raíz 1). `Ok(None)` si
+/// en ninguno.
 pub fn leer_ajuste(fichero: &str) -> Result<Option<Vec<u8>>, String> {
     let max = kit::idioma::texto::MAX_FICHERO as u64;
     let ses = Sesion::abrir(VA_PRINCIPAL).ok_or_else(|| String::from("sin servicio de archivos"))?;
-    let Some(tabla) = dashos::asignaciones::pedir_tabla(SESIONES) else { return Ok(None) };
+    let Some(tabla) = dashos::asignaciones::pedir_tabla(SESIONES) else {
+        let camino = alloc::format!("Prefs/Env-Archive/{}", fichero);
+        let (e, asa, tam, _, _) = ses.pedir(a::BUSCAR, 1, 0, 0, camino.as_bytes());
+        return match e {
+            a::BIEN => ses.leer_asa(asa, tam, max).map(Some).map_err(|e| alloc::format!("SYS:{}: {}", camino, e)),
+            a::NO_EXISTE => Ok(None),
+            e => Err(alloc::format!("SYS:{} no se deja leer ({})", camino, e)),
+        };
+    };
     for asignacion in ["ENV", "ENVARC"] {
         let camino = alloc::format!("{}:{}", asignacion, fichero);
         match dashos::asignaciones::abrir(&mut PorSesion(&ses), &tabla, camino.as_bytes()) {

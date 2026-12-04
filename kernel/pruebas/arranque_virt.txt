@@ -369,10 +369,11 @@ DashOS en marcha con 4 núcleos.
 ~│   [workbench] raíces: SYS: solo para leer 0, Work: 0; Home: y RAM: los pone sesiones al entrar
 ~│   [workbench] lo ajeno: listar el cajón de sesiones -12, abrir su registro -12; listar DeCarla -12, abrir su fichero -12; crear por SYS: -12: bien
 ~│   [workbench] nombres raros: 1 sin enseñar en SYS:Imagenes; "..", "a/b", "x:y" no se buscan: bien
-# Y al centro (S44, 2b): la ROM de la caja Amiga y los temas de iconos, de su Home:.
+# Y al centro (S44, 2b) y al fondo (2c): la ROM de la caja Amiga, los temas de iconos y los fondos, de su Home:.
 ~│   [sesiones] Home: de Ana a workbench: 0
 ~│   [sesiones] Home: de Ana a explorador: 0
 ~│   [sesiones] Home: de Ana a centro: 0
+~│   [sesiones] Home: de Ana a fondo: 0
 ~│   [workbench] Home: (su volumen, de sesiones): se lista true, ".." no se abre, 1 nombres raros sin enseñar: bien
 # Sus discos, en una capa de abajo (rama dock-discos: un panel flotante de 248 de ancho, arriba a la derecha, a 12 de
 # los bordes y bajo la barra; antes, una columna de iconos de 104 de alto entero); Home y RAM, con la sesión de Ana.
@@ -502,11 +503,12 @@ DashOS en marcha con 4 núcleos.
 ~│   [centro] Apariencia: oscuro, color Azul; en uso (sin sesión: no se guarda)
 # Y el tema llega a los demás programas por el compositor (dashos_tema_v1): Ajustes se repinta.
 ~│   [ajustes] tema del sistema: oscuro, color 0061a4
-# C3: el fondo de escritorio (`fondo`, una capa de fondo). En el disco, Prefs/fondo dice enorme.png (una cabecera de
-# 40000 × 40000): no se lee y se queda el color liso.
+# C3: el fondo de escritorio (`fondo`, una capa de fondo). Antes de entrar nadie vale el de fábrica, que en el disco de
+# las pruebas es SYS:Fondos/enorme.png (una cabecera de 40000 × 40000): no se lee y se queda el color liso. Los de
+# Apariencia, también de SYS:Fondos (S44, parte 2c: sin sesión no hay Home:).
 ~│   [fondo] enorme.png: demasiado grande (40000 × 40000); se queda el color liso
 # Desde Apariencia, ondas.png (960 × 600, escalada para cubrir los 800 × 600 de la pantalla): el fondo la pone y saca
-# su color semilla (Material You); el centro guarda el fondo.
+# su color semilla (Material You); el centro lo guardaría (sin sesión, no).
 ~│   [fondo] ondas.png en pantalla: 960 × 600 escalada a 800 × 600 en 1 franja; semilla 3d6f88
 ~│   [centro] Fondo ondas.png: en pantalla (960 × 600, 
 # "Paleta del fondo": el centro calcula una vez los esquemas de la semilla, los guarda con la apariencia y los da al

@@ -199,12 +199,18 @@ cifrado de la persona. Los pasos, un PR cada uno:
   cajón suyo vacío. La máquina de la caja la lanza el kernel antes de que entre nadie (solo en las imágenes de prueba),
   así que no puede tener el `Home:` de una persona: su raíz pasa a su cajón (`Estado/Servicios/caja-maquina`), que hace
   de su `Home:` hasta que la lance `sesiones` como la persona. **Hecho.**
-- **2c. El fondo**: los fondos de la persona, en `Home:Fondos`, y su ajuste en `ENV:`. Con él, lo que al centro le
-  queda en `C`: la lista de fondos de Apariencia, el fondo elegido (`Prefs/fondo`) y el panel del monitor
-  (`Prefs/monitor`, que lee el fondo). Las pruebas de Apariencia corren antes de entrar nadie: los fondos de prueba van
-  a `SYS:Fondos`, que se ve sin sesión. Entonces el centro deja `C`.
+- **2c. El fondo**: `sesiones` le da también el `Home:` de verdad. Los fondos salen de `Home:Fondos` y, si no están, de
+  `SYS:Fondos`; antes de entrar nadie, solo de `SYS:Fondos`, con el ajuste de fábrica
+  (`SYS:Prefs/Env-Archive/Escritorio/fondo`). Ya no hay `Prefs/fondo`: lo elegido en Apariencia queda en
+  `ENV:Escritorio/fondo` y el centro lo guarda en `ENVARC:`. El panel del monitor, en `ENV:Escritorio/monitor`. El
+  centro y el fondo tienen un cajón suyo vacío como raíz, como el dock. En el disco de las pruebas, los fondos de prueba
+  van a `SYS:Fondos` (las pruebas de Apariencia corren antes de entrar nadie) y el de fábrica es `enorme.png`; en la
+  imagen de usar, `atardecer.png`. **Hecho.** Los cajones `C/Fondos` y `C/Prefs` se quedan vacíos hasta la 2d: el
+  guion del selector cuenta las filas de `C`.
 - **2d. El disco**: lo de `C` que es de Ana (`Fondos`, `Prefs`, `Privado` y los ficheros de prueba) va a su volumen;
   `C` se queda con las órdenes del Shell. Las pruebas que miran `C` (el selector, `hostil`, `ram`) se cambian a la vez.
+  También `C/Prefs/amigaos`, que lee la caja Amiga (`SYS:C/Prefs/amigaos`, el AmigaOS del usuario): es de la máquina,
+  y va a `SYS:Prefs`.
 
 ## Lo que no se comprobó
 

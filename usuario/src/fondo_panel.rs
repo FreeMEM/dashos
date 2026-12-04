@@ -5,7 +5,7 @@
 //! Va en la misma conexión al compositor que la imagen (el compositor conoce a cada proceso por la marca de su llave:
 //! una conexión por proceso), y lo mueve el bucle principal de `fondo`, que espera en esa conexión. Lo que llega por el
 //! canal "fondo" (el centro de control) lo recoge un hilo aparte, que toca la puerta de la conexión para despertarlo.
-//! El centro, tras guardar `Prefs/monitor`, se lo dice al fondo ("monitor"), y el panel relee sus ajustes.
+//! El centro, tras guardar `Escritorio/monitor`, se lo dice al fondo ("monitor"), y el panel relee sus ajustes.
 //!
 //! Lo que enseña (Material 3, con los colores del tema y Roboto): la hora y la fecha, la CPU por núcleo con el historial
 //! de la máquina, la memoria, los seis procesos que más gastan (las cajas, con su pastilla 68K o LINUX), los discos y
@@ -342,8 +342,7 @@ fn fila_proceso(l: &mut Lienzo, le: &mut Letras, v: &Visto, x0: i32, col_cpu: i3
     a_la_derecha(&mut le.r, l, col_mem, base, &monitor::bytes(v.e.memoria), 12, suave);
 }
 
-/// Una sesión con `archivos` para este hilo (su ventana en `VA_ARCHIVOS_PANEL`): solo `INFO` (el disco) y leer
-/// `Prefs/monitor`.
+/// Una sesión con `archivos` para este hilo (su ventana en `VA_ARCHIVOS_PANEL`): solo `INFO` (el disco).
 fn archivos_pedir(lectura: u32, orden: u32, asa: u32, x: u64, y: u64, nombre: &str) -> (i32, u32, u64, u64) {
     let mut p = [0u8; 128];
     let n = nombre.len().min(96);
@@ -391,31 +390,16 @@ fn con_archivos_cerrojo<R>(f: impl FnOnce(u32) -> R) -> Option<R> {
     Some(r)
 }
 
-/// Los ajustes de `Prefs/monitor` (los de serie si no hay o no se entienden).
+/// Los ajustes de `ENV:Escritorio/monitor` (o `ENVARC:`, o lo de fábrica; S44, parte 2: ya no en `C/Prefs`). Los de
+/// serie si no hay o no se entienden.
 fn leer_ajustes() -> Ajustes {
-    let texto = con_archivos(|lect| {
-        let (e, asa, tam, _) = archivos_pedir(lect, a::BUSCAR, 0, 0, 0, "Prefs/monitor");
-        if e != a::BIEN {
-            return None;
-        }
-        let r = if tam <= 512 {
-            let (e, _, n, _) = archivos_pedir(lect, a::LEER, asa, 0, tam, "");
-            let v = unsafe { core::slice::from_raw_parts(VA_ARCHIVOS_PANEL as *const u8, (n as usize).min(512)) };
-            (e == a::BIEN).then(|| String::from(core::str::from_utf8(v).unwrap_or("")))
-        } else {
-            None
-        };
-        archivos_pedir(lect, a::CERRAR, asa, 0, 0, "");
-        r
-    })
-    .flatten();
-    match texto.as_deref().map(Ajustes::leer) {
-        Some(Ok(aj)) => aj,
-        Some(Err(porque)) => {
-            println!("  [fondo] Prefs/monitor: {}; los de serie", porque);
+    const FICHERO: &str = "Escritorio/monitor";
+    match crate::fondo_lector::leer_ajuste(FICHERO).map(|b| b.map(|b| String::from(core::str::from_utf8(&b).unwrap_or("")))) {
+        Ok(Some(t)) => Ajustes::leer(&t).unwrap_or_else(|porque| {
+            println!("  [fondo] {}: {}; los de serie", FICHERO, porque);
             Ajustes::DE_SERIE
-        }
-        None => Ajustes::DE_SERIE,
+        }),
+        _ => Ajustes::DE_SERIE,
     }
 }
 
@@ -527,7 +511,7 @@ impl Panel {
         }
     }
 
-    /// Los ajustes nuevos (el centro guardó `Prefs/monitor`).
+    /// Los ajustes nuevos (el centro guardó `Escritorio/monitor`).
     pub fn releer(&mut self) {
         self.aj = leer_ajustes();
         println!("  [fondo] panel: ajustes nuevos: {}", self.aj.escribir().replace('\n', "; "));

@@ -81,9 +81,10 @@ const ARCHIVOS_ALTAS: u32 = 8;
 /// los volúmenes.
 const CEDEN_RAICES: &[&str] = &["workbench", "explorador"];
 /// S44, parte 2: los programas del escritorio que reciben al entrar el `Home:` de verdad de su usuario (su volumen
-/// cifrado, en `RAIZ_HOME`, para leer y escribir; `home_entrar`): los que se ceden raíces y el centro de control (la ROM
-/// de la caja Amiga, de `Home:Amiga/ROM`, y los temas de iconos, de `Home:Iconos`).
-const RECIBEN_HOME: &[&str] = &["workbench", "explorador", "centro"];
+/// cifrado, en `RAIZ_HOME`, para leer y escribir; `home_entrar`): los que se ceden raíces, el centro de control (la ROM
+/// de la caja Amiga, de `Home:Amiga/ROM`, los temas de iconos, de `Home:Iconos`, y los fondos) y el fondo de escritorio
+/// (los fondos de `Home:Fondos`).
+const RECIBEN_HOME: &[&str] = &["workbench", "explorador", "centro", "fondo"];
 /// Idiomas (paso 4): programas de `inicio` que nacen con el disco en la raíz 1, solo para leer (`RAICES_DE_MAS` de
 /// `inicio`), y a los que `sesiones` pone en la 3, también solo para leer, el `RAM:` de la sesión de su usuario cuando
 /// entra (`ram_entrar`): su tabla de nombres trae `SYS:` y `RAM:`, y por ellos leen `LOCALE:` y `ENV:`.
@@ -1059,7 +1060,7 @@ fn tabla_de(f: &Ficha, asignaciones: &Tabla, progdir: u8) -> Tabla {
     }
     if es(f, LEEN_IDIOMA) {
         let _ = propia.poner_volumen(b"SYS", RAIZ_SYS, b"");
-        // S44, parte 2: el centro, también su `Home:` (`RECIBEN_HOME`).
+        // S44, parte 2: el centro y el fondo, también su `Home:` (`RECIBEN_HOME`).
         if es(f, RECIBEN_HOME) && tiene_cuenta(f.uid) {
             let _ = propia.poner_volumen(b"Home", RAIZ_HOME, b"");
         }
