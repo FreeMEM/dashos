@@ -2649,6 +2649,8 @@ while time.time() - inicio < total:
                 menu_desde = time.time()
                 menus_antes = texto.count("[ajustes] menú abierto; la segunda opción en (")
                 ir_a(int(v.group(1)) + int(d.group(1)), int(v.group(2)) + int(d.group(2)))
+                if os.environ.get("CAPTURA_MENU"):
+                    mandar("screendump " + os.environ["CAPTURA_MENU"].replace(".ppm", f"-abrir{menu_intentos}-{int(time.time()) % 1000}.ppm"))
                 mandar("mouse_button 1", "mouse_button 0", pausa=0.1)
                 ir_a(790, 590)
         elif menu == 1 and not bloqueado_ahora:
@@ -2664,10 +2666,19 @@ while time.time() - inicio < total:
                 if os.environ.get("CAPTURA_MENU"):
                     mandar("screendump " + os.environ["CAPTURA_MENU"])
                 ir_a(int(v.group(1)) + int(o[0]), int(v.group(2)) + int(o[1]))
+                if os.environ.get("CAPTURA_MENU"):
+                    mandar("screendump " + os.environ["CAPTURA_MENU"].replace(".ppm", "-encima.ppm"))
                 mandar("mouse_button 1", "mouse_button 0", pausa=0.1)
+                if os.environ.get("CAPTURA_MENU"):
+                    time.sleep(0.5)
+                    mandar("screendump " + os.environ["CAPTURA_MENU"].replace(".ppm", "-despues.ppm"))
                 ir_a(790, 590)
                 menu = 2
                 menu_desde = time.time()
+            elif len(abiertos) > menus_antes and time.time() - menu_desde < 90:
+                # Abierto, con una ventana de la caja Amiga en pantalla: se espera a que se vaya, con el menú abierto
+                # (pulsar otra vez el desplegable lo cerraría).
+                pass
             elif time.time() - menu_desde > 6 and menu_intentos < 3:
                 # No se abrió (algo lo tapaba, o el PC va lento): otra vez, hasta tres. Si lo tapaba una ventana de la
                 # caja Amiga, no cuenta (el clic le llegó a ella).
