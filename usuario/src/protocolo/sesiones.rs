@@ -194,6 +194,17 @@ pub const PERMISO_APAGAR: u32 = 23;
 /// De `inicio`, sin marca: el permiso del aviso de memoria baja del kernel (llamada 53, S3), con la llave. Como
 /// `PERMISO_APAGAR`.
 pub const PERMISO_MEMORIA: u32 = 25;
+/// De `inicio`, sin marca (S47, tarea 2e): una llave para pedirle cosas, con la llave. Va a su canal de avisos de fin con
+/// la marca `MARCA_INICIO`, que no es de ningún servicio. Por ella `sesiones` le pide la caja Amiga de una persona
+/// (`PEDIR_CAJA`).
+pub const CANAL_INICIO: u32 = 38;
+/// La marca de la llave de `CANAL_INICIO`.
+pub const MARCA_INICIO: u64 = u64::MAX - 1;
+/// A `inicio`, por la llave de `CANAL_INICIO` (16 bytes): `PEDIR_CAJA`, uid, gid y 0. En la imagen de usar (la caja con
+/// la marca `caja-uso`), `inicio` no lanza la caja Amiga al arrancar: la deja lista y la lanza cuando se la piden, como
+/// ese usuario. Una a la vez: si ya está en marcha, no hace nada. En las imágenes de prueba la caja ya va desde el
+/// arranque, y tampoco hace nada. No contesta: la caja llega a `sesiones` con su alta, como todo lo que lanza `inicio`.
+pub const PEDIR_CAJA: u32 = 1;
 /// Del centro de control (S3), al arrancar y cada vez que cambia: el ajuste `memoria amiga` (u32, MB), con una llave
 /// para contestar. `sesiones` pone a la caja Amiga el tope de su grupo: ese ajuste más 32 MB (llamada 54). Contesta un
 /// i32: 0, o negativo. Solo se le acepta al centro (`PROTEGIDO` a cualquier otro).

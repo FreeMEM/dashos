@@ -885,6 +885,38 @@ fn home_entrar(uid: u32, cuenta: &str, fichas: &[Option<Ficha>]) {
     }
 }
 
+/// S47, tarea 2: lo que la caja Amiga ve de `Home:` sin preguntar (la tabla de S47). Hueco de la raíz, tope (6, leer y
+/// escribir; 4, leer) y cajón de `Home:`, que se crea si falta. La caja monta con ellas su volumen `Home:`, con solo eso
+/// dentro; lo demás de `Home:` no le llega (lo niega el servicio, no la caja). Los huecos, los mismos que en
+/// `caja/pegamento/src/lib.rs` (`HOME_AMIGA`).
+const HOME_AMIGA: [(u8, u8, &str); 3] = [(10, 6, "Amiga"), (11, 4, "Música"), (12, 4, "Imágenes")];
+
+/// S47, tarea 2: al entrar `cuenta` (el usuario `uid`), a la caja Amiga que es suya, sus cajones de `Home:`
+/// (`HOME_AMIGA`), cada uno como una raíz. Como `home_entrar`, se van con él al cerrarse el volumen.
+fn amiga_entrar(uid: u32, cuenta: &str, fichas: &[Option<Ficha>]) {
+    use dashos::protocolo::archivos as a;
+    let vol = &cuenta.as_bytes()[..cuenta.len().min(16)];
+    for f in fichas.iter().flatten().filter(|f| f.uid == uid && es(f, &["caja-amiga"])) {
+        let mut dichos = [0i32; 3];
+        for (k, (hueco, tope, cajon)) in HOME_AMIGA.into_iter().enumerate() {
+            let mut r = cabecera_ram(a::VOL_RAIZ, uid, uid);
+            r[8..16].copy_from_slice(&f.marca.to_le_bytes());
+            r[16] = hueco;
+            r[17] = tope;
+            r[18] = vol.len() as u8;
+            r[19] = cajon.len() as u8;
+            r[a::CABECERA..a::CABECERA + vol.len()].copy_from_slice(vol);
+            r[a::CABECERA + vol.len()..a::CABECERA + vol.len() + cajon.len()].copy_from_slice(cajon.as_bytes());
+            let (e, _, _) = orden_ram(&r[..a::CABECERA + vol.len() + cajon.len()], None);
+            dichos[k] = e;
+        }
+        println!(
+            "  [sesiones] Home: de {} a caja-amiga: {} {}, {} {}, {} {}",
+            cuenta, HOME_AMIGA[0].2, dichos[0], HOME_AMIGA[1].2, dichos[1], HOME_AMIGA[2].2, dichos[2]
+        );
+    }
+}
+
 /// Al entrar `cuenta` (el usuario `uid`): el grupo de recursos de su sesión y, cobrado a él, su `RAM:`, un volumen en
 /// memoria que crea el servicio de archivos sobre un objeto de memoria disperso; con `T` (`T:`) y `Env` (`ENV:`), que es
 /// una copia de `ENVARC:`: lo de fábrica (`SYS:Prefs/Env-Archive`) y, encima, lo suyo (`Home:Prefs/Env-Archive`). A los
@@ -2217,6 +2249,11 @@ fn principal() -> u64 {
     // El permiso de apagar del kernel (llega de `inicio`, `PERMISO_APAGAR`) y lo que espera la respuesta de `guardian`
     // (número de la pregunta, si es reiniciar, quién lo pidió y cuándo: pasado un minuto sin respuesta, se olvida).
     let mut permiso_apagar = 0u32;
+    // S47, tarea 2e: la llave para pedir a `inicio` la caja Amiga de quien entra (`CANAL_INICIO`); el usuario para el que
+    // se pidió la última, y el de la que está en marcha por haberla pedido (se cierra cuando sale).
+    let mut canal_inicio = 0u32;
+    let mut caja_pedida = 0u32;
+    let mut caja_de = 0u32;
     // S3: si ya escucha el aviso de memoria baja (el permiso llega de `inicio`, `PERMISO_MEMORIA`).
     let mut memoria_escuchada = false;
     // S3: el ajuste `memoria amiga` en MB, como lo dice el centro (256 de serie).
@@ -2491,6 +2528,15 @@ fn principal() -> u64 {
                     // S3: la caja Amiga nace con el tope de serie; aquí, el de su ajuste.
                     if nombre(&f.nombre) == "caja-amiga" {
                         tope_caja_amiga(memoria_amiga, &fichas);
+                        // S47, tarea 2e: la que se pidió para quien entró: sus cajones de `Home:` (con la persona ya
+                        // dentro: `amiga_entrar` al entrar no la encontró).
+                        if f.uid == caja_pedida && abiertas.contains(&f.uid) {
+                            caja_pedida = 0;
+                            caja_de = f.uid;
+                            if let Some(vol) = volumen_de(f.uid) {
+                                amiga_entrar(f.uid, vol.as_str(), &fichas);
+                            }
+                        }
                     }
                     // U6: lo de una persona, al compositor y al sonido. Y si vuelve uno de ellos (relanzado por
                     // `inicio`), empieza sin saber nada: todo otra vez.
@@ -2518,6 +2564,10 @@ fn principal() -> u64 {
                 permiso_apagar = ll[0];
                 usadas = 1;
                 println!("  [sesiones] tiene el permiso de apagar");
+            } else if u32_en(0) == CANAL_INICIO && k >= 1 && canal_inicio == 0 {
+                canal_inicio = ll[0];
+                usadas = 1;
+                println!("  [sesiones] puede pedir a inicio la caja Amiga de quien entre");
             } else if u32_en(0) == PERMISO_MEMORIA && k >= 1 && !memoria_escuchada {
                 memoria_escuchada = true;
                 usadas = 1;
@@ -2654,6 +2704,25 @@ fn principal() -> u64 {
                     let cuenta_uid = la_cuenta.map_or(0, |c| c.0);
                     let con_clave = guardian && u32_en(0) != SALIR;
                     let falta = if con_clave { esperas.falta(cuenta_uid, dashos::ahora_us()) } else { None };
+                    // S47, tarea 2e: al salir, su caja Amiga se cierra antes que su volumen (con algo suyo abierto
+                    // dentro, archivos no lo cierra: -13). Su baja en archivos va ya, por delante del cierre; la del
+                    // kernel llega después y no encuentra nada.
+                    if guardian && u32_en(0) == SALIR && la_cuenta.is_some_and(|c| c.0 == caja_de && caja_de != 0) {
+                        for f in fichas.iter().flatten().filter(|f| f.uid == caja_de && nombre(&f.nombre) == "caja-amiga") {
+                            dashos::grupo_matar(f.grupo);
+                            let mut b = [0u8; dashos::protocolo::archivos::CABECERA];
+                            b[0..4].copy_from_slice(&dashos::protocolo::archivos::BAJA.to_le_bytes());
+                            b[8..16].copy_from_slice(&f.marca.to_le_bytes());
+                            let r = dashos::canal_escribir(ARCHIVOS_ALTAS, &b, &[]);
+                            println!("  [sesiones] la caja Amiga del usuario {} se cierra al salir: baja en archivos {}", caja_de, r);
+                        }
+                        caja_de = 0;
+                    }
+                    if u32_en(0) == SALIR {
+                        if let Some(f) = la_cuenta.and_then(|c| fichas.iter().flatten().find(|f| f.uid == c.0 && f.marca >= PRIMER_PID_PROPIO)) {
+                            println!("  [sesiones] para salir, aún va {} (proceso {})", nombre(&f.nombre), f.marca);
+                        }
+                    }
                     let estado = match (&archivos, guardian, la_cuenta, m.get(12 + nl..12 + nl + cl)) {
                         (_, false, ..) => dashos::protocolo::archivos::PROTEGIDO,
                         _ if falta.is_some() => OCUPADO,
@@ -2692,6 +2761,20 @@ fn principal() -> u64 {
                                         abiertas[i] = uid;
                                         // Su `Home:` (su volumen cifrado, ya abierto) al escritorio que nació antes.
                                         home_entrar(uid, vol.as_str(), &fichas);
+                                        amiga_entrar(uid, vol.as_str(), &fichas);
+                                        // S47, tarea 2e: en la imagen de usar, `inicio` lanza ahora su caja Amiga, como
+                                        // ella (en las de prueba ya va desde el arranque y no hace nada).
+                                        if canal_inicio != 0 && caja_de == 0 {
+                                            let mut p = [0u8; 16];
+                                            p[..4].copy_from_slice(&PEDIR_CAJA.to_le_bytes());
+                                            p[4..8].copy_from_slice(&uid.to_le_bytes());
+                                            p[8..12].copy_from_slice(&uid.to_le_bytes());
+                                            let r = dashos::canal_escribir(canal_inicio, &p, &[]);
+                                            if r == 0 {
+                                                caja_pedida = uid;
+                                            }
+                                            println!("  [sesiones] pide a inicio la caja Amiga de {}: {}", vol.as_str(), r);
+                                        }
                                         // Su `RAM:`, con `T:` y `ENV:`, antes de que corra nada suyo.
                                         grupos_sesion[i] = ram_entrar(uid, vol.as_str(), &fichas, t_entrar);
                                         // S6b, S36: lo que concedió, de su `Home:Prefs/Permisos/`; y lo que se le concedió

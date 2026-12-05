@@ -231,7 +231,14 @@ def cerrar_amiga(x, y, m):
 # segunda ventana cayó 224 px a la derecha, en el sitio de la primera (ya cerrada), y la prueba se quedó ahí.
 def selector_aqui(t):
     i = t.rfind("[selector] ventana de ")
-    return t[i:] if i >= 0 else ""
+    if i < 0:
+        return ""
+    # El compositor puede decir dónde puso la ventana justo antes que el selector la anuncie (se vio en x86: el guion no
+    # supo dónde hacer doble clic y usó el teclado). Si su línea va pegada antes, cuenta.
+    c = t.rfind("[compositor] ventana de selector en", 0, i)
+    if "[compositor] ventana de selector en" not in t[i:] and c >= 0 and i - c < 200:
+        return t[c:]
+    return t[i:]
 
 # El alto de las filas de la lista de `quien` (selector, centro), como lo dice al decir dónde está; 56 si no lo dijo.
 def fila_de(quien):

@@ -2695,7 +2695,13 @@ fn hacer_papelera(fs: &mut Fs, vol: &str, cam: &str, uid: u32, gid: u32) -> Opti
 /// `RAM_RAIZ` y `VOL_RAIZ`: la raíz del volumen `vol` en el hueco `hueco` del cliente de la marca `de` (y de su alta), con
 /// el tope `tope`. `BIEN`, o `NO_EXISTE` si no hay ni cliente ni alta con esa marca.
 fn dar_raiz(fs: &mut Fs, altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Option<Cliente>], de: u64, hueco: usize, vol: u64, tope: u16) -> i32 {
-    let raiz = Some((vol, TreePtr::<Node>::root(), tope));
+    dar_raiz_en(fs, altas, clientes, de, hueco, vol, TreePtr::<Node>::root(), tope)
+}
+
+/// Como `dar_raiz`, con un cajón del volumen como raíz (S47: `Home:Amiga` para la caja Amiga).
+#[allow(clippy::too_many_arguments)]
+fn dar_raiz_en(fs: &mut Fs, altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Option<Cliente>], de: u64, hueco: usize, vol: u64, nodo: TreePtr<Node>, tope: u16) -> i32 {
+    let raiz = Some((vol, nodo, tope));
     let mut estado = NO_EXISTE;
     if let Some(f) = altas.get_mut(&de) {
         f.raices[hueco] = raiz;
@@ -2706,7 +2712,7 @@ fn dar_raiz(fs: &mut Fs, altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Optio
         if let Some((v, n, _)) = c.raices[hueco].take() {
             cerrar_nodo(fs, v, n);
         }
-        fs.contar_uso(vol, TreePtr::<Node>::root().id());
+        fs.contar_uso(vol, nodo.id());
         c.raices[hueco] = raiz;
         c.ficha.raices[hueco] = raiz;
         estado = BIEN;
@@ -2804,10 +2810,21 @@ fn ram_orden(fs: &mut Fs, altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Opti
                 Some(nombre) if hueco != 0 && hueco < RAICES && (tope == R || tope == R | W) && de != 0 => {
                     // Cerrado, su raíz no se lee (no está su llave).
                     let dueno = fs.tx(|tx| tx.find_volume(nombre)).and_then(|id| fs.tx_in(id, |tx| Ok((id, tx.read_tree(TreePtr::<Node>::root())?.data().uid()))));
+                    // S47: con un camino detrás del nombre (byte 19, lo que mide), un cajón del volumen; los que falten
+                    // se crean (del dueño, 0700).
+                    let lc = m[19] as usize;
+                    let camino = m.get(CABECERA + lv..CABECERA + lv + lc).and_then(|b| core::str::from_utf8(b).ok());
                     match dueno {
-                        Ok((id, u)) if u == sesion => Respuesta { estado: dar_raiz(fs, altas, clientes, de, hueco, id, tope), ..Default::default() },
-                        Ok(_) => mal(PROTEGIDO),
                         Err(_) => mal(NO_EXISTE),
+                        Ok((_, u)) if u != sesion => mal(PROTEGIDO),
+                        Ok((id, u)) => match camino {
+                            Some("") => Respuesta { estado: dar_raiz(fs, altas, clientes, de, hueco, id, tope), ..Default::default() },
+                            Some(c) if ajuste_valido(c.as_bytes()) => match cajon_de_volumen(fs, id, u, c) {
+                                Ok(nodo) => Respuesta { estado: dar_raiz_en(fs, altas, clientes, de, hueco, id, nodo, tope), ..Default::default() },
+                                Err(e) => mal(estado_de(e)),
+                            },
+                            _ => mal(MAL_FORMADO),
+                        },
                     }
                 }
                 _ => mal(MAL_FORMADO),
@@ -3134,6 +3151,30 @@ fn leer_memoria(llave: u32, largo: usize) -> Option<Vec<u8>> {
 /// fichero 0600, todo del `dueno`. Lo que había se sustituye. Los bytes. `fichero` ya se comprobó (`ajuste_valido`).
 /// Lo que devuelve: los bytes escritos y los nodos que cambiaron, para los avisos (el fichero, su cajón y, si se creó
 /// algún cajón por el camino, el que ya estaba).
+/// S47: el cajón `camino` del volumen `vol` (partes separadas por `/`, ya validadas con `ajuste_valido`), con los que
+/// falten creados, de `uid` y 0700. Si una parte existe y no es un cajón, `ENOTDIR`.
+fn cajon_de_volumen(fs: &mut Fs, vol: u64, uid: u32, camino: &str) -> Result<TreePtr<Node>> {
+    let hora = ahora();
+    fs.tx_in(vol, |tx| {
+        let mut dir = TreePtr::<Node>::root();
+        for parte in camino.split('/') {
+            dir = match tx.find_node(dir, parte) {
+                Ok(n) if n.data().is_dir() => n.ptr(),
+                Ok(_) => return Err(Error::new(ENOTDIR)),
+                Err(_) => {
+                    let n = tx.create_node(dir, parte, Node::MODE_DIR | 0o700, hora.0, hora.1)?.ptr();
+                    let mut d = tx.read_tree(n)?;
+                    d.data_mut().set_uid(uid);
+                    d.data_mut().set_gid(uid);
+                    tx.sync_tree(d)?;
+                    n
+                }
+            };
+        }
+        Ok(dir)
+    })
+}
+
 fn ram_escribir(fs: &mut Fs, vol: u64, dueno: (u32, u32), fichero: &str, datos: &[u8]) -> Result<(u64, Vec<u32>)> {
     if fs.ram_de(vol).is_none() {
         return Err(Error::new(ENOENT));
@@ -3474,11 +3515,46 @@ fn principal() -> u64 {
         } else {
             let p = Peticion { orden, asa: u32_en(4), a: u64_en(8), b: u64_en(16), nombre: &buf[CABECERA..CABECERA + largo] };
             let t0 = reloj();
+            // Al cerrar un volumen cifrado (la sesión de su persona sale), las raíces que los programas tienen dentro
+            // (las que `sesiones` les da al entrar: el `Home:` del escritorio, los cajones de la caja Amiga) se van con
+            // él: antes de cerrarlo dejan de contar como abiertas, que si no el volumen nunca se cierra (-13). Si no se
+            // cierra por otra cosa abierta, vuelven a contar.
+            let vol_cerrado = if orden == CERRAR_VOLUMEN {
+                un_nombre(p.nombre).and_then(|nombre| fs.tx(|tx| tx.find_volume(nombre)).ok()).map(|id| id as u64)
+            } else {
+                None
+            };
+            if let Some(v) = vol_cerrado {
+                for (_, n, _) in clientes.iter().flatten().flat_map(|c| c.raices.iter().flatten()).filter(|r| r.0 == v).copied().collect::<Vec<_>>() {
+                    cerrar_nodo(&mut fs, v, n);
+                }
+            }
             let r = if orden == CEDER {
                 ceder(&mut fs, &mut clientes, i, &p, &mut recuerdos)
             } else {
                 atender(&mut fs, clientes[i].as_mut().unwrap(), &p, &mut recuerdos, solo_lectura)
             };
+            if let Some(v) = vol_cerrado {
+                for c in clientes.iter_mut().flatten() {
+                    for h in 0..c.raices.len() {
+                        if let Some((rv, n, _)) = c.raices[h].filter(|r| r.0 == v) {
+                            if r.estado == BIEN {
+                                c.raices[h] = None;
+                                c.ficha.raices[h] = None;
+                            } else {
+                                fs.contar_uso(rv, n.id());
+                            }
+                        }
+                    }
+                }
+                if r.estado == BIEN {
+                    for f in altas.values_mut() {
+                        for raiz in f.raices.iter_mut().filter(|x| x.is_some_and(|x| x.0 == v)) {
+                            *raiz = None;
+                        }
+                    }
+                }
+            }
             if r.estado == BIEN && !SOLO_LEEN.contains(&orden) {
                 clientes[i].as_mut().unwrap().pendiente = true;
             }

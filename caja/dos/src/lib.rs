@@ -24,6 +24,7 @@
 
 extern crate alloc;
 
+pub mod compuesto;
 pub mod errores;
 pub mod estructuras;
 pub mod fs;

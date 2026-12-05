@@ -103,6 +103,7 @@ use caja_timer::{Reloj, Temporizador};
 use caja_utility::Utilidad;
 
 use archivos::Fs;
+use caja_dos::compuesto::Compuesto;
 use caja_dos::guardia::Guardia;
 use defensa::{Deshecho, Foto};
 use compositor::CompositorWayland;
@@ -183,6 +184,13 @@ const N_RAMLIB_SOLTAR: u16 = 0xD01;
 const RAIZ_CAJA: u32 = 0;
 #[cfg(feature = "dashos")]
 const RAIZ_SYS: u32 = 1;
+/// S47, tarea 2: la raíz de mentira de `Home:` (`caja_dos::compuesto`), que el servicio no da.
+#[cfg(feature = "dashos")]
+const RAIZ_HOME: u32 = 15;
+/// S47, tarea 2: los cajones de `Home:` que `sesiones` cede a la caja al entrar la persona, y en qué raíz (los mismos
+/// huecos que `HOME_AMIGA` de `usuario/src/bin/sesiones.rs`). `Amiga`, para leer y escribir; los otros, para leer.
+#[cfg(feature = "dashos")]
+const HOME_AMIGA: [(&str, u32); 3] = [("Amiga", 10), ("Música", 11), ("Imágenes", 12)];
 /// Negativas de la guardia que se escriben de cada tarea (las demás solo se cuentan).
 const NEGADOS_A_LA_VISTA: u32 = 4;
 /// La interrupción de nivel 6 de la caja (`N_INTERRUPCION` de caja.h).
@@ -211,7 +219,7 @@ const AVISOS_A_LA_VISTA: u32 = 6;
 struct Caja {
     ex: Exec<MemoriaCaja>,
     consola: Consola,
-    dos: caja_dos::Dos<Guardia<Fs>>,
+    dos: caja_dos::Dos<Guardia<Compuesto<Fs>>>,
     gr: CajaGrafica<CompositorWayland>,
     util: Utilidad,
     timer: Temporizador,
@@ -771,7 +779,7 @@ pub unsafe extern "C" fn caja_rust_arrancar(
 /// Los volúmenes de dos: en DashOS, sobre el servicio de archivos: `SYS:` (el disco, de solo lectura) y `Caja:` (su
 /// cajón). Lo que dice de ellos, para la consola.
 #[cfg(feature = "dashos")]
-fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_dos::Dos<Guardia<Fs>>, String) {
+fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_dos::Dos<Guardia<Compuesto<Fs>>>, String) {
     let fs = Fs::abrir(llave_archivos());
     let hay_fs = fs.is_some();
     let mut fs = fs.unwrap_or_else(Fs::sin_servicio);
@@ -780,6 +788,8 @@ fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_
     // raíces; con una ficha vieja, también el adaptador.
     fs.solo_lectura = !con_cajon;
     let servicio = if con_cajon { comprobar_servicio(&mut fs) } else { String::new() };
+    // S47, tarea 2: `Home:`, con los cajones de `Home:` que `sesiones` le cede al entrar la persona (`HOME_AMIGA`).
+    let fs = if con_cajon { Compuesto::con(fs, RAIZ_HOME, &HOME_AMIGA) } else { Compuesto::nuevo(fs) };
     let mut dos = caja_dos::Dos::nuevo(Guardia::nueva(fs));
     // S28: con su cajón, lo que la guardia no deja cambiar se pregunta al usuario por `sesiones` y `guardian`.
     if con_cajon {
@@ -798,6 +808,10 @@ fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_
                 Ok(()) => di(&format!("Caja: su cajón, para escribir; {}", servicio)),
                 Err(e) => di(&format!("Caja: no se monta (error {})", e)),
             }
+            match dos.montar(&mut cd, "Home", RAIZ_HOME, false) {
+                Ok(()) => di("Home: lo de la persona que le toca (Amiga, Música e Imágenes), cuando entre"),
+                Err(e) => di(&format!("Home: no se monta (error {})", e)),
+            }
         }
     }
     (dos, vol)
@@ -807,9 +821,9 @@ fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_
 /// volumen de arranque (el programa empieza en el directorio actual de Linux: `crear_proceso`); `Caja:` y `SYS:`, el
 /// cajón de la caja (`$CAJA_AMIGA_SYS`, o `~/.local/share/caja-amiga`), con `LIBS:`, `T:`, `ENV:`... dentro.
 #[cfg(not(feature = "dashos"))]
-fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_dos::Dos<Guardia<Fs>>, String) {
+fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_dos::Dos<Guardia<Compuesto<Fs>>>, String) {
     let cajon = archivos::cajon_de_la_caja();
-    let fs = Fs::abrir_en(&cajon).unwrap_or_else(Fs::sin_servicio);
+    let fs = Compuesto::nuevo(Fs::abrir_en(&cajon).unwrap_or_else(Fs::sin_servicio));
     let mut dos = caja_dos::Dos::nuevo(Guardia::nueva(fs));
     // La guardia de ficheros (S28) pregunta por la terminal, o no pregunta con CAJA_AMIGA_PROTEGER=no.
     if preguntador::proteger() {
