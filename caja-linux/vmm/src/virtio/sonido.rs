@@ -6,8 +6,13 @@
 //! captura no se atiende (no hay flujos de entrada). Los búferes de la cola de salida se quedan aquí hasta que lo suyo
 //! ha sonado (el extremo lo ha consumido), como pide §5.14.6.8: así el invitado avanza al ritmo al que el servicio
 //! toca, sin reloj propio. Devolverlos en cuanto caben no vale: el invitado ve su búfer vacío de golpe y lo toma por un
-//! fallo de ritmo (ALSA para el flujo). Al sondear se escribe lo que quepa y se devuelve lo que ya sonó (el lado de
-//! DashOS patea a la vCPU mientras haya búferes esperando).
+//! fallo de ritmo (ALSA para el flujo).
+//!
+//! Lo de cada búfer se lee de la memoria del invitado lo más tarde posible, como lee una tarjeta por DMA: solo se
+//! adelanta al extremo `ADELANTO_MS` de sonido. El invitado da los períodos al aparato antes de llenarlos, y quien
+//! escribe en el búfer de ALSA justo a tiempo (PipeWire) los llena después: leídos al llegar, sonaban ceros. Al sondear
+//! se escribe lo que toque y se devuelve lo que ya sonó (el lado de DashOS patea a la vCPU mientras haya búferes
+//! esperando).
 
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
@@ -52,9 +57,11 @@ pub const SALIDA: u8 = 0;
 
 /// Lo que mide un `virtio_snd_pcm_info`.
 const LARGO_PCM_INFO: usize = 32;
-/// Lo más que se lee de un búfer de salida de una vez, y lo más que se guarda esperando.
+/// Lo más que se lee de un búfer de salida de una vez, y lo más que puede esperar en búferes.
 const TROZO: usize = 4096;
 const MAX_ESPERANDO: usize = 1 << 20;
+/// Cuánto sonido se adelanta al extremo (lo escrito que aún no ha sonado), en milisegundos.
+const ADELANTO_MS: usize = 15;
 
 /// Lo que hace DashOS con el sonido del invitado.
 pub trait ExtremoSonido {
@@ -72,11 +79,12 @@ pub trait ExtremoSonido {
     fn cerrar(&mut self) {}
 }
 
-/// Un búfer de salida del invitado: su cadena, lo que trae, cuánto se ha escrito ya en el extremo y, cuando está
-/// entero, hasta qué byte del flujo llega (vuelve al invitado cuando el extremo ha consumido hasta ahí).
+/// Un búfer de salida del invitado: su cadena, cuántas muestras trae (en bytes, tras la cabecera), cuántas se han
+/// escrito ya en el extremo y, cuando está entero, hasta qué byte del flujo llega (vuelve al invitado cuando el extremo
+/// ha consumido hasta ahí).
 struct Pendiente {
     cadena: Cadena,
-    datos: Vec<u8>,
+    largo: usize,
     hecho: usize,
     fin: Option<u64>,
 }
@@ -98,6 +106,14 @@ pub struct Sonido {
     esperando_bytes: usize,
     /// Los bytes escritos en el extremo desde `abrir`.
     escritos: u64,
+    /// Lo más que se adelanta al extremo, en bytes (`ADELANTO_MS` con los parámetros del flujo).
+    adelanto: usize,
+    trozo: Vec<u8>,
+}
+
+/// Los bytes de una muestra de un canal.
+fn bytes_muestra(formato: u8) -> usize {
+    if formato == FMT_S16 { 2 } else { 4 }
 }
 
 fn hz(rate: u8) -> Option<u32> {
@@ -110,7 +126,16 @@ fn hz(rate: u8) -> Option<u32> {
 
 impl Sonido {
     pub fn nuevo(extremo: Box<dyn ExtremoSonido>) -> Self {
-        Self { extremo, parametros: None, estado: Estado::Suelto, pendientes: VecDeque::new(), esperando_bytes: 0, escritos: 0 }
+        Self {
+            extremo,
+            parametros: None,
+            estado: Estado::Suelto,
+            pendientes: VecDeque::new(),
+            esperando_bytes: 0,
+            escritos: 0,
+            adelanto: 0,
+            trozo: alloc::vec![0; TROZO],
+        }
     }
 
     /// La respuesta a una orden de control (lo que se escribe en la parte escribible de su cadena).
@@ -157,17 +182,21 @@ impl Sonido {
                 if u32_en(4) != Some(0) {
                     return estado(S_BAD_MSG);
                 }
+                // Tras soltar se puede preparar otra vez con los mismos parámetros (§5.14.6.6.1).
                 match (orden, self.estado, self.parametros) {
-                    (R_PCM_PREPARE, Estado::Suelto, _) | (_, _, None) => estado(S_BAD_MSG),
+                    (_, _, None) => estado(S_BAD_MSG),
                     (R_PCM_PREPARE, Estado::Tocando, _) => estado(S_BAD_MSG),
                     (R_PCM_PREPARE, _, Some((c, f, r))) => {
-                        if self.extremo.abrir(c, f, hz(r).unwrap_or(48000)) {
+                        let hz = hz(r).unwrap_or(48000);
+                        if self.extremo.abrir(c, f, hz) {
                             self.estado = Estado::Preparado;
                             self.escritos = 0;
+                            let cuadro = c as usize * bytes_muestra(f);
+                            self.adelanto = (hz as usize * ADELANTO_MS / 1000 * cuadro).max(cuadro);
                             // Lo que esperaba de antes ya no se tocará: cuenta como escrito y sonado.
                             for p in self.pendientes.iter_mut() {
-                                self.esperando_bytes -= p.datos.len() - p.hecho;
-                                p.hecho = p.datos.len();
+                                self.esperando_bytes -= p.largo - p.hecho;
+                                p.hecho = p.largo;
                                 p.fin = Some(0);
                             }
                             estado(S_OK)
@@ -218,9 +247,8 @@ impl Sonido {
         let cola = &mut colas[COLA_SALIDA as usize];
         for _ in 0..cola.tam {
             let Some(c) = cola.siguiente(mem)? else { break };
-            let mut lec = c.lector();
             let mut cab = [0u8; 4];
-            let n = lec.leer(mem, &mut cab)?;
+            let n = c.lector().leer(mem, &mut cab)?;
             let largo = c.bytes_lectura().saturating_sub(4) as usize;
             let vale = n == 4 && u32::from_le_bytes(cab) == 0 && matches!(self.estado, Estado::Tocando | Estado::Preparado);
             if !vale || self.esperando_bytes + largo > MAX_ESPERANDO {
@@ -232,19 +260,9 @@ impl Sonido {
                 usados = true;
                 continue;
             }
-            let mut datos = alloc::vec![0u8; largo];
-            let mut hecho = 0;
-            while hecho < largo {
-                let fin = (hecho + TROZO).min(largo);
-                let n = lec.leer(mem, &mut datos[hecho..fin])?;
-                if n == 0 {
-                    break;
-                }
-                hecho += n;
-            }
-            datos.truncate(hecho);
-            self.esperando_bytes += datos.len();
-            self.pendientes.push_back(Pendiente { cadena: c, datos, hecho: 0, fin: None });
+            // Las muestras se leen al tocarlas (`tocar`), no ahora.
+            self.esperando_bytes += largo;
+            self.pendientes.push_back(Pendiente { cadena: c, largo, hecho: 0, fin: None });
         }
         Ok(usados && cola.quiere_aviso(mem)?)
     }
@@ -253,15 +271,31 @@ impl Sonido {
     fn tocar(&mut self, colas: &mut [ColaPartida], mem: &mut dyn MemoriaInvitado) -> Result<bool, ErrorVirtio> {
         let mut usados = false;
         if self.estado == Estado::Tocando {
+            let sin_sonar = self.escritos.saturating_sub(self.extremo.consumido()) as usize;
+            let mut margen = self.adelanto.saturating_sub(sin_sonar);
             for p in self.pendientes.iter_mut() {
-                if p.hecho < p.datos.len() {
-                    let n = self.extremo.escribir(&p.datos[p.hecho..]).min(p.datos.len() - p.hecho);
-                    p.hecho += n;
-                    self.esperando_bytes -= n;
-                    self.escritos += n as u64;
-                    if p.hecho < p.datos.len() {
+                while p.hecho < p.largo && margen > 0 {
+                    let quiero = (p.largo - p.hecho).min(margen).min(TROZO);
+                    let mut lec = p.cadena.lector();
+                    lec.saltar(4 + p.hecho as u64);
+                    let n = lec.leer(mem, &mut self.trozo[..quiero])?;
+                    if n == 0 {
+                        // La cadena traía menos de lo que decía: se da por acabada.
+                        self.esperando_bytes -= p.largo - p.hecho;
+                        p.largo = p.hecho;
                         break;
                     }
+                    let e = self.extremo.escribir(&self.trozo[..n]).min(n);
+                    p.hecho += e;
+                    self.esperando_bytes -= e;
+                    self.escritos += e as u64;
+                    margen -= e;
+                    if e < n {
+                        margen = 0;
+                    }
+                }
+                if p.hecho < p.largo {
+                    break;
                 }
                 p.fin.get_or_insert(self.escritos);
             }

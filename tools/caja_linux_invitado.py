@@ -656,6 +656,36 @@ if X86:
         "./etc/systemd/system/multi-user.target.wants/systemd-resolved.service": "/usr/lib/systemd/system/systemd-resolved.service",
         "./etc/resolv.conf": "/run/systemd/resolve/stub-resolv.conf",
     }
+    # Todo es una caja, tarea 4 (S19, "La caja Linux"): el sonido por PipeWire, como en cualquier Linux. Los programas
+    # van como root (los abre el agente), así que PipeWire, WirePlumber y pipewire-pulse también, como servicios del
+    # sistema, con su sitio en /run/pipewire (en /run/user/0 no: al entrar root en la consola, logind monta allí uno
+    # nuevo y tapa los sockets). Por debajo, ALSA con el virtio-sound de la caja; por encima, pipewire-pulse
+    # para los que hablan PulseAudio (Firefox) y pipewire-alsa para los que hablan ALSA.
+    _SONIDO_UNIDAD = (
+        "[Unit]\nDescription={desc}\n{tras}\n[Service]\n"
+        "Environment=XDG_RUNTIME_DIR=/run/pipewire PIPEWIRE_RUNTIME_DIR=/run/pipewire\n"
+        "ExecStartPre=/usr/bin/install -d -m 700 /run/pipewire\nExecStart={orden}\n{extra}Restart=always\nRestartSec=1\n\n"
+        "[Install]\nWantedBy=multi-user.target\n")
+    # La salida del invitado, al 100 % (WirePlumber la deja al 40 %, que en su escala cúbica es un 6 % de amplitud): el
+    # volumen de verdad lo lleva el mezclador de DashOS.
+    _VOLUMEN = "ExecStartPost=/bin/sh -c 'sleep 2; wpctl set-volume @DEFAULT_AUDIO_SINK@ 1.0'\n"
+    _TRAS_PIPEWIRE = "After=dashos-pipewire.service\nBindsTo=dashos-pipewire.service\n"
+    for _nombre, _desc, _tras, _orden, _extra in [
+        ("dashos-pipewire", "PipeWire de la caja Linux de DashOS (el sonido, por virtio-sound)", "", "/usr/bin/pipewire", ""),
+        ("dashos-wireplumber", "WirePlumber de la caja Linux de DashOS", _TRAS_PIPEWIRE, "/usr/bin/wireplumber", _VOLUMEN),
+        ("dashos-pipewire-pulse", "pipewire-pulse de la caja Linux de DashOS (para los programas de PulseAudio)", _TRAS_PIPEWIRE, "/usr/bin/pipewire-pulse", ""),
+    ]:
+        ARCH_FICHEROS[f"./etc/systemd/system/{_nombre}.service"] = _SONIDO_UNIDAD.format(desc=_desc, tras=_tras, orden=_orden, extra=_extra)
+        ARCH_ENLACES_X86[f"./etc/systemd/system/multi-user.target.wants/{_nombre}.service"] = f"/etc/systemd/system/{_nombre}.service"
+    # Para probar el sonido en Firefox: un botón que toca un tono de 440 Hz durante 3 s (sin tocar no suena: Firefox no
+    # deja sonar a una página sin que se pulse algo).
+    ARCH_FICHEROS["./usr/local/share/dashos/sonido.html"] = (
+        "<!doctype html><meta charset=utf-8><title>Sonido en la caja Linux</title>"
+        "<body style='font-family:sans-serif;background:#f3edf7;color:#1d1b20;margin:32px'>"
+        "<h1>Sonido</h1><button id=b style='font-size:32px;padding:24px 48px'>Tocar 440 Hz</button><p id=e></p>"
+        "<script>b.onclick=()=>{const c=new AudioContext(),o=c.createOscillator(),g=c.createGain();g.gain.value=0.5;"
+        "o.frequency.value=440;o.connect(g).connect(c.destination);o.start();o.stop(c.currentTime+3);"
+        "e.textContent='Suena a '+c.sampleRate+' Hz';}</script></body>\n")
 else:
     ARCH_ENLACES_X86 = {}
 
@@ -667,6 +697,9 @@ else:
 ARCH_GUIONES["./usr/local/bin/dashos-agente"] = (
     "#!/bin/sh\n# El agente de la caja Linux de DashOS: abre los programas que pide DashOS por /dev/hvc1.\n"
     "export WAYLAND_DISPLAY=/run/wayland-0 LANG=C.UTF-8 GTK_A11Y=none NO_AT_BRIDGE=1 MOZ_ENABLE_WAYLAND=1\n"
+    "# El sitio de PipeWire (dashos-pipewire.service, en x86): los programas suenan por él (los de ALSA y los de\n"
+    "# PulseAudio).\n"
+    "export PIPEWIRE_RUNTIME_DIR=/run/pipewire PULSE_SERVER=unix:/run/pipewire/pulse/native\n"
     "export DASHOS_CAJONES_DESKTOP=\"/usr/local/share/applications /usr/share/applications /var/lib/flatpak/exports/share/applications /home/caja/.local/share/flatpak/exports/share/applications\"\n"
     "# Hasta que el puente de Wayland tenga su socket, nada (los programas no tendrían dónde abrir su ventana).\n"
     "i=0; while [ ! -S /run/wayland-0 ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done\n"
@@ -960,8 +993,9 @@ ESPEJO_X86 = "https://geo.mirror.pkgbuild.com"
 if X86:
     ARCH_REPOS = ["core", "extra"]
     # `base` (systemd, el shell, coreutils...): el rootfs de x86 es el de arranque de Arch (bootstrap), que solo trae
-    # pacman y lo suyo. alsa-utils (aplay), para probar el sonido de la caja.
-    ARCH_PAQUETES = ["base"] + ARCH_PAQUETES + ["alsa-utils"]
+    # pacman y lo suyo. El sonido (tarea 4): PipeWire con WirePlumber, pipewire-pulse y pipewire-alsa; alsa-utils
+    # (aplay, speaker-test) para probarlo.
+    ARCH_PAQUETES = ["base"] + ARCH_PAQUETES + ["alsa-utils", "pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa"]
 ANILLO = "archlinux" if X86 else "archlinuxarm"
 
 

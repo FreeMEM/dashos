@@ -815,7 +815,7 @@ fn principal() -> u64 {
                     sv.publicar(true);
                 }
             }
-            p::ABRIR if n == 16 && k == 2 => {
+            p::ABRIR if (n == 16 || n == 20) && k == 2 => {
                 let propios = sv.clientes.keys().filter(|(m, _)| *m == marca).count();
                 if propios >= FLUJOS_POR_PROGRAMA || sv.clientes.len() >= MAX_FLUJOS {
                     if !sv.topes_dichos.contains(&marca) {
@@ -825,7 +825,18 @@ fn principal() -> u64 {
                     cerrar_llaves(&llaves);
                     continue;
                 }
-                let indice = (0..FLUJOS_POR_PROGRAMA as u8).find(|i| !sv.clientes.contains_key(&(marca, *i))).unwrap_or(0);
+                // Con un índice pedido (la quinta palabra), ese: así el programa sabe cuál cerrar aunque abra uno nuevo
+                // mientras el viejo aún suena lo que le queda. Si está ocupado, no se abre.
+                let pedido = if n == 20 { Some(w(4)) } else { None };
+                let indice = match pedido {
+                    Some(i) if (i as usize) < FLUJOS_POR_PROGRAMA && !sv.clientes.contains_key(&(marca, i as u8)) => i as u8,
+                    Some(i) => {
+                        println!("  [sonido] {} pide el flujo {}, que no vale o está ocupado", para_mensajes, i);
+                        cerrar_llaves(&llaves);
+                        continue;
+                    }
+                    None => (0..FLUJOS_POR_PROGRAMA as u8).find(|i| !sv.clientes.contains_key(&(marca, *i))).unwrap_or(0),
+                };
                 let f = Muestra::desde(w(1)).map(|muestra| Formato { muestra, canales: w(2) as u8, frecuencia: w(3) });
                 let hueco = (0..64).find(|h| sv.huecos & (1 << h) == 0);
                 let va = hueco.map(|h| VA_ANILLOS + h * HUECO).unwrap_or(0);

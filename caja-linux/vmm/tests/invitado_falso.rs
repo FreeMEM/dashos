@@ -1348,8 +1348,10 @@ fn sonido_toca() {
     assert_eq!(b.altavoz.0.borrow().abierto, Some((2, sonido::FMT_S16, 48000)));
     // Un búfer antes de empezar: espera.
     b.altavoz.0.borrow_mut().cabe = 1 << 20;
-    let c1 = salida_sonido(&mut b, &mut tx, 0x400, 0, &[1, 2, 3, 4]);
+    let c1 = salida_sonido(&mut b, &mut tx, 0x400, 0, &[7, 7, 7, 7]);
     assert!(b.usados(&mut tx).is_empty());
+    // Las muestras se leen al tocarlas, como por DMA: el invitado aún puede llenar el búfer.
+    b.mem().escribir(BUF + 0x404, &[1, 2, 3, 4]).unwrap();
     assert!(b.altavoz.0.borrow().tocado.is_empty());
     // Al empezar se toca y vuelve, con estado OK.
     assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_START, 0]), 4)), sonido::S_OK);
@@ -1443,4 +1445,36 @@ fn sonido_hostil() {
         let _ = b.m.mmio(0, SONIDO + R_CONFIG + desp, 4, Operacion::Escribir(u64::MAX));
     }
     assert_eq!(b.r(SONIDO + R_CONFIG + 4), 1);
+}
+
+/// Solo se adelantan al extremo unos 15 ms de sonido (16 bits, estéreo, 48 kHz: 2880 bytes); lo demás se lee después.
+#[test]
+fn sonido_lee_tarde() {
+    let mut b = banco();
+    let mut ctl = Cola::en(RAM + 0x1_0000, 8);
+    let mut tx = Cola::en(RAM + 0x3_0000, 8);
+    b.arrancar(SONIDO, &[ctl, Cola::en(RAM + 0x2_0000, 8), tx, Cola::en(RAM + 0x4_0000, 8)]);
+    orden_sonido(&mut b, &mut ctl, &set_params(2, sonido::FMT_S16, sonido::RATE_48000), 4);
+    orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_PREPARE, 0]), 4);
+    orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_START, 0]), 4);
+    b.altavoz.0.borrow_mut().cabe = 1 << 20;
+    b.altavoz.0.borrow_mut().sin_sonar = 1 << 20;
+    let c = salida_sonido(&mut b, &mut tx, 0x1000, 0, &[1; 8000]);
+    assert_eq!(b.altavoz.0.borrow().tocado.len(), 2880);
+    // Lo que el invitado escribe en lo que aún no se ha leído, suena.
+    b.mem().escribir(BUF + 0x1004 + 2880, &[2; 5120]).unwrap();
+    b.altavoz.0.borrow_mut().sin_sonar = 0;
+    b.m.sondear();
+    assert_eq!(b.altavoz.0.borrow().tocado.len(), 5760);
+    assert!(b.usados(&mut tx).is_empty());
+    b.m.sondear();
+    b.m.sondear();
+    assert_eq!(b.altavoz.0.borrow().tocado.len(), 8000);
+    assert!(b.altavoz.0.borrow().tocado[2880..].iter().all(|&x| x == 2));
+    b.m.sondear();
+    assert_eq!(b.usados(&mut tx), vec![(c as u32, 8)]);
+    // Soltar y volver a preparar sin dar los parámetros otra vez.
+    orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_STOP, 0]), 4);
+    orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_RELEASE, 0]), 4);
+    assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_PREPARE, 0]), 4)), sonido::S_OK);
 }

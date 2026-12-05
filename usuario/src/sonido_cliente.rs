@@ -33,6 +33,8 @@ pub struct Flujo {
     ordenes: u32,
     /// El objeto de memoria del anillo (la llave propia).
     memoria: u32,
+    /// El índice del flujo, si se pidió uno al abrir (`abrir_en`); si no, el servicio le dio el primero libre.
+    indice: Option<u32>,
 }
 
 /// Lo que llega por el canal del flujo.
@@ -54,6 +56,16 @@ fn poner(va: usize, i: usize, v: u32) {
 
 /// Abre un flujo en el servicio, por `canal`, con un anillo de `tam` bytes (potencia de dos) proyectado en `va`.
 pub fn abrir(canal: u32, muestra: u32, canales: u32, frecuencia: u32, va: usize, tam: usize) -> Option<Flujo> {
+    abrir_con(canal, muestra, canales, frecuencia, va, tam, None)
+}
+
+/// Como `abrir`, con el índice `indice` (0 a 7) para el flujo: el que tiene que abrir otro mientras el viejo aún suena
+/// sabe así cuál cerrar. Si ese índice está ocupado, el servicio no lo abre (y no lo dice: el anillo no avanza).
+pub fn abrir_en(canal: u32, muestra: u32, canales: u32, frecuencia: u32, va: usize, tam: usize, indice: u32) -> Option<Flujo> {
+    abrir_con(canal, muestra, canales, frecuencia, va, tam, Some(indice))
+}
+
+fn abrir_con(canal: u32, muestra: u32, canales: u32, frecuencia: u32, va: usize, tam: usize, indice: Option<u32>) -> Option<Flujo> {
     let m = dashos::memoria_crear(DATOS + tam);
     if (m as i32) <= 0 || dashos::memoria_proyectar(m, va, true) != 0 {
         return None;
@@ -63,14 +75,15 @@ pub fn abrir(canal: u32, muestra: u32, canales: u32, frecuencia: u32, va: usize,
     poner(va, 2, tam as u32);
     let (aviso, suyo) = dashos::canal_crear();
     let ordenes = dashos::llave_duplicar(suyo, dashos::ESCRIBIR | dashos::TRANSFERIR, 0).max(0) as u32;
-    let peticion: [u32; 4] = [ABRIR, muestra, canales, frecuencia];
-    let bytes = unsafe { core::slice::from_raw_parts(peticion.as_ptr() as *const u8, 16) };
+    let peticion: [u32; 5] = [ABRIR, muestra, canales, frecuencia, indice.unwrap_or(0)];
+    let largo = if indice.is_some() { 20 } else { 16 };
+    let bytes = unsafe { core::slice::from_raw_parts(peticion.as_ptr() as *const u8, largo) };
     // Una copia de la memoria: la proyección de aquí sigue con la llave propia.
     let copia = dashos::llave_duplicar(m, dashos::LEER | dashos::ESCRIBIR | dashos::TRANSFERIR, 0);
     if copia <= 0 || dashos::canal_escribir(canal, bytes, &[copia as u32, suyo]) != 0 {
         return None;
     }
-    Some(Flujo { canal, aviso, va, tam: tam as u32, ordenes, memoria: m })
+    Some(Flujo { canal, aviso, va, tam: tam as u32, ordenes, memoria: m, indice })
 }
 
 impl Flujo {
@@ -151,14 +164,22 @@ impl Flujo {
     }
 
     pub fn volumen(&self, izquierdo: f32, derecho: f32) {
-        let p: [u32; 3] = [VOLUMEN, izquierdo.to_bits(), derecho.to_bits()];
-        let bytes = unsafe { core::slice::from_raw_parts(p.as_ptr() as *const u8, 12) };
+        let p: [u32; 4] = [VOLUMEN, izquierdo.to_bits(), derecho.to_bits(), self.indice.unwrap_or(0)];
+        let largo = if self.indice.is_some() { 16 } else { 12 };
+        let bytes = unsafe { core::slice::from_raw_parts(p.as_ptr() as *const u8, largo) };
         dashos::canal_escribir(self.canal, bytes, &[]);
     }
 
     /// Cierra el flujo: el servicio suena lo que quede en el anillo y lo quita.
     pub fn cerrar(self) {
-        dashos::canal_escribir(self.canal, &CERRAR.to_le_bytes(), &[]);
+        self.pedir_cierre();
+    }
+
+    fn pedir_cierre(&self) {
+        let p = [CERRAR, self.indice.unwrap_or(0)];
+        let largo = if self.indice.is_some() { 8 } else { 4 };
+        let bytes = unsafe { core::slice::from_raw_parts(p.as_ptr() as *const u8, largo) };
+        dashos::canal_escribir(self.canal, bytes, &[]);
     }
 
     /// Los bytes que ha leído ya el servicio, desde el principio (la cola del anillo; da la vuelta en 32 bits).
@@ -175,7 +196,7 @@ impl Flujo {
     /// abrir otro en el mismo sitio. El extremo del aviso se queda: lo cierra quien lo espere cuando el servicio cierre
     /// el suyo.
     pub fn soltar(self) {
-        dashos::canal_escribir(self.canal, &CERRAR.to_le_bytes(), &[]);
+        self.pedir_cierre();
         dashos::memoria_quitar(self.va);
         dashos::cerrar(self.memoria);
         if self.ordenes != 0 {
