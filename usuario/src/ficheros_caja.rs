@@ -1,20 +1,20 @@
-//! Las carpetas compartidas de la caja Linux, el lado de DashOS de virtio-fs (todo es una caja, tarea 4; S7: como en
-//! ChromeOS, decisión del usuario del 2026-12-05). El aparato y su servidor FUSE están en `caja_vmm::virtio::fuse`; aquí
+//! El Home de la persona visto desde la caja Linux, el lado de DashOS de virtio-fs (S47, los ficheros vistos desde la
+//! persona; lo decidió el usuario el 2026-12-05). El aparato y su servidor FUSE están en `caja_vmm::virtio::fuse`; aquí
 //! se cumple su trait `Ficheros` con el servicio de archivos.
 //!
 //! La caja recibe de `sesiones`, cuando entra su persona, el `Home:` de verdad (`RAIZ_HOME`, como el explorador), pero
-//! el invitado solo ve lo que la persona comparte: las carpetas de `Home:Prefs/Linux/compartidas`, un camino de `Home:`
-//! por línea ("Documentos", "Proyectos/web"). La raíz del montaje es un cajón que no existe en el disco: un cajón por
-//! carpeta compartida, con el nombre de su último trozo. La lista se vuelve a leer, como mucho, cada segundo: compartir
-//! o dejar de compartir (en el explorador o en Ajustes) se ve en la caja sin reiniciarla.
+//! el invitado solo ve lo que le toca: siempre `Home:Linux` y `Home:Descargas` (`FIJAS`, que se crean si faltan), y las
+//! carpetas que la persona comparte, las de `Home:Prefs/Linux/compartidas`, un camino de `Home:` por línea
+//! ("Documentos", "Proyectos/web"). La raíz del montaje (en el invitado, `/mnt/Home`, que es `~/Home`) es un cajón que no
+//! existe en el disco: un cajón por carpeta, con el nombre de su último trozo. La lista se vuelve a leer, como mucho,
+//! cada segundo: compartir o dejar de compartir (en el explorador o en Ajustes) se ve en la caja sin reiniciarla.
 //!
-//! Lo que pide el invitado se traduce a un camino de `Home:` desde la carpeta compartida, siempre por `BUSCAR` desde la
-//! raíz de `Home:` con los trozos separados por '/'. Los trozos ya vienen comprobados del servidor (sin '/', ':', ni
-//! "." o ".."), así que no hay forma de salir de la carpeta. Los enlaces no se siguen: se presentan como si no
-//! existieran.
+//! Lo que pide el invitado se traduce a un camino de `Home:` desde la carpeta, siempre por `BUSCAR` desde la raíz de
+//! `Home:` con los trozos separados por '/'. Los trozos ya vienen comprobados del servidor (sin '/', ':', ni "." o
+//! ".."), así que no hay forma de salir de la carpeta. Los enlaces no se siguen: se presentan como si no existieran.
 //!
-//! Lo que falta: que el servicio de archivos ceda solo las carpetas compartidas, y no `Home:` entero, a la caja. Hoy
-//! quien encierra al invitado en ellas es este código (de DashOS, no del invitado).
+//! Lo que falta (S47, tarea 4): que `sesiones` ceda a la caja solo sus carpetas, y no `Home:` entero. Hoy quien encierra
+//! al invitado en ellas es este código (de DashOS, no del invitado).
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -25,6 +25,8 @@ use dashos::protocolo::archivos as a;
 
 /// El `Home:` de la persona, que pone `sesiones` al entrar (`RAIZ_HOME`).
 const RAIZ_HOME: u32 = 2;
+/// S47: lo que Linux ve siempre de `Home:`, además de lo compartido: su carpeta y Descargas (lo que baja Firefox).
+const FIJAS: [&str; 2] = ["Linux", "Descargas"];
 /// Cuánto vale la lista leída, en microsegundos.
 const VALE_US: u64 = 1_000_000;
 /// Lo más que mide un nombre: dos tienen que caber en un renombrar (224 bytes).
@@ -39,6 +41,8 @@ pub struct CarpetasCaja {
     tam: usize,
     /// (nombre en la raíz del montaje, camino en `Home:`).
     compartidas: Vec<(String, String)>,
+    /// Si ya se comprobó que existen las carpetas de `FIJAS`.
+    fijas_hechas: bool,
     leida_us: u64,
 }
 
@@ -87,7 +91,7 @@ impl CarpetasCaja {
             return None;
         }
         let tam = (u64::from_le_bytes(r[8..16].try_into().unwrap()) as usize).min(a::VENTANA);
-        Some(Self { canal, lectura, va, tam, compartidas: Vec::new(), leida_us: 0 })
+        Some(Self { canal, lectura, va, tam, compartidas: Vec::new(), fijas_hechas: false, leida_us: 0 })
     }
 
     fn ventana(&mut self) -> &mut [u8] {
@@ -126,14 +130,47 @@ impl CarpetasCaja {
         if self.leida_us == 0 || ahora.saturating_sub(self.leida_us) > VALE_US {
             self.leida_us = ahora.max(1);
             let r = self.pedir(a::LEER_NOMBRE, RAIZ_HOME, 0, 16 * 1024, LISTA.as_bytes());
-            self.compartidas = if r.e == a::BIEN {
-                let n = (r.a as usize).min(self.tam);
-                leer_lista(&String::from_utf8_lossy(&self.ventana()[..n]))
-            } else {
-                Vec::new()
+            // S47: las carpetas de Linux van siempre delante de las compartidas (sin lista, solo ellas). Sin `Home:`
+            // (nadie ha entrado), nada.
+            let lista = match r.e {
+                a::BIEN => {
+                    let n = (r.a as usize).min(self.tam);
+                    String::from_utf8_lossy(&self.ventana()[..n]).to_string()
+                }
+                a::NO_EXISTE => String::new(),
+                _ => {
+                    self.compartidas = Vec::new();
+                    return &self.compartidas;
+                }
             };
+            if !self.fijas_hechas {
+                self.fijas_hechas = FIJAS.iter().all(|f| self.cajon_en_home(f));
+            }
+            let mut texto = FIJAS.join("\n");
+            texto.push('\n');
+            texto.push_str(&lista);
+            self.compartidas = leer_lista(&texto);
         }
         &self.compartidas
+    }
+
+    /// Que exista el cajón `nombre` en la raíz de `Home:` (lo crea si falta). Si no se pudo, falso.
+    fn cajon_en_home(&mut self, nombre: &str) -> bool {
+        let r = self.pedir(a::BUSCAR, RAIZ_HOME, 0, 0, nombre.as_bytes());
+        if r.e == a::BIEN {
+            self.cerrar_asa(r.asa);
+            return true;
+        }
+        let raiz = self.pedir(a::BUSCAR, RAIZ_HOME, 0, 0, b"");
+        if raiz.e != a::BIEN {
+            return false;
+        }
+        let c = self.pedir(a::CREAR, raiz.asa, 2, 0, nombre.as_bytes());
+        if c.e == a::BIEN {
+            self.cerrar_asa(c.asa);
+        }
+        self.cerrar_asa(raiz.asa);
+        c.e == a::BIEN || c.e == a::YA_EXISTE
     }
 
     /// El camino de `Home:` de lo que el invitado llama `camino` (el primer trozo es la carpeta compartida).

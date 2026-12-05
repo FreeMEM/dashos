@@ -688,12 +688,31 @@ if X86:
         "<script>b.onclick=()=>{const c=new AudioContext(),o=c.createOscillator(),g=c.createGain();g.gain.value=0.5;"
         "o.frequency.value=440;o.connect(g).connect(c.destination);o.start();o.stop(c.currentTime+3);"
         "e.textContent='Suena a '+c.sampleRate+' Hz';}</script></body>\n")
-    # Todo es una caja, tarea 4: las carpetas que el usuario comparte con la caja (como en ChromeOS; virtio-fs con la
-    # etiqueta "dashos", `ficheros_caja.rs`). Dentro, en /mnt/DashOS, y a mano del usuario en ~/DashOS. Sin el
-    # aparato (una caja vieja, o sin el servicio de archivos), el montaje falla y se sigue.
-    ARCH_FICHEROS["./etc/fstab"] += ("# Las carpetas compartidas con DashOS, por virtio-fs.\n"
-                                     "dashos  /mnt/DashOS  virtiofs  nofail,x-systemd.device-timeout=2s  0 0\n")
-    ARCH_ENLACES_X86["./home/caja/DashOS"] = "/mnt/DashOS"
+    # S47 (los ficheros vistos desde la persona, lo decidió el usuario el 2026-12-05): el Home de la persona, con solo lo
+    # que le toca a Linux (Home:Linux, Home:Descargas y lo que comparta; virtio-fs con la etiqueta "dashos",
+    # `ficheros_caja.rs`), en /mnt/Home y como ~/Home de root (los programas los abre el agente, como root) y de caja.
+    # Las carpetas de usuario (xdg-user-dirs) van dentro: lo que guarda o baja un programa acaba en el Home de la
+    # persona. Sin el aparato (una caja vieja, o sin el servicio de archivos), el montaje falla y se sigue.
+    ARCH_FICHEROS["./etc/fstab"] += ("# El Home de la persona en DashOS (lo que le toca a Linux), por virtio-fs.\n"
+                                     "dashos  /mnt/Home  virtiofs  nofail,x-systemd.device-timeout=2s  0 0\n")
+    _CARPETAS_LINUX = ("Documentos", "Música", "Imágenes", "Vídeos")
+    _USER_DIRS = ("# La caja Linux de DashOS (S47): las carpetas de usuario, en el Home de la persona.\n"
+                  'XDG_DESKTOP_DIR="$HOME/Home/Linux"\nXDG_DOWNLOAD_DIR="$HOME/Home/Descargas"\n'
+                  'XDG_TEMPLATES_DIR="$HOME/Home/Linux"\nXDG_PUBLICSHARE_DIR="$HOME/Home/Linux"\n'
+                  'XDG_DOCUMENTS_DIR="$HOME/Home/Linux/Documentos"\nXDG_MUSIC_DIR="$HOME/Home/Linux/Música"\n'
+                  'XDG_PICTURES_DIR="$HOME/Home/Linux/Imágenes"\nXDG_VIDEOS_DIR="$HOME/Home/Linux/Vídeos"\n')
+    ARCH_FICHEROS["./root/.config/user-dirs.dirs"] = _USER_DIRS
+    ARCH_FICHEROS["./home/caja/.config/user-dirs.dirs"] = _USER_DIRS
+    # Que existan (si no, xdg-user-dirs-update las devuelve a $HOME). Las crea el servidor de DashOS en Home:Linux.
+    ARCH_FICHEROS["./etc/systemd/system/dashos-carpetas.service"] = (
+        "[Unit]\nDescription=Las carpetas de usuario de la caja Linux, en el Home de DashOS (S47)\n"
+        "After=mnt-Home.mount\nRequires=mnt-Home.mount\n\n"
+        "[Service]\nType=oneshot\nExecStart=/usr/bin/mkdir -p " +
+        " ".join(f"/mnt/Home/Linux/{c}" for c in _CARPETAS_LINUX) + "\n\n[Install]\nWantedBy=multi-user.target\n")
+    ARCH_ENLACES_X86["./etc/systemd/system/multi-user.target.wants/dashos-carpetas.service"] = \
+        "/etc/systemd/system/dashos-carpetas.service"
+    ARCH_ENLACES_X86["./root/Home"] = "/mnt/Home"
+    ARCH_ENLACES_X86["./home/caja/Home"] = "/mnt/Home"
 else:
     ARCH_ENLACES_X86 = {}
 

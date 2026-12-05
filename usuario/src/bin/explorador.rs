@@ -1988,7 +1988,7 @@ impl App {
         let texto = if e != a::BIEN {
             trf(182, "No se pudo cambiar lo que se comparte con Linux: {}", &[&ops::texto_error(e)])
         } else if compartir {
-            trf(180, "\"{}\" se comparte con Linux: en la caja, en ~/DashOS", &[&nombre])
+            trf(180, "\"{}\" se comparte con Linux: en la caja, en ~/Home", &[&nombre])
         } else {
             trf(181, "\"{}\" ya no se comparte con Linux", &[&nombre])
         };

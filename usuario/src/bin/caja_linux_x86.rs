@@ -145,7 +145,7 @@ const VIRTIO: u64 = 0xD000_0000;
 const PINES: [usize; 8] = [5, 6, 7, 9, 10, 11, 12, 14];
 /// La ventana del servicio de archivos de las carpetas compartidas (virtio-fs).
 const VA_FICHEROS: usize = 0x37_0000_0000;
-/// La etiqueta con que el invitado monta las carpetas compartidas (`mount -t virtiofs dashos /mnt/DashOS`).
+/// La etiqueta con que el invitado monta las carpetas compartidas (`mount -t virtiofs dashos /mnt/Home`, S47).
 const ETIQUETA_FICHEROS: &str = "dashos";
 /// El usuario `caja` del invitado (`caja_linux_invitado.py`), dueño de todo lo compartido.
 const UID_CAJA: u32 = 1100;
