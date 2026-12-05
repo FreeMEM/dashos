@@ -490,6 +490,9 @@ Llegaron por la sesión freememlang-e9, por encargo del usuario.
   en iOS, Android o los portales de Flatpak. Los permisos normales salen del uso, no de preguntas al abrir. Ajustes
   permite quitarlos. Un programa de Dash declarará sus permisos, como el manifiesto de Android (lo diseñan las
   sesiones de Dash).
+- **Nombre público: "cápsulas"** ("capsules" en inglés). Es lo que se llama "caja" en la web, la documentación para
+  el usuario y los textos de la interfaz. Se descartó "cubes" porque se confunde con Qubes OS. En el código y en los
+  documentos internos sigue "caja" mientras el usuario no diga otra cosa (propuesta de la sesión, sin confirmar).
 - **Caja Amiga: una sola para todo el Amiga.** Sus programas comparten memoria, puertos públicos y ARexx, y no se
   pueden separar uno a uno.
 - **Caja Linux de primera**:
