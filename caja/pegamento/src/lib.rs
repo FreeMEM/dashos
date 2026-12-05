@@ -268,8 +268,10 @@ struct Caja {
     ramlib_dichas: u32,
     /// Lo que falta (`faltan.rs`) y la dirección de vuelta de la llamada en curso (quién la hizo).
     faltan: faltan::Faltan,
-    /// Lo cargado de disco por ramlib que sigue en memoria: (lista de segmentos, nombre), para decir quién llama.
-    ramlib_segs: Vec<(u32, Vec<(u32, u32)>, String)>,
+    /// Lo cargado de disco por ramlib que sigue en memoria: (lista de segmentos, sus rangos, nombre, si es compartido),
+    /// para decir quién llama. Compartido: de los cajones del sistema (LIBS:, DEVS:, Classes:...), no del `PROGDIR:` de
+    /// un programa.
+    ramlib_segs: Vec<(u32, Vec<(u32, u32)>, String, bool)>,
     pc_llamada: u32,
     /// El último programa leído de disco para caja.c (`caja_programa_de_disco`): sigue vivo hasta el siguiente.
     programa: Vec<u8>,
@@ -1874,6 +1876,30 @@ fn tareas_del_programa(c: &Caja, t: u32) -> Option<Vec<u32>> {
     }
     let mut todas = c.ex.descendientes(arriba);
     todas.push(arriba);
+    // Y las que lanzaron ellas por una biblioteca de disco (que las deja sin creadora: su memoria es del sistema), si
+    // no empiezan en una compartida del sistema: los procesos de Directory Opus, que crea `dopus5.library` (de su
+    // `PROGDIR:Libs`), sí; el de datatypes.library, que sirve a todos, no. Sin ellas, al cerrar a la fuerza seguían
+    // corriendo con el programa ya soltado, caían y estropeaban la caja entera (lo contó el usuario).
+    let compartida = |pc: u32| {
+        c.ramlib_segs.iter().any(|(_, rangos, _, comp)| *comp && rangos.iter().any(|&(d, f)| pc >= d && pc < f))
+    };
+    loop {
+        let nuevas: Vec<u32> = c
+            .ex
+            .tareas()
+            .into_iter()
+            .filter(|x| !todas.contains(x) && *x != c.principal)
+            .filter(|&x| todas.contains(&c.ex.lanzadora(x)))
+            .filter(|&x| !c.ex.arranque(x).is_some_and(|(pc, _)| compartida(pc)))
+            .collect();
+        if nuevas.is_empty() {
+            break;
+        }
+        // Las de más abajo primero (como `descendientes`): delante.
+        for x in nuevas {
+            todas.insert(0, x);
+        }
+    }
     Some(todas)
 }
 

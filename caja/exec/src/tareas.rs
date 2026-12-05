@@ -264,8 +264,9 @@ impl<M: Memoria> Exec<M> {
         self.e8(t + task::TC_STATE, ts::READY)?;
         self.enqueue(self.base + execbase::TASKREADY, t)?;
         let creadora = self.dueno_de_lo_nuevo();
+        let lanzadora = self.tarea_actual();
         let app = if creadora != 0 { self.app_de(creadora) } else { None };
-        self.tareas.insert(t, InfoTarea { pc: inicial_pc, sp, creadora, app, ..Default::default() });
+        self.tareas.insert(t, InfoTarea { pc: inicial_pc, sp, creadora, lanzadora, app, ..Default::default() });
         Ok(t)
     }
 
@@ -343,7 +344,13 @@ impl<M: Memoria> Exec<M> {
         }
         self.e8(t + task::TC_STATE, ts::REMOVED)?;
         let entradas = self.nodos(t + task::TC_MEMENTRY).unwrap_or_default();
-        self.tareas.remove(&t);
+        // Las que lanzó pasan a la que la lanzó a ella (su dirección puede servir luego para otra tarea).
+        let arriba = self.tareas.remove(&t).map_or(0, |i| i.lanzadora);
+        for (&h, i) in self.tareas.iter_mut() {
+            if i.lanzadora == t {
+                i.lanzadora = if h == arriba { 0 } else { arriba };
+            }
+        }
         self.quitadas.push(t);
         if actual {
             // Sus Forbid/Disable se van con ella.

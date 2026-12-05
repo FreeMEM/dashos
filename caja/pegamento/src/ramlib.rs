@@ -165,7 +165,8 @@ pub(super) fn cargar(c: &mut Caja, nombre: u32, tipo: u32) -> u32 {
             unsafe { super::caja_jit_olvidar() };
             c.ramlib_cargas += 1;
             if c.ramlib_segs.len() < 256 {
-                c.ramlib_segs.push((seg, rangos, latin1(&base(&n))));
+                let compartida = !ruta.to_ascii_uppercase().starts_with(b"PROGDIR:");
+                c.ramlib_segs.push((seg, rangos, latin1(&base(&n)), compartida));
             }
             decir(c, &format!("ramlib: {} cargada de disco", latin1(&ruta)));
             return seg;
@@ -189,7 +190,7 @@ pub(super) fn soltar(c: &mut Caja, seglist: u32) {
     let mut cd = CajaDos { ex: &mut c.ex, consola: &mut c.consola, sistema: true };
     caja_dos::hunk::descargar(&mut cd, seglist);
     c.ramlib_soltadas += 1;
-    c.ramlib_segs.retain(|(s, _, _)| *s != seglist);
+    c.ramlib_segs.retain(|(s, _, _, _)| *s != seglist);
 }
 
 fn leer_nombre(c: &Caja, d: u32) -> Option<Vec<u8>> {
