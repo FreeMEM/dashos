@@ -297,3 +297,20 @@ La caja Linux de x86 tiene el mismo globo que la de ARM.
   el explorador. En Foot, `/mnt/DashOS` lista `Proyecto` (1100:1100); `touch` y `cp /etc/os-release` crean
   ficheros ahí (426 bytes), y el explorador de DashOS los muestra en `Home:Proyecto`. Sin probar: dejar de compartir
   con la caja en marcha, renombrar y borrar desde Linux, y ARM.
+
+## 2026-12-05: S47, tarea 1: la caja Linux ve tu Home en ~/Home (lo pidió el usuario)
+
+- S47 (los ficheros vistos desde la persona): Linux ve siempre `Home:Linux` y `Home:Descargas` (se crean si faltan;
+  `FIJAS` en `usuario/src/ficheros_caja.rs`) y las carpetas compartidas, todas en la raíz del montaje.
+- El invitado (`tools/caja_linux_invitado.py`): el montaje pasa de `/mnt/DashOS` a `/mnt/Home`, con `~/Home` para
+  root (los programas los abre el agente como root) y para caja. Las carpetas de usuario (`user-dirs.dirs`) apuntan a
+  `~/Home/Linux/...` y Descargas a `~/Home/Descargas`; `dashos-carpetas.service` crea Documentos, Música, Imágenes y
+  Vídeos en `Home:Linux` tras el montaje.
+- El aviso del explorador al compartir dice `~/Home`.
+
+### Comprobado
+
+- `make -C kernel x86-uso` con el disco de Arch rehecho, en QEMU con QMP: en Foot, `/root/Home` tiene `Descargas` y
+  `Linux` (1100:1100), `Linux` tiene las cuatro carpetas de usuario, `/home/caja/Home` es lo mismo; `cp /etc/os-release
+  /root/Home/Descargas/` y el explorador de DashOS lo ve en `Home:Descargas`. Sin probar: que Firefox guarde de verdad
+  en Descargas (lee `user-dirs.dirs`), y ARM.

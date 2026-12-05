@@ -41,7 +41,7 @@ menos ve.
 | Caja | Lee sin preguntar | Escribe | Por qué |
 | --- | --- | --- | --- |
 | Amiga | `Home:Amiga`; `Home:Música` e `Home:Imágenes` | `Home:Amiga` | Sin internet y con la guardia de ficheros (S28). Suenan los módulos y se ven las fotos sin compartir nada. |
-| Linux | `Home:Linux` y lo compartido | `Home:Linux`, lo compartido y `Home:Descargas` | Tiene navegador: lo que baja Firefox llega a Descargas, pero Linux no lee el resto. |
+| Linux | `Home:Linux`, `Home:Descargas` y lo compartido | lo mismo | Tiene navegador: lo que baja Firefox llega a Descargas, pero Linux no lee el resto. Descargas también se lee: el navegador mira qué hay antes de guardar. |
 | App de DashOS | `Home:Apps/<app>` | `Home:Apps/<app>` y el fichero que se le dé | Abrir desde el explorador o el selector le da ese fichero (cápsulas, S1, S16). |
 
 Compartir una carpeta más con una caja se hace desde el explorador (botón derecho) y se quita desde ahí o desde Ajustes.
@@ -78,11 +78,14 @@ La lista vive en `Home:Prefs/`, una por caja.
 
 ## Tareas (por orden)
 
-1. Las carpetas de las cajas dentro de Home: `Home:Amiga`, `Home:Linux`, `Home:Apps/<app>` (con `Datos:` igual), y la
-   mudanza de lo que haya en `Estado/Servicios/caja-amiga` y en `Work`.
-2. La caja Amiga por persona: su usuario, `Home:` filtrado dentro, `SYS:` el AmigaOS.
-3. La caja Linux: `~/Home` en vez de `/mnt/DashOS`, `Home:Linux` y `Home:Descargas` siempre, y las carpetas de
-   usuario.
+El orden cambió al empezar: mudar lo del Amiga a `Home:Amiga` pide antes una caja Amiga por persona, así que va con
+ella, y Linux va primero porque no depende de nada.
+
+1. La caja Linux: `~/Home` en vez de `/mnt/DashOS`, `Home:Linux` y `Home:Descargas` siempre (se crean si faltan), y
+   las carpetas de usuario. **Hecha** (x86).
+2. La caja Amiga por persona: su usuario, `Home:Amiga` (con la mudanza de `Estado/Servicios/caja-amiga`), `Home:`
+   filtrado dentro, `SYS:` el AmigaOS.
+3. `Home:Apps/<app>` para las apps (con `Datos:` igual), con la mudanza de `Home:Datos`, y la de `Work`.
 4. `sesiones` cede a cada caja solo sus carpetas (no `Home:` entero).
 5. El explorador: el lateral nuevo, los programas al lanzador, el modo experto, sin `Work:`.
 6. Ajustes: lo compartido con cada caja, con un botón para quitarlo.

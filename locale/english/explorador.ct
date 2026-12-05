@@ -540,8 +540,8 @@ MSG_179
 Stop sharing with Linux
 ; Dejar de compartir con Linux
 MSG_180
-\"{}\" is shared with Linux: in the box, at ~/DashOS
-; \"{}\" se comparte con Linux: en la caja, en ~/DashOS
+\"{}\" is shared with Linux: in the box, at ~/Home
+; \"{}\" se comparte con Linux: en la caja, en ~/Home
 MSG_181
 \"{}\" is no longer shared with Linux
 ; \"{}\" ya no se comparte con Linux
