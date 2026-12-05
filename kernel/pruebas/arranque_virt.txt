@@ -441,6 +441,13 @@ DashOS en marcha con 4 núcleos.
 ~│   [explorador] suelta en la ventana 1: mueve a Home:Privado
 ~│   [explorador] acabado: Mover "datos.bin" a Privado: 1 de 1 elementos
 ~│   [explorador] sin ventanas abiertas
+# S43: buscar en los archivos desde el menú de la barra. La barra (del sistema, sin `Home:`) lo pide a `sesiones`, que
+# se lo pasa al explorador de quien está delante; el explorador abre una ventana en `Home:` buscándolo.
+~│   [sesiones] pasará al explorador lo que se busque en los archivos desde el menú
+~│   [sesiones] barra busca "nota" en los archivos: 0
+~│   [barra] busca "nota" en los archivos: 0
+~│   [explorador] buscar "nota" desde el menú: en la ventana 3
+~│   [explorador] ventana 3: busca "nota" en Home: y lo de dentro
 # El botón del panel rápido lo abre, como Super+A (el compositor solo se lo acepta a la barra).
 ~│   [barra] pide el panel rápido
 ~│   [panel] abierto por 2.ª vez
