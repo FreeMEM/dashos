@@ -185,6 +185,10 @@ const RAIZ_DISCO: u32 = 2;
 const MAX_ICONOS: usize = 128;
 /// Lo más que se lee de cada lista de programas de las cajas.
 const MAX_LISTA_CAJA: usize = 64 * 1024;
+/// Todo es una caja, tarea 3: cuánto se espera a la caja Linux por su lista, lo más que mide y dónde se lee.
+const PLAZO_PROGRAMAS_LINUX_US: u64 = 1_000_000;
+const MAX_PROGRAMAS_LINUX: usize = 32 << 20;
+const VA_PROGRAMAS_LINUX: usize = VA + (13 << 32);
 const PLAZO_ARCHIVOS_US: u64 = 1_000_000;
 
 /// El estado de la barra: el tema, las barras configuradas (`ENV:Escritorio/barra`, lo da el centro), lo que enseñan
@@ -626,6 +630,48 @@ fn esperar(c: &mut Cliente, lectura: u32, buf: &mut [u8], plazo_us: u64) -> i64 
     }
 }
 
+/// Todo es una caja, tarea 3: los programas que tiene instalados la caja Linux, con sus iconos (`PROGRAMAS_LINUX`, por
+/// `sesiones`). Nada si la caja no está en marcha o aún no lo sabe.
+fn programas_linux(c: &mut Cliente) -> Option<(Vec<Entrada>, Vec<(String, kit::imagen::Imagen)>)> {
+    let (lectura, suyo) = dashos::canal_crear();
+    if dashos::canal_escribir(SESIONES, &s::PROGRAMAS_LINUX.to_le_bytes(), &[suyo]) != 0 {
+        dashos::cerrar(lectura);
+        return None;
+    }
+    let hasta = dashos::ahora_us() + PLAZO_PROGRAMAS_LINUX_US;
+    let mut r = [0u8; 8];
+    let mut ll = [0u32; 1];
+    let (n, k) = loop {
+        let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 20_000);
+        if n != dashos::E_PLAZO || dashos::ahora_us() >= hasta {
+            break (n, k);
+        }
+        while c.recoger() {}
+    };
+    dashos::cerrar(lectura);
+    if n != 8 || k != 1 || i32::from_le_bytes(r[0..4].try_into().unwrap()) != 0 {
+        if k == 1 {
+            dashos::cerrar(ll[0]);
+        }
+        return None;
+    }
+    let largo = u32::from_le_bytes(r[4..8].try_into().unwrap()) as usize;
+    if largo > MAX_PROGRAMAS_LINUX || dashos::memoria_proyectar(ll[0], VA_PROGRAMAS_LINUX, false) != 0 {
+        dashos::cerrar(ll[0]);
+        return None;
+    }
+    dashos::cerrar(ll[0]);
+    // SAFETY: la memoria que da la caja, proyectada aquí para leer, de al menos `largo` bytes (lo dice ella).
+    let b = unsafe { core::slice::from_raw_parts(VA_PROGRAMAS_LINUX as *const u8, largo) };
+    let r = s::lista_programas_linux(b).map(|(lista, iconos)| {
+        let entradas = lanzador_lista::de_linux(lista);
+        let imgs = iconos.filter_map(|(id, png)| Some((String::from(id), kit::png::leer(png, 512 * 512).ok()?))).collect();
+        (entradas, imgs)
+    });
+    dashos::memoria_quitar(VA_PROGRAMAS_LINUX);
+    r
+}
+
 /// Los programas de `Programas/` (la raíz de la barra en el servicio de archivos): los ficheros que se pueden ejecutar
 /// y que `sesiones` le dejaría lanzar, por nombre. S43: y los de las cajas, de sus listas en los ajustes del sistema
 /// (la raíz 1, `SYS:Prefs`, solo para leer): `Menu/Amiga` y `Menu/Linux`. Sin ellas, solo los de DashOS.
@@ -706,6 +752,22 @@ fn listar(c: &mut Cliente, iconos: &mut alloc::collections::BTreeMap<String, Opt
         let antes = entradas.len();
         entradas.extend(leer(&String::from_utf8_lossy(v)));
         println!("  [barra] {}: {} programas", camino, entradas.len() - antes);
+    }
+    // Todo es una caja, tarea 3: si la caja Linux está en marcha, sus programas de verdad (los que tiene instalados
+    // ahora, con sus iconos) en vez de la lista de cuando se hizo la imagen.
+    if let Some((de_linux, iconos_linux)) = programas_linux(c) {
+        entradas.retain(|e| e.mundo != Mundo::Linux);
+        let n = de_linux.len();
+        entradas.extend(de_linux);
+        let mut nuevos = 0;
+        for (id, img) in iconos_linux {
+            let clave = alloc::format!("{}:{}", Mundo::Linux.marca(), id);
+            if iconos.get(&clave).is_none_or(|i| i.is_none()) && (iconos.len() < MAX_ICONOS || iconos.contains_key(&clave)) {
+                iconos.insert(clave, Some(img));
+                nuevos += 1;
+            }
+        }
+        println!("  [barra] la caja Linux tiene {} programas; {} iconos nuevos", n, nuevos);
     }
     // S43: los iconos de los de las cajas que aún no se leyeron (como mucho `MAX_ICONOS`, por la memoria).
     let (mut leidos_ahora, mut sin) = (0, 0);

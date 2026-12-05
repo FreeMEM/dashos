@@ -4112,6 +4112,25 @@ fn principal() -> u64 {
                     println!("  [sesiones] {} abre el programa de Linux {}: {}", nombre(&pide), core::str::from_utf8(id).unwrap_or("?"), r);
                     dashos::canal_escribir(respuesta, &r.to_le_bytes(), &[]);
                 }
+                PROGRAMAS_LINUX => {
+                    // Todo es una caja, tarea 3: a la caja Linux, que contesta ella por una copia de un solo uso.
+                    let oyente = OYENTE_LINUX.load(core::sync::atomic::Ordering::Acquire);
+                    let copia = if yo.is_some_and(|f| es(&f, LANZADORES)) && oyente != 0 {
+                        u32::try_from(dashos::llave_duplicar(respuesta, dashos::ESCRIBIR | dashos::TRANSFERIR | dashos::UNA_VEZ, 0)).ok().filter(|&c| c > 0)
+                    } else {
+                        None
+                    };
+                    match copia {
+                        Some(c) if dashos::canal_escribir(oyente, &PROGRAMAS_LINUX.to_le_bytes(), &[c]) == 0 => {}
+                        otra => {
+                            if let Some(c) = otra {
+                                dashos::cerrar(c);
+                            }
+                            let r = if yo.is_some_and(|f| es(&f, LANZADORES)) { NO_EXISTE } else { PROTEGIDO };
+                            dashos::canal_escribir(respuesta, &r.to_le_bytes(), &[]);
+                        }
+                    }
+                }
                 BUSCAR_ARCHIVOS => {
                     // S43: buscar en los archivos desde el menú de la barra. La barra no lee `Home:`: el explorador de
                     // quien está delante, sí. Solo de la barra, con alguien delante y un texto corto sin letras de control.
