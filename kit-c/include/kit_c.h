@@ -77,6 +77,8 @@ void dash_ui_set_text(int32_t objeto, const char *texto);
 int32_t dash_ui_get_value(int32_t objeto);
 void dash_ui_set_value(int32_t objeto, int32_t valor);
 void dash_ui_set_enabled(int32_t objeto, int32_t activo);
+/* el peso de un control al repartir lo que sobra en su grupo (100 por defecto, como MUIA_Weight; 0: no crece) */
+void dash_ui_set_weight(int32_t objeto, int32_t peso);
 /* C4: enseñar u ocultar un control o un grupo (el número que da dash_ui_group_begin); lo oculto no ocupa sitio.
    dash_ui_get_size: 0 ancho, 1 alto, 2 x, 3 y en la ventana (0 si no se ve). El foco del teclado (dash_ui_active da el
    control que lo tiene, o 0) y el cursor de un campo, en letras. */

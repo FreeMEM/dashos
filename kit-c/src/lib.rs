@@ -1754,6 +1754,17 @@ pub extern "C" fn dash_ui_set_enabled(obj: i32, activo: i32) {
     }
 }
 
+/// El peso de un control al repartir lo que sobra en su grupo (100 por defecto, como `MUIA_Weight`; 0: no crece).
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_set_weight(obj: i32, peso: i32) {
+    let e = est();
+    let Some((w, o)) = e.objeto(obj) else { return };
+    if let Some(a) = e.arbol(w) {
+        a.poner(o, atr::PESO, Valor::Int(peso.max(0) as i64));
+    }
+    e.ventanas[w].recolocar = true;
+}
+
 /// C4: enseña (1) u oculta (0) un control o un grupo entero; lo oculto no ocupa sitio.
 #[unsafe(no_mangle)]
 pub extern "C" fn dash_ui_set_visible(obj: i32, ver: i32) {

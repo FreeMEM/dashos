@@ -50,7 +50,8 @@ pub fn medir(n: &Nodo) -> Medida {
                 ms.iter().map(|m| largo(m, de_min).0).fold(0i32, |s, v| s.saturating_add(v)).saturating_add(huecos)
             };
             let ancho_min = ms.iter().map(|m| largo(m, true).1).max().unwrap_or(0) + 2 * margen;
-            let ancho_max = ms.iter().map(|m| largo(m, false).1).max().unwrap_or(0).saturating_add(2 * margen).max(ancho_min);
+            // (como MUI: una fila no pasa de lo que admite el más bajo de sus hijos; sin hijos, sin límite)
+            let ancho_max = ms.iter().map(|m| largo(m, false).1).min().unwrap_or(SIN_MAX).saturating_add(2 * margen).max(ancho_min);
             let (min_l, max_l) = (suma(true), suma(false).min(SIN_MAX));
             let peso = ms.iter().map(|m| m.peso).max().unwrap_or(100);
             if *horizontal {
