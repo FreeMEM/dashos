@@ -16,6 +16,8 @@
 # make arranque-virt-linux  lo mismo, y la caja arranca Linux hasta busybox (LINUX=Image, INITRD=cpio.gz, fuera de git)
 # make arranque-virt-arch  lo mismo con Arch Linux ARM desde la partición de la caja en el NVMe (fuera de git)
 # make arranque-virt-wayland  lo mismo, con programas gráficos de Linux en ventanas de DashOS (el puente de Wayland)
+# make x86-uso       el escritorio de PC (x86-64) para usarlo a mano; con la caja Linux si está su kernel (LINUX_X86), y
+#                    SIN_LINUX=1 la quita
 # make x86-uso-linux  el escritorio de PC (x86-64) con la caja Linux: Arch de x86-64 y Firefox fijado en el dock
 # make arranque-virt-programas  los programas grandes (Chrome, VS Code, Claude, LibreOffice, GIMP, Blender, OBS) en la caja
 # make arranque-virt-gpu  lo mismo, con programas de GL de Linux por Wayland y por la virtio-gpu de la caja (S25)
@@ -1261,7 +1263,7 @@ usuario-x86-uso: FORCE
 LINUX_X86 ?= $(HOME)/.cache/dashos-caja-linux-x86-apps/bzImage-arch
 x86-uso-imagen: usuario-x86-uso FORCE
 	mkdir -p target/linux-x86
-	if [ -f "$(LINUX_X86)" ]; then cmp -s "$(LINUX_X86)" target/linux-x86/bzImage || cp "$(LINUX_X86)" target/linux-x86/bzImage; else rm -f target/linux-x86/bzImage; fi
+	if [ -z "$(SIN_LINUX)" ] && [ -f "$(LINUX_X86)" ]; then cmp -s "$(LINUX_X86)" target/linux-x86/bzImage || cp "$(LINUX_X86)" target/linux-x86/bzImage; else rm -f target/linux-x86/bzImage; fi
 	$(MAKE) -C ../caja x86-uso MOTOR=$(MOTOR) $(if $(RELEVO_DIR),RELEVO_DIR=$(abspath $(RELEVO_DIR)))
 	cargo build $(CARGO_PERFIL) --target x86_64-unknown-none --features uso$(if $(PCID),$(coma)pcid)
 	$(OBJCOPY_X86) --strip-debug $(ELF_X86) $(NUCLEO_X86_USO)
@@ -1281,11 +1283,19 @@ AMIGAOS_USO_X86 := $(or $(DASHOS_AMIGAOS),$(wildcard $(AMIGAOS_X86)))
 # mueve, se cierra y cabe en 1080 (lo contó el usuario). Lo lee porque el dock lo lanza como el Workbench.
 AMIGA_TOOLTYPES_X86 := Apps/ProTracker41/ProTracker41.info:(RTG)>RTG=WINDOW
 DOCK_X86 ?= $(if $(AMIGAOS_USO_X86),$(AMIGA_DOCK_X86))
+# Todo es una caja (PLAN.md, decisiones del 2026-12-05; lo pidió el usuario): la imagen de usar lleva la caja Linux.
+# Si está su kernel (LINUX_X86), `make x86-uso` es `make x86-uso-linux`; SIN_LINUX=1 la quita (la imagen va solo con lo
+# nativo y la caja Amiga, como antes).
+USO_CON_LINUX_X86 := $(if $(SIN_LINUX),,$(wildcard $(LINUX_X86)))
+ifneq ($(USO_CON_LINUX_X86),)
+x86-uso: x86-uso-linux
+else
 x86-uso: export DASHOS_AMIGAOS = $(AMIGAOS_USO_X86)
 x86-uso: export DASHOS_AMIGA_TOOLTYPES = $(AMIGA_TOOLTYPES_X86)
 x86-uso: export DASHOS_PREFS = fondo=atardecer.png$(if $(DOCK_X86),;dock=$(DOCK_X86))
 x86-uso: x86-uso-imagen $(DISCO_X86)
 	ACCEL=$(ACCEL_USO) ../tools/qemu_x86_a_mano.sh
+endif
 
 # L6 (docs/CAJA_LINUX_X86_LOOP.md): la imagen de usar de x86 con la caja Linux: Arch de x86-64 con Firefox (el kernel y
 # el disco, fuera de git: `DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 tools/caja_linux_invitado.py preparar-arch`), 1,5 GB
