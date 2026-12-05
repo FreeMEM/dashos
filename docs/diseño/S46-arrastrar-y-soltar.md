@@ -76,8 +76,8 @@ selector por los ficheros, pero solo si el compositor le confirma que hubo un so
 
 Así, un billete robado no sirve: solo vale para el programa en el que el usuario soltó, y justo después.
 
-**Quién puede arrastrar ficheros.** En la primera versión, los programas que ven todo `Home:`: el explorador, el
-escritorio y el propio selector. Un programa normal no puede ofrecer ficheros, porque el selector no puede comprobar
+**Quién puede arrastrar ficheros.** En la primera versión, los programas que ven todo `Home:` (el explorador, el
+escritorio y el propio selector) y la caja Linux, solo con lo de sus carpetas compartidas. Un programa normal no puede ofrecer ficheros, porque el selector no puede comprobar
 que esos ficheros sean suyos. Si uno ofrece el tipo, el billete no canjea nada (ver la pregunta 2).
 
 **En qué se convierte el soltar al llegar:**
@@ -90,10 +90,11 @@ que esos ficheros sean suyos. Si uno ofrece el tipo, el billete no canjea nada (
 | `AppWindow` o `AppIcon` de un programa de Amiga | La caja canjea el billete y entrega un `AppMessage` con un `WBArg` por fichero (cajón y nombre), en un volumen que la caja ve |
 | Ventana de Amiga sin `AppWindow` | Nada, como en el Amiga |
 
-**De Linux a DashOS.** Un programa de Linux ofrece `text/uri-list` con caminos del invitado. Si el camino cae en la
-carpeta compartida de `Home:`, la caja ya tenía ese fichero: lo prepara en el selector como lo haría el explorador, y
-llega a DashOS como un fichero más. Si cae fuera (por ejemplo, en `/tmp` del invitado), en la primera versión no se
-pasa (ver la pregunta 3). El texto sí pasa siempre.
+**De Linux a DashOS.** La caja Linux solo ve las carpetas que el usuario comparte con ella, como en ChromeOS
+(decisión del usuario, 2026-12-05; S7). Un programa de Linux ofrece `text/uri-list` con caminos del invitado. Si el
+camino cae en una carpeta compartida, la caja ya tenía ese fichero: lo prepara en el selector como lo haría el
+explorador, y llega a DashOS como un fichero más. Si cae fuera (por ejemplo, en `/tmp` del invitado), en la primera
+versión no se pasa (ver la pregunta 3). El texto sí pasa siempre.
 
 **De Amiga a DashOS.** Arrastrar iconos fuera de la caja Amiga necesita su Workbench, que aún no está. Se deja para
 cuando esté.
@@ -116,7 +117,7 @@ cuando esté.
 2. ¿Pueden arrastrar ficheros **solo el explorador, el escritorio y el selector** en la primera versión? Recomendado:
    sí. Que un programa cualquiera arrastre los ficheros que le dieron pide que el servicio de archivos sepa decir "este
    fichero es suyo". Eso se diseña aparte.
-3. De Linux a DashOS, un fichero **fuera de la carpeta compartida**: recomendado no pasarlo en la primera versión. La
+3. De Linux a DashOS, un fichero **fuera de las carpetas compartidas**: recomendado no pasarlo en la primera versión. La
    otra opción es copiarlo a `RAM:Soltados/` y entregar esa copia.
 4. ¿Soltar ficheros en un **icono del dock** los abre con ese programa? Recomendado: sí, como en macOS.
 

@@ -84,8 +84,10 @@ después de probar el otro.
 - **Ventanas**: dentro de la máquina virtual corre un compositor intermediario, como Sommelier en ChromeOS. Reenvía
   cada ventana de Wayland al compositor de DashOS, que la muestra como una ventana más, con mosaico y escritorios
   virtuales (S10). Para programas de X11, XWayland dentro de la caja.
-- **Ficheros**: `Home:` se comparte con la caja Linux, con los permisos del usuario (S6). Dentro se ve como
-  `/home/<usuario>` (S4b).
+- **Ficheros**: como en ChromeOS (decisión del usuario, 2026-12-05; cambia la de compartir `Home:` entero). La caja
+  Linux no ve los ficheros del usuario hasta que él comparte una carpeta concreta ("Compartir con Linux" en el
+  explorador). Lo compartido se ve dentro en `/mnt/DashOS/<carpeta>`, con los permisos del usuario (S6), y se deja de
+  compartir en Ajustes. Va por virtio-fs. Un fichero suelto que se arrastra a una app de Linux llega solo él (S46).
 - **Integración**: los programas instalados en la caja Linux aparecen en el lanzador de DashOS, con su icono. El
   portapapeles es común. Desde el Shell y los guiones de DashOS, la orden `Caja` (abajo, "La caja se deja mirar y
   mandar").

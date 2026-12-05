@@ -508,6 +508,9 @@ Llegaron por la sesión freememlang-e9, por encargo del usuario.
   Flex y Zorin OS). Será un mensaje de la web ("tu ordenador no es viejo; lo que pesa es el sistema"), pero solo
   cuando sea verdad: no se lanza hasta que esté muy probado, estable y seguro. Con 1 o 2 GB irán las apps nativas y
   el Amiga; la caja Linux, poco o nada (perfiles del 2026-11-15). Límites: solo 64 bits y pocos controladores.
+- **Ficheros con la caja Linux, como en ChromeOS** (decisión del usuario, 2026-12-05, aparte de las de freememlang-e9): la caja no ve `Home:` entero, solo
+  las carpetas que el usuario comparte con ella, y se dejan de compartir en Ajustes. Cambia lo de S7. Un fichero que
+  se arrastra a una app de Linux llega solo él (S46).
 - **Caja Amiga: una sola para todo el Amiga.** Sus programas comparten memoria, puertos públicos y ARexx, y no se
   pueden separar uno a uno.
 - **Caja Linux de primera**:
