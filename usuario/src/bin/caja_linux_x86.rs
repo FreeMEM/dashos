@@ -579,9 +579,12 @@ fn principal() -> u64 {
     d.mq.poner(VIRTIO + 0x3000, Box::new(TransporteMmio::nuevo(Consola::nueva(Box::new(Agente)))), PINES[3]);
     // Todo es una caja, tarea 2: el globo, como en ARM (aviso-cajas). Con memoria baja en DashOS, el invitado devuelve
     // RAM; con memoria normal, se le da otra vez. Los aparatos no tocan lo que esté en el globo.
-    globo::preparar(mb << 20);
+    // Y arranca con la mitad de su RAM (con 1 GB o más; `DASHOS_CAJA_GLOBO_INICIAL_MB` al compilar la cambia): el globo
+    // le da más cuando sus cifras dicen que le falta, y la devuelve cuando le sobra.
+    let inicial_mb = option_env!("DASHOS_CAJA_GLOBO_INICIAL_MB").and_then(|t| t.parse::<u64>().ok()).unwrap_or(if mb >= 1024 { mb / 2 } else { 0 });
+    globo::preparar_creciendo(mb << 20, inicial_mb << 20);
     d.guardar_ram(globo::libre);
-    d.mq.poner(VIRTIO + 0x5000, Box::new(TransporteMmio::nuevo(Globo::nuevo(Box::new(globo::GloboCaja)))), PINES[5]);
+    d.mq.poner(VIRTIO + 0x5000, Box::new(TransporteMmio::nuevo(Globo::con_estadisticas(Box::new(globo::GloboCaja)))), PINES[5]);
     println!(
         "  [caja-linux] x86: bzImage de {} KB, {} MB de RAM, {} vCPU, virtio-console, virtio-blk de {} MB{}{}; arranca",
         bz.len() / 1024,

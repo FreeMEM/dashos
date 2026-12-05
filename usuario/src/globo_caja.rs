@@ -39,7 +39,43 @@ static LISTO: AtomicBool = AtomicBool::new(false);
 /// La prueba (`probar`) lleva el objetivo: el hilo del aviso no lo toca mientras tanto.
 static EN_PRUEBA: AtomicBool = AtomicBool::new(false);
 
+// Todo es una caja, tarea 2: arrancar con lo justo y crecer (`preparar_creciendo`, con la cola de estadísticas).
+/// La RAM con que arranca el invitado (páginas; 0: sin crecer, el globo solo se usa con memoria baja). El globo empieza
+/// con lo demás y nunca se le quita al invitado más que eso por estar holgado.
+static INICIAL: AtomicU64 = AtomicU64::new(0);
+/// La última cifra de memoria disponible del invitado (bytes) y cuándo se pidió la última (µs).
+static DISPONIBLE: AtomicU64 = AtomicU64::new(0);
+static PEDIDA: AtomicU64 = AtomicU64::new(0);
+/// Cuántas cifras seguidas han dicho que al invitado le sobra mucho.
+static HOLGADO: AtomicU32 = AtomicU32::new(0);
+/// Cada cuánto se piden cifras al invitado.
+const CADA_US: u64 = 2_000_000;
+/// Cifras holgadas seguidas (una cada `CADA_US`) antes de devolver algo a DashOS: un minuto.
+const HOLGADO_ANTES: u32 = 30;
+
 /// Una máquina nueva con `tam` bytes de RAM: el globo, vacío.
+/// Como `preparar`, y el invitado arranca con `inicial` bytes de su RAM (el globo, con lo demás): cuando le queda poca
+/// memoria disponible (lo dicen sus cifras), el globo le devuelve una cuarta parte de su RAM; cuando le sobra mucho
+/// durante un minuto, el globo crece un dieciseisavo, sin dejarle con menos de `inicial`. Necesita el globo con
+/// estadísticas (`Globo::con_estadisticas`) y el hilo del aviso (`escuchar`), que lo despierta cada segundo.
+pub fn preparar_creciendo(tam: u64, inicial: u64) {
+    preparar(tam);
+    let ram = RAM_PAGINAS.load(Ordering::Acquire);
+    let ini = (inicial / 4096).min(ram);
+    INICIAL.store(ini, Ordering::Release);
+    DISPONIBLE.store(0, Ordering::Release);
+    HOLGADO.store(0, Ordering::Release);
+    if ini > 0 && ini < ram {
+        OBJETIVO.store((ram - ini) as u32, Ordering::Release);
+        INFORME.store(true, Ordering::Release);
+        println!(
+            "  [caja-linux] globo: el invitado arranca con {} MB de sus {} MB; crece cuando los necesita",
+            (ini * 4096) >> 20,
+            (ram * 4096) >> 20
+        );
+    }
+}
+
 pub fn preparar(tam: u64) {
     for m in &MAPA {
         m.store(0, Ordering::Relaxed);
@@ -141,17 +177,81 @@ impl ExtremoGlobo for GloboCaja {
     fn actual(&mut self, paginas: u32) {
         ACTUAL.store(paginas, Ordering::Release);
         let objetivo = OBJETIVO.load(Ordering::Acquire);
-        if objetivo > 0 && paginas >= objetivo && INFORME.swap(false, Ordering::AcqRel) {
+        // Se dice al llegar al objetivo: subiendo (el invitado da) o bajando (crece, `preparar_creciendo`).
+        if objetivo > 0 && paginas == objetivo && INFORME.swap(false, Ordering::AcqRel) {
             let sueltas = SOLTADAS.load(Ordering::Acquire) - SOLTADAS_AL_AVISO.load(Ordering::Acquire);
-            println!(
-                "  [caja-linux] globo: el invitado dio {} MB; DashOS recuperó {} MB de su RAM",
-                (paginas as u64 * 4096) >> 20,
-                (sueltas * 4096) >> 20
-            );
-            decir_soltado(sueltas * 4096);
+            if sueltas > 0 {
+                println!(
+                    "  [caja-linux] globo: el invitado dio {} MB; DashOS recuperó {} MB de su RAM",
+                    (paginas as u64 * 4096) >> 20,
+                    (sueltas * 4096) >> 20
+                );
+                decir_soltado(sueltas * 4096);
+            } else {
+                println!(
+                    "  [caja-linux] globo: queda en {} MB; el invitado tiene {} MB",
+                    (paginas as u64 * 4096) >> 20,
+                    ((RAM_PAGINAS.load(Ordering::Acquire) - paginas as u64) * 4096) >> 20
+                );
+            }
         } else if objetivo == 0 && paginas == 0 && INFORME.swap(false, Ordering::AcqRel) {
             println!("  [caja-linux] globo: vacío; el invitado tiene otra vez toda su RAM ({} páginas repuestas)", REPUESTAS.load(Ordering::Acquire));
         }
+    }
+
+    fn estadisticas(&mut self, cifras: &[(u16, u64)]) {
+        let disp = cifras
+            .iter()
+            .find(|c| c.0 == caja_vmm::virtio::globo::EST_DISPONIBLE)
+            .or_else(|| cifras.iter().find(|c| c.0 == caja_vmm::virtio::globo::EST_LIBRE))
+            .map(|c| c.1);
+        let Some(disp) = disp else { return };
+        if DISPONIBLE.swap(disp, Ordering::AcqRel) == 0 {
+            println!("  [caja-linux] globo: las primeras cifras del invitado: {} MB disponibles", disp >> 20);
+        }
+        let inicial = INICIAL.load(Ordering::Acquire);
+        if inicial == 0 || EN_PRUEBA.load(Ordering::Acquire) {
+            return;
+        }
+        let ram = RAM_PAGINAS.load(Ordering::Acquire);
+        let antes = OBJETIVO.load(Ordering::Acquire) as u64;
+        let disp_p = disp / 4096;
+        // Poca: menos de un octavo de su RAM (y de 128 MB). Mucha: el triple de eso.
+        let poca = (ram / 8).max((128 << 20) / 4096);
+        let nuevo = if disp_p < poca && antes > 0 {
+            HOLGADO.store(0, Ordering::Release);
+            antes.saturating_sub(ram / 4)
+        } else if disp_p > 3 * poca && HOLGADO.fetch_add(1, Ordering::AcqRel) + 1 >= HOLGADO_ANTES {
+            HOLGADO.store(0, Ordering::Release);
+            (antes + ram / 16).min(ram - inicial).max(antes)
+        } else {
+            if disp_p <= 3 * poca {
+                HOLGADO.store(0, Ordering::Release);
+            }
+            antes
+        };
+        if nuevo == antes {
+            return;
+        }
+        SOLTADAS_AL_AVISO.store(SOLTADAS.load(Ordering::Acquire), Ordering::Release);
+        INFORME.store(true, Ordering::Release);
+        OBJETIVO.store(nuevo as u32, Ordering::Release);
+        println!(
+            "  [caja-linux] globo: el invitado tiene {} MB disponibles; {} hasta {} MB",
+            disp >> 20,
+            if nuevo < antes { "crece" } else { "devuelve memoria y se queda" },
+            ((ram - nuevo) * 4096) >> 20
+        );
+        COMPARTIDO.avisar();
+    }
+
+    fn quiere_estadisticas(&mut self) -> bool {
+        let ahora = dashos::ahora_us();
+        if INICIAL.load(Ordering::Acquire) == 0 || ahora.saturating_sub(PEDIDA.load(Ordering::Acquire)) < CADA_US {
+            return false;
+        }
+        PEDIDA.store(ahora, Ordering::Release);
+        true
     }
 
     fn reiniciado(&mut self) {
@@ -240,10 +340,15 @@ fn hilo(lectura: u64) -> u64 {
         if n == dashos::E_CERRADO {
             return 0;
         }
+        // Creciendo: que la vCPU 0 salga a sondear, y el globo pida cifras al invitado cuando toque.
+        let creciendo = INICIAL.load(Ordering::Acquire) > 0;
+        if creciendo && n == dashos::E_PLAZO {
+            COMPARTIDO.avisar();
+        }
         let (libres, total) = if n == s::LARGO_SOLTAR as i64 && u32::from_le_bytes(b[0..4].try_into().unwrap()) == s::SOLTAR {
             nivel = u32::from_le_bytes(b[4..8].try_into().unwrap());
             (u64::from_le_bytes(b[8..16].try_into().unwrap()), u64::from_le_bytes(b[16..24].try_into().unwrap()))
-        } else if n == dashos::E_PLAZO && nivel == 0 && OBJETIVO.load(Ordering::Acquire) > 0 {
+        } else if n == dashos::E_PLAZO && nivel == 0 && OBJETIVO.load(Ordering::Acquire) > 0 && !creciendo {
             (dashos::medir(15, 0).max(0) as u64, dashos::medir(16, 0).max(0) as u64)
         } else {
             continue;
@@ -254,7 +359,10 @@ fn hilo(lectura: u64) -> u64 {
         let ram = RAM_PAGINAS.load(Ordering::Acquire);
         let antes = OBJETIVO.load(Ordering::Acquire) as u64;
         let objetivo = if nivel == 1 {
-            (antes + ram / 4).min(ram / 2)
+            (antes + ram / 4).min(ram / 2).max(antes)
+        } else if creciendo {
+            // Con memoria otra vez normal, el globo no baja solo: el invitado lo saca cuando lo necesita (sus cifras).
+            antes
         } else {
             // Lo que se puede devolver sin bajar del 15 % de lo que había libre al arrancar.
             let sobra = libres.saturating_sub(total * 15 / 100) / 4096;

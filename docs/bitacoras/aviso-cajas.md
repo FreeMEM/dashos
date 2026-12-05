@@ -152,3 +152,33 @@ La caja Linux de x86 tiene el mismo globo que la de ARM.
 - Con el puente de Wayland, lo de antes: los trozos con vistas no se sueltan.
 - Sin probar en un PC de verdad ni con aparatos pasados.
 
+## 2026-12-05: arrancar con lo justo y crecer (todo es una caja, tarea 2; lo pidió el usuario)
+
+- **La cola de estadísticas** (virtio 1.2, §5.5.6.3), en `caja_vmm::virtio::globo` con `Globo::con_estadisticas`: el
+  invitado deja sus cifras (memoria libre, total, disponible...) y el aparato se queda el búfer hasta que DashOS pide
+  otras (`ExtremoGlobo::quiere_estadisticas`, al sondear). Linux deja el primero y avisa antes de DRIVER_OK, cuando el
+  transporte aún no atiende avisos: el aparato lo busca al sondear si no tiene ninguno en la mano. Prueba nueva en
+  `tests/invitado_falso.rs` (`globo_estadisticas`, con un segundo globo en el banco).
+- **La regla** (`globo_caja::preparar_creciendo`, solo en x86 de momento): el invitado arranca con la mitad de su RAM
+  (con 1 GB o más; `DASHOS_CAJA_GLOBO_INICIAL_MB` al compilar la cambia) y el globo con lo demás. Cada 2 s se piden
+  cifras. Si le queda disponible menos de un octavo de su RAM (y de 128 MB), el globo le devuelve una cuarta parte de
+  la RAM. Si tiene más del triple de eso durante un minuto, el globo crece un dieciseisavo, sin dejarle con menos de lo
+  inicial: así devuelve memoria cuando está parada. Con memoria baja en DashOS, el globo crece como antes; con memoria
+  otra vez normal ya no baja solo (el invitado lo saca cuando lo necesita).
+
+### Comprobado
+
+- `cargo test` de `caja-linux/vmm`.
+- `DASHOS_CAJA_LINUX_YA=1 DASHOS_CAJA_GLOBO_INICIAL_MB=256 VENTANA=none make -C kernel x86-uso`: arranca con 256 MB
+  (DashOS recupera 1280); al arrancar Arch le quedan 185 MB disponibles y el globo crece hasta dejarle 640 MB.
+- Lo de serie (`DASHOS_CAJA_LINUX_YA=1 VENTANA=none make -C kernel x86-uso`): arranca con 768 de 1536 MB, DashOS
+  recupera 768 y Arch llega al login sin que el globo tenga que crecer.
+- `make -C kernel` (ARM) compila; no se arrancó ARM con Linux (allí la regla no se usa todavía).
+
+### Pendiente
+
+- El tope en Ajustes (hoy, `DASHOS_CAJA_LINUX_MB` al compilar: 1536 en `x86-uso-linux`).
+- La misma regla en ARM (la caja de ARM sigue con el globo solo para la memoria baja).
+- Un arranque de Firefox con la regla: si crece a tiempo (con DEFLATE_ON_OOM, el invitado saca páginas él solo si se
+  queda sin memoria entre dos cifras).
+
