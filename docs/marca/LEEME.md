@@ -1,7 +1,9 @@
 # Marca
 
-**AliadaOS** es el nombre público futuro de DashOS (usuario, 2026-11-19; sustituye a UsirOS, del 2026-11-14). Mientras
-se desarrolla, el código, el repositorio y GitHub siguen como DashOS. Dibujo propio, MPL-2.0 como el resto.
+**AliadaOS** es el nombre público previsto de DashOS (usuario, 2026-11-19; sustituye a UsirOS, del 2026-11-14).
+**Todavía no sale al público** (usuario, 2026-12-05): ni este nombre, ni su logo, ni "cápsulas" para las cajas se usan
+en la web, en los README ni en anuncios hasta que el usuario lo diga. Mientras tanto, el código, el repositorio y
+GitHub siguen como DashOS. Dibujo propio, MPL-2.0 como el resto.
 
 - `icono.svg`, `icono.png`: el icono, aprobado por el usuario el 2026-11-19: el check del Amiga dado la vuelta, que a la
   vez es una A. Trazo blanco grueso con esquinas en punta sobre un color sólido.

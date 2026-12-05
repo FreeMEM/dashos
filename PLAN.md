@@ -466,7 +466,8 @@ estabilidad y velocidad, por ese orden.
 
 ## Decisiones del usuario del 2026-11-19
 
-- **Nombre público futuro: AliadaOS** (sustituye a UsirOS). Las piezas llevan nombre de mujer, como los chips del
+- **Nombre público previsto: AliadaOS** (sustituye a UsirOS). **Todavía no sale al público**: ni en la web, ni en
+  los README, ni en anuncios hasta que el usuario lo diga (2026-12-05). Las piezas llevan nombre de mujer, como los chips del
   Amiga: Mar el núcleo, Eva el escritorio, Blanca el compositor, Nuka el audio y Nala la guardiana de los permisos.
   Logo aprobado: el check del Amiga dado la vuelta, que es también una A; falta elegir color (`docs/marca/`). El
   código y el repositorio siguen como DashOS mientras se desarrolla. Antes de anunciarlo, los dominios y la marca en
@@ -498,9 +499,10 @@ Llegaron por la sesión freememlang-e9, por encargo del usuario.
   en iOS, Android o los portales de Flatpak. Los permisos normales salen del uso, no de preguntas al abrir. Ajustes
   permite quitarlos. Un programa de Dash declarará sus permisos, como el manifiesto de Android (lo diseñan las
   sesiones de Dash).
-- **Nombre público: "cápsulas"** ("capsules" en inglés). Es lo que se llama "caja" en la web, la documentación para
-  el usuario y los textos de la interfaz. Se descartó "cubes" porque se confunde con Qubes OS. En el código y en los
-  documentos internos sigue "caja" mientras el usuario no diga otra cosa (propuesta de la sesión, sin confirmar).
+- **Nombre público previsto: "cápsulas"** ("capsules" en inglés), para lo que aquí se llama "caja", en la web, la
+  documentación para el usuario y los textos de la interfaz. Se descartó "cubes" porque se confunde con Qubes OS.
+  **Todavía no sale al público**: ni en la web, ni en los README, ni en anuncios hasta que el usuario lo diga. Lo firme
+  es la decisión de diseño, "todo es una caja". En el código y en los documentos internos sigue "caja".
 - **Objetivo: "dar vida a tu ordenador"**: que vaya bien en equipos modestos y viejos. Desde octubre de 2025
   Windows 10 no tiene soporte, y millones de PC que funcionan no pueden pasar a Windows 11 (de eso viven ChromeOS
   Flex y Zorin OS). Será un mensaje de la web ("tu ordenador no es viejo; lo que pesa es el sistema"), pero solo
