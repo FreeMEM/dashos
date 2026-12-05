@@ -233,6 +233,12 @@ def selector_aqui(t):
     i = t.rfind("[selector] ventana de ")
     return t[i:] if i >= 0 else ""
 
+# El alto de las filas de la lista de `quien` (selector, centro), como lo dice al decir dónde está; 56 si no lo dijo.
+def fila_de(quien):
+    import re
+    m = re.findall(r"\[%s\] lista en \(\d+, \d+\), filas de (\d+)" % quien, texto)
+    return int(m[-1]) if m else 56
+
 selector_foco = 0.0
 centro_sin_teclado = 0
 selector_sitio = 0
@@ -563,14 +569,16 @@ while time.time() - inicio < total:
             time.sleep(0.25)
             continue
         # El selector, para dash-ventana: dónde está (el compositor) y su lista (él). Doble clic en la fila de Privado y,
-        # dentro, en la 2 (nota.txt; la primera es "../"). Las filas miden 56. Privado es la tercera (tras Fondos y
+        # dentro, en la 2 (nota.txt; la primera es "../"). Las filas miden lo que dice el selector (56 con las medidas de
+        # Material 3, 30 con las compactas: `fila_de`). Privado es la tercera (tras Fondos y
         # Prefs) si en C no hay más cajones: si entra en otro, Retroceso y la fila siguiente.
         def dash_fila(fila):
             vs = re.findall(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", selector_aqui(texto))
             ls = re.findall(r"\[selector\] lista en \((\d+), (\d+)\)", selector_aqui(texto))
             if not vs or not ls:
                 return False
-            ir_a(int(vs[-1][0]) + int(ls[-1][0]) + 60, int(vs[-1][1]) + int(ls[-1][1]) + 28 + 56 * fila)
+            f = fila_de("selector")
+            ir_a(int(vs[-1][0]) + int(ls[-1][0]) + 60, int(vs[-1][1]) + int(ls[-1][1]) + f // 2 + f * fila)
             time.sleep(0.3)
             mandar("mouse_button 1", "mouse_button 0", "mouse_button 1", "mouse_button 0", pausa=0.08)
             ir_a(790, 590)
@@ -1030,7 +1038,7 @@ while time.time() - inicio < total:
                 ir(vx + 546, vy + 40)
                 mandar("mouse_button 1", "mouse_button 0", pausa=0.08)
                 time.sleep(0.4)
-                ir(vx + int(l.group(1)) + 60, vy + int(l.group(2)) + 28)
+                ir(vx + int(l.group(1)) + 60, vy + int(l.group(2)) + fila_de("centro") // 2)
                 mandar("mouse_button 1", "mouse_button 0", pausa=0.08)
                 if captura_centro:
                     time.sleep(0.6)
@@ -1055,7 +1063,7 @@ while time.time() - inicio < total:
                     b = re.search(r"\[centro\] botón Quitar en \((\d+), (\d+)\)", texto)
                     if v and l and b:
                         vx, vy = int(v.group(1)), int(v.group(2))
-                        for x, y in ((vx + 546, vy + 40), (vx + int(l.group(1)) + 60, vy + int(l.group(2)) + 28), (vx + int(b.group(1)), vy + int(b.group(2)))):
+                        for x, y in ((vx + 546, vy + 40), (vx + int(l.group(1)) + 60, vy + int(l.group(2)) + fila_de("centro") // 2), (vx + int(b.group(1)), vy + int(b.group(2)))):
                             ir_a(x, y)
                             time.sleep(0.3)
                             mandar("mouse_button 1", "mouse_button 0", pausa=0.08)
@@ -2286,7 +2294,8 @@ while time.time() - inicio < total:
             v = re.search(r"\[compositor\] ventana de selector en \((\d+), (\d+)\)", selector_aqui(texto))
             l = re.search(r"\[selector\] lista en \((\d+), (\d+)\)", selector_aqui(texto))
             if v and l:
-                x, y = int(v.group(1)) + int(l.group(1)) + 60, int(v.group(2)) + int(l.group(2)) + 56 + 28
+                f = fila_de("selector")
+                x, y = int(v.group(1)) + int(l.group(1)) + 60, int(v.group(2)) + int(l.group(2)) + f + f // 2
                 mandar(*["mouse_move -100 -100"] * 12, pausa=0.05)
                 pasos = []
                 while x > 0 or y > 0:
@@ -2628,7 +2637,10 @@ while time.time() - inicio < total:
         # nada más y, con el PC lento, Super+L llegaba tarde): menu 1 = clic dado, esperando el menú; 2 = elegida.
         # Ni con una pregunta de `guardian` en pantalla (`libre_caja`): sale encima y se lleva el teclado, y el menú se
         # cierra (firefox-firme: con el PC cargado, las de la caja Amiga salían justo entre abrir el menú y elegir).
-        if ajustes and menu == 0 and sin_centro and libre_caja and not bloqueado_ahora and not selector_espera and "[ajustes] el campo dice: DashOSa" in texto:
+        # Ni con una ventana de la caja Amiga en pantalla (las pruebas de Dash de ARM): con el kit compacto, el desplegable
+        # queda donde sale la suya (264, 344) y el clic le llegaba a ella. Lo dice la última lista de ventanas del dock.
+        sin_amiga = "amiga:" not in texto[texto.rfind("[dock] ventanas: "):].split("\n", 1)[0]
+        if ajustes and menu == 0 and sin_centro and sin_amiga and libre_caja and not bloqueado_ahora and not selector_espera and "[ajustes] el campo dice: DashOSa" in texto:
             import re
             v = re.search(r"\[compositor\] ventana de ajustes en \((\d+), (\d+)\)", texto)
             d = re.search(r"\[ajustes\] desplegable en \((\d+), (\d+)\)", texto)
@@ -2637,6 +2649,8 @@ while time.time() - inicio < total:
                 menu_desde = time.time()
                 menus_antes = texto.count("[ajustes] menú abierto; la segunda opción en (")
                 ir_a(int(v.group(1)) + int(d.group(1)), int(v.group(2)) + int(d.group(2)))
+                if os.environ.get("CAPTURA_MENU"):
+                    mandar("screendump " + os.environ["CAPTURA_MENU"].replace(".ppm", f"-abrir{menu_intentos}-{int(time.time()) % 1000}.ppm"))
                 mandar("mouse_button 1", "mouse_button 0", pausa=0.1)
                 ir_a(790, 590)
         elif menu == 1 and not bloqueado_ahora:
@@ -2646,27 +2660,38 @@ while time.time() - inicio < total:
                 # Una pregunta salió con el menú abierto: se cierra; otra vez cuando se conteste.
                 menu_intentos += 1
                 menu = 0
-            elif len(abiertos) > menus_antes:
+            elif len(abiertos) > menus_antes and sin_amiga:
                 v = re.search(r"\[compositor\] ventana de ajustes en \((\d+), (\d+)\)", texto)
                 o = abiertos[-1]
                 if os.environ.get("CAPTURA_MENU"):
                     mandar("screendump " + os.environ["CAPTURA_MENU"])
                 ir_a(int(v.group(1)) + int(o[0]), int(v.group(2)) + int(o[1]))
+                if os.environ.get("CAPTURA_MENU"):
+                    mandar("screendump " + os.environ["CAPTURA_MENU"].replace(".ppm", "-encima.ppm"))
                 mandar("mouse_button 1", "mouse_button 0", pausa=0.1)
+                if os.environ.get("CAPTURA_MENU"):
+                    time.sleep(0.5)
+                    mandar("screendump " + os.environ["CAPTURA_MENU"].replace(".ppm", "-despues.ppm"))
                 ir_a(790, 590)
                 menu = 2
                 menu_desde = time.time()
+            elif len(abiertos) > menus_antes and time.time() - menu_desde < 90:
+                # Abierto, con una ventana de la caja Amiga en pantalla: se espera a que se vaya, con el menú abierto
+                # (pulsar otra vez el desplegable lo cerraría).
+                pass
             elif time.time() - menu_desde > 6 and menu_intentos < 3:
-                # No se abrió (algo lo tapaba, o el PC va lento): otra vez, hasta tres.
-                menu_intentos += 1
+                # No se abrió (algo lo tapaba, o el PC va lento): otra vez, hasta tres. Si lo tapaba una ventana de la
+                # caja Amiga, no cuenta (el clic le llegó a ella).
+                menu_intentos += 0 if not sin_amiga else 1
                 menu = 0
             if menu == 1:
                 # Con el menú abierto o por abrirse, nada de lo de siempre: un clic fuera lo cierra sin elegir.
                 time.sleep(0.25)
                 continue
         elif menu == 2 and "[ajustes] el desplegable dice: " not in texto and time.time() - menu_desde > 6 and menu_intentos < 3:
-            # El clic en la segunda opción no la eligió (otra ventana o una pregunta lo tapó): otra vez, desde abrirlo.
-            menu_intentos += 1
+            # El clic en la segunda opción no la eligió (otra ventana o una pregunta lo tapó): otra vez, desde abrirlo
+            # (sin contarlo si salió una ventana de la caja Amiga).
+            menu_intentos += 0 if not sin_amiga else 1
             menu = 0
         paso += 1
         ordenes = ["mouse_move 10 5"]

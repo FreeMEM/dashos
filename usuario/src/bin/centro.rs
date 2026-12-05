@@ -3107,7 +3107,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                         }
                         // Dónde queda la lista de la derecha en la ventana (las pruebas del ratón la buscan).
                         if let Some(r) = i.sitios.get(&permisos) {
-                            println!("  [centro] lista en ({}, {}), filas de 56", r.x, r.y);
+                            println!("  [centro] lista en ({}, {}), filas de {}", r.x, r.y, kit::tema::medidas().fila);
                         }
                         if let Some(r) = i.sitios.get(&quitar) {
                             println!("  [centro] botón Quitar en ({}, {})", r.x + r.w / 2, r.y + r.h / 2);
