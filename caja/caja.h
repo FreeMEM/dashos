@@ -164,9 +164,10 @@ void caja_cuentas_anidadas(uint32_t *hechas, uint32_t *no, uint32_t *excepciones
 uint32_t caja_tarea_en_marcha(void);
 int caja_aparcar_en_vuelta(motor_regs *regs, uint32_t vuelta);
 void caja_desaparcar(uint32_t t);
-/* Una tarea cae por una excepción sin tc_TrapCode (en modo de usuario, por `caida`, con su número en `vector`): si es
+/* Una tarea cae por una excepción sin tc_TrapCode (en modo de usuario, por `caida`, con su número en `vector`, el PC de
+   su marco en `pc` y, en un error de bus o de dirección, la dirección que falló en `dir`; si no, 0xffffffff): si es
    la del programa, 0 (el programa acaba). Si es otra, la caja la quita, corre otra y deja sus registros en regs: 1. */
-int caja_caida(motor_regs *regs, uint32_t vector);
+int caja_caida(motor_regs *regs, uint32_t vector, uint32_t pc, uint32_t dir);
 /* La interrupción de la caja llegó con una tarea en modo de usuario (en `pc`, con `sr` y su pila en `usp`): si acabó
    su turno y hay otra, la caja le quita el testigo (guarda su CCR y su PC en su pila, para el RTR_SUELTO) y deja en
    regs los registros de la siguiente: 1. Si no, 0. */

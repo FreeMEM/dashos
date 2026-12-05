@@ -97,7 +97,7 @@ pub(crate) fn quien(c: &super::Caja, pc: u32) -> String {
 
 /// La biblioteca de disco cuyo código tiene `pc`, y a cuánto del principio de su segmento.
 pub(crate) fn de_biblioteca(c: &super::Caja, pc: u32) -> Option<(&str, u32)> {
-    c.ramlib_segs.iter().find_map(|(_, rangos, nombre)| {
+    c.ramlib_segs.iter().find_map(|(_, rangos, nombre, _)| {
         rangos.iter().find(|&&(d, f)| pc >= d && pc < f).map(|&(d, _)| (nombre.as_str(), pc - d))
     })
 }

@@ -132,10 +132,16 @@ impl<M: Memoria> Exec<M> {
         self.tareas.get(&t).map_or(0, |i| i.creadora)
     }
 
-    /// Cambia quién creó `t` (la caja: la tarea de un programa no es de nadie).
+    /// La tarea que corría cuando se añadió `t` (aunque la creara una biblioteca de disco), o 0.
+    pub fn lanzadora(&self, t: u32) -> u32 {
+        self.tareas.get(&t).map_or(0, |i| i.lanzadora)
+    }
+
+    /// Cambia quién creó y quién lanzó `t` (la caja: la tarea de un programa no es de nadie).
     pub fn poner_creadora(&mut self, t: u32, c: u32) {
         if let Some(i) = self.tareas.get_mut(&t) {
             i.creadora = c;
+            i.lanzadora = c;
         }
     }
 

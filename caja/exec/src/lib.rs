@@ -317,6 +317,10 @@ pub(crate) struct InfoTarea {
     puertos: Vec<u32>,
     /// Quién la creó: la tarea que hizo su `AddTask`, o 0 (el sistema, una biblioteca de disco o la caja).
     creadora: u32,
+    /// La tarea que corría cuando se hizo su `AddTask`, también desde una biblioteca de disco (entonces `creadora` es 0):
+    /// para cerrar a la fuerza un programa con los procesos que lanzó por su biblioteca (Directory Opus por
+    /// `dopus5.library`; lo contó el usuario). 0 si no corría nadie. Al acabar esa tarea, pasa a la suya.
+    lanzadora: u32,
     /// Lo que guarda la caja mientras no corre (`cambio.rs`).
     contexto: Option<cambio::Contexto>,
     /// La llamada que repite al volver (el trampolín `REPETIR`).
