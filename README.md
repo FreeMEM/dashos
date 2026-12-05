@@ -213,6 +213,11 @@ make -C kernel x86-uso         # el escritorio, para usarlo a mano
 make -C kernel vivo-x86        # el pendrive en vivo, con un disco vacío al lado para instalar
 ```
 
+`make -C kernel x86-uso` es la orden para usar DashOS en el PC. Lleva la caja Linux (Arch de x86-64, con Firefox y
+foot en el dock) si encuentra su kernel. Ese kernel y el disco de Arch no van en git: se preparan una vez con
+`DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 tools/caja_linux_invitado.py preparar-arch`. Sin ellos, o con
+`SIN_LINUX=1`, el escritorio arranca solo con lo nativo y la caja Amiga.
+
 ### Programas de Amiga en Linux (experimental, todavía verde)
 
 La caja Amiga de DashOS también corre como un programa normal de Linux: ejecuta programas de AmigaOS 68k sin emular
