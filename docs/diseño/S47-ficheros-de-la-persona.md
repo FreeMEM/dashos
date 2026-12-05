@@ -93,6 +93,20 @@ ella, y Linux va primero porque no depende de nada.
    - d. `SYS:` es el AmigaOS de la persona.
    - e. Una caja por persona que entra, lanzada por `sesiones` con su usuario (hoy la lanza `inicio`, antes de que entre
      nadie, como el usuario 1000).
+
+   Van en el orden e, c, d: la caja lee de `SYS:` su lista de programas (`Prefs/programas-amiga`) y el sitio del
+   AmigaOS (`Prefs/amigaos`); con `SYS:` siendo el AmigaOS (d), eso tiene que estar ya en `Home:Amiga` (c), y `Home:Amiga`
+   solo existe con la persona dentro (e).
+
+   **Cómo se hace la e.** `inicio` ya guarda el programa de la caja y una copia de sus llaves para relanzarla (como a los
+   servicios). En la imagen de usar (la caja con la marca `caja-uso`), `inicio` no la lanza al arrancar: la deja lista.
+   Al entrar una persona, `sesiones` le pide por su canal "lanza la caja Amiga para el usuario N"; `inicio` la lanza con
+   las llaves guardadas y le da de alta en archivos con ese usuario (su raíz 0, un cajón vacío suyo, porque sin raíz no
+   hay alta). Al llegar el alta, `sesiones` le cede `Home:Amiga`, `Home:Música` e `Home:Imágenes` como ahora (a y b). La
+   caja espera a tener `Home:Amiga` (unos segundos, mirando la raíz 10) antes de montar sus volúmenes. Al salir la
+   persona, `sesiones` la cierra. Con dos personas dentro (cambio rápido de usuario), dos cajas, cada una con su tope de
+   memoria. En las imágenes de prueba sigue como hoy: la lanza `inicio` al arrancar, porque la prueba la usa antes de que
+   entre nadie.
 3. `Home:Apps/<app>` para las apps (con `Datos:` igual), con la mudanza de `Home:Datos`, y la de `Work`.
 4. `sesiones` cede a cada caja solo sus carpetas (no `Home:` entero).
 5. El explorador: el lateral nuevo, los programas al lanzador, el modo experto, sin `Work:`. **Hecho en parte** (x86):
