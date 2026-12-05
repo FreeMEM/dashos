@@ -889,7 +889,8 @@ fn home_entrar(uid: u32, cuenta: &str, fichas: &[Option<Ficha>]) {
 /// escribir; 4, leer) y cajón de `Home:`, que se crea si falta. La caja monta con ellas su volumen `Home:`, con solo eso
 /// dentro; lo demás de `Home:` no le llega (lo niega el servicio, no la caja). Los huecos, los mismos que en
 /// `caja/pegamento/src/lib.rs` (`HOME_AMIGA`).
-const HOME_AMIGA: [(u8, u8, &str); 3] = [(10, 6, "Amiga"), (11, 4, "Música"), (12, 4, "Imágenes")];
+/// S47, tarea 2c: y su papelera, en la de la persona (`Home:.Papelera/amiga`): lo que borra va ahí, fuera de su alcance.
+const HOME_AMIGA: [(u8, u8, &str); 4] = [(10, 6, "Amiga"), (11, 4, "Música"), (12, 4, "Imágenes"), (dashos::protocolo::archivos::HUECO_PAPELERA, 6, ".Papelera/amiga")];
 
 /// S47, tarea 2: al entrar `cuenta` (el usuario `uid`), a la caja Amiga que es suya, sus cajones de `Home:`
 /// (`HOME_AMIGA`), cada uno como una raíz. Como `home_entrar`, se van con él al cerrarse el volumen.
@@ -897,7 +898,7 @@ fn amiga_entrar(uid: u32, cuenta: &str, fichas: &[Option<Ficha>]) {
     use dashos::protocolo::archivos as a;
     let vol = &cuenta.as_bytes()[..cuenta.len().min(16)];
     for f in fichas.iter().flatten().filter(|f| f.uid == uid && es(f, &["caja-amiga"])) {
-        let mut dichos = [0i32; 3];
+        let mut dichos = [0i32; 4];
         for (k, (hueco, tope, cajon)) in HOME_AMIGA.into_iter().enumerate() {
             let mut r = cabecera_ram(a::VOL_RAIZ, uid, uid);
             r[8..16].copy_from_slice(&f.marca.to_le_bytes());
@@ -911,8 +912,8 @@ fn amiga_entrar(uid: u32, cuenta: &str, fichas: &[Option<Ficha>]) {
             dichos[k] = e;
         }
         println!(
-            "  [sesiones] Home: de {} a caja-amiga: {} {}, {} {}, {} {}",
-            cuenta, HOME_AMIGA[0].2, dichos[0], HOME_AMIGA[1].2, dichos[1], HOME_AMIGA[2].2, dichos[2]
+            "  [sesiones] Home: de {} a caja-amiga: {} {}, {} {}, {} {}; papelera {}",
+            cuenta, HOME_AMIGA[0].2, dichos[0], HOME_AMIGA[1].2, dichos[1], HOME_AMIGA[2].2, dichos[2], dichos[3]
         );
     }
 }

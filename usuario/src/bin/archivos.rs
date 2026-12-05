@@ -2700,6 +2700,21 @@ fn dar_raiz(fs: &mut Fs, altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Optio
 
 /// Como `dar_raiz`, con un cajón del volumen como raíz (S47: `Home:Amiga` para la caja Amiga).
 #[allow(clippy::too_many_arguments)]
+/// S47, tarea 2c: la papelera del programa `de` pasa a ser `nodo` del volumen `vol` (lo que borre en ese volumen va
+/// ahí). Como la del alta, no cuenta como abierta.
+fn dar_papelera(altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Option<Cliente>], de: u64, vol: u64, nodo: TreePtr<Node>) -> i32 {
+    let mut estado = NO_EXISTE;
+    if let Some(f) = altas.get_mut(&de) {
+        f.papelera = Some((vol, nodo));
+        estado = BIEN;
+    }
+    if let Some(c) = clientes.iter_mut().flatten().find(|c| c.marca == de) {
+        c.ficha.papelera = Some((vol, nodo));
+        estado = BIEN;
+    }
+    estado
+}
+
 fn dar_raiz_en(fs: &mut Fs, altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Option<Cliente>], de: u64, hueco: usize, vol: u64, nodo: TreePtr<Node>, tope: u16) -> i32 {
     let raiz = Some((vol, nodo, tope));
     let mut estado = NO_EXISTE;
@@ -2807,7 +2822,9 @@ fn ram_orden(fs: &mut Fs, altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Opti
             let de = u64::from_le_bytes(m[8..16].try_into().unwrap());
             let (hueco, tope, lv) = (m[16] as usize, m[17] as u16, m[18] as usize);
             match m.get(CABECERA..CABECERA + lv).and_then(|b| core::str::from_utf8(b).ok()).filter(|n| !n.is_empty()) {
-                Some(nombre) if hueco != 0 && hueco < RAICES && (tope == R || tope == R | W) && de != 0 => {
+                // S47, tarea 2c: también la papelera (`HUECO_PAPELERA`, con un camino): la de la caja Amiga, en el
+                // `Home:` de la persona.
+                Some(nombre) if (hueco != 0 && hueco < RAICES || hueco == HUECO_PAPELERA as usize && m[19] != 0) && (tope == R || tope == R | W) && de != 0 => {
                     // Cerrado, su raíz no se lee (no está su llave).
                     let dueno = fs.tx(|tx| tx.find_volume(nombre)).and_then(|id| fs.tx_in(id, |tx| Ok((id, tx.read_tree(TreePtr::<Node>::root())?.data().uid()))));
                     // S47: con un camino detrás del nombre (byte 19, lo que mide), un cajón del volumen; los que falten
@@ -2819,6 +2836,10 @@ fn ram_orden(fs: &mut Fs, altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Opti
                         Ok((_, u)) if u != sesion => mal(PROTEGIDO),
                         Ok((id, u)) => match camino {
                             Some("") => Respuesta { estado: dar_raiz(fs, altas, clientes, de, hueco, id, tope), ..Default::default() },
+                            Some(c) if ajuste_valido(c.as_bytes()) && hueco == HUECO_PAPELERA as usize => match cajon_de_volumen(fs, id, u, c) {
+                                Ok(nodo) => Respuesta { estado: dar_papelera(altas, clientes, de, id, nodo), ..Default::default() },
+                                Err(e) => mal(estado_de(e)),
+                            },
                             Some(c) if ajuste_valido(c.as_bytes()) => match cajon_de_volumen(fs, id, u, c) {
                                 Ok(nodo) => Respuesta { estado: dar_raiz_en(fs, altas, clientes, de, hueco, id, nodo, tope), ..Default::default() },
                                 Err(e) => mal(estado_de(e)),
@@ -3552,6 +3573,12 @@ fn principal() -> u64 {
                         for raiz in f.raices.iter_mut().filter(|x| x.is_some_and(|x| x.0 == v)) {
                             *raiz = None;
                         }
+                        if f.papelera.is_some_and(|x| x.0 == v) {
+                            f.papelera = None;
+                        }
+                    }
+                    for c in clientes.iter_mut().flatten().filter(|c| c.ficha.papelera.is_some_and(|x| x.0 == v)) {
+                        c.ficha.papelera = None;
                     }
                 }
             }

@@ -89,7 +89,10 @@ ella, y Linux va primero porque no depende de nada.
      e `Home:Imágenes` (leer), cada uno como una raíz (`VOL_RAIZ` con camino; se crean si faltan).
    - b. **Hecha** (x86): dentro del Amiga, el volumen `Home:` con solo esos tres (`caja/dos/src/compuesto.rs`): lo demás
      de `Home:` no existe para la caja, y lo niega el servicio, no la caja. Ya cumple la tarea 4 para el Amiga.
-   - c. Lo de `Caja:` (y `T:`, `ENV:`, la papelera) a `Home:Amiga`.
+   - c. **Hecha en parte** (x86, imagen de usar): `Caja:` es `Home:Amiga` (la caja espera a que `sesiones` se lo ceda,
+     hasta 10 s), y con él `T:` y `ENV:`. La papelera de la caja va a la de la persona, `Home:.Papelera/amiga`: fuera de
+     su alcance, como pedía S28. Faltan la mudanza de lo que había en el cajón común (en la imagen de usar solo hay restos
+     de las pruebas) y que el explorador enseñe esa papelera. En las imágenes de prueba, el cajón común de siempre.
    - d. `SYS:` es el AmigaOS de la persona.
    - e. **Hecha en parte** (x86, imagen de usar): la caja Amiga la lanza `inicio` cuando `sesiones` se la pide al entrar
      la persona, con su usuario; al salir, `sesiones` la cierra, y al volver a entrar se lanza otra. Falta: una caja por
