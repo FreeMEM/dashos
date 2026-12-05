@@ -20,8 +20,9 @@
 //! - `escala <caja> <escala>`: a qué tamaño se ven las ventanas de una caja (una vez por caja; si falta, `auto`).
 //! - `escala-programa <caja> <escala> <nombre>`: el de un programa, por encima del de su caja.
 //! - `memoria <caja> <MB>`: hasta cuánta memoria puede pedir la caja para sus programas (una vez por caja; si falta,
-//!   `MEMORIA_DE_SERIE`; de `MIN_MEMORIA` a `MAX_MEMORIA`). Hoy solo la caja Amiga la usa: su 68k crece según lo que
-//!   pidan sus programas, hasta ese tope.
+//!   `MEMORIA_DE_SERIE`; de `MIN_MEMORIA` a `MAX_MEMORIA`). La caja Amiga: su 68k crece según lo que pidan sus
+//!   programas, hasta ese tope. La caja Linux (todo es una caja, tarea 2): si falta, sin tope (lo que le dé la regla de
+//!   la máquina); si está, el globo no le deja a su invitado más que eso.
 //!
 //! Aspectos: `dashos` y `original`. Escalas: `auto` (según la pantalla, `escala_automatica`) o un factor entero de 1 a
 //! `MAX_ESCALA` (cada píxel del programa, un cuadrado de factor × factor en la pantalla). Hoy solo la caja Amiga la

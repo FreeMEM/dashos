@@ -197,6 +197,8 @@ pub const PERMISO_MEMORIA: u32 = 25;
 /// Del centro de control (S3), al arrancar y cada vez que cambia: el ajuste `memoria amiga` (u32, MB), con una llave
 /// para contestar. `sesiones` pone a la caja Amiga el tope de su grupo: ese ajuste más 32 MB (llamada 54). Contesta un
 /// i32: 0, o negativo. Solo se le acepta al centro (`PROTEGIDO` a cualquier otro).
+/// Todo es una caja, tarea 2: detrás, el ajuste `memoria linux` (u32, MB; 0 automático), si el mensaje lo trae. Se lo
+/// pasa a la caja Linux con `TOPE_LINUX` (al apuntarse para el aviso de memoria, también).
 pub const CAJAS_CAMBIADAS: u32 = 26;
 /// De una caja del sistema (`caja-amiga` o `caja-linux`, por el nombre que da `inicio`; aviso-cajas): "dime cuándo
 /// soltar memoria". Trae dos llaves: la de contestar y el lado de escribir de un canal que solo lee la caja. Por él le
@@ -233,6 +235,10 @@ pub const ESCUCHAR_MEMORIA: u32 = 27;
 /// (u64) y los que había al arrancar (u64). 24 bytes.
 pub const SOLTAR: u32 = 28;
 pub const LARGO_SOLTAR: usize = 24;
+/// Todo es una caja, tarea 2: de `sesiones` a la caja Linux, por el mismo canal y con el mismo largo que `SOLTAR`: el
+/// tope de la memoria de su invitado que eligió el usuario (u64, en bytes, desde el byte 8; 0, automático: toda la que
+/// tiene). La caja lo cumple con el globo, en el acto.
+pub const TOPE_LINUX: u32 = 36;
 /// De una caja, tras soltar por un `SOLTAR` de nivel 1: lo que soltó, en bytes (u64), con una llave de contestar.
 /// `sesiones` mira lo que tiene cobrado su grupo y lo apunta en el registro, con lo que tenía antes del aviso. Contesta
 /// un i32 (0, o `PROTEGIDO` si no es una caja apuntada).

@@ -177,8 +177,29 @@ La caja Linux de x86 tiene el mismo globo que la de ARM.
 
 ### Pendiente
 
-- El tope en Ajustes (hoy, `DASHOS_CAJA_LINUX_MB` al compilar: 1536 en `x86-uso-linux`).
+- El tope en Ajustes: hecho, ver abajo.
 - La misma regla en ARM (la caja de ARM sigue con el globo solo para la memoria baja).
 - Un arranque de Firefox con la regla: si crece a tiempo (con DEFLATE_ON_OOM, el invitado saca páginas él solo si se
   queda sin memoria entre dos cifras).
+
+## 2026-12-05: el tope de la caja Linux en Ajustes (todo es una caja, tarea 2; lo pidió el usuario)
+
+- **Ajustes > Apariencia, "Tope de la caja Linux"**: automático (sin tope), 512, 1024, 1536 o 2048 MB. Se guarda en
+  `Prefs/cajas` como `memoria linux <MB>` (el formato de `wayland/src/aspecto.rs`, que ya lo entendía).
+- **El camino**: el centro se lo dice a `sesiones` con `CAJAS_CAMBIADAS` (ahora con la memoria Linux detrás de la
+  Amiga), al cambiarlo y cada vez que cambia `ENV:` (al entrar alguien: antes solo al arrancar, cuando aún no hay
+  `ENV:` y no se ve el ajuste de nadie). `sesiones` lo guarda y se lo pasa a la caja por el canal del aviso de memoria
+  (`TOPE_LINUX`, orden 36), también cuando la caja se apunta después.
+- **En la caja**: el globo nunca deja al invitado más que el tope (crece en el acto si hace falta). Si el tope sube, el
+  globo no baja solo: lo saca el invitado cuando le falta memoria. Funciona igual en ARM (el mismo `globo_caja.rs`),
+  aunque allí no se ha probado. El tope no puede pasar de la RAM con que se creó la máquina (la regla de la máquina, o
+  `DASHOS_CAJA_LINUX_MB` al compilar); para dar más hay que reiniciar la caja, y eso aún no se hace desde Ajustes.
+
+### Comprobado
+
+- x86, `x86-uso` con la caja Linux, con `memoria linux 512` de fábrica (solo para la prueba): al entrar Ana, el
+  centro lo dice, el invitado baja de 768 a 512 MB (DashOS recupera 256 MB más) y el monitor del sistema dice 520,8 MB
+  de la Caja Linux. En Ajustes > Apariencia sale la fila con 512 MB; elegir 1024 llega a `sesiones` y a la caja, y se
+  guarda.
+- `make -C kernel` (ARM) compila.
 
