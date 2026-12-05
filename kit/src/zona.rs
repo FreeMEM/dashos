@@ -109,7 +109,10 @@ impl Clase for Zona {
             let src = ((y - r.y) * e.ancho + (x0 - r.x)) as usize;
             let dst = y as usize * l.linea + x0 as usize;
             let n = (x1 - x0) as usize;
-            l.px[dst..dst + n].copy_from_slice(&e.px[src..src + n]);
+            // (lo transparente deja ver la superficie: los iconos de un botón con imagen de Dash, E12)
+            for (d, &p) in l.px[dst..dst + n].iter_mut().zip(&e.px[src..src + n]) {
+                *d = crate::imagen::sobre(p, ctx.tema.superficie);
+            }
         }
         l.soltar_recorte();
     }
