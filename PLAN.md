@@ -410,7 +410,7 @@ se recomendaban:
   Los 96 MB de hoy valen hasta entonces.
 ## Decisiones del usuario del 2026-11-14
 
-- **Nombre público futuro: UsirOS** (Usir es el nombre egipcio de Osiris: lo despedazaron, Isis reunió sus pedazos y
+- **Nombre público futuro: UsirOS** (cambiado el 2026-11-19: AliadaOS, más abajo) (Usir es el nombre egipcio de Osiris: lo despedazaron, Isis reunió sus pedazos y
   volvió a la vida, como el Amiga), por problemas con las marcas. Antes se pensó en AlborOS. Suena casi a "user OS":
   un sistema para quien lo usa, sencillo como AmigaOS. Logo: el sol naciente (`docs/marca/`). Mientras se desarrolla, el
   sistema se sigue llamando DashOS en el código, el repositorio y GitHub; se cambia a UsirOS cuando sea estable y se
@@ -464,6 +464,15 @@ estabilidad y velocidad, por ese orden.
   monitor) y cómputo (dedicada). Dominio desde 4 GB y apagable. En la Pi, sin dominio.
 
 
+## Decisiones del usuario del 2026-11-19
+
+- **Nombre público previsto: AliadaOS** (sustituye a UsirOS). **Todavía no sale al público**: ni en la web, ni en
+  los README, ni en anuncios hasta que el usuario lo diga (2026-12-05). Las piezas llevan nombre de mujer, como los chips del
+  Amiga: Mar el núcleo, Eva el escritorio, Blanca el compositor, Nuka el audio y Nala la guardiana de los permisos.
+  Logo aprobado: el check del Amiga dado la vuelta, que es también una A; falta elegir color (`docs/marca/`). El
+  código y el repositorio siguen como DashOS mientras se desarrolla. Antes de anunciarlo, los dominios y la marca en
+  la EUIPO. Apuntado aquí el 2026-12-05 (se quedó sin hacer el 2026-11-22).
+
 ## Decisiones del usuario del 2026-12-01
 
 - **La caja Amiga también en AROS** ("también nos gustaría hacer funcionar esto en AROS"): como en Linux, una versión
@@ -490,6 +499,15 @@ Llegaron por la sesión freememlang-e9, por encargo del usuario.
   en iOS, Android o los portales de Flatpak. Los permisos normales salen del uso, no de preguntas al abrir. Ajustes
   permite quitarlos. Un programa de Dash declarará sus permisos, como el manifiesto de Android (lo diseñan las
   sesiones de Dash).
+- **Nombre público previsto: "cápsulas"** ("capsules" en inglés), para lo que aquí se llama "caja", en la web, la
+  documentación para el usuario y los textos de la interfaz. Se descartó "cubes" porque se confunde con Qubes OS.
+  **Todavía no sale al público**: ni en la web, ni en los README, ni en anuncios hasta que el usuario lo diga. Lo firme
+  es la decisión de diseño, "todo es una caja". En el código y en los documentos internos sigue "caja".
+- **Objetivo: "dar vida a tu ordenador"**: que vaya bien en equipos modestos y viejos. Desde octubre de 2025
+  Windows 10 no tiene soporte, y millones de PC que funcionan no pueden pasar a Windows 11 (de eso viven ChromeOS
+  Flex y Zorin OS). Será un mensaje de la web ("tu ordenador no es viejo; lo que pesa es el sistema"), pero solo
+  cuando sea verdad: no se lanza hasta que esté muy probado, estable y seguro. Con 1 o 2 GB irán las apps nativas y
+  el Amiga; la caja Linux, poco o nada (perfiles del 2026-11-15). Límites: solo 64 bits y pocos controladores.
 - **Caja Amiga: una sola para todo el Amiga.** Sus programas comparten memoria, puertos públicos y ARexx, y no se
   pueden separar uno a uno.
 - **Caja Linux de primera**:
@@ -514,3 +532,11 @@ Tareas que salen (por orden):
 6. Cajas nativas: selector de ficheros que da solo el fichero elegido (estilo portal), permisos que salen del uso y
    panel de Ajustes para quitarlos. Diseño antes de código (S1, S16).
 7. La web nueva, generalista, con "todo es una caja" como mensaje (fuera de este repositorio).
+8. Una máquina modesta de referencia (memoria, CPU y gráfica de un PC típico de hace 5 a 10 años); medir allí el
+   arranque, la memoria y la fluidez del escritorio. La cifra de la base (unos 77 MB al arrancar, 2026-11-12) se
+   vuelve a medir.
+9. Controladores para lo más común de esos PC: gráficas Intel HD y AMD de la época, Wi-Fi Intel y Realtek, Ethernet
+   Realtek e Intel, audio HDA, USB y SATA/AHCI. Ver qué cubre la zona de controladores de Linux (S12b, S35) y qué
+   se hace propio (S12).
+10. La caja Linux se adapta a la memoria: con poca, perfil de terminal o un aviso claro; nunca arrastrarse.
+11. Pruebas en máquinas reales, no solo en QEMU.
