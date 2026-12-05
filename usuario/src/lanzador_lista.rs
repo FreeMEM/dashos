@@ -66,7 +66,7 @@ impl Entrada {
             nombre: alloc::format!("Buscar \"{}\" en los archivos", busca.trim()),
             mundo: Mundo::Archivos,
             clave: String::from(busca.trim()),
-            de: String::from("Carpeta personal y lo de dentro"),
+            de: String::from("Home y lo de dentro"),
         }
     }
 

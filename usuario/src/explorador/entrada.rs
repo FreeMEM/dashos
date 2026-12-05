@@ -294,7 +294,7 @@ fn destino_de(app: &App, k: usize, z: Zona) -> Option<Lugar> {
     let p = v.p();
     match z {
         Zona::Cosa(i) => p.cosa(i).filter(|c| c.e.cajon).map(|c| c.donde.hijo(&c.e.nombre)),
-        Zona::Lugar(i) => Some(sitios()[i].lugar.clone()),
+        Zona::Lugar(i) => sitios(p.ocultos).get(i).map(|s| s.lugar.clone()),
         Zona::Miga(i) => migas(&p.lugar).get(i).map(|m| m.1.clone()),
         Zona::Fondo if p.busca.is_none() => Some(p.lugar.clone()),
         _ => None,
@@ -620,8 +620,10 @@ fn soltar(app: &mut App, k: usize, z: Zona, x: i32, y: i32) {
         }
         Zona::Cerrar => app.cerrar_ventana(k),
         Zona::Lugar(i) => {
-            let l = sitios()[i].lugar.clone();
-            app.ir(k, l, true);
+            if let Some(s) = sitios(app.ventanas[k].p().ocultos).get(i) {
+                let l = s.lugar.clone();
+                app.ir(k, l, true);
+            }
         }
         Zona::Pestana(i) => {
             if app.ventanas[k].activa != i {

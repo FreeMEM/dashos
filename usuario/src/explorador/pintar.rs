@@ -205,7 +205,7 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
         let mut y = CABECERA + 6;
         let lugar = v.p().lugar.clone();
         let busca = v.p().busca.is_some();
-        for (i, s) in sitios().iter().enumerate() {
+        for (i, s) in sitios(v.p().ocultos).iter().enumerate() {
             if i == 2 {
                 y += 8;
                 l.rellenar(Rect::new(16, y, lat - 32, 1), t.variante_contorno);
