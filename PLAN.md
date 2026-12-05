@@ -511,6 +511,12 @@ Llegaron por la sesión freememlang-e9, por encargo del usuario.
 - **Ficheros con la caja Linux, como en ChromeOS** (decisión del usuario, 2026-12-05, aparte de las de freememlang-e9): la caja no ve `Home:` entero, solo
   las carpetas que el usuario comparte con ella, y se dejan de compartir en Ajustes. Cambia lo de S7. Un fichero que
   se arrastra a una app de Linux llega solo él (S46).
+- **Antivirus al entrar software nuevo** (idea del usuario, 2026-12-05): lo que se instala o llega a la caja Linux,
+  a la caja Amiga o a DashOS pasa un antivirus antes de poder ejecutarse. Sin diseño ni tarea todavía. En la caja Amiga
+  ya está la guardia de ficheros (S28) y lo que deshace un programa al acabar (`docs/bitacoras/caja-amiga-malware.md`).
+- **Organización de los ficheros, en revisión** (usuario, 2026-12-05): no se entendía con tres cajas. Inventario y
+  propuesta ("cada caja ve tu Home con los mismos nombres, pero solo lo que le toca"), con un equilibrio entre
+  comodidad y seguridad. Hasta que el usuario la apruebe, en pausa lo que toque ficheros y permisos.
 - **Caja Amiga: una sola para todo el Amiga.** Sus programas comparten memoria, puertos públicos y ARexx, y no se
   pueden separar uno a uno.
 - **Caja Linux de primera**:
