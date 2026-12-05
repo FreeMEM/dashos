@@ -661,10 +661,17 @@ else:
 ARCH_GUIONES["./usr/local/bin/dashos-agente"] = (
     "#!/bin/sh\n# El agente de la caja Linux de DashOS: abre los programas que pide DashOS por /dev/hvc1.\n"
     "export WAYLAND_DISPLAY=/run/wayland-0 LANG=C.UTF-8 GTK_A11Y=none NO_AT_BRIDGE=1 MOZ_ENABLE_WAYLAND=1\n"
+    "export DASHOS_CAJONES_DESKTOP=\"/usr/local/share/applications /usr/share/applications /var/lib/flatpak/exports/share/applications /home/caja/.local/share/flatpak/exports/share/applications\"\n"
     "# Hasta que el puente de Wayland tenga su socket, nada (los programas no tendrían dónde abrir su ventana).\n"
     "i=0; while [ ! -S /run/wayland-0 ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done\n"
     "# hvc1 abierto todo el rato (sin eco), y \"listo\" a la caja: hasta entonces guarda las órdenes.\n"
     "exec 3<>/dev/hvc1\nstty -echo <&3 2>/dev/null\necho listo >&3\n"
+    "# Todo es una caja, tarea 3: la lista de programas (los .desktop, con su icono) a la caja al empezar y cada vez que\n"
+    "# cambia algo en sus cajones (pacman o Flatpak instalan o quitan algo): se mira cada 5 s.\n"
+    "( antes=\"\"; while :; do\n"
+    "    ahora=$(ls -l --time-style=+%s $DASHOS_CAJONES_DESKTOP 2>/dev/null | md5sum)\n"
+    "    if [ \"$ahora\" != \"$antes\" ]; then /usr/local/bin/dashos-programas >&3; antes=$ahora; fi\n"
+    "    sleep 5\n  done ) &\n"
     "while read -r orden id <&3; do\n"
     "  case \"$orden:$id\" in abrir:*[!A-Za-z0-9._-]*|abrir:) echo \"agente: no vale: $id\" > /dev/hvc0; continue;; abrir:*) ;; *) continue;; esac\n"
     "  if [ -x \"/usr/local/bin/dashos-abrir-$id\" ]; then\n"
@@ -675,6 +682,57 @@ ARCH_GUIONES["./usr/local/bin/dashos-agente"] = (
     "  e=$(sed -n 's/^Exec=//p' \"$d\" | head -1 | sed 's/ *%[a-zA-Z]//g')\n"
     "  echo \"agente: abre $id ($e)\" > /dev/hvc0; setsid sh -c \"exec $e\" > /dev/null 2>&1 &\n"
     "done\n")
+# Todo es una caja, tarea 3: lo que el agente manda a la caja por hvc1 con los programas instalados, para el menú de la
+# barra. Una línea "programas"; por cada .desktop que se ve en un menú (Type=Application, sin NoDisplay ni Hidden; el
+# primero de cada nombre, por el orden de los cajones), "p", su nombre sin ".desktop", lo que se ve y el comentario,
+# separados por tabuladores (en español si lo trae); detrás, si tiene un PNG de icono (Icon= con la ruta, o el de 48
+# del tema hicolor o el más parecido, o el de pixmaps) de hasta 48 KB, "icono <nombre> <el PNG en base64>"; y "fin".
+ARCH_GUIONES["./usr/local/bin/dashos-programas"] = r"""#!/bin/sh
+# Los programas instalados para el menú de DashOS (los lee la caja por hvc1).
+echo programas
+vistos=" "
+for d in $DASHOS_CAJONES_DESKTOP; do
+  [ -d "$d" ] || continue
+  for f in "$d"/*.desktop; do
+    [ -f "$f" ] || continue
+    id=$(basename "$f" .desktop)
+    case "$id" in ""|*[!A-Za-z0-9._-]*) continue;; esac
+    case "$vistos" in *" $id "*) continue;; esac
+    vistos="$vistos$id "
+    linea=$(awk -v id="$id" '
+      /^\[/ { dentro = ($0 == "[Desktop Entry]"); next }
+      dentro && index($0, "=") {
+        k = substr($0, 1, index($0, "=") - 1); v = substr($0, index($0, "=") + 1)
+        gsub(/^[ \t]+|[ \t]+$/, "", k); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/\t/, " ", v)
+        if (!(k in c)) c[k] = v
+      }
+      END {
+        if (c["Type"] != "Application" || c["NoDisplay"] == "true" || c["Hidden"] == "true") exit
+        n = ("Name[es]" in c) ? c["Name[es]"] : c["Name"]
+        m = ("Comment[es]" in c) ? c["Comment[es]"] : ("Comment" in c) ? c["Comment"] : ("GenericName[es]" in c) ? c["GenericName[es]"] : c["GenericName"]
+        print id "\t" substr(n, 1, 128) "\t" substr(m, 1, 128)
+      }' "$f")
+    [ -n "$linea" ] || continue
+    printf 'p\t%s\n' "$linea"
+    icono=$(sed -n 's/^Icon=//p' "$f" | head -1)
+    png=""
+    case "$icono" in
+      "") ;;
+      /*) case "$icono" in *.png) [ -f "$icono" ] && png=$icono;; esac;;
+      *) for t in 48x48 64x64 96x96 128x128 32x32 256x256; do
+           for b in /usr/share/icons/hicolor /var/lib/flatpak/exports/share/icons/hicolor /home/caja/.local/share/flatpak/exports/share/icons/hicolor; do
+             [ -f "$b/$t/apps/$icono.png" ] && png="$b/$t/apps/$icono.png" && break 2
+           done
+         done
+         [ -z "$png" ] && [ -f "/usr/share/pixmaps/$icono.png" ] && png="/usr/share/pixmaps/$icono.png";;
+    esac
+    if [ -n "$png" ] && [ "$(stat -c %s "$png")" -le 49152 ]; then
+      printf 'icono %s %s\n' "$id" "$(base64 -w0 "$png")"
+    fi
+  done
+done
+echo fin
+"""
 ARCH_GUIONES["./usr/local/bin/dashos-abrir-firefox"] = (
     "#!/bin/sh\n# Firefox desde el dock de DashOS: lo de prueba-firefox, sin el aviso por hvc0.\nexec prueba-firefox \"$@\"\n")
 ARCH_FICHEROS["./etc/systemd/system/dashos-agente.service"] = (

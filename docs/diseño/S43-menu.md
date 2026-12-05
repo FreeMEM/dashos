@@ -26,7 +26,10 @@ caja abre al arrancar todo lo que hay ahí.
 
 Para Linux, la lista sale de los mismos `.desktop` de los que ya salen los iconos (L7, `arch_iconos`), con los que
 son `Type=Application` y no llevan `NoDisplay=true`. Cada línea: `id`, nombre y comentario, separados por
-tabuladores. Más adelante, la caja manda su lista al arrancar y cada vez que `pacman` o Flatpak instalan algo.
+tabuladores. Con la caja en marcha (todo es una caja, tarea 3, 2026-12-05), la de verdad: el agente del invitado
+manda su lista con los iconos al empezar y cada vez que cambian sus cajones de `.desktop` (los de `pacman` y los de
+Flatpak; se mira cada 5 s), y la barra se la pide a la caja por `sesiones` (`PROGRAMAS_LINUX`) cada vez que abre el
+lanzador. La de `SYS:Prefs/Menu/Linux` queda para cuando la caja no está en marcha.
 
 Las dos listas están en `SYS:Prefs`, que la barra ya lee (de ahí saca la zona horaria): no necesita más permisos.
 

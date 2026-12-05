@@ -124,6 +124,8 @@ static SALIDAS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::n
 /// Dónde se leen el bzImage y lo del sistema.
 const VA_SISTEMA: usize = 0x1800_0000;
 const VA_LINUX: usize = 0x2000_0000;
+/// Donde se proyecta un momento la memoria de la lista de programas que se da (`PROGRAMAS_LINUX`).
+const VA_PROGRAMAS: usize = 0x35_0000_0000;
 /// Los aparatos virtio-mmio: de 4 KB, seguidos desde aquí, cada uno con su pin del IOAPIC (de los de ISA que la tabla MP
 /// lleva a sus pines, sin el 4 de COM1 ni el 8 del reloj del CMOS).
 const VIRTIO: u64 = 0xD000_0000;
@@ -251,10 +253,19 @@ fn escuchar_programas(sesiones: u32) -> bool {
 fn hilo_ordenes(lectura: u64) -> u64 {
     use dashos::protocolo::sesiones as ps;
     let mut b = [0u8; 8 + ps::MAX_PROGRAMA_LINUX];
+    let mut ll = [0u32; 1];
     loop {
-        let (n, _) = dashos::canal_leer(lectura as u32, &mut b, &mut []);
+        let (n, k) = dashos::canal_leer(lectura as u32, &mut b, &mut ll);
         if n == dashos::E_CERRADO {
             return 0;
+        }
+        if n >= 4 && k == 1 && u32::from_le_bytes(b[0..4].try_into().unwrap()) == ps::PROGRAMAS_LINUX {
+            dar_programas(ll[0]);
+            dashos::cerrar(ll[0]);
+            continue;
+        }
+        for &l in &ll[..k.max(0) as usize] {
+            dashos::cerrar(l);
         }
         if n < 8 || u32::from_le_bytes(b[0..4].try_into().unwrap()) != ps::LANZAR_LINUX {
             continue;
@@ -279,18 +290,157 @@ fn hilo_ordenes(lectura: u64) -> u64 {
     }
 }
 
+// --- Todo es una caja, tarea 3: los programas instalados en el invitado, para el menú de la barra ---
+//
+// El agente manda por hvc1, al empezar y cada vez que cambian sus `.desktop` (`dashos-programas`, de
+// `caja_linux_invitado.py`): "programas", una línea "p\t<nombre>\t<lo que se ve>\t<comentario>" por programa, "icono
+// <nombre> <PNG en base64>" y "fin". La caja se queda con la última lista entera y se la da a quien la pida por
+// `sesiones` (`PROGRAMAS_LINUX`).
+
+/// Una lista del agente: las líneas, en el formato de `SYS:Prefs/Menu/Linux`, y los iconos.
+#[derive(Default)]
+struct Programas {
+    lista: String,
+    iconos: Vec<(String, Vec<u8>)>,
+}
+
+/// La última lista entera que mandó el agente.
+static PROGRAMAS: Compartida<Option<Programas>> = Compartida::nueva(None);
+/// Como mucho: programas, bytes de un icono y de una línea de hvc1.
+const MAX_PROGRAMAS: usize = 512;
+const MAX_ICONO: usize = 48 * 1024;
+const MAX_LINEA_AGENTE: usize = 80 * 1024;
+
+/// Los bytes de un texto en base64 (sin saltos), o nada si no lo es.
+fn de_base64(t: &[u8]) -> Option<Vec<u8>> {
+    let valor = |c: u8| -> Option<u32> {
+        Some(match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        } as u32)
+    };
+    let t = t.strip_suffix(b"==").or_else(|| t.strip_suffix(b"=")).unwrap_or(t);
+    let mut v = Vec::with_capacity(t.len() * 3 / 4);
+    for trozo in t.chunks(4) {
+        let mut n = 0u32;
+        for (i, &c) in trozo.iter().enumerate() {
+            n |= valor(c)? << (18 - 6 * i);
+        }
+        let bytes = n.to_be_bytes();
+        v.extend_from_slice(&bytes[1..trozo.len()]);
+    }
+    Some(v)
+}
+
+/// Contesta un `PROGRAMAS_LINUX` por `respuesta`: la lista en una memoria solo de leer (`lista_programas_linux`).
+fn dar_programas(respuesta: u32) {
+    let blob = PROGRAMAS.con(|p| {
+        let p = p.as_ref()?;
+        let mut b = Vec::new();
+        b.extend_from_slice(&(p.lista.len() as u32).to_le_bytes());
+        b.extend_from_slice(p.lista.as_bytes());
+        b.extend_from_slice(&(p.iconos.len() as u32).to_le_bytes());
+        for (id, png) in &p.iconos {
+            b.extend_from_slice(&(id.len() as u32).to_le_bytes());
+            b.extend_from_slice(id.as_bytes());
+            b.extend_from_slice(&(png.len() as u32).to_le_bytes());
+            b.extend_from_slice(png);
+        }
+        Some(b)
+    });
+    let Some(blob) = blob else {
+        dashos::canal_escribir(respuesta, &dashos::protocolo::archivos::NO_EXISTE.to_le_bytes(), &[]);
+        return;
+    };
+    let m = dashos::memoria_crear(blob.len());
+    if (m as i32) <= 0 || dashos::memoria_proyectar(m as u32, VA_PROGRAMAS, true) != 0 {
+        if (m as i32) > 0 {
+            dashos::cerrar(m as u32);
+        }
+        dashos::canal_escribir(respuesta, &(-1i32).to_le_bytes(), &[]);
+        return;
+    }
+    // SAFETY: la memoria recién creada, proyectada aquí y de al menos `blob.len()` bytes.
+    unsafe { core::ptr::copy_nonoverlapping(blob.as_ptr(), VA_PROGRAMAS as *mut u8, blob.len()) };
+    dashos::memoria_quitar(VA_PROGRAMAS);
+    let copia = dashos::llave_duplicar(m as u32, dashos::LEER | dashos::TRANSFERIR, 0);
+    dashos::cerrar(m as u32);
+    let mut r = [0u8; 8];
+    r[4..8].copy_from_slice(&(blob.len() as u32).to_le_bytes());
+    if copia > 0 {
+        if dashos::canal_escribir(respuesta, &r, &[copia as u32]) != 0 {
+            dashos::cerrar(copia as u32);
+        }
+    } else {
+        dashos::canal_escribir(respuesta, &(-1i32).to_le_bytes(), &[]);
+    }
+}
+
 /// La segunda consola (hvc1): lo que lee el agente del invitado. Las órdenes se guardan hasta que él dice "listo" (con
 /// la caja bajo demanda, la primera llega antes de que Linux arranque; antes de que el agente abra hvc1 se perderían).
-struct Agente;
+#[derive(Default)]
+struct Agente {
+    /// Lo que va llegando de la línea de ahora.
+    linea: Vec<u8>,
+    /// La lista que se está recibiendo (entre "programas" y "fin").
+    nueva: Option<Programas>,
+}
+
+impl Agente {
+    /// Una línea entera del agente.
+    fn linea(&mut self, l: &[u8]) {
+        if l == b"listo" {
+            if !AGENTE_LISTO.swap(true, Ordering::AcqRel) {
+                println!("  [caja-linux] el agente del invitado está listo");
+                COMPARTIDO.aviso.store(true, Ordering::Release);
+            }
+        } else if l == b"programas" {
+            self.nueva = Some(Programas::default());
+        } else if l == b"fin" {
+            if let Some(p) = self.nueva.take() {
+                let n = p.lista.lines().count();
+                println!("  [caja-linux] el invitado tiene {} programas en su menú ({} con icono)", n, p.iconos.len());
+                PROGRAMAS.con(|v| *v = Some(p));
+            }
+        } else if let (Some(p), Some(resto)) = (self.nueva.as_mut(), l.strip_prefix(b"p\t")) {
+            if let Ok(t) = core::str::from_utf8(resto)
+                && p.lista.lines().count() < MAX_PROGRAMAS
+                && !t.contains('\n')
+            {
+                p.lista.push_str(t);
+                p.lista.push('\n');
+            }
+        } else if let (Some(p), Some(resto)) = (self.nueva.as_mut(), l.strip_prefix(b"icono ")) {
+            let mut partes = resto.splitn(2, |&c| c == b' ');
+            let (id, datos) = (partes.next().unwrap_or(b""), partes.next().unwrap_or(b""));
+            if let (Ok(id), Some(png)) = (core::str::from_utf8(id), de_base64(datos))
+                && !id.is_empty()
+                && png.len() <= MAX_ICONO
+                && png.starts_with(b"\x89PNG")
+                && p.iconos.len() < MAX_PROGRAMAS
+            {
+                p.iconos.push((String::from(id), png));
+            }
+        }
+    }
+}
 
 static AGENTE_LISTO: AtomicBool = AtomicBool::new(false);
 
 impl ExtremoConsola for Agente {
-    /// De lo que escribe el agente por hvc1 solo cuenta "listo" (lo demás lo dice por hvc0).
+    /// Lo que escribe el agente por hvc1, por líneas: "listo" y la lista de programas (lo demás lo dice por hvc0).
     fn salida(&mut self, datos: &[u8]) {
-        if datos.windows(5).any(|w| w == b"listo") && !AGENTE_LISTO.swap(true, Ordering::AcqRel) {
-            println!("  [caja-linux] el agente del invitado está listo");
-            COMPARTIDO.aviso.store(true, Ordering::Release);
+        for &c in datos {
+            if c == b'\n' {
+                let l = core::mem::take(&mut self.linea);
+                self.linea(l.strip_suffix(b"\r").unwrap_or(&l));
+            } else if self.linea.len() < MAX_LINEA_AGENTE {
+                self.linea.push(c);
+            }
         }
     }
     fn hay_entrada(&self) -> bool {
@@ -576,7 +726,7 @@ fn principal() -> u64 {
         d.mq.poner(VIRTIO + 0x4000, Box::new(TransporteMmio::nuevo(caja_vmm::virtio::red::Red::nueva(Box::new(r), mac))), PINES[4]);
     }
     // L5: la segunda consola, la del agente (los programas que pide el dock).
-    d.mq.poner(VIRTIO + 0x3000, Box::new(TransporteMmio::nuevo(Consola::nueva(Box::new(Agente)))), PINES[3]);
+    d.mq.poner(VIRTIO + 0x3000, Box::new(TransporteMmio::nuevo(Consola::nueva(Box::new(Agente::default())))), PINES[3]);
     // Todo es una caja, tarea 2: el globo, como en ARM (aviso-cajas). Con memoria baja en DashOS, el invitado devuelve
     // RAM; con memoria normal, se le da otra vez. Los aparatos no tocan lo que esté en el globo.
     // Y arranca con la mitad de su RAM (con 1 GB o más; `DASHOS_CAJA_GLOBO_INICIAL_MB` al compilar la cambia): el globo

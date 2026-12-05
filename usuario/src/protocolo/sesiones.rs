@@ -220,6 +220,60 @@ pub const MAX_CAMINO_AMIGA: usize = 200;
 /// Como `LANZAR_AMIGA`, a la caja que escucha (la caja Linux también se apunta con `ESCUCHAR_LANZAR`).
 pub const LANZAR_LINUX: u32 = 34;
 pub const MAX_PROGRAMA_LINUX: usize = 64;
+/// Todo es una caja, tarea 3: de la barra, el dock, el Workbench o el explorador (`LANZADORES`), los programas instalados
+/// en la caja Linux (sus `.desktop` y sus iconos, lo que el agente del invitado le dijo la última vez), con una llave de
+/// contestar. `sesiones` pasa la orden a la caja que escucha (`ESCUCHAR_LANZAR`), con una copia de esa llave de un solo
+/// uso, y la caja contesta directamente: un i32 (0) y un u32 (lo que mide), con una memoria solo de leer, en el formato
+/// de `lista_programas_linux`. Sin caja que escuche (o sin lista todavía), `NO_EXISTE`; a otro programa, `PROTEGIDO`.
+pub const PROGRAMAS_LINUX: u32 = 37;
+
+/// Lee lo que da la caja con `PROGRAMAS_LINUX`: la lista, en el formato de `SYS:Prefs/Menu/Linux` (una línea por programa:
+/// nombre del `.desktop`, lo que se ve y el comentario, separados por tabuladores), y los iconos, (nombre, PNG). El
+/// formato: u32 largo de la lista, la lista, u32 cuántos iconos y, por cada uno, u32 largo del nombre, el nombre, u32 largo
+/// del PNG y el PNG (todo little-endian). `None` si no cuadra.
+pub fn lista_programas_linux(b: &[u8]) -> Option<(&str, IconosLinux<'_>)> {
+    let n = u32::from_le_bytes(b.get(0..4)?.try_into().ok()?) as usize;
+    let lista = core::str::from_utf8(b.get(4..4usize.checked_add(n)?)?).ok()?;
+    let cuantos = u32::from_le_bytes(b.get(4 + n..8 + n)?.try_into().ok()?);
+    Some((lista, IconosLinux { b, p: 8 + n, quedan: cuantos.min(1024) }))
+}
+
+/// Los iconos de `lista_programas_linux`: (nombre, PNG). Se para en el primero que no cuadra.
+pub struct IconosLinux<'a> {
+    b: &'a [u8],
+    p: usize,
+    quedan: u32,
+}
+
+impl<'a> Iterator for IconosLinux<'a> {
+    type Item = (&'a str, &'a [u8]);
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.quedan == 0 {
+            return None;
+        }
+        self.quedan -= 1;
+        let b = self.b;
+        let u32_en = |i: usize| -> Option<usize> { Some(u32::from_le_bytes(b.get(i..i.checked_add(4)?)?.try_into().ok()?) as usize) };
+        let r = (|| {
+            let ln = u32_en(self.p)?;
+            let id = core::str::from_utf8(b.get(self.p + 4..(self.p + 4).checked_add(ln)?)?).ok()?;
+            let q = self.p + 4 + ln;
+            let lp = u32_en(q)?;
+            let png = b.get(q + 4..(q + 4).checked_add(lp)?)?;
+            Some((id, png, q + 4 + lp))
+        })();
+        match r {
+            Some((id, png, p)) => {
+                self.p = p;
+                Some((id, png))
+            }
+            None => {
+                self.quedan = 0;
+                None
+            }
+        }
+    }
+}
 /// De la barra (S43, buscar archivos; lo pidió el usuario): buscar por nombre en los archivos de quien está delante
 /// (orden, largo (u32) y lo que se busca, hasta `MAX_BUSCAR` bytes sin letras de control). La barra es del sistema y no
 /// lee `Home:`: `sesiones` se lo pasa al explorador de esa persona por su canal (sin marca: `PEDIDO_BUSCAR` y el texto),
