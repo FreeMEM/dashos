@@ -2043,8 +2043,16 @@ pub unsafe extern "C" fn dash_ui_request(win: i32, titulo: *const c_char, t: *co
     if r <= PREGUNTA { 0 } else { r - PREGUNTA - 1 }
 }
 
-/// El siguiente evento; -1 para acabar (la primera ventana cerrada sin `dash_ui_on`, sin compositor o sin ventanas
-/// abiertas).
+/// x86-64: la frecuencia del TSC, que el kernel da en rdi al programa y guarda el `_start` del programa de Dash
+/// (no el de la biblioteca dashos): sin ella, los temporizadores del kit no miden bien (Dash 3.0, E12b). En DashOS
+/// solo (el escritorio de Dash no la usa).
+#[cfg(all(target_arch = "x86_64", target_os = "none"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_tsc(frecuencia: u64) {
+    dashos::FRECUENCIA.store(frecuencia, core::sync::atomic::Ordering::Relaxed);
+}
+
+
 /// El siguiente evento sin esperar: 0 si no hay ninguno, -1 si no queda ventana (mui_poll_event de Dash).
 #[unsafe(no_mangle)]
 pub extern "C" fn dash_ui_poll_event() -> i32 {
@@ -2052,6 +2060,8 @@ pub extern "C" fn dash_ui_poll_event() -> i32 {
     e.sondear(|id| !(PREGUNTA..=PREGUNTA + 64).contains(&id))
 }
 
+/// El siguiente evento; -1 para acabar (la primera ventana cerrada sin `dash_ui_on`, sin compositor o sin ventanas
+/// abiertas).
 #[unsafe(no_mangle)]
 pub extern "C" fn dash_ui_wait_event() -> i32 {
     let e = est();

@@ -90,6 +90,8 @@ void dash_ui_set_active(int32_t objeto);
 int32_t dash_ui_active(int32_t ventana);
 int32_t dash_ui_get_cursor(int32_t objeto);
 void dash_ui_set_cursor(int32_t objeto, int32_t pos);
+/* x86-64: la frecuencia del TSC que el kernel dio al programa (la llama el arranque de Dash) */
+void dash_ui_tsc(uint64_t frecuencia);
 /* El siguiente evento sin esperar: 0 si no hay, -1 si no queda ventana */
 int32_t dash_ui_poll_event(void);
 /* C4: el temporizador, uno solo (dash_ui_wait_event da id dentro de ms; ms o id 0 lo quita), un botón pulsado por el
