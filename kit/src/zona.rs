@@ -166,6 +166,13 @@ impl Clase for Zona {
         if codigo == 15 && !e.toma_tab {
             return None;
         }
+        // (soltar una tecla, o pulsar solo un modificador, no es un evento: va con la tecla siguiente, como en MUI)
+        if !pulsada || matches!(codigo, 29 | 42 | 54 | 56 | 58 | 97 | 100 | 125 | 126) {
+            if codigo == e.tecla {
+                e.tecla_pulsada = pulsada;
+            }
+            return Some(Vec::new());
+        }
         e.que = TECLA;
         e.tecla = codigo;
         e.tecla_pulsada = pulsada;
@@ -249,8 +256,10 @@ mod pruebas {
             assert_eq!((e.que, e.tecla, e.tecla_pulsada, e.letra), (TECLA, 30, true, 'A'));
             assert_eq!(e.modificadores & crate::teclado::MAYUS, crate::teclado::MAYUS);
         }
+        let ent = i.arbol.leer(z, atr::ENTRADA).map_or(0, Valor::int);
         i.tecla(30, false);
         assert!(!estado.borrow().tecla_pulsada);
+        assert_eq!(i.arbol.leer(z, atr::ENTRADA).map_or(0, Valor::int), ent, "soltar no es un evento");
         // el puntero sale
         i.raton(r.x + 20, r.y + r.h + 40, false);
         assert!(!estado.borrow().dentro);
