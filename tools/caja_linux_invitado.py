@@ -258,6 +258,8 @@ CONFIG_SND=y
 CONFIG_SND_PROC_FS=y
 CONFIG_SND_DRIVERS=y
 CONFIG_SND_VIRTIO=y
+CONFIG_FUSE_FS=y
+CONFIG_VIRTIO_FS=y
 """
 
 INIT = r"""#!/bin/sh
@@ -686,6 +688,12 @@ if X86:
         "<script>b.onclick=()=>{const c=new AudioContext(),o=c.createOscillator(),g=c.createGain();g.gain.value=0.5;"
         "o.frequency.value=440;o.connect(g).connect(c.destination);o.start();o.stop(c.currentTime+3);"
         "e.textContent='Suena a '+c.sampleRate+' Hz';}</script></body>\n")
+    # Todo es una caja, tarea 4: las carpetas que el usuario comparte con la caja (como en ChromeOS; virtio-fs con la
+    # etiqueta "dashos", `ficheros_caja.rs`). Dentro, en /mnt/DashOS, y a mano del usuario en ~/DashOS. Sin el
+    # aparato (una caja vieja, o sin el servicio de archivos), el montaje falla y se sigue.
+    ARCH_FICHEROS["./etc/fstab"] += ("# Las carpetas compartidas con DashOS, por virtio-fs.\n"
+                                     "dashos  /mnt/DashOS  virtiofs  nofail,x-systemd.device-timeout=2s  0 0\n")
+    ARCH_ENLACES_X86["./home/caja/DashOS"] = "/mnt/DashOS"
 else:
     ARCH_ENLACES_X86 = {}
 

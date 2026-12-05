@@ -274,3 +274,26 @@ La caja Linux de x86 tiene el mismo globo que la de ARM.
 - `cargo test` de `caja-linux/vmm`: 10 pruebas nuevas del servidor (`tests/fuse.rs`, con carpetas en memoria y un
   invitado hostil) y `ficheros_por_la_cola` (por el transporte, con las cadenas partidas); el aparato también en
   `a_lo_loco`. `caja-linux-x86` compila para x86. Sin probar con un Linux de verdad.
+
+## 2026-12-05: "Compartir con Linux", las carpetas compartidas en x86 (todo es una caja, tarea 4; lo pidió el usuario)
+
+- Como en ChromeOS (S7): la caja Linux solo ve las carpetas de `Home:` que la persona comparte. La lista es
+  `Home:Prefs/Linux/compartidas`, un camino por línea (`usuario/src/compartidas_linux.rs`).
+- `usuario/src/ficheros_caja.rs`: el `Ficheros` del servidor FUSE sobre el servicio de archivos. La raíz del montaje es
+  virtual: una entrada por carpeta compartida, con la lista releída cada segundo; en ella no se crea, borra ni
+  renombra (EACCES). Los enlaces dan ENOENT.
+- `caja-linux-x86` pone el aparato (virtio-fs, etiqueta "dashos", uid y gid 1100) si tiene la llave "archivos";
+  `sesiones` le da `Home:` al entrar la persona.
+- El invitado (`tools/caja_linux_invitado.py`): `CONFIG_VIRTIO_FS`, la línea de fstab que monta `/mnt/DashOS` y el
+  enlace `/home/caja/DashOS`.
+- El explorador: botón derecho sobre una carpeta de `Home:`, "Compartir con Linux" o "Dejar de compartir con Linux".
+- Falta: dejar de compartir desde Ajustes; ceder a la caja solo las carpetas compartidas y no `Home:` entero (hoy el
+  límite lo pone `ficheros_caja.rs`, no el servicio); ARM. Foot abre como root en `/`, así que su `~` no es
+  `/home/caja` y el atajo `~/DashOS` no se ve desde él.
+
+### Comprobado
+
+- `make -C kernel x86-uso` con el disco de Arch rehecho, en QEMU con QMP: Ana crea `Home:Proyecto` y la comparte desde
+  el explorador. En Foot, `/mnt/DashOS` lista `Proyecto` (1100:1100); `touch` y `cp /etc/os-release` crean
+  ficheros ahí (426 bytes), y el explorador de DashOS los muestra en `Home:Proyecto`. Sin probar: dejar de compartir
+  con la caja en marcha, renombrar y borrar desde Linux, y ARM.

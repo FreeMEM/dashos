@@ -50,6 +50,8 @@ mod tema_linux;
 mod iconos_amiga;
 #[path = "../idiomas.rs"]
 mod idiomas;
+#[path = "../compartidas_linux.rs"]
+mod compartidas_linux;
 
 /// Lo único con `unsafe`: ver como bytes o píxeles la memoria proyectada (la ventana del servicio y los búferes).
 #[allow(unsafe_code)]
@@ -71,7 +73,7 @@ mod memoria {
 }
 
 use alloc::collections::BTreeMap;
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use dashos::println;
 pub use dashos::protocolo::archivos;
@@ -826,6 +828,9 @@ pub enum Accion {
     Recargar,
     Rejilla,
     Lista,
+    /// Todo es una caja, tarea 4: compartir una carpeta de `Home:` con la caja Linux (o dejar de hacerlo).
+    CompartirLinux,
+    NoCompartirLinux,
 }
 
 pub struct Menu {
@@ -1934,6 +1939,62 @@ impl App {
     }
 
     /// Propiedades: la Información del Workbench (comentario, permisos y bits del Amiga, dueño), en un diálogo.
+    // --- Compartir con la caja Linux (todo es una caja, tarea 4) ---
+
+    /// El camino en `Home:` de la carpeta elegida (una sola, y en `Home:`).
+    fn carpeta_de_home(&self, k: usize) -> Option<String> {
+        let p = self.ventanas[k].p();
+        if p.lugar.raiz != RAIZ_HOME || p.sel.cuantos() != 1 {
+            return None;
+        }
+        let c = p.sel.elegidos().first().and_then(|&i| p.cosa(i)).filter(|c| c.e.cajon)?;
+        let l = c.donde.hijo(&c.e.nombre);
+        (l.raiz == RAIZ_HOME).then(|| l.nombres.join("/"))
+    }
+
+    /// Lo que hay en `Home:Prefs/Linux/compartidas` (vacío si no está).
+    fn lista_linux(&mut self) -> String {
+        let mut fs = self.fs();
+        let Ok(prefs) = ops::abrir_cajon(&mut fs, RAIZ_HOME, "Prefs") else { return String::new() };
+        let linux = ops::abrir_cajon(&mut fs, prefs, "Linux");
+        ops::cerrar(&mut fs, prefs);
+        let Ok(linux) = linux else { return String::new() };
+        let datos = ops::leer_pequeno(&mut fs, linux, "compartidas");
+        ops::cerrar(&mut fs, linux);
+        datos.map(|d| String::from_utf8_lossy(&d).into_owned()).unwrap_or_default()
+    }
+
+    fn compartir_linux(&mut self, k: usize, compartir: bool) {
+        let Some(camino) = self.carpeta_de_home(k) else { return };
+        let lista = compartidas_linux::con(&self.lista_linux(), &camino, compartir);
+        let mut fs = self.fs();
+        let e = match ops::cajon_o_crear(&mut fs, RAIZ_HOME, "Prefs") {
+            Ok(prefs) => {
+                let linux = ops::cajon_o_crear(&mut fs, prefs, "Linux");
+                ops::cerrar(&mut fs, prefs);
+                match linux {
+                    Ok(linux) => {
+                        let e = ops::reescribir(&mut fs, linux, "compartidas", lista.as_bytes());
+                        ops::cerrar(&mut fs, linux);
+                        e
+                    }
+                    Err(e) => e,
+                }
+            }
+            Err(e) => e,
+        };
+        let nombre = camino.rsplit('/').next().unwrap_or(&camino).to_string();
+        println!("  [explorador] {} \"{}\" con Linux: {}", if compartir { "comparte" } else { "deja de compartir" }, camino, e);
+        let texto = if e != a::BIEN {
+            trf(182, "No se pudo cambiar lo que se comparte con Linux: {}", &[&ops::texto_error(e)])
+        } else if compartir {
+            trf(180, "\"{}\" se comparte con Linux: en la caja, en ~/DashOS", &[&nombre])
+        } else {
+            trf(181, "\"{}\" ya no se comparte con Linux", &[&nombre])
+        };
+        self.avisar(k, texto, None);
+    }
+
     fn propiedades(&mut self, k: usize) {
         let p = self.ventanas[k].p();
         let el = p.sel.elegidos();
@@ -2142,6 +2203,18 @@ impl App {
                 (tr(75, "Propiedades"), Accion::Propiedades, p.busca.is_none(), "Propiedades"),
             ]
         };
+        let mut opciones = opciones;
+        // Todo es una caja, tarea 4: una carpeta de `Home:` se comparte con la caja Linux (como en ChromeOS).
+        if sobre_cosa && !papelera
+            && let Some(camino) = self.carpeta_de_home(k)
+        {
+            let lista = self.lista_linux();
+            opciones.push(if compartidas_linux::esta(&lista, &camino) {
+                (tr(179, "Dejar de compartir con Linux"), Accion::NoCompartirLinux, true, "Dejar de compartir con Linux")
+            } else {
+                (tr(178, "Compartir con Linux"), Accion::CompartirLinux, true, "Compartir con Linux")
+            });
+        }
         self.ventanas[k].menu = Some(Menu { x, y, opciones, encima: None });
         self.presentar(k);
         let v = &self.ventanas[k];
@@ -2228,6 +2301,7 @@ impl App {
                 self.decir_ventana(k);
             }
             Accion::Rejilla | Accion::Lista => self.poner_vista(k, accion == Accion::Lista),
+            Accion::CompartirLinux | Accion::NoCompartirLinux => self.compartir_linux(k, accion == Accion::CompartirLinux),
         }
         self.presentar(k);
     }

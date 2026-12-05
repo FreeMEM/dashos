@@ -74,6 +74,10 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     // `Home:` hasta que la lance `sesiones` como la persona. Lee de ahí su ajuste (`ENVARC:Amiga/maquina`) y la ROM que
     // dice. El disco, solo para leer (`RAICES_DE_MAS`): su `SYS:`, con lo de fábrica.
     ("caja-maquina", 1000, 1000, 0, "Estado/Servicios/caja-maquina"),
+    // Todo es una caja, tarea 4: la caja Linux, de Ana y sin derechos, para las carpetas compartidas (virtio-fs). Su
+    // raíz 0 es un cajón suyo vacío (sin raíz no hay alta); el `Home:` se lo da `sesiones` al entrar (`RECIBEN_HOME`),
+    // y el invitado solo ve las carpetas de `Home:Prefs/Linux/compartidas` (`ficheros_caja.rs`).
+    ("caja-linux", 1000, 1000, 0, "Estado/Servicios/caja-linux"),
     // kit-c: la prueba de las ventanas de Dash, de Ana, sin derechos y encerrada en su cajón: lee su catálogo de
     // `Locale/Catalogs` de ahí (LOCALE:, provisional hasta las asignaciones).
     ("dash-ventana", 1000, 1000, 0, "Estado/Servicios/dash-ventana"),

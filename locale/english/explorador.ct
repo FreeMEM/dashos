@@ -533,3 +533,18 @@ Choose a program for {}
 MSG_177
 There are no programs in SYS:Programas
 ; No hay programas en SYS:Programas
+MSG_178
+Share with Linux
+; Compartir con Linux
+MSG_179
+Stop sharing with Linux
+; Dejar de compartir con Linux
+MSG_180
+\"{}\" is shared with Linux: in the box, at ~/DashOS
+; \"{}\" se comparte con Linux: en la caja, en ~/DashOS
+MSG_181
+\"{}\" is no longer shared with Linux
+; \"{}\" ya no se comparte con Linux
+MSG_182
+Could not change what is shared with Linux: {}
+; No se pudo cambiar lo que se comparte con Linux: {}

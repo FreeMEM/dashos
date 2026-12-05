@@ -76,5 +76,5 @@ pub(super) static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // L1 (`docs/CAJA_LINUX_X86_LOOP.md`): la caja Linux de x86 (`caja_linux_x86.rs`), con el nombre de la de ARM (el que
     // `sesiones` conoce para el permiso de máquinas): el kernel (llave "linux", si la imagen lo lleva), la partición de la
     // caja por "disco" y el puente de Wayland por "ventanas". Sin kernel o sin partición, no hace nada.
-    ("caja-linux", programa!("caja-linux-x86"), &[("sistema", DATOS), ("linux", DATOS | OPCIONAL)], &["ventanas", "sesiones", "red", "disco", "sonido"]),
+    ("caja-linux", programa!("caja-linux-x86"), &[("sistema", DATOS), ("linux", DATOS | OPCIONAL)], &["ventanas", "sesiones", "red", "disco", "sonido", "archivos"]),
 ];
