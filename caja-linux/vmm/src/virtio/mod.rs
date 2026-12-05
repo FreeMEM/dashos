@@ -7,6 +7,7 @@ pub mod globo;
 pub mod gpu;
 pub mod mmio;
 pub mod red;
+pub mod sonido;
 pub mod vsock;
 
 use crate::memoria::MemoriaInvitado;
