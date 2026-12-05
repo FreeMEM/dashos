@@ -407,3 +407,25 @@ Fuentes: [DMS](https://github.com/AvengeMedia/DankMaterialShell), [su documentac
 [DMS 1.6](https://linuxiac.com/?p=218768), [mango](https://github.com/mangowm/mango),
 [su documentación](https://mangowm.github.io/docs), [`mmsg`](https://man.archlinux.org/man/mmsg.1.en.txt),
 [mango en It's FOSS](https://itsfoss.com/mangowm-explore/).
+
+### Paso 1, primera parte: el reparto de ventanas (2026-12-03)
+
+En `wayland/src/mosaico.rs` (con sus pruebas) y en `Escena::revisar_mosaico`, que el compositor llama tras cada tanda
+de mensajes. Cada espacio de trabajo tiene su disposición: **flotante** (la de serie), **columnas** (como niri),
+**maestro y pila**, **rejilla** y **monóculo** (como mango). Con 8 píxeles de hueco entre ventanas y alrededor.
+
+- **Super+T**: la disposición siguiente del espacio que se ve.
+- **Super+Izquierda y Super+Derecha**: el teclado a la ventana de al lado del reparto. En columnas, la tira se desplaza
+  para que se vea entera. En flotante, la tecla sigue llegando a la ventana, como antes.
+- **Super+R**: el ancho siguiente de la columna (1/3, 1/2, 2/3 y entera; nace a la mitad).
+- **Super+F**: la ventana flota encima del reparto, o vuelve a él. Arrastrarla por su barra (o con Super) también la
+  saca, y se queda donde se suelte (S10).
+- Flotan siempre: los diálogos de tamaño fijo, las ventanas maximizadas, los emergentes y las ventanas de la caja Amiga
+  (no cambian de tamaño cuando se les pide).
+
+Visto en `x86-uso` a 1920 × 1080 con el explorador, Ajustes y HippoPlayer: las cuatro disposiciones, el paso entre
+columnas y los anchos. Capturas fuera de git.
+
+**Queda** (del paso 1): la vista general; que la barra enseñe la disposición del espacio y deje cambiarla con el ratón;
+guardar la disposición de cada espacio en `ENVARC:`; un OSD al cambiarla; y, con varios monitores, que las columnas
+que no caben no se asomen al monitor de al lado (hoy se ven allí).

@@ -41,6 +41,8 @@ pub mod menus;
 // S27: el dock y los avisos en pantalla (`dashos_dock_v1`), en su fichero.
 #[path = "dock_escena.rs"]
 pub mod dock;
+#[path = "mosaico.rs"]
+pub mod mosaico;
 
 /// Errores de `zwp_linux_buffer_params_v1` (de `linux-dmabuf-v1.xml`, G6).
 pub const DMABUF_USADO: u32 = 0;
@@ -154,6 +156,10 @@ const KEY_IZQUIERDA: u32 = 105;
 const KEY_DERECHA: u32 = 106;
 const KEY_L: u32 = 38;
 const KEY_A: u32 = 30;
+/// S27 (sección 10): las teclas del reparto de ventanas, con Super.
+const KEY_T: u32 = 20;
+const KEY_F: u32 = 33;
+const KEY_R: u32 = 19;
 /// Las teclas del volumen (S27), que van al panel rápido.
 const KEY_SILENCIO: u32 = 113;
 const KEY_BAJAR_VOLUMEN: u32 = 114;
@@ -505,6 +511,12 @@ pub struct Xdg {
     /// Se respetan al redimensionar desde el compositor y al maximizar (`limitar`).
     pub minimo: (i32, i32),
     pub maximo: (i32, i32),
+    /// S27 (sección 10): el turno en que salió (el orden del reparto), si flota encima del reparto (Super+F, o
+    /// arrastrada), el sitio que le dio el reparto la última vez (con su barra) y el paso de ancho de su columna.
+    pub turno: u64,
+    pub flotante: bool,
+    pub en_mosaico: Option<Rect>,
+    pub ancho_columna: u8,
 }
 
 impl Xdg {
@@ -649,6 +661,8 @@ pub struct Escena<M: Memorias> {
     pub espacio: u32,
     /// Lo último que se dijo a las barras de los espacios (el que se ve y los que tienen ventanas).
     espacios_dichos: (u32, u32),
+    /// S27 (sección 10): cómo coloca sus ventanas cada espacio.
+    pub mosaico: mosaico::Mosaico,
     /// Los espacios por decir a cada barra (S27): barra, objeto, el que se ve y los ocupados. Quien atiende los manda
     /// con `avisar_espacios`.
     pub avisos_espacios: Vec<(Cliente, u32, u32, u32)>,
@@ -914,6 +928,7 @@ impl<M: Memorias> Escena<M> {
             super_sola: false,
             espacio: 1,
             espacios_dichos: (0, 0),
+            mosaico: mosaico::Mosaico::default(),
             avisos_espacios: Vec::new(),
             avisos_volumen: Vec::new(),
             estado_escritorio: None,
@@ -3123,8 +3138,12 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                             escena.recien_colocadas.push((cliente, x, y));
                             // S27: en el espacio de trabajo que se ve.
                             let espacio = escena.espacio;
+                            let turno = escena.mosaico.turno();
                             if let Some(x) = escena.clientes.get_mut(&cliente).and_then(|c| c.superficies.get(&objeto).and_then(|s| s.rol).and_then(|r| c.xdg.get_mut(&r))) {
                                 x.espacio = espacio;
+                                // Y su turno en el reparto (la última), con el ancho de serie.
+                                x.turno = turno;
+                                x.ancho_columna = mosaico::ANCHO_DE_SERIE;
                             }
                             // Una ventana nueva se lleva el teclado, como en cualquier escritorio, salvo que se esté
                             // escribiendo en la de otro programa (S8): entonces sale encima, pero sin el teclado.
@@ -3662,6 +3681,7 @@ impl<M: Memorias> Escena<M> {
                         if let (true, Some((x, y))) = (libre, cli.superficies.get(&s).and_then(|su| su.sitio)) {
                             let desde = decoracion::ventana_de(cli, s).map_or(0, |v| self.salida_de(v));
                             self.arrastre = Some(((c, s), self.cursor.0 - x, self.cursor.1 - y, desde));
+                            self.sacar_del_mosaico((c, s));
                         }
                     }
                 }
@@ -3695,6 +3715,7 @@ impl<M: Memorias> Escena<M> {
                     self.super_sola = false;
                     self.activar((c, r), &mut out);
                     self.arrastre = Some(((c, r), self.cursor.0 - x, self.cursor.1 - y, desde));
+                    self.sacar_del_mosaico((c, r));
                     self.botones = botones;
                     return out;
                 }
@@ -3849,6 +3870,23 @@ impl<M: Memorias> Escena<M> {
                     // S27: y al dock, que enseña el OSD.
                     self.dock_tecla_volumen();
                 }
+                return out;
+            }
+            // S27 (sección 10): Super+T, la disposición siguiente del espacio; Super+F, la ventana flota o vuelve al
+            // reparto; Super+R, el ancho siguiente de su columna. No llegan a la ventana.
+            if self.mods & 65 == 64 && matches!(codigo, KEY_T | KEY_F | KEY_R) {
+                if pulsada {
+                    match codigo {
+                        KEY_T => self.siguiente_disposicion(),
+                        KEY_F => self.alternar_flotante(),
+                        _ => self.ancho_siguiente(),
+                    }
+                }
+                return out;
+            }
+            // Super+Izquierda y Super+Derecha: el teclado a la ventana de al lado del reparto (en flotante, a la
+            // ventana, como antes).
+            if self.mods & 65 == 64 && matches!(codigo, KEY_IZQUIERDA | KEY_DERECHA) && self.foco_al_lado(codigo == KEY_DERECHA, &mut out) {
                 return out;
             }
             if self.mods & 64 != 0 && (KEY_1..=KEY_9).contains(&codigo) {
