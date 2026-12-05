@@ -86,6 +86,12 @@ void dash_ui_set_active(int32_t objeto);
 int32_t dash_ui_active(int32_t ventana);
 int32_t dash_ui_get_cursor(int32_t objeto);
 void dash_ui_set_cursor(int32_t objeto, int32_t pos);
+/* C4: el temporizador, uno solo (dash_ui_wait_event da id dentro de ms; ms o id 0 lo quita), un botón pulsado por el
+   programa, si la ventana es la activa (la del teclado) y la barra entre dos partes (aún sin arrastre). */
+void dash_ui_timer(int32_t ms, int32_t id);
+void dash_ui_press(int32_t objeto);
+int32_t dash_ui_window_active(int32_t ventana);
+int32_t dash_ui_balance(void);
 
 /* Botones separados por "|": devuelve 1, 2... desde la izquierda y 0 el último (o al cerrar) */
 int32_t dash_ui_request(int32_t ventana, const char *titulo, const char *texto, const char *botones);

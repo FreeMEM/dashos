@@ -258,6 +258,8 @@ struct Estado {
     pregunta: Option<usize>,
     /// Las zonas de dibujo (`dash_ui_canvas`).
     zonas: Vec<ZonaC>,
+    /// C4: el temporizador: cuándo (µs de `dashos::ahora_us`) y su evento.
+    reloj: Option<(u64, i32)>,
 }
 
 /// Una zona de dibujo: su número, su ventana, lo que comparte con el kit y el evento que pide pintarla (al verse por
@@ -294,6 +296,7 @@ impl Estado {
             texto_i: 0,
             pregunta: None,
             zonas: Vec::new(),
+            reloj: None,
         }
     }
 
@@ -1014,7 +1017,24 @@ impl Estado {
             if self.abiertas() == 0 {
                 return -1;
             }
-            let Some((o, orden, cuerpo)) = self.cliente.as_mut().and_then(|c| c.evento()) else { return -1 };
+            // C4: el temporizador (`dash_ui_timer`): su evento al llegar la hora; hasta entonces, se espera con plazo.
+            let evento = match self.reloj {
+                Some((fin, id)) => {
+                    let ahora = dashos::ahora_us();
+                    if ahora >= fin {
+                        self.reloj = None;
+                        cola().push_back(id);
+                        continue;
+                    }
+                    match self.cliente.as_mut().map(|c| c.evento_plazo(fin - ahora)) {
+                        Some(Ok(Some(ev))) => Some(ev),
+                        Some(Ok(None)) => continue,
+                        _ => None,
+                    }
+                }
+                None => self.cliente.as_mut().and_then(|c| c.evento()),
+            };
+            let Some((o, orden, cuerpo)) = evento else { return -1 };
             if !self.atender(o, orden, &cuerpo) {
                 return -1;
             }
@@ -1828,6 +1848,38 @@ pub extern "C" fn dash_ui_set_cursor(obj: i32, pos: i32) {
     if let Some(a) = e.arbol(w) {
         a.poner(o, atr::CURSOR, Valor::Int(pos.max(0) as i64));
     }
+}
+
+/// C4: el temporizador, uno solo: dentro de `ms` milisegundos, `dash_ui_wait_event` da `id`, una vez. Otro lo
+/// cambia; `ms` o `id` 0 lo quita.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_timer(ms: i32, id: i32) {
+    est().reloj = (ms > 0 && id != 0).then(|| (dashos::ahora_us() + ms as u64 * 1000, id));
+}
+
+/// C4: un botón pulsado por el programa: su evento de pulsar, como si se hubiera pulsado.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_press(obj: i32) {
+    let e = est();
+    let Some((w, o)) = e.objeto(obj) else { return };
+    if let Some(a) = e.arbol(w) {
+        a.poner(o, atr::CLIC, Valor::Bool(true));
+        a.poner(o, atr::CLIC, Valor::Bool(false));
+    }
+}
+
+/// C4: 1 si la ventana tiene el teclado (es la activa).
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_window_active(win: i32) -> i32 {
+    let e = est();
+    matches!(e.de(win), Some(Cosa::Ventana(w)) if e.teclado == Some(w)) as i32
+}
+
+/// C4: la barra entre dos partes de un grupo, que el usuario arrastra para repartir el sitio. Aún sin arrastre: no
+/// ocupa sitio.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_balance() -> i32 {
+    est().control(MarcaGrupo, &[])
 }
 
 /// S10: las marcas de las opciones, como dice `datos` (con una ya marcada y las de su grupo no): a kit-c.
