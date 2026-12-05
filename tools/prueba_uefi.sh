@@ -1948,7 +1948,7 @@ while time.time() - inicio < total:
                     ir_ex(*sitio)
                     clic_ex()
             elif ex == 9:
-                sitio = en_ex(1, "lugar Carpeta personal")
+                sitio = en_ex(1, "lugar Home")
                 if sitio:
                     ir_ex(*sitio)
                     clic_ex()

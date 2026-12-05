@@ -87,7 +87,9 @@ ella, y Linux va primero porque no depende de nada.
    filtrado dentro, `SYS:` el AmigaOS.
 3. `Home:Apps/<app>` para las apps (con `Datos:` igual), con la mudanza de `Home:Datos`, y la de `Work`.
 4. `sesiones` cede a cada caja solo sus carpetas (no `Home:` entero).
-5. El explorador: el lateral nuevo, los programas al lanzador, el modo experto, sin `Work:`.
+5. El explorador: el lateral nuevo, los programas al lanzador, el modo experto, sin `Work:`. **Hecho en parte** (x86):
+   el lateral es Home y Papelera, "Carpeta personal" pasa a Home, y lo del sistema sale con "Mostrar los ocultos"
+   (el modo experto). Faltan los discos que se enchufen y quitar `Work:` (con la tarea 3).
 6. Ajustes: lo compartido con cada caja, con un botón para quitarlo.
 
 Cada tarea se prueba en x86 primero; ARM después.

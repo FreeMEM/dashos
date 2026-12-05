@@ -483,10 +483,19 @@ pub struct Sitio {
     pub marca: Option<&'static str>,
 }
 
-pub fn sitios() -> [Sitio; 7] {
-    [
-        Sitio { nombre: tr(1, "Carpeta personal"), fijo: "Carpeta personal", lugar: Lugar::raiz(RAIZ_HOME), icono: Icono::Casa, marca: None },
+/// S47 (los ficheros vistos desde la persona, lo decidió el usuario el 2026-12-05): en el lateral, Home y la Papelera.
+/// Lo del sistema (`SYS:`, `RAM:`, `Work:`, los ficheros del AmigaOS y los programas de Linux) solo sale en el modo
+/// experto, que es "Mostrar los ocultos" de la pestaña (`experto`). Los programas del Amiga y de Linux están en el
+/// lanzador.
+pub fn sitios(experto: bool) -> Vec<Sitio> {
+    let mut v = alloc::vec![
+        Sitio { nombre: tr(1, "Home"), fijo: "Home", lugar: Lugar::raiz(RAIZ_HOME), icono: Icono::Casa, marca: None },
         Sitio { nombre: tr(2, "Papelera"), fijo: "Papelera", lugar: papelera_archivos(), icono: Icono::Papelera, marca: None },
+    ];
+    if !experto {
+        return v;
+    }
+    v.extend([
         Sitio { nombre: "SYS:", fijo: "SYS:", lugar: Lugar::raiz(RAIZ_SISTEMA), icono: Icono::Disco, marca: None },
         Sitio { nombre: "RAM:", fijo: "RAM:", lugar: Lugar::raiz(RAIZ_RAM), icono: Icono::Disco, marca: None },
         Sitio { nombre: "Work:", fijo: "Work:", lugar: Lugar::raiz(RAIZ_WORK), icono: Icono::Disco, marca: None },
@@ -494,7 +503,8 @@ pub fn sitios() -> [Sitio; 7] {
         Sitio { nombre: "Amiga", fijo: "Amiga", lugar: Lugar::raiz(RAIZ_SISTEMA).hijo("Amiga").hijo("AmigaOS"), icono: Icono::Amiga, marca: Some("68K") },
         // Todo es una caja, tarea 3: los programas instalados en la caja Linux, con sus iconos.
         Sitio { nombre: "Linux", fijo: "Linux", lugar: Lugar::raiz(RAIZ_LINUX), icono: Icono::Linux, marca: Some("LINUX") },
-    ]
+    ]);
+    v
 }
 
 pub fn papelera() -> Lugar {
@@ -549,12 +559,12 @@ fn texto_lugar_con(l: &Lugar, papelera: &str) -> String {
 
 /// Las migas del camino: (texto, lugar al que llevan). En el idioma del usuario.
 pub fn migas(l: &Lugar) -> Vec<(String, Lugar)> {
-    migas_con(l, tr(2, "Papelera"), tr(1, "Carpeta personal"))
+    migas_con(l, tr(2, "Papelera"), tr(1, "Home"))
 }
 
 /// Las migas, para la consola: siempre en castellano.
 pub fn migas_fijas(l: &Lugar) -> Vec<(String, Lugar)> {
-    migas_con(l, "Papelera", "Carpeta personal")
+    migas_con(l, "Papelera", "Home")
 }
 
 fn migas_con(l: &Lugar, papelera: &str, personal: &str) -> Vec<(String, Lugar)> {
@@ -1337,7 +1347,10 @@ impl App {
                     Some(c) => c.e.nombre.clone(),
                     None => continue,
                 },
-                Zona::Lugar(i) => alloc::format!("lugar {}", sitios()[*i].fijo),
+                Zona::Lugar(i) => match sitios(p.ocultos).get(*i) {
+                    Some(s) => alloc::format!("lugar {}", s.fijo),
+                    None => continue,
+                },
                 Zona::Atras => String::from("Atrás"),
                 Zona::Adelante => String::from("Adelante"),
                 Zona::Buscar => String::from("Buscar"),
