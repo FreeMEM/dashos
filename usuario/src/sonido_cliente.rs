@@ -31,6 +31,8 @@ pub struct Flujo {
     /// Otra copia del extremo por el que se le despierta: la que se da al servicio con `anunciar`, para que le lleguen
     /// por el mismo canal las órdenes del mezclador (reproducir, pausar...). 0 si ya se dio.
     ordenes: u32,
+    /// El objeto de memoria del anillo (la llave propia).
+    memoria: u32,
 }
 
 /// Lo que llega por el canal del flujo.
@@ -68,7 +70,7 @@ pub fn abrir(canal: u32, muestra: u32, canales: u32, frecuencia: u32, va: usize,
     if copia <= 0 || dashos::canal_escribir(canal, bytes, &[copia as u32, suyo]) != 0 {
         return None;
     }
-    Some(Flujo { canal, aviso, va, tam: tam as u32, ordenes })
+    Some(Flujo { canal, aviso, va, tam: tam as u32, ordenes, memoria: m })
 }
 
 impl Flujo {
@@ -157,5 +159,27 @@ impl Flujo {
     /// Cierra el flujo: el servicio suena lo que quede en el anillo y lo quita.
     pub fn cerrar(self) {
         dashos::canal_escribir(self.canal, &CERRAR.to_le_bytes(), &[]);
+    }
+
+    /// Los bytes que ha leído ya el servicio, desde el principio (la cola del anillo; da la vuelta en 32 bits).
+    pub fn leidos(&self) -> u32 {
+        palabra(self.va, 1)
+    }
+
+    /// El extremo por el que el servicio pide más muestras (para esperarlo en otro hilo).
+    pub fn aviso(&self) -> u32 {
+        self.aviso
+    }
+
+    /// Cierra el flujo y suelta lo de aquí (la proyección del anillo, su memoria y la copia para las órdenes), para
+    /// abrir otro en el mismo sitio. El extremo del aviso se queda: lo cierra quien lo espere cuando el servicio cierre
+    /// el suyo.
+    pub fn soltar(self) {
+        dashos::canal_escribir(self.canal, &CERRAR.to_le_bytes(), &[]);
+        dashos::memoria_quitar(self.va);
+        dashos::cerrar(self.memoria);
+        if self.ordenes != 0 {
+            dashos::cerrar(self.ordenes);
+        }
     }
 }

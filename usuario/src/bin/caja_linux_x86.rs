@@ -39,6 +39,10 @@ mod red_caja;
 #[allow(dead_code)]
 #[path = "../globo_caja.rs"]
 mod globo;
+#[path = "../sonido_cliente.rs"]
+mod sonido_cliente;
+#[path = "../sonido_caja.rs"]
+mod sonido_caja;
 
 /// Lo que necesita `globo_caja.rs`: la RAM del invitado empieza en 0 y tiene, como mucho, 8 GB (lo de más no entra en
 /// el globo).
@@ -97,6 +101,11 @@ struct Compartido {
 
 static COMPARTIDO: Compartido = Compartido { aviso: AtomicBool::new(false), vcpu0: AtomicU32::new(0) };
 
+/// Deja el aviso para los aparatos y patea a la vCPU (lo usan los hilos de `sonido_caja`).
+fn avisar_invitado() {
+    COMPARTIDO.avisar();
+}
+
 impl Compartido {
     fn avisar(&self) {
         self.aviso.store(true, Ordering::Release);
@@ -129,7 +138,7 @@ const VA_PROGRAMAS: usize = 0x35_0000_0000;
 /// Los aparatos virtio-mmio: de 4 KB, seguidos desde aquí, cada uno con su pin del IOAPIC (de los de ISA que la tabla MP
 /// lleva a sus pines, sin el 4 de COM1 ni el 8 del reloj del CMOS).
 const VIRTIO: u64 = 0xD000_0000;
-const PINES: [usize; 6] = [5, 6, 7, 9, 10, 11];
+const PINES: [usize; 7] = [5, 6, 7, 9, 10, 11, 12];
 /// La línea de órdenes del kernel: la consola temprana por COM1 y la de verdad por hvc0, el disco como raíz, la frecuencia
 /// del TSC (no la calibra) y los aparatos.
 fn linea(aparatos: usize) -> String {
@@ -692,7 +701,7 @@ fn principal() -> u64 {
     // La regla de la caja de ARM (la misma con que `inicio` le da el cupo): 256 MB con 2 GB, 512 con 4, 1 GB con 8 o más;
     // o lo pedido al compilar (`DASHOS_CAJA_LINUX_MB`). Firefox necesita 512 (caja-linux.md).
     let mb = dashos::maquina::memoria_invitado_con(total, pedida) >> 20;
-    let n_aparatos = 6;
+    let n_aparatos = 7;
     let l = linea(n_aparatos);
     let mut d = match Dominio::con_cpus(permiso, mb, bz, &[], &l, VCPUS) {
         Ok(d) => d,
@@ -735,6 +744,14 @@ fn principal() -> u64 {
     globo::preparar_creciendo(mb << 20, inicial_mb << 20);
     d.guardar_ram(globo::libre);
     d.mq.poner(VIRTIO + 0x5000, Box::new(TransporteMmio::nuevo(Globo::con_estadisticas(Box::new(globo::GloboCaja)))), PINES[5]);
+    // Tarea 4: el sonido (virtio-sound, S19), un flujo del servicio de sonido.
+    let con_sonido = match llave("sonido").and_then(sonido_caja::SonidoCaja::nuevo) {
+        Some(s) => {
+            d.mq.poner(VIRTIO + 0x6000, Box::new(TransporteMmio::nuevo(caja_vmm::virtio::sonido::Sonido::nuevo(Box::new(s)))), PINES[6]);
+            true
+        }
+        None => false,
+    };
     println!(
         "  [caja-linux] x86: bzImage de {} KB, {} MB de RAM, {} vCPU, virtio-console, virtio-blk de {} MB{}{}; arranca",
         bz.len() / 1024,
@@ -744,7 +761,7 @@ fn principal() -> u64 {
         if con_red { ", virtio-net por el servicio de red" } else { "" },
         if wayland { " y vsock para el puente de Wayland" } else { "" }
     );
-    println!("  [caja-linux] x86: virtio-balloon para devolver RAM con memoria baja");
+    println!("  [caja-linux] x86: virtio-balloon para devolver RAM con memoria baja{}", if con_sonido { "; virtio-sound por el servicio de sonido" } else { "" });
     COMPARTIDO.vcpu0.store(d.vcpu(), Ordering::Release);
     LLAVES[0].store(d.vcpu(), Ordering::Release);
     // El aviso de memoria baja de `sesiones`, para el globo (con la vCPU 0 ya puesta: el hilo la patea).

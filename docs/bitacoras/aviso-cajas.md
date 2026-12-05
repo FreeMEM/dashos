@@ -203,3 +203,26 @@ La caja Linux de x86 tiene el mismo globo que la de ARM.
   guarda.
 - `make -C kernel` (ARM) compila.
 
+
+## 2026-12-05: el sonido de la caja Linux (todo es una caja, tarea 4; lo pidió el usuario)
+
+- **El aparato** (`caja-linux/vmm/src/virtio/sonido.rs`): virtio-sound (virtio 1.2, §5.14), solo la salida, con un
+  flujo: S16, S32 o float, a 44,1 o 48 kHz, de uno o dos canales. Sin jacks ni mapas de canales. Cada búfer del
+  invitado se escribe en el extremo cuando cabe y vuelve cuando ha sonado (el extremo dice cuánto ha consumido); así
+  el invitado avanza al ritmo al que suena, sin reloj propio. Devolverlo en cuanto cabía no valía: Linux veía su búfer
+  vaciarse de golpe, lo tomaba por un fallo de ritmo y `speaker-test` acababa con "Input/output error". Pruebas en
+  `tests/invitado_falso.rs` (`sonido_toca`, `sonido_hostil` y en `a_lo_loco`).
+- **En la caja de x86** (`usuario/src/sonido_caja.rs`): el flujo del invitado es un flujo del servicio de sonido (S19,
+  "La caja Linux"), con un anillo de 64 KB. Un hilo espera el aviso del flujo (el servicio pide más) y, mientras haya
+  búferes esperando, patea a la vCPU con cada aviso y cada 20 ms. El aparato es el séptimo (pin 12 del IOAPIC). `inicio` le da a la caja la llave
+  "sonido".
+- **El invitado de x86**: ALSA y `snd-virtio` en el kernel, y alsa-utils (aplay) en el disco.
+- Falta: PipeWire en el invitado (hoy los programas tienen que hablar ALSA), la entrada (micrófono), y lo mismo en ARM.
+
+### Comprobado
+
+- x86, `x86-uso` con la caja Linux, entrando como Ana: Linux ve "VirtIO SoundCard at platform/virtio-mmio.6".
+  `speaker-test -D plughw -t sine -f 440 -l 2 -c 2` en foot suena entero: el servicio abre el flujo (I16, 2 canales,
+  48 kHz) y lo cierra con 0 faltas. El WAV que graba QEMU lleva el tono de 440 Hz, a la izquierda y a la derecha por
+  turnos, con el nivel constante (sin cortes).
+- `cargo test` de `caja-linux/vmm` pasa; `make -C kernel` (ARM) compila. En ARM no se ha enchufado.

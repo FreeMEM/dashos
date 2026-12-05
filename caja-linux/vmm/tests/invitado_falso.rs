@@ -15,6 +15,7 @@ use caja_vmm::virtio::consola::{Consola, ExtremoConsola};
 use caja_vmm::virtio::globo::{self, ExtremoGlobo, Globo};
 use caja_vmm::virtio::mmio::*;
 use caja_vmm::virtio::red::{self, ExtremoRed, Red};
+use caja_vmm::virtio::sonido::{self, ExtremoSonido, Sonido};
 use caja_vmm::virtio::vsock::{self, Cabecera, ExtremoVsock, Vsock};
 use caja_vmm::virtio::{F_INDIRECT_DESC, F_VERSION_1};
 
@@ -36,6 +37,51 @@ const SPI_GLOBO: u32 = 20;
 /// Otro globo, con la cola de estadísticas.
 const GLOBO_EST: u64 = 0x0a00_0a00;
 const SPI_GLOBO_EST: u32 = 21;
+const SONIDO: u64 = 0x0a00_0c00;
+const SPI_SONIDO: u32 = 22;
+
+/// El lado de DashOS del sonido en las pruebas: lo que se abrió, lo que se tocó y cuánto cabe aún.
+#[derive(Default)]
+struct Altavoz {
+    abierto: Option<(u8, u8, u32)>,
+    tocado: Vec<u8>,
+    /// Lo escrito que aún no ha sonado (lo último de `tocado`).
+    sin_sonar: usize,
+    cabe: usize,
+    esperando: bool,
+    parado: u32,
+    cerrado: u32,
+}
+
+#[derive(Default, Clone)]
+struct ExtremoAltavoz(Rc<RefCell<Altavoz>>);
+
+impl ExtremoSonido for ExtremoAltavoz {
+    fn abrir(&mut self, canales: u8, formato: u8, hz: u32) -> bool {
+        self.0.borrow_mut().abierto = Some((canales, formato, hz));
+        true
+    }
+    fn escribir(&mut self, datos: &[u8]) -> usize {
+        let mut a = self.0.borrow_mut();
+        let n = a.cabe.min(datos.len());
+        a.cabe -= n;
+        a.tocado.extend_from_slice(&datos[..n]);
+        n
+    }
+    fn consumido(&mut self) -> u64 {
+        let a = self.0.borrow();
+        (a.tocado.len() - a.sin_sonar.min(a.tocado.len())) as u64
+    }
+    fn esperando(&mut self, si: bool) {
+        self.0.borrow_mut().esperando = si;
+    }
+    fn parar(&mut self) {
+        self.0.borrow_mut().parado += 1;
+    }
+    fn cerrar(&mut self) {
+        self.0.borrow_mut().cerrado += 1;
+    }
+}
 
 /// El lado de DashOS del globo en las pruebas: apunta lo que mete y saca el invitado.
 #[derive(Default)]
@@ -202,6 +248,7 @@ struct Banco {
     enchufes: ExtremoEnchufes,
     globo: ExtremoHinchado,
     globo_est: ExtremoHinchado,
+    altavoz: ExtremoAltavoz,
 }
 
 fn banco_con(solo_lectura: bool) -> Banco {
@@ -222,10 +269,12 @@ fn banco_con(solo_lectura: bool) -> Banco {
     m.añadir(GLOBO, SPI_GLOBO, Box::new(TransporteMmio::nuevo(Globo::nuevo(Box::new(globo.clone()))))).unwrap();
     let globo_est = ExtremoHinchado::default();
     m.añadir(GLOBO_EST, SPI_GLOBO_EST, Box::new(TransporteMmio::nuevo(Globo::con_estadisticas(Box::new(globo_est.clone()))))).unwrap();
+    let altavoz = ExtremoAltavoz::default();
+    m.añadir(SONIDO, SPI_SONIDO, Box::new(TransporteMmio::nuevo(Sonido::nuevo(Box::new(altavoz.clone()))))).unwrap();
     // El GIC encendido, con las SPI de los aparatos habilitadas, como lo deja Linux.
     m.mmio(0, GICD + gic::CTLR, 4, Operacion::Escribir(1));
     m.mmio(0, GICD + gic::ISENABLER + 4, 4, Operacion::Escribir(u32::MAX as u64));
-    Banco { m, consola, uart, disco, cable, enchufes, globo, globo_est }
+    Banco { m, consola, uart, disco, cable, enchufes, globo, globo_est, altavoz }
 }
 
 fn banco() -> Banco {
@@ -736,7 +785,7 @@ fn maquina_direcciones() {
     assert!(b.m.añadir(0x1000, 500, p()).is_err());
     assert!(b.m.añadir(u64::MAX - 10, 5, p()).is_err());
     assert!(b.m.añadir(0x1000, 5, p()).is_ok());
-    assert_eq!(b.m.aparatos().len(), 8);
+    assert_eq!(b.m.aparatos().len(), 9);
 }
 
 /// Accesos al azar a todo (registros de los aparatos y del GIC, memoria del invitado con colas apuntando a sitios
@@ -762,12 +811,14 @@ fn a_lo_loco() {
             b.arrancar(RED, &[Cola::en(RAM + 0x2800, 8), Cola::en(RAM + 0x3800, 8)]);
             b.arrancar(VSOCK, &[Cola::en(RAM + 0x1800, 8), Cola::en(RAM + 0x3c00, 8), Cola::en(RAM + 0x2c00, 4)]);
             b.arrancar(GLOBO, &[Cola::en(RAM + 0x3400, 8), Cola::en(RAM + 0x2400, 8)]);
+            b.arrancar(SONIDO, &[Cola::en(RAM + 0x1400, 8), Cola::en(RAM + 0x3a00, 4), Cola::en(RAM + 0x2600, 8), Cola::en(RAM + 0x3e00, 4)]);
+            b.altavoz.0.borrow_mut().cabe = 1000;
             b.enchufes.0.borrow_mut().salen.insert(1, VecDeque::from(vec![7u8; 3000]));
             b.cable.0.borrow_mut().entran.extend((0..50).map(|i| vec![i as u8; i * 40]));
         }
         for _ in 0..20_000 {
             let r = azar();
-            let base = [UART, CONSOLA, DISCO, GICD, RAM, RED, VSOCK, GLOBO][(r % 8) as usize];
+            let base = [UART, CONSOLA, DISCO, GICD, RAM, RED, VSOCK, GLOBO, SONIDO][(r % 9) as usize];
             let desp = if r & 0x100 != 0 { (r >> 16) & 0x1fc } else { (r >> 16) & 0xfff };
             let tam = [1u8, 2, 4, 8, 3][((r >> 8) % 5) as usize];
             let v = azar();
@@ -784,7 +835,7 @@ fn a_lo_loco() {
                     let _ = b.m.mem.escribir_u64(dir & !7, azar() & 0x0000_0000_407f_ffff | (azar() & 0xf000));
                 }
                 6 => {
-                    let base = [DISCO, CONSOLA, RED, VSOCK, GLOBO][(r % 5) as usize];
+                    let base = [DISCO, CONSOLA, RED, VSOCK, GLOBO, SONIDO][(r % 6) as usize];
                     b.m.mmio(0, base + R_QUEUE_NOTIFY, 4, Operacion::Escribir(v % 3));
                 }
                 _ => {
@@ -1234,4 +1285,162 @@ fn globo_hostil() {
         }
     }
     assert_eq!(b.r(GLOBO + R_CONFIG), 0);
+}
+
+/// Una orden de control del sonido: la petición en BUF, la respuesta en BUF + 0x200. Devuelve la respuesta.
+fn orden_sonido(b: &mut Banco, ctl: &mut Cola, peticion: &[u8], largo_resp: u32) -> Vec<u8> {
+    b.mem().escribir(BUF, peticion).unwrap();
+    let c = b.poner(ctl, &[(BUF, peticion.len() as u32, false), (BUF + 0x200, largo_resp, true)]);
+    b.w(SONIDO + R_QUEUE_NOTIFY, 0);
+    let u = b.usados(ctl);
+    assert_eq!(u.len(), 1);
+    assert_eq!(u[0].0, c as u32);
+    let mut r = vec![0u8; u[0].1 as usize];
+    b.mem().leer(BUF + 0x200, &mut r).unwrap();
+    r
+}
+
+fn palabras(v: &[u32]) -> Vec<u8> {
+    v.iter().flat_map(|x| x.to_le_bytes()).collect()
+}
+
+fn estado_de(r: &[u8]) -> u32 {
+    u32::from_le_bytes(r[..4].try_into().unwrap())
+}
+
+/// Un búfer de salida: cabecera {stream_id} y las muestras, en BUF + desp; el estado, detrás.
+fn salida_sonido(b: &mut Banco, tx: &mut Cola, desp: u64, flujo: u32, muestras: &[u8]) -> u16 {
+    let dir = BUF + desp;
+    b.mem().escribir(dir, &flujo.to_le_bytes()).unwrap();
+    b.mem().escribir(dir + 4, muestras).unwrap();
+    let st = dir + 0x80;
+    let c = b.poner(tx, &[(dir, 4, false), (dir + 4, muestras.len() as u32, false), (st, 8, true)]);
+    b.w(SONIDO + R_QUEUE_NOTIFY, 2);
+    c
+}
+
+fn set_params(canales: u8, formato: u8, rate: u8) -> Vec<u8> {
+    let mut p = palabras(&[sonido::R_PCM_SET_PARAMS, 0, 4096, 1024, 0]);
+    p.extend_from_slice(&[canales, formato, rate, 0]);
+    p
+}
+
+#[test]
+fn sonido_toca() {
+    let mut b = banco();
+    let mut ctl = Cola::en(RAM + 0x1_0000, 8);
+    let mut tx = Cola::en(RAM + 0x3_0000, 8);
+    b.arrancar(SONIDO, &[ctl, Cola::en(RAM + 0x2_0000, 8), tx, Cola::en(RAM + 0x4_0000, 8)]);
+    assert_eq!(b.r(SONIDO + R_DEVICE_ID), sonido::ID_SONIDO);
+    // Un flujo, de salida, con S16/S32/FLOAT a 44,1 y 48 kHz, de uno o dos canales.
+    assert_eq!(b.r(SONIDO + R_CONFIG + 4), 1);
+    let r = orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_INFO, 0, 1, 32]), 64);
+    assert_eq!(r.len(), 4 + 32);
+    assert_eq!(estado_de(&r), sonido::S_OK);
+    let formatos = u64::from_le_bytes(r[12..20].try_into().unwrap());
+    let frecuencias = u64::from_le_bytes(r[20..28].try_into().unwrap());
+    assert_eq!(formatos, 1 << sonido::FMT_S16 | 1 << sonido::FMT_S32 | 1 << sonido::FMT_FLOAT);
+    assert_eq!(frecuencias, 1 << sonido::RATE_44100 | 1 << sonido::RATE_48000);
+    assert_eq!(&r[28..31], &[sonido::SALIDA, 1, 2]);
+    // Parámetros y preparar: el extremo abre el flujo.
+    assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &set_params(2, sonido::FMT_S16, sonido::RATE_48000), 4)), sonido::S_OK);
+    assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_PREPARE, 0]), 4)), sonido::S_OK);
+    assert_eq!(b.altavoz.0.borrow().abierto, Some((2, sonido::FMT_S16, 48000)));
+    // Un búfer antes de empezar: espera.
+    b.altavoz.0.borrow_mut().cabe = 1 << 20;
+    let c1 = salida_sonido(&mut b, &mut tx, 0x400, 0, &[1, 2, 3, 4]);
+    assert!(b.usados(&mut tx).is_empty());
+    assert!(b.altavoz.0.borrow().tocado.is_empty());
+    // Al empezar se toca y vuelve, con estado OK.
+    assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_START, 0]), 4)), sonido::S_OK);
+    assert_eq!(b.usados(&mut tx), vec![(c1 as u32, 8)]);
+    assert_eq!(b.mem().leer_u32(BUF + 0x480).unwrap(), sonido::S_OK);
+    assert_eq!(b.altavoz.0.borrow().tocado, vec![1, 2, 3, 4]);
+    assert!(b.pendiente_en_gic(SPI_SONIDO));
+    // Si no cabe todo, el búfer se queda hasta que cabe (al sondear).
+    b.altavoz.0.borrow_mut().cabe = 2;
+    let c2 = salida_sonido(&mut b, &mut tx, 0x800, 0, &[5, 6, 7, 8]);
+    assert!(b.usados(&mut tx).is_empty());
+    assert!(b.altavoz.0.borrow().esperando);
+    b.m.sondear();
+    assert!(b.usados(&mut tx).is_empty());
+    b.altavoz.0.borrow_mut().cabe = 100;
+    b.m.sondear();
+    assert_eq!(b.usados(&mut tx), vec![(c2 as u32, 8)]);
+    assert_eq!(b.altavoz.0.borrow().tocado, vec![1, 2, 3, 4, 5, 6, 7, 8]);
+    assert!(!b.altavoz.0.borrow().esperando);
+    // Escrito pero sin sonar: no vuelve hasta que suena; el siguiente se escribe ya, detrás.
+    b.altavoz.0.borrow_mut().sin_sonar = 1 << 20;
+    let c4 = salida_sonido(&mut b, &mut tx, 0x800, 0, &[10, 11]);
+    let c5 = salida_sonido(&mut b, &mut tx, 0xc00, 0, &[12, 13]);
+    assert!(b.usados(&mut tx).is_empty());
+    assert_eq!(&b.altavoz.0.borrow().tocado[8..], &[10, 11, 12, 13]);
+    assert!(b.altavoz.0.borrow().esperando);
+    b.altavoz.0.borrow_mut().sin_sonar = 2;
+    b.m.sondear();
+    assert_eq!(b.usados(&mut tx), vec![(c4 as u32, 8)]);
+    b.altavoz.0.borrow_mut().sin_sonar = 0;
+    b.m.sondear();
+    assert_eq!(b.usados(&mut tx), vec![(c5 as u32, 8)]);
+    assert!(!b.altavoz.0.borrow().esperando);
+    // Parar y soltar: lo que esperaba vuelve.
+    assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_STOP, 0]), 4)), sonido::S_OK);
+    assert_eq!(b.altavoz.0.borrow().parado, 1);
+    let c3 = salida_sonido(&mut b, &mut tx, 0xc00, 0, &[9; 16]);
+    assert!(b.usados(&mut tx).is_empty());
+    assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_RELEASE, 0]), 4)), sonido::S_OK);
+    assert_eq!(b.usados(&mut tx), vec![(c3 as u32, 8)]);
+    assert_eq!(b.altavoz.0.borrow().cerrado, 1);
+}
+
+#[test]
+fn sonido_hostil() {
+    let mut b = banco();
+    let mut ctl = Cola::en(RAM + 0x1_0000, 8);
+    let mut tx = Cola::en(RAM + 0x3_0000, 8);
+    b.arrancar(SONIDO, &[ctl, Cola::en(RAM + 0x2_0000, 8), tx, Cola::en(RAM + 0x4_0000, 8)]);
+    // Peticiones cortas, de otro flujo o sin sentido.
+    assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &[1, 0], 4)), sonido::S_BAD_MSG);
+    assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_INFO, 0, 2, 32]), 128)), sonido::S_BAD_MSG);
+    assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_INFO, u32::MAX, 1, 32]), 128)), sonido::S_BAD_MSG);
+    assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_INFO, 0, 1, 8]), 128)), sonido::S_BAD_MSG);
+    assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_PREPARE, 0]), 4)), sonido::S_BAD_MSG);
+    assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_START, 0]), 4)), sonido::S_BAD_MSG);
+    assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_JACK_INFO, 0, 1, 32]), 64)), sonido::S_NOT_SUPP);
+    assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &palabras(&[0xdead]), 4)), sonido::S_NOT_SUPP);
+    assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &set_params(3, sonido::FMT_S16, sonido::RATE_48000), 4)), sonido::S_NOT_SUPP);
+    assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &set_params(2, 2, sonido::RATE_48000), 4)), sonido::S_NOT_SUPP);
+    assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &set_params(2, sonido::FMT_S16, 0), 4)), sonido::S_NOT_SUPP);
+    // Respuesta sin sitio: se devuelve con 0 bytes escritos y no pasa nada.
+    b.mem().escribir(BUF, &palabras(&[sonido::R_PCM_INFO, 0, 1, 32])).unwrap();
+    b.poner(&mut ctl, &[(BUF, 16, false)]);
+    b.w(SONIDO + R_QUEUE_NOTIFY, 0);
+    assert_eq!(b.usados(&mut ctl).last().unwrap().1, 0);
+    // Un búfer de salida sin flujo abierto, o de otro flujo: vuelve con BAD_MSG y no se toca.
+    b.altavoz.0.borrow_mut().cabe = 1 << 20;
+    let c = salida_sonido(&mut b, &mut tx, 0x400, 0, &[1, 2]);
+    assert_eq!(b.usados(&mut tx), vec![(c as u32, 8)]);
+    assert_eq!(b.mem().leer_u32(BUF + 0x480).unwrap(), sonido::S_BAD_MSG);
+    orden_sonido(&mut b, &mut ctl, &set_params(1, sonido::FMT_FLOAT, sonido::RATE_44100), 4);
+    orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_PREPARE, 0]), 4);
+    orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_START, 0]), 4);
+    let c = salida_sonido(&mut b, &mut tx, 0x400, 7, &[1, 2]);
+    assert_eq!(b.usados(&mut tx), vec![(c as u32, 8)]);
+    assert_eq!(b.mem().leer_u32(BUF + 0x480).unwrap(), sonido::S_BAD_MSG);
+    assert!(b.altavoz.0.borrow().tocado.is_empty());
+    // Un búfer enorme, de toda la RAM: no cabe en la espera y vuelve con error.
+    let c = b.poner(&mut tx, &[(RAM, TAM_RAM as u32 - 0x1000, false), (BUF + 0x480, 8, true)]);
+    b.w(SONIDO + R_QUEUE_NOTIFY, 2);
+    assert_eq!(b.usados(&mut tx), vec![(c as u32, 8)]);
+    // Un búfer fuera de la RAM: el aparato pide reinicio; al reiniciar, el extremo se cierra.
+    b.poner(&mut tx, &[(0x1_0000_0000, 64, false)]);
+    b.w(SONIDO + R_QUEUE_NOTIFY, 2);
+    assert!(b.necesita_reinicio(SONIDO));
+    b.w(SONIDO + R_STATUS, 0);
+    assert_eq!(b.altavoz.0.borrow().cerrado, 1);
+    // Escribir la configuración no rompe nada.
+    for desp in 0..12u64 {
+        let _ = b.m.mmio(0, SONIDO + R_CONFIG + desp, 4, Operacion::Escribir(u64::MAX));
+    }
+    assert_eq!(b.r(SONIDO + R_CONFIG + 4), 1);
 }

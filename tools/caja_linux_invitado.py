@@ -225,7 +225,8 @@ CONFIG_ZRAM_DEF_COMP_ZSTD=y
 # L2: lo mismo para x86-64 (bzImage-arch). Lo de ARM fuera (AMBA, PL011, GIC, temporizador, PSCI, árbol de
 # dispositivos, NEON, PL031) y lo de la máquina del monitor de x86 (caja-linux/vmm/src/x86/, como en
 # caja-linux/dominios/x86_ntfs.config): sin ACPI ni PCI, la tabla MP con el APIC local y el IOAPIC, los aparatos
-# virtio-mmio por la línea de órdenes, la consola 8250 en COM1 (earlyprintk) y la hora del CMOS.
+# virtio-mmio por la línea de órdenes, la consola 8250 en COM1 (earlyprintk) y la hora del CMOS. Con el sonido de la
+# caja (virtio-sound, S19; todo es una caja, tarea 4): ALSA y su controlador de virtio.
 _SOLO_ARM = ("CONFIG_ARM_", "CONFIG_SERIAL_AMBA_PL011", "CONFIG_KERNEL_MODE_NEON", "CONFIG_OF=", "CONFIG_RTC_DRV_PL031")
 FRAGMENTO_ARCH_X86 = "\n".join(l for l in FRAGMENTO_ARCH.splitlines() if not l.startswith(_SOLO_ARM)) + """
 CONFIG_64BIT=y
@@ -252,6 +253,11 @@ CONFIG_RTC_DRV_CMOS=y
 CONFIG_PARTITION_ADVANCED=y
 CONFIG_EFI_PARTITION=n
 CONFIG_MSDOS_PARTITION=n
+CONFIG_SOUND=y
+CONFIG_SND=y
+CONFIG_SND_PROC_FS=y
+CONFIG_SND_DRIVERS=y
+CONFIG_SND_VIRTIO=y
 """
 
 INIT = r"""#!/bin/sh
@@ -954,8 +960,8 @@ ESPEJO_X86 = "https://geo.mirror.pkgbuild.com"
 if X86:
     ARCH_REPOS = ["core", "extra"]
     # `base` (systemd, el shell, coreutils...): el rootfs de x86 es el de arranque de Arch (bootstrap), que solo trae
-    # pacman y lo suyo.
-    ARCH_PAQUETES = ["base"] + ARCH_PAQUETES
+    # pacman y lo suyo. alsa-utils (aplay), para probar el sonido de la caja.
+    ARCH_PAQUETES = ["base"] + ARCH_PAQUETES + ["alsa-utils"]
 ANILLO = "archlinux" if X86 else "archlinuxarm"
 
 
