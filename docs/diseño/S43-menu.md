@@ -29,7 +29,8 @@ son `Type=Application` y no llevan `NoDisplay=true`. Cada línea: `id`, nombre y
 tabuladores. Con la caja en marcha (todo es una caja, tarea 3, 2026-12-05), la de verdad: el agente del invitado
 manda su lista con los iconos al empezar y cada vez que cambian sus cajones de `.desktop` (los de `pacman` y los de
 Flatpak; se mira cada 5 s), y la barra se la pide a la caja por `sesiones` (`PROGRAMAS_LINUX`) cada vez que abre el
-lanzador. La de `SYS:Prefs/Menu/Linux` queda para cuando la caja no está en marcha.
+lanzador. La de `SYS:Prefs/Menu/Linux` queda para cuando la caja no está en marcha. El explorador tiene la misma lista en su
+sitio "Linux" (con la marca de la caja): los programas con sus iconos; abrir uno se lo pide a la caja.
 
 Las dos listas están en `SYS:Prefs`, que la barra ya lee (de ahí saca la zona horaria): no necesita más permisos.
 

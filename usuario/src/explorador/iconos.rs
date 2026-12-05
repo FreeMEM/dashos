@@ -163,6 +163,12 @@ pub fn icono(ico: &mut Iconos, linux: &DelTema, l: &mut Lienzo, x: i32, y: i32, 
         crate::pintar::miniatura(l, img, Rect::new(x + k(2), y + k(4), k(60), k(56)), t);
         return;
     }
+    // Todo es una caja, tarea 3: un programa de la caja Linux, con el icono de su `.desktop` (lo que no es una imagen
+    // y tiene "miniatura"), escalado y con su transparencia.
+    if let Some(img) = mini {
+        icono_png(l, img, Rect::new(x + k(4), y + k(4), k(56), k(56)));
+        return;
+    }
     let nombre = nombre_de(f);
     // El del tema de Linux elegido, si lo hay ya pintado a este tamaño.
     if let Some(Some(img)) = linux.get(&(nombre, s)) {
@@ -171,3 +177,30 @@ pub fn icono(ico: &mut Iconos, linux: &DelTema, l: &mut Lienzo, x: i32, y: i32, 
     }
     ico.pintar_nombre(l, x, y, s, nombre, t);
 }
+
+/// Un icono PNG (con transparencia) en `r`, escalado sin deformar y centrado.
+fn icono_png(l: &mut Lienzo, img: &kit::imagen::Imagen, r: Rect) {
+    if img.ancho == 0 || img.alto == 0 || r.w <= 0 || r.h <= 0 {
+        return;
+    }
+    let (iw, ih) = (img.ancho as i32, img.alto as i32);
+    let (w, h) = if iw * r.h > ih * r.w { (r.w, (ih * r.w / iw).max(1)) } else { ((iw * r.h / ih).max(1), r.h) };
+    let d = Rect::new(r.x + (r.w - w) / 2, r.y + (r.h - h) / 2, w, h);
+    let corte = l.recorte().cruce(d);
+    for y in corte.y..corte.y + corte.h {
+        let sy = (((y - d.y) * ih / h) as usize).min(img.alto - 1);
+        for x in corte.x..corte.x + corte.w {
+            let sx = (((x - d.x) * iw / w) as usize).min(img.ancho - 1);
+            let c = img.px[sy * img.ancho + sx];
+            let a = c >> 24;
+            if a == 0 {
+                continue;
+            }
+            let i = y as usize * l.linea + x as usize;
+            let f = l.px[i];
+            let mezcla = |sh: u32| (((c >> sh) & 0xff) * a + ((f >> sh) & 0xff) * (255 - a)) / 255;
+            l.px[i] = 0xff00_0000 | mezcla(16) << 16 | mezcla(8) << 8 | mezcla(0);
+        }
+    }
+}
+

@@ -225,7 +225,7 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
             let que = match s.icono {
                 Icono::Casa => Simbolo::Casa,
                 Icono::Papelera => Simbolo::Papelera,
-                Icono::Disco | Icono::Amiga => Simbolo::Disco,
+                Icono::Disco | Icono::Amiga | Icono::Linux => Simbolo::Disco,
             };
             // El volumen de la caja Amiga, con el icono de su `Disk.info` si lo tiene (rama `iconos-cajas`).
             match (s.icono, app.iconos_amiga.disco()) {
@@ -239,8 +239,10 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
                 // La marca de la caja Amiga (S29): una pastilla de su color, como en la barra de sus ventanas.
                 let mw = med.medir(m, 11).ancho + 12;
                 let pr = Rect::new(r.x + r.w - mw - 10, r.y + 11, mw, 18);
-                l.redondeado(pr, 9, 0xffd9_6b1e);
-                med.dibujar(l, pr.x + 6, pr.y + 13, m, 11, 0xffff_ffff);
+                // La de la caja Linux, con el suyo (el de la barra de sus ventanas y del monitor).
+                let (fondo, tinta) = if m == "LINUX" { (wayland::escena::marca::COLOR_LINUX, wayland::escena::marca::TINTA) } else { (0xffd9_6b1e, 0xffff_ffff) };
+                l.redondeado(pr, 9, fondo);
+                med.dibujar(l, pr.x + 6, pr.y + 13, m, 11, tinta);
             }
             v.zonas.push((r, Zona::Lugar(i)));
             y += 42;

@@ -59,6 +59,12 @@ mod memoria {
         unsafe { core::slice::from_raw_parts_mut(va as *mut u8, tam) }
     }
 
+    /// Solo para leer (la lista de programas de la caja Linux, proyectada solo para leer).
+    pub fn leer(va: usize, tam: usize) -> &'static [u8] {
+        // La memoria está proyectada en `va` con `tam` bytes mientras se usa lo devuelto.
+        unsafe { core::slice::from_raw_parts(va as *const u8, tam) }
+    }
+
     pub fn pixeles(va: usize, n: usize) -> &'static mut [u32] {
         unsafe { core::slice::from_raw_parts_mut(va as *mut u32, n) }
     }
@@ -123,6 +129,12 @@ pub const RAIZ_RAM: u32 = s::RAIZ_RAM as u32;
 pub const RAIZ_WORK: u32 = s::RAIZ_WORK as u32;
 /// El cajón de la caja Amiga, tras los de los volúmenes.
 pub const RAIZ_AMIGA: u32 = 5;
+/// Todo es una caja, tarea 3: los programas de la caja Linux (no es una raíz del servicio de archivos: su lista sale de
+/// la caja, `PROGRAMAS_LINUX`, y abrir uno se lo pide a ella).
+pub const RAIZ_LINUX: u32 = 0x4c69;
+/// Donde se lee un momento la lista de programas de la caja Linux, y lo más que mide.
+const VA_PROGRAMAS_LINUX: usize = 0x70_0000_0000;
+const MAX_PROGRAMAS_LINUX: usize = 32 << 20;
 const CAMINO_AMIGA: &[u8] = b"Estado/Servicios/caja-amiga";
 const BOTON_IZQUIERDO: u32 = 0x110;
 const BOTON_DERECHO: u32 = 0x111;
@@ -367,6 +379,76 @@ fn ruta_amiga(donde: &Lugar, e: &Entrada) -> Option<String> {
     (ruta.len() <= s::MAX_CAMINO_AMIGA).then_some(ruta)
 }
 
+/// Todo es una caja, tarea 3: pide a `sesiones` que la caja Linux abra el programa `id` (su `.desktop`). El estado.
+fn lanzar_linux(c: &mut Cliente, id: &str) -> i32 {
+    let mut p = Vec::with_capacity(8 + id.len());
+    p.extend_from_slice(&s::LANZAR_LINUX.to_le_bytes());
+    p.extend_from_slice(&(id.len() as u32).to_le_bytes());
+    p.extend_from_slice(id.as_bytes());
+    let mut r = [0u8; 4];
+    if a_sesiones(c, &p, &mut r) == 4 { i32::from_le_bytes(r) } else { i32::MIN }
+}
+
+/// Todo es una caja, tarea 3: los programas que tiene instalados la caja Linux (`PROGRAMAS_LINUX`, por `sesiones`): por
+/// cada uno, lo que se ve, su `.desktop` y su icono. `Err` con el estado si la caja no está en marcha o aún no lo sabe.
+fn programas_linux(c: &mut Cliente) -> Result<Vec<(String, String, Option<kit::imagen::Imagen>)>, i32> {
+    let (lectura, suyo) = dashos::canal_crear();
+    if dashos::canal_escribir(SESIONES, &s::PROGRAMAS_LINUX.to_le_bytes(), &[suyo]) != 0 {
+        dashos::cerrar(lectura);
+        return Err(a::NO_EXISTE);
+    }
+    let hasta = dashos::ahora_us() + 2_000_000;
+    let mut r = [0u8; 8];
+    let mut ll = [0u32; 1];
+    let (n, k) = loop {
+        let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 20_000);
+        if n != dashos::E_PLAZO || dashos::ahora_us() >= hasta {
+            break (n, k);
+        }
+        while c.recoger() {}
+    };
+    dashos::cerrar(lectura);
+    let estado = if n >= 4 { i32::from_le_bytes(r[0..4].try_into().unwrap()) } else { a::NO_EXISTE };
+    if n != 8 || k != 1 || estado != 0 {
+        if k == 1 {
+            dashos::cerrar(ll[0]);
+        }
+        return Err(if estado == 0 { a::NO_EXISTE } else { estado });
+    }
+    let largo = u32::from_le_bytes(r[4..8].try_into().unwrap()) as usize;
+    if largo > MAX_PROGRAMAS_LINUX || dashos::memoria_proyectar(ll[0], VA_PROGRAMAS_LINUX, false) != 0 {
+        dashos::cerrar(ll[0]);
+        return Err(a::SIN_MEMORIA);
+    }
+    dashos::cerrar(ll[0]);
+    // La memoria que da la caja, proyectada aquí para leer, de al menos `largo` bytes (lo dice ella).
+    let b = memoria::leer(VA_PROGRAMAS_LINUX, largo);
+    let mut v = Vec::new();
+    if let Some((lista, iconos)) = s::lista_programas_linux(b) {
+        let mut imgs: BTreeMap<&str, &[u8]> = iconos.collect();
+        for l in lista.lines().take(MAX_ENTRADAS) {
+            let mut c = l.split('\t');
+            let id = c.next().unwrap_or("");
+            if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')) || id.len() > s::MAX_PROGRAMA_LINUX {
+                continue;
+            }
+            let visto: String = c.next().unwrap_or("").chars().filter(|&ch| ch != '/' && ch != ':' && !ch.is_control()).take(64).collect();
+            let visto = String::from(visto.trim());
+            let img = imgs.remove(id).and_then(|png| kit::png::leer(png, 512 * 512).ok());
+            v.push((if visto.is_empty() { String::from(id) } else { visto }, String::from(id), img));
+        }
+    }
+    dashos::memoria_quitar(VA_PROGRAMAS_LINUX);
+    // Dos con el mismo nombre (dos `.desktop` que se llaman igual): el segundo lleva su `.desktop` detrás.
+    let mut vistos = alloc::collections::BTreeSet::new();
+    for (visto, id, _) in v.iter_mut() {
+        if !vistos.insert(visto.clone()) {
+            *visto = alloc::format!("{} ({})", visto, id);
+        }
+    }
+    Ok(v)
+}
+
 /// A2: pide a `sesiones` que la caja Amiga abra `ruta`. El estado.
 fn lanzar_amiga(c: &mut Cliente, ruta: &str) -> i32 {
     let mut p = Vec::with_capacity(8 + ruta.len());
@@ -386,6 +468,7 @@ pub enum Icono {
     Papelera,
     Disco,
     Amiga,
+    Linux,
 }
 
 pub struct Sitio {
@@ -398,7 +481,7 @@ pub struct Sitio {
     pub marca: Option<&'static str>,
 }
 
-pub fn sitios() -> [Sitio; 6] {
+pub fn sitios() -> [Sitio; 7] {
     [
         Sitio { nombre: tr(1, "Carpeta personal"), fijo: "Carpeta personal", lugar: Lugar::raiz(RAIZ_HOME), icono: Icono::Casa, marca: None },
         Sitio { nombre: tr(2, "Papelera"), fijo: "Papelera", lugar: papelera_archivos(), icono: Icono::Papelera, marca: None },
@@ -407,6 +490,8 @@ pub fn sitios() -> [Sitio; 6] {
         Sitio { nombre: "Work:", fijo: "Work:", lugar: Lugar::raiz(RAIZ_WORK), icono: Icono::Disco, marca: None },
         // A2: el AmigaOS del usuario (`SYS:Amiga/AmigaOS`, donde lo pone el disco), con sus programas.
         Sitio { nombre: "Amiga", fijo: "Amiga", lugar: Lugar::raiz(RAIZ_SISTEMA).hijo("Amiga").hijo("AmigaOS"), icono: Icono::Amiga, marca: Some("68K") },
+        // Todo es una caja, tarea 3: los programas instalados en la caja Linux, con sus iconos.
+        Sitio { nombre: "Linux", fijo: "Linux", lugar: Lugar::raiz(RAIZ_LINUX), icono: Icono::Linux, marca: Some("LINUX") },
     ]
 }
 
@@ -426,6 +511,7 @@ pub fn nombre_raiz(r: u32) -> &'static str {
         RAIZ_RAM => "RAM",
         RAIZ_WORK => "Work",
         RAIZ_AMIGA => "Amiga",
+        RAIZ_LINUX => "Linux",
         _ => "?",
     }
 }
@@ -893,6 +979,8 @@ pub struct App {
     pub arrastre: Option<Arrastre>,
     /// Las miniaturas de los PNG (por lugar y nombre): `None` si no se pudo.
     pub miniaturas: BTreeMap<(Lugar, String), Option<kit::imagen::Imagen>>,
+    /// Todo es una caja, tarea 3: los programas de la caja Linux que se ven (lo que se ve → su `.desktop`).
+    pub programas_linux: BTreeMap<String, String>,
     /// Los iconos `.info` de la caja Amiga (`explorador/iconos_amiga.rs`).
     pub iconos_amiga: iconos_amiga::IconosAmiga,
     /// Cuánto ocupa el disco: (tamaño, libre).
@@ -1098,7 +1186,23 @@ impl App {
     /// Lee el cajón de la pestaña `p` de la ventana `k` (o vuelve a leerlo).
     fn cargar(&mut self, k: usize, p: usize) {
         let lugar = self.ventanas[k].pestanas[p].lugar.clone();
-        let r = {
+        let r = if lugar.raiz == RAIZ_LINUX {
+            // Todo es una caja, tarea 3: la lista de la caja Linux, como programas; sus iconos, como miniaturas.
+            programas_linux(&mut self.c).map(|v| {
+                self.programas_linux.clear();
+                let mut cosas = Vec::new();
+                for (visto, id, img) in v {
+                    if !lugar.nombres.is_empty() {
+                        break;
+                    }
+                    self.miniaturas.insert((lugar.clone(), visto.clone()), img);
+                    self.programas_linux.insert(visto.clone(), id);
+                    cosas.push(Entrada { nombre: visto, cajon: false, tam: 0, fecha: 0, modo: 0o755, bits: 0 });
+                }
+                println!("  [explorador] la caja Linux tiene {} programas", cosas.len());
+                (cosas, 0)
+            })
+        } else {
             let mut fs = self.fs();
             ops::abrir(&mut fs, &lugar).and_then(|asa| {
                 let r = ops::listar(&mut fs, asa, MAX_ENTRADAS);
@@ -1117,7 +1221,7 @@ impl App {
             Err(e) => {
                 pe.cosas.clear();
                 pe.raros = 0;
-                pe.error = Some(String::from(if e == a::PROTEGIDO { tr(5, "No tienes permiso para ver esta carpeta") } else { ops::texto_error(e) }));
+                pe.error = Some(String::from(if lugar.raiz == RAIZ_LINUX { "La caja Linux aún no está en marcha: sus programas salen aquí cuando arranca" } else if e == a::PROTEGIDO { tr(5, "No tienes permiso para ver esta carpeta") } else { ops::texto_error(e) }));
                 pe.error_fijo = Some(String::from(if e == a::PROTEGIDO { "No tienes permiso para ver esta carpeta" } else { ops::texto_error_fijo(e) }));
                 println!("  [explorador] no abre {}: {}", texto_lugar(&lugar), e);
             }
@@ -1271,7 +1375,14 @@ impl App {
             return;
         }
         let es_programa = c.e.programa() && c.donde == Lugar::raiz(RAIZ_SISTEMA).hijo("Programas");
-        if es_programa {
+        if c.donde.raiz == RAIZ_LINUX {
+            // Todo es una caja, tarea 3: un programa de la caja Linux, a ella (por `sesiones`).
+            let Some(id) = self.programas_linux.get(&c.e.nombre).cloned() else { return };
+            let estado = lanzar_linux(&mut self.c, &id);
+            println!("  [explorador] pide a la caja Linux {}: {}", id, estado);
+            let t = if estado == 0 { trf(6, "\"{}\" está en marcha", &[&c.e.nombre]) } else { trf(7, "\"{}\" no se pudo lanzar ({})", &[&c.e.nombre, &estado]) };
+            self.avisar(k, t, None);
+        } else if es_programa {
             let (estado, pid) = lanzar(&mut self.c, &c.e.nombre);
             println!("  [explorador] lanza Programas/{}: {} (proceso {})", c.e.nombre, estado, pid);
             let t = if estado == 0 { trf(6, "\"{}\" está en marcha", &[&c.e.nombre]) } else { trf(7, "\"{}\" no se pudo lanzar ({})", &[&c.e.nombre, &estado]) };
@@ -2534,6 +2645,7 @@ fn principal() -> u64 {
         siguiente_trabajo: 0,
         arrastre: None,
         miniaturas: BTreeMap::new(),
+        programas_linux: BTreeMap::new(),
         iconos_amiga: Default::default(),
         disco: (0, 0),
         contexto: None,
