@@ -55,6 +55,10 @@ const PREFS_AMIGAOS: &[u8] = b"SYS:Prefs/amigaos";
 /// detrás de las asignaciones de la caja (`LIBS:`, `Classes:`...), y `MUI:` y `AmiSSL:` si los trae. Lo nativo gana siempre: ramlib
 /// solo carga lo que no está. Devuelve lo que se dice por la consola.
 pub(super) fn montar_amigaos<F: caja_dos::SistemaArchivos>(dos: &mut caja_dos::Dos<F>, cd: &mut CajaDos) -> alloc::string::String {
+    // S47, tarea 2d: `SYS:` ya es el AmigaOS de la persona.
+    if super::AMIGAOS_EN_SYS.load(core::sync::atomic::Ordering::Relaxed) {
+        return montar_amigaos_en(dos, cd, "SYS:", " (es SYS:)");
+    }
     let Ok(texto) = dos.leer_fichero(cd, PREFS_AMIGAOS, 4096) else {
         return alloc::string::String::from("AmigaOS del usuario: ninguno (SYS:Prefs/amigaos)");
     };
