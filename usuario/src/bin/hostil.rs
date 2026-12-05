@@ -776,9 +776,15 @@ fn menus_ajenos() -> bool {
     e.empezar(62, dashos_menus_barra_v1::req::ELEGIR).uint(1).uint(1).fin();
     let elegir = probar(&mut e).is_some_and(|r| r.0);
     escribir(VENTANAS, &[TROZO_ADIOS], &[]);
+    // En dos líneas: el kernel toma 256 bytes por llamada, y si otro programa escribe entre los dos trozos, la línea
+    // sale partida y la prueba no la encuentra.
     println!(
-        "  [hostil] compositor: menús: ser la barra sin serlo da error: {}; poner su sitio sin ser el centro, también: {}; un menú mal formado, también: {}; uno de más de 16 KB, también: {}; elegir sin objeto de barra, también: {}; uno que vale casi del tope, no: {} ({} bytes)",
-        si(barra), si(sitio), si(mal), si(grande), si(elegir), si(lleno), vale.len()
+        "  [hostil] compositor: menús: ser la barra sin serlo da error: {}; poner su sitio sin ser el centro, también: {}; un menú mal formado, también: {}",
+        si(barra), si(sitio), si(mal)
+    );
+    println!(
+        "  [hostil] compositor: menús: uno de más de 16 KB, también: {}; elegir sin objeto de barra, también: {}; uno que vale casi del tope, no: {} ({} bytes)",
+        si(grande), si(elegir), si(lleno), vale.len()
     );
     barra && sitio && mal && grande && lleno && elegir
 }
