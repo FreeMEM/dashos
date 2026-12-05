@@ -1,0 +1,90 @@
+# S47. Los ficheros, vistos desde la persona
+
+Lo pidió el usuario el 2026-12-05: con tres cajas (DashOS, Amiga y Linux) no se entendía cómo se organizan los
+ficheros ("Si yo que soy informático no lo entiendo..."). Primero se hizo un inventario de lo que hay; después, este
+modelo, que el usuario aprobó con cuatro decisiones el mismo día. Es diseño: aún no hay código. Inventario y dibujos, en
+el artefacto "DashOS: los ficheros de las tres cajas" (páginas "Lo que hay hoy" y "Modelo simple").
+
+Cambia partes de S4b (los volúmenes visibles), de S7 y de la decisión "como en ChromeOS" (dónde ve Linux los ficheros)
+y de S46 (adónde llega lo que se arrastra). Donde choquen, manda este.
+
+## Lo que había (inventario del 2026-12-05)
+
+1. "Amiga" eran dos sitios: en el lateral del explorador, los ficheros del AmigaOS (`SYS:Amiga/AmigaOS`); escrito como
+   `Amiga:` o `Caja:`, lo que guarda la caja Amiga (`Estado/Servicios/caja-amiga`).
+2. "Linux" en el lateral era la lista de programas, no ficheros. Lo que guarda Linux no se veía desde DashOS.
+3. `SYS:` era el disco de DashOS también dentro del Amiga; el AmigaOS se llamaba `AmigaOS:`.
+4. Lo que guardan las cajas no estaba en `Home:` y era común: la caja Amiga arranca siempre con el usuario 1000 y el
+   mismo cajón; Linux, con su propio disco. Una copia de `Home:` no lo llevaba.
+5. `Work:` era una carpeta común del disco del sistema.
+6. Dos nombres para la carpeta de la persona: "Carpeta personal" y `Home:`.
+7. Lo de S4b que la persona vería (`Paquetes:`, `Usuarios:`, `Estado:` como volúmenes, `Home:Amiga`, `Home:Linux`,
+   `Instantáneas`) no estaba hecho.
+
+## La regla
+
+**Cada caja ve tu Home con los mismos nombres, pero solo las carpetas que le tocan: la suya y las que tú compartas.**
+
+- Una carpeta por persona: **Home** (decisión 1). El mismo nombre en el lateral del explorador, en los caminos
+  (`Home:Documentos`) y dentro de las cajas.
+- La carpeta de cada caja está dentro de tu Home: `Home:Amiga`, `Home:Linux` y `Home:Apps/<app>` (lo que hoy es
+  `Home:Datos/<app>`). Así es de cada persona y una copia de Home la lleva.
+- Dentro de una caja, lo que no le toca no existe: no sale al listar y abrirlo da "no existe", no "prohibido".
+- Lo que se comparte con una caja aparece dentro de ella con el mismo camino que en DashOS.
+
+## Lo que ve cada caja sin preguntar (decisión 4)
+
+El equilibrio entre comodidad y seguridad (principio del usuario): leer sin preguntar lo que esa caja usaría
+normalmente; escribir solo en lo suyo; si hay que preguntar, una vez, y se puede quitar. Cuanto más expuesta a internet,
+menos ve.
+
+| Caja | Lee sin preguntar | Escribe | Por qué |
+| --- | --- | --- | --- |
+| Amiga | `Home:Amiga`; `Home:Música` e `Home:Imágenes` | `Home:Amiga` | Sin internet y con la guardia de ficheros (S28). Suenan los módulos y se ven las fotos sin compartir nada. |
+| Linux | `Home:Linux` y lo compartido | `Home:Linux`, lo compartido y `Home:Descargas` | Tiene navegador: lo que baja Firefox llega a Descargas, pero Linux no lee el resto. |
+| App de DashOS | `Home:Apps/<app>` | `Home:Apps/<app>` y el fichero que se le dé | Abrir desde el explorador o el selector le da ese fichero (cápsulas, S1, S16). |
+
+Compartir una carpeta más con una caja se hace desde el explorador (botón derecho) y se quita desde ahí o desde Ajustes.
+La lista vive en `Home:Prefs/`, una por caja.
+
+## Dentro de cada caja
+
+- **Amiga.** El volumen `Home:` con solo lo de la tabla y lo compartido (`Home:Amiga/...`, `Home:Música/...`). `SYS:`
+  es su sistema, el AmigaOS de la persona (hoy `AmigaOS:`), de solo leer. `T:`, `ENV:` y la papelera, dentro de
+  `Home:Amiga`. El disco de DashOS no se le enseña. Una caja Amiga por persona que entra, con su usuario.
+- **Linux** (decisión 2). Tu Home en `~/Home` (lo que hoy monta `/mnt/DashOS`, PR #109): `~/Home/Linux`,
+  `~/Home/Descargas` y lo compartido. Las carpetas de usuario de Linux (Documentos, Descargas, Música... por
+  `xdg-user-dirs`) apuntan a `~/Home/Linux/...`, salvo Descargas, que va a `~/Home/Descargas`. Así lo que guarda un
+  programa acaba en tu Home. La configuración de los programas (el perfil de Firefox) sigue en el disco de Linux, por
+  velocidad.
+- **App de DashOS.** Ve `Home:Apps/<app>` (también como `Datos:`, para no romper lo que hay) y los ficheros que se le
+  den. `SYS:` y `PROGDIR:` como ahora.
+
+## El explorador
+
+- En el lateral: Home, Papelera y los discos y pendrives que se enchufen.
+- Los programas del Amiga y de Linux salen en el lanzador, no en el lateral (hoy "Amiga" y "Linux").
+- `SYS:`, `RAM:` y el resto del sistema, solo en un modo experto (Ajustes).
+- `Work:` desaparece (decisión 3). Lo que haya dentro se lleva, con aviso, a la Home de quien lo pida.
+
+## Lo que se queda abierto
+
+- En Linux, la configuración de los programas está en un disco común a todas las personas. Separarla pide un usuario
+  de Linux por persona (o un disco por persona). Hasta entonces se dice en Ajustes.
+- La caja Linux recibe hoy `Home:` entero y es `ficheros_caja.rs` quien filtra. Con este modelo debe recibir solo sus
+  carpetas: el servicio de archivos ya cede una raíz por carpeta (`CEDER`, como hace el explorador con `Work` y el
+  cajón del Amiga); falta que `sesiones` lo haga con la lista de cada caja.
+- Antivirus al entrar software nuevo en las cajas (idea del usuario, PLAN.md): aparte.
+
+## Tareas (por orden)
+
+1. Las carpetas de las cajas dentro de Home: `Home:Amiga`, `Home:Linux`, `Home:Apps/<app>` (con `Datos:` igual), y la
+   mudanza de lo que haya en `Estado/Servicios/caja-amiga` y en `Work`.
+2. La caja Amiga por persona: su usuario, `Home:` filtrado dentro, `SYS:` el AmigaOS.
+3. La caja Linux: `~/Home` en vez de `/mnt/DashOS`, `Home:Linux` y `Home:Descargas` siempre, y las carpetas de
+   usuario.
+4. `sesiones` cede a cada caja solo sus carpetas (no `Home:` entero).
+5. El explorador: el lateral nuevo, los programas al lanzador, el modo experto, sin `Work:`.
+6. Ajustes: lo compartido con cada caja, con un botón para quitarlo.
+
+Cada tarea se prueba en x86 primero; ARM después.

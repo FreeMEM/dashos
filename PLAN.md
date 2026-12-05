@@ -514,9 +514,11 @@ Llegaron por la sesión freememlang-e9, por encargo del usuario.
 - **Antivirus al entrar software nuevo** (idea del usuario, 2026-12-05): lo que se instala o llega a la caja Linux,
   a la caja Amiga o a DashOS pasa un antivirus antes de poder ejecutarse. Sin diseño ni tarea todavía. En la caja Amiga
   ya está la guardia de ficheros (S28) y lo que deshace un programa al acabar (`docs/bitacoras/caja-amiga-malware.md`).
-- **Organización de los ficheros, en revisión** (usuario, 2026-12-05): no se entendía con tres cajas. Inventario y
-  propuesta ("cada caja ve tu Home con los mismos nombres, pero solo lo que le toca"), con un equilibrio entre
-  comodidad y seguridad. Hasta que el usuario la apruebe, en pausa lo que toque ficheros y permisos.
+- **Los ficheros, vistos desde la persona** (S47, aprobado por el usuario el 2026-12-05): cada caja ve tu Home con
+  los mismos nombres, pero solo las carpetas que le tocan, la suya (`Home:Amiga`, `Home:Linux`, `Home:Apps/<app>`) y
+  las que compartas. El nombre es Home en todas partes; Linux lo ve en `~/Home`; `Work:` desaparece; lo que cada caja
+  ve sin preguntar, la tabla de S47 (equilibrio entre comodidad y seguridad). Cambia partes de S4b, S7, la decisión
+  de ChromeOS y S46. Sus tareas, en S47.
 - **Caja Amiga: una sola para todo el Amiga.** Sus programas comparten memoria, puertos públicos y ARexx, y no se
   pueden separar uno a uno.
 - **Caja Linux de primera**:
