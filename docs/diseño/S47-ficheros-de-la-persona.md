@@ -91,8 +91,10 @@ ella, y Linux va primero porque no depende de nada.
      de `Home:` no existe para la caja, y lo niega el servicio, no la caja. Ya cumple la tarea 4 para el Amiga.
    - c. Lo de `Caja:` (y `T:`, `ENV:`, la papelera) a `Home:Amiga`.
    - d. `SYS:` es el AmigaOS de la persona.
-   - e. Una caja por persona que entra, lanzada por `sesiones` con su usuario (hoy la lanza `inicio`, antes de que entre
-     nadie, como el usuario 1000).
+   - e. **Hecha en parte** (x86, imagen de usar): la caja Amiga la lanza `inicio` cuando `sesiones` se la pide al entrar
+     la persona, con su usuario; al salir, `sesiones` la cierra, y al volver a entrar se lanza otra. Falta: una caja por
+     cada persona dentro a la vez (hoy, una sola: la de quien entró primero), y su `Caja:` sigue siendo el cajón común
+     (eso es la c).
 
    Van en el orden e, c, d: la caja lee de `SYS:` su lista de programas (`Prefs/programas-amiga`) y el sitio del
    AmigaOS (`Prefs/amigaos`); con `SYS:` siendo el AmigaOS (d), eso tiene que estar ya en `Home:Amiga` (c), y `Home:Amiga`
@@ -107,6 +109,10 @@ ella, y Linux va primero porque no depende de nada.
    persona, `sesiones` la cierra. Con dos personas dentro (cambio rápido de usuario), dos cajas, cada una con su tope de
    memoria. En las imágenes de prueba sigue como hoy: la lanza `inicio` al arrancar, porque la prueba la usa antes de que
    entre nadie.
+
+   Al probarla salió un fallo de antes (desde S44, parte 2a): en la imagen de usar, Ana no podía cerrar la sesión (-13).
+   Las raíces de su `Home:` que tienen el escritorio y la caja contaban como abiertas, y el volumen no se cerraba. Ahora,
+   al cerrar un volumen, las raíces que apuntan dentro se sueltan antes (y vuelven si no se cierra por otra cosa).
 3. `Home:Apps/<app>` para las apps (con `Datos:` igual), con la mudanza de `Home:Datos`, y la de `Work`.
 4. `sesiones` cede a cada caja solo sus carpetas (no `Home:` entero).
 5. El explorador: el lateral nuevo, los programas al lanzador, el modo experto, sin `Work:`. **Hecho en parte** (x86):

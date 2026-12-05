@@ -3515,11 +3515,46 @@ fn principal() -> u64 {
         } else {
             let p = Peticion { orden, asa: u32_en(4), a: u64_en(8), b: u64_en(16), nombre: &buf[CABECERA..CABECERA + largo] };
             let t0 = reloj();
+            // Al cerrar un volumen cifrado (la sesión de su persona sale), las raíces que los programas tienen dentro
+            // (las que `sesiones` les da al entrar: el `Home:` del escritorio, los cajones de la caja Amiga) se van con
+            // él: antes de cerrarlo dejan de contar como abiertas, que si no el volumen nunca se cierra (-13). Si no se
+            // cierra por otra cosa abierta, vuelven a contar.
+            let vol_cerrado = if orden == CERRAR_VOLUMEN {
+                un_nombre(p.nombre).and_then(|nombre| fs.tx(|tx| tx.find_volume(nombre)).ok()).map(|id| id as u64)
+            } else {
+                None
+            };
+            if let Some(v) = vol_cerrado {
+                for (_, n, _) in clientes.iter().flatten().flat_map(|c| c.raices.iter().flatten()).filter(|r| r.0 == v).copied().collect::<Vec<_>>() {
+                    cerrar_nodo(&mut fs, v, n);
+                }
+            }
             let r = if orden == CEDER {
                 ceder(&mut fs, &mut clientes, i, &p, &mut recuerdos)
             } else {
                 atender(&mut fs, clientes[i].as_mut().unwrap(), &p, &mut recuerdos, solo_lectura)
             };
+            if let Some(v) = vol_cerrado {
+                for c in clientes.iter_mut().flatten() {
+                    for h in 0..c.raices.len() {
+                        if let Some((rv, n, _)) = c.raices[h].filter(|r| r.0 == v) {
+                            if r.estado == BIEN {
+                                c.raices[h] = None;
+                                c.ficha.raices[h] = None;
+                            } else {
+                                fs.contar_uso(rv, n.id());
+                            }
+                        }
+                    }
+                }
+                if r.estado == BIEN {
+                    for f in altas.values_mut() {
+                        for raiz in f.raices.iter_mut().filter(|x| x.is_some_and(|x| x.0 == v)) {
+                            *raiz = None;
+                        }
+                    }
+                }
+            }
             if r.estado == BIEN && !SOLO_LEEN.contains(&orden) {
                 clientes[i].as_mut().unwrap().pendiente = true;
             }

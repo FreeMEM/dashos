@@ -168,11 +168,41 @@ static PERMISO_APAGAR: core::sync::atomic::AtomicU32 = core::sync::atomic::Atomi
 /// El permiso del aviso de memoria baja (tipo 11, "memoria", S3): a `sesiones`, como el de apagar.
 static PERMISO_MEMORIA: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
+/// El extremo de escritura del canal de avisos de fin (E6), para darle a `sesiones` una copia con la marca
+/// `MARCA_INICIO` (S47, tarea 2e): por ella pide la caja Amiga de una persona.
+static AVISOS_A: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// Manda a `sesiones` (por `canal`, sin marca) una llave para escribir a `inicio` (`CANAL_INICIO`).
+fn canal_inicio_a_sesiones(canal: u32) {
+    use dashos::protocolo::sesiones as s;
+    let a = AVISOS_A.load(core::sync::atomic::Ordering::Relaxed);
+    if a == 0 {
+        println!("  [inicio] aún sin canal de avisos para sesiones");
+        return;
+    }
+    // Sin el derecho de transferirla otra vez (UNA_VEZ): `sesiones` no la puede pasar a nadie.
+    let copia = llave_duplicar(a, dashos::ESCRIBIR | dashos::TRANSFERIR | UNA_VEZ, s::MARCA_INICIO);
+    if copia <= 0 {
+        println!("  [inicio] sin llave para que sesiones pida la caja Amiga ({})", copia);
+        return;
+    }
+    let orden = s::CANAL_INICIO.to_le_bytes();
+    for _ in 0..500 {
+        if dashos::canal_escribir(canal, &orden, &[copia as u32]) == 0 {
+            return;
+        }
+        dormir_un_tic();
+    }
+    println!("  [inicio] sesiones no recibe la llave para pedir la caja Amiga");
+    dashos::cerrar(copia as u32);
+}
+
 /// Manda a `sesiones` (por `canal`, sin marca) una copia del permiso de apagar y otra del de memoria, solo para escribir:
 /// llegan sin el derecho de transferirlas (UNA_VEZ), así que no las puede pasar a nadie.
 fn apagar_a_sesiones(canal: u32) {
     permiso_a_sesiones(canal, &PERMISO_APAGAR, dashos::protocolo::sesiones::PERMISO_APAGAR);
     permiso_a_sesiones(canal, &PERMISO_MEMORIA, dashos::protocolo::sesiones::PERMISO_MEMORIA);
+    canal_inicio_a_sesiones(canal);
 }
 
 fn permiso_a_sesiones(canal: u32, cual: &core::sync::atomic::AtomicU32, orden: u32) {
@@ -229,11 +259,16 @@ fn usuario_de(programa: &str) -> (u32, u32) {
 /// Da de alta en `sesiones` (por `canal`, sin marca) al programa `nombre_cab` con la marca `marca` y una copia de la
 /// llave de su grupo `grupo`, para que pueda matarlo entero.
 fn alta_en_sesiones(canal: u32, nombre_cab: usize, marca: u64, grupo: u32) {
+    alta_en_sesiones_como(canal, nombre_cab, marca, grupo, None);
+}
+
+/// Como `alta_en_sesiones`, con otro usuario que el de su ficha (`persona`: uid y gid; S47, la caja Amiga de quien entra).
+fn alta_en_sesiones_como(canal: u32, nombre_cab: usize, marca: u64, grupo: u32, persona: Option<(u32, u32)>) {
     let copia = llave_duplicar(grupo, 7, 0);
     if copia <= 0 {
         return;
     }
-    let (uid, gid) = usuario_de(nombre(nombre_cab));
+    let (uid, gid) = persona.unwrap_or_else(|| usuario_de(nombre(nombre_cab)));
     let mut m = [0u8; 36];
     m[0..4].copy_from_slice(&dashos::protocolo::sesiones::ALTA.to_le_bytes());
     m[4..12].copy_from_slice(&marca.to_le_bytes());
@@ -262,7 +297,13 @@ fn baja_en_sesiones(canal: u32, proceso: u32, marca: u64) {
 
 /// El alta de `programa`, con la marca `marca`, para el servicio de archivos: cabecera de 32 bytes y el cajón raíz.
 fn alta(programa: &str, marca: u64) -> Option<([u8; 160], usize)> {
+    alta_como(programa, marca, None)
+}
+
+/// Como `alta`, con otro usuario que el de su ficha (`persona`: uid y gid). Las raíces, las mismas.
+fn alta_como(programa: &str, marca: u64, persona: Option<(u32, u32)>) -> Option<([u8; 160], usize)> {
     let &(_, uid, gid, derechos, raiz) = FICHAS.iter().find(|f| f.0 == programa)?;
+    let (uid, gid) = persona.unwrap_or((uid, gid));
     let mut m = [0u8; 160];
     m[0..4].copy_from_slice(&ALTA.to_le_bytes());
     m[4..8].copy_from_slice(&derechos.to_le_bytes());
@@ -393,6 +434,9 @@ fn principal() -> u64 {
     let mut antes = [(0usize, 0u64, 0u32, 0u32); 32];
     let mut n_antes = 0;
     let (avisos_a, avisos) = canal_crear();
+    AVISOS_A.store(avisos_a, core::sync::atomic::Ordering::Relaxed);
+    // S47, tarea 2e: la caja Amiga de la imagen de usar, lista para lanzarla cuando entre una persona.
+    let mut diferida: Option<Diferida> = None;
     for i in 0..programas {
         let cab = cabeceras + CABECERA * i;
         let tamano = u32_en(cab) as usize;
@@ -594,6 +638,17 @@ fn principal() -> u64 {
                 guardadas[j] = llave_duplicar(suyas[j], u64::MAX, 0).max(0) as u32;
             }
         }
+        // S47, tarea 2e: la caja Amiga de usar (marca `caja-uso`) no se lanza ahora: se deja lista, con su ELF y sus
+        // llaves, y la lanza `PEDIR_CAJA` (de `sesiones`, al entrar una persona) como esa persona.
+        if nombre(nombre_cab) == "caja-amiga" && tiene_aparato(cab, aparatos, n, "caja-uso") && diferida.is_none() {
+            let archivos = (0..32).find(|&c| pendientes[c] != 0 && de_canales & (1 << c) != 0 && lector[c] != cab && nombre(lector[c] + 16) == "archivos").map_or(0, |c| pendientes[c]);
+            let clientes = (0..32).filter(|&c| pendientes[c] != 0 && de_canales & (1 << c) != 0 && lector[c] != cab).fold(0u32, |b, c| b | (1 << c));
+            let aviso = llave_duplicar(avisos_a, dashos::ESCRIBIR, i as u64 + 1).max(0) as u32;
+            dashos::memoria_quitar(destino);
+            diferida = Some(Diferida { cab: nombre_cab, m, tamano, guardadas: suyas, nombres, k, cupo, marca: i as u64 + 1, archivos, clientes, aviso, proceso: 0, grupo: 0, veces: 0 });
+            println!("  [inicio] caja-amiga: lista; se lanza como la persona que entre (S47)");
+            continue;
+        }
         let g = grupo_crear(cupo);
         if g > 0 && nombre(nombre_cab) == "caja-linux" && cupo > dashos::maquina::MARGEN_SERVICIO {
             println!("  [inicio] caja-linux: {} MB de RAM en la máquina; el invitado, hasta {} MB", ram >> 20, dashos::maquina::memoria_invitado_con(ram, pedida) >> 20);
@@ -673,6 +728,29 @@ fn principal() -> u64 {
     let mut buf = [0u8; 16];
     loop {
         let (n, k, marca) = dashos::canal_leer_marca(avisos, &mut buf, &mut []);
+        // S47, tarea 2e: lo que pide `sesiones` (la caja Amiga de quien entra), y el fin de esa caja.
+        if marca == dashos::protocolo::sesiones::MARCA_INICIO {
+            if n == 16 && k == 0 && u32::from_le_bytes(buf[..4].try_into().unwrap()) == dashos::protocolo::sesiones::PEDIR_CAJA {
+                let uid = u32::from_le_bytes(buf[4..8].try_into().unwrap());
+                let gid = u32::from_le_bytes(buf[8..12].try_into().unwrap());
+                if let Some(d) = diferida.as_mut() {
+                    lanzar_diferida(d, uid, gid, &pendientes, sesiones);
+                }
+            }
+            continue;
+        }
+        if let Some(d) = diferida.as_mut().filter(|d| d.marca == marca && d.proceso != 0) {
+            if n == 16 && k == 0 {
+                let clase = u64::from_le_bytes(buf[..8].try_into().unwrap());
+                let codigo = u64::from_le_bytes(buf[8..].try_into().unwrap());
+                dashos::cerrar(d.proceso);
+                dashos::cerrar(d.grupo);
+                d.proceso = 0;
+                d.grupo = 0;
+                println!("  [inicio] caja-amiga acabó (clase {}, código {}): lista otra vez", clase, codigo);
+            }
+            continue;
+        }
         if n != 16 || k != 0 || marca == 0 || marca as usize > servicios.len() {
             continue;
         }
@@ -714,6 +792,88 @@ struct Servicio {
     proceso: u32,
     grupo: u32,
     veces: u32,
+}
+
+/// S47, tarea 2e: la caja Amiga de usar, lista para lanzarla como la persona que entre (`PEDIR_CAJA`).
+struct Diferida {
+    /// Su nombre (en la cabecera del paquete).
+    cab: usize,
+    m: u32,
+    tamano: usize,
+    /// Sus llaves, que no se le dan: a cada lanzamiento, copias.
+    guardadas: [u32; 8],
+    nombres: [[u8; 16]; 8],
+    k: usize,
+    cupo: u64,
+    marca: u64,
+    /// El canal del servicio de archivos (para su alta, con el usuario de quien entra).
+    archivos: u32,
+    /// Los canales de los que es cliente (bits), para decirles otra vez quién es al relanzarla.
+    clientes: u32,
+    /// La copia marcada del canal de avisos de fin.
+    aviso: u32,
+    /// El proceso y el grupo mientras está en marcha (0: lista).
+    proceso: u32,
+    grupo: u32,
+    veces: u32,
+}
+
+/// Lanza la caja `d` como el usuario `uid` (grupo `gid`): su alta en archivos con ese usuario y sus raíces de siempre,
+/// copias de sus llaves, y su alta y su baja en `sesiones`. Si ya está en marcha, nada (una a la vez).
+fn lanzar_diferida(d: &mut Diferida, uid: u32, gid: u32, pendientes: &[u32; 32], sesiones: u32) {
+    if d.proceso != 0 {
+        println!("  [inicio] caja-amiga: ya está en marcha; no se lanza otra para el usuario {}", uid);
+        return;
+    }
+    let escribir = |p: u32, m: &[u8]| {
+        for _ in 0..100 {
+            if dashos::canal_escribir(p, m, &[]) == 0 {
+                break;
+            }
+            dormir_un_tic();
+        }
+    };
+    // Tras la primera vez, a los servicios de los que es cliente, otra vez quién es (al acabar, `sesiones` dio su baja).
+    if d.veces > 0 {
+        let mut dir = [0u8; 24];
+        dir[..8].copy_from_slice(&d.marca.to_le_bytes());
+        dir[8..].copy_from_slice(unsafe { core::slice::from_raw_parts(d.cab as *const u8, 16) });
+        for c in (0..32).filter(|&c| d.clientes & (1 << c) != 0 && pendientes[c] != 0) {
+            escribir(pendientes[c], &dir);
+        }
+    }
+    if d.archivos != 0 {
+        if let Some((m, n)) = alta_como(nombre(d.cab), d.marca, Some((uid, gid))) {
+            escribir(d.archivos, &m[..n]);
+        }
+    }
+    let mut suyas = [0u32; 8];
+    for j in 0..d.k {
+        let c = llave_duplicar(d.guardadas[j], u64::MAX, 0);
+        if c <= 0 {
+            println!("  [inicio] caja-amiga: sin copia de sus llaves ({})", c);
+            return;
+        }
+        suyas[j] = c as u32;
+    }
+    let g = grupo_crear(d.cupo);
+    let proceso = if g > 0 { proceso_crear_con_nombres(g as u32, d.m, d.tamano, &suyas[..d.k], &d.nombres[..d.k]) } else { g };
+    if proceso <= 0 {
+        println!("  [inicio] caja-amiga: no se pudo lanzar para el usuario {} ({})", uid, proceso);
+        if g > 0 {
+            dashos::cerrar(g as u32);
+        }
+        return;
+    }
+    d.proceso = proceso as u32;
+    d.grupo = g as u32;
+    d.veces += 1;
+    if sesiones != 0 {
+        alta_en_sesiones_como(sesiones, d.cab, d.marca, d.grupo, Some((uid, gid)));
+        baja_en_sesiones(sesiones, d.proceso, d.marca);
+    }
+    let avisa = dashos::proceso_avisar(d.proceso, d.aviso);
+    println!("  [inicio] caja-amiga lanzada como el usuario {}, con {} llaves (vez {}); su fin, avisado: {}", uid, d.k, d.veces, avisa);
 }
 
 const MAX_RELANZAR: u32 = 3;
