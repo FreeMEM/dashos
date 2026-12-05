@@ -493,6 +493,11 @@ Llegaron por la sesión freememlang-e9, por encargo del usuario.
 - **Nombre público: "cápsulas"** ("capsules" en inglés). Es lo que se llama "caja" en la web, la documentación para
   el usuario y los textos de la interfaz. Se descartó "cubes" porque se confunde con Qubes OS. En el código y en los
   documentos internos sigue "caja" mientras el usuario no diga otra cosa (propuesta de la sesión, sin confirmar).
+- **Objetivo: "dar vida a tu ordenador"**: que vaya bien en equipos modestos y viejos. Desde octubre de 2025
+  Windows 10 no tiene soporte, y millones de PC que funcionan no pueden pasar a Windows 11 (de eso viven ChromeOS
+  Flex y Zorin OS). Será un mensaje de la web ("tu ordenador no es viejo; lo que pesa es el sistema"), pero solo
+  cuando sea verdad: no se lanza hasta que esté muy probado, estable y seguro. Con 1 o 2 GB irán las apps nativas y
+  el Amiga; la caja Linux, poco o nada (perfiles del 2026-11-15). Límites: solo 64 bits y pocos controladores.
 - **Caja Amiga: una sola para todo el Amiga.** Sus programas comparten memoria, puertos públicos y ARexx, y no se
   pueden separar uno a uno.
 - **Caja Linux de primera**:
@@ -517,3 +522,11 @@ Tareas que salen (por orden):
 6. Cajas nativas: selector de ficheros que da solo el fichero elegido (estilo portal), permisos que salen del uso y
    panel de Ajustes para quitarlos. Diseño antes de código (S1, S16).
 7. La web nueva, generalista, con "todo es una caja" como mensaje (fuera de este repositorio).
+8. Una máquina modesta de referencia (memoria, CPU y gráfica de un PC típico de hace 5 a 10 años); medir allí el
+   arranque, la memoria y la fluidez del escritorio. La cifra de la base (unos 77 MB al arrancar, 2026-11-12) se
+   vuelve a medir.
+9. Controladores para lo más común de esos PC: gráficas Intel HD y AMD de la época, Wi-Fi Intel y Realtek, Ethernet
+   Realtek e Intel, audio HDA, USB y SATA/AHCI. Ver qué cubre la zona de controladores de Linux (S12b, S35) y qué
+   se hace propio (S12).
+10. La caja Linux se adapta a la memoria: con poca, perfil de terminal o un aviso claro; nunca arrastrarse.
+11. Pruebas en máquinas reales, no solo en QEMU.
