@@ -33,6 +33,9 @@ const VSOCK: u64 = 0x0a00_0600;
 const SPI_VSOCK: u32 = 19;
 const GLOBO: u64 = 0x0a00_0800;
 const SPI_GLOBO: u32 = 20;
+/// Otro globo, con la cola de estadísticas.
+const GLOBO_EST: u64 = 0x0a00_0a00;
+const SPI_GLOBO_EST: u32 = 21;
 
 /// El lado de DashOS del globo en las pruebas: apunta lo que mete y saca el invitado.
 #[derive(Default)]
@@ -42,6 +45,8 @@ struct Hinchado {
     desinflado: Vec<u64>,
     actual: Vec<u32>,
     reiniciado: u32,
+    cifras: Vec<Vec<(u16, u64)>>,
+    quiere: bool,
 }
 
 #[derive(Default, Clone)]
@@ -62,6 +67,12 @@ impl ExtremoGlobo for ExtremoHinchado {
     }
     fn reiniciado(&mut self) {
         self.0.borrow_mut().reiniciado += 1;
+    }
+    fn estadisticas(&mut self, cifras: &[(u16, u64)]) {
+        self.0.borrow_mut().cifras.push(cifras.to_vec());
+    }
+    fn quiere_estadisticas(&mut self) -> bool {
+        core::mem::take(&mut self.0.borrow_mut().quiere)
     }
 }
 
@@ -190,6 +201,7 @@ struct Banco {
     cable: ExtremoCable,
     enchufes: ExtremoEnchufes,
     globo: ExtremoHinchado,
+    globo_est: ExtremoHinchado,
 }
 
 fn banco_con(solo_lectura: bool) -> Banco {
@@ -208,10 +220,12 @@ fn banco_con(solo_lectura: bool) -> Banco {
     m.añadir(VSOCK, SPI_VSOCK, Box::new(TransporteMmio::nuevo(Vsock::nuevo(Box::new(enchufes.clone()))))).unwrap();
     let globo = ExtremoHinchado::default();
     m.añadir(GLOBO, SPI_GLOBO, Box::new(TransporteMmio::nuevo(Globo::nuevo(Box::new(globo.clone()))))).unwrap();
+    let globo_est = ExtremoHinchado::default();
+    m.añadir(GLOBO_EST, SPI_GLOBO_EST, Box::new(TransporteMmio::nuevo(Globo::con_estadisticas(Box::new(globo_est.clone()))))).unwrap();
     // El GIC encendido, con las SPI de los aparatos habilitadas, como lo deja Linux.
     m.mmio(0, GICD + gic::CTLR, 4, Operacion::Escribir(1));
     m.mmio(0, GICD + gic::ISENABLER + 4, 4, Operacion::Escribir(u32::MAX as u64));
-    Banco { m, consola, uart, disco, cable, enchufes, globo }
+    Banco { m, consola, uart, disco, cable, enchufes, globo, globo_est }
 }
 
 fn banco() -> Banco {
@@ -722,7 +736,7 @@ fn maquina_direcciones() {
     assert!(b.m.añadir(0x1000, 500, p()).is_err());
     assert!(b.m.añadir(u64::MAX - 10, 5, p()).is_err());
     assert!(b.m.añadir(0x1000, 5, p()).is_ok());
-    assert_eq!(b.m.aparatos().len(), 7);
+    assert_eq!(b.m.aparatos().len(), 8);
 }
 
 /// Accesos al azar a todo (registros de los aparatos y del GIC, memoria del invitado con colas apuntando a sitios
@@ -1126,6 +1140,58 @@ fn globo_pide_mete_y_saca() {
     let antes = b.globo.0.borrow().reiniciado;
     b.w(GLOBO + R_STATUS, 0);
     assert_eq!(b.globo.0.borrow().reiniciado, antes + 1);
+}
+
+/// Una cifra de las estadísticas del globo: tag le16 y valor le64.
+fn cifra(b: &mut Banco, dir: u64, tag: u16, valor: u64) {
+    let mut t = [0u8; 10];
+    t[..2].copy_from_slice(&tag.to_le_bytes());
+    t[2..].copy_from_slice(&valor.to_le_bytes());
+    b.mem().escribir(dir, &t).unwrap();
+}
+
+#[test]
+fn globo_estadisticas() {
+    let mut b = banco();
+    let inflar = Cola::en(RAM + 0x1_0000, 8);
+    let desinflar = Cola::en(RAM + 0x2_0000, 8);
+    let mut cifras = Cola::en(RAM + 0x3_0000, 8);
+    let f = b.arrancar(GLOBO_EST, &[inflar, desinflar, cifras]);
+    assert_eq!(f & globo::F_STATS_VQ, globo::F_STATS_VQ);
+    // El invitado deja sus cifras: el aparato las pasa y se queda el búfer (no vuelve usado).
+    cifra(&mut b, BUF, globo::EST_DISPONIBLE, 300 << 20);
+    cifra(&mut b, BUF + 10, globo::EST_TOTAL, 1 << 30);
+    let c = b.poner(&mut cifras, &[(BUF, 20, false)]);
+    b.w(GLOBO_EST + R_QUEUE_NOTIFY, 2);
+    assert!(b.usados(&mut cifras).is_empty());
+    assert_eq!(b.globo_est.0.borrow().cifras, vec![vec![(globo::EST_DISPONIBLE, 300 << 20), (globo::EST_TOTAL, 1 << 30)]]);
+    // Sondear sin querer cifras: nada.
+    b.m.sondear();
+    assert!(b.usados(&mut cifras).is_empty());
+    // DashOS quiere cifras nuevas: al sondear, el búfer vuelve usado y el invitado tiene su interrupción.
+    b.globo_est.0.borrow_mut().quiere = true;
+    b.m.sondear();
+    assert_eq!(b.usados(&mut cifras), vec![(c as u32, 0)]);
+    assert!(b.pendiente_en_gic(SPI_GLOBO_EST));
+    // Lo vuelve a llenar; un búfer de largo raro solo da las cifras enteras.
+    cifra(&mut b, BUF, globo::EST_LIBRE, 5);
+    b.poner(&mut cifras, &[(BUF, 15, false)]);
+    b.w(GLOBO_EST + R_QUEUE_NOTIFY, 2);
+    assert_eq!(b.globo_est.0.borrow().cifras.last().unwrap(), &vec![(globo::EST_LIBRE, 5)]);
+    // Al reiniciar, el búfer que tenía en la mano se olvida.
+    b.w(GLOBO_EST + R_STATUS, 0);
+    b.globo_est.0.borrow_mut().quiere = true;
+    b.m.sondear();
+    assert!(b.globo_est.0.borrow().quiere, "sin búfer en la mano, ni se pregunta");
+    // Como Linux: el primer búfer, puesto con su aviso antes de DRIVER_OK (que no se atiende), se lee al sondear.
+    let mut cifras = Cola::en(RAM + 0x6_0000, 8);
+    b.arrancar(GLOBO_EST, &[Cola::en(RAM + 0x4_0000, 8), Cola::en(RAM + 0x5_0000, 8), cifras]);
+    let antes = b.globo_est.0.borrow().cifras.len();
+    cifra(&mut b, BUF, globo::EST_DISPONIBLE, 7);
+    b.poner(&mut cifras, &[(BUF, 10, false)]);
+    b.m.sondear();
+    assert_eq!(b.globo_est.0.borrow().cifras.len(), antes + 1);
+    assert_eq!(b.globo_est.0.borrow().cifras.last().unwrap(), &vec![(globo::EST_DISPONIBLE, 7)]);
 }
 
 #[test]
