@@ -279,6 +279,7 @@ preguntas = 0
 selector = 0
 entradas_antes = 0
 menu_intentos = 0
+menu_marca = 0
 menu_desde = 0
 ajustes_intentos = 0
 ajustes_desde = 0
@@ -2674,6 +2675,10 @@ while time.time() - inicio < total:
         # Ni con una ventana de la caja Amiga en pantalla (las pruebas de Dash de ARM): con el kit compacto, el desplegable
         # queda donde sale la suya (264, 344) y el clic le llegaba a ella. Lo dice la última lista de ventanas del dock.
         sin_amiga = "amiga:" not in texto[texto.rfind("[dock] ventanas: "):].split("\n", 1)[0]
+        # Un bloqueo de la sesión (U6: lo piden `cambio` y `guardian`, no el guion) con el menú abierto o recién elegido lo
+        # cierra, y el clic en la opción cae en la pantalla de bloqueo: otra vez al desbloquear, sin contarlo.
+        if menu in (1, 2) and bloqueo_desde > menu_marca and "[ajustes] el desplegable dice: " not in texto:
+            menu = 0
         if ajustes and menu == 0 and sin_centro and sin_amiga and libre_caja and not bloqueado_ahora and not selector_espera and "[ajustes] el campo dice: DashOSa" in texto:
             import re
             v = re.search(r"\[compositor\] ventana de ajustes en \((\d+), (\d+)\)", texto)
@@ -2681,6 +2686,7 @@ while time.time() - inicio < total:
             if v and d:
                 menu = 1
                 menu_desde = time.time()
+                menu_marca = len(texto)
                 menus_antes = texto.count("[ajustes] menú abierto; la segunda opción en (")
                 ir_a(int(v.group(1)) + int(d.group(1)), int(v.group(2)) + int(d.group(2)))
                 if os.environ.get("CAPTURA_MENU"):
