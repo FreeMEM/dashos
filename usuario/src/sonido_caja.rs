@@ -22,6 +22,10 @@ static ESPERANDO: AtomicBool = AtomicBool::new(false);
 pub struct SonidoCaja {
     canal: u32,
     flujo: Option<Flujo>,
+    /// Canales, formato y frecuencia del flujo abierto.
+    como: (u8, u8, u32),
+    /// El índice del próximo flujo (se van turnando: el viejo puede seguir sonando lo suyo un momento).
+    siguiente: u32,
     /// Desde `abrir`: los bytes escritos, los consumidos por el servicio y la última cola vista del anillo.
     escritos: u64,
     consumidos: u64,
@@ -35,12 +39,19 @@ impl SonidoCaja {
         if dashos::hilos::crear(hilo, 0, pila, 0) < 0 {
             return None;
         }
-        Some(Self { canal, flujo: None, escritos: 0, consumidos: 0, cola: 0 })
+        Some(Self { canal, flujo: None, como: (0, 0, 0), siguiente: 0, escritos: 0, consumidos: 0, cola: 0 })
     }
 }
 
 impl ExtremoSonido for SonidoCaja {
     fn abrir(&mut self, canales: u8, formato: u8, hz: u32) -> bool {
+        // Con los mismos parámetros (el invitado prepara otra vez tras un fallo de ritmo, o tras parar), el mismo flujo.
+        if let Some(f) = &self.flujo
+            && self.como == (canales, formato, hz)
+        {
+            (self.escritos, self.consumidos, self.cola) = (0, 0, f.leidos());
+            return true;
+        }
         self.cerrar();
         let muestra = match formato {
             vs::FMT_S16 => sonido_cliente::I16,
@@ -48,8 +59,11 @@ impl ExtremoSonido for SonidoCaja {
             vs::FMT_FLOAT => sonido_cliente::F32,
             _ => return false,
         };
-        match sonido_cliente::abrir(self.canal, muestra, canales as u32, hz, VA_ANILLO, TAM_ANILLO) {
+        let indice = self.siguiente;
+        self.siguiente = (self.siguiente + 1) % 8;
+        match sonido_cliente::abrir_en(self.canal, muestra, canales as u32, hz, VA_ANILLO, TAM_ANILLO, indice) {
             Some(f) => {
+                self.como = (canales, formato, hz);
                 AVISO.store(f.aviso(), Ordering::Release);
                 (self.escritos, self.consumidos, self.cola) = (0, 0, f.leidos());
                 self.flujo = Some(f);

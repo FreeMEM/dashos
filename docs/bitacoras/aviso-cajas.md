@@ -226,3 +226,26 @@ La caja Linux de x86 tiene el mismo globo que la de ARM.
   48 kHz) y lo cierra con 0 faltas. El WAV que graba QEMU lleva el tono de 440 Hz, a la izquierda y a la derecha por
   turnos, con el nivel constante (sin cortes).
 - `cargo test` de `caja-linux/vmm` pasa; `make -C kernel` (ARM) compila. En ARM no se ha enchufado.
+
+## 2026-12-05: PipeWire en la caja Linux (todo es una caja, tarea 4; lo pidió el usuario)
+
+- **En el invitado de x86**: PipeWire, WirePlumber, pipewire-pulse y pipewire-alsa, como servicios del sistema de root
+  (los programas los abre el agente como root), con su sitio en `/run/pipewire`. En `/run/user/0` no valía: al entrar
+  root en la consola, logind monta allí uno nuevo y tapa los sockets. El agente da `PIPEWIRE_RUNTIME_DIR` y
+  `PULSE_SERVER`. La salida del invitado, al 100 % (WirePlumber la deja al 40 %, un 6 % de amplitud en su escala
+  cúbica); el volumen lo lleva el mezclador de DashOS. Página de prueba: `/usr/local/share/dashos/sonido.html`.
+- **El aparato lee tarde**: el invitado le da los períodos antes de llenarlos, y PipeWire los llena justo a tiempo.
+  Leídos al llegar, sonaban ceros. Ahora se leen al tocarlos, solo 15 ms por delante de lo que suena (prueba
+  `sonido_lee_tarde`). Tras soltar se puede preparar otra vez sin dar los parámetros (§5.14.6.6.1).
+- **Flujos del servicio**: la caja reutiliza su flujo si el invitado prepara otra vez con los mismos parámetros, y si
+  abre uno nuevo pide su índice (`ABRIR` con una quinta palabra, `sonido_cliente::abrir_en`). Antes, `CERRAR` sin índice
+  cerraba el 0 aunque el abierto fuera otro; los flujos se quedaban, llegaban al tope de 8 y el nuevo no sonaba.
+- Falta: los programas que van como el usuario `caja` (`como-caja`, con `DASHOS_CAJA_APPS=programas`) no ven este
+  PipeWire; el micrófono; y ARM.
+
+### Comprobado
+
+- x86, `x86-uso` con la caja Linux: `wpctl status` ve la tarjeta de la caja como salida. En Firefox, el botón de
+  `sonido.html` toca 3 s de 440 Hz: el WAV de QEMU lleva 3,15 s de tono sin cortes, con la amplitud de la página (0,5).
+  `speaker-test -D default` (por pipewire-alsa) suena entero, 3 s por canal y sin cortes.
+- `cargo test` de `caja-linux/vmm` pasa.

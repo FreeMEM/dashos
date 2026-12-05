@@ -747,7 +747,7 @@ números, en `usuario/src/protocolo/sonido.rs`:
 |-------|-------|-------|--------|
 | 1 `SALIDA` | solo "virtio-sonido" o "hda" (el primero que la mande; sus tics son los que cuentan) | ranuras (1 a 64), cuadros por período (16 a 4096), ritmo (48.000) | la memoria de la salida |
 | 2 `TIC` | el controlador | | |
-| 10 `ABRIR` | un programa (hasta 8 flujos; 64 en total) | muestra (0 enteros de 16 bits, 1 de 32, 2 coma flotante), canales (1 o 2), ritmo (8.000 a 192.000) | la memoria del anillo y el extremo de escritura de un canal del programa |
+| 10 `ABRIR` | un programa (hasta 8 flujos; 64 en total) | muestra (0 enteros de 16 bits, 1 de 32, 2 coma flotante), canales (1 o 2), ritmo (8.000 a 192.000); y, si quiere, el índice del flujo (0 a 7; si está ocupado no se abre; sin él, el primero libre) | la memoria del anillo y el extremo de escritura de un canal del programa |
 | 11 `VOLUMEN` | el programa | izquierdo y derecho, como `f32` (0 a 4); y el índice del flujo (sin él, el primero) | |
 | 12 `CERRAR` | el programa | el índice del flujo (sin él, el primero) | |
 | 13 `GENERAL` | "panel", "mezclador", "centro" | el volumen de la salida del sistema, `f32` | |
