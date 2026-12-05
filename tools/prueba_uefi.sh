@@ -2228,6 +2228,12 @@ while time.time() - inicio < total:
                     clic_ex()
                     time.sleep(0.4)
                     tecla_ex("ctrl-w")
+            elif ex == 44:
+                # Cerrada la ventana de la búsqueda, el foco vuelve a Ventana A: su "a" (la de fondo no se manda mientras
+                # van estos pasos, y al acabar llegaba tarde: Ajustes ya se había llevado el foco).
+                sitio = True
+                if "[barra] título: Ventana A" in texto[texto.rfind("[explorador] sin ventanas abiertas"):]:
+                    tecla_ex("a")
             if sitio is None:
                 # No se sabe dónde: se deja.
                 ex = 99

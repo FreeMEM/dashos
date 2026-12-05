@@ -773,6 +773,12 @@ fn tecla(app: &mut App, k: usize, codigo: u32, t: Option<Tecla>) {
                 v.linea = Linea::con(&texto_lugar(&v.p().lugar));
                 app.presentar(k);
             }
+            // Ctrl+W cierra la pestaña también desde el camino o la búsqueda (la ventana que abre el menú al buscar en los
+            // archivos llega con el foco en la búsqueda).
+            (K_W, _) if ctrl => {
+                let p = app.ventanas[k].activa;
+                app.cerrar_pestana(k, p);
+            }
             (_, Some(t)) if !ctrl => {
                 let cambio = app.ventanas[k].linea.tecla(t, mayus);
                 if cambio && foco == Foco::Buscar {
