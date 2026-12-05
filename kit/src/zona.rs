@@ -50,6 +50,8 @@ pub struct Estado {
     pub modificadores: u32,
     /// Toma el tabulador (Tab y Mayúsculas+Tab son teclas suyas, no pasan el foco).
     pub toma_tab: bool,
+    /// De tamaño fijo, el mínimo (una imagen de MUI): no crece con su grupo.
+    pub fija: bool,
 }
 
 impl Estado {
@@ -87,7 +89,8 @@ impl Clase for Zona {
     }
 
     fn medida(&self, _attrs: &BTreeMap<Atr, Valor>, _ctx: &mut crate::controles::Contexto) -> Medida {
-        Medida { min: self.minimo, max: (SIN_MAX, SIN_MAX), peso: 100 }
+        let max = if self.estado.borrow().fija { self.minimo } else { (SIN_MAX, SIN_MAX) };
+        Medida { min: self.minimo, max, peso: 100 }
     }
 
     fn dibujar(&self, _attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut crate::controles::Contexto, _e: EstadoVisual) {

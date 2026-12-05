@@ -1385,6 +1385,17 @@ pub extern "C" fn dash_ui_canvas_take_tab(obj: i32, si: i32) {
     }
 }
 
+/// Una zona de tamaño fijo (1), el que pidió al crearla, o que crece con su grupo (0, lo de siempre): las imágenes de
+/// MUI en el escritorio (Dash 3.0, E12).
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_canvas_fixed(obj: i32, si: i32) {
+    let e = est();
+    let Some(z) = e.zonas.iter().find(|z| z.h == obj) else { return };
+    let w = z.w;
+    z.estado.borrow_mut().fija = si != 0;
+    e.ventanas[w].recolocar = true;
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn dash_ui_list() -> i32 {
     let e = est();

@@ -44,6 +44,8 @@ uint32_t *dash_ui_canvas_pixels(int32_t zona, int32_t *ancho, int32_t *alto);
 void dash_ui_canvas_show(int32_t zona);
 int32_t dash_ui_canvas_info(int32_t zona, int32_t que);
 void dash_ui_canvas_take_tab(int32_t zona, int32_t si);
+/* De tamaño fijo (1), el que pidió al crearla, o que crece con su grupo (0) */
+void dash_ui_canvas_fixed(int32_t obj, int32_t si);
 
 int32_t dash_ui_list(void);
 void dash_ui_list_insert(int32_t lista, int32_t pos, const char *texto);   /* pos < 0: al final */
