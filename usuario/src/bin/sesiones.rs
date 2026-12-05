@@ -2032,6 +2032,25 @@ fn tope_caja_amiga(mb: u64, fichas: &[Option<Ficha>]) -> i32 {
     r as i32
 }
 
+/// Todo es una caja, tarea 2: el ajuste `memoria linux` del centro, en MB (0: automático).
+static TOPE_CAJA_LINUX: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// Le pasa a la caja Linux, si escucha el aviso de memoria, el tope de su invitado (`TOPE_LINUX`).
+fn tope_caja_linux() {
+    let mb = TOPE_CAJA_LINUX.load(core::sync::atomic::Ordering::Acquire);
+    let Some(i) = CAJAS.iter().position(|c| c.0 == "caja-linux") else { return };
+    let oyente = OYENTES[i].load(core::sync::atomic::Ordering::Acquire);
+    if oyente == 0 {
+        println!("  [sesiones] caja-linux: no escucha todavía; tope {} MB al apuntarse", mb);
+        return;
+    }
+    let mut p = [0u8; LARGO_SOLTAR];
+    p[0..4].copy_from_slice(&TOPE_LINUX.to_le_bytes());
+    p[8..16].copy_from_slice(&(mb << 20).to_le_bytes());
+    let r = dashos::canal_escribir(oyente, &p, &[]);
+    println!("  [sesiones] caja-linux: tope de su invitado, {} MB: {}", mb, r);
+}
+
 /// aviso-cajas: las cajas que escuchan el aviso de memoria baja (`ESCUCHAR_MEMORIA`), por su sitio en `CAJAS`: el
 /// lado de escribir de su canal, una copia de la llave de su grupo (para medir lo que tiene cobrado) y lo que tenía
 /// cobrado al llegar el último aviso. Las pone el hilo principal y las lee el del aviso.
@@ -4032,6 +4051,9 @@ fn principal() -> u64 {
                             }
                             usadas = 2;
                             println!("  [sesiones] {} escucha el aviso de memoria baja", nombre(&f.nombre));
+                            if CAJAS[i].0 == "caja-linux" && TOPE_CAJA_LINUX.load(core::sync::atomic::Ordering::Acquire) != 0 {
+                                tope_caja_linux();
+                            }
                             BIEN
                         }
                         _ => {
@@ -4243,6 +4265,10 @@ fn principal() -> u64 {
                     // S3: solo el centro de control, que es donde el usuario elige el ajuste. La caja no puede.
                     let r: i32 = if yo.is_some_and(|f| nombre(&f.nombre) == "centro") && m.len() >= 8 {
                         memoria_amiga = u32_en(4) as u64;
+                        if m.len() >= 12 {
+                            TOPE_CAJA_LINUX.store(u32_en(8) as u64, core::sync::atomic::Ordering::Release);
+                            tope_caja_linux();
+                        }
                         tope_caja_amiga(memoria_amiga, &fichas)
                     } else {
                         PROTEGIDO

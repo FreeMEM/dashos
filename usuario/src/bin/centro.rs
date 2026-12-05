@@ -231,9 +231,13 @@ const FILA_CAJAS_DASHOS: usize = FILA_PALETA + 1;
 const FILA_CAJAS_ORIGINAL: usize = FILA_PALETA + 2;
 const FILA_ESCALA_AMIGA: usize = FILA_PALETA + 3;
 const FILA_MEMORIA_AMIGA: usize = FILA_PALETA + 4;
-const FILAS_FIJAS: usize = FILA_PALETA + 5;
+const FILA_TOPE_LINUX: usize = FILA_PALETA + 5;
+const FILAS_FIJAS: usize = FILA_PALETA + 6;
 /// Los topes de memoria de la caja Amiga que da su fila, en MB.
 const MEMORIAS_AMIGA: [u32; 5] = [64, 128, 256, 512, 1024];
+/// Todo es una caja, tarea 2: el tope de la memoria del invitado de la caja Linux (0: automático, lo que da la regla de
+/// la máquina). Se guarda en `Prefs/cajas` (`memoria linux ...`) y lo aplica la caja con el globo, en el acto.
+const TOPES_LINUX: [u32; 5] = [0, 512, 1024, 1536, 2048];
 /// Lo que se elige en el desplegable de ampliar las ventanas Amiga, en su orden.
 const ESCALAS_AMIGA: [Escala; 4] = [Escala::Auto, Escala::Fija(1), Escala::Fija(2), Escala::Fija(3)];
 
@@ -422,17 +426,39 @@ fn resultado_comprobar(estado: i32, problemas: u64) -> String {
 }
 
 /// Comprobar el disco: la acción de administrador "comprobar" (U5) por `sesiones`, que se lo pregunta a `guardian`.
-/// S3: dice a `sesiones` el ajuste `memoria amiga` (al arrancar y al cambiarlo), para que ponga a la caja Amiga ese tope. Lo que
-/// conteste (0 si lo puso), o `i32::MIN` si no contesta.
-fn cajas_a_sesiones(mb: u32) -> i32 {
-    let mut p = [0u8; 8];
+/// S3: dice a `sesiones` el ajuste `memoria amiga`, para que ponga a la caja Amiga ese tope, y el tope de la caja Linux
+/// (`linux` MB, 0 automático; todo es una caja, tarea 2), que pasa a su caja. Lo que conteste (0 si lo puso), o
+/// `i32::MIN` si no contesta.
+fn cajas_a_sesiones(mb: u32, linux: u32) -> i32 {
+    let mut p = [0u8; 12];
     p[0..4].copy_from_slice(&s::CAJAS_CAMBIADAS.to_le_bytes());
     p[4..8].copy_from_slice(&mb.to_le_bytes());
+    p[8..12].copy_from_slice(&linux.to_le_bytes());
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
     let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n == 4 { i32::from_le_bytes(r) } else { i32::MIN }
+}
+
+/// Lo último que se dijo a `sesiones` de las cajas: la memoria Amiga en los 32 bits altos y el tope Linux en los bajos.
+/// De serie, lo que `sesiones` ya da por bueno sin que se lo digan.
+static CAJAS_DICHAS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new((aspecto::MEMORIA_DE_SERIE as u64) << 32);
+
+/// Dice a `sesiones` la memoria de las cajas de `cajas` si no es lo último que se le dijo (al arrancar, al entrar
+/// alguien y cuando cambia `ENV:`; lo que se elige en Apariencia se dice ahí mismo).
+fn cajas_al_dia(cajas: &Ajuste) {
+    let (amiga, linux) = (cajas.memoria_de_caja(Caja::Amiga), tope_linux(cajas));
+    let ahora = (amiga as u64) << 32 | linux as u64;
+    if CAJAS_DICHAS.swap(ahora, core::sync::atomic::Ordering::AcqRel) != ahora {
+        let r = cajas_a_sesiones(amiga, linux);
+        println!("  [centro] memoria de las cajas a sesiones: Amiga {} MB, tope Linux {} MB (0: automático): {}", amiga, linux, r);
+    }
+}
+
+/// Todo es una caja, tarea 2: el tope de la caja Linux en `Prefs/cajas`, en MB, o 0 (automático).
+fn tope_linux(cajas: &Ajuste) -> u32 {
+    cajas.memorias.iter().find(|c| c.0 == Caja::Linux).map_or(0, |c| c.1)
 }
 
 /// Rama `cuentas-2`: una cuenta en la lista de Cuentas: su nombre, si está borrada y sus grupos.
@@ -2751,6 +2777,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let ap_cajas = arbol.crear(Interruptor, &[(atr::ETIQUETA, Valor::Texto(tr(38, "Programas de las cajas: como DashOS").into())), (atr::VALOR, Valor::Bool(true))]);
     let ap_escala = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(ESCALAS_AMIGA.iter().map(|&e| escala_visible(e)).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(927, "Ampliar ventanas Amiga").into()))]);
     let ap_memoria = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(MEMORIAS_AMIGA.iter().map(|m| alloc::format!("{} MB", m)).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(928, "Memoria de la caja Amiga").into()))]);
+    let ap_linux = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(TOPES_LINUX.iter().map(|&m| if m == 0 { String::from(tr(932, "Automático")) } else { alloc::format!("{} MB", m) }).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(931, "Tope de la caja Linux").into()))]);
     // Material 3: la categoría como título y su explicación como texto secundario; Quitar, tonal; Cerrar, de texto.
     let titulo = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(1))]);
     let explica = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(2))]);
@@ -2777,7 +2804,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     arbol.notificar(grupo, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto("grupo".into())));
     // Apariencia con controles de verdad (lo pidió el usuario el 2026-12-01): cada uno, al cambiar, deja su nombre en la
     // marca y el bucle hace lo de su fila (`ap-*`).
-    for (o, que) in [(ap_modo, "ap-modo"), (ap_color, "ap-color"), (ap_fondo, "ap-fondo"), (ap_cajas, "ap-cajas"), (ap_escala, "ap-escala"), (ap_memoria, "ap-memoria")] {
+    for (o, que) in [(ap_modo, "ap-modo"), (ap_color, "ap-color"), (ap_fondo, "ap-fondo"), (ap_cajas, "ap-cajas"), (ap_escala, "ap-escala"), (ap_memoria, "ap-memoria"), (ap_linux, "ap-linux")] {
         arbol.notificar(o, atr::VALOR, Cuando::Siempre, marca, atr::TEXTO, Que::Fijo(Valor::Texto(que.into())));
     }
     // Los controles de Apariencia, como están la apariencia y las cajas (solo lo que cambia; lo que dejen en la marca
@@ -2790,6 +2817,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
             (ap_cajas, Valor::Bool(cajas.general == Aspecto::Dashos)),
             (ap_escala, Valor::Int(ESCALAS_AMIGA.iter().position(|&e| e == cajas.escala_de_caja(Caja::Amiga)).unwrap_or(0) as i64)),
             (ap_memoria, Valor::Int(MEMORIAS_AMIGA.iter().position(|&m| m == cajas.memoria_de_caja(Caja::Amiga)).unwrap_or(2) as i64)),
+            (ap_linux, Valor::Int(TOPES_LINUX.iter().position(|&m| m == tope_linux(cajas)).unwrap_or(0) as i64)),
         ];
         for (o, v) in valores {
             if i.arbol.leer(o, atr::VALOR) != Some(&v) {
@@ -2809,6 +2837,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         if cat == APARIENCIA {
             columna.extend([ap_modo_t, ap_modo, ap_color_t, ap_color, ap_fondo, ap_cajas].map(Hijo::Obj));
             columna.push(Hijo::Fila(alloc::vec![Hijo::Obj(ap_escala), Hijo::Obj(ap_memoria)]));
+            columna.push(Hijo::Obj(ap_linux));
         }
         columna.extend([Hijo::Obj(permisos), Hijo::Obj(editor)]);
         if con_cuentas {
@@ -2844,9 +2873,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     };
     // S3: el tope de la caja Amiga lo pone el kernel, desde su ajuste; `sesiones` no lee Prefs del usuario: se lo dice el
     // centro (al cambiarlo, también).
-    if cajas.memoria_de_caja(Caja::Amiga) != aspecto::MEMORIA_DE_SERIE {
-        cajas_a_sesiones(cajas.memoria_de_caja(Caja::Amiga));
-    }
+    cajas_al_dia(&cajas);
     // Los fondos de las filas de Apariencia, en su orden.
     let mut lista_fondos: Vec<String> = Vec::new();
     i.ctx.tema = ap.tema();
@@ -3403,6 +3430,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                     "ap-cajas" => Some(if v(ap_cajas).is_some_and(|x| x.bool()) { FILA_CAJAS_DASHOS } else { FILA_CAJAS_ORIGINAL } as i64),
                     "ap-escala" => Some(FILA_ESCALA_AMIGA as i64),
                     "ap-memoria" => Some(FILA_MEMORIA_AMIGA as i64),
+                    "ap-linux" => Some(FILA_TOPE_LINUX as i64),
                     _ => None,
                 };
                 i.arbol.poner(marca, atr::TEXTO, Valor::Texto(if ap_fila.is_some() { "elegir".into() } else { String::new() }));
@@ -3614,8 +3642,25 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                             }
                             let guardado = guardar_cajas(&cajas);
                             // S3: el tope de verdad lo pone el kernel; se lo pide `sesiones` (se lo dice el centro).
-                            let tope = cajas_a_sesiones(siguiente);
+                            CAJAS_DICHAS.store((siguiente as u64) << 32 | tope_linux(&cajas) as u64, core::sync::atomic::Ordering::Release);
+                            let tope = cajas_a_sesiones(siguiente, tope_linux(&cajas));
                             println!("  [centro] Memoria de la caja Amiga: {} MB; {}; tope del grupo: {}", siguiente, guardado, tope);
+                            (lineas_registro, lista_fondos) = apariencia(&ap, &cajas);
+                            i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));
+                            cambio = true;
+                        }
+                        // Todo es una caja, tarea 2: el tope de la caja Linux. Se guarda en `Prefs/cajas` (`memoria
+                        // linux ...`; sin línea, automático) y se le dice a `sesiones`, que se lo pasa a la caja.
+                        k if k == FILA_TOPE_LINUX as i64 => {
+                            let siguiente = TOPES_LINUX[i.arbol.leer(ap_linux, atr::VALOR).map_or(0, Valor::int).clamp(0, TOPES_LINUX.len() as i64 - 1) as usize];
+                            cajas.memorias.retain(|c| c.0 != Caja::Linux);
+                            if siguiente != 0 {
+                                cajas.memorias.push((Caja::Linux, siguiente));
+                            }
+                            let guardado = guardar_cajas(&cajas);
+                            CAJAS_DICHAS.store((cajas.memoria_de_caja(Caja::Amiga) as u64) << 32 | siguiente as u64, core::sync::atomic::Ordering::Release);
+                            let dicho = cajas_a_sesiones(cajas.memoria_de_caja(Caja::Amiga), siguiente);
+                            println!("  [centro] Tope de la caja Linux: {}; {}; a la caja: {}", if siguiente == 0 { String::from("automático") } else { alloc::format!("{} MB", siguiente) }, guardado, dicho);
                             (lineas_registro, lista_fondos) = apariencia(&ap, &cajas);
                             i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));
                             cambio = true;
@@ -4027,6 +4072,10 @@ fn al_cambiar_env(v: &mut Vigila, idioma: &mut Option<idiomas::Idiomas>, uso: &m
     // Recién armado (acaba de entrar alguien) o con avisos: se mira todo.
     if !hubo && antes == v.ids {
         return;
+    }
+    // Todo es una caja, tarea 2: la memoria de las cajas (`Escritorio/cajas`), por si la de quien entra es otra.
+    if let Ok(cajas) = leer_cajas() {
+        cajas_al_dia(&cajas);
     }
     // Acaba de entrar alguien (sale `ENV:`): el fondo que tiene guardado.
     let semilla_al_entrar = if antes[0] == 0 && v.ids[0] != 0 { fondo_al_entrar() } else { None };

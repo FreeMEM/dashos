@@ -48,6 +48,16 @@ static DISPONIBLE: AtomicU64 = AtomicU64::new(0);
 static PEDIDA: AtomicU64 = AtomicU64::new(0);
 /// Cuántas cifras seguidas han dicho que al invitado le sobra mucho.
 static HOLGADO: AtomicU32 = AtomicU32::new(0);
+/// El tope que eligió el usuario para el invitado (Ajustes > Apariencia, `memoria linux`; lo pasa `sesiones` con
+/// `TOPE_LINUX`), en páginas; 0, sin tope. El globo nunca le deja más que eso.
+static TOPE: AtomicU64 = AtomicU64::new(0);
+
+/// Lo menos que tiene que haber en el globo para cumplir el tope, en páginas.
+fn minimo() -> u64 {
+    let (tope, ram) = (TOPE.load(Ordering::Acquire), RAM_PAGINAS.load(Ordering::Acquire));
+    if tope > 0 && tope < ram { ram - tope } else { 0 }
+}
+
 /// Cada cuánto se piden cifras al invitado.
 const CADA_US: u64 = 2_000_000;
 /// Cifras holgadas seguidas (una cada `CADA_US`) antes de devolver algo a DashOS: un minuto.
@@ -66,7 +76,7 @@ pub fn preparar_creciendo(tam: u64, inicial: u64) {
     DISPONIBLE.store(0, Ordering::Release);
     HOLGADO.store(0, Ordering::Release);
     if ini > 0 && ini < ram {
-        OBJETIVO.store((ram - ini) as u32, Ordering::Release);
+        OBJETIVO.store((ram - ini).max(minimo()) as u32, Ordering::Release);
         INFORME.store(true, Ordering::Release);
         println!(
             "  [caja-linux] globo: el invitado arranca con {} MB de sus {} MB; crece cuando los necesita",
@@ -229,7 +239,8 @@ impl ExtremoGlobo for GloboCaja {
                 HOLGADO.store(0, Ordering::Release);
             }
             antes
-        };
+        }
+        .max(minimo());
         if nuevo == antes {
             return;
         }
@@ -345,6 +356,10 @@ fn hilo(lectura: u64) -> u64 {
         if creciendo && n == dashos::E_PLAZO {
             COMPARTIDO.avisar();
         }
+        if n == s::LARGO_SOLTAR as i64 && u32::from_le_bytes(b[0..4].try_into().unwrap()) == s::TOPE_LINUX {
+            poner_tope(u64::from_le_bytes(b[8..16].try_into().unwrap()));
+            continue;
+        }
         let (libres, total) = if n == s::LARGO_SOLTAR as i64 && u32::from_le_bytes(b[0..4].try_into().unwrap()) == s::SOLTAR {
             nivel = u32::from_le_bytes(b[4..8].try_into().unwrap());
             (u64::from_le_bytes(b[8..16].try_into().unwrap()), u64::from_le_bytes(b[16..24].try_into().unwrap()))
@@ -368,6 +383,7 @@ fn hilo(lectura: u64) -> u64 {
             let sobra = libres.saturating_sub(total * 15 / 100) / 4096;
             antes.saturating_sub(sobra)
         };
+        let objetivo = objetivo.max(minimo());
         if objetivo == antes || n == dashos::E_PLAZO && objetivo != 0 && antes - objetivo < ram / 16 {
             // Sin cambios (o, mirando cada segundo, poca cosa: se espera a poder devolver más de una vez).
             continue;
@@ -383,6 +399,27 @@ fn hilo(lectura: u64) -> u64 {
         // Que la vCPU 0 salga a mirarlo: el aparato ve el objetivo nuevo y avisa al invitado.
         COMPARTIDO.avisar();
     }
+}
+
+/// El tope del usuario (`bytes`; 0, sin tope): el globo crece en el acto lo que haga falta para cumplirlo. Si sube, el
+/// globo no baja solo: lo saca el invitado cuando lo necesita (sus cifras) o la regla de la memoria otra vez normal.
+fn poner_tope(bytes: u64) {
+    TOPE.store(bytes / 4096, Ordering::Release);
+    let ram = RAM_PAGINAS.load(Ordering::Acquire);
+    let antes = OBJETIVO.load(Ordering::Acquire) as u64;
+    let nuevo = antes.max(minimo());
+    if bytes == 0 || bytes / 4096 >= ram {
+        println!("  [caja-linux] globo: sin tope (el invitado puede llegar a sus {} MB)", (ram * 4096) >> 20);
+    } else {
+        println!("  [caja-linux] globo: tope de {} MB para el invitado (de sus {} MB)", bytes >> 20, (ram * 4096) >> 20);
+    }
+    if nuevo == antes || COMPARTIDO.vcpu0.load(Ordering::Acquire) == 0 || EN_PRUEBA.load(Ordering::Acquire) {
+        return;
+    }
+    SOLTADAS_AL_AVISO.store(SOLTADAS.load(Ordering::Acquire), Ordering::Release);
+    INFORME.store(true, Ordering::Release);
+    OBJETIVO.store(nuevo as u32, Ordering::Release);
+    COMPARTIDO.avisar();
 }
 
 /// La prueba del globo (`DASHOS_CAJA_GLOBO_PRUEBA` al compilar la caja): `PRUEBA_S` segundos después de arrancar, pide

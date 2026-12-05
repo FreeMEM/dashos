@@ -656,3 +656,9 @@ Mode
 MSG_930
 Accent color
 ; Color de acento
+MSG_931
+Linux sandbox limit
+; Tope de la caja Linux
+MSG_932
+Automatic
+; Automático
