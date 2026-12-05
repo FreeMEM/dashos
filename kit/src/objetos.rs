@@ -65,6 +65,13 @@ pub mod atr {
     /// Los iconos de las filas de una lista (la de navegación de Ajustes): un Material Symbol por opción, por su
     /// trazado (`kit::iconos::simbolo::X.trazado()`), separados por `|` como las `OPCIONES`; uno vacío, sin icono.
     pub const ICONOS: Atr = 20;
+    /// Una zona de dibujo (`zona::Zona`): cuenta lo que llega del ratón y del teclado (un clic, la rueda, una tecla);
+    /// lo que fue, en su estado.
+    pub const ENTRADA: Atr = 21;
+    /// Una zona de dibujo: cuenta los movimientos del puntero encima de ella (y su salida).
+    pub const MOVIMIENTO: Atr = 22;
+    /// Una zona de dibujo: cambia cada vez que el programa pinta (para volver a enseñarla).
+    pub const VERSION: Atr = 23;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -175,6 +182,19 @@ pub trait Clase {
     /// Una tecla, con el foco: los atributos que cambian.
     fn escribir(&self, _attrs: &BTreeMap<Atr, Valor>, _t: crate::teclado::Tecla) -> Vec<(Atr, Valor)> {
         Vec::new()
+    }
+    /// El ratón se movió a (x, y), esté o no encima de `r` (una zona de dibujo sigue al puntero).
+    fn puntero(&self, _attrs: &BTreeMap<Atr, Valor>, _r: crate::lienzo::Rect, _x: i32, _y: i32) -> Vec<(Atr, Valor)> {
+        Vec::new()
+    }
+    /// Se soltó el botón fuera, después de pulsar en él.
+    fn soltado_fuera(&self, _attrs: &BTreeMap<Atr, Valor>) -> Vec<(Atr, Valor)> {
+        Vec::new()
+    }
+    /// Una tecla tal cual (código de Linux, pulsada o soltada, la letra que da y los modificadores de
+    /// `teclado::Teclado::modificadores`), con el foco, antes que `escribir`. `None`: que siga como siempre.
+    fn tecla_cruda(&self, _attrs: &BTreeMap<Atr, Valor>, _codigo: u32, _pulsada: bool, _letra: Option<char>, _mods: u32) -> Option<Vec<(Atr, Valor)>> {
+        None
     }
 }
 

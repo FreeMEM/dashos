@@ -20,6 +20,7 @@ pub mod tema;
 pub mod teclado;
 pub mod texto;
 pub mod textos;
+pub mod zona;
 mod trazos;
 
 /// Idiomas y catálogos (el crate `idioma`), para los programas que usan el kit.

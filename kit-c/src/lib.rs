@@ -256,6 +256,18 @@ struct Estado {
     texto_i: usize,
     /// La pregunta abierta (`dash_ui_request`): solo ella atiende.
     pregunta: Option<usize>,
+    /// Las zonas de dibujo (`dash_ui_canvas`).
+    zonas: Vec<ZonaC>,
+}
+
+/// Una zona de dibujo: su número, su ventana, lo que comparte con el kit y el evento que pide pintarla (al verse por
+/// primera vez y con cada tamaño nuevo).
+struct ZonaC {
+    h: i32,
+    w: usize,
+    estado: alloc::rc::Rc<core::cell::RefCell<kit::zona::Estado>>,
+    al_pintar: Option<i32>,
+    avisado: (i32, i32),
 }
 
 impl Estado {
@@ -281,6 +293,7 @@ impl Estado {
             textos: Default::default(),
             texto_i: 0,
             pregunta: None,
+            zonas: Vec::new(),
         }
     }
 
@@ -985,6 +998,19 @@ impl Estado {
                 return cola().remove(k).unwrap();
             }
             self.repintar();
+            // Una zona que se ve con otro tamaño (o por primera vez): que el programa la pinte.
+            let mut pintar = false;
+            for z in self.zonas.iter_mut() {
+                let (Some(id), r) = (z.al_pintar, z.estado.borrow().sitio) else { continue };
+                if r.w > 0 && r.h > 0 && (r.w, r.h) != z.avisado {
+                    z.avisado = (r.w, r.h);
+                    cola().push_back(id);
+                    pintar = true;
+                }
+            }
+            if pintar {
+                continue;
+            }
             if self.abiertas() == 0 {
                 return -1;
             }
@@ -1256,6 +1282,87 @@ pub unsafe extern "C" fn dash_ui_cycle(opciones: *const c_char) -> i32 {
     est().control(Ciclo, &[(atr::OPCIONES, Valor::Texto(t.join("|"))), (atr::VALOR, Valor::Int(0))])
 }
 
+/// Una zona de dibujo de al menos `ancho` × `alto` (crece con la ventana). El programa pinta en sus píxeles
+/// (`dash_ui_canvas_pixels`) y los enseña (`dash_ui_canvas_show`); `dash_ui_on` con 4, 5 y 6, sus eventos.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_canvas(ancho: i32, alto: i32) -> i32 {
+    let z = kit::zona::Zona::new(ancho, alto);
+    let estado = z.estado.clone();
+    let e = est();
+    let Some(w) = e.construyendo else { return 0 };
+    let h = e.control(z, &[]);
+    if h != 0 {
+        e.zonas.push(ZonaC { h, w, estado, al_pintar: None, avisado: (0, 0) });
+    }
+    h
+}
+
+/// Los píxeles de una zona (ARGB, por filas), a la medida con que se ve ahora: su ancho y su alto en `ancho` y `alto`.
+/// Valen hasta la siguiente llamada al kit que espere eventos. NULL si no es una zona.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dash_ui_canvas_pixels(obj: i32, ancho: *mut i32, alto: *mut i32) -> *mut u32 {
+    let Some(z) = est().zonas.iter().find(|z| z.h == obj) else { return core::ptr::null_mut() };
+    let mut st = z.estado.borrow_mut();
+    let (px, w, h) = st.a_medida();
+    let p = px.as_mut_ptr();
+    unsafe {
+        if !ancho.is_null() {
+            *ancho = w;
+        }
+        if !alto.is_null() {
+            *alto = h;
+        }
+    }
+    p
+}
+
+/// Enseña lo pintado en una zona.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_canvas_show(obj: i32) {
+    let e = est();
+    let Some(w) = e.zonas.iter().find(|z| z.h == obj).map(|z| z.w) else { return };
+    let Some((_, o)) = e.objeto(obj) else { return };
+    let Some(arbol) = e.arbol(w) else { return };
+    let v = arbol.leer(o, atr::VERSION).map_or(0, Valor::int).wrapping_add(1);
+    arbol.poner(o, atr::VERSION, Valor::Int(v));
+}
+
+/// Lo último que pasó en una zona: `que` 0 qué fue (1 pulsar, 2 soltar, 3 arrastrar, 4 rueda, 5 tecla), 1 y 2 la x y
+/// la y del clic o de la rueda, 3 y 4 la x y la y del puntero ahora, 5 si está encima, 6 si el botón sigue pulsado, 7
+/// la rueda (+1 arriba, -1 abajo), 8 el código de la tecla (Linux), 9 si se pulsó (1) o se soltó (0), 10 la letra
+/// (Unicode, o 0), 11 los modificadores (1 Mayúsculas, 2 Alt, 4 AltGr, 8 Ctrl, 16 Bloq Mayús), 12 y 13 el ancho y el
+/// alto con que se ve.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_canvas_info(obj: i32, que: i32) -> i32 {
+    let Some(z) = est().zonas.iter().find(|z| z.h == obj) else { return 0 };
+    let e = z.estado.borrow();
+    match que {
+        0 => e.que,
+        1 => e.x,
+        2 => e.y,
+        3 => e.puntero_x,
+        4 => e.puntero_y,
+        5 => e.dentro as i32,
+        6 => e.pulsado as i32,
+        7 => e.rueda,
+        8 => e.tecla as i32,
+        9 => e.tecla_pulsada as i32,
+        10 => e.letra as i32,
+        11 => e.modificadores as i32,
+        12 => e.sitio.w,
+        13 => e.sitio.h,
+        _ => 0,
+    }
+}
+
+/// Que Tab y Mayúsculas+Tab sean teclas de la zona (con el foco en ella) y no pasen al control siguiente.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_canvas_take_tab(obj: i32, si: i32) {
+    if let Some(z) = est().zonas.iter().find(|z| z.h == obj) {
+        z.estado.borrow_mut().toma_tab = si != 0;
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn dash_ui_list() -> i32 {
     let e = est();
@@ -1434,10 +1541,18 @@ pub extern "C" fn dash_ui_menu_end() {
 }
 
 /// Que `obj` dé el evento `id`: `clase` 0 al pulsarlo, 1 al cambiar su valor o su texto, 2 al cerrar la ventana, 3 con
-/// un doble clic en una lista.
+/// un doble clic en una lista; en una zona de dibujo, 4 con el ratón (clic, rueda) o el teclado, 5 cuando el puntero
+/// se mueve encima o sale y 6 cuando hay que pintarla (al verse y con cada tamaño nuevo).
 #[unsafe(no_mangle)]
 pub extern "C" fn dash_ui_on(obj: i32, clase: i32, id: i32) {
     let e = est();
+    if clase == 6 {
+        if let Some(z) = e.zonas.iter_mut().find(|z| z.h == obj) {
+            z.al_pintar = Some(id);
+            z.avisado = (0, 0);
+        }
+        return;
+    }
     if clase == 2 {
         if let Some(Cosa::Ventana(w)) = e.de(obj) {
             e.ventanas[w].al_cerrar = Some(id);
@@ -1451,6 +1566,8 @@ pub extern "C" fn dash_ui_on(obj: i32, clase: i32, id: i32) {
         (1, "campo") => (atr::TEXTO, Cuando::Siempre),
         (1, _) => (atr::VALOR, Cuando::Siempre),
         (3, _) => (atr::DOBLE, Cuando::Igual(Valor::Bool(true))),
+        (4, "zona") => (atr::ENTRADA, Cuando::Siempre),
+        (5, "zona") => (atr::MOVIMIENTO, Cuando::Siempre),
         _ => return,
     };
     let Some(arbol) = e.arbol(w) else { return };

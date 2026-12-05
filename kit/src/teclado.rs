@@ -153,7 +153,16 @@ pub struct Teclado {
     alt: bool,
     bloq_mayus: bool,
     muerta: Option<char>,
+    /// Los Ctrl (izquierdo y derecho) pulsados.
+    ctrl: u8,
 }
+
+/// Los modificadores de `Teclado::modificadores`.
+pub const MAYUS: u32 = 1;
+pub const ALT: u32 = 2;
+pub const ALTGR: u32 = 4;
+pub const CTRL: u32 = 8;
+pub const BLOQ_MAYUS: u32 = 16;
 
 impl Default for Teclado {
     fn default() -> Self {
@@ -168,7 +177,7 @@ impl Teclado {
     }
 
     pub fn con(mapa: &'static Mapa) -> Self {
-        Teclado { mapa, mayus: 0, altgr: false, alt: false, bloq_mayus: false, muerta: None }
+        Teclado { mapa, mayus: 0, altgr: false, alt: false, bloq_mayus: false, muerta: None, ctrl: 0 }
     }
 
     /// Si Bloq Mayús está puesto (lo que ha visto este teclado: las pulsaciones de la tecla que le llegaron).
@@ -186,6 +195,12 @@ impl Teclado {
         self.muerta = None;
     }
 
+    /// Los modificadores pulsados ahora (`MAYUS`, `ALT`, `ALTGR`, `CTRL`, `BLOQ_MAYUS`).
+    pub fn modificadores(&self) -> u32 {
+        let si = |b: bool, m: u32| if b { m } else { 0 };
+        si(self.mayus > 0, MAYUS) | si(self.alt, ALT) | si(self.altgr, ALTGR) | si(self.ctrl > 0, CTRL) | si(self.bloq_mayus, BLOQ_MAYUS)
+    }
+
     /// Una tecla de Linux pulsada o soltada: lo que sale, si sale algo.
     pub fn tecla(&mut self, codigo: u32, pulsada: bool) -> Option<Tecla> {
         match codigo {
@@ -199,6 +214,10 @@ impl Teclado {
             }
             56 => {
                 self.alt = pulsada;
+                return None;
+            }
+            29 | 97 => {
+                self.ctrl = if pulsada { self.ctrl.saturating_add(1) } else { self.ctrl.saturating_sub(1) };
                 return None;
             }
             58 if pulsada => {
