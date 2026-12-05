@@ -127,6 +127,39 @@ impl Comun {
     }
 }
 
+impl Comun {
+    /// Globo: saca del invitado a las vCPU que estén dentro (la generación del espacio ya subió: al volver a entrar
+    /// toman un ASID o VPID nuevo) y dice si salieron todas antes de `ESPERA_SALIR_US`. Una vCPU está fuera si no está en
+    /// ningún núcleo o si ya atendió la patada (que solo se atiende saliendo). Una que no estaba dentro y entra después
+    /// apunta su núcleo antes de mirar la generación: ve la nueva.
+    fn sacar_vcpus(&self) -> bool {
+        let mut vcpus: Vec<Arc<Patada>> = Vec::new();
+        {
+            let l = self.vcpus.tomar();
+            if vcpus.try_reserve(l.len()).is_err() {
+                return false;
+            }
+            vcpus.extend(l.iter().cloned());
+        }
+        for p in &vcpus {
+            if p.nucleo.load(Ordering::SeqCst) != NINGUNO {
+                p.dar();
+            }
+        }
+        let fr = crate::reloj::frecuencia().max(1);
+        let hasta = crate::reloj::ahora() + ESPERA_SALIR_US * fr / 1_000_000;
+        loop {
+            if vcpus.iter().all(|p| p.nucleo.load(Ordering::SeqCst) == NINGUNO || !p.salir.load(Ordering::SeqCst)) {
+                return true;
+            }
+            if crate::reloj::ahora() >= hasta {
+                return false;
+            }
+            core::hint::spin_loop();
+        }
+    }
+}
+
 impl Drop for Comun {
     fn drop(&mut self) {
         // La última vCPU se ha soltado (el monitor cerró sus llaves o murió): ninguna corre.
@@ -271,9 +304,18 @@ impl Maquina {
         a.proyectar_bar(i as usize, gpa, &self.comun.espacio, cupo)
     }
 
-    /// El globo (llamada 55): aún no en x86.
-    pub fn globo(&self, _ipas: &[u64], _soltar: bool, _proceso: &mut crate::espacio::Espacio, _llaves_de: &dyn Fn(&Arc<Memoria>) -> usize) -> Result<usize, hiper::Error> {
-        Err(hiper::Error::NoHay)
+    /// Globo (llamada 55): suelta o repone las páginas del invitado en `ipas` (ver `hiper::Espacio::globo`). `proceso`
+    /// es el espacio de quien llama y `llaves_de` cuenta las llaves de su tabla que tienen un objeto de memoria. No en
+    /// una máquina con aparatos (X11): la IOMMU de cada uno también ve la RAM del invitado. Los aparatos, tomados mientras
+    /// tanto: no puede entrar uno a medias.
+    pub fn globo(&self, ipas: &[u64], soltar: bool, proceso: &mut crate::espacio::Espacio, llaves_de: &dyn Fn(&Arc<Memoria>) -> usize) -> Result<usize, hiper::Error> {
+        let aparatos = self.comun.aparatos.tomar();
+        if !aparatos.is_empty() {
+            return Err(hiper::Error::NoHay);
+        }
+        let r = self.comun.espacio.globo(ipas, soltar, proceso, llaves_de, &|| self.comun.sacar_vcpus());
+        drop(aparatos);
+        r
     }
 
     /// La GICV es de ARM: en x86 no hay.

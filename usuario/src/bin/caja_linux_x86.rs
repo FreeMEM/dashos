@@ -34,6 +34,16 @@ mod disco_caja;
 mod dominio_x86;
 #[path = "../red_caja.rs"]
 mod red_caja;
+// El globo (virtio-balloon) y el aviso de memoria baja, como en ARM.
+// La prueba a mano solo la usa x86, y la de `presion` solo ARM.
+#[allow(dead_code)]
+#[path = "../globo_caja.rs"]
+mod globo;
+
+/// Lo que necesita `globo_caja.rs`: la RAM del invitado empieza en 0 y tiene, como mucho, 8 GB (lo de más no entra en
+/// el globo).
+const GLOBO_RAM: u64 = 0;
+const GLOBO_PAGINAS: usize = (8 << 30) / 4096;
 
 use alloc::boxed::Box;
 use alloc::rc::Rc;
@@ -41,6 +51,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use caja_vmm::virtio::bloque::Bloque;
 use caja_vmm::virtio::consola::{Consola, ExtremoConsola};
+use caja_vmm::virtio::globo::Globo;
 use caja_vmm::virtio::mmio::TransporteMmio;
 use caja_vmm::virtio::vsock::Vsock;
 use caja_vmm::x86::apic::Lapic;
@@ -531,7 +542,7 @@ fn principal() -> u64 {
     // La regla de la caja de ARM (la misma con que `inicio` le da el cupo): 256 MB con 2 GB, 512 con 4, 1 GB con 8 o más;
     // o lo pedido al compilar (`DASHOS_CAJA_LINUX_MB`). Firefox necesita 512 (caja-linux.md).
     let mb = dashos::maquina::memoria_invitado_con(total, pedida) >> 20;
-    let n_aparatos = 5;
+    let n_aparatos = 6;
     let l = linea(n_aparatos);
     let mut d = match Dominio::con_cpus(permiso, mb, bz, &[], &l, VCPUS) {
         Ok(d) => d,
@@ -566,6 +577,11 @@ fn principal() -> u64 {
     }
     // L5: la segunda consola, la del agente (los programas que pide el dock).
     d.mq.poner(VIRTIO + 0x3000, Box::new(TransporteMmio::nuevo(Consola::nueva(Box::new(Agente)))), PINES[3]);
+    // Todo es una caja, tarea 2: el globo, como en ARM (aviso-cajas). Con memoria baja en DashOS, el invitado devuelve
+    // RAM; con memoria normal, se le da otra vez. Los aparatos no tocan lo que esté en el globo.
+    globo::preparar(mb << 20);
+    d.guardar_ram(globo::libre);
+    d.mq.poner(VIRTIO + 0x5000, Box::new(TransporteMmio::nuevo(Globo::nuevo(Box::new(globo::GloboCaja)))), PINES[5]);
     println!(
         "  [caja-linux] x86: bzImage de {} KB, {} MB de RAM, {} vCPU, virtio-console, virtio-blk de {} MB{}{}; arranca",
         bz.len() / 1024,
@@ -575,8 +591,14 @@ fn principal() -> u64 {
         if con_red { ", virtio-net por el servicio de red" } else { "" },
         if wayland { " y vsock para el puente de Wayland" } else { "" }
     );
+    println!("  [caja-linux] x86: virtio-balloon para devolver RAM con memoria baja");
     COMPARTIDO.vcpu0.store(d.vcpu(), Ordering::Release);
     LLAVES[0].store(d.vcpu(), Ordering::Release);
+    // El aviso de memoria baja de `sesiones`, para el globo (con la vCPU 0 ya puesta: el hilo la patea).
+    globo::escuchar(sesiones);
+    if option_env!("DASHOS_CAJA_GLOBO_PRUEBA").is_some() {
+        globo::probar();
+    }
     // Las secundarias: creadas ya, paradas hasta su SIPI.
     for (j, ll) in LLAVES.iter().enumerate().skip(1) {
         let r = dashos::maquina_vcpu(d.vcpu(), j as u64, 0, 0);

@@ -436,7 +436,7 @@ impl Espacio {
             (Acceso::Leer, false) => Permiso::SoloLectura,
             (Acceso::Ejecutar, _) => Permiso::Codigo,
         };
-        // Las páginas soltadas por el globo de una máquina (0) no se proyectan; en x86 no hay máquinas todavía.
+        // Las páginas soltadas por el globo de una máquina o por la llamada 58 (0) no se proyectan.
         for (i, p) in m.fisicas().enumerate().filter(|&(_, p)| p != 0) {
             let _ = self.proyectar(va + i as u64 * PAGINA, p, permiso);
         }
@@ -476,6 +476,41 @@ impl Espacio {
     /// Cuántas proyecciones de `m` tiene (para saber si alguien más lo tiene, llamada 58).
     pub fn proyecciones_de(&self, m: &alloc::sync::Arc<super::memoria::Memoria>) -> usize {
         self.proyectados.iter().filter(|(_, o, _, _)| alloc::sync::Arc::ptr_eq(o, m)).count()
+    }
+
+    /// Globo (llamada 55, `hiper::Espacio::globo`): borra la página `k` de `m` de todas sus proyecciones en este espacio.
+    /// No la saca de las TLB: eso lo hace `vaciar_tlb_quitadas`, una vez para todas. Dice si borró alguna entrada.
+    pub(super) fn quitar_pagina(&mut self, m: &alloc::sync::Arc<super::memoria::Memoria>, k: usize) -> bool {
+        let mut quitada = false;
+        for i in 0..self.proyectados.len() {
+            let (va, ref o, _, _) = self.proyectados[i];
+            if alloc::sync::Arc::ptr_eq(o, m)
+                && let Some(e) = self.hoja(va + k as u64 * PAGINA)
+            {
+                // SAFETY: una entrada de las tablas de este espacio; borrarla solo quita la página de su vista.
+                unsafe { e.write_volatile(0) };
+                quitada = true;
+            }
+        }
+        quitada
+    }
+
+    /// Globo: fuera de las TLB lo que borró `quitar_pagina`. En este núcleo, al volver al proceso (su PCID, sucio); en
+    /// los demás, ya.
+    pub(super) fn vaciar_tlb_quitadas(&self) {
+        ensuciar(self.pcid);
+        super::nucleos::vaciar_tlb_otros();
+    }
+
+    /// Globo: pone la página `fisica` como página `k` de `m` en todas sus proyecciones de este espacio, con el permiso de
+    /// cada una. Sus tablas ya existen (se crearon al proyectar el objeto entero) y la entrada estaba vacía: no hay nada
+    /// que vaciar de las TLB.
+    pub(super) fn poner_pagina(&mut self, m: &alloc::sync::Arc<super::memoria::Memoria>, k: usize, fisica: u64) {
+        let destinos: alloc::vec::Vec<(u64, Permiso)> =
+            self.proyectados.iter().filter(|(_, o, _, _)| alloc::sync::Arc::ptr_eq(o, m)).map(|(va, _, _, p)| (*va + k as u64 * PAGINA, *p)).collect();
+        for (va, permiso) in destinos {
+            let _ = self.proyectar(va, fisica, permiso);
+        }
     }
 
     /// Llamada 58, como en ARM (`../espacio.rs`, `paginas_de`): pone (`poner`) o suelta las páginas

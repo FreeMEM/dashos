@@ -10,7 +10,7 @@
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
-use caja_vmm::memoria::Ram;
+use caja_vmm::memoria::{FueraDeMemoria, MemoriaInvitado, Ram};
 use caja_vmm::virtio::bloque::{Bloque, Bloques};
 use caja_vmm::virtio::mmio::TransporteMmio;
 use caja_vmm::x86::arranque;
@@ -30,12 +30,42 @@ pub struct Dominio {
     maquina: u32,
     trozos: alloc::vec::Vec<u32>,
     pub mq: MaquinaX86,
-    mem: Ram<&'static mut [u8]>,
+    mem: RamDominio,
     inf: Informe,
     irq: Interrupciones,
     /// El vector que hay en cada hueco del kernel (0: libre).
     en_huecos: [u8; maquina::LRS],
     salidas: u64,
+}
+
+/// La RAM del invitado vista por los aparatos: la de verdad y, si quien usa el dominio la da (`guardar_ram`), la guarda
+/// que dice si un tramo se puede tocar (la caja Linux: no las páginas de su globo, que el kernel ya no proyecta aquí).
+pub struct RamDominio {
+    ram: Ram<&'static mut [u8]>,
+    guarda: Option<fn(u64, u64) -> bool>,
+}
+
+impl RamDominio {
+    fn mirar(&self, dir: u64, largo: u64) -> Result<(), FueraDeMemoria> {
+        match self.guarda {
+            Some(g) if !g(dir, largo) => Err(FueraDeMemoria { dir, largo }),
+            _ => Ok(()),
+        }
+    }
+}
+
+impl MemoriaInvitado for RamDominio {
+    fn leer(&self, dir: u64, buf: &mut [u8]) -> Result<(), FueraDeMemoria> {
+        self.mirar(dir, buf.len() as u64)?;
+        self.ram.leer(dir, buf)
+    }
+    fn escribir(&mut self, dir: u64, datos: &[u8]) -> Result<(), FueraDeMemoria> {
+        self.mirar(dir, datos.len() as u64)?;
+        self.ram.escribir(dir, datos)
+    }
+    fn barrera(&self) {
+        self.ram.barrera();
+    }
 }
 
 /// Lo que añade quien usa el dominio a su máquina (X12): puertos y MMIO que atiende él (el PCI y la tabla de MSI-X de
@@ -121,7 +151,7 @@ impl Dominio {
             }
         }
         let mq = MaquinaX86::con_cpus(cpus);
-        Ok(Dominio { maquina: m as u32, trozos, mq, mem, inf: Informe::default(), irq: Interrupciones::default(), en_huecos: [0; maquina::LRS], salidas: 0 })
+        Ok(Dominio { maquina: m as u32, trozos, mq, mem: RamDominio { ram: mem, guarda: None }, inf: Informe::default(), irq: Interrupciones::default(), en_huecos: [0; maquina::LRS], salidas: 0 })
     }
 
     /// La llave de su vCPU (para `maquina_aparato` y para patearla desde otro hilo).
@@ -136,13 +166,18 @@ impl Dominio {
     }
 
     /// La RAM del invitado, para los aparatos.
-    pub fn ram(&mut self) -> &mut Ram<&'static mut [u8]> {
+    pub fn ram(&mut self) -> &mut RamDominio {
         &mut self.mem
     }
 
     /// La máquina y la RAM a la vez (para el monitor de varias vCPU).
-    pub fn partes(&mut self) -> (&mut MaquinaX86, &mut Ram<&'static mut [u8]>) {
+    pub fn partes(&mut self) -> (&mut MaquinaX86, &mut RamDominio) {
         (&mut self.mq, &mut self.mem)
+    }
+
+    /// Los aparatos solo tocan de la RAM lo que `guarda(dir, largo)` deja (el globo de la caja Linux).
+    pub fn guardar_ram(&mut self, guarda: fn(u64, u64) -> bool) {
+        self.mem.guarda = Some(guarda);
     }
 
     /// Las salidas del invitado hasta ahora.
