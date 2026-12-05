@@ -12,6 +12,8 @@ use caja_vmm::pl011::{self, Pl011};
 use caja_vmm::virtio::bloque::{self, Bloque, Bloques, DiscoEnMemoria, ErrorBloques};
 use caja_vmm::virtio::cola::{DESC_F_INDIRECT, DESC_F_NEXT, DESC_F_WRITE};
 use caja_vmm::virtio::consola::{Consola, ExtremoConsola};
+use caja_vmm::virtio::ficheros::{self, AparatoFicheros};
+use caja_vmm::virtio::fuse::{self, EnMemoria};
 use caja_vmm::virtio::globo::{self, ExtremoGlobo, Globo};
 use caja_vmm::virtio::mmio::*;
 use caja_vmm::virtio::red::{self, ExtremoRed, Red};
@@ -39,6 +41,8 @@ const GLOBO_EST: u64 = 0x0a00_0a00;
 const SPI_GLOBO_EST: u32 = 21;
 const SONIDO: u64 = 0x0a00_0c00;
 const SPI_SONIDO: u32 = 22;
+const FICHEROS: u64 = 0x0a00_0e00;
+const SPI_FICHEROS: u32 = 23;
 
 /// El lado de DashOS del sonido en las pruebas: lo que se abrió, lo que se tocó y cuánto cabe aún.
 #[derive(Default)]
@@ -249,6 +253,7 @@ struct Banco {
     globo: ExtremoHinchado,
     globo_est: ExtremoHinchado,
     altavoz: ExtremoAltavoz,
+    carpetas: Rc<RefCell<EnMemoria>>,
 }
 
 fn banco_con(solo_lectura: bool) -> Banco {
@@ -271,10 +276,13 @@ fn banco_con(solo_lectura: bool) -> Banco {
     m.añadir(GLOBO_EST, SPI_GLOBO_EST, Box::new(TransporteMmio::nuevo(Globo::con_estadisticas(Box::new(globo_est.clone()))))).unwrap();
     let altavoz = ExtremoAltavoz::default();
     m.añadir(SONIDO, SPI_SONIDO, Box::new(TransporteMmio::nuevo(Sonido::nuevo(Box::new(altavoz.clone()))))).unwrap();
+    let carpetas = Rc::new(RefCell::new(EnMemoria::default()));
+    let fs = AparatoFicheros::nuevo(Box::new(carpetas.clone()), "dashos", 1100, 1100);
+    m.añadir(FICHEROS, SPI_FICHEROS, Box::new(TransporteMmio::nuevo(fs))).unwrap();
     // El GIC encendido, con las SPI de los aparatos habilitadas, como lo deja Linux.
     m.mmio(0, GICD + gic::CTLR, 4, Operacion::Escribir(1));
     m.mmio(0, GICD + gic::ISENABLER + 4, 4, Operacion::Escribir(u32::MAX as u64));
-    Banco { m, consola, uart, disco, cable, enchufes, globo, globo_est, altavoz }
+    Banco { m, consola, uart, disco, cable, enchufes, globo, globo_est, altavoz, carpetas }
 }
 
 fn banco() -> Banco {
@@ -785,7 +793,7 @@ fn maquina_direcciones() {
     assert!(b.m.añadir(0x1000, 500, p()).is_err());
     assert!(b.m.añadir(u64::MAX - 10, 5, p()).is_err());
     assert!(b.m.añadir(0x1000, 5, p()).is_ok());
-    assert_eq!(b.m.aparatos().len(), 9);
+    assert_eq!(b.m.aparatos().len(), 10);
 }
 
 /// Accesos al azar a todo (registros de los aparatos y del GIC, memoria del invitado con colas apuntando a sitios
@@ -812,13 +820,15 @@ fn a_lo_loco() {
             b.arrancar(VSOCK, &[Cola::en(RAM + 0x1800, 8), Cola::en(RAM + 0x3c00, 8), Cola::en(RAM + 0x2c00, 4)]);
             b.arrancar(GLOBO, &[Cola::en(RAM + 0x3400, 8), Cola::en(RAM + 0x2400, 8)]);
             b.arrancar(SONIDO, &[Cola::en(RAM + 0x1400, 8), Cola::en(RAM + 0x3a00, 4), Cola::en(RAM + 0x2600, 8), Cola::en(RAM + 0x3e00, 4)]);
+            b.arrancar(FICHEROS, &[Cola::en(RAM + 0x1c00, 8), Cola::en(RAM + 0x3d00, 8)]);
+            b.carpetas.borrow_mut().poner("a/b", b"hola");
             b.altavoz.0.borrow_mut().cabe = 1000;
             b.enchufes.0.borrow_mut().salen.insert(1, VecDeque::from(vec![7u8; 3000]));
             b.cable.0.borrow_mut().entran.extend((0..50).map(|i| vec![i as u8; i * 40]));
         }
         for _ in 0..20_000 {
             let r = azar();
-            let base = [UART, CONSOLA, DISCO, GICD, RAM, RED, VSOCK, GLOBO, SONIDO][(r % 9) as usize];
+            let base = [UART, CONSOLA, DISCO, GICD, RAM, RED, VSOCK, GLOBO, SONIDO, FICHEROS][(r % 10) as usize];
             let desp = if r & 0x100 != 0 { (r >> 16) & 0x1fc } else { (r >> 16) & 0xfff };
             let tam = [1u8, 2, 4, 8, 3][((r >> 8) % 5) as usize];
             let v = azar();
@@ -835,7 +845,7 @@ fn a_lo_loco() {
                     let _ = b.m.mem.escribir_u64(dir & !7, azar() & 0x0000_0000_407f_ffff | (azar() & 0xf000));
                 }
                 6 => {
-                    let base = [DISCO, CONSOLA, RED, VSOCK, GLOBO, SONIDO][(r % 6) as usize];
+                    let base = [DISCO, CONSOLA, RED, VSOCK, GLOBO, SONIDO, FICHEROS][(r % 7) as usize];
                     b.m.mmio(0, base + R_QUEUE_NOTIFY, 4, Operacion::Escribir(v % 3));
                 }
                 _ => {
@@ -1477,4 +1487,116 @@ fn sonido_lee_tarde() {
     orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_STOP, 0]), 4);
     orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_RELEASE, 0]), 4);
     assert_eq!(estado_de(&orden_sonido(&mut b, &mut ctl, &palabras(&[sonido::R_PCM_PREPARE, 0]), 4)), sonido::S_OK);
+}
+
+/// Una petición FUSE por la cola 1 de virtio-fs, partida en varios descriptores (la cabecera de entrada en dos, la
+/// respuesta en tres), como no la parte Linux: el aparato la trata como un flujo de bytes.
+fn fuse_por_cola(b: &mut Banco, q: &mut Cola, opcode: u32, nodeid: u64, args: &[u8], cabe: u32) -> (i32, Vec<u8>) {
+    let mut p = Vec::new();
+    p.extend_from_slice(&((40 + args.len()) as u32).to_le_bytes());
+    p.extend_from_slice(&opcode.to_le_bytes());
+    p.extend_from_slice(&77u64.to_le_bytes());
+    p.extend_from_slice(&nodeid.to_le_bytes());
+    p.extend_from_slice(&[0; 16]);
+    p.extend_from_slice(args);
+    b.mem().escribir(BUF, &p).unwrap();
+    let corte = 13.min(p.len() as u32);
+    let mut segs = vec![(BUF, corte, false)];
+    if p.len() as u32 > corte {
+        segs.push((BUF + 0x100, p.len() as u32 - corte, false));
+        let resto = p[corte as usize..].to_vec();
+        b.mem().escribir(BUF + 0x100, &resto).unwrap();
+    }
+    let salida = BUF + 0x1000;
+    if cabe > 0 {
+        let t1 = cabe.min(5);
+        let t2 = (cabe - t1).min(20);
+        segs.push((salida, t1, true));
+        if t2 > 0 {
+            segs.push((salida + 0x100, t2, true));
+        }
+        if cabe - t1 - t2 > 0 {
+            segs.push((salida + 0x200, cabe - t1 - t2, true));
+        }
+    }
+    let cabeza = b.poner(q, &segs);
+    b.w(FICHEROS + R_QUEUE_NOTIFY, 1);
+    let u = b.usados(q);
+    assert_eq!(u.len(), 1);
+    assert_eq!(u[0].0, cabeza as u32);
+    let n = u[0].1 as usize;
+    let mut r = vec![0u8; n];
+    let mut leidos = 0;
+    for &(dir, largo, esc) in &segs {
+        if !esc || leidos >= n {
+            continue;
+        }
+        let k = (largo as usize).min(n - leidos);
+        b.mem().leer(dir, &mut r[leidos..leidos + k]).unwrap();
+        leidos += k;
+    }
+    if n == 0 {
+        return (0, r);
+    }
+    assert_eq!(u32::from_le_bytes(r[0..4].try_into().unwrap()) as usize, n);
+    assert_eq!(u64::from_le_bytes(r[8..16].try_into().unwrap()), 77);
+    (i32::from_le_bytes(r[4..8].try_into().unwrap()), r[16..].to_vec())
+}
+
+#[test]
+fn ficheros_por_la_cola() {
+    let mut b = banco();
+    b.carpetas.borrow_mut().poner("Fotos/playa.jpg", b"JPEG");
+    let mut hi = Cola::en(RAM + 0x1_0000, 8);
+    let mut q = Cola::en(RAM + 0x2_0000, 8);
+    let f = b.arrancar(FICHEROS, &[hi, q]);
+    assert_eq!(b.r(FICHEROS + R_DEVICE_ID), ficheros::ID_FICHEROS);
+    assert_ne!(f & F_INDIRECT_DESC, 0);
+    // La etiqueta y una cola de peticiones.
+    let mut etiqueta = Vec::new();
+    for i in 0..9 {
+        etiqueta.push(b.r(FICHEROS + R_CONFIG + 4 * i));
+    }
+    assert_eq!(&etiqueta[0].to_le_bytes(), b"dash");
+    assert_eq!(&etiqueta[1].to_le_bytes(), b"os\0\0");
+    assert_eq!(b.r(FICHEROS + R_CONFIG + 36), 1);
+    // INIT, LOOKUP y leer, con las cadenas partidas.
+    let init: Vec<u8> = [7u32, 45, 1 << 20, 0x21].iter().flat_map(|v| v.to_le_bytes()).collect();
+    let (e, r) = fuse_por_cola(&mut b, &mut q, fuse::op::INIT, 0, &init, 16 + 64);
+    assert_eq!((e, r.len()), (0, 64));
+    assert!(b.pendiente_en_gic(SPI_FICHEROS));
+    let (e, r) = fuse_por_cola(&mut b, &mut q, fuse::op::LOOKUP, 1, b"fotos\0", 16 + 128);
+    assert_eq!(e, 0);
+    let fotos = u64::from_le_bytes(r[0..8].try_into().unwrap());
+    let (_, r) = fuse_por_cola(&mut b, &mut q, fuse::op::LOOKUP, fotos, b"PLAYA.JPG\0", 16 + 128);
+    let foto = u64::from_le_bytes(r[0..8].try_into().unwrap());
+    let (e, r) = fuse_por_cola(&mut b, &mut q, fuse::op::OPEN, foto, &[0; 8], 16 + 16);
+    assert_eq!(e, 0);
+    let fh = u64::from_le_bytes(r[0..8].try_into().unwrap());
+    let mut leer = fh.to_le_bytes().to_vec();
+    leer.extend_from_slice(&0u64.to_le_bytes());
+    leer.extend_from_slice(&4096u32.to_le_bytes());
+    leer.extend_from_slice(&[0; 20]);
+    let (e, r) = fuse_por_cola(&mut b, &mut q, fuse::op::READ, foto, &leer, 16 + 4096);
+    assert_eq!((e, r.as_slice()), (0, &b"JPEG"[..]));
+    // Un FORGET por la hiprio: sin respuesta, la cadena vuelve con 0 bytes.
+    let mut p = 48u32.to_le_bytes().to_vec();
+    p.extend_from_slice(&fuse::op::FORGET.to_le_bytes());
+    p.extend_from_slice(&[0; 8]);
+    p.extend_from_slice(&fotos.to_le_bytes());
+    p.extend_from_slice(&[0; 16]);
+    p.extend_from_slice(&1u64.to_le_bytes());
+    b.mem().escribir(BUF + 0x3000, &p).unwrap();
+    let c = b.poner(&mut hi, &[(BUF + 0x3000, 48, false)]);
+    b.w(FICHEROS + R_QUEUE_NOTIFY, 0);
+    assert_eq!(b.usados(&mut hi), vec![(c as u32, 0)]);
+    // Sin sitio para la respuesta: vuelve con 0 bytes; con poco, error.
+    let (e, r) = fuse_por_cola(&mut b, &mut q, fuse::op::GETATTR, 1, &[0; 16], 0);
+    assert_eq!((e, r.len()), (0, 0));
+    let (e, _) = fuse_por_cola(&mut b, &mut q, fuse::op::GETATTR, 1, &[0; 16], 16 + 50);
+    assert_eq!(e, -fuse::errno::EINVAL);
+    // Al reiniciar el aparato se suelta lo abierto.
+    assert_eq!(b.carpetas.borrow().abiertos.len(), 1);
+    b.w(FICHEROS + R_STATUS, 0);
+    assert!(b.carpetas.borrow().abiertos.is_empty());
 }
