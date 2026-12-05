@@ -43,6 +43,10 @@ mod globo;
 mod sonido_cliente;
 #[path = "../sonido_caja.rs"]
 mod sonido_caja;
+#[path = "../ficheros_caja.rs"]
+mod ficheros_caja;
+#[path = "../compartidas_linux.rs"]
+mod compartidas_linux;
 
 /// Lo que necesita `globo_caja.rs`: la RAM del invitado empieza en 0 y tiene, como mucho, 8 GB (lo de más no entra en
 /// el globo).
@@ -138,7 +142,13 @@ const VA_PROGRAMAS: usize = 0x35_0000_0000;
 /// Los aparatos virtio-mmio: de 4 KB, seguidos desde aquí, cada uno con su pin del IOAPIC (de los de ISA que la tabla MP
 /// lleva a sus pines, sin el 4 de COM1 ni el 8 del reloj del CMOS).
 const VIRTIO: u64 = 0xD000_0000;
-const PINES: [usize; 7] = [5, 6, 7, 9, 10, 11, 12];
+const PINES: [usize; 8] = [5, 6, 7, 9, 10, 11, 12, 14];
+/// La ventana del servicio de archivos de las carpetas compartidas (virtio-fs).
+const VA_FICHEROS: usize = 0x37_0000_0000;
+/// La etiqueta con que el invitado monta las carpetas compartidas (`mount -t virtiofs dashos /mnt/DashOS`).
+const ETIQUETA_FICHEROS: &str = "dashos";
+/// El usuario `caja` del invitado (`caja_linux_invitado.py`), dueño de todo lo compartido.
+const UID_CAJA: u32 = 1100;
 /// La línea de órdenes del kernel: la consola temprana por COM1 y la de verdad por hvc0, el disco como raíz, la frecuencia
 /// del TSC (no la calibra) y los aparatos.
 fn linea(aparatos: usize) -> String {
@@ -701,7 +711,7 @@ fn principal() -> u64 {
     // La regla de la caja de ARM (la misma con que `inicio` le da el cupo): 256 MB con 2 GB, 512 con 4, 1 GB con 8 o más;
     // o lo pedido al compilar (`DASHOS_CAJA_LINUX_MB`). Firefox necesita 512 (caja-linux.md).
     let mb = dashos::maquina::memoria_invitado_con(total, pedida) >> 20;
-    let n_aparatos = 7;
+    let n_aparatos = 8;
     let l = linea(n_aparatos);
     let mut d = match Dominio::con_cpus(permiso, mb, bz, &[], &l, VCPUS) {
         Ok(d) => d,
@@ -752,6 +762,15 @@ fn principal() -> u64 {
         }
         None => false,
     };
+    // Tarea 4: las carpetas compartidas (virtio-fs), como en ChromeOS: las de `Home:Prefs/Linux/compartidas`.
+    let con_ficheros = match llave("archivos").and_then(|a| ficheros_caja::CarpetasCaja::abrir(a, VA_FICHEROS)) {
+        Some(c) => {
+            let fs = caja_vmm::virtio::ficheros::AparatoFicheros::nuevo(Box::new(c), ETIQUETA_FICHEROS, UID_CAJA, UID_CAJA);
+            d.mq.poner(VIRTIO + 0x7000, Box::new(TransporteMmio::nuevo(fs)), PINES[7]);
+            true
+        }
+        None => false,
+    };
     println!(
         "  [caja-linux] x86: bzImage de {} KB, {} MB de RAM, {} vCPU, virtio-console, virtio-blk de {} MB{}{}; arranca",
         bz.len() / 1024,
@@ -761,7 +780,11 @@ fn principal() -> u64 {
         if con_red { ", virtio-net por el servicio de red" } else { "" },
         if wayland { " y vsock para el puente de Wayland" } else { "" }
     );
-    println!("  [caja-linux] x86: virtio-balloon para devolver RAM con memoria baja{}", if con_sonido { "; virtio-sound por el servicio de sonido" } else { "" });
+    println!(
+        "  [caja-linux] x86: virtio-balloon para devolver RAM con memoria baja{}{}",
+        if con_sonido { "; virtio-sound por el servicio de sonido" } else { "" },
+        if con_ficheros { "; virtio-fs con las carpetas compartidas" } else { "" }
+    );
     COMPARTIDO.vcpu0.store(d.vcpu(), Ordering::Release);
     LLAVES[0].store(d.vcpu(), Ordering::Release);
     // El aviso de memoria baja de `sesiones`, para el globo (con la vCPU 0 ya puesta: el hilo la patea).

@@ -874,6 +874,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         # S44, parte 2: los cajones de la máquina de la caja Amiga, del centro, del dock y del fondo (su raíz 0), vacíos.
         "Estado/Servicios/caja-maquina/ cajón",
         "Estado/Servicios/centro/ cajón",
+        "Estado/Servicios/caja-linux/ cajón",
         # kit-c: el catálogo de la prueba de las ventanas de Dash, si se compiló (`make kit-c`, con Dash), en su cajón.
         *([] if not os.path.exists(CATALOGO_DASH) else [
             f"{DASH_VENTANA}/ cajón", f"{DASH_VENTANA}/Locale/ cajón", f"{DASH_VENTANA}/Locale/Catalogs/ cajón",
@@ -1163,7 +1164,7 @@ with tempfile.TemporaryDirectory() as t:
             f.write(open(CATALOGO_DASH, "rb").read())
     # S44, parte 2: los cajones del dock, de la máquina de la caja Amiga, del centro y del fondo, su raíz 0 en `FICHAS`
     # de `inicio` (sin raíz no hay alta), de Ana y vacíos: ya no van encerrados en `C`.
-    for n in ("dock", "caja-maquina", "centro", "fondo"):
+    for n in ("dock", "caja-maquina", "centro", "fondo", "caja-linux"):
         os.makedirs(os.path.join(raiz, "Estado", "Servicios", n))
         os.chmod(os.path.join(raiz, "Estado", "Servicios", n), 0o700)
     # U6: el cajón de `sesiones` (S6b: `Estado:Servicios/<nombre>`), suyo (usuario 1) y de nadie más.

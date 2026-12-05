@@ -175,6 +175,42 @@ pub fn guardar(fs: &mut impl Fs, dir: u32, nombre: &str, datos: &[u8]) -> i32 {
     fs.pedir(a::GUARDAR, dir, 0, datos.len() as u64, nombre.as_bytes()).e
 }
 
+/// El cajón `nombre` de `dir`, abierto; si no está, se crea.
+pub fn cajon_o_crear(fs: &mut impl Fs, dir: u32, nombre: &str) -> Result<u32, i32> {
+    match abrir_cajon(fs, dir, nombre) {
+        Err(a::NO_EXISTE) => {
+            let r = fs.pedir(a::CREAR, dir, 2, 0, nombre.as_bytes());
+            if r.e == a::BIEN { Ok(r.asa) } else { Err(r.e) }
+        }
+        otro => otro,
+    }
+}
+
+/// Deja el fichero `nombre` de `dir` con `datos` (hasta la ventana): lo crea si no está y, si está, lo sustituye.
+pub fn reescribir(fs: &mut impl Fs, dir: u32, nombre: &str, datos: &[u8]) -> i32 {
+    if !nombre_valido(nombre) || datos.len() > fs.ventana().len() {
+        return a::MAL_FORMADO;
+    }
+    let mut r = fs.pedir(a::BUSCAR, dir, 0, 0, nombre.as_bytes());
+    if r.e == a::NO_EXISTE {
+        r = fs.pedir(a::CREAR, dir, 1, 0, nombre.as_bytes());
+    }
+    if r.e != a::BIEN {
+        return r.e;
+    }
+    if r.tipo() != a::FICHERO {
+        cerrar(fs, r.asa);
+        return a::ES_CAJON;
+    }
+    let mut e = fs.pedir(a::TAMANO, r.asa, 0, 0, b"").e;
+    if e == a::BIEN && !datos.is_empty() {
+        fs.ventana_mut()[..datos.len()].copy_from_slice(datos);
+        e = fs.pedir(a::ESCRIBIR, r.asa, 0, datos.len() as u64, b"").e;
+    }
+    cerrar(fs, r.asa);
+    e
+}
+
 /// Renombra `viejo` del cajón `dir` a `nuevo` en el cajón `destino` (no sobrescribe).
 pub fn renombrar(fs: &mut impl Fs, dir: u32, viejo: &str, destino: u32, nuevo: &str) -> i32 {
     if !nombre_valido(viejo) || !nombre_valido(nuevo) {
