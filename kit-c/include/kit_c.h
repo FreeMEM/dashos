@@ -77,6 +77,15 @@ void dash_ui_set_text(int32_t objeto, const char *texto);
 int32_t dash_ui_get_value(int32_t objeto);
 void dash_ui_set_value(int32_t objeto, int32_t valor);
 void dash_ui_set_enabled(int32_t objeto, int32_t activo);
+/* C4: enseñar u ocultar un control o un grupo (el número que da dash_ui_group_begin); lo oculto no ocupa sitio.
+   dash_ui_get_size: 0 ancho, 1 alto, 2 x, 3 y en la ventana (0 si no se ve). El foco del teclado (dash_ui_active da el
+   control que lo tiene, o 0) y el cursor de un campo, en letras. */
+void dash_ui_set_visible(int32_t objeto, int32_t ver);
+int32_t dash_ui_get_size(int32_t objeto, int32_t que);
+void dash_ui_set_active(int32_t objeto);
+int32_t dash_ui_active(int32_t ventana);
+int32_t dash_ui_get_cursor(int32_t objeto);
+void dash_ui_set_cursor(int32_t objeto, int32_t pos);
 
 /* Botones separados por "|": devuelve 1, 2... desde la izquierda y 0 el último (o al cerrar) */
 int32_t dash_ui_request(int32_t ventana, const char *titulo, const char *texto, const char *botones);

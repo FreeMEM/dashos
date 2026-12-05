@@ -72,6 +72,8 @@ pub mod atr {
     pub const MOVIMIENTO: Atr = 22;
     /// Una zona de dibujo: cambia cada vez que el programa pinta (para volver a enseñarla).
     pub const VERSION: Atr = 23;
+    /// Oculto (`MUIA_ShowMe` a no): ni se ve ni ocupa sitio. En la `Marca` del principio de un grupo, todo el grupo.
+    pub const OCULTO: Atr = 24;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
