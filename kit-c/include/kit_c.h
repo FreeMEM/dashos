@@ -90,6 +90,8 @@ void dash_ui_set_active(int32_t objeto);
 int32_t dash_ui_active(int32_t ventana);
 int32_t dash_ui_get_cursor(int32_t objeto);
 void dash_ui_set_cursor(int32_t objeto, int32_t pos);
+/* El siguiente evento sin esperar: 0 si no hay, -1 si no queda ventana */
+int32_t dash_ui_poll_event(void);
 /* C4: el temporizador, uno solo (dash_ui_wait_event da id dentro de ms; ms o id 0 lo quita), un botón pulsado por el
    programa, si la ventana es la activa (la del teclado) y la barra entre dos partes (aún sin arrastre). */
 void dash_ui_timer(int32_t ms, int32_t id);

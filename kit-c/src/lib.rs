@@ -1040,6 +1040,47 @@ impl Estado {
             }
         }
     }
+
+    /// Como `esperar`, sin esperar: 0 si no hay nada (mui_poll_event de Dash en el escritorio, E12).
+    fn sondear(&mut self, vale: impl Fn(i32) -> bool) -> i32 {
+        loop {
+            if let Some(k) = cola().iter().position(|&id| vale(id)) {
+                return cola().remove(k).unwrap();
+            }
+            self.repintar();
+            let mut pintar = false;
+            for z in self.zonas.iter_mut() {
+                let (Some(id), r) = (z.al_pintar, z.estado.borrow().sitio) else { continue };
+                if r.w > 0 && r.h > 0 && (r.w, r.h) != z.avisado {
+                    z.avisado = (r.w, r.h);
+                    cola().push_back(id);
+                    pintar = true;
+                }
+            }
+            if pintar {
+                continue;
+            }
+            if self.abiertas() == 0 {
+                return -1;
+            }
+            if let Some((fin, id)) = self.reloj {
+                if dashos::ahora_us() >= fin {
+                    self.reloj = None;
+                    cola().push_back(id);
+                    continue;
+                }
+            }
+            match self.cliente.as_mut().map(|c| c.evento_plazo(1)) {
+                Some(Ok(Some((o, orden, cuerpo)))) => {
+                    if !self.atender(o, orden, &cuerpo) {
+                        return -1;
+                    }
+                }
+                Some(Ok(None)) => return 0,
+                _ => return -1,
+            }
+        }
+    }
 }
 
 // ---- textos ----
@@ -2004,6 +2045,13 @@ pub unsafe extern "C" fn dash_ui_request(win: i32, titulo: *const c_char, t: *co
 
 /// El siguiente evento; -1 para acabar (la primera ventana cerrada sin `dash_ui_on`, sin compositor o sin ventanas
 /// abiertas).
+/// El siguiente evento sin esperar: 0 si no hay ninguno, -1 si no queda ventana (mui_poll_event de Dash).
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_poll_event() -> i32 {
+    let e = est();
+    e.sondear(|id| !(PREGUNTA..=PREGUNTA + 64).contains(&id))
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn dash_ui_wait_event() -> i32 {
     let e = est();
