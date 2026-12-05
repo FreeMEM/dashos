@@ -123,6 +123,16 @@ ella, y Linux va primero porque no depende de nada.
    parte** (x86): el cajón de cada app encerrada es `Home:Apps/<app>` y la app lo sigue viendo como `Datos:`. Al entrar
    la persona, `sesiones` muda su `Home:Datos` a `Home:Apps` (orden `VOL_MUDAR` de archivos); si ya están los dos, no los
    mezcla y lo dice. Falta la de `Work`.
+
+   **Cómo se hace la de `Work`** (decidido por el usuario el 2026-12-06: pregunta al entrar). `Work:` deja de ser un
+   volumen de las personas: sin la raíz 4, fuera de las asignaciones de la sesión, del Workbench y del explorador. Si el
+   cajón `Work` del disco tiene algo, al entrar una persona `guardian` le pregunta, con el diálogo de teclado de apagar:
+   "Work: desaparece. ¿Llevar lo que tiene a tu Home:Work?". Se lo lleva la primera que diga sí (archivos copia el árbol
+   del disco a su volumen y borra el de origen); las demás ya no lo ven. Lo que hay que mover antes: el repositorio de
+   pruebas de Paq vive en `Work/Repos` del disco (Paq lo lee como `SYS:Work/Repos`) y la prueba del Shell escribe en él
+   (`Copy ... Work:Repos/...`, el repositorio que publica la serie 2). Tiene que irse a otro sitio que se pueda escribir
+   en la prueba sin ser `Work:`. Tocan también la prueba de las capturas de los discos (el menú de `Work:`), la de `cambio`
+   (los volúmenes de su tabla), la del encierro (no llega a `Work:`) y la hostil (quitar `Work`).
 4. `sesiones` cede a cada caja solo sus carpetas (no `Home:` entero).
 5. El explorador: el lateral nuevo, los programas al lanzador, el modo experto, sin `Work:`. **Hecho en parte** (x86):
    el lateral es Home y Papelera, "Carpeta personal" pasa a Home, y lo del sistema sale con "Mostrar los ocultos"
