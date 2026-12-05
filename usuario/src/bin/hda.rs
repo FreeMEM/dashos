@@ -458,8 +458,20 @@ fn principal() -> u64 {
     poner_salida(3, CUADROS as u32);
     let copia = dashos::llave_duplicar(mem, dashos::LEER | dashos::ESCRIBIR | dashos::TRANSFERIR, 0);
     let peticion: [u32; 4] = [P_SALIDA, RANURAS as u32, CUADROS as u32, 48_000];
-    if copia <= 0 || dashos::canal_escribir(servicio, palabras(&peticion), &[copia as u32]) != 0 {
-        println!("  [hda] el servicio no recibe la salida");
+    // Al arrancar, el servicio puede no estar escuchando aún (pasó en una prueba de x86: todo el sonido se perdió por
+    // un solo intento): se reintenta durante 3 s antes de rendirse.
+    let mut r = -1;
+    if copia > 0 {
+        for _ in 0..30 {
+            r = dashos::canal_escribir(servicio, palabras(&peticion), &[copia as u32]);
+            if r == 0 {
+                break;
+            }
+            dashos::dormir_us(100_000);
+        }
+    }
+    if r != 0 {
+        println!("  [hda] el servicio no recibe la salida ({})", r);
         return 8;
     }
     // A correr: flujo 1 en los bits 23:20, con interrupción al acabar cada búfer.

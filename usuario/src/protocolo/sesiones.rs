@@ -218,6 +218,15 @@ pub const MAX_CAMINO_AMIGA: usize = 200;
 /// Como `LANZAR_AMIGA`, a la caja que escucha (la caja Linux también se apunta con `ESCUCHAR_LANZAR`).
 pub const LANZAR_LINUX: u32 = 34;
 pub const MAX_PROGRAMA_LINUX: usize = 64;
+/// De la barra (S43, buscar archivos; lo pidió el usuario): buscar por nombre en los archivos de quien está delante
+/// (orden, largo (u32) y lo que se busca, hasta `MAX_BUSCAR` bytes sin letras de control). La barra es del sistema y no
+/// lee `Home:`: `sesiones` se lo pasa al explorador de esa persona por su canal (sin marca: `PEDIDO_BUSCAR` y el texto),
+/// que abre una ventana en `Home:` buscándolo. Contesta un i32: 0; `PROTEGIDO` si no es la barra, no hay nadie delante
+/// o el texto no vale; `NO_EXISTE` si esa persona no tiene explorador.
+pub const BUSCAR_ARCHIVOS: u32 = 35;
+pub const MAX_BUSCAR: usize = 128;
+/// Lo que `sesiones` le manda al explorador por `BUSCAR_ARCHIVOS`, delante del texto.
+pub const PEDIDO_BUSCAR: &[u8] = b"buscar";
 pub const ESCUCHAR_MEMORIA: u32 = 27;
 /// De `sesiones` a una caja, por su canal de `ESCUCHAR_MEMORIA`: el aviso de memoria baja del kernel (llamada 53). La
 /// orden, el nivel (u32: 1 memoria baja, que suelte lo que pueda; 0 otra vez normal), los bytes libres para procesos
