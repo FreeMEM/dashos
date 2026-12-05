@@ -132,7 +132,7 @@ const RFLAGS_IF: u64 = 1 << 9;
 
 /// Lo que ve el invitado de su memoria física: hasta 512 GB (una entrada del nivel 4 de las tablas).
 pub const IPA_MAX: u64 = 1 << 39;
-/// Páginas como mucho por llamada al globo (llamada 55; en x86, aún sin globo).
+/// Páginas como mucho por llamada al globo (llamada 55).
 pub const MAX_GLOBO: usize = 256;
 /// Lo que el servicio lee y escribe de una vCPU parada (`maquina_estado` 0 y 1): rax, rcx, rdx, rbx, rsp, rbp, rsi,
 /// rdi, r8 a r15, rip, rflags, cr0, cr2, cr3, cr4 y EFER; el resto, a 0. El mismo tamaño que en ARM (x0..x30, PC y
@@ -584,14 +584,27 @@ fn poner(tabla: u64, i: usize, v: u64) {
     unsafe { ((mmu::virt(tabla as usize) + 8 * i) as *mut u64).write_volatile(v) }
 }
 
+/// La tabla del nivel 1 y el índice de la entrada de `gpa` en las tablas que empiezan en `raiz`, si existen.
+fn entrada(raiz: u64, gpa: u64) -> Option<(u64, usize)> {
+    let mut t = raiz;
+    for desplazamiento in [39, 30, 21] {
+        let d = leer(t, ((gpa >> desplazamiento) & 511) as usize);
+        if d & 0b111 == 0 {
+            return None;
+        }
+        t = d & DIR;
+    }
+    Some((t, ((gpa >> 12) & 511) as usize))
+}
+
 /// La memoria de una máquina virtual tal como la ven sus vCPU: sus tablas NPT o EPT (de 4 niveles) sobre objetos de
 /// memoria. La comparten todas sus vCPU; se suelta con la última.
 ///
 /// Para pasar aparatos a la máquina (X11, `pasar.rs`): la dirección física del invitado de cada página es la misma que
 /// ve el aparato (la IOVA), y `por_cada_pagina` da cada par (física del invitado, física de verdad) para proyectarlas en
 /// el dominio de la IOMMU de ese aparato; lo que se añade después entra también (`maquinas_x86.rs`). Sus BAR se
-/// proyectan sin caché (`proyectar_registros`). Si algún día se suelta memoria (el globo), tendrá que salir antes de esos
-/// dominios.
+/// proyectan sin caché (`proyectar_registros`). El globo (`globo`) no va en una máquina con aparatos: tendría que sacar
+/// antes las páginas de esos dominios.
 pub struct Espacio {
     /// El nivel 4 (física): no cambia mientras viva.
     raiz: u64,
@@ -723,6 +736,115 @@ impl Espacio {
             poner(l1, ((a >> 12) & 511) as usize, (fisica + d) | h);
         }
         Ok(())
+    }
+
+    /// Globo (llamada 55), como en ARM (`../hiper.rs`, `Espacio::globo`): suelta (`soltar`) o repone las páginas del
+    /// invitado en `gpas` (alineadas a 4 KB y dentro de su RAM; si alguna no, `Argumento` sin tocar nada). Devuelve
+    /// cuántas se hicieron.
+    ///
+    /// Solo con memoria que no tiene nadie más: sus `Arc` tienen que ser exactamente los de esta máquina, las
+    /// proyecciones de `proceso` (el servicio de la caja, que ve la RAM del invitado) y las llaves de su tabla
+    /// (`llaves_de`), que quien llama tiene tomada con ese espacio. Las páginas de un objeto que no pasa se saltan.
+    ///
+    /// Soltar borra la entrada de las tablas NPT o EPT y de las proyecciones de `proceso` (y la saca de sus TLB), sube la
+    /// generación (cada vCPU toma un ASID o VPID nuevo, con INVEPT, antes de volver a entrar) y llama a `fuera`, que saca
+    /// del invitado a las vCPU que estén dentro y dice si salieron todas. Solo entonces se devuelven las páginas al
+    /// sistema; si no, se quedan sin usar (mejor perderlas que dárselas a otro con una TLB que aún las ve). Reponer pone
+    /// una página nueva a cero (cobrada al grupo del objeto) en las tablas y en esas proyecciones: una entrada nueva no
+    /// pide vaciar ninguna TLB. Puede ser con las vCPU en marcha: un invitado que toque una página soltada sale al
+    /// servicio como si fuera un aparato que no existe.
+    pub fn globo(
+        &self,
+        gpas: &[u64],
+        soltar: bool,
+        proceso: &mut super::espacio::Espacio,
+        llaves_de: &dyn Fn(&Arc<Memoria>) -> usize,
+        fuera: &dyn Fn() -> bool,
+    ) -> Result<usize, Error> {
+        if gpas.len() > MAX_GLOBO {
+            return Err(Error::Argumento);
+        }
+        let i = self.interior.tomar();
+        let donde = |a: u64| i.memorias.iter().find(|(b, t, _)| a >= *b && a - b < *t);
+        if gpas.iter().any(|&a| a % PAGINA != 0 || donde(a).is_none()) {
+            return Err(Error::Argumento);
+        }
+        let mut sueltas = [0u64; MAX_GLOBO];
+        let mut n_sueltas = 0;
+        let mut hechas = 0;
+        let mut quitadas = false;
+        let mut falta_memoria = false;
+        // El último objeto mirado y si es solo de esta máquina y de este proceso.
+        let mut visto: Option<(*const Memoria, bool)> = None;
+        let h = hoja();
+        for &a in gpas {
+            let Some((b, _, m)) = donde(a) else { continue };
+            let k = ((a - b) / PAGINA) as usize;
+            let solo = match visto {
+                Some((p, r)) if core::ptr::eq(p, Arc::as_ptr(m)) => r,
+                _ => {
+                    let nuestras = i.memorias.iter().filter(|(_, _, o)| Arc::ptr_eq(o, m)).count() + proceso.proyecciones_de(m) + llaves_de(m);
+                    let r = Arc::strong_count(m) == nuestras && m.bus().is_none() && !m.es_vista();
+                    visto = Some((Arc::as_ptr(m), r));
+                    r
+                }
+            };
+            if !solo {
+                continue;
+            }
+            // La entrada del nivel 1: sus tablas existen desde `anadir`.
+            let Some((t, idx)) = entrada(self.raiz, a) else { continue };
+            if soltar {
+                if m.fisica(k) == 0 {
+                    continue;
+                }
+                poner(t, idx, 0);
+                quitadas |= proceso.quitar_pagina(m, k);
+                if let Some(f) = m.soltar_pagina(k) {
+                    sueltas[n_sueltas] = f;
+                    n_sueltas += 1;
+                    hechas += 1;
+                }
+            } else {
+                if m.fisica(k) != 0 {
+                    continue;
+                }
+                let Some(f) = memoria::pagina_usuario() else {
+                    falta_memoria = true;
+                    break;
+                };
+                if !m.reponer_pagina(k, f) {
+                    // SAFETY: recién sacada, nadie más la tiene.
+                    unsafe { memoria::paginas().liberar(f, 1) };
+                    falta_memoria = true;
+                    break;
+                }
+                poner(t, idx, f | h);
+                proceso.poner_pagina(m, k, f);
+                hechas += 1;
+            }
+        }
+        drop(i);
+        if quitadas {
+            proceso.vaciar_tlb_quitadas();
+        }
+        if n_sueltas > 0 {
+            // Las vCPU que entren a partir de aquí toman un ASID o VPID nuevo; las que están dentro, fuera.
+            self.generacion.fetch_add(1, Ordering::SeqCst);
+            if fuera() {
+                let mut p = memoria::paginas();
+                for &f in &sueltas[..n_sueltas] {
+                    // SAFETY: eran del objeto, que solo tenían esta máquina y este proceso: ya no están en las tablas del
+                    // invitado ni en las del proceso, ninguna TLB las ve (las vCPU salieron y vuelven con otro ASID o
+                    // VPID; las del proceso, vaciadas) y `soltar_pagina` las sacó del objeto.
+                    unsafe { p.liberar(f, 1) };
+                }
+            }
+        }
+        if hechas == 0 && falta_memoria {
+            return Err(Error::Memoria);
+        }
+        Ok(hechas)
     }
 
     /// Para pasar aparatos a la máquina (X11): cada página de su memoria, como (física del invitado, física de verdad).

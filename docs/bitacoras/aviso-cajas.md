@@ -116,3 +116,39 @@ En `make arranque-virt` (2 GB, sin hipervisor): lo de la Amiga, igual (72.386 KB
 - `Image-caja` de la caché de serie sin rehacer: hay que pasar `tools/caja_linux_invitado.py preparar` (la rehace al ver
   el fragmento nuevo). Sin el globo en el kernel del invitado, la prueba de `-linux` falla en las líneas del globo.
 - Sin probar en una Pi.
+
+## 2026-12-05: el globo en x86 (todo es una caja, tarea 2; lo pidió el usuario)
+
+La caja Linux de x86 tiene el mismo globo que la de ARM.
+
+- **Kernel.** `hiper::Espacio::globo` de x86 (`base/x86_64/hiper.rs`) suelta y repone páginas en las tablas NPT o
+  EPT, con la misma cuenta que ARM (la memoria no puede tenerla nadie más). Para soltar sin riesgo: borra la entrada y
+  la quita de las proyecciones del servicio (`quitar_pagina` y `vaciar_tlb_quitadas` en `base/x86_64/espacio.rs`),
+  sube la generación del espacio (al volver a entrar, cada vCPU toma un ASID o VPID nuevo, con INVEPT) y saca del
+  invitado a las vCPU que estén dentro (`Comun::sacar_vcpus` en `maquinas_x86.rs`: patada y espera hasta 100 ms a que
+  no estén en ningún núcleo o hayan atendido la patada). Solo entonces devuelve las páginas; si alguna vCPU no sale,
+  se quedan sin usar. No va en una máquina con aparatos pasados (X11): su IOMMU también ve la RAM.
+- **Servicio.** El módulo del globo de `caja_linux.rs` pasa a `usuario/src/globo_caja.rs`, común a las dos cajas (cada
+  una da `COMPARTIDO`, `GLOBO_RAM` y `GLOBO_PAGINAS`). `caja_linux_x86.rs` pone el virtio-balloon como sexto aparato
+  (`0xD0005000`, pin 11) y escucha el aviso de memoria baja de `sesiones`. `dominio_x86.rs` da a los aparatos la RAM
+  con una guarda (`RamDominio`, `guardar_ram`): no tocan las páginas del globo, que el kernel ya no proyecta en el
+  servicio. El kernel del invitado de x86 ya traía `CONFIG_VIRTIO_BALLOON`.
+- **Prueba a mano.** Con `DASHOS_CAJA_GLOBO_PRUEBA` al compilar la caja (y `DASHOS_CAJA_LINUX_YA` para que arranque
+  sola), a los 90 s pide al invitado un globo de 64 MB, mide lo libre en DashOS y lo vacía otra vez. El hilo del aviso
+  no toca el objetivo mientras tanto (si no, con memoria normal, lo deshacía en el acto).
+
+### Comprobado
+
+- `DASHOS_CAJA_LINUX_YA=1 DASHOS_CAJA_GLOBO_PRUEBA=1 VENTANA=none make -C kernel x86-uso` (QEMU q35 con KVM, Arch con
+  1536 MB): "el invitado dio 64 MB; DashOS recuperó 64 MB de su RAM", 16384 páginas soltadas, 63 MB libres más en
+  DashOS; después, vacío y 16384 páginas repuestas. Linux siguió en marcha.
+- `make -C kernel arranque-virt` (ARM, con el módulo común).
+
+### Pendiente
+
+- El resto de la tarea 2: arrancar con lo justo y crecer (el globo lleno al arrancar y vaciarlo cuando el invitado lo
+  necesite; el aviso de páginas libres de virtio, `VIRTIO_BALLOON_F_REPORTING`, que el kernel del invitado ya trae),
+  devolver memoria con la caja parada y el tope en Ajustes.
+- Con el puente de Wayland, lo de antes: los trozos con vistas no se sueltan.
+- Sin probar en un PC de verdad ni con aparatos pasados.
+
