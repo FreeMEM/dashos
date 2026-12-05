@@ -218,7 +218,8 @@ DashOS en marcha con 4 núcleos.
 # S10, los menús de los programas (docs/bitacoras/menus.md): ser la barra o poner el sitio sin serlo, un menú mal
 # formado, uno de más de 16 KB y elegir sin objeto de barra son errores; uno que vale casi del tope (en muchos trozos
 # del canal) pasa.
-~│   [hostil] compositor: menús: ser la barra sin serlo da error: sí; poner su sitio sin ser el centro, también: sí; un menú mal formado, también: sí; uno de más de 16 KB, también: sí; elegir sin objeto de barra, también: sí; uno que vale casi del tope, no: sí
+~│   [hostil] compositor: menús: ser la barra sin serlo da error: sí; poner su sitio sin ser el centro, también: sí; un menú mal formado, también: sí
+~│   [hostil] compositor: menús: uno de más de 16 KB, también: sí; elegir sin objeto de barra, también: sí; uno que vale casi del tope, no: sí
 ~│   [hostil] sesiones: quién está delante, sin ser el panel ni la barra: -2 y nada
 # S27, oleada 6: ni los avisos de la pantalla de bloqueo, sin ser `guardian`.
 ~│   [hostil] sesiones: los avisos de la pantalla de bloqueo, sin ser guardian: -2 y nada
