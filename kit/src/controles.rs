@@ -1524,6 +1524,15 @@ impl Interfaz {
         });
         self.encima = bajo;
         self.fila_encima(bajo, y);
+        // (las zonas de dibujo siguen al puntero)
+        let zonas: Vec<(Obj, Rect)> = self.sitios.iter().filter(|(o, _)| self.arbol.objeto(**o).is_some_and(|ob| ob.clase.nombre() == "zona")).map(|(o, r)| (*o, *r)).collect();
+        let mut movida = false;
+        for (o, r) in zonas {
+            let obj = self.arbol.objeto(o).unwrap();
+            let cambios = obj.clase.puntero(&obj.attrs, r, x, y);
+            movida |= !cambios.is_empty();
+            self.aplicar(o, cambios);
+        }
         match (self.pulsado, pulsado) {
             (None, true) => {
                 if let Some(o) = bajo {
@@ -1538,6 +1547,11 @@ impl Interfaz {
             (Some(o), false) => {
                 self.pulsado = None;
                 self.arbol.poner(o, atr::PULSADO, Valor::Bool(false));
+                if bajo != Some(o) {
+                    let obj = self.arbol.objeto(o).unwrap();
+                    let cambios = obj.clase.soltado_fuera(&obj.attrs);
+                    self.aplicar(o, cambios);
+                }
                 if bajo == Some(o) {
                     let obj = self.arbol.objeto(o).unwrap();
                     let cambios = obj.clase.clic(&obj.attrs);
@@ -1555,7 +1569,7 @@ impl Interfaz {
             }
             (None, false) => {}
         }
-        antes != (self.encima, self.pulsado, self.foco, self.foco_teclado) || !self.arbol.sucios_sin_limpiar().is_empty()
+        movida || antes != (self.encima, self.pulsado, self.foco, self.foco_teclado) || !self.arbol.sucios_sin_limpiar().is_empty()
     }
 
     /// Una tecla de Linux (lo que manda el compositor): va al objeto con el foco si usa el teclado; el tabulador pasa
@@ -1570,7 +1584,22 @@ impl Interfaz {
                 return d;
             }
         }
-        let Some(t) = self.teclado.tecla(codigo, pulsada) else { return false };
+        let t = self.teclado.tecla(codigo, pulsada);
+        // Una zona de dibujo con el foco toma las teclas tal cual (pulsadas y soltadas).
+        if self.menu.is_none() && let Some(o) = self.foco {
+            let obj = self.arbol.objeto(o).unwrap();
+            if !desactivado(&obj.attrs) {
+                let letra = match t {
+                    Some(crate::teclado::Tecla::Letra(c)) => Some(c),
+                    _ => None,
+                };
+                if let Some(cambios) = obj.clase.tecla_cruda(&obj.attrs, codigo, pulsada, letra, self.teclado.modificadores()) {
+                    self.aplicar(o, cambios);
+                    return false;
+                }
+            }
+        }
+        let Some(t) = t else { return false };
         let tab = t == crate::teclado::Tecla::Tabulador || t == crate::teclado::Tecla::TabuladorAtras;
         if self.menu.is_some() {
             if !tab {

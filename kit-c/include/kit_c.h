@@ -35,6 +35,16 @@ int32_t dash_ui_string(const char *inicial, int32_t maximo);
 int32_t dash_ui_checkbox(int32_t marcada);
 int32_t dash_ui_cycle(const char *opciones);                      /* "Una|Dos|Tres" */
 
+/* Una zona de dibujo (el mui_canvas de Dash): se pinta en sus píxeles ARGB, a la medida con que se ve, y se enseña
+   con _show. info: 0 qué pasó (1 pulsar, 2 soltar, 3 arrastrar, 4 rueda, 5 tecla), 1-2 x e y del clic o de la rueda,
+   3-4 el puntero ahora, 5 encima, 6 botón pulsado, 7 rueda (+1 arriba, -1 abajo), 8 tecla (código de Linux), 9
+   pulsada, 10 letra (Unicode), 11 modificadores (1 Mayús, 2 Alt, 4 AltGr, 8 Ctrl, 16 Bloq Mayús), 12-13 ancho y alto */
+int32_t dash_ui_canvas(int32_t ancho_min, int32_t alto_min);
+uint32_t *dash_ui_canvas_pixels(int32_t zona, int32_t *ancho, int32_t *alto);
+void dash_ui_canvas_show(int32_t zona);
+int32_t dash_ui_canvas_info(int32_t zona, int32_t que);
+void dash_ui_canvas_take_tab(int32_t zona, int32_t si);
+
 int32_t dash_ui_list(void);
 void dash_ui_list_insert(int32_t lista, int32_t pos, const char *texto);   /* pos < 0: al final */
 void dash_ui_list_remove(int32_t lista, int32_t pos);
@@ -59,7 +69,8 @@ int32_t dash_ui_menu_radio(const char *titulo, const char *tecla, int32_t id, in
 int32_t dash_ui_menu_sub_begin(const char *titulo);
 void dash_ui_menu_sub_end(void);
 
-/* clase: 0 pulsar, 1 cambiar (valor o texto), 2 cerrar la ventana, 3 doble clic en una lista */
+/* clase: 0 pulsar, 1 cambiar (valor o texto), 2 cerrar la ventana, 3 doble clic en una lista; en una zona, 4 ratón o
+   teclado, 5 el puntero se mueve encima (o sale), 6 hay que pintarla (al verse y con cada tamaño nuevo) */
 void dash_ui_on(int32_t objeto, int32_t clase, int32_t id);
 const char *dash_ui_get_text(int32_t objeto);
 void dash_ui_set_text(int32_t objeto, const char *texto);
