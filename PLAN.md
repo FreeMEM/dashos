@@ -477,3 +477,40 @@ estabilidad y velocidad, por ese orden.
 - **DashOS en máquinas PowerPC (Mirari, AmigaOne X5000, Pegasos II, A1222): parado.** Primero x86 y ARM. Lo pensado
   queda en `docs/diseño/S40-ppc-anfitrion.md`, con sus preguntas sin contestar, para cuando se retome. No toca a la
   caja PowerPC (S17), que corre programas PPC dentro de DashOS en ARM.
+
+## Decisiones del usuario del 2026-12-05 (todo es una caja)
+
+Llegaron por la sesión freememlang-e9, por encargo del usuario.
+
+- **Todo es una caja**: las apps nativas, Linux y Amiga. Android, más adelante y sin tareas de momento. Es también el
+  mensaje de la nueva web, que pasa a ser generalista: lo que DashOS arregla frente a Linux, no "inspirado en el
+  Amiga". El usuario quiere usar DashOS a diario en vez de Linux.
+- **Cajas nativas**: cada app es un proceso con sus capacidades (S1, S16; las cajas con pasaporte del 2026-11-07). No
+  ve los ficheros del usuario si no se los da: abrir desde el selector de ficheros le da ese fichero y nada más, como
+  en iOS, Android o los portales de Flatpak. Los permisos normales salen del uso, no de preguntas al abrir. Ajustes
+  permite quitarlos. Un programa de Dash declarará sus permisos, como el manifiesto de Android (lo diseñan las
+  sesiones de Dash).
+- **Caja Amiga: una sola para todo el Amiga.** Sus programas comparten memoria, puertos públicos y ARexx, y no se
+  pueden separar uno a uno.
+- **Caja Linux de primera**:
+  - Una máquina virtual para todas las apps, o pocas agrupadas; no una por app (como Crostini). Ya era así.
+  - Que no se note: ventanas, portapapeles, ficheros y sonido compartidos con DashOS.
+  - Las apps instaladas en Linux salen solas en el lanzador y el explorador, sacadas de los `.desktop` y los iconos
+    del invitado. Hoy solo están Firefox y foot, fijados a mano.
+  - Instalar apps de Linux desde Hangar, con Flathub por debajo (Chrome, Thunderbird, VS Code...).
+  - Memoria según la máquina, no fija: arranca con lo justo, crece con el globo cuando hace falta, devuelve memoria
+    cuando la caja está parada, con un tope en Ajustes. Cambia la cifra fija de la decisión del 2026-11-12 y la
+    completa la de los dos perfiles del 2026-11-15.
+  - La imagen de uso lleva la caja Linux. Hoy `make -C kernel x86-uso` no la lleva (sí `x86-uso-linux`, con
+    1536 MB fijos), y el usuario solo veía programas de Amiga. En ARM, lo mismo.
+
+Tareas que salen (por orden):
+
+1. La caja Linux en la imagen de uso de x86 y de ARM, o una sola orden de uso que la lleve; el README dice cuál usar.
+2. Memoria de la caja Linux por globo: tamaño inicial según la RAM, crecer y devolver, tope en Ajustes.
+3. Apps del invitado en el lanzador y el explorador, desde sus `.desktop` e iconos, sin fijarlas a mano.
+4. Portapapeles, ficheros y sonido compartidos entre la caja Linux y DashOS (lo que falte de cada uno).
+5. Hangar instala apps de Linux de Flathub dentro de la caja.
+6. Cajas nativas: selector de ficheros que da solo el fichero elegido (estilo portal), permisos que salen del uso y
+   panel de Ajustes para quitarlos. Diseño antes de código (S1, S16).
+7. La web nueva, generalista, con "todo es una caja" como mensaje (fuera de este repositorio).
