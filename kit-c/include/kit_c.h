@@ -44,6 +44,8 @@ uint32_t *dash_ui_canvas_pixels(int32_t zona, int32_t *ancho, int32_t *alto);
 void dash_ui_canvas_show(int32_t zona);
 int32_t dash_ui_canvas_info(int32_t zona, int32_t que);
 void dash_ui_canvas_take_tab(int32_t zona, int32_t si);
+/* De tamaño fijo (1), el que pidió al crearla, o que crece con su grupo (0) */
+void dash_ui_canvas_fixed(int32_t obj, int32_t si);
 
 int32_t dash_ui_list(void);
 void dash_ui_list_insert(int32_t lista, int32_t pos, const char *texto);   /* pos < 0: al final */
@@ -77,6 +79,8 @@ void dash_ui_set_text(int32_t objeto, const char *texto);
 int32_t dash_ui_get_value(int32_t objeto);
 void dash_ui_set_value(int32_t objeto, int32_t valor);
 void dash_ui_set_enabled(int32_t objeto, int32_t activo);
+/* el peso de un control al repartir lo que sobra en su grupo (100 por defecto, como MUIA_Weight; 0: no crece) */
+void dash_ui_set_weight(int32_t objeto, int32_t peso);
 /* C4: enseñar u ocultar un control o un grupo (el número que da dash_ui_group_begin); lo oculto no ocupa sitio.
    dash_ui_get_size: 0 ancho, 1 alto, 2 x, 3 y en la ventana (0 si no se ve). El foco del teclado (dash_ui_active da el
    control que lo tiene, o 0) y el cursor de un campo, en letras. */
@@ -86,6 +90,10 @@ void dash_ui_set_active(int32_t objeto);
 int32_t dash_ui_active(int32_t ventana);
 int32_t dash_ui_get_cursor(int32_t objeto);
 void dash_ui_set_cursor(int32_t objeto, int32_t pos);
+/* x86-64: la frecuencia del TSC que el kernel dio al programa (la llama el arranque de Dash) */
+void dash_ui_tsc(uint64_t frecuencia);
+/* El siguiente evento sin esperar: 0 si no hay, -1 si no queda ventana */
+int32_t dash_ui_poll_event(void);
 /* C4: el temporizador, uno solo (dash_ui_wait_event da id dentro de ms; ms o id 0 lo quita), un botón pulsado por el
    programa, si la ventana es la activa (la del teclado) y la barra entre dos partes (aún sin arrastre). */
 void dash_ui_timer(int32_t ms, int32_t id);
