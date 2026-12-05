@@ -70,7 +70,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
 /// Realtek tras virtio-net, el HDA tras virtio-sound). Comprimidos, como en ARM (`build.rs`).
 ///
 /// Fuera, por ser de ARM: el buzón, el USB y la GPU de la Pi; la caja Linux (su VMM es de ARM: virtio por MMIO, GIC,
-/// PSCI, árbol de dispositivos); `dash-ventana` (Dash compila para ARM).
+/// PSCI, árbol de dispositivos). `dash-ventana`, si Dash la compiló para x86-64 (`make kit-c-x86`).
 #[cfg(not(any(feature = "uso", feature = "graficos", feature = "caja", feature = "pruebas")))]
 static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // La consola (C48), con el registro y los puertos de COM1 (X6).
@@ -145,6 +145,11 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("hora", programa!("hora"), &[("reloj", RELOJ)], &["red"]),
     ("commodity-prueba", programa!("commodity-prueba"), &[], &["ventanas", "sesiones"]),
     ("mezclador", programa!("mezclador"), &[], &["ventanas", "sonido"]),
+    // Las ventanas de Dash (kit-c), como en ARM: el programa de Dash compilado para x86-64 (`make kit-c-x86`, en
+    // `build/x64/dash-ventana` si estaba un Dash que sabe). Las mismas llaves: 1 ventanas, 2 archivos, 3 sesiones y 4
+    // el selector. Al final, para no cambiar las marcas de los de antes.
+    #[cfg(dash_ventana)]
+    ("dash-ventana", programa!("dash-ventana"), &[], &["ventanas", "archivos", "sesiones", "selector"]),
 ];
 
 /// Con `pruebas` (`make prueba-x86`), el kernel no lanza `inicio`: ningún servicio.

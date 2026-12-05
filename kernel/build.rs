@@ -39,9 +39,10 @@ fn main() {
     if std::env::var("DASHOS_CAJA_ORDEN").as_deref() == Ok("le") {
         println!("cargo:rustc-cfg=caja_le");
     }
-    // La prueba de kit-c va en la imagen solo si se pudo compilar (hace falta Dash: `make kit-c`). Es de ARM.
+    // La prueba de kit-c va en la imagen solo si se pudo compilar (hace falta Dash: `make kit-c`, y `make kit-c-x86` la
+    // de x86, en `build/x64`).
     println!("cargo::rustc-check-cfg=cfg(dash_ventana)");
-    if !x86 && std::path::Path::new(&format!("{}/../build/dash-ventana", dir)).exists() {
+    if std::path::Path::new(&format!("{}/../build/{}dash-ventana", dir, if x86 { "x64/" } else { "" })).exists() {
         println!("cargo:rustc-cfg=dash_ventana");
     }
 }
@@ -184,6 +185,8 @@ fn comprimir_programas(dir: &str, fuente: &str, destino: &str) {
         } else if nombre == "caja-amiga-le" {
             // U7: la caja en little-endian (`make -C caja ORDEN=le`), para las CPU sin big-endian en EL0.
             format!("{}/../caja/build-le/caja-amiga", dir)
+        } else if nombre == "dash-ventana" && destino.starts_with("x86_64") {
+            format!("{}/../build/x64/{}", dir, nombre)
         } else if nombre == "dash-ventana" {
             format!("{}/../build/{}", dir, nombre)
         } else if nombre == "paq" {

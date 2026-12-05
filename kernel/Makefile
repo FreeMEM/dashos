@@ -1083,7 +1083,19 @@ endif
 # (`MOTOR_ESPERADO`: la línea del nombre del motor, que en los ficheros es la del JIT).
 MOTOR ?= jit
 MOTOR_ESPERADO := $(if $(filter interprete,$(MOTOR)),sed 's/\] JIT de RelevoJIT/] Intérprete de RelevoJIT/',cat)
-x86: usuario-x86-servicios firmware-x86 FORCE
+# kit-c en x86-64 (Dash 3.0, freememlang-e2): el kit con ABI de C para x86_64-unknown-none en ../build/x64/libkit_c.a
+# (con el memcpy débil, como en ARM) y la prueba de las ventanas de Dash compilada con `dash --dashos --x64` en
+# ../build/x64/dash-ventana, si el Dash de DASH_DIR sabe (si no, la imagen de x86 va sin ella, como antes). El catálogo
+# es el mismo que el de ARM.
+KIT_C_X86 := ../build/x64/libkit_c.a
+kit-c-x86: FORCE
+	cd ../kit-c && cargo build --release --target x86_64-unknown-none
+	mkdir -p ../build/x64
+	llvm-objcopy --weaken-symbol=memcpy ../kit-c/target/x86_64-unknown-none/release/libkit_c.a $(KIT_C_X86)
+	rm -f ../build/x64/dash-ventana
+	if [ -x $(DASH_DIR)/dash ]; then DASHOS_DIR=$(abspath ..) flock $(DASH_CERROJO) $(DASH_DIR)/dash --dashos --x64 ../kit-c/pruebas/ventana.dash -o ../build/x64/dash-ventana && python3 $(DASH_DIR)/tools/catalogo.py catalog ../kit-c/pruebas/ventana_es.ct --utf8 -o ../build/DashVentana.catalog || { echo "El Dash de $(DASH_DIR) no compila la prueba de kit-c para x86: la imagen va sin ella"; rm -f ../build/x64/dash-ventana; }; else echo "Sin Dash en $(DASH_DIR): la prueba de kit-c de x86 no se compila"; fi
+
+x86: usuario-x86-servicios firmware-x86 kit-c-x86 FORCE
 	$(MAKE) -C ../caja x86 MOTOR=$(MOTOR) $(if $(RELEVO_DIR),RELEVO_DIR=$(abspath $(RELEVO_DIR)))
 	cargo build $(CARGO_PERFIL) --target x86_64-unknown-none $(if $(PCID),--features pcid)
 	$(OBJCOPY_X86) --strip-debug $(ELF_X86) $(NUCLEO_X86)
