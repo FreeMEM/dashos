@@ -43,7 +43,7 @@ use core::cell::UnsafeCell;
 use core::ffi::{CStr, c_char};
 
 use dashos::println;
-use kit::controles::{Boton, Campo, Casilla, Ciclo, Hijo, Interfaz, Lista, Texto};
+use kit::controles::{Boton, Campo, Casilla, Ciclo, Hijo, Interfaz, Lista, Marca as MarcaGrupo, Texto};
 use kit::lienzo::{Lienzo, Rect};
 use kit::objetos::{Arbol, Atr, Clase, Cuando, Obj, Que, Valor, atr};
 use kit::menus::{Cosa as CosaMenu, Datos, Entrada as EntradaMenu, Marca, Menu, Sub};
@@ -258,6 +258,8 @@ struct Estado {
     pregunta: Option<usize>,
     /// Las zonas de dibujo (`dash_ui_canvas`).
     zonas: Vec<ZonaC>,
+    /// C4: el temporizador: cuándo (µs de `dashos::ahora_us`) y su evento.
+    reloj: Option<(u64, i32)>,
 }
 
 /// Una zona de dibujo: su número, su ventana, lo que comparte con el kit y el evento que pide pintarla (al verse por
@@ -294,6 +296,7 @@ impl Estado {
             texto_i: 0,
             pregunta: None,
             zonas: Vec::new(),
+            reloj: None,
         }
     }
 
@@ -1014,7 +1017,24 @@ impl Estado {
             if self.abiertas() == 0 {
                 return -1;
             }
-            let Some((o, orden, cuerpo)) = self.cliente.as_mut().and_then(|c| c.evento()) else { return -1 };
+            // C4: el temporizador (`dash_ui_timer`): su evento al llegar la hora; hasta entonces, se espera con plazo.
+            let evento = match self.reloj {
+                Some((fin, id)) => {
+                    let ahora = dashos::ahora_us();
+                    if ahora >= fin {
+                        self.reloj = None;
+                        cola().push_back(id);
+                        continue;
+                    }
+                    match self.cliente.as_mut().map(|c| c.evento_plazo(fin - ahora)) {
+                        Some(Ok(Some(ev))) => Some(ev),
+                        Some(Ok(None)) => continue,
+                        _ => None,
+                    }
+                }
+                None => self.cliente.as_mut().and_then(|c| c.evento()),
+            };
+            let Some((o, orden, cuerpo)) = evento else { return -1 };
             if !self.atender(o, orden, &cuerpo) {
                 return -1;
             }
@@ -1202,8 +1222,10 @@ pub extern "C" fn dash_ui_group_begin(horizontal: i32) -> i32 {
     if let Some(m) = e.ventanas[w].pila.last_mut() {
         m.etiqueta = None;
     }
-    e.ventanas[w].pila.push(Marco { horizontal: horizontal != 0, hijos: Vec::new(), etiqueta: None });
-    e.cosa(Cosa::Grupo(w))
+    // (su primer hijo, una marca sin sitio: el número del grupo, para ocultarlo entero)
+    let Some(marca) = e.ventanas[w].arbol.as_mut().map(|a| a.crear(MarcaGrupo, &[])) else { return 0 };
+    e.ventanas[w].pila.push(Marco { horizontal: horizontal != 0, hijos: vec![Hijo::Obj(marca)], etiqueta: None });
+    e.cosa(Cosa::Obj(w, marca))
 }
 
 #[unsafe(no_mangle)]
@@ -1730,6 +1752,134 @@ pub extern "C" fn dash_ui_set_enabled(obj: i32, activo: i32) {
     if let Some(a) = e.arbol(w) {
         a.poner(o, atr::DESACTIVADO, Valor::Bool(activo == 0));
     }
+}
+
+/// C4: enseña (1) u oculta (0) un control o un grupo entero; lo oculto no ocupa sitio.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_set_visible(obj: i32, ver: i32) {
+    let e = est();
+    let Some((w, o)) = e.objeto(obj) else { return };
+    if let Some(a) = e.arbol(w) {
+        a.poner(o, atr::OCULTO, Valor::Bool(ver == 0));
+    }
+    e.ventanas[w].recolocar = true;
+}
+
+/// C4: dónde está un control en su ventana, en píxeles: `que` 0 el ancho, 1 el alto, 2 la x, 3 la y (0 si no se ve).
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_get_size(obj: i32, que: i32) -> i32 {
+    let e = est();
+    let Some((w, o)) = e.objeto(obj) else { return 0 };
+    let Some(i) = e.ventanas[w].interfaz.as_ref() else { return 0 };
+    let Some(r) = i.sitios.get(&o).copied().or_else(|| caja_grupo(i, &i.raiz, o)) else { return 0 };
+    match que {
+        0 => r.w,
+        1 => r.h,
+        2 => r.x,
+        _ => r.y,
+    }
+}
+
+/// La caja que junta los controles colocados del grupo cuya marca es `marca` (None: no está, o no se ve nada de él).
+fn caja_grupo(i: &Interfaz, h: &Hijo, marca: Obj) -> Option<Rect> {
+    fn juntar(i: &Interfaz, h: &Hijo, caja: &mut Option<Rect>) {
+        match h {
+            Hijo::Obj(o) => {
+                if let Some(r) = i.sitios.get(o) {
+                    *caja = Some(match *caja {
+                        None => *r,
+                        Some(c) => {
+                            let (x, y) = (c.x.min(r.x), c.y.min(r.y));
+                            Rect::new(x, y, (c.x + c.w).max(r.x + r.w) - x, (c.y + c.h).max(r.y + r.h) - y)
+                        }
+                    });
+                }
+            }
+            Hijo::Fila(hs) | Hijo::Columna(hs) => hs.iter().for_each(|x| juntar(i, x, caja)),
+            Hijo::Espacio(_) => {}
+        }
+    }
+    let (Hijo::Fila(hs) | Hijo::Columna(hs)) = h else { return None };
+    if matches!(hs.first(), Some(Hijo::Obj(x)) if *x == marca) {
+        let mut caja = None;
+        juntar(i, h, &mut caja);
+        return caja;
+    }
+    hs.iter().find_map(|x| caja_grupo(i, x, marca))
+}
+
+/// C4: lleva el foco del teclado a un control.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_set_active(obj: i32) {
+    let e = est();
+    let Some((w, o)) = e.objeto(obj) else { return };
+    let v = &mut e.ventanas[w];
+    if let Some(i) = v.interfaz.as_mut() {
+        i.foco = Some(o);
+        i.foco_teclado = true;
+        v.recolocar = true;
+    }
+}
+
+/// C4: el control con el foco de una ventana (0: ninguno).
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_active(win: i32) -> i32 {
+    let e = est();
+    let Some(Cosa::Ventana(w)) = e.de(win) else { return 0 };
+    let Some(o) = e.ventanas[w].interfaz.as_ref().and_then(|i| i.foco) else { return 0 };
+    e.cosas.iter().position(|c| *c == Cosa::Obj(w, o)).map_or(0, |k| k as i32 + 1)
+}
+
+/// C4: dónde está el cursor de un campo (en letras desde el principio).
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_get_cursor(obj: i32) -> i32 {
+    let e = est();
+    let Some((w, o)) = e.objeto(obj) else { return 0 };
+    let Some(a) = e.arbol(w) else { return 0 };
+    let n = a.leer(o, atr::TEXTO).map_or(0, |t| t.texto().chars().count()) as i64;
+    a.leer(o, atr::CURSOR).map_or(n, Valor::int).clamp(0, n) as i32
+}
+
+/// C4: pone el cursor de un campo.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_set_cursor(obj: i32, pos: i32) {
+    let e = est();
+    let Some((w, o)) = e.objeto(obj) else { return };
+    if let Some(a) = e.arbol(w) {
+        a.poner(o, atr::CURSOR, Valor::Int(pos.max(0) as i64));
+    }
+}
+
+/// C4: el temporizador, uno solo: dentro de `ms` milisegundos, `dash_ui_wait_event` da `id`, una vez. Otro lo
+/// cambia; `ms` o `id` 0 lo quita.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_timer(ms: i32, id: i32) {
+    est().reloj = (ms > 0 && id != 0).then(|| (dashos::ahora_us() + ms as u64 * 1000, id));
+}
+
+/// C4: un botón pulsado por el programa: su evento de pulsar, como si se hubiera pulsado.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_press(obj: i32) {
+    let e = est();
+    let Some((w, o)) = e.objeto(obj) else { return };
+    if let Some(a) = e.arbol(w) {
+        a.poner(o, atr::CLIC, Valor::Bool(true));
+        a.poner(o, atr::CLIC, Valor::Bool(false));
+    }
+}
+
+/// C4: 1 si la ventana tiene el teclado (es la activa).
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_window_active(win: i32) -> i32 {
+    let e = est();
+    matches!(e.de(win), Some(Cosa::Ventana(w)) if e.teclado == Some(w)) as i32
+}
+
+/// C4: la barra entre dos partes de un grupo, que el usuario arrastra para repartir el sitio. Aún sin arrastre: no
+/// ocupa sitio.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_balance() -> i32 {
+    est().control(MarcaGrupo, &[])
 }
 
 /// S10: las marcas de las opciones, como dice `datos` (con una ya marcada y las de su grupo no): a kit-c.

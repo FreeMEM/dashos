@@ -88,6 +88,16 @@ fn estilo_texto(attrs: &BTreeMap<Atr, Valor>, t: &Tema) -> (u32, bool, crate::li
     }
 }
 
+/// La marca de un grupo: el primer hijo de una `Hijo::Fila` o `Hijo::Columna` que se quiere ocultar entero (con
+/// `atr::OCULTO`). No se ve ni ocupa sitio.
+pub struct Marca;
+
+impl Clase for Marca {
+    fn nombre(&self) -> &'static str {
+        "marca"
+    }
+}
+
 /// Un botón de Material 3: relleno (de serie), tonal o de texto, según su `ESTILO`. Su `CLIC` pasa a sí y vuelve a no
 /// con cada clic (para avisos con `Igual(sí)`).
 pub struct Boton;
@@ -1341,6 +1351,10 @@ impl Interfaz {
                 let mut hijos = Vec::new();
                 let mut objs = Vec::new();
                 for h in hs {
+                    // (lo oculto, y las marcas de los grupos, no ocupan sitio)
+                    if self.oculto(h) {
+                        continue;
+                    }
                     let (n, o) = self.nodo(h);
                     hijos.push(n);
                     objs.extend(o);
@@ -1349,6 +1363,16 @@ impl Interfaz {
                 // Entre controles, el hueco de las medidas (8 con Material 3); el margen de dentro de un grupo, 0.
                 (Nodo::Grupo { horizontal, espacio: tema::medidas().hueco, margen: 0, hijos }, objs)
             }
+        }
+    }
+
+    /// Si un hijo de un grupo no se coloca: un objeto oculto o una marca, o un grupo cuya marca está oculta.
+    fn oculto(&self, h: &Hijo) -> bool {
+        let de = |o: &Obj| self.arbol.objeto(*o).map(|x| (x.clase.nombre() == "marca", x.attrs.get(&atr::OCULTO).is_some_and(Valor::bool)));
+        match h {
+            Hijo::Obj(o) => de(o).is_some_and(|(marca, oculto)| marca || oculto),
+            Hijo::Fila(hs) | Hijo::Columna(hs) => matches!(hs.first(), Some(Hijo::Obj(o)) if de(o) == Some((true, true))),
+            Hijo::Espacio(_) => false,
         }
     }
 
@@ -2699,4 +2723,42 @@ mod pruebas {
 pub fn pasos_rueda(valor: u32) -> i32 {
     let v = valor as i32;
     if v.abs() >= 15 * 256 { v / (15 * 256) } else { v.signum() }
+}
+
+#[cfg(test)]
+mod pruebas_ocultar {
+    extern crate std;
+    use super::*;
+    use alloc::vec;
+
+    /// Lo oculto (`atr::OCULTO`) no se coloca ni ocupa sitio, y vuelve al enseñarlo; un grupo, por su marca.
+    #[test]
+    fn ocultar_objetos_y_grupos() {
+        let mut a = Arbol::new();
+        let t1 = a.crear(Texto, &[(atr::TEXTO, Valor::Texto("uno".into()))]);
+        let marca = a.crear(Marca, &[]);
+        let b1 = a.crear(Boton, &[(atr::TEXTO, Valor::Texto("A".into()))]);
+        let b2 = a.crear(Boton, &[(atr::TEXTO, Valor::Texto("B".into()))]);
+        let t2 = a.crear(Texto, &[(atr::TEXTO, Valor::Texto("dos".into()))]);
+        let raiz = Hijo::Columna(vec![Hijo::Obj(t1), Hijo::Fila(vec![Hijo::Obj(marca), Hijo::Obj(b1), Hijo::Obj(b2)]), Hijo::Obj(t2)]);
+        let mut i = Interfaz::new(a, raiz, Tema::CLARO);
+        i.colocar(Rect::new(0, 0, 300, 300));
+        assert!(!i.sitios.contains_key(&marca), "la marca no se coloca");
+        let y2 = i.sitios[&t2].y;
+        // el texto de arriba, oculto: lo demás sube
+        i.arbol.poner(t1, atr::OCULTO, Valor::Bool(true));
+        i.colocar(Rect::new(0, 0, 300, 300));
+        assert!(!i.sitios.contains_key(&t1));
+        assert!(i.sitios[&t2].y < y2);
+        // el grupo de botones, oculto por su marca
+        i.arbol.poner(marca, atr::OCULTO, Valor::Bool(true));
+        i.colocar(Rect::new(0, 0, 300, 300));
+        assert!(!i.sitios.contains_key(&b1) && !i.sitios.contains_key(&b2));
+        // y otra vez a la vista
+        i.arbol.poner(t1, atr::OCULTO, Valor::Bool(false));
+        i.arbol.poner(marca, atr::OCULTO, Valor::Bool(false));
+        i.colocar(Rect::new(0, 0, 300, 300));
+        assert_eq!(i.sitios[&t2].y, y2);
+        assert!(i.sitios.contains_key(&b1));
+    }
 }
