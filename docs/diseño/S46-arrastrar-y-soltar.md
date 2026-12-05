@@ -1,7 +1,7 @@
 # S46. Arrastrar y soltar entre programas
 
 Lo pidió el usuario el 2026-12-05 ("diséñalo"), dentro de la tarea 4 de "todo es una caja" (portapapeles, ficheros y
-sonido compartidos entre la caja Linux y DashOS). Es diseño: aún no hay código. Las preguntas del final esperan su
+sonido compartidos entre la caja Linux y DashOS). Es diseño: aún no hay código. Las preguntas del final ya tienen su
 respuesta.
 
 ## Lo que hay hoy
@@ -109,7 +109,16 @@ cuando esté.
 3. **Ficheros con Linux.** Necesita virtio-fs (en marcha, con su especificación) y la carpeta de soltados.
 4. **Ficheros con Amiga.** `AppMessage` a las `AppWindow` y `AppIcon` que ya se guardan.
 
-## Preguntas para el usuario
+## Respuestas del usuario (2026-12-05)
+
+1. **Solo para leer**, como recomendado. Para cambiarlo, "Guardar como".
+2. **Cualquier programa** puede arrastrar ficheros desde la primera versión, no solo el explorador, el escritorio y el
+   selector. Antes hay que diseñar cómo dice el servicio de archivos "este fichero es suyo" (lo que un programa
+   recibió, por el selector, al soltar o en su `Home:Apps/<app>`, S47): sin eso, el billete no canjea nada.
+3. De Linux, un fichero **fuera de lo compartido** (fuera de `~/Home`, S47) **no pasa** en la primera versión.
+4. Soltar ficheros en un **icono del dock** los abre con ese programa, como en macOS.
+
+## Preguntas para el usuario (ya contestadas, arriba)
 
 1. Soltar un fichero en un programa le da ese fichero **solo para leer**, como "Abrir" en el selector. Para cambiarlo,
    el programa usa "Guardar como". ¿Vale? Recomendado: sí. La otra opción es dar leer y escribir, como hace Android con
