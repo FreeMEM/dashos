@@ -156,7 +156,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [selector] el usuario elige Pruebas/Privado/nota.txt con doble clic: se cede solo para leer: 0
 ~│ [dash-ventana] elegido: Elegido:, 18 bytes: privado de prueba
 ~│   [selector] ventana de elegir carpeta en pantalla, para dash-ventana
-~│   [selector] el usuario elige la carpeta C: se cede para leer y escribir: 0 (hueco 3)
+~│   [selector] el usuario elige la carpeta Pruebas: se cede para leer y escribir: 0 (hueco 3)
 ~│ [dash-ventana] guardada en Carpeta:dash-lista.txt: true, leída igual true, borrada true
 ~│ [dash-ventana] fin
 #]
