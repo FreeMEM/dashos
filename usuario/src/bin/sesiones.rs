@@ -748,7 +748,7 @@ fn nombre16(n: &[u8]) -> [u8; 16] {
 /// cajón de donde sale y sus otras raíces: el disco para leer y, si tiene cuenta, su volumen para leer y escribir.
 /// Shell nativo: `extra` es una raíz más (hueco, tope, volumen y camino): el `PROGDIR:` de un ayudante.
 /// S6b, S36: con `encierro` (el nombre de la aplicación y si va en modo de desarrollo), el perfil encerrado: en vez de
-/// `Home:`, `RAM:` y `Work:`, solo su cajón `Home:Datos/<nombre>` (que se crea si falta, suyo) y, en modo de
+/// `Home:`, `RAM:` y `Work:`, solo su cajón `Home:Apps/<nombre>` (que se crea si falta, suyo) y, en modo de
 /// desarrollo, los cajones de la capa del usuario (`RAICES_DESARROLLO`), solo para leer.
 fn alta_archivos(pid: u64, uid: u32, gid: u32, dir: &[u8], cuenta: Option<&[u8]>, extra: Option<(u8, u8, &[u8], &[u8])>, encierro: Option<(&[u8], bool)>) {
     let mut m = [0u8; 256];
@@ -882,6 +882,27 @@ fn home_entrar(uid: u32, cuenta: &str, fichas: &[Option<Ficha>]) {
         r[a::CABECERA..a::CABECERA + vol.len()].copy_from_slice(vol);
         let (e, _, _) = orden_ram(&r[..a::CABECERA + vol.len()], None);
         println!("  [sesiones] Home: de {} a {}: {}", cuenta, nombre(&f.nombre), e);
+    }
+}
+
+/// S47, tarea 3: al entrar `cuenta` (el usuario `uid`), su `Home:Datos` (los cajones de las aplicaciones, de antes)
+/// pasa a ser `Home:Apps`, si aún no lo es. Si están los dos, no se mezclan: se queda como está y se dice.
+fn apps_mudar(uid: u32, cuenta: &str) {
+    use dashos::protocolo::archivos as a;
+    let vol = &cuenta.as_bytes()[..cuenta.len().min(16)];
+    let (viejo, nuevo) = (CAJON_DATOS_ANTES.as_bytes(), CAJON_DATOS.as_bytes());
+    let mut r = cabecera_ram(a::VOL_MUDAR, uid, uid);
+    r[16..19].copy_from_slice(&[vol.len() as u8, viejo.len() as u8, nuevo.len() as u8]);
+    let mut o = a::CABECERA;
+    for parte in [vol, viejo, nuevo] {
+        r[o..o + parte.len()].copy_from_slice(parte);
+        o += parte.len();
+    }
+    match orden_ram(&r[..o], None).0 {
+        a::NO_EXISTE => {}
+        a::BIEN => println!("  [sesiones] Home: de {}: Home:{} pasa a Home:{} (S47)", cuenta, CAJON_DATOS_ANTES, CAJON_DATOS),
+        a::YA_EXISTE => println!("  [sesiones] Home: de {}: están Home:{} y Home:{}; no se mezclan", cuenta, CAJON_DATOS_ANTES, CAJON_DATOS),
+        e => println!("  [sesiones] Home: de {}: Home:{} no se muda ({})", cuenta, CAJON_DATOS_ANTES, e),
     }
 }
 
@@ -2761,6 +2782,7 @@ fn principal() -> u64 {
                                     if let Some(i) = abiertas.iter().position(|x| *x == 0) {
                                         abiertas[i] = uid;
                                         // Su `Home:` (su volumen cifrado, ya abierto) al escritorio que nació antes.
+                                        apps_mudar(uid, vol.as_str());
                                         home_entrar(uid, vol.as_str(), &fichas);
                                         amiga_entrar(uid, vol.as_str(), &fichas);
                                         // S47, tarea 2e: en la imagen de usar, `inicio` lanza ahora su caja Amiga, como
@@ -2989,7 +3011,7 @@ fn principal() -> u64 {
                                         _ => asignaciones_de(uid),
                                     };
                                     if abre {
-                                        println!("  [sesiones] {} abre {} encerrado, en su cajón Home:Datos/{}; modo de desarrollo: {}", nombre(&pide), nombre(&n16), nombre(&n16), if desarrollo { "sí" } else { "no" });
+                                        println!("  [sesiones] {} abre {} encerrado, en su cajón Home:Apps/{}; modo de desarrollo: {}", nombre(&pide), nombre(&n16), nombre(&n16), if desarrollo { "sí" } else { "no" });
                                     }
                                     // S6b, S36: en modo de desarrollo, al registro de seguridad y al compositor (que pone a
                                     // sus ventanas la marca que el programa no puede quitar).

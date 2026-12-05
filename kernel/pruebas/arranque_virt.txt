@@ -371,6 +371,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [workbench] lo ajeno: listar el cajón de sesiones -12, abrir su registro -12; listar DeCarla -12, abrir su fichero -12; crear por SYS: -12: bien
 ~│   [workbench] nombres raros: 1 sin enseñar en SYS:Imagenes; "..", "a/b", "x:y" no se buscan: bien
 # Y al centro (S44, 2b) y al fondo (2c): la ROM de la caja Amiga, los temas de iconos y los fondos, de su Home:.
+# S47, tarea 3: el Home:Datos de antes de Ana pasa a Home:Apps al entrar ella.
+~│   [sesiones] Home: de Ana: Home:Datos pasa a Home:Apps (S47)
 ~│   [sesiones] Home: de Ana a workbench: 0
 ~│   [sesiones] Home: de Ana a explorador: 0
 ~│   [sesiones] Home: de Ana a centro: 0
@@ -887,7 +889,8 @@ DashOS en marcha con 4 núcleos.
 # S6b, S36: `Abrir` abre encerrado, como con doble clic. Sin modo de desarrollo, la aplicación no carga de Home:Libs; con
 # él (`Permiso DAR espera desarrollo`, confirmado en `guardian`), sí, y el compositor marca sus ventanas; quitado, otra
 # vez no. Lo hostil: no sale de su encierro (ni por su ayudante), no se pone el modo a sí misma.
-~│   [sesiones] Shell abre espera encerrado, en su cajón Home:Datos/espera; modo de desarrollo: no
+~│   [shell] de Home:Datos
+~│   [sesiones] Shell abre espera encerrado, en su cajón Home:Apps/espera; modo de desarrollo: no
 ~│   [encerrada] vuelta 1, modo de desarrollo: no; LIBS:prueba.library: no la encuentra (-2): bien
 ~│   [encerrada] encierro: llega a 0 nombres de fuera y a 0 raíces a mano; su cajón Datos:: bien
 ~│   [encerrada] ponerse en modo de desarrollo: -2; escribir lo concedido: no: bien
@@ -896,7 +899,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [guardian] pregunta en pantalla: cambiar permiso: Shell quiere dar a espera desarrollo
 ~│   [sesiones] Shell da a espera el permiso desarrollo: el usuario dice sí (0)
 ~│   [shell] espera: cargar bibliotecas, órdenes y tipos de letra de tu Home: (modo de desarrollo) (desarrollo)
-~│   [sesiones] Shell abre espera encerrado, en su cajón Home:Datos/espera; modo de desarrollo: sí
+~│   [sesiones] Shell abre espera encerrado, en su cajón Home:Apps/espera; modo de desarrollo: sí
 ~│   [compositor] espera va en modo de desarrollo: sus ventanas llevan la marca
 ~│   [encerrada] vuelta 2, modo de desarrollo: sí; LIBS:prueba.library: carga "biblioteca de prueba de Ana" (de la capa 0, HomeLibs:): bien
 ~│   [shell] Abrir: SYS:System/Shell: solo se abren encerrados los programas instalados (SYS:Programas); uno suelto, aún no

@@ -67,7 +67,7 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     // H5: la caja Amiga, de Ana (1000). S28: su raíz 0 (leer y escribir) es su cajón, que la caja monta como `Caja:`;
     // el disco va aparte, solo para leer (`RAICES_DE_MAS`), y es su `SYS:`. Así el servicio niega escribir en el disco
     // aunque alguien se hiciera con la caja. Provisional, como todo `FICHAS`: con `sesiones`, su cajón será
-    // `Home:Datos/<paquete>` (S6b).
+    // `Home:Apps/<paquete>` (S6b, S47).
     ("caja-amiga", 1000, 1000, 0, "Estado/Servicios/caja-amiga"),
     // M7 (`docs/CHIPS_LOOP.md`): la máquina entera de la caja Amiga, de Ana y sin derechos. La lanza el kernel antes de
     // que entre nadie, así que no tiene el `Home:` de una persona: S44, parte 2, su raíz 0 es su cajón, que hace de su

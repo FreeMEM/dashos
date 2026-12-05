@@ -482,7 +482,7 @@ pub const ENTRADA_CUENTA: usize = 64;
 pub const POR_PAGINA_ENTRADA: usize = 3;
 /// S6b, S36 (rama `admin-desarrollo`): abrir un programa instalado **encerrado**, con la ficha que tendría al abrirlo
 /// con doble clic (perfil "aplicación"), para probarlo como lo verá el usuario: su propia identidad (sus permisos, no
-/// los de quien lo abre), solo su cajón `Home:Datos/<programa>` (`Datos:`), `SYS:` y su `PROGDIR:` para leer, sin
+/// los de quien lo abre), solo su cajón `Home:Apps/<programa>` (`Datos:`), `SYS:` y su `PROGDIR:` para leer, sin
 /// `Home:`, `Work:` ni `RAM:`, y sin la capa del usuario en `C:`, `LIBS:`, `FONTS:` ni `CLASSES:` (S6b, regla 6),
 /// salvo que el usuario lo tenga en modo de desarrollo (`PERMISO_DESARROLLO`). Orden, largo del camino (u32), 0 (u32)
 /// y el camino (un programa de `Programas/`, como los que lanza la barra). De un programa de una persona con su sesión
@@ -492,10 +492,13 @@ pub const ABRIR: u32 = 122;
 /// usuario) y el encerrado de una aplicación (`ABRIR`).
 pub const PERFIL_LIBRE: u8 = 0;
 pub const PERFIL_APLICACION: u8 = 1;
-/// La raíz del cajón de datos de una aplicación encerrada (`Home:Datos/<programa>`, que se ve como `Datos:`).
+/// La raíz del cajón de datos de una aplicación encerrada (`Home:Apps/<programa>`, que se ve como `Datos:`).
 pub const RAIZ_DATOS: u8 = 10;
 pub const VOLUMEN_DATOS: &str = "Datos";
-pub const CAJON_DATOS: &str = "Datos";
+/// S47, tarea 3: el cajón de `Home:` con los de las aplicaciones. Antes era `Home:Datos`; al entrar la persona,
+/// `sesiones` lo muda si aún se llama así (`CAJON_DATOS_ANTES`, con `VOL_MUDAR` de archivos).
+pub const CAJON_DATOS: &str = "Apps";
+pub const CAJON_DATOS_ANTES: &str = "Datos";
 /// S6b, S36: el **modo de desarrollo** de una aplicación es un permiso más de lo concedido (en
 /// `Home:Prefs/Permisos/concedidos`, con la orden `Permiso` y en Ajustes, Permisos), que no se pide con `SERVICIO`: solo
 /// se da con `PERMISO_CAMBIAR` (con la confirmación de `guardian`) y nunca desde un programa encerrado. Con él, la

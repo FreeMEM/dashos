@@ -2851,6 +2851,46 @@ fn ram_orden(fs: &mut Fs, altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Opti
                 _ => mal(MAL_FORMADO),
             }
         }
+        // S47, tarea 3: un cajón de la raíz del volumen de la persona cambia de nombre (`Datos` a `Apps`).
+        VOL_MUDAR => {
+            let (lv, lviejo, lnuevo) = (m[16] as usize, m[17] as usize, m[18] as usize);
+            let texto = |a: usize, b: usize| m.get(a..b).and_then(|x| core::str::from_utf8(x).ok());
+            let una = |t: &str| ajuste_valido(t.as_bytes()) && !t.contains('/');
+            let nombre = texto(CABECERA, CABECERA + lv).filter(|n| !n.is_empty());
+            let viejo = texto(CABECERA + lv, CABECERA + lv + lviejo).filter(|t| una(t));
+            let nuevo = texto(CABECERA + lv + lviejo, CABECERA + lv + lviejo + lnuevo).filter(|t| una(t));
+            match (nombre, viejo, nuevo) {
+                (Some(nombre), Some(viejo), Some(nuevo)) if viejo != nuevo => {
+                    let dueno = fs.tx(|tx| tx.find_volume(nombre)).and_then(|id| fs.tx_in(id, |tx| Ok((id, tx.read_tree(TreePtr::<Node>::root())?.data().uid()))));
+                    match dueno {
+                        Err(_) => mal(NO_EXISTE),
+                        Ok((_, u)) if u != sesion => mal(PROTEGIDO),
+                        Ok((id, _)) => {
+                            let raiz = TreePtr::<Node>::root();
+                            let r = fs.tx_in(id, |tx| {
+                                let n = tx.find_node(raiz, viejo)?;
+                                if !n.data().is_dir() {
+                                    return Err(Error::new(ENOTDIR));
+                                }
+                                if tx.find_node(raiz, nuevo).is_ok() {
+                                    return Err(Error::new(EEXIST));
+                                }
+                                tx.rename_node_no_replace(raiz, viejo, raiz, nuevo).map(|_| n.id())
+                            });
+                            match r {
+                                Ok(_) => {
+                                    rec.olvidar();
+                                    vig.todo_cambio(id);
+                                    Respuesta { estado: BIEN, ..Default::default() }
+                                }
+                                Err(e) => mal(estado_de(e)),
+                            }
+                        }
+                    }
+                }
+                _ => mal(MAL_FORMADO),
+            }
+        }
         // S27: un fichero de ajustes escrito en `ENV:`, en nombre de `sesiones` (que ya miró que se pueda).
         RAM_ESCRIBIR => {
             let lf = m[16] as usize;
@@ -3463,7 +3503,7 @@ fn principal() -> u64 {
             continue;
         }
         // `RAM:`: los volúmenes en memoria de las sesiones, también de quien reparte las llaves (`sesiones`).
-        if marca == 0 && n >= CABECERA && matches!(u32_en(0), RAM_CREAR | RAM_QUITAR | RAM_RAIZ | VOL_RAIZ | RAM_COPIAR | RAM_GUARDAR | RAM_ESCRIBIR) {
+        if marca == 0 && n >= CABECERA && matches!(u32_en(0), RAM_CREAR | RAM_QUITAR | RAM_RAIZ | VOL_RAIZ | VOL_MUDAR | RAM_COPIAR | RAM_GUARDAR | RAM_ESCRIBIR) {
             ram_orden(&mut fs, &mut altas, &mut clientes, &mut recuerdos, &mut vig, &buf[..n], &ll[..k]);
             tocar_timbres(&mut vig, &mut reintento);
             continue;

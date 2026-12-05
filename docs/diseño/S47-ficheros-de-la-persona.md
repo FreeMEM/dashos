@@ -119,7 +119,10 @@ ella, y Linux va primero porque no depende de nada.
    Al probarla salió un fallo de antes (desde S44, parte 2a): en la imagen de usar, Ana no podía cerrar la sesión (-13).
    Las raíces de su `Home:` que tienen el escritorio y la caja contaban como abiertas, y el volumen no se cerraba. Ahora,
    al cerrar un volumen, las raíces que apuntan dentro se sueltan antes (y vuelven si no se cierra por otra cosa).
-3. `Home:Apps/<app>` para las apps (con `Datos:` igual), con la mudanza de `Home:Datos`, y la de `Work`.
+3. `Home:Apps/<app>` para las apps (con `Datos:` igual), con la mudanza de `Home:Datos`, y la de `Work`. **Hecha en
+   parte** (x86): el cajón de cada app encerrada es `Home:Apps/<app>` y la app lo sigue viendo como `Datos:`. Al entrar
+   la persona, `sesiones` muda su `Home:Datos` a `Home:Apps` (orden `VOL_MUDAR` de archivos); si ya están los dos, no los
+   mezcla y lo dice. Falta la de `Work`.
 4. `sesiones` cede a cada caja solo sus carpetas (no `Home:` entero).
 5. El explorador: el lateral nuevo, los programas al lanzador, el modo experto, sin `Work:`. **Hecho en parte** (x86):
    el lateral es Home y Papelera, "Carpeta personal" pasa a Home, y lo del sistema sale con "Mostrar los ocultos"

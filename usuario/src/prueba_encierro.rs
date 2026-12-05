@@ -3,7 +3,7 @@
 //! programas más, la prueba de `ficheros` "sujetar sin soltar" se quedaba sin sitio).
 //!
 //! **Aplicación encerrada** (la abre `Abrir espera` del guion del Shell, tres veces: sin modo de desarrollo, con él y
-//! otra vez sin él). Cuenta cada vez en su cajón (`Datos:vueltas`, que es `Home:Datos/espera`) y dice lo que ve:
+//! otra vez sin él). Cuenta cada vez en su cajón (`Datos:vueltas`, que es `Home:Apps/espera`) y dice lo que ve:
 //!
 //! - Si va en modo de desarrollo (su tabla de nombres trae `HomeLibs:`) y si carga `LIBS:prueba.library`, que el guion
 //!   deja en `Home:Libs`: sin el modo no la encuentra (S6b, regla 6); con él, sí, de `HomeLibs:`. Bien si las dos cosas
