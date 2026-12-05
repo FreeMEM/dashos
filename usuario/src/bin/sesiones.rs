@@ -885,6 +885,38 @@ fn home_entrar(uid: u32, cuenta: &str, fichas: &[Option<Ficha>]) {
     }
 }
 
+/// S47, tarea 2: lo que la caja Amiga ve de `Home:` sin preguntar (la tabla de S47). Hueco de la raíz, tope (6, leer y
+/// escribir; 4, leer) y cajón de `Home:`, que se crea si falta. La caja monta con ellas su volumen `Home:`, con solo eso
+/// dentro; lo demás de `Home:` no le llega (lo niega el servicio, no la caja). Los huecos, los mismos que en
+/// `caja/pegamento/src/lib.rs` (`HOME_AMIGA`).
+const HOME_AMIGA: [(u8, u8, &str); 3] = [(10, 6, "Amiga"), (11, 4, "Música"), (12, 4, "Imágenes")];
+
+/// S47, tarea 2: al entrar `cuenta` (el usuario `uid`), a la caja Amiga que es suya, sus cajones de `Home:`
+/// (`HOME_AMIGA`), cada uno como una raíz. Como `home_entrar`, se van con él al cerrarse el volumen.
+fn amiga_entrar(uid: u32, cuenta: &str, fichas: &[Option<Ficha>]) {
+    use dashos::protocolo::archivos as a;
+    let vol = &cuenta.as_bytes()[..cuenta.len().min(16)];
+    for f in fichas.iter().flatten().filter(|f| f.uid == uid && es(f, &["caja-amiga"])) {
+        let mut dichos = [0i32; 3];
+        for (k, (hueco, tope, cajon)) in HOME_AMIGA.into_iter().enumerate() {
+            let mut r = cabecera_ram(a::VOL_RAIZ, uid, uid);
+            r[8..16].copy_from_slice(&f.marca.to_le_bytes());
+            r[16] = hueco;
+            r[17] = tope;
+            r[18] = vol.len() as u8;
+            r[19] = cajon.len() as u8;
+            r[a::CABECERA..a::CABECERA + vol.len()].copy_from_slice(vol);
+            r[a::CABECERA + vol.len()..a::CABECERA + vol.len() + cajon.len()].copy_from_slice(cajon.as_bytes());
+            let (e, _, _) = orden_ram(&r[..a::CABECERA + vol.len() + cajon.len()], None);
+            dichos[k] = e;
+        }
+        println!(
+            "  [sesiones] Home: de {} a caja-amiga: {} {}, {} {}, {} {}",
+            cuenta, HOME_AMIGA[0].2, dichos[0], HOME_AMIGA[1].2, dichos[1], HOME_AMIGA[2].2, dichos[2]
+        );
+    }
+}
+
 /// Al entrar `cuenta` (el usuario `uid`): el grupo de recursos de su sesión y, cobrado a él, su `RAM:`, un volumen en
 /// memoria que crea el servicio de archivos sobre un objeto de memoria disperso; con `T` (`T:`) y `Env` (`ENV:`), que es
 /// una copia de `ENVARC:`: lo de fábrica (`SYS:Prefs/Env-Archive`) y, encima, lo suyo (`Home:Prefs/Env-Archive`). A los
@@ -2692,6 +2724,7 @@ fn principal() -> u64 {
                                         abiertas[i] = uid;
                                         // Su `Home:` (su volumen cifrado, ya abierto) al escritorio que nació antes.
                                         home_entrar(uid, vol.as_str(), &fichas);
+                                        amiga_entrar(uid, vol.as_str(), &fichas);
                                         // Su `RAM:`, con `T:` y `ENV:`, antes de que corra nada suyo.
                                         grupos_sesion[i] = ram_entrar(uid, vol.as_str(), &fichas, t_entrar);
                                         // S6b, S36: lo que concedió, de su `Home:Prefs/Permisos/`; y lo que se le concedió

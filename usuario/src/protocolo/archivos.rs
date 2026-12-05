@@ -204,7 +204,9 @@ pub const RAM_ESCRIBIR: u32 = 121;
 /// persona (su `Home:`), para el Workbench y el explorador, que nacen antes de que entre nadie. Sin marca: solo lo pide
 /// `sesiones`, al entrar. Bytes 4 a 7: el usuario, que tiene que ser el dueño de la raíz del volumen; 8 a 15, la marca
 /// del cliente; 16, el hueco (1 a 15); 17, el tope (4, o 4 | 2); 18, lo que mide el nombre del volumen, que va desde el
-/// byte 32. El volumen tiene que estar abierto. Vale también para su alta, si aún no ha abierto sesión. Al cerrarse el
+/// byte 32. S47: si el byte 19 no es 0, detrás del nombre va un camino de ese largo (`ajuste_valido`), y la raíz es ese
+/// cajón del volumen; los que falten se crean, del dueño y 0700 (`NO_ES_CAJON` si una parte es un fichero). El volumen
+/// tiene que estar abierto. Vale también para su alta, si aún no ha abierto sesión. Al cerrarse el
 /// volumen (sale la persona) la raíz deja de valer, como todas las suyas. `NO_EXISTE` si no está o está cerrado,
 /// `PROTEGIDO` si no es de ese usuario. La llave de la respuesta es opcional.
 pub const VOL_RAIZ: u32 = 122;

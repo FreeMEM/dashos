@@ -84,7 +84,15 @@ ella, y Linux va primero porque no depende de nada.
 1. La caja Linux: `~/Home` en vez de `/mnt/DashOS`, `Home:Linux` y `Home:Descargas` siempre (se crean si faltan), y
    las carpetas de usuario. **Hecha** (x86).
 2. La caja Amiga por persona: su usuario, `Home:Amiga` (con la mudanza de `Estado/Servicios/caja-amiga`), `Home:`
-   filtrado dentro, `SYS:` el AmigaOS.
+   filtrado dentro, `SYS:` el AmigaOS. Por partes:
+   - a. **Hecha** (x86): al entrar la persona, `sesiones` cede a la caja `Home:Amiga` (leer y escribir), `Home:Música`
+     e `Home:Imágenes` (leer), cada uno como una raíz (`VOL_RAIZ` con camino; se crean si faltan).
+   - b. **Hecha** (x86): dentro del Amiga, el volumen `Home:` con solo esos tres (`caja/dos/src/compuesto.rs`): lo demás
+     de `Home:` no existe para la caja, y lo niega el servicio, no la caja. Ya cumple la tarea 4 para el Amiga.
+   - c. Lo de `Caja:` (y `T:`, `ENV:`, la papelera) a `Home:Amiga`.
+   - d. `SYS:` es el AmigaOS de la persona.
+   - e. Una caja por persona que entra, lanzada por `sesiones` con su usuario (hoy la lanza `inicio`, antes de que entre
+     nadie, como el usuario 1000).
 3. `Home:Apps/<app>` para las apps (con `Datos:` igual), con la mudanza de `Home:Datos`, y la de `Work`.
 4. `sesiones` cede a cada caja solo sus carpetas (no `Home:` entero).
 5. El explorador: el lateral nuevo, los programas al lanzador, el modo experto, sin `Work:`. **Hecho en parte** (x86):
