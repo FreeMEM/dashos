@@ -249,3 +249,28 @@ La caja Linux de x86 tiene el mismo globo que la de ARM.
   `sonido.html` toca 3 s de 440 Hz: el WAV de QEMU lleva 3,15 s de tono sin cortes, con la amplitud de la página (0,5).
   `speaker-test -D default` (por pipewire-alsa) suena entero, 3 s por canal y sin cortes.
 - `cargo test` de `caja-linux/vmm` pasa.
+
+## 2026-12-05: virtio-fs en el VMM, el aparato de las carpetas compartidas (todo es una caja, tarea 4; lo pidió el usuario)
+
+- **Paso 1 de 3**: el aparato y su servidor FUSE, sin enchufar a DashOS. Sale de `docs/spec/virtio-fs.md` (lo escribió
+  una sesión analista; quien implementa no ha leído Linux). Las carpetas son como en ChromeOS (decisión del usuario,
+  2026-12-05): lo de DashOS va detrás del trait `Ficheros`, por caminos desde la raíz del montaje.
+- `caja-linux/vmm/src/virtio/fuse.rs`: INIT (7.23 en adelante; se responde 7.36 como mucho, con ASYNC_READ,
+  BIG_WRITES, AUTO_INVAL_DATA y MAX_PAGES), LOOKUP, FORGET y BATCH_FORGET, GETATTR, SETATTR, OPEN, OPENDIR, READ, WRITE,
+  READDIR, RELEASE, FLUSH, FSYNC, SYNCFS, STATFS, CREATE, MKNOD (solo ficheros), MKDIR, UNLINK, RMDIR, RENAME y RENAME2
+  (NOREPLACE). Lo demás, el error que dice la especificación.
+- Decisiones del lado que implementa: el ino es el nodeid y un nodeid no se reutiliza; los hijos se guardan por su
+  clave sin mayúsculas, así "Foo" y "foo" son el mismo nodo; los nombres con ':' no valen (EINVAL), por los caminos de
+  DashOS; como el servicio de archivos no pisa al renombrar, pisar es borrar y renombrar (no de golpe: spec §7, duda
+  3); cambiar solo las mayúsculas pasa por un nombre de paso. Borrar algo abierto vale: el servicio sigue leyéndolo por
+  su asa.
+- `caja-linux/vmm/src/virtio/ficheros.rs`: el aparato (ID 26, dos colas de 128, etiqueta y una cola de peticiones en la
+  configuración, tablas indirectas).
+- Falta: el lado de DashOS (paso 2: el servicio de archivos, `CONFIG_VIRTIO_FS` en el invitado y montarlo) y "Compartir
+  con Linux" en el explorador y Ajustes (paso 3).
+
+### Comprobado
+
+- `cargo test` de `caja-linux/vmm`: 10 pruebas nuevas del servidor (`tests/fuse.rs`, con carpetas en memoria y un
+  invitado hostil) y `ficheros_por_la_cola` (por el transporte, con las cadenas partidas); el aparato también en
+  `a_lo_loco`. `caja-linux-x86` compila para x86. Sin probar con un Linux de verdad.

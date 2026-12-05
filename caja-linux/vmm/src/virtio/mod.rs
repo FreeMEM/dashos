@@ -3,6 +3,8 @@
 pub mod bloque;
 pub mod cola;
 pub mod consola;
+pub mod ficheros;
+pub mod fuse;
 pub mod globo;
 pub mod gpu;
 pub mod mmio;
