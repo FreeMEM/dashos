@@ -1,20 +1,26 @@
 # Marca
 
-Logo de UsirOS, el nombre público futuro de DashOS (usuario, 2026-11-14; se usa al publicar la versión estable): el sol naciente. Medio sol verde cortado por tres rayas, sobre un horizonte
-dorado. Dibujo propio, MPL-2.0 como el resto.
+**AliadaOS** es el nombre público futuro de DashOS (usuario, 2026-11-19; sustituye a UsirOS, del 2026-11-14). Mientras
+se desarrolla, el código, el repositorio y GitHub siguen como DashOS. Dibujo propio, MPL-2.0 como el resto.
 
-Por qué:
+- `icono.svg`, `icono.png`: el icono, aprobado por el usuario el 2026-11-19: el check del Amiga dado la vuelta, que a la
+  vez es una A. Trazo blanco grueso con esquinas en punta sobre un color sólido.
+- `logo.svg`, `logo.png`: icono y nombre ("Aliada" en Rubik 500, "OS" en Rubik 300 del color del icono; Rubik es OFL),
+  con el texto pasado a trazos para no depender de las fuentes instaladas.
+- `colores/`: el icono en violeta, coral y rosa. **Falta elegir color**; el boceto de la web usa el violeta `#6B48DC`.
+- `descartes/`: el sol naciente de UsirOS.
 
-- **Usir** es el nombre egipcio de Osiris: lo despedazaron, Isis reunió sus pedazos y volvió a la vida, como el
-  Amiga. Para los egipcios, el sol que sale cada mañana era también una resurrección.
-- En inglés, "UsirOS" suena casi a "user OS": un sistema hecho para quien lo usa, sencillo como AmigaOS.
+No se usa la palabra "Amiga" en la marca: es de otros.
 
-Ficheros:
+Las piezas llevan nombre de mujer, como los chips del Amiga (Agnus, Denise, Paula):
 
-- `usiros-icono.svg` y `usiros-icono-512.png`: el icono, sobre fondo oscuro con esquinas redondas.
-- `usiros-logo.svg`: el sol y el nombre, sobre blanco.
-- `usiros-logo-oscuro.svg`: lo mismo, sobre oscuro.
+| Pieza | Nombre |
+|---|---|
+| Núcleo | Mar |
+| Escritorio | Eva |
+| Compositor | Blanca |
+| Audio | Nuka |
+| Permisos (la guardiana) | Nala |
 
-El nombre va en Audiowide (licencia OFL, la misma de Tachyon), pasado a trazos: no depende de las fuentes
-instaladas. Colores: verde `#1f9a64`, oro `#e2a72e`, texto `#0f2a1e` (claro) o `#eaf5ef` (oscuro), fondo oscuro
-`#0b1913`. No se usa la palabra "Amiga" en la marca: es de otros.
+Antes de anunciarlo: registrar aliadaos.com, aliadaos.org y aliada-os.com, y la marca en la EUIPO (clase 9, y la 42 si
+hay servicios). El Corte Inglés tiene marcas "ALIADA", pero ninguna en las clases 9 ni 42 (OMPI, 2026-11-19).

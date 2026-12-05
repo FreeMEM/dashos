@@ -410,7 +410,7 @@ se recomendaban:
   Los 96 MB de hoy valen hasta entonces.
 ## Decisiones del usuario del 2026-11-14
 
-- **Nombre público futuro: UsirOS** (Usir es el nombre egipcio de Osiris: lo despedazaron, Isis reunió sus pedazos y
+- **Nombre público futuro: UsirOS** (cambiado el 2026-11-19: AliadaOS, más abajo) (Usir es el nombre egipcio de Osiris: lo despedazaron, Isis reunió sus pedazos y
   volvió a la vida, como el Amiga), por problemas con las marcas. Antes se pensó en AlborOS. Suena casi a "user OS":
   un sistema para quien lo usa, sencillo como AmigaOS. Logo: el sol naciente (`docs/marca/`). Mientras se desarrolla, el
   sistema se sigue llamando DashOS en el código, el repositorio y GitHub; se cambia a UsirOS cuando sea estable y se
@@ -463,6 +463,14 @@ estabilidad y velocidad, por ese orden.
   aparte; CUDA, por reenvío de la interfaz de Nvidia. Con dos gráficas, dos dominios: pantalla (integrada, con el
   monitor) y cómputo (dedicada). Dominio desde 4 GB y apagable. En la Pi, sin dominio.
 
+
+## Decisiones del usuario del 2026-11-19
+
+- **Nombre público futuro: AliadaOS** (sustituye a UsirOS). Las piezas llevan nombre de mujer, como los chips del
+  Amiga: Mar el núcleo, Eva el escritorio, Blanca el compositor, Nuka el audio y Nala la guardiana de los permisos.
+  Logo aprobado: el check del Amiga dado la vuelta, que es también una A; falta elegir color (`docs/marca/`). El
+  código y el repositorio siguen como DashOS mientras se desarrolla. Antes de anunciarlo, los dominios y la marca en
+  la EUIPO. Apuntado aquí el 2026-12-05 (se quedó sin hacer el 2026-11-22).
 
 ## Decisiones del usuario del 2026-12-01
 
