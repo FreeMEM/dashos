@@ -788,6 +788,21 @@ fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_
     // raíces; con una ficha vieja, también el adaptador.
     fs.solo_lectura = !con_cajon;
     let servicio = if con_cajon { comprobar_servicio(&mut fs) } else { String::new() };
+    // S47, tarea 2c: la caja de usar (con la llave "caja-uso") la lanza `inicio` al entrar la persona, y `sesiones` le
+    // cede `Home:Amiga` en cuanto llega su alta: se espera a tenerlo (hasta 10 s) y es su `Caja:`, con `T:` y `ENV:`.
+    // Sin él (o en las imágenes de prueba, que la lanzan antes de que entre nadie), el cajón común de siempre.
+    let cajon_home = con_cajon && dashos::llaves::buscar("caja-uso").is_some() && {
+        let t0 = dashos::ahora_us();
+        loop {
+            if caja_dos::SistemaArchivos::mirar(&mut fs, HOME_AMIGA[0].1, "").is_ok() {
+                break true;
+            }
+            if dashos::ahora_us() - t0 > 10_000_000 {
+                break false;
+            }
+            dashos::dormir_us(50_000);
+        }
+    };
     // S47, tarea 2: `Home:`, con los cajones de `Home:` que `sesiones` le cede al entrar la persona (`HOME_AMIGA`).
     let fs = if con_cajon { Compuesto::con(fs, RAIZ_HOME, &HOME_AMIGA) } else { Compuesto::nuevo(fs) };
     let mut dos = caja_dos::Dos::nuevo(Guardia::nueva(fs));
@@ -804,8 +819,9 @@ fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_
             Err(e) => format!("SYS: no se monta (error {})", e),
         };
         if con_cajon {
-            match dos.montar(&mut cd, "Caja", RAIZ_CAJA, false) {
-                Ok(()) => di(&format!("Caja: su cajón, para escribir; {}", servicio)),
+            let (raiz_caja, que) = if cajon_home { (HOME_AMIGA[0].1, "Home:Amiga, de la persona") } else { (RAIZ_CAJA, "su cajón") };
+            match dos.montar(&mut cd, "Caja", raiz_caja, false) {
+                Ok(()) => di(&format!("Caja: {}, para escribir; {}", que, servicio)),
                 Err(e) => di(&format!("Caja: no se monta (error {})", e)),
             }
             match dos.montar(&mut cd, "Home", RAIZ_HOME, false) {
