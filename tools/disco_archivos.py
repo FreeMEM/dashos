@@ -578,7 +578,13 @@ PRUEBA_SHELL = "\n".join([
     "  MakeDir Home:Libs",
     "  Set hice_libs si",
     "EndIf",
-    "If NOT EXISTS Home:Datos",
+    "; S47, tarea 3: el Home:Datos de antes ya es Home:Apps (lo mudó sesiones al entrar Ana).",
+    "Type Home:Apps/vieja/nota",
+    "If EXISTS Home:Datos",
+    '  Echo "MAL: sigue Home:Datos"',
+    "EndIf",
+    "Delete Home:Apps/vieja ALL QUIET",
+    "If NOT EXISTS Home:Apps",
     "  Set hice_datos si",
     "EndIf",
     'Echo >Home:Libs/prueba.library "biblioteca de prueba de Ana"',
@@ -593,10 +599,10 @@ PRUEBA_SHELL = "\n".join([
     "Abrir noexiste",
     "Permiso QUITAR espera desarrollo",
     "Abrir SYS:Programas/espera ESPERAR",
-    "Type Home:Datos/espera/vueltas",
-    "Delete Home:Datos/espera ALL QUIET",
+    "Type Home:Apps/espera/vueltas",
+    "Delete Home:Apps/espera ALL QUIET",
     "If $hice_datos EQ si",
-    "  Delete Home:Datos QUIET",
+    "  Delete Home:Apps QUIET",
     "EndIf",
     "Delete Home:Libs/prueba.library QUIET",
     "If $hice_libs EQ si",
@@ -1491,6 +1497,14 @@ with tempfile.TemporaryDirectory() as t:
         with open(apariencia_ana, "w") as f:
             f.write("# puesto a mano\nmodo = morado\n")
         subprocess.run([os.path.join(os.path.dirname(duenos), "poner"), fs, "0", "Ana", "1000:1000", APARIENCIA_ANA, apariencia_ana],
+                       input=b"clave de Ana\n", check=True)
+    # S47, tarea 3: un `Home:Datos` de antes en el de Ana (el cajón de una aplicación con una nota). Al entrar ella,
+    # `sesiones` lo muda a `Home:Apps`; el guion del Shell lee la nota desde ahí y la borra.
+    if not USO:
+        nota_vieja = os.path.join(t, "nota-vieja")
+        with open(nota_vieja, "w") as f:
+            f.write("de Home:Datos\n")
+        subprocess.run([os.path.join(os.path.dirname(duenos), "poner"), fs, "0", "Ana", "1000:1000", "Datos/vieja/nota", nota_vieja],
                        input=b"clave de Ana\n", check=True)
     subprocess.run([duenos, fs, "0", "1:1", "camino=Estado/Servicios/sesiones"], check=True)
     subprocess.run([duenos, fs, "0", "1:1", "camino=" + REGISTROS], check=True)

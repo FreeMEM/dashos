@@ -211,6 +211,14 @@ pub const RAM_ESCRIBIR: u32 = 121;
 /// volumen (sale la persona) la raíz deja de valer, como todas las suyas. `NO_EXISTE` si no está o está cerrado,
 /// `PROTEGIDO` si no es de ese usuario. La llave de la respuesta es opcional.
 pub const VOL_RAIZ: u32 = 122;
+/// S47, tarea 3: mudar un cajón de la raíz del volumen cifrado de la persona a otro nombre (`Datos` a `Apps`). Sin
+/// marca: solo lo pide `sesiones`, al entrar. Bytes 4 a 7: el usuario, que tiene que ser el dueño de la raíz del
+/// volumen; 16, 17 y 18: lo que miden el nombre del volumen, el nombre viejo y el nuevo, que van seguidos desde el byte
+/// 32 (cada nombre, una sola parte: `ajuste_valido` y sin `/`). Si el viejo es un cajón y el nuevo no existe, el viejo
+/// pasa a llamarse como el nuevo, con todo lo que tenga. `NO_EXISTE` si no está el viejo (no hay nada que mudar) o el
+/// volumen está cerrado, `YA_EXISTE` si ya está el nuevo (no se mezclan: se queda como está), `NO_ES_CAJON` si el viejo
+/// es un fichero, `PROTEGIDO` si el volumen no es de ese usuario. La llave de la respuesta es opcional.
+pub const VOL_MUDAR: u32 = 123;
 /// Lo más que mide un fichero de ajustes que se guarda así (el tope del formato de texto).
 pub const MAX_AJUSTE: u64 = 64 * 1024;
 

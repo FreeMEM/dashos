@@ -1,6 +1,6 @@
 //! `Abrir`: abre un programa instalado como lo abre el usuario con doble clic, **encerrado** (S6b, perfil
 //! "aplicación"; S36, decisión 1), para probarlo como lo verá: con su propia identidad (sus permisos, no los del
-//! Shell), solo su cajón `Home:Datos/<programa>` (que ve como `Datos:`), `SYS:` y su `PROGDIR:`, sin `Home:`, `Work:`
+//! Shell), solo su cajón `Home:Apps/<programa>` (que ve como `Datos:`), `SYS:` y su `PROGDIR:`, sin `Home:`, `Work:`
 //! ni `RAM:`, y sin la capa del usuario en `C:`, `LIBS:`, `FONTS:` y `CLASSES:`, salvo que esté en modo de desarrollo
 //! (`Permiso DAR <programa> desarrollo`). Lo que se lanza escribiendo su nombre en el Shell, en cambio, lleva la ficha
 //! del Shell.
@@ -115,7 +115,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         o.error(format_args!("{}: no se abre ({}): un programa encerrado no abre otros, y hace falta tu sesión abierta", corto, estado));
         return o.fin(shell::RC_ERROR);
     }
-    di!(o, "Abierto {} (proceso {}), encerrado: solo ve SYS:, su PROGDIR: y su cajón Home:Datos/{}.\n", corto, pid, corto);
+    di!(o, "Abierto {} (proceso {}), encerrado: solo ve SYS:, su PROGDIR: y su cajón Home:Apps/{}.\n", corto, pid, corto);
     if args.si("ESPERAR") {
         o.vaciar();
         let hasta = dashos::ahora_us() + MAX_ESPERA_US;
