@@ -1040,6 +1040,47 @@ impl Estado {
             }
         }
     }
+
+    /// Como `esperar`, sin esperar: 0 si no hay nada (mui_poll_event de Dash en el escritorio, E12).
+    fn sondear(&mut self, vale: impl Fn(i32) -> bool) -> i32 {
+        loop {
+            if let Some(k) = cola().iter().position(|&id| vale(id)) {
+                return cola().remove(k).unwrap();
+            }
+            self.repintar();
+            let mut pintar = false;
+            for z in self.zonas.iter_mut() {
+                let (Some(id), r) = (z.al_pintar, z.estado.borrow().sitio) else { continue };
+                if r.w > 0 && r.h > 0 && (r.w, r.h) != z.avisado {
+                    z.avisado = (r.w, r.h);
+                    cola().push_back(id);
+                    pintar = true;
+                }
+            }
+            if pintar {
+                continue;
+            }
+            if self.abiertas() == 0 {
+                return -1;
+            }
+            if let Some((fin, id)) = self.reloj {
+                if dashos::ahora_us() >= fin {
+                    self.reloj = None;
+                    cola().push_back(id);
+                    continue;
+                }
+            }
+            match self.cliente.as_mut().map(|c| c.evento_plazo(1)) {
+                Some(Ok(Some((o, orden, cuerpo)))) => {
+                    if !self.atender(o, orden, &cuerpo) {
+                        return -1;
+                    }
+                }
+                Some(Ok(None)) => return 0,
+                _ => return -1,
+            }
+        }
+    }
 }
 
 // ---- textos ----
@@ -1383,6 +1424,17 @@ pub extern "C" fn dash_ui_canvas_take_tab(obj: i32, si: i32) {
     if let Some(z) = est().zonas.iter().find(|z| z.h == obj) {
         z.estado.borrow_mut().toma_tab = si != 0;
     }
+}
+
+/// Una zona de tamaño fijo (1), el que pidió al crearla, o que crece con su grupo (0, lo de siempre): las imágenes de
+/// MUI en el escritorio (Dash 3.0, E12).
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_canvas_fixed(obj: i32, si: i32) {
+    let e = est();
+    let Some(z) = e.zonas.iter().find(|z| z.h == obj) else { return };
+    let w = z.w;
+    z.estado.borrow_mut().fija = si != 0;
+    e.ventanas[w].recolocar = true;
 }
 
 #[unsafe(no_mangle)]
@@ -1754,6 +1806,17 @@ pub extern "C" fn dash_ui_set_enabled(obj: i32, activo: i32) {
     }
 }
 
+/// El peso de un control al repartir lo que sobra en su grupo (100 por defecto, como `MUIA_Weight`; 0: no crece).
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_set_weight(obj: i32, peso: i32) {
+    let e = est();
+    let Some((w, o)) = e.objeto(obj) else { return };
+    if let Some(a) = e.arbol(w) {
+        a.poner(o, atr::PESO, Valor::Int(peso.max(0) as i64));
+    }
+    e.ventanas[w].recolocar = true;
+}
+
 /// C4: enseña (1) u oculta (0) un control o un grupo entero; lo oculto no ocupa sitio.
 #[unsafe(no_mangle)]
 pub extern "C" fn dash_ui_set_visible(obj: i32, ver: i32) {
@@ -1978,6 +2041,23 @@ pub unsafe extern "C" fn dash_ui_request(win: i32, titulo: *const c_char, t: *co
     e.cerrar(w);
     // La ventana se queda en la lista (sin superficie): los números de las demás no cambian.
     if r <= PREGUNTA { 0 } else { r - PREGUNTA - 1 }
+}
+
+/// x86-64: la frecuencia del TSC, que el kernel da en rdi al programa y guarda el `_start` del programa de Dash
+/// (no el de la biblioteca dashos): sin ella, los temporizadores del kit no miden bien (Dash 3.0, E12b). En DashOS
+/// solo (el escritorio de Dash no la usa).
+#[cfg(all(target_arch = "x86_64", target_os = "none"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_tsc(frecuencia: u64) {
+    dashos::FRECUENCIA.store(frecuencia, core::sync::atomic::Ordering::Relaxed);
+}
+
+
+/// El siguiente evento sin esperar: 0 si no hay ninguno, -1 si no queda ventana (mui_poll_event de Dash).
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_poll_event() -> i32 {
+    let e = est();
+    e.sondear(|id| !(PREGUNTA..=PREGUNTA + 64).contains(&id))
 }
 
 /// El siguiente evento; -1 para acabar (la primera ventana cerrada sin `dash_ui_on`, sin compositor o sin ventanas
