@@ -326,6 +326,8 @@ fn caja() -> Option<&'static mut Caja> {
 /// que devolvió. Con `CAJA_AMIGA_TRAZA=todo`, también las de exec (al entrar, con D0, D1, A0 y A1). Para ver qué
 /// espera un programa de otros que no va.
 static TRAZA_DOS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+/// S47, tarea 2d: `SYS:` es el AmigaOS de la persona (no el disco de DashOS); `AmigaOS:` es lo mismo (`ramlib.rs`).
+pub(crate) static AMIGAOS_EN_SYS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 static TRAZA_EXEC: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn di(texto: &str) {
@@ -803,6 +805,9 @@ fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_
             dashos::dormir_us(50_000);
         }
     };
+    // S47, tarea 2d: en la caja de la persona, `SYS:` es su AmigaOS (la carpeta de `Prefs/amigaos` del disco), de solo
+    // leer: el disco de DashOS no se le enseña. Sin AmigaOS, el disco, como antes.
+    let carpeta_amigaos = if cajon_home { amigaos_del_disco(&mut fs) } else { None };
     // S47, tarea 2: `Home:`, con los cajones de `Home:` que `sesiones` le cede al entrar la persona (`HOME_AMIGA`).
     let fs = if con_cajon { Compuesto::con(fs, RAIZ_HOME, &HOME_AMIGA) } else { Compuesto::nuevo(fs) };
     let mut dos = caja_dos::Dos::nuevo(Guardia::nueva(fs));
@@ -810,11 +815,20 @@ fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_
     if con_cajon {
         dos.fs.poner_preguntador(alloc::boxed::Box::new(preguntador::PorSesiones));
     }
+    // Abierta por la guardia (que solo conoce las asas que pasan por ella).
+    let sys_amigaos = carpeta_amigaos.and_then(|c| match caja_dos::SistemaArchivos::buscar(&mut dos.fs, RAIZ_SYS, &c) {
+        Ok((a, d)) if matches!(d.tipo, caja_dos::fs::Tipo::Cajon) => Some((a, c)),
+        _ => None,
+    });
     let mut vol = String::from("sin servicio de archivos");
     if hay_fs {
         let mut cd = CajaDos { ex, consola, sistema: false };
-        let sys = if con_cajon { RAIZ_SYS } else { RAIZ_CAJA };
+        let sys = if con_cajon { sys_amigaos.as_ref().map_or(RAIZ_SYS, |s| s.0) } else { RAIZ_CAJA };
         vol = match dos.montar(&mut cd, "SYS", sys, true) {
+            Ok(()) if sys_amigaos.is_some() => {
+                AMIGAOS_EN_SYS.store(true, core::sync::atomic::Ordering::Relaxed);
+                format!("SYS: el AmigaOS de la persona ({}), de solo lectura; el disco de DashOS no se le enseña", sys_amigaos.as_ref().map_or("", |s| s.1.as_str()))
+            }
             Ok(()) => String::from("SYS: sobre el servicio de archivos (la raíz de su ficha, de solo lectura)"),
             Err(e) => format!("SYS: no se monta (error {})", e),
         };
@@ -831,6 +845,26 @@ fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_
         }
     }
     (dos, vol)
+}
+
+/// S47, tarea 2d: la carpeta del AmigaOS que dice `Prefs/amigaos` del disco (la raíz `RAIZ_SYS`), si es un cajón.
+/// `None` si no la hay o no vale (las mismas reglas que `ramlib::montar_amigaos`).
+#[cfg(feature = "dashos")]
+fn amigaos_del_disco(fs: &mut Fs) -> Option<String> {
+    use caja_dos::SistemaArchivos as S;
+    let (asa, _) = S::buscar(fs, RAIZ_SYS, "Prefs/amigaos").ok()?;
+    let mut buf = [0u8; 256];
+    let n = S::leer(fs, asa, 0, &mut buf).unwrap_or(0);
+    let _ = S::cerrar(fs, asa);
+    let linea = buf[..n].split(|&b| b == b'\n').next().unwrap_or(&[]);
+    let carpeta = core::str::from_utf8(linea).ok()?.trim().trim_start_matches('/');
+    if carpeta.is_empty() || carpeta.contains(':') || carpeta.split('/').any(|p| p == ".." || p == ".") || carpeta.len() > 200 {
+        return None;
+    }
+    match S::mirar(fs, RAIZ_SYS, carpeta) {
+        Ok(d) if matches!(d.tipo, caja_dos::fs::Tipo::Cajon) => Some(String::from(carpeta)),
+        _ => None,
+    }
 }
 
 /// En Linux (L4, docs/CAJA_LINUX_LOOP.md), sobre sus ficheros (`linux/archivos.rs`): `Linux:` es la raíz de Linux y el

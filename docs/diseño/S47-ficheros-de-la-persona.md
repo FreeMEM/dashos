@@ -93,7 +93,10 @@ ella, y Linux va primero porque no depende de nada.
      hasta 10 s), y con él `T:` y `ENV:`. La papelera de la caja va a la de la persona, `Home:.Papelera/amiga`: fuera de
      su alcance, como pedía S28. Faltan la mudanza de lo que había en el cajón común (en la imagen de usar solo hay restos
      de las pruebas) y que el explorador enseñe esa papelera. En las imágenes de prueba, el cajón común de siempre.
-   - d. `SYS:` es el AmigaOS de la persona.
+   - d. **Hecha** (x86, imagen de usar): en la caja de la persona, `SYS:` es la carpeta del AmigaOS que dice
+     `Prefs/amigaos` del disco, de solo lectura, y `AmigaOS:` es lo mismo; el disco de DashOS no se le enseña. Sin
+     AmigaOS, y en las imágenes de prueba, el disco, como antes. Lo de "de la persona": hoy el AmigaOS es uno para todos
+     (el del disco); uno por persona iría en su `Home:`.
    - e. **Hecha en parte** (x86, imagen de usar): la caja Amiga la lanza `inicio` cuando `sesiones` se la pide al entrar
      la persona, con su usuario; al salir, `sesiones` la cierra, y al volver a entrar se lanza otra. Falta: una caja por
      cada persona dentro a la vez (hoy, una sola: la de quien entró primero), y su `Caja:` sigue siendo el cajón común
