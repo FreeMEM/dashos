@@ -514,6 +514,11 @@ Llegaron por la sesión freememlang-e9, por encargo del usuario.
 - **Antivirus al entrar software nuevo** (idea del usuario, 2026-12-05): lo que se instala o llega a la caja Linux,
   a la caja Amiga o a DashOS pasa un antivirus antes de poder ejecutarse. Sin diseño ni tarea todavía. En la caja Amiga
   ya está la guardia de ficheros (S28) y lo que deshace un programa al acabar (`docs/bitacoras/caja-amiga-malware.md`).
+- **PiStormPPC, de Michal Schulz** (lo contó Javitech, 2026-12-05): el autor de Emu68 enseña programas PowerPC del
+  Amiga en la Pi. La `powerpc.library` de WarpOS (`RunPPC`, `WaitForPPC`, mensajes entre el 68k y el PPC) con el PPC
+  en otro núcleo; aún sin `StartTask`. Sin código público todavía (ni rama en su Emu68 ni repositorio). Cuando salga, se
+  mira para la caja PowerPC (S17): si viene en Emu68 con MPL, puede entrar por la rama `dashos` como motor PPC de la
+  caja de ARM, en un hilo de su proceso en vez de un núcleo entero. En x86 no sirve (allí va RelevoJIT).
 - **Los ficheros, vistos desde la persona** (S47, aprobado por el usuario el 2026-12-05): cada caja ve tu Home con
   los mismos nombres, pero solo las carpetas que le tocan, la suya (`Home:Amiga`, `Home:Linux`, `Home:Apps/<app>`) y
   las que compartas. El nombre es Home en todas partes; Linux lo ve en `~/Home`; `Work:` desaparece; lo que cada caja
