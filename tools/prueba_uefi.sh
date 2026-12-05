@@ -1148,8 +1148,8 @@ while time.time() - inicio < total:
                 time.sleep(0.25)
                 continue
             reintento = time.time() + 4
-        # Apariencia (con controles desde el 2026-12-01: modo, color, paleta del fondo, cajas, escala, memoria y la lista
-        # de los fondos, en ese orden para Tab): Tab al modo y la flecha a la derecha (modo oscuro).
+        # Apariencia (con controles desde el 2026-12-01: modo, color, paleta del fondo, cajas, escala, memoria, tope de la
+        # caja Linux y la lista de los fondos, en ese orden para Tab): Tab al modo y la flecha a la derecha (modo oscuro).
         if not selector_espera and centro == 8:
             if "[centro] Apariencia: Fondo: " not in texto:
                 if time.time() > reintento:
@@ -1194,8 +1194,8 @@ while time.time() - inicio < total:
                 continue
             centro = 15
             time.sleep(0.5)
-            # De las muestras a la lista de los fondos: cinco Tab.
-            if not elegir_fila("Fondo: ondas.png", ["sendkey tab"] * 5):
+            # De las muestras a la lista de los fondos: seis Tab.
+            if not elegir_fila("Fondo: ondas.png", ["sendkey tab"] * 6):
                 centro = 10
                 time.sleep(0.25)
                 continue
@@ -1209,8 +1209,8 @@ while time.time() - inicio < total:
                 time.sleep(0.8)
                 mandar("screendump " + captura_centro + ".fondo-ondas.ppm")
             time.sleep(0.5)
-            # La paleta del fondo, su interruptor: de la lista, cuatro atrás, y espacio.
-            if not tc(*["sendkey shift-tab"] * 4, "sendkey spc", pausa=0.2):
+            # La paleta del fondo, su interruptor: de la lista, cinco atrás, y espacio.
+            if not tc(*["sendkey shift-tab"] * 5, "sendkey spc", pausa=0.2):
                 centro = 15
                 time.sleep(0.25)
                 continue
@@ -1224,7 +1224,7 @@ while time.time() - inicio < total:
                 time.sleep(0.8)
                 mandar("screendump " + captura_centro + ".fondo-color.ppm")
             time.sleep(0.5)
-            if not elegir_fila("Fondo: rota.png", ["sendkey tab"] * 4):
+            if not elegir_fila("Fondo: rota.png", ["sendkey tab"] * 5):
                 centro = 16
                 time.sleep(0.25)
                 continue
@@ -1251,8 +1251,8 @@ while time.time() - inicio < total:
             time.sleep(0.5)
             # Decisión del usuario del 2026-11-13: la fila "Ampliar ventanas Amiga", de automático a 1x (en 800 x 600
             # la automática ya es 1x: la caja Amiga se ve igual). Por su nombre, como los fondos.
-            # Su desplegable: de la lista, dos atrás, y abajo (de automático a 1x).
-            if not tc("sendkey shift-tab", "sendkey shift-tab", "sendkey down", pausa=0.2):
+            # Su desplegable: de la lista, tres atrás (el tope de la caja Linux y la memoria), y abajo (de automático a 1x).
+            if not tc("sendkey shift-tab", "sendkey shift-tab", "sendkey shift-tab", "sendkey down", pausa=0.2):
                 centro = 18
                 time.sleep(0.25)
                 continue
