@@ -2359,9 +2359,9 @@ fn comprobar_nombres(app: &mut App) {
         Some(Err(e)) => String::from(e.0),
         None => String::from("sin ese nombre"),
     };
-    let casos = ["C:grande.txt", "LIBS:", "ENVARC:Sys", "T:", "Programas:hola", "Home:../DeCarla", "SYS:/Libs", "Nada:x", "Amiga:", "SYS:DeCarla"];
+    let casos = ["C:Ordenes", "LIBS:", "ENVARC:Sys", "T:", "Programas:hola", "Home:../DeCarla", "SYS:/Libs", "Nada:x", "Amiga:", "SYS:DeCarla"];
     let quiere = [
-        "SYS:C/grande.txt", "SYS:Libs", "SYS:Prefs/Env-Archive/Sys", "RAM:T", "SYS:Programas/hola", "ese camino no vale", "ese camino no vale", "sin ese nombre",
+        "SYS:C/Ordenes", "SYS:Libs", "SYS:Prefs/Env-Archive/Sys", "RAM:T", "SYS:Programas/hola", "ese camino no vale", "ese camino no vale", "sin ese nombre",
         "sin ese nombre", "SYS:DeCarla",
     ];
     let dan: Vec<String> = casos.iter().map(|c| ver(app, c)).collect();

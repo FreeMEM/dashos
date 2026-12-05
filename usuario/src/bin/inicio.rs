@@ -31,12 +31,12 @@ fn u32_en(p: usize) -> u32 {
 /// Las fichas del servicio de archivos (R6 de `docs/REVISION_LOOP.md`, U1 de S6b), provisionales hasta que reparta
 /// `sesiones`: usuario, grupo, derechos (1: administrar volúmenes, instantáneas y comprobación) y cajón raíz de cada
 /// programa que lo usa. Sin ficha no hay sesión. Las pruebas son del usuario 1000, dueño de todo el disco de pruebas
-/// (`tools/disco_archivos.py`); `hostil`, de otro, encerrado en `C`.
+/// (`tools/disco_archivos.py`); `hostil`, de otro, encerrado en `Pruebas` (los ficheros de prueba de Ana; S44, 2d).
 const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     ("ficheros", 1000, 1000, 1, ""),
     ("medir-fs", 1000, 1000, 1, ""),
     ("imagen", 1000, 1000, 0, ""),
-    ("hostil", 1001, 1001, 0, "C"),
+    ("hostil", 1001, 1001, 0, "Pruebas"),
     // U3: `sesiones` abre y cierra el volumen de cada usuario (administrar volúmenes); no lee lo de nadie.
     ("sesiones", 1, 1, 1, ""),
     // U5: el selector de prueba, del usuario 1000, con el derecho de repartir (ceder asas).

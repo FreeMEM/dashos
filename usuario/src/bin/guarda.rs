@@ -131,14 +131,14 @@ fn principal() -> u64 {
         dashos::cerrar(lectura);
         if n == 4 { u32::from_le_bytes(r) } else { u32::MAX }
     };
-    // Por su raíz 1 (el disco, solo para leer) no crea nada en `C`.
-    let (e_c, c, _) = ll.orden(a::BUSCAR, 1, 0, 0, "C");
+    // Por su raíz 1 (el disco, solo para leer) no crea nada en `Pruebas`.
+    let (e_c, c, _) = ll.orden(a::BUSCAR, 1, 0, 0, "Pruebas");
     let crear = if e_c == a::BIEN { ll.orden(a::CREAR, c, a::FICHERO as u64, 0, "colado.txt").0 } else { e_c };
     if e_c == a::BIEN {
         ll.orden(a::CERRAR, c, 0, 0, "");
     }
     let bien0 = quien_es && mala == s::MAL_FORMADO && raiz == 0 && crear == a::PROTEGIDO;
-    println!("  [guarda] sin ventana: el selector lo conoce como \"{}\" ({}), una petición mal formada {}, C entero como raíz {}, crear en C por su cuenta {}: {}",
+    println!("  [guarda] sin ventana: el selector lo conoce como \"{}\" ({}), una petición mal formada {}, Pruebas entero como raíz {}, crear en Pruebas por su cuenta {}: {}",
         texto(&nombre[..l]), consulta, mala, raiz, crear, if bien0 { "bien" } else { "MAL" });
 
     // Dos peticiones a la vez: la segunda, ocupado. Y cancelar a medias: la primera se retira (con la ventana en

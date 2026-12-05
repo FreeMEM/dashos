@@ -48,15 +48,15 @@ const RECHAZADAS: [&[u8]; 22] = [
 const SIN_SOPORTE: [&[u8]; 2] = [b"asl.library", b"commodities.library"];
 
 /// Dónde dice el usuario que está su AmigaOS (una carpeta del disco de DashOS; DashOS no trae ninguno).
-const PREFS_AMIGAOS: &[u8] = b"SYS:C/Prefs/amigaos";
+const PREFS_AMIGAOS: &[u8] = b"SYS:Prefs/amigaos";
 
-/// Monta el AmigaOS del usuario, si lo dio en `SYS:C/Prefs/amigaos` (una línea: su carpeta, desde la raíz del disco):
+/// Monta el AmigaOS del usuario, si lo dio en `SYS:Prefs/amigaos` (una línea: su carpeta, desde la raíz del disco):
 /// `AmigaOS:` es esa carpeta (de solo leer: `SYS:` lo es) y sus `Libs`, `Classes`, `Devs`, `Fonts` y `Locale` van
 /// detrás de las asignaciones de la caja (`LIBS:`, `Classes:`...), y `MUI:` y `AmiSSL:` si los trae. Lo nativo gana siempre: ramlib
 /// solo carga lo que no está. Devuelve lo que se dice por la consola.
 pub(super) fn montar_amigaos<F: caja_dos::SistemaArchivos>(dos: &mut caja_dos::Dos<F>, cd: &mut CajaDos) -> alloc::string::String {
     let Ok(texto) = dos.leer_fichero(cd, PREFS_AMIGAOS, 4096) else {
-        return alloc::string::String::from("AmigaOS del usuario: ninguno (SYS:C/Prefs/amigaos)");
+        return alloc::string::String::from("AmigaOS del usuario: ninguno (SYS:Prefs/amigaos)");
     };
     let linea: Vec<u8> = texto.split(|&b| b == b'\n').next().unwrap_or(&[]).iter().copied().filter(|&b| b != b'\r').collect();
     let carpeta = core::str::from_utf8(&linea).unwrap_or("").trim().trim_start_matches('/');

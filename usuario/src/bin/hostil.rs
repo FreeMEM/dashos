@@ -11,8 +11,8 @@
 //!
 //! Saca una línea por servicio: "sigue: sí" o "sigue: no".
 //!
-//! Y los permisos del servicio de archivos (R6): es el usuario 1001, encerrado en el cajón `C` de un disco que es todo
-//! del 1000. No llega a lo de fuera de `C`, no entra en `C/Privado` (0700), no escribe, crea, borra ni protege lo
+//! Y los permisos del servicio de archivos (R6): es el usuario 1001, encerrado en el cajón `Pruebas` de un disco que es todo
+//! del 1000. No llega a lo de fuera de `Pruebas`, no entra en `Pruebas/Privado` (0700), no escribe, crea, borra ni protege lo
 //! ajeno, y no administra volúmenes.
 
 #![no_std]
@@ -148,7 +148,7 @@ fn pedir(lectura: u32, copia: u32, orden: u32, asa: u32, a: u64, b: u64, nombre:
 }
 
 
-/// U5: el selector le cede la lectura de `C/Privado/nota.txt` (su raíz es `C`: para él, `Privado/nota.txt`). Con esa
+/// U5: el selector le cede la lectura de `Pruebas/Privado/nota.txt` (su raíz es `Pruebas`: para él, `Privado/nota.txt`). Con esa
 /// asa lee, pero no escribe ni la cede; y el fichero sigue sin abrirse por su nombre. Devuelve lo que falló, o "bien".
 fn cedida(lectura: u32, copia: u32) -> &'static str {
     let p = |orden, asa, a, b, nombre| pedir(lectura, copia, orden, asa, a, b, nombre);
@@ -176,12 +176,10 @@ fn cedida(lectura: u32, copia: u32) -> &'static str {
     if p(BUSCAR, 0, 0, 0, "Privado/nota.txt").map(|r| r.0) != Some(PROTEGIDO) {
         return "abre el fichero por su nombre";
     }
-    // S10c: la apariencia que guarda el centro de control para el usuario 1000 (cajón 0700), tampoco.
-    if p(BUSCAR, 0, 0, 0, "Prefs/apariencia").map(|r| r.0) != Some(PROTEGIDO) {
-        return "abre la apariencia guardada de otro usuario";
-    }
+    // (S10c probaba aquí que no abre la apariencia que el centro guarda para Ana: desde S44, parte 2, va en su volumen
+    // cifrado, fuera de la raíz del hostil.)
     p(CERRAR, asa, 0, 0, "");
-    // S6b, capa 2: el selector le cede `C` como raíz 2, solo para leer. Por ella lista, pero no crea ni la cierra; un
+    // S6b, capa 2: el selector le cede `Pruebas` como raíz 2, solo para leer. Por ella lista, pero no crea ni la cierra; un
     // hueco de raíz vacío no lleva a nada; no puede darse raíces él (sin el derecho de repartir); y el hueco no se
     // pisa con una segunda cesión.
     let pedir_raiz = || {
@@ -227,7 +225,7 @@ fn cedida(lectura: u32, copia: u32) -> &'static str {
     if pedir_raiz() != 0 {
         return "una segunda raíz pisa la primera";
     }
-    // U5: una carpeta para guardar, que elige el usuario (en la prueba, C/Privado): llega como raíz 3, para leer y
+    // U5: una carpeta para guardar, que elige el usuario (en la prueba, Pruebas/Privado): llega como raíz 3, para leer y
     // escribir. En una raíz siguen valiendo los permisos del fichero, y Privado es 0700 de Ana: el hostil (otro usuario)
     // no ve ni crea nada dentro; tampoco sube por encima (".." no es un nombre).
     let (sel_l, suyo) = dashos::canal_crear();
@@ -390,7 +388,7 @@ fn permisos(lectura: u32, copia: u32) -> &'static str {
     "bien"
 }
 
-/// Archivos: sesión, ataques y, después, buscar `grande.txt` (en su raíz, `C`) tiene que contestar bien.
+/// Archivos: sesión, ataques y, después, buscar `grande.txt` (en su raíz, `Pruebas`) tiene que contestar bien.
 fn archivos(memoria: u32) -> bool {
     let (lectura, suyo, copia) = canal_respuesta();
     let mut b = [0u8; 64];
@@ -479,7 +477,7 @@ fn nombres_hostiles(lectura: u32, copia: u32) -> &'static str {
         return "su tabla no es la de un programa sin raíces";
     }
     let mut fs = PorNombres { lectura, copia };
-    for c in [&b"LIBS:x"[..], b"C:grande.txt", b"ENVARC:", b"Programas:hola", b"T:"] {
+    for c in [&b"LIBS:x"[..], b"C:Ordenes", b"ENVARC:", b"Programas:hola", b"T:"] {
         if asig::abrir(&mut fs, &t, c).is_ok() {
             return "llega a algo por un nombre de su tabla";
         }

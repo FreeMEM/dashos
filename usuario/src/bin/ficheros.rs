@@ -1,5 +1,5 @@
 //! Prueba del protocolo de ficheros (FS3, FS4): un cliente del canal "archivos" (la llave 1, con su marca de
-//! `inicio`). Abre su sesión, lista la raíz, lee `LEEME.txt` y `C/grande.txt` entero por trozos de la ventana, pide
+//! `inicio`). Abre su sesión, lista la raíz, lee `LEEME.txt` y `Pruebas/grande.txt` entero por trozos de la ventana, pide
 //! los datos de un fichero y del volumen, y comprueba los rechazos: lo que no existe, una asa cerrada, leer un cajón y
 //! listar un fichero. Después escribe: crea un cajón y un fichero de 200 KB, lo relee, lo recorta, lo mueve, lo borra
 //! abierto y deja `Escrito/hola.txt` para que `tools/disco_archivos.py --comprobar` lo vea en Linux. Por último, FS6
@@ -292,8 +292,8 @@ fn principal() -> u64 {
         && c.pedir(LEER_NOMBRE, 0, 0, 4096, "C").estado == -4;
     println!("  [ficheros] A3 leer por nombre: {}", si(a3));
 
-    // C/grande.txt por trozos de 64 KB: las líneas "línea 0", "línea 1"...
-    let g = c.pedir(BUSCAR, 0, 0, 0, "C/grande.txt");
+    // Pruebas/grande.txt por trozos de 64 KB: las líneas "línea 0", "línea 1"...
+    let g = c.pedir(BUSCAR, 0, 0, 0, "Pruebas/grande.txt");
     let mut esperado = [0u8; 16];
     let (mut linea, mut en_linea) = (0u32, 0usize);
     let poner = |linea: u32, buf: &mut [u8; 16]| -> usize {
@@ -332,7 +332,7 @@ fn principal() -> u64 {
         }
         total += r.a;
     }
-    println!("  [ficheros] C/grande.txt: {} bytes, {} líneas: {}", total, linea, si(bien && total == g.a));
+    println!("  [ficheros] Pruebas/grande.txt: {} bytes, {} líneas: {}", total, linea, si(bien && total == g.a));
 
     // Datos de un fichero (tipo y modo) y del volumen.
     let d = c.pedir(DATOS, g.asa, 0, 0, "");
@@ -340,7 +340,7 @@ fn principal() -> u64 {
     println!("  [ficheros] datos: {}; volumen: {} KB, {} KB libres", si(d.estado == 0 && d.a == g.a && d.c >> 16 == 1), info.a / 1024, info.b / 1024);
 
     // Rechazos.
-    let cajon = c.pedir(BUSCAR, 0, 0, 0, "C");
+    let cajon = c.pedir(BUSCAR, 0, 0, 0, "Pruebas");
     let rechazos = c.pedir(BUSCAR, 0, 0, 0, "no/existe").estado == -2
         && c.pedir(BUSCAR, f.asa, 0, 0, "x").estado == -3
         && c.pedir(LEER, cajon.asa, 0, 10, "").estado == -4
@@ -498,10 +498,10 @@ fn principal() -> u64 {
     };
     c.pedir(CERRAR, escrito.asa, 0, 0, "");
     println!("  [ficheros] A14 fechas: {}{}", si(fecha), if h == 0 { " (sin hora)" } else { "" });
-    // A14, lectura anticipada: C/frio.bin (1 MB de xorshift, de la imagen: frío de verdad), leído a trozos de 64 KB
+    // A14, lectura anticipada: Pruebas/frio.bin (1 MB de xorshift, de la imagen: frío de verdad), leído a trozos de 64 KB
     // mientras se escribe y se guarda otro fichero entre trozo y trozo (cada guardado recoge lo leído por adelantado y
     // lo da por no válido). Tiene que salir entero y bien.
-    let frio = c.pedir(BUSCAR, 0, 0, 0, "C/frio.bin");
+    let frio = c.pedir(BUSCAR, 0, 0, 0, "Pruebas/frio.bin");
     let escrito = c.pedir(BUSCAR, 0, 0, 0, "Escrito");
     let otro = c.pedir(CREAR, escrito.asa, 1, 0, "entre.bin");
     let mut x: u64 = 0x2545_F491_4F6C_DD1D;

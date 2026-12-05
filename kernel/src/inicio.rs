@@ -237,7 +237,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("red", programa!("red"), &[], &["archivos", "red", "red-estado", "red-escuchar"]),
     #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga")))]
     ("virtio-red", programa!("virtio-red"), &[("dma-vred", PERMISO_DMA), ("virtio-red", REGISTROS), ("vred-cfg", REGISTROS), ("virtio-red", INTERRUPCION | OPCIONAL)], &["red"]),
-    // C3: el fondo de escritorio, una capa de fondo con la imagen de `C/Fondos` (poder de escritorio). Nombra "fondo" antes
+    // C3: el fondo de escritorio, una capa de fondo con la imagen de `SYS:Fondos` o del `Home:` (poder de escritorio). Nombra "fondo" antes
     // que el centro, que le dice cuál poner: es su servidor.
     #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga")))]
     // Trasfondo: también "sesiones" (los procesos, con la vista de la persona de delante) y "red-estado" (lo que entra y

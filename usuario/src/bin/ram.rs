@@ -258,7 +258,7 @@ fn ana(arch: &Archivos, t: &Tabla) -> bool {
     };
     let sigue = arch.orden(a::BUSCAR, RAM, 0, 0, b"secreto-ram.txt");
     let leido = if sigue.e == a::BIEN { arch.leer(sigue.asa) } else { Err(sigue.e) };
-    let sistema = arch.esta(s::RAIZ_SYS as u32, b"C/grande.txt");
+    let sistema = arch.esta(s::RAIZ_SYS as u32, b"Pruebas/grande.txt");
     // Borrar, llena: se puede, y la memoria vuelve.
     arch.cerrar(relleno.asa);
     let borrado = arch.orden(a::BORRAR, RAM, 0, 0, b"relleno").e;

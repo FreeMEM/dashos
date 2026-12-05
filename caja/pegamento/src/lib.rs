@@ -740,7 +740,7 @@ pub unsafe extern "C" fn caja_rust_arrancar(
             }
         }
         di(&format!("temporales: {}", temporales.join(", ")));
-        // El AmigaOS del usuario, si lo dio (`SYS:C/Prefs/amigaos`): detrás de lo nativo y de la caja.
+        // El AmigaOS del usuario, si lo dio (`SYS:Prefs/amigaos`): detrás de lo nativo y de la caja.
         di(&ramlib::montar_amigaos(&mut c.dos, &mut cd));
         // En Linux, también el de `$CAJA_AMIGAOS` (una carpeta de Linux con un AmigaOS: Libs, Classes, Devs...).
         #[cfg(not(feature = "dashos"))]
@@ -895,9 +895,9 @@ pub extern "C" fn caja_arranque(si: i32) {
 
 /// Dónde están los programas de AmigaOS que el usuario pone en el disco para probarlos (una ruta por línea; ver
 /// `tools/disco_archivos.py`, `DASHOS_PROGRAMAS_AMIGA`). DashOS no trae ninguno.
-const PREFS_PROGRAMAS: &[u8] = b"SYS:C/Prefs/programas-amiga";
+const PREFS_PROGRAMAS: &[u8] = b"SYS:Prefs/programas-amiga";
 
-/// El programa `i` de `SYS:C/Prefs/programas-amiga`: copia su ruta en `nombre` (hasta `max` bytes, con su 0), y
+/// El programa `i` de `SYS:Prefs/programas-amiga`: copia su ruta en `nombre` (hasta `max` bytes, con su 0), y
 /// deja en `datos` y `largo` el fichero entero (vivo hasta la siguiente llamada). 0 si no hay tantos o no se lee.
 #[unsafe(no_mangle)]
 pub extern "C" fn caja_programa_de_disco(i: u32, nombre: *mut u8, max: u32, datos: *mut *const u8, largo: *mut u32) -> i32 {

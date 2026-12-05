@@ -227,7 +227,7 @@ fn nombres_ana(arch: &Archivos) -> bool {
             capa
         })
     };
-    let leer_sys = asig::mirar(&mut fs, &t, b"C:grande.txt").map(|r| r.1);
+    let leer_sys = asig::mirar(&mut fs, &t, b"C:Ordenes").map(|r| r.1);
     let en_sys = asig::crear(&mut fs, &t, b"C:nuevo", a::FICHERO);
     let en_sys = cerrar(&mut fs, en_sys);
     let home_c = asig::crear(&mut fs, &t, b"Home:C", a::CAJON);
@@ -238,8 +238,8 @@ fn nombres_ana(arch: &Archivos) -> bool {
     let listado = asig::listar(&mut fs, &t, b"C:", |capa, e| {
         match (capa, e.nombre) {
             (0, b"nuevo") => de_home += 1,
-            (1, b"grande.txt") => de_sys += 1,
-            (_, b"nuevo") | (_, b"grande.txt") => repetidos += 1,
+            (1, b"Ordenes") => de_sys += 1,
+            (_, b"nuevo") | (_, b"Ordenes") => repetidos += 1,
             _ => {}
         }
         true

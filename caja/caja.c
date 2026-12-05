@@ -1514,7 +1514,7 @@ int caja_main(void)
            (int)d0, llamadas, (uint32_t)((t1 - t0) / 1000), caja_avisos(), sobras, caja_bloques(0) - sistema, bien ? "bien" : "MAL");
         if (!bien) { motor_volcar(); fallos++; }
 
-        /* 8b3. El AmigaOS del usuario como capa (capa.c): si la caja lo montó (SYS:C/Prefs/amigaos), abre sus
+        /* 8b3. El AmigaOS del usuario como capa (capa.c): si la caja lo montó (SYS:Prefs/amigaos), abre sus
            bibliotecas de software; las del hardware fallan limpias. Sin él, lo dice y acaba. Lo que se queda en memoria
            (una biblioteca que no se deja echar) y los avisos (funciones que aún faltan) se cuentan, sin fallar. */
         t0 = ahora_us();
@@ -1611,7 +1611,7 @@ int caja_main(void)
            (int)d0, llamadas, (uint32_t)((t1 - t0) / 1000), caja_avisos(), sobras, bien ? "bien" : "MAL");
         if (!bien) { motor_volcar(); fallos++; }
 
-        /* 8b4. Programas de AmigaOS del usuario (SYS:C/Prefs/programas-amiga, con DASHOS_PROGRAMAS_AMIGA): las demos de
+        /* 8b4. Programas de AmigaOS del usuario (SYS:Prefs/programas-amiga, con DASHOS_PROGRAMAS_AMIGA): las demos de
            MUI, Tachyon... Para ver hasta dónde llegan y qué les falta (el registro de lo que falta, faltan.rs): a los 6 s
            (en el modo de las capturas, 30 s) se cierran sus ventanas como con el botón de la barra; si no acaban en 10
            s más, el vigilante los corta. No cuentan como fallo: DashOS no trae ninguno. */
