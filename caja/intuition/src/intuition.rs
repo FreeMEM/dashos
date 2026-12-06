@@ -102,6 +102,9 @@ pub(crate) struct Estado {
     pub wb: Pantalla,
     /// Las pantallas propias de los programas (`OpenScreenTagList` con un modo de la caja).
     pub pantallas: Tabla<Pantalla>,
+    /// Los búferes de `AllocScreenBuffer` que siguen vivos: su pantalla, su mapa y si el mapa es de la caja. Solo
+    /// estos valen para `ChangeScreenBuffer` y `FreeScreenBuffer` (otro puntero no se toca).
+    pub bufferes: Tabla<(u32, u32, bool)>,
     pub ventanas: Tabla<Ventana>,
     pub por_superficie: BTreeMap<Superficie, u32>,
     pub cerradas: Vec<Ventana>,

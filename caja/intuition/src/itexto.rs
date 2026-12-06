@@ -178,8 +178,8 @@ impl<C: Compositor> CajaGrafica<C> {
                 return Ok(());
             }
             ex.tramo(b, border::TAMANO)?;
-            let x0 = x + ex.l16(b + border::LEFTEDGE)? as i16 as i32;
-            let y0 = y + ex.l16(b + border::TOPEDGE)? as i16 as i32;
+            let x0 = x.saturating_add(ex.l16(b + border::LEFTEDGE)? as i16 as i32);
+            let y0 = y.saturating_add(ex.l16(b + border::TOPEDGE)? as i16 as i32);
             let n = (ex.l8(b + border::COUNT)? as i8).max(0) as u32;
             let xy = ex.l32(b + border::XY)?;
             Self::poner_plumas(
@@ -192,8 +192,8 @@ impl<C: Compositor> CajaGrafica<C> {
             if n > 0 {
                 let puntos = ex.bytes(xy, n * 4)?;
                 for (k, c) in puntos.chunks(4).enumerate() {
-                    let px = x0 + i16::from_be_bytes([c[0], c[1]]) as i32;
-                    let py = y0 + i16::from_be_bytes([c[2], c[3]]) as i32;
+                    let px = x0.saturating_add(i16::from_be_bytes([c[0], c[1]]) as i32);
+                    let py = y0.saturating_add(i16::from_be_bytes([c[2], c[3]]) as i32);
                     if k == 0 {
                         self.mover(ex, rp, px, py)?;
                     } else {

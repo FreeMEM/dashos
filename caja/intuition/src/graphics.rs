@@ -614,6 +614,17 @@ impl<C: Compositor> CajaGrafica<C> {
                     }
                 }
             };
+            // Con un radio a cero es un segmento (y las cuentas de abajo no acabarían nunca).
+            if a == 0 || b == 0 {
+                for t in 0..=a.max(b) {
+                    if a == 0 {
+                        cuatro(0, t);
+                    } else {
+                        cuatro(t, 0);
+                    }
+                }
+                return Ok(());
+            }
             let (a2, b2) = (a * a, b * b);
             // Primera región: la pendiente es menor que 1 (avanza x).
             let (mut x, mut y) = (0i64, b);

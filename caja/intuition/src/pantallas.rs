@@ -443,6 +443,8 @@ impl<C: Compositor> CajaGrafica<C> {
         if p.mapa_programa != 0 && !self.intui.pantallas.values().any(|o| o.mapa_programa == p.mapa_programa) {
             self.gfx.vigilados.remove(&p.mapa_programa);
         }
+        // Los búferes que no soltó ya no valen (su memoria es del programa: la suelta al acabar).
+        self.intui.bufferes.retain(|_, b| b.0 != s);
         let bm = s + sc::BITMAP;
         self.soltar_lienzo(ex, bm);
         self.free_color_map(ex, p.cm)?;
@@ -535,7 +537,6 @@ impl<C: Compositor> CajaGrafica<C> {
 
 const SB_BITMAP: u32 = 0;
 const SB_DBUFINFO: u32 = 4;
-const SB_SUYO: u32 = 8;
 const SB_TAMANO: u32 = 12;
 const DBI_TAMANO: u32 = 84;
 const DBI_SAFEMESSAGE: u32 = 8;
@@ -583,24 +584,24 @@ impl<C: Compositor> CajaGrafica<C> {
         };
         ex.e32(sb + SB_BITMAP, mapa)?;
         ex.e32(sb + SB_DBUFINFO, dbi)?;
-        ex.e32(sb + SB_SUYO, suyo as u32)?;
+        self.intui.bufferes.insert(sb, (s, mapa, suyo));
         Ok(sb)
     }
 
     /// `FreeScreenBuffer(screen, sb)`: suelta el búfer (y su mapa, si lo hizo la caja). Si era el que se veía, la
     /// pantalla vuelve a enseñar el suyo.
     pub fn free_screen_buffer<M: Memoria>(&mut self, ex: &mut Exec<M>, s: u32, sb: u32) -> Result<(), Fallo> {
-        if sb == 0 {
+        if self.intui.bufferes.get(&sb).is_none_or(|b| b.0 != s) {
             return Ok(());
         }
-        let mapa = ex.l32(sb + SB_BITMAP)?;
+        let Some((_, mapa, suyo)) = self.intui.bufferes.remove(&sb) else { return Ok(()) };
         if let Some(p) = self.intui.pantallas.get_mut(&s)
             && p.mapa_programa == mapa
         {
             p.mapa_programa = 0;
             self.exponer_pantalla(ex, s);
         }
-        if ex.l32(sb + SB_SUYO)? != 0 {
+        if suyo {
             self.gfx.vigilados.remove(&mapa);
             self.free_bit_map(ex, mapa)?;
         }
@@ -618,10 +619,10 @@ impl<C: Compositor> CajaGrafica<C> {
         if !self.intui.pantallas.contains_key(&s) {
             return Err(Fallo::PantallaDesconocida { dir: s });
         }
-        if sb == 0 {
-            return Err(Fallo::Exec(caja_exec::Fallo::PunteroNulo));
-        }
-        let mapa = ex.l32(sb + SB_BITMAP)?;
+        // Solo un búfer de `AllocScreenBuffer` de esta pantalla (y su mapa de entonces, no lo que haya ahora en él).
+        let Some(&(_, mapa, _)) = self.intui.bufferes.get(&sb).filter(|b| b.0 == s) else {
+            return Ok(0);
+        };
         let programa = if mapa == s + sc::BITMAP { 0 } else { mapa };
         if programa != 0 && !self.gfx.lienzos.contains_key(&programa) {
             self.gfx.vigilados.entry(programa).or_insert_with(crate::vigia::Vigilado::nuevo);
