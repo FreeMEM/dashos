@@ -208,7 +208,7 @@ fn evdev_de(c: u8) -> Option<u32> {
 
 /// El carácter de una tecla cruda con unos calificadores (distribución estadounidense).
 fn caracter(c: u8, q: u16) -> Option<u8> {
-    caracter_por_defecto(evdev_de(c)?, Calificadores { bits: q })
+    caracter_por_defecto(evdev_de(c)?, Calificadores { bits: q, matriz: [0; 16] })
 }
 
 /// La tecla cruda y los calificadores que escriben `ch` con la distribución de la caja (`InvertKeyMap` de
@@ -246,6 +246,11 @@ impl<C: Compositor> CajaGrafica<C> {
     /// La base de layers.library y la de keymap.library.
     pub fn capas_bases(&self) -> (u32, u32) {
         (self.capas.layers, self.capas.keymap)
+    }
+
+    /// Las teclas pulsadas ahora (un bit por código crudo): la matriz de keyboard.device (`KBD_READMATRIX`).
+    pub fn matriz_teclado(&self) -> [u8; 16] {
+        self.intui.calif.matriz
     }
 
     /// Si `n` es de layers (`Some((true, i))`) o de keymap (`Some((false, i))`).

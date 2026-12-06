@@ -87,11 +87,21 @@ fn modificador(evdev: u32) -> Option<u16> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Calificadores {
     pub bits: u16,
+    /// Las teclas pulsadas ahora, un bit por código crudo (la matriz de `KBD_READMATRIX` de keyboard.device).
+    pub matriz: [u8; 16],
 }
 
 impl Calificadores {
     /// Apunta una tecla. Bloq Mayús cambia al pulsarla.
     pub fn tecla(&mut self, evdev: u32, pulsada: bool) {
+        if let Some((c, _)) = crudo(evdev) {
+            let (byte, bit) = ((c as usize >> 3) & 15, 1u8 << (c & 7));
+            if pulsada {
+                self.matriz[byte] |= bit;
+            } else {
+                self.matriz[byte] &= !bit;
+            }
+        }
         if evdev == 58 {
             if pulsada {
                 self.bits ^= ie::CAPSLOCK;

@@ -30,6 +30,8 @@ dashos = { package = "dashos-usuario", path = "../../usuario", default-features 
 wayland = { package = "dashos-wayland", path = "../../wayland" }
 # S26: el esquema de Material 3 del tema de DashOS (las plumas de los programas Amiga "como DashOS").
 kit = { package = "dashos-kit", path = "../../kit" }
+# mathieeedoubtrans.library (`mates_doble.rs`): seno, coseno, potencias... sin std.
+libm = "0.2"
 
 # X7: en x86 el 68k lo ejecuta RelevoJIT (su interfaz de C, include/relevo.h, la usa ../motor_relevo.c). La caja
 # necesita su rama `motor-caja` (f74486e: entrada anidada y base 0). `make -C caja x86 RELEVO_DIR=<ruta>` usa un clon

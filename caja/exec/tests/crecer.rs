@@ -72,8 +72,13 @@ fn crece_lo_que_haga_falta() {
     assert_ne!(a, 0);
     assert!(e.mem.veces >= 1);
     assert_eq!(e.mem.leer32(a + (10 << 20) - 4).unwrap(), 0);
-    // La chip no crece.
-    assert_eq!(e.alloc_mem(8 << 20, memf::CHIP).unwrap(), 0);
+    // La chip no crece: lo que no cabe en ella se da de la fast (en la caja no hay chipset que la lea), y
+    // AvailMem(MEMF_CHIP) no cambia.
+    let chip = e.avail_mem(memf::CHIP).unwrap();
+    let c = e.alloc_mem(8 << 20, memf::CHIP).unwrap();
+    assert!(c >= 2 << 20, "de la fast: {c:#x}");
+    assert_eq!(e.avail_mem(memf::CHIP).unwrap(), chip);
+    e.free_mem(c, 8 << 20).unwrap();
     // Lo soltado se puede volver a pedir sin crecer más.
     let veces = e.mem.veces;
     e.free_mem(a, 10 << 20).unwrap();

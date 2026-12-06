@@ -46,6 +46,7 @@ mod maquina_ventana;
 #[cfg(feature = "dashos")]
 mod maquina_rom;
 mod mates;
+mod mates_doble;
 mod ffp;
 mod dispositivos;
 mod iconos;
@@ -163,6 +164,8 @@ const N_FFP: u16 = 0x1000;
 /// console.device y input.device (`dispositivos.rs`).
 const N_CONSOLA: u16 = 0x1020;
 const N_ENTRADA: u16 = 0x1040;
+/// keyboard.device (`dispositivos.rs`): de 0x1060, 3 números.
+const N_TECLADO: u16 = 0x1060;
 /// icon.library y workbench.library (`caja/icono`, `iconos.rs`): de 0x1300, 49 números.
 const N_ICONO: u16 = 0x1300;
 /// bsdsocket.library (`caja/bsdsocket`, `red.rs`): de 0x1100, 135 números.
@@ -175,6 +178,8 @@ const N_CIA: u16 = 0x1400;
 const N_ASL: u16 = 0x1480;
 /// commodities.library (`comodidades.rs`): de 0x1500, 35 números.
 const N_CX: u16 = 0x1500;
+/// mathieeedoubbas.library y mathieeedoubtrans.library (`mates_doble.rs`): de 0x1580, 29 números.
+const N_MATES_DOBLE: u16 = 0x1580;
 const N_RAMLIB_CARGAR: u16 = 0xD00;
 const N_RAMLIB_SOLTAR: u16 = 0xD01;
 /// Las raíces de la caja en el servicio de archivos (`usuario/src/bin/inicio.rs`, S28): la 0, su cajón (leer y
@@ -526,14 +531,14 @@ pub unsafe extern "C" fn caja_rust_arrancar(
             return 0;
         }
     };
-    let disp = match dispositivos::Dispositivos::instalar(&mut ex, N_CONSOLA, N_ENTRADA) {
+    let disp = match dispositivos::Dispositivos::instalar(&mut ex, N_CONSOLA, N_ENTRADA, N_TECLADO) {
         Ok(d) => d,
         Err(f) => {
             di(&format!("console.device e input.device no se crean: {:?}", f));
             return 0;
         }
     };
-    di(&format!("console.device e input.device nativos (Rust): ${:x} y ${:x}", disp.consola, disp.entrada));
+    di(&format!("console.device, input.device y keyboard.device nativos (Rust): ${:x}, ${:x} y ${:x}", disp.consola, disp.entrada, disp.teclado));
     let iconos = match caja_icono::Iconos::instalar(&mut ex, N_ICONO) {
         Ok(i) => i,
         Err(f) => {
@@ -620,6 +625,10 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         }
     };
     di(&format!("mathieeesingbas.library nativa (Rust): ${:x}", mates_base));
+    match mates_doble::instalar(&mut ex, N_MATES_DOBLE) {
+        Ok((b, t)) => di(&format!("mathieeedoubbas.library y mathieeedoubtrans.library nativas (Rust): ${:x} y ${:x}", b, t)),
+        Err(f) => di(&format!("mathieeedoubbas.library y mathieeedoubtrans.library no se crean: {:?}", f)),
+    }
     let nums: Vec<u16> = (0..ffp::FUNCIONES.len() as u16).map(|i| N_FFP + i).collect();
     let cc: Vec<u16> = ffp::CON_CC.iter().map(|&i| N_FFP + i as u16).collect();
     match ex.crear_biblioteca_nativa_con_cc("mathffp.library", 40, 1, &nums, 34, &cc) {
@@ -1477,6 +1486,12 @@ fn ajena(c: &mut Caja, n: u16, r: &mut Registros) -> Fin {
         r.d[0] = mates::llamar((n - N_MATES) as usize, r).unwrap_or(0);
         return Fin::Seguir;
     }
+    if (N_MATES_DOBLE..N_MATES_DOBLE + mates_doble::TOTAL).contains(&n) {
+        if mates_doble::llamar(&mut c.ex, (n - N_MATES_DOBLE) as usize, r).is_err() {
+            r.d[0] = 0;
+        }
+        return Fin::Seguir;
+    }
     if (N_FFP..N_FFP + ffp::FUNCIONES.len() as u16).contains(&n) {
         r.d[0] = ffp::llamar((n - N_FFP) as usize, r.d[0], r.d[1]);
         return Fin::Seguir;
@@ -1552,10 +1567,11 @@ fn ajena(c: &mut Caja, n: u16, r: &mut Registros) -> Fin {
             r.d[0] = u32::MAX;
             return Fin::Seguir;
         }
-        return match c.disp.llamar(&mut c.ex, n, r) {
+        let matriz = c.gr.matriz_teclado();
+        return match c.disp.llamar(&mut c.ex, n, r, &matriz) {
             Ok(a) => de_accion(a),
             Err(_) => {
-                c.disp_faltan.push(if n < N_ENTRADA { "console.device" } else { "input.device" });
+                c.disp_faltan.push(if n < N_ENTRADA { "console.device" } else if n < N_TECLADO { "input.device" } else { "keyboard.device" });
                 Fin::Seguir
             }
         };
