@@ -591,6 +591,69 @@ impl<C: Compositor> CajaGrafica<C> {
         Ok(0)
     }
 
+    /// `DrawEllipse`: el borde de la elipse de centro (cx, cy) y semiejes `a` (en x) y `b` (en y), con la pluma A y el
+    /// modo de dibujo, punto a punto (el algoritmo del punto medio); no mueve el cursor. Lo que cae fuera del
+    /// recorte no se pinta.
+    pub fn draw_ellipse<M: Memoria>(&mut self, ex: &mut Exec<M>, rp: u32, cx: i32, cy: i32, a: i32, b: i32) -> Result<(), Fallo> {
+        let i = self.leer_rp(ex, rp)?;
+        let mut p = self.pintor(ex, &i)?;
+        let (a, b) = (a.abs().min(32767) as i64, b.abs().min(32767) as i64);
+        {
+            // Los cuatro simétricos, sin repetir los de los ejes (con el modo COMPLEMENT, dos veces lo borraría). Lo
+            // que cae fuera del recorte no se pinta (un radio enorme solo cuesta las cuentas).
+            let mut cuatro = |x: i64, y: i64| {
+                for (sx, sy) in [(1, 1), (-1, 1), (1, -1), (-1, -1)] {
+                    if (sx < 0 && x == 0) || (sy < 0 && y == 0) {
+                        continue;
+                    }
+                    let (px, py) = (cx as i64 + sx * x, cy as i64 + sy * y);
+                    if let (Ok(px), Ok(py)) = (i32::try_from(px), i32::try_from(py))
+                        && p.clip.contiene(px, py)
+                    {
+                        p.punto(px, py, true);
+                    }
+                }
+            };
+            // Con un radio a cero es un segmento (y las cuentas de abajo no acabarían nunca).
+            if a == 0 || b == 0 {
+                for t in 0..=a.max(b) {
+                    if a == 0 {
+                        cuatro(0, t);
+                    } else {
+                        cuatro(t, 0);
+                    }
+                }
+                return Ok(());
+            }
+            let (a2, b2) = (a * a, b * b);
+            // Primera región: la pendiente es menor que 1 (avanza x).
+            let (mut x, mut y) = (0i64, b);
+            let mut d = 4 * b2 - 4 * a2 * b + a2;
+            while b2 * x <= a2 * y {
+                cuatro(x, y);
+                if d >= 0 {
+                    y -= 1;
+                    d -= 8 * a2 * y;
+                }
+                x += 1;
+                d += 4 * b2 * (2 * x + 1);
+            }
+            // Segunda región: avanza y.
+            let (mut x, mut y) = (a, 0i64);
+            let mut d = 4 * a2 - 4 * b2 * a + b2;
+            while a2 * y <= b2 * x {
+                cuatro(x, y);
+                if d >= 0 {
+                    x -= 1;
+                    d -= 8 * b2 * x;
+                }
+                y += 1;
+                d += 4 * a2 * (2 * y + 1);
+            }
+        }
+        Ok(())
+    }
+
     /// `ReadPixel`: la pluma del punto (en un mapa nativo, la del color más parecido de su paleta), o -1 fuera.
     pub fn read_pixel<M: Memoria>(&mut self, ex: &mut Exec<M>, rp: u32, x: i32, y: i32) -> Result<i32, Fallo> {
         let i = self.leer_rp(ex, rp)?;

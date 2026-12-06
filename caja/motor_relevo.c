@@ -3,7 +3,7 @@
     que va enlazado con pegamento/ y da su interfaz de C (relevo.h). Con su JIT (X8) o con su intérprete (X7): se elige
     al compilar (`make -C caja x86 MOTOR=jit|interprete`, que define MOTOR_JIT a 1 o a 0).
 
-    - Un 68040 con su FPU, con la memoria del 68k en las mismas direcciones que en el proceso (RELEVO_OPT_BASE_ZERO):
+    - Un 68040 con su FPU (y lo que deja al software, RELEVO_OPT_FPSP), con la memoria del 68k en las mismas direcciones que en el proceso (RELEVO_OPT_BASE_ZERO):
       RAM desde M68K_RAM hasta m68k_ram_fin (motor_memoria la sigue cuando crece o encoge) y, en los primeros 64 KB,
       una página del anfitrión (pagina_*: la página 0 de verdad del proceso mide 4 KB, de solo lectura, con ExecBase
       en la dirección 4; las páginas de RelevoJIT miden 64 KB), que hace el acceso de verdad: como con Emu68, escribir
@@ -236,6 +236,11 @@ int motor_iniciar(void)
     cfg.memory = 0;
     cfg.memory_size = 0x100000000ULL - RELEVO_PAGE_SIZE;   /* todo lo que se puede ver; solo lo que se mapea vale */
     cfg.options = RELEVO_OPT_EXIT_ON_PC_ZERO | RELEVO_OPT_BASE_ZERO;
+    /* Lo que el 68040 deja al software (FMOVECR, FSIN, FINTRZ...), como la FPSP de 68040.library en un Amiga: los
+     * programas de gcc -m68881 lo usan (Titán Kaizark paraba en un FMOVECR). Emu68, en ARM, ya lo ejecuta. */
+#ifdef RELEVO_OPT_FPSP
+    cfg.options |= RELEVO_OPT_FPSP;
+#endif
     cfg.host.read = anfitrion_leer;
     cfg.host.write = anfitrion_escribir;
     cfg.host.line_a = linea_a;

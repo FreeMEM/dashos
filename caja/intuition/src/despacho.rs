@@ -42,6 +42,7 @@ filas!(G;
     ANDREGIONREGION = "AndRegionRegion", XORREGIONREGION = "XorRegionRegion",
     BLTMASKBITMAPRASTPORT = "BltMaskBitMapRastPort", INITAREA = "InitArea", INITTMPRAS = "InitTmpRas",
     AREAMOVE = "AreaMove", AREADRAW = "AreaDraw", AREAELLIPSE = "AreaEllipse", AREAEND = "AreaEnd",
+    DRAWELLIPSE = "DrawEllipse",
     READPIXELLINE8 = "ReadPixelLine8", WRITEPIXELLINE8 = "WritePixelLine8", READPIXELARRAY8 = "ReadPixelArray8",
     WRITEPIXELARRAY8 = "WritePixelArray8", FINDDISPLAYINFO = "FindDisplayInfo", NEXTDISPLAYINFO = "NextDisplayInfo",
     MODENOTAVAILABLE = "ModeNotAvailable", BESTMODEIDA = "BestModeIDA",
@@ -74,6 +75,7 @@ filas!(I;
     SETPUBSCREENMODES = "SetPubScreenModes", LOCKIBASE = "LockIBase", UNLOCKIBASE = "UnlockIBase", REPORTMOUSE = "ReportMouse", DOUBLECLICK = "DoubleClick",
     DRAWBORDER = "DrawBorder", OBTAINGIRPORT = "ObtainGIRPort", RELEASEGIRPORT = "ReleaseGIRPort",
     ACTIVATEGADGET = "ActivateGadget",
+    ALLOCSCREENBUFFER = "AllocScreenBuffer", FREESCREENBUFFER = "FreeScreenBuffer", CHANGESCREENBUFFER = "ChangeScreenBuffer",
 );
 
 /// Las funciones que devuelven -1 al fallar.
@@ -193,6 +195,11 @@ impl<C: Compositor> CajaGrafica<C> {
             AREAMOVE => self.area_move(ex, a[1], w(0), w(1))?,
             AREADRAW => self.area_draw(ex, a[1], w(0), w(1))?,
             AREAELLIPSE => self.area_ellipse(ex, a[1], w(0), w(1), w(2), w(3))?,
+            // DrawEllipse(rp, cx, cy, a, b)(a1/d0-d3): el borde, con la pluma A (el radar de Titán Kaizark).
+            DRAWELLIPSE => {
+                self.draw_ellipse(ex, a[1], w(0), w(1), w(2), w(3))?;
+                0
+            }
             AREAEND => self.area_end(ex, a[1])?,
             // Las regiones (regiones.rs): la región en a0 y el rectángulo (o la región de origen) en a1.
             NEWREGION => self.new_region(ex)?,
@@ -560,6 +567,11 @@ impl<C: Compositor> CajaGrafica<C> {
             OPENSCREEN => self.open_screen(ex, a[0], 0),
             OPENSCREENTAGLIST => self.open_screen(ex, a[0], a[1]),
             CLOSESCREEN => self.close_screen(ex, a[0]),
+            // AllocScreenBuffer(screen, bitmap, flags)(a0/a1/d0), FreeScreenBuffer(screen, sb)(a0/a1) y
+            // ChangeScreenBuffer(screen, sb)(a0/a1): el doble búfer (`pantallas.rs`).
+            ALLOCSCREENBUFFER => self.alloc_screen_buffer(ex, a[0], a[1], d[0]),
+            FREESCREENBUFFER => hecho(self.free_screen_buffer(ex, a[0], a[1])),
+            CHANGESCREENBUFFER => self.change_screen_buffer(ex, a[0], a[1]),
             // PubScreenStatus(screen, flags)(a0/d0).
             PUBSCREENSTATUS => self.pub_screen_status(a[0], d[0] & 0xFFFF),
             // La lista de pantallas públicas y la de serie (`publicas.rs`): LockPubScreenList(), UnlockPubScreenList(),

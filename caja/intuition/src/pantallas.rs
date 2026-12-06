@@ -443,6 +443,8 @@ impl<C: Compositor> CajaGrafica<C> {
         if p.mapa_programa != 0 && !self.intui.pantallas.values().any(|o| o.mapa_programa == p.mapa_programa) {
             self.gfx.vigilados.remove(&p.mapa_programa);
         }
+        // Los búferes que no soltó ya no valen (su memoria es del programa: la suelta al acabar).
+        self.intui.bufferes.retain(|_, b| b.0 != s);
         let bm = s + sc::BITMAP;
         self.soltar_lienzo(ex, bm);
         self.free_color_map(ex, p.cm)?;
@@ -524,5 +526,121 @@ impl<C: Compositor> CajaGrafica<C> {
                 self.avisar(ex, "CloseScreen", f);
             }
         }
+    }
+}
+
+// --- El doble búfer de las pantallas propias: AllocScreenBuffer, ChangeScreenBuffer y FreeScreenBuffer ---
+//
+// `struct ScreenBuffer`: sb_BitMap (0) y sb_DBufInfo (4); detrás, lo privado de la caja: si el mapa es suyo (8).
+// `struct DBufInfo` (graphics/view.h, 84 bytes): dbi_SafeMessage en 8 y dbi_DispMessage en 40 (dos `Message`, cuyo
+// mn_ReplyPort, en +14, pone el programa). Lo pidió Titán Kaizark: sin él, pintaba en la pantalla que se veía.
+
+const SB_BITMAP: u32 = 0;
+const SB_DBUFINFO: u32 = 4;
+const SB_TAMANO: u32 = 12;
+const DBI_TAMANO: u32 = 84;
+const DBI_SAFEMESSAGE: u32 = 8;
+const DBI_DISPMESSAGE: u32 = 40;
+const MN_REPLYPORT: u32 = 14;
+const SB_SCREEN_BITMAP: u32 = 1;
+const SB_COPY_BITMAP: u32 = 2;
+
+impl<C: Compositor> CajaGrafica<C> {
+    /// `AllocScreenBuffer(screen, bitmap, flags)`: con `SB_SCREEN_BITMAP`, el mapa de la pantalla; si no, el que da
+    /// el programa o uno nuevo como el de la pantalla (amigo suyo; con `SB_COPY_BITMAP`, con lo que tiene la
+    /// pantalla). 0 si no hay memoria.
+    pub fn alloc_screen_buffer<M: Memoria>(&mut self, ex: &mut Exec<M>, s: u32, bm: u32, flags: u32) -> Result<u32, Fallo> {
+        let Some((an, al)) = self.intui.pantallas.get(&s).map(|p| (p.ancho, p.alto)) else {
+            return Err(Fallo::PantallaDesconocida { dir: s });
+        };
+        let mapa_pantalla = s + sc::BITMAP;
+        let (mapa, suyo) = if flags & SB_SCREEN_BITMAP != 0 {
+            (mapa_pantalla, false)
+        } else if bm != 0 {
+            (bm, false)
+        } else {
+            let prof = ex.l8(mapa_pantalla + crate::estructuras::bitmap::DEPTH)? as u32;
+            let nuevo = self.alloc_bit_map(ex, an, al, prof.max(1), 1, mapa_pantalla)?;
+            if nuevo == 0 {
+                return Ok(0);
+            }
+            if flags & SB_COPY_BITMAP != 0 {
+                self.blt_bit_map(ex, mapa_pantalla, 0, 0, nuevo, 0, 0, an as i32, al as i32, 0xC0, 0xFF)?;
+            }
+            (nuevo, true)
+        };
+        let Ok(sb) = ex.reservar(SB_TAMANO, memf::CLEAR) else {
+            if suyo {
+                self.free_bit_map(ex, mapa)?;
+            }
+            return Ok(0);
+        };
+        let Ok(dbi) = ex.reservar(DBI_TAMANO, memf::CLEAR) else {
+            ex.soltar(sb, SB_TAMANO)?;
+            if suyo {
+                self.free_bit_map(ex, mapa)?;
+            }
+            return Ok(0);
+        };
+        ex.e32(sb + SB_BITMAP, mapa)?;
+        ex.e32(sb + SB_DBUFINFO, dbi)?;
+        self.intui.bufferes.insert(sb, (s, mapa, suyo));
+        Ok(sb)
+    }
+
+    /// `FreeScreenBuffer(screen, sb)`: suelta el búfer (y su mapa, si lo hizo la caja). Si era el que se veía, la
+    /// pantalla vuelve a enseñar el suyo.
+    pub fn free_screen_buffer<M: Memoria>(&mut self, ex: &mut Exec<M>, s: u32, sb: u32) -> Result<(), Fallo> {
+        if self.intui.bufferes.get(&sb).is_none_or(|b| b.0 != s) {
+            return Ok(());
+        }
+        let Some((_, mapa, suyo)) = self.intui.bufferes.remove(&sb) else { return Ok(()) };
+        if let Some(p) = self.intui.pantallas.get_mut(&s)
+            && p.mapa_programa == mapa
+        {
+            p.mapa_programa = 0;
+            self.exponer_pantalla(ex, s);
+        }
+        if suyo {
+            self.gfx.vigilados.remove(&mapa);
+            self.free_bit_map(ex, mapa)?;
+        }
+        let dbi = ex.l32(sb + SB_DBUFINFO)?;
+        if dbi != 0 {
+            ex.soltar(dbi, DBI_TAMANO)?;
+        }
+        ex.soltar(sb, SB_TAMANO)
+    }
+
+    /// `ChangeScreenBuffer(screen, sb)`: la pantalla enseña el mapa del búfer desde la próxima presentación, y los dos
+    /// mensajes de su `DBufInfo` vuelven a sus puertos (si tienen): ya se puede pintar en el otro y ya se ve este (en
+    /// la caja no hay que esperar a ningún barrido). 1: hecho.
+    pub fn change_screen_buffer<M: Memoria>(&mut self, ex: &mut Exec<M>, s: u32, sb: u32) -> Result<u32, Fallo> {
+        if !self.intui.pantallas.contains_key(&s) {
+            return Err(Fallo::PantallaDesconocida { dir: s });
+        }
+        // Solo un búfer de `AllocScreenBuffer` de esta pantalla (y su mapa de entonces, no lo que haya ahora en él).
+        let Some(&(_, mapa, _)) = self.intui.bufferes.get(&sb).filter(|b| b.0 == s) else {
+            return Ok(0);
+        };
+        let programa = if mapa == s + sc::BITMAP { 0 } else { mapa };
+        if programa != 0 && !self.gfx.lienzos.contains_key(&programa) {
+            self.gfx.vigilados.entry(programa).or_insert_with(crate::vigia::Vigilado::nuevo);
+        }
+        if let Some(p) = self.intui.pantallas.get_mut(&s) {
+            p.mapa_programa = programa;
+        }
+        // La pantalla, el mapa en su RastPort (como hace intuition con el de la ViewPort) y entero a la próxima.
+        ex.e32(s + sc::RASTPORT + rp_::BITMAP, mapa)?;
+        self.exponer_pantalla(ex, s);
+        let dbi = ex.l32(sb + SB_DBUFINFO)?;
+        if dbi != 0 {
+            for m in [dbi + DBI_SAFEMESSAGE, dbi + DBI_DISPMESSAGE] {
+                if ex.l32(m + MN_REPLYPORT)? != 0 {
+                    ex.reply_msg(m)?;
+                }
+            }
+        }
+        Ok(1)
     }
 }

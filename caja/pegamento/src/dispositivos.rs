@@ -15,6 +15,10 @@
 //!   lib.rs, `caja_intuition::entrada`). `IND_WRITEEVENT`,
 //!   `IND_SETTHRESH`, `IND_SETPERIOD`, `IND_SETMPORT`, `IND_SETMTYPE` y `IND_SETMTRIG` vuelven bien sin hacer nada.
 //!   `PeekQualifier` da los calificadores que dice intuition (por ahora, ninguno pulsado: 0).
+//! - keyboard.device: `Open` de la unidad 0. `KBD_READMATRIX` copia la matriz de teclas pulsadas (16 bytes, un bit por
+//!   código crudo) que lleva intuition con los eventos del compositor: los juegos la leen en cada fotograma (Titán
+//!   Kaizark, de Dash: `key_down`; sin ella no se movía). `KBD_READEVENT` vuelve sin eventos (io_Actual 0); los
+//!   manejadores de reinicio y `CMD_CLEAR`, `CMD_RESET`, `CMD_FLUSH`, bien sin hacer nada.
 
 use alloc::vec::Vec;
 use caja_exec::io;
@@ -23,6 +27,12 @@ use caja_exec::{Accion, Exec, Fallo, Memoria, Registros};
 pub const CONSOLA: [&str; 7] =
     ["BeginIO", "AbortIO", "CDInputHandler", "RawKeyConvert", "GetConSnip", "SetConSnip", "AddConSnipHook"];
 pub const ENTRADA: [&str; 3] = ["BeginIO", "AbortIO", "PeekQualifier"];
+pub const TECLADO: [&str; 2] = ["BeginIO", "AbortIO"];
+
+/// Las órdenes de keyboard.device (`devices/keyboard.h`).
+const KBD_READEVENT: u16 = 9;
+const KBD_READMATRIX: u16 = 10;
+const KBD_RESETHANDLERDONE: u16 = 13;
 
 /// Las órdenes de input.device (`devices/input.h`).
 const IND_ADDHANDLER: u16 = 9;
@@ -31,24 +41,34 @@ const IND_SETMTRIG: u16 = 16;
 pub struct Dispositivos {
     pub consola: u32,
     pub entrada: u32,
+    pub teclado: u32,
     n_consola: u16,
     n_entrada: u16,
+    n_teclado: u16,
     /// Los manejadores de entrada apuntados (la `struct Interrupt` y la tarea).
     pub manejadores: Vec<(u32, u32)>,
 }
 
 impl Dispositivos {
-    pub fn instalar<M: Memoria>(ex: &mut Exec<M>, n_consola: u16, n_entrada: u16) -> Result<Dispositivos, Fallo> {
+    pub fn instalar<M: Memoria>(ex: &mut Exec<M>, n_consola: u16, n_entrada: u16, n_teclado: u16) -> Result<Dispositivos, Fallo> {
         let nc: Vec<u16> = (1..=CONSOLA.len() as u16).map(|i| n_consola + i).collect();
         let consola = ex.crear_dispositivo_nativo("console.device", 40, 1, n_consola, &nc, 0)?;
         let ne: Vec<u16> = (1..=ENTRADA.len() as u16).map(|i| n_entrada + i).collect();
         let entrada = ex.crear_dispositivo_nativo("input.device", 40, 1, n_entrada, &ne, 0)?;
-        Ok(Dispositivos { consola, entrada, n_consola, n_entrada, manejadores: Vec::new() })
+        let nt: Vec<u16> = (1..=TECLADO.len() as u16).map(|i| n_teclado + i).collect();
+        let teclado = ex.crear_dispositivo_nativo("keyboard.device", 40, 1, n_teclado, &nt, 0)?;
+        Ok(Dispositivos { consola, entrada, teclado, n_consola, n_entrada, n_teclado, manejadores: Vec::new() })
     }
 
     pub fn es_mio(&self, n: u16) -> bool {
         (self.n_consola..=self.n_consola + CONSOLA.len() as u16).contains(&n)
             || (self.n_entrada..=self.n_entrada + ENTRADA.len() as u16).contains(&n)
+            || (self.n_teclado..=self.n_teclado + TECLADO.len() as u16).contains(&n)
+    }
+
+    /// Si `n` es de keyboard.device.
+    pub fn es_teclado(&self, n: u16) -> bool {
+        (self.n_teclado..=self.n_teclado + TECLADO.len() as u16).contains(&n)
     }
 
     /// El número de `RawKeyConvert` (la caja la pasa a `MapRawKey`).
@@ -61,7 +81,11 @@ impl Dispositivos {
     }
 
     /// La función nativa `n`: lo que no es de aquí, `Accion::Ajena`; un error de memoria, `Err` (la caja lo avisa).
-    pub fn llamar<M: Memoria>(&mut self, ex: &mut Exec<M>, n: u16, r: &mut Registros) -> Result<Accion, Fallo> {
+    /// `matriz`: las teclas pulsadas ahora (para keyboard.device).
+    pub fn llamar<M: Memoria>(&mut self, ex: &mut Exec<M>, n: u16, r: &mut Registros, matriz: &[u8; 16]) -> Result<Accion, Fallo> {
+        if self.es_teclado(n) {
+            return teclado(ex, n - self.n_teclado, r, matriz);
+        }
         if (self.n_consola..=self.n_consola + CONSOLA.len() as u16).contains(&n) {
             return self.consola(ex, n - self.n_consola, r);
         }
@@ -146,6 +170,46 @@ impl Dispositivos {
                 r.d[0] = 0;
                 Ok(Accion::Seguir)
             }
+        }
+    }
+}
+
+/// keyboard.device: Open (0), BeginIO (1) y AbortIO (2).
+fn teclado<M: Memoria>(ex: &mut Exec<M>, i: u16, r: &mut Registros, matriz: &[u8; 16]) -> Result<Accion, Fallo> {
+    match i {
+        0 => {
+            let ior = r.a[1];
+            comprobar(ior, io::TAMANO)?;
+            let e = if r.d[0] == 0 { 0 } else { io::IOERR_OPENFAIL };
+            ex.mem.escribir32(ior + io::IO_UNIT, 0)?;
+            ex.mem.escribir8(ior + io::IO_ERROR, e as u8)?;
+            Ok(Accion::Seguir)
+        }
+        1 => {
+            let ior = r.a[1];
+            comprobar(ior, io::STD_TAMANO)?;
+            match ex.mem.leer16(ior + io::IO_COMMAND)? {
+                KBD_READMATRIX => {
+                    let n = ex.mem.leer32(ior + io::IO_LENGTH)?.min(16);
+                    let datos = ex.mem.leer32(ior + io::IO_DATA)?;
+                    comprobar(datos, n)?;
+                    for (k, b) in matriz.iter().take(n as usize).enumerate() {
+                        ex.mem.escribir8(datos + k as u32, *b)?;
+                    }
+                    ex.mem.escribir32(ior + io::IO_ACTUAL, n)?;
+                    acabar(ex, ior, 0)
+                }
+                KBD_READEVENT => {
+                    ex.mem.escribir32(ior + io::IO_ACTUAL, 0)?;
+                    acabar(ex, ior, 0)
+                }
+                11..=KBD_RESETHANDLERDONE | io::CMD_CLEAR | io::CMD_RESET | io::CMD_FLUSH => acabar(ex, ior, 0),
+                _ => acabar(ex, ior, io::IOERR_NOCMD),
+            }
+        }
+        _ => {
+            r.d[0] = 0;
+            Ok(Accion::Seguir)
         }
     }
 }

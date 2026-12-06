@@ -30,10 +30,12 @@ dashos = { package = "dashos-usuario", path = "../../usuario", default-features 
 wayland = { package = "dashos-wayland", path = "../../wayland" }
 # S26: el esquema de Material 3 del tema de DashOS (las plumas de los programas Amiga "como DashOS").
 kit = { package = "dashos-kit", path = "../../kit" }
+# mathieeedoubtrans.library (`mates_doble.rs`): seno, coseno, potencias... sin std.
+libm = "0.2"
 
 # X7: en x86 el 68k lo ejecuta RelevoJIT (su interfaz de C, include/relevo.h, la usa ../motor_relevo.c). La caja
-# necesita su rama `motor-caja` (f74486e: entrada anidada y base 0). `make -C caja x86 RELEVO_DIR=<ruta>` usa un clon
-# local en su lugar.
+# necesita su rama `motor-caja` (f74486e: entrada anidada y base 0; 9ed1aad: RELEVO_OPT_FPSP, lo que el 68040 deja
+# al software). `make -C caja x86 RELEVO_DIR=<ruta>` usa un clon local en su lugar.
 [features]
 # La caja de DashOS: el crate `dashos` y sus servicios (archivos, ventanas, `sesiones`). Sin ella, la de Linux
 # (`src/plataforma.rs`, `src/linux/`).
@@ -41,7 +43,7 @@ default = ["dashos"]
 dashos = ["dep:dashos"]
 
 [target.'cfg(target_arch = "x86_64")'.dependencies]
-relevo = { git = "https://github.com/FreeMEM/RelevoJIT", rev = "f74486e", default-features = false }
+relevo = { git = "https://github.com/FreeMEM/RelevoJIT", rev = "9ed1aad", default-features = false }
 
 [profile.release]
 panic = "abort"

@@ -301,9 +301,18 @@ impl<M: Memoria> Exec<M> {
     }
 
     /// `AllocMem`. 0 si no hay sitio (sin llamar a los manejadores de poca memoria: aún no los hay).
+    ///
+    /// Si se pide chip y ya no queda, se da de la otra: en la caja no hay chipset que la lea (graphics, intuition y
+    /// audio.device son nativos y ven toda la memoria), y la chip es poca (de `CHIP` de caja.h a los 2 MB, unos 700
+    /// KB, frente a los casi 2 MB libres de un A1200). Titán Kaizark, con su pantalla de 640x512, se quedaba sin sitio
+    /// para sus sonidos (14, unos 340 KB) y salía mudo. `AvailMem(MEMF_CHIP)` sigue diciendo la chip de verdad.
     pub fn alloc_mem(&mut self, tamano: u32, req: u32) -> Result<u32, Fallo> {
         let dueno = self.dueno_de_lo_nuevo();
-        self.reservar(tamano, req, dueno)
+        let d = self.reservar(tamano, req, dueno)?;
+        if d == 0 && req & memf::CHIP != 0 {
+            return self.reservar(tamano, req & !memf::CHIP, dueno);
+        }
+        Ok(d)
     }
 
     /// `AllocAbs`: reserva `[dir, dir + tamano)` (ampliado a bloques de 8) si está libre. Devuelve el principio
