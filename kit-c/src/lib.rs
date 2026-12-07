@@ -218,8 +218,11 @@ struct Ventana {
 /// Dash, desde 4 GB, y de los PIE, de 128 a 256 GB).
 const VA_VENTANAS: usize = 0x50_0000_0000;
 const SITIO: usize = 0x1000_0000;
-const MAX_ANCHO: i32 = 1920;
-const MAX_ALTO: i32 = 1200;
+/// Lo más grande de una ventana: lo que cabe en un sitio (8192 × 8192 × 4 = 256 MB). Antes era 1920 × 1200, y en una
+/// pantalla mayor (2560 × 1440) lo que pasaba de ahí salía negro en el escritorio (lo vio el usuario).
+const MAX_ANCHO: i32 = 8192;
+const MAX_ALTO: i32 = 8192;
+const _: () = assert!(MAX_ANCHO as usize * MAX_ALTO as usize * 4 <= SITIO);
 /// Lo más pequeño de una ventana (Material 3: un diálogo mide al menos 280).
 const MIN_ANCHO: i32 = 280;
 /// El objeto del tema del sistema (`dashos_tema_v1`), como en Ajustes.
