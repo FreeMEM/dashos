@@ -124,6 +124,16 @@ impl Clase for Zona {
         true
     }
 
+    /// (pinta solo dentro de su sitio)
+    fn halo(&self) -> i32 {
+        0
+    }
+
+    /// (cada píxel, encima de la superficie: lo transparente deja ver su color)
+    fn opaco(&self) -> bool {
+        true
+    }
+
     fn usa_teclado(&self) -> bool {
         true
     }

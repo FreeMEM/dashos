@@ -104,5 +104,8 @@ int32_t dash_ui_balance(void);
 /* Botones separados por "|": devuelve 1, 2... desde la izquierda y 0 el último (o al cerrar) */
 int32_t dash_ui_request(int32_t ventana, const char *titulo, const char *texto, const char *botones);
 int32_t dash_ui_wait_event(void);                                 /* -1: acabar */
+/* Como dash_ui_wait_event, esperando como mucho ms: 0 si no llegó nada (en el escritorio, también si otro hilo
+   despierta al programa) */
+int32_t dash_ui_wait_event_until(int32_t ms);
 
 #endif

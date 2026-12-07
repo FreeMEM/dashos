@@ -1238,6 +1238,68 @@ pub struct Interfaz {
     elegidos: alloc::collections::VecDeque<u32>,
     /// F10 con los menús en la barra: el programa tiene que pedir al compositor que los abra allí.
     pub abrir_fuera: bool,
+    /// Cómo quedó el último dibujo: con esto, `dibujar_cambios` repinta solo lo que cambió.
+    dibujado: Option<Dibujado>,
+}
+
+/// Lo que hace falta saber del último dibujo para repintar solo lo que cambia: si algo de esto es distinto, se repinta
+/// todo.
+#[derive(Clone, PartialEq)]
+struct Dibujado {
+    tamano: (i32, i32),
+    area: Rect,
+    sitios: Vec<(Obj, Rect)>,
+    tema: Tema,
+    esquinas: i32,
+    /// Encima, pulsado, foco y si el foco vino del teclado: lo que cambia la capa de un control.
+    estado: (Option<Obj>, Option<Obj>, Option<Obj>, bool),
+    /// Un desplegable o los menús de la fila abiertos: van encima de todo, se repinta entero.
+    menus_abiertos: bool,
+}
+
+/// Lo que puede pintar un objeto fuera de su sitio (sombras, el anillo del foco): lo mismo que se le deja al dibujar.
+const HALO: i32 = 20;
+/// Con más de este tanto por ciento de la ventana por repintar, se repinta entera (un solo rectángulo).
+const PARTE_MAX: i64 = 95;
+/// Lo más de rectángulos que se dicen al compositor; con más, se juntan en uno.
+const MAX_RECTS: usize = 8;
+
+/// El rectángulo que cubre a los dos.
+fn cubrir(a: Rect, b: Rect) -> Rect {
+    if a.vacio() {
+        return b;
+    }
+    if b.vacio() {
+        return a;
+    }
+    let (x0, y0) = (a.x.min(b.x), a.y.min(b.y));
+    let (x1, y1) = ((a.x + a.w).max(b.x + b.w), (a.y + a.h).max(b.y + b.h));
+    Rect::new(x0, y0, x1 - x0, y1 - y0)
+}
+
+/// Junta los rectángulos que se tocan (y todos en uno si quedan más de `MAX_RECTS`).
+fn juntar(mut rects: Vec<Rect>) -> Vec<Rect> {
+    rects.retain(|r| !r.vacio());
+    let mut hecho = false;
+    while !hecho {
+        hecho = true;
+        'fuera: for i in 0..rects.len() {
+            for j in i + 1..rects.len() {
+                if !rects[i].dentro(-1).cruce(rects[j]).vacio() {
+                    let r = cubrir(rects[i], rects[j]);
+                    rects[i] = r;
+                    rects.swap_remove(j);
+                    hecho = false;
+                    break 'fuera;
+                }
+            }
+        }
+    }
+    if rects.len() > MAX_RECTS {
+        let todo = rects.iter().fold(Rect::default(), |a, &b| cubrir(a, b));
+        return alloc::vec![todo];
+    }
+    rects
 }
 
 /// Lo más que separa los dos clics de un doble clic, en ms (lo de MUI y Workbench por defecto).
@@ -1271,6 +1333,7 @@ impl Interfaz {
             menus: None,
             elegidos: alloc::collections::VecDeque::new(),
             abrir_fuera: false,
+            dibujado: None,
         }
     }
 
@@ -1429,7 +1492,7 @@ impl Interfaz {
         for (o, r) in sitios {
             let estado = self.estado(o);
             let obj = self.arbol.objeto(o).unwrap();
-            l.recortar(r.dentro(-20));
+            l.recortar(r.dentro(-obj.clase.halo()));
             obj.clase.dibujar(&obj.attrs, l, r, &mut self.ctx, estado);
             l.soltar_recorte();
         }
@@ -1444,6 +1507,93 @@ impl Interfaz {
         }
         l.esquinas_transparentes(todo, self.esquinas);
         self.arbol.sucios();
+        self.dibujado = Some(self.foto(l));
+    }
+
+    /// Lo que hace falta para saber, la próxima vez, qué cambió.
+    fn foto(&self, l: &Lienzo) -> Dibujado {
+        Dibujado {
+            tamano: (l.ancho, l.alto),
+            area: self.area,
+            sitios: self.sitios.iter().map(|(o, r)| (*o, *r)).collect(),
+            tema: self.ctx.tema,
+            esquinas: self.esquinas,
+            estado: (self.encima, self.pulsado, self.foco, self.foco_teclado),
+            menus_abiertos: self.menu.is_some() || self.menus.as_ref().is_some_and(|m| m.abierto()),
+        }
+    }
+
+    /// Como `dibujar`, pero solo lo que cambió desde el último dibujo en este mismo búfer: los objetos sucios, los que
+    /// cambian de capa (encima, pulsado, foco) y lo que tocan. Devuelve lo repintado (para el `damage` de Wayland):
+    /// vacío si no cambió nada. Si cambió algo de toda la ventana (el tamaño, dónde va cada cosa, el tema, un menú
+    /// abierto), lo dibuja todo. El búfer tiene que ser el mismo del último dibujo (si no, `olvidar_dibujo`).
+    pub fn dibujar_cambios(&mut self, l: &mut Lienzo) -> Vec<Rect> {
+        let todo = Rect::new(0, 0, l.ancho, l.alto);
+        self.sincronizar_menu();
+        let ahora = self.foto(l);
+        let antes = match self.dibujado.take() {
+            Some(d) if !d.menus_abiertos && !ahora.menus_abiertos && d.tamano == ahora.tamano && d.area == ahora.area
+                && d.tema == ahora.tema && d.esquinas == ahora.esquinas && d.sitios == ahora.sitios => d,
+            _ => {
+                self.dibujar(l);
+                self.dibujado = Some(ahora);
+                return alloc::vec![todo];
+            }
+        };
+        // Lo sucio y lo que cambia de capa.
+        let mut cambiados = self.arbol.sucios();
+        let (e0, e1) = (antes.estado, ahora.estado);
+        for (a, b) in [(e0.0, e1.0), (e0.1, e1.1), (e0.2, e1.2)] {
+            if a != b {
+                cambiados.extend(a);
+                cambiados.extend(b);
+            }
+        }
+        if e0.3 != e1.3 {
+            cambiados.extend(e1.2);
+        }
+        let halo = |i: &Self, o: Obj| i.arbol.objeto(o).map_or(HALO, |ob| ob.clase.halo());
+        let mut rects: Vec<Rect> = cambiados.iter().filter_map(|&o| Some(self.sitios.get(&o)?.dentro(-halo(self, o)).cruce(todo))).collect();
+        // La fila de menús (lo que hay encima dentro de ella puede cambiar sin que se sepa).
+        if self.alto_menus() > 0 {
+            rects.push(Rect::new(self.area.x, self.area.y, self.area.w, crate::menus::FILA).cruce(todo));
+        }
+        let rects = juntar(rects);
+        let area: i64 = rects.iter().map(|r| r.w as i64 * r.h as i64).sum();
+        if area * 100 > todo.w as i64 * todo.h as i64 * PARTE_MAX {
+            self.dibujar(l);
+            self.dibujado = Some(ahora);
+            return alloc::vec![todo];
+        }
+        for &d in &rects {
+            l.recortar(d);
+            let tapado = self.sitios.iter().any(|(o, r)| r.cruce(d) == d && self.arbol.objeto(*o).is_some_and(|ob| ob.clase.opaco()));
+            if !tapado {
+                l.borrar(d, self.ctx.tema.superficie);
+            }
+            let sitios: Vec<(Obj, Rect)> = self.sitios.iter().filter(|&(&o, r)| !r.dentro(-halo(self, o)).cruce(d).vacio()).map(|(o, r)| (*o, *r)).collect();
+            for (o, r) in sitios {
+                let estado = self.estado(o);
+                let obj = self.arbol.objeto(o).unwrap();
+                l.recortar(r.dentro(-obj.clase.halo()));
+                obj.clase.dibujar(&obj.attrs, l, r, &mut self.ctx, estado);
+                l.soltar_recorte();
+            }
+            if let (Some(mn), true) = (self.menus.as_ref(), self.alto_menus() > 0) {
+                let t = self.ctx.tema;
+                l.rellenar(Rect::new(self.area.x, self.area.y + crate::menus::FILA - 1, self.area.w, 1), t.variante_contorno);
+                mn.dibujar_fila(l, &t, &mut self.ctx.medium, (0, 0));
+            }
+            l.esquinas_transparentes(todo, self.esquinas);
+            l.soltar_recorte();
+        }
+        self.dibujado = Some(ahora);
+        rects
+    }
+
+    /// Que el próximo `dibujar_cambios` lo dibuje todo (otro búfer, o lo que había en él ya no vale).
+    pub fn olvidar_dibujo(&mut self) {
+        self.dibujado = None;
     }
 
     fn bajo(&self, x: i32, y: i32) -> Option<Obj> {
@@ -2760,5 +2910,139 @@ mod pruebas_ocultar {
         i.colocar(Rect::new(0, 0, 300, 300));
         assert_eq!(i.sitios[&t2].y, y2);
         assert!(i.sitios.contains_key(&b1));
+    }
+}
+
+#[cfg(test)]
+mod pruebas_cambios {
+    extern crate std;
+    use super::*;
+    use alloc::vec;
+
+    /// Repintar solo lo que cambió (`dibujar_cambios`) deja la ventana igual, píxel a píxel, que dibujarla entera, paso a
+    /// paso: el ratón por encima de todo, clics, el desplegable abierto y cerrado, el foco con el tabulador, textos que
+    /// cambian, la rueda en una lista, la zona de dibujo pintada otra vez y los menús de la fila. Y lo repintado es
+    /// poco cuando cambia poco.
+    #[test]
+    fn repintar_solo_lo_cambiado_es_como_dibujarlo_todo() {
+        let mut a = Arbol::new();
+        let texto = a.crear(Texto, &[(atr::TEXTO, Valor::Texto("Volumen: 50".into()))]);
+        let desl = a.crear(Deslizador, &[(atr::VALOR, Valor::Int(50))]);
+        let casilla = a.crear(Casilla, &[(atr::VALOR, Valor::Bool(false)), (atr::ETIQUETA, Valor::Texto("Casilla".into()))]);
+        let campo = a.crear(Campo, &[(atr::TEXTO, Valor::Texto("DashOS".into())), (atr::ETIQUETA, Valor::Texto("Nombre".into()))]);
+        let ciclo = a.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto("Uno|Dos|Tres".into())), (atr::VALOR, Valor::Int(0))]);
+        let lista = a.crear(Lista, &[(atr::OPCIONES, Valor::Texto("a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p".into())), (atr::FILAS, Valor::Int(4))]);
+        let zona = crate::zona::Zona::new(120, 60);
+        let pintura = zona.estado.clone();
+        let z = a.crear(zona, &[]);
+        let cancelar = a.crear(Boton, &[(atr::TEXTO, Valor::Texto("Cancelar".into())), (atr::ESTILO, Valor::Int(2))]);
+        let aceptar = a.crear(Boton, &[(atr::TEXTO, Valor::Texto("Aceptar".into()))]);
+        a.notificar(desl, atr::VALOR, crate::objetos::Cuando::Siempre, texto, atr::TEXTO, crate::objetos::Que::Formato("Volumen: {}".into()));
+        let raiz = Hijo::Columna(vec![
+            Hijo::Obj(texto),
+            Hijo::Fila(vec![Hijo::Obj(desl), Hijo::Obj(casilla)]),
+            Hijo::Obj(campo),
+            Hijo::Obj(ciclo),
+            Hijo::Fila(vec![Hijo::Obj(lista), Hijo::Obj(z)]),
+            Hijo::Fila(vec![Hijo::Obj(cancelar), Hijo::Obj(aceptar)]),
+        ]);
+        let mut i = Interfaz::new(a, raiz, Tema::CLARO);
+        i.esquinas = 16;
+        i.poner_menus(crate::menus::Datos::leer(b"menus 1\nM\tProyecto\nE\t1\tNuevo\tCtrl+N\nM\tVer\nE\t3\tRejilla\t\tc\n").unwrap());
+        let (w, h) = (480, 560);
+        i.colocar(Rect::new(0, 0, w, h));
+        let mut parcial = vec![0u32; (w * h) as usize];
+        let mut entero = vec![0u32; (w * h) as usize];
+        let comparar = |i: &mut Interfaz, parcial: &mut [u32], entero: &mut [u32], paso: &str| -> i64 {
+            let rects = i.dibujar_cambios(&mut Lienzo::new(parcial, w, h, w as usize));
+            i.dibujar(&mut Lienzo::new(entero, w, h, w as usize));
+            if let Some(k) = (0..parcial.len()).find(|&k| parcial[k] != entero[k]) {
+                panic!("{paso}: distinto en ({}, {}): {:08x} en vez de {:08x} (repintado: {rects:?})", k as i32 % w, k as i32 / w, parcial[k], entero[k]);
+            }
+            rects.iter().map(|r| r.w as i64 * r.h as i64).sum()
+        };
+        let centro = |i: &Interfaz, o: Obj| {
+            let r = i.sitios[&o];
+            (r.x + r.w / 2, r.y + r.h / 2)
+        };
+        assert_eq!(comparar(&mut i, &mut parcial, &mut entero, "el primero"), (w * h) as i64);
+        assert_eq!(comparar(&mut i, &mut parcial, &mut entero, "sin cambios"), crate::menus::FILA as i64 * w as i64, "sin cambios, solo la fila de menús");
+        // El ratón por encima de cada cosa, y por la fila de menús.
+        for o in [texto, desl, casilla, campo, ciclo, lista, z, cancelar, aceptar] {
+            let (x, y) = centro(&i, o);
+            i.raton(x, y, false);
+            let n = comparar(&mut i, &mut parcial, &mut entero, "encima");
+            assert!(n < (w * h) as i64 * 3 / 4, "encima de {o}: se repintó casi todo ({n})");
+        }
+        let t = i.menus.as_ref().unwrap().sitio_titulo(1).unwrap();
+        i.raton(t.x + 4, t.y + 4, false);
+        comparar(&mut i, &mut parcial, &mut entero, "encima de un menú");
+        // Clics: la casilla, el deslizador (cambia el texto), un botón.
+        for o in [casilla, desl, aceptar] {
+            let (x, y) = centro(&i, o);
+            i.raton(x, y, true);
+            comparar(&mut i, &mut parcial, &mut entero, "pulsado");
+            i.raton(x, y, false);
+            comparar(&mut i, &mut parcial, &mut entero, "soltado");
+        }
+        // El desplegable: abierto, encima de una opción, cerrado con otra elegida.
+        let (x, y) = centro(&i, ciclo);
+        i.raton(x, y, true);
+        i.raton(x, y, false);
+        comparar(&mut i, &mut parcial, &mut entero, "desplegable abierto");
+        i.tecla(108, true);
+        i.tecla(108, false);
+        comparar(&mut i, &mut parcial, &mut entero, "abajo en el desplegable");
+        i.tecla(28, true);
+        i.tecla(28, false);
+        comparar(&mut i, &mut parcial, &mut entero, "desplegable cerrado");
+        // Un menú de la fila, abierto y cerrado.
+        let t = i.menus.as_ref().unwrap().sitio_titulo(0).unwrap();
+        i.raton(t.x + 4, t.y + 4, true);
+        i.raton(t.x + 4, t.y + 4, false);
+        comparar(&mut i, &mut parcial, &mut entero, "menú abierto");
+        i.tecla(1, true);
+        i.tecla(1, false);
+        comparar(&mut i, &mut parcial, &mut entero, "menú cerrado");
+        // El foco con el tabulador, y escribir en el campo.
+        for _ in 0..4 {
+            i.tecla(15, true);
+            i.tecla(15, false);
+            comparar(&mut i, &mut parcial, &mut entero, "tabulador");
+        }
+        let (x, y) = centro(&i, campo);
+        i.raton(x, y, true);
+        i.raton(x, y, false);
+        for codigo in [30, 31, 14] {
+            i.tecla(codigo, true);
+            i.tecla(codigo, false);
+            comparar(&mut i, &mut parcial, &mut entero, "escribir");
+        }
+        // La rueda en la lista; un texto puesto por el programa.
+        let (x, y) = centro(&i, lista);
+        i.rueda(x, y, 2);
+        comparar(&mut i, &mut parcial, &mut entero, "rueda");
+        i.arbol.poner(texto, atr::TEXTO, Valor::Texto("Otro texto más largo".into()));
+        let n = comparar(&mut i, &mut parcial, &mut entero, "texto");
+        assert!(n < (w * h) as i64 / 2, "un texto: se repintó casi todo ({n})");
+        // La zona pintada por el programa y enseñada; el puntero que se mueve encima no la repinta.
+        {
+            let mut e = pintura.borrow_mut();
+            let (px, _, _) = e.a_medida();
+            for (k, p) in px.iter_mut().enumerate() {
+                *p = 0xff00_0000 | (k as u32).wrapping_mul(2654435761) >> 8;
+            }
+        }
+        let v = i.arbol.leer(z, atr::VERSION).map_or(0, Valor::int) + 1;
+        i.arbol.poner(z, atr::VERSION, Valor::Int(v));
+        comparar(&mut i, &mut parcial, &mut entero, "zona");
+        let (x, y) = centro(&i, z);
+        i.raton(x + 3, y + 1, false);
+        comparar(&mut i, &mut parcial, &mut entero, "puntero que llega a la zona");
+        i.raton(x + 5, y + 2, false);
+        assert_eq!(comparar(&mut i, &mut parcial, &mut entero, "puntero en la zona"), crate::menus::FILA as i64 * w as i64);
+        // El tema oscuro: todo.
+        i.ctx.tema = Tema::OSCURO;
+        assert_eq!(comparar(&mut i, &mut parcial, &mut entero, "tema"), (w * h) as i64);
     }
 }

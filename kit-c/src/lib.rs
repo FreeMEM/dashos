@@ -685,7 +685,8 @@ impl Estado {
         self.ventanas.iter().filter(|v| v.sup.is_some()).count()
     }
 
-    /// Dibuja la ventana `w` y lo enseña (con `adjuntar`, su búfer nuevo).
+    /// Dibuja la ventana `w` y lo enseña (con `adjuntar`, su búfer nuevo): solo lo que cambió desde la última vez, y
+    /// eso es lo que se le dice al compositor que cambió (`damage`). Si no cambió nada, no se le manda nada.
     fn pintar(&mut self, w: usize, adjuntar: bool) {
         let v = &mut self.ventanas[w];
         let (Some(i), Some(s)) = (v.interfaz.as_mut(), v.sup.as_mut()) else { return };
@@ -696,17 +697,25 @@ impl Estado {
             i.colocar(Rect::new(0, 0, s.medida.0, s.medida.1));
             v.recolocar = false;
         }
+        if adjuntar {
+            i.olvidar_dibujo();
+        }
         let (ancho, alto) = s.medida;
-        {
+        let danos = {
             let px = s.lamina.px((ancho * alto) as usize);
             let mut l = Lienzo::new(px, ancho, alto, ancho as usize);
-            i.dibujar(&mut l);
+            i.dibujar_cambios(&mut l)
+        };
+        if danos.is_empty() && !adjuntar {
+            return;
         }
         let mut e = Escritor::new();
         if adjuntar {
             e.empezar(s.sup, wl_surface::req::ATTACH).uint(s.bufer).int(0).int(0).fin();
         }
-        e.empezar(s.sup, wl_surface::req::DAMAGE).int(0).int(0).int(ancho).int(alto).fin();
+        for r in &danos {
+            e.empezar(s.sup, wl_surface::req::DAMAGE).int(r.x).int(r.y).int(r.w).int(r.h).fin();
+        }
         e.empezar(s.sup, wl_surface::req::COMMIT).fin();
         self.mandar(&e);
     }
@@ -996,6 +1005,12 @@ impl Estado {
     /// Espera eventos del compositor hasta que haya uno en la cola que cumpla `vale`; lo saca y lo devuelve. -1 si se
     /// corta la conexión o no queda ninguna ventana abierta.
     fn esperar(&mut self, vale: impl Fn(i32) -> bool) -> i32 {
+        self.esperar_hasta(vale, None)
+    }
+
+    /// Como `esperar`; con `hasta` (la hora de `dashos::ahora_us`), 0 si llega esa hora sin nada en la cola, o antes si
+    /// la espera se corta sin evento (en el escritorio, otro hilo que despierta al programa: `dash_ui_wait_event_until`).
+    fn esperar_hasta(&mut self, vale: impl Fn(i32) -> bool, hasta: Option<u64>) -> i32 {
         loop {
             if let Some(k) = cola().iter().position(|&id| vale(id)) {
                 return cola().remove(k).unwrap();
@@ -1017,21 +1032,31 @@ impl Estado {
             if self.abiertas() == 0 {
                 return -1;
             }
-            // C4: el temporizador (`dash_ui_timer`): su evento al llegar la hora; hasta entonces, se espera con plazo.
-            let evento = match self.reloj {
-                Some((fin, id)) => {
-                    let ahora = dashos::ahora_us();
-                    if ahora >= fin {
-                        self.reloj = None;
-                        cola().push_back(id);
-                        continue;
-                    }
-                    match self.cliente.as_mut().map(|c| c.evento_plazo(fin - ahora)) {
-                        Some(Ok(Some(ev))) => Some(ev),
-                        Some(Ok(None)) => continue,
-                        _ => None,
-                    }
-                }
+            // C4: el temporizador (`dash_ui_timer`): su evento al llegar la hora; hasta entonces, se espera con plazo. Y
+            // con `hasta`, como mucho hasta entonces.
+            let ahora = dashos::ahora_us();
+            if let Some((fin, id)) = self.reloj
+                && ahora >= fin
+            {
+                self.reloj = None;
+                cola().push_back(id);
+                continue;
+            }
+            if hasta.is_some_and(|h| ahora >= h) {
+                return 0;
+            }
+            let fin = match (self.reloj.map(|r| r.0), hasta) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            };
+            let evento = match fin {
+                Some(fin) => match self.cliente.as_mut().map(|c| c.evento_plazo(fin - ahora)) {
+                    Some(Ok(Some(ev))) => Some(ev),
+                    // (sin evento: la hora, o la espera cortada; con `hasta`, se vuelve)
+                    Some(Ok(None)) if hasta.is_some() && self.reloj.is_none_or(|r| dashos::ahora_us() < r.0) => return 0,
+                    Some(Ok(None)) => continue,
+                    _ => None,
+                },
                 None => self.cliente.as_mut().and_then(|c| c.evento()),
             };
             let Some((o, orden, cuerpo)) = evento else { return -1 };
@@ -2066,4 +2091,14 @@ pub extern "C" fn dash_ui_poll_event() -> i32 {
 pub extern "C" fn dash_ui_wait_event() -> i32 {
     let e = est();
     e.esperar(|id| !(PREGUNTA..=PREGUNTA + 64).contains(&id))
+}
+
+/// Como `dash_ui_wait_event`, esperando como mucho `ms` milisegundos: 0 si no llegó nada. En el escritorio vuelve
+/// antes (con 0) si otro hilo despierta al programa: así `mui_wait_event_signals` de Dash atiende a sus tareas al
+/// momento, sin esperar a un temporizador.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_wait_event_until(ms: i32) -> i32 {
+    let e = est();
+    let hasta = dashos::ahora_us().saturating_add(ms.max(0) as u64 * 1000);
+    e.esperar_hasta(|id| !(PREGUNTA..=PREGUNTA + 64).contains(&id), Some(hasta))
 }

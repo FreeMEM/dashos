@@ -161,6 +161,15 @@ pub trait Clase {
         _estado: crate::tema::Estado,
     ) {
     }
+    /// Lo que puede pintar fuera de su sitio, por cada lado (sombras, el anillo del foco): lo que se repinta alrededor
+    /// cuando cambia. 20 de serie.
+    fn halo(&self) -> i32 {
+        20
+    }
+    /// Si cubre todo su sitio con lo suyo (no deja ver el fondo): lo que va debajo no hace falta borrarlo.
+    fn opaco(&self) -> bool {
+        false
+    }
     /// Si se le puede pulsar.
     fn pulsable(&self) -> bool {
         false
@@ -259,7 +268,10 @@ impl Arbol {
             return;
         }
         obj.attrs.insert(a, v.clone());
-        obj.sucio = true;
+        // (los atributos que son solo avisos de un evento no cambian cómo se ve)
+        if !matches!(a, atr::CLIC | atr::DOBLE | atr::ENTRADA | atr::MOVIMIENTO) {
+            obj.sucio = true;
+        }
         if self.profundidad >= MAX_CADENA {
             return;
         }

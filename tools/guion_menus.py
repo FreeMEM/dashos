@@ -163,6 +163,16 @@ def teclas(*nombres, pausa=0.25):
     mandar(*["sendkey " + n for n in nombres], pausa=pausa)
 
 
+# El alto de la ventana de Dash (kit-c), lo que dice ella al abrirse.
+ALTO_DASH = 280
+
+
+def borde_dash(dx, dy):
+    """Un punto del borde izquierdo de la ventana de Dash en (dx, dy), que el Shell no tapa: a media altura. (Antes, a
+    300 px de arriba; con las medidas compactas del kit la ventana mide 280 de alto y el clic caía fuera.)"""
+    return dx + 12, dy + ALTO_DASH // 2
+
+
 def rel(dx, dy):
     """Mueve el ratón (dx, dy) desde donde está, a pasos cortos (para no saltar por encima de nada)."""
     pasos = []
@@ -242,12 +252,13 @@ def principal():
         return
     apuntar("entra Ana")
     # La ventana de Dash: dónde está (el compositor) y dónde su menú (ella).
-    d = esperar(r'(\[dash-ui\] ventana "Dash (?:en|on) DashOS" en pantalla \((\d+)x\d+\)[^\n]*)', 90)
+    d = esperar(r'(\[dash-ui\] ventana "Dash (?:en|on) DashOS" en pantalla \((\d+)x(\d+)\)[^\n]*)', 90)
     v = esperar(r"\[compositor\] ventana de dash-ventana en \((\d+), (\d+)\)", 30)
     if not d or not v:
         return
     dx, dy = int(v[-1][0]), int(v[-1][1])
-    ancho_dash = int(d[-1][1])
+    global ALTO_DASH
+    ancho_dash, ALTO_DASH = int(d[-1][1]), int(d[-1][2])
     menu_dash = sitios(d[-1][0])
     apuntar(f"la ventana de Dash en ({dx}, {dy}), su menú: {menu_dash}")
     time.sleep(2)
@@ -338,7 +349,7 @@ def principal():
     # 5. La ventana de Dash, otra vez delante: sus menús en la barra.
     desde = largo()
     # Por su borde izquierdo, que el Shell no tapa.
-    clic(dx + 12, dy + 300)
+    clic(*borde_dash(dx, dy))
     b = esperar(r"(\[barra\] menús en la barra: \"Proyecto\"[^\n]*)", 20, desde)
     ir_a(790, 590)
     capturar("09-barra-kitc")
@@ -388,7 +399,7 @@ def pulido(dx, dy, ancho_dash, menu_dash, sx, sy):
     teclas("ret")
     debe(r"\[shell\] menú: Borrar la pantalla", 15, desde, "Intro en el menú del Shell no eligió Borrar la pantalla")
     # 8. La ventana de Dash (kit-c), dentro: delante por su borde izquierdo (lo mismo que en el paso 5).
-    clic(dx + 12, dy + 300)
+    clic(*borde_dash(dx, dy))
     time.sleep(1)
     desde = largo()
     teclas("f10", "right", "end")
@@ -634,7 +645,7 @@ def pulido(dx, dy, ancho_dash, menu_dash, sx, sy):
 def ver_kitc(dx, dy):
     """12. El menú "Ver" de la ventana de Dash (kit-c): una casilla, opciones y un submenú."""
     debe(r"\[dash-ventana\] submenú dentro de otro: 0", 5, 0, "kit-c no da error con un submenú dentro de otro")
-    clic(dx + 12, dy + 300)
+    clic(*borde_dash(dx, dy))
     time.sleep(1)
     desde = largo()
     teclas("f10", "right", "right")
