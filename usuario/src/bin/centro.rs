@@ -1265,6 +1265,15 @@ fn barra_al_dia(de_donde: &str) {
 
 /// C3: una petición al fondo de escritorio (por la llave 4), con una llave para la respuesta: (estado, semilla, ancho,
 /// alto, milisegundos) y el nombre del que se ve (tras "semilla"). Leer una imagen grande en QEMU tarda: hasta 30 s.
+/// S50, fase 2: lo que trae un tema fijo además de sus colores: si es oscuro y su fondo (en `SYS:Fondos`).
+fn tema_completo(color: u32) -> Option<(bool, &'static str)> {
+    match color | 0xff00_0000 {
+        c if c == kit::tema::ZAFIRO => Some((false, "zafiro.png")),
+        c if c == kit::tema::TERMINAL => Some((true, "terminal.png")),
+        _ => None,
+    }
+}
+
 fn al_fondo(pedido: &str) -> (i32, u32, u32, u32, u32, String) {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 20 + 64];
@@ -3586,7 +3595,18 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                     let antes = ap;
                     match v {
                         0 | 1 => ap.oscuro = v == 1,
-                        k if (2..2 + COLORES.len() as i64).contains(&k) => ap.color = (k - 2) as usize,
+                        k if (2..2 + COLORES.len() as i64).contains(&k) => {
+                            ap.color = (k - 2) as usize;
+                            // S50, fase 2: un tema fijo (Zafiro, Terminal) trae su modo y su fondo, si está en la lista.
+                            if let Some((oscuro, fondo)) = tema_completo(COLORES[ap.color].1) {
+                                ap.oscuro = oscuro;
+                                if lista_fondos.iter().any(|f| f == fondo) {
+                                    let (estado, ..) = al_fondo(&alloc::format!("poner {}", fondo));
+                                    let guardado = if estado == 0 { guardar_en_envarc(FICHERO_FONDO_ENV) } else { -1 };
+                                    println!("  [centro] Tema {}: modo {}, fondo {} ({}; guardado: {})", COLORES[ap.color].0, if oscuro { "oscuro" } else { "claro" }, fondo, estado, guardado);
+                                }
+                            }
+                        }
                         // C3: el color del fondo: su semilla, y sus esquemas si no estaban.
                         // S26: los programas de las cajas, como DashOS o con su aspecto de siempre. Se guarda y se da al
                         // compositor, que lo reparte a las cajas.
