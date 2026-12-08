@@ -228,7 +228,8 @@ pub const LANZAR_AMIGA: u32 = 33;
 pub const MAX_CAMINO_AMIGA: usize = 200;
 /// De la barra o el dock (L5 de `docs/CAJA_LINUX_X86_LOOP.md`): abrir un programa de la caja Linux (orden, largo (u32) y
 /// el nombre de su `.desktop`, sin ".desktop": `firefox`; letras, cifras, '.', '_' y '-', hasta `MAX_PROGRAMA_LINUX`).
-/// Como `LANZAR_AMIGA`, a la caja que escucha (la caja Linux también se apunta con `ESCUCHAR_LANZAR`).
+/// Como `LANZAR_AMIGA`, a la caja que escucha (la caja Linux también se apunta con `ESCUCHAR_LANZAR`). Sin nombre (largo
+/// 0) solo lo manda `sesiones` al entrar alguien: que la caja se encienda ya, sin abrir nada.
 pub const LANZAR_LINUX: u32 = 34;
 pub const MAX_PROGRAMA_LINUX: usize = 64;
 /// Todo es una caja, tarea 3: de la barra, el dock, el Workbench o el explorador (`LANZADORES`), los programas instalados

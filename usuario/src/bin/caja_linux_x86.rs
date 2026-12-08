@@ -290,6 +290,13 @@ fn hilo_ordenes(lectura: u64) -> u64 {
             continue;
         }
         let nl = u32::from_le_bytes(b[4..8].try_into().unwrap()) as usize;
+        if nl == 0 {
+            // Sin nombre: alguien entró en DashOS; la caja se enciende ya (sin abrir nada).
+            if !ENCENDER.swap(true, Ordering::AcqRel) {
+                println!("  [caja-linux] alguien entró: la caja se enciende");
+            }
+            continue;
+        }
         let Some(id) = b.get(8..8 + nl).filter(|id| nl <= ps::MAX_PROGRAMA_LINUX && 8 + nl <= n as usize && !id.is_empty())
         else {
             continue;
@@ -449,6 +456,8 @@ impl Agente {
 }
 
 static AGENTE_LISTO: AtomicBool = AtomicBool::new(false);
+/// Alguien entró en DashOS (`LANZAR_LINUX` sin nombre): la caja arranca Linux sin esperar a su primer programa.
+static ENCENDER: AtomicBool = AtomicBool::new(false);
 
 impl ExtremoConsola for Agente {
     /// Lo que escribe el agente por hvc1, por líneas: "listo" y la lista de programas (lo demás lo dice por hvc0).
@@ -696,10 +705,10 @@ fn principal() -> u64 {
     println!("  [caja-linux] x86: los programas que pida DashOS, al agente del invitado: {}", if escucha { "sí" } else { "no" });
     if escucha && option_env!("DASHOS_CAJA_LINUX_YA").is_none() {
         println!("  [caja-linux] x86: espera al primer programa de Linux para arrancar");
-        while ORDENES.con(|q| q.is_empty()) {
+        while ORDENES.con(|q| q.is_empty()) && !ENCENDER.load(Ordering::Acquire) {
             dashos::dormir_us(100_000);
         }
-        println!("  [caja-linux] x86: se pide un programa: arranca Linux");
+        println!("  [caja-linux] x86: se pide un programa o entró alguien: arranca Linux");
     }
     let permiso = match pedir_permiso(sesiones) {
         Ok(p) => p,

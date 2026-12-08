@@ -2798,6 +2798,13 @@ fn principal() -> u64 {
                                             }
                                             println!("  [sesiones] pide a inicio la caja Amiga de {}: {}", vol.as_str(), r);
                                         }
+                                        // La caja Linux se enciende ya, sin esperar a su primer programa (lo pidió el
+                                        // usuario el 2026-12-08: abrir Firefox tardaba lo que tarda Arch en arrancar).
+                                        // `LANZAR_LINUX` sin nombre: encender, sin abrir nada.
+                                        let mut p = [0u8; 8];
+                                        p[0..4].copy_from_slice(&LANZAR_LINUX.to_le_bytes());
+                                        let r = mandar_o_esperar(OYENTE_LINUX.load(core::sync::atomic::Ordering::Acquire), &mut esperando[1], &p);
+                                        println!("  [sesiones] enciende la caja Linux al entrar {}: {}", vol.as_str(), r);
                                         // Su `RAM:`, con `T:` y `ENV:`, antes de que corra nada suyo.
                                         grupos_sesion[i] = ram_entrar(uid, vol.as_str(), &fichas, t_entrar);
                                         // S6b, S36: lo que concedió, de su `Home:Prefs/Permisos/`; y lo que se le concedió
