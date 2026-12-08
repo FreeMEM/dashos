@@ -486,6 +486,8 @@ pub fn inicial(programa: &str) -> String {
 /// El nombre que se enseña de un programa: el de `Programas/` tal cual; el de una caja, sin el prefijo.
 pub fn nombre_visible(programa: &str) -> &str {
     // A2: los de la caja Amiga llevan su ruta ("amiga:AmigaOS:Apps/hippoplayerupdate/HiP"): lo de tras la última barra.
+    // Con argumentos ("amiga:AmigaOS:Apps/HiP AmigaOS:Apps/Mods/mod.Elysium"), el nombre es el del programa.
+    let programa = if programa.starts_with("amiga:") { programa.split_whitespace().next().unwrap_or(programa) } else { programa };
     programa.rsplit([':', '/']).next().filter(|s| !s.is_empty()).unwrap_or(programa)
 }
 
@@ -993,6 +995,7 @@ mod pruebas {
         assert_eq!(inicial("ñu"), "Ñ");
         assert_eq!(nombre_visible("amiga:Workbench"), "Workbench");
         assert_eq!(nombre_visible("amiga:AmigaOS:Apps/hippoplayerupdate/HiP"), "HiP");
+        assert_eq!(nombre_visible("amiga:AmigaOS:Apps/hippoplayer/HiP AmigaOS:Apps/Mods/mod.Elysium"), "HiP");
         assert_eq!(inicial("amiga:AmigaOS:Apps/ProTracker41/ProTracker41"), "P");
         assert_eq!(nombre_visible("linux:"), "linux:");
     }

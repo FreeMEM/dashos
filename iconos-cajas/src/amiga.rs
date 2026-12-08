@@ -140,6 +140,81 @@ pub struct DiskObject<'a> {
     pub resto: &'a [u8],
 }
 
+/// La línea que separa los ToolTypes de la imagen de NewIcons (que va en ToolTypes: `IM1=` e `IM2=` detrás de ella).
+pub const LINEA_NEWICONS: &[u8] = b"*** DON'T EDIT THE FOLLOWING LINES!! ***";
+
+/// Cuántos de `tt` son de verdad: los de delante de la imagen de NewIcons (y de la línea en blanco que la precede).
+pub fn tooltypes_propios(tt: &[&[u8]]) -> usize {
+    match tt.iter().position(|t| *t == LINEA_NEWICONS || t.starts_with(b"IM1=") || t.starts_with(b"IM2=")) {
+        Some(i) if i > 0 && tt[i - 1] == b" " => i - 1,
+        Some(i) => i,
+        None => tt.len(),
+    }
+}
+
+/// N4 de la noche del 2026-12-08 (lo pidió el usuario: "en ocasiones es necesario editar en el icono parámetros que se
+/// le pueden pasar"): el mismo `.info` con otros ToolTypes, los de la persona; la imagen de NewIcons, si la hay, se
+/// queda detrás de ellos (si no, el icono se quedaría sin imagen). Lo de delante y lo de detrás (la ventana de
+/// herramienta, el `DrawerData2`, el `FORM ICON` de OS 3.5) se copian tal cual; sin ToolTypes, el puntero
+/// `do_ToolTypes` queda a cero.
+pub fn cambiar_tooltypes(bytes: &[u8], propios: &[&[u8]]) -> Result<Vec<u8>, Error> {
+    let viejos = disk_object(bytes)?.tooltypes;
+    let mut nuevos: Vec<&[u8]> = propios.to_vec();
+    nuevos.extend_from_slice(&viejos[tooltypes_propios(&viejos)..]);
+    let nuevos = &nuevos[..];
+    if bytes.len() < 2 || be16(bytes, 0) != MAGIA {
+        return Err(Error::NoEsIcono);
+    }
+    let mut l = Lector::new(bytes);
+    let cab = l.bytes(0x4e)?;
+    let segunda = be32(cab, 4 + 0x16) != 0;
+    let (con_herramienta, con_tooltypes, con_cajon) = (be32(cab, 0x32) != 0, be32(cab, 0x36) != 0, be32(cab, 0x42) != 0);
+    if con_cajon {
+        l.bytes(56)?;
+    }
+    planar(&mut l)?;
+    if segunda {
+        planar(&mut l)?;
+    }
+    if con_herramienta {
+        texto(&mut l)?;
+    }
+    let desde = bytes.len() - l.resto().len();
+    if con_tooltypes {
+        let cuenta = l.u32()? as usize;
+        let n = (cuenta / 4).saturating_sub(1);
+        if n > MAX_TOOLTYPES || n > l.resto().len() / 4 {
+            return Err(Error::MalFormado);
+        }
+        for _ in 0..n {
+            texto(&mut l)?;
+        }
+    }
+    let hasta = bytes.len() - l.resto().len();
+    let mut r = Vec::with_capacity(bytes.len() + nuevos.iter().map(|t| t.len() + 5).sum::<usize>() + 4);
+    r.extend_from_slice(&bytes[..desde]);
+    if !nuevos.is_empty() {
+        if nuevos.len() > MAX_TOOLTYPES || nuevos.iter().any(|t| t.contains(&0)) {
+            return Err(Error::MalFormado);
+        }
+        r.extend_from_slice(&(((nuevos.len() + 1) * 4) as u32).to_be_bytes());
+        for t in nuevos {
+            r.extend_from_slice(&((t.len() + 1) as u32).to_be_bytes());
+            r.extend_from_slice(t);
+            r.push(0);
+        }
+    }
+    r.extend_from_slice(&bytes[hasta..]);
+    // `do_ToolTypes` (0x36): distinto de cero si los hay (el valor da igual en el disco; se deja el que había).
+    let puntero: u32 = match (nuevos.is_empty(), con_tooltypes) {
+        (true, _) => 0,
+        (false, true) => be32(bytes, 0x36),
+        (false, false) => 0x0001_0000,
+    };
+    r[0x36..0x3a].copy_from_slice(&puntero.to_be_bytes());
+    Ok(r)
+}
+
 /// La imagen de una `struct Image` (20 bytes y sus planos).
 fn planar<'a>(l: &mut Lector<'a>) -> Result<Planar<'a>, Error> {
     let cab = l.bytes(20)?;

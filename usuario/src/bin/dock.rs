@@ -665,6 +665,8 @@ fn icono_amiga(programa: &str) -> Option<kit::imagen::Imagen> {
         return kit::png::leer(&ses.ventana()[..leidos as usize], 512 * 512).ok();
     }
     let ruta = programa.strip_prefix(ajustes::PREFIJO_AMIGA)?;
+    // Con argumentos ("amiga:AmigaOS:Apps/HiP AmigaOS:Apps/Mods/mod.Elysium"), el icono es el del programa.
+    let ruta = ruta.split_whitespace().next()?;
     let (vol, resto) = ruta.split_once(':')?;
     let base = match vol {
         v if v.eq_ignore_ascii_case("AmigaOS") => "Amiga/AmigaOS/",

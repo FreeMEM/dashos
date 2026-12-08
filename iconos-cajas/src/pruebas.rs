@@ -285,3 +285,33 @@ fn catalogo_de_verdad() {
     std::fs::write(sal, ppm).unwrap();
     std::println!("catálogo: {} programas; {bien} iconos PNG leídos, {mal} no", cat.len());
 }
+
+/// N4 (lo pidió el usuario): cambiar los ToolTypes de un icono deja lo demás igual (la imagen, la herramienta y el
+/// `FORM ICON` de detrás), y se pueden quitar todos y volver a ponerlos.
+#[test]
+fn cambiar_los_tooltypes() {
+    use crate::amiga::{cambiar_tooltypes, disk_object};
+    for (nombre, icono) in [("Programa", PROGRAMA), ("Brillo", BRILLO), ("Cristal", CRISTAL), ("Cajon", CAJON)] {
+        let antes = disk_object(icono).unwrap();
+        let nuevo = cambiar_tooltypes(icono, &[b"RTG=WINDOW", b"(TOOLPRI=0)", b""]).unwrap();
+        let d = disk_object(&nuevo).unwrap();
+        let propios = crate::amiga::tooltypes_propios(&d.tooltypes);
+        assert_eq!(d.tooltypes[..propios], std::vec![&b"RTG=WINDOW"[..], b"(TOOLPRI=0)", b""], "{nombre}");
+        // La imagen de NewIcons (si la hay), detrás y sin tocar.
+        let viejos = crate::amiga::tooltypes_propios(&antes.tooltypes);
+        assert_eq!(d.tooltypes[propios..], antes.tooltypes[viejos..], "{nombre}");
+        assert_eq!(d.herramienta, antes.herramienta, "{nombre}");
+        assert_eq!(d.resto, antes.resto, "{nombre}");
+        assert_eq!(d.imagen1.datos, antes.imagen1.datos, "{nombre}");
+        // La imagen que se ve, igual.
+        assert_eq!(crate::amiga::leer(&nuevo).unwrap().normal.px, crate::amiga::leer(icono).unwrap().normal.px, "{nombre}");
+        // Sin ninguno, y otra vez con los de antes: el mismo fichero.
+        let sin = cambiar_tooltypes(&nuevo, &[]).unwrap();
+        assert_eq!(crate::amiga::tooltypes_propios(&disk_object(&sin).unwrap().tooltypes), 0, "{nombre}");
+        let otra_vez = cambiar_tooltypes(&sin, &antes.tooltypes[..viejos]).unwrap();
+        if !antes.tooltypes.is_empty() {
+            assert_eq!(otra_vez, icono, "{nombre}: con sus ToolTypes de antes, el mismo fichero");
+        }
+    }
+    assert!(cambiar_tooltypes(b"nada", &[]).is_err());
+}
