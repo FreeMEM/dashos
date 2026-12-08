@@ -80,7 +80,7 @@ apunta en la lista solo (S48: `Paq` se entera).
 Lo que no se toma de NixOS: el lenguaje Nix, el almacén con huellas (`/nix/store`) y recompilar desde la receta. Es
 mucho más de lo que hace falta, y la caja Linux ya trae su gestor.
 
-### Nada se instala sin que `Paq` se entere (propuesto)
+### Nada se instala sin que `Paq` se entere
 
 Lo pidió el usuario el 2026-12-08. La regla: lo que DashOS sirve (sus volúmenes, el de la caja Amiga, la capa de la
 caja Linux), DashOS lo ve escribir; lo que no se puede impedir sin quitarle libertad a la persona, se apunta.
@@ -113,7 +113,9 @@ caja Linux), DashOS lo ve escribir; lo que no se puede impedir sin quitarle libe
 - **El modelo**: base inmutable, capa de todos y capa de cada persona, en los tres mundos ("sí al modelo").
 - **Amiga**: el AmigaOS de fábrica más la capa de cada persona.
 - **Linux**: una caja por persona sobre una base común, con su capa.
-- Sin contestar aún: la lista declarativa con generaciones (pregunta 2).
+- **La lista declarativa** con generaciones, en pequeño (sin el lenguaje ni el almacén de NixOS), como último paso:
+  lo hecho a mano se apunta solo en la lista, y `Paq` nunca borra sin preguntar.
+- **Nada se instala sin que `Paq` se entere**, con el mecanismo de arriba (en Linux, la persona no es root en su caja).
 
 ## Las preguntas que se hicieron
 
@@ -123,10 +125,11 @@ caja Linux), DashOS lo ve escribir; lo que no se puede impedir sin quitarle libe
 4. Linux: ¿una caja por persona sobre una base común (propuesto), o una caja común con un usuario de Linux por persona
    (más barata en memoria, pero `pacman` cambia lo de todos)?
 
-## Por hacer, si se decide
+## Por hacer, en orden
 
 1. `Home:Fondos` y las carpetas de su pareja al hacer la cuenta, con "Añadir" en Ajustes (pequeño, se puede ya).
 2. `Paq` en `Home:Paquetes`, sin contraseña.
-3. El AmigaOS en capas (volumen compuesto de la caja).
-4. La lista declarativa y sus generaciones en `Paq`.
-5. La caja Linux en capas: base de solo leer, `overlayfs` con la capa de la persona, su usuario y Flatpak de usuario.
+3. El AmigaOS en capas (volumen compuesto de la caja), con el diario de lo que se escribe en la capa de la persona.
+4. La caja Linux en capas: base de solo leer, `overlayfs` con la capa de la persona (por virtio-fs), su usuario sin
+   root, `pacman`/`sudo`/`flatpak` como envoltorio de `Paq` y Flatpak de usuario (con S48, pasos 3 a 6).
+5. La lista declarativa y sus generaciones en `Paq`, la última.
