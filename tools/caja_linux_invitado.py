@@ -767,8 +767,8 @@ ARCH_GUIONES["./usr/local/bin/dashos-agente"] = (
     "done\n")
 # Todo es una caja, tarea 3: lo que el agente manda a la caja por hvc1 con los programas instalados, para el menú de la
 # barra. Una línea "programas"; por cada .desktop que se ve en un menú (Type=Application, sin NoDisplay ni Hidden; el
-# primero de cada nombre, por el orden de los cajones), "p", su nombre sin ".desktop", lo que se ve y el comentario,
-# separados por tabuladores (en español si lo trae); detrás, si tiene un PNG de icono (Icon= con la ruta, o el de 48
+# primero de cada nombre, por el orden de los cajones), "p", su nombre sin ".desktop", lo que se ve, el comentario y
+# sus categorías (S51), separados por tabuladores (en español si lo trae); detrás, si tiene un PNG de icono (Icon= con la ruta, o el de 48
 # del tema hicolor o el más parecido, o el de pixmaps) de hasta 48 KB, "icono <nombre> <el PNG en base64>"; y "fin".
 ARCH_GUIONES["./usr/local/bin/dashos-programas"] = r"""#!/bin/sh
 # Los programas instalados para el menú de DashOS (los lee la caja por hvc1).
@@ -793,7 +793,7 @@ for d in $DASHOS_CAJONES_DESKTOP; do
         if (c["Type"] != "Application" || c["NoDisplay"] == "true" || c["Hidden"] == "true") exit
         n = ("Name[es]" in c) ? c["Name[es]"] : c["Name"]
         m = ("Comment[es]" in c) ? c["Comment[es]"] : ("Comment" in c) ? c["Comment"] : ("GenericName[es]" in c) ? c["GenericName[es]"] : c["GenericName"]
-        print id "\t" substr(n, 1, 128) "\t" substr(m, 1, 128)
+        print id "\t" substr(n, 1, 128) "\t" substr(m, 1, 128) "\t" substr(c["Categories"], 1, 128)
       }' "$f")
     [ -n "$linea" ] || continue
     printf 'p\t%s\n' "$linea"
@@ -1719,7 +1719,9 @@ def linea_menu(ident, texto):
     limpio = lambda t: " ".join(t.replace("\t", " ").split())[:128]
     nombre = limpio(campos.get("Name[es]") or campos.get("Name", ""))
     comentario = limpio(campos.get("Comment[es]") or campos.get("Comment") or campos.get("GenericName[es]") or campos.get("GenericName", ""))
-    return f"{ident}\t{nombre}\t{comentario}\n"
+    # S51: y sus categorías de freedesktop, tal cual (el menú por secciones las reparte).
+    categorias = limpio(campos.get("Categories", ""))
+    return f"{ident}\t{nombre}\t{comentario}\t{categorias}\n"
 
 
 def preparar_arch(_args):
