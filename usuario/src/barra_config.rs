@@ -144,8 +144,8 @@ pub const REGISTRO: &[Ficha] = &[
         ..ficha("ventana", "focusedWindow", "Ventana con el teclado", "El título de la ventana en la que se escribe", "window", 0)
     },
     Ficha { uno: true, ..ficha("menus", "", "Menús del programa", "Los menús del programa activo, si van en la barra (Ajustes > Escritorio)", "menu", 0) },
-    Ficha { falta: Some("la barra aún no sabe qué programas hay abiertos"), ..ficha("programas", "runningApps", "Programas abiertos", "Los programas abiertos, con el que tiene el teclado", "apps", 0) },
-    Ficha { falta: Some("el dock va aparte"), ..ficha("dock", "appsDock", "Dock en la barra", "Programas fijados y abiertos", "dock_to_bottom", 0) },
+    ficha("programas", "runningApps", "Programas abiertos", "Los programas abiertos, con el que tiene el teclado", "apps", 0),
+    ficha("dock", "appsDock", "Dock en la barra", "Programas fijados y abiertos", "dock_to_bottom", 0),
     Ficha { falta: Some("la isla de DMS no está hecha"), uno: true, ..ficha("isla", "island", "Isla", "Lo que pasa, creciendo desde la barra", "blur_on", 1) },
     Ficha {
         opciones: &[si_no("compacto", "clockCompactMode", "Solo la hora", false), Opcion { clave: "orden", dms: "clockDateOrder", nombre: "Orden", tipo: Tipo::Uno(&["hora", "fecha"]), serie: "hora", dms_valores: &["timeFirst", "dateFirst"] }],

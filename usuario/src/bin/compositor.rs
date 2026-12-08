@@ -232,8 +232,9 @@ const PONEN_TEMA: &[&str] = &["centro"];
 /// fondo de escritorio (C3, una capa de fondo).
 const ESCRITORIOS: &[&str] = &["guardian"];
 const CON_CAPAS: &[&str] = &["panel", "barra", "workbench", "fondo", "dock"];
-/// S27: el dock (y los avisos en pantalla): ve las ventanas abiertas de quien está delante y las trae o las cierra.
-const DOCKS: &[&str] = &["dock"];
+/// S27: el dock (y los avisos en pantalla): ve las ventanas abiertas de quien está delante y las trae o las cierra. S51,
+/// parte 2: y la barra, para su barra de tareas (los widgets `dock` y `programas`).
+const DOCKS: &[&str] = &["dock", "barra"];
 /// Quién recibe Super+A (C2 de S10c): el panel rápido.
 const ABREN_PANEL: &[&str] = &["panel"];
 /// La barra de la pantalla (S10): pide el panel con su botón, y recibe Super sola (el lanzador) y el título de la

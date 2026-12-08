@@ -241,6 +241,75 @@ pub fn de_linux(texto: &str) -> Vec<Entrada> {
     v
 }
 
+/// S51, parte 2: lo que más se enseña en la barra de tareas (los widgets `dock` y `programas`).
+pub const MAX_EN_BARRA: usize = 32;
+
+/// S51, parte 2: un programa en la barra de tareas: fijado (un favorito, el mismo texto que en el dock: "explorador",
+/// "amiga:ruta [argumentos]", "linux:id") o con ventanas abiertas, o las dos cosas.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EnBarra {
+    pub programa: String,
+    pub fijado: bool,
+    /// Sus ventanas: número (el del compositor), título y si tiene el teclado.
+    pub ventanas: Vec<(u32, String, bool)>,
+}
+
+impl EnBarra {
+    pub fn activo(&self) -> bool {
+        self.ventanas.iter().any(|v| v.2)
+    }
+
+    /// Su nombre corto: el de `Programas/` tal cual, y de los de las cajas lo de tras la última barra (sin
+    /// argumentos).
+    pub fn nombre(&self) -> &str {
+        let p = if self.programa.starts_with("amiga:") { self.programa.split_whitespace().next().unwrap_or(&self.programa) } else { &self.programa };
+        p.rsplit([':', '/']).next().filter(|x| !x.is_empty()).unwrap_or(p)
+    }
+
+    /// Lo que hay que pedir para abrirlo (como desde el menú).
+    pub fn entrada(&self) -> Entrada {
+        let (mundo, clave) = if let Some(r) = self.programa.strip_prefix("amiga:") {
+            (Mundo::Amiga, r)
+        } else if let Some(r) = self.programa.strip_prefix("linux:") {
+            (Mundo::Linux, r)
+        } else {
+            (Mundo::DashOS, self.programa.as_str())
+        };
+        Entrada { nombre: String::from(self.nombre()), mundo, clave: String::from(clave), de: String::new(), categoria: Categoria::Utilidades }
+    }
+}
+
+/// Si la ventana del programa `ventana` es del fijado `fijado`: el mismo, o un fijado de la caja Amiga con argumentos y
+/// la ventana de su programa (como en el dock).
+fn del_fijado(fijado: &str, ventana: &str) -> bool {
+    fijado == ventana || (fijado.starts_with("amiga:") && fijado.split_whitespace().next() == Some(ventana))
+}
+
+/// Los programas de la barra de tareas, como los del dock agrupados: primero los favoritos (con sus ventanas), luego
+/// los demás que tienen ventanas, por el orden en que salieron. `ventanas`: (número, programa, título, activa). Como
+/// mucho `MAX_EN_BARRA`.
+pub fn en_barra(favoritos: &[String], ventanas: &[(u32, String, String, bool)]) -> Vec<EnBarra> {
+    let mut v: Vec<EnBarra> = Vec::new();
+    for f in favoritos {
+        if v.iter().any(|x| x.programa == *f) {
+            continue;
+        }
+        v.push(EnBarra { programa: f.clone(), fijado: true, ventanas: Vec::new() });
+    }
+    for (id, programa, titulo, activa) in ventanas {
+        let k = match v.iter().position(|x| (x.fijado && del_fijado(&x.programa, programa)) || (!x.fijado && x.programa == *programa)) {
+            Some(k) => k,
+            None => {
+                v.push(EnBarra { programa: programa.clone(), fijado: false, ventanas: Vec::new() });
+                v.len() - 1
+            }
+        };
+        v[k].ventanas.push((*id, titulo.clone(), *activa));
+    }
+    v.truncate(MAX_EN_BARRA);
+    v
+}
+
 #[derive(Default)]
 pub struct Lista {
     pub programas: Vec<Entrada>,
@@ -559,5 +628,24 @@ mod pruebas {
         // Escribir busca en todos, sea cual sea la sección.
         l.escribir('f');
         assert_eq!(l.nombres(), "Firefox(Linux) Foot(Linux)");
+    }
+
+    #[test]
+    fn la_barra_de_tareas() {
+        let fav: Vec<String> = alloc::vec!["amiga:AmigaOS:Apps/HiP AmigaOS:Mods/mod.x".into(), "linux:foot".into()];
+        let ven = alloc::vec![
+            (7, String::from("explorador"), String::from("Home"), false),
+            (8, String::from("amiga:AmigaOS:Apps/HiP"), String::from("HippoPlayer"), true),
+            (9, String::from("explorador"), String::from("SYS:"), false),
+        ];
+        let v = en_barra(&fav, &ven);
+        assert_eq!(v.len(), 3);
+        assert_eq!((v[0].nombre(), v[0].fijado, v[0].ventanas.len(), v[0].activo()), ("HiP", true, 1, true));
+        assert_eq!((v[1].nombre(), v[1].ventanas.len()), ("foot", 0));
+        assert_eq!((v[2].nombre(), v[2].fijado, v[2].ventanas.iter().map(|x| x.0).collect::<Vec<_>>()), ("explorador", false, alloc::vec![7, 9]));
+        let e = v[0].entrada();
+        assert_eq!((e.mundo, e.clave.as_str()), (Mundo::Amiga, "AmigaOS:Apps/HiP AmigaOS:Mods/mod.x"));
+        assert_eq!(v[1].entrada().mundo, Mundo::Linux);
+        assert_eq!(v[2].entrada().clave, "explorador");
     }
 }

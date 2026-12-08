@@ -102,7 +102,7 @@ use kit::tema::{con_opacidad, Tema};
 use kit::texto::Fuente;
 use ventana_cliente::*;
 use wayland::tablas::{
-    self, dashos_tema_v1, wl_buffer, wl_output, wl_compositor, wl_display, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm_pool, wl_surface,
+    self, dashos_dock_v1, dashos_tema_v1, wl_buffer, wl_output, wl_compositor, wl_display, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm_pool, wl_surface,
     zwlr_layer_shell_v1, zwlr_layer_surface_v1,
 };
 use wayland::{leer_args, Escritor, Valor};
@@ -147,6 +147,8 @@ const SUP_PROC: u32 = 35;
 const CAPA_PROC: u32 = 36;
 const BUFER_PROC: u32 = 37;
 const POOL_P: u32 = 38;
+/// S51, parte 2: las ventanas abiertas (`dashos_dock_v1`, el del dock, que el compositor también da a la barra).
+const DOCK: u32 = 40;
 const ANCHO_P: i32 = procesos_vista::ANCHO;
 const ALTO_P_MAX: i32 = procesos_vista::ALTO_MAX;
 /// Cada cuánto se mide la CPU y la memoria de la píldora (y el desplegable, si está abierto).
@@ -212,7 +214,17 @@ struct Barra {
     mb: barra_menus::MenusBarra,
     /// Los Material Symbols de las barras (kit::iconos), con su caché (rama `iconos`).
     simbolos: Simbolos,
+    /// S43: los iconos de los programas de las cajas (su `.info` o su PNG), por `clave_icono`, leídos una vez; `None`
+    /// si no tiene. Los usan el lanzador y (S51) la barra de tareas.
+    iconos: Iconos,
+    /// S51, parte 2: los programas de la barra de tareas (fijados y abiertos), lo que dice el compositor de sus
+    /// ventanas ((número, programa, título, activa)) y la tanda que llega.
+    tareas: Vec<lanzador_lista::EnBarra>,
+    ventanas: Vec<(u32, String, String, bool)>,
+    tanda: Option<Vec<(u32, String, String, bool)>>,
 }
+
+type Iconos = alloc::collections::BTreeMap<String, Option<kit::imagen::Imagen>>;
 
 /// Un monitor: su global y su objeto `wl_output`, su nombre (DASHOS-1...) y lo que mide.
 struct Salida {
@@ -473,9 +485,6 @@ struct Lanzador {
     /// La memoria de su búfer, mientras está abierto.
     hoja: Option<Lamina>,
     simbolos: Simbolos,
-    /// S43: los iconos de los programas de las cajas (su `.info` o su PNG), por `clave_icono`, leídos una vez; `None`
-    /// si no tiene.
-    iconos: alloc::collections::BTreeMap<String, Option<kit::imagen::Imagen>>,
     /// S51: si se ve por secciones (lo dice `menu` de la configuración al abrirlo), las que hay y cuál tiene el ratón.
     por_secciones: bool,
     secciones: Vec<(Seccion, usize)>,
@@ -528,7 +537,7 @@ fn nombre_seccion(s: Seccion) -> &'static str {
 /// S51: el menú por secciones (el Kickoff de KDE, con Material 3): el buscador arriba; a la izquierda, las secciones,
 /// la que se ve en el contenedor secundario; a la derecha, sus programas (icono de 32, nombre y de dónde sale); abajo,
 /// las teclas y cuántos hay.
-fn pintar_kickoff(px: &mut [u32], la: &Lanzador, t: &Tema, fuente: &mut Fuente, medio: &mut Fuente) {
+fn pintar_kickoff(px: &mut [u32], la: &Lanzador, t: &Tema, iconos: &Iconos, fuente: &mut Fuente, medio: &mut Fuente) {
     px.fill(0);
     let lista = &la.lista;
     let mut l = Lienzo::new(px, ANCHO_K, ALTO_K, ANCHO_K as usize);
@@ -575,7 +584,7 @@ fn pintar_kickoff(px: &mut [u32], la: &Lanzador, t: &Tema, fuente: &mut Fuente, 
         }
         let entrada = &lista.programas[lista.vistos[v]];
         let icono = Rect::new(r.x + 10, r.y + 10, 32, 32);
-        if let Some(Some(img)) = la.iconos.get(&clave_icono(entrada)) {
+        if let Some(Some(img)) = iconos.get(&clave_icono(entrada)) {
             iconos_cajas::dibujo::pintar(&mut l, icono.x, icono.y, icono.w, img);
         } else {
             l.redondeado(icono, 10, t.contenedor_primario);
@@ -678,7 +687,7 @@ fn centrado(f: &mut Fuente, l: &mut Lienzo, r: Rect, base: i32, texto: &str, tam
 /// barra de búsqueda (redonda, en el contenedor alto); cada programa en una fila con su icono (la inicial en un
 /// cuadrado redondeado del contenedor primario), su nombre y de dónde sale; lo elegido en el contenedor secundario; y
 /// abajo, las teclas.
-fn pintar_lanzador(px: &mut [u32], la: &Lanzador, t: &Tema, fuente: &mut Fuente, medio: &mut Fuente) {
+fn pintar_lanzador(px: &mut [u32], la: &Lanzador, t: &Tema, iconos: &Iconos, fuente: &mut Fuente, medio: &mut Fuente) {
     px.fill(0);
     let alto = la.alto;
     let lista = &la.lista;
@@ -709,7 +718,7 @@ fn pintar_lanzador(px: &mut [u32], la: &Lanzador, t: &Tema, fuente: &mut Fuente,
         let entrada = &lista.programas[lista.vistos[v]];
         let nombre = &entrada.nombre;
         let icono = Rect::new(r.x + 12, r.y + 8, 40, 40);
-        if let Some(Some(img)) = la.iconos.get(&clave_icono(entrada)) {
+        if let Some(Some(img)) = iconos.get(&clave_icono(entrada)) {
             iconos_cajas::dibujo::pintar(&mut l, icono.x, icono.y, icono.w, img);
         } else {
             l.redondeado(icono, 12, t.contenedor_primario);
@@ -811,7 +820,78 @@ fn programas_linux(c: &mut Cliente) -> Option<(Vec<Entrada>, Vec<(String, kit::i
 /// Los programas de `Programas/` (la raíz de la barra en el servicio de archivos): los ficheros que se pueden ejecutar
 /// y que `sesiones` le dejaría lanzar, por nombre. S43: y los de las cajas, de sus listas en los ajustes del sistema
 /// (la raíz 1, `SYS:Prefs`, solo para leer): `Menu/Amiga` y `Menu/Linux`. Sin ellas, solo los de DashOS.
-fn listar(c: &mut Cliente, iconos: &mut alloc::collections::BTreeMap<String, Option<kit::imagen::Imagen>>) -> Result<Vec<Entrada>, &'static str> {
+/// S51, parte 2: la clave del icono de un programa de la barra de tareas (la de su entrada, sin los argumentos de los
+/// Amiga).
+fn clave_tarea(t: &lanzador_lista::EnBarra) -> String {
+    let mut e = t.entrada();
+    if e.mundo == Mundo::Amiga {
+        e.clave = String::from(e.clave.split_whitespace().next().unwrap_or(""));
+    }
+    clave_icono(&e)
+}
+
+/// S51, parte 2: los iconos de la barra de tareas, por orden (los que tienen; `Tarea::icono` es su sitio aquí).
+fn imagenes_tareas(b: &Barra) -> Vec<&kit::imagen::Imagen> {
+    b.tareas.iter().filter_map(|t| b.iconos.get(&clave_tarea(t)).and_then(|x| x.as_ref())).collect()
+}
+
+/// S51, parte 2: si alguna barra lleva la barra de tareas (`dock` o `programas`).
+fn con_tareas(b: &Barra) -> bool {
+    b.cfg.barras.iter().any(|x| x.activa && x.zonas.iter().flatten().any(|w| w.se_ve() && (w.id == "dock" || w.id == "programas")))
+}
+
+/// S51, parte 2: rehace los programas de la barra de tareas (los favoritos y las ventanas), lee los iconos que falten
+/// y los pone para pintar. Devuelve si cambió lo que se ve.
+fn poner_tareas(c: &mut Cliente, b: &mut Barra) -> bool {
+    b.tareas = lanzador_lista::en_barra(&b.cfg.favoritos, &b.ventanas);
+    if con_tareas(b) {
+        let faltan: Vec<Entrada> = b
+            .tareas
+            .iter()
+            .filter(|t| !b.iconos.contains_key(&clave_tarea(t)))
+            .map(|t| {
+                let mut e = t.entrada();
+                if e.mundo == Mundo::Amiga {
+                    e.clave = String::from(e.clave.split_whitespace().next().unwrap_or(""));
+                }
+                e
+            })
+            .filter(|e| e.mundo != Mundo::DashOS)
+            .collect();
+        if !faltan.is_empty() && let Ok(lectura) = abrir_archivos() {
+            let (leidos, sin) = leer_iconos(c, lectura, &mut b.iconos, &faltan);
+            cerrar_archivos(lectura);
+            println!("  [barra] iconos de la barra de tareas: {} leídos, {} sin icono", leidos, sin);
+        }
+    }
+    let mut k = 0;
+    let nuevas: Vec<barra_widgets::Tarea> = b
+        .tareas
+        .iter()
+        .map(|t| {
+            let icono = matches!(b.iconos.get(&clave_tarea(t)), Some(Some(_))).then(|| {
+                k += 1;
+                k - 1
+            });
+            let nombre = t.nombre();
+            let titulo = t.ventanas.iter().find(|v| v.2).or(t.ventanas.first()).map(|v| v.1.as_str()).filter(|x| !x.is_empty()).unwrap_or(nombre);
+            barra_widgets::Tarea {
+                inicial: nombre.chars().next().map_or(String::from("?"), |c| c.to_uppercase().collect()),
+                texto: String::from(titulo),
+                abierto: !t.ventanas.is_empty(),
+                activo: t.activo(),
+                icono,
+            }
+        })
+        .collect();
+    let cambia = nuevas != b.d.tareas;
+    b.d.tareas = nuevas;
+    cambia
+}
+
+/// Una sesión con el servicio de archivos, con su ventana en `VA_ARCHIVOS`: el canal por el que contesta. Se cierra
+/// con `cerrar_archivos`.
+fn abrir_archivos() -> Result<u32, &'static str> {
     let (lectura, suyo) = dashos::canal_crear();
     let mut cab = [0u8; a::CABECERA];
     cab[0..4].copy_from_slice(&a::SESION.to_le_bytes());
@@ -830,6 +910,39 @@ fn listar(c: &mut Cliente, iconos: &mut alloc::collections::BTreeMap<String, Opt
         return Err("sin servicio de archivos");
     }
     dashos::cerrar(ll[0]);
+    Ok(lectura)
+}
+
+fn cerrar_archivos(lectura: u32) {
+    dashos::memoria_quitar(VA_ARCHIVOS);
+    dashos::cerrar(lectura);
+}
+
+/// Los iconos de los programas de las cajas que aún no se leyeron (como mucho `MAX_ICONOS`, por la memoria): (leídos,
+/// sin icono).
+fn leer_iconos(c: &mut Cliente, lectura: u32, iconos: &mut alloc::collections::BTreeMap<String, Option<kit::imagen::Imagen>>, entradas: &[Entrada]) -> (u32, u32) {
+    let (mut leidos_ahora, mut sin) = (0, 0);
+    for e in entradas {
+        let clave = clave_icono(e);
+        if iconos.len() >= MAX_ICONOS || iconos.contains_key(&clave) {
+            continue;
+        }
+        let Some(camino) = camino_icono(e) else { continue };
+        let img = leer_entero(c, lectura, RAIZ_DISCO, &camino, a::VENTANA).and_then(|n| {
+            let v = unsafe { core::slice::from_raw_parts(VA_ARCHIVOS as *const u8, n) };
+            match e.mundo {
+                Mundo::Linux => kit::png::leer(v, 512 * 512).ok(),
+                _ => iconos_cajas::amiga::leer(v).ok().map(|ic| ic.normal),
+            }
+        });
+        if img.is_some() { leidos_ahora += 1 } else { sin += 1 }
+        iconos.insert(clave, img);
+    }
+    (leidos_ahora, sin)
+}
+
+fn listar(c: &mut Cliente, iconos: &mut alloc::collections::BTreeMap<String, Option<kit::imagen::Imagen>>) -> Result<Vec<Entrada>, &'static str> {
+    let lectura = abrir_archivos()?;
     let mut programas = Vec::new();
     let mut desde = 0u64;
     let mut resultado = Ok(());
@@ -906,28 +1019,11 @@ fn listar(c: &mut Cliente, iconos: &mut alloc::collections::BTreeMap<String, Opt
         println!("  [barra] la caja Linux tiene {} programas; {} iconos nuevos", n, nuevos);
     }
     // S43: los iconos de los de las cajas que aún no se leyeron (como mucho `MAX_ICONOS`, por la memoria).
-    let (mut leidos_ahora, mut sin) = (0, 0);
-    for e in &entradas {
-        let clave = clave_icono(e);
-        if iconos.len() >= MAX_ICONOS || iconos.contains_key(&clave) {
-            continue;
-        }
-        let Some(camino) = camino_icono(e) else { continue };
-        let img = leer_entero(c, lectura, RAIZ_DISCO, &camino, a::VENTANA).and_then(|n| {
-            let v = unsafe { core::slice::from_raw_parts(VA_ARCHIVOS as *const u8, n) };
-            match e.mundo {
-                Mundo::Linux => kit::png::leer(v, 512 * 512).ok(),
-                _ => iconos_cajas::amiga::leer(v).ok().map(|ic| ic.normal),
-            }
-        });
-        if img.is_some() { leidos_ahora += 1 } else { sin += 1 }
-        iconos.insert(clave, img);
-    }
+    let (leidos_ahora, sin) = leer_iconos(c, lectura, iconos, &entradas);
     if leidos_ahora + sin > 0 {
         println!("  [barra] iconos de las cajas: {} leídos, {} sin icono", leidos_ahora, sin);
     }
-    dashos::memoria_quitar(VA_ARCHIVOS);
-    dashos::cerrar(lectura);
+    cerrar_archivos(lectura);
     resultado.map(|_| entradas)
 }
 
@@ -1398,7 +1494,8 @@ fn pintar_inst(c: &mut Cliente, b: &Barra, bs: &mut Barras, k: usize, fuente: &m
     i.vista.pulsado = i.pulso.map(|p| (p.0, progreso_pulso(p, ahora).0));
     let (ancho, alto) = (i.ancho, i.alto);
     let px = i.hoja.as_mut().unwrap().px((ancho * alto) as usize);
-    pintar(px, ancho, alto, &b.cfg, cb, &d, &disp, &i.vista, &b.tema, fuente, medio, &b.simbolos);
+    let imgs = imagenes_tareas(b);
+    pintar(px, ancho, alto, &b.cfg, cb, &d, &disp, &i.vista, &b.tema, fuente, medio, &b.simbolos, &imgs);
     if menus && let Some(fila) = disp.menus {
         let mut l = Lienzo::new(px, ancho, alto, ancho as usize);
         b.mb.pintar_fila(&mut l, &b.tema, fuente, medio, fila, ancho);
@@ -1463,7 +1560,14 @@ fn principal() -> u64 {
         return 3;
     };
     let global_menus = global("dashos_menus_v1");
+    let global_dock = global("dashos_dock_v1");
     let mut e = Escritor::new();
+    // S51, parte 2: las ventanas abiertas, para la barra de tareas (sin el global, sin ella).
+    if let Some(gd) = global_dock {
+        e.empezar(REGISTRO, wl_registry::req::BIND).uint(gd).texto(Some("dashos_dock_v1")).uint(1).uint(DOCK).fin();
+    } else {
+        println!("  [barra] el compositor no le da las ventanas: sin barra de tareas");
+    }
     e.empezar(REGISTRO, wl_registry::req::BIND).uint(gc).texto(Some("wl_compositor")).uint(6).uint(COMPOSITOR).fin();
     e.empezar(REGISTRO, wl_registry::req::BIND).uint(gs).texto(Some("wl_shm")).uint(1).uint(SHM).fin();
     e.empezar(REGISTRO, wl_registry::req::BIND).uint(ga).texto(Some("wl_seat")).uint(7).uint(ASIENTO).fin();
@@ -1488,7 +1592,13 @@ fn principal() -> u64 {
     if let Err(porque) = leer_zona() {
         println!("  [barra] zona horaria: {}; se queda UTC", porque);
     }
-    let mut b = Barra { tema: Tema::CLARO, cfg: Config::de_serie(), d: Datos { espacio: 1, espacio_antes: 1, cambio: 1000, ..Datos::default() }, mb, simbolos: Simbolos::new() };
+    let mut b = Barra { tema: Tema::CLARO, cfg: Config::de_serie(), d: Datos { espacio: 1, espacio_antes: 1, cambio: 1000, ..Datos::default() }, mb,
+        simbolos: Simbolos::new(),
+        iconos: Default::default(),
+        tareas: Vec::new(),
+        ventanas: Vec::new(),
+        tanda: None,
+    };
     // Las barras configuradas: se piden al centro, y se espera un poco a la primera (para no poner las de serie y
     // cambiarlas al momento).
     if suscribir_cfg(puerta_centro) {
@@ -1556,7 +1666,6 @@ fn principal() -> u64 {
         alto: 0,
         hoja: None,
         simbolos: Simbolos::new(),
-        iconos: Default::default(),
         por_secciones: false,
         secciones: Vec::new(),
         seccion_encima: None,
@@ -1572,12 +1681,12 @@ fn principal() -> u64 {
     }
     // Lo que se anima (DMS): hasta cuándo hay que repintar seguido.
     let mut anima_espacio: Option<u64> = None;
-    let pantalla_lanzador = |c: &mut Cliente, la: &mut Lanzador, t: &Tema, fuente: &mut Fuente, medio: &mut Fuente| {
+    let pantalla_lanzador = |c: &mut Cliente, la: &mut Lanzador, t: &Tema, iconos: &Iconos, fuente: &mut Fuente, medio: &mut Fuente| {
         let Some(mut hoja) = la.hoja.take() else { return };
         if la.por_secciones {
-            pintar_kickoff(hoja.px((ANCHO_K * ALTO_K) as usize), la, t, fuente, medio);
+            pintar_kickoff(hoja.px((ANCHO_K * ALTO_K) as usize), la, t, iconos, fuente, medio);
         } else {
-            pintar_lanzador(hoja.px((ANCHO_L * la.alto) as usize), la, t, fuente, medio);
+            pintar_lanzador(hoja.px((ANCHO_L * la.alto) as usize), la, t, iconos, fuente, medio);
         }
         la.hoja = Some(hoja);
         let mut e = Escritor::new();
@@ -1742,6 +1851,7 @@ fn principal() -> u64 {
             if let Some((vez, texto)) = leer_cfg(bs.vez) {
                 bs.vez = vez;
                 if poner_cfg(&mut b, &texto) {
+                    poner_tareas(&mut c, &mut b);
                     reconciliar(&mut c, &b, &mut bs);
                     pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);
                 }
@@ -1772,7 +1882,7 @@ fn principal() -> u64 {
                 println!("  [barra] lanzador cerrado");
             } else {
                 // Los programas, cada vez: pueden haber llegado otros.
-                let programas = match listar(c, &mut la.iconos) {
+                let programas = match listar(c, &mut b.iconos) {
                     Ok(p) => {
                         la.fallo = None;
                         p
@@ -1960,7 +2070,7 @@ fn principal() -> u64 {
                 // Ajustes en texto: el tema cambia en marcha (lo pone el centro, de `ENV:Escritorio/apariencia`).
                 println!("  [barra] tema del sistema: {}, color {:06x}", if palabra(1) != 0 { "oscuro" } else { "claro" }, palabra(0) & 0xff_ffff);
                 if b.d.lanzador_abierto && lanzador_configurado {
-                    pantalla_lanzador(&mut c, &mut la, &b.tema, &mut fuente, &mut medio);
+                    pantalla_lanzador(&mut c, &mut la, &b.tema, &b.iconos, &mut fuente, &mut medio);
                 }
                 avs.repintar(&mut c, &b.tema, &mut avisos_vista::Letras { f: &mut fuente, m: &mut medio }, &reloj());
                 if let Some(d) = dash.as_mut() {
@@ -2020,7 +2130,7 @@ fn principal() -> u64 {
                 e.empezar(CAPA_LANZADOR, zwlr_layer_surface_v1::req::ACK_CONFIGURE).uint(palabra(0)).fin();
                 c.mandar(&e);
                 lanzador_configurado = true;
-                pantalla_lanzador(&mut c, &mut la, &b.tema, &mut fuente, &mut medio);
+                pantalla_lanzador(&mut c, &mut la, &b.tema, &b.iconos, &mut fuente, &mut medio);
             }
             (CAPA_PROC, zwlr_layer_surface_v1::ev::CONFIGURE) if b.d.procesos_abierto => {
                 let mut e = Escritor::new();
@@ -2107,6 +2217,37 @@ fn principal() -> u64 {
                     pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);
                 }
             }
+            // S51, parte 2: las ventanas abiertas, por tandas (como el dock): al acabar cada una, la barra de tareas.
+            (DOCK, dashos_dock_v1::ev::VENTANA) => {
+                let m = &tablas::DASHOS_DOCK_V1.events[dashos_dock_v1::ev::VENTANA as usize];
+                let args = leer_args(m, &cuerpo, &mut core::iter::empty()).unwrap_or_default();
+                if let [Valor::Uint(id), Valor::Str(Some(programa)), Valor::Str(titulo), _, _, Valor::Uint(estado)] = args.as_slice() {
+                    let v = (*id, String::from(*programa), String::from(titulo.unwrap_or("")), estado & 1 != 0);
+                    let ventanas = &b.ventanas;
+                    let t = b.tanda.get_or_insert_with(|| ventanas.clone());
+                    if let Some(k) = t.iter().position(|x| x.0 == v.0) {
+                        t[k] = v;
+                    } else if t.len() < 128 {
+                        t.push(v);
+                    }
+                }
+            }
+            (DOCK, dashos_dock_v1::ev::FUERA) => {
+                let id = palabra(0);
+                let ventanas = &b.ventanas;
+                b.tanda.get_or_insert_with(|| ventanas.clone()).retain(|v| v.0 != id);
+            }
+            (DOCK, dashos_dock_v1::ev::HECHO) => {
+                if let Some(t) = b.tanda.take() {
+                    b.ventanas = t;
+                }
+                if poner_tareas(&mut c, &mut b) {
+                    if con_tareas(&b) {
+                        println!("  [barra] barra de tareas: {}", b.tareas.iter().map(|t| alloc::format!("{}{}", t.nombre(), if t.ventanas.is_empty() { "" } else if t.activo() { "*" } else { "+" })).collect::<Vec<_>>().join(" "));
+                    }
+                    pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);
+                }
+            }
             (TECLADO, wl_keyboard::ev::KEY) if b.d.lanzador_abierto => {
                 let (codigo, pulsada) = (palabra(2), palabra(3) == 1);
                 if codigo == KEY_ESC {
@@ -2141,7 +2282,7 @@ fn principal() -> u64 {
                     println!("  [barra] busca \"{}\": {}", la.lista.busca, la.lista.nombres());
                 }
                 if lanzador_configurado {
-                    pantalla_lanzador(&mut c, &mut la, &b.tema, &mut fuente, &mut medio);
+                    pantalla_lanzador(&mut c, &mut la, &b.tema, &b.iconos, &mut fuente, &mut medio);
                 }
             }
             (PUNTERO, wl_pointer::ev::ENTER | wl_pointer::ev::LEAVE | wl_pointer::ev::MOTION) => {
@@ -2191,7 +2332,7 @@ fn principal() -> u64 {
                         println!("  [barra] sección {}: {}", nombre_seccion(la.secciones[k].0), la.lista.nombres());
                     }
                     if b.d.lanzador_abierto && lanzador_configurado {
-                        pantalla_lanzador(&mut c, &mut la, &b.tema, &mut fuente, &mut medio);
+                        pantalla_lanzador(&mut c, &mut la, &b.tema, &b.iconos, &mut fuente, &mut medio);
                     }
                 }
                 let encima_p = if sobre == SUP_PROC { procs.mon.en(x, y) } else { None };
@@ -2206,7 +2347,7 @@ fn principal() -> u64 {
                 if fila_encima != la.encima {
                     la.encima = fila_encima;
                     if b.d.lanzador_abierto && lanzador_configurado {
-                        pantalla_lanzador(&mut c, &mut la, &b.tema, &mut fuente, &mut medio);
+                        pantalla_lanzador(&mut c, &mut la, &b.tema, &b.iconos, &mut fuente, &mut medio);
                     }
                 }
             }
@@ -2284,6 +2425,29 @@ fn principal() -> u64 {
                             let b2: Vec<u8> = [sp::MEDIOS_ORDEN, medio_id, orden].iter().flat_map(|w| w.to_le_bytes()).collect();
                             dashos::canal_escribir(sonido_llave, &b2, &[]);
                             println!("  [barra] música: botón {}", n);
+                        }
+                        // S51, parte 2: un programa de la barra de tareas: traer su ventana (la siguiente a la que
+                        // tiene el teclado, si son varias) o, sin ventanas, abrirlo.
+                        Accion::Tarea(i) => {
+                            if let Some(t) = b.tareas.get(i).cloned() {
+                                if t.ventanas.is_empty() {
+                                    let e = t.entrada();
+                                    let r = match e.mundo {
+                                        Mundo::DashOS => lanzar(&mut c, &e.clave).0,
+                                        Mundo::Amiga => lanzar_caja(&mut c, s::LANZAR_AMIGA, &e.clave),
+                                        Mundo::Linux => lanzar_caja(&mut c, s::LANZAR_LINUX, &e.clave),
+                                        Mundo::Archivos => 0,
+                                    };
+                                    println!("  [barra] barra de tareas: abre {}: {}", t.programa, r);
+                                } else {
+                                    let k = t.ventanas.iter().position(|v| v.2).map_or(0, |k| (k + 1) % t.ventanas.len());
+                                    let id = t.ventanas[k].0;
+                                    let mut e = Escritor::new();
+                                    e.empezar(DOCK, dashos_dock_v1::req::ACTIVAR).uint(id).fin();
+                                    c.mandar(&e);
+                                    println!("  [barra] barra de tareas: trae la ventana {} de {}", id, t.programa);
+                                }
+                            }
                         }
                         Accion::Avisos if avs.activo => {
                             avs.alternar_centro(&mut c, &b.tema, &mut avisos_vista::Letras { f: &mut fuente, m: &mut medio }, &reloj());

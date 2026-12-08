@@ -48,7 +48,24 @@ pub struct Datos {
     /// Rama sonido-pro: lo que suena (título, artista, si suena) y las seis barras del visualizador (0 a 1000).
     pub medio: Option<(String, String, bool)>,
     pub viz: [i32; 6],
+    /// S51, parte 2: los programas de la barra de tareas (los widgets `dock` y `programas`), en su orden.
+    pub tareas: Vec<Tarea>,
 }
+
+/// S51, parte 2: un programa en la barra de tareas, ya para pintar.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tarea {
+    /// La letra de cuando no hay icono y lo que se escribe al lado (el título de su ventana o su nombre).
+    pub inicial: String,
+    pub texto: String,
+    pub abierto: bool,
+    pub activo: bool,
+    /// Su icono en la lista que se le da a `pintar` (`iconos`), si lo tiene.
+    pub icono: Option<usize>,
+}
+
+/// Lo que mide como mucho el texto de un programa abierto en `programas`.
+const TEXTO_TAREA: i32 = 140;
 
 /// Un sitio de la barra: zona, widget y, en los espacios, el número del espacio (0, el widget entero).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,6 +87,8 @@ pub enum Accion {
     Reloj,
     /// Rama sonido-pro: los botones de la música (1 anterior, 2 reproducir o pausar, 3 siguiente).
     Medio(u32),
+    /// S51, parte 2: un programa de la barra de tareas (su sitio en `Datos::tareas`).
+    Tarea(usize),
     Nada,
 }
 
@@ -160,6 +179,7 @@ pub fn accion(d: &Disposicion, s: Sitio) -> Accion {
         Some("cpu" | "memoria" | "disco") => Accion::Procesos,
         Some("reloj") => Accion::Reloj,
         Some("musica") if s.sub > 0 => Accion::Medio(s.sub as u32),
+        Some("dock" | "programas") if s.sub > 0 => Accion::Tarea(s.sub as usize - 1),
         _ => Accion::Nada,
     }
 }
@@ -231,6 +251,24 @@ fn espacios_que_se_ven(w: &Widget, d: &Datos) -> Vec<u32> {
     let minimo = if w.si("relleno") { w.numero("cuantos") as u32 } else { 1 };
     let n = alto.max(d.espacio).max(minimo).clamp(1, 9);
     (1..=n).collect()
+}
+
+/// S51, parte 2: las celdas de los programas de `dock` (todos) o de `programas` (los abiertos): (su sitio en
+/// `Datos::tareas`, lo que mide a lo largo).
+fn celdas_tareas(id: &str, d: &Datos, m: &Medidas, vertical: bool, f: &mut Fuente) -> Vec<(usize, i32)> {
+    let mut v = Vec::new();
+    for (i, t) in d.tareas.iter().enumerate().take(250) {
+        if id == "programas" && !t.abierto {
+            continue;
+        }
+        let l = if id == "programas" && !vertical && !t.texto.is_empty() {
+            m.g + 4 + f.medir(&t.texto, m.letra).ancho.min(TEXTO_TAREA)
+        } else {
+            m.g
+        };
+        v.push((i, l));
+    }
+    v
 }
 
 /// Lo que mide a lo largo la pieza `w` (sin contar la ventana, que se ajusta a lo que queda), o `None` si no se ve.
@@ -311,6 +349,14 @@ fn largo(w: &Widget, d: &Datos, m: &Medidas, vertical: bool, f: &mut Fuente, med
             let extra = if pc.is_empty() { 0 } else if vertical { linea } else { 4 + f.medir(&pc, m.letra).ancho };
             let l = iconos.max(1) * m.icono + (iconos - 1).max(0) * 4 + extra + 2 * m.pad;
             (l.max(cuadrado), pc)
+        }
+        // S51, parte 2: los programas, cada uno en su celda (el dock, solo el icono; los abiertos, con su texto).
+        "dock" | "programas" => {
+            let celdas = celdas_tareas(id, d, m, vertical, f);
+            if celdas.is_empty() {
+                return None;
+            }
+            (celdas.iter().map(|x| x.1).sum::<i32>() + 2 * (celdas.len() as i32 - 1) + 2 * m.pad, String::new())
         }
         "espaciador" => (w.numero("tam"), String::new()),
         "separador" => (9, String::new()),
@@ -407,6 +453,14 @@ pub fn disponer(b: &Barra, d: &Datos, ancho: i32, alto: i32, f: &mut Fuente, med
                     p.celdas.push((Rect::new(x - 2, r.y, lado + 4, r.h), marca, n));
                 }
             }
+            if id == "dock" || id == "programas" {
+                let mut x = m.pad;
+                for (i, largo_c) in celdas_tareas(id, d, &m, vertical, f) {
+                    let celda = if vertical { Rect::new(r.x, r.y + x, r.w, largo_c) } else { Rect::new(r.x + x, r.y, largo_c, r.h) };
+                    p.celdas.push((celda, celda, i as u32 + 1));
+                    x += largo_c + 2;
+                }
+            }
             if id == "espacios" {
                 let mut x = m.pad;
                 for n in espacios_que_se_ven(w, d) {
@@ -478,7 +532,10 @@ pub struct Vista {
 /// Pinta la barra entera en `px` (de `ancho` x `alto`).
 /// Unión de `iconos`: los iconos son Material Symbols (`kit::iconos`), de `sim`, con su caché.
 #[allow(clippy::too_many_arguments)]
-pub fn pintar(px: &mut [u32], ancho: i32, alto: i32, c: &Config, b: &Barra, d: &Datos, disp: &Disposicion, v: &Vista, t: &Tema, f: &mut Fuente, medio: &mut Fuente, sim: &Simbolos) {
+pub fn pintar(
+    px: &mut [u32], ancho: i32, alto: i32, c: &Config, b: &Barra, d: &Datos, disp: &Disposicion, v: &Vista, t: &Tema, f: &mut Fuente, medio: &mut Fuente, sim: &Simbolos,
+    iconos: &[&kit::imagen::Imagen],
+) {
     let m = disp.m;
     let mut l = Lienzo::new(px, ancho, alto, ancho as usize);
     l.borrar(Rect::new(0, 0, ancho, alto), 0);
@@ -577,6 +634,41 @@ pub fn pintar(px: &mut [u32], ancho: i32, alto: i32, c: &Config, b: &Barra, d: &
                         let tinta_n = if activo { t.sobre_primario } else { con_opacidad(t.sobre_superficie, 180) };
                         let wn = medio.medir(&s, tn).ancho;
                         medio.dibujar(&mut l, marca.x + (marca.w - wn) / 2, base(marca.y, marca.h, tn), &s, tn, tinta_n);
+                    }
+                }
+            }
+            // S51, parte 2: cada programa, con su icono (o su inicial), el activo resaltado y una raya si está abierto.
+            "dock" | "programas" => {
+                for &(celda, _, n) in &p.celdas {
+                    let Some(ta) = d.tareas.get(n as usize - 1) else { continue };
+                    let encima = v.encima == Some(Sitio { sub: n as u8, ..p.sitio });
+                    let radio = c.radio_pildora(b, m.g).min(celda.h.min(celda.w) / 2);
+                    let marco = Rect::new(celda.x + 1, celda.y + 2, celda.w - 2, celda.h - 4);
+                    if ta.activo {
+                        l.redondeado(marco, radio, t.contenedor_secundario());
+                    } else if encima {
+                        l.redondeado(marco, radio, encima_color);
+                    }
+                    let lado = (m.icono + 4).min(m.g - 8).max(8);
+                    let ix = celda.x + (m.g - lado) / 2;
+                    let iy = celda.y + (celda.h - lado) / 2;
+                    if let Some(img) = ta.icono.and_then(|k| iconos.get(k)) {
+                        iconos_cajas::dibujo::pintar(&mut l, ix, iy, lado, img);
+                    } else {
+                        let cuadro = Rect::new(ix, iy, lado, lado);
+                        l.redondeado(cuadro, lado / 4, t.contenedor_primario);
+                        let tl = (lado * 55 / 100).max(6) as u32;
+                        let wl = medio.medir(&ta.inicial, tl).ancho;
+                        medio.dibujar(&mut l, ix + (lado - wl) / 2, base(iy, lado, tl), &ta.inicial, tl, t.sobre_contenedor_primario);
+                    }
+                    if p.id == "programas" && !vertical && celda.w > m.g {
+                        let visto = que_quepa(f, &ta.texto, tam, celda.w - m.g - 4);
+                        f.dibujar(&mut l, celda.x + m.g, base(celda.y, celda.h, tam), &visto, tam, if ta.activo { t.sobre_contenedor_secundario() } else { tinta });
+                    }
+                    if ta.abierto {
+                        let largo_r = if ta.activo { 14 } else { 6 };
+                        let raya = if vertical { Rect::new(celda.x + 2, celda.y + (celda.h - largo_r) / 2, 3, largo_r) } else { Rect::new(ix + (lado - largo_r) / 2, celda.y + celda.h - 4, largo_r, 3) };
+                        l.redondeado(raya, 1, if ta.activo { t.primario } else { con_opacidad(t.sobre_superficie, 140) });
                     }
                 }
             }
