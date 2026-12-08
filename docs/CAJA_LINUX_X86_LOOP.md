@@ -50,6 +50,21 @@ Papel de esta sesión: implementa. Sala limpia (AGENTS.md): sin leer código de 
   - L4: la partición de la caja Linux en el disco de x86-uso y su lanzamiento.
   - L5: Firefox fijado en el dock (abrir un programa de Linux desde DashOS: falta un agente en el invitado).
   - L6: pruebas y capturas en Full HD.
+- [ ] **L8. Lo que se instala en la caja Linux, en el lanzador y el dock con su icono** (lo pidió el usuario,
+  2026-12-08). Hoy la lista `Linux` de `SYS:Prefs/Menu` y los iconos de `SYS:Iconos/Linux` se hacen al construir la
+  imagen (`preparar-arch`, `disco_archivos.py`): lo que se instala después con `pacman -S` solo se abre desde foot, y
+  fijado en el dock sale con la letra. Como WSLg en Windows (el menú Inicio) y garcon en ChromeOS (Crostini, el modelo de
+  S7): el agente del invitado avisa a DashOS.
+  - El agente (el de L5, que ya abre lo que pide `sesiones`): vigila con inotify `/usr/share/applications` y
+    `~/.local/share/applications`; por cada `.desktop` que se ve en un menú (el mismo filtro que `linea_menu`), manda su
+    id, nombre y el PNG de 48 de su `Icon=` (el tema hicolor, como `preparar-arch`); y el id de los que se borran. Al
+    arrancar, la lista entera, para lo instalado con la caja apagada.
+  - `caja-linux` lo pasa a `sesiones`, que pone al día la lista `Linux` y los iconos (en `Prefs`, para que sigan tras
+    reiniciar) y avisa a la barra y al dock, que los vuelven a leer.
+  - Antes: que `pacman -S` funcione en la caja de x86 (solo se probó `pacman -Sy`; quizá `pacman-key --init` y
+    `--populate archlinux` en `preparar-arch`).
+  - Prueba: instalar un programa pequeño con ventana desde foot y verlo en el lanzador con su icono, abrirlo desde ahí,
+    fijarlo en el dock con su icono, desinstalarlo y que desaparezca; y que siga tras reiniciar DashOS.
 
 ## Decisiones del usuario (2026-12-02)
 
