@@ -162,6 +162,12 @@ fn fijado(programa: &str, abierto: bool) -> Elemento {
     e
 }
 
+/// Si la ventana de `ventana` es del fijado `fijado`: el mismo programa, o un fijado de la caja Amiga con argumentos
+/// ("amiga:AmigaOS:Apps/HiP AmigaOS:Apps/Mods/mod.Elysium") y la ventana de su programa (sin ellos).
+pub fn mismo_programa(fijado: &str, ventana: &str) -> bool {
+    fijado == ventana || (fijado.starts_with("amiga:") && fijado.split_whitespace().next() == Some(ventana))
+}
+
 fn agrupados(aj: &Dock, ventanas: &[&Ventana]) -> Vec<Elemento> {
     let mut grupos: Vec<Elemento> = Vec::new();
     let separar = aj.separar_fijados;
@@ -173,7 +179,7 @@ fn agrupados(aj: &Dock, ventanas: &[&Ventana]) -> Vec<Elemento> {
         }
     }
     for v in ventanas {
-        let i = match grupos.iter().position(|g| g.programa == v.programa) {
+        let i = match grupos.iter().position(|g| mismo_programa(&g.programa, &v.programa)) {
             Some(i) => i,
             None => {
                 grupos.push(Elemento::nuevo(Tipo::Grupo, &v.programa, alloc::format!("grouped_{}", v.programa)));
@@ -215,7 +221,7 @@ fn sin_agrupar(aj: &Dock, ventanas: &[&Ventana]) -> Vec<Elemento> {
             items.push(fijado(p, false));
             continue;
         }
-        match restantes.iter().position(|e| &e.programa == p) {
+        match restantes.iter().position(|e| mismo_programa(p, &e.programa)) {
             Some(i) => {
                 let mut e = restantes.remove(i);
                 e.fijado = true;
@@ -223,7 +229,7 @@ fn sin_agrupar(aj: &Dock, ventanas: &[&Ventana]) -> Vec<Elemento> {
                 items.push(e);
             }
             None => {
-                let abierto = ventanas.iter().any(|v| &v.programa == p);
+                let abierto = ventanas.iter().any(|v| mismo_programa(p, &v.programa));
                 items.push(fijado(p, abierto));
             }
         }
@@ -996,6 +1002,9 @@ mod pruebas {
         assert_eq!(nombre_visible("amiga:Workbench"), "Workbench");
         assert_eq!(nombre_visible("amiga:AmigaOS:Apps/hippoplayerupdate/HiP"), "HiP");
         assert_eq!(nombre_visible("amiga:AmigaOS:Apps/hippoplayer/HiP AmigaOS:Apps/Mods/mod.Elysium"), "HiP");
+        assert!(mismo_programa("amiga:AmigaOS:Apps/HiP AmigaOS:Apps/Mods/mod.Elysium", "amiga:AmigaOS:Apps/HiP"));
+        assert!(!mismo_programa("linux:foot bar", "linux:foot"));
+        assert!(!mismo_programa("amiga:AmigaOS:Apps/HiP", "amiga:AmigaOS:Apps/HiP2"));
         assert_eq!(inicial("amiga:AmigaOS:Apps/ProTracker41/ProTracker41"), "P");
         assert_eq!(nombre_visible("linux:"), "linux:");
     }
