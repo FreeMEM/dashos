@@ -67,12 +67,16 @@ DASH_CERROJO ?= $(or $(XDG_RUNTIME_DIR),/tmp)/dashos-dash.lock
 # cuando el programa usa mui_* (docs/bitacoras/dash-ventanas.md). Con el memcpy de la biblioteca dashos débil: manda el
 # del runtime de Dash. Y su prueba, un programa de Dash con ventana (kit-c/pruebas/ventana.dash, en la imagen como
 # `dash-ventana`, y su catálogo, en el disco de la prueba), si está Dash en DASH_DIR; si no, la imagen va sin ella.
+# Y la prueba de la consola (`dash_con_*`): kit-c/pruebas/consola.c, un programa de C sin relibc enlazado con kit-c como
+# lo enlaza Dash (clang y ld.lld, en 0x400000), en el disco de pruebas como `Programas/kit-consola`.
 KIT_C := ../build/libkit_c.a
 DASH_DIR ?= $(HOME)/Projects/FreeMEMLang
 kit-c: FORCE
 	cd ../kit-c && cargo build --release
 	mkdir -p ../build
 	llvm-objcopy --weaken-symbol=memcpy ../kit-c/target/aarch64-unknown-none/release/libkit_c.a $(KIT_C)
+	clang --target=aarch64-none-elf -O2 -ffreestanding -fno-builtin -mgeneral-regs-only -I../kit-c/include -c ../kit-c/pruebas/consola.c -o ../build/kit-consola.o
+	ld.lld -static --image-base=0x400000 -e _start -z separate-loadable-segments -z stack-size=262144 --gc-sections ../build/kit-consola.o $(KIT_C) -o ../build/kit-consola
 	rm -f ../build/dash-ventana ../build/DashVentana.catalog
 	if [ -x $(DASH_DIR)/dash ]; then DASHOS_DIR=$(abspath ..) flock $(DASH_CERROJO) $(DASH_DIR)/dash --dashos ../kit-c/pruebas/ventana.dash -o ../build/dash-ventana && python3 $(DASH_DIR)/tools/catalogo.py catalog ../kit-c/pruebas/ventana_es.ct --utf8 -o ../build/DashVentana.catalog || { echo "El Dash de $(DASH_DIR) no compila la prueba de kit-c: la imagen va sin ella"; rm -f ../build/dash-ventana; }; else echo "Sin Dash en $(DASH_DIR): la prueba de kit-c no se compila"; fi
 

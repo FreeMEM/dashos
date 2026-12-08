@@ -15,6 +15,7 @@ test = false
 kit = { package = "dashos-kit", path = "../kit" }
 wayland = { package = "dashos-wayland", path = "../wayland" }
 dashos = { package = "dashos-usuario", path = "../usuario", default-features = false }
+shell = { package = "dashos-shell", path = "../shell" }
 
 [profile.release]
 panic = "abort"

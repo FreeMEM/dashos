@@ -34,6 +34,9 @@ extern crate alloc;
 #[path = "../../usuario/src/ventana_cliente.rs"]
 mod ventana_cliente;
 
+/// La consola de un programa lanzado desde el Shell nativo (`dash_con_*`).
+pub mod consola;
+
 use alloc::collections::{BTreeMap, VecDeque};
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;

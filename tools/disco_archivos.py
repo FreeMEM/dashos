@@ -58,6 +58,10 @@ USO_FUERA = ["LEEME.txt", "Imagenes/", "DeCarla/", "Pruebas/", "Fondos/rota.png"
 HOLA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "usuario", "target", DESTINO, "release", "hola")
 # Y `pide`: lanzado desde el disco, nace con su canal con `sesiones` y repite la prueba de U4 con su número nuevo.
 PIDE = os.path.join(os.path.dirname(HOLA), "pide")
+# La prueba de la consola de kit-c (`dash_con_*`, kit-c/pruebas/consola.c): un programa de C sin relibc que el Shell
+# lanza como `SYS:Programas/kit-consola`. La deja `make kit-c`; solo de ARM, como kit-c.
+KIT_CONSOLA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "kit-consola")
+CON_KIT_CONSOLA = DESTINO.startswith("aarch64") and os.path.exists(KIT_CONSOLA)
 # POSIX nativo (docs/POSIX_LOOP.md): un programa de C con relibc, `C:posix-ficheros`, que ejecuta el guion del Shell.
 # Solo con DASHOS_POSIX=1 (`make arranque-virt`), y el disco crece 1 MB: así queda al menos el mismo sitio libre para
 # las pruebas que lo llenan, y el disco de `arranque-virt-arch` (que va en una partición de 7 MB) no cambia. Lo saca
@@ -912,6 +916,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         f"Programas/espera {os.path.getsize(ESPERA)}",
         f"Programas/guarda {os.path.getsize(GUARDA)}",
         f"Programas/hola {os.path.getsize(HOLA)}",
+        *([f"Programas/kit-consola {os.path.getsize(KIT_CONSOLA)}"] if CON_KIT_CONSOLA else []),
         f"Programas/panel {os.path.getsize(CAMBIO)}",
         f"Programas/pide {os.path.getsize(PIDE)}",
         f"Programas/ram {os.path.getsize(RAM)}",
@@ -1250,6 +1255,10 @@ with tempfile.TemporaryDirectory() as t:
         with open(os.path.join(raiz, "Programas", "pide"), "wb") as f:
             f.write(open(PIDE, "rb").read())
         os.chmod(os.path.join(raiz, "Programas", "pide"), 0o755)
+        if CON_KIT_CONSOLA:
+            with open(os.path.join(raiz, "Programas", "kit-consola"), "wb") as f:
+                f.write(open(KIT_CONSOLA, "rb").read())
+            os.chmod(os.path.join(raiz, "Programas", "kit-consola"), 0o755)
         with open(os.path.join(raiz, "Programas", "guarda"), "wb") as f:
             f.write(open(GUARDA, "rb").read())
         os.chmod(os.path.join(raiz, "Programas", "guarda"), 0o755)
