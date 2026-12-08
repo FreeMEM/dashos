@@ -50,6 +50,18 @@ Papel de esta sesión: implementa. Sala limpia (AGENTS.md): sin leer código de 
   - L4: la partición de la caja Linux en el disco de x86-uso y su lanzamiento.
   - L5: Firefox fijado en el dock (abrir un programa de Linux desde DashOS: falta un agente en el invitado).
   - L6: pruebas y capturas en Full HD.
+- [ ] **L8. Lo que se instala en la caja Linux, en el lanzador y el dock con su icono** (lo pidió el usuario,
+  2026-12-08). Es el paso 2 de S48 (`docs/diseño/S48-paq-puerta-unica.md`: Paq, la única puerta para instalar).
+  Ya hecho (todo es una caja, tarea 3): el agente del invitado mira cada 5 s los cajones de `.desktop` (los de pacman y
+  los de Flatpak) y manda la lista con sus iconos a la caja; la barra se la pide por `sesiones` (`PROGRAMAS_LINUX`) al
+  abrir el lanzador. Falta:
+  - Con la caja apagada (recién arrancado DashOS: la caja se enciende con el primer programa de Linux), el lanzador
+    enseña `SYS:Prefs/Menu/Linux`, la de cuando se hizo la imagen: guardar la última lista que mande la caja (y sus
+    iconos) para que sirva hasta que vuelva a arrancar.
+  - El dock pinta `linux:<id>` con el PNG de `SYS:Iconos/Linux`, también de la imagen: lo instalado después sale con
+    la letra. Que lo tome de la lista guardada.
+  - Prueba: instalar un programa pequeño con ventana desde foot y verlo en el lanzador con su icono, abrirlo desde ahí,
+    fijarlo en el dock con su icono, desinstalarlo y que desaparezca; y que siga tras reiniciar DashOS.
 
 ## Decisiones del usuario (2026-12-02)
 
