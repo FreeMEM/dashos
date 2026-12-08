@@ -603,7 +603,7 @@ fn pintar_kickoff(px: &mut [u32], la: &Lanzador, t: &Tema, iconos: &Iconos, fuen
     }
     let y = ALTO_K - PIE_K;
     l.rellenar(Rect::new(16, y, ANCHO_K - 32, 1), t.variante_contorno);
-    fuente.dibujar(&mut l, 24, y + 29, "Flechas: elegir · ← →: sección · Intro: abrir · Esc: cerrar", 12, t.sobre_variante_superficie);
+    fuente.dibujar(&mut l, 24, y + 29, "Arriba y abajo: elegir · a los lados: sección · Intro: abrir · Esc: cerrar", 12, t.sobre_variante_superficie);
     let cuenta = match lista.vistos.iter().filter(|&&i| lista.programas[i].mundo != Mundo::Archivos).count() {
         1 => String::from("1 programa"),
         n => alloc::format!("{} programas", n),
@@ -2241,8 +2241,11 @@ fn principal() -> u64 {
                 if let Some(t) = b.tanda.take() {
                     b.ventanas = t;
                 }
+                // Al registro, solo si cambian los programas o cuál tiene el teclado (no con cada título).
+                let resumen = |b: &Barra| b.tareas.iter().map(|t| (t.programa.clone(), t.ventanas.len(), t.activo())).collect::<Vec<_>>();
+                let antes = resumen(&b);
                 if poner_tareas(&mut c, &mut b) {
-                    if con_tareas(&b) {
+                    if con_tareas(&b) && resumen(&b) != antes {
                         println!("  [barra] barra de tareas: {}", b.tareas.iter().map(|t| alloc::format!("{}{}", t.nombre(), if t.ventanas.is_empty() { "" } else if t.activo() { "*" } else { "+" })).collect::<Vec<_>>().join(" "));
                     }
                     pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);
