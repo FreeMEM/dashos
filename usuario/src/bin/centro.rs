@@ -1255,9 +1255,19 @@ fn texto_barra() -> Vec<u8> {
     }
 }
 
-/// Da a la barra lo que haya ahora, si cambió.
+/// Da a la barra lo que haya ahora, si cambió. S51: con los fijados del dock detrás, los favoritos de su menú por
+/// secciones (la barra no lee el `ENV:` de la sesión).
 fn barra_al_dia(de_donde: &str) {
-    let texto = texto_barra();
+    let mut texto = texto_barra();
+    let fijados = leer_ajuste(dock_ajustes::FICHERO_DOCK).ok().and_then(|b| kit::idioma::texto::Ajustes::leer(&b).ok().and_then(|x| x.valor("fijados").map(String::from)));
+    if let Some(f) = fijados
+        && !f.contains('\n')
+    {
+        if !texto.is_empty() && !texto.ends_with(b"\n") {
+            texto.push(b'\n');
+        }
+        texto.extend_from_slice(alloc::format!("favoritos = {}\n", f).as_bytes());
+    }
     if let Some(q) = dar_a_la_barra(&texto) {
         println!("  [centro] barras ({} bytes, de {}): {}", texto.len(), de_donde, q);
     }

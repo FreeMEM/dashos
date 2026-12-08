@@ -6,6 +6,7 @@ radios = 38
 radio_ventanas = 3
 estilo = expresivo
 formato_fecha = dddd, MMMM d
+menu = centro
 principal-nombre = Main Bar
 principal-activa = sí
 principal-visible = sí

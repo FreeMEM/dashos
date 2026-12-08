@@ -96,7 +96,7 @@ use dashos::protocolo::archivos as a;
 use dashos::protocolo::sesiones as s;
 use kit::iconos::{simbolo, Simbolos};
 use kit::lienzo::{Color, Lienzo, Rect};
-use lanzador_lista::{Entrada, Lista, MAX_PROGRAMAS, Mundo};
+use lanzador_lista::{Entrada, Lista, MAX_PROGRAMAS, Mundo, Seccion};
 use kit::teclado::{Tecla, Teclado};
 use kit::tema::{con_opacidad, Tema};
 use kit::texto::Fuente;
@@ -164,6 +164,17 @@ const ALTO_FILA: i32 = 56;
 const BUSCADOR: Rect = Rect { x: 16, y: 16, w: ANCHO_L - 32, h: 56 };
 const Y_FILAS: i32 = 88;
 const PIE_L: i32 = 52;
+/// S51 (`docs/diseño/S51-barra-de-tareas.md`): el menú por secciones, como el Kickoff de KDE, junto a su botón: el
+/// buscador arriba, las secciones a la izquierda (`ALTO_SECC` cada una) y sus programas a la derecha (`ALTO_FILA_K`).
+const ANCHO_K: i32 = 760;
+const ALTO_K: i32 = 600;
+const BUSCADOR_K: Rect = Rect { x: 16, y: 16, w: ANCHO_K - 32, h: 48 };
+const Y_K: i32 = 80;
+const ANCHO_SECC: i32 = 232;
+const ALTO_SECC: i32 = 40;
+const ALTO_FILA_K: i32 = 52;
+const PIE_K: i32 = 48;
+const FILAS_K: usize = ((ALTO_K - Y_K - PIE_K - 8) / ALTO_FILA_K) as usize;
 /// Dónde se ven las memorias de los búferes: la barra en `VA`, del ancho que tiene; el lanzador, el toast y el historial,
 /// cada uno en la suya, que se pide al abrirlo y se suelta al cerrarlo (kit-memoria: antes, 2,1 MB siempre, con la barra
 /// a 3840 de ancho).
@@ -465,6 +476,131 @@ struct Lanzador {
     /// S43: los iconos de los programas de las cajas (su `.info` o su PNG), por `clave_icono`, leídos una vez; `None`
     /// si no tiene.
     iconos: alloc::collections::BTreeMap<String, Option<kit::imagen::Imagen>>,
+    /// S51: si se ve por secciones (lo dice `menu` de la configuración al abrirlo), las que hay y cuál tiene el ratón.
+    por_secciones: bool,
+    secciones: Vec<(Seccion, usize)>,
+    seccion_encima: Option<usize>,
+}
+
+impl Lanzador {
+    fn ancho(&self) -> i32 {
+        if self.por_secciones { ANCHO_K } else { ANCHO_L }
+    }
+
+    /// La fila `k` de las que se ven, en la vista que toca.
+    fn fila(&self, k: usize) -> Rect {
+        if self.por_secciones { Rect::new(ANCHO_SECC + 8, Y_K + k as i32 * ALTO_FILA_K, ANCHO_K - ANCHO_SECC - 16, ALTO_FILA_K) } else { fila(k) }
+    }
+
+    /// La sección `k` de la columna de la izquierda.
+    fn seccion(k: usize) -> Rect {
+        Rect::new(8, Y_K + k as i32 * ALTO_SECC, ANCHO_SECC - 8, ALTO_SECC)
+    }
+
+    /// La sección bajo (x, y), si la hay.
+    fn seccion_en(&self, x: i32, y: i32) -> Option<usize> {
+        if !self.por_secciones {
+            return None;
+        }
+        (0..self.secciones.len()).find(|&k| Self::seccion(k).contiene(x, y))
+    }
+
+    /// Ver la sección `k` (y rehacer la lista).
+    fn ver_seccion(&mut self, k: usize) {
+        if let Some(&(s, _)) = self.secciones.get(k) {
+            self.lista.ver_seccion(Some(s));
+        }
+    }
+}
+
+/// S51: el nombre de una sección en el menú.
+fn nombre_seccion(s: Seccion) -> &'static str {
+    match s {
+        Seccion::Favoritos => "Favoritos",
+        Seccion::Todos => "Todos los programas",
+        Seccion::De(c) => c.nombre(),
+        Seccion::Mundo(Mundo::Amiga) => "Amiga",
+        Seccion::Mundo(Mundo::Linux) => "Linux",
+        Seccion::Mundo(_) => "Otros",
+    }
+}
+
+/// S51: el menú por secciones (el Kickoff de KDE, con Material 3): el buscador arriba; a la izquierda, las secciones,
+/// la que se ve en el contenedor secundario; a la derecha, sus programas (icono de 32, nombre y de dónde sale); abajo,
+/// las teclas y cuántos hay.
+fn pintar_kickoff(px: &mut [u32], la: &Lanzador, t: &Tema, fuente: &mut Fuente, medio: &mut Fuente) {
+    px.fill(0);
+    let lista = &la.lista;
+    let mut l = Lienzo::new(px, ANCHO_K, ALTO_K, ANCHO_K as usize);
+    l.redondeado(Rect::new(0, 0, ANCHO_K, ALTO_K), 16, t.contenedor());
+    l.redondeado(BUSCADOR_K, BUSCADOR_K.h / 2, t.contenedor_alto());
+    la.simbolos.pintar(&mut l, BUSCADOR_K.x + 12, BUSCADOR_K.y + 12, 24, simbolo::SEARCH, t.sobre_variante_superficie);
+    let x = BUSCADOR_K.x + 48;
+    let base = BUSCADOR_K.y + 30;
+    let cursor = if lista.busca.is_empty() {
+        fuente.dibujar(&mut l, x + 4, base, "Buscar programas y archivos", 15, t.sobre_variante_superficie);
+        x
+    } else {
+        let visto = que_quepa(fuente, &lista.busca, 15, BUSCADOR_K.w - 64);
+        fuente.dibujar(&mut l, x, base, &visto, 15, t.sobre_superficie);
+        x + fuente.medir(&visto, 15).ancho + 1
+    };
+    l.rellenar(Rect::new(cursor, BUSCADOR_K.y + 12, 2, 24), t.primario);
+    // Las secciones (con algo escrito se busca en todas: ninguna marcada).
+    let vista = if lista.busca.is_empty() { lista.seccion } else { None };
+    for (k, (s, n)) in la.secciones.iter().enumerate() {
+        let r = Lanzador::seccion(k);
+        let marcada = vista == Some(*s);
+        if marcada {
+            l.redondeado(r, r.h / 2, t.contenedor_secundario());
+        } else if la.seccion_encima == Some(k) {
+            l.redondeado(r, r.h / 2, con_opacidad(t.sobre_superficie, 20));
+        }
+        let tinta = if marcada { t.sobre_contenedor_secundario() } else { t.sobre_superficie };
+        let nombre = que_quepa(medio, nombre_seccion(*s), 14, r.w - 64);
+        medio.dibujar(&mut l, r.x + 16, r.y + 26, &nombre, 14, tinta);
+        let cuenta = alloc::format!("{}", n);
+        let w = fuente.medir(&cuenta, 12).ancho;
+        fuente.dibujar(&mut l, r.x + r.w - 16 - w, r.y + 25, &cuenta, 12, t.sobre_variante_superficie);
+    }
+    l.rellenar(Rect::new(ANCHO_SECC, Y_K, 1, ALTO_K - Y_K - PIE_K - 8), t.variante_contorno);
+    for k in 0..lista.filas {
+        let Some(v) = lista.en_fila(k) else { break };
+        let r = la.fila(k);
+        let elegido = v == lista.elegido;
+        if elegido {
+            l.redondeado(r, 12, t.contenedor_secundario());
+        } else if la.encima == Some(v) {
+            l.redondeado(r, 12, con_opacidad(t.sobre_superficie, 20));
+        }
+        let entrada = &lista.programas[lista.vistos[v]];
+        let icono = Rect::new(r.x + 10, r.y + 10, 32, 32);
+        if let Some(Some(img)) = la.iconos.get(&clave_icono(entrada)) {
+            iconos_cajas::dibujo::pintar(&mut l, icono.x, icono.y, icono.w, img);
+        } else {
+            l.redondeado(icono, 10, t.contenedor_primario);
+            let inicial: String = entrada.nombre.chars().find(|c| !c.is_control()).map(|c| c.to_uppercase().collect()).unwrap_or_default();
+            centrado(medio, &mut l, icono, icono.y + 22, &inicial, 15, t.sobre_contenedor_primario);
+        }
+        let ancho = r.w - 60 - 12;
+        let visto = que_quepa(medio, &entrada.nombre, 14, ancho);
+        medio.dibujar(&mut l, r.x + 54, r.y + 23, &visto, 14, if elegido { t.sobre_contenedor_secundario() } else { t.sobre_superficie });
+        let de = que_quepa(fuente, &entrada.de, 12, ancho);
+        fuente.dibujar(&mut l, r.x + 54, r.y + 41, &de, 12, t.sobre_variante_superficie);
+    }
+    if lista.vistos.is_empty() {
+        let texto = if la.fallo.is_some() { "No se puede leer Programas" } else if lista.busca.is_empty() { "Nada en esta sección" } else { "Ningún programa se llama así" };
+        centrado(fuente, &mut l, Rect::new(ANCHO_SECC, Y_K, ANCHO_K - ANCHO_SECC, ALTO_FILA_K), Y_K + 30, texto, 14, t.sobre_variante_superficie);
+    }
+    let y = ALTO_K - PIE_K;
+    l.rellenar(Rect::new(16, y, ANCHO_K - 32, 1), t.variante_contorno);
+    fuente.dibujar(&mut l, 24, y + 29, "Flechas: elegir · ← →: sección · Intro: abrir · Esc: cerrar", 12, t.sobre_variante_superficie);
+    let cuenta = match lista.vistos.iter().filter(|&&i| lista.programas[i].mundo != Mundo::Archivos).count() {
+        1 => String::from("1 programa"),
+        n => alloc::format!("{} programas", n),
+    };
+    let w = fuente.medir(&cuenta, 12).ancho;
+    fuente.dibujar(&mut l, ANCHO_K - 24 - w, y + 29, &cuenta, 12, t.sobre_variante_superficie);
 }
 
 /// S43: la clave de un programa en `Lanzador::iconos`.
@@ -1413,7 +1549,18 @@ fn principal() -> u64 {
     }
     let reloj = || avisos_vista::Reloj { ns: dashos::hora_ns(), zona: zona_de_ahora() };
     let mut dash: Option<dash_reloj::Dash> = None;
-    let mut la = Lanzador { lista: Lista::default(), encima: None, fallo: None, alto: 0, hoja: None, simbolos: Simbolos::new(), iconos: Default::default() };
+    let mut la = Lanzador {
+        lista: Lista::default(),
+        encima: None,
+        fallo: None,
+        alto: 0,
+        hoja: None,
+        simbolos: Simbolos::new(),
+        iconos: Default::default(),
+        por_secciones: false,
+        secciones: Vec::new(),
+        seccion_encima: None,
+    };
     let mut lanzador_configurado = false;
     let mut teclado = Teclado::new();
     // Dónde está el puntero: en qué superficie y en qué punto.
@@ -1427,11 +1574,15 @@ fn principal() -> u64 {
     let mut anima_espacio: Option<u64> = None;
     let pantalla_lanzador = |c: &mut Cliente, la: &mut Lanzador, t: &Tema, fuente: &mut Fuente, medio: &mut Fuente| {
         let Some(mut hoja) = la.hoja.take() else { return };
-        pintar_lanzador(hoja.px((ANCHO_L * la.alto) as usize), la, t, fuente, medio);
+        if la.por_secciones {
+            pintar_kickoff(hoja.px((ANCHO_K * ALTO_K) as usize), la, t, fuente, medio);
+        } else {
+            pintar_lanzador(hoja.px((ANCHO_L * la.alto) as usize), la, t, fuente, medio);
+        }
         la.hoja = Some(hoja);
         let mut e = Escritor::new();
         e.empezar(SUP_LANZADOR, wl_surface::req::ATTACH).uint(BUFER_LANZADOR).int(0).int(0).fin();
-        e.empezar(SUP_LANZADOR, wl_surface::req::DAMAGE).int(0).int(0).int(ANCHO_L).int(la.alto).fin();
+        e.empezar(SUP_LANZADOR, wl_surface::req::DAMAGE).int(0).int(0).int(la.ancho()).int(la.alto).fin();
         e.empezar(SUP_LANZADOR, wl_surface::req::COMMIT).fin();
         c.mandar(&e);
     };
@@ -1633,25 +1784,55 @@ fn principal() -> u64 {
                     }
                 };
                 let n = programas.len();
-                la.lista.poner(programas, n.clamp(1, FILAS));
+                // S51: por secciones (el Kickoff), o en el centro como DMS.
+                la.por_secciones = b.cfg.menu_secciones;
+                la.seccion_encima = None;
+                if la.por_secciones {
+                    la.lista.favoritos = b.cfg.favoritos.clone();
+                    la.lista.seccion = None;
+                    la.lista.poner(programas, FILAS_K);
+                    la.secciones = la.lista.secciones();
+                    // Se abre en Favoritos si los hay; si no, en Todos.
+                    la.ver_seccion(0);
+                    la.alto = ALTO_K;
+                } else {
+                    la.lista.seccion = None;
+                    la.lista.poner(programas, n.clamp(1, FILAS));
+                    la.alto = alto_lanzador(n);
+                }
                 la.encima = None;
-                la.alto = alto_lanzador(n);
-                let Some(hoja) = Lamina::nueva(&mut e, (ANCHO_L * la.alto * 4) as usize, VA_L, POOL_L) else {
+                let ancho = la.ancho();
+                let Some(hoja) = Lamina::nueva(&mut e, (ancho * la.alto * 4) as usize, VA_L, POOL_L) else {
                     println!("  [barra] sin memoria para el lanzador");
                     return;
                 };
                 la.hoja = Some(hoja);
-                e.empezar(POOL_L, wl_shm_pool::req::CREATE_BUFFER).uint(BUFER_LANZADOR).int(0).int(ANCHO_L).int(la.alto).int(ANCHO_L * 4).uint(0).fin();
+                e.empezar(POOL_L, wl_shm_pool::req::CREATE_BUFFER).uint(BUFER_LANZADOR).int(0).int(ancho).int(la.alto).int(ancho * 4).uint(0).fin();
                 // En el centro de lo que dejan las barras (sin anclas ni zona propia), en la capa de arriba, con el
-                // teclado mientras se vea (exclusivo, 1).
+                // teclado mientras se vea (exclusivo, 1). Por secciones, junto al botón: en la esquina de la izquierda
+                // del borde de la barra principal, a 8 de ella.
                 e.empezar(COMPOSITOR, wl_compositor::req::CREATE_SURFACE).uint(SUP_LANZADOR).fin();
                 e.empezar(CAPAS, zwlr_layer_shell_v1::req::GET_LAYER_SURFACE).uint(CAPA_LANZADOR).uint(SUP_LANZADOR).uint(0).uint(2).texto(Some("lanzador")).fin();
-                e.empezar(CAPA_LANZADOR, zwlr_layer_surface_v1::req::SET_SIZE).uint(ANCHO_L as u32).uint(la.alto as u32).fin();
+                e.empezar(CAPA_LANZADOR, zwlr_layer_surface_v1::req::SET_SIZE).uint(ancho as u32).uint(la.alto as u32).fin();
+                if la.por_secciones {
+                    let abajo = b.cfg.barras.first().is_some_and(|x| x.posicion == barra_config::Posicion::Abajo);
+                    // Anclas de layer-shell: arriba 1, abajo 2, izquierda 4.
+                    e.empezar(CAPA_LANZADOR, zwlr_layer_surface_v1::req::SET_ANCHOR).uint(if abajo { 2 } else { 1 } | 4).fin();
+                    e.empezar(CAPA_LANZADOR, zwlr_layer_surface_v1::req::SET_MARGIN).int(8).int(0).int(8).int(8).fin();
+                }
                 e.empezar(CAPA_LANZADOR, zwlr_layer_surface_v1::req::SET_KEYBOARD_INTERACTIVITY).uint(1).fin();
                 e.empezar(SUP_LANZADOR, wl_surface::req::COMMIT).fin();
                 c.mandar(&e);
                 b.d.lanzador_abierto = true;
-                println!("  [barra] lanzador abierto: {} programas", la.lista.programas.len());
+                println!(
+                    "  [barra] lanzador abierto: {} programas{}",
+                    la.lista.programas.len(),
+                    if la.por_secciones {
+                        alloc::format!("; por secciones: {}", la.secciones.iter().map(|(s, n)| alloc::format!("{} {}", nombre_seccion(*s), n)).collect::<Vec<_>>().join(", "))
+                    } else {
+                        String::new()
+                    }
+                );
             }
             pintar_todas(c, b, bs, fuente, medio);
         };
@@ -1940,6 +2121,12 @@ fn principal() -> u64 {
                     Some(Tecla::Retroceso) => cambia = la.lista.borrar(),
                     Some(Tecla::Abajo | Tecla::Tabulador) => la.lista.mover(true),
                     Some(Tecla::Arriba | Tecla::TabuladorAtras) => la.lista.mover(false),
+                    // S51: las flechas de los lados cambian de sección.
+                    Some(t @ (Tecla::Izquierda | Tecla::Derecha)) if la.por_secciones && !la.secciones.is_empty() => {
+                        let n = la.secciones.len();
+                        let ahora = la.secciones.iter().position(|x| Some(x.0) == la.lista.seccion).unwrap_or(0);
+                        la.ver_seccion(if t == Tecla::Derecha { (ahora + 1) % n } else { (ahora + n - 1) % n });
+                    }
                     Some(Tecla::Intro) => {
                         lanzar_elegido(&mut c, &mut b, &mut bs, &mut la, &mut lanzador_configurado, &mut fuente, &mut medio);
                         continue;
@@ -1991,10 +2178,22 @@ fn principal() -> u64 {
                     }
                 }
                 let fila_encima = if sobre == SUP_LANZADOR {
-                    (0..la.lista.filas).find(|&k| fila(k).contiene(x, y)).and_then(|k| la.lista.en_fila(k))
+                    (0..la.lista.filas).find(|&k| la.fila(k).contiene(x, y)).and_then(|k| la.lista.en_fila(k))
                 } else {
                     None
                 };
+                // S51: pasar el ratón por una sección la abre, como en KDE.
+                let seccion_encima = if sobre == SUP_LANZADOR { la.seccion_en(x, y) } else { None };
+                if seccion_encima != la.seccion_encima {
+                    la.seccion_encima = seccion_encima;
+                    if let Some(k) = seccion_encima {
+                        la.ver_seccion(k);
+                        println!("  [barra] sección {}: {}", nombre_seccion(la.secciones[k].0), la.lista.nombres());
+                    }
+                    if b.d.lanzador_abierto && lanzador_configurado {
+                        pantalla_lanzador(&mut c, &mut la, &b.tema, &mut fuente, &mut medio);
+                    }
+                }
                 let encima_p = if sobre == SUP_PROC { procs.mon.en(x, y) } else { None };
                 if b.d.procesos_abierto && encima_p != procs.mon.encima {
                     procs.mon.encima = encima_p;
@@ -2126,7 +2325,7 @@ fn principal() -> u64 {
                         pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);
                     }
                 } else if sobre == SUP_LANZADOR && b.d.lanzador_abierto {
-                    if let Some(k) = (0..la.lista.filas).find(|&k| fila(k).contiene(x, y)).and_then(|k| la.lista.en_fila(k)) {
+                    if let Some(k) = (0..la.lista.filas).find(|&k| la.fila(k).contiene(x, y)).and_then(|k| la.lista.en_fila(k)) {
                         la.lista.elegido = k;
                         lanzar_elegido(&mut c, &mut b, &mut bs, &mut la, &mut lanzador_configurado, &mut fuente, &mut medio);
                     }

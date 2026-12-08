@@ -97,6 +97,7 @@ pub fn filas(attrs: &BTreeMap<Atr, Valor>, r: Rect) -> Vec<(Rect, Que)> {
         ("barra opacidad", format!("Opacidad: {} %", b.opacidad)),
         ("barra esquinas", format!("Esquinas: {}", if b.esquinas_rectas { "rectas" } else { "redondas" })),
         ("global radios", format!("Radios: {}", c.radios)),
+        ("global menu", format!("Menú: {}", if c.menu_secciones { "por secciones" } else { "en el centro" })),
         ("barra_nueva", String::from("Nueva barra")),
         ("barra_quitar", String::from("Quitar barra")),
     ];
