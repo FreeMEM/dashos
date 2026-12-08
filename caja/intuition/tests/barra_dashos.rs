@@ -335,6 +335,7 @@ fn requester_con_la_barra_de_dashos() {
     // El texto y los botones, con la letra de DashOS.
     c.1.atender(&mut c.0);
     assert!(c.1.comp.ventana(s).textos.iter().any(|t| t.texto == b"Salir"));
+    assert!(c.1.comp.ventana(s).textos.iter().any(|t| t.texto == b"Error"), "el texto del cuerpo: {:?}", c.1.comp.ventana(s).textos.iter().map(|t| String::from_utf8_lossy(&t.texto).into_owned()).collect::<Vec<_>>());
     // Cerrar desde la barra: como "Salir" (0).
     c.1.comp.meter(s, Evento::Cerrar);
     c.1.comp.meter(s, Evento::Cerrar);
