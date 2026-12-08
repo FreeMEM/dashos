@@ -1,7 +1,10 @@
-//! `poner DISCO DESDE VOLUMEN UID:GID CAMINO FICHERO`: deja el contenido de FICHERO en CAMINO del volumen VOLUMEN
+//! `poner DISCO DESDE VOLUMEN UID:GID CAMINO FICHERO [MODO]`: deja el contenido de FICHERO en CAMINO del volumen VOLUMEN
 //! (vacío, el principal) del DashFS que empieza en el byte DESDE de DISCO, creando los cajones que falten. El fichero y
 //! los cajones nuevos son de UID:GID. Si el volumen está cifrado, la contraseña llega por la primera línea de la
 //! entrada estándar.
+//!
+//! MODO, en octal, son los permisos del fichero (sin él, 644). Un programa que se vaya a lanzar necesita 755: con 644,
+//! el Shell dice que no tiene permiso de ejecutarlo (lo vio dash3-release al probar Dash 3.0).
 //!
 //! Si FICHERO es una carpeta, se copia entera dentro del cajón CAMINO (vacío, la raíz del volumen), con los permisos
 //! (los 9 bits de `rwx`) que tiene cada cosa en ella (S44, parte 2: lo de cada usuario en su `Home:` de verdad).
@@ -79,10 +82,20 @@ fn copiar(tx: &mut Transaction<Trozo>, dir: TreePtr<Node>, origen: &Path, uid: u
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() != 7 {
-        eprintln!("uso: poner DISCO DESDE VOLUMEN UID:GID CAMINO FICHERO");
+    if args.len() != 7 && args.len() != 8 {
+        eprintln!("uso: poner DISCO DESDE VOLUMEN UID:GID CAMINO FICHERO [MODO]");
         std::process::exit(2);
     }
+    let modo = match args.get(7) {
+        Some(m) => match u16::from_str_radix(m, 8) {
+            Ok(m) if m <= 0o777 => m,
+            _ => {
+                eprintln!("poner: MODO va en octal, de 0 a 777");
+                std::process::exit(2);
+            }
+        },
+        None => 0o644,
+    };
     let f = OpenOptions::new().read(true).write(true).open(&args[1]).expect("no se abre el disco");
     let tam = f.metadata().unwrap().len();
     let disco = Trozo { f, desde: args[2].parse().expect("DESDE no es un número"), tam };
@@ -135,7 +148,7 @@ fn main() {
         if carpeta {
             return copiar(tx, dir, Path::new(&args[6]), uid, gid);
         }
-        let n = tx.create_node(dir, nombre, Node::MODE_FILE | 0o644, 0, 0)?.ptr();
+        let n = tx.create_node(dir, nombre, Node::MODE_FILE | modo, 0, 0)?.ptr();
         tx.write_node(n, 0, &datos, 0, 0)?;
         dueno(tx, n, uid, gid)
     });
