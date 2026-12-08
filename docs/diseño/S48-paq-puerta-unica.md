@@ -1,0 +1,78 @@
+# S48. Paq, la única puerta para instalar, en los tres mundos
+
+Lo pidió el usuario el 2026-12-08, al ver que los programas de Linux solo se instalan con `pacman` desde el terminal de
+la caja: "lo que quiero es que sea lo más transparente al usuario (...) sobre todo quisiera tener un sistema
+centralizado", y "si usamos pacman debería funcionar también y que Paq tenga constancia". Es diseño: aún no hay código.
+
+Pone al día S8 ("Un solo escaparate, tres mundos", 2026-11-10), que ya decía que Hangar enseña los tres mundos juntos y
+le pide a cada gestor que instale. Lo nuevo: `Paq` es la puerta también desde el Shell, y lo que se hace a mano dentro
+de la caja Linux no se le escapa. Donde choque con S8, manda este.
+
+## Lo que hay (2026-12-08)
+
+| Mundo | Cómo se instala hoy |
+|---|---|
+| Nativo de DashOS | `Paq Instalar <nombre>` en el Shell, del repositorio de pruebas (`Work:Repos`) |
+| Amiga 68k | Ninguna manera, salvo copiarlo al hacer la imagen |
+| Linux | `pacman -S` a mano en foot, como root. Lo instalado no sale en el lanzador (tarea L8 de `docs/CAJA_LINUX_X86_LOOP.md`). Flatpak, sin instalar en la caja |
+
+## Decidido por el usuario (2026-12-08)
+
+1. **Paq es la única puerta.** Desde el Shell (`Paq`) y desde Hangar, que es su cara gráfica y le pide a `Paq`, se busca,
+   se instala, se quita y se actualiza en los tres mundos.
+2. **`pacman` y `flatpak` a mano siguen funcionando, y `Paq` se entera.** Quien abre foot y escribe `pacman -S` no
+   rompe nada: el programa sale en el lanzador y `Paq Lista` lo enseña, marcado como de Linux.
+
+## Cómo
+
+### `Paq` no reescribe ningún gestor
+
+Dentro de la caja Linux instalan `pacman` y `flatpak`. `Paq` les pasa la orden por el agente del invitado (el de L5, que
+ya abre los programas que pide `sesiones`), después de la confirmación del administrador en DashOS (S6b), y enseña lo
+que dicen mientras trabajan. Si la caja está apagada, se enciende sola (está bajo demanda).
+
+### La verdad de Linux está en Linux
+
+Para lo de Linux, `Paq` no lleva una base propia que se pueda desincronizar: la base es la de `pacman`
+(`/var/lib/pacman/local`, lo instalado a petición: `pacman -Qe`) y la de Flatpak (`flatpak list --app`). `Paq` guarda
+solo una copia para contestar con la caja apagada y saber qué cambió.
+
+- **Un gancho de `pacman`** (`/usr/share/libalpm/hooks/dashos.hook`, `PostTransaction`) avisa al agente tras cada
+  instalación, actualización o borrado, venga de `Paq` o de foot. El agente manda a DashOS lo que cambió.
+- **Flatpak** no tiene ganchos: el agente vigila con inotify sus `exports/share/applications` (los de todos y los del
+  usuario).
+- **Al arrancar la caja**, el agente manda la lista entera: así se ve lo que cambió con DashOS apagado o sin agente.
+- **Los programas con ventana** llegan al lanzador y al dock con su icono por el mismo aviso (L8: los `.desktop`).
+
+### Antes de tocar Arch, una instantánea
+
+S29 pide una instantánea de la caja antes de cada `pacman -Syu`. Con el gancho, también cuando se hace a mano: un
+segundo gancho, `PreTransaction`, la pide a DashOS por el agente y espera (con un tope) a que esté hecha.
+
+### Qué ve el usuario
+
+- `Paq Buscar gimp` y Hangar: un resultado por mundo donde exista, con su origen a la vista ("DashOS", "Amiga",
+  "Flathub", "Arch").
+- `Paq Instalar gimp`: si está en varios, el orden de abajo, o pregunta si se pide (`ELEGIR`).
+- `Paq Lista`, `Paq Quitar`, `Paq Actualizar`: los tres mundos juntos; actualizar Linux es `pacman -Syu` (con su
+  instantánea) y `flatpak update`.
+
+## Propuesto, falta que lo confirme el usuario
+
+- **Orden al instalar algo que está en varios sitios**: nativo de DashOS, después Flathub para los programas con
+  ventana (van encerrados y no dependen de que Arch se actualice bien; se instalan sin root), después Arch para lo
+  demás (órdenes, bibliotecas, herramientas de desarrollo). Como decía S8.
+- **Arch, y no CachyOS, de momento.** CachyOS es Arch con paquetes compilados para CPUs modernas (x86-64-v3 y v4) y su
+  kernel. Su kernel no se usaría (la caja arranca el nuestro); que se sepa, solo es de PC (en la Pi seguiría Arch Linux
+  ARM); y sus paquetes piden instrucciones (AVX2...) que el hipervisor de DashOS tendría que enseñar a la caja, sin
+  comprobar. Sus repositorios se pueden añadir a un Arch más adelante, como opción en PC.
+
+## Por hacer, en orden
+
+1. Que `pacman -S` funcione en la caja de x86 y que lo instalado dure entre arranques (S44 lo da por no probado).
+2. L8: los `.desktop` de lo instalado, al lanzador y al dock con su icono.
+3. El gancho de `pacman` y la vigilancia de Flatpak; la lista al arrancar.
+4. Flatpak con Flathub en la caja (S7 lo quería de serie).
+5. `Paq` con los mundos: buscar, instalar, quitar, listar y actualizar en Linux por el agente.
+6. La instantánea antes de tocar Arch.
+7. Amiga en `Paq` (S8 lo tiene diseñado) y Hangar como cara de `Paq` (proyecto Hangar).

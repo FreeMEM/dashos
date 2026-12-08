@@ -54,7 +54,8 @@ Papel de esta sesión: implementa. Sala limpia (AGENTS.md): sin leer código de 
   2026-12-08). Hoy la lista `Linux` de `SYS:Prefs/Menu` y los iconos de `SYS:Iconos/Linux` se hacen al construir la
   imagen (`preparar-arch`, `disco_archivos.py`): lo que se instala después con `pacman -S` solo se abre desde foot, y
   fijado en el dock sale con la letra. Como WSLg en Windows (el menú Inicio) y garcon en ChromeOS (Crostini, el modelo de
-  S7): el agente del invitado avisa a DashOS.
+  S7): el agente del invitado avisa a DashOS. Es el paso 2 de S48 (`docs/diseño/S48-paq-puerta-unica.md`: Paq, la
+  única puerta para instalar; `pacman` a mano también avisa).
   - El agente (el de L5, que ya abre lo que pide `sesiones`): vigila con inotify `/usr/share/applications` y
     `~/.local/share/applications`; por cada `.desktop` que se ve en un menú (el mismo filtro que `linea_menu`), manda su
     id, nombre y el PNG de 48 de su `Icon=` (el tema hicolor, como `preparar-arch`); y el id de los que se borran. Al
