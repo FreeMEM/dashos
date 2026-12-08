@@ -80,7 +80,27 @@ apunta en la lista solo (S48: `Paq` se entera).
 Lo que no se toma de NixOS: el lenguaje Nix, el almacén con huellas (`/nix/store`) y recompilar desde la receta. Es
 mucho más de lo que hace falta, y la caja Linux ya trae su gestor.
 
-## Lo que cambia respecto a lo decidido
+### Nada se instala sin que `Paq` se entere (propuesto)
+
+Lo pidió el usuario el 2026-12-08. La regla: lo que DashOS sirve (sus volúmenes, el de la caja Amiga, la capa de la
+caja Linux), DashOS lo ve escribir; lo que no se puede impedir sin quitarle libertad a la persona, se apunta.
+
+- **DashOS.** `Paquetes:` y `Home:Paquetes` solo los escribe el servicio `paq` (como ya es `Paquetes:`): ni la persona
+  ni un programa pueden dejar ahí nada. Un programa copiado a mano a otro sitio de `Home:` no está instalado: es un
+  "suelto" (S6b), que pregunta todo, no sale en el lanzador hasta que se instale con `Paq`, y `Paq Lista` lo enseña
+  aparte.
+- **Amiga.** El volumen de la caja es de DashOS (`compuesto.rs`): cada escritura en la capa de la persona por debajo
+  de `C:`, `LIBS:`, `DEVS:`, `S:`, `L:`, `Fonts:`, `Locale:` o `Prefs` se apunta en un diario, con el programa que la
+  hizo. `Paq` lo lee y lo junta en "instalado a mano: <programa>, estos ficheros", que se puede adoptar (pasa a ser
+  un paquete de la persona, con su deshacer) o borrar. No se prohíbe: en el Amiga, copiar a `LIBS:` es lo normal.
+- **Linux.** La persona no es root en su caja: su usuario de Linux no tiene contraseña de root ni `sudo` de verdad.
+  `pacman` y `sudo pacman` son un envoltorio que le pasa la orden a `Paq` por el agente (lo mismo que se teclea en
+  cualquier Arch), y `Paq` la hace como root, con su instantánea y su apunte. `flatpak` igual. Lo que una persona deja
+  en su `/home` sin ser root (`pip install --user`, un `make install` a `~/.local`) son ficheros suyos, en su `Home:`, y
+  `Paq` los ve como tales. Si aun así algo escribe en la raíz (un administrador que entra como root), la capa de la
+  persona se sirve por virtio-fs desde DashOS, así que DashOS ve cada fichero nuevo: `Paq` enseña los que no son de
+  ningún paquete, como `pacman -Qkk`. Ser root en la caja queda para el administrador, con su contraseña de DashOS.
+
 
 - S8 y S6b: `Paq` instala sin contraseña en `Home:` de quien lo pide (ya estaba en S8; S6b le daba solo `Paquetes:`).
 - S47: el AmigaOS deja de ser de solo leer para la persona: es su base con su capa (S47 ya decía "uno por persona iría
