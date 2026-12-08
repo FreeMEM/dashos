@@ -484,6 +484,50 @@ pub fn muelle_cuerpo(animar: bool) -> Muelle {
     Muelle::preset(Preset::Rapido, if animar { muelle::corta_ms(muelle::BASE_MS) } else { 0 })
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Lo que se está abriendo: otro clic mientras tanto no lo vuelve a lanzar (lo vio el usuario el 2026-12-08: tres clics
+// en Firefox mientras se encendía la caja Linux lanzaron tres Firefox, y dos acabaron en "Firefox is already running").
+// Dura hasta que sale una ventana suya o, como mucho, `MAX_ABRIENDO_US` (más con las cajas, que pueden tener que
+// encenderse antes: Arch entero).
+
+pub const MAX_ABRIENDO_US: u64 = 15_000_000;
+/// La caja Linux puede tener que arrancar Arch entero; la Amiga arranca en segundos (y si se cayó con el pedido dentro,
+/// el pedido se perdió: no hay que esperar mucho para dejar pedirlo otra vez).
+pub const MAX_ABRIENDO_LINUX_US: u64 = 120_000_000;
+pub const MAX_ABRIENDO_AMIGA_US: u64 = 20_000_000;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Abriendo {
+    pub lista: Vec<(String, u64)>,
+}
+
+impl Abriendo {
+    fn tope(programa: &str) -> u64 {
+        if programa.starts_with(ajustes::PREFIJO_LINUX) {
+            MAX_ABRIENDO_LINUX_US
+        } else if programa.starts_with(ajustes::PREFIJO_AMIGA) {
+            MAX_ABRIENDO_AMIGA_US
+        } else {
+            MAX_ABRIENDO_US
+        }
+    }
+
+    /// Si `programa` ya se está abriendo (sin ventana aún y dentro de su tope); si no, lo apunta y dice `false`.
+    pub fn ya_se_abre(&mut self, programa: &str, ahora: u64) -> bool {
+        self.lista.retain(|(p, d)| ahora < d.saturating_add(Self::tope(p)));
+        if self.lista.iter().any(|(p, _)| p == programa) {
+            return true;
+        }
+        self.lista.push((programa.to_string(), ahora));
+        false
+    }
+
+    /// Salió una ventana de `programa`: ya no se está abriendo.
+    pub fn abierto(&mut self, programa: &str) {
+        self.lista.retain(|(p, _)| p != programa);
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -492,6 +536,26 @@ mod pruebas {
         let mut d = Dock::de_serie();
         d.aumento = true;
         d
+    }
+
+    #[test]
+    fn lo_que_se_abre_no_se_lanza_dos_veces() {
+        let mut a = Abriendo::default();
+        assert!(!a.ya_se_abre("linux:firefox", 0));
+        assert!(a.ya_se_abre("linux:firefox", 30_000_000));
+        assert!(!a.ya_se_abre("foot-nativo", 1));
+        assert!(a.ya_se_abre("foot-nativo", 14_000_000));
+        // Lo nativo, pasado su tope, se puede lanzar otra vez; lo de las cajas espera más.
+        assert!(!a.ya_se_abre("foot-nativo", 16_000_001));
+        assert!(a.ya_se_abre("linux:firefox", 119_000_000));
+        assert!(!a.ya_se_abre("linux:firefox", 120_000_001));
+        // Con su ventana fuera, otro clic vale.
+        a.abierto("linux:firefox");
+        assert!(!a.ya_se_abre("linux:firefox", 120_000_002));
+        // Lo de la caja Amiga, 20 s.
+        assert!(!a.ya_se_abre("amiga:AmigaOS:Apps/ProTracker41/ProTracker41", 0));
+        assert!(a.ya_se_abre("amiga:AmigaOS:Apps/ProTracker41/ProTracker41", 19_000_000));
+        assert!(!a.ya_se_abre("amiga:AmigaOS:Apps/ProTracker41/ProTracker41", 20_000_001));
     }
 
     #[test]

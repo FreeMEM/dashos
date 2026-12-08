@@ -2276,6 +2276,8 @@ fn principal() -> u64 {
     let mut canal_inicio = 0u32;
     let mut caja_pedida = 0u32;
     let mut caja_de = 0u32;
+    // Cuándo se relanzó la caja Amiga de alguien que seguía dentro (los del último minuto).
+    let mut relanzos_amiga = [0u64; 3];
     // S3: si ya escucha el aviso de memoria baja (el permiso llega de `inicio`, `PERMISO_MEMORIA`).
     let mut memoria_escuchada = false;
     // S3: el ajuste `memoria amiga` en MB, como lo dice el centro (256 de serie).
@@ -2526,6 +2528,33 @@ fn principal() -> u64 {
                 }
                 idos[ido % idos.len()] = f.marca;
                 ido += 1;
+                // La caja Amiga de quien sigue dentro se fue (lo vio el usuario el 2026-12-08: tras cerrar ProTracker a
+                // la fuerza, el servidor de la caja acabó y el dock ya no abría nada): lo que se pida espera, e `inicio`
+                // la lanza otra vez. Como mucho tres veces en un minuto, para no dar vueltas si muere al arrancar.
+                if nombre(&f.nombre) == "caja-amiga" && f.uid == caja_de && caja_de != 0 {
+                    let viejo = OYENTE_AMIGA.swap(0, core::sync::atomic::Ordering::AcqRel);
+                    if viejo != 0 {
+                        dashos::cerrar(viejo);
+                    }
+                    let uid = caja_de;
+                    caja_de = 0;
+                    let ahora = dashos::ahora_us();
+                    let libre = relanzos_amiga.iter().position(|&t| t == 0 || ahora.saturating_sub(t) >= 60_000_000);
+                    if let Some(j) = libre.filter(|_| abiertas.contains(&uid) && canal_inicio != 0) {
+                        relanzos_amiga[j] = ahora;
+                        let mut p = [0u8; 16];
+                        p[..4].copy_from_slice(&PEDIR_CAJA.to_le_bytes());
+                        p[4..8].copy_from_slice(&uid.to_le_bytes());
+                        p[8..12].copy_from_slice(&uid.to_le_bytes());
+                        let r = dashos::canal_escribir(canal_inicio, &p, &[]);
+                        if r == 0 {
+                            caja_pedida = uid;
+                        }
+                        println!("  [sesiones] la caja Amiga del usuario {} se fue: se pide otra a inicio: {}", uid, r);
+                    } else {
+                        println!("  [sesiones] la caja Amiga del usuario {} se fue: no se relanza (ya van tres en un minuto, o no sigue dentro)", uid);
+                    }
+                }
             }
         } else if marca == 0 {
             // De `inicio`: un alta, con la llave del grupo.
@@ -2798,6 +2827,13 @@ fn principal() -> u64 {
                                             }
                                             println!("  [sesiones] pide a inicio la caja Amiga de {}: {}", vol.as_str(), r);
                                         }
+                                        // La caja Linux se enciende ya, sin esperar a su primer programa (lo pidió el
+                                        // usuario el 2026-12-08: abrir Firefox tardaba lo que tarda Arch en arrancar).
+                                        // `LANZAR_LINUX` sin nombre: encender, sin abrir nada.
+                                        let mut p = [0u8; 8];
+                                        p[0..4].copy_from_slice(&LANZAR_LINUX.to_le_bytes());
+                                        let r = mandar_o_esperar(OYENTE_LINUX.load(core::sync::atomic::Ordering::Acquire), &mut esperando[1], &p);
+                                        println!("  [sesiones] enciende la caja Linux al entrar {}: {}", vol.as_str(), r);
                                         // Su `RAM:`, con `T:` y `ENV:`, antes de que corra nada suyo.
                                         grupos_sesion[i] = ram_entrar(uid, vol.as_str(), &fichas, t_entrar);
                                         // S6b, S36: lo que concedió, de su `Home:Prefs/Permisos/`; y lo que se le concedió

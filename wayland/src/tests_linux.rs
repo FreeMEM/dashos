@@ -685,3 +685,36 @@ fn tamano_minimo_y_maximo() {
     let conf = ev.iter().rev().find(|x| x.1 == 10 && x.2 == xdg_toplevel::ev::CONFIGURE).unwrap();
     assert_eq!((u32_en(&conf.3, 0), u32_en(&conf.3, 1)), (800, 600 - ALTO_BARRA as u32));
 }
+
+/// `xdg_toplevel.set_fullscreen` (lo vio el usuario el 2026-12-08: el vídeo de YouTube a pantalla completa): la ventana
+/// tapa la salida entera, sin la barra de DashOS, con un configure del tamaño de la pantalla y el estado 2, y queda por
+/// encima de las capas de arriba; `unset_fullscreen` la devuelve a su sitio, con su barra.
+#[test]
+fn pantalla_completa() {
+    let mut escena = escena_800();
+    let mut c = Conexion::new();
+    abrir(&mut escena, &mut c, 1, 200, 100, Some(2));
+    let antes = sitio(&escena, 1);
+    assert!(decoracion::barra_de(&escena.clientes[&1], 7).is_some());
+    let mut e = Escritor::new();
+    e.empezar(10, xdg_toplevel::req::SET_FULLSCREEN).uint(0).fin();
+    bien(&mut escena, &mut c, 1, &e);
+    let ev = repartir(&mut escena, &mut [(1, &mut c)], Vec::new());
+    let conf = ev.iter().rev().find(|x| x.1 == 10 && x.2 == xdg_toplevel::ev::CONFIGURE).unwrap();
+    assert_eq!((u32_en(&conf.3, 0), u32_en(&conf.3, 1)), (800, 600));
+    assert!((0..u32_en(&conf.3, 2) as usize / 4).any(|i| u32_en(&conf.3, 3 + i) == 2), "estado: pantalla completa");
+    assert_eq!(sitio(&escena, 1), (0, 0));
+    assert!(decoracion::barra_de(&escena.clientes[&1], 7).is_none(), "sin la barra de DashOS");
+    confirmar(&mut escena, &mut c, 1, &ev);
+    // Otra vez la misma petición: nada.
+    bien(&mut escena, &mut c, 1, &e);
+    assert!(repartir(&mut escena, &mut [(1, &mut c)], Vec::new()).iter().all(|x| x.2 != xdg_toplevel::ev::CONFIGURE || x.1 != 10));
+    let mut e = Escritor::new();
+    e.empezar(10, xdg_toplevel::req::UNSET_FULLSCREEN).fin();
+    bien(&mut escena, &mut c, 1, &e);
+    let ev = repartir(&mut escena, &mut [(1, &mut c)], Vec::new());
+    let conf = ev.iter().rev().find(|x| x.1 == 10 && x.2 == xdg_toplevel::ev::CONFIGURE).unwrap();
+    assert_eq!((u32_en(&conf.3, 0), u32_en(&conf.3, 1)), (0, 0));
+    assert_eq!(sitio(&escena, 1), antes);
+    assert!(decoracion::barra_de(&escena.clientes[&1], 7).is_some());
+}

@@ -13,7 +13,7 @@
 
 use alloc::vec::Vec;
 
-use crate::estructuras::{execbase, list, memf, memlist, node, nt, sig, task, ts};
+use crate::estructuras::{execbase, list, memf, memlist, msgport, node, nt, sig, task, ts};
 use crate::{Accion, Exec, Fallo, InfoTarea, Memoria};
 
 /// `TF_EXCEPT` de `tc_Flags`: la tarea está en su código de excepción.
@@ -393,6 +393,15 @@ impl<M: Memoria> Exec<M> {
                 if suyos.iter().any(|&(d, l)| n >= d && n < d + l) {
                     let _ = self.remove(n);
                 }
+            }
+        }
+        // Y los puertos públicos que le avisaban a ella aunque su memoria no sea suya (el de un programa en sus datos,
+        // que reservó el cargador): sin su tarea, quien los encuentre con FindPort le escribiría y esperaría para
+        // siempre (lo vio el usuario el 2026-12-08: tras cerrar ProTracker a la fuerza, abrirlo otra vez no sacaba
+        // ventana).
+        for n in self.nodos(b + execbase::PORTLIST).unwrap_or_default() {
+            if self.l32(n + msgport::MP_SIGTASK).ok() == Some(t) {
+                let _ = self.remove(n);
             }
         }
         for (d, l) in suyos {

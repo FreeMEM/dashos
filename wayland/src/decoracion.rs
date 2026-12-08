@@ -154,7 +154,7 @@ pub fn pintar_sencillo(px: &mut [u32], w: i32, h: i32, _titulo: &str, activa: bo
 
 /// Si la ventana `sup` lleva la barra de DashOS: es una ventana (`xdg_toplevel`) con el modo del compositor.
 pub(super) fn con_barra(c: &DeCliente, sup: u32) -> bool {
-    c.superficies.get(&sup).and_then(|s| s.rol).and_then(|rol| c.xdg.get(&rol)).is_some_and(|x| x.ssd && x.toplevel.is_some())
+    c.superficies.get(&sup).and_then(|s| s.rol).and_then(|rol| c.xdg.get(&rol)).is_some_and(|x| x.ssd && x.toplevel.is_some() && x.antes_de_pantalla.is_none())
 }
 
 /// Dónde está la barra de la ventana `sup`, si la lleva y se ve.

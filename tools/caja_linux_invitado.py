@@ -545,7 +545,9 @@ ARCH_FICHEROS.update({
         "[Install]\nWantedBy=multi-user.target\n",
     "./etc/profile.d/dashos-wayland.sh":
         "# La caja Linux de DashOS: los programas gráficos van al puente de Wayland (sus ventanas salen en DashOS).\n"
-        "export WAYLAND_DISPLAY=/run/wayland-0\n",
+        "export WAYLAND_DISPLAY=/run/wayland-0\n"
+        "# El bus de sesión del agente (dashos-agente): lo que se abre desde la terminal habla con lo que abrió DashOS.\n"
+        "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dashos-bus\n",
     # foot: sin el "pool" de 512 MB con que desplaza el texto (el compositor de DashOS no admite pools de más de 64 MB,
     # ni el puente memorias de más de 16 MB): con 0, un búfer por cuadro, como cualquier programa.
     "./etc/xdg/foot/foot.ini":
@@ -590,7 +592,10 @@ ARCH_GUIONES.update({
         "# Firefox cae, se cierra sin más, y se dice por hvc0.\n"
         "export LANG=C.UTF-8 MOZ_ENABLE_WAYLAND=1 GDK_BACKEND=wayland GTK_A11Y=none NO_AT_BRIDGE=1 MOZ_CRASHREPORTER_DISABLE=1\n"
         "echo \"firefox: empieza\" > /dev/hvc0\n"
-        "firefox --no-remote --profile /tmp/ff \"${1:-file:///usr/local/share/dashos/hola.html}\"\n"
+        "# Desde el dock (DASHOS_FIREFOX_REMOTO, dashos-abrir-firefox): sin --no-remote, para que abrirlo otra vez le pida una\n"
+        "# ventana a este por D-Bus en vez de decir que ya está en marcha.\n"
+        "remoto=--no-remote; [ -n \"$DASHOS_FIREFOX_REMOTO\" ] && remoto=\n"
+        "firefox $remoto --profile /tmp/ff \"${1:-file:///usr/local/share/dashos/hola.html}\"\n"
         "r=$?\n[ $r -ne 0 ] && echo \"firefox: acaba con $r\" > /dev/hvc0\nexit $r\n",
 })
 ARCH_FICHEROS.update({
@@ -658,6 +663,11 @@ if X86:
         "./etc/systemd/system/multi-user.target.wants/systemd-resolved.service": "/usr/lib/systemd/system/systemd-resolved.service",
         "./etc/resolv.conf": "/run/systemd/resolve/stub-resolv.conf",
     }
+    # S48, paso 1 (lo vio el usuario el 2026-12-08): el rootfs de arranque de Arch trae la lista de espejos toda comentada,
+    # y `pacman -Sy` decía "no servers configured". El mismo espejo que usa el PC para hacer la imagen.
+    ARCH_FICHEROS["./etc/pacman.d/mirrorlist"] = (
+        "# La caja Linux de DashOS: el espejo de Arch que reparte por cercanía (el mismo con que se hizo la imagen).\n"
+        "Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch\n")
     # Todo es una caja, tarea 4 (S19, "La caja Linux"): el sonido por PipeWire, como en cualquier Linux. Los programas
     # van como root (los abre el agente), así que PipeWire, WirePlumber y pipewire-pulse también, como servicios del
     # sistema, con su sitio en /run/pipewire (en /run/user/0 no: al entrar root en la consola, logind monta allí uno
@@ -727,6 +737,9 @@ ARCH_GUIONES["./usr/local/bin/dashos-agente"] = (
     "# El sitio de PipeWire (dashos-pipewire.service, en x86): los programas suenan por él (los de ALSA y los de\n"
     "# PulseAudio).\n"
     "export PIPEWIRE_RUNTIME_DIR=/run/pipewire PULSE_SERVER=unix:/run/pipewire/pulse/native\n"
+    "# Un bus de sesión de D-Bus para lo que abre (Firefox lo usa para que abrirlo otra vez dé una ventana del que corre).\n"
+    "pgrep -f 'address=unix:path=/run/dashos-bus' > /dev/null || { rm -f /run/dashos-bus; dbus-daemon --session --address=unix:path=/run/dashos-bus --fork --nopidfile; }\n"
+    "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dashos-bus\n"
     "export DASHOS_CAJONES_DESKTOP=\"/usr/local/share/applications /usr/share/applications /var/lib/flatpak/exports/share/applications /home/caja/.local/share/flatpak/exports/share/applications\"\n"
     "# Hasta que el puente de Wayland tenga su socket, nada (los programas no tendrían dónde abrir su ventana).\n"
     "i=0; while [ ! -S /run/wayland-0 ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done\n"
@@ -799,8 +812,14 @@ for d in $DASHOS_CAJONES_DESKTOP; do
 done
 echo fin
 """
+# Firefox desde DashOS (el dock, el lanzador). Si ya está en marcha, una ventana nueva del que corre (por el bus de sesión
+# del agente); si no, lo de prueba-firefox con su servidor de órdenes encendido (lo vio el usuario el 2026-12-08: abrirlo
+# otra vez decía "Firefox is already running, but is not responding").
 ARCH_GUIONES["./usr/local/bin/dashos-abrir-firefox"] = (
-    "#!/bin/sh\n# Firefox desde el dock de DashOS: lo de prueba-firefox, sin el aviso por hvc0.\nexec prueba-firefox \"$@\"\n")
+    "#!/bin/sh\n# Firefox desde DashOS: una ventana del que ya corre, o uno nuevo.\n"
+    "export LANG=C.UTF-8 MOZ_ENABLE_WAYLAND=1 GDK_BACKEND=wayland GTK_A11Y=none NO_AT_BRIDGE=1 MOZ_CRASHREPORTER_DISABLE=1\n"
+    "if pgrep -x firefox > /dev/null; then exec firefox --profile /tmp/ff --new-window \"${1:-about:home}\"; fi\n"
+    "export DASHOS_FIREFOX_REMOTO=1\nexec prueba-firefox \"$@\"\n")
 ARCH_FICHEROS["./etc/systemd/system/dashos-agente.service"] = (
     "[Unit]\nDescription=Agente de DashOS: abre los programas que pide DashOS (hvc1)\nConditionPathExists=/dev/hvc1\n"
     "After=dashos-puente.service\n\n[Service]\nExecStart=/usr/local/bin/dashos-agente\nRestart=always\nRestartSec=1\n\n"
@@ -995,7 +1014,17 @@ if PROGRAMAS:
             "journalctl -u dashos-puente -o cat --no-pager --since @$T0 | grep -vE 'título|cuadros|no hizo la vista|un pool crece' | tail -n 60 | sed 's/^/puente avisa: /' > /dev/hvc0\n"
             "echo \"programas: hecho\" > /dev/hvc0\n",
     })
-ARCH_ENLACES = {"./etc/systemd/system/multi-user.target.wants/dashos-puente.service":
+# S48, paso 1: las claves de pacman. La imagen se hace sin pacman (los paquetes se meten en el PC), así que el anillo de
+# claves del invitado está sin crear y `pacman -S` no podría comprobar ninguna firma. Al primer arranque, una vez.
+ARCH_FICHEROS["./etc/systemd/system/dashos-pacman-claves.service"] = (
+    "[Unit]\nDescription=Las claves de pacman de la caja Linux de DashOS (una vez)\n"
+    "ConditionPathExists=!/etc/pacman.d/gnupg/trustdb.gpg\n\n"
+    "[Service]\nType=oneshot\nExecStart=/usr/bin/pacman-key --init\n"
+    f"ExecStart=/usr/bin/pacman-key --populate {'archlinux' if X86 else 'archlinuxarm'}\n\n"
+    "[Install]\nWantedBy=multi-user.target\n")
+ARCH_ENLACES = {"./etc/systemd/system/multi-user.target.wants/dashos-pacman-claves.service":
+                "/etc/systemd/system/dashos-pacman-claves.service",
+                "./etc/systemd/system/multi-user.target.wants/dashos-puente.service":
                 "/etc/systemd/system/dashos-puente.service",
                 "./etc/systemd/system/multi-user.target.wants/dashos-agente.service":
                 "/etc/systemd/system/dashos-agente.service",

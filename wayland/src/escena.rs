@@ -486,6 +486,9 @@ pub struct Xdg {
     pub pedidos: Vec<u32>,
     /// Maximizada por el compositor: dónde estaba antes.
     pub antes_de_maximizar: Option<(i32, i32)>,
+    /// A pantalla completa (`set_fullscreen`): dónde estaba antes. Tapa su salida entera, sin la barra de DashOS y por
+    /// encima de las capas de arriba (la barra y el dock), si es la de más arriba.
+    pub antes_de_pantalla: Option<(i32, i32)>,
     /// El cliente ya confirmó un `configure`: puede poner búfer.
     pub configurada: bool,
     pub titulo: alloc::string::String,
@@ -1801,7 +1804,7 @@ impl<M: Memorias> Escena<M> {
         let mut cambian = Vec::new();
         for (&c, cli) in &self.clientes {
             for (&rol, x) in &cli.xdg {
-                if x.antes_de_maximizar.is_some() && cli.superficies.get(&x.superficie).is_some_and(|s| s.sitio.is_some()) {
+                if x.antes_de_maximizar.is_some() && x.antes_de_pantalla.is_none() && cli.superficies.get(&x.superficie).is_some_and(|s| s.sitio.is_some()) {
                     // Su salida: la de su esquina (maximizada, está en el origen del área de su salida).
                     let (sx, sy) = cli.superficies[&x.superficie].sitio.unwrap();
                     let i = self.salida_en(sx, sy).unwrap_or_else(|| rect_de(cli, x.superficie).map_or(0, |r| self.salida_de(r)));
@@ -1876,10 +1879,19 @@ impl<M: Memorias> Escena<M> {
         for nivel in [0, 1] {
             out.extend(self.capas.iter().filter(|x| capa_de(x) == Some(nivel)));
         }
-        out.extend(self.orden.iter().copied());
-        for nivel in [2, 3] {
-            out.extend(self.capas.iter().filter(|x| capa_de(x) == Some(nivel)));
+        // La ventana de más arriba a pantalla completa tapa también la barra y el dock (las capas de arriba); las de
+        // encima (avisos, el menú de una capa) siguen por encima.
+        let completa_arriba = self.orden.iter().rev().find(|&&x| !self.fuera(x)).is_some_and(|&(c, sup)| {
+            self.clientes.get(&c).and_then(|cli| cli.superficies.get(&sup).and_then(|s| s.rol).and_then(|r| cli.xdg.get(&r))).is_some_and(|x| x.antes_de_pantalla.is_some())
+        });
+        if completa_arriba {
+            out.extend(self.capas.iter().filter(|x| capa_de(x) == Some(2)));
+            out.extend(self.orden.iter().copied());
+        } else {
+            out.extend(self.orden.iter().copied());
+            out.extend(self.capas.iter().filter(|x| capa_de(x) == Some(2)));
         }
+        out.extend(self.capas.iter().filter(|x| capa_de(x) == Some(3)));
         // U6: lo de una sesión de detrás no se pinta (ni recibe el puntero, que va por aquí); S27: ni las ventanas de
         // otro espacio.
         out.retain(|&x| !self.fuera(x));
@@ -3419,6 +3431,8 @@ pub enum Entrada {
     Mods { pulsados: u32 },
     /// El compositor pide a una ventana (su `xdg_surface`) otro tamaño; 0 × 0: el que quiera ella.
     Configura { xdg: u32, ancho: i32, alto: i32, maximizada: bool },
+    /// Un `configure` a pantalla completa (estado 2), del tamaño de la salida.
+    ConfiguraCompleta { xdg: u32, ancho: i32, alto: i32 },
     /// Multimonitor: otro tamaño para una capa (su `zwlr_layer_surface_v1`) o una pantalla de bloqueo (su
     /// `ext_session_lock_surface_v1`), porque cambió su salida.
     ConfiguraCapa { objeto: u32, ancho: i32, alto: i32 },
@@ -3974,6 +3988,50 @@ impl<M: Memorias> Escena<M> {
         self.revisar_puntero(out);
     }
 
+    /// `xdg_toplevel.set_fullscreen` y `unset_fullscreen` (lo vio el usuario el 2026-12-08: el vídeo de YouTube a
+    /// pantalla completa en Firefox no se ponía). A pantalla completa: la salida entera, sin la barra de DashOS; al
+    /// volver, a su sitio y, si estaba maximizada, a lo que queda para las ventanas.
+    pub fn pantalla_completa_esta(&mut self, (c, sup): (Cliente, u32), si: bool, out: &mut Vec<(Cliente, Entrada)>) {
+        let i = self.clientes.get(&c).and_then(|cli| rect_de(cli, sup)).map_or(0, |r| self.salida_de(r));
+        let pantalla = self.rect_salida(i);
+        let area = self.area_de(i);
+        let Some(cli) = self.clientes.get_mut(&c) else { return };
+        let Some(s) = cli.superficies.get(&sup) else { return };
+        let (Some(rol), Some(sitio)) = (s.rol, s.sitio) else { return };
+        let Some(x) = cli.xdg.get_mut(&rol) else { return };
+        if x.toplevel.is_none() {
+            return;
+        }
+        let g = x.geometria.unwrap_or_default();
+        let nuevo = match (si, x.antes_de_pantalla) {
+            (true, None) => {
+                x.antes_de_pantalla = Some(sitio);
+                (pantalla.x - g.x, pantalla.y - g.y)
+            }
+            (false, Some(antes)) => {
+                x.antes_de_pantalla = None;
+                antes
+            }
+            _ => return,
+        };
+        let maximizada = x.antes_de_maximizar.is_some();
+        // Cambia lo que tapa la barra y el dock: la salida entera, a pintar otra vez.
+        self.danos.push(pantalla);
+        let cli = self.clientes.get_mut(&c).unwrap();
+        cli.superficies.get_mut(&sup).unwrap().sitio = Some(nuevo);
+        if si {
+            self.orden.retain(|o| *o != (c, sup));
+            self.orden.push((c, sup));
+            out.push((c, Entrada::ConfiguraCompleta { xdg: rol, ancho: pantalla.w, alto: pantalla.h }));
+        } else if maximizada {
+            let barra = if decoracion::con_barra(cli, sup) { decoracion::ALTO_BARRA } else { 0 };
+            out.push((c, Entrada::Configura { xdg: rol, ancho: area.w, alto: area.h - barra, maximizada: true }));
+        } else {
+            out.push((c, Entrada::Configura { xdg: rol, ancho: 0, alto: 0, maximizada: false }));
+        }
+        self.revisar_puntero(out);
+    }
+
     /// Multimonitor: lleva la ventana que tiene el teclado a la salida de al lado (`derecha`, o a la izquierda), por
     /// orden de izquierda a derecha. Guarda su sitio dentro de lo que queda para las ventanas (sin salirse si cabe);
     /// maximizada, sigue maximizada en la nueva, con su tamaño. Sin salida a ese lado, nada.
@@ -4067,6 +4125,12 @@ pub fn escribir_entrada(con: &mut Conexion, cli: &mut DeCliente, ev: Entrada, ms
         cli.pp.pulsado_ms = Some(ms);
     }
     let fixed = |v: i32| v.wrapping_mul(256) as u32;
+    // Los estados de un `configure` de ventana: maximizada, a pantalla completa.
+    let (maximizada, completa) = match ev {
+        Entrada::Configura { maximizada, .. } => (maximizada, false),
+        Entrada::ConfiguraCompleta { .. } => (false, true),
+        _ => (false, false),
+    };
     match ev {
         Entrada::ConfiguraCapa { objeto, ancho, alto } => {
             let Some(c) = cli.capas.get_mut(&objeto) else { return };
@@ -4082,13 +4146,16 @@ pub fn escribir_entrada(con: &mut Conexion, cli: &mut DeCliente, ev: Entrada, ms
             b.pedidos.push((serie, (ancho, alto)));
             b.enviado = (ancho, alto);
         }
-        Entrada::Configura { xdg, ancho, alto, maximizada } => {
+        Entrada::Configura { xdg, ancho, alto, maximizada: _ } | Entrada::ConfiguraCompleta { xdg, ancho, alto } => {
             let Some(x) = cli.xdg.get_mut(&xdg) else { return };
             let Some(toplevel) = x.toplevel else { return };
-            // Estados de xdg_toplevel: 1 maximizada, 4 activa (la que tiene el teclado).
+            // Estados de xdg_toplevel: 1 maximizada, 2 a pantalla completa, 4 activa (la que tiene el teclado).
             let mut estados = Vec::new();
             if maximizada {
                 estados.extend_from_slice(&1u32.to_le_bytes());
+            }
+            if completa {
+                estados.extend_from_slice(&2u32.to_le_bytes());
             }
             estados.extend_from_slice(&4u32.to_le_bytes());
             let serie = con.serie_nueva();
