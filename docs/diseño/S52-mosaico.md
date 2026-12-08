@@ -64,13 +64,34 @@ el hueco. Si se suelta en una guía, vuelve a entrar donde marca.
 | Super+Mayús+T | La ventana, de flotante a la tira y al revés |
 | Super+Mayús+V | El foco entre flotantes y tira |
 | Super+Q | Cerrar la ventana |
+| Super+Alt+T | Las nuevas de este espacio: en mosaico o flotando |
 | Super+1..9, Super+Mayús+1..9 | Como ahora |
 | Super+Alt+L | Bloquear (antes Super+L) |
 
-Lo que cambia respecto de hoy: Super+Arriba ya no maximiza, mueve el foco (maximizar sigue en la barra de la ventana,
-con doble clic en ella y arrastrando al borde de arriba). Super+L ya no bloquea.
+Lo que cambia respecto de hoy: en la tira, Super+Arriba ya no maximiza, mueve el foco (en una flotante sigue
+maximizando, y Super+F también) (maximizar sigue en la barra de la ventana,
+con doble clic en ella y arrastrando al borde de arriba). Super+L ya no bloquea. Llevar una ventana a otro monitor pasa de Super+Mayús+flecha a Super+Ctrl+Mayús+flecha, como en
+su niri.
 
 Con el foco en una flotante, Super+Izquierda/Derecha lo llevan a la tira, como en niri.
+
+## Escritorios múltiples (espacios de trabajo), como niri
+
+Lo pidió el usuario el 2026-12-09 ("Y escritorios múltiples"). Ya hay nueve espacios (Super+1..9, Super+Mayús+1..9,
+la barra los enseña y se pulsan). Lo que falta para ir como su niri:
+
+| Tecla o gesto | Hace |
+|---|---|
+| Super+U / Super+I, Super+Av Pág / Re Pág | El espacio de abajo o de arriba |
+| Super+Ctrl+U / I, Super+Ctrl+Abajo / Arriba | La columna (o la flotante) al espacio de abajo o de arriba, y se va con ella |
+| Super+Mayús+U / I, Super+Mayús+Av Pág / Re Pág | El espacio entero, más abajo o más arriba (cambia su número) |
+| Super+rueda | El espacio de abajo o de arriba (con 150 ms entre uno y otro, como niri) |
+| Super+Ctrl+rueda | La columna al espacio de abajo o de arriba |
+| Arrastrar una ventana al número de un espacio en la barra | Allí (a la tira si allí van en mosaico) |
+
+- **Cada monitor con sus espacios**, como niri: cambiar de espacio cambia solo el del monitor del foco. Hoy
+  cambian todos a la vez.
+- La vista general (Super+D, la de niri y DMS) queda para después.
 
 ## Por partes
 
@@ -81,7 +102,8 @@ Con el foco en una flotante, Super+Izquierda/Derecha lo llevan a la tira, como e
 3. **Arrastrar**: las guías y soltar en ellas; sacar de la tira al arrastrar.
 4. **Ajustes > Ventanas**: si las nuevas van flotando o en mosaico (por espacio), el hueco y los anchos de Super+R. La
    ayuda de teclas (S36) al día.
-5. **Animaciones**: el desplazamiento de la tira y el cambio de sitio de las ventanas, con la curva de S50.
+5. **Espacios como niri**: las teclas y la rueda de la tabla de arriba, y cada monitor con los suyos.
+6. **Animaciones**: el desplazamiento de la tira y el cambio de sitio de las ventanas, con la curva de S50.
 
 Cada parte con su prueba en la máquina y sus capturas.
 
