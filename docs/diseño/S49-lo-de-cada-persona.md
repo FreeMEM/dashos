@@ -101,6 +101,33 @@ caja Linux), DashOS lo ve escribir; lo que no se puede impedir sin quitarle libe
   persona se sirve por virtio-fs desde DashOS, así que DashOS ve cada fichero nuevo: `Paq` enseña los que no son de
   ningún paquete, como `pacman -Qkk`. Ser root en la caja queda para el administrador, con su contraseña de DashOS.
 
+### La seguridad
+
+Lo preguntó el usuario el 2026-12-08. Lo que el esquema da:
+
+- **El sistema no se infecta para siempre.** La base (`SYS:`, el AmigaOS de fábrica, el Arch base) no la escribe nadie:
+  nada se queda escondido en ella, y se puede volver a la anterior.
+- **Una persona no afecta a otra.** Cada una tiene su capa y su caja Linux; lo de todos solo con la contraseña de
+  administrador (S6b).
+- **En Linux, la persona no es root.** Lo que ejecuta no toca el sistema de su caja sin pasar por `Paq`, y si rompe la
+  caja sigue dentro de una máquina virtual (S29).
+- **Todo queda apuntado.** `Paq` solo instala de repositorios firmados (S8), lo hecho a mano queda en el diario, y los
+  sueltos preguntan todo (S6b).
+
+Lo que no da, y cómo se tapa:
+
+- **La capa de la persona.** Un programa malo que ella ejecute puede escribir en su capa y arrancar cada vez que entra
+  (como un `.bashrc`). Se tapa con los permisos por programa (S6), con Flatpak encerrado para lo de Linux, y con
+  "volver mi capa a como venía" en Ajustes (deja aparte lo que se quita, para mirarlo).
+- **Dentro del Amiga** no hay protección de memoria: un programa Amiga puede hacer lo que quiera dentro de la caja. El
+  diario avisa, no impide; la caja sigue encerrada respecto a DashOS (S29).
+- **Lo que DashOS sirve a la caja Linux** (virtio-fs de la capa, el agente, `Paq` por el agente) es una puerta: una caja
+  tomada lo atacará. Todo lo que llega de la caja se trata como hostil (como el resto de aparatos de la caja), y el
+  envoltorio de `pacman` solo pasa órdenes con forma conocida, sin camino libre a nada.
+- **`Paq`** es lo más valioso de atacar (el único que escribe en `Paquetes:`): pequeño, sin red propia más allá de
+  bajar y comprobar, y con pruebas hostiles.
+
+## Lo que cambia respecto a lo decidido
 
 - S8 y S6b: `Paq` instala sin contraseña en `Home:` de quien lo pide (ya estaba en S8; S6b le daba solo `Paquetes:`).
 - S47: el AmigaOS deja de ser de solo leer para la persona: es su base con su capa (S47 ya decía "uno por persona iría
