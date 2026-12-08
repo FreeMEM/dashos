@@ -227,9 +227,11 @@ fn principal() -> u64 {
                 pintar(&mut i, px, medida);
                 presentar(&mut c, Some(bufer), medida);
                 println!("  [ajustes] ventana del kit en pantalla ({}x{})", ANCHO, ALTO);
-                // Para la prueba del ratón: dónde está el desplegable.
+                // Para la prueba del ratón: dónde pulsar el desplegable. En su flecha, a la derecha, y no en el centro: la
+                // ventana de `dash-ventana` (en (40, 80), de 304x280) tapaba la última fila de la mitad izquierda, justo
+                // donde caía el centro, y los clics para abrirlo le llegaban a ella.
                 let r = i.sitios[&aviso];
-                println!("  [ajustes] desplegable en ({}, {})", r.x + r.w / 2, r.y + r.h / 2);
+                println!("  [ajustes] desplegable en ({}, {})", r.x + r.w - 16, r.y + r.h / 2);
             }
             (XDG_SUPERFICIE, xdg_surface::ev::CONFIGURE) => {
                 let mut e = Escritor::new();
