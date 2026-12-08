@@ -261,19 +261,27 @@ const FIJOS: [(Color, &[Color; COLORES], &[Color; COLORES], Color, Color); 3] = 
 pub struct Estilo {
     /// El radio más grande de una esquina (`i32::MAX`: el de cada control). Los círculos no cambian.
     pub tope_radio: i32,
+    /// Si todo el texto va en la letra mono (Roboto Mono), como la web freemem.space.
+    pub letra_mono: bool,
+    /// Si la barra de título de las ventanas va con degradado (AmigaOS 4).
+    pub titulo_degradado: bool,
 }
 
-/// El estilo del tema de esa llave: Terminal, esquinas casi rectas (como la web, de 2 px); los demás, los de siempre.
+/// El estilo del tema de esa llave: Terminal, esquinas casi rectas (como la web, de 2 px) y letra mono; los demás, los
+/// de siempre.
 pub fn estilo(color: Color) -> Estilo {
     match color | 0xff00_0000 {
-        TERMINAL => Estilo { tope_radio: 2 },
-        _ => Estilo { tope_radio: i32::MAX },
+        TERMINAL => Estilo { tope_radio: 2, letra_mono: true, titulo_degradado: false },
+        ZAFIRO => Estilo { tope_radio: i32::MAX, letra_mono: false, titulo_degradado: true },
+        _ => Estilo { tope_radio: i32::MAX, letra_mono: false, titulo_degradado: false },
     }
 }
 
 /// Pone el estilo del tema del sistema en este programa (lo llama `Tema::del_sistema`).
 pub fn poner_estilo(color: Color) {
-    crate::lienzo::poner_tope_radio(estilo(color).tope_radio);
+    let e = estilo(color);
+    crate::lienzo::poner_tope_radio(e.tope_radio);
+    crate::texto::usar_letra_mono(e.letra_mono);
 }
 
 /// El tema fijo de esa llave, si lo es.

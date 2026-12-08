@@ -41,7 +41,10 @@ Ajustes > Apariencia y en el fichero de texto (`acento = zafiro` o `terminal`), 
 Fase 1b (hecha): el estilo del tema (`kit::tema::estilo`). Con Terminal, todas las esquinas que pinta el kit pasan a
 2 px como mucho (un tope en el lienzo; los círculos siguen redondos) y el compositor hace lo mismo con las ventanas.
 
-Fase 2: que elegir un tema ponga también su fondo y su letra (ver "El fichero del tema").
+Fase 1c (hecha): con Terminal, todo el texto del kit va en Roboto Mono (cada letra lleva también la mono y elige al
+dibujar, así el cambio de tema se ve sin reabrir nada). Cuesta 125 KB más en cada programa del kit (Roboto Mono entera; pendiente recortarla como la Roboto).
+
+Fase 2: que elegir un tema ponga también su fondo (ver "El fichero del tema").
 
 ## Lo que DMS deja ajustar, y su sitio en DashOS
 

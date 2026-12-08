@@ -20,8 +20,8 @@ use crate::trazos::{acumular, Contorno};
 
 static REGULAR: &[u8] = include_bytes!("../fuentes/Roboto-Regular.ttf");
 static MEDIUM: &[u8] = include_bytes!("../fuentes/Roboto-Medium.ttf");
-/// Roboto Mono (OFL 1.1, `fuentes/OFL-RobotoMono.txt`): la de ancho fijo, para una terminal (la caja Linux, H9). Solo
-/// entra en los programas que la usan.
+/// Roboto Mono (OFL 1.1, `fuentes/OFL-RobotoMono.txt`): la de ancho fijo, para una terminal (la caja Linux, H9) y, con el
+/// tema Terminal (S50), para todo el texto.
 static MONO: &[u8] = include_bytes!("../fuentes/RobotoMono-Regular.ttf");
 
 /// Lo que mide una línea: ancho, y la altura de encima y de debajo de la línea base (todo en píxeles).
@@ -51,12 +51,30 @@ struct Glifo {
 
 pub struct Fuente {
     cara: Face<'static>,
-    glifos: BTreeMap<(char, u32), Glifo>,
+    /// S50: la mono, para cuando el tema la pide (`None` en las que no cambian: la mono misma y las de fuera).
+    cara_mono: Option<Face<'static>>,
+    glifos: BTreeMap<(bool, char, u32), Glifo>,
+}
+
+/// S50: si el tema pide la letra mono para el texto (el tema Terminal). Lo pone `tema::poner_estilo`.
+static LETRA_MONO: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Pone o quita la letra mono para todo el texto del programa.
+pub fn usar_letra_mono(si: bool) {
+    LETRA_MONO.store(si, core::sync::atomic::Ordering::Relaxed);
 }
 
 impl Fuente {
     fn de(bytes: &'static [u8]) -> Self {
-        Self { cara: Face::parse(bytes, 0).expect("Roboto se lee"), glifos: BTreeMap::new() }
+        Self { cara: Face::parse(bytes, 0).expect("Roboto se lee"), cara_mono: Face::parse(MONO, 0).ok(), glifos: BTreeMap::new() }
+    }
+
+    /// La cara que toca ahora, y si es la mono del tema.
+    fn cara(&self) -> (&Face<'static>, bool) {
+        match &self.cara_mono {
+            Some(m) if LETRA_MONO.load(core::sync::atomic::Ordering::Relaxed) => (m, true),
+            _ => (&self.cara, false),
+        }
     }
 
     /// Roboto normal: el texto de siempre.
@@ -71,21 +89,22 @@ impl Fuente {
 
     /// Roboto Mono: todas las letras miden lo mismo (una terminal).
     pub fn mono() -> Self {
-        Self::de(MONO)
+        Self { cara: Face::parse(MONO, 0).expect("Roboto Mono se lee"), cara_mono: None, glifos: BTreeMap::new() }
     }
 
     /// Otra fuente TrueType u OpenType, de sus bytes (la de un sistema anfitrión: la caja Amiga en Linux). `None` si no
     /// se entiende.
     pub fn de_bytes(bytes: &'static [u8]) -> Option<Self> {
-        Some(Self { cara: Face::parse(bytes, 0).ok()?, glifos: BTreeMap::new() })
+        Some(Self { cara: Face::parse(bytes, 0).ok()?, cara_mono: None, glifos: BTreeMap::new() })
     }
 
     /// La altura de las mayúsculas y lo que baja por debajo de la línea base a `tam` píxeles, de la fuente (sin la
     /// altura de las mayúsculas en su tabla, el 70 % de lo que sube).
     pub fn alturas(&self, tam: u32) -> (i32, i32) {
         let e = self.escala(tam);
-        let mayus = self.cara.capital_height().map_or(self.cara.ascender() as f32 * 0.7, |h| h as f32);
-        ((mayus * e + 0.5) as i32, (-(self.cara.descender() as f32) * e * 0.85 + 0.5) as i32)
+        let cara = self.cara().0;
+        let mayus = cara.capital_height().map_or(cara.ascender() as f32 * 0.7, |h| h as f32);
+        ((mayus * e + 0.5) as i32, (-(cara.descender() as f32) * e * 0.85 + 0.5) as i32)
     }
 
     /// Lo que avanza la pluma con `c` a `tam` píxeles (en una de ancho fijo, el ancho de cualquier letra).
@@ -95,27 +114,33 @@ impl Fuente {
 
     /// El glifo de `c`, el 0 (la caja vacía) si la fuente no la tiene.
     fn indice(&self, c: char) -> GlyphId {
-        self.cara.glyph_index(c).unwrap_or(GlyphId(0))
+        self.cara().0.glyph_index(c).unwrap_or(GlyphId(0))
     }
 
     fn glifo(&mut self, c: char, tam: u32) -> &Glifo {
-        let cara = &self.cara;
+        let mono = self.cara().1;
+        let cara = if mono { self.cara_mono.as_ref().unwrap() } else { &self.cara };
+        // Una letra que la mono no tiene sale de la de siempre.
+        let (cara, mono) = match cara.glyph_index(c) {
+            None if mono => (&self.cara, false),
+            _ => (cara, mono),
+        };
         let id = cara.glyph_index(c).unwrap_or(GlyphId(0));
-        self.glifos.entry((c, tam)).or_insert_with(|| rasterizar(cara, id, tam))
+        self.glifos.entry((mono, c, tam)).or_insert_with(|| rasterizar(cara, id, tam))
     }
 
     /// Si la fuente tiene la letra (si no, sale su caja vacía).
     pub fn tiene(&self, c: char) -> bool {
-        self.cara.glyph_index(c).is_some()
+        self.cara.glyph_index(c).is_some() || self.cara().0.glyph_index(c).is_some()
     }
 
     fn escala(&self, tam: u32) -> f32 {
-        tam as f32 / self.cara.units_per_em() as f32
+        tam as f32 / self.cara().0.units_per_em() as f32
     }
 
     /// El espaciado entre el par `a`, `b` a `tam` píxeles, de la tabla `kern` (Roboto recortada no la trae).
     fn par(&self, a: char, b: char, tam: u32) -> f32 {
-        let Some(kern) = self.cara.tables().kern else { return 0.0 };
+        let Some(kern) = self.cara().0.tables().kern else { return 0.0 };
         let (ia, ib) = (self.indice(a), self.indice(b));
         kern.subtables
             .into_iter()
@@ -127,7 +152,8 @@ impl Fuente {
     /// Lo que mide `texto` en una línea, a `tam` píxeles.
     pub fn medir(&mut self, texto: &str, tam: u32) -> Medidas {
         let e = self.escala(tam);
-        let (sube, baja) = (libm::ceilf(self.cara.ascender() as f32 * e) as i32, libm::ceilf(-(self.cara.descender() as f32) * e) as i32);
+        let cara = self.cara().0;
+        let (sube, baja) = (libm::ceilf(cara.ascender() as f32 * e) as i32, libm::ceilf(-(cara.descender() as f32) * e) as i32);
         let mut x = 0.0f32;
         let mut antes = None;
         for c in texto.chars() {
