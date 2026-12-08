@@ -14,7 +14,7 @@ de la caja Linux no se le escapa. Donde choque con S8, manda este.
 |---|---|
 | Nativo de DashOS | `Paq Instalar <nombre>` en el Shell, del repositorio de pruebas (`Work:Repos`) |
 | Amiga 68k | Ninguna manera, salvo copiarlo al hacer la imagen |
-| Linux | `pacman -S` a mano en foot, como root. Lo instalado no sale en el lanzador (tarea L8 de `docs/CAJA_LINUX_X86_LOOP.md`). Flatpak, sin instalar en la caja |
+| Linux | `pacman -S` a mano en foot, como root. Con la caja en marcha, lo instalado sale en el lanzador con su icono (el agente mira los `.desktop` cada 5 s); con la caja apagada y en el dock, no (tarea L8 de `docs/CAJA_LINUX_X86_LOOP.md`). Flatpak, sin instalar en la caja |
 
 ## Decidido por el usuario (2026-12-08)
 
@@ -39,8 +39,8 @@ solo una copia para contestar con la caja apagada y saber qué cambió.
 
 - **Un gancho de `pacman`** (`/usr/share/libalpm/hooks/dashos.hook`, `PostTransaction`) avisa al agente tras cada
   instalación, actualización o borrado, venga de `Paq` o de foot. El agente manda a DashOS lo que cambió.
-- **Flatpak** no tiene ganchos: el agente vigila con inotify sus `exports/share/applications` (los de todos y los del
-  usuario).
+- **Flatpak** no tiene ganchos: el agente ya mira cada 5 s sus `exports/share/applications` (los de todos y los del
+  usuario), con los de pacman, para el lanzador (todo es una caja, tarea 3). Lo mismo sirve para avisar a `Paq`.
 - **Al arrancar la caja**, el agente manda la lista entera: así se ve lo que cambió con DashOS apagado o sin agente.
 - **Los programas con ventana** llegan al lanzador y al dock con su icono por el mismo aviso (L8: los `.desktop`).
 
@@ -70,7 +70,7 @@ segundo gancho, `PreTransaction`, la pide a DashOS por el agente y espera (con u
 ## Por hacer, en orden
 
 1. Que `pacman -S` funcione en la caja de x86 y que lo instalado dure entre arranques (S44 lo da por no probado).
-2. L8: los `.desktop` de lo instalado, al lanzador y al dock con su icono.
+2. L8: lo que falta para que lo instalado salga en el lanzador con la caja apagada y en el dock con su icono.
 3. El gancho de `pacman` y la vigilancia de Flatpak; la lista al arrancar.
 4. Flatpak con Flathub en la caja (S7 lo quería de serie).
 5. `Paq` con los mundos: buscar, instalar, quitar, listar y actualizar en Linux por el agente.
