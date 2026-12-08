@@ -29,6 +29,22 @@ use crate::tablas::{xdg_surface, xdg_toplevel, zxdg_decoration_manager_v1, zxdg_
 pub const ALTO_BARRA: i32 = 40;
 /// Radio de las esquinas de arriba de la barra (y de la sombra).
 pub const RADIO_MARCO: i32 = 8;
+/// S50: la llave del tema Terminal (la misma que `kit::tema::TERMINAL`; el compositor no usa el kit). Con él, las
+/// esquinas de las ventanas, casi rectas (como `kit::tema::estilo`).
+pub const TEMA_TERMINAL: u32 = 0xff9b_ff7f;
+pub const RADIO_TERMINAL: i32 = 2;
+static RADIO: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(RADIO_MARCO);
+
+/// El radio de las esquinas de las ventanas con el tema de ahora.
+pub fn radio_marco() -> i32 {
+    RADIO.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// Lo llama el compositor al cambiar el tema del sistema.
+pub fn poner_tema(color: u32) {
+    let r = if color | 0xff00_0000 == TEMA_TERMINAL { RADIO_TERMINAL } else { RADIO_MARCO };
+    RADIO.store(r, core::sync::atomic::Ordering::Relaxed);
+}
 /// El botón de cerrar: un cuadrado de este lado, a `MARGEN_BOTON` del borde derecho, centrado en la barra.
 pub const LADO_BOTON: i32 = 32;
 pub const MARGEN_BOTON: i32 = 4;
@@ -117,7 +133,7 @@ pub fn pintar_sencillo(px: &mut [u32], w: i32, h: i32, _titulo: &str, activa: bo
     let tinta = if oscuro { 0xffe6_e0e9 } else { 0xff1d_1b20 };
     px.fill(fondo);
     // Las esquinas de arriba, fuera del círculo: transparentes.
-    let r = RADIO_MARCO.min(w / 2).min(h);
+    let r = radio_marco().min(w / 2).min(h);
     for y in 0..r {
         for x in 0..r {
             let (dx, dy) = (r - x, r - y);

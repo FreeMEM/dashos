@@ -61,6 +61,26 @@ pub(crate) fn mezclar(d: u32, color: Color, cob: u32) -> u32 {
     out_a << 24 | canal(16) << 16 | canal(8) << 8 | canal(0)
 }
 
+/// S50: el tope de las esquinas del tema (`i32::MAX`, sin tope; el tema Terminal, casi rectas). Lo pone
+/// `tema::poner_estilo` al saber el tema del sistema. Los círculos (un cuadrado con radio de la mitad: un punto, el
+/// botón redondo de un icono) se quedan redondos.
+static TOPE_RADIO: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(i32::MAX);
+
+/// Pone el tope de las esquinas (`i32::MAX`: sin tope).
+pub fn poner_tope_radio(tope: i32) {
+    TOPE_RADIO.store(tope, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// El radio de `r` con el tope del tema.
+pub fn radio_del_tema(r: Rect, radio: i32) -> i32 {
+    radio_con_tope(r, radio, TOPE_RADIO.load(core::sync::atomic::Ordering::Relaxed))
+}
+
+/// El radio de `r` con ese tope.
+pub fn radio_con_tope(r: Rect, radio: i32, tope: i32) -> i32 {
+    if radio <= tope || (r.w == r.h && 2 * radio >= r.w) { radio } else { tope }
+}
+
 pub struct Lienzo<'a> {
     pub px: &'a mut [u32],
     pub ancho: i32,
@@ -132,7 +152,7 @@ impl<'a> Lienzo<'a> {
     /// Como `redondeado`, con un radio para cada esquina: arriba a la izquierda, arriba a la derecha, abajo a la
     /// izquierda y abajo a la derecha (la primera y la última opción de un menú, redondas solo por fuera).
     pub fn redondeado_esquinas(&mut self, r: Rect, radios: [i32; 4], color: Color) {
-        let radios = radios.map(|v| v.min(r.w / 2).min(r.h / 2).max(0));
+        let radios = radios.map(|v| radio_del_tema(r, v).min(r.w / 2).min(r.h / 2).max(0));
         let rc = r.cruce(self.recorte());
         for y in rc.y..rc.y + rc.h {
             for x in rc.x..rc.x + rc.w {
@@ -151,7 +171,7 @@ impl<'a> Lienzo<'a> {
     /// la esquina (premultiplicado) se escala por la parte que queda dentro. Para ventanas con esquinas redondeadas en
     /// un búfer ARGB.
     pub fn esquinas_transparentes(&mut self, r: Rect, radio: i32) {
-        let radio = radio.min(r.w / 2).min(r.h / 2).max(0);
+        let radio = radio_del_tema(r, radio).min(r.w / 2).min(r.h / 2).max(0);
         if radio == 0 {
             return;
         }
@@ -215,7 +235,7 @@ impl<'a> Lienzo<'a> {
     /// compila sin FPU): la distancia, con raíz entera en octavos de píxel.
     pub fn sombra(&mut self, r: Rect, radio: i32, baja: i32, ensancha: i32, difumina: i32, alfa: u32) {
         let s = Rect::new(r.x - ensancha, r.y + baja - ensancha, r.w + 2 * ensancha, r.h + 2 * ensancha);
-        let radio = (radio + ensancha).min(s.w / 2).min(s.h / 2).max(0);
+        let radio = (radio_del_tema(r, radio) + ensancha).min(s.w / 2).min(s.h / 2).max(0);
         let difumina = difumina.max(1);
         let rc = s.dentro(-difumina).cruce(self.recorte());
         // El rectángulo de los centros de las esquinas: la distancia a la forma es la distancia a él menos el radio.
@@ -247,7 +267,7 @@ impl<'a> Lienzo<'a> {
 
     /// El borde de un rectángulo redondeado, de `grosor` píxeles hacia dentro.
     pub fn borde(&mut self, r: Rect, radio: i32, grosor: i32, color: Color) {
-        let radio = radio.min(r.w / 2).min(r.h / 2).max(0);
+        let radio = radio_del_tema(r, radio).min(r.w / 2).min(r.h / 2).max(0);
         let dentro = r.dentro(grosor);
         let radio_dentro = (radio - grosor).max(0);
         let rc = r.cruce(self.recorte());

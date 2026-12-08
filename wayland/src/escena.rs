@@ -1990,7 +1990,7 @@ impl<M: Memorias> Escena<M> {
                 let sombra = if capa.is_some() {
                     visible(cli, id)
                 } else {
-                    decoracion::ventana_de(cli, id).map(|r| (r, if decoracion::con_barra(cli, id) { decoracion::RADIO_MARCO } else { radio_de(cli, id) }))
+                    decoracion::ventana_de(cli, id).map(|r| (r, if decoracion::con_barra(cli, id) { decoracion::radio_marco() } else { radio_de(cli, id) }))
                 };
                 if let Some((r, radio)) = sombra {
                     sombras.push((capas.len(), r, radio));
@@ -2476,6 +2476,7 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                     return Err(ErrorProtocolo::new(objeto, 0, "solo el centro de control cambia el tema"));
                 }
                 escena.tema = (args[0].uint() | 0xff00_0000, args[1].uint() != 0);
+                decoracion::poner_tema(escena.tema.0);
                 let todos: Vec<(Cliente, u32)> = escena.temas.clone();
                 escena.avisos_tema.extend(todos);
             }
