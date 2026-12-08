@@ -14,6 +14,43 @@
    kit-c es la llamada 56 del kernel (docs/referencia/kernel.md). */
 int32_t dash_llave(const char *nombre);
 
+/* La consola: un programa lanzado desde el Shell nativo tiene que hablarle por su canal de arranque (el protocolo de
+   shell/src/protocolo.rs). Si acaba sin decirle con qué código, el Shell lo da por un fallo (código 20), y lo que
+   escribe por otro sitio no sale en su ventana. Estas funciones lo hacen todo; kit-c/src/consola.rs lo explica.
+   Sin Shell (lanzado por la barra, el Workbench o inicio): sin argumentos ni cajón, escribir va al registro del
+   sistema y leer da 0 (el final). Los textos que devuelven valen mientras dure el programa. Un solo hilo.
+
+   dash_con_iniciar   lee lo que dio quien lo lanzó (la primera vez; las demás lo hacen solas si hace falta).
+                      1 si hay un Shell al otro lado, 0 si no.
+   dash_con_args      los argumentos tal cual se escribieron, sin partir, como en el Amiga ("" si no hay).
+   dash_con_nombre    el nombre con que lo llamaron ("SYS:Programas/eco"; "" si no se dijo).
+   dash_con_cajon     el cajón actual de quien lo lanzó ("Work:proyectos"; "" sin Shell).
+   dash_con_info      0 columnas y 1 filas de la consola (0 si no hay); 2: 1 si la entrada es el teclado de una
+                      consola; 3: 1 si la salida va a una consola (no a un fichero ni a otra orden: sin colores).
+   dash_con_escribir  escribe largo bytes (o hasta el cero, con largo < 0) en la salida (errores 0) o en la de errores
+                      (1). Devuelve los bytes escritos, o DASH_CON_SIN_SHELL (el Shell ya no está: lo que quedaba va
+                      al registro), DASH_CON_ROTO (Ctrl-C: acabar con 20) o DASH_CON_SIN_LECTOR (ya nadie lee la
+                      salida, la orden siguiente de una tubería acabó: acabar con 0).
+   dash_con_leer      lee como mucho max bytes de la entrada: del teclado, una línea con su salto; de un fichero o de
+                      un tubo, las líneas que quepan. Devuelve los bytes leídos, 0 al final de la entrada (y siempre
+                      sin Shell), DASH_CON_SIN_SHELL o DASH_CON_ROTO. Sin cero al final.
+   dash_con_roto      1 si se pulsó Ctrl-C (o Break): el programa tiene que acabar, con dash_con_salir(20). Pregunta al
+                      Shell si hace falta, para un programa que tarda sin escribir. 0 si no (y sin Shell).
+   dash_con_salir     dice al Shell que se acaba, con ese código (el que ve el Shell en su indicador). Solo avisa:
+                      después el programa acaba él. Una vez basta; sin Shell, nada. */
+#define DASH_CON_SIN_SHELL  (-1)
+#define DASH_CON_ROTO       (-2)
+#define DASH_CON_SIN_LECTOR (-3)
+int32_t dash_con_iniciar(void);
+const char *dash_con_args(void);
+const char *dash_con_nombre(void);
+const char *dash_con_cajon(void);
+int32_t dash_con_info(int32_t que);
+int32_t dash_con_escribir(const char *datos, int32_t largo, int32_t errores);
+int32_t dash_con_leer(char *destino, int32_t max);
+int32_t dash_con_roto(void);
+void dash_con_salir(int32_t codigo);
+
 /* La llave del canal "ventanas" con el compositor para un programa sin tabla de llaves. Con tabla manda
    dash_llave("ventanas"), se diga aquí lo que se diga: ya no hace falta llamarla. */
 void dash_ui_usar_llave(int32_t llave);

@@ -30,9 +30,14 @@ name = "dashos-kit-c"
 version = "0.0.1"
 dependencies = [
  "dashos-kit",
+ "dashos-shell",
  "dashos-usuario",
  "dashos-wayland",
 ]
+
+[[package]]
+name = "dashos-shell"
+version = "0.0.1"
 
 [[package]]
 name = "dashos-usuario"
