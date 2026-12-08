@@ -123,14 +123,39 @@ opacidad y grosor, y los elementos uno a uno.
 
 ### Dock
 
-Ya hay Ajustes > Dock con el modelo de DMS (`dock_ajustes.rs`): modo, alineación, tamaño de iconos, relleno,
-separación, margen, opacidad, radio, ocultar solo o al tapar una ventana, agrupar, indicador (círculo o línea), borde
-con color y grosor, aumento con su perfil, y qué hace el clic central.
+Encargo del usuario (2026-12-09): "El dock también se tiene que poder personalizar con todas las opciones que el
+dock de Dank". Referencia: la rama principal de DMS (`quickshell/Common/settings/DockConfig.js` y las pestañas
+`Modules/Settings/Dock*Tab.qml`), más nueva que la v2.1.2 publicada, que es de donde salió `dock_ajustes.rs`.
 
-| DMS | DashOS |
+Hecho (rama `temas`): Ajustes > Dock enseña todas las opciones que el dock ya entendía, por las secciones de DMS
+(General, Programas, Aspecto, Aumento, Avanzado; luego los avisos en pantalla y los discos del escritorio). Lo que
+depende de otra opción solo sale si esa está puesta (la alineación con la barra de tareas, el color con el borde...).
+Nuevas de DMS, con su clave allí:
+
+| DMS | DashOS (`ENV:Escritorio/dock`) |
 |---|---|
-| Color del indicador activo | Por hacer |
-| Desenfoque del dock | Por hacer (con el del compositor) |
+| `showRunningApps` | `mostrar_abiertos` |
+| `appsDockColorizeActive`, `appsDockActiveColorMode` | `colorear_activo`, `color_activo` (el de éxito, el verde de Material) |
+| `useOverlayLayer` | `capa_encima` (el dock se rehace en la capa 3) |
+| `isolateDisplays` | `aislar_monitores` (el compositor ya decía la salida de cada ventana) |
+| `osdVolumeEnabled`, `osdBrightnessEnabled` | ya estaban en el modelo; ahora salen en Ajustes |
+| Color del activo | `colorear_activo` |
+
+Por hacer, en este orden:
+
+1. La papelera en el dock (`showTrash`, `trashFileManager`, `trashCustomCommand`): un icono al final que abre la
+   Papelera en el explorador, con su menú para vaciarla; soltar ficheros encima los manda a ella.
+2. El logo del botón de programas (`launcherLogoMode`: el de DashOS, el de programas o uno propio;
+   `launcherLogoColorOverride`, `launcherLogoSizeOffset`, `launcherLogoBrightness`, `launcherLogoContrast`).
+3. El modo de edición (`editOnRightClick`, `showEditWidgetsInContextMenu`): ordenar y quitar lo del dock en el
+   propio dock.
+4. Widgets en el dock (`widgets`, `order`, `widgetExpansion`): los de la barra que no son solo de barra (reloj,
+   batería...), con su sitio y un hueco que rellena en la barra de tareas. Pide que los widgets de la barra se puedan
+   pintar fuera de ella.
+5. Varios docks (`dockConfigs` con nombre: uno por borde o por monitor, cada uno con sus ajustes), con la cabecera de
+   DMS para elegir cuál se edita. Cambia el fichero: una sección por dock.
+6. `openOnOverview` (con la vista de espacios del compositor) y el desenfoque del dock (con el del compositor).
+   `restoreSpecialWorkspaceOnClick` es de Hyprland: no aplica.
 
 ### Lanzador, avisos, OSD y bloqueo
 
