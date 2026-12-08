@@ -219,6 +219,8 @@ struct Estado {
     salidas: Vec<Salida>,
     muelles: Vec<Muelle>,
     menu: Option<Menu>,
+    /// Lo que se está abriendo desde el dock: otro clic no lo lanza otra vez (`dock_vivo::Abriendo`).
+    abriendo: dock_vivo::Abriendo,
     burbuja: Option<Burbuja>,
     /// La burbuja por salir: de qué dock y elemento, y cuándo.
     burbuja_en: Option<(usize, usize, u64)>,
@@ -1212,6 +1214,10 @@ impl Estado {
             } else {
                 m.cuerpo.ir(largo as i64 * muelle::UNO);
             }
+            // Lo que se estaba abriendo y ya tiene ventana: otro clic lo trae (o abre otro, si se cierra).
+            for it in m.items.iter().filter(|it| it.abierto || !it.ventanas.is_empty()) {
+                self.abriendo.abierto(&it.programa);
+            }
             // El latido de lo que se abría acaba cuando sale su ventana; su punto ya estaba a la vista: no crece otra vez.
             let mut ya_latia = Vec::new();
             for l in m.latidos.iter_mut().filter(|l| l.hasta.is_none()) {
@@ -1611,6 +1617,16 @@ impl Estado {
         }
     }
 
+    /// Abre lo de `it` con su latido, salvo que ya se esté abriendo (sin ventana aún): un clic más no lo lanza otra vez.
+    fn abrir_una_vez(&mut self, c: &mut Cliente, i: usize, it: &Elemento) {
+        if self.abriendo.ya_se_abre(&it.programa, dashos::ahora_us()) {
+            println!("  [dock] {} ya se está abriendo: no se lanza otra vez", it.programa);
+            return;
+        }
+        self.abrir_programa(c, &it.programa);
+        self.al_abrir(i, it);
+    }
+
     /// `handleLeftClick`.
     fn clic(&mut self, c: &mut Cliente, i: usize, k: usize) {
         let it = self.muelles[i].items[k].clone();
@@ -1621,10 +1637,7 @@ impl Estado {
                 c.mandar(&e);
                 println!("  [dock] pide el lanzador");
             }
-            Tipo::Fijado => {
-                self.abrir_programa(c, &it.programa);
-                self.al_abrir(i, &it);
-            }
+            Tipo::Fijado => self.abrir_una_vez(c, i, &it),
             Tipo::Ventana => {
                 if let Some((id, _)) = it.ventanas.first() {
                     println!("  [dock] trae la ventana {} ({})", id, it.programa);
@@ -1632,10 +1645,7 @@ impl Estado {
                 }
             }
             Tipo::Grupo => match it.ventanas.len() {
-                0 => {
-                    self.abrir_programa(c, &it.programa);
-                    self.al_abrir(i, &it);
-                }
+                0 => self.abrir_una_vez(c, i, &it),
                 1 => {
                     println!("  [dock] trae la ventana {} ({})", it.ventanas[0].0, it.programa);
                     self.activar(c, it.ventanas[0].0);
@@ -1811,6 +1821,7 @@ fn principal() -> u64 {
         salidas,
         muelles: Vec::new(),
         menu: None,
+        abriendo: dock_vivo::Abriendo::default(),
         burbuja: None,
         burbuja_en: None,
         osd: osd_modelo::Estado::default(),
