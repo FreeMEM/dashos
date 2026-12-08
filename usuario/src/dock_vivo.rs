@@ -491,7 +491,10 @@ pub fn muelle_cuerpo(animar: bool) -> Muelle {
 // encenderse antes: Arch entero).
 
 pub const MAX_ABRIENDO_US: u64 = 15_000_000;
-pub const MAX_ABRIENDO_CAJA_US: u64 = 120_000_000;
+/// La caja Linux puede tener que arrancar Arch entero; la Amiga arranca en segundos (y si se cayó con el pedido dentro,
+/// el pedido se perdió: no hay que esperar mucho para dejar pedirlo otra vez).
+pub const MAX_ABRIENDO_LINUX_US: u64 = 120_000_000;
+pub const MAX_ABRIENDO_AMIGA_US: u64 = 20_000_000;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Abriendo {
@@ -500,8 +503,10 @@ pub struct Abriendo {
 
 impl Abriendo {
     fn tope(programa: &str) -> u64 {
-        if programa.starts_with(ajustes::PREFIJO_LINUX) || programa.starts_with(ajustes::PREFIJO_AMIGA) {
-            MAX_ABRIENDO_CAJA_US
+        if programa.starts_with(ajustes::PREFIJO_LINUX) {
+            MAX_ABRIENDO_LINUX_US
+        } else if programa.starts_with(ajustes::PREFIJO_AMIGA) {
+            MAX_ABRIENDO_AMIGA_US
         } else {
             MAX_ABRIENDO_US
         }
@@ -547,6 +552,10 @@ mod pruebas {
         // Con su ventana fuera, otro clic vale.
         a.abierto("linux:firefox");
         assert!(!a.ya_se_abre("linux:firefox", 120_000_002));
+        // Lo de la caja Amiga, 20 s.
+        assert!(!a.ya_se_abre("amiga:AmigaOS:Apps/ProTracker41/ProTracker41", 0));
+        assert!(a.ya_se_abre("amiga:AmigaOS:Apps/ProTracker41/ProTracker41", 19_000_000));
+        assert!(!a.ya_se_abre("amiga:AmigaOS:Apps/ProTracker41/ProTracker41", 20_000_001));
     }
 
     #[test]
