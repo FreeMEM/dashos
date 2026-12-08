@@ -3,7 +3,7 @@
 Lo pidió el usuario el 2026-12-08: "Los usuarios tienen que tener sus cosas, pero también tienen que poder
 instalar/configurar sus cosas, ya sean de DashOS, Amiga o Linux (...) Quizá ese debería ser nuestro modelo, el de la
 inmutabilidad", con NixOS como ejemplo. Salió al ver que `SYS:` es común y de solo leer, y que en él están el AmigaOS
-(`SYS:Amiga/AmigaOS`) y los fondos. Es una propuesta: falta que el usuario decida (al final).
+(`SYS:Amiga/AmigaOS`) y los fondos. Aprobado por el usuario el mismo día (ver "Decidido"); es diseño, aún sin código.
 
 Junta lo que ya decían S8 (dos niveles, como Silverblue; `Paq` instala en `Paquetes:` o en `Home:`; generaciones),
 S47 (lo de cada persona en su `Home:`) y S48 (`Paq`, la única puerta). Lo nuevo es que el mismo modelo valga igual para
@@ -88,7 +88,14 @@ mucho más de lo que hace falta, y la caja Linux ya trae su gestor.
 - S7, S29 y S48: la caja Linux pasa de un disco común a una base común con una capa por persona; la instantánea antes de
   `pacman -Syu` (S29) se cambia por la vuelta atrás de la base y de la capa.
 
-## Para decidir (el usuario)
+## Decidido por el usuario (2026-12-08)
+
+- **El modelo**: base inmutable, capa de todos y capa de cada persona, en los tres mundos ("sí al modelo").
+- **Amiga**: el AmigaOS de fábrica más la capa de cada persona.
+- **Linux**: una caja por persona sobre una base común, con su capa.
+- Sin contestar aún: la lista declarativa con generaciones (pregunta 2).
+
+## Las preguntas que se hicieron
 
 1. ¿Este modelo (base inmutable, capa de todos y capa de cada persona, en los tres mundos) es el de DashOS?
 2. ¿La lista declarativa por persona y del sistema, con generaciones, sin el resto de NixOS?
