@@ -290,6 +290,22 @@ fn matar_una_tarea_suelta_lo_suyo() {
     assert!(e.bloques_de(otra).is_empty());
 }
 
+#[test]
+fn matar_una_tarea_quita_sus_puertos_aunque_no_sean_suyos() {
+    // Un puerto en los datos del programa (memoria que no es de la tarea, como la del cargador) que le avisa a ella.
+    let (mut e, _t) = caja_con_tarea();
+    let otra = e.crear_tarea("otra", 0, 2048, 0x1000).unwrap();
+    let p = e.alloc_mem(64, memf::CLEAR).unwrap();
+    let nombre = cadena(&mut e, "PROTRACKER");
+    e.mem.escribir32(p + node::LN_NAME, nombre).unwrap();
+    e.mem.escribir32(p + msgport::MP_SIGTASK, otra).unwrap();
+    e.add_port(p).unwrap();
+    assert_eq!(e.find_port(nombre).unwrap(), p);
+    e.matar_tarea(otra).unwrap();
+    assert_eq!(e.find_port(nombre).unwrap(), 0, "FindPort ya no lo encuentra");
+    assert!(e.bloque(p).is_some(), "su memoria no era de ella: sigue");
+}
+
 // --- Hostiles ---
 
 #[test]
