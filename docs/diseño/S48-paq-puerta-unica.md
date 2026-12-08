@@ -57,7 +57,7 @@ segundo gancho, `PreTransaction`, la pide a DashOS por el agente y espera (con u
 - `Paq Lista`, `Paq Quitar`, `Paq Actualizar`: los tres mundos juntos; actualizar Linux es `pacman -Syu` (con su
   instantánea) y `flatpak update`.
 
-## Propuesto, falta que lo confirme el usuario
+## Confirmado por el usuario (2026-12-08, después)
 
 - **Orden al instalar algo que está en varios sitios**: nativo de DashOS, después Flathub para los programas con
   ventana (van encerrados y no dependen de que Arch se actualice bien; se instalan sin root), después Arch para lo
