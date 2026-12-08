@@ -458,6 +458,13 @@ impl<M: Memorias> PorCliente<'_, M> {
                 escena.maximizar_esta((cliente, sup), orden == xdg_toplevel::req::SET_MAXIMIZED, &mut ev);
                 escena.pendientes.extend(ev);
             }
+            ("xdg_toplevel", xdg_toplevel::req::SET_FULLSCREEN | xdg_toplevel::req::UNSET_FULLSCREEN) => {
+                let Some(x) = yo.xdg.values().find(|x| x.toplevel == Some(objeto)) else { return Some(Ok(())) };
+                let sup = x.superficie;
+                let mut ev = Vec::new();
+                escena.pantalla_completa_esta((cliente, sup), orden == xdg_toplevel::req::SET_FULLSCREEN, &mut ev);
+                escena.pendientes.extend(ev);
+            }
             _ => return None,
         }
         Some(Ok(()))
