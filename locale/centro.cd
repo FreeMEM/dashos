@@ -311,8 +311,6 @@ MSG_160 (160//)
 Animaciones de los discos: {}
 MSG_161 (161//)
 El dock, los avisos en pantalla y los discos del escritorio, como en DMS. Intro cambia una fila.
-MSG_162 (162//)
-Aumento al pasar el ratón: {}
 MSG_163 (163//)
 El aumento aparta a los vecinos: {}
 MSG_164 (164//)
@@ -441,3 +439,111 @@ MSG_931 (931//)
 Tope de la caja Linux
 MSG_932 (932//)
 Automático
+MSG_933 (933//)
+sin límite
+MSG_934 (934//)
+General
+MSG_935 (935//)
+todos
+MSG_936 (936//)
+Monitores: {}
+MSG_937 (937//)
+Con un solo monitor, salir en él: {}
+MSG_938 (938//)
+Estilo: {}
+MSG_939 (939//)
+compacto
+MSG_940 (940//)
+barra de tareas
+MSG_941 (941//)
+en el centro
+MSG_942 (942//)
+Alineación: {}
+MSG_943 (943//)
+Esconderse solo si una ventana lo tapa: {}
+MSG_944 (944//)
+Clic central en un programa: {}
+MSG_945 (945//)
+cierra su ventana
+MSG_946 (946//)
+abre otra
+MSG_947 (947//)
+Programas
+MSG_948 (948//)
+Enseñar los abiertos que no están fijados: {}
+MSG_949 (949//)
+Separar los fijados de los abiertos: {}
+MSG_950 (950//)
+Botón de los programas: {}
+MSG_951 (951//)
+Fijados a la vista, como mucho: {}
+MSG_952 (952//)
+Abiertos a la vista, como mucho: {}
+MSG_953 (953//)
+Cuántos no caben, en el botón de más: {}
+MSG_954 (954//)
+Aspecto
+MSG_955 (955//)
+Entre iconos: {}
+MSG_956 (956//)
+Relleno: {}
+MSG_957 (957//)
+Margen con el borde de la pantalla: {}
+MSG_958 (958//)
+Hueco que dejan las ventanas: {}
+MSG_959 (959//)
+Esquinas: {}
+MSG_960 (960//)
+Colorear el activo: {}
+MSG_961 (961//)
+Color del activo: {}
+MSG_962 (962//)
+primario
+MSG_963 (963//)
+secundario
+MSG_964 (964//)
+contenedor primario
+MSG_965 (965//)
+error
+MSG_966 (966//)
+éxito
+MSG_967 (967//)
+Borde: {}
+MSG_968 (968//)
+Color del borde: {}
+MSG_969 (969//)
+el del texto
+MSG_970 (970//)
+Opacidad del borde: {} %
+MSG_971 (971//)
+Grosor del borde: {}
+MSG_972 (972//)
+Aumento
+MSG_973 (973//)
+Aumento al pasar el ratón: {}
+MSG_974 (974//)
+Cuánto crece: {} %
+MSG_975 (975//)
+Forma del aumento: {}
+MSG_976 (976//)
+parabólica
+MSG_977 (977//)
+de coseno
+MSG_978 (978//)
+de campana
+MSG_979 (979//)
+Avanzado
+MSG_980 (980//)
+Encima de la pantalla completa: {}
+MSG_981 (981//)
+En la capa de encima de todo: {}
+MSG_982 (982//)
+Cada monitor, solo sus ventanas: {}
+MSG_983 (983//)
+Avisos en pantalla
+MSG_984 (984//)
+Aviso del volumen: {}
+MSG_985 (985//)
+Aviso del brillo: {}
+MSG_986 (986//)
+Discos del escritorio

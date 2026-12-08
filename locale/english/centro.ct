@@ -464,9 +464,6 @@ Used space of each disk: {}
 MSG_160
 Disk animations: {}
 ; Animaciones de los discos: {}
-MSG_162
-Magnify on hover: {}
-; Aumento al pasar el ratón: {}
 MSG_163
 Magnifying pushes the neighbours aside: {}
 ; El aumento aparta a los vecinos: {}
@@ -662,3 +659,165 @@ Linux sandbox limit
 MSG_932
 Automatic
 ; Automático
+MSG_933
+no limit
+; sin límite
+MSG_934
+General
+; General
+MSG_935
+all
+; todos
+MSG_936
+Displays: {}
+; Monitores: {}
+MSG_937
+With a single display, show on it: {}
+; Con un solo monitor, salir en él: {}
+MSG_938
+Style: {}
+; Estilo: {}
+MSG_939
+compact
+; compacto
+MSG_940
+taskbar
+; barra de tareas
+MSG_941
+centered
+; en el centro
+MSG_942
+Alignment: {}
+; Alineación: {}
+MSG_943
+Hide only while a window covers it: {}
+; Esconderse solo si una ventana lo tapa: {}
+MSG_944
+Middle click on an app: {}
+; Clic central en un programa: {}
+MSG_945
+closes its window
+; cierra su ventana
+MSG_946
+opens another
+; abre otra
+MSG_947
+Apps
+; Programas
+MSG_948
+Show running apps that are not pinned: {}
+; Enseñar los abiertos que no están fijados: {}
+MSG_949
+Separate pinned and running apps: {}
+; Separar los fijados de los abiertos: {}
+MSG_950
+Apps button: {}
+; Botón de los programas: {}
+MSG_951
+Pinned apps shown, at most: {}
+; Fijados a la vista, como mucho: {}
+MSG_952
+Running apps shown, at most: {}
+; Abiertos a la vista, como mucho: {}
+MSG_953
+How many don't fit, on the more button: {}
+; Cuántos no caben, en el botón de más: {}
+MSG_954
+Appearance
+; Aspecto
+MSG_955
+Between icons: {}
+; Entre iconos: {}
+MSG_956
+Padding: {}
+; Relleno: {}
+MSG_957
+Margin from the screen edge: {}
+; Margen con el borde de la pantalla: {}
+MSG_958
+Gap windows leave: {}
+; Hueco que dejan las ventanas: {}
+MSG_959
+Corners: {}
+; Esquinas: {}
+MSG_960
+Colorize active: {}
+; Colorear el activo: {}
+MSG_961
+Active color: {}
+; Color del activo: {}
+MSG_962
+primary
+; primario
+MSG_963
+secondary
+; secundario
+MSG_964
+primary container
+; contenedor primario
+MSG_965
+error
+; error
+MSG_966
+success
+; éxito
+MSG_967
+Border: {}
+; Borde: {}
+MSG_968
+Border color: {}
+; Color del borde: {}
+MSG_969
+the text one
+; el del texto
+MSG_970
+Border opacity: {} %
+; Opacidad del borde: {} %
+MSG_971
+Border thickness: {}
+; Grosor del borde: {}
+MSG_972
+Magnification
+; Aumento
+MSG_973
+Magnify on hover: {}
+; Aumento al pasar el ratón: {}
+MSG_974
+How much it grows: {} %
+; Cuánto crece: {} %
+MSG_975
+Magnification shape: {}
+; Forma del aumento: {}
+MSG_976
+parabolic
+; parabólica
+MSG_977
+cosine
+; de coseno
+MSG_978
+bell
+; de campana
+MSG_979
+Advanced
+; Avanzado
+MSG_980
+Over fullscreen: {}
+; Encima de la pantalla completa: {}
+MSG_981
+On the overlay layer: {}
+; En la capa de encima de todo: {}
+MSG_982
+Each display, only its windows: {}
+; Cada monitor, solo sus ventanas: {}
+MSG_983
+On-screen notices
+; Avisos en pantalla
+MSG_984
+Volume notice: {}
+; Aviso del volumen: {}
+MSG_985
+Brightness notice: {}
+; Aviso del brillo: {}
+MSG_986
+Desktop disks
+; Discos del escritorio

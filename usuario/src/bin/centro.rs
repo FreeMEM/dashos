@@ -1857,33 +1857,172 @@ fn nombre_pos_osd(p: dock_ajustes::PosOsd) -> &'static str {
 }
 
 /// Las filas de Ajustes > Dock.
-fn lineas_dock(d: &dock_ajustes::Dock, o: &dock_ajustes::Osd, k: &discos_ajustes::Discos) -> Vec<String> {
+/// Una fila de Ajustes > Dock: qué ajuste cambia (S50: todas las del dock de DankMaterialShell, por las secciones de
+/// sus ajustes: General, Programas, Aspecto, Aumento y Avanzado; lo pidió el usuario el 2026-12-09).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FilaDock {
+    Activo,
+    Posicion,
+    Monitores,
+    UltimoMonitor,
+    Modo,
+    Alinear,
+    Autoocultar,
+    OcultarConVentanas,
+    ClicCentral,
+    AlAbrir,
+    Agrupar,
+    SepararFijados,
+    MostrarAbiertos,
+    Lanzador,
+    MaxFijados,
+    MaxAbiertos,
+    Insignia,
+    Iconos,
+    Separacion,
+    Relleno,
+    Margen,
+    Hueco,
+    Opacidad,
+    Radio,
+    Indicador,
+    ColorearActivo,
+    ColorActivo,
+    Borde,
+    ColorBorde,
+    OpacidadBorde,
+    GrosorBorde,
+    Aumento,
+    EscalaAumento,
+    PerfilAumento,
+    AumentoExpandir,
+    PantallaCompleta,
+    CapaEncima,
+    AislarMonitores,
+    OsdPosicion,
+    OsdSiempre,
+    OsdVolumen,
+    OsdBrillo,
+    OsdEspacio,
+    OsdMayusculas,
+    Discos(usize),
+}
+
+const SEPARACIONES_DOCK: [i32; 6] = [0, 2, 4, 8, 12, 16];
+const MARGENES_DOCK: [i32; 6] = [0, 4, 8, 12, 16, 24];
+const HUECOS_DOCK: [i32; 5] = [0, 4, 8, 16, -4];
+const RADIOS_DOCK: [i32; 6] = [0, 3, 8, 12, 16, 24];
+const MAXIMOS_DOCK: [i32; 6] = [0, 3, 5, 8, 10, 15];
+const ESCALAS_AUMENTO: [i32; 4] = [115, 130, 145, 160];
+const GROSORES_BORDE: [i32; 4] = [1, 2, 3, 4];
+const OPACIDADES_BORDE: [i32; 4] = [100, 75, 50, 25];
+
+/// Las filas de Ajustes > Dock: cada una con lo que cambia (las cabeceras de sección, sin nada). Lo que depende de otro
+/// ajuste solo sale si ese está puesto, como en DMS (la alineación, con la barra de tareas; el color, con el borde...).
+fn filas_dock(d: &dock_ajustes::Dock, o: &dock_ajustes::Osd, k: &discos_ajustes::Discos) -> Vec<(Option<FilaDock>, String)> {
+    use dock_ajustes::*;
+    use FilaDock as F;
+    let mut v: Vec<(Option<FilaDock>, String)> = Vec::new();
+    let cab = |v: &mut Vec<(Option<FilaDock>, String)>, t: &str| v.push((None, alloc::format!("{}{}", kit::controles::CABECERA_AJUSTES, t)));
+    let px = |n: i32| alloc::format!("{} px", n);
+    let limite = |n: u32| if n == 0 { String::from(tr(933, "sin límite")) } else { alloc::format!("{}", n) };
+    cab(&mut v, tr(934, "General"));
+    v.push((Some(F::Activo), trf(137, "Enseñar el dock: {}", &[&si_no(d.activo)])));
+    v.push((Some(F::Posicion), trf(138, "Dónde: {}", &[&nombre_borde(d.posicion)])));
+    let monitores = if d.monitores.is_empty() { String::from(tr(935, "todos")) } else { d.monitores.join(", ") };
+    v.push((Some(F::Monitores), trf(936, "Monitores: {}", &[&monitores])));
+    v.push((Some(F::UltimoMonitor), trf(937, "Con un solo monitor, salir en él: {}", &[&si_no(d.ultimo_monitor)])));
+    v.push((Some(F::Modo), trf(938, "Estilo: {}", &[&match d.modo { Modo::Compacto => tr(939, "compacto"), Modo::Barra => tr(940, "barra de tareas") }])));
+    if d.modo == Modo::Barra {
+        let al = match (d.alinear, d.posicion.vertical()) {
+            (Alinear::Inicio, false) => tr(46, "a la izquierda"),
+            (Alinear::Fin, false) => tr(47, "a la derecha"),
+            (Alinear::Inicio, true) => tr(128, "arriba"),
+            (Alinear::Fin, true) => tr(127, "abajo"),
+            (Alinear::Centro, _) => tr(941, "en el centro"),
+        };
+        v.push((Some(F::Alinear), trf(942, "Alineación: {}", &[&al])));
+    }
+    v.push((Some(F::Autoocultar), trf(140, "Esconderse solo: {}", &[&si_no(d.autoocultar)])));
+    if d.autoocultar {
+        v.push((Some(F::OcultarConVentanas), trf(943, "Esconderse solo si una ventana lo tapa: {}", &[&si_no(d.ocultar_con_ventanas)])));
+    }
+    v.push((Some(F::ClicCentral), trf(944, "Clic central en un programa: {}", &[&match d.clic_central { ClicCentral::Cerrar => tr(945, "cierra su ventana"), ClicCentral::Abrir => tr(946, "abre otra") }])));
+    v.push((Some(F::AlAbrir), trf(164, "Al abrir un programa: {}", &[&match d.al_abrir {
+        AlAbrir::Latido => tr(165, "su punto late"),
+        AlAbrir::Rebote => tr(166, "el icono rebota"),
+        AlAbrir::Nada => tr(167, "nada"),
+    }])));
+    cab(&mut v, tr(947, "Programas"));
+    v.push((Some(F::Agrupar), trf(141, "Juntar las ventanas de cada programa: {}", &[&si_no(d.agrupar)])));
+    v.push((Some(F::MostrarAbiertos), trf(948, "Enseñar los abiertos que no están fijados: {}", &[&si_no(d.mostrar_abiertos)])));
+    v.push((Some(F::SepararFijados), trf(949, "Separar los fijados de los abiertos: {}", &[&si_no(d.separar_fijados)])));
+    v.push((Some(F::Lanzador), trf(950, "Botón de los programas: {}", &[&si_no(d.lanzador)])));
+    v.push((Some(F::MaxFijados), trf(951, "Fijados a la vista, como mucho: {}", &[&limite(d.max_fijados)])));
+    v.push((Some(F::MaxAbiertos), trf(952, "Abiertos a la vista, como mucho: {}", &[&limite(d.max_abiertos)])));
+    if d.max_fijados > 0 || d.max_abiertos > 0 {
+        v.push((Some(F::Insignia), trf(953, "Cuántos no caben, en el botón de más: {}", &[&si_no(d.insignia_desbordado)])));
+    }
+    let fijados = if d.fijados.is_empty() { String::from(tr(136, "ninguno (se fijan con el botón derecho en el dock)")) } else { d.fijados.iter().map(|f| nombre_fijado(f)).collect::<Vec<_>>().join(", ") };
+    v.push((None, trf(144, "Fijados: {}", &[&fijados])));
+    cab(&mut v, tr(954, "Aspecto"));
+    v.push((Some(F::Iconos), trf(139, "Tamaño de los iconos: {} px", &[&d.iconos])));
+    v.push((Some(F::Separacion), trf(955, "Entre iconos: {}", &[&px(d.separacion)])));
+    v.push((Some(F::Relleno), trf(956, "Relleno: {}", &[&px(d.relleno)])));
+    v.push((Some(F::Margen), trf(957, "Margen con el borde de la pantalla: {}", &[&px(d.margen)])));
+    v.push((Some(F::Hueco), trf(958, "Hueco que dejan las ventanas: {}", &[&px(d.hueco)])));
+    v.push((Some(F::Opacidad), trf(143, "Opacidad: {} %", &[&d.opacidad])));
+    v.push((Some(F::Radio), trf(959, "Esquinas: {}", &[&px(d.radio)])));
     let indicador = match d.indicador {
-        dock_ajustes::Indicador::Circulo => tr(133, "un punto"),
-        dock_ajustes::Indicador::Linea => tr(134, "una raya"),
-        dock_ajustes::Indicador::Ninguno => tr(135, "ninguno"),
+        Indicador::Circulo => tr(133, "un punto"),
+        Indicador::Linea => tr(134, "una raya"),
+        Indicador::Ninguno => tr(135, "ninguno"),
     };
-    let fijados = if d.fijados.is_empty() { String::from(tr(136, "ninguno (se fijan con el botón derecho en el dock)")) } else { d.fijados.join(", ") };
-    alloc::vec![
-        trf(137, "Enseñar el dock: {}", &[&si_no(d.activo)]),
-        trf(138, "Dónde: {}", &[&nombre_borde(d.posicion)]),
-        trf(139, "Tamaño de los iconos: {} px", &[&d.iconos]),
-        trf(140, "Esconderse solo: {}", &[&si_no(d.autoocultar)]),
-        trf(141, "Juntar las ventanas de cada programa: {}", &[&si_no(d.agrupar)]),
-        trf(142, "Marca de los abiertos: {}", &[&indicador]),
-        trf(143, "Opacidad: {} %", &[&d.opacidad]),
-        trf(144, "Fijados: {}", &[&fijados]),
-        trf(145, "Avisos en pantalla: {}", &[&nombre_pos_osd(o.posicion)]),
-        trf(146, "Enseñar siempre el valor: {}", &[&si_no(o.siempre_valor)]),
-        trf(147, "Aviso al cambiar de espacio de trabajo: {}", &[&si_no(o.espacio)]),
-        trf(148, "Aviso de Bloq Mayús: {}", &[&si_no(o.mayusculas)]),
-        trf(162, "Aumento al pasar el ratón: {}", &[&if d.aumento { alloc::format!("{} %", d.escala_aumento) } else { String::from(si_no(false)) }]),
-        trf(163, "El aumento aparta a los vecinos: {}", &[&si_no(d.aumento_expandir)]),
-        trf(164, "Al abrir un programa: {}", &[&match d.al_abrir {
-            dock_ajustes::AlAbrir::Latido => tr(165, "su punto late"),
-            dock_ajustes::AlAbrir::Rebote => tr(166, "el icono rebota"),
-            dock_ajustes::AlAbrir::Nada => tr(167, "nada"),
-        }]),
+    v.push((Some(F::Indicador), trf(142, "Marca de los abiertos: {}", &[&indicador])));
+    v.push((Some(F::ColorearActivo), trf(960, "Colorear el activo: {}", &[&si_no(d.colorear_activo)])));
+    if d.colorear_activo {
+        v.push((Some(F::ColorActivo), trf(961, "Color del activo: {}", &[&match d.color_activo {
+            ColorActivo::Primario => tr(962, "primario"),
+            ColorActivo::Secundario => tr(963, "secundario"),
+            ColorActivo::ContenedorPrimario => tr(964, "contenedor primario"),
+            ColorActivo::Error => tr(965, "error"),
+            ColorActivo::Exito => tr(966, "éxito"),
+        }])));
+    }
+    v.push((Some(F::Borde), trf(967, "Borde: {}", &[&si_no(d.borde)])));
+    if d.borde {
+        v.push((Some(F::ColorBorde), trf(968, "Color del borde: {}", &[&match d.color_borde {
+            PapelBorde::Texto => tr(969, "el del texto"),
+            PapelBorde::Primario => tr(962, "primario"),
+            PapelBorde::Secundario => tr(963, "secundario"),
+        }])));
+        v.push((Some(F::OpacidadBorde), trf(970, "Opacidad del borde: {} %", &[&d.opacidad_borde])));
+        v.push((Some(F::GrosorBorde), trf(971, "Grosor del borde: {}", &[&px(d.grosor_borde)])));
+    }
+    cab(&mut v, tr(972, "Aumento"));
+    v.push((Some(F::Aumento), trf(973, "Aumento al pasar el ratón: {}", &[&si_no(d.aumento)])));
+    if d.aumento {
+        v.push((Some(F::EscalaAumento), trf(974, "Cuánto crece: {} %", &[&d.escala_aumento])));
+        v.push((Some(F::PerfilAumento), trf(975, "Forma del aumento: {}", &[&match d.perfil_aumento {
+            PerfilAumento::Parabolico => tr(976, "parabólica"),
+            PerfilAumento::Coseno => tr(977, "de coseno"),
+            PerfilAumento::Gauss => tr(978, "de campana"),
+        }])));
+        v.push((Some(F::AumentoExpandir), trf(163, "El aumento aparta a los vecinos: {}", &[&si_no(d.aumento_expandir)])));
+    }
+    cab(&mut v, tr(979, "Avanzado"));
+    v.push((Some(F::PantallaCompleta), trf(980, "Encima de la pantalla completa: {}", &[&si_no(d.pantalla_completa)])));
+    v.push((Some(F::CapaEncima), trf(981, "En la capa de encima de todo: {}", &[&si_no(d.capa_encima)])));
+    v.push((Some(F::AislarMonitores), trf(982, "Cada monitor, solo sus ventanas: {}", &[&si_no(d.aislar_monitores)])));
+    cab(&mut v, tr(983, "Avisos en pantalla"));
+    v.push((Some(F::OsdPosicion), trf(145, "Avisos en pantalla: {}", &[&nombre_pos_osd(o.posicion)])));
+    v.push((Some(F::OsdSiempre), trf(146, "Enseñar siempre el valor: {}", &[&si_no(o.siempre_valor)])));
+    v.push((Some(F::OsdVolumen), trf(984, "Aviso del volumen: {}", &[&si_no(o.volumen)])));
+    v.push((Some(F::OsdBrillo), trf(985, "Aviso del brillo: {}", &[&si_no(o.brillo)])));
+    v.push((Some(F::OsdEspacio), trf(147, "Aviso al cambiar de espacio de trabajo: {}", &[&si_no(o.espacio)])));
+    v.push((Some(F::OsdMayusculas), trf(148, "Aviso de Bloq Mayús: {}", &[&si_no(o.mayusculas)])));
+    cab(&mut v, tr(986, "Discos del escritorio"));
+    let discos: Vec<String> = alloc::vec![
         // Los discos del escritorio (el panel del Workbench, `ENV:Escritorio/discos`).
         trf(150, "Discos del escritorio: {}", &[&si_no(k.mostrar)]),
         trf(151, "Discos: {}", &[&match (k.lado, k.altura) {
@@ -1902,96 +2041,152 @@ fn lineas_dock(d: &dock_ajustes::Dock, o: &dock_ajustes::Osd, k: &discos_ajustes
         trf(158, "Opacidad de los discos: {} %", &[&k.opacidad]),
         trf(159, "Espacio usado de cada disco: {}", &[&si_no(k.espacio)]),
         trf(160, "Animaciones de los discos: {}", &[&si_no(k.animaciones)]),
-    ]
+    ];
+    v.extend(discos.into_iter().enumerate().map(|(j, t)| (Some(F::Discos(j)), t)));
+    v
+}
+
+/// El nombre corto de un fijado: sin "amiga:" ni "linux:", sin sus argumentos y sin la ruta.
+fn nombre_fijado(f: &str) -> &str {
+    let f = f.strip_prefix("amiga:").or_else(|| f.strip_prefix("linux:")).unwrap_or(f);
+    let f = f.split_whitespace().next().unwrap_or(f);
+    f.rsplit(['/', ':']).next().unwrap_or(f)
+}
+
+fn lineas_dock(d: &dock_ajustes::Dock, o: &dock_ajustes::Osd, k: &discos_ajustes::Discos) -> Vec<String> {
+    filas_dock(d, o, k).into_iter().map(|f| f.1).collect()
 }
 
 /// Cambia la fila `k` de Ajustes > Dock (la opción siguiente), en `ENV:` (sobre lo que había: los comentarios se quedan)
-/// y guardado; el dock vigila `ENV:` y lo aplica en marcha. Lo que pasó, para la consola.
-fn cambiar_dock(d: &mut dock_ajustes::Dock, o: &mut dock_ajustes::Osd, discos: &mut discos_ajustes::Discos, k: usize) -> Option<String> {
-    if k >= 15 {
-        return cambiar_discos(discos, k - 15);
-    }
+/// y guardado; el dock vigila `ENV:` y lo aplica en marcha. Lo que pasó, para la consola. `monitores`: los nombres de
+/// los que hay, para elegir en cuál sale.
+fn cambiar_dock(d: &mut dock_ajustes::Dock, o: &mut dock_ajustes::Osd, discos: &mut discos_ajustes::Discos, k: usize, monitores: &[String]) -> Option<String> {
     use dock_ajustes::*;
+    use FilaDock as F;
+    let fila = filas_dock(d, o, discos).get(k)?.0?;
     let siguiente = |v: &[i32], x: i32| v[(v.iter().position(|&y| y == x).map_or(0, |i| i + 1)) % v.len()];
-    let del_osd = match k {
-        0 => {
-            d.activo = !d.activo;
-            false
-        }
-        1 => {
-            d.posicion = match d.posicion {
-                Borde::Abajo => Borde::Izquierda,
-                Borde::Izquierda => Borde::Arriba,
-                Borde::Arriba => Borde::Derecha,
-                Borde::Derecha => Borde::Abajo,
-            };
-            false
-        }
-        2 => {
-            d.iconos = siguiente(&ICONOS_DOCK, d.iconos);
-            false
-        }
-        3 => {
-            d.autoocultar = !d.autoocultar;
-            false
-        }
-        4 => {
-            d.agrupar = !d.agrupar;
-            false
-        }
-        5 => {
-            d.indicador = match d.indicador {
-                Indicador::Circulo => Indicador::Linea,
-                Indicador::Linea => Indicador::Ninguno,
-                Indicador::Ninguno => Indicador::Circulo,
-            };
-            false
-        }
-        6 => {
-            let v: Vec<i32> = OPACIDADES_DOCK.iter().map(|&x| x as i32).collect();
-            d.opacidad = siguiente(&v, d.opacidad as i32) as u32;
-            false
-        }
-        8 => {
+    let del_osd = match fila {
+        F::Discos(j) => return cambiar_discos(discos, j),
+        F::OsdPosicion => {
             let i = POSICIONES_OSD.iter().position(|p| p.0 == o.posicion).unwrap_or(0);
             o.posicion = POSICIONES_OSD[(i + 1) % POSICIONES_OSD.len()].0;
             true
         }
-        9 => {
+        F::OsdSiempre => {
             o.siempre_valor = !o.siempre_valor;
             true
         }
-        10 => {
+        F::OsdVolumen => {
+            o.volumen = !o.volumen;
+            true
+        }
+        F::OsdBrillo => {
+            o.brillo = !o.brillo;
+            true
+        }
+        F::OsdEspacio => {
             o.espacio = !o.espacio;
             true
         }
-        11 => {
+        F::OsdMayusculas => {
             o.mayusculas = !o.mayusculas;
             true
         }
-        // El aumento: no, 130 % (lo de DMS), 160 % y 115 %.
-        12 => {
-            (d.aumento, d.escala_aumento) = match (d.aumento, d.escala_aumento) {
-                (false, _) => (true, 130),
-                (true, 130) => (true, 160),
-                (true, 160) => (true, 115),
-                _ => (false, d.escala_aumento),
-            };
+        _ => {
+            match fila {
+                F::Activo => d.activo = !d.activo,
+                F::Posicion => {
+                    d.posicion = match d.posicion {
+                        Borde::Abajo => Borde::Izquierda,
+                        Borde::Izquierda => Borde::Arriba,
+                        Borde::Arriba => Borde::Derecha,
+                        Borde::Derecha => Borde::Abajo,
+                    }
+                }
+                // Todos, y luego cada uno de los que hay (y otra vez todos).
+                F::Monitores => {
+                    let ahora = d.monitores.first().and_then(|m| monitores.iter().position(|x| x == m));
+                    d.monitores = match ahora {
+                        None if d.monitores.is_empty() => monitores.first().map(|m| alloc::vec![m.clone()]).unwrap_or_default(),
+                        Some(i) if i + 1 < monitores.len() => alloc::vec![monitores[i + 1].clone()],
+                        _ => Vec::new(),
+                    };
+                }
+                F::UltimoMonitor => d.ultimo_monitor = !d.ultimo_monitor,
+                F::Modo => d.modo = if d.modo == Modo::Compacto { Modo::Barra } else { Modo::Compacto },
+                F::Alinear => {
+                    d.alinear = match d.alinear {
+                        Alinear::Inicio => Alinear::Centro,
+                        Alinear::Centro => Alinear::Fin,
+                        Alinear::Fin => Alinear::Inicio,
+                    }
+                }
+                F::Autoocultar => d.autoocultar = !d.autoocultar,
+                F::OcultarConVentanas => d.ocultar_con_ventanas = !d.ocultar_con_ventanas,
+                F::ClicCentral => d.clic_central = if d.clic_central == ClicCentral::Cerrar { ClicCentral::Abrir } else { ClicCentral::Cerrar },
+                F::AlAbrir => {
+                    d.al_abrir = match d.al_abrir {
+                        AlAbrir::Latido => AlAbrir::Rebote,
+                        AlAbrir::Rebote => AlAbrir::Nada,
+                        AlAbrir::Nada => AlAbrir::Latido,
+                    }
+                }
+                F::Agrupar => d.agrupar = !d.agrupar,
+                F::SepararFijados => d.separar_fijados = !d.separar_fijados,
+                F::MostrarAbiertos => d.mostrar_abiertos = !d.mostrar_abiertos,
+                F::Lanzador => d.lanzador = !d.lanzador,
+                F::MaxFijados => d.max_fijados = siguiente(&MAXIMOS_DOCK, d.max_fijados as i32) as u32,
+                F::MaxAbiertos => d.max_abiertos = siguiente(&MAXIMOS_DOCK, d.max_abiertos as i32) as u32,
+                F::Insignia => d.insignia_desbordado = !d.insignia_desbordado,
+                F::Iconos => d.iconos = siguiente(&ICONOS_DOCK, d.iconos),
+                F::Separacion => d.separacion = siguiente(&SEPARACIONES_DOCK, d.separacion),
+                F::Relleno => d.relleno = siguiente(&SEPARACIONES_DOCK, d.relleno),
+                F::Margen => d.margen = siguiente(&MARGENES_DOCK, d.margen),
+                F::Hueco => d.hueco = siguiente(&HUECOS_DOCK, d.hueco),
+                F::Opacidad => {
+                    let v: Vec<i32> = OPACIDADES_DOCK.iter().map(|&x| x as i32).collect();
+                    d.opacidad = siguiente(&v, d.opacidad as i32) as u32;
+                }
+                F::Radio => d.radio = siguiente(&RADIOS_DOCK, d.radio),
+                F::Indicador => {
+                    d.indicador = match d.indicador {
+                        Indicador::Circulo => Indicador::Linea,
+                        Indicador::Linea => Indicador::Ninguno,
+                        Indicador::Ninguno => Indicador::Circulo,
+                    }
+                }
+                F::ColorearActivo => d.colorear_activo = !d.colorear_activo,
+                F::ColorActivo => {
+                    let i = ColorActivo::TODOS.iter().position(|&c| c == d.color_activo).unwrap_or(0);
+                    d.color_activo = ColorActivo::TODOS[(i + 1) % ColorActivo::TODOS.len()];
+                }
+                F::Borde => d.borde = !d.borde,
+                F::ColorBorde => {
+                    d.color_borde = match d.color_borde {
+                        PapelBorde::Texto => PapelBorde::Primario,
+                        PapelBorde::Primario => PapelBorde::Secundario,
+                        PapelBorde::Secundario => PapelBorde::Texto,
+                    }
+                }
+                F::OpacidadBorde => d.opacidad_borde = siguiente(&OPACIDADES_BORDE, d.opacidad_borde as i32) as u32,
+                F::GrosorBorde => d.grosor_borde = siguiente(&GROSORES_BORDE, d.grosor_borde),
+                F::Aumento => d.aumento = !d.aumento,
+                F::EscalaAumento => d.escala_aumento = siguiente(&ESCALAS_AUMENTO, d.escala_aumento as i32) as u32,
+                F::PerfilAumento => {
+                    d.perfil_aumento = match d.perfil_aumento {
+                        PerfilAumento::Parabolico => PerfilAumento::Coseno,
+                        PerfilAumento::Coseno => PerfilAumento::Gauss,
+                        PerfilAumento::Gauss => PerfilAumento::Parabolico,
+                    }
+                }
+                F::AumentoExpandir => d.aumento_expandir = !d.aumento_expandir,
+                F::PantallaCompleta => d.pantalla_completa = !d.pantalla_completa,
+                F::CapaEncima => d.capa_encima = !d.capa_encima,
+                F::AislarMonitores => d.aislar_monitores = !d.aislar_monitores,
+                _ => return None,
+            }
             false
         }
-        13 => {
-            d.aumento_expandir = !d.aumento_expandir;
-            false
-        }
-        14 => {
-            d.al_abrir = match d.al_abrir {
-                AlAbrir::Latido => AlAbrir::Rebote,
-                AlAbrir::Rebote => AlAbrir::Nada,
-                AlAbrir::Nada => AlAbrir::Latido,
-            };
-            false
-        }
-        _ => return None,
     };
     let (fichero, cabecera, pares) = if del_osd { (FICHERO_OSD, CABECERA_OSD, o.a_pares()) } else { (FICHERO_DOCK, CABECERA_DOCK, d.a_pares()) };
     let antes = leer_ajuste(fichero).ok();
@@ -3504,7 +3699,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                 Some("elegir") if cat == DOCK => {
                     i.arbol.poner(marca, atr::TEXTO, Valor::Texto(String::new()));
                     let v = i.arbol.leer(permisos, atr::VALOR).map_or(-1, Valor::int);
-                    if let Some(r) = usize::try_from(v).ok().and_then(|k| cambiar_dock(&mut aj_dock, &mut aj_osd, &mut aj_discos, k)) {
+                    if let Some(r) = usize::try_from(v).ok().and_then(|k| cambiar_dock(&mut aj_dock, &mut aj_osd, &mut aj_discos, k, &pantalla.iter().filter(|p| p.ancho > 0).map(|p| p.nombre.clone()).collect::<Vec<String>>())) {
                         lineas_registro = lineas_dock(&aj_dock, &aj_osd, &aj_discos);
                         println!("  [centro] Dock: {}; {}", lineas_registro[v as usize], r);
                         i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));

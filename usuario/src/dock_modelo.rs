@@ -139,7 +139,11 @@ impl Elemento {
 /// ventanas de esa salida (`isolateDisplays`).
 pub fn construir(aj: &Dock, ventanas: &[Ventana], salida: Option<u32>) -> Vec<Elemento> {
     let ventanas: Vec<&Ventana> = ventanas.iter().filter(|v| salida.is_none_or(|s| v.salida == s)).take(MAX_VENTANAS).collect();
-    let items = if aj.agrupar { agrupados(aj, &ventanas) } else { sin_agrupar(aj, &ventanas) };
+    let mut items = if aj.agrupar { agrupados(aj, &ventanas) } else { sin_agrupar(aj, &ventanas) };
+    // `showRunningApps`: sin él, solo los fijados (con sus ventanas) y el lanzador; sin abiertos, sobra la raya.
+    if !aj.mostrar_abiertos {
+        items.retain(|e| e.fijado || e.tipo == Tipo::Lanzador);
+    }
     desbordar(items, aj.max_fijados as usize, aj.max_abiertos as usize)
 }
 
@@ -781,6 +785,9 @@ mod pruebas {
         assert!(!it[1].con_indicador());
         assert!(it[4].activo());
         assert_eq!(it[2].clave, "pinned_hola");
+        // Sin los abiertos: solo el lanzador y los fijados.
+        aj.mostrar_abiertos = false;
+        assert_eq!(tipos(&construir(&aj, &vs, None)), alloc::vec![(Tipo::Lanzador, "".into()), (Tipo::Fijado, "Shell".into()), (Tipo::Ventana, "hola".into())]);
     }
 
     #[test]
