@@ -33,9 +33,7 @@ pub mod wait;
 
 /// Las órdenes por su nombre (sin distinguir mayúsculas al buscar).
 pub const BASE: &[(&str, fn(&mut Orden) -> u64)] = &[
-    ("Abrir", abrir::principal),
-    ("Administrar", administrar::principal),
-    ("Ajuste", ajuste::principal),
+    ("Admin", administrar::principal),
     ("Ask", ask::principal),
     ("Assign", assign::principal),
     ("Cd", cd::principal),
@@ -45,24 +43,26 @@ pub const BASE: &[(&str, fn(&mut Orden) -> u64)] = &[
     ("Dir", dir::principal),
     ("Echo", echo::principal),
     ("Filenote", filenote::principal),
-    ("Fondo", fondo::principal),
     ("Info", info::principal),
-    ("Instalar", instalar::principal),
+    ("Install", instalar::principal),
     ("List", list::principal),
+    ("Log", registro::principal),
     ("MakeDir", makedir::principal),
-    ("Permiso", permiso::principal),
+    ("Open", abrir::principal),
+    ("Permission", permiso::principal),
     ("Protect", protect::principal),
-    ("Registro", registro::principal),
     ("Rename", rename::principal),
+    ("Setting", ajuste::principal),
     ("Type", type_::principal),
-    ("Usuario", usuario::principal),
+    ("User", usuario::principal),
     ("Version", version::principal),
     ("Wait", wait::principal),
+    ("Wallpaper", fondo::principal),
 ];
 
 /// Sus nombres, sin las funciones: para quien solo quiere saber si una orden es de base (el Shell, que no las lleva
 /// dentro).
-pub const NOMBRES: &[&str] = &["Abrir", "Administrar", "Ajuste", "Ask", "Assign", "Cd", "Copy", "Date", "Delete", "Dir", "Echo", "Filenote", "Fondo", "Info", "Instalar", "List", "MakeDir", "Permiso", "Protect", "Registro", "Rename", "Type", "Usuario", "Version", "Wait"];
+pub const NOMBRES: &[&str] = &["Admin", "Ask", "Assign", "Cd", "Copy", "Date", "Delete", "Dir", "Echo", "Filenote", "Info", "Install", "List", "Log", "MakeDir", "Open", "Permission", "Protect", "Rename", "Setting", "Type", "User", "Version", "Wait", "Wallpaper"];
 
 /// Si `nombre` es una orden de base.
 pub fn es_de_base(nombre: &str) -> bool {

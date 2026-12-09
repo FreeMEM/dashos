@@ -6,7 +6,7 @@
 //! programa y sus argumentos (`Ctrl+Alt+T SYS:System/Shell`). `#` empieza un comentario. Sin el fichero, Ctrl+Alt+S abre
 //! el Shell. Una combinación que el compositor no da (reservada, ocupada por otra) se dice y se sigue con las demás.
 //!
-//! Con argumentos (desde el Shell), `FKey LISTA` dice qué teclas leería, sin ponerlas.
+//! Con argumentos (desde el Shell), `FKey LIST` dice qué teclas leería, sin ponerlas.
 //!
 //! Llaves: 1 `sesiones`, 2 archivos, 3 el compositor (4, el canal de arranque, si lo lanza el Shell).
 
@@ -155,7 +155,7 @@ fn principal() -> u64 {
     for (n, porque) in &malas {
         o.error(format_args!("{}, línea {}: {}", PREFS, n, porque));
     }
-    if o.args.trim().eq_ignore_ascii_case("LISTA") {
+    if o.args.trim().eq_ignore_ascii_case("LIST") {
         for t in &teclas {
             di!(o, "{}  {}{}{}\n", t.combinacion, t.programa, if t.args.is_empty() { "" } else { " " }, t.args);
         }

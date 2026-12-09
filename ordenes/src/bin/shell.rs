@@ -4,7 +4,7 @@
 //! historial; `shell::consola`), el intérprete de órdenes y guiones (`shell::interprete`) y los trabajos (las órdenes
 //! lanzadas, que le piden cosas por su puerta; `shell::protocolo`).
 //!
-//! `Shell [FROM guion] [REGISTRO] [SINARRANQUE] [ORDEN línea]`: de serie hace `S:Shell-Startup` y pide órdenes. Con
+//! `Shell [FROM guion] [LOG] [NOSTARTUP] [COMMAND línea]`: de serie hace `S:Shell-Startup` y pide órdenes. Con
 //! `FROM`, ese guion en vez del de arranque. Con `ORDEN`, hace esa línea y acaba con su código. Con `REGISTRO`, lo que
 //! sale por la consola va también al registro del sistema (para las pruebas).
 //!
@@ -1840,16 +1840,16 @@ impl Shell {
                 }
                 RC_BIEN
             }
-            "completa" => {
+            "completion" => {
                 // Lo que dan los complementos: la plantilla de una orden, para completar y resaltar.
-                let (orden_, plantilla_nueva) = (args.texto("ORDEN").unwrap_or(""), args.texto("PLANTILLA").unwrap_or(""));
+                let (orden_, plantilla_nueva) = (args.texto("COMMAND").unwrap_or(""), args.texto("TEMPLATE").unwrap_or(""));
                 if orden_.is_empty() {
                     for (k, v) in &self.p.plantillas {
                         sal.push_str(&format!("{:<16} {}\n", k, v));
                     }
                     RC_BIEN
                 } else if orden_.len() > 30 || plantilla_nueva.len() > 200 || matches!(plantilla::leer(plantilla_nueva, ""), Err(plantilla::Error::Plantilla)) {
-                    self.di_linea(&format!("Completa: la plantilla de {} no vale", orden_));
+                    self.di_linea(&format!("Completion: la plantilla de {} no vale", orden_));
                     RC_ERROR
                 } else {
                     self.p.plantillas.retain(|x| !x.0.eq_ignore_ascii_case(orden_));
@@ -1859,17 +1859,17 @@ impl Shell {
                     RC_BIEN
                 }
             }
-            "medidas" if args.si("CALLA") || args.si("HABLA") => {
+            "timing" if args.si("QUIET") || args.si("VERBOSE") => {
                 // Con `REGISTRO`, deja de copiar la consola al registro del sistema (para una salida muy larga, que lo
                 // llenaría) o vuelve a copiarla.
-                self.registro_callado = args.si("CALLA");
+                self.registro_callado = args.si("QUIET");
                 RC_BIEN
             }
-            "medidas" => {
+            "timing" => {
                 // Lo que ha costado la consola desde la última vez que se preguntó, y se empieza a medir otra vez.
                 let ahora = dashos::ahora_us();
                 sal.push_str(&format!(
-                    "Medidas: en {} ms, {} bytes a la consola en {} ms; {} cuadros pintados en {} ms\n",
+                    "Timing: en {} ms, {} bytes a la consola en {} ms; {} cuadros pintados en {} ms\n",
                     (ahora - self.medido_desde) / 1000,
                     self.medido_bytes,
                     self.medido_escribir / 1000,
@@ -1879,11 +1879,11 @@ impl Shell {
                 (self.medido_desde, self.medido_bytes, self.medido_escribir, self.medido_cuadros, self.medido_pintar) = (ahora, 0, 0, 0, 0);
                 RC_BIEN
             }
-            "teclea" => {
+            "typetext" => {
                 // Teclea en este panel, como desde el teclado: letras, y entre ángulos las teclas con nombre (<TAB>,
                 // <INTRO>, <ESC>, <ARRIBA>, <ABAJO>, <IZQUIERDA>, <DERECHA>, <INICIO>, <FIN>, <BORRA>, <CTRL-R>...).
                 // Después dice cómo queda la línea: lo tecleado, la sugerencia entre corchetes y el menú.
-                let texto = args.texto("TEXTO").unwrap_or("");
+                let texto = args.texto("TEXT").unwrap_or("");
                 let texto = shell::plantilla::trozos(texto).ok().filter(|t| t.len() == 1).map(|t| t[0].texto.clone()).unwrap_or_else(|| String::from(texto));
                 let mut resto = texto.as_str();
                 while let Some(c) = resto.chars().next() {
@@ -1936,18 +1936,18 @@ impl Shell {
                 sal.push('\n');
                 RC_BIEN
             }
-            "completar" => {
+            "complete" => {
                 // Lo que daría Tab al final de esa línea (para verlo desde un guion).
-                let linea_ = entre_comillas(args.texto("LINEA").unwrap_or(""));
+                let linea_ = entre_comillas(args.texto("LINE").unwrap_or(""));
                 let c = completar::completar(&linea_, linea_.len(), &mut FuenteShell { shell: self });
                 let muestras: Vec<&str> = c.candidatos.iter().map(|x| x.muestra.as_str()).collect();
                 sal.push_str(&format!("{}{}\n", muestras.join("  "), if c.mas { "  ..." } else { "" }));
                 if c.candidatos.is_empty() { RC_AVISO } else { RC_BIEN }
             }
-            "resaltar" => {
+            "highlight" => {
                 // La clase de cada letra de esa línea: o una orden que existe, x una que no, c una cadena, a una sin
                 // cerrar, r una ruta que existe, + un operador, v una variable, k una palabra de la plantilla.
-                let linea_ = entre_comillas(args.texto("LINEA").unwrap_or(""));
+                let linea_ = entre_comillas(args.texto("LINE").unwrap_or(""));
                 self.cupo_de_miradas = 64;
                 let clases = resaltar::resaltar(&linea_, &mut MiraShell { shell: self });
                 let letras: String = clases
@@ -1968,8 +1968,8 @@ impl Shell {
                 sal.push_str(&format!("{}\n", letras));
                 RC_BIEN
             }
-            "historial" => {
-                if args.si("BORRAR") {
+            "history" => {
+                if args.si("CLEAR") {
                     self.p.consola.editor.historial.borrar();
                     if self.ventana.is_some() {
                         let _ = self.escribir_fichero(HISTORIAL, b"", false);
@@ -1993,17 +1993,17 @@ impl Shell {
                 if self.ventana.is_none() {
                     self.di_linea("Panel: este Shell no tiene ventana");
                     RC_AVISO
-                } else if args.si("CERRAR") {
+                } else if args.si("CLOSE") {
                     self.p.salir = Some(self.p.int.rc);
                     RC_BIEN
-                } else if args.si("SIGUIENTE") {
+                } else if args.si("NEXT") {
                     let ids = self.disp.paneles_de(self.disp.pestana());
                     let k = ids.iter().position(|&x| x == self.disp.activo()).map_or(0, |k| (k + 1) % ids.len().max(1));
                     if let Some(&id) = ids.get(k) {
                         self.disp.activar(id);
                     }
                     RC_BIEN
-                } else if self.abrir_panel(args.si("VERTICAL"), args.si("PESTANA")) {
+                } else if self.abrir_panel(args.si("VERTICAL"), args.si("TAB")) {
                     sal.push_str(&format!("{} paneles en {} pestañas\n", self.disp.todos().len(), self.disp.pestanas()));
                     RC_BIEN
                 } else {
@@ -2086,7 +2086,7 @@ impl Shell {
             None => match self.buscar("SYS:System/Shell") {
                 Ok(Hallada::Programa { ruta }) => {
                     let nombre = format!("Shell ({})", ordenes[0].nombre);
-                    self.lanzar(&ruta, &nombre, &format!("SINARRANQUE ORDEN {}", linea_), false, Fuente_::Nada, Destino::Consola, true)
+                    self.lanzar(&ruta, &nombre, &format!("NOSTARTUP COMMAND {}", linea_), false, Fuente_::Nada, Destino::Consola, true)
                 }
                 _ => Err(a::NO_EXISTE),
             },
@@ -3460,12 +3460,12 @@ fn principal() -> u64 {
         raton_real: 0,
     };
     let (mut orden_pendiente, mut mal) = (None, None);
-    match plantilla::leer("FROM/K,REGISTRO/S,SINARRANQUE/S,ORDEN/K/F", &args) {
+    match plantilla::leer("FROM/K,LOG/S,NOSTARTUP/S,COMMAND/K/F", &args) {
         Ok(x) => {
-            sh.registro = x.si("REGISTRO");
-            sh.sin_arranque = x.si("SINARRANQUE");
+            sh.registro = x.si("LOG");
+            sh.sin_arranque = x.si("NOSTARTUP");
             sh.desde = x.texto("FROM").map(String::from);
-            orden_pendiente = x.texto("ORDEN").map(String::from);
+            orden_pendiente = x.texto("COMMAND").map(String::from);
         }
         Err(e) => mal = Some(format!("Shell: {}", e)),
     }

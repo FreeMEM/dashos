@@ -1,11 +1,11 @@
-//! `Abrir`: abre un programa instalado como lo abre el usuario con doble clic, **encerrado** (S6b, perfil
+//! `Open`: abre un programa instalado como lo abre el usuario con doble clic, **encerrado** (S6b, perfil
 //! "aplicación"; S36, decisión 1), para probarlo como lo verá: con su propia identidad (sus permisos, no los del
 //! Shell), solo su cajón `Home:Apps/<programa>` (que ve como `Datos:`), `SYS:` y su `PROGDIR:`, sin `Home:`, `Work:`
 //! ni `RAM:`, y sin la capa del usuario en `C:`, `LIBS:`, `FONTS:` y `CLASSES:`, salvo que esté en modo de desarrollo
-//! (`Permiso DAR <programa> desarrollo`). Lo que se lanza escribiendo su nombre en el Shell, en cambio, lleva la ficha
+//! (`Permission GRANT <programa> desarrollo`). Lo que se lanza escribiendo su nombre en el Shell, en cambio, lleva la ficha
 //! del Shell.
 //!
-//! `Abrir editor`, `Abrir Programas:editor` o `Abrir SYS:Programas/editor`; con `ESPERAR`, la orden no acaba hasta que
+//! `Open editor`, `Open Programas:editor` o `Open SYS:Programas/editor`; con `WAIT`, la orden no acaba hasta que
 //! acabe el programa. Solo lo instalado (`SYS:Programas`, el `Paquetes:` de hoy): un programa suelto no tiene aún
 //! identidad propia (S6b, perfil "suelto"), y abierto con la de otro se llevaría sus permisos.
 
@@ -13,7 +13,7 @@ use crate::{di, Orden};
 use alloc::string::String;
 use dashos::protocolo::sesiones as s;
 
-/// Lo más que se espera con `ESPERAR` (un programa que no acaba no deja colgado el guion).
+/// Lo más que se espera con `WAIT` (un programa que no acaba no deja colgado el guion).
 const MAX_ESPERA_US: u64 = 300_000_000;
 
 /// El camino en el disco de lo que se pide (`Programas/<nombre>`), o `None` si no es un programa instalado.
@@ -88,8 +88,8 @@ pub fn vivo(pid: u64) -> bool {
 
 pub fn principal(o: &mut Orden) -> u64 {
     let args = o.repartir(shell::ordenes::ABRIR);
-    let Some(pedido) = args.texto("PROGRAMA").map(String::from) else {
-        o.error(format_args!("falta el programa: Abrir <programa>"));
+    let Some(pedido) = args.texto("PROGRAM").map(String::from) else {
+        o.error(format_args!("falta el programa: Open <programa>"));
         return o.fin(shell::RC_ERROR);
     };
     let Some(camino) = camino_de(&pedido) else {
@@ -116,7 +116,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         return o.fin(shell::RC_ERROR);
     }
     di!(o, "Abierto {} (proceso {}), encerrado: solo ve SYS:, su PROGDIR: y su cajón Home:Apps/{}.\n", corto, pid, corto);
-    if args.si("ESPERAR") {
+    if args.si("WAIT") {
         o.vaciar();
         let hasta = dashos::ahora_us() + MAX_ESPERA_US;
         while vivo(pid) {

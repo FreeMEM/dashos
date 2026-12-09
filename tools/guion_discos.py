@@ -11,11 +11,11 @@ Uso (lo lanza `tools/prueba_uefi.sh` con DISCOS_CAPTURAS=prefijo; `make capturas
    (PREFIJO.3-onda) y elegido (PREFIJO.4-elegido).
 3. El botón derecho en Work: (PREFIJO.5-menu) e Información (PREFIJO.6-informacion, la ventana del Workbench).
 4. Doble clic en SYS: (el explorador, PREFIJO.7-explorador).
-5. Los ajustes en marcha, con la orden `Ajuste` en el Shell: a la izquierda y abajo, grande (PREFIJO.8-izquierda), y
+5. Los ajustes en marcha, con la orden `Setting` en el Shell: a la izquierda y abajo, grande (PREFIJO.8-izquierda), y
    sin la barra del espacio, pequeño, en el centro (PREFIJO.9-compacto); luego, lo de serie. Al final, esconderlos y
    sacarlos otra vez: la tira de cuadros de su entrada (PREFIJO.anim-aparecer-NN).
 6. El dock: el menú del Shell (PREFIJO.12-dock-menu) y Fijar; se cierra el Shell y se abre desde el fijado (la tira
-   del latido, PREFIJO.anim-al-abrir-NN); con otro Shell y la lupa encendida (`Ajuste Escritorio/dock.aumento si`), el
+   del latido, PREFIJO.anim-al-abrir-NN); con otro Shell y la lupa encendida (`Setting Escritorio/dock.aumento si`), el
    ratón de lado a lado (PREFIJO.anim-lupa-NN), sobre un icono (PREFIJO.10-dock-lupa) y entre dos (PREFIJO.11-...).
 
 Cada captura queda también en PNG. Lo que hace, con la hora, en PREFIJO.guion.txt.
@@ -218,7 +218,7 @@ def esconder(marca):
 def dock(v):
     """El dock: fija el Shell desde su menú; cierra el Shell y lo abre desde el fijado (el rebote hasta que sale su
     ventana); con otro Shell, la lupa encendida y el ratón de lado a lado."""
-    teclear("Ajuste Escritorio/dock.aumento si")
+    teclear("Setting Escritorio/dock.aumento si")
     time.sleep(2)
     marca = len(texto())
     s = revelar(marca)
@@ -293,9 +293,9 @@ def principal():
     if os.environ.get("DMS_SHIVA"):
         v = shell()
         if v:
-            teclear("Ajuste tema oscuro")
+            teclear("Setting theme oscuro")
             time.sleep(2)
-            teclear("Ajuste DMS SYS:Prefs/Presets/DMS/shiva.json")
+            teclear("Setting DMS SYS:Prefs/Presets/DMS/shiva.json")
             esperar(r"\[barra\] barras: 1 configuradas", 15)
             time.sleep(2)
             apuntar("perfil de shiva puesto")
@@ -344,7 +344,7 @@ def principal():
             capturar("7-explorador", 2)
             mandar("sendkey ctrl-w")
             time.sleep(1)
-    # Los ajustes en marcha, por la orden `Ajuste` (en el Shell de antes o en uno nuevo).
+    # Los ajustes en marcha, por la orden `Setting` (en el Shell de antes o en uno nuevo).
     if not v:
         v = shell()
     else:
@@ -352,29 +352,29 @@ def principal():
     if v:
         marca = len(texto())
         for orden in ("Escritorio/discos.lado izquierda", "Escritorio/discos.altura abajo", "Escritorio/discos.tamano grande"):
-            teclear("Ajuste " + orden)
+            teclear("Setting " + orden)
             time.sleep(1.5)
         esperar(r"\[workbench\] discos: ajustes en marcha: a la vista, a la izquierda, abajo, grande", 15, marca)
         ir_a(ANCHO // 2, 30)
         capturar("8-izquierda", 2)
         marca = len(texto())
         for orden in ("Escritorio/discos.lado derecha", "Escritorio/discos.altura centro", "Escritorio/discos.tamano pequeno", "Escritorio/discos.espacio no"):
-            teclear("Ajuste " + orden)
+            teclear("Setting " + orden)
             time.sleep(1.5)
         ir_a(ANCHO // 2, 30)
         capturar("9-compacto", 2)
         for orden in ("Escritorio/discos.altura arriba", "Escritorio/discos.tamano mediano", "Escritorio/discos.espacio si"):
-            teclear("Ajuste " + orden)
+            teclear("Setting " + orden)
             time.sleep(1.5)
         # Esconderlos y sacarlos otra vez: el panel entra y sus tarjetas tras él (la tira de la animación).
-        teclear("Ajuste Escritorio/discos.mostrar no")
+        teclear("Setting Escritorio/discos.mostrar no")
         time.sleep(2)
-        teclear("Ajuste Escritorio/discos.mostrar si", intro=False)
+        teclear("Setting Escritorio/discos.mostrar si", intro=False)
         mandar("sendkey ret")
         tira("anim-aparecer", 2.0)
         dock(v)
         # La señal de que acabó (la última línea de pruebas/capturas_discos.txt).
-        teclear("Ajuste Escritorio/discos.opacidad 81")
+        teclear("Setting Escritorio/discos.opacidad 81")
     apuntar("hecho")
 
 

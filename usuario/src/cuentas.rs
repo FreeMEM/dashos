@@ -20,9 +20,9 @@ pub const USUARIOS: &str = "usuarios";
 pub const GRUPOS: &str = "grupos";
 /// Lo que lleva delante cada fichero: qué es y cómo se cambia.
 pub const CABECERA_USUARIOS: &str = "# Cuentas de usuario: nombre:uid:gid:nombre completo:volumen:estado\n\
-# Lo escribe el sistema (sesiones). Cambiarlo a mano no vale: la orden Usuario del Shell.\n";
+# Lo escribe el sistema (sesiones). Cambiarlo a mano no vale: la orden User del Shell.\n";
 pub const CABECERA_GRUPOS: &str = "# Grupos: nombre:gid:miembros (separados por comas). admin, los administradores.\n\
-# Lo escribe el sistema (sesiones). Cambiarlo a mano no vale: la orden Usuario del Shell.\n";
+# Lo escribe el sistema (sesiones). Cambiarlo a mano no vale: la orden User del Shell.\n";
 /// Cuántas cuentas y grupos caben, y cuántos miembros por grupo.
 pub const MAX_CUENTAS: usize = 32;
 pub const MAX_GRUPOS: usize = 16;

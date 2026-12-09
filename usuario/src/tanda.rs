@@ -9,17 +9,19 @@
 //! las de antes (crear un usuario y luego ponerle grupos; instalar lo que otro paquete necesita y luego ese paquete), y
 //! seguir tras un fallo haría algo que nadie vio así. Lo hecho se queda hecho (cerrar un programa no se deshace).
 //!
-//! La lista llega en texto, una acción por línea: el nombre de la acción y, si lo lleva, su argumento (`matar 65540`).
+//! La lista llega en texto, una acción por línea: el nombre de la acción y, si lo lleva, su argumento (`kill 65540`). Las palabras van en inglés, como las órdenes del Shell (S53; lo pidió el
+//! usuario, 2026-12-09): `check`, `kill` y `log` son las acciones sueltas de `ADMINISTRAR`, que entre programas siguen
+//! llamándose `comprobar`, `matar` y `registro` (`dashos::protocolo::sesiones::ACCIONES`, en el mismo orden).
 //! Se lee entera antes de preguntar nada, y si una línea no vale (una acción que no es de administrador, un argumento
 //! que falta o sobra, letras de control, una lista enorme), no se enseña ni se hace ninguna.
 //!
-//! Las cuentas de usuario (rama `cuentas`, S6b): `crear <nombre> <uid> [nombre completo]` (uid 0, el siguiente libre),
-//! `borrar <nombre>` (la retira: se puede devolver unos días), `devolver <nombre>`, `meter <nombre> <grupo>` y
-//! `sacar <nombre> <grupo>`. Una cuenta nueva por tanda como mucho: `guardian` pide su contraseña en la misma ventana.
+//! Las cuentas de usuario (rama `cuentas`, S6b): `create <nombre> <uid> [nombre completo]` (uid 0, el siguiente libre),
+//! `delete <nombre>` (la retira: se puede devolver unos días), `restore <nombre>`, `join <nombre> <grupo>` y
+//! `leave <nombre> <grupo>`. Una cuenta nueva por tanda como mucho: `guardian` pide su contraseña en la misma ventana.
 //!
-//! Los paquetes de todos (S8, "un plan, una contraseña"; rama `paq`): `instalar`, `actualizar`, `volver` y `quitar`, con
-//! las palabras de un cambio de Paq (`paq/src/cambio.rs`: nombre, versiones, repositorio, motivo), y `limpiar` (`todo` o
-//! `anterior`). Aquí solo se mira su forma (palabras de letras, cifras y `. _ - + ~ : @`); lo demás lo comprueba el
+//! Los paquetes de todos (S8, "un plan, una contraseña"; rama `paq`): `install`, `upgrade`, `rollback` y `remove`, con
+//! las palabras de un cambio de Paq (`paq/src/cambio.rs`: nombre, versiones, repositorio, motivo), y `clean` (`all` o
+//! `previous`). Aquí solo se mira su forma (palabras de letras, cifras y `. _ - + ~ : @`); lo demás lo comprueba el
 //! servicio `paq`, que hace solo las líneas enseñadas, todas juntas en una generación.
 //!
 //! Sin `alloc` ni nada del sistema: se prueba en el PC con `rustc --edition 2024 --test usuario/src/tanda.rs` (con
@@ -66,30 +68,30 @@ pub enum Argumento {
 /// Lo más que mide lo que lleva un cambio de Paq detrás de su acción.
 pub const MAX_PAQ: usize = 112;
 
-/// Las acciones de administrador que pueden ir en una tanda: la lista cerrada de S6b que existe hoy (las de
-/// `dashos::protocolo::sesiones::ACCIONES`, con lo que lleva cada una). Lo que no esté aquí no es de administrador.
+/// Las acciones de administrador que pueden ir en una tanda: la lista cerrada de S6b que existe hoy (las tres primeras son
+/// las de `dashos::protocolo::sesiones::ACCIONES`, en el mismo orden, con su nombre en inglés). Lo que no esté aquí no es de administrador.
 /// Rama `cuentas`: y las de las cuentas de usuario.
 pub const ACCIONES: &[(&str, Argumento)] = &[
-    ("comprobar", Argumento::Ninguno),
-    ("matar", Argumento::Numero),
-    ("registro", Argumento::Ninguno),
-    ("crear", Argumento::Crear),
-    ("borrar", Argumento::Cuenta),
-    ("devolver", Argumento::Cuenta),
-    ("meter", Argumento::CuentaYGrupo),
-    ("sacar", Argumento::CuentaYGrupo),
-    ("instalar", Argumento::Paquete),
-    ("actualizar", Argumento::Paquete),
-    ("volver", Argumento::Paquete),
-    ("quitar", Argumento::Paquete),
-    ("limpiar", Argumento::Paquete),
+    ("check", Argumento::Ninguno),
+    ("kill", Argumento::Numero),
+    ("log", Argumento::Ninguno),
+    ("create", Argumento::Crear),
+    ("delete", Argumento::Cuenta),
+    ("restore", Argumento::Cuenta),
+    ("join", Argumento::CuentaYGrupo),
+    ("leave", Argumento::CuentaYGrupo),
+    ("install", Argumento::Paquete),
+    ("upgrade", Argumento::Paquete),
+    ("rollback", Argumento::Paquete),
+    ("remove", Argumento::Paquete),
+    ("clean", Argumento::Paquete),
     // S32: instalar DashOS con un plan (su número: el CRC-32 de su texto). Lo hace el servicio `instalador`, que solo
     // está en vivo (arrancado del pendrive), y solo con el plan de ese número. (Antes "instalar", que desde S8 es de Paq.)
-    ("instalar-sistema", Argumento::Numero),
+    ("install-system", Argumento::Numero),
     // S48, paso 5: instalar o quitar un paquete de Arch en la caja Linux. `sesiones` se lo pasa a la caja, y su agente lo
     // hace con `pacman` como root; lo que sale se sabe por el gancho de `pacman` (`Paq List`).
-    ("linux-instalar", Argumento::PaqueteLinux),
-    ("linux-quitar", Argumento::PaqueteLinux),
+    ("linux-install", Argumento::PaqueteLinux),
+    ("linux-remove", Argumento::PaqueteLinux),
 ];
 
 /// Si la acción `n` es de la caja Linux (S48, paso 5).
@@ -321,7 +323,7 @@ impl core::fmt::Display for Frase<'_> {
         let cuenta = core::str::from_utf8(a.cuenta()).unwrap_or("?");
         let otro = core::str::from_utf8(a.otro()).unwrap_or("?");
         match a.nombre() {
-            "crear" => {
+            "create" => {
                 write!(f, "Crear la cuenta \"{}\"", cuenta)?;
                 if !otro.is_empty() {
                     f.write_str(" (")?;
@@ -333,21 +335,21 @@ impl core::fmt::Display for Frase<'_> {
                     u => write!(f, ", número {}, con su volumen cifrado", u),
                 }
             }
-            "borrar" => write!(f, "Borrar la cuenta \"{}\" (se puede devolver durante {} días)", cuenta, cuentas::PLAZO_RETIRADA_S / 86400),
-            "devolver" => write!(f, "Devolver la cuenta \"{}\", que estaba borrada", cuenta),
-            "meter" if otro == cuentas::ADMIN => write!(f, "Hacer administradora a \"{}\" (grupo admin)", cuenta),
-            "meter" => write!(f, "Poner a \"{}\" en el grupo \"{}\"", cuenta, otro),
-            "sacar" if otro == cuentas::ADMIN => write!(f, "Quitar a \"{}\" de administradora (grupo admin)", cuenta),
-            "sacar" => write!(f, "Quitar a \"{}\" del grupo \"{}\"", cuenta, otro),
+            "delete" => write!(f, "Borrar la cuenta \"{}\" (se puede devolver durante {} días)", cuenta, cuentas::PLAZO_RETIRADA_S / 86400),
+            "restore" => write!(f, "Devolver la cuenta \"{}\", que estaba borrada", cuenta),
+            "join" if otro == cuentas::ADMIN => write!(f, "Hacer administradora a \"{}\" (grupo admin)", cuenta),
+            "join" => write!(f, "Poner a \"{}\" en el grupo \"{}\"", cuenta, otro),
+            "leave" if otro == cuentas::ADMIN => write!(f, "Quitar a \"{}\" de administradora (grupo admin)", cuenta),
+            "leave" => write!(f, "Quitar a \"{}\" del grupo \"{}\"", cuenta, otro),
             x if es_de_paq(x) => frase_de_paq(f, x, core::str::from_utf8(a.paq()).unwrap_or("?")),
-            "linux-instalar" => write!(f, "Instalar en la caja Linux el paquete de Arch {} (con pacman)", core::str::from_utf8(a.paq()).unwrap_or("?")),
-            "linux-quitar" => write!(f, "Quitar de la caja Linux el paquete de Arch {} (con pacman)", core::str::from_utf8(a.paq()).unwrap_or("?")),
-            "comprobar" => f.write_str("Comprobar el disco"),
-            "instalar-sistema" => write!(f, "Instalar DashOS en el disco, con el plan {} (lo que dice el plan se escribe; lo de otros sistemas no se toca)", a.objetivo),
-            "registro" => f.write_str("Leer el registro de todos los usuarios"),
+            "linux-install" => write!(f, "Instalar en la caja Linux el paquete de Arch {} (con pacman)", core::str::from_utf8(a.paq()).unwrap_or("?")),
+            "linux-remove" => write!(f, "Quitar de la caja Linux el paquete de Arch {} (con pacman)", core::str::from_utf8(a.paq()).unwrap_or("?")),
+            "check" => f.write_str("Comprobar el disco"),
+            "install-system" => write!(f, "Instalar DashOS en el disco, con el plan {} (lo que dice el plan se escribe; lo de otros sistemas no se toca)", a.objetivo),
+            "log" => f.write_str("Leer el registro de todos los usuarios"),
             // Sin el nombre (quien lo escribe no lo sabe: la orden `Administrar`), por su número.
-            "matar" if self.programa.is_empty() => write!(f, "Cerrar el proceso {}", self.accion.objetivo),
-            "matar" => {
+            "kill" if self.programa.is_empty() => write!(f, "Cerrar el proceso {}", self.accion.objetivo),
+            "kill" => {
                 f.write_str("Cerrar \"")?;
                 limpio(f, self.programa)?;
                 f.write_str("\"")?;
@@ -372,12 +374,12 @@ fn frase_de_paq(f: &mut core::fmt::Formatter<'_>, accion: &str, resto: &str) -> 
     let mut p = resto.split(' ');
     let (a, b, c, d) = (p.next().unwrap_or("?"), p.next().unwrap_or("?"), p.next().unwrap_or("?"), p.next().unwrap_or(""));
     match accion {
-        "instalar" if d == "dependency" => write!(f, "Instalar para todos {} {} (de {}; lo necesita otro)", a, version_bonita(b), c),
-        "instalar" => write!(f, "Instalar para todos {} {} (de {})", a, version_bonita(b), c),
-        "actualizar" => write!(f, "Actualizar para todos {} de {} a {} (de {})", a, version_bonita(b), version_bonita(c), d),
-        "volver" => write!(f, "Volver para todos {} de {} a {}", a, version_bonita(b), version_bonita(c)),
-        "quitar" => write!(f, "Quitar para todos {} {}", a, version_bonita(b)),
-        "limpiar" if a == "todo" => f.write_str("Borrar las versiones viejas de los paquetes de todos (todas las generaciones menos la de ahora)"),
+        "install" if d == "dependency" => write!(f, "Instalar para todos {} {} (de {}; lo necesita otro)", a, version_bonita(b), c),
+        "install" => write!(f, "Instalar para todos {} {} (de {})", a, version_bonita(b), c),
+        "upgrade" => write!(f, "Actualizar para todos {} de {} a {} (de {})", a, version_bonita(b), version_bonita(c), d),
+        "rollback" => write!(f, "Volver para todos {} de {} a {}", a, version_bonita(b), version_bonita(c)),
+        "remove" => write!(f, "Quitar para todos {} {}", a, version_bonita(b)),
+        "clean" if a == "all" => f.write_str("Borrar las versiones viejas de los paquetes de todos (todas las generaciones menos la de ahora)"),
         _ => f.write_str("Borrar las versiones viejas de los paquetes de todos (menos la de ahora y la de antes)"),
     }
 }
@@ -442,20 +444,20 @@ mod pruebas {
 
     #[test]
     fn las_acciones_son_las_de_sesiones() {
-        let nombres: [&str; 16] = ["comprobar", "matar", "registro", "crear", "borrar", "devolver", "meter", "sacar", "instalar", "actualizar", "volver", "quitar", "limpiar", "instalar-sistema", "linux-instalar", "linux-quitar"];
+        let nombres: [&str; 16] = ["check", "kill", "log", "create", "delete", "restore", "join", "leave", "install", "upgrade", "rollback", "remove", "clean", "install-system", "linux-install", "linux-remove"];
         assert_eq!(ACCIONES.iter().map(|a| a.0).collect::<std::vec::Vec<_>>(), nombres);
     }
 
     #[test]
     fn una_lista_buena() {
-        let (a, n) = lee("comprobar\nmatar 65540\n\nregistro\r\nmatar 7").unwrap();
+        let (a, n) = lee("check\nkill 65540\n\nlog\r\nkill 7").unwrap();
         assert_eq!(n, 4);
         assert_eq!(a[0], Accion::de(0, 0));
         assert_eq!(a[1], Accion::de(1, 65540));
-        assert_eq!(a[2].nombre(), "registro");
+        assert_eq!(a[2].nombre(), "log");
         assert_eq!(a[3].objetivo, 7);
         // La misma acción dos veces vale: se hace dos veces, en orden.
-        assert_eq!(lee("matar 1\nmatar 1").unwrap().1, 2);
+        assert_eq!(lee("kill 1\nkill 1").unwrap().1, 2);
     }
 
     #[test]
@@ -467,57 +469,57 @@ mod pruebas {
             assert_eq!(lee(no).unwrap_err(), Mala::NoEsDeAdministrador(1), "{}", no);
         }
         // Una mala en medio tira la lista entera (con su número de línea, sin contar las vacías).
-        assert_eq!(lee("registro\n\nbloquear\ncomprobar").unwrap_err(), Mala::NoEsDeAdministrador(2));
+        assert_eq!(lee("log\n\nbloquear\ncheck").unwrap_err(), Mala::NoEsDeAdministrador(2));
         // Argumentos que faltan, sobran o no son números.
-        for (malo, linea) in [("matar", 1), ("comprobar 3", 1), ("registro x", 1), ("matar -1", 1), ("matar 0x10", 1), ("matar 1e3", 1), ("registro\nmatar 99999999999999999999", 2)] {
+        for (malo, linea) in [("kill", 1), ("check 3", 1), ("log x", 1), ("kill -1", 1), ("kill 0x10", 1), ("kill 1e3", 1), ("log\nkill 99999999999999999999", 2)] {
             assert_eq!(lee(malo).unwrap_err(), Mala::Argumento(linea), "{}", malo);
         }
         // Lo que no se entiende: espacios de más, tres partes, letras de control, escapes, no UTF-8, larga.
-        for malo in ["matar  3", " matar 3", "matar 3 ", "matar 3 4", "comprobar\t", "registro\x1b[2J", "matar 3\0"] {
+        for malo in ["kill  3", " kill 3", "kill 3 ", "kill 3 4", "check\t", "log\x1b[2J", "kill 3\0"] {
             assert_eq!(lee(malo).unwrap_err(), Mala::Linea(1), "{:?}", malo);
         }
         let mut a = [Accion::default(); MAX_ACCIONES];
-        assert_eq!(leer(b"matar \xff", &mut a).unwrap_err(), Mala::Linea(1));
-        let larga = std::format!("matar {}", "1".repeat(MAX_LINEA));
+        assert_eq!(leer(b"kill \xff", &mut a).unwrap_err(), Mala::Linea(1));
+        let larga = std::format!("kill {}", "1".repeat(MAX_LINEA));
         assert_eq!(lee(&larga).unwrap_err(), Mala::Linea(1));
     }
 
     #[test]
     fn acciones_de_cuentas() {
-        let (a, n) = lee("crear Berta 0 Berta Gil Núñez\nmeter Berta admin\nsacar Carla fotos\nborrar Carla\ndevolver Carla").unwrap();
+        let (a, n) = lee("create Berta 0 Berta Gil Núñez\njoin Berta admin\nleave Carla fotos\ndelete Carla\nrestore Carla").unwrap();
         assert_eq!(n, 5);
-        assert_eq!((a[0].nombre(), a[0].cuenta(), a[0].otro(), a[0].objetivo), ("crear", &b"Berta"[..], "Berta Gil Núñez".as_bytes(), 0));
-        assert_eq!((a[1].nombre(), a[1].cuenta(), a[1].otro()), ("meter", &b"Berta"[..], &b"admin"[..]));
-        assert_eq!((a[3].nombre(), a[3].cuenta(), a[3].otro()), ("borrar", &b"Carla"[..], &b""[..]));
+        assert_eq!((a[0].nombre(), a[0].cuenta(), a[0].otro(), a[0].objetivo), ("create", &b"Berta"[..], "Berta Gil Núñez".as_bytes(), 0));
+        assert_eq!((a[1].nombre(), a[1].cuenta(), a[1].otro()), ("join", &b"Berta"[..], &b"admin"[..]));
+        assert_eq!((a[3].nombre(), a[3].cuenta(), a[3].otro()), ("delete", &b"Carla"[..], &b""[..]));
         // Sin nombre completo, y con un número pedido.
-        let (a, _) = lee("crear Dora 1500").unwrap();
+        let (a, _) = lee("create Dora 1500").unwrap();
         assert_eq!((a[0].cuenta(), a[0].otro(), a[0].objetivo), (&b"Dora"[..], &b""[..], 1500));
         // Lo hostil: nombres con dos puntos, saltos de línea (otra línea, que no es una acción), largos, con espacios de
         // más, números que no lo son, una segunda cuenta nueva.
         for (malo, mala) in [
-            ("crear a:b 0", Mala::Argumento(1)),
-            ("crear Ana 0 con: dos puntos", Mala::Argumento(1)),
-            ("crear Ana 0\nAna:1000:1000:x:Ana:activa", Mala::NoEsDeAdministrador(2)),
-            ("crear diecisieteletrasx 0", Mala::Argumento(1)),
-            ("crear Ana", Mala::Argumento(1)),
-            ("crear Ana x", Mala::Argumento(1)),
-            ("crear Ana -1", Mala::Argumento(1)),
-            ("crear Ana 99999999999", Mala::Argumento(1)),
-            ("crear Ana 0 ", Mala::Linea(1)),
-            ("crear Ana 0  doble", Mala::Linea(1)),
-            ("crear Peña 0", Mala::Argumento(1)),
-            ("borrar", Mala::Argumento(1)),
-            ("borrar Ana Carla", Mala::Linea(1)),
-            ("borrar 1ana", Mala::Argumento(1)),
-            ("meter Ana", Mala::Argumento(1)),
-            ("meter Ana ad:min", Mala::Argumento(1)),
-            ("sacar Ana admin x", Mala::Linea(1)),
-            ("crear Eva 0\ncrear Gil 0", Mala::DosCuentas(2)),
+            ("create a:b 0", Mala::Argumento(1)),
+            ("create Ana 0 con: dos puntos", Mala::Argumento(1)),
+            ("create Ana 0\nAna:1000:1000:x:Ana:activa", Mala::NoEsDeAdministrador(2)),
+            ("create diecisieteletrasx 0", Mala::Argumento(1)),
+            ("create Ana", Mala::Argumento(1)),
+            ("create Ana x", Mala::Argumento(1)),
+            ("create Ana -1", Mala::Argumento(1)),
+            ("create Ana 99999999999", Mala::Argumento(1)),
+            ("create Ana 0 ", Mala::Linea(1)),
+            ("create Ana 0  doble", Mala::Linea(1)),
+            ("create Peña 0", Mala::Argumento(1)),
+            ("delete", Mala::Argumento(1)),
+            ("delete Ana Carla", Mala::Linea(1)),
+            ("delete 1ana", Mala::Argumento(1)),
+            ("join Ana", Mala::Argumento(1)),
+            ("join Ana ad:min", Mala::Argumento(1)),
+            ("leave Ana admin x", Mala::Linea(1)),
+            ("create Eva 0\ncreate Gil 0", Mala::DosCuentas(2)),
         ] {
             assert_eq!(lee(malo).unwrap_err(), mala, "{:?}", malo);
         }
         // Los reservados pasan la lista: los dice `sesiones`, con su motivo.
-        assert!(lee("crear SYS 0").is_ok());
+        assert!(lee("create SYS 0").is_ok());
     }
 
     #[test]
@@ -526,56 +528,56 @@ mod pruebas {
             let (a, _) = lee(t).unwrap();
             std::format!("{}", Frase { accion: a[0], programa: "", persona: "" })
         };
-        assert_eq!(f("crear Berta 0 Berta Gil"), "Crear la cuenta \"Berta\" (Berta Gil), con el primer número libre y su volumen cifrado");
-        assert_eq!(f("crear Berta 1002"), "Crear la cuenta \"Berta\", número 1002, con su volumen cifrado");
-        assert_eq!(f("borrar Carla"), "Borrar la cuenta \"Carla\" (se puede devolver durante 30 días)");
-        assert_eq!(f("devolver Carla"), "Devolver la cuenta \"Carla\", que estaba borrada");
-        assert_eq!(f("meter Carla admin"), "Hacer administradora a \"Carla\" (grupo admin)");
-        assert_eq!(f("meter Carla fotos"), "Poner a \"Carla\" en el grupo \"fotos\"");
-        assert_eq!(f("sacar Carla admin"), "Quitar a \"Carla\" de administradora (grupo admin)");
-        assert_eq!(f("linux-instalar cowsay"), "Instalar en la caja Linux el paquete de Arch cowsay (con pacman)");
-        assert_eq!(f("linux-quitar gtk3"), "Quitar de la caja Linux el paquete de Arch gtk3 (con pacman)");
-        assert_eq!(f("sacar Carla fotos"), "Quitar a \"Carla\" del grupo \"fotos\"");
+        assert_eq!(f("create Berta 0 Berta Gil"), "Crear la cuenta \"Berta\" (Berta Gil), con el primer número libre y su volumen cifrado");
+        assert_eq!(f("create Berta 1002"), "Crear la cuenta \"Berta\", número 1002, con su volumen cifrado");
+        assert_eq!(f("delete Carla"), "Borrar la cuenta \"Carla\" (se puede devolver durante 30 días)");
+        assert_eq!(f("restore Carla"), "Devolver la cuenta \"Carla\", que estaba borrada");
+        assert_eq!(f("join Carla admin"), "Hacer administradora a \"Carla\" (grupo admin)");
+        assert_eq!(f("join Carla fotos"), "Poner a \"Carla\" en el grupo \"fotos\"");
+        assert_eq!(f("leave Carla admin"), "Quitar a \"Carla\" de administradora (grupo admin)");
+        assert_eq!(f("linux-install cowsay"), "Instalar en la caja Linux el paquete de Arch cowsay (con pacman)");
+        assert_eq!(f("linux-remove gtk3"), "Quitar de la caja Linux el paquete de Arch gtk3 (con pacman)");
+        assert_eq!(f("leave Carla fotos"), "Quitar a \"Carla\" del grupo \"fotos\"");
     }
 
     #[test]
     fn cambios_de_paq() {
-        let (a, n) = lee("instalar saludo 1.0-1 prueba explicit\ninstalar letras 1.0-1 prueba dependency\nactualizar saludo 1.0-1 1.1-1 prueba\nvolver saludo 1.1-1 1.0-1 prueba\nquitar saludo 1.0-1\nlimpiar anterior").unwrap();
+        let (a, n) = lee("install saludo 1.0-1 prueba explicit\ninstall letras 1.0-1 prueba dependency\nupgrade saludo 1.0-1 1.1-1 prueba\nrollback saludo 1.1-1 1.0-1 prueba\nremove saludo 1.0-1\nclean previous").unwrap();
         assert_eq!(n, 6);
-        assert_eq!((a[0].nombre(), a[0].paq()), ("instalar", &b"saludo 1.0-1 prueba explicit"[..]));
+        assert_eq!((a[0].nombre(), a[0].paq()), ("install", &b"saludo 1.0-1 prueba explicit"[..]));
         let f = |a: Accion| std::format!("{}", Frase { accion: a, programa: "", persona: "" });
         assert_eq!(f(a[0]), "Instalar para todos saludo 1.0 (de prueba)");
         assert_eq!(f(a[1]), "Instalar para todos letras 1.0 (de prueba; lo necesita otro)");
         assert_eq!(f(a[2]), "Actualizar para todos saludo de 1.0 a 1.1 (de prueba)");
         assert_eq!(f(a[3]), "Volver para todos saludo de 1.1 a 1.0");
         assert_eq!(f(a[4]), "Quitar para todos saludo 1.0");
-        assert!(es_de_paq("quitar") && !es_de_paq("matar"));
+        assert!(es_de_paq("remove") && !es_de_paq("kill"));
         // Lo hostil: sin nada, con letras de fuera, con cinco palabras, espacios de más, largo.
         for (malo, mala) in [
-            ("instalar", Mala::Argumento(1)),
-            ("instalar saludo/../x 1.0-1", Mala::Argumento(1)),
-            ("linux-instalar", Mala::Argumento(1)),
-            ("linux-instalar -Syu", Mala::Argumento(1)),
-            ("linux-instalar Cowsay", Mala::Argumento(1)),
-            ("linux-instalar cow;sh", Mala::Argumento(1)),
-            ("linux-instalar ../x", Mala::Argumento(1)),
-            ("linux-quitar a b", Mala::Linea(1)),
-            ("instalar a b c d e", Mala::Argumento(1)),
-            ("instalar a\"b", Mala::Argumento(1)),
-            ("quitar  saludo", Mala::Linea(1)),
-            ("quitar saludo ", Mala::Linea(1)),
+            ("install", Mala::Argumento(1)),
+            ("install saludo/../x 1.0-1", Mala::Argumento(1)),
+            ("linux-install", Mala::Argumento(1)),
+            ("linux-install -Syu", Mala::Argumento(1)),
+            ("linux-install Cowsay", Mala::Argumento(1)),
+            ("linux-install cow;sh", Mala::Argumento(1)),
+            ("linux-install ../x", Mala::Argumento(1)),
+            ("linux-remove a b", Mala::Linea(1)),
+            ("install a b c d e", Mala::Argumento(1)),
+            ("install a\"b", Mala::Argumento(1)),
+            ("remove  saludo", Mala::Linea(1)),
+            ("remove saludo ", Mala::Linea(1)),
         ] {
             assert_eq!(lee(malo).unwrap_err(), mala, "{:?}", malo);
         }
-        let largo = std::format!("instalar {} 1-1", "a".repeat(65));
+        let largo = std::format!("install {} 1-1", "a".repeat(65));
         assert!(lee(&largo).is_err());
     }
 
     #[test]
     fn listas_enormes() {
-        let justa = "registro\n".repeat(MAX_ACCIONES);
+        let justa = "log\n".repeat(MAX_ACCIONES);
         assert_eq!(lee(&justa).unwrap().1, MAX_ACCIONES);
-        let una_mas = "registro\n".repeat(MAX_ACCIONES + 1);
+        let una_mas = "log\n".repeat(MAX_ACCIONES + 1);
         assert_eq!(lee(&una_mas).unwrap_err(), Mala::Demasiadas(MAX_ACCIONES + 1));
         // Más de lo que se lee: ni se mira.
         let enorme = "\n".repeat(MAX_TEXTO + 1);
@@ -597,7 +599,7 @@ mod pruebas {
                 b.push(match x % 7 {
                     0 => b'\n',
                     1 => b' ',
-                    2 => b"matar"[(x >> 8) as usize % 5],
+                    2 => b"kill"[(x >> 8) as usize % 4],
                     3 => b'0' + (x >> 9) as u8 % 10,
                     _ => (x >> 16) as u8,
                 });

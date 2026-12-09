@@ -71,7 +71,7 @@ Este pendrive arranca DashOS sin instalarlo: lo que hagas se queda en la
 memoria y se pierde al apagar. No toca los discos del ordenador.
 
 Para instalarlo, abre "Instalar DashOS" en el escritorio (o la orden
-Instalar en el Shell). Te enseña lo que va a hacer, con un dibujo del disco
+Install en el Shell). Te enseña lo que va a hacer, con un dibujo del disco
 antes y después, y no escribe nada hasta que lo confirmes. No borra otros
 sistemas: usa el espacio libre o encoge Windows, y añade DashOS al menú de
 arranque del ordenador sin quitar a nadie.

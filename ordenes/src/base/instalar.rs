@@ -1,13 +1,13 @@
-//! `Instalar`: el instalador de DashOS desde el Shell (S32), lo mismo que la ventana "Instalar DashOS". Solo hay
+//! `Install`: el instalador de DashOS desde el Shell (S32), lo mismo que la ventana "Instalar DashOS". Solo hay
 //! instalador en vivo (arrancado del pendrive); el trabajo lo hace el servicio `instalador`.
 //!
-//! - `Instalar`: los discos del ordenador y lo que tienen (Windows, Linux, la partición de arranque EFI...), y lo que
+//! - `Install`: los discos del ordenador y lo que tienen (Windows, Linux, la partición de arranque EFI...), y lo que
 //!   no se toca y por qué.
-//! - `Instalar nvme0 hueco` (o `disco-entero`, `reinstalar`, `encoger 3`): el plan, con el dibujo del disco antes y
-//!   después. No escribe nada. Se puede guardar: `Instalar nvme0 hueco >RAM:plan`.
+//! - `Install nvme0 hueco` (o `disco-entero`, `reinstalar`, `encoger 3`): el plan, con el dibujo del disco antes y
+//!   después. No escribe nada. Se puede guardar: `Install nvme0 hueco >RAM:plan`.
 //!   En la Raspberry Pi 5, junto a Linux, arranca Linux por omisión y DashOS una vez con `sudo reboot "0 tryboot"`
-//!   desde Linux; con `dashos-primero` al final (`Instalar nvme0 encoger 2 dashos-primero`), al revés.
-//! - `Instalar PLAN RAM:plan`: aplica ese plan (que no haya cambiado el disco desde que se hizo). Antes, la ventana del
+//!   desde Linux; con `dashos-primero` al final (`Install nvme0 encoger 2 dashos-primero`), al revés.
+//! - `Install PLAN RAM:plan`: aplica ese plan (que no haya cambiado el disco desde que se hizo). Antes, la ventana del
 //!   sistema enseña "Instalar DashOS con el plan N" y pide la contraseña de un administrador (S6b): una sola pregunta.
 //!   Escribe el registro de lo hecho.
 
@@ -95,8 +95,8 @@ pub fn numero_del_plan(texto: &str) -> u32 {
 
 pub fn principal(o: &mut Orden) -> u64 {
     let args = o.repartir(shell::ordenes::INSTALAR);
-    let disco = args.texto("DISCO").map(String::from);
-    let mut modo: Vec<String> = args.varios("MODO").to_vec();
+    let disco = args.texto("DISK").map(String::from);
+    let mut modo: Vec<String> = args.varios("MODE").to_vec();
     let plan = args.texto("PLAN").map(String::from);
     let Some(llave) = servicio(o) else { return o.fin(shell::RC_ERROR) };
     let r = if let Some(f) = plan {
@@ -109,7 +109,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         };
         let n = numero_del_plan(&texto);
         di!(o, "Se pide la confirmación de un administrador para instalar con el plan {} ...\n", n);
-        match crate::base::administrar::pedir_tanda(format!("instalar-sistema {}\n", n).as_bytes()) {
+        match crate::base::administrar::pedir_tanda(format!("install-system {}\n", n).as_bytes()) {
             Some(r) if r.estado == 0 => {}
             Some(r) => {
                 di!(o, "No se instala: no se confirmó ({}).\n", r.estado);

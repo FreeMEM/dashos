@@ -48,10 +48,10 @@ impl Cambio {
 
     pub fn linea(&self) -> String {
         match self {
-            Cambio::Instalar { nombre, version: v, repo, motivo } => format!("instalar {nombre} {} {repo} {}", version(v), motivo.palabra()),
-            Cambio::Actualizar { nombre, de, a, repo } => format!("actualizar {nombre} {} {} {repo}", version(de), version(a)),
-            Cambio::Volver { nombre, de, a, repo } => format!("volver {nombre} {} {} {repo}", version(de), version(a)),
-            Cambio::Quitar { nombre, version: v } => format!("quitar {nombre} {}", version(v)),
+            Cambio::Instalar { nombre, version: v, repo, motivo } => format!("install {nombre} {} {repo} {}", version(v), motivo.palabra()),
+            Cambio::Actualizar { nombre, de, a, repo } => format!("upgrade {nombre} {} {} {repo}", version(de), version(a)),
+            Cambio::Volver { nombre, de, a, repo } => format!("rollback {nombre} {} {} {repo}", version(de), version(a)),
+            Cambio::Quitar { nombre, version: v } => format!("remove {nombre} {}", version(v)),
         }
     }
 
@@ -59,10 +59,10 @@ impl Cambio {
         let p: Vec<&str> = l.trim_end_matches('\r').split(' ').collect();
         let n = |x: &str| nombre_valido(x).then(|| x.to_string());
         Some(match p.as_slice() {
-            ["instalar", nombre, v, repo, m] => Cambio::Instalar { nombre: n(nombre)?, version: leer_version(v)?, repo: n(repo)?, motivo: Motivo::de_palabra(m)? },
-            ["actualizar", nombre, de, a, repo] => Cambio::Actualizar { nombre: n(nombre)?, de: leer_version(de)?, a: leer_version(a)?, repo: n(repo)? },
-            ["volver", nombre, de, a, repo] => Cambio::Volver { nombre: n(nombre)?, de: leer_version(de)?, a: leer_version(a)?, repo: n(repo)? },
-            ["quitar", nombre, v] => Cambio::Quitar { nombre: n(nombre)?, version: leer_version(v)? },
+            ["install", nombre, v, repo, m] => Cambio::Instalar { nombre: n(nombre)?, version: leer_version(v)?, repo: n(repo)?, motivo: Motivo::de_palabra(m)? },
+            ["upgrade", nombre, de, a, repo] => Cambio::Actualizar { nombre: n(nombre)?, de: leer_version(de)?, a: leer_version(a)?, repo: n(repo)? },
+            ["rollback", nombre, de, a, repo] => Cambio::Volver { nombre: n(nombre)?, de: leer_version(de)?, a: leer_version(a)?, repo: n(repo)? },
+            ["remove", nombre, v] => Cambio::Quitar { nombre: n(nombre)?, version: leer_version(v)? },
             _ => return None,
         })
     }
@@ -90,14 +90,14 @@ mod pruebas {
 
     #[test]
     fn lineas() {
-        for l in ["instalar saludo 1.0-1 prueba explicit", "actualizar saludo 1.0-1 2:1.1-3 prueba", "volver saludo 1.1-1 1.0-1 prueba", "quitar saludo 1.0-1"] {
+        for l in ["install saludo 1.0-1 prueba explicit", "upgrade saludo 1.0-1 2:1.1-3 prueba", "rollback saludo 1.1-1 1.0-1 prueba", "remove saludo 1.0-1"] {
             let c = Cambio::leer(l).unwrap();
             assert_eq!(c.linea(), l);
             assert!(c.linea().len() <= MAX_LINEA);
         }
-        for mala in ["instalar saludo 1.0 prueba explicit", "instalar Saludo 1.0-1 prueba explicit", "quitar", "borrar saludo 1.0-1", "quitar saludo 1.0-1 extra", "instalar saludo 1.0-1 prueba porque"] {
+        for mala in ["install saludo 1.0 prueba explicit", "install Saludo 1.0-1 prueba explicit", "remove", "delete saludo 1.0-1", "remove saludo 1.0-1 extra", "install saludo 1.0-1 prueba porque"] {
             assert_eq!(Cambio::leer(mala), None, "{mala}");
         }
-        assert_eq!(Cambio::leer("instalar letras 1.0-1 prueba dependency").unwrap().frase(), "Instalar letras 1.0 (de prueba; lo necesita otro)");
+        assert_eq!(Cambio::leer("install letras 1.0-1 prueba dependency").unwrap().frase(), "Instalar letras 1.0 (de prueba; lo necesita otro)");
     }
 }

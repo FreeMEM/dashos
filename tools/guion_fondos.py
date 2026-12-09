@@ -8,7 +8,7 @@ Uso (lo lanza `tools/prueba_uefi.sh` con FONDOS_CAPTURAS=prefijo): guion_fondos.
 2. Las transiciones: un guion del Shell (de fondo, con `Run`) cambia de fondo con cada transición (2 s cada una para
    verlas) mientras el Shell se va al espacio 2 (Super+Mayús+2): ráfagas de capturas (PREFIJO.t-<clase>-NN).
 3. La paleta animada (SYS:Fondos/mar.png): dos capturas seguidas.
-4. La herramienta (la orden `Fondo`): abierta (PREFIJO.h1-herramienta), el ratón quieto en una miniatura (la vista
+4. La herramienta (la orden `Wallpaper`): abierta (PREFIJO.h1-herramienta), el ratón quieto en una miniatura (la vista
    previa sale con su transición: PREFIJO.h2-vista), los animados (PREFIJO.h3-animados), la aurora en vista previa
    (PREFIJO.h4-aurora-vista), Aplicar (PREFIJO.h5-aurora).
 5. Lo que gasta cada fondo animado en reposo (25 s cada uno, el fondo y el compositor lo dicen cada 10 s), con una
@@ -197,19 +197,19 @@ def principal():
     if v:
         clic(int(v[-1][0]) + 120, max(int(v[-1][1]) - 20, 1))
     if os.environ.get("FONDOS_SHIVA"):
-        teclear("Ajuste tema oscuro")
+        teclear("Setting theme oscuro")
         time.sleep(2)
-        teclear("Ajuste DMS SYS:Prefs/Presets/DMS/shiva.json")
+        teclear("Setting DMS SYS:Prefs/Presets/DMS/shiva.json")
         esperar(r"\[barra\] barras: 1 configuradas", 15, marca)
         time.sleep(2)
         apuntar("perfil de shiva puesto")
     capturar("0-escritorio", 1)
     # 2. Las transiciones, de 2 s, una tras otra.
     pasos = [("circulo", "SYS:Fondos/mar.png"), ("barrido", "atardecer.png"), ("fundido", "ondas.png"), ("disolver", "SYS:Fondos/mar.png")]
-    lineas = ["Fondo DURACION 2000"]
+    lineas = ["Wallpaper DURATION 2000"]
     for clase, fondo in pasos:
-        lineas += [f"Fondo TRANSICION {clase}", "Wait 2", f"Fondo {fondo}", "Wait 6"]
-    lineas += ["Fondo DURACION 900", "Fondo TRANSICION circulo"]
+        lineas += [f"Wallpaper TRANSITION {clase}", "Wait 2", f"Wallpaper {fondo}", "Wait 6"]
+    lineas += ["Wallpaper DURATION 900", "Wallpaper TRANSITION circulo"]
     marca = len(texto())
     guion_shell("t", lineas)
     rafagas = []
@@ -223,9 +223,9 @@ def principal():
     time.sleep(1)
     capturar("p-paleta-1", 0.2)
     capturar("p-paleta-2", 0.3)
-    # 4. La herramienta, con la orden `Fondo`.
+    # 4. La herramienta, con la orden `Wallpaper`.
     marca = len(texto())
-    guion_shell("h", ["Fondo"])
+    guion_shell("h", ["Wallpaper"])
     sitios = esperar_sitios(marca)
     if sitios:
         capturar("h0-herramienta", 2.5)
@@ -267,10 +267,10 @@ def principal():
     # 5. En reposo: cada animado 25 s (el fondo y el compositor dicen lo suyo cada 10 s), con su captura.
     animados = ["aurora", "luciernagas", "nieve", "respira"]
     # Primero, quieto (atardecer.png, sin nada encima): lo que gasta el escritorio sin animar, para comparar.
-    lineas = ["Fondo atardecer.png", "Wait 25"]
+    lineas = ["Wallpaper atardecer.png", "Wait 25"]
     for a in animados:
-        lineas += [f"Fondo animado:{a}", "Wait 25"]
-    lineas += ["Fondo SYS:Fondos/mar.png", "Wait 25", "Fondo EFECTO nieve", "Fondo atardecer.png", "Wait 25", "Fondo EFECTO ninguno", "Fondo animado:aurora"]
+        lineas += [f"Wallpaper animado:{a}", "Wait 25"]
+    lineas += ["Wallpaper SYS:Fondos/mar.png", "Wait 25", "Wallpaper EFFECT nieve", "Wallpaper atardecer.png", "Wait 25", "Wallpaper EFFECT ninguno", "Wallpaper animado:aurora"]
     marca = len(texto())
     guion_shell("m", lineas)
     ir_a(ANCHO - 10, 5)

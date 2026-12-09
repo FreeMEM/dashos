@@ -1,17 +1,17 @@
-//! `Ajuste`: lee y pone un ajuste suelto (S36, regla 1; S27, apartado 7; `docs/bitacoras/ajustes-texto.md`).
+//! `Setting`: lee y pone un ajuste suelto (S36, regla 1; S27, apartado 7; `docs/bitacoras/ajustes-texto.md`).
 //!
-//! - `Ajuste LISTA` (o sin nada): los ajustes que conoce, con su valor y su fichero.
-//! - `Ajuste <nombre>`: su valor (el de `ENV:`, el que está en uso; si no está, el guardado de `ENVARC:`).
-//! - `Ajuste <nombre> <valor>`: lo pone en `ENV:` (se ve ya; se pierde al salir). Con `GUARDAR`, también en `ENVARC:`
+//! - `Setting LIST` (o sin nada): los ajustes que conoce, con su valor y su fichero.
+//! - `Setting <nombre>`: su valor (el de `ENV:`, el que está en uso; si no está, el guardado de `ENVARC:`).
+//! - `Setting <nombre> <valor>`: lo pone en `ENV:` (se ve ya; se pierde al salir). Con `SAVE`, también en `ENVARC:`
 //!   (la capa del usuario, `Home:Prefs/Env-Archive`), para siempre. Un valor con espacios, entre comillas.
 //!
 //! Cada ajuste es una clave de un fichero de texto de `ENV:`/`ENVARC:` (el formato de `idioma::texto`): la orden, la
 //! ventana de Ajustes y una persona con un editor escriben el mismo fichero, y solo cambia su línea. Además de los que
-//! conoce, vale cualquier `fichero.clave` (`Ajuste Escritorio/barra.segundos sí`), sin más comprobación que la del
+//! conoce, vale cualquier `fichero.clave` (`Setting Escritorio/barra.segundos sí`), sin más comprobación que la del
 //! formato.
 //!
-//! - `Ajuste DMS <settings.json>`: importa las barras de DankMaterialShell (`barConfigs`) a `ENV:Escritorio/barra`
-//!   (con `GUARDAR`, también a `ENVARC:`), sobre lo que hubiera, y dice lo que DashOS no tiene y se dejó fuera
+//! - `Setting DMS <settings.json>`: importa las barras de DankMaterialShell (`barConfigs`) a `ENV:Escritorio/barra`
+//!   (con `SAVE`, también a `ENVARC:`), sobre lo que hubiera, y dice lo que DashOS no tiene y se dejó fuera
 //!   (`docs/bitacoras/dms-barra.md`). `SYS:Prefs/Presets/DMS/shiva.json` es la barra del escritorio del usuario.
 //!
 //! Lo que es de la máquina (la zona horaria) o de seguridad (permisos, cuentas) no se cambia por aquí sin la
@@ -55,20 +55,20 @@ struct Conocido {
 }
 
 const CONOCIDOS: &[Conocido] = &[
-    Conocido { nombre: "idioma", fichero: "Sys/locale", clave: prefs::CLAVE_IDIOMAS, explica: "los idiomas, por orden (english, español)", clase: Clase::Idiomas },
-    Conocido { nombre: "pais", fichero: "Sys/locale", clave: prefs::CLAVE_PAIS, explica: "el país: fechas, números y dinero", clase: Clase::Pais },
-    Conocido { nombre: "tema", fichero: "Escritorio/apariencia", clave: "modo", explica: "claro u oscuro", clase: Clase::Uno(&["claro", "oscuro"]) },
-    Conocido { nombre: "acento", fichero: "Escritorio/apariencia", clave: "acento", explica: "el color: violeta, azul, verde, naranja, monocromo o fondo", clase: Clase::Acento },
+    Conocido { nombre: "language", fichero: "Sys/locale", clave: prefs::CLAVE_IDIOMAS, explica: "los idiomas, por orden (english, español)", clase: Clase::Idiomas },
+    Conocido { nombre: "country", fichero: "Sys/locale", clave: prefs::CLAVE_PAIS, explica: "el país: fechas, números y dinero", clase: Clase::Pais },
+    Conocido { nombre: "theme", fichero: "Escritorio/apariencia", clave: "modo", explica: "claro u oscuro", clase: Clase::Uno(&["claro", "oscuro"]) },
+    Conocido { nombre: "accent", fichero: "Escritorio/apariencia", clave: "acento", explica: "el color: violeta, azul, verde, naranja, monocromo o fondo", clase: Clase::Acento },
     // S10: dónde van los menús de los programas (`docs/bitacoras/menus.md`); lo aplica el centro en marcha.
     Conocido { nombre: "menus", fichero: "Escritorio/menus", clave: "sitio", explica: "dónde van los menús: dentro (en cada ventana) o barra (arriba, como en el Amiga)", clase: Clase::Uno(&["dentro", "barra"]) },
-    Conocido { nombre: "zona", fichero: "", clave: "", explica: "la zona horaria (de la máquina)", clase: Clase::Maquina(crate::ZONA) },
+    Conocido { nombre: "zone", fichero: "", clave: "", explica: "la zona horaria (de la máquina)", clase: Clase::Maquina(crate::ZONA) },
 ];
 
 /// Lo que lleva encima un `Escritorio/apariencia` nuevo.
-const CABECERA_TEMA: &str = "El tema (Ajustes > Apariencia; la orden `Ajuste tema` y `Ajuste acento`). Este fichero manda.\nmodo: claro u oscuro. acento: violeta, azul, verde, naranja, monocromo o fondo (la paleta del fondo de escritorio).";
+const CABECERA_TEMA: &str = "El tema (Ajustes > Apariencia; la orden `Setting theme` y `Setting accent`). Este fichero manda.\nmodo: claro u oscuro. acento: violeta, azul, verde, naranja, monocromo o fondo (la paleta del fondo de escritorio).";
 
 /// Lo que lleva encima un `Escritorio/menus` nuevo (lo mismo que escribe el centro de control).
-const CABECERA_MENUS: &str = "Dónde van los menús de los programas (Ajustes > Escritorio; la orden `Ajuste menus`). Este fichero manda.\nsitio: dentro (una fila en cada ventana) o barra (los del programa activo en la barra de arriba, como en el Amiga).";
+const CABECERA_MENUS: &str = "Dónde van los menús de los programas (Ajustes > Escritorio; la orden `Setting menus`). Este fichero manda.\nsitio: dentro (una fila en cada ventana) o barra (los del programa activo en la barra de arriba, como en el Amiga).";
 
 /// Lo más que se lee de un fichero de ajustes (más, no se toca).
 const MAX: usize = texto::MAX_FICHERO;
@@ -79,7 +79,7 @@ fn buscar(nombre: &str) -> Result<(String, String, Option<&'static Conocido>), S
         return Ok((c.fichero.into(), c.clave.into(), Some(c)));
     }
     let Some((fichero, clave)) = nombre.rsplit_once('.') else {
-        return Err(alloc::format!("{}: no hay un ajuste con ese nombre (Ajuste LISTA los enseña; o fichero.clave)", nombre));
+        return Err(alloc::format!("{}: no hay un ajuste con ese nombre (Setting LIST los enseña; o fichero.clave)", nombre));
     };
     // El fichero, dentro de `ENV:`: sin volumen, sin subir y sin partes vacías.
     let parte_vale = |p: &str| !p.is_empty() && p != "." && p != ".." && !p.contains(':') && !p.chars().any(char::is_control);
@@ -216,7 +216,7 @@ fn locale_prefs(o: &mut Orden, texto: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn listar(o: &mut Orden) {
-    di!(o, "Ajustes (Ajuste <nombre> <valor> lo pone en ENV:; con GUARDAR, también en ENVARC:):\n");
+    di!(o, "Ajustes (Setting <nombre> <valor> lo pone en ENV:; con SAVE, también en ENVARC:):\n");
     for c in CONOCIDOS {
         let (valor, donde) = match c.clase {
             Clase::Maquina(camino) => (o.s.leer_entero(camino, 256).ok().and_then(|b| String::from_utf8(b).ok()).map(|t| String::from(t.lines().next().unwrap_or("").trim())), String::from(camino)),
@@ -233,13 +233,13 @@ fn listar(o: &mut Orden) {
 
 pub fn principal(o: &mut Orden) -> u64 {
     let args = o.repartir(shell::ordenes::AJUSTE);
-    let nombre = args.texto("NOMBRE").map(String::from);
-    let valor = args.texto("VALOR").map(String::from);
-    let guardar = args.si("GUARDAR");
+    let nombre = args.texto("NAME").map(String::from);
+    let valor = args.texto("VALUE").map(String::from);
+    let guardar = args.si("SAVE");
     if let Some(desde) = args.texto("DMS").map(String::from) {
         return importar_dms(o, &desde, guardar);
     }
-    let Some(nombre) = nombre.filter(|_| !args.si("LISTA")) else {
+    let Some(nombre) = nombre.filter(|_| !args.si("LIST")) else {
         listar(o);
         return o.fin(shell::RC_BIEN);
     };
@@ -368,7 +368,7 @@ pub fn principal(o: &mut Orden) -> u64 {
     o.fin(shell::RC_BIEN)
 }
 
-/// `Ajuste DMS <settings.json> [GUARDAR]`: las barras de DMS a `ENV:Escritorio/barra` (y a `ENVARC:`), sobre lo que hubiera
+/// `Setting DMS <settings.json> [SAVE]`: las barras de DMS a `ENV:Escritorio/barra` (y a `ENVARC:`), sobre lo que hubiera
 /// (sus comentarios se quedan). Si algo no vale, no se escribe nada.
 fn importar_dms(o: &mut Orden, desde: &str, guardar: bool) -> u64 {
     let bytes = match o.s.leer_entero(desde, 4 << 20) {

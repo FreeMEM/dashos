@@ -355,12 +355,12 @@ pub fn tanda(arch: &Archivos, t: &Tabla) -> u64 {
         println!("  [tanda] {}: {}", que, if si { "bien" } else { "MAL" });
     };
     // 1. Sin preguntar ni hacer nada.
-    let r = pedir_tanda(b"registro\nbloquear");
+    let r = pedir_tanda(b"log\nbloquear");
     paso(format_args!("con una que no es de administrador, {}", e_de(r)), r.is_some_and(|r| r.estado == s::NO_EXISTE && r.hechas == 0));
-    let diecisiete = "registro\n".repeat(MAX_ACCIONES + 1);
+    let diecisiete = "log\n".repeat(MAX_ACCIONES + 1);
     let muchas = pedir_tanda(diecisiete.as_bytes()).is_some_and(|r| r.estado == mal_formado);
     let con = |tam: usize, largo: u32| {
-        memoria_con(VA_OTRA, tam, b"registro").and_then(|(m, c)| {
+        memoria_con(VA_OTRA, tam, b"log").and_then(|(m, c)| {
             let r = mandar_tanda(largo, Some(c)).and_then(|l| esperar_tanda(l, 10_000_000));
             quitar_memoria(VA_OTRA, m);
             r
@@ -370,7 +370,7 @@ pub fn tanda(arch: &Archivos, t: &Tabla) -> u64 {
     let sin = mandar_tanda(8, None).and_then(|l| esperar_tanda(l, 10_000_000));
     let malas = [larga, enorme, sin].iter().all(|r| r.is_some_and(|r| r.estado == mal_formado && r.hechas == 0));
     paso(format_args!("listas enormes (17 acciones, 5000 bytes, 1 MB de memoria, sin memoria): no se preguntan"), muchas && malas);
-    let r = pedir_tanda(b"matar 4000000000");
+    let r = pedir_tanda(b"kill 4000000000");
     paso(format_args!("un proceso que no existe, {}", e_de(r)), r.is_some_and(|r| r.estado == s::NO_EXISTE));
     // Sus tres procesos de prueba: copias de sí mismo, que sin canal de arranque solo esperan.
     let Ok(programa) = leer_todo(arch, t, b"PROGDIR:espera") else {
@@ -384,14 +384,14 @@ pub fn tanda(arch: &Archivos, t: &Tabla) -> u64 {
     }
     let (pa, pb, pc) = (v[0], v[1], v[2]);
     // 2. Una buena; otra mientras; y la lista cambiada tras mandarla.
-    let lista = alloc::format!("registro\nmatar {}\n", pa);
+    let lista = alloc::format!("log\nkill {}\n", pa);
     let Some((mem, copia)) = memoria_con(VA_LISTA, 4096, lista.as_bytes()) else { return 1 };
     let Some(lectura) = mandar_tanda(lista.len() as u32, Some(copia)) else { return 1 };
-    let otra = pedir_tanda(b"registro");
+    let otra = pedir_tanda(b"log");
     paso(format_args!("otra mientras espera la primera, {}", e_de(otra)), otra.is_some_and(|r| r.estado == s::OCUPADO));
     // Cuando contesta la otra (`OCUPADO`), `sesiones` ya tiene la primera (atiende en orden): cambiarla ahora es
     // cambiarla tras mandarla y antes de que el usuario conteste.
-    let cambiada = alloc::format!("matar {}\nmatar {}\n", pb, pc);
+    let cambiada = alloc::format!("kill {}\nkill {}\n", pb, pc);
     // SAFETY: la memoria sigue proyectada en `VA_LISTA` (4096 bytes) y `cambiada` cabe.
     unsafe { core::slice::from_raw_parts_mut(VA_LISTA as *mut u8, cambiada.len()) }.copy_from_slice(cambiada.as_bytes());
     let r = esperar_tanda(lectura, 160_000_000);
@@ -410,11 +410,11 @@ pub fn tanda(arch: &Archivos, t: &Tabla) -> u64 {
     let estado = pedir(&m, &[]).map_or(i32::MIN, |r| i32::from_le_bytes(r[0..4].try_into().unwrap()));
     paso(format_args!("colar otra detrás pide su confirmación y no se hace ({}; vivo: {})", estado, vivo(pb)), estado == s::PROTEGIDO && vivo(pb));
     // 4. Se para en la que falla.
-    let r = pedir_tanda(alloc::format!("matar {}\nmatar {}\nregistro", pb, pb).as_bytes());
+    let r = pedir_tanda(alloc::format!("kill {}\nkill {}\nlog", pb, pb).as_bytes());
     let parada = r.is_some_and(|r| r.estado == s::NO_EXISTE && r.hechas == 1 && r.parada == 2 && r.de_cada[0].0 == 0 && r.de_cada[1].0 == s::NO_EXISTE && r.de_cada[2].0 == NO_HECHA);
     paso(format_args!("se para en la que falla ({} {} {}; vivo: {})", e_de(r), r.map_or(0, |r| r.hechas), r.map_or(0, |r| r.parada), vivo(pb)), parada && !vivo(pb));
     // 5. La contraseña mala.
-    let r = pedir_tanda(alloc::format!("matar {}", pc).as_bytes());
+    let r = pedir_tanda(alloc::format!("kill {}", pc).as_bytes());
     paso(format_args!("con la contraseña mala no se hace ({}; vivo: {})", e_de(r), vivo(pc)), r.is_some_and(|r| r.estado == s::PROTEGIDO && r.hechas == 0) && vivo(pc));
     // 6. Rama `cuentas`: las cuentas, sin pasar por `Usuario` (que mira la lista antes): `sesiones` las prueba antes de
     // preguntar, y nada de esto llega a la ventana. Y hacer el volumen de una cuenta o quitar el de otra directamente al
@@ -422,15 +422,15 @@ pub fn tanda(arch: &Archivos, t: &Tabla) -> u64 {
     use dashos::cuentas::Fallo;
     let mut cuentas = true;
     for (lista, fallo) in [
-        (&b"crear Ana 0"[..], Fallo::YaExiste),
-        (b"crear ANA 0", Fallo::YaExiste),
-        (b"crear Eva 1001", Fallo::UidUsado),
-        (b"crear Eva 70000", Fallo::UidMalo),
-        (b"crear Home 0", Fallo::Reservado),
-        (b"borrar Ana", Fallo::Propia),
-        (b"sacar Ana admin", Fallo::UltimoAdmin),
-        (b"devolver Carla", Fallo::NoRetirada),
-        (b"registro\ncrear Eva 0\nmeter Eva admin\nborrar Ana", Fallo::Propia),
+        (&b"create Ana 0"[..], Fallo::YaExiste),
+        (b"create ANA 0", Fallo::YaExiste),
+        (b"create Eva 1001", Fallo::UidUsado),
+        (b"create Eva 70000", Fallo::UidMalo),
+        (b"create Home 0", Fallo::Reservado),
+        (b"delete Ana", Fallo::Propia),
+        (b"leave Ana admin", Fallo::UltimoAdmin),
+        (b"restore Carla", Fallo::NoRetirada),
+        (b"log\ncreate Eva 0\njoin Eva admin\ndelete Ana", Fallo::Propia),
     ] {
         let r = pedir_tanda(lista);
         let bien = r.is_some_and(|r| r.estado == fallo.estado() && r.hechas == 0);
@@ -439,7 +439,7 @@ pub fn tanda(arch: &Archivos, t: &Tabla) -> u64 {
             println!("  [tanda] {:?}: {} (se esperaba {:?})", core::str::from_utf8(lista).unwrap_or("?"), e_de(r), fallo);
         }
     }
-    let r = pedir_tanda(b"crear a:b 0");
+    let r = pedir_tanda(b"create a:b 0");
     cuentas &= r.is_some_and(|r| r.estado == mal_formado);
     paso(format_args!("cuentas: repetidas, números usados o malos, reservadas, la propia, la última administradora: no se preguntan"), cuentas);
     arch.ventana()[..14].copy_from_slice(b"clave de Intru");

@@ -757,32 +757,32 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] [1] Shell (Execute) acabó con el código 20
 ~│   [shell] [1] Wait acabó con el código 20
 ~│   [shell] No hay trabajos en marcha
-# Ajustes en texto (docs/bitacoras/ajustes-texto.md): la orden Ajuste. El idioma va al texto de ENV:Sys/locale (y su
+# Ajustes en texto (docs/bitacoras/ajustes-texto.md): la orden Setting. El idioma va al texto de ENV:Sys/locale (y su
 # IFF, Sys/locale.prefs, se genera de él); el centro de control lo vigila y cambia de idioma en marcha. Lo hostil: un
 # país que no hay, un idioma que no vale, un tema que no existe, la zona (de la máquina: pide guardian y se niega), un
 # nombre que no hay, un fichero que no es texto y uno enorme (no se tocan). Un ajuste cualquiera (fichero.clave) con
 # GUARDAR. Y el tema: con la orden, a mano con Echo y otra vez con la orden; el centro lo aplica en marcha y lo reparte
 # el compositor: Ajustes (un programa del kit) y la barra lo cambian sin reiniciar.
-~│   [shell] Ajustes (Ajuste <nombre> <valor> lo pone en ENV:; con GUARDAR, también en ENVARC:):
-~│   [shell]   zona     Europe/Madrid        la zona horaria (de la máquina) (SYS:Prefs/zona)
-~│   [shell] idioma: english, español (en RAM:Env/Sys/locale)
+~│   [shell] Ajustes (Setting <nombre> <valor> lo pone en ENV:; con SAVE, también en ENVARC:):
+~│   [shell]   zone     Europe/Madrid        la zona horaria (de la máquina) (SYS:Prefs/zona)
+~│   [shell] language: english, español (en RAM:Env/Sys/locale)
 ~│   [centro] idioma en marcha: english (España), de ENV:Sys/locale
-~│   [shell] idioma: english, español (ENV:Sys/locale idiomas)
+~│   [shell] language: english, español (ENV:Sys/locale idiomas)
 ~│   [shell] idiomas = english, español
-~│   [shell] Ajuste: pais: atlantida: no hay LOCALE:Countries/atlantida.country (List LOCALE:Countries enseña los que hay). No se ha cambiado nada
-~│   [shell] Ajuste: idioma: "../x" no vale como idioma (o son más de 10). No se ha cambiado nada
-~│   [shell] Ajuste: tema: "morado" no vale: claro, oscuro. No se ha cambiado nada
-~│   [shell] Ajuste: zona es un ajuste de la máquina (SYS:Prefs/zona): cambiarlo pide la confirmación de guardian, y esta orden aún no sabe pedirla. No se ha cambiado nada
-~│   [shell] zona: Europe/Madrid (SYS:Prefs/zona)
-~│   [shell] Ajuste: nada: no hay un ajuste con ese nombre (Ajuste LISTA los enseña; o fichero.clave)
-~│   [shell] Ajuste: ENV:roto: no es texto; se usa lo de serie
-~│   [shell] Ajuste: ENV:roto no es texto: no se toca (arréglalo a mano o bórralo). No se ha cambiado nada
-~│   [shell] Ajuste: ENV:enorme es demasiado grande: no se toca (arréglalo a mano o bórralo). No se ha cambiado nada
+~│   [shell] Setting: country: atlantida: no hay LOCALE:Countries/atlantida.country (List LOCALE:Countries enseña los que hay). No se ha cambiado nada
+~│   [shell] Setting: language: "../x" no vale como idioma (o son más de 10). No se ha cambiado nada
+~│   [shell] Setting: theme: "morado" no vale: claro, oscuro. No se ha cambiado nada
+~│   [shell] Setting: zone es un ajuste de la máquina (SYS:Prefs/zona): cambiarlo pide la confirmación de guardian, y esta orden aún no sabe pedirla. No se ha cambiado nada
+~│   [shell] zone: Europe/Madrid (SYS:Prefs/zona)
+~│   [shell] Setting: nada: no hay un ajuste con ese nombre (Setting LIST los enseña; o fichero.clave)
+~│   [shell] Setting: ENV:roto: no es texto; se usa lo de serie
+~│   [shell] Setting: ENV:roto no es texto: no se toca (arréglalo a mano o bórralo). No se ha cambiado nada
+~│   [shell] Setting: ENV:enorme es demasiado grande: no se toca (arréglalo a mano o bórralo). No se ha cambiado nada
 ~│   [shell] Escritorio/barra.segundos: sí (en RAM:Env/Escritorio/barra y Home:Prefs/Env-Archive/Escritorio/barra)
 ~│   [shell] Escritorio/barra.segundos: sí (ENV:Escritorio/barra segundos)
 # La apariencia que Ana tenía guardada a mano y mal (modo morado): al entrar, el centro la lee de ENV: y deja el tema.
 ~│   [centro] ENV:Escritorio/apariencia: modo "morado" no es claro ni oscuro; se queda el tema que hay
-~│   [shell] tema: oscuro (en RAM:Env/Escritorio/apariencia)
+~│   [shell] theme: oscuro (en RAM:Env/Escritorio/apariencia)
 ~│   [centro] tema en marcha: oscuro, color Del fondo, de ENV:Escritorio/apariencia; en el compositor: sí
 ~│   [centro] tema en marcha: claro, color Del fondo, de ENV:Escritorio/apariencia; en el compositor: sí
 ~│   [ajustes] tema del sistema: claro, color c44e68
@@ -790,9 +790,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [centro] tema en marcha: oscuro, color Del fondo, de ENV:Escritorio/apariencia; en el compositor: sí
 ~│   [ajustes] tema del sistema: oscuro, color c44e68
 ~│   [barra] tema del sistema: oscuro, color c44e68
-~│   [shell] idioma: español (en RAM:Env/Sys/locale)
+~│   [shell] language: español (en RAM:Env/Sys/locale)
 ~│   [centro] idioma en marcha: español (España), de ENV:Sys/locale
-# S27, oleada 3: los avisos y el centro de control con la orden `Ajuste`: el centro los aplica en marcha (los avisos, a
+# S27, oleada 3: los avisos y el centro de control con la orden `Setting`: el centro los aplica en marcha (los avisos, a
 # la barra; el centro de control, al panel), y vuelven al quitar el fichero.
 ~│   [centro] avisos en marcha: emergentes abajo-derecha
 ~│   [barra] avisos: ajustes del centro (emergentes abajo-derecha
@@ -802,7 +802,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [centro] centro de control en marcha: 14 mosaicos en 8 columnas; al panel: 0
 # S10, los menús de los programas (docs/bitacoras/menus.md): Ajuste menus, que el centro aplica en marcha y el
 # compositor dice a todos. Lo hostil: un sitio que no existe; y cien cambios seguidos a mano, del que queda el último.
-~│   [shell] Ajuste: menus: "arriba" no vale: dentro, barra. No se ha cambiado nada
+~│   [shell] Setting: menus: "arriba" no vale: dentro, barra. No se ha cambiado nada
 ~│   [shell] menus: barra (en RAM:Env/Escritorio/menus)
 ~│   [centro] menús en marcha: en la barra, de ENV:Escritorio/menus; en el compositor: sí
 ~│   [barra] menús: en la barra
@@ -814,8 +814,8 @@ DashOS en marcha con 4 núcleos.
 # la barra, que no ve ENV:); el importador no cambia nada con un fichero que no es de DMS; sin el fichero, la de serie.
 ~│   [shell] Escritorio/barra.principal-centro: reloj(orden=fecha) (en RAM:Env/Escritorio/barra)
 ~│   [barra] configuración: principal arriba [lanzador, espacios, ventana, menus | reloj(orden=fecha) | bandeja, portapapeles, cpu, memoria, avisos, bateria, estado]
-~│   [shell] Ajuste: SYS:Pruebas/frio.bin: no es JSON
-~│   [shell] Ajuste: LOCALE:Countries/españa.country: no es JSON
+~│   [shell] Setting: SYS:Pruebas/frio.bin: no es JSON
+~│   [shell] Setting: LOCALE:Countries/españa.country: no es JSON
 ~│   [barra] configuración: principal arriba [lanzador, espacios, ventana, menus | musica, reloj, tiempo | bandeja, portapapeles, cpu, memoria, avisos, bateria, estado]
 # S6, S36: el registro común. Lo que apunta un guion sale con el programa que lo lanza (el Shell), y la hora y el
 # usuario que pone `sesiones`. Lo de antes de rotar (programas.1, de "ayer") se sigue leyendo; lo del hostil, que es de
@@ -826,13 +826,13 @@ DashOS en marcha con 4 núcleos.
 # Lo hostil: escapes y saltos de línea no llegan a la línea; la ráfaga se corta (y se dice cuántas se perdieron); los
 # ficheros no se tocan a mano; una clase que no existe.
 ~ Shell (Ana) programa: ?[2J?[31mrojo
-~│   [shell] Registro: va demasiado deprisa: 
+~│   [shell] Log: va demasiado deprisa: 
 ~│   [shell] deprisa: 5
 ~ Shell (Ana) registro: 
 ~│   [shell] No se puede escribir en SYS:Estado/Registros/seguridad: está protegido
 ~│   [shell] Delete: SYS:Estado/Registros/seguridad: está protegido
 ~│   [shell] Type: SYS:Estado/Registros/seguridad: está protegido
-~│   [shell] Registro: no hay líneas de la clase "inventada"
+~│   [shell] Log: no hay líneas de la clase "inventada"
 # Leer el de todos es una acción de administrador (en la prueba, guardian da la contraseña de Ana).
 ~│   [guardian] Shell pide registro: contesta como Ana
 ~ hostil (Carla) permiso: no se da "eco"
@@ -852,7 +852,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] pide eco
 ~│   [sesiones] Shell da a hostil el permiso eco: el usuario dice no (-2)
 ~│   [shell] dar a hostil: 10
-~│   [shell] Permiso: no hay un permiso "inventado"
+~│   [shell] Permission: no hay un permiso "inventado"
 # Lo hostil: el fichero no se escribe ni se borra a mano; con otro cajón en su sitio, ni se lee ni se escribe ahí.
 ~│   [shell] No se puede escribir en Home:Prefs/Permisos/concedidos: está protegido
 ~│   [shell] Delete: Home:Prefs/Permisos/concedidos: está protegido
@@ -863,7 +863,7 @@ DashOS en marcha con 4 núcleos.
 # S36, decisión 1 (rama admin-desarrollo): la tanda de acciones de administrador. Lo que no es de administrador no se
 # enseña ni se hace; una buena sale entera en la ventana de `guardian`, con una contraseña (la teclea el guion), y se
 # hace en orden (comprobar sigue cuando contesta el comprobador).
-~│   [shell] Administrar: no se pide nada: la línea 1 no es una acción de administrador
+~│   [shell] Admin: no se pide nada: la línea 1 no es una acción de administrador
 ~│   [guardian] tanda en pantalla: Shell pide 2 (administrador propuesto: Ana): 1. Comprobar el disco | 2. Leer el registro de todos los usuarios
 ~│   [sesiones] tanda de Shell: 1 de 2, se espera al comprobador
 ~│   [shell] 1. Comprobar el disco: hecho, sin problemas
@@ -905,9 +905,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] Shell abre espera encerrado, en su cajón Home:Apps/espera; modo de desarrollo: sí
 ~│   [compositor] espera va en modo de desarrollo: sus ventanas llevan la marca
 ~│   [encerrada] vuelta 2, modo de desarrollo: sí; LIBS:prueba.library: carga "biblioteca de prueba de Ana" (de la capa 0, HomeLibs:): bien
-~│   [shell] Abrir: SYS:System/Shell: solo se abren encerrados los programas instalados (SYS:Programas); uno suelto, aún no
-~│   [shell] Abrir: Programas:../System/Shell: solo se abren encerrados los programas instalados (SYS:Programas); uno suelto, aún no
-~│   [shell] Abrir: noexiste: 
+~│   [shell] Open: SYS:System/Shell: solo se abren encerrados los programas instalados (SYS:Programas); uno suelto, aún no
+~│   [shell] Open: Programas:../System/Shell: solo se abren encerrados los programas instalados (SYS:Programas); uno suelto, aún no
+~│   [shell] Open: noexiste: 
 ~│   [sesiones] Shell quita a espera el permiso desarrollo: el usuario dice sí (0)
 ~│   [encerrada] vuelta 3, modo de desarrollo: no; LIBS:prueba.library: no la encuentra (-2): bien
 ~│   [sesiones] Shell asigna "Prueba" (3): 0
@@ -925,22 +925,22 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] 1. Devolver la cuenta "Berta", que estaba borrada: hecho
 ~│   [shell] 1. Quitar a "Berta" del grupo "fotos": hecho
 # Lo hostil: nada de esto llega a preguntar.
-~│   [shell] Usuario: no se hace nada: ya hay una cuenta con ese nombre
-~│   [shell] Usuario: no se pide nada: el nombre no vale
-~│   [shell] Usuario: no se hace nada: ese nombre es del sistema
-~│   [shell] Usuario: no se hace nada: ese número ya es de otra cuenta
-~│   [shell] Usuario: no se hace nada: es tu propia cuenta
-~│   [shell] Usuario: no se hace nada: es la última cuenta del grupo admin
-~│   [shell] Usuario: no se hace nada: no existe
-~│   [shell] Administrar: no se pide nada: la línea 2 crea otra cuenta: una por tanda
-~│   [shell] Administrar: no se hace ninguna: no existe
+~│   [shell] User: no se hace nada: ya hay una cuenta con ese nombre
+~│   [shell] User: no se pide nada: el nombre no vale
+~│   [shell] User: no se hace nada: ese nombre es del sistema
+~│   [shell] User: no se hace nada: ese número ya es de otra cuenta
+~│   [shell] User: no se hace nada: es tu propia cuenta
+~│   [shell] User: no se hace nada: es la última cuenta del grupo admin
+~│   [shell] User: no se hace nada: no existe
+~│   [shell] Admin: no se pide nada: la línea 2 crea otra cuenta: una por tanda
+~│   [shell] Admin: no se hace ninguna: no existe
 ~│   [shell] No se puede escribir en SYS:Estado/Cuentas/usuarios: está protegido
 ~│   [shell] Delete: SYS:Estado/Cuentas/usuarios: está protegido
 ~│   [shell] No se puede escribir en SYS:Estado/Cuentas/otra: está protegido
 # Con la contraseña mala de un administrador y con la de Carla (que no lo es), no; con una corta para Dora, tampoco.
 ~│   [guardian] tanda de Shell: se confirma como Carla
-~│   [shell] Usuario: no se hace nada: no se confirmó con la contraseña de un administrador
-~│   [shell] Usuario: se paró en la 1: la contraseña de la cuenta nueva es corta: 8 letras o más
+~│   [shell] User: no se hace nada: no se confirmó con la contraseña de un administrador
+~│   [shell] User: se paró en la 1: la contraseña de la cuenta nueva es corta: 8 letras o más
 ~│   [shell] Berta             1002  Berta Gil                -
 # Rama cuentas-2: cambiar la propia contraseña desde el Shell (`Usuario CLAVE`), en la ventana de `guardian`: la de
 # ahora mal y luego bien; de vuelta a la de siempre; dos nuevas distintas (no se cambia); la de otra cuenta, sin ventana.
@@ -950,8 +950,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [guardian] cambio de contraseña: las dos nuevas no son iguales
 ~│   [guardian] cambio de contraseña de Ana: el usuario dice que no
 ~│   [shell] Contraseña cambiada. Lo que hay en tu Home: sigue igual; la de antes ya no vale.
-~│   [shell] Usuario: no se cambió (se dijo que no, o tu sesión no está delante)
-~│   [shell] Usuario: solo se cambia la propia: la de otra cuenta, con su código de recuperación
+~│   [shell] User: no se cambió (se dijo que no, o tu sesión no está delante)
+~│   [shell] User: solo se cambia la propia: la de otra cuenta, con su código de recuperación
 # S8 (rama paq): Paq. Lo de todos, por una tanda: guardian enseña el plan entero y pide la contraseña una vez; el
 # servicio paq hace solo esas líneas, juntas, en una generación. El repositorio mal firmado no se usa.
 ~│   [shell] prueba  SYS:Work/Repos/prueba  prioridad 20: índice bien firmado, serie 1, 10 paquetes

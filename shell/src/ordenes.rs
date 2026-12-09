@@ -6,10 +6,10 @@ use alloc::vec::Vec;
 
 // Las de base (`SYS:C`).
 /// S6b, S36: abrir encerrado un programa instalado, como con doble clic; y la tanda de acciones de administrador.
-pub const ABRIR: &str = "PROGRAMA/A,ESPERAR/S";
-pub const ADMINISTRAR: &str = "ACCION/M,DESDE/K";
+pub const ABRIR: &str = "PROGRAM/A,WAIT/S";
+pub const ADMINISTRAR: &str = "ACTION/M,FROM/K";
 /// Ajustes en texto (`docs/bitacoras/ajustes-texto.md`): leer y poner un ajuste suelto.
-pub const AJUSTE: &str = "NOMBRE,VALOR,GUARDAR/S,LISTA/S,DMS/K";
+pub const AJUSTE: &str = "NAME,VALUE,SAVE/S,LIST/S,DMS/K";
 pub const ASK: &str = "PROMPT/A";
 pub const ASSIGN: &str = "NAME,TARGET/M,LIST/S,ADD/S,PREPEND/S,REMOVE/S";
 pub const CD: &str = "DIR";
@@ -20,30 +20,28 @@ pub const DIR: &str = "DIR,ALL/S,DIRS/S,FILES/S,COLOR/S,NOCOLOR/S";
 pub const ECHO: &str = "/M,NOLINE/S";
 pub const FILENOTE: &str = "FILE/A,COMMENT";
 /// S32: el instalador (solo en vivo): ver los discos, el plan de uno, o aplicar un plan.
-pub const INSTALAR: &str = "DISCO,MODO/M,PLAN/K";
+pub const INSTALAR: &str = "DISK,MODE/M,PLAN/K";
 pub const INFO: &str = "";
 pub const LIST: &str = "DIR/M,FILES/S,DIRS/S,QUICK/S,NOHEAD/S,COLOR/S,NOCOLOR/S";
 pub const MAKEDIR: &str = "NAME/M/A";
 /// S6b, S36: lo concedido a tus programas; dar y quitar, con la confirmación del sistema.
-pub const PERMISO: &str = "DAR/S,QUITAR/S,PROGRAMA,PERMISO";
+pub const PERMISO: &str = "GRANT/S,REVOKE/S,PROGRAM,PERMISSION";
 pub const PROTECT: &str = "FILE/A,FLAGS,ADD/S,SUB/S";
 /// S6, S36: el registro común: leer (filtrar y seguir en vivo) y apuntar.
-pub const REGISTRO: &str = "APUNTA/S,TEXTO/M,MOTIVO/K,VECES/K/N,PROGRAMA/K,CLASE/K,DESDE/K,HASTA/K,ULTIMAS/K/N,DE/K,TODO/S,SEGUIR/S";
+pub const REGISTRO: &str = "NOTE/S,TEXT/M,REASON/K,TIMES/K/N,PROGRAM/K,CLASS/K,SINCE/K,UNTIL/K,LAST/K/N,FILE/K,ALL/S,FOLLOW/S";
 pub const RENAME: &str = "FROM/A,TO=AS/A";
 pub const TYPE: &str = "FROM/M,NUMBER/S,HEX/S";
 /// S6b, rama `cuentas`: las cuentas de usuario: verlas, y crear, borrar, devolver y cambiar grupos (en una tanda de
 /// acciones de administrador).
-pub const USUARIO: &str = "ACCION,NOMBRE,MAS/M,UID/K/N";
+pub const USUARIO: &str = "ACTION,NAME,MORE/M,UID/K/N";
 pub const VERSION: &str = "";
 pub const WAIT: &str = "TIME/N,SEC=SECS/S,MIN=MINS/S";
 /// Rama `fondos`: el fondo de escritorio (`ordenes/src/base/fondo.rs`).
-pub const FONDO: &str = "QUE,VALOR,PANTALLA/K,OSCURO/S,CLARO/S,GUARDAR/S";
+pub const FONDO: &str = "ACTION,VALUE,SCREEN/K,DARK/S,LIGHT/S,SAVE/S";
 
 /// Las de base, por su nombre.
 pub const BASE: &[(&str, &str)] = &[
-    ("Abrir", ABRIR),
-    ("Administrar", ADMINISTRAR),
-    ("Ajuste", AJUSTE),
+    ("Admin", ADMINISTRAR),
     ("Ask", ASK),
     ("Assign", ASSIGN),
     ("Cd", CD),
@@ -53,19 +51,21 @@ pub const BASE: &[(&str, &str)] = &[
     ("Dir", DIR),
     ("Echo", ECHO),
     ("Filenote", FILENOTE),
-    ("Fondo", FONDO),
     ("Info", INFO),
-    ("Instalar", INSTALAR),
+    ("Install", INSTALAR),
     ("List", LIST),
+    ("Log", REGISTRO),
     ("MakeDir", MAKEDIR),
-    ("Permiso", PERMISO),
+    ("Open", ABRIR),
+    ("Permission", PERMISO),
     ("Protect", PROTECT),
-    ("Registro", REGISTRO),
     ("Rename", RENAME),
+    ("Setting", AJUSTE),
     ("Type", TYPE),
-    ("Usuario", USUARIO),
+    ("User", USUARIO),
     ("Version", VERSION),
     ("Wait", WAIT),
+    ("Wallpaper", FONDO),
 ];
 
 /// Las internas del Shell (tocan su estado).
@@ -73,22 +73,22 @@ pub const INTERNAS: &[(&str, &str)] = &[
     ("Alias", "NAME,STRING/F"),
     ("Break", "PROCESS/N"),
     ("Cls", ""),
-    ("Completa", "ORDEN,PLANTILLA/F"),
-    ("Completar", "LINEA/F"),
+    ("Complete", "LINE/F"),
+    ("Completion", "COMMAND,TEMPLATE/F"),
     ("Get", "NAME/A"),
     ("GetEnv", "NAME/A"),
-    ("Historial", "BORRAR/S"),
-    ("Medidas", "CALLA/S,HABLA/S"),
-    ("NewShell", "FROM/K,REGISTRO/S,SINARRANQUE/S,ORDEN/K/F"),
-    ("Panel", "HORIZONTAL/S,VERTICAL/S,PESTANA/S,CERRAR/S,SIGUIENTE/S"),
+    ("Highlight", "LINE/F"),
+    ("History", "CLEAR/S"),
+    ("NewShell", "FROM/K,LOG/S,NOSTARTUP/S,COMMAND/K/F"),
+    ("Panel", "HORIZONTAL/S,VERTICAL/S,TAB/S,CLOSE/S,NEXT/S"),
     ("Path", "PATH/M,ADD/S,SHOW/S,RESET/S"),
     ("Prompt", "PROMPT/F"),
-    ("Resaltar", "LINEA/F"),
     ("Run", "COMMAND/F"),
     ("Set", "NAME,STRING/F"),
     ("SetEnv", "NAME,STRING/F"),
     ("Status", ""),
-    ("Teclea", "TEXTO/F"),
+    ("Timing", "QUIET/S,VERBOSE/S"),
+    ("TypeText", "TEXT/F"),
     ("Unalias", "NAME/A"),
     ("Unset", "NAME/A"),
     ("UnsetEnv", "NAME/A"),

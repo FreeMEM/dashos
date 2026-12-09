@@ -3680,11 +3680,11 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                 let pedido: Result<String, &str> = match (que.as_str(), elegida) {
                     ("usar", _) => Ok(String::new()),
                     ("cancelar", _) if escrito.is_empty() || escrito.contains(char::is_whitespace) => Err(tr(121, "Escribe arriba el nombre de la cuenta nueva")),
-                    ("cancelar", _) => Ok(alloc::format!("crear {} 0", escrito)),
+                    ("cancelar", _) => Ok(alloc::format!("create {} 0", escrito)),
                     (_, None) => Err(tr(122, "Elige una cuenta en la lista")),
                     ("grupo", _) if escrito.is_empty() || escrito.contains(char::is_whitespace) => Err(tr(123, "Escribe arriba el nombre del grupo")),
-                    ("grupo", Some(f)) => Ok(alloc::format!("{} {} {}", if f.grupos.contains(&escrito) { "sacar" } else { "meter" }, f.nombre, escrito)),
-                    (_, Some(f)) => Ok(alloc::format!("{} {}", if f.borrada { "devolver" } else { "borrar" }, f.nombre)),
+                    ("grupo", Some(f)) => Ok(alloc::format!("{} {} {}", if f.grupos.contains(&escrito) { "leave" } else { "join" }, f.nombre, escrito)),
+                    (_, Some(f)) => Ok(alloc::format!("{} {}", if f.borrada { "restore" } else { "delete" }, f.nombre)),
                 };
                 let dicho = match pedido {
                     Err(porque) => String::from(porque),

@@ -5,8 +5,8 @@ Uso (lo lanza `make capturas-programas`, con QEMU ya en marcha por `tools/demo.p
     guion_capturas_programas.py DIR SALIDA [programas...]
 
 La imagen de usar a 1920x1080, con la red de verdad (la de usuario de QEMU sin `restrict`): entra Ana, abre un Shell
-desde el lanzador y pone el tema oscuro y el perfil de shiva de la barra (`Ajuste DMS SYS:Prefs/Presets/DMS/shiva.json
-GUARDAR`). Después, en la terminal de la caja Linux, abre cada programa (`prueba-<programa>`, con su acción; Chrome
+desde el lanzador y pone el tema oscuro y el perfil de shiva de la barra (`Setting DMS SYS:Prefs/Presets/DMS/shiva.json
+SAVE`). Después, en la terminal de la caja Linux, abre cada programa (`prueba-<programa>`, con su acción; Chrome
 con una página de verdad de Internet) y captura la pantalla con él delante (SALIDA/<programa>.png); lo cierra y sigue.
 Al final, varios a la vez junto al Shell y Ajustes de DashOS (SALIDA/varios.png). Lo que pasa, con la hora, en
 SALIDA/guion.txt. El fondo es el del usuario: solo va en el disco de esta prueba, nunca en git.
@@ -99,9 +99,9 @@ def principal():
         time.sleep(1.5)
         d.tecla("ret")
         time.sleep(6)
-        d.teclear("Ajuste tema oscuro", intro=True)
+        d.teclear("Setting theme oscuro", intro=True)
         time.sleep(3)
-        d.teclear("Ajuste DMS SYS:Prefs/Presets/DMS/shiva.json GUARDAR", intro=True)
+        d.teclear("Setting DMS SYS:Prefs/Presets/DMS/shiva.json SAVE", intro=True)
         time.sleep(6)
         apuntar("aspecto de shiva puesto" if bb else "sin lanzador")
     # La caja Linux: su terminal y root dentro.

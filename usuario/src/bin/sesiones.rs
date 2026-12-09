@@ -1405,8 +1405,8 @@ fn guardar_cuentas() -> Result<(), sd::Fallo> {
 /// el usuario `pide`, con las sesiones `abiertas`: (estado, el número de la cuenta).
 fn accion_de_cuenta(c: &mut cu::Cuentas, a: &tanda::Accion, pide: u32, abiertas: &[u32; 8], ahora: u64) -> Result<u32, cu::Fallo> {
     match a.nombre() {
-        "crear" => c.crear(a.cuenta(), a.objetivo as u32, a.otro()),
-        "borrar" => {
+        "create" => c.crear(a.cuenta(), a.objetivo as u32, a.otro()),
+        "delete" => {
             let uid = c.puede_retirar(a.cuenta(), pide)?;
             if abiertas.contains(&uid) {
                 return Err(cu::Fallo::SesionAbierta);
@@ -1416,9 +1416,9 @@ fn accion_de_cuenta(c: &mut cu::Cuentas, a: &tanda::Accion, pide: u32, abiertas:
             }
             c.retirar(a.cuenta(), pide, ahora)
         }
-        "devolver" => c.devolver(a.cuenta()),
-        "meter" => c.meter(a.cuenta(), a.otro()).map(|x| x.0),
-        "sacar" => c.sacar(a.cuenta(), a.otro()).map(|x| x.0),
+        "restore" => c.devolver(a.cuenta()),
+        "join" => c.meter(a.cuenta(), a.otro()).map(|x| x.0),
+        "leave" => c.sacar(a.cuenta(), a.otro()).map(|x| x.0),
         _ => Err(cu::Fallo::Linea),
     }
 }
@@ -1429,7 +1429,7 @@ fn cambiar_cuenta(t: &Tanda, a: &tanda::Accion, abiertas: &[u32; 8], registro: &
     // Ni la propia de quien la pide ni la de quien la confirmó.
     let confirma = para_entrar(nombre(&t.quien).as_bytes()).map_or(0, |x| x.0);
     let r = cambiar_cuentas(|c| {
-        if a.nombre() == "borrar" && c.por_nombre(a.cuenta()).is_some_and(|x| x.uid == confirma) {
+        if a.nombre() == "delete" && c.por_nombre(a.cuenta()).is_some_and(|x| x.uid == confirma) {
             return Err(cu::Fallo::Propia);
         }
         accion_de_cuenta(c, a, t.uid, abiertas, hora_s())
@@ -1447,9 +1447,9 @@ fn cambiar_cuenta(t: &Tanda, a: &tanda::Accion, abiertas: &[u32; 8], registro: &
     let otro = core::str::from_utf8(a.otro()).unwrap_or("?");
     let por = Texto16::de(format_args!("pedido por {}, con la contraseña de {}", nombre(&t.programa), nombre(&t.quien)));
     match a.nombre() {
-        "borrar" => registro.linea(rg::SEGURIDAD, b"sesiones", uid, "cuentas", format_args!("borra la cuenta {} (usuario {}): se puede devolver durante {} días", cuenta, uid, cu::PLAZO_RETIRADA_S / 86400), por.como_str()),
-        "devolver" => registro.linea(rg::SEGURIDAD, b"sesiones", uid, "cuentas", format_args!("devuelve la cuenta {} (usuario {})", cuenta, uid), por.como_str()),
-        "meter" => registro.linea(rg::SEGURIDAD, b"sesiones", uid, "cuentas", format_args!("pone a {} en el grupo {}", cuenta, otro), por.como_str()),
+        "delete" => registro.linea(rg::SEGURIDAD, b"sesiones", uid, "cuentas", format_args!("borra la cuenta {} (usuario {}): se puede devolver durante {} días", cuenta, uid, cu::PLAZO_RETIRADA_S / 86400), por.como_str()),
+        "restore" => registro.linea(rg::SEGURIDAD, b"sesiones", uid, "cuentas", format_args!("devuelve la cuenta {} (usuario {})", cuenta, uid), por.como_str()),
+        "join" => registro.linea(rg::SEGURIDAD, b"sesiones", uid, "cuentas", format_args!("pone a {} en el grupo {}", cuenta, otro), por.como_str()),
         _ => registro.linea(rg::SEGURIDAD, b"sesiones", uid, "cuentas", format_args!("quita a {} del grupo {}", cuenta, otro), por.como_str()),
     }
     println!("  [sesiones] cuentas: {} {} {}: hecho", a.nombre(), cuenta, otro);
@@ -1528,19 +1528,19 @@ fn seguir_tanda(
         let (estado, dato) = match a.nombre() {
             // S6b, rama `cuentas`: las cuentas, por `sesiones`, que es quien las lleva (y el servicio de archivos hace el
             // volumen de una nueva).
-            "crear" => crear_cuenta(t, &a, nueva, canal_guardian, registro),
-            "borrar" | "devolver" | "meter" | "sacar" => cambiar_cuenta(t, &a, abiertas, registro),
-            "registro" => {
+            "create" => crear_cuenta(t, &a, nueva, canal_guardian, registro),
+            "delete" | "restore" | "join" | "leave" => cambiar_cuenta(t, &a, abiertas, registro),
+            "log" => {
                 if !lee_todo.contains(&t.de) {
                     lee_todo.rotate_right(1);
                     lee_todo[0] = t.de;
                 }
                 (BIEN, 0)
             }
-            "matar" => matar_admin(fichas, a.objetivo, &t.programa, selector, registro),
+            "kill" => matar_admin(fichas, a.objetivo, &t.programa, selector, registro),
             // S32: autoriza al instalador el plan de ese número (una vez, por su llave sin marca); sin instalador (no
             // se arrancó del pendrive), no existe.
-            "instalar-sistema" => match INSTALADOR.load(core::sync::atomic::Ordering::Relaxed) {
+            "install-system" => match INSTALADOR.load(core::sync::atomic::Ordering::Relaxed) {
                 0 => (NO_EXISTE, 0),
                 l => {
                     let mut m = [0u8; 8];
@@ -1551,8 +1551,8 @@ fn seguir_tanda(
             },
             // S48, paso 5: a la caja Linux, que se lo pasa a su agente (y se enciende si estaba apagada). No espera a
             // `pacman`: quien lo pidió (`Paq`) lo ve llegar por el gancho de `pacman`.
-            x if tanda::es_de_linux(x) => pedir_pacman(x == "linux-instalar", a.paq()),
-            "comprobar" if comprobando.is_some() => (dashos::protocolo::archivos::EN_USO, 0),
+            x if tanda::es_de_linux(x) => pedir_pacman(x == "linux-install", a.paq()),
+            "check" if comprobando.is_some() => (dashos::protocolo::archivos::EN_USO, 0),
             // S8: las de Paq, seguidas, al servicio `paq`, que las hace juntas; su respuesta llega luego (`MARCA_PAQ`).
             x if tanda::es_de_paq(x) && comprobando.is_some() => (dashos::protocolo::archivos::EN_USO, 0),
             x if tanda::es_de_paq(x) => {
@@ -1577,7 +1577,7 @@ fn seguir_tanda(
                 }
             }
             // A15: el comprobador aparte, sin esperar: su respuesta llega luego, y entonces se sigue.
-            "comprobar" => match pedir_comprobar() {
+            "check" => match pedir_comprobar() {
                 Some(temporizador) => {
                     *comprobando = Some((0, t.programa, t.quien, dashos::ahora_us(), temporizador));
                     println!("  [sesiones] tanda de {}: {} de {}, se espera al comprobador", nombre(&t.programa), i + 1, t.n);
@@ -3599,11 +3599,11 @@ fn principal() -> u64 {
                                         por = Texto16::de(format_args!("la línea {}: no hay caja Linux", i + 1));
                                         break;
                                     }
-                                    if !matches!(a.nombre(), "crear" | "borrar" | "devolver" | "meter" | "sacar") {
+                                    if !matches!(a.nombre(), "create" | "delete" | "restore" | "join" | "leave") {
                                         continue;
                                     }
                                     match accion_de_cuenta(&mut prueba, a, uid, &abiertas, ahora) {
-                                        Ok(u) if a.nombre() == "crear" => a.objetivo = u as u64,
+                                        Ok(u) if a.nombre() == "create" => a.objetivo = u as u64,
                                         Ok(_) => {}
                                         Err(f) => {
                                             e = f.estado();
@@ -3615,7 +3615,7 @@ fn principal() -> u64 {
                                 t.acciones = acciones;
                                 // La lista en llano, con el nombre de lo que se cierra: se enseña esta y se hace esta.
                                 for (i, a) in acciones[..if e == BIEN { n } else { 0 }].iter().enumerate() {
-                                    let destino = (a.nombre() == "matar").then(|| fichas.iter().flatten().find(|f| f.marca == a.objetivo).copied());
+                                    let destino = (a.nombre() == "kill").then(|| fichas.iter().flatten().find(|f| f.marca == a.objetivo).copied());
                                     let (prog, persona) = match destino {
                                         Some(None) => {
                                             e = NO_EXISTE;
@@ -3658,7 +3658,7 @@ fn principal() -> u64 {
                         q[24..30].copy_from_slice(b"*tanda");
                         q[40..44].copy_from_slice(&(t.n as u32).to_le_bytes());
                         // S6b, rama `cuentas`: si crea una cuenta, su nombre: `guardian` pide también su contraseña.
-                        if let Some(a) = t.acciones[..t.n].iter().find(|a| a.nombre() == "crear") {
+                        if let Some(a) = t.acciones[..t.n].iter().find(|a| a.nombre() == "create") {
                             q[48..48 + a.cuenta().len()].copy_from_slice(a.cuenta());
                         }
                         if dashos::canal_escribir(canal_guardian, &q, &[]) == 0 {

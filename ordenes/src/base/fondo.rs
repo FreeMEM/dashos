@@ -1,14 +1,16 @@
-//! `Fondo`: el fondo de escritorio desde el Shell (rama `fondos`). Escribe `ENV:Escritorio/fondo` (y, con `GUARDAR`,
+//! `Wallpaper`: el fondo de escritorio desde el Shell (rama `fondos`). Escribe `ENV:Escritorio/fondo` (y, con `SAVE`,
 //! `ENVARC:`), el mismo fichero que la herramienta de fondos y que se puede editar a mano: el programa `fondo` lo vigila
 //! y lo pone en marcha, con su transición.
 //!
-//! - `Fondo` o `Fondo ABRIR`: abre la herramienta de fondos (la pide por `ENV:Escritorio/fondo-pide`).
-//! - `Fondo LISTA`: los fondos que hay (`Home:Fondos`, `SYS:Fondos` y los animados) y los ajustes de ahora.
-//! - `Fondo <imagen>`: ese fondo (`atardecer.png` es de `Home:Fondos`; `SYS:Fondos/mar.png`; `animado:aurora`). Con
-//!   `OSCURO`, solo el del modo oscuro (con `CLARO`, solo el del claro; sin ninguno, el de los dos); con
-//!   `PANTALLA DASHOS-2`, el de esa pantalla.
-//! - `Fondo SIGUIENTE`: el siguiente de la carpeta del pase.
-//! - `Fondo AJUSTE mosaico`, `Fondo TRANSICION disolver`, `Fondo PASE 5`, `Fondo EFECTO nieve`, `Fondo CPU 2`.
+//! - `Wallpaper` o `Wallpaper OPEN`: abre la herramienta de fondos (la pide por `ENV:Escritorio/fondo-pide`).
+//! - `Wallpaper LIST`: los fondos que hay (`Home:Fondos`, `SYS:Fondos` y los animados) y los ajustes de ahora.
+//! - `Wallpaper <imagen>`: ese fondo (`atardecer.png` es de `Home:Fondos`; `SYS:Fondos/mar.png`; `animado:aurora`). Con
+//!   `DARK`, solo el del modo oscuro (con `LIGHT`, solo el del claro; sin ninguno, el de los dos); con
+//!   `SCREEN DASHOS-2`, el de esa pantalla.
+//! - `Wallpaper NEXT`: el siguiente de la carpeta del pase.
+//! - `Wallpaper FIT mosaico`, `Wallpaper TRANSITION disolver`, `Wallpaper INTERVAL 5`, `Wallpaper EFFECT nieve`,
+//!   `Wallpaper CPU 2`, `Wallpaper DURATION 400`. En inglés, como las demás órdenes (lo pidió el usuario, 2026-12-09);
+//!   los valores, los del fichero (fase 2 de S53).
 
 use crate::{di, Orden};
 use alloc::string::String;
@@ -53,20 +55,20 @@ fn pedir(o: &mut Orden, que: &str) -> u64 {
 
 pub fn principal(o: &mut Orden) -> u64 {
     let args = o.repartir(shell::ordenes::FONDO);
-    let que = args.texto("QUE").map(String::from);
-    let valor = args.texto("VALOR").map(String::from);
-    let pantalla = args.texto("PANTALLA").map(String::from);
-    let (oscuro, claro, guardar) = (args.si("OSCURO"), args.si("CLARO"), args.si("GUARDAR"));
+    let que = args.texto("ACTION").map(String::from);
+    let valor = args.texto("VALUE").map(String::from);
+    let pantalla = args.texto("SCREEN").map(String::from);
+    let (oscuro, claro, guardar) = (args.si("DARK"), args.si("LIGHT"), args.si("SAVE"));
     let que = match que {
         None => return pedir(o, "abrir"),
         Some(q) => q,
     };
     let (mut c, antes) = leer_config(o);
     match que.to_ascii_uppercase().as_str() {
-        "ABRIR" => return pedir(o, "abrir"),
-        "CERRAR" => return pedir(o, "cerrar"),
-        "SIGUIENTE" => return pedir(o, "siguiente"),
-        "LISTA" => {
+        "OPEN" => return pedir(o, "abrir"),
+        "CLOSE" => return pedir(o, "cerrar"),
+        "NEXT" => return pedir(o, "siguiente"),
+        "LIST" => {
             for carpeta in ["Home:Fondos", "SYS:Fondos"] {
                 match o.s.listar(carpeta) {
                     Ok(v) => {
@@ -84,9 +86,18 @@ pub fn principal(o: &mut Orden) -> u64 {
             }
             return o.fin(shell::RC_BIEN);
         }
-        clave @ ("AJUSTE" | "TRANSICION" | "PASE" | "EFECTO" | "CPU" | "DURACION") => {
+        palabra @ ("FIT" | "TRANSITION" | "INTERVAL" | "EFFECT" | "CPU" | "DURATION") => {
+            // La clave del fichero (`kit::fondos::ajustes`), que sigue en español hasta la fase 2 de S53.
+            let clave = match palabra {
+                "FIT" => "AJUSTE",
+                "TRANSITION" => "TRANSICION",
+                "INTERVAL" => "PASE",
+                "EFFECT" => "EFECTO",
+                "DURATION" => "DURACION",
+                x => x,
+            };
             let Some(v) = valor else {
-                o.error(format_args!("{} necesita un valor", clave));
+                o.error(format_args!("{} necesita un valor", palabra));
                 return o.fin(shell::RC_FALLO);
             };
             // Se comprueba como lo leerá `fondo`: un texto de una línea con esa clave.
@@ -107,7 +118,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         }
         _ => {
             if !ajustes::nombre_vale(&que) {
-                o.error(format_args!("{:?} no vale como fondo (Fondo LISTA dice los que hay)", que));
+                o.error(format_args!("{:?} no vale como fondo (Wallpaper LIST dice los que hay)", que));
                 return o.fin(shell::RC_FALLO);
             }
             let camino = ajustes::camino(&que);
@@ -117,7 +128,7 @@ pub fn principal(o: &mut Orden) -> u64 {
             if !camino.starts_with("animado:") && o.s.mirar(&camino).is_err() {
                 di!(o, "Aviso: {} no se ve desde aquí; se pone igual\n", camino);
             }
-            // Sin CLARO ni OSCURO, para los dos modos; con uno, solo para ese.
+            // Sin LIGHT ni DARK, para los dos modos; con uno, solo para ese.
             if oscuro || claro {
                 c.poner(pantalla.as_deref(), oscuro, &camino);
             } else {
