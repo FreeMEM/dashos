@@ -3,8 +3,8 @@
 //! vale igual. Lo que no se entiende se queda con lo de serie y se avisa; nunca rompe el fondo.
 //!
 //! ```text
-//! fondo = Home:Fondos/ondas.png      el de todas las pantallas (un nombre suelto es de Home:Fondos)
-//! oscuro = SYS:Fondos/noche.png      el del modo oscuro (si no hay, el mismo)
+//! fondo = Home:Wallpapers/ondas.png  el de todas las pantallas (un nombre suelto es de Home:Wallpapers)
+//! oscuro = SYS:Wallpapers/noche.png  el del modo oscuro (si no hay, el mismo)
 //! fondo-DASHOS-2 = otro.png          el de una pantalla (por su nombre de salida)
 //! oscuro-DASHOS-2 = otro-noche.png
 //! ajuste = llenar                    llenar, encajar, centrar, mosaico o estirar
@@ -12,12 +12,15 @@
 //! transicion = circulo               ninguna, fundido, barrido, circulo, disolver o azar
 //! duracion = 900                     ms de la transición (de 100 a 5000)
 //! pase = 0                           minutos entre fondo y fondo (0, sin pase)
-//! carpeta = Home:Fondos              de dónde salen los del pase
+//! carpeta = Home:Wallpapers          de dónde salen los del pase
 //! efecto = ninguno                   encima de una imagen: luciernagas, nieve o aurora
 //! cpu = 5                            tope de CPU de un fondo animado, % de un núcleo (de 1 a 50), con el compositor
 //! ```
 //!
 //! Un fondo animado es un nombre `animated:aurora` (y los demás de `animado::NOMBRES`).
+//!
+//! S53, paso 6a: los cajones `Home:Fondos` y `SYS:Fondos` pasan a `Home:Wallpapers` y `SYS:Wallpapers`. Un camino con
+//! el cajón de antes, guardado o escrito a mano, se lee con el de ahora (`camino`).
 
 use super::Ajuste;
 use crate::idioma::texto::Ajustes;
@@ -26,8 +29,8 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 pub const FICHERO: &str = "Desktop/wallpaper";
-pub const CABECERA: &str = "El fondo de escritorio (Ajustes > Apariencia > Fondos; la orden `Wallpaper`). Este fichero manda.\nimage y dark: una imagen (Home:Fondos/x.png, SYS:Fondos/x.png) o un fondo animado (animated:aurora), para el modo claro y el oscuro; image-<pantalla> y dark-<pantalla>, el de una pantalla.\nfit: fill, fit, center, tile o stretch. transition: none, fade, wipe, circle, dissolve o random.\ninterval: minutos entre fondo y fondo de folder (0, sin pase). effect: none, fireflies, snow o aurora. cpu: tope de un fondo animado (% de un núcleo).";
-pub const DE_SERIE: &str = "Home:Fondos/ondas.png";
+pub const CABECERA: &str = "El fondo de escritorio (Ajustes > Apariencia > Fondos; la orden `Wallpaper`). Este fichero manda.\nimage y dark: una imagen (Home:Wallpapers/x.png, SYS:Wallpapers/x.png) o un fondo animado (animated:aurora), para el modo claro y el oscuro; image-<pantalla> y dark-<pantalla>, el de una pantalla.\nfit: fill, fit, center, tile o stretch. transition: none, fade, wipe, circle, dissolve o random.\ninterval: minutos entre fondo y fondo de folder (0, sin pase). effect: none, fireflies, snow o aurora. cpu: tope de un fondo animado (% de un núcleo).";
+pub const DE_SERIE: &str = "Home:Wallpapers/ondas.png";
 pub const MAX_NOMBRE: usize = 200;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,7 +61,7 @@ impl Default for Config {
             transicion: "circle".to_string(),
             duracion: 900,
             pase: 0,
-            carpeta: "Home:Fondos".to_string(),
+            carpeta: CAJON_HOME.to_string(),
             efecto: None,
             cpu: super::ritmo::TOPE_DE_SERIE,
         }
@@ -78,9 +81,32 @@ pub fn nombre_vale(n: &str) -> bool {
     !resto.is_empty() && !vol.contains('/') && resto.split('/').all(|p| !p.is_empty() && p != "." && p != "..") && !resto.contains(':')
 }
 
-/// El camino entero de un nombre (un nombre suelto es de `Home:Fondos`).
+/// Los cajones de los fondos, el de la persona y el del sistema.
+pub const CAJON_HOME: &str = "Home:Wallpapers";
+pub const CAJON_SYS: &str = "SYS:Wallpapers";
+/// Los de antes de S53 (paso 6a), con el de ahora de cada uno.
+const CAJONES_ANTES: [(&str, &str); 2] = [("Home:Fondos", CAJON_HOME), ("SYS:Fondos", CAJON_SYS)];
+
+/// El camino entero de un nombre (un nombre suelto es de `Home:Wallpapers`). Con un cajón de antes (`Home:Fondos/x.png`,
+/// `SYS:Fondos`), el de ahora; el volumen, sin mirar mayúsculas, como en AmigaDOS.
 pub fn camino(n: &str) -> String {
-    if n.contains(':') { n.to_string() } else { format!("Home:Fondos/{}", n) }
+    if !n.contains(':') {
+        return format!("{}/{}", CAJON_HOME, n);
+    }
+    for (antes, ahora) in CAJONES_ANTES {
+        let (vol, cajon) = antes.split_once(':').unwrap();
+        let (v, resto) = n.split_once(':').unwrap();
+        if !v.eq_ignore_ascii_case(vol) {
+            continue;
+        }
+        if resto == cajon {
+            return ahora.to_string();
+        }
+        if let Some(x) = resto.strip_prefix(cajon).and_then(|x| x.strip_prefix('/')) {
+            return format!("{}/{}", ahora, x);
+        }
+    }
+    n.to_string()
 }
 
 fn nombre(x: &Ajustes, clave: &str, avisos: &mut Vec<String>) -> Option<String> {

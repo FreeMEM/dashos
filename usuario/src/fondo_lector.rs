@@ -1,11 +1,11 @@
-//! Leer y escribir lo del fondo de escritorio (rama `fondos`): imágenes por su camino (`Home:Fondos/x.png`,
-//! `SYS:Fondos/x.png`) por la tabla de nombres del proceso, cajones, y el fichero de ajustes `Desktop/wallpaper` de `ENV:`
+//! Leer y escribir lo del fondo de escritorio (rama `fondos`): imágenes por su camino (`Home:Wallpapers/x.png`,
+//! `SYS:Wallpapers/x.png`) por la tabla de nombres del proceso, cajones, y el fichero de ajustes `Desktop/wallpaper` de `ENV:`
 //! (en uso) y `ENVARC:` (guardado), con su vigilancia (avisos de cambio). Como el dock: `ENV:` se lee por la raíz de
 //! `RAM:` que pone `sesiones` al entrar alguien (solo para leer); se escribe y se guarda pidiéndoselo a `sesiones`
 //! (`ESCRIBIR_ENV`, `GUARDAR_ENV`), que solo deja el suyo.
 //!
 //! Antes de entrar nadie no hay `Home:` ni `ENV:` (S44, parte 2: `Home:` es el volumen cifrado de la persona, que
-//! `sesiones` da al entrar): valen los ajustes de fábrica (`SYS:Prefs/Env-Archive`) y los fondos de `SYS:Fondos`. Sin
+//! `sesiones` da al entrar): valen los ajustes de fábrica (`SYS:Prefs/Env-Archive`) y los fondos de `SYS:Wallpapers`. Sin
 //! tabla de nombres (al arrancar, `sesiones` aún no contesta), `SYS:` es la raíz 1 (el disco, solo para leer).
 //!
 //! Lo usan dos hilos (el principal y el de las miniaturas): cada uno con su ventana de `archivos` en su dirección.

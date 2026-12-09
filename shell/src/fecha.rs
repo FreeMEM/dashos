@@ -1,6 +1,6 @@
 //! La fecha de unos segundos desde 1970, para `List`, `Date` y la hora del indicador. Lo que se le da ya va en la hora
 //! local: quien la escribe suma antes el desfase de la zona del sistema (`con_desfase`; en DashOS, `Sistema::local_s`
-//! del crate de las órdenes, con `SYS:Prefs/zona`, como la barra y el crate `idioma`).
+//! del crate de las órdenes, con `SYS:Prefs/timezone`, como la barra y el crate `idioma`).
 
 use alloc::format;
 use alloc::string::String;

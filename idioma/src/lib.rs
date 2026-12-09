@@ -4,7 +4,7 @@
 //! - `prefs`: `ENV:Sys/locale.prefs`, el mismo fichero IFF que usa AmigaOS: idiomas preferidos y país.
 //! - `catalogo`: `LOCALE:Catalogs/<idioma>/<programa>.catalog`, IFF `CTLG`, en UTF-8 (y los de Latin-1 del Amiga).
 //! - `pais` y `fecha`: fechas, horas, números y dinero según el país.
-//! - `zona`: la zona horaria del sistema (`SYS:Prefs/zona`), con la tabla de `usuario/src/zona.rs`, la misma que usa
+//! - `zona`: la zona horaria del sistema (`SYS:Prefs/timezone`), con la tabla de `usuario/src/zona.rs`, la misma que usa
 //!   la barra. Las horas van en esa zona, con su cambio de hora; los minutos de `locale.prefs`, solo si no hay zona.
 //! - `puesto` y `formato`: el catálogo en uso de un programa y los textos con huecos.
 //!
@@ -60,7 +60,7 @@ pub struct Local {
     pub pais: Pais,
     /// Minutos al oeste de Greenwich, de `locale.prefs`: solo valen si no hay `zona`.
     pub gmt: i32,
-    /// La zona horaria del sistema (`SYS:Prefs/zona`), si se pudo leer y está en la tabla.
+    /// La zona horaria del sistema (`SYS:Prefs/timezone`), si se pudo leer y está en la tabla.
     pub zona: Option<&'static zona::Zona>,
     /// Los textos del idioma (días, meses…): un catálogo con los números de `fecha::cadenas`
     /// (`LOCALE:Languages/<idioma>.language`). Sin él, los del castellano.

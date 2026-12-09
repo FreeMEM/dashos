@@ -299,11 +299,11 @@ pub fn escalar(img: &Imagen, lado: usize) -> Imagen {
 
 /// El tema elegido en Ajustes (S36, regla 1: un ajuste es un fichero de texto que manda): `Desktop/icons` de
 /// `ENV:` (en uso) y `ENVARC:` (guardado), clave `theme`: `dashos` (los de la colección de DashOS, lo de serie) o el
-/// cajón de un tema de `Home:Iconos/`. Lo escribe el centro de control y lo lee quien pinta iconos de ficheros.
+/// cajón de un tema de `Home:Icons/`. Lo escribe el centro de control y lo lee quien pinta iconos de ficheros.
 pub const FICHERO_ELECCION: &str = "Desktop/icons";
-const CABECERA: &str = "The file icons (Settings > Appearance). This file rules.\ntheme: dashos (the DashOS ones) or the drawer of a Linux theme installed in Home:Iconos/.\nstyle: a (tonal, the default), b (volume) or c (bevelled), for the DashOS ones.";
+const CABECERA: &str = "The file icons (Settings > Appearance). This file rules.\ntheme: dashos (the DashOS ones) or the drawer of a Linux theme installed in Home:Icons/.\nstyle: a (tonal, the default), b (volume) or c (bevelled), for the DashOS ones.";
 /// Dónde instala el usuario sus temas, desde su raíz (`Home:`): un cajón por tema, con su `index.theme`.
-pub const CAJON_TEMAS: &str = "Iconos";
+pub const CAJON_TEMAS: &str = "Icons";
 
 /// El tema elegido según el texto de `Desktop/icons`: `None` para los de DashOS (o si el texto no dice nada que
 /// valga).

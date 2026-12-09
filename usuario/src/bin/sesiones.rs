@@ -82,15 +82,15 @@ const ARCHIVOS_ALTAS: u32 = 8;
 const CEDEN_RAICES: &[&str] = &["workbench", "explorador"];
 /// S44, parte 2: los programas del escritorio que reciben al entrar el `Home:` de verdad de su usuario (su volumen
 /// cifrado, en `RAIZ_HOME`, para leer y escribir; `home_entrar`): los que se ceden raíces, el centro de control (la ROM
-/// de la caja Amiga, de `Home:Amiga/ROM`, los temas de iconos, de `Home:Iconos`, y los fondos) y el fondo de escritorio
-/// (los fondos de `Home:Fondos`).
+/// de la caja Amiga, de `Home:Amiga/ROM`, los temas de iconos, de `Home:Icons`, y los fondos) y el fondo de escritorio
+/// (los fondos de `Home:Wallpapers`).
 /// Todo es una caja, tarea 4: también la caja Linux, para las carpetas que se comparten con ella (como en ChromeOS:
 /// el invitado solo ve las de `Home:Prefs/Linux/compartidas`).
 const RECIBEN_HOME: &[&str] = &["workbench", "explorador", "centro", "fondo", "caja-linux"];
 /// Idiomas (paso 4): programas de `inicio` que nacen con el disco en la raíz 1, solo para leer (`RAICES_DE_MAS` de
 /// `inicio`), y a los que `sesiones` pone en la 3, también solo para leer, el `RAM:` de la sesión de su usuario cuando
 /// entra (`ram_entrar`): su tabla de nombres trae `SYS:` y `RAM:`, y por ellos leen `LOCALE:` y `ENV:`.
-/// Rama `fondos`: también el fondo de escritorio (lee `ENV:Desktop/wallpaper` y los fondos de `SYS:Fondos`).
+/// Rama `fondos`: también el fondo de escritorio (lee `ENV:Desktop/wallpaper` y los fondos de `SYS:Wallpapers`).
 const LEEN_IDIOMA: &[&str] = &["centro", "dock", "fondo"];
 /// Ajustes en texto: los programas del escritorio que piden guardar un ajuste de `ENV:` en `ENVARC:` (`GUARDAR_ENV`) y
 /// escriben `ENV:` (su raíz de `RAM:`, para leer y escribir): el centro de control, que es la ventana de Ajustes.
@@ -149,11 +149,11 @@ const SE_APUNTA: &[&str] = &["maquinas", "atajos", "fondo", "commodities"];
 /// S10, Commodities (`docs/bitacoras/commodities.md`): las clásicas de `SYS:Tools/Commodities` y Exchange (la ventana y la
 /// orden de `SYS:C`), por el nombre de su fichero, como herramientas del sistema; y la prueba de `virt`.
 const PERMISOS: &[(&str, &str)] = &[
-    // S32: la orden `Instalar` (la hace el Shell, o `SYS:C/Ordenes` si va suelta). Solo hay instalador en vivo; ver
+    // S32: la orden `Instalar` (la hace el Shell, o `SYS:C/Commands` si va suelta). Solo hay instalador en vivo; ver
     // los discos y hacer un plan no escribe nada, e instalar pide además la contraseña de un administrador (la tanda).
     ("Shell", "instalador"),
     ("Instalar", "instalador"),
-    ("Ordenes", "instalador"),
+    ("Commands", "instalador"),
     ("cambio", "sonido"),
     ("cambio", "avisos"),
     ("avisa", "avisos"),
@@ -316,7 +316,7 @@ impl Registro {
     }
 
     /// Lleva al disco lo que se juntó de la consola, y al servicio de red, que lo manda fuera por syslog si
-    /// `Prefs/Red/registro` dice a dónde (`dashos::syslog`).
+    /// `Prefs/Network/registro` dice a dónde (`dashos::syslog`).
     /// Lleva lo juntado de la consola al disco; y lo junta para la red, que sale si se llena o si `ronda` (la ronda y el
     /// apagado).
     fn vaciar_consola(&mut self, ronda: bool) {
@@ -908,12 +908,35 @@ fn apps_mudar(uid: u32, cuenta: &str) {
     }
 }
 
+/// S53, paso 6a: al entrar `cuenta` (el usuario `uid`), los cajones de su `Home:` con los nombres de antes
+/// (`dashos::cajones_ingles::HOME`: `Música`, `Fondos`...) pasan al nuevo, como `apps_mudar`. Si están los dos, no se
+/// mezclan: se queda como está y se dice. Nunca se borra nada.
+fn cajones_mudar(uid: u32, cuenta: &str) {
+    use dashos::protocolo::archivos as a;
+    let vol = &cuenta.as_bytes()[..cuenta.len().min(16)];
+    for (viejo, nuevo) in dashos::cajones_ingles::HOME {
+        let mut r = cabecera_ram(a::VOL_MUDAR, uid, uid);
+        r[16..19].copy_from_slice(&[vol.len() as u8, viejo.len() as u8, nuevo.len() as u8]);
+        let mut o = a::CABECERA;
+        for parte in [vol, viejo.as_bytes(), nuevo.as_bytes()] {
+            r[o..o + parte.len()].copy_from_slice(parte);
+            o += parte.len();
+        }
+        match orden_ram(&r[..o], None).0 {
+            a::NO_EXISTE => {}
+            a::BIEN => println!("  [sesiones] Home: de {}: Home:{} pasa a Home:{}", cuenta, viejo, nuevo),
+            a::YA_EXISTE => println!("  [sesiones] Home: de {}: están Home:{} y Home:{}; no se mezclan", cuenta, viejo, nuevo),
+            e => println!("  [sesiones] Home: de {}: Home:{} no pasa a Home:{} ({})", cuenta, viejo, nuevo, e),
+        }
+    }
+}
+
 /// S47, tarea 2: lo que la caja Amiga ve de `Home:` sin preguntar (la tabla de S47). Hueco de la raíz, tope (6, leer y
 /// escribir; 4, leer) y cajón de `Home:`, que se crea si falta. La caja monta con ellas su volumen `Home:`, con solo eso
 /// dentro; lo demás de `Home:` no le llega (lo niega el servicio, no la caja). Los huecos, los mismos que en
 /// `caja/pegamento/src/lib.rs` (`HOME_AMIGA`).
-/// S47, tarea 2c: y su papelera, en la de la persona (`Home:.Papelera/amiga`): lo que borra va ahí, fuera de su alcance.
-const HOME_AMIGA: [(u8, u8, &str); 4] = [(10, 6, "Amiga"), (11, 4, "Música"), (12, 4, "Imágenes"), (dashos::protocolo::archivos::HUECO_PAPELERA, 6, ".Papelera/amiga")];
+/// S47, tarea 2c: y su papelera, en la de la persona (`Home:.Trash/amiga`): lo que borra va ahí, fuera de su alcance.
+const HOME_AMIGA: [(u8, u8, &str); 4] = [(10, 6, "Amiga"), (11, 4, "Music"), (12, 4, "Pictures"), (dashos::protocolo::archivos::HUECO_PAPELERA, 6, ".Trash/amiga")];
 
 /// S47, tarea 2: al entrar `cuenta` (el usuario `uid`), a la caja Amiga que es suya, sus cajones de `Home:`
 /// (`HOME_AMIGA`), cada uno como una raíz. Como `home_entrar`, se van con él al cerrarse el volumen.
@@ -2854,6 +2877,7 @@ fn principal() -> u64 {
                                         abiertas[i] = uid;
                                         // Su `Home:` (su volumen cifrado, ya abierto) al escritorio que nació antes.
                                         apps_mudar(uid, vol.as_str());
+                                        cajones_mudar(uid, vol.as_str());
                                         home_entrar(uid, vol.as_str(), &fichas);
                                         amiga_entrar(uid, vol.as_str(), &fichas);
                                         // S47, tarea 2e: en la imagen de usar, `inicio` lanza ahora su caja Amiga, como

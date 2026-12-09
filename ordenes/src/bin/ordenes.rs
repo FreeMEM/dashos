@@ -1,4 +1,4 @@
-//! `SYS:C/Ordenes`: las órdenes de base del Shell nativo juntas en un programa (`docs/bitacoras/shell-nativa.md`,
+//! `SYS:C/Commands`: las órdenes de base del Shell nativo juntas en un programa (`docs/bitacoras/shell-nativa.md`,
 //! "Dónde están las órdenes"). Hace la que le diga quien lo lanza, por el nombre del arranque: el Shell lo lanza cuando
 //! le piden `Dir` y no hay un programa `Dir` en el camino.
 //!
@@ -12,7 +12,7 @@ dashos::programa!(principal);
 dashos::monton!();
 
 fn principal() -> u64 {
-    let mut o = ordenes::Orden::arrancar("Ordenes");
+    let mut o = ordenes::Orden::arrancar("Commands");
     match ordenes::base::buscar(&o.llamada.clone()) {
         Some((nombre, f)) => {
             o.nombre = nombre;

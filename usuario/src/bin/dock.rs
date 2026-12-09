@@ -474,7 +474,7 @@ fn escribir_env(fichero: &str, bytes: &[u8]) -> i32 {
 /// S27, prueba hostil (solo en la imagen de las pruebas, con la llave "dock-prueba"): escribir y guardar ajustes que no
 /// son del dock. `sesiones` los niega todos (y los apunta en el registro común).
 fn prueba_hostil_ajustes() {
-    let ajenos = ["Desktop/menus", "Sys/locale", "Prefs/Red/hora", "../Desktop/dock", "Desktop/../menus", "/Desktop/dock", "Desktop/dock/../../Sys/locale"];
+    let ajenos = ["Desktop/menus", "Sys/locale", "Prefs/Network/hora", "../Desktop/dock", "Desktop/../menus", "/Desktop/dock", "Desktop/dock/../../Sys/locale"];
     let mut dicho = Vec::new();
     let mut bien = true;
     for f in ajenos {
@@ -671,13 +671,13 @@ fn lanzar_caja(c: &mut Cliente, orden: u32, ruta: &str) -> i32 {
 /// entiende.
 fn icono_amiga(programa: &str) -> Option<kit::imagen::Imagen> {
     // L7: los de la caja Linux (`linux:<id>`). L8: el de la lista que da la caja (la del invitado, o la que guardó la
-    // última vez: así sale también lo instalado después de hacer la imagen); si no, su PNG en `SYS:Iconos/Linux` (de
+    // última vez: así sale también lo instalado después de hacer la imagen); si no, su PNG en `SYS:Icons/Linux` (de
     // `caja_linux_invitado.py`).
     if let Some(id) = programa.strip_prefix(ajustes::PREFIJO_LINUX) {
         if let Some(img) = icono_de_la_caja_linux(id) {
             return Some(img);
         }
-        let camino = alloc::format!("Iconos/Linux/{}.png", id);
+        let camino = alloc::format!("Icons/Linux/{}.png", id);
         let ses = Sesion::abrir()?;
         let (e, _, leidos, _, total) = ses.pedir(a::LEER_NOMBRE, 1, 0, a::VENTANA as u64, camino.as_bytes());
         if e != a::BIEN || leidos != total {

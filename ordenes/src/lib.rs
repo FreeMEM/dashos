@@ -17,7 +17,7 @@ use shell::protocolo as p;
 use shell::{patron, ruta};
 
 pub mod base;
-/// `Paq` (S8): la orden y el servicio. Aparte de `base`: no va en `C/Ordenes` (lleva las firmas y el gzip).
+/// `Paq` (S8): la orden y el servicio. Aparte de `base`: no va en `C/Commands` (lleva las firmas y el gzip).
 pub mod paq;
 
 pub const SESIONES: u32 = 1;
@@ -194,7 +194,7 @@ pub struct Sistema {
 }
 
 /// La zona horaria del sistema: la misma que leen la barra y el crate `idioma` (una línea con su nombre).
-pub const ZONA: &str = "SYS:Prefs/zona";
+pub const ZONA: &str = "SYS:Prefs/timezone";
 const MAX_ZONA: usize = 256;
 
 fn bien(r: asig::Resp) -> Result<asig::Resp, i32> {
@@ -238,7 +238,7 @@ impl Sistema {
         bien(x).map(|_| ())
     }
 
-    /// La zona horaria del sistema (`SYS:Prefs/zona`), leída una vez. `None` si no está, no se deja leer o no está en
+    /// La zona horaria del sistema (`SYS:Prefs/timezone`), leída una vez. `None` si no está, no se deja leer o no está en
     /// la tabla de zonas: entonces las horas van en UTC, como en la barra.
     pub fn zona(&mut self) -> Option<&'static dashos::zona::Zona> {
         if self.zona.is_none() {

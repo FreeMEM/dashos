@@ -10,7 +10,7 @@
 # - UDP: un eco (4007), que además manda un datagrama haciéndose pasar por otra dirección; una ráfaga (4009), y
 #   "llama" (4011), que manda datagramas que nadie ha pedido a dos puertos de DashOS desde otra dirección y dice si
 #   DashOS contestó algo a esa dirección.
-# - Syslog (514): lo que DashOS manda de su registro (`Prefs/Red/registro`), una línea por datagrama, a `syslog.txt`
+# - Syslog (514): lo que DashOS manda de su registro (`Prefs/Network/registro`), una línea por datagrama, a `syslog.txt`
 #   del directorio de los sockets.
 #
 # No usa los puertos de siempre para DNS ni para el eco: la red de usuario de QEMU también ve estas tramas (es un

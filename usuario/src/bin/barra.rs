@@ -7,7 +7,7 @@
 //! - En medio, el título de la ventana con el teclado. Se lo dice el compositor por `dashos_tema_v1` (evento `titulo`,
 //!   solo a la barra): es el de la ventana en la que escribe quien está delante, nunca el de otra, y vacío con la
 //!   sesión bloqueada.
-//! - A la derecha, la hora (`dashos::hora_ns`, en la zona horaria de `Prefs/zona` del disco del sistema, que lee al
+//! - A la derecha, la hora (`dashos::hora_ns`, en la zona horaria de `Prefs/timezone` del disco del sistema, que lee al
 //!   arrancar por su raíz 1; sin ella, UTC; `dashos::zona`) y el botón del panel rápido, que lo pide
 //!   como Super+A (petición `panel`, que el compositor solo le acepta a la barra).
 //!
@@ -618,12 +618,12 @@ fn clave_icono(e: &Entrada) -> String {
 }
 
 /// S43: dónde está el icono de un programa de las cajas, desde la raíz del disco: el `.info` al lado del programa Amiga
-/// (`AmigaOS:` es `Amiga/AmigaOS`, donde lo pone el disco) o el PNG del de Linux (`Iconos/Linux`, de
+/// (`AmigaOS:` es `Amiga/AmigaOS`, donde lo pone el disco) o el PNG del de Linux (`Icons/Linux`, de
 /// `caja_linux_invitado.py`). `None` para los de DashOS, que aún no traen icono (la inicial).
 fn camino_icono(e: &Entrada) -> Option<String> {
     match e.mundo {
         Mundo::DashOS | Mundo::Archivos => None,
-        Mundo::Linux => Some(alloc::format!("Iconos/Linux/{}.png", e.clave)),
+        Mundo::Linux => Some(alloc::format!("Icons/Linux/{}.png", e.clave)),
         Mundo::Amiga => {
             let (vol, resto) = e.clave.split_once(':')?;
             let base = match vol {
@@ -1310,7 +1310,7 @@ fn zona_de_ahora() -> &'static zona::Zona {
     zona::ZONAS.get(ZONA.load(core::sync::atomic::Ordering::Relaxed)).unwrap_or(&zona::UTC)
 }
 
-/// S13: lee la zona horaria de `Prefs/zona` (una línea con su nombre, como "Europe/Madrid"), por la raíz 1 de la barra
+/// S13: lee la zona horaria de `Prefs/timezone` (una línea con su nombre, como "Europe/Madrid"), por la raíz 1 de la barra
 /// en el servicio de archivos (los ajustes del sistema, solo para leer). Si no hay fichero, no se entiende o la zona no
 /// está en la tabla, se queda UTC. Devuelve el porqué si no se pudo.
 fn leer_zona() -> Result<(), &'static str> {
@@ -1346,12 +1346,12 @@ fn leer_zona() -> Result<(), &'static str> {
         }
         (i32::from_le_bytes(r[0..4].try_into().unwrap()), u32::from_le_bytes(r[4..8].try_into().unwrap()), u64::from_le_bytes(r[8..16].try_into().unwrap()))
     };
-    let mut resultado = Err("no hay Prefs/zona");
+    let mut resultado = Err("no hay Prefs/timezone");
     // La raíz 1: `Prefs` del disco del sistema.
-    let (e, asa, tam) = pedir(a::BUSCAR, 1, 0, "zona");
+    let (e, asa, tam) = pedir(a::BUSCAR, 1, 0, "timezone");
     if e == a::BIEN {
         let (e, _, leidos) = pedir(a::LEER, asa, tam.min(64), "");
-        resultado = Err("Prefs/zona no se lee");
+        resultado = Err("Prefs/timezone no se lee");
         if e == a::BIEN {
             let v = unsafe { core::slice::from_raw_parts(VA_ARCHIVOS as *const u8, (leidos as usize).min(64)) };
             let nombre = core::str::from_utf8(v).ok().and_then(|t| t.lines().next()).unwrap_or("");
@@ -1360,7 +1360,7 @@ fn leer_zona() -> Result<(), &'static str> {
                     ZONA.store(i, core::sync::atomic::Ordering::Relaxed);
                     Ok(())
                 }
-                None => Err("la zona de Prefs/zona no está en la tabla"),
+                None => Err("la zona de Prefs/timezone no está en la tabla"),
             };
         }
         pedir(a::CERRAR, asa, 0, "");

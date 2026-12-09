@@ -60,7 +60,7 @@ el segundo, el otro. La lista está en `kernel/src/inicio.rs` (`PROGRAMAS`):
 | sonido | permiso de plazo (S3) | "sonido" (es quien lee) |
 | virtio-sonido | su permiso DMA, registros y configuración del aparato, permiso de plazo (S3), su interrupción (opcional) | "sonido" |
 | hda (x86) | su permiso DMA, registros del controlador HDA, permiso de plazo (S3), su interrupción (opcional) | "sonido" |
-| red (`virt` y x86) | — | "archivos" (cliente: lee `Prefs/Red`), y "red", "red-estado" y "red-escuchar" (es quien lee los tres) |
+| red (`virt` y x86) | — | "archivos" (cliente: lee `Prefs/Network`), y "red", "red-estado" y "red-escuchar" (es quien lee los tres) |
 | hora (solo `virt`) | el permiso del reloj | "red" |
 | virtio-red (`virt` y x86) | su permiso DMA, registros y configuración del aparato, su interrupción (opcional) | "red" |
 | intel-red (x86) | su permiso DMA, registros (BAR 0) y configuración del aparato, su interrupción (opcional) | "red" |
@@ -389,7 +389,7 @@ DashFS lo descarta. Lo maneja `sesiones` con cuatro órdenes sin marca, como el 
 | 104 raíz | sesión, marca del cliente (8-15), hueco (byte 16) y tope (byte 17) | Da a ese cliente (y a su alta) la raíz del volumen en ese hueco: para el escritorio, que nace antes de que entre nadie |
 | 105 copiar | sesión, uid y gid de lo copiado, largos de volumen, origen y destino (bytes 16, 17 y 18), solo crear el cajón (byte 19 a 1); los tres textos desde el byte 32 | Crea el cajón `destino` del volumen en memoria y copia en él el árbol `origen` del volumen del disco (vacío, el principal), pisando lo que se llame igual: así se monta `ENV:` con las capas de `ENVARC:`. Sin mirar permisos del origen; si no existe, no copia nada. En `a`, ficheros; en `b`, bytes. -11 si no cabe |
 | 120 guardar ajuste | sesión, uid y gid (8-15), largos del volumen y del fichero (bytes 16 y 17); los dos textos desde el byte 32 | Ajustes en texto: copia `Env/<fichero>` del volumen en memoria de la sesión a `Prefs/Env-Archive/<fichero>` del volumen (el `Home:` del usuario), con los cajones que falten (0700) y el fichero 0600, suyos; lo que había se sustituye y va al disco al contestar. El fichero tiene que valer (`ajuste_valido`: no sale del cajón), ser un fichero y medir hasta 64 KB. Lo pide `sesiones` (`GUARDAR_ENV`). En `a`, los bytes. -2 si no está en `ENV:`, -1 si el nombre no vale |
-| 123 mudar (S47) | usuario (bytes 4-7, el dueño del volumen), largos del nombre del volumen, del nombre viejo y del nuevo (bytes 16, 17 y 18); los tres textos desde el byte 32 | En la raíz del volumen cifrado de esa persona (abierto), el cajón viejo pasa a llamarse como el nuevo, con todo dentro (`Datos` a `Apps`, al entrar). Cada nombre, una sola parte. -2 si no está el viejo o el volumen está cerrado, -9 si ya está el nuevo (no se mezclan), -3 si el viejo es un fichero, -12 si el volumen no es suyo |
+| 123 mudar (S47) | usuario (bytes 4-7, el dueño del volumen), largos del nombre del volumen, del nombre viejo y del nuevo (bytes 16, 17 y 18); los tres textos desde el byte 32 | En la raíz del volumen cifrado de esa persona (abierto), el cajón viejo pasa a llamarse como el nuevo, con todo dentro (`Datos` a `Apps`, al entrar; S53, paso 6a: los de `dashos::cajones_ingles`, como `Música` a `Music`). Con `/`, los dos en el mismo cajón padre, y cambia solo la última parte (`S/Shell-Complementos` a `S/Shell-Plugins`). -2 si no está el viejo o el volumen está cerrado, -9 si ya está el nuevo (no se mezclan), -3 si el viejo es un fichero, -12 si el volumen no es suyo |
 
 En el alta, una raíz cuyo volumen empieza por el byte 0xff y sigue con la sesión (u32) es la del volumen en memoria de
 esa sesión. Por sus asas todo va como en el disco, con tres diferencias: `INFO` da lo que mide y lo libre de ese
@@ -683,7 +683,7 @@ Lo que se pone lo dice `Escritorio/fondo` de `ENV:` (en uso) y `ENVARC:` (guarda
 `duracion`, `pase` (minutos), `carpeta`, `efecto`, `cpu` (tope, % de un núcleo). `fondo` lo vigila (avisos de cambio) y
 lo aplica en marcha; lo escribe su herramienta (por `sesiones`, `ESCRIBIR_ENV` y `GUARDAR_ENV`: es de sus
 `AJUSTES_PROPIOS`) y la orden `Wallpaper`. Sin él (antes de entrar nadie), `C/Prefs/fondo` (una línea con el nombre de un
-PNG de `Fondos/`; si no hay, `ondas.png`), y al entrar se escribe en `ENV:` con eso. `ENV:Escritorio/fondo-pide`
+PNG de `Wallpapers/`; si no hay, `ondas.png`), y al entrar se escribe en `ENV:` con eso. `ENV:Escritorio/fondo-pide`
 (`pide = abrir|cerrar|siguiente <marca>`) es lo que pide la orden `Wallpaper` (abrir la herramienta, el siguiente del pase).
 
 Por su canal le hablan el centro de control y `guardian` (el nombre lo da `inicio`), en texto y con una llave para la
@@ -691,7 +691,7 @@ respuesta:
 
 | Pedido | Quién | Qué hace |
 |---|---|---|
-| `poner <nombre>` | centro | Pone `Fondos/<nombre>` en todas las pantallas (y lo apunta en `ENV:` si lo hay); el centro lo guarda en `Prefs/fondo` |
+| `poner <nombre>` | centro | Pone `Wallpapers/<nombre>` en todas las pantallas (y lo apunta en `ENV:` si lo hay); el centro lo guarda en `Prefs/fondo` |
 | `semilla` | centro | Dice el fondo de ahora (de la primera pantalla) |
 | `guardado` | centro | Pone lo de los ajustes (si no es ya lo que se ve) |
 | `abrir`, `cerrar` | centro | La herramienta de fondos (una capa encima de todo) |
@@ -704,7 +704,8 @@ El centro, a su vez, atiende `abrir fondos` en su canal (el panel rápido, la ba
 La respuesta: estado (i32: 0 bien; -1 pedido malo o de otro; -2 no se lee el fichero; -3 no se entiende la imagen; -4
 demasiado grande; -5 sin memoria; -6 sin pantalla; -7 no hay fondo), la semilla (ARGB; 0 si la imagen no tiene ningún
 color que valga, como una gris), ancho, alto y los milisegundos que costó (u32 cada uno). Tras `semilla` y `guardado`,
-detrás, el nombre del fondo que se ve (sin `Home:Fondos/`).
+detrás, el nombre del fondo que se ve (sin `Home:Wallpapers/`). Los cajones `Home:Wallpapers` y `SYS:Wallpapers` se
+llaman así desde S53 (paso 6a; antes, `Fondos`): un camino con el de antes en los ajustes se lee con el de ahora.
 
 El compositor (rama `fondos`) no da el aviso de `frame` a una capa de fondo que no se ve: tapada por superficies opacas
 seguras (búfer sin alfa, o ventana maximizada), con la pantalla apagada (Blanker) o bloqueada. Lo da cuando se vuelve a
@@ -892,7 +893,7 @@ varios a la vez se piden varios en el mismo puerto. Un puerto en que escucha un 
 Mientras espera, el servicio manda latidos: si el programa acaba, deja de escuchar. `Oido` en `red_cliente`.
 
 **Nombres.** El resolvedor va dentro del servicio (`Nombres`, con `usuario/src/dns.rs`): preguntas A y AAAA. Por este
-orden: una dirección escrita se devuelve tal cual; `localhost` y `hosts` (`Prefs/Red/hosts` del disco del sistema, con
+orden: una dirección escrita se devuelve tal cual; `localhost` y `hosts` (`Prefs/Network/hosts` del disco del sistema, con
 el formato de siempre; hasta 512 nombres; un nombre de `hosts` no se pregunta fuera); la caché (hasta 256 respuestas,
 cada una lo que diga su TTL, con un día de tope; un "no existe" se guarda 30 s); y el servidor de nombres que dio el
 DHCP, por UDP, con EDNS0 (1232 bytes). Tres intentos (esperas de 1, 2 y 4 s). Cada pregunta sale de un zócalo propio en
@@ -911,14 +912,14 @@ datagrama UDP a un puerto que nadie tiene abierto, se tira sin contestar (ni RST
 `E_CORTADOS_UDP`; los seis primeros que venían a esta máquina se dicen en el registro). Abre un puerto TCP quien
 escucha con el permiso; los UDP abiertos son los de los zócalos de los programas, el del DHCP y los de las preguntas de
 nombres en curso. Lo demás (ARP, ICMP, segmentos de conexiones abiertas) lo mira la pila. No hay reglas configurables
-todavía (`Prefs/Red`).
+todavía (`Prefs/Network`).
 
 **IPv6.** La dirección local del enlace (fe80::/64 con la MAC) y, por SLAAC, la global del prefijo que anuncie el
 encaminador, con su ruta. `CONECTAR`, UDP y escuchar valen con IPv6. Lo que falta: comprobar que la dirección no está
 repetida (DAD), direcciones que no delaten la MAC (RFC 7217 o temporales), DHCPv6, los servidores de nombres que anuncia
 el encaminador (RDNSS) y contestar al ping.
 
-**Lo que se configura** está en `Prefs/Red` del disco del sistema (la raíz del servicio en el de archivos, solo lo lee):
+**Lo que se configura** está en `Prefs/Network` del disco del sistema (la raíz del servicio en el de archivos, solo lo lee):
 `hosts` y `hora`, el servidor de hora: la primera línea que no está vacía ni empieza por `#`, con un nombre o una
 dirección, o `ninguno` para no preguntar la hora a nadie. Sin fichero (o sin línea), `pool.ntp.org`. Si el fichero está
 pero no se deja leer, o el servicio no puede leer sus ajustes (una máquina sin disco del sistema), no hay servidor de
@@ -926,7 +927,7 @@ hora: no se habla con un tercero sin saber qué dice el ajuste (`dashos::sntp::s
 `E_HORA_APAGADA`). Las imágenes de prueba lo llevan apuntando al vecino de mentira (`tools/red_vecino.py`) o sin
 disco, apagado. El servicio lo lee al arrancar; para que vea un cambio hay que relanzarlo.
 
-**El registro hacia fuera** (2026-12-03, decidido con el usuario). `Prefs/Red/registro`: la primera línea que no está
+**El registro hacia fuera** (2026-12-03, decidido con el usuario). `Prefs/Network/registro`: la primera línea que no está
 vacía ni empieza por `#`, con una dirección IPv4 y, si se quiere, `:puerto` (514 si no). Sin fichero, o con `ninguno`,
 no se manda nada. Hoy no vale un nombre: solo dirección. `sesiones` pasa al servicio de red, por su copia sin marca del
 canal, lo que escribe en `Estado:Registros/consola`, juntado hasta 16 KB y mandado en su ronda (cada 2 s) o al llenarse, para no llenar la cola del canal de la red, que es de 16 mensajes y la comparten sus clientes (`REGISTRO`: cuántos bytes y un objeto de memoria
@@ -941,10 +942,10 @@ permiso del reloj (llamada 39 con 1, `docs/referencia/kernel.md`); de la red tie
 por SNTP (UDP, puerto 123) al servidor que el servicio de red da resuelto en su estado (`E_HORA`), pone el reloj de
 golpe y vuelve a preguntar cada hora (si falla, a los 30 s y cada vez más despacio, hasta 10 minutos). La petición lleva
 un número al azar en vez de la hora; solo vale la respuesta que lo devuelve, de un servidor con hora (ni estrato 0 ni
-sin sincronizar) y posterior a 2024. La barra enseña la hora en la zona de `Prefs/zona` del disco del sistema (una
+sin sincronizar) y posterior a 2024. La barra enseña la hora en la zona de `Prefs/timezone` del disco del sistema (una
 línea, como `Europe/Madrid`; la lee al arrancar por su raíz 1; sin ella, UTC), con `usuario/src/zona.rs`: UTC, las
 zonas de Europa con la regla de la Unión Europea y unas cuantas sin cambio de hora. Las fechas y horas que escribe el
-crate `idioma` (`Local`) usan la misma zona y la misma tabla (lee `SYS:Prefs/zona`); los minutos de `locale.prefs`
+crate `idioma` (`Local`) usan la misma zona y la misma tabla (lee `SYS:Prefs/timezone`); los minutos de `locale.prefs`
 solo valen si no hay zona.
 
 **La memoria de una conexión** la crea el servicio (cuenta en su cupo) y el programa recibe una copia que no puede

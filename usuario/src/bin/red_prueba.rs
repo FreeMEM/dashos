@@ -222,7 +222,7 @@ fn segunda_parte() {
         veredicto(cache && seis == Ok((0x20, 0x01, 1)) && alias == Ok([192, 0, 2, 77])),
         primera.map(|x| x.0), segunda.map(|x| x.0), tercera.map(|x| x.0), seis, alias
     );
-    // `hosts` (Prefs/Red/hosts del disco), localhost y una dirección escrita: sin preguntar a nadie.
+    // `hosts` (Prefs/Network/hosts del disco), localhost y una dirección escrita: sin preguntar a nadie.
     let sistema = |nombre: &[u8], familia: u32| resolver(SERVICIO, nombre, familia, SISTEMA, 12_000_000);
     let de_hosts = sistema(b"vecino.prueba", p::IPV4).map(|d| (d.v4(), d.origen));
     let de_hosts6 = sistema(b"vecino.prueba", p::IPV6).map(|d| (d.dirs[0][0], d.dirs[0][15], d.origen));

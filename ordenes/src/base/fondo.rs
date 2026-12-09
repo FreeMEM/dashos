@@ -3,8 +3,8 @@
 //! y lo pone en marcha, con su transición.
 //!
 //! - `Wallpaper` o `Wallpaper OPEN`: abre la herramienta de fondos (la pide por `ENV:Desktop/wallpaper-request`).
-//! - `Wallpaper LIST`: los fondos que hay (`Home:Fondos`, `SYS:Fondos` y los animados) y los ajustes de ahora.
-//! - `Wallpaper <imagen>`: ese fondo (`atardecer.png` es de `Home:Fondos`; `SYS:Fondos/mar.png`; `animado:aurora`). Con
+//! - `Wallpaper LIST`: los fondos que hay (`Home:Wallpapers`, `SYS:Wallpapers` y los animados) y los ajustes de ahora.
+//! - `Wallpaper <imagen>`: ese fondo (`atardecer.png` es de `Home:Wallpapers`; `SYS:Wallpapers/mar.png`; `animated:aurora`). Con
 //!   `DARK`, solo el del modo oscuro (con `LIGHT`, solo el del claro; sin ninguno, el de los dos); con
 //!   `SCREEN DASHOS-2`, el de esa pantalla.
 //! - `Wallpaper NEXT`: el siguiente de la carpeta del pase.
@@ -30,7 +30,7 @@ fn leer_config(o: &mut Orden) -> (Config, Option<Vec<u8>>) {
             return (c, Some(b));
         }
     }
-    // Sin fichero aún: lo de antes (`Home:Prefs/fondo`, el nombre de un PNG de `Home:Fondos`), que es lo que se ve.
+    // Sin fichero aún: lo de antes (`Home:Prefs/fondo`, el nombre de un PNG de `Home:Wallpapers`), que es lo que se ve.
     let mut c = Config::default();
     if let Ok(Some(b)) = super::ajuste::leer(o, "Home:Prefs/fondo")
         && let Ok(t) = core::str::from_utf8(&b)
@@ -69,7 +69,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         "CLOSE" => return pedir(o, "close"),
         "NEXT" => return pedir(o, "next"),
         "LIST" => {
-            for carpeta in ["Home:Fondos", "SYS:Fondos"] {
+            for carpeta in [ajustes::CAJON_HOME, ajustes::CAJON_SYS] {
                 match o.s.listar(carpeta) {
                     Ok(v) => {
                         let pngs: Vec<String> = v.into_iter().filter(|e| e.nombre.to_ascii_lowercase().ends_with(".png")).map(|e| e.nombre).collect();

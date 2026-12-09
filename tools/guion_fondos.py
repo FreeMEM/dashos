@@ -7,7 +7,7 @@ Uso (lo lanza `tools/prueba_uefi.sh` con FONDOS_CAPTURAS=prefijo): guion_fondos.
 1. Entra Ana. Con FONDOS_SHIVA=1, el tema oscuro y la barra de shiva (como `guion_dms.py`). Abre un Shell.
 2. Las transiciones: un guion del Shell (de fondo, con `Run`) cambia de fondo con cada transición (2 s cada una para
    verlas) mientras el Shell se va al espacio 2 (Super+Mayús+2): ráfagas de capturas (PREFIJO.t-<clase>-NN).
-3. La paleta animada (SYS:Fondos/mar.png): dos capturas seguidas.
+3. La paleta animada (SYS:Wallpapers/mar.png): dos capturas seguidas.
 4. La herramienta (la orden `Wallpaper`): abierta (PREFIJO.h1-herramienta), el ratón quieto en una miniatura (la vista
    previa sale con su transición: PREFIJO.h2-vista), los animados (PREFIJO.h3-animados), la aurora en vista previa
    (PREFIJO.h4-aurora-vista), Aplicar (PREFIJO.h5-aurora).
@@ -205,7 +205,7 @@ def principal():
         apuntar("perfil de shiva puesto")
     capturar("0-escritorio", 1)
     # 2. Las transiciones, de 2 s, una tras otra.
-    pasos = [("circle", "SYS:Fondos/mar.png"), ("wipe", "atardecer.png"), ("fade", "ondas.png"), ("dissolve", "SYS:Fondos/mar.png")]
+    pasos = [("circle", "SYS:Wallpapers/mar.png"), ("wipe", "atardecer.png"), ("fade", "ondas.png"), ("dissolve", "SYS:Wallpapers/mar.png")]
     lineas = ["Wallpaper DURATION 2000"]
     for clase, fondo in pasos:
         lineas += [f"Wallpaper TRANSITION {clase}", "Wait 2", f"Wallpaper {fondo}", "Wait 6"]
@@ -229,7 +229,7 @@ def principal():
     sitios = esperar_sitios(marca)
     if sitios:
         capturar("h0-herramienta", 2.5)
-        # A Home:Fondos (hay más), y el ratón quieto encima de la miniatura 1: la vista previa sale con su transición.
+        # A Home:Wallpapers (hay más), y el ratón quieto encima de la miniatura 1: la vista previa sale con su transición.
         marca = len(texto())
         clic(*sitios["home"])
         sitios = esperar_sitios(marca) or sitios
@@ -270,7 +270,7 @@ def principal():
     lineas = ["Wallpaper atardecer.png", "Wait 25"]
     for a in animados:
         lineas += [f"Wallpaper animated:{a}", "Wait 25"]
-    lineas += ["Wallpaper SYS:Fondos/mar.png", "Wait 25", "Wallpaper EFFECT snow", "Wallpaper atardecer.png", "Wait 25", "Wallpaper EFFECT none", "Wallpaper animated:aurora"]
+    lineas += ["Wallpaper SYS:Wallpapers/mar.png", "Wait 25", "Wallpaper EFFECT snow", "Wallpaper atardecer.png", "Wait 25", "Wallpaper EFFECT none", "Wallpaper animated:aurora"]
     marca = len(texto())
     guion_shell("m", lineas)
     ir_a(ANCHO - 10, 5)

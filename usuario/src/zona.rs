@@ -8,7 +8,7 @@
 //! futuros de las reglas (habrá que poner al día esta tabla, o leer la base de datos de zonas de la IANA) y las zonas
 //! escritas al estilo POSIX ("CET-1CEST,M3.5.0,M10.5.0/3").
 //!
-//! La zona es del sistema: `Prefs/zona` del disco del sistema (`SYS:Prefs/zona`), una línea con su nombre. La leen la
+//! La zona es del sistema: `Prefs/timezone` del disco del sistema (`SYS:Prefs/timezone`), una línea con su nombre. La leen la
 //! barra y el crate `idioma` (las fechas y horas de los programas), que incluye este mismo fichero: una sola tabla.
 //!
 //! Sin `alloc` ni nada de DashOS: se prueba en el PC con `rustc --edition 2024 --test usuario/src/zona.rs`.
@@ -90,7 +90,7 @@ pub fn buscar(nombre: &str) -> Option<&'static Zona> {
     ZONAS.iter().find(|z| z.nombre.eq_ignore_ascii_case(nombre))
 }
 
-/// La zona que dice un fichero `Prefs/zona`: su primera línea, sin espacios alrededor. `None` si no es texto o la zona
+/// La zona que dice un fichero `Prefs/timezone`: su primera línea, sin espacios alrededor. `None` si no es texto o la zona
 /// no está en la tabla.
 pub fn de_fichero(bytes: &[u8]) -> Option<&'static Zona> {
     core::str::from_utf8(bytes).ok()?.lines().next().and_then(buscar)

@@ -232,12 +232,12 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga")))]
     // También "red-estado": solo el estado, para leer (decisión del usuario del 2026-11-13); lo atiende un hilo aparte.
     // S13, segunda parte: "red-escuchar" es el permiso de escuchar (S6b), aparte del de conectar: lo atiende otro hilo
-    // del servicio. Y es cliente de "archivos": lee `Prefs/Red` (hosts y el servidor de hora). Sus llaves: 1 archivos, 2
+    // del servicio. Y es cliente de "archivos": lee `Prefs/Network` (hosts y el servidor de hora). Sus llaves: 1 archivos, 2
     // red, 3 red-estado, 4 red-escuchar y 5 a 7 las copias para escribirse.
     ("red", programa!("red"), &[], &["archivos", "red", "red-estado", "red-escuchar"]),
     #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga")))]
     ("virtio-red", programa!("virtio-red"), &[("dma-vred", PERMISO_DMA), ("virtio-red", REGISTROS), ("vred-cfg", REGISTROS), ("virtio-red", INTERRUPCION | OPCIONAL)], &["red"]),
-    // C3: el fondo de escritorio, una capa de fondo con la imagen de `SYS:Fondos` o del `Home:` (poder de escritorio). Nombra "fondo" antes
+    // C3: el fondo de escritorio, una capa de fondo con la imagen de `SYS:Wallpapers` o del `Home:` (poder de escritorio). Nombra "fondo" antes
     // que el centro, que le dice cuál poner: es su servidor.
     #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga")))]
     // Trasfondo: también "sesiones" (los procesos, con la vista de la persona de delante) y "red-estado" (lo que entra y

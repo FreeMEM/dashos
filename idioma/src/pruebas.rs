@@ -597,7 +597,7 @@ fn sesion_se_entera_del_cambio() {
     assert!(i.ha_cambiado(&mut d));
 }
 
-/// La zona horaria del sistema (`SYS:Prefs/zona`, la de la barra) manda sobre los minutos de `locale.prefs`, con su
+/// La zona horaria del sistema (`SYS:Prefs/timezone`, la de la barra) manda sobre los minutos de `locale.prefs`, con su
 /// cambio de hora. El momento de la prueba de `cambio` en QEMU: 2026-11-03 17:05:09 UTC.
 #[test]
 fn sesion_zona_del_sistema() {

@@ -36,7 +36,7 @@
 //! otro (`OCUPADO`).
 //!
 //! **`RESOLVER`**: el servicio lleva un resolvedor con caché (`usuario/src/dns.rs`). Mira primero `hosts`
-//! (`Prefs/Red/hosts` del disco del sistema, y `localhost`), después la caché y después pregunta al servidor de nombres
+//! (`Prefs/Network/hosts` del disco del sistema, y `localhost`), después la caché y después pregunta al servidor de nombres
 //! que dio el DHCP (o al que diga la petición: sus respuestas se guardan aparte y no valen para los demás). `R_RESOLVER`:
 //! orden, estado, cuántas direcciones (hasta 8), segundos que valen y de dónde salen (`DE_RED`, `DE_CACHE`, `DE_HOSTS`);
 //! detrás, las direcciones, de 16 bytes (IPv4 en los 4 primeros). Como mucho `RESOLVER_POR_PROGRAMA` preguntas en curso
@@ -80,7 +80,7 @@ pub const ESCUCHAR: u32 = 8;
 /// quien lo mandó, en 8 bytes, y el mensaje detrás). De otro, se rechaza.
 pub const REENVIADO: u32 = 104;
 /// Solo de `sesiones`, por su copia sin marca del canal: una tanda de líneas del registro común (hoy, las de la
-/// consola) para mandar fuera por syslog (`dashos::syslog`) a la máquina de `Prefs/Red/registro`. Datos: la orden y
+/// consola) para mandar fuera por syslog (`dashos::syslog`) a la máquina de `Prefs/Network/registro`. Datos: la orden y
 /// cuántos bytes (u32); llave: un objeto de memoria con las líneas, solo para leer. No contesta. Sin destino, o si no
 /// caben en el zócalo, se tiran (y se cuentan).
 pub const REGISTRO: u32 = 105;
@@ -241,9 +241,9 @@ pub const E_DNS_TIRADAS: usize = 26;
 pub const E_DNS_PREGUNTAS: usize = 27;
 pub const E_DNS_CACHE: usize = 28;
 pub const E_DNS_GUARDADAS: usize = 29;
-/// El servidor de hora (SNTP) de `Prefs/Red/hora`, ya resuelto (IPv4; 0 si no hay o aún no se sabe). Lo usa `hora`.
+/// El servidor de hora (SNTP) de `Prefs/Network/hora`, ya resuelto (IPv4; 0 si no hay o aún no se sabe). Lo usa `hora`.
 pub const E_HORA: usize = 30;
-/// 1 si no hay servidor de hora a propósito: `Prefs/Red/hora` dice `ninguno` (o no se entiende), o el servicio no pudo
+/// 1 si no hay servidor de hora a propósito: `Prefs/Network/hora` dice `ninguno` (o no se entiende), o el servicio no pudo
 /// leer sus ajustes. `hora` entonces no pregunta a nadie.
 pub const E_HORA_APAGADA: usize = 31;
 pub const E_PALABRAS: usize = 32;

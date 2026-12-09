@@ -338,7 +338,7 @@ pub struct Trabajo {
     pub tarea: Tarea,
     pub elementos: Vec<Elemento>,
     pub destino: Option<Lugar>,
-    /// El cajón ".Papelera" (para tirar, restaurar y borrar de ella).
+    /// El cajón ".Trash" (para tirar, restaurar y borrar de ella).
     pub papelera: Option<Lugar>,
     /// Las raíces que valen en las fichas de la papelera.
     pub raices: Vec<u32>,

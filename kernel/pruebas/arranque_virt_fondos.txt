@@ -3,8 +3,8 @@
 # dejar el ratón quieto en una miniatura, y se aplica la aurora; luego cada fondo animado en reposo, con lo que gasta.
 ~│   [guardian] entra Ana
 ~│   [fondo] vigila ENV:Desktop (avisos de cambio)
-# Las transiciones (2 s cada una), y la paleta animada de SYS:Fondos/mar.png.
-~│   [fondo] SYS:Fondos/mar.png: paleta animada,
+# Las transiciones (2 s cada una), y la paleta animada de SYS:Wallpapers/mar.png.
+~│   [fondo] SYS:Wallpapers/mar.png: paleta animada,
 ~transición circle acabada en
 ~transición barrido acabada en
 ~transición fundido acabada en

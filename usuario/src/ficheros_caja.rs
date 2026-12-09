@@ -3,7 +3,7 @@
 //! se cumple su trait `Ficheros` con el servicio de archivos.
 //!
 //! La caja recibe de `sesiones`, cuando entra su persona, el `Home:` de verdad (`RAIZ_HOME`, como el explorador), pero
-//! el invitado solo ve lo que le toca: siempre `Home:Linux` y `Home:Descargas` (`FIJAS`, que se crean si faltan), y las
+//! el invitado solo ve lo que le toca: siempre `Home:Linux` y `Home:Downloads` (`FIJAS`, que se crean si faltan), y las
 //! carpetas que la persona comparte, las de `Home:Prefs/Linux/compartidas`, un camino de `Home:` por línea
 //! ("Documentos", "Proyectos/web"). La raíz del montaje (en el invitado, `/mnt/Home`, que es `~/Home`) es un cajón que no
 //! existe en el disco: un cajón por carpeta, con el nombre de su último trozo. La lista se vuelve a leer, como mucho,
@@ -25,8 +25,9 @@ use dashos::protocolo::archivos as a;
 
 /// El `Home:` de la persona, que pone `sesiones` al entrar (`RAIZ_HOME`).
 const RAIZ_HOME: u32 = 2;
-/// S47: lo que Linux ve siempre de `Home:`, además de lo compartido: su carpeta y Descargas (lo que baja Firefox).
-const FIJAS: [&str; 2] = ["Linux", "Descargas"];
+/// S47: lo que Linux ve siempre de `Home:`, además de lo compartido: su carpeta y Downloads (lo que baja Firefox; hasta
+/// S53, `Descargas`, que pasa `sesiones` al entrar).
+const FIJAS: [&str; 2] = ["Linux", "Downloads"];
 /// Cuánto vale la lista leída, en microsegundos.
 const VALE_US: u64 = 1_000_000;
 /// Lo más que mide un nombre: dos tienen que caber en un renombrar (224 bytes).

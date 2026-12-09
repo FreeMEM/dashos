@@ -1,4 +1,4 @@
-//! S37: los iconos de un tema de Linux (norma de freedesktop) que el usuario instaló en `Home:Iconos/` y eligió en
+//! S37: los iconos de un tema de Linux (norma de freedesktop) que el usuario instaló en `Home:Icons/` y eligió en
 //! Ajustes > Apariencia (`Desktop/icons` de `ENV:`, o el guardado de `ENVARC:`). Sin elección (lo de serie: DashOS no trae ningún tema), nada de esto
 //! hace nada y salen los de la colección de DashOS.
 //!
@@ -25,7 +25,7 @@ fn base() -> Lugar {
     Lugar::raiz(RAIZ_HOME).hijo(fd::CAJON_TEMAS)
 }
 
-/// Si existe el fichero `ruta` (desde `Home:Iconos/`, de `fd::buscar`).
+/// Si existe el fichero `ruta` (desde `Home:Icons/`, de `fd::buscar`).
 fn existe(fs: &mut impl Fs, ruta: &str) -> bool {
     let Some((cajones, nombre)) = ruta.rsplit_once('/') else { return false };
     let mut l = base();
@@ -96,7 +96,7 @@ impl App {
                 let nombres: Vec<&str> = cadena.iter().map(|c| c.cajon.as_str()).collect();
                 println!("  [explorador] iconos: tema de Linux {} ({})", t, nombres.join(", "));
             }
-            Some(t) => println!("  [explorador] iconos: el tema {} no está en Home:Iconos o no se lee; los de DashOS", t),
+            Some(t) => println!("  [explorador] iconos: el tema {} no está en Home:Icons o no se lee; los de DashOS", t),
         }
         self.tema_linux = if eleccion.is_some() && cadena.first().is_some_and(|c| Some(&c.cajon) == eleccion.as_ref()) { cadena } else { Vec::new() };
         self.iconos_linux.clear();
