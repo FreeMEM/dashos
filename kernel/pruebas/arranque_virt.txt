@@ -958,6 +958,12 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] User: solo se cambia la propia: la de otra cuenta, con su código de recuperación
 # S8 (rama paq): Paq. Lo de todos, por una tanda: guardian enseña el plan entero y pide la contraseña una vez; el
 # servicio paq hace solo esas líneas, juntas, en una generación. El repositorio mal firmado no se usa.
+# S54: con opciones al estilo GNU: la ayuda sale de la tabla de la orden; una opción que no existe, con la pista.
+~│   [shell] Uso: paq <orden> [opciones] [nombres...]
+~│   [shell]   install, in <nombres...>  instala paquetes
+~│   [shell]   -n, --dry-run  enseña el plan y no hace nada
+~│   [shell] Paq: opción desconocida: --bogus
+~│   [shell] Prueba "paq --help".
 ~│   [shell] prueba  SYS:Work/Repos/prueba  prioridad 20: índice bien firmado, serie 1, 10 paquetes
 ~│   [shell] firmamal  SYS:Work/Repos/firmamal  prioridad 10: su índice no se usa
 ~  index para prueba (prueba): La clave de pruebas de DashOS para el repositorio prueba
@@ -973,6 +979,11 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell]   Instalado para todos: 1.0 (de prueba), en el cajón Saludo
 ~│   [shell]   Asignaciones: SALUDO: Saludo
 ~│   [shell]     Saludo/LEEME (11 bytes)
+# S54: `paq update`, como `apt update`: lee los índices y dice si hay versiones nuevas (antes y después de la serie 2).
+~│   [shell] Leído prueba: serie 1, 10 paquetes.
+~│   [shell] Lo instalado para todos está al día.
+~│   [shell] Leído prueba: serie 2, 11 paquetes.
+~│   [shell] Con versión nueva para todos: 1 (paq upgrade).
 # Actualizar (el repositorio publica la serie 2, con saludo 1.1), volver a la de antes (del almacén, sin bajar nada) y
 # quitar (se lleva letras, que ya no necesita nadie). Lo que se ve es lo de cada generación.
 ~│   [guardian] tanda en pantalla: Shell pide 1 (administrador propuesto: Ana): 1. Actualizar para todos saludo de 1.0 a 1.1 (de prueba)
@@ -990,14 +1001,15 @@ DashOS en marcha con 4 núcleos.
 ~│   [guardian] tanda en pantalla: Shell pide 1 (administrador propuesto: Ana): 1. Borrar las versiones viejas de los paquetes de todos (menos la de ahora y la de antes)
 ~│   [paq] limpio: 2 generaciones y 1 versiones fuera (0 KB)
 ~│   [shell] Hecho: limpio.
-# Lo de cada uno (Home:Paquetes): sin administrador, lo hace la orden (con los alias en inglés).
+# Lo de cada uno (Home:Paquetes): sin administrador, lo hace la orden (con los atajos). `--dry-run`: el plan, y nada.
+~│   [shell] No se hace nada (--dry-run).
 ~│   [shell] Plan para ti (Home:Paquetes):
 ~│   [shell]   2. Instalar saludo 1.1 (de prueba)
 ~│   [shell] Hecho: generación 1 de Home:Paquetes.
 ~│   [shell] Saludo 1.1, instalado con Paq
 ~│   [shell]   2. Instalar circulo-b 1.0 (de prueba; lo necesita otro)
 ~│   [shell] Hecho: generación 2 de Home:Paquetes.
-# S48: `Paq List`, lo de los mundos junto (lo pedido, sin lo traído por otro); sin caja Linux, se dice.
+# S48: `paq list`, lo de los mundos junto (lo pedido, sin lo traído por otro); sin caja Linux, se dice.
 ~│   [shell] DashOS, para todos (Paquetes:): 0
 ~│   [shell] DashOS, para ti (Home:Paquetes): 2
 ~│   [shell]   circulo-a 1.0
