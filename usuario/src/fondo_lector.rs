@@ -1,5 +1,5 @@
 //! Leer y escribir lo del fondo de escritorio (rama `fondos`): imágenes por su camino (`Home:Fondos/x.png`,
-//! `SYS:Fondos/x.png`) por la tabla de nombres del proceso, cajones, y el fichero de ajustes `Escritorio/fondo` de `ENV:`
+//! `SYS:Fondos/x.png`) por la tabla de nombres del proceso, cajones, y el fichero de ajustes `Desktop/wallpaper` de `ENV:`
 //! (en uso) y `ENVARC:` (guardado), con su vigilancia (avisos de cambio). Como el dock: `ENV:` se lee por la raíz de
 //! `RAM:` que pone `sesiones` al entrar alguien (solo para leer); se escribe y se guarda pidiéndoselo a `sesiones`
 //! (`ESCRIBIR_ENV`, `GUARDAR_ENV`), que solo deja el suyo.
@@ -304,7 +304,7 @@ pub fn guardar_en_envarc(fichero: &str) -> i32 {
     if leido == 4 { i32::from_le_bytes(r) } else { -1 }
 }
 
-/// La vigilancia de `ENV:Escritorio` (avisos de cambio por la puerta de la conexión), y el temporizador de reintentar
+/// La vigilancia de `ENV:Desktop` (avisos de cambio por la puerta de la conexión), y el temporizador de reintentar
 /// (hasta que entre alguien no hay `ENV:`).
 pub struct Vigila {
     pub id: u32,
@@ -324,14 +324,14 @@ impl Vigila {
         }
         if self.id == 0
             && let (Some(tabla), Some(ses)) = (dashos::asignaciones::pedir_tabla(SESIONES), Sesion::abrir(VA_PRINCIPAL))
-            && let Ok((r, _)) = dashos::asignaciones::abrir(&mut PorSesion(&ses), &tabla, b"ENV:Escritorio")
+            && let Ok((r, _)) = dashos::asignaciones::abrir(&mut PorSesion(&ses), &tabla, b"ENV:Desktop")
         {
             let copia = dashos::llave_duplicar(puerta, dashos::ESCRIBIR | dashos::TRANSFERIR | dashos::UNA_VEZ, 0);
             if copia > 0 {
                 let (e, id, _, _) = dashos::vigilar::vigilar(ARCHIVOS, ses.lectura, r.asa, copia as u32, 2_000_000);
                 if e == a::BIEN {
                     self.id = id;
-                    println!("  [fondo] vigila ENV:Escritorio (avisos de cambio)");
+                    println!("  [fondo] vigila ENV:Desktop (avisos de cambio)");
                 }
             }
             ses.pedir(a::CERRAR, r.asa, 0, 0, b"");

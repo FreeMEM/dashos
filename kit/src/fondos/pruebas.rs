@@ -80,7 +80,7 @@ fn ajustes_con_imagenes_raras() {
     for a in Ajuste::TODOS {
         assert_eq!(Ajuste::de_nombre(a.nombre()), Some(a));
     }
-    assert_eq!(Ajuste::de_nombre("LLENAR "), Some(Ajuste::Llenar));
+    assert_eq!(Ajuste::de_nombre("FILL "), Some(Ajuste::Llenar));
     assert_eq!(Ajuste::de_nombre("rellenar"), None);
 }
 
@@ -172,10 +172,10 @@ fn transiciones_a_rafagas() {
     let nueva = Marco::entero(12, 10, &mut b).unwrap();
     assert!(t.paso(100, &mut Marco::entero(10, 10, &mut a).unwrap(), &nueva).is_empty());
     assert!(t.terminada());
-    assert_eq!(Clase::de_nombre("círculo", (1, 2), 0), Some(Clase::Circulo(1, 2)));
+    assert_eq!(Clase::de_nombre("CIRCLE", (1, 2), 0), Some(Clase::Circulo(1, 2)));
     assert_eq!(Clase::de_nombre("vaya", (1, 2), 0), None);
     for k in 0..12 {
-        assert!(Clase::de_nombre("azar", (0, 0), k).is_some());
+        assert!(Clase::de_nombre("random", (0, 0), k).is_some());
     }
 }
 
@@ -238,7 +238,7 @@ fn animados_no_se_salen() {
 
 #[test]
 fn particulas_tocan_poco_a_fhd() {
-    for nombre in ["luciernagas", "nieve"] {
+    for nombre in ["fireflies", "snow"] {
         let (w, h) = (1920, 1080);
         let mut a = animado::crear(nombre, w, h).unwrap();
         let mut base = vec![0u32; w * h];
@@ -405,30 +405,30 @@ fn ritmo_con_tope() {
 #[test]
 fn ajustes_del_fondo() {
     use super::ajustes::{self, Config};
-    let texto = b"# mio\nfondo = noche.png\noscuro = SYS:Fondos/luna.png\nfondo-DASHOS-2 = animado:aurora\najuste = mosaico\ncolor = 112233\ntransicion = disolver\nduracion = 400\npase = 5\ncpu = 2\nefecto = nieve\notra = cosa\n";
+    let texto = b"# mio\nimage = noche.png\ndark = SYS:Fondos/luna.png\nimage-DASHOS-2 = animated:aurora\nfit = tile\ncolor = 112233\ntransition = dissolve\nduration = 400\ninterval = 5\ncpu = 2\neffect = snow\notra = cosa\n";
     let (c, avisos) = ajustes::de_texto(texto);
     assert!(avisos.is_empty(), "{:?}", avisos);
     assert_eq!(c.fondo, "Home:Fondos/noche.png");
     assert_eq!(c.elegir("DASHOS-1", false), "Home:Fondos/noche.png");
     assert_eq!(c.elegir("DASHOS-1", true), "SYS:Fondos/luna.png");
-    assert_eq!(c.elegir("dashos-2", true), "animado:aurora");
+    assert_eq!(c.elegir("dashos-2", true), "animated:aurora");
     assert_eq!((c.ajuste, c.color, c.duracion, c.pase, c.cpu), (Ajuste::Mosaico, 0xff11_2233, 400, 5, 20));
     assert_eq!(Config::default().cpu, super::ritmo::TOPE_DE_SERIE);
-    assert_eq!(c.efecto.as_deref(), Some("nieve"));
+    assert_eq!(c.efecto.as_deref(), Some("snow"));
     // Escribirlo de nuevo no pierde lo que no es suyo, y se vuelve a leer igual.
     let t = c.a_texto(Some(texto));
     let t = core::str::from_utf8(&t).unwrap();
     assert!(t.contains("# mio") && t.contains("otra = cosa"));
     assert_eq!(ajustes::de_texto(t.as_bytes()).0, c);
     // Malos: cada uno se queda en lo de serie y se avisa.
-    let malo = b"fondo = ../../C/secreto\noscuro = Home:Fondos/../x\najuste = rellenar\ncolor = rojo\ntransicion = explosion\nduracion = 0\npase = -1\ncpu = 99\nefecto = fuego\ncarpeta = animado:aurora\nfondo-X = animado:nada\n";
+    let malo = b"image = ../../C/secreto\ndark = Home:Fondos/../x\nfit = rellenar\ncolor = rojo\ntransition = explosion\nduration = 0\ninterval = -1\ncpu = 99\neffect = fuego\nfolder = animated:aurora\nimage-X = animated:nada\n";
     let (c, avisos) = ajustes::de_texto(malo);
     assert_eq!(c, Config::default());
     assert_eq!(avisos.len(), 11, "{:?}", avisos);
     // Basura al azar: nunca pánico.
     let mut z = Azar(7);
     for n in 0..2000 {
-        let b: Vec<u8> = (0..z.hasta(300) as usize).map(|_| if n % 2 == 0 { z.hasta(256) as u8 } else { b"fondo=ajuste:/.-\n x"[z.hasta(19) as usize] }).collect();
+        let b: Vec<u8> = (0..z.hasta(300) as usize).map(|_| if n % 2 == 0 { z.hasta(256) as u8 } else { b"image=fit:/.-\n xyzw"[z.hasta(19) as usize] }).collect();
         let (c, _) = ajustes::de_texto(&b);
         assert!(ajustes::nombre_vale(&c.fondo) || c.fondo == ajustes::DE_SERIE);
     }
@@ -443,7 +443,7 @@ fn ajustes_del_fondo() {
     assert_eq!((c.elegir("X", false), c.elegir("X", true)), ("Home:Fondos/dia.png", "Home:Fondos/dia.png"));
     c.poner_los_dos(Some("DASHOS-3"), "z.png");
     assert_eq!(c.elegir("DASHOS-3", true), "Home:Fondos/z.png");
-    assert!(!ajustes::nombre_vale("animado:fuego") && !ajustes::nombre_vale("") && !ajustes::nombre_vale("a\u{7}b") && !ajustes::nombre_vale("Home:"));
+    assert!(!ajustes::nombre_vale("animated:fuego") && !ajustes::nombre_vale("") && !ajustes::nombre_vale("a\u{7}b") && !ajustes::nombre_vale("Home:"));
 }
 
 #[test]

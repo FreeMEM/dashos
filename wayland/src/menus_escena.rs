@@ -1,7 +1,7 @@
 //! Los menús de los programas, del lado del compositor (S10, "Dónde van los menús de un programa";
 //! `docs/bitacoras/menus.md`): `dashos_menus_v1`, `dashos_menu_v1` y `dashos_menus_barra_v1`.
 //!
-//! - **El sitio**: el centro de control dice el ajuste (`poner_sitio`, de `ENV:Escritorio/menus`); el compositor dice
+//! - **El sitio**: el centro de control dice el ajuste (`poner_sitio`, de `ENV:Desktop/menus`); el compositor dice
 //!   a cada programa dónde van ahora (`sitio`): en la barra solo si el ajuste lo pide y hay una barra que los enseñe.
 //!   Si la barra se va, los menús vuelven a las ventanas.
 //! - **Los menús**: cada programa da el de cada ventana suya, entero (`wayland::menus`), lo enseñe o no. Se guarda el

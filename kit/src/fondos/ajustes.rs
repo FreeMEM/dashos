@@ -1,5 +1,5 @@
-//! El fichero de ajustes del fondo: `Escritorio/fondo` de `ENV:` (en uso) y de `ENVARC:` (guardado), en el formato de
-//! siempre (`clave = valor`, `idioma::texto`). Lo escriben la herramienta de fondos y la orden `Fondo`; editarlo a mano
+//! El fichero de ajustes del fondo: `Desktop/wallpaper` de `ENV:` (en uso) y de `ENVARC:` (guardado), en el formato de
+//! siempre (`clave = valor`, `idioma::texto`). Lo escriben la herramienta de fondos y la orden `Wallpaper`; editarlo a mano
 //! vale igual. Lo que no se entiende se queda con lo de serie y se avisa; nunca rompe el fondo.
 //!
 //! ```text
@@ -17,7 +17,7 @@
 //! cpu = 5                            tope de CPU de un fondo animado, % de un núcleo (de 1 a 50), con el compositor
 //! ```
 //!
-//! Un fondo animado es un nombre `animado:aurora` (y los demás de `animado::NOMBRES`).
+//! Un fondo animado es un nombre `animated:aurora` (y los demás de `animado::NOMBRES`).
 
 use super::Ajuste;
 use crate::idioma::texto::Ajustes;
@@ -25,8 +25,8 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-pub const FICHERO: &str = "Escritorio/fondo";
-pub const CABECERA: &str = "El fondo de escritorio (Ajustes > Apariencia > Fondos; la orden `Fondo`). Este fichero manda.\nfondo y oscuro: una imagen (Home:Fondos/x.png, SYS:Fondos/x.png) o un fondo animado (animado:aurora); fondo-<pantalla> y oscuro-<pantalla>, el de una pantalla.\najuste: llenar, encajar, centrar, mosaico o estirar. transicion: ninguna, fundido, barrido, circulo, disolver o azar.\npase: minutos entre fondo y fondo de la carpeta (0, sin pase). efecto: ninguno, luciernagas, nieve o aurora. cpu: tope de un fondo animado (% de un núcleo).";
+pub const FICHERO: &str = "Desktop/wallpaper";
+pub const CABECERA: &str = "El fondo de escritorio (Ajustes > Apariencia > Fondos; la orden `Wallpaper`). Este fichero manda.\nimage y dark: una imagen (Home:Fondos/x.png, SYS:Fondos/x.png) o un fondo animado (animated:aurora), para el modo claro y el oscuro; image-<pantalla> y dark-<pantalla>, el de una pantalla.\nfit: fill, fit, center, tile o stretch. transition: none, fade, wipe, circle, dissolve o random.\ninterval: minutos entre fondo y fondo de folder (0, sin pase). effect: none, fireflies, snow o aurora. cpu: tope de un fondo animado (% de un núcleo).";
 pub const DE_SERIE: &str = "Home:Fondos/ondas.png";
 pub const MAX_NOMBRE: usize = 200;
 
@@ -55,7 +55,7 @@ impl Default for Config {
             pantallas: Vec::new(),
             ajuste: Ajuste::Llenar,
             color: 0xff20_4060,
-            transicion: "circulo".to_string(),
+            transicion: "circle".to_string(),
             duracion: 900,
             pase: 0,
             carpeta: "Home:Fondos".to_string(),
@@ -71,7 +71,7 @@ pub fn nombre_vale(n: &str) -> bool {
     if n.is_empty() || n.len() > MAX_NOMBRE || n.chars().any(char::is_control) || n.starts_with('/') {
         return false;
     }
-    if let Some(a) = n.strip_prefix("animado:") {
+    if let Some(a) = n.strip_prefix("animated:") {
         return super::animado::NOMBRES.contains(&a);
     }
     let (vol, resto) = n.split_once(':').unwrap_or(("", n));
@@ -85,7 +85,7 @@ pub fn camino(n: &str) -> String {
 
 fn nombre(x: &Ajustes, clave: &str, avisos: &mut Vec<String>) -> Option<String> {
     let v = x.valor(clave)?.trim();
-    if v.is_empty() || v.eq_ignore_ascii_case("ninguno") {
+    if v.is_empty() || v.eq_ignore_ascii_case("none") {
         return None;
     }
     if nombre_vale(v) {
@@ -107,13 +107,13 @@ pub fn de_texto(bytes: &[u8]) -> (Config, Vec<String>) {
             return (c, avisos);
         }
     };
-    if let Some(f) = nombre(&x, "fondo", &mut avisos) {
+    if let Some(f) = nombre(&x, "image", &mut avisos) {
         c.fondo = f;
     }
-    c.oscuro = nombre(&x, "oscuro", &mut avisos);
+    c.oscuro = nombre(&x, "dark", &mut avisos);
     let mut salidas: Vec<String> = Vec::new();
     for (k, _) in x.todos() {
-        for pre in ["fondo-", "oscuro-"] {
+        for pre in ["image-", "dark-"] {
             if let Some(s) = k.strip_prefix(pre).filter(|s| !s.is_empty()) {
                 if !salidas.iter().any(|o| o.eq_ignore_ascii_case(s)) && salidas.len() < 16 {
                     salidas.push(s.to_string());
@@ -122,16 +122,16 @@ pub fn de_texto(bytes: &[u8]) -> (Config, Vec<String>) {
         }
     }
     for s in salidas {
-        let claro = nombre(&x, &format!("fondo-{}", s), &mut avisos);
-        let oscuro = nombre(&x, &format!("oscuro-{}", s), &mut avisos);
+        let claro = nombre(&x, &format!("image-{}", s), &mut avisos);
+        let oscuro = nombre(&x, &format!("dark-{}", s), &mut avisos);
         if claro.is_some() || oscuro.is_some() {
             c.pantallas.push((s, claro, oscuro));
         }
     }
-    if let Some(v) = x.valor("ajuste") {
+    if let Some(v) = x.valor("fit") {
         match Ajuste::de_nombre(v) {
             Some(a) => c.ajuste = a,
-            None => avisos.push(format!("ajuste: {:?} no es ninguno", v)),
+            None => avisos.push(format!("fit: {:?} no es ninguno", v)),
         }
     }
     if let Some(v) = x.valor("color") {
@@ -140,12 +140,12 @@ pub fn de_texto(bytes: &[u8]) -> (Config, Vec<String>) {
             None => avisos.push(format!("color: {:?} no es un color (seis cifras hexadecimales)", v)),
         }
     }
-    if let Some(v) = x.valor("transicion") {
+    if let Some(v) = x.valor("transition") {
         let v = v.trim().to_ascii_lowercase();
         if super::transicion::Clase::NOMBRES.contains(&v.as_str()) {
             c.transicion = v;
         } else {
-            avisos.push(format!("transicion: {:?} no es ninguna", v));
+            avisos.push(format!("transition: {:?} no es ninguna", v));
         }
     }
     let numero = |clave: &str, min: u32, max: u32, avisos: &mut Vec<String>| -> Option<u32> {
@@ -158,31 +158,31 @@ pub fn de_texto(bytes: &[u8]) -> (Config, Vec<String>) {
             }
         }
     };
-    if let Some(n) = numero("duracion", 100, 5000, &mut avisos) {
+    if let Some(n) = numero("duration", 100, 5000, &mut avisos) {
         c.duracion = n;
     }
-    if let Some(n) = numero("pase", 0, 24 * 60, &mut avisos) {
+    if let Some(n) = numero("interval", 0, 24 * 60, &mut avisos) {
         c.pase = n;
     }
     if let Some(n) = numero("cpu", 1, 50, &mut avisos) {
         c.cpu = n * 10;
     }
-    if let Some(v) = x.valor("carpeta") {
+    if let Some(v) = x.valor("folder") {
         let v = v.trim();
-        if nombre_vale(v) && !v.starts_with("animado:") {
+        if nombre_vale(v) && !v.starts_with("animated:") {
             c.carpeta = camino(v);
         } else {
-            avisos.push(format!("carpeta: {:?} no vale", v));
+            avisos.push(format!("folder: {:?} no vale", v));
         }
     }
-    if let Some(v) = x.valor("efecto") {
+    if let Some(v) = x.valor("effect") {
         let v = v.trim().to_ascii_lowercase();
-        if v == "ninguno" || v.is_empty() {
+        if v == "none" || v.is_empty() {
             c.efecto = None;
-        } else if ["luciernagas", "nieve", "aurora"].contains(&v.as_str()) {
+        } else if ["fireflies", "snow", "aurora"].contains(&v.as_str()) {
             c.efecto = Some(v);
         } else {
-            avisos.push(format!("efecto: {:?} no es ninguno", v));
+            avisos.push(format!("effect: {:?} no es ninguno", v));
         }
     }
     (c, avisos)
@@ -239,17 +239,17 @@ impl Config {
             x.comentar(CABECERA);
             x
         });
-        let _ = x.poner("fondo", &self.fondo);
+        let _ = x.poner("image", &self.fondo);
         match &self.oscuro {
             Some(o) => {
-                let _ = x.poner("oscuro", o);
+                let _ = x.poner("dark", o);
             }
             None => {
-                x.quitar("oscuro");
+                x.quitar("dark");
             }
         }
         for (s, claro, oscuro) in &self.pantallas {
-            for (pre, v) in [("fondo-", claro), ("oscuro-", oscuro)] {
+            for (pre, v) in [("image-", claro), ("dark-", oscuro)] {
                 let clave = format!("{}{}", pre, s);
                 match v {
                     Some(v) => {
@@ -261,13 +261,13 @@ impl Config {
                 }
             }
         }
-        let _ = x.poner("ajuste", self.ajuste.nombre());
+        let _ = x.poner("fit", self.ajuste.nombre());
         let _ = x.poner("color", &format!("{:06x}", self.color & 0xff_ffff));
-        let _ = x.poner("transicion", &self.transicion);
-        let _ = x.poner("duracion", &self.duracion.to_string());
-        let _ = x.poner("pase", &self.pase.to_string());
-        let _ = x.poner("carpeta", &self.carpeta);
-        let _ = x.poner("efecto", self.efecto.as_deref().unwrap_or("ninguno"));
+        let _ = x.poner("transition", &self.transicion);
+        let _ = x.poner("duration", &self.duracion.to_string());
+        let _ = x.poner("interval", &self.pase.to_string());
+        let _ = x.poner("folder", &self.carpeta);
+        let _ = x.poner("effect", self.efecto.as_deref().unwrap_or("none"));
         let _ = x.poner("cpu", &(self.cpu / 10).max(1).to_string());
         x.texto().into_bytes()
     }

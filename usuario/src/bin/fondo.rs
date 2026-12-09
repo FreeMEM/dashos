@@ -7,21 +7,21 @@
 //! lo que se mueve pinta a pocos cuadros y solo donde cambia, con un tope de CPU medido, y se para solo cuando no se ve
 //! (el compositor no le da el aviso de `frame`). Ver `fondo_pantalla.rs` y `kit::fondos`.
 //!
-//! Lo que se pone lo dice `Escritorio/fondo` de `ENV:` (`kit::fondos::ajustes`): un fondo para todas las pantallas o
+//! Lo que se pone lo dice `Desktop/wallpaper` de `ENV:` (`kit::fondos::ajustes`): un fondo para todas las pantallas o
 //! uno por pantalla, y otro para el modo oscuro. Se vigila (avisos de cambio) y se aplica en marcha: lo escriben la
-//! herramienta, la orden `Fondo` y quien lo edite a mano. Sin `ENV:` (antes de entrar nadie), el de `ENVARC:`, que
+//! herramienta, la orden `Wallpaper` y quien lo edite a mano. Sin `ENV:` (antes de entrar nadie), el de `ENVARC:`, que
 //! entonces es solo lo de fábrica (`SYS:Prefs/Env-Archive`): S44, parte 2, `Home:` es el volumen cifrado de la persona,
 //! que `sesiones` da al entrar.
 //!
 //! La herramienta de fondos (`fondo_herramienta.rs`) va dentro de este programa, en una capa encima de todo: se abre
-//! con "abrir" por el canal, o escribiendo `ENV:Escritorio/fondo-pide` (la orden `Fondo` del Shell).
+//! con "abrir" por el canal, o escribiendo `ENV:Desktop/wallpaper-request` (la orden `Wallpaper` del Shell).
 //!
 //! Por su canal "fondo" le hablan el centro de control y `guardian`, por el nombre que da `inicio`, con una llave para
 //! la respuesta:
 //! - "poner <nombre>": pone `Home:Fondos/<nombre>` (o, si no está, `SYS:Fondos/<nombre>`) en todas las pantallas (lo de
 //!   C3; también lo apunta en `ENV:`);
 //! - "semilla": el color del fondo de ahora (el de la primera pantalla);
-//! - "guardado": pone el de `ENV:Escritorio/fondo` (o el de `ENVARC:`), si no es ya el que se ve; lo pide el centro
+//! - "guardado": pone el de `ENV:Desktop/wallpaper` (o el de `ENVARC:`), si no es ya el que se ve; lo pide el centro
 //!   al entrar alguien;
 //! - "abrir" y "cerrar": la herramienta;
 //! - "siguiente": el siguiente de la carpeta del pase;
@@ -125,8 +125,8 @@ fn ociosos() -> Option<u64> {
     Some(total)
 }
 
-/// El fichero por el que se pide abrir la herramienta (la orden `Fondo`).
-const FICHERO_PIDE: &str = "Escritorio/fondo-pide";
+/// El fichero por el que se pide abrir la herramienta (la orden `Wallpaper`).
+const FICHERO_PIDE: &str = "Desktop/wallpaper-request";
 
 const BIEN: i32 = 0;
 const PEDIDO_MALO: i32 = -1;
@@ -204,7 +204,7 @@ struct Fondo {
     foco_teclado: u32,
     vigila: lector::Vigila,
     puerta_vigila: u32,
-    /// Lo que pidió la orden `Fondo` la última vez (para no abrir dos veces por lo mismo).
+    /// Lo que pidió la orden `Wallpaper` la última vez (para no abrir dos veces por lo mismo).
     pide_visto: Option<Vec<u8>>,
     /// El pase: cuándo toca el siguiente.
     pase_us: u64,
@@ -344,7 +344,7 @@ impl Fondo {
     fn cargar(&mut self, k: usize, camino: &str) -> Result<(Contenido, Visto, u64), (i32, String)> {
         let t0 = dashos::ahora_us();
         let (w, h) = (self.salidas[k].ancho as usize, self.salidas[k].alto as usize);
-        if let Some(n) = camino.strip_prefix("animado:") {
+        if let Some(n) = camino.strip_prefix("animated:") {
             let a = animado::crear(n, w, h).ok_or((NO_SE_ENTIENDE, String::from("no existe ese fondo animado")))?;
             // La semilla, de su imagen quieta en pequeño.
             let mut px = alloc::vec![0u32; 160 * 90];
@@ -468,7 +468,7 @@ impl Fondo {
 
     /// Lo que se movería encima de `camino` (el animado, la paleta o el efecto), para comparar con lo que hay.
     fn efecto_de(&self, camino: &str) -> Option<&'static str> {
-        if let Some(n) = camino.strip_prefix("animado:") {
+        if let Some(n) = camino.strip_prefix("animated:") {
             return animado::NOMBRES.iter().find(|x| **x == n).copied();
         }
         // Una imagen: el efecto (la paleta animada no se sabe sin leerla; se toma por quieta).
@@ -581,14 +581,14 @@ impl Fondo {
         self.pase_us = if self.config.pase > 0 { dashos::ahora_us() + self.config.pase as u64 * 60_000_000 } else { u64::MAX };
     }
 
-    /// Al entrar alguien: lo que hubiera ya en `fondo-pide` no se atiende (no se abre la herramienta al arrancar).
+    /// Al entrar alguien: lo que hubiera ya en `wallpaper-request` no se atiende (no se abre la herramienta al arrancar).
     fn pide_al_entrar(&mut self) {
         if self.vigila.id != 0 {
             self.pide_visto = Some(lector::leer_ajuste(FICHERO_PIDE).ok().flatten().unwrap_or_default());
         }
     }
 
-    /// Lo que pide la orden `Fondo` por `ENV:Escritorio/fondo-pide` ("abrir" y una marca para que cada vez cambie).
+    /// Lo que pide la orden `Wallpaper` por `ENV:Desktop/wallpaper-request` ("open" y una marca para que cada vez cambie).
     fn mirar_pide(&mut self) {
         let Ok(Some(b)) = lector::leer_ajuste(FICHERO_PIDE) else { return };
         if self.pide_visto.as_deref() == Some(&b[..]) {
@@ -596,11 +596,11 @@ impl Fondo {
         }
         self.pide_visto = Some(b.clone());
         let t = core::str::from_utf8(&b).unwrap_or("");
-        let pide = kit::idioma::texto::Ajustes::leer(&b).ok().and_then(|x| x.valor("pide").map(String::from)).unwrap_or_default();
+        let pide = kit::idioma::texto::Ajustes::leer(&b).ok().and_then(|x| x.valor("request").map(String::from)).unwrap_or_default();
         match pide.split_whitespace().next() {
-            Some("abrir") => self.abrir_herramienta(),
-            Some("cerrar") => self.herramienta.cerrar(&mut self.c),
-            Some("siguiente") => self.siguiente_del_pase(),
+            Some("open") => self.abrir_herramienta(),
+            Some("close") => self.herramienta.cerrar(&mut self.c),
+            Some("next") => self.siguiente_del_pase(),
             _ => println!("  [fondo] {}: no se entiende ({} bytes)", FICHERO_PIDE, t.len()),
         }
     }

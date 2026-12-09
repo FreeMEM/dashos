@@ -197,7 +197,7 @@ def principal():
     if v:
         clic(int(v[-1][0]) + 120, max(int(v[-1][1]) - 20, 1))
     if os.environ.get("FONDOS_SHIVA"):
-        teclear("Setting theme oscuro")
+        teclear("Setting theme dark")
         time.sleep(2)
         teclear("Setting DMS SYS:Prefs/Presets/DMS/shiva.json")
         esperar(r"\[barra\] barras: 1 configuradas", 15, marca)
@@ -205,11 +205,11 @@ def principal():
         apuntar("perfil de shiva puesto")
     capturar("0-escritorio", 1)
     # 2. Las transiciones, de 2 s, una tras otra.
-    pasos = [("circulo", "SYS:Fondos/mar.png"), ("barrido", "atardecer.png"), ("fundido", "ondas.png"), ("disolver", "SYS:Fondos/mar.png")]
+    pasos = [("circle", "SYS:Fondos/mar.png"), ("wipe", "atardecer.png"), ("fade", "ondas.png"), ("dissolve", "SYS:Fondos/mar.png")]
     lineas = ["Wallpaper DURATION 2000"]
     for clase, fondo in pasos:
         lineas += [f"Wallpaper TRANSITION {clase}", "Wait 2", f"Wallpaper {fondo}", "Wait 6"]
-    lineas += ["Wallpaper DURATION 900", "Wallpaper TRANSITION circulo"]
+    lineas += ["Wallpaper DURATION 900", "Wallpaper TRANSITION circle"]
     marca = len(texto())
     guion_shell("t", lineas)
     rafagas = []
@@ -250,7 +250,7 @@ def principal():
         # La aurora (la primera), quieto encima: la vista previa; luego clic, el color de acento, y Aplicar.
         marca = len(texto())
         ir_a(*sitios["0"])
-        esperar(r"\[fondo\] herramienta: vista previa de animado:aurora", 10, marca)
+        esperar(r"\[fondo\] herramienta: vista previa de animated:aurora", 10, marca)
         capturar("h4-aurora-vista", 3)
         clic(*sitios["0"])
         time.sleep(2)
@@ -265,12 +265,12 @@ def principal():
     mandar("sendkey esc")
     time.sleep(1)
     # 5. En reposo: cada animado 25 s (el fondo y el compositor dicen lo suyo cada 10 s), con su captura.
-    animados = ["aurora", "luciernagas", "nieve", "respira"]
+    animados = ["aurora", "fireflies", "snow", "breathe"]
     # Primero, quieto (atardecer.png, sin nada encima): lo que gasta el escritorio sin animar, para comparar.
     lineas = ["Wallpaper atardecer.png", "Wait 25"]
     for a in animados:
-        lineas += [f"Wallpaper animado:{a}", "Wait 25"]
-    lineas += ["Wallpaper SYS:Fondos/mar.png", "Wait 25", "Wallpaper EFFECT nieve", "Wallpaper atardecer.png", "Wait 25", "Wallpaper EFFECT ninguno", "Wallpaper animado:aurora"]
+        lineas += [f"Wallpaper animated:{a}", "Wait 25"]
+    lineas += ["Wallpaper SYS:Fondos/mar.png", "Wait 25", "Wallpaper EFFECT snow", "Wallpaper atardecer.png", "Wait 25", "Wallpaper EFFECT none", "Wallpaper animated:aurora"]
     marca = len(texto())
     guion_shell("m", lineas)
     ir_a(ANCHO - 10, 5)

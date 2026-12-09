@@ -39,7 +39,7 @@ enum Clase {
     Pais,
     /// Uno de estos.
     Uno(&'static [&'static str]),
-    /// Un color de acento del tema (`kit::tema::ACENTOS`) o `fondo` (la paleta del fondo de escritorio).
+    /// Un color de acento del tema (su nombre en inglés, S53) o `wallpaper` (la paleta del fondo de escritorio).
     Acento,
     /// De la máquina, en ese fichero (una línea): se lee, no se pone.
     Maquina(&'static str),
@@ -57,18 +57,18 @@ struct Conocido {
 const CONOCIDOS: &[Conocido] = &[
     Conocido { nombre: "language", fichero: "Sys/locale", clave: prefs::CLAVE_IDIOMAS, explica: "los idiomas, por orden (english, español)", clase: Clase::Idiomas },
     Conocido { nombre: "country", fichero: "Sys/locale", clave: prefs::CLAVE_PAIS, explica: "el país: fechas, números y dinero", clase: Clase::Pais },
-    Conocido { nombre: "theme", fichero: "Escritorio/apariencia", clave: "modo", explica: "claro u oscuro", clase: Clase::Uno(&["claro", "oscuro"]) },
-    Conocido { nombre: "accent", fichero: "Escritorio/apariencia", clave: "acento", explica: "el color: violeta, azul, verde, naranja, monocromo o fondo", clase: Clase::Acento },
+    Conocido { nombre: "theme", fichero: "Desktop/appearance", clave: "mode", explica: "light o dark", clase: Clase::Uno(&["light", "dark"]) },
+    Conocido { nombre: "accent", fichero: "Desktop/appearance", clave: "accent", explica: "el color: violet, blue, green, orange, mono, sapphire, terminal o wallpaper", clase: Clase::Acento },
     // S10: dónde van los menús de los programas (`docs/bitacoras/menus.md`); lo aplica el centro en marcha.
-    Conocido { nombre: "menus", fichero: "Escritorio/menus", clave: "sitio", explica: "dónde van los menús: dentro (en cada ventana) o barra (arriba, como en el Amiga)", clase: Clase::Uno(&["dentro", "barra"]) },
+    Conocido { nombre: "menus", fichero: "Desktop/menus", clave: "place", explica: "dónde van los menús: window (en cada ventana) o bar (arriba, como en el Amiga)", clase: Clase::Uno(&["window", "bar"]) },
     Conocido { nombre: "zone", fichero: "", clave: "", explica: "la zona horaria (de la máquina)", clase: Clase::Maquina(crate::ZONA) },
 ];
 
-/// Lo que lleva encima un `Escritorio/apariencia` nuevo.
-const CABECERA_TEMA: &str = "El tema (Ajustes > Apariencia; la orden `Setting theme` y `Setting accent`). Este fichero manda.\nmodo: claro u oscuro. acento: violeta, azul, verde, naranja, monocromo o fondo (la paleta del fondo de escritorio).";
+/// Lo que lleva encima un `Desktop/appearance` nuevo (lo mismo que escribe el centro de control).
+const CABECERA_TEMA: &str = "El tema (Ajustes > Apariencia; la orden `Setting theme` y `Setting accent`). Este fichero manda.\nmode: light o dark. accent: violet, blue, green, orange, mono, sapphire, terminal o wallpaper (la paleta del fondo de escritorio).\nseed y schemes: los colores del fondo, calculados por el centro de control; se pueden borrar.";
 
-/// Lo que lleva encima un `Escritorio/menus` nuevo (lo mismo que escribe el centro de control).
-const CABECERA_MENUS: &str = "Dónde van los menús de los programas (Ajustes > Escritorio; la orden `Setting menus`). Este fichero manda.\nsitio: dentro (una fila en cada ventana) o barra (los del programa activo en la barra de arriba, como en el Amiga).";
+/// Lo que lleva encima un `Desktop/menus` nuevo (lo mismo que escribe el centro de control).
+const CABECERA_MENUS: &str = "Dónde van los menús de los programas (Ajustes > Escritorio; la orden `Setting menus`). Este fichero manda.\nplace: window (una fila en cada ventana) o bar (los del programa activo en la barra de arriba, como en el Amiga).";
 
 /// Lo más que se lee de un fichero de ajustes (más, no se toca).
 const MAX: usize = texto::MAX_FICHERO;
@@ -180,18 +180,14 @@ fn comprobar(o: &mut Orden, c: &Conocido, valor: &str) -> Result<String, String>
             validos.iter().find(|x| x.eq_ignore_ascii_case(v)).map(|x| String::from(*x)).ok_or_else(|| alloc::format!("{:?} no vale: {}", v, validos.join(", ")))
         }
         Clase::Acento => {
+            // Los nombres de `Desktop/appearance` (S53), los mismos que escribe el centro de control.
+            const ACENTOS: [&str; 8] = ["violet", "blue", "green", "orange", "mono", "sapphire", "terminal", "wallpaper"];
             let v = valor.trim();
-            if v.eq_ignore_ascii_case("fondo") {
-                return Ok("fondo".into());
-            }
-            if v.eq_ignore_ascii_case("monocromo") {
-                return Ok("monocromo".into());
-            }
-            kit::tema::ACENTOS
+            ACENTOS
                 .iter()
-                .find(|x| x.0.eq_ignore_ascii_case(v))
-                .map(|x| x.0.to_lowercase())
-                .ok_or_else(|| alloc::format!("{:?} no vale: violeta, azul, verde, naranja, monocromo o fondo", v))
+                .find(|x| x.eq_ignore_ascii_case(v))
+                .map(|x| String::from(*x))
+                .ok_or_else(|| alloc::format!("{:?} no vale: {}", v, ACENTOS.join(", ")))
         }
         Clase::Maquina(_) => Err(String::new()),
     }
@@ -321,9 +317,9 @@ pub fn principal(o: &mut Orden) -> u64 {
                 let mut x = Ajustes::nuevo();
                 if fichero == "Sys/locale" {
                     x.comentar(prefs::CABECERA_TEXTO);
-                } else if fichero == "Escritorio/apariencia" {
+                } else if fichero == "Desktop/appearance" {
                     x.comentar(CABECERA_TEMA);
-                } else if fichero == "Escritorio/menus" {
+                } else if fichero == "Desktop/menus" {
                     x.comentar(CABECERA_MENUS);
                 }
                 x
@@ -414,13 +410,13 @@ fn importar_dms(o: &mut Orden, desde: &str, guardar: bool) -> u64 {
             }
         }
     }
-    // El color (DMS dinámico con scheme-monochrome: el monocromo), en `Escritorio/apariencia`, solo su clave.
+    // El color (DMS dinámico con scheme-monochrome: el monocromo), en `Desktop/appearance`, solo su clave.
     let mut dice = dice;
     if let Some((acento, que)) = barra_config::acento_dms(&bytes) {
         dice.push(que);
         if !acento.is_empty() {
             for asignacion in if guardar { &["ENV", "ENVARC"][..] } else { &["ENV"][..] } {
-                let camino = alloc::format!("{}:Escritorio/apariencia", asignacion);
+                let camino = alloc::format!("{}:Desktop/appearance", asignacion);
                 let mut x = match leer(o, &camino) {
                     Ok(Some(b)) => match Ajustes::leer(&b) {
                         Ok(x) => x,
@@ -439,8 +435,8 @@ fn importar_dms(o: &mut Orden, desde: &str, guardar: bool) -> u64 {
                         continue;
                     }
                 };
-                if x.poner("acento", acento).is_ok()
-                    && let Err(porque) = escribir(o, asignacion, "Escritorio/apariencia", x.texto().as_bytes())
+                if x.poner("accent", acento).is_ok()
+                    && let Err(porque) = escribir(o, asignacion, "Desktop/appearance", x.texto().as_bytes())
                 {
                     dice.push(porque);
                 }

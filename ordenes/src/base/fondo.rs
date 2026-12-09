@@ -1,8 +1,8 @@
-//! `Wallpaper`: el fondo de escritorio desde el Shell (rama `fondos`). Escribe `ENV:Escritorio/fondo` (y, con `SAVE`,
+//! `Wallpaper`: el fondo de escritorio desde el Shell (rama `fondos`). Escribe `ENV:Desktop/wallpaper` (y, con `SAVE`,
 //! `ENVARC:`), el mismo fichero que la herramienta de fondos y que se puede editar a mano: el programa `fondo` lo vigila
 //! y lo pone en marcha, con su transición.
 //!
-//! - `Wallpaper` o `Wallpaper OPEN`: abre la herramienta de fondos (la pide por `ENV:Escritorio/fondo-pide`).
+//! - `Wallpaper` o `Wallpaper OPEN`: abre la herramienta de fondos (la pide por `ENV:Desktop/wallpaper-request`).
 //! - `Wallpaper LIST`: los fondos que hay (`Home:Fondos`, `SYS:Fondos` y los animados) y los ajustes de ahora.
 //! - `Wallpaper <imagen>`: ese fondo (`atardecer.png` es de `Home:Fondos`; `SYS:Fondos/mar.png`; `animado:aurora`). Con
 //!   `DARK`, solo el del modo oscuro (con `LIGHT`, solo el del claro; sin ninguno, el de los dos); con
@@ -18,7 +18,7 @@ use alloc::vec::Vec;
 use kit::fondos::ajustes::{self, Config};
 use kit::fondos::{animado, Ajuste};
 
-const PIDE: &str = "Escritorio/fondo-pide";
+const PIDE: &str = "Desktop/wallpaper-request";
 
 fn leer_config(o: &mut Orden) -> (Config, Option<Vec<u8>>) {
     for asignacion in ["ENV", "ENVARC"] {
@@ -41,9 +41,9 @@ fn leer_config(o: &mut Orden) -> (Config, Option<Vec<u8>>) {
     (c, None)
 }
 
-/// Pide algo al programa `fondo` por `ENV:Escritorio/fondo-pide` (con la hora, para que cada vez cambie).
+/// Pide algo al programa `fondo` por `ENV:Desktop/wallpaper-request` (con la hora, para que cada vez cambie).
 fn pedir(o: &mut Orden, que: &str) -> u64 {
-    let texto = alloc::format!("# Lo que pide la orden Fondo al fondo de escritorio (se escribe y se lee, no se guarda).\npide = {} {}\n", que, dashos::ahora_us());
+    let texto = alloc::format!("# Lo que pide la orden Wallpaper al fondo de escritorio (se escribe y se lee, no se guarda).\nrequest = {} {}\n", que, dashos::ahora_us());
     match super::ajuste::escribir(o, "ENV", PIDE, texto.as_bytes()) {
         Ok(_) => o.fin(shell::RC_BIEN),
         Err(porque) => {
@@ -60,14 +60,14 @@ pub fn principal(o: &mut Orden) -> u64 {
     let pantalla = args.texto("SCREEN").map(String::from);
     let (oscuro, claro, guardar) = (args.si("DARK"), args.si("LIGHT"), args.si("SAVE"));
     let que = match que {
-        None => return pedir(o, "abrir"),
+        None => return pedir(o, "open"),
         Some(q) => q,
     };
     let (mut c, antes) = leer_config(o);
     match que.to_ascii_uppercase().as_str() {
-        "OPEN" => return pedir(o, "abrir"),
-        "CLOSE" => return pedir(o, "cerrar"),
-        "NEXT" => return pedir(o, "siguiente"),
+        "OPEN" => return pedir(o, "open"),
+        "CLOSE" => return pedir(o, "close"),
+        "NEXT" => return pedir(o, "next"),
         "LIST" => {
             for carpeta in ["Home:Fondos", "SYS:Fondos"] {
                 match o.s.listar(carpeta) {
@@ -78,24 +78,17 @@ pub fn principal(o: &mut Orden) -> u64 {
                     Err(e) => di!(o, "{}: {}\n", carpeta, crate::texto_error(e)),
                 }
             }
-            let animados: Vec<String> = animado::NOMBRES.iter().map(|n| alloc::format!("animado:{}", n)).collect();
+            let animados: Vec<String> = animado::NOMBRES.iter().map(|n| alloc::format!("animated:{}", n)).collect();
             di!(o, "Animados: {}\n", animados.join(", "));
-            di!(o, "En uso: {} (oscuro: {}); ajuste {}, transición {} de {} ms, pase {}, efecto {}, CPU {} %\n", c.fondo, c.oscuro.as_deref().unwrap_or("el mismo"), c.ajuste.nombre(), c.transicion, c.duracion, if c.pase == 0 { String::from("no") } else { alloc::format!("cada {} min", c.pase) }, c.efecto.as_deref().unwrap_or("ninguno"), c.cpu / 10);
+            di!(o, "En uso: {} (oscuro: {}); ajuste {}, transición {} de {} ms, pase {}, efecto {}, CPU {} %\n", c.fondo, c.oscuro.as_deref().unwrap_or("el mismo"), c.ajuste.nombre(), c.transicion, c.duracion, if c.pase == 0 { String::from("no") } else { alloc::format!("cada {} min", c.pase) }, c.efecto.as_deref().unwrap_or("none"), c.cpu / 10);
             for (s, claro, osc) in &c.pantallas {
                 di!(o, "  {}: {} (oscuro: {})\n", s, claro.as_deref().unwrap_or("el de todas"), osc.as_deref().unwrap_or("el mismo"));
             }
             return o.fin(shell::RC_BIEN);
         }
         palabra @ ("FIT" | "TRANSITION" | "INTERVAL" | "EFFECT" | "CPU" | "DURATION") => {
-            // La clave del fichero (`kit::fondos::ajustes`), que sigue en español hasta la fase 2 de S53.
-            let clave = match palabra {
-                "FIT" => "AJUSTE",
-                "TRANSITION" => "TRANSICION",
-                "INTERVAL" => "PASE",
-                "EFFECT" => "EFECTO",
-                "DURATION" => "DURACION",
-                x => x,
-            };
+            // La palabra es la clave del fichero (`kit::fondos::ajustes`).
+            let clave = palabra;
             let Some(v) = valor else {
                 o.error(format_args!("{} necesita un valor", palabra));
                 return o.fin(shell::RC_FALLO);
@@ -108,10 +101,10 @@ pub fn principal(o: &mut Orden) -> u64 {
                 return o.fin(shell::RC_FALLO);
             }
             match clave {
-                "AJUSTE" => c.ajuste = Ajuste::de_nombre(&v).unwrap_or(prueba.ajuste),
-                "TRANSICION" => c.transicion = prueba.transicion,
-                "PASE" => c.pase = prueba.pase,
-                "EFECTO" => c.efecto = prueba.efecto,
+                "FIT" => c.ajuste = Ajuste::de_nombre(&v).unwrap_or(prueba.ajuste),
+                "TRANSITION" => c.transicion = prueba.transicion,
+                "INTERVAL" => c.pase = prueba.pase,
+                "EFFECT" => c.efecto = prueba.efecto,
                 "CPU" => c.cpu = prueba.cpu,
                 _ => c.duracion = prueba.duracion,
             }
@@ -125,7 +118,7 @@ pub fn principal(o: &mut Orden) -> u64 {
             // Desde el Shell, `Home:` es el de la persona; el fondo de escritorio lee el suyo (hoy, el cajón `C` del
             // disco, como el Workbench): si aquí no se ve, se avisa y se pone igual (si no está, `fondo` lo dice y se
             // queda el de antes).
-            if !camino.starts_with("animado:") && o.s.mirar(&camino).is_err() {
+            if !camino.starts_with("animated:") && o.s.mirar(&camino).is_err() {
                 di!(o, "Aviso: {} no se ve desde aquí; se pone igual\n", camino);
             }
             // Sin LIGHT ni DARK, para los dos modos; con uno, solo para ese.

@@ -710,14 +710,14 @@ fn sesion_texto_manda() {
     let i = Idiomas::cargar(&mut d);
     assert_eq!((i.local.idioma(), i.origen), ("english", Some(PREFS)));
     // El texto, a mano, en castellano: manda sobre el IFF inglés de la misma capa.
-    d.poner(TEXTO, b"# a mano\nidiomas = espa\xc3\xb1ol, english\npais = espa\xc3\xb1a\n".to_vec());
+    d.poner(TEXTO, b"# a mano\nlanguages = espa\xc3\xb1ol, english\ncountry = espa\xc3\xb1a\n".to_vec());
     let i = Idiomas::cargar(&mut d);
     assert_eq!((i.local.idioma(), i.local.pais_nombre.as_str(), i.origen), ("español", "españa", Some(TEXTO)));
     assert!(!i.ha_cambiado(&mut d));
     // Cambia el texto: se nota; cambia el IFF de detrás: no importa (manda el texto).
     d.poner(PREFS, Prefs { idiomas: vec!["klingon".into()], ..Prefs::default() }.escribir());
     assert!(!i.ha_cambiado(&mut d));
-    d.poner(TEXTO, b"idiomas = english\n".to_vec());
+    d.poner(TEXTO, b"languages = english\n".to_vec());
     assert!(i.ha_cambiado(&mut d));
     // Roto (no es texto, o enorme): manda igual, y es lo de serie.
     for roto in [vec![0xff, 0xfe, b'x'], vec![b'#'; 70_000]] {
@@ -726,22 +726,22 @@ fn sesion_texto_manda() {
         assert_eq!((i.local.idioma(), i.origen), ("español", Some(TEXTO)));
     }
     // Un texto con idiomas malos: los malos no entran.
-    d.poner(TEXTO, b"idiomas = ../../Prefs, english, :x, english\npais = a/b\n".to_vec());
+    d.poner(TEXTO, b"languages = ../../Prefs, english, :x, english\ncountry = a/b\n".to_vec());
     let i = Idiomas::cargar(&mut d);
     assert_eq!((i.local.idiomas.clone(), i.local.pais_nombre.as_str()), (vec![String::from("english")], "España"));
     // El guardado (ENVARC:) en texto vale si en ENV: no hay nada.
     d.ficheros.remove(TEXTO);
     d.ficheros.remove(PREFS);
-    d.poner(TEXTO_GUARDADO, b"idiomas = english\n".to_vec());
+    d.poner(TEXTO_GUARDADO, b"languages = english\n".to_vec());
     assert_eq!(Idiomas::cargar(&mut d).origen, Some(TEXTO_GUARDADO));
     // a_texto sobre uno a mano: sus comentarios se quedan y se lee igual; nuevo, con su cabecera.
     let p = Prefs { idiomas: vec!["english".into(), "español".into()], pais: "great_britain".into(), ..Prefs::default() };
-    let t = p.a_texto(Some(b"# mio\npais = x\notra = 1\n"));
-    assert_eq!(String::from_utf8(t.clone()).unwrap(), "# mio\npais = great_britain\notra = 1\nidiomas = english, español\n");
+    let t = p.a_texto(Some(b"# mio\ncountry = x\notra = 1\n"));
+    assert_eq!(String::from_utf8(t.clone()).unwrap(), "# mio\ncountry = great_britain\notra = 1\nlanguages = english, español\n");
     let leido = Prefs::de_texto(&t).unwrap().unwrap();
     assert_eq!((leido.idiomas, leido.pais), (p.idiomas.clone(), p.pais.clone()));
     let nuevo = String::from_utf8(p.a_texto(None)).unwrap();
-    assert!(nuevo.starts_with("# Idioma y país") && nuevo.ends_with("idiomas = english, español\npais = great_britain\n"));
+    assert!(nuevo.starts_with("# Idioma y país") && nuevo.ends_with("languages = english, español\ncountry = great_britain\n"));
     // La lista de la orden: comas, espacios, repetidos; y lo que no vale.
     assert_eq!(crate::prefs::lista_de_idiomas(" english ,español,,English").unwrap(), ["english", "español"]);
     assert_eq!(crate::prefs::lista_de_idiomas("english, ../x").err(), Some(String::from("../x")));

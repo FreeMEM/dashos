@@ -3,7 +3,7 @@
 //! orden de preferencia, la diferencia con Greenwich y los datos del país.
 //!
 //! Y su texto, que manda (S36, regla 1; `docs/bitacoras/ajustes-texto.md`): `ENV:Sys/locale`, en el formato de
-//! `crate::texto`, con `idiomas` (por orden, separados por comas) y `pais`. Quien lo escribe (la orden `Ajuste`, el
+//! `crate::texto`, con `languages` (por orden, separados por comas) y `country`. Quien lo escribe (la orden `Setting`, el
 //! centro de control) genera el IFF de él con `escribir`; editado a mano vale igual para lo nativo.
 
 use crate::iff;
@@ -45,10 +45,10 @@ pub struct Prefs {
 }
 
 /// Las claves del texto.
-pub const CLAVE_IDIOMAS: &str = "idiomas";
-pub const CLAVE_PAIS: &str = "pais";
+pub const CLAVE_IDIOMAS: &str = "languages";
+pub const CLAVE_PAIS: &str = "country";
 /// Lo que lleva encima un `Sys/locale` nuevo.
-pub const CABECERA_TEXTO: &str = "Idioma y país (Ajustes > Idioma y región; la orden `Ajuste idioma`).\nEste fichero manda: Sys/locale.prefs, el que lee la caja Amiga, se genera de él.\nidiomas: por orden de preferencia, separados por comas (english, español). pais: el de LOCALE:Countries.";
+pub const CABECERA_TEXTO: &str = "Idioma y país (Ajustes > Idioma y región; la orden `Setting language`).\nEste fichero manda: Sys/locale.prefs, el que lee la caja Amiga, se genera de él.\nlanguages: por orden de preferencia, separados por comas (english, español). country: el de LOCALE:Countries.";
 
 /// Los idiomas de una lista separada por comas (`english, español`): sin vacíos ni repetidos, hasta `MAX_IDIOMAS`.
 /// `Err` con el primero que no vale como nombre de fichero (con barras, dos puntos, de control, largo) o si son más de
@@ -70,7 +70,7 @@ pub fn lista_de_idiomas(texto: &str) -> Result<Vec<String>, String> {
 }
 
 impl Prefs {
-    /// Del texto (`Sys/locale`). `Ok(None)` si no trae ni `idiomas` ni `pais` (entonces manda el IFF de la misma capa).
+    /// Del texto (`Sys/locale`). `Ok(None)` si no trae ni `languages` ni `country` (entonces manda el IFF de la misma capa).
     /// Lo que no vale se salta: un idioma con un nombre malo no entra; un país malo se queda vacío (el de serie).
     pub fn de_texto(bytes: &[u8]) -> Result<Option<Prefs>, crate::texto::Error> {
         let a = crate::texto::Ajustes::leer(bytes)?;

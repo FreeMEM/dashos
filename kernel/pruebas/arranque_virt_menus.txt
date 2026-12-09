@@ -7,7 +7,7 @@ DashOS en marcha con 4 núcleos
 ~[guardian] entra Ana
 ~[dash-ui] ventana "Dash en DashOS" en pantalla (
 ~[shell] menús de la ventana: "Shell" en (
-~[centro] menús en marcha: en la barra, de ENV:Escritorio/menus; en el compositor: sí
+~[centro] menús en marcha: en la barra, de ENV:Desktop/menus; en el compositor: sí
 ~[compositor] menús: los menús van en la barra
 ~[barra] menús: en la barra
 ~[shell] menús: en la barra
@@ -25,7 +25,7 @@ DashOS en marcha con 4 núcleos
 ~[barra] elige en el menú: Acerca de... (1)
 ~[dash-ui] elegido en la barra: 1 (vale)
 ~[dash-ventana] acerca de: 1
-~[centro] menús en marcha: dentro de las ventanas, de ENV:Escritorio/menus; en el compositor: sí
+~[centro] menús en marcha: dentro de las ventanas, de ENV:Desktop/menus; en el compositor: sí
 ~[shell] menús: dentro de la ventana
 ~[dash-ui] menús: dentro de la ventana
 # menus-pulido: las teclas en la fila del Shell; en la ventana de Dash (kit-c), las teclas y la rueda en "Largo", que

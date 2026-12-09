@@ -43,27 +43,27 @@ pub enum Clase {
 }
 
 impl Clase {
-    pub const NOMBRES: [&'static str; 6] = ["ninguna", "fundido", "barrido", "circulo", "disolver", "azar"];
+    pub const NOMBRES: [&'static str; 6] = ["none", "fade", "wipe", "circle", "dissolve", "random"];
 
     pub fn nombre(self) -> &'static str {
         match self {
-            Clase::Ninguna => "ninguna",
-            Clase::Fundido => "fundido",
-            Clase::Barrido(_) => "barrido",
-            Clase::Circulo(..) => "circulo",
-            Clase::Disolver => "disolver",
+            Clase::Ninguna => "none",
+            Clase::Fundido => "fade",
+            Clase::Barrido(_) => "wipe",
+            Clase::Circulo(..) => "circle",
+            Clase::Disolver => "dissolve",
         }
     }
 
-    /// De su nombre en el fichero de ajustes. "azar" elige una con `azar` (y el círculo sale de `punto`).
+    /// De su nombre en el fichero de ajustes. "random" elige una con `azar` (y el círculo sale de `punto`).
     pub fn de_nombre(t: &str, punto: (i32, i32), azar: u32) -> Option<Clase> {
         Some(match t.trim().to_ascii_lowercase().as_str() {
-            "ninguna" => Clase::Ninguna,
-            "fundido" => Clase::Fundido,
-            "barrido" => Clase::Barrido(Lado::Izquierda),
-            "circulo" | "círculo" => Clase::Circulo(punto.0, punto.1),
-            "disolver" => Clase::Disolver,
-            "azar" => match azar % 6 {
+            "none" => Clase::Ninguna,
+            "fade" => Clase::Fundido,
+            "wipe" => Clase::Barrido(Lado::Izquierda),
+            "circle" => Clase::Circulo(punto.0, punto.1),
+            "dissolve" => Clase::Disolver,
+            "random" => match azar % 6 {
                 0 => Clase::Fundido,
                 1 => Clase::Barrido(Lado::Izquierda),
                 2 => Clase::Barrido(Lado::Abajo),

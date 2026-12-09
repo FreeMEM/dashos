@@ -2067,7 +2067,7 @@ fn principal() -> u64 {
             (TEMA, dashos_tema_v1::ev::TEMA) => {
                 b.tema = Tema::del_sistema(palabra(0) | 0xff00_0000, palabra(1) != 0);
                 pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);
-                // Ajustes en texto: el tema cambia en marcha (lo pone el centro, de `ENV:Escritorio/apariencia`).
+                // Ajustes en texto: el tema cambia en marcha (lo pone el centro, de `ENV:Desktop/appearance`).
                 println!("  [barra] tema del sistema: {}, color {:06x}", if palabra(1) != 0 { "oscuro" } else { "claro" }, palabra(0) & 0xff_ffff);
                 if b.d.lanzador_abierto && lanzador_configurado {
                     pantalla_lanzador(&mut c, &mut la, &b.tema, &b.iconos, &mut fuente, &mut medio);

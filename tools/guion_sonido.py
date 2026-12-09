@@ -120,7 +120,7 @@ def shiva():
     time.sleep(2)
     if v:
         clic(int(v[-1][0]) + 120, max(int(v[-1][1]) - 20, 1))
-    teclear("Setting theme oscuro")
+    teclear("Setting theme dark")
     time.sleep(2)
     teclear("Setting DMS SYS:Prefs/Presets/DMS/shiva.json")
     esperar(r"\[barra\] barras: 1 configuradas", 15, marca)

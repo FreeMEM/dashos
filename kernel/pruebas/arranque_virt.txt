@@ -306,9 +306,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [panel] abierto; mosaico a
 ~│   [centro] modo claro (lo pide el panel), guardado: 0
 ~│   [centro] modo oscuro (lo pide el panel), guardado: 0
-# Ajustes en texto: el modo del panel va a ENV:Escritorio/apariencia y, por `sesiones`, a ENVARC: de Ana (el centro no
+# Ajustes en texto: el modo del panel va a ENV:Desktop/appearance y, por `sesiones`, a ENVARC: de Ana (el centro no
 # tiene su Home:).
-~│   [sesiones] centro guarda ENV:Escritorio/apariencia en ENVARC: de Ana: 
+~│   [sesiones] centro guarda ENV:Desktop/appearance en ENVARC: de Ana: 
 ~│   [sonido] volumen general: 90 % (lo pide panel)
 ~│   [sonido] volumen general: 100 % (lo pide panel)
 # C2 y S27: el modo de edición del panel (como el de DMS): quitar Bloquear y Terminar (el centro lo guarda en ENV: y,
@@ -361,8 +361,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [dock] OSD mayusculas: Bloq Mayús
 # Hostil: el dock solo escribe y guarda su fichero (`Escritorio/dock`); lo ajeno y los nombres que salen del cajón se
 # niegan (-2 o -3) y quedan en el registro común (lo mira la comprobación del disco).
-~│   [dock] hostil: escribir y guardar lo ajeno: Escritorio/menus -2/-2, Sys/locale -2/-2, Prefs/Red/hora -2/-2, ../Escritorio/dock -3/-3, Escritorio/../menus -3/-3, /Escritorio/dock -3/-3, Escritorio/dock/../../Sys/locale -3/-3: bien
-~│   [sesiones] dock pide escribir ENV:"Escritorio/menus": -2
+~│   [dock] hostil: escribir y guardar lo ajeno: Desktop/menus -2/-2, Sys/locale -2/-2, Prefs/Red/hora -2/-2, ../Escritorio/dock -3/-3, Escritorio/../menus -3/-3, /Escritorio/dock -3/-3, Escritorio/dock/../../Sys/locale -3/-3: bien
+~│   [sesiones] dock pide escribir ENV:"Desktop/menus": -2
 ~│   [sesiones] dock escribe ENV:Escritorio/dock: 
 # S10: el Workbench de Ana. Sus raíces: el disco solo para leer (SYS:) y Work:; Home: es su volumen cifrado, que le da
 # `sesiones` cuando entra (S44, parte 2), como al explorador. No lista el cajón de `sesiones` ni el de Carla, no abre
@@ -767,11 +767,11 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell]   zone     Europe/Madrid        la zona horaria (de la máquina) (SYS:Prefs/zona)
 ~│   [shell] language: english, español (en RAM:Env/Sys/locale)
 ~│   [centro] idioma en marcha: english (España), de ENV:Sys/locale
-~│   [shell] language: english, español (ENV:Sys/locale idiomas)
-~│   [shell] idiomas = english, español
+~│   [shell] language: english, español (ENV:Sys/locale languages)
+~│   [shell] languages = english, español
 ~│   [shell] Setting: country: atlantida: no hay LOCALE:Countries/atlantida.country (List LOCALE:Countries enseña los que hay). No se ha cambiado nada
 ~│   [shell] Setting: language: "../x" no vale como idioma (o son más de 10). No se ha cambiado nada
-~│   [shell] Setting: theme: "morado" no vale: claro, oscuro. No se ha cambiado nada
+~│   [shell] Setting: theme: "morado" no vale: light, dark. No se ha cambiado nada
 ~│   [shell] Setting: zone es un ajuste de la máquina (SYS:Prefs/zona): cambiarlo pide la confirmación de guardian, y esta orden aún no sabe pedirla. No se ha cambiado nada
 ~│   [shell] zone: Europe/Madrid (SYS:Prefs/zona)
 ~│   [shell] Setting: nada: no hay un ajuste con ese nombre (Setting LIST los enseña; o fichero.clave)
@@ -781,13 +781,14 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] Escritorio/barra.segundos: sí (en RAM:Env/Escritorio/barra y Home:Prefs/Env-Archive/Escritorio/barra)
 ~│   [shell] Escritorio/barra.segundos: sí (ENV:Escritorio/barra segundos)
 # La apariencia que Ana tenía guardada a mano y mal (modo morado): al entrar, el centro la lee de ENV: y deja el tema.
-~│   [centro] ENV:Escritorio/apariencia: modo "morado" no es claro ni oscuro; se queda el tema que hay
-~│   [shell] theme: oscuro (en RAM:Env/Escritorio/apariencia)
-~│   [centro] tema en marcha: oscuro, color Del fondo, de ENV:Escritorio/apariencia; en el compositor: sí
-~│   [centro] tema en marcha: claro, color Del fondo, de ENV:Escritorio/apariencia; en el compositor: sí
+~│   [archivos] ENV:Desktop/appearance con el nombre de antes (Escritorio/apariencia): pasado a ENV:Desktop/appearance
+~│   [centro] ENV:Desktop/appearance: mode "morado" no es light ni dark; se queda el tema que hay
+~│   [shell] theme: dark (en RAM:Env/Desktop/appearance)
+~│   [centro] tema en marcha: oscuro, color Del fondo, de ENV:Desktop/appearance; en el compositor: sí
+~│   [centro] tema en marcha: claro, color Del fondo, de ENV:Desktop/appearance; en el compositor: sí
 ~│   [ajustes] tema del sistema: claro, color c44e68
 ~│   [barra] tema del sistema: claro, color c44e68
-~│   [centro] tema en marcha: oscuro, color Del fondo, de ENV:Escritorio/apariencia; en el compositor: sí
+~│   [centro] tema en marcha: oscuro, color Del fondo, de ENV:Desktop/appearance; en el compositor: sí
 ~│   [ajustes] tema del sistema: oscuro, color c44e68
 ~│   [barra] tema del sistema: oscuro, color c44e68
 ~│   [shell] language: español (en RAM:Env/Sys/locale)
@@ -802,14 +803,14 @@ DashOS en marcha con 4 núcleos.
 ~│   [centro] centro de control en marcha: 14 mosaicos en 8 columnas; al panel: 0
 # S10, los menús de los programas (docs/bitacoras/menus.md): Ajuste menus, que el centro aplica en marcha y el
 # compositor dice a todos. Lo hostil: un sitio que no existe; y cien cambios seguidos a mano, del que queda el último.
-~│   [shell] Setting: menus: "arriba" no vale: dentro, barra. No se ha cambiado nada
-~│   [shell] menus: barra (en RAM:Env/Escritorio/menus)
-~│   [centro] menús en marcha: en la barra, de ENV:Escritorio/menus; en el compositor: sí
+~│   [shell] Setting: menus: "arriba" no vale: window, bar. No se ha cambiado nada
+~│   [shell] menus: bar (en RAM:Env/Desktop/menus)
+~│   [centro] menús en marcha: en la barra, de ENV:Desktop/menus; en el compositor: sí
 ~│   [barra] menús: en la barra
-~│   [shell] menus: barra (ENV:Escritorio/menus sitio)
-~│   [centro] menús en marcha: dentro de las ventanas, de ENV:Escritorio/menus; en el compositor: sí
+~│   [shell] menus: bar (ENV:Desktop/menus place)
+~│   [centro] menús en marcha: dentro de las ventanas, de ENV:Desktop/menus; en el compositor: sí
 ~│   [barra] menús: dentro de las ventanas
-~│   [shell] menus: dentro (ENV:Escritorio/menus sitio)
+~│   [shell] menus: window (ENV:Desktop/menus place)
 # La barra de DMS (docs/bitacoras/dms-barra.md): un cambio en ENV:Escritorio/barra se ve en marcha (el centro se lo da a
 # la barra, que no ve ENV:); el importador no cambia nada con un fichero que no es de DMS; sin el fichero, la de serie.
 ~│   [shell] Escritorio/barra.principal-centro: reloj(orden=fecha) (en RAM:Env/Escritorio/barra)

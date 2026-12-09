@@ -1255,7 +1255,7 @@ pub fn importar_dms(bytes: &[u8]) -> Result<(Config, Vec<String>), String> {
     Ok((c, dice))
 }
 
-/// El color de DMS en `settings.json`, como el acento de DashOS (`ENV:Escritorio/apariencia`): con el tema "dynamic"
+/// El color de DMS en `settings.json`, como el acento de DashOS (`ENV:Desktop/appearance`): con el tema "dynamic"
 /// (los colores del fondo, con matugen), `scheme-monochrome` es el monocromo y los demás esquemas, la paleta del fondo.
 /// Un tema de DMS con nombre (los de su catálogo) no lo tiene DashOS: `None`, y se dice. El acento y lo que se dice.
 pub fn acento_dms(bytes: &[u8]) -> Option<(&'static str, String)> {
@@ -1263,8 +1263,8 @@ pub fn acento_dms(bytes: &[u8]) -> Option<(&'static str, String)> {
     let tema = raiz.campo("currentThemeName").and_then(Json::texto)?;
     let esquema = raiz.campo("matugenScheme").and_then(Json::texto).unwrap_or("scheme-tonal-spot");
     match (tema, esquema) {
-        ("dynamic", "scheme-monochrome") => Some(("monocromo", String::from("el color: monocromo (DMS: dinámico con el esquema scheme-monochrome de matugen)"))),
-        ("dynamic", e) => Some(("fondo", format!("el color: la paleta del fondo (DMS: dinámico con {}; DashOS la saca a su manera)", e))),
+        ("dynamic", "scheme-monochrome") => Some(("mono", String::from("el color: monocromo (DMS: dinámico con el esquema scheme-monochrome de matugen)"))),
+        ("dynamic", e) => Some(("wallpaper", format!("el color: la paleta del fondo (DMS: dinámico con {}; DashOS la saca a su manera)", e))),
         (t, _) => Some(("", format!("el tema de DMS \"{}\" no lo tiene DashOS: el color se queda como está", t.chars().filter(|c| !c.is_control()).take(40).collect::<String>()))),
     }
 }
@@ -1577,8 +1577,8 @@ mod pruebas {
         let (c, dice) = importar_dms(SHIVA.as_bytes()).unwrap();
         assert_eq!((c.radios, c.radio_ventanas, c.clasico, c.formato_fecha.as_str()), (38, 3, false, "dddd, MMMM d"));
         // Su color: dinámico con scheme-monochrome, el monocromo.
-        assert_eq!(acento_dms(SHIVA.as_bytes()).map(|x| x.0), Some("monocromo"));
-        assert_eq!(acento_dms(b"{\"currentThemeName\": \"dynamic\"}").map(|x| x.0), Some("fondo"));
+        assert_eq!(acento_dms(SHIVA.as_bytes()).map(|x| x.0), Some("mono"));
+        assert_eq!(acento_dms(b"{\"currentThemeName\": \"dynamic\"}").map(|x| x.0), Some("wallpaper"));
         assert_eq!(acento_dms(b"{\"currentThemeName\": \"catppuccin\"}").map(|x| x.0), Some(""));
         assert_eq!(acento_dms(b"{}"), None);
         assert_eq!(c.barras.len(), 1);

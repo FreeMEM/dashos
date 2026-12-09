@@ -2,10 +2,10 @@
 # Shell cambia de fondo con cada transición; la orden `Fondo` abre la herramienta de fondos, la vista previa sale al
 # dejar el ratón quieto en una miniatura, y se aplica la aurora; luego cada fondo animado en reposo, con lo que gasta.
 ~│   [guardian] entra Ana
-~│   [fondo] vigila ENV:Escritorio (avisos de cambio)
+~│   [fondo] vigila ENV:Desktop (avisos de cambio)
 # Las transiciones (2 s cada una), y la paleta animada de SYS:Fondos/mar.png.
 ~│   [fondo] SYS:Fondos/mar.png: paleta animada,
-~transición circulo acabada en
+~transición circle acabada en
 ~transición barrido acabada en
 ~transición fundido acabada en
 ~transición disolver acabada en
@@ -14,12 +14,12 @@
 ~│   [fondo] herramienta en pantalla: miniatura 0 en
 ~│   [fondo] herramienta: vista previa de
 ~│   [fondo] herramienta: carpeta Animados, 4 fondos
-~│   [fondo] herramienta: vista previa de animado:aurora
-~│   [fondo] herramienta: aplicado animado:aurora (ENV: 0, ENVARC: 0)
+~│   [fondo] herramienta: vista previa de animated:aurora
+~│   [fondo] herramienta: aplicado animated:aurora (ENV: 0, ENVARC: 0)
 ~│   [fondo] herramienta cerrada
 # Lo que gasta cada uno en reposo (cada 10 s), y el compositor.
 ~│   [fondo] DASHOS-1: aurora: 
-~│   [fondo] DASHOS-1: luciernagas: 
+~│   [fondo] DASHOS-1: fireflies: 
 ~│   [fondo] DASHOS-1: nieve: 
 ~│   [fondo] DASHOS-1: respira: 
 ~│   [fondo] DASHOS-1: ciclos: 

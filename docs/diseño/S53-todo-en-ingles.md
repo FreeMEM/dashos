@@ -63,3 +63,58 @@ los nombres viejos: esta tabla los traduce.
 
 Las pruebas de las tandas, del Shell y de Paq en el PC; `arranque-virt` y `arranque-x86`, con los guiones de prueba
 (`tools/disco_archivos.py`) y las líneas esperadas pasados a los nombres nuevos; y en la máquina de x86.
+
+## Fase 2: ajustes y cajones
+
+Inventario completo (ficheros, claves, valores y dónde se leen) hecho el 2026-12-09; lo que sigue es la tabla de
+nombres. Se hace en pasos, cada uno con su PR:
+
+1. El paso de lo guardado y los ajustes que tocan las órdenes: `apariencia`, `menus`, `fondo`, `fondo-pide`, `Sys/locale`.
+2. `dock` y `osd`.
+3. `barra` (y sus perfiles de DMS).
+4. `avisos`, `centro-control`, `discos`, `monitor`, `cajas`, `iconos`, `ventanas`, `Sonido`, `Amiga/maquina`.
+5. Los del Shell (`Shell/Indicador`, `Shell/Perfil`, `Shell/Historial`).
+6. Los cajones y volúmenes.
+
+### Cómo se pasa lo guardado
+
+Al entrar, `sesiones` copia `Home:Prefs/Env-Archive` a `ENV:`. Antes de copiar, si hay ficheros con el nombre de
+antes y no con el nuevo, los pasa una vez: escribe el nuevo con las claves y los valores traducidos (lo que no está
+en la tabla, como un comentario o una clave que no conoce, se queda igual) y, si se escribió bien, borra el viejo.
+La tabla de traducción es una sola, en `usuario/src/ajustes_ingles.rs`, con sus pruebas en el PC. `SYS:` no se pasa:
+se hace de nuevo con la imagen.
+
+Los valores sí/no: los lectores aceptan `yes`/`no` y siguen aceptando `sí`/`si` (no cuesta nada y un fichero escrito a
+mano en español sigue valiendo). Escriben `yes`/`no`.
+
+### Los nombres
+
+`ENV:Escritorio/` pasa a `ENV:Desktop/`.
+
+| Antes | Ahora | Claves (antes → ahora) y valores |
+|---|---|---|
+| `Escritorio/apariencia` | `Desktop/appearance` | modo → mode (claro → light, oscuro → dark); acento → accent (violeta → violet, azul → blue, verde → green, naranja → orange, monocromo → mono, zafiro → sapphire, terminal, fondo → wallpaper); semilla → seed; esquemas → schemes |
+| `Escritorio/menus` | `Desktop/menus` | sitio → place (dentro → window, barra → bar) |
+| `Escritorio/fondo` | `Desktop/wallpaper` | fondo → image, oscuro → dark (y `-<salida>`; ninguno → none; `animado:` → `animated:` con aurora, luciernagas → fireflies, nieve → snow, respira → breathe); ajuste → fit (llenar → fill, encajar → fit, centrar → center, mosaico → tile, estirar → stretch); transicion → transition (ninguna → none, fundido → fade, barrido → wipe, circulo → circle, disolver → dissolve, azar → random); efecto → effect (ninguno → none, luciernagas → fireflies, nieve → snow, aurora); color; duracion → duration; pase → interval; cpu; carpeta → folder |
+| `Escritorio/fondo-pide` | `Desktop/wallpaper-request` | pide → request (abrir → open, cerrar → close, siguiente → next) |
+| `Sys/locale` | igual | idiomas → languages; pais → country |
+| `Escritorio/dock` | `Desktop/dock` | activo → enabled; ultimo_monitor → last_monitor; autoocultar → autohide; ocultar_con_ventanas → hide_with_windows; agrupar → group; separar_fijados → separate_pinned; borde → border; lanzador → launcher; insignia_desbordado → overflow_badge; aumento → magnify; aumento_expandir → magnify_expand; pantalla_completa → fullscreen; mostrar_abiertos → show_running; colorear_activo → color_active; capa_encima → on_top; aislar_monitores → isolate_monitors; posicion → position (arriba → top, abajo → bottom, izquierda → left, derecha → right); monitores → monitors (todos → all); modo → mode (compacto → compact, barra → bar); alinear → align (inicio → start, centro → center, fin → end); iconos → icons; relleno → padding; separacion → spacing; margen → margin; hueco → gap; opacidad → opacity; radio → radius; opacidad_borde → border_opacity; grosor_borde → border_width; max_fijados → max_pinned; max_abiertos → max_running; escala_aumento → magnify_scale; indicador → indicator (circulo → circle, linea → line, ninguno → none); color_borde → border_color (texto → text, primario → primary, secundario → secondary); perfil_aumento → magnify_curve (parabolico → parabolic, coseno → cosine, gauss); al_abrir → on_open (latido → pulse, rebote → bounce, nada → none); clic_central → middle_click (cerrar → close, abrir → open); color_activo → active_color (primario → primary, secundario → secondary, contenedor_primario → primary_container, error, exito → success); fijados → pinned |
+| `Escritorio/osd` | `Desktop/osd` | posicion → position (arriba-derecha → top-right, y así las ocho); siempre_valor → always_value; volumen → volume; brillo → brightness; mayusculas → caps_lock; espacio → workspace; redondez → roundness |
+| `Escritorio/barra` | `Desktop/bar` | En el paso 3, con su propia tabla (claves globales, de cada barra y de cada pieza). |
+| `Escritorio/avisos` | `Desktop/notifications` | En el paso 4. |
+| `Escritorio/centro-control` | `Desktop/control-center` | En el paso 4. |
+| `Escritorio/discos` | `Desktop/disks` | En el paso 4. |
+| `Escritorio/monitor` | `Desktop/monitor` | En el paso 4. |
+| `Escritorio/cajas` | `Desktop/boxes` | En el paso 4. |
+| `Escritorio/iconos` | `Desktop/icons` | En el paso 4. |
+| `ventanas` | `windows` | En el paso 4. |
+| `Sonido` | `Sound` | En el paso 4. |
+| `Amiga/maquina` | `Amiga/machine` | En el paso 4. |
+| `Shell/Indicador`, `Shell/Perfil`, `Shell/Historial` | `Shell/Prompt`, `Shell/Profile`, `Shell/History` | En el paso 5. |
+
+Los cajones y volúmenes (paso 6): `Programas:` → `Programs:`, `Paquetes:` → `Packages:`, `Estado` → `State`
+(`Cuentas` → `Accounts`, `Registros` → `Logs`, `Servicios` → `Services`), `Fondos` → `Wallpapers`, `Iconos` → `Icons`,
+`Datos:` → `Data:`, `C/Ordenes` → `C/Commands`, `S/Shell-Complementos` → `S/Shell-Plugins`, `Prefs/zona` →
+`Prefs/timezone`, `Prefs/Permisos` → `Prefs/Permissions`, `Prefs/Red` → `Prefs/Network`, y en `Home:` `Música` →
+`Music`, `Imágenes` → `Pictures`, `Descargas` → `Downloads`, `.Papelera` → `.Trash`. Su tabla fina, con lo que hay que
+pasar en un disco instalado, se escribe al llegar a él.

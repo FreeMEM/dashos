@@ -461,7 +461,7 @@ fn escribir_env(fichero: &str, bytes: &[u8]) -> i32 {
 /// S27, prueba hostil (solo en la imagen de las pruebas, con la llave "dock-prueba"): escribir y guardar ajustes que no
 /// son del dock. `sesiones` los niega todos (y los apunta en el registro común).
 fn prueba_hostil_ajustes() {
-    let ajenos = ["Escritorio/menus", "Sys/locale", "Prefs/Red/hora", "../Escritorio/dock", "Escritorio/../menus", "/Escritorio/dock", "Escritorio/dock/../../Sys/locale"];
+    let ajenos = ["Desktop/menus", "Sys/locale", "Prefs/Red/hora", "../Escritorio/dock", "Escritorio/../menus", "/Escritorio/dock", "Escritorio/dock/../../Sys/locale"];
     let mut dicho = Vec::new();
     let mut bien = true;
     for f in ajenos {

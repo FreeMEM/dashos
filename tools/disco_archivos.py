@@ -466,11 +466,11 @@ PRUEBA_SHELL = "\n".join([
     "Delete ENV:roto ENV:enorme QUIET",
     "Setting Escritorio/barra.segundos sí SAVE",
     "Setting Escritorio/barra.segundos",
-    "Setting theme oscuro",
+    "Setting theme dark",
     "Wait 1",
-    'Echo >ENV:Escritorio/apariencia "modo = claro"',
+    'Echo >ENV:Desktop/appearance "mode = light"',
     "Wait 1",
-    "Setting theme oscuro",
+    "Setting theme dark",
     "Wait 1",
     "Setting language español",
     "Wait 1",
@@ -485,10 +485,10 @@ PRUEBA_SHELL = "\n".join([
     "; S10, los menús de los programas (docs/bitacoras/menus.md): Setting menus, que el centro aplica en marcha (el",
     "; compositor lo dice a todos). Lo hostil: un sitio que no existe, y cien cambios seguidos a mano: queda el último.",
     "Setting menus arriba",
-    "Setting menus barra",
+    "Setting menus bar",
     "Wait 1",
     "Setting menus",
-    *['Echo >ENV:Escritorio/menus "sitio = ' + ("barra" if k % 2 == 0 else "dentro") + '"' for k in range(100)],
+    *['Echo >ENV:Desktop/menus "place = ' + ("bar" if k % 2 == 0 else "window") + '"' for k in range(100)],
     "Wait 2",
     "Setting menus",
     "; La barra de DMS (docs/bitacoras/dms-barra.md): un cambio que no mueve nada (el reloj, con la fecha delante), que la",
@@ -743,7 +743,7 @@ SYS_FICHEROS = [
     # DMS, sin nada que no sea de la barra), para `Setting DMS SYS:Prefs/Presets/DMS/shiva.json`.
     ("Prefs/Presets/DMS/shiva.json", open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "usuario", "pruebas", "dms-barra-shiva.json"), "rb").read()),
     # Rama `fondos`: los fondos del sistema (`SYS:Fondos`), hechos aquí: el atardecer sobre el mar con la paleta
-    # animada ("color cycling", 8 KB). Los fondos animados que no son imágenes no ocupan disco (`animado:aurora`).
+    # animada ("color cycling", 8 KB). Los fondos animados que no son imágenes no ocupan disco (`animated:aurora`).
     ("Fondos/mar.png", fondos_prueba.paleta_mar()),
 ]
 
@@ -757,6 +757,7 @@ SYS_FICHEROS = [
 import catalogo  # noqa: E402
 LOCALE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "Locale")
 PREFS_CARLA = "Prefs/Env-Archive/Sys/locale.prefs"
+# Con el nombre de antes de S53 (fase 2): al entrar Ana, `archivos` la pasa a `ENV:Desktop/appearance`.
 APARIENCIA_ANA = "Prefs/Env-Archive/Escritorio/apariencia"
 
 
@@ -828,7 +829,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
     # Por la tabla de particiones, con el mismo lector que el servicio de disco (A14).
     desde = "tabla"
     arbol = subprocess.run([ver, disco, desde], check=True, capture_output=True, text=True).stdout.splitlines()
-    fondo = subprocess.run([ver, disco, desde, "Prefs/Env-Archive/Escritorio/fondo"], capture_output=True).stdout
+    fondo = subprocess.run([ver, disco, desde, "Prefs/Env-Archive/Desktop/wallpaper"], capture_output=True).stdout
     esperado = [
         "C/ cajón",
         # El Shell nativo: sus órdenes, en SYS:C, y el programa, en SYS:System.
@@ -844,7 +845,8 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         *[f"Fondos/{n} {os.path.getsize(os.path.join(FONDOS, n))}" for n in sorted(fondos_prueba.FONDOS)],
         *([f"Fondos/{os.path.basename(os.environ['DASHOS_FONDO_EXTRA'])} {os.path.getsize(os.environ['DASHOS_FONDO_EXTRA'])}"] if os.environ.get("DASHOS_FONDO_EXTRA") else []),
         # El fondo de fábrica.
-        f"Prefs/Env-Archive/Escritorio/fondo {len(b'fondo = SYS:Fondos/enorme.png\n')}",
+        "Prefs/Env-Archive/Desktop/ cajón",
+        f"Prefs/Env-Archive/Desktop/wallpaper {len(b'image = SYS:Fondos/enorme.png\n')}",
         # S44, parte 2d: los ficheros de prueba de Ana, en `Pruebas` (en `C` solo quedan las órdenes del Shell). Ahí está
         # encerrado `hostil` y de ahí parte el selector de prueba.
         "Pruebas/ cajón",
@@ -936,8 +938,8 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
     # FS8: y nada roto, ni un bloque perdido.
     comprobado = subprocess.run([ver, disco, desde, "--comprobar"], capture_output=True, text=True).stdout
     fallos = []
-    if not basico and fondo != b"fondo = SYS:Fondos/enorme.png\n":
-        fallos.append(f"SYS:Prefs/Env-Archive/Escritorio/fondo: {fondo!r}")
+    if not basico and fondo != b"image = SYS:Fondos/enorme.png\n":
+        fallos.append(f"SYS:Prefs/Env-Archive/Desktop/wallpaper: {fondo!r}")
     # A14: lo que DashOS escribió lleva la hora del reloj de la placa (en QEMU, la de este PC, en UTC): de esta prueba,
     # no de 1970 ni del futuro.
     fecha = subprocess.run([ver, disco, desde, "--fecha", "Escrito/hola.txt"], capture_output=True, text=True).stdout.split()
@@ -1025,7 +1027,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
                               ("sistema", " caja-amiga Ana guardia niega "), ("sistema", " pide sistema memoria topa con su tope"),
                               ("programas", " Shell Ana programa larga larga "),
                               # S27: el dock solo escribe y guarda su fichero de ajustes; lo ajeno, negado y apuntado.
-                              ("seguridad", " dock Ana ajustes no escribe ENV:Escritorio/menus (estado -2)"),
+                              ("seguridad", " dock Ana ajustes no escribe ENV:Desktop/menus (estado -2)"),
                               ("seguridad", " dock Ana ajustes no guarda ENV:Sys/locale en ENVARC: (estado -2)"),
                               ("seguridad", " dock Ana ajustes no escribe ENV:Prefs/Red/hora (estado -2)"),
                               # La consola del sistema, con el programa sacado de su "[nombre]".
@@ -1300,7 +1302,7 @@ with tempfile.TemporaryDirectory() as t:
     # C3: los fondos de escritorio de prueba, hechos aquí (`tools/fondos_prueba.py`, guardados junto al disco para no
     # rehacerlos): ondas.png y atardecer.png, que se ven; rota.png (un byte cambiado: su CRC no cuadra) y enorme.png
     # (40000 × 40000). En `SYS:Fondos`: las pruebas de Apariencia corren antes de entrar nadie, sin `Home:`. El de
-    # fábrica (`SYS:Prefs/Env-Archive/Escritorio/fondo`) es el enorme: el fondo no lo pone y se queda el color liso hasta
+    # fábrica (`SYS:Prefs/Env-Archive/Desktop/wallpaper`) es el enorme: el fondo no lo pone y se queda el color liso hasta
     # que el centro pone otro. En la imagen de usar, el atardecer.
     hechos = os.path.join(os.path.dirname(os.path.abspath(salida)), "fondos-prueba")
     fondos_prueba.fondos(hechos)
@@ -1343,13 +1345,18 @@ with tempfile.TemporaryDirectory() as t:
         if nombre not in ("apariencia", "fondo", "cajas", "panel"):
             raise SystemExit(f"DASHOS_PREFS: {nombre} no es un Prefs del centro")
         if nombre == "apariencia":
-            # Ajustes en texto: la apariencia de fábrica (`SYS:Prefs/Env-Archive/Escritorio/apariencia`), en texto, de
-            # "claro fondo" o "oscuro violeta" (modo y acento).
+            # Ajustes en texto: la apariencia de fábrica (`SYS:Prefs/Env-Archive/Desktop/appearance`), en texto, de
+            # "light wallpaper" o "dark violet" (modo y acento; valen también los nombres de antes de S53, como
+            # "oscuro zafiro").
             modo, _, acento = contenido.partition(" ")
-            escritorio = os.path.join(raiz, "Prefs", "Env-Archive", "Escritorio")
+            acento = acento.split(" ")[0] or "wallpaper"
+            modo = {"claro": "light", "oscuro": "dark"}.get(modo, modo)
+            acento = {"violeta": "violet", "azul": "blue", "verde": "green", "naranja": "orange", "monocromo": "mono",
+                      "zafiro": "sapphire", "fondo": "wallpaper"}.get(acento, acento)
+            escritorio = os.path.join(raiz, "Prefs", "Env-Archive", "Desktop")
             os.makedirs(escritorio, exist_ok=True)
-            with open(os.path.join(escritorio, "apariencia"), "w") as f:
-                f.write(f"modo = {modo}\nacento = {acento.split(' ')[0] or 'fondo'}\n")
+            with open(os.path.join(escritorio, "appearance"), "w") as f:
+                f.write(f"mode = {modo}\naccent = {acento}\n")
             continue
         if nombre == "fondo":
             # S44, parte 2c: el fondo, el de fábrica (un PNG de SYS:Fondos), como el de las pruebas.
@@ -1365,12 +1372,12 @@ with tempfile.TemporaryDirectory() as t:
         with open(os.path.join(prefs, nombre), "w") as f:
             f.write(contenido.replace("\\n", "\n") + "\n")
         os.chmod(os.path.join(prefs, nombre), 0o600)
-    # S44, parte 2c: el fondo de fábrica (`SYS:Prefs/Env-Archive/Escritorio/fondo`): el que se ve antes de entrar nadie y
-    # el de quien no ha elegido otro.
-    escritorio = os.path.join(raiz, "Prefs", "Env-Archive", "Escritorio")
+    # S44, parte 2c: el fondo de fábrica (`SYS:Prefs/Env-Archive/Desktop/wallpaper`): el que se ve antes de entrar nadie
+    # y el de quien no ha elegido otro.
+    escritorio = os.path.join(raiz, "Prefs", "Env-Archive", "Desktop")
     os.makedirs(escritorio, exist_ok=True)
-    with open(os.path.join(escritorio, "fondo"), "w") as f:
-        f.write(f"fondo = SYS:Fondos/{de_fabrica}\n")
+    with open(os.path.join(escritorio, "wallpaper"), "w") as f:
+        f.write(f"image = SYS:Fondos/{de_fabrica}\n")
     # S10: el cajón de otra persona, de Carla y solo suyo (el dueño se pone abajo, con `duenos`), y un nombre con un
     # tabulador en Imagenes (RedoxFS no admite ':'): el Workbench de Ana no abre lo primero ni enseña lo segundo. En la
     # raíz y en Imagenes, no en `C`: así no cambia lo que ven el selector y el hostil.
