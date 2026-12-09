@@ -35,6 +35,9 @@ pub struct Fichero {
     pub palabras: &'static [&'static str],
     /// Si las líneas son `clave valor` (la clave hasta el primer espacio), sin `=`: `Desktop/monitor` y `Desktop/boxes`.
     pub con_espacio: bool,
+    /// Si un `;` empieza un comentario también a mitad de línea (los del Shell: `letra 13 ; de 9 a 28`): lo de detrás
+    /// se queda como está.
+    pub punto_y_coma: bool,
 }
 
 /// Una pieza de una lista (un widget de la barra): su nombre de antes y el de ahora, sus opciones (antes, ahora) y, por
@@ -48,7 +51,7 @@ pub struct Pieza {
 
 /// Lo que no tiene casi ningún fichero, para no repetirlo.
 const SIMPLE: Fichero =
-    Fichero { viejo: "", nuevo: "", claves: &[], valores: &[], nombres: None, listas: &[], zonas: &[], piezas: &[], palabras: &[], con_espacio: false };
+    Fichero { viejo: "", nuevo: "", claves: &[], valores: &[], nombres: None, listas: &[], zonas: &[], piezas: &[], palabras: &[], con_espacio: false, punto_y_coma: false };
 
 const fn pieza(viejo: &'static str, nuevo: &'static str) -> Pieza {
     Pieza { viejo, nuevo, opciones: &[], valores: &[] }
@@ -239,6 +242,30 @@ const ECUALIZADOR: &[(&str, &str)] = &[
 ];
 const ESPACIAL: &[(&str, &str)] = &[("apagado", "off"), ("ensanchar", "widen"), ("auriculares", "headphones")];
 const LATENCIA: &[(&str, &str)] = &[("para tocar", "low"), ("ahorro", "powersave")];
+
+// Los del Shell (paso 5).
+const TEMA_INDICADOR: &[(&str, &str)] = &[("amiga", "amiga"), ("segmentos", "segments"), ("sobrio", "plain")];
+/// Los segmentos del indicador y sus colores (`color cajon azul claro`): van en las mismas líneas, en una lista.
+const SEGMENTOS: &[(&str, &str)] = &[
+    ("usuario", "user"),
+    ("cajon", "dir"),
+    ("cajón", "dir"),
+    ("codigo", "status"),
+    ("código", "status"),
+    ("trabajos", "jobs"),
+    ("hora", "time"),
+    ("git", "git"),
+    ("negro", "black"),
+    ("rojo", "red"),
+    ("verde", "green"),
+    ("amarillo", "yellow"),
+    ("azul", "blue"),
+    ("magenta", "magenta"),
+    ("cian", "cyan"),
+    ("blanco", "white"),
+    ("claro", "bright"),
+];
+const COLORES_SHELL: &[(&str, &str)] = &[("sistema", "system"), ("claro", "light"), ("oscuro", "dark")];
 
 pub const FICHEROS: &[Fichero] = &[
     Fichero {
@@ -513,6 +540,34 @@ pub const FICHEROS: &[Fichero] = &[
     // Solo cambia el nombre (la clave, `kickstart`, y sus valores se quedan). La máquina lo lee de `ENVARC:` y busca
     // también el de antes (`rom_amiga::FICHERO_ANTES`); esto lo pone en `ENV:` para Ajustes.
     Fichero { viejo: "Amiga/maquina", nuevo: "Amiga/machine", ..SIMPLE },
+    // El indicador y el perfil del Shell: líneas `clave valor`, con `;` para los comentarios. El Shell los lee de
+    // `ENVARC:` y, si no está el nuevo, lee el de antes y lo traduce con esto; aquí están también para `ENV:`. El
+    // historial (`Shell/Historial` → `Shell/History`) no está: es una lista de órdenes, no se traduce, y lo pasa el Shell.
+    Fichero {
+        viejo: "Shell/Indicador",
+        nuevo: "Shell/Prompt",
+        claves: &[("tema", "theme"), ("segmentos", "segments"), ("color", "color")],
+        valores: &[("theme", TEMA_INDICADOR), ("segments", SEGMENTOS), ("color", SEGMENTOS)],
+        palabras: &["segments", "color"],
+        con_espacio: true,
+        punto_y_coma: true,
+        ..SIMPLE
+    },
+    Fichero {
+        viejo: "Shell/Perfil",
+        nuevo: "Shell/Profile",
+        claves: &[
+            ("letra", "font_size"),
+            ("colores", "colors"),
+            ("columnas", "columns"),
+            ("filas", "rows"),
+            ("translucidez", "transparency"),
+        ],
+        valores: &[("colors", COLORES_SHELL)],
+        con_espacio: true,
+        punto_y_coma: true,
+        ..SIMPLE
+    },
     Fichero { viejo: "Sys/locale", nuevo: "Sys/locale", claves: &[("idiomas", "languages"), ("pais", "country"), ("país", "country")], ..SIMPLE },
 ];
 
@@ -701,8 +756,18 @@ fn zona(f: &Fichero, v: &[u8], salida: &mut [u8], n: &mut usize) -> Option<()> {
     }
 }
 
-/// Una línea (sin su salto), traducida.
+/// Una línea (sin su salto), traducida. Con `punto_y_coma`, lo que va desde el `;` se queda.
 fn linea(f: &Fichero, l: &[u8], salida: &mut [u8], n: &mut usize) -> Option<()> {
+    match l.iter().position(|&c| c == b';').filter(|_| f.punto_y_coma) {
+        Some(p) => {
+            sin_comentario(f, &l[..p], salida, n)?;
+            poner(salida, n, &l[p..])
+        }
+        None => sin_comentario(f, l, salida, n),
+    }
+}
+
+fn sin_comentario(f: &Fichero, l: &[u8], salida: &mut [u8], n: &mut usize) -> Option<()> {
     let empieza = l.iter().position(|&c| !es_espacio(c)).unwrap_or(l.len());
     // Lo que separa la clave del valor: el `=`, o (`con_espacio`) el primer espacio tras la clave.
     let igual_en = if f.con_espacio {
@@ -1036,8 +1101,8 @@ program-scale amiga 1 Directory Opus\nmemory amiga 512\nmemory linux 1024\n"
     fn palabras_al_azar() {
         // Palabras, comas y espacios al azar: nunca un pánico ni se pasa del triple.
         let mut x = 11u32;
-        let trozos: &[&str] = &["mosaicos", "=", "red", "pequeño", ",", " ", "\t", "4x2", "@0:6", "\n", "lun", "#", "volumen", "bloques", "reloj"];
-        for viejo in ["Escritorio/centro-control", "Escritorio/avisos", "Escritorio/monitor", "Escritorio/cajas"] {
+        let trozos: &[&str] = &["mosaicos", "=", "red", "pequeño", ",", " ", "\t", "4x2", "@0:6", "\n", "lun", "#", "volumen", "bloques", "reloj", ";", "color", "cajon"];
+        for viejo in ["Escritorio/centro-control", "Escritorio/avisos", "Escritorio/monitor", "Escritorio/cajas", "Shell/Indicador"] {
             for _ in 0..2000 {
                 let mut s = String::new();
                 for _ in 0..(x % 40) {
@@ -1050,6 +1115,29 @@ program-scale amiga 1 Directory Opus\nmemory amiga 512\nmemory linux 1024\n"
                 assert!(traducir(de_viejo(viejo).unwrap(), s.as_bytes(), &mut b).is_some(), "{}: {:?}", viejo, s);
             }
         }
+    }
+
+    #[test]
+    fn shell() {
+        // El indicador: las palabras de los segmentos y de los colores; los comentarios tras `;`, tal cual.
+        assert_eq!(
+            t("Shell/Indicador", "; El indicador del Shell\ntema sobrio            ; amiga, segmentos o sobrio\nsegmentos usuario cajon codigo trabajos hora git\ncolor cajon azul claro ; el cajon en azul\nColor Hora Cian\n"),
+            "; El indicador del Shell\ntheme plain            ; amiga, segmentos o sobrio\nsegments user dir status jobs time git\ncolor dir blue bright ; el cajon en azul\ncolor time cyan\n"
+        );
+        assert_eq!(de_viejo("Shell/Indicador").unwrap().nuevo, "Shell/Prompt");
+        // Lo que no se entiende se queda (y una clave sin valor, como en el monitor): el Shell lo dirá igual que antes, con
+        // su número de línea.
+        assert_eq!(t("Shell/Indicador", "tema sobrio\ncolor cajon fucsia\ntema\nsegmentos;x\n"), "theme plain\ncolor dir fucsia\ntema\nsegmentos;x\n");
+        // El perfil.
+        assert_eq!(
+            t("Shell/Perfil", "; mi perfil\nletra 16\nColores oscuro ; de noche\ncolumnas 120\nfilas 40\ntranslucidez 20\ncolores sistema\n"),
+            "; mi perfil\nfont_size 16\ncolors dark ; de noche\ncolumns 120\nrows 40\ntransparency 20\ncolors system\n"
+        );
+        assert_eq!(de_viejo("Shell/Perfil").unwrap().nuevo, "Shell/Profile");
+        // Lo ya traducido no cambia.
+        let nuevo = "theme segments\nsegments dir jobs status\ncolor dir blue bright\nfont_size 13\ncolors light\n";
+        assert_eq!(t("Shell/Indicador", nuevo), nuevo);
+        assert_eq!(t("Shell/Perfil", nuevo), nuevo);
     }
 
     #[test]

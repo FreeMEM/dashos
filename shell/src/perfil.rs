@@ -1,16 +1,20 @@
 //! El perfil de la ventana del Shell: la letra, los colores y el tamaño con que se abre. Un fichero de texto,
-//! `ENVARC:Shell/Perfil`:
+//! `ENVARC:Shell/Profile`:
 //!
 //! ```text
-//! ; El perfil del Shell
-//! letra 13              ; el tamaño de la letra, de 9 a 28
-//! colores sistema       ; sistema (los del tema del escritorio), claro u oscuro
-//! columnas 80           ; el tamaño con que se abre la ventana, en letras
-//! filas 25
-//! translucidez 0        ; de 0 a 90: cuánto se ve lo de detrás (si el compositor lo da)
+//! ; The Shell profile
+//! font_size 13          ; the size of the text, from 9 to 28
+//! colors system         ; system (those of the desktop theme), light or dark
+//! columns 80            ; the size the window opens with, in characters
+//! rows 25
+//! transparency 0        ; from 0 to 90: how much shows through (if the compositor allows it)
 //! ```
 //!
 //! Lo que no se entiende se dice y se salta; lo que se sale de sus límites se ajusta a ellos.
+//!
+//! S53, paso 5: antes se llamaba `Shell/Perfil`, con las claves en castellano (`letra`, `colores sistema`, `columnas`,
+//! `filas`, `translucidez`). Este lector solo entiende las nuevas: el Shell traduce el de antes al leerlo
+//! (`dashos::ajustes_ingles`).
 
 use alloc::format;
 use alloc::string::String;
@@ -56,32 +60,32 @@ impl Perfil {
             };
             let numero = valor.parse::<u32>().ok();
             let bien = match (clave.to_ascii_lowercase().as_str(), numero) {
-                ("letra", Some(v)) => {
+                ("font_size", Some(v)) => {
                     p.letra = v.clamp(9, 28);
                     true
                 }
-                ("columnas", Some(v)) => {
+                ("columns", Some(v)) => {
                     p.columnas = v.clamp(20, 400) as usize;
                     true
                 }
-                ("filas", Some(v)) => {
+                ("rows", Some(v)) => {
                     p.filas = v.clamp(4, 200) as usize;
                     true
                 }
-                ("translucidez", Some(v)) => {
+                ("transparency", Some(v)) => {
                     p.translucidez = v.min(90);
                     true
                 }
-                ("colores", None) => match valor.to_ascii_lowercase().as_str() {
-                    "sistema" => {
+                ("colors", None) => match valor.to_ascii_lowercase().as_str() {
+                    "system" => {
                         p.colores = Colores::Sistema;
                         true
                     }
-                    "claro" => {
+                    "light" => {
                         p.colores = Colores::Claro;
                         true
                     }
-                    "oscuro" => {
+                    "dark" => {
                         p.colores = Colores::Oscuro;
                         true
                     }
@@ -104,17 +108,20 @@ mod pruebas {
     #[test]
     fn leer_un_perfil() {
         let mut avisos = Vec::new();
-        let p = Perfil::leer(b"; mi perfil\nletra 16\nColores oscuro ; de noche\ncolumnas 120\nfilas 40\ntranslucidez 20\n", &mut avisos);
+        let p = Perfil::leer(b"; my profile\nfont_size 16\nColors dark ; at night\ncolumns 120\nrows 40\ntransparency 20\n", &mut avisos);
         assert_eq!(p, Perfil { letra: 16, colores: Colores::Oscuro, columnas: 120, filas: 40, translucidez: 20 });
         assert!(avisos.is_empty());
         assert_eq!(Perfil::leer(b"", &mut avisos), Perfil::default());
+        // Las claves de antes (S53) ya no valen aquí: el Shell traduce el fichero de antes al leerlo.
+        assert_eq!(Perfil::leer(b"letra 16\ncolores oscuro\n", &mut avisos), Perfil::default());
+        assert_eq!(avisos.len(), 2);
     }
 
     #[test]
     fn un_perfil_roto() {
         let mut avisos = Vec::new();
         // Fuera de sus límites, se ajusta; lo que no se entiende, se dice.
-        let p = Perfil::leer(b"letra 4000\ncolumnas 0\nfilas 99999999999\ntranslucidez 100\ncolores fucsia\nletra\nletra grande\notra 3\nletra 12 13\n", &mut avisos);
+        let p = Perfil::leer(b"font_size 4000\ncolumns 0\nrows 99999999999\ntransparency 100\ncolors fuchsia\nfont_size\nfont_size big\nother 3\nfont_size 12 13\n", &mut avisos);
         assert_eq!(p, Perfil { letra: 28, colores: Colores::Sistema, columnas: 20, filas: 25, translucidez: 90 });
         assert_eq!(avisos.len(), 6);
         avisos.clear();

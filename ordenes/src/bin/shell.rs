@@ -129,9 +129,15 @@ const COLUMNAS: usize = 80;
 /// Lo más que mide el título de una pestaña, en letras.
 const ANCHO_PESTANA: usize = 28;
 /// Los ficheros del Shell en `ENVARC:` (la capa del usuario es `Home:Prefs/Env-Archive/Shell`) y sus complementos.
-const HISTORIAL: &str = "ENVARC:Shell/Historial";
-const INDICADOR: &str = "ENVARC:Shell/Indicador";
-const PERFIL: &str = "ENVARC:Shell/Perfil";
+const HISTORIAL: &str = "ENVARC:Shell/History";
+const INDICADOR: &str = "ENVARC:Shell/Prompt";
+const PERFIL: &str = "ENVARC:Shell/Profile";
+/// Los de antes de S53 (paso 5), que se leen si no está el nuevo. El indicador y el perfil se traducen al leerlos
+/// (`dashos::ajustes_ingles`, por su nombre sin `ENVARC:`) y no se tocan en el disco; el historial se copia entero al
+/// nuevo la primera vez, para que lo que se teclee después vaya detrás.
+const HISTORIAL_ANTES: &str = "ENVARC:Shell/Historial";
+const INDICADOR_ANTES: &str = "ENVARC:Shell/Indicador";
+const PERFIL_ANTES: &str = "ENVARC:Shell/Perfil";
 const COMPLEMENTOS: &str = "S:Shell-Complementos";
 /// Los 16 colores de una terminal, para fondo oscuro y para fondo claro.
 const PALETA_OSCURA: [u32; 16] = [
@@ -1055,7 +1061,7 @@ struct Shell {
     siguiente_panel: u32,
     siguiente_id: u64,
     guardados: Vec<Guardado>,
-    /// Los ajustes del indicador (`ENVARC:Shell/Indicador`).
+    /// Los ajustes del indicador (`ENVARC:Shell/Prompt`).
     indicador: indicador::Ajustes,
     /// Lo mirado en el disco para resaltar: qué, si existe y cuándo se miró.
     vistos: Vec<(String, bool, u64)>,
@@ -1973,6 +1979,8 @@ impl Shell {
                     self.p.consola.editor.historial.borrar();
                     if self.ventana.is_some() {
                         let _ = self.escribir_fichero(HISTORIAL, b"", false);
+                        // El de antes de S53 ya está copiado en el nuevo: que no quede en el disco lo que se borra.
+                        let _ = self.s.borrar(HISTORIAL_ANTES);
                     }
                 } else {
                     for (i, l) in self.p.consola.editor.historial.lineas().iter().enumerate() {
@@ -2401,8 +2409,15 @@ impl Shell {
         let (columnas, filas) = self.ventana.as_ref().map_or((self.columnas, 25), |v| v.de_serie);
         let mut p = Panel::nuevo(id, actual, columnas, filas);
         if self.ventana.is_some() {
-            // El historial guardado; si ha crecido mucho, se deja en lo que se recuerda.
-            if let Ok(d) = self.s.leer_entero(HISTORIAL, 1 << 20) {
+            // El historial guardado; si ha crecido mucho, se deja en lo que se recuerda. Si no está, el de antes de S53,
+            // que se copia tal cual al nuevo (si no, lo que se teclee iría a un fichero nuevo y el de antes no se leería).
+            let guardado = match self.s.leer_entero(HISTORIAL, 1 << 20) {
+                Ok(d) => Ok(d),
+                Err(_) => self.s.leer_entero(HISTORIAL_ANTES, 1 << 20).inspect(|d| {
+                    let _ = self.escribir_fichero(HISTORIAL, d, false);
+                }),
+            };
+            if let Ok(d) = guardado {
                 p.consola.editor.historial.cargar(&d);
                 if d.len() > 256 * 1024 {
                     let texto = p.consola.editor.historial.texto();
@@ -2515,14 +2530,16 @@ impl Shell {
         r
     }
 
-    /// Lee los ajustes del indicador (`ENVARC:Shell/Indicador`); lo que no se entienda se dice en el panel.
+    /// Lee los ajustes del indicador (`ENVARC:Shell/Prompt`, o el de antes); lo que no se entienda se dice en el panel.
     fn leer_indicador(&mut self) {
         let mut avisos = Vec::new();
-        if let Ok(d) = self.s.leer_entero(INDICADOR, indicador::MAX_FICHERO) {
+        let mut fichero = INDICADOR;
+        if let Some((d, f)) = leer_ajuste(&mut self.s, INDICADOR, INDICADOR_ANTES, indicador::MAX_FICHERO) {
             self.indicador = indicador::Ajustes::leer(&d, &mut avisos);
+            fichero = f;
         }
         for aviso in avisos {
-            self.di_linea(&format!("{}: {}", INDICADOR, aviso));
+            self.di_linea(&format!("{}: {}", fichero, aviso));
         }
     }
 
@@ -3384,6 +3401,21 @@ impl Mundo for Mudo {
     }
 }
 
+/// Un ajuste del Shell (`ENVARC:Shell/Prompt`, `ENVARC:Shell/Profile`): sus bytes y el fichero de donde salen. Si no
+/// está `nuevo`, el de antes de S53 (`antes`), traducido (`dashos::ajustes_ingles`); en el disco no se toca.
+fn leer_ajuste(s: &mut Sistema, nuevo: &'static str, antes: &'static str, tope: usize) -> Option<(Vec<u8>, &'static str)> {
+    if let Ok(d) = s.leer_entero(nuevo, tope) {
+        return Some((d, nuevo));
+    }
+    let d = s.leer_entero(antes, tope).ok()?;
+    let f = dashos::ajustes_ingles::de_viejo(antes.trim_start_matches("ENVARC:"))?;
+    // Del triple: ningún nombre nuevo mide más (`ajustes_ingles`, prueba `caben_en_el_triple`).
+    let mut salida = alloc::vec![0u8; d.len() * 3];
+    let n = dashos::ajustes_ingles::traducir(f, &d, &mut salida)?;
+    salida.truncate(n);
+    Some((salida, antes))
+}
+
 /// Pide a `sesiones` que mate el proceso `pid` (uno nuestro): su estado.
 fn matar(pid: u64) -> i32 {
     let mut m = [0u8; 12];
@@ -3413,11 +3445,11 @@ fn principal() -> u64 {
             columnas = x.columnas;
         }
     }
-    // El perfil de la ventana (`ENVARC:Shell/Perfil`): lo que no se entienda se dirá en el primer panel.
+    // El perfil de la ventana (`ENVARC:Shell/Profile`, o el de antes): lo que no se entienda se dirá en el primer panel.
     let mut avisos = Vec::new();
-    let perfil_ = match s.leer_entero(PERFIL, 4096) {
-        Ok(d) => perfil::Perfil::leer(&d, &mut avisos),
-        Err(_) => perfil::Perfil::default(),
+    let (perfil_, fichero_perfil) = match leer_ajuste(&mut s, PERFIL, PERFIL_ANTES, 4096) {
+        Some((d, f)) => (perfil::Perfil::leer(&d, &mut avisos), f),
+        None => (perfil::Perfil::default(), PERFIL),
     };
     let (mut buzon, suyo) = Buzon::nuevo();
     let ventana = if padre.is_some() {
@@ -3484,7 +3516,7 @@ fn principal() -> u64 {
         sh.leer_indicador();
     }
     for aviso in avisos {
-        sh.di_linea(&format!("{}: {}", PERFIL, aviso));
+        sh.di_linea(&format!("{}: {}", fichero_perfil, aviso));
     }
     if let Some(m) = mal {
         sh.di_linea(&m);

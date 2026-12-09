@@ -1,18 +1,21 @@
 //! El indicador del Shell (lo que sale antes de cada línea que se teclea), por segmentos y con temas.
 //!
-//! Sus ajustes son un fichero de texto, `ENVARC:Shell/Indicador` (S0: los ajustes son ficheros que se leen y se
+//! Sus ajustes son un fichero de texto, `ENVARC:Shell/Prompt` (S0: los ajustes son ficheros que se leen y se
 //! cambian a mano):
 //!
 //! ```text
-//! ; El indicador del Shell
-//! tema segmentos            ; amiga, segmentos o sobrio
-//! segmentos cajon codigo trabajos hora
-//! color cajon azul          ; negro rojo verde amarillo azul magenta cian blanco, y con "claro" detrás
+//! ; The Shell prompt
+//! theme segments            ; amiga, segments or plain
+//! segments dir status jobs time
+//! color dir blue            ; black red green yellow blue magenta cyan white, and "bright" after it
 //! ```
 //!
-//! Segmentos: `usuario`, `cajon`, `codigo` (solo si la última orden no acabó bien), `trabajos` (si hay de fondo),
-//! `hora` y `git` (el hueco para cuando haya git: sin rama, no sale). Lo que no se entiende del fichero se dice y se
-//! salta; con un fichero vacío o roto queda el de serie.
+//! Segmentos: `user` (el usuario), `dir` (el cajón), `status` (el código, solo si la última orden no acabó bien), `jobs`
+//! (los trabajos, si hay de fondo), `time` (la hora) y `git` (el hueco para cuando haya git: sin rama, no sale). Lo que
+//! no se entiende del fichero se dice y se salta; con un fichero vacío o roto queda el de serie.
+//!
+//! S53, paso 5: antes se llamaba `Shell/Indicador`, con las palabras en castellano (`tema sobrio`, `color cajon azul
+//! claro`). Este lector solo entiende las nuevas: el Shell traduce el de antes al leerlo (`dashos::ajustes_ingles`).
 
 use crate::consola::{paleta, Celda, Color, NEGRITA, NORMAL, SOBRE_FONDO};
 use alloc::format;
@@ -46,9 +49,9 @@ pub enum Segmento {
 }
 
 const NOMBRES: &[(&str, Segmento)] =
-    &[("usuario", Segmento::Usuario), ("cajon", Segmento::Cajon), ("codigo", Segmento::Codigo), ("trabajos", Segmento::Trabajos), ("hora", Segmento::Hora), ("git", Segmento::Git)];
+    &[("user", Segmento::Usuario), ("dir", Segmento::Cajon), ("status", Segmento::Codigo), ("jobs", Segmento::Trabajos), ("time", Segmento::Hora), ("git", Segmento::Git)];
 
-const COLORES: &[&str] = &["negro", "rojo", "verde", "amarillo", "azul", "magenta", "cian", "blanco"];
+const COLORES: &[&str] = &["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ajustes {
@@ -86,7 +89,7 @@ fn color_de(palabras: &[&str]) -> Option<Color> {
     let n = COLORES.iter().position(|c| c.eq_ignore_ascii_case(primera))? as u8;
     match palabras.get(1) {
         None => Some(paleta(n)),
-        Some(c) if c.eq_ignore_ascii_case("claro") && palabras.len() == 2 => Some(paleta(n + 8)),
+        Some(c) if c.eq_ignore_ascii_case("bright") && palabras.len() == 2 => Some(paleta(n + 8)),
         _ => None,
     }
 }
@@ -104,22 +107,22 @@ impl Ajustes {
             let palabras: Vec<&str> = linea.split_whitespace().collect();
             let Some((clave, resto)) = palabras.split_first() else { continue };
             let bien = match clave.to_ascii_lowercase().as_str() {
-                "tema" => match resto {
+                "theme" => match resto {
                     [t] if t.eq_ignore_ascii_case("amiga") => {
                         a.tema = Tema::Amiga;
                         true
                     }
-                    [t] if t.eq_ignore_ascii_case("segmentos") => {
+                    [t] if t.eq_ignore_ascii_case("segments") => {
                         a.tema = Tema::Segmentos;
                         true
                     }
-                    [t] if t.eq_ignore_ascii_case("sobrio") => {
+                    [t] if t.eq_ignore_ascii_case("plain") => {
                         a.tema = Tema::Sobrio;
                         true
                     }
                     _ => false,
                 },
-                "segmentos" => {
+                "segments" => {
                     let s: Vec<Option<Segmento>> = resto.iter().map(|p| NOMBRES.iter().find(|x| x.0.eq_ignore_ascii_case(p)).map(|x| x.1)).collect();
                     if s.len() <= MAX_SEGMENTOS && s.iter().all(|x| x.is_some()) {
                         a.segmentos = s.into_iter().flatten().collect();
@@ -210,10 +213,10 @@ mod pruebas {
         let mal = Datos { codigo: 20, trabajos: 2, ..d.clone() };
         assert_eq!(texto(&a.pintar(&mal)), " Home:Trabajo  [2]  20  ");
         let mut avisos = Vec::new();
-        let amiga = Ajustes::leer(b"tema amiga\n", &mut avisos);
+        let amiga = Ajustes::leer(b"theme amiga\n", &mut avisos);
         assert_eq!(texto(&amiga.pintar(&mal)), "1.Home:Trabajo> ");
         assert!(amiga.pintar(&mal).iter().all(|x| x.letra == NORMAL && x.fondo == NORMAL));
-        let sobrio = Ajustes::leer(b"TEMA Sobrio\nsegmentos usuario cajon hora git codigo\ncolor cajon verde claro\n", &mut avisos);
+        let sobrio = Ajustes::leer(b"THEME Plain\nsegments user dir time git status\ncolor dir green bright\n", &mut avisos);
         let c = sobrio.pintar(&mal);
         assert_eq!(texto(&c), "Ana Home:Trabajo 09:05 20 > ");
         assert_eq!((c[4].letra, c[4].fondo), (paleta(10), NORMAL));
@@ -226,18 +229,22 @@ mod pruebas {
     #[test]
     fn un_fichero_roto() {
         let mut avisos = Vec::new();
-        let a = Ajustes::leer(b"; solo comentarios\n\n   \ntema arcoiris\nsegmentos cajon nada\ncolor cajon fucsia\ncolor nada rojo\ncolor cajon rojo claro claro\notra cosa\ntema\n", &mut avisos);
+        let a = Ajustes::leer(b"; solo comentarios\n\n   \ntheme rainbow\nsegments dir nothing\ncolor dir fuchsia\ncolor nothing red\ncolor dir red bright bright\nother thing\ntheme\n", &mut avisos);
         assert_eq!(a, Ajustes::default());
         assert_eq!(avisos.len(), 7);
-        assert_eq!(avisos[0], "línea 4: no se entiende \"tema arcoiris\"");
+        assert_eq!(avisos[0], "línea 4: no se entiende \"theme rainbow\"");
+        // Las palabras de antes (S53) ya no valen aquí: el Shell traduce el fichero de antes al leerlo.
+        avisos.clear();
+        assert_eq!(Ajustes::leer(b"tema sobrio\nsegmentos cajon\ncolor cajon azul claro\n", &mut avisos), Ajustes::default());
+        assert_eq!(avisos.len(), 3);
         // No es texto, o es enorme, o trae demasiados segmentos: queda el de serie y no rompe.
         avisos.clear();
         assert_eq!(Ajustes::leer(&[0xff, 0xfe, 0, 1], &mut avisos), Ajustes::default());
         assert_eq!(avisos, ["el fichero no es texto"]);
         avisos.clear();
-        let enorme = "color cajon rojo\n".repeat(100_000);
+        let enorme = "color dir red\n".repeat(100_000);
         let _ = Ajustes::leer(enorme.as_bytes(), &mut avisos);
-        let muchos = format!("segmentos {}", "cajon ".repeat(50));
+        let muchos = format!("segments {}", "dir ".repeat(50));
         assert_eq!(Ajustes::leer(muchos.as_bytes(), &mut avisos).segmentos.len(), 3);
         // Líneas raras por miles: los avisos tienen tope.
         avisos.clear();

@@ -1,5 +1,5 @@
 //! El historial de lo tecleado: con tope, sin repetir la última, con búsqueda por prefijo y por contenido, y como texto
-//! para guardarlo entre sesiones (`ENVARC:Shell/Historial`, una línea por orden).
+//! para guardarlo entre sesiones (`ENVARC:Shell/History`, una línea por orden; antes de S53, `Shell/Historial`).
 //!
 //! Lo que se lee de un fichero puede venir dañado: bytes que no son texto, líneas enormes, letras de control. Lo que
 //! no vale se salta; lo demás sigue.
