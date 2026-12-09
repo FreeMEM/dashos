@@ -2653,8 +2653,10 @@ fn comprobar_nombres(app: &mut App) {
         None => String::from("sin ese nombre"),
     };
     let casos = ["C:Commands", "LIBS:", "ENVARC:Sys", "T:", "Programs:hola", "Home:../DeCarla", "SYS:/Libs", "Nada:x", "Amiga:", "SYS:DeCarla"];
+    // `ENVARC:Sys`, en la primera capa donde exista: la de Ana (`Home:Prefs/Env-Archive`), que en el disco de pruebas
+    // lleva su `Sys/locale` (elige el castellano, S53), antes que la del sistema.
     let quiere = [
-        "SYS:C/Commands", "SYS:Libs", "SYS:Prefs/Env-Archive/Sys", "RAM:T", "SYS:Programs/hola", "ese camino no vale", "ese camino no vale", "sin ese nombre",
+        "SYS:C/Commands", "SYS:Libs", "Home:Prefs/Env-Archive/Sys", "RAM:T", "SYS:Programs/hola", "ese camino no vale", "ese camino no vale", "sin ese nombre",
         "sin ese nombre", "SYS:DeCarla",
     ];
     let dan: Vec<String> = casos.iter().map(|c| ver(app, c)).collect();
