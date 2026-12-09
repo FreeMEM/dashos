@@ -1251,7 +1251,9 @@ impl Clase for Lista {
                 continue;
             }
             // S55: lo que no quepa (antes de las columnas), cortado con "…".
-            let cabe = fila.x + fila.w - 16 - resto.len() as i32 * COLUMNA - x_texto - if resto.is_empty() { 0 } else { 8 };
+            // (con icono, como se mide: 6 hasta el borde; sin él, 16)
+            let derecha = if x_texto == fila.x + 16 { 16 } else { 6 };
+            let cabe = fila.x + fila.w - derecha - resto.len() as i32 * COLUMNA - x_texto - if resto.is_empty() { 0 } else { 8 };
             let corto = cortar_con_puntos(f, primera_parte, tam, cabe.max(0));
             f.dibujar(l, x_texto, base, &corto, tam, tinta);
             for (j, c) in resto.iter().enumerate() {
