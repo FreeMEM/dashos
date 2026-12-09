@@ -5,6 +5,7 @@
 
 extern crate alloc;
 
+pub mod cajas;
 pub mod controles;
 pub mod grupos;
 pub mod lienzo;

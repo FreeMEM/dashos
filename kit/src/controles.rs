@@ -47,8 +47,16 @@ impl Clase for Texto {
     fn medida(&self, attrs: &BTreeMap<Atr, Valor>, ctx: &mut Contexto) -> Medida {
         let (tam, titulo, _) = estilo_texto(attrs, &ctx.tema);
         let f = if titulo { &mut ctx.medium } else { &mut ctx.regular };
-        let m = f.medir(&texto_de(attrs), tam);
+        let t = texto_de(attrs);
+        let m = f.medir(&t, tam);
         let alto = alto_de_linea(tam).max(m.alto());
+        // S55: partido en líneas, de ancho su palabra más larga y de alto las líneas que salen con el ancho que tuvo.
+        if attrs.get(&atr::PARTIR).is_some_and(Valor::bool) {
+            let dado = attrs.get(&atr::ANCHO_DADO).map_or(0, Valor::int) as i32;
+            let palabra = t.split([' ', '\n']).map(|p| f.medir(p, tam).ancho).max().unwrap_or(0);
+            let n = partir_lineas(f, &t, tam, if dado > 0 { dado } else { SIN_MAX }).len().max(1) as i32;
+            return Medida { min: (palabra, n * alto), max: (SIN_MAX, n * alto), peso: 100 };
+        }
         Medida { min: (m.ancho, alto), max: (SIN_MAX, alto), peso: 100 }
     }
 
@@ -56,10 +64,57 @@ impl Clase for Texto {
         let (tam, titulo, tinta) = estilo_texto(attrs, &ctx.tema);
         let f = if titulo { &mut ctx.medium } else { &mut ctx.regular };
         let t = texto_de(attrs);
+        if attrs.get(&atr::PARTIR).is_some_and(Valor::bool) {
+            let lineas = partir_lineas(f, &t, tam, r.w);
+            let alto = alto_de_linea(tam).max(f.medir("Ág", tam).alto());
+            let arriba = r.y + (r.h - alto * lineas.len() as i32).max(0) / 2;
+            for (k, linea) in lineas.iter().enumerate() {
+                let m = f.medir(linea, tam);
+                let base = arriba + k as i32 * alto + (alto - m.alto()) / 2 + m.sube;
+                f.dibujar(l, r.x, base, linea, tam, tinta);
+            }
+            return;
+        }
         let m = f.medir(&t, tam);
         let base = r.y + (r.h - m.alto()) / 2 + m.sube;
         f.dibujar(l, r.x, base, &t, tam, tinta);
     }
+}
+
+/// S55: un texto partido en líneas que quepan en `ancho` (por palabras; un salto de línea parte siempre). Una palabra
+/// que no cabe sola va en su línea, entera.
+pub fn partir_lineas(f: &mut Fuente, t: &str, tam: u32, ancho: i32) -> Vec<alloc::string::String> {
+    let mut out = Vec::new();
+    for parrafo in t.split('\n') {
+        let mut linea = alloc::string::String::new();
+        for palabra in parrafo.split(' ').filter(|p| !p.is_empty()) {
+            let prueba = if linea.is_empty() { alloc::string::String::from(palabra) } else { alloc::format!("{} {}", linea, palabra) };
+            if !linea.is_empty() && f.medir(&prueba, tam).ancho > ancho {
+                out.push(core::mem::replace(&mut linea, alloc::string::String::from(palabra)));
+            } else {
+                linea = prueba;
+            }
+        }
+        out.push(linea);
+    }
+    out
+}
+
+/// S55: el texto cortado con "…" para que quepa en `ancho` (entero si cabe).
+pub fn cortar_con_puntos(f: &mut Fuente, t: &str, tam: u32, ancho: i32) -> alloc::string::String {
+    if f.medir(t, tam).ancho <= ancho {
+        return alloc::string::String::from(t);
+    }
+    let puntos = if f.tiene('…') { "…" } else { "..." };
+    let cortes: Vec<usize> = t.char_indices().map(|(i, _)| i).collect();
+    // La parte más larga que cabe con los puntos detrás (búsqueda binaria entre los cortes).
+    let (mut a, mut b) = (0usize, cortes.len());
+    while a < b {
+        let m = (a + b).div_ceil(2);
+        let prueba = alloc::format!("{}{}", t[..cortes[m.min(cortes.len() - 1)]].trim_end(), puntos);
+        if m < cortes.len() && f.medir(&prueba, tam).ancho <= ancho { a = m } else { b = m - 1 }
+    }
+    alloc::format!("{}{}", t[..cortes.get(a).copied().unwrap_or(0)].trim_end(), puntos)
 }
 
 /// El alto de línea de Material 3 para cada tamaño de su escala de tipos (headline small 24/32, title large 22/28,
@@ -940,6 +995,23 @@ impl Lista {
         attrs.get(&atr::FILAS).map_or(5, Valor::int).max(1)
     }
 
+    /// S55: las filas que se ven en el sitio que tiene (las pone `Interfaz` al colocar; al menos `FILAS`).
+    fn visibles(attrs: &BTreeMap<Atr, Valor>) -> i64 {
+        attrs.get(&atr::VISIBLES).map_or(0, Valor::int).max(Self::filas(attrs))
+    }
+
+    /// S55: si no tiene filas (sin opciones, o una sola vacía).
+    fn vacia(attrs: &BTreeMap<Atr, Valor>) -> bool {
+        let o = Ciclo::opciones(attrs);
+        o.is_empty() || (o.len() == 1 && o[0].is_empty())
+    }
+
+    /// S55: si se le ve la barra (más filas que las que se ven): el carril, a la derecha.
+    fn carril(attrs: &BTreeMap<Atr, Valor>, r: Rect) -> Option<Rect> {
+        let n = Ciclo::opciones(attrs).len() as i64;
+        (n > Self::visibles(attrs) && attrs.get(&atr::ESTILO).map_or(0, Valor::int) != 1).then(|| Rect::new(r.x + r.w - 10, r.y + 4, 6, r.h - 8))
+    }
+
     /// La fila actual: la elegida, o la primera que se ve si no hay.
     fn actual(attrs: &BTreeMap<Atr, Valor>) -> i64 {
         let n = Ciclo::opciones(attrs).len() as i64;
@@ -970,7 +1042,7 @@ impl Lista {
             return Vec::new();
         }
         let v = v.clamp(0, n - 1);
-        let filas = Self::filas(attrs);
+        let filas = Self::visibles(attrs);
         let primera = attrs.get(&atr::PRIMERA).map_or(0, Valor::int);
         let primera = if v < primera { v } else if v >= primera + filas { v - filas + 1 } else { primera };
         alloc::vec![(atr::PRIMERA, Valor::Int(primera)), (atr::VALOR, Valor::Int(v))]
@@ -979,6 +1051,9 @@ impl Lista {
 
 /// El ancho de cada columna de una lista con tabuladores (trasfondo).
 const COLUMNA: i32 = 76;
+
+/// S55: lo más ancho que pide una lista elástica (`atr::ELASTICO`).
+const ANCHO_ELASTICO: i32 = 240;
 
 /// Estilo 2, "de ajustes" (Ajustes, 2026-12-01): cada fila "Etiqueta: valor" es un ajuste; con sí o no, un interruptor a
 /// la derecha; con otro valor, el valor y una flecha. Un clic en esa zona (`ZONA_AJUSTE` por la derecha) lo cambia, como
@@ -1029,9 +1104,15 @@ impl Clase for Lista {
         let alto = Self::filas(attrs) as i32 * fila_lista();
         let con_iconos = attrs.get(&atr::ICONOS).is_some_and(|v| !v.texto().is_empty());
         let ajustes = attrs.get(&atr::ESTILO).map_or(0, Valor::int) == ESTILO_AJUSTES;
+        let crece = ajustes || attrs.get(&atr::CRECE).is_some_and(Valor::bool);
         // Con iconos: 8, el de 20, 6, el texto y 6 (8 más que sin ellos). De ajustes, el sitio de su control.
-        // La de ajustes crece hacia abajo con lo que sobre (se ven más filas).
-        Medida { min: (ancho + 32 + if con_iconos { 8 } else { 0 } + if ajustes { ZONA_AJUSTE / 2 } else { 0 }, alto), max: (SIN_MAX, if ajustes { SIN_MAX } else { alto }), peso: 100 }
+        // La de ajustes (y la que crece) crece hacia abajo con lo que sobre (se ven más filas).
+        let mut w = ancho + 32 + if con_iconos { 8 } else { 0 } + if ajustes { ZONA_AJUSTE / 2 } else { 0 };
+        // S55: elástica: no pide todo su texto (lo que no quepa se corta con "…").
+        if attrs.get(&atr::ELASTICO).is_some_and(Valor::bool) {
+            w = w.min(ANCHO_ELASTICO);
+        }
+        Medida { min: (w, alto), max: (SIN_MAX, if crece { SIN_MAX } else { alto }), peso: 100 }
     }
 
     fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
@@ -1051,10 +1132,36 @@ impl Clase for Lista {
         if !navegacion {
             l.redondeado(r, 12, t.contenedor_bajo());
         }
+        // S55: vacía, lo que diga `VACIA`, en el centro y en el color suave.
+        if Self::vacia(attrs) {
+            let dice = attrs.get(&atr::VACIA).map(Valor::texto).unwrap_or_default();
+            if !dice.is_empty() {
+                let tam = t.letra_etiqueta;
+                let dice = cortar_con_puntos(&mut ctx.regular, &dice, tam, r.w - 32);
+                let m = ctx.regular.medir(&dice, tam);
+                let tinta = if e.desactivado { tema::apagado(t.sobre_variante_superficie) } else { t.sobre_variante_superficie };
+                ctx.regular.dibujar(l, r.x + (r.w - m.ancho) / 2, r.y + (r.h - m.alto()) / 2 + m.sube, &dice, tam, tinta);
+            }
+            return;
+        }
         l.recortar(r);
-        let visibles = if ajustes { (Self::filas(attrs) as usize).max((r.h / fila_lista()) as usize) } else { Self::filas(attrs) as usize };
+        let visibles = (Self::filas(attrs) as usize).max((r.h / fila_lista()) as usize);
+        // S55: con la barra a la vista, el texto no llega a ella.
+        let carril = Self::carril(attrs, r);
+        let r_texto = if carril.is_some() { Rect::new(r.x, r.y, r.w - 8, r.h) } else { r };
+        let lisa = !navegacion && !ajustes;
+        let hasta = l.recorte();
         for (k, o) in opciones.iter().enumerate().skip(primera).take(visibles) {
-            let fila = Rect::new(r.x, r.y + (k - primera) as i32 * fila_lista(), r.w, fila_lista());
+            let fila = Rect::new(r_texto.x, r.y + (k - primera) as i32 * fila_lista(), r_texto.w, fila_lista());
+            // S55: lo que no se ve (fuera del recorte: una lista larga en un grupo que se desplaza) no se pinta.
+            if fila.cruce(hasta).vacio() {
+                continue;
+            }
+            // S55: la lista de Material 3 con separadores: una raya entre filas (la variante del contorno), con 16 de
+            // aire a los lados; no junto a la elegida, que va en su píldora.
+            if lisa && k > primera && k as i64 != elegida && k as i64 - 1 != elegida {
+                l.rellenar(Rect::new(fila.x + 16, fila.y, fila.w - 32, 1), t.variante_contorno);
+            }
             if ajustes && es_cabecera(o) {
                 let titulo = &o[CABECERA_AJUSTES.len()..];
                 // La de la lista (la regular en ajustes), del tamaño de una etiqueta, pegada a la fila de debajo.
@@ -1129,12 +1236,21 @@ impl Clase for Lista {
                 }
                 continue;
             }
-            f.dibujar(l, x_texto, base, primera_parte, tam, tinta);
+            // S55: lo que no quepa (antes de las columnas), cortado con "…".
+            let cabe = fila.x + fila.w - 16 - resto.len() as i32 * COLUMNA - x_texto - if resto.is_empty() { 0 } else { 8 };
+            let corto = cortar_con_puntos(f, primera_parte, tam, cabe.max(0));
+            f.dibujar(l, x_texto, base, &corto, tam, tinta);
             for (j, c) in resto.iter().enumerate() {
                 let derecha = fila.x + fila.w - 16 - (resto.len() - 1 - j) as i32 * COLUMNA;
                 let w = f.medir(c, tam).ancho;
                 f.dibujar(l, derecha - w, base, c, tam, tinta);
             }
+        }
+        // S55: la barra (cuando hay más filas de las que se ven): el agarre, redondo, del color del texto al 38 %.
+        if let Some(c) = carril {
+            let n = opciones.len() as i32;
+            let (desde, largo) = crate::cajas::agarre(c.h, visibles as i32 * fila_lista(), n * fila_lista(), primera as i32 * fila_lista());
+            l.redondeado(Rect::new(c.x, c.y + desde, c.w, largo), c.w / 2, tema::con_opacidad(t.sobre_superficie, 97));
         }
         l.soltar_recorte();
     }
@@ -1147,15 +1263,32 @@ impl Clase for Lista {
         true
     }
 
+    fn zona_foco(&self, attrs: &BTreeMap<Atr, Valor>, r: Rect) -> Rect {
+        let primera = attrs.get(&atr::PRIMERA).map_or(0, Valor::int);
+        let k = (Self::actual(attrs) - primera).clamp(0, Self::visibles(attrs) - 1) as i32;
+        Rect::new(r.x, r.y + k * fila_lista(), r.w, fila_lista()).cruce(r)
+    }
+
     /// La rueda desplaza la lista (`PRIMERA`) sin cambiar la elegida, sin pasar del principio ni del final.
     fn rueda(&self, attrs: &BTreeMap<Atr, Valor>, pasos: i32) -> Vec<(Atr, Valor)> {
         let n = Ciclo::opciones(attrs).len() as i64;
         let primera = attrs.get(&atr::PRIMERA).map_or(0, Valor::int);
-        let nueva = (primera + pasos as i64).clamp(0, (n - Self::filas(attrs)).max(0));
+        let nueva = (primera + pasos as i64).clamp(0, (n - Self::visibles(attrs)).max(0));
         if nueva == primera { Vec::new() } else { alloc::vec![(atr::PRIMERA, Valor::Int(nueva))] }
     }
 
     fn arrastrar(&self, attrs: &BTreeMap<Atr, Valor>, r: Rect, x: i32, y: i32) -> Vec<(Atr, Valor)> {
+        // S55: en la barra, desplaza (el centro del agarre va al ratón) sin elegir.
+        if let Some(c) = Self::carril(attrs, r).filter(|_| x >= r.x + r.w - 16) {
+            let n = Ciclo::opciones(attrs).len() as i32;
+            let vis = Self::visibles(attrs) as i32;
+            let d = crate::cajas::desde_agarre(c.h, vis * fila_lista(), n * fila_lista(), y - c.y);
+            let p = ((d + fila_lista() / 2) / fila_lista()).clamp(0, (n - vis).max(0));
+            return alloc::vec![(atr::PRIMERA, Valor::Int(p as i64))];
+        }
+        if Self::vacia(attrs) {
+            return Vec::new();
+        }
         let primera = attrs.get(&atr::PRIMERA).map_or(0, Valor::int);
         let k = primera + ((y - r.y).max(0) / fila_lista()) as i64;
         let opciones = Ciclo::opciones(attrs);
@@ -1217,7 +1350,17 @@ pub enum Hijo {
     Fila(Vec<Hijo>),
     Columna(Vec<Hijo>),
     Espacio(i32),
+    /// S55: lo de dentro se desplaza (con barras si no cabe); el objeto es un `cajas::Desplazable`.
+    Desplazar(Obj, alloc::boxed::Box<Hijo>),
+    /// S55: lo de dentro, en un marco con título; el objeto es un `cajas::Recuadro`.
+    Recuadro(Obj, alloc::boxed::Box<Hijo>),
+    /// S55: una fila que baja a la línea siguiente lo que no cabe; con `al_final`, pegada a la derecha (una barra de
+    /// botones). Como en una fila, su primer hijo puede ser una `Marca`.
+    Flujo { al_final: bool, hijos: Vec<Hijo> },
 }
+
+/// S55: lo que no cambia de un grupo que se desplaza entre colocar y colocar: cuánto se desplazó.
+type Desplazados = BTreeMap<Obj, (i32, i32)>;
 
 /// El menú de un desplegable, abierto: de qué objeto, la opción actual (la del teclado, o la que tiene el ratón
 /// encima), la primera que se ve (si no caben todas), sobre cuál está el ratón y si se pulsó dentro.
@@ -1278,6 +1421,14 @@ pub struct Interfaz {
     pub abrir_fuera: bool,
     /// Cómo quedó el último dibujo: con esto, `dibujar_cambios` repinta solo lo que cambió.
     dibujado: Option<Dibujado>,
+    /// S55: lo que se ve de cada objeto que está dentro de un grupo que se desplaza (los demás, todo).
+    pub recortes: BTreeMap<Obj, Rect>,
+    /// S55: el grupo que se desplaza en el que está cada objeto (el más de dentro).
+    dentro_de: BTreeMap<Obj, Obj>,
+    /// S55: lo ancho que tuvo cada `Hijo::Flujo` la última vez, en orden.
+    pistas_flujo: Vec<i32>,
+    /// S55: lo desplazado con que se colocó cada grupo que se desplaza.
+    desplazados: Desplazados,
 }
 
 /// Lo que hace falta saber del último dibujo para repintar solo lo que cambia: si algo de esto es distinto, se repinta
@@ -1372,6 +1523,10 @@ impl Interfaz {
             elegidos: alloc::collections::VecDeque::new(),
             abrir_fuera: false,
             dibujado: None,
+            recortes: BTreeMap::new(),
+            dentro_de: BTreeMap::new(),
+            pistas_flujo: Vec::new(),
+            desplazados: BTreeMap::new(),
         }
     }
 
@@ -1437,7 +1592,7 @@ impl Interfaz {
     }
 
     /// El nodo de `h` y los objetos de sus hojas, en orden (un `Espacio` es una hoja sin objeto).
-    fn nodo(&mut self, h: &Hijo) -> (Nodo, Vec<Option<Obj>>) {
+    fn nodo(&mut self, h: &Hijo, flujo: &mut usize) -> (Nodo, Vec<Option<Obj>>) {
         match h {
             Hijo::Obj(o) => {
                 let obj = self.arbol.objeto(*o).unwrap();
@@ -1456,7 +1611,7 @@ impl Interfaz {
                     if self.oculto(h) {
                         continue;
                     }
-                    let (n, o) = self.nodo(h);
+                    let (n, o) = self.nodo(h, flujo);
                     hijos.push(n);
                     objs.extend(o);
                 }
@@ -1464,6 +1619,68 @@ impl Interfaz {
                 // Entre controles, el hueco de las medidas (8 con Material 3); el margen de dentro de un grupo, 0.
                 (Nodo::Grupo { horizontal, espacio: tema::medidas().hueco, margen: 0, hijos }, objs)
             }
+            Hijo::Flujo { al_final, hijos: hs } => {
+                let k = *flujo;
+                *flujo += 1;
+                let mut hijos = Vec::new();
+                let mut objs = Vec::new();
+                for h in hs {
+                    if self.oculto(h) {
+                        continue;
+                    }
+                    let (n, o) = self.nodo(h, flujo);
+                    hijos.push(n);
+                    objs.extend(o);
+                }
+                let ancho = self.pistas_flujo.get(k).copied().unwrap_or(0);
+                (Nodo::Flujo { espacio: tema::medidas().hueco, al_final: *al_final, ancho, hijos }, objs)
+            }
+            Hijo::Desplazar(o, hijo) => {
+                let leer = |a| self.arbol.leer(*o, a).map_or(0, Valor::int) as i32;
+                let ejes = self.arbol.leer(*o, atr::EJES).map_or(1, Valor::int).clamp(1, 3) as u8;
+                let desplazado = (leer(atr::DESPLAZADO_X), leer(atr::DESPLAZADO));
+                let (n, objs) = self.nodo(hijo, flujo);
+                let mut todos = alloc::vec![Some(*o)];
+                todos.extend(objs);
+                (Nodo::Desplazar { ejes, desplazado, hijo: alloc::boxed::Box::new(n) }, todos)
+            }
+            Hijo::Recuadro(o, hijo) => {
+                let obj = self.arbol.objeto(*o).unwrap();
+                let m = obj.clase.medida(&obj.attrs, &mut self.ctx);
+                let (n, objs) = self.nodo(hijo, flujo);
+                let mut todos = alloc::vec![Some(*o)];
+                todos.extend(objs);
+                (Nodo::Marco { relleno: crate::cajas::Recuadro::relleno(), arriba: m.min.1, ancho: m.min.0, hijo: alloc::boxed::Box::new(n) }, todos)
+            }
+        }
+    }
+
+    /// S55: apunta en qué grupo que se desplaza está cada objeto (el más de dentro).
+    fn marcar_dentro(&self, h: &Hijo, padre: Option<Obj>, out: &mut BTreeMap<Obj, Obj>) {
+        match h {
+            Hijo::Obj(o) => {
+                if let Some(p) = padre {
+                    out.insert(*o, p);
+                }
+            }
+            Hijo::Fila(hs) | Hijo::Columna(hs) | Hijo::Flujo { hijos: hs, .. } => {
+                for x in hs.iter().filter(|x| !self.oculto(x)) {
+                    self.marcar_dentro(x, padre, out);
+                }
+            }
+            Hijo::Desplazar(o, hijo) => {
+                if let Some(p) = padre {
+                    out.insert(*o, p);
+                }
+                self.marcar_dentro(hijo, Some(*o), out);
+            }
+            Hijo::Recuadro(o, hijo) => {
+                if let Some(p) = padre {
+                    out.insert(*o, p);
+                }
+                self.marcar_dentro(hijo, padre, out);
+            }
+            Hijo::Espacio(_) => {}
         }
     }
 
@@ -1472,7 +1689,8 @@ impl Interfaz {
         let de = |o: &Obj| self.arbol.objeto(*o).map(|x| (x.clase.nombre() == "marca", x.attrs.get(&atr::OCULTO).is_some_and(Valor::bool)));
         match h {
             Hijo::Obj(o) => de(o).is_some_and(|(marca, oculto)| marca || oculto),
-            Hijo::Fila(hs) | Hijo::Columna(hs) => matches!(hs.first(), Some(Hijo::Obj(o)) if de(o) == Some((true, true))),
+            Hijo::Fila(hs) | Hijo::Columna(hs) | Hijo::Flujo { hijos: hs, .. } => matches!(hs.first(), Some(Hijo::Obj(o)) if de(o) == Some((true, true))),
+            Hijo::Desplazar(o, _) | Hijo::Recuadro(o, _) => de(o).is_some_and(|(_, oculto)| oculto),
             Hijo::Espacio(_) => false,
         }
     }
@@ -1480,7 +1698,7 @@ impl Interfaz {
     /// Lo mínimo que mide, con el `margen` alrededor.
     pub fn medida(&mut self) -> Medida {
         let raiz = core::mem::replace(&mut self.raiz, Hijo::Fila(Vec::new()));
-        let (n, _) = self.nodo(&raiz);
+        let (n, _) = self.nodo(&raiz, &mut 0);
         self.raiz = raiz;
         let m = grupos::medir(&n);
         let dos = 2 * self.margen;
@@ -1493,17 +1711,64 @@ impl Interfaz {
 
     /// Coloca los objetos en `r` (con el `margen` alrededor).
     pub fn colocar(&mut self, r: Rect) {
-        let raiz = core::mem::replace(&mut self.raiz, Hijo::Fila(Vec::new()));
-        let (n, objs) = self.nodo(&raiz);
-        self.raiz = raiz;
-        let mut rects = Vec::new();
         // S10: la fila de menús arriba; lo demás, debajo.
         let fila = self.alto_menus();
         if let Some(mn) = self.menus.as_mut() {
             mn.colocar(Rect::new(r.x + 8, r.y, r.w - 16, crate::menus::FILA), r, &mut self.ctx.regular, &mut self.ctx.medium);
         }
-        grupos::colocar(&n, Rect::new(r.x, r.y + fila, r.w, r.h - fila).dentro(self.margen), &mut rects);
-        self.sitios = objs.into_iter().zip(rects).filter_map(|(o, r)| Some((o?, r))).collect();
+        let dentro = Rect::new(r.x, r.y + fila, r.w, r.h - fila).dentro(self.margen);
+        // S55: lo que mide distinto según su ancho (un texto que se parte, una fila que baja de línea) se mide con el
+        // ancho de la vez anterior; si el que le toca es otro, se vuelve a colocar (dos vueltas suelen bastar).
+        for _ in 0..4 {
+            let raiz = core::mem::replace(&mut self.raiz, Hijo::Fila(Vec::new()));
+            let (n, objs) = self.nodo(&raiz, &mut 0);
+            self.raiz = raiz;
+            let c = grupos::colocar_todo(&n, dentro);
+            self.sitios.clear();
+            self.recortes.clear();
+            self.desplazados.clear();
+            let mut otra = false;
+            for (o, h) in objs.into_iter().zip(&c.hojas) {
+                let Some(o) = o else { continue };
+                self.sitios.insert(o, h.rect);
+                if let Some(rc) = h.recorte {
+                    self.recortes.insert(o, rc);
+                }
+                let leer = |i: &Self, a: Atr| i.arbol.leer(o, a).map_or(0, Valor::int);
+                if let Some(v) = h.vista {
+                    use crate::cajas::{CONTENIDO_ALTO, CONTENIDO_ANCHO, VISTA_ALTO, VISTA_ANCHO};
+                    for (a, x) in [(CONTENIDO_ANCHO, v.contenido.0), (CONTENIDO_ALTO, v.contenido.1), (VISTA_ANCHO, v.vista.w), (VISTA_ALTO, v.vista.h), (atr::DESPLAZADO_X, v.desplazado.0), (atr::DESPLAZADO, v.desplazado.1)] {
+                        if leer(self, a) != x as i64 || self.arbol.leer(o, a).is_none() {
+                            self.arbol.poner(o, a, Valor::Int(x as i64));
+                        }
+                    }
+                    self.desplazados.insert(o, v.desplazado);
+                }
+                let es = |i: &Self, nombre: &str| i.arbol.objeto(o).is_some_and(|ob| ob.clase.nombre() == nombre);
+                if self.arbol.leer(o, atr::PARTIR).is_some_and(Valor::bool) && leer(self, atr::ANCHO_DADO) != h.rect.w as i64 {
+                    self.arbol.poner(o, atr::ANCHO_DADO, Valor::Int(h.rect.w as i64));
+                    otra = true;
+                }
+                if es(self, "lista") {
+                    let vis = (h.rect.h / fila_lista()).max(1) as i64;
+                    if self.arbol.leer(o, atr::VISIBLES).map_or(-1, Valor::int) != vis {
+                        self.arbol.poner(o, atr::VISIBLES, Valor::Int(vis));
+                    }
+                }
+            }
+            if c.flujos != self.pistas_flujo {
+                self.pistas_flujo = c.flujos;
+                otra = true;
+            }
+            if !otra {
+                break;
+            }
+        }
+        let mut dentro_de = BTreeMap::new();
+        let raiz = core::mem::replace(&mut self.raiz, Hijo::Fila(Vec::new()));
+        self.marcar_dentro(&raiz, None, &mut dentro_de);
+        self.raiz = raiz;
+        self.dentro_de = dentro_de;
         self.area = r;
         // El menú, si hay, se vuelve a colocar con su desplegable: que se siga viendo la opción actual.
         if let Some(m) = self.menu {
@@ -1524,15 +1789,12 @@ impl Interfaz {
 
     /// Dibuja todo: el fondo de la superficie y cada objeto en su sitio.
     pub fn dibujar(&mut self, l: &mut Lienzo) {
+        self.recolocar_si_desplazado();
         let todo = Rect::new(0, 0, l.ancho, l.alto);
         l.borrar(todo, self.ctx.tema.superficie);
         let sitios: Vec<(Obj, Rect)> = self.sitios.iter().map(|(o, r)| (*o, *r)).collect();
         for (o, r) in sitios {
-            let estado = self.estado(o);
-            let obj = self.arbol.objeto(o).unwrap();
-            l.recortar(r.dentro(-obj.clase.halo()));
-            obj.clase.dibujar(&obj.attrs, l, r, &mut self.ctx, estado);
-            l.soltar_recorte();
+            self.pintar(l, o, r);
         }
         self.sincronizar_menu();
         self.dibujar_menu(l);
@@ -1546,6 +1808,74 @@ impl Interfaz {
         l.esquinas_transparentes(todo, self.esquinas);
         self.arbol.sucios();
         self.dibujado = Some(self.foto(l));
+    }
+
+    /// Pinta un objeto en su sitio, sin salir de su halo ni (S55) de lo que se ve de él.
+    fn pintar(&mut self, l: &mut Lienzo, o: Obj, r: Rect) {
+        let estado = self.estado(o);
+        let obj = self.arbol.objeto(o).unwrap();
+        let mut zona = r.dentro(-obj.clase.halo());
+        if let Some(c) = self.recortes.get(&o) {
+            zona = zona.cruce(*c);
+            if zona.vacio() {
+                return;
+            }
+        }
+        l.recortar(zona);
+        obj.clase.dibujar(&obj.attrs, l, r, &mut self.ctx, estado);
+        l.soltar_recorte();
+    }
+
+    /// S55: lo que se ve de un objeto (con su halo): su sitio, cortado por el grupo que se desplaza en el que esté.
+    fn visible(&self, o: Obj, halo: i32) -> Rect {
+        let r = self.sitios.get(&o).map_or(Rect::default(), |r| r.dentro(-halo));
+        match self.recortes.get(&o) {
+            Some(c) => r.cruce(*c),
+            None => r,
+        }
+    }
+
+    /// S55: si un grupo que se desplaza cambió lo desplazado (la rueda, su barra, el programa), se vuelve a colocar.
+    /// Devuelve si se colocó.
+    fn recolocar_si_desplazado(&mut self) -> bool {
+        let movido = self.desplazados.iter().any(|(o, d)| {
+            let leer = |a| self.arbol.leer(*o, a).map_or(0, Valor::int) as i32;
+            (leer(atr::DESPLAZADO_X), leer(atr::DESPLAZADO)) != *d
+        });
+        if movido && !self.area.vacio() {
+            self.colocar(self.area);
+        }
+        movido
+    }
+
+    /// S55: si el objeto con el foco está en un grupo que se desplaza y no se ve (su `zona_foco`), el grupo se desplaza
+    /// hasta él (y el de fuera, si hay otro). Devuelve si se movió algo.
+    fn mostrar_foco(&mut self) -> bool {
+        let Some(f) = self.foco else { return false };
+        let mut movido = false;
+        let mut quien = f;
+        for _ in 0..4 {
+            let (Some(&d), Some(&r)) = (self.dentro_de.get(&quien), self.sitios.get(&quien)) else { break };
+            let obj = self.arbol.objeto(quien).unwrap();
+            let z = if quien == f { obj.clase.zona_foco(&obj.attrs, r) } else { r };
+            let Some(&vr) = self.sitios.get(&d) else { break };
+            let leer = |i: &Self, a| i.arbol.leer(d, a).map_or(0, Valor::int) as i32;
+            let v = Rect::new(vr.x, vr.y, leer(self, crate::cajas::VISTA_ANCHO), leer(self, crate::cajas::VISTA_ALTO));
+            // Con 8 de aire (el anillo del foco); si no cabe entero, que se vea su principio.
+            let aire = 8;
+            let nuevo = |d: i32, z0: i32, zl: i32, v0: i32, vl: i32| {
+                if z0 < v0 || zl > vl { d - (v0 - z0) - aire } else if z0 + zl > v0 + vl { d + (z0 + zl - v0 - vl) + aire } else { d }
+            };
+            let (dx, dy) = (leer(self, atr::DESPLAZADO_X), leer(self, atr::DESPLAZADO));
+            let (nx, ny) = (nuevo(dx, z.x, z.w, v.x, v.w), nuevo(dy, z.y, z.h, v.y, v.h));
+            if (nx, ny) != (dx, dy) {
+                self.arbol.poner(d, atr::DESPLAZADO_X, Valor::Int(nx as i64));
+                self.arbol.poner(d, atr::DESPLAZADO, Valor::Int(ny as i64));
+                movido |= self.recolocar_si_desplazado();
+            }
+            quien = d;
+        }
+        movido
     }
 
     /// Lo que hace falta para saber, la próxima vez, qué cambió.
@@ -1567,6 +1897,7 @@ impl Interfaz {
     /// abierto), lo dibuja todo. El búfer tiene que ser el mismo del último dibujo (si no, `olvidar_dibujo`).
     pub fn dibujar_cambios(&mut self, l: &mut Lienzo) -> Vec<Rect> {
         let todo = Rect::new(0, 0, l.ancho, l.alto);
+        self.recolocar_si_desplazado();
         self.sincronizar_menu();
         let ahora = self.foto(l);
         let antes = match self.dibujado.take() {
@@ -1591,7 +1922,7 @@ impl Interfaz {
             cambiados.extend(e1.2);
         }
         let halo = |i: &Self, o: Obj| i.arbol.objeto(o).map_or(HALO, |ob| ob.clase.halo());
-        let mut rects: Vec<Rect> = cambiados.iter().filter_map(|&o| Some(self.sitios.get(&o)?.dentro(-halo(self, o)).cruce(todo))).collect();
+        let mut rects: Vec<Rect> = cambiados.iter().filter(|o| self.sitios.contains_key(o)).map(|&o| self.visible(o, halo(self, o)).cruce(todo)).collect();
         // La fila de menús (lo que hay encima dentro de ella puede cambiar sin que se sepa).
         if self.alto_menus() > 0 {
             rects.push(Rect::new(self.area.x, self.area.y, self.area.w, crate::menus::FILA).cruce(todo));
@@ -1605,17 +1936,13 @@ impl Interfaz {
         }
         for &d in &rects {
             l.recortar(d);
-            let tapado = self.sitios.iter().any(|(o, r)| r.cruce(d) == d && self.arbol.objeto(*o).is_some_and(|ob| ob.clase.opaco()));
+            let tapado = self.sitios.keys().any(|&o| self.visible(o, 0).cruce(d) == d && self.arbol.objeto(o).is_some_and(|ob| ob.clase.opaco()));
             if !tapado {
                 l.borrar(d, self.ctx.tema.superficie);
             }
-            let sitios: Vec<(Obj, Rect)> = self.sitios.iter().filter(|&(&o, r)| !r.dentro(-halo(self, o)).cruce(d).vacio()).map(|(o, r)| (*o, *r)).collect();
+            let sitios: Vec<(Obj, Rect)> = self.sitios.iter().filter(|&(&o, _)| !self.visible(o, halo(self, o)).cruce(d).vacio()).map(|(o, r)| (*o, *r)).collect();
             for (o, r) in sitios {
-                let estado = self.estado(o);
-                let obj = self.arbol.objeto(o).unwrap();
-                l.recortar(r.dentro(-obj.clase.halo()));
-                obj.clase.dibujar(&obj.attrs, l, r, &mut self.ctx, estado);
-                l.soltar_recorte();
+                self.pintar(l, o, r);
             }
             if let (Some(mn), true) = (self.menus.as_ref(), self.alto_menus() > 0) {
                 let t = self.ctx.tema;
@@ -1634,8 +1961,15 @@ impl Interfaz {
         self.dibujado = None;
     }
 
+    /// Lo pulsable de debajo de (x, y) (S55: lo que se ve; un marco no tapa lo de dentro). Si es lo desactivado, nada.
     fn bajo(&self, x: i32, y: i32) -> Option<Obj> {
-        self.sitios.iter().find(|(_, r)| r.contiene(x, y)).map(|(o, _)| *o)
+        self.sitios
+            .iter()
+            .find(|&(o, r)| {
+                self.recortes.get(o).is_none_or(|c| c.contiene(x, y))
+                    && self.arbol.objeto(*o).is_some_and(|ob| ob.clase.pulsable() && ob.clase.contiene(&ob.attrs, *r, x, y))
+            })
+            .map(|(o, _)| *o)
     }
 
     fn aplicar(&mut self, o: Obj, cambios: Vec<(Atr, Valor)>) {
@@ -1674,8 +2008,11 @@ impl Interfaz {
             let r = mn.rueda(x, y, pasos);
             return self.de_menus(r).unwrap_or(false);
         }
-        let debajo: Vec<Obj> = self.sitios.iter().filter(|(_, r)| r.contiene(x, y)).map(|(o, _)| *o).collect();
-        for o in debajo {
+        // S55: primero lo de debajo (una lista); si no se mueve, el grupo que se desplaza de más dentro, y luego los de fuera.
+        let mut debajo: Vec<(Obj, Rect)> = self.sitios.iter().filter(|(o, r)| r.contiene(x, y) && self.recortes.get(o).is_none_or(|c| c.contiene(x, y))).map(|(o, r)| (*o, *r)).collect();
+        let es_grupo = |i: &Self, o: Obj| i.arbol.objeto(o).is_some_and(|ob| ob.clase.nombre() == "desplazable");
+        debajo.sort_by_key(|&(o, r)| if es_grupo(self, o) { 1 + r.w as i64 * r.h as i64 } else { 0 });
+        for (o, _) in debajo {
             let obj = self.arbol.objeto(o).unwrap();
             if desactivado(&obj.attrs) {
                 continue;
@@ -1683,6 +2020,7 @@ impl Interfaz {
             let cambios = obj.clase.rueda(&obj.attrs, pasos);
             if !cambios.is_empty() {
                 self.aplicar(o, cambios);
+                self.recolocar_si_desplazado();
                 return true;
             }
         }
@@ -1781,7 +2119,8 @@ impl Interfaz {
             }
             (None, false) => {}
         }
-        movida || antes != (self.encima, self.pulsado, self.foco, self.foco_teclado) || !self.arbol.sucios_sin_limpiar().is_empty()
+        let recolocado = self.recolocar_si_desplazado();
+        recolocado || movida || antes != (self.encima, self.pulsado, self.foco, self.foco_teclado) || !self.arbol.sucios_sin_limpiar().is_empty()
     }
 
     /// Una tecla de Linux (lo que manda el compositor): va al objeto con el foco si usa el teclado; el tabulador pasa
@@ -1843,6 +2182,7 @@ impl Interfaz {
             let i = self.foco.and_then(|f| usan.iter().position(|&o| o == f)).map_or(0, |i| if atras { (i + n - 1) % n } else { (i + 1) % n });
             self.foco = Some(usan[i]);
             self.foco_teclado = true;
+            self.mostrar_foco();
             return true;
         }
         let Some(o) = self.foco else { return false };
@@ -1852,10 +2192,14 @@ impl Interfaz {
         }
         let cambios = obj.clase.escribir(&obj.attrs, t);
         // Una tecla que hace algo enseña el anillo; otra (una letra en un botón), no.
-        if !cambios.is_empty() {
+        let algo = !cambios.is_empty();
+        if algo {
             self.foco_teclado = true;
         }
         self.aplicar(o, cambios);
+        if algo {
+            self.mostrar_foco();
+        }
         true
     }
 
@@ -3082,5 +3426,175 @@ mod pruebas_cambios {
         // El tema oscuro: todo.
         i.ctx.tema = Tema::OSCURO;
         assert_eq!(comparar(&mut i, &mut parcial, &mut entero, "tema"), (w * h) as i64);
+    }
+}
+
+/// S55: los grupos que se desplazan, con marco, los flujos, el texto que se parte y las listas que crecen, en una
+/// interfaz entera.
+#[cfg(test)]
+mod pruebas_s55 {
+    extern crate std;
+    use super::*;
+    use crate::cajas::{Desplazable, Recuadro, VISTA_ALTO};
+    use alloc::boxed::Box;
+    use alloc::vec;
+
+    fn dibuja(i: &mut Interfaz, w: i32, h: i32) {
+        let mut px = vec![0u32; (w * h) as usize];
+        let mut l = Lienzo::new(&mut px, w, h, w as usize);
+        i.dibujar(&mut l);
+    }
+
+    /// Veinte botones en columna dentro de un grupo que se desplaza, y un botón fuera, debajo.
+    fn columna_larga() -> (Interfaz, Obj, Vec<Obj>, Obj) {
+        let mut a = Arbol::new();
+        let d = a.crear(Desplazable, &[]);
+        let botones: Vec<Obj> = (0..20).map(|k| a.crear(Boton, &[(atr::TEXTO, Valor::Texto(alloc::format!("Botón {k}")))])).collect();
+        let fuera = a.crear(Boton, &[(atr::TEXTO, Valor::Texto("Cerrar".into()))]);
+        let raiz = Hijo::Columna(vec![Hijo::Desplazar(d, Box::new(Hijo::Columna(botones.iter().map(|&b| Hijo::Obj(b)).collect()))), Hijo::Obj(fuera)]);
+        (Interfaz::new(a, raiz, Tema::CLARO), d, botones, fuera)
+    }
+
+    #[test]
+    fn desplazar_con_la_rueda_la_barra_y_el_foco() {
+        let (mut i, d, botones, fuera) = columna_larga();
+        // La ventana puede ser mucho más baja que los 20 botones.
+        let m = i.medida();
+        assert!(m.min.1 < 300, "pide {} de alto", m.min.1);
+        i.colocar(Rect::new(0, 0, 300, 300));
+        dibuja(&mut i, 300, 300);
+        let vista = i.sitios[&d];
+        // El botón de fuera se ve entero debajo del grupo; los de dentro no pasan de la vista.
+        assert!(i.sitios[&fuera].y >= vista.y + vista.h);
+        let ultimo = *botones.last().unwrap();
+        assert!(i.sitios[&ultimo].y > vista.y + vista.h);
+        assert!(i.recortes[&ultimo].cruce(i.sitios[&ultimo]).vacio());
+        // Un clic donde caería un botón que no se ve no lo pulsa (está tapado por lo de fuera de la vista).
+        let r = i.sitios[&ultimo];
+        assert_eq!(i.bajo(r.x + 5, r.y + 5), if i.sitios[&fuera].contiene(r.x + 5, r.y + 5) { Some(fuera) } else { None });
+        // La rueda sobre el grupo lo baja; los botones suben.
+        let y0 = i.sitios[&botones[5]].y;
+        assert!(i.rueda(vista.x + 10, vista.y + 10, 2));
+        assert!(i.sitios[&botones[5]].y < y0);
+        assert!(i.arbol.leer(d, atr::DESPLAZADO).unwrap().int() > 0);
+        // Hasta el final y no más: el último botón, abajo del todo de la vista.
+        for _ in 0..50 {
+            i.rueda(vista.x + 10, vista.y + 10, 5);
+        }
+        let vh = i.arbol.leer(d, VISTA_ALTO).unwrap().int() as i32;
+        let r = i.sitios[&ultimo];
+        assert_eq!(r.y + r.h, vista.y + vh);
+        // Arrastrar la barra arriba del todo vuelve al principio.
+        let barra = (vista.x + vista.w - grupos::BARRA / 2, vista.y + 2);
+        assert_eq!(i.bajo(barra.0, barra.1), Some(d));
+        i.raton(barra.0, vista.y + vh - 5, true);
+        i.raton(barra.0, vista.y, true);
+        i.raton(barra.0, vista.y, false);
+        assert_eq!(i.arbol.leer(d, atr::DESPLAZADO).unwrap().int(), 0);
+        // Tab hasta el botón 15: el grupo lo trae a la vista.
+        for _ in 0..16 {
+            i.tecla(15, true);
+            i.tecla(15, false);
+        }
+        assert_eq!(i.foco, Some(botones[15]));
+        let r = i.sitios[&botones[15]];
+        assert!(r.y >= vista.y && r.y + r.h <= vista.y + vh, "el foco no se ve: {r:?} en {vista:?}");
+        dibuja(&mut i, 300, 300);
+    }
+
+    #[test]
+    fn un_texto_que_se_parte() {
+        let mut a = Arbol::new();
+        let t = a.crear(Texto, &[(atr::TEXTO, Valor::Texto("Una explicación bastante larga que no cabe en una sola línea de una ventana estrecha".into())), (atr::PARTIR, Valor::Bool(true))]);
+        let b = a.crear(Boton, &[(atr::TEXTO, Valor::Texto("Debajo".into()))]);
+        let mut i = Interfaz::new(a, Hijo::Columna(vec![Hijo::Obj(t), Hijo::Obj(b)]), Tema::CLARO);
+        i.colocar(Rect::new(0, 0, 900, 400));
+        let una = i.sitios[&t].h;
+        i.colocar(Rect::new(0, 0, 200, 400));
+        let varias = i.sitios[&t];
+        assert!(varias.h >= 3 * una, "{} líneas", varias.h / una);
+        assert!(varias.w <= 200);
+        // Lo de debajo, debajo de todas sus líneas; y pide poco ancho.
+        assert!(i.sitios[&b].y >= varias.y + varias.h);
+        assert!(i.medida().min.0 < 200);
+        dibuja(&mut i, 200, 400);
+    }
+
+    #[test]
+    fn una_barra_de_botones_que_baja_de_linea() {
+        let mut a = Arbol::new();
+        let bs: Vec<Obj> = ["Cancelar", "Usar", "Guardar", "Cerrar"].iter().map(|t| a.crear(Boton, &[(atr::TEXTO, Valor::Texto((*t).into()))])).collect();
+        let texto = a.crear(Texto, &[(atr::TEXTO, Valor::Texto("Arriba".into()))]);
+        let raiz = Hijo::Columna(vec![Hijo::Obj(texto), Hijo::Flujo { al_final: true, hijos: bs.iter().map(|&b| Hijo::Obj(b)).collect() }]);
+        let mut i = Interfaz::new(a, raiz, Tema::CLARO);
+        i.colocar(Rect::new(0, 0, 1000, 300));
+        // Ancha: una línea, pegada a la derecha.
+        assert!(bs.iter().all(|b| i.sitios[b].y == i.sitios[&bs[0]].y));
+        assert_eq!(i.sitios[&bs[3]].x + i.sitios[&bs[3]].w, 1000 - i.margen);
+        // Estrecha: baja de línea, nada encima de nada, y lo mínimo es el botón más ancho.
+        let w = i.medida().min.0;
+        i.colocar(Rect::new(0, 0, w, 600));
+        assert!(i.sitios[&bs[3]].y > i.sitios[&bs[0]].y);
+        let rs: Vec<Rect> = bs.iter().map(|b| i.sitios[b]).collect();
+        for a in 0..4 {
+            assert!(rs[a].x >= 0 && rs[a].x + rs[a].w <= w);
+            for b in a + 1..4 {
+                assert!(rs[a].cruce(rs[b]).vacio());
+            }
+        }
+    }
+
+    #[test]
+    fn un_recuadro_y_una_lista_que_crece() {
+        let mut a = Arbol::new();
+        let marco = a.crear(Recuadro, &[(atr::TEXTO, Valor::Texto("Mosaicos".into()))]);
+        let opciones: Vec<alloc::string::String> = (0..30).map(|k| alloc::format!("Fila {k}")).collect();
+        let lista = a.crear(Lista, &[(atr::OPCIONES, Valor::Texto(opciones.join("|"))), (atr::FILAS, Valor::Int(3)), (atr::CRECE, Valor::Bool(true)), (atr::VALOR, Valor::Int(-1))]);
+        let quitar = a.crear(Boton, &[(atr::TEXTO, Valor::Texto("Quitar".into()))]);
+        let raiz = Hijo::Recuadro(marco, Box::new(Hijo::Columna(vec![Hijo::Obj(lista), Hijo::Flujo { al_final: true, hijos: vec![Hijo::Obj(quitar)] }])));
+        let mut i = Interfaz::new(a, raiz, Tema::CLARO);
+        i.colocar(Rect::new(0, 0, 400, 300));
+        let pocas = i.arbol.leer(lista, atr::VISIBLES).unwrap().int();
+        i.colocar(Rect::new(0, 0, 400, 800));
+        let muchas = i.arbol.leer(lista, atr::VISIBLES).unwrap().int();
+        assert!(muchas > pocas && pocas >= 3, "{pocas} y {muchas}");
+        // El marco rodea la lista y el botón; un clic en una fila la elige (el marco no tapa).
+        let (rm, rl) = (i.sitios[&marco], i.sitios[&lista]);
+        assert!(rl.x > rm.x && rl.y > rm.y && i.sitios[&quitar].y + i.sitios[&quitar].h < rm.y + rm.h);
+        i.raton(rl.x + 30, rl.y + 5, true);
+        i.raton(rl.x + 30, rl.y + 5, false);
+        assert_eq!(i.arbol.leer(lista, atr::VALOR).unwrap().int(), 0);
+        // La rueda baja la lista hasta su final (lo que se ve), no más.
+        for _ in 0..40 {
+            i.rueda(rl.x + 30, rl.y + 5, 3);
+        }
+        assert_eq!(i.arbol.leer(lista, atr::PRIMERA).unwrap().int(), 30 - muchas);
+        // Su barra: arrastrar arriba vuelve al principio sin cambiar la elegida.
+        i.raton(rl.x + rl.w - 6, rl.y + 2, true);
+        i.raton(rl.x + rl.w - 6, rl.y + 2, false);
+        assert_eq!(i.arbol.leer(lista, atr::PRIMERA).unwrap().int(), 0);
+        assert_eq!(i.arbol.leer(lista, atr::VALOR).unwrap().int(), 0);
+        dibuja(&mut i, 400, 800);
+    }
+
+    #[test]
+    fn una_lista_vacia_y_una_elastica() {
+        let mut a = Arbol::new();
+        let vacia = a.crear(Lista, &[(atr::OPCIONES, Valor::Texto(alloc::string::String::new())), (atr::VACIA, Valor::Texto("Nada que enseñar".into())), (atr::FILAS, Valor::Int(2))]);
+        let larga = "Una fila con un texto larguísimo que en una ventana estrecha no cabe entero de ninguna manera";
+        let elastica = a.crear(Lista, &[(atr::OPCIONES, Valor::Texto(larga.into())), (atr::ELASTICO, Valor::Bool(true)), (atr::FILAS, Valor::Int(1))]);
+        let mut i = Interfaz::new(a, Hijo::Columna(vec![Hijo::Obj(vacia), Hijo::Obj(elastica)]), Tema::CLARO);
+        assert!(i.medida().min.0 <= ANCHO_ELASTICO + 2 * i.margen);
+        i.colocar(Rect::new(0, 0, 300, 300));
+        // Un clic en la vacía no elige nada.
+        let r = i.sitios[&vacia];
+        i.raton(r.x + 20, r.y + 10, true);
+        i.raton(r.x + 20, r.y + 10, false);
+        assert!(i.arbol.leer(vacia, atr::VALOR).map_or(-1, Valor::int) < 0);
+        dibuja(&mut i, 300, 300);
+        // Cortar con puntos: cabe en lo que se pide.
+        let corto = cortar_con_puntos(&mut i.ctx.regular, larga, 16, 120);
+        assert!(i.ctx.regular.medir(&corto, 16).ancho <= 120 && corto.len() < larga.len());
+        assert_eq!(cortar_con_puntos(&mut i.ctx.regular, "corto", 16, 300), "corto");
     }
 }
