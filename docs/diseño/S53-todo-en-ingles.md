@@ -79,7 +79,12 @@ nombres. Se hace en pasos, cada uno con su PR:
    traductor pasa también las líneas `clave valor` (sin `=`, las del monitor y las cajas) y los valores de palabras
    sueltas (los mosaicos, los días); la máquina de la caja Amiga lee `ENVARC:`, que no se traduce, y busca también
    `Amiga/maquina` si no está `Amiga/machine`; nadie vigila ya `ENV:Escritorio`.
-5. Los del Shell (`Shell/Indicador`, `Shell/Perfil`, `Shell/Historial`).
+5. Los del Shell (`Shell/Indicador`, `Shell/Perfil`, `Shell/Historial`). Hecho: el Shell los lee de `ENVARC:`, que
+   no se traduce; si no está el nuevo, lee el de antes. El indicador y el perfil los traduce al leerlos, con la tabla
+   (en el disco no se tocan, como la máquina de la caja Amiga); el historial, una lista de órdenes, no se traduce: la
+   primera vez se copia entero al nuevo, para que lo que se teclee después vaya detrás, y `History CLEAR` borra
+   también el de antes. Los comentarios tras `;` se quedan como están. El indicador y el perfil están en la tabla del
+   traductor (que los pone también en `ENV:`, donde nadie los lee); el historial, no.
 6. Los cajones y volúmenes.
 
 ### Cómo se pasa lo guardado
@@ -116,7 +121,9 @@ mano en español sigue valiendo). Escriben `yes`/`no`.
 | `ventanas` | `windows` | Es también el texto de `dashos_tema_v1.ventanas`. mosaico → tiling; hueco → gap; anchos → widths; guias → guides (1/0 → yes/no; el compositor sigue leyendo 1 y 0) |
 | `Sonido` | `Sound` | tema → theme (Cristal → crystal, Suave → soft, Retro → retro); sonidos → sounds; volumen_sonidos → sounds_volume; ecualizador → equalizer (Plano → flat, Graves → bass, Agudos → treble, Voz → voice, Rock → rock, Electrónica → electronic, Clásica → classical, Noche → night); limitador → limiter; espacial → spatial (apagado → off, ensanchar → widen, auriculares → headphones); latencia → latency (normal, para tocar → low, ahorro → powersave) |
 | `Amiga/maquina` | `Amiga/machine` | kickstart, igual (y su valor `aros`). La máquina lo lee de `ENVARC:`: sin el nuevo, lee el de antes. |
-| `Shell/Indicador`, `Shell/Perfil`, `Shell/Historial` | `Shell/Prompt`, `Shell/Profile`, `Shell/History` | En el paso 5. |
+| `Shell/Indicador` | `Shell/Prompt` | Líneas `clave valor`, sin `=`; `;` para los comentarios. tema → theme (amiga, segmentos → segments, sobrio → plain); segmentos → segments (usuario → user, cajon → dir, codigo → status, trabajos → jobs, hora → time, git); color → color, con el segmento y su color (negro → black, rojo → red, verde → green, amarillo → yellow, azul → blue, magenta, cian → cyan, blanco → white; claro → bright). Los códigos de la orden `Prompt` (`%S`, `%N`, `%R`) son los de AmigaDOS y no cambian |
+| `Shell/Perfil` | `Shell/Profile` | Como el indicador. letra → font_size; colores → colors (sistema → system, claro → light, oscuro → dark); columnas → columns; filas → rows; translucidez → transparency |
+| `Shell/Historial` | `Shell/History` | Una orden por línea: no se traduce. |
 
 Los cajones y volúmenes (paso 6): `Programas:` → `Programs:`, `Paquetes:` → `Packages:`, `Estado` → `State`
 (`Cuentas` → `Accounts`, `Registros` → `Logs`, `Servicios` → `Services`), `Fondos` → `Wallpapers`, `Iconos` → `Icons`,
