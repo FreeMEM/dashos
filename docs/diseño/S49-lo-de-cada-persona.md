@@ -73,8 +73,8 @@ Una caja por persona sobre una base común, como toolbox de Silverblue:
 De NixOS se toma la idea, no el lenguaje ni el almacén: **una lista de texto con lo que una persona quiere tener**
 (`Home:Prefs/Paq/Lista`, una línea por programa con su mundo: `dashos:editor`, `amiga:HippoPlayer`, `flatpak:org.gimp.GIMP`,
 `arch:ripgrep`), y otra igual para todo el sistema en `Estado:`. `Paq` la cumple: instala lo que falta y quita lo que
-sobra. Cada cambio es una generación nueva, y `Paq Rollback` vuelve a la anterior. Copiar esa lista a otra máquina deja
-los programas igual, en los tres mundos. Lo que se instala a mano (`Paq Install`, `pacman -S`, `flatpak install`) se
+sobra. Cada cambio es una generación nueva, y `paq rollback` vuelve a la anterior. Copiar esa lista a otra máquina deja
+los programas igual, en los tres mundos. Lo que se instala a mano (`paq install`, `pacman -S`, `flatpak install`) se
 apunta en la lista solo (S48: `Paq` se entera).
 
 Lo que no se toma de NixOS: el lenguaje Nix, el almacén con huellas (`/nix/store`) y recompilar desde la receta. Es
@@ -87,7 +87,7 @@ caja Linux), DashOS lo ve escribir; lo que no se puede impedir sin quitarle libe
 
 - **DashOS.** `Paquetes:` y `Home:Paquetes` solo los escribe el servicio `paq` (como ya es `Paquetes:`): ni la persona
   ni un programa pueden dejar ahí nada. Un programa copiado a mano a otro sitio de `Home:` no está instalado: es un
-  "suelto" (S6b), que pregunta todo, no sale en el lanzador hasta que se instale con `Paq`, y `Paq List` lo enseña
+  "suelto" (S6b), que pregunta todo, no sale en el lanzador hasta que se instale con `Paq`, y `paq list` lo enseña
   aparte.
 - **Amiga.** El volumen de la caja es de DashOS (`compuesto.rs`): cada escritura en la capa de la persona por debajo
   de `C:`, `LIBS:`, `DEVS:`, `S:`, `L:`, `Fonts:`, `Locale:` o `Prefs` se apunta en un diario, con el programa que la
@@ -155,7 +155,7 @@ Lo que no da, y cómo se tapa:
 ## Por hacer, en orden
 
 1. `Home:Fondos` y las carpetas de su pareja al hacer la cuenta, con "Añadir" en Ajustes (pequeño, se puede ya).
-2. `Paq` en `Home:Paquetes`, sin contraseña. Hecho (2026-12-09): `Paq ... HOME` ya instalaba con los permisos de la persona; ahora `sesiones` lee sus
+2. `Paq` en `Home:Paquetes`, sin contraseña. Hecho (2026-12-09): `paq ... --home` (antes `HOME`) ya instalaba con los permisos de la persona; ahora `sesiones` lee sus
    asignaciones al entrar (`docs/bitacoras/paq.md`).
 3. El AmigaOS en capas (volumen compuesto de la caja), con el diario de lo que se escribe en la capa de la persona.
 4. La caja Linux en capas: base de solo leer, `overlayfs` con la capa de la persona (por virtio-fs), su usuario sin

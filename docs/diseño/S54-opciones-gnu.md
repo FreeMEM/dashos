@@ -36,3 +36,48 @@ hace en Linux, con los parámetros en plan `--help` `-h`, `--loquesea` `-q`... V
    `Log`, `Open`, `Permission`, `Setting`, `User`, `Wallpaper`, `Exchange`, `Zone` y las internas propias del Shell
    (`Panel`, `Highlight`, `Complete`, `Completion`, `Timing`, `TypeText`, `Why`, `History`...). El inventario dice
    cuáles son de AmigaDOS y se quedan.
+
+## Los paquetes, `.paq`
+
+Decisión del usuario (2026-12-09): los paquetes de DashOS llevan la extensión `.paq`: `nombre-versión-release.paq`
+(antes `.tar.gz`). Por dentro, lo mismo: `tar` ustar con gzip, con el manifiesto en la raíz y lo demás en su cajón. Paq
+no mira la extensión (baja lo que dice la `Url` del índice); la pone quien hace el repositorio (`tools/repo_paq.py`, y
+Hangar cuando publique `aarch64-dashos`: bitácora de Paq, "Para la sesión de Hangar", punto 7).
+
+## Hecho: pasos 1 y 2 (2026-12-09)
+
+- **El analizador**, en `ordenes/src/opciones.rs`: una `Tabla` por orden (nombre, uso, frase, subórdenes y opciones),
+  `leer` (la línea en `Leido`: opciones, argumentos, si se pidió la ayuda o la versión) y `ayuda` (el texto, de la
+  misma tabla). `Orden::opciones` lo usa: parte la línea con las comillas de AmigaDOS, enseña la ayuda o la versión y
+  acaba, o dice el error con la pista y acaba con 10 (`Orden::mal_uso`, también para los errores de uso de cada orden).
+  Pruebas en el PC: `rustc --edition 2024 --test ordenes/src/opciones.rs` (13, en `make -C kernel prueba`).
+- **Paq**: `paq <orden> [opciones] [nombres...]`. Subórdenes: `install` (`in`), `remove` (`rm`), `search` (`se`),
+  `info`, `list` (`ls`), `update`, `upgrade` (`up`), `generations` (`gen`), `rollback` (`back`) `[N]`, `clean`,
+  `repos`, `keys` y `help`. Opciones: `--home`, `--linux`, `-a`/`--all`, `-n`/`--dry-run`, `-q`/`--quiet`,
+  `-y`/`--yes`, y las de todas. La plantilla de `ReadArgs` (`ACTION/A,NAMES/M,HOME/S,ALL/S,LINUX/S`) ya no vale.
+- Lo que lanzaba Paq con la forma vieja: solo el guion del Shell de `arranque-virt` (`tools/disco_archivos.py`). Ni
+  el escritorio ni el instalador lanzan `Paq`; las líneas de las tandas (`install saludo 1.0-1 prueba explicit`) son
+  de `sesiones` y el servicio, no de la orden, y no cambian.
+
+### Elegido al implementar
+
+- **El analizador va en un fichero sin nada del sistema** (`opciones.rs`, solo `alloc`), para probarlo en el PC con
+  `rustc --test` como otros de `usuario/`: la biblioteca `ordenes` no se compila para el PC.
+- **Las subórdenes no se acortan** (`ins` no es `install`), como en apt; valen los atajos de siempre y no distinguen
+  mayúsculas (`Paq Install x` sigue valiendo: DashOS no las distingue en las órdenes). Las opciones sí las
+  distinguen, como en GNU.
+- **`update`**, como `apt update`: lee y comprueba los índices (firmas, serie) y dice cuántos de lo instalado tienen
+  versión nueva, para todos y para ti. No guarda nada: Paq lee los índices en cada transacción.
+- **`-n`/`--dry-run`** (`apt -s`): el plan, sin cerrojo ni tanda; solo lee. `clean` no lo tiene (lo dice).
+- **`-q`/`--quiet`**: sin el plan ni "Se pide la contraseña..."; los avisos, los errores y el "Hecho" salen igual.
+- **`-y`/`--yes`** se acepta y no cambia nada: Paq no pregunta en la terminal (lo de todos lo confirma `guardian`, lo
+  de cada uno no se confirma). Así vale lo que se escribe por costumbre de apt.
+- **`--home` y `--linux`, sin corta**: `-h` es la ayuda y no hay otra letra clara (apt tampoco tiene corta para esto).
+- **Sin suborden**: error "falta qué hacer" con la pista (como GNU con un operando que falta). `paq help` es la ayuda,
+  como `dnf help`.
+- **La ayuda, en el idioma del sistema** ("Uso:", "Órdenes:", "Opciones:"), como el resto de lo que dice Paq hasta el
+  catálogo (S53, fase 3); el formato es el de GNU. Las opciones de cada suborden no tienen ayuda aparte: una sola
+  ayuda, que dice con qué suborden va cada opción (C:Paq va justo de sitio).
+- **Los errores llevan el nombre de la orden como las demás de DashOS** (`Paq: opción desconocida: --x`), y debajo
+  `Prueba "paq --help".`
+- **`--version`** dice `paq (DashOS) <versión de las órdenes>`, como `Version`.

@@ -70,7 +70,8 @@ cambió entre medias, no hace nada ("pídelo otra vez"). El servicio lo vuelve a
 lo que diga la orden no le vale de nada a la seguridad. Lo de cada usuario (`HOME`) lo hace la orden misma, con sus
 permisos, sin administrador.
 
-**El contenedor** de un paquete de DashOS (el formato lo deja a DashOS): `tar` ustar con gzip. Se admiten solo
+**El contenedor** de un paquete de DashOS (el formato lo deja a DashOS): `tar` ustar con gzip, en un fichero `.paq`
+(S54). Se admiten solo
 ficheros y cajones; un enlace, un aparato o una cabecera extendida tiran el paquete, como una ruta con `:`, `..`, `.`,
 partes vacías, barra delante o al revés, bytes de control, o dos rutas que solo cambian en mayúsculas. Todo va dentro
 de su cajón (`Install: drawer X`), salvo el manifiesto en la raíz. Las asignaciones (`Assigns`) solo a su cajón y con
@@ -106,6 +107,8 @@ apunta; aún no se lanza).
    cajón) y rechaza una que no lleve a su cajón. Conviene decirlo así en la sección 2 (o al revés, y Paq lo cambia).
 7. **El contenedor de DashOS**: Paq usa `tar` ustar con gzip (la especificación lo deja a DashOS). Cuando Hangar
    publique `aarch64-dashos`, su `repositorio.py` y el servicio tienen que hacerlos así (o decidir otro y avisar).
+   Decisión del usuario (2026-12-09, S54): el fichero se llama `nombre-versión-release.paq` (no `.tar.gz`); por
+   dentro, el mismo `tar.gz`. Paq no mira la extensión (va por la `Url` del índice), pero el repositorio la pone así.
 8. **La base local de Paq** (`PKG-DB 2`) lleva las rutas de `F` desde la raíz del nivel (`Saludo/LEEME`, no
    `Paquetes:Saludo/LEEME`: el cajón cambia de sitio), y dos campos de más, `Drawer:` y `Manifest:` (la suma del
    manifiesto que va al lado). El motivo y `Hold` van en la generación, no en la ficha. La sección 6 dice "dónde, lo
@@ -113,7 +116,8 @@ apunta; aún no se lanza).
 
 ### Pendiente del usuario
 
-- **El contenedor**: `tar` ustar con gzip (`.tar.gz`), con el manifiesto en la raíz y todo lo demás en su cajón.
+- **El contenedor**: `tar` ustar con gzip, con el manifiesto en la raíz y todo lo demás en su cajón. Extensión `.paq`
+  (decidido el 2026-12-09, S54; antes `.tar.gz`).
 - **Dónde va lo de Paq**: `<raíz>/Paq/` (sin icono), con `Almacen`, `Generaciones`, `Asignaciones`, `Series` y
   `Cerrojo`; ningún paquete puede tener un cajón `Paq`. La lista y las claves en `SYS:Estado/Paq/` (texto; formato
   arriba, el de la sección 5 del formato sin las claves dentro: cada clave en su fichero, para un repositorio).
@@ -255,3 +259,25 @@ Las palabras de `Paq` pasan al inglés, como las demás órdenes del Shell (lo p
 `Search`, `Info`, `List`, `Upgrade`, `Generations`, `Rollback`, `Clean`, `Repos` y `Keys`, con sus atajos (`in`, `rm`,
 `se`, `up`, `gen`, `back`, `ls`); la plantilla, `ACTION/A,NAMES/M,HOME/S,ALL/S,LINUX/S` (`ALL` era `TODO`). Las palabras
 en español ya no valen. Lo que dice sigue en español.
+
+### 2026-12-09: opciones al estilo GNU, como apt (S54, pasos 1 y 2)
+
+Lo pidió el usuario: Paq con "el formato de parámetros como se hace en Linux". Diseño y lo elegido al implementar, en
+`docs/diseño/S54-opciones-gnu.md`. Rama `paq-gnu`.
+
+- `paq install x`, `paq remove --home x`, `paq install --linux sl`, `paq clean -a`, `paq rollback 3`... con las
+  subórdenes de siempre y sus atajos; las opciones, en cualquier sitio de la línea. La plantilla de `ReadArgs` ya no vale: en
+  `Paq Install x HOME`, `HOME` es otro nombre de paquete (y no lo hay), no "para ti".
+- Nuevas: `paq update` (lee los índices y dice cuántos se pueden actualizar), `-n`/`--dry-run` (el plan, sin hacer
+  nada), `-q`/`--quiet` (sin el plan), `-y`/`--yes` (se acepta; Paq no pregunta), `paq help`, `-h`/`--help` y
+  `--version`.
+- El analizador es común (`ordenes/src/opciones.rs`): lo usarán las demás órdenes propias (paso 3 de S54).
+- Los paquetes, `.paq` (arriba, punto 7): `tools/repo_paq.py` y las pruebas del motor y del índice.
+- `C:Paq` mide lo mismo que antes (422.312 bytes con `cargo build --release` en esta carpeta; el código nuevo cabe en
+  las mismas páginas).
+- Pruebas: las del analizador en el PC (13); `cargo test` en `paq/` (41, con el repositorio de Python); en
+  `arranque-virt`, el guion del Shell con la forma nueva, más `paq --help`, `paq --bogus` (el error y la pista),
+  `paq update` antes y después de la serie 2 ("Con versión nueva para todos: 1") y `paq install --dry-run`.
+- Resultados: `make prueba`, bien; `make arranque-virt`, entera y bien a la primera (con `--comprobar`); `make
+  arranque-x86`, la 1.ª se paró en "[ventana] tecla 30 recibida" (una tecla perdida, ya pasado todo Paq), la 2.ª
+  entera y bien.

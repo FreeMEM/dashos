@@ -51,18 +51,19 @@ Para el usuario hay una sola orden, como en pacman, que pone al día las dos cos
 
 El nombre está decidido (PLAN.md, S8). Es una orden en `C:` y un servicio del sistema:
 
-- `Paq Install <nombre>`, `Paq Remove <nombre>`, `Paq Search <texto>`, `Paq Upgrade` (todo al día) y
-  `Paq Rollback` (deshacer la última transacción). En inglés, como las demás órdenes (lo pidió el usuario, 2026-12-09), con atajos cortos para quien venga de Linux (`in`, `rm`, `se`, `up`, `gen`, `ls`).
-- Todo lo que Ajustes hace con los paquetes tiene su orden (S0): `Paq Generations` (la lista, con fecha y lo que
-  cambió), `Paq Rollback <n>` (a una de la lista), `Paq Clean` (lo mismo que "limpiar" en Ajustes) y
-  `Paq Info <nombre>` (versión, permisos que pide y ficheros).
+- `paq install <nombre>`, `paq remove <nombre>`, `paq search <texto>`, `paq upgrade` (todo al día) y
+  `paq rollback` (deshacer la última transacción). En inglés, como las demás órdenes (lo pidió el usuario, 2026-12-09), con atajos cortos para quien venga de Linux (`in`, `rm`, `se`, `up`, `gen`, `ls`).
+  Con subórdenes y opciones al estilo GNU, como apt (S54, 2026-12-09): `paq remove --home x`, `paq --help`.
+- Todo lo que Ajustes hace con los paquetes tiene su orden (S0): `paq generations` (la lista, con fecha y lo que
+  cambió), `paq rollback <n>` (a una de la lista), `paq clean` (lo mismo que "limpiar" en Ajustes) y
+  `paq info <nombre>` (versión, permisos que pide y ficheros).
 - **Un plan, una contraseña** (S6b, decidido el 2026-11-16). Cuando el plan toca `Paquetes:`, `guardian` enseña la
   lista entera de lo que se instala, se quita y se actualiza, y pide la contraseña una vez. `Paq` hace solo lo que
   estaba en esa lista.
 - **Repositorios** con un índice firmado. Claves de confianza: la de DashOS, la de Hangar y las que añada un
   administrador (S6).
 - **La lista de repositorios y las claves de confianza son ficheros de texto** en `Estado:`, que todos leen: la
-  lista, en uno; las claves, un fichero por clave. Se miran y se cambian con `Paq Repos` y `Paq Keys`, y en
+  lista, en uno; las claves, un fichero por clave. Se miran y se cambian con `paq repos` y `paq keys`, y en
   Ajustes. Añadir un repositorio o una clave sigue siendo acción de administrador (S6b). Cajón y formato, por diseñar.
 - **Dependencias** por nombre y versión, y por lo que un paquete ofrece, por ejemplo `mui.library 20`.
 - **Sin choques de ficheros**: cada paquete vive en su cajón, y las asignaciones en capas (S4b) deciden quién gana.
@@ -256,7 +257,7 @@ El usuario: "Paq está bien, sistema base como imagen y hangar como catálogo en
 
 **Hecho, la primera versión** (rama `paq`, 2026-11-17; `docs/bitacoras/paq.md`). La orden `Paq` (`SYS:C/Paq`) y el
 servicio `paq`, el único que escribe en `Paquetes:`. Repositorios en un disco con índice firmado (Ed25519, etiqueta
-`PKG-INDEX-2`), la lista y las claves en `SYS:Estado/Paq/`. Paquetes `tar.gz` con su manifiesto, cada uno en su cajón
+`PKG-INDEX-2`), la lista y las claves en `SYS:Estado/Paq/`. Paquetes `tar.gz` con su manifiesto (desde S54, con extensión `.paq`), cada uno en su cajón
 y con sus asignaciones (las de todos, en la tabla de nombres de cada proceso). Generaciones en texto en `<raíz>/Paq/`,
 un almacén con cada versión y el cambio de vista por nombres; lo de todos, con una tanda de `guardian`; lo de cada uno
 en `Home:Paquetes`, sin administrador. Lo que queda, en la bitácora.

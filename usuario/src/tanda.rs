@@ -91,7 +91,7 @@ pub const ACCIONES: &[(&str, Argumento)] = &[
     // está en vivo (arrancado del pendrive), y solo con el plan de ese número. (Antes "instalar", que desde S8 es de Paq.)
     ("install-system", Argumento::Numero),
     // S48, paso 5: instalar o quitar un paquete de Arch en la caja Linux. `sesiones` se lo pasa a la caja, y su agente lo
-    // hace con `pacman` como root; lo que sale se sabe por el gancho de `pacman` (`Paq List`).
+    // hace con `pacman` como root; lo que sale se sabe por el gancho de `pacman` (`paq list`).
     ("linux-install", Argumento::PaqueteLinux),
     ("linux-remove", Argumento::PaqueteLinux),
     // `sudo` en la terminal de la caja Linux (lo contó el usuario, 2026-12-09: todo iba como root): el usuario de Linux

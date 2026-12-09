@@ -1065,7 +1065,7 @@ fn principal() -> u64 {
             Some(None) => println!("  [caja-linux] x86: la lista de programas guardada no vale; se espera la del invitado"),
             None => {}
         }
-        // S48, paso 3: y la de los paquetes, para `Paq List`.
+        // S48, paso 3: y la de los paquetes, para `paq list`.
         let paq = CARPETAS.con(|v| v.as_mut().and_then(|c| c.leer_propio(PAQUETES_GUARDADOS, MAX_PAQUETES * 260)));
         if let Some(t) = paq.and_then(|b| String::from_utf8(b).ok()) {
             println!("  [caja-linux] x86: los paquetes de Arch de la última vez: {}", t.lines().count());

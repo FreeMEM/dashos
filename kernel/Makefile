@@ -103,6 +103,8 @@ prueba: $(PRUEBAS) catalogos
 	cd ../amigados && cargo test --quiet --release
 	@# El Shell nativo: patrones, plantillas, líneas, rutas, el intérprete y la consola (hostiles incluidos).
 	cd ../shell && cargo test --quiet
+	@# S54: las opciones al estilo GNU de las órdenes propias (Paq...): cortas, largas, acortadas, --, la ayuda.
+	cd ../ordenes && mkdir -p target && rustc --edition 2024 --test src/opciones.rs -o target/opciones_pruebas && ./target/opciones_pruebas -q
 	cd ../archivos/herramientas && cargo test --quiet --release
 	cd ../kit && cargo test --quiet
 	@# Los iconos de las cajas: los .info de cada formato, hostiles y mil mutados; los .desktop y los temas.

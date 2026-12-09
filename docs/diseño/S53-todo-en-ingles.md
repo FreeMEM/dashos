@@ -41,7 +41,7 @@ como en AmigaOS. Lo que el sistema le dice va en su idioma, con el inglés de ba
 | `Teclea` | `TypeText` | `TEXT/F` |
 | `FKey LISTA` | `FKey LIST` | |
 | `Exchange` | igual | `ACTION,NAME` (hecho) |
-| `Paq` | igual | `ACTION/A,NAMES/M,HOME/S,ALL/S,LINUX/S` (hecho) |
+| `Paq` | igual | `ACTION/A,NAMES/M,HOME/S,ALL/S,LINUX/S` (hecho); desde S54, subórdenes y opciones GNU (`paq install --home x`) |
 
 Las acciones de las tandas (`Admin`, y las que piden `Paq`, `User` y `Install`):
 
