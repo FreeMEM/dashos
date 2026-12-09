@@ -280,6 +280,7 @@ PRUEBA_SHELL = "\n".join([
     "Type Prueba:nota.txt",
     "Assign Prueba: SYS:S ADD",
     "Assign Prueba:",
+    "Assign MiPaq:",
     "List Prueba:#?-Startup QUICK NOHEAD",
     "Assign SYS: Home:PruebaShell",
     "Assign Bucle: Bucle:",
@@ -680,6 +681,7 @@ PRUEBA_SHELL = "\n".join([
     "Paq Limpiar",
     "Paq Generaciones",
     "; Lo de cada uno (Home:Paquetes), sin administrador: lo hace la orden, con los permisos de Ana. Con alias en inglés.",
+    "Delete Home:Paquetes ALL QUIET",
     "Paq install saludo HOME",
     "Execute Home:Paquetes/Saludo/Saludo",
     "Paq in circulo-a HOME",
@@ -1470,6 +1472,11 @@ with tempfile.TemporaryDirectory() as t:
         for n in fondos_prueba.FONDOS:
             shutil.copy(os.path.join(hechos, n), os.path.join(home_ana, "Fondos", n))
         shutil.copytree(os.path.join(raiz, "Pruebas", "Privado"), os.path.join(home_ana, "Privado"))
+        # S49: las asignaciones de lo que Ana instaló para ella (las escribe Paq; aquí, a mano): `sesiones` las lee al
+        # entrar. Una vale; las otras dos no (tapa LIBS:, lleva fuera de su Home:Paquetes).
+        os.makedirs(os.path.join(home_ana, "Paquetes", "Paq"))
+        with open(os.path.join(home_ana, "Paquetes", "Paq", "Asignaciones"), "w") as f:
+            f.write("# De prueba.\nMIPAQ=Home:Paquetes/MiPaq\nLIBS=Home:Paquetes/MiPaq\nOTRO=SYS:C\n")
         os.chmod(os.path.join(home_ana, "Privado", "nota.txt"), 0o600)
         os.chmod(os.path.join(home_ana, "Privado"), 0o700)
         for n in ("datos.bin", "frio.bin", "grande.txt", "raro|nombre.txt"):

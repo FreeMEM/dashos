@@ -998,6 +998,7 @@ fn asignaciones_de(uid: u32) -> Tabla {
     if uid >= PRIMERA_PERSONA && tiene_cuenta(uid) {
         let _ = asig::de_sesion(&mut t, false);
         sp::poner(&mut t);
+        sp::poner_de(&mut t, uid);
     }
     t
 }
@@ -1167,6 +1168,25 @@ fn cargar_paquetes(a: &Archivos) {
     let (bien, mal) = sp::cargar(texto);
     println!("  [sesiones] asignaciones de los paquetes de todos: {} (y {} que no valen)", bien, mal);
 }
+/// S49: al entrar la persona `uid`, las asignaciones de lo que instaló para ella (`Home:Paquetes/Paq/Asignaciones`, que
+/// escribe `Paq ... HOME` con sus permisos). Lo que no lleva a su `Home:Paquetes/` o tapa algo de la sesión no vale.
+/// Lo que instale después lo ve al entrar otra vez (como las de todos, que se leen tras cada tanda).
+fn cargar_paquetes_de(uid: u32) {
+    if !CON_DISCO.load(core::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let Some(vol) = volumen_de(uid) else { return };
+    let mut cuenta = (0, 0);
+    let r = sd::leer_de_persona(ARCHIVOS_ALTAS, uid, vol.bytes(), sp::CAJON_HOME, sp::FICHERO, sp::MAX, |texto| cuenta = sp::cargar_de(uid, texto));
+    match r {
+        Ok(true) => println!("  [sesiones] asignaciones de los paquetes de {}: {} (y {} que no valen)", vol.as_str(), cuenta.0, cuenta.1),
+        Ok(false) => {
+            sp::cargar_de(uid, b"");
+        }
+        Err(f) => println!("  [sesiones] asignaciones de los paquetes de {}: no se leen ({:?})", vol.as_str(), f),
+    }
+}
+
 /// La copia de su canal con esa marca, para el hilo del aviso (0 hasta que se cree).
 static AVISO_A_SESIONES: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 /// Si `sesiones` tiene el servicio de archivos: sin él (sin disco, `arranque-virt-vm`), lo concedido no se lee ni se
@@ -2839,6 +2859,7 @@ fn principal() -> u64 {
                                         // S6b, S36: lo que concedió, de su `Home:Prefs/Permisos/`; y lo que se le concedió
                                         // con el volumen cerrado, ahí.
                                         cargar_permisos(Some(uid), &mut concedidos, &mut registro);
+                                        cargar_paquetes_de(uid);
                                         if por_guardar.contains(&uid) {
                                             guardar_de(uid, &concedidos, &abiertas, &mut por_guardar, &mut registro);
                                         }
@@ -2848,6 +2869,7 @@ fn principal() -> u64 {
                                     for i in 0..abiertas.len() {
                                         if abiertas[i] == uid {
                                             abiertas[i] = 0;
+                                            sp::quitar_de(uid);
                                             if grupos_sesion[i] != 0 {
                                                 ram_salir(uid, quien, grupos_sesion[i]);
                                                 grupos_sesion[i] = 0;
