@@ -1,10 +1,10 @@
-//! `Registro`: el registro común del sistema (S6, regla 2 de S36), en `Estado:Registros/`. Lo lee `sesiones`, que da a
+//! `Log`: el registro común del sistema (S6, regla 2 de S36), en `Estado:Registros/`. Lo lee `sesiones`, que da a
 //! cada uno lo suyo y lo del sistema; todo, solo a un administrador que lo confirma con su contraseña (`TODO`).
 //!
-//! `Registro [PROGRAMA nombre] [CLASE clase] [DESDE fecha] [HASTA fecha] [ULTIMAS n] [DE fichero] [TODO] [SEGUIR]`:
+//! `Log [PROGRAM nombre] [CLASS clase] [SINCE fecha] [UNTIL fecha] [LAST n] [FILE fichero] [ALL] [FOLLOW]`:
 //! las líneas de los tres ficheros (`seguridad`, `sistema` y `programas`) juntas por la hora, en la hora local; con
 //! `SEGUIR`, se queda enseñando las que llegan (Ctrl-C para acabar). Las fechas, por el principio: `2026-11-16`,
-//! `2026-11-16 09`. `Registro APUNTA texto [MOTIVO texto]` deja una línea, como el programa que la lanza: la hora, el
+//! `2026-11-16 09`. `Log APUNTA texto [REASON texto]` deja una línea, como el programa que la lanza: la hora, el
 //! programa y el usuario los pone `sesiones`, no quien escribe.
 
 use crate::{di, Orden};
@@ -110,10 +110,10 @@ fn ensenar(o: &mut Orden, v: &Vista) {
 
 pub fn principal(o: &mut Orden) -> u64 {
     let args = o.repartir(shell::ordenes::REGISTRO);
-    if args.si("APUNTA") {
+    if args.si("NOTE") {
         return apuntar(o, &args);
     }
-    let clase = args.texto("CLASE").map(String::from);
+    let clase = args.texto("CLASS").map(String::from);
     if let Some(c) = &clase {
         if !rg::es_clase(c) {
             let todas: Vec<&str> = rg::CLASES.iter().map(|c| c.0).collect();
@@ -121,7 +121,7 @@ pub fn principal(o: &mut Orden) -> u64 {
             return o.fin(shell::RC_ERROR);
         }
     }
-    let solo = match args.texto("DE") {
+    let solo = match args.texto("FILE") {
         None => None,
         Some(f) => match rg::FICHEROS.iter().position(|x| x.eq_ignore_ascii_case(f)) {
             Some(i) => Some(i),
@@ -131,7 +131,7 @@ pub fn principal(o: &mut Orden) -> u64 {
             }
         },
     };
-    if args.si("TODO") {
+    if args.si("ALL") {
         // Una acción de administrador (S6b): `guardian` pide la contraseña; si es buena, este programa lee todo.
         let mut m = [0u8; 32];
         m[0..4].copy_from_slice(&s::ADMINISTRAR.to_le_bytes());
@@ -145,15 +145,15 @@ pub fn principal(o: &mut Orden) -> u64 {
             }
         }
     }
-    let (programa, desde, hasta) = (args.texto("PROGRAMA").map(String::from), args.texto("DESDE").map(String::from), args.texto("HASTA").map(String::from));
+    let (programa, desde, hasta) = (args.texto("PROGRAM").map(String::from), args.texto("SINCE").map(String::from), args.texto("UNTIL").map(String::from));
     let filtro = rg::Filtro { programa: programa.as_deref(), clase: clase.as_deref(), desde: desde.as_deref(), hasta: hasta.as_deref() };
-    let ultimas = match args.numero("ULTIMAS") {
+    let ultimas = match args.numero("LAST") {
         Some(n) if n >= 0 => n as usize,
         Some(_) => {
             o.error(format_args!("ULTIMAS: un número de 0 en adelante"));
             return o.fin(shell::RC_ERROR);
         }
-        None if args.si("SEGUIR") => 10,
+        None if args.si("FOLLOW") => 10,
         None => ULTIMAS,
     };
     let ficheros: Vec<usize> = (0..rg::FICHEROS.len()).filter(|&i| solo.is_none_or(|x| x == i)).collect();
@@ -181,7 +181,7 @@ pub fn principal(o: &mut Orden) -> u64 {
     for v in todas.iter().skip(hay.saturating_sub(ultimas)) {
         ensenar(o, v);
     }
-    if !args.si("SEGUIR") {
+    if !args.si("FOLLOW") {
         if hay == 0 {
             di!(o, "Nada en el registro{}.\n", if programa.is_some() || clase.is_some() || desde.is_some() || hasta.is_some() { " con eso" } else { "" });
         }
@@ -220,12 +220,12 @@ pub fn principal(o: &mut Orden) -> u64 {
     }
 }
 
-/// `Registro APUNTA texto [MOTIVO texto] [CLASE clase]`: una línea en el registro de `programas`. La clase solo cuenta
+/// `Log APUNTA texto [REASON texto] [CLASS clase]`: una línea en el registro de `programas`. La clase solo cuenta
 /// para los programas del sistema (los demás apuntan "programa").
 fn apuntar(o: &mut Orden, args: &shell::plantilla::Args) -> u64 {
-    let que: Vec<&str> = args.varios("TEXTO").iter().map(|x| x.as_str()).collect();
+    let que: Vec<&str> = args.varios("TEXT").iter().map(|x| x.as_str()).collect();
     let que = que.join(" ");
-    let motivo = args.texto("MOTIVO").unwrap_or("");
+    let motivo = args.texto("REASON").unwrap_or("");
     if que.is_empty() {
         o.error(format_args!("APUNTA: falta qué apuntar"));
         return o.fin(shell::RC_ERROR);
@@ -238,13 +238,13 @@ fn apuntar(o: &mut Orden, args: &shell::plantilla::Args) -> u64 {
     m[0..4].copy_from_slice(&s::APUNTAR.to_le_bytes());
     m[4..8].copy_from_slice(&(lq as u32).to_le_bytes());
     m[8..12].copy_from_slice(&(lm as u32).to_le_bytes());
-    let clase = args.texto("CLASE").unwrap_or("programa").as_bytes();
+    let clase = args.texto("CLASS").unwrap_or("programa").as_bytes();
     m[12..12 + clase.len().min(16)].copy_from_slice(&clase[..clase.len().min(16)]);
     m[28..28 + lq].copy_from_slice(&q[..lq]);
     m[28 + lq..28 + lq + lm].copy_from_slice(&mo[..lm]);
     // `VECES`: la misma línea varias veces seguidas (para probar el ritmo: lo que va más deprisa de lo que se deja no
     // se apunta, y se dice).
-    let veces = args.numero("VECES").unwrap_or(1).clamp(1, 1000) as usize;
+    let veces = args.numero("TIMES").unwrap_or(1).clamp(1, 1000) as usize;
     let (mut bien, mut deprisa) = (0, 0);
     for _ in 0..veces {
         match pedir(&m[..28 + lq + lm], PLAZO_US).map(|r| i32::from_le_bytes(r.0[0..4].try_into().unwrap())) {

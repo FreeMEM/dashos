@@ -1,8 +1,8 @@
-//! `Administrar`: una tanda de acciones de administrador (S6, S6b y S36, decisión 1 del 2026-11-16: "una tanda es una
+//! `Admin`: una tanda de acciones de administrador (S6, S6b y S36, decisión 1 del 2026-11-16: "una tanda es una
 //! acción"). La ventana del sistema (`guardian`) enseña la lista entera, en llano, y pide la contraseña de un
 //! administrador una vez; se hacen solo las de la lista, en orden, y se para en la primera que falle.
 //!
-//! `Administrar comprobar "matar 65540" registro`, o `Administrar DESDE plan.txt` (una acción por línea). Las acciones
+//! `Admin check "kill 65540" log`, o `Admin FROM plan.txt` (una acción por línea). Las acciones
 //! son las de la lista cerrada de S6b que existen hoy: `comprobar` (el disco), `matar <proceso>` (de otra persona o del
 //! sistema) y `registro` (leer el de todos, mientras viva la orden). Lo que no es de administrador no se enseña ni se
 //! hace: ni esa ni ninguna de la lista.
@@ -67,7 +67,7 @@ fn que_paso(e: i32) -> &'static str {
 pub fn principal(o: &mut Orden) -> u64 {
     let args = o.repartir(shell::ordenes::ADMINISTRAR);
     let mut lista = String::new();
-    if let Some(desde) = args.texto("DESDE") {
+    if let Some(desde) = args.texto("FROM") {
         match o.s.leer_entero(desde, tanda::MAX_TEXTO + 1) {
             Ok(b) => lista.push_str(&String::from_utf8_lossy(&b)),
             Err(e) => {
@@ -76,7 +76,7 @@ pub fn principal(o: &mut Orden) -> u64 {
             }
         }
     }
-    for a in args.varios("ACCION") {
+    for a in args.varios("ACTION") {
         if !lista.is_empty() && !lista.ends_with('\n') {
             lista.push('\n');
         }
@@ -106,8 +106,8 @@ pub fn principal(o: &mut Orden) -> u64 {
         let (e, dato) = r.de_cada[i];
         let frase = tanda::Frase { accion: *a, programa: "", persona: "" };
         match e {
-            0 if a.nombre() == "comprobar" && dato == 0 => di!(o, "{}. {}: hecho, sin problemas\n", i + 1, frase),
-            0 if a.nombre() == "comprobar" => di!(o, "{}. {}: hecho, {} problemas\n", i + 1, frase, dato),
+            0 if a.nombre() == "check" && dato == 0 => di!(o, "{}. {}: hecho, sin problemas\n", i + 1, frase),
+            0 if a.nombre() == "check" => di!(o, "{}. {}: hecho, {} problemas\n", i + 1, frase, dato),
             0 => di!(o, "{}. {}: hecho\n", i + 1, frase),
             e => di!(o, "{}. {}: {}\n", i + 1, frase, que_paso(e)),
         }

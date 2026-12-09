@@ -10,13 +10,13 @@ haría una persona, con el teclado y el ratón de QEMU:
 1. Entra Ana. La ventana de Dash (kit-c), delante: su fila de menús (01) y "Proyecto" abierto dentro (02); Esc.
 2. Abre el Shell (el kit nativo) desde el lanzador: su fila (03) y "Editar" abierto dentro, con Copiar desactivado
    (04); Esc.
-3. Teclea en el Shell `Ajuste menus barra`: el centro de control lo aplica y el compositor lo dice a todos; la fila se
+3. Teclea en el Shell `Setting menus barra`: el centro de control lo aplica y el compositor lo dice a todos; la fila se
    va de las ventanas y los menús del Shell salen en la barra (05). Un clic en "Shell" de la barra lo abre (06) y otro
    en "Partir en vertical" lo elige: el Shell parte su panel (07).
 4. El botón derecho sobre la ventana del Shell abre sus menús en la barra, como en el Amiga (08); Esc.
 5. Un clic en la ventana de Dash: la barra enseña los suyos (09); abre "Proyecto" (10) y elige "Acerca de...": el
    programa de Dash pregunta (11), y un clic en "Vale".
-6. En el Shell, `Ajuste menus dentro`: la fila vuelve a las ventanas (12); F10 abre el primero dentro (13); Esc.
+6. En el Shell, `Setting menus dentro`: la fila vuelve a las ventanas (12); F10 abre el primero dentro (13); Esc.
 
 Lo de la rama `menus-pulido` (docs/bitacoras/menus-pulido.md):
 
@@ -27,25 +27,25 @@ Lo de la rama `menus-pulido` (docs/bitacoras/menus-pulido.md):
    cuarta (16), y un clic la elige. Ráfagas de clics y teclas con el menú abriéndose y cerrándose; después, F10,
    Derecha e Intro siguen eligiendo. Y con "Largo" abierto, un clic en el título del Shell: el menú de la ventana de
    Dash se cierra (el teclado se fue).
-9. `Ajuste menus barra` otra vez: sale `menus-prueba` (kit nativo, con un submenú de 32 entradas y un menú de 40) con
+9. `Setting menus barra` otra vez: sale `menus-prueba` (kit nativo, con un submenú de 32 entradas y un menú de 40) con
    sus menús en la barra. En la barra: F10 y las teclas hasta el submenú "Muchas", que no cabe en la pantalla, y abajo
    hasta la 13.ª: se ve (17); Esc cierra solo el submenú; otra vez e Intro la elige. La rueda en "Largo" (18) y en el
    submenú "Muchas" (19), y un clic elige lo que quedó debajo. El clic que cierra: con "Ver" abierto, un clic en el
    título del Shell solo lo cierra (20) y no le llega (la barra sigue con los menús de `menus-prueba`); el siguiente
    sí le llega. Ráfagas de clics y teclas abriendo y cerrando; y el programa cambia su menú veinte veces mientras está
    desplegado (21).
-10. `Ajuste menus dentro`: en la ventana de `menus-prueba`, F10 y las teclas hasta la 10.ª de "Muchas", que no cabe
+10. `Setting menus dentro`: en la ventana de `menus-prueba`, F10 y las teclas hasta la 10.ª de "Muchas", que no cabe
    en la ventana (22), e Intro; y la rueda en "Largo" (23).
-11. `Ajuste menus barra` otra vez: `menus-prueba` cierra su ventana con "Largo" desplegado en la barra; la barra lo
-   quita y un clic en el título del Shell le llega (24). `Ajuste menus dentro`.
+11. `Setting menus barra` otra vez: `menus-prueba` cierra su ventana con "Largo" desplegado en la barra; la barra lo
+   quita y un clic en el título del Shell le llega (24). `Setting menus dentro`.
 
 Lo de la rama `centro-vivo` (docs/bitacoras/centro-vivo.md):
 
 12. El menú "Ver" de la ventana de Dash (kit-c), dentro: una casilla, opciones y un submenú (25, 26); con el teclado,
    la casilla se desmarca, se elige la tercera opción y, en el submenú, la tercera entrada (la del submenú de dentro,
    que no vale, no está).
-13. Ajustes > Barra (el botón derecho sobre la barra) y, con Ajustes abierta y delante, `Ajuste menus barra` desde el
-   Shell (un guion de fondo, con `Run`): el centro lo aplica al momento (27); `Ajuste menus dentro`, igual; Esc la cierra. Lo hostil: una ráfaga de 16 cambios (un guion en
+13. Ajustes > Barra (el botón derecho sobre la barra) y, con Ajustes abierta y delante, `Setting menus barra` desde el
+   Shell (un guion de fondo, con `Run`): el centro lo aplica al momento (27); `Setting menus dentro`, igual; Esc la cierra. Lo hostil: una ráfaga de 16 cambios (un guion en
    `RAM:`, con `Run`) mientras Ajustes se abre y se cierra a ráfagas; queda el último (dentro), y Ajustes se abre y se
    cierra después como siempre. `Assign MenusHechos: RAM:`, que dice `sesiones`: el guion llegó al final.
 
@@ -314,7 +314,7 @@ def principal():
         time.sleep(0.5)
     # 3. Los menús, a la barra (con la orden, tecleada en el Shell).
     desde = largo()
-    teclear("Ajuste menus barra")
+    teclear("Setting menus barra")
     b = esperar(r"(\[barra\] menús en la barra: [^\n]*)", 30, desde)
     esperar(r"\[shell\] menús: en la barra", 10, desde)
     if not b:
@@ -378,7 +378,7 @@ def principal():
     clic(sx + 450, max(sy - 20, 1))
     time.sleep(0.5)
     desde = largo()
-    teclear("Ajuste menus dentro")
+    teclear("Setting menus dentro")
     esperar(r"\[shell\] menús: dentro de la ventana", 30, desde)
     ir_a(790, 590)
     capturar("12-dentro-otra-vez")
@@ -445,7 +445,7 @@ def pulido(dx, dy, ancho_dash, menu_dash, sx, sy):
 
     # 9. A la barra otra vez: sale `menus-prueba`, con sus menús allí.
     desde = largo()
-    teclear("Ajuste menus barra")
+    teclear("Setting menus barra")
     w = debe(r"\[menus-prueba\] ventana en pantalla \((\d+)x", 60, desde, "no sale la ventana de menus-prueba")
     v = debe(r"\[compositor\] ventana de menus-prueba en \((\d+), (\d+)\)", 10, desde, "el compositor no dice dónde va menus-prueba")
     mx, my = int(v[-1][0]), int(v[-1][1])
@@ -580,7 +580,7 @@ def pulido(dx, dy, ancho_dash, menu_dash, sx, sy):
     clic(*titulo_shell)
     time.sleep(0.5)
     desde = largo()
-    teclear("Ajuste menus dentro")
+    teclear("Setting menus dentro")
     m = debe(r'(\[menus-prueba\] ventana en pantalla \(\d+x\d+\); "Ver"[^\n]*)', 30, desde, "menus-prueba no pone su fila")
     fila = sitios(m[-1])
     clic(*cuerpo)
@@ -607,7 +607,7 @@ def pulido(dx, dy, ancho_dash, menu_dash, sx, sy):
     clic(*titulo_shell)
     time.sleep(0.5)
     desde = largo()
-    teclear("Ajuste menus barra")
+    teclear("Setting menus barra")
     debe(r"\[menus-prueba\] menús: en la barra", 30, desde, "menus-prueba no se entera de la barra")
     clic(*cuerpo)
     b = debe(r'(\[barra\] menús en la barra: "Ver"[^\n]*)', 20, desde, "la barra no enseña los menús de menus-prueba")
@@ -634,7 +634,7 @@ def pulido(dx, dy, ancho_dash, menu_dash, sx, sy):
     if re.search(r"\[barra\] menús cerrados: un clic fuera", texto()[desde:]):
         raise Fallo("tras cerrarse la ventana, el compositor se tragó un clic")
     desde = largo()
-    teclear("Ajuste menus dentro")
+    teclear("Setting menus dentro")
     debe(r"\[shell\] menús: dentro de la ventana", 30, desde, "los menús no vuelven dentro")
     ver_kitc(dx, dy)
     centro_vivo(sx, sy, titulo_shell)
@@ -674,15 +674,15 @@ def ver_kitc(dx, dy):
 
 
 def centro_vivo(sx, sy, titulo_shell):
-    """13. Con Ajustes abierta, el centro atiende su canal: `Ajuste menus` se aplica al momento."""
+    """13. Con Ajustes abierta, el centro atiende su canal: `Setting menus` se aplica al momento."""
     bb = debe(r"\[barra\] botones: lanzador en \((\d+), (\d+)\)", 5, 0, "la barra no dice dónde está")
     barra = (500, int(bb[-1][1]))
     clic(*titulo_shell)
     time.sleep(0.5)
     # Las órdenes, de un guion del Shell lanzado de fondo (`Run`): así Ajustes se queda delante y con el teclado (un
     # programa no puede traerse delante: con el Shell delante, Ajustes queda tapada y Esc no le llega).
-    for linea in ['Echo >RAM:m "Wait 5"', 'Echo >>RAM:m "Ajuste menus barra"', 'Echo >>RAM:m "Wait 4"',
-                  'Echo >>RAM:m "Ajuste menus dentro"']:
+    for linea in ['Echo >RAM:m "Wait 5"', 'Echo >>RAM:m "Setting menus barra"', 'Echo >>RAM:m "Wait 4"',
+                  'Echo >>RAM:m "Setting menus dentro"']:
         teclear(linea)
         time.sleep(0.3)
     desde = abierta = largo()
@@ -696,11 +696,11 @@ def centro_vivo(sx, sy, titulo_shell):
     en_ajustes = (int(a[-1][0]) + 300, int(a[-1][1]) + 40)
     t0 = time.time()
     debe(r"\[centro\] menús en marcha: en la barra, de ENV:Escritorio/menus; en el compositor: sí", 30, desde,
-         "con Ajustes abierta, el centro no aplica `Ajuste menus barra`")
+         "con Ajustes abierta, el centro no aplica `Setting menus barra`")
     apuntar(f"con Ajustes abierta, los menús a la barra a los {time.time() - t0:.1f} s de abrirse Ajustes (el guion espera 5)")
     debe(r"\[shell\] menús: en la barra", 10, desde, "con Ajustes abierta, el Shell no se entera de la barra")
     capturar("27-ajustes-abierta-menus-barra", 0.5)
-    debe(r"\[centro\] menús en marcha: dentro de las ventanas", 20, desde, "con Ajustes abierta, el centro no aplica `Ajuste menus dentro`")
+    debe(r"\[centro\] menús en marcha: dentro de las ventanas", 20, desde, "con Ajustes abierta, el centro no aplica `Setting menus dentro`")
     debe(r"\[shell\] menús: dentro de la ventana", 10, desde, "con Ajustes abierta, el Shell no vuelve dentro")
     if "[centro] cerrado" in texto()[abierta:]:
         raise Fallo("Ajustes se cerró antes de tiempo")
@@ -714,7 +714,7 @@ def centro_vivo(sx, sy, titulo_shell):
     time.sleep(0.5)
     # Hostil: 16 cambios seguidos (r1, dos; r2, r1 dos veces...), de fondo, mientras Ajustes se abre y se cierra a
     # ráfagas (el botón derecho sobre la barra, Esc). Queda el último: dentro.
-    for linea in ['Echo >RAM:r1 "Ajuste menus barra"', 'Echo >>RAM:r1 "Ajuste menus dentro"',
+    for linea in ['Echo >RAM:r1 "Setting menus barra"', 'Echo >>RAM:r1 "Setting menus dentro"',
                   'Echo >RAM:r2 "Execute RAM:r1"', 'Echo >>RAM:r2 "Execute RAM:r1"',
                   'Echo >RAM:r3 "Execute RAM:r2"', 'Echo >>RAM:r3 "Execute RAM:r2"',
                   'Echo >RAM:r4 "Execute RAM:r3"', 'Echo >>RAM:r4 "Execute RAM:r3"']:

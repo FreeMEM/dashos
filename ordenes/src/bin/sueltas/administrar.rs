@@ -7,6 +7,6 @@ dashos::programa!(principal);
 dashos::monton!();
 
 fn principal() -> u64 {
-    let mut o = ordenes::Orden::arrancar("Administrar");
+    let mut o = ordenes::Orden::arrancar("Admin");
     ordenes::base::administrar::principal(&mut o)
 }

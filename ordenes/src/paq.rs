@@ -214,7 +214,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         Que::Generaciones => generaciones(o, &nivel, para),
         Que::Instalar | Que::Quitar | Que::Actualizar | Que::Volver | Que::Limpiar => {
             if matches!(que, Que::Instalar | Que::Quitar) && nombres.is_empty() {
-                o.error(format_args!("¿qué paquete? Paq {} <nombre>", if que == Que::Instalar { "Instalar" } else { "Quitar" }));
+                o.error(format_args!("¿qué paquete? Paq {} <nombre>", if que == Que::Instalar { "Install" } else { "Remove" }));
                 return o.fin(shell::RC_ERROR);
             }
             if args.si("LINUX") && matches!(que, Que::Instalar | Que::Quitar) {
@@ -316,7 +316,7 @@ fn en_home(o: &mut Orden, que: Que, nombres: &[String], todo: bool) -> u64 {
 fn para_todos(o: &mut Orden, que: Que, nombres: &[String], todo: bool) -> u64 {
     let (nivel, para) = donde(false);
     let lineas: Vec<String> = if que == Que::Limpiar {
-        alloc::vec![format!("limpiar {}", if todo { "todo" } else { "anterior" })]
+        alloc::vec![format!("clean {}", if todo { "all" } else { "previous" })]
     } else {
         let e = match motor::cargar(&mut o.s, &nivel) {
             Ok(e) => e,
@@ -367,14 +367,14 @@ fn para_todos(o: &mut Orden, que: Que, nombres: &[String], todo: bool) -> u64 {
 }
 
 /// S48, paso 5: instalar o quitar paquetes de Arch en la caja Linux (`LINUX`). Como lo de todos: la tanda, con la
-/// contraseña de un administrador (`linux-instalar`, `linux-quitar`); `sesiones` se la pasa a la caja, cuyo agente lo
+/// contraseña de un administrador (`linux-install`, `linux-remove`); `sesiones` se la pasa a la caja, cuyo agente lo
 /// hace con `pacman`. Luego se espera a verlo en lo que dice el gancho de `pacman` (`PAQUETES_LINUX`).
 fn en_linux(o: &mut Orden, instalar: bool, nombres: &[String]) -> u64 {
     if let Some(malo) = nombres.iter().find(|n| !dashos::tanda::palabra_de_pacman(n)) {
         o.error(format_args!("\"{}\" no es el nombre de un paquete de Arch (letras minúsculas, cifras y @ . _ + -)", malo));
         return o.fin(shell::RC_ERROR);
     }
-    let accion = if instalar { "linux-instalar" } else { "linux-quitar" };
+    let accion = if instalar { "linux-install" } else { "linux-remove" };
     let texto = nombres.iter().map(|n| format!("{accion} {n}")).collect::<Vec<_>>().join("\n");
     di!(o, "Plan para la caja Linux (Arch, con pacman):\n");
     for (i, n) in nombres.iter().enumerate() {
@@ -621,13 +621,13 @@ fn hacer_tanda(s: &mut Sistema, texto: &str, quien: &str) -> Result<u32, Fallo> 
     let nivel = Nivel::de_todos();
     let primera = texto.lines().next().unwrap_or("");
     let limpiar = match primera {
-        "limpiar todo" => Some(Conservar::Actual),
-        "limpiar anterior" => Some(Conservar::Anterior),
+        "clean all" => Some(Conservar::Actual),
+        "clean previous" => Some(Conservar::Anterior),
         _ => None,
     };
     let cambios = match limpiar {
         Some(_) if texto.lines().filter(|l| !l.trim().is_empty()).count() == 1 => Vec::new(),
-        Some(_) => return Err(Fallo::Plan(alloc::vec!["limpiar va solo en su tanda".into()])),
+        Some(_) => return Err(Fallo::Plan(alloc::vec!["clean va solo en su tanda".into()])),
         None => cambio::leer_lineas(texto).ok_or_else(|| Fallo::Plan(alloc::vec!["una línea de la tanda no se entiende".into()]))?,
     };
     motor::cerrar(s, &nivel, &texto_cerrojo(quien))?;

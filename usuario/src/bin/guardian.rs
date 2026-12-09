@@ -368,7 +368,7 @@ fn principal() -> u64 {
     let cambio = cambio && quitado == 0;
     // Shell nativo: se lanza como Ana, con su guion de prueba (lo que escribe va al registro), y se espera a que acabe.
     if quien.as_deref() == Some("Ana") {
-        let (e_shell, p_shell) = lanzar_con_argumentos("System/Shell", 1000, "REGISTRO ORDEN Execute S:Prueba-Shell");
+        let (e_shell, p_shell) = lanzar_con_argumentos("System/Shell", 1000, "LOG COMMAND Execute S:Prueba-Shell");
         let acaba = e_shell == 0 && esperar_atendiendo(p_shell, 240_000_000, preguntas);
         println!("  [guardian] Shell nativo: lanza System/Shell como Ana: {}, acaba: {}", e_shell, acaba);
         // Rama `cuentas-2`: con Berta hecha por el guion del Shell, la lista de entrada, recuperar y las esperas.
@@ -1074,7 +1074,8 @@ fn ensenar_codigo(q: &[u8; PREGUNTA]) {
 fn de_accion(q: &[u8; PREGUNTA]) -> bool {
     let campo = |b: &[u8]| -> usize { b.iter().position(|&c| c == 0).unwrap_or(b.len()) };
     let Some(accion) = q[24..24 + campo(&q[24..40])].strip_prefix(b"*") else { return false };
-    let Some(cual) = tanda::ACCIONES.iter().position(|a| a.0.as_bytes() == accion) else { return false };
+    // Entre programas se llaman como en `ACCIONES` del protocolo; en la tanda, en inglés y en el mismo orden (S53).
+    let Some(cual) = dashos::protocolo::sesiones::ACCIONES.iter().position(|a| a.as_bytes() == accion) else { return false };
     let programa = limpiar(core::str::from_utf8(&q[8..8 + campo(&q[8..24])]).unwrap_or("?"), "un programa");
     let objetivo = u64::from_le_bytes(q[40..48].try_into().unwrap());
     let frase = alloc::format!("1. {}", tanda::Frase { accion: tanda::Accion::de(cual, objetivo), programa: "", persona: "" });

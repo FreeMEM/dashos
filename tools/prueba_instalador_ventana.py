@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""S32: la ventana "Instalar DashOS" y la orden `Instalar` del Shell, como una persona (teclado y tableta por QMP), en
+"""S32: la ventana "Instalar DashOS" y la orden `Install` del Shell, como una persona (teclado y tableta por QMP), en
 el banco (`banco_instalador.py`; los discos base no se tocan). Disco vacío (NVMe, capa propia):
 
 1. Entra Ana (la cuenta de la imagen de pruebas, administradora). La ventana del instalador está en el escritorio.
 2. "Borrar nvme0 entero": el plan con su dibujo, en la ventana (captura). "Instalar": la ventana del sistema pide la
    contraseña de un administrador (captura); con la de Ana, se instala.
-3. En el Shell: `Instalar` (los discos) y `Instalar nvme0 reinstalar` (el plan), sin escribir nada.
+3. En el Shell: `Install` (los discos) y `Install nvme0 reinstalar` (el plan), sin escribir nada.
 4. DashOS arranca del disco por su entrada de la NVRAM.
 
 Uso: prueba_instalador_ventana.py. Capturas en CAPTURAS/ventana-NN.png.
@@ -121,15 +121,15 @@ def main():
                 time.sleep(2)
                 clic(sx + 120, max(sy + 40, 1))
                 desde = len(leer())
-                q.escribir("Instalar\n")
+                q.escribir("Install\n")
                 time.sleep(6)
                 captura("shell-ver")
-                q.escribir("Instalar nvme0 reinstalar\n")
+                q.escribir("Install nvme0 reinstalar\n")
                 time.sleep(6)
                 captura("shell-plan")
                 t = leer()[desde:]
                 apuntar("Shell pide instalador: 0" in t and "pregunta en pantalla" not in t,
-                        "la orden Instalar en el Shell tiene el instalador sin preguntar (lo que dice, en las capturas shell-ver y shell-plan)")
+                        "la orden Install en el Shell tiene el instalador sin preguntar (lo que dice, en las capturas shell-ver y shell-plan)")
             else:
                 apuntar(False, "no se abre el Shell")
     finally:

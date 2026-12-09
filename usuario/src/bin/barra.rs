@@ -1249,8 +1249,8 @@ fn cerrar_proceso(c: &mut Cliente, cerrar: procesos_lista::Cerrar, nombre: &str)
             _ => String::from("sesiones no contesta"),
         };
     }
-    // La tanda: una acción, "matar <marca>", en una memoria que `sesiones` copia.
-    let lista = alloc::format!("matar {}\n", marca);
+    // La tanda: una acción, "kill <marca>", en una memoria que `sesiones` copia.
+    let lista = alloc::format!("kill {}\n", marca);
     let mem = dashos::memoria_crear(lista.len());
     if (mem as i32) <= 0 || dashos::memoria_proyectar(mem, VA_TANDA, true) != 0 {
         if (mem as i32) > 0 {

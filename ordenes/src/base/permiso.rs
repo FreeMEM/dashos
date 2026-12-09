@@ -1,8 +1,8 @@
-//! `Permiso`: lo que has dejado hacer a cada programa (S6b, regla 3 de S36). Ver lo propio es libre; dar y quitar lo
+//! `Permission`: lo que has dejado hacer a cada programa (S6b, regla 3 de S36). Ver lo propio es libre; dar y quitar lo
 //! confirma el usuario en la ventana del sistema (`guardian`), con el teclado: un guion no se concede nada solo.
 //!
-//! `Permiso` lista lo concedido a tus programas, con la frase de cada permiso y su nombre interno entre paréntesis.
-//! `Permiso DAR programa permiso` y `Permiso QUITAR programa permiso` piden el cambio; quitar revoca en el acto lo que
+//! `Permission` lista lo concedido a tus programas, con la frase de cada permiso y su nombre interno entre paréntesis.
+//! `Permission GRANT programa permiso` y `Permission REVOKE programa permiso` piden el cambio; quitar revoca en el acto lo que
 //! el programa tuviera abierto. Lo concedido está en texto en `Home:Prefs/Permisos/concedidos`: se lee con `Type`, pero
 //! solo lo escribe el sistema.
 
@@ -34,7 +34,7 @@ fn campo(b: &[u8]) -> &str {
 
 pub fn principal(o: &mut Orden) -> u64 {
     let args = o.repartir(shell::ordenes::PERMISO);
-    let (dar, quitar) = (args.si("DAR"), args.si("QUITAR"));
+    let (dar, quitar) = (args.si("GRANT"), args.si("REVOKE"));
     if !dar && !quitar {
         return listar(o);
     }
@@ -42,8 +42,8 @@ pub fn principal(o: &mut Orden) -> u64 {
         o.error(format_args!("DAR o QUITAR, no los dos"));
         return o.fin(shell::RC_ERROR);
     }
-    let (Some(programa), Some(permiso)) = (args.texto("PROGRAMA"), args.texto("PERMISO")) else {
-        o.error(format_args!("falta el programa y el permiso: Permiso {} programa permiso", if dar { "DAR" } else { "QUITAR" }));
+    let (Some(programa), Some(permiso)) = (args.texto("PROGRAM"), args.texto("PERMISSION")) else {
+        o.error(format_args!("falta el programa y el permiso: Permission {} programa permiso", if dar { "GRANT" } else { "REVOKE" }));
         return o.fin(shell::RC_ERROR);
     };
     let (p, q) = (programa.as_bytes(), permiso.as_bytes());

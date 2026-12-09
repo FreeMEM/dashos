@@ -122,9 +122,9 @@ def shiva(m):
     if v:
         m.clic(int(v[0]) + 120, max(int(v[1]) - 20, 1))
         time.sleep(1)
-    m.teclear("Ajuste tema oscuro", intro=True)
+    m.teclear("Setting theme oscuro", intro=True)
     time.sleep(2)
-    m.teclear("Ajuste DMS SYS:Prefs/Presets/DMS/shiva.json GUARDAR", intro=True)
+    m.teclear("Setting DMS SYS:Prefs/Presets/DMS/shiva.json SAVE", intro=True)
     m.esperar(r"\[barra\] barras: 1 configuradas", 15)
     time.sleep(2)
     m.teclear("EndShell", intro=True)

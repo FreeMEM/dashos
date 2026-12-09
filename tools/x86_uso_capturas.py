@@ -12,8 +12,8 @@ Antes de Ajustes, el Shell se cierra con el botón de su barra.
 
 1. La pantalla de entrada (01). Entra Ana: el escritorio (02).
 2. El lanzador de la barra con "shell" (03) e Intro: el Shell, con `List SYS:` (04).
-3. Sus menús, dentro de la ventana: "Editar" abierto (05); `Ajuste menus barra`: en la barra (06), "Shell" abierto
-   (07); `Ajuste menus dentro`.
+3. Sus menús, dentro de la ventana: "Editar" abierto (05); `Setting menus barra`: en la barra (06), "Shell" abierto
+   (07); `Setting menus dentro`.
 4. El desplegable de procesos de la barra (08) y, desde su pie, Ajustes (el monitor del sistema, 09), maximizado; sus
    categorías Apariencia (10) y Acerca de (11).
 5. El panel rápido, Super+A (12). Y el explorador desde el disco SYS: del Workbench (13).
@@ -211,7 +211,7 @@ def principal():
         tecla("esc")
         time.sleep(0.5)
     desde = largo()
-    teclear("Ajuste menus barra")
+    teclear("Setting menus barra")
     b = esperar(r"(\[barra\] menús en la barra: [^\n]*)", 30, desde)
     capturar("06-menus-en-la-barra")
     barra = sitios(b[-1]) if b else {}
@@ -222,7 +222,7 @@ def principal():
         tecla("esc")
         time.sleep(0.5)
     clic(sx + 120, max(sy - 20, 1))
-    teclear("Ajuste menus dentro")
+    teclear("Setting menus dentro")
     time.sleep(2)
     # El Shell se cierra con el botón de su barra (a 20 del borde derecho, en medio de la barra de 40): así Ajustes
     # sale solo.

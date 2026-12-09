@@ -1,20 +1,20 @@
-//! `Usuario`: las cuentas de usuario (S6b, "Dónde se guardan las cuentas"). Verlas es libre; crear, borrar, devolver y
+//! `User`: las cuentas de usuario (S6b, "Dónde se guardan las cuentas"). Verlas es libre; crear, borrar, devolver y
 //! cambiar grupos es una acción de administrador: la orden arma la tanda y la pide a `sesiones`, y la ventana del
 //! sistema (`guardian`) enseña la lista entera y pide la contraseña de un administrador una vez (S36, decisión 1).
 //!
-//! - `Usuario` o `Usuario LISTA`: las cuentas de `Estado:Cuentas/usuarios`, con su número, su nombre completo, sus
+//! - `User` o `User LIST`: las cuentas de `Estado:Cuentas/usuarios`, con su número, su nombre completo, sus
 //!   grupos y si están borradas (y hasta cuándo se pueden devolver).
-//! - `Usuario CREAR Berta "Berta Gil" +admin`: una cuenta nueva con su volumen cifrado (su `Home:`) y, si se pide, en
+//! - `User CREATE Berta "Berta Gil" +admin`: una cuenta nueva con su volumen cifrado (su `Home:`) y, si se pide, en
 //!   unos grupos, todo en la misma tanda. Su contraseña se teclea en la ventana del sistema, y allí sale su código de
 //!   recuperación para apuntar en papel (esta orden no ve ninguno de los dos). `UID n` pide un número; sin él, el
 //!   siguiente libre.
-//! - `Usuario BORRAR Carla`: la cuenta queda borrada (no entra), con su volumen cerrado; se puede devolver durante
+//! - `User DELETE Carla`: la cuenta queda borrada (no entra), con su volumen cerrado; se puede devolver durante
 //!   unos días (`cuentas::PLAZO_RETIRADA_S`), y pasado el plazo se borra del todo. Ni la propia ni la del último
 //!   administrador.
-//! - `Usuario DEVOLVER Carla`: la vuelve a dejar como estaba.
-//! - `Usuario GRUPOS Carla`: sus grupos; `Usuario GRUPOS Carla +fotos -admin`: la pone y la quita.
-//! - `Usuario CLAVE` (rama `cuentas-2`): cambiar la propia contraseña. No es acción de administrador: la ventana del
-//!   sistema pide la de ahora y la nueva dos veces (esta orden no ve ninguna). Solo la propia: `Usuario CLAVE Carla`,
+//! - `User RESTORE Carla`: la vuelve a dejar como estaba.
+//! - `User GROUPS Carla`: sus grupos; `User GROUPS Carla +fotos -admin`: la pone y la quita.
+//! - `User PASSWORD` (rama `cuentas-2`): cambiar la propia contraseña. No es acción de administrador: la ventana del
+//!   sistema pide la de ahora y la nueva dos veces (esta orden no ve ninguna). Solo la propia: `User PASSWORD Carla`,
 //!   siendo otra persona, no se pregunta. Cambia la llave de su volumen sin reescribir lo que hay dentro.
 
 use crate::{di, Orden};
@@ -62,7 +62,7 @@ fn que_paso(e: i32) -> String {
 /// Rama `cuentas-2`: lo que tarda el usuario en la ventana (dos minutos) y un poco más.
 const PLAZO_CLAVE_US: u64 = 150_000_000;
 
-/// `Usuario CLAVE [nombre]`: pide a `sesiones` cambiar la contraseña de la propia cuenta; la ventana del sistema la pide.
+/// `User PASSWORD [nombre]`: pide a `sesiones` cambiar la contraseña de la propia cuenta; la ventana del sistema la pide.
 fn clave(o: &mut Orden, nombre: Option<&str>) -> u64 {
     use dashos::protocolo::sesiones as s;
     let n = nombre.unwrap_or("").as_bytes();
@@ -150,47 +150,47 @@ fn listar(o: &mut Orden, solo: Option<&str>) -> u64 {
 
 pub fn principal(o: &mut Orden) -> u64 {
     let args = o.repartir(shell::ordenes::USUARIO);
-    let accion = args.texto("ACCION").unwrap_or("LISTA");
-    let nombre = args.texto("NOMBRE");
-    let mas: Vec<String> = args.varios("MAS").to_vec();
+    let accion = args.texto("ACTION").unwrap_or("LIST");
+    let nombre = args.texto("NAME");
+    let mas: Vec<String> = args.varios("MORE").to_vec();
     let uid = args.numero("UID");
     // Los cambios de grupos: "+grupo" pone, "-grupo" quita.
     let grupos = |n: &str| -> Vec<String> {
         mas.iter()
             .filter(|m| m.starts_with('+') || m.starts_with('-'))
-            .map(|g| alloc::format!("{} {} {}", if g.starts_with('+') { "meter" } else { "sacar" }, n, &g[1..]))
+            .map(|g| alloc::format!("{} {} {}", if g.starts_with('+') { "join" } else { "leave" }, n, &g[1..]))
             .collect()
     };
     let lineas: Vec<String> = match (accion.to_ascii_uppercase().as_str(), nombre) {
-        ("LISTA", n) => return listar(o, n),
-        ("CLAVE", n) => return clave(o, n),
-        ("GRUPOS", Some(n)) if mas.is_empty() => return listar(o, Some(n)),
-        ("CREAR", Some(n)) => {
+        ("LIST", n) => return listar(o, n),
+        ("PASSWORD", n) => return clave(o, n),
+        ("GROUPS", Some(n)) if mas.is_empty() => return listar(o, Some(n)),
+        ("CREATE", Some(n)) => {
             let completo: Vec<&str> = mas.iter().filter(|m| !m.starts_with('+') && !m.starts_with('-')).map(|m| m.as_str()).collect();
             if completo.len() > 1 {
-                o.error(format_args!("el nombre completo, entre comillas: Usuario CREAR {} \"{}\"", n, completo.join(" ")));
+                o.error(format_args!("el nombre completo, entre comillas: User CREATE {} \"{}\"", n, completo.join(" ")));
                 return o.fin(shell::RC_ERROR);
             }
             let u = uid.unwrap_or(0).clamp(0, u32::MAX as i64);
-            let mut v = alloc::vec![if completo.is_empty() { alloc::format!("crear {} {}", n, u) } else { alloc::format!("crear {} {} {}", n, u, completo[0]) }];
+            let mut v = alloc::vec![if completo.is_empty() { alloc::format!("create {} {}", n, u) } else { alloc::format!("create {} {} {}", n, u, completo[0]) }];
             v.extend(grupos(n));
             v
         }
-        ("BORRAR", Some(n)) => alloc::vec![alloc::format!("borrar {}", n)],
-        ("DEVOLVER", Some(n)) => alloc::vec![alloc::format!("devolver {}", n)],
-        ("GRUPOS", Some(n)) => {
+        ("DELETE", Some(n)) => alloc::vec![alloc::format!("delete {}", n)],
+        ("RESTORE", Some(n)) => alloc::vec![alloc::format!("restore {}", n)],
+        ("GROUPS", Some(n)) => {
             if mas.iter().any(|m| !m.starts_with('+') && !m.starts_with('-')) {
-                o.error(format_args!("los grupos van con + (poner) o - (quitar): Usuario GRUPOS {} +fotos -admin", n));
+                o.error(format_args!("los grupos van con + (poner) o - (quitar): User GROUPS {} +fotos -admin", n));
                 return o.fin(shell::RC_ERROR);
             }
             grupos(n)
         }
-        (a @ ("CREAR" | "BORRAR" | "DEVOLVER" | "GRUPOS"), None) => {
-            o.error(format_args!("falta el nombre de la cuenta: Usuario {} nombre", a));
+        (a @ ("CREATE" | "DELETE" | "RESTORE" | "GROUPS"), None) => {
+            o.error(format_args!("falta el nombre de la cuenta: User {} nombre", a));
             return o.fin(shell::RC_ERROR);
         }
         (otra, _) => {
-            o.error(format_args!("\"{}\" no es LISTA, CREAR, BORRAR, DEVOLVER, GRUPOS ni CLAVE", otra));
+            o.error(format_args!("\"{}\" no es LIST, CREATE, DELETE, RESTORE, GROUPS ni PASSWORD", otra));
             return o.fin(shell::RC_ERROR);
         }
     };
@@ -226,7 +226,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         let (e, dato) = r.de_cada[i];
         let frase = tanda::Frase { accion: *a, programa: "", persona: "" };
         match (e, a.nombre()) {
-            (0, "crear") => di!(o, "{}. {}: hecho, número {}; su código de recuperación salió en la ventana del sistema\n", i + 1, frase, dato),
+            (0, "create") => di!(o, "{}. {}: hecho, número {}; su código de recuperación salió en la ventana del sistema\n", i + 1, frase, dato),
             (0, _) => di!(o, "{}. {}: hecho\n", i + 1, frase),
             (e, _) => di!(o, "{}. {}: {}\n", i + 1, frase, que_paso(e)),
         }

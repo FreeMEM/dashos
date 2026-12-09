@@ -7,7 +7,7 @@ sistema), de la caja Amiga (Tachyon, Forja, GadTools, ReAction) y de la caja Lin
 Arranca la imagen de la demo (hecha antes con `make demo DEMO_GUION=no`: `kernel/target/demo/disco-arch.img` y el EFI
 de `uefi/`) con `tools/demo.py grabar --guion no` en DIR, a 1920x1080, y la maneja como una persona: entra como Ana,
 abre el explorador y el monitor del sistema, lanza en la terminal de Linux Firefox, foot y GTK 4, abre el Shell (con el
-perfil de shiva: `Ajuste DMS ...`) y lo coloca todo. La caja Amiga va a su ritmo (la batería de las capturas): cuando
+perfil de shiva: `Setting DMS ...`) y lo coloca todo. La caja Amiga va a su ritmo (la batería de las capturas): cuando
 sale cada programa suyo, se encoge hacia la esquina de abajo a la derecha (o se lleva allí) y se captura la pantalla con
 el dock a la vista. Las capturas van a SALIDA, fuera del repositorio (llevan el fondo y los programas del usuario).
 
@@ -378,9 +378,9 @@ def correr(m, salida):
             break
     sx, sy, san, sal = map(int, w) if w else (40, 120, 656, 496)
     time.sleep(2)
-    m.escribir("Ajuste tema oscuro", (sx + san // 2, sy + 150), borrar="ctrl-x", ventana="shell")
+    m.escribir("Setting theme oscuro", (sx + san // 2, sy + 150), borrar="ctrl-x", ventana="shell")
     time.sleep(1.5)
-    m.escribir("Ajuste DMS SYS:Prefs/Presets/DMS/shiva.json GUARDAR", (sx + san // 2, sy + 150), borrar="ctrl-x",
+    m.escribir("Setting DMS SYS:Prefs/Presets/DMS/shiva.json SAVE", (sx + san // 2, sy + 150), borrar="ctrl-x",
                ventana="shell")
     m.esperar(r"\[barra\] barras: \d+ configuradas", 15)
     m.apuntar("perfil de shiva")
