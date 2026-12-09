@@ -2,8 +2,8 @@
 """El repositorio de pruebas de Paq (S8, rama `paq`): paquetes de DashOS hechos aquí con programas propios de prueba
 (guiones del Shell y textos; nada ajeno), su índice firmado y lo que hace falta para confiar en él.
 
-Cada paquete es un `tar` ustar comprimido con gzip, con su manifiesto (`<nombre>.readme`, formato 2) en la raíz y su
-cajón al lado. El índice (`PKG-INDEX 2`), en `<repo>/aarch64-dashos/index.gz`, firmado con Ed25519 sobre la etiqueta
+Cada paquete es un `.paq` (S54: `nombre-versión-release.paq`; por dentro, un `tar` ustar comprimido con gzip), con
+su manifiesto (`<nombre>.readme`, formato 2) en la raíz y su cajón al lado. El índice (`PKG-INDEX 2`), en `<repo>/aarch64-dashos/index.gz`, firmado con Ed25519 sobre la etiqueta
 `PKG-INDEX-2` (`index.gz.sig`).
 
 La clave es **de pruebas**: su semilla está aquí, a la vista, y no vale para nada más. Su pública va en
@@ -89,7 +89,7 @@ def paquete(nombre, version, cajon, campos="", ficheros=None, extra=()):
 def indice(repo, serie, paquetes, ids):
     t = f"PKG-INDEX 2\nRepository: {repo}\nArchitecture: {ARQ}\nSerial: {serie}\nExpires: 2030-01-01T00:00:00Z\n"
     for p in paquetes:
-        fichero = f"{p['nombre']}-{p['version']}-1.tar.gz"
+        fichero = f"{p['nombre']}-{p['version']}-1.paq"
         de_mas = "".join(l + "\n" for l in p["campos"].splitlines() if l.split(":")[0] in ("Requires", "Conflicts", "Provides", "Assigns"))
         d = p.get("en_indice", p["datos"])
         t += (f"\nName: {p['nombre']}\nVersion: {p['version']}\nRelease: 1\nId: {ids[(p['nombre'], p['version'])]}\nUrl: {fichero}\n"
@@ -110,7 +110,7 @@ def repositorio(dir_, repo, serie, paquetes, ids, clave):
     escribir(os.path.join(arq, "index.gz"), ix)
     escribir(os.path.join(arq, "index.gz.sig"), firma(clave, b"PKG-INDEX-2", ix))
     for p in paquetes:
-        escribir(os.path.join(arq, f"{p['nombre']}-{p['version']}-1.tar.gz"), p["datos"])
+        escribir(os.path.join(arq, f"{p['nombre']}-{p['version']}-1.paq"), p["datos"])
 
 
 def hacer(destino):
@@ -143,7 +143,7 @@ def hacer(destino):
     ix2 = indice("prueba", 2, todos + [nuevo], ids)
     escribir(os.path.join(repos, "prueba-2", "index.gz"), ix2)
     escribir(os.path.join(repos, "prueba-2", "index.gz.sig"), firma(clave, b"PKG-INDEX-2", ix2))
-    escribir(os.path.join(repos, "prueba", ARQ, "saludo-1.1-1.tar.gz"), nuevo["datos"])
+    escribir(os.path.join(repos, "prueba", ARQ, "saludo-1.1-1.paq"), nuevo["datos"])
     # Un repositorio firmado con una clave que no es la suya.
     ajeno = paquete("ajeno", "1.0", "Ajeno")
     repositorio(os.path.join(repos, "firmamal"), "firmamal", 1, [ajeno], {("ajeno", "1.0"): 1}, otra)

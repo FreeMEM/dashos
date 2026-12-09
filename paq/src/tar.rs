@@ -1,6 +1,7 @@
 //! El contenedor de un paquete de DashOS: un `tar` POSIX (ustar) comprimido con gzip. El formato 2 deja el contenedor a
 //! DashOS ("en el que decida DashOS; un `.lha` también sirve"); se elige `tar.gz` porque se lee con poco código y lo
-//! hace cualquier sistema (pendiente del usuario, en la bitácora).
+//! hace cualquier sistema. Decisión del usuario (2026-12-09, S54): el fichero se llama `nombre-versión-release.paq`; por
+//! dentro, el mismo `tar.gz`.
 //!
 //! Solo se admiten ficheros y cajones. Un enlace (duro o simbólico), un aparato, una tubería o una cabecera extendida
 //! (pax, GNU) tiran el paquete entero, igual que una ruta que se sale: con volumen (`:`), absoluta, con `..`, `.`,

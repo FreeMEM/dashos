@@ -1,5 +1,5 @@
-//! gzip (RFC 1952), solo para leer: el índice (`index.gz`) y los paquetes (`.tar.gz`). Un solo miembro, con su CRC-32
-//! y su tamaño comprobados, sin nada detrás, y con un tope de lo que sale (contra las bombas de compresión).
+//! gzip (RFC 1952), solo para leer: el índice (`index.gz`) y los paquetes (`.paq`, que son `tar.gz`). Un solo miembro,
+//! con su CRC-32 y su tamaño comprobados, sin nada detrás, y con un tope de lo que sale (contra las bombas de compresión).
 
 use alloc::boxed::Box;
 use alloc::vec;
