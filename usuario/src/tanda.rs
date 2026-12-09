@@ -63,6 +63,8 @@ pub enum Argumento {
     Paquete,
     /// S48, paso 5: un paquete de la caja Linux (de `pacman`): su nombre, una palabra (`palabra_de_pacman`).
     PaqueteLinux,
+    /// Un usuario de la caja Linux (`usuario_de_linux`): el de la persona que pide `sudo` en su terminal.
+    UsuarioLinux,
 }
 
 /// Lo más que mide lo que lleva un cambio de Paq detrás de su acción.
@@ -92,6 +94,10 @@ pub const ACCIONES: &[(&str, Argumento)] = &[
     // hace con `pacman` como root; lo que sale se sabe por el gancho de `pacman` (`Paq List`).
     ("linux-install", Argumento::PaqueteLinux),
     ("linux-remove", Argumento::PaqueteLinux),
+    // `sudo` en la terminal de la caja Linux (lo contó el usuario, 2026-12-09: todo iba como root): el usuario de Linux
+    // de la persona puede hacer de root para esa orden. Solo la pide la caja Linux (`sesiones` lo mira), cuando su
+    // agente le dice que `sudo` pregunta; `sesiones` no hace nada más que contestar que sí.
+    ("linux-sudo", Argumento::UsuarioLinux),
 ];
 
 /// Si la acción `n` es de la caja Linux (S48, paso 5).
@@ -106,6 +112,15 @@ pub fn palabra_de_pacman(p: &str) -> bool {
         && p.len() <= 64
         && !p.starts_with(['-', '.'])
         && p.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"@._+-".contains(&c))
+}
+
+/// Si `u` vale como nombre de usuario de la caja Linux: una letra minúscula delante, y letras minúsculas, cifras, `_` y
+/// `-`, hasta 32 (lo que admite `useradd`, sin el `$` del final).
+pub fn usuario_de_linux(u: &str) -> bool {
+    !u.is_empty()
+        && u.len() <= 32
+        && u.as_bytes()[0].is_ascii_lowercase()
+        && u.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
 }
 
 /// Si la acción `n` es de Paq (la hace el servicio `paq`).
@@ -240,7 +255,7 @@ pub fn leer(texto: &[u8], sal: &mut [Accion; MAX_ACCIONES]) -> Result<usize, Mal
             Argumento::CuentaYGrupo => 3,
             Argumento::Crear => 4,
             Argumento::Paquete => 5,
-            Argumento::PaqueteLinux => 2,
+            Argumento::PaqueteLinux | Argumento::UsuarioLinux => 2,
         };
         // Las partes: la de `crear`, hasta cuatro (el resto de la línea es el nombre completo); las demás, todas, y si
         // sobra alguna la línea no vale.
@@ -279,6 +294,10 @@ pub fn leer(texto: &[u8], sal: &mut [Accion; MAX_ACCIONES]) -> Result<usize, Mal
             (Argumento::PaqueteLinux, Some(p), None, _) if palabra_de_pacman(p) => {
                 accion.paq[..p.len()].copy_from_slice(p.as_bytes());
                 accion.lp = p.len() as u8;
+            }
+            (Argumento::UsuarioLinux, Some(u), None, _) if usuario_de_linux(u) => {
+                accion.paq[..u.len()].copy_from_slice(u.as_bytes());
+                accion.lp = u.len() as u8;
             }
             (Argumento::CuentaYGrupo, Some(c), Some(g), None) if nombre_de_lista(c) && nombre_de_lista(g) => accion.poner(c.as_bytes(), g.as_bytes()),
             (Argumento::Crear, Some(c), Some(u), completo) if nombre_de_lista(c) && cuentas::completo_valido(completo.unwrap_or("").as_bytes()) => {
@@ -344,6 +363,7 @@ impl core::fmt::Display for Frase<'_> {
             x if es_de_paq(x) => frase_de_paq(f, x, core::str::from_utf8(a.paq()).unwrap_or("?")),
             "linux-install" => write!(f, "Instalar en la caja Linux el paquete de Arch {} (con pacman)", core::str::from_utf8(a.paq()).unwrap_or("?")),
             "linux-remove" => write!(f, "Quitar de la caja Linux el paquete de Arch {} (con pacman)", core::str::from_utf8(a.paq()).unwrap_or("?")),
+            "linux-sudo" => write!(f, "Let {} run one command as root (sudo) in the Linux box", core::str::from_utf8(a.paq()).unwrap_or("?")),
             "check" => f.write_str("Comprobar el disco"),
             "install-system" => write!(f, "Instalar DashOS en el disco, con el plan {} (lo que dice el plan se escribe; lo de otros sistemas no se toca)", a.objetivo),
             "log" => f.write_str("Leer el registro de todos los usuarios"),
@@ -444,7 +464,7 @@ mod pruebas {
 
     #[test]
     fn las_acciones_son_las_de_sesiones() {
-        let nombres: [&str; 16] = ["check", "kill", "log", "create", "delete", "restore", "join", "leave", "install", "upgrade", "rollback", "remove", "clean", "install-system", "linux-install", "linux-remove"];
+        let nombres: [&str; 17] = ["check", "kill", "log", "create", "delete", "restore", "join", "leave", "install", "upgrade", "rollback", "remove", "clean", "install-system", "linux-install", "linux-remove", "linux-sudo"];
         assert_eq!(ACCIONES.iter().map(|a| a.0).collect::<std::vec::Vec<_>>(), nombres);
     }
 
@@ -537,6 +557,7 @@ mod pruebas {
         assert_eq!(f("leave Carla admin"), "Quitar a \"Carla\" de administradora (grupo admin)");
         assert_eq!(f("linux-install cowsay"), "Instalar en la caja Linux el paquete de Arch cowsay (con pacman)");
         assert_eq!(f("linux-remove gtk3"), "Quitar de la caja Linux el paquete de Arch gtk3 (con pacman)");
+        assert_eq!(f("linux-sudo ana"), "Let ana run one command as root (sudo) in the Linux box");
         assert_eq!(f("leave Carla fotos"), "Quitar a \"Carla\" del grupo \"fotos\"");
     }
 
@@ -562,6 +583,11 @@ mod pruebas {
             ("linux-install cow;sh", Mala::Argumento(1)),
             ("linux-install ../x", Mala::Argumento(1)),
             ("linux-remove a b", Mala::Linea(1)),
+            ("linux-sudo", Mala::Argumento(1)),
+            ("linux-sudo Ana", Mala::Argumento(1)),
+            ("linux-sudo 1ana", Mala::Argumento(1)),
+            ("linux-sudo ana;sh", Mala::Argumento(1)),
+            ("linux-sudo ana root", Mala::Linea(1)),
             ("install a b c d e", Mala::Argumento(1)),
             ("install a\"b", Mala::Argumento(1)),
             ("remove  saludo", Mala::Linea(1)),

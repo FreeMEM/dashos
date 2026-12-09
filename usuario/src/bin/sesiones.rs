@@ -1577,6 +1577,8 @@ fn seguir_tanda(
             // S48, paso 5: a la caja Linux, que se lo pasa a su agente (y se enciende si estaba apagada). No espera a
             // `pacman`: quien lo pidió (`Paq`) lo ve llegar por el gancho de `pacman`.
             x if tanda::es_de_linux(x) => pedir_pacman(x == "linux-install", a.paq()),
+            // Lo hace la caja: con la tanda confirmada, su agente deja seguir a `sudo`.
+            "linux-sudo" => (BIEN, 0),
             "check" if comprobando.is_some() => (dashos::protocolo::archivos::EN_USO, 0),
             // S8: las de Paq, seguidas, al servicio `paq`, que las hace juntas; su respuesta llega luego (`MARCA_PAQ`).
             x if tanda::es_de_paq(x) && comprobando.is_some() => (dashos::protocolo::archivos::EN_USO, 0),
@@ -1634,6 +1636,24 @@ fn pedir_pacman(instalar: bool, nombre: &[u8]) -> (i32, u64) {
     let r = dashos::canal_escribir(oyente, &m[..8 + nombre.len()], &[]);
     println!("  [sesiones] pide a la caja Linux {} {}: {}", if instalar { "instalar" } else { "quitar" }, core::str::from_utf8(nombre).unwrap_or("?"), r);
     if r == 0 { (BIEN, 0) } else { (NO_EXISTE, 0) }
+}
+
+/// Las personas en la caja Linux (lo contó el usuario, 2026-12-09: todo iba como root): pone tras el pedido `p`, desde
+/// `o`, la persona `uid` (la de delante, o la que entra), para que el agente abra lo suyo con su usuario de Linux: su
+/// número (u32), si la caja tiene su `Home:` (u8: la caja es suya, `home_entrar`), lo que mide su nombre (u8) y su
+/// nombre de cuenta. Devuelve lo que mide el pedido. Sin cuenta (no debería), sin nada detrás.
+fn con_persona(p: &mut [u8], o: usize, uid: u32, fichas: &[Option<Ficha>]) -> usize {
+    let Some(n) = nombre_de(uid) else { return o };
+    let n = n.bytes();
+    if o + 6 + n.len() > p.len() {
+        return o;
+    }
+    let suya = fichas.iter().flatten().any(|f| f.uid == uid && es(f, &["caja-linux"]));
+    p[o..o + 4].copy_from_slice(&uid.to_le_bytes());
+    p[o + 4] = suya as u8;
+    p[o + 5] = n.len() as u8;
+    p[o + 6..o + 6 + n.len()].copy_from_slice(n);
+    o + 6 + n.len()
 }
 
 /// Apunta el resultado de la acción en que va la tanda (al registro también). Devuelve si se sigue: si falló, la tanda
@@ -2896,9 +2916,11 @@ fn principal() -> u64 {
                                         // La caja Linux se enciende ya, sin esperar a su primer programa (lo pidió el
                                         // usuario el 2026-12-08: abrir Firefox tardaba lo que tarda Arch en arrancar).
                                         // `LANZAR_LINUX` sin nombre: encender, sin abrir nada.
-                                        let mut p = [0u8; 8];
+                                        // Con quién entra: la caja se lo dice a su agente, que le prepara su usuario.
+                                        let mut p = [0u8; 8 + 6 + cu::MAX_NOMBRE];
                                         p[0..4].copy_from_slice(&LANZAR_LINUX.to_le_bytes());
-                                        let r = mandar_o_esperar(OYENTE_LINUX.load(core::sync::atomic::Ordering::Acquire), &mut esperando[1], &p);
+                                        let largo = con_persona(&mut p, 8, uid, &fichas);
+                                        let r = mandar_o_esperar(OYENTE_LINUX.load(core::sync::atomic::Ordering::Acquire), &mut esperando[1], &p[..largo]);
                                         println!("  [sesiones] enciende la caja Linux al entrar {}: {}", vol.as_str(), r);
                                         // Su `RAM:`, con `T:` y `ENV:`, antes de que corra nada suyo.
                                         grupos_sesion[i] = ram_entrar(uid, vol.as_str(), &fichas, t_entrar);
@@ -3625,6 +3647,12 @@ fn principal() -> u64 {
                                         por = Texto16::de(format_args!("la línea {}: no hay caja Linux", i + 1));
                                         break;
                                     }
+                                    // `sudo` en la caja Linux: solo lo pide la caja (su agente le dice quién lo pide).
+                                    if a.nombre() == "linux-sudo" && yo.as_ref().and_then(sitio_caja) != Some(1) {
+                                        e = PROTEGIDO;
+                                        por = Texto16::de(format_args!("la línea {}: solo la pide la caja Linux", i + 1));
+                                        break;
+                                    }
                                     if !matches!(a.nombre(), "create" | "delete" | "restore" | "join" | "leave") {
                                         continue;
                                     }
@@ -4321,11 +4349,13 @@ fn principal() -> u64 {
                         registro.apuntar(R_LANZAR, PROTEGIDO, &pide, id);
                         PROTEGIDO
                     } else {
-                        let mut p = [0u8; 8 + MAX_PROGRAMA_LINUX];
+                        let mut p = [0u8; 8 + MAX_PROGRAMA_LINUX + 6 + cu::MAX_NOMBRE];
                         p[0..4].copy_from_slice(&LANZAR_LINUX.to_le_bytes());
                         p[4..8].copy_from_slice(&(nl as u32).to_le_bytes());
                         p[8..8 + nl].copy_from_slice(id);
-                        mandar_o_esperar(oyente, &mut esperando[1], &p[..8 + nl])
+                        // Para quién: la persona de delante (lo abre con su usuario de Linux).
+                        let largo = con_persona(&mut p, 8 + nl, activa, &fichas);
+                        mandar_o_esperar(oyente, &mut esperando[1], &p[..largo])
                     };
                     println!("  [sesiones] {} abre el programa de Linux {}: {}", nombre(&pide), core::str::from_utf8(id).unwrap_or("?"), r);
                     dashos::canal_escribir(respuesta, &r.to_le_bytes(), &[]);

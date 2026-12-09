@@ -546,8 +546,10 @@ ARCH_FICHEROS.update({
     "./etc/profile.d/dashos-wayland.sh":
         "# La caja Linux de DashOS: los programas gráficos van al puente de Wayland (sus ventanas salen en DashOS).\n"
         "export WAYLAND_DISPLAY=/run/wayland-0\n"
-        "# El bus de sesión del agente (dashos-agente): lo que se abre desde la terminal habla con lo que abrió DashOS.\n"
-        "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dashos-bus\n",
+        "# El bus de sesión del agente (dashos-agente): lo que se abre desde la terminal habla con lo que abrió DashOS. El de\n"
+        "# root es el del agente; el de una persona, el suyo (dashos-como).\n"
+        "if [ \"$(id -u)\" = 0 ]; then export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dashos-bus\n"
+        "elif [ -S \"/run/dashos/$(id -u)/bus\" ]; then export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dashos/$(id -u)/bus; fi\n",
     # foot: sin el "pool" de 512 MB con que desplaza el texto (el compositor de DashOS no admite pools de más de 64 MB,
     # ni el puente memorias de más de 16 MB): con 0, un búfer por cuadro, como cualquier programa.
     "./etc/xdg/foot/foot.ini":
@@ -575,9 +577,12 @@ ARCH_GUIONES.update({
     "./usr/local/bin/prueba-firefox":
         "#!/bin/sh\n# Firefox en una ventana de DashOS, por Wayland y sin GPU (WebRender por software), con un solo proceso de\n"
         "# contenido. Con el zram de dashos-zram.service le basta (512 MB de RAM); sin ningún intercambio, uno en el disco.\n"
-        "if [ -z \"$(swapon --noheadings)\" ]; then fallocate -l 768M /swap && chmod 600 /swap && mkswap -q /swap && swapon /swap; fi\n"
-        "mkdir -p /tmp/ff\n"
-        "cat > /tmp/ff/user.js <<'FIN'\n"
+        "# Como root (las pruebas), el perfil en /tmp/ff; como una persona (desde el dock), el suyo, en su carpeta.\n"
+        "if [ \"$(id -u)\" = 0 ]; then\n"
+        "  if [ -z \"$(swapon --noheadings)\" ]; then fallocate -l 768M /swap && chmod 600 /swap && mkswap -q /swap && swapon /swap; fi\n"
+        "  perfil=/tmp/ff\nelse\n  perfil=$HOME/.mozilla/firefox/dashos\nfi\n"
+        "mkdir -p \"$perfil\"\n"
+        "cat > \"$perfil/user.js\" <<'FIN'\n"
         "user_pref(\"dom.ipc.processCount\", 1);\n"
         "user_pref(\"fission.autostart\", false);\n"
         "user_pref(\"browser.shell.checkDefaultBrowser\", false);\n"
@@ -595,7 +600,7 @@ ARCH_GUIONES.update({
         "# Desde el dock (DASHOS_FIREFOX_REMOTO, dashos-abrir-firefox): sin --no-remote, para que abrirlo otra vez le pida una\n"
         "# ventana a este por D-Bus en vez de decir que ya está en marcha.\n"
         "remoto=--no-remote; [ -n \"$DASHOS_FIREFOX_REMOTO\" ] && remoto=\n"
-        "firefox $remoto --profile /tmp/ff \"${1:-file:///usr/local/share/dashos/hola.html}\"\n"
+        "firefox $remoto --profile \"$perfil\" \"${1:-file:///usr/local/share/dashos/hola.html}\"\n"
         "r=$?\n[ $r -ne 0 ] && echo \"firefox: acaba con $r\" > /dev/hvc0\nexit $r\n",
 })
 ARCH_FICHEROS.update({
@@ -668,24 +673,29 @@ if X86:
     ARCH_FICHEROS["./etc/pacman.d/mirrorlist"] = (
         "# La caja Linux de DashOS: el espejo de Arch que reparte por cercanía (el mismo con que se hizo la imagen).\n"
         "Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch\n")
-    # Todo es una caja, tarea 4 (S19, "La caja Linux"): el sonido por PipeWire, como en cualquier Linux. Los programas
-    # van como root (los abre el agente), así que PipeWire, WirePlumber y pipewire-pulse también, como servicios del
-    # sistema, con su sitio en /run/pipewire (en /run/user/0 no: al entrar root en la consola, logind monta allí uno
+    # Todo es una caja, tarea 4 (S19, "La caja Linux"): el sonido por PipeWire, como en cualquier Linux. Uno para todos:
+    # PipeWire, WirePlumber y pipewire-pulse, como servicios del sistema (root, con el grupo audio: los programas de
+    # las personas, en ese grupo, hablan con él; desde 2026-12-09 ya no van como root), con su sitio en /run/pipewire (en /run/user/0 no: al entrar root en la consola, logind monta allí uno
     # nuevo y tapa los sockets). Por debajo, ALSA con el virtio-sound de la caja; por encima, pipewire-pulse
     # para los que hablan PulseAudio (Firefox) y pipewire-alsa para los que hablan ALSA.
     _SONIDO_UNIDAD = (
         "[Unit]\nDescription={desc}\n{tras}\n[Service]\n"
         "Environment=XDG_RUNTIME_DIR=/run/pipewire PIPEWIRE_RUNTIME_DIR=/run/pipewire\n"
-        "ExecStartPre=/usr/bin/install -d -m 700 /run/pipewire\nExecStart={orden}\n{extra}Restart=always\nRestartSec=1\n\n"
+        "Group=audio\nUMask=0007\n"
+        "ExecStartPre=/usr/bin/install -d -m 750 -g audio /run/pipewire\nExecStart={orden}\n{extra}Restart=always\nRestartSec=1\n\n"
         "[Install]\nWantedBy=multi-user.target\n")
     # La salida del invitado, al 100 % (WirePlumber la deja al 40 %, que en su escala cúbica es un 6 % de amplitud): el
     # volumen de verdad lo lleva el mezclador de DashOS.
     _VOLUMEN = "ExecStartPost=/bin/sh -c 'sleep 2; wpctl set-volume @DEFAULT_AUDIO_SINK@ 1.0'\n"
     _TRAS_PIPEWIRE = "After=dashos-pipewire.service\nBindsTo=dashos-pipewire.service\n"
+    # pipewire-pulse deja su cajón (/run/pipewire/pulse) en 0700: para el grupo audio también (su socket ya lo es).
+    # ("$$": systemd lo deja en "$").
+    _PULSE_AUDIO = ("ExecStartPost=/bin/sh -c 'for i in $$(seq 50); do [ -S /run/pipewire/pulse/native ] && "
+                    "chmod 750 /run/pipewire/pulse && exit 0; sleep 0.1; done'\n")
     for _nombre, _desc, _tras, _orden, _extra in [
         ("dashos-pipewire", "PipeWire de la caja Linux de DashOS (el sonido, por virtio-sound)", "", "/usr/bin/pipewire", ""),
         ("dashos-wireplumber", "WirePlumber de la caja Linux de DashOS", _TRAS_PIPEWIRE, "/usr/bin/wireplumber", _VOLUMEN),
-        ("dashos-pipewire-pulse", "pipewire-pulse de la caja Linux de DashOS (para los programas de PulseAudio)", _TRAS_PIPEWIRE, "/usr/bin/pipewire-pulse", ""),
+        ("dashos-pipewire-pulse", "pipewire-pulse de la caja Linux de DashOS (para los programas de PulseAudio)", _TRAS_PIPEWIRE, "/usr/bin/pipewire-pulse", _PULSE_AUDIO),
     ]:
         ARCH_FICHEROS[f"./etc/systemd/system/{_nombre}.service"] = _SONIDO_UNIDAD.format(desc=_desc, tras=_tras, orden=_orden, extra=_extra)
         ARCH_ENLACES_X86[f"./etc/systemd/system/multi-user.target.wants/{_nombre}.service"] = f"/etc/systemd/system/{_nombre}.service"
@@ -723,28 +733,71 @@ if X86:
         "/etc/systemd/system/dashos-carpetas.service"
     ARCH_ENLACES_X86["./root/Home"] = "/mnt/Home"
     ARCH_ENLACES_X86["./home/caja/Home"] = "/mnt/Home"
+    # Las personas en la caja Linux (lo contó el usuario, 2026-12-09): cada una con su usuario de Linux
+    # (`dashos-persona`), que nace con lo de /etc/skel: sus carpetas de usuario, en su Home de DashOS.
+    ARCH_FICHEROS["./etc/skel/.config/user-dirs.dirs"] = _USER_DIRS
+    # sudo no pide una contraseña de Linux (las personas no tienen): DashOS pide la de un administrador en su ventana
+    # del sistema, como Paq al instalar en Linux. PAM lanza `sudo-pregunta`, que se lo dice al agente; el agente, a la
+    # caja por hvc1; la caja, a `sesiones` (una tanda `linux-sudo <usuario>`), y `guardian` pregunta. La contraseña no
+    # pasa por Linux. Root no pregunta. Cada vez (sin recordarlo unos minutos) y sin el sermón de la primera vez.
+    ARCH_FICHEROS["./etc/pam.d/sudo"] = (
+        "#%PAM-1.0\n# La caja Linux de DashOS: sudo lo confirma un administrador de DashOS (sudo-pregunta).\n"
+        "auth      sufficient  pam_rootok.so\n"
+        "auth      required    pam_exec.so quiet stdout seteuid /usr/local/lib/dashos/sudo-pregunta\n"
+        "account   include     system-auth\nsession   include     system-auth\n")
+    ARCH_FICHEROS["./etc/sudoers.d/dashos"] = (
+        "# La caja Linux de DashOS: las personas (wheel) piden sudo; lo confirma un administrador de DashOS, cada vez.\n"
+        "Defaults timestamp_timeout=0, lecture=never\n%wheel ALL=(ALL:ALL) ALL\n")
+    ARCH_GUIONES["./usr/local/lib/dashos/sudo-pregunta"] = r"""#!/bin/sh
+# sudo en la caja Linux de DashOS (de PAM, como root): pide a DashOS, por el agente y la caja, que un administrador
+# confirme con su contraseña el sudo de quien lo pide (PAM_RUSER), y espera la respuesta (hasta 3 minutos).
+[ "$PAM_TYPE" = auth ] || exit 1
+u=$PAM_RUSER
+case "$u" in ""|[!a-z]*|*[!a-z0-9_-]*) exit 1;; esac
+[ -d /run/dashos/sudo ] || { echo "The DashOS agent is not running: no sudo."; exit 1; }
+n=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+r=/run/dashos/sudo/$n
+echo "DashOS asks for an administrator's password in its system window..."
+flock /run/dashos/hvc1.lock sh -c "echo 'sudo $n $u' > /dev/hvc1" || exit 1
+i=0
+while [ $i -lt 1800 ]; do
+  if [ -f "$r" ]; then
+    a=$(cat "$r"); rm -f "$r"
+    [ "$a" = yes ] && exit 0
+    echo "Not confirmed by a DashOS administrator."
+    exit 1
+  fi
+  sleep 0.1; i=$((i + 1))
+done
+echo "DashOS did not answer."
+exit 1
+"""
 else:
     ARCH_ENLACES_X86 = {}
 
 # L5 (docs/CAJA_LINUX_X86_LOOP.md): el agente que abre programas cuando DashOS lo pide (un programa fijado en el dock).
-# Lee órdenes de la segunda consola de la caja (/dev/hvc1; solo la escribe la caja), una por línea: "abrir <id>", donde
-# <id> es el nombre de un .desktop instalado (firefox, foot...). Con un guion propio en /usr/local/bin/dashos-abrir-<id>,
-# ese (Firefox con lo suyo para poca memoria); si no, la orden Exec del .desktop sin sus códigos de campo (%u, %F...).
-# Nada más: ni rutas ni argumentos de fuera.
+# Lee órdenes de la segunda consola de la caja (/dev/hvc1; solo la escribe la caja), una por línea: "abrir <id> <uid>
+# <usuario> <casa>", donde <id> es el nombre de un .desktop instalado (firefox, foot...) y lo demás, la persona de DashOS
+# para quien se abre (lo contó el usuario, 2026-12-09: todo iba como root, y VS Code no arrancaba): su número, su
+# usuario de Linux y si la caja tiene su Home. Se abre con ese usuario (`dashos-persona` lo crea la primera vez,
+# `dashos-como` lo lanza con su sesión). Con un guion propio en /usr/local/bin/dashos-abrir-<id>, ese (Firefox con lo
+# suyo para poca memoria); si no, la orden Exec del .desktop sin sus códigos de campo (%u, %F...). Nada más: ni rutas
+# ni argumentos de fuera. Sin persona, no se abre (nada va como root). "person <uid> <usuario> <casa>" (al entrar
+# alguien en DashOS) solo le prepara su usuario. El agente sigue como root: instala con pacman lo que pide Paq.
 ARCH_GUIONES["./usr/local/bin/dashos-agente"] = (
     "#!/bin/sh\n# El agente de la caja Linux de DashOS: abre los programas que pide DashOS por /dev/hvc1.\n"
-    "export WAYLAND_DISPLAY=/run/wayland-0 LANG=C.UTF-8 GTK_A11Y=none NO_AT_BRIDGE=1 MOZ_ENABLE_WAYLAND=1\n"
-    "# El sitio de PipeWire (dashos-pipewire.service, en x86): los programas suenan por él (los de ALSA y los de\n"
-    "# PulseAudio).\n"
-    "export PIPEWIRE_RUNTIME_DIR=/run/pipewire PULSE_SERVER=unix:/run/pipewire/pulse/native\n"
-    "# Un bus de sesión de D-Bus para lo que abre (Firefox lo usa para que abrirlo otra vez dé una ventana del que corre).\n"
+    "export LANG=C.UTF-8\n"
+    "# Un bus de sesión de D-Bus de root (lo que se abra como root desde su consola).\n"
     "pgrep -f 'address=unix:path=/run/dashos-bus' > /dev/null || { rm -f /run/dashos-bus; dbus-daemon --session --address=unix:path=/run/dashos-bus --fork --nopidfile; }\n"
     "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dashos-bus\n"
     "export DASHOS_CAJONES_DESKTOP=\"/usr/local/share/applications /usr/share/applications /var/lib/flatpak/exports/share/applications /home/caja/.local/share/flatpak/exports/share/applications\"\n"
     "# Hasta que el puente de Wayland tenga su socket, nada (los programas no tendrían dónde abrir su ventana).\n"
     "i=0; while [ ! -S /run/wayland-0 ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done\n"
-    "# hvc1 abierto todo el rato (sin eco), y \"listo\" a la caja: hasta entonces guarda las órdenes.\n"
-    "exec 3<>/dev/hvc1\nstty -echo <&3 2>/dev/null\necho listo >&3\n"
+    "# Lo del agente en /run/dashos (de root): el cerrojo de hvc1 y las respuestas de sudo.\n"
+    "install -d -m 755 /run/dashos\ninstall -d -m 700 /run/dashos/sudo\ninstall -m 600 /dev/null /run/dashos/hvc1.lock\n"
+    "# hvc1 abierto todo el rato (sin eco, y solo de root), y \"listo\" a la caja: hasta entonces guarda las órdenes. Lo\n"
+    "# que se escribe en hvc1, siempre con el cerrojo (flock): las listas y lo de sudo-pregunta no se mezclan.\n"
+    "chmod 600 /dev/hvc1\nexec 3<>/dev/hvc1\nstty -echo <&3 2>/dev/null\necho listo >&3\n"
     "# Todo es una caja, tarea 3: la lista de programas (los .desktop, con su icono) a la caja al empezar y cada vez que\n"
     "# cambia algo en sus cajones (pacman o Flatpak instalan o quitan algo): se mira cada 5 s.\n"
     "# S48, paso 3: y la de los paquetes de Arch instalados a petición (pacman -Qe), al empezar y cuando pacman instala,\n"
@@ -752,36 +805,108 @@ ARCH_GUIONES["./usr/local/bin/dashos-agente"] = (
     "# se mira también /var/lib/pacman/local (por si algo lo cambia sin gancho).\n"
     "( antes=\"\"; antes_paq=\"\"; while :; do\n"
     "    ahora=$(ls -l --time-style=+%s $DASHOS_CAJONES_DESKTOP 2>/dev/null | md5sum)\n"
-    "    if [ \"$ahora\" != \"$antes\" ]; then /usr/local/bin/dashos-programas >&3; antes=$ahora; fi\n"
+    "    if [ \"$ahora\" != \"$antes\" ]; then flock /run/dashos/hvc1.lock /usr/local/bin/dashos-programas >&3; antes=$ahora; fi\n"
     "    ahora=$(ls -ld --time-style=+%s /var/lib/pacman/local /run/dashos-paquetes 2>/dev/null | md5sum)\n"
-    "    if [ \"$ahora\" != \"$antes_paq\" ]; then /usr/local/bin/dashos-paquetes >&3; antes_paq=$ahora; fi\n"
+    "    if [ \"$ahora\" != \"$antes_paq\" ]; then flock /run/dashos/hvc1.lock /usr/local/bin/dashos-paquetes >&3; antes_paq=$ahora; fi\n"
     "    sleep 5\n  done ) &\n"
-    "# N4 de la noche del 2026-12-08 (lo pidió el usuario: una terminal \"en condiciones\"): lo que se abre empieza en\n"
-    "# el Home de la persona (~/Home), no en /: la terminal abre ahí.\n"
-    "export HOME=/root\n"
-    "while read -r orden id <&3; do\n"
+    "export HOME=/root\ncd /\n"
+    "while read -r orden a b c d <&3; do\n"
+    "  case \"$orden\" in\n"
     "  # S48, paso 5: instalar o quitar con pacman lo que pide Paq (tras la contraseña de un administrador en DashOS),\n"
     "  # aparte, sin parar el agente; lo que sale va al registro (hvc0) y lo que cambia, por el gancho de pacman.\n"
-    "  case \"$orden\" in instalar|quitar)\n"
-    "    case \"$id\" in \"\"|-*|.*|*[!a-z0-9@._+-]*) echo \"agente: no vale: $id\" > /dev/hvc0; continue;; esac\n"
-    "    echo \"agente: pacman, $orden $id\" > /dev/hvc0\n"
+    "  instalar|quitar)\n"
+    "    case \"$a\" in \"\"|-*|.*|*[!a-z0-9@._+-]*) echo \"agente: no vale: $a\" > /dev/hvc0; continue;; esac\n"
+    "    echo \"agente: pacman, $orden $a\" > /dev/hvc0\n"
     "    if [ \"$orden\" = instalar ]; then\n"
-    "      ( [ -f /var/lib/pacman/sync/core.db ] || pacman -Sy --noconfirm; pacman -S --noconfirm --needed -- \"$id\"; echo \"agente: pacman acabó ($orden $id): $?\" ) > /dev/hvc0 2>&1 &\n"
+    "      ( [ -f /var/lib/pacman/sync/core.db ] || pacman -Sy --noconfirm; pacman -S --noconfirm --needed -- \"$a\"; echo \"agente: pacman acabó ($orden $a): $?\" ) > /dev/hvc0 2>&1 &\n"
     "    else\n"
-    "      ( pacman -Rs --noconfirm -- \"$id\"; echo \"agente: pacman acabó ($orden $id): $?\" ) > /dev/hvc0 2>&1 &\n"
+    "      ( pacman -Rs --noconfirm -- \"$a\"; echo \"agente: pacman acabó ($orden $a): $?\" ) > /dev/hvc0 2>&1 &\n"
+    "    fi;;\n"
+    "  # sudo en una terminal: lo que contestó DashOS (con la contraseña de un administrador, o no), a sudo-pregunta.\n"
+    "  sudo-yes|sudo-no)\n"
+    "    case \"$a\" in \"\"|*[!0-9a-f]*) continue;; esac\n"
+    "    [ \"$orden\" = sudo-yes ] && r=yes || r=no\n"
+    "    echo $r > \"/run/dashos/sudo/$a.nuevo\" && mv \"/run/dashos/sudo/$a.nuevo\" \"/run/dashos/sudo/$a\";;\n"
+    "  # Entra alguien en DashOS: su usuario de Linux, ya (abrir lo primero es más rápido).\n"
+    "  person)\n"
+    "    u=$(/usr/local/bin/dashos-persona \"$a\" \"$b\" \"$c\" 2>/dev/hvc0) && echo \"agente: $b es $u en Linux\" > /dev/hvc0;;\n"
+    "  abrir)\n"
+    "    case \"$a\" in \"\"|*[!A-Za-z0-9._-]*) echo \"agente: no vale: $a\" > /dev/hvc0; continue;; esac\n"
+    "    if ! u=$(/usr/local/bin/dashos-persona \"$b\" \"$c\" \"$d\" 2>/dev/hvc0); then\n"
+    "      echo \"agente: $a sin una persona de DashOS que valga ($b $c): no se abre\" > /dev/hvc0; continue\n"
     "    fi\n"
-    "    continue;;\n"
+    "    if [ -x \"/usr/local/bin/dashos-abrir-$a\" ]; then\n"
+    "      echo \"agente: abre $a como $u\" > /dev/hvc0; setsid /usr/local/bin/dashos-como \"$u\" \"/usr/local/bin/dashos-abrir-$a\" > /dev/null 2>&1 &\n"
+    "      continue\n    fi\n"
+    "    f=\"\"; for k in /usr/local/share/applications /usr/share/applications; do [ -f \"$k/$a.desktop\" ] && f=\"$k/$a.desktop\" && break; done\n"
+    "    if [ -z \"$f\" ]; then echo \"agente: no hay $a\" > /dev/hvc0; continue; fi\n"
+    "    e=$(sed -n 's/^Exec=//p' \"$f\" | head -1 | sed 's/ *%[a-zA-Z]//g')\n"
+    "    echo \"agente: abre $a como $u ($e)\" > /dev/hvc0; setsid /usr/local/bin/dashos-como \"$u\" sh -c \"exec $e\" > /dev/null 2>&1 &;;\n"
     "  esac\n"
-    "  case \"$orden:$id\" in abrir:*[!A-Za-z0-9._-]*|abrir:) echo \"agente: no vale: $id\" > /dev/hvc0; continue;; abrir:*) ;; *) continue;; esac\n"
-    "  cd /root/Home 2>/dev/null || cd /root\n"
-    "  if [ -x \"/usr/local/bin/dashos-abrir-$id\" ]; then\n"
-    "    echo \"agente: abre $id\" > /dev/hvc0; setsid \"/usr/local/bin/dashos-abrir-$id\" > /dev/null 2>&1 &\n"
-    "    continue\n  fi\n"
-    "  d=\"\"; for c in /usr/local/share/applications /usr/share/applications; do [ -f \"$c/$id.desktop\" ] && d=\"$c/$id.desktop\" && break; done\n"
-    "  if [ -z \"$d\" ]; then echo \"agente: no hay $id\" > /dev/hvc0; continue; fi\n"
-    "  e=$(sed -n 's/^Exec=//p' \"$d\" | head -1 | sed 's/ *%[a-zA-Z]//g')\n"
-    "  echo \"agente: abre $id ($e)\" > /dev/hvc0; setsid sh -c \"exec $e\" > /dev/null 2>&1 &\n"
     "done\n")
+# La persona de DashOS en Linux: "dashos-persona <uid> <nombre> <casa>" (de root; la llama el agente). Su usuario de
+# Linux es su nombre de cuenta en minúsculas, con su mismo número (el dueño de lo que se ve de su Home por virtio-fs,
+# `caja_linux_x86.rs`). Si el nombre ya es de otro usuario o grupo de Linux (de los del sistema: bin, mail, http...),
+# el nombre con su número detrás. La primera vez lo crea: su grupo del mismo número, su carpeta (con lo de /etc/skel)
+# y su shell, sin contraseña de Linux (sudo pregunta a DashOS, `sudo-pregunta`), en audio (el PipeWire del sistema) y
+# en wheel (puede pedir sudo). Con <casa> 1 (la caja tiene su Home), ~/Home es /mnt/Home. Dice el usuario por la salida.
+ARCH_GUIONES["./usr/local/bin/dashos-persona"] = r"""#!/bin/sh
+# La persona de DashOS en Linux (la llama el agente): crea su usuario la primera vez y dice cuál es.
+uid=$1; nombre=$2; casa=$3
+case "$uid" in ""|*[!0-9]*) echo "persona: el número no vale: $uid" >&2; exit 1;; esac
+if [ "$uid" -lt 1000 ] || [ "$uid" -gt 65533 ]; then echo "persona: $uid no es de una persona" >&2; exit 1; fi
+case "$nombre" in ""|[!a-z]*|*[!a-z0-9_-]*) echo "persona: el nombre no vale: $nombre" >&2; exit 1;; esac
+if [ ${#nombre} -gt 16 ]; then echo "persona: el nombre es largo: $nombre" >&2; exit 1; fi
+u=$nombre
+de=$(getent passwd "$u" | cut -d: -f3)
+if [ -n "$de" ] && [ "$de" != "$uid" ] || { [ -z "$de" ] && getent group "$u" > /dev/null; }; then
+  u=$nombre$uid
+  de=$(getent passwd "$u" | cut -d: -f3)
+fi
+if [ -z "$de" ]; then
+  otro=$(getent passwd "$uid" | cut -d: -f1)
+  if [ -n "$otro" ]; then echo "persona: el número $uid ya es de $otro en Linux" >&2; exit 1; fi
+  # Su grupo, con su mismo número si está libre (el grupo de lo compartido); si no, el que le toque.
+  if getent group "$uid" > /dev/null; then groupadd "$u" || exit 1; else groupadd -g "$uid" "$u" || exit 1; fi
+  g=$(getent group "$u" | cut -d: -f3)
+  grupos=""; for x in audio wheel; do getent group $x > /dev/null && grupos="$grupos${grupos:+,}$x"; done
+  useradd -m -u "$uid" -g "$g" ${grupos:+-G "$grupos"} -s /bin/bash -c "DashOS" "$u" || exit 1
+  echo "persona: crea el usuario $u ($uid) de Linux" >&2
+elif [ "$de" != "$uid" ]; then
+  echo "persona: $u tiene otro número en Linux ($de)" >&2; exit 1
+fi
+h=$(getent passwd "$u" | cut -d: -f6)
+if [ "$casa" = 1 ]; then
+  [ -e "$h/Home" ] || [ -L "$h/Home" ] || { ln -s /mnt/Home "$h/Home" && chown -h "$u:" "$h/Home"; }
+elif [ "$(readlink "$h/Home")" = /mnt/Home ]; then
+  rm -f "$h/Home"
+fi
+echo "$u"
+"""
+# Un programa como una persona: "dashos-como <usuario> <orden...>" (de root; lo usa el agente). Con su sesión, sin PAM
+# (runuser abriría una sesión de logind, que monta otra /run/user/<uid> encima): su sitio en /run/dashos/<uid>
+# (XDG_RUNTIME_DIR), su bus de sesión de D-Bus ahí (uno por persona; Firefox lo usa para que abrirlo otra vez dé una
+# ventana del que corre), Wayland por el puente, el sonido por el PipeWire del sistema (por el grupo audio), y en su
+# Home de DashOS (~/Home), o en su carpeta si la caja no lo tiene.
+ARCH_GUIONES["./usr/local/bin/dashos-como"] = r"""#!/bin/sh
+# Un programa como una persona de DashOS (su usuario de Linux), con su sesión.
+u=$1; shift
+uid=$(id -u "$u" 2>/dev/null) || exit 1
+[ "$uid" -ge 1000 ] || exit 1
+gid=$(id -g "$u"); h=$(getent passwd "$u" | cut -d: -f6)
+r=/run/dashos/$uid
+install -d -m 755 /run/dashos
+install -d -m 700 -o "$uid" -g "$gid" "$r"
+como() { setpriv --reuid="$uid" --regid="$gid" --init-groups env -i HOME="$h" USER="$u" LOGNAME="$u" SHELL=/bin/bash \
+  PATH=/usr/local/sbin:/usr/local/bin:/usr/bin LANG=C.UTF-8 XDG_RUNTIME_DIR="$r" WAYLAND_DISPLAY=/run/wayland-0 XDG_SESSION_TYPE=wayland \
+  PWD="$PWD" \
+  DBUS_SESSION_BUS_ADDRESS="unix:path=$r/bus" PIPEWIRE_RUNTIME_DIR=/run/pipewire PULSE_SERVER=unix:/run/pipewire/pulse/native \
+  GTK_A11Y=none NO_AT_BRIDGE=1 MOZ_ENABLE_WAYLAND=1 ELECTRON_OZONE_PLATFORM_HINT=wayland "$@"; }
+pgrep -u "$uid" -f "address=unix:path=$r/bus" > /dev/null || { rm -f "$r/bus"; como dbus-daemon --session --address="unix:path=$r/bus" --fork --nopidfile; }
+# PWD: la shell (foot) enseña ~/Home, no /mnt/Home.
+cd "$h/Home" 2>/dev/null || cd "$h" || cd /
+como "$@"
+"""
 # Todo es una caja, tarea 3: lo que el agente manda a la caja por hvc1 con los programas instalados, para el menú de la
 # barra. Una línea "programas"; por cada .desktop que se ve en un menú (Type=Application, sin NoDisplay ni Hidden; el
 # primero de cada nombre, por el orden de los cajones), "p", su nombre sin ".desktop", lo que se ve, el comentario y
@@ -849,7 +974,9 @@ ARCH_FICHEROS["./etc/pacman.d/hooks/dashos.hook"] = (
 ARCH_GUIONES["./usr/local/bin/dashos-abrir-firefox"] = (
     "#!/bin/sh\n# Firefox desde DashOS: una ventana del que ya corre, o uno nuevo.\n"
     "export LANG=C.UTF-8 MOZ_ENABLE_WAYLAND=1 GDK_BACKEND=wayland GTK_A11Y=none NO_AT_BRIDGE=1 MOZ_CRASHREPORTER_DISABLE=1\n"
-    "if pgrep -x firefox > /dev/null; then exec firefox --profile /tmp/ff --new-window \"${1:-about:home}\"; fi\n"
+    "# El perfil, el de prueba-firefox (el de root o el de la persona).\n"
+    "perfil=/tmp/ff; [ \"$(id -u)\" = 0 ] || perfil=$HOME/.mozilla/firefox/dashos\n"
+    "if pgrep -u \"$(id -u)\" -x firefox > /dev/null; then exec firefox --profile \"$perfil\" --new-window \"${1:-about:home}\"; fi\n"
     "export DASHOS_FIREFOX_REMOTO=1\nexec prueba-firefox \"$@\"\n")
 ARCH_FICHEROS["./etc/systemd/system/dashos-agente.service"] = (
     "[Unit]\nDescription=Agente de DashOS: abre los programas que pide DashOS (hvc1)\nConditionPathExists=/dev/hvc1\n"
@@ -1082,7 +1209,8 @@ if X86:
     # `base` (systemd, el shell, coreutils...): el rootfs de x86 es el de arranque de Arch (bootstrap), que solo trae
     # pacman y lo suyo. El sonido (tarea 4): PipeWire con WirePlumber, pipewire-pulse y pipewire-alsa; alsa-utils
     # (aplay, speaker-test) para probarlo.
-    ARCH_PAQUETES = ["base"] + ARCH_PAQUETES + ["alsa-utils", "pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa"]
+    # sudo: lo confirma un administrador de DashOS (`sudo-pregunta`).
+    ARCH_PAQUETES = ["base"] + ARCH_PAQUETES + ["alsa-utils", "pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "sudo"]
 ANILLO = "archlinux" if X86 else "archlinuxarm"
 
 

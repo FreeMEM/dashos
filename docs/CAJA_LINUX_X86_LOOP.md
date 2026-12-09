@@ -498,3 +498,52 @@ chip de ProTracker antes y después de un blit de una letra mal puesta, y ver qu
   Apariencia corren antes de entrar nadie); en la imagen de usar, `atardecer.png`. `DASHOS_PREFS` con `fondo=` o
   `cajas=` pone el de fábrica.
 - `C/Fondos` y `C/Prefs` se quedan vacíos hasta la 2d, porque el guion del selector cuenta las filas de `C`.
+
+### 2026-12-09: cada persona, con su usuario de Linux; sudo lo confirma un administrador de DashOS
+
+Lo contó el usuario: en la caja Linux todo lo que se abría iba como root (los programas del agente y la terminal, que
+salía como `root@caja`), y por eso VS Code no arrancaba (Electron no va como root sin `--no-sandbox` y se caía sin que
+se viera nada). Lo que decidió: un solo Linux para todos (los paquetes, una vez), y cada persona de DashOS entra con su
+usuario de Linux.
+
+- **Quién está delante.** `sesiones` pone tras cada `LANZAR_LINUX` que pasa a la caja la persona: la de delante, o la
+  que entra (en el de largo 0, al entrar). Su número, si la caja tiene su `Home:` (la caja es suya: hoy es de Ana, 1000,
+  en `FICHAS` de `inicio`) y su nombre de cuenta. La caja se lo pasa al agente: "abrir <id> <uid> <usuario> <casa>", y
+  al entrar alguien, "person <uid> <usuario> <casa>". El usuario de Linux es el nombre de cuenta en minúsculas.
+- **El usuario de Linux** (`dashos-persona`, lo llama el agente, que sigue como root porque instala con pacman lo que
+  pide Paq): el mismo número que en DashOS, su grupo del mismo número, su carpeta `/home/<usuario>` (con lo de
+  `/etc/skel`: sus carpetas de usuario en `~/Home`) y `/bin/bash`, sin contraseña de Linux, en `audio` y `wheel`. Se
+  crea la primera vez. Si el nombre ya es de otro usuario o grupo de Linux (`mail`, `http`...), el nombre con su número
+  detrás. Si el número ya es de otro, no se abre nada y se dice en el registro.
+- **Lo que se abre** (`dashos-como`): con `setpriv`, sin PAM (`runuser` abre una sesión de logind, que monta otra
+  `/run/user/<uid>` encima). Su sitio en `/run/dashos/<uid>` (`XDG_RUNTIME_DIR`), con su bus de sesión de D-Bus (uno
+  por persona), Wayland por el puente (`/run/wayland-0`, que ya era 0666), el sonido por el PipeWire del sistema y en
+  su `~/Home`. Sin persona, el agente no abre nada: nada va como root. Firefox, con su perfil en su carpeta
+  (`~/.mozilla/firefox/dashos`; el de root, en las pruebas de ARM, sigue en `/tmp/ff`).
+- **El sonido**: PipeWire, WirePlumber y pipewire-pulse siguen como servicios del sistema, ahora con el grupo `audio` y
+  `UMask=0007`: `/run/pipewire` es `root:audio` 0750, y las personas están en `audio`. pipewire-pulse deja su cajón
+  `pulse` en 0700; su servicio lo pasa a 0750 al arrancar.
+- **`~/Home`**: el aparato de virtio-fs dice que todo es de la persona de quien es la caja (`Ficheros::dueno`, nuevo en
+  `caja_vmm::virtio::fuse`; antes, siempre `caja`, 1100), con su mismo número en Linux. La raíz del montaje es 0700:
+  los demás usuarios del invitado no entran. `~/Home` es `/mnt/Home` solo para esa persona; para otra no se pone (la
+  caja solo tiene el `Home:` de su dueña: S47, tarea 4, sin hacer).
+- **sudo** (paquete `sudo`): no pide una contraseña de Linux. Su PAM (`/etc/pam.d/sudo`) lanza
+  `/usr/local/lib/dashos/sudo-pregunta` con `pam_exec`, que escribe "sudo <número> <usuario>" en hvc1 (con el cerrojo
+  `/run/dashos/hvc1.lock`, para no mezclarse con las listas del agente). La caja lo pide a `sesiones` como una tanda
+  de una acción, `linux-sudo <usuario>` (solo la puede pedir la caja Linux): `guardian` pide la contraseña de un
+  administrador de DashOS, como Paq al instalar en Linux. La respuesta vuelve al agente ("sudo-yes" o "sudo-no"), que
+  la deja en `/run/dashos/sudo/<número>` (solo de root), y `sudo-pregunta` acaba con ella. La contraseña no pasa por
+  Linux ni por la caja. Cada vez (`timestamp_timeout=0`). Root no tiene contraseña (`*`, la de serie), así que `su`
+  no sirve; hvc1 es solo de root (0600).
+- El usuario `caja` (1100) y `como-caja` siguen para las pruebas de los programas grandes (`prueba-code`,
+  `prueba-chrome`...), que los abren desde la terminal de root de ARM, no desde el agente.
+
+Probado en la máquina de x86 (KVM, la imagen de `temas.sh` con `linux:code-oss` también en el dock): entra Ana, foot
+desde el dock sale como `ana@caja:~/Home` (`whoami`: ana; `id`: 1000, en audio y wheel), `~/Home` es suyo
+(`drwx------ ana ana`, con Linux y Descargas dentro), `pactl info` como ana habla con el PipeWire del sistema;
+`sudo pacman -Sy --noconfirm code` abre la ventana de `guardian` ("caja-linux pide... Let ana run one command as root
+(sudo) in the Linux box"), con la contraseña de Ana pacman instala VS Code, y desde el dock (`linux:code-oss`: el
+`.desktop` del paquete `code` de Arch se llama así) VS Code abre su ventana como ana.
+
+Lo que queda: con otra persona delante (U6), la caja sigue siendo de Ana (sus ventanas no se ven, y `sesiones` no
+pregunta las tandas de un programa cuya sesión está detrás), así que de verdad solo la usa su dueña.

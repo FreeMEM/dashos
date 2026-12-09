@@ -178,6 +178,11 @@ pub trait Ficheros {
     fn nombre_max(&self) -> usize {
         255
     }
+    /// El dueño (usuario y grupo) de todo lo que se ve en el invitado, si ya se sabe: puede cambiar mientras el invitado
+    /// corre (la caja Linux sabe de quién es cuando entra su persona). `None`: el que se dio al crear el servidor.
+    fn dueno(&self) -> Option<(u32, u32)> {
+        None
+    }
 }
 
 struct Nodo {
@@ -504,6 +509,11 @@ impl Servidor {
         }
     }
 
+    /// El dueño de todo lo que se ve: el que diga `Ficheros::dueno`, o el del principio.
+    fn dueno(&self) -> (u32, u32) {
+        self.fs.dueno().unwrap_or((self.uid, self.gid))
+    }
+
     // --- Respuestas ---
 
     fn attr(&self, id: u64, a: &Atributos) -> [u8; 88] {
@@ -522,8 +532,9 @@ impl Servidor {
         }
         d[60..64].copy_from_slice(&(tipo | (a.modo & 0o777)).to_le_bytes());
         d[64..68].copy_from_slice(&(if a.cajon { 2u32 } else { 1 }).to_le_bytes());
-        d[68..72].copy_from_slice(&self.uid.to_le_bytes());
-        d[72..76].copy_from_slice(&self.gid.to_le_bytes());
+        let (uid, gid) = self.dueno();
+        d[68..72].copy_from_slice(&uid.to_le_bytes());
+        d[72..76].copy_from_slice(&gid.to_le_bytes());
         d[80..84].copy_from_slice(&4096u32.to_le_bytes());
         d
     }
@@ -627,10 +638,11 @@ impl Servidor {
         let camino = self.camino(id)?;
         let c = Self::refs(&camino);
         let cajon = self.nodo(id)?.cajon;
-        if valid & FATTR_UID != 0 && u32_en(f, 76).unwrap() != self.uid {
+        let (uid, gid) = self.dueno();
+        if valid & FATTR_UID != 0 && u32_en(f, 76).unwrap() != uid {
             return Err(EPERM);
         }
-        if valid & FATTR_GID != 0 && u32_en(f, 80).unwrap() != self.gid {
+        if valid & FATTR_GID != 0 && u32_en(f, 80).unwrap() != gid {
             return Err(EPERM);
         }
         if valid & FATTR_MODE != 0 {
