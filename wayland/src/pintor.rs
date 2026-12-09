@@ -286,25 +286,26 @@ pub fn alfa_sombra(v: Rect, radio: i32, x: i32, y: i32) -> u32 {
     SOMBRA_ALFA * f * f / (SOMBRA_BORROSA * SOMBRA_BORROSA) as u32
 }
 
-/// El cursor (lo pidió el usuario: con aire de Amiga, dibujado de nuevo): un dardo rojo que apunta arriba a la izquierda,
-/// simétrico respecto a la diagonal y con cola, con borde negro, un filo claro en el lado de arriba y una sombra suave
-/// debajo. Suavizado (4 × 4 muestras por píxel). Se calcula al compilar (`CURSOR`), en ARGB sin premultiplicar.
-pub const CURSOR_LADO: i32 = 22;
+/// El cursor (lo pidió el usuario: con aire de Amiga, dibujado de nuevo; fino y estilizado): un dardo rojo, esbelto,
+/// que apunta arriba a la izquierda, simétrico respecto a la diagonal y con una cola estrecha; borde negro fino, un filo
+/// claro en el lado de la izquierda y una sombra suave. Suavizado (4 × 4 muestras por píxel). Se calcula al compilar
+/// (`CURSOR`), en ARGB sin premultiplicar.
+pub const CURSOR_LADO: i32 = 20;
 /// Dónde está la punta dentro de su cuadro: lo que el cuadro se corre respecto a la posición del ratón.
 pub const CURSOR_PUNTA: i32 = 1;
 
 /// El dardo, en píxeles: la punta, un ala, el entrante, la cola (dos puntos), el entrante y la otra ala.
 const DARDO: [(f32, f32); 7] = {
-    const E: f32 = 1.15;
-    const P: f32 = 1.5;
+    const E: f32 = 1.2;
+    const P: f32 = 1.2;
     [
         (P, P),
-        (P + 3.5 * E, P + 13.0 * E),
-        (P + 6.5 * E, P + 9.5 * E),
-        (P + 11.0 * E, P + 15.0 * E),
-        (P + 15.0 * E, P + 11.0 * E),
-        (P + 9.5 * E, P + 6.5 * E),
-        (P + 13.0 * E, P + 3.5 * E),
+        (P + 4.4 * E, P + 12.6 * E),
+        (P + 7.4 * E, P + 9.6 * E),
+        (P + 11.2 * E, P + 13.4 * E),
+        (P + 13.4 * E, P + 11.2 * E),
+        (P + 9.6 * E, P + 7.4 * E),
+        (P + 12.6 * E, P + 4.4 * E),
     ]
 };
 
@@ -353,26 +354,29 @@ const fn dist2_dardo(x: f32, y: f32) -> f32 {
     m
 }
 
-/// Una muestra: (alfa, rojo, verde, azul), de 0 a 1.
+/// Una muestra: (alfa, rojo, verde, azul), de 0 a 1. El borde va por dentro del dardo: la figura no engorda.
 const fn muestra(x: f32, y: f32) -> (f32, f32, f32, f32) {
-    const BORDE2: f32 = 1.25 * 1.25;
-    const FILO2: f32 = 1.1 * 1.1;
+    const BORDE: f32 = 0.75;
+    const FILO: f32 = BORDE + 0.7;
     if dentro_dardo(x, y) {
-        // El filo claro, junto al lado de arriba (de la punta a la primera ala, y de la punta a la otra).
-        if dist2_lado(x, y, 0) < FILO2 * 2.2 || dist2_lado(x, y, 6) < FILO2 * 2.2 {
-            return (1.0, 1.0, 0.86, 0.78);
+        if dist2_dardo(x, y) < BORDE * BORDE {
+            return (1.0, 0.06, 0.05, 0.06);
+        }
+        if dist2_lado(x, y, 0) < FILO * FILO {
+            return (1.0, 1.0, 0.80, 0.74);
         }
         // Rojo, más oscuro hacia la cola.
-        let t = (x + y) / 36.0;
-        return (1.0, 0.92 - 0.30 * t, 0.26 - 0.14 * t, 0.20 - 0.10 * t);
+        let t = (x + y) / 30.0;
+        return (1.0, 0.93 - 0.28 * t, 0.24 - 0.12 * t, 0.20 - 0.10 * t);
     }
-    if dist2_dardo(x, y) < BORDE2 {
-        return (1.0, 0.04, 0.03, 0.03);
+    // La sombra: el dardo corrido 0,7 a la derecha y 1,4 abajo, que se apaga en un píxel.
+    let (sx, sy) = (x - 0.7, y - 1.4);
+    if dentro_dardo(sx, sy) {
+        return (0.22, 0.0, 0.0, 0.0);
     }
-    // La sombra: el dardo con su borde, corrido 1 a la derecha y 2 abajo.
-    let (sx, sy) = (x - 1.0, y - 2.0);
-    if dentro_dardo(sx, sy) || dist2_dardo(sx, sy) < BORDE2 * 2.5 {
-        return (0.30, 0.0, 0.0, 0.0);
+    let d = dist2_dardo(sx, sy);
+    if d < 1.0 {
+        return (0.22 * (1.0 - d), 0.0, 0.0, 0.0);
     }
     (0.0, 0.0, 0.0, 0.0)
 }
