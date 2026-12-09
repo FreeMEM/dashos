@@ -1,6 +1,6 @@
 //! Trasfondo nativo: lo que miden el panel del fondo, la barra y el centro de control, sin dibujo. Las cuentas del uso
 //! de CPU (por núcleo y por proceso) y de la red a partir de contadores que solo suben, las entradas de `MONITOR` de
-//! `sesiones` y los ajustes del panel (`ENV:Escritorio/monitor`).
+//! `sesiones` y los ajustes del panel (`ENV:Desktop/monitor`).
 //!
 //! Los contadores pueden dar sorpresas, y ninguna tumba nada ni da un número imposible:
 //! - un contador que baja (dio la vuelta, o el servicio volvió a empezar): esa medida no cuenta, se empieza de nuevo;
@@ -338,26 +338,26 @@ pub enum Esquina {
 }
 
 pub const ESQUINAS: [(Esquina, &str, &str); 4] = [
-    (Esquina::ArribaIzquierda, "arriba-izquierda", "arriba a la izquierda"),
-    (Esquina::ArribaDerecha, "arriba-derecha", "arriba a la derecha"),
-    (Esquina::AbajoIzquierda, "abajo-izquierda", "abajo a la izquierda"),
-    (Esquina::AbajoDerecha, "abajo-derecha", "abajo a la derecha"),
+    (Esquina::ArribaIzquierda, "top-left", "arriba a la izquierda"),
+    (Esquina::ArribaDerecha, "top-right", "arriba a la derecha"),
+    (Esquina::AbajoIzquierda, "bottom-left", "abajo a la izquierda"),
+    (Esquina::AbajoDerecha, "bottom-right", "abajo a la derecha"),
 ];
 
-/// Los bloques del panel, en su orden.
+/// Los bloques del panel, en su orden: su nombre en el fichero (S53, en inglés) y cómo se ven.
 pub const BLOQUES: [(&str, &str); 6] = [
-    ("reloj", "Hora y fecha"),
+    ("clock", "Hora y fecha"),
     ("cpu", "CPU por núcleo"),
-    ("memoria", "Memoria"),
-    ("procesos", "Los que más gastan"),
-    ("discos", "Discos"),
-    ("red", "Red"),
+    ("memory", "Memoria"),
+    ("processes", "Los que más gastan"),
+    ("disks", "Discos"),
+    ("network", "Red"),
 ];
 
 /// Los intervalos que se ofrecen, en segundos (como Trasfondo).
 pub const INTERVALOS: [u32; 4] = [1, 2, 5, 10];
 
-/// Los ajustes del panel (`ENV:Escritorio/monitor`), como TrasfondoPrefs.
+/// Los ajustes del panel (`ENV:Desktop/monitor`), como TrasfondoPrefs. Una línea por ajuste, `clave valor`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ajustes {
     pub mostrar: bool,
@@ -378,14 +378,14 @@ impl Ajustes {
     /// El texto del fichero: una línea por ajuste.
     pub fn escribir(&self) -> String {
         let bloques: Vec<&str> = BLOQUES.iter().enumerate().filter(|(k, _)| self.bloques & (1 << k) != 0).map(|(_, b)| b.0).collect();
-        let esquina = ESQUINAS.iter().find(|e| e.0 == self.esquina).map_or("abajo-izquierda", |e| e.1);
+        let esquina = ESQUINAS.iter().find(|e| e.0 == self.esquina).map_or("bottom-left", |e| e.1);
         alloc::format!(
-            "mostrar {}\nesquina {}\nbloques {}\nintervalo {}\ngraficas {}\n",
-            if self.mostrar { "si" } else { "no" },
+            "show {}\ncorner {}\nblocks {}\ninterval {}\ngraphs {}\n",
+            if self.mostrar { "yes" } else { "no" },
             esquina,
-            if bloques.is_empty() { String::from("ninguno") } else { bloques.join(" ") },
+            if bloques.is_empty() { String::from("none") } else { bloques.join(" ") },
             self.intervalo,
-            if self.graficas { "si" } else { "no" }
+            if self.graficas { "yes" } else { "no" }
         )
     }
 
@@ -399,24 +399,24 @@ impl Ajustes {
         for linea in texto.lines().map(str::trim).filter(|l| !l.is_empty()) {
             let (clave, valor) = linea.split_once(' ').unwrap_or((linea, ""));
             let si_no = |v: &str| match v {
-                "si" => Ok(true),
+                "yes" | "sí" | "si" => Ok(true),
                 "no" => Ok(false),
                 _ => Err("un sí o no que no se entiende"),
             };
             match clave {
-                "mostrar" => a.mostrar = si_no(valor)?,
-                "graficas" => a.graficas = si_no(valor)?,
-                "esquina" => a.esquina = ESQUINAS.iter().find(|e| e.1 == valor).ok_or("esquina que no existe")?.0,
-                "intervalo" => {
+                "show" => a.mostrar = si_no(valor)?,
+                "graphs" => a.graficas = si_no(valor)?,
+                "corner" => a.esquina = ESQUINAS.iter().find(|e| e.1 == valor).ok_or("esquina que no existe")?.0,
+                "interval" => {
                     let s: u32 = valor.parse().map_err(|_| "intervalo que no es un número")?;
                     if !INTERVALOS.contains(&s) {
                         return Err("intervalo que no se ofrece");
                     }
                     a.intervalo = s;
                 }
-                "bloques" => {
+                "blocks" => {
                     a.bloques = 0;
-                    for b in valor.split_whitespace().filter(|b| *b != "ninguno") {
+                    for b in valor.split_whitespace().filter(|b| *b != "none") {
                         let k = BLOQUES.iter().position(|x| x.0 == b).ok_or("bloque que no existe")?;
                         a.bloques |= 1 << k;
                     }
@@ -571,13 +571,18 @@ mod pruebas {
         assert_eq!(Ajustes::leer(&a.escribir()).unwrap(), a);
         let ninguno = Ajustes { bloques: 0, ..Ajustes::DE_SERIE };
         assert_eq!(Ajustes::leer(&ninguno.escribir()).unwrap(), ninguno);
-        assert!(Ajustes::leer("intervalo 3").is_err());
-        assert!(Ajustes::leer("intervalo -1").is_err());
-        assert!(Ajustes::leer("esquina centro").is_err());
-        assert!(Ajustes::leer("bloques cpu disquetera").is_err());
-        assert!(Ajustes::leer("mostrar quizá").is_err());
+        assert_eq!(a.escribir(), "show no\ncorner top-right\nblocks cpu memory network\ninterval 5\ngraphs no\n");
+        assert_eq!(Ajustes::leer("show sí\ngraphs si\nblocks clock processes").unwrap(), Ajustes { bloques: 0b1001, ..Ajustes::DE_SERIE });
+        assert!(Ajustes::leer("interval 3").is_err());
+        assert!(Ajustes::leer("interval -1").is_err());
+        assert!(Ajustes::leer("corner center").is_err());
+        assert!(Ajustes::leer("blocks cpu disquetera").is_err());
+        assert!(Ajustes::leer("show quizá").is_err());
         assert!(Ajustes::leer(&"x".repeat(600)).is_err());
-        assert!(a.bloque("cpu") && !a.bloque("reloj") && !a.bloque("nada"));
+        // Lo de antes (S53) ya no vale: lo pasa `ajustes_ingles` al entrar.
+        assert!(Ajustes::leer("mostrar si").is_err());
+        assert!(Ajustes::leer("blocks reloj").is_err());
+        assert!(a.bloque("cpu") && !a.bloque("clock") && !a.bloque("nada"));
     }
 
     #[test]

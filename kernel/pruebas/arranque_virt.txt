@@ -296,7 +296,7 @@ DashOS en marcha con 4 núcleos.
 # S27, oleada 3: el centro de control de fábrica está roto en el disco (un mosaico repetido y otro que no existe): el
 # centro se queda el de serie (el del escritorio de shiva) y se lo da al panel por la puerta que este le dio.
 ~│   [panel] pide el centro de control al centro: 0
-~│   [centro] Escritorio/centro-control: no se entiende (Repetido); se queda el de serie
+~│   [centro] Desktop/control-center: no se entiende (Repetido); se queda el de serie
 ~│   [centro] el panel vigila el centro de control: 14 mosaicos; se lo da: 0
 # C2: el panel rápido. Super+A lo abre (la rejilla de DMS: 600 de ancho, 496 de alto); un clic en el mosaico del modo
 # oscuro lo apaga y otro lo enciende (lo pone y lo guarda el centro, que solo se lo acepta al panel); Super+A lo cierra.
@@ -315,7 +315,7 @@ DashOS en marcha con 4 núcleos.
 # moverlo uno antes y Terminar.
 ~│   [panel] quita bloquear
 ~│   [centro] centro de control (lo pide el panel): 13 mosaicos; en uso:
-~│   [sesiones] centro guarda ENV:Escritorio/centro-control en ENVARC: de Ana: 
+~│   [sesiones] centro guarda ENV:Desktop/control-center en ENVARC: de Ana: 
 ~│   [panel] se ven: usuario ajustes apagar volumen
 ~│   [panel] pone bloquear
 ~│   [panel] sube bloquear
@@ -486,7 +486,7 @@ DashOS en marcha con 4 núcleos.
 ~sale como avisa, 3 acciones)
 ~(de otro): no se deja: bien
 ~│   [barra] aviso de avisa: "Copia terminada" (urgencia 1); campana con punto
-~de avisa: "Copia terminada", arriba-centro, 5000 ms; en su capa: tarjeta
+~de avisa: "Copia terminada", top-center, 5000 ms; en su capa: tarjeta
 ~│   [avisos] acción "deshacer" del aviso
 ~a avisa: dada
 ~│   [avisa] acción pulsada: deshacer (aviso
@@ -533,16 +533,16 @@ DashOS en marcha con 4 núcleos.
 ~│   [centro] Fondo atardecer.png: en pantalla (640 × 480, 
 ~│   [centro] colores del fondo: semilla c44e68, esquemas claro y oscuro en 
 ~│   [ajustes] tema del sistema: oscuro, color c44e68, esquema del centro (
-# La fila "Ampliar ventanas Amiga" (decisión del usuario del 2026-11-13): de automático a 1x, en `ENV:Escritorio/cajas`
+# La fila "Ampliar ventanas Amiga" (decisión del usuario del 2026-11-13): de automático a 1x, en `ENV:Desktop/boxes`
 # (S44, parte 2: el ajuste es de la persona; antes de entrar nadie, como aquí, se queda en uso sin guardarse).
 ~│   [centro] Ampliar ventanas Amiga: 1x; en uso (sin sesión: no se guarda)
 # La fila "Memoria de la caja Amiga" (decisión del usuario del 2026-11-13: crece según el programa, hasta este tope;
 # de serie, 256 MB): a 512 MB, igual.
 ~│   [centro] Memoria de la caja Amiga: 512 MB; en uso (sin sesión: no se guarda); tope del grupo: 0
 # S3: el tope del grupo de la caja lo pone el kernel; se lo pide `sesiones`, a quien se lo dice el centro.
-~│   [sesiones] caja-amiga: tope de 288 MB (memoria amiga 256): 0
+~│   [sesiones] caja-amiga: tope de 288 MB (memory amiga 256): 0
 # Cuando el centro cambia el ajuste, la caja de pruebas ya acabó: sesiones lo guarda y lo pondrá al lanzarla.
-~│   [sesiones] caja-amiga: no está en marcha; memoria amiga 512 al lanzarla
+~│   [sesiones] caja-amiga: no está en marcha; memory amiga 512 al lanzarla
 # Y Acerca de: versión, encendido, fecha y hora (del reloj de virt, A14), procesos, memoria en uso y lo que más gasta
 # (la orden MEMORIA de `sesiones`; la lista entera, en la consola).
 ~│   [centro] Acerca de: DashOS, versión 0.0.1; Encendido hace 
@@ -794,11 +794,11 @@ DashOS en marcha con 4 núcleos.
 ~│   [centro] idioma en marcha: español (España), de ENV:Sys/locale
 # S27, oleada 3: los avisos y el centro de control con la orden `Setting`: el centro los aplica en marcha (los avisos, a
 # la barra; el centro de control, al panel), y vuelven al quitar el fichero.
-~│   [centro] avisos en marcha: emergentes abajo-derecha
-~│   [barra] avisos: ajustes del centro (emergentes abajo-derecha
+~│   [centro] avisos en marcha: emergentes bottom-right
+~│   [barra] avisos: ajustes del centro (emergentes bottom-right
 ~│   [centro] centro de control en marcha: 4 mosaicos en 8 columnas; al panel: 0
 ~│   [panel] centro de control del centro: usuario volumen red editar; 8 columnas
-~│   [centro] avisos en marcha: emergentes arriba-centro
+~│   [centro] avisos en marcha: emergentes top-center
 ~│   [centro] centro de control en marcha: 14 mosaicos en 8 columnas; al panel: 0
 # S10, los menús de los programas (docs/bitacoras/menus.md): Ajuste menus, que el centro aplica en marcha y el
 # compositor dice a todos. Lo hostil: un sitio que no existe; y cien cambios seguidos a mano, del que queda el último.

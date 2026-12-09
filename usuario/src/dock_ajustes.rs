@@ -1,5 +1,5 @@
-//! S27: los ajustes del dock y de los avisos en pantalla (OSD), en texto (S36, regla 1): `ENV:Escritorio/dock` y
-//! `ENV:Escritorio/osd` (en uso), `ENVARC:` (guardados), en el formato de `kit::idioma::texto` (`clave = valor`).
+//! S27: los ajustes del dock y de los avisos en pantalla (OSD), en texto (S36, regla 1): `ENV:Desktop/dock` y
+//! `ENV:Desktop/osd` (en uso), `ENVARC:` (guardados), en el formato de `kit::idioma::texto` (`clave = valor`).
 //!
 //! El modelo es el de DankMaterialShell v2.1.2 (`Common/settings/DockConfig.js`: `create`, `normalize`, `pick`;
 //! `Common/settings/SettingsSpec.js`: los `osd*`). Copyright (c) 2025 Avenge Media LLC, licencia MIT

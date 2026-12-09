@@ -71,7 +71,7 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     ("caja-amiga", 1000, 1000, 0, "Estado/Servicios/caja-amiga"),
     // M7 (`docs/CHIPS_LOOP.md`): la máquina entera de la caja Amiga, de Ana y sin derechos. La lanza el kernel antes de
     // que entre nadie, así que no tiene el `Home:` de una persona: S44, parte 2, su raíz 0 es su cajón, que hace de su
-    // `Home:` hasta que la lance `sesiones` como la persona. Lee de ahí su ajuste (`ENVARC:Amiga/maquina`) y la ROM que
+    // `Home:` hasta que la lance `sesiones` como la persona. Lee de ahí su ajuste (`ENVARC:Amiga/machine`) y la ROM que
     // dice. El disco, solo para leer (`RAICES_DE_MAS`): su `SYS:`, con lo de fábrica.
     ("caja-maquina", 1000, 1000, 0, "Estado/Servicios/caja-maquina"),
     // Todo es una caja, tarea 4: la caja Linux, de Ana y sin derechos, para las carpetas compartidas (virtio-fs). Su
@@ -612,7 +612,7 @@ fn principal() -> u64 {
             // H4 y H5: la caja Amiga, con su ejecutable (2 MB y 2 de datos), 4 MB de código traducido, 4 de montón de
             // Emu68, 8 del de Rust (las bibliotecas nativas y los lienzos: el del Workbench, de hasta 1024 x 768, son 3
             // MB), 4 del 68k, 1 de pilas y los búferes de sus ventanas: 32 MB. Y lo que crezca el 68k según sus
-            // programas: hasta el ajuste `memoria amiga` de `Prefs/cajas` (256 MB de serie). El tope lo pone el kernel,
+            // programas: hasta el ajuste `memory amiga` de `Desktop/boxes` (256 MB de serie). El tope lo pone el kernel,
             // no la caja (un programa 68k podría engañarla). `inicio` no lee Prefs: la caja nace con el de serie, y
             // `sesiones`, que tiene la llave de su grupo (con el alta), le pone el del ajuste (llamada 54) al darla de
             // alta y cada vez que el centro lo cambia. S3: ya no hace falta la cuarta parte de lo libre.
@@ -938,5 +938,5 @@ fn relanzar(s: &mut Servicio, pendientes: &[u32; 32], clientes_de: &[u64; 32], l
     dashos::proceso_avisar(s.proceso, s.aviso) == 0
 }
 
-/// El ajuste `memoria amiga` de serie de `Prefs/cajas` (de 8 a 2048 MB).
+/// El ajuste `memory amiga` de serie de `Desktop/boxes` (de 8 a 2048 MB).
 const MEMORIA_AMIGA_DE_SERIE: u64 = 256 << 20;

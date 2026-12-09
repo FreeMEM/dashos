@@ -30,6 +30,11 @@ pub struct Fichero {
     /// con `piezas`.
     pub zonas: &'static [&'static str],
     pub piezas: &'static [Pieza],
+    /// Las claves (nuevas) cuyo valor son palabras separadas por espacios o comas (`usuario 5, ajustes 1 pequeño`, `lun
+    /// mar mié`): cada palabra se traduce con su lista de `valores`; las que no están (los números), tal cual.
+    pub palabras: &'static [&'static str],
+    /// Si las líneas son `clave valor` (la clave hasta el primer espacio), sin `=`: `Desktop/monitor` y `Desktop/boxes`.
+    pub con_espacio: bool,
 }
 
 /// Una pieza de una lista (un widget de la barra): su nombre de antes y el de ahora, sus opciones (antes, ahora) y, por
@@ -42,7 +47,8 @@ pub struct Pieza {
 }
 
 /// Lo que no tiene casi ningún fichero, para no repetirlo.
-const SIMPLE: Fichero = Fichero { viejo: "", nuevo: "", claves: &[], valores: &[], nombres: None, listas: &[], zonas: &[], piezas: &[] };
+const SIMPLE: Fichero =
+    Fichero { viejo: "", nuevo: "", claves: &[], valores: &[], nombres: None, listas: &[], zonas: &[], piezas: &[], palabras: &[], con_espacio: false };
 
 const fn pieza(viejo: &'static str, nuevo: &'static str) -> Pieza {
     Pieza { viejo, nuevo, opciones: &[], valores: &[] }
@@ -174,6 +180,65 @@ const PIEZAS_BARRA: &[Pieza] = &[
     pieza("actualizaciones", "updates"),
     pieza("apagado", "power"),
 ];
+
+// Los del paso 4.
+const BLOQUEO: &[(&str, &str)] = &[("nada", "none"), ("contador", "count"), ("nombres", "names"), ("todo", "full")];
+const DIAS: &[(&str, &str)] = &[
+    ("lun", "mon"),
+    ("mar", "tue"),
+    ("mié", "wed"),
+    ("mie", "wed"),
+    ("jue", "thu"),
+    ("vie", "fri"),
+    ("sáb", "sat"),
+    ("sab", "sat"),
+    ("dom", "sun"),
+    ("todos", "all"),
+];
+/// Los mosaicos del centro de control: a su nombre de DMS (`cc_rejilla::CATALOGO`), y `pequeño` a `small`.
+const MOSAICOS: &[(&str, &str)] = &[
+    ("usuario", "user"),
+    ("ajustes", "settings"),
+    ("bloquear", "lock"),
+    ("apagar", "power"),
+    ("editar", "edit"),
+    ("volumen", "volumeSlider"),
+    ("brillo", "brightnessSlider"),
+    ("red", "wifi"),
+    ("salida", "audioOutput"),
+    ("entrada", "audioInput"),
+    ("noche", "nightMode"),
+    ("oscuro", "darkMode"),
+    ("no_molestar", "doNotDisturb"),
+    ("despierto", "idleInhibitor"),
+    ("bateria", "battery"),
+    ("batería", "battery"),
+    ("disco", "diskUsage"),
+    ("programas", "runningApps"),
+    ("fondos", "wallpaper"),
+    ("pequeño", "small"),
+    ("pequeno", "small"),
+];
+const LADO: &[(&str, &str)] = &[("derecha", "right"), ("izquierda", "left")];
+const ALTURA: &[(&str, &str)] = &[("arriba", "top"), ("centro", "center"), ("abajo", "bottom")];
+const TAMANO: &[(&str, &str)] = &[("pequeño", "small"), ("pequeno", "small"), ("mediano", "medium"), ("grande", "large")];
+const BLOQUES: &[(&str, &str)] =
+    &[("reloj", "clock"), ("memoria", "memory"), ("procesos", "processes"), ("discos", "disks"), ("red", "network"), ("ninguno", "none")];
+const TEMA_SONIDO: &[(&str, &str)] = &[("cristal", "crystal"), ("suave", "soft"), ("retro", "retro")];
+const ECUALIZADOR: &[(&str, &str)] = &[
+    ("plano", "flat"),
+    ("graves", "bass"),
+    ("agudos", "treble"),
+    ("voz", "voice"),
+    ("rock", "rock"),
+    ("electrónica", "electronic"),
+    ("electronica", "electronic"),
+    ("clásica", "classical"),
+    ("clasica", "classical"),
+    ("noche", "night"),
+];
+const ESPACIAL: &[(&str, &str)] = &[("apagado", "off"), ("ensanchar", "widen"), ("auriculares", "headphones")];
+const LATENCIA: &[(&str, &str)] = &[("para tocar", "low"), ("ahorro", "powersave")];
 
 pub const FICHEROS: &[Fichero] = &[
     Fichero {
@@ -344,7 +409,110 @@ pub const FICHEROS: &[Fichero] = &[
         listas: &["bars"],
         zonas: &["left", "center", "right"],
         piezas: PIEZAS_BARRA,
+        ..SIMPLE
     },
+    Fichero {
+        viejo: "Escritorio/avisos",
+        nuevo: "Desktop/notifications",
+        claves: &[
+            ("posicion", "position"),
+            ("posición", "position"),
+            ("animacion", "animation"),
+            ("animación", "animation"),
+            ("tiempo_baja", "timeout_low"),
+            ("tiempo_normal", "timeout_normal"),
+            ("tiempo_urgente", "timeout_critical"),
+            ("barra_tiempo", "timeout_bar"),
+            ("urgentes_en_no_molestar", "dnd_allow_critical"),
+            ("no_molestar_desde", "dnd_start"),
+            ("no_molestar_hasta", "dnd_end"),
+            ("no_molestar_dias", "dnd_days"),
+            ("privado", "privacy"),
+            ("cuerpo_hace_accion", "body_invokes_action"),
+            ("compacto", "compact"),
+            ("historial", "history"),
+            ("dias_historial", "history_days"),
+            ("bloqueo", "lock_screen"),
+        ],
+        valores: &[("position", POS_OSD), ("lock_screen", BLOQUEO), ("dnd_days", DIAS)],
+        palabras: &["dnd_days"],
+        ..SIMPLE
+    },
+    Fichero {
+        viejo: "Escritorio/centro-control",
+        nuevo: "Desktop/control-center",
+        claves: &[("columnas", "columns"), ("mosaicos", "widgets")],
+        valores: &[("widgets", MOSAICOS)],
+        palabras: &["widgets"],
+        ..SIMPLE
+    },
+    Fichero {
+        viejo: "Escritorio/discos",
+        nuevo: "Desktop/disks",
+        claves: &[
+            ("mostrar", "show"),
+            ("lado", "side"),
+            ("altura", "vertical"),
+            ("tamano", "size"),
+            ("tamaño", "size"),
+            ("opacidad", "opacity"),
+            ("espacio", "usage"),
+            ("titulo", "title"),
+            ("título", "title"),
+            ("animaciones", "animations"),
+        ],
+        valores: &[("side", LADO), ("vertical", ALTURA), ("size", TAMANO)],
+        ..SIMPLE
+    },
+    Fichero {
+        viejo: "Escritorio/monitor",
+        nuevo: "Desktop/monitor",
+        claves: &[
+            ("mostrar", "show"),
+            ("esquina", "corner"),
+            ("bloques", "blocks"),
+            ("intervalo", "interval"),
+            ("graficas", "graphs"),
+            ("gráficas", "graphs"),
+        ],
+        valores: &[("corner", POS_OSD), ("blocks", BLOQUES)],
+        palabras: &["blocks"],
+        con_espacio: true,
+        ..SIMPLE
+    },
+    Fichero {
+        viejo: "Escritorio/cajas",
+        nuevo: "Desktop/boxes",
+        // `general`, las cajas, los aspectos y las escalas no cambian; los nombres de los programas, tampoco.
+        claves: &[("caja", "box"), ("programa", "program"), ("escala", "scale"), ("escala-programa", "program-scale"), ("memoria", "memory")],
+        con_espacio: true,
+        ..SIMPLE
+    },
+    Fichero { viejo: "Escritorio/iconos", nuevo: "Desktop/icons", claves: &[("tema", "theme"), ("estilo", "style")], ..SIMPLE },
+    Fichero {
+        viejo: "ventanas",
+        nuevo: "windows",
+        claves: &[("mosaico", "tiling"), ("hueco", "gap"), ("anchos", "widths"), ("guias", "guides"), ("guías", "guides")],
+        ..SIMPLE
+    },
+    Fichero {
+        viejo: "Sonido",
+        nuevo: "Sound",
+        claves: &[
+            ("tema", "theme"),
+            ("sonidos", "sounds"),
+            ("volumen_sonidos", "sounds_volume"),
+            ("ecualizador", "equalizer"),
+            ("limitador", "limiter"),
+            ("espacial", "spatial"),
+            ("latencia", "latency"),
+        ],
+        valores: &[("theme", TEMA_SONIDO), ("equalizer", ECUALIZADOR), ("spatial", ESPACIAL), ("latency", LATENCIA)],
+        ..SIMPLE
+    },
+    // Solo cambia el nombre (la clave, `kickstart`, y sus valores se quedan). La máquina lo lee de `ENVARC:` y busca
+    // también el de antes (`rom_amiga::FICHERO_ANTES`); esto lo pone en `ENV:` para Ajustes.
+    Fichero { viejo: "Amiga/maquina", nuevo: "Amiga/machine", ..SIMPLE },
     Fichero { viejo: "Sys/locale", nuevo: "Sys/locale", claves: &[("idiomas", "languages"), ("pais", "country"), ("país", "country")], ..SIMPLE },
 ];
 
@@ -425,6 +593,21 @@ fn en_lista(lista: &[(&'static str, &'static str)], v: &[u8], salida: &mut [u8],
         poner(salida, n, b",")?;
         resto = &resto[fin + 1..];
     }
+}
+
+/// Palabras separadas por espacios o comas: cada una, con `lista`; los espacios y las comas, como estaban.
+fn en_palabras(lista: &[(&'static str, &'static str)], v: &[u8], salida: &mut [u8], n: &mut usize) -> Option<()> {
+    let mut resto = v;
+    while !resto.is_empty() {
+        let fin = resto.iter().position(|&c| c == b',' || es_espacio(c)).unwrap_or(resto.len());
+        if fin > 0 {
+            valor(lista, &resto[..fin], salida, n)?;
+        }
+        let sep = resto[fin..].iter().position(|&c| c != b',' && !es_espacio(c)).unwrap_or(resto.len() - fin);
+        poner(salida, n, &resto[fin..fin + sep])?;
+        resto = &resto[fin + sep..];
+    }
+    Some(())
 }
 
 /// Las opciones de una pieza (lo de dentro de sus paréntesis), separadas por espacios: `clave` o `clave=valor`, con el
@@ -521,7 +704,12 @@ fn zona(f: &Fichero, v: &[u8], salida: &mut [u8], n: &mut usize) -> Option<()> {
 /// Una línea (sin su salto), traducida.
 fn linea(f: &Fichero, l: &[u8], salida: &mut [u8], n: &mut usize) -> Option<()> {
     let empieza = l.iter().position(|&c| !es_espacio(c)).unwrap_or(l.len());
-    let igual_en = l.iter().position(|&c| c == b'=');
+    // Lo que separa la clave del valor: el `=`, o (`con_espacio`) el primer espacio tras la clave.
+    let igual_en = if f.con_espacio {
+        l[empieza..].iter().position(|&c| es_espacio(c)).map(|p| empieza + p)
+    } else {
+        l.iter().position(|&c| c == b'=')
+    };
     let comentario = matches!(l.get(empieza), None | Some(b'#') | Some(b';'));
     let Some(ig) = igual_en.filter(|_| !comentario) else {
         return poner(salida, n, l);
@@ -567,6 +755,8 @@ fn linea(f: &Fichero, l: &[u8], salida: &mut [u8], n: &mut usize) -> Option<()> 
         zona(f, v, salida, n)?;
     } else if f.listas.iter().any(|z| igual(campo, z)) {
         en_lista(lista.unwrap_or(&[]), v, salida, n)?;
+    } else if f.palabras.iter().any(|z| igual(campo, z)) {
+        en_palabras(lista.unwrap_or(&[]), v, salida, n)?;
     } else {
         match lista {
             Some(lista) => valor(lista, v, salida, n)?,
@@ -764,6 +954,101 @@ principal-derecha = bandeja, portapapeles, cpu, memoria, temperatura, temperatur
             }
             let mut b = vec![0u8; s.len() * 3];
             assert!(traducir(de_viejo("Escritorio/barra").unwrap(), s.as_bytes(), &mut b).is_some(), "{:?}", s);
+        }
+    }
+
+    #[test]
+    fn avisos() {
+        let s = "# mío\nposicion = abajo-derecha\nanimacion = 400\ntiempo_baja = 3000\ntiempo_urgente = 0\nbarra_tiempo = sí\nurgentes_en_no_molestar = no\n\
+no_molestar_desde = 22:30\nno_molestar_hasta = 07:00\nno_molestar_dias = lun mar,mié  jue vie\nprivado = no\ncuerpo_hace_accion = sí\ncompacto = no\n\
+historial = sí\ndias_historial = 7\nbloqueo = nombres\n";
+        assert_eq!(
+            t("Escritorio/avisos", s),
+            "# mío\nposition = bottom-right\nanimation = 400\ntimeout_low = 3000\ntimeout_critical = 0\ntimeout_bar = sí\ndnd_allow_critical = no\n\
+dnd_start = 22:30\ndnd_end = 07:00\ndnd_days = mon tue,wed  thu fri\nprivacy = no\nbody_invokes_action = sí\ncompact = no\n\
+history = sí\nhistory_days = 7\nlock_screen = names\n"
+        );
+        assert_eq!(t("Escritorio/avisos", "no_molestar_dias = todos\nbloqueo = todo\nposicion = -1"), "dnd_days = all\nlock_screen = full\nposition = -1");
+        assert_eq!(de_viejo("Escritorio/avisos").unwrap().nuevo, "Desktop/notifications");
+    }
+
+    #[test]
+    fn centro_de_control() {
+        // El de fábrica roto de las pruebas (`tools/disco_archivos.py`): sigue roto (repetido), con los nombres nuevos.
+        assert_eq!(
+            t("Escritorio/centro-control", "# Roto\nmosaicos = volumen 4, volumen 4, nube 2\n"),
+            "# Roto\nwidgets = volumeSlider 4, volumeSlider 4, nube 2\n"
+        );
+        assert_eq!(
+            t("Escritorio/centro-control", "columnas = 8\nmosaicos = usuario 5, ajustes 1 pequeño, red 4x2 @0:6, no_molestar 4.5, programas 4 pequeño @0:12, fondos 1 pequeno\n"),
+            "columns = 8\nwidgets = user 5, settings 1 small, wifi 4x2 @0:6, doNotDisturb 4.5, runningApps 4 small @0:12, wallpaper 1 small\n"
+        );
+        // Lo ya traducido no cambia (los nombres de DMS, tal cual).
+        let nuevo = "columns = 8\nwidgets = user 5, volumeSlider 4, wifi 4, edit 1 small\n";
+        assert_eq!(t("Escritorio/centro-control", nuevo), nuevo);
+    }
+
+    #[test]
+    fn discos_iconos_ventanas_y_sonido() {
+        assert_eq!(
+            t("Escritorio/discos", "mostrar = sí\nlado = izquierda\naltura = centro\ntamaño = pequeño\nopacidad = 80\nespacio = no\ntitulo = sí\nanimaciones = no\n"),
+            "show = sí\nside = left\nvertical = center\nsize = small\nopacity = 80\nusage = no\ntitle = sí\nanimations = no\n"
+        );
+        assert_eq!(t("Escritorio/iconos", "# a mano\ntema = Papirus\nestilo = b\n"), "# a mano\ntheme = Papirus\nstyle = b\n");
+        assert_eq!(t("ventanas", "mosaico = 1,3\nhueco = 8\nanchos = 333,500,667\nguias = 0\n"), "tiling = 1,3\ngap = 8\nwidths = 333,500,667\nguides = 0\n");
+        assert_eq!(de_viejo("ventanas").unwrap().nuevo, "windows");
+        assert_eq!(
+            t("Sonido", "tema = Suave\nsonidos = si\nvolumen_sonidos = 70\necualizador = Electrónica\nlimitador = si\nespacial = auriculares\nlatencia = para tocar\n"),
+            "theme = soft\nsounds = si\nsounds_volume = 70\nequalizer = electronic\nlimiter = si\nspatial = headphones\nlatency = low\n"
+        );
+        assert_eq!(t("Sonido", "latencia = normal\necualizador = Clásica\ntema = Retro"), "latency = normal\nequalizer = classical\ntheme = retro");
+        // La ROM de la caja Amiga: solo el nombre.
+        let rom = "# La ROM\nkickstart = Home:Amiga/ROM/kick40068.A1200\n";
+        assert_eq!(t("Amiga/maquina", rom), rom);
+        assert_eq!(de_viejo("Amiga/maquina").unwrap().nuevo, "Amiga/machine");
+    }
+
+    #[test]
+    fn con_espacio() {
+        // El panel del monitor: `clave valor`, sin `=`.
+        assert_eq!(
+            t("Escritorio/monitor", "mostrar si\nesquina abajo-izquierda\nbloques reloj cpu memoria procesos discos red\nintervalo 2\ngraficas no\n"),
+            "show si\ncorner bottom-left\nblocks clock cpu memory processes disks network\ninterval 2\ngraphs no\n"
+        );
+        assert_eq!(t("Escritorio/monitor", "bloques ninguno\nmostrar"), "blocks none\nmostrar");
+        // Las cajas: los nombres de los programas (con espacios, y aunque se llamen como una palabra de la tabla) no se
+        // tocan; tampoco `general`.
+        let s = "general dashos\ncaja amiga original\nprograma linux original gimp\nprograma amiga dashos caja fuerte\nescala amiga 2\n\
+escala-programa amiga 1 Directory Opus\nmemoria amiga 512\nmemoria linux 1024\n";
+        assert_eq!(
+            t("Escritorio/cajas", s),
+            "general dashos\nbox amiga original\nprogram linux original gimp\nprogram amiga dashos caja fuerte\nscale amiga 2\n\
+program-scale amiga 1 Directory Opus\nmemory amiga 512\nmemory linux 1024\n"
+        );
+        // Lo ya traducido no cambia.
+        let nuevo = "general original\nbox linux dashos\nmemory amiga 256\n";
+        assert_eq!(t("Escritorio/cajas", nuevo), nuevo);
+        // Con tabuladores y espacios de más, como estaban.
+        assert_eq!(t("Escritorio/monitor", "  esquina\t arriba-derecha  \n"), "  corner\t top-right  \n");
+    }
+
+    #[test]
+    fn palabras_al_azar() {
+        // Palabras, comas y espacios al azar: nunca un pánico ni se pasa del triple.
+        let mut x = 11u32;
+        let trozos: &[&str] = &["mosaicos", "=", "red", "pequeño", ",", " ", "\t", "4x2", "@0:6", "\n", "lun", "#", "volumen", "bloques", "reloj"];
+        for viejo in ["Escritorio/centro-control", "Escritorio/avisos", "Escritorio/monitor", "Escritorio/cajas"] {
+            for _ in 0..2000 {
+                let mut s = String::new();
+                for _ in 0..(x % 40) {
+                    x ^= x << 13;
+                    x ^= x >> 17;
+                    x ^= x << 5;
+                    s.push_str(trozos[(x as usize) % trozos.len()]);
+                }
+                let mut b = vec![0u8; s.len() * 3];
+                assert!(traducir(de_viejo(viejo).unwrap(), s.as_bytes(), &mut b).is_some(), "{}: {:?}", viejo, s);
+            }
         }
     }
 

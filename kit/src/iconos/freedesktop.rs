@@ -297,23 +297,23 @@ pub fn escalar(img: &Imagen, lado: usize) -> Imagen {
     Imagen { ancho: lado, alto: lado, px }
 }
 
-/// El tema elegido en Ajustes (S36, regla 1: un ajuste es un fichero de texto que manda): `Escritorio/iconos` de
-/// `ENV:` (en uso) y `ENVARC:` (guardado), clave `tema`: `dashos` (los de la colección de DashOS, lo de serie) o el
+/// El tema elegido en Ajustes (S36, regla 1: un ajuste es un fichero de texto que manda): `Desktop/icons` de
+/// `ENV:` (en uso) y `ENVARC:` (guardado), clave `theme`: `dashos` (los de la colección de DashOS, lo de serie) o el
 /// cajón de un tema de `Home:Iconos/`. Lo escribe el centro de control y lo lee quien pinta iconos de ficheros.
-pub const FICHERO_ELECCION: &str = "Escritorio/iconos";
-const CABECERA: &str = "Los iconos de los ficheros (Ajustes > Apariencia). Este fichero manda.\ntema: dashos (los de DashOS) o el cajón de un tema de Linux instalado en Home:Iconos/.\nestilo: a (tonal, de serie), b (volumen) o c (biselado), el de los de DashOS.";
+pub const FICHERO_ELECCION: &str = "Desktop/icons";
+const CABECERA: &str = "The file icons (Settings > Appearance). This file rules.\ntheme: dashos (the DashOS ones) or the drawer of a Linux theme installed in Home:Iconos/.\nstyle: a (tonal, the default), b (volume) or c (bevelled), for the DashOS ones.";
 /// Dónde instala el usuario sus temas, desde su raíz (`Home:`): un cajón por tema, con su `index.theme`.
 pub const CAJON_TEMAS: &str = "Iconos";
 
-/// El tema elegido según el texto de `Escritorio/iconos`: `None` para los de DashOS (o si el texto no dice nada que
+/// El tema elegido según el texto de `Desktop/icons`: `None` para los de DashOS (o si el texto no dice nada que
 /// valga).
 pub fn eleccion_de(texto: &[u8]) -> Option<String> {
     let x = crate::idioma::texto::Ajustes::leer(texto).ok()?;
-    let v = x.valor("tema")?.trim();
+    let v = x.valor("theme")?.trim();
     (v != "dashos" && nombre_seguro(v)).then(|| v.into())
 }
 
-/// El texto de `Escritorio/iconos` para `tema` (`None`: los de DashOS), sobre el que había (`antes`: sus comentarios y
+/// El texto de `Desktop/icons` para `tema` (`None`: los de DashOS), sobre el que había (`antes`: sus comentarios y
 /// lo demás se quedan).
 pub fn texto_de_eleccion(tema: Option<&str>, antes: Option<&[u8]>) -> String {
     use crate::idioma::texto::Ajustes;
@@ -323,22 +323,22 @@ pub fn texto_de_eleccion(tema: Option<&str>, antes: Option<&[u8]>) -> String {
         x
     });
     let valor = tema.filter(|t| nombre_seguro(t)).unwrap_or("dashos");
-    if x.poner("tema", valor).is_err() {
-        let _ = x.poner("tema", "dashos");
+    if x.poner("theme", valor).is_err() {
+        let _ = x.poner("theme", "dashos");
     }
     x.texto()
 }
 
-/// El estilo de la colección de DashOS elegido en Ajustes: la clave `estilo` (a, b o c) del mismo fichero; A si no
+/// El estilo de la colección de DashOS elegido en Ajustes: la clave `style` (a, b o c) del mismo fichero; A si no
 /// dice nada que valga.
 pub fn estilo_de(texto: &[u8]) -> super::coleccion::Estilo {
     crate::idioma::texto::Ajustes::leer(texto)
         .ok()
-        .and_then(|x| x.valor("estilo").and_then(super::coleccion::Estilo::de_letra))
+        .and_then(|x| x.valor("style").and_then(super::coleccion::Estilo::de_letra))
         .unwrap_or_default()
 }
 
-/// El texto de `Escritorio/iconos` con el estilo `e`, sobre el que había (lo demás, como el tema, se queda).
+/// El texto de `Desktop/icons` con el estilo `e`, sobre el que había (lo demás, como el tema, se queda).
 pub fn texto_de_estilo(e: super::coleccion::Estilo, antes: Option<&[u8]>) -> String {
     use crate::idioma::texto::Ajustes;
     let mut x = antes.and_then(|b| Ajustes::leer(b).ok()).unwrap_or_else(|| {
@@ -346,6 +346,6 @@ pub fn texto_de_estilo(e: super::coleccion::Estilo, antes: Option<&[u8]>) -> Str
         x.comentar(CABECERA);
         x
     });
-    let _ = x.poner("estilo", e.letra());
+    let _ = x.poner("style", e.letra());
     x.texto()
 }

@@ -2,24 +2,24 @@
 //! caja Amiga, de la caja Linux (y de las que vengan) se pintan con el tema de DashOS ("como DashOS") o con el suyo
 //! ("original"), con excepciones por caja y por programa.
 //!
-//! El ajuste es un texto de líneas, el mismo en `Prefs/cajas` (lo guarda el centro de control) y en el protocolo del
+//! El ajuste es un texto de líneas, el mismo en `ENV:Desktop/boxes` (lo guarda el centro de control) y en el protocolo del
 //! tema (`dashos_tema_v1.cajas`, versión 3: lo pone el centro y el compositor lo reparte a quien escucha):
 //!
 //! ```text
 //! general dashos
-//! caja amiga original
-//! programa linux original gimp
-//! programa amiga dashos Directory Opus
+//! box amiga original
+//! program linux original gimp
+//! program amiga dashos Directory Opus
 //! ```
 //!
 //! - `general <aspecto>`: el de todas las cajas (una vez, la primera línea; si falta, `dashos`).
-//! - `caja <caja> <aspecto>`: el de una caja, por encima del general (una vez por caja).
-//! - `programa <caja> <aspecto> <nombre>`: el de un programa de esa caja, por encima de todo. El nombre es el resto de
+//! - `box <caja> <aspecto>`: el de una caja, por encima del general (una vez por caja).
+//! - `program <caja> <aspecto> <nombre>`: el de un programa de esa caja, por encima de todo. El nombre es el resto de
 //!   la línea (puede llevar espacios: los nombres del Amiga los llevan): el del fichero del programa, sin carpeta.
 //!
-//! - `escala <caja> <escala>`: a qué tamaño se ven las ventanas de una caja (una vez por caja; si falta, `auto`).
-//! - `escala-programa <caja> <escala> <nombre>`: el de un programa, por encima del de su caja.
-//! - `memoria <caja> <MB>`: hasta cuánta memoria puede pedir la caja para sus programas (una vez por caja; si falta,
+//! - `scale <caja> <escala>`: a qué tamaño se ven las ventanas de una caja (una vez por caja; si falta, `auto`).
+//! - `program-scale <caja> <escala> <nombre>`: el de un programa, por encima del de su caja.
+//! - `memory <caja> <MB>`: hasta cuánta memoria puede pedir la caja para sus programas (una vez por caja; si falta,
 //!   `MEMORIA_DE_SERIE`; de `MIN_MEMORIA` a `MAX_MEMORIA`). La caja Amiga: su 68k crece según lo que pidan sus
 //!   programas, hasta ese tope. La caja Linux (todo es una caja, tarea 2): si falta, sin tope (lo que le dé la regla de
 //!   la máquina); si está, el globo no le deja a su invitado más que eso.
@@ -198,7 +198,7 @@ impl Ajuste {
             && !n.chars().any(|c| c == '/' || c == ':' || c.is_control())
     }
 
-    /// Lee el texto (de `Prefs/cajas` o del protocolo). Un 0 o un salto de línea al final no cuentan.
+    /// Lee el texto (de `Desktop/boxes` o del protocolo). Un 0 o un salto de línea al final no cuentan.
     pub fn entender(bytes: &[u8]) -> Result<Ajuste, Error> {
         if bytes.len() > MAX_TEXTO {
             return Err(Error::Largo);
@@ -220,14 +220,14 @@ impl Ajuste {
                     a.general = Aspecto::de(asp).ok_or(Error::Linea)?;
                     con_general = true;
                 }
-                (Some("caja"), Some(caja), Some(asp), None) => {
+                (Some("box"), Some(caja), Some(asp), None) => {
                     let (caja, asp) = (Caja::de(caja).ok_or(Error::Linea)?, Aspecto::de(asp).ok_or(Error::Linea)?);
                     if a.cajas.iter().any(|c| c.0 == caja) {
                         return Err(Error::Repetida);
                     }
                     a.cajas.push((caja, asp));
                 }
-                (Some("programa"), Some(caja), Some(asp), Some(nombre)) => {
+                (Some("program"), Some(caja), Some(asp), Some(nombre)) => {
                     let (caja, asp) = (Caja::de(caja).ok_or(Error::Linea)?, Aspecto::de(asp).ok_or(Error::Linea)?);
                     if !Ajuste::nombre_vale(nombre) {
                         return Err(Error::Nombre);
@@ -240,14 +240,14 @@ impl Ajuste {
                     }
                     a.programas.push((caja, String::from(nombre), asp));
                 }
-                (Some("escala"), Some(caja), Some(esc), None) => {
+                (Some("scale"), Some(caja), Some(esc), None) => {
                     let (caja, esc) = (Caja::de(caja).ok_or(Error::Linea)?, Escala::de(esc).ok_or(Error::Linea)?);
                     if a.escalas.iter().any(|c| c.0 == caja) {
                         return Err(Error::Repetida);
                     }
                     a.escalas.push((caja, esc));
                 }
-                (Some("escala-programa"), Some(caja), Some(esc), Some(nombre)) => {
+                (Some("program-scale"), Some(caja), Some(esc), Some(nombre)) => {
                     let (caja, esc) = (Caja::de(caja).ok_or(Error::Linea)?, Escala::de(esc).ok_or(Error::Linea)?);
                     if !Ajuste::nombre_vale(nombre) {
                         return Err(Error::Nombre);
@@ -260,7 +260,7 @@ impl Ajuste {
                     }
                     a.escalas_programas.push((caja, String::from(nombre), esc));
                 }
-                (Some("memoria"), Some(caja), Some(mb), None) => {
+                (Some("memory"), Some(caja), Some(mb), None) => {
                     let caja = Caja::de(caja).ok_or(Error::Linea)?;
                     let mb: u32 = mb.parse().map_err(|_| Error::Linea)?;
                     if !(MIN_MEMORIA..=MAX_MEMORIA).contains(&mb) {
@@ -281,19 +281,19 @@ impl Ajuste {
     pub fn escribir(&self) -> String {
         let mut t = alloc::format!("general {}\n", self.general.nombre());
         for (c, a) in &self.cajas {
-            t.push_str(&alloc::format!("caja {} {}\n", c.nombre(), a.nombre()));
+            t.push_str(&alloc::format!("box {} {}\n", c.nombre(), a.nombre()));
         }
         for (c, n, a) in &self.programas {
-            t.push_str(&alloc::format!("programa {} {} {}\n", c.nombre(), a.nombre(), n));
+            t.push_str(&alloc::format!("program {} {} {}\n", c.nombre(), a.nombre(), n));
         }
         for (c, e) in &self.escalas {
-            t.push_str(&alloc::format!("escala {} {}\n", c.nombre(), e.nombre()));
+            t.push_str(&alloc::format!("scale {} {}\n", c.nombre(), e.nombre()));
         }
         for (c, n, e) in &self.escalas_programas {
-            t.push_str(&alloc::format!("escala-programa {} {} {}\n", c.nombre(), e.nombre(), n));
+            t.push_str(&alloc::format!("program-scale {} {} {}\n", c.nombre(), e.nombre(), n));
         }
         for (c, mb) in &self.memorias {
-            t.push_str(&alloc::format!("memoria {} {}\n", c.nombre(), mb));
+            t.push_str(&alloc::format!("memory {} {}\n", c.nombre(), mb));
         }
         t
     }
@@ -338,7 +338,7 @@ mod pruebas {
 
     #[test]
     fn ida_y_vuelta() {
-        let t = "general dashos\ncaja amiga original\nprograma linux original gimp\nprograma amiga dashos Directory Opus\n";
+        let t = "general dashos\nbox amiga original\nprogram linux original gimp\nprogram amiga dashos Directory Opus\n";
         let a = Ajuste::entender(t.as_bytes()).unwrap();
         assert_eq!(a.escribir(), t);
         assert_eq!(a.para(Caja::Linux, "gimp"), Aspecto::Original);
@@ -353,21 +353,21 @@ mod pruebas {
 
     #[test]
     fn memorias() {
-        let t = "general dashos\nmemoria amiga 512\n";
+        let t = "general dashos\nmemory amiga 512\n";
         let a = Ajuste::entender(t.as_bytes()).unwrap();
         assert_eq!(a.escribir(), t);
         assert_eq!(a.memoria_de_caja(Caja::Amiga), 512);
         assert_eq!(a.memoria_de_caja(Caja::Linux), MEMORIA_DE_SERIE);
         assert_eq!(Ajuste::DE_SERIE.memoria_de_caja(Caja::Amiga), 256);
         // Fuera de límites, repetida, sin número o con signo: el texto entero no vale.
-        for malo in ["memoria amiga 4", "memoria amiga 4096", "memoria amiga 256\nmemoria amiga 128", "memoria amiga", "memoria amiga -1", "memoria amiga 1e3", "memoria nada 64"] {
+        for malo in ["memory amiga 4", "memory amiga 4096", "memory amiga 256\nmemory amiga 128", "memory amiga", "memory amiga -1", "memory amiga 1e3", "memory nada 64"] {
             assert!(Ajuste::entender(malo.as_bytes()).is_err(), "{malo}");
         }
     }
 
     #[test]
     fn escalas() {
-        let t = "general dashos\nescala amiga 2\nescala-programa amiga 1 Directory Opus\nescala-programa amiga auto MultiView\n";
+        let t = "general dashos\nscale amiga 2\nprogram-scale amiga 1 Directory Opus\nprogram-scale amiga auto MultiView\n";
         let a = Ajuste::entender(t.as_bytes()).unwrap();
         assert_eq!(a.escribir(), t);
         assert_eq!(a.escala_para(Caja::Amiga, "gadtools"), Escala::Fija(2));
@@ -376,7 +376,7 @@ mod pruebas {
         assert_eq!(a.escala_para(Caja::Linux, "gimp"), Escala::Auto);
         // Sin línea de escala: automática. Con la escala antes que nada (sin `general`): vale.
         assert_eq!(Ajuste::DE_SERIE.escala_para(Caja::Amiga, "x"), Escala::Auto);
-        assert_eq!(Ajuste::entender(b"escala amiga 3\n").unwrap().escala_de_caja(Caja::Amiga), Escala::Fija(3));
+        assert_eq!(Ajuste::entender(b"scale amiga 3\n").unwrap().escala_de_caja(Caja::Amiga), Escala::Fija(3));
         // La automática: 1 hasta Full HD, 2 en Full HD y 1440p, 3 en 4K; con el alto también (una pantalla muy apaisada
         // y baja no pasa a 2).
         for (w, h, f) in [(800, 600, 1), (1024, 768, 1), (1280, 1024, 1), (1599, 1200, 1), (1600, 900, 2), (1920, 1080, 2), (2560, 1440, 2), (3200, 1800, 3), (3840, 2160, 3), (7680, 4320, 3), (3840, 600, 1), (0, 0, 1), (u32::MAX, u32::MAX, 3)] {
@@ -393,7 +393,7 @@ mod pruebas {
     fn poner_caja() {
         let mut a = Ajuste::DE_SERIE;
         a.poner_caja(Caja::Linux, Aspecto::Original);
-        assert_eq!(a.escribir(), "general dashos\ncaja linux original\n");
+        assert_eq!(a.escribir(), "general dashos\nbox linux original\n");
         a.poner_caja(Caja::Linux, Aspecto::Dashos);
         assert_eq!(a.escribir(), "general dashos\n");
     }
@@ -403,47 +403,47 @@ mod pruebas {
         let malos: &[(&[u8], Error)] = &[
             (b"general rosa\n", Error::Linea),
             (b"general dashos\ngeneral original\n", Error::Repetida),
-            (b"caja amiga original\ngeneral dashos\n", Error::Repetida),
-            (b"caja amiga original\ncaja amiga dashos\n", Error::Repetida),
-            (b"caja atari dashos\n", Error::Linea),
-            (b"programa linux original \n", Error::Nombre),
-            (b"programa linux original ../../bin/sh\n", Error::Nombre),
-            (b"programa linux original a\tb\n", Error::Nombre),
-            (b"programa amiga original DH0:C/Dir\n", Error::Nombre),
-            (b"programa linux original  sh\n", Error::Nombre),
-            (b"programa linux original sh\nprograma linux dashos sh\n", Error::Repetida),
-            (b"caja linux\n", Error::Linea),
+            (b"box amiga original\ngeneral dashos\n", Error::Repetida),
+            (b"box amiga original\nbox amiga dashos\n", Error::Repetida),
+            (b"box atari dashos\n", Error::Linea),
+            (b"program linux original \n", Error::Nombre),
+            (b"program linux original ../../bin/sh\n", Error::Nombre),
+            (b"program linux original a\tb\n", Error::Nombre),
+            (b"program amiga original DH0:C/Dir\n", Error::Nombre),
+            (b"program linux original  sh\n", Error::Nombre),
+            (b"program linux original sh\nprogram linux dashos sh\n", Error::Repetida),
+            (b"box linux\n", Error::Linea),
             (b"general dashos extra\n", Error::Linea),
             (b"\xff\xfe\n", Error::NoUtf8),
             (b"general\0dashos\n", Error::Linea),
-            (b"escala amiga 0\n", Error::Linea),
-            (b"escala amiga 4\n", Error::Linea),
-            (b"escala amiga 99999999999999999999\n", Error::Linea),
-            (b"escala amiga -1\n", Error::Linea),
-            (b"escala amiga 2x\n", Error::Linea),
-            (b"escala amiga\n", Error::Linea),
-            (b"escala atari 2\n", Error::Linea),
-            (b"escala amiga 2\nescala amiga 1\n", Error::Repetida),
-            (b"escala-programa amiga 2 \n", Error::Nombre),
-            (b"escala-programa amiga 2 DH0:C/Dir\n", Error::Nombre),
-            (b"escala-programa amiga 2 x\nescala-programa amiga 1 x\n", Error::Repetida),
-            (b"escala-programa amiga 2\n", Error::Linea),
+            (b"scale amiga 0\n", Error::Linea),
+            (b"scale amiga 4\n", Error::Linea),
+            (b"scale amiga 99999999999999999999\n", Error::Linea),
+            (b"scale amiga -1\n", Error::Linea),
+            (b"scale amiga 2x\n", Error::Linea),
+            (b"scale amiga\n", Error::Linea),
+            (b"scale atari 2\n", Error::Linea),
+            (b"scale amiga 2\nscale amiga 1\n", Error::Repetida),
+            (b"program-scale amiga 2 \n", Error::Nombre),
+            (b"program-scale amiga 2 DH0:C/Dir\n", Error::Nombre),
+            (b"program-scale amiga 2 x\nprogram-scale amiga 1 x\n", Error::Repetida),
+            (b"program-scale amiga 2\n", Error::Linea),
         ];
         for (t, e) in malos {
             assert_eq!(Ajuste::entender(t), Err(*e), "{:?}", core::str::from_utf8(t));
         }
-        let largo = alloc::format!("programa linux original {}\n", "x".repeat(MAX_NOMBRE + 1));
+        let largo = alloc::format!("program linux original {}\n", "x".repeat(MAX_NOMBRE + 1));
         assert_eq!(Ajuste::entender(largo.as_bytes()), Err(Error::Nombre));
         let enorme = "a".repeat(MAX_TEXTO + 1);
         assert_eq!(Ajuste::entender(enorme.as_bytes()), Err(Error::Largo));
         let mut muchos = String::new();
         for k in 0..=MAX_PROGRAMAS {
-            muchos.push_str(&alloc::format!("programa amiga original p{}\n", k));
+            muchos.push_str(&alloc::format!("program amiga original p{}\n", k));
         }
         assert_eq!(Ajuste::entender(muchos.as_bytes()), Err(Error::Demasiados));
         let mut muchas = String::new();
         for k in 0..=MAX_PROGRAMAS {
-            muchas.push_str(&alloc::format!("escala-programa amiga 2 p{}\n", k));
+            muchas.push_str(&alloc::format!("program-scale amiga 2 p{}\n", k));
         }
         assert_eq!(Ajuste::entender(muchas.as_bytes()), Err(Error::Demasiados));
         // Basura al azar: nunca un pánico, y lo que vale se escribe y se vuelve a leer igual.
@@ -455,7 +455,7 @@ mod pruebas {
                 x ^= x << 13;
                 x ^= x >> 7;
                 x ^= x << 17;
-                let palabras: &[&[u8]] = &[b"general ", b"caja ", b"programa ", b"escala ", b"escala-programa ", b"auto ", b"2 ", b"amiga ", b"linux ", b"dashos", b"original", b"\n", b" ", b"x", b"\xc3\xb1", b"/", b"\0"];
+                let palabras: &[&[u8]] = &[b"general ", b"box ", b"program ", b"scale ", b"program-scale ", b"auto ", b"2 ", b"amiga ", b"linux ", b"dashos", b"original", b"\n", b" ", b"x", b"\xc3\xb1", b"/", b"\0"];
                 b.extend_from_slice(palabras[(x % palabras.len() as u64) as usize]);
             }
             if let Ok(a) = Ajuste::entender(&b) {

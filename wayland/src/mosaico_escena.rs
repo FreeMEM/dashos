@@ -93,7 +93,9 @@ pub struct Estado {
 /// Lo más largo que se acepta del texto de Ajustes > Ventanas.
 pub const MAX_AJUSTE: usize = 512;
 
-/// Lo que dice el texto de Ajustes > Ventanas (`dashos_tema_v1.ventanas`): lo que no sale, `None`.
+/// Lo que dice el texto de Ajustes > Ventanas (`dashos_tema_v1.ventanas`, el de `ENV:windows`): lo que no sale, `None`.
+/// Las claves (S53, en inglés): `tiling` (los espacios con las nuevas en la tira), `gap`, `widths` (en milésimas) y
+/// `guides` (`yes` o `no`; también `1` o `0`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AjusteVentanas {
     pub mosaico: Option<u32>,
@@ -119,7 +121,7 @@ impl AjusteVentanas {
             let valor = valor.trim();
             let lista = || valor.split(',').map(str::trim).filter(|x| !x.is_empty());
             match clave.trim() {
-                "mosaico" => {
+                "tiling" => {
                     let mut bits = 0u32;
                     for n in lista() {
                         let n: u32 = n.parse().map_err(|_| "espacio que no es un número")?;
@@ -130,14 +132,14 @@ impl AjusteVentanas {
                     }
                     a.mosaico = Some(bits);
                 }
-                "hueco" => {
+                "gap" => {
                     let h: i32 = valor.parse().map_err(|_| "hueco que no es un número")?;
                     if !(0..=64).contains(&h) {
                         return Err("hueco fuera de 0 a 64");
                     }
                     a.hueco = Some(h);
                 }
-                "anchos" => {
+                "widths" => {
                     let mut v = Vec::new();
                     for x in lista() {
                         let x: u16 = x.parse().map_err(|_| "ancho que no es un número")?;
@@ -153,7 +155,7 @@ impl AjusteVentanas {
                     v.dedup();
                     a.anchos = Some(v);
                 }
-                "guias" => a.guias = Some(valor == "1"),
+                "guides" => a.guias = Some(matches!(valor, "1" | "yes" | "sí" | "si")),
                 _ => {}
             }
         }

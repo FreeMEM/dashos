@@ -607,7 +607,7 @@ de respuesta:
 | 16 bloquear | uno del usuario con la sesión delante | `guardian` bloquea la sesión con su pantalla |
 | 18 activa | cualquiera | Si su sesión está delante (1), detrás (0) o no tiene (-2). U6: cambio rápido de usuario |
 | 37 programas de Linux | la barra, el dock, el Workbench, el explorador | Todo es una caja (tarea 3): los programas instalados en la caja Linux, de sus `.desktop`, con sus iconos. `sesiones` pasa la orden a la caja que escucha (`ESCUCHAR_LANZAR`) con una copia de un solo uso de la llave de contestar, y la caja contesta: i32 0, u32 lo que mide y una memoria solo de leer (formato en `lista_programas_linux`, `protocolo/sesiones.rs`). Sin caja que escuche o sin lista aún, `NO_EXISTE` |
-| 26 cajas cambiadas | el centro | S3 y todo es una caja (tarea 2): `memoria amiga` (u32, MB) y, detrás, `memoria linux` (u32, MB; 0 automático) de `Prefs/cajas`. `sesiones` pone el tope del grupo de la caja Amiga y pasa el de Linux a su caja (`TOPE_LINUX`). A otro programa, -2 |
+| 26 cajas cambiadas | el centro | S3 y todo es una caja (tarea 2): `memory amiga` (u32, MB) y, detrás, `memory linux` (u32, MB; 0 automático) de `ENV:Desktop/boxes`. `sesiones` pone el tope del grupo de la caja Amiga y pasa el de Linux a su caja (`TOPE_LINUX`). A otro programa, -2 |
 | 27 escuchar memoria | las cajas (`caja-amiga`, `caja-linux`) | aviso-cajas: con la llave de contestar y el lado de escribir de un canal que solo lee la caja. Por él le manda `sesiones` (nadie más tiene esa llave) el aviso de memoria baja del kernel: orden 28 `SOLTAR`, el nivel (1 que suelte lo que pueda; 0 normal), lo libre para procesos y lo que había al arrancar. A otro programa, -2, y el canal que da se cierra sin usar. A la caja Linux le manda también, con el mismo largo, orden 36 `TOPE_LINUX`: el tope de su invitado en bytes (u64 desde el byte 8; 0 sin tope), al apuntarse y cada vez que el centro lo cambia |
 | 29 soltado | una caja apuntada | Lo que soltó por un aviso (u64, bytes). `sesiones` mide lo que tiene cobrado su grupo y lo apunta junto a lo que tenía al llegar el aviso. A otro, -2 |
 | 90 guardar ajuste | el centro de control (`GUARDAN_AJUSTES`, por el nombre de `inicio`) | Ajustes en texto: guarda `ENV:<fichero>` en `ENVARC:` de la sesión de quien lo pide (nunca de otra: el mensaje no la nombra), por `archivos` (120). u32 largo y el nombre, que no sale del cajón (`ajuste_valido`). Contesta el estado (4 bytes): -2 si no puede, -1 sin la sesión abierta, -3 si el nombre no vale. Lo negado, al registro (`R_AJUSTE`) |
@@ -719,7 +719,7 @@ La versión 3 (S26, `docs/diseño/S26-aspecto-de-las-cajas.md`) añade el aspect
 petición `cajas` (solo el centro; el texto de `wayland::aspecto`, como mucho 2048 bytes; uno que no vale es un error de
 protocolo) y el evento `cajas`, con el mismo texto ya comprobado, al enlazar (tras `tema`) y cada vez que cambia. Lo
 escuchan la caja Amiga (sus plumas de Material) y, por el puente, el agente `dashos-aspecto` de la caja Linux. El
-centro pone al arrancar la apariencia guardada y el aspecto de las cajas (`Prefs/apariencia`, `Prefs/cajas`); la de
+centro pone al arrancar la apariencia guardada y el aspecto de las cajas (`Desktop/appearance`, `Desktop/boxes`); la de
 serie es la paleta del fondo, claro, y todo como DashOS.
 
 ## Sonido (S19, A4; grafo de S19b, E1)
@@ -973,19 +973,19 @@ El servicio de notificaciones, solo en `virt` por ahora. Canal "avisos"; el prot
   pulsen (`ACCION_PULSADA`: número e identificador); en Rust, `avisos_cliente::avisar_con` y `oir_accion`. Sustituir
   un aviso de otro programa: -2. Acciones mal hechas: -1.
 - Un aviso es "actual" hasta que se descarta (`DESCARTAR`, `DESCARTAR_TODO`) y sigue en el historial hasta que se quita
-  (`QUITAR`, `BORRAR_TODO`) o caduca (los días de `ENV:Escritorio/avisos`, 7 de serie). `LEER` con un tercer u32 a 1
+  (`QUITAR`, `BORRAR_TODO`) o caduca (los días de `ENV:Desktop/notifications`, 7 de serie). `LEER` con un tercer u32 a 1
   da solo los actuales. `ACCION`, `LEER_ACCIONES`: solo la barra.
 - "No molestar" (`NO_MOLESTAR`: puesto y minutos, 0 sin plazo; `ESTADO`): la barra y el panel. Es estado de la sesión,
   como en DMS; el horario va en los ajustes.
-- `AJUSTES` (los de `ENV:Escritorio/avisos` en bytes, `avisos_ajustes.rs`): solo la barra, que se los da el centro de
+- `AJUSTES` (los de `ENV:Desktop/notifications` en bytes, `avisos_ajustes.rs`): solo la barra, que se los da el centro de
   control por una puerta suya ("avisos vigilar"). La cabecera de las respuestas lleva la versión de los ajustes y del
   "no molestar": si cambia, la barra los vuelve a pedir (`LEER_AJUSTES`, `ESTADO`).
 
 ## Centro de control configurable (S27)
 
-`ENV:Escritorio/centro-control`, en texto (`cc_rejilla.rs`): `columnas` (4 a 12, 8 de serie) y `mosaicos` (como
-`controlCenterWidgets` de DMS: "nombre ancho[xalto] [pequeño] [@columna:fila]", separados por comas; también con los
-nombres de DMS). Lo lee y lo guarda el centro (`centro`); el panel le da una puerta ("cc vigilar", solo el panel) y
+`ENV:Desktop/control-center`, en texto (`cc_rejilla.rs`): `columns` (4 a 12, 8 de serie) y `widgets` (como
+`controlCenterWidgets` de DMS: "nombre ancho[xalto] [small] [@columna:fila]", separados por comas, con los nombres de
+DMS: `user`, `volumeSlider`, `wifi`...). Lo lee y lo guarda el centro (`centro`); el panel le da una puerta ("cc vigilar", solo el panel) y
 recibe por ella `CCFG` y la rejilla en bytes cada vez que cambia; lo editado en el panel se guarda con "cc guardar" y
 los bytes (solo el panel; el centro lo escribe en `ENV:` y, por `sesiones`, en `ENVARC:`). Los ajustes de los avisos
 van igual a la barra ("avisos vigilar", `AVAJ`).
@@ -1080,7 +1080,7 @@ los dos.
   nombres `caja-maquina` y `caja-kickstart`, como a `caja-amiga`).
 - **La ROM de la máquina, elegida en Ajustes** (M7, `docs/CHIPS_LOOP.md`; lo pidió el usuario): `caja-maquina` tiene
   también el canal "archivos" (su ficha en `inicio`: de Ana, sin derechos, encerrada en `C`, y el disco solo para leer en
-  la raíz 1). Al arrancar lee `ENVARC:Amiga/maquina`, un fichero de texto (`clave = valor`, `usuario/src/rom_amiga.rs`):
+  la raíz 1). Al arrancar lee `ENVARC:Amiga/machine` (S53; si no está, el de antes, `Amiga/maquina`), un fichero de texto (`clave = valor`, `usuario/src/rom_amiga.rs`):
   `kickstart = Home:Amiga/ROM/kick40068.A1200` elige esa ROM; sin el fichero, sin la clave o con `kickstart = aros`, la
   de AROS de la imagen. La ROM se lee tal cual y solo se mira lo que mide: 256 KB, 512 KB o 1 MB (la principal y la de
   extensión juntas, la extensión primero). Si el fichero ya no está, no es un fichero o mide otra cosa, va la de AROS.

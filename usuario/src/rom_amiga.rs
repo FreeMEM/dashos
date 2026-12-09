@@ -1,10 +1,14 @@
 //! M7 (`docs/CHIPS_LOOP.md`): la ROM de la máquina entera de la caja Amiga, elegida en Ajustes (lo pidió el usuario,
-//! 2026-11-29). El ajuste es texto (S36, regla 1): `ENVARC:Amiga/maquina`, en el formato de `kit::idioma::texto`:
+//! 2026-11-29). El ajuste es texto (S36, regla 1): `ENVARC:Amiga/machine`, en el formato de `kit::idioma::texto`:
 //!
 //! ```text
-//! # La ROM de la máquina entera de la caja Amiga (Ajustes > Caja Amiga). Este fichero manda.
+//! # The ROM of the whole machine of the Amiga box (Settings > Amiga Box). This file rules.
 //! kickstart = Home:Amiga/ROM/kick40068.A1200
 //! ```
+//!
+//! S53, paso 4: antes se llamaba `Amiga/maquina` (la clave y los valores no cambian). La máquina lo lee de `ENVARC:`,
+//! que no pasa por la traducción de `ajustes_ingles` (esa va a `ENV:`): si no está con el nombre nuevo, lo busca con el
+//! de antes (`FICHERO_ANTES`), hasta que la persona lo guarde de nuevo.
 //!
 //! Sin `kickstart` (o vacío, o `aros`), la ROM de AROS, la libre, la que lleva la imagen. La ROM no se copia ni se mira
 //! por dentro (`AGENTS.md`, regla 2): solo se comprueba que mide 256 KB, 512 KB o 1 MB.
@@ -18,8 +22,9 @@ extern crate alloc;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-/// El fichero, dentro de `ENVARC:` (y de `ENV:`).
-pub const FICHERO: &str = "Amiga/maquina";
+/// El fichero, dentro de `ENVARC:` (y de `ENV:`); y el de antes de S53, que la máquina aún lee si no está el nuevo.
+pub const FICHERO: &str = "Amiga/machine";
+pub const FICHERO_ANTES: &str = "Amiga/maquina";
 /// La clave del camino de la ROM.
 pub const CLAVE: &str = "kickstart";
 /// El cajón donde Ajustes busca las ROM: lo que enseña "Elegir ROM...".
@@ -28,8 +33,8 @@ pub const CAJON: &str = "Home:Amiga/ROM";
 pub const MAX_CAMINO: usize = 200;
 
 /// La cabecera del fichero (comentarios).
-pub const CABECERA: &str = "La ROM de la máquina entera de la caja Amiga (Ajustes > Caja Amiga). Este fichero manda; editarlo a mano vale igual.\n\
-kickstart: el camino de la ROM (un Kickstart propio: 256 KB, 512 KB o 1 MB). Sin él, o con \"aros\", la ROM de AROS, la libre.";
+pub const CABECERA: &str = "The ROM of the whole machine of the Amiga box (Settings > Amiga Box). This file rules; editing it by hand is the same.\n\
+kickstart: the path of the ROM (your own Kickstart: 256 KB, 512 KB or 1 MB). Without it, or with \"aros\", the AROS ROM, the free one.";
 
 /// Lo que dice el ajuste.
 #[derive(Clone, Debug, PartialEq, Eq)]

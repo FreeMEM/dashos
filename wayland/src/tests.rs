@@ -2169,7 +2169,7 @@ mod entrada {
         // El compositor corta a quien rompe el protocolo.
         escena.adios(4);
         // Hostil: el centro con un texto que no vale (un nombre con "/", una caja que no existe, demasiado largo).
-        for malo in ["programa linux original ../bin/sh\n", "caja atari original\n", &"x".repeat(3000)] {
+        for malo in ["program linux original ../bin/sh\n", "box atari original\n", &"x".repeat(3000)] {
             let mut c = Conexion::new();
             suscribir(&mut escena, &mut c, 5, 3);
             escena.ponen_tema.push(5);
@@ -2180,7 +2180,7 @@ mod entrada {
         assert_eq!(escena.cajas, "general dashos\n");
         assert!(escena.avisos_cajas.is_empty());
         // El centro, con uno que vale: a los suscritos (quien atiende manda solo a los de la versión 3).
-        pedir(&mut escena, &mut centro, 3, "general dashos\ncaja linux original\nprograma amiga original MultiView");
+        pedir(&mut escena, &mut centro, 3, "general dashos\nbox linux original\nprogram amiga original MultiView");
         assert!(centro.roto.is_none(), "{:?}", centro.roto);
         assert_eq!(core::mem::take(&mut escena.avisos_cajas), [(1, 60), (2, 60), (3, 60)]);
         for con in [&mut v2, &mut v3] {
@@ -2188,11 +2188,11 @@ mod entrada {
         }
         assert!(texto_de(&eventos(&v2.sacar())).is_empty());
         let t = texto_de(&eventos(&v3.sacar()));
-        assert_eq!(t, ["general dashos\ncaja linux original\nprograma amiga original MultiView\n"]);
+        assert_eq!(t, ["general dashos\nbox linux original\nprogram amiga original MultiView\n"]);
         let a = Ajuste::entender(t[0].as_bytes()).unwrap();
         assert_eq!((a.de_caja(Caja::Linux), a.para(Caja::Amiga, "MultiView"), a.para(Caja::Amiga, "Ed")), (Aspecto::Original, Aspecto::Original, Aspecto::Dashos));
         // Lo mismo otra vez: nada que avisar.
-        pedir(&mut escena, &mut centro, 3, "general dashos\ncaja linux original\nprograma amiga original MultiView\n");
+        pedir(&mut escena, &mut centro, 3, "general dashos\nbox linux original\nprogram amiga original MultiView\n");
         assert!(escena.avisos_cajas.is_empty());
         // Quien se va, fuera.
         escena.adios(2);

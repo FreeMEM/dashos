@@ -13,7 +13,7 @@ use core::slice;
 pub struct MemoriaCaja {
     ram: u32,
     largo: u32,
-    /// Hasta cuánto puede crecer `largo` (el ajuste `memoria amiga` de `Prefs/cajas`, que da el compositor), y uno
+    /// Hasta cuánto puede crecer `largo` (el ajuste `memory amiga` de `Desktop/boxes`, que da el compositor), y uno
     /// menor para una prueba (`caja_tope_de_prueba`), si lo hay.
     tope: u32,
     tope_prueba: u32,

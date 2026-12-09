@@ -94,7 +94,7 @@ pub enum Estilo {
 impl Estilo {
     pub const TODOS: [Estilo; 3] = [Estilo::A, Estilo::B, Estilo::C];
 
-    /// "a", "b" o "c" (como va en `Escritorio/iconos` y tras la `@` de un nombre).
+    /// "a", "b" o "c" (como va en `Desktop/icons` y tras la `@` de un nombre).
     pub fn letra(self) -> &'static str {
         match self {
             Estilo::A => "a",

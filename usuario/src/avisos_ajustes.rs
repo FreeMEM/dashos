@@ -1,9 +1,9 @@
-//! S27, oleada 3: los ajustes de los avisos (`ENV:Escritorio/avisos`, en texto: S36, regla 1) y lo que se calcula con
+//! S27, oleada 3: los ajustes de los avisos (`ENV:Desktop/notifications`, en texto: S36, regla 1) y lo que se calcula con
 //! ellos: dónde salen los emergentes, cuánto duran, sus animaciones y si "no molestar" los calla ahora.
 //!
 //! Portado de DMS (DankMaterialShell v2.1.2, `Common/settings/SettingsSpec.js`, `Common/Theme.qml`,
 //! `Modules/Notifications/NotificationMetrics.qml` y `Services/NotificationService.qml`; MIT, copyright (c) 2025 Avenge
-//! Media LLC; aviso entero en `docs/licencias/DankMaterialShell-MIT.txt`). Las claves son las de DMS en castellano; los
+//! Media LLC; aviso entero en `docs/licencias/DankMaterialShell-MIT.txt`). Las claves son las de DMS (S53: en inglés, cortas); los
 //! valores de serie, los del escritorio del usuario en shiva (`notificationPopupPosition = -1`, arriba en el centro, y
 //! `notificationAnimationDuration = 400`); lo demás, lo de serie de DMS.
 //!
@@ -28,17 +28,17 @@ pub enum Posicion {
 
 /// Nombre en el fichero, número de DMS y posición.
 const POSICIONES: [(&str, i32, Posicion); 6] = [
-    ("arriba-derecha", 0, Posicion::ArribaDerecha),
-    ("arriba-izquierda", 2, Posicion::ArribaIzquierda),
-    ("arriba-centro", -1, Posicion::ArribaCentro),
-    ("abajo-derecha", 3, Posicion::AbajoDerecha),
-    ("abajo-izquierda", 1, Posicion::AbajoIzquierda),
-    ("abajo-centro", 5, Posicion::AbajoCentro),
+    ("top-right", 0, Posicion::ArribaDerecha),
+    ("top-left", 2, Posicion::ArribaIzquierda),
+    ("top-center", -1, Posicion::ArribaCentro),
+    ("bottom-right", 3, Posicion::AbajoDerecha),
+    ("bottom-left", 1, Posicion::AbajoIzquierda),
+    ("bottom-center", 5, Posicion::AbajoCentro),
 ];
 
 impl Posicion {
     pub fn nombre(self) -> &'static str {
-        POSICIONES.iter().find(|p| p.2 == self).map_or("arriba-derecha", |p| p.0)
+        POSICIONES.iter().find(|p| p.2 == self).map_or("top-right", |p| p.0)
     }
 
     pub fn arriba(self) -> bool {
@@ -67,7 +67,7 @@ pub enum Bloqueo {
     Todo,
 }
 
-const BLOQUEOS: [(&str, Bloqueo); 4] = [("nada", Bloqueo::Nada), ("contador", Bloqueo::Contador), ("nombres", Bloqueo::Nombres), ("todo", Bloqueo::Todo)];
+const BLOQUEOS: [(&str, Bloqueo); 4] = [("none", Bloqueo::Nada), ("count", Bloqueo::Contador), ("names", Bloqueo::Nombres), ("full", Bloqueo::Todo)];
 
 /// Un horario de "no molestar": desde y hasta (minutos del día, hora local) y los días en que empieza (bit 0 el lunes).
 /// Si `desde` es mayor que `hasta`, cruza la medianoche; si son iguales, es el día entero.
@@ -79,7 +79,8 @@ pub struct Horario {
 }
 
 pub const TODOS_LOS_DIAS: u8 = 0x7f;
-pub const DIAS: [&str; 7] = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
+/// Los días en el fichero (S53: en inglés, como `date`), del lunes al domingo.
+pub const DIAS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
 impl Horario {
     /// Si `minuto` (del día, hora local) del día `dia` (0 lunes) cae dentro.
@@ -123,30 +124,30 @@ pub struct Ajustes {
 
 /// Las claves, en el orden en que se escriben.
 pub const CLAVES: [&str; 16] = [
-    "posicion",
-    "animacion",
-    "tiempo_baja",
-    "tiempo_normal",
-    "tiempo_urgente",
-    "barra_tiempo",
-    "urgentes_en_no_molestar",
-    "no_molestar_desde",
-    "no_molestar_hasta",
-    "no_molestar_dias",
-    "privado",
-    "cuerpo_hace_accion",
-    "compacto",
-    "historial",
-    "dias_historial",
-    "bloqueo",
+    "position",
+    "animation",
+    "timeout_low",
+    "timeout_normal",
+    "timeout_critical",
+    "timeout_bar",
+    "dnd_allow_critical",
+    "dnd_start",
+    "dnd_end",
+    "dnd_days",
+    "privacy",
+    "body_invokes_action",
+    "compact",
+    "history",
+    "history_days",
+    "lock_screen",
 ];
 
 /// La cabecera del fichero (los comentarios), para quien lo escribe por primera vez.
-pub const CABECERA: &str = "Los avisos (Ajustes > Avisos; la orden `Ajuste Escritorio/avisos.clave valor`). Este fichero manda.\n\
-posicion: arriba-derecha, arriba-izquierda, arriba-centro, abajo-derecha, abajo-izquierda o abajo-centro.\n\
-animacion: milisegundos de 0 (sin animación) a 800. tiempo_*: milisegundos que se ve un emergente; 0, hasta cerrarlo.\n\
-no_molestar_desde y no_molestar_hasta: hh:mm (vacío, sin horario); no_molestar_dias: lun mar mié jue vie sáb dom, o todos.\n\
-bloqueo: lo que se ve con la pantalla bloqueada: nada, contador, nombres o todo.";
+pub const CABECERA: &str = "Notifications (Settings > Notifications; the command `Setting Desktop/notifications.key value`). This file rules.\n\
+position: top-right, top-left, top-center, bottom-right, bottom-left or bottom-center.\n\
+animation: milliseconds from 0 (no animation) to 800. timeout_*: milliseconds a popup stays; 0, until closed.\n\
+dnd_start and dnd_end: hh:mm (empty, no schedule); dnd_days: mon tue wed thu fri sat sun, or all.\n\
+lock_screen: what the lock screen shows: none, count, names or full.";
 
 /// Lo más que mide `escribir`.
 pub const LARGO: usize = 32;
@@ -154,7 +155,7 @@ const VERSION: u8 = 1;
 
 fn si_no(v: &str) -> Option<bool> {
     match v {
-        "sí" | "si" | "Sí" | "Si" | "true" | "1" => Some(true),
+        "yes" | "Yes" | "sí" | "si" | "Sí" | "Si" | "true" | "1" => Some(true),
         "no" | "No" | "false" | "0" => Some(false),
         _ => None,
     }
@@ -199,23 +200,23 @@ impl Ajustes {
         c[..clave.len()].copy_from_slice(clave.as_bytes());
         c[..clave.len()].make_ascii_lowercase();
         match &c[..clave.len()] {
-            b"posicion" => {
+            b"position" => {
                 let p = POSICIONES.iter().find(|p| p.0.eq_ignore_ascii_case(v) || v.parse::<i32>().ok() == Some(p.1)).ok_or("posición que no existe")?;
                 self.posicion = p.2;
             }
-            b"animacion" => self.animacion_ms = numero(v, 800).ok_or("animación: de 0 a 800 ms")? as u16,
-            b"tiempo_baja" | b"tiempo_normal" | b"tiempo_urgente" => {
-                let i = match clave.as_bytes()[7] {
-                    b'b' | b'B' => 0,
+            b"animation" => self.animacion_ms = numero(v, 800).ok_or("animación: de 0 a 800 ms")? as u16,
+            b"timeout_low" | b"timeout_normal" | b"timeout_critical" => {
+                let i = match clave.as_bytes()[8] {
+                    b'l' | b'L' => 0,
                     b'n' | b'N' => 1,
                     _ => 2,
                 };
                 self.tiempos_ms[i] = numero(v, 600_000).ok_or("tiempo: de 0 a 600000 ms")?;
             }
-            b"barra_tiempo" => self.barra_tiempo = si_no(v).ok_or("sí o no")?,
-            b"urgentes_en_no_molestar" => self.urgentes_pasan = si_no(v).ok_or("sí o no")?,
-            b"no_molestar_desde" | b"no_molestar_hasta" => {
-                let desde = clave.as_bytes()[12] == b'd' || clave.as_bytes()[12] == b'D';
+            b"timeout_bar" => self.barra_tiempo = si_no(v).ok_or("yes o no")?,
+            b"dnd_allow_critical" => self.urgentes_pasan = si_no(v).ok_or("yes o no")?,
+            b"dnd_start" | b"dnd_end" => {
+                let desde = clave.as_bytes()[4] == b's' || clave.as_bytes()[4] == b'S';
                 if v.is_empty() {
                     self.horario = None;
                     return Ok(());
@@ -229,15 +230,13 @@ impl Ajustes {
                 }
                 self.horario = Some(h);
             }
-            b"no_molestar_dias" => {
+            b"dnd_days" => {
                 let mut dias = 0u8;
-                if v.eq_ignore_ascii_case("todos") {
+                if v.eq_ignore_ascii_case("all") {
                     dias = TODOS_LOS_DIAS;
                 } else {
                     for d in v.split(|c: char| c == ' ' || c == ',').filter(|d| !d.is_empty()) {
-                        // También sin tilde ("mie", "sab").
-                        let k = DIAS.iter().chain(["lun", "mar", "mie", "jue", "vie", "sab", "dom"].iter()).position(|x| x.eq_ignore_ascii_case(d))
-                            .ok_or("día que no existe")? % 7;
+                        let k = DIAS.iter().position(|x| x.eq_ignore_ascii_case(d)).ok_or("día que no existe")?;
                         dias |= 1 << k;
                     }
                 }
@@ -248,12 +247,12 @@ impl Ajustes {
                     self.horario = Some(Horario { desde: 0, hasta: 0, dias });
                 }
             }
-            b"privado" => self.privado = si_no(v).ok_or("sí o no")?,
-            b"cuerpo_hace_accion" => self.cuerpo_hace_accion = si_no(v).ok_or("sí o no")?,
-            b"compacto" => self.compacto = si_no(v).ok_or("sí o no")?,
-            b"historial" => self.historial = si_no(v).ok_or("sí o no")?,
-            b"dias_historial" => self.dias_historial = numero(v, 3650).ok_or("días: de 0 a 3650")? as u16,
-            b"bloqueo" => self.bloqueo = BLOQUEOS.iter().find(|b| b.0.eq_ignore_ascii_case(v)).ok_or("nada, contador, nombres o todo")?.1,
+            b"privacy" => self.privado = si_no(v).ok_or("yes o no")?,
+            b"body_invokes_action" => self.cuerpo_hace_accion = si_no(v).ok_or("yes o no")?,
+            b"compact" => self.compacto = si_no(v).ok_or("yes o no")?,
+            b"history" => self.historial = si_no(v).ok_or("yes o no")?,
+            b"history_days" => self.dias_historial = numero(v, 3650).ok_or("días: de 0 a 3650")? as u16,
+            b"lock_screen" => self.bloqueo = BLOQUEOS.iter().find(|b| b.0.eq_ignore_ascii_case(v)).ok_or("none, count, names o full")?.1,
             _ => return Err("clave que no existe"),
         }
         Ok(())
@@ -281,33 +280,33 @@ impl Ajustes {
             }
             pon(core::str::from_utf8(&b[i..]).unwrap());
         };
-        let sino = |b: bool| if b { "sí" } else { "no" };
+        let sino = |b: bool| if b { "yes" } else { "no" };
         let hora = |m: u16, pon: &mut dyn FnMut(&str)| {
             let t = [b'0' + (m / 600) as u8, b'0' + (m / 60 % 10) as u8, b':', b'0' + (m % 60 / 10) as u8, b'0' + (m % 10) as u8];
             pon(core::str::from_utf8(&t).unwrap());
         };
         match clave {
-            "posicion" => pon(self.posicion.nombre()),
-            "animacion" => cifras(self.animacion_ms as u32, &mut pon),
-            "tiempo_baja" => cifras(self.tiempos_ms[0], &mut pon),
-            "tiempo_normal" => cifras(self.tiempos_ms[1], &mut pon),
-            "tiempo_urgente" => cifras(self.tiempos_ms[2], &mut pon),
-            "barra_tiempo" => pon(sino(self.barra_tiempo)),
-            "urgentes_en_no_molestar" => pon(sino(self.urgentes_pasan)),
-            "no_molestar_desde" => {
+            "position" => pon(self.posicion.nombre()),
+            "animation" => cifras(self.animacion_ms as u32, &mut pon),
+            "timeout_low" => cifras(self.tiempos_ms[0], &mut pon),
+            "timeout_normal" => cifras(self.tiempos_ms[1], &mut pon),
+            "timeout_critical" => cifras(self.tiempos_ms[2], &mut pon),
+            "timeout_bar" => pon(sino(self.barra_tiempo)),
+            "dnd_allow_critical" => pon(sino(self.urgentes_pasan)),
+            "dnd_start" => {
                 if let Some(h) = self.horario {
                     hora(h.desde, &mut pon);
                 }
             }
-            "no_molestar_hasta" => {
+            "dnd_end" => {
                 if let Some(h) = self.horario {
                     hora(h.hasta, &mut pon);
                 }
             }
-            "no_molestar_dias" => {
+            "dnd_days" => {
                 if let Some(h) = self.horario {
                     if h.dias == TODOS_LOS_DIAS {
-                        pon("todos");
+                        pon("all");
                     } else {
                         let mut primero = true;
                         for (k, d) in DIAS.iter().enumerate().filter(|(k, _)| h.dias & (1 << k) != 0) {
@@ -321,12 +320,12 @@ impl Ajustes {
                     }
                 }
             }
-            "privado" => pon(sino(self.privado)),
-            "cuerpo_hace_accion" => pon(sino(self.cuerpo_hace_accion)),
-            "compacto" => pon(sino(self.compacto)),
-            "historial" => pon(sino(self.historial)),
-            "dias_historial" => cifras(self.dias_historial as u32, &mut pon),
-            "bloqueo" => pon(BLOQUEOS.iter().find(|b| b.1 == self.bloqueo).map_or("contador", |b| b.0)),
+            "privacy" => pon(sino(self.privado)),
+            "body_invokes_action" => pon(sino(self.cuerpo_hace_accion)),
+            "compact" => pon(sino(self.compacto)),
+            "history" => pon(sino(self.historial)),
+            "history_days" => cifras(self.dias_historial as u32, &mut pon),
+            "lock_screen" => pon(BLOQUEOS.iter().find(|b| b.1 == self.bloqueo).map_or("count", |b| b.0)),
             _ => {}
         }
         n
@@ -435,8 +434,9 @@ mod pruebas {
     #[test]
     fn ida_y_vuelta() {
         let mut a = Ajustes::DE_SERIE;
-        for (c, v) in [("posicion", "abajo-izquierda"), ("animacion", "0"), ("tiempo_normal", "8000"), ("barra_tiempo", "sí"), ("no_molestar_desde", "22:30"),
-            ("no_molestar_hasta", "07:00"), ("no_molestar_dias", "lun mar mié jue vie"), ("dias_historial", "0"), ("bloqueo", "nombres"), ("privado", "si")]
+        for (c, v) in [("position", "bottom-left"), ("animation", "0"), ("timeout_normal", "8000"), ("timeout_bar", "yes"), ("dnd_start", "22:30"),
+            ("dnd_end", "07:00"), ("dnd_days", "mon tue wed thu fri"), ("history_days", "0"), ("lock_screen", "names"), ("privacy", "sí"),
+            ("timeout_low", "3000"), ("timeout_critical", "9000")]
         {
             a.poner(c, v).unwrap();
         }
@@ -449,12 +449,16 @@ mod pruebas {
             b.poner(c, &texto(&a, c)).unwrap();
         }
         assert_eq!(b, a);
-        assert_eq!(texto(&a, "no_molestar_dias"), "lun mar mié jue vie");
-        assert_eq!(texto(&a, "no_molestar_desde"), "22:30");
+        assert_eq!(texto(&a, "dnd_days"), "mon tue wed thu fri");
+        assert_eq!(texto(&a, "dnd_start"), "22:30");
+        assert_eq!(texto(&a, "privacy"), "yes");
+        assert_eq!(a.tiempos_ms, [3000, 8000, 9000]);
+        a.poner("dnd_days", "all").unwrap();
+        assert_eq!(texto(&a, "dnd_days"), "all");
         // La posición con el número de DMS.
-        a.poner("posicion", "-1").unwrap();
+        a.poner("position", "-1").unwrap();
         assert_eq!(a.posicion, Posicion::ArribaCentro);
-        a.poner("Posicion", "5").unwrap();
+        a.poner("Position", "5").unwrap();
         assert_eq!(a.posicion, Posicion::AbajoCentro);
     }
 
@@ -462,9 +466,9 @@ mod pruebas {
     fn valores_malos() {
         let mut a = Ajustes::DE_SERIE;
         let antes = a;
-        for (c, v) in [("posicion", "en medio"), ("posicion", "4"), ("animacion", "801"), ("animacion", "-5"), ("tiempo_baja", "999999999999"), ("barra_tiempo", "quizá"),
-            ("no_molestar_desde", "25:00"), ("no_molestar_desde", "7"), ("no_molestar_hasta", "07:60"), ("no_molestar_dias", "lunes"), ("bloqueo", "medio"), ("nada", "1"),
-            ("dias_historial", "99999")]
+        for (c, v) in [("position", "en medio"), ("position", "4"), ("animation", "801"), ("animation", "-5"), ("timeout_low", "999999999999"), ("timeout_bar", "quizá"),
+            ("dnd_start", "25:00"), ("dnd_start", "7"), ("dnd_end", "07:60"), ("dnd_days", "monday"), ("lock_screen", "medio"), ("nada", "1"),
+            ("history_days", "99999"), ("posicion", "arriba-centro"), ("dnd_days", "lun"), ("lock_screen", "nombres")]
         {
             assert!(a.poner(c, v).is_err(), "{} = {}", c, v);
         }
@@ -527,8 +531,8 @@ mod pruebas {
         assert!(!a.callado(true, None, 2));
         a.urgentes_pasan = false;
         assert!(a.callado(true, None, 2));
-        a.poner("no_molestar_desde", "22:00").unwrap();
-        a.poner("no_molestar_hasta", "07:00").unwrap();
+        a.poner("dnd_start", "22:00").unwrap();
+        a.poner("dnd_end", "07:00").unwrap();
         assert!(a.callado(false, Some((23 * 60, 2)), 0));
         assert!(!a.callado(false, Some((12 * 60, 2)), 0));
         // Sin hora no se sabe si es de noche: no se calla por el horario.

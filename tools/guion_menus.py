@@ -695,7 +695,7 @@ def centro_vivo(sx, sy, titulo_shell):
     # siempre se lo lleva).
     en_ajustes = (int(a[-1][0]) + 300, int(a[-1][1]) + 40)
     t0 = time.time()
-    debe(r"\[centro\] menús en marcha: en la barra, de ENV:Escritorio/menus; en el compositor: sí", 30, desde,
+    debe(r"\[centro\] menús en marcha: en la barra, de ENV:Desktop/menus; en el compositor: sí", 30, desde,
          "con Ajustes abierta, el centro no aplica `Setting menus bar`")
     apuntar(f"con Ajustes abierta, los menús a la barra a los {time.time() - t0:.1f} s de abrirse Ajustes (el guion espera 5)")
     debe(r"\[shell\] menús: en la barra", 10, desde, "con Ajustes abierta, el Shell no se entera de la barra")

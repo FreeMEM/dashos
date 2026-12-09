@@ -415,10 +415,14 @@ fn ajustes_de_las_ventanas() {
     use crate::escena::tira::AjusteVentanas;
     use crate::tablas::dashos_tema_v1;
     // Leer el texto.
-    let a = AjusteVentanas::entender("# de Ajustes\nmosaico = 1, 3\nhueco = 8\nanchos = 1000, 500\nguias = 0\nnueva = x\n").unwrap();
+    let a = AjusteVentanas::entender("# de Ajustes\ntiling = 1, 3\ngap = 8\nwidths = 1000, 500\nguides = no\nnueva = x\n").unwrap();
     assert_eq!(a, AjusteVentanas { mosaico: Some(0b101), hueco: Some(8), anchos: Some(vec![500, 1000]), guias: Some(false) });
-    assert_eq!(AjusteVentanas::entender("mosaico =").unwrap().mosaico, Some(0));
-    for malo in ["mosaico = 0", "mosaico = 10", "hueco = 65", "hueco = -1", "anchos = 50", "anchos = 100,200,300,400,500,600", "anchos =", "sin igual", &"x".repeat(600)] {
+    assert_eq!(AjusteVentanas::entender("tiling =").unwrap().mosaico, Some(0));
+    assert_eq!(AjusteVentanas::entender("guides = yes").unwrap().guias, Some(true));
+    assert_eq!(AjusteVentanas::entender("guides = 1").unwrap().guias, Some(true));
+    // Las claves de antes (S53) ya no se leen: las pasa `ajustes_ingles` al entrar.
+    assert_eq!(AjusteVentanas::entender("hueco = 8").unwrap(), AjusteVentanas::default());
+    for malo in ["tiling = 0", "tiling = 10", "gap = 65", "gap = -1", "widths = 50", "widths = 100,200,300,400,500,600", "widths =", "sin igual", &"x".repeat(600)] {
         assert!(AjusteVentanas::entender(malo).is_err(), "aceptó {malo:?}");
     }
     // Por el protocolo.
@@ -434,14 +438,14 @@ fn ajustes_de_las_ventanas() {
     };
     // Un programa cualquiera no lo cambia.
     let mut h = Conexion::new();
-    pedir(&mut escena, &mut h, 4, "hueco = 0");
+    pedir(&mut escena, &mut h, 4, "gap = 0");
     assert!(h.roto.is_some());
     assert_eq!(escena.tr.medidas.hueco, 16);
     escena.adios(4);
     // El centro, con un texto que no vale: cortado, y nada cambia.
     escena.ponen_tema.push(5);
     let mut c = Conexion::new();
-    pedir(&mut escena, &mut c, 5, "hueco = 100");
+    pedir(&mut escena, &mut c, 5, "gap = 100");
     assert!(c.roto.is_some());
     assert_eq!(escena.tr.medidas.hueco, 16);
     escena.adios(5);
@@ -451,7 +455,7 @@ fn ajustes_de_las_ventanas() {
     teclas(&mut escena, &[SUPER, MAYUS, T]);
     escena.ponen_tema.push(3);
     let mut centro = Conexion::new();
-    pedir(&mut escena, &mut centro, 3, "mosaico = 1,3\nhueco = 0\nanchos = 500, 1000\nguias = 0");
+    pedir(&mut escena, &mut centro, 3, "tiling = 1,3\ngap = 0\nwidths = 500, 1000\nguides = no");
     assert!(centro.roto.is_none(), "{:?}", centro.roto);
     assert_eq!(escena.tr.nuevas_en_mosaico, 0b101);
     assert_eq!(escena.tr.medidas.lista(), [500, 1000]);

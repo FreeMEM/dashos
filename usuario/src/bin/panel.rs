@@ -11,7 +11,7 @@
 //! detalle bajo su fila (red, salida, no molestar con sus plazos). Lo que DashOS aún no lleva (brillo, Bluetooth,
 //! micrófono, modo noche...) sale apagado. Lo de serie es lo del escritorio del usuario en shiva.
 //!
-//! La configuración la lee y la guarda el centro de control (`ENV:Escritorio/centro-control`, en texto): el panel se la
+//! La configuración la lee y la guarda el centro de control (`ENV:Desktop/control-center`, en texto): el panel se la
 //! pide al arrancar dándole una puerta ("cc vigilar"), y el centro se la da por ella cada vez que cambie (en Ajustes, con
 //! la orden `Ajuste` o a mano), así que cambia en caliente. El modo de edición (como DMS): un marco en cada mosaico con
 //! antes, después y quitar (DMS los mueve arrastrando), y una tira con Añadir (la lista de lo que falta), Deshacer,

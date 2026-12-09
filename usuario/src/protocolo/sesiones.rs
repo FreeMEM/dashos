@@ -205,10 +205,10 @@ pub const MARCA_INICIO: u64 = u64::MAX - 1;
 /// ese usuario. Una a la vez: si ya está en marcha, no hace nada. En las imágenes de prueba la caja ya va desde el
 /// arranque, y tampoco hace nada. No contesta: la caja llega a `sesiones` con su alta, como todo lo que lanza `inicio`.
 pub const PEDIR_CAJA: u32 = 1;
-/// Del centro de control (S3), al arrancar y cada vez que cambia: el ajuste `memoria amiga` (u32, MB), con una llave
+/// Del centro de control (S3), al arrancar y cada vez que cambia: el ajuste `memory amiga` (u32, MB), con una llave
 /// para contestar. `sesiones` pone a la caja Amiga el tope de su grupo: ese ajuste más 32 MB (llamada 54). Contesta un
 /// i32: 0, o negativo. Solo se le acepta al centro (`PROTEGIDO` a cualquier otro).
-/// Todo es una caja, tarea 2: detrás, el ajuste `memoria linux` (u32, MB; 0 automático), si el mensaje lo trae. Se lo
+/// Todo es una caja, tarea 2: detrás, el ajuste `memory linux` (u32, MB; 0 automático), si el mensaje lo trae. Se lo
 /// pasa a la caja Linux con `TOPE_LINUX` (al apuntarse para el aviso de memoria, también).
 pub const CAJAS_CAMBIADAS: u32 = 26;
 /// De una caja del sistema (`caja-amiga` o `caja-linux`, por el nombre que da `inicio`; aviso-cajas): "dime cuándo

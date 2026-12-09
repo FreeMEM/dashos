@@ -7,7 +7,7 @@
 DashOS 0.0.1
 ~[compositor] pantalla de UEFI de
 ~[caja-maquina] máquina entera (M4b): la ROM de AROS de la imagen
-~[caja-maquina] maquina: ROM: sin ROM elegida en Ajustes (no hay ENVARC:Amiga/maquina): la ROM de AROS
+~[caja-maquina] maquina: ROM: sin ROM elegida en Ajustes (no hay ENVARC:Amiga/machine): la ROM de AROS
 ~[caja-maquina] maquina: ventana: abierta, "Amiga", de 768x580 (la imagen, de 752x572, en x = 8), con la barra de DashOS
 ~[compositor] ventana de caja-maquina en (
 ~[caja-maquina] maquina: la espera del disco: 8 s de hora del Amiga sin caer, DF0 sondeada

@@ -31,7 +31,7 @@
 //!   bytes (estado, sin leer, visibles y la versión de los ajustes y del no molestar, u32) y lo que pidan.
 //! - De la barra y del panel: `NO_MOLESTAR` (modo 0 o 1 y minutos, 0 sin plazo) y `ESTADO` (contesta la cabecera, el
 //!   modo y los segundos que quedan, 0 sin plazo).
-//! - Solo de la barra (a quien se los da el centro de control, que lee `ENV:Escritorio/avisos`): `AJUSTES` (largo y los
+//! - Solo de la barra (a quien se los da el centro de control, que lee `ENV:Desktop/notifications`): `AJUSTES` (largo y los
 //!   bytes de `avisos_ajustes::Ajustes::escribir`). El servicio solo usa lo del historial; sube la versión y toca el
 //!   timbre (la barra ya los tiene).
 //!
