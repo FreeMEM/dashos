@@ -2148,6 +2148,16 @@ fn monitor_pagina(respuesta: u32, fichas: &[Option<Ficha>], yo: Option<Ficha>, a
     dashos::canal_escribir(respuesta, &r[..8 + ENTRADA_MONITOR * van], &[]);
 }
 
+/// Un pedido guardado hasta que llegue el alta de quien lo mandó (ver `aplazado` en el bucle).
+struct Aplazado {
+    marca: u64,
+    n: usize,
+    k: usize,
+    datos: [u8; dashos::servicio::MAX_DATOS],
+    llaves: [u32; dashos::servicio::MAX_LLAVES],
+    rondas: u32,
+}
+
 fn nombre(n: &[u8; 16]) -> &str {
     core::str::from_utf8(&n[..n.iter().position(|&c| c == 0).unwrap_or(16)]).unwrap_or("?")
 }
@@ -2451,6 +2461,10 @@ fn principal() -> u64 {
     if ronda <= 0 {
         println!("  [sesiones] sin la ronda de los topes de memoria ({})", ronda);
     }
+    // Un pedido de servicio que llegó antes que el alta de su programa: `inicio` lanza el programa y después manda su
+    // alta, y el programa puede escribir antes (la caja Linux pide `maquinas` nada más arrancar). Sin su ficha se le diría
+    // que no; se guarda y se atiende cuando llega el alta, o pasadas dos rondas (unos 4 s) si no llega.
+    let mut aplazado: Option<Aplazado> = None;
     loop {
         // Lo que se apuntó en la vuelta anterior, al disco antes de esperar (U6).
         if registro.pendientes > 0 {
@@ -2458,10 +2472,19 @@ fn principal() -> u64 {
                 registro.guardar(a);
             }
         }
-        let (n, k, marca) = match dashos::servicio::recibir(CANAL, &mut b, &mut ll) {
-            dashos::servicio::Recibido::Mensaje { n, k, marca } => (n, k, marca),
-            dashos::servicio::Recibido::Cerrado => return 0,
-            dashos::servicio::Recibido::Nada => continue,
+        let listo = aplazado.as_ref().is_some_and(|a| a.rondas >= 2 || fichas.iter().flatten().any(|f| f.marca == a.marca));
+        let de_aplazado = listo;
+        let (n, k, marca) = match aplazado.take().filter(|_| listo) {
+            Some(a) => {
+                b[..a.n].copy_from_slice(&a.datos[..a.n]);
+                ll[..a.k].copy_from_slice(&a.llaves[..a.k]);
+                (a.n, a.k, a.marca)
+            }
+            None => match dashos::servicio::recibir(CANAL, &mut b, &mut ll) {
+                dashos::servicio::Recibido::Mensaje { n, k, marca } => (n, k, marca),
+                dashos::servicio::Recibido::Cerrado => return 0,
+                dashos::servicio::Recibido::Nada => continue,
+            },
         };
         let m = &b[..n];
         let u32_en = |i: usize| m.get(i..i + 4).map_or(0, |x| u32::from_le_bytes(x.try_into().unwrap()));
@@ -2489,6 +2512,9 @@ fn principal() -> u64 {
         // S6, S36: la ronda de los topes y lo que manda el hilo del aviso de memoria baja (nivel, 0, libres y total).
         if marca == MARCA_RONDA || marca == MARCA_MEMORIA {
             if marca == MARCA_RONDA {
+                if let Some(a) = aplazado.as_mut() {
+                    a.rondas += 1;
+                }
                 registro.vaciar_consola(true);
                 ronda_topes(&fichas, &mut topados, &mut registro);
             } else if n == 24 && (u32_en(0) == 1) != memoria_baja {
@@ -2776,6 +2802,14 @@ fn principal() -> u64 {
             let respuesta = ll[0];
             usadas = 1;
             let yo = fichas.iter().flatten().find(|f| f.marca == marca).copied();
+            if yo.is_none() && u32_en(0) == SERVICIO && !de_aplazado && aplazado.is_none() && n <= b.len() && k <= ll.len() {
+                let mut a = Aplazado { marca, n, k, datos: [0; dashos::servicio::MAX_DATOS], llaves: [0; dashos::servicio::MAX_LLAVES], rondas: 0 };
+                a.datos[..n].copy_from_slice(m);
+                a.llaves[..k].copy_from_slice(&ll[..k]);
+                aplazado = Some(a);
+                println!("  [sesiones] un pedido de servicio antes del alta de su programa: espera a su alta");
+                continue;
+            }
             // S6, S36: lo que se apunte al atender este mensaje es del usuario de quien lo manda.
             registro.uid = yo.map_or(0, |f| f.uid);
             // U6: si quien pide es de una persona con la sesión abierta pero detrás (otra está delante).

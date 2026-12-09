@@ -188,10 +188,14 @@ pub fn mensaje(tipo: u32, palabras: &[u32]) -> Vec<u8> {
 
 impl<T: Transporte> PintorRemoto<T> {
     pub fn new(transporte: T) -> Self {
-        let mut cursor = Vec::with_capacity(12 * 18 * 4);
-        for y in 0..18 {
-            for x in 0..12 {
-                cursor.extend_from_slice(&cursor_pixel(x, y).unwrap_or(0).to_le_bytes());
+        // Lo de fuera solo sabe de opaco o transparente: lo medio transparente (el suavizado del borde, la sombra) se
+        // queda o se va según su alfa, mezclado con negro.
+        let lado = crate::pintor::CURSOR_LADO;
+        let mut cursor = Vec::with_capacity((lado * lado * 4) as usize);
+        for y in 0..lado {
+            for x in 0..lado {
+                let c = cursor_pixel(x, y).filter(|c| c >> 24 >= 0xa0).map_or(0, |c| crate::pintor::sobre(c, 0xff00_0000));
+                cursor.extend_from_slice(&c.to_le_bytes());
             }
         }
         PintorRemoto {
@@ -370,9 +374,10 @@ impl<T: Transporte> PintorRemoto<T> {
         // El cursor, encima de todo, como una imagen más (opaco donde se ve, transparente donde no).
         if let Some(cur) = c.cursor.filter(|_| !c.oscuro) {
             let r = cursor_rect(cur);
-            let b = Bufer { pool: 0, desplazamiento: 0, ancho: 12, alto: 18, linea: 48, formato: ARGB8888 };
+            let lado = crate::pintor::CURSOR_LADO as u32;
+            let b = Bufer { pool: 0, desplazamiento: 0, ancho: lado, alto: lado, linea: lado as usize * 4, formato: ARGB8888 };
             let cursor = core::mem::take(&mut self.cursor);
-            if self.escribir_capa_con(&mut m, &Capa::propia(r, cur, &cursor, b), bbox, CAPA_SALTAR_TRANSPARENTE) {
+            if self.escribir_capa_con(&mut m, &Capa::propia(r, (r.x, r.y), &cursor, b), bbox, CAPA_SALTAR_TRANSPARENTE) {
                 capas += 1;
             }
             self.cursor = cursor;
