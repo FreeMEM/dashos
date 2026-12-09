@@ -105,7 +105,8 @@ la barra los enseña y se pulsan). Lo que falta para ir como su niri:
 3. **Arrastrar** (hecho): las guías y soltar en ellas; sacar de la tira al arrastrar.
 4. **Ajustes > Ventanas**: si las nuevas van flotando o en mosaico (por espacio), el hueco y los anchos de Super+R. La
    ayuda de teclas (S36) al día.
-5. **Espacios como niri**: las teclas y la rueda de la tabla de arriba, y cada monitor con los suyos.
+5. **Espacios como niri**: las teclas y la rueda de la tabla de arriba (hecho), y cada monitor con los suyos y arrastrar al
+   número de la barra (por hacer).
 6. **Animaciones**: el desplazamiento de la tira y el cambio de sitio de las ventanas, con la curva de S50.
 
 Cada parte con su prueba en la máquina y sus capturas.
