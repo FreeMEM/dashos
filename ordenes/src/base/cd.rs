@@ -37,7 +37,7 @@ pub fn principal(o: &mut Orden) -> u64 {
             o.fin(shell::RC_FALLO)
         }
         None => {
-            o.error(format_args!("no hay un Shell al que cambiarle el cajón"));
+            o.error(format_args!("{}", crate::tr(207, "there is no Shell whose directory to change")));
             o.fin(shell::RC_FALLO)
         }
     }

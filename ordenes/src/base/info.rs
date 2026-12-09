@@ -6,7 +6,7 @@ use crate::{di, Orden};
 pub fn principal(o: &mut Orden) -> u64 {
     let _ = o.repartir(shell::ordenes::INFO);
     let tabla = o.s.tabla.clone();
-    di!(o, "{:<12} {:>10} {:>10} {:>10} {:>5}\n", "Volumen", "Tamaño", "Usado", "Libre", "Lleno");
+    di!(o, "{:<12} {:>10} {:>10} {:>10} {:>5}\n", crate::tr(229, "Volume"), crate::tr(230, "Size"), crate::tr(231, "Used"), crate::tr(232, "Free"), crate::tr(233, "Full"));
     for l in tabla.volumenes() {
         let nombre = alloc::format!("{}:", core::str::from_utf8(l.nombre).unwrap_or("?"));
         let kb = |b: u64| -> String { alloc::format!("{}K", b / 1024) };

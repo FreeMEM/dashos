@@ -39,12 +39,12 @@ pub enum Error {
 impl core::fmt::Display for Error {
     fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
         match self {
-            Error::Plantilla => write!(f, "plantilla mal escrita"),
-            Error::Falta(n) => write!(f, "falta el argumento {}", n),
-            Error::Sobra(a) => write!(f, "sobra el argumento \"{}\"", a),
-            Error::SinValor(n) => write!(f, "{} necesita un valor", n),
-            Error::NoEsNumero(a) => write!(f, "\"{}\" no es un número", a),
-            Error::Comillas => write!(f, "comillas sin cerrar"),
+            Error::Plantilla => f.write_str(crate::tr(19, "bad template")),
+            Error::Falta(n) => f.write_str(&crate::trf(20, "required argument missing: {}", &[n])),
+            Error::Sobra(a) => f.write_str(&crate::trf(21, "too many arguments: \"{}\"", &[a])),
+            Error::SinValor(n) => f.write_str(&crate::trf(22, "{} needs a value", &[n])),
+            Error::NoEsNumero(a) => f.write_str(&crate::trf(23, "\"{}\" is not a number", &[a])),
+            Error::Comillas => f.write_str(crate::tr(16, "unterminated quotes")),
             Error::Ayuda => write!(f, "?"),
         }
     }
@@ -177,7 +177,7 @@ pub fn leer(plantilla: &str, linea: &str) -> Result<Args, Error> {
     let ts = trozos(linea)?;
     let mut valores = alloc::vec![Valor::Nada; campos.len()];
     let campo_de = |palabra: &str| campos.iter().position(|c| c.nombres.iter().any(|n| n.eq_ignore_ascii_case(palabra)));
-    let nombre_de = |c: &Campo| c.nombres.first().cloned().unwrap_or_else(|| String::from("(sin nombre)"));
+    let nombre_de = |c: &Campo| c.nombres.first().cloned().unwrap_or_else(|| String::from(crate::tr(24, "(no name)")));
     let poner = |valores: &mut Vec<Valor>, k: usize, texto: String| -> Result<(), Error> {
         if campos[k].numero && !es_numero(&texto) {
             return Err(Error::NoEsNumero(texto));

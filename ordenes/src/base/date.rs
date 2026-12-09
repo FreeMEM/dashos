@@ -2,13 +2,13 @@
 //! UTC: `2026-11-16 09:41:30 (Europe/Madrid, UTC+1)`; sin zona, `(UTC)`. No la cambia: es de la máquina, y cambiarla es
 //! una acción de administrador (S6b).
 
-use crate::{di, Orden};
+use crate::{di, tr, Orden};
 
 pub fn principal(o: &mut Orden) -> u64 {
     let _ = o.repartir(shell::ordenes::DATE);
     let ns = dashos::hora_ns();
     if ns == 0 {
-        o.error(format_args!("el sistema no sabe la hora"));
+        o.error(format_args!("{}", tr(212, "the system does not know the time")));
         return o.fin(shell::RC_AVISO);
     }
     let s = ns / 1_000_000_000;

@@ -283,18 +283,20 @@ DashOS en marcha con 4 núcleos.
 ~│   [guardian] preguntas de pide, una por servicio y usuario: bien
 ~│   [guardian] retirar a pide el permiso de plazo 0, otra vez -1: bien
 # S10c, C1: el centro de control abre Permisos (lo pide `guardian`, como un clic); el usuario quita el de eco de pide.
+# S53, fase 3: antes de entrar nadie no hay castellano (es de Ana), así que lo que el centro pinta sale en inglés,
+# el idioma de serie; sus líneas del registro, no (van en castellano, sin traducir).
 # Ajustes en texto: la apariencia en uso (antes de entrar nadie, la de serie: no hay ENV:).
 ~│   [centro] apariencia en uso: claro, color Paleta del fondo (sin calcular)
 ~│   [centro] Permisos en pantalla: 1 concedidos
 ~│   [centro] quita a pide el permiso de eco con el botón: 0; quedan 0
-~│   [centro] Permisos, lo que se ve: Ningún programa tiene permisos concedidos
+~│   [centro] Permisos, lo que se ve: No program has been granted permissions
 # Y Seguridad: el registro de sesiones, con lo que se le negó al hostil.
 ~│   [centro] Seguridad, con negativas del hostil: sí;
 # Discos: el disco de pruebas, 7 MB (sin derechos: solo INFO).
 #[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
-~│   [centro] Discos: Disco del sistema: 11,0 MB; Ocupado: 
+~│   [centro] Discos: System disk: 11,0 MB; Used: 
 #]
-#x86 ~│   [centro] Discos: Disco del sistema: 10,2 MB; Ocupado: 
+#x86 ~│   [centro] Discos: System disk: 10,2 MB; Used: 
 # Y comprobar el disco desde ahí: acción de administrador; `guardian` contesta (en la prueba, como Ana).
 ~│   [guardian] centro pide comprobar: contesta como Ana
 # S10c: la pantalla de bloqueo y la de entrada siguen el tema del sistema (el del centro: oscuro, del fondo, C3).
@@ -338,7 +340,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [barra] la hora se mueve: 
 # En medio, el título de la ventana con el teclado (el compositor solo se lo dice a la barra); con la sesión bloqueada,
 # ninguno.
-~│   [barra] título: Centro de control
+~│   [barra] título: Settings
 ~│   [barra] título: (ninguno)
 # El lanzador: su botón lo abre con los programas de Programs/; "ho" deja hola, e Intro lo lanza por `sesiones`, como
 # la persona que está delante (Ana). Super sola lo abre otra vez y Esc lo cierra.
@@ -403,7 +405,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [explorador] lo ajeno: listar DeCarla Some(-12), abrir su carta -12, copiarla no; ".." desde Home: no; crear por SYS: -12; renombrar a ".." -1 (servicio -1), crear ".." -1; Privado dentro de sí no (servicio
 ~): bien
 ~│   [explorador] papelera en Home:.Trash: lista
-~│   [explorador] nombres: C:Commands = SYS:C/Commands; LIBS: = SYS:Libs; ENVARC:Sys = SYS:Prefs/Env-Archive/Sys; T: = RAM:T;
+~│   [explorador] nombres: C:Commands = SYS:C/Commands; LIBS: = SYS:Libs; ENVARC:Sys = Home:Prefs/Env-Archive/Sys; T: = RAM:T;
 ~Amiga: = sin ese nombre; SYS:DeCarla = SYS:DeCarla; listar SYS:DeCarla Some(-12): bien
 ~│   [explorador] listo: espera a que el Workbench le pida abrir algo
 # Con el ratón y el teclado (el guion, al final): el doble clic en el icono de SYS: del Workbench lo abre; DeCarla
@@ -514,9 +516,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [barra] Dash cerrado
 ~│   [centro] Comprobar el disco: 0, 0 problemas
 # Pantallas: lo que dice el compositor de la de virt (ramfb, 800x600).
-~│   [centro] Pantallas: Pantalla DASHOS-1: 800 × 600; Frecuencia: 60,000 Hz; Escala: 1
+~│   [centro] Pantallas: Display DASHOS-1: 800 × 600; Refresh rate: 60,000 Hz; Scale: 1
 # Apariencia (C3; con controles desde el 2026-12-01): modo oscuro, y la ventana se repinta con el esquema oscuro.
-~│   [centro] Apariencia: Fondo: 
+~│   [centro] Apariencia: Wallpaper: 
 # S26: la de serie es la paleta del fondo; aquí, sin fondo aún (el guardado es el enorme), sin calcular.
 ~│   [centro] Apariencia: oscuro, color Paleta del fondo (sin calcular); en uso (sin sesión: no se guarda)
 # Con el ratón: doble clic en "Color fijo azul" (dos clics en la misma fila, en menos de 500 ms).
@@ -537,7 +539,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [centro] Apariencia: oscuro, color Del fondo; en uso (sin sesión: no se guarda)
 ~│   [ajustes] tema del sistema: oscuro, color 3d6f88, esquema del centro (
 # Hostil: una imagen rota (su CRC no cuadra) no tumba a nadie: se quedan el fondo y el tema de antes.
-~│   [fondo] rota.png: un trozo está roto (su CRC no cuadra); se queda ondas.png
+# S53: el porqué de un PNG roto es de kit::png, con el inglés de base; `fondo` no carga catálogo.
+~│   [fondo] rota.png: a chunk is damaged (its CRC does not match); se queda ondas.png
 ~│   [centro] Fondo rota.png: no se pone (-3); se queda el de antes y el tema también
 # Otro fondo con el color del fondo elegido: el tema sale del nuevo, y Ajustes lo sigue.
 ~│   [fondo] atardecer.png en pantalla: 640 × 480 escalada a 800 × 600 en 1 franja; semilla c44e68
@@ -556,8 +559,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] caja-amiga: no está en marcha; memory amiga 512 al lanzarla
 # Y Acerca de: versión, encendido, fecha y hora (del reloj de virt, A14), procesos, memoria en uso y lo que más gasta
 # (la orden MEMORIA de `sesiones`; la lista entera, en la consola).
-~│   [centro] Acerca de: DashOS, versión 0.0.1; Encendido hace 
-~; Lo que más gasta: 
+~│   [centro] Acerca de: DashOS, version 0.0.1; Up for 
+~; Top memory users: 
 ~│   [centro] memoria por proceso (
 # Carla (`cambio`, con Ana detrás) no ve nada de Ana, tampoco en MEMORIA: todos los que ve, con su memoria.
 ~), 0 de otra persona; matar a ciegas 
@@ -600,8 +603,10 @@ DashOS en marcha con 4 núcleos.
 # sin preguntar ni bloquear. Vuelve Ana (Esc en el bloqueo de Carla) y su fichero tiene todo.
 # U6, paso 2: el `cambio` de Ana abre una ventana (la captura el guion: `tools/captura_cambio.py`), suena por el
 # servicio de sonido y pide el permiso de plazo, que Ana le concede (en la prueba contesta `guardian`).
-# Idiomas (paso 4): Ana, sin locale.prefs, en castellano y a la española, sin catálogo.
-~│   [cambio] Ana: idioma español (España), de serie: "Hola, soy la prueba del cambio de usuario", "2 ventanas de Ana", el kit dice "sí"; martes, 3 de noviembre de 2026; 03/11/2026 18:05; 1.234.567; -1.234,56 €
+# Idiomas (paso 4; S53, fase 3): Ana eligió castellano y España (Sys/locale en su ENVARC:): los textos del programa y
+# del kit salen de sus catálogos, y las fechas, los números y el dinero, a la española. Los catálogos malos no valen.
+~│   [cambio] Ana: idioma español (España), de ENV:Sys/locale: "Hola, soy la prueba del cambio de usuario", "2 ventanas de Ana", el kit dice "sí"; martes, 3 de noviembre de 2026; 03/11/2026 18:05; 1.234.567; -1.234,56 €
+~│   [cambio] Ana: catálogos malos (están: true): cortado false, de otro programa false, de otra versión false, fuera del cajón false; el idioma ha cambiado false: bien
 ~│   [cambio] Ana: sus textos en su idioma: bien
 ~│   [cambio] Ana: ventana en pantalla: true
 ~│   [cambio] Ana: suena por el servicio de sonido: true (0)
@@ -614,11 +619,10 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] cambio pide eco desde una sesión de detrás: no se pregunta
 ~│   [cambio] Ana, detrás: escribe true, pedir eco -2, bloquear -2: bien
 ~0 muertos, 0 dicen que existen: bien
-# Idiomas (paso 4): Carla tiene su locale.prefs en inglés y del Reino Unido: los textos del programa y del kit salen de
-# sus catálogos, y las fechas, los números y el dinero, a la inglesa. Los catálogos malos no valen. La hora va en la
-# zona del sistema (SYS:Prefs/timezone, Europe/Madrid, la de la barra), no en la UTC de su locale.prefs: 18:05.
+# Idiomas (paso 4): Carla tiene su locale.prefs en inglés y del Reino Unido: el inglés es el de serie (S53), así que sin
+# catálogo; las fechas, los números y el dinero, a la inglesa. La hora va en la zona del sistema (SYS:Prefs/timezone,
+# Europe/Madrid, la de la barra), no en la UTC de su locale.prefs: 18:05.
 ~│   [cambio] Carla: idioma english (great_britain), de ENV:Sys/locale.prefs: "Hello, I am the user switching test", "2 windows of Carla", el kit dice "yes"; Tuesday 3 November 2026; 03/11/2026 18:05; 1,234,567; -£1,234.56
-~│   [cambio] Carla: catálogos malos (están: true): cortado false, de otro programa false, de otra versión false, fuera del cajón false; el idioma ha cambiado false: bien
 ~│   [cambio] Carla: sus textos en su idioma: bien
 ~│   [cambio] Carla, como Ana: entrar -12, volver -12, salir -12, lanzar -2: bien
 ~│   [cambio] Carla, lo de Ana: abrir su volumen -12, verlo -12, cerrarlo -12; su fichero, por 0 caminos: bien
@@ -782,21 +786,21 @@ DashOS en marcha con 4 núcleos.
 ~│   [centro] idioma en marcha: english (España), de ENV:Sys/locale
 ~│   [shell] language: english, español (ENV:Sys/locale languages)
 ~│   [shell] languages = english, español
-~│   [shell] Setting: country: atlantida: no hay LOCALE:Countries/atlantida.country (List LOCALE:Countries enseña los que hay). No se ha cambiado nada
-~│   [shell] Setting: language: "../x" no vale como idioma (o son más de 10). No se ha cambiado nada
-~│   [shell] Setting: theme: "morado" no vale: light, dark. No se ha cambiado nada
-~│   [shell] Setting: zone es un ajuste de la máquina (SYS:Prefs/timezone): cambiarlo pide la confirmación de guardian, y esta orden aún no sabe pedirla. No se ha cambiado nada
+~│   [shell] Setting: country: atlantida: there is no LOCALE:Countries/atlantida.country (List LOCALE:Countries shows the ones there are). Nothing was changed
+~│   [shell] Setting: language: "../x" is not a valid language (or there are more than 10). Nothing was changed
+~│   [shell] Setting: theme: "morado" is not valid: light, dark. Nothing was changed
+~│   [shell] Setting: zone is a machine setting (SYS:Prefs/timezone): changing it needs guardian to confirm, and this command cannot ask yet. Nothing was changed
 ~│   [shell] zone: Europe/Madrid (SYS:Prefs/timezone)
-~│   [shell] Setting: nada: no hay un ajuste con ese nombre (Setting LIST los enseña; o fichero.clave)
-~│   [shell] Setting: ENV:roto: no es texto; se usa lo de serie
-~│   [shell] Setting: ENV:roto no es texto: no se toca (arréglalo a mano o bórralo). No se ha cambiado nada
-~│   [shell] Setting: ENV:enorme es demasiado grande: no se toca (arréglalo a mano o bórralo). No se ha cambiado nada
-~│   [shell] Desktop/bar.seconds: yes (en RAM:Env/Desktop/bar y Home:Prefs/Env-Archive/Desktop/bar)
+~│   [shell] Setting: nada: there is no setting with that name (Setting LIST shows them; or file.key)
+~│   [shell] Setting: ENV:roto: not text; using the default
+~│   [shell] Setting: ENV:roto is not text: left untouched (fix it by hand or delete it). Nothing was changed
+~│   [shell] Setting: ENV:enorme is too big: left untouched (fix it by hand or delete it). Nothing was changed
+~│   [shell] Desktop/bar.seconds: yes (in RAM:Env/Desktop/bar and Home:Prefs/Env-Archive/Desktop/bar)
 ~│   [shell] Desktop/bar.seconds: yes (ENV:Desktop/bar seconds)
 # La apariencia que Ana tenía guardada a mano y mal (modo morado): al entrar, el centro la lee de ENV: y deja el tema.
 ~│   [archivos] ENV:Desktop/appearance con el nombre de antes (Escritorio/apariencia): pasado a ENV:Desktop/appearance
 ~│   [centro] ENV:Desktop/appearance: mode "morado" no es light ni dark; se queda el tema que hay
-~│   [shell] theme: dark (en RAM:Env/Desktop/appearance)
+~│   [shell] theme: dark (in RAM:Env/Desktop/appearance)
 ~│   [centro] tema en marcha: oscuro, color Del fondo, de ENV:Desktop/appearance; en el compositor: sí
 ~│   [centro] tema en marcha: claro, color Del fondo, de ENV:Desktop/appearance; en el compositor: sí
 ~│   [ajustes] tema del sistema: claro, color c44e68
@@ -804,7 +808,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [centro] tema en marcha: oscuro, color Del fondo, de ENV:Desktop/appearance; en el compositor: sí
 ~│   [ajustes] tema del sistema: oscuro, color c44e68
 ~│   [barra] tema del sistema: oscuro, color c44e68
-~│   [shell] language: español (en RAM:Env/Sys/locale)
+~│   [shell] language: español (in RAM:Env/Sys/locale)
 ~│   [centro] idioma en marcha: español (España), de ENV:Sys/locale
 # S27, oleada 3: los avisos y el centro de control con la orden `Setting`: el centro los aplica en marcha (los avisos, a
 # la barra; el centro de control, al panel), y vuelven al quitar el fichero.

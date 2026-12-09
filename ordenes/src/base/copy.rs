@@ -53,7 +53,7 @@ fn copiar(o: &mut Orden, de: &str, cajon: bool, hacia: &str, todo: bool, callado
             Ok(()) => {
                 c.copiados += 1;
                 if !callado {
-                    di!(o, "{}  copiado\n", shell::ruta::ultimo(de));
+                    di!(o, "{}\n", crate::trf(208, "{}  copied", &[&shell::ruta::ultimo(de)]));
                 }
             }
             Err((e, en_destino)) => {
@@ -64,7 +64,7 @@ fn copiar(o: &mut Orden, de: &str, cajon: bool, hacia: &str, todo: bool, callado
         return;
     }
     if nivel >= MAX_NIVELES {
-        o.error(format_args!("{}: demasiados cajones unos dentro de otros", de));
+        o.error(format_args!("{}", crate::trf(209, "{}: directories nested too deeply", &[&de])));
         c.fallos += 1;
         return;
     }
@@ -114,7 +114,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         }
     };
     if args.varios("FROM").is_empty() {
-        o.error(format_args!("falta qué copiar"));
+        o.error(format_args!("{}", crate::tr(210, "nothing to copy")));
         return o.fin(shell::RC_FALLO);
     }
     let mut c = Cuenta { copiados: 0, fallos: 0 };
@@ -134,7 +134,7 @@ pub fn principal(o: &mut Orden) -> u64 {
     }
     let destino_cajon = o.s.mirar(&hacia).is_ok_and(|d| d.cajon());
     if origenes.len() > 1 && !destino_cajon {
-        o.error(format_args!("{}: con varios orígenes, el destino tiene que ser un cajón", hacia));
+        o.error(format_args!("{}", crate::trf(211, "{}: with several sources, the destination must be a directory", &[&hacia])));
         return o.fin(shell::RC_FALLO);
     }
     for (de, cajon) in origenes {

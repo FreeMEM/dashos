@@ -1436,7 +1436,7 @@ impl Shell {
             Some(f) => match self.s.leer_entero(f, MAX_ENTRADA) {
                 Ok(d) => Fuente_::Datos(d, 0),
                 Err(e) => {
-                    self.di_linea(&format!("No se puede leer de {}: {}", f, orden::texto_error(e)));
+                    self.di_linea(&orden::trf(293, "Cannot read from {}: {}", &[&f, &(orden::texto_error(e))]));
                     self.cerrar_destino(salida_de_serie);
                     return Err(e);
                 }
@@ -1454,7 +1454,7 @@ impl Shell {
                     Destino::Fichero { asa, pos }
                 }
                 Err(e) => {
-                    self.di_linea(&format!("No se puede escribir en {}: {}", f, orden::texto_error(e)));
+                    self.di_linea(&orden::trf(294, "Cannot write to {}: {}", &[&f, &(orden::texto_error(e))]));
                     self.cerrar_destino(salida_de_serie);
                     return Err(e);
                 }
@@ -1596,7 +1596,7 @@ impl Shell {
             }
             Ok(Hallada::Guion { .. }) => {
                 self.cerrar_destino(salida);
-                self.di_linea(&format!("{}: un guion no va en una tubería ni en una sustitución (con Execute, sí)", o.nombre));
+                self.di_linea(&orden::trf(295, "{}: a script cannot go in a pipe or a substitution (with Execute, it can)", &[&(o.nombre)]));
                 Some((RC_FALLO, 0))
             }
             Ok(Hallada::Programa { ruta }) => {
@@ -1614,11 +1614,11 @@ impl Shell {
                             self.s.cerrar(asa);
                         }
                         let porque = match e {
-                            a::MAL_FORMADO => "no es un programa de DashOS",
-                            ps::PROTEGIDO => "sesiones no deja lanzarlo",
+                            a::MAL_FORMADO => orden::tr(296, "not a DashOS program"),
+                            ps::PROTEGIDO => orden::tr(297, "sesiones does not allow starting it"),
                             e => orden::texto_error(e),
                         };
-                        self.di_linea(&format!("{}: no se puede lanzar: {}", o.nombre, porque));
+                        self.di_linea(&orden::trf(298, "{}: cannot start: {}", &[&(o.nombre), &porque]));
                         Some((RC_FALLO, e))
                     }
                 }
@@ -1626,8 +1626,8 @@ impl Shell {
             Err(e) => {
                 self.cerrar_destino(salida);
                 let porque = match e {
-                    a::NO_EXISTE => "orden desconocida",
-                    a::PROTEGIDO => "no tiene permiso de ejecutar",
+                    a::NO_EXISTE => orden::tr(299, "unknown command"),
+                    a::PROTEGIDO => orden::tr(300, "no permission to run"),
                     e => orden::texto_error(e),
                 };
                 self.di_linea(&format!("{}: {}", o.nombre, porque));
@@ -1671,7 +1671,7 @@ impl Shell {
                     _ => (nombre, valor),
                 };
                 if !nombre_de_variable(nombre) || self.p.int.locales.len() >= 256 || valor.len() > 1024 {
-                    self.di_linea("Set: ese nombre o ese valor no valen");
+                    self.di_linea(orden::tr(301, "Set: that name or that value is not valid"));
                     return Some(RC_ERROR);
                 }
                 self.p.int.poner_local(nombre, valor);
@@ -1720,7 +1720,7 @@ impl Shell {
             },
             "setenv" => {
                 if !nombre_de_variable(nombre) {
-                    self.di_linea("SetEnv: ese nombre no vale");
+                    self.di_linea(orden::tr(302, "SetEnv: that name is not valid"));
                     return Some(RC_ERROR);
                 }
                 let f = format!("ENV:{}", nombre);
@@ -1767,7 +1767,7 @@ impl Shell {
                             }
                         }
                         Ok(_) => {
-                            self.di_linea(&format!("Path: {}: no es un cajón", c));
+                            self.di_linea(&orden::trf(303, "Path: {}: not a directory", &[&c]));
                             rc = RC_ERROR;
                         }
                         Err(e) => {
@@ -1777,7 +1777,7 @@ impl Shell {
                     }
                 }
                 if nuevos.is_empty() || args.si("SHOW") {
-                    sal.push_str("El cajón actual\n");
+                    sal.push_str(&format!("{}\n", orden::tr(304, "The current directory")));
                     for c in &self.p.camino {
                         sal.push_str(&format!("{}\n", c));
                     }
@@ -1805,11 +1805,11 @@ impl Shell {
             "run" => self.run(args.texto("COMMAND").unwrap_or(""), sal),
             "status" => {
                 for t in &self.p.trabajos {
-                    let que = if t.primer_plano { String::from("primer plano") } else { format!("[{}] de fondo", t.numero) };
-                    sal.push_str(&format!("Proceso {:>6}: {} ({}{})\n", t.pid, t.nombre, que, if t.roto.is_some() { ", roto" } else { "" }));
+                    let que = if t.primer_plano { String::from(orden::tr(305, "foreground")) } else { orden::trf(306, "[{}] background", &[&(t.numero)]) };
+                    sal.push_str(&format!("{}\n", orden::trf(307, "Process {}: {} ({}{})", &[&(format!("{:>6}", t.pid)), &(t.nombre), &que, &(if t.roto.is_some() { orden::tr(308, ", broken") } else { "" })])));
                 }
                 if self.p.trabajos.is_empty() {
-                    sal.push_str("No hay trabajos en marcha\n");
+                    sal.push_str(&format!("{}\n", orden::tr(309, "No jobs running")));
                 }
                 RC_BIEN
             }
@@ -1824,18 +1824,18 @@ impl Shell {
                 if alguno {
                     RC_BIEN
                 } else {
-                    self.di_linea("Break: no hay ese trabajo");
+                    self.di_linea(orden::tr(310, "Break: no such job"));
                     RC_AVISO
                 }
             }
             "why" => {
                 let (rc, r2) = (self.p.int.rc, self.p.int.resultado2);
                 if rc == 0 {
-                    sal.push_str("La última orden acabó bien\n");
+                    sal.push_str(&format!("{}\n", orden::tr(311, "The last command finished fine")));
                 } else if r2 != 0 {
-                    sal.push_str(&format!("La última orden acabó con el código {}: {} ({})\n", rc, orden::texto_error(r2), r2));
+                    sal.push_str(&format!("{}\n", orden::trf(312, "The last command finished with code {}: {} ({})", &[&rc, &(orden::texto_error(r2)), &r2])));
                 } else {
-                    sal.push_str(&format!("La última orden acabó con el código {}\n", rc));
+                    sal.push_str(&format!("{}\n", orden::trf(313, "The last command finished with code {}", &[&rc])));
                 }
                 RC_BIEN
             }
@@ -1855,7 +1855,7 @@ impl Shell {
                     }
                     RC_BIEN
                 } else if orden_.len() > 30 || plantilla_nueva.len() > 200 || matches!(plantilla::leer(plantilla_nueva, ""), Err(plantilla::Error::Plantilla)) {
-                    self.di_linea(&format!("Completion: la plantilla de {} no vale", orden_));
+                    self.di_linea(&orden::trf(314, "Completion: the template of {} is not valid", &[&orden_]));
                     RC_ERROR
                 } else {
                     self.p.plantillas.retain(|x| !x.0.eq_ignore_ascii_case(orden_));
@@ -1875,12 +1875,12 @@ impl Shell {
                 // Lo que ha costado la consola desde la última vez que se preguntó, y se empieza a medir otra vez.
                 let ahora = dashos::ahora_us();
                 sal.push_str(&format!(
-                    "Timing: en {} ms, {} bytes a la consola en {} ms; {} cuadros pintados en {} ms\n",
-                    (ahora - self.medido_desde) / 1000,
-                    self.medido_bytes,
-                    self.medido_escribir / 1000,
-                    self.medido_cuadros,
-                    self.medido_pintar / 1000
+                    "{}\n",
+                    orden::trf(
+                        315,
+                        "Timing: in {} ms, {} bytes to the console in {} ms; {} frames painted in {} ms",
+                        &[&((ahora - self.medido_desde) / 1000), &self.medido_bytes, &(self.medido_escribir / 1000), &self.medido_cuadros, &(self.medido_pintar / 1000)]
+                    )
                 ));
                 (self.medido_desde, self.medido_bytes, self.medido_escribir, self.medido_cuadros, self.medido_pintar) = (ahora, 0, 0, 0, 0);
                 RC_BIEN
@@ -1999,7 +1999,7 @@ impl Shell {
             "panel" => {
                 // Lo mismo que las teclas: partir el panel, abrir una pestaña, cerrar este, pasar al siguiente.
                 if self.ventana.is_none() {
-                    self.di_linea("Panel: este Shell no tiene ventana");
+                    self.di_linea(orden::tr(316, "Panel: this Shell has no window"));
                     RC_AVISO
                 } else if args.si("CLOSE") {
                     self.p.salir = Some(self.p.int.rc);
@@ -2015,7 +2015,7 @@ impl Shell {
                     sal.push_str(&format!("{} paneles en {} pestañas\n", self.disp.todos().len(), self.disp.pestanas()));
                     RC_BIEN
                 } else {
-                    self.di_linea("Panel: no cabe otro panel");
+                    self.di_linea(orden::tr(317, "Panel: there is no room for another panel"));
                     RC_AVISO
                 }
             }
@@ -2034,7 +2034,7 @@ impl Shell {
                     }
                 },
                 _ => {
-                    self.di_linea("NewShell: no está SYS:System/Shell");
+                    self.di_linea(orden::tr(318, "NewShell: SYS:System/Shell is missing"));
                     RC_FALLO
                 }
             },
@@ -2056,7 +2056,7 @@ impl Shell {
         let ordenes = match shell::linea::partir(linea_) {
             Ok(o) if !o.is_empty() => o,
             Ok(_) => {
-                self.di_linea("Run: falta la orden");
+                self.di_linea(orden::tr(319, "Run: missing command"));
                 return RC_FALLO;
             }
             Err(e) => {
@@ -2069,7 +2069,7 @@ impl Shell {
                 Ok(Hallada::Programa { ruta }) => Some(ruta),
                 Ok(Hallada::Guion { .. }) => None,
                 Err(e) => {
-                    self.di_linea(&format!("Run: {}: {}", ordenes[0].nombre, if e == a::NO_EXISTE { "orden desconocida" } else { orden::texto_error(e) }));
+                    self.di_linea(&format!("Run: {}: {}", ordenes[0].nombre, if e == a::NO_EXISTE { orden::tr(299, "unknown command") } else { orden::texto_error(e) }));
                     return RC_ERROR;
                 }
             }
@@ -2106,7 +2106,7 @@ impl Shell {
                 RC_BIEN
             }
             Err(e) => {
-                self.di_linea(&format!("Run: no se puede lanzar: {}", orden::texto_error(e)));
+                self.di_linea(&orden::trf(320, "Run: cannot start: {}", &[&(orden::texto_error(e))]));
                 RC_FALLO
             }
         }
@@ -2247,7 +2247,7 @@ impl Shell {
         self.cerrar_destino(t.salida);
         if !t.primer_plano {
             if rc != 0 || t.roto.is_some() {
-                self.di_linea(&format!("[{}] {} acabó con el código {}", t.numero, t.nombre, rc));
+                self.di_linea(&orden::trf(321, "[{}] {} finished with code {}", &[&(t.numero), &(t.nombre), &rc]));
             }
             return;
         }
@@ -2277,7 +2277,7 @@ impl Shell {
             if n == dashos::E_CERRADO {
                 let nombre = t.nombre.clone();
                 if t.roto.is_none() {
-                    self.di_linea(&format!("{}: acabó sin avisar (un fallo del programa)", nombre));
+                    self.di_linea(&orden::trf(322, "{}: ended without warning (a program failure)", &[&nombre]));
                 }
                 self.acabar(k, RC_FALLO, 0);
                 continue;
@@ -2286,7 +2286,7 @@ impl Shell {
                 // No hace caso: `sesiones` lo mata (es del mismo usuario).
                 let (pid, nombre) = (t.pid, t.nombre.clone());
                 let estado = matar(pid);
-                self.di_linea(&format!("{}: no acababa y se ha matado ({})", nombre, estado));
+                self.di_linea(&orden::trf(323, "{}: did not finish and was killed ({})", &[&nombre, &estado]));
                 self.acabar(k, RC_FALLO, 0);
                 continue;
             }
@@ -2664,7 +2664,7 @@ impl Shell {
         }
         let total = m.c.candidatos.len();
         if total > por_pagina || m.c.mas {
-            let texto = format!("({} de {}{})", (pagina * por_pagina + por_pagina).min(total), total, if m.c.mas { " o más" } else { "" });
+            let texto = format!("({})", orden::trf(324, "{} of {}{}", &[&((pagina * por_pagina + por_pagina).min(total)), &total, &(if m.c.mas { orden::tr(325, " or more") } else { "" })]));
             pie.push(texto.chars().map(|l| consola::Celda::con(l, consola::TENUE_GRIS, consola::NORMAL, 0)).collect());
         }
         self.p.consola.pie = pie;
@@ -3099,7 +3099,7 @@ impl Shell {
                     // Un complemento que acabó mal se dice, y se sigue con los demás.
                     if let Some(c) = self.p.cargando.take() {
                         if self.p.int.rc >= shell::RC_ERROR {
-                            self.di_linea(&format!("El complemento {} ha fallado (código {}): se salta lo que le quedaba", c, self.p.int.rc));
+                            self.di_linea(&orden::trf(326, "The plugin {} failed (code {}): skipping the rest of it", &[&c, &(self.p.int.rc)]));
                             self.p.int.rc = 0;
                         }
                     }
@@ -3110,7 +3110,7 @@ impl Shell {
                                 self.p.cargando = Some(c.clone());
                                 self.con_interprete(|i, m| i.guion(m, &c, &texto, ""));
                             }
-                            Err(e) => self.di_linea(&format!("El complemento {} no se puede leer: {}", c, ordenes::texto_error(e))),
+                            Err(e) => self.di_linea(&orden::trf(327, "The plugin {} cannot be read: {}", &[&c, &(ordenes::texto_error(e))])),
                         }
                     } else if let Some(l) = self.p.orden_pendiente.take() {
                         self.con_interprete(|i, _| i.linea(&l));
@@ -3434,6 +3434,7 @@ fn principal() -> u64 {
         println!("  [shell] sin el servicio de archivos");
         return RC_FALLO as u64;
     };
+    ordenes::poner_idioma(&mut s);
     let (mut args, mut padre, mut columnas) = (String::new(), None, COLUMNAS);
     if let Some(x) = arr {
         if !x.actual.is_empty() {

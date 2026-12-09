@@ -82,15 +82,15 @@ pub fn clase_de(e: &Entrada) -> Clase {
 pub fn tipo_texto(e: &Entrada) -> String {
     let ext = e.extension().map(|x| x.to_uppercase()).unwrap_or_default();
     String::from(match clase_de(e) {
-        Clase::Carpeta => crate::tr(60, "Carpeta"),
-        Clase::Programa => crate::tr(100, "Programa"),
-        Clase::Imagen if ext.is_empty() => crate::tr(101, "Imagen"),
-        Clase::Imagen => return crate::trf(102, "Imagen {}", &[&ext]),
-        Clase::Texto => crate::tr(103, "Texto"),
-        Clase::Disco => crate::tr(104, "Imagen de disco"),
-        Clase::Icono => crate::tr(105, "Icono de Amiga"),
-        Clase::Datos => crate::tr(106, "Datos"),
-        Clase::Fichero => crate::tr(107, "Fichero"),
+        Clase::Carpeta => crate::tr(60, "Folder"),
+        Clase::Programa => crate::tr(100, "Program"),
+        Clase::Imagen if ext.is_empty() => crate::tr(101, "Image"),
+        Clase::Imagen => return crate::trf(102, "{} image", &[&ext]),
+        Clase::Texto => crate::tr(103, "Text"),
+        Clase::Disco => crate::tr(104, "Disk image"),
+        Clase::Icono => crate::tr(105, "Amiga icon"),
+        Clase::Datos => crate::tr(106, "Data"),
+        Clase::Fichero => crate::tr(107, "File"),
     })
 }
 
@@ -400,10 +400,10 @@ pub type Porque = (&'static str, &'static str);
 pub fn interpretar_camino(texto: &str, raices: &[(&str, u32)], actual: &Lugar) -> Result<Lugar, Porque> {
     let t = texto.trim();
     if t.is_empty() {
-        return Err(("Escribe un camino", crate::tr(108, "Escribe un camino")));
+        return Err(("Escribe un camino", crate::tr(108, "Enter a path")));
     }
     if t.chars().any(char::is_control) {
-        return Err(("El camino tiene letras que no valen", crate::tr(109, "El camino tiene letras que no valen")));
+        return Err(("El camino tiene letras que no valen", crate::tr(109, "The path contains invalid characters")));
     }
     // "Raíz:resto" o "Raíz/resto" o "Raíz".
     let (primera, resto) = match t.split_once(':') {
@@ -416,7 +416,7 @@ pub fn interpretar_camino(texto: &str, raices: &[(&str, u32)], actual: &Lugar) -
     let raiz = primera.and_then(|r| raices.iter().find(|(n, _)| plano(n) == plano(r.trim())).map(|x| x.1));
     let (mut lugar, partes) = match raiz {
         Some(r) => (Lugar::raiz(r), resto),
-        None if t.contains(':') => return Err(("No hay ningún lugar con ese nombre", crate::tr(110, "No hay ningún lugar con ese nombre"))),
+        None if t.contains(':') => return Err(("No hay ningún lugar con ese nombre", crate::tr(110, "There is no place with that name"))),
         None => (actual.clone(), t),
     };
     for (k, p) in partes.split('/').enumerate() {
@@ -426,14 +426,14 @@ pub fn interpretar_camino(texto: &str, raices: &[(&str, u32)], actual: &Lugar) -
         }
         if !nombre_valido(p) {
             return Err(if p == ".." {
-                ("No se puede subir con \"..\": usa Atrás o Arriba", crate::tr(111, "No se puede subir con \"..\": usa Atrás o Arriba"))
+                ("No se puede subir con \"..\": usa Atrás o Arriba", crate::tr(111, "You cannot go up with \"..\": use Back or Up"))
             } else {
-                ("Una parte del camino no vale", crate::tr(112, "Una parte del camino no vale"))
+                ("Una parte del camino no vale", crate::tr(112, "Part of the path is not valid"))
             });
         }
         lugar.nombres.push(String::from(p));
         if lugar.nombres.len() > MAX_HONDO {
-            return Err(("El camino es demasiado largo", crate::tr(113, "El camino es demasiado largo")));
+            return Err(("El camino es demasiado largo", crate::tr(113, "The path is too long")));
         }
     }
     Ok(lugar)
@@ -536,9 +536,9 @@ pub fn tamano(b: u64) -> String {
     match b {
         1 => String::from(crate::tr(114, "1 byte")),
         0..1000 => crate::trf(115, "{} bytes", &[&b]),
-        1000..1_000_000 => crate::trf(116, "{},{} kB", &[&(b / 1000), &(b % 1000 / 100)]),
-        1_000_000..1_000_000_000 => crate::trf(117, "{},{} MB", &[&(b / 1_000_000), &(b % 1_000_000 / 100_000)]),
-        _ => crate::trf(118, "{},{} GB", &[&(b / 1_000_000_000), &(b % 1_000_000_000 / 100_000_000)]),
+        1000..1_000_000 => crate::trf(116, "{}.{} kB", &[&(b / 1000), &(b % 1000 / 100)]),
+        1_000_000..1_000_000_000 => crate::trf(117, "{}.{} MB", &[&(b / 1_000_000), &(b % 1_000_000 / 100_000)]),
+        _ => crate::trf(118, "{}.{} GB", &[&(b / 1_000_000_000), &(b % 1_000_000_000 / 100_000_000)]),
     }
 }
 
@@ -569,18 +569,18 @@ pub fn dia_civil(z: i64) -> (i64, i64, i64) {
 /// El nombre corto de un mes (de 1 a 12).
 fn mes(m: i64) -> &'static str {
     match m {
-        1 => crate::tr(119, "ene"),
-        2 => crate::tr(120, "feb"),
-        3 => crate::tr(121, "mar"),
-        4 => crate::tr(122, "abr"),
-        5 => crate::tr(123, "may"),
-        6 => crate::tr(124, "jun"),
-        7 => crate::tr(125, "jul"),
-        8 => crate::tr(126, "ago"),
-        9 => crate::tr(127, "sep"),
-        10 => crate::tr(128, "oct"),
-        11 => crate::tr(129, "nov"),
-        _ => crate::tr(130, "dic"),
+        1 => crate::tr(119, "Jan"),
+        2 => crate::tr(120, "Feb"),
+        3 => crate::tr(121, "Mar"),
+        4 => crate::tr(122, "Apr"),
+        5 => crate::tr(123, "May"),
+        6 => crate::tr(124, "Jun"),
+        7 => crate::tr(125, "Jul"),
+        8 => crate::tr(126, "Aug"),
+        9 => crate::tr(127, "Sep"),
+        10 => crate::tr(128, "Oct"),
+        11 => crate::tr(129, "Nov"),
+        _ => crate::tr(130, "Dec"),
     }
 }
 
@@ -607,10 +607,10 @@ pub fn fecha(seg: u64, ahora: u64) -> String {
 pub fn texto_seleccion(nombres: &[&str], bytes: u64, carpetas: usize) -> String {
     match nombres.len() {
         0 => String::new(),
-        1 if carpetas == 1 => crate::trf(131, "\"{}\" elegida", &[&nombres[0]]),
-        1 => crate::trf(132, "\"{}\" elegido ({})", &[&nombres[0], &tamano(bytes)]),
-        n if carpetas == n => crate::trf(133, "{} carpetas elegidas", &[&n]),
-        n if carpetas == 0 => crate::trf(134, "{} elementos elegidos ({})", &[&n, &tamano(bytes)]),
-        n => crate::trf(135, "{} elementos elegidos ({} sin contar las carpetas)", &[&n, &tamano(bytes)]),
+        1 if carpetas == 1 => crate::trf(131, "\"{}\" selected", &[&nombres[0]]),
+        1 => crate::trf(132, "\"{}\" selected ({})", &[&nombres[0], &tamano(bytes)]),
+        n if carpetas == n => crate::trf(133, "{} folders selected", &[&n]),
+        n if carpetas == 0 => crate::trf(134, "{} items selected ({})", &[&n, &tamano(bytes)]),
+        n => crate::trf(135, "{} items selected ({} not counting folders)", &[&n, &tamano(bytes)]),
     }
 }

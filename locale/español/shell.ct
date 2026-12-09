@@ -1,0 +1,979 @@
+## version $VER: shell.catalog 1.0 (09.12.2026)
+## language español
+## codeset 106
+;
+MSG_1
+el fichero no es texto
+; the file is not text
+MSG_2
+línea {}: no se entiende \"{}\"
+; line {}: cannot understand \"{}\"
+MSG_3
+{}: demasiados guiones unos dentro de otros
+; {}: scripts nested too deeply
+MSG_4
+{}: el guion tiene más de {} líneas
+; {}: the script has more than {} lines
+MSG_5
+{} falló con el código {}
+; {} failed returncode {}
+MSG_6
+línea demasiado larga
+; line too long
+MSG_7
+comilla invertida sin cerrar
+; unterminated backquote
+MSG_8
+demasiadas sustituciones de órdenes en una línea
+; too many command substitutions in one line
+MSG_9
+{} solo vale dentro de un guion
+; {} only works inside a script
+MSG_10
+If sin su EndIf
+; If without EndIf
+MSG_11
+Else sin su EndIf
+; Else without EndIf
+MSG_12
+Skip: no está la etiqueta \"{}\"
+; Skip: label \"{}\" not found
+MSG_13
+FailAt: el límite tiene que ser mayor que 0
+; FailAt: the limit must be greater than 0
+MSG_14
+Límite de fallo: {}
+; Fail limit: {}
+MSG_15
+Execute: no se puede leer {} ({})
+; Execute: cannot read {} ({})
+MSG_16
+comillas sin cerrar
+; unterminated quotes
+MSG_17
+redirección mal escrita
+; malformed redirection
+MSG_18
+tubería sin orden
+; pipe without a command
+MSG_19
+plantilla mal escrita
+; bad template
+MSG_20
+falta el argumento {}
+; required argument missing: {}
+MSG_21
+sobra el argumento \"{}\"
+; too many arguments: \"{}\"
+MSG_22
+{} necesita un valor
+; {} needs a value
+MSG_23
+\"{}\" no es un número
+; \"{}\" is not a number
+MSG_24
+(sin nombre)
+; (no name)
+MSG_25
+ese nombre no vale
+; invalid name
+MSG_26
+no existe
+; not found
+MSG_27
+no es un cajón
+; not a directory
+MSG_28
+es un cajón
+; is a directory
+MSG_29
+no se llega hasta ahí
+; cannot reach that
+MSG_30
+sin sitio
+; no free slots
+MSG_31
+error del disco
+; disk error
+MSG_32
+es de solo lectura
+; is read-only
+MSG_33
+ya existe
+; already exists
+MSG_34
+el cajón no está vacío
+; directory not empty
+MSG_35
+el disco está lleno
+; disk full
+MSG_36
+está protegido
+; is protected
+MSG_37
+está en uso
+; is in use
+MSG_38
+no hay memoria para hacerlo
+; not enough memory
+MSG_39
+la asignación lleva a sí misma
+; the assignment points to itself
+MSG_40
+el nombre es demasiado largo
+; name too long
+MSG_41
+error
+; error
+MSG_42
+Prueba \"{} --help\".
+; Try \"{} --help\" for more information.
+MSG_43
+enseña esta ayuda y acaba
+; show this help and exit
+MSG_44
+dice la versión y acaba
+; show the version and exit
+MSG_45
+opción desconocida: {}
+; unrecognized option: {}
+MSG_46
+a la opción {} le falta su valor
+; option {} requires a value
+MSG_47
+la opción {} no lleva valor
+; option {} does not take a value
+MSG_48
+la opción {} es ambigua; puede ser {}
+; option {} is ambiguous; possibilities: {}
+MSG_49
+Uso:
+; Usage:
+MSG_50
+Órdenes:
+; Commands:
+MSG_51
+Opciones:
+; Options:
+MSG_52
+<orden> [opciones] [nombres...]
+; <command> [options] [names...]
+MSG_53
+Paq, el gestor de paquetes de DashOS.
+; Paq, the DashOS package manager.
+MSG_54
+<nombres...>
+; <names...>
+MSG_55
+instala paquetes
+; install packages
+MSG_56
+quita paquetes y lo que ya no haga falta
+; remove packages and anything no longer needed
+MSG_57
+[texto]
+; [text]
+MSG_58
+busca en los repositorios
+; search the repositories
+MSG_59
+versión, permisos y ficheros de un paquete
+; show a package's version, permissions and files
+MSG_60
+lo instalado a petición, en DashOS y en la caja Linux
+; list what you installed, in DashOS and in the Linux box
+MSG_61
+lee los índices y dice cuántos se pueden actualizar
+; read the indexes and count the available upgrades
+MSG_62
+pone al día lo instalado
+; upgrade what is installed
+MSG_63
+la lista de generaciones
+; list the generations
+MSG_64
+vuelve a la generación de antes, o a la N
+; go back to the previous generation, or to generation N
+MSG_65
+borra las versiones viejas (menos la de ahora y la de antes)
+; delete old versions (keeps the current and the previous one)
+MSG_66
+los repositorios
+; list the repositories
+MSG_67
+las claves de confianza
+; list the trusted keys
+MSG_68
+esta ayuda
+; show this help
+MSG_69
+para ti (Home:Packages), sin administrador
+; just for you (Home:Packages), no administrator needed
+MSG_70
+con install y remove: en la caja Linux (pacman)
+; with install and remove: in the Linux box (pacman)
+MSG_71
+con clean: guarda solo la generación de ahora
+; with clean: keep only the current generation
+MSG_72
+enseña el plan y no hace nada
+; show the plan and change nothing
+MSG_73
+sin el plan: solo los avisos y el resultado
+; no plan: only the warnings and the result
+MSG_74
+no hace falta: Paq no pregunta en la terminal (como apt -y)
+; not needed: Paq never asks in the terminal (like apt -y)
+MSG_75
+para ti (Home:Packages)
+; for you (Home:Packages)
+MSG_76
+para todos (Packages:)
+; for everyone (Packages:)
+MSG_77
+Aviso: {}.
+; Warning: {}.
+MSG_78
+Aviso: el repositorio {} no se usa: {}.
+; Warning: repository {} is not used: {}.
+MSG_79
+falta qué hacer: install, remove, search, list, upgrade...
+; missing command: install, remove, search, list, upgrade...
+MSG_80
+orden desconocida: {}
+; unknown command: {}
+MSG_81
+¿qué paquete? paq {} <nombre>
+; which package? paq {} <name>
+MSG_82
+en la caja Linux, Paq solo instala y quita (actualizar es pacman -Syu, con su instantánea: aún no)
+; in the Linux box Paq only installs and removes (upgrading is pacman -Syu with its snapshot: not yet)
+MSG_83
+clean no tiene --dry-run
+; clean has no --dry-run
+MSG_84
+No hay nada que cambiar.
+; Nothing to change.
+MSG_85
+No se hace nada (--dry-run).
+; Nothing done (--dry-run).
+MSG_86
+Leído {}: serie {}, {} paquetes.
+; Read {}: series {}, {} packages.
+MSG_87
+para todos
+; for everyone
+MSG_88
+para ti
+; for you
+MSG_89
+Aviso: {}: {}.
+; Warning: {}: {}.
+MSG_90
+Lo instalado {} está al día.
+; Everything installed {} is up to date.
+MSG_91
+Con versión nueva {}: {} (paq upgrade{}).
+; Upgradable {}: {} (paq upgrade{}).
+MSG_92
+{} no es el número de una generación
+; {} is not a generation number
+MSG_93
+Plan {}:
+; Plan {}:
+MSG_94
+Aviso: un Paq anterior no acabó (su cerrojo es viejo): se sigue.
+; Warning: a previous Paq did not finish (its lock is stale): going on.
+MSG_95
+Aviso: una transacción anterior se cortó: se termina la generación {} ({} cajones movidos, {} restos borrados).
+; Warning: a previous transaction was cut short: finishing generation {} ({} directories moved, {} leftovers deleted).
+MSG_96
+Limpio: {} generaciones y {} versiones guardadas fuera ({} KB).
+; Cleaned: {} generations and {} stored versions removed ({} KB).
+MSG_97
+Hecho: generación {} de Home:Packages.
+; Done: generation {} of Home:Packages.
+MSG_98
+Se pide en la ventana del sistema la contraseña de un administrador...
+; Asking for an administrator password in the system window...
+MSG_99
+sesiones no contesta
+; sesiones is not answering
+MSG_100
+Hecho: limpio.
+; Done: cleaned.
+MSG_101
+Hecho: generación {} de Packages:.
+; Done: generation {} of Packages:.
+MSG_102
+no se confirmó con la contraseña de un administrador
+; not confirmed with an administrator password
+MSG_103
+ya hay otra tanda esperando
+; another batch is already waiting
+MSG_104
+sesiones no conoce esa acción
+; sesiones does not know that action
+MSG_105
+no se pudo
+; it could not be done
+MSG_106
+no se hace nada: {} (el detalle, en Registro)
+; nothing done: {} (details in Log)
+MSG_107
+\"{}\" no es el nombre de un paquete de Arch (letras minúsculas, cifras y @ . _ + -)
+; \"{}\" is not an Arch package name (lowercase letters, digits and @ . _ + -)
+MSG_108
+Plan para la caja Linux (Arch, con pacman):
+; Plan for the Linux box (Arch, with pacman):
+MSG_109
+Instalar
+; Install
+MSG_110
+Quitar
+; Remove
+MSG_111
+no hay caja Linux
+; there is no Linux box
+MSG_112
+Pedido a la caja Linux: pacman lo hace ahora (lo que dice, en el registro de la caja).
+; Sent to the Linux box: pacman is doing it now (its output goes to the box's log).
+MSG_113
+Hecho: {} {} en la caja Linux.
+; Done: {} {} in the Linux box.
+MSG_114
+Hecho: {} quitado de la caja Linux.
+; Done: {} removed from the Linux box.
+MSG_115
+pacman no ha acabado en 5 minutos o no pudo (¿no existe el paquete?): mira paq list luego
+; pacman did not finish within 5 minutes or failed (does the package exist?): check paq list later
+MSG_116
+Aún no hay ninguna generación {}.
+; No generations yet {}.
+MSG_117
+Generaciones {}:
+; Generations {}:
+MSG_118
+sin fecha
+; no date
+MSG_119
+ (en uso)
+;  (in use)
+MSG_120
+{}: {} paquetes{}
+; {}: {} packages{}
+MSG_121
+DashOS, para todos (Packages:)
+; DashOS, for everyone (Packages:)
+MSG_122
+DashOS, para ti (Home:Packages)
+; DashOS, for you (Home:Packages)
+MSG_123
+Linux (Arch, en la caja Linux): {}
+; Linux (Arch, in the Linux box): {}
+MSG_124
+Linux: la caja Linux no lo ha dicho aún (no está, o no ha arrancado nunca).
+; Linux: the Linux box has not said yet (it is not there, or it has never started).
+MSG_125
+No hay ningún repositorio en {}.
+; No repositories in {}.
+MSG_126
+índice bien firmado, serie {}, {} paquetes
+; index properly signed, series {}, {} packages
+MSG_127
+su índice no se usa
+; its index is not used
+MSG_128
+prioridad {}{}: {}
+; priority {}{}: {}
+MSG_129
+, protegido
+; , protected
+MSG_130
+(Añadir o quitar un repositorio es acción de administrador: la lista es {}.)
+; (Adding or removing a repository is an administrator action: the list is {}.)
+MSG_131
+No hay ninguna clave de confianza en {}.
+; No trusted keys in {}.
+MSG_132
+{} para {} ({}): {}
+; {} for {} ({}): {}
+MSG_133
+ [instalado {}]
+;  [installed {}]
+MSG_134
+ y 
+;  and 
+MSG_135
+Nada con \"{}\".
+; Nothing matches \"{}\".
+MSG_136
+no hay ningún paquete {}
+; there is no package {}
+MSG_137
+En {}: {} ({}): {}
+; In {}: {} ({}): {}
+MSG_140
+Permisos que pide: {}
+; Permissions it asks for: {}
+MSG_141
+ninguno
+; none
+MSG_142
+Asignaciones: {}
+; Assigns: {}
+MSG_143
+Ficheros:
+; Files:
+MSG_144
+{}; lo necesita otro
+; {}; another package needs it
+MSG_145
+Instalado {}: {} (de {}), en el cajón {}
+; Installed {}: {} (from {}), in directory {}
+MSG_146
+falta el programa: Open <programa>
+; missing program: Open <program>
+MSG_147
+{}: solo se abren encerrados los programas instalados (SYS:Programs); uno suelto, aún no
+; {}: only installed programs (SYS:Programs) open sandboxed; a loose one, not yet
+MSG_148
+{}: no se abre ({}): un programa encerrado no abre otros, y hace falta tu sesión abierta
+; {}: it does not open ({}): a sandboxed program cannot open others, and your session must be open
+MSG_149
+Abierto {} (proceso {}), encerrado: solo ve SYS:, su PROGDIR: y su cajón Home:Apps/{}.
+; Opened {} (process {}), sandboxed: it only sees SYS:, its PROGDIR: and its Home:Apps/{} directory.
+MSG_150
+{} sigue abierto tras {} s
+; {} is still open after {} s
+MSG_151
+{} acabó.
+; {} finished.
+MSG_152
+hecho
+; done
+MSG_153
+ya tiene otra tanda esperando
+; it already has another batch waiting
+MSG_154
+no se hizo
+; not done
+MSG_155
+no se pide nada: {}
+; nothing requested: {}
+MSG_156
+Se pide en la ventana del sistema la contraseña de un administrador para 1 acción...
+; Asking for an administrator password in the system window for 1 action...
+MSG_157
+Se pide en la ventana del sistema la contraseña de un administrador para {} acciones...
+; Asking for an administrator password in the system window for {} actions...
+MSG_158
+no se hace ninguna: {}
+; none done: {}
+MSG_159
+{}: hecho, sin problemas
+; {}: done, no problems
+MSG_160
+{}: hecho, {} problemas
+; {}: done, {} problems
+MSG_161
+{}: hecho
+; {}: done
+MSG_162
+Hechas las {}.
+; All {} done.
+MSG_163
+se paró en la {}: {}; {} hechas, {} sin hacer
+; stopped at number {}: {}; {} done, {} not done
+MSG_164
+los idiomas, por orden (english, español)
+; the languages, in order (english, español)
+MSG_165
+el país: fechas, números y dinero
+; the country: dates, numbers and money
+MSG_166
+light o dark
+; light or dark
+MSG_167
+el color: violet, blue, green, orange, mono, sapphire, terminal o wallpaper
+; the color: violet, blue, green, orange, mono, sapphire, terminal or wallpaper
+MSG_168
+dónde van los menús: window (en cada ventana) o bar (arriba, como en el Amiga)
+; where menus go: window (in each window) or bar (at the top, like the Amiga)
+MSG_169
+la zona horaria (de la máquina)
+; the time zone (of the machine)
+MSG_170
+{}: no hay un ajuste con ese nombre (Setting LIST los enseña; o fichero.clave)
+; {}: there is no setting with that name (Setting LIST shows them; or file.key)
+MSG_171
+{}: no vale como fichero.clave (el fichero, dentro de ENV:; la clave, letras, cifras, _ y -)
+; {}: not valid as file.key (the file, inside ENV:; the key, letters, digits, _ and -)
+MSG_172
+{}: no es texto
+; {}: not text
+MSG_173
+{}: demasiado grande
+; {}: too big
+MSG_174
+{}: no está en la tabla de nombres
+; {}: not in the name table
+MSG_175
+{} no vale como idioma (o son más de {})
+; {} is not a valid language (or there are more than {})
+MSG_176
+Aviso: no hay LOCALE:Languages/{}.language: los días y los meses irán en el siguiente idioma
+; Warning: there is no LOCALE:Languages/{}.language: days and months will use the next language
+MSG_177
+{} no vale como país
+; {} is not a valid country
+MSG_178
+{}: no hay LOCALE:Countries/{}.country (List LOCALE:Countries enseña los que hay)
+; {}: there is no LOCALE:Countries/{}.country (List LOCALE:Countries shows the ones there are)
+MSG_179
+{} no vale: {}
+; {} is not valid: {}
+MSG_180
+Ajustes (Setting <nombre> <valor> lo pone en ENV:; con SAVE, también en ENVARC:):
+; Settings (Setting <name> <value> puts it in ENV:; with SAVE, also in ENVARC:):
+MSG_181
+(de serie)
+; (default)
+MSG_182
+Y cualquier otro como fichero.clave, con el fichero dentro de ENV: (Desktop/bar.seconds).
+; And any other one as file.key, with the file inside ENV: (Desktop/bar.seconds).
+MSG_183
+{} es un ajuste de la máquina ({}): cambiarlo pide la confirmación de guardian, y esta orden aún no sabe pedirla. No se ha cambiado nada
+; {} is a machine setting ({}): changing it needs guardian to confirm, and this command cannot ask yet. Nothing was changed
+MSG_184
+{}; se usa lo de serie
+; {}; using the default
+MSG_185
+{}: (de serie; no está en ENV:{} ni en ENVARC:{})
+; {}: (default; not in ENV:{} or ENVARC:{})
+MSG_186
+{}: {}. No se ha cambiado nada
+; {}: {}. Nothing was changed
+MSG_187
+{} es demasiado grande: no se toca (arréglalo a mano o bórralo). No se ha cambiado nada
+; {} is too big: left untouched (fix it by hand or delete it). Nothing was changed
+MSG_188
+no es texto
+; is not text
+MSG_189
+es demasiado grande
+; is too big
+MSG_190
+{} {}: no se toca (arréglalo a mano o bórralo). No se ha cambiado nada
+; {} {}: left untouched (fix it by hand or delete it). Nothing was changed
+MSG_191
+la clave no vale
+; the key is not valid
+MSG_192
+el valor lleva saltos de línea u otros bytes de control, o es demasiado largo
+; the value has line breaks or other control bytes, or is too long
+MSG_193
+el fichero se haría demasiado grande
+; the file would get too big
+MSG_194
+{} (el texto sí se escribió)
+; {} (the text was written)
+MSG_195
+{}: {} (en {})
+; {}: {} (in {})
+MSG_196
+{} no se lee: el color no se toca
+; {} cannot be read: the color is left as it is
+MSG_197
+{}: {}: el color no se toca
+; {}: {}: the color is left as it is
+MSG_198
+Barras de DMS importadas de {}: {} (en {})
+; DMS bars imported from {}: {} (in {})
+MSG_199
+Lo que DashOS no tiene o cambió:
+; What DashOS does not have or changed:
+MSG_200
+Volúmenes:
+; Volumes:
+MSG_201
+Asignaciones:
+; Assigns:
+MSG_202
+(el cajón del programa)
+; (the program's directory)
+MSG_203
+{}: el nombre va con dos puntos al final, y sin barras ni espacios
+; {}: the name ends with a colon, with no slashes or spaces
+MSG_204
+{}: no está asignado
+; {}: not assigned
+MSG_205
+{}: es un volumen (o PROGDIR): no se puede tapar
+; {}: it is a volume (or PROGDIR): it cannot be covered
+MSG_206
+no hay un Shell al que cambiarle las asignaciones
+; there is no Shell whose assigns to change
+MSG_207
+no hay un Shell al que cambiarle el cajón
+; there is no Shell whose directory to change
+MSG_208
+{}  copiado
+; {}  copied
+MSG_209
+{}: demasiados cajones unos dentro de otros
+; {}: directories nested too deeply
+MSG_210
+falta qué copiar
+; nothing to copy
+MSG_211
+{}: con varios orígenes, el destino tiene que ser un cajón
+; {}: with several sources, the destination must be a directory
+MSG_212
+el sistema no sabe la hora
+; the system does not know the time
+MSG_213
+{}  borrado
+; {}  deleted
+MSG_214
+el cajón actual
+; the current directory
+MSG_215
+el comentario no cabe (224 bytes como mucho)
+; the comment is too long (224 bytes at most)
+MSG_216
+Aviso: {}: {}
+; Warning: {}: {}
+MSG_217
+(ninguno)
+; (none)
+MSG_218
+Animados: {}
+; Animated: {}
+MSG_219
+En uso: {} (oscuro: {}); ajuste {}, transición {} de {} ms, pase {}, efecto {}, CPU {} %
+; In use: {} (dark: {}); fit {}, transition {} of {} ms, interval {}, effect {}, CPU {} %
+MSG_220
+el mismo
+; the same
+MSG_221
+no
+; no
+MSG_222
+cada {} min
+; every {} min
+MSG_223
+{}: {} (oscuro: {})
+; {}: {} (dark: {})
+MSG_224
+el de todas
+; the one for all
+MSG_225
+{} no vale como fondo (Wallpaper LIST dice los que hay)
+; {} is not a valid wallpaper (Wallpaper LIST shows the ones there are)
+MSG_226
+Aviso: {} no se ve desde aquí; se pone igual
+; Warning: {} cannot be seen from here; setting it anyway
+MSG_227
+Fondo: {}{}
+; Wallpaper: {}{}
+MSG_228
+ (guardado)
+;  (saved)
+MSG_229
+Volumen
+; Volume
+MSG_230
+Tamaño
+; Size
+MSG_231
+Usado
+; Used
+MSG_232
+Libre
+; Free
+MSG_233
+Lleno
+; Full
+MSG_234
+No hay instalador: solo está en DashOS arrancado del pendrive (en vivo).
+; No installer: it is only there when DashOS starts from the USB stick (live).
+MSG_235
+Se pide la confirmación de un administrador para instalar con el plan {} ...
+; Asking an administrator to confirm installing with plan {} ...
+MSG_236
+No se instala: no se confirmó ({}).
+; Not installing: not confirmed ({}).
+MSG_237
+No se instala: sesiones no contesta.
+; Not installing: sesiones is not answering.
+MSG_238
+Instalando (no apagues el ordenador) ...
+; Installing (do not turn off the computer) ...
+MSG_239
+Falta qué hacer: hueco, disco-entero, reinstalar o encoger <partición>.
+; Missing what to do: hueco, disco-entero, reinstalar or encoger <partition>.
+MSG_240
+No: {}
+; No: {}
+MSG_241
+El instalador no contesta.
+; The installer is not answering.
+MSG_242
+fichero
+; file
+MSG_243
+ficheros
+; files
+MSG_244
+cajón
+; directory
+MSG_245
+cajones
+; directories
+MSG_246
+byte
+; byte
+MSG_247
+bytes
+; bytes
+MSG_248
+Cajón \"{}\"
+; Directory \"{}\"
+MSG_249
+DAR o QUITAR, no los dos
+; GRANT or REVOKE, not both
+MSG_250
+falta el programa y el permiso: Permission {} programa permiso
+; missing program and permission: Permission {} program permission
+MSG_251
+\"{}\" o \"{}\" no es un nombre que valga
+; \"{}\" or \"{}\" is not a valid name
+MSG_252
+Se pregunta en la ventana del sistema: dar a {} el permiso de {}...
+; Asking in the system window: grant {} the permission to {}...
+MSG_253
+Se pregunta en la ventana del sistema: quitar a {} el permiso de {}...
+; Asking in the system window: revoke from {} the permission to {}...
+MSG_254
+Hecho: {} puede {} ({}).
+; Done: {} can {} ({}).
+MSG_255
+Hecho: {} ya no puede {} ({}).
+; Done: {} can no longer {} ({}).
+MSG_256
+{} no tiene el permiso \"{}\" (o ese permiso no existe)
+; {} does not have the permission \"{}\" (or that permission does not exist)
+MSG_257
+no hay un permiso \"{}\"
+; there is no permission \"{}\"
+MSG_258
+no se cambia: el usuario dijo que no, no contestó, o su sesión no está delante
+; not changed: the user said no, did not answer, or their session is not in front
+MSG_259
+no se cambia ({})
+; not changed ({})
+MSG_260
+sesiones no lo da ({})
+; sesiones does not give it ({})
+MSG_261
+Ningún programa tuyo tiene permisos concedidos.
+; None of your programs has been granted permissions.
+MSG_262
+\"{}\" no es una letra de protección (srwedpa)
+; \"{}\" is not a protection letter (srwedpa)
+MSG_263
+no hay líneas de la clase \"{}\"; las clases: {}
+; there are no lines of class \"{}\"; the classes: {}
+MSG_264
+no hay un registro \"{}\"; los hay de {}
+; there is no log \"{}\"; there are logs of {}
+MSG_265
+leer el registro de todos pide la contraseña de un administrador, y no se dio
+; reading everyone's log needs an administrator password, and it was not given
+MSG_266
+LAST: un número de 0 en adelante
+; LAST: a number from 0 up
+MSG_267
+{}: no se lee ({})
+; {}: cannot be read ({})
+MSG_268
+Nada en el registro con eso.
+; Nothing in the log matches that.
+MSG_269
+Nada en el registro.
+; Nothing in the log.
+MSG_270
+NOTE: falta qué apuntar
+; NOTE: missing what to write down
+MSG_271
+no se apuntó ({})
+; not written down ({})
+MSG_272
+va demasiado deprisa: {} de {} no se apuntaron (se dirá cuántas se perdieron)
+; too fast: {} of {} were not written down (the log will say how many were lost)
+MSG_273
+Aviso: {} líneas de las cuentas no se entienden; no cuentan.
+; Warning: {} lines of the accounts cannot be understood; they do not count.
+MSG_274
+ese nombre no es de ninguna cuenta
+; that name does not belong to any account
+MSG_275
+Se pide en la ventana del sistema tu contraseña de ahora y la nueva...
+; Asking in the system window for your current password and the new one...
+MSG_276
+Contraseña cambiada. Lo que hay en tu Home: sigue igual; la de antes ya no vale.
+; Password changed. Your Home: is unchanged; the old password no longer works.
+MSG_277
+solo se cambia la propia: la de otra cuenta, con su código de recuperación
+; you can only change your own: another account's, with its recovery code
+MSG_278
+no se cambió (se dijo que no, o tu sesión no está delante)
+; not changed (it was refused, or your session is not in front)
+MSG_279
+este programa no es de una persona con cuenta
+; this program does not belong to a person with an account
+MSG_280
+ya hay otro cambio de contraseña esperando en la ventana del sistema
+; another password change is already waiting in the system window
+MSG_281
+no se cambió: {}
+; not changed: {}
+MSG_282
+  borrada: se puede devolver hasta el {}
+;   deleted: can be restored until {}
+MSG_283
+no hay una cuenta \"{}\"
+; there is no account \"{}\"
+MSG_284
+el nombre completo, entre comillas: User CREATE {} \"{}\"
+; the full name, in quotes: User CREATE {} \"{}\"
+MSG_285
+los grupos van con + (poner) o - (quitar): User GROUPS {} +fotos -admin
+; groups go with + (add) or - (remove): User GROUPS {} +photos -admin
+MSG_286
+falta el nombre de la cuenta: User {} nombre
+; missing account name: User {} name
+MSG_287
+\"{}\" no es LIST, CREATE, DELETE, RESTORE, GROUPS ni PASSWORD
+; \"{}\" is not LIST, CREATE, DELETE, RESTORE, GROUPS or PASSWORD
+MSG_288
+no se hace nada: {}
+; nothing done: {}
+MSG_289
+{}: hecho, número {}; su código de recuperación salió en la ventana del sistema
+; {}: done, number {}; its recovery code was shown in the system window
+MSG_290
+se paró en la {}: {}
+; stopped at number {}: {}
+MSG_291
+DashOS {}, Shell nativo 1
+; DashOS {}, native Shell 1
+MSG_292
+se lanza por el nombre de una de sus órdenes: {}
+; it is started by the name of one of its commands: {}
+MSG_293
+No se puede leer de {}: {}
+; Cannot read from {}: {}
+MSG_294
+No se puede escribir en {}: {}
+; Cannot write to {}: {}
+MSG_295
+{}: un guion no va en una tubería ni en una sustitución (con Execute, sí)
+; {}: a script cannot go in a pipe or a substitution (with Execute, it can)
+MSG_296
+no es un programa de DashOS
+; not a DashOS program
+MSG_297
+sesiones no deja lanzarlo
+; sesiones does not allow starting it
+MSG_298
+{}: no se puede lanzar: {}
+; {}: cannot start: {}
+MSG_299
+orden desconocida
+; unknown command
+MSG_300
+no tiene permiso de ejecutar
+; no permission to run
+MSG_301
+Set: ese nombre o ese valor no valen
+; Set: that name or that value is not valid
+MSG_302
+SetEnv: ese nombre no vale
+; SetEnv: that name is not valid
+MSG_303
+Path: {}: no es un cajón
+; Path: {}: not a directory
+MSG_304
+El cajón actual
+; The current directory
+MSG_305
+primer plano
+; foreground
+MSG_306
+[{}] de fondo
+; [{}] background
+MSG_307
+Proceso {}: {} ({}{})
+; Process {}: {} ({}{})
+MSG_308
+, roto
+; , broken
+MSG_309
+No hay trabajos en marcha
+; No jobs running
+MSG_310
+Break: no hay ese trabajo
+; Break: no such job
+MSG_311
+La última orden acabó bien
+; The last command finished fine
+MSG_312
+La última orden acabó con el código {}: {} ({})
+; The last command finished with code {}: {} ({})
+MSG_313
+La última orden acabó con el código {}
+; The last command finished with code {}
+MSG_314
+Completion: la plantilla de {} no vale
+; Completion: the template of {} is not valid
+MSG_315
+Timing: en {} ms, {} bytes a la consola en {} ms; {} cuadros pintados en {} ms
+; Timing: in {} ms, {} bytes to the console in {} ms; {} frames painted in {} ms
+MSG_316
+Panel: este Shell no tiene ventana
+; Panel: this Shell has no window
+MSG_317
+Panel: no cabe otro panel
+; Panel: there is no room for another panel
+MSG_318
+NewShell: no está SYS:System/Shell
+; NewShell: SYS:System/Shell is missing
+MSG_319
+Run: falta la orden
+; Run: missing command
+MSG_320
+Run: no se puede lanzar: {}
+; Run: cannot start: {}
+MSG_321
+[{}] {} acabó con el código {}
+; [{}] {} finished with code {}
+MSG_322
+{}: acabó sin avisar (un fallo del programa)
+; {}: ended without warning (a program failure)
+MSG_323
+{}: no acababa y se ha matado ({})
+; {}: did not finish and was killed ({})
+MSG_324
+{} de {}{}
+; {} of {}{}
+MSG_325
+ o más
+;  or more
+MSG_326
+El complemento {} ha fallado (código {}): se salta lo que le quedaba
+; The plugin {} failed (code {}): skipping the rest of it
+MSG_327
+El complemento {} no se puede leer: {}
+; The plugin {} cannot be read: {}

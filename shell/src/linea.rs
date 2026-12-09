@@ -23,10 +23,10 @@ pub enum Error {
 impl core::fmt::Display for Error {
     fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
         f.write_str(match self {
-            Error::Comillas => "comillas sin cerrar",
-            Error::Redireccion => "redirección mal escrita",
-            Error::Tuberia => "tubería sin orden",
-            Error::Larga => "línea demasiado larga",
+            Error::Comillas => crate::tr(16, "unterminated quotes"),
+            Error::Redireccion => crate::tr(17, "malformed redirection"),
+            Error::Tuberia => crate::tr(18, "pipe without a command"),
+            Error::Larga => crate::tr(6, "line too long"),
         })
     }
 }

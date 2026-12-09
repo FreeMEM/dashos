@@ -1,0 +1,124 @@
+## version $VER: workbench.catalog 1.0 (09.12.2026)
+## language español
+## codeset 106
+;
+MSG_1
+1 byte
+; 1 byte
+MSG_2
+{} bytes
+; {} bytes
+MSG_3
+{} KB
+; {} KB
+MSG_4
+{},{} MB
+; {}.{} MB
+MSG_5
+Vacío
+; Empty
+MSG_6
+Nombre
+; Name
+MSG_7
+Tamaño
+; Size
+MSG_8
+Fecha
+; Date
+MSG_9
+Cerrar
+; Close
+MSG_10
+Lista
+; List
+MSG_11
+Información
+; Information
+MSG_12
+1 elemento
+; 1 item
+MSG_13
+{} elementos
+; {} items
+MSG_14
+En marcha: {}
+; Running: {}
+MSG_15
+No se lanzó ({})
+; Could not launch ({})
+MSG_16
+Solo se lanzan los de Programs
+; Only programs in Programs can be launched
+MSG_17
+Sin permiso para abrir {}
+; No permission to open {}
+MSG_18
+No se abre {} ({})
+; Cannot open {} ({})
+MSG_19
+Iconos
+; Icons
+MSG_20
+Sin acceso a {}
+; No access to {}
+MSG_21
+Por SYS: solo se puede leer
+; Through SYS: read-only
+MSG_22
+Solo lo puede cambiar su dueño
+; Only its owner can change it
+MSG_23
+Volumen · cambiado el {}
+; Volume · changed on {}
+MSG_24
+Cajón · cambiado el {}
+; Drawer · changed on {}
+MSG_25
+Programa · {} · cambiado el {}
+; Program · {} · changed on {}
+MSG_26
+Fichero · {} · cambiado el {}
+; File · {} · changed on {}
+MSG_27
+Dueño: usuario {} (tú) · grupo {}
+; Owner: user {} (you) · group {}
+MSG_28
+Dueño: usuario {} · grupo {}
+; Owner: user {} · group {}
+MSG_29
+Comentario
+; Comment
+MSG_30
+Cancelar
+; Cancel
+MSG_31
+Guardar
+; Save
+MSG_32
+Información de {}
+; Information on {}
+MSG_33
+El comentario es demasiado largo
+; The comment is too long
+MSG_34
+No se pudo cambiar el comentario
+; Could not change the comment
+MSG_35
+No se pudo cambiar la protección
+; Could not change the protection
+MSG_36
+Abrir
+; Open
+MSG_37
+Información
+; Information
+MSG_38
+Discos
+; Disks
+MSG_39
+{} libres de {}
+; {} free of {}
+MSG_40
+sin medir
+; not measured

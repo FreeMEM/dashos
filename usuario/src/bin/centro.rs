@@ -193,23 +193,23 @@ const ICONOS_CATEGORIAS: [kit::iconos::Simbolo; CATEGORIAS.len()] = {
 /// consola, siempre en castellano).
 fn nombre_categoria(k: usize) -> &'static str {
     match k {
-        0 => tr(1, "Permisos"),
-        1 => tr(2, "Seguridad"),
-        2 => tr(3, "Discos"),
-        3 => tr(4, "Pantallas"),
-        4 => tr(5, "Apariencia"),
-        5 => tr(6, "Monitor del sistema"),
-        6 => tr(7, "Escritorio"),
-        7 => tr(8, "Acerca de"),
-        8 => tr(104, "Cuentas"),
+        0 => tr(1, "Permissions"),
+        1 => tr(2, "Security"),
+        2 => tr(3, "Disks"),
+        3 => tr(4, "Displays"),
+        4 => tr(5, "Appearance"),
+        5 => tr(6, "System Monitor"),
+        6 => tr(7, "Desktop"),
+        7 => tr(8, "About"),
+        8 => tr(104, "Accounts"),
         // Unión de `dms-barra`: tras Cuentas (el guion de la prueba baja con las flechas hasta Acerca de).
-        9 => tr(124, "Barra"),
-        10 => tr(200, "Avisos"),
-        11 => tr(201, "Centro de control"),
+        9 => tr(124, "Bar"),
+        10 => tr(200, "Notifications"),
+        11 => tr(201, "Control center"),
         12 => tr(126, "Dock"),
-        13 => tr(900, "Sonido"),
-        14 => tr(914, "Caja Amiga"),
-        15 => tr(987, "Ventanas"),
+        13 => tr(900, "Sound"),
+        14 => tr(914, "Amiga box"),
+        15 => tr(987, "Windows"),
         _ => "",
     }
 }
@@ -288,7 +288,7 @@ fn nombre_escala(e: Escala) -> String {
 /// Lo mismo, como se ve en la ventana: en el idioma del usuario.
 fn escala_visible(e: Escala) -> String {
     match e {
-        Escala::Auto => String::from(tr(9, "automático")),
+        Escala::Auto => String::from(tr(9, "automatic")),
         Escala::Fija(f) => alloc::format!("{}x", f),
     }
 }
@@ -377,19 +377,19 @@ fn registro() -> Vec<String> {
             let e = &r[8 + k * s::ENTRADA_REGISTRO..8 + (k + 1) * s::ENTRADA_REGISTRO];
             let (tipo, estado) = (u32::from_le_bytes(e[0..4].try_into().unwrap()), i32::from_le_bytes(e[4..8].try_into().unwrap()));
             let accion = match tipo {
-                s::R_MATAR => tr(10, "matar"),
-                s::R_SERVICIO => tr(11, "servicio"),
-                s::R_ENTRAR => tr(12, "entrar"),
-                s::R_FALLO => tr(13, "fallo"),
-                s::R_LANZAR => tr(14, "lanzar"),
-                s::R_ADMIN => tr(15, "administrar"),
-                s::R_APAGAR => tr(16, "apagar"),
-                s::R_AJUSTE | s::R_AJUSTE_ESCRIBIR => tr(100, "guardar un ajuste"),
+                s::R_MATAR => tr(10, "kill"),
+                s::R_SERVICIO => tr(11, "service"),
+                s::R_ENTRAR => tr(12, "sign in"),
+                s::R_FALLO => tr(13, "crash"),
+                s::R_LANZAR => tr(14, "launch"),
+                s::R_ADMIN => tr(15, "administer"),
+                s::R_APAGAR => tr(16, "shut down"),
+                s::R_AJUSTE | s::R_AJUSTE_ESCRIBIR => tr(100, "save a setting"),
                 _ => "?",
             };
             let como = match estado {
-                0 => String::from(tr(17, "hecho")),
-                s::PROTEGIDO => String::from(tr(18, "negado")),
+                0 => String::from(tr(17, "done")),
+                s::PROTEGIDO => String::from(tr(18, "denied")),
                 e => trf(19, "error {}", &[&e]),
             };
             lineas.push(alloc::format!("{} · {} {} · {}", texto(&e[8..24]), accion, texto(&e[24..40]), como).replace('|', "¦"));
@@ -434,17 +434,17 @@ fn discos() -> Vec<String> {
         let (e, _, tam, libre, _) = ses.pedir(a::INFO, 0, 0, 0, "");
         if e == a::BIEN {
             let ocupado = tam.saturating_sub(libre);
-            l.push(trf(20, "Disco del sistema: {}", &[&megas(tam)]));
-            l.push(trf(21, "Ocupado: {} ({} %)", &[&megas(ocupado), &(ocupado * 100 / tam.max(1))]));
-            l.push(trf(22, "Libre: {}", &[&megas(libre)]));
+            l.push(trf(20, "System disk: {}", &[&megas(tam)]));
+            l.push(trf(21, "Used: {} ({}%)", &[&megas(ocupado), &(ocupado * 100 / tam.max(1))]));
+            l.push(trf(22, "Free: {}", &[&megas(libre)]));
         }
     }
     if l.is_empty() {
-        l.push(String::from(tr(23, "El servicio de archivos no contesta")));
+        l.push(String::from(tr(23, "The file service is not responding")));
     }
     // La acción (con Intro o doble clic): la hace `archivos` si `guardian` da por buena una contraseña de administrador.
     // Es siempre la última fila: por su sitio se sabe que es ella (el texto cambia con el idioma).
-    l.push(String::from(tr(24, "Comprobar el disco (pide administrador)")));
+    l.push(String::from(tr(24, "Check the disk (requires an administrator)")));
     l
 }
 
@@ -452,13 +452,13 @@ fn discos() -> Vec<String> {
 fn resultado_comprobar(estado: i32, problemas: u64) -> String {
     use dashos::protocolo::archivos::{EN_USO, LLENO, PROTEGIDO};
     match estado {
-        0 if problemas == 0 => tr(25, "Comprobado, datos incluidos: sin problemas").into(),
-        0 if problemas == 1 => tr(26, "Comprobado: 1 problema").into(),
-        0 => trf(27, "Comprobado: {} problemas", &[&problemas]),
-        EN_USO => tr(28, "El disco está ocupado: inténtalo otra vez").into(),
-        LLENO => tr(29, "Interrumpido: queda poco sitio en el disco").into(),
-        PROTEGIDO => tr(30, "No se comprobó: hace falta un administrador").into(),
-        e => trf(31, "No se comprobó ({})", &[&e]),
+        0 if problemas == 0 => tr(25, "Checked, data included: no problems").into(),
+        0 if problemas == 1 => tr(26, "Checked: 1 problem").into(),
+        0 => trf(27, "Checked: {} problems", &[&problemas]),
+        EN_USO => tr(28, "The disk is busy: try again").into(),
+        LLENO => tr(29, "Interrupted: the disk is almost full").into(),
+        PROTEGIDO => tr(30, "Not checked: an administrator is required").into(),
+        e => trf(31, "Not checked ({})", &[&e]),
     }
 }
 
@@ -510,7 +510,7 @@ struct FilaCuenta {
 fn cuentas() -> (Vec<String>, Vec<FilaCuenta>) {
     use dashos::cuentas as cu;
     use dashos::protocolo::archivos as a;
-    let Some(ses) = Sesion::abrir() else { return (alloc::vec![String::from(tr(105, "No se pueden leer las cuentas"))], Vec::new()) };
+    let Some(ses) = Sesion::abrir() else { return (alloc::vec![String::from(tr(105, "The accounts cannot be read"))], Vec::new()) };
     let mut leer = |f: &str| -> Vec<u8> {
         let camino = alloc::format!("{}/{}", cu::CAJON, f);
         let (e, _, leidos, _, _) = ses.pedir_bytes(a::LEER_NOMBRE, 1, 0, cu::MAX_FICHERO as u64, camino.as_bytes());
@@ -527,7 +527,7 @@ fn cuentas() -> (Vec<String>, Vec<FilaCuenta>) {
         } else {
             alloc::format!("{} ({})", x.completo.as_str(), x.nombre.as_str())
         };
-        let mut linea = alloc::format!("{} · {}", quien, trf(106, "número {}", &[&x.uid]));
+        let mut linea = alloc::format!("{} · {}", quien, trf(106, "number {}", &[&x.uid]));
         if !grupos.is_empty() {
             linea.push_str(" · ");
             linea.push_str(&grupos.join(", "));
@@ -536,13 +536,13 @@ fn cuentas() -> (Vec<String>, Vec<FilaCuenta>) {
             // La fecha, sin la hora (`fecha` la da en UTC, "aaaa-mm-dd hh:mm (UTC)").
             let hasta = fecha((desde + cu::PLAZO_RETIRADA_S).saturating_mul(1_000_000_000));
             linea.push_str(" · ");
-            linea.push_str(&trf(107, "borrada: se puede devolver hasta el {}", &[&hasta.split(' ').next().unwrap_or("?")]));
+            linea.push_str(&trf(107, "deleted: can be restored until {}", &[&hasta.split(' ').next().unwrap_or("?")]));
         }
         lineas.push(linea);
         filas.push(FilaCuenta { nombre: String::from(x.nombre.as_str()), borrada: !x.activa(), grupos });
     }
     if lineas.is_empty() {
-        lineas.push(String::from(tr(105, "No se pueden leer las cuentas")));
+        lineas.push(String::from(tr(105, "The accounts cannot be read")));
     }
     (lineas, filas)
 }
@@ -596,14 +596,14 @@ fn mi_contrasena() -> i32 {
 /// Lo que se dice tras una acción de Cuentas, en llano.
 fn resultado_cuentas(e: i32) -> String {
     match e {
-        0 => String::from(tr(108, "Hecho")),
-        s::PROTEGIDO => String::from(tr(109, "No se hizo: no se confirmó en la ventana del sistema")),
-        s::OCUPADO => String::from(tr(110, "Ya hay otra esperando en la ventana del sistema")),
-        s::NO_EXISTE => String::from(tr(111, "No existe")),
-        i32::MIN => String::from(tr(112, "sesiones no contesta")),
+        0 => String::from(tr(108, "Done")),
+        s::PROTEGIDO => String::from(tr(109, "Not done: it was not confirmed in the system window")),
+        s::OCUPADO => String::from(tr(110, "Another one is already waiting in the system window")),
+        s::NO_EXISTE => String::from(tr(111, "It does not exist")),
+        i32::MIN => String::from(tr(112, "sesiones does not answer")),
         e => match dashos::cuentas::Fallo::de_estado(e) {
             Some(f) => String::from(f.texto()),
-            None => trf(113, "No se hizo ({})", &[&e]),
+            None => trf(113, "Not done ({})", &[&e]),
         },
     }
 }
@@ -1463,13 +1463,13 @@ fn guardar_cajas(cajas: &Ajuste) -> String {
 /// pidió el usuario el 2026-12-01): cada uno hace lo de su fila de antes, que sigue numerada igual (`FILA_*`); las de la
 /// lista van desde `FILAS_FIJAS`. También los nombres de los fondos.
 fn apariencia(_ap: &Apariencia, _cajas: &Ajuste) -> (Vec<String>, Vec<String>) {
-    let marca = |si: bool| if si { alloc::format!(" · {}", tr(32, "elegido")) } else { String::new() };
+    let marca = |si: bool| if si { alloc::format!(" · {}", tr(32, "selected")) } else { String::new() };
     let mut l: Vec<String> = Vec::new();
     let lista = fondos();
     let (estado, _, _, _, _, visto) = al_fondo("semilla");
     for f in &lista {
-        let en_pantalla = if estado == 0 && *f == visto { alloc::format!(" · {}", tr(42, "en pantalla")) } else { String::new() };
-        l.push(alloc::format!("{}{}", trf(43, "Fondo: {}", &[f]), en_pantalla));
+        let en_pantalla = if estado == 0 && *f == visto { alloc::format!(" · {}", tr(42, "on screen")) } else { String::new() };
+        l.push(alloc::format!("{}{}", trf(43, "Wallpaper: {}", &[f]), en_pantalla));
     }
     // S37: el estilo de los iconos de DashOS (A tonal, B volumen, C biselado), que cambia con cada Intro.
     let actual = leer_ajuste(FICHERO_ICONOS).ok();
@@ -1479,7 +1479,7 @@ fn apariencia(_ap: &Apariencia, _cajas: &Ajuste) -> (Vec<String>, Vec<String>) {
     // nada que elegir y no sale): los de DashOS o uno de ellos.
     let temas = temas_iconos();
     // Rama `fondos`: la herramienta de fondos (al final, para no mover las filas de antes).
-    let herramienta = String::from(tr(240, "Fondos de escritorio: abrir la herramienta…"));
+    let herramienta = String::from(tr(240, "Desktop wallpapers: open the wallpaper tool…"));
     if !temas.is_empty() {
         let elegido = actual.as_deref().and_then(kit::iconos::freedesktop::eleccion_de);
         l.push(alloc::format!("{}{}", "Iconos: los de DashOS", marca(elegido.is_none())));
@@ -1569,26 +1569,26 @@ struct Pantalla {
 fn pantallas(ps: &[Pantalla]) -> Vec<String> {
     let mut ps: Vec<&Pantalla> = ps.iter().filter(|p| p.ancho > 0).collect();
     if ps.is_empty() {
-        return alloc::vec![String::from(tr(44, "El compositor no ha dicho nada de la pantalla"))];
+        return alloc::vec![String::from(tr(44, "The compositor has not reported any display"))];
     }
     ps.sort_by_key(|p| (p.x, p.y));
     let hz = |mhz: i32| alloc::format!("{},{:03} Hz", mhz / 1000, mhz % 1000);
     let mut l: Vec<String> = if ps.len() == 1 {
-        alloc::vec![trf(45, "Pantalla {}: {} × {}", &[&ps[0].nombre, &ps[0].ancho, &ps[0].alto])]
+        alloc::vec![trf(45, "Display {}: {} × {}", &[&ps[0].nombre, &ps[0].ancho, &ps[0].alto])]
     } else {
         let n = ps.len();
-        let sitio = |k: usize| if k == 0 { tr(46, "a la izquierda") } else if k + 1 == n { tr(47, "a la derecha") } else { tr(48, "en medio") };
-        ps.iter().enumerate().map(|(k, p)| trf(49, "Pantalla {}: {} × {}, {}", &[&p.nombre, &p.ancho, &p.alto, &sitio(k)])).collect()
+        let sitio = |k: usize| if k == 0 { tr(46, "on the left") } else if k + 1 == n { tr(47, "on the right") } else { tr(48, "in the middle") };
+        ps.iter().enumerate().map(|(k, p)| trf(49, "Display {}: {} × {}, {}", &[&p.nombre, &p.ancho, &p.alto, &sitio(k)])).collect()
     };
     if ps.iter().all(|p| p.mhz == ps[0].mhz) {
-        l.push(trf(50, "Frecuencia: {}", &[&hz(ps[0].mhz)]));
+        l.push(trf(50, "Refresh rate: {}", &[&hz(ps[0].mhz)]));
     } else {
-        l.push(trf(51, "Frecuencias: {}", &[&ps.iter().map(|p| hz(p.mhz)).collect::<Vec<_>>().join(", ")]));
+        l.push(trf(51, "Refresh rates: {}", &[&ps.iter().map(|p| hz(p.mhz)).collect::<Vec<_>>().join(", ")]));
     }
     if ps.iter().all(|p| p.escala == ps[0].escala) {
-        l.push(trf(52, "Escala: {}", &[&ps[0].escala.max(1)]));
+        l.push(trf(52, "Scale: {}", &[&ps[0].escala.max(1)]));
     } else {
-        l.push(trf(53, "Escalas: {}", &[&ps.iter().map(|p| alloc::format!("{}", p.escala.max(1))).collect::<Vec<_>>().join(", ")]));
+        l.push(trf(53, "Scales: {}", &[&ps.iter().map(|p| alloc::format!("{}", p.escala.max(1))).collect::<Vec<_>>().join(", ")]));
     }
     l
 }
@@ -1596,17 +1596,17 @@ fn pantallas(ps: &[Pantalla]) -> Vec<String> {
 /// Lo de "Acerca de": una línea por dato.
 fn acerca() -> Vec<String> {
     let mut l = Vec::new();
-    l.push(trf(54, "DashOS, versión {}", &[&env!("CARGO_PKG_VERSION")]));
+    l.push(trf(54, "DashOS, version {}", &[&env!("CARGO_PKG_VERSION")]));
     let s = dashos::ahora_us() / 1_000_000;
-    l.push(trf(55, "Encendido hace {} min {} s", &[&(s / 60), &(s % 60)]));
+    l.push(trf(55, "Up for {} min {} s", &[&(s / 60), &(s % 60)]));
     let ns = dashos::hora_ns();
-    l.push(if ns > 0 { trf(56, "Fecha y hora: {}", &[&fecha(ns)]) } else { String::from(tr(57, "Fecha y hora: no se sabe")) });
+    l.push(if ns > 0 { trf(56, "Date and time: {}", &[&fecha(ns)]) } else { String::from(tr(57, "Date and time: unknown")) });
     // Cuántos procesos: la cabecera de la primera página de `PROCESOS` (cuántos van y cuántos hay).
     let mut p = [0u8; 12];
     p[0..4].copy_from_slice(&s::PROCESOS.to_le_bytes());
     let mut r = [0u8; MAX_DATOS];
     if a_sesiones(&p, &mut r) >= 8 {
-        l.push(trf(58, "Procesos en marcha: {}", &[&u32::from_le_bytes(r[4..8].try_into().unwrap())]));
+        l.push(trf(58, "Running processes: {}", &[&u32::from_le_bytes(r[4..8].try_into().unwrap())]));
     }
     // La memoria: páginas de 4 KB en total y libres, y lo que ocupa el núcleo (los contadores 5, 6 y 7 de la llamada
     // 29, que no dicen nada de otros procesos).
@@ -1617,7 +1617,7 @@ fn acerca() -> Vec<String> {
     if total > 0 && libres <= total {
         let mb = |paginas: u64| paginas * 4096 * 10 / (1 << 20);
         let d = |x: u64| alloc::format!("{},{}", x / 10, x % 10);
-        l.push(trf(59, "Memoria en uso: {} MB de {} MB (el núcleo, {} MB, y su montón, {} MB; al arrancar ya había {} MB reservados)",
+        l.push(trf(59, "Memory in use: {} MB of {} MB (kernel, {} MB, and its heap, {} MB; {} MB were already reserved at boot)",
             &[&d(mb(total - libres)), &(mb(total) / 10), &d(nucleo * 10 / (1 << 20)), &d(mb(monton)), &d(mb(arranque))]));
     }
     // Lo que tiene cobrado el grupo de cada proceso que se ve (`MEMORIA`, por páginas): los tres que más, en la ventana;
@@ -1644,7 +1644,7 @@ fn acerca() -> Vec<String> {
     let mb = |b: u64| { let d = b * 10 / (1 << 20); alloc::format!("{},{} MB", d / 10, d % 10) };
     if !gasto.is_empty() {
         let tres: Vec<String> = gasto.iter().take(3).map(|(n, b)| alloc::format!("{} {}", n, mb(*b))).collect();
-        l.push(trf(60, "Lo que más gasta: {}", &[&tres.join(", ")]));
+        l.push(trf(60, "Top memory users: {}", &[&tres.join(", ")]));
         let todo: Vec<String> = gasto.iter().map(|(n, b)| alloc::format!("{} {}", n, mb(*b))).collect();
         let suma: u64 = gasto.iter().map(|g| g.1).sum();
         println!("  [centro] memoria por proceso ({} procesos, {} en total): {}", gasto.len(), mb(suma), todo.join("; "));
@@ -1669,9 +1669,9 @@ const ORDENES: [&str; 4] = ["CPU", "memoria", "nombre", "usuario"];
 fn nombre_orden(k: usize) -> &'static str {
     match k {
         0 => tr(61, "CPU"),
-        1 => tr(62, "memoria"),
-        2 => tr(63, "nombre"),
-        3 => tr(64, "usuario"),
+        1 => tr(62, "memory"),
+        2 => tr(63, "name"),
+        3 => tr(64, "user"),
         _ => "",
     }
 }
@@ -1680,7 +1680,7 @@ fn nombre_orden(k: usize) -> &'static str {
 fn usuario(uid: u32, nombres: &[(u32, String)]) -> String {
     match nombres.iter().find(|n| n.0 == uid) {
         Some(n) => n.1.clone(),
-        None if uid < s::PRIMERA_PERSONA => String::from(tr(65, "sistema")),
+        None if uid < s::PRIMERA_PERSONA => String::from(tr(65, "system")),
         None => alloc::format!("{}", uid),
     }
 }
@@ -1753,9 +1753,9 @@ fn ordenar(v: &mut VistaMonitor) {
 /// Las filas del monitor: la cabecera (Intro cambia el orden) y una por proceso, en columnas separadas por tabuladores.
 fn lineas_monitor(v: &VistaMonitor) -> Vec<String> {
     // Cabe en la ventana de siempre (560 de ancho): el usuario y el grupo van con el nombre; CPU y memoria, en columnas.
-    let mut l = alloc::vec![trf(66, "Por {}\tCPU\tMemoria", &[&nombre_orden(v.orden)])];
+    let mut l = alloc::vec![trf(66, "By {}\tCPU\tMemory", &[&nombre_orden(v.orden)])];
     if v.sin_datos {
-        l.push(String::from(tr(67, "sesiones no contesta")));
+        l.push(String::from(tr(67, "The session service is not responding")));
     }
     for x in &v.filas {
         let nombre = match x.e.pastilla() {
@@ -1768,7 +1768,7 @@ fn lineas_monitor(v: &VistaMonitor) -> Vec<String> {
             monitor::M_SISTEMA | monitor::M_OTROS => String::new(),
             _ => {
                 let u = if x.e.gid == x.e.uid { usuario(x.e.uid, &v.nombres) } else { alloc::format!("{}/{}", usuario(x.e.uid, &v.nombres), x.e.gid) };
-                if x.e.escritorio { alloc::format!(" {}", trf(68, "({}, escritorio)", &[&u])) } else { alloc::format!(" ({})", u) }
+                if x.e.escritorio { alloc::format!(" {}", trf(68, "({}, desktop)", &[&u])) } else { alloc::format!(" ({})", u) }
             }
         };
         l.push(alloc::format!("{}{}\t{}\t{}", nombre.replace(['|', '\t'], " "), quien, monitor::por_ciento(x.cpu), monitor::bytes(x.e.memoria)));
@@ -1852,15 +1852,15 @@ fn leer_ventanas() -> AjVentanas {
 /// hueco, 11 los anchos, 12 las guías.
 fn filas_ventanas(a: &AjVentanas) -> Vec<(Option<usize>, String)> {
     let cab = |t: &str| (None, alloc::format!("{}{}", kit::controles::CABECERA_AJUSTES, t));
-    let mut v = alloc::vec![cab(tr(988, "Las ventanas nuevas, en mosaico (Super+Alt+T en el espacio)"))];
+    let mut v = alloc::vec![cab(tr(988, "New windows, tiled (Super+Alt+T on the workspace)"))];
     for n in 1..=9usize {
-        v.push((Some(n), trf(989, "Espacio {}: {}", &[&n, &si_no(a.mosaico & (1 << (n - 1)) != 0)])));
+        v.push((Some(n), trf(989, "Workspace {}: {}", &[&n, &si_no(a.mosaico & (1 << (n - 1)) != 0)])));
     }
-    v.push(cab(tr(990, "La tira")));
-    v.push((Some(10), trf(991, "Hueco entre ventanas: {}", &[&alloc::format!("{} px", a.hueco)])));
-    v.push((Some(11), trf(992, "Anchos de Super+R: {}", &[&ANCHOS_VENTANAS[a.anchos.min(ANCHOS_VENTANAS.len() - 1)].1])));
-    v.push(cab(tr(993, "Arrastrar")));
-    v.push((Some(12), trf(994, "Enseñar dónde caerá la ventana: {}", &[&si_no(a.guias)])));
+    v.push(cab(tr(990, "The strip")));
+    v.push((Some(10), trf(991, "Gap between windows: {}", &[&alloc::format!("{} px", a.hueco)])));
+    v.push((Some(11), trf(992, "Super+R widths: {}", &[&ANCHOS_VENTANAS[a.anchos.min(ANCHOS_VENTANAS.len() - 1)].1])));
+    v.push(cab(tr(993, "Dragging")));
+    v.push((Some(12), trf(994, "Show where the window will land: {}", &[&si_no(a.guias)])));
     v
 }
 
@@ -1896,16 +1896,16 @@ fn cambiar_ventanas(a: &mut AjVentanas, k: usize) -> Option<String> {
 }
 
 fn si_no(b: bool) -> &'static str {
-    if b { tr(69, "sí") } else { tr(70, "no") }
+    if b { tr(69, "yes") } else { tr(70, "no") }
 }
 
 /// La esquina `k` de `monitor::ESQUINAS`, como se ve: en el idioma del usuario.
 fn nombre_esquina(k: usize) -> &'static str {
     match k {
-        0 => tr(71, "arriba a la izquierda"),
-        1 => tr(72, "arriba a la derecha"),
-        2 => tr(73, "abajo a la izquierda"),
-        3 => tr(74, "abajo a la derecha"),
+        0 => tr(71, "top left"),
+        1 => tr(72, "top right"),
+        2 => tr(73, "bottom left"),
+        3 => tr(74, "bottom right"),
         _ => "",
     }
 }
@@ -1913,12 +1913,12 @@ fn nombre_esquina(k: usize) -> &'static str {
 /// El bloque `k` de `monitor::BLOQUES`, como se ve: en el idioma del usuario.
 fn nombre_bloque(k: usize) -> &'static str {
     match k {
-        0 => tr(75, "Hora y fecha"),
-        1 => tr(76, "CPU por núcleo"),
-        2 => tr(77, "Memoria"),
-        3 => tr(78, "Los que más gastan"),
-        4 => tr(3, "Discos"),
-        5 => tr(79, "Red"),
+        0 => tr(75, "Time and date"),
+        1 => tr(76, "CPU per core"),
+        2 => tr(77, "Memory"),
+        3 => tr(78, "Top processes"),
+        4 => tr(3, "Disks"),
+        5 => tr(79, "Network"),
         _ => "",
     }
 }
@@ -1927,13 +1927,13 @@ fn nombre_bloque(k: usize) -> &'static str {
 /// esquina, el intervalo, las gráficas y un bloque por fila.
 fn lineas_panel(aj: &monitor::Ajustes) -> Vec<String> {
     let esquina = monitor::ESQUINAS.iter().position(|e| e.0 == aj.esquina).map_or("", nombre_esquina);
-    let sitio = if MENUS_EN_USO.load(Ordering::Relaxed) == SITIO_BARRA { tr(103, "en la barra de arriba") } else { tr(102, "en la ventana") };
+    let sitio = if MENUS_EN_USO.load(Ordering::Relaxed) == SITIO_BARRA { tr(103, "in the top bar") } else { tr(102, "in the window") };
     let mut l = alloc::vec![
-        trf(101, "Menús de los programas: {}", &[&sitio]),
-        trf(80, "Enseñar el panel en el fondo: {}", &[&si_no(aj.mostrar)]),
-        trf(81, "Esquina: {}", &[&esquina]),
-        trf(82, "Cada cuánto se mide: {} s", &[&aj.intervalo]),
-        trf(83, "Gráficas: {}", &[&si_no(aj.graficas)]),
+        trf(101, "Program menus: {}", &[&sitio]),
+        trf(80, "Show the panel on the desktop: {}", &[&si_no(aj.mostrar)]),
+        trf(81, "Corner: {}", &[&esquina]),
+        trf(82, "Update interval: {} s", &[&aj.intervalo]),
+        trf(83, "Graphs: {}", &[&si_no(aj.graficas)]),
     ];
     for k in 0..monitor::BLOQUES.len() {
         l.push(alloc::format!("{}: {}", nombre_bloque(k), si_no(aj.bloques & (1 << k) != 0)));
@@ -1989,24 +1989,24 @@ const OPACIDADES_DOCK: [u32; 5] = [100, 90, 80, 66, 50];
 
 fn nombre_borde(b: dock_ajustes::Borde) -> &'static str {
     match b {
-        dock_ajustes::Borde::Abajo => tr(127, "abajo"),
-        dock_ajustes::Borde::Arriba => tr(128, "arriba"),
-        dock_ajustes::Borde::Izquierda => tr(46, "a la izquierda"),
-        dock_ajustes::Borde::Derecha => tr(47, "a la derecha"),
+        dock_ajustes::Borde::Abajo => tr(127, "bottom"),
+        dock_ajustes::Borde::Arriba => tr(128, "top"),
+        dock_ajustes::Borde::Izquierda => tr(46, "on the left"),
+        dock_ajustes::Borde::Derecha => tr(47, "on the right"),
     }
 }
 
 fn nombre_pos_osd(p: dock_ajustes::PosOsd) -> &'static str {
     use dock_ajustes::PosOsd as P;
     match p {
-        P::ArribaCentro => tr(129, "arriba en el centro"),
-        P::AbajoCentro => tr(130, "abajo en el centro"),
-        P::ArribaIzquierda => tr(71, "arriba a la izquierda"),
-        P::ArribaDerecha => tr(72, "arriba a la derecha"),
-        P::AbajoIzquierda => tr(73, "abajo a la izquierda"),
-        P::AbajoDerecha => tr(74, "abajo a la derecha"),
-        P::IzquierdaCentro => tr(131, "a la izquierda, en vertical"),
-        P::DerechaCentro => tr(132, "a la derecha, en vertical"),
+        P::ArribaCentro => tr(129, "top centre"),
+        P::AbajoCentro => tr(130, "bottom centre"),
+        P::ArribaIzquierda => tr(71, "top left"),
+        P::ArribaDerecha => tr(72, "top right"),
+        P::AbajoIzquierda => tr(73, "bottom left"),
+        P::AbajoDerecha => tr(74, "bottom right"),
+        P::IzquierdaCentro => tr(131, "on the left, vertical"),
+        P::DerechaCentro => tr(132, "on the right, vertical"),
     }
 }
 
@@ -2079,122 +2079,122 @@ fn filas_dock(d: &dock_ajustes::Dock, o: &dock_ajustes::Osd, k: &discos_ajustes:
     let mut v: Vec<(Option<FilaDock>, String)> = Vec::new();
     let cab = |v: &mut Vec<(Option<FilaDock>, String)>, t: &str| v.push((None, alloc::format!("{}{}", kit::controles::CABECERA_AJUSTES, t)));
     let px = |n: i32| alloc::format!("{} px", n);
-    let limite = |n: u32| if n == 0 { String::from(tr(933, "sin límite")) } else { alloc::format!("{}", n) };
+    let limite = |n: u32| if n == 0 { String::from(tr(933, "no limit")) } else { alloc::format!("{}", n) };
     cab(&mut v, tr(934, "General"));
-    v.push((Some(F::Activo), trf(137, "Enseñar el dock: {}", &[&si_no(d.activo)])));
-    v.push((Some(F::Posicion), trf(138, "Dónde: {}", &[&nombre_borde(d.posicion)])));
-    let monitores = if d.monitores.is_empty() { String::from(tr(935, "todos")) } else { d.monitores.join(", ") };
-    v.push((Some(F::Monitores), trf(936, "Monitores: {}", &[&monitores])));
-    v.push((Some(F::UltimoMonitor), trf(937, "Con un solo monitor, salir en él: {}", &[&si_no(d.ultimo_monitor)])));
-    v.push((Some(F::Modo), trf(938, "Estilo: {}", &[&match d.modo { Modo::Compacto => tr(939, "compacto"), Modo::Barra => tr(940, "barra de tareas") }])));
+    v.push((Some(F::Activo), trf(137, "Show the dock: {}", &[&si_no(d.activo)])));
+    v.push((Some(F::Posicion), trf(138, "Where: {}", &[&nombre_borde(d.posicion)])));
+    let monitores = if d.monitores.is_empty() { String::from(tr(935, "all")) } else { d.monitores.join(", ") };
+    v.push((Some(F::Monitores), trf(936, "Displays: {}", &[&monitores])));
+    v.push((Some(F::UltimoMonitor), trf(937, "With a single display, show on it: {}", &[&si_no(d.ultimo_monitor)])));
+    v.push((Some(F::Modo), trf(938, "Style: {}", &[&match d.modo { Modo::Compacto => tr(939, "compact"), Modo::Barra => tr(940, "taskbar") }])));
     if d.modo == Modo::Barra {
         let al = match (d.alinear, d.posicion.vertical()) {
-            (Alinear::Inicio, false) => tr(46, "a la izquierda"),
-            (Alinear::Fin, false) => tr(47, "a la derecha"),
-            (Alinear::Inicio, true) => tr(128, "arriba"),
-            (Alinear::Fin, true) => tr(127, "abajo"),
-            (Alinear::Centro, _) => tr(941, "en el centro"),
+            (Alinear::Inicio, false) => tr(46, "on the left"),
+            (Alinear::Fin, false) => tr(47, "on the right"),
+            (Alinear::Inicio, true) => tr(128, "top"),
+            (Alinear::Fin, true) => tr(127, "bottom"),
+            (Alinear::Centro, _) => tr(941, "centered"),
         };
-        v.push((Some(F::Alinear), trf(942, "Alineación: {}", &[&al])));
+        v.push((Some(F::Alinear), trf(942, "Alignment: {}", &[&al])));
     }
-    v.push((Some(F::Autoocultar), trf(140, "Esconderse solo: {}", &[&si_no(d.autoocultar)])));
+    v.push((Some(F::Autoocultar), trf(140, "Hide by itself: {}", &[&si_no(d.autoocultar)])));
     if d.autoocultar {
-        v.push((Some(F::OcultarConVentanas), trf(943, "Esconderse solo si una ventana lo tapa: {}", &[&si_no(d.ocultar_con_ventanas)])));
+        v.push((Some(F::OcultarConVentanas), trf(943, "Hide only while a window covers it: {}", &[&si_no(d.ocultar_con_ventanas)])));
     }
-    v.push((Some(F::ClicCentral), trf(944, "Clic central en un programa: {}", &[&match d.clic_central { ClicCentral::Cerrar => tr(945, "cierra su ventana"), ClicCentral::Abrir => tr(946, "abre otra") }])));
-    v.push((Some(F::AlAbrir), trf(164, "Al abrir un programa: {}", &[&match d.al_abrir {
-        AlAbrir::Latido => tr(165, "su punto late"),
-        AlAbrir::Rebote => tr(166, "el icono rebota"),
-        AlAbrir::Nada => tr(167, "nada"),
+    v.push((Some(F::ClicCentral), trf(944, "Middle click on an app: {}", &[&match d.clic_central { ClicCentral::Cerrar => tr(945, "closes its window"), ClicCentral::Abrir => tr(946, "opens another") }])));
+    v.push((Some(F::AlAbrir), trf(164, "When a program opens: {}", &[&match d.al_abrir {
+        AlAbrir::Latido => tr(165, "its dot pulses"),
+        AlAbrir::Rebote => tr(166, "the icon bounces"),
+        AlAbrir::Nada => tr(167, "nothing"),
     }])));
-    cab(&mut v, tr(947, "Programas"));
-    v.push((Some(F::Agrupar), trf(141, "Juntar las ventanas de cada programa: {}", &[&si_no(d.agrupar)])));
-    v.push((Some(F::MostrarAbiertos), trf(948, "Enseñar los abiertos que no están fijados: {}", &[&si_no(d.mostrar_abiertos)])));
-    v.push((Some(F::SepararFijados), trf(949, "Separar los fijados de los abiertos: {}", &[&si_no(d.separar_fijados)])));
-    v.push((Some(F::Lanzador), trf(950, "Botón de los programas: {}", &[&si_no(d.lanzador)])));
-    v.push((Some(F::MaxFijados), trf(951, "Fijados a la vista, como mucho: {}", &[&limite(d.max_fijados)])));
-    v.push((Some(F::MaxAbiertos), trf(952, "Abiertos a la vista, como mucho: {}", &[&limite(d.max_abiertos)])));
+    cab(&mut v, tr(947, "Apps"));
+    v.push((Some(F::Agrupar), trf(141, "Group each program's windows: {}", &[&si_no(d.agrupar)])));
+    v.push((Some(F::MostrarAbiertos), trf(948, "Show running apps that are not pinned: {}", &[&si_no(d.mostrar_abiertos)])));
+    v.push((Some(F::SepararFijados), trf(949, "Separate pinned and running apps: {}", &[&si_no(d.separar_fijados)])));
+    v.push((Some(F::Lanzador), trf(950, "Apps button: {}", &[&si_no(d.lanzador)])));
+    v.push((Some(F::MaxFijados), trf(951, "Pinned apps shown, at most: {}", &[&limite(d.max_fijados)])));
+    v.push((Some(F::MaxAbiertos), trf(952, "Running apps shown, at most: {}", &[&limite(d.max_abiertos)])));
     if d.max_fijados > 0 || d.max_abiertos > 0 {
-        v.push((Some(F::Insignia), trf(953, "Cuántos no caben, en el botón de más: {}", &[&si_no(d.insignia_desbordado)])));
+        v.push((Some(F::Insignia), trf(953, "How many don't fit, on the more button: {}", &[&si_no(d.insignia_desbordado)])));
     }
-    let fijados = if d.fijados.is_empty() { String::from(tr(136, "ninguno (se fijan con el botón derecho en el dock)")) } else { d.fijados.iter().map(|f| nombre_fijado(f)).collect::<Vec<_>>().join(", ") };
-    v.push((None, trf(144, "Fijados: {}", &[&fijados])));
-    cab(&mut v, tr(954, "Aspecto"));
-    v.push((Some(F::Iconos), trf(139, "Tamaño de los iconos: {} px", &[&d.iconos])));
-    v.push((Some(F::Separacion), trf(955, "Entre iconos: {}", &[&px(d.separacion)])));
-    v.push((Some(F::Relleno), trf(956, "Relleno: {}", &[&px(d.relleno)])));
-    v.push((Some(F::Margen), trf(957, "Margen con el borde de la pantalla: {}", &[&px(d.margen)])));
-    v.push((Some(F::Hueco), trf(958, "Hueco que dejan las ventanas: {}", &[&px(d.hueco)])));
-    v.push((Some(F::Opacidad), trf(143, "Opacidad: {} %", &[&d.opacidad])));
-    v.push((Some(F::Radio), trf(959, "Esquinas: {}", &[&px(d.radio)])));
+    let fijados = if d.fijados.is_empty() { String::from(tr(136, "none (pin them with the right button on the dock)")) } else { d.fijados.iter().map(|f| nombre_fijado(f)).collect::<Vec<_>>().join(", ") };
+    v.push((None, trf(144, "Pinned: {}", &[&fijados])));
+    cab(&mut v, tr(954, "Appearance"));
+    v.push((Some(F::Iconos), trf(139, "Icon size: {} px", &[&d.iconos])));
+    v.push((Some(F::Separacion), trf(955, "Between icons: {}", &[&px(d.separacion)])));
+    v.push((Some(F::Relleno), trf(956, "Padding: {}", &[&px(d.relleno)])));
+    v.push((Some(F::Margen), trf(957, "Margin from the screen edge: {}", &[&px(d.margen)])));
+    v.push((Some(F::Hueco), trf(958, "Gap windows leave: {}", &[&px(d.hueco)])));
+    v.push((Some(F::Opacidad), trf(143, "Opacity: {} %", &[&d.opacidad])));
+    v.push((Some(F::Radio), trf(959, "Corners: {}", &[&px(d.radio)])));
     let indicador = match d.indicador {
-        Indicador::Circulo => tr(133, "un punto"),
-        Indicador::Linea => tr(134, "una raya"),
-        Indicador::Ninguno => tr(135, "ninguno"),
+        Indicador::Circulo => tr(133, "a dot"),
+        Indicador::Linea => tr(134, "a line"),
+        Indicador::Ninguno => tr(135, "none"),
     };
-    v.push((Some(F::Indicador), trf(142, "Marca de los abiertos: {}", &[&indicador])));
-    v.push((Some(F::ColorearActivo), trf(960, "Colorear el activo: {}", &[&si_no(d.colorear_activo)])));
+    v.push((Some(F::Indicador), trf(142, "Mark for open programs: {}", &[&indicador])));
+    v.push((Some(F::ColorearActivo), trf(960, "Colorize active: {}", &[&si_no(d.colorear_activo)])));
     if d.colorear_activo {
-        v.push((Some(F::ColorActivo), trf(961, "Color del activo: {}", &[&match d.color_activo {
-            ColorActivo::Primario => tr(962, "primario"),
-            ColorActivo::Secundario => tr(963, "secundario"),
-            ColorActivo::ContenedorPrimario => tr(964, "contenedor primario"),
+        v.push((Some(F::ColorActivo), trf(961, "Active color: {}", &[&match d.color_activo {
+            ColorActivo::Primario => tr(962, "primary"),
+            ColorActivo::Secundario => tr(963, "secondary"),
+            ColorActivo::ContenedorPrimario => tr(964, "primary container"),
             ColorActivo::Error => tr(965, "error"),
-            ColorActivo::Exito => tr(966, "éxito"),
+            ColorActivo::Exito => tr(966, "success"),
         }])));
     }
-    v.push((Some(F::Borde), trf(967, "Borde: {}", &[&si_no(d.borde)])));
+    v.push((Some(F::Borde), trf(967, "Border: {}", &[&si_no(d.borde)])));
     if d.borde {
-        v.push((Some(F::ColorBorde), trf(968, "Color del borde: {}", &[&match d.color_borde {
-            PapelBorde::Texto => tr(969, "el del texto"),
-            PapelBorde::Primario => tr(962, "primario"),
-            PapelBorde::Secundario => tr(963, "secundario"),
+        v.push((Some(F::ColorBorde), trf(968, "Border color: {}", &[&match d.color_borde {
+            PapelBorde::Texto => tr(969, "the text one"),
+            PapelBorde::Primario => tr(962, "primary"),
+            PapelBorde::Secundario => tr(963, "secondary"),
         }])));
-        v.push((Some(F::OpacidadBorde), trf(970, "Opacidad del borde: {} %", &[&d.opacidad_borde])));
-        v.push((Some(F::GrosorBorde), trf(971, "Grosor del borde: {}", &[&px(d.grosor_borde)])));
+        v.push((Some(F::OpacidadBorde), trf(970, "Border opacity: {} %", &[&d.opacidad_borde])));
+        v.push((Some(F::GrosorBorde), trf(971, "Border thickness: {}", &[&px(d.grosor_borde)])));
     }
-    cab(&mut v, tr(972, "Aumento"));
-    v.push((Some(F::Aumento), trf(973, "Aumento al pasar el ratón: {}", &[&si_no(d.aumento)])));
+    cab(&mut v, tr(972, "Magnification"));
+    v.push((Some(F::Aumento), trf(973, "Magnify on hover: {}", &[&si_no(d.aumento)])));
     if d.aumento {
-        v.push((Some(F::EscalaAumento), trf(974, "Cuánto crece: {} %", &[&d.escala_aumento])));
-        v.push((Some(F::PerfilAumento), trf(975, "Forma del aumento: {}", &[&match d.perfil_aumento {
-            PerfilAumento::Parabolico => tr(976, "parabólica"),
-            PerfilAumento::Coseno => tr(977, "de coseno"),
-            PerfilAumento::Gauss => tr(978, "de campana"),
+        v.push((Some(F::EscalaAumento), trf(974, "How much it grows: {} %", &[&d.escala_aumento])));
+        v.push((Some(F::PerfilAumento), trf(975, "Magnification shape: {}", &[&match d.perfil_aumento {
+            PerfilAumento::Parabolico => tr(976, "parabolic"),
+            PerfilAumento::Coseno => tr(977, "cosine"),
+            PerfilAumento::Gauss => tr(978, "bell"),
         }])));
-        v.push((Some(F::AumentoExpandir), trf(163, "El aumento aparta a los vecinos: {}", &[&si_no(d.aumento_expandir)])));
+        v.push((Some(F::AumentoExpandir), trf(163, "Magnifying pushes the neighbours aside: {}", &[&si_no(d.aumento_expandir)])));
     }
-    cab(&mut v, tr(979, "Avanzado"));
-    v.push((Some(F::PantallaCompleta), trf(980, "Encima de la pantalla completa: {}", &[&si_no(d.pantalla_completa)])));
-    v.push((Some(F::CapaEncima), trf(981, "En la capa de encima de todo: {}", &[&si_no(d.capa_encima)])));
-    v.push((Some(F::AislarMonitores), trf(982, "Cada monitor, solo sus ventanas: {}", &[&si_no(d.aislar_monitores)])));
-    cab(&mut v, tr(983, "Avisos en pantalla"));
-    v.push((Some(F::OsdPosicion), trf(145, "Avisos en pantalla: {}", &[&nombre_pos_osd(o.posicion)])));
-    v.push((Some(F::OsdSiempre), trf(146, "Enseñar siempre el valor: {}", &[&si_no(o.siempre_valor)])));
-    v.push((Some(F::OsdVolumen), trf(984, "Aviso del volumen: {}", &[&si_no(o.volumen)])));
-    v.push((Some(F::OsdBrillo), trf(985, "Aviso del brillo: {}", &[&si_no(o.brillo)])));
-    v.push((Some(F::OsdEspacio), trf(147, "Aviso al cambiar de espacio de trabajo: {}", &[&si_no(o.espacio)])));
-    v.push((Some(F::OsdMayusculas), trf(148, "Aviso de Bloq Mayús: {}", &[&si_no(o.mayusculas)])));
-    cab(&mut v, tr(986, "Discos del escritorio"));
+    cab(&mut v, tr(979, "Advanced"));
+    v.push((Some(F::PantallaCompleta), trf(980, "Over fullscreen: {}", &[&si_no(d.pantalla_completa)])));
+    v.push((Some(F::CapaEncima), trf(981, "On the overlay layer: {}", &[&si_no(d.capa_encima)])));
+    v.push((Some(F::AislarMonitores), trf(982, "Each display, only its windows: {}", &[&si_no(d.aislar_monitores)])));
+    cab(&mut v, tr(983, "On-screen notices"));
+    v.push((Some(F::OsdPosicion), trf(145, "On-screen notices: {}", &[&nombre_pos_osd(o.posicion)])));
+    v.push((Some(F::OsdSiempre), trf(146, "Always show the value: {}", &[&si_no(o.siempre_valor)])));
+    v.push((Some(F::OsdVolumen), trf(984, "Volume notice: {}", &[&si_no(o.volumen)])));
+    v.push((Some(F::OsdBrillo), trf(985, "Brightness notice: {}", &[&si_no(o.brillo)])));
+    v.push((Some(F::OsdEspacio), trf(147, "Notice when switching workspace: {}", &[&si_no(o.espacio)])));
+    v.push((Some(F::OsdMayusculas), trf(148, "Caps Lock notice: {}", &[&si_no(o.mayusculas)])));
+    cab(&mut v, tr(986, "Desktop disks"));
     let discos: Vec<String> = alloc::vec![
         // Los discos del escritorio (el panel del Workbench, `ENV:Desktop/disks`).
-        trf(150, "Discos del escritorio: {}", &[&si_no(k.mostrar)]),
-        trf(151, "Discos: {}", &[&match (k.lado, k.altura) {
-            (discos_ajustes::Lado::Derecha, discos_ajustes::Altura::Arriba) => tr(72, "arriba a la derecha"),
-            (discos_ajustes::Lado::Derecha, discos_ajustes::Altura::Centro) => tr(152, "a la derecha, en el centro"),
-            (discos_ajustes::Lado::Derecha, discos_ajustes::Altura::Abajo) => tr(74, "abajo a la derecha"),
-            (discos_ajustes::Lado::Izquierda, discos_ajustes::Altura::Arriba) => tr(71, "arriba a la izquierda"),
-            (discos_ajustes::Lado::Izquierda, discos_ajustes::Altura::Centro) => tr(153, "a la izquierda, en el centro"),
-            (discos_ajustes::Lado::Izquierda, discos_ajustes::Altura::Abajo) => tr(73, "abajo a la izquierda"),
+        trf(150, "Desktop disks: {}", &[&si_no(k.mostrar)]),
+        trf(151, "Disks: {}", &[&match (k.lado, k.altura) {
+            (discos_ajustes::Lado::Derecha, discos_ajustes::Altura::Arriba) => tr(72, "top right"),
+            (discos_ajustes::Lado::Derecha, discos_ajustes::Altura::Centro) => tr(152, "on the right, in the middle"),
+            (discos_ajustes::Lado::Derecha, discos_ajustes::Altura::Abajo) => tr(74, "bottom right"),
+            (discos_ajustes::Lado::Izquierda, discos_ajustes::Altura::Arriba) => tr(71, "top left"),
+            (discos_ajustes::Lado::Izquierda, discos_ajustes::Altura::Centro) => tr(153, "on the left, in the middle"),
+            (discos_ajustes::Lado::Izquierda, discos_ajustes::Altura::Abajo) => tr(73, "bottom left"),
         }]),
-        trf(154, "Tamaño de los discos: {}", &[&match k.tamano {
-            discos_ajustes::Tamano::Pequeno => tr(155, "pequeño"),
-            discos_ajustes::Tamano::Mediano => tr(156, "mediano"),
-            discos_ajustes::Tamano::Grande => tr(157, "grande"),
+        trf(154, "Disk size: {}", &[&match k.tamano {
+            discos_ajustes::Tamano::Pequeno => tr(155, "small"),
+            discos_ajustes::Tamano::Mediano => tr(156, "medium"),
+            discos_ajustes::Tamano::Grande => tr(157, "large"),
         }]),
-        trf(158, "Opacidad de los discos: {} %", &[&k.opacidad]),
-        trf(159, "Espacio usado de cada disco: {}", &[&si_no(k.espacio)]),
-        trf(160, "Animaciones de los discos: {}", &[&si_no(k.animaciones)]),
+        trf(158, "Disk opacity: {} %", &[&k.opacidad]),
+        trf(159, "Used space of each disk: {}", &[&si_no(k.espacio)]),
+        trf(160, "Disk animations: {}", &[&si_no(k.animaciones)]),
     ];
     v.extend(discos.into_iter().enumerate().map(|(j, t)| (Some(F::Discos(j)), t)));
     v
@@ -2582,9 +2582,9 @@ fn mide_rom(camino: &str) -> Result<u64, String> {
     let ses = Sesion::abrir().ok_or_else(|| String::from("sin servicio de archivos"))?;
     let (e, _, tam, _, modo) = ses.pedir_bytes(a::BUSCAR, raiz, 1, 0, resto.as_bytes());
     match e {
-        a::BIEN if ((modo >> 16) & 0xff) as u8 != a::FICHERO => Err(String::from(tr(916, "no es un fichero"))),
+        a::BIEN if ((modo >> 16) & 0xff) as u8 != a::FICHERO => Err(String::from(tr(916, "not a file"))),
         a::BIEN => Ok(tam),
-        a::NO_EXISTE => Err(String::from(tr(917, "ya no está"))),
+        a::NO_EXISTE => Err(String::from(tr(917, "no longer there"))),
         e => Err(alloc::format!("no se deja mirar ({})", e)),
     }
 }
@@ -2659,31 +2659,31 @@ fn guardar_rom_amiga(e: &rom_amiga::Eleccion) -> String {
 /// Las filas de Ajustes > Caja Amiga: la ROM en uso, "Elegir ROM…", "Usar AROS" y, tras elegir, las de
 /// `Home:Amiga/ROM`.
 fn lineas_amiga(aj: &AjAmiga) -> Vec<String> {
-    let elegido = |si: bool| if si { alloc::format!(" · {}", tr(32, "elegido")) } else { String::new() };
+    let elegido = |si: bool| if si { alloc::format!(" · {}", tr(32, "selected")) } else { String::new() };
     let en_uso = match &aj.eleccion {
-        rom_amiga::Eleccion::Aros => String::from(tr(918, "AROS (la libre, de serie)")),
+        rom_amiga::Eleccion::Aros => String::from(tr(918, "AROS (the free one, default)")),
         rom_amiga::Eleccion::Rom(c) => match mide_rom(c) {
             Ok(t) if rom_amiga::largo_valido(t) => alloc::format!("{} ({})", c, rom_amiga::tamano_visible(t)),
-            Ok(t) => trf(919, "{} · mide {}: va la de AROS", &[c, &rom_amiga::tamano_visible(t)]),
-            Err(porque) => trf(920, "{} · {}: va la de AROS", &[c, &porque]),
+            Ok(t) => trf(919, "{} · {} long: AROS is used", &[c, &rom_amiga::tamano_visible(t)]),
+            Err(porque) => trf(920, "{} · {}: AROS is used", &[c, &porque]),
         },
     };
-    let mut l = alloc::vec![trf(921, "ROM del Amiga: {}", &[&en_uso])];
+    let mut l = alloc::vec![trf(921, "Amiga ROM: {}", &[&en_uso])];
     if let Some(p) = &aj.problema {
         l[0].push_str(&alloc::format!(" ({})", p));
     }
-    l.push(trf(922, "Elegir ROM… (en {})", &[&rom_amiga::CAJON]));
-    l.push(alloc::format!("{}{}", tr(923, "Usar AROS"), elegido(aj.eleccion == rom_amiga::Eleccion::Aros)));
+    l.push(trf(922, "Choose ROM… (in {})", &[&rom_amiga::CAJON]));
+    l.push(alloc::format!("{}{}", tr(923, "Use AROS"), elegido(aj.eleccion == rom_amiga::Eleccion::Aros)));
     if let Some(roms) = &aj.roms {
         if roms.is_empty() {
-            l.push(trf(924, "En {} no hay nada: pon ahí tu ROM", &[&rom_amiga::CAJON]));
+            l.push(trf(924, "There is nothing in {}: put your ROM there", &[&rom_amiga::CAJON]));
         }
         for (n, t) in roms {
             let camino = rom_amiga::camino_en_cajon(n);
             if rom_amiga::largo_valido(*t) {
                 l.push(alloc::format!("{}{}", trf(925, "ROM: {} · {}", &[n, &rom_amiga::tamano_visible(*t)]), elegido(aj.eleccion == rom_amiga::Eleccion::Rom(camino))));
             } else {
-                l.push(trf(926, "{} · {}: no es una ROM (256 KB, 512 KB o 1 MB)", &[n, &rom_amiga::tamano_visible(*t)]));
+                l.push(trf(926, "{} · {}: not a ROM (256 KB, 512 KB or 1 MB)", &[n, &rom_amiga::tamano_visible(*t)]));
             }
         }
     }
@@ -2726,20 +2726,20 @@ fn cambiar_amiga(aj: &mut AjAmiga, k: usize) -> Option<String> {
 /// Las filas de Ajustes > Sonido.
 fn lineas_sonido(a: &AjSonido) -> Vec<String> {
     let latencia = match a.latencia {
-        1 => tr(901, "para tocar (64 cuadros, 1,3 ms)"),
-        2 => tr(902, "ahorro (1.024 cuadros, 21 ms)"),
-        _ => tr(903, "normal (256 cuadros, 5,3 ms)"),
+        1 => tr(901, "for playing (64 frames, 1.3 ms)"),
+        2 => tr(902, "saving (1,024 frames, 21 ms)"),
+        _ => tr(903, "normal (256 frames, 5.3 ms)"),
     };
     alloc::vec![
-        String::from(tr(904, "Abrir el mezclador Sonido")),
-        trf(905, "Tema de los sonidos: {}", &[&TEMAS_SONIDO[a.tema as usize % 3]]),
-        trf(906, "Sonidos del sistema: {}", &[&si_no(a.sonidos)]),
-        trf(907, "Volumen de los sonidos: {} %", &[&a.volumen_sonidos]),
-        trf(908, "Ecualizador: {}", &[&PREAJUSTES_SONIDO[a.preajuste as usize % 8]]),
-        trf(909, "Limitador: {}", &[&si_no(a.limitador)]),
-        trf(910, "Sonido espacial: {}", &[&ESPACIAL[a.espacial as usize % 3]]),
-        trf(911, "Latencia: {}", &[&latencia]),
-        String::from(tr(912, "Probar el sonido de aviso")),
+        String::from(tr(904, "Open the Sound mixer")),
+        trf(905, "Sound theme: {}", &[&TEMAS_SONIDO[a.tema as usize % 3]]),
+        trf(906, "System sounds: {}", &[&si_no(a.sonidos)]),
+        trf(907, "Volume of the sounds: {} %", &[&a.volumen_sonidos]),
+        trf(908, "Equalizer: {}", &[&PREAJUSTES_SONIDO[a.preajuste as usize % 8]]),
+        trf(909, "Limiter: {}", &[&si_no(a.limitador)]),
+        trf(910, "Spatial sound: {}", &[&ESPACIAL[a.espacial as usize % 3]]),
+        trf(911, "Latency: {}", &[&latencia]),
+        String::from(tr(912, "Try the notification sound")),
     ]
 }
 
@@ -2783,7 +2783,7 @@ fn cambiar_sonido(a: &mut AjSonido, k: usize) -> Option<String> {
 /// Sin nada concedido, una fila que lo dice (Quitar no hace nada en ella: no hay qué).
 fn filas(lista: &[(String, String)]) -> String {
     if lista.is_empty() {
-        return String::from(tr(84, "Ningún programa tiene permisos concedidos"));
+        return String::from(tr(84, "No program has been granted permissions"));
     }
     let f: Vec<String> = lista.iter().map(|(p, s)| alloc::format!("{} · {}", p, s).replace('|', "¦")).collect();
     f.join("|")
@@ -2970,22 +2970,22 @@ fn aplicar_avisos_y_cc(dados: &mut (Option<avisos_ajustes::Ajustes>, Option<cc_r
 
 /// Las filas de Ajustes > Avisos (Intro cambia una a la siguiente opción).
 fn lineas_avisos(a: &avisos_ajustes::Ajustes) -> Vec<String> {
-    let tiempo = |ms: u32| if ms == 0 { String::from(tr(210, "hasta cerrarlo")) } else { alloc::format!("{} s", ms / 1000) };
+    let tiempo = |ms: u32| if ms == 0 { String::from(tr(210, "until closed")) } else { alloc::format!("{} s", ms / 1000) };
     let horario = match a.horario {
         Some(h) => alloc::format!("{:02}:{:02} a {:02}:{:02}", h.desde / 60, h.desde % 60, h.hasta / 60, h.hasta % 60),
-        None => String::from(tr(211, "sin horario")),
+        None => String::from(tr(211, "no schedule")),
     };
     alloc::vec![
-        trf(212, "Dónde salen: {}", &[&a.posicion.nombre()]),
-        trf(213, "Animación: {} ms", &[&a.animacion_ms]),
-        trf(214, "Tiempo de los avisos normales: {}", &[&tiempo(a.tiempos_ms[1])]),
-        trf(215, "Tiempo de los urgentes: {}", &[&tiempo(a.tiempos_ms[2])]),
-        trf(216, "Barra de tiempo: {}", &[&si_no(a.barra_tiempo)]),
-        trf(217, "Los urgentes salen con no molestar: {}", &[&si_no(a.urgentes_pasan)]),
-        trf(218, "No molestar programado: {}", &[&horario]),
-        trf(219, "Sin el texto en los emergentes: {}", &[&si_no(a.privado)]),
-        trf(220, "Un clic en el aviso hace su acción: {}", &[&si_no(a.cuerpo_hace_accion)]),
-        trf(221, "Días en el historial: {}", &[&if a.dias_historial == 0 { String::from(tr(222, "siempre")) } else { alloc::format!("{}", a.dias_historial) }]),
+        trf(212, "Where they appear: {}", &[&a.posicion.nombre()]),
+        trf(213, "Animation: {} ms", &[&a.animacion_ms]),
+        trf(214, "Time for normal notifications: {}", &[&tiempo(a.tiempos_ms[1])]),
+        trf(215, "Time for urgent ones: {}", &[&tiempo(a.tiempos_ms[2])]),
+        trf(216, "Time bar: {}", &[&si_no(a.barra_tiempo)]),
+        trf(217, "Urgent ones show in do not disturb: {}", &[&si_no(a.urgentes_pasan)]),
+        trf(218, "Scheduled do not disturb: {}", &[&horario]),
+        trf(219, "No text in popups: {}", &[&si_no(a.privado)]),
+        trf(220, "A click on the notification runs its action: {}", &[&si_no(a.cuerpo_hace_accion)]),
+        trf(221, "Days in the history: {}", &[&if a.dias_historial == 0 { String::from(tr(222, "always")) } else { alloc::format!("{}", a.dias_historial) }]),
     ]
 }
 
@@ -3024,20 +3024,20 @@ fn lineas_cc(r: &cc_rejilla::Rejilla) -> Vec<String> {
     let mut l: Vec<String> = r.puestos().iter().enumerate().map(|(k, p)| {
         let d = p.def();
         let ancho = if p.w2 % 2 == 0 { alloc::format!("{}", p.w2 / 2) } else { alloc::format!("{},5", p.w2 / 2) };
-        let mut t = trf(230, "{}. {} · {} columnas", &[&(k + 1), &d.nombre, &ancho]);
+        let mut t = trf(230, "{}. {} · {} columns", &[&(k + 1), &d.nombre, &ancho]);
         if p.pequeno {
-            t.push_str(tr(231, " · pequeño"));
+            t.push_str(tr(231, " · small"));
         }
         if !d.disponible {
-            t.push_str(tr(232, " · aún no disponible"));
+            t.push_str(tr(232, " · not available yet"));
         }
         t
     }).collect();
     for d in cc_rejilla::CATALOGO.iter().filter(|d| !r.puestos().iter().any(|p| p.def().id == d.id)) {
-        l.push(trf(233, "Añadir: {}", &[&d.nombre]));
+        l.push(trf(233, "Add: {}", &[&d.nombre]));
     }
-    l.push(trf(234, "Columnas: {}", &[&r.columnas]));
-    l.push(String::from(tr(235, "Volver a lo de serie")));
+    l.push(trf(234, "Columns: {}", &[&r.columnas]));
+    l.push(String::from(tr(235, "Back to defaults")));
     l
 }
 
@@ -3141,47 +3141,47 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let d_lado = arbol.crear(Desplazable, &[(atr::MINIMO, Valor::Int(200))]);
     let d_der = arbol.crear(Desplazable, &[(atr::MINIMO, Valor::Int(200))]);
     // S55: los marcos con título de cada parte (la tarjeta de Material 3, el grupo con marco de MUI).
-    let rq_tema = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(996, "Tema").into()))]);
-    let rq_cajas = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(997, "Cajas").into()))]);
-    let rq_fondos = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(998, "Fondos e iconos").into()))]);
-    let rq_mosaicos = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(999, "Mosaicos del panel").into()))]);
+    let rq_tema = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(996, "Theme").into()))]);
+    let rq_cajas = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(997, "Boxes").into()))]);
+    let rq_fondos = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(998, "Wallpapers and icons").into()))]);
+    let rq_mosaicos = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(999, "Quick panel tiles").into()))]);
     // El marco de la lista con su barra de botones (Permisos, Monitor, Cuentas), sin título.
     let rq_lista = arbol.crear(Recuadro, &[]);
     // (sin peso: lo que sobre es para lo que crece, como la lista; el hueco solo empuja los botones abajo)
     let relleno = arbol.crear(Hueco, &[(atr::PESO, Valor::Int(0))]);
     // Apariencia (2026-12-01): sus controles, creados antes que la lista y los botones: Tab va en el orden en que se
     // crearon (de la lista de la izquierda al modo, el color, la paleta, las cajas, la escala, la memoria y la lista).
-    let ap_modo_t = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(tr(929, "Modo").into()))]);
-    let ap_color_t = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(tr(930, "Color de acento").into()))]);
-    let ap_modo = arbol.crear(Segmentado, &[(atr::OPCIONES, Valor::Texto(alloc::format!("{}|{}", tr(33, "Modo claro"), tr(34, "Modo oscuro")))), (atr::VALOR, Valor::Int(0))]);
+    let ap_modo_t = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(tr(929, "Mode").into()))]);
+    let ap_color_t = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(tr(930, "Accent color").into()))]);
+    let ap_modo = arbol.crear(Segmentado, &[(atr::OPCIONES, Valor::Texto(alloc::format!("{}|{}", tr(33, "Light mode"), tr(34, "Dark mode")))), (atr::VALOR, Valor::Int(0))]);
     let ap_color = arbol.crear(Muestras, &[(atr::OPCIONES, Valor::Texto(COLORES.iter().map(|c| alloc::format!("{:06x}", c.1 & 0xff_ffff)).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0))]);
-    let ap_fondo = arbol.crear(Interruptor, &[(atr::ETIQUETA, Valor::Texto(tr(36, "Paleta del fondo").into())), (atr::VALOR, Valor::Bool(false))]);
-    let ap_cajas = arbol.crear(Interruptor, &[(atr::ETIQUETA, Valor::Texto(tr(38, "Programas de las cajas: como DashOS").into())), (atr::VALOR, Valor::Bool(true))]);
-    let ap_escala = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(ESCALAS_AMIGA.iter().map(|&e| escala_visible(e)).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(927, "Ampliar ventanas Amiga").into()))]);
-    let ap_memoria = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(MEMORIAS_AMIGA.iter().map(|m| alloc::format!("{} MB", m)).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(928, "Memoria de la caja Amiga").into()))]);
-    let ap_linux = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(TOPES_LINUX.iter().map(|&m| if m == 0 { String::from(tr(932, "Automático")) } else { alloc::format!("{} MB", m) }).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(931, "Tope de la caja Linux").into()))]);
+    let ap_fondo = arbol.crear(Interruptor, &[(atr::ETIQUETA, Valor::Texto(tr(36, "Wallpaper palette").into())), (atr::VALOR, Valor::Bool(false))]);
+    let ap_cajas = arbol.crear(Interruptor, &[(atr::ETIQUETA, Valor::Texto(tr(38, "Sandboxed programs: DashOS look").into())), (atr::VALOR, Valor::Bool(true))]);
+    let ap_escala = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(ESCALAS_AMIGA.iter().map(|&e| escala_visible(e)).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(927, "Scale Amiga windows").into()))]);
+    let ap_memoria = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(MEMORIAS_AMIGA.iter().map(|m| alloc::format!("{} MB", m)).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(928, "Amiga sandbox memory").into()))]);
+    let ap_linux = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(TOPES_LINUX.iter().map(|&m| if m == 0 { String::from(tr(932, "Automatic")) } else { alloc::format!("{} MB", m) }).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(931, "Linux sandbox limit").into()))]);
     // Material 3: la categoría como título y su explicación como texto secundario; Quitar, tonal; Cerrar, de texto.
     let titulo = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(1))]);
     let explica = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(2)), (atr::PARTIR, Valor::Bool(true))]);
     let permisos = arbol.crear(Lista, &[(atr::OPCIONES, Valor::Texto(String::new())), (atr::FILAS, Valor::Int(4)), (atr::VALOR, Valor::Int(-1))]);
     // S55: Centro de control: cambiar el ancho del mosaico elegido, añadir uno, las columnas y volver a lo de serie.
-    let cc_ancho = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(1000, "Ancho").into())), (atr::ESTILO, Valor::Int(2))]);
-    let cc_anadir = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(String::new())), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(1001, "Añadir al panel").into())), (atr::PESO, Valor::Int(0))]);
-    let cc_anadir_b = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(1002, "Añadir").into())), (atr::ESTILO, Valor::Int(1))]);
+    let cc_ancho = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(1000, "Width").into())), (atr::ESTILO, Valor::Int(2))]);
+    let cc_anadir = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(String::new())), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(1001, "Add to panel").into())), (atr::PESO, Valor::Int(0))]);
+    let cc_anadir_b = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(1002, "Add").into())), (atr::ESTILO, Valor::Int(1))]);
     let cc_columnas = arbol.crear(Ciclo, &[
         (atr::OPCIONES, Valor::Texto((cc_rejilla::MIN_COLUMNAS..=cc_rejilla::MAX_COLUMNAS).map(|c| alloc::format!("{}", c)).collect::<Vec<_>>().join("|"))),
         (atr::VALOR, Valor::Int(0)),
-        (atr::ETIQUETA, Valor::Texto(tr(1003, "Columnas").into())),
+        (atr::ETIQUETA, Valor::Texto(tr(1003, "Columns").into())),
         (atr::PESO, Valor::Int(0)),
     ]);
-    let cc_serie = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(235, "Volver a lo de serie").into())), (atr::ESTILO, Valor::Int(2))]);
+    let cc_serie = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(235, "Back to defaults").into())), (atr::ESTILO, Valor::Int(2))]);
     // Ajustes > Barra: el editor de las zonas (no mide nada en las demás categorías).
     let editor = arbol.crear(barra_editor::EditorBarra, &[(barra_editor::ACTIVO, Valor::Bool(false)), (barra_editor::ANADIR, Valor::Int(-1))]);
-    let quitar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(85, "Quitar").into())), (atr::ESTILO, Valor::Int(1))]);
-    let cerrar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(86, "Cerrar").into())), (atr::ESTILO, Valor::Int(2))]);
+    let quitar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(85, "Remove").into())), (atr::ESTILO, Valor::Int(1))]);
+    let cerrar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(86, "Close").into())), (atr::ESTILO, Valor::Int(2))]);
     // Ajustes en texto: Usar y Cancelar (Guardar es el botón de Quitar en Apariencia), como en las Prefs del Amiga.
-    let usar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(97, "Usar").into())), (atr::ESTILO, Valor::Int(2))]);
-    let cancelar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(98, "Cancelar").into())), (atr::ESTILO, Valor::Int(2))]);
+    let usar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(97, "Use").into())), (atr::ESTILO, Valor::Int(2))]);
+    let cancelar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(98, "Cancel").into())), (atr::ESTILO, Valor::Int(2))]);
     let marca = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new()))]);
     arbol.notificar(quitar, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto("quitar".into())));
     arbol.notificar(permisos, atr::DOBLE, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto("elegir".into())));
@@ -3189,8 +3189,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     arbol.notificar(usar, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto("usar".into())));
     arbol.notificar(cancelar, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto("cancelar".into())));
     // Rama `cuentas-2`: en Cuentas, el nombre para una cuenta nueva o un grupo, y el botón de los grupos.
-    let campo = arbol.crear(Campo, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ETIQUETA, Valor::Texto(tr(114, "Nombre (cuenta nueva o grupo)").into()))]);
-    let grupo = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(115, "Grupo").into())), (atr::ESTILO, Valor::Int(2))]);
+    let campo = arbol.crear(Campo, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ETIQUETA, Valor::Texto(tr(114, "Name (new account or group)").into()))]);
+    let grupo = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(115, "Group").into())), (atr::ESTILO, Valor::Int(2))]);
     arbol.notificar(grupo, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto("grupo".into())));
     for (o, que) in [(cc_ancho, "cc-ancho"), (cc_anadir_b, "cc-anadir"), (cc_serie, "cc-serie")] {
         arbol.notificar(o, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto(que.into())));
@@ -3328,37 +3328,37 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     };
     let poner = |i: &mut Interfaz, cat: usize, lista: &[(String, String)], reg: &[String]| {
         let (explicacion, contenido) = if cat == PERMISOS {
-            (tr(87, "Lo que cada programa puede usar. Quitarlo lo revoca ya."), filas(lista))
+            (tr(87, "What each program may use. Removing a permission revokes it immediately."), filas(lista))
         } else if cat == SEGURIDAD {
-            (tr(88, "Lo que se ha negado y los fallos, lo último primero."), reg.join("|"))
+            (tr(88, "Denied requests and crashes, most recent first."), reg.join("|"))
         } else if cat == DISCOS {
-            (tr(89, "Cuánto ocupa lo guardado."), reg.join("|"))
+            (tr(89, "How much space your data takes up."), reg.join("|"))
         } else if cat == APARIENCIA {
-            (tr(90, "Modo, color y fondo. Intro o doble clic para elegir."), reg.join("|"))
+            (tr(90, "Mode, color and wallpaper. Press Enter or double-click to select."), reg.join("|"))
         } else if cat == PANTALLAS {
-            (tr(91, "Lo que dice el compositor de cada pantalla."), reg.join("|"))
+            (tr(91, "What the compositor reports for each display."), reg.join("|"))
         } else if cat == MONITOR_SIS {
-            (tr(92, "Lo tuyo con detalle; lo demás, sumado."), reg.join("|"))
+            (tr(92, "Your processes in detail; everything else, summed up."), reg.join("|"))
         } else if cat == PANEL_FONDO {
-            (tr(93, "Los menús y el monitor del fondo. Intro cambia una fila."), reg.join("|"))
+            (tr(93, "The menus and the monitor on the desktop. Press Enter to change a row."), reg.join("|"))
         } else if cat == CUENTAS {
-            (tr(116, "Quién usa el equipo; los cambios, con un administrador."), reg.join("|"))
+            (tr(116, "Who uses this computer; changes, with an administrator."), reg.join("|"))
         } else if cat == BARRA_CAT {
-            (tr(125, "Las barras y sus widgets, como en DMS. Lo que se cambia se ve ya."), reg.join("|"))
+            (tr(125, "The bars and their widgets, as in DMS. Changes show at once."), reg.join("|"))
         } else if cat == AVISOS_CAT {
-            (tr(236, "Los emergentes y el no molestar, como en DMS. Intro cambia una fila; se ve ya."), reg.join("|"))
+            (tr(236, "Popups and do not disturb, as in DMS. Enter changes a row; it shows at once."), reg.join("|"))
         } else if cat == PANEL_CC {
-            (tr(237, "Qué sale en el panel rápido y en qué orden. Intro cambia el ancho o añade; se ve ya."), reg.join("|"))
+            (tr(237, "What the quick panel shows and in what order. Enter changes the width or adds; it shows at once."), reg.join("|"))
         } else if cat == DOCK {
-            (tr(161, "El dock, los avisos en pantalla y los discos del escritorio, como en DMS. Intro cambia una fila."), reg.join("|"))
+            (tr(161, "The dock, the on-screen notices and the desktop disks, as in DMS. Enter changes a row."), reg.join("|"))
         } else if cat == VENTANAS_CAT {
-            (tr(995, "Cómo se ponen las ventanas: en mosaico como niri, el hueco, los anchos y las guías al arrastrar. Intro cambia una fila; se ve ya."), reg.join("|"))
+            (tr(995, "How windows are placed: tiled like niri, the gap, the widths and the drag guides. Enter changes a row; it applies at once."), reg.join("|"))
         } else if cat == SONIDO_CAT {
-            (tr(913, "Sonidos, efectos y latencia. Intro cambia una fila."), reg.join("|"))
+            (tr(913, "Sounds, effects and latency. Enter changes a row."), reg.join("|"))
         } else if cat == AMIGA_CAT {
-            (tr(915, "La ROM de la máquina entera: un Kickstart tuyo o AROS. Intro o doble clic para elegir; vale al arrancarla."), reg.join("|"))
+            (tr(915, "The ROM of the whole machine: your own Kickstart or AROS. Enter or double-click to choose; it applies when the machine starts."), reg.join("|"))
         } else {
-            (tr(94, "El sistema."), reg.join("|"))
+            (tr(94, "The system."), reg.join("|"))
         };
         i.arbol.poner(titulo, atr::TEXTO, Valor::Texto(nombre_categoria(cat).into()));
         i.arbol.poner(explica, atr::TEXTO, Valor::Texto(explicacion.into()));
@@ -3381,23 +3381,23 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         i.arbol.poner(permisos, atr::ELASTICO, Valor::Bool(true));
         i.arbol.poner(editor, barra_editor::ACTIVO, Valor::Bool(cat == BARRA_CAT));
         let texto_quitar = match cat {
-            MONITOR_SIS => tr(95, "Cerrar proceso"),
-            APARIENCIA | BARRA_CAT => tr(99, "Guardar"),
-            CUENTAS => tr(117, "Borrar"),
-            _ => tr(85, "Quitar"),
+            MONITOR_SIS => tr(95, "End Process"),
+            APARIENCIA | BARRA_CAT => tr(99, "Save"),
+            CUENTAS => tr(117, "Delete"),
+            _ => tr(85, "Remove"),
         };
         i.arbol.poner(quitar, atr::TEXTO, Valor::Texto(texto_quitar.into()));
         // Rama `cuentas-2`: en Cuentas, Cancelar es "Nueva cuenta" y Usar es "Mi contraseña". En Centro de control, Usar
         // y Cancelar mueven el mosaico elegido.
         let texto_usar = match cat {
-            CUENTAS => tr(118, "Mi contraseña"),
-            PANEL_CC => tr(238, "Subir"),
-            _ => tr(97, "Usar"),
+            CUENTAS => tr(118, "My password"),
+            PANEL_CC => tr(238, "Up"),
+            _ => tr(97, "Use"),
         };
         let texto_cancelar = match cat {
-            CUENTAS => tr(119, "Crear"),
-            PANEL_CC => tr(239, "Bajar"),
-            _ => tr(98, "Cancelar"),
+            CUENTAS => tr(119, "Create"),
+            PANEL_CC => tr(239, "Down"),
+            _ => tr(98, "Cancel"),
         };
         i.arbol.poner(usar, atr::TEXTO, Valor::Texto(texto_usar.into()));
         i.arbol.poner(cancelar, atr::TEXTO, Valor::Texto(texto_cancelar.into()));
@@ -3495,7 +3495,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         e.empezar(COMPOSITOR, wl_compositor::req::CREATE_SURFACE).uint(SUPERFICIE).fin();
         e.empezar(XDG, xdg_wm_base::req::GET_XDG_SURFACE).uint(XDG_SUPERFICIE).uint(SUPERFICIE).fin();
         e.empezar(XDG_SUPERFICIE, xdg_surface::req::GET_TOPLEVEL).uint(VENTANA).fin();
-        e.empezar(VENTANA, xdg_toplevel::req::SET_TITLE).texto(Some(tr(96, "Centro de control"))).fin();
+        e.empezar(VENTANA, xdg_toplevel::req::SET_TITLE).texto(Some(tr(96, "Settings"))).fin();
         // S55: no se deja hacer más pequeña de lo que pide su interfaz.
         e.empezar(VENTANA, xdg_toplevel::req::SET_MIN_SIZE).int(min_dicho.0).int(min_dicho.1).fin();
         // La barra de DashOS, antes del primer commit.
@@ -3803,7 +3803,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
             if cat == CUENTAS {
                 let v = i.arbol.leer(permisos, atr::VALOR).map_or(-1, Valor::int);
                 let borrada = usize::try_from(v).ok().and_then(|k| filas_cuentas.get(k)).is_some_and(|f| f.borrada);
-                let texto = if borrada { tr(120, "Devolver") } else { tr(117, "Borrar") };
+                let texto = if borrada { tr(120, "Restore") } else { tr(117, "Delete") };
                 if i.arbol.leer(quitar, atr::TEXTO).map(Valor::texto).as_deref() != Some(texto) {
                     i.arbol.poner(quitar, atr::TEXTO, Valor::Texto(texto.into()));
                     cambio = true;
@@ -3822,10 +3822,10 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                 // Lo que se pide, en las palabras de la tanda (`dashos::tanda`), y para decirlo.
                 let pedido: Result<String, &str> = match (que.as_str(), elegida) {
                     ("usar", _) => Ok(String::new()),
-                    ("cancelar", _) if escrito.is_empty() || escrito.contains(char::is_whitespace) => Err(tr(121, "Escribe arriba el nombre de la cuenta nueva")),
+                    ("cancelar", _) if escrito.is_empty() || escrito.contains(char::is_whitespace) => Err(tr(121, "Type above the name of the new account")),
                     ("cancelar", _) => Ok(alloc::format!("create {} 0", escrito)),
-                    (_, None) => Err(tr(122, "Elige una cuenta en la lista")),
-                    ("grupo", _) if escrito.is_empty() || escrito.contains(char::is_whitespace) => Err(tr(123, "Escribe arriba el nombre del grupo")),
+                    (_, None) => Err(tr(122, "Choose an account in the list")),
+                    ("grupo", _) if escrito.is_empty() || escrito.contains(char::is_whitespace) => Err(tr(123, "Type above the name of the group")),
                     ("grupo", Some(f)) => Ok(alloc::format!("{} {} {}", if f.grupos.contains(&escrito) { "leave" } else { "join" }, f.nombre, escrito)),
                     (_, Some(f)) => Ok(alloc::format!("{} {}", if f.borrada { "restore" } else { "delete" }, f.nombre)),
                 };
@@ -4235,7 +4235,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                             cambio = true;
                         }
                         // Rama `fondos`: la herramienta de fondos (la última fila). La abre `fondo`, encima de todo.
-                        k if k as usize + 1 == FILAS_FIJAS + lineas_registro.len() && lineas_registro.last().is_some_and(|l| l.starts_with(tr(240, "Fondos de escritorio: abrir la herramienta…"))) => {
+                        k if k as usize + 1 == FILAS_FIJAS + lineas_registro.len() && lineas_registro.last().is_some_and(|l| l.starts_with(tr(240, "Desktop wallpapers: open the wallpaper tool…"))) => {
                             let (estado, ..) = al_fondo("abrir");
                             println!("  [centro] Apariencia: abre la herramienta de fondos: {}", estado);
                         }

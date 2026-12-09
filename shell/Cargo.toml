@@ -8,3 +8,7 @@ description = "El Shell nativo de DashOS, al estilo de AmigaDOS: patrones, plant
 [lib]
 name = "shell"
 path = "src/lib.rs"
+
+[dependencies]
+# S53, fase 3: los textos del Shell y de las órdenes, por catálogo (`textos`).
+idioma = { package = "dashos-idioma", path = "../idioma" }

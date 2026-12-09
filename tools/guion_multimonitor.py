@@ -144,7 +144,8 @@ def principal():
     t = esperar(lambda t: "[centro] Permisos en pantalla" in t, total)
     if t is None:
         return
-    if esperar(lambda t: "[barra] título: Centro de control" in t, 3) is None:
+    # S53: sin sesión, el centro sale en inglés ("Settings"); con el castellano, "Centro de control".
+    if esperar(lambda t: "[barra] título: Centro de control" in t or "[barra] título: Settings" in t, 3) is None:
         v = re.findall(r"\[compositor\] ventana de centro en \((\d+), (\d+)\)", texto())
         if v:
             ir_a(int(v[-1][0]) + 420, int(v[-1][1]) + 20)

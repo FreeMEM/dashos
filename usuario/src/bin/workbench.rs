@@ -404,7 +404,7 @@ fn tamano_visible(b: u64) -> String {
         1 => String::from(tr(1, "1 byte")),
         0..1024 => trf(2, "{} bytes", &[&b]),
         1024..1_048_576 => trf(3, "{} KB", &[&b.div_ceil(1024)]),
-        _ => trf(4, "{},{} MB", &[&(b / 1_048_576), &(b % 1_048_576 * 10 / 1_048_576)]),
+        _ => trf(4, "{}.{} MB", &[&(b / 1_048_576), &(b % 1_048_576 * 10 / 1_048_576)]),
     }
 }
 
@@ -678,15 +678,15 @@ fn pintar_contenido(l: &mut Lienzo, r: Rect, cj: &Cajon, t: &Tema, f: &mut Fuent
     l.redondeado(r, 12, t.contenedor_bajo());
     l.recortar(r);
     if cj.entradas.is_empty() {
-        centrado(f, l, r.x + r.w / 2, r.y + r.h / 2, tr(5, "Vacío"), 14, t.sobre_variante_superficie);
+        centrado(f, l, r.x + r.w / 2, r.y + r.h / 2, tr(5, "Empty"), 14, t.sobre_variante_superficie);
     }
     let x_tam = r.x + r.w - 140;
     let x_fecha = r.x + r.w - 124;
     if cj.lista {
-        m.dibujar(l, r.x + 48, r.y + 17, tr(6, "Nombre"), 12, t.sobre_variante_superficie);
-        let w = m.medir(tr(7, "Tamaño"), 12).ancho;
-        m.dibujar(l, x_tam - w, r.y + 17, tr(7, "Tamaño"), 12, t.sobre_variante_superficie);
-        m.dibujar(l, x_fecha, r.y + 17, tr(8, "Fecha"), 12, t.sobre_variante_superficie);
+        m.dibujar(l, r.x + 48, r.y + 17, tr(6, "Name"), 12, t.sobre_variante_superficie);
+        let w = m.medir(tr(7, "Size"), 12).ancho;
+        m.dibujar(l, x_tam - w, r.y + 17, tr(7, "Size"), 12, t.sobre_variante_superficie);
+        m.dibujar(l, x_fecha, r.y + 17, tr(8, "Date"), 12, t.sobre_variante_superficie);
     }
     for (i, c) in celdas(r, cj) {
         let e = &cj.entradas[i];
@@ -775,8 +775,8 @@ enum Opcion {
 
 fn texto_opcion(o: Opcion) -> &'static str {
     match o {
-        Opcion::Abrir => tr(36, "Abrir"),
-        Opcion::Informacion => tr(37, "Información"),
+        Opcion::Abrir => tr(36, "Open"),
+        Opcion::Informacion => tr(37, "Information"),
     }
 }
 
@@ -881,7 +881,7 @@ fn pintar_panel(px: &mut [u32], w: i32, h: i32, p: &Panel, t: &Tema, medio: &mut
     if p.aj.titulo {
         let cy = caja.y + m.relleno + m.cabecera / 2;
         simbolos.pintar(&mut l, caja.x + 14, cy - 9, 18, kit::iconos::simbolo::HARD_DRIVE, t.sobre_variante_superficie);
-        let titulo = tr(38, "Discos");
+        let titulo = tr(38, "Disks");
         let mm = medio.medir(titulo, 13);
         medio.dibujar(&mut l, caja.x + 40, cy + (mm.sube - mm.baja) / 2, titulo, 13, t.sobre_variante_superficie);
     }
@@ -916,9 +916,9 @@ fn pintar_panel(px: &mut [u32], w: i32, h: i32, p: &Panel, t: &Tema, medio: &mut
         let usado = discos_modelo::usado_milesimas(tj.vol.mide, tj.vol.libre);
         let medido = tj.vol.mide > 0;
         let libre = if medido {
-            trf(39, "{} libres de {}", &[&discos_modelo::tamano_corto(tj.vol.libre.min(tj.vol.mide)), &discos_modelo::tamano_corto(tj.vol.mide)])
+            trf(39, "{} free of {}", &[&discos_modelo::tamano_corto(tj.vol.libre.min(tj.vol.mide)), &discos_modelo::tamano_corto(tj.vol.mide)])
         } else {
-            String::from(tr(40, "sin medir"))
+            String::from(tr(40, "not measured"))
         };
         let (b_nombre, b_libre) = if p.aj.espacio { (c.y + m.tarjeta * 21 / 60, c.y + m.tarjeta * 38 / 60) } else { (c.y + m.tarjeta * 22 / 48, c.y + m.tarjeta * 38 / 48) };
         let porcentaje = alloc::format!("{} %", (usado + 5) / 10);
@@ -1733,10 +1733,10 @@ impl App {
         // El título: el camino, con lo de delante cortado si es largo.
         let corto = if texto.chars().count() > 28 { alloc::format!("…{}", &texto[texto.len() - texto.chars().rev().take(27).map(char::len_utf8).sum::<usize>()..]) } else { texto.clone() };
         let titulo = texto_obj(&mut arbol, &corto, 1);
-        let cerrar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(9, "Cerrar").into())), (atr::ESTILO, Valor::Int(2))]);
+        let cerrar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(9, "Close").into())), (atr::ESTILO, Valor::Int(2))]);
         let estado = texto_obj(&mut arbol, "", 2);
-        let vista = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(10, "Lista").into())), (atr::ESTILO, Valor::Int(1))]);
-        let info = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(11, "Información").into())), (atr::ESTILO, Valor::Int(1))]);
+        let vista = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(10, "List").into())), (atr::ESTILO, Valor::Int(1))]);
+        let info = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(11, "Information").into())), (atr::ESTILO, Valor::Int(1))]);
         let hueco = arbol.crear(Hueco, &[]);
         let marca = texto_obj(&mut arbol, "", 0);
         for (o, que) in [(vista, "vista"), (info, "info"), (cerrar, "cerrar")] {
@@ -1762,8 +1762,8 @@ impl App {
     fn poner_estado(i: &mut Interfaz, cj: &mut Cajon, aviso: Option<&str>) {
         let t = match aviso {
             Some(a) => String::from(a),
-            None if cj.entradas.len() == 1 => String::from(tr(12, "1 elemento")),
-            None => trf(13, "{} elementos", &[&cj.entradas.len()]),
+            None if cj.entradas.len() == 1 => String::from(tr(12, "1 item")),
+            None => trf(13, "{} items", &[&cj.entradas.len()]),
         };
         i.arbol.poner(cj.estado, atr::TEXTO, Valor::Texto(t));
     }
@@ -1807,10 +1807,10 @@ impl App {
             let aviso = if e.programa() && lugar.de_programas() {
                 let (estado, pid) = lanzar(&mut self.c, &e.nombre);
                 println!("  [workbench] lanza Programs/{}: {} (proceso {})", e.nombre, estado, pid);
-                if estado == 0 { trf(14, "En marcha: {}", &[&e.nombre]) } else { trf(15, "No se lanzó ({})", &[&estado]) }
+                if estado == 0 { trf(14, "Running: {}", &[&e.nombre]) } else { trf(15, "Could not launch ({})", &[&estado]) }
             } else {
                 println!("  [workbench] {} no se abre: solo se lanzan los programas de SYS:Programs", ruta);
-                String::from(tr(16, "Solo se lanzan los de Programs"))
+                String::from(tr(16, "Only programs in Programs can be launched"))
             };
             self.aviso_cajon(k, &aviso);
             return;
@@ -1845,7 +1845,7 @@ impl App {
             }
             Err(err) => {
                 println!("  [workbench] no abre {}: {}", ruta, err);
-                let aviso = if err == a::PROTEGIDO { trf(17, "Sin permiso para abrir {}", &[&e.nombre]) } else { trf(18, "No se abre {} ({})", &[&e.nombre, &err]) };
+                let aviso = if err == a::PROTEGIDO { trf(17, "No permission to open {}", &[&e.nombre]) } else { trf(18, "Cannot open {} ({})", &[&e.nombre, &err]) };
                 self.aviso_cajon(k, &aviso);
             }
         }
@@ -1867,7 +1867,7 @@ impl App {
         cj.lista = !cj.lista;
         cj.primera = 0;
         cj.ultimo = None;
-        v.i.arbol.poner(cj.vista, atr::TEXTO, Valor::Texto(String::from(if cj.lista { tr(19, "Iconos") } else { tr(10, "Lista") })));
+        v.i.arbol.poner(cj.vista, atr::TEXTO, Valor::Texto(String::from(if cj.lista { tr(19, "Icons") } else { tr(10, "List") })));
         // El botón cambia de ancho: se vuelve a colocar.
         v.i.colocar(Rect::new(0, 0, v.w, v.h));
         let detalle: Vec<String> = cj.entradas.iter().map(|e| {
@@ -1918,7 +1918,7 @@ impl App {
                 let r = self.ar.pedir(&mut self.c, a::BUSCAR, asa, 0, 0, nombre.as_bytes());
                 if r.e != a::BIEN {
                     println!("  [workbench] sin Información de {}/{}: {}", lugar.texto(), nombre, r.e);
-                    self.aviso_cajon(k, &trf(20, "Sin acceso a {}", &[&nombre]));
+                    self.aviso_cajon(k, &trf(20, "No access to {}", &[&nombre]));
                     return;
                 }
                 let ruta = alloc::format!("{}/{}", lugar.texto(), nombre);
@@ -1963,9 +1963,9 @@ impl App {
         // Home: (la Información de Work: y RAM: desde los discos decía "Por SYS").
         let puede = dueno == yo && raiz != RAIZ_SISTEMA;
         let porque = if raiz == RAIZ_SISTEMA {
-            tr(21, "Por SYS: solo se puede leer")
+            tr(21, "Through SYS: read-only")
         } else if dueno != yo {
-            tr(22, "Solo lo puede cambiar su dueño")
+            tr(22, "Only its owner can change it")
         } else {
             ""
         };
@@ -1981,29 +1981,29 @@ impl App {
         let titulo = texto_obj(&mut arbol, &nombre, 1);
         let cambiado = fecha(d.b);
         let que_es = match (tipo, padre.is_none()) {
-            (a::CAJON, true) if !ruta.contains('/') => trf(23, "Volumen · cambiado el {}", &[&cambiado]),
-            (a::CAJON, _) => trf(24, "Cajón · cambiado el {}", &[&cambiado]),
-            _ if modo & 0o111 != 0 => trf(25, "Programa · {} · cambiado el {}", &[&tamano_visible(d.a), &cambiado]),
-            _ => trf(26, "Fichero · {} · cambiado el {}", &[&tamano_visible(d.a), &cambiado]),
+            (a::CAJON, true) if !ruta.contains('/') => trf(23, "Volume · changed on {}", &[&cambiado]),
+            (a::CAJON, _) => trf(24, "Drawer · changed on {}", &[&cambiado]),
+            _ if modo & 0o111 != 0 => trf(25, "Program · {} · changed on {}", &[&tamano_visible(d.a), &cambiado]),
+            _ => trf(26, "File · {} · changed on {}", &[&tamano_visible(d.a), &cambiado]),
         };
         let linea1 = texto_obj(&mut arbol, &que_es, 2);
         let tu = if dueno == yo { " (tú)" } else { "" };
         let de_quien = if dueno == yo {
-            trf(27, "Dueño: usuario {} (tú) · grupo {}", &[&dueno, &grupo])
+            trf(27, "Owner: user {} (you) · group {}", &[&dueno, &grupo])
         } else {
-            trf(28, "Dueño: usuario {} · grupo {}", &[&dueno, &grupo])
+            trf(28, "Owner: user {} · group {}", &[&dueno, &grupo])
         };
         let linea2 = texto_obj(&mut arbol, &de_quien, 2);
         let campo = arbol.crear(
             Campo,
-            &[(atr::TEXTO, Valor::Texto(comentario.clone())), (atr::ETIQUETA, Valor::Texto(tr(29, "Comentario").into())), (atr::DESACTIVADO, Valor::Bool(!puede))],
+            &[(atr::TEXTO, Valor::Texto(comentario.clone())), (atr::ETIQUETA, Valor::Texto(tr(29, "Comment").into())), (atr::DESACTIVADO, Valor::Bool(!puede))],
         );
         let valor = bits << 16 | modo;
         let rejilla = arbol.crear(Permisos, &[(atr::VALOR, Valor::Int(valor)), (atr::CURSOR, Valor::Int(-1)), (atr::DESACTIVADO, Valor::Bool(!puede))]);
         let aviso = texto_obj(&mut arbol, porque, 2);
         let hueco = texto_obj(&mut arbol, "", 0);
-        let cancelar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(String::from(if puede { tr(30, "Cancelar") } else { tr(9, "Cerrar") }))), (atr::ESTILO, Valor::Int(2))]);
-        let guardar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(31, "Guardar").into()))]);
+        let cancelar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(String::from(if puede { tr(30, "Cancel") } else { tr(9, "Close") }))), (atr::ESTILO, Valor::Int(2))]);
+        let guardar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(31, "Save").into()))]);
         let marca = texto_obj(&mut arbol, "", 0);
         arbol.notificar(cancelar, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto("cancelar".into())));
         arbol.notificar(guardar, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto("guardar".into())));
@@ -2038,7 +2038,7 @@ impl App {
         );
         println!("  [workbench] ventana {}: campo en ({}, {}), Archivado en ({}, {}), {} en ({}, {})", n, cx, cy, ax, ay, if puede { "Guardar" } else { "Cerrar" }, gx, gy);
         let inf = Info { ruta, asa, cerrar_asa, padre, comentario, valor, puede, campo, rejilla, aviso };
-        let titulo_v = trf(32, "Información de {}", &[&nombre]);
+        let titulo_v = trf(32, "Information on {}", &[&nombre]);
         if !self.nueva_ventana(&titulo_v, ANCHO_INFO, alto, i, marca, Que_::Info(inf)) && cerrar_asa {
             self.ar.cerrar(&mut self.c, asa);
         }
@@ -2061,7 +2061,7 @@ impl App {
             let e = if texto.len() > 200 { a::MAL_FORMADO } else { self.ar.pedir(&mut self.c, a::COMENTAR, asa, 0, 0, texto.as_bytes()).e };
             partes.push(alloc::format!("comentario \"{}\": {}", texto, e));
             if e != a::BIEN {
-                fallo = Some(if e == a::MAL_FORMADO { tr(33, "El comentario es demasiado largo") } else { tr(34, "No se pudo cambiar el comentario") });
+                fallo = Some(if e == a::MAL_FORMADO { tr(33, "The comment is too long") } else { tr(34, "Could not change the comment") });
             }
         }
         if valor != valor_viejo {
@@ -2069,7 +2069,7 @@ impl App {
             let e = self.ar.pedir(&mut self.c, a::PROTEGER, asa, bits, modo, b"").e;
             partes.push(alloc::format!("protección bits {:#x} modo {:o}: {}", bits, modo, e));
             if e != a::BIEN {
-                fallo = Some(tr(35, "No se pudo cambiar la protección"));
+                fallo = Some(tr(35, "Could not change the protection"));
             }
         }
         if partes.is_empty() {

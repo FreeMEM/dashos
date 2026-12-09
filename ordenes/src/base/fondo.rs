@@ -25,7 +25,7 @@ fn leer_config(o: &mut Orden) -> (Config, Option<Vec<u8>>) {
         if let Ok(Some(b)) = super::ajuste::leer(o, &alloc::format!("{}:{}", asignacion, ajustes::FICHERO)) {
             let (c, avisos) = ajustes::de_texto(&b);
             for a in avisos {
-                di!(o, "Aviso: {}: {}\n", ajustes::FICHERO, a);
+                di!(o, "{}\n", crate::trf(216, "Warning: {}: {}", &[&ajustes::FICHERO, &a]));
             }
             return (c, Some(b));
         }
@@ -73,16 +73,16 @@ pub fn principal(o: &mut Orden) -> u64 {
                 match o.s.listar(carpeta) {
                     Ok(v) => {
                         let pngs: Vec<String> = v.into_iter().filter(|e| e.nombre.to_ascii_lowercase().ends_with(".png")).map(|e| e.nombre).collect();
-                        di!(o, "{}: {}\n", carpeta, if pngs.is_empty() { String::from("(ninguno)") } else { pngs.join(", ") });
+                        di!(o, "{}: {}\n", carpeta, if pngs.is_empty() { String::from(crate::tr(217, "(none)")) } else { pngs.join(", ") });
                     }
                     Err(e) => di!(o, "{}: {}\n", carpeta, crate::texto_error(e)),
                 }
             }
             let animados: Vec<String> = animado::NOMBRES.iter().map(|n| alloc::format!("animated:{}", n)).collect();
-            di!(o, "Animados: {}\n", animados.join(", "));
-            di!(o, "En uso: {} (oscuro: {}); ajuste {}, transición {} de {} ms, pase {}, efecto {}, CPU {} %\n", c.fondo, c.oscuro.as_deref().unwrap_or("el mismo"), c.ajuste.nombre(), c.transicion, c.duracion, if c.pase == 0 { String::from("no") } else { alloc::format!("cada {} min", c.pase) }, c.efecto.as_deref().unwrap_or("none"), c.cpu / 10);
+            di!(o, "{}\n", crate::trf(218, "Animated: {}", &[&(animados.join(", "))]));
+            di!(o, "{}\n", crate::trf(219, "In use: {} (dark: {}); fit {}, transition {} of {} ms, interval {}, effect {}, CPU {} %", &[&c.fondo, &c.oscuro.as_deref().unwrap_or(crate::tr(220, "the same")), &c.ajuste.nombre(), &c.transicion, &c.duracion, &if c.pase == 0 { String::from(crate::tr(221, "no")) } else { crate::trf(222, "every {} min", &[&c.pase]) }, &c.efecto.as_deref().unwrap_or("none"), &(c.cpu / 10)]));
             for (s, claro, osc) in &c.pantallas {
-                di!(o, "  {}: {} (oscuro: {})\n", s, claro.as_deref().unwrap_or("el de todas"), osc.as_deref().unwrap_or("el mismo"));
+                di!(o, "  {}\n", crate::trf(223, "{}: {} (dark: {})", &[&s, &claro.as_deref().unwrap_or(crate::tr(224, "the one for all")), &osc.as_deref().unwrap_or(crate::tr(220, "the same"))]));
             }
             return o.fin(shell::RC_BIEN);
         }
@@ -90,7 +90,7 @@ pub fn principal(o: &mut Orden) -> u64 {
             // La palabra es la clave del fichero (`kit::fondos::ajustes`).
             let clave = palabra;
             let Some(v) = valor else {
-                o.error(format_args!("{} necesita un valor", palabra));
+                o.error(format_args!("{}", crate::trf(22, "{} needs a value", &[&palabra])));
                 return o.fin(shell::RC_FALLO);
             };
             // Se comprueba como lo leerá `fondo`: un texto de una línea con esa clave.
@@ -111,7 +111,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         }
         _ => {
             if !ajustes::nombre_vale(&que) {
-                o.error(format_args!("{:?} no vale como fondo (Wallpaper LIST dice los que hay)", que));
+                o.error(format_args!("{}", crate::trf(225, "{} is not a valid wallpaper (Wallpaper LIST shows the ones there are)", &[&alloc::format!("{:?}", que)])));
                 return o.fin(shell::RC_FALLO);
             }
             let camino = ajustes::camino(&que);
@@ -119,7 +119,7 @@ pub fn principal(o: &mut Orden) -> u64 {
             // disco, como el Workbench): si aquí no se ve, se avisa y se pone igual (si no está, `fondo` lo dice y se
             // queda el de antes).
             if !camino.starts_with("animated:") && o.s.mirar(&camino).is_err() {
-                di!(o, "Aviso: {} no se ve desde aquí; se pone igual\n", camino);
+                di!(o, "{}\n", crate::trf(226, "Warning: {} cannot be seen from here; setting it anyway", &[&camino]));
             }
             // Sin LIGHT ni DARK, para los dos modos; con uno, solo para ese.
             if oscuro || claro {
@@ -136,6 +136,6 @@ pub fn principal(o: &mut Orden) -> u64 {
             return o.fin(shell::RC_FALLO);
         }
     }
-    di!(o, "Fondo: {}{}\n", c.elegir(pantalla.as_deref().unwrap_or(""), oscuro), if guardar { " (guardado)" } else { "" });
+    di!(o, "{}\n", crate::trf(227, "Wallpaper: {}{}", &[&c.elegir(pantalla.as_deref().unwrap_or(""), oscuro), &if guardar { crate::tr(228, " (saved)") } else { "" }]));
     o.fin(shell::RC_BIEN)
 }

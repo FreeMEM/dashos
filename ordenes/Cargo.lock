@@ -116,6 +116,9 @@ dependencies = [
 [[package]]
 name = "dashos-shell"
 version = "0.0.1"
+dependencies = [
+ "dashos-idioma",
+]
 
 [[package]]
 name = "dashos-usuario"

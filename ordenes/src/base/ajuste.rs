@@ -50,18 +50,18 @@ struct Conocido {
     /// El fichero, desde `ENV:` o `ENVARC:`.
     fichero: &'static str,
     clave: &'static str,
-    explica: &'static str,
+    explica: crate::opciones::Texto,
     clase: Clase,
 }
 
 const CONOCIDOS: &[Conocido] = &[
-    Conocido { nombre: "language", fichero: "Sys/locale", clave: prefs::CLAVE_IDIOMAS, explica: "los idiomas, por orden (english, español)", clase: Clase::Idiomas },
-    Conocido { nombre: "country", fichero: "Sys/locale", clave: prefs::CLAVE_PAIS, explica: "el país: fechas, números y dinero", clase: Clase::Pais },
-    Conocido { nombre: "theme", fichero: "Desktop/appearance", clave: "mode", explica: "light o dark", clase: Clase::Uno(&["light", "dark"]) },
-    Conocido { nombre: "accent", fichero: "Desktop/appearance", clave: "accent", explica: "el color: violet, blue, green, orange, mono, sapphire, terminal o wallpaper", clase: Clase::Acento },
+    Conocido { nombre: "language", fichero: "Sys/locale", clave: prefs::CLAVE_IDIOMAS, explica: crate::opciones::tr(164, "the languages, in order (english, español)"), clase: Clase::Idiomas },
+    Conocido { nombre: "country", fichero: "Sys/locale", clave: prefs::CLAVE_PAIS, explica: crate::opciones::tr(165, "the country: dates, numbers and money"), clase: Clase::Pais },
+    Conocido { nombre: "theme", fichero: "Desktop/appearance", clave: "mode", explica: crate::opciones::tr(166, "light or dark"), clase: Clase::Uno(&["light", "dark"]) },
+    Conocido { nombre: "accent", fichero: "Desktop/appearance", clave: "accent", explica: crate::opciones::tr(167, "the color: violet, blue, green, orange, mono, sapphire, terminal or wallpaper"), clase: Clase::Acento },
     // S10: dónde van los menús de los programas (`docs/bitacoras/menus.md`); lo aplica el centro en marcha.
-    Conocido { nombre: "menus", fichero: "Desktop/menus", clave: "place", explica: "dónde van los menús: window (en cada ventana) o bar (arriba, como en el Amiga)", clase: Clase::Uno(&["window", "bar"]) },
-    Conocido { nombre: "zone", fichero: "", clave: "", explica: "la zona horaria (de la máquina)", clase: Clase::Maquina(crate::ZONA) },
+    Conocido { nombre: "menus", fichero: "Desktop/menus", clave: "place", explica: crate::opciones::tr(168, "where menus go: window (in each window) or bar (at the top, like the Amiga)"), clase: Clase::Uno(&["window", "bar"]) },
+    Conocido { nombre: "zone", fichero: "", clave: "", explica: crate::opciones::tr(169, "the time zone (of the machine)"), clase: Clase::Maquina(crate::ZONA) },
 ];
 
 /// Lo que lleva encima un `Desktop/appearance` nuevo (lo mismo que escribe el centro de control).
@@ -79,12 +79,12 @@ fn buscar(nombre: &str) -> Result<(String, String, Option<&'static Conocido>), S
         return Ok((c.fichero.into(), c.clave.into(), Some(c)));
     }
     let Some((fichero, clave)) = nombre.rsplit_once('.') else {
-        return Err(alloc::format!("{}: no hay un ajuste con ese nombre (Setting LIST los enseña; o fichero.clave)", nombre));
+        return Err(crate::trf(170, "{}: there is no setting with that name (Setting LIST shows them; or file.key)", &[&nombre]));
     };
     // El fichero, dentro de `ENV:`: sin volumen, sin subir y sin partes vacías.
     let parte_vale = |p: &str| !p.is_empty() && p != "." && p != ".." && !p.contains(':') && !p.chars().any(char::is_control);
     if !fichero.split('/').all(parte_vale) || !texto::clave_valida(clave) {
-        return Err(alloc::format!("{}: no vale como fichero.clave (el fichero, dentro de ENV:; la clave, letras, cifras, _ y -)", nombre));
+        return Err(crate::trf(171, "{}: not valid as file.key (the file, inside ENV:; the key, letters, digits, _ and -)", &[&nombre]));
     }
     Ok((fichero.into(), clave.into(), None))
 }
@@ -105,10 +105,10 @@ fn valor_en(o: &mut Orden, asignacion: &str, fichero: &str, clave: &str) -> Resu
         Ok(None) => Ok(None),
         Ok(Some(b)) => match Ajustes::leer(&b) {
             Ok(x) => Ok(x.valor(clave).map(String::from)),
-            Err(texto::Error::NoEsTexto) => Err(alloc::format!("{}: no es texto", camino)),
-            Err(texto::Error::Enorme) => Err(alloc::format!("{}: demasiado grande", camino)),
+            Err(texto::Error::NoEsTexto) => Err(crate::trf(172, "{}: not text", &[&camino])),
+            Err(texto::Error::Enorme) => Err(crate::trf(173, "{}: too big", &[&camino])),
         },
-        Err(a::SIN_SITIO) => Err(alloc::format!("{}: demasiado grande", camino)),
+        Err(a::SIN_SITIO) => Err(crate::trf(173, "{}: too big", &[&camino])),
         Err(e) => Err(alloc::format!("{}: {}", camino, crate::texto_error(e))),
     }
 }
@@ -123,7 +123,7 @@ fn capa(o: &Orden, asignacion: &str) -> Option<String> {
 /// Escribe `bytes` en el fichero `fichero` de la primera capa de `asignacion`, creando los cajones que falten. El
 /// camino escrito.
 pub(crate) fn escribir(o: &mut Orden, asignacion: &str, fichero: &str, bytes: &[u8]) -> Result<String, String> {
-    let base = capa(o, asignacion).ok_or_else(|| alloc::format!("{}: no está en la tabla de nombres", asignacion))?;
+    let base = capa(o, asignacion).ok_or_else(|| crate::trf(174, "{}: not in the name table", &[&asignacion]))?;
     let camino = alloc::format!("{}/{}", base, fichero);
     // Los cajones de delante.
     let partes: Vec<&str> = fichero.split('/').collect();
@@ -154,12 +154,12 @@ pub(crate) fn escribir(o: &mut Orden, asignacion: &str, fichero: &str, bytes: &[
 fn comprobar(o: &mut Orden, c: &Conocido, valor: &str) -> Result<String, String> {
     match c.clase {
         Clase::Idiomas => {
-            let v = prefs::lista_de_idiomas(valor).map_err(|x| alloc::format!("{:?} no vale como idioma (o son más de {})", x, prefs::MAX_IDIOMAS))?;
+            let v = prefs::lista_de_idiomas(valor).map_err(|x| crate::trf(175, "{} is not a valid language (or there are more than {})", &[&alloc::format!("{:?}", x), &prefs::MAX_IDIOMAS]))?;
             // Uno que no tiene sus textos en `LOCALE:Languages` se pone igual (los catálogos de cada programa pueden
             // estar), pero se avisa.
             for i in v.iter().filter(|i| !i.eq_ignore_ascii_case(kit::idioma::IDIOMA_DE_SERIE)) {
                 if o.s.mirar(&alloc::format!("LOCALE:Languages/{}.language", i)).is_err() {
-                    di!(o, "Aviso: no hay LOCALE:Languages/{}.language: los días y los meses irán en el siguiente idioma\n", i);
+                    di!(o, "{}\n", crate::trf(176, "Warning: there is no LOCALE:Languages/{}.language: days and months will use the next language", &[&i]));
                 }
             }
             Ok(v.join(", "))
@@ -167,17 +167,17 @@ fn comprobar(o: &mut Orden, c: &Conocido, valor: &str) -> Result<String, String>
         Clase::Pais => {
             let p = valor.trim();
             if p.is_empty() || !kit::idioma::letras::nombre_valido(p) {
-                return Err(alloc::format!("{:?} no vale como país", p));
+                return Err(crate::trf(177, "{} is not a valid country", &[&alloc::format!("{:?}", p)]));
             }
             let hay = [String::from(p), p.to_lowercase()].iter().any(|n| o.s.mirar(&alloc::format!("LOCALE:Countries/{}.country", n)).is_ok());
             if !hay {
-                return Err(alloc::format!("{}: no hay LOCALE:Countries/{}.country (List LOCALE:Countries enseña los que hay)", p, p));
+                return Err(crate::trf(178, "{}: there is no LOCALE:Countries/{}.country (List LOCALE:Countries shows the ones there are)", &[&p, &p]));
             }
             Ok(p.into())
         }
         Clase::Uno(validos) => {
             let v = valor.trim();
-            validos.iter().find(|x| x.eq_ignore_ascii_case(v)).map(|x| String::from(*x)).ok_or_else(|| alloc::format!("{:?} no vale: {}", v, validos.join(", ")))
+            validos.iter().find(|x| x.eq_ignore_ascii_case(v)).map(|x| String::from(*x)).ok_or_else(|| crate::trf(179, "{} is not valid: {}", &[&alloc::format!("{:?}", v), &validos.join(", ")]))
         }
         Clase::Acento => {
             // Los nombres de `Desktop/appearance` (S53), los mismos que escribe el centro de control.
@@ -187,7 +187,7 @@ fn comprobar(o: &mut Orden, c: &Conocido, valor: &str) -> Result<String, String>
                 .iter()
                 .find(|x| x.eq_ignore_ascii_case(v))
                 .map(|x| String::from(*x))
-                .ok_or_else(|| alloc::format!("{:?} no vale: {}", v, ACENTOS.join(", ")))
+                .ok_or_else(|| crate::trf(179, "{} is not valid: {}", &[&alloc::format!("{:?}", v), &ACENTOS.join(", ")]))
         }
         Clase::Maquina(_) => Err(String::new()),
     }
@@ -212,7 +212,7 @@ fn locale_prefs(o: &mut Orden, texto: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn listar(o: &mut Orden) {
-    di!(o, "Ajustes (Setting <nombre> <valor> lo pone en ENV:; con SAVE, también en ENVARC:):\n");
+    di!(o, "{}\n", crate::tr(180, "Settings (Setting <name> <value> puts it in ENV:; with SAVE, also in ENVARC:):"));
     for c in CONOCIDOS {
         let (valor, donde) = match c.clase {
             Clase::Maquina(camino) => (o.s.leer_entero(camino, 256).ok().and_then(|b| String::from_utf8(b).ok()).map(|t| String::from(t.lines().next().unwrap_or("").trim())), String::from(camino)),
@@ -221,10 +221,10 @@ fn listar(o: &mut Orden) {
                 (v, alloc::format!("ENV:{} {}", c.fichero, c.clave))
             }
         };
-        let valor = valor.filter(|v| !v.is_empty()).unwrap_or_else(|| String::from("(de serie)"));
-        di!(o, "  {:<8} {:<20} {} ({})\n", c.nombre, valor, c.explica, donde);
+        let valor = valor.filter(|v| !v.is_empty()).unwrap_or_else(|| String::from(crate::tr(181, "(default)")));
+        di!(o, "  {:<8} {:<20} {} ({})\n", c.nombre, valor, crate::traducir(c.explica), donde);
     }
-    di!(o, "Y cualquier otro como fichero.clave, con el fichero dentro de ENV: (Desktop/bar.seconds).\n");
+    di!(o, "{}\n", crate::tr(182, "And any other one as file.key, with the file inside ENV: (Desktop/bar.seconds)."));
 }
 
 pub fn principal(o: &mut Orden) -> u64 {
@@ -250,8 +250,8 @@ pub fn principal(o: &mut Orden) -> u64 {
     if let Some(Conocido { clase: Clase::Maquina(camino), .. }) = conocido {
         if valor.is_some() {
             o.error(format_args!(
-                "{} es un ajuste de la máquina ({}): cambiarlo pide la confirmación de guardian, y esta orden aún no sabe pedirla. No se ha cambiado nada",
-                nombre, camino
+                "{}",
+                crate::trf(183, "{} is a machine setting ({}): changing it needs guardian to confirm, and this command cannot ask yet. Nothing was changed", &[&nombre, &camino])
             ));
             return o.fin(shell::RC_FALLO);
         }
@@ -277,19 +277,19 @@ pub fn principal(o: &mut Orden) -> u64 {
                 }
                 Ok(None) => {}
                 Err(porque) => {
-                    o.error(format_args!("{}; se usa lo de serie", porque));
+                    o.error(format_args!("{}", crate::trf(184, "{}; using the default", &[&porque])));
                     return o.fin(shell::RC_AVISO);
                 }
             }
         }
-        di!(o, "{}: (de serie; no está en ENV:{} ni en ENVARC:{})\n", nombre, fichero, fichero);
+        di!(o, "{}\n", crate::trf(185, "{}: (default; not in ENV:{} or ENVARC:{})", &[&nombre, &fichero, &fichero]));
         return o.fin(shell::RC_BIEN);
     };
     let valor = match conocido {
         Some(c) => match comprobar(o, c, &valor) {
             Ok(v) => v,
             Err(porque) => {
-                o.error(format_args!("{}: {}. No se ha cambiado nada", nombre, porque));
+                o.error(format_args!("{}", crate::trf(186, "{}: {}. Nothing was changed", &[&nombre, &porque])));
                 return o.fin(shell::RC_FALLO);
             }
         },
@@ -304,11 +304,11 @@ pub fn principal(o: &mut Orden) -> u64 {
         let antes = match leer(o, &camino) {
             Ok(b) => b,
             Err(a::SIN_SITIO) => {
-                o.error(format_args!("{} es demasiado grande: no se toca (arréglalo a mano o bórralo). No se ha cambiado nada", camino));
+                o.error(format_args!("{}", crate::trf(187, "{} is too big: left untouched (fix it by hand or delete it). Nothing was changed", &[&camino])));
                 return o.fin(shell::RC_FALLO);
             }
             Err(e) => {
-                o.error(format_args!("{}: {}. No se ha cambiado nada", camino, crate::texto_error(e)));
+                o.error(format_args!("{}", crate::trf(186, "{}: {}. Nothing was changed", &[&camino, &(crate::texto_error(e))])));
                 return o.fin(shell::RC_FALLO);
             }
         };
@@ -327,18 +327,18 @@ pub fn principal(o: &mut Orden) -> u64 {
             Some(Ok(x)) => x,
             // Uno roto no se pisa: lo escribió alguien, y no se sabe qué quería.
             Some(Err(e)) => {
-                let porque = if e == texto::Error::NoEsTexto { "no es texto" } else { "es demasiado grande" };
-                o.error(format_args!("{} {}: no se toca (arréglalo a mano o bórralo). No se ha cambiado nada", camino, porque));
+                let porque = if e == texto::Error::NoEsTexto { crate::tr(188, "is not text") } else { crate::tr(189, "is too big") };
+                o.error(format_args!("{}", crate::trf(190, "{} {}: left untouched (fix it by hand or delete it). Nothing was changed", &[&camino, &porque])));
                 return o.fin(shell::RC_FALLO);
             }
         };
         if let Err(e) = x.poner(&clave, &valor) {
             let porque = match e {
-                texto::MalValor::Clave => "la clave no vale",
-                texto::MalValor::Valor => "el valor lleva saltos de línea u otros bytes de control, o es demasiado largo",
-                texto::MalValor::Enorme => "el fichero se haría demasiado grande",
+                texto::MalValor::Clave => crate::tr(191, "the key is not valid"),
+                texto::MalValor::Valor => crate::tr(192, "the value has line breaks or other control bytes, or is too long"),
+                texto::MalValor::Enorme => crate::tr(193, "the file would get too big"),
             };
-            o.error(format_args!("{}: {}. No se ha cambiado nada", nombre, porque));
+            o.error(format_args!("{}", crate::trf(186, "{}: {}. Nothing was changed", &[&nombre, &porque])));
             return o.fin(shell::RC_FALLO);
         }
         por_escribir.push((asignacion, x.texto().into_bytes()));
@@ -357,10 +357,10 @@ pub fn principal(o: &mut Orden) -> u64 {
             && let Some(iff) = locale_prefs(o, bytes)
             && let Err(porque) = escribir(o, asignacion, "Sys/locale.prefs", &iff)
         {
-            o.error(format_args!("{} (el texto sí se escribió)", porque));
+            o.error(format_args!("{}", crate::trf(194, "{} (the text was written)", &[&porque])));
         }
     }
-    di!(o, "{}: {} (en {})\n", nombre, valor, escritos.join(" y "));
+    di!(o, "{}\n", crate::trf(195, "{}: {} (in {})", &[&nombre, &valor, &escritos.join(crate::tr(134, " and "))]));
     o.fin(shell::RC_BIEN)
 }
 
@@ -377,7 +377,7 @@ fn importar_dms(o: &mut Orden, desde: &str, guardar: bool) -> u64 {
     let (cfg, dice) = match barra_config::importar_dms(&bytes) {
         Ok(x) => x,
         Err(porque) => {
-            o.error(format_args!("{}: {}. No se ha cambiado nada", desde, porque));
+            o.error(format_args!("{}", crate::trf(186, "{}: {}. Nothing was changed", &[&desde, &porque])));
             return o.fin(shell::RC_FALLO);
         }
     };
@@ -388,14 +388,14 @@ fn importar_dms(o: &mut Orden, desde: &str, guardar: bool) -> u64 {
         let antes = match leer(o, &camino) {
             Ok(b) => b.filter(|b| Ajustes::leer(b).is_ok()),
             Err(e) => {
-                o.error(format_args!("{}: {}. No se ha cambiado nada", camino, crate::texto_error(e)));
+                o.error(format_args!("{}", crate::trf(186, "{}: {}. Nothing was changed", &[&camino, &(crate::texto_error(e))])));
                 return o.fin(shell::RC_FALLO);
             }
         };
         match cfg.escribir(antes.as_deref()) {
             Ok(b) => por_escribir.push((asignacion, b)),
             Err(porque) => {
-                o.error(format_args!("{}: {}. No se ha cambiado nada", camino, porque));
+                o.error(format_args!("{}", crate::trf(186, "{}: {}. Nothing was changed", &[&camino, &porque])));
                 return o.fin(shell::RC_FALLO);
             }
         }
@@ -421,7 +421,7 @@ fn importar_dms(o: &mut Orden, desde: &str, guardar: bool) -> u64 {
                     Ok(Some(b)) => match Ajustes::leer(&b) {
                         Ok(x) => x,
                         Err(_) => {
-                            dice.push(alloc::format!("{} no se lee: el color no se toca", camino));
+                            dice.push(crate::trf(196, "{} cannot be read: the color is left as it is", &[&camino]));
                             continue;
                         }
                     },
@@ -431,7 +431,7 @@ fn importar_dms(o: &mut Orden, desde: &str, guardar: bool) -> u64 {
                         x
                     }
                     Err(e) => {
-                        dice.push(alloc::format!("{}: {}: el color no se toca", camino, crate::texto_error(e)));
+                        dice.push(crate::trf(197, "{}: {}: the color is left as it is", &[&camino, &(crate::texto_error(e))]));
                         continue;
                     }
                 };
@@ -444,9 +444,9 @@ fn importar_dms(o: &mut Orden, desde: &str, guardar: bool) -> u64 {
         }
     }
     let barras: Vec<String> = cfg.barras.iter().map(|b| alloc::format!("{} ({}, {} widgets)", b.id, b.posicion.nombre(), b.zonas.iter().map(Vec::len).sum::<usize>())).collect();
-    di!(o, "Barras de DMS importadas de {}: {} (en {})\n", desde, barras.join(", "), escritos.join(" y "));
+    di!(o, "{}\n", crate::trf(198, "DMS bars imported from {}: {} (in {})", &[&desde, &barras.join(", "), &escritos.join(crate::tr(134, " and "))]));
     if !dice.is_empty() {
-        di!(o, "Lo que DashOS no tiene o cambió:\n");
+        di!(o, "{}\n", crate::tr(199, "What DashOS does not have or changed:"));
         for d in &dice {
             di!(o, "  {}\n", d);
         }

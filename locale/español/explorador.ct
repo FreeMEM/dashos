@@ -1,0 +1,562 @@
+## version $VER: explorador.catalog 1.0 (09.12.2026)
+## language español
+## codeset 106
+;
+MSG_1
+Home
+; Home
+MSG_2
+Papelera
+; Trash
+MSG_3
+Buscar \"{}\"
+; Search \"{}\"
+MSG_4
+Archivos
+; Files
+MSG_5
+No tienes permiso para ver esta carpeta
+; You do not have permission to view this folder
+MSG_6
+\"{}\" está en marcha
+; \"{}\" is running
+MSG_7
+\"{}\" no se pudo lanzar ({})
+; \"{}\" could not be started ({})
+MSG_8
+No hay ningún programa para abrir \"{}\" ({})
+; There is no program to open \"{}\" ({})
+MSG_9
+Mover \"{}\" a la papelera
+; Move \"{}\" to Trash
+MSG_10
+Mover {} elementos a la papelera
+; Move {} items to Trash
+MSG_11
+\"{}\" se ha movido a la papelera
+; \"{}\" moved to Trash
+MSG_12
+{} elementos movidos a la papelera
+; {} items moved to Trash
+MSG_13
+Un elemento restaurado
+; One item restored
+MSG_14
+{} elementos restaurados
+; {} items restored
+MSG_15
+Un elemento borrado para siempre
+; One item permanently deleted
+MSG_16
+{} elementos borrados para siempre
+; {} items permanently deleted
+MSG_17
+Un elemento movido
+; One item moved
+MSG_18
+{} elementos movidos
+; {} items moved
+MSG_19
+Un elemento copiado
+; One item copied
+MSG_20
+{} elementos copiados
+; {} items copied
+MSG_21
+¿Borrar \"{}\" para siempre?
+; Permanently delete \"{}\"?
+MSG_22
+¿Borrar {} elementos para siempre?
+; Permanently delete {} items?
+MSG_23
+Aquí no hay papelera: no se podrá recuperar.
+; There is no Trash here: this cannot be undone.
+MSG_24
+No se podrá recuperar.
+; This cannot be undone.
+MSG_25
+Borrar
+; Delete
+MSG_26
+Borrar \"{}\"
+; Delete \"{}\"
+MSG_27
+Borrar {} elementos
+; Delete {} items
+MSG_28
+Restaurar \"{}\"
+; Restore \"{}\"
+MSG_29
+Restaurar {} elementos
+; Restore {} items
+MSG_30
+La papelera ya está vacía
+; Trash is already empty
+MSG_31
+¿Vaciar la papelera?
+; Empty Trash?
+MSG_32
+Se borrará para siempre {} elemento.
+; {} item will be permanently deleted.
+MSG_33
+Se borrarán para siempre {} elementos.
+; {} items will be permanently deleted.
+MSG_34
+Vaciar
+; Empty
+MSG_35
+\"{}\" listo para mover
+; \"{}\" ready to move
+MSG_36
+\"{}\" listo para copiar
+; \"{}\" ready to copy
+MSG_37
+{} elementos listos para mover
+; {} items ready to move
+MSG_38
+{} elementos listos para copiar
+; {} items ready to copy
+MSG_39
+Mover \"{}\" a {}
+; Move \"{}\" to {}
+MSG_40
+Mover {} elementos a {}
+; Move {} items to {}
+MSG_41
+Copiar \"{}\" a {}
+; Copy \"{}\" to {}
+MSG_42
+Copiar {} elementos a {}
+; Copy {} items to {}
+MSG_43
+\"{}\" ahora se llama \"{}\"
+; \"{}\" is now called \"{}\"
+MSG_44
+Carpeta nueva
+; New Folder
+MSG_45
+Crear
+; Create
+MSG_46
+Carpeta sin nombre
+; Untitled Folder
+MSG_47
+Cambiar el nombre
+; Rename
+MSG_48
+Cambiar
+; Rename
+MSG_49
+El nombre no puede llevar \"/\" ni \":\"
+; The name cannot contain \"/\" or \":\"
+MSG_50
+\".\" y \"..\" no valen como nombre
+; \".\" and \"..\" are not valid names
+MSG_51
+Escribe un nombre
+; Enter a name
+MSG_52
+Ese nombre no vale
+; That name is not valid
+MSG_53
+Ya hay una carpeta o un fichero con ese nombre
+; There is already a folder or file with that name
+MSG_54
+Ya hay otro con ese nombre
+; There is already another one with that name
+MSG_55
+No se pudo crear \"{}\": {}
+; Could not create \"{}\": {}
+MSG_56
+No se pudo cambiar el nombre: {}
+; Could not rename: {}
+MSG_57
+\"{}\" está en marcha (aún no recibe el fichero)
+; \"{}\" is running (it does not receive the file yet)
+MSG_58
+Por SYS: solo se puede leer
+; SYS: is read-only
+MSG_59
+Solo lo puede cambiar su dueño
+; Only its owner can change it
+MSG_60
+Carpeta
+; Folder
+MSG_61
+{} · cambiado: {}
+; {} · modified: {}
+MSG_62
+Dueño: usuario {} (tú) · grupo {} · en {}
+; Owner: user {} (you) · group {} · in {}
+MSG_63
+Dueño: usuario {} · grupo {} · en {}
+; Owner: user {} · group {} · in {}
+MSG_64
+Comentario
+; Comment
+MSG_65
+Cancelar
+; Cancel
+MSG_66
+Cerrar
+; Close
+MSG_67
+Guardar
+; Save
+MSG_68
+El comentario es demasiado largo
+; The comment is too long
+MSG_69
+No se pudo cambiar el comentario
+; Could not change the comment
+MSG_70
+No se pudo cambiar la protección
+; Could not change the protection
+MSG_71
+Esconder los ocultos
+; Hide Hidden Files
+MSG_72
+Mostrar los ocultos
+; Show Hidden Files
+MSG_73
+Restaurar
+; Restore
+MSG_74
+Borrar para siempre
+; Delete Permanently
+MSG_75
+Propiedades
+; Properties
+MSG_76
+Abrir
+; Open
+MSG_77
+Abrir en una pestaña nueva
+; Open in New Tab
+MSG_78
+Abrir con…
+; Open With…
+MSG_79
+Cortar
+; Cut
+MSG_80
+Copiar
+; Copy
+MSG_81
+Pegar dentro
+; Paste Into Folder
+MSG_82
+Cambiar el nombre…
+; Rename…
+MSG_83
+Mover a la papelera
+; Move to Trash
+MSG_84
+Borrar para siempre…
+; Delete Permanently…
+MSG_85
+Vaciar la papelera
+; Empty Trash
+MSG_86
+Elegir todo
+; Select All
+MSG_87
+Carpeta nueva…
+; New Folder…
+MSG_88
+Pegar
+; Paste
+MSG_89
+Ventana nueva
+; New Window
+MSG_90
+Pestaña nueva
+; New Tab
+MSG_91
+Iconos
+; Icons
+MSG_92
+Lista
+; List
+MSG_93
+Volver a leer
+; Reload
+MSG_94
+ese camino no vale
+; that path is not valid
+MSG_95
+esa asignación lleva a sí misma
+; that assign points to itself
+MSG_96
+ese camino es demasiado largo
+; that path is too long
+MSG_97
+sin permiso
+; permission denied
+MSG_98
+no existe en ninguna de sus capas
+; it does not exist in any of its layers
+MSG_99
+lleva a donde no llega
+; it leads somewhere out of reach
+MSG_100
+Programa
+; Program
+MSG_101
+Imagen
+; Image
+MSG_102
+Imagen {}
+; {} image
+MSG_103
+Texto
+; Text
+MSG_104
+Imagen de disco
+; Disk image
+MSG_105
+Icono de Amiga
+; Amiga icon
+MSG_106
+Datos
+; Data
+MSG_107
+Fichero
+; File
+MSG_108
+Escribe un camino
+; Enter a path
+MSG_109
+El camino tiene letras que no valen
+; The path contains invalid characters
+MSG_110
+No hay ningún lugar con ese nombre
+; There is no place with that name
+MSG_111
+No se puede subir con \"..\": usa Atrás o Arriba
+; You cannot go up with \"..\": use Back or Up
+MSG_112
+Una parte del camino no vale
+; Part of the path is not valid
+MSG_113
+El camino es demasiado largo
+; The path is too long
+MSG_114
+1 byte
+; 1 byte
+MSG_115
+{} bytes
+; {} bytes
+MSG_116
+{},{} kB
+; {}.{} kB
+MSG_117
+{},{} MB
+; {}.{} MB
+MSG_118
+{},{} GB
+; {}.{} GB
+MSG_119
+ene
+; Jan
+MSG_120
+feb
+; Feb
+MSG_121
+mar
+; Mar
+MSG_122
+abr
+; Apr
+MSG_123
+may
+; May
+MSG_124
+jun
+; Jun
+MSG_125
+jul
+; Jul
+MSG_126
+ago
+; Aug
+MSG_127
+sep
+; Sep
+MSG_128
+oct
+; Oct
+MSG_129
+nov
+; Nov
+MSG_130
+dic
+; Dec
+MSG_131
+\"{}\" elegida
+; \"{}\" selected
+MSG_132
+\"{}\" elegido ({})
+; \"{}\" selected ({})
+MSG_133
+{} carpetas elegidas
+; {} folders selected
+MSG_134
+{} elementos elegidos ({})
+; {} items selected ({})
+MSG_135
+{} elementos elegidos ({} sin contar las carpetas)
+; {} items selected ({} not counting folders)
+MSG_136
+ya no existe
+; it no longer exists
+MSG_137
+no es una carpeta
+; it is not a folder
+MSG_138
+es una carpeta
+; it is a folder
+MSG_139
+no caben más cosas abiertas
+; too many things are open
+MSG_140
+error del disco
+; disk error
+MSG_141
+el disco es de solo lectura
+; the disk is read-only
+MSG_142
+ya hay uno con ese nombre
+; there is already one with that name
+MSG_143
+la carpeta no está vacía
+; the folder is not empty
+MSG_144
+no queda sitio en el disco
+; there is no space left on the disk
+MSG_145
+no tienes permiso
+; permission denied
+MSG_146
+está en uso
+; it is in use
+MSG_147
+el nombre no vale
+; the name is not valid
+MSG_148
+el lugar ya no vale
+; the location is no longer valid
+MSG_149
+no se pudo
+; it could not be done
+MSG_150
+Cancelado
+; Cancelled
+MSG_151
+\"{}\": no se puede meter una carpeta dentro de sí misma
+; \"{}\": a folder cannot be put inside itself
+MSG_152
+El destino
+; The destination
+MSG_153
+No hay papelera
+; There is no Trash
+MSG_154
+La papelera
+; Trash
+MSG_155
+\"{}\": demasiado honda, no se sigue
+; \"{}\": too deep, skipped
+MSG_156
+copia
+; copy
+MSG_157
+\"{}\": no se sabe de dónde vino
+; \"{}\": its original location is unknown
+MSG_158
+\"{}\": la carpeta de donde vino {}
+; \"{}\": the folder it came from: {}
+MSG_159
+restaurado
+; restored
+MSG_160
+{} libres de {}
+; {} free of {}
+MSG_161
+Buscar en {}
+; Search in {}
+MSG_162
+Escribe un camino, como Home/Privado
+; Enter a path, such as Home/Privado
+MSG_163
+Nombre
+; Name
+MSG_164
+Tamaño
+; Size
+MSG_165
+Tipo
+; Type
+MSG_166
+Modificado
+; Modified
+MSG_167
+No hay resultados
+; No results
+MSG_168
+Prueba con otras palabras
+; Try different words
+MSG_169
+Buscando…
+; Searching…
+MSG_170
+La papelera está vacía
+; Trash is empty
+MSG_171
+La carpeta está vacía
+; Folder is empty
+MSG_172
+Preparando…
+; Preparing…
+MSG_173
+{} de {}
+; {} of {}
+MSG_174
+Deshacer
+; Undo
+MSG_175
+Abrir con
+; Open With
+MSG_176
+Elige un programa para {}
+; Choose a program for {}
+MSG_177
+No hay programas en SYS:Programs
+; There are no programs in SYS:Programs
+MSG_178
+Compartir con Linux
+; Share with Linux
+MSG_179
+Dejar de compartir con Linux
+; Stop sharing with Linux
+MSG_180
+\"{}\" se comparte con Linux: en la caja, en ~/Home
+; \"{}\" is shared with Linux: in the box, at ~/Home
+MSG_181
+\"{}\" ya no se comparte con Linux
+; \"{}\" is no longer shared with Linux
+MSG_182
+No se pudo cambiar lo que se comparte con Linux: {}
+; Could not change what is shared with Linux: {}
+MSG_183
+Parámetros del programa (ToolTypes)
+; Program parameters (ToolTypes)
+MSG_184
+Añadir uno (NOMBRE=valor)
+; Add one (NAME=value)
+MSG_185
+Un parámetro lleva letras que el Amiga no tiene
+; A parameter has characters the Amiga lacks
+MSG_186
+No se pudieron cambiar los parámetros
+; Could not change the parameters

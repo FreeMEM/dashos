@@ -89,11 +89,11 @@ pub fn vivo(pid: u64) -> bool {
 pub fn principal(o: &mut Orden) -> u64 {
     let args = o.repartir(shell::ordenes::ABRIR);
     let Some(pedido) = args.texto("PROGRAM").map(String::from) else {
-        o.error(format_args!("falta el programa: Open <programa>"));
+        o.error(format_args!("{}", crate::tr(146, "missing program: Open <program>")));
         return o.fin(shell::RC_ERROR);
     };
     let Some(camino) = camino_de(&pedido) else {
-        o.error(format_args!("{}: solo se abren encerrados los programas instalados (SYS:Programs); uno suelto, aún no", pedido));
+        o.error(format_args!("{}", crate::trf(147, "{}: only installed programs (SYS:Programs) open sandboxed; a loose one, not yet", &[&pedido])));
         return o.fin(shell::RC_ERROR);
     };
     // Que exista, antes de pedirlo: así el error es el del fichero (y no se confunde con el de `sesiones`).
@@ -106,27 +106,27 @@ pub fn principal(o: &mut Orden) -> u64 {
     m[4..8].copy_from_slice(&(camino.len() as u32).to_le_bytes());
     m[12..12 + camino.len()].copy_from_slice(camino.as_bytes());
     let Some(r) = pedir(&m[..12 + camino.len()]) else {
-        o.error(format_args!("sesiones no contesta"));
+        o.error(format_args!("{}", crate::tr(99, "sesiones is not answering")));
         return o.fin(shell::RC_ERROR);
     };
     let (estado, pid) = (i32::from_le_bytes(r[0..4].try_into().unwrap()), u64::from_le_bytes(r[4..12].try_into().unwrap()));
     let corto = &camino["Programs/".len()..];
     if estado != 0 {
-        o.error(format_args!("{}: no se abre ({}): un programa encerrado no abre otros, y hace falta tu sesión abierta", corto, estado));
+        o.error(format_args!("{}", crate::trf(148, "{}: it does not open ({}): a sandboxed program cannot open others, and your session must be open", &[&corto, &estado])));
         return o.fin(shell::RC_ERROR);
     }
-    di!(o, "Abierto {} (proceso {}), encerrado: solo ve SYS:, su PROGDIR: y su cajón Home:Apps/{}.\n", corto, pid, corto);
+    di!(o, "{}\n", crate::trf(149, "Opened {} (process {}), sandboxed: it only sees SYS:, its PROGDIR: and its Home:Apps/{} directory.", &[&corto, &pid, &corto]));
     if args.si("WAIT") {
         o.vaciar();
         let hasta = dashos::ahora_us() + MAX_ESPERA_US;
         while vivo(pid) {
             if dashos::ahora_us() > hasta {
-                o.error(format_args!("{} sigue abierto tras {} s", corto, MAX_ESPERA_US / 1_000_000));
+                o.error(format_args!("{}", crate::trf(150, "{} is still open after {} s", &[&corto, &(MAX_ESPERA_US / 1_000_000)])));
                 return o.fin(shell::RC_AVISO);
             }
             dashos::dormir_us(200_000);
         }
-        di!(o, "{} acabó.\n", corto);
+        di!(o, "{}\n", crate::trf(151, "{} finished.", &[&corto]));
     }
     o.fin(shell::RC_BIEN)
 }

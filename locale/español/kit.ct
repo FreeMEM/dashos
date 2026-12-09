@@ -1,0 +1,91 @@
+## version $VER: kit.catalog 1.0 (09.12.2026)
+## language español
+## codeset 106
+;
+MSG_1
+sí
+; yes
+MSG_2
+no
+; no
+MSG_3
+no es un PNG
+; it is not a PNG
+MSG_4
+se acaba antes de tiempo
+; it ends too soon
+MSG_5
+un trozo está roto (su CRC no cuadra)
+; a chunk is damaged (its CRC does not match)
+MSG_6
+no sigue el formato
+; it does not follow the format
+MSG_7
+lo comprimido está roto
+; the compressed data is damaged
+MSG_8
+demasiado grande
+; too large
+MSG_9
+no cabe en la memoria
+; it does not fit in memory
+MSG_10
+Violeta
+; Violet
+MSG_11
+Azul
+; Blue
+MSG_12
+Verde
+; Green
+MSG_13
+Naranja
+; Orange
+MSG_14
+Leer
+; Read
+MSG_15
+Escribir
+; Write
+MSG_16
+Ejecutar
+; Execute
+MSG_17
+No borrar
+; No delete
+MSG_18
+Guion
+; Script
+MSG_19
+Puro
+; Pure
+MSG_20
+Archivado
+; Archived
+MSG_21
+Residente
+; Resident
+MSG_22
+Dueño
+; Owner
+MSG_23
+Grupo
+; Group
+MSG_24
+Otros
+; Others
+MSG_25
+Amiga
+; Amiga
+MSG_26
+Monocromo
+; Monochrome
+MSG_27
+no es una imagen de paleta
+; not a palette image
+MSG_28
+Zafiro
+; Sapphire
+MSG_29
+Terminal
+; Terminal

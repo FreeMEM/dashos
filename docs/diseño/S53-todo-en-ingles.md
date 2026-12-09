@@ -192,3 +192,80 @@ Fuera de la lista, con nombres en castellano aún: `SYS:Amiga/Programas` (los pr
 `SYS:Prefs/Menu/Linux/Programas`; `Home:Linux/Documentos`, `Música`, `Imágenes` y `Vídeos` (las carpetas
 de usuario de la caja Linux, `tools/caja_linux_invitado.py`); `SYS:Prefs/Network/hora` y `registro`; `SYS:Prefs/fuente`,
 `amigaos`, `programas-amiga` y `Menu`; y en el disco de las pruebas `SYS:Imagenes` y `Amiga:Iconos` (datos de prueba).
+
+## Fase 3: cómo se hace
+
+Se decidió el 2026-12-09, al empezarla.
+
+**El texto base, en inglés, en el código.** Cada texto que ve la persona va como `tr(n, "inglés")` (o `trf`, con
+huecos), igual que hasta ahora iba el castellano. El idioma de serie (`idioma::IDIOMA_DE_SERIE`) es `english`: con él no
+se busca catálogo. Los días y los meses de serie, `idioma::fecha::INGLES`. Lo que ya tenía catálogo (kit, `cambio`,
+centro, Workbench, explorador) se giró con un guion: el inglés de `locale/english/*.ct` pasó al código y el castellano
+de antes a `locale/español/*.ct`. `locale/english/` ya no existe.
+
+**El castellano, en `locale/español/`.** Un `.ct` por catálogo, con el inglés en el comentario de cada texto, y
+`locale/idiomas/español.ct` para los días y los meses (`LOCALE:Languages/español.language`). Al cambiar o añadir textos:
+`tools/catalogo.py todo -o build/Locale` (rehace los `.cd`), `tools/catalogo.py ct locale/<x>.cd --language español
+--update locale/español/<x>.ct -o locale/español/<x>.ct`, y se traduce lo que quede vacío.
+
+**Que no falte una traducción.** `make -C kernel catalogos` (`tools/catalogo.py todo --comprobar`, que va antes de
+cada imagen y de `make prueba`) falla si al castellano le falta un texto o un catálogo, si el inglés de una traducción
+cambió (hay que revisarla), o si vuelve a aparecer `locale/english/`. El castellano tiene que estar entero
+(`COMPLETOS` en la herramienta); otro idioma que llegue solo avisa de lo que le falta. Lo que la herramienta no ve: un
+texto escrito sin `tr`. Eso lo dice esta lista de programas pasados.
+
+**El Shell y las órdenes: un catálogo, `shell`.** De `shell/src` y `ordenes/src` (`shell::textos::{tr, trf}`). Cada
+orden lo pone al arrancar (`Orden::arrancar`) leyendo solo `ENV:Sys/locale` (y, si no trae idiomas,
+`ENV:Sys/locale.prefs`) y el catálogo: ni días ni zona horaria, que las órdenes no usan. En inglés sin nada elegido son
+dos preguntas al servicio de archivos; en castellano, tres. Las ayudas de S54 (las tablas de `--help`) llevan
+`opciones::tr(n, "...")`, una función `const` que solo guarda el número y el texto: se traducen al escribir la ayuda.
+Los nombres de las órdenes, de sus opciones y de sus palabras no se traducen (fase 1).
+
+**Lo que no se traduce.** Lo que va al puerto serie y al registro del sistema: es para quien desarrolla y lo leen las
+pruebas de arranque. Se queda como está.
+
+**El país de serie sigue siendo España.** Nadie lo ha decidido. Con inglés y España, la fecha larga sale "Sunday, 15 de
+November de 2026" (el formato de España lleva "de"); la usan pocos sitios (`cambio`). Queda por decidir: otro país de
+serie, o que lo elija el instalador.
+
+**Las pruebas de arranque: Ana elige castellano.** El disco de las pruebas le pone a Ana `Sys/locale` en su
+`Home:Prefs/Env-Archive` (`languages = español`, `country = españa`), como si lo hubiera elegido en Ajustes. Carla
+sigue en inglés, que ahora es el de serie. El disco de usar (`DASHOS_DISCO=uso`) no trae nada: inglés.
+
+Por qué así y no esperar inglés: cientos de líneas esperadas llevan lo que ve Ana. Si esperasen inglés, habría que
+reescribirlas cada vez que un programa pasa al catálogo. Con Ana en castellano no cambian al pasar un programa, y queda
+probado elegir castellano. Lo de serie lo prueban Carla y el disco de usar (las capturas). Cambia poco: la prueba de
+los catálogos malos pasa de Carla a Ana (`Catalogs/español/rota.catalog` y `ajena.catalog`), y el tramo de la prueba
+del Shell en que Ana pone `english` ve ya las órdenes en inglés.
+
+**El orden.**
+
+1. Lo común: el idioma de serie, los catálogos girados, la herramienta, el disco de las pruebas. Hecho.
+2. El Shell y las órdenes, las más usadas primero: lo común a todas (`texto_error`, las plantillas, `--help`), Paq,
+   `Setting`, las de AmigaDOS de cada día (`Copy`, `Delete`, `Dir`, `List`, `MakeDir`, `Rename`, `Type`...), las propias
+   (`User`, `Log`, `Admin`, `Permission`, `Install`, `Wallpaper`, `Open`), FKey y Exchange, y el Shell mismo
+   (`ordenes/src/bin/shell.rs` y el crate `shell`).
+3. Lo que la persona ve antes: `guardian` (entrar, bloquear), la barra y el dock, Ajustes, los avisos.
+4. Los demás programas de `usuario/src/bin/`, la caja Linux y los servicios que hablan con la persona.
+
+Los textos nuevos del centro (MSG_996 a MSG_1003, del centro que se adapta) se tradujeron al girar.
+
+**Dónde va el paso 2 (2026-12-09).** Hecho: lo común (`texto_error`, las plantillas, `--help` de las órdenes con
+opciones GNU), Paq, `Setting`, las de AmigaDOS de cada día, `User`, `Log`, `Admin`, `Permission`, `Install`,
+`Wallpaper`, `Open` y el Shell mismo (sus mensajes y los del crate `shell`). Todo en un catálogo, `shell`. Falta:
+
+- Los menús del Shell ("Pestaña nueva", "Editar"...): la prueba de los menús (`tools/guion_menus.py`,
+  `arranque_virt_menus.txt`) los busca por su nombre en castellano; se pasan con ella.
+- FKey y Exchange (sus mensajes y la ventana de Exchange).
+- Los mensajes del crate `paq` (sus fallos, las frases de los cambios y de las generaciones), que Paq enseña tal cual.
+- Las cabeceras en comentario que `Setting` escribe en los ficheros nuevos de `ENV:` (`CABECERA_TEMA`, `CABECERA_MENUS`,
+  `prefs::CABECERA_TEXTO`).
+- El Shell no cambia de idioma en marcha: un Shell abierto sigue en el suyo; las órdenes que lanza, no (cada una lee el
+  idioma al arrancar).
+- En las capturas de x86 (2026-12-10), sin elegir idioma, siguen en castellano la fecha de la barra ("jue 10 dic") y
+  el panel del escritorio de la izquierda ("Discos", "Disco del sistema"): van con el paso 3.
+
+**En la prueba de arranque.** Lo que arranca antes de que entre nadie (el centro, `fondo`) no tiene el castellano de
+Ana y sale en inglés: el centro se titula "Settings", y el guion (`tools/prueba_uefi.sh`) lo acepta con los dos títulos
+y busca los fondos de Apariencia también como "Wallpaper:". Las líneas del registro (`println!`) no se traducen. Y como
+Ana tiene su `Sys/locale` en `Home:Prefs/Env-Archive`, `ENVARC:Sys` sale de su capa.

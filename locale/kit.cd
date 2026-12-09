@@ -2,60 +2,60 @@
 ; Hecho con tools/catalogo.py cd: no se edita a mano.
 ;
 MSG_1 (1//)
-sí
+yes
 MSG_2 (2//)
 no
 MSG_3 (3//)
-no es un PNG
+it is not a PNG
 MSG_4 (4//)
-se acaba antes de tiempo
+it ends too soon
 MSG_5 (5//)
-un trozo está roto (su CRC no cuadra)
+a chunk is damaged (its CRC does not match)
 MSG_6 (6//)
-no sigue el formato
+it does not follow the format
 MSG_7 (7//)
-lo comprimido está roto
+the compressed data is damaged
 MSG_8 (8//)
-demasiado grande
+too large
 MSG_9 (9//)
-no cabe en la memoria
+it does not fit in memory
 MSG_10 (10//)
-Violeta
+Violet
 MSG_11 (11//)
-Azul
+Blue
 MSG_12 (12//)
-Verde
+Green
 MSG_13 (13//)
-Naranja
+Orange
 MSG_14 (14//)
-Leer
+Read
 MSG_15 (15//)
-Escribir
+Write
 MSG_16 (16//)
-Ejecutar
+Execute
 MSG_17 (17//)
-No borrar
+No delete
 MSG_18 (18//)
-Guion
+Script
 MSG_19 (19//)
-Puro
+Pure
 MSG_20 (20//)
-Archivado
+Archived
 MSG_21 (21//)
-Residente
+Resident
 MSG_22 (22//)
-Dueño
+Owner
 MSG_23 (23//)
-Grupo
+Group
 MSG_24 (24//)
-Otros
+Others
 MSG_25 (25//)
 Amiga
 MSG_26 (26//)
-Monocromo
+Monochrome
 MSG_27 (27//)
-no es una imagen de paleta
+not a palette image
 MSG_28 (28//)
-Zafiro
+Sapphire
 MSG_29 (29//)
 Terminal

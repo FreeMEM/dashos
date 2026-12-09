@@ -192,12 +192,12 @@ pub const ACENTOS: [(&str, Color); 4] = [("Violeta", 0xff67_50a4), ("Azul", 0xff
 /// fijos de S50, `ZAFIRO` y `TERMINAL`).
 pub fn nombre_acento(i: usize) -> &'static str {
     match i {
-        0 => tr(10, "Violeta"),
-        1 => tr(11, "Azul"),
-        2 => tr(12, "Verde"),
-        3 => tr(13, "Naranja"),
-        4 => tr(26, "Monocromo"),
-        5 => tr(28, "Zafiro"),
+        0 => tr(10, "Violet"),
+        1 => tr(11, "Blue"),
+        2 => tr(12, "Green"),
+        3 => tr(13, "Orange"),
+        4 => tr(26, "Monochrome"),
+        5 => tr(28, "Sapphire"),
         6 => tr(29, "Terminal"),
         _ => "",
     }

@@ -1,7 +1,7 @@
 //! `Delete`: borra ficheros y cajones. `Delete fichero|patrón... [ALL] [QUIET]`. Un cajón con cosas dentro, solo con
 //! `ALL`. Lo que no se puede borrar se dice y se sigue con lo demás; el código es 10 si algo falló.
 
-use crate::{di, Orden};
+use crate::{di, trf, Orden};
 
 /// Cajones unos dentro de otros, como mucho.
 const MAX_NIVELES: usize = 64;
@@ -15,7 +15,7 @@ fn borrar(o: &mut Orden, ruta: &str, cajon: bool, todo: bool, callado: bool, niv
     o.pulso();
     if cajon && todo {
         if nivel >= MAX_NIVELES {
-            o.error(format_args!("{}: demasiados cajones unos dentro de otros", ruta));
+            o.error(format_args!("{}", trf(209, "{}: directories nested too deeply", &[&ruta])));
             c.fallos += 1;
             return;
         }
@@ -37,7 +37,7 @@ fn borrar(o: &mut Orden, ruta: &str, cajon: bool, todo: bool, callado: bool, niv
         Ok(()) => {
             c.borrados += 1;
             if !callado {
-                di!(o, "{}  borrado\n", ruta);
+                di!(o, "{}\n", trf(213, "{}  deleted", &[&ruta]));
             }
         }
         Err(e) => {

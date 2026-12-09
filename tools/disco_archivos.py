@@ -47,8 +47,8 @@ DESTINO = "x86_64-unknown-none" if os.environ.get("DASHOS_ARQ") == "x86_64" else
 # pruebas siguen con el disco entero. `USO_FUERA` es lo que no puede estar en él (lo mira `--comprobar-uso`).
 USO = os.environ.get("DASHOS_DISCO") == "uso"
 USO_FUERA = ["LEEME.txt", "Imagenes/", "DeCarla/", "Pruebas/", "Wallpapers/rota.png", "Wallpapers/enorme.png", "S/Prueba-Shell",
-             "Prefs/Env-Archive/Desktop/control-center", "Locale/Catalogs/english/rota.catalog",
-             "Locale/Catalogs/english/ajena.catalog", "Packages/Paq/Almacen/letras/", "Packages/Paq/Cerrojo",
+             "Prefs/Env-Archive/Desktop/control-center", "Locale/Catalogs/español/rota.catalog",
+             "Locale/Catalogs/español/ajena.catalog", "Packages/Paq/Almacen/letras/", "Packages/Paq/Cerrojo",
              "State/Services/caja-amiga/C/viejo", "State/Services/caja-amiga/C/saludo",
              "State/Services/caja-amiga/Discos/", "State/Services/caja-amiga/Libs/",
              "State/Services/caja-amiga/datos.txt",
@@ -766,14 +766,16 @@ SYS_FICHEROS = [
 
 
 # Idiomas (paso 4 de docs/REVISION_LOOP.md): el árbol de `LOCALE:` que deja `make catalogos` en build/Locale (catálogos
-# en inglés, los textos del inglés y los países), en `Locale/` del disco. Y dos catálogos malos para la prueba hostil
-# de `cambio`: rota.catalog (el del kit, cortado por la mitad) y ajena.catalog (el del kit con otro nombre de fichero).
-# Y el `locale.prefs` de Carla (inglés, Reino Unido), en su capa de `ENVARC:`, que está en su volumen cifrado
-# (`Home:Prefs/Env-Archive/Sys`): de ahí lo copia `sesiones` a su `ENV:` (en su `RAM:`, en memoria) al entrar. Ana no
-# tiene, y va en castellano.
+# en castellano, los textos del castellano y los países), en `Locale/` del disco. Y dos catálogos malos para la prueba
+# hostil de `cambio`: rota.catalog (el del kit, cortado por la mitad) y ajena.catalog (el del kit con otro nombre de
+# fichero). Y el `locale.prefs` de Carla (inglés, Reino Unido), en su capa de `ENVARC:`, que está en su volumen cifrado
+# (`Home:Prefs/Env-Archive/Sys`): de ahí lo copia `sesiones` a su `ENV:` (en su `RAM:`, en memoria) al entrar. S53, fase
+# 3: el inglés es el de serie, y Ana eligió castellano y España (su `Sys/locale`, en texto, `LOCALE_ANA`): lo que ve
+# sigue en castellano. El disco de usar no trae nada: inglés.
 import catalogo  # noqa: E402
 LOCALE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "Locale")
 PREFS_CARLA = "Prefs/Env-Archive/Sys/locale.prefs"
+LOCALE_ANA = "Prefs/Env-Archive/Sys/locale"
 # Con el nombre de antes de S53 (fase 2): al entrar Ana, `archivos` la pasa a `ENV:Desktop/appearance`.
 APARIENCIA_ANA = "Prefs/Env-Archive/Escritorio/apariencia"
 
@@ -785,12 +787,12 @@ def locale_ficheros():
         for n in nombres:
             camino = os.path.join(carpeta, n)
             ficheros.append(("Locale/" + os.path.relpath(camino, LOCALE).replace(os.sep, "/"), open(camino, "rb").read()))
-    kit = dict(ficheros).get("Locale/Catalogs/english/kit.catalog")
+    kit = dict(ficheros).get("Locale/Catalogs/español/kit.catalog")
     if kit is None:
         sys.exit("disco de pruebas: falta build/Locale (make -C kernel catalogos)")
     if not USO:
-        ficheros.append(("Locale/Catalogs/english/rota.catalog", kit[: len(kit) // 2]))
-        ficheros.append(("Locale/Catalogs/english/ajena.catalog", kit))
+        ficheros.append(("Locale/Catalogs/español/rota.catalog", kit[: len(kit) // 2]))
+        ficheros.append(("Locale/Catalogs/español/ajena.catalog", kit))
     return sorted(ficheros)
 
 
@@ -1552,6 +1554,13 @@ with tempfile.TemporaryDirectory() as t:
         f.write(prefs_carla())
     subprocess.run([os.path.join(os.path.dirname(duenos), "poner"), fs, "0", "Carla", "1001:1001", PREFS_CARLA, prefs],
                    input=b"clave de Carla\n", check=True)
+    # Y Ana, castellano y España (S53, fase 3), como lo escribe `Setting language`.
+    if not USO:
+        locale_ana = os.path.join(t, "locale-ana")
+        with open(locale_ana, "w", encoding="utf-8") as f:
+            f.write("languages = español\ncountry = España\n")
+        subprocess.run([os.path.join(os.path.dirname(duenos), "poner"), fs, "0", "Ana", "1000:1000", LOCALE_ANA, locale_ana],
+                       input=b"clave de Ana\n", check=True)
     # Ajustes en texto, hostil: la apariencia guardada de Ana (su `ENVARC:`, en su volumen), puesta a mano y mal (un
     # modo que no existe). Al entrar ella, `sesiones` la copia a su `ENV:` y el centro dice que no se entiende y deja el
     # tema que hay; `Setting tema` la arregla (prueba del Shell).

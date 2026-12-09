@@ -3,7 +3,7 @@
 //!
 //! - El idioma y el país salen de `ENV:Sys/locale`, su texto, que manda (S36, `prefs::Prefs::de_texto`); si no está o
 //!   no trae ni idiomas ni país, de `ENV:Sys/locale.prefs` (el fichero de AmigaOS, que se genera del texto, o el que
-//!   deja la caja); si no, lo mismo en `ENVARC:`; si tampoco, o el que hay está roto, castellano y España.
+//!   deja la caja); si no, lo mismo en `ENVARC:`; si tampoco, o el que hay está roto, inglés y España.
 //! - El catálogo de un programa, de `PROGDIR:Catalogs/<idioma>/<programa>.catalog` o de
 //!   `LOCALE:Catalogs/<idioma>/<programa>.catalog`, en el primer idioma preferido que lo tenga.
 //! - Los textos del idioma (días, meses), de `LOCALE:Languages/<idioma>.language`; los datos del país, si el
@@ -69,7 +69,7 @@ pub struct Idiomas {
 }
 
 impl Idiomas {
-    /// Lo de serie, sin leer nada: castellano y España.
+    /// Lo de serie, sin leer nada: inglés y España.
     pub fn de_serie() -> Idiomas {
         Idiomas { local: Local::de_serie(), origen: None, vistos: Vec::new(), zona_firma: None }
     }
@@ -179,7 +179,7 @@ impl Idiomas {
         None
     }
 
-    /// Deja en `puesto` el catálogo de `programa` (escrito en castellano), o ninguno. Devuelve si hay catálogo.
+    /// Deja en `puesto` el catálogo de `programa` (escrito en el idioma de serie), o ninguno. Devuelve si hay catálogo.
     pub fn poner<L: Lector>(&self, l: &mut L, puesto: &Puesto, programa: &str, version: u32) -> bool {
         let c = self.catalogo(l, programa, version, IDIOMA_DE_SERIE);
         let hay = c.is_some();

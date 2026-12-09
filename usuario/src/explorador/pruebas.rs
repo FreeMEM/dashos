@@ -483,16 +483,16 @@ fn fichas_de_la_papelera() {
 fn textos() {
     assert_eq!(tamano(1), "1 byte");
     assert_eq!(tamano(18), "18 bytes");
-    assert_eq!(tamano(313_890), "313,8 kB");
-    assert_eq!(tamano(1_048_576), "1,0 MB");
+    assert_eq!(tamano(313_890), "313.8 kB");
+    assert_eq!(tamano(1_048_576), "1.0 MB");
     assert_eq!(fecha(0, 5), "—");
     // 13/11/2026 10:04 UTC.
     let t = 1_794_564_240;
     assert_eq!(fecha(t, t + 60), "10:04");
-    assert_eq!(fecha(t, t + 86_400 * 3), "13 nov");
-    assert_eq!(fecha(t, t + 86_400 * 400), "13 nov 2026");
-    assert_eq!(texto_seleccion(&["nota.txt"], 18, 0), "\"nota.txt\" elegido (18 bytes)");
-    assert_eq!(texto_seleccion(&["a", "b"], 2000, 0), "2 elementos elegidos (2,0 kB)");
+    assert_eq!(fecha(t, t + 86_400 * 3), "13 Nov");
+    assert_eq!(fecha(t, t + 86_400 * 400), "13 Nov 2026");
+    assert_eq!(texto_seleccion(&["nota.txt"], 18, 0), "\"nota.txt\" selected (18 bytes)");
+    assert_eq!(texto_seleccion(&["a", "b"], 2000, 0), "2 items selected (2.0 kB)");
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -560,8 +560,8 @@ fn copiar_sobre_si_mismo_hace_otra() {
     let mut t = Trabajo::nuevo(Tarea::Copiar, vec![el(home(&[]), "nota.txt", false), el(home(&[]), "Fotos", true)], Some(home(&[])), None, vec![1, 2]);
     hasta_el_final(&mut t, &mut f);
     assert!(t.errores.is_empty(), "{:?}", t.errores);
-    assert_eq!(f.en("C/nota (copia).txt").unwrap().datos, b"hola, soy una nota");
-    assert_eq!(f.nombres("C/Fotos (copia)"), ["a.png", "b.png"]);
+    assert_eq!(f.en("C/nota (copy).txt").unwrap().datos, b"hola, soy una nota");
+    assert_eq!(f.nombres("C/Fotos (copy)"), ["a.png", "b.png"]);
     assert_eq!(f.en("C/nota.txt").unwrap().datos, b"hola, soy una nota", "el original no se toca");
 }
 
@@ -662,7 +662,7 @@ fn papelera_tirar_restaurar_y_vaciar() {
     // Restaurar la segunda: ya hay una nota.txt, así que vuelve con otro nombre.
     let mut t = Trabajo::nuevo(Tarea::Restaurar, vec![el(archivos.clone(), "nota (2).txt", false)], None, Some(pap.clone()), vec![1, 2]);
     hasta_el_final(&mut t, &mut f);
-    assert_eq!(f.en("C/nota (restaurado).txt").unwrap().datos, b"segunda");
+    assert_eq!(f.en("C/nota (restored).txt").unwrap().datos, b"segunda");
     // Vaciar: borrar de verdad lo que haya (una carpeta con cosas dentro también).
     let mut t = Trabajo::nuevo(Tarea::Papelera, vec![el(home(&[]), "Fotos", true)], None, Some(pap.clone()), vec![1, 2]);
     hasta_el_final(&mut t, &mut f);

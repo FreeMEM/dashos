@@ -1,7 +1,7 @@
 //! Lo que hace `tools/catalogo.py` (en Python) lo lee el crate (en Rust): los dos escriben y leen los mismos
 //! formatos. Lo de `build/Locale` lo deja `make -C kernel catalogos`; si no está, esas pruebas no miran nada.
 
-use idioma::fecha::{cadenas, CASTELLANO};
+use idioma::fecha::{cadenas, INGLES};
 use idioma::{Catalogo, Idiomas, Lector, Pais, Pedido, Prefs};
 use std::path::PathBuf;
 
@@ -19,13 +19,13 @@ fn hecho(camino: &str) -> Option<Vec<u8>> {
 }
 
 #[test]
-fn el_cd_del_idioma_es_el_castellano_del_codigo() {
+fn el_cd_del_idioma_es_el_ingles_del_codigo() {
     let cd = std::fs::read_to_string(raiz().join("locale/idiomas/idioma.cd")).unwrap();
     let lineas: Vec<&str> = cd.lines().filter(|l| !l.starts_with(';')).collect();
     assert_eq!(lineas.len(), 100);
     for (i, par) in lineas.chunks(2).enumerate() {
         assert_eq!(par[0], format!("MSG_{0} ({0}//)", i + 1));
-        assert_eq!(par[1], CASTELLANO[i], "MSG_{}", i + 1);
+        assert_eq!(par[1], INGLES[i], "MSG_{}", i + 1);
     }
 }
 
@@ -41,12 +41,15 @@ fn los_paises_de_la_herramienta() {
 }
 
 #[test]
-fn el_ingles_de_la_herramienta() {
-    let Some(idioma) = hecho("Languages/english.language") else { return };
-    let c = Catalogo::leer(&idioma, Pedido { programa: "english.language", version: 0 }).unwrap();
-    assert_eq!((c.cuantos(), c.texto(cadenas::DIA_1), c.texto(cadenas::MES_1 + 10), c.texto(cadenas::COMILLA_ABRE)), (50, Some("Sunday"), Some("November"), Some("“")));
-    let kit = Catalogo::leer(&hecho("Catalogs/english/kit.catalog").unwrap(), Pedido { programa: "kit", version: 1 }).unwrap();
-    assert_eq!((kit.idioma.as_str(), kit.texto(1), kit.malos, kit.repetidos), ("english", Some("yes"), 0, 0));
+fn el_castellano_de_la_herramienta() {
+    let Some(idioma) = hecho("Languages/español.language") else { return };
+    let c = Catalogo::leer(&idioma, Pedido { programa: "español.language", version: 0 }).unwrap();
+    assert_eq!((c.cuantos(), c.texto(cadenas::DIA_1), c.texto(cadenas::MES_1 + 10), c.texto(cadenas::COMILLA_ABRE)), (50, Some("domingo"), Some("noviembre"), Some("«")));
+    let kit = Catalogo::leer(&hecho("Catalogs/español/kit.catalog").unwrap(), Pedido { programa: "kit", version: 1 }).unwrap();
+    assert_eq!((kit.idioma.as_str(), kit.texto(1), kit.malos, kit.repetidos), ("español", Some("sí"), 0, 0));
+    // El inglés es el de serie: ni sus textos ni sus catálogos se hacen.
+    assert!(raiz().join("build/Locale/Languages/english.language").metadata().is_err());
+    assert!(raiz().join("build/Locale/Catalogs/english").metadata().is_err());
 }
 
 /// Un lector sobre `build/Locale` como `LOCALE:` y un `locale.prefs` hecho con el crate.
@@ -82,7 +85,20 @@ fn una_sesion_inglesa_con_lo_de_la_herramienta() {
     // 2026-11-15 17:05:09 UTC.
     assert_eq!(i.local.fecha_larga(1_794_762_309), "Sunday 15 November 2026");
     assert_eq!(i.local.moneda(-1_050), "-£10.50");
-    assert_eq!(i.catalogo(&mut l, "kit", 1, "español").unwrap().texto(2), Some("no"));
+    // En el idioma de serie no se busca catálogo.
+    assert!(i.catalogo(&mut l, "kit", 1, idioma::IDIOMA_DE_SERIE).is_none());
+}
+
+#[test]
+fn una_sesion_en_castellano_con_lo_de_la_herramienta() {
+    if hecho("Countries/españa.country").is_none() {
+        return;
+    }
+    let mut l = EnDisco(Prefs { pais: "españa".into(), idiomas: vec!["español".into()], gmt: -60, flags: 0, datos: None }.escribir());
+    let i = Idiomas::cargar(&mut l);
+    assert_eq!(i.local.fecha_larga(1_794_762_309), "domingo, 15 de noviembre de 2026");
+    assert_eq!(i.local.moneda(-1_050), "-10,50 €");
+    assert_eq!(i.catalogo(&mut l, "kit", 1, idioma::IDIOMA_DE_SERIE).unwrap().texto(1), Some("sí"));
     // De otra versión del kit: no vale.
-    assert!(i.catalogo(&mut l, "kit", 2, "español").is_none());
+    assert!(i.catalogo(&mut l, "kit", 2, idioma::IDIOMA_DE_SERIE).is_none());
 }

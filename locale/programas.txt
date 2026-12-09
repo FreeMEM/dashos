@@ -5,3 +5,4 @@ usuario/src/bin/cambio.rs
 usuario/src/bin/centro.rs
 usuario/src/bin/workbench.rs
 usuario/src/bin/explorador.rs usuario/src/explorador/entrada.rs usuario/src/explorador/iconos.rs usuario/src/explorador/logica.rs usuario/src/explorador/ops.rs usuario/src/explorador/pintar.rs
+shell/src ordenes/src

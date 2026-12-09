@@ -29,13 +29,14 @@ pub mod cadenas {
     pub const ULTIMA: u32 = 50;
 }
 
-/// Los textos del castellano, el idioma de serie: del número 1 al 50.
-pub const CASTELLANO: [&str; 50] = [
-    "domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado",
-    "dom", "lun", "mar", "mié", "jue", "vie", "sáb",
-    "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
-    "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic",
-    "Sí", "No", "a. m.", "p. m.", "-", "-", "«", "»", "Ayer", "Hoy", "Mañana", "Futuro",
+/// Los textos del inglés, el idioma de serie (S53, fase 3): del número 1 al 50. Los de los demás idiomas, en
+/// `LOCALE:Languages/<idioma>.language` (de `locale/idiomas/<idioma>.ct`).
+pub const INGLES: [&str; 50] = [
+    "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+    "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat",
+    "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    "Yes", "No", "AM", "PM", "-", "-", "\u{201c}", "\u{201d}", "Yesterday", "Today", "Tomorrow", "Future",
 ];
 
 /// Un momento del calendario gregoriano.

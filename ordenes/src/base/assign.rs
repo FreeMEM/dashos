@@ -13,15 +13,15 @@ use shell::protocolo as p;
 fn listar(o: &mut Orden) {
     let tabla = o.s.tabla.clone();
     let texto = |b: &[u8]| String::from(core::str::from_utf8(b).unwrap_or("?"));
-    di!(o, "Volúmenes:\n");
+    di!(o, "{}\n", crate::tr(200, "Volumes:"));
     for l in tabla.volumenes() {
         di!(o, "  {}:\n", texto(l.nombre));
     }
-    di!(o, "\nAsignaciones:\n");
+    di!(o, "\n{}\n", crate::tr(201, "Assigns:"));
     for l in tabla.lineas().filter(|l| !l.volumen) {
         let nombre = texto(l.nombre);
         if asig::mismo(l.nombre, asig::PROGDIR) {
-            di!(o, "  {:<12} (el cajón del programa)\n", alloc::format!("{}:", nombre));
+            di!(o, "  {:<12} {}\n", alloc::format!("{}:", nombre), crate::tr(202, "(the program's directory)"));
             continue;
         }
         for (i, capa) in l.capas().enumerate() {
@@ -41,7 +41,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         return o.fin(shell::RC_BIEN);
     };
     let Some(nombre) = nombre.strip_suffix(':').filter(|n| asig::nombre_valido(n.as_bytes())) else {
-        o.error(format_args!("{}: el nombre va con dos puntos al final, y sin barras ni espacios", nombre));
+        o.error(format_args!("{}", crate::trf(203, "{}: the name ends with a colon, with no slashes or spaces", &[&nombre])));
         return o.fin(shell::RC_FALLO);
     };
     let destinos = args.varios("TARGET");
@@ -55,7 +55,7 @@ pub fn principal(o: &mut Orden) -> u64 {
                     o.fin(shell::RC_BIEN)
                 }
                 None => {
-                    o.error(format_args!("{}: no está asignado", nombre));
+                    o.error(format_args!("{}", crate::trf(204, "{}: not assigned", &[&nombre])));
                     o.fin(shell::RC_AVISO)
                 }
             };
@@ -101,11 +101,11 @@ pub fn principal(o: &mut Orden) -> u64 {
         Some(0) => o.fin(shell::RC_BIEN),
         Some(a::PROTEGIDO) => {
             o.resultado2 = a::PROTEGIDO;
-            o.error(format_args!("{}: es un volumen (o PROGDIR): no se puede tapar", nombre));
+            o.error(format_args!("{}", crate::trf(205, "{}: it is a volume (or PROGDIR): it cannot be covered", &[&nombre])));
             o.fin(shell::RC_FALLO)
         }
         Some(a::NO_EXISTE) if cambio == Cambio::Quitar => {
-            o.error(format_args!("{}: no está asignado", nombre));
+            o.error(format_args!("{}", crate::trf(204, "{}: not assigned", &[&nombre])));
             o.fin(shell::RC_AVISO)
         }
         Some(e) => {
@@ -113,7 +113,7 @@ pub fn principal(o: &mut Orden) -> u64 {
             o.fin(shell::RC_FALLO)
         }
         None => {
-            o.error(format_args!("no hay un Shell al que cambiarle las asignaciones"));
+            o.error(format_args!("{}", crate::tr(206, "there is no Shell whose assigns to change")));
             o.fin(shell::RC_FALLO)
         }
     }

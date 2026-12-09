@@ -2,6 +2,6 @@
 ; Hecho con tools/catalogo.py cd: no se edita a mano.
 ;
 MSG_1 (1//)
-Hola, soy la prueba del cambio de usuario
+Hello, I am the user switching test
 MSG_2 (2//)
-{} ventanas de {}
+{} windows of {}
