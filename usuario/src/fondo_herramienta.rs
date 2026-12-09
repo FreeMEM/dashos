@@ -7,7 +7,7 @@
 //! está cada miniatura en la pantalla porque la capa está donde se pidió.
 //!
 //! - Arriba: las pantallas ("Todas" o una), claro u oscuro, buscar (se teclea sin más) y cerrar.
-//! - Debajo: las carpetas (Home:Fondos, SYS:Fondos y los animados), el ajuste (llenar, encajar, centrar, mosaico,
+//! - Debajo: las carpetas (Home:Wallpapers, SYS:Wallpapers y los animados), el ajuste (llenar, encajar, centrar, mosaico,
 //!   estirar), la transición, el pase automático (cada N minutos) y el efecto encima (luciérnagas, nieve, aurora).
 //! - La rejilla de miniaturas: se hacen en otro hilo, una a una y solo las que se ven (y alguna más), y se guardan.
 //! - A la derecha: la elegida en grande, su nombre y lo que mide, y el color de acento que saldría de ella (la semilla y
@@ -40,7 +40,7 @@ const BUFER: u32 = 0x0020_0004;
 const PRIMER_AVISO: u32 = 0x0020_1000;
 const VA: usize = 0x5a_0000_0000;
 /// Las carpetas.
-pub const CARPETAS: [&str; 3] = ["Home:Fondos", "SYS:Fondos", "Animados"];
+pub const CARPETAS: [&str; 3] = ["Home:Wallpapers", "SYS:Wallpapers", "Animados"];
 /// Lo más que se enseña de una carpeta.
 pub const MAX_ENTRADAS: usize = 2000;
 /// Lo más que se guarda de miniaturas hechas (las demás se vuelven a hacer al verse).

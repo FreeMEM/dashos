@@ -67,8 +67,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [archivos] comprobado al arrancar: 1 problemas; reparado, quedan 0
 # A7: la memoria de la caché de páginas, creada al arrancar (24 MB).
 ~│   [archivos] caché de páginas: 48 trozos de 512 KB creados
-# S8 (rama paq): con `Paquetes/`, el cajón de lo instalado con Paq para todos. Rama `fondos`: y `Fondos/` (SYS:Fondos).
-~│   [ficheros] raíz (24 entradas, fin bien): C/ Classes/ DeCarla/ Devs/ Estado/ Fondos/ Fonts/ Imagenes/ L/ LEEME.txt Libs/ Locale/ Paquetes/ Prefs/ Programas/ Pruebas/ Rexx/ S/ Storage/ System/ Tools/ Utilities/ WBStartup/ Work/
+# S8 (rama paq): con `Paquetes/`, el cajón de lo instalado con Paq para todos. Rama `fondos`: y `Wallpapers/` (SYS:Wallpapers; `Fondos/` hasta S53, paso 6a).
+~│   [ficheros] raíz (24 entradas, fin bien): C/ Classes/ DeCarla/ Devs/ Estado/ Fonts/ Imagenes/ L/ LEEME.txt Libs/ Locale/ Paquetes/ Prefs/ Programas/ Pruebas/ Rexx/ S/ Storage/ System/ Tools/ Utilities/ WBStartup/ Wallpapers/ Work/
 ~│   [ficheros] LEEME.txt (19 bytes): "DashOS lee RedoxFS"
 # A3 (docs/REVISION_LOOP.md): buscar, leer y cerrar en un viaje.
 ~│   [ficheros] A3 leer por nombre: bien
@@ -360,7 +360,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [dock] OSD mayusculas: Bloq Mayús
 # Hostil: el dock solo escribe y guarda su fichero (`Desktop/dock`); lo ajeno y los nombres que salen del cajón se
 # niegan (-2 o -3) y quedan en el registro común (lo mira la comprobación del disco).
-~│   [dock] hostil: escribir y guardar lo ajeno: Desktop/menus -2/-2, Sys/locale -2/-2, Prefs/Red/hora -2/-2, ../Desktop/dock -3/-3, Desktop/../menus -3/-3, /Desktop/dock -3/-3, Desktop/dock/../../Sys/locale -3/-3: bien
+~│   [dock] hostil: escribir y guardar lo ajeno: Desktop/menus -2/-2, Sys/locale -2/-2, Prefs/Network/hora -2/-2, ../Desktop/dock -3/-3, Desktop/../menus -3/-3, /Desktop/dock -3/-3, Desktop/dock/../../Sys/locale -3/-3: bien
 ~│   [sesiones] dock pide escribir ENV:"Desktop/menus": -2
 ~│   [sesiones] dock escribe ENV:Desktop/dock: 
 # S10: el Workbench de Ana. Sus raíces: el disco solo para leer (SYS:) y Work:; Home: es su volumen cifrado, que le da
@@ -372,6 +372,8 @@ DashOS en marcha con 4 núcleos.
 # Y al centro (S44, 2b) y al fondo (2c): la ROM de la caja Amiga, los temas de iconos y los fondos, de su Home:.
 # S47, tarea 3: el Home:Datos de antes de Ana pasa a Home:Apps al entrar ella.
 ~│   [sesiones] Home: de Ana: Home:Datos pasa a Home:Apps (S47)
+# S53, paso 6a: y su Home:Fondos (el del disco de las pruebas), a Home:Wallpapers.
+~│   [sesiones] Home: de Ana: Home:Fondos pasa a Home:Wallpapers
 ~│   [sesiones] Home: de Ana a workbench: 0
 ~│   [sesiones] Home: de Ana a explorador: 0
 ~│   [sesiones] Home: de Ana a centro: 0
@@ -391,8 +393,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [explorador] raíces: SYS: solo para leer 0, Work: 0, Amiga 0; Home: y RAM: los pone sesiones al entrar; ventana del servicio de 256 KB
 ~│   [explorador] lo ajeno: listar DeCarla Some(-12), abrir su carta -12, copiarla no; ".." desde Home: no; crear por SYS: -12; renombrar a ".." -1 (servicio -1), crear ".." -1; Privado dentro de sí no (servicio
 ~): bien
-~│   [explorador] papelera en Home:.Papelera: lista
-~│   [explorador] nombres: C:Ordenes = SYS:C/Ordenes; LIBS: = SYS:Libs; ENVARC:Sys = SYS:Prefs/Env-Archive/Sys; T: = RAM:T;
+~│   [explorador] papelera en Home:.Trash: lista
+~│   [explorador] nombres: C:Commands = SYS:C/Commands; LIBS: = SYS:Libs; ENVARC:Sys = SYS:Prefs/Env-Archive/Sys; T: = RAM:T;
 ~Amiga: = sin ese nombre; SYS:DeCarla = SYS:DeCarla; listar SYS:DeCarla Some(-12): bien
 ~│   [explorador] listo: espera a que el Workbench le pida abrir algo
 # Con el ratón y el teclado (el guion, al final): el doble clic en el icono de SYS: del Workbench lo abre; DeCarla
@@ -425,9 +427,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [explorador] acabado: Mover "texto grande.txt" a la papelera: 1 de 1 elementos
 ~│   [explorador] ventana 1 en Papelera, 1 elemento (0 nombres raros sin enseñar): texto grande.txt
 ~│   [explorador] acabado: Restaurar "texto grande.txt": 1 de 1 elementos
-# Las miniaturas de los PNG de Fondos, una pestaña (Ctrl+T, Ctrl+W), otra ventana (Ctrl+N) con un camino escrito que
+# Las miniaturas de los PNG de Wallpapers, una pestaña (Ctrl+T, Ctrl+W), otra ventana (Ctrl+N) con un camino escrito que
 # no vale (sube con "..") y otro que sí; se mueve por su barra y se arrastra datos.bin de ella a la primera (Privado).
-~│   [explorador] miniatura de Home:Fondos/
+~│   [explorador] miniatura de Home:Wallpapers/
 ~│   [explorador] ventana 1: pestaña nueva (2 pestañas)
 # Plan de iconos, parte 3: en la pestaña nueva, Amiga:Iconos con un .info de cada formato (y uno roto, que se queda
 # con el icono de siempre); en Amiga:, el cajón Iconos con el suyo, y el volumen con su Disk.info.
@@ -513,8 +515,8 @@ DashOS en marcha con 4 núcleos.
 # Y el tema llega a los demás programas por el compositor (dashos_tema_v1): Ajustes se repinta.
 ~│   [ajustes] tema del sistema: oscuro, color 0061a4
 # C3: el fondo de escritorio (`fondo`, una capa de fondo). Antes de entrar nadie vale el de fábrica, que en el disco de
-# las pruebas es SYS:Fondos/enorme.png (una cabecera de 40000 × 40000): no se lee y se queda el color liso. Los de
-# Apariencia, también de SYS:Fondos (S44, parte 2c: sin sesión no hay Home:).
+# las pruebas es SYS:Wallpapers/enorme.png (una cabecera de 40000 × 40000): no se lee y se queda el color liso. Los de
+# Apariencia, también de SYS:Wallpapers (S44, parte 2c: sin sesión no hay Home:).
 ~│   [fondo] enorme.png: demasiado grande (40000 × 40000); se queda el color liso
 # Desde Apariencia, ondas.png (960 × 600, escalada para cubrir los 800 × 600 de la pantalla): el fondo la pone y saca
 # su color semilla (Material You); el centro lo guardaría (sin sesión, no).
@@ -604,7 +606,7 @@ DashOS en marcha con 4 núcleos.
 ~0 muertos, 0 dicen que existen: bien
 # Idiomas (paso 4): Carla tiene su locale.prefs en inglés y del Reino Unido: los textos del programa y del kit salen de
 # sus catálogos, y las fechas, los números y el dinero, a la inglesa. Los catálogos malos no valen. La hora va en la
-# zona del sistema (SYS:Prefs/zona, Europe/Madrid, la de la barra), no en la UTC de su locale.prefs: 18:05.
+# zona del sistema (SYS:Prefs/timezone, Europe/Madrid, la de la barra), no en la UTC de su locale.prefs: 18:05.
 ~│   [cambio] Carla: idioma english (great_britain), de ENV:Sys/locale.prefs: "Hello, I am the user switching test", "2 windows of Carla", el kit dice "yes"; Tuesday 3 November 2026; 03/11/2026 18:05; 1,234,567; -£1,234.56
 ~│   [cambio] Carla: catálogos malos (están: true): cortado false, de otro programa false, de otra versión false, fuera del cajón false; el idioma ha cambiado false: bien
 ~│   [cambio] Carla: sus textos en su idioma: bien
@@ -619,10 +621,10 @@ DashOS en marcha con 4 núcleos.
 # Ana se fue con 64 vigilancias puestas: el servicio las soltó al acabar ella.
 ~ en el servicio con la de Carla: bien
 # Ajustes en texto, hostil: Carla no escribe la zona (de la máquina) ni la capa de fábrica de `ENVARC:`. Desde
-# dms-dock, `sesiones` mira el nombre antes que quién lo pide: el que sale del cajón ("../../Prefs/Red/hora") es -3.
+# dms-dock, `sesiones` mira el nombre antes que quién lo pide: el que sale del cajón ("../../Prefs/Network/hora") es -3.
 ~│   [ram] Carla: guardar ENV: en ENVARC: por sesiones [-2, -3]; la orden de archivos con su llave -1
 ~│   [sesiones] ram pide guardar ENV:"Sys/locale" en ENVARC:: -2
-~│   [sesiones] ram pide guardar ENV:"../../Prefs/Red/hora" en ENVARC:: -3
+~│   [sesiones] ram pide guardar ENV:"../../Prefs/Network/hora" en ENVARC:: -3
 ~│   [ram] Carla: escribir la zona de la máquina -12 y en ENVARC: de fábrica -12: bien
 ~(ENV: sigue como al entrar: true): bien
 ~│   [guardian] cambio de usuario: entra Ana (0 intentos malos); Carla sigue detrás
@@ -667,8 +669,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] Shell-Startup
 ~│   [shell] Assign: SYS: es un volumen (o PROGDIR): no se puede tapar
 ~│   [shell] Assign: Bucle:: no existe
-# Which: una orden de base está en SYS:C/Ordenes (C: por capas); una interna; una que no está, código 5.
-~│   [shell] SYS:C/Ordenes
+# Which: una orden de base está en SYS:C/Commands (C: por capas); una interna; una que no está, código 5.
+~│   [shell] SYS:C/Commands
 ~│   [shell] INTERNA
 ~│   [shell] Which no lo encuentra: 5
 # Variables locales y de entorno (ENV:), If/Else/EndIf, Skip BACK y Lab.
@@ -718,10 +720,10 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] 4 paneles en 2 pestañas
 ~│   [shell] ENVARC:Shell/Prompt: línea 2: no se entiende "color dir fuchsia"
 ~│   [shell] 5 paneles en 3 pestañas
-# Complementos: los alias del de serie (SYS:S/Shell-Complementos/alias), cargado al abrirse el Shell.
+# Complementos: los alias del de serie (SYS:S/Shell-Plugins/alias), cargado al abrirse el Shell.
 ~│   [shell] ll               List
 # Y en otro Shell: el que falla se dice y se salta; el alias del primero y la plantilla del tercero valen.
-~│   [shell] El complemento S:Shell-Complementos/20-roto ha fallado (código 10): se salta lo que le quedaba
+~│   [shell] El complemento S:Shell-Plugins/20-roto ha fallado (código 10): se salta lo que le quedaba
 ~│   [shell] hola desde un alias
 ~│   [shell] GRITANDO
 # Pintar una salida larga, sin copiarla al registro: 25.000 líneas sin colores y 16.384 con colores, fondos y
@@ -732,7 +734,7 @@ DashOS en marcha con 4 núcleos.
 ~ 463890 bytes a la consola en 
 ~│   [shell] ¿La primera? tubería cortada: 0
 # Sustitución de órdenes.
-~│   [shell] Dir está en SYS:C/Ordenes y estoy en Home:PruebaShell
+~│   [shell] Dir está en SYS:C/Commands y estoy en Home:PruebaShell
 ~│   [shell] comilla invertida sin cerrar
 # Lo hostil: comillas sin cerrar, una orden que no existe, una línea de 3.000 letras.
 ~│   [shell] comillas sin cerrar
@@ -765,7 +767,7 @@ DashOS en marcha con 4 núcleos.
 # GUARDAR. Y el tema: con la orden, a mano con Echo y otra vez con la orden; el centro lo aplica en marcha y lo reparte
 # el compositor: Ajustes (un programa del kit) y la barra lo cambian sin reiniciar.
 ~│   [shell] Ajustes (Setting <nombre> <valor> lo pone en ENV:; con SAVE, también en ENVARC:):
-~│   [shell]   zone     Europe/Madrid        la zona horaria (de la máquina) (SYS:Prefs/zona)
+~│   [shell]   zone     Europe/Madrid        la zona horaria (de la máquina) (SYS:Prefs/timezone)
 ~│   [shell] language: english, español (en RAM:Env/Sys/locale)
 ~│   [centro] idioma en marcha: english (España), de ENV:Sys/locale
 ~│   [shell] language: english, español (ENV:Sys/locale languages)
@@ -773,8 +775,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] Setting: country: atlantida: no hay LOCALE:Countries/atlantida.country (List LOCALE:Countries enseña los que hay). No se ha cambiado nada
 ~│   [shell] Setting: language: "../x" no vale como idioma (o son más de 10). No se ha cambiado nada
 ~│   [shell] Setting: theme: "morado" no vale: light, dark. No se ha cambiado nada
-~│   [shell] Setting: zone es un ajuste de la máquina (SYS:Prefs/zona): cambiarlo pide la confirmación de guardian, y esta orden aún no sabe pedirla. No se ha cambiado nada
-~│   [shell] zone: Europe/Madrid (SYS:Prefs/zona)
+~│   [shell] Setting: zone es un ajuste de la máquina (SYS:Prefs/timezone): cambiarlo pide la confirmación de guardian, y esta orden aún no sabe pedirla. No se ha cambiado nada
+~│   [shell] zone: Europe/Madrid (SYS:Prefs/timezone)
 ~│   [shell] Setting: nada: no hay un ajuste con ese nombre (Setting LIST los enseña; o fichero.clave)
 ~│   [shell] Setting: ENV:roto: no es texto; se usa lo de serie
 ~│   [shell] Setting: ENV:roto no es texto: no se toca (arréglalo a mano o bórralo). No se ha cambiado nada
@@ -840,7 +842,7 @@ DashOS en marcha con 4 núcleos.
 ~ hostil (Carla) permiso: no se da "eco"
 # Ajustes en texto: lo negado a `ram` en GUARDAR_ENV, en el registro común (seguridad, clase "ajustes").
 ~ ram (Carla) ajustes: no guarda ENV:Sys/locale en ENVARC: (estado -2): no es un ajuste suyo
-~ ram (Carla) ajustes: no guarda ENV:../../Prefs/Red/hora en ENVARC: (estado -3): el nombre sale del cajón de los ajustes o no vale
+~ ram (Carla) ajustes: no guarda ENV:../../Prefs/Network/hora en ENVARC: (estado -3): el nombre sale del cajón de los ajustes o no vale
 # En vivo: lo que llega mientras mira.
 ~ Shell (Ana) programa: una línea en vivo
 # S6b, S36: los permisos, en Home:Prefs/Permisos/concedidos. Ver lo propio es libre; dar y quitar lo confirma el usuario
@@ -1181,10 +1183,10 @@ DashOS en marcha con 4 núcleos.
 # S13, segunda parte (docs/bitacoras/red.md). Sin Internet: contra el vecino del PC (`tools/red_vecino.py`, otro aparato
 # en el concentrador, 10.0.2.53: un servidor de nombres de mentira, la hora por SNTP y un eco por UDP) y quien entra
 # desde fuera por un puerto reenviado (`tools/red_entra.py`).
-# Lo que se configura, en Prefs/Red del disco: hosts (tres nombres y una línea que no vale) y el servidor de hora, que
+# Lo que se configura, en Prefs/Network del disco: hosts (tres nombres y una línea que no vale) y el servidor de hora, que
 # el servicio resuelve con hosts. IPv6: la dirección del prefijo que anuncia QEMU, por SLAAC.
 ~│   [red] el registro va también a 10.0.2.53:514 por syslog
-~│   [red] Prefs/Red: 3 nombres en hosts; servidor de hora hora.prueba
+~│   [red] Prefs/Network: 3 nombres en hosts; servidor de hora hora.prueba
 ~│   [red] servidor de hora: 10.0.2.53
 ~│   [red] IPv6 por SLAAC: fec0::5054:ff:fe12:3456/64
 # UDP: el eco vuelve igual y lo que manda otra dirección sin pedirlo no llega; con 200 datagramas de golpe sin leer,
@@ -1214,7 +1216,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [red-gloton] poner la hora sin el permiso del reloj, con 64 llaves: bien
 ~│   [red-gloton] 2000 preguntas de nombres de golpe: bien
 # La hora por la red: `hora`, el único con el permiso del reloj, la toma del vecino (tras tres respuestas que no
-# valen) y pone el reloj. La barra la enseña en la zona de Prefs/zona (Europe/Madrid).
+# valen) y pone el reloj. La barra la enseña en la zona de Prefs/timezone (Europe/Madrid).
 ~│   [hora] una hora que no es creíble o una llave que no es el permiso no ponen el reloj: bien
 ~│   [hora] reloj puesto por SNTP de 10.0.2.53
 ~│   [hora] respuestas que no valían, tiradas: 

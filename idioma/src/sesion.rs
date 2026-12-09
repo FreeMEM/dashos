@@ -8,7 +8,7 @@
 //!   `LOCALE:Catalogs/<idioma>/<programa>.catalog`, en el primer idioma preferido que lo tenga.
 //! - Los textos del idioma (días, meses), de `LOCALE:Languages/<idioma>.language`; los datos del país, si el
 //!   `locale.prefs` no los trae, de `LOCALE:Countries/<país>.country`.
-//! - La zona horaria, de `SYS:Prefs/zona`: es del sistema, la misma que enseña la barra. Si no está, no se entiende o
+//! - La zona horaria, de `SYS:Prefs/timezone`: es del sistema, la misma que enseña la barra. Si no está, no se entiende o
 //!   no está en la tabla, valen los minutos de `locale.prefs`.
 //!
 //! Un fichero que falta, que no se deja leer o que está roto no es un error: se sigue con lo de serie.
@@ -32,7 +32,7 @@ const CAMINOS: [(&str, bool); 4] = [(TEXTO, true), (PREFS, false), (TEXTO_GUARDA
 /// Lo más que mide un `locale.prefs` o un `.country` que se lee (los de verdad no llegan a 1 KB).
 pub const MAX_PREFS: usize = 4096;
 /// La zona horaria del sistema (la de la barra) y lo más que mide su fichero (una línea).
-pub const ZONA: &str = "SYS:Prefs/zona";
+pub const ZONA: &str = "SYS:Prefs/timezone";
 pub const MAX_ZONA: usize = 256;
 
 /// Por dónde se reconoce un fichero si cambia: fecha, tamaño y en qué capa de su asignación estaba.

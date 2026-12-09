@@ -562,7 +562,7 @@ fn carla_primera(arch: &Archivos, t: &Tabla) -> bool {
     println!("  [ram] Carla: las 64 vigilancias de Ana se soltaron al acabar ella: {} en el servicio con la de Carla: {}", total, if soltadas { "bien" } else { "MAL" });
     // Ajustes en texto, hostil: lo de la máquina (la zona) y la capa de fábrica de `ENVARC:` no se escriben (son de
     // `SYS:`, que le llega solo para leer); lo de Ana, ni se alcanza (arriba).
-    let zona = arch.orden(a::BUSCAR, s::RAIZ_SYS as u32, 0, 0, b"Prefs/zona");
+    let zona = arch.orden(a::BUSCAR, s::RAIZ_SYS as u32, 0, 0, b"Prefs/timezone");
     let e_zona = if zona.e == a::BIEN { arch.ventana()[..3].copy_from_slice(b"UTC"); let e = arch.orden(a::ESCRIBIR, zona.asa, 0, 3, b"").e; arch.cerrar(zona.asa); e } else { zona.e };
     let fabrica_sys = arch.orden(a::BUSCAR, s::RAIZ_SYS as u32, 0, 0, b"Prefs/Env-Archive/Sys");
     let e_fabrica = if fabrica_sys.e == a::BIEN { let r = arch.orden(a::CREAR, fabrica_sys.asa, a::FICHERO as u64, 0, b"locale"); arch.cerrar(fabrica_sys.asa); r.e } else { fabrica_sys.e };
@@ -581,7 +581,7 @@ fn carla_primera(arch: &Archivos, t: &Tabla) -> bool {
         if n == 4 { i32::from_le_bytes(r) } else { i32::MIN }
     };
     // El primero no es suyo (PROTEGIDO); el segundo sale del cajón: desde dms-dock, `sesiones` mira antes el nombre (-3).
-    let pedidos = [guardar_env(b"Sys/locale"), guardar_env(b"../../Prefs/Red/hora")];
+    let pedidos = [guardar_env(b"Sys/locale"), guardar_env(b"../../Prefs/Network/hora")];
     let mut cab = [0u8; 64];
     cab[0..4].copy_from_slice(&1000u32.to_le_bytes());
     cab[16] = 3;

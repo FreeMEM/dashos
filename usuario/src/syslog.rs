@@ -1,8 +1,8 @@
-//! El registro hacia fuera: syslog (RFC 5424) por UDP (RFC 5426), a la máquina que diga `Prefs/Red/registro` del disco
+//! El registro hacia fuera: syslog (RFC 5424) por UDP (RFC 5426), a la máquina que diga `Prefs/Network/registro` del disco
 //! del sistema (decidido con el usuario el 2026-12-03). Lo manda el servicio de red con las líneas del registro común que
 //! le pasa `sesiones` (hoy, las de la consola).
 //!
-//! `Prefs/Red/registro`: la primera línea que no esté vacía ni empiece por `#`, con una dirección IPv4 y, si se quiere,
+//! `Prefs/Network/registro`: la primera línea que no esté vacía ni empiece por `#`, con una dirección IPv4 y, si se quiere,
 //! `:puerto` (514 si no). Sin fichero, o con `ninguno`, no se manda nada.
 //!
 //! Cada línea del registro (`hora programa usuario clase texto`, `usuario/src/registro.rs`) va en un datagrama:
@@ -38,7 +38,7 @@ fn ipv4(t: &[u8]) -> Option<[u8; 4]> {
     partes.next().is_none().then_some(sal)
 }
 
-/// A dónde mandar, según el texto de `Prefs/Red/registro`: dirección IPv4 y puerto. `None` si no dice ninguna que valga
+/// A dónde mandar, según el texto de `Prefs/Network/registro`: dirección IPv4 y puerto. `None` si no dice ninguna que valga
 /// (o dice `ninguno`).
 pub fn destino(texto: &[u8]) -> Option<([u8; 4], u16)> {
     let linea = texto.split(|&b| b == b'\n').map(|l| l.trim_ascii()).find(|l| !l.is_empty() && !l.starts_with(b"#"))?;

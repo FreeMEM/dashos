@@ -1,5 +1,5 @@
 //! Las órdenes de base de `SYS:C`: cada una en su módulo, con su `principal`. Se reparten de dos formas
-//! (`docs/bitacoras/shell-nativa.md`, "Dónde están las órdenes"): juntas en un programa (`SYS:C/Ordenes`, que hace la
+//! (`docs/bitacoras/shell-nativa.md`, "Dónde están las órdenes"): juntas en un programa (`SYS:C/Commands`, que hace la
 //! que le diga quien lo lanza) o cada una en el suyo (`src/bin/sueltas/`).
 
 use crate::Orden;

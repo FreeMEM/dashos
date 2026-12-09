@@ -2851,31 +2851,39 @@ fn ram_orden(fs: &mut Fs, altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Opti
                 _ => mal(MAL_FORMADO),
             }
         }
-        // S47, tarea 3: un cajón de la raíz del volumen de la persona cambia de nombre (`Datos` a `Apps`).
+        // S47, tarea 3: un cajón del volumen de la persona cambia de nombre (`Datos` a `Apps`). S53, paso 6a: también
+        // uno de más adentro, en el mismo cajón padre (`S/Shell-Complementos` a `S/Shell-Plugins`).
         VOL_MUDAR => {
             let (lv, lviejo, lnuevo) = (m[16] as usize, m[17] as usize, m[18] as usize);
             let texto = |a: usize, b: usize| m.get(a..b).and_then(|x| core::str::from_utf8(x).ok());
-            let una = |t: &str| ajuste_valido(t.as_bytes()) && !t.contains('/');
             let nombre = texto(CABECERA, CABECERA + lv).filter(|n| !n.is_empty());
-            let viejo = texto(CABECERA + lv, CABECERA + lv + lviejo).filter(|t| una(t));
-            let nuevo = texto(CABECERA + lv + lviejo, CABECERA + lv + lviejo + lnuevo).filter(|t| una(t));
-            match (nombre, viejo, nuevo) {
-                (Some(nombre), Some(viejo), Some(nuevo)) if viejo != nuevo => {
+            let viejo = texto(CABECERA + lv, CABECERA + lv + lviejo).filter(|t| ajuste_valido(t.as_bytes()));
+            let nuevo = texto(CABECERA + lv + lviejo, CABECERA + lv + lviejo + lnuevo).filter(|t| ajuste_valido(t.as_bytes()));
+            let partes = viejo.zip(nuevo).and_then(|(v, n)| dashos::cajones_ingles::partes(v, n));
+            match (nombre, partes) {
+                (Some(nombre), Some((padre, viejo, nuevo))) => {
                     let dueno = fs.tx(|tx| tx.find_volume(nombre)).and_then(|id| fs.tx_in(id, |tx| Ok((id, tx.read_tree(TreePtr::<Node>::root())?.data().uid()))));
                     match dueno {
                         Err(_) => mal(NO_EXISTE),
                         Ok((_, u)) if u != sesion => mal(PROTEGIDO),
                         Ok((id, _)) => {
-                            let raiz = TreePtr::<Node>::root();
                             let r = fs.tx_in(id, |tx| {
+                                // El cajón padre (sin él, tampoco está el viejo).
+                                let mut raiz = TreePtr::<Node>::root();
+                                for parte in padre.split('/').filter(|p| !p.is_empty()) {
+                                    let n = tx.find_node(raiz, parte)?;
+                                    if !n.data().is_dir() {
+                                        return Err(Error::new(ENOENT));
+                                    }
+                                    raiz = n.ptr();
+                                }
                                 let n = tx.find_node(raiz, viejo)?;
-                                if !n.data().is_dir() {
-                                    return Err(Error::new(ENOTDIR));
+                                let nuevo_esta = tx.find_node(raiz, nuevo).is_ok();
+                                match dashos::cajones_ingles::paso(Some(n.data().is_dir()), nuevo_esta) {
+                                    dashos::cajones_ingles::Paso::LosDos => Err(Error::new(EEXIST)),
+                                    dashos::cajones_ingles::Paso::NoEsCajon => Err(Error::new(ENOTDIR)),
+                                    _ => tx.rename_node_no_replace(raiz, viejo, raiz, nuevo).map(|_| n.id()),
                                 }
-                                if tx.find_node(raiz, nuevo).is_ok() {
-                                    return Err(Error::new(EEXIST));
-                                }
-                                tx.rename_node_no_replace(raiz, viejo, raiz, nuevo).map(|_| n.id())
                             });
                             match r {
                                 Ok(_) => {

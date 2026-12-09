@@ -477,7 +477,7 @@ fn nombres_hostiles(lectura: u32, copia: u32) -> &'static str {
         return "su tabla no es la de un programa sin raíces";
     }
     let mut fs = PorNombres { lectura, copia };
-    for c in [&b"LIBS:x"[..], b"C:Ordenes", b"ENVARC:", b"Programas:hola", b"T:"] {
+    for c in [&b"LIBS:x"[..], b"C:Commands", b"ENVARC:", b"Programas:hola", b"T:"] {
         if asig::abrir(&mut fs, &t, c).is_ok() {
             return "llega a algo por un nombre de su tabla";
         }

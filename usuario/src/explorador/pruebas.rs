@@ -643,14 +643,14 @@ fn papelera_tirar_restaurar_y_vaciar() {
     let mut t = Trabajo::nuevo(Tarea::Papelera, vec![el(home(&[]), "nota.txt", false), el(home(&[]), "Fotos", true)], None, Some(pap.clone()), vec![1, 2]);
     hasta_el_final(&mut t, &mut f);
     assert!(t.errores.is_empty(), "{:?}", t.errores);
-    assert_eq!(f.nombres("C/.Papelera/archivos"), ["Fotos", "nota.txt"]);
-    assert_eq!(f.nombres("C/.Papelera/info"), ["Fotos", "nota.txt"]);
+    assert_eq!(f.nombres("C/.Trash/files"), ["Fotos", "nota.txt"]);
+    assert_eq!(f.nombres("C/.Trash/info"), ["Fotos", "nota.txt"]);
     // Otra nota con el mismo nombre: no pisa.
     let c = f.asas[&RAIZ_HOME].0;
     f.anadir(c, "nota.txt", false, b"segunda", 1000, 0o644);
     let mut t = Trabajo::nuevo(Tarea::Papelera, vec![el(home(&[]), "nota.txt", false)], None, Some(pap.clone()), vec![1, 2]);
     hasta_el_final(&mut t, &mut f);
-    assert_eq!(f.nombres("C/.Papelera/archivos"), ["Fotos", "nota (2).txt", "nota.txt"]);
+    assert_eq!(f.nombres("C/.Trash/files"), ["Fotos", "nota (2).txt", "nota.txt"]);
     // Restaurar la primera: vuelve a su sitio, y como ya hay otra nota... no: la segunda está en la papelera.
     let archivos = pap.hijo(PAPELERA_ARCHIVOS);
     let mut t = Trabajo::nuevo(Tarea::Restaurar, vec![el(archivos.clone(), "nota.txt", false), el(archivos.clone(), "Fotos", true)], None, Some(pap.clone()), vec![1, 2]);
@@ -658,7 +658,7 @@ fn papelera_tirar_restaurar_y_vaciar() {
     assert!(t.errores.is_empty(), "{:?}", t.errores);
     assert_eq!(f.en("C/nota.txt").unwrap().datos, b"hola, soy una nota");
     assert_eq!(f.nombres("C/Fotos"), ["a.png", "b.png"]);
-    assert_eq!(f.nombres("C/.Papelera/info"), ["nota (2).txt"]);
+    assert_eq!(f.nombres("C/.Trash/info"), ["nota (2).txt"]);
     // Restaurar la segunda: ya hay una nota.txt, así que vuelve con otro nombre.
     let mut t = Trabajo::nuevo(Tarea::Restaurar, vec![el(archivos.clone(), "nota (2).txt", false)], None, Some(pap.clone()), vec![1, 2]);
     hasta_el_final(&mut t, &mut f);
@@ -666,12 +666,12 @@ fn papelera_tirar_restaurar_y_vaciar() {
     // Vaciar: borrar de verdad lo que haya (una carpeta con cosas dentro también).
     let mut t = Trabajo::nuevo(Tarea::Papelera, vec![el(home(&[]), "Fotos", true)], None, Some(pap.clone()), vec![1, 2]);
     hasta_el_final(&mut t, &mut f);
-    let todo: Vec<Elemento> = f.nombres("C/.Papelera/archivos").iter().map(|n| el(archivos.clone(), n, n == "Fotos")).collect();
+    let todo: Vec<Elemento> = f.nombres("C/.Trash/files").iter().map(|n| el(archivos.clone(), n, n == "Fotos")).collect();
     let mut t = Trabajo::nuevo(Tarea::Borrar, todo, None, Some(pap.clone()), vec![1, 2]);
     hasta_el_final(&mut t, &mut f);
     assert!(t.errores.is_empty(), "{:?}", t.errores);
-    assert!(f.nombres("C/.Papelera/archivos").is_empty());
-    assert!(f.nombres("C/.Papelera/info").is_empty());
+    assert!(f.nombres("C/.Trash/files").is_empty());
+    assert!(f.nombres("C/.Trash/info").is_empty());
     assert!(f.asas.keys().all(|&k| k < 16));
 }
 
@@ -692,7 +692,7 @@ fn restaurar_con_ficha_retocada_no_sale_de_la_raiz() {
     let mut t = Trabajo::nuevo(Tarea::Restaurar, vec![el(archivos.clone(), "x", false), el(archivos, "y", false)], None, Some(pap), vec![2]);
     hasta_el_final(&mut t, &mut f);
     assert_eq!(t.errores.len(), 2, "{:?}", t.errores);
-    assert_eq!(f.nombres("C/.Papelera/archivos"), ["x", "y"]);
+    assert_eq!(f.nombres("C/.Trash/files"), ["x", "y"]);
     assert_eq!(f.nombres("DeCarla"), ["secreto.txt"]);
 }
 

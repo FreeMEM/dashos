@@ -214,7 +214,8 @@ pub const VOL_RAIZ: u32 = 122;
 /// S47, tarea 3: mudar un cajón de la raíz del volumen cifrado de la persona a otro nombre (`Datos` a `Apps`). Sin
 /// marca: solo lo pide `sesiones`, al entrar. Bytes 4 a 7: el usuario, que tiene que ser el dueño de la raíz del
 /// volumen; 16, 17 y 18: lo que miden el nombre del volumen, el nombre viejo y el nuevo, que van seguidos desde el byte
-/// 32 (cada nombre, una sola parte: `ajuste_valido` y sin `/`). Si el viejo es un cajón y el nuevo no existe, el viejo
+/// 32 (cada uno, `ajuste_valido`; S53, paso 6a: con `/`, los dos en el mismo cajón padre, `cajones_ingles::partes`, y
+/// se cambia solo la última parte; si no está el padre, `NO_EXISTE`). Si el viejo es un cajón y el nuevo no existe, el viejo
 /// pasa a llamarse como el nuevo, con todo lo que tenga. `NO_EXISTE` si no está el viejo (no hay nada que mudar) o el
 /// volumen está cerrado, `YA_EXISTE` si ya está el nuevo (no se mezclan: se queda como está), `NO_ES_CAJON` si el viejo
 /// es un fichero, `PROTEGIDO` si el volumen no es de ese usuario. La llave de la respuesta es opcional.

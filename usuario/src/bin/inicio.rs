@@ -52,7 +52,7 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     // se los ponen `RAICES_DE_MAS` y `sesiones`, y lo que guarda va por `sesiones`.
     ("dock", 1000, 1000, 0, "Estado/Servicios/dock"),
     // C3: el fondo de escritorio, para leer las imágenes y su ajuste. S44, parte 2c: como el centro, un cajón suyo vacío;
-    // los fondos, de `SYS:Fondos` y del `Home:` que le da `sesiones` al entrar; su ajuste, de `ENV:`.
+    // los fondos, de `SYS:Wallpapers` y del `Home:` que le da `sesiones` al entrar; su ajuste, de `ENV:`.
     ("fondo", 1000, 1000, 0, "Estado/Servicios/fondo"),
     // S10: el Workbench, de Ana (1000), con el derecho de repartir, como el selector: al empezar se cede a sí mismo el
     // disco solo para leer (raíz 1, "Sistema") y `C` para leer y escribir (raíz 2, "Home" provisional), y solo va por
@@ -81,9 +81,9 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     // kit-c: la prueba de las ventanas de Dash, de Ana, sin derechos y encerrada en su cajón: lee su catálogo de
     // `Locale/Catalogs` de ahí (LOCALE:, provisional hasta las asignaciones).
     ("dash-ventana", 1000, 1000, 0, "Estado/Servicios/dash-ventana"),
-    // S13: el servicio de red, para leer lo que se configura en `Prefs/Red` del disco del sistema (`hosts` y `hora`):
+    // S13: el servicio de red, para leer lo que se configura en `Prefs/Network` del disco del sistema (`hosts` y `hora`):
     // del sistema, sin derechos y encerrado ahí.
-    ("red", 1, 1, 0, "Prefs/Red"),
+    ("red", 1, 1, 0, "Prefs/Network"),
     // S8 (rama `paq`): el servicio de paquetes, del sistema (usuario 2, el dueño de `Paquetes`), con su raíz 0 en
     // `Paquetes` para leer y escribir: es el único que escribe ahí.
     ("paq", 2, 2, 0, "Paquetes"),
@@ -96,10 +96,10 @@ const RAICES_DE_MAS: &[(&str, u8, u8, &str)] = &[
     // S28 (decisión del usuario del 2026-11-13): la papelera de la caja Amiga, junto a su cajón y fuera de su alcance:
     // lo que borra va ahí (`HUECO_PAPELERA`). Provisional, como su cajón.
     ("caja-amiga", dashos::protocolo::archivos::HUECO_PAPELERA, 6, "Estado/Servicios/caja-amiga.papelera"),
-    // S13: los ajustes del sistema, solo para leer, para la barra: de ahí saca la zona horaria (`Prefs/zona`).
+    // S13: los ajustes del sistema, solo para leer, para la barra: de ahí saca la zona horaria (`Prefs/timezone`).
     ("barra", 1, 4, "Prefs"),
     // S43: y el disco entero, solo para leer: los iconos de los programas de las cajas en su menú (los `.info` del
-    // AmigaOS del usuario y `Iconos/Linux`).
+    // AmigaOS del usuario y `Icons/Linux`).
     ("barra", 2, 4, ""),
     // Idiomas (paso 4): el centro de control lee su idioma y sus catálogos del disco (su `SYS:`, donde está `LOCALE:`),
     // solo para leer, y de `ENV:`, que está en el `RAM:` de la sesión: esa raíz (la 3, solo para leer) no va aquí,
@@ -110,7 +110,7 @@ const RAICES_DE_MAS: &[(&str, u8, u8, &str)] = &[
     ("paq", 1, 4, ""),
     // S27: el dock, igual: los ajustes de fábrica (`SYS:Prefs/Env-Archive`) antes de entrar nadie.
     ("dock", 1, 4, ""),
-    // Rama `fondos`: el fondo de escritorio, igual: los fondos del sistema (`SYS:Fondos`), solo para leer.
+    // Rama `fondos`: el fondo de escritorio, igual: los fondos del sistema (`SYS:Wallpapers`), solo para leer.
     ("fondo", 1, 4, ""),
     // M7: la máquina entera, igual: `SYS:Prefs/Env-Archive` (lo de fábrica de `ENVARC:`), solo para leer.
     ("caja-maquina", 1, 4, ""),

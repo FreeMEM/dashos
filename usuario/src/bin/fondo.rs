@@ -18,7 +18,7 @@
 //!
 //! Por su canal "fondo" le hablan el centro de control y `guardian`, por el nombre que da `inicio`, con una llave para
 //! la respuesta:
-//! - "poner <nombre>": pone `Home:Fondos/<nombre>` (o, si no está, `SYS:Fondos/<nombre>`) en todas las pantallas (lo de
+//! - "poner <nombre>": pone `Home:Wallpapers/<nombre>` (o, si no está, `SYS:Wallpapers/<nombre>`) en todas las pantallas (lo de
 //!   C3; también lo apunta en `ENV:`);
 //! - "semilla": el color del fondo de ahora (el de la primera pantalla);
 //! - "guardado": pone el de `ENV:Desktop/wallpaper` (o el de `ENVARC:`), si no es ya el que se ve; lo pide el centro
@@ -137,8 +137,8 @@ const SIN_MEMORIA: i32 = -5;
 const SIN_PANTALLA: i32 = -6;
 const SIN_FONDO: i32 = -7;
 
-/// Un nombre de fondo de lo de C3 ("poner <nombre>"): un fichero de `Fondos`, sin caminos ni cosas raras. Es el de
-/// `Home:Fondos` o, si ahí no está (o no hay `Home:`, antes de entrar nadie), el de `SYS:Fondos`.
+/// Un nombre de fondo de lo de C3 ("poner <nombre>"): un fichero de `Wallpapers`, sin caminos ni cosas raras. Es el
+/// de `Home:Wallpapers` o, si ahí no está (o no hay `Home:`, antes de entrar nadie), el de `SYS:Wallpapers`.
 fn nombre_vale(n: &str) -> bool {
     !n.is_empty() && n.len() <= 64 && !n.starts_with('.') && !n.contains('/') && !n.contains(':') && !n.chars().any(char::is_control)
 }
@@ -606,9 +606,9 @@ impl Fondo {
     }
 }
 
-/// El nombre como lo decía C3: sin `Home:Fondos/` ni `SYS:Fondos/` (las pruebas y el centro lo esperan así).
+/// El nombre como lo decía C3: sin `Home:Wallpapers/` ni `SYS:Wallpapers/` (las pruebas y el centro lo esperan así).
 fn corto(camino: &str) -> &str {
-    camino.strip_prefix("Home:Fondos/").or_else(|| camino.strip_prefix("SYS:Fondos/")).unwrap_or(camino)
+    camino.strip_prefix("Home:Wallpapers/").or_else(|| camino.strip_prefix("SYS:Wallpapers/")).unwrap_or(camino)
 }
 
 /// Un texto de Wayland (largo con el cero, y los bytes) de un cuerpo.
@@ -906,7 +906,7 @@ fn atender(m: Mensaje, f: &mut Fondo, nombres: &mut BTreeMap<u64, String>, malos
         Some(nombre) if del_centro && nombre_vale(nombre) => {
             // Lo de C3 (Ajustes > Apariencia): el fondo de todas las pantallas, también en `ENV:` si lo hay.
             let camino = ajustes::camino(nombre);
-            let camino = if lector::existe(lector::VA_PRINCIPAL, &camino) { camino } else { alloc::format!("SYS:Fondos/{}", nombre) };
+            let camino = if lector::existe(lector::VA_PRINCIPAL, &camino) { camino } else { alloc::format!("{}/{}", ajustes::CAJON_SYS, nombre) };
             let mut r = (SIN_PANTALLA, 0, 0, 0, 0);
             for s in 0..f.salidas.len() {
                 let x = f.poner_en(s, &camino, None);

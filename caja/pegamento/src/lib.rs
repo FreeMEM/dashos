@@ -190,7 +190,7 @@ const RAIZ_HOME: u32 = 15;
 /// S47, tarea 2: los cajones de `Home:` que `sesiones` cede a la caja al entrar la persona, y en qué raíz (los mismos
 /// huecos que `HOME_AMIGA` de `usuario/src/bin/sesiones.rs`). `Amiga`, para leer y escribir; los otros, para leer.
 #[cfg(feature = "dashos")]
-const HOME_AMIGA: [(&str, u32); 3] = [("Amiga", 10), ("Música", 11), ("Imágenes", 12)];
+const HOME_AMIGA: [(&str, u32); 3] = [("Amiga", 10), ("Music", 11), ("Pictures", 12)];
 /// Negativas de la guardia que se escriben de cada tarea (las demás solo se cuentan).
 const NEGADOS_A_LA_VISTA: u32 = 4;
 /// La interrupción de nivel 6 de la caja (`N_INTERRUPCION` de caja.h).
@@ -839,7 +839,7 @@ fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_
                 Err(e) => di(&format!("Caja: no se monta (error {})", e)),
             }
             match dos.montar(&mut cd, "Home", RAIZ_HOME, false) {
-                Ok(()) => di("Home: lo de la persona que le toca (Amiga, Música e Imágenes), cuando entre"),
+                Ok(()) => di("Home: lo de la persona que le toca (Amiga, Music y Pictures), cuando entre"),
                 Err(e) => di(&format!("Home: no se monta (error {})", e)),
             }
         }

@@ -479,11 +479,12 @@ pub fn nombre_libre(n: &str, cajon: bool, existe: impl Fn(&str) -> bool, sufijo:
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// La papelera: un cajón ".Papelera" en la raíz de Home, con "archivos" (lo tirado, con un nombre que no se repite) y
-// "info" (una ficha por cada uno, con el mismo nombre: de dónde vino).
+// La papelera: un cajón ".Trash" en la raíz de Home, con "files" (lo tirado, con un nombre que no se repite) y "info"
+// (una ficha por cada uno, con el mismo nombre: de dónde vino). Hasta S53 (paso 6a), ".Papelera" y "archivos": los pasa
+// `sesiones` al entrar (`dashos::cajones_ingles`).
 
-pub const PAPELERA: &str = ".Papelera";
-pub const PAPELERA_ARCHIVOS: &str = "archivos";
+pub const PAPELERA: &str = ".Trash";
+pub const PAPELERA_ARCHIVOS: &str = "files";
 pub const PAPELERA_INFO: &str = "info";
 
 /// La ficha de algo tirado: de qué raíz y cajón vino, con qué nombre y cuándo.

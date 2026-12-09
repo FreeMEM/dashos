@@ -21,7 +21,7 @@
 //!   nombres del DHCP. Cada pregunta sale de un puerto y con un identificador al azar, y solo vale la respuesta que
 //!   viene de ese servidor, a ese puerto, con ese identificador y esa pregunta.
 //! - IPv6: dirección local del enlace y, por SLAAC, la global del prefijo que anuncie el encaminador.
-//! - Lo que se configura está en `Prefs/Red` del disco del sistema (su raíz en el servicio de archivos): `hosts` y
+//! - Lo que se configura está en `Prefs/Network` del disco del sistema (su raíz en el servicio de archivos): `hosts` y
 //!   `hora` (el servidor de hora, que este servicio resuelve y `hora` usa; `pool.ntp.org` sin fichero, `ninguno` lo
 //!   apaga, y sin poder leer los ajustes también se apaga: `dashos::sntp::servidor`).
 //! - S29: el puerto de la caja Linux pasa por su cortafuegos (`dashos::cortafuegos_caja`): Internet sí, la red local
@@ -29,7 +29,7 @@
 //!   `AVISOS_CORTAFUEGOS` tramas cortadas se dicen en el registro.
 //!
 //! - El registro hacia fuera (`REGISTRO`, solo de `sesiones`): las líneas del registro común que le pasa, por syslog
-//!   (RFC 5424, `dashos::syslog`) por UDP a la máquina de `Prefs/Red/registro`, desde un zócalo propio. Sin ese fichero
+//!   (RFC 5424, `dashos::syslog`) por UDP a la máquina de `Prefs/Network/registro`, desde un zócalo propio. Sin ese fichero
 //!   no se manda nada. Lo que no cabe en el zócalo se tira y se cuenta. Nada de lo que pasa al mandar se escribe en la
 //!   consola: volvería aquí por el registro.
 //! - El estado, solo para leer (decisión del usuario del 2026-11-13): el canal "red-estado" lo atiende un hilo aparte
@@ -1733,9 +1733,9 @@ struct Nombres {
     hora_nombre: Option<Vec<u8>>,
     hora_ip: u32,
     hora_proxima: u64,
-    /// Sin servidor de hora a propósito (`Prefs/Red/hora` dice `ninguno`, no se entiende o no se pudo leer).
+    /// Sin servidor de hora a propósito (`Prefs/Network/hora` dice `ninguno`, no se entiende o no se pudo leer).
     hora_apagada: bool,
-    /// A dónde va el registro hacia fuera (`Prefs/Red/registro`), si a algún sitio.
+    /// A dónde va el registro hacia fuera (`Prefs/Network/registro`), si a algún sitio.
     registro: Option<([u8; 4], u16)>,
 }
 
@@ -1757,7 +1757,7 @@ fn responder(aviso: u32, estado: i32, dirs: &[[u8; 16]], ttl: u32, origen: u32) 
 }
 
 impl Nombres {
-    /// Con lo de `Prefs/Red` del disco del sistema: `hosts` y `hora`.
+    /// Con lo de `Prefs/Network` del disco del sistema: `hosts` y `hora`.
     fn nuevo() -> Nombres {
         let mut n = Nombres {
             hosts: Vec::new(),
@@ -1794,7 +1794,7 @@ impl Nombres {
         }
         match n.registro {
             Some((d, puerto)) => println!("  [red] el registro va también a {}.{}.{}.{}:{} por syslog", d[0], d[1], d[2], d[3], puerto),
-            None => println!("  [red] el registro no sale de aquí (sin Prefs/Red/registro)"),
+            None => println!("  [red] el registro no sale de aquí (sin Prefs/Network/registro)"),
         }
         // El servidor de hora: el de serie, el del ajuste, o ninguno (apagado, o sin saber qué dice el ajuste: así una
         // prueba o una máquina sin sus ajustes no habla con un tercero).
@@ -1817,17 +1817,17 @@ impl Nombres {
             n.hora_nombre = Some(normal[..k].to_vec());
         } else {
             n.hora_apagada = true;
-            println!("  [red] Prefs/Red/hora no se entiende: sin servidor de hora");
+            println!("  [red] Prefs/Network/hora no se entiende: sin servidor de hora");
         }
         let de_hora = match (&fichero_hora, servidor) {
             (_, sntp::Servidor::Apagado) if !hay => "ninguno (sin los ajustes no se pregunta la hora a nadie)",
-            (Err(e), sntp::Servidor::Apagado) if *e != a::NO_EXISTE => "ninguno (Prefs/Red/hora no se deja leer)",
-            (_, sntp::Servidor::Apagado) => "ninguno (apagado en Prefs/Red/hora)",
+            (Err(e), sntp::Servidor::Apagado) if *e != a::NO_EXISTE => "ninguno (Prefs/Network/hora no se deja leer)",
+            (_, sntp::Servidor::Apagado) => "ninguno (apagado en Prefs/Network/hora)",
             _ => core::str::from_utf8(hora).unwrap_or("?"),
         };
         println!(
             "  [red] {}: {} nombres en hosts; servidor de hora {}{}",
-            if hay { "Prefs/Red" } else { "sin Prefs/Red (el servicio de archivos no da sesión)" },
+            if hay { "Prefs/Network" } else { "sin Prefs/Network (el servicio de archivos no da sesión)" },
             n.hosts.len(),
             de_hora,
             como
@@ -2070,7 +2070,7 @@ impl Nombres {
     }
 }
 
-/// Una sesión con el servicio de archivos para leer los ajustes (`Prefs/Red`, la raíz que le da `inicio` al servicio).
+/// Una sesión con el servicio de archivos para leer los ajustes (`Prefs/Network`, la raíz que le da `inicio` al servicio).
 /// Con su ventana proyectada; se quita al soltarla.
 struct Ajustes {
     lectura: u32,

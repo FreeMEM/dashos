@@ -3,12 +3,12 @@
 # dejar el ratón quieto en una miniatura, y se aplica la aurora; luego cada fondo animado en reposo, con lo que gasta.
 ~│   [guardian] entra Ana
 ~│   [fondo] vigila ENV:Desktop (avisos de cambio)
-# Las transiciones (2 s cada una), y la paleta animada de SYS:Fondos/mar.png.
-~│   [fondo] SYS:Fondos/mar.png: paleta animada,
+# Las transiciones (2 s cada una), y la paleta animada de SYS:Wallpapers/mar.png.
+~│   [fondo] SYS:Wallpapers/mar.png: paleta animada,
 ~transición circle acabada en
-~transición barrido acabada en
-~transición fundido acabada en
-~transición disolver acabada en
+~transición wipe acabada en
+~transición fade acabada en
+~transición dissolve acabada en
 # La herramienta: abierta por la orden `Fondo`, la vista previa al pasar el ratón, los animados y Aplicar.
 ~│   [fondo] herramienta abierta:
 ~│   [fondo] herramienta en pantalla: miniatura 0 en
@@ -20,8 +20,8 @@
 # Lo que gasta cada uno en reposo (cada 10 s), y el compositor.
 ~│   [fondo] DASHOS-1: aurora: 
 ~│   [fondo] DASHOS-1: fireflies: 
-~│   [fondo] DASHOS-1: nieve: 
-~│   [fondo] DASHOS-1: respira: 
+~│   [fondo] DASHOS-1: snow: 
+~│   [fondo] DASHOS-1: breathe: 
 ~│   [fondo] DASHOS-1: ciclos: 
 ~│   [compositor] en 10 s: 
 # Al final, la pantalla bloqueada: la aurora no se ve y no pinta nada.

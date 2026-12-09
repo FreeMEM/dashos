@@ -46,7 +46,7 @@ DESTINO = "x86_64-unknown-none" if os.environ.get("DASHOS_ARQ") == "x86_64" else
 # solo sirve a las pruebas (ficheros de muestra, cosas rotas a propósito, lo de la otra usuaria, el daño de A10). Las
 # pruebas siguen con el disco entero. `USO_FUERA` es lo que no puede estar en él (lo mira `--comprobar-uso`).
 USO = os.environ.get("DASHOS_DISCO") == "uso"
-USO_FUERA = ["LEEME.txt", "Imagenes/", "DeCarla/", "Pruebas/", "Fondos/rota.png", "Fondos/enorme.png", "S/Prueba-Shell",
+USO_FUERA = ["LEEME.txt", "Imagenes/", "DeCarla/", "Pruebas/", "Wallpapers/rota.png", "Wallpapers/enorme.png", "S/Prueba-Shell",
              "Prefs/Env-Archive/Desktop/control-center", "Locale/Catalogs/english/rota.catalog",
              "Locale/Catalogs/english/ajena.catalog", "Paquetes/Paq/Almacen/letras/", "Paquetes/Paq/Cerrojo",
              "Estado/Servicios/caja-amiga/C/viejo", "Estado/Servicios/caja-amiga/C/saludo",
@@ -88,7 +88,7 @@ ESPERA = os.path.join(os.path.dirname(HOLA), "espera")
 # de la caja), un ejecutable nuevo que deja el virus de enlace (crear sí puede) y `C/viejo`, que actualiza un programa
 # honrado con permiso del usuario.
 CAJA = "Estado/Servicios/caja-amiga"
-# S13: `Prefs/Red/hosts` y `Prefs/Red/hora` (el vecino de la prueba, `tools/red_vecino.py`, da la hora) y `Prefs/zona`.
+# S13: `Prefs/Network/hosts` y `Prefs/Network/hora` (el vecino de la prueba, `tools/red_vecino.py`, da la hora) y `Prefs/timezone`.
 RED_HOSTS = "# Nombres que se saben sin preguntar a nadie.\n10.0.2.53 hora.prueba vecino.prueba\nfec0::53 vecino.prueba\nesto no es una línea de hosts\n"
 RED_HORA = "hora.prueba\n"
 # El registro hacia fuera, por syslog: al vecino, que apunta lo que le llega en `target/red/syslog.txt`.
@@ -216,7 +216,7 @@ SYS_CAJONES = [
     "Fonts", "L", "Libs",
     "Locale/Catalogs", "Locale/Countries", "Locale/Help", "Locale/Languages",
     "Prefs/Env-Archive/Sys", "Prefs/Presets",
-    "Rexx", "S", "S/Shell-Complementos",
+    "Rexx", "S", "S/Shell-Plugins",
     "Storage/DOSDrivers", "Storage/Keymaps", "Storage/Monitors", "Storage/Printers",
     "System", "Tools/Commodities", "Utilities", "WBStartup",
 ]
@@ -225,7 +225,7 @@ SYS_CAJONES = [
 # le hace ejecutar como Ana: ejercita las órdenes y lo hostil, y deja el disco como estaba.
 ORDENES_BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ordenes", "target", DESTINO, "release")
 SHELL = os.path.join(ORDENES_BIN, "shell")
-# Las órdenes de base van juntas en un programa, `C/Ordenes` (17 órdenes en unos 100 KB): sueltas, cada una lleva su
+# Las órdenes de base van juntas en un programa, `C/Commands` (17 órdenes en unos 100 KB): sueltas, cada una lleva su
 # copia de lo común y entre todas ocupan 880 KB, que en este disco de 7 MB dejan sin sitio a las pruebas de archivos.
 # Con DASHOS_ORDENES_SUELTAS=1 va además cada una en su programa (`C/Dir`, `C/Copy`...), que el Shell prefiere.
 ORDENES = os.path.join(ORDENES_BIN, "ordenes")
@@ -233,7 +233,7 @@ SUELTAS = ["Open", "Admin", "Ask", "Assign", "Cd", "Copy", "Date", "Delete", "Di
            "Protect", "Log", "Rename", "Type", "User", "Version", "Wait"] if os.environ.get("DASHOS_ORDENES_SUELTAS") else []
 
 
-# S8 (rama `paq`): la orden `Paq`, siempre suelta (`C/Paq`): lleva las firmas y el gzip, que no van en `C/Ordenes`.
+# S8 (rama `paq`): la orden `Paq`, siempre suelta (`C/Paq`): lleva las firmas y el gzip, que no van en `C/Commands`.
 PAQ = os.path.join(ORDENES_BIN, "orden-paq")
 # El cajón de los paquetes de todos (`Paquetes:`), del servicio `paq` (usuario 2): lo demás solo lo lee. Trae lo que
 # deja una transacción cortada (un cajón a medio desempaquetar y el cerrojo), que el servicio barre al arrancar.
@@ -274,7 +274,7 @@ PRUEBA_SHELL = "\n".join([
     "Copy nota.txt uno QUIET",
     "List uno",
     "Delete uno ALL QUIET",
-    "; La fecha, en la zona del sistema (SYS:Prefs/zona, la de la barra).",
+    "; La fecha, en la zona del sistema (SYS:Prefs/timezone, la de la barra).",
     "Date",
     "MakeDir sub",
     "Copy #?.txt sub QUIET",
@@ -373,7 +373,7 @@ PRUEBA_SHELL = "\n".join([
     "History",
     "Type ENVARC:Shell/History",
     "; Un historial dañado (una imagen, que no es texto) no rompe el panel nuevo que lo lee. Paneles y pestañas.",
-    "Copy SYS:Fondos/atardecer.png ENVARC:Shell/History QUIET",
+    "Copy SYS:Wallpapers/atardecer.png ENVARC:Shell/History QUIET",
     "Panel VERTICAL",
     "Panel TAB",
     "; El indicador: sus ajustes, con una línea que no se entiende. Primero con el nombre de antes (S53), que el Shell",
@@ -384,21 +384,21 @@ PRUEBA_SHELL = "\n".join([
     'Echo >ENVARC:Shell/Prompt "theme plain"',
     'Echo >>ENVARC:Shell/Prompt "color dir fuchsia"',
     "Panel TAB",
-    "; Complementos: el de serie (SYS:S/Shell-Complementos/alias) ya está cargado en este Shell.",
+    "; Complementos: el de serie (SYS:S/Shell-Plugins/alias) ya está cargado en este Shell.",
     "Alias",
     "; Y en otro Shell: uno que pone un alias, uno que falla (se salta) y uno que da una plantilla.",
     "If NOT EXISTS Home:S",
     "  MakeDir Home:S",
     "  Set hice_s si",
     "EndIf",
-    "MakeDir Home:S/Shell-Complementos",
-    'Echo >Home:S/Shell-Complementos/10-alias "Alias saludo Echo hola desde un alias"',
-    'Echo >Home:S/Shell-Complementos/20-roto "NoExisteEstaOrden"',
-    'Echo >>Home:S/Shell-Complementos/20-roto "Echo esto no llega"',
-    'Echo >Home:S/Shell-Complementos/30-completa "Completion saluda quien/A,veces/N,GRITANDO/S"',
+    "MakeDir Home:S/Shell-Plugins",
+    'Echo >Home:S/Shell-Plugins/10-alias "Alias saludo Echo hola desde un alias"',
+    'Echo >Home:S/Shell-Plugins/20-roto "NoExisteEstaOrden"',
+    'Echo >>Home:S/Shell-Plugins/20-roto "Echo esto no llega"',
+    'Echo >Home:S/Shell-Plugins/30-completa "Completion saluda quien/A,veces/N,GRITANDO/S"',
     "SYS:System/Shell COMMAND saludo",
     "SYS:System/Shell COMMAND Complete saluda Ana G",
-    "Delete Home:S/Shell-Complementos ALL QUIET",
+    "Delete Home:S/Shell-Plugins ALL QUIET",
     "If $hice_s EQ si",
     "  Delete Home:S QUIET",
     "EndIf",
@@ -741,15 +741,15 @@ SYS_FICHEROS = [
     # pruebas de PC): el centro se queda el de serie (el del escritorio de shiva) hasta que el panel o Ajustes guarden
     # uno en el `ENVARC:` de Ana.
     ("Prefs/Env-Archive/Desktop/control-center", b"# Broken on purpose (the test): the default one stays.\nwidgets = volumeSlider 4, volumeSlider 4, cloud 2\n"),
-    # Un complemento de serie del Shell: unos alias. Los de cada usuario van en su `Home:S/Shell-Complementos`.
-    ("S/Shell-Complementos/alias", "; Alias de serie del Shell. Los tuyos, en Home:S/Shell-Complementos.\nAlias ll List\nAlias la Dir ALL\nAlias md MakeDir\nAlias Exchange SYS:Tools/Commodities/Exchange\n".encode()),
+    # Un complemento de serie del Shell: unos alias. Los de cada usuario van en su `Home:S/Shell-Plugins`.
+    ("S/Shell-Plugins/alias", "; Alias de serie del Shell. Los tuyos, en Home:S/Shell-Plugins.\nAlias ll List\nAlias la Dir ALL\nAlias md MakeDir\nAlias Exchange SYS:Tools/Commodities/Exchange\n".encode()),
     ("S/Prueba-Shell", PRUEBA_SHELL),
     # La barra de DMS (docs/bitacoras/dms-barra.md): la barra del escritorio del usuario en shiva (sus barConfigs de
     # DMS, sin nada que no sea de la barra), para `Setting DMS SYS:Prefs/Presets/DMS/shiva.json`.
     ("Prefs/Presets/DMS/shiva.json", open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "usuario", "pruebas", "dms-barra-shiva.json"), "rb").read()),
-    # Rama `fondos`: los fondos del sistema (`SYS:Fondos`), hechos aquí: el atardecer sobre el mar con la paleta
+    # Rama `fondos`: los fondos del sistema (`SYS:Wallpapers`), hechos aquí: el atardecer sobre el mar con la paleta
     # animada ("color cycling", 8 KB). Los fondos animados que no son imágenes no ocupan disco (`animated:aurora`).
-    ("Fondos/mar.png", fondos_prueba.paleta_mar()),
+    ("Wallpapers/mar.png", fondos_prueba.paleta_mar()),
 ]
 
 
@@ -838,7 +838,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
     esperado = [
         "C/ cajón",
         # El Shell nativo: sus órdenes, en SYS:C, y el programa, en SYS:System.
-        f"C/Ordenes {os.path.getsize(ORDENES)}",
+        f"C/Commands {os.path.getsize(ORDENES)}",
         f"C/Paq {os.path.getsize(PAQ)}",
         *[f"C/{n} {os.path.getsize(orden(n))}" for n in SUELTAS],
         # POSIX (docs/POSIX_LOOP.md): los programas de C, con DASHOS_POSIX=1 (los deja como estaban).
@@ -846,12 +846,12 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         f"System/Shell {os.path.getsize(SHELL)}",
         # El explorador de archivos (su papelera, Viaje, lo que copia y lo que pone en nota.txt) trabaja en el `Home:` de
         # verdad de Ana, su volumen cifrado (S44, parte 2): no está aquí, en `C`. Lo dicen sus líneas de la prueba.
-        # C3: los fondos de escritorio de prueba (`tools/fondos_prueba.py`), en SYS:Fondos (S44, parte 2c).
-        *[f"Fondos/{n} {os.path.getsize(os.path.join(FONDOS, n))}" for n in sorted(fondos_prueba.FONDOS)],
-        *([f"Fondos/{os.path.basename(os.environ['DASHOS_FONDO_EXTRA'])} {os.path.getsize(os.environ['DASHOS_FONDO_EXTRA'])}"] if os.environ.get("DASHOS_FONDO_EXTRA") else []),
+        # C3: los fondos de escritorio de prueba (`tools/fondos_prueba.py`), en SYS:Wallpapers (S44, parte 2c).
+        *[f"Wallpapers/{n} {os.path.getsize(os.path.join(FONDOS, n))}" for n in sorted(fondos_prueba.FONDOS)],
+        *([f"Wallpapers/{os.path.basename(os.environ['DASHOS_FONDO_EXTRA'])} {os.path.getsize(os.environ['DASHOS_FONDO_EXTRA'])}"] if os.environ.get("DASHOS_FONDO_EXTRA") else []),
         # El fondo de fábrica.
         "Prefs/Env-Archive/Desktop/ cajón",
-        f"Prefs/Env-Archive/Desktop/wallpaper {len(b'image = SYS:Fondos/enorme.png\n')}",
+        f"Prefs/Env-Archive/Desktop/wallpaper {len(b'image = SYS:Wallpapers/enorme.png\n')}",
         # S44, parte 2d: los ficheros de prueba de Ana, en `Pruebas` (en `C` solo quedan las órdenes del Shell). Ahí está
         # encerrado `hostil` y de ahí parte el selector de prueba.
         "Pruebas/ cajón",
@@ -919,12 +919,12 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         "LEEME.txt 19",
         "Prefs/ cajón",
         # S13: lo que se configura de la red (el servicio de red lo lee) y la zona horaria (la lee la barra).
-        "Prefs/Red/ cajón",
-        f"Prefs/Red/hora {len(RED_HORA)}",
-        f"Prefs/Red/hosts {len(RED_HOSTS.encode())}",
-        f"Prefs/Red/registro {len(RED_REGISTRO.encode())}",
+        "Prefs/Network/ cajón",
+        f"Prefs/Network/hora {len(RED_HORA)}",
+        f"Prefs/Network/hosts {len(RED_HOSTS.encode())}",
+        f"Prefs/Network/registro {len(RED_REGISTRO.encode())}",
         "Prefs/fuente 8",
-        f"Prefs/zona {len(ZONA)}",
+        f"Prefs/timezone {len(ZONA)}",
         "Programas/ cajón",
         f"Programas/avisa {os.path.getsize(AVISA)}",
         f"Programas/cambio {os.path.getsize(CAMBIO)}",
@@ -943,7 +943,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
     # FS8: y nada roto, ni un bloque perdido.
     comprobado = subprocess.run([ver, disco, desde, "--comprobar"], capture_output=True, text=True).stdout
     fallos = []
-    if not basico and fondo != b"image = SYS:Fondos/enorme.png\n":
+    if not basico and fondo != b"image = SYS:Wallpapers/enorme.png\n":
         fallos.append(f"SYS:Prefs/Env-Archive/Desktop/wallpaper: {fondo!r}")
     # A14: lo que DashOS escribió lleva la hora del reloj de la placa (en QEMU, la de este PC, en UTC): de esta prueba,
     # no de 1970 ni del futuro.
@@ -1034,7 +1034,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
                               # S27: el dock solo escribe y guarda su fichero de ajustes; lo ajeno, negado y apuntado.
                               ("seguridad", " dock Ana ajustes no escribe ENV:Desktop/menus (estado -2)"),
                               ("seguridad", " dock Ana ajustes no guarda ENV:Sys/locale en ENVARC: (estado -2)"),
-                              ("seguridad", " dock Ana ajustes no escribe ENV:Prefs/Red/hora (estado -2)"),
+                              ("seguridad", " dock Ana ajustes no escribe ENV:Prefs/Network/hora (estado -2)"),
                               # La consola del sistema, con el programa sacado de su "[nombre]".
                               ("consola", " consola sistema consola [consola] lo que sale por aquí se apunta también en Estado:Registros/consola"),
                               ("consola", " compositor sistema consola [compositor] ")]:
@@ -1177,9 +1177,10 @@ with tempfile.TemporaryDirectory() as t:
         prueba_ficheros_grandes(raiz)
     with open(os.path.join(raiz, "Prefs", "fuente"), "w") as f:
         f.write("Topaz 8\n")
-    # S13: `Prefs/Red` (hosts y el servidor de hora, que es el vecino de la prueba) y la zona horaria.
-    os.makedirs(os.path.join(raiz, "Prefs", "Red"))
-    for nombre, texto in (("Red/hosts", RED_HOSTS), ("Red/hora", RED_HORA), ("Red/registro", RED_REGISTRO), ("zona", ZONA)):
+    # S13: `Prefs/Network` (hosts y el servidor de hora, que es el vecino de la prueba) y la zona horaria (`Prefs/timezone`;
+    # hasta S53, paso 6a, `Prefs/Network` y `Prefs/zona`).
+    os.makedirs(os.path.join(raiz, "Prefs", "Network"))
+    for nombre, texto in (("Network/hosts", RED_HOSTS), ("Network/hora", RED_HORA), ("Network/registro", RED_REGISTRO), ("timezone", ZONA)):
         with open(os.path.join(raiz, "Prefs", *nombre.split("/")), "w") as f:
             f.write(texto)
     os.makedirs(os.path.join(raiz, "Programas"))
@@ -1255,7 +1256,7 @@ with tempfile.TemporaryDirectory() as t:
         with open(os.path.join(raiz, "Paquetes", "Paq", "Cerrojo"), "wb") as f:
             f.write(b"tanda de antes de apagar; arranque 0; desde 0\n")
     # El Shell nativo y sus órdenes.
-    for destino, origen in [(("System", "Shell"), SHELL), (("C", "Ordenes"), ORDENES), (("C", "Paq"), PAQ)] + [(("C", n), orden(n)) for n in SUELTAS]:
+    for destino, origen in [(("System", "Shell"), SHELL), (("C", "Commands"), ORDENES), (("C", "Paq"), PAQ)] + [(("C", n), orden(n)) for n in SUELTAS]:
         with open(os.path.join(raiz, *destino), "wb") as f:
             f.write(open(origen, "rb").read())
         os.chmod(os.path.join(raiz, *destino), 0o755)
@@ -1303,22 +1304,22 @@ with tempfile.TemporaryDirectory() as t:
         os.chmod(os.path.join(privado, "nota.txt"), 0o600)
         os.chmod(privado, 0o700)
     # S44, parte 2d: `C/Prefs` y `C/Fondos` ya no están. Los ajustes van en `ENV:`/`ENVARC:` de la persona, los fondos en
-    # su `Home:` o en `SYS:Fondos` y el ajuste del AmigaOS del usuario en `SYS:Prefs`. En `C`, solo las órdenes.
+    # su `Home:` o en `SYS:Wallpapers` y el ajuste del AmigaOS del usuario en `SYS:Prefs`. En `C`, solo las órdenes.
     # C3: los fondos de escritorio de prueba, hechos aquí (`tools/fondos_prueba.py`, guardados junto al disco para no
     # rehacerlos): ondas.png y atardecer.png, que se ven; rota.png (un byte cambiado: su CRC no cuadra) y enorme.png
-    # (40000 × 40000). En `SYS:Fondos`: las pruebas de Apariencia corren antes de entrar nadie, sin `Home:`. El de
+    # (40000 × 40000). En `SYS:Wallpapers`: las pruebas de Apariencia corren antes de entrar nadie, sin `Home:`. El de
     # fábrica (`SYS:Prefs/Env-Archive/Desktop/wallpaper`) es el enorme: el fondo no lo pone y se queda el color liso hasta
     # que el centro pone otro. En la imagen de usar, el atardecer.
     hechos = os.path.join(os.path.dirname(os.path.abspath(salida)), "fondos-prueba")
     fondos_prueba.fondos(hechos)
-    for n in [n for n in fondos_prueba.FONDOS if not (USO and f"Fondos/{n}" in USO_FUERA)]:
-        with open(os.path.join(raiz, "Fondos", n), "wb") as f:
+    for n in [n for n in fondos_prueba.FONDOS if not (USO and f"Wallpapers/{n}" in USO_FUERA)]:
+        with open(os.path.join(raiz, "Wallpapers", n), "wb") as f:
             f.write(open(os.path.join(hechos, n), "rb").read())
     de_fabrica = "atardecer.png" if USO else "enorme.png"
     # S27: con DASHOS_FONDO_EXTRA=imagen.png, un fondo más (para las capturas con el fondo del usuario: nunca en git).
     extra = os.environ.get("DASHOS_FONDO_EXTRA")
     if extra:
-        with open(os.path.join(raiz, "Fondos", os.path.basename(extra)), "wb") as f:
+        with open(os.path.join(raiz, "Wallpapers", os.path.basename(extra)), "wb") as f:
             f.write(open(extra, "rb").read())
     # S26 (`tools/aspecto_caja_linux.py`): con DASHOS_PREFS="fichero=contenido;...", otros Prefs del usuario (el fondo,
     # la apariencia, el aspecto de las cajas) para las capturas del aspecto. "\n" en el contenido es un salto de línea.
@@ -1341,9 +1342,9 @@ with tempfile.TemporaryDirectory() as t:
                 f.write(f"pinned = {contenido}\n")
             continue
         if nombre == "fondo_de":
-            # Un fondo de fuera (para las capturas; nunca en git): se copia a SYS:Fondos y es el de fábrica.
+            # Un fondo de fuera (para las capturas; nunca en git): se copia a SYS:Wallpapers y es el de fábrica.
             destino = os.path.basename(contenido)
-            with open(os.path.join(raiz, "Fondos", destino), "wb") as f:
+            with open(os.path.join(raiz, "Wallpapers", destino), "wb") as f:
                 f.write(open(contenido, "rb").read())
             de_fabrica = destino
             continue
@@ -1364,7 +1365,7 @@ with tempfile.TemporaryDirectory() as t:
                 f.write(f"mode = {modo}\naccent = {acento}\n")
             continue
         if nombre == "fondo":
-            # S44, parte 2c: el fondo, el de fábrica (un PNG de SYS:Fondos), como el de las pruebas.
+            # S44, parte 2c: el fondo, el de fábrica (un PNG de SYS:Wallpapers), como el de las pruebas.
             de_fabrica = contenido
             continue
         if nombre == "cajas":
@@ -1382,7 +1383,7 @@ with tempfile.TemporaryDirectory() as t:
     escritorio = os.path.join(raiz, "Prefs", "Env-Archive", "Desktop")
     os.makedirs(escritorio, exist_ok=True)
     with open(os.path.join(escritorio, "wallpaper"), "w") as f:
-        f.write(f"image = SYS:Fondos/{de_fabrica}\n")
+        f.write(f"image = SYS:Wallpapers/{de_fabrica}\n")
     # S10: el cajón de otra persona, de Carla y solo suyo (el dueño se pone abajo, con `duenos`), y un nombre con un
     # tabulador en Imagenes (RedoxFS no admite ':'): el Workbench de Ana no abre lo primero ni enseña lo segundo. En la
     # raíz y en Imagenes, no en `C`: así no cambia lo que ven el selector y el hostil.
@@ -1399,11 +1400,11 @@ with tempfile.TemporaryDirectory() as t:
         with open(os.path.join(raiz, "Pruebas", "raro|nombre.txt"), "w") as f:
             f.write("no se enseña\n")
     # L7 (docs/CAJA_LINUX_X86_LOOP.md): con DASHOS_ICONOS_LINUX=carpeta, los iconos de los programas de la caja Linux
-    # (<id>.png, de `caja_linux_invitado.py preparar-arch`) en SYS:Iconos/Linux, para el dock.
+    # (<id>.png, de `caja_linux_invitado.py preparar-arch`) en SYS:Icons/Linux, para el dock.
     iconos_linux = os.environ.get("DASHOS_ICONOS_LINUX")
     if iconos_linux and os.path.isdir(iconos_linux):
         import shutil
-        shutil.copytree(iconos_linux, os.path.join(raiz, "Iconos", "Linux"), dirs_exist_ok=True)
+        shutil.copytree(iconos_linux, os.path.join(raiz, "Icons", "Linux"), dirs_exist_ok=True)
         # S43: y la lista de sus programas que se ven en un menú, para el de la barra (Prefs/Menu/Linux).
         if os.path.isfile(os.path.join(iconos_linux, "Programas")):
             os.makedirs(os.path.join(raiz, "Prefs", "Menu"), exist_ok=True)
@@ -1488,6 +1489,8 @@ with tempfile.TemporaryDirectory() as t:
     if not USO:
         import shutil
         os.makedirs(home_ana)
+        # S53, paso 6a: sus fondos, en `Fondos`, el cajón de antes: al entrar ella, `sesiones` lo pasa a `Wallpapers`
+        # (`dashos::cajones_ingles`), y las pruebas los buscan ahí.
         os.makedirs(os.path.join(home_ana, "Fondos"))
         for n in fondos_prueba.FONDOS:
             shutil.copy(os.path.join(hechos, n), os.path.join(home_ana, "Fondos", n))

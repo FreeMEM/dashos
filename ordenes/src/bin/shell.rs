@@ -138,7 +138,7 @@ const PERFIL: &str = "ENVARC:Shell/Profile";
 const HISTORIAL_ANTES: &str = "ENVARC:Shell/Historial";
 const INDICADOR_ANTES: &str = "ENVARC:Shell/Indicador";
 const PERFIL_ANTES: &str = "ENVARC:Shell/Perfil";
-const COMPLEMENTOS: &str = "S:Shell-Complementos";
+const COMPLEMENTOS: &str = "S:Shell-Plugins";
 /// Los 16 colores de una terminal, para fondo oscuro y para fondo claro.
 const PALETA_OSCURA: [u32; 16] = [
     0xff1d1b20, 0xffd0605e, 0xff7fb36d, 0xffd9b85c, 0xff6f9bd6, 0xffb48ad9, 0xff5fb8b8, 0xffcac4cf, 0xff6b6670, 0xfff2898a, 0xffa6d68f, 0xfff0d58a,
@@ -1208,10 +1208,10 @@ impl Shell {
             sitios.push(String::from(nombre));
             sitios.extend(self.p.camino.iter().map(|c| ruta::unir(c, nombre)));
             sitios.push(format!("C:{}", nombre));
-            // Las órdenes de base van juntas en `C:Ordenes`, que hace la que se le diga: un programa suelto con ese
+            // Las órdenes de base van juntas en `C:Commands`, que hace la que se le diga: un programa suelto con ese
             // nombre en el camino va antes.
             if ordenes::base::es_de_base(nombre) {
-                sitios.push(String::from("C:Ordenes"));
+                sitios.push(String::from("C:Commands"));
             }
         }
         let mut error = a::NO_EXISTE;
@@ -2426,7 +2426,7 @@ impl Shell {
             }
         }
         if !self.sin_arranque {
-            // Los complementos: los guiones de `S:Shell-Complementos`, por orden alfabético (el del usuario tapa al del
+            // Los complementos: los guiones de `S:Shell-Plugins`, por orden alfabético (el del usuario tapa al del
             // sistema que se llame igual, por las capas de `S:`).
             if let Ok(entradas) = self.s.listar(COMPLEMENTOS) {
                 p.complementos = entradas.into_iter().filter(|e| !e.datos.cajon()).take(64).map(|e| format!("{}/{}", COMPLEMENTOS, e.nombre)).collect();
@@ -2734,8 +2734,8 @@ impl Shell {
         cajones.push(String::from("C:"));
         for c in cajones {
             if let Ok(entradas) = self.s.listar(&c) {
-                // `Ordenes` es el programa de las de base: no se lanza por ese nombre.
-                v.extend(entradas.into_iter().filter(|e| !e.datos.cajon() && (e.datos.modo & 0o111 != 0 || e.datos.bits & 4 != 0) && !(c == "C:" && e.nombre == "Ordenes")).take(500).map(|e| e.nombre));
+                // `Commands` es el programa de las de base: no se lanza por ese nombre.
+                v.extend(entradas.into_iter().filter(|e| !e.datos.cajon() && (e.datos.modo & 0o111 != 0 || e.datos.bits & 4 != 0) && !(c == "C:" && e.nombre == "Commands")).take(500).map(|e| e.nombre));
             }
         }
         v

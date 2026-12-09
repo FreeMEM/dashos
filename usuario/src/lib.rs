@@ -80,6 +80,9 @@ pub mod cuentas;
 /// S53, fase 2: los ficheros de ajustes de `ENV:` con los nombres de antes, traducidos al pasar a `ENV:` (sin
 /// dependencias: se prueba en el PC).
 pub mod ajustes_ingles;
+/// S53, fase 2, paso 6a: los cajones del `Home:` de la persona con los nombres de antes, que `sesiones` pasa al entrar
+/// ella (sin dependencias: se prueba en el PC).
+pub mod cajones_ingles;
 #[cfg(all(target_arch = "aarch64", not(feature = "posix")))]
 mod copiar;
 /// X7a, X8: la memoria de código de un JIT en x86-64 (dos proyecciones del mismo objeto, escribir y ejecutar).

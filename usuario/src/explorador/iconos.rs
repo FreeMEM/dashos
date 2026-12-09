@@ -133,7 +133,7 @@ fn carpeta(nombre: &str) -> &'static str {
     let n = nombre.to_lowercase();
     match n.as_str() {
         "documentos" | "documents" => "carpeta-documentos",
-        "imágenes" | "imagenes" | "fondos" | "pictures" | "fotos" => "carpeta-imagenes",
+        "imágenes" | "imagenes" | "fondos" | "wallpapers" | "pictures" | "fotos" => "carpeta-imagenes",
         "música" | "musica" | "music" => "carpeta-musica",
         "vídeos" | "videos" => "carpeta-videos",
         "descargas" | "downloads" => "carpeta-descargas",

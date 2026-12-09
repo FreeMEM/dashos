@@ -227,7 +227,7 @@ fn nombres_ana(arch: &Archivos) -> bool {
             capa
         })
     };
-    let leer_sys = asig::mirar(&mut fs, &t, b"C:Ordenes").map(|r| r.1);
+    let leer_sys = asig::mirar(&mut fs, &t, b"C:Commands").map(|r| r.1);
     let en_sys = asig::crear(&mut fs, &t, b"C:nuevo", a::FICHERO);
     let en_sys = cerrar(&mut fs, en_sys);
     let home_c = asig::crear(&mut fs, &t, b"Home:C", a::CAJON);
@@ -238,8 +238,8 @@ fn nombres_ana(arch: &Archivos) -> bool {
     let listado = asig::listar(&mut fs, &t, b"C:", |capa, e| {
         match (capa, e.nombre) {
             (0, b"nuevo") => de_home += 1,
-            (1, b"Ordenes") => de_sys += 1,
-            (_, b"nuevo") | (_, b"Ordenes") => repetidos += 1,
+            (1, b"Commands") => de_sys += 1,
+            (_, b"nuevo") | (_, b"Commands") => repetidos += 1,
             _ => {}
         }
         true
@@ -683,7 +683,7 @@ fn llaves_y_selector(persona: &str, con_selector: bool) -> bool {
 /// `locale.prefs`: castellano y España, sin catálogo. Carla lo tiene en su `ENV:` en inglés y del Reino Unido: los
 /// textos del programa y los del kit salen de sus catálogos de `LOCALE:Catalogs/english`, los días y los meses de
 /// `LOCALE:Languages/english.language`, y las fechas, los números y el dinero, a la inglesa. La hora, de las dos en la
-/// zona del sistema (`SYS:Prefs/zona`, Europe/Madrid en el disco de pruebas, como la barra): la de Carla en su
+/// zona del sistema (`SYS:Prefs/timezone`, Europe/Madrid en el disco de pruebas, como la barra): la de Carla en su
 /// `locale.prefs` (UTC) solo valdría sin zona. Lo hostil, con Carla: un
 /// catálogo cortado, uno que es de otro programa, uno de otra versión y un nombre que quiere salir del cajón no valen
 /// (y los textos siguen saliendo).

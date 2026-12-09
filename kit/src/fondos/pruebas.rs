@@ -408,9 +408,10 @@ fn ajustes_del_fondo() {
     let texto = b"# mio\nimage = noche.png\ndark = SYS:Fondos/luna.png\nimage-DASHOS-2 = animated:aurora\nfit = tile\ncolor = 112233\ntransition = dissolve\nduration = 400\ninterval = 5\ncpu = 2\neffect = snow\notra = cosa\n";
     let (c, avisos) = ajustes::de_texto(texto);
     assert!(avisos.is_empty(), "{:?}", avisos);
-    assert_eq!(c.fondo, "Home:Fondos/noche.png");
-    assert_eq!(c.elegir("DASHOS-1", false), "Home:Fondos/noche.png");
-    assert_eq!(c.elegir("DASHOS-1", true), "SYS:Fondos/luna.png");
+    assert_eq!(c.fondo, "Home:Wallpapers/noche.png");
+    assert_eq!(c.elegir("DASHOS-1", false), "Home:Wallpapers/noche.png");
+    // S53, paso 6a: el cajón de antes (`SYS:Fondos`) se lee con el de ahora.
+    assert_eq!(c.elegir("DASHOS-1", true), "SYS:Wallpapers/luna.png");
     assert_eq!(c.elegir("dashos-2", true), "animated:aurora");
     assert_eq!((c.ajuste, c.color, c.duracion, c.pase, c.cpu), (Ajuste::Mosaico, 0xff11_2233, 400, 5, 20));
     assert_eq!(Config::default().cpu, super::ritmo::TOPE_DE_SERIE);
@@ -434,16 +435,35 @@ fn ajustes_del_fondo() {
     }
     let mut c = Config::default();
     c.poner(Some("DASHOS-3"), true, "x.png");
-    c.poner(None, false, "SYS:Fondos/y.png");
-    assert_eq!(c.elegir("DASHOS-3", true), "Home:Fondos/x.png");
-    assert_eq!(c.elegir("DASHOS-3", false), "SYS:Fondos/y.png");
+    c.poner(None, false, "SYS:Wallpapers/y.png");
+    assert_eq!(c.elegir("DASHOS-3", true), "Home:Wallpapers/x.png");
+    assert_eq!(c.elegir("DASHOS-3", false), "SYS:Wallpapers/y.png");
     // Los dos modos a la vez: el oscuro deja de ser otro.
     c.poner(None, true, "noche.png");
     c.poner_los_dos(None, "dia.png");
-    assert_eq!((c.elegir("X", false), c.elegir("X", true)), ("Home:Fondos/dia.png", "Home:Fondos/dia.png"));
+    assert_eq!((c.elegir("X", false), c.elegir("X", true)), ("Home:Wallpapers/dia.png", "Home:Wallpapers/dia.png"));
     c.poner_los_dos(Some("DASHOS-3"), "z.png");
-    assert_eq!(c.elegir("DASHOS-3", true), "Home:Fondos/z.png");
+    assert_eq!(c.elegir("DASHOS-3", true), "Home:Wallpapers/z.png");
     assert!(!ajustes::nombre_vale("animated:fuego") && !ajustes::nombre_vale("") && !ajustes::nombre_vale("a\u{7}b") && !ajustes::nombre_vale("Home:"));
+}
+
+/// S53, paso 6a: los caminos con el cajón de antes (`Home:Fondos`, `SYS:Fondos`) se leen con el de ahora; lo demás, igual.
+#[test]
+fn cajon_de_antes() {
+    use super::ajustes::{camino, de_texto};
+    assert_eq!(camino("Home:Fondos/a.png"), "Home:Wallpapers/a.png");
+    assert_eq!(camino("home:Fondos/sub/a.png"), "Home:Wallpapers/sub/a.png");
+    assert_eq!(camino("SYS:Fondos/mar.png"), "SYS:Wallpapers/mar.png");
+    assert_eq!(camino("SYS:Fondos"), "SYS:Wallpapers");
+    assert_eq!(camino("Home:Fondos"), "Home:Wallpapers");
+    assert_eq!(camino("a.png"), "Home:Wallpapers/a.png");
+    // Otros cajones, otros volúmenes y nombres que solo se parecen no cambian.
+    for n in ["Home:FondosViejos/a.png", "Home:Mis/Fondos/a.png", "Work:Fondos/a.png", "SYS:Wallpapers/a.png", "animated:aurora", "Home:fondos/a.png"] {
+        assert_eq!(camino(n), n);
+    }
+    let (c, avisos) = de_texto(b"image = Home:Fondos/ondas.png\nfolder = Home:Fondos\n");
+    assert!(avisos.is_empty(), "{:?}", avisos);
+    assert_eq!((c.fondo.as_str(), c.carpeta.as_str()), ("Home:Wallpapers/ondas.png", "Home:Wallpapers"));
 }
 
 #[test]

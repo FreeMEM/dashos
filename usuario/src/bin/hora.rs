@@ -2,7 +2,7 @@
 //! reloj (la llamada 39 con 1): poner la hora es una acción del sistema, y la hace este servicio, no quien se lo pida.
 //! De la red solo tiene la llave de conectar, como cualquier programa: no escucha.
 //!
-//! El servidor lo dice el servicio de red en su estado (`E_HORA`): el de `Prefs/Red/hora` del disco del sistema, ya
+//! El servidor lo dice el servicio de red en su estado (`E_HORA`): el de `Prefs/Network/hora` del disco del sistema, ya
 //! resuelto. Si el ajuste lo apaga (o la red no pudo leer sus ajustes), el estado lo dice (`E_HORA_APAGADA`) y no se
 //! pregunta a nadie. Cuando hay red y servidor, le pregunta (`dashos::sntp`): la petición lleva un número al azar y solo vale
 //! la respuesta que lo devuelve, de un servidor con hora, desde la dirección a la que se preguntó (el zócalo, sin el
@@ -110,7 +110,7 @@ fn principal() -> u64 {
         let ip = match estado(RED, 2_000_000) {
             Ok(e) if e[p::E_HORA_APAGADA] == 1 => {
                 if !dicho_apagado {
-                    println!("  [hora] sin servidor de hora (apagado en Prefs/Red/hora, o la red no pudo leer sus ajustes): no se pregunta a nadie");
+                    println!("  [hora] sin servidor de hora (apagado en Prefs/Network/hora, o la red no pudo leer sus ajustes): no se pregunta a nadie");
                     dicho_apagado = true;
                 }
                 // Si relanzan el servicio de red con otro ajuste, se verá aquí.

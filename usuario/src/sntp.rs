@@ -83,12 +83,12 @@ pub fn respuesta(m: &[u8], numero: u64) -> Result<Hora, Error> {
     Ok(Hora { recibe_ns, envia_ns })
 }
 
-/// El servidor de hora si `Prefs/Red/hora` no dice otro (pendiente del usuario: uno propio o una zona de pool.ntp.org).
+/// El servidor de hora si `Prefs/Network/hora` no dice otro (pendiente del usuario: uno propio o una zona de pool.ntp.org).
 pub const DE_SERIE: &[u8] = b"pool.ntp.org";
-/// Lo que se escribe en `Prefs/Red/hora` para no preguntar la hora a nadie.
+/// Lo que se escribe en `Prefs/Network/hora` para no preguntar la hora a nadie.
 pub const NINGUNO: &str = "ninguno";
 
-/// Cómo se leyó `Prefs/Red/hora`.
+/// Cómo se leyó `Prefs/Network/hora`.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Fichero<'a> {
     /// No está: vale el de serie.
@@ -109,7 +109,7 @@ pub enum Servidor<'a> {
     Este(&'a [u8]),
 }
 
-/// Lo que dice `Prefs/Red/hora`: la primera línea que no está vacía ni empieza por `#`. `ninguno` (sin distinguir
+/// Lo que dice `Prefs/Network/hora`: la primera línea que no está vacía ni empieza por `#`. `ninguno` (sin distinguir
 /// mayúsculas) lo apaga; sin línea (vacío o solo comentarios), o sin fichero, el de serie. Si el fichero está pero no
 /// se puede leer, apagado: no se habla con un tercero sin saber si el ajuste lo prohíbe.
 pub fn servidor(f: Fichero<'_>) -> Servidor<'_> {

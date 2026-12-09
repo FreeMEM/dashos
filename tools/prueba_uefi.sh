@@ -1812,10 +1812,10 @@ while time.time() - inicio < total:
         # en el icono de SYS: del Workbench lo abre; luego DeCarla (no se lista), Atrás, Programas, hola (lo lanza
         # `sesiones`), sus Propiedades (por SYS: no se cambian), la carpeta personal, Privado como lista, las
         # Propiedades de nota.txt (comentario y Archivado), buscar escribiendo, carpeta nueva (y un nombre que no vale),
-        # copiar y pegar, cambiar el nombre (F2), la papelera y restaurar, las miniaturas de Fondos, una pestaña, otra
+        # copiar y pegar, cambiar el nombre (F2), la papelera y restaurar, las miniaturas de Wallpapers, una pestaña, otra
         # ventana con el camino escrito (Ctrl+L), moverla por su barra y arrastrar un fichero a la primera. Los sitios
         # los dicen el compositor (dónde salió cada ventana) y el explorador (dónde quedó cada cosa dentro). Con
-        # CAPTURA_EXPLORADOR=prefijo: prefijo.ppm (Fondos con miniaturas), .lista, .info, .copia y .dos.
+        # CAPTURA_EXPLORADOR=prefijo: prefijo.ppm (Wallpapers con miniaturas), .lista, .info, .copia y .dos.
         if ex == 0 and barra == 11 and not bloqueado_ahora and "[workbench] icono de Home en (" in texto and "[compositor] capa de workbench en (" in texto and "[explorador] listo" in texto:
             ex = 1
             reintento = time.time() + ESPERA_EX
@@ -1891,8 +1891,8 @@ while time.time() - inicio < total:
                       25: "[explorador] ventana 1 en Papelera," in texto,
                       26: cuenta("[explorador] ventana 1, menú:") >= 2,
                       27: "[explorador] acabado: Restaurar" in texto,
-                      28: "[explorador] ventana 1 en Home:Fondos," in texto,
-                      29: "[explorador] miniatura de Home:Fondos/" in texto,
+                      28: "[explorador] ventana 1 en Home:Wallpapers," in texto,
+                      29: "[explorador] miniatura de Home:Wallpapers/" in texto,
                       30: "[explorador] ventana 1: pestaña nueva (2 pestañas)" in texto,
                       31: "[explorador] ventana 1: cierra una pestaña (1 quedan)" in texto,
                       32: cuenta("[explorador] ventana 1 en Home:Privado,") >= 2,
@@ -2085,7 +2085,7 @@ while time.time() - inicio < total:
                 tecla_ex("ctrl-l")
                 time.sleep(0.4)
                 tecla_ex("ctrl-a")
-                escribir_ex("Home/Fondos")
+                escribir_ex("Home/Wallpapers")
                 tecla_ex("ret", "ctrl-1")
             elif ex == 29:
                 # Las miniaturas, una a una: se espera a la primera y un poco más.

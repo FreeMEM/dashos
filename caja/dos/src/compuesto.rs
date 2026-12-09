@@ -1,6 +1,6 @@
 //! Un volumen hecho de varias raíces (S47, tarea 2, `docs/diseño/S47-ficheros-de-la-persona.md`): el `Home:` de la
 //! caja Amiga. Dentro solo están los cajones de `Home:` que `sesiones` le cede al entrar la persona, cada uno como una
-//! raíz del servicio de archivos (`Amiga` para leer y escribir; `Música` e `Imágenes`, para leer). Lo demás de `Home:`
+//! raíz del servicio de archivos (`Amiga` para leer y escribir; `Music` y `Pictures`, para leer). Lo demás de `Home:`
 //! no existe para la caja: no le llega, y lo niega el servicio, no la caja.
 //!
 //! La raíz del volumen es de mentira (`Compuesto::raiz`): un cajón que no se puede cambiar y que lista los cajones cuya

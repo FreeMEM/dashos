@@ -699,7 +699,7 @@ if X86:
         "o.frequency.value=440;o.connect(g).connect(c.destination);o.start();o.stop(c.currentTime+3);"
         "e.textContent='Suena a '+c.sampleRate+' Hz';}</script></body>\n")
     # S47 (los ficheros vistos desde la persona, lo decidió el usuario el 2026-12-05): el Home de la persona, con solo lo
-    # que le toca a Linux (Home:Linux, Home:Descargas y lo que comparta; virtio-fs con la etiqueta "dashos",
+    # que le toca a Linux (Home:Linux, Home:Downloads y lo que comparta; virtio-fs con la etiqueta "dashos",
     # `ficheros_caja.rs`), en /mnt/Home y como ~/Home de root (los programas los abre el agente, como root) y de caja.
     # Las carpetas de usuario (xdg-user-dirs) van dentro: lo que guarda o baja un programa acaba en el Home de la
     # persona. Sin el aparato (una caja vieja, o sin el servicio de archivos), el montaje falla y se sigue.
@@ -707,7 +707,7 @@ if X86:
                                      "dashos  /mnt/Home  virtiofs  nofail,x-systemd.device-timeout=2s  0 0\n")
     _CARPETAS_LINUX = ("Documentos", "Música", "Imágenes", "Vídeos")
     _USER_DIRS = ("# La caja Linux de DashOS (S47): las carpetas de usuario, en el Home de la persona.\n"
-                  'XDG_DESKTOP_DIR="$HOME/Home/Linux"\nXDG_DOWNLOAD_DIR="$HOME/Home/Descargas"\n'
+                  'XDG_DESKTOP_DIR="$HOME/Home/Linux"\nXDG_DOWNLOAD_DIR="$HOME/Home/Downloads"\n'
                   'XDG_TEMPLATES_DIR="$HOME/Home/Linux"\nXDG_PUBLICSHARE_DIR="$HOME/Home/Linux"\n'
                   'XDG_DOCUMENTS_DIR="$HOME/Home/Linux/Documentos"\nXDG_MUSIC_DIR="$HOME/Home/Linux/Música"\n'
                   'XDG_PICTURES_DIR="$HOME/Home/Linux/Imágenes"\nXDG_VIDEOS_DIR="$HOME/Home/Linux/Vídeos"\n')
@@ -1690,7 +1690,7 @@ def arch_puente():
 def arch_iconos(paquetes):
     """L7 (docs/CAJA_LINUX_X86_LOOP.md): el icono de cada programa instalado (su .desktop y su Icon=, el PNG de 48 o el
     más parecido del tema hicolor de los paquetes), en CACHE/iconos/<id>.png, para el disco de DashOS
-    (`SYS:Iconos/Linux`, DASHOS_ICONOS_LINUX en disco_archivos.py): el dock los pinta junto a sus programas fijados.
+    (`SYS:Icons/Linux`, DASHOS_ICONOS_LINUX en disco_archivos.py): el dock los pinta junto a sus programas fijados.
     S43 (docs/diseño/S43-menu.md): y al lado, `Programas`, la lista de los que se ven en un menú, para el de la barra."""
     destino = CACHE / "iconos"
     destino.mkdir(parents=True, exist_ok=True)
@@ -1729,7 +1729,7 @@ def arch_iconos(paquetes):
 
 
 def linea_menu(ident, texto):
-    """S43: la línea de un .desktop en `SYS:Iconos/Linux/Programas`: su nombre (sin ".desktop"), lo que se ve y su
+    """S43: la línea de un .desktop en `SYS:Icons/Linux/Programas`: su nombre (sin ".desktop"), lo que se ve y su
     comentario, separados por tabuladores (en español si lo trae). Nada si no es una aplicación que se ve en un menú
     (Type=Application, sin NoDisplay ni Hidden)."""
     campos, dentro = {}, False

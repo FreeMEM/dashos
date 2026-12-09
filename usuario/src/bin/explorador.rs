@@ -2652,9 +2652,9 @@ fn comprobar_nombres(app: &mut App) {
         Some(Err(e)) => String::from(e.0),
         None => String::from("sin ese nombre"),
     };
-    let casos = ["C:Ordenes", "LIBS:", "ENVARC:Sys", "T:", "Programas:hola", "Home:../DeCarla", "SYS:/Libs", "Nada:x", "Amiga:", "SYS:DeCarla"];
+    let casos = ["C:Commands", "LIBS:", "ENVARC:Sys", "T:", "Programas:hola", "Home:../DeCarla", "SYS:/Libs", "Nada:x", "Amiga:", "SYS:DeCarla"];
     let quiere = [
-        "SYS:C/Ordenes", "SYS:Libs", "SYS:Prefs/Env-Archive/Sys", "RAM:T", "SYS:Programas/hola", "ese camino no vale", "ese camino no vale", "sin ese nombre",
+        "SYS:C/Commands", "SYS:Libs", "SYS:Prefs/Env-Archive/Sys", "RAM:T", "SYS:Programas/hola", "ese camino no vale", "ese camino no vale", "sin ese nombre",
         "sin ese nombre", "SYS:DeCarla",
     ];
     let dan: Vec<String> = casos.iter().map(|c| ver(app, c)).collect();
@@ -2719,7 +2719,7 @@ fn comprobar_lo_ajeno(app: &mut App) {
     );
 }
 
-/// La papelera de Home: se crea si no está (".Papelera" con "archivos" e "info", solo de Ana).
+/// La papelera de Home: se crea si no está (".Trash" con "files" e "info", solo de Ana).
 fn preparar_papelera(app: &mut App) {
     let mut fs = app.fs();
     let mut crear = |dir: u32, n: &str| -> Result<u32, i32> {

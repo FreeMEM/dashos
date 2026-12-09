@@ -85,7 +85,8 @@ nombres. Se hace en pasos, cada uno con su PR:
    primera vez se copia entero al nuevo, para que lo que se teclee después vaya detrás, y `History CLEAR` borra
    también el de antes. Los comentarios tras `;` se quedan como están. El indicador y el perfil están en la tabla del
    traductor (que los pone también en `ENV:`, donde nadie los lee); el historial, no.
-6. Los cajones y volúmenes.
+6. Los cajones y volúmenes, en dos partes (la tabla, abajo). 6a, hecho: los cajones que no son volúmenes ni `Estado`; los
+   de la persona los pasa `sesiones` al entrar ella. 6b: los volúmenes, `Estado` y lo concedido (`Prefs/Permisos`).
 
 ### Cómo se pasa lo guardado
 
@@ -129,5 +130,50 @@ Los cajones y volúmenes (paso 6): `Programas:` → `Programs:`, `Paquetes:` →
 (`Cuentas` → `Accounts`, `Registros` → `Logs`, `Servicios` → `Services`), `Fondos` → `Wallpapers`, `Iconos` → `Icons`,
 `Datos:` → `Data:`, `C/Ordenes` → `C/Commands`, `S/Shell-Complementos` → `S/Shell-Plugins`, `Prefs/zona` →
 `Prefs/timezone`, `Prefs/Permisos` → `Prefs/Permissions`, `Prefs/Red` → `Prefs/Network`, y en `Home:` `Música` →
-`Music`, `Imágenes` → `Pictures`, `Descargas` → `Downloads`, `.Papelera` → `.Trash`. Su tabla fina, con lo que hay que
-pasar en un disco instalado, se escribe al llegar a él.
+`Music`, `Imágenes` → `Pictures`, `Descargas` → `Downloads`, `.Papelera` → `.Trash`.
+
+### Paso 6: los cajones en un disco instalado
+
+Cómo se actualiza hoy un disco instalado (2026-12-09): no se actualiza. El instalador solo instala o reinstala, y
+reinstalar borra la partición de DashOS entera, con los `Home:` dentro. Cambiar `SYS:` entero y dejar lo demás (S8) está
+sin hacer. Los servicios van dentro del kernel (el `.EFI`) y las órdenes en el disco (`C:`): poner un `.EFI` nuevo sobre
+un disco viejo no vale tampoco hoy. Así que lo que solo vive en la imagen se rehace con ella y no hay que pasarlo. Sí hay
+que pasar lo que cambia mientras se usa: el `Home:` de la persona (cuando S8 exista, lo que sobrevive a una
+actualización), `Estado` y `Paquetes`. Nunca se borra nada de la persona.
+
+Cómo se pasa cada uno:
+
+- **Imagen**: nada. Lo hace de nuevo `tools/disco_archivos.py` con el nombre nuevo.
+- **Al entrar**: `sesiones` lo renombra con `VOL_MUDAR` del servicio de archivos, antes de abrir su `Home:` al
+  escritorio, como `Home:Datos` a `Home:Apps` (S47). La tabla es `usuario/src/cajones_ingles.rs`, con sus pruebas en el
+  PC. Si está el viejo y no el nuevo, el viejo cambia de nombre con todo dentro; si están los dos, no se toca nada y se
+  dice por el puerto serie ("están Home:X y Home:Y; no se mezclan"). Los nombres van en UTF-8 compuesto, como los
+  escribe DashOS (`ú`, un carácter).
+- **Leer los dos**: un camino guardado en un ajuste con el cajón de antes se lee con el de ahora.
+- **Al arrancar** (6b): se renombra antes de que nadie lo abra. `inicio` da raíces como `Estado/Servicios/<servicio>` al
+  lanzar los servicios, antes que `sesiones`: lo tiene que hacer el servicio de archivos al montar el disco, o `inicio`
+  antes de lanzar.
+
+| Antes | Ahora | Quién lo crea | Sitios (en `main`, sin bitácoras) | En un disco instalado | Paso |
+|---|---|---|---|---|---|
+| `SYS:Fondos` | `SYS:Wallpapers` | la imagen | 93 líneas en 21 ficheros, con el de `Home:` | imagen; los caminos de `Desktop/wallpaper` (`image`, `dark`, `folder`) con `SYS:Fondos` o `Home:Fondos`, leer los dos (`kit::fondos::ajustes::camino`) | 6a |
+| `Home:Fondos` | `Home:Wallpapers` | la persona ("Añadir fondo") | (arriba) | al entrar, y leer los dos | 6a |
+| `SYS:Iconos/Linux` | `SYS:Icons/Linux` | la imagen (`DASHOS_ICONOS_LINUX`) | 20 en 9, con el de `Home:` | imagen | 6a |
+| `Home:Iconos` | `Home:Icons` | la persona (los temas de Linux que pone) | (arriba) | al entrar | 6a |
+| `C/Ordenes` | `C/Commands` | la imagen | 24 en 11 | imagen (también el nombre del programa en los permisos de `sesiones`) | 6a |
+| `SYS:S/Shell-Complementos` | `SYS:S/Shell-Plugins` | la imagen | 14 en 3, con el de `Home:` | imagen | 6a |
+| `Home:S/Shell-Complementos` | `Home:S/Shell-Plugins` | la persona | (arriba) | al entrar | 6a |
+| `SYS:Prefs/zona` | `SYS:Prefs/timezone` | la imagen (nadie lo escribe aún: `Setting zone` no sabe) | 37 en 17 | imagen | 6a |
+| `SYS:Prefs/Red` | `SYS:Prefs/Network` | la imagen (solo se lee) | 48 en 16 | imagen | 6a |
+| `Home:Música`, `Home:Imágenes` | `Home:Music`, `Home:Pictures` | `sesiones` al entrar (las raíces de la caja Amiga, que se crean si faltan) | 19 en 9 | al entrar | 6a |
+| `Home:Descargas` | `Home:Downloads` | la caja Linux (`ficheros_caja.rs`, si falta) | unas 10 en 4 | al entrar (antes de que se encienda la caja) | 6a |
+| `Home:.Papelera` (`archivos`, `info`) | `Home:.Trash` (`files`, `info`) | el explorador, si falta; la caja Amiga, `.Papelera/amiga` | 22 en 7 | al entrar (`.Papelera` y después `.Trash/archivos`) | 6a |
+| `Home:Prefs/Permisos` | `Home:Prefs/Permissions` | `sesiones` (cajón suyo: si falta, lo crea vacío al leer) | 50 en 10, con el de `Estado` | al entrar, antes de leerlo | 6b, con el de `Estado`: comparten el código (`permisos_texto`) y el del sistema vive en `Estado` |
+| `Estado` (`Cuentas`, `Registros`, `Servicios`, `Prefs/Permisos`) | `State` (`Accounts`, `Logs`, `Services`, `Prefs/Permissions`) | la imagen, y se escribe en uso: las cuentas, el registro, lo concedido del sistema, los cajones de los servicios | unas 430 líneas en 60 ficheros (`Estado`); `Cuentas` y `Registros`, cientos más | al arrancar | 6b |
+| `Paquetes:` (`SYS:Paquetes`, `Home:Paquetes`) | `Packages:` | la imagen; lo escribe `paq` (lo instalado para todos) y, en el `Home:`, la persona (S49) | 132 en 21 | al arrancar el de `SYS:`, al entrar el de `Home:`; los caminos de `Paq/Asignaciones`, leer los dos | 6b |
+| `Programas:` (`SYS:Programas`) | `Programs:` | la imagen | 214 en 50 | imagen | 6b |
+| `Datos:` | `Data:` | la tabla de nombres de un programa encerrado (su `Home:Apps/<programa>`) | 44 en 21 | nada en el disco: es un nombre de la tabla | 6b |
+
+Fuera de la lista, con nombres en castellano aún: `Home:Linux/Documentos`, `Música`, `Imágenes` y `Vídeos` (las carpetas
+de usuario de la caja Linux, `tools/caja_linux_invitado.py`); `SYS:Prefs/Network/hora` y `registro`; `SYS:Prefs/fuente`,
+`amigaos`, `programas-amiga` y `Menu`; y en el disco de las pruebas `SYS:Imagenes` y `Amiga:Iconos` (datos de prueba).

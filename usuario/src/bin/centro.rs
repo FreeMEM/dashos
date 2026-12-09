@@ -12,7 +12,7 @@
 //!   el compositor (`dashos_tema_v1`). Uno de los colores es "del fondo": la semilla que saca el programa `fondo` de
 //!   la imagen de escritorio. Sus esquemas (claro y oscuro) los calcula el centro una vez, al elegirlo o al cambiar de
 //!   fondo (sin FPU cuestan medio segundo), los guarda con la apariencia y los da al compositor, que los reparte: los
-//!   demás programas no los calculan. Debajo, los fondos de `Fondos/`: elegir uno se lo pide a `fondo`, y si lo pone,
+//!   demás programas no los calculan. Debajo, los fondos de `Wallpapers/`: elegir uno se lo pide a `fondo`, y si lo pone,
 //!   se guarda en `Prefs/fondo`.
 //! - **Monitor del sistema** (trasfondo): los procesos que deja ver `sesiones` (`MONITOR`: los de la persona de
 //!   delante con detalle, las cajas con su pastilla, el sistema y otros usuarios sumados), con CPU, memoria, usuario y
@@ -814,12 +814,12 @@ fn ajuste_en_env(fichero: &str) -> bool {
     !matches!(leer_ajuste_de(fichero, &["ENV"]).as_deref().map_err(String::as_str), Err("no hay"))
 }
 
-/// S27, oleada 6: el nombre de la zona horaria de `Prefs/zona` del disco del sistema (la primera línea, como la lee la
+/// S27, oleada 6: el nombre de la zona horaria de `Prefs/timezone` del disco del sistema (la primera línea, como la lee la
 /// barra), o nada si no hay, no se lee o no parece un nombre de zona.
 fn zona_del_sistema() -> String {
     use dashos::protocolo::archivos as a;
     let Some(ses) = Sesion::abrir() else { return String::new() };
-    let (e, _, leidos, _, _) = ses.pedir_bytes(a::LEER_NOMBRE, 1, 0, 64, b"Prefs/zona");
+    let (e, _, leidos, _, _) = ses.pedir_bytes(a::LEER_NOMBRE, 1, 0, 64, b"Prefs/timezone");
     if e != a::BIEN {
         return String::new();
     }
@@ -1285,7 +1285,7 @@ fn barra_al_dia(de_donde: &str) {
 
 /// C3: una petición al fondo de escritorio (por la llave 4), con una llave para la respuesta: (estado, semilla, ancho,
 /// alto, milisegundos) y el nombre del que se ve (tras "semilla"). Leer una imagen grande en QEMU tarda: hasta 30 s.
-/// S50, fase 2: lo que trae un tema fijo además de sus colores: si es oscuro y su fondo (en `SYS:Fondos`).
+/// S50, fase 2: lo que trae un tema fijo además de sus colores: si es oscuro y su fondo (en `SYS:Wallpapers`).
 fn tema_completo(color: u32) -> Option<(bool, &'static str)> {
     match color | 0xff00_0000 {
         c if c == kit::tema::ZAFIRO => Some((false, "zafiro.png")),
@@ -1325,7 +1325,7 @@ fn fondo_al_entrar() -> Option<u32> {
     }
 }
 
-/// C3: los fondos que hay (los PNG de `Home:Fondos` y de `SYS:Fondos`, como mucho 16), por orden y sin repetir: un
+/// C3: los fondos que hay (los PNG de `Home:Wallpapers` y de `SYS:Wallpapers`, como mucho 16), por orden y sin repetir: un
 /// nombre de los dos es el de `Home:`, como lo busca el fondo. Antes de entrar nadie no hay `Home:`: los del sistema.
 fn fondos() -> Vec<String> {
     let mut l = fondos_de(RAIZ_HOME);
@@ -1338,12 +1338,12 @@ fn fondos() -> Vec<String> {
     l
 }
 
-/// Los PNG de `Fondos` de la raíz `raiz` (como mucho 16).
+/// Los PNG de `Wallpapers` de la raíz `raiz` (como mucho 16).
 fn fondos_de(raiz: u32) -> Vec<String> {
     use dashos::protocolo::archivos as a;
     let mut l = Vec::new();
     let Some(ses) = Sesion::abrir() else { return l };
-    let (e, asa, _, _, _) = ses.pedir(a::BUSCAR, raiz, 0, 0, "Fondos");
+    let (e, asa, _, _, _) = ses.pedir(a::BUSCAR, raiz, 0, 0, "Wallpapers");
     if e != a::BIEN {
         return l;
     }
@@ -1432,7 +1432,7 @@ fn guardar_cajas(cajas: &Ajuste) -> String {
 }
 
 
-/// Las filas de la lista de Apariencia: los fondos de `Fondos/`, con una marca en el que se ve (C3), los temas de iconos y
+/// Las filas de la lista de Apariencia: los fondos de `Wallpapers/`, con una marca en el que se ve (C3), los temas de iconos y
 /// la herramienta de fondos. El modo, el color, el aspecto de las cajas, su escala y su memoria van en controles (lo
 /// pidió el usuario el 2026-12-01): cada uno hace lo de su fila de antes, que sigue numerada igual (`FILA_*`); las de la
 /// lista van desde `FILAS_FIJAS`. También los nombres de los fondos.
@@ -1449,7 +1449,7 @@ fn apariencia(_ap: &Apariencia, _cajas: &Ajuste) -> (Vec<String>, Vec<String>) {
     let actual = leer_ajuste(FICHERO_ICONOS).ok();
     let estilo = actual.as_deref().map_or(Default::default(), kit::iconos::freedesktop::estilo_de);
     l.push(alloc::format!("Estilo de iconos: {}", estilo.nombre()));
-    // S37: los iconos de los ficheros, si el usuario ha instalado algún tema de Linux en `Home:Iconos/` (si no, no hay
+    // S37: los iconos de los ficheros, si el usuario ha instalado algún tema de Linux en `Home:Icons/` (si no, no hay
     // nada que elegir y no sale): los de DashOS o uno de ellos.
     let temas = temas_iconos();
     // Rama `fondos`: la herramienta de fondos (al final, para no mover las filas de antes).
@@ -1465,7 +1465,7 @@ fn apariencia(_ap: &Apariencia, _cajas: &Ajuste) -> (Vec<String>, Vec<String>) {
     (l, lista)
 }
 
-/// S37: los temas de iconos de Linux que hay en `Iconos/` (los cajones con un `index.theme` que se lee y no está
+/// S37: los temas de iconos de Linux que hay en `Icons/` (los cajones con un `index.theme` que se lee y no está
 /// oculto, como mucho 16), por orden: su cajón y el nombre que dice.
 fn temas_iconos() -> Vec<(String, String)> {
     use dashos::protocolo::archivos as a;
@@ -2497,7 +2497,7 @@ fn usar_sonido(a: &AjSonido) -> bool {
 // ---------------------------------------------------------------------------------------------------------------
 // M7 (`docs/CHIPS_LOOP.md`; lo pidió el usuario, 2026-11-29): Ajustes > Caja Amiga, la ROM de la máquina entera
 // (`caja-maquina`). El ajuste es `ENVARC:Amiga/machine` (`usuario/src/rom_amiga.rs`): `kickstart = <camino>`, o sin él la
-// de AROS. "Elegir ROM…" enseña lo que hay en `Home:Amiga/ROM`, como Apariencia enseña los fondos de `Fondos/` (el
+// de AROS. "Elegir ROM…" enseña lo que hay en `Home:Amiga/ROM`, como Apariencia enseña los fondos de `Wallpapers/` (el
 // selector de ficheros no sirve aquí: da la asa y el nombre, nunca el camino, y el ajuste es un camino). La ROM no se
 // copia ni se lee: solo se mira lo que mide (256 KB, 512 KB o 1 MB).
 //
@@ -4077,7 +4077,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                             let (estado, ..) = al_fondo("abrir");
                             println!("  [centro] Apariencia: abre la herramienta de fondos: {}", estado);
                         }
-                        // S37: los iconos de los ficheros (los de DashOS o un tema de Linux de `Home:Iconos/`). Va a
+                        // S37: los iconos de los ficheros (los de DashOS o un tema de Linux de `Home:Icons/`). Va a
                         // `ENV:` y se guarda en `ENVARC:`; el explorador lo lee al prepararse.
                         // S37: el estilo de los iconos: el siguiente (A, B, C y otra vez A), en `ENV:` y `ENVARC:`.
                         k if k == (FILAS_FIJAS + lista_fondos.len()) as i64 => {
@@ -4738,7 +4738,7 @@ fn atender(m: Mensaje, ce: &mut Centro, via: &mut Option<ConVentana>) -> Option<
         cerrar_llaves(ll);
         return None;
     }
-    // S27, oleada 6: la zona horaria del sistema (`SYS:Prefs/zona`), para el reloj de la pantalla de bloqueo de
+    // S27, oleada 6: la zona horaria del sistema (`SYS:Prefs/timezone`), para el reloj de la pantalla de bloqueo de
     // `guardian`, que no lee ficheros. Solo eso, y a quien la pida: no es nada que guardar ni cambia nada.
     if buf == b"zona" && k >= 1 {
         let zona = zona_del_sistema();
