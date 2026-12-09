@@ -20,12 +20,21 @@ pub enum Ancho {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Medidas {
     pub hueco: i32,
-    pub anchos: [u16; 3],
+    /// Los anchos de Super+R, en milésimas: los `n` primeros.
+    pub anchos: [u16; 5],
+    pub n: u8,
+}
+
+impl Medidas {
+    /// Los anchos de Super+R que valen.
+    pub fn lista(&self) -> &[u16] {
+        &self.anchos[..(self.n as usize).clamp(1, 5)]
+    }
 }
 
 impl Default for Medidas {
     fn default() -> Medidas {
-        Medidas { hueco: 16, anchos: [333, 500, 667] }
+        Medidas { hueco: 16, anchos: [333, 500, 667, 0, 0], n: 3 }
     }
 }
 
@@ -205,7 +214,7 @@ impl<T: Copy + PartialEq> Tira<T> {
             Ancho::Parte(p) => p,
             Ancho::Px(_) => 0,
         };
-        let siguiente = m.anchos.iter().copied().find(|&a| a > ahora + 5).unwrap_or(m.anchos[0]);
+        let siguiente = m.lista().iter().copied().find(|&a| a > ahora + 5).unwrap_or(m.lista()[0]);
         col.ancho = Ancho::Parte(siguiente);
         col.entera = false;
     }

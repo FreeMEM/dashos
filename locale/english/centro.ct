@@ -821,3 +821,30 @@ Brightness notice: {}
 MSG_986
 Desktop disks
 ; Discos del escritorio
+MSG_987
+Windows
+; Ventanas
+MSG_988
+New windows, tiled (Super+Alt+T on the workspace)
+; Las ventanas nuevas, en mosaico (Super+Alt+T en el espacio)
+MSG_989
+Workspace {}: {}
+; Espacio {}: {}
+MSG_990
+The strip
+; La tira
+MSG_991
+Gap between windows: {}
+; Hueco entre ventanas: {}
+MSG_992
+Super+R widths: {}
+; Anchos de Super+R: {}
+MSG_993
+Dragging
+; Arrastrar
+MSG_994
+Show where the window will land: {}
+; Enseñar dónde caerá la ventana: {}
+MSG_995
+How windows are placed: tiled like niri, the gap, the widths and the drag guides. Enter changes a row; it applies at once.
+; Cómo se ponen las ventanas: en mosaico como niri, el hueco, los anchos y las guías al arrastrar. Intro cambia una fila; se ve ya.

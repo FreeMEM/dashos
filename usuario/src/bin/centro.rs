@@ -154,12 +154,14 @@ const CATEGORIAS: &[(&str, &str)] = &[
     ("sonido", "Sonido"),
     // M7: también tras Acerca de.
     ("amiga", "Caja Amiga"),
+    // S52: también al final.
+    ("ventanas", "Ventanas"),
 ];
 /// El icono de cada categoría (Material Symbols, en el orden de `CATEGORIAS`).
 const ICONOS_CATEGORIAS: [kit::iconos::Simbolo; CATEGORIAS.len()] = {
     use kit::iconos::simbolo as m;
     // Unión de union-dms: Cuentas, Barra, Avisos, Centro de control y Dock, tras Acerca de.
-    [m::KEY, m::SHIELD, m::HARD_DRIVE, m::MONITOR, m::PALETTE, m::MONITOR_HEART, m::DASHBOARD, m::INFO, m::MANAGE_ACCOUNTS, m::TOOLBAR, m::NOTIFICATIONS, m::TUNE, m::DOCK_TO_BOTTOM, m::VOLUME_UP, m::MEMORY]
+    [m::KEY, m::SHIELD, m::HARD_DRIVE, m::MONITOR, m::PALETTE, m::MONITOR_HEART, m::DASHBOARD, m::INFO, m::MANAGE_ACCOUNTS, m::TOOLBAR, m::NOTIFICATIONS, m::TUNE, m::DOCK_TO_BOTTOM, m::VOLUME_UP, m::MEMORY, m::GRID_VIEW]
 };
 /// El nombre que se ve de la categoría `k` de `CATEGORIAS`, en el idioma del usuario (el de la tabla es el de la
 /// consola, siempre en castellano).
@@ -181,6 +183,7 @@ fn nombre_categoria(k: usize) -> &'static str {
         12 => tr(126, "Dock"),
         13 => tr(900, "Sonido"),
         14 => tr(914, "Caja Amiga"),
+        15 => tr(987, "Ventanas"),
         _ => "",
     }
 }
@@ -199,6 +202,11 @@ const DOCK: usize = 12;
 const SONIDO_CAT: usize = 13;
 /// M7: Ajustes > Caja Amiga (la ROM de la máquina entera).
 const AMIGA_CAT: usize = 14;
+/// S52, parte 4: Ajustes > Ventanas (el mosaico).
+const VENTANAS_CAT: usize = 15;
+/// El objeto del tema en la versión 8 (para `ventanas`), en la ventana del centro: aparte del de `TEMA_OBJ`, que se
+/// queda en la 3.
+const TEMA_VENTANAS_OBJ: u32 = 90;
 /// Los ajustes del panel del monitor (S44, parte 2: en `ENV:` y `ENVARC:`, como los demás ajustes en texto).
 const FICHERO_MONITOR: &str = "Escritorio/monitor";
 /// Cada cuánto se vuelve a medir con el monitor a la vista.
@@ -1751,6 +1759,114 @@ fn leer_ajustes_monitor() -> monitor::Ajustes {
     }
 }
 
+/// S52, parte 4: Ajustes > Ventanas, en `ENV:ventanas` (y guardado). El compositor lo recibe por
+/// `dashos_tema_v1.ventanas`.
+const FICHERO_VENTANAS: &str = "ventanas";
+const HUECOS_VENTANAS: [i32; 6] = [16, 8, 4, 0, 24, 32];
+/// Los anchos de Super+R (en milésimas, como los dice el compositor) y cómo se dicen.
+const ANCHOS_VENTANAS: [(&str, &str); 4] = [
+    ("333,500,667", "1/3, 1/2 y 2/3"),
+    ("500,1000", "1/2 y entera"),
+    ("250,500,750", "1/4, 1/2 y 3/4"),
+    ("333,500,667,1000", "1/3, 1/2, 2/3 y entera"),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct AjVentanas {
+    /// Bit n-1: en el espacio n, las nuevas entran en la tira.
+    mosaico: u32,
+    hueco: i32,
+    /// En `ANCHOS_VENTANAS`.
+    anchos: usize,
+    guias: bool,
+}
+
+impl Default for AjVentanas {
+    fn default() -> Self {
+        AjVentanas { mosaico: 0, hueco: 16, anchos: 0, guias: true }
+    }
+}
+
+impl AjVentanas {
+    /// El texto que entiende el compositor (y el que se guarda).
+    fn texto(&self) -> String {
+        let espacios: Vec<String> = (1..=9).filter(|n| self.mosaico & (1 << (n - 1)) != 0).map(|n| alloc::format!("{}", n)).collect();
+        alloc::format!(
+            "mosaico = {}\nhueco = {}\nanchos = {}\nguias = {}\n",
+            espacios.join(","),
+            self.hueco,
+            ANCHOS_VENTANAS[self.anchos.min(ANCHOS_VENTANAS.len() - 1)].0,
+            self.guias as u32
+        )
+    }
+}
+
+fn leer_ventanas() -> AjVentanas {
+    let mut a = AjVentanas::default();
+    let Some(b) = leer_ajuste(FICHERO_VENTANAS).ok() else { return a };
+    let Ok(x) = kit::idioma::texto::Ajustes::leer(&b) else { return a };
+    if let Some(v) = x.valor("mosaico") {
+        a.mosaico = v.split(',').filter_map(|n| n.trim().parse::<u32>().ok()).filter(|n| (1..=9).contains(n)).fold(0, |m, n| m | 1 << (n - 1));
+    }
+    if let Some(h) = x.valor("hueco").and_then(|v| v.trim().parse::<i32>().ok()).filter(|h| (0..=64).contains(h)) {
+        a.hueco = h;
+    }
+    if let Some(k) = x.valor("anchos").and_then(|v| ANCHOS_VENTANAS.iter().position(|w| w.0 == v.trim().replace(' ', ""))) {
+        a.anchos = k;
+    }
+    if let Some(g) = x.valor("guias") {
+        a.guias = g.trim() != "0";
+    }
+    a
+}
+
+/// Las filas de Ajustes > Ventanas: con la fila que cambia cada una (`None`, las cabeceras): 1 a 9 los espacios, 10 el
+/// hueco, 11 los anchos, 12 las guías.
+fn filas_ventanas(a: &AjVentanas) -> Vec<(Option<usize>, String)> {
+    let cab = |t: &str| (None, alloc::format!("{}{}", kit::controles::CABECERA_AJUSTES, t));
+    let mut v = alloc::vec![cab(tr(988, "Las ventanas nuevas, en mosaico (Super+Alt+T en el espacio)"))];
+    for n in 1..=9usize {
+        v.push((Some(n), trf(989, "Espacio {}: {}", &[&n, &si_no(a.mosaico & (1 << (n - 1)) != 0)])));
+    }
+    v.push(cab(tr(990, "La tira")));
+    v.push((Some(10), trf(991, "Hueco entre ventanas: {}", &[&alloc::format!("{} px", a.hueco)])));
+    v.push((Some(11), trf(992, "Anchos de Super+R: {}", &[&ANCHOS_VENTANAS[a.anchos.min(ANCHOS_VENTANAS.len() - 1)].1])));
+    v.push(cab(tr(993, "Arrastrar")));
+    v.push((Some(12), trf(994, "Enseñar dónde caerá la ventana: {}", &[&si_no(a.guias)])));
+    v
+}
+
+fn lineas_ventanas(a: &AjVentanas) -> Vec<String> {
+    filas_ventanas(a).into_iter().map(|f| f.1).collect()
+}
+
+/// Cambia la fila `k` de Ajustes > Ventanas (la opción siguiente), en `ENV:` y guardado. Lo que pasó, para la consola.
+fn cambiar_ventanas(a: &mut AjVentanas, k: usize) -> Option<String> {
+    let fila = filas_ventanas(a).get(k)?.0?;
+    match fila {
+        1..=9 => a.mosaico ^= 1 << (fila - 1),
+        10 => a.hueco = HUECOS_VENTANAS[(HUECOS_VENTANAS.iter().position(|&h| h == a.hueco).map_or(0, |i| i + 1)) % HUECOS_VENTANAS.len()],
+        11 => a.anchos = (a.anchos + 1) % ANCHOS_VENTANAS.len(),
+        12 => a.guias = !a.guias,
+        _ => return None,
+    }
+    let antes = leer_ajuste(FICHERO_VENTANAS).ok();
+    let mut x = antes.as_deref().and_then(|b| kit::idioma::texto::Ajustes::leer(b).ok()).unwrap_or_else(|| {
+        let mut x = kit::idioma::texto::Ajustes::nuevo();
+        x.comentar("Ajustes > Ventanas (S52): el mosaico de cada espacio, el hueco, los anchos de Super+R y las guías.");
+        x
+    });
+    let texto = a.texto();
+    for linea in texto.lines() {
+        if let Some((c, v)) = linea.split_once(" = ") {
+            let _ = x.poner(c, v);
+        }
+    }
+    let usado = escribir_env(FICHERO_VENTANAS, x.texto().as_bytes());
+    let guardado = if usado.is_ok() { guardar_en_envarc(FICHERO_VENTANAS) } else { -1 };
+    Some(alloc::format!("{}: en ENV: {}; guardado: {}", FICHERO_VENTANAS, usado.map_or_else(|e| e, |n| alloc::format!("{} bytes", n)), guardado))
+}
+
 fn si_no(b: bool) -> &'static str {
     if b { tr(69, "sí") } else { tr(70, "no") }
 }
@@ -2969,6 +3085,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     // La versión del tema que se enlaza: la 2 trae los esquemas (C3).
     // La 3, el aspecto de los programas de las cajas (S26).
     let version_tema = globales.iter().find(|g| g.1 == "dashos_tema_v1").map_or(1, |g| g.2.min(3));
+    // S52: si el compositor sabe de Ajustes > Ventanas (la versión 8).
+    let con_ventanas = globales.iter().any(|g| g.1 == "dashos_tema_v1" && g.2 >= 8);
     let mut pantalla: Vec<Pantalla> = Vec::new();
     let mut lista = concedidos();
     let mut arbol = Arbol::new();
@@ -3107,6 +3225,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let mut aj_avisos = leer_ajustes_avisos().unwrap_or(avisos_ajustes::Ajustes::DE_SERIE);
     let mut cc = leer_cc().unwrap_or_else(|_| cc_rejilla::Rejilla::de_serie());
     let (mut aj_dock, mut aj_osd, mut aj_discos) = leer_dock();
+    let mut aj_ventanas = leer_ventanas();
     // Rama sonido-pro: los ajustes del sonido guardados, al servicio (al arrancar el centro: así quedan tras reiniciar).
     let mut aj_sonido = leer_sonido();
     // M7: la ROM de la máquina entera (se lee al entrar en la categoría).
@@ -3140,6 +3259,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
             (tr(237, "Qué sale en el panel rápido y en qué orden. Intro cambia el ancho o añade; se ve ya."), reg.join("|"))
         } else if cat == DOCK {
             (tr(161, "El dock, los avisos en pantalla y los discos del escritorio, como en DMS. Intro cambia una fila."), reg.join("|"))
+        } else if cat == VENTANAS_CAT {
+            (tr(995, "Cómo se ponen las ventanas: en mosaico como niri, el hueco, los anchos y las guías al arrastrar. Intro cambia una fila; se ve ya."), reg.join("|"))
         } else if cat == SONIDO_CAT {
             (tr(913, "Sonidos, efectos y latencia. Intro cambia una fila."), reg.join("|"))
         } else if cat == AMIGA_CAT {
@@ -3152,7 +3273,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(contenido));
         // Las categorías de ajustes ("Etiqueta: valor" por fila): la lista de ajustes del kit, con sus interruptores y
         // sus valores, que se cambian con un clic (lo pidió el usuario el 2026-12-01).
-        let de_ajustes = matches!(cat, DOCK | SONIDO_CAT | AVISOS_CAT | PANEL_FONDO | AMIGA_CAT);
+        let de_ajustes = matches!(cat, DOCK | SONIDO_CAT | AVISOS_CAT | PANEL_FONDO | AMIGA_CAT | VENTANAS_CAT);
         i.arbol.poner(permisos, atr::ESTILO, Valor::Int(if de_ajustes { 2 } else { 0 }));
         // Rama `cuentas-2`: en Cuentas, debajo de la lista van el campo y dos filas de botones: la lista pide menos filas
         // (crece con lo que sobre) para que todo quepa en la ventana (las filas, más abajo, con las de Barra).
@@ -3215,6 +3336,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         lineas_registro = lineas_cc(&cc);
     } else if cat == DOCK {
         lineas_registro = lineas_dock(&aj_dock, &aj_osd, &aj_discos);
+    } else if cat == VENTANAS_CAT {
+        lineas_registro = lineas_ventanas(&aj_ventanas);
     } else if cat == SONIDO_CAT {
         lineas_registro = lineas_sonido(&aj_sonido);
     } else if cat == AMIGA_CAT {
@@ -3253,6 +3376,10 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         if let Some(gt) = gt {
             e.empezar(REGISTRO, wl_registry::req::BIND).uint(gt).texto(Some("dashos_tema_v1")).uint(version_tema).uint(TEMA_OBJ).fin();
             ap.mandar(&mut e, version_tema);
+            // S52: otro, en la 8, para Ajustes > Ventanas.
+            if con_ventanas {
+                e.empezar(REGISTRO, wl_registry::req::BIND).uint(gt).texto(Some("dashos_tema_v1")).uint(8).uint(TEMA_VENTANAS_OBJ).fin();
+            }
         }
         e.empezar(ASIENTO, wl_seat::req::GET_POINTER).uint(PUNTERO).fin();
         e.empezar(ASIENTO, wl_seat::req::GET_KEYBOARD).uint(TECLADO).fin();
@@ -3499,6 +3626,10 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                             (aj_dock, aj_osd, aj_discos) = leer_dock();
                             lineas_dock(&aj_dock, &aj_osd, &aj_discos)
                         }
+                        VENTANAS_CAT => {
+                            aj_ventanas = leer_ventanas();
+                            lineas_ventanas(&aj_ventanas)
+                        }
                         SONIDO_CAT => {
                             aj_sonido = leer_sonido();
                             lineas_sonido(&aj_sonido)
@@ -3712,6 +3843,25 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                     if let Some(r) = usize::try_from(v).ok().and_then(|k| cambiar_dock(&mut aj_dock, &mut aj_osd, &mut aj_discos, k, &pantalla.iter().filter(|p| p.ancho > 0).map(|p| p.nombre.clone()).collect::<Vec<String>>())) {
                         lineas_registro = lineas_dock(&aj_dock, &aj_osd, &aj_discos);
                         println!("  [centro] Dock: {}; {}", lineas_registro[v as usize], r);
+                        i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));
+                        cambio = true;
+                    }
+                }
+                Some("elegir") if cat == VENTANAS_CAT => {
+                    i.arbol.poner(marca, atr::TEXTO, Valor::Texto(String::new()));
+                    let v = i.arbol.leer(permisos, atr::VALOR).map_or(-1, Valor::int);
+                    if let Some(r) = usize::try_from(v).ok().and_then(|k| cambiar_ventanas(&mut aj_ventanas, k)) {
+                        // Al compositor, ya.
+                        let puesto = if con_ventanas {
+                            let mut e = Escritor::new();
+                            e.empezar(TEMA_VENTANAS_OBJ, dashos_tema_v1::req::VENTANAS).texto(Some(&aj_ventanas.texto())).fin();
+                            c.mandar(&e);
+                            0
+                        } else {
+                            -1
+                        };
+                        lineas_registro = lineas_ventanas(&aj_ventanas);
+                        println!("  [centro] Ventanas: {}; {}; al compositor: {}", lineas_registro[v as usize], r, puesto);
                         i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));
                         cambio = true;
                     }
@@ -4156,18 +4306,22 @@ fn poner_en_compositor(ap: &Apariencia, cajas: Option<&Ajuste>, via: &mut Option
     // Al acabar, adiós al compositor: si no, la conexión siguiente le llega como la misma y rechaza sus objetos
     // ("número de objeto nuevo malo"); los reintentos lo tapaban.
     let adios = adios_al_compositor;
-    let Some((gt, version)) = globales.iter().find(|g| g.1 == "dashos_tema_v1").map(|g| (g.0, g.2.min(3))) else {
+    let Some((gt, version)) = globales.iter().find(|g| g.1 == "dashos_tema_v1").map(|g| (g.0, g.2.min(8))) else {
         adios();
         return -1;
     };
     const SYNC: u32 = 44;
     let mut e = Escritor::new();
     e.empezar(REGISTRO, wl_registry::req::BIND).uint(gt).texto(Some("dashos_tema_v1")).uint(version).uint(TEMA_OBJ).fin();
-    ap.mandar(&mut e, version);
+    ap.mandar(&mut e, version.min(3));
     if let Some(cajas) = cajas
         && version >= 3
     {
         e.empezar(TEMA_OBJ, dashos_tema_v1::req::CAJAS).texto(Some(&cajas.escribir())).fin();
+        // S52: y al entrar, Ajustes > Ventanas (si el compositor sabe).
+        if version >= 8 {
+            e.empezar(TEMA_OBJ, dashos_tema_v1::req::VENTANAS).texto(Some(&leer_ventanas().texto())).fin();
+        }
     }
     e.empezar(1, wl_display::req::SYNC).uint(SYNC).fin();
     c.mandar(&e);
