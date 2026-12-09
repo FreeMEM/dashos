@@ -21,6 +21,8 @@ const VA_RED: usize = 0xA_0000_0000;
 const ANILLO: usize = 64 * 1024;
 const HUECO: usize = 256 * 1024;
 const MAX_HUECOS: usize = 256;
+/// Lo más que se espera a `sesiones` al pedir la red: lo que tarda una pregunta al usuario, si hay que hacerla.
+const ESPERA_PERMISO_US: u64 = 35_000_000;
 
 enum Cosa {
     Conectando(Pendiente, usize),
@@ -32,7 +34,12 @@ enum Cosa {
 }
 
 pub(crate) struct RedCaja {
+    /// La llave de la red que da `inicio`: con marca, solo contesta el estado (la dirección, `direccion_local`).
     servicio: Option<u32>,
+    /// La de verdad, para conectar, UDP y nombres: se pide a `sesiones` (el permiso "red", P3) la primera vez que hace
+    /// falta, y se guarda; si no la da, no se vuelve a pedir.
+    red: Option<u32>,
+    red_pedida: bool,
     cosas: BTreeMap<Id, Cosa>,
     siguiente: Id,
     libres: Vec<usize>,
@@ -43,6 +50,8 @@ impl RedCaja {
     pub fn nueva() -> RedCaja {
         RedCaja {
             servicio: dashos::llaves::buscar("red"),
+            red: None,
+            red_pedida: false,
             cosas: BTreeMap::new(),
             siguiente: 1,
             libres: (0..MAX_HUECOS).rev().collect(),
@@ -52,6 +61,46 @@ impl RedCaja {
 
     pub fn hay_servicio(&self) -> bool {
         self.servicio.is_some()
+    }
+
+    /// La llave de la red para usarla (P3: la red se da con permiso). La primera vez se pide a `sesiones`, que se la da
+    /// a la caja sin preguntar (`SIN_PREGUNTAR`, como la de la caja Linux) o pregunta al usuario si se le quitó; mientras,
+    /// la caja espera, como con las preguntas de la guardia (`preguntador.rs`).
+    fn red(&mut self) -> Result<u32, ErrorRed> {
+        if let Some(l) = self.red {
+            return Ok(l);
+        }
+        if self.servicio.is_none() {
+            return Err(ErrorRed::SinDireccion);
+        }
+        if self.red_pedida {
+            return Err(ErrorRed::SinPermiso);
+        }
+        self.red_pedida = true;
+        let sesiones = crate::preguntador::llave_sesiones();
+        let nombre = b"red";
+        let mut m = [0u8; 12 + 3];
+        m[0..4].copy_from_slice(&dashos::protocolo::sesiones::SERVICIO.to_le_bytes());
+        m[4..8].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
+        m[12..].copy_from_slice(nombre);
+        let (lectura, suyo) = dashos::canal_crear();
+        let mut r = [0u8; 4];
+        let mut ll = [0u32; 1];
+        let (n, k, _) = if dashos::canal_escribir(sesiones, &m, &[suyo]) == 0 {
+            dashos::canal_leer_plazo(lectura, &mut r, &mut ll, ESPERA_PERMISO_US)
+        } else {
+            dashos::cerrar(suyo);
+            (-1, 0, 0)
+        };
+        dashos::cerrar(lectura);
+        if n == 4 && i32::from_le_bytes(r) == 0 && k == 1 {
+            crate::di("red: sesiones da la red a la caja");
+            self.red = Some(ll[0]);
+            Ok(ll[0])
+        } else {
+            crate::di(&alloc::format!("red: sesiones no da la red a la caja ({}, {})", n, i32::from_le_bytes(r)));
+            Err(ErrorRed::SinPermiso)
+        }
     }
 
     fn id(&mut self, c: Cosa) -> Id {
@@ -103,7 +152,7 @@ fn de_fase(f: i32) -> Fase {
 
 impl Red for RedCaja {
     fn conectar(&mut self, ip: [u8; 4], puerto: u16) -> Result<Id, ErrorRed> {
-        let s = self.servicio.ok_or(ErrorRed::SinDireccion)?;
+        let s = self.red()?;
         let (h, va) = self.hueco()?;
         match Conexion::empezar(s, ip, puerto, va, ANILLO) {
             Ok(q) => Ok(self.id(Cosa::Conectando(q, h))),
@@ -172,7 +221,7 @@ impl Red for RedCaja {
     }
 
     fn udp_abrir(&mut self, puerto: u16) -> Result<Id, ErrorRed> {
-        let s = self.servicio.ok_or(ErrorRed::SinDireccion)?;
+        let s = self.red()?;
         if puerto != 0 {
             return Err(ErrorRed::SinPermiso);
         }
@@ -207,7 +256,7 @@ impl Red for RedCaja {
     }
 
     fn resolver(&mut self, nombre: &[u8]) -> Result<Id, ErrorRed> {
-        let s = self.servicio.ok_or(ErrorRed::SinDireccion)?;
+        let s = self.red()?;
         let q = dashos::red_cliente::resolver_empezar(s, nombre, p::IPV4, ([0; 4], 0)).map_err(ErrorRed::de_dashos)?;
         Ok(self.id(Cosa::Consulta(q)))
     }
