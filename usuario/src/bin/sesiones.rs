@@ -134,7 +134,9 @@ const PERMISOS_KERNEL: &[&str] = &["plazo", "maquinas"];
 /// control, que lo puede quitar) y en el registro de seguridad. Si quien está delante lo quita, la próxima vez se le
 /// pregunta (hasta que se reinicie: lo quitado no se guarda aún en el disco).
 /// S35, paso 2 (docs/bitacoras/dominio-red.md): también al servicio de un dominio de controladores, que es del sistema.
-const SIN_PREGUNTAR: &[(&str, &str)] = &[("caja-linux", "maquinas"), ("dominio", "maquinas")];
+/// Y la red a la caja Amiga, para su `bsdsocket.library` (lo contó el usuario: desde P3, que da la red con permiso, sus
+/// programas no tenían Internet; la caja Linux la tiene sin preguntar, por su puerto del servicio de red).
+const SIN_PREGUNTAR: &[(&str, &str)] = &[("caja-linux", "maquinas"), ("dominio", "maquinas"), ("caja-amiga", "red")];
 /// Los permisos cuya concesión se apunta también en el registro de seguridad (no solo las negativas).
 /// S10: también los de commodities (`atajos`, `fondo`, `commodities`): ver lo que puede coger teclas o saber cuándo no se
 /// usa el ordenador tiene que quedar en el registro común aunque venga de serie.
@@ -2324,7 +2326,7 @@ fn principal() -> u64 {
     let mut memoria_amiga = 256u64;
     let mut apagado_pendiente: Option<(u32, bool, [u8; 16], u64)> = None;
     // H9: lo de `SIN_PREGUNTAR` (por su servicio en `REPARTE`) que quien está delante quitó en el centro de control.
-    let mut sin_preguntar_quitado = [false; 8];
+    let mut sin_preguntar_quitado = [false; REPARTE.len()];
     let mut siguiente_pregunta = 1u32;
     // Los programas pedidos a una caja (0 la Amiga, 1 la Linux) antes de que escuche (se pulsa el dock mientras arranca):
     // se mandan en cuanto se apunta, en vez de perderse (lo contó el usuario). Como mucho `MAX_ESPERANDO` de cada una.
