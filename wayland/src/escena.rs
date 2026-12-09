@@ -353,6 +353,9 @@ pub struct Capa {
     enviado: Option<(i32, i32)>,
     /// La salida que pidió (el global de su `wl_output`); sin ella, o si ya no existe, la principal.
     pub salida: Option<u32>,
+    /// Es una barra (su espacio de nombres es "barra"): con zona propia, va pegada al borde antes que las demás, salgan
+    /// cuando salgan (el dock sale antes que la barra al arrancar, y quedaba por fuera).
+    pub barra: bool,
 }
 
 /// El tamaño de una capa en una pantalla de `w` x `h`: el pedido, o lo que haya entre sus anclas.
@@ -371,11 +374,15 @@ fn sitio_capa(e: &EstadoCapa, w: i32, h: i32, bw: i32, bh: i32) -> (i32, i32) {
     let x = match (e.anclas & IZQUIERDA != 0, e.anclas & DERECHA != 0) {
         (true, false) => iz,
         (false, true) => w.saturating_sub(bw).saturating_sub(de),
+        // Con las dos anclas, en el centro de lo que dejan sus márgenes (antes, de todo: una barra de lado que se aparta
+        // de la de arriba con su margen se metía medio margen debajo de ella). Sin ninguna, en el centro.
+        (true, true) => iz.saturating_add(w.saturating_sub(iz).saturating_sub(de).saturating_sub(bw) / 2),
         _ => w.saturating_sub(bw) / 2,
     };
     let y = match (e.anclas & ARRIBA != 0, e.anclas & ABAJO != 0) {
         (true, false) => ar,
         (false, true) => h.saturating_sub(bh).saturating_sub(ab),
+        (true, true) => ar.saturating_add(h.saturating_sub(ar).saturating_sub(ab).saturating_sub(bh) / 2),
         _ => h.saturating_sub(bh) / 2,
     };
     (x, y)
@@ -683,6 +690,10 @@ pub struct Escena<M: Memorias> {
     salidas_propias: bool,
     /// Lo que queda para las ventanas en cada salida (`area` es el de la principal).
     pub areas: Vec<Rect>,
+    /// Lo que dejan a cada capa colocada las zonas exclusivas de las que salieron antes que ella, en su salida: ahí va
+    /// una capa con zona propia (como en wlr-layer-shell, dos barras en el mismo borde se apilan, no se pisan; el dock
+    /// arriba quedaba debajo de la barra, lo contó el usuario).
+    pub areas_antes: BTreeMap<(Cliente, u32), Rect>,
     /// Las ventanas que se acaban de mover a otra salida (cliente, salida, sitio): quien atiende lo dice y lo vacía.
     pub movidas: Vec<(Cliente, usize, i32, i32)>,
     /// La ventana que se arrastra con Super y el botón izquierdo, dónde se cogió (respecto a su esquina) y en qué
@@ -936,6 +947,7 @@ impl<M: Memorias> Escena<M> {
             salidas: Vec::new(),
             salidas_propias: false,
             areas: Vec::new(),
+            areas_antes: BTreeMap::new(),
             movidas: Vec::new(),
             arrastre: None,
             ultimo_arrastre: None,
@@ -1615,8 +1627,14 @@ impl<M: Memorias> Escena<M> {
         match medida {
             Some((bw, bh)) => {
                 // Sin zona propia (0), dentro de lo que dejan las barras: se aparta de sus zonas exclusivas (como pide
-                // wlr-layer-shell; el panel rápido sale debajo de la barra). Con zona o con -1, en toda la pantalla.
-                let r = if e.zona == 0 { area } else { pantalla };
+                // wlr-layer-shell; el panel rápido sale debajo de la barra). Con zona, en lo que dejan las que salieron
+                // antes (la que sale ahora, lo que dejan todas). Con -1, en toda la pantalla.
+                let barra = yo.capas[&id].barra;
+                let r = match e.zona {
+                    0 => area,
+                    z if z > 0 && !barra => self.areas_antes.get(&(cliente, sup)).copied().unwrap_or(area),
+                    _ => pantalla,
+                };
                 let (x, y) = sitio_capa(&e, r.w, r.h, bw, bh);
                 let (x, y) = (r.x.saturating_add(x), r.y.saturating_add(y));
                 let movida = s.sitio.is_some_and(|p| p != (x, y));
@@ -1666,10 +1684,19 @@ impl<M: Memorias> Escena<M> {
         let Some((id, k)) = cli.superficies.get(&sup).and_then(|s| s.capa).and_then(|id| cli.capas.get(&id).map(|k| (id, k))) else { return };
         let Some(antes) = k.enviado else { return };
         let (r, a) = salida_y_area(&self.salidas, &self.areas, self.medidas, k.salida);
-        let (w, h) = if k.actual.zona == 0 { (a.w, a.h) } else { (r.w, r.h) };
+        // Sin zona propia, lo que dejan las barras; con ella, una barra en toda la salida y otra capa en lo que le dejan
+        // las de antes; con -1, en toda la salida.
+        let a = match k.actual.zona {
+            0 => a,
+            z if z > 0 && !k.barra => self.areas_antes.get(&(cliente, sup)).copied().unwrap_or(a),
+            _ => r,
+        };
+        let (w, h) = (a.w, a.h);
         let t = tamano_capa(&k.actual, w, h);
-        if t != antes {
-            self.pendientes.push((cliente, Entrada::ConfiguraCapa { objeto: id, ancho: t.0, alto: t.1 }));
+        let nuevo = (cliente, Entrada::ConfiguraCapa { objeto: id, ancho: t.0, alto: t.1 });
+        // Una vez: la salida nueva y el área nueva pueden pedirlo los dos en la misma vuelta.
+        if t != antes && !self.pendientes.contains(&nuevo) {
+            self.pendientes.push(nuevo);
         }
     }
 
@@ -1743,16 +1770,33 @@ impl<M: Memorias> Escena<M> {
     pub fn recalcular_area(&mut self) {
         let antes = self.areas.clone();
         let n = self.salidas.len().max(1);
-        let areas: Vec<Rect> = (0..n).map(|i| self.area_calculada(i)).collect();
+        let mut areas_antes = BTreeMap::new();
+        let areas: Vec<Rect> = (0..n).map(|i| self.area_calculada(i, &mut areas_antes)).collect();
         self.area = areas[0];
         self.areas = areas;
-        if self.areas != antes {
+        let cambia_area = self.areas != antes;
+        let viejas = core::mem::replace(&mut self.areas_antes, areas_antes);
+        if cambia_area {
             self.reajustar_maximizadas();
-            // Las capas sin zona propia que ya tuvieron configure con el área de antes: otro configure con la nueva y,
-            // las que se ven, a su sitio. Sin esto, una capa que pidió su tamaño antes de que la barra pusiera su zona
-            // (dos programas que arrancan a la vez) se quedaba con el de la pantalla entera, mal colocada.
-            let capas: Vec<(Cliente, u32)> =
-                self.clientes.iter().flat_map(|(&c, cli)| cli.capas.values().filter(|k| k.actual.zona == 0).map(move |k| (c, k.superficie))).collect();
+        }
+        // Las capas sin zona propia que ya tuvieron configure con el área de antes: otro configure con la nueva y, las
+        // que se ven, a su sitio. Sin esto, una capa que pidió su tamaño antes de que la barra pusiera su zona (dos
+        // programas que arrancan a la vez) se quedaba con el de la pantalla entera, mal colocada. Lo mismo las que
+        // tienen zona propia, si cambió lo que les dejan las de antes.
+        let capas: Vec<(Cliente, u32)> = self
+            .clientes
+            .iter()
+            .flat_map(|(&c, cli)| cli.capas.values().map(move |k| (c, k.superficie, k.actual.zona)))
+            .filter(|&(c, sup, zona)| {
+                if zona == 0 {
+                    cambia_area
+                } else {
+                    zona > 0 && self.areas_antes.get(&(c, sup)) != viejas.get(&(c, sup))
+                }
+            })
+            .map(|(c, sup, _)| (c, sup))
+            .collect();
+        if !capas.is_empty() {
             for (c, sup) in capas {
                 self.reconfigurar_capa(c, sup);
                 if self.capas.contains(&(c, sup)) {
@@ -1775,14 +1819,24 @@ impl<M: Memorias> Escena<M> {
         self.areas.get(i).copied().unwrap_or_else(|| self.rect_salida(i))
     }
 
-    /// La salida `i` menos la zona exclusiva de cada capa suya pegada a un borde.
-    fn area_calculada(&self, i: usize) -> Rect {
+    /// La salida `i` menos la zona exclusiva de cada capa suya pegada a un borde. En `antes`, dónde va cada una con zona
+    /// propia: las barras, en toda la salida (se apartan unas de otras ellas solas, con sus márgenes); las demás, en lo
+    /// que dejan las barras y las otras que salieron antes.
+    fn area_calculada(&self, i: usize, antes: &mut BTreeMap<(Cliente, u32), Rect>) -> Rect {
         let mut a = self.rect_salida(i);
-        for &(c, sup) in &self.capas {
-            let Some(cli) = self.clientes.get(&c) else { continue };
-            let Some(k) = cli.superficies.get(&sup).and_then(|s| s.capa).and_then(|id| cli.capas.get(&id)) else { continue };
+        let capa_de = |&(c, sup): &(Cliente, u32)| {
+            let cli = self.clientes.get(&c)?;
+            cli.superficies.get(&sup).and_then(|s| s.capa).and_then(|id| cli.capas.get(&id)).map(|k| (c, sup, k))
+        };
+        let todas: Vec<(Cliente, u32, &Capa)> = self.capas.iter().filter_map(capa_de).collect();
+        for (c, sup, k) in todas.iter().filter(|x| x.2.barra).chain(todas.iter().filter(|x| !x.2.barra)).copied() {
             let e = k.actual;
-            if e.zona <= 0 || self.indice_salida(k.salida) != i {
+            if self.indice_salida(k.salida) != i {
+                continue;
+            }
+            let r = if k.barra { self.rect_salida(i) } else { a };
+            antes.insert((c, sup), Rect { w: r.w.max(1), h: r.h.max(1), ..r });
+            if e.zona <= 0 {
                 continue;
             }
             let e = EstadoCapa { zona: e.zona.min(MAX_LADO), margenes: e.margenes.map(|m| m.clamp(-MAX_LADO, MAX_LADO)), ..e };
@@ -2693,7 +2747,8 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                 let pendiente = EstadoCapa { capa, ..Default::default() };
                 // Su salida (multimonitor): la de ese `wl_output`; sin él (o con uno que no lo es), la principal.
                 let salida = yo.salidas.get(&args[2].uint()).copied();
-                yo.capas.insert(id, Capa { superficie: sup, pendiente, salida, ..Default::default() });
+                let barra = matches!(args.get(4), Some(Valor::Str(Some("barra"))));
+                yo.capas.insert(id, Capa { superficie: sup, pendiente, salida, barra, ..Default::default() });
             }
             "zwlr_layer_surface_v1" => {
                 let Some(c) = yo.capas.get_mut(&objeto) else { return Ok(()) };
@@ -3022,7 +3077,13 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                         let e = c.pendiente;
                         // Sin zona propia, lo que dejan las barras (como al colocarla), en su salida.
                         let (r, a) = salida_y_area(&escena.salidas, &escena.areas, escena.medidas, c.salida);
-                        let (w, h) = if e.zona == 0 { (a.w, a.h) } else { (r.w, r.h) };
+                        // Con zona propia, como al colocarla (`colocar_capa`).
+                        let a = match e.zona {
+                            0 => a,
+                            z if z > 0 && !c.barra => escena.areas_antes.get(&(self.cliente, objeto)).copied().unwrap_or(a),
+                            _ => r,
+                        };
+                        let (w, h) = (a.w, a.h);
                         if (e.ancho == 0 && e.anclas & (IZQUIERDA | DERECHA) != IZQUIERDA | DERECHA)
                             || (e.alto == 0 && e.anclas & (ARRIBA | ABAJO) != ARRIBA | ABAJO)
                         {
