@@ -50,7 +50,7 @@ Papel de esta sesión: implementa. Sala limpia (AGENTS.md): sin leer código de 
   - L4: la partición de la caja Linux en el disco de x86-uso y su lanzamiento.
   - L5: Firefox fijado en el dock (abrir un programa de Linux desde DashOS: falta un agente en el invitado).
   - L6: pruebas y capturas en Full HD.
-- [ ] **L8. Lo que se instala en la caja Linux, en el lanzador y el dock con su icono** (lo pidió el usuario,
+- [x] **L8. Lo que se instala en la caja Linux, en el lanzador y el dock con su icono** (lo pidió el usuario,
   2026-12-08). Es el paso 2 de S48 (`docs/diseño/S48-paq-puerta-unica.md`: Paq, la única puerta para instalar).
   Ya hecho (todo es una caja, tarea 3): el agente del invitado mira cada 5 s los cajones de `.desktop` (los de pacman y
   los de Flatpak) y manda la lista con sus iconos a la caja; la barra se la pide por `sesiones` (`PROGRAMAS_LINUX`) al
@@ -62,6 +62,15 @@ Papel de esta sesión: implementa. Sala limpia (AGENTS.md): sin leer código de 
     la letra. Que lo tome de la lista guardada.
   - Prueba: instalar un programa pequeño con ventana desde foot y verlo en el lanzador con su icono, abrirlo desde ahí,
     fijarlo en el dock con su icono, desinstalarlo y que desaparezca; y que siga tras reiniciar DashOS.
+  - Hecho (2026-12-09, noche del 2026-12-08, N5). La caja guarda la última lista entera del agente (con sus iconos) en
+    su cajón (`Estado/Servicios/caja-linux/programas`, escrita en `programas.nuevo` y cambiada de nombre) y la lee al
+    arrancar, antes de encender Linux: contesta `PROGRAMAS_LINUX` con ella hasta que el invitado mande la suya. La
+    sesión de archivos la comparten el aparato de virtio-fs y el agente, con un cerrojo (`CARPETAS`). El dock toma el
+    icono de `linux:<id>` de esa lista y, si no está, de `SYS:Iconos/Linux`. Probado en la máquina de x86: un
+    `.desktop` nuevo en `/usr/local/share/applications` (PruebaL8, copia del de foot) llega a la lista y se guarda; tras
+    reiniciar DashOS, la caja dice "la lista de programas de la última vez: 11 programas", y el lanzador lo encuentra
+    con su icono antes de que Linux mande la suya; abierto con su `app_id`, el dock lo pinta con su icono. Sin probar:
+    fijarlo en el dock (el lanzador no fija) y desinstalarlo.
 
 ## Decisiones del usuario (2026-12-02)
 

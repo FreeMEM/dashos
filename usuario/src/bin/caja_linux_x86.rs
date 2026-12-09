@@ -58,6 +58,7 @@ use alloc::rc::Rc;
 use alloc::string::String;
 use alloc::vec::Vec;
 use caja_vmm::virtio::bloque::Bloque;
+use caja_vmm::virtio::fuse::{Atributos, Entrada};
 use caja_vmm::virtio::consola::{Consola, ExtremoConsola};
 use caja_vmm::virtio::globo::Globo;
 use caja_vmm::virtio::mmio::TransporteMmio;
@@ -332,6 +333,72 @@ struct Programas {
 
 /// La última lista entera que mandó el agente.
 static PROGRAMAS: Compartida<Option<Programas>> = Compartida::nueva(None);
+/// L8: dónde se guarda (en el cajón de la caja) y lo más que mide.
+const LISTA_GUARDADA: &str = "programas";
+const MAX_LISTA_GUARDADA: usize = 8 << 20;
+/// La sesión de archivos de la caja: la usan el aparato de las carpetas compartidas (virtio-fs, desde las vCPU) y el
+/// agente (para guardar la lista), cada uno con el cerrojo.
+static CARPETAS: Compartida<Option<ficheros_caja::CarpetasCaja>> = Compartida::nueva(None);
+
+/// Las carpetas compartidas para virtio-fs: las de `CARPETAS`, con su cerrojo.
+struct CarpetasCompartidas;
+
+impl CarpetasCompartidas {
+    fn con<R>(f: impl FnOnce(&mut ficheros_caja::CarpetasCaja) -> Result<R, i32>) -> Result<R, i32> {
+        CARPETAS.con(|v| v.as_mut().map_or(Err(5), f))
+    }
+}
+
+impl caja_vmm::virtio::fuse::Ficheros for CarpetasCompartidas {
+    fn atributos(&mut self, camino: &[&str]) -> Result<Atributos, i32> {
+        Self::con(|c| c.atributos(camino))
+    }
+    fn listar(&mut self, camino: &[&str]) -> Result<Vec<Entrada>, i32> {
+        Self::con(|c| c.listar(camino))
+    }
+    fn abrir(&mut self, camino: &[&str], escribir: bool) -> Result<u64, i32> {
+        Self::con(|c| c.abrir(camino, escribir))
+    }
+    fn leer(&mut self, asa: u64, desde: u64, buf: &mut [u8]) -> Result<usize, i32> {
+        Self::con(|c| c.leer(asa, desde, buf))
+    }
+    fn escribir(&mut self, asa: u64, desde: u64, datos: &[u8]) -> Result<usize, i32> {
+        Self::con(|c| c.escribir(asa, desde, datos))
+    }
+    fn cerrar(&mut self, asa: u64) {
+        let _ = Self::con(|c| Ok(c.cerrar(asa)));
+    }
+    fn vaciar(&mut self) -> Result<(), i32> {
+        Self::con(|c| c.vaciar())
+    }
+    fn crear(&mut self, dir: &[&str], nombre: &str, cajon: bool, modo: u32) -> Result<Atributos, i32> {
+        Self::con(|c| c.crear(dir, nombre, cajon, modo))
+    }
+    fn borrar(&mut self, dir: &[&str], nombre: &str) -> Result<(), i32> {
+        Self::con(|c| c.borrar(dir, nombre))
+    }
+    fn renombrar(&mut self, dir: &[&str], viejo: &str, dir2: &[&str], nuevo: &str) -> Result<(), i32> {
+        Self::con(|c| c.renombrar(dir, viejo, dir2, nuevo))
+    }
+    fn recortar(&mut self, camino: &[&str], tam: u64) -> Result<(), i32> {
+        Self::con(|c| c.recortar(camino, tam))
+    }
+    fn fechar(&mut self, camino: &[&str], cuando: Option<(u64, u32)>) -> Result<(), i32> {
+        Self::con(|c| c.fechar(camino, cuando))
+    }
+    fn proteger(&mut self, camino: &[&str], modo: u32) -> Result<(), i32> {
+        Self::con(|c| c.proteger(camino, modo))
+    }
+    fn info(&mut self) -> Result<(u64, u64, u32), i32> {
+        Self::con(|c| c.info())
+    }
+    fn clave(&self, nombre: &str) -> String {
+        CARPETAS.con(|v| v.as_ref().map_or_else(|| String::from(nombre), |c| c.clave(nombre)))
+    }
+    fn nombre_max(&self) -> usize {
+        CARPETAS.con(|v| v.as_ref().map_or(255, |c| c.nombre_max()))
+    }
+}
 /// Como mucho: programas, bytes de un icono y de una línea de hvc1.
 const MAX_PROGRAMAS: usize = 512;
 const MAX_ICONO: usize = 48 * 1024;
@@ -362,22 +429,60 @@ fn de_base64(t: &[u8]) -> Option<Vec<u8>> {
     Some(v)
 }
 
+/// La lista en el formato de `lista_programas_linux`: el largo y el texto, cuántos iconos y, de cada uno, el largo y el
+/// nombre, el largo y el PNG (todo u32 little-endian).
+fn en_bytes(p: &Programas) -> Vec<u8> {
+    let mut b = Vec::new();
+    b.extend_from_slice(&(p.lista.len() as u32).to_le_bytes());
+    b.extend_from_slice(p.lista.as_bytes());
+    b.extend_from_slice(&(p.iconos.len() as u32).to_le_bytes());
+    for (id, png) in &p.iconos {
+        b.extend_from_slice(&(id.len() as u32).to_le_bytes());
+        b.extend_from_slice(id.as_bytes());
+        b.extend_from_slice(&(png.len() as u32).to_le_bytes());
+        b.extend_from_slice(png);
+    }
+    b
+}
+
+/// L8: lo contrario de `en_bytes`, para la lista guardada. Lo que no cuadra (cortado, de más, demasiado) no vale entero.
+fn de_bytes(b: &[u8]) -> Option<Programas> {
+    struct Cursor<'a>(&'a [u8]);
+    impl<'a> Cursor<'a> {
+        fn trozo(&mut self, n: usize) -> Option<&'a [u8]> {
+            let (t, resto) = (self.0.get(..n)?, self.0.get(n..)?);
+            self.0 = resto;
+            Some(t)
+        }
+        fn numero(&mut self) -> Option<usize> {
+            self.trozo(4).map(|x| u32::from_le_bytes(x.try_into().unwrap()) as usize)
+        }
+        fn texto(&mut self) -> Option<String> {
+            let n = self.numero()?;
+            core::str::from_utf8(self.trozo(n)?).ok().map(String::from)
+        }
+    }
+    let mut c = Cursor(b);
+    let lista = c.texto()?;
+    let k = c.numero()?;
+    if lista.lines().count() > MAX_PROGRAMAS || k > MAX_PROGRAMAS {
+        return None;
+    }
+    let mut iconos = Vec::with_capacity(k);
+    for _ in 0..k {
+        let id = c.texto()?;
+        let n = c.numero()?;
+        if n > MAX_ICONO {
+            return None;
+        }
+        iconos.push((id, c.trozo(n)?.to_vec()));
+    }
+    c.0.is_empty().then_some(Programas { lista, iconos })
+}
+
 /// Contesta un `PROGRAMAS_LINUX` por `respuesta`: la lista en una memoria solo de leer (`lista_programas_linux`).
 fn dar_programas(respuesta: u32) {
-    let blob = PROGRAMAS.con(|p| {
-        let p = p.as_ref()?;
-        let mut b = Vec::new();
-        b.extend_from_slice(&(p.lista.len() as u32).to_le_bytes());
-        b.extend_from_slice(p.lista.as_bytes());
-        b.extend_from_slice(&(p.iconos.len() as u32).to_le_bytes());
-        for (id, png) in &p.iconos {
-            b.extend_from_slice(&(id.len() as u32).to_le_bytes());
-            b.extend_from_slice(id.as_bytes());
-            b.extend_from_slice(&(png.len() as u32).to_le_bytes());
-            b.extend_from_slice(png);
-        }
-        Some(b)
-    });
+    let blob = PROGRAMAS.con(|p| p.as_ref().map(en_bytes));
     let Some(blob) = blob else {
         dashos::canal_escribir(respuesta, &dashos::protocolo::archivos::NO_EXISTE.to_le_bytes(), &[]);
         return;
@@ -430,7 +535,18 @@ impl Agente {
             if let Some(p) = self.nueva.take() {
                 let n = p.lista.lines().count();
                 println!("  [caja-linux] el invitado tiene {} programas en su menú ({} con icono)", n, p.iconos.len());
-                PROGRAMAS.con(|v| *v = Some(p));
+                // L8: guardada, si cambió, para cuando la caja esté apagada (lo que se instala sale en el lanzador
+                // también tras reiniciar DashOS).
+                let bytes = en_bytes(&p);
+                let cambia = PROGRAMAS.con(|v| {
+                    let cambia = v.as_ref().is_none_or(|viejo| en_bytes(viejo) != bytes);
+                    *v = Some(p);
+                    cambia
+                });
+                if cambia && bytes.len() <= MAX_LISTA_GUARDADA {
+                    let bien = CARPETAS.con(|v| v.as_mut().is_some_and(|c| c.guardar_propio(LISTA_GUARDADA, &bytes)));
+                    println!("  [caja-linux] la lista de programas, guardada para la próxima vez: {}", if bien { "sí" } else { "no" });
+                }
             }
         } else if let (Some(p), Some(resto)) = (self.nueva.as_mut(), l.strip_prefix(b"p\t")) {
             if let Ok(t) = core::str::from_utf8(resto)
@@ -702,6 +818,24 @@ fn principal() -> u64 {
     // S7 ("arranque bajo demanda"): la caja escucha los programas que pida DashOS y no arranca Linux hasta el primero
     // (sin él, no gasta la RAM del invitado). `DASHOS_CAJA_LINUX_YA` al compilar la arranca enseguida (pruebas).
     let escucha = escuchar_programas(sesiones);
+    // L8: la sesión de archivos, ya (antes de arrancar Linux): con ella, la lista de programas que mandó el invitado la
+    // última vez, para el lanzador hasta que vuelva a mandarla.
+    if let Some(c) = llave("archivos").and_then(|a| ficheros_caja::CarpetasCaja::abrir(a, VA_FICHEROS)) {
+        CARPETAS.con(|v| *v = Some(c));
+        let guardada = CARPETAS.con(|v| v.as_mut().and_then(|c| c.leer_propio(LISTA_GUARDADA, MAX_LISTA_GUARDADA)));
+        match guardada.as_deref().map(de_bytes) {
+            Some(Some(p)) => {
+                println!("  [caja-linux] x86: la lista de programas de la última vez: {} programas", p.lista.lines().count());
+                PROGRAMAS.con(|v| {
+                    if v.is_none() {
+                        *v = Some(p);
+                    }
+                });
+            }
+            Some(None) => println!("  [caja-linux] x86: la lista de programas guardada no vale; se espera la del invitado"),
+            None => {}
+        }
+    }
     println!("  [caja-linux] x86: los programas que pida DashOS, al agente del invitado: {}", if escucha { "sí" } else { "no" });
     if escucha && option_env!("DASHOS_CAJA_LINUX_YA").is_none() {
         println!("  [caja-linux] x86: espera al primer programa de Linux para arrancar");
@@ -772,13 +906,13 @@ fn principal() -> u64 {
         None => false,
     };
     // Tarea 4: las carpetas compartidas (virtio-fs), como en ChromeOS: las de `Home:Prefs/Linux/compartidas`.
-    let con_ficheros = match llave("archivos").and_then(|a| ficheros_caja::CarpetasCaja::abrir(a, VA_FICHEROS)) {
-        Some(c) => {
-            let fs = caja_vmm::virtio::ficheros::AparatoFicheros::nuevo(Box::new(c), ETIQUETA_FICHEROS, UID_CAJA, UID_CAJA);
+    let con_ficheros = match CARPETAS.con(|v| v.is_some()) {
+        true => {
+            let fs = caja_vmm::virtio::ficheros::AparatoFicheros::nuevo(Box::new(CarpetasCompartidas), ETIQUETA_FICHEROS, UID_CAJA, UID_CAJA);
             d.mq.poner(VIRTIO + 0x7000, Box::new(TransporteMmio::nuevo(fs)), PINES[7]);
             true
         }
-        None => false,
+        false => false,
     };
     println!(
         "  [caja-linux] x86: bzImage de {} KB, {} MB de RAM, {} vCPU, virtio-console, virtio-blk de {} MB{}{}; arranca",

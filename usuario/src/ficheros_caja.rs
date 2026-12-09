@@ -94,6 +94,63 @@ impl CarpetasCaja {
         Some(Self { canal, lectura, va, tam, compartidas: Vec::new(), fijas_hechas: false, leida_us: 0 })
     }
 
+    /// L8: guarda `datos` entero en el fichero `nombre` del cajón de la caja (su raíz 0, no el `Home:`): lo que la caja
+    /// recuerda para cuando está apagada. Se escribe en `<nombre>.nuevo` y se cambia de nombre al acabar, así que a
+    /// medias no se queda nunca el de verdad.
+    pub fn guardar_propio(&mut self, nombre: &str, datos: &[u8]) -> bool {
+        let nuevo = alloc::format!("{nombre}.nuevo");
+        let _ = self.pedir(a::BORRAR, 0, 0, 0, nuevo.as_bytes());
+        let c = self.pedir(a::CREAR, 0, 1, 0, nuevo.as_bytes());
+        if c.e != a::BIEN {
+            return false;
+        }
+        let mut hecho = 0;
+        while hecho < datos.len() {
+            let n = (datos.len() - hecho).min(self.tam);
+            self.ventana()[..n].copy_from_slice(&datos[hecho..hecho + n]);
+            let r = self.pedir(a::ESCRIBIR, c.asa, hecho as u64, n as u64, b"");
+            if r.e != a::BIEN || r.a as usize != n {
+                break;
+            }
+            hecho += n;
+        }
+        self.cerrar_asa(c.asa);
+        if hecho != datos.len() {
+            let _ = self.pedir(a::BORRAR, 0, 0, 0, nuevo.as_bytes());
+            return false;
+        }
+        let _ = self.pedir(a::BORRAR, 0, 0, 0, nombre.as_bytes());
+        let mut dos = alloc::vec::Vec::with_capacity(nuevo.len() + 1 + nombre.len());
+        dos.extend_from_slice(nuevo.as_bytes());
+        dos.push(0);
+        dos.extend_from_slice(nombre.as_bytes());
+        self.pedir(a::RENOMBRAR, 0, 0, 0, &dos).e == a::BIEN
+    }
+
+    /// L8: lo que hay en el fichero `nombre` del cajón de la caja, si está y no pasa de `max` bytes.
+    pub fn leer_propio(&mut self, nombre: &str, max: usize) -> Option<alloc::vec::Vec<u8>> {
+        let r = self.pedir(a::BUSCAR, 0, 0, 0, nombre.as_bytes());
+        if r.e != a::BIEN {
+            return None;
+        }
+        let tam = r.a as usize;
+        let mut v = alloc::vec::Vec::new();
+        let bien = tam <= max && loop {
+            if v.len() >= tam {
+                break true;
+            }
+            let cuanto = (tam - v.len()).min(self.tam);
+            let l = self.pedir(a::LEER, r.asa, v.len() as u64, cuanto as u64, b"");
+            let n = (l.a as usize).min(cuanto);
+            if l.e != a::BIEN || n == 0 {
+                break false;
+            }
+            v.extend_from_slice(&self.ventana()[..n]);
+        };
+        self.cerrar_asa(r.asa);
+        bien.then_some(v)
+    }
+
     fn ventana(&mut self) -> &mut [u8] {
         // SAFETY: proyectada en `abrir`, para leer y escribir, `tam` bytes; solo la usa esta sesión.
         unsafe { core::slice::from_raw_parts_mut(self.va as *mut u8, self.tam) }
