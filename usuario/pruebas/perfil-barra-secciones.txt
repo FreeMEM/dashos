@@ -1,2 +1,2 @@
-menu = secciones
-principal-izquierda = lanzador, espacios, programas, menus
+menu = sections
+main-left = launcher, workspaces, running_apps, menus

@@ -172,14 +172,14 @@ impl Disposicion {
 /// Lo que hace un clic en `s`.
 pub fn accion(d: &Disposicion, s: Sitio) -> Accion {
     match d.pieza(s).map(|p| p.id) {
-        Some("lanzador") => Accion::Lanzador,
-        Some("espacios") if s.sub > 0 => Accion::Espacio(s.sub as u32),
-        Some("estado") => Accion::Panel,
-        Some("avisos") => Accion::Avisos,
-        Some("cpu" | "memoria" | "disco") => Accion::Procesos,
-        Some("reloj") => Accion::Reloj,
-        Some("musica") if s.sub > 0 => Accion::Medio(s.sub as u32),
-        Some("dock" | "programas") if s.sub > 0 => Accion::Tarea(s.sub as usize - 1),
+        Some("launcher") => Accion::Lanzador,
+        Some("workspaces") if s.sub > 0 => Accion::Espacio(s.sub as u32),
+        Some("control_center") => Accion::Panel,
+        Some("notifications") => Accion::Avisos,
+        Some("cpu" | "memory" | "disk") => Accion::Procesos,
+        Some("clock") => Accion::Reloj,
+        Some("music") if s.sub > 0 => Accion::Medio(s.sub as u32),
+        Some("dock" | "running_apps") if s.sub > 0 => Accion::Tarea(s.sub as usize - 1),
         _ => Accion::Nada,
     }
 }
@@ -213,25 +213,25 @@ fn por_ciento(d: Option<u32>) -> String {
 /// Las medidas de los indicadores de los espacios (DMS, estilo "pills": el que se ve 1,05 del grueso a lo largo, los
 /// demás 0,7, y de través 0,5; con número, todo a la escala de la letra).
 fn indicador(w: &Widget, m: &Medidas, activo: bool) -> (i32, i32) {
-    let estilo = w.opcion("estilo").unwrap_or("pildoras");
-    let compacto = if w.si("compacto") { 700 } else { 1000 };
+    let estilo = w.opcion("style").unwrap_or("pills");
+    let compacto = if w.si("compact") { 700 } else { 1000 };
     let (largo, fino, fino_activo) = match estilo {
-        "puntos" => (500, 500, 600),
-        "lineas" => (700, 120, 200),
-        "tarjetas" => (750, 500, 600),
+        "dots" => (500, 500, 600),
+        "lines" => (700, 120, 200),
+        "cards" => (750, 500, 600),
         _ => (700, 500, 500),
     };
     let activo_largo = match estilo {
-        "puntos" => 600,
-        "lineas" => 1600,
-        "tarjetas" => 900,
+        "dots" => 600,
+        "lines" => 1600,
+        "cards" => 900,
         _ => 1050,
     };
     let g = m.g * compacto / 1000;
     let fino = if activo { fino_activo } else { fino };
     let mut alto = (g * fino / 1000).max(2);
-    let mut ancho = if estilo == "puntos" { alto } else { g * if activo { activo_largo } else { largo } / 1000 };
-    if w.si("numeros") && estilo != "lineas" {
+    let mut ancho = if estilo == "dots" { alto } else { g * if activo { activo_largo } else { largo } / 1000 };
+    if w.si("index") && estilo != "lines" {
         // `labelScale`: que quepa el número (letra de 0,65 del indicador), sin pasar del grueso.
         let letra = (m.letra as i32).min(m.g * 65 / 100).max(9);
         let escala = (letra * 1000 * 100 / 65 / alto.max(1)).max(1300).min(m.g * 1000 / alto.max(1));
@@ -244,11 +244,11 @@ fn indicador(w: &Widget, m: &Medidas, activo: bool) -> (i32, i32) {
 /// Cuántos espacios se enseñan y cuáles (los números).
 fn espacios_que_se_ven(w: &Widget, d: &Datos) -> Vec<u32> {
     let ocupados = d.ocupados & 0x1ff;
-    if w.si("ocupados") {
+    if w.si("occupied_only") {
         return (1..=9).filter(|&n| n == d.espacio || ocupados & (1 << (n - 1)) != 0).collect();
     }
     let alto = 32 - ocupados.leading_zeros();
-    let minimo = if w.si("relleno") { w.numero("cuantos") as u32 } else { 1 };
+    let minimo = if w.si("padding") { w.numero("padding_count") as u32 } else { 1 };
     let n = alto.max(d.espacio).max(minimo).clamp(1, 9);
     (1..=n).collect()
 }
@@ -258,10 +258,10 @@ fn espacios_que_se_ven(w: &Widget, d: &Datos) -> Vec<u32> {
 fn celdas_tareas(id: &str, d: &Datos, m: &Medidas, vertical: bool, f: &mut Fuente) -> Vec<(usize, i32)> {
     let mut v = Vec::new();
     for (i, t) in d.tareas.iter().enumerate().take(250) {
-        if id == "programas" && !t.abierto {
+        if id == "running_apps" && !t.abierto {
             continue;
         }
-        let l = if id == "programas" && !vertical && !t.texto.is_empty() {
+        let l = if id == "running_apps" && !vertical && !t.texto.is_empty() {
             m.g + 4 + f.medir(&t.texto, m.letra).ancho.min(TEXTO_TAREA)
         } else {
             m.g
@@ -281,16 +281,16 @@ fn largo(w: &Widget, d: &Datos, m: &Medidas, vertical: bool, f: &mut Fuente, med
         if minimo { t.max(f.medir("100%", m.letra).ancho) } else { t }
     };
     Some(match id {
-        "lanzador" | "avisos" => (cuadrado, String::new()),
+        "launcher" | "notifications" => (cuadrado, String::new()),
         // Rama sonido-pro (DMS, `Media.qml`): el visualizador (20), "título • artista" (hasta 180) y tres botones
         // (20, 24, 20) con 4 entre cada cosa. Sin nada que suene, no se ve.
-        "musica" => {
+        "music" => {
             let (titulo, artista, _) = d.medio.as_ref().filter(|_| !vertical)?;
             let texto = if artista.is_empty() { titulo.clone() } else { alloc::format!("{} • {}", titulo, artista) };
             let texto = que_quepa(f, &texto, m.letra, 180);
             (2 * m.pad + 20 + 4 + f.medir(&texto, m.letra).ancho + 4 + 20 + 4 + 24 + 4 + 20, texto)
         }
-        "espacios" => {
+        "workspaces" => {
             let ns = espacios_que_se_ven(w, d);
             let mut l = 0;
             for &n in &ns {
@@ -299,11 +299,11 @@ fn largo(w: &Widget, d: &Datos, m: &Medidas, vertical: bool, f: &mut Fuente, med
             }
             (l + 8 * (ns.len() as i32 - 1).max(0) + 2 * m.pad, String::new())
         }
-        "ventana" => {
+        "window" => {
             if vertical || d.titulo.is_empty() {
                 return None;
             }
-            let tope = if w.si("compacto") { 200 } else { 420 };
+            let tope = if w.si("compact") { 200 } else { 420 };
             ((f.medir(&d.titulo, m.letra).ancho + 2 * m.pad).min(tope), d.titulo.clone())
         }
         "menus" => {
@@ -312,54 +312,54 @@ fn largo(w: &Widget, d: &Datos, m: &Medidas, vertical: bool, f: &mut Fuente, med
             }
             (d.ancho_menus, String::new())
         }
-        "reloj" => {
+        "clock" => {
             if d.hora.is_empty() {
                 return Some((cuadrado, String::from("--:--")));
             }
             if vertical {
-                let filas = if w.si("compacto") { 2 } else { 4 };
+                let filas = if w.si("compact") { 2 } else { 4 };
                 return Some((filas * linea + if filas > 2 { 12 } else { 0 } + 2 * m.pad, d.dia_mes.clone()));
             }
-            let texto = if w.si("compacto") || d.fecha.is_empty() {
+            let texto = if w.si("compact") || d.fecha.is_empty() {
                 d.hora.clone()
-            } else if w.opcion("orden") == Some("fecha") {
+            } else if w.opcion("order") == Some("date") {
                 alloc::format!("{} • {}", d.fecha, d.hora)
             } else {
                 alloc::format!("{} • {}", d.hora, d.fecha)
             };
             (medio.medir(&texto, m.letra).ancho + 2 * m.pad, texto)
         }
-        "cpu" | "memoria" | "disco" => {
+        "cpu" | "memory" | "disk" => {
             let texto = match id {
                 "cpu" => por_ciento(d.cpu),
-                "disco" => por_ciento(d.disco),
+                "disk" => por_ciento(d.disco),
                 _ if w.si("gb") => d.memoria_bytes.map_or(String::from("–"), |(u, _)| alloc::format!("{:.1} GB", u as f32 / (1u64 << 30) as f32)),
                 _ => por_ciento(d.memoria),
             };
             if vertical {
                 (m.icono + 2 + linea + 2 * m.pad, texto.trim_end_matches('%').into())
             } else {
-                (m.icono + 4 + numero(f, &texto, w.si("minimo") && !w.si("gb")) + 2 * m.pad, texto)
+                (m.icono + 4 + numero(f, &texto, w.si("min_width") && !w.si("gb")) + 2 * m.pad, texto)
             }
         }
-        "estado" => {
-            let (red, sonido) = (w.si("red"), w.si("sonido"));
+        "control_center" => {
+            let (red, sonido) = (w.si("network"), w.si("audio"));
             let iconos = red as i32 + sonido as i32;
-            let pc = if w.si("porcentaje") { d.estado.map_or(String::new(), |e| alloc::format!("{}%", e.1)) } else { String::new() };
+            let pc = if w.si("percent") { d.estado.map_or(String::new(), |e| alloc::format!("{}%", e.1)) } else { String::new() };
             let extra = if pc.is_empty() { 0 } else if vertical { linea } else { 4 + f.medir(&pc, m.letra).ancho };
             let l = iconos.max(1) * m.icono + (iconos - 1).max(0) * 4 + extra + 2 * m.pad;
             (l.max(cuadrado), pc)
         }
         // S51, parte 2: los programas, cada uno en su celda (el dock, solo el icono; los abiertos, con su texto).
-        "dock" | "programas" => {
+        "dock" | "running_apps" => {
             let celdas = celdas_tareas(id, d, m, vertical, f);
             if celdas.is_empty() {
                 return None;
             }
             (celdas.iter().map(|x| x.1).sum::<i32>() + 2 * (celdas.len() as i32 - 1) + 2 * m.pad, String::new())
         }
-        "espaciador" => (w.numero("tam"), String::new()),
-        "separador" => (9, String::new()),
+        "spacer" => (w.numero("size"), String::new()),
+        "separator" => (9, String::new()),
         _ => return None,
     })
 }
@@ -403,7 +403,7 @@ pub fn disponer(b: &Barra, d: &Datos, ancho: i32, alto: i32, f: &mut Fuente, med
         if sobra <= 0 {
             break;
         }
-        if let Some(i) = zonas[0].iter().position(|x| b.zonas[0][x.0].id == "ventana") {
+        if let Some(i) = zonas[0].iter().position(|x| b.zonas[0][x.0].id == "window") {
             let nuevo = zonas[0][i].1 - sobra;
             if nuevo >= 48 {
                 zonas[0][i].1 = nuevo;
@@ -438,11 +438,11 @@ pub fn disponer(b: &Barra, d: &Datos, ancho: i32, alto: i32, f: &mut Fuente, med
             let w = &b.zonas[z][k];
             let id = w.ficha().map_or("", |f| f.id);
             let r = a_rect(a, l);
-            let mut p = Pieza { sitio: Sitio { z: z as u8, k: k as u8, sub: 0 }, id, r, sin_pildora: matches!(id, "espaciador" | "separador" | "menus"), celdas: Vec::new(), texto };
+            let mut p = Pieza { sitio: Sitio { z: z as u8, k: k as u8, sub: 0 }, id, r, sin_pildora: matches!(id, "spacer" | "separator" | "menus"), celdas: Vec::new(), texto };
             if id == "menus" {
                 menus = Some(if vertical { r } else { Rect::new(r.x, tira.y, r.w, tira.h) });
             }
-            if id == "musica" {
+            if id == "music" {
                 // Los tres botones, desde la derecha: siguiente (20), reproducir (24) y anterior (20).
                 let cy = r.y + r.h / 2;
                 let x3 = r.x + r.w - m.pad - 20;
@@ -453,7 +453,7 @@ pub fn disponer(b: &Barra, d: &Datos, ancho: i32, alto: i32, f: &mut Fuente, med
                     p.celdas.push((Rect::new(x - 2, r.y, lado + 4, r.h), marca, n));
                 }
             }
-            if id == "dock" || id == "programas" {
+            if id == "dock" || id == "running_apps" {
                 let mut x = m.pad;
                 for (i, largo_c) in celdas_tareas(id, d, &m, vertical, f) {
                     let celda = if vertical { Rect::new(r.x, r.y + x, r.w, largo_c) } else { Rect::new(r.x + x, r.y, largo_c, r.h) };
@@ -461,7 +461,7 @@ pub fn disponer(b: &Barra, d: &Datos, ancho: i32, alto: i32, f: &mut Fuente, med
                     x += largo_c + 2;
                 }
             }
-            if id == "espacios" {
+            if id == "workspaces" {
                 let mut x = m.pad;
                 for n in espacios_que_se_ven(w, d) {
                     // El que se ve se alarga poco a poco (el que se veía, se encoge).
@@ -566,9 +566,9 @@ pub fn pintar(
     for p in &disp.piezas {
         let w = &b.zonas[p.sitio.z as usize][p.sitio.k as usize];
         let abierto = match p.id {
-            "lanzador" => d.lanzador_abierto,
-            "avisos" => d.historial_abierto,
-            "cpu" | "memoria" | "disco" => d.procesos_abierto,
+            "launcher" => d.lanzador_abierto,
+            "notifications" => d.historial_abierto,
+            "cpu" | "memory" | "disk" => d.procesos_abierto,
             _ => false,
         };
         let mismo = |s: Sitio| s.z == p.sitio.z && s.k == p.sitio.k;
@@ -581,7 +581,7 @@ pub fn pintar(
             let radio = (r0 + (r1 - r0) * pulso / 1000).clamp(0, m.g / 2);
             let fondo = if abierto {
                 t.primario
-            } else if v.encima.is_some_and(|s| mismo(s) && s.sub == 0) && p.id != "espacios" && p.id != "ventana" && p.id != "reloj" {
+            } else if v.encima.is_some_and(|s| mismo(s) && s.sub == 0) && p.id != "workspaces" && p.id != "window" && p.id != "clock" {
                 encima_color
             } else {
                 relleno
@@ -595,14 +595,14 @@ pub fn pintar(
         let centro_y = y0 + p.r.h / 2;
         let tam = m.letra;
         match p.id {
-            "lanzador" => sim.centrado(&mut l, p.r, 20, simbolo::APPS, if abierto { icono_c } else { t.primario }),
-            "avisos" => {
+            "launcher" => sim.centrado(&mut l, p.r, 20, simbolo::APPS, if abierto { icono_c } else { t.primario }),
+            "notifications" => {
                 sim.centrado(&mut l, p.r, 20, simbolo::NOTIFICATIONS, icono_c);
                 if d.sin_leer > 0 {
                     punto(&mut l, 2 * (p.r.x + p.r.w / 2 + 6), 2 * (p.r.y + p.r.h / 2 - 6), 6, t.error);
                 }
             }
-            "espacios" => {
+            "workspaces" => {
                 for &(_, marca, n) in &p.celdas {
                     let ocupado = d.ocupados & (1 << (n - 1)) != 0;
                     let activo = n == d.espacio;
@@ -612,7 +612,7 @@ pub fn pintar(
                         t.primario
                     } else if encima {
                         con_opacidad(t.sobre_superficie, 102)
-                    } else if ocupado || !w.si("relleno") {
+                    } else if ocupado || !w.si("padding") {
                         con_opacidad(t.sobre_superficie, 77)
                     } else {
                         con_opacidad(t.sobre_superficie, 40)
@@ -620,15 +620,15 @@ pub fn pintar(
                     let pulso_n = v.pulsado.filter(|(s, _)| mismo(*s) && s.sub == n as u8).map_or(0, |x| x.1);
                     let r0 = (marca.h.min(marca.w) / 2 * c.radios.min(50) as i32 / 50).max(1);
                     let radio = (r0 + (c.radio(4).min(r0) - r0) * pulso_n / 1000).max(0);
-                    if w.opcion("estilo") == Some("tarjetas") && !activo {
+                    if w.opcion("style") == Some("cards") && !activo {
                         l.borde(marca, radio, 1, color);
                     } else {
                         l.redondeado(marca, radio, color);
                     }
-                    if activo && w.si("borde") {
+                    if activo && w.si("focused_border") {
                         l.borde(Rect::new(marca.x - 2, marca.y - 2, marca.w + 4, marca.h + 4), radio + 2, 2, t.primario);
                     }
-                    if w.si("numeros") && w.opcion("estilo") != Some("lineas") {
+                    if w.si("index") && w.opcion("style") != Some("lines") {
                         let s = alloc::format!("{}", n);
                         let tn = (marca.h * 65 / 100).max(8) as u32;
                         let tinta_n = if activo { t.sobre_primario } else { con_opacidad(t.sobre_superficie, 180) };
@@ -638,7 +638,7 @@ pub fn pintar(
                 }
             }
             // S51, parte 2: cada programa, con su icono (o su inicial), el activo resaltado y una raya si está abierto.
-            "dock" | "programas" => {
+            "dock" | "running_apps" => {
                 for &(celda, _, n) in &p.celdas {
                     let Some(ta) = d.tareas.get(n as usize - 1) else { continue };
                     let encima = v.encima == Some(Sitio { sub: n as u8, ..p.sitio });
@@ -661,7 +661,7 @@ pub fn pintar(
                         let wl = medio.medir(&ta.inicial, tl).ancho;
                         medio.dibujar(&mut l, ix + (lado - wl) / 2, base(iy, lado, tl), &ta.inicial, tl, t.sobre_contenedor_primario);
                     }
-                    if p.id == "programas" && !vertical && celda.w > m.g {
+                    if p.id == "running_apps" && !vertical && celda.w > m.g {
                         let visto = que_quepa(f, &ta.texto, tam, celda.w - m.g - 4);
                         f.dibujar(&mut l, celda.x + m.g, base(celda.y, celda.h, tam), &visto, tam, if ta.activo { t.sobre_contenedor_secundario() } else { tinta });
                     }
@@ -672,11 +672,11 @@ pub fn pintar(
                     }
                 }
             }
-            "ventana" => {
+            "window" => {
                 let visto = que_quepa(f, &p.texto, tam, p.r.w - 2 * m.pad);
                 f.dibujar(&mut l, x0 + m.pad, base(y0, p.r.h, tam), &visto, tam, tinta);
             }
-            "reloj" if vertical && !d.hora.is_empty() => {
+            "clock" if vertical && !d.hora.is_empty() => {
                 // De lado, apilado: horas, minutos, una raya y el día y el mes (DMS, `stackedTime`/`stackedDate`).
                 let (hh, mm) = d.hora.split_once(':').unwrap_or(("--", "--"));
                 let mut y = y0 + m.pad;
@@ -686,7 +686,7 @@ pub fn pintar(
                     medio.dibujar(&mut l, x0 + (p.r.w - ws) / 2, base(y, linea, tam), s, tam, tinta);
                     y += linea;
                 }
-                if !w.si("compacto") {
+                if !w.si("compact") {
                     l.rellenar(Rect::new(x0 + p.r.w / 5, y + 5, p.r.w * 3 / 5, 1), con_opacidad(t.contorno, 128));
                     y += 12;
                     for s in p.texto.split('/').take(2) {
@@ -696,7 +696,7 @@ pub fn pintar(
                     }
                 }
             }
-            "reloj" => {
+            "clock" => {
                 // "hh:mm • fecha": el punto en el contorno a medias (`outlineButton`).
                 let texto = &p.texto;
                 let y_base = base(y0, p.r.h, tam);
@@ -714,12 +714,12 @@ pub fn pintar(
                     }
                 }
             }
-            "cpu" | "memoria" | "disco" => {
+            "cpu" | "memory" | "disk" => {
                 // De 18 en el cuadro de 16 (los de Material dejan 2 de margen de cada 24).
                 let ic = |l: &mut Lienzo, r: Rect, col| {
                     let s = match p.id {
                         "cpu" => simbolo::MEMORY,
-                        "memoria" => simbolo::MEMORY_ALT,
+                        "memory" => simbolo::MEMORY_ALT,
                         _ => simbolo::HARD_DRIVE,
                     };
                     sim.pintar(l, r.x - 1, r.y - 1, 18, s, col);
@@ -734,14 +734,14 @@ pub fn pintar(
                     f.dibujar(&mut l, x0 + m.pad + m.icono + 4, base(y0, p.r.h, tam), &p.texto, tam, tinta);
                 }
             }
-            "estado" => {
+            "control_center" => {
                 // DMS: la red y el sonido en el primario; sin red, tachada y en el color suave; con silencio, la cruz.
                 let (red, nivel, silencio) = d.estado.unwrap_or((2, 100, false));
                 let mut iconos: Vec<u8> = Vec::new();
-                if w.si("red") {
+                if w.si("network") {
                     iconos.push(0);
                 }
-                if w.si("sonido") {
+                if w.si("audio") {
                     iconos.push(1);
                 }
                 let paso = m.icono + 4;
@@ -767,7 +767,7 @@ pub fn pintar(
                     f.dibujar(&mut l, x0 + a, base(y0, p.r.h, tam), &p.texto, tam, tinta);
                 }
             }
-            "musica" => {
+            "music" => {
                 // El visualizador: seis barras de 2 con 2 de hueco en una caja de 20 × 24, de 3 a 22 de alto,
                 // centradas, en el primario (como `viz_bars.frag` de DMS).
                 let caja = Rect::new(x0 + m.pad, centro_y - 12, 20, 24);
@@ -787,7 +787,7 @@ pub fn pintar(
                     }
                 }
             }
-            "separador" => {
+            "separator" => {
                 let col = con_opacidad(t.contorno, 128);
                 if vertical {
                     l.rellenar(Rect::new(x0 + p.r.w / 4, y0 + p.r.h / 2, p.r.w / 2, 1), col);
@@ -798,7 +798,7 @@ pub fn pintar(
             _ => {}
         }
         // La capa de estado de Material encima de lo pulsado (además de la deformación).
-        if pulso > 0 && !p.sin_pildora && p.id != "espacios" {
+        if pulso > 0 && !p.sin_pildora && p.id != "workspaces" {
             let radio = c.radio_pulsada(b, m.g);
             l.redondeado(p.r, radio, con_opacidad(tinta, (26 * pulso.clamp(0, 1000) / 1000) as u32));
         }

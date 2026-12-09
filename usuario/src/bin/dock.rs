@@ -36,7 +36,7 @@ mod ventana_cliente;
 #[path = "../lanzables.rs"]
 #[allow(dead_code)]
 mod lanzables;
-// Las barras (`ENV:Escritorio/barra`): lo que apartan en cada borde. El dock va en lo que dejan (como lo coloca el
+// Las barras (`ENV:Desktop/bar`): lo que apartan en cada borde. El dock va en lo que dejan (como lo coloca el
 // compositor), y ahí calcula su esquina.
 #[path = "../barra_config.rs"]
 #[allow(dead_code)]
@@ -215,7 +215,7 @@ struct Estado {
     tema: Tema,
     aj: ajustes::Dock,
     osd_aj: ajustes::Osd,
-    /// Las barras, de `ENV:Escritorio/barra` (o las de serie).
+    /// Las barras, de `ENV:Desktop/bar` (o las de serie).
     barras: barra_config::Config,
     ventanas: Vec<Ventana>,
     /// Las ventanas tal como van llegando en una tanda, hasta `hecho`.
@@ -540,14 +540,14 @@ fn ordenar_fijados(aj: &mut ajustes::Dock, nuevo: Vec<String>) -> String {
     alloc::format!("en ENV: {} ({} bytes); guardado: {}", usado, texto.len(), guardado)
 }
 
-/// La vigilancia de `ENV:`, `ENV:Desktop` (los suyos) y `ENV:Escritorio` (las barras) (avisos de cambio por la
-/// puerta), y el temporizador de reintentar.
+/// La vigilancia de `ENV:` y `ENV:Desktop` (los suyos y las barras) (avisos de cambio por la puerta), y el temporizador
+/// de reintentar.
 struct Vigila {
     ids: [u32; VIGILA.len()],
     temporizador: u32,
 }
 
-const VIGILA: [&str; 3] = ["ENV:", "ENV:Escritorio", "ENV:Desktop"];
+const VIGILA: [&str; 2] = ["ENV:", "ENV:Desktop"];
 
 impl Vigila {
     fn armar(&mut self, puerta: u32) {

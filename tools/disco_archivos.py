@@ -464,8 +464,8 @@ PRUEBA_SHELL = "\n".join([
     "Copy SYS:Pruebas/frio.bin ENV:enorme QUIET",
     "Setting enorme.x 1",
     "Delete ENV:roto ENV:enorme QUIET",
-    "Setting Escritorio/barra.segundos sí SAVE",
-    "Setting Escritorio/barra.segundos",
+    "Setting Desktop/bar.seconds yes SAVE",
+    "Setting Desktop/bar.seconds",
     "Setting theme dark",
     "Wait 1",
     'Echo >ENV:Desktop/appearance "mode = light"',
@@ -494,13 +494,14 @@ PRUEBA_SHELL = "\n".join([
     "; La barra de DMS (docs/bitacoras/dms-barra.md): un cambio que no mueve nada (el reloj, con la fecha delante), que la",
     "; barra aplica en marcha por el centro; y el importador de settings.json, con un fichero que no es JSON y otro que",
     "; no es de DMS (no se cambia nada). Al acabar, sin el fichero: la barra de serie otra vez.",
-    'Setting Escritorio/barra.principal-centro "reloj(orden=fecha)"',
+    'Setting Desktop/bar.main-center "clock(order=date)"',
     "Wait 1",
     "Setting DMS SYS:Pruebas/frio.bin",
     "Setting DMS LOCALE:Countries/españa.country",
-    "Delete ENV:Escritorio/barra QUIET",
+    "Delete ENV:Desktop/bar QUIET",
     "Wait 1",
     "Delete ENVARC:Escritorio ALL QUIET",
+    "Delete ENVARC:Desktop/bar QUIET",
     "; S10, Commodities: Exchange como orden (el alias de serie, a SYS:Tools/Commodities/Exchange). Ana no tiene ninguna",
     "; en marcha (la de la prueba es del sistema): la lista vacía, los ajustes, y una que no existe.",
     "Exchange LIST",
@@ -1321,11 +1322,11 @@ with tempfile.TemporaryDirectory() as t:
         nombre, _, contenido = par.partition("=")
         if nombre == "barra":
             # La barra de DMS: un perfil de `usuario/pruebas` (perfil-barra-<nombre>.txt) como la de fábrica
-            # (`SYS:Prefs/Env-Archive/Escritorio/barra`), para las capturas.
-            escritorio = os.path.join(raiz, "Prefs", "Env-Archive", "Escritorio")
+            # (`SYS:Prefs/Env-Archive/Desktop/bar`), para las capturas.
+            escritorio = os.path.join(raiz, "Prefs", "Env-Archive", "Desktop")
             os.makedirs(escritorio, exist_ok=True)
             perfil = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "usuario", "pruebas", f"perfil-barra-{contenido}.txt")
-            with open(os.path.join(escritorio, "barra"), "wb") as f:
+            with open(os.path.join(escritorio, "bar"), "wb") as f:
                 f.write(open(perfil, "rb").read())
             continue
         if nombre == "dock":

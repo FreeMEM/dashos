@@ -19,6 +19,33 @@ pub struct Fichero {
     pub nuevo: &'static str,
     pub claves: &'static [(&'static str, &'static str)],
     pub valores: &'static [(&'static str, &'static [(&'static str, &'static str)])],
+    /// Si las claves pueden llevar un nombre libre delante (`principal-posicion`, las de cada barra): una clave que no
+    /// está entera en `claves` y cuyo resto tras el primer `-` sí está se traduce por partes, el nombre con esta tabla
+    /// (si no está, se queda) y el resto con `claves`. Esto va antes que lo de `fondo-HDMI-1`.
+    pub nombres: Option<&'static [(&'static str, &'static str)]>,
+    /// Las claves (nuevas) cuyo valor es una lista separada por comas (`barras = principal, otra`): cada elemento se
+    /// traduce con su lista de `valores`.
+    pub listas: &'static [&'static str],
+    /// Las claves (nuevas) cuyo valor es una lista de piezas (`lanzador, -espacios(numeros cuantos=5)`), que se traducen
+    /// con `piezas`.
+    pub zonas: &'static [&'static str],
+    pub piezas: &'static [Pieza],
+}
+
+/// Una pieza de una lista (un widget de la barra): su nombre de antes y el de ahora, sus opciones (antes, ahora) y, por
+/// opción nueva, sus valores. Va escrita `nombre`, `-nombre` (apagada) o `nombre(opción opción=valor ...)`.
+pub struct Pieza {
+    pub viejo: &'static str,
+    pub nuevo: &'static str,
+    pub opciones: &'static [(&'static str, &'static str)],
+    pub valores: &'static [(&'static str, &'static [(&'static str, &'static str)])],
+}
+
+/// Lo que no tiene casi ningún fichero, para no repetirlo.
+const SIMPLE: Fichero = Fichero { viejo: "", nuevo: "", claves: &[], valores: &[], nombres: None, listas: &[], zonas: &[], piezas: &[] };
+
+const fn pieza(viejo: &'static str, nuevo: &'static str) -> Pieza {
+    Pieza { viejo, nuevo, opciones: &[], valores: &[] }
 }
 
 const MODO: &[(&str, &str)] = &[("claro", "light"), ("oscuro", "dark")];
@@ -82,18 +109,86 @@ const POS_OSD: &[(&str, &str)] = &[
     ("derecha-centro", "right-center"),
 ];
 
+// La barra (`Escritorio/barra` → `Desktop/bar`, S53 paso 3): la de serie se llamaba `principal`; las demás tienen el
+// nombre que les puso la persona, y se quedan.
+const NOMBRE_BARRA: &[(&str, &str)] = &[("principal", "main")];
+const TITULO_BARRA: &[(&str, &str)] = &[("Barra principal", "Main Bar")];
+const ESTILO_BARRA: &[(&str, &str)] = &[
+    ("expresivo", "expressive"),
+    ("clasico", "classic"),
+    ("clásico", "classic"),
+    ("pildoras", "pills"),
+    ("píldoras", "pills"),
+    ("plano", "flat"),
+];
+const MENU_BARRA: &[(&str, &str)] = &[("centro", "center"), ("secciones", "sections")];
+const PAPEL: &[(&str, &str)] = &[
+    ("texto", "text"),
+    ("texto_suave", "text_variant"),
+    ("primario", "primary"),
+    ("secundario", "secondary"),
+    ("terciario", "tertiary"),
+    ("contorno", "outline"),
+];
+const MINIMO: (&str, &str) = ("minimo", "min_width");
+const PIEZAS_BARRA: &[Pieza] = &[
+    Pieza { opciones: &[("logo", "logo")], valores: &[("logo", &[("sistema", "os")])], ..pieza("lanzador", "launcher") },
+    Pieza {
+        opciones: &[
+            ("estilo", "style"),
+            ("numeros", "index"),
+            ("relleno", "padding"),
+            ("cuantos", "padding_count"),
+            ("ocupados", "occupied_only"),
+            ("compacto", "compact"),
+            ("borde", "focused_border"),
+        ],
+        valores: &[("style", &[("pildoras", "pills"), ("píldoras", "pills"), ("puntos", "dots"), ("lineas", "lines"), ("líneas", "lines"), ("tarjetas", "cards")])],
+        ..pieza("espacios", "workspaces")
+    },
+    Pieza { opciones: &[("compacto", "compact")], ..pieza("ventana", "window") },
+    pieza("programas", "running_apps"),
+    pieza("isla", "island"),
+    Pieza { opciones: &[("compacto", "compact"), ("orden", "order")], valores: &[("order", &[("hora", "time"), ("fecha", "date")])], ..pieza("reloj", "clock") },
+    pieza("tiempo", "weather"),
+    pieza("musica", "music"),
+    pieza("portapapeles", "clipboard"),
+    Pieza { opciones: &[MINIMO], ..pieza("cpu", "cpu") },
+    Pieza { opciones: &[MINIMO], ..pieza("memoria", "memory") },
+    Pieza { opciones: &[MINIMO], ..pieza("disco", "disk") },
+    Pieza { opciones: &[MINIMO], ..pieza("temperatura", "cpu_temp") },
+    Pieza { opciones: &[MINIMO], ..pieza("temperatura_gpu", "gpu_temp") },
+    pieza("bandeja", "tray"),
+    pieza("privacidad", "privacy"),
+    Pieza { opciones: &[("red", "network"), ("sonido", "audio"), ("porcentaje", "percent")], ..pieza("estado", "control_center") },
+    pieza("avisos", "notifications"),
+    pieza("bateria", "battery"),
+    pieza("despierto", "idle_inhibitor"),
+    pieza("mayusculas", "caps_lock"),
+    Pieza { opciones: &[("tam", "size")], ..pieza("espaciador", "spacer") },
+    pieza("separador", "separator"),
+    pieza("red_velocidad", "net_speed"),
+    pieza("teclado", "keyboard_layout"),
+    pieza("notas", "notepad"),
+    pieza("color", "color_picker"),
+    pieza("actualizaciones", "updates"),
+    pieza("apagado", "power"),
+];
+
 pub const FICHEROS: &[Fichero] = &[
     Fichero {
         viejo: "Escritorio/apariencia",
         nuevo: "Desktop/appearance",
         claves: &[("modo", "mode"), ("acento", "accent"), ("semilla", "seed"), ("esquemas", "schemes")],
         valores: &[("mode", MODO), ("accent", ACENTO)],
+        ..SIMPLE
     },
     Fichero {
         viejo: "Escritorio/menus",
         nuevo: "Desktop/menus",
         claves: &[("sitio", "place")],
         valores: &[("place", SITIO)],
+        ..SIMPLE
     },
     Fichero {
         viejo: "Escritorio/fondo",
@@ -111,6 +206,7 @@ pub const FICHEROS: &[Fichero] = &[
             ("carpeta", "folder"),
         ],
         valores: &[("image", IMAGEN), ("dark", IMAGEN), ("fit", AJUSTE), ("transition", TRANSICION), ("effect", EFECTO)],
+        ..SIMPLE
     },
     Fichero {
         viejo: "Escritorio/dock",
@@ -169,6 +265,7 @@ pub const FICHEROS: &[Fichero] = &[
             ("middle_click", CLIC_CENTRAL),
             ("active_color", COLOR_ACTIVO),
         ],
+        ..SIMPLE
     },
     Fichero {
         viejo: "Escritorio/osd",
@@ -184,8 +281,71 @@ pub const FICHEROS: &[Fichero] = &[
             ("redondez", "roundness"),
         ],
         valores: &[("position", POS_OSD)],
+        ..SIMPLE
     },
-    Fichero { viejo: "Sys/locale", nuevo: "Sys/locale", claves: &[("idiomas", "languages"), ("pais", "country"), ("país", "country")], valores: &[] },
+    Fichero {
+        viejo: "Escritorio/barra",
+        nuevo: "Desktop/bar",
+        claves: &[
+            // Las globales.
+            ("barras", "bars"),
+            ("radios", "radius_strength"),
+            ("radio_ventanas", "window_radius"),
+            ("estilo", "style"),
+            ("formato_fecha", "date_format"),
+            ("menu", "menu"),
+            ("menú", "menu"),
+            ("favoritos", "favorites"),
+            // Las de cada barra (tras `<nombre>-`). Las que no cambian también están: si no, el nombre de delante no
+            // se traduciría.
+            ("nombre", "name"),
+            ("activa", "enabled"),
+            ("visible", "visible"),
+            ("posicion", "position"),
+            ("posición", "position"),
+            ("monitores", "monitors"),
+            ("ultimo_monitor", "last_monitor"),
+            ("espaciado", "spacing"),
+            ("relleno", "padding"),
+            ("hueco", "gap"),
+            ("opacidad", "opacity"),
+            ("opacidad_widgets", "widget_opacity"),
+            ("sin_fondo", "no_background"),
+            ("esquinas_rectas", "square_corners"),
+            ("pegada", "attach_to_edge"),
+            ("borde", "border"),
+            ("borde_color", "border_color"),
+            ("borde_opacidad", "border_opacity"),
+            ("borde_grosor", "border_width"),
+            ("contorno", "outline"),
+            ("contorno_color", "outline_color"),
+            ("contorno_opacidad", "outline_opacity"),
+            ("contorno_grosor", "outline_width"),
+            ("letra", "font_scale"),
+            ("iconos", "icon_scale"),
+            ("autoocultar", "autohide"),
+            ("retardo", "autohide_delay"),
+            ("sombra", "shadow"),
+            ("izquierda", "left"),
+            ("centro", "center"),
+            ("derecha", "right"),
+        ],
+        valores: &[
+            ("bars", NOMBRE_BARRA),
+            ("style", ESTILO_BARRA),
+            ("menu", MENU_BARRA),
+            ("name", TITULO_BARRA),
+            ("position", BORDE),
+            ("monitors", MONITORES),
+            ("border_color", PAPEL),
+            ("outline_color", PAPEL),
+        ],
+        nombres: Some(NOMBRE_BARRA),
+        listas: &["bars"],
+        zonas: &["left", "center", "right"],
+        piezas: PIEZAS_BARRA,
+    },
+    Fichero { viejo: "Sys/locale", nuevo: "Sys/locale", claves: &[("idiomas", "languages"), ("pais", "country"), ("país", "country")], ..SIMPLE },
 ];
 
 /// El fichero de la tabla con el nombre de antes `viejo`.
@@ -227,6 +387,137 @@ fn es_espacio(c: u8) -> bool {
     c == b' ' || c == b'\t'
 }
 
+/// Dónde acaba el trozo que empieza en `t`: en el primer `sep` fuera de paréntesis y de comillas (como parte la barra
+/// sus zonas), o al final.
+fn fin_de_trozo(t: &[u8], sep: u8) -> usize {
+    let (mut hondo, mut comillas) = (0u32, false);
+    for (i, &c) in t.iter().enumerate() {
+        match c {
+            b'"' => comillas = !comillas,
+            b'(' if !comillas => hondo += 1,
+            b')' if !comillas => hondo = hondo.saturating_sub(1),
+            c if c == sep && hondo == 0 && !comillas => return i,
+            _ => {}
+        }
+    }
+    t.len()
+}
+
+/// `t` sin los espacios de los lados: (lo de antes, lo de dentro, lo de después).
+fn recortar(t: &[u8]) -> (&[u8], &[u8], &[u8]) {
+    let a = t.iter().position(|&c| !es_espacio(c)).unwrap_or(t.len());
+    let b = t.iter().rposition(|&c| !es_espacio(c)).map_or(a, |p| p + 1).max(a);
+    (&t[..a], &t[a..b], &t[b..])
+}
+
+/// Una lista separada por comas: cada elemento, con `lista`; las comas y los espacios, como estaban.
+fn en_lista(lista: &[(&'static str, &'static str)], v: &[u8], salida: &mut [u8], n: &mut usize) -> Option<()> {
+    let mut resto = v;
+    loop {
+        let fin = resto.iter().position(|&c| c == b',').unwrap_or(resto.len());
+        let (antes, dentro, despues) = recortar(&resto[..fin]);
+        poner(salida, n, antes)?;
+        valor(lista, dentro, salida, n)?;
+        poner(salida, n, despues)?;
+        if fin == resto.len() {
+            return Some(());
+        }
+        poner(salida, n, b",")?;
+        resto = &resto[fin + 1..];
+    }
+}
+
+/// Las opciones de una pieza (lo de dentro de sus paréntesis), separadas por espacios: `clave` o `clave=valor`, con el
+/// valor quizá entre comillas. Lo que no se conoce, tal cual.
+fn opciones(p: &Pieza, t: &[u8], salida: &mut [u8], n: &mut usize) -> Option<()> {
+    let mut resto = t;
+    loop {
+        let fin = fin_de_trozo(resto, b' ');
+        let op = &resto[..fin];
+        let (clave, val) = match op.iter().position(|&c| c == b'=') {
+            Some(i) => (&op[..i], Some(&op[i + 1..])),
+            None => (op, None),
+        };
+        match buscar(p.opciones, clave) {
+            Some(nueva) => {
+                poner(salida, n, nueva.as_bytes())?;
+                if let Some(val) = val {
+                    poner(salida, n, b"=")?;
+                    let (comilla, dentro) = match val {
+                        [b'"', d @ .., b'"'] => (true, d),
+                        _ => (false, val),
+                    };
+                    if comilla {
+                        poner(salida, n, b"\"")?;
+                    }
+                    match p.valores.iter().find(|(c, _)| *c == nueva) {
+                        Some((_, lista)) => valor(lista, dentro, salida, n)?,
+                        None => poner(salida, n, dentro)?,
+                    }
+                    if comilla {
+                        poner(salida, n, b"\"")?;
+                    }
+                }
+            }
+            None => poner(salida, n, op)?,
+        }
+        if fin == resto.len() {
+            return Some(());
+        }
+        poner(salida, n, b" ")?;
+        resto = &resto[fin + 1..];
+    }
+}
+
+/// Una pieza de una zona (`-espacios(numeros cuantos=5)`, con sus espacios alrededor). Una que no se conoce, o mal
+/// escrita, tal cual.
+fn pieza_de_zona(f: &Fichero, t: &[u8], salida: &mut [u8], n: &mut usize) -> Option<()> {
+    let (antes, dentro, despues) = recortar(t);
+    poner(salida, n, antes)?;
+    // El `-` de apagada, y sus espacios.
+    let menos = match dentro.first() {
+        Some(b'-') => 1 + dentro[1..].iter().position(|&c| !es_espacio(c)).unwrap_or(dentro.len() - 1),
+        _ => 0,
+    };
+    let cuerpo = &dentro[menos..];
+    let par = cuerpo.iter().position(|&c| c == b'(');
+    let (_, nombre, tras_nombre) = recortar(&cuerpo[..par.unwrap_or(cuerpo.len())]);
+    let Some(p) = f.piezas.iter().find(|p| igual(nombre, p.viejo)) else {
+        poner(salida, n, dentro)?;
+        return poner(salida, n, despues);
+    };
+    poner(salida, n, &dentro[..menos])?;
+    poner(salida, n, p.nuevo.as_bytes())?;
+    poner(salida, n, tras_nombre)?;
+    if let Some(par) = par {
+        let opc = &cuerpo[par + 1..];
+        match opc.iter().rposition(|&c| c == b')') {
+            Some(cierra) => {
+                poner(salida, n, b"(")?;
+                opciones(p, &opc[..cierra], salida, n)?;
+                poner(salida, n, &opc[cierra..])?;
+            }
+            // Sin cerrar: la barra no la entiende; se queda como estaba.
+            None => poner(salida, n, &cuerpo[par..])?,
+        }
+    }
+    poner(salida, n, despues)
+}
+
+/// Una zona: piezas separadas por comas (fuera de paréntesis y comillas).
+fn zona(f: &Fichero, v: &[u8], salida: &mut [u8], n: &mut usize) -> Option<()> {
+    let mut resto = v;
+    loop {
+        let fin = fin_de_trozo(resto, b',');
+        pieza_de_zona(f, &resto[..fin], salida, n)?;
+        if fin == resto.len() {
+            return Some(());
+        }
+        poner(salida, n, b",")?;
+        resto = &resto[fin + 1..];
+    }
+}
+
 /// Una línea (sin su salto), traducida.
 fn linea(f: &Fichero, l: &[u8], salida: &mut [u8], n: &mut usize) -> Option<()> {
     let empieza = l.iter().position(|&c| !es_espacio(c)).unwrap_or(l.len());
@@ -237,38 +528,56 @@ fn linea(f: &Fichero, l: &[u8], salida: &mut [u8], n: &mut usize) -> Option<()> 
     };
     let clave_fin = l[..ig].iter().rposition(|&c| !es_espacio(c)).map_or(empieza, |p| p + 1);
     let clave = &l[empieza..clave_fin.max(empieza)];
-    // La clave nueva: entera, o por lo que va antes del primer `-`.
-    let (base, resto): (Option<&str>, &[u8]) = match buscar(f.claves, clave) {
-        Some(c) => (Some(c), b""),
-        None => match clave.iter().position(|&c| c == b'-') {
-            Some(p) => (buscar(f.claves, &clave[..p]), &clave[p..]),
-            None => (None, b""),
-        },
-    };
+    let guion = clave.iter().position(|&c| c == b'-');
     poner(salida, n, &l[..empieza])?;
-    match base {
-        Some(c) => {
-            poner(salida, n, c.as_bytes())?;
-            poner(salida, n, resto)?;
-        }
-        None => poner(salida, n, clave)?,
-    }
+    // La clave nueva: entera; o, con un nombre delante, el nombre y lo de detrás; o por lo que va antes del primer `-`.
+    // `campo` es la clave por la que se buscan sus valores (la nueva; si no se conoce, la que está, que puede ser ya la
+    // nueva con un valor de antes).
+    let entera = buscar(f.claves, clave);
+    let con_nombre = match (entera, f.nombres, guion) {
+        (None, Some(nombres), Some(p)) => buscar(f.claves, &clave[p + 1..]).map(|c| (nombres, p, c)),
+        _ => None,
+    };
+    let campo: Option<&str> = if let Some(c) = entera {
+        poner(salida, n, c.as_bytes())?;
+        Some(c)
+    } else if let Some((nombres, p, c)) = con_nombre {
+        valor(nombres, &clave[..p], salida, n)?;
+        poner(salida, n, b"-")?;
+        poner(salida, n, c.as_bytes())?;
+        Some(c)
+    } else if let Some(c) = guion.and_then(|p| buscar(f.claves, &clave[..p])) {
+        poner(salida, n, c.as_bytes())?;
+        poner(salida, n, &clave[guion.unwrap_or(0)..])?;
+        Some(c)
+    } else {
+        poner(salida, n, clave)?;
+        None
+    };
     poner(salida, n, &l[clave_fin.max(empieza)..ig + 1])?;
     // El valor, entre sus espacios.
     let tras = &l[ig + 1..];
     let v0 = tras.iter().position(|&c| !es_espacio(c)).unwrap_or(tras.len());
     let v1 = tras.iter().rposition(|&c| !es_espacio(c) && c != b'\r').map_or(v0, |p| p + 1).max(v0);
     poner(salida, n, &tras[..v0])?;
-    let nombre = base.map(|b| b.as_bytes()).unwrap_or(clave);
-    match f.valores.iter().find(|(c, _)| igual(nombre, c)) {
-        Some((_, lista)) => valor(lista, &tras[v0..v1], salida, n)?,
-        None => poner(salida, n, &tras[v0..v1])?,
+    let v = &tras[v0..v1];
+    let campo = campo.map_or(clave, str::as_bytes);
+    let lista = f.valores.iter().find(|(x, _)| igual(campo, x)).map(|x| x.1);
+    if f.zonas.iter().any(|z| igual(campo, z)) {
+        zona(f, v, salida, n)?;
+    } else if f.listas.iter().any(|z| igual(campo, z)) {
+        en_lista(lista.unwrap_or(&[]), v, salida, n)?;
+    } else {
+        match lista {
+            Some(lista) => valor(lista, v, salida, n)?,
+            None => poner(salida, n, v)?,
+        }
     }
     poner(salida, n, &tras[v1..])
 }
 
 /// Traduce `texto` (un fichero de ajustes de `f`) a `salida`. Da cuántos bytes escribió; `None` si no cabe (con
-/// `salida` del doble de `texto`, cabe siempre).
+/// `salida` del triple de `texto`, cabe siempre: ningún nombre nuevo pasa del triple del viejo).
 pub fn traducir(f: &Fichero, texto: &[u8], salida: &mut [u8]) -> Option<usize> {
     let mut n = 0;
     let mut resto = texto;
@@ -292,7 +601,8 @@ mod pruebas {
     use super::*;
 
     fn t(viejo: &str, texto: &str) -> String {
-        let mut b = [0u8; 2048];
+        // Del triple, como `archivos`.
+        let mut b = vec![0u8; texto.len() * 3];
         let n = traducir(de_viejo(viejo).unwrap(), texto.as_bytes(), &mut b).unwrap();
         String::from_utf8(b[..n].to_vec()).unwrap()
     }
@@ -330,6 +640,131 @@ mod pruebas {
         assert_eq!(t("Sys/locale", "idiomas = english, español\npais = españa\n"), "languages = english, español\ncountry = españa\n");
         // Lo ya traducido no cambia.
         assert_eq!(t("Sys/locale", "languages = english\ncountry = españa\n"), "languages = english\ncountry = españa\n");
+    }
+
+    /// El perfil de la barra de shiva (`usuario/pruebas/perfil-barra-shiva.txt`) tal como lo escribía DashOS antes del
+    /// paso 3.
+    const SHIVA_ANTES: &str = "# Las barras del escritorio (Ajustes > Barra; la orden `ImportarDMS`). Este fichero manda.\n\
+# El modelo es el de DankMaterialShell (barConfigs). Cada zona: widgets separados por comas; -nombre, apagado;\n\
+# nombre(opción=valor ...), con sus opciones. Lo que falta vale lo de serie.\n\
+barras = principal\n\
+radios = 38\n\
+radio_ventanas = 3\n\
+estilo = expresivo\n\
+formato_fecha = dddd, MMMM d\n\
+menu = centro\n\
+principal-nombre = Main Bar\n\
+principal-activa = sí\n\
+principal-visible = sí\n\
+principal-posicion = arriba\n\
+principal-monitores = todos\n\
+principal-ultimo_monitor = sí\n\
+principal-espaciado = 4\n\
+principal-relleno = 4\n\
+principal-hueco = 0\n\
+principal-opacidad = 100\n\
+principal-opacidad_widgets = 100\n\
+principal-sin_fondo = no\n\
+principal-esquinas_rectas = no\n\
+principal-pegada = no\n\
+principal-borde = no\n\
+principal-borde_color = texto\n\
+principal-borde_opacidad = 100\n\
+principal-borde_grosor = 1\n\
+principal-contorno = no\n\
+principal-contorno_color = primario\n\
+principal-contorno_opacidad = 100\n\
+principal-contorno_grosor = 1\n\
+principal-letra = 100\n\
+principal-iconos = 100\n\
+principal-estilo = pildoras\n\
+principal-autoocultar = no\n\
+principal-retardo = 250\n\
+principal-sombra = 0\n\
+principal-izquierda = lanzador(logo=sistema), espacios(numeros ocupados borde), ventana, menus\n\
+principal-centro = musica, reloj, tiempo, avisos\n\
+principal-derecha = bandeja, portapapeles, cpu, memoria, temperatura, temperatura_gpu, bateria, estado, actualizaciones, apagado\n\
+";
+
+    #[test]
+    fn barra_de_shiva() {
+        // Traducido, da lo que escribe ahora la barra con la misma configuración, salvo la cabecera (los comentarios
+        // se quedan como estaban) y los sí (que se siguen leyendo; la barra escribe yes).
+        let ahora = include_str!("../pruebas/perfil-barra-shiva.txt");
+        let traducido = t("Escritorio/barra", SHIVA_ANTES);
+        let sin_comentarios = |s: &str| s.lines().filter(|l| !l.starts_with('#')).map(|l| l.replace("= sí", "= yes")).collect::<Vec<_>>();
+        assert_eq!(sin_comentarios(&traducido), sin_comentarios(ahora));
+        assert!(traducido.starts_with("# Las barras del escritorio"));
+        // Y el de secciones.
+        assert_eq!(
+            t("Escritorio/barra", "menu = secciones\nprincipal-izquierda = lanzador, espacios, programas, menus\n"),
+            include_str!("../pruebas/perfil-barra-secciones.txt")
+        );
+    }
+
+    #[test]
+    fn barra_a_mano() {
+        // Otra barra con su nombre, que se queda; la de serie, que pasa a main; los colores, el estilo y los monitores.
+        let s = "barras = principal,  otra\notra-posicion = abajo\notra-monitores = todos\nprincipal-borde_color = texto_suave\notra-estilo = plano\nestilo = clásico\nprincipal-nombre = Barra principal\notra-nombre = Mi barra\nprincipal-visible = no\n";
+        assert_eq!(
+            t("Escritorio/barra", s),
+            "bars = main,  otra\notra-position = bottom\notra-monitors = all\nmain-border_color = text_variant\notra-style = flat\nstyle = classic\nmain-name = Main Bar\notra-name = Mi barra\nmain-visible = no\n"
+        );
+        // Una barra que se llama como una clave: manda el nombre delante.
+        assert_eq!(t("Escritorio/barra", "borde-posicion = derecha"), "borde-position = right");
+        // Lo que no se conoce, tal cual: la clave de una barra que no existe, una clave suelta, un nombre sin clave.
+        assert_eq!(t("Escritorio/barra", "principal-zzz = 1\nzzz = arriba\nprincipal- = x\n-posicion = abajo\n"), "principal-zzz = 1\nzzz = arriba\nprincipal- = x\n-position = bottom\n");
+        // Lo ya traducido no cambia.
+        let nuevo = include_str!("../pruebas/perfil-barra-shiva.txt");
+        assert_eq!(t("Escritorio/barra", nuevo), nuevo);
+    }
+
+    #[test]
+    fn zonas() {
+        let z = |v: &str| t("Escritorio/barra", &format!("principal-derecha = {}", v)).trim_start_matches("main-right = ").to_string();
+        // Apagadas, con opciones (sueltas, con valor y entre comillas) y con los espacios que tuvieran.
+        assert_eq!(z("lanzador(logo=sistema),-espacios(numeros cuantos=5 estilo=\"puntos\"),  - disco ,reloj( orden=fecha )"),
+            "launcher(logo=os),-workspaces(index padding_count=5 style=\"dots\"),  - disk ,clock( order=date )");
+        assert_eq!(z("estado(red porcentaje sonido=no), memoria(gb minimo), espaciador(tam=40), cpu"), "control_center(network percent audio=no), memory(gb min_width), spacer(size=40), cpu");
+        // Lo que no se entiende se queda: una pieza que no existe (con sus opciones), una opción que no existe, un
+        // valor que no está, un paréntesis sin cerrar (y lo de después, que la barra tampoco entiende), trozos vacíos.
+        assert_eq!(z("fantasma(estilo=puntos), reloj(color=rojo orden=luego), , menus"), "fantasma(estilo=puntos), clock(color=rojo order=luego), , menus");
+        assert_eq!(z("reloj(orden=fecha, disco"), "clock(orden=fecha, disco");
+        assert_eq!(z(""), "");
+        assert_eq!(z("-"), "-");
+        assert_eq!(z("RELOJ(Orden=Fecha)"), "clock(order=date)");
+        // Con un nombre de barra cualquiera, también.
+        assert_eq!(t("Escritorio/barra", "b2-centro = reloj, tiempo"), "b2-center = clock, weather");
+    }
+
+    #[test]
+    fn caben_en_el_triple() {
+        // `archivos` da a la traducción el triple de lo que mide el fichero: ningún nombre nuevo puede medir más.
+        let par = |(a, b): &(&str, &str)| assert!(b.len() <= 3 * a.len(), "{} → {}", a, b);
+        for f in FICHEROS {
+            f.claves.iter().for_each(par);
+            f.valores.iter().flat_map(|v| v.1.iter()).for_each(par);
+            f.nombres.unwrap_or(&[]).iter().for_each(par);
+            for p in f.piezas {
+                par(&(p.viejo, p.nuevo));
+                p.opciones.iter().for_each(par);
+                p.valores.iter().flat_map(|v| v.1.iter()).for_each(par);
+            }
+        }
+        // Y con bytes al azar, nunca un pánico ni se pasa.
+        let mut x = 7u32;
+        let trozos: &[&str] = &["principal-", "izquierda", "=", "reloj", "(", ")", "orden=fecha", ",", " ", "-", "\"", "\n", "barras", "otra", "#", "temperatura_gpu", "red", "\u{f1}"];
+        for _ in 0..3000 {
+            let mut s = String::new();
+            for _ in 0..(x % 40) {
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+                s.push_str(trozos[(x as usize) % trozos.len()]);
+            }
+            let mut b = vec![0u8; s.len() * 3];
+            assert!(traducir(de_viejo("Escritorio/barra").unwrap(), s.as_bytes(), &mut b).is_some(), "{:?}", s);
+        }
     }
 
     #[test]

@@ -8,7 +8,7 @@
 //! lo que se puede cambiar de `DBarTab.qml`. Llevado a una clase del kit.
 //!
 //! La clase no guarda nada: dibuja la configuración que le pone el centro (`atr::TEXTO`, el texto de
-//! `ENV:Escritorio/barra`) y la barra elegida (`atr::VALOR`), y deja lo pedido en `ACCION` (un texto), que el centro
+//! `ENV:Desktop/bar`) y la barra elegida (`atr::VALOR`), y deja lo pedido en `ACCION` (un texto), que el centro
 //! aplica, escribe en `ENV:` y le vuelve a poner. Lo del ratón va en atributos propios (`PRESION`, `ACTUAL`, `RECT`).
 
 use alloc::collections::BTreeMap;
@@ -195,7 +195,7 @@ pub fn accion_en(attrs: &BTreeMap<Atr, Valor>, r: Rect, x: i32, y: i32) -> Optio
             let op = w.ficha()?.opciones.get(o)?;
             let actual = w.opcion(op.clave).unwrap_or(op.serie).to_string();
             let nuevo = match op.tipo {
-                Tipo::SiNo => String::from(if w.si(op.clave) { "no" } else { "sí" }),
+                Tipo::SiNo => String::from(if w.si(op.clave) { "no" } else { "yes" }),
                 Tipo::Uno(vs) => {
                     let i = vs.iter().position(|v| v.eq_ignore_ascii_case(&actual)).unwrap_or(0);
                     vs[(i + 1) % vs.len()].to_string()
