@@ -372,8 +372,26 @@ impl<M: Memorias> PorCliente<'_, M> {
                     return Some(Err(ErrorProtocolo::new(objeto, TAMANO_MALO, "geometría sin tamaño")));
                 }
                 let c = |v: i32| v.clamp(-super::MAX_LADO, super::MAX_LADO);
+                let mut mover = None;
                 if let Some(x) = yo.xdg.get_mut(&objeto) {
-                    x.geometria = Some(Rect { x: c(r.x), y: c(r.y), w: r.w.min(super::MAX_LADO), h: r.h.min(super::MAX_LADO) });
+                    let nueva = Rect { x: c(r.x), y: c(r.y), w: r.w.min(super::MAX_LADO), h: r.h.min(super::MAX_LADO) };
+                    // S52: si cambia el margen (Firefox quita su sombra al maximizarse o al ir en la tira), lo que se
+                    // ve se queda donde estaba: la superficie se mueve lo que cambió el margen.
+                    if let Some(a) = x.geometria
+                        && (a.x, a.y) != (nueva.x, nueva.y)
+                        && x.toplevel.is_some()
+                    {
+                        mover = Some((x.superficie, a.x - nueva.x, a.y - nueva.y));
+                    }
+                    x.geometria = Some(nueva);
+                }
+                if let Some((sup, dx, dy)) = mover
+                    && let Some((sx, sy)) = yo.superficies.get(&sup).and_then(|s| s.sitio)
+                {
+                    escena.danos.extend(super::decoracion::ventana_de(&escena.clientes[&cliente], sup));
+                    let yo = escena.clientes.get_mut(&cliente).unwrap();
+                    yo.superficies.get_mut(&sup).unwrap().sitio = Some((sx + dx, sy + dy));
+                    escena.danos.extend(super::decoracion::ventana_de(&escena.clientes[&cliente], sup));
                 }
             }
             ("xdg_popup", xdg_popup::req::GRAB) => {

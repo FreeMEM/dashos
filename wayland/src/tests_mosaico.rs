@@ -322,3 +322,30 @@ fn arrastrar_por_su_barra_la_saca() {
     assert_eq!(t.columnas.len(), 1);
     assert!(t.esta((1, 20)).is_none(), "{:?}", escena.tr.registro);
 }
+
+/// Una ventana que cambia el margen de su geometría (Firefox quita su sombra al maximizarse): lo que se ve se queda
+/// donde estaba. Maximizada, sigue pegada a la esquina del área.
+#[test]
+fn el_margen_de_la_geometria_no_mueve_lo_que_se_ve() {
+    let (mut escena, mut con) = preparar();
+    ventana(&mut escena, &mut con, 20, false);
+    // Margen de 10 (su sombra): 80 x 80 de ventana dentro del búfer de 100.
+    let mut e = Escritor::new();
+    e.empezar(22, xdg_surface::req::SET_WINDOW_GEOMETRY).int(10).int(10).int(80).int(80).fin();
+    e.empezar(20, wl_surface::req::COMMIT).fin();
+    mandar(&mut escena, &mut con, 1, &e);
+    let mut out = Vec::new();
+    escena.maximizar_esta((1, 20), true, &mut out);
+    assert_eq!(sitio(&escena, 20), Some((-10, -10)));
+    // Maximizada, sin sombra: margen 0.
+    let mut e = Escritor::new();
+    e.empezar(22, xdg_surface::req::SET_WINDOW_GEOMETRY).int(0).int(0).int(100).int(100).fin();
+    e.empezar(20, wl_surface::req::COMMIT).fin();
+    mandar(&mut escena, &mut con, 1, &e);
+    assert_eq!(sitio(&escena, 20), Some((0, 0)));
+    // El mismo margen otra vez: nada se mueve.
+    let mut e = Escritor::new();
+    e.empezar(22, xdg_surface::req::SET_WINDOW_GEOMETRY).int(0).int(0).int(90).int(90).fin();
+    mandar(&mut escena, &mut con, 1, &e);
+    assert_eq!(sitio(&escena, 20), Some((0, 0)));
+}
