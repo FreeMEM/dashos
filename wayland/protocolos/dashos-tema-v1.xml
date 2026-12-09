@@ -4,7 +4,7 @@
     Protocolo propio de DashOS (S10c, C3). Licencia MPL-2.0, como el resto de DashOS.
   </copyright>
 
-  <interface name="dashos_tema_v1" version="7">
+  <interface name="dashos_tema_v1" version="8">
     <description summary="el tema del sistema: color de acento y modo">
       El compositor guarda el tema y se lo dice a cada programa que se suscribe: al enlazar y cada vez que cambia.
       Solo el centro de control lo cambia; a otro, poner es un error de protocolo.
@@ -92,6 +92,17 @@
       </description>
       <arg name="superficie" type="object" interface="wl_surface"/>
       <arg name="fondo" type="uint"/>
+    </request>
+
+    <request name="ventanas" since="8">
+      <description summary="cómo se ponen las ventanas (S52)">
+        Solo el centro de control. Un texto de líneas "clave = valor": `mosaico` (los espacios, del 1 al 9, en los que
+        las ventanas nuevas entran en la tira, separados por comas; vacío, ninguno), `hueco` (los píxeles entre
+        ventanas de la tira, de 0 a 64), `anchos` (los anchos de Super+R, en milésimas del área, de 100 a 1000, de uno a
+        cinco) y `guias` (1 si arrastrar una ventana enseña dónde caería; 0 si no). Lo que falta, como estaba; un texto
+        que no vale es un error de protocolo.
+      </description>
+      <arg name="ajuste" type="string"/>
     </request>
 
     <event name="tema">

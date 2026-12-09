@@ -86,6 +86,79 @@ pub struct Estado {
     pub guia: Option<(Guia, Rect)>,
     /// Cuándo cambió de espacio la rueda por última vez (`reloj_ms`).
     rueda_ms: Option<u32>,
+    /// Ajustes > Ventanas: arrastrar no enseña guías (ni suelta en ellas).
+    pub sin_guias: bool,
+}
+
+/// Lo más largo que se acepta del texto de Ajustes > Ventanas.
+pub const MAX_AJUSTE: usize = 512;
+
+/// Lo que dice el texto de Ajustes > Ventanas (`dashos_tema_v1.ventanas`): lo que no sale, `None`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AjusteVentanas {
+    pub mosaico: Option<u32>,
+    pub hueco: Option<i32>,
+    /// De menor a mayor.
+    pub anchos: Option<Vec<u16>>,
+    pub guias: Option<bool>,
+}
+
+impl AjusteVentanas {
+    /// Lee el texto; `Err` con el motivo si algo no vale (una clave que no se conoce se deja, para versiones nuevas).
+    pub fn entender(texto: &str) -> Result<Self, &'static str> {
+        if texto.len() > MAX_AJUSTE {
+            return Err("ajuste demasiado largo");
+        }
+        let mut a = AjusteVentanas::default();
+        for linea in texto.lines() {
+            let linea = linea.trim();
+            if linea.is_empty() || linea.starts_with('#') {
+                continue;
+            }
+            let Some((clave, valor)) = linea.split_once('=') else { return Err("línea sin =") };
+            let valor = valor.trim();
+            let lista = || valor.split(',').map(str::trim).filter(|x| !x.is_empty());
+            match clave.trim() {
+                "mosaico" => {
+                    let mut bits = 0u32;
+                    for n in lista() {
+                        let n: u32 = n.parse().map_err(|_| "espacio que no es un número")?;
+                        if !(1..=MAX_ESPACIOS).contains(&n) {
+                            return Err("espacio fuera de 1 a 9");
+                        }
+                        bits |= 1 << (n - 1);
+                    }
+                    a.mosaico = Some(bits);
+                }
+                "hueco" => {
+                    let h: i32 = valor.parse().map_err(|_| "hueco que no es un número")?;
+                    if !(0..=64).contains(&h) {
+                        return Err("hueco fuera de 0 a 64");
+                    }
+                    a.hueco = Some(h);
+                }
+                "anchos" => {
+                    let mut v = Vec::new();
+                    for x in lista() {
+                        let x: u16 = x.parse().map_err(|_| "ancho que no es un número")?;
+                        if !(100..=1000).contains(&x) {
+                            return Err("ancho fuera de 100 a 1000");
+                        }
+                        v.push(x);
+                    }
+                    if v.is_empty() || v.len() > 5 {
+                        return Err("de uno a cinco anchos");
+                    }
+                    v.sort_unstable();
+                    v.dedup();
+                    a.anchos = Some(v);
+                }
+                "guias" => a.guias = Some(valor == "1"),
+                _ => {}
+            }
+        }
+        Ok(a)
+    }
 }
 
 impl<M: Memorias> Escena<M> {
@@ -239,9 +312,41 @@ impl<M: Memorias> Escena<M> {
         })
     }
 
+    /// Ajustes > Ventanas, del centro de control: lo que diga, y las tiras otra vez en su sitio.
+    pub fn poner_ajuste_ventanas(&mut self, a: &AjusteVentanas) {
+        if let Some(b) = a.mosaico {
+            self.tr.nuevas_en_mosaico = b;
+        }
+        if let Some(h) = a.hueco {
+            self.tr.medidas.hueco = h;
+        }
+        if let Some(v) = &a.anchos {
+            let mut anchos = [0u16; 5];
+            for (d, o) in anchos.iter_mut().zip(v) {
+                *d = *o;
+            }
+            self.tr.medidas.anchos = anchos;
+            self.tr.medidas.n = v.len().min(5) as u8;
+        }
+        if let Some(g) = a.guias {
+            self.tr.sin_guias = !g;
+        }
+        self.tr.registro.push(alloc::format!(
+            "ajustes: mosaico {:#b}, hueco {}, anchos {:?}, guías {}",
+            self.tr.nuevas_en_mosaico,
+            self.tr.medidas.hueco,
+            self.tr.medidas.lista(),
+            if self.tr.sin_guias { "no" } else { "sí" }
+        ));
+        let llaves: Vec<Llave> = self.tr.tiras.keys().copied().collect();
+        for k in llaves {
+            self.recolocar(k);
+        }
+    }
+
     /// Mientras se arrastra `v`: la guía bajo el cursor (se daña donde estaba y donde está).
     pub fn seguir_guia(&mut self, v: Ventana) {
-        let nueva = self.guia_en(v, self.cursor.0, self.cursor.1);
+        let nueva = if self.tr.sin_guias { None } else { self.guia_en(v, self.cursor.0, self.cursor.1) };
         if nueva != self.tr.guia {
             if let Some((_, r)) = self.tr.guia {
                 self.danos.push(r);

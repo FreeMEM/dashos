@@ -2586,6 +2586,16 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                     escena.avisos_cajas.extend(todos);
                 }
             }
+            // S52: Ajustes > Ventanas (el mosaico de cada espacio, el hueco, los anchos y las guías). Solo el centro.
+            "dashos_tema_v1" if orden == dashos_tema_v1::req::VENTANAS => {
+                if !escena.ponen_tema.contains(&self.cliente) {
+                    return Err(ErrorProtocolo::new(objeto, 0, "solo el centro de control cambia cómo se ponen las ventanas"));
+                }
+                let Ok(ajuste) = tira::AjusteVentanas::entender(args[0].texto()) else {
+                    return Err(ErrorProtocolo::new(objeto, 0, "ajuste de las ventanas que no vale"));
+                };
+                escena.poner_ajuste_ventanas(&ajuste);
+            }
             // C2: bloquear ya, como Super+L; solo el panel rápido.
             "dashos_tema_v1" if orden == dashos_tema_v1::req::BLOQUEAR => {
                 if !escena.abren_panel.contains(&self.cliente) {

@@ -407,3 +407,60 @@ fn espacios_como_niri() {
     escena.rueda(1);
     assert_eq!(escena.espacio, 3);
 }
+
+/// S52, parte 4: Ajustes > Ventanas llega del centro por `dashos_tema_v1.ventanas` (versión 8). Solo el centro; un
+/// texto que no vale corta la conexión; lo que dice se aplica a las tiras.
+#[test]
+fn ajustes_de_las_ventanas() {
+    use crate::escena::tira::AjusteVentanas;
+    use crate::tablas::dashos_tema_v1;
+    // Leer el texto.
+    let a = AjusteVentanas::entender("# de Ajustes\nmosaico = 1, 3\nhueco = 8\nanchos = 1000, 500\nguias = 0\nnueva = x\n").unwrap();
+    assert_eq!(a, AjusteVentanas { mosaico: Some(0b101), hueco: Some(8), anchos: Some(vec![500, 1000]), guias: Some(false) });
+    assert_eq!(AjusteVentanas::entender("mosaico =").unwrap().mosaico, Some(0));
+    for malo in ["mosaico = 0", "mosaico = 10", "hueco = 65", "hueco = -1", "anchos = 50", "anchos = 100,200,300,400,500,600", "anchos =", "sin igual", &"x".repeat(600)] {
+        assert!(AjusteVentanas::entender(malo).is_err(), "aceptó {malo:?}");
+    }
+    // Por el protocolo.
+    let (mut escena, mut con) = preparar();
+    let globales = [Global { nombre: 6, interfaz: &tablas::DASHOS_TEMA_V1, version: 8 }];
+    let pedir = |escena: &mut Escena<Mem>, con: &mut Conexion, c: Cliente, t: &str| {
+        let mut e = Escritor::new();
+        e.empezar(1, wl_display::req::GET_REGISTRY).uint(2).fin();
+        e.empezar(2, wl_registry::req::BIND).uint(6).texto(Some("dashos_tema_v1")).uint(8).uint(60).fin();
+        e.empezar(60, dashos_tema_v1::req::VENTANAS).texto(Some(t)).fin();
+        con.juntador.meter(&e.bytes, &e.llaves).unwrap();
+        con.atender(&globales, &mut escena.de(c));
+    };
+    // Un programa cualquiera no lo cambia.
+    let mut h = Conexion::new();
+    pedir(&mut escena, &mut h, 4, "hueco = 0");
+    assert!(h.roto.is_some());
+    assert_eq!(escena.tr.medidas.hueco, 16);
+    escena.adios(4);
+    // El centro, con un texto que no vale: cortado, y nada cambia.
+    escena.ponen_tema.push(5);
+    let mut c = Conexion::new();
+    pedir(&mut escena, &mut c, 5, "hueco = 100");
+    assert!(c.roto.is_some());
+    assert_eq!(escena.tr.medidas.hueco, 16);
+    escena.adios(5);
+    // Con uno que vale: dos ventanas en la tira se recolocan con el hueco nuevo.
+    ventana(&mut escena, &mut con, 20, false);
+    ventana(&mut escena, &mut con, 30, false);
+    teclas(&mut escena, &[SUPER, MAYUS, T]);
+    escena.ponen_tema.push(3);
+    let mut centro = Conexion::new();
+    pedir(&mut escena, &mut centro, 3, "mosaico = 1,3\nhueco = 0\nanchos = 500, 1000\nguias = 0");
+    assert!(centro.roto.is_none(), "{:?}", centro.roto);
+    assert_eq!(escena.tr.nuevas_en_mosaico, 0b101);
+    assert_eq!(escena.tr.medidas.lista(), [500, 1000]);
+    assert!(escena.tr.sin_guias);
+    assert_eq!(sitio(&escena, 30), Some((0, 0)), "sin hueco, pegada a la esquina");
+    // Super+R pasa por los anchos nuevos: de 1/2 a entera.
+    teclas(&mut escena, &[SUPER, R]);
+    assert_eq!(configura(&mut escena, 32), Some((1000, 600)));
+    // Sin guías: arrastrar al borde no la mete en la tira.
+    let (g, _) = arrastrar(&mut escena, 20, 990, 300, (0, 0));
+    assert_eq!(g, None);
+}
