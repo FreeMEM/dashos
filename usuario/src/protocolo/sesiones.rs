@@ -320,7 +320,7 @@ pub const TOPE_LINUX: u32 = 36;
 pub const SOLTADO: u32 = 29;
 /// Ajustes en texto (`docs/bitacoras/ajustes-texto.md`): guardar un fichero de ajustes de `ENV:` en `ENVARC:`, como el
 /// "Save" del Amiga, para un programa del escritorio que no tiene el `Home:` del usuario (el centro de control). Bytes 4
-/// a 7: lo que mide el nombre (`Escritorio/apariencia`), que va desde el byte 8 y tiene que valer
+/// a 7: lo que mide el nombre (`Desktop/appearance`), que va desde el byte 8 y tiene que valer
 /// (`archivos::ajuste_valido`: no sale del cajón). Siempre de la sesión de quien lo pide (su usuario), nunca de otra:
 /// el mensaje no la nombra. Solo de los programas que lo tienen permitido (por el nombre que da `inicio`). Contesta
 /// 4 bytes: el estado (`BIEN`, `PROTEGIDO` si no puede, `NO_EXISTE` sin la sesión abierta o sin el fichero en `ENV:`,

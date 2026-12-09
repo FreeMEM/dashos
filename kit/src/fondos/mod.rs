@@ -9,7 +9,7 @@
 //!   fondo tenga además su versión "shader" (la pintará la GPU cuando la haya).
 //! - `ciclos`: paleta animada sobre una imagen de paleta ("color cycling" de Deluxe Paint).
 //! - `ritmo`: cada cuánto se pinta un cuadro, con un tope de CPU medido y frenando si la máquina está ocupada.
-//! - `ajustes`: el fichero `Escritorio/fondo` de `ENV:`/`ENVARC:` (texto, `clave = valor`).
+//! - `ajustes`: el fichero `Desktop/wallpaper` de `ENV:`/`ENVARC:` (texto, `clave = valor`).
 //!
 //! Todo con enteros: el compositor y los programas de DashOS no tienen FPU.
 
@@ -79,16 +79,16 @@ impl<'a> Marco<'a> {
 /// Cómo va la imagen en la pantalla (los nombres del fichero de ajustes entre paréntesis).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Ajuste {
-    /// Cubre la pantalla sin deformar, recortando lo que sobra por igual a cada lado ("llenar"). El de siempre.
+    /// Cubre la pantalla sin deformar, recortando lo que sobra por igual a cada lado ("fill"). El de siempre.
     #[default]
     Llenar,
-    /// Entera, sin deformar, con bandas del color de fondo ("encajar").
+    /// Entera, sin deformar, con bandas del color de fondo ("fit").
     Encajar,
-    /// A su tamaño, en el centro ("centrar").
+    /// A su tamaño, en el centro ("center").
     Centrar,
-    /// A su tamaño, repetida desde arriba a la izquierda ("mosaico"), como los patrones del Workbench.
+    /// A su tamaño, repetida desde arriba a la izquierda ("tile"), como los patrones del Workbench.
     Mosaico,
-    /// Deformada para cubrir justo la pantalla ("estirar"; el que usa el usuario en su DMS).
+    /// Deformada para cubrir justo la pantalla ("stretch"; el que usa el usuario en su DMS).
     Estirar,
 }
 
@@ -97,11 +97,11 @@ impl Ajuste {
 
     pub fn nombre(self) -> &'static str {
         match self {
-            Ajuste::Llenar => "llenar",
-            Ajuste::Encajar => "encajar",
-            Ajuste::Centrar => "centrar",
-            Ajuste::Mosaico => "mosaico",
-            Ajuste::Estirar => "estirar",
+            Ajuste::Llenar => "fill",
+            Ajuste::Encajar => "fit",
+            Ajuste::Centrar => "center",
+            Ajuste::Mosaico => "tile",
+            Ajuste::Estirar => "stretch",
         }
     }
 

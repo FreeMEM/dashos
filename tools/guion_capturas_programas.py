@@ -99,7 +99,7 @@ def principal():
         time.sleep(1.5)
         d.tecla("ret")
         time.sleep(6)
-        d.teclear("Setting theme oscuro", intro=True)
+        d.teclear("Setting theme dark", intro=True)
         time.sleep(3)
         d.teclear("Setting DMS SYS:Prefs/Presets/DMS/shiva.json SAVE", intro=True)
         time.sleep(6)

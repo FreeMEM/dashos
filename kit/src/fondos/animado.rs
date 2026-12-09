@@ -46,7 +46,7 @@ pub trait Animado {
 }
 
 /// Los fondos animados que se hacen aquí, por su nombre en el fichero de ajustes.
-pub const NOMBRES: [&str; 4] = ["aurora", "luciernagas", "nieve", "respira"];
+pub const NOMBRES: [&str; 4] = ["aurora", "fireflies", "snow", "breathe"];
 
 /// Crea el de `nombre` para una pantalla de `ancho` × `alto`. `None` si no existe o la medida es absurda.
 pub fn crear(nombre: &str, ancho: usize, alto: usize) -> Option<Box<dyn Animado>> {
@@ -55,9 +55,9 @@ pub fn crear(nombre: &str, ancho: usize, alto: usize) -> Option<Box<dyn Animado>
     }
     Some(match nombre.trim().to_ascii_lowercase().as_str() {
         "aurora" => Box::new(Aurora::nueva(ancho, alto)),
-        "luciernagas" | "luciérnagas" => Box::new(Particulas::nuevas(Estilo::Luciernagas, ancho, alto)),
-        "nieve" => Box::new(Particulas::nuevas(Estilo::Nieve, ancho, alto)),
-        "respira" => Box::new(Respira::nueva(ancho, alto)),
+        "fireflies" => Box::new(Particulas::nuevas(Estilo::Luciernagas, ancho, alto)),
+        "snow" => Box::new(Particulas::nuevas(Estilo::Nieve, ancho, alto)),
+        "breathe" => Box::new(Respira::nueva(ancho, alto)),
         _ => return None,
     })
 }
@@ -192,8 +192,8 @@ impl Particulas {
 impl Animado for Particulas {
     fn nombre(&self) -> &'static str {
         match self.estilo {
-            Estilo::Luciernagas => "luciernagas",
-            Estilo::Nieve => "nieve",
+            Estilo::Luciernagas => "fireflies",
+            Estilo::Nieve => "snow",
         }
     }
 
@@ -457,7 +457,7 @@ impl Respira {
 
 impl Animado for Respira {
     fn nombre(&self) -> &'static str {
-        "respira"
+        "breathe"
     }
 
     fn intervalo_ms(&self) -> u32 {

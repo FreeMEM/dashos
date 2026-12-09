@@ -14,7 +14,7 @@
 //!   los colores del tema en el modo elegido) antes de aplicar. Aplicar (Intro o doble clic) y Cancelar (Esc), que
 //!   vuelve al fondo de antes.
 //!
-//! Lo elegido se guarda en `Escritorio/fondo` (`ENV:`, y en `ENVARC:` por `sesiones`). Arrastrar una imagen desde el
+//! Lo elegido se guarda en `Desktop/wallpaper` (`ENV:`, y en `ENVARC:` por `sesiones`). Arrastrar una imagen desde el
 //! explorador no se puede todavía: el compositor no tiene arrastrar y soltar entre programas (apuntado en la bitácora).
 
 use crate::fondo_lector as lector;
@@ -48,8 +48,8 @@ const MAX_MINIATURAS: usize = 96;
 /// Cuánto hay que estar quieto encima de una miniatura para ver su vista previa.
 const QUIETO_US: u64 = 450_000;
 const PASES: [u32; 6] = [0, 1, 5, 15, 30, 60];
-const EFECTOS: [&str; 4] = ["ninguno", "luciernagas", "nieve", "aurora"];
-const TRANSICIONES: [&str; 6] = ["circulo", "fundido", "barrido", "disolver", "azar", "ninguna"];
+const EFECTOS: [&str; 4] = ["none", "fireflies", "snow", "aurora"];
+const TRANSICIONES: [&str; 6] = ["circle", "fade", "wipe", "dissolve", "random", "none"];
 
 // --- El hilo de las miniaturas ------------------------------------------------------------------------------------------
 
@@ -119,7 +119,7 @@ fn miniatura(id: u32, camino: &str, w: usize, h: usize) -> Hecho {
         return mal(String::from("medida mala"));
     }
     let mut px = alloc::vec![0u32; w * h];
-    let (semilla, medida) = if let Some(nombre) = camino.strip_prefix("animado:") {
+    let (semilla, medida) = if let Some(nombre) = camino.strip_prefix("animated:") {
         let Some(mut a) = animado::crear(nombre, w, h) else { return mal(String::from("no existe")) };
         let mut base = alloc::vec![0u32; w * h];
         a.pintar_base(&mut Marco::entero(w, h, &mut base).unwrap());
@@ -335,7 +335,7 @@ impl Herramienta {
         self.acento = None;
         // La carpeta del fondo de ahora.
         let ahora = config.elegir(self.salidas.first().map_or("", |s| s.as_str()), oscuro);
-        self.carpeta = if ahora.starts_with("animado:") { 2 } else if ahora.starts_with("SYS:") { 1 } else { 0 };
+        self.carpeta = if ahora.starts_with("animated:") { 2 } else if ahora.starts_with("SYS:") { 1 } else { 0 };
         self.cargar_carpeta();
         self.elegida = self.filtradas.iter().position(|&i| self.entradas[i].camino == ahora);
         println!("  [fondo] herramienta abierta: {} × {} en ({}, {}), {} en {}", self.ancho, self.alto, self.x0, self.y0, self.entradas.len(), CARPETAS[self.carpeta]);
@@ -366,7 +366,7 @@ impl Herramienta {
         self.desplaza = 0;
         if self.carpeta == 2 {
             for n in animado::NOMBRES {
-                self.entradas.push(Entrada { camino: alloc::format!("animado:{}", n), nombre: String::from(nombre_animado(n)), tam: 0, mini: Mini::Falta, semilla: 0, medida: (0, 0) });
+                self.entradas.push(Entrada { camino: alloc::format!("animated:{}", n), nombre: String::from(nombre_animado(n)), tam: 0, mini: Mini::Falta, semilla: 0, medida: (0, 0) });
             }
         } else {
             match lector::listar(lector::VA_PRINCIPAL, CARPETAS[self.carpeta], MAX_ENTRADAS) {
@@ -572,10 +572,10 @@ impl Herramienta {
                 self.config.pase = PASES[(i + 1) % PASES.len()];
             }
             Accion::Efecto => {
-                let ahora_e = self.config.efecto.as_deref().unwrap_or("ninguno");
+                let ahora_e = self.config.efecto.as_deref().unwrap_or("none");
                 let i = EFECTOS.iter().position(|e| *e == ahora_e).unwrap_or(0);
                 let n = EFECTOS[(i + 1) % EFECTOS.len()];
-                self.config.efecto = (n != "ninguno").then(|| String::from(n));
+                self.config.efecto = (n != "none").then(|| String::from(n));
             }
             Accion::Miniatura(k) => {
                 let doble = self.ultimo_clic.0 == Some(k) && ahora.saturating_sub(self.ultimo_clic.1) < 500_000;
@@ -899,7 +899,7 @@ impl Herramienta {
                 }
                 let nombre = recortar_texto(&mut self.medium, &e.nombre, 15, pv.w);
                 self.medium.dibujar(l, pv.x, pv.y + pv.h + 24, &nombre, 15, t.sobre_superficie);
-                let info = if e.camino.starts_with("animado:") {
+                let info = if e.camino.starts_with("animated:") {
                     String::from("Animado, sin GPU: pocos cuadros y solo lo que cambia")
                 } else if e.medida.0 > 0 {
                     alloc::format!("{} × {} · {} KB · {}", e.medida.0, e.medida.1, e.tam.div_ceil(1024), CARPETAS[self.carpeta])
@@ -1015,9 +1015,9 @@ fn recortar_texto(f: &mut Fuente, t: &str, tam: u32, ancho: i32) -> String {
 pub fn nombre_animado(n: &str) -> &'static str {
     match n {
         "aurora" => "Aurora",
-        "luciernagas" => "Luciérnagas",
-        "nieve" => "Nieve",
-        "respira" => "Respira",
+        "fireflies" => "Luciérnagas",
+        "snow" => "Nieve",
+        "breathe" => "Respira",
         "ciclos" => "Paleta animada",
         _ => "Ninguno",
     }
@@ -1035,11 +1035,11 @@ fn nombre_ajuste(a: Ajuste) -> &'static str {
 
 fn nombre_transicion(t: &str) -> &'static str {
     match t {
-        "circulo" => "círculo",
-        "fundido" => "fundido",
-        "barrido" => "barrido",
-        "disolver" => "disolver",
-        "azar" => "al azar",
+        "circle" => "círculo",
+        "fade" => "fundido",
+        "wipe" => "barrido",
+        "dissolve" => "disolver",
+        "random" => "al azar",
         _ => "ninguna",
     }
 }

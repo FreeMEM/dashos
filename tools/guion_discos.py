@@ -293,7 +293,7 @@ def principal():
     if os.environ.get("DMS_SHIVA"):
         v = shell()
         if v:
-            teclear("Setting theme oscuro")
+            teclear("Setting theme dark")
             time.sleep(2)
             teclear("Setting DMS SYS:Prefs/Presets/DMS/shiva.json")
             esperar(r"\[barra\] barras: 1 configuradas", 15)

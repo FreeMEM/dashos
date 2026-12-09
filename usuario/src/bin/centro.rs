@@ -229,6 +229,8 @@ const DECO: u32 = 47;
 // Los acentos y, detrás, el monocromo (dms-barra: el `scheme-monochrome` de matugen que usa DMS en shiva) y los dos
 // temas fijos de S50: Zafiro (AmigaOS 4 y MorphOS) y Terminal (la web freemem.space), que pidió el usuario.
 const COLORES: &[(&str, u32)] = &[kit::tema::ACENTOS[0], kit::tema::ACENTOS[1], kit::tema::ACENTOS[2], kit::tema::ACENTOS[3], ("Monocromo", kit::tema::MONOCROMO), ("Zafiro", kit::tema::ZAFIRO), ("Terminal", kit::tema::TERMINAL)];
+/// S53: cómo se llama cada uno de `COLORES` en `Desktop/appearance` (`accent`).
+const ID_COLORES: [&str; COLORES.len()] = ["violet", "blue", "green", "orange", "mono", "sapphire", "terminal"];
 /// C3: el color "del fondo", tras los de la tabla.
 const DEL_FONDO: usize = COLORES.len();
 /// Las filas de Apariencia: los dos modos, los colores fijos, la paleta del fondo, (S26) el aspecto de los programas de
@@ -612,8 +614,8 @@ fn comprobar_disco() -> (i32, u64) {
 
 /// Donde se proyecta la ventana de la sesión con `archivos` (la de Wayland va en `VA`).
 const VA_ARCHIVOS: usize = 0x50_0000_0000;
-/// Rama `fondos`: los ajustes del fondo de escritorio en texto (los escriben la herramienta de fondos y la orden `Fondo`).
-const FICHERO_FONDO_ENV: &str = "Escritorio/fondo";
+/// Rama `fondos`: los ajustes del fondo de escritorio en texto (los escriben la herramienta de fondos y la orden `Wallpaper`).
+const FICHERO_FONDO_ENV: &str = "Desktop/wallpaper";
 /// S26: el aspecto de los programas de las cajas (el texto de `wayland::aspecto`). S44, parte 2: en `ENV:` (en uso) y
 /// `ENVARC:` (guardado), como los demás ajustes en texto.
 const FICHERO_CAJAS: &str = "Escritorio/cajas";
@@ -793,13 +795,13 @@ fn hex6(t: &str) -> Option<u32> {
     (t.len() == 6).then(|| u32::from_str_radix(t, 16).ok()).flatten().map(|c| 0xff00_0000 | c)
 }
 
-/// Ajustes en texto (`docs/bitacoras/ajustes-texto.md`): la apariencia es `Escritorio/apariencia` de `ENV:` (en uso)
+/// Ajustes en texto (`docs/bitacoras/ajustes-texto.md`): la apariencia es `Desktop/appearance` de `ENV:` (en uso)
 /// y de `ENVARC:` (guardada), en el formato de `kit::idioma::texto`: `modo` (claro u oscuro), `acento` (un color de
 /// `COLORES`, o `fondo`) y, con la paleta del fondo, `semilla` y `esquemas` (los colores calculados, para no
 /// calcularlos otra vez; se pueden borrar). La misma que escribe la orden `Ajuste`. Antes de entrar nadie no hay `ENV:`:
 /// vale la de fábrica (`SYS:Prefs/Env-Archive`, por `ENVARC:`) y lo que se elija queda en uso sin guardarse.
-const FICHERO_TEMA: &str = "Escritorio/apariencia";
-const CABECERA_TEMA: &str = "El tema (Ajustes > Apariencia; la orden `Ajuste tema` y `Ajuste acento`). Este fichero manda.\nmodo: claro u oscuro. acento: violeta, azul, verde, naranja, monocromo, zafiro, terminal o fondo (la paleta del fondo de escritorio).\nsemilla y esquemas: los colores del fondo, calculados por el centro de control; se pueden borrar.";
+const FICHERO_TEMA: &str = "Desktop/appearance";
+const CABECERA_TEMA: &str = "El tema (Ajustes > Apariencia; la orden `Setting theme` y `Setting accent`). Este fichero manda.\nmode: light o dark. accent: violet, blue, green, orange, mono, sapphire, terminal o wallpaper (la paleta del fondo de escritorio).\nseed y schemes: los colores del fondo, calculados por el centro de control; se pueden borrar.";
 
 /// El fichero de ajustes `fichero` de `ENV:` o, si no está, de `ENVARC:`. `Err` con el porqué ("no hay" si en ninguno).
 fn leer_ajuste(fichero: &str) -> Result<Vec<u8>, String> {
@@ -856,24 +858,24 @@ fn leer_ajuste_de(fichero: &str, capas: &[&str]) -> Result<Vec<u8>, String> {
 /// La apariencia de su texto. `Err` con el porqué.
 fn apariencia_de_texto(bytes: &[u8]) -> Result<Apariencia, String> {
     let x = kit::idioma::texto::Ajustes::leer(bytes).map_err(|_| String::from("no es texto"))?;
-    let (modo, acento) = (x.valor("modo"), x.valor("acento"));
+    let (modo, acento) = (x.valor("mode"), x.valor("accent"));
     if modo.is_none() && acento.is_none() {
         // Vacío o solo comentarios (también a medio escribir: el aviso siguiente trae lo demás): como si no estuviera.
         return Err("no hay".into());
     }
-    let oscuro = match modo.unwrap_or("claro") {
-        "claro" => false,
-        "oscuro" => true,
-        otro => return Err(alloc::format!("modo {:?} no es claro ni oscuro", otro)),
+    let oscuro = match modo.unwrap_or("light") {
+        "light" => false,
+        "dark" => true,
+        otro => return Err(alloc::format!("mode {:?} no es light ni dark", otro)),
     };
-    let acento = acento.unwrap_or("fondo");
-    if acento != "fondo" {
-        let color = COLORES.iter().position(|c| c.0.eq_ignore_ascii_case(acento)).ok_or_else(|| alloc::format!("acento {:?} no es ninguno", acento))?;
+    let acento = acento.unwrap_or("wallpaper");
+    if acento != "wallpaper" {
+        let color = ID_COLORES.iter().position(|c| c.eq_ignore_ascii_case(acento)).ok_or_else(|| alloc::format!("accent {:?} no es ninguno", acento))?;
         return Ok(Apariencia { oscuro, color, fondo: None });
     }
     // La paleta del fondo, con lo calculado si está entero (si no, se calcula al usarla).
-    let fondo = x.valor("semilla").and_then(hex6).map(|semilla| {
-        let resto: Option<Vec<u32>> = x.valor("esquemas").unwrap_or("").split_whitespace().map(hex6).collect();
+    let fondo = x.valor("seed").and_then(hex6).map(|semilla| {
+        let resto: Option<Vec<u32>> = x.valor("schemes").unwrap_or("").split_whitespace().map(hex6).collect();
         let esquemas = match resto.and_then(|v| <[u32; kit::tema::ESQUEMAS]>::try_from(v).ok()) {
             Some(e) => e,
             None => kit::tema::esquemas(semilla),
@@ -896,26 +898,26 @@ fn texto_de_apariencia(ap: &Apariencia, antes: Option<&[u8]>) -> Vec<u8> {
         x.comentar(CABECERA_TEMA);
         x
     });
-    let _ = x.poner("modo", ap.modo());
+    let _ = x.poner("mode", if ap.oscuro { "dark" } else { "light" });
     match (ap.color, ap.fondo) {
         (DEL_FONDO, f) => {
-            let _ = x.poner("acento", "fondo");
+            let _ = x.poner("accent", "wallpaper");
             match f {
                 Some(f) => {
-                    let _ = x.poner("semilla", &alloc::format!("{:06x}", f.semilla & 0xff_ffff));
+                    let _ = x.poner("seed", &alloc::format!("{:06x}", f.semilla & 0xff_ffff));
                     let colores: Vec<String> = f.esquemas.iter().map(|c| alloc::format!("{:06x}", c & 0xff_ffff)).collect();
-                    let _ = x.poner("esquemas", &colores.join(" "));
+                    let _ = x.poner("schemes", &colores.join(" "));
                 }
                 None => {
-                    x.quitar("semilla");
-                    x.quitar("esquemas");
+                    x.quitar("seed");
+                    x.quitar("schemes");
                 }
             }
         }
         (k, _) => {
-            let _ = x.poner("acento", &COLORES[k.min(COLORES.len() - 1)].0.to_lowercase());
-            x.quitar("semilla");
-            x.quitar("esquemas");
+            let _ = x.poner("accent", ID_COLORES[k.min(ID_COLORES.len() - 1)]);
+            x.quitar("seed");
+            x.quitar("schemes");
         }
     }
     x.texto().into_bytes()
@@ -980,12 +982,12 @@ fn escribir_env(fichero: &str, bytes: &[u8]) -> Result<usize, String> {
 }
 
 /// S10, "Dónde van los menús de un programa" (`docs/bitacoras/menus.md`): el ajuste de todo el sistema es
-/// `Escritorio/menus` de `ENV:` (en uso) y `ENVARC:` (guardado), clave `sitio`: `dentro` (de serie, una fila en cada
-/// ventana) o `barra` (los del programa activo en la barra de arriba, como en el Amiga). El centro lo aplica en marcha:
+/// `Desktop/menus` de `ENV:` (en uso) y `ENVARC:` (guardado), clave `place`: `window` (de serie, una fila en cada
+/// ventana) o `bar` (los del programa activo en la barra de arriba, como en el Amiga). El centro lo aplica en marcha:
 /// se lo dice al compositor, que lo reparte a todos los programas y a la barra. La misma clave que escribe la orden
 /// `Ajuste menus`.
-const FICHERO_MENUS: &str = "Escritorio/menus";
-const CABECERA_MENUS: &str = "Dónde van los menús de los programas (Ajustes > Escritorio; la orden `Ajuste menus`). Este fichero manda.\nsitio: dentro (una fila en cada ventana) o barra (los del programa activo en la barra de arriba, como en el Amiga).";
+const FICHERO_MENUS: &str = "Desktop/menus";
+const CABECERA_MENUS: &str = "Dónde van los menús de los programas (Ajustes > Escritorio; la orden `Setting menus`). Este fichero manda.\nplace: window (una fila en cada ventana) o bar (los del programa activo en la barra de arriba, como en el Amiga).";
 const SITIO_DENTRO: u32 = 0;
 const SITIO_BARRA: u32 = 1;
 /// El sitio de los menús que tiene el compositor ahora (lo último que se le puso).
@@ -995,11 +997,11 @@ static MENUS_EN_USO: AtomicU32 = AtomicU32::new(SITIO_DENTRO);
 fn leer_sitio_menus() -> Result<u32, String> {
     let bytes = leer_ajuste(FICHERO_MENUS)?;
     let x = kit::idioma::texto::Ajustes::leer(&bytes).map_err(|_| String::from("no es texto"))?;
-    match x.valor("sitio") {
+    match x.valor("place") {
         None => Err("no hay".into()),
-        Some(v) if v.eq_ignore_ascii_case("dentro") => Ok(SITIO_DENTRO),
-        Some(v) if v.eq_ignore_ascii_case("barra") => Ok(SITIO_BARRA),
-        Some(v) => Err(alloc::format!("sitio {:?} no es dentro ni barra", v)),
+        Some(v) if v.eq_ignore_ascii_case("window") => Ok(SITIO_DENTRO),
+        Some(v) if v.eq_ignore_ascii_case("bar") => Ok(SITIO_BARRA),
+        Some(v) => Err(alloc::format!("place {:?} no es window ni bar", v)),
     }
 }
 
@@ -1076,7 +1078,7 @@ fn cambiar_sitio_menus(via: &mut Option<ConVentana>) -> String {
         x.comentar(CABECERA_MENUS);
         x
     });
-    let _ = x.poner("sitio", if nuevo == SITIO_BARRA { "barra" } else { "dentro" });
+    let _ = x.poner("place", if nuevo == SITIO_BARRA { "bar" } else { "window" });
     let usado = escribir_env(FICHERO_MENUS, x.texto().as_bytes());
     let guardado = if usado.is_ok() { guardar_en_envarc(FICHERO_MENUS) } else { -1 };
     let puesto = poner_menus_en_compositor(nuevo, via);
@@ -1310,7 +1312,7 @@ fn al_fondo(pedido: &str) -> (i32, u32, u32, u32, u32, String) {
 }
 
 /// Rama `centro-vivo`: al entrar alguien, que `fondo` ponga el fondo guardado ("guardado": lo lee de
-/// `ENV:Escritorio/fondo`; si ya es el que se ve, no lo vuelve a pintar). `fondo` arranca antes que el servicio de archivos y entonces no puede
+/// `ENV:Desktop/wallpaper`; si ya es el que se ve, no lo vuelve a pintar). `fondo` arranca antes que el servicio de archivos y entonces no puede
 /// leerlo; al salir `ENV:`, la sesión y el disco ya están. La semilla del que se ve, si se ve alguno.
 fn fondo_al_entrar() -> Option<u32> {
     let (estado, semilla, w, h, ms, nombre) = al_fondo("guardado");
@@ -4050,7 +4052,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                             let nombre = lista_fondos[k as usize - FILAS_FIJAS].clone();
                             let (estado, semilla, w, h, ms, _) = al_fondo(&alloc::format!("poner {}", nombre));
                             if estado == 0 {
-                                // `fondo` ya lo apuntó en `ENV:Escritorio/fondo`: se guarda en `ENVARC:` (sin sesión, no).
+                                // `fondo` ya lo apuntó en `ENV:Desktop/wallpaper`: se guarda en `ENVARC:` (sin sesión, no).
                                 let guardado = guardar_en_envarc(FICHERO_FONDO_ENV);
                                 println!("  [centro] Fondo {}: en pantalla ({} × {}, {} ms), semilla {:06x}; guardado: {}", nombre, w, h, ms, semilla & 0xff_ffff, guardado);
                                 if ap.color == DEL_FONDO && let Err(porque) = colores_del_fondo(&mut ap, Some(semilla)) {
@@ -4352,7 +4354,7 @@ fn adios_al_compositor() {
 // ---------------------------------------------------------------------------------------------------------------
 // Ajustes en texto (`docs/bitacoras/ajustes-texto.md`): el centro vigila `ENV:` con los avisos de cambio del servicio
 // de archivos (`VIGILAR`) y aplica lo que cambie sin reiniciar nada: el idioma (`ENV:Sys/locale`, o su IFF) y el tema
-// (`ENV:Escritorio/apariencia`, que reparte el compositor a todos, la barra incluida). Lo cambie quien lo cambie: la
+// (`ENV:Desktop/appearance`, que reparte el compositor a todos, la barra incluida). Lo cambie quien lo cambie: la
 // orden `Ajuste`, un editor, otro programa.
 
 /// La marca con que llega lo que el centro se manda a sí mismo por "yo:centro" (la que le pone `inicio`).
@@ -4360,17 +4362,17 @@ const MARCA_PROPIA: u64 = u64::MAX;
 /// Cada cuánto se intenta vigilar `ENV:` mientras no se puede (antes de entrar nadie, o tras salir).
 const CADA_VIGILAR_US: u64 = 2_000_000;
 /// Lo que se vigila: `ENV:` (para ver aparecer los cajones) y los cajones de los ajustes que aplica.
-const VIGILA: [&str; 3] = ["ENV:", "ENV:Sys", "ENV:Escritorio"];
+const VIGILA: [&str; 4] = ["ENV:", "ENV:Sys", "ENV:Escritorio", "ENV:Desktop"];
 /// El tema en texto: `modo` (claro u oscuro) y `acento` (un color de `ACENTOS`, o `fondo`).
-const TEMA_TEXTO: &str = "ENV:Escritorio/apariencia";
+const TEMA_TEXTO: &str = "ENV:Desktop/appearance";
 
 /// Las vigilancias de `ENV:`: su número en el servicio (0, sin poner) y el temporizador de reintentar.
 struct Vigila {
-    ids: [u32; 3],
+    ids: [u32; VIGILA.len()],
     temporizador: u32,
     /// Lo último que se dijo de un tema de `ENV:` que no se entiende: no se repite en cada aviso.
     dicho: Option<String>,
-    /// Rama `fondos`: el último `ENV:Escritorio/fondo` visto (si cambia, el fondo es otro y, con la paleta del fondo,
+    /// Rama `fondos`: el último `ENV:Desktop/wallpaper` visto (si cambia, el fondo es otro y, con la paleta del fondo,
     /// el tema sale del nuevo).
     fondo_visto: Option<Vec<u8>>,
 }
@@ -4382,7 +4384,7 @@ fn yo() -> u32 {
 
 impl Vigila {
     fn nueva() -> Vigila {
-        Vigila { ids: [0; 3], temporizador: 0, dicho: None, fondo_visto: None }
+        Vigila { ids: [0; VIGILA.len()], temporizador: 0, dicho: None, fondo_visto: None }
     }
 
     /// Pone las vigilancias que falten (las que se pueden: sin `ENV:` no hay ninguna). Si falta alguna, el temporizador
@@ -4459,7 +4461,7 @@ fn al_cambiar_env(v: &mut Vigila, idioma: &mut Option<idiomas::Idiomas>, uso: &m
     }
     // Acaba de entrar alguien (sale `ENV:`): el fondo que tiene guardado.
     let semilla_al_entrar = if antes[0] == 0 && v.ids[0] != 0 { fondo_al_entrar() } else { None };
-    // Rama `fondos`: otro `Escritorio/fondo` (la herramienta de fondos, la orden `Fondo` o a mano): que `fondo` lo
+    // Rama `fondos`: otro `Desktop/wallpaper` (la herramienta de fondos, la orden `Wallpaper` o a mano): que `fondo` lo
     // ponga ("guardado": si ya lo puso, no lo repite) y, con la paleta del fondo, el tema sale del nuevo.
     let fondo_ahora = leer_ajuste(FICHERO_FONDO_ENV).ok();
     if semilla_al_entrar.is_some() {
@@ -4494,7 +4496,7 @@ fn al_cambiar_env(v: &mut Vigila, idioma: &mut Option<idiomas::Idiomas>, uso: &m
         *idioma = Some(nuevo);
     }
     // S10: dónde van los menús.
-    aplicar_sitio_menus("ENV:Escritorio/menus", via);
+    aplicar_sitio_menus("ENV:Desktop/menus", via);
     // Las barras del escritorio, si cambiaron.
     barra_al_dia("ENV:");
     // El tema: el de `ENV:`, si es otro que el que está en uso. Sin tema guardado, al entrar, el que está en uso (con
@@ -4582,7 +4584,7 @@ fn aplicar_al_arrancar() -> Apariencia {
         dashos::dormir_us(300_000);
     }
     // S10: los menús, si la de fábrica dice otra cosa que lo de serie.
-    aplicar_sitio_menus("ENVARC:Escritorio/menus", &mut None);
+    aplicar_sitio_menus("ENVARC:Desktop/menus", &mut None);
     // Lo calculado no se guarda: antes de entrar nadie no hay `ENV:` (se queda en uso).
     let guardado: Option<i32> = None;
     let _ = antes;

@@ -77,6 +77,9 @@ pub mod tanda;
 /// S6b, rama `cuentas`: las cuentas de usuario en `Estado:Cuentas/` (leer, comprobar, cambiar y escribir), sin
 /// dependencias: se prueba en el PC.
 pub mod cuentas;
+/// S53, fase 2: los ficheros de ajustes de `ENV:` con los nombres de antes, traducidos al pasar a `ENV:` (sin
+/// dependencias: se prueba en el PC).
+pub mod ajustes_ingles;
 #[cfg(all(target_arch = "aarch64", not(feature = "posix")))]
 mod copiar;
 /// X7a, X8: la memoria de código de un JIT en x86-64 (dos proyecciones del mismo objeto, escribir y ejecutar).

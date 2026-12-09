@@ -2908,7 +2908,7 @@ fn ram_orden(fs: &mut Fs, altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Opti
                         // Solo lo que cambió (el fichero y sus cajones), como cualquier escritura: antes, un cambio en
                         // todas las vigilancias del volumen, y la de un fichero que nadie tocó contaba uno de más (el
                         // intermitente de "[ram] Ana: avisos hostiles": 3 cambios en vez de 2 si el fondo escribía
-                        // su `ENV:Escritorio/fondo` justo entonces).
+                        // su `ENV:Desktop/wallpaper` justo entonces).
                         for &n in &tocados {
                             vig.cambio(vol, n, Cambio::Cambio);
                         }
@@ -3118,7 +3118,81 @@ fn ram_copiar(fs: &mut Fs, vol: u64, dueno: (u32, u32), de: &str, origen: &str, 
             bytes += tam;
         }
     }
+    // S53, fase 2 (`dashos::ajustes_ingles`): un ajuste guardado con el nombre de antes, y no con el nuevo, va a `ENV:`
+    // con el nuevo, traducido. En el disco no se toca nada: al guardarlo la persona, se guarda con el nombre nuevo.
+    if origen.trim_matches('/') == "Prefs/Env-Archive" {
+        for f in dashos::ajustes_ingles::FICHEROS {
+            let viejo = leer_bajo(fs, de, partida, f.viejo);
+            let nuevo_esta = f.viejo != f.nuevo && leer_bajo(fs, de, partida, f.nuevo).is_some();
+            let Some((datos, modo)) = viejo.filter(|_| !nuevo_esta) else { continue };
+            let mut salida = Vec::new();
+            if salida.try_reserve_exact(datos.len() * 2).is_err() {
+                continue;
+            }
+            salida.resize(datos.len() * 2, 0);
+            let Some(n) = dashos::ajustes_ingles::traducir(f, &datos, &mut salida) else { continue };
+            let (dir, nombre) = f.nuevo.rsplit_once('/').unwrap_or(("", f.nuevo));
+            let mut hasta = llegada;
+            for parte in dir.split('/').filter(|p| !p.is_empty()) {
+                hasta = cajon(fs, hasta, parte)?;
+            }
+            if fs.medidas(vol).1 < (n as u64).saturating_add(RESERVA_RAM) {
+                return Err(Error::new(ENOSPC));
+            }
+            let modo = Node::MODE_FILE | (modo & 0o777);
+            fs.tx_in(vol, |tx| {
+                let n_ = match tx.find_node(hasta, nombre) {
+                    Ok(n) if n.data().is_dir() => return Err(Error::new(EISDIR)),
+                    Ok(n) => {
+                        tx.truncate_node(n.ptr(), 0, hora.0, hora.1)?;
+                        n.ptr()
+                    }
+                    Err(_) => tx.create_node(hasta, nombre, modo, hora.0, hora.1)?.ptr(),
+                };
+                tx.write_node(n_, 0, &salida[..n], hora.0, hora.1)?;
+                let mut d = tx.read_tree(n_)?;
+                d.data_mut().set_uid(dueno.0);
+                d.data_mut().set_gid(dueno.1);
+                d.data_mut().set_mode(modo);
+                tx.sync_tree(d)
+            })?;
+            println!("  [archivos] ENV:{} con el nombre de antes ({}): pasado a ENV:{}", f.nuevo, f.viejo, f.nuevo);
+            ficheros += 1;
+            bytes += n as u64;
+        }
+    }
     Ok((ficheros, bytes))
+}
+
+/// Un fichero `camino` bajo el cajón `desde` del volumen `de` del disco, sin mirar permisos: sus bytes y su modo.
+/// `None` si no está, no es un fichero o pasa de `COPIA_FICHERO_MAX`.
+fn leer_bajo(fs: &mut Fs, de: u64, desde: TreePtr<Node>, camino: &str) -> Option<(Vec<u8>, u16)> {
+    fs.disco
+        .tx_in(de, |tx| {
+            let mut n = tx.read_tree(desde)?;
+            for parte in camino.split('/').filter(|p| !p.is_empty()) {
+                let hijo = tx.find_node(n.ptr(), parte)?.ptr();
+                n = tx.read_tree(hijo)?;
+            }
+            let tam = n.data().size();
+            if !n.data().is_file() || tam > COPIA_FICHERO_MAX {
+                return Err(Error::new(EINVAL));
+            }
+            let mut datos = Vec::new();
+            datos.try_reserve_exact(tam as usize).map_err(|_| Error::new(ENOMEM))?;
+            datos.resize(tam as usize, 0);
+            let mut hecho = 0;
+            while hecho < datos.len() {
+                let k = tx.read_node_inner(&n, hecho as u64, &mut datos[hecho..])?;
+                if k == 0 {
+                    break;
+                }
+                hecho += k;
+            }
+            datos.truncate(hecho);
+            Ok((datos, n.data().mode()))
+        })
+        .ok()
 }
 
 /// `RAM_GUARDAR`: `Env/<fichero>` del volumen en memoria `vol` a `Prefs/Env-Archive/<fichero>` del volumen del disco

@@ -19,7 +19,7 @@ Uso (lo lanza `tools/prueba_uefi.sh` con DMS_CAPTURAS=prefijo): guion_dms.py MON
    (PREFIJO.16-procesos-tanda, en la ventana del sistema) y luego con la contraseña de Ana.
 
 Con DMS_SHIVA=1 (solo para las capturas con el aspecto del usuario), tras entrar abre un Shell y pone el tema oscuro y
-la barra de shiva (`Setting theme oscuro`, `Setting DMS SYS:Prefs/Presets/DMS/shiva.json`).
+la barra de shiva (`Setting theme dark`, `Setting DMS SYS:Prefs/Presets/DMS/shiva.json`).
 
 Cada captura queda también en PNG. Lo que hace, con la hora, en PREFIJO.guion.txt.
 """
@@ -243,7 +243,7 @@ def shiva():
     time.sleep(2)
     if v:
         clic(int(v[-1][0]) + 120, max(int(v[-1][1]) - 20, 1))
-    teclear("Setting theme oscuro")
+    teclear("Setting theme dark")
     time.sleep(2)
     teclear("Setting DMS SYS:Prefs/Presets/DMS/shiva.json")
     esperar(r"\[barra\] barras: 1 configuradas", 15, marca)

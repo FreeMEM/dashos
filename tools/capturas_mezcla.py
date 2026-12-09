@@ -378,7 +378,7 @@ def correr(m, salida):
             break
     sx, sy, san, sal = map(int, w) if w else (40, 120, 656, 496)
     time.sleep(2)
-    m.escribir("Setting theme oscuro", (sx + san // 2, sy + 150), borrar="ctrl-x", ventana="shell")
+    m.escribir("Setting theme dark", (sx + san // 2, sy + 150), borrar="ctrl-x", ventana="shell")
     time.sleep(1.5)
     m.escribir("Setting DMS SYS:Prefs/Presets/DMS/shiva.json SAVE", (sx + san // 2, sy + 150), borrar="ctrl-x",
                ventana="shell")
