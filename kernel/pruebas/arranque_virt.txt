@@ -130,8 +130,8 @@ DashOS en marcha con 4 núcleos.
 # El desplegable de Ajustes: un clic lo abre (el menú, dentro de la ventana) y otro, en la segunda opción, la elige.
 ~│   [ajustes] menú abierto; la segunda opción en (
 ~│   [ajustes] el desplegable dice: Destello
-#[arm: Dash compila para ARM; en x86 no hay `dash-ventana`
-# Las ventanas de Dash en DashOS (kit-c): un programa de Dash con mui_* (`kit-c/pruebas/ventana.dash`, compilado con
+# Las ventanas de Dash en DashOS (kit-c), en ARM y en x86 (antes solo en ARM: en x86 no había `dash-ventana`; ahora
+# Dash compila para los dos, y sin esperar sus líneas la captura final salía con su ventana a medias encima): un programa de Dash con mui_* (`kit-c/pruebas/ventana.dash`, compilado con
 # `./dash --dashos` al hacer la imagen; sin Dash no está y estas líneas faltan) abre su ventana con el kit (Material 3),
 # y el guion pulsa su botón "Añadir": añade una línea a la lista y cambia el texto. Su título y su primera línea, del
 # catálogo en castellano de su cajón (Estado/Servicios/dash-ventana/Locale/Catalogs/español/), por el servicio de
@@ -159,7 +159,6 @@ DashOS en marcha con 4 núcleos.
 ~│   [selector] el usuario elige la carpeta Pruebas: se cede para leer y escribir: 0 (hueco 3)
 ~│ [dash-ventana] guardada en Carpeta:dash-lista.txt: true, leída igual true, borrada true
 ~│ [dash-ventana] fin
-#]
 # W8: el cursor entra en una ventana; el clic le da el teclado y le llega la "a".
 ~│   [ventana] ratón dentro
 ~│   [ventana] tecla 30 recibida
