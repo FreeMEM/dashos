@@ -3,6 +3,12 @@
 //! libre del mapa de un proceso, docs/referencia/kernel.md), salvo con `MAP_FIXED`.
 //!
 //! Sin montón: la tabla de trozos es fija, porque quien pide memoria aquí es el propio asignador de relibc.
+//!
+//! **Ficheros (P4).** Un fichero proyectado es memoria anónima con lo que tiene el fichero copiado dentro (lo que pasa
+//! de su final, a cero). Con `MAP_SHARED` y para escribir, lo cambiado vuelve al fichero con `msync` y al quitarla
+//! (`munmap`, o al tapar el tramo con otro `MAP_FIXED`), hasta el tamaño que tenga el fichero entonces; la proyección
+//! retiene el fichero aunque el programa cierre su descriptor. Lo que otro escriba en el fichero no se ve en la
+//! proyección, y dos proyecciones del mismo fichero no se ven entre ellas: cada una es su copia.
 
 use crate::{ENOMEM, ENOSYS, EINVAL, ENODEV, error};
 use core::cell::UnsafeCell;
@@ -17,6 +23,7 @@ const MAX_TROZOS: usize = 4096;
 
 const PROT_WRITE: usize = 2;
 const PROT_EXEC: usize = 4;
+const MAP_SHARED: usize = 0x01;
 const MAP_FIXED: usize = 0x10;
 const MAP_ANONYMOUS: usize = 0x20;
 const MAP_FIXED_NOREPLACE: usize = 0x10_0000;
@@ -43,6 +50,78 @@ struct Cerrada {
 
 // SAFETY: la tabla solo se toca con el cerrojo tomado (`con_tabla`).
 unsafe impl Sync for Cerrada {}
+
+/// Las proyecciones de ficheros con `MAP_SHARED` y para escribir: dónde, cuánto, el abierto retenido y desde dónde.
+#[derive(Clone, Copy)]
+struct Compartida {
+    va: usize,
+    largo: usize,
+    abierto: usize,
+    desde: u64,
+}
+
+const MAX_COMPARTIDAS: usize = 64;
+
+struct Compartidas {
+    cerrojo: dashos::hilos::Cerrojo,
+    lista: UnsafeCell<([Option<Compartida>; MAX_COMPARTIDAS],)>,
+}
+
+// SAFETY: la lista solo se toca con el cerrojo tomado.
+unsafe impl Sync for Compartidas {}
+
+static COMPARTIDAS: Compartidas = Compartidas { cerrojo: dashos::hilos::Cerrojo::nuevo(), lista: UnsafeCell::new(([None; MAX_COMPARTIDAS],)) };
+
+fn con_compartidas<R>(f: impl FnOnce(&mut [Option<Compartida>; MAX_COMPARTIDAS]) -> R) -> R {
+    COMPARTIDAS.cerrojo.tomar();
+    // SAFETY: el cerrojo está tomado.
+    let r = f(unsafe { &mut (*COMPARTIDAS.lista.get()).0 });
+    COMPARTIDAS.cerrojo.soltar();
+    r
+}
+
+/// Devuelve al fichero lo de las proyecciones compartidas que caen en `[va, va + largo)`; con `soltar`, además las
+/// olvida y suelta su fichero.
+fn devolver(va: usize, largo: usize, soltar: bool) -> Result<(), isize> {
+    let afectadas: [Option<Compartida>; MAX_COMPARTIDAS] = con_compartidas(|l| {
+        let mut v = [None; MAX_COMPARTIDAS];
+        for (i, c) in l.iter_mut().enumerate() {
+            if let Some(x) = *c
+                && x.va < va + largo
+                && va < x.va + x.largo
+            {
+                v[i] = Some(x);
+                if soltar {
+                    *c = None;
+                }
+            }
+        }
+        v
+    });
+    let mut r = Ok(());
+    for x in afectadas.into_iter().flatten() {
+        // SAFETY: la proyección es del programa y sigue puesta (se quita después).
+        let datos = unsafe { core::slice::from_raw_parts(x.va as *const u8, x.largo) };
+        if let Err(e) = crate::ficheros::escribir_retenido(x.abierto, x.desde, datos) {
+            r = Err(e);
+        }
+        if soltar {
+            crate::ficheros::soltar_retenido(x.abierto);
+        }
+    }
+    r
+}
+
+/// `msync`: lo cambiado en las proyecciones compartidas de ese tramo, al fichero.
+pub fn msync(dir: usize, largo: usize, _banderas: usize) -> usize {
+    if dir % PAGINA != 0 {
+        return error(EINVAL);
+    }
+    match devolver(dir, largo.max(1), false) {
+        Ok(()) => 0,
+        Err(e) => error(e),
+    }
+}
 
 static TABLA: Cerrada = Cerrada {
     cerrojo: dashos::hilos::Cerrojo::nuevo(),
@@ -104,13 +183,12 @@ fn quitar(t: &mut Tabla, va: usize, largo: usize) {
     }
 }
 
-pub fn mmap(dir: usize, largo: usize, prot: usize, banderas: usize, _fd: isize, _desplazamiento: usize) -> usize {
+pub fn mmap(dir: usize, largo: usize, prot: usize, banderas: usize, fd: isize, desplazamiento: usize) -> usize {
     if largo == 0 {
         return error(EINVAL);
     }
     if banderas & MAP_ANONYMOUS == 0 {
-        // Ficheros proyectados: P4.
-        return error(ENODEV);
+        return mmap_fichero(dir, largo, prot, banderas, fd, desplazamiento);
     }
     if prot & PROT_EXEC != 0 {
         return error(ENOSYS);
@@ -123,6 +201,7 @@ pub fn mmap(dir: usize, largo: usize, prot: usize, banderas: usize, _fd: isize, 
     con_tabla(|t| {
         let va = if fija {
             if banderas & MAP_FIXED != 0 {
+                let _ = devolver(dir, largo, true);
                 quitar(t, dir, largo);
             }
             dir
@@ -156,10 +235,66 @@ pub(crate) fn reservar(largo: usize) -> Option<usize> {
     ((r as isize) > 0).then_some(r)
 }
 
+/// Un fichero proyectado: memoria anónima para escribir (para copiar el fichero dentro) con su contenido.
+fn mmap_fichero(dir: usize, largo: usize, prot: usize, banderas: usize, fd: isize, desplazamiento: usize) -> usize {
+    if fd < 0 || desplazamiento % PAGINA != 0 {
+        return error(if fd < 0 { crate::EBADF } else { EINVAL });
+    }
+    // Que sea un fichero (no la consola ni un socket), y retenido si los cambios han de volver a él.
+    let compartida = banderas & MAP_SHARED != 0 && prot & PROT_WRITE != 0;
+    let retenido = match crate::ficheros::retener(fd as usize) {
+        Ok(x) => x,
+        Err(e) => return error(if e == crate::EBADF { e } else { ENODEV }),
+    };
+    if !compartida {
+        crate::ficheros::soltar_retenido(retenido.0);
+    }
+    let va = mmap(dir, largo, PROT_WRITE | 1, (banderas & !MAP_SHARED) | MAP_ANONYMOUS, -1, 0);
+    if (va as isize) < 0 {
+        if compartida {
+            crate::ficheros::soltar_retenido(retenido.0);
+        }
+        return va;
+    }
+    let largo = largo.div_ceil(PAGINA) * PAGINA;
+    // SAFETY: la memoria que se acaba de poner.
+    let buf = unsafe { core::slice::from_raw_parts_mut(va as *mut u8, largo) };
+    let mut hecho = 0;
+    while hecho < largo {
+        match crate::ficheros::leer_en(fd as usize, &mut buf[hecho..], (desplazamiento + hecho) as u64) {
+            Ok(0) => break,
+            Ok(n) => hecho += n,
+            Err(e) => {
+                munmap(va, largo);
+                if compartida {
+                    crate::ficheros::soltar_retenido(retenido.0);
+                }
+                return error(e);
+            }
+        }
+    }
+    if compartida {
+        let puesta = con_compartidas(|l| match l.iter_mut().find(|c| c.is_none()) {
+            Some(c) => {
+                *c = Some(Compartida { va, largo, abierto: retenido.0, desde: desplazamiento as u64 });
+                true
+            }
+            None => false,
+        });
+        if !puesta {
+            munmap(va, largo);
+            crate::ficheros::soltar_retenido(retenido.0);
+            return error(ENOMEM);
+        }
+    }
+    va
+}
+
 pub fn munmap(dir: usize, largo: usize) -> usize {
     if dir % PAGINA != 0 || largo == 0 {
         return error(EINVAL);
     }
+    let _ = devolver(dir, largo.div_ceil(PAGINA) * PAGINA, true);
     con_tabla(|t| quitar(t, dir, largo.div_ceil(PAGINA) * PAGINA));
     0
 }

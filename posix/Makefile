@@ -37,7 +37,7 @@ ENLAZAR = ld.lld -static -nostdlib --no-pie -z separate-loadable-segments -z nor
 
 all: $(if $(ARCH),$(ARCH),$(ARCHS))
 
-PRUEBAS_C := hola ficheros hilos red
+PRUEBAS_C := hola ficheros hilos red espera
 
 $(ARCHS): %: target/%/sysroot/lib/libc.a target/%/sysroot/lib/crt0.o target/%/sysroot/include/stdio.h $(foreach p,$(PRUEBAS_C),target/%/$(p))
 
@@ -93,7 +93,7 @@ target/%/sysroot/include/stdio.h: target/%/librelibc.a
 		fi; \
 	done
 
-# Los programas de prueba (pruebas/*.c): `hola` e `hilos` van en las pruebas del arranque; `ficheros` y `red`, al disco
+# Los programas de prueba (pruebas/*.c): `hola`, `hilos` y `espera` van en las pruebas del arranque; `ficheros` y `red`, al disco
 # como `C:posix-ficheros` y `C:posix-red` (los ejecuta el guion del Shell).
 define programa_c
 target/$(1)/$(2): pruebas/$(2).c target/$(1)/sysroot/lib/libc.a target/$(1)/sysroot/lib/crt0.o target/$(1)/sysroot/include/stdio.h

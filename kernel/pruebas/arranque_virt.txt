@@ -1010,6 +1010,7 @@ DashOS en marcha con 4 núcleos.
 #[arm: POSIX (docs/POSIX_LOOP.md): `C:posix-ficheros`, un programa de C con relibc, desde el guion del Shell. En x86, aún no.
 ~│   [shell] posix-ficheros: 2 argumentos: [uno] [dos tres]
 ~│   [shell] posix-ficheros: el cajón actual es /Home
+~│   [shell] posix-ficheros: mmap compartido: lo escrito vuelve al fichero bien
 ~│   [shell] posix-ficheros: readdir de la raíz (los volúmenes) bien
 ~│   [shell] posix-ficheros: rmdir bien
 ~│   [shell] posix-ficheros: por la salida de errores

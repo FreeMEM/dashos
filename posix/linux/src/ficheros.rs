@@ -14,7 +14,7 @@
 //! Lo que no hace todavía: permisos al crear (va lo de serie del servicio, 0644 menos la máscara), `rename` que pisa
 //! (borra antes el destino: no es atómico), `fstatfs`, tuberías.
 
-use crate::{EBADF, EFAULT, EINVAL, ENOENT, ESPIPE, error};
+use crate::{EBADF, EFAULT, EINVAL, ENODEV, ENOENT, ESPIPE, error};
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::cell::UnsafeCell;
@@ -83,6 +83,8 @@ enum Clase {
     Zocalo(*mut crate::zocalos::Zocalo),
     /// Un fichero que da la capa (`/etc/resolv.conf`, `/etc/hosts`): solo para leer.
     Propio(&'static [u8]),
+    /// P4: `epoll`, `timerfd` o `eventfd` (`espera.rs`).
+    Objeto(crate::espera::Objeto),
 }
 
 /// Los ficheros que da la capa, en `/etc`: el servidor de nombres es el de la capa (`zocalos.rs`, `DNS_PROPIO`), que
@@ -287,7 +289,12 @@ impl Estado {
         if fd <= 2 {
             CONSOLA_CAMBIADA.store(true, Ordering::Relaxed);
         }
-        let ab = self.abiertos[k].as_mut().ok_or(EBADF)?;
+        self.soltar_abierto(k)
+    }
+
+    /// Una referencia menos al abierto `k` (de un descriptor o de una proyección de `mmap`); con la última, se cierra.
+    fn soltar_abierto(&mut self, k: usize) -> Result<(), isize> {
+        let ab = self.abiertos.get_mut(k).and_then(|a| a.as_mut()).ok_or(EBADF)?;
         ab.refs -= 1;
         if ab.refs == 0 {
             let ab = self.abiertos[k].take().unwrap();
@@ -479,6 +486,9 @@ fn slice_mut<'a>(p: *mut u8, n: usize) -> Result<&'a mut [u8], isize> {
 
 /// Escribe en `fd`, en su posición (`en` = `None`) o en `en` sin moverla (`pwrite`).
 fn escribir_en(fd: usize, datos: &[u8], en: Option<u64>) -> Result<usize, isize> {
+    if let Some(r) = crate::espera::escribir(fd, datos) {
+        return r;
+    }
     if let Some(errores) = consola_directa(fd) {
         if en.is_some() {
             return Err(ESPIPE);
@@ -525,6 +535,9 @@ fn escribir_en(fd: usize, datos: &[u8], en: Option<u64>) -> Result<usize, isize>
 
 /// Lee de `fd`, en su posición o en `en` sin moverla (`pread`).
 fn leer_de(fd: usize, buf: &mut [u8], en: Option<u64>) -> Result<usize, isize> {
+    if let Some(r) = crate::espera::leer(fd, buf) {
+        return r;
+    }
     let (consola, es_zocalo) = clase_rapida(fd)?;
     if es_zocalo {
         return crate::zocalos::recibir(fd, buf, false).map(|r| r.0);
@@ -617,7 +630,7 @@ pub fn lseek(fd: usize, desp: i64, desde: usize) -> usize {
     r(con_estado(|e| {
         let ab = e.abierto(fd)?;
         let fin = match &ab.clase {
-            Clase::Consola(_) | Clase::Zocalo(_) => return Err(ESPIPE),
+            Clase::Consola(_) | Clase::Zocalo(_) | Clase::Objeto(_) => return Err(ESPIPE),
             Clase::Propio(d) => d.len() as i64,
             Clase::Fichero { tam, .. } => *tam as i64,
             Clase::Cajon { .. } => {
@@ -657,6 +670,12 @@ pub fn fstat(fd: usize, st: *mut u8) -> usize {
             Clase::Propio(d) => poner_stat(st, &Datos { tipo: a::FICHERO, modo: 0o444, ..Default::default() }, 7, d.len() as u64),
             Clase::Fichero { datos, tam, asa, .. } => poner_stat(st, datos, *asa as u64 | 1 << 40, *tam),
             Clase::Cajon { datos, camino, .. } => poner_stat(st, datos, inodo(camino), 0),
+            Clase::Objeto(_) => {
+                let r = stat_consola(st);
+                // SAFETY: `stat_consola` comprobó el puntero; el modo, en el byte 24: sin tipo, como un anon_inode.
+                unsafe { (st.add(24) as *mut u32).write_unaligned(0o600) };
+                r
+            }
         })
     }))
 }
@@ -898,6 +917,7 @@ pub fn fcntl(fd: usize, orden: usize, arg: usize) -> usize {
                 Clase::Propio(_) => O_RDONLY,
                 // SAFETY: el zócalo vive mientras su descriptor esté abierto.
                 Clase::Zocalo(z) => 2 | if unsafe { (**z).no_bloquea } { O_NONBLOCK } else { 0 },
+                Clase::Objeto(_) => 2,
             })
         })),
         _ => error(EINVAL),
@@ -957,4 +977,98 @@ pub(crate) fn zocalo(fd: usize) -> Option<*mut crate::zocalos::Zocalo> {
         Clase::Zocalo(z) => Some(z),
         _ => None,
     })
+}
+
+/// P4: con el objeto de `espera.rs` del descriptor `fd` (si lo es), con el cerrojo tomado: `None` si `fd` no está
+/// abierto o es otra cosa.
+pub(crate) fn con_objeto<R>(fd: usize, f: impl FnOnce(&mut crate::espera::Objeto) -> R) -> Option<R> {
+    con_estado(|e| match &mut e.abierto(fd).ok()?.clase {
+        Clase::Objeto(o) => Some(f(o)),
+        _ => None,
+    })
+}
+
+/// Un descriptor nuevo para un objeto de `espera.rs`.
+pub(crate) fn nuevo_objeto(o: crate::espera::Objeto) -> usize {
+    r(con_estado(|e| {
+        let fd = e.fd_libre(0)?;
+        let k = e.nuevo_abierto(Clase::Objeto(o));
+        e.fds[fd] = Some(k);
+        Ok(fd)
+    }))
+}
+
+/// Lo que está listo de `fd` sin bloquear, con los bits de `poll` (`POLLNVAL` si no está abierto), y cuándo vence si
+/// es un temporizador. Los ficheros y cajones siempre están listos; la entrada interactiva de un Shell, solo si ya hay
+/// algo leído (si no, `ENTRADA_VACIA`).
+pub(crate) fn listo(fd: usize) -> (u32, Option<u64>) {
+    use crate::espera::*;
+    if let Some(z) = zocalo(fd) {
+        // SAFETY: el zócalo vive mientras su descriptor esté abierto.
+        return (crate::zocalos::listo(unsafe { &mut *z }), None);
+    }
+    con_estado(|e| {
+        let Ok(ab) = e.abierto(fd) else { return (POLLNVAL, None) };
+        match &ab.clase {
+            Clase::Consola(0) => {
+                if !crate::consola::entrada_interactiva() || crate::consola::hay_leido() {
+                    (POLLIN | POLLRDNORM, None)
+                } else {
+                    (ENTRADA_VACIA, None)
+                }
+            }
+            Clase::Consola(_) => (POLLOUT | POLLWRNORM, None),
+            Clase::Fichero { acceso, .. } => {
+                let mut r = 0;
+                if *acceso != 1 {
+                    r |= POLLIN | POLLRDNORM;
+                }
+                if *acceso != O_RDONLY {
+                    r |= POLLOUT | POLLWRNORM;
+                }
+                (r, None)
+            }
+            Clase::Cajon { .. } | Clase::Propio(_) => (POLLIN | POLLRDNORM, None),
+            Clase::Objeto(o) => o.listo(),
+            Clase::Zocalo(_) => (0, None),
+        }
+    })
+}
+
+/// P4 (`mmap` de ficheros): una referencia más al abierto de `fd`, que sigue aunque el programa cierre el descriptor.
+/// Solo de un fichero: devuelve su número y el tamaño de ahora.
+pub(crate) fn retener(fd: usize) -> Result<(usize, u64), isize> {
+    con_estado(|e| {
+        let k = e.fds.get(fd).copied().flatten().ok_or(EBADF)?;
+        let ab = e.abiertos[k].as_mut().ok_or(EBADF)?;
+        let Clase::Fichero { tam, .. } = ab.clase else { return Err(ENODEV) };
+        ab.refs += 1;
+        Ok((k, tam))
+    })
+}
+
+/// Suelta lo que dio `retener`.
+pub(crate) fn soltar_retenido(k: usize) {
+    con_estado(|e| {
+        let _ = e.soltar_abierto(k);
+    });
+}
+
+/// Escribe en el fichero retenido `k`, desde `desde`, como mucho hasta su tamaño de ahora (lo de una proyección que
+/// pasa del final no va al fichero, como en Linux).
+pub(crate) fn escribir_retenido(k: usize, desde: u64, datos: &[u8]) -> Result<(), isize> {
+    con_estado(|e| {
+        let ab = e.abiertos.get_mut(k).and_then(|a| a.as_mut()).ok_or(EBADF)?;
+        let Clase::Fichero { asa, tam, .. } = ab.clase else { return Err(EBADF) };
+        if desde >= tam {
+            return Ok(());
+        }
+        let n = ((tam - desde) as usize).min(datos.len());
+        e.sis.as_mut().ok_or(EBADF)?.escribir(asa, desde, &datos[..n]).map_err(errno)
+    })
+}
+
+/// Lee del fichero `fd` desde `desde` sin mover su posición (para `mmap`): cuántos bytes.
+pub(crate) fn leer_en(fd: usize, buf: &mut [u8], desde: u64) -> Result<usize, isize> {
+    leer_de(fd, buf, Some(desde))
 }

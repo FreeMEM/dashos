@@ -762,11 +762,14 @@ static POSIX_HOLA: &[u8] = include_bytes!("../../posix/target/x86_64/hola");
 /// P2: hilos de POSIX (`posix/pruebas/hilos.c`): mutex, condición, join, TLS y `gettid` de cada hilo, y 300 hilos
 /// seguidos (más de los 256 sin unir que deja el kernel). Sale con 43.
 static POSIX_HILOS: &[u8] = include_bytes!("../../posix/target/x86_64/hilos");
+/// P4: esperar a varios descriptores (`posix/pruebas/espera.c`): `eventfd`, `poll` con un hilo y con plazo, `timerfd`,
+/// `epoll` y `select`. Sale con 44.
+static POSIX_ESPERA: &[u8] = include_bytes!("../../posix/target/x86_64/espera");
 
 fn prueba_posix() {
     use objetos::Fin;
     llamadas::SALIDAS_VISIBLES.store(true, Ordering::Relaxed);
-    for (elf, nombre, codigo, tarea) in [(POSIX_HOLA, "hola de C", 42, "P1a: un programa de C con relibc"), (POSIX_HILOS, "hilos de C", 43, "P2: hilos de POSIX con relibc")] {
+    for (elf, nombre, codigo, tarea) in [(POSIX_HOLA, "hola de C", 42, "P1a: un programa de C con relibc"), (POSIX_HILOS, "hilos de C", 43, "P2: hilos de POSIX con relibc"), (POSIX_ESPERA, "espera de C", 44, "P4: poll, epoll, select, timerfd y eventfd con relibc")] {
         let Some(grupo) = crate::cupo::Cupo::raiz().hijo(256 << 20) else { return };
         let fin = lanzar_elf_en(elf, alloc::vec::Vec::new(), 2, grupo.clone()).and_then(|c| esperar_fin(&c, 6000));
         let usado = esperar_cero(&grupo);

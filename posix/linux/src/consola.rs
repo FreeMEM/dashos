@@ -38,6 +38,9 @@ unsafe impl Sync for Leido {}
 
 static LEIDO: Leido = Leido { cerrojo: AtomicBool::new(false), b: UnsafeCell::new(([0; p::POR_LECTURA], 0, 0)) };
 
+/// P4: `rellenar` vio el final de la entrada: la próxima lectura da 0 sin preguntar otra vez.
+static FIN_VISTO: AtomicBool = AtomicBool::new(false);
+
 /// Manda `orden` y `cuerpo` por la puerta y espera la respuesta: el estado, las señales y lo que traiga en `r`.
 fn pedir(orden: u32, cuerpo: &[u8], r: &mut [u8; 256]) -> Option<(i32, u32, usize)> {
     let l = lanzado();
@@ -113,14 +116,51 @@ pub(crate) fn escribir(errores: bool, datos: &[u8]) {
     }
 }
 
+/// Si hay algo leído esperando en el búfer (o el final ya visto): leer no bloquea.
+pub(crate) fn hay_leido() -> bool {
+    tomar();
+    // SAFETY: con el cerrojo tomado.
+    let (_, desde, hasta) = unsafe { &*LEIDO.b.get() };
+    let r = desde < hasta || FIN_VISTO.load(Ordering::Relaxed);
+    LEIDO.cerrojo.store(false, Ordering::Release);
+    r
+}
+
+fn tomar() {
+    while LEIDO.cerrojo.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
+        core::hint::spin_loop();
+    }
+}
+
+/// P4: espera a que haya algo que leer (una línea del Shell) y lo deja en el búfer, para `poll`.
+pub(crate) fn rellenar() {
+    if !con_shell() || hay_leido() {
+        return;
+    }
+    let mut b = [0u8; p::POR_LECTURA];
+    let n = leer(&mut b);
+    tomar();
+    // SAFETY: con el cerrojo tomado.
+    let (guardado, desde, hasta) = unsafe { &mut *LEIDO.b.get() };
+    if n == 0 {
+        FIN_VISTO.store(true, Ordering::Relaxed);
+    } else {
+        // Delante de lo que pudiera quedar (no queda: `leer` solo pregunta con el búfer vacío).
+        let resto = *hasta - *desde;
+        let total = (n + resto).min(p::POR_LECTURA);
+        guardado.copy_within(*desde..*desde + (total - n), n);
+        guardado[..n].copy_from_slice(&b[..n]);
+        (*desde, *hasta) = (0, total);
+    }
+    LEIDO.cerrojo.store(false, Ordering::Release);
+}
+
 /// Lee de la entrada: cuántos bytes (0 al final).
 pub(crate) fn leer(buf: &mut [u8]) -> usize {
     if !con_shell() || buf.is_empty() {
         return 0;
     }
-    while LEIDO.cerrojo.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
-        core::hint::spin_loop();
-    }
+    tomar();
     // SAFETY: con el cerrojo tomado.
     let (guardado, desde, hasta) = unsafe { &mut *LEIDO.b.get() };
     let n = if *desde < *hasta {
@@ -128,6 +168,8 @@ pub(crate) fn leer(buf: &mut [u8]) -> usize {
         buf[..n].copy_from_slice(&guardado[*desde..*desde + n]);
         *desde += n;
         n
+    } else if FIN_VISTO.swap(false, Ordering::Relaxed) {
+        0
     } else {
         let mut r = [0u8; 256];
         match pedir(p::LEER, &[], &mut r) {

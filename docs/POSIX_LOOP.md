@@ -38,7 +38,7 @@ semántica de cada llamada sale de las páginas de manual (man-pages) y de lo qu
 | P1c | Argumentos y entorno al lanzar (de `sesiones`, del Shell nativo) y la salida estándar a una consola de verdad | hecho en ARM (x86: falta su disco) |
 | P2 | Hilos: `clone` sobre `hilo_crear` y `futex` | hecho |
 | P3 | Sockets sobre el servicio de red, DNS | hecho (probado en ARM) |
-| P4 | `mmap` de ficheros, `poll`/`select`, temporizadores, la terminal (`ioctl`) | |
+| P4 | `mmap` de ficheros, `poll`/`select`, temporizadores, la terminal (`ioctl`) | hecho salvo el modo crudo de la terminal (falta en el Shell) |
 | P5 | Señales y `posix_spawn` | |
 | P6 | Rust con `std` (para Linux, sobre relibc) y los primeros programas de Hangar | |
 
@@ -151,3 +151,29 @@ semántica de cada llamada sale de las páginas de manual (man-pages) y de lo qu
   programas de C ya no caben en 512 KB: el disco de esa prueba crece 1 MB; la comprobación final del disco los cuenta.
 - Sin probar: `arranque-x86` (lleva el `hostfwd` y el `red_entra.py` de más, y `sesiones` con la red; sus esperados no
   cambian), y los sockets en x86.
+
+### 2026-12-09: P4, esperar y proyectar ficheros
+
+Tarea N6 de la noche del 2026-12-08 (lo que pidió el usuario: zsh y BusyBox nativos, "que `ls` sea `ls`").
+
+- `espera.rs`: `poll` (x86), `ppoll`, `epoll_create1`, `epoll_ctl`, `epoll_pwait`, `epoll_pwait2` (y en x86
+  `epoll_create`, `epoll_wait` y `eventfd`), `timerfd_create`, `timerfd_settime`, `timerfd_gettime` y `eventfd2`. El
+  `select` de relibc va sobre `epoll`, así que con esto también vale `select`/`pselect`. Los temporizadores y los
+  contadores son descriptores de la tabla de `ficheros.rs` (`Clase::Objeto`).
+- **Cómo espera**: DashOS no tiene una llamada para dormir a la vez por varias cosas, así que se mira cada descriptor
+  sin bloquear (`ficheros::listo`: los ficheros siempre listos; los sockets por sus anillos y su fase; un oyente
+  acepta sin esperar y guarda la entrada para el `accept` siguiente) y, si nada está listo, se duerme de 1 a 10 ms,
+  sin pasar del plazo ni del próximo temporizador. **La entrada de un Shell** no se puede mirar sin bloquear: sin plazo,
+  se lee una línea al búfer de la consola y entonces está lista; con plazo, solo si ya hay algo leído. Mientras se lee
+  esa línea, lo demás no se mira (falta una lectura con plazo en el protocolo del Shell).
+- `epoll` es de nivel (`EPOLLET` se trata igual); `EPOLLONESHOT` se cumple. La `epoll_event` es de 16 bytes también en
+  x86-64: la de Linux va empaquetada (12), pero la de relibc no, y quien la usa es relibc (la primera prueba de
+  `select` lo destapó: veía uno de dos).
+- **`mmap` de ficheros** (`memoria.rs`): memoria anónima con el fichero copiado dentro. Con `MAP_SHARED` y para
+  escribir, lo cambiado vuelve al fichero con `msync` y al quitarla (también si el programa ya cerró el descriptor: la
+  proyección retiene el fichero). Cada proyección es su copia: no ve lo que otro escribe después.
+- relibc no trae `<sys/eventfd.h>` ni `<sys/timerfd.h>`: la prueba los llama con `syscall()`.
+- Pruebas: `posix/pruebas/espera.c` en las del arranque de x86 y ARM (eventfd, poll con un hilo y con plazo, timerfd
+  cada 20 ms, epoll con su dato y ONESHOT, select); `ficheros.c` suma `mmap` privado y compartido (`arranque-virt`).
+- Queda para P4: el modo crudo de la terminal (`TCSETS` no hace nada: el Shell aún no tiene terminal completo). Para P5:
+  señales (`SIGINT` de Ctrl-C, `alarm`, `setitimer`) y `posix_spawn`; zsh y BusyBox necesitan además `fork` o `vfork`.

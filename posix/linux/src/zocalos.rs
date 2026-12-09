@@ -166,7 +166,8 @@ enum Clase {
     Nada,
     Tcp(Conexion, usize),
     Udp(Udp, usize),
-    Oyente(Vec<(Oido, usize)>),
+    /// Los oídos que esperan, y las entradas que ya llegaron (las que vio `poll`) y aún no se aceptaron.
+    Oyente(Vec<(Oido, usize)>, VecDeque<(Conexion, usize)>),
     /// Un UDP "conectado" a `DNS_PROPIO`: las respuestas que esperan a que se lean.
     Dns(VecDeque<Vec<u8>>),
 }
@@ -204,9 +205,13 @@ impl Drop for Zocalo {
                 u.cerrar();
                 soltar_tramo(va);
             }
-            Clase::Oyente(v) => {
+            Clase::Oyente(v, listas) => {
                 for (o, va) in v {
                     o.cerrar();
+                    soltar_tramo(va);
+                }
+                for (c, va) in listas {
+                    c.cerrar();
                     soltar_tramo(va);
                 }
             }
@@ -332,7 +337,7 @@ pub fn listen(fd: usize, cola: usize) -> usize {
         if z.tipo != SOCK_STREAM {
             return Err(EOPNOTSUPP);
         }
-        if matches!(z.clase, Clase::Oyente(_)) {
+        if matches!(z.clase, Clase::Oyente(..)) {
             return Ok(0);
         }
         if !matches!(z.clase, Clase::Nada) || z.puerto_local == 0 {
@@ -343,37 +348,92 @@ pub fn listen(fd: usize, cola: usize) -> usize {
         for _ in 0..cola.clamp(1, OIDOS) {
             v.push(nuevo_oido(s, z.puerto_local)?);
         }
-        z.clase = Clase::Oyente(v);
+        z.clase = Clase::Oyente(v, VecDeque::new());
         Ok(0)
     })();
     r.unwrap_or_else(error)
+}
+
+/// Mira (como mucho `espera` µs) si entró alguien por alguno de los oídos: la conexión y su tramo. El oído que la dio
+/// se cambia por otro, para el siguiente.
+fn aceptar_uno(oidos: &mut Vec<(Oido, usize)>, puerto: u16, espera: u64) -> Result<Option<(Conexion, usize)>, isize> {
+    for i in 0..oidos.len() {
+        match oidos[i].0.aceptar(espera) {
+            Ok(None) => {}
+            Ok(Some(c)) => {
+                let va = oidos[i].1;
+                let s = servicio("red-escuchar", &RED_ESCUCHAR)?;
+                match nuevo_oido(s, puerto) {
+                    Ok(n) => {
+                        let viejo = core::mem::replace(&mut oidos[i], n);
+                        viejo.0.cerrar();
+                    }
+                    Err(_) => {
+                        let (viejo, _) = oidos.remove(i);
+                        viejo.cerrar();
+                    }
+                }
+                return Ok(Some((c, va)));
+            }
+            Err(e) => return Err(errno(e)),
+        }
+    }
+    Ok(None)
+}
+
+/// P4: lo que está listo de un zócalo, con los bits de `poll`, sin bloquear.
+pub(crate) fn listo(z: &mut Zocalo) -> u32 {
+    use crate::espera::*;
+    let (puerto, tipo) = (z.puerto_local, z.tipo);
+    match &mut z.clase {
+        Clase::Tcp(c, _) => {
+            let (rec, sitio) = c.pendiente();
+            let mut r = 0;
+            if rec > 0 {
+                r |= POLLIN | POLLRDNORM;
+            }
+            match c.fase() {
+                p::ABIERTA => {
+                    if sitio > 0 {
+                        r |= POLLOUT | POLLWRNORM;
+                    }
+                }
+                p::CONECTANDO => {}
+                p::CORTADA => r |= POLLIN | POLLERR | POLLHUP,
+                _ => r |= POLLIN | POLLRDNORM | POLLHUP,
+            }
+            r
+        }
+        Clase::Udp(u, _) => POLLOUT | POLLWRNORM | if u.pendiente().0 > 0 { POLLIN | POLLRDNORM } else { 0 },
+        Clase::Dns(respuestas) => POLLOUT | POLLWRNORM | if respuestas.is_empty() { 0 } else { POLLIN | POLLRDNORM },
+        Clase::Oyente(oidos, listas) => {
+            if listas.is_empty()
+                && let Ok(Some(x)) = aceptar_uno(oidos, puerto, 0)
+            {
+                listas.push_back(x);
+            }
+            if listas.is_empty() { 0 } else { POLLIN | POLLRDNORM }
+        }
+        // Sin conectar: se puede escribir (UDP) o nada aún (TCP sin `connect`).
+        Clase::Nada => if tipo == SOCK_DGRAM { POLLOUT | POLLWRNORM } else { POLLOUT | POLLHUP },
+    }
 }
 
 pub fn accept4(fd: usize, a: *mut u8, largo: *mut u32, banderas: usize) -> usize {
     let r = (|| {
         let z = zocalo(fd)?;
         let (no_bloquea, plazo, puerto, familia) = (z.no_bloquea, z.plazo_us, z.puerto_local, z.familia);
-        let Clase::Oyente(oidos) = &mut z.clase else { return Err(EINVAL) };
+        let Clase::Oyente(oidos, listas) = &mut z.clase else { return Err(EINVAL) };
         let fin = if plazo > 0 { dashos::ahora_us() + plazo } else { u64::MAX };
         loop {
-            for i in 0..oidos.len() {
-                let espera = if no_bloquea || oidos.len() > 1 { 0 } else { 100_000 };
-                match oidos[i].0.aceptar(espera) {
-                    Ok(None) => {}
-                    Ok(Some(c)) => {
-                        let va = oidos[i].1;
-                        // Otro oído en su sitio, para el siguiente.
-                        let s = servicio("red-escuchar", &RED_ESCUCHAR)?;
-                        match nuevo_oido(s, puerto) {
-                            Ok(n) => {
-                                let viejo = core::mem::replace(&mut oidos[i], n);
-                                viejo.0.cerrar();
-                            }
-                            Err(_) => {
-                                let (viejo, _) = oidos.remove(i);
-                                viejo.cerrar();
-                            }
-                        }
+            let espera = if no_bloquea || oidos.len() > 1 { 0 } else { 100_000 };
+            let ya = match listas.pop_front() {
+                Some(x) => Some(x),
+                None => aceptar_uno(oidos, puerto, espera)?,
+            };
+            {
+                if let Some((c, va)) = ya {
+                    {
                         let (ip, fam, pr) = c.remoto();
                         let d = Dir { ip, familia: fam, puerto: pr };
                         poner_dir(&d, a, largo);
@@ -389,7 +449,6 @@ pub fn accept4(fd: usize, a: *mut u8, largo: *mut u32, banderas: usize) -> usize
                         let fd = crate::ficheros::nuevo_zocalo(Box::new(nuevo));
                         return if (fd as isize) < 0 { Err(-(fd as isize)) } else { Ok(fd) };
                     }
-                    Err(e) => return Err(errno(e)),
                 }
             }
             if no_bloquea {
