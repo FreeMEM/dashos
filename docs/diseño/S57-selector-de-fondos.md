@@ -21,7 +21,7 @@ Lo nuevo es la forma de elegir, no el motor.
 ## 1. El selector
 
 Un programa nuevo, `wallpapers` (o una capa del propio `fondo`), que se abre encima del escritorio con un atajo
-(Amiga+W, cambiable en Ajustes > Teclado) y desde Apariencia > Fondos ("Abrir el selector"). Escape lo cierra sin
+(Amiga+W, decidido por el usuario el 2026-12-09; cambiable en Ajustes > Teclado) y desde Apariencia > Fondos ("Abrir el selector"). Escape lo cierra sin
 cambiar nada.
 
 - **Tres vistas**, que se cambian con Tab o con botones arriba:
@@ -80,6 +80,5 @@ uno, con capturas.
 
 ## Preguntas abiertas
 
-- El atajo: propongo Amiga+W.
 - ¿Programa aparte (`wallpapers`) o dentro de `fondo`? Propongo aparte: `fondo` sigue siendo el que pinta, y el
   selector, un cliente que le pide cambios por el mismo fichero de ajustes.
