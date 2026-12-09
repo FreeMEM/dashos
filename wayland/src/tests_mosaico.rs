@@ -214,7 +214,7 @@ fn arrastrar_la_saca_y_sin_ventanas_nada_se_rompe() {
     escena.raton(100 - escena.cursor.0, 100 - escena.cursor.1, 0);
     escena.tecla(SUPER, true);
     escena.raton(0, 0, 1);
-    escena.raton(50, 20, 1);
+    escena.raton(700, 20, 1);
     escena.raton(0, 0, 0);
     escena.tecla(SUPER, false);
     escena.revisar_mosaico();
@@ -222,4 +222,76 @@ fn arrastrar_la_saca_y_sin_ventanas_nada_se_rompe() {
     assert_eq!(t.columnas.len(), 1);
     let fuera = if t.esta((1, 20)).is_some() { 30 } else { 20 };
     assert!(escena.pendientes.contains(&(1, Entrada::Configura { xdg: fuera + 2, ancho: 100, alto: 100, maximizada: false })), "{:?}", escena.pendientes);
+}
+
+/// Arrastra la ventana `sup` con Super y el botón izquierdo desde cerca de su esquina (la de encima, en cascada, no la
+/// tapa ahí) hasta (`x`, `y`), en dos pasos; antes de
+/// soltar, la guía que se ve y un píxel de la pantalla en (`px`, `py`).
+fn arrastrar(escena: &mut Escena<Mem>, sup: u32, x: i32, y: i32, mira: (i32, i32)) -> (Option<crate::escena::tira::Guia>, u32) {
+    escena.activar((1, sup), &mut Vec::new());
+    let s = sitio(escena, sup).unwrap();
+    let (cx, cy) = (s.0 + 5, s.1 + 5);
+    escena.raton(cx - escena.cursor.0, cy - escena.cursor.1, 0);
+    escena.tecla(SUPER, true);
+    escena.raton(0, 0, 1);
+    escena.raton((x - cx) / 2, (y - cy) / 2, 1);
+    let (cx, cy) = escena.cursor;
+    escena.raton(x - cx, y - cy, 1);
+    let guia = escena.tr.guia.map(|g| g.0);
+    let mut pantalla = vec![0u32; 1000 * 600];
+    escena.componer(&mut pantalla, 1000, 600, 1000, 0, &mut |_, _, _| {});
+    // Otra vez entera: el primer cuadro solo pinta lo dañado.
+    escena.danos.push(Rect { x: 0, y: 0, w: 1000, h: 600 });
+    escena.componer(&mut pantalla, 1000, 600, 1000, 0, &mut |_, _, _| {});
+    let p = pantalla[(mira.1 * 1000 + mira.0) as usize];
+    escena.raton(0, 0, 0);
+    escena.tecla(SUPER, false);
+    escena.revisar_mosaico();
+    (guia, p)
+}
+
+#[test]
+fn soltar_en_las_guias() {
+    use crate::escena::tira::Guia;
+    use crate::mosaico::Donde;
+    let (mut escena, mut con) = preparar();
+    escena.tema = (0xFF00_00FF, false);
+    ventana(&mut escena, &mut con, 20, false);
+    ventana(&mut escena, &mut con, 30, false);
+    let fondo_sin_guia = {
+        let mut p = vec![0u32; 1000 * 600];
+        escena.componer(&mut p, 1000, 600, 1000, 0, &mut |_, _, _| {});
+        p[300 * 1000 + 30]
+    };
+    // La 20 al borde izquierdo: la guía es la mitad izquierda (azul encima del fondo); al soltar, primera columna.
+    let (g, p) = arrastrar(&mut escena, 20, 5, 300, (30, 300));
+    assert_eq!(g, Some(Guia::Tira((1, 0), Donde::Principio)));
+    assert_ne!(p, fondo_sin_guia, "la guía se pinta");
+    assert!(p & 0xFF > fondo_sin_guia & 0xFF, "más azul: {p:08x} sobre {fondo_sin_guia:08x}");
+    assert_eq!(sitio(&escena, 20), Some((16, 16)));
+    assert!(escena.tr.guia.is_none(), "al soltar, se va");
+    // La 30 sobre la mitad derecha de esa columna: una columna nueva después.
+    let (g, _) = arrastrar(&mut escena, 30, 400, 200, (0, 0));
+    assert_eq!(g, Some(Guia::Tira((1, 0), Donde::Despues(0))));
+    assert_eq!(sitio(&escena, 30), Some((508, 16)));
+    // La 30 (ya en la tira: sale al empezar) a la parte de abajo de la 20: apilada debajo.
+    let (g, _) = arrastrar(&mut escena, 30, 200, 550, (0, 0));
+    assert_eq!(g, Some(Guia::Tira((1, 0), Donde::En(0, false))));
+    let t = escena.tr.tiras.values().next().unwrap();
+    assert_eq!(t.columnas.len(), 1);
+    assert_eq!(t.columnas[0].ventanas, [(1, 20), (1, 30)]);
+    // Arriba: sale de la tira y se maximiza.
+    let (g, _) = arrastrar(&mut escena, 30, 500, 5, (0, 0));
+    assert_eq!(g, Some(Guia::Maximizar));
+    assert!(escena.tr.tiras.values().all(|t| t.esta((1, 30)).is_none()));
+    assert_eq!(sitio(&escena, 30), Some((0, 0)), "maximizada");
+    // En medio de la nada (sin tira debajo): flotando, sin guía.
+    let mut out = Vec::new();
+    escena.maximizar_esta((1, 30), false, &mut out);
+    let (g, _) = arrastrar(&mut escena, 30, 800, 300, (0, 0));
+    assert_eq!(g, None);
+    // Una de tamaño fijo no tiene guías.
+    ventana(&mut escena, &mut con, 50, true);
+    let (g, _) = arrastrar(&mut escena, 50, 5, 300, (0, 0));
+    assert_eq!(g, None);
 }

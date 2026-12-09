@@ -5,6 +5,8 @@
 //! - **Entrar**: Super+Mayús+T, o al salir en pantalla si su espacio tiene las nuevas en mosaico (Super+Alt+T lo
 //!   cambia). No entran los emergentes, las de tamaño fijo (mínimo igual al máximo) ni las de pantalla completa.
 //! - **Salir**: Super+Mayús+T otra vez, o arrastrarla (S52, parte 3). Vuelve a su sitio y a su tamaño de antes.
+//! - **Arrastrar** (S52, parte 3): mientras se arrastra una ventana, una guía translúcida en el color del tema dice
+//!   dónde caería al soltar (`guia_en`): un borde del área, una esquina, arriba (maximizar) o una columna de la tira.
 //! - **Revisar**: tras cada tanda de mensajes (`revisar_mosaico`), las que ya no están, o cambiaron de espacio, salen;
 //!   las nuevas entran si toca; la que tiene el teclado se enfoca en su tira, y se recoloca lo que cambió.
 
@@ -12,7 +14,7 @@ use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use super::{decoracion, Cliente, Entrada, Escena, MAX_ESPACIOS};
+use super::{decoracion, Cliente, Entrada, Escena, Rect, MAX_ESPACIOS};
 use crate::mosaico::{Donde, Medidas, Tira};
 use crate::shm::Memorias;
 
@@ -44,6 +46,20 @@ const MAYUS: u8 = 1;
 const CTRL: u8 = 4;
 const ALT: u8 = 8;
 
+/// Lo que hace soltar una ventana que se arrastra en una guía.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Guia {
+    /// A la tira `Llave`, donde dice `Donde`.
+    Tira(Llave, Donde),
+    /// Maximizada, flotando (el borde de arriba).
+    Maximizar,
+}
+
+/// Lo ancho de la franja de cada borde del área que lleva a una guía, en píxeles.
+pub const BORDE_GUIA: i32 = 32;
+/// La opacidad de la guía (de 255).
+pub const ALFA_GUIA: u32 = 0x58;
+
 #[derive(Default)]
 pub struct Estado {
     pub tiras: BTreeMap<Llave, Tira<Ventana>>,
@@ -58,6 +74,8 @@ pub struct Estado {
     pub nuevas: Vec<Ventana>,
     /// Lo que pasó, para la consola (como el dock).
     pub registro: Vec<String>,
+    /// La guía que se ve mientras se arrastra una ventana, y lo que ocupa en la pantalla.
+    pub guia: Option<(Guia, Rect)>,
 }
 
 impl<M: Memorias> Escena<M> {
@@ -81,10 +99,20 @@ impl<M: Memorias> Escena<M> {
 
     /// Mete `v` en la tira de su espacio y su salida. `false` si no puede entrar.
     pub fn meter_en_tira(&mut self, v: Ventana, donde: Donde) -> bool {
+        match self.llave_para(v) {
+            Some(llave) => self.meter_en(v, llave, donde),
+            None => false,
+        }
+    }
+
+    /// Mete `v` en la tira `llave` (la de la salida donde se suelta, al arrastrar).
+    fn meter_en(&mut self, v: Ventana, llave: Llave, donde: Donde) -> bool {
         if self.llave_de(v).is_some() {
             return true;
         }
-        let Some(llave) = self.llave_para(v) else { return false };
+        if self.llave_para(v).is_none() {
+            return false;
+        }
         // Maximizada, primero se devuelve (su sitio de antes es el que se recuerda).
         let cli = self.clientes.get_mut(&v.0).unwrap();
         let s = cli.superficies.get(&v.1).unwrap();
@@ -147,6 +175,112 @@ impl<M: Memorias> Escena<M> {
         self.recolocar(llave);
     }
 
+    /// La guía de soltar `v` con el cursor en (`x`, `y`), y lo que ocuparía. Ninguna si `v` no puede entrar en una tira
+    /// (emergente, de tamaño fijo) o el cursor no cae en ninguna.
+    pub fn guia_en(&self, v: Ventana, x: i32, y: i32) -> Option<(Guia, Rect)> {
+        self.llave_para(v)?;
+        let salida = self.salida_en(x, y)?;
+        let a = self.area_de(salida);
+        if !a.tiene(x, y) {
+            return None;
+        }
+        let llave = (self.espacio, salida);
+        let h = self.tr.medidas.hueco;
+        let tira = self.tr.tiras.get(&llave).filter(|t| t.esta(v).is_none() || t.columnas.len() > 1);
+        let n = tira.map_or(0, |t| t.columnas.len());
+        let (izq, der) = (x < a.x + BORDE_GUIA, x >= a.x + a.w - BORDE_GUIA);
+        let (arr, abj) = (y < a.y + BORDE_GUIA, y >= a.y + a.h - BORDE_GUIA);
+        let ancho = ((a.w - 3 * h) / 2).max(1);
+        let col_izq = Rect { x: a.x + h, y: a.y + h, w: ancho, h: (a.h - 2 * h).max(1) };
+        let col_der = Rect { x: a.x + a.w - h - ancho, ..col_izq };
+        let mitad = |r: Rect, arriba: bool| {
+            let m = (r.h - h) / 2;
+            if arriba { Rect { h: m, ..r } } else { Rect { y: r.y + r.h - m, h: m, ..r } }
+        };
+        let g = |d| Guia::Tira(llave, d);
+        Some(match (izq, der, arr, abj) {
+            (true, _, true, _) if n > 0 => (g(Donde::En(0, true)), mitad(col_izq, true)),
+            (true, _, _, true) if n > 0 => (g(Donde::En(0, false)), mitad(col_izq, false)),
+            (_, true, true, _) if n > 0 => (g(Donde::En(n - 1, true)), mitad(col_der, true)),
+            (_, true, _, true) if n > 0 => (g(Donde::En(n - 1, false)), mitad(col_der, false)),
+            (true, ..) => (g(Donde::Principio), col_izq),
+            (_, true, ..) => (g(Donde::Final), col_der),
+            (_, _, true, _) => (Guia::Maximizar, Rect { x: a.x + h, y: a.y + h, w: a.w - 2 * h, h: a.h - 2 * h }),
+            _ => {
+                // Sobre una columna de la tira (otra ventana): antes, después o debajo de ella.
+                let mut t = tira?.clone();
+                let sitios = t.disponer(a, &self.tr.medidas);
+                let (w, _) = sitios.iter().find(|(w, r)| *w != v && r.tiene(x, y))?;
+                let (ci, _) = t.esta(*w)?;
+                let suyas: Vec<Rect> = sitios.iter().filter(|(w, _)| *w != v && t.esta(*w).map(|e| e.0) == Some(ci)).map(|e| e.1).collect();
+                let arriba = suyas.iter().map(|r| r.y).min()?;
+                let abajo = suyas.iter().map(|r| r.y + r.h).max()?;
+                let col = Rect { x: suyas[0].x, y: arriba, w: suyas[0].w, h: abajo - arriba };
+                // La columna sin la que se arrastra (si estaba en ella, ya salió al empezar).
+                let ci = if t.esta(v).is_some_and(|e| e.0 < ci) { ci - 1 } else { ci };
+                if y >= col.y + col.h * 3 / 4 {
+                    (g(Donde::En(ci, false)), mitad(col, false))
+                } else if x < col.x + col.w / 2 {
+                    (g(Donde::Antes(ci)), Rect { w: col.w / 2, ..col })
+                } else {
+                    (g(Donde::Despues(ci)), Rect { x: col.x + col.w - col.w / 2, w: col.w / 2, ..col })
+                }
+            }
+        })
+    }
+
+    /// Mientras se arrastra `v`: la guía bajo el cursor (se daña donde estaba y donde está).
+    pub fn seguir_guia(&mut self, v: Ventana) {
+        let nueva = self.guia_en(v, self.cursor.0, self.cursor.1);
+        if nueva != self.tr.guia {
+            if let Some((_, r)) = self.tr.guia {
+                self.danos.push(r);
+            }
+            if let Some((_, r)) = nueva {
+                self.danos.push(r);
+            }
+            self.tr.guia = nueva;
+        }
+    }
+
+    /// Se suelta `v`: si había guía, a donde dice.
+    pub fn soltar_en_guia(&mut self, v: Ventana, out: &mut Vec<(Cliente, Entrada)>) {
+        let Some((g, r)) = self.tr.guia.take() else { return };
+        self.danos.push(r);
+        match g {
+            Guia::Maximizar => {
+                self.maximizar_esta(v, true, out);
+                self.tr.registro.push(String::from("soltada arriba: maximizada"));
+            }
+            Guia::Tira(llave, donde) => {
+                if self.meter_en(v, llave, donde) {
+                    if let Some(t) = self.tr.tiras.get_mut(&llave) {
+                        t.enfocar(v);
+                    }
+                    self.recolocar(llave);
+                    self.tr.registro.push(alloc::format!("soltada en la tira del espacio {}: {:?}", llave.0, donde));
+                }
+            }
+        }
+    }
+
+    /// La guía, si ya no se arrastra nada (el arrastre se cortó: la ventana se fue, la sesión se bloqueó).
+    fn quitar_guia_suelta(&mut self) {
+        if self.arrastre.is_none()
+            && let Some((_, r)) = self.tr.guia.take()
+        {
+            self.danos.push(r);
+        }
+    }
+
+    /// Los píxeles de una fila de la guía (ARGB premultiplicado, con el color del tema), de `ancho` píxeles.
+    pub fn fila_guia(&self, ancho: i32) -> Vec<u8> {
+        let c = self.tema.0;
+        let canal = |s: u32| ((c >> s) & 0xFF) * ALFA_GUIA / 255;
+        let p = (ALFA_GUIA << 24) | (canal(16) << 16) | (canal(8) << 8) | canal(0);
+        p.to_le_bytes().repeat(ancho.max(0) as usize)
+    }
+
     /// Pone cada ventana de la tira `llave` donde le toca.
     fn recolocar(&mut self, llave: Llave) {
         let area = self.area_de(llave.1);
@@ -183,6 +317,7 @@ impl<M: Memorias> Escena<M> {
     /// nuevo si allí las nuevas van en mosaico), dentro las nuevas que toque, y la que tiene el teclado con el foco de
     /// su tira.
     pub fn revisar_mosaico(&mut self) {
+        self.quitar_guia_suelta();
         let mut cambiadas: Vec<Llave> = Vec::new();
         let llaves: Vec<Llave> = self.tr.tiras.keys().copied().collect();
         for llave in llaves {
