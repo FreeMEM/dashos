@@ -274,7 +274,7 @@ def principal():
     marca = len(texto())
     guion_shell("m", lineas)
     ir_a(ANCHO - 10, 5)
-    for a in animados + ["ciclos", "nieve"]:
+    for a in animados + ["ciclos", "snow"]:
         if esperar(r"\[fondo\] DASHOS-1: %s: " % a, 40, marca):
             capturar(f"m-{a}-{len(texto()) % 1000:03d}", 0.2)
             marca = len(texto())
