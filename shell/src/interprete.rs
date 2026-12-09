@@ -141,13 +141,13 @@ impl Interprete {
     pub fn guion(&mut self, m: &mut dyn Mundo, nombre: &str, texto: &str, args: &str) -> bool {
         self.esperando = false;
         if self.marcos.iter().filter(|x| !x.tecleada).count() >= MAX_NIVELES {
-            m.decir(&format!("{}: demasiados guiones unos dentro de otros", nombre));
+            m.decir(&crate::trf(3, "{}: scripts nested too deeply", &[&nombre]));
             self.fallo(m, RC_FALLO, 0);
             return false;
         }
         let lineas: Vec<String> = texto.lines().take(MAX_LINEAS + 1).map(String::from).collect();
         if lineas.len() > MAX_LINEAS {
-            m.decir(&format!("{}: el guion tiene más de {} líneas", nombre, MAX_LINEAS));
+            m.decir(&crate::trf(4, "{}: the script has more than {} lines", &[&nombre, &MAX_LINEAS]));
             self.fallo(m, RC_FALLO, 0);
             return false;
         }
@@ -177,7 +177,7 @@ impl Interprete {
         self.resultado2 = resultado2;
         if rc >= self.falla_en {
             if !self.ultima.is_empty() {
-                m.decir(&format!("{} falló con el código {}", self.ultima, rc));
+                m.decir(&crate::trf(5, "{} failed returncode {}", &[&self.ultima, &rc]));
             }
             self.vaciar();
         }
@@ -202,7 +202,7 @@ impl Interprete {
         let Some((mut hecho, despues, tecleada, cuantas)) = self.sustituyendo.take() else { return };
         let limpio: String = texto.trim_end_matches(['\n', '\r']).chars().map(|c| if c == '\n' || c == '\r' || c == '\t' { ' ' } else { c }).filter(|c| (*c as u32) >= 0x20).collect();
         if hecho.len() + limpio.len() + despues.len() > MAX_LINEA {
-            m.decir("línea demasiado larga");
+            m.decir(crate::tr(6, "line too long"));
             self.ultima.clear();
             self.fallo(m, RC_FALLO, 0);
             return;
@@ -268,7 +268,7 @@ impl Interprete {
         marco.pc += 1;
         let tecleada = marco.tecleada;
         if cruda.len() > MAX_LINEA {
-            m.decir("línea demasiado larga");
+            m.decir(crate::tr(6, "line too long"));
             self.ultima.clear();
             self.fallo(m, RC_FALLO, 0);
             return Paso::Nada;
@@ -281,7 +281,7 @@ impl Interprete {
         let con_parametros = self.poner_parametros(&cruda);
         let sin = linea::sin_comentario(&con_parametros);
         let Some(puesta) = linea::sustituir(sin, MAX_LINEA, |n| self.variable(m, n)) else {
-            m.decir("línea demasiado larga");
+            m.decir(crate::tr(6, "line too long"));
             self.ultima.clear();
             self.fallo(m, RC_FALLO, 0);
             return Paso::Nada;
@@ -302,9 +302,9 @@ impl Interprete {
             yo.fallo(m, RC_FALLO, 0);
             Paso::Nada
         };
-        let Some(j) = resto[i + 1..].find('`') else { return mal(self, m, "comilla invertida sin cerrar") };
+        let Some(j) = resto[i + 1..].find('`') else { return mal(self, m, crate::tr(7, "unterminated backquote")) };
         if cuantas >= MAX_SUSTITUCIONES {
-            return mal(self, m, "demasiadas sustituciones de órdenes en una línea");
+            return mal(self, m, crate::tr(8, "too many command substitutions in one line"));
         }
         let dentro = &resto[i + 1..i + 1 + j];
         let despues = &resto[i + 2 + j..];
@@ -325,7 +325,7 @@ impl Interprete {
     /// Hace una línea ya entera: la parte en órdenes y hace la de control o manda ejecutar las demás.
     fn hacer(&mut self, m: &mut dyn Mundo, puesta: &str, tecleada: bool) -> Paso {
         if puesta.len() > MAX_LINEA {
-            m.decir("línea demasiado larga");
+            m.decir(crate::tr(6, "line too long"));
             self.ultima.clear();
             self.fallo(m, RC_FALLO, 0);
             return Paso::Nada;
@@ -456,7 +456,7 @@ impl Interprete {
         let n = o.nombre.as_str();
         let de_guion = ["if", "else", "endif", "skip", "lab", "endskip", "quit"].iter().any(|p| es(n, p));
         if de_guion && tecleada {
-            m.decir(&format!("{} solo vale dentro de un guion", n));
+            m.decir(&crate::trf(9, "{} only works inside a script", &[&n]));
             self.ultima.clear();
             self.fallo(m, RC_ERROR, 0);
             return Some(Paso::Nada);
@@ -472,13 +472,13 @@ impl Interprete {
                 }
             };
             if !cierto && !self.saltar_bloque(true) {
-                m.decir("If sin su EndIf");
+                m.decir(crate::tr(10, "If without EndIf"));
                 self.ultima.clear();
                 self.fallo(m, RC_FALLO, 0);
             }
         } else if es(n, "else") {
             if !self.saltar_bloque(false) {
-                m.decir("Else sin su EndIf");
+                m.decir(crate::tr(11, "Else without EndIf"));
                 self.ultima.clear();
                 self.fallo(m, RC_FALLO, 0);
             }
@@ -511,7 +511,7 @@ impl Interprete {
                     }
                 }
                 None => {
-                    m.decir(&format!("Skip: no está la etiqueta \"{}\"", etiqueta));
+                    m.decir(&crate::trf(12, "Skip: label \"{}\" not found", &[&etiqueta]));
                     self.ultima.clear();
                     self.fallo(m, RC_FALLO, 0);
                 }
@@ -530,8 +530,8 @@ impl Interprete {
             match plantilla::leer("RCLIM/N", &o.args) {
                 Ok(a) => match a.numero("RCLIM") {
                     Some(v) if v > 0 => self.falla_en = v.min(i32::MAX as i64) as i32,
-                    Some(_) => m.decir("FailAt: el límite tiene que ser mayor que 0"),
-                    None => m.decir(&format!("Límite de fallo: {}", self.falla_en)),
+                    Some(_) => m.decir(crate::tr(13, "FailAt: the limit must be greater than 0")),
+                    None => m.decir(&crate::trf(14, "Fail limit: {}", &[&self.falla_en])),
                 },
                 Err(e) => m.decir(&format!("FailAt: {}", e)),
             }
@@ -550,7 +550,7 @@ impl Interprete {
                     self.guion(m, &fichero, &texto, &args);
                 }
                 Err(e) => {
-                    m.decir(&format!("Execute: no se puede leer {} ({})", fichero, e));
+                    m.decir(&crate::trf(15, "Execute: cannot read {} ({})", &[&fichero, &e]));
                     self.ultima.clear();
                     self.fallo(m, RC_FALLO, e);
                 }
@@ -738,12 +738,12 @@ mod pruebas {
         // Un aviso (5) no para el guion; un error (10), sí, y se dice cuál.
         let (m, i) = correr("Falla 5\nIf WARN\nEcho aviso $RC\nEndIf\nFalla 10\nEcho no llega", "");
         assert_eq!(m.hechas, ["Falla 5", "Echo aviso 5", "Falla 10"]);
-        assert_eq!(m.dicho, ["Falla falló con el código 10"]);
+        assert_eq!(m.dicho, ["Falla failed returncode 10"]);
         assert_eq!(i.rc, 10);
         // Con FailAt 21 sigue, y los códigos se pueden mirar.
         let (m, i) = correr("FailAt 21\nFalla 20\nIf FAIL\nEcho falló\nEndIf\nIf ERROR\nEcho no\nEndIf\nFailAt", "");
         assert_eq!(m.hechas, ["Falla 20", "Echo falló"]);
-        assert_eq!(m.dicho, ["Límite de fallo: 21"]);
+        assert_eq!(m.dicho, ["Fail limit: 21"]);
         // Al salir del guion, el límite vuelve al de antes.
         assert_eq!(i.falla_en, 10);
     }
@@ -757,7 +757,7 @@ mod pruebas {
         assert_eq!(m.hechas, ["Set n uno", "Echo vuelta uno", "Set n dos", "Echo fuera"]);
         let (m, i) = correr("Skip nada\nEcho no", "");
         assert_eq!((m.hechas.len(), i.rc), (0, 20));
-        assert_eq!(m.dicho, ["Skip: no está la etiqueta \"nada\""]);
+        assert_eq!(m.dicho, ["Skip: label \"nada\" not found"]);
         let (m, i) = correr("FailAt 21\nSkip nada\nEcho no\nEndSkip\nEcho tras el EndSkip $RC", "");
         assert_eq!((m.hechas.as_slice(), i.rc), (&["Echo tras el EndSkip 5".to_string()][..], 0));
     }
@@ -797,7 +797,7 @@ mod pruebas {
         let (p, _) = conducir(&mut i, &mut m, 10_000);
         assert_eq!(p, Paso::Pedir);
         assert_eq!(m.hechas.len(), MAX_NIVELES);
-        assert!(m.dicho.iter().any(|d| d.contains("demasiados guiones")));
+        assert!(m.dicho.iter().any(|d| d.contains("nested too deeply")));
         assert!(!i.ocupado());
     }
 
@@ -810,7 +810,7 @@ mod pruebas {
         // Falta el obligatorio: el guion no corre.
         let (m, i) = correr(".KEY nombre/A\nEcho no", "");
         assert_eq!((m.hechas.len(), i.rc), (0, 20));
-        assert_eq!(m.dicho, ["g: falta el argumento nombre"]);
+        assert_eq!(m.dicho, ["g: required argument missing: nombre"]);
         // Tampoco con un `FailAt` alto en quien lo llama: se sale de él con 20, y quien lo llama sigue.
         let mut m = Falso::default();
         m.guiones.push(("fuera".into(), "FailAt 21\nExecute dentro\nEcho sigue $RC".into()));
@@ -869,7 +869,7 @@ mod pruebas {
             assert!(!i.ocupado());
         }
         assert!(m.hechas.is_empty());
-        assert_eq!(m.dicho, ["comilla invertida sin cerrar", "demasiadas sustituciones de órdenes en una línea", "línea demasiado larga", "comillas sin cerrar"]);
+        assert_eq!(m.dicho, ["unterminated backquote", "too many command substitutions in one line", "line too long", "unterminated quotes"]);
         // Ctrl-C mientras se espera a la orden de dentro: la línea se deja.
         i.linea("Echo `Which Dir` no");
         assert!(matches!(i.paso(&mut m), Paso::Capturar(_)));
@@ -890,12 +890,12 @@ mod pruebas {
             assert!(i.rc >= 10, "{mala}");
         }
         assert!(m.hechas.is_empty());
-        assert_eq!(m.dicho[0], "comillas sin cerrar");
+        assert_eq!(m.dicho[0], "unterminated quotes");
         // Un guion con If sin EndIf, o con una línea larguísima, acaba con error y no se queda a medias.
         m.guiones = vec![("a".into(), "If EXISTS nada\nEcho no".into()), ("b".into(), format!("Echo antes\nEcho {}\nEcho no", "y".repeat(MAX_LINEA)))];
         i.linea("Execute a");
         assert_eq!(conducir(&mut i, &mut m, 100).0, Paso::Pedir);
-        assert_eq!(m.dicho.last().map(String::as_str), Some("If sin su EndIf"));
+        assert_eq!(m.dicho.last().map(String::as_str), Some("If without EndIf"));
         i.linea("Execute b");
         assert_eq!(conducir(&mut i, &mut m, 100).0, Paso::Pedir);
         assert_eq!(m.hechas, ["Echo antes"]);
@@ -904,6 +904,6 @@ mod pruebas {
         i.poner_local("gordo", &"z".repeat(1500));
         i.linea("Echo $gordo $gordo");
         assert_eq!(conducir(&mut i, &mut m, 100).0, Paso::Pedir);
-        assert_eq!(m.dicho.last().map(String::as_str), Some("línea demasiado larga"));
+        assert_eq!(m.dicho.last().map(String::as_str), Some("line too long"));
     }
 }

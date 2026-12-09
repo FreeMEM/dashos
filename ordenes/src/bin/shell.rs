@@ -3434,6 +3434,7 @@ fn principal() -> u64 {
         println!("  [shell] sin el servicio de archivos");
         return RC_FALLO as u64;
     };
+    ordenes::poner_idioma(&mut s);
     let (mut args, mut padre, mut columnas) = (String::new(), None, COLUMNAS);
     if let Some(x) = arr {
         if !x.actual.is_empty() {

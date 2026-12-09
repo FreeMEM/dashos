@@ -1,0 +1,289 @@
+; Los textos de shell (versión 1), de shell/src, ordenes/src
+; Hecho con tools/catalogo.py cd: no se edita a mano.
+;
+MSG_1 (1//)
+the file is not text
+MSG_2 (2//)
+line {}: cannot understand \"{}\"
+MSG_3 (3//)
+{}: scripts nested too deeply
+MSG_4 (4//)
+{}: the script has more than {} lines
+MSG_5 (5//)
+{} failed returncode {}
+MSG_6 (6//)
+line too long
+MSG_7 (7//)
+unterminated backquote
+MSG_8 (8//)
+too many command substitutions in one line
+MSG_9 (9//)
+{} only works inside a script
+MSG_10 (10//)
+If without EndIf
+MSG_11 (11//)
+Else without EndIf
+MSG_12 (12//)
+Skip: label \"{}\" not found
+MSG_13 (13//)
+FailAt: the limit must be greater than 0
+MSG_14 (14//)
+Fail limit: {}
+MSG_15 (15//)
+Execute: cannot read {} ({})
+MSG_16 (16//)
+unterminated quotes
+MSG_17 (17//)
+malformed redirection
+MSG_18 (18//)
+pipe without a command
+MSG_19 (19//)
+bad template
+MSG_20 (20//)
+required argument missing: {}
+MSG_21 (21//)
+too many arguments: \"{}\"
+MSG_22 (22//)
+{} needs a value
+MSG_23 (23//)
+\"{}\" is not a number
+MSG_24 (24//)
+(no name)
+MSG_25 (25//)
+invalid name
+MSG_26 (26//)
+not found
+MSG_27 (27//)
+not a directory
+MSG_28 (28//)
+is a directory
+MSG_29 (29//)
+cannot reach that
+MSG_30 (30//)
+no free slots
+MSG_31 (31//)
+disk error
+MSG_32 (32//)
+is read-only
+MSG_33 (33//)
+already exists
+MSG_34 (34//)
+directory not empty
+MSG_35 (35//)
+disk full
+MSG_36 (36//)
+is protected
+MSG_37 (37//)
+is in use
+MSG_38 (38//)
+not enough memory
+MSG_39 (39//)
+the assignment points to itself
+MSG_40 (40//)
+name too long
+MSG_41 (41//)
+error
+MSG_42 (42//)
+Try \"{} --help\" for more information.
+MSG_43 (43//)
+show this help and exit
+MSG_44 (44//)
+show the version and exit
+MSG_45 (45//)
+unrecognized option: {}
+MSG_46 (46//)
+option {} requires a value
+MSG_47 (47//)
+option {} does not take a value
+MSG_48 (48//)
+option {} is ambiguous; possibilities: {}
+MSG_49 (49//)
+Usage:
+MSG_50 (50//)
+Commands:
+MSG_51 (51//)
+Options:
+MSG_52 (52//)
+<command> [options] [names...]
+MSG_53 (53//)
+Paq, the DashOS package manager.
+MSG_54 (54//)
+<names...>
+MSG_55 (55//)
+install packages
+MSG_56 (56//)
+remove packages and anything no longer needed
+MSG_57 (57//)
+[text]
+MSG_58 (58//)
+search the repositories
+MSG_59 (59//)
+show a package's version, permissions and files
+MSG_60 (60//)
+list what you installed, in DashOS and in the Linux box
+MSG_61 (61//)
+read the indexes and count the available upgrades
+MSG_62 (62//)
+upgrade what is installed
+MSG_63 (63//)
+list the generations
+MSG_64 (64//)
+go back to the previous generation, or to generation N
+MSG_65 (65//)
+delete old versions (keeps the current and the previous one)
+MSG_66 (66//)
+list the repositories
+MSG_67 (67//)
+list the trusted keys
+MSG_68 (68//)
+show this help
+MSG_69 (69//)
+just for you (Home:Packages), no administrator needed
+MSG_70 (70//)
+with install and remove: in the Linux box (pacman)
+MSG_71 (71//)
+with clean: keep only the current generation
+MSG_72 (72//)
+show the plan and change nothing
+MSG_73 (73//)
+no plan: only the warnings and the result
+MSG_74 (74//)
+not needed: Paq never asks in the terminal (like apt -y)
+MSG_75 (75//)
+for you (Home:Packages)
+MSG_76 (76//)
+for everyone (Packages:)
+MSG_77 (77//)
+Warning: {}.
+MSG_78 (78//)
+Warning: repository {} is not used: {}.
+MSG_79 (79//)
+missing command: install, remove, search, list, upgrade...
+MSG_80 (80//)
+unknown command: {}
+MSG_81 (81//)
+which package? paq {} <name>
+MSG_82 (82//)
+in the Linux box Paq only installs and removes (upgrading is pacman -Syu with its snapshot: not yet)
+MSG_83 (83//)
+clean has no --dry-run
+MSG_84 (84//)
+Nothing to change.
+MSG_85 (85//)
+Nothing done (--dry-run).
+MSG_86 (86//)
+Read {}: series {}, {} packages.
+MSG_87 (87//)
+for everyone
+MSG_88 (88//)
+for you
+MSG_89 (89//)
+Warning: {}: {}.
+MSG_90 (90//)
+Everything installed {} is up to date.
+MSG_91 (91//)
+Upgradable {}: {} (paq upgrade{}).
+MSG_92 (92//)
+{} is not a generation number
+MSG_93 (93//)
+Plan {}:
+MSG_94 (94//)
+Warning: a previous Paq did not finish (its lock is stale): going on.
+MSG_95 (95//)
+Warning: a previous transaction was cut short: finishing generation {} ({} directories moved, {} leftovers deleted).
+MSG_96 (96//)
+Cleaned: {} generations and {} stored versions removed ({} KB).
+MSG_97 (97//)
+Done: generation {} of Home:Packages.
+MSG_98 (98//)
+Asking for an administrator password in the system window...
+MSG_99 (99//)
+sesiones is not answering
+MSG_100 (100//)
+Done: cleaned.
+MSG_101 (101//)
+Done: generation {} of Packages:.
+MSG_102 (102//)
+not confirmed with an administrator password
+MSG_103 (103//)
+another batch is already waiting
+MSG_104 (104//)
+sesiones does not know that action
+MSG_105 (105//)
+it could not be done
+MSG_106 (106//)
+nothing done: {} (details in Log)
+MSG_107 (107//)
+\"{}\" is not an Arch package name (lowercase letters, digits and @ . _ + -)
+MSG_108 (108//)
+Plan for the Linux box (Arch, with pacman):
+MSG_109 (109//)
+Install
+MSG_110 (110//)
+Remove
+MSG_111 (111//)
+there is no Linux box
+MSG_112 (112//)
+Sent to the Linux box: pacman is doing it now (its output goes to the box's log).
+MSG_113 (113//)
+Done: {} {} in the Linux box.
+MSG_114 (114//)
+Done: {} removed from the Linux box.
+MSG_115 (115//)
+pacman did not finish within 5 minutes or failed (does the package exist?): check paq list later
+MSG_116 (116//)
+No generations yet {}.
+MSG_117 (117//)
+Generations {}:
+MSG_118 (118//)
+no date
+MSG_119 (119//)
+ (in use)
+MSG_120 (120//)
+{}: {} packages{}
+MSG_121 (121//)
+DashOS, for everyone (Packages:)
+MSG_122 (122//)
+DashOS, for you (Home:Packages)
+MSG_123 (123//)
+Linux (Arch, in the Linux box): {}
+MSG_124 (124//)
+Linux: the Linux box has not said yet (it is not there, or it has never started).
+MSG_125 (125//)
+No repositories in {}.
+MSG_126 (126//)
+index properly signed, series {}, {} packages
+MSG_127 (127//)
+its index is not used
+MSG_128 (128//)
+priority {}{}: {}
+MSG_129 (129//)
+, protected
+MSG_130 (130//)
+(Adding or removing a repository is an administrator action: the list is {}.)
+MSG_131 (131//)
+No trusted keys in {}.
+MSG_132 (132//)
+{} for {} ({}): {}
+MSG_133 (133//)
+ [installed {}]
+MSG_134 (134//)
+ and 
+MSG_135 (135//)
+Nothing matches \"{}\".
+MSG_136 (136//)
+there is no package {}
+MSG_137 (137//)
+In {}: {} ({}): {}
+MSG_140 (140//)
+Permissions it asks for: {}
+MSG_141 (141//)
+none
+MSG_142 (142//)
+Assigns: {}
+MSG_143 (143//)
+Files:
+MSG_144 (144//)
+{}; another package needs it
+MSG_145 (145//)
+Installed {}: {} (from {}), in directory {}

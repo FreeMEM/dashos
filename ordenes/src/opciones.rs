@@ -20,6 +20,49 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+/// S53, fase 3: un texto de la ayuda, en inglés, con su número del catálogo del Shell (`shell.catalog`). En las tablas
+/// se escribe `tr(n, "texto")`, una función `const` que solo lo guarda; se traduce al escribir la ayuda con el
+/// `Traductor` que da quien la escribe (las órdenes, `shell::tr`; las pruebas, `en_ingles`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Texto {
+    pub numero: u32,
+    pub ingles: &'static str,
+}
+
+/// Un texto de la ayuda (`tools/catalogo.py` lo saca de aquí al catálogo, como los demás `tr`).
+pub const fn tr(numero: u32, ingles: &'static str) -> Texto {
+    Texto { numero, ingles }
+}
+
+/// Un texto que no se traduce (`[N]`, o nada): sin número.
+pub const fn sin_traducir(t: &'static str) -> Texto {
+    Texto { numero: 0, ingles: t }
+}
+
+/// Quien pasa un texto al idioma de la persona.
+pub type Traductor<'a> = &'a dyn Fn(Texto) -> &'static str;
+
+/// Sin catálogo: el inglés.
+pub fn en_ingles(t: Texto) -> &'static str {
+    t.ingles
+}
+
+/// `plantilla` con sus `{}` llenos con `valores`, por orden (los de más salen vacíos; las traducciones llevan los
+/// mismos huecos, lo comprueba `tools/catalogo.py`).
+fn llenar(plantilla: &str, valores: &[&str]) -> String {
+    let mut s = String::new();
+    let mut resto = plantilla;
+    let mut i = 0;
+    while let Some(k) = resto.find("{}") {
+        s.push_str(&resto[..k]);
+        s.push_str(valores.get(i).copied().unwrap_or(""));
+        i += 1;
+        resto = &resto[k + 2..];
+    }
+    s.push_str(resto);
+    s
+}
+
 /// Una opción de la tabla.
 #[derive(Clone, Copy, Debug)]
 pub struct Opcion {
@@ -27,10 +70,10 @@ pub struct Opcion {
     pub corta: Option<char>,
     /// La larga, sin los guiones (`"quiet"`).
     pub larga: &'static str,
-    /// Si lleva valor, cómo se llama en la ayuda (`"FICHERO"`); si no, vacío.
+    /// Si lleva valor, cómo se llama en la ayuda (`"FILE"`, sin traducir); si no, vacío.
     pub valor: &'static str,
     /// Lo que hace, en una frase corta (para la ayuda).
-    pub ayuda: &'static str,
+    pub ayuda: Texto,
 }
 
 /// Una suborden (`install` en `paq install`).
@@ -39,9 +82,9 @@ pub struct Suborden {
     pub nombre: &'static str,
     /// Otros nombres que valen (atajos).
     pub alias: &'static [&'static str],
-    /// Lo que va detrás, para la ayuda (`"<nombres...>"`); vacío si nada.
-    pub args: &'static str,
-    pub ayuda: &'static str,
+    /// Lo que va detrás, para la ayuda (`"<names...>"`); vacío si nada.
+    pub args: Texto,
+    pub ayuda: Texto,
 }
 
 /// Lo que sabe una orden de sí misma.
@@ -49,17 +92,17 @@ pub struct Suborden {
 pub struct Tabla {
     /// El nombre, como se escribe en la ayuda (`"paq"`).
     pub orden: &'static str,
-    /// Lo que va tras el nombre en la línea de uso (`"<orden> [opciones] [nombres...]"`).
-    pub uso: &'static str,
+    /// Lo que va tras el nombre en la línea de uso (`"<command> [options] [names...]"`).
+    pub uso: Texto,
     /// Una frase que dice qué es.
-    pub resumen: &'static str,
+    pub resumen: Texto,
     pub subordenes: &'static [Suborden],
     pub opciones: &'static [Opcion],
 }
 
 /// Las que tienen todas.
-const AYUDA: Opcion = Opcion { corta: Some('h'), larga: "help", valor: "", ayuda: "enseña esta ayuda y acaba" };
-const VERSION: Opcion = Opcion { corta: None, larga: "version", valor: "", ayuda: "dice la versión y acaba" };
+const AYUDA: Opcion = Opcion { corta: Some('h'), larga: "help", valor: "", ayuda: tr(43, "show this help and exit") };
+const VERSION: Opcion = Opcion { corta: None, larga: "version", valor: "", ayuda: tr(44, "show the version and exit") };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -73,20 +116,24 @@ pub enum Error {
     Ambigua(String, Vec<&'static str>),
 }
 
-impl core::fmt::Display for Error {
-    fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+impl Error {
+    /// Lo que dice, en el idioma de `tx`.
+    pub fn texto(&self, tx: Traductor) -> String {
         match self {
-            Error::Desconocida(o) => write!(f, "opción desconocida: {}", o),
-            Error::FaltaValor(o) => write!(f, "a la opción {} le falta su valor", o),
-            Error::SobraValor(o) => write!(f, "la opción {} no lleva valor", o),
+            Error::Desconocida(o) => llenar(tx(tr(45, "unrecognized option: {}")), &[o]),
+            Error::FaltaValor(o) => llenar(tx(tr(46, "option {} requires a value")), &[o]),
+            Error::SobraValor(o) => llenar(tx(tr(47, "option {} does not take a value")), &[o]),
             Error::Ambigua(o, v) => {
-                write!(f, "la opción {} es ambigua; puede ser", o)?;
-                for (i, x) in v.iter().enumerate() {
-                    write!(f, "{} --{}", if i == 0 { "" } else { "," }, x)?;
-                }
-                Ok(())
+                let posibles: Vec<String> = v.iter().map(|x| format!("--{}", x)).collect();
+                llenar(tx(tr(48, "option {} is ambiguous; possibilities: {}")), &[o, &posibles.join(", ")])
             }
         }
+    }
+}
+
+impl core::fmt::Display for Error {
+    fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+        f.write_str(&self.texto(&en_ingles))
     }
 }
 
@@ -210,9 +257,10 @@ pub fn suborden<'a>(tabla: &'a Tabla, palabra: &str) -> Option<&'a Suborden> {
     tabla.subordenes.iter().find(|s| s.nombre.eq_ignore_ascii_case(palabra) || s.alias.iter().any(|a| a.eq_ignore_ascii_case(palabra)))
 }
 
-/// La ayuda, como la de GNU: el uso, la frase, las subórdenes y las opciones, cada una con la suya.
-pub fn ayuda(t: &Tabla) -> String {
-    let mut s = format!("Uso: {} {}\n{}\n", t.orden, t.uso, t.resumen);
+/// La ayuda, como la de GNU: el uso, la frase, las subórdenes y las opciones, cada una con la suya, en el idioma de
+/// `tx`.
+pub fn ayuda(t: &Tabla, tx: Traductor) -> String {
+    let mut s = format!("{} {} {}\n{}\n", tx(tr(49, "Usage:")), t.orden, tx(t.uso), tx(t.resumen));
     if !t.subordenes.is_empty() {
         let izq: Vec<String> = t
             .subordenes
@@ -223,14 +271,15 @@ pub fn ayuda(t: &Tabla) -> String {
                     n.push_str(", ");
                     n.push_str(a);
                 }
-                if !x.args.is_empty() {
+                if !x.args.ingles.is_empty() {
                     n.push(' ');
-                    n.push_str(x.args);
+                    n.push_str(tx(x.args));
                 }
                 n
             })
             .collect();
-        columnas(&mut s, "\nÓrdenes:\n", &izq, t.subordenes.iter().map(|x| x.ayuda));
+        let titulo = format!("\n{}\n", tx(tr(50, "Commands:")));
+        columnas(&mut s, &titulo, &izq, t.subordenes.iter().map(|x| tx(x.ayuda)));
     }
     let izq: Vec<String> = todas(t.opciones)
         .map(|o| {
@@ -245,7 +294,8 @@ pub fn ayuda(t: &Tabla) -> String {
             n
         })
         .collect();
-    columnas(&mut s, "\nOpciones:\n", &izq, todas(t.opciones).map(|o| o.ayuda));
+    let titulo = format!("\n{}\n", tx(tr(51, "Options:")));
+    columnas(&mut s, &titulo, &izq, todas(t.opciones).map(|o| tx(o.ayuda)));
     s
 }
 
@@ -268,22 +318,27 @@ mod pruebas {
     use super::*;
     use alloc::vec;
 
+    /// Un texto sin número (las pruebas no van al catálogo).
+    const fn x(t: &'static str) -> Texto {
+        Texto { numero: 0, ingles: t }
+    }
+
     const OPS: &[Opcion] = &[
-        Opcion { corta: Some('q'), larga: "quiet", valor: "", ayuda: "calla" },
-        Opcion { corta: Some('y'), larga: "yes", valor: "", ayuda: "sí a todo" },
-        Opcion { corta: Some('o'), larga: "output", valor: "FICHERO", ayuda: "a dónde" },
-        Opcion { corta: None, larga: "home", valor: "", ayuda: "en Home:" },
-        Opcion { corta: None, larga: "homedir", valor: "CAJÓN", ayuda: "otro Home" },
-        Opcion { corta: Some('v'), larga: "verbose", valor: "", ayuda: "cuenta más" },
-        Opcion { corta: None, larga: "versioned", valor: "", ayuda: "con versión" },
+        Opcion { corta: Some('q'), larga: "quiet", valor: "", ayuda: x("calla") },
+        Opcion { corta: Some('y'), larga: "yes", valor: "", ayuda: x("sí a todo") },
+        Opcion { corta: Some('o'), larga: "output", valor: "FICHERO", ayuda: x("a dónde") },
+        Opcion { corta: None, larga: "home", valor: "", ayuda: x("en Home:") },
+        Opcion { corta: None, larga: "homedir", valor: "CAJÓN", ayuda: x("otro Home") },
+        Opcion { corta: Some('v'), larga: "verbose", valor: "", ayuda: x("cuenta más") },
+        Opcion { corta: None, larga: "versioned", valor: "", ayuda: x("con versión") },
     ];
 
     const SUBS: &[Suborden] = &[
-        Suborden { nombre: "install", alias: &["in"], args: "<nombres...>", ayuda: "instala" },
-        Suborden { nombre: "list", alias: &[], args: "", ayuda: "lista" },
+        Suborden { nombre: "install", alias: &["in"], args: x("<nombres...>"), ayuda: x("instala") },
+        Suborden { nombre: "list", alias: &[], args: x(""), ayuda: x("lista") },
     ];
 
-    const TABLA: Tabla = Tabla { orden: "prueba", uso: "<orden> [opciones]", resumen: "Una orden de prueba.", subordenes: SUBS, opciones: OPS };
+    const TABLA: Tabla = Tabla { orden: "prueba", uso: x("<orden> [opciones]"), resumen: x("Una orden de prueba."), subordenes: SUBS, opciones: OPS };
 
     fn p(l: &str) -> Vec<String> {
         l.split_whitespace().map(String::from).collect()
@@ -383,10 +438,13 @@ mod pruebas {
         assert_eq!(leer(OPS, &p("--QUIET")), Err(Error::Desconocida("--QUIET".into())));
         assert_eq!(leer(OPS, &p("-Q")), Err(Error::Desconocida("-Q".into())));
         // Lo que dicen.
-        assert_eq!(Error::Desconocida("--x".into()).to_string(), "opción desconocida: --x");
-        assert_eq!(Error::FaltaValor("-o".into()).to_string(), "a la opción -o le falta su valor");
-        assert_eq!(Error::SobraValor("--quiet".into()).to_string(), "la opción --quiet no lleva valor");
-        assert_eq!(Error::Ambigua("--hom".into(), vec!["home", "homedir"]).to_string(), "la opción --hom es ambigua; puede ser --home, --homedir");
+        assert_eq!(Error::Desconocida("--x".into()).to_string(), "unrecognized option: --x");
+        assert_eq!(Error::FaltaValor("-o".into()).to_string(), "option -o requires a value");
+        assert_eq!(Error::SobraValor("--quiet".into()).to_string(), "option --quiet does not take a value");
+        assert_eq!(Error::Ambigua("--hom".into(), vec!["home", "homedir"]).to_string(), "option --hom is ambiguous; possibilities: --home, --homedir");
+        // Con otro traductor, en su idioma (y los huecos, en su sitio).
+        let es = |t: Texto| if t.ingles.starts_with("unrecognized") { "opción desconocida: {}" } else { t.ingles };
+        assert_eq!(Error::Desconocida("--x".into()).texto(&es), "opción desconocida: --x");
     }
 
     #[test]
@@ -430,18 +488,18 @@ mod pruebas {
 
     #[test]
     fn la_ayuda() {
-        let a = ayuda(&TABLA);
-        assert!(a.starts_with("Uso: prueba <orden> [opciones]\nUna orden de prueba.\n"), "{a}");
-        assert!(a.contains("\nÓrdenes:\n  install, in <nombres...>  instala\n  list                      lista\n"), "{a}");
-        assert!(a.contains("\nOpciones:\n  -q, --quiet           calla\n"), "{a}");
+        let a = ayuda(&TABLA, &en_ingles);
+        assert!(a.starts_with("Usage: prueba <orden> [opciones]\nUna orden de prueba.\n"), "{a}");
+        assert!(a.contains("\nCommands:\n  install, in <nombres...>  instala\n  list                      lista\n"), "{a}");
+        assert!(a.contains("\nOptions:\n  -q, --quiet           calla\n"), "{a}");
         assert!(a.contains("\n      --home            en Home:\n"), "{a}");
         assert!(a.contains("\n  -o, --output=FICHERO  a dónde\n"), "{a}");
         // La columna de la derecha, a la misma altura (las letras, no los bytes: `CAJÓN`).
         assert!(a.contains("\n      --homedir=CAJÓN   otro Home\n"), "{a}");
-        assert!(a.ends_with("  -h, --help            enseña esta ayuda y acaba\n      --version         dice la versión y acaba\n"), "{a}");
+        assert!(a.ends_with("  -h, --help            show this help and exit\n      --version         show the version and exit\n"), "{a}");
         // Sin subórdenes, sin su apartado.
         let t = Tabla { subordenes: &[], ..TABLA };
-        assert!(!ayuda(&t).contains("Órdenes:"));
+        assert!(!ayuda(&t, &en_ingles).contains("Commands:"));
         // Cada opción de la tabla sale.
         for o in OPS {
             assert!(a.contains(&format!("--{}", o.larga)), "{}", o.larga);

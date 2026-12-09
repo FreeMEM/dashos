@@ -1,0 +1,433 @@
+## version $VER: shell.catalog 1.0 (09.12.2026)
+## language español
+## codeset 106
+;
+MSG_1
+el fichero no es texto
+; the file is not text
+MSG_2
+línea {}: no se entiende \"{}\"
+; line {}: cannot understand \"{}\"
+MSG_3
+{}: demasiados guiones unos dentro de otros
+; {}: scripts nested too deeply
+MSG_4
+{}: el guion tiene más de {} líneas
+; {}: the script has more than {} lines
+MSG_5
+{} falló con el código {}
+; {} failed returncode {}
+MSG_6
+línea demasiado larga
+; line too long
+MSG_7
+comilla invertida sin cerrar
+; unterminated backquote
+MSG_8
+demasiadas sustituciones de órdenes en una línea
+; too many command substitutions in one line
+MSG_9
+{} solo vale dentro de un guion
+; {} only works inside a script
+MSG_10
+If sin su EndIf
+; If without EndIf
+MSG_11
+Else sin su EndIf
+; Else without EndIf
+MSG_12
+Skip: no está la etiqueta \"{}\"
+; Skip: label \"{}\" not found
+MSG_13
+FailAt: el límite tiene que ser mayor que 0
+; FailAt: the limit must be greater than 0
+MSG_14
+Límite de fallo: {}
+; Fail limit: {}
+MSG_15
+Execute: no se puede leer {} ({})
+; Execute: cannot read {} ({})
+MSG_16
+comillas sin cerrar
+; unterminated quotes
+MSG_17
+redirección mal escrita
+; malformed redirection
+MSG_18
+tubería sin orden
+; pipe without a command
+MSG_19
+plantilla mal escrita
+; bad template
+MSG_20
+falta el argumento {}
+; required argument missing: {}
+MSG_21
+sobra el argumento \"{}\"
+; too many arguments: \"{}\"
+MSG_22
+{} necesita un valor
+; {} needs a value
+MSG_23
+\"{}\" no es un número
+; \"{}\" is not a number
+MSG_24
+(sin nombre)
+; (no name)
+MSG_25
+ese nombre no vale
+; invalid name
+MSG_26
+no existe
+; not found
+MSG_27
+no es un cajón
+; not a directory
+MSG_28
+es un cajón
+; is a directory
+MSG_29
+no se llega hasta ahí
+; cannot reach that
+MSG_30
+sin sitio
+; no free slots
+MSG_31
+error del disco
+; disk error
+MSG_32
+es de solo lectura
+; is read-only
+MSG_33
+ya existe
+; already exists
+MSG_34
+el cajón no está vacío
+; directory not empty
+MSG_35
+el disco está lleno
+; disk full
+MSG_36
+está protegido
+; is protected
+MSG_37
+está en uso
+; is in use
+MSG_38
+no hay memoria para hacerlo
+; not enough memory
+MSG_39
+la asignación lleva a sí misma
+; the assignment points to itself
+MSG_40
+el nombre es demasiado largo
+; name too long
+MSG_41
+error
+; error
+MSG_42
+Prueba \"{} --help\".
+; Try \"{} --help\" for more information.
+MSG_43
+enseña esta ayuda y acaba
+; show this help and exit
+MSG_44
+dice la versión y acaba
+; show the version and exit
+MSG_45
+opción desconocida: {}
+; unrecognized option: {}
+MSG_46
+a la opción {} le falta su valor
+; option {} requires a value
+MSG_47
+la opción {} no lleva valor
+; option {} does not take a value
+MSG_48
+la opción {} es ambigua; puede ser {}
+; option {} is ambiguous; possibilities: {}
+MSG_49
+Uso:
+; Usage:
+MSG_50
+Órdenes:
+; Commands:
+MSG_51
+Opciones:
+; Options:
+MSG_52
+<orden> [opciones] [nombres...]
+; <command> [options] [names...]
+MSG_53
+Paq, el gestor de paquetes de DashOS.
+; Paq, the DashOS package manager.
+MSG_54
+<nombres...>
+; <names...>
+MSG_55
+instala paquetes
+; install packages
+MSG_56
+quita paquetes y lo que ya no haga falta
+; remove packages and anything no longer needed
+MSG_57
+[texto]
+; [text]
+MSG_58
+busca en los repositorios
+; search the repositories
+MSG_59
+versión, permisos y ficheros de un paquete
+; show a package's version, permissions and files
+MSG_60
+lo instalado a petición, en DashOS y en la caja Linux
+; list what you installed, in DashOS and in the Linux box
+MSG_61
+lee los índices y dice cuántos se pueden actualizar
+; read the indexes and count the available upgrades
+MSG_62
+pone al día lo instalado
+; upgrade what is installed
+MSG_63
+la lista de generaciones
+; list the generations
+MSG_64
+vuelve a la generación de antes, o a la N
+; go back to the previous generation, or to generation N
+MSG_65
+borra las versiones viejas (menos la de ahora y la de antes)
+; delete old versions (keeps the current and the previous one)
+MSG_66
+los repositorios
+; list the repositories
+MSG_67
+las claves de confianza
+; list the trusted keys
+MSG_68
+esta ayuda
+; show this help
+MSG_69
+para ti (Home:Packages), sin administrador
+; just for you (Home:Packages), no administrator needed
+MSG_70
+con install y remove: en la caja Linux (pacman)
+; with install and remove: in the Linux box (pacman)
+MSG_71
+con clean: guarda solo la generación de ahora
+; with clean: keep only the current generation
+MSG_72
+enseña el plan y no hace nada
+; show the plan and change nothing
+MSG_73
+sin el plan: solo los avisos y el resultado
+; no plan: only the warnings and the result
+MSG_74
+no hace falta: Paq no pregunta en la terminal (como apt -y)
+; not needed: Paq never asks in the terminal (like apt -y)
+MSG_75
+para ti (Home:Packages)
+; for you (Home:Packages)
+MSG_76
+para todos (Packages:)
+; for everyone (Packages:)
+MSG_77
+Aviso: {}.
+; Warning: {}.
+MSG_78
+Aviso: el repositorio {} no se usa: {}.
+; Warning: repository {} is not used: {}.
+MSG_79
+falta qué hacer: install, remove, search, list, upgrade...
+; missing command: install, remove, search, list, upgrade...
+MSG_80
+orden desconocida: {}
+; unknown command: {}
+MSG_81
+¿qué paquete? paq {} <nombre>
+; which package? paq {} <name>
+MSG_82
+en la caja Linux, Paq solo instala y quita (actualizar es pacman -Syu, con su instantánea: aún no)
+; in the Linux box Paq only installs and removes (upgrading is pacman -Syu with its snapshot: not yet)
+MSG_83
+clean no tiene --dry-run
+; clean has no --dry-run
+MSG_84
+No hay nada que cambiar.
+; Nothing to change.
+MSG_85
+No se hace nada (--dry-run).
+; Nothing done (--dry-run).
+MSG_86
+Leído {}: serie {}, {} paquetes.
+; Read {}: series {}, {} packages.
+MSG_87
+para todos
+; for everyone
+MSG_88
+para ti
+; for you
+MSG_89
+Aviso: {}: {}.
+; Warning: {}: {}.
+MSG_90
+Lo instalado {} está al día.
+; Everything installed {} is up to date.
+MSG_91
+Con versión nueva {}: {} (paq upgrade{}).
+; Upgradable {}: {} (paq upgrade{}).
+MSG_92
+{} no es el número de una generación
+; {} is not a generation number
+MSG_93
+Plan {}:
+; Plan {}:
+MSG_94
+Aviso: un Paq anterior no acabó (su cerrojo es viejo): se sigue.
+; Warning: a previous Paq did not finish (its lock is stale): going on.
+MSG_95
+Aviso: una transacción anterior se cortó: se termina la generación {} ({} cajones movidos, {} restos borrados).
+; Warning: a previous transaction was cut short: finishing generation {} ({} directories moved, {} leftovers deleted).
+MSG_96
+Limpio: {} generaciones y {} versiones guardadas fuera ({} KB).
+; Cleaned: {} generations and {} stored versions removed ({} KB).
+MSG_97
+Hecho: generación {} de Home:Packages.
+; Done: generation {} of Home:Packages.
+MSG_98
+Se pide en la ventana del sistema la contraseña de un administrador...
+; Asking for an administrator password in the system window...
+MSG_99
+sesiones no contesta
+; sesiones is not answering
+MSG_100
+Hecho: limpio.
+; Done: cleaned.
+MSG_101
+Hecho: generación {} de Packages:.
+; Done: generation {} of Packages:.
+MSG_102
+no se confirmó con la contraseña de un administrador
+; not confirmed with an administrator password
+MSG_103
+ya hay otra tanda esperando
+; another batch is already waiting
+MSG_104
+sesiones no conoce esa acción
+; sesiones does not know that action
+MSG_105
+no se pudo
+; it could not be done
+MSG_106
+no se hace nada: {} (el detalle, en Registro)
+; nothing done: {} (details in Log)
+MSG_107
+\"{}\" no es el nombre de un paquete de Arch (letras minúsculas, cifras y @ . _ + -)
+; \"{}\" is not an Arch package name (lowercase letters, digits and @ . _ + -)
+MSG_108
+Plan para la caja Linux (Arch, con pacman):
+; Plan for the Linux box (Arch, with pacman):
+MSG_109
+Instalar
+; Install
+MSG_110
+Quitar
+; Remove
+MSG_111
+no hay caja Linux
+; there is no Linux box
+MSG_112
+Pedido a la caja Linux: pacman lo hace ahora (lo que dice, en el registro de la caja).
+; Sent to the Linux box: pacman is doing it now (its output goes to the box's log).
+MSG_113
+Hecho: {} {} en la caja Linux.
+; Done: {} {} in the Linux box.
+MSG_114
+Hecho: {} quitado de la caja Linux.
+; Done: {} removed from the Linux box.
+MSG_115
+pacman no ha acabado en 5 minutos o no pudo (¿no existe el paquete?): mira paq list luego
+; pacman did not finish within 5 minutes or failed (does the package exist?): check paq list later
+MSG_116
+Aún no hay ninguna generación {}.
+; No generations yet {}.
+MSG_117
+Generaciones {}:
+; Generations {}:
+MSG_118
+sin fecha
+; no date
+MSG_119
+ (en uso)
+;  (in use)
+MSG_120
+{}: {} paquetes{}
+; {}: {} packages{}
+MSG_121
+DashOS, para todos (Packages:)
+; DashOS, for everyone (Packages:)
+MSG_122
+DashOS, para ti (Home:Packages)
+; DashOS, for you (Home:Packages)
+MSG_123
+Linux (Arch, en la caja Linux): {}
+; Linux (Arch, in the Linux box): {}
+MSG_124
+Linux: la caja Linux no lo ha dicho aún (no está, o no ha arrancado nunca).
+; Linux: the Linux box has not said yet (it is not there, or it has never started).
+MSG_125
+No hay ningún repositorio en {}.
+; No repositories in {}.
+MSG_126
+índice bien firmado, serie {}, {} paquetes
+; index properly signed, series {}, {} packages
+MSG_127
+su índice no se usa
+; its index is not used
+MSG_128
+prioridad {}{}: {}
+; priority {}{}: {}
+MSG_129
+, protegido
+; , protected
+MSG_130
+(Añadir o quitar un repositorio es acción de administrador: la lista es {}.)
+; (Adding or removing a repository is an administrator action: the list is {}.)
+MSG_131
+No hay ninguna clave de confianza en {}.
+; No trusted keys in {}.
+MSG_132
+{} para {} ({}): {}
+; {} for {} ({}): {}
+MSG_133
+ [instalado {}]
+;  [installed {}]
+MSG_134
+ y 
+;  and 
+MSG_135
+Nada con \"{}\".
+; Nothing matches \"{}\".
+MSG_136
+no hay ningún paquete {}
+; there is no package {}
+MSG_137
+En {}: {} ({}): {}
+; In {}: {} ({}): {}
+MSG_140
+Permisos que pide: {}
+; Permissions it asks for: {}
+MSG_141
+ninguno
+; none
+MSG_142
+Asignaciones: {}
+; Assigns: {}
+MSG_143
+Ficheros:
+; Files:
+MSG_144
+{}; lo necesita otro
+; {}; another package needs it
+MSG_145
+Instalado {}: {} (de {}), en el cajón {}
+; Installed {}: {} (from {}), in directory {}

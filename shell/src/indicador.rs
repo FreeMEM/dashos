@@ -99,7 +99,7 @@ impl Ajustes {
     pub fn leer(datos: &[u8], avisos: &mut Vec<String>) -> Ajustes {
         let mut a = Ajustes::default();
         let Ok(texto) = core::str::from_utf8(&datos[..datos.len().min(MAX_FICHERO)]) else {
-            avisos.push(String::from("el fichero no es texto"));
+            avisos.push(String::from(crate::tr(1, "the file is not text")));
             return a;
         };
         for (n, linea) in texto.lines().enumerate() {
@@ -141,7 +141,7 @@ impl Ajustes {
                 _ => false,
             };
             if !bien && avisos.len() < 16 {
-                avisos.push(format!("línea {}: no se entiende \"{}\"", n + 1, linea.chars().take(40).collect::<String>()));
+                avisos.push(crate::trf(2, "line {}: cannot understand \"{}\"", &[&(n + 1), &linea.chars().take(40).collect::<String>()]));
             }
         }
         a
@@ -232,7 +232,7 @@ mod pruebas {
         let a = Ajustes::leer(b"; solo comentarios\n\n   \ntheme rainbow\nsegments dir nothing\ncolor dir fuchsia\ncolor nothing red\ncolor dir red bright bright\nother thing\ntheme\n", &mut avisos);
         assert_eq!(a, Ajustes::default());
         assert_eq!(avisos.len(), 7);
-        assert_eq!(avisos[0], "línea 4: no se entiende \"theme rainbow\"");
+        assert_eq!(avisos[0], "line 4: cannot understand \"theme rainbow\"");
         // Las palabras de antes (S53) ya no valen aquí: el Shell traduce el fichero de antes al leerlo.
         avisos.clear();
         assert_eq!(Ajustes::leer(b"tema sobrio\nsegmentos cajon\ncolor cajon azul claro\n", &mut avisos), Ajustes::default());
@@ -240,7 +240,7 @@ mod pruebas {
         // No es texto, o es enorme, o trae demasiados segmentos: queda el de serie y no rompe.
         avisos.clear();
         assert_eq!(Ajustes::leer(&[0xff, 0xfe, 0, 1], &mut avisos), Ajustes::default());
-        assert_eq!(avisos, ["el fichero no es texto"]);
+        assert_eq!(avisos, ["the file is not text"]);
         avisos.clear();
         let enorme = "color dir red\n".repeat(100_000);
         let _ = Ajustes::leer(enorme.as_bytes(), &mut avisos);

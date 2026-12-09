@@ -15,6 +15,8 @@ use dashos::protocolo::archivos as a;
 use shell::plantilla::{self, Args};
 use shell::protocolo as p;
 use shell::{patron, ruta};
+/// Los textos para la persona, por catálogo (S53, fase 3): los mismos del Shell.
+pub use shell::{tr, trf};
 
 pub mod base;
 /// S54: las opciones al estilo GNU de las órdenes propias (`-q`, `--home`, `--help`...).
@@ -83,23 +85,23 @@ pub struct Entrada {
 /// Lo que dice un estado del servicio de archivos (o de los nombres), para el usuario.
 pub fn texto_error(e: i32) -> &'static str {
     match e {
-        a::MAL_FORMADO => "ese nombre no vale",
-        a::NO_EXISTE => "no existe",
-        a::NO_ES_CAJON => "no es un cajón",
-        a::ES_CAJON => "es un cajón",
-        a::ASA_MALA => "no se llega hasta ahí",
-        a::SIN_SITIO => "sin sitio",
-        a::ERROR_DEL_DISCO => "error del disco",
-        a::SOLO_LECTURA => "es de solo lectura",
-        a::YA_EXISTE => "ya existe",
-        a::NO_VACIO => "el cajón no está vacío",
-        a::LLENO => "el disco está lleno",
-        a::PROTEGIDO => "está protegido",
-        a::EN_USO => "está en uso",
-        a::SIN_MEMORIA => "no hay memoria para hacerlo",
-        asig::BUCLE => "la asignación lleva a sí misma",
-        asig::NO_CABE => "el nombre es demasiado largo",
-        _ => "error",
+        a::MAL_FORMADO => tr(25, "invalid name"),
+        a::NO_EXISTE => tr(26, "not found"),
+        a::NO_ES_CAJON => tr(27, "not a directory"),
+        a::ES_CAJON => tr(28, "is a directory"),
+        a::ASA_MALA => tr(29, "cannot reach that"),
+        a::SIN_SITIO => tr(30, "no free slots"),
+        a::ERROR_DEL_DISCO => tr(31, "disk error"),
+        a::SOLO_LECTURA => tr(32, "is read-only"),
+        a::YA_EXISTE => tr(33, "already exists"),
+        a::NO_VACIO => tr(34, "directory not empty"),
+        a::LLENO => tr(35, "disk full"),
+        a::PROTEGIDO => tr(36, "is protected"),
+        a::EN_USO => tr(37, "is in use"),
+        a::SIN_MEMORIA => tr(38, "not enough memory"),
+        asig::BUCLE => tr(39, "the assignment points to itself"),
+        asig::NO_CABE => tr(40, "name too long"),
+        _ => tr(41, "error"),
     }
 }
 
@@ -668,6 +670,39 @@ impl core::fmt::Write for Orden {
     }
 }
 
+/// S53, fase 3: pone el catálogo del Shell y de las órdenes (`shell::textos`) en el idioma de la persona. Lee solo lo
+/// que hace falta: `ENV:Sys/locale` (el texto, que manda; si no está o no trae ni idiomas ni país, `ENV:Sys/locale.prefs`)
+/// y el catálogo, en el primer idioma preferido que lo tenga antes del de serie. Ni los días ni la zona horaria, que las
+/// órdenes no usan; ni `ENVARC:`, que `sesiones` ya copió a `ENV:`. Lo que no se pueda leer, en inglés.
+pub fn poner_idioma(s: &mut Sistema) {
+    use kit::idioma::{catalogo, letras, prefs::Prefs, sesion, Catalogo, Pedido, IDIOMA_DE_SERIE};
+    let idiomas = match s.leer_entero(sesion::TEXTO, sesion::MAX_PREFS).map(|b| Prefs::de_texto(&b)) {
+        Ok(Ok(Some(p))) => p.idiomas,
+        // Roto: manda igual, y es lo de serie.
+        Ok(Err(_)) => return,
+        _ => match s.leer_entero(sesion::PREFS, sesion::MAX_PREFS).map(|b| Prefs::leer(&b)) {
+            Ok(Ok(p)) => p.idiomas,
+            _ => return,
+        },
+    };
+    let (nombre, version) = shell::textos::CATALOGO;
+    for i in idiomas.iter().take_while(|i| !letras::mismo_nombre(i, IDIOMA_DE_SERIE)) {
+        if !letras::nombre_valido(i) {
+            continue;
+        }
+        let Ok(b) = s.leer_entero(&alloc::format!("LOCALE:Catalogs/{}/{}.catalog", i, nombre), catalogo::MAX_BYTES) else { continue };
+        if let Ok(c) = Catalogo::leer(&b, Pedido { programa: nombre, version }) {
+            shell::textos::poner(Some(c));
+            return;
+        }
+    }
+}
+
+/// Un texto de las tablas de ayuda (S54) en el idioma de la persona.
+pub fn traducir(t: opciones::Texto) -> &'static str {
+    tr(t.numero, t.ingles)
+}
+
 /// Escribe en la salida de la orden, como `print!`.
 #[macro_export]
 macro_rules! di {
@@ -688,6 +723,7 @@ impl Orden {
             }
             dashos::salir(shell::RC_FALLO as u64)
         };
+        poner_idioma(&mut s);
         let (mut args, mut cli, mut interactiva, mut columnas, mut llamada, mut a_consola) = (String::new(), None, false, 80, String::new(), false);
         if let Some(x) = arr {
             if !x.actual.is_empty() {
@@ -839,7 +875,7 @@ impl Orden {
         };
         match opciones::leer(tabla.opciones, &palabras) {
             Ok(l) if l.ayuda => {
-                let a = opciones::ayuda(tabla);
+                let a = opciones::ayuda(tabla, &traducir);
                 di!(self, "{}", a);
                 let rc = self.fin(shell::RC_BIEN);
                 dashos::salir(rc)
@@ -850,14 +886,14 @@ impl Orden {
                 dashos::salir(rc)
             }
             Ok(l) => l,
-            Err(e) => self.mal_uso(tabla, format_args!("{}", e)),
+            Err(e) => self.mal_uso(tabla, format_args!("{}", e.texto(&traducir))),
         }
     }
 
     /// S54: un error en cómo se usa la orden, con la pista de `--help` debajo, como GNU. Acaba con 10.
     pub fn mal_uso(&mut self, tabla: &opciones::Tabla, texto: core::fmt::Arguments) -> ! {
         self.error(texto);
-        let pista = alloc::format!("Prueba \"{} --help\".\n", tabla.orden);
+        let pista = alloc::format!("{}\n", trf(42, "Try \"{} --help\" for more information.", &[&tabla.orden]));
         self.escribir_en(p::ERRORES, &pista);
         let rc = self.fin(shell::RC_ERROR);
         dashos::salir(rc)

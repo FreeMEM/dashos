@@ -8,6 +8,7 @@
 //! - `interprete`: los guiones (`If`, `Skip`, `Lab`, `FailAt`, `Execute`, variables) como una máquina de estados.
 //! - `consola`: el texto de la ventana (líneas, desplazamiento, selección) y el editor de la línea, con su historial.
 //! - `protocolo`: lo que hablan una orden y el Shell que la lanza.
+//! - `textos`: los textos para la persona, por catálogo (S53, fase 3).
 
 #![no_std]
 
@@ -28,6 +29,9 @@ pub mod plantilla;
 pub mod protocolo;
 pub mod resaltar;
 pub mod ruta;
+pub mod textos;
+
+pub use textos::{tr, trf};
 
 /// Los códigos de retorno de AmigaDOS.
 pub const RC_BIEN: i32 = 0;

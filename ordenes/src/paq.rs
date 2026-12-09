@@ -23,7 +23,7 @@ use paq::texto::{bonita, fecha_corta};
 use paq::{Fallo, fallo};
 use pkg2::plan::Maquina;
 
-use crate::{Archivos, Orden, Sistema, di};
+use crate::{Archivos, Orden, Sistema, di, tr, trf};
 
 use crate::opciones::{self as op, Opcion, Suborden};
 
@@ -32,30 +32,30 @@ use crate::opciones::{self as op, Opcion, Suborden};
 /// idioma del sistema.
 pub const TABLA: op::Tabla = op::Tabla {
     orden: "paq",
-    uso: "<orden> [opciones] [nombres...]",
-    resumen: "Paq, el gestor de paquetes de DashOS.",
+    uso: op::tr(52, "<command> [options] [names...]"),
+    resumen: op::tr(53, "Paq, the DashOS package manager."),
     subordenes: &[
-        Suborden { nombre: "install", alias: &["in"], args: "<nombres...>", ayuda: "instala paquetes" },
-        Suborden { nombre: "remove", alias: &["rm"], args: "<nombres...>", ayuda: "quita paquetes y lo que ya no haga falta" },
-        Suborden { nombre: "search", alias: &["se"], args: "[texto]", ayuda: "busca en los repositorios" },
-        Suborden { nombre: "info", alias: &[], args: "<nombres...>", ayuda: "versión, permisos y ficheros de un paquete" },
-        Suborden { nombre: "list", alias: &["ls"], args: "", ayuda: "lo instalado a petición, en DashOS y en la caja Linux" },
-        Suborden { nombre: "update", alias: &[], args: "", ayuda: "lee los índices y dice cuántos se pueden actualizar" },
-        Suborden { nombre: "upgrade", alias: &["up"], args: "", ayuda: "pone al día lo instalado" },
-        Suborden { nombre: "generations", alias: &["gen"], args: "", ayuda: "la lista de generaciones" },
-        Suborden { nombre: "rollback", alias: &["back"], args: "[N]", ayuda: "vuelve a la generación de antes, o a la N" },
-        Suborden { nombre: "clean", alias: &[], args: "", ayuda: "borra las versiones viejas (menos la de ahora y la de antes)" },
-        Suborden { nombre: "repos", alias: &[], args: "", ayuda: "los repositorios" },
-        Suborden { nombre: "keys", alias: &[], args: "", ayuda: "las claves de confianza" },
-        Suborden { nombre: "help", alias: &[], args: "", ayuda: "esta ayuda" },
+        Suborden { nombre: "install", alias: &["in"], args: op::tr(54, "<names...>"), ayuda: op::tr(55, "install packages") },
+        Suborden { nombre: "remove", alias: &["rm"], args: op::tr(54, "<names...>"), ayuda: op::tr(56, "remove packages and anything no longer needed") },
+        Suborden { nombre: "search", alias: &["se"], args: op::tr(57, "[text]"), ayuda: op::tr(58, "search the repositories") },
+        Suborden { nombre: "info", alias: &[], args: op::tr(54, "<names...>"), ayuda: op::tr(59, "show a package's version, permissions and files") },
+        Suborden { nombre: "list", alias: &["ls"], args: op::sin_traducir(""), ayuda: op::tr(60, "list what you installed, in DashOS and in the Linux box") },
+        Suborden { nombre: "update", alias: &[], args: op::sin_traducir(""), ayuda: op::tr(61, "read the indexes and count the available upgrades") },
+        Suborden { nombre: "upgrade", alias: &["up"], args: op::sin_traducir(""), ayuda: op::tr(62, "upgrade what is installed") },
+        Suborden { nombre: "generations", alias: &["gen"], args: op::sin_traducir(""), ayuda: op::tr(63, "list the generations") },
+        Suborden { nombre: "rollback", alias: &["back"], args: op::sin_traducir("[N]"), ayuda: op::tr(64, "go back to the previous generation, or to generation N") },
+        Suborden { nombre: "clean", alias: &[], args: op::sin_traducir(""), ayuda: op::tr(65, "delete old versions (keeps the current and the previous one)") },
+        Suborden { nombre: "repos", alias: &[], args: op::sin_traducir(""), ayuda: op::tr(66, "list the repositories") },
+        Suborden { nombre: "keys", alias: &[], args: op::sin_traducir(""), ayuda: op::tr(67, "list the trusted keys") },
+        Suborden { nombre: "help", alias: &[], args: op::sin_traducir(""), ayuda: op::tr(68, "show this help") },
     ],
     opciones: &[
-        Opcion { corta: None, larga: "home", valor: "", ayuda: "para ti (Home:Packages), sin administrador" },
-        Opcion { corta: None, larga: "linux", valor: "", ayuda: "con install y remove: en la caja Linux (pacman)" },
-        Opcion { corta: Some('a'), larga: "all", valor: "", ayuda: "con clean: guarda solo la generación de ahora" },
-        Opcion { corta: Some('n'), larga: "dry-run", valor: "", ayuda: "enseña el plan y no hace nada" },
-        Opcion { corta: Some('q'), larga: "quiet", valor: "", ayuda: "sin el plan: solo los avisos y el resultado" },
-        Opcion { corta: Some('y'), larga: "yes", valor: "", ayuda: "no hace falta: Paq no pregunta en la terminal (como apt -y)" },
+        Opcion { corta: None, larga: "home", valor: "", ayuda: op::tr(69, "just for you (Home:Packages), no administrator needed") },
+        Opcion { corta: None, larga: "linux", valor: "", ayuda: op::tr(70, "with install and remove: in the Linux box (pacman)") },
+        Opcion { corta: Some('a'), larga: "all", valor: "", ayuda: op::tr(71, "with clean: keep only the current generation") },
+        Opcion { corta: Some('n'), larga: "dry-run", valor: "", ayuda: op::tr(72, "show the plan and change nothing") },
+        Opcion { corta: Some('q'), larga: "quiet", valor: "", ayuda: op::tr(73, "no plan: only the warnings and the result") },
+        Opcion { corta: Some('y'), larga: "yes", valor: "", ayuda: op::tr(74, "not needed: Paq never asks in the terminal (like apt -y)") },
     ],
 };
 
@@ -204,12 +204,12 @@ struct Modo {
 }
 
 fn donde(home: bool) -> (Nivel, &'static str) {
-    if home { (Nivel::del_usuario(), "para ti (Home:Packages)") } else { (Nivel::de_todos(), "para todos (Packages:)") }
+    if home { (Nivel::del_usuario(), tr(75, "for you (Home:Packages)")) } else { (Nivel::de_todos(), tr(76, "for everyone (Packages:)")) }
 }
 
 fn avisos(o: &mut Orden, v: &[String]) {
     for x in v {
-        di!(o, "Aviso: {}.\n", x);
+        di!(o, "{}\n", trf(77, "Warning: {}.", &[x]));
     }
 }
 
@@ -219,7 +219,7 @@ fn repos_avisando(o: &mut Orden, nivel: &Nivel) -> Option<Repos> {
         Ok(rs) => {
             avisos(o, &rs.avisos);
             for (r, por) in &rs.malos {
-                di!(o, "Aviso: el repositorio {} no se usa: {}.\n", r, por);
+                di!(o, "{}\n", trf(78, "Warning: repository {} is not used: {}.", &[r, por]));
             }
             Some(rs)
         }
@@ -239,10 +239,10 @@ fn fallar(o: &mut Orden, f: &Fallo) -> u64 {
 pub fn principal(o: &mut Orden) -> u64 {
     let l = o.opciones(&TABLA);
     let Some(primera) = l.args.first() else {
-        o.mal_uso(&TABLA, format_args!("falta qué hacer: install, remove, search, list, upgrade..."));
+        o.mal_uso(&TABLA, format_args!("{}", tr(79, "missing command: install, remove, search, list, upgrade...")));
     };
     let Some(que) = op::suborden(&TABLA, primera).and_then(|x| que_es(x.nombre)) else {
-        o.mal_uso(&TABLA, format_args!("orden desconocida: {}", primera));
+        o.mal_uso(&TABLA, format_args!("{}", trf(80, "unknown command: {}", &[primera])));
     };
     let nombres: Vec<String> = l.args[1..].to_vec();
     let (home, todo, linux) = (l.si("home"), l.si("all"), l.si("linux"));
@@ -250,7 +250,7 @@ pub fn principal(o: &mut Orden) -> u64 {
     let (nivel, para) = donde(home);
     match que {
         Que::Ayuda => {
-            let a = op::ayuda(&TABLA);
+            let a = op::ayuda(&TABLA, &crate::traducir);
             di!(o, "{}", a);
             o.fin(shell::RC_BIEN)
         }
@@ -263,13 +263,13 @@ pub fn principal(o: &mut Orden) -> u64 {
         Que::Generaciones => generaciones(o, &nivel, para),
         Que::Instalar | Que::Quitar | Que::Actualizar | Que::Volver | Que::Limpiar => {
             if matches!(que, Que::Instalar | Que::Quitar) && nombres.is_empty() {
-                o.mal_uso(&TABLA, format_args!("¿qué paquete? paq {} <nombre>", primera.to_ascii_lowercase()));
+                o.mal_uso(&TABLA, format_args!("{}", trf(81, "which package? paq {} <name>", &[&primera.to_ascii_lowercase()])));
             }
             if linux && matches!(que, Que::Instalar | Que::Quitar) {
                 return en_linux(o, que == Que::Instalar, &nombres, modo);
             }
             if linux {
-                o.error(format_args!("en la caja Linux, Paq solo instala y quita (actualizar es pacman -Syu, con su instantánea: aún no)"));
+                o.error(format_args!("{}", tr(82, "in the Linux box Paq only installs and removes (upgrading is pacman -Syu with its snapshot: not yet)")));
                 return o.fin(shell::RC_ERROR);
             }
             if modo.probar {
@@ -284,7 +284,7 @@ pub fn principal(o: &mut Orden) -> u64 {
 /// arregla en la de verdad).
 fn probar(o: &mut Orden, que: Que, nivel: &Nivel, para: &str, nombres: &[String]) -> u64 {
     if que == Que::Limpiar {
-        o.error(format_args!("clean no tiene --dry-run"));
+        o.error(format_args!("{}", tr(83, "clean has no --dry-run")));
         return o.fin(shell::RC_ERROR);
     }
     let r = motor::cargar(&mut o.s, nivel).and_then(|e| {
@@ -292,10 +292,10 @@ fn probar(o: &mut Orden, que: Que, nivel: &Nivel, para: &str, nombres: &[String]
         planear(o, que, &e, nivel, nombres)
     });
     match r {
-        Ok((p, _)) if p.cambios.is_empty() => di!(o, "No hay nada que cambiar.\n"),
+        Ok((p, _)) if p.cambios.is_empty() => di!(o, "{}\n", tr(84, "Nothing to change.")),
         Ok((p, _)) => {
             plan_en_pantalla(o, para, &p);
-            di!(o, "No se hace nada (--dry-run).\n");
+            di!(o, "{}\n", tr(85, "Nothing done (--dry-run)."));
         }
         Err(f) => return fallar(o, &f),
     }
@@ -307,9 +307,9 @@ fn probar(o: &mut Orden, que: Que, nivel: &Nivel, para: &str, nombres: &[String]
 fn leer_indices(o: &mut Orden) -> u64 {
     let Some(rs) = repos_avisando(o, &Nivel::de_todos()) else { return o.fin(shell::RC_ERROR) };
     for f in &rs.fuentes {
-        di!(o, "Leído {}: serie {}, {} paquetes.\n", f.repo.nombre, f.indice.serie, f.indice.entradas.len());
+        di!(o, "{}\n", trf(86, "Read {}: series {}, {} packages.", &[&f.repo.nombre, &f.indice.serie, &f.indice.entradas.len()]));
     }
-    for (nivel, para, opcion) in [(Nivel::de_todos(), "para todos", ""), (Nivel::del_usuario(), "para ti", " --home")] {
+    for (nivel, para, opcion) in [(Nivel::de_todos(), tr(87, "for everyone"), ""), (Nivel::del_usuario(), tr(88, "for you"), " --home")] {
         let Ok(e) = motor::cargar(&mut o.s, &nivel) else { continue };
         if e.generacion.paquetes.is_empty() {
             continue;
@@ -318,14 +318,14 @@ fn leer_indices(o: &mut Orden) -> u64 {
         let n = match motor::cargar_repos(&mut o.s, &vistas).and_then(|rs| motor::plan_actualizar(&e, &rs, &maquina(), &nivel)) {
             Ok(p) => p.cambios.iter().filter(|c| matches!(c, Cambio::Actualizar { .. })).count(),
             Err(f) => {
-                di!(o, "Aviso: {}: {}.\n", para, f);
+                di!(o, "{}\n", trf(89, "Warning: {}: {}.", &[&para, &f]));
                 continue;
             }
         };
         if n == 0 {
-            di!(o, "Lo instalado {} está al día.\n", para);
+            di!(o, "{}\n", trf(90, "Everything installed {} is up to date.", &[&para]));
         } else {
-            di!(o, "Con versión nueva {}: {} (paq upgrade{}).\n", para, n, opcion);
+            di!(o, "{}\n", trf(91, "Upgradable {}: {} (paq upgrade{}).", &[&para, &n, &opcion]));
         }
     }
     o.fin(shell::RC_BIEN)
@@ -347,7 +347,7 @@ fn planear(o: &mut Orden, que: Que, e: &Estado, nivel: &Nivel, nombres: &[String
         Que::Volver => {
             let n = match nombres.first() {
                 None => None,
-                Some(x) => Some(x.parse::<u32>().map_err(|_| Fallo::Plan(alloc::vec![format!("{x} no es el número de una generación")]))?),
+                Some(x) => Some(x.parse::<u32>().map_err(|_| Fallo::Plan(alloc::vec![trf(92, "{} is not a generation number", &[x])]))?),
             };
             let (p, a) = motor::plan_volver(e, nivel, n)?;
             Ok((p, format!("Volver a la generación {a}")))
@@ -358,7 +358,7 @@ fn planear(o: &mut Orden, que: Que, e: &Estado, nivel: &Nivel, nombres: &[String
 
 fn plan_en_pantalla(o: &mut Orden, para: &str, p: &motor::Propuesta) {
     avisos(o, &p.avisos);
-    di!(o, "Plan {}:\n", para);
+    di!(o, "{}\n", trf(93, "Plan {}:", &[&para]));
     for (i, c) in p.cambios.iter().enumerate() {
         di!(o, "  {}. {}\n", i + 1, c.frase());
     }
@@ -371,7 +371,7 @@ fn en_home(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Modo) 
     if let Err(Fallo::Ocupado(_)) = motor::cerrar(&mut o.s, &nivel, &quien) {
         match motor::quien_cierra(&mut o.s, &nivel) {
             Some(t) if cerrojo_viejo(&t) => {
-                di!(o, "Aviso: un Paq anterior no acabó (su cerrojo es viejo): se sigue.\n");
+                di!(o, "{}\n", tr(94, "Warning: a previous Paq did not finish (its lock is stale): going on."));
                 motor::abrir(&mut o.s, &nivel);
                 if let Err(f) = motor::cerrar(&mut o.s, &nivel, &quien) {
                     return fallar(o, &f);
@@ -384,15 +384,15 @@ fn en_home(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Modo) 
         let (mut e, arreglo) = motor::poner_en_orden(&mut o.s, &nivel)?;
         avisos(o, &e.avisos);
         if arreglo.borrados + arreglo.movidos > 0 {
-            di!(o, "Aviso: una transacción anterior se cortó: se termina la generación {} ({} cajones movidos, {} restos borrados).\n", e.generacion.numero, arreglo.movidos, arreglo.borrados);
+            di!(o, "{}\n", trf(95, "Warning: a previous transaction was cut short: finishing generation {} ({} directories moved, {} leftovers deleted).", &[&e.generacion.numero, &arreglo.movidos, &arreglo.borrados]));
         }
         if que == Que::Limpiar {
             let l = motor::limpiar(&mut o.s, &nivel, &mut e, if todo { Conservar::Actual } else { Conservar::Anterior })?;
-            return Ok(format!("Limpio: {} generaciones y {} versiones guardadas fuera ({} KB).", l.generaciones, l.versiones, l.bytes / 1024));
+            return Ok(trf(96, "Cleaned: {} generations and {} stored versions removed ({} KB).", &[&l.generaciones, &l.versiones, &(l.bytes / 1024)]));
         }
         let (p, _) = planear(o, que, &e, &nivel, nombres)?;
         if p.cambios.is_empty() {
-            return Ok("No hay nada que cambiar.".into());
+            return Ok(tr(84, "Nothing to change.").into());
         }
         // Lo que cambió, como en lo de todos: una frase por cambio.
         let frase = p.cambios.iter().map(Cambio::frase).collect::<Vec<_>>().join("; ");
@@ -406,7 +406,7 @@ fn en_home(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Modo) 
         let n = motor::aplicar(&mut o.s, &nivel, &mut e, &rs, &maquina(), &p.cambios, &p.pedidos, &frase)?;
         motor::guardar_series(&mut o.s, &nivel, &vistas, &rs.series)?;
         motor::limpiar(&mut o.s, &nivel, &mut e, Conservar::Solo)?;
-        Ok(format!("Hecho: generación {n} de Home:Packages."))
+        Ok(trf(97, "Done: generation {} of Home:Packages.", &[&n]))
     })();
     motor::abrir(&mut o.s, &nivel);
     match r {
@@ -435,7 +435,7 @@ fn para_todos(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Mod
         };
         if p.cambios.is_empty() {
             avisos(o, &[]);
-            di!(o, "No hay nada que cambiar.\n");
+            di!(o, "{}\n", tr(84, "Nothing to change."));
             return o.fin(shell::RC_BIEN);
         }
         if modo.callado {
@@ -449,31 +449,31 @@ fn para_todos(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Mod
         return fallar(o, &Fallo::AunNo(format!("pedir un cambio tan largo ({} letras)", l.len())));
     }
     if !modo.callado {
-        di!(o, "Se pide en la ventana del sistema la contraseña de un administrador...\n");
+        di!(o, "{}\n", tr(98, "Asking for an administrator password in the system window..."));
     }
     o.vaciar();
     let texto = lineas.join("\n");
     let Some(r) = crate::base::administrar::pedir_tanda(texto.as_bytes()) else {
-        o.error(format_args!("sesiones no contesta"));
+        o.error(format_args!("{}", tr(99, "sesiones is not answering")));
         return o.fin(shell::RC_ERROR);
     };
     if r.estado == 0 && r.hechas == r.total && r.total > 0 {
         let n = r.de_cada[0].1;
         if que == Que::Limpiar {
-            di!(o, "Hecho: limpio.\n");
+            di!(o, "{}\n", tr(100, "Done: cleaned."));
         } else {
-            di!(o, "Hecho: generación {} de Packages:.\n", n);
+            di!(o, "{}\n", trf(101, "Done: generation {} of Packages:.", &[&n]));
         }
         return o.fin(shell::RC_BIEN);
     }
     let e = r.estado;
     let por = fallo::texto_de_estado(e).unwrap_or(match e {
-        dashos::protocolo::sesiones::PROTEGIDO => "no se confirmó con la contraseña de un administrador",
-        dashos::protocolo::sesiones::OCUPADO => "ya hay otra tanda esperando",
-        dashos::protocolo::sesiones::NO_EXISTE => "sesiones no conoce esa acción",
-        _ => "no se pudo",
+        dashos::protocolo::sesiones::PROTEGIDO => tr(102, "not confirmed with an administrator password"),
+        dashos::protocolo::sesiones::OCUPADO => tr(103, "another batch is already waiting"),
+        dashos::protocolo::sesiones::NO_EXISTE => tr(104, "sesiones does not know that action"),
+        _ => tr(105, "it could not be done"),
     });
-    o.error(format_args!("no se hace nada: {} (el detalle, en Registro)", por));
+    o.error(format_args!("{}", trf(106, "nothing done: {} (details in Log)", &[&por])));
     o.resultado2 = e;
     o.fin(shell::RC_ERROR)
 }
@@ -483,42 +483,42 @@ fn para_todos(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Mod
 /// hace con `pacman`. Luego se espera a verlo en lo que dice el gancho de `pacman` (`PAQUETES_LINUX`).
 fn en_linux(o: &mut Orden, instalar: bool, nombres: &[String], modo: Modo) -> u64 {
     if let Some(malo) = nombres.iter().find(|n| !dashos::tanda::palabra_de_pacman(n)) {
-        o.error(format_args!("\"{}\" no es el nombre de un paquete de Arch (letras minúsculas, cifras y @ . _ + -)", malo));
+        o.error(format_args!("{}", trf(107, "\"{}\" is not an Arch package name (lowercase letters, digits and @ . _ + -)", &[malo])));
         return o.fin(shell::RC_ERROR);
     }
     let accion = if instalar { "linux-install" } else { "linux-remove" };
     let texto = nombres.iter().map(|n| format!("{accion} {n}")).collect::<Vec<_>>().join("\n");
     if !modo.callado || modo.probar {
-        di!(o, "Plan para la caja Linux (Arch, con pacman):\n");
+        di!(o, "{}\n", tr(108, "Plan for the Linux box (Arch, with pacman):"));
         for (i, n) in nombres.iter().enumerate() {
-            di!(o, "  {}. {} {}\n", i + 1, if instalar { "Instalar" } else { "Quitar" }, n);
+            di!(o, "  {}. {} {}\n", i + 1, if instalar { tr(109, "Install") } else { tr(110, "Remove") }, n);
         }
     }
     if modo.probar {
-        di!(o, "No se hace nada (--dry-run).\n");
+        di!(o, "{}\n", tr(85, "Nothing done (--dry-run)."));
         return o.fin(shell::RC_BIEN);
     }
     if !modo.callado {
-        di!(o, "Se pide en la ventana del sistema la contraseña de un administrador...\n");
+        di!(o, "{}\n", tr(98, "Asking for an administrator password in the system window..."));
     }
     o.vaciar();
     let Some(r) = crate::base::administrar::pedir_tanda(texto.as_bytes()) else {
-        o.error(format_args!("sesiones no contesta"));
+        o.error(format_args!("{}", tr(99, "sesiones is not answering")));
         return o.fin(shell::RC_ERROR);
     };
     if !(r.estado == 0 && r.hechas == r.total && r.total > 0) {
         let por = match r.estado {
-            dashos::protocolo::sesiones::PROTEGIDO => "no se confirmó con la contraseña de un administrador",
-            dashos::protocolo::sesiones::OCUPADO => "ya hay otra tanda esperando",
-            dashos::protocolo::sesiones::NO_EXISTE => "no hay caja Linux",
-            _ => "no se pudo",
+            dashos::protocolo::sesiones::PROTEGIDO => tr(102, "not confirmed with an administrator password"),
+            dashos::protocolo::sesiones::OCUPADO => tr(103, "another batch is already waiting"),
+            dashos::protocolo::sesiones::NO_EXISTE => tr(111, "there is no Linux box"),
+            _ => tr(105, "it could not be done"),
         };
-        o.error(format_args!("no se hace nada: {} (el detalle, en Registro)", por));
+        o.error(format_args!("{}", trf(106, "nothing done: {} (details in Log)", &[&por])));
         o.resultado2 = r.estado;
         return o.fin(shell::RC_ERROR);
     }
     if !modo.callado {
-        di!(o, "Pedido a la caja Linux: pacman lo hace ahora (lo que dice, en el registro de la caja).\n");
+        di!(o, "{}\n", tr(112, "Sent to the Linux box: pacman is doing it now (its output goes to the box's log)."));
     }
     o.vaciar();
     // Se mira cada 2 s, hasta 5 minutos (la caja puede estar arrancando, y pacman baja de la red).
@@ -529,14 +529,14 @@ fn en_linux(o: &mut Orden, instalar: bool, nombres: &[String], modo: Modo) -> u6
         if nombres.iter().all(|n| esta(&t, n) == instalar) {
             for n in nombres {
                 match t.lines().find(|l| l.split('\t').next() == Some(n.as_str())) {
-                    Some(l) => di!(o, "Hecho: {} {} en la caja Linux.\n", n, l.split('\t').nth(1).unwrap_or("")),
-                    None => di!(o, "Hecho: {} quitado de la caja Linux.\n", n),
+                    Some(l) => di!(o, "{}\n", trf(113, "Done: {} {} in the Linux box.", &[n, &l.split('\t').nth(1).unwrap_or("")])),
+                    None => di!(o, "{}\n", trf(114, "Done: {} removed from the Linux box.", &[n])),
                 }
             }
             return o.fin(shell::RC_BIEN);
         }
         if dashos::ahora_us() >= hasta {
-            o.error(format_args!("pacman no ha acabado en 5 minutos o no pudo (¿no existe el paquete?): mira paq list luego"));
+            o.error(format_args!("{}", tr(115, "pacman did not finish within 5 minutes or failed (does the package exist?): check paq list later")));
             return o.fin(shell::RC_ERROR);
         }
         dashos::dormir_us(2_000_000);
@@ -550,14 +550,14 @@ fn generaciones(o: &mut Orden, nivel: &Nivel, para: &str) -> u64 {
     };
     avisos(o, &e.avisos);
     if e.generaciones.is_empty() {
-        di!(o, "Aún no hay ninguna generación {}.\n", para);
+        di!(o, "{}\n", trf(116, "No generations yet {}.", &[&para]));
         return o.fin(shell::RC_BIEN);
     }
-    di!(o, "Generaciones {}:\n", para);
+    di!(o, "{}\n", trf(117, "Generations {}:", &[&para]));
     for g in &e.generaciones {
-        let cuando = g.fecha.map_or_else(|| "sin fecha".to_string(), fecha_corta);
-        let marca = if g.numero == e.generacion.numero { " (en uso)" } else { "" };
-        di!(o, "  {:>3}  {}  {}: {} paquetes{}\n", g.numero, cuando, g.cambio, g.paquetes.len(), marca);
+        let cuando = g.fecha.map_or_else(|| tr(118, "no date").to_string(), fecha_corta);
+        let marca = if g.numero == e.generacion.numero { tr(119, " (in use)") } else { "" };
+        di!(o, "  {:>3}  {}  {}\n", g.numero, cuando, trf(120, "{}: {} packages{}", &[&g.cambio, &g.paquetes.len(), &marca]));
     }
     o.fin(shell::RC_BIEN)
 }
@@ -566,7 +566,7 @@ fn generaciones(o: &mut Orden, nivel: &Nivel, para: &str) -> u64 {
 /// Linux (los paquetes de Arch instalados a petición, que dice la caja: la base es la de pacman). Lo traído por otro
 /// paquete no sale (como `pacman -Qe`).
 fn lista(o: &mut Orden) -> u64 {
-    for (nivel, para) in [(Nivel::de_todos(), "DashOS, para todos (Packages:)"), (Nivel::del_usuario(), "DashOS, para ti (Home:Packages)")] {
+    for (nivel, para) in [(Nivel::de_todos(), tr(121, "DashOS, for everyone (Packages:)")), (Nivel::del_usuario(), tr(122, "DashOS, for you (Home:Packages)"))] {
         let Ok(e) = motor::cargar(&mut o.s, &nivel) else { continue };
         let pedidos: Vec<_> = e.generacion.paquetes.iter().filter(|p| p.motivo == Motivo::Pedido).collect();
         di!(o, "{}: {}\n", para, pedidos.len());
@@ -576,13 +576,13 @@ fn lista(o: &mut Orden) -> u64 {
     }
     match paquetes_linux() {
         Some(t) => {
-            di!(o, "Linux (Arch, en la caja Linux): {}\n", t.lines().count());
+            di!(o, "{}\n", trf(123, "Linux (Arch, in the Linux box): {}", &[&t.lines().count()]));
             for l in t.lines() {
                 let (n, v) = l.split_once('\t').unwrap_or((l, ""));
                 di!(o, "  {} {}\n", n, v);
             }
         }
-        None => di!(o, "Linux: la caja Linux no lo ha dicho aún (no está, o no ha arrancado nunca).\n"),
+        None => di!(o, "{}\n", tr(124, "Linux: the Linux box has not said yet (it is not there, or it has never started).")),
     }
     o.fin(shell::RC_BIEN)
 }
@@ -622,33 +622,33 @@ fn paquetes_linux() -> Option<String> {
 fn repos(o: &mut Orden) -> u64 {
     let Some(rs) = repos_avisando(o, &Nivel::de_todos()) else { return o.fin(shell::RC_ERROR) };
     if rs.repos.is_empty() {
-        di!(o, "No hay ningún repositorio en {}.\n", config::REPOSITORIOS);
+        di!(o, "{}\n", trf(125, "No repositories in {}.", &[&config::REPOSITORIOS]));
     }
     for r in &rs.repos {
         let estado = match rs.fuentes.iter().find(|f| f.repo.nombre == r.nombre) {
-            Some(f) => format!("índice bien firmado, serie {}, {} paquetes", f.indice.serie, f.indice.entradas.len()),
-            None => "su índice no se usa".to_string(),
+            Some(f) => trf(126, "index properly signed, series {}, {} packages", &[&f.indice.serie, &f.indice.entradas.len()]),
+            None => tr(127, "its index is not used").to_string(),
         };
-        di!(o, "{}  {}  prioridad {}{}: {}\n", r.nombre, r.url, r.prioridad, if r.protegido { ", protegido" } else { "" }, estado);
+        di!(o, "{}  {}  {}\n", r.nombre, r.url, trf(128, "priority {}{}: {}", &[&r.prioridad, &if r.protegido { tr(129, ", protected") } else { "" }, &estado]));
     }
-    di!(o, "(Añadir o quitar un repositorio es acción de administrador: la lista es {}.)\n", config::REPOSITORIOS);
+    di!(o, "{}\n", trf(130, "(Adding or removing a repository is an administrator action: the list is {}.)", &[&config::REPOSITORIOS]));
     o.fin(shell::RC_BIEN)
 }
 
 fn claves(o: &mut Orden) -> u64 {
     let Some(rs) = repos_avisando(o, &Nivel::de_todos()) else { return o.fin(shell::RC_ERROR) };
     if rs.claves.is_empty() {
-        di!(o, "No hay ninguna clave de confianza en {}.\n", config::CLAVES);
+        di!(o, "{}\n", trf(131, "No trusted keys in {}.", &[&config::CLAVES]));
     }
     for k in &rs.claves {
-        di!(o, "{}  {} para {} ({}): {}\n", k.id, k.uso, k.repo, k.fichero, k.nota);
+        di!(o, "{}  {}\n", k.id, trf(132, "{} for {} ({}): {}", &[&k.uso, &k.repo, &k.fichero, &k.nota]));
     }
     o.fin(shell::RC_BIEN)
 }
 
 fn instalado_en(o: &mut Orden, nombre: &str) -> Vec<(&'static str, motor::Guardada, Motivo)> {
     let mut v = Vec::new();
-    for (nivel, donde) in [(Nivel::de_todos(), "para todos"), (Nivel::del_usuario(), "para ti")] {
+    for (nivel, donde) in [(Nivel::de_todos(), tr(87, "for everyone")), (Nivel::del_usuario(), tr(88, "for you"))] {
         let Ok(e) = motor::cargar(&mut o.s, &nivel) else { continue };
         if let Some(i) = e.instalado(nombre)
             && let Some(g) = e.guardada(nombre, &i.version)
@@ -670,12 +670,12 @@ fn buscar(o: &mut Orden, texto: &str) -> u64 {
         .collect();
     for (nombre, version, repo, corto) in hallados {
         let donde: Vec<&str> = instalado_en(o, &nombre).iter().filter(|x| bonita(&x.1.ficha.version) == version).map(|x| x.0).collect();
-        let marca = if donde.is_empty() { String::new() } else { format!(" [instalado {}]", donde.join(" y ")) };
+        let marca = if donde.is_empty() { String::new() } else { trf(133, " [installed {}]", &[&donde.join(tr(134, " and "))]) };
         di!(o, "{} {} ({}){}: {}\n", nombre, version, repo, marca, corto);
         n += 1;
     }
     if n == 0 {
-        di!(o, "Nada con \"{}\".\n", texto);
+        di!(o, "{}\n", trf(135, "Nothing matches \"{}\".", &[&texto]));
     }
     o.fin(shell::RC_BIEN)
 }
@@ -686,23 +686,24 @@ fn info(o: &mut Orden, nombres: &[String]) -> u64 {
         let en_repos: Vec<_> = rs.entradas().filter(|(_, x)| x.nombre == *nombre).map(|(f, x)| (f.repo.nombre.clone(), x.clone())).collect();
         let instalados = instalado_en(o, nombre);
         if en_repos.is_empty() && instalados.is_empty() {
-            o.error(format_args!("no hay ningún paquete {nombre}"));
+            o.error(format_args!("{}", trf(136, "there is no package {}", &[nombre])));
             continue;
         }
         di!(o, "{}\n", nombre);
         for (repo, x) in &en_repos {
             let tam = if x.tamano < 1024 { format!("{} bytes", x.tamano) } else { format!("{} KB", x.tamano / 1024) };
-            di!(o, "  En {}: {} ({}): {}\n", repo, bonita(&x.version), tam, x.corto);
+            di!(o, "  {}\n", trf(137, "In {}: {} ({}): {}", &[repo, &bonita(&x.version), &tam, &x.corto]));
         }
         for (donde, g, motivo) in &instalados {
             let m = &g.manifiesto;
-            di!(o, "  Instalado {}: {} (de {}{}), en el cajón {}\n", donde, bonita(&g.ficha.version), g.ficha.repo, if *motivo == Motivo::Dependencia { "; lo necesita otro" } else { "" }, g.ficha.cajon);
-            di!(o, "  Permisos que pide: {}\n", if m.permisos.is_empty() { "ninguno".to_string() } else { m.permisos.join(", ") });
+            let de = if *motivo == Motivo::Dependencia { trf(144, "{}; another package needs it", &[&g.ficha.repo]) } else { g.ficha.repo.clone() };
+            di!(o, "  {}\n", trf(145, "Installed {}: {} (from {}), in directory {}", &[donde, &bonita(&g.ficha.version), &de, &g.ficha.cajon]));
+            di!(o, "  {}\n", trf(140, "Permissions it asks for: {}", &[&if m.permisos.is_empty() { tr(141, "none").to_string() } else { m.permisos.join(", ") }]));
             if !m.assigns.is_empty() {
                 let a: Vec<String> = m.assigns.iter().map(|(n, c)| format!("{n} {c}")).collect();
-                di!(o, "  Asignaciones: {}\n", a.join(", "));
+                di!(o, "  {}\n", trf(142, "Assigns: {}", &[&a.join(", ")]));
             }
-            di!(o, "  Ficheros:\n");
+            di!(o, "  {}\n", tr(143, "Files:"));
             for f in &g.ficha.ficheros {
                 di!(o, "    {} ({} bytes)\n", f.ruta, f.tamano);
             }

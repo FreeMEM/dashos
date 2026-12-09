@@ -16,7 +16,6 @@
 //! `filas`, `translucidez`). Este lector solo entiende las nuevas: el Shell traduce el de antes al leerlo
 //! (`dashos::ajustes_ingles`).
 
-use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -46,7 +45,7 @@ impl Perfil {
     pub fn leer(datos: &[u8], avisos: &mut Vec<String>) -> Perfil {
         let mut p = Perfil::default();
         let Ok(texto) = core::str::from_utf8(&datos[..datos.len().min(4096)]) else {
-            avisos.push(String::from("el fichero no es texto"));
+            avisos.push(String::from(crate::tr(1, "the file is not text")));
             return p;
         };
         for (n, linea) in texto.lines().enumerate() {
@@ -54,7 +53,7 @@ impl Perfil {
             let palabras: Vec<&str> = linea.split_whitespace().collect();
             let [clave, valor] = palabras[..] else {
                 if !palabras.is_empty() && avisos.len() < 16 {
-                    avisos.push(format!("línea {}: no se entiende \"{}\"", n + 1, linea.chars().take(40).collect::<String>()));
+                    avisos.push(crate::trf(2, "line {}: cannot understand \"{}\"", &[&(n + 1), &linea.chars().take(40).collect::<String>()]));
                 }
                 continue;
             };
@@ -94,7 +93,7 @@ impl Perfil {
                 _ => false,
             };
             if !bien && avisos.len() < 16 {
-                avisos.push(format!("línea {}: no se entiende \"{}\"", n + 1, linea.chars().take(40).collect::<String>()));
+                avisos.push(crate::trf(2, "line {}: cannot understand \"{}\"", &[&(n + 1), &linea.chars().take(40).collect::<String>()]));
             }
         }
         p
