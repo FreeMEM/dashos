@@ -57,7 +57,7 @@ mod monitor;
 // S10: los menús del programa activo en la barra (la opción clásica del Amiga).
 #[path = "../barra_menus.rs"]
 mod barra_menus;
-// La barra configurable de DMS (docs/bitacoras/dms-barra.md): el modelo (`ENV:Escritorio/barra`) y sus widgets.
+// La barra configurable de DMS (docs/bitacoras/dms-barra.md): el modelo (`ENV:Desktop/bar`) y sus widgets.
 #[path = "../barra_config.rs"]
 #[allow(dead_code)]
 mod barra_config;
@@ -204,7 +204,7 @@ const MAX_PROGRAMAS_LINUX: usize = 32 << 20;
 const VA_PROGRAMAS_LINUX: usize = VA + (13 << 32);
 const PLAZO_ARCHIVOS_US: u64 = 1_000_000;
 
-/// El estado de la barra: el tema, las barras configuradas (`ENV:Escritorio/barra`, lo da el centro), lo que enseñan
+/// El estado de la barra: el tema, las barras configuradas (`ENV:Desktop/bar`, lo da el centro), lo que enseñan
 /// los widgets y los menús del programa activo.
 struct Barra {
     tema: Tema,
@@ -287,7 +287,7 @@ const MAX_INST: usize = barra_config::MAX_BARRAS * MAX_SALIDAS;
 /// Dónde se ve la memoria de cada barra: una ventana de 4 MB por hueco (3840 x 256 o 64 x 16000 puntos).
 const VA_INST: usize = VA + (11 << 32);
 const VA_PASO: usize = 4 << 20;
-/// Las barras configuradas, de `ENV:Escritorio/barra`: el centro de control las escribe en una memoria de la barra y
+/// Las barras configuradas, de `ENV:Desktop/bar`: el centro de control las escribe en una memoria de la barra y
 /// toca el timbre (la misma puerta que los avisos). Cabecera: "BARR", la vez (impar mientras escribe), el largo; luego
 /// el texto.
 const VA_CFG: usize = VA + (7 << 32);
@@ -837,7 +837,7 @@ fn imagenes_tareas(b: &Barra) -> Vec<&kit::imagen::Imagen> {
 
 /// S51, parte 2: si alguna barra lleva la barra de tareas (`dock` o `programas`).
 fn con_tareas(b: &Barra) -> bool {
-    b.cfg.barras.iter().any(|x| x.activa && x.zonas.iter().flatten().any(|w| w.se_ve() && (w.id == "dock" || w.id == "programas")))
+    b.cfg.barras.iter().any(|x| x.activa && x.zonas.iter().flatten().any(|w| w.se_ve() && (w.id == "dock" || w.id == "running_apps")))
 }
 
 /// S51, parte 2: rehace los programas de la barra de tareas (los favoritos y las ventanas), lee los iconos que falten
@@ -1534,11 +1534,11 @@ fn decir_botones(b: &Barra, bs: &mut Barras, fuente: &mut Fuente, medio: &mut Fu
     bs.dicho = true;
     let centro = |p: Option<&barra_widgets::Pieza>| p.map_or((-1, -1), |p| (p.r.x + p.r.w / 2, p.r.y + p.r.h / 2));
     println!("  [barra] en pantalla: {}x{}, zona exclusiva {}", i.ancho, i.alto, i.firma.3);
-    let (l, p) = (centro(d.de("lanzador")), centro(d.de("estado")));
+    let (l, p) = (centro(d.de("launcher")), centro(d.de("control_center")));
     println!("  [barra] botones: lanzador en ({}, {}), panel en ({}, {})", l.0, l.1, p.0, p.1);
-    let ca = centro(d.de("avisos"));
+    let ca = centro(d.de("notifications"));
     println!("  [barra] campana en ({}, {})", ca.0, ca.1);
-    let re = centro(d.de("reloj"));
+    let re = centro(d.de("clock"));
     println!("  [barra] reloj en ({}, {})", re.0, re.1);
 }
 
@@ -1701,7 +1701,7 @@ fn principal() -> u64 {
         // Rama sonido-pro: lo que suena y el visualizador. Se lee el estado del sonido en cada vuelta (es una copia de
         // memoria); con algo sonando y el widget en alguna barra, se repinta cada `VIZ_US` y se dice al servicio que se
         // mira el espectro (su latido). Sin nada que suene, nada se mueve ni se calcula.
-        let viz_activo = sonido_mira && b.d.medio.as_ref().is_some_and(|m| m.2) && b.cfg.barras.iter().any(|cb| cb.activa && cb.visible && cb.zonas.iter().flatten().any(|w| w.id == "musica" && w.activo));
+        let viz_activo = sonido_mira && b.d.medio.as_ref().is_some_and(|m| m.2) && b.cfg.barras.iter().any(|cb| cb.activa && cb.visible && cb.zonas.iter().flatten().any(|w| w.id == "music" && w.activo));
         let mut plazo = hasta_el_minuto().min(avs.plazo_us()).min(if dash.as_ref().is_some_and(|d| d.animando()) { 16_000 } else { u64::MAX });
         plazo = plazo.min(proxima_medida.saturating_sub(ahora_us).max(1));
         if animando {
@@ -1817,7 +1817,7 @@ fn principal() -> u64 {
             if !uso_dicho && b.d.cpu.is_some() && let Some(k) = bs.inst.iter().position(|i| i.lista) {
                 uso_dicho = true;
                 if let Some(d) = disposicion(&b, &bs, k, &mut fuente, &mut medio) {
-                    let p = d.de("cpu").or(d.de("memoria"));
+                    let p = d.de("cpu").or(d.de("memory"));
                     let (px, py) = p.map_or((-1, -1), |p| (p.r.x + p.r.w / 2, p.r.y + p.r.h / 2));
                     let pc = |v: Option<u32>| v.map_or(String::from("–"), |v| alloc::format!("{} %", (v + 5) / 10));
                     println!("  [barra] CPU y memoria: {} y {}; en ({}, {})", pc(b.d.cpu), pc(b.d.memoria), px, py);
@@ -2123,7 +2123,7 @@ fn principal() -> u64 {
                     let principal = bs.salidas.first().map(|s| s.global);
                     let k = bs.inst.iter().position(|i| Some(i.salida) == principal && i.lista);
                     let d = k.and_then(|k| disposicion(&b, &bs, k, &mut fuente, &mut medio));
-                    let p = d.as_ref().and_then(|d| d.de("espacios"));
+                    let p = d.as_ref().and_then(|d| d.de("workspaces"));
                     let uno = p.and_then(|p| p.celdas.iter().find(|c| c.2 == 1)).map_or((-1, -1), |c| (c.0.x + c.0.w / 2, c.0.y + c.0.h / 2));
                     println!("  [barra] espacios: se ve el {} de {}; el 1 en ({}, {})", actual, p.map_or(0, |p| p.celdas.len()), uno.0, uno.1);
                     pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);
@@ -2519,7 +2519,7 @@ fn principal() -> u64 {
     }
 }
 
-/// Las barras configuradas nuevas (el texto de `ENV:Escritorio/barra`; vacío, lo de serie). Si cambian, `true`.
+/// Las barras configuradas nuevas (el texto de `ENV:Desktop/bar`; vacío, lo de serie). Si cambian, `true`.
 fn poner_cfg(b: &mut Barra, texto: &[u8]) -> bool {
     let (cfg, avisos) = if texto.is_empty() { (Config::de_serie(), Vec::new()) } else { Config::leer(texto) };
     for a in avisos.iter().take(8) {
@@ -2587,7 +2587,7 @@ fn medir_todo(b: &mut Barra, med: &mut monitor::Medidor) {
     b.d.memoria = mem;
     let (usada, total) = (dashos::medir(5, 0).max(0) as u64, dashos::medir(6, 0).max(0) as u64);
     b.d.memoria_bytes = (total > 0).then_some((usada, total));
-    if b.cfg.barras.iter().any(|cb| cb.zonas.iter().flatten().any(|w| w.id == "disco" && w.activo)) {
+    if b.cfg.barras.iter().any(|cb| cb.zonas.iter().flatten().any(|w| w.id == "disk" && w.activo)) {
         b.d.disco = medir_disco();
     }
 }

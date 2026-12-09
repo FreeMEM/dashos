@@ -5,25 +5,27 @@
 //! (`Common/settings/BarWidgetDefaults.js`) y el catálogo de widgets (`Common/BarWidgetCatalog.qml`), de la v2.1.2,
 //! llevados a Rust y al fichero de texto de DashOS.
 //!
-//! El fichero (S36, regla 1: el texto manda) es `ENV:Escritorio/barra` (en uso) y `ENVARC:Escritorio/barra` (guardado),
-//! en el formato de `idioma::texto` (`clave = valor`). Lo escriben la ventana (Ajustes > Barra), la orden `ImportarDMS`
-//! y una persona con un editor; lo lee la barra, que cambia en marcha. Un ejemplo:
+//! El fichero (S36, regla 1: el texto manda) es `ENV:Desktop/bar` (en uso) y `ENVARC:Desktop/bar` (guardado), en el
+//! formato de `idioma::texto` (`clave = valor`). Lo escriben la ventana (Ajustes > Barra), la orden `Setting DMS` y una
+//! persona con un editor; lo lee la barra, que cambia en marcha. Claves y valores en inglés (S53, fase 2, paso 3; la
+//! tabla, en `docs/diseño/S53-todo-en-ingles.md`; lo guardado con los nombres de antes lo pasa `ajustes_ingles`). Un
+//! ejemplo:
 //!
 //! ```text
-//! barras = principal
-//! radios = 50
-//! principal-posicion = arriba
-//! principal-monitores = todos
-//! principal-izquierda = lanzador, espacios(numeros), ventana, menus
-//! principal-centro = reloj
-//! principal-derecha = cpu, memoria, -disco, avisos, estado(porcentaje)
+//! bars = main
+//! radius_strength = 50
+//! main-position = top
+//! main-monitors = all
+//! main-left = launcher, workspaces(index), window, menus
+//! main-center = clock
+//! main-right = cpu, memory, -disk, notifications, control_center(percent)
 //! ```
 //!
-//! - Las claves globales van sueltas; las de cada barra, con su nombre delante (`principal-`). Una clave que falta vale
+//! - Las claves globales van sueltas; las de cada barra, con su nombre delante (`main-`). Una clave que falta vale
 //!   lo de serie (el de DMS), así que un fichero con una sola línea ya vale.
 //! - Cada zona es una lista separada por comas. Cada widget es su nombre (el de `REGISTRO`); con `-` delante, está pero
 //!   apagado; entre paréntesis, sus opciones (`clave=valor`, o `clave` sola para "sí"; un valor con espacios, entre
-//!   comillas).
+//!   comillas). Los sí/no se escriben `yes`/`no`; al leer vale también `sí`.
 //! - Un widget que no está en el registro, o una opción que no se conoce, se guardan tal cual (no se pierde lo que
 //!   escribió nadie), no se usan y se dicen.
 //!
@@ -47,7 +49,9 @@ use json::Json;
 use texto::Ajustes;
 
 /// El fichero, dentro de `ENV:` y de `ENVARC:`.
-pub const FICHERO: &str = "Escritorio/barra";
+pub const FICHERO: &str = "Desktop/bar";
+/// El nombre de la barra de serie (la de un fichero sin `bars`).
+pub const BARRA_DE_SERIE: &str = "main";
 /// Como en DMS: hasta cuatro barras.
 pub const MAX_BARRAS: usize = 4;
 /// Lo más de widgets en una zona (lo que cabe en una línea del fichero).
@@ -61,9 +65,9 @@ pub const MAX_NOMBRE: usize = 64;
 pub const MAX_MONITORES: usize = 8;
 
 /// Lo que va encima de un fichero nuevo.
-pub const CABECERA: &str = "Las barras del escritorio (Ajustes > Barra; la orden `ImportarDMS`). Este fichero manda.\n\
-El modelo es el de DankMaterialShell (barConfigs). Cada zona: widgets separados por comas; -nombre, apagado;\n\
-nombre(opción=valor ...), con sus opciones. Lo que falta vale lo de serie.";
+pub const CABECERA: &str = "The desktop bars (Settings > Bar; the command `Setting DMS`). This file is the one that counts.\n\
+The model is the one of DankMaterialShell (barConfigs). Each zone: widgets separated by commas; -name, turned off;\n\
+name(option=value ...), with its options. Whatever is missing takes its default.";
 
 // ---------------------------------------------------------------------------------------------------------------
 // El registro de widgets (el catálogo de DMS).
@@ -91,7 +95,7 @@ pub struct Opcion {
 }
 
 const fn si_no(clave: &'static str, dms: &'static str, nombre: &'static str, serie: bool) -> Opcion {
-    Opcion { clave, dms, nombre, tipo: Tipo::SiNo, serie: if serie { "sí" } else { "no" }, dms_valores: &[] }
+    Opcion { clave, dms, nombre, tipo: Tipo::SiNo, serie: if serie { "yes" } else { "no" }, dms_valores: &[] }
 }
 
 /// Un widget que conoce DashOS.
@@ -119,69 +123,69 @@ const fn ficha(id: &'static str, dms: &'static str, nombre: &'static str, explic
     Ficha { id, dms, nombre, explica, icono, zona, falta: None, opciones: &[], uno: false }
 }
 
-const MINIMO: Opcion = si_no("minimo", "minimumWidth", "Ancho fijo (no baila al cambiar el número)", true);
+const MINIMO: Opcion = si_no("min_width", "minimumWidth", "Ancho fijo (no baila al cambiar el número)", true);
 
 /// Los widgets, en el orden del catálogo de DMS (y los de DashOS donde tocan).
 pub const REGISTRO: &[Ficha] = &[
     Ficha {
-        opciones: &[Opcion { clave: "logo", dms: "launcherLogoMode", nombre: "Logo", tipo: Tipo::Uno(&["apps", "sistema"]), serie: "apps", dms_valores: &["apps", "os"] }],
-        ..ficha("lanzador", "launcherButton", "Lanzador", "Abre el lanzador de programas", "apps", 0)
+        opciones: &[Opcion { clave: "logo", dms: "launcherLogoMode", nombre: "Logo", tipo: Tipo::Uno(&["apps", "os"]), serie: "apps", dms_valores: &["apps", "os"] }],
+        ..ficha("launcher", "launcherButton", "Lanzador", "Abre el lanzador de programas", "apps", 0)
     },
     Ficha {
         opciones: &[
-            Opcion { clave: "estilo", dms: "workspaceIndicatorStyle", nombre: "Estilo", tipo: Tipo::Uno(&["pildoras", "puntos", "lineas", "tarjetas"]), serie: "pildoras", dms_valores: &["pills", "dots", "lines", "cards"] },
-            si_no("numeros", "showWorkspaceIndex", "Con su número", false),
-            si_no("relleno", "showWorkspacePadding", "Enseñar siempre unos cuantos", true),
-            Opcion { clave: "cuantos", dms: "workspacePaddingCount", nombre: "Cuántos como poco", tipo: Tipo::Numero(1, 9), serie: "3", dms_valores: &[] },
-            si_no("ocupados", "showOccupiedWorkspacesOnly", "Solo los que tienen ventanas", false),
-            si_no("compacto", "workspaceIndicatorCompact", "Compacto", false),
-            si_no("borde", "workspaceFocusedBorderEnabled", "Borde en el que se ve", false),
+            Opcion { clave: "style", dms: "workspaceIndicatorStyle", nombre: "Estilo", tipo: Tipo::Uno(&["pills", "dots", "lines", "cards"]), serie: "pills", dms_valores: &["pills", "dots", "lines", "cards"] },
+            si_no("index", "showWorkspaceIndex", "Con su número", false),
+            si_no("padding", "showWorkspacePadding", "Enseñar siempre unos cuantos", true),
+            Opcion { clave: "padding_count", dms: "workspacePaddingCount", nombre: "Cuántos como poco", tipo: Tipo::Numero(1, 9), serie: "3", dms_valores: &[] },
+            si_no("occupied_only", "showOccupiedWorkspacesOnly", "Solo los que tienen ventanas", false),
+            si_no("compact", "workspaceIndicatorCompact", "Compacto", false),
+            si_no("focused_border", "workspaceFocusedBorderEnabled", "Borde en el que se ve", false),
         ],
-        ..ficha("espacios", "workspaceSwitcher", "Espacios de trabajo", "El que se ve y los demás; un clic cambia", "view_module", 0)
+        ..ficha("workspaces", "workspaceSwitcher", "Espacios de trabajo", "El que se ve y los demás; un clic cambia", "view_module", 0)
     },
     Ficha {
-        opciones: &[si_no("compacto", "focusedWindowCompactMode", "Compacto", false)],
-        ..ficha("ventana", "focusedWindow", "Ventana con el teclado", "El título de la ventana en la que se escribe", "window", 0)
+        opciones: &[si_no("compact", "focusedWindowCompactMode", "Compacto", false)],
+        ..ficha("window", "focusedWindow", "Ventana con el teclado", "El título de la ventana en la que se escribe", "window", 0)
     },
     Ficha { uno: true, ..ficha("menus", "", "Menús del programa", "Los menús del programa activo, si van en la barra (Ajustes > Escritorio)", "menu", 0) },
-    ficha("programas", "runningApps", "Programas abiertos", "Los programas abiertos, con el que tiene el teclado", "apps", 0),
+    ficha("running_apps", "runningApps", "Programas abiertos", "Los programas abiertos, con el que tiene el teclado", "apps", 0),
     ficha("dock", "appsDock", "Dock en la barra", "Programas fijados y abiertos", "dock_to_bottom", 0),
-    Ficha { falta: Some("la isla de DMS no está hecha"), uno: true, ..ficha("isla", "island", "Isla", "Lo que pasa, creciendo desde la barra", "blur_on", 1) },
+    Ficha { falta: Some("la isla de DMS no está hecha"), uno: true, ..ficha("island", "island", "Isla", "Lo que pasa, creciendo desde la barra", "blur_on", 1) },
     Ficha {
-        opciones: &[si_no("compacto", "clockCompactMode", "Solo la hora", false), Opcion { clave: "orden", dms: "clockDateOrder", nombre: "Orden", tipo: Tipo::Uno(&["hora", "fecha"]), serie: "hora", dms_valores: &["timeFirst", "dateFirst"] }],
-        ..ficha("reloj", "clock", "Reloj", "La hora y la fecha", "schedule", 1)
+        opciones: &[si_no("compact", "clockCompactMode", "Solo la hora", false), Opcion { clave: "order", dms: "clockDateOrder", nombre: "Orden", tipo: Tipo::Uno(&["time", "date"]), serie: "time", dms_valores: &["timeFirst", "dateFirst"] }],
+        ..ficha("clock", "clock", "Reloj", "La hora y la fecha", "schedule", 1)
     },
-    Ficha { falta: Some("no hay servicio del tiempo"), ..ficha("tiempo", "weather", "El tiempo", "El tiempo que hace", "wb_sunny", 1) },
+    Ficha { falta: Some("no hay servicio del tiempo"), ..ficha("weather", "weather", "El tiempo", "El tiempo que hace", "wb_sunny", 1) },
     // Rama sonido-pro: lo que dicen los programas al servicio de sonido, con el visualizador y sus botones.
-    ficha("musica", "music", "Música", "Lo que suena, su visualizador y sus botones", "music_note", 1),
-    Ficha { falta: Some("no hay historial del portapapeles"), ..ficha("portapapeles", "clipboard", "Portapapeles", "El historial de lo copiado", "content_paste", 2) },
+    ficha("music", "music", "Música", "Lo que suena, su visualizador y sus botones", "music_note", 1),
+    Ficha { falta: Some("no hay historial del portapapeles"), ..ficha("clipboard", "clipboard", "Portapapeles", "El historial de lo copiado", "content_paste", 2) },
     Ficha { opciones: &[MINIMO], ..ficha("cpu", "cpuUsage", "CPU", "Cuánto trabaja el procesador; un clic, los procesos", "memory", 2) },
-    Ficha { opciones: &[MINIMO, si_no("gb", "showInGb", "En GB", false)], ..ficha("memoria", "memUsage", "Memoria", "La memoria en uso; un clic, los procesos", "developer_board", 2) },
-    Ficha { opciones: &[MINIMO], ..ficha("disco", "diskUsage", "Disco", "Lo ocupado del disco del sistema", "storage", 2) },
-    Ficha { falta: Some("no hay sensor de temperatura"), opciones: &[MINIMO], ..ficha("temperatura", "cpuTemp", "Temperatura", "La del procesador", "device_thermostat", 2) },
-    Ficha { falta: Some("no hay sensor de temperatura"), opciones: &[MINIMO], ..ficha("temperatura_gpu", "gpuTemp", "Temperatura de la GPU", "La de la tarjeta gráfica", "auto_awesome_mosaic", 2) },
-    Ficha { falta: Some("no hay bandeja de programas"), ..ficha("bandeja", "systemTray", "Bandeja", "Los iconos de los programas en segundo plano", "notifications", 2) },
-    Ficha { falta: Some("no se sabe aún quién usa el micrófono o la cámara"), ..ficha("privacidad", "privacyIndicator", "Privacidad", "Si el micrófono, la cámara o la pantalla están en uso", "privacy_tip", 2) },
+    Ficha { opciones: &[MINIMO, si_no("gb", "showInGb", "En GB", false)], ..ficha("memory", "memUsage", "Memoria", "La memoria en uso; un clic, los procesos", "developer_board", 2) },
+    Ficha { opciones: &[MINIMO], ..ficha("disk", "diskUsage", "Disco", "Lo ocupado del disco del sistema", "storage", 2) },
+    Ficha { falta: Some("no hay sensor de temperatura"), opciones: &[MINIMO], ..ficha("cpu_temp", "cpuTemp", "Temperatura", "La del procesador", "device_thermostat", 2) },
+    Ficha { falta: Some("no hay sensor de temperatura"), opciones: &[MINIMO], ..ficha("gpu_temp", "gpuTemp", "Temperatura de la GPU", "La de la tarjeta gráfica", "auto_awesome_mosaic", 2) },
+    Ficha { falta: Some("no hay bandeja de programas"), ..ficha("tray", "systemTray", "Bandeja", "Los iconos de los programas en segundo plano", "notifications", 2) },
+    Ficha { falta: Some("no se sabe aún quién usa el micrófono o la cámara"), ..ficha("privacy", "privacyIndicator", "Privacidad", "Si el micrófono, la cámara o la pantalla están en uso", "privacy_tip", 2) },
     Ficha {
-        opciones: &[si_no("red", "showNetworkIcon", "Icono de la red", true), si_no("sonido", "showAudioIcon", "Icono del sonido", true), si_no("porcentaje", "showAudioPercent", "Volumen en %", false)],
-        ..ficha("estado", "controlCenterButton", "Centro de control", "La red y el sonido; un clic abre el centro de control", "settings", 2)
+        opciones: &[si_no("network", "showNetworkIcon", "Icono de la red", true), si_no("audio", "showAudioIcon", "Icono del sonido", true), si_no("percent", "showAudioPercent", "Volumen en %", false)],
+        ..ficha("control_center", "controlCenterButton", "Centro de control", "La red y el sonido; un clic abre el centro de control", "settings", 2)
     },
-    ficha("avisos", "notificationButton", "Avisos", "La campana, con un punto si hay sin leer", "notifications", 2),
-    Ficha { falta: Some("no hay batería ni servicio de energía"), ..ficha("bateria", "battery", "Batería", "La carga y la energía", "battery_std", 2) },
+    ficha("notifications", "notificationButton", "Avisos", "La campana, con un punto si hay sin leer", "notifications", 2),
+    Ficha { falta: Some("no hay batería ni servicio de energía"), ..ficha("battery", "battery", "Batería", "La carga y la energía", "battery_std", 2) },
     Ficha { falta: Some("no hay VPN"), ..ficha("vpn", "vpn", "VPN", "La VPN y conectar", "vpn_lock", 2) },
-    Ficha { falta: Some("no hay quien mantenga despierta la pantalla"), ..ficha("despierto", "idleInhibitor", "Mantener despierto", "Que la pantalla no se apague", "local_cafe", 2) },
-    Ficha { falta: Some("la barra no sabe si las mayúsculas están puestas"), ..ficha("mayusculas", "capsLockIndicator", "Mayúsculas", "Si están puestas", "shift_lock", 2) },
+    Ficha { falta: Some("no hay quien mantenga despierta la pantalla"), ..ficha("idle_inhibitor", "idleInhibitor", "Mantener despierto", "Que la pantalla no se apague", "local_cafe", 2) },
+    Ficha { falta: Some("la barra no sabe si las mayúsculas están puestas"), ..ficha("caps_lock", "capsLockIndicator", "Mayúsculas", "Si están puestas", "shift_lock", 2) },
     Ficha {
-        opciones: &[Opcion { clave: "tam", dms: "size", nombre: "Tamaño", tipo: Tipo::Numero(1, 400), serie: "20", dms_valores: &[] }],
-        ..ficha("espaciador", "spacer", "Espacio", "Un hueco del tamaño que se diga", "more_horiz", 2)
+        opciones: &[Opcion { clave: "size", dms: "size", nombre: "Tamaño", tipo: Tipo::Numero(1, 400), serie: "20", dms_valores: &[] }],
+        ..ficha("spacer", "spacer", "Espacio", "Un hueco del tamaño que se diga", "more_horiz", 2)
     },
-    ficha("separador", "separator", "Separador", "Una raya entre widgets", "remove", 2),
-    Ficha { falta: Some("la red no da aún la velocidad"), ..ficha("red_velocidad", "network_speed_monitor", "Velocidad de la red", "Lo que baja y lo que sube", "network_check", 2) },
-    Ficha { falta: Some("hay una sola distribución del teclado"), ..ficha("teclado", "keyboard_layout_name", "Teclado", "La distribución del teclado", "keyboard", 2) },
-    Ficha { falta: Some("no hay bloc de notas"), ..ficha("notas", "notepadButton", "Notas", "El bloc de notas", "assignment", 2) },
-    Ficha { falta: Some("no hay cuentagotas"), ..ficha("color", "colorPicker", "Cuentagotas", "Coger un color de la pantalla", "palette", 2) },
-    Ficha { falta: Some("Paq aún no avisa de actualizaciones"), ..ficha("actualizaciones", "systemUpdate", "Actualizaciones", "Si hay actualizaciones", "update", 2) },
-    Ficha { falta: Some("no hay menú de apagado"), ..ficha("apagado", "powerMenuButton", "Apagar", "El menú de apagar y reiniciar", "power_settings_new", 2) },
+    ficha("separator", "separator", "Separador", "Una raya entre widgets", "remove", 2),
+    Ficha { falta: Some("la red no da aún la velocidad"), ..ficha("net_speed", "network_speed_monitor", "Velocidad de la red", "Lo que baja y lo que sube", "network_check", 2) },
+    Ficha { falta: Some("hay una sola distribución del teclado"), ..ficha("keyboard_layout", "keyboard_layout_name", "Teclado", "La distribución del teclado", "keyboard", 2) },
+    Ficha { falta: Some("no hay bloc de notas"), ..ficha("notepad", "notepadButton", "Notas", "El bloc de notas", "assignment", 2) },
+    Ficha { falta: Some("no hay cuentagotas"), ..ficha("color_picker", "colorPicker", "Cuentagotas", "Coger un color de la pantalla", "palette", 2) },
+    Ficha { falta: Some("Paq aún no avisa de actualizaciones"), ..ficha("updates", "systemUpdate", "Actualizaciones", "Si hay actualizaciones", "update", 2) },
+    Ficha { falta: Some("no hay menú de apagado"), ..ficha("power", "powerMenuButton", "Apagar", "El menú de apagar y reiniciar", "power_settings_new", 2) },
 ];
 
 /// La ficha de `id` (el nombre de DashOS, sin distinguir mayúsculas).
@@ -210,10 +214,10 @@ impl Posicion {
 
     pub fn nombre(self) -> &'static str {
         match self {
-            Posicion::Arriba => "arriba",
-            Posicion::Abajo => "abajo",
-            Posicion::Izquierda => "izquierda",
-            Posicion::Derecha => "derecha",
+            Posicion::Arriba => "top",
+            Posicion::Abajo => "bottom",
+            Posicion::Izquierda => "left",
+            Posicion::Derecha => "right",
         }
     }
 
@@ -240,18 +244,18 @@ pub enum Papel {
 }
 
 const PAPELES: [(Papel, &str, &str); 7] = [
-    (Papel::Texto, "texto", "surfaceText"),
-    (Papel::TextoSuave, "texto_suave", "surfaceVariantText"),
-    (Papel::Primario, "primario", "primary"),
-    (Papel::Secundario, "secundario", "secondary"),
-    (Papel::Terciario, "terciario", "tertiary"),
-    (Papel::Contorno, "contorno", "outline"),
+    (Papel::Texto, "text", "surfaceText"),
+    (Papel::TextoSuave, "text_variant", "surfaceVariantText"),
+    (Papel::Primario, "primary", "primary"),
+    (Papel::Secundario, "secondary", "secondary"),
+    (Papel::Terciario, "tertiary", "tertiary"),
+    (Papel::Contorno, "outline", "outline"),
     (Papel::Error, "error", "error"),
 ];
 
 impl Papel {
     pub fn nombre(self) -> &'static str {
-        PAPELES.iter().find(|p| p.0 == self).map_or("texto", |p| p.1)
+        PAPELES.iter().find(|p| p.0 == self).map_or("text", |p| p.1)
     }
     pub fn de(t: &str) -> Option<Papel> {
         PAPELES.iter().find(|p| p.1.eq_ignore_ascii_case(t.trim())).map(|p| p.0)
@@ -262,7 +266,7 @@ impl Papel {
 }
 
 /// Las tres zonas: izquierda, centro y derecha (en una barra de lado, arriba, en medio y abajo).
-pub const ZONAS: [&str; 3] = ["izquierda", "centro", "derecha"];
+pub const ZONAS: [&str; 3] = ["left", "center", "right"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Widget {
@@ -384,7 +388,7 @@ impl Barra {
     pub fn nueva(id: &str) -> Barra {
         Barra {
             id: id.to_string(),
-            nombre: String::from("Barra principal"),
+            nombre: String::from("Main Bar"),
             activa: true,
             visible: true,
             posicion: Posicion::Arriba,
@@ -413,9 +417,9 @@ impl Barra {
             retardo: 250,
             sombra: 0,
             zonas: [
-                ws(&["lanzador", "espacios", "ventana", "menus"]),
-                ws(&["musica", "reloj", "tiempo"]),
-                ws(&["bandeja", "portapapeles", "cpu", "memoria", "avisos", "bateria", "estado"]),
+                ws(&["launcher", "workspaces", "window", "menus"]),
+                ws(&["music", "clock", "weather"]),
+                ws(&["tray", "clipboard", "cpu", "memory", "notifications", "battery", "control_center"]),
             ],
         }
     }
@@ -505,7 +509,7 @@ pub struct Config {
 
 impl Config {
     pub fn de_serie() -> Config {
-        Config { barras: alloc::vec![Barra::nueva("principal")], radios: 50, radio_ventanas: -1, clasico: false, formato_fecha: String::new(), menu_secciones: false, favoritos: Vec::new() }
+        Config { barras: alloc::vec![Barra::nueva(BARRA_DE_SERIE)], radios: 50, radio_ventanas: -1, clasico: false, formato_fecha: String::new(), menu_secciones: false, favoritos: Vec::new() }
     }
 
     pub fn barra(&self, id: &str) -> Option<&Barra> {
@@ -561,7 +565,7 @@ pub fn si_o_no(t: &str) -> Option<bool> {
 }
 
 fn texto_si(b: bool) -> &'static str {
-    if b { "sí" } else { "no" }
+    if b { "yes" } else { "no" }
 }
 
 /// Si `id` vale como nombre de barra o de widget (letras y cifras ASCII y `_`; va dentro de las claves).
@@ -569,7 +573,7 @@ pub fn id_valido(id: &str) -> bool {
     !id.is_empty() && id.len() <= MAX_ID && id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }
 
-/// Parte una zona (`lanzador, espacios(numeros cuantos=5), -reloj`) en sus widgets. Lo que no se entiende se dice.
+/// Parte una zona (`launcher, workspaces(index padding_count=5), -clock`) en sus widgets. Lo que no se entiende se dice.
 pub fn leer_zona(valor: &str, avisos: &mut Vec<String>, donde: &str) -> Vec<Widget> {
     let mut v = Vec::new();
     for trozo in partir_fuera(valor, ',') {
@@ -610,7 +614,7 @@ pub fn leer_zona(valor: &str, avisos: &mut Vec<String>, donde: &str) -> Vec<Widg
                 }
                 let (k, val) = match op.split_once('=') {
                     Some((k, val)) => (k.trim(), val.trim().trim_matches('"')),
-                    None => (op, "sí"),
+                    None => (op, "yes"),
                 };
                 if !id_valido(k) || val.contains(['"', '(', ')', ',']) {
                     avisos.push(format!("{}: {}: la opción \"{}\" no se entiende", donde, id, op));
@@ -703,11 +707,11 @@ pub fn escribir_zona(ws: &[Widget]) -> String {
 
 /// Las claves de cada barra (tras `<id>-`).
 const CLAVES_BARRA: &[&str] = &[
-    "nombre", "activa", "visible", "posicion", "monitores", "ultimo_monitor", "espaciado", "relleno", "hueco", "opacidad", "opacidad_widgets",
-    "sin_fondo", "esquinas_rectas", "pegada", "borde", "borde_color", "borde_opacidad", "borde_grosor", "contorno", "contorno_color",
-    "contorno_opacidad", "contorno_grosor", "letra", "iconos", "estilo", "autoocultar", "retardo", "sombra", "izquierda", "centro", "derecha",
+    "name", "enabled", "visible", "position", "monitors", "last_monitor", "spacing", "padding", "gap", "opacity", "widget_opacity",
+    "no_background", "square_corners", "attach_to_edge", "border", "border_color", "border_opacity", "border_width", "outline", "outline_color",
+    "outline_opacity", "outline_width", "font_scale", "icon_scale", "style", "autohide", "autohide_delay", "shadow", "left", "center", "right",
 ];
-const CLAVES_GLOBALES: &[&str] = &["barras", "radios", "radio_ventanas", "estilo", "formato_fecha", "menu", "favoritos"];
+const CLAVES_GLOBALES: &[&str] = &["bars", "radius_strength", "window_radius", "style", "date_format", "menu", "favorites"];
 
 impl Config {
     /// Lee el fichero. Nunca falla: lo que no vale se dice y vale lo de serie.
@@ -744,45 +748,45 @@ impl Config {
             match a.valor(clave) {
                 None => serie,
                 Some(v) => si_o_no(v).unwrap_or_else(|| {
-                    avisos.push(format!("{} = {}: ni sí ni no; vale {}", clave, v, texto_si(serie)));
+                    avisos.push(format!("{} = {}: ni yes ni no; vale {}", clave, v, texto_si(serie)));
                     serie
                 }),
             }
         };
-        c.radios = num("radios", 0, 100, 50, &mut avisos) as u32;
-        c.radio_ventanas = num("radio_ventanas", -1, 64, -1, &mut avisos) as i32;
-        c.clasico = match a.valor("estilo").map(|v| v.trim().to_lowercase()) {
+        c.radios = num("radius_strength", 0, 100, 50, &mut avisos) as u32;
+        c.radio_ventanas = num("window_radius", -1, 64, -1, &mut avisos) as i32;
+        c.clasico = match a.valor("style").map(|v| v.trim().to_lowercase()) {
             None => false,
-            Some(v) if v == "clasico" || v == "clásico" => true,
-            Some(v) if v == "expresivo" => false,
+            Some(v) if v == "classic" => true,
+            Some(v) if v == "expressive" => false,
             Some(v) => {
-                avisos.push(format!("estilo = {}: ni expresivo ni clasico; vale expresivo", v));
+                avisos.push(format!("style = {}: ni expressive ni classic; vale expressive", v));
                 false
             }
         };
-        c.formato_fecha = a.valor("formato_fecha").unwrap_or("").to_string();
-        c.favoritos = a.valor("favoritos").unwrap_or("").split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect();
+        c.formato_fecha = a.valor("date_format").unwrap_or("").to_string();
+        c.favoritos = a.valor("favorites").unwrap_or("").split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect();
         c.menu_secciones = match a.valor("menu").map(|v| v.trim().to_lowercase()) {
             None => false,
-            Some(v) if v == "secciones" => true,
-            Some(v) if v == "centro" => false,
+            Some(v) if v == "sections" => true,
+            Some(v) if v == "center" => false,
             Some(v) => {
-                avisos.push(format!("menu = {}: ni centro ni secciones; vale centro", v));
+                avisos.push(format!("menu = {}: ni center ni sections; vale center", v));
                 false
             }
         };
-        // Las barras, en el orden de `barras`.
-        let ids: Vec<String> = match a.valor("barras") {
-            None => alloc::vec![String::from("principal")],
+        // Las barras, en el orden de `bars`.
+        let ids: Vec<String> = match a.valor("bars") {
+            None => alloc::vec![String::from(BARRA_DE_SERIE)],
             Some(v) => {
                 let mut ids: Vec<String> = Vec::new();
                 for id in v.split(',').map(str::trim).filter(|x| !x.is_empty()) {
                     if !id_valido(id) {
-                        avisos.push(format!("barras: \"{}\" no vale como nombre (letras, cifras y _, hasta {})", id, MAX_ID));
+                        avisos.push(format!("bars: \"{}\" no vale como nombre (letras, cifras y _, hasta {})", id, MAX_ID));
                     } else if ids.iter().any(|x| x.eq_ignore_ascii_case(id)) {
-                        avisos.push(format!("barras: \"{}\" está dos veces; vale una", id));
+                        avisos.push(format!("bars: \"{}\" está dos veces; vale una", id));
                     } else if ids.len() >= MAX_BARRAS {
-                        avisos.push(format!("barras: más de {}; \"{}\" y las de después no se usan", MAX_BARRAS, id));
+                        avisos.push(format!("bars: más de {}; \"{}\" y las de después no se usan", MAX_BARRAS, id));
                         break;
                     } else {
                         ids.push(id.to_string());
@@ -795,60 +799,60 @@ impl Config {
         for id in ids {
             let mut b = Barra::nueva(&id);
             let k = |campo: &str| format!("{}-{}", id, campo);
-            if let Some(v) = a.valor(&k("nombre")) {
+            if let Some(v) = a.valor(&k("name")) {
                 b.nombre = v.chars().take(MAX_NOMBRE).collect();
             }
-            b.activa = si(&k("activa"), b.activa, &mut avisos);
+            b.activa = si(&k("enabled"), b.activa, &mut avisos);
             b.visible = si(&k("visible"), b.visible, &mut avisos);
-            if let Some(v) = a.valor(&k("posicion")) {
+            if let Some(v) = a.valor(&k("position")) {
                 match Posicion::de(v) {
                     Some(p) => b.posicion = p,
-                    None => avisos.push(format!("{} = {}: arriba, abajo, izquierda o derecha; vale arriba", k("posicion"), v)),
+                    None => avisos.push(format!("{} = {}: top, bottom, left o right; vale top", k("position"), v)),
                 }
             }
-            if let Some(v) = a.valor(&k("monitores")) {
-                b.monitores = if v.trim().eq_ignore_ascii_case("todos") || v.trim().is_empty() {
+            if let Some(v) = a.valor(&k("monitors")) {
+                b.monitores = if v.trim().eq_ignore_ascii_case("all") || v.trim().is_empty() {
                     Monitores::Todos
                 } else {
                     let ms: Vec<String> = v.split(',').map(str::trim).filter(|x| !x.is_empty()).take(MAX_MONITORES).map(String::from).collect();
                     Monitores::Estos(ms)
                 };
             }
-            b.ultimo_monitor = si(&k("ultimo_monitor"), b.ultimo_monitor, &mut avisos);
-            b.espaciado = num(&k("espaciado"), 0, MAX_ESPACIADO as i64, b.espaciado as i64, &mut avisos) as i32;
-            b.relleno = num(&k("relleno"), 0, MAX_RELLENO as i64, b.relleno as i64, &mut avisos) as i32;
-            b.hueco = num(&k("hueco"), 0, MAX_HUECO as i64, b.hueco as i64, &mut avisos) as i32;
-            b.opacidad = num(&k("opacidad"), 0, 100, b.opacidad as i64, &mut avisos) as u32;
-            b.opacidad_widgets = num(&k("opacidad_widgets"), 0, 100, b.opacidad_widgets as i64, &mut avisos) as u32;
-            b.sin_fondo = si(&k("sin_fondo"), b.sin_fondo, &mut avisos);
-            b.esquinas_rectas = si(&k("esquinas_rectas"), b.esquinas_rectas, &mut avisos);
-            b.pegada = si(&k("pegada"), b.pegada, &mut avisos);
-            b.borde = si(&k("borde"), b.borde, &mut avisos);
-            b.contorno = si(&k("contorno"), b.contorno, &mut avisos);
-            for (campo, destino) in [("borde_color", &mut b.borde_color), ("contorno_color", &mut b.contorno_color)] {
+            b.ultimo_monitor = si(&k("last_monitor"), b.ultimo_monitor, &mut avisos);
+            b.espaciado = num(&k("spacing"), 0, MAX_ESPACIADO as i64, b.espaciado as i64, &mut avisos) as i32;
+            b.relleno = num(&k("padding"), 0, MAX_RELLENO as i64, b.relleno as i64, &mut avisos) as i32;
+            b.hueco = num(&k("gap"), 0, MAX_HUECO as i64, b.hueco as i64, &mut avisos) as i32;
+            b.opacidad = num(&k("opacity"), 0, 100, b.opacidad as i64, &mut avisos) as u32;
+            b.opacidad_widgets = num(&k("widget_opacity"), 0, 100, b.opacidad_widgets as i64, &mut avisos) as u32;
+            b.sin_fondo = si(&k("no_background"), b.sin_fondo, &mut avisos);
+            b.esquinas_rectas = si(&k("square_corners"), b.esquinas_rectas, &mut avisos);
+            b.pegada = si(&k("attach_to_edge"), b.pegada, &mut avisos);
+            b.borde = si(&k("border"), b.borde, &mut avisos);
+            b.contorno = si(&k("outline"), b.contorno, &mut avisos);
+            for (campo, destino) in [("border_color", &mut b.borde_color), ("outline_color", &mut b.contorno_color)] {
                 if let Some(v) = a.valor(&k(campo)) {
                     match Papel::de(v) {
                         Some(p) => *destino = p,
-                        None => avisos.push(format!("{} = {}: no es un papel del tema (texto, primario, contorno...)", k(campo), v)),
+                        None => avisos.push(format!("{} = {}: no es un papel del tema (text, primary, outline...)", k(campo), v)),
                     }
                 }
             }
-            b.borde_opacidad = num(&k("borde_opacidad"), 0, 100, b.borde_opacidad as i64, &mut avisos) as u32;
-            b.borde_grosor = num(&k("borde_grosor"), 1, 8, b.borde_grosor as i64, &mut avisos) as i32;
-            b.contorno_opacidad = num(&k("contorno_opacidad"), 0, 100, b.contorno_opacidad as i64, &mut avisos) as u32;
-            b.contorno_grosor = num(&k("contorno_grosor"), 1, 8, b.contorno_grosor as i64, &mut avisos) as i32;
-            b.letra = num(&k("letra"), 50, 200, b.letra as i64, &mut avisos) as u32;
-            b.iconos = num(&k("iconos"), 50, 200, b.iconos as i64, &mut avisos) as u32;
-            if let Some(v) = a.valor(&k("estilo")) {
+            b.borde_opacidad = num(&k("border_opacity"), 0, 100, b.borde_opacidad as i64, &mut avisos) as u32;
+            b.borde_grosor = num(&k("border_width"), 1, 8, b.borde_grosor as i64, &mut avisos) as i32;
+            b.contorno_opacidad = num(&k("outline_opacity"), 0, 100, b.contorno_opacidad as i64, &mut avisos) as u32;
+            b.contorno_grosor = num(&k("outline_width"), 1, 8, b.contorno_grosor as i64, &mut avisos) as i32;
+            b.letra = num(&k("font_scale"), 50, 200, b.letra as i64, &mut avisos) as u32;
+            b.iconos = num(&k("icon_scale"), 50, 200, b.iconos as i64, &mut avisos) as u32;
+            if let Some(v) = a.valor(&k("style")) {
                 match v.trim() {
-                    "pildoras" | "píldoras" => b.plano = false,
-                    "plano" => b.plano = true,
-                    _ => avisos.push(format!("{} = {}: pildoras o plano", k("estilo"), v)),
+                    "pills" => b.plano = false,
+                    "flat" => b.plano = true,
+                    _ => avisos.push(format!("{} = {}: pills o flat", k("style"), v)),
                 }
             }
-            b.autoocultar = si(&k("autoocultar"), b.autoocultar, &mut avisos);
-            b.retardo = num(&k("retardo"), 0, 10_000, b.retardo as i64, &mut avisos) as u32;
-            b.sombra = num(&k("sombra"), 0, 100, b.sombra as i64, &mut avisos) as u32;
+            b.autoocultar = si(&k("autohide"), b.autoocultar, &mut avisos);
+            b.retardo = num(&k("autohide_delay"), 0, 10_000, b.retardo as i64, &mut avisos) as u32;
+            b.sombra = num(&k("shadow"), 0, 100, b.sombra as i64, &mut avisos) as u32;
             for (z, nombre) in ZONAS.iter().enumerate() {
                 if let Some(v) = a.valor(&k(nombre)) {
                     b.zonas[z] = leer_zona(v, &mut avisos, &k(nombre));
@@ -862,7 +866,7 @@ impl Config {
             let suya = CLAVES_GLOBALES.iter().any(|g| g.eq_ignore_ascii_case(clave))
                 || c.barras.iter().any(|b| clave.len() > b.id.len() + 1 && clave[..b.id.len()].eq_ignore_ascii_case(&b.id) && clave.as_bytes()[b.id.len()] == b'-' && CLAVES_BARRA.iter().any(|x| x.eq_ignore_ascii_case(&clave[b.id.len() + 1..])));
             if !suya {
-                avisos.push(format!("{}: no se conoce (o es de una barra que no está en \"barras\"); se deja", clave));
+                avisos.push(format!("{}: no se conoce (o es de una barra que no está en \"bars\"); se deja", clave));
             }
         }
         (c, avisos)
@@ -892,50 +896,50 @@ impl Config {
         for k in viejas {
             a.quitar(&k);
         }
-        poner(&mut a, "barras", &ids.join(", "))?;
-        poner(&mut a, "radios", &self.radios.to_string())?;
-        poner(&mut a, "radio_ventanas", &self.radio_ventanas.to_string())?;
-        poner(&mut a, "estilo", if self.clasico { "clasico" } else { "expresivo" })?;
-        poner(&mut a, "formato_fecha", &self.formato_fecha)?;
-        poner(&mut a, "menu", if self.menu_secciones { "secciones" } else { "centro" })?;
+        poner(&mut a, "bars", &ids.join(", "))?;
+        poner(&mut a, "radius_strength", &self.radios.to_string())?;
+        poner(&mut a, "window_radius", &self.radio_ventanas.to_string())?;
+        poner(&mut a, "style", if self.clasico { "classic" } else { "expressive" })?;
+        poner(&mut a, "date_format", &self.formato_fecha)?;
+        poner(&mut a, "menu", if self.menu_secciones { "sections" } else { "center" })?;
         for b in &self.barras {
             if !id_valido(&b.id) {
                 return Err(format!("\"{}\" no vale como nombre de barra", b.id));
             }
             let k = |campo: &str| format!("{}-{}", b.id, campo);
             let mons = match &b.monitores {
-                Monitores::Todos => String::from("todos"),
+                Monitores::Todos => String::from("all"),
                 Monitores::Estos(v) => v.join(", "),
             };
             let pares: [(&str, String); 28] = [
-                ("nombre", b.nombre.clone()),
-                ("activa", texto_si(b.activa).into()),
+                ("name", b.nombre.clone()),
+                ("enabled", texto_si(b.activa).into()),
                 ("visible", texto_si(b.visible).into()),
-                ("posicion", b.posicion.nombre().into()),
-                ("monitores", mons),
-                ("ultimo_monitor", texto_si(b.ultimo_monitor).into()),
-                ("espaciado", b.espaciado.to_string()),
-                ("relleno", b.relleno.to_string()),
-                ("hueco", b.hueco.to_string()),
-                ("opacidad", b.opacidad.to_string()),
-                ("opacidad_widgets", b.opacidad_widgets.to_string()),
-                ("sin_fondo", texto_si(b.sin_fondo).into()),
-                ("esquinas_rectas", texto_si(b.esquinas_rectas).into()),
-                ("pegada", texto_si(b.pegada).into()),
-                ("borde", texto_si(b.borde).into()),
-                ("borde_color", b.borde_color.nombre().into()),
-                ("borde_opacidad", b.borde_opacidad.to_string()),
-                ("borde_grosor", b.borde_grosor.to_string()),
-                ("contorno", texto_si(b.contorno).into()),
-                ("contorno_color", b.contorno_color.nombre().into()),
-                ("contorno_opacidad", b.contorno_opacidad.to_string()),
-                ("contorno_grosor", b.contorno_grosor.to_string()),
-                ("letra", b.letra.to_string()),
-                ("iconos", b.iconos.to_string()),
-                ("estilo", (if b.plano { "plano" } else { "pildoras" }).into()),
-                ("autoocultar", texto_si(b.autoocultar).into()),
-                ("retardo", b.retardo.to_string()),
-                ("sombra", b.sombra.to_string()),
+                ("position", b.posicion.nombre().into()),
+                ("monitors", mons),
+                ("last_monitor", texto_si(b.ultimo_monitor).into()),
+                ("spacing", b.espaciado.to_string()),
+                ("padding", b.relleno.to_string()),
+                ("gap", b.hueco.to_string()),
+                ("opacity", b.opacidad.to_string()),
+                ("widget_opacity", b.opacidad_widgets.to_string()),
+                ("no_background", texto_si(b.sin_fondo).into()),
+                ("square_corners", texto_si(b.esquinas_rectas).into()),
+                ("attach_to_edge", texto_si(b.pegada).into()),
+                ("border", texto_si(b.borde).into()),
+                ("border_color", b.borde_color.nombre().into()),
+                ("border_opacity", b.borde_opacidad.to_string()),
+                ("border_width", b.borde_grosor.to_string()),
+                ("outline", texto_si(b.contorno).into()),
+                ("outline_color", b.contorno_color.nombre().into()),
+                ("outline_opacity", b.contorno_opacidad.to_string()),
+                ("outline_width", b.contorno_grosor.to_string()),
+                ("font_scale", b.letra.to_string()),
+                ("icon_scale", b.iconos.to_string()),
+                ("style", (if b.plano { "flat" } else { "pills" }).into()),
+                ("autohide", texto_si(b.autoocultar).into()),
+                ("autohide_delay", b.retardo.to_string()),
+                ("shadow", b.sombra.to_string()),
             ];
             for (campo, v) in pares {
                 poner(&mut a, &k(campo), &v)?;
@@ -985,12 +989,12 @@ pub fn aplicar_pedido(c: &mut Config, k: &mut usize, pedido: &str, monitores: &[
             if c.barras.len() >= MAX_BARRAS {
                 return Some(format!("ya hay {} barras (las de DMS como mucho)", MAX_BARRAS));
             }
-            let id = (2..).map(|n| format!("barra{}", n)).find(|x| c.barra(x).is_none())?;
+            let id = (2..).map(|n| format!("bar{}", n)).find(|x| c.barra(x).is_none())?;
             let mut b = Barra::nueva(&id);
-            b.nombre = format!("Barra {}", c.barras.len() + 1);
+            b.nombre = format!("Bar {}", c.barras.len() + 1);
             // Como DMS al añadir: la nueva, abajo y sin widgets que no se vean.
             b.posicion = Posicion::Abajo;
-            b.zonas = [Vec::new(), alloc::vec![Widget::nuevo("reloj")], Vec::new()];
+            b.zonas = [Vec::new(), alloc::vec![Widget::nuevo("clock")], Vec::new()];
             c.barras.push(b);
             *k = c.barras.len() - 1;
             Some(format!("barra nueva: {}", id))
@@ -1148,11 +1152,11 @@ pub fn importar_dms(bytes: &[u8]) -> Result<(Config, Vec<String>), String> {
             dice.push(format!("la barra {} es una isla de DMS, que DashOS no tiene: fuera", n + 1));
             continue;
         }
-        // El nombre: el de DMS ("default" pasa a "principal"), solo letras y cifras; repetido o vacío, "barraN".
+        // El nombre: el de DMS ("default" pasa a "main"), solo letras y cifras; repetido o vacío, "barN".
         let crudo = bc.campo("id").and_then(Json::texto).unwrap_or("");
-        let mut id: String = if crudo == "default" { String::from("principal") } else { crudo.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(MAX_ID).collect() };
+        let mut id: String = if crudo == "default" { String::from(BARRA_DE_SERIE) } else { crudo.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(MAX_ID).collect() };
         if id.is_empty() || c.barras.iter().any(|b| b.id.eq_ignore_ascii_case(&id)) {
-            let nuevo = (1..).map(|k| format!("barra{}", k)).find(|x| !c.barras.iter().any(|b| b.id == *x)).unwrap();
+            let nuevo = (1..).map(|k| format!("bar{}", k)).find(|x| !c.barras.iter().any(|b| b.id == *x)).unwrap();
             if !crudo.is_empty() {
                 dice.push(format!("la barra \"{}\" pasa a llamarse {} (repetida o con un nombre que no vale)", crudo, nuevo));
             }
@@ -1243,7 +1247,7 @@ pub fn importar_dms(bytes: &[u8]) -> Result<(Config, Vec<String>), String> {
     if !c.barras.iter().any(|b| b.zonas.iter().flatten().any(|w| w.id == "menus"))
         && let Some(b) = c.barras.iter_mut().find(|b| b.posicion == Posicion::Arriba)
     {
-        let sitio = b.zonas[0].iter().position(|w| w.id == "ventana").map_or(b.zonas[0].len(), |i| i + 1);
+        let sitio = b.zonas[0].iter().position(|w| w.id == "window").map_or(b.zonas[0].len(), |i| i + 1);
         if b.zonas[0].len() < MAX_WIDGETS {
             b.zonas[0].insert(sitio, Widget::nuevo("menus"));
             dice.push(format!("{}: se añaden los menús del programa tras la ventana (DMS no los tiene; solo se ven con los menús en la barra)", b.id));
@@ -1429,23 +1433,23 @@ mod pruebas {
 
     #[test]
     fn un_fichero_a_mano() {
-        let t = "# a mano\nprincipal-posicion = abajo\nprincipal-izquierda = lanzador, -espacios(numeros cuantos=5), reloj(orden=fecha)\n";
+        let t = "# a mano\nmain-position = bottom\nmain-left = launcher, -workspaces(index padding_count=5), clock(order=date)\n";
         let (c, avisos) = Config::leer(t.as_bytes());
         assert!(avisos.is_empty(), "{:?}", avisos);
         let b = &c.barras[0];
         assert_eq!(b.posicion, Posicion::Abajo);
         assert_eq!(b.zonas[0].len(), 3);
         assert!(!b.zonas[0][1].activo);
-        assert!(b.zonas[0][1].si("numeros"));
-        assert_eq!(b.zonas[0][1].numero("cuantos"), 5);
-        assert_eq!(b.zonas[0][2].opcion("orden"), Some("fecha"));
+        assert!(b.zonas[0][1].si("index"));
+        assert_eq!(b.zonas[0][1].numero("padding_count"), 5);
+        assert_eq!(b.zonas[0][2].opcion("order"), Some("date"));
         // Lo demás, de serie.
         assert_eq!(b.zonas[2], Barra::nueva("x").zonas[2]);
         // Escribir sobre lo de antes: el comentario se queda, y vuelve a leerse igual.
         let nuevo = c.escribir(Some(t.as_bytes())).unwrap();
         let s = core::str::from_utf8(&nuevo).unwrap();
-        assert!(s.starts_with("# a mano\nprincipal-posicion = abajo\n"), "{}", s);
-        assert!(s.contains("principal-izquierda = lanzador, -espacios(numeros cuantos=5), reloj(orden=fecha)"), "{}", s);
+        assert!(s.starts_with("# a mano\nmain-position = bottom\n"), "{}", s);
+        assert!(s.contains("main-left = launcher, -workspaces(index padding_count=5), clock(order=date)"), "{}", s);
         assert_eq!(Config::leer(&nuevo).0, c);
     }
 
@@ -1458,7 +1462,7 @@ mod pruebas {
             assert_eq!(avisos.len(), 1);
         }
         // Widgets desconocidos, opciones que no existen, valores malos, paréntesis sin cerrar, nombres raros.
-        let t = "principal-izquierda = lanzador(color=rojo), fantasma, espacios(cuantos=99 estilo=raro), reloj(orden, ventana,  , ñandú, -\nprincipal-relleno = -5\nprincipal-posicion = diagonal\nzzz = 1\nbarras = principal, principal, mala!, otra, b3, b4, b5\n";
+        let t = "main-left = launcher(color=rojo), fantasma, workspaces(padding_count=99 style=raro), clock(order, window,  , ñandú, -\nmain-padding = -5\nmain-position = diagonal\nzzz = 1\nbars = main, main, mala!, otra, b3, b4, b5\n";
         let (c, avisos) = Config::leer(t.as_bytes());
         let b = &c.barras[0];
         assert_eq!(c.barras.len(), 4, "{:?}", avisos);
@@ -1466,33 +1470,33 @@ mod pruebas {
         assert_eq!(b.posicion, Posicion::Arriba);
         // Se guardan el fantasma y la opción que no existe; el reloj sin cerrar y lo que no es nombre, no.
         let ids: Vec<&str> = b.zonas[0].iter().map(|w| w.id.as_str()).collect();
-        assert_eq!(ids, ["lanzador", "fantasma", "espacios"]);
+        assert_eq!(ids, ["launcher", "fantasma", "workspaces"]);
         assert!(!b.zonas[0][1].se_ve());
-        assert_eq!(b.zonas[0][2].numero("cuantos"), 9);
-        for frase in ["no tiene la opción \"color\"", "\"fantasma\" no existe", "no vale para cuantos", "paréntesis", "zzz", "dos veces", "mala!", "más de 4", "diagonal", "fuera de 0 a 24"] {
+        assert_eq!(b.zonas[0][2].numero("padding_count"), 9);
+        for frase in ["no tiene la opción \"color\"", "\"fantasma\" no existe", "no vale para padding_count", "paréntesis", "zzz", "dos veces", "mala!", "más de 4", "diagonal", "fuera de 0 a 24"] {
             assert!(avisos.iter().any(|a| a.contains(frase)), "falta «{}» en {:?}", frase, avisos);
         }
         // Mil widgets: los primeros que caben, y se dice.
         let mil: Vec<&str> = (0..200).map(|_| "cpu").collect();
-        let t = format!("principal-derecha = {}\n", mil.join(","));
+        let t = format!("main-right = {}\n", mil.join(","));
         let (c, avisos) = Config::leer(t.as_bytes());
         assert_eq!(c.barras[0].zonas[2].len(), MAX_WIDGETS);
         assert!(avisos.iter().any(|a| a.contains("más de 24")));
         // Y mil no caben en una línea del fichero: la línea no vale (se dice) y la zona queda la de serie.
         let mil: Vec<&str> = (0..1000).map(|_| "cpu").collect();
-        let t = format!("principal-derecha = {}\n", mil.join(","));
+        let t = format!("main-right = {}\n", mil.join(","));
         let (c, avisos) = Config::leer(t.as_bytes());
         assert_eq!(c.barras[0].zonas[2], Barra::nueva("x").zonas[2]);
         assert!(avisos.iter().any(|a| a.contains("línea 1")), "{:?}", avisos);
         // Dos menús en una barra: uno.
-        let (c, avisos) = Config::leer(b"principal-izquierda = menus, menus\nprincipal-derecha = menus\n");
+        let (c, avisos) = Config::leer(b"main-left = menus, menus\nmain-right = menus\n");
         assert_eq!(c.barras[0].zonas.iter().flatten().filter(|w| w.id == "menus").count(), 1);
         assert_eq!(avisos.len(), 2, "{:?}", avisos);
         // Al escribir, lo de una barra que se quitó se va; lo que no es de nadie se queda.
-        let (mut c, _) = Config::leer(b"barras = a, b\nb-posicion = abajo\nnota = algo\n");
+        let (mut c, _) = Config::leer(b"bars = a, b\nb-position = bottom\nnota = algo\n");
         c.barras.retain(|b| b.id == "a");
-        let s = String::from_utf8(c.escribir(Some(b"barras = a, b\nb-posicion = abajo\nnota = algo\n")).unwrap()).unwrap();
-        assert!(!s.contains("b-posicion") && s.contains("nota = algo") && s.contains("barras = a\n"), "{}", s);
+        let s = String::from_utf8(c.escribir(Some(b"bars = a, b\nb-position = bottom\nnota = algo\n")).unwrap()).unwrap();
+        assert!(!s.contains("b-position") && s.contains("nota = algo") && s.contains("bars = a\n"), "{}", s);
         // Bytes al azar como fichero: nunca un pánico.
         let mut x = 99u32;
         for _ in 0..3000 {
@@ -1501,7 +1505,7 @@ mod pruebas {
                 x ^= x << 13;
                 x ^= x >> 17;
                 x ^= x << 5;
-                v.push(b"principal-izquierda=(), \"-cpu\nbarras#a"[(x as usize) % 38]);
+                v.push(b"main-left=(), \"-cpu\nbars#a"[(x as usize) % 26]);
             }
             let (c, _) = Config::leer(&v);
             let _ = c.escribir(Some(&v));
@@ -1515,18 +1519,18 @@ mod pruebas {
         let mon = [String::from("DASHOS-1"), String::from("DASHOS-2")];
         // Mover el reloj (centro 1) al principio de la derecha, apagarlo, una opción, quitar y añadir.
         assert!(aplicar_pedido(&mut c, &mut k, "mover 1 1 2 0", &mon).is_some());
-        assert_eq!(c.barras[0].zonas[2][0].id, "reloj");
+        assert_eq!(c.barras[0].zonas[2][0].id, "clock");
         assert_eq!(c.barras[0].zonas[1].len(), 2);
         // Dentro de la misma zona, hacia abajo: queda donde se soltó.
         aplicar_pedido(&mut c, &mut k, "mover 0 0 0 3", &mon);
-        assert_eq!(c.barras[0].zonas[0].iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["espacios", "ventana", "lanzador", "menus"]);
+        assert_eq!(c.barras[0].zonas[0].iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["workspaces", "window", "launcher", "menus"]);
         aplicar_pedido(&mut c, &mut k, "alternar 2 0", &mon);
         assert!(!c.barras[0].zonas[2][0].activo);
-        aplicar_pedido(&mut c, &mut k, "opcion 2 0 compacto sí", &mon);
-        assert!(c.barras[0].zonas[2][0].si("compacto"));
+        aplicar_pedido(&mut c, &mut k, "opcion 2 0 compact yes", &mon);
+        assert!(c.barras[0].zonas[2][0].si("compact"));
         aplicar_pedido(&mut c, &mut k, "quitar 2 0", &mon);
-        aplicar_pedido(&mut c, &mut k, "elegido 1 disco", &mon);
-        assert_eq!(c.barras[0].zonas[1].last().unwrap().id, "disco");
+        aplicar_pedido(&mut c, &mut k, "elegido 1 disk", &mon);
+        assert_eq!(c.barras[0].zonas[1].last().unwrap().id, "disk");
         assert!(aplicar_pedido(&mut c, &mut k, "elegido 1 menus", &mon).unwrap().contains("una vez"));
         // Monitores: todos, DASHOS-1, DASHOS-2 y vuelta.
         for esperado in [Monitores::Estos(alloc::vec![mon[0].clone()]), Monitores::Estos(alloc::vec![mon[1].clone()]), Monitores::Todos] {
@@ -1583,15 +1587,15 @@ mod pruebas {
         assert_eq!(acento_dms(b"{}"), None);
         assert_eq!(c.barras.len(), 1);
         let b = &c.barras[0];
-        assert_eq!((b.id.as_str(), b.nombre.as_str(), b.posicion, b.espaciado, b.relleno, b.opacidad, b.sombra), ("principal", "Main Bar", Posicion::Arriba, 4, 4, 100, 0));
+        assert_eq!((b.id.as_str(), b.nombre.as_str(), b.posicion, b.espaciado, b.relleno, b.opacidad, b.sombra), ("main", "Main Bar", Posicion::Arriba, 4, 4, 100, 0));
         assert_eq!(b.monitores, Monitores::Todos);
         let zona = |z: usize| b.zonas[z].iter().map(|w| w.id.as_str()).collect::<Vec<_>>();
-        assert_eq!(zona(0), ["lanzador", "espacios", "ventana", "menus"]);
-        assert_eq!(zona(1), ["musica", "reloj", "tiempo", "avisos"]);
-        assert_eq!(zona(2), ["bandeja", "portapapeles", "cpu", "memoria", "temperatura", "temperatura_gpu", "bateria", "estado", "actualizaciones", "apagado"]);
+        assert_eq!(zona(0), ["launcher", "workspaces", "window", "menus"]);
+        assert_eq!(zona(1), ["music", "clock", "weather", "notifications"]);
+        assert_eq!(zona(2), ["tray", "clipboard", "cpu", "memory", "cpu_temp", "gpu_temp", "battery", "control_center", "updates", "power"]);
         let espacios = &b.zonas[0][1];
-        assert!(espacios.si("numeros") && espacios.si("ocupados") && espacios.si("borde") && espacios.si("relleno"));
-        assert_eq!(b.zonas[0][0].opcion("logo"), Some("sistema"));
+        assert!(espacios.si("index") && espacios.si("occupied_only") && espacios.si("focused_border") && espacios.si("padding"));
+        assert_eq!(b.zonas[0][0].opcion("logo"), Some("os"));
         // Lo que se dejó fuera, dicho.
         for frase in ["mpvpaperWallpaper no existe", "dockerManager no existe", "kubernetes no existe", "qcalCalendar no existe", "amdGpuMonitor no existe",
             "showWorkspaceName", "showMicPercent", "menús del programa", "pciId", "la barra no usa nada", "scrollEnabled"] {
@@ -1631,12 +1635,12 @@ mod pruebas {
         assert_eq!(c.barras.len(), MAX_BARRAS);
         assert_eq!(c.radios, 100);
         let ids: Vec<&str> = c.barras.iter().map(|b| b.id.as_str()).collect();
-        assert_eq!(ids, ["principal", "barra1", "conespaciosy", "barra2"]);
+        assert_eq!(ids, ["main", "bar1", "conespaciosy", "bar2"]);
         assert_eq!(c.barras[0].espaciado, 0);
         assert_eq!(c.barras[0].relleno, MAX_RELLENO);
         assert_eq!(c.barras[0].zonas[0].len(), MAX_WIDGETS);
         assert_eq!(c.barras[1].posicion, Posicion::Derecha);
-        for frase in ["pasa a llamarse barra1", "más de 4 barras", "más de 24 widgets", "posición 9 desconocida"] {
+        for frase in ["pasa a llamarse bar1", "más de 4 barras", "más de 24 widgets", "posición 9 desconocida"] {
             assert!(dice.iter().any(|d| d.contains(frase)), "falta «{}» en {:#?}", frase, dice);
         }
         // Lo importado se escribe y se lee igual.
@@ -1657,13 +1661,13 @@ mod pruebas {
 
     #[test]
     fn menu_por_secciones_y_favoritos() {
-        let (c, avisos) = Config::leer(b"menu = secciones\nfavoritos = explorador, amiga:AmigaOS:Apps/HiP mod.x, linux:foot\n");
+        let (c, avisos) = Config::leer(b"menu = sections\nfavorites = explorador, amiga:AmigaOS:Apps/HiP mod.x, linux:foot\n");
         assert!(avisos.is_empty(), "{:?}", avisos);
         assert!(c.menu_secciones);
         assert_eq!(c.favoritos, ["explorador", "amiga:AmigaOS:Apps/HiP mod.x", "linux:foot"]);
         // Los favoritos no se escriben: son del dock.
         let t = String::from_utf8(c.escribir(None).unwrap()).unwrap();
-        assert!(t.contains("menu = secciones") && !t.contains("favoritos"), "{}", t);
+        assert!(t.contains("menu = sections") && !t.contains("favorites"), "{}", t);
         let mut c = c;
         let mut k = 0;
         assert_eq!(aplicar_pedido(&mut c, &mut k, "global menu", &[]).as_deref(), Some("menú: en el centro"));

@@ -131,6 +131,7 @@ prueba: $(PRUEBAS) catalogos
 	@# S27, la barra de DMS: el modelo de las barras, el importador de settings.json y su lector de JSON (hostiles incluidos).
 	cd ../usuario && rustc --edition 2024 --test src/json_mini.rs -o target/json_mini_pruebas && ./target/json_mini_pruebas -q
 	cd ../usuario && rustc --edition 2024 --test src/barra_config.rs -o target/barra_config_pruebas && ./target/barra_config_pruebas -q
+	cd ../usuario && rustc --edition 2024 --test src/ajustes_ingles.rs -o target/ajustes_ingles_pruebas && ./target/ajustes_ingles_pruebas -q
 	@# S27, el dock y los OSD como los de DMS: muelles y curvas, ajustes en texto (fichero malo, bytes al azar), lo que
 	@# lleva el dock y dónde (mil ventanas, ráfagas, monitor que no existe) y los OSD (posiciones, ráfagas, relojes raros).
 	cd ../usuario && rustc --edition 2024 --test src/muelle.rs -o target/muelle_pruebas && ./target/muelle_pruebas -q

@@ -3125,11 +3125,12 @@ fn ram_copiar(fs: &mut Fs, vol: u64, dueno: (u32, u32), de: &str, origen: &str, 
             let viejo = leer_bajo(fs, de, partida, f.viejo);
             let nuevo_esta = f.viejo != f.nuevo && leer_bajo(fs, de, partida, f.nuevo).is_some();
             let Some((datos, modo)) = viejo.filter(|_| !nuevo_esta) else { continue };
+            // Del triple: ningún nombre nuevo mide más (`ajustes_ingles`, prueba `caben_en_el_triple`).
             let mut salida = Vec::new();
-            if salida.try_reserve_exact(datos.len() * 2).is_err() {
+            if salida.try_reserve_exact(datos.len() * 3).is_err() {
                 continue;
             }
-            salida.resize(datos.len() * 2, 0);
+            salida.resize(datos.len() * 3, 0);
             let Some(n) = dashos::ajustes_ingles::traducir(f, &datos, &mut salida) else { continue };
             let (dir, nombre) = f.nuevo.rsplit_once('/').unwrap_or(("", f.nuevo));
             let mut hasta = llegada;

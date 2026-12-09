@@ -7,10 +7,10 @@
 //!
 //! Cada ajuste es una clave de un fichero de texto de `ENV:`/`ENVARC:` (el formato de `idioma::texto`): la orden, la
 //! ventana de Ajustes y una persona con un editor escriben el mismo fichero, y solo cambia su línea. Además de los que
-//! conoce, vale cualquier `fichero.clave` (`Setting Escritorio/barra.segundos sí`), sin más comprobación que la del
+//! conoce, vale cualquier `fichero.clave` (`Setting Desktop/bar.seconds yes`), sin más comprobación que la del
 //! formato.
 //!
-//! - `Setting DMS <settings.json>`: importa las barras de DankMaterialShell (`barConfigs`) a `ENV:Escritorio/barra`
+//! - `Setting DMS <settings.json>`: importa las barras de DankMaterialShell (`barConfigs`) a `ENV:Desktop/bar`
 //!   (con `SAVE`, también a `ENVARC:`), sobre lo que hubiera, y dice lo que DashOS no tiene y se dejó fuera
 //!   (`docs/bitacoras/dms-barra.md`). `SYS:Prefs/Presets/DMS/shiva.json` es la barra del escritorio del usuario.
 //!
@@ -224,7 +224,7 @@ fn listar(o: &mut Orden) {
         let valor = valor.filter(|v| !v.is_empty()).unwrap_or_else(|| String::from("(de serie)"));
         di!(o, "  {:<8} {:<20} {} ({})\n", c.nombre, valor, c.explica, donde);
     }
-    di!(o, "Y cualquier otro como fichero.clave, con el fichero dentro de ENV: (Escritorio/barra.segundos).\n");
+    di!(o, "Y cualquier otro como fichero.clave, con el fichero dentro de ENV: (Desktop/bar.seconds).\n");
 }
 
 pub fn principal(o: &mut Orden) -> u64 {
@@ -364,7 +364,7 @@ pub fn principal(o: &mut Orden) -> u64 {
     o.fin(shell::RC_BIEN)
 }
 
-/// `Setting DMS <settings.json> [SAVE]`: las barras de DMS a `ENV:Escritorio/barra` (y a `ENVARC:`), sobre lo que hubiera
+/// `Setting DMS <settings.json> [SAVE]`: las barras de DMS a `ENV:Desktop/bar` (y a `ENVARC:`), sobre lo que hubiera
 /// (sus comentarios se quedan). Si algo no vale, no se escribe nada.
 fn importar_dms(o: &mut Orden, desde: &str, guardar: bool) -> u64 {
     let bytes = match o.s.leer_entero(desde, 4 << 20) {

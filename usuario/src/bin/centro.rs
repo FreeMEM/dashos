@@ -1136,12 +1136,12 @@ fn guardar_en_envarc(fichero: &str) -> i32 {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Las barras del escritorio (`docs/bitacoras/dms-barra.md`): `ENV:Escritorio/barra`, el modelo de DMS. La barra no ve
+// Las barras del escritorio (`docs/bitacoras/dms-barra.md`): `ENV:Desktop/bar`, el modelo de DMS. La barra no ve
 // `ENV:` (es del sistema y `ENV:` está en el `RAM:` de quien entra): se suscribe aquí con una memoria suya y una copia
 // de la puerta de su timbre; el centro le escribe el texto en la memoria y toca el timbre cada vez que cambia (por la
 // ventana de Ajustes, por la orden `Ajuste` o `ImportarDMS`, o a mano: lo dicen los avisos de cambio de `ENV:`).
 
-const FICHERO_BARRA: &str = "Escritorio/barra";
+const FICHERO_BARRA: &str = barra_config::FICHERO;
 /// Dónde ve el centro la memoria de la barra.
 const VA_BARRA: usize = 0x46_0000_0000;
 /// Lo más que se escribe (el resto de la memoria de la barra; la cabecera son 16 bytes).
@@ -1252,7 +1252,7 @@ fn usar_barra(c: &barra_config::Config) -> String {
     alloc::format!("{}; {}", en_env, dado)
 }
 
-/// Lo que hay ahora en `ENV:Escritorio/barra` (o lo guardado o lo de fábrica), para la barra: vacío si no hay.
+/// Lo que hay ahora en `ENV:Desktop/bar` (o lo guardado o lo de fábrica), para la barra: vacío si no hay.
 fn texto_barra() -> Vec<u8> {
     match leer_ajuste(FICHERO_BARRA) {
         Ok(b) => b,
@@ -1276,7 +1276,7 @@ fn barra_al_dia(de_donde: &str) {
         if !texto.is_empty() && !texto.ends_with(b"\n") {
             texto.push(b'\n');
         }
-        texto.extend_from_slice(alloc::format!("favoritos = {}\n", f).as_bytes());
+        texto.extend_from_slice(alloc::format!("favorites = {}\n", f).as_bytes());
     }
     if let Some(q) = dar_a_la_barra(&texto) {
         println!("  [centro] barras ({} bytes, de {}): {}", texto.len(), de_donde, q);
@@ -3218,7 +3218,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let mut aj_panel = leer_ajustes_monitor();
     // Rama `cuentas-2`: las cuentas de las filas de Cuentas (en su orden).
     let mut filas_cuentas: Vec<FilaCuenta> = Vec::new();
-    // Ajustes > Barra: lo de `ENV:Escritorio/barra` al abrir (para Cancelar), lo que se edita y la barra elegida.
+    // Ajustes > Barra: lo de `ENV:Desktop/bar` al abrir (para Cancelar), lo que se edita y la barra elegida.
     let barra_al_abrir = texto_barra();
     let mut cfg_barra = config_barra(&barra_al_abrir);
     let mut barra_k = 0usize;
