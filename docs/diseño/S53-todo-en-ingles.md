@@ -16,6 +16,8 @@ como en AmigaOS. Lo que el sistema le dice va en su idioma, con el inglés de ba
 3. **Los mensajes**: hoy van escritos en español en el código. Pasan al catálogo (`kit::textos::tr`), con el inglés
    de base y el español como traducción. Es lo más grande; se hace por programas, empezando por el Shell y las
    órdenes.
+   El idioma de serie pasa a ser el inglés (`IDIOMA_DE_SERIE`, hoy "español"); el español, si la persona lo elige
+   (decisión del usuario, 2026-12-09). Se cambia al empezar esta fase.
 
 ## Fase 1: los nombres
 
