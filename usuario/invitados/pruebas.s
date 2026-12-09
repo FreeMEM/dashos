@@ -79,3 +79,20 @@ invitado_reloj:
     hvc     #0
     .globl  invitado_reloj_fin
 invitado_reloj_fin:
+
+// El globo (llamada 55): lee, suma 7 y escribe en la segunda página de su RAM (0x40001000), que el servicio ha soltado
+// antes de correrlo, y acaba con HVC #0 y x0 = lo que lee al final. El kernel no tiene esa página: tiene que decirlo
+// (`SIN_PAGINA`) sin parar la máquina, y el servicio la repone (a cero): x0 = 7.
+    .balign 4
+    .globl  invitado_globo
+invitado_globo:
+    movz    x1, #0x4000, lsl #16
+    add     x1, x1, #0x1000
+    ldr     x0, [x1]
+    add     x0, x0, #7
+    str     x0, [x1]
+    ldr     x0, [x1]
+    hvc     #0
+    b       invitado_globo
+    .globl  invitado_globo_fin
+invitado_globo_fin:

@@ -103,6 +103,8 @@ unsafe extern "C" {
     static invitado_el2_fin: u8;
     static invitado_smp: u8;
     static invitado_smp_fin: u8;
+    static invitado_globo: u8;
+    static invitado_globo_fin: u8;
 }
 
 /// El permiso de máquinas virtuales: lo da `sesiones` (en `virt`) o `inicio` (en la Pi 4, que aún no tiene `sesiones`).
@@ -188,7 +190,8 @@ fn prueba_globo(codigo: &[u8]) -> bool {
     let repuestas = dashos::maquina_globo(vm, false, &dos);
     // Lo repuesto llega a cero, también aquí (la proyección del servicio ve la página nueva).
     let a_cero = ram[0x1000..0x3000].iter().all(|&b| b == 0);
-    let repuestas_otra = dashos::maquina_globo(vm, false, &dos);
+    // Reponer las que ya están: están las dos (cuentan), y no se pone ninguna nueva.
+    let (repuestas_otra, nuevas_otra) = dashos::maquina_globo_cuenta(vm, false, &dos);
     // Con una copia de la llave en un mensaje sin leer, la memoria la tiene alguien más: no se suelta nada.
     let (a, b) = dashos::canal_crear();
     let copia = dashos::llave_duplicar(mem, u64::MAX, 0) as u32;
@@ -210,6 +213,22 @@ fn prueba_globo(codigo: &[u8]) -> bool {
     let sin_nadie = dashos::maquina_globo(vm, true, &[RAM_IPA + 0x4000]);
     let vista_soltada = dashos::memoria_vista(&[mem], &[4]);
     let al_final = dashos::maquina_globo(vm, false, &[RAM_IPA + 0x4000]);
+    // Lo que vio el usuario en la caja Linux de x86: una página soltada cuando la memoria era solo de la máquina, y una
+    // vista de otra página del mismo objeto (el puente de Wayland las hace cuando se abre una ventana). Reponer no
+    // libera nada: tiene que hacerse aunque la memoria la vea alguien más; si no, el invitado la da por suya sin estar.
+    let suelta_antes = dashos::maquina_globo(vm, true, &[RAM_IPA + 0x4000]);
+    let vista_otra = dashos::memoria_vista(&[mem], &[5]);
+    let repone_con_vista = dashos::maquina_globo(vm, false, &[RAM_IPA + 0x4000]);
+    if vista_otra > 0 {
+        dashos::cerrar(vista_otra as u32);
+    }
+    // Y el invitado que toca una página soltada (`invitado_globo`, al principio de su RAM): el kernel lo dice sin parar
+    // la máquina (`SIN_PAGINA`), el servicio la repone (`correr`) y el invitado sigue, con la página a cero.
+    ram[0x1000..0x1008].fill(0x5A);
+    let suelta_toca = dashos::maquina_globo(vm, true, &[RAM_IPA + 0x1000]);
+    let fin_toca = correr(vm, &prueba(1_000_000));
+    let toca = matches!(fin_toca, Fin::Hvc(0, 7));
+    let ve_servicio = u64::from_le_bytes(ram[0x1000..0x1008].try_into().unwrap_or([0; 8]));
     dashos::cerrar(vm);
     dashos::memoria_quitar(VA);
     dashos::cerrar(mem);
@@ -222,16 +241,36 @@ fn prueba_globo(codigo: &[u8]) -> bool {
         && no_vcpu == -6
         && repuestas == 2
         && a_cero
-        && repuestas_otra == 0
+        && repuestas_otra == 2
+        && nuevas_otra == 0
         && en_mensaje == 0
         && vista > 0
         && con_vista == 0
         && sin_nadie == 1
         && vista_soltada == -1
-        && al_final == 1;
+        && al_final == 1
+        && suelta_antes == 1
+        && vista_otra > 0
+        && repone_con_vista == 1
+        && suelta_toca == 1
+        && toca
+        && ve_servicio == 7;
     println!(
-        "  [caja-linux] globo: suelta {} páginas (otra vez {}), las repone ({}, a cero: {}); sin alinear {}, fuera {}, tablas imposibles {} y {}, sin vCPU {}; con la memoria en un mensaje {}, en una vista {}, sin nadie más {}; vista de una soltada {}",
-        soltadas, otra_vez, repuestas, if a_cero { "sí" } else { "no" }, sin_alinear, fuera, vacia, grande, no_vcpu, en_mensaje, con_vista, sin_nadie, vista_soltada
+        "  [caja-linux] globo: con una vista de otra página, repone {} (de {} soltada); el invitado toca una soltada: {} ({}), el servicio ve {:#x}",
+        repone_con_vista,
+        suelta_antes,
+        if toca { "sigue con ella a cero" } else { "MAL" },
+        match fin_toca {
+            Fin::Hvc(n, x0) => alloc::format!("HVC #{} con x0 = {}", n, x0),
+            Fin::Fuera(d, e) => alloc::format!("sale como un aparato en {:#x}{}", d, if e { ", escribiendo" } else { "" }),
+            Fin::Fallo(esr, pc) => alloc::format!("fallo, ESR {:#x} en {:#x}", esr, pc),
+            _ => alloc::format!("acaba de otra forma"),
+        },
+        ve_servicio
+    );
+    println!(
+        "  [caja-linux] globo: suelta {} páginas (otra vez {}), las repone ({}, a cero: {}; otra vez {}, {} nuevas); sin alinear {}, fuera {}, tablas imposibles {} y {}, sin vCPU {}; con la memoria en un mensaje {}, en una vista {}, sin nadie más {}; vista de una soltada {}",
+        soltadas, otra_vez, repuestas, if a_cero { "sí" } else { "no" }, repuestas_otra, nuevas_otra, sin_alinear, fuera, vacia, grande, no_vcpu, en_mensaje, con_vista, sin_nadie, vista_soltada
     );
     bien
 }
@@ -310,6 +349,12 @@ fn correr(vm: u32, o: &Opciones) -> Fin {
                 }
             }
             m::FALLO => return Fin::Fallo(inf.esr, inf.pc),
+            // Una página de su RAM que soltó el globo: se repone y el invitado repite el acceso.
+            m::SIN_PAGINA => {
+                if dashos::maquina_globo(vm, false, &[inf.direccion & !0xfff]) < 1 {
+                    return Fin::Fuera(inf.direccion, inf.x1 != 0);
+                }
+            }
             e => return Fin::Error(e),
         }
     }
@@ -610,6 +655,8 @@ static CAJA: Sistema = Sistema {
 /// Lo que hace el hilo de una vCPU después de una salida, decidido con el cerrojo tomado.
 enum Paso {
     Seguir(u64),
+    /// Volver a entrar tras esperar un poco (una página del globo que no se pudo reponer: falta memoria).
+    Esperar,
     Abortar,
     PonerX0(u64),
     Apagarse,
@@ -751,6 +798,10 @@ impl Sistema {
                         Paso::Seguir(0)
                     }
                     m::FALLO => Paso::Acabar(FinCaja::Fallo(inf.esr, inf.pc)),
+                    // Una página de su RAM que soltó el globo: se repone y el invitado repite el acceso. Sin memoria, se
+                    // espera un poco (fuera del cerrojo) y se vuelve a entrar.
+                    m::SIN_PAGINA if globo::falta(inf.direccion) => Paso::Seguir(0),
+                    m::SIN_PAGINA => Paso::Esperar,
                     e => Paso::Acabar(FinCaja::Error(e)),
                 };
                 let patear = if cambio { c.por_patear(num, encendidas) } else { 0 };
@@ -763,6 +814,7 @@ impl Sistema {
             }
             match paso {
                 Paso::Seguir(x) => valor = x,
+                Paso::Esperar => dashos::dormir_us(10_000),
                 Paso::Abortar => {
                     dashos::maquina_aborto(llave);
                 }
@@ -2199,7 +2251,8 @@ fn principal() -> u64 {
     println!("  [caja-linux] interrupciones del invitado: {}", if tercero { "bien" } else { "MAL" });
     bien &= tercero;
     // aviso-cajas: el globo (llamada 55), sobre una máquina parada.
-    let globo = prueba_globo(hola);
+    // SAFETY: etiquetas de pruebas.s.
+    let globo = prueba_globo(unsafe { codigo(&invitado_globo, &invitado_globo_fin) });
     println!("  [caja-linux] globo (llamada 55): {}", if globo { "bien" } else { "MAL" });
     bien &= globo;
     // Varias vCPU.

@@ -794,6 +794,7 @@ fn hilo_vcpu(k: u64) -> u64 {
         valor = 0;
         SALIDAS.fetch_add(1, Ordering::Relaxed);
         let i = inf;
+        let mut esperar = false;
         CAJA.con(|c| {
             let Some((d, cmos)) = c.as_mut() else { return };
             let (mq, mem) = d.partes();
@@ -822,6 +823,9 @@ fn hilo_vcpu(k: u64) -> u64 {
                     }
                 },
                 m::WFI | m::INTERRUMPIDO | m::HVC => {}
+                // Una página de su RAM que soltó el globo: se repone y el invitado repite el acceso. Sin memoria, se
+                // espera un poco (fuera del cerrojo) y se vuelve a entrar: saldrá otra vez hasta que la haya.
+                m::SIN_PAGINA => esperar = !globo::falta(i.direccion),
                 r => {
                     println!("  [caja-linux] x86: la vCPU {} paró: motivo {} en {:#x} (dirección {:#x}, código {:#x})", k, r, i.pc, i.direccion, i.esr);
                     FIN.store(true, Ordering::Release);
@@ -845,6 +849,9 @@ fn hilo_vcpu(k: u64) -> u64 {
                 }
             }
         });
+        if esperar {
+            dashos::dormir_us(10_000);
+        }
     }
     // Que salgan las demás (las que duermen en su HLT).
     for l in LLAVES.iter() {

@@ -208,6 +208,13 @@ mod x86 {
         movq (%rdi), %r9
         movl %r9d, %eax
         outl %eax, %dx
+        movl $0xc000, %edi
+        movl $0x5a5a5a5a, %eax
+        movl $1024, %ecx
+        cld
+        rep stosl
+        movl 0xcffc, %eax
+        outl %eax, %dx
         movb $0, %al
         outb %al, $0xf4
         hlt
@@ -242,6 +249,8 @@ mod x86 {
         irq: Interrupciones,
         valor: u64,
         paso: u32,
+        /// Las salidas por una página soltada (`SIN_PAGINA`), ya repuestas.
+        sin_pagina: u32,
     }
 
     impl Prueba {
@@ -251,6 +260,11 @@ mod x86 {
             for _ in 0..10_000 {
                 let r = dashos::maquina_correr_irq(self.m, &mut self.inf, self.valor, &mut self.irq);
                 self.valor = 0;
+                // Una página de su RAM que soltó el globo: se repone y el invitado repite el acceso.
+                if r == maquina::SIN_PAGINA && dashos::maquina_globo(self.m, false, &[self.inf.direccion & !0xfff]) == 1 {
+                    self.sin_pagina += 1;
+                    continue;
+                }
                 if r != maquina::INTERRUMPIDO {
                     return r;
                 }
@@ -355,7 +369,7 @@ mod x86 {
             println!("[maquina] maquina_crear: {}", m);
             return 1;
         }
-        let mut p = Prueba { m: m as u32, inf: Informe::default(), irq: Interrupciones::default(), valor: 0, paso: 0 };
+        let mut p = Prueba { m: m as u32, inf: Informe::default(), irq: Interrupciones::default(), valor: 0, paso: 0, sin_pagina: 0 };
         if !puertos_y_aparatos(&mut p) || !cpuid_hipercall_msr(&mut p) || !interrupciones(&mut p) || !modo_largo(&mut p) || !otra_vcpu(&mut p) {
             return 1;
         }
@@ -465,6 +479,15 @@ mod x86 {
     }
 
     fn modo_largo(p: &mut Prueba) -> bool {
+        // El globo (llamada 55), como en la caja Linux: se sueltan las páginas donde el invitado va a escribir sus tablas
+        // (con MOV, que se descodifica) y la que llena con REP STOSL (que no). Al tocarlas, el kernel no las da por
+        // aparatos ni para la máquina: lo dice (`SIN_PAGINA`), se reponen y el invitado sigue.
+        let globo = [0x5000, 0x6000, 0x7000, 0xb000, 0xc000];
+        let sueltas = dashos::maquina_globo(p.m, true, &globo);
+        if sueltas != globo.len() as i64 {
+            println!("[maquina] MAL: el globo suelta {} de {} páginas", sueltas, globo.len());
+            return false;
+        }
         let bien = p.lee(0xfec0_0040, 8, 0x0123_4567_89ab_cdef)
             && p.sale(0x81, 4, 0x89ab_cdef)
             && p.sale(0x81, 4, 0x0123_4567)
@@ -480,10 +503,18 @@ mod x86 {
             println!("[maquina] MAL: registros en modo largo: r9 {:#x}, EFER {:#x}, CR0 {:#x}", regs[9], regs[22], regs[18]);
             return false;
         }
-        if !p.sale(0xf4, 1, 0) {
+        if !p.sale(0x81, 4, 0x5a5a_5a5a) || !p.sale(0xf4, 1, 0) {
             return false;
         }
         println!("[maquina] modo largo (tablas del invitado, dirección alta, 8 bytes, REX): bien");
+        // SAFETY: la RAM del invitado, proyectada aquí desde el principio (las páginas repuestas, también).
+        let (tabla, llena) = unsafe { (core::ptr::read_volatile((VA + 0x5000) as *const u32), core::ptr::read_volatile((VA + 0xcffc) as *const u32)) };
+        // La entrada de su PDPT, sin los bits de acceso y sucio (los pone la CPU al recorrerla).
+        if p.sin_pagina != globo.len() as u32 || tabla & !0x60 != 0x6003 || llena != 0x5a5a_5a5a {
+            println!("[maquina] MAL: globo: {} salidas por página soltada, el servicio ve {:#x} y {:#x}", p.sin_pagina, tabla, llena);
+            return false;
+        }
+        println!("[maquina] globo: el invitado toca 5 páginas soltadas (MOV y REP STOSL), se reponen y sigue: bien");
         true
     }
 

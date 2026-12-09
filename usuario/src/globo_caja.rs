@@ -6,6 +6,13 @@
 //! también de su proyección de la RAM del invitado: tocarlas lo tumbaría). Cuando vuelve a haber memoria de sobra, se
 //! le devuelven.
 //!
+//! El mapa (`MAPA`) dice qué páginas puede no tener el kernel: una página sale de él solo cuando el kernel dice que
+//! la tiene otra vez. Al desinflar (el invitado saca páginas del globo y las da por suyas en cuanto se le contesta: virtio
+//! no deja decir que no), se reponen todas antes de contestar; si falta memoria, se reintenta un rato y lo que quede se
+//! repone cuando el invitado lo toque (`falta`, con la salida `SIN_PAGINA` del kernel, que no para la máquina) o cuando
+//! un aparato lo use (`libre`). Lo vio el usuario: en x86, el kernel reponía menos de las pedidas (la memoria la veía
+//! también el compositor, por una ventana de Firefox) y el invitado se paraba al tocar una página que no estaba.
+//!
 //! Quien lo usa da, a su nivel: `COMPARTIDO` (con `vcpu0`, la llave de la vCPU 0, y `avisar`, que la patea para que los
 //! aparatos miren), `GLOBO_RAM` (dónde empieza la RAM del invitado) y `GLOBO_PAGINAS` (las páginas de 4 KB de la RAM
 //! más grande que puede tener).
@@ -19,7 +26,8 @@ use dashos::protocolo::sesiones as s;
 
 /// Páginas de 4 KB de la RAM más grande del invitado (lo dice quien usa el módulo).
 const PAGINAS: usize = GLOBO_PAGINAS;
-/// Las páginas que están en el globo (y que el kernel ya no proyecta aquí): un bit por página de la RAM.
+/// Las páginas que el kernel puede no tener (soltadas por el globo y sin reponer todavía): un bit por página de la RAM.
+/// Los aparatos no tocan una página marcada sin reponerla antes (`libre`).
 static MAPA: [AtomicU64; PAGINAS / 64] = [const { AtomicU64::new(0) }; PAGINAS / 64];
 /// Lo que mide la RAM del invitado, en páginas.
 static RAM_PAGINAS: AtomicU64 = AtomicU64::new(0);
@@ -32,6 +40,12 @@ static REPUESTAS: AtomicU64 = AtomicU64::new(0);
 /// Al llegar el invitado al objetivo, se dice (una vez por aviso): lo soltado desde el aviso.
 static INFORME: AtomicBool = AtomicBool::new(false);
 static SOLTADAS_AL_AVISO: AtomicU64 = AtomicU64::new(0);
+/// Lo que tenía el globo al cambiar el objetivo (páginas): lo que da el invitado es lo que sube desde ahí.
+static ACTUAL_AL_AVISO: AtomicU32 = AtomicU32::new(0);
+/// Falta memoria para reponer páginas al invitado: se dice una vez, y otra cuando vuelve a haber.
+static SIN_MEMORIA: AtomicBool = AtomicBool::new(false);
+/// Un error del kernel al soltar o reponer que no es falta de memoria: se dice una vez.
+static ERROR_DICHO: AtomicBool = AtomicBool::new(false);
 /// La llave de `sesiones`, para decir lo soltado (`SOLTADO`); el canal de la prueba, "presion".
 static SESIONES: AtomicU32 = AtomicU32::new(0);
 pub static PRESION: AtomicU32 = AtomicU32::new(0);
@@ -113,15 +127,36 @@ fn marcar(i: u64, si: bool) {
     }
 }
 
-/// Para los aparatos: `[dir, dir + largo)` no toca ninguna página del globo (el kernel ya no las proyecta aquí).
+/// Para los aparatos: `[dir, dir + largo)` se puede tocar (el kernel tiene todas sus páginas). Si el invitado usa
+/// páginas del mapa (no se pudieron reponer al desinflar, o un invitado que no avisa), se reponen ahora; falso solo si
+/// no hay memoria para eso.
 pub fn libre(dir: u64, largo: u64) -> bool {
     if largo == 0 || dir < GLOBO_RAM {
         return true;
     }
     let desde = (dir - GLOBO_RAM) / 4096;
-    let hasta = (dir - GLOBO_RAM).saturating_add(largo - 1) / 4096;
-    let n = RAM_PAGINAS.load(Ordering::Acquire);
-    !(desde..=hasta.min(n.saturating_sub(1))).any(en_globo)
+    let hasta = ((dir - GLOBO_RAM).saturating_add(largo - 1) / 4096).min(RAM_PAGINAS.load(Ordering::Acquire).saturating_sub(1));
+    if !(desde..=hasta).any(en_globo) {
+        return true;
+    }
+    let mut v = [0u64; 64];
+    let mut k = 0;
+    for i in (desde..=hasta).filter(|&i| en_globo(i)) {
+        v[k] = GLOBO_RAM + i * 4096;
+        k += 1;
+        if k == v.len() {
+            if reponer(&v) < k {
+                avisar_sin_memoria(k);
+                return false;
+            }
+            k = 0;
+        }
+    }
+    if reponer(&v[..k]) < k {
+        avisar_sin_memoria(k);
+        return false;
+    }
+    true
 }
 
 /// El número de página de la RAM de `dir`, si es una página de la RAM.
@@ -130,18 +165,81 @@ fn pagina(dir: u64) -> Option<u64> {
     (dir % 4096 == 0 && i < RAM_PAGINAS.load(Ordering::Acquire)).then_some(i)
 }
 
-/// Suelta (o repone) estas páginas con el kernel; devuelve cuántas hizo.
-fn kernel(dirs: &[u64], soltar: bool) -> u64 {
+/// `E_MEMORIA` de la llamada 55: no se pudo reponer ninguna (sin memoria o fuera del cupo del grupo).
+const E_MEMORIA: i64 = -7;
+
+/// Antes de un objetivo nuevo: lo soltado y lo que tiene el globo, para decir después lo que cambió.
+fn apuntar_aviso() {
+    SOLTADAS_AL_AVISO.store(SOLTADAS.load(Ordering::Acquire), Ordering::Release);
+    ACTUAL_AL_AVISO.store(ACTUAL.load(Ordering::Acquire), Ordering::Release);
+}
+
+/// Suelta estas páginas con el kernel; devuelve cuántas soltó (las de un objeto que tiene alguien más se saltan: siguen
+/// proyectadas).
+fn soltar(dirs: &[u64]) -> u64 {
     let vm = COMPARTIDO.vcpu0.load(Ordering::Acquire);
     if vm == 0 || dirs.is_empty() {
         return 0;
     }
-    let r = dashos::maquina_globo(vm, soltar, dirs);
+    let r = dashos::maquina_globo(vm, true, dirs);
     if r < 0 {
-        println!("  [caja-linux] globo: el kernel no quiere {} {} páginas ({})", if soltar { "soltar" } else { "reponer" }, dirs.len(), r);
+        if !ERROR_DICHO.swap(true, Ordering::AcqRel) {
+            println!("  [caja-linux] globo: el kernel no quiere soltar {} páginas ({})", dirs.len(), r);
+        }
         return 0;
     }
     r as u64
+}
+
+/// Repone con el kernel estas páginas de la RAM y saca del mapa las que ya tiene. Devuelve cuántas de las primeras
+/// están ya (el kernel se para en la primera que no puede poner: sin memoria o fuera del cupo).
+fn reponer(dirs: &[u64]) -> usize {
+    let vm = COMPARTIDO.vcpu0.load(Ordering::Acquire);
+    if vm == 0 || dirs.is_empty() {
+        return 0;
+    }
+    let (r, nuevas) = dashos::maquina_globo_cuenta(vm, false, dirs);
+    if r < 0 && r != E_MEMORIA && !ERROR_DICHO.swap(true, Ordering::AcqRel) {
+        println!("  [caja-linux] globo: el kernel no quiere reponer {} páginas ({})", dirs.len(), r);
+    }
+    let hechas = if r < 0 { 0 } else { (r as usize).min(dirs.len()) };
+    for &d in &dirs[..hechas] {
+        if let Some(i) = pagina(d) {
+            marcar(i, false);
+        }
+    }
+    REPUESTAS.fetch_add(nuevas, Ordering::AcqRel);
+    hechas
+}
+
+/// Faltan `n` páginas por reponer y no hay memoria: se dice una vez (hasta que vuelva a haber).
+fn avisar_sin_memoria(n: usize) {
+    if !SIN_MEMORIA.swap(true, Ordering::AcqRel) {
+        println!("  [caja-linux] globo: no hay memoria para devolver al invitado {} páginas de su RAM; se reintenta hasta que la haya", n);
+    }
+}
+
+/// Ya se repuso todo lo que se pedía: si antes faltaba memoria, se dice.
+fn avisar_con_memoria() {
+    if SIN_MEMORIA.swap(false, Ordering::AcqRel) {
+        println!("  [caja-linux] globo: ya hay memoria; el invitado tiene otra vez las páginas que le faltaban");
+    }
+}
+
+/// Al desinflar, intentos de reponer lo que falte antes de contestar al invitado, y lo que se espera entre uno y otro:
+/// 100 ms como mucho (los aparatos y las demás vCPU esperan mientras tanto). Lo que quede, cuando lo toque.
+const INTENTOS: u32 = 20;
+const ESPERA_US: u64 = 5_000;
+
+/// La salida `SIN_PAGINA` del kernel: el invitado tocó la página de `dir`, que el kernel no tiene. Se repone y el
+/// invitado repite el acceso. Falso si no hay memoria: quien llama espera un poco y vuelve a entrar (saldrá otra vez).
+pub fn falta(dir: u64) -> bool {
+    if reponer(&[dir & !0xfff]) == 1 {
+        avisar_con_memoria();
+        return true;
+    }
+    avisar_sin_memoria(1);
+    false
 }
 
 /// El lado de DashOS del globo del invitado.
@@ -160,7 +258,7 @@ impl ExtremoGlobo for GloboCaja {
                 n += 1;
             }
         }
-        SOLTADAS.fetch_add(kernel(&v[..n], true), Ordering::AcqRel);
+        SOLTADAS.fetch_add(soltar(&v[..n]), Ordering::AcqRel);
     }
 
     fn desinflar(&mut self, dirs: &[u64]) {
@@ -172,11 +270,18 @@ impl ExtremoGlobo for GloboCaja {
                 n += 1;
             }
         }
-        REPUESTAS.fetch_add(kernel(&v[..n], false), Ordering::AcqRel);
-        for &d in &v[..n] {
-            if let Some(i) = pagina(d) {
-                marcar(i, false);
-            }
+        // En cuanto vuelva el búfer, el invitado las usa: antes, todas repuestas. Solo salen del mapa las que el kernel
+        // dice que tiene; si falta memoria, se reintenta un rato, y lo que quede se repone cuando lo toque.
+        let mut hechas = reponer(&v[..n]);
+        let mut intentos = 0;
+        while hechas < n && intentos < INTENTOS {
+            avisar_sin_memoria(n - hechas);
+            dashos::dormir_us(ESPERA_US);
+            hechas += reponer(&v[hechas..n]);
+            intentos += 1;
+        }
+        if hechas == n {
+            avisar_con_memoria();
         }
     }
 
@@ -189,12 +294,18 @@ impl ExtremoGlobo for GloboCaja {
         let objetivo = OBJETIVO.load(Ordering::Acquire);
         // Se dice al llegar al objetivo: subiendo (el invitado da) o bajando (crece, `preparar_creciendo`).
         if objetivo > 0 && paginas == objetivo && INFORME.swap(false, Ordering::AcqRel) {
-            let sueltas = SOLTADAS.load(Ordering::Acquire) - SOLTADAS_AL_AVISO.load(Ordering::Acquire);
+            let sueltas = SOLTADAS.load(Ordering::Acquire).saturating_sub(SOLTADAS_AL_AVISO.load(Ordering::Acquire));
+            let dadas = paginas.saturating_sub(ACTUAL_AL_AVISO.load(Ordering::Acquire)) as u64;
             if sueltas > 0 {
+                // Lo que da el invitado es lo que sube su globo desde el aviso; lo que recupera DashOS, lo que soltó el
+                // kernel (las páginas de memoria que ve también otro programa, como el compositor por una ventana, no
+                // se pueden soltar: siguen ocupadas).
                 println!(
-                    "  [caja-linux] globo: el invitado dio {} MB; DashOS recuperó {} MB de su RAM",
+                    "  [caja-linux] globo: el invitado dio {} MB (su globo tiene {} MB); DashOS recuperó {} MB de su RAM{}",
+                    (dadas * 4096) >> 20,
                     (paginas as u64 * 4096) >> 20,
-                    (sueltas * 4096) >> 20
+                    (sueltas * 4096) >> 20,
+                    if sueltas < dadas { "; lo demás lo ve también otro programa (el compositor, por las ventanas) y no se suelta" } else { "" }
                 );
                 decir_soltado(sueltas * 4096);
             } else {
@@ -244,7 +355,7 @@ impl ExtremoGlobo for GloboCaja {
         if nuevo == antes {
             return;
         }
-        SOLTADAS_AL_AVISO.store(SOLTADAS.load(Ordering::Acquire), Ordering::Release);
+        apuntar_aviso();
         INFORME.store(true, Ordering::Release);
         OBJETIVO.store(nuevo as u32, Ordering::Release);
         println!(
@@ -266,20 +377,24 @@ impl ExtremoGlobo for GloboCaja {
     }
 
     fn reiniciado(&mut self) {
-        // El invitado ya no sabe qué había en el globo: se le devuelve todo.
+        // El invitado ya no sabe qué había en el globo: se le devuelve todo. Lo que no se pueda reponer ahora (sin
+        // memoria) sigue en el mapa y se repone cuando lo toque.
         let n = RAM_PAGINAS.load(Ordering::Acquire);
         let mut v = [0u64; dashos::MAX_GLOBO];
         let mut k = 0;
+        let mut faltan = 0;
         for i in (0..n).filter(|&i| en_globo(i)) {
             v[k] = GLOBO_RAM + i * 4096;
             k += 1;
             if k == v.len() {
-                REPUESTAS.fetch_add(kernel(&v, false), Ordering::AcqRel);
+                faltan += k - reponer(&v);
                 k = 0;
             }
-            marcar(i, false);
         }
-        REPUESTAS.fetch_add(kernel(&v[..k], false), Ordering::AcqRel);
+        faltan += k - reponer(&v[..k]);
+        if faltan > 0 {
+            avisar_sin_memoria(faltan);
+        }
         ACTUAL.store(0, Ordering::Release);
     }
 }
@@ -388,7 +503,7 @@ fn hilo(lectura: u64) -> u64 {
             // Sin cambios (o, mirando cada segundo, poca cosa: se espera a poder devolver más de una vez).
             continue;
         }
-        SOLTADAS_AL_AVISO.store(SOLTADAS.load(Ordering::Acquire), Ordering::Release);
+        apuntar_aviso();
         INFORME.store(true, Ordering::Release);
         OBJETIVO.store(objetivo as u32, Ordering::Release);
         if nivel == 1 {
@@ -416,7 +531,7 @@ fn poner_tope(bytes: u64) {
     if nuevo == antes || COMPARTIDO.vcpu0.load(Ordering::Acquire) == 0 || EN_PRUEBA.load(Ordering::Acquire) {
         return;
     }
-    SOLTADAS_AL_AVISO.store(SOLTADAS.load(Ordering::Acquire), Ordering::Release);
+    apuntar_aviso();
     INFORME.store(true, Ordering::Release);
     OBJETIVO.store(nuevo as u32, Ordering::Release);
     COMPARTIDO.avisar();
@@ -455,7 +570,7 @@ fn hilo_prueba(_: u64) -> u64 {
     EN_PRUEBA.store(true, Ordering::Release);
     let paginas = (PRUEBA_MB << 20) / 4096;
     let libres_antes = dashos::medir(15, 0).max(0) as u64;
-    SOLTADAS_AL_AVISO.store(SOLTADAS.load(Ordering::Acquire), Ordering::Release);
+    apuntar_aviso();
     INFORME.store(true, Ordering::Release);
     OBJETIVO.store(paginas as u32, Ordering::Release);
     println!("  [caja-linux] globo, prueba: se pide al invitado un globo de {} MB", PRUEBA_MB);

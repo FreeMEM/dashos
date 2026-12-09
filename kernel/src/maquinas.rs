@@ -43,6 +43,10 @@ pub const FALLO: u64 = 6;
 /// dirección, su codificación (op0, op1, CRn, CRm y op2, como en el ESR, sin el registro de destino ni el sentido);
 /// en x1, 1 si lee (el valor de la siguiente vuelta va a su registro) y 0 si escribe (el valor, en el informe).
 pub const REGISTRO: u64 = 7;
+/// Tocó una página de su RAM que soltó el globo (llamada 55) y no se ha repuesto: en la dirección, la física del
+/// invitado; en x1, 1 si escribía. La máquina sigue y el PC no se mueve: el servicio la repone y, al volver a entrar, el
+/// invitado repite el acceso. (El 8 es PUERTO, solo de x86.)
+pub const SIN_PAGINA: u64 = 9;
 
 /// Palabras del informe: motivo, PC de la instrucción, dirección (física del invitado), valor, tamaño en bytes (o el
 /// número del HVC), ESR, x1 y x2 (en un HVC), las cuentas del contador que pasó la CPU fuera del kernel (ida y vuelta
@@ -197,7 +201,7 @@ impl Maquina {
 
     /// Globo (llamada 55): suelta o repone las páginas del invitado en `ipas` (ver `hiper::Espacio::globo`). `proceso`
     /// es el espacio de quien llama y `llaves_de` cuenta las llaves de su tabla que tienen un objeto de memoria.
-    pub fn globo(&self, ipas: &[u64], soltar: bool, proceso: &mut crate::espacio::Espacio, llaves_de: &dyn Fn(&Arc<Memoria>) -> usize) -> Result<usize, hiper::Error> {
+    pub fn globo(&self, ipas: &[u64], soltar: bool, proceso: &mut crate::espacio::Espacio, llaves_de: &dyn Fn(&Arc<Memoria>) -> usize) -> Result<(usize, usize), hiper::Error> {
         self.comun.espacio.globo(ipas, soltar, proceso, llaves_de)
     }
 
@@ -364,6 +368,25 @@ impl Maquina {
         }
         let clase = s.esr >> 26;
         let iss = s.esr & 0x1ff_ffff;
+        // Un fallo de traducción de la etapa 2 (de datos o de instrucción, también al recorrer sus tablas) en una página
+        // de su RAM que soltó el globo: ni aparato ni fallo. Se dice al servicio, que la repone, y el invitado repite el
+        // acceso (el PC no se mueve). Si ya está (se repuso mientras salía), otra vuelta.
+        if (clase == 0x20 || clase == 0x24) && iss & 0x3c == 0x04 {
+            let ipa = ((s.hpfar >> 4) << 12) | (s.far & 0xfff);
+            match self.comun.espacio.pagina_soltada(ipa) {
+                Some(true) => {
+                    inf[0] = SIN_PAGINA;
+                    inf[2] = ipa;
+                    inf[6] = (clase == 0x24 && iss & (1 << 6) != 0) as u64;
+                    return Ok(inf);
+                }
+                Some(false) => {
+                    inf[0] = INTERRUMPIDO;
+                    return Ok(inf);
+                }
+                None => {}
+            }
+        }
         match clase {
             // HVC de 64 bits: el PC ya apunta a la siguiente.
             0x16 => {

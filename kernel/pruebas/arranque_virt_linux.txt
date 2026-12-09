@@ -67,7 +67,7 @@ DashOS en marcha con 4 núcleos
 ~[caja-linux] escucha el aviso de memoria baja (globo de
 ~[presion] caja-linux tiene algo que soltar: se llena la memoria
 ~[caja-linux] memoria baja: se pide al invitado un globo de 64 MB (de 256 MB de RAM)
-~[caja-linux] globo: el invitado dio 64 MB; DashOS recuperó 64 MB de su RAM
+~[caja-linux] globo: el invitado dio 64 MB (su globo tiene 64 MB); DashOS recuperó 64 MB de su RAM
 ~[sesiones] caja-linux suelta memoria con el aviso: bien
 ~[caja-linux] memoria otra vez normal: el globo baja a 0 MB
 ~[caja-linux] globo: vacío; el invitado tiene otra vez toda su RAM

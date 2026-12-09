@@ -314,3 +314,66 @@ La caja Linux de x86 tiene el mismo globo que la de ARM.
   `Linux` (1100:1100), `Linux` tiene las cuatro carpetas de usuario, `/home/caja/Home` es lo mismo; `cp /etc/os-release
   /root/Home/Descargas/` y el explorador de DashOS lo ve en `Home:Descargas`. Sin probar: que Firefox guarde de verdad
   en Descargas (lee `user-dirs.dirs`), y ARM.
+
+## 2026-12-09: el globo ya no para la máquina Linux (lo contó el usuario)
+
+En x86, con Arch y Firefox abiertos un rato, la máquina Linux se paró sola: "la vCPU 1 paró: motivo 6 en
+0xffffffff817d053c (dirección 0x1c3e4008, código 0x400)", poco después de que el globo creciera ("crece hasta 1248 MB").
+
+### La causa
+
+- Al desinflar, `globo_caja.rs` pedía al kernel reponer las páginas y desmarcaba todas sin mirar cuántas había repuesto.
+  El kernel se saltaba al reponer las de un objeto que tenía alguien más, la misma regla que al soltar. Y la RAM del
+  invitado son trozos de 16 MB: cuando se abre una ventana, el puente de Wayland hace una vista de las páginas de su
+  búfer, y desde ese momento todo el trozo "lo tiene alguien más". Las páginas que ya se habían soltado de ese trozo no
+  se reponían nunca. El invitado las daba por suyas y, al tocarlas, el kernel no las tenía.
+- Un acceso a una página de su RAM que no está salía como si fuera a un aparato. Si era al recorrer sus tablas o con
+  una instrucción que no se descodifica (código 0x400 es la salida de NPT de AMD), el kernel paraba la máquina (motivo
+  6). Si era un MOV, peor: la lectura o la escritura iba al servicio como si fuera un aparato y se perdía.
+- Lo mismo en ARM: el mismo código del kernel y de `globo_caja.rs`. Allí el acceso acababa en un aborto para el
+  invitado o en el motivo 6.
+- Comprobado antes de arreglar, con la prueba nueva de `arranque-virt-vm` sobre el kernel viejo: el invitado que toca
+  una página soltada sale como una lectura de aparato en 0x40001000, y el servicio, al mirarla, muere ("excepción de
+  clase 0x24 ... FAR 0x10001000"). Lo de reponer con una vista viva sale del código: la misma comprobación que hace que
+  soltar dé 0 con una vista (`con_vista == 0`, prueba de antes) mandaba saltar la página al reponer.
+- Por qué "DashOS recuperó 64 MB" de 672: por esa misma regla, al soltar se saltan las páginas de los trozos que ve el
+  compositor. Eso es correcto (no se puede devolver al sistema una página que ve otro), pero el mensaje decía "el
+  invitado dio 672 MB", que era todo su globo, no lo que dio en ese paso. Y `sesiones` comparaba con "0 KB" porque solo
+  apunta lo cobrado al mandar un aviso de memoria baja, y esa vez la caja devolvía por su cuenta.
+
+### El arreglo
+
+1. Kernel (los dos, `base/hiper.rs` y `base/x86_64/hiper.rs`): reponer vale con cualquier objeto (no suelta nada).
+   Devuelve cuántas de las primeras de la tabla están ya (las que estaban cuentan) y se para en la primera que no puede
+   poner; en x1, las nuevas.
+2. Kernel: una salida nueva, la 9, `SIN_PAGINA`. Un fallo de NPT/EPT (x86) o de traducción de la etapa 2 (ARM) en una
+   página de la RAM que soltó el globo ya no es un aparato ni un fallo, aunque sea al ejecutar o al recorrer las tablas
+   del invitado: se dice al servicio sin parar la máquina, con el PC sin mover.
+3. `globo_caja.rs`: el mapa solo pierde una página cuando el kernel dice que la tiene. Al desinflar, se reintenta lo que
+   falte durante 100 ms como mucho antes de contestar. Lo que quede se repone cuando el invitado lo toque (`falta`, con
+   `SIN_PAGINA`; los dos servicios la atienden) o cuando lo use un aparato (`libre`). Sin memoria ni así, la vCPU espera
+   10 ms y vuelve a entrar. Se dice una vez por la serie ("no hay memoria para devolver al invitado...") y otra cuando
+   vuelve a haber.
+4. Los mensajes: "el invitado dio N MB (su globo tiene M MB); DashOS recuperó K MB de su RAM", con N lo que subió el
+   globo desde el aviso. Si K es menor, se dice por qué. `sesiones`: sin aviso pendiente, "suelta memoria por su cuenta"
+   y lo cobrado, sin comparar con nada.
+
+### Comprobado
+
+- `make -C kernel arranque-virt-vm` (ARM): pasa. "con una vista de otra página, repone 1 (de 1 soltada); el invitado
+  toca una soltada: sigue con ella a cero (HVC #0 con x0 = 7), el servicio ve 0x7"; reponer las que ya están da 2, con
+  0 nuevas.
+- `make -C kernel prueba-x86 ACCEL=kvm` (KVM anidado, AMD): pasa. "[maquina] globo: el invitado toca 5 páginas soltadas
+  (MOV y REP STOSL), se reponen y sigue: bien". REP STOSL no se descodifica: antes habría parado la máquina (motivo 6),
+  como lo del usuario.
+- `caja-linux/vmm`: `cargo test`, 107 pruebas, pasan. `caja-linux-x86` y `sesiones` de x86 compilan.
+- `make -C kernel arranque-virt-linux` (ARM, Linux de verdad): pasa. El globo va y vuelve dos veces: "el invitado dio
+  64 MB (su globo tiene 64 MB); DashOS recuperó 64 MB de su RAM", `sesiones` "bien" y "vacío; ... 16384 páginas
+  repuestas".
+- `make -C kernel prueba` (las del PC y el arranque en `raspi4b`): pasa.
+
+### Sin probar
+
+- La caja Linux de x86 con Arch y Firefox (`make x86-uso-linux`, a mano; no hay prueba automática): el caso del usuario
+  tal cual. Tampoco el camino sin memoria de verdad (reintentos, espera de 10 ms y los dos avisos por la serie): solo
+  se ha leído.

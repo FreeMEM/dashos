@@ -382,10 +382,19 @@ pub fn maquina_memoria(llave: u32, memoria: u32, ipa: u64) -> i64 {
 }
 
 /// El globo de la máquina `llave` (llamada 55): suelta (`soltar`) o repone las páginas del invitado en las direcciones
-/// `dirs` (alineadas a 4 KB, dentro de su RAM; hasta `MAX_GLOBO`). Solo con memoria que no tiene nadie más que la
-/// máquina y quien llama. Cuántas se hicieron, o un error negativo.
+/// `dirs` (alineadas a 4 KB, dentro de su RAM; hasta `MAX_GLOBO`). Soltar, solo con memoria que no tiene nadie más que
+/// la máquina y quien llama (las demás se saltan): cuántas se soltaron. Reponer: cuántas de las primeras de `dirs` están
+/// ya (las que estaban también cuentan; se para en la primera que no se pudo poner, sin memoria o fuera del cupo). O un
+/// error negativo.
 pub fn maquina_globo(llave: u32, soltar: bool, dirs: &[u64]) -> i64 {
-    llamada(55, [llave as u64, !soltar as u64, dirs.as_ptr() as u64, dirs.len() as u64, 0]).0 as i64
+    maquina_globo_cuenta(llave, soltar, dirs).0
+}
+
+/// Como `maquina_globo`, y además cuántas se soltaron o se pusieron nuevas de verdad (al reponer, sin las que ya
+/// estaban).
+pub fn maquina_globo_cuenta(llave: u32, soltar: bool, dirs: &[u64]) -> (i64, u64) {
+    let (r, nuevas) = llamada(55, [llave as u64, !soltar as u64, dirs.as_ptr() as u64, dirs.len() as u64, 0]);
+    (r as i64, if (r as i64) < 0 { 0 } else { nuevas })
 }
 
 /// Páginas como mucho en una llamada a `maquina_globo`.
@@ -416,6 +425,11 @@ pub mod maquina {
     /// Solo x86 (X10): IN u OUT. `direccion` es el puerto, `tamano` 1, 2 o 4, `x1` = 1 si es IN (el `valor` de la
     /// siguiente vuelta va a al, ax o eax); en OUT, `valor`.
     pub const PUERTO: i64 = 8;
+    /// El invitado tocó una página de su RAM que no está (la soltó el globo, llamada 55, y no se ha repuesto): en
+    /// `direccion`, la física del invitado; `x1` = 1 si escribía. La máquina sigue: el servicio la repone
+    /// (`maquina_globo`) y, al volver a entrar, el invitado repite el acceso. Si no hay memoria, puede esperar y
+    /// volver a entrar sin reponerla: saldrá otra vez igual.
+    pub const SIN_PAGINA: i64 = 9;
 
     /// x86 (X10), en `Interrupciones::lr`: el vector (bits 7:0) se entrega en cuanto el invitado pueda; el kernel deja
     /// a 0 el hueco al entregarlo.
