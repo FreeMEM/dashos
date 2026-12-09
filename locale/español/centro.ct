@@ -1,0 +1,874 @@
+## version $VER: centro.catalog 1.0 (09.12.2026)
+## language español
+## codeset 106
+;
+MSG_1
+Permisos
+; Permissions
+MSG_2
+Seguridad
+; Security
+MSG_3
+Discos
+; Disks
+MSG_4
+Pantallas
+; Displays
+MSG_5
+Apariencia
+; Appearance
+MSG_6
+Monitor del sistema
+; System Monitor
+MSG_7
+Escritorio
+; Desktop
+MSG_8
+Acerca de
+; About
+MSG_9
+automático
+; automatic
+MSG_10
+matar
+; kill
+MSG_11
+servicio
+; service
+MSG_12
+entrar
+; sign in
+MSG_13
+fallo
+; crash
+MSG_14
+lanzar
+; launch
+MSG_15
+administrar
+; administer
+MSG_16
+apagar
+; shut down
+MSG_17
+hecho
+; done
+MSG_18
+negado
+; denied
+MSG_19
+error {}
+; error {}
+MSG_20
+Disco del sistema: {}
+; System disk: {}
+MSG_21
+Ocupado: {} ({} %)
+; Used: {} ({}%)
+MSG_22
+Libre: {}
+; Free: {}
+MSG_23
+El servicio de archivos no contesta
+; The file service is not responding
+MSG_24
+Comprobar el disco (pide administrador)
+; Check the disk (requires an administrator)
+MSG_25
+Comprobado, datos incluidos: sin problemas
+; Checked, data included: no problems
+MSG_26
+Comprobado: 1 problema
+; Checked: 1 problem
+MSG_27
+Comprobado: {} problemas
+; Checked: {} problems
+MSG_28
+El disco está ocupado: inténtalo otra vez
+; The disk is busy: try again
+MSG_29
+Interrumpido: queda poco sitio en el disco
+; Interrupted: the disk is almost full
+MSG_30
+No se comprobó: hace falta un administrador
+; Not checked: an administrator is required
+MSG_31
+No se comprobó ({})
+; Not checked ({})
+MSG_32
+elegido
+; selected
+MSG_33
+Modo claro
+; Light mode
+MSG_34
+Modo oscuro
+; Dark mode
+MSG_36
+Paleta del fondo
+; Wallpaper palette
+MSG_38
+Programas de las cajas: como DashOS
+; Sandboxed programs: DashOS look
+MSG_42
+en pantalla
+; on screen
+MSG_43
+Fondo: {}
+; Wallpaper: {}
+MSG_44
+El compositor no ha dicho nada de la pantalla
+; The compositor has not reported any display
+MSG_45
+Pantalla {}: {} × {}
+; Display {}: {} × {}
+MSG_46
+a la izquierda
+; on the left
+MSG_47
+a la derecha
+; on the right
+MSG_48
+en medio
+; in the middle
+MSG_49
+Pantalla {}: {} × {}, {}
+; Display {}: {} × {}, {}
+MSG_50
+Frecuencia: {}
+; Refresh rate: {}
+MSG_51
+Frecuencias: {}
+; Refresh rates: {}
+MSG_52
+Escala: {}
+; Scale: {}
+MSG_53
+Escalas: {}
+; Scales: {}
+MSG_54
+DashOS, versión {}
+; DashOS, version {}
+MSG_55
+Encendido hace {} min {} s
+; Up for {} min {} s
+MSG_56
+Fecha y hora: {}
+; Date and time: {}
+MSG_57
+Fecha y hora: no se sabe
+; Date and time: unknown
+MSG_58
+Procesos en marcha: {}
+; Running processes: {}
+MSG_59
+Memoria en uso: {} MB de {} MB (el núcleo, {} MB, y su montón, {} MB; al arrancar ya había {} MB reservados)
+; Memory in use: {} MB of {} MB (kernel, {} MB, and its heap, {} MB; {} MB were already reserved at boot)
+MSG_60
+Lo que más gasta: {}
+; Top memory users: {}
+MSG_61
+CPU
+; CPU
+MSG_62
+memoria
+; memory
+MSG_63
+nombre
+; name
+MSG_64
+usuario
+; user
+MSG_65
+sistema
+; system
+MSG_66
+Por {}\tCPU\tMemoria
+; By {}\tCPU\tMemory
+MSG_67
+sesiones no contesta
+; The session service is not responding
+MSG_68
+({}, escritorio)
+; ({}, desktop)
+MSG_69
+sí
+; yes
+MSG_70
+no
+; no
+MSG_71
+arriba a la izquierda
+; top left
+MSG_72
+arriba a la derecha
+; top right
+MSG_73
+abajo a la izquierda
+; bottom left
+MSG_74
+abajo a la derecha
+; bottom right
+MSG_75
+Hora y fecha
+; Time and date
+MSG_76
+CPU por núcleo
+; CPU per core
+MSG_77
+Memoria
+; Memory
+MSG_78
+Los que más gastan
+; Top processes
+MSG_79
+Red
+; Network
+MSG_80
+Enseñar el panel en el fondo: {}
+; Show the panel on the desktop: {}
+MSG_81
+Esquina: {}
+; Corner: {}
+MSG_82
+Cada cuánto se mide: {} s
+; Update interval: {} s
+MSG_83
+Gráficas: {}
+; Graphs: {}
+MSG_84
+Ningún programa tiene permisos concedidos
+; No program has been granted permissions
+MSG_85
+Quitar
+; Remove
+MSG_86
+Cerrar
+; Close
+MSG_87
+Lo que cada programa puede usar. Quitarlo lo revoca ya.
+; What each program may use. Removing a permission revokes it immediately.
+MSG_88
+Lo que se ha negado y los fallos, lo último primero.
+; Denied requests and crashes, most recent first.
+MSG_89
+Cuánto ocupa lo guardado.
+; How much space your data takes up.
+MSG_90
+Modo, color y fondo. Intro o doble clic para elegir.
+; Mode, color and wallpaper. Press Enter or double-click to select.
+MSG_91
+Lo que dice el compositor de cada pantalla.
+; What the compositor reports for each display.
+MSG_92
+Lo tuyo con detalle; lo demás, sumado.
+; Your processes in detail; everything else, summed up.
+MSG_93
+Los menús y el monitor del fondo. Intro cambia una fila.
+; The menus and the monitor on the desktop. Press Enter to change a row.
+MSG_94
+El sistema.
+; The system.
+MSG_95
+Cerrar proceso
+; End Process
+MSG_96
+Centro de control
+; Settings
+MSG_97
+Usar
+; Use
+MSG_98
+Cancelar
+; Cancel
+MSG_99
+Guardar
+; Save
+MSG_100
+guardar un ajuste
+; save a setting
+MSG_101
+Menús de los programas: {}
+; Program menus: {}
+MSG_102
+en la ventana
+; in the window
+MSG_103
+en la barra de arriba
+; in the top bar
+MSG_104
+Cuentas
+; Accounts
+MSG_105
+No se pueden leer las cuentas
+; The accounts cannot be read
+MSG_106
+número {}
+; number {}
+MSG_107
+borrada: se puede devolver hasta el {}
+; deleted: can be restored until {}
+MSG_108
+Hecho
+; Done
+MSG_109
+No se hizo: no se confirmó en la ventana del sistema
+; Not done: it was not confirmed in the system window
+MSG_110
+Ya hay otra esperando en la ventana del sistema
+; Another one is already waiting in the system window
+MSG_111
+No existe
+; It does not exist
+MSG_112
+sesiones no contesta
+; sesiones does not answer
+MSG_113
+No se hizo ({})
+; Not done ({})
+MSG_114
+Nombre (cuenta nueva o grupo)
+; Name (new account or group)
+MSG_115
+Grupo
+; Group
+MSG_116
+Quién usa el equipo; los cambios, con un administrador.
+; Who uses this computer; changes, with an administrator.
+MSG_117
+Borrar
+; Delete
+MSG_118
+Mi contraseña
+; My password
+MSG_119
+Crear
+; Create
+MSG_120
+Devolver
+; Restore
+MSG_121
+Escribe arriba el nombre de la cuenta nueva
+; Type above the name of the new account
+MSG_122
+Elige una cuenta en la lista
+; Choose an account in the list
+MSG_123
+Escribe arriba el nombre del grupo
+; Type above the name of the group
+MSG_124
+Barra
+; Bar
+MSG_125
+Las barras y sus widgets, como en DMS. Lo que se cambia se ve ya.
+; The bars and their widgets, as in DMS. Changes show at once.
+MSG_126
+Dock
+; Dock
+MSG_127
+abajo
+; bottom
+MSG_128
+arriba
+; top
+MSG_129
+arriba en el centro
+; top centre
+MSG_130
+abajo en el centro
+; bottom centre
+MSG_131
+a la izquierda, en vertical
+; on the left, vertical
+MSG_132
+a la derecha, en vertical
+; on the right, vertical
+MSG_133
+un punto
+; a dot
+MSG_134
+una raya
+; a line
+MSG_135
+ninguno
+; none
+MSG_136
+ninguno (se fijan con el botón derecho en el dock)
+; none (pin them with the right button on the dock)
+MSG_137
+Enseñar el dock: {}
+; Show the dock: {}
+MSG_138
+Dónde: {}
+; Where: {}
+MSG_139
+Tamaño de los iconos: {} px
+; Icon size: {} px
+MSG_140
+Esconderse solo: {}
+; Hide by itself: {}
+MSG_141
+Juntar las ventanas de cada programa: {}
+; Group each program's windows: {}
+MSG_142
+Marca de los abiertos: {}
+; Mark for open programs: {}
+MSG_143
+Opacidad: {} %
+; Opacity: {} %
+MSG_144
+Fijados: {}
+; Pinned: {}
+MSG_145
+Avisos en pantalla: {}
+; On-screen notices: {}
+MSG_146
+Enseñar siempre el valor: {}
+; Always show the value: {}
+MSG_147
+Aviso al cambiar de espacio de trabajo: {}
+; Notice when switching workspace: {}
+MSG_148
+Aviso de Bloq Mayús: {}
+; Caps Lock notice: {}
+MSG_150
+Discos del escritorio: {}
+; Desktop disks: {}
+MSG_151
+Discos: {}
+; Disks: {}
+MSG_152
+a la derecha, en el centro
+; on the right, in the middle
+MSG_153
+a la izquierda, en el centro
+; on the left, in the middle
+MSG_154
+Tamaño de los discos: {}
+; Disk size: {}
+MSG_155
+pequeño
+; small
+MSG_156
+mediano
+; medium
+MSG_157
+grande
+; large
+MSG_158
+Opacidad de los discos: {} %
+; Disk opacity: {} %
+MSG_159
+Espacio usado de cada disco: {}
+; Used space of each disk: {}
+MSG_160
+Animaciones de los discos: {}
+; Disk animations: {}
+MSG_161
+El dock, los avisos en pantalla y los discos del escritorio, como en DMS. Intro cambia una fila.
+; The dock, the on-screen notices and the desktop disks, as in DMS. Enter changes a row.
+MSG_163
+El aumento aparta a los vecinos: {}
+; Magnifying pushes the neighbours aside: {}
+MSG_164
+Al abrir un programa: {}
+; When a program opens: {}
+MSG_165
+su punto late
+; its dot pulses
+MSG_166
+el icono rebota
+; the icon bounces
+MSG_167
+nada
+; nothing
+MSG_200
+Avisos
+; Notifications
+MSG_201
+Centro de control
+; Control center
+MSG_210
+hasta cerrarlo
+; until closed
+MSG_211
+sin horario
+; no schedule
+MSG_212
+Dónde salen: {}
+; Where they appear: {}
+MSG_213
+Animación: {} ms
+; Animation: {} ms
+MSG_214
+Tiempo de los avisos normales: {}
+; Time for normal notifications: {}
+MSG_215
+Tiempo de los urgentes: {}
+; Time for urgent ones: {}
+MSG_216
+Barra de tiempo: {}
+; Time bar: {}
+MSG_217
+Los urgentes salen con no molestar: {}
+; Urgent ones show in do not disturb: {}
+MSG_218
+No molestar programado: {}
+; Scheduled do not disturb: {}
+MSG_219
+Sin el texto en los emergentes: {}
+; No text in popups: {}
+MSG_220
+Un clic en el aviso hace su acción: {}
+; A click on the notification runs its action: {}
+MSG_221
+Días en el historial: {}
+; Days in the history: {}
+MSG_222
+siempre
+; always
+MSG_230
+{}. {} · {} columnas
+; {}. {} · {} columns
+MSG_231
+ · pequeño
+;  · small
+MSG_232
+ · aún no disponible
+;  · not available yet
+MSG_233
+Añadir: {}
+; Add: {}
+MSG_234
+Columnas: {}
+; Columns: {}
+MSG_235
+Volver a lo de serie
+; Back to defaults
+MSG_236
+Los emergentes y el no molestar, como en DMS. Intro cambia una fila; se ve ya.
+; Popups and do not disturb, as in DMS. Enter changes a row; it shows at once.
+MSG_237
+Qué sale en el panel rápido y en qué orden. Intro cambia el ancho o añade; se ve ya.
+; What the quick panel shows and in what order. Enter changes the width or adds; it shows at once.
+MSG_238
+Subir
+; Up
+MSG_239
+Bajar
+; Down
+MSG_240
+Fondos de escritorio: abrir la herramienta…
+; Desktop wallpapers: open the wallpaper tool…
+MSG_900
+Sonido
+; Sound
+MSG_901
+para tocar (64 cuadros, 1,3 ms)
+; for playing (64 frames, 1.3 ms)
+MSG_902
+ahorro (1.024 cuadros, 21 ms)
+; saving (1,024 frames, 21 ms)
+MSG_903
+normal (256 cuadros, 5,3 ms)
+; normal (256 frames, 5.3 ms)
+MSG_904
+Abrir el mezclador Sonido
+; Open the Sound mixer
+MSG_905
+Tema de los sonidos: {}
+; Sound theme: {}
+MSG_906
+Sonidos del sistema: {}
+; System sounds: {}
+MSG_907
+Volumen de los sonidos: {} %
+; Volume of the sounds: {} %
+MSG_908
+Ecualizador: {}
+; Equalizer: {}
+MSG_909
+Limitador: {}
+; Limiter: {}
+MSG_910
+Sonido espacial: {}
+; Spatial sound: {}
+MSG_911
+Latencia: {}
+; Latency: {}
+MSG_912
+Probar el sonido de aviso
+; Try the notification sound
+MSG_913
+Sonidos, efectos y latencia. Intro cambia una fila.
+; Sounds, effects and latency. Enter changes a row.
+MSG_914
+Caja Amiga
+; Amiga box
+MSG_915
+La ROM de la máquina entera: un Kickstart tuyo o AROS. Intro o doble clic para elegir; vale al arrancarla.
+; The ROM of the whole machine: your own Kickstart or AROS. Enter or double-click to choose; it applies when the machine starts.
+MSG_916
+no es un fichero
+; not a file
+MSG_917
+ya no está
+; no longer there
+MSG_918
+AROS (la libre, de serie)
+; AROS (the free one, default)
+MSG_919
+{} · mide {}: va la de AROS
+; {} · {} long: AROS is used
+MSG_920
+{} · {}: va la de AROS
+; {} · {}: AROS is used
+MSG_921
+ROM del Amiga: {}
+; Amiga ROM: {}
+MSG_922
+Elegir ROM… (en {})
+; Choose ROM… (in {})
+MSG_923
+Usar AROS
+; Use AROS
+MSG_924
+En {} no hay nada: pon ahí tu ROM
+; There is nothing in {}: put your ROM there
+MSG_925
+ROM: {} · {}
+; ROM: {} · {}
+MSG_926
+{} · {}: no es una ROM (256 KB, 512 KB o 1 MB)
+; {} · {}: not a ROM (256 KB, 512 KB or 1 MB)
+MSG_927
+Ampliar ventanas Amiga
+; Scale Amiga windows
+MSG_928
+Memoria de la caja Amiga
+; Amiga sandbox memory
+MSG_929
+Modo
+; Mode
+MSG_930
+Color de acento
+; Accent color
+MSG_931
+Tope de la caja Linux
+; Linux sandbox limit
+MSG_932
+Automático
+; Automatic
+MSG_933
+sin límite
+; no limit
+MSG_934
+General
+; General
+MSG_935
+todos
+; all
+MSG_936
+Monitores: {}
+; Displays: {}
+MSG_937
+Con un solo monitor, salir en él: {}
+; With a single display, show on it: {}
+MSG_938
+Estilo: {}
+; Style: {}
+MSG_939
+compacto
+; compact
+MSG_940
+barra de tareas
+; taskbar
+MSG_941
+en el centro
+; centered
+MSG_942
+Alineación: {}
+; Alignment: {}
+MSG_943
+Esconderse solo si una ventana lo tapa: {}
+; Hide only while a window covers it: {}
+MSG_944
+Clic central en un programa: {}
+; Middle click on an app: {}
+MSG_945
+cierra su ventana
+; closes its window
+MSG_946
+abre otra
+; opens another
+MSG_947
+Programas
+; Apps
+MSG_948
+Enseñar los abiertos que no están fijados: {}
+; Show running apps that are not pinned: {}
+MSG_949
+Separar los fijados de los abiertos: {}
+; Separate pinned and running apps: {}
+MSG_950
+Botón de los programas: {}
+; Apps button: {}
+MSG_951
+Fijados a la vista, como mucho: {}
+; Pinned apps shown, at most: {}
+MSG_952
+Abiertos a la vista, como mucho: {}
+; Running apps shown, at most: {}
+MSG_953
+Cuántos no caben, en el botón de más: {}
+; How many don't fit, on the more button: {}
+MSG_954
+Aspecto
+; Appearance
+MSG_955
+Entre iconos: {}
+; Between icons: {}
+MSG_956
+Relleno: {}
+; Padding: {}
+MSG_957
+Margen con el borde de la pantalla: {}
+; Margin from the screen edge: {}
+MSG_958
+Hueco que dejan las ventanas: {}
+; Gap windows leave: {}
+MSG_959
+Esquinas: {}
+; Corners: {}
+MSG_960
+Colorear el activo: {}
+; Colorize active: {}
+MSG_961
+Color del activo: {}
+; Active color: {}
+MSG_962
+primario
+; primary
+MSG_963
+secundario
+; secondary
+MSG_964
+contenedor primario
+; primary container
+MSG_965
+error
+; error
+MSG_966
+éxito
+; success
+MSG_967
+Borde: {}
+; Border: {}
+MSG_968
+Color del borde: {}
+; Border color: {}
+MSG_969
+el del texto
+; the text one
+MSG_970
+Opacidad del borde: {} %
+; Border opacity: {} %
+MSG_971
+Grosor del borde: {}
+; Border thickness: {}
+MSG_972
+Aumento
+; Magnification
+MSG_973
+Aumento al pasar el ratón: {}
+; Magnify on hover: {}
+MSG_974
+Cuánto crece: {} %
+; How much it grows: {} %
+MSG_975
+Forma del aumento: {}
+; Magnification shape: {}
+MSG_976
+parabólica
+; parabolic
+MSG_977
+de coseno
+; cosine
+MSG_978
+de campana
+; bell
+MSG_979
+Avanzado
+; Advanced
+MSG_980
+Encima de la pantalla completa: {}
+; Over fullscreen: {}
+MSG_981
+En la capa de encima de todo: {}
+; On the overlay layer: {}
+MSG_982
+Cada monitor, solo sus ventanas: {}
+; Each display, only its windows: {}
+MSG_983
+Avisos en pantalla
+; On-screen notices
+MSG_984
+Aviso del volumen: {}
+; Volume notice: {}
+MSG_985
+Aviso del brillo: {}
+; Brightness notice: {}
+MSG_986
+Discos del escritorio
+; Desktop disks
+MSG_987
+Ventanas
+; Windows
+MSG_988
+Las ventanas nuevas, en mosaico (Super+Alt+T en el espacio)
+; New windows, tiled (Super+Alt+T on the workspace)
+MSG_989
+Espacio {}: {}
+; Workspace {}: {}
+MSG_990
+La tira
+; The strip
+MSG_991
+Hueco entre ventanas: {}
+; Gap between windows: {}
+MSG_992
+Anchos de Super+R: {}
+; Super+R widths: {}
+MSG_993
+Arrastrar
+; Dragging
+MSG_994
+Enseñar dónde caerá la ventana: {}
+; Show where the window will land: {}
+MSG_995
+Cómo se ponen las ventanas: en mosaico como niri, el hueco, los anchos y las guías al arrastrar. Intro cambia una fila; se ve ya.
+; How windows are placed: tiled like niri, the gap, the widths and the drag guides. Enter changes a row; it applies at once.
+MSG_996
+Tema
+; Theme
+MSG_997
+Cajas
+; Boxes
+MSG_998
+Fondos e iconos
+; Wallpapers and icons
+MSG_999
+Mosaicos del panel
+; Quick panel tiles
+MSG_1000
+Ancho
+; Width
+MSG_1001
+Añadir al panel
+; Add to panel
+MSG_1002
+Añadir
+; Add
+MSG_1003
+Columnas
+; Columns

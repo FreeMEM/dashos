@@ -30,15 +30,15 @@ const PERM_FILA: i32 = 40;
 /// Las cabeceras de las columnas (las de Unix y las del Amiga) y los nombres de las cuatro filas, en el idioma del
 /// usuario.
 fn columnas() -> [&'static str; 4] {
-    [tr(14, "Leer"), tr(15, "Escribir"), tr(16, "Ejecutar"), tr(17, "No borrar")]
+    [tr(14, "Read"), tr(15, "Write"), tr(16, "Execute"), tr(17, "No delete")]
 }
 
 fn columnas_amiga() -> [&'static str; 4] {
-    [tr(18, "Guion"), tr(19, "Puro"), tr(20, "Archivado"), tr(21, "Residente")]
+    [tr(18, "Script"), tr(19, "Pure"), tr(20, "Archived"), tr(21, "Resident")]
 }
 
 fn filas() -> [&'static str; 4] {
-    [tr(22, "Dueño"), tr(23, "Grupo"), tr(24, "Otros"), tr(25, "Amiga")]
+    [tr(22, "Owner"), tr(23, "Group"), tr(24, "Others"), tr(25, "Amiga")]
 }
 
 impl Permisos {

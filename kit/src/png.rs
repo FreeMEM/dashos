@@ -38,14 +38,14 @@ impl Error {
     /// El porqué, para decírselo al usuario.
     pub fn texto(&self) -> &'static str {
         match self {
-            Error::NoEsPng => tr(3, "no es un PNG"),
-            Error::Corto => tr(4, "se acaba antes de tiempo"),
-            Error::Crc => tr(5, "un trozo está roto (su CRC no cuadra)"),
-            Error::MalFormado => tr(6, "no sigue el formato"),
-            Error::Comprimido => tr(7, "lo comprimido está roto"),
-            Error::Grande(..) => tr(8, "demasiado grande"),
-            Error::SinMemoria => tr(9, "no cabe en la memoria"),
-            Error::NoEsPaleta => tr(27, "no es una imagen de paleta"),
+            Error::NoEsPng => tr(3, "it is not a PNG"),
+            Error::Corto => tr(4, "it ends too soon"),
+            Error::Crc => tr(5, "a chunk is damaged (its CRC does not match)"),
+            Error::MalFormado => tr(6, "it does not follow the format"),
+            Error::Comprimido => tr(7, "the compressed data is damaged"),
+            Error::Grande(..) => tr(8, "too large"),
+            Error::SinMemoria => tr(9, "it does not fit in memory"),
+            Error::NoEsPaleta => tr(27, "not a palette image"),
         }
     }
 }

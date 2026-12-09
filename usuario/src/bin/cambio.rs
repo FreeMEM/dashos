@@ -679,14 +679,14 @@ fn llaves_y_selector(persona: &str, con_selector: bool) -> bool {
     bien
 }
 
-/// Idiomas (paso 4 de `docs/REVISION_LOOP.md`): el programa dice lo suyo en el idioma de quien lo lanza. Ana no tiene
-/// `locale.prefs`: castellano y España, sin catálogo. Carla lo tiene en su `ENV:` en inglés y del Reino Unido: los
-/// textos del programa y los del kit salen de sus catálogos de `LOCALE:Catalogs/english`, los días y los meses de
-/// `LOCALE:Languages/english.language`, y las fechas, los números y el dinero, a la inglesa. La hora, de las dos en la
-/// zona del sistema (`SYS:Prefs/timezone`, Europe/Madrid en el disco de pruebas, como la barra): la de Carla en su
-/// `locale.prefs` (UTC) solo valdría sin zona. Lo hostil, con Carla: un
-/// catálogo cortado, uno que es de otro programa, uno de otra versión y un nombre que quiere salir del cajón no valen
-/// (y los textos siguen saliendo).
+/// Idiomas (paso 4 de `docs/REVISION_LOOP.md`): el programa dice lo suyo en el idioma de quien lo lanza. Desde S53
+/// (fase 3) el de serie es el inglés. Ana eligió castellano y España (`Sys/locale` en su `ENVARC:`): los textos del
+/// programa y los del kit salen de sus catálogos de `LOCALE:Catalogs/español`, los días y los meses de
+/// `LOCALE:Languages/español.language`, y las fechas, los números y el dinero, a la española. Carla tiene su
+/// `locale.prefs` en inglés y del Reino Unido: sin catálogo, y a la inglesa. La hora, de las dos en la zona del sistema
+/// (`SYS:Prefs/timezone`, Europe/Madrid en el disco de pruebas, como la barra): la de Carla en su `locale.prefs` (UTC)
+/// solo valdría sin zona. Lo hostil, con Ana: un catálogo cortado, uno que es de otro programa, uno de otra versión y un
+/// nombre que quiere salir del cajón no valen (y los textos siguen saliendo).
 fn en_su_idioma(arch: &Archivos, quien: &str, ingles: bool) -> bool {
     use idiomas::Lector;
     let Some(t) = asig::pedir_tabla(SESIONES) else {
@@ -697,8 +697,8 @@ fn en_su_idioma(arch: &Archivos, quien: &str, ingles: bool) -> bool {
     let i = idiomas::arrancar(&mut fs, &t, &TEXTOS, CATALOGO);
     // 2026-11-03 17:05:09 UTC, martes.
     let momento = 1_793_725_509;
-    let saludo = tr(1, "Hola, soy la prueba del cambio de usuario");
-    let cuenta = trf(2, "{} ventanas de {}", &[&2, &quien]);
+    let saludo = tr(1, "Hello, I am the user switching test");
+    let cuenta = trf(2, "{} windows of {}", &[&2, &quien]);
     let del_kit = kit::objetos::Valor::Bool(true).texto();
     let fecha = i.local.fecha_larga(momento);
     let (corta, numero, dinero) = (i.local.fecha_hora_corta(momento), i.local.numero(1_234_567), i.local.moneda(-123_456));
@@ -712,7 +712,7 @@ fn en_su_idioma(arch: &Archivos, quien: &str, ingles: bool) -> bool {
         ["español", "Hola, soy la prueba del cambio de usuario", "2 ventanas de Ana", "sí", "martes, 3 de noviembre de 2026", "03/11/2026 18:05", "1.234.567", "-1.234,56 €"]
     };
     let mut bien = [i.local.idioma(), saludo, &cuenta, &del_kit, &fecha, &corta, &numero, &dinero] == quiere;
-    if ingles {
+    if !ingles {
         let mut lector = idiomas::PorAsignaciones { fs: &mut fs, tabla: &t };
         // Están en el disco (`tools/disco_archivos.py`): rota.catalog, medio catálogo; ajena.catalog, el del kit con otro
         // nombre de fichero.
@@ -720,11 +720,11 @@ fn en_su_idioma(arch: &Archivos, quien: &str, ingles: bool) -> bool {
         let ajena = i.catalogo(&mut lector, "ajena", 1, idiomas::IDIOMA_DE_SERIE).is_some();
         let otra_version = i.catalogo(&mut lector, "kit", 99, idiomas::IDIOMA_DE_SERIE).is_some();
         let fuera = i.catalogo(&mut lector, "../../../Prefs/fuente", 0, idiomas::IDIOMA_DE_SERIE).is_some();
-        let estan = lector.firma("LOCALE:Catalogs/english/rota.catalog").is_some() && lector.firma("LOCALE:Catalogs/english/ajena.catalog").is_some();
+        let estan = lector.firma("LOCALE:Catalogs/español/rota.catalog").is_some() && lector.firma("LOCALE:Catalogs/español/ajena.catalog").is_some();
         let cambiado = i.ha_cambiado(&mut lector);
         let hostil = estan && !rota && !ajena && !otra_version && !fuera && !cambiado;
         println!(
-            "  [cambio] Carla: catálogos malos (están: {}): cortado {}, de otro programa {}, de otra versión {}, fuera del cajón {}; el idioma ha cambiado {}: {}",
+            "  [cambio] Ana: catálogos malos (están: {}): cortado {}, de otro programa {}, de otra versión {}, fuera del cajón {}; el idioma ha cambiado {}: {}",
             estan, rota, ajena, otra_version, fuera, cambiado, if hostil { "bien" } else { "MAL" }
         );
         bien &= hostil;

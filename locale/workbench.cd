@@ -8,76 +8,76 @@ MSG_2 (2//)
 MSG_3 (3//)
 {} KB
 MSG_4 (4//)
-{},{} MB
+{}.{} MB
 MSG_5 (5//)
-Vacío
+Empty
 MSG_6 (6//)
-Nombre
+Name
 MSG_7 (7//)
-Tamaño
+Size
 MSG_8 (8//)
-Fecha
+Date
 MSG_9 (9//)
-Cerrar
+Close
 MSG_10 (10//)
-Lista
+List
 MSG_11 (11//)
-Información
+Information
 MSG_12 (12//)
-1 elemento
+1 item
 MSG_13 (13//)
-{} elementos
+{} items
 MSG_14 (14//)
-En marcha: {}
+Running: {}
 MSG_15 (15//)
-No se lanzó ({})
+Could not launch ({})
 MSG_16 (16//)
-Solo se lanzan los de Programs
+Only programs in Programs can be launched
 MSG_17 (17//)
-Sin permiso para abrir {}
+No permission to open {}
 MSG_18 (18//)
-No se abre {} ({})
+Cannot open {} ({})
 MSG_19 (19//)
-Iconos
+Icons
 MSG_20 (20//)
-Sin acceso a {}
+No access to {}
 MSG_21 (21//)
-Por SYS: solo se puede leer
+Through SYS: read-only
 MSG_22 (22//)
-Solo lo puede cambiar su dueño
+Only its owner can change it
 MSG_23 (23//)
-Volumen · cambiado el {}
+Volume · changed on {}
 MSG_24 (24//)
-Cajón · cambiado el {}
+Drawer · changed on {}
 MSG_25 (25//)
-Programa · {} · cambiado el {}
+Program · {} · changed on {}
 MSG_26 (26//)
-Fichero · {} · cambiado el {}
+File · {} · changed on {}
 MSG_27 (27//)
-Dueño: usuario {} (tú) · grupo {}
+Owner: user {} (you) · group {}
 MSG_28 (28//)
-Dueño: usuario {} · grupo {}
+Owner: user {} · group {}
 MSG_29 (29//)
-Comentario
+Comment
 MSG_30 (30//)
-Cancelar
+Cancel
 MSG_31 (31//)
-Guardar
+Save
 MSG_32 (32//)
-Información de {}
+Information on {}
 MSG_33 (33//)
-El comentario es demasiado largo
+The comment is too long
 MSG_34 (34//)
-No se pudo cambiar el comentario
+Could not change the comment
 MSG_35 (35//)
-No se pudo cambiar la protección
+Could not change the protection
 MSG_36 (36//)
-Abrir
+Open
 MSG_37 (37//)
-Información
+Information
 MSG_38 (38//)
-Discos
+Disks
 MSG_39 (39//)
-{} libres de {}
+{} free of {}
 MSG_40 (40//)
-sin medir
+not measured

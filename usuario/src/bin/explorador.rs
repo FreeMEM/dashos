@@ -490,7 +490,7 @@ pub struct Sitio {
 pub fn sitios(experto: bool) -> Vec<Sitio> {
     let mut v = alloc::vec![
         Sitio { nombre: tr(1, "Home"), fijo: "Home", lugar: Lugar::raiz(RAIZ_HOME), icono: Icono::Casa, marca: None },
-        Sitio { nombre: tr(2, "Papelera"), fijo: "Papelera", lugar: papelera_archivos(), icono: Icono::Papelera, marca: None },
+        Sitio { nombre: tr(2, "Trash"), fijo: "Papelera", lugar: papelera_archivos(), icono: Icono::Papelera, marca: None },
     ];
     if !experto {
         return v;
@@ -546,7 +546,7 @@ pub fn texto_lugar(l: &Lugar) -> String {
 
 /// El camino para enseñarlo en la ventana: como `texto_lugar`, con la papelera en el idioma del usuario.
 pub fn lugar_visible(l: &Lugar) -> String {
-    texto_lugar_con(l, tr(2, "Papelera"))
+    texto_lugar_con(l, tr(2, "Trash"))
 }
 
 fn texto_lugar_con(l: &Lugar, papelera: &str) -> String {
@@ -559,7 +559,7 @@ fn texto_lugar_con(l: &Lugar, papelera: &str) -> String {
 
 /// Las migas del camino: (texto, lugar al que llevan). En el idioma del usuario.
 pub fn migas(l: &Lugar) -> Vec<(String, Lugar)> {
-    migas_con(l, tr(2, "Papelera"), tr(1, "Home"))
+    migas_con(l, tr(2, "Trash"), tr(1, "Home"))
 }
 
 /// Las migas, para la consola: siempre en castellano.
@@ -738,7 +738,7 @@ impl Pestana {
 
     pub fn titulo(&self) -> String {
         if let Some(b) = &self.busca {
-            return trf(3, "Buscar \"{}\"", &[&b.busca]);
+            return trf(3, "Search \"{}\"", &[&b.busca]);
         }
         migas(&self.lugar).last().map_or_else(String::new, |m| m.0.clone())
     }
@@ -1069,7 +1069,7 @@ impl App {
         e.empezar(COMPOSITOR, wl_compositor::req::CREATE_SURFACE).uint(sup).fin();
         e.empezar(XDG, xdg_wm_base::req::GET_XDG_SURFACE).uint(xsup).uint(sup).fin();
         e.empezar(xsup, xdg_surface::req::GET_TOPLEVEL).uint(top).fin();
-        e.empezar(top, xdg_toplevel::req::SET_TITLE).texto(Some(tr(4, "Archivos"))).fin();
+        e.empezar(top, xdg_toplevel::req::SET_TITLE).texto(Some(tr(4, "Files"))).fin();
         e.empezar(top, xdg_toplevel::req::SET_APP_ID).texto(Some("explorador")).fin();
         e.empezar(top, xdg_toplevel::req::SET_MIN_SIZE).int(MIN_ANCHO).int(MIN_ALTO).fin();
         e.empezar(sup, wl_surface::req::COMMIT).fin();
@@ -1259,7 +1259,7 @@ impl App {
             Err(e) => {
                 pe.cosas.clear();
                 pe.raros = 0;
-                pe.error = Some(String::from(if lugar.raiz == RAIZ_LINUX { "La caja Linux aún no está en marcha: sus programas salen aquí cuando arranca" } else if e == a::PROTEGIDO { tr(5, "No tienes permiso para ver esta carpeta") } else { ops::texto_error(e) }));
+                pe.error = Some(String::from(if lugar.raiz == RAIZ_LINUX { "La caja Linux aún no está en marcha: sus programas salen aquí cuando arranca" } else if e == a::PROTEGIDO { tr(5, "You do not have permission to view this folder") } else { ops::texto_error(e) }));
                 pe.error_fijo = Some(String::from(if e == a::PROTEGIDO { "No tienes permiso para ver esta carpeta" } else { ops::texto_error_fijo(e) }));
                 println!("  [explorador] no abre {}: {}", texto_lugar(&lugar), e);
             }
@@ -1421,22 +1421,22 @@ impl App {
             let Some(id) = self.programas_linux.get(&c.e.nombre).cloned() else { return };
             let estado = lanzar_linux(&mut self.c, &id);
             println!("  [explorador] pide a la caja Linux {}: {}", id, estado);
-            let t = if estado == 0 { trf(6, "\"{}\" está en marcha", &[&c.e.nombre]) } else { trf(7, "\"{}\" no se pudo lanzar ({})", &[&c.e.nombre, &estado]) };
+            let t = if estado == 0 { trf(6, "\"{}\" is running", &[&c.e.nombre]) } else { trf(7, "\"{}\" could not be started ({})", &[&c.e.nombre, &estado]) };
             self.avisar(k, t, None);
         } else if es_programa {
             let (estado, pid) = lanzar(&mut self.c, &c.e.nombre);
             println!("  [explorador] lanza Programs/{}: {} (proceso {})", c.e.nombre, estado, pid);
-            let t = if estado == 0 { trf(6, "\"{}\" está en marcha", &[&c.e.nombre]) } else { trf(7, "\"{}\" no se pudo lanzar ({})", &[&c.e.nombre, &estado]) };
+            let t = if estado == 0 { trf(6, "\"{}\" is running", &[&c.e.nombre]) } else { trf(7, "\"{}\" could not be started ({})", &[&c.e.nombre, &estado]) };
             self.avisar(k, t, None);
         } else if let Some(ruta) = ruta_amiga(&c.donde, &c.e) {
             // A2 (`docs/CAJA_LINUX_X86_LOOP.md`): un ejecutable de Amiga, a la caja Amiga (por `sesiones`).
             let estado = lanzar_amiga(&mut self.c, &ruta);
             println!("  [explorador] pide a la caja Amiga {}: {}", ruta, estado);
-            let t = if estado == 0 { trf(6, "\"{}\" está en marcha", &[&c.e.nombre]) } else { trf(7, "\"{}\" no se pudo lanzar ({})", &[&c.e.nombre, &estado]) };
+            let t = if estado == 0 { trf(6, "\"{}\" is running", &[&c.e.nombre]) } else { trf(7, "\"{}\" could not be started ({})", &[&c.e.nombre, &estado]) };
             self.avisar(k, t, None);
         } else {
             println!("  [explorador] {} no se abre: no hay programa para {}", texto_lugar(&c.donde.hijo(&c.e.nombre)), tipo_fijo(&c.e));
-            self.avisar(k, trf(8, "No hay ningún programa para abrir \"{}\" ({})", &[&c.e.nombre, &tipo_texto(&c.e)]), None);
+            self.avisar(k, trf(8, "There is no program to open \"{}\" ({})", &[&c.e.nombre, &tipo_texto(&c.e)]), None);
         }
     }
 
@@ -1496,9 +1496,9 @@ impl App {
     /// El título de tirar `cosas` a la papelera: (en castellano, en el idioma del usuario).
     fn titulo_papelera(cosas: &[Cosa]) -> (String, String) {
         if cosas.len() == 1 {
-            (alloc::format!("Mover \"{}\" a la papelera", cosas[0].e.nombre), trf(9, "Mover \"{}\" a la papelera", &[&cosas[0].e.nombre]))
+            (alloc::format!("Mover \"{}\" a la papelera", cosas[0].e.nombre), trf(9, "Move \"{}\" to Trash", &[&cosas[0].e.nombre]))
         } else {
-            (alloc::format!("Mover {} elementos a la papelera", cosas.len()), trf(10, "Mover {} elementos a la papelera", &[&cosas.len()]))
+            (alloc::format!("Mover {} elementos a la papelera", cosas.len()), trf(10, "Move {} items to Trash", &[&cosas.len()]))
         }
     }
 
@@ -1567,15 +1567,15 @@ impl App {
             let n = t.resultado.len();
             let (texto, deshacer) = match t.tarea {
                 _ if !bien => (alloc::format!("{}: {}", m.titulo, t.errores_visibles.first().map_or("", |e| e.as_str())), None),
-                Tarea::Papelera if n == 1 => (trf(11, "\"{}\" se ha movido a la papelera", &[&t.elementos[0].nombre]), Some(Deshacer::Restaurar(t.resultado.iter().map(|r| r.1.clone()).collect()))),
-                Tarea::Papelera => (trf(12, "{} elementos movidos a la papelera", &[&n]), Some(Deshacer::Restaurar(t.resultado.iter().map(|r| r.1.clone()).collect()))),
-                Tarea::Restaurar => (if n == 1 { String::from(tr(13, "Un elemento restaurado")) } else { trf(14, "{} elementos restaurados", &[&n]) }, None),
-                Tarea::Borrar => (if n == 1 { String::from(tr(15, "Un elemento borrado para siempre")) } else { trf(16, "{} elementos borrados para siempre", &[&n]) }, None),
+                Tarea::Papelera if n == 1 => (trf(11, "\"{}\" moved to Trash", &[&t.elementos[0].nombre]), Some(Deshacer::Restaurar(t.resultado.iter().map(|r| r.1.clone()).collect()))),
+                Tarea::Papelera => (trf(12, "{} items moved to Trash", &[&n]), Some(Deshacer::Restaurar(t.resultado.iter().map(|r| r.1.clone()).collect()))),
+                Tarea::Restaurar => (if n == 1 { String::from(tr(13, "One item restored")) } else { trf(14, "{} items restored", &[&n]) }, None),
+                Tarea::Borrar => (if n == 1 { String::from(tr(15, "One item permanently deleted")) } else { trf(16, "{} items permanently deleted", &[&n]) }, None),
                 Tarea::Mover => (
-                    if n == 1 { String::from(tr(17, "Un elemento movido")) } else { trf(18, "{} elementos movidos", &[&n]) },
+                    if n == 1 { String::from(tr(17, "One item moved")) } else { trf(18, "{} items moved", &[&n]) },
                     t.destino.clone().zip(t.elementos.first().map(|e| e.desde.clone())).map(|(donde, origen)| Deshacer::Mover { donde, nombres: t.resultado.iter().map(|r| r.1.clone()).collect(), origen }),
                 ),
-                Tarea::Copiar => (if n == 1 { String::from(tr(19, "Un elemento copiado")) } else { trf(20, "{} elementos copiados", &[&n]) }, None),
+                Tarea::Copiar => (if n == 1 { String::from(tr(19, "One item copied")) } else { trf(20, "{} items copied", &[&n]) }, None),
             };
             self.avisar(k, texto, deshacer);
         }
@@ -1639,9 +1639,9 @@ impl App {
         let en_papelera = self.ventanas[k].p().en_papelera();
         let sin_papelera = cosas.iter().any(|c| c.donde.raiz != RAIZ_HOME || c.donde.dentro_de(&papelera()));
         if para_siempre || en_papelera || sin_papelera {
-            let titulo = if cosas.len() == 1 { trf(21, "¿Borrar \"{}\" para siempre?", &[&cosas[0].e.nombre]) } else { trf(22, "¿Borrar {} elementos para siempre?", &[&cosas.len()]) };
-            let texto = String::from(if sin_papelera && !en_papelera && !para_siempre { tr(23, "Aquí no hay papelera: no se podrá recuperar.") } else { tr(24, "No se podrá recuperar.") });
-            self.ventanas[k].dialogo = Some(Dialogo::Confirmar { titulo, texto, boton: tr(25, "Borrar"), accion: Accion::Borrar, cosas });
+            let titulo = if cosas.len() == 1 { trf(21, "Permanently delete \"{}\"?", &[&cosas[0].e.nombre]) } else { trf(22, "Permanently delete {} items?", &[&cosas.len()]) };
+            let texto = String::from(if sin_papelera && !en_papelera && !para_siempre { tr(23, "There is no Trash here: this cannot be undone.") } else { tr(24, "This cannot be undone.") });
+            self.ventanas[k].dialogo = Some(Dialogo::Confirmar { titulo, texto, boton: tr(25, "Delete"), accion: Accion::Borrar, cosas });
             println!("  [explorador] ventana {}: pregunta antes de borrar", self.ventanas[k].numero);
             self.decir_dialogo(k);
             return;
@@ -1653,9 +1653,9 @@ impl App {
 
     fn borrar_ya(&mut self, k: usize, cosas: Vec<Cosa>) {
         let titulo = if cosas.len() == 1 {
-            (alloc::format!("Borrar \"{}\"", cosas[0].e.nombre), trf(26, "Borrar \"{}\"", &[&cosas[0].e.nombre]))
+            (alloc::format!("Borrar \"{}\"", cosas[0].e.nombre), trf(26, "Delete \"{}\"", &[&cosas[0].e.nombre]))
         } else {
-            (alloc::format!("Borrar {} elementos", cosas.len()), trf(27, "Borrar {} elementos", &[&cosas.len()]))
+            (alloc::format!("Borrar {} elementos", cosas.len()), trf(27, "Delete {} items", &[&cosas.len()]))
         };
         let pap = if cosas.iter().all(|c| c.donde == papelera_archivos()) { Some(papelera()) } else { None };
         let t = Trabajo::nuevo(Tarea::Borrar, Self::elementos(&cosas), None, pap, Self::raices());
@@ -1668,9 +1668,9 @@ impl App {
             return;
         }
         let titulo = if cosas.len() == 1 {
-            (alloc::format!("Restaurar \"{}\"", cosas[0].nombre), trf(28, "Restaurar \"{}\"", &[&cosas[0].nombre]))
+            (alloc::format!("Restaurar \"{}\"", cosas[0].nombre), trf(28, "Restore \"{}\"", &[&cosas[0].nombre]))
         } else {
-            (alloc::format!("Restaurar {} elementos", cosas.len()), trf(29, "Restaurar {} elementos", &[&cosas.len()]))
+            (alloc::format!("Restaurar {} elementos", cosas.len()), trf(29, "Restore {} items", &[&cosas.len()]))
         };
         let t = Trabajo::nuevo(Tarea::Restaurar, cosas, None, Some(papelera()), Self::raices());
         self.empezar(k, t, titulo);
@@ -1687,14 +1687,14 @@ impl App {
         };
         let Ok((v, _)) = r else { return };
         if v.is_empty() {
-            self.avisar(k, String::from(tr(30, "La papelera ya está vacía")), None);
+            self.avisar(k, String::from(tr(30, "Trash is already empty")), None);
             return;
         }
         let cosas: Vec<Cosa> = v.into_iter().map(|e| Cosa { donde: papelera_archivos(), e }).collect();
         self.ventanas[k].dialogo = Some(Dialogo::Confirmar {
-            titulo: String::from(tr(31, "¿Vaciar la papelera?")),
-            texto: if cosas.len() == 1 { trf(32, "Se borrará para siempre {} elemento.", &[&cosas.len()]) } else { trf(33, "Se borrarán para siempre {} elementos.", &[&cosas.len()]) },
-            boton: tr(34, "Vaciar"),
+            titulo: String::from(tr(31, "Empty Trash?")),
+            texto: if cosas.len() == 1 { trf(32, "{} item will be permanently deleted.", &[&cosas.len()]) } else { trf(33, "{} items will be permanently deleted.", &[&cosas.len()]) },
+            boton: tr(34, "Empty"),
             accion: Accion::Vaciar,
             cosas,
         });
@@ -1712,10 +1712,10 @@ impl App {
         self.portapapeles = Some((cosas, cortar));
         let uno = &self.portapapeles.as_ref().unwrap().0[0].e.nombre;
         let t = match (n == 1, cortar) {
-            (true, true) => trf(35, "\"{}\" listo para mover", &[uno]),
-            (true, false) => trf(36, "\"{}\" listo para copiar", &[uno]),
-            (false, true) => trf(37, "{} elementos listos para mover", &[&n]),
-            (false, false) => trf(38, "{} elementos listos para copiar", &[&n]),
+            (true, true) => trf(35, "\"{}\" ready to move", &[uno]),
+            (true, false) => trf(36, "\"{}\" ready to copy", &[uno]),
+            (false, true) => trf(37, "{} items ready to move", &[&n]),
+            (false, false) => trf(38, "{} items ready to copy", &[&n]),
         };
         self.avisar(k, t, None);
     }
@@ -1738,10 +1738,10 @@ impl App {
         let fijo = alloc::format!("{} {} a {}", if mover { "Mover" } else { "Copiar" }, que, migas_fijas(&destino).last().map_or(String::new(), |m| m.0.clone()));
         let a_donde = migas(&destino).last().map_or(String::new(), |m| m.0.clone());
         let visible = match (mover, n == 1) {
-            (true, true) => trf(39, "Mover \"{}\" a {}", &[&cosas[0].e.nombre, &a_donde]),
-            (true, false) => trf(40, "Mover {} elementos a {}", &[&n, &a_donde]),
-            (false, true) => trf(41, "Copiar \"{}\" a {}", &[&cosas[0].e.nombre, &a_donde]),
-            (false, false) => trf(42, "Copiar {} elementos a {}", &[&n, &a_donde]),
+            (true, true) => trf(39, "Move \"{}\" to {}", &[&cosas[0].e.nombre, &a_donde]),
+            (true, false) => trf(40, "Move {} items to {}", &[&n, &a_donde]),
+            (false, true) => trf(41, "Copy \"{}\" to {}", &[&cosas[0].e.nombre, &a_donde]),
+            (false, false) => trf(42, "Copy {} items to {}", &[&n, &a_donde]),
         };
         let titulo = (fijo, visible);
         let t = Trabajo::nuevo(if mover { Tarea::Mover } else { Tarea::Copiar }, Self::elementos(&cosas), Some(destino), None, Self::raices());
@@ -1789,7 +1789,7 @@ impl App {
                 }
             }
             if con_deshacer {
-                self.avisar(k, trf(43, "\"{}\" ahora se llama \"{}\"", &[&viejo, &nuevo]), Some(Deshacer::Renombrar { donde: donde.clone(), viejo: String::from(viejo), nuevo: String::from(nuevo) }));
+                self.avisar(k, trf(43, "\"{}\" is now called \"{}\"", &[&viejo, &nuevo]), Some(Deshacer::Renombrar { donde: donde.clone(), viejo: String::from(viejo), nuevo: String::from(nuevo) }));
             }
             for k in 0..self.ventanas.len() {
                 self.decir_ventana(k);
@@ -1829,7 +1829,7 @@ impl App {
     fn dialogo_nombre(&mut self, k: usize, nuevo: bool) {
         // El título, también en castellano: para la consola.
         let (titulo, titulo_fijo, boton, linea, viejo) = if nuevo {
-            (tr(44, "Carpeta nueva"), "Carpeta nueva", tr(45, "Crear"), Linea::con(tr(46, "Carpeta sin nombre")), String::new())
+            (tr(44, "New Folder"), "Carpeta nueva", tr(45, "Create"), Linea::con(tr(46, "Untitled Folder")), String::new())
         } else {
             let p = self.ventanas[k].p();
             let el = p.sel.elegidos();
@@ -1842,7 +1842,7 @@ impl App {
             let (base, _) = base_y_extension(&c.e.nombre, c.e.cajon);
             l.marca = Some(0);
             l.cursor = base.len();
-            (tr(47, "Cambiar el nombre"), "Cambiar el nombre", tr(48, "Cambiar"), l, c.e.nombre.clone())
+            (tr(47, "Rename"), "Cambiar el nombre", tr(48, "Rename"), l, c.e.nombre.clone())
         };
         self.ventanas[k].dialogo = Some(Dialogo::Nombre { titulo, boton, linea, nuevo, viejo, error: None });
         println!("  [explorador] ventana {}: {}", self.ventanas[k].numero, titulo_fijo);
@@ -1869,21 +1869,21 @@ impl App {
                 // El error: (en castellano, para la consola; en el idioma del usuario, para el diálogo).
                 let error: Option<(&str, &str)> = if !nombre_valido(&n) {
                     Some(if n.contains('/') || n.contains(':') {
-                        ("El nombre no puede llevar \"/\" ni \":\"", tr(49, "El nombre no puede llevar \"/\" ni \":\""))
+                        ("El nombre no puede llevar \"/\" ni \":\"", tr(49, "The name cannot contain \"/\" or \":\""))
                     } else if n == "." || n == ".." {
-                        ("\".\" y \"..\" no valen como nombre", tr(50, "\".\" y \"..\" no valen como nombre"))
+                        ("\".\" y \"..\" no valen como nombre", tr(50, "\".\" and \"..\" are not valid names"))
                     } else if n.is_empty() {
-                        ("Escribe un nombre", tr(51, "Escribe un nombre"))
+                        ("Escribe un nombre", tr(51, "Enter a name"))
                     } else {
-                        ("Ese nombre no vale", tr(52, "Ese nombre no vale"))
+                        ("Ese nombre no vale", tr(52, "That name is not valid"))
                     })
                 } else if !nuevo && n == viejo {
                     None
                 } else if self.ventanas[k].p().cosas.iter().any(|c| plano(&c.e.nombre) == plano(&n) && plano(&c.e.nombre) != plano(&viejo)) {
                     Some(if nuevo {
-                        ("Ya hay una carpeta o un fichero con ese nombre", tr(53, "Ya hay una carpeta o un fichero con ese nombre"))
+                        ("Ya hay una carpeta o un fichero con ese nombre", tr(53, "There is already a folder or file with that name"))
                     } else {
-                        ("Ya hay otro con ese nombre", tr(54, "Ya hay otro con ese nombre"))
+                        ("Ya hay otro con ese nombre", tr(54, "There is already another one with that name"))
                     })
                 } else {
                     None
@@ -1919,13 +1919,13 @@ impl App {
                         }
                         self.decir_ventana(k);
                     } else {
-                        self.avisar(k, trf(55, "No se pudo crear \"{}\": {}", &[&n, &ops::texto_error(r)]), None);
+                        self.avisar(k, trf(55, "Could not create \"{}\": {}", &[&n, &ops::texto_error(r)]), None);
                         self.presentar(k);
                     }
                 } else if n != viejo {
                     let e = self.renombrar_en(k, &donde, &viejo, &n, true);
                     if e != a::BIEN {
-                        self.avisar(k, trf(56, "No se pudo cambiar el nombre: {}", &[&ops::texto_error(e)]), None);
+                        self.avisar(k, trf(56, "Could not rename: {}", &[&ops::texto_error(e)]), None);
                         self.presentar(k);
                     }
                 } else {
@@ -1941,7 +1941,7 @@ impl App {
                 if let Some(p) = elegido.and_then(|i| programas.get(i)) {
                     let (estado, pid) = lanzar(&mut self.c, p);
                     println!("  [explorador] abre {} con Programs/{}: {} (proceso {})", fichero, p, estado, pid);
-                    let t = if estado == 0 { trf(57, "\"{}\" está en marcha (aún no recibe el fichero)", &[p]) } else { trf(7, "\"{}\" no se pudo lanzar ({})", &[p, &estado]) };
+                    let t = if estado == 0 { trf(57, "\"{}\" is running (it does not receive the file yet)", &[p]) } else { trf(7, "\"{}\" could not be started ({})", &[p, &estado]) };
                     self.avisar(k, t, None);
                 }
                 self.presentar(k);
@@ -2022,11 +2022,11 @@ impl App {
         let nombre = camino.rsplit('/').next().unwrap_or(&camino).to_string();
         println!("  [explorador] {} \"{}\" con Linux: {}", if compartir { "comparte" } else { "deja de compartir" }, camino, e);
         let texto = if e != a::BIEN {
-            trf(182, "No se pudo cambiar lo que se comparte con Linux: {}", &[&ops::texto_error(e)])
+            trf(182, "Could not change what is shared with Linux: {}", &[&ops::texto_error(e)])
         } else if compartir {
-            trf(180, "\"{}\" se comparte con Linux: en la caja, en ~/Home", &[&nombre])
+            trf(180, "\"{}\" is shared with Linux: in the box, at ~/Home", &[&nombre])
         } else {
-            trf(181, "\"{}\" ya no se comparte con Linux", &[&nombre])
+            trf(181, "\"{}\" is no longer shared with Linux", &[&nombre])
         };
         self.avisar(k, texto, None);
     }
@@ -2078,24 +2078,24 @@ impl App {
         let bits = ((d.c >> 32) & 0xffff) as i64;
         let (dueno, grupo, yo) = (du.a, du.b, du.c);
         let puede = dueno == yo && donde.raiz != RAIZ_SISTEMA;
-        let porque = if donde.raiz == RAIZ_SISTEMA { tr(58, "Por SYS: solo se puede leer") } else if dueno != yo { tr(59, "Solo lo puede cambiar su dueño") } else { "" };
+        let porque = if donde.raiz == RAIZ_SISTEMA { tr(58, "SYS: is read-only") } else if dueno != yo { tr(59, "Only its owner can change it") } else { "" };
         let titulo_t = nombre.clone().unwrap_or_else(|| migas(&donde).last().map_or(String::new(), |m| m.0.clone()));
         // Qué es: en castellano para la consola (`que`) y en el idioma del usuario para el diálogo (`que_visible`).
         let como_fichero = Entrada { nombre: titulo_t.clone(), cajon: false, tam: d.a, fecha: d.b, modo: modo as u16, bits: 0 };
         let que = if tipo == a::CAJON { String::from("Carpeta") } else { alloc::format!("{} · {}", tipo_fijo(&como_fichero), tamano_fijo(d.a)) };
-        let que_visible = if tipo == a::CAJON { String::from(tr(60, "Carpeta")) } else { alloc::format!("{} · {}", tipo_texto(&como_fichero), tamano(d.a)) };
+        let que_visible = if tipo == a::CAJON { String::from(tr(60, "Folder")) } else { alloc::format!("{} · {}", tipo_texto(&como_fichero), tamano(d.a)) };
         let mut arbol = Arbol::new();
         let titulo = texto_obj(&mut arbol, &titulo_t, 1);
-        let linea1 = texto_obj(&mut arbol, &trf(61, "{} · cambiado: {}", &[&que_visible, &fecha(d.b, self.ahora())]), 2);
+        let linea1 = texto_obj(&mut arbol, &trf(61, "{} · modified: {}", &[&que_visible, &fecha(d.b, self.ahora())]), 2);
         let tu = if dueno == yo { " (tú)" } else { "" };
         let en = lugar_visible(&donde);
         let linea2 = if dueno == yo {
-            trf(62, "Dueño: usuario {} (tú) · grupo {} · en {}", &[&dueno, &grupo, &en])
+            trf(62, "Owner: user {} (you) · group {} · in {}", &[&dueno, &grupo, &en])
         } else {
-            trf(63, "Dueño: usuario {} · grupo {} · en {}", &[&dueno, &grupo, &en])
+            trf(63, "Owner: user {} · group {} · in {}", &[&dueno, &grupo, &en])
         };
         let linea2 = texto_obj(&mut arbol, &linea2, 2);
-        let campo = arbol.crear(Campo, &[(atr::TEXTO, Valor::Texto(comentario.clone())), (atr::ETIQUETA, Valor::Texto(tr(64, "Comentario").into())), (atr::DESACTIVADO, Valor::Bool(!puede))]);
+        let campo = arbol.crear(Campo, &[(atr::TEXTO, Valor::Texto(comentario.clone())), (atr::ETIQUETA, Valor::Texto(tr(64, "Comment").into())), (atr::DESACTIVADO, Valor::Bool(!puede))]);
         // Los ToolTypes del icono (`nombre.info`, o el propio `.info`), si lo hay y se entiende.
         let tt = match &nombre {
             Some(n) if tipo != a::CAJON => {
@@ -2122,8 +2122,8 @@ impl App {
                 if j == viejos.len().min(MAX_TOOLTYPES) && !puede_tt {
                     break;
                 }
-                let etiqueta = if j == 0 { tr(183, "Parámetros del programa (ToolTypes)") } else { "" };
-                let etiqueta = if j == viejos.len() { tr(184, "Añadir uno (NOMBRE=valor)") } else { etiqueta };
+                let etiqueta = if j == 0 { tr(183, "Program parameters (ToolTypes)") } else { "" };
+                let etiqueta = if j == viejos.len() { tr(184, "Add one (NAME=value)") } else { etiqueta };
                 campos.push(arbol.crear(Campo, &[(atr::TEXTO, Valor::Texto(t.clone())), (atr::ETIQUETA, Valor::Texto(etiqueta.into())), (atr::DESACTIVADO, Valor::Bool(!puede_tt))]));
             }
             Tooltypes { info, viejos, campos, puede: puede_tt }
@@ -2132,8 +2132,8 @@ impl App {
         let rejilla = arbol.crear(permisos_kit::Permisos, &[(atr::VALOR, Valor::Int(valor)), (atr::CURSOR, Valor::Int(-1)), (atr::DESACTIVADO, Valor::Bool(!puede))]);
         let aviso = texto_obj(&mut arbol, porque, 2);
         let hueco = texto_obj(&mut arbol, "", 0);
-        let cancelar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(String::from(if puede { tr(65, "Cancelar") } else { tr(66, "Cerrar") }))), (atr::ESTILO, Valor::Int(2))]);
-        let guardar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(67, "Guardar").into()))]);
+        let cancelar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(String::from(if puede { tr(65, "Cancel") } else { tr(66, "Close") }))), (atr::ESTILO, Valor::Int(2))]);
+        let guardar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(67, "Save").into()))]);
         let marca = texto_obj(&mut arbol, "", 0);
         arbol.notificar(cancelar, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto("cancelar".into())));
         arbol.notificar(guardar, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto("guardar".into())));
@@ -2205,7 +2205,7 @@ impl App {
                 let e = if texto.len() > 200 { a::MAL_FORMADO } else { fs.pedir(a::COMENTAR, asa, 0, 0, texto.as_bytes()).e };
                 partes.push(alloc::format!("comentario \"{}\": {}", texto, e));
                 if e != a::BIEN {
-                    fallo = Some(if e == a::MAL_FORMADO { tr(68, "El comentario es demasiado largo") } else { tr(69, "No se pudo cambiar el comentario") });
+                    fallo = Some(if e == a::MAL_FORMADO { tr(68, "The comment is too long") } else { tr(69, "Could not change the comment") });
                 }
             }
             if let Some((info, tt)) = &tt_nuevos {
@@ -2232,7 +2232,7 @@ impl App {
                 };
                 partes.push(alloc::format!("ToolTypes de {} {:?}: {}", info, tt, e));
                 if e != a::BIEN {
-                    fallo = Some(if e == a::MAL_FORMADO { tr(185, "Un parámetro lleva letras que el Amiga no tiene") } else { tr(186, "No se pudieron cambiar los parámetros") });
+                    fallo = Some(if e == a::MAL_FORMADO { tr(185, "A parameter has characters the Amiga lacks") } else { tr(186, "Could not change the parameters") });
                 }
             }
             if nuevo != valor_viejo {
@@ -2240,7 +2240,7 @@ impl App {
                 let e = fs.pedir(a::PROTEGER, asa, bits, modo, b"").e;
                 partes.push(alloc::format!("protección bits {:#x} modo {:o}: {}", bits, modo, e));
                 if e != a::BIEN {
-                    fallo = Some(tr(70, "No se pudo cambiar la protección"));
+                    fallo = Some(tr(70, "Could not change the protection"));
                 }
             }
         }
@@ -2276,39 +2276,39 @@ impl App {
         let solo_leer = p.lugar.raiz == RAIZ_SISTEMA;
         let hay_pegar = self.portapapeles.is_some() && !solo_leer && !papelera;
         let un_fichero = n == 1 && p.sel.elegidos().first().and_then(|&i| p.cosa(i)).is_some_and(|c| !c.e.cajon);
-        let ocultos = if p.ocultos { (tr(71, "Esconder los ocultos"), "Esconder los ocultos") } else { (tr(72, "Mostrar los ocultos"), "Mostrar los ocultos") };
+        let ocultos = if p.ocultos { (tr(71, "Hide Hidden Files"), "Esconder los ocultos") } else { (tr(72, "Show Hidden Files"), "Mostrar los ocultos") };
         let opciones: Vec<(&'static str, Accion, bool, &'static str)> = if sobre_cosa && papelera {
             alloc::vec![
-                (tr(73, "Restaurar"), Accion::Restaurar, true, "Restaurar"),
-                (tr(74, "Borrar para siempre"), Accion::Borrar, true, "Borrar para siempre"),
-                (tr(75, "Propiedades"), Accion::Propiedades, n == 1, "Propiedades"),
+                (tr(73, "Restore"), Accion::Restaurar, true, "Restaurar"),
+                (tr(74, "Delete Permanently"), Accion::Borrar, true, "Borrar para siempre"),
+                (tr(75, "Properties"), Accion::Propiedades, n == 1, "Propiedades"),
             ]
         } else if sobre_cosa {
             alloc::vec![
-                (tr(76, "Abrir"), Accion::Abrir, n == 1, "Abrir"),
-                (tr(77, "Abrir en una pestaña nueva"), Accion::AbrirPestana, n == 1 && !un_fichero, "Abrir en una pestaña nueva"),
-                (tr(78, "Abrir con…"), Accion::AbrirCon, un_fichero, "Abrir con…"),
-                (tr(79, "Cortar"), Accion::Cortar, !solo_leer, "Cortar"),
-                (tr(80, "Copiar"), Accion::Copiar, true, "Copiar"),
-                (tr(81, "Pegar dentro"), Accion::Pegar, hay_pegar && n == 1 && !un_fichero, "Pegar dentro"),
-                (tr(82, "Cambiar el nombre…"), Accion::Renombrar, n == 1 && !solo_leer, "Cambiar el nombre…"),
-                (tr(83, "Mover a la papelera"), Accion::Papelera, !solo_leer && p.lugar.raiz == RAIZ_HOME, "Mover a la papelera"),
-                (tr(84, "Borrar para siempre…"), Accion::Borrar, !solo_leer, "Borrar para siempre…"),
-                (tr(75, "Propiedades"), Accion::Propiedades, n == 1, "Propiedades"),
+                (tr(76, "Open"), Accion::Abrir, n == 1, "Abrir"),
+                (tr(77, "Open in New Tab"), Accion::AbrirPestana, n == 1 && !un_fichero, "Abrir en una pestaña nueva"),
+                (tr(78, "Open With…"), Accion::AbrirCon, un_fichero, "Abrir con…"),
+                (tr(79, "Cut"), Accion::Cortar, !solo_leer, "Cortar"),
+                (tr(80, "Copy"), Accion::Copiar, true, "Copiar"),
+                (tr(81, "Paste Into Folder"), Accion::Pegar, hay_pegar && n == 1 && !un_fichero, "Pegar dentro"),
+                (tr(82, "Rename…"), Accion::Renombrar, n == 1 && !solo_leer, "Cambiar el nombre…"),
+                (tr(83, "Move to Trash"), Accion::Papelera, !solo_leer && p.lugar.raiz == RAIZ_HOME, "Mover a la papelera"),
+                (tr(84, "Delete Permanently…"), Accion::Borrar, !solo_leer, "Borrar para siempre…"),
+                (tr(75, "Properties"), Accion::Propiedades, n == 1, "Propiedades"),
             ]
         } else if papelera {
             alloc::vec![
-                (tr(85, "Vaciar la papelera"), Accion::Vaciar, !p.vista.is_empty(), "Vaciar la papelera"),
-                (tr(86, "Elegir todo"), Accion::TodoElegir, true, "Elegir todo"),
-                (tr(72, "Mostrar los ocultos"), Accion::Ocultos, true, "Mostrar los ocultos"),
+                (tr(85, "Empty Trash"), Accion::Vaciar, !p.vista.is_empty(), "Vaciar la papelera"),
+                (tr(86, "Select All"), Accion::TodoElegir, true, "Elegir todo"),
+                (tr(72, "Show Hidden Files"), Accion::Ocultos, true, "Mostrar los ocultos"),
             ]
         } else {
             alloc::vec![
-                (tr(87, "Carpeta nueva…"), Accion::NuevaCarpeta, !solo_leer && p.busca.is_none(), "Carpeta nueva…"),
-                (tr(88, "Pegar"), Accion::Pegar, hay_pegar && p.busca.is_none(), "Pegar"),
-                (tr(86, "Elegir todo"), Accion::TodoElegir, true, "Elegir todo"),
+                (tr(87, "New Folder…"), Accion::NuevaCarpeta, !solo_leer && p.busca.is_none(), "Carpeta nueva…"),
+                (tr(88, "Paste"), Accion::Pegar, hay_pegar && p.busca.is_none(), "Pegar"),
+                (tr(86, "Select All"), Accion::TodoElegir, true, "Elegir todo"),
                 (ocultos.0, Accion::Ocultos, true, ocultos.1),
-                (tr(75, "Propiedades"), Accion::Propiedades, p.busca.is_none(), "Propiedades"),
+                (tr(75, "Properties"), Accion::Propiedades, p.busca.is_none(), "Propiedades"),
             ]
         };
         let mut opciones = opciones;
@@ -2318,9 +2318,9 @@ impl App {
         {
             let lista = self.lista_linux();
             opciones.push(if compartidas_linux::esta(&lista, &camino) {
-                (tr(179, "Dejar de compartir con Linux"), Accion::NoCompartirLinux, true, "Dejar de compartir con Linux")
+                (tr(179, "Stop sharing with Linux"), Accion::NoCompartirLinux, true, "Dejar de compartir con Linux")
             } else {
-                (tr(178, "Compartir con Linux"), Accion::CompartirLinux, true, "Compartir con Linux")
+                (tr(178, "Share with Linux"), Accion::CompartirLinux, true, "Compartir con Linux")
             });
         }
         self.ventanas[k].menu = Some(Menu { x, y, opciones, encima: None });
@@ -2337,16 +2337,16 @@ impl App {
         let v = &self.ventanas[k];
         let (x, y) = v.zonas.iter().find(|z| z.1 == Zona::Menu).map_or((v.w - 240, 48), |(r, _)| (r.x + r.w - 232, r.y + r.h + 4));
         let p = v.p();
-        let ocultos = if p.ocultos { (tr(71, "Esconder los ocultos"), "Esconder los ocultos") } else { (tr(72, "Mostrar los ocultos"), "Mostrar los ocultos") };
+        let ocultos = if p.ocultos { (tr(71, "Hide Hidden Files"), "Esconder los ocultos") } else { (tr(72, "Show Hidden Files"), "Mostrar los ocultos") };
         let opciones = alloc::vec![
-            (tr(89, "Ventana nueva"), Accion::NuevaVentana, true, "Ventana nueva"),
-            (tr(90, "Pestaña nueva"), Accion::NuevaPestana, true, "Pestaña nueva"),
-            (tr(87, "Carpeta nueva…"), Accion::NuevaCarpeta, p.lugar.raiz != RAIZ_SISTEMA && !p.en_papelera() && p.busca.is_none(), "Carpeta nueva…"),
-            (tr(91, "Iconos"), Accion::Rejilla, p.lista, "Iconos"),
-            (tr(92, "Lista"), Accion::Lista, !p.lista, "Lista"),
+            (tr(89, "New Window"), Accion::NuevaVentana, true, "Ventana nueva"),
+            (tr(90, "New Tab"), Accion::NuevaPestana, true, "Pestaña nueva"),
+            (tr(87, "New Folder…"), Accion::NuevaCarpeta, p.lugar.raiz != RAIZ_SISTEMA && !p.en_papelera() && p.busca.is_none(), "Carpeta nueva…"),
+            (tr(91, "Icons"), Accion::Rejilla, p.lista, "Iconos"),
+            (tr(92, "List"), Accion::Lista, !p.lista, "Lista"),
             (ocultos.0, Accion::Ocultos, true, ocultos.1),
-            (tr(93, "Volver a leer"), Accion::Recargar, true, "Volver a leer"),
-            (tr(85, "Vaciar la papelera"), Accion::Vaciar, true, "Vaciar la papelera"),
+            (tr(93, "Reload"), Accion::Recargar, true, "Volver a leer"),
+            (tr(85, "Empty Trash"), Accion::Vaciar, true, "Vaciar la papelera"),
         ];
         self.ventanas[k].menu = Some(Menu { x: x.max(4), y, opciones, encima: None });
         self.presentar(k);
@@ -2495,18 +2495,18 @@ impl App {
         let mut fs = PorNombres(self.fs());
         let capa = match asig::mirar(&mut fs, &tabla, texto.as_bytes()) {
             Ok((_, capa)) => capa,
-            Err(e) if e == a::MAL_FORMADO => return Some(Err(("ese camino no vale", tr(94, "ese camino no vale")))),
-            Err(asig::BUCLE) => return Some(Err(("esa asignación lleva a sí misma", tr(95, "esa asignación lleva a sí misma")))),
-            Err(asig::NO_CABE) => return Some(Err(("ese camino es demasiado largo", tr(96, "ese camino es demasiado largo")))),
-            Err(e) if e == a::PROTEGIDO => return Some(Err(("sin permiso", tr(97, "sin permiso")))),
-            Err(_) => return Some(Err(("no existe en ninguna de sus capas", tr(98, "no existe en ninguna de sus capas")))),
+            Err(e) if e == a::MAL_FORMADO => return Some(Err(("ese camino no vale", tr(94, "that path is not valid")))),
+            Err(asig::BUCLE) => return Some(Err(("esa asignación lleva a sí misma", tr(95, "that assign points to itself")))),
+            Err(asig::NO_CABE) => return Some(Err(("ese camino es demasiado largo", tr(96, "that path is too long")))),
+            Err(e) if e == a::PROTEGIDO => return Some(Err(("sin permiso", tr(97, "permission denied")))),
+            Err(_) => return Some(Err(("no existe en ninguna de sus capas", tr(98, "it does not exist in any of its layers")))),
         };
         let mut s = asig::Sitios::nuevos();
         tabla.resolver(texto.as_bytes(), &mut s).ok()?;
         let (raiz, camino) = s.sitio(capa)?;
         let nombres = core::str::from_utf8(camino).ok()?.split('/').filter(|p| !p.is_empty()).map(String::from).collect();
         let l = Lugar { raiz: raiz as u32, nombres };
-        Some(if App::raices().contains(&l.raiz) && l.valido() { Ok(l) } else { Err(("lleva a donde no llega", tr(99, "lleva a donde no llega"))) })
+        Some(if App::raices().contains(&l.raiz) && l.valido() { Ok(l) } else { Err(("lleva a donde no llega", tr(99, "it leads somewhere out of reach"))) })
     }
 
     fn ir_al_camino(&mut self, k: usize) {

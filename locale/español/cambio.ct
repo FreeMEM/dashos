@@ -1,0 +1,10 @@
+## version $VER: cambio.catalog 1.0 (09.12.2026)
+## language español
+## codeset 106
+;
+MSG_1
+Hola, soy la prueba del cambio de usuario
+; Hello, I am the user switching test
+MSG_2
+{} ventanas de {}
+; {} windows of {}

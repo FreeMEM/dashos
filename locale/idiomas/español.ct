@@ -1,0 +1,154 @@
+## version $VER: español.language 1.0 (09.12.2026)
+## language español
+## codeset 106
+;
+MSG_1
+domingo
+; Sunday
+MSG_2
+lunes
+; Monday
+MSG_3
+martes
+; Tuesday
+MSG_4
+miércoles
+; Wednesday
+MSG_5
+jueves
+; Thursday
+MSG_6
+viernes
+; Friday
+MSG_7
+sábado
+; Saturday
+MSG_8
+dom
+; Sun
+MSG_9
+lun
+; Mon
+MSG_10
+mar
+; Tue
+MSG_11
+mié
+; Wed
+MSG_12
+jue
+; Thu
+MSG_13
+vie
+; Fri
+MSG_14
+sáb
+; Sat
+MSG_15
+enero
+; January
+MSG_16
+febrero
+; February
+MSG_17
+marzo
+; March
+MSG_18
+abril
+; April
+MSG_19
+mayo
+; May
+MSG_20
+junio
+; June
+MSG_21
+julio
+; July
+MSG_22
+agosto
+; August
+MSG_23
+septiembre
+; September
+MSG_24
+octubre
+; October
+MSG_25
+noviembre
+; November
+MSG_26
+diciembre
+; December
+MSG_27
+ene
+; Jan
+MSG_28
+feb
+; Feb
+MSG_29
+mar
+; Mar
+MSG_30
+abr
+; Apr
+MSG_31
+may
+; May
+MSG_32
+jun
+; Jun
+MSG_33
+jul
+; Jul
+MSG_34
+ago
+; Aug
+MSG_35
+sep
+; Sep
+MSG_36
+oct
+; Oct
+MSG_37
+nov
+; Nov
+MSG_38
+dic
+; Dec
+MSG_39
+Sí
+; Yes
+MSG_40
+No
+; No
+MSG_41
+a. m.
+; AM
+MSG_42
+p. m.
+; PM
+MSG_43
+-
+; -
+MSG_44
+-
+; -
+MSG_45
+«
+; “
+MSG_46
+»
+; ”
+MSG_47
+Ayer
+; Yesterday
+MSG_48
+Hoy
+; Today
+MSG_49
+Mañana
+; Tomorrow
+MSG_50
+Futuro
+; Future

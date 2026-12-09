@@ -3,12 +3,15 @@
 
     tools/catalogo.py numerar FUENTES...                  pone número a los tr(0, "texto") y trf(0, "texto", ...)
     tools/catalogo.py cd FUENTES... -o locale/programa.cd los textos de un programa, de sus tr(n, "texto")
-    tools/catalogo.py ct programa.cd --language english [--update viejo.ct] -o locale/english/programa.ct
+    tools/catalogo.py ct programa.cd --language español [--update viejo.ct] -o locale/español/programa.ct
     tools/catalogo.py catalog x.ct [--cd programa.cd] [--latin1] -o programa.catalog
     tools/catalogo.py pais locale/paises/x.pais -o x.country
     tools/catalogo.py prefs --idiomas english,español --pais great_britain [--country x.country] [--gmt 0] -o locale.prefs
     tools/catalogo.py ver FICHERO                         lo que trae un .catalog, un .country o un locale.prefs
     tools/catalogo.py todo [--comprobar] -o build/Locale  todo lo de locale/ (lo usa make -C kernel catalogos)
+
+Desde S53 (fase 3) el código está en inglés, el idioma de serie (idioma::IDIOMA_DE_SERIE), y locale/español/ trae el
+castellano. El castellano tiene que estar entero (COMPLETOS): con --comprobar, un texto sin traducir es un error.
 
 Los formatos de texto (.cd, .ct) son los de tools/catalogo.py de Dash, que son los de FlexCat: un .cd lleva cada
 texto como "MSG_n (n//)" y debajo el texto; un .ct, cada "MSG_n" con su traducción debajo y el original en un
@@ -29,6 +32,10 @@ _TR = re.compile(r'\btrf?\(\s*(\d+)\s*,\s*"((?:[^"\\]|\\.)*)"')
 _TR_RARO = re.compile(r'\btrf?\(\s*\d+\s*,\s*(?![\s"])(\S{0,12})')
 _CATALOGO = re.compile(r'const\s+CATALOGO\s*:\s*\(&str,\s*u32\)\s*=\s*\("([^"]+)",\s*(\d+)\)')
 _MSG = re.compile(r"^MSG_(\d+)$")
+# El idioma en que está escrito el código (el de idioma::IDIOMA_DE_SERIE): de él no se hace catálogo.
+DE_SERIE = "english"
+# Los idiomas que tienen que estar enteros: a cada programa de locale/programas.txt no le puede faltar ni un texto.
+COMPLETOS = ("español",)
 
 
 class Mal(Exception):
@@ -450,6 +457,11 @@ def todo(salida, comprobar):
     locale = RAIZ / "locale"
     hechos, avisos = [], []
     idiomas = sorted(d.name for d in locale.iterdir() if d.is_dir() and d.name not in ("idiomas", "paises"))
+    if DE_SERIE in idiomas:
+        raise Mal(f"locale/{DE_SERIE}/: es el idioma del código, no lleva catálogos")
+    for c in COMPLETOS:
+        if c not in idiomas:
+            raise Mal(f"falta locale/{c}/")
     for n, linea in enumerate((locale / "programas.txt").read_text(encoding="utf-8").splitlines(), 1):
         if not linea.strip() or linea.startswith("#"):
             continue
@@ -468,7 +480,10 @@ def todo(salida, comprobar):
         cd = leer_cd(cd_texto, cd_fichero)
         for idioma in idiomas:
             ct = locale / idioma / f"{nombre}.ct"
+            arreglo = f"tools/catalogo.py ct locale/{nombre}.cd --language {idioma} --update {ct.relative_to(RAIZ)} -o {ct.relative_to(RAIZ)}"
             if not ct.exists():
+                if comprobar and idioma in COMPLETOS:
+                    raise Mal(f"{nombre}: sin traducir a {idioma}, que tiene que estar entero: tools/catalogo.py ct locale/{nombre}.cd --language {idioma} -o {ct.relative_to(RAIZ)}")
                 avisos.append(f"{nombre}: sin traducir a {idioma}")
                 continue
             suyo, su_version, su_idioma, datos, trad = hacer_catalogo(ct.read_text(encoding="utf-8"), ct)
@@ -477,6 +492,8 @@ def todo(salida, comprobar):
             errores, faltan = comprobar_ct(cd, trad, ct)
             if errores:
                 raise Mal(f"{ct}:\n  " + "\n  ".join(errores))
+            if faltan and comprobar and idioma in COMPLETOS:
+                raise Mal(f"{ct}: faltan {len(faltan)} de {len(cd)} ({', '.join(f'MSG_{x}' for x in faltan)}), y {idioma} tiene que estar entero: {arreglo}, y traducirlos")
             if faltan:
                 avisos.append(f"{nombre} en {idioma}: faltan {len(faltan)} de {len(cd)} ({', '.join(f'MSG_{x}' for x in faltan[:8])}{'…' if len(faltan) > 8 else ''})")
             hechos.append((Path("Catalogs") / idioma / f"{nombre}.catalog", datos))
@@ -498,6 +515,10 @@ def todo(salida, comprobar):
         for viejo in list(salida.rglob("*.catalog")) + list(salida.rglob("*.language")) + list(salida.rglob("*.country")):
             if viejo.relative_to(salida) not in [h[0] for h in hechos]:
                 viejo.unlink()
+        # Y los cajones que se quedan vacíos (el de un idioma que ya no tiene catálogos, como english/ desde S53).
+        for cajon in sorted((d for d in salida.rglob("*") if d.is_dir()), key=lambda d: -len(d.parts)):
+            if not any(cajon.iterdir()):
+                cajon.rmdir()
     for camino, datos in hechos:
         (salida / camino).parent.mkdir(parents=True, exist_ok=True)
         (salida / camino).write_bytes(datos)

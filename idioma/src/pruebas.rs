@@ -238,13 +238,13 @@ fn prefs_rotas() {
     iff::trozo(b"LCLE", &[0xff; 860], &mut cuerpo);
     let p = Prefs::leer(&iff::escribir_forma(b"PREF", &cuerpo)).unwrap();
     assert_eq!((p.pais.as_str(), p.idiomas.len(), p.gmt, p.datos.is_some()), ("", 0, -1, false));
-    // Todo a ceros: castellano y España.
+    // Todo a ceros: inglés (el de serie) y España.
     let mut cuerpo = Vec::new();
     iff::trozo(b"LCLE", &[0; 860], &mut cuerpo);
     let p = Prefs::leer(&iff::escribir_forma(b"PREF", &cuerpo)).unwrap();
     assert_eq!(p, Prefs::default());
     let l = Local::de_prefs(p);
-    assert_eq!((l.idioma(), l.pais_nombre.as_str(), l.pais == Pais::espana()), ("español", "España", true));
+    assert_eq!((l.idioma(), l.pais_nombre.as_str(), l.pais == Pais::espana()), ("english", "España", true));
 }
 
 #[test]
@@ -282,8 +282,8 @@ fn idioma_que_no_existe_y_orden_de_busqueda() {
     assert_eq!(Local::de_serie().donde_buscar("español").count(), 0);
     assert_eq!(l.idioma(), "klingon");
     assert_eq!(l.idioma_de_textos(), Some("klingon"));
-    // Sin los textos del idioma, los del castellano.
-    assert_eq!(l.cadena(cadenas::DIA_1 + 1), "lunes");
+    // Sin los textos del idioma, los del inglés (el de serie).
+    assert_eq!(l.cadena(cadenas::DIA_1 + 1), "Monday");
     assert_eq!((l.cadena(0), l.cadena(51), l.cadena(u32::MAX)), ("", "", ""));
 }
 
@@ -299,8 +299,9 @@ fn fechas() {
     assert_eq!((Momento::de_unix(-1).ano, Momento::de_unix(-1).segundo, Momento::de_unix(-1).dia_semana), (1969, 59, 3));
     assert_eq!(Momento::de_unix(i64::MAX).ano, 9999);
     assert_eq!(Momento::de_unix(i64::MIN).ano, 1);
-    // España (de serie): una hora más que UTC.
-    let l = Local::de_serie();
+    // España (el país de serie), con los textos del castellano: una hora más que UTC.
+    let mut l = Local::de_serie();
+    l.textos = Some(castellano());
     assert_eq!(l.fecha_larga(t), "domingo, 15 de noviembre de 2026");
     assert_eq!(l.fecha_corta(t), "15/11/2026");
     assert_eq!(l.hora_corta(t), "18:05");
@@ -309,7 +310,7 @@ fn fechas() {
     // Un día de una cifra no deja dos espacios.
     assert_eq!(l.fecha_larga(t - 12 * 86_400), "martes, 3 de noviembre de 2026");
     // Todos los códigos, y lo hostil: un % al final, códigos que no existen, una plantilla que quiere crecer.
-    let c = |n: u32| fecha::CASTELLANO[n as usize - 1];
+    let c = |n: u32| CASTELLANO[n as usize - 1];
     let f = |p: &str| fecha::formatear(p, &m, &c);
     assert_eq!(f("%a %A %b %B %h"), "dom domingo nov noviembre nov");
     assert_eq!(f("%d %e %j %m %y %Y %w %U"), "15 15 319 11 26 2026 0 46");
@@ -397,17 +398,39 @@ fn pais_roto() {
     }
 }
 
+/// Los textos del castellano (`locale/idiomas/español.ct`), el idioma de serie hasta S53.
+const CASTELLANO: [&str; 50] = [
+    "domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado",
+    "dom", "lun", "mar", "mié", "jue", "vie", "sáb",
+    "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+    "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic",
+    "Sí", "No", "a. m.", "p. m.", "-", "-", "«", "»", "Ayer", "Hoy", "Mañana", "Futuro",
+];
+
+/// `español.language`, entero.
+fn castellano() -> Catalogo {
+    let textos: Vec<(u32, &str)> = CASTELLANO.iter().enumerate().map(|(i, t)| (i as u32 + 1, *t)).collect();
+    Catalogo::leer(&catalogo::escribir("español.language", 1, 0, "09.12.2026", "español", Juego::Utf8, &textos), Pedido { programa: "español.language", version: 0 }).unwrap()
+}
+
+#[test]
+fn el_ingles_de_serie_tiene_todos_los_textos() {
+    let l = Local::de_serie();
+    assert_eq!((l.cadena(cadenas::DIA_1), l.cadena(cadenas::MES_1 + 10), l.cadena(50)), ("Sunday", "November", "Future"));
+    assert_eq!(castellano().cuantos(), 50);
+}
+
 #[test]
 fn textos_del_idioma_desde_un_catalogo() {
-    let dias: Vec<(u32, &str)> = vec![(1, "Sunday"), (2, "Monday"), (25, "November"), (41, "AM"), (42, "PM")];
-    let c = Catalogo::leer(&catalogo::escribir("english.language", 1, 0, "15.11.2026", "english", Juego::Utf8, &dias), Pedido { programa: "english.language", version: 0 }).unwrap();
-    let mut l = Local::de_prefs(Prefs { idiomas: vec!["english".into()], ..Prefs::default() });
+    let dias: Vec<(u32, &str)> = vec![(1, "domingo"), (2, "lunes"), (25, "noviembre"), (41, "a. m."), (42, "p. m.")];
+    let c = Catalogo::leer(&catalogo::escribir("español.language", 1, 0, "15.11.2026", "español", Juego::Utf8, &dias), Pedido { programa: "español.language", version: 0 }).unwrap();
+    let mut l = Local::de_prefs(Prefs { idiomas: vec!["español".into()], ..Prefs::default() });
     l.textos = Some(c);
     l.pais.fecha = "%A %e %B %Y, %I:%M %p".into();
     l.gmt = 0;
-    assert_eq!(l.fecha_larga(1_794_762_309), "Sunday 15 November 2026, 05:05 PM");
-    // Lo que el catálogo del idioma no trae, en castellano.
-    assert_eq!(l.cadena(cadenas::DIA_1 + 2), "martes");
+    assert_eq!(l.fecha_larga(1_794_762_309), "domingo 15 noviembre 2026, 05:05 p. m.");
+    // Lo que el catálogo del idioma no trae, en inglés (el de serie).
+    assert_eq!(l.cadena(cadenas::DIA_1 + 2), "Tuesday");
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -461,13 +484,13 @@ impl Lector for Disco {
 }
 
 #[test]
-fn sesion_sin_nada_es_castellano_y_no_busca_catalogos() {
+fn sesion_sin_nada_es_ingles_y_no_busca_catalogos() {
     let mut d = Disco::default();
     let i = Idiomas::cargar(&mut d);
-    assert_eq!((i.local.idioma(), i.local.pais_nombre.as_str(), i.origen), ("español", "España", None));
+    assert_eq!((i.local.idioma(), i.local.pais_nombre.as_str(), i.origen), ("english", "España", None));
     assert_eq!(d.pedidos, [TEXTO, PREFS, TEXTO_GUARDADO, PREFS_GUARDADAS, ZONA]);
-    assert!(i.catalogo(&mut d, "prueba", 1, "español").is_none());
-    // Ni una pregunta más: en castellano no se busca nada.
+    assert!(i.catalogo(&mut d, "prueba", 1, crate::IDIOMA_DE_SERIE).is_none());
+    // Ni una pregunta más: en el idioma de serie no se busca nada.
     assert_eq!(d.pedidos.len(), 5);
     assert!(!i.ha_cambiado(&mut d));
 }
@@ -480,7 +503,9 @@ fn sesion_en_ingles() {
     assert_eq!(i.local.cadena(cadenas::DIA_1), "Sunday");
     assert_eq!(i.local.moneda(150), "1,50 £");
     static P: Puesto = Puesto::nuevo();
-    assert!(i.poner(&mut d, &P, "prueba", 1));
+    // Un programa del sistema (escrito en inglés) no busca catálogo inglés; uno escrito en castellano, sí.
+    assert!(!i.poner(&mut d, &P, "prueba", 1));
+    P.poner(i.catalogo(&mut d, "prueba", 1, "español"));
     assert_eq!(P.texto(1, "Abrir"), "Open");
     // Primero se mira en el cajón del programa.
     assert!(d.pedidos.contains(&"PROGDIR:Catalogs/english/prueba.catalog".to_string()));
@@ -510,17 +535,18 @@ fn sesion_con_idioma_que_no_existe_pasa_al_siguiente() {
     // No hay klingon: el catálogo y los días salen del inglés, que va detrás.
     assert_eq!(i.catalogo(&mut d, "prueba", 1, "español").unwrap().texto(1), Some("Open"));
     assert_eq!(i.local.cadena(cadenas::DIA_1), "Sunday");
-    // Solo klingon: todo de siempre, en castellano.
+    // Solo klingon: todo de siempre (los días, en inglés, el de serie).
     d.poner(PREFS, Prefs { idiomas: vec!["klingon".into()], ..Prefs::default() }.escribir());
     let i = Idiomas::cargar(&mut d);
     assert!(i.catalogo(&mut d, "prueba", 1, "español").is_none());
-    assert_eq!(i.local.cadena(cadenas::DIA_1), "domingo");
-    // Castellano delante del inglés: no se busca nada.
+    assert_eq!(i.local.cadena(cadenas::DIA_1), "Sunday");
+    // Castellano delante del inglés: un programa escrito en castellano no busca nada (y sin `español.language`, los
+    // días en inglés).
     d.poner(PREFS, Prefs { idiomas: vec!["español".into(), "english".into()], ..Prefs::default() }.escribir());
     let i = Idiomas::cargar(&mut d);
     let antes = d.pedidos.len();
     assert!(i.catalogo(&mut d, "prueba", 1, "español").is_none());
-    assert_eq!((d.pedidos.len(), i.local.cadena(cadenas::DIA_1)), (antes, "domingo"));
+    assert_eq!((d.pedidos.len(), i.local.cadena(cadenas::DIA_1)), (antes, "Sunday"));
 }
 
 #[test]
@@ -532,17 +558,17 @@ fn sesion_con_prefs_rotas_o_que_no_se_dejan_leer() {
     for roto in [b"basura".to_vec(), bueno[..400].to_vec(), vec![0xff; 894], Vec::new()] {
         d.poner(PREFS, roto);
         let i = Idiomas::cargar(&mut d);
-        assert_eq!((i.local.idioma(), i.local.pais_nombre.as_str(), i.origen), ("español", "España", Some(PREFS)));
+        assert_eq!((i.local.idioma(), i.local.pais_nombre.as_str(), i.origen), ("english", "España", Some(PREFS)));
         assert!(i.catalogo(&mut d, "prueba", 1, "español").is_none());
     }
     // Enorme: ni se lee.
     d.poner(PREFS, vec![0; 1 << 20]);
-    assert_eq!(Idiomas::cargar(&mut d).local.idioma(), "español");
+    assert_eq!(Idiomas::cargar(&mut d).local.idioma(), "english");
     // Protegido: lo de serie.
     d.poner(PREFS, bueno.clone());
     d.protegidos.push(PREFS.into());
     let i = Idiomas::cargar(&mut d);
-    assert_eq!((i.local.idioma(), i.origen), ("español", Some(PREFS)));
+    assert_eq!((i.local.idioma(), i.origen), ("english", Some(PREFS)));
     // Sin ENV:, el guardado.
     d.ficheros.remove(PREFS);
     d.protegidos.clear();
@@ -723,7 +749,7 @@ fn sesion_texto_manda() {
     for roto in [vec![0xff, 0xfe, b'x'], vec![b'#'; 70_000]] {
         d.poner(TEXTO, roto);
         let i = Idiomas::cargar(&mut d);
-        assert_eq!((i.local.idioma(), i.origen), ("español", Some(TEXTO)));
+        assert_eq!((i.local.idioma(), i.origen), ("english", Some(TEXTO)));
     }
     // Un texto con idiomas malos: los malos no entran.
     d.poner(TEXTO, b"languages = ../../Prefs, english, :x, english\ncountry = a/b\n".to_vec());

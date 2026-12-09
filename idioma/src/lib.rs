@@ -46,8 +46,9 @@ pub use sesion::{Falta, Firma, Idiomas, Lector};
 use alloc::string::String;
 use alloc::vec::Vec;
 
-/// El idioma en que están escritos los programas del sistema: con él no se busca catálogo.
-pub const IDIOMA_DE_SERIE: &str = "español";
+/// El idioma en que están escritos los programas del sistema: con él no se busca catálogo. El inglés desde S53, fase 3
+/// (decisión del usuario, 2026-12-09): el castellano, si la persona lo elige (`locale/español/`).
+pub const IDIOMA_DE_SERIE: &str = "english";
 /// El país de serie.
 pub const PAIS_DE_SERIE: &str = "España";
 
@@ -63,7 +64,7 @@ pub struct Local {
     /// La zona horaria del sistema (`SYS:Prefs/timezone`), si se pudo leer y está en la tabla.
     pub zona: Option<&'static zona::Zona>,
     /// Los textos del idioma (días, meses…): un catálogo con los números de `fecha::cadenas`
-    /// (`LOCALE:Languages/<idioma>.language`). Sin él, los del castellano.
+    /// (`LOCALE:Languages/<idioma>.language`). Sin él, los del inglés.
     pub textos: Option<Catalogo>,
 }
 
@@ -74,7 +75,7 @@ impl Default for Local {
 }
 
 impl Local {
-    /// Castellano y España: lo que hay sin `locale.prefs`, o si está roto.
+    /// Inglés y España: lo que hay sin `locale.prefs`, o si está roto (el país de serie sigue siendo España: S53).
     pub fn de_serie() -> Local {
         Local { idiomas: Vec::new(), pais_nombre: String::from(PAIS_DE_SERIE), pais: Pais::espana(), gmt: -60, zona: None, textos: None }
     }
@@ -109,9 +110,9 @@ impl Local {
         self.donde_buscar(IDIOMA_DE_SERIE).next()
     }
 
-    /// Un texto del idioma por su número (`fecha::cadenas`): el del idioma del usuario o el del castellano.
+    /// Un texto del idioma por su número (`fecha::cadenas`): el del idioma del usuario o el del inglés.
     pub fn cadena(&self, numero: u32) -> &str {
-        let serie = || fecha::CASTELLANO.get((numero as usize).wrapping_sub(1)).copied().unwrap_or("");
+        let serie = || fecha::INGLES.get((numero as usize).wrapping_sub(1)).copied().unwrap_or("");
         match &self.textos {
             Some(c) => c.texto(numero).unwrap_or_else(serie),
             None => serie(),

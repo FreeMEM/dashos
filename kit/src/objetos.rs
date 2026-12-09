@@ -124,7 +124,7 @@ impl Valor {
         match self {
             Valor::Texto(t) => t.clone(),
             Valor::Int(v) => v.to_string(),
-            Valor::Bool(b) => (if *b { tr(1, "sí") } else { tr(2, "no") }).into(),
+            Valor::Bool(b) => (if *b { tr(1, "yes") } else { tr(2, "no") }).into(),
         }
     }
 }

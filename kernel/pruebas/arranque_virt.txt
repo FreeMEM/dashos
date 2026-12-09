@@ -600,8 +600,10 @@ DashOS en marcha con 4 núcleos.
 # sin preguntar ni bloquear. Vuelve Ana (Esc en el bloqueo de Carla) y su fichero tiene todo.
 # U6, paso 2: el `cambio` de Ana abre una ventana (la captura el guion: `tools/captura_cambio.py`), suena por el
 # servicio de sonido y pide el permiso de plazo, que Ana le concede (en la prueba contesta `guardian`).
-# Idiomas (paso 4): Ana, sin locale.prefs, en castellano y a la española, sin catálogo.
-~│   [cambio] Ana: idioma español (España), de serie: "Hola, soy la prueba del cambio de usuario", "2 ventanas de Ana", el kit dice "sí"; martes, 3 de noviembre de 2026; 03/11/2026 18:05; 1.234.567; -1.234,56 €
+# Idiomas (paso 4; S53, fase 3): Ana eligió castellano y España (Sys/locale en su ENVARC:): los textos del programa y
+# del kit salen de sus catálogos, y las fechas, los números y el dinero, a la española. Los catálogos malos no valen.
+~│   [cambio] Ana: idioma español (España), de ENV:Sys/locale: "Hola, soy la prueba del cambio de usuario", "2 ventanas de Ana", el kit dice "sí"; martes, 3 de noviembre de 2026; 03/11/2026 18:05; 1.234.567; -1.234,56 €
+~│   [cambio] Ana: catálogos malos (están: true): cortado false, de otro programa false, de otra versión false, fuera del cajón false; el idioma ha cambiado false: bien
 ~│   [cambio] Ana: sus textos en su idioma: bien
 ~│   [cambio] Ana: ventana en pantalla: true
 ~│   [cambio] Ana: suena por el servicio de sonido: true (0)
@@ -614,11 +616,10 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] cambio pide eco desde una sesión de detrás: no se pregunta
 ~│   [cambio] Ana, detrás: escribe true, pedir eco -2, bloquear -2: bien
 ~0 muertos, 0 dicen que existen: bien
-# Idiomas (paso 4): Carla tiene su locale.prefs en inglés y del Reino Unido: los textos del programa y del kit salen de
-# sus catálogos, y las fechas, los números y el dinero, a la inglesa. Los catálogos malos no valen. La hora va en la
-# zona del sistema (SYS:Prefs/timezone, Europe/Madrid, la de la barra), no en la UTC de su locale.prefs: 18:05.
+# Idiomas (paso 4): Carla tiene su locale.prefs en inglés y del Reino Unido: el inglés es el de serie (S53), así que sin
+# catálogo; las fechas, los números y el dinero, a la inglesa. La hora va en la zona del sistema (SYS:Prefs/timezone,
+# Europe/Madrid, la de la barra), no en la UTC de su locale.prefs: 18:05.
 ~│   [cambio] Carla: idioma english (great_britain), de ENV:Sys/locale.prefs: "Hello, I am the user switching test", "2 windows of Carla", el kit dice "yes"; Tuesday 3 November 2026; 03/11/2026 18:05; 1,234,567; -£1,234.56
-~│   [cambio] Carla: catálogos malos (están: true): cortado false, de otro programa false, de otra versión false, fuera del cajón false; el idioma ha cambiado false: bien
 ~│   [cambio] Carla: sus textos en su idioma: bien
 ~│   [cambio] Carla, como Ana: entrar -12, volver -12, salir -12, lanzar -2: bien
 ~│   [cambio] Carla, lo de Ana: abrir su volumen -12, verlo -12, cerrarlo -12; su fichero, por 0 caminos: bien
