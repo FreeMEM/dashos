@@ -284,6 +284,12 @@ fn hilo_ordenes(lectura: u64) -> u64 {
             dashos::cerrar(ll[0]);
             continue;
         }
+        if n >= 4 && k == 1 && u32::from_le_bytes(b[0..4].try_into().unwrap()) == ps::PAQUETES_LINUX {
+            let texto = PAQUETES.con(|p| p.clone());
+            dar_memoria(ll[0], texto.map(String::into_bytes));
+            dashos::cerrar(ll[0]);
+            continue;
+        }
         for &l in &ll[..k.max(0) as usize] {
             dashos::cerrar(l);
         }
@@ -333,6 +339,11 @@ struct Programas {
 
 /// La última lista entera que mandó el agente.
 static PROGRAMAS: Compartida<Option<Programas>> = Compartida::nueva(None);
+/// S48, paso 3: los paquetes de Arch instalados a petición, "nombre\tversión" por línea (lo último que mandó el agente,
+/// o lo guardado), y dónde se guardan.
+static PAQUETES: Compartida<Option<String>> = Compartida::nueva(None);
+const PAQUETES_GUARDADOS: &str = "paquetes";
+const MAX_PAQUETES: usize = 4096;
 /// L8: dónde se guarda (en el cajón de la caja) y lo más que mide.
 const LISTA_GUARDADA: &str = "programas";
 const MAX_LISTA_GUARDADA: usize = 8 << 20;
@@ -482,7 +493,11 @@ fn de_bytes(b: &[u8]) -> Option<Programas> {
 
 /// Contesta un `PROGRAMAS_LINUX` por `respuesta`: la lista en una memoria solo de leer (`lista_programas_linux`).
 fn dar_programas(respuesta: u32) {
-    let blob = PROGRAMAS.con(|p| p.as_ref().map(en_bytes));
+    dar_memoria(respuesta, PROGRAMAS.con(|p| p.as_ref().map(en_bytes)));
+}
+
+/// Contesta por `respuesta` con `blob` en una memoria solo de leer (0 y lo que mide); sin él, `NO_EXISTE`.
+fn dar_memoria(respuesta: u32, blob: Option<Vec<u8>>) {
     let Some(blob) = blob else {
         dashos::canal_escribir(respuesta, &dashos::protocolo::archivos::NO_EXISTE.to_le_bytes(), &[]);
         return;
@@ -519,6 +534,8 @@ struct Agente {
     linea: Vec<u8>,
     /// La lista que se está recibiendo (entre "programas" y "fin").
     nueva: Option<Programas>,
+    /// S48, paso 3: la lista de paquetes que se está recibiendo (entre "paquetes" y "fin").
+    paquetes: Option<String>,
 }
 
 impl Agente {
@@ -531,6 +548,34 @@ impl Agente {
             }
         } else if l == b"programas" {
             self.nueva = Some(Programas::default());
+        } else if l == b"paquetes" {
+            self.paquetes = Some(String::new());
+        } else if let (Some(t), Some(resto)) = (self.paquetes.as_mut(), l.strip_prefix(b"q\t")) {
+            // "q\t<nombre>\t<versión>": un nombre y una versión de pacman, sin nada raro.
+            let vale = |x: &[u8]| !x.is_empty() && x.len() <= 128 && x.iter().all(|&c| c.is_ascii_graphic());
+            let mut partes = resto.split(|&c| c == b'\t');
+            if let (Some(n), Some(v), None) = (partes.next(), partes.next(), partes.next())
+                && vale(n)
+                && vale(v)
+                && t.lines().count() < MAX_PAQUETES
+            {
+                t.push_str(core::str::from_utf8(n).unwrap_or("?"));
+                t.push('\t');
+                t.push_str(core::str::from_utf8(v).unwrap_or("?"));
+                t.push('\n');
+            }
+        } else if l == b"fin" && self.paquetes.is_some() {
+            let t = self.paquetes.take().unwrap_or_default();
+            println!("  [caja-linux] Arch tiene {} paquetes instalados a petición", t.lines().count());
+            let cambia = PAQUETES.con(|v| {
+                let cambia = v.as_deref() != Some(t.as_str());
+                *v = Some(t.clone());
+                cambia
+            });
+            if cambia {
+                let bien = CARPETAS.con(|v| v.as_mut().is_some_and(|c| c.guardar_propio(PAQUETES_GUARDADOS, t.as_bytes())));
+                println!("  [caja-linux] la lista de paquetes, guardada para Paq: {}", if bien { "sí" } else { "no" });
+            }
         } else if l == b"fin" {
             if let Some(p) = self.nueva.take() {
                 let n = p.lista.lines().count();
@@ -834,6 +879,16 @@ fn principal() -> u64 {
             }
             Some(None) => println!("  [caja-linux] x86: la lista de programas guardada no vale; se espera la del invitado"),
             None => {}
+        }
+        // S48, paso 3: y la de los paquetes, para `Paq Lista`.
+        let paq = CARPETAS.con(|v| v.as_mut().and_then(|c| c.leer_propio(PAQUETES_GUARDADOS, MAX_PAQUETES * 260)));
+        if let Some(t) = paq.and_then(|b| String::from_utf8(b).ok()) {
+            println!("  [caja-linux] x86: los paquetes de Arch de la última vez: {}", t.lines().count());
+            PAQUETES.con(|v| {
+                if v.is_none() {
+                    *v = Some(t);
+                }
+            });
         }
     }
     println!("  [caja-linux] x86: los programas que pida DashOS, al agente del invitado: {}", if escucha { "sí" } else { "no" });

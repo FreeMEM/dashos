@@ -747,9 +747,14 @@ ARCH_GUIONES["./usr/local/bin/dashos-agente"] = (
     "exec 3<>/dev/hvc1\nstty -echo <&3 2>/dev/null\necho listo >&3\n"
     "# Todo es una caja, tarea 3: la lista de programas (los .desktop, con su icono) a la caja al empezar y cada vez que\n"
     "# cambia algo en sus cajones (pacman o Flatpak instalan o quitan algo): se mira cada 5 s.\n"
-    "( antes=\"\"; while :; do\n"
+    "# S48, paso 3: y la de los paquetes de Arch instalados a petición (pacman -Qe), al empezar y cuando pacman instala,\n"
+    "# actualiza o quita algo, venga de Paq o de foot: el gancho de pacman (dashos.hook) toca /run/dashos-paquetes, y\n"
+    "# se mira también /var/lib/pacman/local (por si algo lo cambia sin gancho).\n"
+    "( antes=\"\"; antes_paq=\"\"; while :; do\n"
     "    ahora=$(ls -l --time-style=+%s $DASHOS_CAJONES_DESKTOP 2>/dev/null | md5sum)\n"
     "    if [ \"$ahora\" != \"$antes\" ]; then /usr/local/bin/dashos-programas >&3; antes=$ahora; fi\n"
+    "    ahora=$(ls -ld --time-style=+%s /var/lib/pacman/local /run/dashos-paquetes 2>/dev/null | md5sum)\n"
+    "    if [ \"$ahora\" != \"$antes_paq\" ]; then /usr/local/bin/dashos-paquetes >&3; antes_paq=$ahora; fi\n"
     "    sleep 5\n  done ) &\n"
     "# N4 de la noche del 2026-12-08 (lo pidió el usuario: una terminal \"en condiciones\"): lo que se abre empieza en\n"
     "# el Home de la persona (~/Home), no en /: la terminal abre ahí.\n"
@@ -816,6 +821,16 @@ for d in $DASHOS_CAJONES_DESKTOP; do
 done
 echo fin
 """
+# S48, paso 3: los paquetes de Arch instalados a petición, para `Paq Lista`: "paquetes", una línea "q", el nombre y la
+# versión (separados por tabuladores) por cada uno, y "fin". La base es la de pacman: DashOS solo guarda una copia.
+ARCH_GUIONES["./usr/local/bin/dashos-paquetes"] = (
+    "#!/bin/sh\n# Los paquetes de Arch instalados a petición, para Paq (los lee la caja por hvc1).\n"
+    "echo paquetes\npacman -Qe 2>/dev/null | head -n 4096 | while read -r n v; do printf 'q\\t%s\\t%s\\n' \"$n\" \"$v\"; done\necho fin\n")
+# El gancho: tras cada transacción de pacman (instalar, actualizar o quitar), avisa al agente.
+ARCH_FICHEROS["./etc/pacman.d/hooks/dashos.hook"] = (
+    "# DashOS (S48): Paq se entera de lo que hace pacman, venga de Paq o de una terminal.\n"
+    "[Trigger]\nOperation = Install\nOperation = Upgrade\nOperation = Remove\nType = Package\nTarget = *\n\n"
+    "[Action]\nDescription = Avisando a DashOS de los paquetes...\nWhen = PostTransaction\nExec = /usr/bin/touch /run/dashos-paquetes\n")
 # Firefox desde DashOS (el dock, el lanzador). Si ya está en marcha, una ventana nueva del que corre (por el bus de sesión
 # del agente); si no, lo de prueba-firefox con su servidor de órdenes encendido (lo vio el usuario el 2026-12-08: abrirlo
 # otra vez decía "Firefox is already running, but is not responding").

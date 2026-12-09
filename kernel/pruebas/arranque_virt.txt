@@ -993,6 +993,12 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] Saludo 1.1, instalado con Paq
 ~│   [shell]   2. Instalar circulo-b 1.0 (de prueba; lo necesita otro)
 ~│   [shell] Hecho: generación 2 de Home:Paquetes.
+# S48: `Paq Lista`, lo de los mundos junto (lo pedido, sin lo traído por otro); sin caja Linux, se dice.
+~│   [shell] DashOS, para todos (Paquetes:): 0
+~│   [shell] DashOS, para ti (Home:Paquetes): 2
+~│   [shell]   circulo-a 1.0
+~│   [shell]   saludo 1.1
+~│   [shell] Linux: la caja Linux no lo ha dicho aún (no está, o no ha arrancado nunca).
 ~│   [shell]   4. Quitar saludo 1.1
 ~│   [shell] Hecho: generación 3 de Home:Paquetes.
 # Lo hostil: nada se instala.

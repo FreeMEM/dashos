@@ -238,6 +238,10 @@ pub const MAX_PROGRAMA_LINUX: usize = 64;
 /// uso, y la caja contesta directamente: un i32 (0) y un u32 (lo que mide), con una memoria solo de leer, en el formato
 /// de `lista_programas_linux`. Sin caja que escuche (o sin lista todavía), `NO_EXISTE`; a otro programa, `PROTEGIDO`.
 pub const PROGRAMAS_LINUX: u32 = 37;
+/// S48, paso 3: de `Paq` o de un lanzador (`LANZADORES`), los paquetes de Arch instalados a petición en la caja Linux
+/// (`pacman -Qe`, lo que el agente le dijo la última vez; con Linux apagado, lo que guardó). Como `PROGRAMAS_LINUX`: la
+/// caja contesta un i32 (0) y un u32 (lo que mide) con una memoria solo de leer: una línea por paquete, "nombre\tversión".
+pub const PAQUETES_LINUX: u32 = 39;
 
 /// Lee lo que da la caja con `PROGRAMAS_LINUX`: la lista, en el formato de `SYS:Prefs/Menu/Linux` (una línea por programa:
 /// nombre del `.desktop`, lo que se ve y el comentario, separados por tabuladores), y los iconos, (nombre, PNG). El
