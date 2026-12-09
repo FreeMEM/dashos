@@ -262,3 +262,10 @@ opciones GNU), Paq, `Setting`, las de AmigaDOS de cada día, `User`, `Log`, `Adm
   `prefs::CABECERA_TEXTO`).
 - El Shell no cambia de idioma en marcha: un Shell abierto sigue en el suyo; las órdenes que lanza, no (cada una lee el
   idioma al arrancar).
+- En las capturas de x86 (2026-12-10), sin elegir idioma, siguen en castellano la fecha de la barra ("jue 10 dic") y
+  el panel del escritorio de la izquierda ("Discos", "Disco del sistema"): van con el paso 3.
+
+**En la prueba de arranque.** Lo que arranca antes de que entre nadie (el centro, `fondo`) no tiene el castellano de
+Ana y sale en inglés: el centro se titula "Settings", y el guion (`tools/prueba_uefi.sh`) lo acepta con los dos títulos
+y busca los fondos de Apariencia también como "Wallpaper:". Las líneas del registro (`println!`) no se traducen. Y como
+Ana tiene su `Sys/locale` en `Home:Prefs/Env-Archive`, `ENVARC:Sys` sale de su capa.
