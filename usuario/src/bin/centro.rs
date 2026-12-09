@@ -87,6 +87,8 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use dashos::println;
 use dashos::protocolo::sesiones as s;
 use dashos::servicio::{cerrar_llaves, recibir, Recibido, MAX_DATOS, MAX_LLAVES};
+use alloc::boxed::Box;
+use kit::cajas::{Desplazable, Recuadro};
 use kit::controles::{Boton, Campo, Ciclo, Hijo, Interfaz, Interruptor, Lista, Muestras, Segmentado, Texto};
 use kit::lienzo::{Lienzo, Rect};
 use kit::objetos::{atr, Arbol, Cuando, Que, Valor};
@@ -124,6 +126,30 @@ const CANAL: u32 = 5;
 /// Lo que mide al abrirse (cabe en la pantalla de 800 × 600 de las pruebas); se agranda por sus bordes o maximizada.
 const ANCHO: i32 = 720;
 const ALTO: i32 = 500;
+/// S55: lo que llena lo que sobra a lo alto al final de una sección: así los botones de abajo quedan abajo.
+struct Hueco;
+
+impl kit::objetos::Clase for Hueco {
+    fn nombre(&self) -> &'static str {
+        "hueco"
+    }
+
+    fn medida(&self, _a: &alloc::collections::BTreeMap<kit::objetos::Atr, Valor>, _c: &mut kit::controles::Contexto) -> kit::grupos::Medida {
+        kit::grupos::Medida::elastica(0, 0)
+    }
+}
+
+/// S55: cuántas filas pide la lista de la derecha en cada categoría y si crece con lo que sobre (con su barra). Las
+/// que cambian crecen; en las demás (ajustes, datos) se ven todas y se desplaza la categoría entera.
+fn filas_de(cat: usize, n: usize) -> (i64, bool) {
+    match cat {
+        CUENTAS | PANEL_CC => (3, true),
+        BARRA_CAT => (n.clamp(1, barra_config::MAX_BARRAS) as i64, false),
+        PERMISOS | SEGURIDAD | APARIENCIA | MONITOR_SIS => (4, true),
+        _ => (n.max(1) as i64, false),
+    }
+}
+
 /// Lo más que se pide de memoria para la ventana maximizada (una pantalla de 1920 × 1200).
 const MAX_ANCHO: i32 = 1920;
 const MAX_ALTO: i32 = 1200;
@@ -3109,6 +3135,19 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         (atr::ESTILO, Valor::Int(1)),
         (atr::ICONOS, Valor::Texto(ICONOS_CATEGORIAS.map(|s| s.trazado()).join("|"))),
     ]);
+    // S55: la lista de categorías y lo de la derecha se desplazan cada uno por su lado (lo que no quepa en la ventana).
+    // Lo que piden de alto como mínimo (con menos no se ve nada útil); lo que no quepa, a desplazarse.
+    let d_lado = arbol.crear(Desplazable, &[(atr::MINIMO, Valor::Int(200))]);
+    let d_der = arbol.crear(Desplazable, &[(atr::MINIMO, Valor::Int(200))]);
+    // S55: los marcos con título de cada parte (la tarjeta de Material 3, el grupo con marco de MUI).
+    let rq_tema = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(996, "Tema").into()))]);
+    let rq_cajas = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(997, "Cajas").into()))]);
+    let rq_fondos = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(998, "Fondos e iconos").into()))]);
+    let rq_mosaicos = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(999, "Mosaicos del panel").into()))]);
+    // El marco de la lista con su barra de botones (Permisos, Monitor, Cuentas), sin título.
+    let rq_lista = arbol.crear(Recuadro, &[]);
+    // (sin peso: lo que sobre es para lo que crece, como la lista; el hueco solo empuja los botones abajo)
+    let relleno = arbol.crear(Hueco, &[(atr::PESO, Valor::Int(0))]);
     // Apariencia (2026-12-01): sus controles, creados antes que la lista y los botones: Tab va en el orden en que se
     // crearon (de la lista de la izquierda al modo, el color, la paleta, las cajas, la escala, la memoria y la lista).
     let ap_modo_t = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(tr(929, "Modo").into()))]);
@@ -3122,8 +3161,18 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let ap_linux = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(TOPES_LINUX.iter().map(|&m| if m == 0 { String::from(tr(932, "Automático")) } else { alloc::format!("{} MB", m) }).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(931, "Tope de la caja Linux").into()))]);
     // Material 3: la categoría como título y su explicación como texto secundario; Quitar, tonal; Cerrar, de texto.
     let titulo = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(1))]);
-    let explica = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(2))]);
+    let explica = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(2)), (atr::PARTIR, Valor::Bool(true))]);
     let permisos = arbol.crear(Lista, &[(atr::OPCIONES, Valor::Texto(String::new())), (atr::FILAS, Valor::Int(4)), (atr::VALOR, Valor::Int(-1))]);
+    // S55: Centro de control: cambiar el ancho del mosaico elegido, añadir uno, las columnas y volver a lo de serie.
+    let cc_ancho = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(1000, "Ancho").into())), (atr::ESTILO, Valor::Int(2))]);
+    let cc_anadir = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(String::new())), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(1001, "Añadir al panel").into()))]);
+    let cc_anadir_b = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(1002, "Añadir").into())), (atr::ESTILO, Valor::Int(1))]);
+    let cc_columnas = arbol.crear(Ciclo, &[
+        (atr::OPCIONES, Valor::Texto((cc_rejilla::MIN_COLUMNAS..=cc_rejilla::MAX_COLUMNAS).map(|c| alloc::format!("{}", c)).collect::<Vec<_>>().join("|"))),
+        (atr::VALOR, Valor::Int(0)),
+        (atr::ETIQUETA, Valor::Texto(tr(1003, "Columnas").into())),
+    ]);
+    let cc_serie = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(235, "Volver a lo de serie").into())), (atr::ESTILO, Valor::Int(2))]);
     // Ajustes > Barra: el editor de las zonas (no mide nada en las demás categorías).
     let editor = arbol.crear(barra_editor::EditorBarra, &[(barra_editor::ACTIVO, Valor::Bool(false)), (barra_editor::ANADIR, Valor::Int(-1))]);
     let quitar = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(85, "Quitar").into())), (atr::ESTILO, Valor::Int(1))]);
@@ -3137,13 +3186,14 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     arbol.notificar(cerrar, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto("cerrar".into())));
     arbol.notificar(usar, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto("usar".into())));
     arbol.notificar(cancelar, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto("cancelar".into())));
-    // Un hueco delante: los botones, al final de la fila (Material 3).
-    let hueco = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new()))]);
     // Rama `cuentas-2`: en Cuentas, el nombre para una cuenta nueva o un grupo, y el botón de los grupos.
     let campo = arbol.crear(Campo, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ETIQUETA, Valor::Texto(tr(114, "Nombre (cuenta nueva o grupo)").into()))]);
     let grupo = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(115, "Grupo").into())), (atr::ESTILO, Valor::Int(2))]);
-    let hueco_2 = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new()))]);
     arbol.notificar(grupo, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto("grupo".into())));
+    for (o, que) in [(cc_ancho, "cc-ancho"), (cc_anadir_b, "cc-anadir"), (cc_serie, "cc-serie")] {
+        arbol.notificar(o, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto(que.into())));
+    }
+    arbol.notificar(cc_columnas, atr::VALOR, Cuando::Siempre, marca, atr::TEXTO, Que::Fijo(Valor::Texto("cc-columnas".into())));
     // Apariencia con controles de verdad (lo pidió el usuario el 2026-12-01): cada uno, al cambiar, deja su nombre en la
     // marca y el bucle hace lo de su fila (`ap-*`).
     for (o, que) in [(ap_modo, "ap-modo"), (ap_color, "ap-color"), (ap_fondo, "ap-fondo"), (ap_cajas, "ap-cajas"), (ap_escala, "ap-escala"), (ap_memoria, "ap-memoria"), (ap_linux, "ap-linux")] {
@@ -3168,28 +3218,45 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         }
         i.arbol.poner(marca, atr::TEXTO, Valor::Texto(String::new()));
     };
-    // Lo de la derecha: en Cuentas, con el campo y el botón de los grupos.
-    // En Cuentas, dos filas de botones (en una no caben a lo ancho de la ventana): Crear, Grupo y Borrar, con lo que hay
-    // en el campo y la cuenta elegida; debajo, Mi contraseña y Cerrar.
+    // S55: la ventana por cajas, como en MUI o GTK. A la izquierda, las categorías (se desplazan si no caben); a la
+    // derecha, la categoría: su título, su explicación (partida en líneas) y lo suyo, que se desplaza entero; y abajo, fuera
+    // de lo que se desplaza, los botones de la ventana. Los botones que actúan sobre una lista van con ella, en su marco
+    // (Permisos, Monitor, Cuentas, Centro de control), y bajan de línea si no caben.
     let raiz_de = |cat: usize| {
-        let con_cuentas = cat == CUENTAS;
-        // Unión de `dms-barra`: el editor de la barra bajo la lista (sin tamaño fuera de Ajustes > Barra).
+        let objs = |v: &[kit::objetos::Obj]| v.iter().map(|&o| Hijo::Obj(o)).collect::<Vec<Hijo>>();
+        let barra = |v: &[kit::objetos::Obj]| Hijo::Flujo { al_final: true, hijos: objs(v) };
         let mut columna = alloc::vec![Hijo::Obj(titulo), Hijo::Obj(explica)];
-        // Apariencia: sus controles delante de la lista (los fondos).
-        if cat == APARIENCIA {
-            columna.extend([ap_modo_t, ap_modo, ap_color_t, ap_color, ap_fondo, ap_cajas].map(Hijo::Obj));
-            columna.push(Hijo::Fila(alloc::vec![Hijo::Obj(ap_escala), Hijo::Obj(ap_memoria)]));
-            columna.push(Hijo::Obj(ap_linux));
+        match cat {
+            APARIENCIA => {
+                columna.push(Hijo::Recuadro(rq_tema, Box::new(Hijo::Columna(objs(&[ap_modo_t, ap_modo, ap_color_t, ap_color, ap_fondo])))));
+                columna.push(Hijo::Recuadro(rq_cajas, Box::new(Hijo::Columna(alloc::vec![
+                    Hijo::Obj(ap_cajas),
+                    Hijo::Flujo { al_final: false, hijos: objs(&[ap_escala, ap_memoria, ap_linux]) },
+                ]))));
+                columna.push(Hijo::Recuadro(rq_fondos, Box::new(Hijo::Obj(permisos))));
+            }
+            PERMISOS | MONITOR_SIS => columna.push(Hijo::Recuadro(rq_lista, Box::new(Hijo::Columna(alloc::vec![Hijo::Obj(permisos), barra(&[quitar])])))),
+            // Rama `cuentas-2`: la lista de cuentas, el nombre para una cuenta nueva o un grupo, y Crear, Grupo y Borrar.
+            CUENTAS => columna.push(Hijo::Recuadro(rq_lista, Box::new(Hijo::Columna(alloc::vec![Hijo::Obj(permisos), Hijo::Obj(campo), barra(&[cancelar, grupo, quitar])])))),
+            PANEL_CC => {
+                columna.push(Hijo::Recuadro(rq_mosaicos, Box::new(Hijo::Columna(alloc::vec![Hijo::Obj(permisos), barra(&[cc_ancho, cancelar, usar, quitar])]))));
+                columna.push(Hijo::Flujo { al_final: false, hijos: objs(&[cc_anadir, cc_anadir_b, cc_columnas, cc_serie]) });
+            }
+            // Unión de `dms-barra`: el editor de la barra bajo la lista de barras.
+            BARRA_CAT => columna.extend(objs(&[permisos, editor])),
+            _ => columna.push(Hijo::Obj(permisos)),
         }
-        columna.extend([Hijo::Obj(permisos), Hijo::Obj(editor)]);
-        if con_cuentas {
-            columna.push(Hijo::Obj(campo));
-            columna.push(Hijo::Fila(alloc::vec![Hijo::Obj(hueco), Hijo::Obj(cancelar), Hijo::Obj(grupo), Hijo::Obj(quitar)]));
-            columna.push(Hijo::Fila(alloc::vec![Hijo::Obj(hueco_2), Hijo::Obj(usar), Hijo::Obj(cerrar)]));
-        } else {
-            columna.push(Hijo::Fila(alloc::vec![Hijo::Obj(hueco), Hijo::Obj(cancelar), Hijo::Obj(usar), Hijo::Obj(quitar), Hijo::Obj(cerrar)]));
-        }
-        Hijo::Fila(alloc::vec![Hijo::Obj(lado), Hijo::Columna(columna)])
+        columna.push(Hijo::Obj(relleno));
+        // Ajustes en texto (Apariencia, Barra): Cancelar, Usar y Guardar, como en las Prefs del Amiga.
+        let abajo = match cat {
+            APARIENCIA | BARRA_CAT => barra(&[cancelar, usar, quitar, cerrar]),
+            CUENTAS => barra(&[usar, cerrar]),
+            _ => barra(&[cerrar]),
+        };
+        Hijo::Fila(alloc::vec![
+            Hijo::Desplazar(d_lado, Box::new(Hijo::Obj(lado))),
+            Hijo::Columna(alloc::vec![Hijo::Desplazar(d_der, Box::new(Hijo::Columna(columna))), abajo]),
+        ])
     };
     let raiz = raiz_de(categoria);
     let mut i = Interfaz::new(arbol, raiz, Tema::CLARO);
@@ -3243,6 +3310,20 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         let dicho = usar_sonido(&aj_sonido);
         println!("  [centro] los ajustes del sonido guardados, al servicio: {}", if dicho { "sí" } else { "no" });
     }
+    // S55: Centro de control: en la lista, los mosaicos puestos; en el desplegable de añadir, los que faltan; y las
+    // columnas. Lo que dejen en la marca se borra (no es del usuario).
+    let cc_al_dia = |i: &mut Interfaz, cc: &cc_rejilla::Rejilla| {
+        let l = lineas_cc(cc);
+        i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(l[..cc.n.min(l.len())].join("|")));
+        let faltan: Vec<&str> = cc_rejilla::CATALOGO.iter().filter(|d| !cc.puestos().iter().any(|p| p.def().id == d.id)).map(|d| d.nombre).collect();
+        i.arbol.poner(cc_anadir, atr::OPCIONES, Valor::Texto(faltan.join("|")));
+        let v = i.arbol.leer(cc_anadir, atr::VALOR).map_or(0, Valor::int).clamp(0, (faltan.len() as i64 - 1).max(0));
+        i.arbol.poner(cc_anadir, atr::VALOR, Valor::Int(v));
+        i.arbol.poner(cc_anadir, atr::DESACTIVADO, Valor::Bool(faltan.is_empty()));
+        i.arbol.poner(cc_anadir_b, atr::DESACTIVADO, Valor::Bool(faltan.is_empty()));
+        i.arbol.poner(cc_columnas, atr::VALOR, Valor::Int((cc.columnas - cc_rejilla::MIN_COLUMNAS) as i64));
+        i.arbol.poner(marca, atr::TEXTO, Valor::Texto(String::new()));
+    };
     let poner = |i: &mut Interfaz, cat: usize, lista: &[(String, String)], reg: &[String]| {
         let (explicacion, contenido) = if cat == PERMISOS {
             (tr(87, "Lo que cada programa puede usar. Quitarlo lo revoca ya."), filas(lista))
@@ -3289,13 +3370,14 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         i.arbol.poner(permisos, atr::VALOR, Valor::Int(-1));
         i.arbol.poner(permisos, atr::PRIMERA, Valor::Int(0));
         // En Barra, la lista son las barras (una fila cada una) y debajo va el editor.
-        i.arbol.poner(permisos, atr::FILAS, Valor::Int(match cat {
-            CUENTAS => 2,
-            BARRA_CAT => reg.len().clamp(1, barra_config::MAX_BARRAS) as i64,
-            _ => 4,
-        }));
+        // S55: las listas que cambian (Permisos, Seguridad, el monitor, las cuentas, los fondos, los mosaicos) crecen con
+        // lo que sobre y tienen su barra; en las demás se ven todas las filas y se desplaza la categoría entera.
+        let (filas, crece) = filas_de(cat, reg.len());
+        i.arbol.poner(permisos, atr::FILAS, Valor::Int(filas));
+        i.arbol.poner(permisos, atr::CRECE, Valor::Bool(crece));
+        // S55: a lo ancho no pide todo su texto (lo que no quepa, con "…"): la ventana puede ser más estrecha.
+        i.arbol.poner(permisos, atr::ELASTICO, Valor::Bool(true));
         i.arbol.poner(editor, barra_editor::ACTIVO, Valor::Bool(cat == BARRA_CAT));
-        i.arbol.poner(quitar, atr::DESACTIVADO, Valor::Bool(cat != PERMISOS && cat != MONITOR_SIS && cat != APARIENCIA && cat != CUENTAS && cat != BARRA_CAT && cat != PANEL_CC));
         let texto_quitar = match cat {
             MONITOR_SIS => tr(95, "Cerrar proceso"),
             APARIENCIA | BARRA_CAT => tr(99, "Guardar"),
@@ -3303,8 +3385,6 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
             _ => tr(85, "Quitar"),
         };
         i.arbol.poner(quitar, atr::TEXTO, Valor::Texto(texto_quitar.into()));
-        i.arbol.poner(usar, atr::DESACTIVADO, Valor::Bool(cat != APARIENCIA && cat != CUENTAS && cat != BARRA_CAT && cat != PANEL_CC));
-        i.arbol.poner(cancelar, atr::DESACTIVADO, Valor::Bool(cat != APARIENCIA && cat != CUENTAS && cat != BARRA_CAT && cat != PANEL_CC));
         // Rama `cuentas-2`: en Cuentas, Cancelar es "Nueva cuenta" y Usar es "Mi contraseña". En Centro de control, Usar
         // y Cancelar mueven el mosaico elegido.
         let texto_usar = match cat {
@@ -3356,9 +3436,23 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         lineas_registro = acerca();
     }
     poner(&mut i, cat, &lista, &lineas_registro);
-    i.colocar(Rect::new(0, 0, ANCHO, ALTO));
+    // S55: lo que mide al abrirse: lo de siempre, o lo mínimo que pide la interfaz si es más.
+    let minimo = |i: &mut Interfaz| {
+        let m = i.medida().min;
+        (m.0.clamp(1, MAX_ANCHO), m.1.clamp(1, MAX_ALTO))
+    };
+    let (ancho0, alto0) = {
+        let m = minimo(&mut i);
+        (ANCHO.max(m.0), ALTO.max(m.1))
+    };
+    if cat == PANEL_CC {
+        cc_al_dia(&mut i, &cc);
+    }
+    i.colocar(Rect::new(0, 0, ancho0, alto0));
+    let mut min_dicho = minimo(&mut i);
+    println!("  [centro] mínimo {}x{}", min_dicho.0, min_dicho.1);
 
-    let tamano = (ANCHO * ALTO * 4) as usize;
+    let tamano = (ancho0 * alto0 * 4) as usize;
     let mut m = dashos::memoria_crear(tamano);
     if (m as i32) <= 0 {
         return None;
@@ -3368,9 +3462,11 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
             return None;
         }
         let copia = dashos::llave_duplicar(m, dashos::LEER | dashos::TRANSFERIR, 0);
-        let mut px = unsafe { core::slice::from_raw_parts_mut(VA as *mut u32, (ANCHO * ALTO) as usize) };
+        let mut px = unsafe { core::slice::from_raw_parts_mut(VA as *mut u32, (ancho0 * alto0) as usize) };
         // Lo de cambiar de tamaño (Super+Arriba maximiza): la medida, dónde está el búfer, cuál es y lo que se pide.
-        let (mut medida, mut va, mut bufer, mut pool, mut pedida) = ((ANCHO, ALTO), VA, BUFER, POOL, (0i32, 0i32));
+        let (mut medida, mut va, mut bufer, mut pool, mut pedida) = ((ancho0, alto0), VA, BUFER, POOL, (0i32, 0i32));
+        // S55: si el compositor la tiene maximizada, a pantalla completa o en mosaico (el tamaño es suyo).
+        let mut sujeta = false;
         let mut e = Escritor::new();
         e.empezar(REGISTRO, wl_registry::req::BIND).uint(gc).texto(Some("wl_compositor")).uint(6).uint(COMPOSITOR).fin();
         e.empezar(REGISTRO, wl_registry::req::BIND).uint(gs).texto(Some("wl_shm")).uint(1).uint(SHM).fin();
@@ -3393,11 +3489,13 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         e.empezar(ASIENTO, wl_seat::req::GET_POINTER).uint(PUNTERO).fin();
         e.empezar(ASIENTO, wl_seat::req::GET_KEYBOARD).uint(TECLADO).fin();
         e.empezar(SHM, wl_shm::req::CREATE_POOL).uint(POOL).llave(copia as u32).int(tamano as i32).fin();
-        e.empezar(POOL, wl_shm_pool::req::CREATE_BUFFER).uint(BUFER).int(0).int(ANCHO).int(ALTO).int(ANCHO * 4).uint(wayland::shm::ARGB8888).fin();
+        e.empezar(POOL, wl_shm_pool::req::CREATE_BUFFER).uint(BUFER).int(0).int(ancho0).int(alto0).int(ancho0 * 4).uint(wayland::shm::ARGB8888).fin();
         e.empezar(COMPOSITOR, wl_compositor::req::CREATE_SURFACE).uint(SUPERFICIE).fin();
         e.empezar(XDG, xdg_wm_base::req::GET_XDG_SURFACE).uint(XDG_SUPERFICIE).uint(SUPERFICIE).fin();
         e.empezar(XDG_SUPERFICIE, xdg_surface::req::GET_TOPLEVEL).uint(VENTANA).fin();
         e.empezar(VENTANA, xdg_toplevel::req::SET_TITLE).texto(Some(tr(96, "Centro de control"))).fin();
+        // S55: no se deja hacer más pequeña de lo que pide su interfaz.
+        e.empezar(VENTANA, xdg_toplevel::req::SET_MIN_SIZE).int(min_dicho.0).int(min_dicho.1).fin();
         // La barra de DashOS, antes del primer commit.
         if let Some(gd) = gd {
             e.empezar(REGISTRO, wl_registry::req::BIND).uint(gd).texto(Some("zxdg_decoration_manager_v1")).uint(1).uint(DECO_MGR).fin();
@@ -3417,6 +3515,46 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
             e.empezar(SUPERFICIE, wl_surface::req::COMMIT).fin();
             c.mandar(&e);
         };
+        // Otro tamaño (el que pide el compositor o, S55, el mínimo de otra categoría): un búfer nuevo, y a colocar y pintar.
+        // `e` lleva lo que haya que mandar antes (el ack del configure).
+        macro_rules! redimensionar {
+            ($e:ident, $nueva:expr, $crece:expr) => {{
+                let mut e = $e;
+                let nueva: (i32, i32) = $nueva;
+                let otra_va = if va == VA { VA_2 } else { VA };
+                let m2 = if nueva != medida { dashos::memoria_crear((nueva.0 * nueva.1 * 4) as usize) } else { 0 };
+                if (m2 as i32) > 0 && dashos::memoria_proyectar(m2, otra_va, true) == 0 {
+                    // Pool y búfer nuevos con los otros números; los viejos se destruyen y su memoria se suelta.
+                    let copia2 = dashos::llave_duplicar(m2, dashos::LEER | dashos::TRANSFERIR, 0);
+                    let (otro_pool, otro) = if bufer == BUFER { (POOL_2, BUFER_2) } else { (POOL, BUFER) };
+                    e.empezar(bufer, wl_buffer::req::DESTROY).fin();
+                    e.empezar(pool, wl_shm_pool::req::DESTROY).fin();
+                    e.empezar(SHM, wl_shm::req::CREATE_POOL).uint(otro_pool).llave(copia2 as u32).int(nueva.0 * nueva.1 * 4).fin();
+                    e.empezar(otro_pool, wl_shm_pool::req::CREATE_BUFFER).uint(otro).int(0).int(nueva.0).int(nueva.1).int(nueva.0 * 4).uint(wayland::shm::ARGB8888).fin();
+                    c.mandar(&e);
+                    dashos::memoria_quitar(va);
+                    dashos::cerrar(m);
+                    px = unsafe { core::slice::from_raw_parts_mut(otra_va as *mut u32, (nueva.0 * nueva.1) as usize) };
+                    (m, va, bufer, pool, medida) = (m2, otra_va, otro, otro_pool, nueva);
+                    i.colocar(Rect::new(0, 0, medida.0, medida.1));
+                    // S55: redondeada salvo si la sujeta el compositor (maximizada, en mosaico).
+                    i.esquinas = if sujeta { 0 } else { kit::tema::RADIO_VENTANA };
+                    presentar(&mut c, &mut i, px, medida, Some(bufer));
+                    if $crece {
+                        println!("  [centro] crece a {}x{} (lo mínimo de {})", medida.0, medida.1, CATEGORIAS[cat].1);
+                    } else if pedida.0 > 0 {
+                        println!("  [centro] el compositor pide {}x{}", medida.0, medida.1);
+                    } else {
+                        println!("  [centro] vuelve a {}x{}", medida.0, medida.1);
+                    }
+                } else {
+                    if (m2 as i32) > 0 {
+                        dashos::cerrar(m2);
+                    }
+                    c.mandar(&e);
+                }
+            }};
+        }
         let (mut x, mut y, mut pulsado, mut configurada) = (0i32, 0i32, false, false);
         loop {
             let Ok(ev) = c.evento_plazo(200_000) else { return None };
@@ -3434,42 +3572,17 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                 // El tamaño que pide el compositor llega antes que el configure de la superficie, que lo cierra.
                 (VENTANA, xdg_toplevel::ev::CONFIGURE) => {
                     pedida = (palabra(0) as i32, palabra(1) as i32);
+                    // S55: los estados (1 maximizada, 2 pantalla completa, 5 a 8 en mosaico): el tamaño es del compositor.
+                    let n = (palabra(2) as usize / 4).min(cuerpo.len().saturating_sub(12) / 4);
+                    sujeta = (0..n).any(|k| matches!(palabra(3 + k), 1 | 2 | 5..=8));
                     false
                 }
                 (XDG_SUPERFICIE, xdg_surface::ev::CONFIGURE) if configurada => {
                     let mut e = Escritor::new();
                     e.empezar(XDG_SUPERFICIE, xdg_surface::req::ACK_CONFIGURE).uint(palabra(0)).fin();
                     // 0 × 0: el tamaño propio; si no, el pedido, sin pasar del tope.
-                    let nueva = if pedida.0 > 0 && pedida.1 > 0 { (pedida.0.min(MAX_ANCHO), pedida.1.min(MAX_ALTO)) } else { (ANCHO, ALTO) };
-                    let otra_va = if va == VA { VA_2 } else { VA };
-                    let m2 = if nueva != medida { dashos::memoria_crear((nueva.0 * nueva.1 * 4) as usize) } else { 0 };
-                    if (m2 as i32) > 0 && dashos::memoria_proyectar(m2, otra_va, true) == 0 {
-                        // Pool y búfer nuevos con los otros números; los viejos se destruyen y su memoria se suelta.
-                        let copia2 = dashos::llave_duplicar(m2, dashos::LEER | dashos::TRANSFERIR, 0);
-                        let (otro_pool, otro) = if bufer == BUFER { (POOL_2, BUFER_2) } else { (POOL, BUFER) };
-                        e.empezar(bufer, wl_buffer::req::DESTROY).fin();
-                        e.empezar(pool, wl_shm_pool::req::DESTROY).fin();
-                        e.empezar(SHM, wl_shm::req::CREATE_POOL).uint(otro_pool).llave(copia2 as u32).int(nueva.0 * nueva.1 * 4).fin();
-                        e.empezar(otro_pool, wl_shm_pool::req::CREATE_BUFFER).uint(otro).int(0).int(nueva.0).int(nueva.1).int(nueva.0 * 4).uint(wayland::shm::ARGB8888).fin();
-                        c.mandar(&e);
-                        dashos::memoria_quitar(va);
-                        dashos::cerrar(m);
-                        px = unsafe { core::slice::from_raw_parts_mut(otra_va as *mut u32, (nueva.0 * nueva.1) as usize) };
-                        (m, va, bufer, pool, medida) = (m2, otra_va, otro, otro_pool, nueva);
-                        i.colocar(Rect::new(0, 0, medida.0, medida.1));
-                        i.esquinas = if pedida.0 > 0 { 0 } else { kit::tema::RADIO_VENTANA };
-                        presentar(&mut c, &mut i, px, medida, Some(bufer));
-                        if pedida.0 > 0 {
-                            println!("  [centro] el compositor pide {}x{}", medida.0, medida.1);
-                        } else {
-                            println!("  [centro] vuelve a {}x{}", medida.0, medida.1);
-                        }
-                    } else {
-                        if (m2 as i32) > 0 {
-                            dashos::cerrar(m2);
-                        }
-                        c.mandar(&e);
-                    }
+                    let nueva = if pedida.0 > 0 && pedida.1 > 0 { (pedida.0.min(MAX_ANCHO), pedida.1.min(MAX_ALTO)) } else { (ancho0, alto0) };
+                    redimensionar!(e, nueva, false);
                     false
                 }
                 (XDG_SUPERFICIE, xdg_surface::ev::CONFIGURE) => {
@@ -3656,10 +3769,29 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                     println!("  [centro] {}, con negativas del hostil: {}; {} entradas", CATEGORIAS[cat].1, if hostil { "sí" } else { "no" }, lineas_registro.len());
                 }
                 poner(&mut i, cat, &lista, &lineas_registro);
+                if cat == PANEL_CC {
+                    cc_al_dia(&mut i, &cc);
+                }
+                // S55: otra categoría empieza por arriba.
+                i.arbol.poner(d_der, atr::DESPLAZADO, Valor::Int(0));
+                i.arbol.poner(d_der, atr::DESPLAZADO_X, Valor::Int(0));
                 // Rama `cuentas-2`: Cuentas lleva el campo y el botón de los grupos; las demás, no.
                 i.raiz = raiz_de(cat);
                 // Lo de la derecha cambió de medida (trasfondo: las columnas del monitor): se vuelve a colocar.
                 i.colocar(Rect::new(0, 0, medida.0, medida.1));
+                // S55: su mínimo, al compositor; y si la ventana es más pequeña (y suya), crece hasta él.
+                let m = minimo(&mut i);
+                if m != min_dicho {
+                    min_dicho = m;
+                    let mut e = Escritor::new();
+                    e.empezar(VENTANA, xdg_toplevel::req::SET_MIN_SIZE).int(m.0).int(m.1).fin();
+                    c.mandar(&e);
+                    println!("  [centro] mínimo {}x{}", m.0, m.1);
+                }
+                if !sujeta && (medida.0 < m.0 || medida.1 < m.1) {
+                    let e = Escritor::new();
+                    redimensionar!(e, (medida.0.max(m.0), medida.1.max(m.1)), true);
+                }
                 if cat == CUENTAS {
                     decir_sitios_cuentas(&i, &[permisos, campo, cancelar, grupo, usar, quitar], &lineas_registro);
                 }
@@ -3884,7 +4016,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                         CAMBIO_CC.store(true, Ordering::Relaxed);
                         lineas_registro = lineas_cc(&cc);
                         println!("  [centro] Centro de control: {}; {}", hecho, r);
-                        i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));
+                        cc_al_dia(&mut i, &cc);
                         cambio = true;
                     }
                 }
@@ -3906,8 +4038,36 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                         CAMBIO_CC.store(true, Ordering::Relaxed);
                         lineas_registro = lineas_cc(&cc);
                         println!("  [centro] Centro de control: {}; {}", que, r);
-                        i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));
+                        cc_al_dia(&mut i, &cc);
                         i.arbol.poner(permisos, atr::VALOR, Valor::Int(fila as i64));
+                        cambio = true;
+                    }
+                }
+                // S55: el ancho del elegido, añadir el del desplegable, las columnas y volver a lo de serie.
+                Some(q @ ("cc-ancho" | "cc-anadir" | "cc-columnas" | "cc-serie")) if cat == PANEL_CC => {
+                    let q = String::from(q);
+                    i.arbol.poner(marca, atr::TEXTO, Valor::Texto(String::new()));
+                    let valor = |i: &Interfaz, o| i.arbol.leer(o, atr::VALOR).map_or(-1, Valor::int);
+                    let (n, faltan) = (cc.n, cc_rejilla::CATALOGO.len().saturating_sub(cc.n));
+                    let hecho = match q.as_str() {
+                        "cc-ancho" => usize::try_from(valor(&i, permisos)).ok().filter(|&k| k < cc.n).and_then(|k| cambiar_cc(&mut cc, k)),
+                        "cc-anadir" => usize::try_from(valor(&i, cc_anadir)).ok().filter(|&k| k < faltan).and_then(|k| cambiar_cc(&mut cc, n + k)),
+                        "cc-serie" => cambiar_cc(&mut cc, n + faltan + 1),
+                        _ => {
+                            let c = (cc_rejilla::MIN_COLUMNAS as i64 + valor(&i, cc_columnas).max(0)).min(cc_rejilla::MAX_COLUMNAS as i64) as u8;
+                            (c != cc.columnas).then(|| {
+                                cc.columnas = c;
+                                alloc::format!("{} columnas", c)
+                            })
+                        }
+                    };
+                    if let Some(hecho) = hecho {
+                        let r = usar_cc(&cc, false);
+                        ce.dados.1 = Some(cc);
+                        CAMBIO_CC.store(true, Ordering::Relaxed);
+                        lineas_registro = lineas_cc(&cc);
+                        println!("  [centro] Centro de control: {}; {}", hecho, r);
+                        cc_al_dia(&mut i, &cc);
                         cambio = true;
                     }
                 }
@@ -4248,6 +4408,28 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                     None => v.min(0),
                 };
                 i.arbol.poner(permisos, atr::VALOR, Valor::Int(nuevo));
+                cambio = true;
+            }
+            // S55: los botones de una lista, apagados sin nada elegido (Crear y Mi contraseña, no); y las listas que enseñan
+            // todas sus filas, al día si cambió cuántas son.
+            let sin_eleccion = i.arbol.leer(permisos, atr::VALOR).map_or(-1, Valor::int) < 0;
+            let apagados: &[(kit::objetos::Obj, bool)] = match cat {
+                PERMISOS | MONITOR_SIS => &[(quitar, sin_eleccion)],
+                CUENTAS => &[(quitar, sin_eleccion), (grupo, sin_eleccion), (cancelar, false), (usar, false)],
+                PANEL_CC => &[(quitar, sin_eleccion), (usar, sin_eleccion), (cancelar, sin_eleccion), (cc_ancho, sin_eleccion)],
+                _ => &[(quitar, false), (usar, false), (cancelar, false)],
+            };
+            for &(o, si) in apagados {
+                if i.arbol.leer(o, atr::DESACTIVADO).map_or(false, Valor::bool) != si {
+                    i.arbol.poner(o, atr::DESACTIVADO, Valor::Bool(si));
+                    cambio = true;
+                }
+            }
+            let n_opciones = i.arbol.leer(permisos, atr::OPCIONES).map_or(0, |v| v.texto().split('|').count());
+            let (filas, _) = filas_de(cat, n_opciones);
+            if i.arbol.leer(permisos, atr::FILAS).map_or(0, Valor::int) != filas {
+                i.arbol.poner(permisos, atr::FILAS, Valor::Int(filas));
+                i.colocar(Rect::new(0, 0, medida.0, medida.1));
                 cambio = true;
             }
             if cambio && configurada {
