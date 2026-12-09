@@ -253,6 +253,7 @@ impl<M: Memorias> PorCliente<'_, M> {
                     return Some(Err(ErrorProtocolo::new(objeto, 0, "paquete de cursores de tamaño malo")));
                 }
                 let Some(base) = escena.memorias.proyectar(llave, largo) else {
+                    escena.memorias.soltar(llave, core::ptr::null(), 0);
                     return Some(Err(ErrorProtocolo::new(objeto, 0, "paquete de cursores que no se puede proyectar")));
                 };
                 // `proyectar` da `largo` bytes legibles en `base` hasta `soltar`.
