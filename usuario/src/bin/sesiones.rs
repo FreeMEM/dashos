@@ -4402,16 +4402,27 @@ fn principal() -> u64 {
                     let i = yo.as_ref().and_then(sitio_caja).filter(|&i| OYENTES[i].load(core::sync::atomic::Ordering::Acquire) != 0);
                     let r = match (yo, i) {
                         (Some(f), Some(i)) => {
-                            let antes = ANTES_DEL_AVISO[i].load(core::sync::atomic::Ordering::Acquire);
+                            // Lo de antes vale para un aviso: se gasta con su respuesta. Sin aviso (la caja Linux devuelve
+                            // por su cuenta lo que le sobra), no hay con qué comparar.
+                            let antes = ANTES_DEL_AVISO[i].swap(0, core::sync::atomic::Ordering::AcqRel);
                             let ahora = dashos::grupo_uso(f.grupo).1;
-                            println!(
-                                "  [sesiones] {} suelta memoria con el aviso: {} (dice {} KB; su grupo pasa de {} KB a {} KB cobrados)",
-                                nombre(&f.nombre),
-                                if ahora < antes { "bien" } else { "no bajó" },
-                                u64_en(4) >> 10,
-                                antes >> 10,
-                                ahora >> 10
-                            );
+                            if antes == 0 {
+                                println!(
+                                    "  [sesiones] {} suelta memoria por su cuenta (dice {} KB; su grupo tiene {} KB cobrados)",
+                                    nombre(&f.nombre),
+                                    u64_en(4) >> 10,
+                                    ahora >> 10
+                                );
+                            } else {
+                                println!(
+                                    "  [sesiones] {} suelta memoria con el aviso: {} (dice {} KB; su grupo pasa de {} KB a {} KB cobrados)",
+                                    nombre(&f.nombre),
+                                    if ahora < antes { "bien" } else { "no bajó" },
+                                    u64_en(4) >> 10,
+                                    antes >> 10,
+                                    ahora >> 10
+                                );
+                            }
                             BIEN
                         }
                         _ => PROTEGIDO,

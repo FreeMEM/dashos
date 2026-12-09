@@ -502,14 +502,19 @@ impl Espacio {
     /// la caja, que ve la RAM del invitado), vacía las TLB de este VMID en todos los núcleos y devuelve la página al
     /// sistema y sus bytes al grupo. Reponer pone en su sitio una página nueva a cero (cobrada al grupo del objeto),
     /// en la etapa 2 y en esas proyecciones. Puede ser con las vCPU en marcha: un invitado que toque una página soltada
-    /// sale al servicio como si fuera un aparato que no existe.
+    /// sale al servicio con `SIN_PAGINA` (`maquinas.rs`), sin parar la máquina.
     ///
-    /// Solo con memoria que no tiene nadie más: el objeto de cada página no puede estar en otra máquina, en otro
+    /// Soltar, solo con memoria que no tiene nadie más: el objeto de cada página no puede estar en otra máquina, en otro
     /// proceso, en un mensaje, en una vista ni detrás de una llave revocable. Se comprueba contando: sus `Arc` tienen
     /// que ser exactamente los de esta máquina, las proyecciones de `proceso` y las llaves de su tabla (`llaves_de`).
     /// Quien llama tiene tomados los cerrojos de esa tabla y de ese espacio, así que nadie puede sacar otro mientras
-    /// tanto. Las páginas de un objeto que no pasa se saltan. Devuelve cuántas se hicieron.
-    pub fn globo(&self, ipas: &[u64], soltar: bool, proceso: &mut super::espacio::Espacio, llaves_de: &dyn Fn(&Arc<Memoria>) -> usize) -> Result<usize, Error> {
+    /// tanto. Las páginas de un objeto que no pasa se saltan. Reponer no suelta nada, así que vale con cualquier objeto
+    /// (si lo tiene alguien más, desde que se soltó, como el puente de Wayland con una vista de otra de sus páginas).
+    ///
+    /// Devuelve (hechas, nuevas). Al soltar, las dos son las páginas soltadas. Al reponer, `hechas` dice que las
+    /// primeras `hechas` de `ipas` ya están (las que estaban también cuentan) y se para en la primera que no se pudo
+    /// poner (sin memoria o fuera del cupo); `nuevas`, cuántas se pusieron.
+    pub fn globo(&self, ipas: &[u64], soltar: bool, proceso: &mut super::espacio::Espacio, llaves_de: &dyn Fn(&Arc<Memoria>) -> usize) -> Result<(usize, usize), Error> {
         if ipas.len() > MAX_GLOBO {
             return Err(Error::Argumento);
         }
@@ -524,32 +529,41 @@ impl Espacio {
         let mut sueltas = [0u64; MAX_GLOBO];
         let mut n_sueltas = 0;
         let mut hechas = 0;
+        let mut nuevas = 0;
         // El último objeto mirado y si es solo de esta máquina y de este proceso.
         let mut visto: Option<(*const Memoria, bool)> = None;
         let mut falta_memoria = false;
         for &ipa in ipas {
             let Some((b, _, m)) = donde(ipa) else { continue };
             let k = ((ipa - b) / PAGINA) as usize;
-            let solo = match visto {
-                Some((p, r)) if core::ptr::eq(p, Arc::as_ptr(m)) => r,
-                _ => {
-                    let nuestras = i.memorias.iter().filter(|(_, _, o)| Arc::ptr_eq(o, m)).count() + proceso.proyecciones_de(m) + llaves_de(m);
-                    let r = Arc::strong_count(m) == nuestras && m.bus().is_none() && !m.es_vista();
-                    visto = Some((Arc::as_ptr(m), r));
-                    r
+            if !soltar && m.fisica(k) != 0 {
+                // Ya está: repuesta antes, o nunca se soltó (su objeto lo tenía alguien más).
+                hechas += 1;
+                continue;
+            }
+            if soltar {
+                let solo = match visto {
+                    Some((p, r)) if core::ptr::eq(p, Arc::as_ptr(m)) => r,
+                    _ => {
+                        let nuestras = i.memorias.iter().filter(|(_, _, o)| Arc::ptr_eq(o, m)).count() + proceso.proyecciones_de(m) + llaves_de(m);
+                        let r = Arc::strong_count(m) == nuestras && m.bus().is_none() && !m.es_vista();
+                        visto = Some((Arc::as_ptr(m), r));
+                        r
+                    }
+                };
+                if !solo {
+                    continue;
                 }
-            };
-            if !solo {
-                continue;
             }
-            // La entrada de la etapa 2: sus tablas existen desde `anadir`.
+            // La entrada de la etapa 2: sus tablas existen desde `anadir` (salvo las de páginas que ya faltaban al
+            // añadir el objeto; esas no se pueden reponer aquí).
             let l2 = leer(self.l1, (ipa >> 30) as usize);
-            if l2 & TABLA != TABLA {
-                continue;
-            }
-            let l3 = leer(l2 & 0x0000_ffff_ffff_f000, ((ipa >> 21) & 511) as usize);
+            let l3 = if l2 & TABLA == TABLA { leer(l2 & 0x0000_ffff_ffff_f000, ((ipa >> 21) & 511) as usize) } else { 0 };
             if l3 & TABLA != TABLA {
-                continue;
+                if soltar {
+                    continue;
+                }
+                break;
             }
             let l3 = l3 & 0x0000_ffff_ffff_f000;
             let idx = ((ipa >> 12) & 511) as usize;
@@ -591,6 +605,7 @@ impl Espacio {
                 poner(l3, idx, f | S2_PAGINA);
                 proceso.poner_pagina(m, k, f);
                 hechas += 1;
+                nuevas += 1;
             }
         }
         if n_sueltas > 0 {
@@ -616,7 +631,14 @@ impl Espacio {
         if hechas == 0 && falta_memoria {
             return Err(Error::Memoria);
         }
-        Ok(hechas)
+        Ok((hechas, if soltar { hechas } else { nuevas }))
+    }
+
+    /// ¿Es `ipa` de la RAM del invitado? `Some(true)` si su página la soltó el globo (`globo`) y no se ha repuesto,
+    /// `Some(false)` si está, `None` si no es de su RAM.
+    pub fn pagina_soltada(&self, ipa: u64) -> Option<bool> {
+        let i = self.interior.tomar();
+        i.memorias.iter().find(|(b, t, _)| ipa >= *b && ipa - b < *t).map(|(b, _, m)| m.fisica(((ipa - b) / PAGINA) as usize) == 0)
     }
 
     /// Proyecta la GICV del GIC virtual en `ipa` (alineada a 4 KB, sin pisar su memoria): ahí espera el invitado la

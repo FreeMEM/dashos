@@ -218,7 +218,7 @@ llamada devuelve `E_ARGUMENTO` y el kernel sigue.
 | 43 | `despertar` | `x0` palabra, `x1` cuántos como mucho | Cuántos despertó |
 | 44 | `proceso_salir` | `x0` código | No vuelve: acaba el proceso entero, con todos sus hilos |
 | 45 | `maquina_crear` | `x0` permiso de máquinas virtuales (con escribir), `x1` llave de memoria (leer y escribir) con la RAM del invitado, `x2` dirección física del invitado donde empieza (alineada a 4 KB), `x3` entrada, `x4` el x0 del invitado | Llave de la vCPU 0 de una máquina virtual nueva (H9). `E_NO_HAY` sin hipervisor |
-| 46 | `maquina_correr` | `x0` vCPU (con escribir), `x1` informe (104 bytes), `x2` respuesta a una lectura pendiente, `x3` bloque de interrupciones (80 bytes) o 0 | El motivo de la salida (1 a 7); el informe, en `x1`; el bloque, al día. `E_CERRADO` con la máquina parada o muerta |
+| 46 | `maquina_correr` | `x0` vCPU (con escribir), `x1` informe (104 bytes), `x2` respuesta a una lectura pendiente, `x3` bloque de interrupciones (80 bytes) o 0 | El motivo de la salida (1 a 9); el informe, en `x1`; el bloque, al día. `E_CERRADO` con la máquina parada o muerta |
 | 47 | `maquina_memoria` | `x0` vCPU (con escribir), `x1` llave de memoria (leer y escribir), `x2` dirección física del invitado | 0: el invitado ve también esa memoria (todas sus vCPU, aunque estén corriendo). `E_ARGUMENTO` si pisa otra |
 | 48 | `maquina_estado` | `x0` vCPU (con escribir), `x1` operación (0 leer registros, 1 escribirlos, 2 aborto externo, 3 proyectar la GICV, 4 otra vCPU, 5 reiniciarla, 6 patearla, 7 parar la máquina), `x2` dirección de 33 u64 (0 y 1), física del invitado (3), número de vCPU (4) o entrada (5), `x3` entrada (4) o x0 (5), `x4` x0 (4) | 0, la llave de la vCPU nueva (4) o un error: `E_LIMITE` si está corriendo, `E_ARGUMENTO` si no hubo acceso que abortar o el número de vCPU no vale, `E_NO_HAY` sin GIC virtual |
 | 50 | `memoria_vista` | `x0` tabla de llaves de memoria (los orígenes, con leer), `x1` cuántas (de 1 a 64), `x2` tabla de números de página (u32), `x3` cuántos (de 1 a 4096) | Llave de un objeto de memoria nuevo hecho con esas páginas de los orígenes, sin copiarlas, solo para leer (H9) |
@@ -227,7 +227,7 @@ llamada devuelve `E_ARGUMENTO` y el kernel sigue.
 | 53 | `memoria_aviso` | `x0` permiso de memoria (con escribir), `x1` canal (con escribir) | 0. El aviso de memoria baja llega al otro lado del canal (S3). `E_LLAVE`, `E_TIPO` o `E_DERECHOS` |
 | 54 | `grupo_tope` | `x0` llave de grupo (con escribir), `x1` tope en bytes | 0. `E_DERECHOS` sin escribir o si es el grupo propio o uno de encima (S3) |
 | 56 | `llaves_nombres` | `x0` búfer, `x1` capacidad en bytes | Cuántas llaves de nacimiento tienen nombre en la tabla de quien llama (0 si quien lo lanzó no los dio). Copia al búfer los nombres que quepan enteros, 16 bytes cada uno, en el orden de las llaves. `E_ARGUMENTO` si el búfer no es suyo |
-| 55 | `maquina_globo` | `x0` vCPU (con escribir), `x1` 0 soltar, 1 reponer, `x2` tabla de direcciones físicas del invitado (u64, alineadas a 4 KB, en el orden de bytes del proceso), `x3` cuántas (de 1 a 256) | Cuántas páginas se soltaron o repusieron. El globo de la caja Linux (aviso-cajas): soltar quita la página de la etapa 2 y de las proyecciones de quien llama, vacía las TLB y la devuelve al sistema (y sus bytes al grupo del objeto); reponer pone una nueva a cero (cobrada a ese grupo). Solo memoria que no tiene nadie más: las páginas de un objeto que esté en otra máquina, otro proceso, un mensaje, una vista o tras una llave revocable se saltan. `E_ARGUMENTO` si una dirección no es de su RAM o no está alineada (no se toca nada), `E_TAMANO`, `E_MEMORIA` si no se pudo reponer ninguna, `E_NO_HAY` sin hipervisor en el núcleo (en x86, también con aparatos pasados a la máquina) |
+| 55 | `maquina_globo` | `x0` vCPU (con escribir), `x1` 0 soltar, 1 reponer, `x2` tabla de direcciones físicas del invitado (u64, alineadas a 4 KB, en el orden de bytes del proceso), `x3` cuántas (de 1 a 256) | Soltar: cuántas se soltaron. Reponer: cuántas de las primeras están ya (también las que ya estaban; se para en la primera que no se pudo poner). En `x1`, las que se soltaron o se pusieron nuevas. El globo de la caja Linux (aviso-cajas): soltar quita la página de la etapa 2 y de las proyecciones de quien llama, vacía las TLB y la devuelve al sistema (y sus bytes al grupo del objeto); reponer pone una nueva a cero (cobrada a ese grupo). Soltar, solo memoria que no tiene nadie más: las páginas de un objeto que esté en otra máquina, otro proceso, un mensaje, una vista o tras una llave revocable se saltan. Reponer vale con cualquiera. `E_ARGUMENTO` si una dirección no es de su RAM o no está alineada (no se toca nada), `E_TAMANO`, `E_MEMORIA` si no se pudo reponer ninguna, `E_NO_HAY` sin hipervisor en el núcleo (en x86, también con aparatos pasados a la máquina) |
 | 57 | `memoria_dispersa` | `x0` tamaño en bytes (hasta 1 GB), `x1` llave de grupo (con escribir) o 0: el propio | Llave de un objeto de memoria **disperso**: mide lo pedido (en páginas enteras) y nace sin ninguna página puesta. Se cobra al grupo de `x1`, y solo lo que tenga puesto; vacío cuesta su lista (256 bytes y 8 por página). Se proyecta entero como cualquier otro; tocar una página que no está puesta es un fallo del programa. Las páginas, con la llamada 58. Es el "disco" de memoria del `RAM:` de una sesión. `E_TAMANO`, `E_LLAVE`, `E_TIPO` (no es un grupo), `E_DERECHOS` (sin escribir), `E_MEMORIA`, `E_LIMITE` |
 | 58 | `memoria_paginas` | `x0` llave de memoria (con escribir; no revocable), `x1` 1 poner, 0 soltar, `x2` primera página, `x3` cuántas (de 1 a 256) | Cuántas páginas quedaron como se pedía, en orden desde la primera (una que ya estaba cuenta). Poner da páginas nuevas a cero, cobradas al grupo del objeto, y se para en la primera que no cabe en su tope o para la que no queda memoria (`E_MEMORIA` si no se pudo ni la primera). Soltar las quita de las proyecciones de quien llama, vacía las TLB y las devuelve al sistema (y sus bytes al grupo). Vale con cualquier objeto de memoria, disperso o no, que no tenga nadie más: si está en otro proceso, en un mensaje, en una vista, en una máquina o tras una llave revocable, o es memoria DMA o una vista, `E_DERECHOS` y no se toca. `E_TAMANO` si el tramo se sale del objeto, `E_ARGUMENTO` con otra operación |
 | 49 | `pagina_cero` | `x0` permiso de página 0 (con escribir), `x1` llave de memoria de una página (con leer; no revocable) | 0. La proyecta en la dirección 0, de solo lectura y sin ejecutar (H4). `E_TIPO` si `x0` no es el permiso, `E_TAMANO` si el objeto no mide una página, `E_ARGUMENTO` si ya hay página 0 o la llave es revocable |
@@ -374,22 +374,30 @@ llamada devuelve `E_ARGUMENTO` y el kernel sigue.
   de 1 a 256), suelta o repone esas páginas. Puede ser con sus vCPU en marcha.
   - Soltar: la página sale de la etapa 2 y de las proyecciones del objeto en el proceso que llama (el servicio ve la
     RAM del invitado), se vacían las TLB de ese VMID en todos los núcleos y la página vuelve al sistema; sus bytes se
-    devuelven al grupo que creó el objeto. Desde ahí, si el invitado la toca sale al servicio como un aparato que no
-    existe, y si la toca el servicio, es un fallo suyo (el de la caja no la toca: lleva la cuenta).
+    devuelven al grupo que creó el objeto. Desde ahí, si el invitado la toca (un dato, una instrucción o al recorrer
+    sus tablas) sale al servicio con el motivo 9, `SIN_PAGINA`, sin parar la máquina, y si la toca el servicio, es un
+    fallo suyo (el de la caja no la toca: lleva la cuenta).
   - Reponer: una página nueva a cero (limpia hasta la RAM: el invitado puede leerla sin caché) en su sitio, en la
-    etapa 2 y en esas proyecciones, cobrada al grupo del objeto. `E_MEMORIA` si no se pudo ninguna.
+    etapa 2 y en esas proyecciones, cobrada al grupo del objeto. Devuelve cuántas de las primeras de la tabla están ya
+    (las que ya estaban cuentan) y se para en la primera que no se puede poner (sin memoria o fuera del cupo); en `x1`,
+    cuántas se pusieron nuevas. `E_MEMORIA` si no se pudo poner la primera. Reponer no suelta nada, así que vale aunque
+    el objeto lo tenga ahora alguien más (lo vio el usuario en x86, 2026-12-09: el puente de Wayland hizo una vista de
+    otra página de un trozo de la RAM con páginas soltadas; el kernel se las saltaba al reponer, la caja las daba por
+    repuestas y el invitado se paraba al tocarlas).
   - En x86 (todo es una caja, tarea 2), lo mismo con las tablas NPT o EPT: la entrada se borra, la generación del
     espacio sube (cada vCPU toma un ASID o VPID nuevo, con INVEPT, al volver a entrar), las vCPU que estén dentro se
     sacan con una patada y la página vuelve al sistema solo cuando han salido todas (si no salen en 100 ms, se queda
     sin usar). No va en una máquina con aparatos pasados (X11): `E_NO_HAY`, porque su IOMMU también ve la RAM.
-  - Solo memoria que no tiene nadie más: el kernel cuenta las referencias del objeto y tienen que ser las de esta máquina,
+  - Soltar, solo memoria que no tiene nadie más: el kernel cuenta las referencias del objeto y tienen que ser las de esta máquina,
     las proyecciones y las llaves (sin intermediario) de quien llama, con su tabla de llaves y su espacio tomados. Las
     páginas de un objeto que esté en otra máquina, en otro proceso, en un mensaje sin leer, en una vista o tras una llave
     revocable se saltan. Una página soltada no está en ninguna vista nueva (`memoria_vista` da `E_ARGUMENTO`), no se
     proyecta (queda un hueco) y el kernel no lee ni escribe por ella.
   - `E_ARGUMENTO` si alguna dirección no está alineada o no es de su RAM (no se toca nada), `E_TAMANO` con 0 o más de
     256, `E_TIPO`, `E_DERECHOS`, `E_NO_HAY` sin hipervisor en el núcleo. Lo prueba `caja-linux` (`prueba_globo`) en
-    `make arranque-virt-vm` y `-linux`.
+    `make arranque-virt-vm` y `-linux` (también reponer con una vista de otra página y un invitado que toca una
+    soltada), y en x86 `maquina` en `make prueba-x86 ACCEL=kvm` (el invitado escribe sus tablas y hace REP STOSL en
+    páginas soltadas).
 - **52, `cpu_tiempo`** (trasfondo). El planificador suma lo que corre cada hilo, en cada cambio, a su grupo y a todos los
   de encima (sumas atómicas, sin cerrojos ni memoria). Lo del hilo que corre ahora entra en su siguiente cambio (como
   mucho un tic tarde). El contador no baja nunca, ni al matar el grupo. Lo prueba `grupos` en `make prueba`: un hijo
@@ -486,6 +494,10 @@ llamada devuelve `E_ARGUMENTO` y el kernel sigue.
     núcleo) o una patada; 6 una trampa o un fallo (ESR, PC y dirección): SMC, el temporizador físico, la depuración, la coma
     flotante, un acceso que no se describe solo. Tras un 6 la máquina entera está muerta (todas sus vCPU salen) y
     `maquina_correr` da `E_CERRADO`.
+    9, `SIN_PAGINA`: tocó una página de su RAM que soltó el globo (55) y no se ha repuesto (dirección = la física del
+    invitado, x1 = 1 si escribía). No es un 6: la máquina sigue y el PC no se mueve; el servicio la repone con la 55 y,
+    al volver a entrar, el invitado repite el acceso (si no hay memoria, puede esperar y volver a entrar sin reponerla:
+    sale otra vez igual).
     7: tocó un registro del sistema atrapado (depuración, contadores de rendimiento, el temporizador físico): dirección
     = su codificación (los bits de op0, op2, op1, CRn y CRm del ESR), x1 = 1 si lee (el `x2` de la siguiente llamada
     es lo que lee) o 0 si escribe (valor). Lo escrito nunca llega al registro de verdad.
@@ -640,8 +652,9 @@ mismos límites. Cambian los registros y lo que es de la CPU:
   la entrada no tiene que estar alineada; el hilo empieza con `rdi` = argumento, la base de FS = TLS y `rsp` = pila
   menos 8 (como tras un `call`: la entrada puede ser una función de C); y cuesta 24 KB al grupo, no 20 (su zona de
   XSAVE). La prueba es la misma (`hilos`, C52 en `make -C kernel prueba-x86`).
-- **Lo que no hay todavía en x86.** El globo de las máquinas virtuales (55) da `E_NO_HAY`, y no hay caja Linux
-  (`inicio_x86.rs` no la lanza; el permiso de máquinas va en las llaves de arranque, para `sesiones`). `apagar` (51) reinicia (puerto 0xCF9 y, si no,
+- **Lo que no hay todavía en x86.** El globo de las máquinas virtuales (55) da `E_NO_HAY` en una máquina con aparatos
+  pasados (X11), y no hay caja Linux (`inicio_x86.rs` no la lanza; el permiso de máquinas va en las llaves de arranque,
+  para `sesiones`). `apagar` (51) reinicia (puerto 0xCF9 y, si no,
   el controlador del teclado), pero no apaga: da `E_NO_HAY` (haría falta leer `\_S5` del AML de ACPI). `hora` (39) da
   0: no se lee el reloj del PC. `azar` (34) se siembra al arrancar con 256 bytes de RDSEED (o RDRAND, sin ella) y es
   de calidad si la CPU los da; sin ninguna de las dos, no. No hay orden de bytes por proceso: todo es little-endian. Las llaves de arranque traen,
@@ -667,7 +680,8 @@ mismos límites. Cambian los registros y lo que es de la CPU:
     como lo haría la CPU (4 bytes: el resto del registro a cero; 1 o 2: el resto como estaba). 4 es HLT. 5, una
     interrupción del anfitrión o una patada. 6, triple fallo, estado no válido, un fallo de NPT/EPT que no es de un
     acceso a un aparato (ejecutar ahí, una tabla del invitado fuera de su memoria), INS/OUTS o una instrucción que no
-    se sabe decodificar: la máquina queda muerta, como en ARM. 7, REGISTRO, es RDMSR o WRMSR de una MSR que no
+    se sabe decodificar: la máquina queda muerta, como en ARM. Un fallo de NPT/EPT en una página de su RAM que soltó el
+    globo no es un 6 (aunque sea al ejecutar o al recorrer sus tablas): es un 9, `SIN_PAGINA`, como en ARM. 7, REGISTRO, es RDMSR o WRMSR de una MSR que no
     resuelve el kernel: dirección = la MSR, x1 = 1 si lee (el `x2` de la siguiente llamada va a edx:eax), valor =
     edx:eax si escribe. **8, PUERTO** (nuevo, solo x86): IN u OUT; dirección = el puerto, tamaño 1, 2 o 4, x1 = 1 si
     es IN (el `x2` de la siguiente llamada va a al, ax o eax) y valor si es OUT. En todos menos 2, 3 y 6, el RIP ya
@@ -742,7 +756,7 @@ mismos límites. Cambian los registros y lo que es de la CPU:
     salgan del invitado (100 ms como mucho) y suelta el aparato: sin memoria, sin E/S, sin bus master, sin MSI, con su
     dominio vacío (todo su DMA falla) y sus interrupciones abortadas (AMD-Vi). Queda libre para otra máquina. La llave
     de su interrupción sigue valiendo: si se vuelve a asignar, es la misma interrupción.
-  - **Lo que falta.** El globo (55: `E_NO_HAY`). APIC virtual por hardware (AVIC, APICv) e interrupciones entregadas
+  - **Lo que falta.** El globo con aparatos pasados (55: `E_NO_HAY`). APIC virtual por hardware (AVIC, APICv) e interrupciones entregadas
     sin salir (posted interrupts). PAE de 32 bits sin modo largo en VT-x (los PDPTE no se cargan). INS y OUTS. Los
     registros de depuración no se cambian de mundo (DR0 a DR3 y DR6 los ve el invitado siguiente; DR7 sí es de cada
     uno). En AMD, CR4 no se vigila (un invitado puede encender PKE o CET, aunque CPUID no los da). Un triple fallo mata

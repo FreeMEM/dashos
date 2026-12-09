@@ -752,7 +752,12 @@ impl Espacio {
     /// sistema; si no, se quedan sin usar (mejor perderlas que dárselas a otro con una TLB que aún las ve). Reponer pone
     /// una página nueva a cero (cobrada al grupo del objeto) en las tablas y en esas proyecciones: una entrada nueva no
     /// pide vaciar ninguna TLB. Puede ser con las vCPU en marcha: un invitado que toque una página soltada sale al
-    /// servicio como si fuera un aparato que no existe.
+    /// servicio con `Salida::SinPagina`, sin parar la máquina.
+    ///
+    /// Reponer no suelta nada: vale con cualquier objeto, aunque ahora lo tenga alguien más (el puente de Wayland, con
+    /// una vista de otra de sus páginas). Devuelve (hechas, nuevas), como en ARM: al soltar, las dos son las soltadas;
+    /// al reponer, las primeras `hechas` de `gpas` ya están (las que estaban también cuentan), se para en la primera que
+    /// no se pudo poner (sin memoria o fuera del cupo) y `nuevas` son las que se pusieron.
     pub fn globo(
         &self,
         gpas: &[u64],
@@ -760,7 +765,7 @@ impl Espacio {
         proceso: &mut super::espacio::Espacio,
         llaves_de: &dyn Fn(&Arc<Memoria>) -> usize,
         fuera: &dyn Fn() -> bool,
-    ) -> Result<usize, Error> {
+    ) -> Result<(usize, usize), Error> {
         if gpas.len() > MAX_GLOBO {
             return Err(Error::Argumento);
         }
@@ -772,6 +777,7 @@ impl Espacio {
         let mut sueltas = [0u64; MAX_GLOBO];
         let mut n_sueltas = 0;
         let mut hechas = 0;
+        let mut nuevas = 0;
         let mut quitadas = false;
         let mut falta_memoria = false;
         // El último objeto mirado y si es solo de esta máquina y de este proceso.
@@ -780,20 +786,33 @@ impl Espacio {
         for &a in gpas {
             let Some((b, _, m)) = donde(a) else { continue };
             let k = ((a - b) / PAGINA) as usize;
-            let solo = match visto {
-                Some((p, r)) if core::ptr::eq(p, Arc::as_ptr(m)) => r,
-                _ => {
-                    let nuestras = i.memorias.iter().filter(|(_, _, o)| Arc::ptr_eq(o, m)).count() + proceso.proyecciones_de(m) + llaves_de(m);
-                    let r = Arc::strong_count(m) == nuestras && m.bus().is_none() && !m.es_vista();
-                    visto = Some((Arc::as_ptr(m), r));
-                    r
-                }
-            };
-            if !solo {
+            if !soltar && m.fisica(k) != 0 {
+                // Ya está: repuesta antes, o nunca se soltó (su objeto lo tenía alguien más).
+                hechas += 1;
                 continue;
             }
-            // La entrada del nivel 1: sus tablas existen desde `anadir`.
-            let Some((t, idx)) = entrada(self.raiz, a) else { continue };
+            if soltar {
+                let solo = match visto {
+                    Some((p, r)) if core::ptr::eq(p, Arc::as_ptr(m)) => r,
+                    _ => {
+                        let nuestras = i.memorias.iter().filter(|(_, _, o)| Arc::ptr_eq(o, m)).count() + proceso.proyecciones_de(m) + llaves_de(m);
+                        let r = Arc::strong_count(m) == nuestras && m.bus().is_none() && !m.es_vista();
+                        visto = Some((Arc::as_ptr(m), r));
+                        r
+                    }
+                };
+                if !solo {
+                    continue;
+                }
+            }
+            // La entrada del nivel 1: sus tablas existen desde `anadir` (salvo las de páginas que ya faltaban al añadir
+            // el objeto; esas no se pueden reponer aquí).
+            let Some((t, idx)) = entrada(self.raiz, a) else {
+                if soltar {
+                    continue;
+                }
+                break;
+            };
             if soltar {
                 if m.fisica(k) == 0 {
                     continue;
@@ -822,6 +841,7 @@ impl Espacio {
                 poner(t, idx, f | h);
                 proceso.poner_pagina(m, k, f);
                 hechas += 1;
+                nuevas += 1;
             }
         }
         drop(i);
@@ -844,7 +864,14 @@ impl Espacio {
         if hechas == 0 && falta_memoria {
             return Err(Error::Memoria);
         }
-        Ok(hechas)
+        Ok((hechas, if soltar { hechas } else { nuevas }))
+    }
+
+    /// ¿Es `gpa` de la RAM del invitado? `Some(true)` si su página la soltó el globo (`globo`) y no se ha repuesto,
+    /// `Some(false)` si está, `None` si no es de su RAM.
+    pub fn pagina_soltada(&self, gpa: u64) -> Option<bool> {
+        let i = self.interior.tomar();
+        i.memorias.iter().find(|(b, t, _)| gpa >= *b && gpa - b < *t).map(|(b, _, m)| m.fisica(((gpa - b) / PAGINA) as usize) == 0)
     }
 
     /// Para pasar aparatos a la máquina (X11): cada página de su memoria, como (física del invitado, física de verdad).
@@ -961,9 +988,12 @@ pub enum Salida {
     Hipercall,
     /// IN u OUT (o INS y OUTS, con `cadena`). En las que no son de cadena el RIP ya está en la siguiente.
     Puerto { puerto: u16, bytes: u8, entrada: bool, cadena: bool },
-    /// Un acceso a una dirección física del invitado que no es su memoria (o una página soltada). El RIP sigue en la
-    /// instrucción: quien la decodifica lo mueve.
+    /// Un acceso a una dirección física del invitado que no es su memoria. El RIP sigue en la instrucción: quien la
+    /// decodifica lo mueve.
     Memoria { gpa: u64, escritura: bool },
+    /// Un acceso (de datos, de ejecución o al recorrer sus tablas) a una página de su RAM que soltó el globo
+    /// (`Espacio::globo`) y no se ha repuesto. El RIP sigue en la instrucción: tras reponerla, se repite.
+    SinPagina { gpa: u64, escritura: bool },
     /// RDMSR o WRMSR de una MSR que no resuelve el kernel. El RIP ya está en la siguiente.
     Msr { msr: u32, escritura: bool, valor: u64 },
     /// Lo que no tiene arreglo: triple fallo, estado no válido, un fallo de NPT/EPT que no es de un acceso a un
@@ -989,7 +1019,8 @@ enum Bruta {
     Hipercall,
     Puerto { puerto: u16, bytes: u8, entrada: bool, cadena: bool, siguiente: u64 },
     Msr { escritura: bool },
-    Npf { gpa: u64, escritura: bool, mala: bool },
+    /// `presente`: la entrada estaba (un fallo de permisos, no de una página que falta).
+    Npf { gpa: u64, escritura: bool, mala: bool, presente: bool },
     Xsetbv,
     /// Intel: MOV a CR0, CR4 o CR8, MOV desde CR8, CLTS o LMSW (la calificación).
     Cr(u64),
@@ -1474,7 +1505,7 @@ impl Vcpu {
                 0x7c => Bruta::Msr { escritura: info1 & 1 != 0 },
                 // Fallo de NPT (APM 15.25.6): un acceso a una dirección que no está, sin ser al recorrer las tablas del
                 // invitado (bit 33), ni de ejecución (4), ni con la página presente (0) o bits reservados (3).
-                0x400 => Bruta::Npf { gpa: info2, escritura: info1 & 2 != 0, mala: info1 & (1 | 1 << 3 | 1 << 4 | 1 << 33) != 0 },
+                0x400 => Bruta::Npf { gpa: info2, escritura: info1 & 2 != 0, mala: info1 & (1 | 1 << 3 | 1 << 4 | 1 << 33) != 0, presente: info1 & 1 != 0 },
                 0x8d => Bruta::Xsetbv,
                 0x40..=0x5f => Bruta::Excepcion { vector: (codigo - 0x40) as u8, codigo: info1 as u32 },
                 0x6f => Bruta::Prohibida { gp: true },
@@ -1643,6 +1674,7 @@ impl Vcpu {
                     gpa: vmread(DIR_FISICA),
                     escritura: calif & 2 != 0,
                     mala: calif & 0x38 != 0 || calif & 4 != 0 || (calif & 0x80 != 0 && calif & 0x100 == 0),
+                    presente: calif & 0x38 != 0,
                 },
                 55 => Bruta::Xsetbv,
                 _ => Bruta::Fallo,
@@ -1718,7 +1750,17 @@ impl Vcpu {
                     }
                 }
             }
-            Bruta::Npf { gpa, escritura, mala } => {
+            Bruta::Npf { gpa, escritura, mala, presente } => {
+                // Una página de su RAM que soltó el globo: ni aparato ni fallo, aunque sea al ejecutar o al recorrer sus
+                // tablas (Linux pone tablas y código en páginas que acaba de sacar del globo). Si ya está (se repuso
+                // mientras salía), otra vuelta.
+                if !presente {
+                    match self.espacio.pagina_soltada(gpa) {
+                        Some(true) => return Some(Salida::SinPagina { gpa, escritura }),
+                        Some(false) => return None,
+                        None => {}
+                    }
+                }
                 if mala {
                     Some(Salida::Fallo { codigo: 0x400, info1: escritura as u64, info2: gpa })
                 } else {

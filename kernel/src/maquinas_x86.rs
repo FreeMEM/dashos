@@ -43,6 +43,9 @@ pub const FALLO: u64 = 6;
 pub const REGISTRO: u64 = 7;
 /// x86: IN u OUT.
 pub const PUERTO: u64 = 8;
+/// Tocó una página de su RAM que soltó el globo (llamada 55), como en ARM (`maquinas.rs`): dirección = la física del
+/// invitado, x1 = 1 si escribía; la máquina sigue y el RIP no se mueve.
+pub const SIN_PAGINA: u64 = 9;
 
 /// Palabras del informe, como en ARM: motivo, RIP de la instrucción, dirección (física del invitado, puerto o MSR),
 /// valor, tamaño, el código de salida de la CPU (el de AMD o la razón de Intel), x1 (rbx en una hipercall; 1 si lee en
@@ -308,7 +311,7 @@ impl Maquina {
     /// es el espacio de quien llama y `llaves_de` cuenta las llaves de su tabla que tienen un objeto de memoria. No en
     /// una máquina con aparatos (X11): la IOMMU de cada uno también ve la RAM del invitado. Los aparatos, tomados mientras
     /// tanto: no puede entrar uno a medias.
-    pub fn globo(&self, ipas: &[u64], soltar: bool, proceso: &mut crate::espacio::Espacio, llaves_de: &dyn Fn(&Arc<Memoria>) -> usize) -> Result<usize, hiper::Error> {
+    pub fn globo(&self, ipas: &[u64], soltar: bool, proceso: &mut crate::espacio::Espacio, llaves_de: &dyn Fn(&Arc<Memoria>) -> usize) -> Result<(usize, usize), hiper::Error> {
         let aparatos = self.comun.aparatos.tomar();
         if !aparatos.is_empty() {
             return Err(hiper::Error::NoHay);
@@ -542,6 +545,11 @@ impl Maquina {
                         self.comun.parar();
                     }
                 }
+            }
+            Salida::SinPagina { gpa, escritura } => {
+                inf[0] = SIN_PAGINA;
+                inf[2] = gpa;
+                inf[6] = escritura as u64;
             }
             Salida::Msr { msr, escritura, valor } => {
                 inf[0] = REGISTRO;

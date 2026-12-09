@@ -225,7 +225,7 @@ pub fn atender(marco: &mut Marco) {
         54 => grupo_tope(a[0] as u32, a[1]),
         // Aviso a las cajas: el globo de una máquina (a[0] una vCPU con escribir; a[1] 0 soltar, 1 reponer; a[2] tabla
         // de direcciones del invitado en u64; a[3] cuántas, hasta 256).
-        55 => maquina_globo(a[0] as u32, a[1], a[2], a[3]),
+        55 => maquina_globo(marco, a[0] as u32, a[1], a[2], a[3]),
         // Qué es cada llave con que nació quien llama: sus nombres (16 bytes cada uno, en el orden de las llaves) a
         // a[0], hasta a[1] bytes. Devuelve cuántas tienen nombre (0 si quien lo lanzó no los dio).
         56 => llaves_nombres(a[0], a[1]),
@@ -1710,9 +1710,10 @@ fn maquina_memoria(h: u32, hm: u32, ipa: u64) -> u64 {
 
 /// Llamada 55 (`docs/bitacoras/aviso-cajas.md`): el globo de una máquina. Con la llave de una vCPU (escribir), suelta
 /// (`op` 0) o repone (1) las páginas del invitado cuyas direcciones (u64, alineadas a 4 KB) están en la tabla `tabla`
-/// (`n`, de 1 a 256). Solo memoria que tiene nadie más que la máquina y quien llama (ver `hiper::Espacio::globo`): las
-/// páginas de otra se saltan. Devuelve cuántas se hicieron.
-fn maquina_globo(h: u32, op: u64, tabla: u64, n: u64) -> u64 {
+/// (`n`, de 1 a 256). Soltar, solo memoria que no tiene nadie más que la máquina y quien llama (ver
+/// `hiper::Espacio::globo`): las páginas de otra se saltan. Devuelve cuántas se soltaron; al reponer, cuántas de las
+/// primeras están ya (se para en la primera que no se pudo poner). En x1, las que se soltaron o se pusieron nuevas.
+fn maquina_globo(marco: &mut Marco, h: u32, op: u64, tabla: u64, n: u64) -> u64 {
     let Some(proc_) = objetos::proceso_actual() else { return E_ARGUMENTO };
     if n == 0 || n > crate::base::hiper::MAX_GLOBO as u64 {
         return E_TAMANO;
@@ -1744,7 +1745,10 @@ fn maquina_globo(h: u32, op: u64, tabla: u64, n: u64) -> u64 {
     drop(espacio);
     drop(llaves);
     match r {
-        Ok(k) => k as u64,
+        Ok((k, nuevas)) => {
+            marco.poner_x1(nuevas as u64);
+            k as u64
+        }
         Err(e) => error_hiper(e),
     }
 }
