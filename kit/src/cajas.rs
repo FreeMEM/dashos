@@ -53,7 +53,8 @@ pub(crate) fn desde_agarre(carril: i32, vista: i32, contenido: i32, p: i32) -> i
 /// pinta las barras (cuando lo de dentro no cabe): un agarre redondeado de 6, del color del texto al 38 % (al 60 % con
 /// el ratón encima o arrastrándolo), dentro de una franja de `grupos::BARRA` que no tapa nada. La rueda lo mueve (si lo
 /// de debajo no se mueve con ella), y también arrastrar el agarre o pulsar en su carril. `DESPLAZADO` y
-/// `DESPLAZADO_X` dicen cuánto; `EJES`, en qué sentidos (1 a lo alto, de serie; 2 a lo ancho; 3 los dos).
+/// `DESPLAZADO_X` dicen cuánto; `EJES`, en qué sentidos (1 a lo alto, de serie; 2 a lo ancho; 3 los dos); `MINIMO`, lo
+/// que pide en esos sentidos (`grupos::MIN_VISTA` de serie; menos si lo de dentro no llega).
 pub struct Desplazable;
 
 impl Desplazable {

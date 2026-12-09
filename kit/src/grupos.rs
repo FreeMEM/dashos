@@ -35,9 +35,10 @@ pub enum Nodo {
     Grupo { horizontal: bool, espacio: i32, margen: i32, hijos: Vec<Nodo> },
     /// S55: un grupo que se desplaza (el `Scrollgroup` de MUI, el `ScrolledWindow` de GTK): enseña una parte de su hijo,
     /// que mide lo que pida (al menos lo que haya a la vista). `ejes`: 1 a lo alto, 2 a lo ancho, 3 los dos. En los ejes
-    /// que se desplaza pide poco (`MIN_VISTA`, o menos si el hijo no llega); en los otros, lo del hijo y el sitio de la
+    /// que se desplaza pide poco (`minimo`, o menos si el hijo no llega); en los otros, lo del hijo y el sitio de la
     /// barra. Al colocar, su propia hoja (la vista entera, donde van las barras) va antes que las del hijo.
-    Desplazar { ejes: u8, desplazado: (i32, i32), hijo: Box<Nodo> },
+    /// `minimo`: lo que pide en los ejes en que se desplaza (si el hijo pide más).
+    Desplazar { ejes: u8, desplazado: (i32, i32), minimo: i32, hijo: Box<Nodo> },
     /// S55: un grupo con marco (el `Group` con `Frame` y título de MUI, la tarjeta de Material 3): el hijo con `relleno`
     /// alrededor y `arriba` más por arriba (el título), y al menos `ancho` de ancho (lo que pide el título). Su hoja (el
     /// marco entero) va antes que las del hijo.
@@ -48,7 +49,7 @@ pub enum Nodo {
     Flujo { espacio: i32, al_final: bool, ancho: i32, hijos: Vec<Nodo> },
 }
 
-/// S55: lo que pide como mucho, en el eje en que se desplaza, un grupo con desplazamiento.
+/// S55: lo que pide como mucho, en el eje en que se desplaza, un grupo con desplazamiento (de serie).
 pub const MIN_VISTA: i32 = 96;
 
 /// S55: el sitio de la barra de un grupo que se desplaza (por dentro de la vista, a la derecha o abajo).
@@ -137,13 +138,13 @@ pub fn medir(n: &Nodo) -> Medida {
                 Medida { min: (ancho_min, min_l), max: (ancho_max.min(SIN_MAX), max_l), peso }
             }
         }
-        Nodo::Desplazar { ejes, hijo, .. } => {
+        Nodo::Desplazar { ejes, minimo, hijo, .. } => {
             let m = medir(hijo);
             let (v, h) = (ejes & 1 != 0, ejes & 2 != 0);
             let mas = |a: i32, b: i32| a.saturating_add(b).min(SIN_MAX);
             // En un eje que se desplaza, poco; en el otro, lo del hijo y la barra del otro eje (por si sale).
-            let min_w = if h { m.min.0.min(MIN_VISTA) } else { mas(m.min.0, if v { BARRA } else { 0 }) };
-            let min_h = if v { m.min.1.min(MIN_VISTA) } else { mas(m.min.1, if h { BARRA } else { 0 }) };
+            let min_w = if h { m.min.0.min(*minimo) } else { mas(m.min.0, if v { BARRA } else { 0 }) };
+            let min_h = if v { m.min.1.min(*minimo) } else { mas(m.min.1, if h { BARRA } else { 0 }) };
             let max_w = if h { m.max.0 } else { mas(m.max.0, if v { BARRA } else { 0 }) };
             let max_h = if v { m.max.1 } else { mas(m.max.1, if h { BARRA } else { 0 }) };
             Medida { min: (min_w, min_h), max: (max_w.max(min_w), max_h.max(min_h)), peso: m.peso }
@@ -248,7 +249,7 @@ fn colocar_en(n: &Nodo, r: Rect, recorte: Option<Rect>, out: &mut Colocacion) {
                 pos += t + espacio;
             }
         }
-        Nodo::Desplazar { ejes, desplazado, hijo } => {
+        Nodo::Desplazar { ejes, desplazado, hijo, .. } => {
             let m = medir(hijo);
             let (v, h) = (ejes & 1 != 0, ejes & 2 != 0);
             // Las barras salen si lo de dentro no cabe (y la de un eje quita sitio al otro).
@@ -407,7 +408,7 @@ mod pruebas_s55 {
     #[test]
     fn un_grupo_que_se_desplaza() {
         // Diez filas de 100 × 40 (490 de alto) en una vista de 200 × 100.
-        let n = Nodo::Desplazar { ejes: 1, desplazado: (0, 0), hijo: Box::new(columna((0..10).map(|_| hoja(100, 40)).collect())) };
+        let n = Nodo::Desplazar { ejes: 1, desplazado: (0, 0), minimo: MIN_VISTA, hijo: Box::new(columna((0..10).map(|_| hoja(100, 40)).collect())) };
         let m = medir(&n);
         // Pide poco a lo alto y, a lo ancho, lo suyo y la barra.
         assert_eq!(m.min, (100 + BARRA, MIN_VISTA));
@@ -419,11 +420,11 @@ mod pruebas_s55 {
         assert_eq!(c.hojas[1].recorte, Some(v.vista));
         assert_eq!(c.hojas[3].rect.y, 100);
         // Desplazado 150 (y uno de más: se queda en lo que se puede, 390).
-        let n = Nodo::Desplazar { ejes: 1, desplazado: (0, 150), hijo: Box::new(columna((0..10).map(|_| hoja(100, 40)).collect())) };
+        let n = Nodo::Desplazar { ejes: 1, desplazado: (0, 150), minimo: MIN_VISTA, hijo: Box::new(columna((0..10).map(|_| hoja(100, 40)).collect())) };
         let c = colocar_todo(&n, Rect::new(0, 0, 200, 100));
         assert_eq!(c.hojas[1].rect.y, -150);
         assert_eq!(c.hojas[4].rect.y, 0);
-        let n = Nodo::Desplazar { ejes: 1, desplazado: (0, 9999), hijo: Box::new(columna((0..10).map(|_| hoja(100, 40)).collect())) };
+        let n = Nodo::Desplazar { ejes: 1, desplazado: (0, 9999), minimo: MIN_VISTA, hijo: Box::new(columna((0..10).map(|_| hoja(100, 40)).collect())) };
         assert_eq!(colocar_todo(&n, Rect::new(0, 0, 200, 100)).hojas[0].vista.unwrap().desplazado, (0, 390));
         // Si cabe, sin barra: todo el ancho y nada desplazado.
         let c = colocar_todo(&n, Rect::new(0, 0, 200, 600));

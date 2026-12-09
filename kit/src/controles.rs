@@ -1653,10 +1653,11 @@ impl Interfaz {
                 let leer = |a| self.arbol.leer(*o, a).map_or(0, Valor::int) as i32;
                 let ejes = self.arbol.leer(*o, atr::EJES).map_or(1, Valor::int).clamp(1, 3) as u8;
                 let desplazado = (leer(atr::DESPLAZADO_X), leer(atr::DESPLAZADO));
+                let minimo = self.arbol.leer(*o, atr::MINIMO).map_or(grupos::MIN_VISTA, |v| v.int().max(0) as i32);
                 let (n, objs) = self.nodo(hijo, flujo);
                 let mut todos = alloc::vec![Some(*o)];
                 todos.extend(objs);
-                (Nodo::Desplazar { ejes, desplazado, hijo: alloc::boxed::Box::new(n) }, todos)
+                (Nodo::Desplazar { ejes, desplazado, minimo, hijo: alloc::boxed::Box::new(n) }, todos)
             }
             Hijo::Recuadro(o, hijo) => {
                 let obj = self.arbol.objeto(*o).unwrap();
@@ -3475,6 +3476,10 @@ mod pruebas_s55 {
         // La ventana puede ser mucho más baja que los 20 botones.
         let m = i.medida();
         assert!(m.min.1 < 300, "pide {} de alto", m.min.1);
+        // Con `MINIMO`, pide eso a lo alto (y no más que lo de dentro).
+        i.arbol.poner(d, atr::MINIMO, Valor::Int(250));
+        assert_eq!(i.medida().min.1, m.min.1 - grupos::MIN_VISTA + 250);
+        i.arbol.poner(d, atr::MINIMO, Valor::Int(grupos::MIN_VISTA as i64));
         i.colocar(Rect::new(0, 0, 300, 300));
         dibuja(&mut i, 300, 300);
         let vista = i.sitios[&d];
