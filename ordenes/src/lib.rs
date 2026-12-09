@@ -17,6 +17,8 @@ use shell::protocolo as p;
 use shell::{patron, ruta};
 
 pub mod base;
+/// S54: las opciones al estilo GNU de las órdenes propias (`-q`, `--home`, `--help`...).
+pub mod opciones;
 /// `Paq` (S8): la orden y el servicio. Aparte de `base`: no va en `C/Commands` (lleva las firmas y el gzip).
 pub mod paq;
 
@@ -825,6 +827,39 @@ impl Orden {
             }
         }
         let rc = self.fin(shell::RC_FALLO);
+        dashos::salir(rc)
+    }
+
+    /// S54: reparte los argumentos al estilo GNU con `tabla`. Con `-h`/`--help` enseña la ayuda y acaba bien; con
+    /// `--version`, la versión. Si no cuadran, lo dice con la pista de `--help` y la orden acaba con 10.
+    pub fn opciones(&mut self, tabla: &opciones::Tabla) -> opciones::Leido {
+        let palabras = match plantilla::trozos(self.args.trim()) {
+            Ok(v) => v.into_iter().map(|t| t.texto).collect::<Vec<_>>(),
+            Err(e) => self.mal_uso(tabla, format_args!("{}", e)),
+        };
+        match opciones::leer(tabla.opciones, &palabras) {
+            Ok(l) if l.ayuda => {
+                let a = opciones::ayuda(tabla);
+                di!(self, "{}", a);
+                let rc = self.fin(shell::RC_BIEN);
+                dashos::salir(rc)
+            }
+            Ok(l) if l.version => {
+                di!(self, "{} (DashOS) {}\n", tabla.orden, env!("CARGO_PKG_VERSION"));
+                let rc = self.fin(shell::RC_BIEN);
+                dashos::salir(rc)
+            }
+            Ok(l) => l,
+            Err(e) => self.mal_uso(tabla, format_args!("{}", e)),
+        }
+    }
+
+    /// S54: un error en cómo se usa la orden, con la pista de `--help` debajo, como GNU. Acaba con 10.
+    pub fn mal_uso(&mut self, tabla: &opciones::Tabla, texto: core::fmt::Arguments) -> ! {
+        self.error(texto);
+        let pista = alloc::format!("Prueba \"{} --help\".\n", tabla.orden);
+        self.escribir_en(p::ERRORES, &pista);
+        let rc = self.fin(shell::RC_ERROR);
         dashos::salir(rc)
     }
 
