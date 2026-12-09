@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -75,6 +76,25 @@ int main(int argc, char **argv) {
     mira("lseek y read", fd >= 0 && lseek(fd, 22, SEEK_SET) == 22 && read(fd, b, 5) == 5 && memcmp(b, "tres\n", 5) == 0);
     if (fd >= 0)
         close(fd);
+
+    /* P4: mmap de un fichero. Privada: lo que tiene, y a cero lo que pasa del final. Compartida para escribir: lo
+       cambiado vuelve al fichero con munmap, aunque el descriptor ya esté cerrado. */
+    fd = open("nota.txt", O_RDWR);
+    char *m = fd >= 0 ? mmap(NULL, 4096, PROT_READ, MAP_PRIVATE, fd, 0) : MAP_FAILED;
+    mira("mmap de un fichero", m != MAP_FAILED && memcmp(m, "línea uno\n", 11) == 0 && memcmp(m + 22, "tres\n", 5) == 0 && m[27] == 0 && m[4095] == 0);
+    if (m != MAP_FAILED)
+        munmap(m, 4096);
+    m = fd >= 0 ? mmap(NULL, 27, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0) : MAP_FAILED;
+    if (fd >= 0)
+        close(fd);
+    if (m != MAP_FAILED) {
+        m[0] = 'L';
+        munmap(m, 27);
+    }
+    f = fopen("nota.txt", "r");
+    mira("mmap compartido: lo escrito vuelve al fichero", m != MAP_FAILED && f && fgets(linea, sizeof linea, f) && strcmp(linea, "Línea uno\n") == 0 && stat("nota.txt", &st) == 0 && st.st_size == 27);
+    if (f)
+        fclose(f);
 
     mira("un camino absoluto", snprintf(linea, sizeof linea, "%s/PruebaPosix/nota.txt", cwd) > 0 && stat(linea, &st) == 0);
     mira("open de lo que no está da ENOENT", open("no-esta", O_RDONLY) == -1 && errno == ENOENT);

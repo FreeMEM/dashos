@@ -16,6 +16,7 @@ extern crate alloc;
 
 mod arranque;
 mod consola;
+mod espera;
 mod ficheros;
 mod hilos;
 mod memoria;
@@ -89,6 +90,23 @@ pub fn llamar(n: usize, a: [usize; 6]) -> usize {
         nr::FSYNC | nr::FDATASYNC => 0,
         nr::READLINKAT => error(EINVAL),
 
+        nr::PPOLL => espera::ppoll(a[0], a[1], a[2]),
+        nr::EPOLL_CREATE1 => espera::epoll_create1(a[0]),
+        nr::EPOLL_CTL => espera::epoll_ctl(a[0], a[1], a[2], a[3] as *const u8),
+        nr::EPOLL_PWAIT => espera::epoll_pwait(a[0], a[1], a[2], a[3]),
+        nr::EPOLL_PWAIT2 => espera::epoll_pwait2(a[0], a[1], a[2], a[3]),
+        nr::TIMERFD_CREATE => espera::timerfd_create(a[0], a[1]),
+        nr::TIMERFD_SETTIME => espera::timerfd_settime(a[0], a[1], a[2] as *const [i64; 4], a[3] as *mut [i64; 4]),
+        nr::TIMERFD_GETTIME => espera::timerfd_gettime(a[0], a[1] as *mut [i64; 4]),
+        nr::EVENTFD2 => espera::eventfd2(a[0], a[1]),
+        #[cfg(target_arch = "x86_64")]
+        nr::POLL => espera::poll(a[0], a[1], a[2]),
+        #[cfg(target_arch = "x86_64")]
+        nr::EPOLL_WAIT => espera::epoll_pwait(a[0], a[1], a[2], a[3]),
+        #[cfg(target_arch = "x86_64")]
+        nr::EPOLL_CREATE => espera::epoll_create1(0),
+        #[cfg(target_arch = "x86_64")]
+        nr::EVENTFD => espera::eventfd2(a[0], 0),
         nr::SOCKET => zocalos::socket(a[0], a[1], a[2]),
         nr::CONNECT => zocalos::connect(a[0], a[1] as *const u8, a[2]),
         nr::BIND => zocalos::bind(a[0], a[1] as *const u8, a[2]),
@@ -107,6 +125,7 @@ pub fn llamar(n: usize, a: [usize; 6]) -> usize {
 
         nr::MMAP => memoria::mmap(a[0], a[1], a[2], a[3], a[4] as isize, a[5]),
         nr::MUNMAP => memoria::munmap(a[0], a[1]),
+        nr::MSYNC => memoria::msync(a[0], a[1], a[2]),
         nr::MPROTECT => memoria::mprotect(a[0], a[1], a[2]),
         nr::MREMAP => error(ENOMEM),
         nr::MADVISE => 0,

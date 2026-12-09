@@ -169,5 +169,12 @@ posix-hilos: condición, join y TLS de cada uno bien
 posix-hilos: gettid distinto en cada hilo bien
 posix-hilos: 300 hilos creados y unidos uno tras otro: 300 bien
 P2: hilos de POSIX con relibc bien
+# P4: esperar a varios descriptores (posix/pruebas/espera.c).
+espera: eventfd suma, se vacía al leer y como semáforo da de uno en uno bien
+espera: poll despierta cuando el hilo escribe y respeta su plazo bien
+espera: timerfd cada 20 ms, varios vencimientos de una lectura bien
+espera: epoll da el dato de cada uno y EPOLLONESHOT salta una vez bien
+espera: select ve el eventfd y la salida bien
+P4: poll, epoll, select, timerfd y eventfd con relibc bien
 PÁNICO: panicked at src/base/excepciones.rs
 pila del kernel desbordada
