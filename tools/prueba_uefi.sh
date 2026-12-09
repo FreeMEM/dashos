@@ -160,14 +160,20 @@ def teclado_en(t):
 # título; mientras, lo de fondo (el clic y la "a" de cada vuelta) no se manda: le llegaría a ella, a media secuencia.
 escribiendo = None
 
+# S53, fase 3: el título del centro de control en la barra. El inglés es el idioma de serie, y el centro arranca antes
+# de que entre nadie (sin el castellano de Ana): sale "Settings". Con el castellano, "Centro de control".
+TITULOS_CENTRO = ("Centro de control", "Settings")
+
+
 def mandar(*ordenes, pausa=0.0, para=None):
     # guion-firme: con `para` (el título de una ventana), las teclas solo salen si la barra dice que esa ventana tiene el
     # teclado; si no, se retienen (otra ventana que salió encima, o un clic de otro paso, se lo llevó: le llegarían a
     # ella, como el Intro del selector que acabó en el campo de Ajustes, "Nombre guardado"). El paso lo ve (devuelve
     # False) y trae su ventana delante antes de repetir.
+    # `para` puede ser una tupla: el título en cada idioma (S53: el centro, sin sesión, ya sale en inglés).
     if para is not None and not contestando and any(o.startswith("sendkey ") for o in ordenes):
         quien = teclado_en(open(serie, errors="replace").read())
-        if quien != para:
+        if quien not in (para if isinstance(para, tuple) else (para,)):
             retenidas = [o for o in ordenes if o.startswith("sendkey ")]
             ordenes = tuple(o for o in ordenes if not o.startswith("sendkey "))
             if TRAZA:
@@ -995,7 +1001,7 @@ while time.time() - inicio < total:
             import re
             titulos = re.findall(r"\[barra\] título: ([^\n]*)", texto)
             vc = re.findall(r"\[compositor\] ventana de centro en \((\d+), (\d+)\) de 560x420", texto)
-            if titulos and vc and titulos[-1].strip() != "Centro de control" and "[centro] el compositor pide " not in texto:
+            if titulos and vc and titulos[-1].strip() not in TITULOS_CENTRO and "[centro] el compositor pide " not in texto:
                 globals()["centro_foco"] = time.time() + 3
                 ir_a(int(vc[-1][0]) + 546, int(vc[-1][1]) + 40)
                 mandar("mouse_button 1", "mouse_button 0", pausa=0.08)
@@ -1009,7 +1015,7 @@ while time.time() - inicio < total:
             if centro_sin_teclado and time.time() - centro_sin_teclado > 20:
                 centro_sin_teclado = 0
                 return mandar(*o, pausa=pausa)
-            if mandar(*o, pausa=pausa, para="Centro de control"):
+            if mandar(*o, pausa=pausa, para=TITULOS_CENTRO):
                 centro_sin_teclado = 0
                 return True
             centro_sin_teclado = centro_sin_teclado or time.time()
@@ -1159,7 +1165,7 @@ while time.time() - inicio < total:
         # Apariencia (con controles desde el 2026-12-01: modo, color, paleta del fondo, cajas, escala, memoria, tope de la
         # caja Linux y la lista de los fondos, en ese orden para Tab): Tab al modo y la flecha a la derecha (modo oscuro).
         if not selector_espera and centro == 8:
-            if "[centro] Apariencia: Fondo: " not in texto:
+            if "[centro] Apariencia: Fondo: " not in texto and "[centro] Apariencia: Wallpaper: " not in texto:
                 if time.time() > reintento:
                     reintento = time.time() + 4
                     tc("sendkey down")

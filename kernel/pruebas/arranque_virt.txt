@@ -283,18 +283,20 @@ DashOS en marcha con 4 núcleos.
 ~│   [guardian] preguntas de pide, una por servicio y usuario: bien
 ~│   [guardian] retirar a pide el permiso de plazo 0, otra vez -1: bien
 # S10c, C1: el centro de control abre Permisos (lo pide `guardian`, como un clic); el usuario quita el de eco de pide.
+# S53, fase 3: antes de entrar nadie no hay castellano (es de Ana), así que lo que el centro pinta sale en inglés,
+# el idioma de serie; sus líneas del registro, no (van en castellano, sin traducir).
 # Ajustes en texto: la apariencia en uso (antes de entrar nadie, la de serie: no hay ENV:).
 ~│   [centro] apariencia en uso: claro, color Paleta del fondo (sin calcular)
 ~│   [centro] Permisos en pantalla: 1 concedidos
 ~│   [centro] quita a pide el permiso de eco con el botón: 0; quedan 0
-~│   [centro] Permisos, lo que se ve: Ningún programa tiene permisos concedidos
+~│   [centro] Permisos, lo que se ve: No program has been granted permissions
 # Y Seguridad: el registro de sesiones, con lo que se le negó al hostil.
 ~│   [centro] Seguridad, con negativas del hostil: sí;
 # Discos: el disco de pruebas, 7 MB (sin derechos: solo INFO).
 #[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
-~│   [centro] Discos: Disco del sistema: 11,0 MB; Ocupado: 
+~│   [centro] Discos: System disk: 11,0 MB; Used: 
 #]
-#x86 ~│   [centro] Discos: Disco del sistema: 10,2 MB; Ocupado: 
+#x86 ~│   [centro] Discos: System disk: 10,2 MB; Used: 
 # Y comprobar el disco desde ahí: acción de administrador; `guardian` contesta (en la prueba, como Ana).
 ~│   [guardian] centro pide comprobar: contesta como Ana
 # S10c: la pantalla de bloqueo y la de entrada siguen el tema del sistema (el del centro: oscuro, del fondo, C3).
@@ -338,7 +340,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [barra] la hora se mueve: 
 # En medio, el título de la ventana con el teclado (el compositor solo se lo dice a la barra); con la sesión bloqueada,
 # ninguno.
-~│   [barra] título: Centro de control
+~│   [barra] título: Settings
 ~│   [barra] título: (ninguno)
 # El lanzador: su botón lo abre con los programas de Programs/; "ho" deja hola, e Intro lo lanza por `sesiones`, como
 # la persona que está delante (Ana). Super sola lo abre otra vez y Esc lo cierra.
@@ -514,9 +516,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [barra] Dash cerrado
 ~│   [centro] Comprobar el disco: 0, 0 problemas
 # Pantallas: lo que dice el compositor de la de virt (ramfb, 800x600).
-~│   [centro] Pantallas: Pantalla DASHOS-1: 800 × 600; Frecuencia: 60,000 Hz; Escala: 1
+~│   [centro] Pantallas: Display DASHOS-1: 800 × 600; Refresh rate: 60,000 Hz; Scale: 1
 # Apariencia (C3; con controles desde el 2026-12-01): modo oscuro, y la ventana se repinta con el esquema oscuro.
-~│   [centro] Apariencia: Fondo: 
+~│   [centro] Apariencia: Wallpaper: 
 # S26: la de serie es la paleta del fondo; aquí, sin fondo aún (el guardado es el enorme), sin calcular.
 ~│   [centro] Apariencia: oscuro, color Paleta del fondo (sin calcular); en uso (sin sesión: no se guarda)
 # Con el ratón: doble clic en "Color fijo azul" (dos clics en la misma fila, en menos de 500 ms).
@@ -556,8 +558,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] caja-amiga: no está en marcha; memory amiga 512 al lanzarla
 # Y Acerca de: versión, encendido, fecha y hora (del reloj de virt, A14), procesos, memoria en uso y lo que más gasta
 # (la orden MEMORIA de `sesiones`; la lista entera, en la consola).
-~│   [centro] Acerca de: DashOS, versión 0.0.1; Encendido hace 
-~; Lo que más gasta: 
+~│   [centro] Acerca de: DashOS, version 0.0.1; Up for 
+~; Top memory users: 
 ~│   [centro] memoria por proceso (
 # Carla (`cambio`, con Ana detrás) no ve nada de Ana, tampoco en MEMORIA: todos los que ve, con su memoria.
 ~), 0 de otra persona; matar a ciegas 
