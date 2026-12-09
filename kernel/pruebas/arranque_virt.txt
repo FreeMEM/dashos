@@ -909,7 +909,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] de Home:Datos
 ~│   [sesiones] Shell abre espera encerrado, en su cajón Home:Apps/espera; modo de desarrollo: no
 ~│   [encerrada] vuelta 1, modo de desarrollo: no; LIBS:prueba.library: no la encuentra (-2): bien
-~│   [encerrada] encierro: llega a 0 nombres de fuera y a 0 raíces a mano; su cajón Datos:: bien
+~│   [encerrada] encierro: llega a 0 nombres de fuera y a 0 raíces a mano; su cajón Data:: bien
 ~│   [encerrada] ponerse en modo de desarrollo: -2; escribir lo concedido: no: bien
 ~│   [encerrada] lanza un ayudante con su PROGDIR: en Home: (
 ~│   [encerrada] su ayudante, que pidió su PROGDIR: en Home:, llega a 0 raíces de fuera: bien

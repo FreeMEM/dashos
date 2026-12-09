@@ -1121,7 +1121,7 @@ fn progdir_ayudante(raiz: u8, sub: &[u8], dir: &[u8], cuenta: Option<&[u8]>, cam
 fn tabla_de(f: &Ficha, asignaciones: &Tabla, progdir: u8) -> Tabla {
     let mut propia = Tabla::vacia();
     let lanzado = f.marca >= PRIMER_PID_PROPIO;
-    // S6b, S36: una aplicación encerrada ve `SYS:`, su cajón (`Datos:`) y, en modo de desarrollo, la capa del usuario.
+    // S6b, S36: una aplicación encerrada ve `SYS:`, su cajón (`Data:`) y, en modo de desarrollo, la capa del usuario.
     if lanzado && f.perfil == PERFIL_APLICACION {
         let _ = propia.poner_volumen(b"SYS", RAIZ_SYS, b"");
         if tiene_cuenta(f.uid) {

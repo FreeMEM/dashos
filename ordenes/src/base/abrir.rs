@@ -1,6 +1,6 @@
 //! `Open`: abre un programa instalado como lo abre el usuario con doble clic, **encerrado** (S6b, perfil
 //! "aplicación"; S36, decisión 1), para probarlo como lo verá: con su propia identidad (sus permisos, no los del
-//! Shell), solo su cajón `Home:Apps/<programa>` (que ve como `Datos:`), `SYS:` y su `PROGDIR:`, sin `Home:`, `Work:`
+//! Shell), solo su cajón `Home:Apps/<programa>` (que ve como `Data:`), `SYS:` y su `PROGDIR:`, sin `Home:`, `Work:`
 //! ni `RAM:`, y sin la capa del usuario en `C:`, `LIBS:`, `FONTS:` y `CLASSES:`, salvo que esté en modo de desarrollo
 //! (`Permission GRANT <programa> desarrollo`). Lo que se lanza escribiendo su nombre en el Shell, en cambio, lleva la ficha
 //! del Shell.
