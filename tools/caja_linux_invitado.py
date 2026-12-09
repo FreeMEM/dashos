@@ -958,7 +958,7 @@ for d in $DASHOS_CAJONES_DESKTOP; do
 done
 echo fin
 """
-# S48, paso 3: los paquetes de Arch instalados a petición, para `Paq List`: "paquetes", una línea "q", el nombre y la
+# S48, paso 3: los paquetes de Arch instalados a petición, para `paq list`: "paquetes", una línea "q", el nombre y la
 # versión (separados por tabuladores) por cada uno, y "fin". La base es la de pacman: DashOS solo guarda una copia.
 ARCH_GUIONES["./usr/local/bin/dashos-paquetes"] = (
     "#!/bin/sh\n# Los paquetes de Arch instalados a petición, para Paq (los lee la caja por hvc1).\n"
