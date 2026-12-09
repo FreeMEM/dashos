@@ -42,7 +42,7 @@ fn servicio(o: &mut Orden) -> Option<u32> {
     };
     dashos::cerrar(lectura);
     if n != 4 || k != 1 {
-        di!(o, "No hay instalador: solo está en DashOS arrancado del pendrive (en vivo).\n");
+        di!(o, "{}\n", crate::tr(234, "No installer: it is only there when DashOS starts from the USB stick (live)."));
         return None;
     }
     Some(ll[0])
@@ -108,23 +108,23 @@ pub fn principal(o: &mut Orden) -> u64 {
             }
         };
         let n = numero_del_plan(&texto);
-        di!(o, "Se pide la confirmación de un administrador para instalar con el plan {} ...\n", n);
+        di!(o, "{}\n", crate::trf(235, "Asking an administrator to confirm installing with plan {} ...", &[&n]));
         match crate::base::administrar::pedir_tanda(format!("install-system {}\n", n).as_bytes()) {
             Some(r) if r.estado == 0 => {}
             Some(r) => {
-                di!(o, "No se instala: no se confirmó ({}).\n", r.estado);
+                di!(o, "{}\n", crate::trf(236, "Not installing: not confirmed ({}).", &[&r.estado]));
                 return o.fin(shell::RC_ERROR);
             }
             None => {
-                di!(o, "No se instala: sesiones no contesta.\n");
+                di!(o, "{}\n", crate::tr(237, "Not installing: sesiones is not answering."));
                 return o.fin(shell::RC_ERROR);
             }
         }
-        di!(o, "Instalando (no apagues el ordenador) ...\n");
+        di!(o, "{}\n", crate::tr(238, "Installing (do not turn off the computer) ..."));
         pedir(llave, INSTALAR, &texto, PLAZO_US)
     } else if let Some(d) = disco {
         if modo.is_empty() {
-            di!(o, "Falta qué hacer: hueco, disco-entero, reinstalar o encoger <partición>.\n");
+            di!(o, "{}\n", crate::tr(239, "Missing what to do: hueco, disco-entero, reinstalar or encoger <partition>."));
             return o.fin(shell::RC_ERROR);
         }
         let primero = modo.last().is_some_and(|m| m.eq_ignore_ascii_case("dashos-primero"));
@@ -145,11 +145,11 @@ pub fn principal(o: &mut Orden) -> u64 {
             o.fin(shell::RC_BIEN)
         }
         Some((_, t)) => {
-            di!(o, "No: {}\n", t);
+            di!(o, "{}\n", crate::trf(240, "No: {}", &[&t]));
             o.fin(shell::RC_ERROR)
         }
         None => {
-            di!(o, "El instalador no contesta.\n");
+            di!(o, "{}\n", crate::tr(241, "The installer is not answering."));
             o.fin(shell::RC_ERROR)
         }
     }

@@ -54,9 +54,9 @@ fn entrada(o: &mut Orden, op: &Opciones, c: &mut Cuenta, nombre: &str, d: &Datos
 
 fn pie(o: &mut Orden, op: &Opciones, c: &Cuenta) {
     if !op.sin_cabecera && !op.rapido {
-        // "1 fichero", no "1 ficheros" (como el Amiga: "1 file").
+        // "1 file", no "1 files" (como el Amiga).
         let n = |n: u64, uno: &'static str, varios: &'static str| if n == 1 { uno } else { varios };
-        di!(o, "{} {} - {} {} - {} {}\n", c.ficheros, n(c.ficheros, "fichero", "ficheros"), c.cajones, n(c.cajones, "cajón", "cajones"), c.bytes, n(c.bytes, "byte", "bytes"));
+        di!(o, "{} {} - {} {} - {} {}\n", c.ficheros, n(c.ficheros, crate::tr(242, "file"), crate::tr(243, "files")), c.cajones, n(c.cajones, crate::tr(244, "directory"), crate::tr(245, "directories")), c.bytes, n(c.bytes, crate::tr(246, "byte"), crate::tr(247, "bytes")));
     }
 }
 
@@ -109,7 +109,7 @@ pub fn principal(o: &mut Orden) -> u64 {
             Ok(_) => match o.s.listar(&ruta) {
                 Ok(entradas) => {
                     if !op.sin_cabecera && !op.rapido {
-                        di!(o, "Cajón \"{}\"\n", ruta);
+                        di!(o, "{}\n", crate::trf(248, "Directory \"{}\"", &[&ruta]));
                     }
                     for e in entradas {
                         entrada(o, &op, &mut c, &e.nombre, &e.datos, &e.comentario);

@@ -39,16 +39,16 @@ pub fn principal(o: &mut Orden) -> u64 {
         return listar(o);
     }
     if dar && quitar {
-        o.error(format_args!("DAR o QUITAR, no los dos"));
+        o.error(format_args!("{}", crate::tr(249, "GRANT or REVOKE, not both")));
         return o.fin(shell::RC_ERROR);
     }
     let (Some(programa), Some(permiso)) = (args.texto("PROGRAM"), args.texto("PERMISSION")) else {
-        o.error(format_args!("falta el programa y el permiso: Permission {} programa permiso", if dar { "GRANT" } else { "REVOKE" }));
+        o.error(format_args!("{}", crate::trf(250, "missing program and permission: Permission {} program permission", &[&(if dar { "GRANT" } else { "REVOKE" })])));
         return o.fin(shell::RC_ERROR);
     };
     let (p, q) = (programa.as_bytes(), permiso.as_bytes());
     if !pt::nombre_valido(p) || !pt::nombre_valido(q) {
-        o.error(format_args!("\"{}\" o \"{}\" no es un nombre que valga", programa, permiso));
+        o.error(format_args!("{}", crate::trf(251, "\"{}\" or \"{}\" is not a valid name", &[&programa, &permiso])));
         return o.fin(shell::RC_ERROR);
     }
     let mut m = [0u8; 16 + 2 * pt::MAX_NOMBRE];
@@ -58,28 +58,36 @@ pub fn principal(o: &mut Orden) -> u64 {
     m[12..16].copy_from_slice(&(q.len() as u32).to_le_bytes());
     m[16..16 + p.len()].copy_from_slice(p);
     m[16 + p.len()..16 + p.len() + q.len()].copy_from_slice(q);
-    di!(o, "Se pregunta en la ventana del sistema: {} a {} el permiso de {}...\n", if dar { "dar" } else { "quitar" }, programa, pt::frase(permiso));
+    if dar {
+        di!(o, "{}\n", crate::trf(252, "Asking in the system window: grant {} the permission to {}...", &[&programa, &pt::frase(permiso)]));
+    } else {
+        di!(o, "{}\n", crate::trf(253, "Asking in the system window: revoke from {} the permission to {}...", &[&programa, &pt::frase(permiso)]));
+    }
     o.vaciar();
     let estado = pedir(&m[..16 + p.len() + q.len()], PLAZO_PREGUNTA_US).map(|r| i32::from_le_bytes(r[0..4].try_into().unwrap()));
     match estado {
         Some(s::BIEN) => {
-            di!(o, "Hecho: {} {} {} ({}).\n", programa, if dar { "puede" } else { "ya no puede" }, pt::frase(permiso), permiso);
+            if dar {
+                di!(o, "{}\n", crate::trf(254, "Done: {} can {} ({}).", &[&programa, &pt::frase(permiso), &permiso]));
+            } else {
+                di!(o, "{}\n", crate::trf(255, "Done: {} can no longer {} ({}).", &[&programa, &pt::frase(permiso), &permiso]));
+            }
             o.fin(shell::RC_BIEN)
         }
         Some(s::NO_EXISTE) if quitar => {
-            o.error(format_args!("{} no tiene el permiso \"{}\" (o ese permiso no existe)", programa, permiso));
+            o.error(format_args!("{}", crate::trf(256, "{} does not have the permission \"{}\" (or that permission does not exist)", &[&programa, &permiso])));
             o.fin(shell::RC_AVISO)
         }
         Some(s::NO_EXISTE) => {
-            o.error(format_args!("no hay un permiso \"{}\"", permiso));
+            o.error(format_args!("{}", crate::trf(257, "there is no permission \"{}\"", &[&permiso])));
             o.fin(shell::RC_ERROR)
         }
         Some(s::PROTEGIDO) => {
-            o.error(format_args!("no se cambia: el usuario dijo que no, no contestó, o su sesión no está delante"));
+            o.error(format_args!("{}", crate::tr(258, "not changed: the user said no, did not answer, or their session is not in front")));
             o.fin(shell::RC_ERROR)
         }
         r => {
-            o.error(format_args!("no se cambia ({:?})", r));
+            o.error(format_args!("{}", crate::trf(259, "not changed ({})", &[&alloc::format!("{:?}", r)])));
             o.fin(shell::RC_ERROR)
         }
     }
@@ -94,11 +102,11 @@ fn listar(o: &mut Orden) -> u64 {
         m[0..4].copy_from_slice(&s::PERMISOS_PROPIOS.to_le_bytes());
         m[4..8].copy_from_slice(&desde.to_le_bytes());
         let Some(r) = pedir(&m, PLAZO_US) else {
-            o.error(format_args!("sesiones no contesta"));
+            o.error(format_args!("{}", crate::tr(99, "sesiones is not answering")));
             return o.fin(shell::RC_ERROR);
         };
         if r.len() < 16 || r[0..4] != [0; 4] {
-            o.error(format_args!("sesiones no lo da ({})", i32::from_le_bytes(r[0..4].try_into().unwrap())));
+            o.error(format_args!("{}", crate::trf(260, "sesiones does not give it ({})", &[&(i32::from_le_bytes(r[0..4].try_into().unwrap()))])));
             return o.fin(shell::RC_ERROR);
         }
         let total = u32::from_le_bytes(r[4..8].try_into().unwrap());
@@ -113,7 +121,7 @@ fn listar(o: &mut Orden) -> u64 {
         }
     }
     if todos.is_empty() {
-        di!(o, "Ningún programa tuyo tiene permisos concedidos.\n");
+        di!(o, "{}\n", crate::tr(261, "None of your programs has been granted permissions."));
     }
     todos.sort();
     for (p, q) in &todos {

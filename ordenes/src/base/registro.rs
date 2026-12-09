@@ -117,7 +117,7 @@ pub fn principal(o: &mut Orden) -> u64 {
     if let Some(c) = &clase {
         if !rg::es_clase(c) {
             let todas: Vec<&str> = rg::CLASES.iter().map(|c| c.0).collect();
-            o.error(format_args!("no hay líneas de la clase \"{}\"; las clases: {}", c, todas.join(", ")));
+            o.error(format_args!("{}", crate::trf(263, "there are no lines of class \"{}\"; the classes: {}", &[&c, &(todas.join(", "))])));
             return o.fin(shell::RC_ERROR);
         }
     }
@@ -126,7 +126,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         Some(f) => match rg::FICHEROS.iter().position(|x| x.eq_ignore_ascii_case(f)) {
             Some(i) => Some(i),
             None => {
-                o.error(format_args!("no hay un registro \"{}\"; los hay de {}", f, rg::FICHEROS.join(", ")));
+                o.error(format_args!("{}", crate::trf(264, "there is no log \"{}\"; there are logs of {}", &[&f, &(rg::FICHEROS.join(", "))])));
                 return o.fin(shell::RC_ERROR);
             }
         },
@@ -140,7 +140,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         match pedir(&m[..28], PLAZO_ADMIN_US) {
             Some((r, _)) if r[0..4] == [0; 4] => {}
             _ => {
-                o.error(format_args!("leer el registro de todos pide la contraseña de un administrador, y no se dio"));
+                o.error(format_args!("{}", crate::tr(265, "reading everyone's log needs an administrator password, and it was not given")));
                 return o.fin(shell::RC_ERROR);
             }
         }
@@ -150,7 +150,7 @@ pub fn principal(o: &mut Orden) -> u64 {
     let ultimas = match args.numero("LAST") {
         Some(n) if n >= 0 => n as usize,
         Some(_) => {
-            o.error(format_args!("ULTIMAS: un número de 0 en adelante"));
+            o.error(format_args!("{}", crate::tr(266, "LAST: a number from 0 up")));
             return o.fin(shell::RC_ERROR);
         }
         None if args.si("FOLLOW") => 10,
@@ -169,7 +169,7 @@ pub fn principal(o: &mut Orden) -> u64 {
                     vistas(o, &lineas, &filtro, &mut todas);
                 }
                 Err(e) => {
-                    o.error(format_args!("{}: no se lee ({})", rg::FICHEROS[f], e));
+                    o.error(format_args!("{}", crate::trf(267, "{}: cannot be read ({})", &[&rg::FICHEROS[f], &e])));
                     return o.fin(shell::RC_ERROR);
                 }
             }
@@ -183,7 +183,7 @@ pub fn principal(o: &mut Orden) -> u64 {
     }
     if !args.si("FOLLOW") {
         if hay == 0 {
-            di!(o, "Nada en el registro{}.\n", if programa.is_some() || clase.is_some() || desde.is_some() || hasta.is_some() { " con eso" } else { "" });
+            di!(o, "{}\n", if programa.is_some() || clase.is_some() || desde.is_some() || hasta.is_some() { crate::tr(268, "Nothing in the log matches that.") } else { crate::tr(269, "Nothing in the log.") });
         }
         return o.fin(shell::RC_BIEN);
     }
@@ -227,7 +227,7 @@ fn apuntar(o: &mut Orden, args: &shell::plantilla::Args) -> u64 {
     let que = que.join(" ");
     let motivo = args.texto("REASON").unwrap_or("");
     if que.is_empty() {
-        o.error(format_args!("APUNTA: falta qué apuntar"));
+        o.error(format_args!("{}", crate::tr(270, "NOTE: missing what to write down")));
         return o.fin(shell::RC_ERROR);
     }
     let (q, mo) = (que.as_bytes(), motivo.as_bytes());
@@ -251,13 +251,13 @@ fn apuntar(o: &mut Orden, args: &shell::plantilla::Args) -> u64 {
             Some(0) => bien += 1,
             Some(s::OCUPADO) => deprisa += 1,
             r => {
-                o.error(format_args!("no se apuntó ({:?})", r));
+                o.error(format_args!("{}", crate::trf(271, "not written down ({})", &[&alloc::format!("{:?}", r)])));
                 return o.fin(shell::RC_ERROR);
             }
         }
     }
     if deprisa > 0 {
-        o.error(format_args!("va demasiado deprisa: {} de {} no se apuntaron (se dirá cuántas se perdieron)", deprisa, veces));
+        o.error(format_args!("{}", crate::trf(272, "too fast: {} of {} were not written down (the log will say how many were lost)", &[&deprisa, &veces])));
         return o.fin(shell::RC_AVISO);
     }
     let _ = bien;

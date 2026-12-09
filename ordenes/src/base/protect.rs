@@ -36,7 +36,7 @@ pub fn principal(o: &mut Orden) -> u64 {
                 'e' | 'x' => pedir_modo |= 0o100,
                 'd' => borrable = true,
                 otra => {
-                    o.error(format_args!("\"{}\" no es una letra de protección (srwedpa)", otra));
+                    o.error(format_args!("{}", crate::trf(262, "\"{}\" is not a protection letter (srwedpa)", &[&otra])));
                     return o.fin(shell::RC_FALLO);
                 }
             }

@@ -287,3 +287,367 @@ MSG_144 (144//)
 {}; another package needs it
 MSG_145 (145//)
 Installed {}: {} (from {}), in directory {}
+MSG_146 (146//)
+missing program: Open <program>
+MSG_147 (147//)
+{}: only installed programs (SYS:Programs) open sandboxed; a loose one, not yet
+MSG_148 (148//)
+{}: it does not open ({}): a sandboxed program cannot open others, and your session must be open
+MSG_149 (149//)
+Opened {} (process {}), sandboxed: it only sees SYS:, its PROGDIR: and its Home:Apps/{} directory.
+MSG_150 (150//)
+{} is still open after {} s
+MSG_151 (151//)
+{} finished.
+MSG_152 (152//)
+done
+MSG_153 (153//)
+it already has another batch waiting
+MSG_154 (154//)
+not done
+MSG_155 (155//)
+nothing requested: {}
+MSG_156 (156//)
+Asking for an administrator password in the system window for 1 action...
+MSG_157 (157//)
+Asking for an administrator password in the system window for {} actions...
+MSG_158 (158//)
+none done: {}
+MSG_159 (159//)
+{}: done, no problems
+MSG_160 (160//)
+{}: done, {} problems
+MSG_161 (161//)
+{}: done
+MSG_162 (162//)
+All {} done.
+MSG_163 (163//)
+stopped at number {}: {}; {} done, {} not done
+MSG_164 (164//)
+the languages, in order (english, español)
+MSG_165 (165//)
+the country: dates, numbers and money
+MSG_166 (166//)
+light or dark
+MSG_167 (167//)
+the color: violet, blue, green, orange, mono, sapphire, terminal or wallpaper
+MSG_168 (168//)
+where menus go: window (in each window) or bar (at the top, like the Amiga)
+MSG_169 (169//)
+the time zone (of the machine)
+MSG_170 (170//)
+{}: there is no setting with that name (Setting LIST shows them; or file.key)
+MSG_171 (171//)
+{}: not valid as file.key (the file, inside ENV:; the key, letters, digits, _ and -)
+MSG_172 (172//)
+{}: not text
+MSG_173 (173//)
+{}: too big
+MSG_174 (174//)
+{}: not in the name table
+MSG_175 (175//)
+{} is not a valid language (or there are more than {})
+MSG_176 (176//)
+Warning: there is no LOCALE:Languages/{}.language: days and months will use the next language
+MSG_177 (177//)
+{} is not a valid country
+MSG_178 (178//)
+{}: there is no LOCALE:Countries/{}.country (List LOCALE:Countries shows the ones there are)
+MSG_179 (179//)
+{} is not valid: {}
+MSG_180 (180//)
+Settings (Setting <name> <value> puts it in ENV:; with SAVE, also in ENVARC:):
+MSG_181 (181//)
+(default)
+MSG_182 (182//)
+And any other one as file.key, with the file inside ENV: (Desktop/bar.seconds).
+MSG_183 (183//)
+{} is a machine setting ({}): changing it needs guardian to confirm, and this command cannot ask yet. Nothing was changed
+MSG_184 (184//)
+{}; using the default
+MSG_185 (185//)
+{}: (default; not in ENV:{} or ENVARC:{})
+MSG_186 (186//)
+{}: {}. Nothing was changed
+MSG_187 (187//)
+{} is too big: left untouched (fix it by hand or delete it). Nothing was changed
+MSG_188 (188//)
+is not text
+MSG_189 (189//)
+is too big
+MSG_190 (190//)
+{} {}: left untouched (fix it by hand or delete it). Nothing was changed
+MSG_191 (191//)
+the key is not valid
+MSG_192 (192//)
+the value has line breaks or other control bytes, or is too long
+MSG_193 (193//)
+the file would get too big
+MSG_194 (194//)
+{} (the text was written)
+MSG_195 (195//)
+{}: {} (in {})
+MSG_196 (196//)
+{} cannot be read: the color is left as it is
+MSG_197 (197//)
+{}: {}: the color is left as it is
+MSG_198 (198//)
+DMS bars imported from {}: {} (in {})
+MSG_199 (199//)
+What DashOS does not have or changed:
+MSG_200 (200//)
+Volumes:
+MSG_201 (201//)
+Assigns:
+MSG_202 (202//)
+(the program's directory)
+MSG_203 (203//)
+{}: the name ends with a colon, with no slashes or spaces
+MSG_204 (204//)
+{}: not assigned
+MSG_205 (205//)
+{}: it is a volume (or PROGDIR): it cannot be covered
+MSG_206 (206//)
+there is no Shell whose assigns to change
+MSG_207 (207//)
+there is no Shell whose directory to change
+MSG_208 (208//)
+{}  copied
+MSG_209 (209//)
+{}: directories nested too deeply
+MSG_210 (210//)
+nothing to copy
+MSG_211 (211//)
+{}: with several sources, the destination must be a directory
+MSG_212 (212//)
+the system does not know the time
+MSG_213 (213//)
+{}  deleted
+MSG_214 (214//)
+the current directory
+MSG_215 (215//)
+the comment is too long (224 bytes at most)
+MSG_216 (216//)
+Warning: {}: {}
+MSG_217 (217//)
+(none)
+MSG_218 (218//)
+Animated: {}
+MSG_219 (219//)
+In use: {} (dark: {}); fit {}, transition {} of {} ms, interval {}, effect {}, CPU {} %
+MSG_220 (220//)
+the same
+MSG_221 (221//)
+no
+MSG_222 (222//)
+every {} min
+MSG_223 (223//)
+{}: {} (dark: {})
+MSG_224 (224//)
+the one for all
+MSG_225 (225//)
+{} is not a valid wallpaper (Wallpaper LIST shows the ones there are)
+MSG_226 (226//)
+Warning: {} cannot be seen from here; setting it anyway
+MSG_227 (227//)
+Wallpaper: {}{}
+MSG_228 (228//)
+ (saved)
+MSG_229 (229//)
+Volume
+MSG_230 (230//)
+Size
+MSG_231 (231//)
+Used
+MSG_232 (232//)
+Free
+MSG_233 (233//)
+Full
+MSG_234 (234//)
+No installer: it is only there when DashOS starts from the USB stick (live).
+MSG_235 (235//)
+Asking an administrator to confirm installing with plan {} ...
+MSG_236 (236//)
+Not installing: not confirmed ({}).
+MSG_237 (237//)
+Not installing: sesiones is not answering.
+MSG_238 (238//)
+Installing (do not turn off the computer) ...
+MSG_239 (239//)
+Missing what to do: hueco, disco-entero, reinstalar or encoger <partition>.
+MSG_240 (240//)
+No: {}
+MSG_241 (241//)
+The installer is not answering.
+MSG_242 (242//)
+file
+MSG_243 (243//)
+files
+MSG_244 (244//)
+directory
+MSG_245 (245//)
+directories
+MSG_246 (246//)
+byte
+MSG_247 (247//)
+bytes
+MSG_248 (248//)
+Directory \"{}\"
+MSG_249 (249//)
+GRANT or REVOKE, not both
+MSG_250 (250//)
+missing program and permission: Permission {} program permission
+MSG_251 (251//)
+\"{}\" or \"{}\" is not a valid name
+MSG_252 (252//)
+Asking in the system window: grant {} the permission to {}...
+MSG_253 (253//)
+Asking in the system window: revoke from {} the permission to {}...
+MSG_254 (254//)
+Done: {} can {} ({}).
+MSG_255 (255//)
+Done: {} can no longer {} ({}).
+MSG_256 (256//)
+{} does not have the permission \"{}\" (or that permission does not exist)
+MSG_257 (257//)
+there is no permission \"{}\"
+MSG_258 (258//)
+not changed: the user said no, did not answer, or their session is not in front
+MSG_259 (259//)
+not changed ({})
+MSG_260 (260//)
+sesiones does not give it ({})
+MSG_261 (261//)
+None of your programs has been granted permissions.
+MSG_262 (262//)
+\"{}\" is not a protection letter (srwedpa)
+MSG_263 (263//)
+there are no lines of class \"{}\"; the classes: {}
+MSG_264 (264//)
+there is no log \"{}\"; there are logs of {}
+MSG_265 (265//)
+reading everyone's log needs an administrator password, and it was not given
+MSG_266 (266//)
+LAST: a number from 0 up
+MSG_267 (267//)
+{}: cannot be read ({})
+MSG_268 (268//)
+Nothing in the log matches that.
+MSG_269 (269//)
+Nothing in the log.
+MSG_270 (270//)
+NOTE: missing what to write down
+MSG_271 (271//)
+not written down ({})
+MSG_272 (272//)
+too fast: {} of {} were not written down (the log will say how many were lost)
+MSG_273 (273//)
+Warning: {} lines of the accounts cannot be understood; they do not count.
+MSG_274 (274//)
+that name does not belong to any account
+MSG_275 (275//)
+Asking in the system window for your current password and the new one...
+MSG_276 (276//)
+Password changed. Your Home: is unchanged; the old password no longer works.
+MSG_277 (277//)
+you can only change your own: another account's, with its recovery code
+MSG_278 (278//)
+not changed (it was refused, or your session is not in front)
+MSG_279 (279//)
+this program does not belong to a person with an account
+MSG_280 (280//)
+another password change is already waiting in the system window
+MSG_281 (281//)
+not changed: {}
+MSG_282 (282//)
+  deleted: can be restored until {}
+MSG_283 (283//)
+there is no account \"{}\"
+MSG_284 (284//)
+the full name, in quotes: User CREATE {} \"{}\"
+MSG_285 (285//)
+groups go with + (add) or - (remove): User GROUPS {} +photos -admin
+MSG_286 (286//)
+missing account name: User {} name
+MSG_287 (287//)
+\"{}\" is not LIST, CREATE, DELETE, RESTORE, GROUPS or PASSWORD
+MSG_288 (288//)
+nothing done: {}
+MSG_289 (289//)
+{}: done, number {}; its recovery code was shown in the system window
+MSG_290 (290//)
+stopped at number {}: {}
+MSG_291 (291//)
+DashOS {}, native Shell 1
+MSG_292 (292//)
+it is started by the name of one of its commands: {}
+MSG_293 (293//)
+Cannot read from {}: {}
+MSG_294 (294//)
+Cannot write to {}: {}
+MSG_295 (295//)
+{}: a script cannot go in a pipe or a substitution (with Execute, it can)
+MSG_296 (296//)
+not a DashOS program
+MSG_297 (297//)
+sesiones does not allow starting it
+MSG_298 (298//)
+{}: cannot start: {}
+MSG_299 (299//)
+unknown command
+MSG_300 (300//)
+no permission to run
+MSG_301 (301//)
+Set: that name or that value is not valid
+MSG_302 (302//)
+SetEnv: that name is not valid
+MSG_303 (303//)
+Path: {}: not a directory
+MSG_304 (304//)
+The current directory
+MSG_305 (305//)
+foreground
+MSG_306 (306//)
+[{}] background
+MSG_307 (307//)
+Process {}: {} ({}{})
+MSG_308 (308//)
+, broken
+MSG_309 (309//)
+No jobs running
+MSG_310 (310//)
+Break: no such job
+MSG_311 (311//)
+The last command finished fine
+MSG_312 (312//)
+The last command finished with code {}: {} ({})
+MSG_313 (313//)
+The last command finished with code {}
+MSG_314 (314//)
+Completion: the template of {} is not valid
+MSG_315 (315//)
+Timing: in {} ms, {} bytes to the console in {} ms; {} frames painted in {} ms
+MSG_316 (316//)
+Panel: this Shell has no window
+MSG_317 (317//)
+Panel: there is no room for another panel
+MSG_318 (318//)
+NewShell: SYS:System/Shell is missing
+MSG_319 (319//)
+Run: missing command
+MSG_320 (320//)
+Run: cannot start: {}
+MSG_321 (321//)
+[{}] {} finished with code {}
+MSG_322 (322//)
+{}: ended without warning (a program failure)
+MSG_323 (323//)
+{}: did not finish and was killed ({})
+MSG_324 (324//)
+{} of {}{}
+MSG_325 (325//)
+ or more
+MSG_326 (326//)
+The plugin {} failed (code {}): skipping the rest of it
+MSG_327 (327//)
+The plugin {} cannot be read: {}

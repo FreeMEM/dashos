@@ -104,7 +104,7 @@ pub fn principal(o: &mut Orden) -> u64 {
     match cajon(o, dir, args.si("ALL"), con_cajones, con_ficheros, color, 0) {
         Ok(()) => o.fin(shell::RC_BIEN),
         Err(e) => {
-            o.error_de(e, if dir.is_empty() { "el cajón actual" } else { dir });
+            o.error_de(e, if dir.is_empty() { crate::tr(214, "the current directory") } else { dir });
             o.fin(shell::RC_FALLO)
         }
     }

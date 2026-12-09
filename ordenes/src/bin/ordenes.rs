@@ -20,7 +20,7 @@ fn principal() -> u64 {
         }
         None => {
             let nombres: alloc::vec::Vec<&str> = ordenes::base::BASE.iter().map(|x| x.0).collect();
-            o.error(format_args!("se lanza por el nombre de una de sus órdenes: {}", nombres.join(", ")));
+            o.error(format_args!("{}", ordenes::trf(292, "it is started by the name of one of its commands: {}", &[&(nombres.join(", "))])));
             o.fin(shell::RC_FALLO)
         }
     }

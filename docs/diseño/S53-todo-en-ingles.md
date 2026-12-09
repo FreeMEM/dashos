@@ -249,3 +249,16 @@ del Shell en que Ana pone `english` ve ya las órdenes en inglés.
 4. Los demás programas de `usuario/src/bin/`, la caja Linux y los servicios que hablan con la persona.
 
 Los textos nuevos del centro (MSG_996 a MSG_1003, del centro que se adapta) se tradujeron al girar.
+
+**Dónde va el paso 2 (2026-12-09).** Hecho: lo común (`texto_error`, las plantillas, `--help` de las órdenes con
+opciones GNU), Paq, `Setting`, las de AmigaDOS de cada día, `User`, `Log`, `Admin`, `Permission`, `Install`,
+`Wallpaper`, `Open` y el Shell mismo (sus mensajes y los del crate `shell`). Todo en un catálogo, `shell`. Falta:
+
+- Los menús del Shell ("Pestaña nueva", "Editar"...): la prueba de los menús (`tools/guion_menus.py`,
+  `arranque_virt_menus.txt`) los busca por su nombre en castellano; se pasan con ella.
+- FKey y Exchange (sus mensajes y la ventana de Exchange).
+- Los mensajes del crate `paq` (sus fallos, las frases de los cambios y de las generaciones), que Paq enseña tal cual.
+- Las cabeceras en comentario que `Setting` escribe en los ficheros nuevos de `ENV:` (`CABECERA_TEMA`, `CABECERA_MENUS`,
+  `prefs::CABECERA_TEXTO`).
+- El Shell no cambia de idioma en marcha: un Shell abierto sigue en el suyo; las órdenes que lanza, no (cada una lee el
+  idioma al arrancar).

@@ -783,21 +783,21 @@ DashOS en marcha con 4 núcleos.
 ~│   [centro] idioma en marcha: english (España), de ENV:Sys/locale
 ~│   [shell] language: english, español (ENV:Sys/locale languages)
 ~│   [shell] languages = english, español
-~│   [shell] Setting: country: atlantida: no hay LOCALE:Countries/atlantida.country (List LOCALE:Countries enseña los que hay). No se ha cambiado nada
-~│   [shell] Setting: language: "../x" no vale como idioma (o son más de 10). No se ha cambiado nada
-~│   [shell] Setting: theme: "morado" no vale: light, dark. No se ha cambiado nada
-~│   [shell] Setting: zone es un ajuste de la máquina (SYS:Prefs/timezone): cambiarlo pide la confirmación de guardian, y esta orden aún no sabe pedirla. No se ha cambiado nada
+~│   [shell] Setting: country: atlantida: there is no LOCALE:Countries/atlantida.country (List LOCALE:Countries shows the ones there are). Nothing was changed
+~│   [shell] Setting: language: "../x" is not a valid language (or there are more than 10). Nothing was changed
+~│   [shell] Setting: theme: "morado" is not valid: light, dark. Nothing was changed
+~│   [shell] Setting: zone is a machine setting (SYS:Prefs/timezone): changing it needs guardian to confirm, and this command cannot ask yet. Nothing was changed
 ~│   [shell] zone: Europe/Madrid (SYS:Prefs/timezone)
-~│   [shell] Setting: nada: no hay un ajuste con ese nombre (Setting LIST los enseña; o fichero.clave)
-~│   [shell] Setting: ENV:roto: no es texto; se usa lo de serie
-~│   [shell] Setting: ENV:roto no es texto: no se toca (arréglalo a mano o bórralo). No se ha cambiado nada
-~│   [shell] Setting: ENV:enorme es demasiado grande: no se toca (arréglalo a mano o bórralo). No se ha cambiado nada
-~│   [shell] Desktop/bar.seconds: yes (en RAM:Env/Desktop/bar y Home:Prefs/Env-Archive/Desktop/bar)
+~│   [shell] Setting: nada: there is no setting with that name (Setting LIST shows them; or file.key)
+~│   [shell] Setting: ENV:roto: not text; using the default
+~│   [shell] Setting: ENV:roto is not text: left untouched (fix it by hand or delete it). Nothing was changed
+~│   [shell] Setting: ENV:enorme is too big: left untouched (fix it by hand or delete it). Nothing was changed
+~│   [shell] Desktop/bar.seconds: yes (in RAM:Env/Desktop/bar and Home:Prefs/Env-Archive/Desktop/bar)
 ~│   [shell] Desktop/bar.seconds: yes (ENV:Desktop/bar seconds)
 # La apariencia que Ana tenía guardada a mano y mal (modo morado): al entrar, el centro la lee de ENV: y deja el tema.
 ~│   [archivos] ENV:Desktop/appearance con el nombre de antes (Escritorio/apariencia): pasado a ENV:Desktop/appearance
 ~│   [centro] ENV:Desktop/appearance: mode "morado" no es light ni dark; se queda el tema que hay
-~│   [shell] theme: dark (en RAM:Env/Desktop/appearance)
+~│   [shell] theme: dark (in RAM:Env/Desktop/appearance)
 ~│   [centro] tema en marcha: oscuro, color Del fondo, de ENV:Desktop/appearance; en el compositor: sí
 ~│   [centro] tema en marcha: claro, color Del fondo, de ENV:Desktop/appearance; en el compositor: sí
 ~│   [ajustes] tema del sistema: claro, color c44e68
@@ -805,7 +805,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [centro] tema en marcha: oscuro, color Del fondo, de ENV:Desktop/appearance; en el compositor: sí
 ~│   [ajustes] tema del sistema: oscuro, color c44e68
 ~│   [barra] tema del sistema: oscuro, color c44e68
-~│   [shell] language: español (en RAM:Env/Sys/locale)
+~│   [shell] language: español (in RAM:Env/Sys/locale)
 ~│   [centro] idioma en marcha: español (España), de ENV:Sys/locale
 # S27, oleada 3: los avisos y el centro de control con la orden `Setting`: el centro los aplica en marcha (los avisos, a
 # la barra; el centro de control, al panel), y vuelven al quitar el fichero.
