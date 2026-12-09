@@ -70,7 +70,8 @@ segundo gancho, `PreTransaction`, la pide a DashOS por el agente y espera (con u
 ## Por hacer, en orden
 
 1. Que `pacman -S` funcione en la caja de x86 y que lo instalado dure entre arranques (S44 lo da por no probado).
-2. L8: lo que falta para que lo instalado salga en el lanzador con la caja apagada y en el dock con su icono.
+2. L8: lo que falta para que lo instalado salga en el lanzador con la caja apagada y en el dock con su icono. Hecho
+   (2026-12-09).
 3. El gancho de `pacman` y la vigilancia de Flatpak; la lista al arrancar.
 4. Flatpak con Flathub en la caja (S7 lo quería de serie).
 5. `Paq` con los mundos: buscar, instalar, quitar, listar y actualizar en Linux por el agente.

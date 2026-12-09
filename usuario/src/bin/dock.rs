@@ -656,8 +656,13 @@ fn lanzar_caja(c: &mut Cliente, orden: u32, ruta: &str) -> i32 {
 /// archivos (`AmigaOS:` es `SYS:Amiga/AmigaOS`, donde lo pone el disco), con `iconos_cajas`. `None` si no lo hay o no se
 /// entiende.
 fn icono_amiga(programa: &str) -> Option<kit::imagen::Imagen> {
-    // L7: los de la caja Linux (`linux:<id>`), su PNG en `SYS:Iconos/Linux` (de `caja_linux_invitado.py`).
+    // L7: los de la caja Linux (`linux:<id>`). L8: el de la lista que da la caja (la del invitado, o la que guardó la
+    // última vez: así sale también lo instalado después de hacer la imagen); si no, su PNG en `SYS:Iconos/Linux` (de
+    // `caja_linux_invitado.py`).
     if let Some(id) = programa.strip_prefix(ajustes::PREFIJO_LINUX) {
+        if let Some(img) = icono_de_la_caja_linux(id) {
+            return Some(img);
+        }
         let camino = alloc::format!("Iconos/Linux/{}.png", id);
         let ses = Sesion::abrir()?;
         let (e, _, leidos, _, total) = ses.pedir(a::LEER_NOMBRE, 1, 0, a::VENTANA as u64, camino.as_bytes());
@@ -690,6 +695,41 @@ fn icono_amiga(programa: &str) -> Option<kit::imagen::Imagen> {
             None
         }
     }
+}
+
+/// L8: el icono de `id` en la lista de programas de la caja Linux (`PROGRAMAS_LINUX`, por `sesiones`). Espera poco: la
+/// caja contesta en seguida (con lo guardado si Linux no ha arrancado); sin caja, nada.
+fn icono_de_la_caja_linux(id: &str) -> Option<kit::imagen::Imagen> {
+    const VA_PROGRAMAS_LINUX: usize = VA + (8 << 32);
+    const MAX: usize = 32 << 20;
+    let (lectura, suyo) = dashos::canal_crear();
+    if dashos::canal_escribir(SESIONES(), &s::PROGRAMAS_LINUX.to_le_bytes(), &[suyo]) != 0 {
+        dashos::cerrar(lectura);
+        return None;
+    }
+    let mut r = [0u8; 8];
+    let mut ll = [0u32; 1];
+    let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 500_000);
+    dashos::cerrar(lectura);
+    if n != 8 || k != 1 || i32::from_le_bytes(r[0..4].try_into().unwrap()) != 0 {
+        if k == 1 {
+            dashos::cerrar(ll[0]);
+        }
+        return None;
+    }
+    let largo = u32::from_le_bytes(r[4..8].try_into().unwrap()) as usize;
+    let proyectada = largo <= MAX && dashos::memoria_proyectar(ll[0], VA_PROGRAMAS_LINUX, false) == 0;
+    dashos::cerrar(ll[0]);
+    if !proyectada {
+        return None;
+    }
+    // SAFETY: la memoria que da la caja, proyectada aquí para leer, de al menos `largo` bytes (lo dice ella).
+    let b = unsafe { core::slice::from_raw_parts(VA_PROGRAMAS_LINUX as *const u8, largo) };
+    let img = s::lista_programas_linux(b)
+        .and_then(|(_, mut iconos)| iconos.find(|(i, _)| *i == id))
+        .and_then(|(_, png)| kit::png::leer(png, 512 * 512).ok());
+    dashos::memoria_quitar(VA_PROGRAMAS_LINUX);
+    img
 }
 
 // --- Pintar ------------------------------------------------------------------------------------------------------
