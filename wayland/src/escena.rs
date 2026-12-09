@@ -489,6 +489,9 @@ pub struct Xdg {
     pub pedidos: Vec<u32>,
     /// Maximizada por el compositor: dónde estaba antes.
     pub antes_de_maximizar: Option<(i32, i32)>,
+    /// El margen de su geometría al maximizarla: si al volver es otro (Firefox quita su sombra maximizado y la pone al
+    /// volver), el sitio de antes se corrige con la diferencia.
+    pub margen_al_maximizar: (i32, i32),
     /// A pantalla completa (`set_fullscreen`): dónde estaba antes. Tapa su salida entera, sin la barra de DashOS y por
     /// encima de las capas de arriba (la barra y el dock), si es la de más arriba.
     pub antes_de_pantalla: Option<(i32, i32)>,
@@ -4014,11 +4017,14 @@ impl<M: Memorias> Escena<M> {
         let nuevo = match (si, x.antes_de_maximizar) {
             (true, None) => {
                 x.antes_de_maximizar = Some(sitio);
+                x.margen_al_maximizar = (g.x, g.y);
                 origen
             }
             (false, Some(antes)) => {
                 x.antes_de_maximizar = None;
-                antes
+                // Con el margen de ahora: cuando vuelva el de antes, `set_window_geometry` la deja donde estaba.
+                let (mx, my) = x.margen_al_maximizar;
+                (antes.0 + mx - g.x, antes.1 + my - g.y)
             }
             _ => return,
         };

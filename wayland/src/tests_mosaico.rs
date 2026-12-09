@@ -348,4 +348,11 @@ fn el_margen_de_la_geometria_no_mueve_lo_que_se_ve() {
     e.empezar(22, xdg_surface::req::SET_WINDOW_GEOMETRY).int(0).int(0).int(90).int(90).fin();
     mandar(&mut escena, &mut con, 1, &e);
     assert_eq!(sitio(&escena, 20), Some((0, 0)));
+    // Vuelve: a su sitio de antes; con la sombra otra vez (margen 10), lo que se ve, donde estaba antes de maximizar.
+    let antes = escena.clientes[&1].xdg[&22].antes_de_maximizar.unwrap();
+    escena.maximizar_esta((1, 20), false, &mut out);
+    let mut e = Escritor::new();
+    e.empezar(22, xdg_surface::req::SET_WINDOW_GEOMETRY).int(10).int(10).int(80).int(80).fin();
+    mandar(&mut escena, &mut con, 1, &e);
+    assert_eq!(sitio(&escena, 20), Some(antes));
 }
