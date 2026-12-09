@@ -21,6 +21,7 @@ pub static MAPA_TECLADO: &[u8] = concat!(include_str!("../teclados/es.xkb"), "\0
 pub mod aspecto;
 pub mod atajos;
 pub mod canal;
+pub mod cursores;
 pub mod escena;
 pub mod menus;
 pub mod mosaico;
@@ -346,3 +347,6 @@ mod tests_pintor;
 
 #[cfg(test)]
 mod tests_mosaico;
+
+#[cfg(test)]
+mod tests_cursores;
