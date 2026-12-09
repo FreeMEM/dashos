@@ -3130,7 +3130,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         (atr::OPCIONES, Valor::Texto(nombres.join("|"))),
         (atr::FILAS, Valor::Int(CATEGORIAS.len() as i64)),
         (atr::VALOR, Valor::Int(categoria as i64)),
-        (atr::PESO, Valor::Int(40)),
+        // S55: a su ancho; lo que sobra, para el contenido.
+        (atr::PESO, Valor::Int(0)),
         // La de navegación de Material 3: sin contenedor y la categoría elegida en una píldora, con su icono.
         (atr::ESTILO, Valor::Int(1)),
         (atr::ICONOS, Valor::Texto(ICONOS_CATEGORIAS.map(|s| s.trazado()).join("|"))),
@@ -3165,12 +3166,13 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let permisos = arbol.crear(Lista, &[(atr::OPCIONES, Valor::Texto(String::new())), (atr::FILAS, Valor::Int(4)), (atr::VALOR, Valor::Int(-1))]);
     // S55: Centro de control: cambiar el ancho del mosaico elegido, añadir uno, las columnas y volver a lo de serie.
     let cc_ancho = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(1000, "Ancho").into())), (atr::ESTILO, Valor::Int(2))]);
-    let cc_anadir = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(String::new())), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(1001, "Añadir al panel").into()))]);
+    let cc_anadir = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(String::new())), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(1001, "Añadir al panel").into())), (atr::PESO, Valor::Int(0))]);
     let cc_anadir_b = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(1002, "Añadir").into())), (atr::ESTILO, Valor::Int(1))]);
     let cc_columnas = arbol.crear(Ciclo, &[
         (atr::OPCIONES, Valor::Texto((cc_rejilla::MIN_COLUMNAS..=cc_rejilla::MAX_COLUMNAS).map(|c| alloc::format!("{}", c)).collect::<Vec<_>>().join("|"))),
         (atr::VALOR, Valor::Int(0)),
         (atr::ETIQUETA, Valor::Texto(tr(1003, "Columnas").into())),
+        (atr::PESO, Valor::Int(0)),
     ]);
     let cc_serie = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(235, "Volver a lo de serie").into())), (atr::ESTILO, Valor::Int(2))]);
     // Ajustes > Barra: el editor de las zonas (no mide nada en las demás categorías).
