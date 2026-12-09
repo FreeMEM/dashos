@@ -1110,7 +1110,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [guarda] sin ventana: el selector lo conoce como "guarda" (0), una petición mal formada -1, Pruebas entero como raíz 0, crear en Pruebas por su cuenta -12: bien
 # Un camino en vez de un nombre, dos peticiones a la vez y cancelar con la ventana en pantalla; y nombres con ':', ".."
 # y larguísimos.
-~│   [selector] guarda propone un nombre que no vale (Letra('/'), 40 bytes): el campo empezará vacío
+~│   [selector] guarda propone un nombre que no vale (Letra('/'), 38 bytes): el campo empezará vacío
 ~│   [selector] guarda pide con otra petición suya esperando: ocupado
 ~│   [selector] guarda ya no quiere (canceló o se fue): se cierra su ventana
 ~│   [selector] guarda propone un nombre que no vale (Letra(':'), 12 bytes)
