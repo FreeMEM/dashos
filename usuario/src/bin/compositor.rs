@@ -372,6 +372,10 @@ fn avisar_inactividad(escena: &mut Escena<Proyecciones>, clientes: &mut BTreeMap
     for linea in core::mem::take(&mut escena.cx.registro) {
         println!("  [compositor] commodities: {}", linea);
     }
+    // Los cursores (2026-12-09): lo que pide cada programa la primera vez y los ajustes del centro.
+    for linea in core::mem::take(&mut escena.registro_cursor) {
+        println!("  [compositor] cursor: {}", linea);
+    }
     // S10: los menús (el sitio a todos, el menú del programa activo a la barra, lo elegido a su programa).
     escena.revisar_menus();
     for linea in core::mem::take(&mut escena.mn.registro) {

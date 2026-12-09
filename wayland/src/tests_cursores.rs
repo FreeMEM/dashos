@@ -443,6 +443,10 @@ fn cursor_shape_escoge_la_forma() {
     e.empezar(17, wp_cursor_shape_device_v1::req::SET_SHAPE).uint(serie).uint(forma::TEXT).fin();
     bien(&mut escena, &mut a, 1, &e);
     assert_eq!(escena.pedido_cursor(), Some((1, Pedido::Forma(forma::TEXT))));
+    // Al registro, una vez.
+    assert_eq!(core::mem::take(&mut escena.registro_cursor), ["el cliente 1 pide la forma 9 (text)"]);
+    bien(&mut escena, &mut a, 1, &e);
+    assert!(escena.registro_cursor.is_empty());
     componer(&mut escena, &mut pantalla, 10);
     let texto = Rc::new(dibujar(Propia::Texto, 0, 2, &AMIGA));
     assert!(se_ve(&pantalla, dentro, &texto), "no se ve el cursor de texto");

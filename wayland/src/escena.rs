@@ -575,6 +575,9 @@ pub struct DeCliente {
     /// `enter` del puntero que recibió (el que tiene que traer lo que pide).
     pub cursor: Option<cursor::Pedido>,
     pub serie_entra: Option<u32>,
+    /// Lo que ya se dijo al registro de lo que pidió (un bit por forma; el 0, una superficie; el 63, oculto): cada cosa,
+    /// una vez.
+    pub cursores_dichos: u64,
 }
 
 /// Todas las superficies de todos los clientes y el orden en que se apilan.
@@ -760,6 +763,9 @@ pub struct Escena<M: Memorias> {
     pub cursores: crate::cursores::Cursores,
     cursor_visto: Option<(Rect, alloc::rc::Rc<crate::cursores::Imagen>)>,
     cursor_animado: bool,
+    /// Lo que pasa con los cursores, para el registro del compositor (la primera vez que un programa pide cada cosa, y
+    /// los ajustes del centro).
+    pub registro_cursor: Vec<alloc::string::String>,
 }
 
 /// U6: cada cuánto reciben sus avisos de `frame` las ventanas de una sesión de detrás (no se pintan, pero así no se
@@ -989,6 +995,7 @@ impl<M: Memorias> Escena<M> {
             cursores: crate::cursores::Cursores::new(TEMA_DE_SERIE),
             cursor_visto: None,
             cursor_animado: false,
+            registro_cursor: Vec::new(),
         }
     }
 

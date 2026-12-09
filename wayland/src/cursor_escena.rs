@@ -13,10 +13,11 @@
 //!   animada), se daña donde estaba y donde está.
 
 use alloc::rc::Rc;
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use super::{Cliente, Escena, PorCliente, Rect};
-use crate::cursores::{forma, Estilo, Imagen, Tamano, MAX_LADO};
+use crate::cursores::{forma, Estilo, Imagen, Tamano, MAX_LADO, NOMBRES};
 use crate::servidor::{Conexion, ErrorProtocolo};
 use crate::shm::{Bufer, Memorias, ARGB8888};
 use crate::tablas::{dashos_tema_v1, wl_pointer, wp_cursor_shape_device_v1};
@@ -209,7 +210,13 @@ impl<M: Memorias> PorCliente<'_, M> {
                     }
                 }
                 if yo.serie_entra == Some(serie) && escena.puntero.is_some_and(|p| p.0 == cliente) {
-                    yo.cursor = Some(if sup == 0 { Pedido::Oculto } else { Pedido::Superficie(sup) });
+                    let (pedido, bit) = if sup == 0 { (Pedido::Oculto, 63) } else { (Pedido::Superficie(sup), 0) };
+                    yo.cursor = Some(pedido);
+                    if yo.cursores_dichos & 1 << bit == 0 {
+                        yo.cursores_dichos |= 1 << bit;
+                        let que = if sup == 0 { String::from("oculto") } else { alloc::format!("su superficie, punta ({}, {})", punta.0, punta.1) };
+                        escena.registro_cursor.push(alloc::format!("el cliente {} pide el cursor {}", cliente, que));
+                    }
                 }
                 Some(Ok(()))
             }
@@ -224,6 +231,10 @@ impl<M: Memorias> PorCliente<'_, M> {
                 let yo = escena.clientes.get_mut(&cliente)?;
                 if yo.serie_entra == Some(serie) && escena.puntero.is_some_and(|p| p.0 == cliente) {
                     yo.cursor = Some(Pedido::Forma(f));
+                    if yo.cursores_dichos & 1 << f == 0 {
+                        yo.cursores_dichos |= 1 << f;
+                        escena.registro_cursor.push(alloc::format!("el cliente {} pide la forma {} ({})", cliente, f, NOMBRES[f as usize]));
+                    }
                 }
                 Some(Ok(()))
             }
@@ -236,6 +247,7 @@ impl<M: Memorias> PorCliente<'_, M> {
                     return Some(Err(ErrorProtocolo::new(objeto, 0, "estilo o tamaño de cursor que no existe")));
                 };
                 escena.poner_cursores(e, t);
+                escena.registro_cursor.push(alloc::format!("estilo {:?}, tamaño {:?}", e, t));
                 Some(Ok(()))
             }
             ("dashos_tema_v1", dashos_tema_v1::req::CURSORES_INSTALADOS) => {
@@ -260,6 +272,10 @@ impl<M: Memorias> PorCliente<'_, M> {
                 let datos = unsafe { core::slice::from_raw_parts(base, largo) };
                 let r = escena.cursores.poner_instaladas(t, datos);
                 escena.memorias.soltar(llave, base, largo);
+                escena.registro_cursor.push(match r {
+                    Ok(n) => alloc::format!("tema instalado: {} formas, tamaño {:?}", n, t),
+                    Err(e) => alloc::format!("tema instalado que no vale: {}", e),
+                });
                 Some(r.map(|_| ()).map_err(|e| ErrorProtocolo::new(objeto, 0, e)))
             }
             _ => None,
