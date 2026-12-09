@@ -283,10 +283,22 @@ fn colocar_en(n: &Nodo, r: Rect, recorte: Option<Rect>, out: &mut Colocacion) {
             for (l, &(w, alto)) in ls.iter().enumerate() {
                 let fin = lineas.get(l + 1).copied().unwrap_or(hijos.len());
                 let mut x = if *al_final { r.x + (r.w - w).max(0) } else { r.x };
-                for k in lineas[l]..fin {
+                // Sin `al_final`, lo que sobra en la línea se reparte entre los que crecen (por pesos, hasta su máximo);
+                // con él, cada uno a su mínimo.
+                let tramo = lineas[l]..fin;
+                let anchos = if *al_final {
+                    mins[tramo.clone()].iter().map(|m| m.0).collect()
+                } else {
+                    let total = r.w - espacio * (fin - lineas[l]) as i32 + espacio;
+                    let mn: Vec<i32> = mins[tramo.clone()].iter().map(|m| m.0).collect();
+                    let mx: Vec<i32> = ms[tramo.clone()].iter().map(|m| m.max.0).collect();
+                    let ps: Vec<u32> = ms[tramo.clone()].iter().map(|m| m.peso).collect();
+                    repartir(total, &mn, &mx, &ps)
+                };
+                for (j, k) in tramo.enumerate() {
                     let a = alto.min(ms[k].max.1).max(ms[k].min.1);
-                    colocar_en(&hijos[k], Rect::new(x, y + (alto - a) / 2, mins[k].0, a), recorte, out);
-                    x += mins[k].0 + espacio;
+                    colocar_en(&hijos[k], Rect::new(x, y + (alto - a) / 2, anchos[j], a), recorte, out);
+                    x += anchos[j] + espacio;
                 }
                 y += alto + espacio;
             }
@@ -445,6 +457,10 @@ mod pruebas_s55 {
         assert_eq!(c.hojas[2].rect, Rect::new(30, 40, 80, 30));
         let n = Nodo::Flujo { espacio: 10, al_final: true, ancho: 200, hijos: botones() };
         assert_eq!(medir(&n).min, (80, 70));
+        // Sin `al_final`, los que crecen llenan la línea.
+        let n = Nodo::Flujo { espacio: 10, al_final: false, ancho: 0, hijos: alloc::vec![Nodo::Hoja(Medida::elastica(80, 30)), hoja(80, 30)] };
+        let c = colocar_todo(&n, Rect::new(0, 0, 300, 30));
+        assert_eq!((c.hojas[0].rect.w, c.hojas[1].rect.x), (210, 220));
         // Nunca uno encima de otro.
         for w in [60, 100, 170, 260, 400] {
             let n = Nodo::Flujo { espacio: 10, al_final: false, ancho: w, hijos: botones() };

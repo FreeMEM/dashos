@@ -900,7 +900,11 @@ impl Clase for Ciclo {
         let ancho = Self::opciones(attrs).iter().map(|o| ctx.regular.medir(o, tam).ancho).max().unwrap_or(0);
         // El relleno delante (16 con Material 3), 16 hasta la flecha, su hueco de 24 y lo que queda hasta el borde (12).
         let md = tema::medidas();
-        Medida { min: (ancho + md.campo_relleno + 16 + 24 + md.campo_relleno - 4, md.campo), max: (SIN_MAX, md.campo), peso: 100 }
+        // S55: y no menos que su etiqueta (la que va sobre el borde), con su relleno a cada lado: si no, en una fila que
+        // baja de línea, se montaba en la de al lado.
+        let etiqueta = attrs.get(&atr::ETIQUETA).map(Valor::texto).unwrap_or_default();
+        let por_etiqueta = if etiqueta.is_empty() { 0 } else { ctx.regular.medir(&etiqueta, 12).ancho + 2 * md.campo_relleno };
+        Medida { min: ((ancho + md.campo_relleno + 16 + 24 + md.campo_relleno - 4).max(por_etiqueta), md.campo), max: (SIN_MAX, md.campo), peso: 100 }
     }
 
     fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
@@ -1054,6 +1058,8 @@ const COLUMNA: i32 = 76;
 
 /// S55: lo más ancho que pide una lista elástica (`atr::ELASTICO`).
 const ANCHO_ELASTICO: i32 = 240;
+/// S55: lo mismo en una de ajustes (la etiqueta, cortada, y su control).
+const ANCHO_ELASTICO_AJUSTES: i32 = 360;
 
 /// Estilo 2, "de ajustes" (Ajustes, 2026-12-01): cada fila "Etiqueta: valor" es un ajuste; con sí o no, un interruptor a
 /// la derecha; con otro valor, el valor y una flecha. Un clic en esa zona (`ZONA_AJUSTE` por la derecha) lo cambia, como
@@ -1110,7 +1116,7 @@ impl Clase for Lista {
         let mut w = ancho + 32 + if con_iconos { 8 } else { 0 } + if ajustes { ZONA_AJUSTE / 2 } else { 0 };
         // S55: elástica: no pide todo su texto (lo que no quepa se corta con "…").
         if attrs.get(&atr::ELASTICO).is_some_and(Valor::bool) {
-            w = w.min(ANCHO_ELASTICO);
+            w = w.min(if ajustes { ANCHO_ELASTICO_AJUSTES } else { ANCHO_ELASTICO });
         }
         Medida { min: (w, alto), max: (SIN_MAX, if crece { SIN_MAX } else { alto }), peso: 100 }
     }
@@ -1163,7 +1169,8 @@ impl Clase for Lista {
                 l.rellenar(Rect::new(fila.x + 16, fila.y, fila.w - 32, 1), t.variante_contorno);
             }
             if ajustes && es_cabecera(o) {
-                let titulo = &o[CABECERA_AJUSTES.len()..];
+                let titulo = cortar_con_puntos(f, &o[CABECERA_AJUSTES.len()..], t.letra_etiqueta, fila.w - 32);
+                let titulo = titulo.as_str();
                 // La de la lista (la regular en ajustes), del tamaño de una etiqueta, pegada a la fila de debajo.
                 let m = f.medir(titulo, t.letra_etiqueta);
                 let base = fila.y + fila_lista() - 10 - m.alto() + m.sube;
@@ -1208,9 +1215,15 @@ impl Clase for Lista {
                 x_texto = fila.x + 8 + 20 + 6;
             }
             if ajustes && let Some((etiqueta, valor)) = partir_ajuste(primera_parte) {
-                // La etiqueta a la izquierda; a la derecha, el interruptor (sí o no) o el valor con su flecha.
-                f.dibujar(l, x_texto, base, etiqueta, tam, tinta);
+                // La etiqueta a la izquierda; a la derecha, el interruptor (sí o no) o el valor con su flecha. S55: la
+                // etiqueta, cortada con "…" si no cabe antes del control; el valor, si tampoco, también.
                 let der = fila.x + fila.w - 16;
+                let control = match si_no_de(valor) {
+                    Some(_) => 52,
+                    None => (18 + f.medir(valor, tam).ancho).min((der - x_texto) / 2),
+                };
+                let etiqueta = cortar_con_puntos(f, etiqueta, tam, der - control - 12 - x_texto);
+                f.dibujar(l, x_texto, base, &etiqueta, tam, tinta);
                 let cy = fila.y + fila_lista() / 2;
                 match si_no_de(valor) {
                     Some(on) => {
@@ -1226,8 +1239,9 @@ impl Clase for Lista {
                     }
                     None => {
                         let suave = if e.desactivado { tinta } else { t.sobre_variante_superficie };
-                        let w = f.medir(valor, tam).ancho;
-                        f.dibujar(l, der - 18 - w, base, valor, tam, suave);
+                        let valor = cortar_con_puntos(f, valor, tam, control - 18);
+                        let w = f.medir(&valor, tam).ancho;
+                        f.dibujar(l, der - 18 - w, base, &valor, tam, suave);
                         // La flecha (chevron_right) en 8 × 12.
                         let p = |x: i32, y: i32| (x * 8, y * 8);
                         l.trazo(p(der - 9, cy - 6), p(der - 3, cy), 16, suave);
