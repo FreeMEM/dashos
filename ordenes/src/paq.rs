@@ -26,7 +26,8 @@ use pkg2::plan::Maquina;
 use crate::{Archivos, Orden, Sistema, di};
 
 /// La plantilla de la orden.
-pub const PLANTILLA: &str = "ACCION/A,NOMBRES/M,HOME/S,TODO/S";
+/// En inglés, como las demás órdenes del Shell (lo pidió el usuario, 2026-12-09); lo que dice, en el idioma del sistema.
+pub const PLANTILLA: &str = "ACTION/A,NAMES/M,HOME/S,ALL/S,LINUX/S";
 
 // ---------------------------------------------------------------------------------------------------------------
 // El disco de DashOS.
@@ -145,17 +146,17 @@ enum Que {
 
 fn que_es(t: &str) -> Option<Que> {
     Some(match t.to_ascii_lowercase().as_str() {
-        "instalar" | "install" | "in" => Que::Instalar,
-        "quitar" | "remove" | "rm" => Que::Quitar,
-        "buscar" | "search" | "se" => Que::Buscar,
+        "install" | "in" => Que::Instalar,
+        "remove" | "rm" => Que::Quitar,
+        "search" | "se" => Que::Buscar,
         "info" => Que::Info,
-        "actualizar" | "upgrade" | "up" => Que::Actualizar,
-        "generaciones" | "generations" | "gen" => Que::Generaciones,
-        "volver" | "rollback" | "back" => Que::Volver,
-        "limpiar" | "clean" => Que::Limpiar,
+        "upgrade" | "up" => Que::Actualizar,
+        "generations" | "gen" => Que::Generaciones,
+        "rollback" | "back" => Que::Volver,
+        "clean" => Que::Limpiar,
         "repos" => Que::Repos,
-        "claves" | "keys" => Que::Claves,
-        "lista" | "list" | "ls" => Que::Lista,
+        "keys" => Que::Claves,
+        "list" | "ls" => Que::Lista,
         _ => return None,
     })
 }
@@ -195,14 +196,14 @@ fn fallar(o: &mut Orden, f: &Fallo) -> u64 {
 
 pub fn principal(o: &mut Orden) -> u64 {
     let args = o.repartir(PLANTILLA);
-    let Some(que) = args.texto("ACCION").and_then(que_es) else {
+    let Some(que) = args.texto("ACTION").and_then(que_es) else {
         o.error(format_args!(
-            "no sé qué hacer: Paq Instalar, Quitar, Buscar, Info, Lista, Actualizar, Generaciones, Volver, Limpiar, Repos o Claves (en inglés: install, remove, search, info, list, upgrade, generations, rollback, clean, repos, keys)"
+            "no sé qué hacer: Paq Install, Remove, Search, Info, List, Upgrade, Generations, Rollback, Clean, Repos o Keys"
         ));
         return o.fin(shell::RC_ERROR);
     };
-    let nombres: Vec<String> = args.varios("NOMBRES").to_vec();
-    let (home, todo) = (args.si("HOME"), args.si("TODO"));
+    let nombres: Vec<String> = args.varios("NAMES").to_vec();
+    let (home, todo) = (args.si("HOME"), args.si("ALL"));
     let (nivel, para) = donde(home);
     match que {
         Que::Repos => repos(o),
@@ -214,6 +215,13 @@ pub fn principal(o: &mut Orden) -> u64 {
         Que::Instalar | Que::Quitar | Que::Actualizar | Que::Volver | Que::Limpiar => {
             if matches!(que, Que::Instalar | Que::Quitar) && nombres.is_empty() {
                 o.error(format_args!("¿qué paquete? Paq {} <nombre>", if que == Que::Instalar { "Instalar" } else { "Quitar" }));
+                return o.fin(shell::RC_ERROR);
+            }
+            if args.si("LINUX") && matches!(que, Que::Instalar | Que::Quitar) {
+                return en_linux(o, que == Que::Instalar, &nombres);
+            }
+            if args.si("LINUX") {
+                o.error(format_args!("en la caja Linux, Paq solo instala y quita (actualizar es pacman -Syu, con su instantánea: aún no)"));
                 return o.fin(shell::RC_ERROR);
             }
             if home { en_home(o, que, &nombres, todo) } else { para_todos(o, que, &nombres, todo) }
@@ -356,6 +364,61 @@ fn para_todos(o: &mut Orden, que: Que, nombres: &[String], todo: bool) -> u64 {
     o.error(format_args!("no se hace nada: {} (el detalle, en Registro)", por));
     o.resultado2 = e;
     o.fin(shell::RC_ERROR)
+}
+
+/// S48, paso 5: instalar o quitar paquetes de Arch en la caja Linux (`LINUX`). Como lo de todos: la tanda, con la
+/// contraseña de un administrador (`linux-instalar`, `linux-quitar`); `sesiones` se la pasa a la caja, cuyo agente lo
+/// hace con `pacman`. Luego se espera a verlo en lo que dice el gancho de `pacman` (`PAQUETES_LINUX`).
+fn en_linux(o: &mut Orden, instalar: bool, nombres: &[String]) -> u64 {
+    if let Some(malo) = nombres.iter().find(|n| !dashos::tanda::palabra_de_pacman(n)) {
+        o.error(format_args!("\"{}\" no es el nombre de un paquete de Arch (letras minúsculas, cifras y @ . _ + -)", malo));
+        return o.fin(shell::RC_ERROR);
+    }
+    let accion = if instalar { "linux-instalar" } else { "linux-quitar" };
+    let texto = nombres.iter().map(|n| format!("{accion} {n}")).collect::<Vec<_>>().join("\n");
+    di!(o, "Plan para la caja Linux (Arch, con pacman):\n");
+    for (i, n) in nombres.iter().enumerate() {
+        di!(o, "  {}. {} {}\n", i + 1, if instalar { "Instalar" } else { "Quitar" }, n);
+    }
+    di!(o, "Se pide en la ventana del sistema la contraseña de un administrador...\n");
+    o.vaciar();
+    let Some(r) = crate::base::administrar::pedir_tanda(texto.as_bytes()) else {
+        o.error(format_args!("sesiones no contesta"));
+        return o.fin(shell::RC_ERROR);
+    };
+    if !(r.estado == 0 && r.hechas == r.total && r.total > 0) {
+        let por = match r.estado {
+            dashos::protocolo::sesiones::PROTEGIDO => "no se confirmó con la contraseña de un administrador",
+            dashos::protocolo::sesiones::OCUPADO => "ya hay otra tanda esperando",
+            dashos::protocolo::sesiones::NO_EXISTE => "no hay caja Linux",
+            _ => "no se pudo",
+        };
+        o.error(format_args!("no se hace nada: {} (el detalle, en Registro)", por));
+        o.resultado2 = r.estado;
+        return o.fin(shell::RC_ERROR);
+    }
+    di!(o, "Pedido a la caja Linux: pacman lo hace ahora (lo que dice, en el registro de la caja).\n");
+    o.vaciar();
+    // Se mira cada 2 s, hasta 5 minutos (la caja puede estar arrancando, y pacman baja de la red).
+    let esta = |t: &str, n: &str| t.lines().any(|l| l.split('\t').next() == Some(n));
+    let hasta = dashos::ahora_us() + 300_000_000;
+    loop {
+        let t = paquetes_linux().unwrap_or_default();
+        if nombres.iter().all(|n| esta(&t, n) == instalar) {
+            for n in nombres {
+                match t.lines().find(|l| l.split('\t').next() == Some(n.as_str())) {
+                    Some(l) => di!(o, "Hecho: {} {} en la caja Linux.\n", n, l.split('\t').nth(1).unwrap_or("")),
+                    None => di!(o, "Hecho: {} quitado de la caja Linux.\n", n),
+                }
+            }
+            return o.fin(shell::RC_BIEN);
+        }
+        if dashos::ahora_us() >= hasta {
+            o.error(format_args!("pacman no ha acabado en 5 minutos o no pudo (¿no existe el paquete?): mira Paq List luego"));
+            return o.fin(shell::RC_ERROR);
+        }
+        dashos::dormir_us(2_000_000);
+    }
 }
 
 fn generaciones(o: &mut Orden, nivel: &Nivel, para: &str) -> u64 {

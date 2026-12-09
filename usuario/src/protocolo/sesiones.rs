@@ -242,6 +242,11 @@ pub const PROGRAMAS_LINUX: u32 = 37;
 /// (`pacman -Qe`, lo que el agente le dijo la última vez; con Linux apagado, lo que guardó). Como `PROGRAMAS_LINUX`: la
 /// caja contesta un i32 (0) y un u32 (lo que mide) con una memoria solo de leer: una línea por paquete, "nombre\tversión".
 pub const PAQUETES_LINUX: u32 = 39;
+/// S48, paso 5: solo de `sesiones` a la caja Linux (por la llave de `ESCUCHAR_LANZAR`), tras una tanda confirmada con la
+/// contraseña de un administrador (`linux-instalar`, `linux-quitar`): orden, qué (u8: 1 instalar, 2 quitar), largo (u8),
+/// dos bytes sin usar y el nombre del paquete (`tanda::palabra_de_pacman`). La caja se lo pasa a su agente, que lo hace
+/// con `pacman`; no contesta: lo que cambia llega por el gancho de `pacman` (`PAQUETES_LINUX`).
+pub const PACMAN_LINUX: u32 = 41;
 
 /// Lee lo que da la caja con `PROGRAMAS_LINUX`: la lista, en el formato de `SYS:Prefs/Menu/Linux` (una línea por programa:
 /// nombre del `.desktop`, lo que se ve y el comentario, separados por tabuladores), y los iconos, (nombre, PNG). El

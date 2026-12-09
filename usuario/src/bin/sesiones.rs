@@ -1549,6 +1549,9 @@ fn seguir_tanda(
                     if a.objetivo > u32::MAX as u64 { (NO_EXISTE, 0) } else if dashos::canal_escribir(l, &m, &[]) == 0 { (BIEN, a.objetivo) } else { (NO_EXISTE, 0) }
                 }
             },
+            // S48, paso 5: a la caja Linux, que se lo pasa a su agente (y se enciende si estaba apagada). No espera a
+            // `pacman`: quien lo pidió (`Paq`) lo ve llegar por el gancho de `pacman`.
+            x if tanda::es_de_linux(x) => pedir_pacman(x == "linux-instalar", a.paq()),
             "comprobar" if comprobando.is_some() => (dashos::protocolo::archivos::EN_USO, 0),
             // S8: las de Paq, seguidas, al servicio `paq`, que las hace juntas; su respuesta llega luego (`MARCA_PAQ`).
             x if tanda::es_de_paq(x) && comprobando.is_some() => (dashos::protocolo::archivos::EN_USO, 0),
@@ -1589,6 +1592,23 @@ fn seguir_tanda(
         }
     }
     true
+}
+
+/// S48, paso 5: manda a la caja Linux que instale o quite con `pacman` el paquete `nombre` (ya comprobado por
+/// `tanda::leer`). Sin caja, `NO_EXISTE`.
+fn pedir_pacman(instalar: bool, nombre: &[u8]) -> (i32, u64) {
+    let oyente = OYENTE_LINUX.load(core::sync::atomic::Ordering::Acquire);
+    if oyente == 0 || nombre.is_empty() || nombre.len() > MAX_PROGRAMA_LINUX {
+        return (NO_EXISTE, 0);
+    }
+    let mut m = [0u8; 8 + MAX_PROGRAMA_LINUX];
+    m[0..4].copy_from_slice(&PACMAN_LINUX.to_le_bytes());
+    m[4] = if instalar { 1 } else { 2 };
+    m[5] = nombre.len() as u8;
+    m[8..8 + nombre.len()].copy_from_slice(nombre);
+    let r = dashos::canal_escribir(oyente, &m[..8 + nombre.len()], &[]);
+    println!("  [sesiones] pide a la caja Linux {} {}: {}", if instalar { "instalar" } else { "quitar" }, core::str::from_utf8(nombre).unwrap_or("?"), r);
+    if r == 0 { (BIEN, 0) } else { (NO_EXISTE, 0) }
 }
 
 /// Apunta el resultado de la acción en que va la tanda (al registro también). Devuelve si se sigue: si falló, la tanda
@@ -3571,6 +3591,12 @@ fn principal() -> u64 {
                                     if tanda::es_de_paq(a.nombre()) && sp::CANAL.load(core::sync::atomic::Ordering::Relaxed) == 0 {
                                         e = NO_EXISTE;
                                         por = Texto16::de(format_args!("la línea {}: no está el servicio de paquetes", i + 1));
+                                        break;
+                                    }
+                                    // S48, paso 5: las de la caja Linux, solo si hay caja (si no, no se pregunta).
+                                    if tanda::es_de_linux(a.nombre()) && OYENTE_LINUX.load(core::sync::atomic::Ordering::Acquire) == 0 {
+                                        e = NO_EXISTE;
+                                        por = Texto16::de(format_args!("la línea {}: no hay caja Linux", i + 1));
                                         break;
                                     }
                                     if !matches!(a.nombre(), "crear" | "borrar" | "devolver" | "meter" | "sacar") {

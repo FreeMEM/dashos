@@ -303,3 +303,9 @@ AmigaOS (los autodocs de `commodities.library` y el capítulo de Commodities Exc
   compositor bien; faltan las mismas 12 líneas de GTK, Firefox y la partición de 6135 MB, del disco de programas
   grandes, que no está en esta máquina; parada por su PID. No comprobado: la línea en el registro de la concesión al
   Shell (el fichero de seguridad tras la prueba empieza después; las de `commodity-prueba` sí están).
+
+### 2026-12-09: Exchange, en inglés
+
+La orden `Exchange` pasa al inglés, como las demás del Shell (lo pidió el usuario): plantilla `ACTION,NAME`; acciones
+`LIST`, `ENABLE`, `DISABLE`, `SHOW`, `REMOVE`, `CLICKTOFRONT CLICK|DOUBLECLICK` y `AUTOPOINT YES|NO`. Las palabras en
+español ya no valen; lo que dice sigue en español, y el fichero de ajustes no cambia.

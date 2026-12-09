@@ -760,6 +760,18 @@ ARCH_GUIONES["./usr/local/bin/dashos-agente"] = (
     "# el Home de la persona (~/Home), no en /: la terminal abre ahí.\n"
     "export HOME=/root\n"
     "while read -r orden id <&3; do\n"
+    "  # S48, paso 5: instalar o quitar con pacman lo que pide Paq (tras la contraseña de un administrador en DashOS),\n"
+    "  # aparte, sin parar el agente; lo que sale va al registro (hvc0) y lo que cambia, por el gancho de pacman.\n"
+    "  case \"$orden\" in instalar|quitar)\n"
+    "    case \"$id\" in \"\"|-*|.*|*[!a-z0-9@._+-]*) echo \"agente: no vale: $id\" > /dev/hvc0; continue;; esac\n"
+    "    echo \"agente: pacman, $orden $id\" > /dev/hvc0\n"
+    "    if [ \"$orden\" = instalar ]; then\n"
+    "      ( [ -f /var/lib/pacman/sync/core.db ] || pacman -Sy --noconfirm; pacman -S --noconfirm --needed -- \"$id\"; echo \"agente: pacman acabó ($orden $id): $?\" ) > /dev/hvc0 2>&1 &\n"
+    "    else\n"
+    "      ( pacman -Rs --noconfirm -- \"$id\"; echo \"agente: pacman acabó ($orden $id): $?\" ) > /dev/hvc0 2>&1 &\n"
+    "    fi\n"
+    "    continue;;\n"
+    "  esac\n"
     "  case \"$orden:$id\" in abrir:*[!A-Za-z0-9._-]*|abrir:) echo \"agente: no vale: $id\" > /dev/hvc0; continue;; abrir:*) ;; *) continue;; esac\n"
     "  cd /root/Home 2>/dev/null || cd /root\n"
     "  if [ -x \"/usr/local/bin/dashos-abrir-$id\" ]; then\n"
@@ -821,7 +833,7 @@ for d in $DASHOS_CAJONES_DESKTOP; do
 done
 echo fin
 """
-# S48, paso 3: los paquetes de Arch instalados a petición, para `Paq Lista`: "paquetes", una línea "q", el nombre y la
+# S48, paso 3: los paquetes de Arch instalados a petición, para `Paq List`: "paquetes", una línea "q", el nombre y la
 # versión (separados por tabuladores) por cada uno, y "fin". La base es la de pacman: DashOS solo guarda una copia.
 ARCH_GUIONES["./usr/local/bin/dashos-paquetes"] = (
     "#!/bin/sh\n# Los paquetes de Arch instalados a petición, para Paq (los lee la caja por hvc1).\n"

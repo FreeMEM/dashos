@@ -220,14 +220,14 @@ marcados con "decidido". No son errores: son choques con el principio nuevo, que
 - Dice: órdenes `Instalar`, `Quitar`, `Buscar`, `Actualizar` y `Volver` (S8:54-55). Pero elegir una generación de la
   lista (S8:195-196) y limpiar a mano (S8:198, "Ajustes dice cuánto ocupa y deja limpiar") no tienen orden.
 - Falla: B.
-- Cambio: añadir `Paq Generaciones`, `Paq Volver <n>`, `Paq Limpiar` y `Paq Info <nombre>` (versión, permisos que
+- Cambio: añadir `Paq Generations`, `Paq Rollback <n>`, `Paq Clean` y `Paq Info <nombre>` (versión, permisos que
   pide, ficheros).
 
 **H29. Repositorios y claves de confianza: no se dice dónde están ni cómo se cambian.**
 - Dice: "las que añada un administrador" (S8:56-57; S6:101). No hay fichero ni orden.
 - Falla: B.
 - Cambio: la lista de repositorios y las claves, en ficheros de texto en `Estado:`, un fichero por clave. Órdenes
-  `Paq Repos` y `Paq Claves`. Añadir sigue siendo acción de administrador.
+  `Paq Repos` y `Paq Keys`. Añadir sigue siendo acción de administrador.
 
 **H30. No se dice dónde se instala de serie.**
 - Dice: `Paquetes:` (de todos, con administrador) o `Home:` (del usuario, sin él) (S8:43, 135; S4b:213).

@@ -12,7 +12,7 @@ de la caja Linux no se le escapa. Donde choque con S8, manda este.
 
 | Mundo | Cómo se instala hoy |
 |---|---|
-| Nativo de DashOS | `Paq Instalar <nombre>` en el Shell, del repositorio de pruebas (`Work:Repos`) |
+| Nativo de DashOS | `Paq Install <nombre>` en el Shell, del repositorio de pruebas (`Work:Repos`) |
 | Amiga 68k | Ninguna manera, salvo copiarlo al hacer la imagen |
 | Linux | `pacman -S` a mano en foot, como root. Con la caja en marcha, lo instalado sale en el lanzador con su icono (el agente mira los `.desktop` cada 5 s); con la caja apagada y en el dock, no (tarea L8 de `docs/CAJA_LINUX_X86_LOOP.md`). Flatpak, sin instalar en la caja |
 
@@ -21,7 +21,7 @@ de la caja Linux no se le escapa. Donde choque con S8, manda este.
 1. **Paq es la única puerta.** Desde el Shell (`Paq`) y desde Hangar, que es su cara gráfica y le pide a `Paq`, se busca,
    se instala, se quita y se actualiza en los tres mundos.
 2. **`pacman` y `flatpak` a mano siguen funcionando, y `Paq` se entera.** Quien abre foot y escribe `pacman -S` no
-   rompe nada: el programa sale en el lanzador y `Paq Lista` lo enseña, marcado como de Linux.
+   rompe nada: el programa sale en el lanzador y `Paq List` lo enseña, marcado como de Linux.
 
 ## Cómo
 
@@ -51,10 +51,10 @@ segundo gancho, `PreTransaction`, la pide a DashOS por el agente y espera (con u
 
 ### Qué ve el usuario
 
-- `Paq Buscar gimp` y Hangar: un resultado por mundo donde exista, con su origen a la vista ("DashOS", "Amiga",
+- `Paq Search gimp` y Hangar: un resultado por mundo donde exista, con su origen a la vista ("DashOS", "Amiga",
   "Flathub", "Arch").
-- `Paq Instalar gimp`: si está en varios, el orden de abajo, o pregunta si se pide (`ELEGIR`).
-- `Paq Lista`, `Paq Quitar`, `Paq Actualizar`: los tres mundos juntos; actualizar Linux es `pacman -Syu` (con su
+- `Paq Install gimp`: si está en varios, el orden de abajo, o pregunta si se pide (`ELEGIR`).
+- `Paq List`, `Paq Remove`, `Paq Upgrade`: los tres mundos juntos; actualizar Linux es `pacman -Syu` (con su
   instantánea) y `flatpak update`.
 
 ## Confirmado por el usuario (2026-12-08, después)
@@ -76,8 +76,13 @@ segundo gancho, `PreTransaction`, la pide a DashOS por el agente y espera (con u
    (2026-12-09): `/etc/pacman.d/hooks/dashos.hook` toca `/run/dashos-paquetes` tras cada transacción; el agente mira eso
    y `/var/lib/pacman/local` cada 5 s y manda `pacman -Qe` ("paquetes", "q\tnombre\tversión", "fin"); la caja guarda
    la lista en su cajón (`paquetes`) y la da por `sesiones` (`PAQUETES_LINUX`) a cualquier programa de una persona;
-   `Paq Lista` enseña lo de DashOS (para todos y para ti) y lo de Linux. Falta Flatpak (no está en la caja aún).
+   `Paq List` enseña lo de DashOS (para todos y para ti) y lo de Linux. Falta Flatpak (no está en la caja aún).
 4. Flatpak con Flathub en la caja (S7 lo quería de serie).
-5. `Paq` con los mundos: buscar, instalar, quitar, listar y actualizar en Linux por el agente.
+5. `Paq` con los mundos: buscar, instalar, quitar, listar y actualizar en Linux por el agente. Instalar, quitar y listar,
+   hechos (2026-12-09): `Paq Install|Remove <nombres> LINUX` pide una tanda (`linux-instalar`, `linux-quitar`) con la
+   contraseña de un administrador; `sesiones` la pasa a la caja (`PACMAN_LINUX`) y su agente hace `pacman -S --needed` o
+   `pacman -Rs`, aparte; `Paq` espera (hasta 5 min) a verlo en la lista del gancho. El nombre se comprueba en la tanda,
+   en la caja y en el agente (minúsculas, cifras y `@ . _ + -`, sin empezar por `-` ni `.`). Falta: buscar en Arch,
+   elegir el mundo solo (sin `LINUX`, con el orden de arriba) y actualizar (con la instantánea, paso 6).
 6. La instantánea antes de tocar Arch.
 7. Amiga en `Paq` (S8 lo tiene diseñado) y Hangar como cara de `Paq` (proyecto Hangar).

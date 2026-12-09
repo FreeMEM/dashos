@@ -73,8 +73,8 @@ Una caja por persona sobre una base común, como toolbox de Silverblue:
 De NixOS se toma la idea, no el lenguaje ni el almacén: **una lista de texto con lo que una persona quiere tener**
 (`Home:Prefs/Paq/Lista`, una línea por programa con su mundo: `dashos:editor`, `amiga:HippoPlayer`, `flatpak:org.gimp.GIMP`,
 `arch:ripgrep`), y otra igual para todo el sistema en `Estado:`. `Paq` la cumple: instala lo que falta y quita lo que
-sobra. Cada cambio es una generación nueva, y `Paq Volver` vuelve a la anterior. Copiar esa lista a otra máquina deja
-los programas igual, en los tres mundos. Lo que se instala a mano (`Paq Instalar`, `pacman -S`, `flatpak install`) se
+sobra. Cada cambio es una generación nueva, y `Paq Rollback` vuelve a la anterior. Copiar esa lista a otra máquina deja
+los programas igual, en los tres mundos. Lo que se instala a mano (`Paq Install`, `pacman -S`, `flatpak install`) se
 apunta en la lista solo (S48: `Paq` se entera).
 
 Lo que no se toma de NixOS: el lenguaje Nix, el almacén con huellas (`/nix/store`) y recompilar desde la receta. Es
@@ -87,7 +87,7 @@ caja Linux), DashOS lo ve escribir; lo que no se puede impedir sin quitarle libe
 
 - **DashOS.** `Paquetes:` y `Home:Paquetes` solo los escribe el servicio `paq` (como ya es `Paquetes:`): ni la persona
   ni un programa pueden dejar ahí nada. Un programa copiado a mano a otro sitio de `Home:` no está instalado: es un
-  "suelto" (S6b), que pregunta todo, no sale en el lanzador hasta que se instale con `Paq`, y `Paq Lista` lo enseña
+  "suelto" (S6b), que pregunta todo, no sale en el lanzador hasta que se instale con `Paq`, y `Paq List` lo enseña
   aparte.
 - **Amiga.** El volumen de la caja es de DashOS (`compuesto.rs`): cada escritura en la capa de la persona por debajo
   de `C:`, `LIBS:`, `DEVS:`, `S:`, `L:`, `Fonts:`, `Locale:` o `Prefs` se apunta en un diario, con el programa que la
