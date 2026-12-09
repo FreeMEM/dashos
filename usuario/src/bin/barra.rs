@@ -12,7 +12,7 @@
 //!   como Super+A (petición `panel`, que el compositor solo le acepta a la barra).
 //!
 //! El lanzador es otra capa, arriba a la izquierda bajo su botón, con el teclado mientras se ve. Se abre con el botón
-//! o con Super sola (el compositor se lo dice con el evento `lanzador`). Enseña los programas de `Programas/` (la barra
+//! o con Super sola (el compositor se lo dice con el evento `lanzador`). Enseña los programas de `Programs/` (la barra
 //! solo ve ese cajón: su raíz en el servicio de archivos) y busca al escribir. Intro lanza el elegido por `sesiones`,
 //! que lo lanza como la persona que está delante; la barra no lanza nada por sí misma. Esc, Super o el botón lo cierran.
 //!
@@ -478,7 +478,7 @@ fn progreso_pulso(p: (Sitio, u64, Option<u64>), ahora: u64) -> (i32, bool) {
 struct Lanzador {
     lista: Lista,
     encima: Option<usize>,
-    /// Si el listado de `Programas/` falló: el porqué.
+    /// Si el listado de `Programs/` falló: el porqué.
     fallo: Option<&'static str>,
     /// Lo que mide de alto (lo fija al abrirse).
     alto: i32,
@@ -817,7 +817,7 @@ fn programas_linux(c: &mut Cliente) -> Option<(Vec<Entrada>, Vec<(String, kit::i
     r
 }
 
-/// Los programas de `Programas/` (la raíz de la barra en el servicio de archivos): los ficheros que se pueden ejecutar
+/// Los programas de `Programs/` (la raíz de la barra en el servicio de archivos): los ficheros que se pueden ejecutar
 /// y que `sesiones` le dejaría lanzar, por nombre. S43: y los de las cajas, de sus listas en los ajustes del sistema
 /// (la raíz 1, `SYS:Prefs`, solo para leer): `Menu/Amiga` y `Menu/Linux`. Sin ellas, solo los de DashOS.
 /// S51, parte 2: la clave del icono de un programa de la barra de tareas (la de su entrada, sin los argumentos de los
@@ -987,7 +987,7 @@ fn listar(c: &mut Cliente, iconos: &mut alloc::collections::BTreeMap<String, Opt
         }
         desde = siguiente;
     }
-    // El Shell nativo no está en `Programas/` sino en `SYS:System` (S4b): va en la lista con su nombre.
+    // El Shell nativo no está en `Programs/` sino en `SYS:System` (S4b): va en la lista con su nombre.
     if !programas.iter().any(|p| p == lanzables::NOMBRE_SHELL) {
         programas.push(String::from(lanzables::NOMBRE_SHELL));
     }
@@ -1027,12 +1027,12 @@ fn listar(c: &mut Cliente, iconos: &mut alloc::collections::BTreeMap<String, Opt
     resultado.map(|_| entradas)
 }
 
-/// Pide a `sesiones` que lance `Programas/<nombre>` (como quien está delante): su estado y el número del proceso.
+/// Pide a `sesiones` que lance `Programs/<nombre>` (como quien está delante): su estado y el número del proceso.
 fn lanzar(c: &mut Cliente, nombre: &str) -> (i32, u64) {
     let camino = if nombre == lanzables::NOMBRE_SHELL {
         String::from(core::str::from_utf8(lanzables::SHELL).unwrap_or("System/Shell"))
     } else {
-        alloc::format!("{}{}", core::str::from_utf8(lanzables::CAJON).unwrap_or("Programas/"), nombre)
+        alloc::format!("{}{}", core::str::from_utf8(lanzables::CAJON).unwrap_or("Programs/"), nombre)
     };
     let mut p = Vec::with_capacity(12 + camino.len());
     p.extend_from_slice(&s::LANZAR.to_le_bytes());
@@ -1888,7 +1888,7 @@ fn principal() -> u64 {
                         p
                     }
                     Err(porque) => {
-                        println!("  [barra] no puede listar Programas: {}", porque);
+                        println!("  [barra] no puede listar Programs: {}", porque);
                         la.fallo = Some(porque);
                         Vec::new()
                     }
@@ -1960,7 +1960,7 @@ fn principal() -> u64 {
             match e.mundo {
                 Mundo::DashOS => {
                     let (estado, pid) = lanzar(c, &e.clave);
-                    println!("  [barra] lanza Programas/{}: {} (proceso {})", e.clave, estado, pid);
+                    println!("  [barra] lanza Programs/{}: {} (proceso {})", e.clave, estado, pid);
                 }
                 Mundo::Amiga => println!("  [barra] pide a la caja Amiga {}: {}", e.clave, lanzar_caja(c, s::LANZAR_AMIGA, &e.clave)),
                 Mundo::Linux => println!("  [barra] pide a la caja Linux {}: {}", e.clave, lanzar_caja(c, s::LANZAR_LINUX, &e.clave)),

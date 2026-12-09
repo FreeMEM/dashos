@@ -335,9 +335,9 @@ ra_capturas = 0
 gt_mirado = 0
 gt_movida = 0
 req_dash = 0
-# El selector de ficheros desde un programa del disco (`Programas/guarda`): lo último de la prueba. Sus líneas esperadas
+# El selector de ficheros desde un programa del disco (`Programs/guarda`): lo último de la prueba. Sus líneas esperadas
 # (las que llevan alguna de estas marcas) y las demás, que tienen que haber salido antes de empezar.
-MARCAS_GUARDA = ("[guarda]", "para guarda", "Programas/guarda", "[selector] guarda ", "el usuario guarda ", "informe.txt", "el nombre del campo",
+MARCAS_GUARDA = ("[guarda]", "para guarda", "Programs/guarda", "[selector] guarda ", "el usuario guarda ", "informe.txt", "el nombre del campo",
                  # S10, Commodities: su atajo se pulsa tras guarda (abajo), así que guarda no las espera.
                  "[commodity-prueba]", "commodity Prueba se va")
 # S10, Commodities: cuántas veces se pulsó Ctrl+Alt+K (una por cada "pulsa" de la prueba, hasta 6).
@@ -1530,7 +1530,7 @@ while time.time() - inicio < total:
             captura_barra = os.environ.get("CAPTURA_BARRA")
             espera = {1: texto.count("[barra] lanzador abierto") >= 1,
                       2: '[barra] busca "ho": hola' in texto,
-                      3: "[sesiones] barra lanza Programas/hola: 0" in texto,
+                      3: "[sesiones] barra lanza Programs/hola: 0" in texto,
                       4: texto.count("[barra] lanzador abierto") >= 2,
                       5: texto.count("[barra] lanzador cerrado") >= 2,
                       6: "[panel] abierto por 2.ª vez" in texto and texto.count("[compositor] capa de panel en") >= 2,
@@ -1809,7 +1809,7 @@ while time.time() - inicio < total:
                             ultimo("pantalla de entrada pintada"))
         bloqueado_ahora = bloqueo_desde > max(ultimo("[guardian] desbloqueado"), ultimo("[guardian] entra "))
         # El explorador de archivos, al final (tras la barra), con la sesión de Ana delante y sin bloquear: el doble clic
-        # en el icono de SYS: del Workbench lo abre; luego DeCarla (no se lista), Atrás, Programas, hola (lo lanza
+        # en el icono de SYS: del Workbench lo abre; luego DeCarla (no se lista), Atrás, Programs, hola (lo lanza
         # `sesiones`), sus Propiedades (por SYS: no se cambian), la carpeta personal, Privado como lista, las
         # Propiedades de nota.txt (comentario y Archivado), buscar escribiendo, carpeta nueva (y un nombre que no vale),
         # copiar y pegar, cambiar el nombre (F2), la papelera y restaurar, las miniaturas de Wallpapers, una pestaña, otra
@@ -1867,8 +1867,8 @@ while time.time() - inicio < total:
             espera = {1: "[explorador] ventana 1 en SYS:," in texto and origen_ex(1),
                       2: "[explorador] no abre SYS:DeCarla: -12" in texto,
                       3: cuenta("[explorador] ventana 1 en SYS:,") >= 2,
-                      4: "[explorador] ventana 1 en SYS:Programas," in texto,
-                      5: "[explorador] lanza Programas/hola" in texto,
+                      4: "[explorador] ventana 1 en SYS:Programs," in texto,
+                      5: "[explorador] lanza Programs/hola" in texto,
                       6: "[explorador] ventana 1, menú:" in texto,
                       7: "[explorador] ventana 1, propiedades:" in texto,
                       8: "[explorador] ventana 1: diálogo cancelado" in texto,
@@ -1927,13 +1927,13 @@ while time.time() - inicio < total:
                     ir_ex(*sitio)
                     doble_ex()
             elif ex == 4:
-                # Paso 2 de las asignaciones: SYS: tiene ya todos sus cajones y Programas no cabe a la vista; se va por su
-                # nombre, como en el Amiga (Ctrl+L y "SYS:Programas").
+                # Paso 2 de las asignaciones: SYS: tiene ya todos sus cajones y Programs no cabe a la vista; se va por su
+                # nombre, como en el Amiga (Ctrl+L y "SYS:Programs").
                 sitio = True
                 tecla_ex("ctrl-l")
                 time.sleep(0.4)
                 tecla_ex("ctrl-a")
-                escribir_ex("SYS:Programas")
+                escribir_ex("SYS:Programs")
                 tecla_ex("ret")
             elif ex == 3:
                 sitio = en_ex(1, "Atrás")

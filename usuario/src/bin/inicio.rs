@@ -44,9 +44,9 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     // S10c: el centro de control, para ver cuánto ocupa el disco (INFO): sin derechos. S44, parte 2c: su raíz 0 es un
     // cajón suyo vacío (sin raíz no hay alta); sus ajustes van en `ENV:` y su `Home:` se lo da `sesiones` al entrar.
     ("centro", 1000, 1000, 0, "State/Services/centro"),
-    // S10: la barra, para listar los programas de su lanzador: del sistema, sin derechos y encerrada en `Programas`.
+    // S10: la barra, para listar los programas de su lanzador: del sistema, sin derechos y encerrada en `Programs`.
     // Lanzar no lo hace ella: lo hace `sesiones`, como la persona que está delante.
-    ("barra", 1, 1, 0, "Programas"),
+    ("barra", 1, 1, 0, "Programs"),
     // S27: el dock, para leer sus ajustes (`ENV:Desktop/dock` y `osd`): de Ana y sin derechos. S44, parte 2: no lee
     // nada de su raíz 0, que es un cajón suyo vacío (sin raíz no hay alta); el disco para leer y el `RAM:` de la sesión
     // se los ponen `RAICES_DE_MAS` y `sesiones`, y lo que guarda va por `sesiones`.

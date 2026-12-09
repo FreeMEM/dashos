@@ -12,7 +12,7 @@ pub struct Icono {
     pub px: Vec<u32>,
 }
 
-/// El icono de `programa` (su nombre en `Programas/`, o "linux:..." y "amiga:..." para los de las cajas) a `lado`
+/// El icono de `programa` (su nombre en `Programs/`, o "linux:..." y "amiga:..." para los de las cajas) a `lado`
 /// píxeles. `None` si no tiene.
 pub fn icono(programa: &str, lado: u32) -> Option<Icono> {
     let _ = (programa, lado);

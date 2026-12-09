@@ -1,4 +1,4 @@
-//! S6b, S36 (rama `admin-desarrollo`): las pruebas del encierro y de la tanda que hace `Programas/espera` según cómo
+//! S6b, S36 (rama `admin-desarrollo`): las pruebas del encierro y de la tanda que hace `Programs/espera` según cómo
 //! se lance (ver `bin/espera.rs`). Van en el mismo programa para no gastar el disco de pruebas, que va justo (con dos
 //! programas más, la prueba de `ficheros` "sujetar sin soltar" se quedaba sin sitio).
 //!

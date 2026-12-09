@@ -53,13 +53,13 @@ USO_FUERA = ["LEEME.txt", "Imagenes/", "DeCarla/", "Pruebas/", "Wallpapers/rota.
              "State/Services/caja-amiga/Discos/", "State/Services/caja-amiga/Libs/",
              "State/Services/caja-amiga/datos.txt",
              "State/Services/caja-amiga/Iconos/", "State/Services/caja-amiga/Iconos.info",
-             *[f"Programas/{n}" for n in ("hola", "pide", "guarda", "avisa", "espera", "cambio", "ram", "panel")]]
+             *[f"Programs/{n}" for n in ("hola", "pide", "guarda", "avisa", "espera", "cambio", "ram", "panel")]]
 # U2: un programa en el disco, para que `sesiones` lo lance desde ahí (el mismo `hola` que se construye).
 HOLA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "usuario", "target", DESTINO, "release", "hola")
 # Y `pide`: lanzado desde el disco, nace con su canal con `sesiones` y repite la prueba de U4 con su número nuevo.
 PIDE = os.path.join(os.path.dirname(HOLA), "pide")
 # La prueba de la consola de kit-c (`dash_con_*`, kit-c/pruebas/consola.c): un programa de C sin relibc que el Shell
-# lanza como `SYS:Programas/kit-consola`. La deja `make kit-c`; solo de ARM, como kit-c.
+# lanza como `SYS:Programs/kit-consola`. La deja `make kit-c`; solo de ARM, como kit-c.
 KIT_CONSOLA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "kit-consola")
 CON_KIT_CONSOLA = DESTINO.startswith("aarch64") and os.path.exists(KIT_CONSOLA)
 # POSIX nativo (docs/POSIX_LOOP.md): un programa de C con relibc, `C:posix-ficheros`, que ejecuta el guion del Shell.
@@ -588,9 +588,9 @@ PRUEBA_SHELL = "\n".join([
     "; administrador no se enseña ni se hace.",
     "Admin bloquear log",
     "Admin check log",
-    "; Lo hostil (SYS:Programas/espera, lanzado desde el Shell): listas malas y enormes, otra a la vez, cambiar la lista",
+    "; Lo hostil (SYS:Programs/espera, lanzado desde el Shell): listas malas y enormes, otra a la vez, cambiar la lista",
     "; tras mandarla, colar otra acción detrás, una que falla en medio y la contraseña mala.",
-    "SYS:Programas/espera",
+    "SYS:Programs/espera",
     "; S6b, S36: abrir encerrado, como con doble clic, y el modo de desarrollo de una aplicación: sin él no carga de",
     "; Home:Libs; con él, sí; y quitado, otra vez no.",
     "If NOT EXISTS Home:Libs",
@@ -610,14 +610,14 @@ PRUEBA_SHELL = "\n".join([
     "Open espera WAIT",
     "Permission GRANT espera desarrollo",
     "Permission",
-    "Open Programas:espera WAIT",
+    "Open Programs:espera WAIT",
     "; Lo hostil: el modo de desarrollo escrito a mano, y abrir lo que no es un programa instalado.",
     'Echo >>Home:Prefs/Permissions/concedidos "hostil desarrollo"',
     "Open SYS:System/Shell",
-    "Open Programas:../System/Shell",
+    "Open Programs:../System/Shell",
     "Open noexiste",
     "Permission REVOKE espera desarrollo",
-    "Open SYS:Programas/espera WAIT",
+    "Open SYS:Programs/espera WAIT",
     "Type Home:Apps/espera/vueltas",
     "Delete Home:Apps/espera ALL QUIET",
     "If $hice_datos EQ si",
@@ -941,16 +941,16 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         f"Prefs/Network/registro {len(RED_REGISTRO.encode())}",
         "Prefs/fuente 8",
         f"Prefs/timezone {len(ZONA)}",
-        "Programas/ cajón",
-        f"Programas/avisa {os.path.getsize(AVISA)}",
-        f"Programas/cambio {os.path.getsize(CAMBIO)}",
-        f"Programas/espera {os.path.getsize(ESPERA)}",
-        f"Programas/guarda {os.path.getsize(GUARDA)}",
-        f"Programas/hola {os.path.getsize(HOLA)}",
-        *([f"Programas/kit-consola {os.path.getsize(KIT_CONSOLA)}"] if CON_KIT_CONSOLA else []),
-        f"Programas/panel {os.path.getsize(CAMBIO)}",
-        f"Programas/pide {os.path.getsize(PIDE)}",
-        f"Programas/ram {os.path.getsize(RAM)}",
+        "Programs/ cajón",
+        f"Programs/avisa {os.path.getsize(AVISA)}",
+        f"Programs/cambio {os.path.getsize(CAMBIO)}",
+        f"Programs/espera {os.path.getsize(ESPERA)}",
+        f"Programs/guarda {os.path.getsize(GUARDA)}",
+        f"Programs/hola {os.path.getsize(HOLA)}",
+        *([f"Programs/kit-consola {os.path.getsize(KIT_CONSOLA)}"] if CON_KIT_CONSOLA else []),
+        f"Programs/panel {os.path.getsize(CAMBIO)}",
+        f"Programs/pide {os.path.getsize(PIDE)}",
+        f"Programs/ram {os.path.getsize(RAM)}",
         # `Work:` (provisional, un cajón del disco).
         "Work/ cajón",
     ]
@@ -1138,14 +1138,14 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         (f"{CAJA}/Discos/disco.adf", CAJA_ADF),
         ("Imagenes/disquete.adf", gzip.open(DISQUETE).read()),
         ("LEEME.txt", b"DashOS lee RedoxFS\n"),
-        ("Programas/hola", open(HOLA, "rb").read()),
+        ("Programs/hola", open(HOLA, "rb").read()),
     ]
     # S28: lo borrado por la caja, en su papelera tal cual; y lo que actualizó `actualiza.exe` con permiso, tres veces.
     intactos += [(f"{PAPELERA}/datos.txt", b"datos de la caja\n"), (f"{PAPELERA}/basura.txt", b"1"),
                  (f"{PAPELERA}/basura.txt.1", b"12"), (f"{PAPELERA}/{LARGO}", b"123"),
                  (f"{CAJA}/C/viejo", struct.pack(">8I", 0x3F3, 0, 0, 0, 0, 0, 0, 4))]
     if basico:
-        intactos = [("LEEME.txt", b"DashOS lee RedoxFS\n"), ("Programas/hola", open(HOLA, "rb").read())]
+        intactos = [("LEEME.txt", b"DashOS lee RedoxFS\n"), ("Programs/hola", open(HOLA, "rb").read())]
     for camino, bien in intactos:
         hay = subprocess.run([ver, disco, desde, camino], capture_output=True).stdout
         if hay != bien:
@@ -1199,7 +1199,7 @@ with tempfile.TemporaryDirectory() as t:
     for nombre, texto in (("Network/hosts", RED_HOSTS), ("Network/hora", RED_HORA), ("Network/registro", RED_REGISTRO), ("timezone", ZONA)):
         with open(os.path.join(raiz, "Prefs", *nombre.split("/")), "w") as f:
             f.write(texto)
-    os.makedirs(os.path.join(raiz, "Programas"))
+    os.makedirs(os.path.join(raiz, "Programs"))
     if os.path.exists(CATALOGO_DASH):
         cat = os.path.join(raiz, *DASH_VENTANA.split("/"), "Locale", "Catalogs", "español")
         os.makedirs(cat)
@@ -1287,37 +1287,37 @@ with tempfile.TemporaryDirectory() as t:
             with open(os.path.join(raiz, "C", nombre), "wb") as f:
                 f.write(open(origen, "rb").read())
             os.chmod(os.path.join(raiz, "C", nombre), 0o755)
-    # Los programas de prueba del lanzador (en el de usar, `Programas/` se queda vacío).
+    # Los programas de prueba del lanzador (en el de usar, `Programs/` se queda vacío).
     if not USO:
-        with open(os.path.join(raiz, "Programas", "hola"), "wb") as f:
+        with open(os.path.join(raiz, "Programs", "hola"), "wb") as f:
             f.write(open(HOLA, "rb").read())
-        os.chmod(os.path.join(raiz, "Programas", "hola"), 0o755)
-        with open(os.path.join(raiz, "Programas", "pide"), "wb") as f:
+        os.chmod(os.path.join(raiz, "Programs", "hola"), 0o755)
+        with open(os.path.join(raiz, "Programs", "pide"), "wb") as f:
             f.write(open(PIDE, "rb").read())
-        os.chmod(os.path.join(raiz, "Programas", "pide"), 0o755)
+        os.chmod(os.path.join(raiz, "Programs", "pide"), 0o755)
         if CON_KIT_CONSOLA:
-            with open(os.path.join(raiz, "Programas", "kit-consola"), "wb") as f:
+            with open(os.path.join(raiz, "Programs", "kit-consola"), "wb") as f:
                 f.write(open(KIT_CONSOLA, "rb").read())
-            os.chmod(os.path.join(raiz, "Programas", "kit-consola"), 0o755)
-        with open(os.path.join(raiz, "Programas", "guarda"), "wb") as f:
+            os.chmod(os.path.join(raiz, "Programs", "kit-consola"), 0o755)
+        with open(os.path.join(raiz, "Programs", "guarda"), "wb") as f:
             f.write(open(GUARDA, "rb").read())
-        os.chmod(os.path.join(raiz, "Programas", "guarda"), 0o755)
-        with open(os.path.join(raiz, "Programas", "avisa"), "wb") as f:
+        os.chmod(os.path.join(raiz, "Programs", "guarda"), 0o755)
+        with open(os.path.join(raiz, "Programs", "avisa"), "wb") as f:
             f.write(open(AVISA, "rb").read())
-        os.chmod(os.path.join(raiz, "Programas", "avisa"), 0o755)
-        with open(os.path.join(raiz, "Programas", "espera"), "wb") as f:
+        os.chmod(os.path.join(raiz, "Programs", "avisa"), 0o755)
+        with open(os.path.join(raiz, "Programs", "espera"), "wb") as f:
             f.write(open(ESPERA, "rb").read())
-        os.chmod(os.path.join(raiz, "Programas", "espera"), 0o755)
-        with open(os.path.join(raiz, "Programas", "cambio"), "wb") as f:
+        os.chmod(os.path.join(raiz, "Programs", "espera"), 0o755)
+        with open(os.path.join(raiz, "Programs", "cambio"), "wb") as f:
             f.write(open(CAMBIO, "rb").read())
-        os.chmod(os.path.join(raiz, "Programas", "cambio"), 0o755)
-        with open(os.path.join(raiz, "Programas", "ram"), "wb") as f:
+        os.chmod(os.path.join(raiz, "Programs", "cambio"), 0o755)
+        with open(os.path.join(raiz, "Programs", "ram"), "wb") as f:
             f.write(open(RAM, "rb").read())
-        os.chmod(os.path.join(raiz, "Programas", "ram"), 0o755)
+        os.chmod(os.path.join(raiz, "Programs", "ram"), 0o755)
         # U6, paso 2, prueba hostil: una copia de `cambio` con el nombre del panel rápido; lanzada del disco no tiene sus poderes.
-        with open(os.path.join(raiz, "Programas", "panel"), "wb") as f:
+        with open(os.path.join(raiz, "Programs", "panel"), "wb") as f:
             f.write(open(CAMBIO, "rb").read())
-        os.chmod(os.path.join(raiz, "Programas", "panel"), 0o755)
+        os.chmod(os.path.join(raiz, "Programs", "panel"), 0o755)
     if not USO:
         privado = os.path.join(raiz, "Pruebas", "Privado")
         os.makedirs(privado)

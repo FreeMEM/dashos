@@ -293,7 +293,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     #[cfg(feature = "virt")]
     ("avisos", programa!("avisos"), &[], &["avisos"]),
     // S10: la barra de la pantalla y su lanzador. El poder de escritorio (capas) por su nombre; "sesiones" para lanzar
-    // (como quien está delante, solo de `Programas/`) y "archivos" para listar `Programas`. Tras el panel: su botón lo abre.
+    // (como quien está delante, solo de `Programs/`) y "archivos" para listar `Programs`. Tras el panel: su botón lo abre.
     // "avisos" para enseñar las notificaciones (S10).
     #[cfg(feature = "virt")]
     // Trasfondo: también "centro", para abrir el monitor del sistema desde su desplegable de procesos.
@@ -301,7 +301,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // va antes que la de "avisos" (el sonido se nombra antes): las dos se buscan por su nombre.
     ("barra", programa!("barra"), &[], &["ventanas", "sesiones", "archivos", "centro", "sonido", "avisos"]),
     // S27: el dock y los avisos en pantalla (OSD), como los de DMS. Las capas y la lista de ventanas por su nombre;
-    // "sesiones" para lanzar lo fijado (como quien está delante, solo de `Programas/`) y la tabla de nombres, y
+    // "sesiones" para lanzar lo fijado (como quien está delante, solo de `Programs/`) y la tabla de nombres, y
     // "archivos" para leer y vigilar sus ajustes de `ENV:`.
     // En la imagen de las pruebas, también el canal "dock-prueba" (de nadie más): con él, el dock hace su prueba hostil
     // de los ajustes (escribir y guardar los que no son suyos). Rama sonido-pro: también "sonido" (el OSD del volumen
@@ -369,10 +369,10 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     #[cfg(all(feature = "virt", not(feature = "uso")))]
     ("caida-cliente", programa!("hola"), &[], &["caida"]),
     // S10: el Workbench, con los iconos de los volúmenes en el escritorio (capa de abajo, por su nombre) y las ventanas
-    // de cajón. "archivos" para ver los cajones (como Ana) y "sesiones" para lanzar de `Programas/` y saber si su sesión
+    // de cajón. "archivos" para ver los cajones (como Ana) y "sesiones" para lanzar de `Programs/` y saber si su sesión
     // está abierta. Al final, para no cambiar el número de los de antes.
     // El explorador de archivos (como Nautilus): su canal "explorador" (lo nombra antes que el Workbench, que le pide
-    // abrir los volúmenes), "archivos" como Ana con el derecho de repartir y "sesiones" para lanzar de `Programas/`.
+    // abrir los volúmenes), "archivos" como Ana con el derecho de repartir y "sesiones" para lanzar de `Programs/`.
     #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga")))]
     ("explorador", programa!("explorador"), &[], &["ventanas", "archivos", "sesiones", "explorador"]),
     #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga")))]

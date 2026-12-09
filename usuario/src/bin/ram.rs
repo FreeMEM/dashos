@@ -1,5 +1,5 @@
 //! `RAM:` en memoria (docs/bitacoras/asignaciones.md): el programa de la prueba en `virt`. Está en el disco
-//! (`Programas/ram`) y `guardian` lo lanza tres veces; hace un papel u otro según de quién sea.
+//! (`Programs/ram`) y `guardian` lo lanza tres veces; hace un papel u otro según de quién sea.
 //!
 //! - **Ana**: su `ENV:` trae lo de `ENVARC:` y cambiarlo no toca `ENVARC:`. Deja un secreto en su `RAM:`. Y la llena
 //!   hasta el tope con datos que no se comprimen: tiene que dar "lleno" sin tumbar nada, la memoria libre de la máquina

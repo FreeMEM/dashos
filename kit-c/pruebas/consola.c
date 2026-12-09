@@ -1,5 +1,5 @@
 /* La prueba de la consola de kit-c (dash_con_*, include/kit_c.h): un programa de C sin relibc, lanzado desde el Shell
-   nativo como SYS:Programas/kit-consola. Dice lo que le dio el Shell, escribe en la salida y en la de errores, lee una
+   nativo como SYS:Programs/kit-consola. Dice lo que le dio el Shell, escribe en la salida y en la de errores, lee una
    línea si se lo piden (argumento "pregunta") y acaba con el código que diga el primer número de los argumentos.
 
    Lleva su propio arranque, como el runtime de Dash (runtime/dashos/plat.c en Dash): _start, malloc y free (un montón

@@ -11,13 +11,13 @@
 //! - Carpeta nueva, cambiar el nombre, copiar, cortar y pegar, papelera (tirar, restaurar, vaciar), borrar de verdad
 //!   con pregunta, arrastrar y soltar entre sus ventanas. Lo largo va a trozos (`explorador/ops.rs`), con progreso y
 //!   Cancelar, sin colgar la ventana.
-//! - Abrir con doble clic (los programas de `Programas`, por `sesiones`, como el Workbench), Abrir con, Propiedades
+//! - Abrir con doble clic (los programas de `Programs`, por `sesiones`, como el Workbench), Abrir con, Propiedades
 //!   (la rejilla de permisos de la Información del Workbench), búsqueda en las subcarpetas y miniaturas de los PNG.
 //!
 //! Seguridad (S6b): la ficha es de Ana (1000) con el derecho de repartir. Se cede a sí mismo sus raíces, en los huecos de
 //! cada volumen del protocolo (`RAIZ_*`, paso 2 de las asignaciones): el disco solo para leer (1, `SYS:`), `C` para leer
 //! y escribir (2, `Home:`, provisional como en el Workbench), `Work:` (4) y el cajón de la caja Amiga (5). `RAM:` (3)
-//! es el volumen en memoria de la sesión: se lo pone `sesiones` al entrar su usuario. Los caminos se escriben como en el Amiga: `SYS:Programas`, `Home:Privado/nota.txt`. Solo va por ellas, por asas y un nombre cada vez; los nombres raros ni se enseñan ni se abren
+//! es el volumen en memoria de la sesión: se lo pone `sesiones` al entrar su usuario. Los caminos se escriben como en el Amiga: `SYS:Programs`, `Home:Privado/nota.txt`. Solo va por ellas, por asas y un nombre cada vez; los nombres raros ni se enseñan ni se abren
 //! (`explorador/logica.rs`). Copiar es leer y escribir con sus permisos: el servicio no hace nada que su ficha no deje.
 //!
 //! Llaves: 1 el canal "ventanas", 2 "archivos", 3 "sesiones" (lanzar y saber quién está) y 4 su canal "explorador",
@@ -328,7 +328,7 @@ impl Fs for Real<'_> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Sesiones: lanzar un programa de `Programas` como la persona de delante (como el Workbench).
+// Sesiones: lanzar un programa de `Programs` como la persona de delante (como el Workbench).
 
 fn a_sesiones(c: &mut Cliente, m: &[u8], r: &mut [u8]) -> i64 {
     let (lectura, suyo) = dashos::canal_crear();
@@ -352,7 +352,7 @@ fn lanzar(c: &mut Cliente, nombre: &str) -> (i32, u64) {
     if !nombre_valido(nombre) {
         return (a::MAL_FORMADO, 0);
     }
-    let camino = alloc::format!("Programas/{}", nombre);
+    let camino = alloc::format!("Programs/{}", nombre);
     let mut p = Vec::with_capacity(12 + camino.len());
     p.extend_from_slice(&s::LANZAR.to_le_bytes());
     p.extend_from_slice(&(camino.len() as u32).to_le_bytes());
@@ -1401,7 +1401,7 @@ impl App {
 
     // --- Abrir ---
 
-    /// Abre lo elegido (o la cosa `i`): una carpeta, ahí (o en otra pestaña); un programa de `Programas`, lo lanza.
+    /// Abre lo elegido (o la cosa `i`): una carpeta, ahí (o en otra pestaña); un programa de `Programs`, lo lanza.
     fn abrir_cosa(&mut self, k: usize, i: usize, donde: Accion) {
         let Some(c) = self.ventanas[k].p().cosa(i).cloned() else { return };
         if c.e.cajon {
@@ -1415,7 +1415,7 @@ impl App {
             }
             return;
         }
-        let es_programa = c.e.programa() && c.donde == Lugar::raiz(RAIZ_SISTEMA).hijo("Programas");
+        let es_programa = c.e.programa() && c.donde == Lugar::raiz(RAIZ_SISTEMA).hijo("Programs");
         if c.donde.raiz == RAIZ_LINUX {
             // Todo es una caja, tarea 3: un programa de la caja Linux, a ella (por `sesiones`).
             let Some(id) = self.programas_linux.get(&c.e.nombre).cloned() else { return };
@@ -1425,7 +1425,7 @@ impl App {
             self.avisar(k, t, None);
         } else if es_programa {
             let (estado, pid) = lanzar(&mut self.c, &c.e.nombre);
-            println!("  [explorador] lanza Programas/{}: {} (proceso {})", c.e.nombre, estado, pid);
+            println!("  [explorador] lanza Programs/{}: {} (proceso {})", c.e.nombre, estado, pid);
             let t = if estado == 0 { trf(6, "\"{}\" está en marcha", &[&c.e.nombre]) } else { trf(7, "\"{}\" no se pudo lanzar ({})", &[&c.e.nombre, &estado]) };
             self.avisar(k, t, None);
         } else if let Some(ruta) = ruta_amiga(&c.donde, &c.e) {
@@ -1940,7 +1940,7 @@ impl App {
             Dialogo::AbrirCon { fichero, programas, elegido } => {
                 if let Some(p) = elegido.and_then(|i| programas.get(i)) {
                     let (estado, pid) = lanzar(&mut self.c, p);
-                    println!("  [explorador] abre {} con Programas/{}: {} (proceso {})", fichero, p, estado, pid);
+                    println!("  [explorador] abre {} con Programs/{}: {} (proceso {})", fichero, p, estado, pid);
                     let t = if estado == 0 { trf(57, "\"{}\" está en marcha (aún no recibe el fichero)", &[p]) } else { trf(7, "\"{}\" no se pudo lanzar ({})", &[p, &estado]) };
                     self.avisar(k, t, None);
                 }
@@ -1962,7 +1962,7 @@ impl App {
         }
         let r = {
             let mut fs = self.fs();
-            ops::abrir(&mut fs, &Lugar::raiz(RAIZ_SISTEMA).hijo("Programas")).and_then(|asa| {
+            ops::abrir(&mut fs, &Lugar::raiz(RAIZ_SISTEMA).hijo("Programs")).and_then(|asa| {
                 let r = ops::listar(&mut fs, asa, 1000);
                 ops::cerrar(&mut fs, asa);
                 r
@@ -2634,7 +2634,7 @@ pub fn preparar(app: &mut App) {
 }
 
 /// Paso 2 de las asignaciones: pide su tabla de nombres a `sesiones` y mira que los caminos con nombre llevan donde
-/// deben, por sus capas: `C:` a `SYS:C` (no hay `Home:C`), `LIBS:` y `ENVARC:` a `SYS:`, `Programas:` a `SYS:Programas`;
+/// deben, por sus capas: `C:` a `SYS:C` (no hay `Home:C`), `LIBS:` y `ENVARC:` a `SYS:`, `Programs:` a `SYS:Programs`;
 /// que `T:` es `RAM:T` (se mira con la persona dentro: S44, parte 2); que un camino que sube no vale; que por un nombre no se abre lo de Carla; y que un nombre que no
 /// está deja paso a lo de siempre.
 fn comprobar_nombres(app: &mut App) {
@@ -2652,9 +2652,9 @@ fn comprobar_nombres(app: &mut App) {
         Some(Err(e)) => String::from(e.0),
         None => String::from("sin ese nombre"),
     };
-    let casos = ["C:Commands", "LIBS:", "ENVARC:Sys", "T:", "Programas:hola", "Home:../DeCarla", "SYS:/Libs", "Nada:x", "Amiga:", "SYS:DeCarla"];
+    let casos = ["C:Commands", "LIBS:", "ENVARC:Sys", "T:", "Programs:hola", "Home:../DeCarla", "SYS:/Libs", "Nada:x", "Amiga:", "SYS:DeCarla"];
     let quiere = [
-        "SYS:C/Commands", "SYS:Libs", "SYS:Prefs/Env-Archive/Sys", "RAM:T", "SYS:Programas/hola", "ese camino no vale", "ese camino no vale", "sin ese nombre",
+        "SYS:C/Commands", "SYS:Libs", "SYS:Prefs/Env-Archive/Sys", "RAM:T", "SYS:Programs/hola", "ese camino no vale", "ese camino no vale", "sin ese nombre",
         "sin ese nombre", "SYS:DeCarla",
     ];
     let dan: Vec<String> = casos.iter().map(|c| ver(app, c)).collect();

@@ -76,7 +76,7 @@ const PROPIO: u32 = 7;
 /// marcada con su número.
 const ARCHIVOS_ALTAS: u32 = 8;
 /// Las raíces con que nace lo que lanza (`RAIZ_*` del protocolo): la 0, el cajón de donde salió (`PROGDIR:`); la 1, el
-/// disco para leer (`SYS:`, `Programas:`); si tiene cuenta, la 2, su volumen (`Home:`), la 3, su `RAM:` y la 4, `Work:`.
+/// disco para leer (`SYS:`, `Programs:`); si tiene cuenta, la 2, su volumen (`Home:`), la 3, su `RAM:` y la 4, `Work:`.
 /// Los programas del escritorio que se ceden a sí mismos esas mismas raíces (S6b): su tabla de nombres lleva también
 /// los volúmenes.
 const CEDEN_RAICES: &[&str] = &["workbench", "explorador"];
@@ -144,7 +144,7 @@ const SE_APUNTA: &[&str] = &["maquinas", "atajos", "fondo", "commodities"];
 /// Los permisos de cada programa (U4), provisionales hasta que salgan del paquete (S8). Lo que no esté aquí se le
 /// pregunta a `guardian`, si atiende preguntas, y lo que diga que sí se guarda (`CAMINO_PERMISOS`).
 /// U6: `cambio` (la prueba del cambio rápido de usuario) suena por el servicio de sonido.
-/// S10: `cambio` avisa desde la sesión de detrás, y `avisa` (`Programas/avisa`) es la prueba de un programa del disco que
+/// S10: `cambio` avisa desde la sesión de detrás, y `avisa` (`Programs/avisa`) es la prueba de un programa del disco que
 /// avisa.
 /// S10, Commodities (`docs/bitacoras/commodities.md`): las clásicas de `SYS:Tools/Commodities` y Exchange (la ventana y la
 /// orden de `SYS:C`), por el nombre de su fichero, como herramientas del sistema; y la prueba de `virt`.
@@ -194,8 +194,8 @@ const PRESUPUESTO_LANZADO: u64 = 64 << 20;
 const GUARDIANES: &[&str] = &["guardian", "entrada"];
 /// Quién puede ver y retirar lo concedido (S10c): `guardian` y el centro de control. Nadie más se llama así (`inicio`).
 const VEN_PERMISOS: &[&str] = &["guardian", "entrada", "centro"];
-/// Quién lanza como la persona de delante, solo de `Programas/` (S10): la barra de la pantalla, con su lanzador, y el
-/// Workbench (doble clic en un programa de `Programas`).
+/// Quién lanza como la persona de delante, solo de `Programs/` (S10): la barra de la pantalla, con su lanzador, y el
+/// Workbench (doble clic en un programa de `Programs`).
 /// S27: y el dock (un programa fijado).
 const LANZADORES: &[&str] = &["barra", "workbench", "explorador", "dock"];
 /// Quién puede preguntar quién está delante (S27, oleada 2: la cabecera del panel rápido).
@@ -2153,7 +2153,7 @@ fn nombre(n: &[u8; 16]) -> &str {
 }
 
 /// Si la ficha es de uno de los programas del sistema `nombres` (S10): solo con el nombre que da `inicio`. Lo lanzado
-/// desde el disco se llama como su fichero, y un `Programas/guardian` lanzado por la barra no es `guardian`.
+/// desde el disco se llama como su fichero, y un `Programs/guardian` lanzado por la barra no es `guardian`.
 fn es(f: &Ficha, nombres: &[&str]) -> bool {
     lanzables::del_sistema(f.marca, nombre(&f.nombre), nombres)
 }
@@ -2993,11 +2993,11 @@ fn principal() -> u64 {
                     let como = if abrir { 0 } else { u32_en(8) };
                     let nl = u32_en(4) as usize;
                     let camino = m.get(12..12 + nl).unwrap_or(b"");
-                    // S10: la barra lanza solo de `Programas/`, como la persona que está delante (nunca como sistema, ni
+                    // S10: la barra lanza solo de `Programs/`, como la persona que está delante (nunca como sistema, ni
                     // como otra), y solo si hay alguien delante.
                     let barra = !abrir && yo.is_some_and(|f| es(&f, LANZADORES)) && como == 0 && activa != 0 && lanzables::lanzable(camino);
                     // S6b, S36: abre encerrado un programa de una persona con su sesión abierta (el Shell y lo que lanza),
-                    // nunca uno encerrado, y solo lo instalado (`Programas/`), con su identidad: la de un programa suelto
+                    // nunca uno encerrado, y solo lo instalado (`Programs/`), con su identidad: la de un programa suelto
                     // (perfil "suelto", sin identidad propia aún) no se abre así.
                     let abre = abrir && yo.is_some_and(|f| f.uid >= PRIMERA_PERSONA && f.perfil == PERFIL_LIBRE && abiertas.contains(&f.uid)) && lanzables::de_programas(camino);
                     let guardian = abre || barra || (!abrir && yo.is_some_and(|f| es(&f, GUARDIANES)) && (como == 0 || abiertas.contains(&como)));
@@ -3305,7 +3305,7 @@ fn principal() -> u64 {
                         let lanzado = f.progdir[0] != 0;
                         let (sys, home, progdir) = if lanzado { (RAIZ_SYS, RAIZ_HOME, 0) } else { (SIN_RAIZ, SIN_RAIZ, SIN_RAIZ) };
                         poner(b"SYS", sys, b"", b"");
-                        poner(b"Programas", sys, b"", b"Programas");
+                        poner(b"Programs", sys, b"", b"Programs");
                         if let Some(vol) = volumen_de(f.uid) {
                             poner(b"Home", home, vol.bytes(), b"");
                         }

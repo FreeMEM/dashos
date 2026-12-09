@@ -2,7 +2,7 @@
 //! empiezan así, luego los que lo contienen, sin distinguir mayúsculas), cuál está elegido y qué trozo se ve.
 //!
 //! S43 (`docs/diseño/S43-menu.md`; lo pidió el usuario): los programas de los tres mundos en la misma lista, cada uno
-//! con el suyo (`Mundo`): los de DashOS de `Programas/`, los de Amiga de `SYS:Prefs/Menu/Amiga` (`de_amiga`) y los de
+//! con el suyo (`Mundo`): los de DashOS de `Programs/`, los de Amiga de `SYS:Prefs/Menu/Amiga` (`de_amiga`) y los de
 //! la caja Linux de `SYS:Prefs/Menu/Linux` (`de_linux`). Las dos listas las escribe `tools/disco_archivos.py`.
 //!
 //! Se prueba en el PC con `rustc --edition 2024 --test usuario/src/lanzador_lista.rs`.
@@ -13,7 +13,7 @@ extern crate alloc;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-/// Lo más que se lista de `Programas/` (más, y el lanzador no los enseña: se dice en el registro).
+/// Lo más que se lista de `Programs/` (más, y el lanzador no los enseña: se dice en el registro).
 pub const MAX_PROGRAMAS: usize = 1000;
 /// Lo que se escribe en el buscador, como mucho (en letras).
 pub const MAX_BUSCA: usize = 30;
@@ -24,7 +24,7 @@ pub const MAX_LINEA: usize = 512;
 /// De qué mundo es un programa: dónde se abre.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mundo {
-    /// `Programas/<nombre>`, por `sesiones` (`LANZAR`).
+    /// `Programs/<nombre>`, por `sesiones` (`LANZAR`).
     DashOS,
     /// La caja Amiga, con su ruta de dos (`LANZAR_AMIGA`).
     Amiga,
@@ -108,7 +108,7 @@ impl Categoria {
         Categoria::Utilidades
     }
 
-    /// La de un programa de DashOS (`Programas/`), por su nombre.
+    /// La de un programa de DashOS (`Programs/`), por su nombre.
     pub fn de_dashos(nombre: &str) -> Categoria {
         match nombre.to_lowercase().as_str() {
             "centro" | "ajustes" | "shell" | "consola" | "terminal" | "monitor" | "paq" | "instalador" => Categoria::Sistema,
@@ -149,7 +149,7 @@ pub struct Entrada {
     /// Lo que se ve y se busca.
     pub nombre: String,
     pub mundo: Mundo,
-    /// Lo que se pide para abrirlo: el nombre en `Programas/`, la ruta de dos o el nombre del `.desktop`.
+    /// Lo que se pide para abrirlo: el nombre en `Programs/`, la ruta de dos o el nombre del `.desktop`.
     pub clave: String,
     /// La línea de debajo: de dónde sale o qué es.
     pub de: String,
@@ -170,7 +170,7 @@ impl Entrada {
     }
 
     pub fn dashos(nombre: &str) -> Entrada {
-        Entrada { nombre: String::from(nombre), mundo: Mundo::DashOS, clave: String::from(nombre), de: alloc::format!("Programas/{}", nombre), categoria: Categoria::de_dashos(nombre) }
+        Entrada { nombre: String::from(nombre), mundo: Mundo::DashOS, clave: String::from(nombre), de: alloc::format!("Programs/{}", nombre), categoria: Categoria::de_dashos(nombre) }
     }
 }
 
@@ -259,7 +259,7 @@ impl EnBarra {
         self.ventanas.iter().any(|v| v.2)
     }
 
-    /// Su nombre corto: el de `Programas/` tal cual, y de los de las cajas lo de tras la última barra (sin
+    /// Su nombre corto: el de `Programs/` tal cual, y de los de las cajas lo de tras la última barra (sin
     /// argumentos).
     pub fn nombre(&self) -> &str {
         let p = if self.programa.starts_with("amiga:") { self.programa.split_whitespace().next().unwrap_or(&self.programa) } else { &self.programa };

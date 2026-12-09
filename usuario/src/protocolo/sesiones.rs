@@ -47,7 +47,7 @@ pub const DEJAR: u32 = 7;
 pub const REGISTRO: u32 = 8;
 /// De `guardian` y de la barra (S10) (U2): lanzar un programa del disco (orden, largo del camino, como quién (u32: 0,
 /// como quien pide; si no, el usuario, que tiene que haber entrado), el camino). La barra, solo con 0 y solo de
-/// `Programas/`: lo lanza como la persona que está delante.
+/// `Programs/`: lo lanza como la persona que está delante.
 /// `sesiones` lo lee por el servicio de archivos, lo crea en su propio grupo y le da ficha.
 /// Contesta un i32 (0, o el error) y el número del proceso nuevo (u64).
 /// Si la petición trae una llave más (tras la de contestar), es el canal de arranque del programa ("arranque" en su tabla de llaves)
@@ -499,7 +499,7 @@ pub const POR_PAGINA_ENTRADA: usize = 3;
 /// los de quien lo abre), solo su cajón `Home:Apps/<programa>` (`Datos:`), `SYS:` y su `PROGDIR:` para leer, sin
 /// `Home:`, `Work:` ni `RAM:`, y sin la capa del usuario en `C:`, `LIBS:`, `FONTS:` ni `CLASSES:` (S6b, regla 6),
 /// salvo que el usuario lo tenga en modo de desarrollo (`PERMISO_DESARROLLO`). Orden, largo del camino (u32), 0 (u32)
-/// y el camino (un programa de `Programas/`, como los que lanza la barra). De un programa de una persona con su sesión
+/// y el camino (un programa de `Programs/`, como los que lanza la barra). De un programa de una persona con su sesión
 /// abierta, que no esté él mismo encerrado. Contesta como `LANZAR`: un i32 y el número del proceso (u64).
 pub const ABRIR: u32 = 122;
 /// Los perfiles de S6b que lleva hoy una ficha: el de siempre (como el Shell: `Home:`, `Work:`, `RAM:` y las capas del

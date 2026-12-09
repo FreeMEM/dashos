@@ -43,7 +43,7 @@
 
     <event name="ventana">
       <description summary="una ventana nueva o que cambió">
-        Su número (no se repite mientras viva el compositor), el programa (su nombre en `Programas/`; las de las cajas,
+        Su número (no se repite mientras viva el compositor), el programa (su nombre en `Programs/`; las de las cajas,
         "linux:" o "amiga:" y lo que dice el programa), el título (como mucho 96 bytes), el espacio de trabajo (1 a 9),
         la salida (0 la principal) y el estado.
       </description>

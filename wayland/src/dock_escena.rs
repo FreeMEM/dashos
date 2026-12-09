@@ -11,7 +11,7 @@
 //! - **Pedir**: traer una ventana (aunque esté en otro espacio: se pasa a ese), cerrarla (como su botón) y el lanzador
 //!   de la barra (como Super sola). Una ventana que ya no está, o la sesión bloqueada: nada.
 //!
-//! El programa de cada ventana es el nombre del que la abrió (el de `Programas/`, que dice `sesiones`); las de las
+//! El programa de cada ventana es el nombre del que la abrió (el de `Programs/`, que dice `sesiones`); las de las
 //! cajas, "linux:" o "amiga:" y lo que dice el programa (su `app_id`), que no se puede hacer pasar por uno nativo.
 
 use alloc::collections::BTreeMap;

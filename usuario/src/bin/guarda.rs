@@ -1,4 +1,4 @@
-//! La prueba del selector de ficheros desde un programa del disco (`Programas/guarda`; lo lanza la barra, como la
+//! La prueba del selector de ficheros desde un programa del disco (`Programs/guarda`; lo lanza la barra, como la
 //! persona que está delante): nace con la llave del selector, la encuentra por su nombre en su tabla de llaves
 //! (`dashos::llaves`), guarda un fichero con "Guardar como" y lo sustituye después. Y lo hostil: lo que no debe
 //! conseguir del selector un programa cualquiera.

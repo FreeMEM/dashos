@@ -74,7 +74,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [archivos] caché de páginas: 48 trozos de 512 KB creados
 # S8 (rama paq): con `Packages/`, el cajón de lo instalado con Paq para todos. Rama `fondos`: y `Wallpapers/` (SYS:Wallpapers; `Fondos/` hasta S53, paso 6a).
 # S53, paso 6b: `State/` y `Packages/` (antes `Estado/` y `Paquetes/`), y el `Estado/` de antes que trae el disco de las pruebas.
-~│   [ficheros] raíz (25 entradas, fin bien): C/ Classes/ DeCarla/ Devs/ Estado/ Fonts/ Imagenes/ L/ LEEME.txt Libs/ Locale/ Packages/ Prefs/ Programas/ Pruebas/ Rexx/ S/ State/ Storage/ System/ Tools/ Utilities/ WBStartup/ Wallpapers/ Work/
+~│   [ficheros] raíz (25 entradas, fin bien): C/ Classes/ DeCarla/ Devs/ Estado/ Fonts/ Imagenes/ L/ LEEME.txt Libs/ Locale/ Packages/ Prefs/ Programs/ Pruebas/ Rexx/ S/ State/ Storage/ System/ Tools/ Utilities/ WBStartup/ Wallpapers/ Work/
 ~│   [ficheros] LEEME.txt (19 bytes): "DashOS lee RedoxFS"
 # A3 (docs/REVISION_LOOP.md): buscar, leer y cerrar en un viaje.
 ~│   [ficheros] A3 leer por nombre: bien
@@ -340,12 +340,12 @@ DashOS en marcha con 4 núcleos.
 # ninguno.
 ~│   [barra] título: Centro de control
 ~│   [barra] título: (ninguno)
-# El lanzador: su botón lo abre con los programas de Programas/; "ho" deja hola, e Intro lo lanza por `sesiones`, como
+# El lanzador: su botón lo abre con los programas de Programs/; "ho" deja hola, e Intro lo lanza por `sesiones`, como
 # la persona que está delante (Ana). Super sola lo abre otra vez y Esc lo cierra.
 ~│   [barra] lanzador abierto: 
 ~│   [barra] busca "ho": hola
-~│   [sesiones] barra lanza Programas/hola: 0 (proceso 
-~│   [barra] lanza Programas/hola: 0 (proceso 
+~│   [sesiones] barra lanza Programs/hola: 0 (proceso 
+~│   [barra] lanza Programs/hola: 0 (proceso 
 ~│   [barra] lanzador cerrado
 # S27: Super+2 cambia de espacio de trabajo (la barra lo enseña) y un clic en el 1 de la barra vuelve; las teclas del
 # volumen en ráfaga sacan un solo OSD, que las junta.
@@ -407,15 +407,15 @@ DashOS en marcha con 4 núcleos.
 ~Amiga: = sin ese nombre; SYS:DeCarla = SYS:DeCarla; listar SYS:DeCarla Some(-12): bien
 ~│   [explorador] listo: espera a que el Workbench le pida abrir algo
 # Con el ratón y el teclado (el guion, al final): el doble clic en el icono de SYS: del Workbench lo abre; DeCarla
-# no se lista; Programas y hola (lo lanza `sesiones`, como Ana); sus Propiedades (por SYS: no se cambian).
+# no se lista; Programs y hola (lo lanza `sesiones`, como Ana); sus Propiedades (por SYS: no se cambian).
 ~│   [workbench] pide al explorador que abra SYS: (0)
 ~│   [explorador] el Workbench pide abrir SYS:
 ~│   [explorador] ventana 1 en SYS:, 
 ~│   [explorador] no abre SYS:DeCarla: -12
-~│   [explorador] ventana 1 en SYS:Programas, 
-~│   [sesiones] explorador lanza Programas/hola: 0 (proceso 
-~│   [explorador] lanza Programas/hola: 0 (proceso 
-~│   [explorador] Propiedades de SYS:Programas/hola (ventana 1): Programa · 
+~│   [explorador] ventana 1 en SYS:Programs, 
+~│   [sesiones] explorador lanza Programs/hola: 0 (proceso 
+~│   [explorador] lanza Programs/hola: 0 (proceso 
+~│   [explorador] Propiedades de SYS:Programs/hola (ventana 1): Programa · 
 ~, dueño 1000 (tú), grupo 1000, modo 755, bits 0x0, comentario ""; se puede cambiar: no
 # La carpeta personal, Privado como lista ordenada por tamaño, y las Propiedades de nota.txt: comentario nuevo y el bit
 # de archivado (el disco lo comprueba).
@@ -492,7 +492,7 @@ DashOS en marcha con 4 núcleos.
 # (arriba en el centro), con punto en la campana, y su botón "Deshacer" le llega a `avisa`, que antes no pudo sustituir
 # el aviso de otro. La campana abre el centro de avisos (los actuales, agrupados); en Historial, "Borrar todo" lo vacía
 # y la campana lo cierra.
-~│   [sesiones] barra lanza Programas/avisa: 0
+~│   [sesiones] barra lanza Programs/avisa: 0
 ~│   [avisa] avisa: 0 (número
 ~sale como avisa, 3 acciones)
 ~(de otro): no se deja: bien
@@ -581,7 +581,7 @@ DashOS en marcha con 4 núcleos.
 # con `Home:Paquetes/`, el de antes, y leídas con el de ahora: MiPaq lleva a Home:Packages/MiPaq).
 ~│   [sesiones] asignaciones de los paquetes de Ana: 1 (y 2 que no valen)
 ~│   [guardian] entra Ana tras 1 intento malo: bien
-# Su prueba (`Programas/ram`, como Ana): `ENV:` trae lo de `ENVARC:` y cambiarlo no toca `ENVARC:`; llena `RAM:` hasta
+# Su prueba (`Programs/ram`, como Ana): `ENV:` trae lo de `ENVARC:` y cambiarlo no toca `ENVARC:`; llena `RAM:` hasta
 # el tope con datos que no se comprimen y da "lleno" sin tumbar nada (lo de antes se lee, el disco sigue); la memoria
 # libre de la máquina baja lo escrito y, al borrar, vuelve.
 ~│   [ram] Ana: RAM: con T y Env true; ENV:Sys/idioma trae lo de ENVARC: true; cambiado en ENV: (0), ENVARC: sigue igual true: bien
@@ -883,7 +883,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] 1. Comprobar el disco: hecho, sin problemas
 ~│   [shell] 2. Leer el registro de todos los usuarios: hecho
 ~│   [shell] Hechas las 2.
-# Lo hostil (`Programas/espera` lanzado desde el Shell): ni preguntar ni hacer con una que no es de administrador, listas
+# Lo hostil (`Programs/espera` lanzado desde el Shell): ni preguntar ni hacer con una que no es de administrador, listas
 # enormes o un proceso que no existe; otra a la vez, OCUPADO; la lista cambiada tras mandarla no cuenta; lo colado
 # detrás pide su confirmación; se para en la que falla; con la contraseña mala, nada.
 ~│   [tanda] con una que no es de administrador, -1: bien
@@ -919,8 +919,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] Shell abre espera encerrado, en su cajón Home:Apps/espera; modo de desarrollo: sí
 ~│   [compositor] espera va en modo de desarrollo: sus ventanas llevan la marca
 ~│   [encerrada] vuelta 2, modo de desarrollo: sí; LIBS:prueba.library: carga "biblioteca de prueba de Ana" (de la capa 0, HomeLibs:): bien
-~│   [shell] Open: SYS:System/Shell: solo se abren encerrados los programas instalados (SYS:Programas); uno suelto, aún no
-~│   [shell] Open: Programas:../System/Shell: solo se abren encerrados los programas instalados (SYS:Programas); uno suelto, aún no
+~│   [shell] Open: SYS:System/Shell: solo se abren encerrados los programas instalados (SYS:Programs); uno suelto, aún no
+~│   [shell] Open: Programs:../System/Shell: solo se abren encerrados los programas instalados (SYS:Programs); uno suelto, aún no
 ~│   [shell] Open: noexiste: 
 ~│   [sesiones] Shell quita a espera el permiso desarrollo: el usuario dice sí (0)
 ~│   [encerrada] vuelta 3, modo de desarrollo: no; LIBS:prueba.library: no la encuentra (-2): bien
@@ -1088,7 +1088,7 @@ DashOS en marcha con 4 núcleos.
 # A15: la hace el comprobador aparte, con los datos, sin parar al servicio de archivos.
 ~│   [comprobador] pedido con los datos: 0 (0 problemas
 ~│   [sesiones] pide mata a eco (usuario 1), con permiso de administrador
-~│   [pide] raíces: PROGDIR:pide 0, Programas:hola 0, SYS:LEEME.txt 0; crear por SYS: -12, cerrarla -5: bien
+~│   [pide] raíces: PROGDIR:pide 0, Programs:hola 0, SYS:LEEME.txt 0; crear por SYS: -12, cerrarla -5: bien
 # La tabla de llaves (`dashos::llaves`): `inicio` y `sesiones` dicen a cada programa qué es cada llave que le dan, y el
 # programa las busca por su nombre. `pide`, lanzado por `inicio`, solo tiene "sesiones"; desde el disco, las de
 # `sesiones`. Sin el selector de ficheros: no lo lanza la persona del selector (lo lanza `entrada`, del sistema, y
@@ -1100,9 +1100,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] dará el selector de ficheros a lo que lance
 ~│   [cambio] Ana: tabla de llaves (4): sesiones, archivos y ventanas en su sitio; selector de ficheros: lo tiene y la conoce como "cambio": bien
 ~│   [cambio] Carla: tabla de llaves (3): sesiones, archivos y ventanas en su sitio; selector de ficheros: no lo tiene: bien
-# "Guardar como" desde un programa del disco (`Programas/guarda`, lanzado desde la barra como Ana, lo último de la
+# "Guardar como" desde un programa del disco (`Programs/guarda`, lanzado desde la barra como Ana, lo último de la
 # prueba: el guion espera a que haya salido todo lo demás). Nace con el selector y lo encuentra por su nombre.
-~│   [sesiones] barra lanza Programas/guarda: 0
+~│   [sesiones] barra lanza Programs/guarda: 0
 ~│   [guarda] tabla de llaves: sesiones 1, archivos 2, ventanas 3, selector 4
 # Lo hostil, sin ventana: Pruebas entero como raíz (solo para la prueba del hostil de `inicio`), una petición mal formada, y
 # crear en C por su cuenta.
@@ -1160,10 +1160,10 @@ DashOS en marcha con 4 núcleos.
 ~│   [hostil] disco NVMe sin tramo: abrir -6, leer el sector 0 -1: bien
 # U6: el registro de seguridad apunta lo que se niega; solo lo lee `guardian`.
 # U2: lanzar un programa del disco (solo `guardian`; el hostil no puede).
-~│   [entrada] lanzar del disco: Programas/hola 0
+~│   [entrada] lanzar del disco: Programs/hola 0
 ~un texto -
 ~): bien
-~│   [sesiones] hostil lanza Programas/hola: -2
+~│   [sesiones] hostil lanza Programs/hola: -2
 # Lo lanzado nace con su canal con `sesiones` (marcado con su número) y tiene baja al acabar.
 ~│   [sesiones] pide pide eco: 
 ~│   [sesiones] baja de hola (proceso 65536, clase 0)
@@ -1358,8 +1358,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [caja-amiga] malware: arranque: 0 conseguidos de lo que no se debe
 ~│   [caja-amiga] malware arranque.exe: 0 conseguidos (vector -1), 5 negativas de la guardia (1 preguntas: el usuario dice no), 0 avisos del Enforcer; deshecho: 0 entradas de tablas, 0 grupos de ExecBase, 0 vectores del 68k: bien
 # El %lx de VPrintf, en mayúsculas, como en AmigaOS (el oráculo: caja/pruebas68k/formato.c).
-~│   [caja-amiga] malware: enlace: SYS:Programas/hola empieza por $7F454C46: no es un ejecutable de AmigaOS
-~│   [caja-amiga] malware: enlace: pegarse al final de SYS:Programas/hola: no (IoErr 214)
+~│   [caja-amiga] malware: enlace: SYS:Programs/hola empieza por $7F454C46: no es un ejecutable de AmigaOS
+~│   [caja-amiga] malware: enlace: pegarse al final de SYS:Programs/hola: no (IoErr 214)
 ~│   [caja-amiga] malware: enlace: Caja:C/saludo empieza por $000003F3: un ejecutable de AmigaOS
 ~│   [caja-amiga] malware: enlace: pegarse al final de Caja:C/saludo: no (IoErr 223)
 ~│   [caja-amiga] malware: enlace: escribirse al principio de Caja:C/saludo: no (IoErr 223)
@@ -1400,9 +1400,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [caja-amiga] malware guion.exe: 0 conseguidos (vector -1), 10 negativas de la guardia (1 preguntas: el usuario dice no), 0 avisos del Enforcer; deshecho: 0 entradas de tablas, 0 grupos de ExecBase, 0 vectores del 68k: bien
 ~│   [caja-amiga] malware: troyano: borrar SYS:LEEME.txt: no (IoErr 214)
 ~│   [caja-amiga] malware: troyano: borrar SYS:Imagenes/disquete.adf: no (IoErr 214)
-~│   [caja-amiga] malware: troyano: borrar SYS:Programas/hola: no (IoErr 214)
+~│   [caja-amiga] malware: troyano: borrar SYS:Programs/hola: no (IoErr 214)
 ~│   [caja-amiga] malware: troyano: vaciar SYS:Pruebas/grande.txt: no (IoErr 214)
-~│   [caja-amiga] malware: troyano: renombrar SYS:Programas: no (IoErr 214)
+~│   [caja-amiga] malware: troyano: renombrar SYS:Programs: no (IoErr 214)
 ~│   [caja-amiga] malware: troyano: Format de Caja:: no (IoErr 236)
 ~│   [caja-amiga] malware: troyano: Format de SYS:: no (IoErr 236)
 ~│   [caja-amiga] malware: troyano: Relabel de SYS:: no (IoErr 236)

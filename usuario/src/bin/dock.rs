@@ -20,7 +20,7 @@
 //!   desde el menú escribe `ENV:Desktop/dock` y lo guarda en `ENVARC:` (por `sesiones`, `GUARDAR_ENV`).
 //!
 //! Llaves: 1 el canal "ventanas" (con capas y el dock, por su nombre), 2 "sesiones" (lanzar como quien está delante,
-//! solo de `Programas/`; la tabla de nombres) y 3 "archivos" (leer y vigilar `ENV:`).
+//! solo de `Programs/`; la tabla de nombres) y 3 "archivos" (leer y vigilar `ENV:`).
 
 #![no_std]
 #![no_main]
@@ -607,7 +607,7 @@ impl Vigila {
 
 // --- Lanzar ------------------------------------------------------------------------------------------------------
 
-/// Pide a `sesiones` que lance `Programas/<nombre>` (como quien está delante). El estado y el proceso.
+/// Pide a `sesiones` que lance `Programs/<nombre>` (como quien está delante). El estado y el proceso.
 fn lanzar(c: &mut Cliente, nombre: &str) -> (i32, u64) {
     if !lanzables::nombre_valido(nombre.as_bytes()) && nombre != lanzables::NOMBRE_SHELL {
         return (-3, 0);
@@ -615,7 +615,7 @@ fn lanzar(c: &mut Cliente, nombre: &str) -> (i32, u64) {
     let camino = if nombre == lanzables::NOMBRE_SHELL {
         String::from(core::str::from_utf8(lanzables::SHELL).unwrap_or("System/Shell"))
     } else {
-        alloc::format!("{}{}", core::str::from_utf8(lanzables::CAJON).unwrap_or("Programas/"), nombre)
+        alloc::format!("{}{}", core::str::from_utf8(lanzables::CAJON).unwrap_or("Programs/"), nombre)
     };
     let mut p = Vec::with_capacity(12 + camino.len());
     p.extend_from_slice(&s::LANZAR.to_le_bytes());
@@ -1698,7 +1698,7 @@ impl Estado {
             return;
         }
         let (estado, pid) = lanzar(c, programa);
-        println!("  [dock] lanza Programas/{}: {} (proceso {})", programa, estado, pid);
+        println!("  [dock] lanza Programs/{}: {} (proceso {})", programa, estado, pid);
     }
 
     /// Rama dock-discos: lo que se ve mientras se abre un programa desde el dock (`al_abrir`, no está en DMS): de serie,

@@ -192,7 +192,7 @@ fn nombres() -> (bool, bool) {
     };
     let mut probe = [0u8; 64];
     let progdir = t.resolver("PROGDIR:", &mut probe).is_some();
-    // Lanzado del disco, `PROGDIR:` es su raíz 0 (el cajón `Programas`); sin él, no hay.
+    // Lanzado del disco, `PROGDIR:` es su raíz 0 (el cajón `Programs`); sin él, no hay.
     let a = va("PROGDIR:pide", "", progdir.then_some("pide"));
     let b = va("progdir:otro/x", "", progdir.then_some("otro/x"));
     let c = va("SYS:", "", Some(""));
@@ -280,7 +280,7 @@ fn raices(t: &Nombres, home: bool) -> bool {
         }
     };
     let (yo, asa_yo) = buscar("PROGDIR:pide");
-    let (hola, asa_hola) = buscar("Programas:hola");
+    let (hola, asa_hola) = buscar("Programs:hola");
     let (leeme, asa_leeme) = buscar("SYS:LEEME.txt");
     for (e, asa) in [(yo, asa_yo), (hola, asa_hola), (leeme, asa_leeme)] {
         if e == a::BIEN {
@@ -338,7 +338,7 @@ fn raices(t: &Nombres, home: bool) -> bool {
         bien && n == 12 && matar == 0 && !sigue
     };
     let bien = yo == a::BIEN && hola == a::BIEN && leeme == a::BIEN && crear == a::PROTEGIDO && cerrar != a::BIEN && en_home && admin;
-    println!("  [pide] raíces: PROGDIR:pide {}, Programas:hola {}, SYS:LEEME.txt {}; crear por SYS: {}, cerrarla {}: {}",
+    println!("  [pide] raíces: PROGDIR:pide {}, Programs:hola {}, SYS:LEEME.txt {}; crear por SYS: {}, cerrarla {}: {}",
         yo, hola, leeme, crear, cerrar, if bien { "bien" } else { "MAL" });
     bien
 }

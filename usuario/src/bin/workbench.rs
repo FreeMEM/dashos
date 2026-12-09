@@ -9,7 +9,7 @@
 //!   un menú con Abrir e Información.
 //! - Doble clic en un volumen o en un cajón abre una ventana de cajón (xdg_toplevel con el kit): iconos en rejilla o
 //!   lista con nombre, tamaño y fecha (un botón cambia). Doble clic en un cajón abre otra ventana; en un programa de
-//!   `Programas`, lo lanza `sesiones` como la persona que está delante (como la barra).
+//!   `Programs`, lo lanza `sesiones` como la persona que está delante (como la barra).
 //! - "Información" (el botón, o el botón derecho en un icono): comentario, bits de protección del Amiga, permisos,
 //!   dueño, tamaño y fecha. Se cambian el comentario y los bits si se puede (`COMENTAR` y `PROTEGER`): solo su dueño, y
 //!   no por una raíz de solo lectura.
@@ -369,9 +369,9 @@ fn sesion_abierta(c: &mut Cliente) -> bool {
     a_sesiones(c, &s::ACTIVA.to_le_bytes(), &mut r) == 4 && i32::from_le_bytes(r) >= 0
 }
 
-/// Lanza `Programas/<nombre>` por `sesiones`, como la persona que está delante: (estado, proceso).
+/// Lanza `Programs/<nombre>` por `sesiones`, como la persona que está delante: (estado, proceso).
 fn lanzar(c: &mut Cliente, nombre: &str) -> (i32, u64) {
-    let camino = alloc::format!("Programas/{}", nombre);
+    let camino = alloc::format!("Programs/{}", nombre);
     let mut p = Vec::with_capacity(12 + camino.len());
     p.extend_from_slice(&s::LANZAR.to_le_bytes());
     p.extend_from_slice(&(camino.len() as u32).to_le_bytes());
@@ -568,7 +568,7 @@ struct Lugar {
 }
 
 impl Lugar {
-    /// Como en el Amiga: "SYS:", "SYS:Programas", "Home:Privado/nota.txt".
+    /// Como en el Amiga: "SYS:", "SYS:Programs", "Home:Privado/nota.txt".
     fn texto(&self) -> String {
         let mut t = String::from(nombre_volumen(self.raiz));
         t.push(':');
@@ -577,7 +577,7 @@ impl Lugar {
     }
 
     fn de_programas(&self) -> bool {
-        self.raiz == RAIZ_SISTEMA && self.nombres.len() == 1 && self.nombres[0] == "Programas"
+        self.raiz == RAIZ_SISTEMA && self.nombres.len() == 1 && self.nombres[0] == "Programs"
     }
 }
 
@@ -1789,7 +1789,7 @@ impl App {
         }
     }
 
-    /// Abre la entrada `i` del cajón de la ventana `k`: otro cajón (otra ventana), un programa de `Programas` (lo lanza
+    /// Abre la entrada `i` del cajón de la ventana `k`: otro cajón (otra ventana), un programa de `Programs` (lo lanza
     /// `sesiones`) o nada.
     fn abrir_entrada(&mut self, k: usize, i: usize) {
         let (lugar, asa, e) = match &self.ventanas[k].que {
@@ -1806,11 +1806,11 @@ impl App {
         if !e.cajon {
             let aviso = if e.programa() && lugar.de_programas() {
                 let (estado, pid) = lanzar(&mut self.c, &e.nombre);
-                println!("  [workbench] lanza Programas/{}: {} (proceso {})", e.nombre, estado, pid);
+                println!("  [workbench] lanza Programs/{}: {} (proceso {})", e.nombre, estado, pid);
                 if estado == 0 { trf(14, "En marcha: {}", &[&e.nombre]) } else { trf(15, "No se lanzó ({})", &[&estado]) }
             } else {
-                println!("  [workbench] {} no se abre: solo se lanzan los programas de SYS:Programas", ruta);
-                String::from(tr(16, "Solo se lanzan los de Programas"))
+                println!("  [workbench] {} no se abre: solo se lanzan los programas de SYS:Programs", ruta);
+                String::from(tr(16, "Solo se lanzan los de Programs"))
             };
             self.aviso_cajon(k, &aviso);
             return;

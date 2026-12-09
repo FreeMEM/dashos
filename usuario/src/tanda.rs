@@ -485,7 +485,7 @@ mod pruebas {
         assert_eq!(lee("").unwrap_err(), Mala::Vacia);
         assert_eq!(lee("\n \n").unwrap_err(), Mala::Vacia);
         // Lo que no es de administrador: ni lo de un programa cualquiera ni un nombre parecido.
-        for no in ["bloquear", "dar red", "Matar 3", "comprobar2", "apagar", "lanzar Programas/hola", "permiso"] {
+        for no in ["bloquear", "dar red", "Matar 3", "comprobar2", "apagar", "lanzar Programs/hola", "permiso"] {
             assert_eq!(lee(no).unwrap_err(), Mala::NoEsDeAdministrador(1), "{}", no);
         }
         // Una mala en medio tira la lista entera (con su número de línea, sin contar las vacías).

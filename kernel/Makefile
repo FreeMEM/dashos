@@ -68,7 +68,7 @@ DASH_CERROJO ?= $(or $(XDG_RUNTIME_DIR),/tmp)/dashos-dash.lock
 # del runtime de Dash. Y su prueba, un programa de Dash con ventana (kit-c/pruebas/ventana.dash, en la imagen como
 # `dash-ventana`, y su catálogo, en el disco de la prueba), si está Dash en DASH_DIR; si no, la imagen va sin ella.
 # Y la prueba de la consola (`dash_con_*`): kit-c/pruebas/consola.c, un programa de C sin relibc enlazado con kit-c como
-# lo enlaza Dash (clang y ld.lld, en 0x400000), en el disco de pruebas como `Programas/kit-consola`.
+# lo enlaza Dash (clang y ld.lld, en 0x400000), en el disco de pruebas como `Programs/kit-consola`.
 KIT_C := ../build/libkit_c.a
 DASH_DIR ?= $(HOME)/Projects/FreeMEMLang
 kit-c: FORCE
