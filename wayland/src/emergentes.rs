@@ -450,6 +450,10 @@ impl<M: Memorias> PorCliente<'_, M> {
                 if let Some((pc, ps)) = escena.puntero.take() {
                     escena.pendientes.push((pc, Entrada::Sale { superficie: ps }));
                 }
+                // S52: una de la tira que se arrastra (por su barra propia: Firefox, GTK) sale de ella.
+                if orden == xdg_toplevel::req::MOVE {
+                    escena.al_arrastrar((cliente, sup));
+                }
             }
             ("xdg_toplevel", xdg_toplevel::req::SET_MAXIMIZED | xdg_toplevel::req::UNSET_MAXIMIZED) => {
                 let Some(x) = yo.xdg.values().find(|x| x.toplevel == Some(objeto)) else { return Some(Ok(())) };

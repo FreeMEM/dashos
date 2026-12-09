@@ -295,3 +295,30 @@ fn soltar_en_las_guias() {
     let (g, _) = arrastrar(&mut escena, 50, 5, 300, (0, 0));
     assert_eq!(g, None);
 }
+
+/// Firefox o GTK se arrastran por su barra propia (`xdg_toplevel.move`): la ventana sale de la tira igual.
+#[test]
+fn arrastrar_por_su_barra_la_saca() {
+    let (mut escena, mut con) = preparar();
+    // El puntero del asiento (12), para que el programa reciba el clic.
+    let mut e = Escritor::new();
+    e.empezar(11, wl_seat::req::GET_POINTER).uint(12).fin();
+    mandar(&mut escena, &mut con, 1, &e);
+    teclas(&mut escena, &[SUPER, ALT, T]);
+    ventana(&mut escena, &mut con, 20, false);
+    ventana(&mut escena, &mut con, 30, false);
+    assert_eq!(escena.tr.tiras.values().next().unwrap().columnas.len(), 2);
+    // Botón pulsado sobre la 20 (en 16..492) y el programa pide moverse.
+    escena.raton(100 - escena.cursor.0, 100 - escena.cursor.1, 0);
+    escena.raton(0, 0, 1);
+    let mut e = Escritor::new();
+    e.empezar(23, xdg_toplevel::req::MOVE).uint(11).uint(1).fin();
+    mandar(&mut escena, &mut con, 1, &e);
+    // Lejos de la otra columna (que cerró el hueco): sin guía, flotando.
+    escena.raton(700, 0, 1);
+    escena.raton(0, 0, 0);
+    escena.revisar_mosaico();
+    let t = escena.tr.tiras.values().next().unwrap();
+    assert_eq!(t.columnas.len(), 1);
+    assert!(t.esta((1, 20)).is_none(), "{:?}", escena.tr.registro);
+}

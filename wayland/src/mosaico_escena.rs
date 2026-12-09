@@ -57,8 +57,9 @@ pub enum Guia {
 
 /// Lo ancho de la franja de cada borde del área que lleva a una guía, en píxeles.
 pub const BORDE_GUIA: i32 = 32;
-/// La opacidad de la guía (de 255).
-pub const ALFA_GUIA: u32 = 0x58;
+/// La opacidad del relleno de la guía (de 255); su borde, de `BORDE_ANCHO` píxeles, es opaco.
+pub const ALFA_GUIA: u32 = 0x70;
+pub const BORDE_ANCHO: i32 = 3;
 
 #[derive(Default)]
 pub struct Estado {
@@ -273,12 +274,32 @@ impl<M: Memorias> Escena<M> {
         }
     }
 
-    /// Los píxeles de una fila de la guía (ARGB premultiplicado, con el color del tema), de `ancho` píxeles.
-    pub fn fila_guia(&self, ancho: i32) -> Vec<u8> {
+    /// Los píxeles de una fila de la guía (ARGB premultiplicado, con el color del tema), de `ancho` píxeles, con
+    /// opacidad `alfa`.
+    pub fn fila_guia(&self, ancho: i32, alfa: u32) -> Vec<u8> {
         let c = self.tema.0;
-        let canal = |s: u32| ((c >> s) & 0xFF) * ALFA_GUIA / 255;
-        let p = (ALFA_GUIA << 24) | (canal(16) << 16) | (canal(8) << 8) | canal(0);
+        let canal = |s: u32| ((c >> s) & 0xFF) * alfa / 255;
+        let p = (alfa << 24) | (canal(16) << 16) | (canal(8) << 8) | canal(0);
         p.to_le_bytes().repeat(ancho.max(0) as usize)
+    }
+
+    /// Lo que pinta la guía: el relleno y las cuatro tiras del borde, cada una con su fila de color (que repite).
+    pub fn capas_guia(&self) -> Vec<(Rect, Vec<u8>)> {
+        let Some((_, r)) = self.tr.guia else { return Vec::new() };
+        let b = BORDE_ANCHO.min(r.w / 2).min(r.h / 2).max(0);
+        let dentro = Rect { x: r.x + b, y: r.y + b, w: r.w - 2 * b, h: r.h - 2 * b };
+        let mut out = alloc::vec![(dentro, self.fila_guia(dentro.w, ALFA_GUIA))];
+        let opaca = self.fila_guia(r.w, 255);
+        for t in [
+            Rect { h: b, ..r },
+            Rect { y: r.y + r.h - b, h: b, ..r },
+            Rect { y: r.y + b, w: b, h: r.h - 2 * b, ..r },
+            Rect { x: r.x + r.w - b, y: r.y + b, w: b, h: r.h - 2 * b },
+        ] {
+            out.push((t, opaca.clone()));
+        }
+        out.retain(|(t, _)| t.w > 0 && t.h > 0);
+        out
     }
 
     /// Pone cada ventana de la tira `llave` donde le toca.

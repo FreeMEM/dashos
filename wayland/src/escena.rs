@@ -2167,16 +2167,16 @@ impl<M: Memorias> Escena<M> {
         let mut b_i = 0;
         let mut m_i = 0;
         // S52: la guía del arrastre, justo debajo de la ventana que se arrastra (o encima de todo si no se encuentra).
-        let guia = self.tr.guia.map(|g| (g.1, self.fila_guia(g.1.w)));
+        let guia = self.capas_guia();
         let arrastrada = self.arrastre.map(|a| a.0);
-        let mut guia_puesta = guia.is_none();
+        let mut guia_puesta = guia.is_empty();
         fn capa_guia((r, px): &(Rect, Vec<u8>)) -> CapaCuadro<'_> {
             let b = crate::shm::Bufer { pool: 0, desplazamiento: 0, ancho: r.w as u32, alto: r.h as u32, linea: 0, formato: ARGB8888 };
             CapaCuadro::propia(*r, (r.x, r.y), &px[..], b)
         }
         for (k, &(c, id, x, y)) in capas.iter().enumerate() {
             if !guia_puesta && arrastrada == Some((c, id)) {
-                lista.push(capa_guia(guia.as_ref().unwrap()));
+                lista.extend(guia.iter().map(capa_guia));
                 guia_puesta = true;
             }
             // S29: la marca de la ventana de antes, si acabó en la capa anterior.
@@ -2229,8 +2229,8 @@ impl<M: Memorias> Escena<M> {
         for k in m_i..marcas.len() {
             lista.extend(capas_marca(k));
         }
-        if !guia_puesta && let Some(g) = &guia {
-            lista.push(capa_guia(g));
+        if !guia_puesta {
+            lista.extend(guia.iter().map(capa_guia));
         }
         // Los destellos, encima de todo.
         for (r, px) in &brillos {
