@@ -1269,7 +1269,7 @@ fn texto_barra() -> Vec<u8> {
 /// secciones (la barra no lee el `ENV:` de la sesión).
 fn barra_al_dia(de_donde: &str) {
     let mut texto = texto_barra();
-    let fijados = leer_ajuste(dock_ajustes::FICHERO_DOCK).ok().and_then(|b| kit::idioma::texto::Ajustes::leer(&b).ok().and_then(|x| x.valor("fijados").map(String::from)));
+    let fijados = leer_ajuste(dock_ajustes::FICHERO_DOCK).ok().and_then(|b| kit::idioma::texto::Ajustes::leer(&b).ok().and_then(|x| x.valor("pinned").map(String::from)));
     if let Some(f) = fijados
         && !f.contains('\n')
     {
@@ -1940,7 +1940,7 @@ fn cambiar_panel(aj: &mut monitor::Ajustes, k: usize) -> Option<String> {
     Some(alloc::format!("{}; el fondo: {}", guardado, fondo))
 }
 
-/// S27, Ajustes > Dock: los ajustes del dock y de los avisos en pantalla en uso (`ENV:Escritorio/dock` y `osd`, o los
+/// S27, Ajustes > Dock: los ajustes del dock y de los avisos en pantalla en uso (`ENV:Desktop/dock` y `osd`, o los
 /// guardados, o lo de serie). Lo que no se entiende queda de serie, como en el dock.
 fn leer_dock() -> (dock_ajustes::Dock, dock_ajustes::Osd, discos_ajustes::Discos) {
     let pares = |f: &str| -> Vec<(String, String)> {
