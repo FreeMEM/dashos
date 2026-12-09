@@ -1919,15 +1919,22 @@ fn principal() -> u64 {
                 la.hoja = Some(hoja);
                 e.empezar(POOL_L, wl_shm_pool::req::CREATE_BUFFER).uint(BUFER_LANZADOR).int(0).int(ancho).int(la.alto).int(ancho * 4).uint(0).fin();
                 // En el centro de lo que dejan las barras (sin anclas ni zona propia), en la capa de arriba, con el
-                // teclado mientras se vea (exclusivo, 1). Por secciones, junto al botón: en la esquina de la izquierda
-                // del borde de la barra principal, a 8 de ella.
+                // teclado mientras se vea (exclusivo, 1). Por secciones, junto al botón: pegado a la barra principal,
+                // en la esquina donde está el botón, a 8 de ella.
                 e.empezar(COMPOSITOR, wl_compositor::req::CREATE_SURFACE).uint(SUP_LANZADOR).fin();
                 e.empezar(CAPAS, zwlr_layer_shell_v1::req::GET_LAYER_SURFACE).uint(CAPA_LANZADOR).uint(SUP_LANZADOR).uint(0).uint(2).texto(Some("lanzador")).fin();
                 e.empezar(CAPA_LANZADOR, zwlr_layer_surface_v1::req::SET_SIZE).uint(ancho as u32).uint(la.alto as u32).fin();
                 if la.por_secciones {
-                    let abajo = b.cfg.barras.first().is_some_and(|x| x.posicion == barra_config::Posicion::Abajo);
-                    // Anclas de layer-shell: arriba 1, abajo 2, izquierda 4.
-                    e.empezar(CAPA_LANZADOR, zwlr_layer_surface_v1::req::SET_ANCHOR).uint(if abajo { 2 } else { 1 } | 4).fin();
+                    use barra_config::Posicion as P;
+                    let pos = b.cfg.barras.first().map_or(P::Arriba, |x| x.posicion);
+                    // Anclas de layer-shell: arriba 1, abajo 2, izquierda 4, derecha 8. Con la barra a la derecha, en
+                    // su lado (lo contó el usuario: salía a la izquierda, lejos del botón).
+                    let anclas = match pos {
+                        P::Abajo => 2 | 4,
+                        P::Derecha => 1 | 8,
+                        P::Arriba | P::Izquierda => 1 | 4,
+                    };
+                    e.empezar(CAPA_LANZADOR, zwlr_layer_surface_v1::req::SET_ANCHOR).uint(anclas).fin();
                     e.empezar(CAPA_LANZADOR, zwlr_layer_surface_v1::req::SET_MARGIN).int(8).int(0).int(8).int(8).fin();
                 }
                 e.empezar(CAPA_LANZADOR, zwlr_layer_surface_v1::req::SET_KEYBOARD_INTERACTIVITY).uint(1).fin();

@@ -118,6 +118,12 @@ fn capa(escena: &mut Escena<Mem>, con: &mut Conexion, c: Cliente, global: Option
 /// Como `capa`, con el búfer en el formato `formato`.
 #[allow(clippy::too_many_arguments)]
 fn capa_con(escena: &mut Escena<Mem>, con: &mut Conexion, c: Cliente, global: Option<u32>, salida: u32, tam: (u32, u32), anclas: u32, zona: i32, margenes: [i32; 4], formato: u32) -> (u32, u32) {
+    capa_nombre(escena, con, c, global, salida, tam, anclas, zona, margenes, formato, "barra")
+}
+
+/// Como `capa_con`, con el espacio de nombres `nombre`.
+#[allow(clippy::too_many_arguments)]
+fn capa_nombre(escena: &mut Escena<Mem>, con: &mut Conexion, c: Cliente, global: Option<u32>, salida: u32, tam: (u32, u32), anclas: u32, zona: i32, margenes: [i32; 4], formato: u32, nombre: &str) -> (u32, u32) {
     let mut e = Escritor::new();
     e.empezar(1, wl_display::req::GET_REGISTRY).uint(2).fin();
     e.empezar(2, wl_registry::req::BIND).uint(1).texto(Some("wl_compositor")).uint(6).uint(3).fin();
@@ -127,7 +133,7 @@ fn capa_con(escena: &mut Escena<Mem>, con: &mut Conexion, c: Cliente, global: Op
         e.empezar(2, wl_registry::req::BIND).uint(g).texto(Some("wl_output")).uint(4).uint(35).fin();
     }
     e.empezar(3, wl_compositor::req::CREATE_SURFACE).uint(31).fin();
-    e.empezar(30, zwlr_layer_shell_v1::req::GET_LAYER_SURFACE).uint(32).uint(31).uint(salida).uint(2).texto(Some("barra")).fin();
+    e.empezar(30, zwlr_layer_shell_v1::req::GET_LAYER_SURFACE).uint(32).uint(31).uint(salida).uint(2).texto(Some(nombre)).fin();
     e.empezar(32, zwlr_layer_surface_v1::req::SET_SIZE).uint(tam.0).uint(tam.1).fin();
     e.empezar(32, zwlr_layer_surface_v1::req::SET_ANCHOR).uint(anclas).fin();
     e.empezar(32, zwlr_layer_surface_v1::req::SET_EXCLUSIVE_ZONE).int(zona).fin();
@@ -568,3 +574,29 @@ fn arrastrar_a_la_otra_salida() {
     assert_eq!(escena.clientes[&1].superficies[&7].sitio, Some((140, 40)));
 }
 
+
+/// Dos capas con zona propia en el mismo borde (la barra y el dock arriba) se apilan: la barra al borde, el dock debajo,
+/// y lo que queda para las ventanas, menos las dos. Una de los lados, estirada, cabe entre ellas (lo contó el usuario:
+/// el dock arriba quedaba debajo de la barra). Las barras, entre sí, como antes: cada una contra la pantalla.
+#[test]
+fn capas_con_zona_en_el_mismo_borde_se_apilan() {
+    let mut escena = Escena::new(Mem::default(), 0);
+    let mut pantalla = vec![0u32; 100 * 60];
+    escena.componer(&mut pantalla, 100, 60, 100, 0, &mut |_, _, _| {});
+    let (mut barra, mut dock, mut lado) = (Conexion::new(), Conexion::new(), Conexion::new());
+    // El dock sale antes (como al arrancar): primero, pegado al borde; al salir la barra, ella al borde y él debajo.
+    assert_eq!(capa_nombre(&mut escena, &mut dock, 2, None, 0, (40, 8), ARRIBA, 12, [2, 0, 0, 0], XRGB8888, "dock"), (40, 8));
+    assert_eq!(escena.clientes[&2].superficies[&31].sitio, Some((30, 2)));
+    assert_eq!(capa(&mut escena, &mut barra, 1, None, 0, (0, 10), ARRIBA | IZQUIERDA | DERECHA, 10, [0; 4]), (100, 10));
+    assert_eq!(escena.clientes[&1].superficies[&31].sitio, Some((0, 0)));
+    assert_eq!(escena.clientes[&2].superficies[&31].sitio, Some((30, 12)));
+    assert_eq!(escena.area, Rect { x: 0, y: 24, w: 100, h: 36 });
+    // Estirada a la izquierda: de arriba abajo de lo que dejan las dos.
+    assert_eq!(capa_nombre(&mut escena, &mut lado, 3, None, 0, (6, 0), ARRIBA | ABAJO | IZQUIERDA, 6, [0; 4], XRGB8888, "lado"), (6, 36));
+    assert_eq!(escena.clientes[&3].superficies[&31].sitio, Some((0, 24)));
+    assert_eq!(escena.area, Rect { x: 6, y: 24, w: 94, h: 36 });
+    // Otra barra, a la derecha: contra la pantalla entera (se aparta ella de la de arriba con sus márgenes).
+    let mut otra = Conexion::new();
+    assert_eq!(capa(&mut escena, &mut otra, 4, None, 0, (5, 0), ARRIBA | ABAJO | DERECHA, 5, [10, 0, 0, 0]), (5, 50));
+    assert_eq!(escena.clientes[&4].superficies[&31].sitio, Some((95, 10)));
+}

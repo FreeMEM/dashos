@@ -36,6 +36,11 @@ mod ventana_cliente;
 #[path = "../lanzables.rs"]
 #[allow(dead_code)]
 mod lanzables;
+// Las barras (`ENV:Escritorio/barra`): lo que apartan en cada borde. El dock va en lo que dejan (como lo coloca el
+// compositor), y ahí calcula su esquina.
+#[path = "../barra_config.rs"]
+#[allow(dead_code)]
+mod barra_config;
 #[path = "../dock_ajustes.rs"]
 #[allow(dead_code)]
 mod ajustes;
@@ -210,6 +215,8 @@ struct Estado {
     tema: Tema,
     aj: ajustes::Dock,
     osd_aj: ajustes::Osd,
+    /// Las barras, de `ENV:Escritorio/barra` (o las de serie).
+    barras: barra_config::Config,
     ventanas: Vec<Ventana>,
     /// Las ventanas tal como van llegando en una tanda, hasta `hecho`.
     tanda: Option<Vec<Ventana>>,
@@ -383,6 +390,12 @@ fn leer_ajuste(fichero: &str) -> Result<Option<Vec<u8>>, String> {
 fn pares(bytes: &[u8]) -> Result<Vec<(String, String)>, String> {
     let x = kit::idioma::texto::Ajustes::leer(bytes).map_err(|_| String::from("no es texto, o es enorme"))?;
     Ok(x.todos().map(|(c, v)| (c.to_string(), v.to_string())).collect())
+}
+
+/// Las barras en uso (lo que no se lee, lo de serie: lo mismo que hace la barra).
+fn leer_barras() -> barra_config::Config {
+    let bytes = leer_ajuste(barra_config::FICHERO).ok().flatten().unwrap_or_default();
+    barra_config::Config::leer(&bytes).0
 }
 
 /// Los ajustes del dock y de los OSD en uso, y lo que se dice de ellos.
@@ -1199,6 +1212,29 @@ impl Estado {
         self.salidas.get(salida).map_or((800, 600), |s| (s.ancho.max(1), s.alto.max(1)))
     }
 
+    /// Lo que tiene el dock en el monitor `salida`: (x, y, ancho, alto). Si aparta las ventanas (zona propia), el
+    /// compositor lo pone dentro de lo que dejan las barras de ese monitor; si no, en toda la pantalla.
+    fn libre(&self, salida: usize) -> (i32, i32, i32, i32) {
+        let (sw, sh) = self.pantalla(salida);
+        let aj = &self.aj;
+        if !aj.activo || aj.autoocultar || aj.ocultar_con_ventanas {
+            return (0, 0, sw, sh);
+        }
+        let nombre = self.salidas.get(salida).map_or("", |s| s.nombre.as_str());
+        let nombres: Vec<&str> = self.salidas.iter().filter(|s| s.lista).map(|s| s.nombre.as_str()).collect();
+        let (mut ar, mut ab, mut iz, mut de) = (0, 0, 0, 0);
+        for b in self.barras.barras.iter().filter(|b| b.visible && b.en_monitor(nombre, &nombres)) {
+            let z = b.zona_exclusiva();
+            match b.posicion {
+                barra_config::Posicion::Arriba => ar += z,
+                barra_config::Posicion::Abajo => ab += z,
+                barra_config::Posicion::Izquierda => iz += z,
+                barra_config::Posicion::Derecha => de += z,
+            }
+        }
+        (iz, ar, (sw - iz - de).max(1), (sh - ar - ab).max(1))
+    }
+
     /// Rehace la lista de cada dock y su disposición (tras un cambio de ventanas o de ajustes). Crea y quita las capas
     /// que hagan falta.
     fn rehacer(&mut self, c: &mut Cliente) {
@@ -1232,7 +1268,8 @@ impl Estado {
             }
             let libre = (0..MAX_SALIDAS as u32).find(|n| !self.muelles.iter().any(|m| m.base == BASE_DOCK + 10 * n)).unwrap_or(0);
             let base = BASE_DOCK + 10 * libre;
-            let disp = dock_modelo::disponer(&self.aj, &[], false, self.pantalla(s));
+            let l = self.libre(s);
+            let disp = dock_modelo::disponer(&self.aj, &[], false, (l.2, l.3));
             let m = Muelle {
                 salida: s,
                 base,
@@ -1259,7 +1296,8 @@ impl Estado {
             self.muelles.push(m);
         }
         for i in 0..self.muelles.len() {
-            let pantalla = self.pantalla(self.muelles[i].salida);
+            let l = self.libre(self.muelles[i].salida);
+            let pantalla = (l.2, l.3);
             let m = &mut self.muelles[i];
             // `isolateDisplays`: solo las ventanas de su monitor (el compositor las numera en el orden en que da los
             // monitores, el mismo en que el dock los recibe).
@@ -1351,14 +1389,15 @@ impl Estado {
         c.mandar(&e);
     }
 
-    /// Dónde está la capa del dock `i` en la pantalla (la coloca el compositor: en el borde, centrada a lo largo).
+    /// Dónde está la capa del dock `i` en la pantalla (la coloca el compositor: en el borde de lo que dejan las barras,
+    /// centrada a lo largo).
     fn origen(&self, i: usize) -> (i32, i32) {
         let m = &self.muelles[i];
-        let (sw, sh) = self.pantalla(m.salida);
+        let (lx, ly, sw, sh) = self.libre(m.salida);
         let cp = m.disp.capa;
-        let x = if cp.anclas & 4 != 0 { 0 } else if cp.anclas & 8 != 0 { sw - cp.ancho } else { (sw - cp.ancho) / 2 };
-        let y = if cp.anclas & 1 != 0 { 0 } else if cp.anclas & 2 != 0 { sh - cp.alto } else { (sh - cp.alto) / 2 };
-        (x, y)
+        let x = if cp.anclas & 4 != 0 && cp.anclas & 8 == 0 { 0 } else if cp.anclas & 8 != 0 && cp.anclas & 4 == 0 { sw - cp.ancho } else { (sw - cp.ancho) / 2 };
+        let y = if cp.anclas & 1 != 0 && cp.anclas & 2 == 0 { 0 } else if cp.anclas & 2 != 0 && cp.anclas & 1 == 0 { sh - cp.alto } else { (sh - cp.alto) / 2 };
+        (lx + x, ly + y)
     }
 
     /// El centro del elemento `k` del dock `i`, en la pantalla.
@@ -1577,8 +1616,11 @@ impl Estado {
             _ => String::from(dock_modelo::nombre_visible(&it.programa)),
         };
         let m = self.fuente.medir(&texto, 12);
-        let pantalla = self.pantalla(self.muelles[i].salida);
-        let caja = dock_modelo::sitio_burbuja(&self.aj, self.centro_en_pantalla(i, k), self.aj.grosor(), (m.ancho, m.sube + m.baja), pantalla);
+        // Desde el borde de lo que dejan las barras (donde está el dock), y a la pantalla.
+        let (lx, ly, lw, lh) = self.libre(self.muelles[i].salida);
+        let (cx, cy) = self.centro_en_pantalla(i, k);
+        let mut caja = dock_modelo::sitio_burbuja(&self.aj, (cx - lx, cy - ly), self.aj.grosor(), (m.ancho, m.sube + m.baja), (lw, lh));
+        (caja.x, caja.y) = (caja.x + lx, caja.y + ly);
         let mut e = Escritor::new();
         e.empezar(COMPOSITOR, wl_compositor::req::CREATE_SURFACE).uint(SUP_BURBUJA).fin();
         e.empezar(CAPAS, zwlr_layer_shell_v1::req::GET_LAYER_SURFACE).uint(CAPA_BURBUJA).uint(SUP_BURBUJA).uint(self.salidas[self.muelles[i].salida].objeto).uint(3).texto(Some("dock-burbuja")).fin();
@@ -1871,6 +1913,7 @@ fn principal() -> u64 {
         osd_aj.posicion.nombre()
     );
     let mut est = Estado {
+        barras: leer_barras(),
         tema: Tema::OSCURO,
         aj,
         osd_aj,
@@ -2066,8 +2109,16 @@ fn principal() -> u64 {
                 for d in &dicho {
                     println!("  [dock] {}", d);
                 }
-                if aj != est.aj || osd_aj != est.osd_aj {
+                let barras = leer_barras();
+                if barras != est.barras && aj == est.aj && osd_aj == est.osd_aj {
+                    // Solo las barras: el dock va a lo que dejan ahora.
+                    est.barras = barras;
+                    est.cerrar_menu(&mut c);
+                    est.cerrar_burbuja(&mut c);
+                    est.rehacer(&mut c);
+                } else if aj != est.aj || osd_aj != est.osd_aj {
                     println!("  [dock] ajustes en marcha: iconos de {}, {}, {} fijados; OSD {}", aj.iconos, if aj.autoocultar { "se esconde solo" } else { "fijo" }, aj.fijados.len(), osd_aj.posicion.nombre());
+                    est.barras = barras;
                     est.aj = aj;
                     est.osd_aj = osd_aj;
                     est.cerrar_menu(&mut c);
