@@ -284,6 +284,31 @@ fn hilo_ordenes(lectura: u64) -> u64 {
             dashos::cerrar(ll[0]);
             continue;
         }
+        // S48, paso 5: instalar o quitar con `pacman` (solo lo manda `sesiones`, tras la contraseña de un administrador):
+        // al agente, con el nombre comprobado otra vez. Si Linux está apagado, la orden lo enciende.
+        if n >= 8 && k == 0 && u32::from_le_bytes(b[0..4].try_into().unwrap()) == ps::PACMAN_LINUX {
+            let nl = b[5] as usize;
+            let que = match b[4] {
+                1 => "instalar",
+                2 => "quitar",
+                _ => continue,
+            };
+            let Some(id) = b.get(8..8 + nl).filter(|_| 8 + nl <= n as usize).and_then(|x| core::str::from_utf8(x).ok()) else { continue };
+            if !dashos::tanda::palabra_de_pacman(id) {
+                continue;
+            }
+            println!("  [caja-linux] DashOS pide {} {} con pacman", que, id);
+            ORDENES.con(|q| {
+                if q.len() < 4096 {
+                    q.extend(que.as_bytes());
+                    q.push_back(b' ');
+                    q.extend(id.as_bytes());
+                    q.push_back(b'\n');
+                }
+            });
+            COMPARTIDO.avisar();
+            continue;
+        }
         if n >= 4 && k == 1 && u32::from_le_bytes(b[0..4].try_into().unwrap()) == ps::PAQUETES_LINUX {
             let texto = PAQUETES.con(|p| p.clone());
             dar_memoria(ll[0], texto.map(String::into_bytes));
@@ -880,7 +905,7 @@ fn principal() -> u64 {
             Some(None) => println!("  [caja-linux] x86: la lista de programas guardada no vale; se espera la del invitado"),
             None => {}
         }
-        // S48, paso 3: y la de los paquetes, para `Paq Lista`.
+        // S48, paso 3: y la de los paquetes, para `Paq List`.
         let paq = CARPETAS.con(|v| v.as_mut().and_then(|c| c.leer_propio(PAQUETES_GUARDADOS, MAX_PAQUETES * 260)));
         if let Some(t) = paq.and_then(|b| String::from_utf8(b).ok()) {
             println!("  [caja-linux] x86: los paquetes de Arch de la última vez: {}", t.lines().count());

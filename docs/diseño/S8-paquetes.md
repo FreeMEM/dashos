@@ -51,10 +51,10 @@ Para el usuario hay una sola orden, como en pacman, que pone al día las dos cos
 
 El nombre está decidido (PLAN.md, S8). Es una orden en `C:` y un servicio del sistema:
 
-- `Paq Instalar <nombre>`, `Paq Quitar <nombre>`, `Paq Buscar <texto>`, `Paq Actualizar` (todo al día) y
-  `Paq Volver` (deshacer la última transacción). Con alias cortos en inglés para quien venga de Linux.
-- Todo lo que Ajustes hace con los paquetes tiene su orden (S0): `Paq Generaciones` (la lista, con fecha y lo que
-  cambió), `Paq Volver <n>` (a una de la lista), `Paq Limpiar` (lo mismo que "limpiar" en Ajustes) y
+- `Paq Install <nombre>`, `Paq Remove <nombre>`, `Paq Search <texto>`, `Paq Upgrade` (todo al día) y
+  `Paq Rollback` (deshacer la última transacción). En inglés, como las demás órdenes (lo pidió el usuario, 2026-12-09), con atajos cortos para quien venga de Linux (`in`, `rm`, `se`, `up`, `gen`, `ls`).
+- Todo lo que Ajustes hace con los paquetes tiene su orden (S0): `Paq Generations` (la lista, con fecha y lo que
+  cambió), `Paq Rollback <n>` (a una de la lista), `Paq Clean` (lo mismo que "limpiar" en Ajustes) y
   `Paq Info <nombre>` (versión, permisos que pide y ficheros).
 - **Un plan, una contraseña** (S6b, decidido el 2026-11-16). Cuando el plan toca `Paquetes:`, `guardian` enseña la
   lista entera de lo que se instala, se quita y se actualiza, y pide la contraseña una vez. `Paq` hace solo lo que
@@ -62,7 +62,7 @@ El nombre está decidido (PLAN.md, S8). Es una orden en `C:` y un servicio del s
 - **Repositorios** con un índice firmado. Claves de confianza: la de DashOS, la de Hangar y las que añada un
   administrador (S6).
 - **La lista de repositorios y las claves de confianza son ficheros de texto** en `Estado:`, que todos leen: la
-  lista, en uno; las claves, un fichero por clave. Se miran y se cambian con `Paq Repos` y `Paq Claves`, y en
+  lista, en uno; las claves, un fichero por clave. Se miran y se cambian con `Paq Repos` y `Paq Keys`, y en
   Ajustes. Añadir un repositorio o una clave sigue siendo acción de administrador (S6b). Cajón y formato, por diseñar.
 - **Dependencias** por nombre y versión, y por lo que un paquete ofrece, por ejemplo `mui.library 20`.
 - **Sin choques de ficheros**: cada paquete vive en su cajón, y las asignaciones en capas (S4b) deciden quién gana.

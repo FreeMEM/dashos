@@ -83,7 +83,7 @@ Además hay dos volúmenes cifrados, `Ana` y `Carla`: los `Home:` de verdad de c
 
 | Mundo | Cómo se hace hoy | Lo que falta |
 |---|---|---|
-| Nativo | En el Shell, `Paq Instalar <nombre>` (o `Paq in`). Va a `Paquetes:<Nombre>`; con `HOME`, a `Home:Paquetes`. Pide la confirmación de administrador. | Repositorios de verdad: hoy solo está el de pruebas (`Work:Repos`). Que lo instalado salga en el menú. |
+| Nativo | En el Shell, `Paq Install <nombre>` (o `Paq in`). Va a `Paquetes:<Nombre>`; con `HOME`, a `Home:Paquetes`. Pide la confirmación de administrador. | Repositorios de verdad: hoy solo está el de pruebas (`Work:Repos`). Que lo instalado salga en el menú. |
 | Amiga | No hay manera, salvo copiarlo al hacer la imagen o dejarlo a mano en `Caja:` | Que Paq instale paquetes Amiga en `Paquetes:Amiga/<programa>` (S8 lo tiene diseñado), y que Hangar le pida a Paq |
 | Linux | `pacman` dentro de la caja, desde su terminal (Foot). Sin probar que dure: la imagen de usar de x86 rehace el disco en cada arranque | Que lo instalado salga en el menú y en el dock sin rehacer la imagen |
 

@@ -239,3 +239,19 @@ fichero con una buena y dos malas; `sesiones` dice "1 (y 2 que no valen)" y el S
 `Paquetes:` y de `Home:Paquetes`, y los paquetes de Arch de la caja Linux, que pide a `sesiones` con `PAQUETES_LINUX`
 (la caja contesta con lo que le mandó el agente o, con Linux apagado, con lo que guardó). Sin caja, lo dice. Probado en
 `arranque-virt` (sin caja) y en la máquina de x86: `pacman -Sy cowsay` en foot y `Paq Lista` lo enseña.
+
+### 2026-12-09: instalar y quitar en la caja Linux (S48, paso 5)
+
+`Paq Instalar <nombres> LINUX` y `Paq Quitar <nombres> LINUX`: el plan, la tanda con la contraseña de un administrador
+(`tanda.rs`: `linux-instalar`, `linux-quitar`, argumento `PaqueteLinux`, `palabra_de_pacman`), y `sesiones` la pasa a
+la caja (`PACMAN_LINUX`, sin respuesta; sin caja, la tanda no se pregunta). El agente lo hace con `pacman` sin pararse
+(si no hay base de paquetes, antes `pacman -Sy`); lo que dice va al registro de la caja. `Paq` mira la lista del gancho
+cada 2 s, hasta 5 minutos, y dice la versión instalada. Probado en la máquina de x86: `Paq Instalar sl LINUX`, la
+ventana de `guardian`, y "Hecho: sl 5.05-6 en la caja Linux". En `arranque-virt`, un nombre que no vale no pide nada.
+
+### 2026-12-09: Paq, en inglés
+
+Las palabras de `Paq` pasan al inglés, como las demás órdenes del Shell (lo pidió el usuario): `Install`, `Remove`,
+`Search`, `Info`, `List`, `Upgrade`, `Generations`, `Rollback`, `Clean`, `Repos` y `Keys`, con sus atajos (`in`, `rm`,
+`se`, `up`, `gen`, `back`, `ls`); la plantilla, `ACTION/A,NAMES/M,HOME/S,ALL/S,LINUX/S` (`ALL` era `TODO`). Las palabras
+en español ya no valen. Lo que dice sigue en español.
