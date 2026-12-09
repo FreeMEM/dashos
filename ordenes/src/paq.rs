@@ -140,6 +140,7 @@ enum Que {
     Limpiar,
     Repos,
     Claves,
+    Lista,
 }
 
 fn que_es(t: &str) -> Option<Que> {
@@ -154,6 +155,7 @@ fn que_es(t: &str) -> Option<Que> {
         "limpiar" | "clean" => Que::Limpiar,
         "repos" => Que::Repos,
         "claves" | "keys" => Que::Claves,
+        "lista" | "list" | "ls" => Que::Lista,
         _ => return None,
     })
 }
@@ -195,7 +197,7 @@ pub fn principal(o: &mut Orden) -> u64 {
     let args = o.repartir(PLANTILLA);
     let Some(que) = args.texto("ACCION").and_then(que_es) else {
         o.error(format_args!(
-            "no sé qué hacer: Paq Instalar, Quitar, Buscar, Info, Actualizar, Generaciones, Volver, Limpiar, Repos o Claves (en inglés: install, remove, search, info, upgrade, generations, rollback, clean, repos, keys)"
+            "no sé qué hacer: Paq Instalar, Quitar, Buscar, Info, Lista, Actualizar, Generaciones, Volver, Limpiar, Repos o Claves (en inglés: install, remove, search, info, list, upgrade, generations, rollback, clean, repos, keys)"
         ));
         return o.fin(shell::RC_ERROR);
     };
@@ -207,6 +209,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         Que::Claves => claves(o),
         Que::Buscar => buscar(o, &nombres.join(" ")),
         Que::Info => info(o, &nombres),
+        Que::Lista => lista(o),
         Que::Generaciones => generaciones(o, &nivel, para),
         Que::Instalar | Que::Quitar | Que::Actualizar | Que::Volver | Que::Limpiar => {
             if matches!(que, Que::Instalar | Que::Quitar) && nombres.is_empty() {
@@ -372,6 +375,63 @@ fn generaciones(o: &mut Orden, nivel: &Nivel, para: &str) -> u64 {
         di!(o, "  {:>3}  {}  {}: {} paquetes{}\n", g.numero, cuando, g.cambio, g.paquetes.len(), marca);
     }
     o.fin(shell::RC_BIEN)
+}
+
+/// S48: lo instalado en los mundos, junto: lo de DashOS para todos y para ti (de su generación en uso) y lo de la caja
+/// Linux (los paquetes de Arch instalados a petición, que dice la caja: la base es la de pacman). Lo traído por otro
+/// paquete no sale (como `pacman -Qe`).
+fn lista(o: &mut Orden) -> u64 {
+    for (nivel, para) in [(Nivel::de_todos(), "DashOS, para todos (Paquetes:)"), (Nivel::del_usuario(), "DashOS, para ti (Home:Paquetes)")] {
+        let Ok(e) = motor::cargar(&mut o.s, &nivel) else { continue };
+        let pedidos: Vec<_> = e.generacion.paquetes.iter().filter(|p| p.motivo == Motivo::Pedido).collect();
+        di!(o, "{}: {}\n", para, pedidos.len());
+        for p in pedidos {
+            di!(o, "  {} {}\n", p.nombre, bonita(&p.version));
+        }
+    }
+    match paquetes_linux() {
+        Some(t) => {
+            di!(o, "Linux (Arch, en la caja Linux): {}\n", t.lines().count());
+            for l in t.lines() {
+                let (n, v) = l.split_once('\t').unwrap_or((l, ""));
+                di!(o, "  {} {}\n", n, v);
+            }
+        }
+        None => di!(o, "Linux: la caja Linux no lo ha dicho aún (no está, o no ha arrancado nunca).\n"),
+    }
+    o.fin(shell::RC_BIEN)
+}
+
+/// S48, paso 3: los paquetes de Arch de la caja Linux ("nombre\tversión" por línea), por `sesiones`.
+fn paquetes_linux() -> Option<String> {
+    use dashos::protocolo::sesiones as s;
+    const VA_PAQUETES_LINUX: usize = 0x4B_0000_0000;
+    let (lectura, suyo) = dashos::canal_crear();
+    if dashos::canal_escribir(crate::SESIONES, &s::PAQUETES_LINUX.to_le_bytes(), &[suyo]) != 0 {
+        dashos::cerrar(lectura);
+        return None;
+    }
+    let mut r = [0u8; 8];
+    let mut ll = [0u32; 1];
+    let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 2_000_000);
+    dashos::cerrar(lectura);
+    if n != 8 || k != 1 || i32::from_le_bytes(r[0..4].try_into().unwrap()) != 0 {
+        if k == 1 {
+            dashos::cerrar(ll[0]);
+        }
+        return None;
+    }
+    let largo = u32::from_le_bytes(r[4..8].try_into().unwrap()) as usize;
+    let proyectada = largo <= 4 << 20 && dashos::memoria_proyectar(ll[0], VA_PAQUETES_LINUX, false) == 0;
+    dashos::cerrar(ll[0]);
+    if !proyectada {
+        return None;
+    }
+    // SAFETY: la memoria que da la caja, proyectada aquí para leer, de al menos `largo` bytes (lo dice ella).
+    let b = unsafe { core::slice::from_raw_parts(VA_PAQUETES_LINUX as *const u8, largo) };
+    let t = core::str::from_utf8(b).ok().map(String::from);
+    dashos::memoria_quitar(VA_PAQUETES_LINUX);
+    t
 }
 
 fn repos(o: &mut Orden) -> u64 {

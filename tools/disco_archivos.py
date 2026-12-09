@@ -685,6 +685,7 @@ PRUEBA_SHELL = "\n".join([
     "Paq install saludo HOME",
     "Execute Home:Paquetes/Saludo/Saludo",
     "Paq in circulo-a HOME",
+    "Paq Lista",
     "Paq gen HOME",
     "Paq rm saludo circulo-a HOME",
     "; Lo hostil: rutas que se salen (.. y /), un enlace, escribir en el cajón de otro paquete, un paquete cambiado",

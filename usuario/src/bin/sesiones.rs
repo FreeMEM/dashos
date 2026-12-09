@@ -4278,21 +4278,24 @@ fn principal() -> u64 {
                     println!("  [sesiones] {} abre el programa de Linux {}: {}", nombre(&pide), core::str::from_utf8(id).unwrap_or("?"), r);
                     dashos::canal_escribir(respuesta, &r.to_le_bytes(), &[]);
                 }
-                PROGRAMAS_LINUX => {
-                    // Todo es una caja, tarea 3: a la caja Linux, que contesta ella por una copia de un solo uso.
+                PROGRAMAS_LINUX | PAQUETES_LINUX => {
+                    // Todo es una caja, tarea 3: a la caja Linux, que contesta ella por una copia de un solo uso. S48,
+                    // paso 3: la de los paquetes, a cualquier programa de una persona (la orden `Paq` se lanza desde el
+                    // disco): no es secreta, es lo que da `pacman -Qe` en su caja.
                     let oyente = OYENTE_LINUX.load(core::sync::atomic::Ordering::Acquire);
-                    let copia = if yo.is_some_and(|f| es(&f, LANZADORES)) && oyente != 0 {
+                    let puede = yo.is_some_and(|f| es(&f, LANZADORES) || (u32_en(0) == PAQUETES_LINUX && f.uid >= PRIMERA_PERSONA));
+                    let copia = if puede && oyente != 0 {
                         u32::try_from(dashos::llave_duplicar(respuesta, dashos::ESCRIBIR | dashos::TRANSFERIR | dashos::UNA_VEZ, 0)).ok().filter(|&c| c > 0)
                     } else {
                         None
                     };
                     match copia {
-                        Some(c) if dashos::canal_escribir(oyente, &PROGRAMAS_LINUX.to_le_bytes(), &[c]) == 0 => {}
+                        Some(c) if dashos::canal_escribir(oyente, &u32_en(0).to_le_bytes(), &[c]) == 0 => {}
                         otra => {
                             if let Some(c) = otra {
                                 dashos::cerrar(c);
                             }
-                            let r = if yo.is_some_and(|f| es(&f, LANZADORES)) { NO_EXISTE } else { PROTEGIDO };
+                            let r = if puede { NO_EXISTE } else { PROTEGIDO };
                             dashos::canal_escribir(respuesta, &r.to_le_bytes(), &[]);
                         }
                     }

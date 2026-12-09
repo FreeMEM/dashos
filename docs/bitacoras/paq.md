@@ -232,3 +232,10 @@ en lo que arranca suyo sin heredar (`sp::poner_de`). Valen las que llevan a su `
 tapar un volumen, `PROGDIR` ni algo de la sesión (`sp::linea_valida_home`). Se quitan al salir. Lo encerrado (`ABRIR`) no
 las recibe, como no recibe la capa de la persona (S6b, regla 6). Prueba: en `arranque-virt`, el `Home` de Ana trae un
 fichero con una buena y dos malas; `sesiones` dice "1 (y 2 que no valen)" y el Shell de Ana ve `MiPaq:`.
+
+### 2026-12-09: `Paq Lista` y lo de Linux (S48, paso 3)
+
+`Paq Lista` (alias `list`, `ls`): lo pedido (sin lo traído por otro, como `pacman -Qe`) de la generación en uso de
+`Paquetes:` y de `Home:Paquetes`, y los paquetes de Arch de la caja Linux, que pide a `sesiones` con `PAQUETES_LINUX`
+(la caja contesta con lo que le mandó el agente o, con Linux apagado, con lo que guardó). Sin caja, lo dice. Probado en
+`arranque-virt` (sin caja) y en la máquina de x86: `pacman -Sy cowsay` en foot y `Paq Lista` lo enseña.

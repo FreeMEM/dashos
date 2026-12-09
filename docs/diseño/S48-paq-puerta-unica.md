@@ -72,7 +72,11 @@ segundo gancho, `PreTransaction`, la pide a DashOS por el agente y espera (con u
 1. Que `pacman -S` funcione en la caja de x86 y que lo instalado dure entre arranques (S44 lo da por no probado).
 2. L8: lo que falta para que lo instalado salga en el lanzador con la caja apagada y en el dock con su icono. Hecho
    (2026-12-09).
-3. El gancho de `pacman` y la vigilancia de Flatpak; la lista al arrancar.
+3. El gancho de `pacman` y la vigilancia de Flatpak; la lista al arrancar.  El gancho de `pacman` y la lista al arrancar, hechos
+   (2026-12-09): `/etc/pacman.d/hooks/dashos.hook` toca `/run/dashos-paquetes` tras cada transacción; el agente mira eso
+   y `/var/lib/pacman/local` cada 5 s y manda `pacman -Qe` ("paquetes", "q\tnombre\tversión", "fin"); la caja guarda
+   la lista en su cajón (`paquetes`) y la da por `sesiones` (`PAQUETES_LINUX`) a cualquier programa de una persona;
+   `Paq Lista` enseña lo de DashOS (para todos y para ti) y lo de Linux. Falta Flatpak (no está en la caja aún).
 4. Flatpak con Flathub en la caja (S7 lo quería de serie).
 5. `Paq` con los mundos: buscar, instalar, quitar, listar y actualizar en Linux por el agente.
 6. La instantánea antes de tocar Arch.
