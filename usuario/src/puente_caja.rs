@@ -38,6 +38,8 @@ const VA_LEER: usize = 0x4f_0000_0000;
 const PILA_PUENTE: usize = 64 * 1024;
 /// Lo que mide cada objeto de memoria de la RAM del invitado.
 const TROZO: usize = 16 << 20;
+/// Los orígenes que el kernel admite en una vista (llamada 50, `MAX_ORIGENES`).
+const MAX_ORIGENES_VISTA: usize = 64;
 
 /// Lo que el puente pide al sistema, para el transporte del hueco `hueco`.
 struct SistemaCaja {
@@ -114,6 +116,11 @@ impl Sistema for SistemaCaja {
 
     fn memoria_vista(&mut self, direcciones: &[u64]) -> Option<u32> {
         let paginas_ram = (self.ram.len() * TROZO / 4096) as u64;
+        let por_trozo = (TROZO / 4096) as u64;
+        // Solo los trozos de RAM que tocan estas páginas, en el orden en que salen: el kernel admite pocos orígenes en
+        // una vista (64), y una máquina de 1536 MB ya tiene 96 trozos (con todos, la vista fallaba siempre y el primer
+        // cuadro de foot salía vacío: lo dibujado antes de saberse que iba con copia no se copiaba).
+        let mut trozos: Vec<u32> = Vec::new();
         let mut numeros = Vec::new();
         numeros.try_reserve_exact(direcciones.len()).ok()?;
         for &d in direcciones {
@@ -121,9 +128,21 @@ impl Sistema for SistemaCaja {
             if p >= paginas_ram {
                 return None;
             }
-            numeros.push(p as u32);
+            let t = (p / por_trozo) as u32;
+            let k = match trozos.iter().position(|&x| x == t) {
+                Some(k) => k,
+                None => {
+                    if trozos.len() >= MAX_ORIGENES_VISTA {
+                        return None;
+                    }
+                    trozos.push(t);
+                    trozos.len() - 1
+                }
+            };
+            numeros.push((k as u64 * por_trozo + p % por_trozo) as u32);
         }
-        let l = dashos::memoria_vista(&self.ram, &numeros);
+        let origenes: Vec<u32> = trozos.iter().map(|&t| self.ram[t as usize]).collect();
+        let l = dashos::memoria_vista(&origenes, &numeros);
         (l > 0).then_some(l as u32)
     }
 
