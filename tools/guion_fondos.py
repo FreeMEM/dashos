@@ -282,7 +282,7 @@ def principal():
             marca = len(texto())
     # Sin verse: la pantalla bloqueada (Super+L), 25 s: el fondo no pinta nada (el compositor no le da su aviso).
     time.sleep(3)
-    mandar("sendkey meta_l-l")
+    mandar("sendkey meta_l-alt-l")
     apuntar("bloqueada")
     esperar(r"\[guardian\] pantalla de bloqueo pintada", 20)
     time.sleep(25)

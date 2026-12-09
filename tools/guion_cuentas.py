@@ -11,7 +11,7 @@ cuentas: es un primer arranque. Como lo haría una persona:
 2. Ajustes se abre en Cuentas (04, `guardian` lo pide en esta imagen): "Fran" en el campo y "Nueva cuenta": la ventana
    del sistema con la contraseña de Eva y la de Fran (05) y el código de Fran (06). Fran al grupo "fotos" (07), se
    borra (08) y se devuelve; "Mi contraseña" cambia la de Eva (09). Se cierra Ajustes.
-3. El panel, "Cerrar sesión" (en la imagen de usar nadie bloquea aún con Super+L): la pantalla de entrada con la lista
+3. El panel, "Cerrar sesión" (en la imagen de usar nadie bloquea aún con Super+Alt+L): la pantalla de entrada con la lista
    (10); Fran, Tab (olvidé la contraseña, 11); un código malo (12) y el bueno, tecleado en minúsculas y sin guiones: el
    código nuevo (13); entra Fran.
 4. Cierra la sesión de Fran: la entrada otra vez (14); Eva (15), con su contraseña nueva.

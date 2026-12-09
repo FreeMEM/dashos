@@ -397,18 +397,18 @@ fn principal() -> u64 {
                 false
             }
         };
-    // U3: y bloquear con la tecla, Super+L: un aviso de 60 s que llega antes porque el compositor lo da en el acto. En
-    // la prueba, el guion pulsa Super+L al ver la espera y después escribe la contraseña.
+    // U3: y bloquear con la tecla, Super+Alt+L: un aviso de 60 s que llega antes porque el compositor lo da en el acto. En
+    // la prueba, el guion pulsa Super+Alt+L al ver la espera y después escribe la contraseña.
     let con_tecla = por_tiempo
         && match esperar_inactividad(60_000, 30_000_000) {
             Some(ms) if ms < 60_000 => {
-                println!("  [guardian] Super+L: se bloquea la sesión de {} tras {} ms", quien.as_deref().unwrap_or("?"), ms);
+                println!("  [guardian] Super+Alt+L: se bloquea la sesión de {} tras {} ms", quien.as_deref().unwrap_or("?"), ms);
                 let desbloqueado = quien.as_deref().and_then(|q| pantalla(Some(q))).is_some();
                 println!("  [guardian] bloqueo con la tecla: {}", if desbloqueado { "bien" } else { "MAL" });
                 desbloqueado
             }
             _ => {
-                println!("  [guardian] Super+L no bloqueó: MAL");
+                println!("  [guardian] Super+Alt+L no bloqueó: MAL");
                 false
             }
         };
@@ -467,7 +467,7 @@ fn atender(preguntas: u32) -> ! {
 }
 
 /// S27, oleada 6: quien está delante (lo pone `pantalla` cuando alguien entra o desbloquea; solo el hilo principal),
-/// para bloquear su sesión con Super+L, el candado del panel o la inactividad. 16 bytes en dos palabras.
+/// para bloquear su sesión con Super+Alt+L, el candado del panel o la inactividad. 16 bytes en dos palabras.
 static DELANTE: [core::sync::atomic::AtomicU64; 2] = [const { core::sync::atomic::AtomicU64::new(0) }; 2];
 
 fn poner_delante(nombre: &str) {
@@ -539,7 +539,7 @@ fn sacar_pregunta() -> Option<[u8; PREGUNTA]> {
     m
 }
 
-/// S27, oleada 6: espera a la vez una pregunta (en la cola) y que haya que bloquear: Super+L, el candado del panel (los
+/// S27, oleada 6: espera a la vez una pregunta (en la cola) y que haya que bloquear: Super+Alt+L, el candado del panel (los
 /// dos dan ya los avisos de inactividad, U3) o `BLOQUEO_INACTIVO_MS` sin tocar nada. `true` si hay que bloquear. Al
 /// volver se despide del compositor (`pantalla` y las preguntas abren su propia conexión).
 fn esperar_bloqueo() -> bool {
@@ -591,10 +591,10 @@ fn esperar_bloqueo() -> bool {
 fn atender_uso(preguntas: u32) -> ! {
     let pila: &'static mut [u8] = alloc::vec![0u8; 32 << 10].leak();
     if dashos::hilos::crear(hilo_preguntas, preguntas as u64, pila, 0) < 0 {
-        println!("  [guardian] no se pudo lanzar el hilo de las preguntas: sin bloqueo con Super+L");
+        println!("  [guardian] no se pudo lanzar el hilo de las preguntas: sin bloqueo con Super+Alt+L");
         atender(preguntas);
     }
-    println!("  [guardian] atiende: preguntas y bloquear (Super+L, el panel o {} min sin tocar nada)", BLOQUEO_INACTIVO_MS / 60_000);
+    println!("  [guardian] atiende: preguntas y bloquear (Super+Alt+L, el panel o {} min sin tocar nada)", BLOQUEO_INACTIVO_MS / 60_000);
     loop {
         while let Some(q) = sacar_pregunta() {
             atender_una(&q);
@@ -1861,7 +1861,7 @@ fn esperar_inactividad(ms: u32, max_us: u64) -> Option<u64> {
     e.empezar(REGISTRO, wl_registry::req::BIND).uint(ga).texto(Some("wl_seat")).uint(7).uint(ASIENTO).fin();
     e.empezar(REGISTRO, wl_registry::req::BIND).uint(gi).texto(Some("ext_idle_notifier_v1")).uint(2).uint(AVISOS).fin();
     e.empezar(AVISOS, ext_idle_notifier_v1::req::GET_IDLE_NOTIFICATION).uint(INACTIVO).uint(ms).uint(ASIENTO).fin();
-    // Un sync: hasta su respuesta, el compositor no ha creado el aviso. Antes de eso, un Super+L no tenía a quién
+    // Un sync: hasta su respuesta, el compositor no ha creado el aviso. Antes de eso, un Super+Alt+L no tenía a quién
     // avisar y se perdía (le pasaba a la prueba con el PC cargado).
     const LISTO: u32 = 32;
     e.empezar(1, wl_display::req::SYNC).uint(LISTO).fin();

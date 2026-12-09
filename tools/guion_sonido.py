@@ -210,7 +210,7 @@ def principal():
             capturar("6-ajustes-sonido", 2)
     # 8. La pantalla de bloqueo, con lo que suena (Super+L), y vuelta.
     marca = len(texto())
-    mandar("sendkey meta_l-l")
+    mandar("sendkey meta_l-alt-l")
     if esperar(r"\[guardian\] pantalla de bloqueo pintada", 30, marca):
         capturar("7-bloqueo-musica", 2)
         teclear("clave de Ana")

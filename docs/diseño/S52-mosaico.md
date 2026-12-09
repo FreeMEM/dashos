@@ -39,9 +39,12 @@ primario dice dónde caería al soltar:
 | El borde izquierdo o derecho del área | En la tira, como primera o última columna, de medio ancho |
 | El borde de arriba | Maximizada (flotante), como ahora con Super+Arriba |
 | Una esquina | En la tira, en la primera o última columna, en la mitad de arriba o de abajo |
-| La mitad izquierda o derecha de una columna de la tira | Una columna nueva antes o después de ella |
-| La mitad de abajo de una columna | Apilada en esa columna |
+| La mitad izquierda o derecha de una columna de la tira (lo de encima del cuarto de abajo) | Una columna nueva antes o después de ella |
+| El cuarto de abajo de una columna | Apilada en esa columna, debajo |
 | Cualquier otro sitio | Flotando, donde se suelta |
+
+Las franjas de los bordes miden 32 píxeles (`BORDE_GUIA`). La guía es el color del tema con opacidad 0x58, debajo de la
+ventana que se arrastra. Las de tamaño fijo y los emergentes no tienen guías.
 
 Arrastrar una ventana de la tira la saca: flota con el tamaño que tenía antes de entrar, y las demás columnas cierran
 el hueco. Si se suelta en una guía, vuelve a entrar donde marca.
@@ -95,11 +98,11 @@ la barra los enseña y se pulsan). Lo que falta para ir como su niri:
 
 ## Por partes
 
-1. **El modelo de la tira** (`wayland/src/mosaico.rs`), sin nada de Wayland: columnas, anchos, foco, insertar, quitar,
+1. **El modelo de la tira** (hecho) (`wayland/src/mosaico.rs`), sin nada de Wayland: columnas, anchos, foco, insertar, quitar,
    mover, y dónde va cada ventana en un área (con el desplazamiento). Con sus pruebas en el PC.
-2. **La tira en el compositor**: cada espacio de cada salida con la suya; meter y sacar con Super+Mayús+T; colocar las
+2. **La tira en el compositor** (hecho, `wayland/src/mosaico_escena.rs`): cada espacio de cada salida con la suya; meter y sacar con Super+Mayús+T; colocar las
    ventanas (su sitio y su tamaño por `configure`); las teclas de la tabla; bloquear en Super+Alt+L.
-3. **Arrastrar**: las guías y soltar en ellas; sacar de la tira al arrastrar.
+3. **Arrastrar** (hecho): las guías y soltar en ellas; sacar de la tira al arrastrar.
 4. **Ajustes > Ventanas**: si las nuevas van flotando o en mosaico (por espacio), el hueco y los anchos de Super+R. La
    ayuda de teclas (S36) al día.
 5. **Espacios como niri**: las teclas y la rueda de la tabla de arriba, y cada monitor con los suyos.

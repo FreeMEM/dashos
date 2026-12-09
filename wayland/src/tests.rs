@@ -2203,7 +2203,7 @@ mod entrada {
     #[test]
     fn super_l_bloquea_ya() {
         use crate::tablas::ext_idle_notifier_v1;
-        // U3: con un aviso de inactividad de 60 s pedido, Super+L lo da en el acto; la L no llega a la ventana. Y lo mismo
+        // U3: con un aviso de inactividad de 60 s pedido, Super+Alt+L (S52) lo da en el acto; la L no llega a la ventana. Y lo mismo
         // sin ninguna ventana con el teclado.
         for con_ventana in [true, false] {
             let mut escena = Escena::new(Mem::default(), 0);
@@ -2222,12 +2222,18 @@ mod entrada {
             assert_eq!(escena.teclado.is_some(), con_ventana);
             escena.pendientes.clear();
             escena.avisos_inactividad.clear();
+            // S52: Super+L sola mueve el foco (como en niri): no bloquea.
             escena.tecla(0xE3, true);
+            escena.tecla(0x0F, true);
+            escena.tecla(0x0F, false);
+            assert!(!core::mem::take(&mut escena.avisos_inactividad).iter().any(|a| a.2), "Super+L sola no bloquea");
+            escena.tecla(0xE2, true);
             let ev = escena.tecla(0x0F, true);
             assert!(!ev.iter().any(|e| matches!(e.1, Entrada::Tecla { codigo: 38, .. })), "la L llegó a la ventana: {ev:?}");
             assert_eq!(core::mem::take(&mut escena.avisos_inactividad), [(9, 52, true)], "con ventana: {con_ventana}");
             // Una L sin Super es una L, y da actividad (resumed), no otro aviso.
             escena.tecla(0x0F, false);
+            escena.tecla(0xE2, false);
             escena.tecla(0xE3, false);
             escena.avisos_inactividad.clear();
             let ev = escena.tecla(0x0F, true);
