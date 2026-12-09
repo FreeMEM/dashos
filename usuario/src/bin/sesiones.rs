@@ -1193,8 +1193,8 @@ fn cargar_paquetes(a: &Archivos) {
     let (bien, mal) = sp::cargar(texto);
     println!("  [sesiones] asignaciones de los paquetes de todos: {} (y {} que no valen)", bien, mal);
 }
-/// S49: al entrar la persona `uid`, las asignaciones de lo que instaló para ella (`Home:Paquetes/Paq/Asignaciones`, que
-/// escribe `Paq ... HOME` con sus permisos). Lo que no lleva a su `Home:Paquetes/` o tapa algo de la sesión no vale.
+/// S49: al entrar la persona `uid`, las asignaciones de lo que instaló para ella (`Home:Packages/Paq/Asignaciones`, que
+/// escribe `Paq ... HOME` con sus permisos). Lo que no lleva a su `Home:Packages/` o tapa algo de la sesión no vale.
 /// Lo que instale después lo ve al entrar otra vez (como las de todos, que se leen tras cada tanda).
 fn cargar_paquetes_de(uid: u32) {
     if !CON_DISCO.load(core::sync::atomic::Ordering::Relaxed) {

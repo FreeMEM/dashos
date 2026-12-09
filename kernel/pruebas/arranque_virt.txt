@@ -68,11 +68,13 @@ DashOS en marcha con 4 núcleos.
 # S53, paso 6b: los cajones del sistema con el nombre de antes pasan al nuevo antes de atender a nadie. El disco de las
 # pruebas trae un `Estado` de antes junto al `State` de ahora: no se mezclan.
 ~│   [archivos] están SYS:Estado y SYS:State; no se mezclan
+# Y trae `Paquetes`, el de antes, sin `Packages`: pasa con todo dentro (lo de Paq de abajo lo encuentra ahí).
+~│   [archivos] SYS:Paquetes pasa a SYS:Packages
 # A7: la memoria de la caché de páginas, creada al arrancar (24 MB).
 ~│   [archivos] caché de páginas: 48 trozos de 512 KB creados
-# S8 (rama paq): con `Paquetes/`, el cajón de lo instalado con Paq para todos. Rama `fondos`: y `Wallpapers/` (SYS:Wallpapers; `Fondos/` hasta S53, paso 6a).
-# S53, paso 6b: `State/` (antes `Estado/`), y el `Estado/` de antes que trae el disco de las pruebas.
-~│   [ficheros] raíz (25 entradas, fin bien): C/ Classes/ DeCarla/ Devs/ Estado/ Fonts/ Imagenes/ L/ LEEME.txt Libs/ Locale/ Paquetes/ Prefs/ Programas/ Pruebas/ Rexx/ S/ State/ Storage/ System/ Tools/ Utilities/ WBStartup/ Wallpapers/ Work/
+# S8 (rama paq): con `Packages/`, el cajón de lo instalado con Paq para todos. Rama `fondos`: y `Wallpapers/` (SYS:Wallpapers; `Fondos/` hasta S53, paso 6a).
+# S53, paso 6b: `State/` y `Packages/` (antes `Estado/` y `Paquetes/`), y el `Estado/` de antes que trae el disco de las pruebas.
+~│   [ficheros] raíz (25 entradas, fin bien): C/ Classes/ DeCarla/ Devs/ Estado/ Fonts/ Imagenes/ L/ LEEME.txt Libs/ Locale/ Packages/ Prefs/ Programas/ Pruebas/ Rexx/ S/ State/ Storage/ System/ Tools/ Utilities/ WBStartup/ Wallpapers/ Work/
 ~│   [ficheros] LEEME.txt (19 bytes): "DashOS lee RedoxFS"
 # A3 (docs/REVISION_LOOP.md): buscar, leer y cerrar en un viaje.
 ~│   [ficheros] A3 leer por nombre: bien
@@ -263,7 +265,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [consola] lo que sale por aquí se apunta también en State:Logs/consola
 ~│   [sesiones] permisos concedidos (sistema): 0 leídos de su Prefs/Permissions
 # Y barre lo que dejó a medias una transacción cortada (el disco trae un cajón a medio desempaquetar).
-~│   [paq] Paquetes: en orden: generación 0, 0 paquetes; de una transacción cortada, 1 restos borrados y 0 cajones movidos
+~│   [paq] Packages: en orden: generación 0, 0 paquetes; de una transacción cortada, 1 restos borrados y 0 cajones movidos
 # U3: entrar abre el volumen cifrado del usuario y salir lo cierra; solo puede pedirlo `guardian` (aquí, `entrada`).
 ~│   [entrada] Carla: contraseña mala -12, buena 0, volver con mala -12 y con buena 0, salir 0: bien
 ~│   [sesiones] hostil pide entrar como Carla: -12
@@ -378,6 +380,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] Home: de Ana: Home:Datos pasa a Home:Apps (S47)
 # S53, paso 6a: y su Home:Fondos (el del disco de las pruebas), a Home:Wallpapers.
 ~│   [sesiones] Home: de Ana: Home:Fondos pasa a Home:Wallpapers
+# Paso 6b: y su Home:Paquetes, a Home:Packages (las asignaciones de dentro llevan aún a Home:Paquetes: se leen con el
+# nombre de ahora).
+~│   [sesiones] Home: de Ana: Home:Paquetes pasa a Home:Packages
 ~│   [sesiones] Home: de Ana a workbench: 0
 ~│   [sesiones] Home: de Ana a explorador: 0
 ~│   [sesiones] Home: de Ana a centro: 0
@@ -572,7 +577,8 @@ DashOS en marcha con 4 núcleos.
 # su `RAM:`: un DashFS que el servicio de archivos monta sobre un objeto de memoria disperso, con `T:` y con `ENV:`
 # copiado de `ENVARC:`.
 ~│   [sesiones] RAM: de Ana: en memoria, hasta 
-# S49: las asignaciones de lo que Ana instaló para ella, de su `Home:Paquetes/Paq/Asignaciones`.
+# S49: las asignaciones de lo que Ana instaló para ella, de su `Home:Packages/Paq/Asignaciones` (S53, paso 6b: escritas
+# con `Home:Paquetes/`, el de antes, y leídas con el de ahora: MiPaq lleva a Home:Packages/MiPaq).
 ~│   [sesiones] asignaciones de los paquetes de Ana: 1 (y 2 que no valen)
 ~│   [guardian] entra Ana tras 1 intento malo: bien
 # Su prueba (`Programas/ram`, como Ana): `ENV:` trae lo de `ENVARC:` y cambiarlo no toca `ENVARC:`; llena `RAM:` hasta
@@ -669,7 +675,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] Shell asigna "Prueba=Home:PruebaShell" (0): 0
 ~│   [sesiones] Shell asigna "Prueba=SYS:S" (1): 0
 ~│   [shell] Prueba: Home:PruebaShell,SYS:S
-~│   [shell] MiPaq: Home:Paquetes/MiPaq
+~│   [shell] MiPaq: Home:Packages/MiPaq
 ~│   [shell] Shell-Startup
 ~│   [shell] Assign: SYS: es un volumen (o PROGDIR): no se puede tapar
 ~│   [shell] Assign: Bucle:: no existe
@@ -978,7 +984,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [paq] tanda de Shell (usuario 1000): hecha, generación 1
 ~│   [sesiones] asignaciones de los paquetes de todos: 1 (y 0 que no valen)
 ~│   [sesiones] tanda de Shell: 2 de 2 hechas; estado 0
-~│   [shell] Hecho: generación 1 de Paquetes:.
+~│   [shell] Hecho: generación 1 de Packages:.
 ~│   [shell] Saludo 1.0, instalado con Paq
 ~│   [shell]   Instalado para todos: 1.0 (de prueba), en el cajón Saludo
 ~│   [shell]   Asignaciones: SALUDO: Saludo
@@ -991,38 +997,38 @@ DashOS en marcha con 4 núcleos.
 # Actualizar (el repositorio publica la serie 2, con saludo 1.1), volver a la de antes (del almacén, sin bajar nada) y
 # quitar (se lleva letras, que ya no necesita nadie). Lo que se ve es lo de cada generación.
 ~│   [guardian] tanda en pantalla: Shell pide 1 (administrador propuesto: Ana): 1. Actualizar para todos saludo de 1.0 a 1.1 (de prueba)
-~│   [shell] Hecho: generación 2 de Paquetes:.
+~│   [shell] Hecho: generación 2 de Packages:.
 ~│   [shell] Saludo 1.1, instalado con Paq
 ~│   [guardian] tanda en pantalla: Shell pide 1 (administrador propuesto: Ana): 1. Volver para todos saludo de 1.1 a 1.0
-~│   [shell] Hecho: generación 3 de Paquetes:.
+~│   [shell] Hecho: generación 3 de Packages:.
 ~│   [shell] Saludo 1.0, instalado con Paq
 ~│   [guardian] tanda en pantalla: Shell pide 2 (administrador propuesto: Ana): 1. Quitar para todos letras 1.0 | 2. Quitar para todos saludo 1.0
 ~│   [sesiones] asignaciones de los paquetes de todos: 0 (y 0 que no valen)
-~│   [shell] Hecho: generación 4 de Paquetes:.
-~│   [shell] Paquetes:Saludo quitado
+~│   [shell] Hecho: generación 4 de Packages:.
+~│   [shell] Packages:Saludo quitado
 ~  Volver saludo de 1.1 a 1.0: 2 paquetes
 ~  Quitar letras 1.0; Quitar saludo 1.0: 0 paquetes (en uso)
 ~│   [guardian] tanda en pantalla: Shell pide 1 (administrador propuesto: Ana): 1. Borrar las versiones viejas de los paquetes de todos (menos la de ahora y la de antes)
 ~│   [paq] limpio: 2 generaciones y 1 versiones fuera (0 KB)
 ~│   [shell] Hecho: limpio.
-# Lo de cada uno (Home:Paquetes): sin administrador, lo hace la orden (con los atajos). `--dry-run`: el plan, y nada.
+# Lo de cada uno (Home:Packages): sin administrador, lo hace la orden (con los atajos). `--dry-run`: el plan, y nada.
 ~│   [shell] No se hace nada (--dry-run).
-~│   [shell] Plan para ti (Home:Paquetes):
+~│   [shell] Plan para ti (Home:Packages):
 ~│   [shell]   2. Instalar saludo 1.1 (de prueba)
-~│   [shell] Hecho: generación 1 de Home:Paquetes.
+~│   [shell] Hecho: generación 1 de Home:Packages.
 ~│   [shell] Saludo 1.1, instalado con Paq
 ~│   [shell]   2. Instalar circulo-b 1.0 (de prueba; lo necesita otro)
-~│   [shell] Hecho: generación 2 de Home:Paquetes.
+~│   [shell] Hecho: generación 2 de Home:Packages.
 # S48: `paq list`, lo de los mundos junto (lo pedido, sin lo traído por otro); sin caja Linux, se dice.
-~│   [shell] DashOS, para todos (Paquetes:): 0
-~│   [shell] DashOS, para ti (Home:Paquetes): 2
+~│   [shell] DashOS, para todos (Packages:): 0
+~│   [shell] DashOS, para ti (Home:Packages): 2
 ~│   [shell]   circulo-a 1.0
 ~│   [shell]   saludo 1.1
 ~│   [shell] Linux: la caja Linux no lo ha dicho aún (no está, o no ha arrancado nunca).
 # S48, paso 5: un nombre que no es de un paquete de Arch no llega ni a pedir la contraseña.
 ~│   [shell] Paq: "Cowsay" no es el nombre de un paquete de Arch (letras minúsculas, cifras y @ . _ + -)
 ~│   [shell]   4. Quitar saludo 1.1
-~│   [shell] Hecho: generación 3 de Home:Paquetes.
+~│   [shell] Hecho: generación 3 de Home:Packages.
 # Lo hostil: nada se instala.
 ~│   [shell] Paq: el paquete fuera no se instala: la ruta "../Fuera.txt" se sale del paquete
 ~│   [shell] Paq: el paquete absoluto no se instala: la ruta "/C/Absoluto" se sale del paquete
@@ -1032,8 +1038,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] Paq: no se puede: no hay ningún paquete noexiste en los repositorios
 ~│   [shell] Paq: no hay ningún paquete ajeno en los repositorios
 ~  Quitar circulo-a 1.0; Quitar circulo-b 1.0; Quitar letras 1.0; Quitar saludo 1.1: 0 paquetes (en uso)
-~│   [shell] No se puede escribir en Paquetes:intruso: está protegido
-~│   [shell] Delete: Paquetes:Paq/Generaciones/4: está protegido
+~│   [shell] No se puede escribir en Packages:intruso: está protegido
+~│   [shell] Delete: Packages:Paq/Generaciones/4: está protegido
 ~│   [guardian] tanda en pantalla: Shell pide 1 (administrador propuesto: Ana): 1. Instalar para todos letras 1.0 (de prueba)
 ~│   [sesiones] tanda de Shell: no es la contraseña de un administrador; no se hace nada
 ~│   [shell] Paq: no se hace nada: no se confirmó con la contraseña de un administrador (el detalle, en Registro)

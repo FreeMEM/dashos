@@ -1,6 +1,6 @@
 //! El motor de Paq: el almacén, las generaciones y las transacciones, sobre un `Disco`.
 //!
-//! Cada nivel (`Paquetes:`, lo de todos; `Home:Paquetes`, lo de cada usuario) tiene la misma forma:
+//! Cada nivel (`Packages:`, lo de todos; `Home:Packages`, lo de cada usuario) tiene la misma forma:
 //!
 //! ```text
 //! <raíz>/<Cajón>                          el cajón en uso de cada paquete: lo que ven la gente y los programas
@@ -77,16 +77,16 @@ pub fn asignacion_valida(n: &str) -> bool {
 
 #[derive(Clone, Debug)]
 pub struct Nivel {
-    /// `Paquetes:` o `Home:Paquetes`.
+    /// `Packages:` o `Home:Packages`.
     pub raiz: String,
 }
 
 impl Nivel {
     pub fn de_todos() -> Nivel {
-        Nivel { raiz: "Paquetes:".into() }
+        Nivel { raiz: "Packages:".into() }
     }
     pub fn del_usuario() -> Nivel {
-        Nivel { raiz: "Home:Paquetes".into() }
+        Nivel { raiz: "Home:Packages".into() }
     }
     pub fn en(&self, rel: &str) -> String {
         unir(&self.raiz, rel)
@@ -103,7 +103,7 @@ impl Nivel {
     fn generacion(&self, n: u32) -> String {
         self.paq(&format!("Generaciones/{n}"))
     }
-    /// Cómo se llama un cajón para las asignaciones (`Paquetes:Saludo`, `Home:Paquetes/Saludo`).
+    /// Cómo se llama un cajón para las asignaciones (`Packages:Saludo`, `Home:Packages/Saludo`).
     pub fn a_la_vista(&self, cajon: &str) -> String {
         self.en(cajon)
     }

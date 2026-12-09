@@ -38,7 +38,7 @@ impl Cliente {
     }
 
     /// S49: un cliente que lee como la persona `uid` (no como `sesiones`) su cajón `cam` del volumen `vol`, que tiene que
-    /// estar: para lo que ella escribe, como las asignaciones de su `Home:Paquetes`. Solo para leer.
+    /// estar: para lo que ella escribe, como las asignaciones de su `Home:Packages`. Solo para leer.
     pub fn abrir_para_leer(altas: u32, marca: u64, uid: u32, vol: &[u8], cam: &[u8], va: usize) -> Option<Cliente> {
         Self::alta(altas, marca, uid, b"State", 1, 4, vol, cam, va)
     }

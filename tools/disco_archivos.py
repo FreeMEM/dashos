@@ -48,7 +48,7 @@ DESTINO = "x86_64-unknown-none" if os.environ.get("DASHOS_ARQ") == "x86_64" else
 USO = os.environ.get("DASHOS_DISCO") == "uso"
 USO_FUERA = ["LEEME.txt", "Imagenes/", "DeCarla/", "Pruebas/", "Wallpapers/rota.png", "Wallpapers/enorme.png", "S/Prueba-Shell",
              "Prefs/Env-Archive/Desktop/control-center", "Locale/Catalogs/english/rota.catalog",
-             "Locale/Catalogs/english/ajena.catalog", "Paquetes/Paq/Almacen/letras/", "Paquetes/Paq/Cerrojo",
+             "Locale/Catalogs/english/ajena.catalog", "Packages/Paq/Almacen/letras/", "Packages/Paq/Cerrojo",
              "State/Services/caja-amiga/C/viejo", "State/Services/caja-amiga/C/saludo",
              "State/Services/caja-amiga/Discos/", "State/Services/caja-amiga/Libs/",
              "State/Services/caja-amiga/datos.txt",
@@ -237,10 +237,13 @@ SUELTAS = ["Open", "Admin", "Ask", "Assign", "Cd", "Copy", "Date", "Delete", "Di
 
 # S8 (rama `paq`): la orden `Paq`, siempre suelta (`C/Paq`): lleva las firmas y el gzip, que no van en `C/Commands`.
 PAQ = os.path.join(ORDENES_BIN, "orden-paq")
-# El cajón de los paquetes de todos (`Paquetes:`), del servicio `paq` (usuario 2): lo demás solo lo lee. Trae lo que
+# El cajón de los paquetes de todos (`Packages:`), del servicio `paq` (usuario 2): lo demás solo lo lee. Trae lo que
 # deja una transacción cortada (un cajón a medio desempaquetar y el cerrojo), que el servicio barre al arrancar.
 PAQUETES_UID = "2:2"
-PAQUETES_CORTADO = "Paquetes/Paq/Almacen/letras/0-0.9-1.nuevo"
+# S53, paso 6b: el disco de las pruebas trae `Paquetes`, el nombre de antes, como un disco instalado de antes: el servicio
+# de archivos lo pasa a `Packages` al arrancar (y el de Ana, `sesiones` al entrar ella). El de usar ya va con el de ahora.
+PAQUETES_DISCO = "Packages" if USO else "Paquetes"
+PAQUETES_CORTADO = f"{PAQUETES_DISCO}/Paq/Almacen/letras/0-0.9-1.nuevo"
 
 
 # Los programas sueltos se llaman como la orden antes de pasar al inglés (S53).
@@ -678,30 +681,30 @@ PRUEBA_SHELL = "\n".join([
     "paq keys",
     "paq search salu",
     "paq install saludo",
-    "Execute Paquetes:Saludo/Saludo",
+    "Execute Packages:Saludo/Saludo",
     "paq info saludo",
     "paq update",
     "Copy SYS:Work/Repos/prueba-2/#? Work:Repos/prueba/aarch64-dashos QUIET",
     "paq update",
     "paq upgrade",
-    "Execute Paquetes:Saludo/Saludo",
+    "Execute Packages:Saludo/Saludo",
     "paq rollback",
-    "Execute Paquetes:Saludo/Saludo",
+    "Execute Packages:Saludo/Saludo",
     "paq remove saludo",
-    "If EXISTS Paquetes:Saludo",
-    '  Echo "MAL: queda Paquetes:Saludo"',
+    "If EXISTS Packages:Saludo",
+    '  Echo "MAL: queda Packages:Saludo"',
     "Else",
-    '  Echo "Paquetes:Saludo quitado"',
+    '  Echo "Packages:Saludo quitado"',
     "EndIf",
     "paq generations",
     "paq clean",
     "paq generations",
-    "; Lo de cada uno (Home:Paquetes), sin administrador: lo hace la orden, con los permisos de Ana. Con los atajos, las",
+    "; Lo de cada uno (Home:Packages), sin administrador: lo hace la orden, con los permisos de Ana. Con los atajos, las",
     "; opciones en cualquier sitio y --dry-run (el plan, sin hacer nada).",
-    "Delete Home:Paquetes ALL QUIET",
+    "Delete Home:Packages ALL QUIET",
     "paq install --dry-run saludo --home",
     "paq install saludo --home",
-    "Execute Home:Paquetes/Saludo/Saludo",
+    "Execute Home:Packages/Saludo/Saludo",
     "paq in --home circulo-a",
     "paq list",
     "paq install --linux Cowsay",
@@ -718,10 +721,10 @@ PRUEBA_SHELL = "\n".join([
     "paq install ajeno --home",
     "paq install noexiste",
     "paq gen --home",
-    "Delete Home:Paquetes ALL QUIET",
-    "; Un programa sin permiso (el Shell de Ana) no escribe en Paquetes: ni en lo de Paq; y con la contraseña mala, nada.",
-    "Echo >Paquetes:intruso hola",
-    "Delete Paquetes:Paq/Generaciones/4",
+    "Delete Home:Packages ALL QUIET",
+    "; Un programa sin permiso (el Shell de Ana) no escribe en Packages: ni en lo de Paq; y con la contraseña mala, nada.",
+    "Echo >Packages:intruso hola",
+    "Delete Packages:Paq/Generaciones/4",
     "paq install letras",
     "paq generations",
     "; Se deja todo como estaba.",
@@ -996,8 +999,8 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
             fallos.append(f"{secreto!r} en claro en el disco")
     if comprobado != "sin problemas\n":
         fallos.append(f"comprobación: {comprobado.strip()}")
-    # S8 (rama `paq`): lo de Paq se mira aparte (abajo): `Paquetes/`, el repositorio de pruebas y `State/Paq`.
-    arbol_paq = [l for l in arbol if l.startswith(("Paquetes/", "Work/Repos/", "State/Paq/"))]
+    # S8 (rama `paq`): lo de Paq se mira aparte (abajo): `Packages/`, el repositorio de pruebas y `State/Paq`.
+    arbol_paq = [l for l in arbol if l.startswith(("Packages/", "Work/Repos/", "State/Paq/"))]
     arbol = [l for l in arbol if l not in arbol_paq]
     # Paso 2 de la caja Amiga: el AmigaOS del usuario (con DASHOS_AMIGAOS) no es parte de lo que se compara.
     arbol = [l for l in arbol if not l.startswith(("Amiga/", "Prefs/Menu/")) and not l.startswith(("Prefs/amigaos ", "Prefs/programas-amiga "))]
@@ -1084,27 +1087,27 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
                     if (r.returncode == 0) != abre:
                         fallos.append(f"el volumen de Berta con {clave!r}: {r.returncode}")
 
-        # S8 (rama `paq`): Paquetes: como lo deja la prueba del Shell. Lo barrido al arrancar (el cajón a medias y el
+        # S8 (rama `paq`): Packages: como lo deja la prueba del Shell. Lo barrido al arrancar (el cajón a medias y el
         # cerrojo), fuera; ningún cajón a la vista (saludo se quitó, con letras); las generaciones 3 (volver: saludo 1.0 y
         # letras) y 4 (vacía), que es la que manda, tras Limpiar; en el almacén, solo lo de la 3 (saludo 1.1 se limpió).
         # Nada fuera de su sitio (el intruso del Shell no está). Y el índice del repositorio, el de la serie 2.
-        nombres_paq = sorted(l.split(" ")[0] for l in arbol_paq if l.startswith("Paquetes/"))
+        nombres_paq = sorted(l.split(" ")[0] for l in arbol_paq if l.startswith("Packages/"))
         quiere_paq = sorted([
-            "Paquetes/", "Paquetes/Paq/", "Paquetes/Paq/Almacen/", "Paquetes/Paq/Almacen/letras/", "Paquetes/Paq/Almacen/letras/0-1.0-1/",
-            "Paquetes/Paq/Almacen/letras/0-1.0-1/abc", "Paquetes/Paq/Almacen/letras/0-1.0-1.pkg", "Paquetes/Paq/Almacen/letras/0-1.0-1.readme",
-            "Paquetes/Paq/Almacen/saludo/", "Paquetes/Paq/Almacen/saludo/0-1.0-1/", "Paquetes/Paq/Almacen/saludo/0-1.0-1/LEEME",
-            "Paquetes/Paq/Almacen/saludo/0-1.0-1/Saludo", "Paquetes/Paq/Almacen/saludo/0-1.0-1.pkg", "Paquetes/Paq/Almacen/saludo/0-1.0-1.readme",
-            "Paquetes/Paq/Asignaciones", "Paquetes/Paq/Generaciones/", "Paquetes/Paq/Generaciones/3", "Paquetes/Paq/Generaciones/4",
-            "Paquetes/Paq/Series",
+            "Packages/", "Packages/Paq/", "Packages/Paq/Almacen/", "Packages/Paq/Almacen/letras/", "Packages/Paq/Almacen/letras/0-1.0-1/",
+            "Packages/Paq/Almacen/letras/0-1.0-1/abc", "Packages/Paq/Almacen/letras/0-1.0-1.pkg", "Packages/Paq/Almacen/letras/0-1.0-1.readme",
+            "Packages/Paq/Almacen/saludo/", "Packages/Paq/Almacen/saludo/0-1.0-1/", "Packages/Paq/Almacen/saludo/0-1.0-1/LEEME",
+            "Packages/Paq/Almacen/saludo/0-1.0-1/Saludo", "Packages/Paq/Almacen/saludo/0-1.0-1.pkg", "Packages/Paq/Almacen/saludo/0-1.0-1.readme",
+            "Packages/Paq/Asignaciones", "Packages/Paq/Generaciones/", "Packages/Paq/Generaciones/3", "Packages/Paq/Generaciones/4",
+            "Packages/Paq/Series",
         ])
         if nombres_paq != quiere_paq:
-            fallos.append(f"Paquetes: {nombres_paq}")
-        gen4 = subprocess.run([ver, disco, desde, "Paquetes/Paq/Generaciones/4"], capture_output=True).stdout.decode(errors="replace")
+            fallos.append(f"Packages: {nombres_paq}")
+        gen4 = subprocess.run([ver, disco, desde, "Packages/Paq/Generaciones/4"], capture_output=True).stdout.decode(errors="replace")
         if not gen4.startswith("PKG-GENERATION 1\nGeneration: 4\n") or "Package:" in gen4:
-            fallos.append(f"Paquetes/Paq/Generaciones/4: {gen4!r}")
-        gen3 = subprocess.run([ver, disco, desde, "Paquetes/Paq/Generaciones/3"], capture_output=True).stdout.decode(errors="replace")
+            fallos.append(f"Packages/Paq/Generaciones/4: {gen4!r}")
+        gen3 = subprocess.run([ver, disco, desde, "Packages/Paq/Generaciones/3"], capture_output=True).stdout.decode(errors="replace")
         if "Package: saludo 1.0-1 prueba explicit\n" not in gen3 or "Package: letras 1.0-1 prueba dependency\n" not in gen3:
-            fallos.append(f"Paquetes/Paq/Generaciones/3: {gen3!r}")
+            fallos.append(f"Packages/Paq/Generaciones/3: {gen3!r}")
         ix = subprocess.run([ver, disco, desde, "Work/Repos/prueba/aarch64-dashos/index.gz"], capture_output=True).stdout
         ix2 = subprocess.run([ver, disco, desde, "Work/Repos/prueba-2/index.gz"], capture_output=True).stdout
         if not ix or ix != ix2:
@@ -1263,16 +1266,16 @@ with tempfile.TemporaryDirectory() as t:
             f.write(datos)
     os.chmod(caja, 0o700)
     # S8 (rama `paq`): el repositorio de pruebas (`tools/repo_paq.py`, en `Work/Repos`), la lista y la clave
-    # (`State/Paq`), y `Paquetes/` con lo que deja una transacción cortada.
+    # (`State/Paq`), y `Packages/` con lo que deja una transacción cortada.
     # En el de usar no hay transacción cortada (el repositorio de pruebas se queda: aún no hay otro).
     repo_paq.hacer(raiz)
     if not USO:
         os.makedirs(os.path.join(raiz, *PAQUETES_CORTADO.split("/")))
         with open(os.path.join(raiz, *PAQUETES_CORTADO.split("/"), "abc"), "wb") as f:
             f.write(b"a medias\n")
-    os.makedirs(os.path.join(raiz, "Paquetes", "Paq", "Generaciones"))
+    os.makedirs(os.path.join(raiz, PAQUETES_DISCO, "Paq", "Generaciones"))
     if not USO:
-        with open(os.path.join(raiz, "Paquetes", "Paq", "Cerrojo"), "wb") as f:
+        with open(os.path.join(raiz, PAQUETES_DISCO, "Paq", "Cerrojo"), "wb") as f:
             f.write(b"tanda de antes de apagar; arranque 0; desde 0\n")
     # El Shell nativo y sus órdenes.
     for destino, origen in [(("System", "Shell"), SHELL), (("C", "Commands"), ORDENES), (("C", "Paq"), PAQ)] + [(("C", n), orden(n)) for n in SUELTAS]:
@@ -1515,7 +1518,9 @@ with tempfile.TemporaryDirectory() as t:
             shutil.copy(os.path.join(hechos, n), os.path.join(home_ana, "Fondos", n))
         shutil.copytree(os.path.join(raiz, "Pruebas", "Privado"), os.path.join(home_ana, "Privado"))
         # S49: las asignaciones de lo que Ana instaló para ella (las escribe Paq; aquí, a mano): `sesiones` las lee al
-        # entrar. Una vale; las otras dos no (tapa LIBS:, lleva fuera de su Home:Paquetes).
+        # entrar. Una vale; las otras dos no (tapa LIBS:, lleva fuera de su Home:Packages). S53, paso 6b: con los nombres
+        # de antes (`Home:Paquetes`, el cajón y el destino): `sesiones` pasa el cajón al entrar ella y lee el destino con
+        # el de ahora.
         os.makedirs(os.path.join(home_ana, "Paquetes", "Paq"))
         with open(os.path.join(home_ana, "Paquetes", "Paq", "Asignaciones"), "w") as f:
             f.write("# De prueba.\nMIPAQ=Home:Paquetes/MiPaq\nLIBS=Home:Paquetes/MiPaq\nOTRO=SYS:C\n")
@@ -1569,7 +1574,7 @@ with tempfile.TemporaryDirectory() as t:
     subprocess.run([duenos, fs, "0", "1:1", "camino=" + CUENTAS], check=True)
     if not USO:
         subprocess.run([duenos, fs, "0", "1001:1001", "camino=DeCarla"], check=True)
-    subprocess.run([duenos, fs, "0", PAQUETES_UID, "camino=Paquetes"], check=True)
+    subprocess.run([duenos, fs, "0", PAQUETES_UID, f"camino={PAQUETES_DISCO}"], check=True)
     # A10: un daño que la comprobación encuentra y la reparación arregla (los enlaces de LEEME.txt, 7 en vez de 1).
     # El servicio de archivos repara al arrancar; al final, la comprobación desde Linux tiene que salir limpia.
     ver = os.path.join(os.path.dirname(duenos), "ver")

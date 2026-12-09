@@ -219,7 +219,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // eco y 6 su canal.
     #[cfg(feature = "virt")]
     ("sesiones", programa!("sesiones"), &[("plazo", PLAZO), ("hipervisor", MAQUINAS)], &["archivos", "eco", "sesiones", "comprobar"]),
-    // S8 (rama `paq`): el servicio de paquetes, el único que escribe en `Paquetes:`. Nombra "paq" antes que nadie (lo
+    // S8 (rama `paq`): el servicio de paquetes, el único que escribe en `Packages:`. Nombra "paq" antes que nadie (lo
     // sirve); `sesiones` recibe de `inicio` una copia sin marca, y nadie más. Sus llaves: 1 archivos y 2 su canal.
     #[cfg(feature = "virt")]
     ("paq", programa!("paq"), &[], &["archivos", "paq"]),

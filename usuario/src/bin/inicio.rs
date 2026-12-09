@@ -84,9 +84,9 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     // S13: el servicio de red, para leer lo que se configura en `Prefs/Network` del disco del sistema (`hosts` y `hora`):
     // del sistema, sin derechos y encerrado ahí.
     ("red", 1, 1, 0, "Prefs/Network"),
-    // S8 (rama `paq`): el servicio de paquetes, del sistema (usuario 2, el dueño de `Paquetes`), con su raíz 0 en
-    // `Paquetes` para leer y escribir: es el único que escribe ahí.
-    ("paq", 2, 2, 0, "Paquetes"),
+    // S8 (rama `paq`): el servicio de paquetes, del sistema (usuario 2, el dueño de `Packages`), con su raíz 0 en
+    // `Packages` para leer y escribir: es el único que escribe ahí.
+    ("paq", 2, 2, 0, "Packages"),
 ];
 /// Raíces de más en el alta de archivos (U2, S6b capa 2): programa, hueco (1 a 15), tope (4 leer, 6 leer y escribir) y
 /// camino desde la raíz del disco.

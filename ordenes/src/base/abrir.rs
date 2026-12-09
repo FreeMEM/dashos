@@ -6,7 +6,7 @@
 //! del Shell.
 //!
 //! `Open editor`, `Open Programas:editor` o `Open SYS:Programas/editor`; con `WAIT`, la orden no acaba hasta que
-//! acabe el programa. Solo lo instalado (`SYS:Programas`, el `Paquetes:` de hoy): un programa suelto no tiene aún
+//! acabe el programa. Solo lo instalado (`SYS:Programas`, el `Packages:` de hoy): un programa suelto no tiene aún
 //! identidad propia (S6b, perfil "suelto"), y abierto con la de otro se llevaría sus permisos.
 
 use crate::{di, Orden};

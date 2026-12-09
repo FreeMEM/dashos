@@ -515,7 +515,7 @@ Pendiente: la fecha de lo escrito (no hay reloj de la hora: va en 0), juntar esc
 transacción (`archivos/dashfs/src/repair.rs`); si algo queda sin arreglar, el disco va de solo lectura. Después (S53,
 paso 6b), los cajones del sistema con el nombre de antes pasan al nuevo (`dashos::cajones_ingles::SISTEMA`: `Estado` a
 `State`, y dentro `Cuentas`, `Registros`, `Servicios` y `Prefs/Permisos` a `Accounts`, `Logs`, `Services` y
-`Prefs/Permissions`), con todo dentro: así las raíces que da `inicio` ya están. Si están el viejo y el nuevo, no se
+`Prefs/Permissions`; `Paquetes` a `Packages`), con todo dentro: así las raíces que da `inicio` ya están. Si están el viejo y el nuevo, no se
 tocan y se dice por la serie; con el disco de solo lectura, tampoco.
 
 ## Sesiones (U2 a U6)

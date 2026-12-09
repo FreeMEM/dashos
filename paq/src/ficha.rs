@@ -33,7 +33,7 @@ pub struct Ficha {
     pub id: String,
     pub sha256: [u8; 32],
     pub fecha: Option<u64>,
-    /// El cajón donde se ve (`Saludo`: `Paquetes:Saludo`).
+    /// El cajón donde se ve (`Saludo`: `Packages:Saludo`).
     pub cajon: String,
     /// La suma del manifiesto que va al lado.
     pub manifiesto: String,
@@ -123,7 +123,7 @@ mod pruebas {
     #[test]
     fn campos_de_mas() {
         let t = "PKG-DB 2\nName: saludo\nVersion: 1.0\nRelease: 1\nRepository: prueba\nId: 1\nReason: explicit\nHold: no\n\
-Target: Paquetes:\nSha256: 0707070707070707070707070707070707070707070707070707070707070707\nDrawer: Saludo\nManifest: 0123456789abcdef\n\
+Target: Packages:\nSha256: 0707070707070707070707070707070707070707070707070707070707070707\nDrawer: Saludo\nManifest: 0123456789abcdef\n\
 Otro-Gestor: lo que sea\nF deadbeef 4 Saludo/LEEME\nC Saludo/LEEME\nA LIBS:x.library\nS saludo\n";
         let f = Ficha::leer(&con_suma(t)).unwrap();
         assert_eq!((f.nombre.as_str(), f.cajon.as_str(), f.ficheros.len(), f.ficheros[0].ruta.as_str()), ("saludo", "Saludo", 1, "Saludo/LEEME"));

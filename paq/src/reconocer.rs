@@ -1,6 +1,6 @@
 //! Reconocer lo instalado a mano: la pregunta firmada `identify` del formato 2 (sección 5, "Respuestas firmadas").
 //!
-//! Lo que está en `Paquetes:` (o en `Home:Paquetes`) sin que lo pusiera Paq, copiado a mano, se puede apuntar como
+//! Lo que está en `Packages:` (o en `Home:Packages`) sin que lo pusiera Paq, copiado a mano, se puede apuntar como
 //! instalado (`Reason: adopted`). Para saber qué es, Paq hace el inventario de sus programas (`fichero TAB tamaño TAB
 //! nombre TAB versión`, con el nombre y la versión de su `$VER:` si la lleva) y se lo pregunta al servicio del
 //! repositorio, que contesta, firmado con su clave de respuestas, una línea por fichero y en su orden:
@@ -29,7 +29,7 @@ use crate::{Fallo, firma, huella, tar};
 pub const PREGUNTA: &str = "identify";
 /// Lo más que lleva un inventario: lo que lee el servicio de una vez (el resto lo calla, y la respuesta no cuadraría).
 pub const MAX_INVENTARIO: usize = 5000;
-/// Hasta cuántos cajones por debajo de la raíz se mira (`Paquetes:Prog/C/Libs/x`).
+/// Hasta cuántos cajones por debajo de la raíz se mira (`Packages:Prog/C/Libs/x`).
 pub const HONDO: usize = 3;
 /// Lo más que se lee de un fichero para mirar si es un programa y buscar su `$VER:` (como el cliente de Hangar).
 pub const MAX_VER: usize = 8 << 20;

@@ -895,7 +895,7 @@ fn mudar_cajon<D: Disk>(tx: &mut dashfs::Transaction<D>, padre: &str, viejo: &st
 }
 
 /// S53, paso 6b: los cajones del disco del sistema con el nombre de antes (`cajones_ingles::SISTEMA`: `Estado` y lo de
-/// dentro, `Paquetes`) pasan al nuevo al montar el disco, antes de atender a nadie: las raíces que da `inicio` al lanzar
+/// dentro, `Packages`) pasan al nuevo al montar el disco, antes de atender a nadie: las raíces que da `inicio` al lanzar
 /// los servicios (`State/Services/<servicio>`, `Packages`) tienen que estar ya. Si están los dos, no se mezclan y se
 /// dice. Nunca se borra nada. Con el disco de solo lectura no se toca: solo se dice lo que queda por pasar.
 fn cajones_mudar(fs: &mut FileSystem<Medio>, solo_lectura: bool) {

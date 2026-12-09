@@ -1,4 +1,4 @@
-//! Lo que Paq necesita del disco, por rutas con nombre (`Paquetes:Paq/Generaciones/3`). En DashOS lo da el servicio de
+//! Lo que Paq necesita del disco, por rutas con nombre (`Packages:Paq/Generaciones/3`). En DashOS lo da el servicio de
 //! archivos (`ordenes::paq::DiscoDashOS`); en las pruebas, `Memoria`, un disco en memoria que se puede cortar en
 //! cualquier paso (un corte de luz: desde ahí no se escribe nada más).
 //!
@@ -42,7 +42,7 @@ pub trait Disco {
     fn hora(&mut self) -> Option<u64>;
 }
 
-/// `base` y `nombre` juntos: `Paquetes:` + `Paq` es `Paquetes:Paq`; `Home:Paquetes` + `Paq`, `Home:Paquetes/Paq`.
+/// `base` y `nombre` juntos: `Packages:` + `Paq` es `Packages:Paq`; `Home:Packages` + `Paq`, `Home:Packages/Paq`.
 pub fn unir(base: &str, nombre: &str) -> String {
     let mut s = String::from(base);
     if !(s.is_empty() || s.ends_with(':') || s.ends_with('/')) {
