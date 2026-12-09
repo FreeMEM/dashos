@@ -155,13 +155,16 @@ fn cursor_a(escena: &mut Escena<Mem>, x: i32, y: i32) {
     escena.raton(x, y, 0);
 }
 
-/// Super+Mayúsculas+flecha (HID: 0x4F derecha, 0x50 izquierda), soltando todo después.
+/// Super+Ctrl+Mayúsculas+flecha (HID: 0x4F derecha, 0x50 izquierda; S52, como en el niri del usuario), soltando todo
+/// después.
 fn mover(escena: &mut Escena<Mem>, flecha: u8) -> Vec<(Cliente, Entrada)> {
     escena.tecla(0xE3, true);
+    escena.tecla(0xE0, true);
     escena.tecla(0xE1, true);
     let ev = escena.tecla(flecha, true);
     escena.tecla(flecha, false);
     escena.tecla(0xE1, false);
+    escena.tecla(0xE0, false);
     escena.tecla(0xE3, false);
     ev
 }
@@ -242,7 +245,7 @@ fn una_ventana_en_cada_salida() {
     assert_eq!(pantalla[70 * 180 + 50], 0xDEAD_BEEF, "el hueco no se toca");
 }
 
-/// Super+Mayúsculas+Derecha lleva la ventana con el teclado a la salida de al lado, en el mismo sitio de lo que queda
+/// Super+Ctrl+Mayúsculas+Derecha lleva la ventana con el teclado a la salida de al lado, en el mismo sitio de lo que queda
 /// para ventanas; otra vez a la derecha no hay más; a la izquierda vuelve. Los daños, en las dos.
 #[test]
 fn mover_con_el_teclado() {
@@ -266,8 +269,11 @@ fn mover_con_el_teclado() {
     // Y vuelve.
     mover(&mut escena, 0x50);
     assert_eq!(escena.clientes[&1].superficies[&7].sitio, Some((40, 40)));
-    // La tecla no llega a la ventana, pero sin Mayúsculas la flecha sí.
+    // La tecla no llega a la ventana; Super y la flecha tampoco (S52: van a la tira), pero sin Super la flecha sí.
     escena.tecla(0xE3, true);
+    assert!(!escena.tecla(0x4F, true).iter().any(|e| matches!(e.1, Entrada::Tecla { codigo: 106, .. })));
+    escena.tecla(0x4F, false);
+    escena.tecla(0xE3, false);
     assert!(escena.tecla(0x4F, true).iter().any(|e| matches!(e.1, Entrada::Tecla { codigo: 106, .. })));
 }
 

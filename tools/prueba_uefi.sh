@@ -2525,7 +2525,7 @@ while time.time() - inicio < total:
         if bloqueo == 7 and "[guardian] esperando 60000 ms" in texto:
             bloqueo = 8
             time.sleep(1)
-            mandar("sendkey meta_l-l")
+            mandar("sendkey meta_l-alt-l")
         if bloqueo == 8:
             if texto.count("pantalla de bloqueo pintada") < 5:
                 time.sleep(0.25)

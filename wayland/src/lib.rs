@@ -343,3 +343,6 @@ mod tests_pixeles;
 
 #[cfg(test)]
 mod tests_pintor;
+
+#[cfg(test)]
+mod tests_mosaico;

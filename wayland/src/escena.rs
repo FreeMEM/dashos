@@ -41,6 +41,9 @@ pub mod menus;
 // S27: el dock y los avisos en pantalla (`dashos_dock_v1`), en su fichero.
 #[path = "dock_escena.rs"]
 pub mod dock;
+// S52: la tira de columnas de cada espacio (el mosaico, como niri), en su fichero.
+#[path = "mosaico_escena.rs"]
+pub mod tira;
 
 /// Errores de `zwp_linux_buffer_params_v1` (de `linux-dmabuf-v1.xml`, G6).
 pub const DMABUF_USADO: u32 = 0;
@@ -728,6 +731,8 @@ pub struct Escena<M: Memorias> {
     pub mn: menus::Estado,
     /// S27: el dock (las ventanas abiertas, lo de los avisos en pantalla).
     pub dk: dock::Estado,
+    /// S52: las tiras del mosaico.
+    pub tr: tira::Estado,
 }
 
 /// U6: cada cuánto reciben sus avisos de `frame` las ventanas de una sesión de detrás (no se pintan, pero así no se
@@ -952,6 +957,7 @@ impl<M: Memorias> Escena<M> {
             cx: Default::default(),
             mn: Default::default(),
             dk: Default::default(),
+            tr: tira::Estado::default(),
         }
     }
 
@@ -3134,6 +3140,8 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                             let (x, y) = (x - g.x, y + barra - g.y);
                             escena.colocar(cliente, objeto, x, y);
                             escena.recien_colocadas.push((cliente, x, y));
+                            // S52: si su espacio las quiere en mosaico, entra en la tira al revisar.
+                            escena.tr.nuevas.push((cliente, objeto));
                             // S27: en el espacio de trabajo que se ve.
                             let espacio = escena.espacio;
                             if let Some(x) = escena.clientes.get_mut(&cliente).and_then(|c| c.superficies.get(&objeto).and_then(|s| s.rol).and_then(|r| c.xdg.get_mut(&r))) {
@@ -3677,6 +3685,8 @@ impl<M: Memorias> Escena<M> {
                         if let (true, Some((x, y))) = (libre, cli.superficies.get(&s).and_then(|su| su.sitio)) {
                             let desde = decoracion::ventana_de(cli, s).map_or(0, |v| self.salida_de(v));
                             self.arrastre = Some(((c, s), self.cursor.0 - x, self.cursor.1 - y, desde));
+                            // S52: arrastrar una de la tira la saca.
+                            self.al_arrastrar((c, s));
                         }
                     }
                 }
@@ -3710,6 +3720,7 @@ impl<M: Memorias> Escena<M> {
                     self.super_sola = false;
                     self.activar((c, r), &mut out);
                     self.arrastre = Some(((c, r), self.cursor.0 - x, self.cursor.1 - y, desde));
+                    self.al_arrastrar((c, r));
                     self.botones = botones;
                     return out;
                 }
@@ -3880,8 +3891,15 @@ impl<M: Memorias> Escena<M> {
             if mascara != 0 {
                 self.mods |= mascara;
             }
-            if pulsada && codigo == KEY_L && self.mods & 64 != 0 && self.bloqueo.is_none() {
+            if pulsada && codigo == KEY_L && self.mods & 72 == 72 && self.bloqueo.is_none() {
                 self.bloquear_ya();
+            }
+            // S52: sin ventana con el teclado, Super+Izquierda/Derecha llevan a la tira de aquí.
+            if pulsada && self.mods & 64 != 0 && self.bloqueo.is_none() {
+                let mut ev = Vec::new();
+                if self.tecla_mosaico(codigo, (self.mods & !64) as u8, &mut ev) {
+                    out.append(&mut ev);
+                }
             }
             if pulsada && codigo == KEY_A && self.mods & 64 != 0 && self.bloqueo.is_none() {
                 self.pedir_panel();
@@ -3891,24 +3909,34 @@ impl<M: Memorias> Escena<M> {
         if codigo == 0 {
             return out;
         }
+        // S52: las teclas del mosaico, las del niri del usuario (`mosaico_escena.rs`). Las que no son suyas siguen.
+        if self.mods & 64 != 0 && self.bloqueo.is_none() && pulsada {
+            let mut ev = Vec::new();
+            if self.tecla_mosaico(codigo, (self.mods & !64) as u8, &mut ev) {
+                out.append(&mut ev);
+                return out;
+            }
+        }
         // Atajos del compositor, con Super (no llegan a la ventana): Arriba maximiza la ventana que tiene el teclado y
-        // Abajo la devuelve a su tamaño y su sitio.
+        // Abajo la devuelve a su tamaño y su sitio (una flotante: en la tira, mueven el foco).
         if self.mods & 64 != 0 && matches!(codigo, KEY_ARRIBA | KEY_ABAJO) && self.bloqueo.is_none() {
             if pulsada {
                 self.maximizar(codigo == KEY_ARRIBA, &mut out);
             }
             return out;
         }
-        // Multimonitor: Super+Mayúsculas+Izquierda/Derecha llevan la ventana a la salida de al lado.
-        if self.mods & 65 == 65 && matches!(codigo, KEY_IZQUIERDA | KEY_DERECHA) && self.bloqueo.is_none() {
+        // Multimonitor: Super+Ctrl+Mayúsculas+Izquierda/Derecha llevan la ventana a la salida de al lado (S52: como en
+        // el niri del usuario; Super+Mayúsculas mueve la columna).
+        if self.mods & 69 == 69 && matches!(codigo, KEY_IZQUIERDA | KEY_DERECHA) && self.bloqueo.is_none() {
             if pulsada {
                 self.mover_a_salida(codigo == KEY_DERECHA, &mut out);
             }
             return out;
         }
-        // Super+L (U3): bloquear ya. Quien bloquea (`guardian`) espera su aviso de inactividad; se le da en el acto, como
-        // si hubiera vencido el plazo. La tecla no llega a la ventana.
-        if self.mods & 64 != 0 && codigo == KEY_L && self.bloqueo.is_none() {
+        // Super+Alt+L (U3; S52, como en el niri del usuario: Super+L mueve el foco): bloquear ya. Quien bloquea
+        // (`guardian`) espera su aviso de inactividad; se le da en el acto, como si hubiera vencido el plazo. La tecla no
+        // llega a la ventana.
+        if self.mods & 72 == 72 && codigo == KEY_L && self.bloqueo.is_none() {
             if pulsada {
                 self.bloquear_ya();
             }

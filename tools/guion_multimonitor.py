@@ -129,7 +129,7 @@ def principal():
     ir_a(700, 300)
     mandar(*["mouse_move 100 0"] * 3, pausa=0.1)
     esperar(lambda t: "el cursor pasa a DASHOS-2" in t, 5)
-    if not paso("sendkey meta_l-shift-right", "[compositor] ventana de ajustes a DASHOS-2", antes=lambda: a_ajustes(texto())):
+    if not paso("sendkey meta_l-ctrl-shift-right", "[compositor] ventana de ajustes a DASHOS-2", antes=lambda: a_ajustes(texto())):
         return
     time.sleep(0.5)
     # Antes de cada tecla, el clic en Ajustes: una pregunta o el selector pueden haberle quitado el teclado.
@@ -137,7 +137,7 @@ def principal():
         capturar("max")
     paso("sendkey meta_l-down", "[ajustes] vuelve a 360x408", antes=lambda: a_ajustes(texto()))
     time.sleep(0.5)
-    paso("sendkey meta_l-shift-left", "[compositor] ventana de ajustes a DASHOS-1", antes=lambda: a_ajustes(texto()))
+    paso("sendkey meta_l-ctrl-shift-left", "[compositor] ventana de ajustes a DASHOS-1", antes=lambda: a_ajustes(texto()))
     capturar("vuelta")
     # El centro de control: lo abre `guardian` en Permisos. Si no se lleva el teclado (la barra dice su título), un clic
     # a la derecha de su título.

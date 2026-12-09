@@ -379,6 +379,11 @@ fn avisar_inactividad(escena: &mut Escena<Proyecciones>, clientes: &mut BTreeMap
             }
         }
     }
+    // S52: las tiras del mosaico (las nuevas que entran, las que se fueron, el sitio de cada una).
+    escena.revisar_mosaico();
+    for linea in core::mem::take(&mut escena.tr.registro) {
+        println!("  [compositor] mosaico: {}", linea);
+    }
     // S27: lo del dock (las ventanas que cambiaron, el espacio, el volumen, Bloq Mayús).
     escena.revisar_dock();
     for linea in core::mem::take(&mut escena.dk.registro) {

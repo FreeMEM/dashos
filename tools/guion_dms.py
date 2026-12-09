@@ -216,7 +216,7 @@ def principal():
         esperar(r"\[barra\] emergente \d+ de avisa", 20, m0)
     time.sleep(2)
     marca = len(texto())
-    mandar("sendkey meta_l-l")
+    mandar("sendkey meta_l-alt-l")
     if esperar(r"\[guardian\] pantalla de bloqueo pintada", 30, marca):
         capturar("10-bloqueo", 2)
         teclear("mala")
