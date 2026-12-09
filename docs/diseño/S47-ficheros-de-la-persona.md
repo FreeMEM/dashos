@@ -67,6 +67,20 @@ La lista vive en `Home:Prefs/`, una por caja.
 - `SYS:`, `RAM:` y el resto del sistema, solo en un modo experto (Ajustes).
 - `Work:` desaparece (decisión 3). Lo que haya dentro se lleva, con aviso, a la Home de quien lo pida.
 
+## Un sistema común en cada caja (decisión del usuario del 2026-12-09)
+
+Como un Linux con varios usuarios: el sistema y los programas se instalan una vez y valen para todas las personas; cada
+una tiene lo suyo aparte.
+
+- **Linux** (#154): un Arch común; cada persona entra con su usuario de Linux (`ana`, su `/home/ana`, su Home de DashOS
+  en `~/Home`). Lo que se abre para ella va con su usuario, no como root; `sudo` lo confirma un administrador de DashOS.
+- **Amiga**: un AmigaOS común (hoy `AmigaOS:`, el `SYS:` de la caja), de solo leer para las personas. Los programas
+  Amiga los instala Paq ahí, una vez, con sus generaciones y la confirmación de administrador; lo de cada persona va en
+  su `Home:Amiga`. Esto cambia "el AmigaOS de la persona" de arriba. `Work:` sigue desapareciendo (decisión 3).
+- **Hangar en DashOS**: uno solo, el nativo (la cara de Paq): enseña también los paquetes Amiga 68k, que Paq instala en
+  el AmigaOS común. El Hangar de 68k queda para los Amiga de verdad y los emuladores: en DashOS no se ofrece (ni en el
+  dock ni en el menú), aunque siga funcionando si alguien lo lanza.
+
 ## Lo que se queda abierto
 
 - En Linux, la configuración de los programas está en un disco común a todas las personas. Separarla pide un usuario
