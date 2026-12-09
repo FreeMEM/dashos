@@ -1889,7 +1889,12 @@ fn caja_grupo(i: &Interfaz, h: &Hijo, marca: Obj) -> Option<Rect> {
                     });
                 }
             }
-            Hijo::Fila(hs) | Hijo::Columna(hs) => hs.iter().for_each(|x| juntar(i, x, caja)),
+            Hijo::Fila(hs) | Hijo::Columna(hs) | Hijo::Flujo { hijos: hs, .. } => hs.iter().for_each(|x| juntar(i, x, caja)),
+            // (S55: un grupo que se desplaza o con marco junta lo suyo y lo de dentro)
+            Hijo::Desplazar(o, h) | Hijo::Recuadro(o, h) => {
+                juntar(i, &Hijo::Obj(*o), caja);
+                juntar(i, h, caja);
+            }
             Hijo::Espacio(_) => {}
         }
     }

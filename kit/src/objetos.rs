@@ -74,6 +74,26 @@ pub mod atr {
     pub const VERSION: Atr = 23;
     /// Oculto (`MUIA_ShowMe` a no): ni se ve ni ocupa sitio. En la `Marca` del principio de un grupo, todo el grupo.
     pub const OCULTO: Atr = 24;
+    /// S55: un texto que se parte en líneas a lo ancho que tenga (como el `Floattext` de MUI): pide de ancho su palabra
+    /// más larga, y de alto las líneas que le salgan.
+    pub const PARTIR: Atr = 25;
+    /// S55: lo ancho que tuvo la última vez un objeto que mide distinto según su ancho (un texto que se parte). Lo pone
+    /// `Interfaz` al colocar.
+    pub const ANCHO_DADO: Atr = 26;
+    /// S55: cuánto se ha desplazado un grupo con desplazamiento (`cajas::Desplazable`), a lo alto y a lo ancho, en
+    /// píxeles.
+    pub const DESPLAZADO: Atr = 27;
+    pub const DESPLAZADO_X: Atr = 28;
+    /// S55: cuántas filas se ven de una lista en el sitio que tiene (al menos `FILAS`). Lo pone `Interfaz` al colocar.
+    pub const VISIBLES: Atr = 29;
+    /// S55: una lista que crece hacia abajo con lo que sobre (como las de MUI): enseña más filas que `FILAS`.
+    pub const CRECE: Atr = 30;
+    /// S55: lo que dice una lista sin filas (Material 3: el estado vacío), en el centro y en el color suave.
+    pub const VACIA: Atr = 31;
+    /// S55: una lista que no pide a lo ancho todo su texto: lo que no quepa se corta con "…".
+    pub const ELASTICO: Atr = 32;
+    /// S55: en qué ejes se desplaza un grupo con desplazamiento: 1 a lo alto (de serie), 2 a lo ancho, 3 los dos.
+    pub const EJES: Atr = 33;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -173,6 +193,16 @@ pub trait Clase {
     /// Si se le puede pulsar.
     fn pulsable(&self) -> bool {
         false
+    }
+    /// S55: si (x, y) cae en él, que está en `r`: de serie, todo su sitio. Un grupo que se desplaza solo responde en sus
+    /// barras (lo de dentro es de sus hijos).
+    fn contiene(&self, _attrs: &BTreeMap<Atr, Valor>, r: crate::lienzo::Rect, x: i32, y: i32) -> bool {
+        r.contiene(x, y)
+    }
+    /// S55: lo que tiene que verse de él cuando tiene el foco (si está en un grupo que se desplaza, el grupo lo lleva a
+    /// la vista): de serie, todo; en una lista, su fila actual.
+    fn zona_foco(&self, _attrs: &BTreeMap<Atr, Valor>, r: crate::lienzo::Rect) -> crate::lienzo::Rect {
+        r
     }
     /// La rueda del ratón sobre él: `pasos` hacia abajo (positivo) o hacia arriba. Lo que cambia; por defecto, nada.
     fn rueda(&self, _attrs: &BTreeMap<Atr, Valor>, _pasos: i32) -> Vec<(Atr, Valor)> {
