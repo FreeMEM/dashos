@@ -567,6 +567,8 @@ DashOS en marcha con 4 núcleos.
 # su `RAM:`: un DashFS que el servicio de archivos monta sobre un objeto de memoria disperso, con `T:` y con `ENV:`
 # copiado de `ENVARC:`.
 ~│   [sesiones] RAM: de Ana: en memoria, hasta 
+# S49: las asignaciones de lo que Ana instaló para ella, de su `Home:Paquetes/Paq/Asignaciones`.
+~│   [sesiones] asignaciones de los paquetes de Ana: 1 (y 2 que no valen)
 ~│   [guardian] entra Ana tras 1 intento malo: bien
 # Su prueba (`Programas/ram`, como Ana): `ENV:` trae lo de `ENVARC:` y cambiarlo no toca `ENVARC:`; llena `RAM:` hasta
 # el tope con datos que no se comprimen y da "lleno" sin tumbar nada (lo de antes se lee, el disco sigue); la memoria
@@ -662,6 +664,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] Shell asigna "Prueba=Home:PruebaShell" (0): 0
 ~│   [sesiones] Shell asigna "Prueba=SYS:S" (1): 0
 ~│   [shell] Prueba: Home:PruebaShell,SYS:S
+~│   [shell] MiPaq: Home:Paquetes/MiPaq
 ~│   [shell] Shell-Startup
 ~│   [shell] Assign: SYS: es un volumen (o PROGDIR): no se puede tapar
 ~│   [shell] Assign: Bucle:: no existe

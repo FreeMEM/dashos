@@ -28,6 +28,23 @@ impl Cliente {
     /// del disco (tiene que existir) y, en el hueco 1, el cajón `cam` del volumen `vol` (vacío: el disco), creado si
     /// falta; y abre su sesión, con la ventana en `va`.
     pub fn abrir(altas: u32, marca: u64, uid: u32, raiz0: &[u8], vol: &[u8], cam: &[u8], va: usize) -> Option<Cliente> {
+        let c = Self::alta(altas, marca, uid, raiz0, 1 | a::HUECO_SUYO, 6, vol, cam, va)?;
+        // Y la raíz 1 tiene que estar, y ser suya: si el cajón no se pudo crear o es de otro, el alta no la dio.
+        if !c.es_suyo(1) {
+            c.cerrar(altas);
+            return None;
+        }
+        Some(c)
+    }
+
+    /// S49: un cliente que lee como la persona `uid` (no como `sesiones`) su cajón `cam` del volumen `vol`, que tiene que
+    /// estar: para lo que ella escribe, como las asignaciones de su `Home:Paquetes`. Solo para leer.
+    pub fn abrir_para_leer(altas: u32, marca: u64, uid: u32, vol: &[u8], cam: &[u8], va: usize) -> Option<Cliente> {
+        Self::alta(altas, marca, uid, b"Estado", 1, 4, vol, cam, va)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn alta(altas: u32, marca: u64, uid: u32, raiz0: &[u8], hueco: u8, derechos: u8, vol: &[u8], cam: &[u8], va: usize) -> Option<Cliente> {
         let mut m = [0u8; 256];
         if raiz0.len() > 64 || vol.len() > 16 || cam.len() > 100 {
             return None;
@@ -40,7 +57,7 @@ impl Cliente {
         let mut o = a::CABECERA;
         m[o..o + raiz0.len()].copy_from_slice(raiz0);
         o += raiz0.len();
-        m[o..o + 4].copy_from_slice(&[1 | a::HUECO_SUYO, 6, vol.len() as u8, cam.len() as u8]);
+        m[o..o + 4].copy_from_slice(&[hueco, derechos, vol.len() as u8, cam.len() as u8]);
         o += 4;
         m[o..o + vol.len()].copy_from_slice(vol);
         o += vol.len();
@@ -60,8 +77,7 @@ impl Cliente {
             n == 32 && k == 1 && i32::from_le_bytes(rr[0..4].try_into().unwrap()) == a::BIEN && dashos::memoria_proyectar(ll[0], va, true) == 0
         };
         let c = Cliente { escribir, lectura, va, tam: (u64::from_le_bytes(rr[8..16].try_into().unwrap()) as usize).clamp(4096, a::VENTANA_MAX), marca };
-        // Y la raíz 1 tiene que estar, y ser suya: si el cajón no se pudo crear o es de otro, el alta no la dio.
-        if !bien || !c.es_suyo(1) {
+        if !bien {
             c.cerrar(altas);
             return None;
         }
@@ -464,6 +480,32 @@ pub fn leer_permisos(altas: u32, vol: &[u8], cam: &[u8], mut cada: impl FnMut(&[
             n += 1;
         }
         Ok(n)
+    })();
+    c.cerrar(altas);
+    r_
+}
+
+const MARCA_PAQ_HOME: u64 = 0x7061_7100_0000_0001;
+
+/// S49: lee el fichero `fichero` del cajón `cam` del volumen `vol` como la persona `uid` y llama a `cada` con lo que
+/// tiene (hasta `max` bytes). Sin cajón o sin fichero, `Ok(false)`, sin llamar.
+pub fn leer_de_persona(altas: u32, uid: u32, vol: &[u8], cam: &[u8], fichero: &[u8], max: usize, cada: impl FnOnce(&[u8])) -> Result<bool, Fallo> {
+    let Some(c) = Cliente::abrir_para_leer(altas, MARCA_PAQ_HOME, uid, vol, cam, VA_PERMISOS) else { return Ok(false) };
+    let r_ = (|| {
+        let (e, asa, tam, _) = c.orden(a::BUSCAR, 1, 0, 0, fichero);
+        if e == a::NO_EXISTE || e == a::ASA_MALA {
+            return Ok(false);
+        }
+        if e != a::BIEN {
+            return Err(Fallo::Disco(e));
+        }
+        let leido = c.orden(a::LEER, asa, 0, (tam as usize).min(max).min(c.tam) as u64, b"");
+        c.orden(a::CERRAR, asa, 0, 0, b"");
+        if leido.0 != a::BIEN {
+            return Err(Fallo::Disco(leido.0));
+        }
+        cada(&c.ventana()[..leido.2 as usize]);
+        Ok(true)
     })();
     c.cerrar(altas);
     r_

@@ -32,9 +32,30 @@ struct Texto(UnsafeCell<([u8; MAX], usize)>);
 unsafe impl Sync for Texto {}
 static ASIGNACIONES: Texto = Texto(UnsafeCell::new(([0; MAX], 0)));
 
+/// S49: dónde están las de lo de cada persona, desde la raíz de su volumen (`Home:Paquetes/Paq/Asignaciones`), y a qué
+/// pueden llevar.
+pub const CAJON_HOME: &[u8] = b"Paquetes/Paq";
+pub const FICHERO: &[u8] = b"Asignaciones";
+const DESTINO_HOME: &[u8] = b"Home:Paquetes/";
+/// S49: las de cada persona con sesión abierta (usuario, texto, largo), leídas al entrar y quitadas al salir.
+struct DePersonas(UnsafeCell<[(u32, [u8; MAX], usize); 8]>);
+// SAFETY: como `Texto`: solo el hilo principal de `sesiones`, por `cargar_de`, `quitar_de` y `poner_de`.
+unsafe impl Sync for DePersonas {}
+static DE_PERSONAS: DePersonas = DePersonas(UnsafeCell::new([(0, [0; MAX], 0); 8]));
+
 /// Si `l` vale como asignación de un paquete de todos: `NOMBRE=Paquetes:camino`, una capa, sin tapar un volumen ni una
 /// asignación de la sesión.
 pub fn linea_valida(l: &[u8]) -> bool {
+    valida_con(l, b"Paquetes:")
+}
+
+/// S49: lo mismo para lo de cada persona: tiene que llevar a su `Home:Paquetes/`. Solo le toca a ella, pero tampoco
+/// tapa `LIBS:`, `SYS:` ni nada de la sesión (S6b: eso no lo cambia un paquete).
+pub fn linea_valida_home(l: &[u8]) -> bool {
+    valida_con(l, DESTINO_HOME) && l.len() > l.iter().position(|&c| c == b'=').unwrap_or(0) + 1 + DESTINO_HOME.len()
+}
+
+fn valida_con(l: &[u8], prefijo: &[u8]) -> bool {
     let Some(i) = l.iter().position(|&c| c == b'=') else { return false };
     let (nombre, destino) = (&l[..i], &l[i + 1..]);
     let de_sesion = asig::DE_SESION.iter().any(|d| d.split(|&c| c == b'=').next().is_some_and(|n| asig::mismo(n, nombre)));
@@ -42,8 +63,9 @@ pub fn linea_valida(l: &[u8]) -> bool {
         && !de_sesion
         && !asig::VOLUMENES.iter().any(|v| asig::mismo(v, nombre))
         && !asig::mismo(nombre, asig::PROGDIR)
-        && destino.starts_with(b"Paquetes:")
+        && destino.starts_with(prefijo)
         && !destino.contains(&b',')
+        && !destino.split(|&c| c == b'/').any(|t| t == b"..")
         && destino.len() <= asig::MAX_CAMINO
 }
 
@@ -52,6 +74,41 @@ pub fn linea_valida(l: &[u8]) -> bool {
 pub fn cargar(texto: &[u8]) -> (usize, usize) {
     // SAFETY: ver `Texto`.
     let (b, largo) = unsafe { &mut *ASIGNACIONES.0.get() };
+    llenar(b, largo, texto, linea_valida)
+}
+
+/// S49: se queda con las líneas que valen de lo de la persona `uid` (las de su `Home:Paquetes`). Sin sitio (ocho
+/// sesiones con algo), ninguna.
+pub fn cargar_de(uid: u32, texto: &[u8]) -> (usize, usize) {
+    // SAFETY: ver `DePersonas`.
+    let todas = unsafe { &mut *DE_PERSONAS.0.get() };
+    let i = todas.iter().position(|x| x.0 == uid).or_else(|| todas.iter().position(|x| x.0 == 0));
+    let Some(i) = i else { return (0, texto.split(|&c| c == b'\n').filter(|l| !l.is_empty() && !l.starts_with(b"#")).count()) };
+    let (u, b, largo) = &mut todas[i];
+    *u = uid;
+    llenar(b, largo, texto, linea_valida_home)
+}
+
+/// S49: al salir la persona, lo suyo fuera.
+pub fn quitar_de(uid: u32) {
+    // SAFETY: ver `DePersonas`.
+    for x in unsafe { &mut *DE_PERSONAS.0.get() }.iter_mut().filter(|x| x.0 == uid) {
+        x.0 = 0;
+        x.2 = 0;
+    }
+}
+
+/// S49: pone en `t`, encima de las de todos, las de lo de la persona `uid`.
+pub fn poner_de(t: &mut Tabla, uid: u32) {
+    // SAFETY: ver `DePersonas`.
+    for (_, b, largo) in unsafe { &*DE_PERSONAS.0.get() }.iter().filter(|x| x.0 == uid && uid != 0) {
+        for l in b[..*largo].split(|&c| c == b'\n').filter(|l| !l.is_empty()) {
+            let _ = t.asignar(Cambio::Poner, l);
+        }
+    }
+}
+
+fn llenar(b: &mut [u8; MAX], largo: &mut usize, texto: &[u8], vale: fn(&[u8]) -> bool) -> (usize, usize) {
     *largo = 0;
     let (mut bien, mut mal) = (0, 0);
     for l in texto.split(|&c| c == b'\n') {
@@ -59,7 +116,7 @@ pub fn cargar(texto: &[u8]) -> (usize, usize) {
         if l.is_empty() || l.starts_with(b"#") {
             continue;
         }
-        if !linea_valida(l) || *largo + l.len() + 1 > MAX {
+        if !vale(l) || *largo + l.len() + 1 > MAX {
             mal += 1;
             continue;
         }
@@ -140,6 +197,11 @@ mod pruebas {
         assert!(linea_valida(b"MUI=Paquetes:MUI/Libs"));
         for mala in [&b"LIBS=Paquetes:Malo"[..], b"SYS=Paquetes:x", b"PROGDIR=Paquetes:x", b"X=SYS:Libs", b"X=Paquetes:a,SYS:C", b"=Paquetes:x", b"X"] {
             assert!(!linea_valida(mala), "{:?}", core::str::from_utf8(mala));
+        }
+        assert!(linea_valida_home(b"MIO=Home:Paquetes/Mio"));
+        assert!(linea_valida_home(b"MIO=Home:Paquetes/Mio/Libs"));
+        for mala in [&b"MIO=Paquetes:Mio"[..], b"MIO=Home:Paquetes/", b"MIO=Home:Paquetes/../Privado", b"MIO=Home:Privado", b"LIBS=Home:Paquetes/Mio", b"HOME=Home:Paquetes/x"] {
+            assert!(!linea_valida_home(mala), "{:?}", core::str::from_utf8(mala));
         }
     }
 }

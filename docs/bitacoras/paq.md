@@ -146,9 +146,8 @@ apunta; aún no se lanza).
   una capa por paquete no cabe (6 capas, 1 KB) ni escala; es lo que S8 deja "por diseñar al hacerlo" (cómo se resuelven
   con la tabla sin coste al abrir programas). Hoy un paquete se usa por su cajón (`Paquetes:Saludo/...`) o por sus
   asignaciones declaradas.
-- **Las asignaciones de lo de cada uno** (`Home:Paquetes/Paq/Asignaciones`): Paq las escribe, pero `sesiones` aún no
-  las lee al entrar la persona (solo las de todos). Lo que haga falta: leerlas con el volumen de la persona al entrar,
-  como lo concedido, con las mismas reglas (`sp::linea_valida`, con `Home:Paquetes/` en vez de `Paquetes:`).
+- Lo que una persona instala para ella con la sesión abierta no cambia sus asignaciones hasta que entra otra vez
+  (`sesiones` las lee al entrar; las de todos, tras cada tanda).
 - Un programa que ya está abierto (el Shell, por ejemplo) no ve las asignaciones nuevas hasta que se abre otra vez:
   su tabla es la de cuando nació (como dice S8 de las versiones). Lo lanzado desde él las hereda de él.
 - Los repositorios por la red (`https://`), las respuestas firmadas, los deltas, el fichero `keys` con las claves raíz
@@ -224,3 +223,12 @@ apunta; aún no se lanza).
 - Dos `Paq` a la vez en QEMU (solo en el PC).
 - Paquetes grandes (de MB), el tiempo y la memoria de descomprimirlos (el paquete entero se lee a memoria).
 - En la Pi.
+
+### 2026-12-09: las asignaciones de lo de cada uno (S49, paso 2)
+
+`sesiones` lee al entrar una persona su `Home:Paquetes/Paq/Asignaciones` (`cargar_paquetes_de`), con un cliente que lee
+como ella (`sd::leer_de_persona`, sin `HUECO_SUYO`: el cajón es suyo, no de `sesiones`), y las pone encima de las de todos
+en lo que arranca suyo sin heredar (`sp::poner_de`). Valen las que llevan a su `Home:Paquetes/<algo>`, sin `..`, sin
+tapar un volumen, `PROGDIR` ni algo de la sesión (`sp::linea_valida_home`). Se quitan al salir. Lo encerrado (`ABRIR`) no
+las recibe, como no recibe la capa de la persona (S6b, regla 6). Prueba: en `arranque-virt`, el `Home` de Ana trae un
+fichero con una buena y dos malas; `sesiones` dice "1 (y 2 que no valen)" y el Shell de Ana ve `MiPaq:`.

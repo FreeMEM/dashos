@@ -155,7 +155,8 @@ Lo que no da, y cómo se tapa:
 ## Por hacer, en orden
 
 1. `Home:Fondos` y las carpetas de su pareja al hacer la cuenta, con "Añadir" en Ajustes (pequeño, se puede ya).
-2. `Paq` en `Home:Paquetes`, sin contraseña.
+2. `Paq` en `Home:Paquetes`, sin contraseña. Hecho (2026-12-09): `Paq ... HOME` ya instalaba con los permisos de la persona; ahora `sesiones` lee sus
+   asignaciones al entrar (`docs/bitacoras/paq.md`).
 3. El AmigaOS en capas (volumen compuesto de la caja), con el diario de lo que se escribe en la capa de la persona.
 4. La caja Linux en capas: base de solo leer, `overlayfs` con la capa de la persona (por virtio-fs), su usuario sin
    root, `pacman`/`sudo`/`flatpak` como envoltorio de `Paq` y Flatpak de usuario (con S48, pasos 3 a 6).
