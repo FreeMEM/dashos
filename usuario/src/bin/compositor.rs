@@ -53,7 +53,7 @@ const FONDO: u32 = 0xff20_4060;
 
 /// Los globales de cada tipo de cliente, sin los `wl_output`: esos van uno por salida (multimonitor), con los
 /// números `GLOBAL_SALIDAS` (el 6, el de siempre, es la principal).
-static GLOBALES: [Global; 10] = [
+static GLOBALES: [Global; 11] = [
     Global { nombre: 1, interfaz: &tablas::WL_COMPOSITOR, version: 6 },
     Global { nombre: 2, interfaz: &tablas::WL_SHM, version: 1 },
     Global { nombre: 3, interfaz: &tablas::XDG_WM_BASE, version: 6 },
@@ -63,15 +63,16 @@ static GLOBALES: [Global; 10] = [
     // hechos (C3); la 3, el aspecto de los programas de las cajas (S26); la 4 (S27), los espacios de trabajo y el
     // volumen, solo para la barra y el panel: a los demás, pedirlos es un error. Los `wl_output` van aparte, uno por
     // pantalla (multimonitor).
-    Global { nombre: 7, interfaz: &tablas::DASHOS_TEMA_V1, version: 8 },
+    Global { nombre: 7, interfaz: &tablas::DASHOS_TEMA_V1, version: 9 },
     // El portapapeles (H9): la selección de siempre y la primaria; y la barra de DashOS para quien la pida.
     PORTAPAPELES,
     PRIMARIA,
     DECORACIONES,
     MENUS,
+    FORMAS_CURSOR,
 ];
 /// Los de un escritorio (S10b, G4): además, las capas y el bloqueo de la sesión (G5). Un cliente sin el poder ni los ve; si los pide igual, error.
-static GLOBALES_ESCRITORIO: [Global; 13] = [
+static GLOBALES_ESCRITORIO: [Global; 14] = [
     Global { nombre: 1, interfaz: &tablas::WL_COMPOSITOR, version: 6 },
     Global { nombre: 2, interfaz: &tablas::WL_SHM, version: 1 },
     Global { nombre: 3, interfaz: &tablas::XDG_WM_BASE, version: 6 },
@@ -80,15 +81,16 @@ static GLOBALES_ESCRITORIO: [Global; 13] = [
     Global { nombre: 7, interfaz: &tablas::ZWLR_LAYER_SHELL_V1, version: 4 },
     Global { nombre: 8, interfaz: &tablas::EXT_SESSION_LOCK_MANAGER_V1, version: 1 },
     Global { nombre: 9, interfaz: &tablas::EXT_IDLE_NOTIFIER_V1, version: 2 },
-    Global { nombre: 10, interfaz: &tablas::DASHOS_TEMA_V1, version: 8 },
+    Global { nombre: 10, interfaz: &tablas::DASHOS_TEMA_V1, version: 9 },
     PORTAPAPELES,
     PRIMARIA,
     DECORACIONES,
     MENUS,
+    FORMAS_CURSOR,
 ];
 /// Los de las capas del escritorio (S10): solo las capas, sin el bloqueo de la sesión ni los avisos de inactividad. Con
 /// el bloqueo, un programa podría enseñar una pantalla de bloqueo falsa y quedarse con la contraseña.
-static GLOBALES_CAPAS: [Global; 11] = [
+static GLOBALES_CAPAS: [Global; 12] = [
     Global { nombre: 1, interfaz: &tablas::WL_COMPOSITOR, version: 6 },
     Global { nombre: 2, interfaz: &tablas::WL_SHM, version: 1 },
     Global { nombre: 3, interfaz: &tablas::XDG_WM_BASE, version: 6 },
@@ -96,11 +98,12 @@ static GLOBALES_CAPAS: [Global; 11] = [
     Global { nombre: 5, interfaz: &tablas::WL_SUBCOMPOSITOR, version: 1 },
     Global { nombre: 7, interfaz: &tablas::ZWLR_LAYER_SHELL_V1, version: 4 },
     // La 4 (S27): los espacios de trabajo a la barra y las teclas del volumen al panel.
-    Global { nombre: 10, interfaz: &tablas::DASHOS_TEMA_V1, version: 8 },
+    Global { nombre: 10, interfaz: &tablas::DASHOS_TEMA_V1, version: 9 },
     PORTAPAPELES,
     PRIMARIA,
     DECORACIONES,
     MENUS,
+    FORMAS_CURSOR,
 ];
 /// `wl_data_device_manager` (v3): copiar y pegar entre programas (H9, `wayland::escena::portapapeles`). Muchos programas
 /// de Linux no arrancan sin él (foot: "no clipboard available"). El número 14: tras los de las salidas.
@@ -117,6 +120,9 @@ const COMMODITIES: Global = Global { nombre: 21, interfaz: &tablas::DASHOS_COMMO
 /// solo da los menús de sus ventanas; poner el sitio es del centro y ser la barra, de la barra. El 40, lejos de los
 /// demás.
 const MENUS: Global = Global { nombre: 40, interfaz: &tablas::DASHOS_MENUS_V1, version: 1 };
+/// Las formas del cursor con nombre (cursor-shape-v1, versión 2; lo pidió el usuario, 2026-12-09): el programa dice
+/// "texto" o "mano" y el compositor la dibuja con el estilo de Ajustes > Apariencia. Todos lo ven. El 42.
+const FORMAS_CURSOR: Global = Global { nombre: 42, interfaz: &tablas::WP_CURSOR_SHAPE_MANAGER_V1, version: 2 };
 /// S27: las ventanas abiertas y lo de los avisos en pantalla, para el dock (`escena::dock`). Solo lo ve el dock; a los
 /// demás no se les anuncia. El 41.
 const DOCK: Global = Global { nombre: 41, interfaz: &tablas::DASHOS_DOCK_V1, version: 1 };
