@@ -23,6 +23,7 @@ pub mod atajos;
 pub mod canal;
 pub mod escena;
 pub mod menus;
+pub mod mosaico;
 pub mod pintor;
 pub mod pintor_remoto;
 pub mod puente;

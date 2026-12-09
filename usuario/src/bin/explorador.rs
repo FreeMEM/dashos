@@ -856,7 +856,7 @@ pub enum Dialogo {
     Nombre { titulo: &'static str, boton: &'static str, linea: Linea, nuevo: bool, viejo: String, error: Option<String> },
     Confirmar { titulo: String, texto: String, boton: &'static str, accion: Accion, cosas: Vec<Cosa> },
     AbrirCon { fichero: String, programas: Vec<String>, elegido: Option<usize> },
-    Propiedades { i: Interfaz, rect: Rect, asa: u32, comentario: String, valor: i64, puede: bool, campo: Obj, rejilla: Obj, aviso: Obj, marca: Obj, ruta: String, donde: Lugar },
+    Propiedades { i: Interfaz, rect: Rect, asa: u32, comentario: String, valor: i64, puede: bool, campo: Obj, rejilla: Obj, aviso: Obj, marca: Obj, ruta: String, donde: Lugar, tooltypes: Option<Tooltypes> },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1003,6 +1003,29 @@ pub struct App {
     contexto: Option<Contexto>,
     /// Quién es cada marca del canal "explorador" (lo dice `inicio`).
     quienes: BTreeMap<u64, String>,
+}
+
+/// N4 de la noche del 2026-12-08 (lo pidió el usuario: "en ocasiones es necesario editar en el icono parámetros que se
+/// le pueden pasar"): los ToolTypes del icono del Amiga (`.info`) de lo elegido, en Propiedades. Uno por campo y uno
+/// vacío para añadir; la imagen de NewIcons, que también va en ToolTypes, no se enseña ni se toca.
+pub struct Tooltypes {
+    /// El `.info` (en el mismo cajón) y los ToolTypes que tenía.
+    info: String,
+    viejos: Vec<String>,
+    campos: Vec<Obj>,
+    /// Si se pueden cambiar (el `.info` es de quien está delante y no está en SYS:, y caben en los campos).
+    puede: bool,
+}
+
+/// Cuántos ToolTypes se enseñan para cambiar (con más, se enseñan los primeros y no se pueden cambiar aquí).
+const MAX_TOOLTYPES: usize = 6;
+
+/// Un ToolType del disco (Latin-1, como el Amiga) en texto, y al revés (`None` si lleva algo que no cabe en Latin-1).
+fn tooltype_texto(t: &[u8]) -> String {
+    t.iter().map(|&b| b as char).filter(|c| !c.is_control()).collect()
+}
+fn tooltype_bytes(t: &str) -> Option<Vec<u8>> {
+    t.chars().map(|c| u8::try_from(c as u32).ok()).collect()
 }
 
 fn texto_obj(arbol: &mut Arbol, t: &str, estilo: i64) -> Obj {
@@ -2073,6 +2096,38 @@ impl App {
         };
         let linea2 = texto_obj(&mut arbol, &linea2, 2);
         let campo = arbol.crear(Campo, &[(atr::TEXTO, Valor::Texto(comentario.clone())), (atr::ETIQUETA, Valor::Texto(tr(64, "Comentario").into())), (atr::DESACTIVADO, Valor::Bool(!puede))]);
+        // Los ToolTypes del icono (`nombre.info`, o el propio `.info`), si lo hay y se entiende.
+        let tt = match &nombre {
+            Some(n) if tipo != a::CAJON => {
+                let info = if n.to_ascii_lowercase().ends_with(".info") { n.clone() } else { alloc::format!("{n}.info") };
+                let mut fs = self.fs();
+                let bytes = ops::abrir(&mut fs, &donde).ok().and_then(|dir| {
+                    let r = ops::leer_entero(&mut fs, dir, &info, 256 * 1024).ok();
+                    ops::cerrar(&mut fs, dir);
+                    r
+                });
+                bytes.and_then(|b| {
+                    let d = iconos_cajas::amiga::disk_object(&b).ok()?;
+                    let propios = iconos_cajas::amiga::tooltypes_propios(&d.tooltypes);
+                    Some((info, d.tooltypes[..propios].iter().map(|t| tooltype_texto(t)).collect::<Vec<String>>()))
+                })
+            }
+            _ => None,
+        };
+        let tooltypes = tt.map(|(info, viejos)| {
+            let cabe = viejos.len() < MAX_TOOLTYPES + 1;
+            let puede_tt = puede && cabe;
+            let mut campos = Vec::new();
+            for (j, t) in viejos.iter().take(MAX_TOOLTYPES).chain(core::iter::once(&String::new())).enumerate() {
+                if j == viejos.len().min(MAX_TOOLTYPES) && !puede_tt {
+                    break;
+                }
+                let etiqueta = if j == 0 { tr(183, "Parámetros del programa (ToolTypes)") } else { "" };
+                let etiqueta = if j == viejos.len() { tr(184, "Añadir uno (NOMBRE=valor)") } else { etiqueta };
+                campos.push(arbol.crear(Campo, &[(atr::TEXTO, Valor::Texto(t.clone())), (atr::ETIQUETA, Valor::Texto(etiqueta.into())), (atr::DESACTIVADO, Valor::Bool(!puede_tt))]));
+            }
+            Tooltypes { info, viejos, campos, puede: puede_tt }
+        });
         let valor = bits << 16 | modo;
         let rejilla = arbol.crear(permisos_kit::Permisos, &[(atr::VALOR, Valor::Int(valor)), (atr::CURSOR, Valor::Int(-1)), (atr::DESACTIVADO, Valor::Bool(!puede))]);
         let aviso = texto_obj(&mut arbol, porque, 2);
@@ -2086,7 +2141,12 @@ impl App {
         if puede {
             botones.push(Hijo::Obj(guardar));
         }
-        let raiz = Hijo::Columna(alloc::vec![Hijo::Obj(titulo), Hijo::Obj(linea1), Hijo::Obj(linea2), Hijo::Obj(campo), Hijo::Obj(rejilla), Hijo::Obj(aviso), Hijo::Fila(botones)]);
+        let mut columna = alloc::vec![Hijo::Obj(titulo), Hijo::Obj(linea1), Hijo::Obj(linea2), Hijo::Obj(campo), Hijo::Obj(rejilla)];
+        if let Some(t) = &tooltypes {
+            columna.extend(t.campos.iter().map(|&o| Hijo::Obj(o)));
+        }
+        columna.extend([Hijo::Obj(aviso), Hijo::Fila(botones)]);
+        let raiz = Hijo::Columna(columna);
         let mut i = match self.contexto.take() {
             Some(mut ctx) => {
                 ctx.tema = self.tema;
@@ -2096,7 +2156,7 @@ impl App {
         };
         i.esquinas = kit::tema::RADIO_DIALOGO;
         i.margen = 24;
-        let alto = i.medida().min.1.clamp(200, 600);
+        let alto = i.medida().min.1.clamp(200, 760);
         println!("  [explorador] Propiedades: {} de alto, la ventana {}", alto, self.ventanas[k].h);
         let ancho = 460;
         let v = &self.ventanas[k];
@@ -2117,17 +2177,25 @@ impl App {
             ruta, v.numero, que, dueno, tu, grupo, modo, bits, comentario, if puede { "sí" } else { "no" }
         );
         println!("  [explorador] ventana {}, propiedades: campo en ({}, {}); Archivado en ({}, {}); {} en ({}, {})", v.numero, cx, cy, ax, ay, if puede { "Guardar" } else { "Cerrar" }, gx, gy);
-        self.ventanas[k].dialogo = Some(Dialogo::Propiedades { i, rect, asa, comentario, valor, puede, campo, rejilla, aviso, marca, ruta, donde });
+        if let Some(t) = &tooltypes {
+            println!("  [explorador] Propiedades: {} ToolTypes en {} ({}): {:?}", t.viejos.len(), t.info, if t.puede { "se pueden cambiar" } else { "solo se leen" }, t.viejos);
+        }
+        self.ventanas[k].dialogo = Some(Dialogo::Propiedades { i, rect, asa, comentario, valor, puede, campo, rejilla, aviso, marca, ruta, donde, tooltypes });
         self.presentar(k);
     }
 
     fn guardar_propiedades(&mut self, k: usize) {
-        let Some(Dialogo::Propiedades { i, asa, comentario, valor, puede, campo, rejilla, aviso, ruta, donde, .. }) = &self.ventanas[k].dialogo else { return };
+        let Some(Dialogo::Propiedades { i, asa, comentario, valor, puede, campo, rejilla, aviso, ruta, donde, tooltypes, .. }) = &self.ventanas[k].dialogo else { return };
         if !*puede {
             return;
         }
         let texto = i.arbol.leer(*campo, atr::TEXTO).map(Valor::texto).unwrap_or_default();
         let nuevo = i.arbol.leer(*rejilla, atr::VALOR).map_or(*valor, Valor::int);
+        // Los ToolTypes que quedan: los campos no vacíos, en su orden.
+        let tt_nuevos: Option<(String, Vec<String>)> = tooltypes.as_ref().filter(|t| t.puede).and_then(|t| {
+            let v: Vec<String> = t.campos.iter().map(|&o| i.arbol.leer(o, atr::TEXTO).map(Valor::texto).unwrap_or_default()).map(|s| String::from(s.trim())).filter(|s| !s.is_empty()).collect();
+            (v != t.viejos).then(|| (t.info.clone(), v))
+        });
         let (asa, ruta, viejo, valor_viejo, aviso, donde) = (*asa, ruta.clone(), comentario.clone(), *valor, *aviso, donde.clone());
         let mut fallo = None;
         let mut partes = Vec::new();
@@ -2138,6 +2206,33 @@ impl App {
                 partes.push(alloc::format!("comentario \"{}\": {}", texto, e));
                 if e != a::BIEN {
                     fallo = Some(if e == a::MAL_FORMADO { tr(68, "El comentario es demasiado largo") } else { tr(69, "No se pudo cambiar el comentario") });
+                }
+            }
+            if let Some((info, tt)) = &tt_nuevos {
+                let bytes: Option<Vec<Vec<u8>>> = tt.iter().map(|t| tooltype_bytes(t)).collect();
+                let e = match bytes {
+                    None => a::MAL_FORMADO,
+                    Some(b) => match ops::abrir(&mut fs, &donde) {
+                        Ok(dir) => {
+                            let e = match ops::leer_entero(&mut fs, dir, info, 256 * 1024) {
+                                Ok(viejo) => {
+                                    let refs: Vec<&[u8]> = b.iter().map(|x| x.as_slice()).collect();
+                                    match iconos_cajas::amiga::cambiar_tooltypes(&viejo, &refs) {
+                                        Ok(nuevo) => ops::reescribir(&mut fs, dir, info, &nuevo),
+                                        Err(_) => a::MAL_FORMADO,
+                                    }
+                                }
+                                Err(e) => e,
+                            };
+                            ops::cerrar(&mut fs, dir);
+                            e
+                        }
+                        Err(e) => e,
+                    },
+                };
+                partes.push(alloc::format!("ToolTypes de {} {:?}: {}", info, tt, e));
+                if e != a::BIEN {
+                    fallo = Some(if e == a::MAL_FORMADO { tr(185, "Un parámetro lleva letras que el Amiga no tiene") } else { tr(186, "No se pudieron cambiar los parámetros") });
                 }
             }
             if nuevo != valor_viejo {

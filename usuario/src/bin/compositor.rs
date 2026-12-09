@@ -133,8 +133,24 @@ fn pintor() -> escena::decoracion::Pintor {
         let t = kit::tema::Tema::del_sistema(color, oscuro);
         let mut l = Lienzo::new(px, w, h, w as usize);
         let fondo = if activa { t.contenedor_alto() } else { t.contenedor() };
-        l.redondeado_esquinas(R::new(0, 0, w, h), [RADIO_MARCO, RADIO_MARCO, 0, 0], fondo);
-        let tinta = if activa { t.sobre_superficie } else { t.sobre_variante_superficie };
+        // S50: con Zafiro, la barra con degradado de AmigaOS 4: azul con letra blanca la activa, gris las demás.
+        let degradado = kit::tema::estilo(color).titulo_degradado;
+        let tinta = if degradado {
+            let (arriba, abajo, tinta) = if activa {
+                (kit::tema::mezcla(t.primario, 0xffff_ffff, 90), t.primario, t.sobre_primario)
+            } else {
+                (kit::tema::mezcla(t.variante_superficie, 0xffff_ffff, 110), t.variante_superficie, t.sobre_variante_superficie)
+            };
+            for y in 0..h {
+                l.recortar(R::new(0, y, w, 1));
+                l.redondeado_esquinas(R::new(0, 0, w, h), [RADIO_MARCO, RADIO_MARCO, 0, 0], kit::tema::mezcla(arriba, abajo, (y * 255 / h.max(1)) as u32));
+                l.soltar_recorte();
+            }
+            tinta
+        } else {
+            l.redondeado_esquinas(R::new(0, 0, w, h), [RADIO_MARCO, RADIO_MARCO, 0, 0], fondo);
+            if activa { t.sobre_superficie } else { t.sobre_variante_superficie }
+        };
         const TAM: u32 = 14;
         // Lo que la letra no tiene sale como "?": así su caché no crece sin fin con títulos raros.
         let mut texto: String = titulo.chars().take(200).map(|c| if fuente.tiene(c) { c } else { '?' }).collect();
@@ -166,7 +182,7 @@ fn pintor() -> escena::decoracion::Pintor {
         }
         // La X: dos trazos de 10 px, de 2 px de grueso (en octavos de píxel), en el centro del botón.
         let (cx, cy) = ((w - MARGEN_BOTON - LADO_BOTON / 2) * 8, h / 2 * 8);
-        let x = if activa { t.sobre_superficie } else { t.sobre_variante_superficie };
+        let x = tinta;
         l.trazo((cx - 40, cy - 40), (cx + 40, cy + 40), 14, x);
         l.trazo((cx - 40, cy + 40), (cx + 40, cy - 40), 14, x);
         // Maximizar (caja-linux-grandes): un cuadrado de 10 px en el botón de al lado.
@@ -216,8 +232,9 @@ const PONEN_TEMA: &[&str] = &["centro"];
 /// fondo de escritorio (C3, una capa de fondo).
 const ESCRITORIOS: &[&str] = &["guardian"];
 const CON_CAPAS: &[&str] = &["panel", "barra", "workbench", "fondo", "dock"];
-/// S27: el dock (y los avisos en pantalla): ve las ventanas abiertas de quien está delante y las trae o las cierra.
-const DOCKS: &[&str] = &["dock"];
+/// S27: el dock (y los avisos en pantalla): ve las ventanas abiertas de quien está delante y las trae o las cierra. S51,
+/// parte 2: y la barra, para su barra de tareas (los widgets `dock` y `programas`).
+const DOCKS: &[&str] = &["dock", "barra"];
 /// Quién recibe Super+A (C2 de S10c): el panel rápido.
 const ABREN_PANEL: &[&str] = &["panel"];
 /// La barra de la pantalla (S10): pide el panel con su botón, y recibe Super sola (el lanzador) y el título de la

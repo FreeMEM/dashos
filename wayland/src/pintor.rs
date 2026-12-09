@@ -104,7 +104,7 @@ impl Pintor for PintorCpu<'_> {
 /// Lo que se queda fuera de las esquinas de abajo en la fila `fila` de la ventana `r` (0: nada; fuera de esas filas,
 /// `None`).
 pub(crate) fn radio_abajo(r: Rect, fila: i32) -> Option<i32> {
-    let rr = decoracion::RADIO_MARCO.min(r.w / 2).min(r.h / 2);
+    let rr = decoracion::radio_marco().min(r.w / 2).min(r.h / 2);
     let j = r.y + r.h - 1 - fila;
     if j < 0 || j >= rr {
         return None;

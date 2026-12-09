@@ -144,8 +144,8 @@ pub const REGISTRO: &[Ficha] = &[
         ..ficha("ventana", "focusedWindow", "Ventana con el teclado", "El título de la ventana en la que se escribe", "window", 0)
     },
     Ficha { uno: true, ..ficha("menus", "", "Menús del programa", "Los menús del programa activo, si van en la barra (Ajustes > Escritorio)", "menu", 0) },
-    Ficha { falta: Some("la barra aún no sabe qué programas hay abiertos"), ..ficha("programas", "runningApps", "Programas abiertos", "Los programas abiertos, con el que tiene el teclado", "apps", 0) },
-    Ficha { falta: Some("el dock va aparte"), ..ficha("dock", "appsDock", "Dock en la barra", "Programas fijados y abiertos", "dock_to_bottom", 0) },
+    ficha("programas", "runningApps", "Programas abiertos", "Los programas abiertos, con el que tiene el teclado", "apps", 0),
+    ficha("dock", "appsDock", "Dock en la barra", "Programas fijados y abiertos", "dock_to_bottom", 0),
     Ficha { falta: Some("la isla de DMS no está hecha"), uno: true, ..ficha("isla", "island", "Isla", "Lo que pasa, creciendo desde la barra", "blur_on", 1) },
     Ficha {
         opciones: &[si_no("compacto", "clockCompactMode", "Solo la hora", false), Opcion { clave: "orden", dms: "clockDateOrder", nombre: "Orden", tipo: Tipo::Uno(&["hora", "fecha"]), serie: "hora", dms_valores: &["timeFirst", "dateFirst"] }],
@@ -496,11 +496,16 @@ pub struct Config {
     pub clasico: bool,
     /// `clockDateFormat` (con los códigos de Qt: d, dd, ddd, dddd, M, MM, MMM, MMMM, yy, yyyy). Vacío: "ddd d MMM".
     pub formato_fecha: String,
+    /// S51: el menú de programas, por secciones (el Kickoff de KDE, junto a su botón) en vez de en el centro (DMS).
+    pub menu_secciones: bool,
+    /// S51: los favoritos del menú, los fijados del dock. No son de este fichero: los añade el centro al texto que da a
+    /// la barra (la barra no lee el `ENV:` de la sesión), y no se escriben.
+    pub favoritos: Vec<String>,
 }
 
 impl Config {
     pub fn de_serie() -> Config {
-        Config { barras: alloc::vec![Barra::nueva("principal")], radios: 50, radio_ventanas: -1, clasico: false, formato_fecha: String::new() }
+        Config { barras: alloc::vec![Barra::nueva("principal")], radios: 50, radio_ventanas: -1, clasico: false, formato_fecha: String::new(), menu_secciones: false, favoritos: Vec::new() }
     }
 
     pub fn barra(&self, id: &str) -> Option<&Barra> {
@@ -702,7 +707,7 @@ const CLAVES_BARRA: &[&str] = &[
     "sin_fondo", "esquinas_rectas", "pegada", "borde", "borde_color", "borde_opacidad", "borde_grosor", "contorno", "contorno_color",
     "contorno_opacidad", "contorno_grosor", "letra", "iconos", "estilo", "autoocultar", "retardo", "sombra", "izquierda", "centro", "derecha",
 ];
-const CLAVES_GLOBALES: &[&str] = &["barras", "radios", "radio_ventanas", "estilo", "formato_fecha"];
+const CLAVES_GLOBALES: &[&str] = &["barras", "radios", "radio_ventanas", "estilo", "formato_fecha", "menu", "favoritos"];
 
 impl Config {
     /// Lee el fichero. Nunca falla: lo que no vale se dice y vale lo de serie.
@@ -756,6 +761,16 @@ impl Config {
             }
         };
         c.formato_fecha = a.valor("formato_fecha").unwrap_or("").to_string();
+        c.favoritos = a.valor("favoritos").unwrap_or("").split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect();
+        c.menu_secciones = match a.valor("menu").map(|v| v.trim().to_lowercase()) {
+            None => false,
+            Some(v) if v == "secciones" => true,
+            Some(v) if v == "centro" => false,
+            Some(v) => {
+                avisos.push(format!("menu = {}: ni centro ni secciones; vale centro", v));
+                false
+            }
+        };
         // Las barras, en el orden de `barras`.
         let ids: Vec<String> = match a.valor("barras") {
             None => alloc::vec![String::from("principal")],
@@ -882,6 +897,7 @@ impl Config {
         poner(&mut a, "radio_ventanas", &self.radio_ventanas.to_string())?;
         poner(&mut a, "estilo", if self.clasico { "clasico" } else { "expresivo" })?;
         poner(&mut a, "formato_fecha", &self.formato_fecha)?;
+        poner(&mut a, "menu", if self.menu_secciones { "secciones" } else { "centro" })?;
         for b in &self.barras {
             if !id_valido(&b.id) {
                 return Err(format!("\"{}\" no vale como nombre de barra", b.id));
@@ -990,6 +1006,10 @@ pub fn aplicar_pedido(c: &mut Config, k: &mut usize, pedido: &str, monitores: &[
         "global" if p.get(1) == Some(&"radios") => {
             c.radios = if c.radios >= 100 { 0 } else { c.radios + 10 - c.radios % 10 };
             Some(format!("radios: {}", c.radios))
+        }
+        "global" if p.get(1) == Some(&"menu") => {
+            c.menu_secciones = !c.menu_secciones;
+            Some(format!("menú: {}", if c.menu_secciones { "por secciones" } else { "en el centro" }))
         }
         "barra" => {
             let b = c.barras.get_mut(kk)?;
@@ -1633,5 +1653,22 @@ mod pruebas {
         // Raro: sin pánico, y con tope.
         let _ = formato_fecha("'", 2026, 13, 40, 9);
         assert!(formato_fecha(&"dddd".repeat(1000), 2026, 1, 1, 0).len() < 200);
+    }
+
+    #[test]
+    fn menu_por_secciones_y_favoritos() {
+        let (c, avisos) = Config::leer(b"menu = secciones\nfavoritos = explorador, amiga:AmigaOS:Apps/HiP mod.x, linux:foot\n");
+        assert!(avisos.is_empty(), "{:?}", avisos);
+        assert!(c.menu_secciones);
+        assert_eq!(c.favoritos, ["explorador", "amiga:AmigaOS:Apps/HiP mod.x", "linux:foot"]);
+        // Los favoritos no se escriben: son del dock.
+        let t = String::from_utf8(c.escribir(None).unwrap()).unwrap();
+        assert!(t.contains("menu = secciones") && !t.contains("favoritos"), "{}", t);
+        let mut c = c;
+        let mut k = 0;
+        assert_eq!(aplicar_pedido(&mut c, &mut k, "global menu", &[]).as_deref(), Some("menú: en el centro"));
+        assert!(!c.menu_secciones);
+        let (_, avisos) = Config::leer(b"menu = abajo\n");
+        assert_eq!(avisos.len(), 1);
     }
 }

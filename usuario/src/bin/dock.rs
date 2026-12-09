@@ -218,6 +218,8 @@ struct Estado {
     volumen: Option<(u32, bool)>,
     salidas: Vec<Salida>,
     muelles: Vec<Muelle>,
+    /// En qué capa están los muelles hechos (`capa_encima`): si cambia, se rehacen todos.
+    capa_hecha: bool,
     menu: Option<Menu>,
     /// Lo que se está abriendo desde el dock: otro clic no lo lanza otra vez (`dock_vivo::Abriendo`).
     abriendo: dock_vivo::Abriendo,
@@ -665,6 +667,8 @@ fn icono_amiga(programa: &str) -> Option<kit::imagen::Imagen> {
         return kit::png::leer(&ses.ventana()[..leidos as usize], 512 * 512).ok();
     }
     let ruta = programa.strip_prefix(ajustes::PREFIJO_AMIGA)?;
+    // Con argumentos ("amiga:AmigaOS:Apps/HiP AmigaOS:Apps/Mods/mod.Elysium"), el icono es el del programa.
+    let ruta = ruta.split_whitespace().next()?;
     let (vol, resto) = ruta.split_once(':')?;
     let base = match vol {
         v if v.eq_ignore_ascii_case("AmigaOS") => "Amiga/AmigaOS/",
@@ -873,6 +877,18 @@ fn pintar_dock(px: &mut [u32], w: i32, h: i32, e: &Estado, m: &Muelle, ahora: u6
         if m.arrastre.as_ref().is_some_and(|a| a.activo && a.programa == it.programa) && it.fijado {
             l.redondeado(Rect::new(r.x - 2, r.y - 2, r.w + 4, r.h + 4), radio_icono + 2, con_opacidad(t.primario, 46));
             l.borde(Rect::new(r.x - 2, r.y - 2, r.w + 4, r.h + 4), radio_icono + 2, 2, t.primario);
+        }
+        // `appsDockColorizeActive`: el de la ventana activa, sobre un fondo de su color (`appsDockActiveColorMode`).
+        if aj.colorear_activo && it.activo() && it.tipo != Tipo::Lanzador {
+            let color = match aj.color_activo {
+                ajustes::ColorActivo::Primario => t.primario,
+                ajustes::ColorActivo::Secundario => t.secundario,
+                ajustes::ColorActivo::ContenedorPrimario => t.contenedor_primario,
+                ajustes::ColorActivo::Error => t.error,
+                // `Theme.success` de DMS: el verde de Material.
+                ajustes::ColorActivo::Exito => 0xff4c_af50,
+            };
+            l.redondeado(Rect::new(r.x - 3, r.y - 3, r.w + 6, r.h + 6), radio_icono + 3, con_opacidad(color, 90));
         }
         match it.tipo {
             Tipo::Lanzador => icono_apps(&mut l, r, lado - 4, t.sobre_superficie),
@@ -1149,10 +1165,12 @@ impl Estado {
         let ahora = dashos::ahora_us();
         let quiero = self.monitores();
         let mut e = Escritor::new();
-        // Los que sobran, fuera.
+        // Los que sobran, fuera; si cambió la capa (`useOverlayLayer`), todos, y se hacen otra vez en la nueva.
+        let otra_capa = self.capa_hecha != self.aj.capa_encima;
+        self.capa_hecha = self.aj.capa_encima;
         let mut k = 0;
         while k < self.muelles.len() {
-            if !quiero.contains(&self.muelles[k].salida) {
+            if otra_capa || !quiero.contains(&self.muelles[k].salida) {
                 let mut m = self.muelles.remove(k);
                 e.empezar(m.capa(), zwlr_layer_surface_v1::req::DESTROY).fin();
                 e.empezar(m.sup(), wl_surface::req::DESTROY).fin();
@@ -1197,13 +1215,15 @@ impl Estado {
                 visto_desde: 0,
             };
             e.empezar(COMPOSITOR, wl_compositor::req::CREATE_SURFACE).uint(m.sup()).fin();
-            e.empezar(CAPAS, zwlr_layer_shell_v1::req::GET_LAYER_SURFACE).uint(m.capa()).uint(m.sup()).uint(self.salidas[s].objeto).uint(2).texto(Some("dock")).fin();
+            e.empezar(CAPAS, zwlr_layer_shell_v1::req::GET_LAYER_SURFACE).uint(m.capa()).uint(m.sup()).uint(self.salidas[s].objeto).uint(if self.aj.capa_encima { 3 } else { 2 }).texto(Some("dock")).fin();
             self.muelles.push(m);
         }
         for i in 0..self.muelles.len() {
             let pantalla = self.pantalla(self.muelles[i].salida);
             let m = &mut self.muelles[i];
-            m.items = dock_modelo::construir(&self.aj, &self.ventanas, None);
+            // `isolateDisplays`: solo las ventanas de su monitor (el compositor las numera en el orden en que da los
+            // monitores, el mismo en que el dock los recibe).
+            m.items = dock_modelo::construir(&self.aj, &self.ventanas, self.aj.aislar_monitores.then_some(m.salida as u32));
             m.disp = dock_modelo::disponer(&self.aj, &m.items, m.desplegado, pantalla);
             m.encima = None;
             m.arrastre = None;
@@ -1820,6 +1840,7 @@ fn principal() -> u64 {
         volumen: None,
         salidas,
         muelles: Vec::new(),
+        capa_hecha: false,
         menu: None,
         abriendo: dock_vivo::Abriendo::default(),
         burbuja: None,

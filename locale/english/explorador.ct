@@ -548,3 +548,15 @@ MSG_181
 MSG_182
 Could not change what is shared with Linux: {}
 ; No se pudo cambiar lo que se comparte con Linux: {}
+MSG_183
+Program parameters (ToolTypes)
+; Parámetros del programa (ToolTypes)
+MSG_184
+Add one (NAME=value)
+; Añadir uno (NOMBRE=valor)
+MSG_185
+A parameter has characters the Amiga lacks
+; Un parámetro lleva letras que el Amiga no tiene
+MSG_186
+Could not change the parameters
+; No se pudieron cambiar los parámetros

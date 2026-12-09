@@ -188,7 +188,8 @@ impl Tema {
 /// Los colores de acento que ofrece el centro de control (S10c); el primero, el violeta de referencia.
 pub const ACENTOS: [(&str, Color); 4] = [("Violeta", 0xff67_50a4), ("Azul", 0xff00_61a4), ("Verde", 0xff38_6a20), ("Naranja", 0xff8b_5000)];
 
-/// El nombre del acento número `i` de `ACENTOS`, en el idioma del usuario (el 4, `MONOCROMO`).
+/// El nombre del acento número `i` de `ACENTOS`, en el idioma del usuario (el 4, `MONOCROMO`; el 5 y el 6, los temas
+/// fijos de S50, `ZAFIRO` y `TERMINAL`).
 pub fn nombre_acento(i: usize) -> &'static str {
     match i {
         0 => tr(10, "Violeta"),
@@ -196,6 +197,8 @@ pub fn nombre_acento(i: usize) -> &'static str {
         2 => tr(12, "Verde"),
         3 => tr(13, "Naranja"),
         4 => tr(26, "Monocromo"),
+        5 => tr(28, "Zafiro"),
+        6 => tr(29, "Terminal"),
         _ => "",
     }
 }
@@ -218,9 +221,76 @@ const MONO_OSCURO: [Color; COLORES] = [
 
 /// El tema monocromo.
 pub fn monocromo(oscuro: bool) -> Tema {
-    let mut t = Tema::de_colores(if oscuro { &MONO_OSCURO } else { &MONO_CLARO }, oscuro);
-    t.error = if oscuro { 0xffff_b4ab } else { 0xffba_1a1a };
-    t
+    fijo(MONOCROMO, oscuro).unwrap()
+}
+
+/// S50: los temas con colores puestos a mano, no sacados de un color (lo pidió el usuario el 2026-12-08: "uno tendiendo
+/// más a AmigaOS4 / MorphOS (...) y luego otro un enfoque más hacker, como mi web"). Como el monocromo, su "color" en el
+/// protocolo del tema es una llave: un color de fondo que diera justo esa no cambia nada que se note.
+/// Zafiro: el gris acero y el azul de AmigaOS 4, con el naranja de MorphOS de secundario.
+pub const ZAFIRO: Color = 0xff2f_5f9e;
+/// Terminal: la web de freemem.space (casi negro, tinta gris clara, el verde de acento, líneas finas grises).
+pub const TERMINAL: Color = 0xff9b_ff7f;
+
+const ZAFIRO_CLARO: [Color; COLORES] = [
+    0xff2f_5f9e, 0xffff_ffff, 0xffc9_dbf2, 0xff0a_2140, 0xffe8_ecf1, 0xff1a_1f26, 0xffcf_d6e0, 0xff3a_4250, 0xff6e_7988, 0xffb4_bdc9,
+    0xff9a_5a0c, 0xfff3_dcc0, 0xff3d_2200,
+];
+const ZAFIRO_OSCURO: [Color; COLORES] = [
+    0xff8f_b8ec, 0xff0a_2140, 0xff24_477a, 0xffd6_e6fa, 0xff1b_2230, 0xffdf_e5ee, 0xff2b_3446, 0xffb4_bdc9, 0xff6d_7a8f, 0xff3a_4558,
+    0xfff0_a94a, 0xff4a_3418, 0xfffb_e0bd,
+];
+const TERMINAL_CLARO: [Color; COLORES] = [
+    0xff1b_6e10, 0xffff_ffff, 0xffd4_f5c8, 0xff0b_2a05, 0xfff4_f4f0, 0xff14_1414, 0xffe2_e2dc, 0xff47_4747, 0xff6a_6a6a, 0xffc9_c9c9,
+    0xff7a_6000, 0xffe2_e2dc, 0xff1b_6e10,
+];
+const TERMINAL_OSCURO: [Color; COLORES] = [
+    0xff9b_ff7f, 0xff0b_0b0b, 0xff1f_3a18, 0xffb9_ffa5, 0xff0b_0b0b, 0xffe2_e2e2, 0xff1a_1a1a, 0xff9a_9a9a, 0xff3a_3a3a, 0xff2a_2a2a,
+    0xffff_e372, 0xff26_2626, 0xff9b_ff7f,
+];
+
+/// Los temas fijos: su llave, sus trece colores claro y oscuro (en el orden de `Tema::colores`) y su error.
+const FIJOS: [(Color, &[Color; COLORES], &[Color; COLORES], Color, Color); 3] = [
+    (MONOCROMO, &MONO_CLARO, &MONO_OSCURO, 0xffba_1a1a, 0xffff_b4ab),
+    (ZAFIRO, &ZAFIRO_CLARO, &ZAFIRO_OSCURO, 0xffba_1a1a, 0xffff_b4ab),
+    (TERMINAL, &TERMINAL_CLARO, &TERMINAL_OSCURO, 0xffc4_1010, 0xffff_9f9f),
+];
+
+/// S50: lo que cambia un tema además del color. DMS lo llama "estilo de las esquinas" (Material, fijo, cuadrado).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Estilo {
+    /// El radio más grande de una esquina (`i32::MAX`: el de cada control). Los círculos no cambian.
+    pub tope_radio: i32,
+    /// Si todo el texto va en la letra mono (Roboto Mono), como la web freemem.space.
+    pub letra_mono: bool,
+    /// Si la barra de título de las ventanas va con degradado (AmigaOS 4).
+    pub titulo_degradado: bool,
+}
+
+/// El estilo del tema de esa llave: Terminal, esquinas casi rectas (como la web, de 2 px) y letra mono; los demás, los
+/// de siempre.
+pub fn estilo(color: Color) -> Estilo {
+    match color | 0xff00_0000 {
+        TERMINAL => Estilo { tope_radio: 2, letra_mono: true, titulo_degradado: false },
+        ZAFIRO => Estilo { tope_radio: i32::MAX, letra_mono: false, titulo_degradado: true },
+        _ => Estilo { tope_radio: i32::MAX, letra_mono: false, titulo_degradado: false },
+    }
+}
+
+/// Pone el estilo del tema del sistema en este programa (lo llama `Tema::del_sistema`).
+pub fn poner_estilo(color: Color) {
+    let e = estilo(color);
+    crate::lienzo::poner_tope_radio(e.tope_radio);
+    crate::texto::usar_letra_mono(e.letra_mono);
+}
+
+/// El tema fijo de esa llave, si lo es.
+pub fn fijo(color: Color, oscuro: bool) -> Option<Tema> {
+    let color = color | 0xff00_0000;
+    let &(_, claro, os, e_claro, e_oscuro) = FIJOS.iter().find(|f| f.0 == color)?;
+    let mut t = Tema::de_colores(if oscuro { os } else { claro }, oscuro);
+    t.error = if oscuro { e_oscuro } else { e_claro };
+    Some(t)
 }
 
 /// Los esquemas de los `ACENTOS`, ya calculados con `desde_color` (en el PC; la prueba `tabla_igual_que_el_calculo`
@@ -265,11 +335,14 @@ impl Tema {
     /// lo calcula al abrir su ventana tarda en atender la entrada.
     pub fn del_sistema(color: Color, oscuro: bool) -> Tema {
         let color = color | 0xff00_0000;
+        // Fuera de las pruebas: en ellas las de píxeles cuentan con las esquinas de siempre, y van en paralelo.
+        #[cfg(not(test))]
+        poner_estilo(color);
         if color == 0xff67_50a4 {
             return if oscuro { Tema::OSCURO } else { Tema::CLARO };
         }
-        if color == MONOCROMO {
-            return monocromo(oscuro);
+        if let Some(t) = fijo(color, oscuro) {
+            return t;
         }
         // Los acentos del centro de control, de la tabla (con sus otros papeles, de `TABLA_OTROS`); uno que llegó ya
         // hecho (el del fondo, C3: lo calcula el centro y lo reparte el compositor), o calculado aquí antes; si no, se
@@ -364,9 +437,9 @@ pub const ESQUEMAS: usize = 2 * COLORES;
 
 pub fn esquemas(color: Color) -> [Color; ESQUEMAS] {
     let mut r = [0; ESQUEMAS];
-    if color | 0xff00_0000 == MONOCROMO {
-        r[..COLORES].copy_from_slice(&MONO_CLARO);
-        r[COLORES..].copy_from_slice(&MONO_OSCURO);
+    if let Some(&(_, claro, oscuro, _, _)) = FIJOS.iter().find(|f| f.0 == color | 0xff00_0000) {
+        r[..COLORES].copy_from_slice(claro);
+        r[COLORES..].copy_from_slice(oscuro);
         return r;
     }
     r[..COLORES].copy_from_slice(&Tema::desde_color(color, false).colores());
@@ -725,6 +798,42 @@ mod pruebas {
                 ("sobre_variante_superficie", t.sobre_variante_superficie, t.variante_superficie),
             ] {
                 assert!(contraste(texto, fondo) >= 4.5, "oscuro {oscuro}: {papel}");
+            }
+        }
+    }
+
+    /// S50: Terminal pone las esquinas casi rectas, salvo los círculos; los demás temas, no.
+    #[test]
+    fn terminal_de_esquinas_rectas() {
+        use crate::lienzo::{radio_con_tope, Rect};
+        let tope = estilo(TERMINAL).tope_radio;
+        assert_eq!(tope, 2);
+        assert_eq!(radio_con_tope(Rect::new(0, 0, 100, 40), 12, tope), 2);
+        assert_eq!(radio_con_tope(Rect::new(0, 0, 10, 10), 5, tope), 5);
+        assert_eq!(radio_con_tope(Rect::new(0, 0, 100, 40), 1, tope), 1);
+        let tope = estilo(ZAFIRO).tope_radio;
+        assert_eq!(radio_con_tope(Rect::new(0, 0, 100, 40), 12, tope), 12);
+    }
+
+    /// S50: los temas fijos se leen (WCAG AA) y salen igual por `del_sistema` y por `esquemas`.
+    #[test]
+    fn temas_fijos_que_se_leen() {
+        for llave in [ZAFIRO, TERMINAL] {
+            for oscuro in [false, true] {
+                let t = Tema::del_sistema(llave, oscuro);
+                assert_eq!(esquemas(llave)[if oscuro { COLORES } else { 0 }..][..COLORES], t.colores());
+                for (papel, texto, fondo) in [
+                    ("sobre_superficie", t.sobre_superficie, t.superficie),
+                    ("sobre_superficie en contenedor_alto", t.sobre_superficie, t.contenedor_alto()),
+                    ("sobre_primario", t.sobre_primario, t.primario),
+                    ("sobre_contenedor_primario", t.sobre_contenedor_primario, t.contenedor_primario),
+                    ("sobre_variante_superficie", t.sobre_variante_superficie, t.variante_superficie),
+                    ("sobre_contenedor_terciario", t.sobre_contenedor_terciario, t.contenedor_terciario),
+                    ("primario en superficie", t.primario, t.superficie),
+                    ("error en superficie", t.error, t.superficie),
+                ] {
+                    assert!(contraste(texto, fondo) >= 4.5, "{llave:08x} oscuro {oscuro}: {papel} {}", contraste(texto, fondo));
+                }
             }
         }
     }

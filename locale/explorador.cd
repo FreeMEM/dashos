@@ -365,3 +365,11 @@ MSG_181 (181//)
 \"{}\" ya no se comparte con Linux
 MSG_182 (182//)
 No se pudo cambiar lo que se comparte con Linux: {}
+MSG_183 (183//)
+Parámetros del programa (ToolTypes)
+MSG_184 (184//)
+Añadir uno (NOMBRE=valor)
+MSG_185 (185//)
+Un parámetro lleva letras que el Amiga no tiene
+MSG_186 (186//)
+No se pudieron cambiar los parámetros

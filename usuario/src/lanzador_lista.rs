@@ -48,6 +48,102 @@ impl Mundo {
     }
 }
 
+/// S51 (`docs/diseño/S51-barra-de-tareas.md`): la sección de un programa en el menú por secciones (el Kickoff de
+/// KDE), la misma para los tres mundos.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Categoria {
+    Internet,
+    Oficina,
+    Graficos,
+    Sonido,
+    Juegos,
+    Programacion,
+    Utilidades,
+    Sistema,
+}
+
+impl Categoria {
+    pub const TODAS: [Categoria; 8] =
+        [Categoria::Internet, Categoria::Oficina, Categoria::Graficos, Categoria::Sonido, Categoria::Juegos, Categoria::Programacion, Categoria::Utilidades, Categoria::Sistema];
+
+    /// La de un `.desktop`, por su `Categories=` (las de freedesktop; la primera que se reconoce). Sin ninguna,
+    /// Utilidades.
+    pub fn de_freedesktop(categorias: &str) -> Categoria {
+        for c in categorias.split(';').map(str::trim) {
+            let k = match c {
+                "Network" | "WebBrowser" | "Email" | "Chat" | "InstantMessaging" | "FileTransfer" | "P2P" | "News" => Categoria::Internet,
+                "Office" | "WordProcessor" | "Spreadsheet" | "Presentation" | "Calendar" | "ContactManagement" => Categoria::Oficina,
+                "Graphics" | "Photography" | "2DGraphics" | "3DGraphics" | "RasterGraphics" | "VectorGraphics" | "Viewer" => Categoria::Graficos,
+                "AudioVideo" | "Audio" | "Video" | "Music" | "Player" | "Recorder" => Categoria::Sonido,
+                "Game" | "Emulator" => Categoria::Juegos,
+                "Development" | "IDE" | "Debugger" | "RevisionControl" => Categoria::Programacion,
+                "Settings" | "System" | "Monitor" | "TerminalEmulator" | "PackageManager" | "HardwareSettings" => Categoria::Sistema,
+                "Utility" | "Accessories" | "TextEditor" | "Archiving" | "Calculator" | "FileManager" => Categoria::Utilidades,
+                _ => continue,
+            };
+            return k;
+        }
+        Categoria::Utilidades
+    }
+
+    /// La de un programa Amiga, por los cajones de su ruta (`AmigaOS:Apps/hippoplayer/HippoPlayer/HiP`) y su nombre:
+    /// el primer nombre que se reconoce, del cajón de fuera hacia dentro. Sin ninguno, Utilidades.
+    pub fn de_amiga(ruta: &str) -> Categoria {
+        let resto = ruta.split_once(':').map_or(ruta, |r| r.1);
+        for parte in resto.split('/') {
+            let p = parte.to_ascii_lowercase();
+            let k = match p.as_str() {
+                x if x.contains("game") || x.contains("juego") => Categoria::Juegos,
+                x if x.contains("player") || x.contains("tracker") || x.contains("music") || x.contains("sound") || x.contains("audio") || x.contains("mod") => Categoria::Sonido,
+                x if x.contains("graphic") || x.contains("gfx") || x.contains("paint") || x.contains("image") || x.contains("picture") => Categoria::Graficos,
+                x if x.contains("browse") || x.contains("net") || x.contains("mail") || x.contains("web") || x.contains("irc") => Categoria::Internet,
+                x if x.contains("office") || x.contains("word") || x.contains("text") || x.contains("calc") => Categoria::Oficina,
+                x if x.contains("devel") || x.contains("program") || x.contains("compil") || x.contains("asm") => Categoria::Programacion,
+                "prefs" | "system" | "storage" | "devs" | "l" | "c" => Categoria::Sistema,
+                "tools" | "utilities" | "utils" | "commodities" => Categoria::Utilidades,
+                _ => continue,
+            };
+            return k;
+        }
+        Categoria::Utilidades
+    }
+
+    /// La de un programa de DashOS (`Programas/`), por su nombre.
+    pub fn de_dashos(nombre: &str) -> Categoria {
+        match nombre.to_lowercase().as_str() {
+            "centro" | "ajustes" | "shell" | "consola" | "terminal" | "monitor" | "paq" | "instalador" => Categoria::Sistema,
+            "editor" | "notas" | "texto" | "calendario" => Categoria::Oficina,
+            "imagen" | "imágenes" | "visor" | "pintar" => Categoria::Graficos,
+            "melodia" | "música" | "musica" | "sonido" | "reproductor" => Categoria::Sonido,
+            "tenis" | "juegos" => Categoria::Juegos,
+            _ => Categoria::Utilidades,
+        }
+    }
+
+    /// Su nombre en el menú.
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Categoria::Internet => "Internet",
+            Categoria::Oficina => "Oficina",
+            Categoria::Graficos => "Gráficos",
+            Categoria::Sonido => "Sonido y vídeo",
+            Categoria::Juegos => "Juegos",
+            Categoria::Programacion => "Programación",
+            Categoria::Utilidades => "Utilidades",
+            Categoria::Sistema => "Sistema",
+        }
+    }
+}
+
+/// Una sección del menú por secciones: los favoritos (los fijados del dock), todos, una categoría o un mundo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seccion {
+    Favoritos,
+    Todos,
+    De(Categoria),
+    Mundo(Mundo),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entrada {
     /// Lo que se ve y se busca.
@@ -57,6 +153,8 @@ pub struct Entrada {
     pub clave: String,
     /// La línea de debajo: de dónde sale o qué es.
     pub de: String,
+    /// S51: su sección en el menú por secciones.
+    pub categoria: Categoria,
 }
 
 impl Entrada {
@@ -67,11 +165,12 @@ impl Entrada {
             mundo: Mundo::Archivos,
             clave: String::from(busca.trim()),
             de: String::from("Home y lo de dentro"),
+            categoria: Categoria::Utilidades,
         }
     }
 
     pub fn dashos(nombre: &str) -> Entrada {
-        Entrada { nombre: String::from(nombre), mundo: Mundo::DashOS, clave: String::from(nombre), de: alloc::format!("Programas/{}", nombre) }
+        Entrada { nombre: String::from(nombre), mundo: Mundo::DashOS, clave: String::from(nombre), de: alloc::format!("Programas/{}", nombre), categoria: Categoria::de_dashos(nombre) }
     }
 }
 
@@ -102,7 +201,7 @@ pub fn de_amiga(texto: &str) -> Vec<Entrada> {
         let cajon = &l[..l.len() - nombre.len()];
         let visto = limpio(visto, 64);
         let nombre = if visto.is_empty() { limpio(nombre, 64) } else { visto };
-        v.push(Entrada { nombre, mundo: Mundo::Amiga, clave: String::from(l), de: limpio(cajon, 128) });
+        v.push(Entrada { nombre, mundo: Mundo::Amiga, clave: String::from(l), de: limpio(cajon, 128), categoria: Categoria::de_amiga(l) });
     }
     v
 }
@@ -127,7 +226,10 @@ pub fn de_linux(texto: &str) -> Vec<Entrada> {
         }
         let nombre = limpio(c.next().unwrap_or(""), 64);
         let comentario = limpio(c.next().unwrap_or(""), 128);
+        // S51: la cuarta columna, sus `Categories=` (las listas de antes no la llevan: Utilidades).
+        let categoria = Categoria::de_freedesktop(c.next().unwrap_or(""));
         v.push(Entrada {
+            categoria,
             nombre: if nombre.is_empty() { String::from(id) } else { nombre },
             mundo: Mundo::Linux,
             clave: String::from(id),
@@ -136,6 +238,75 @@ pub fn de_linux(texto: &str) -> Vec<Entrada> {
             de: if comentario.is_empty() { String::from(id) } else { comentario },
         });
     }
+    v
+}
+
+/// S51, parte 2: lo que más se enseña en la barra de tareas (los widgets `dock` y `programas`).
+pub const MAX_EN_BARRA: usize = 32;
+
+/// S51, parte 2: un programa en la barra de tareas: fijado (un favorito, el mismo texto que en el dock: "explorador",
+/// "amiga:ruta [argumentos]", "linux:id") o con ventanas abiertas, o las dos cosas.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EnBarra {
+    pub programa: String,
+    pub fijado: bool,
+    /// Sus ventanas: número (el del compositor), título y si tiene el teclado.
+    pub ventanas: Vec<(u32, String, bool)>,
+}
+
+impl EnBarra {
+    pub fn activo(&self) -> bool {
+        self.ventanas.iter().any(|v| v.2)
+    }
+
+    /// Su nombre corto: el de `Programas/` tal cual, y de los de las cajas lo de tras la última barra (sin
+    /// argumentos).
+    pub fn nombre(&self) -> &str {
+        let p = if self.programa.starts_with("amiga:") { self.programa.split_whitespace().next().unwrap_or(&self.programa) } else { &self.programa };
+        p.rsplit([':', '/']).next().filter(|x| !x.is_empty()).unwrap_or(p)
+    }
+
+    /// Lo que hay que pedir para abrirlo (como desde el menú).
+    pub fn entrada(&self) -> Entrada {
+        let (mundo, clave) = if let Some(r) = self.programa.strip_prefix("amiga:") {
+            (Mundo::Amiga, r)
+        } else if let Some(r) = self.programa.strip_prefix("linux:") {
+            (Mundo::Linux, r)
+        } else {
+            (Mundo::DashOS, self.programa.as_str())
+        };
+        Entrada { nombre: String::from(self.nombre()), mundo, clave: String::from(clave), de: String::new(), categoria: Categoria::Utilidades }
+    }
+}
+
+/// Si la ventana del programa `ventana` es del fijado `fijado`: el mismo, o un fijado de la caja Amiga con argumentos y
+/// la ventana de su programa (como en el dock).
+fn del_fijado(fijado: &str, ventana: &str) -> bool {
+    fijado == ventana || (fijado.starts_with("amiga:") && fijado.split_whitespace().next() == Some(ventana))
+}
+
+/// Los programas de la barra de tareas, como los del dock agrupados: primero los favoritos (con sus ventanas), luego
+/// los demás que tienen ventanas, por el orden en que salieron. `ventanas`: (número, programa, título, activa). Como
+/// mucho `MAX_EN_BARRA`.
+pub fn en_barra(favoritos: &[String], ventanas: &[(u32, String, String, bool)]) -> Vec<EnBarra> {
+    let mut v: Vec<EnBarra> = Vec::new();
+    for f in favoritos {
+        if v.iter().any(|x| x.programa == *f) {
+            continue;
+        }
+        v.push(EnBarra { programa: f.clone(), fijado: true, ventanas: Vec::new() });
+    }
+    for (id, programa, titulo, activa) in ventanas {
+        let k = match v.iter().position(|x| (x.fijado && del_fijado(&x.programa, programa)) || (!x.fijado && x.programa == *programa)) {
+            Some(k) => k,
+            None => {
+                v.push(EnBarra { programa: programa.clone(), fijado: false, ventanas: Vec::new() });
+                v.len() - 1
+            }
+        };
+        v[k].ventanas.push((*id, titulo.clone(), *activa));
+    }
+    v.truncate(MAX_EN_BARRA);
     v
 }
 
@@ -152,6 +323,10 @@ pub struct Lista {
     pub primero: usize,
     /// Cuántas filas caben.
     pub filas: usize,
+    /// S51: la sección que se ve sin nada escrito (con algo escrito, se busca en todos), y los favoritos (lo que
+    /// tiene fijado el dock: "nombre", "amiga:ruta ..." o "linux:id").
+    pub seccion: Option<Seccion>,
+    pub favoritos: Vec<String>,
 }
 
 impl Lista {
@@ -177,7 +352,13 @@ impl Lista {
         let b = self.busca.to_lowercase();
         let mut empiezan = Vec::new();
         let mut contienen = Vec::new();
+        let seccion = if b.trim().is_empty() { self.seccion } else { None };
         for (i, n) in self.minusculas.iter().enumerate() {
+            if let Some(s) = seccion
+                && !self.en_seccion(&self.programas[i], s)
+            {
+                continue;
+            }
             if n.starts_with(&b) {
                 empiezan.push(i);
             } else if n.contains(&b) {
@@ -193,6 +374,48 @@ impl Lista {
         self.vistos = empiezan;
         self.elegido = 0;
         self.primero = 0;
+    }
+
+    /// Si `e` va en la sección `s`.
+    pub fn en_seccion(&self, e: &Entrada, s: Seccion) -> bool {
+        match s {
+            Seccion::Todos => e.mundo != Mundo::Archivos,
+            Seccion::De(c) => e.mundo != Mundo::Archivos && e.categoria == c,
+            Seccion::Mundo(m) => e.mundo == m,
+            Seccion::Favoritos => self.favoritos.iter().any(|f| {
+                let f = f.split_whitespace().next().unwrap_or("");
+                match e.mundo {
+                    Mundo::DashOS => f == e.clave,
+                    Mundo::Amiga => f.strip_prefix("amiga:") == Some(e.clave.as_str()),
+                    Mundo::Linux => f.strip_prefix("linux:") == Some(e.clave.as_str()),
+                    Mundo::Archivos => false,
+                }
+            }),
+        }
+    }
+
+    /// Las secciones del menú que tienen algo, con cuántos: Favoritos (si hay), Todos, las categorías y los mundos de
+    /// las cajas.
+    pub fn secciones(&self) -> Vec<(Seccion, usize)> {
+        let mut v = Vec::new();
+        let cuenta = |s: Seccion| self.programas.iter().filter(|e| self.en_seccion(e, s)).count();
+        let mut todas = alloc::vec![Seccion::Favoritos, Seccion::Todos];
+        todas.extend(Categoria::TODAS.iter().map(|&c| Seccion::De(c)));
+        todas.extend([Seccion::Mundo(Mundo::Amiga), Seccion::Mundo(Mundo::Linux)]);
+        for s in todas {
+            let n = cuenta(s);
+            if n > 0 || s == Seccion::Todos {
+                v.push((s, n));
+            }
+        }
+        v
+    }
+
+    /// Ver la sección `s` (y vaciar lo escrito).
+    pub fn ver_seccion(&mut self, s: Option<Seccion>) {
+        self.seccion = s;
+        self.busca.clear();
+        self.filtrar();
     }
 
     /// Una letra más en la búsqueda (las de control y las que pasan del tope, no). Devuelve si cambió.
@@ -369,5 +592,60 @@ mod pruebas {
         let v = de_linux(&linux);
         assert_eq!(v.len(), 1);
         assert_eq!(v[0].nombre.chars().count(), 64);
+    }
+
+    #[test]
+    fn secciones_como_kickoff() {
+        let mut v = de_linux("firefox\tFirefox\tNavegador\tNetwork;WebBrowser;\nfoot\tFoot\tTerminal\tSystem;TerminalEmulator;\nviejo\tViejo\tSin categorías\n");
+        v.extend(de_amiga("AmigaOS:Apps/hippoplayer/HippoPlayer/HiP\tHippoPlayer\nAmigaOS:Prefs/Locale\n"));
+        v.push(Entrada::dashos("explorador"));
+        assert_eq!(v[0].categoria, Categoria::Internet);
+        assert_eq!(v[1].categoria, Categoria::Sistema);
+        assert_eq!(v[2].categoria, Categoria::Utilidades);
+        assert_eq!(v[3].categoria, Categoria::Sonido);
+        assert_eq!(v[4].categoria, Categoria::Sistema);
+        let mut l = Lista::default();
+        l.favoritos = alloc::vec!["amiga:AmigaOS:Apps/hippoplayer/HippoPlayer/HiP AmigaOS:Apps/Mods/mod.Elysium".into(), "linux:foot".into()];
+        l.poner(v, 10);
+        let s: Vec<Seccion> = l.secciones().iter().map(|x| x.0).collect();
+        assert_eq!(
+            s,
+            alloc::vec![
+                Seccion::Favoritos,
+                Seccion::Todos,
+                Seccion::De(Categoria::Internet),
+                Seccion::De(Categoria::Sonido),
+                Seccion::De(Categoria::Utilidades),
+                Seccion::De(Categoria::Sistema),
+                Seccion::Mundo(Mundo::Amiga),
+                Seccion::Mundo(Mundo::Linux),
+            ]
+        );
+        l.ver_seccion(Some(Seccion::Favoritos));
+        assert_eq!(l.nombres(), "Foot(Linux) HippoPlayer(68K)");
+        l.ver_seccion(Some(Seccion::De(Categoria::Sistema)));
+        assert_eq!(l.nombres(), "Foot(Linux) Locale(68K)");
+        // Escribir busca en todos, sea cual sea la sección.
+        l.escribir('f');
+        assert_eq!(l.nombres(), "Firefox(Linux) Foot(Linux)");
+    }
+
+    #[test]
+    fn la_barra_de_tareas() {
+        let fav: Vec<String> = alloc::vec!["amiga:AmigaOS:Apps/HiP AmigaOS:Mods/mod.x".into(), "linux:foot".into()];
+        let ven = alloc::vec![
+            (7, String::from("explorador"), String::from("Home"), false),
+            (8, String::from("amiga:AmigaOS:Apps/HiP"), String::from("HippoPlayer"), true),
+            (9, String::from("explorador"), String::from("SYS:"), false),
+        ];
+        let v = en_barra(&fav, &ven);
+        assert_eq!(v.len(), 3);
+        assert_eq!((v[0].nombre(), v[0].fijado, v[0].ventanas.len(), v[0].activo()), ("HiP", true, 1, true));
+        assert_eq!((v[1].nombre(), v[1].ventanas.len()), ("foot", 0));
+        assert_eq!((v[2].nombre(), v[2].fijado, v[2].ventanas.iter().map(|x| x.0).collect::<Vec<_>>()), ("explorador", false, alloc::vec![7, 9]));
+        let e = v[0].entrada();
+        assert_eq!((e.mundo, e.clave.as_str()), (Mundo::Amiga, "AmigaOS:Apps/HiP AmigaOS:Mods/mod.x"));
+        assert_eq!(v[1].entrada().mundo, Mundo::Linux);
+        assert_eq!(v[2].entrada().clave, "explorador");
     }
 }

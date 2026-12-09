@@ -947,6 +947,22 @@ impl Lista {
         if (0..n).contains(&v) { v } else { attrs.get(&atr::PRIMERA).map_or(0, Valor::int).clamp(0, (n - 1).max(0)) }
     }
 
+    /// De ajustes: desde `v` hacia `paso` (1 o -1), la primera fila que no es cabecera (si no hay, la de antes).
+    fn sin_cabecera(attrs: &BTreeMap<Atr, Valor>, v: i64, paso: i64) -> i64 {
+        if attrs.get(&atr::ESTILO).map_or(0, Valor::int) != ESTILO_AJUSTES {
+            return v;
+        }
+        let opciones = Ciclo::opciones(attrs);
+        let mut k = v;
+        while (0..opciones.len() as i64).contains(&k) {
+            if !es_cabecera(&opciones[k as usize]) {
+                return k;
+            }
+            k += paso;
+        }
+        v - paso
+    }
+
     /// Elegir la opción `v` (dentro de rango) y desplazar para que se vea.
     fn elegir(attrs: &BTreeMap<Atr, Valor>, v: i64) -> Vec<(Atr, Valor)> {
         let n = Ciclo::opciones(attrs).len() as i64;
@@ -969,6 +985,14 @@ const COLUMNA: i32 = 76;
 /// Intro o el doble clic.
 const ESTILO_AJUSTES: i64 = 2;
 const ZONA_AJUSTE: i32 = 96;
+
+/// De ajustes: una fila que empieza así es la cabecera de una sección (como las tarjetas de los ajustes de DMS): se
+/// pinta en el color primario, no se elige ni se cambia.
+pub const CABECERA_AJUSTES: &str = "§ ";
+
+fn es_cabecera(o: &str) -> bool {
+    o.starts_with(CABECERA_AJUSTES)
+}
 
 /// Una fila de ajustes: (etiqueta, valor) si lleva ": ".
 fn partir_ajuste(o: &str) -> Option<(&str, &str)> {
@@ -1031,6 +1055,15 @@ impl Clase for Lista {
         let visibles = if ajustes { (Self::filas(attrs) as usize).max((r.h / fila_lista()) as usize) } else { Self::filas(attrs) as usize };
         for (k, o) in opciones.iter().enumerate().skip(primera).take(visibles) {
             let fila = Rect::new(r.x, r.y + (k - primera) as i32 * fila_lista(), r.w, fila_lista());
+            if ajustes && es_cabecera(o) {
+                let titulo = &o[CABECERA_AJUSTES.len()..];
+                // La de la lista (la regular en ajustes), del tamaño de una etiqueta, pegada a la fila de debajo.
+                let m = f.medir(titulo, t.letra_etiqueta);
+                let base = fila.y + fila_lista() - 10 - m.alto() + m.sube;
+                let tinta = if e.desactivado { tema::apagado(t.primario) } else { t.primario };
+                f.dibujar(l, fila.x + 16, base, titulo, t.letra_etiqueta, tinta);
+                continue;
+            }
             if k as i64 == elegida {
                 let fondo = if e.desactivado { tema::fondo_apagado(t.sobre_superficie) } else { t.contenedor_secundario() };
                 l.redondeado(fila.dentro(dentro), radio, fondo);
@@ -1129,6 +1162,10 @@ impl Clase for Lista {
         if k >= opciones.len() as i64 {
             return Vec::new();
         }
+        let ajustes = attrs.get(&atr::ESTILO).map_or(0, Valor::int) == ESTILO_AJUSTES;
+        if ajustes && opciones.get(k as usize).is_some_and(|o| es_cabecera(o)) {
+            return Vec::new();
+        }
         let mut v = Self::elegir(attrs, k);
         // De ajustes: si se pulsa en su control (por la derecha), lo apunta (en `CURSOR`) para el clic.
         if attrs.get(&atr::ESTILO).map_or(0, Valor::int) == ESTILO_AJUSTES {
@@ -1154,8 +1191,9 @@ impl Clase for Lista {
         let elegida = (0..n).contains(&v);
         match tecla {
             // Sin elegida, las flechas y el espacio eligen la actual; con ella, la de abajo o la de arriba.
-            Tecla::Abajo if elegida => Self::elegir(attrs, v + 1),
-            Tecla::Arriba if elegida => Self::elegir(attrs, (v - 1).max(0)),
+            // De ajustes, las cabeceras se saltan.
+            Tecla::Abajo if elegida => Self::elegir(attrs, Self::sin_cabecera(attrs, v + 1, 1)),
+            Tecla::Arriba if elegida => Self::elegir(attrs, Self::sin_cabecera(attrs, (v - 1).max(0), -1)),
             Tecla::Abajo | Tecla::Arriba | Tecla::Letra(' ') => Self::elegir(attrs, Self::actual(attrs)),
             Tecla::Inicio => Self::elegir(attrs, 0),
             Tecla::Fin => Self::elegir(attrs, i64::MAX / 2),

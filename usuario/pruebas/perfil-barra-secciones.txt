@@ -1,0 +1,2 @@
+menu = secciones
+principal-izquierda = lanzador, espacios, programas, menus

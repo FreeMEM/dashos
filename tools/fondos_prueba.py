@@ -173,6 +173,50 @@ def atardecer_px(ancho=640, alto=480):
     return ancho, alto, px
 
 
+def zafiro_px(ancho=960, alto=600):
+    """S50, el tema Zafiro (AmigaOS 4 y MorphOS): azul profundo arriba, acero abajo y cintas de luz en diagonal."""
+    noche, azul, acero, luz = (0x0A, 0x18, 0x33), (0x24, 0x4F, 0x8A), (0x8F, 0xA8, 0xC8), (0xE8, 0xF0, 0xFA)
+    px = []
+    for y in range(alto):
+        for x in range(ancho):
+            t = y / alto
+            c = mezcla(noche, azul, t / 0.7) if t < 0.7 else mezcla(azul, acero, (t - 0.7) / 0.3 * 0.5)
+            for k in range(3):
+                centro = alto * (0.55 + 0.12 * k) - x * (0.32 - 0.05 * k) + 30 * math.sin(2 * math.pi * x / ancho * (0.8 + 0.3 * k) + k)
+                d = (y - centro) / (18 + 16 * k)
+                c = mezcla(c, luz, (0.30 - 0.07 * k) * math.exp(-d * d))
+            px.append(c)
+    return ancho, alto, px
+
+
+def terminal_px(ancho=960, alto=600):
+    """S50, el tema Terminal (la web freemem.space): casi negro, una rejilla de puntos tenue, líneas de barrido y un
+    brillo verde abajo a la izquierda."""
+    negro, punto, verde = (0x0B, 0x0B, 0x0B), (0x30, 0x30, 0x30), (0x9B, 0xFF, 0x7F)
+    px = []
+    for y in range(alto):
+        for x in range(ancho):
+            c = negro
+            r = math.hypot(x - ancho * 0.12, y - alto * 0.95) / (ancho * 0.6)
+            c = mezcla(c, verde, 0.17 * math.exp(-r * r * 3))
+            if x % 24 < 2 and y % 24 < 2:
+                c = mezcla(c, punto, 1.0)
+            if y % 3 == 0:
+                c = mezcla(c, (0, 0, 0), 0.35)
+            px.append(c)
+    return ancho, alto, px
+
+
+def zafiro():
+    w, h, px = zafiro_px()
+    return png(w, h, 2, 8, lambda x, y: px[y * w + x], filtros=(1, 2, 4))
+
+
+def terminal():
+    w, h, px = terminal_px()
+    return png(w, h, 2, 8, lambda x, y: px[y * w + x], filtros=(1, 2, 4))
+
+
 def ondas():
     w, h, px = ondas_px()
     return png(w, h, 2, 8, lambda x, y: px[y * w + x], filtros=(1, 2, 4))
@@ -267,9 +311,9 @@ def paleta_mar(ancho=640, alto=400):
             + trozo(b"tEXt", texto) + trozo(b"IDAT", zlib.compress(bytes(filas), 9)) + trozo(b"IEND", b""))
 
 
-FONDOS = {"ondas.png": ondas, "atardecer.png": atardecer, "rota.png": rota, "enorme.png": enorme}
+FONDOS = {"ondas.png": ondas, "atardecer.png": atardecer, "rota.png": rota, "enorme.png": enorme, "zafiro.png": zafiro, "terminal.png": terminal}
 # Los que se ven: sus píxeles, para `cubrir_en`.
-PIXELES = {"ondas.png": ondas_px, "atardecer.png": atardecer_px}
+PIXELES = {"ondas.png": ondas_px, "atardecer.png": atardecer_px, "zafiro.png": zafiro_px, "terminal.png": terminal_px}
 
 
 def fondos(dir_):

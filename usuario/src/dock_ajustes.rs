@@ -90,6 +90,29 @@ pub enum PapelBorde {
     Secundario,
 }
 
+/// `appsDockActiveColorMode`: el color del activo, si se colorea.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColorActivo {
+    Primario,
+    Secundario,
+    ContenedorPrimario,
+    Error,
+    Exito,
+}
+
+impl ColorActivo {
+    pub const TODOS: [ColorActivo; 5] = [ColorActivo::Primario, ColorActivo::Secundario, ColorActivo::ContenedorPrimario, ColorActivo::Error, ColorActivo::Exito];
+    pub fn nombre(self) -> &'static str {
+        match self {
+            ColorActivo::Primario => "primario",
+            ColorActivo::Secundario => "secundario",
+            ColorActivo::ContenedorPrimario => "contenedor_primario",
+            ColorActivo::Error => "error",
+            ColorActivo::Exito => "exito",
+        }
+    }
+}
+
 /// `middleClickAction`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClicCentral {
@@ -176,6 +199,15 @@ pub struct Dock {
     pub clic_central: ClicCentral,
     /// `showOnFullscreen`.
     pub pantalla_completa: bool,
+    /// `showRunningApps`: los abiertos que no están fijados, en el dock (si no, solo los fijados).
+    pub mostrar_abiertos: bool,
+    /// `appsDockColorizeActive` y `appsDockActiveColorMode`: la ventana activa, con el icono sobre un fondo de color.
+    pub colorear_activo: bool,
+    pub color_activo: ColorActivo,
+    /// `useOverlayLayer`: en la capa de encima (sobre las ventanas siempre encima y los paneles), no en la de arriba.
+    pub capa_encima: bool,
+    /// `isolateDisplays`: en el dock de cada monitor, solo las ventanas de ese monitor.
+    pub aislar_monitores: bool,
     /// Los programas fijados (`SessionData.pinnedApps` en DMS), por su nombre en `Programas/`.
     pub fijados: Vec<String>,
 }
@@ -217,6 +249,11 @@ impl Dock {
             al_abrir: AlAbrir::Latido,
             clic_central: ClicCentral::Cerrar,
             pantalla_completa: false,
+            mostrar_abiertos: true,
+            colorear_activo: false,
+            color_activo: ColorActivo::Primario,
+            capa_encima: false,
+            aislar_monitores: false,
             fijados: Vec::new(),
         }
     }
@@ -463,6 +500,11 @@ impl Dock {
                 "al_abrir" => if let Some(x) = palabra!(clave, v, p, "latido" => AlAbrir::Latido, "rebote" => AlAbrir::Rebote, "nada" => AlAbrir::Nada) { d.al_abrir = x },
                 "clic_central" => if let Some(x) = palabra!(clave, v, p, "cerrar" => ClicCentral::Cerrar, "abrir" => ClicCentral::Abrir) { d.clic_central = x },
                 "pantalla_completa" => match si_no(v) { Some(b) => d.pantalla_completa = b, None => mal(&mut p) },
+                "mostrar_abiertos" => match si_no(v) { Some(b) => d.mostrar_abiertos = b, None => mal(&mut p) },
+                "colorear_activo" => match si_no(v) { Some(b) => d.colorear_activo = b, None => mal(&mut p) },
+                "color_activo" => match ColorActivo::TODOS.into_iter().find(|c| c.nombre().eq_ignore_ascii_case(v.trim())) { Some(c) => d.color_activo = c, None => mal(&mut p) },
+                "capa_encima" => match si_no(v) { Some(b) => d.capa_encima = b, None => mal(&mut p) },
+                "aislar_monitores" => match si_no(v) { Some(b) => d.aislar_monitores = b, None => mal(&mut p) },
                 "fijados" => {
                     let (l, fuera) = lista(v, MAX_FIJADOS);
                     if fuera {
@@ -513,6 +555,11 @@ impl Dock {
             ("al_abrir", self.al_abrir.nombre().to_string()),
             ("clic_central", match self.clic_central { ClicCentral::Cerrar => "cerrar", ClicCentral::Abrir => "abrir" }.to_string()),
             ("pantalla_completa", s(self.pantalla_completa)),
+            ("mostrar_abiertos", s(self.mostrar_abiertos)),
+            ("colorear_activo", s(self.colorear_activo)),
+            ("color_activo", self.color_activo.nombre().to_string()),
+            ("capa_encima", s(self.capa_encima)),
+            ("aislar_monitores", s(self.aislar_monitores)),
             ("fijados", self.fijados.join(", ")),
         ]
     }
@@ -531,6 +578,7 @@ indicador (indicatorStyle): circulo, linea o ninguno. borde, color_borde (texto,
 lanzador (launcherEnabled). max_fijados y max_abiertos (maxVisibleApps, maxVisibleRunningApps; 0 sin límite). insignia_desbordado.\n\
 aumento (magnification), escala_aumento (105-160), perfil_aumento (parabolico, coseno, gauss), aumento_expandir (magnificationExpand).\n\
 al_abrir (no está en DMS): latido (el punto de abierto late hasta que sale la ventana), rebote o nada. clic_central: cerrar o abrir. pantalla_completa.\n\
+mostrar_abiertos (showRunningApps). colorear_activo (appsDockColorizeActive) y color_activo (appsDockActiveColorMode): primario, secundario, contenedor_primario, error o exito. capa_encima (useOverlayLayer). aislar_monitores (isolateDisplays).\n\
 fijados: los programas fijados, por su nombre en Programas (o amiga: y su ruta en la caja Amiga, o linux: y su .desktop), separados por comas.";
 
 impl Osd {
