@@ -14,7 +14,7 @@ except FileNotFoundError:
     lineas = []
 forma = re.compile(r"^<14>1 (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ|-) dashos [!-~]{1,48} - [!-~]{1,32} - .*$")
 malas = [l for l in lineas if not forma.match(l)]
-quiere = "[consola] lo que sale por aquí se apunta también en Estado:Registros/consola"
+quiere = "[consola] lo que sale por aquí se apunta también en State:Logs/consola"
 if not lineas:
     print("FALTA: el registro por syslog (el vecino no recibió nada)")
     sys.exit(1)

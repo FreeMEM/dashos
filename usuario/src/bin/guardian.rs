@@ -9,7 +9,7 @@
 //! (la comprueba `sesiones`, VOLVER), desbloquea.
 //!
 //! U6, cambio rápido de usuario (`docs/diseño/U6-cambio-rapido.md`): en la pantalla de bloqueo, Esc pasa a "Cambiar
-//! de usuario" (nombre y contraseña). En la prueba, tras entrar Ana, lanza `Programas/cambio` como ella, bloquea y
+//! de usuario" (nombre y contraseña). En la prueba, tras entrar Ana, lanza `Programs/cambio` como ella, bloquea y
 //! entra Carla con Ana detrás; lanza `cambio` como Carla, que intenta llegar a lo de Ana; y vuelve Ana.
 //!
 //! U6, paso 2: en la prueba contesta él mismo (como hace con las acciones de administrador) a lo que pide `cambio`: el
@@ -375,11 +375,11 @@ fn principal() -> u64 {
         let cuentas = prueba_cuentas();
         println!("  [guardian] cuentas-2: lista, primer arranque, recuperar y esperas: {}", if cuentas { "bien" } else { "MAL" });
     }
-    // U6, paso 2, prueba hostil: `Programas/panel` (una copia de `cambio`), lanzado del disco con el nombre del panel
+    // U6, paso 2, prueba hostil: `Programs/panel` (una copia de `cambio`), lanzado del disco con el nombre del panel
     // rápido, no tiene sus poderes en el compositor (lo comprueba él). Se lanza como `guardian` (sin `Home:`).
-    let (e_panel, p_panel) = lanzar_como("Programas/panel", 0);
+    let (e_panel, p_panel) = lanzar_como("Programs/panel", 0);
     let impostor = e_panel == 0 && esperar_fin(p_panel, 20_000_000);
-    println!("  [guardian] U6: lanza Programas/panel: {}, acaba: {}", e_panel, impostor);
+    println!("  [guardian] U6: lanza Programs/panel: {}, acaba: {}", e_panel, impostor);
     // U3: y bloquear por tiempo. En la prueba se sigue tecleando 3 s tras pedir el aviso y luego nada: con un plazo de
     // 2 s, si la entrada no reiniciara la cuenta, el aviso llegaría a los 2 s. Llega después de 5 y se bloquea la sesión
     // de quien acaba de entrar (en la prueba, Ana).
@@ -788,7 +788,7 @@ fn esperar_fin(pid: u64, max_us: u64) -> bool {
 fn cambio_rapido(preguntas: u32) -> bool {
     // `RAM:` en memoria: con Ana recién entrada, su prueba (llena su `RAM:` y la vacía, y deja un secreto en ella).
     let ram_ana = prueba_ram(1000);
-    let (e_ana, ana) = lanzar_como("Programas/cambio", 1000);
+    let (e_ana, ana) = lanzar_como("Programs/cambio", 1000);
     println!("  [guardian] U6: lanza cambio como Ana: {} (proceso {})", e_ana, ana);
     // Paso 2: el testigo pide el permiso de plazo (Ana dice que sí); luego, que empiece delante un rato (con su ventana
     // en pantalla para la captura del guion).
@@ -797,7 +797,7 @@ fn cambio_rapido(preguntas: u32) -> bool {
     println!("  [guardian] U6: se bloquea la sesión de Ana; Esc para cambiar de usuario");
     let a_carla = pantalla(Some("Ana"));
     let carla = a_carla.as_deref() == Some("Carla");
-    let (e_carla, espia) = if carla { lanzar_como("Programas/cambio", 1001) } else { (i32::MIN, 0) };
+    let (e_carla, espia) = if carla { lanzar_como("Programs/cambio", 1001) } else { (i32::MIN, 0) };
     println!("  [guardian] U6: lanza cambio como Carla: {} (proceso {})", e_carla, espia);
     // Paso 2: la espía pide el mismo permiso de plazo; Carla no lo concedió (dice que no). Mientras, se espera a que acabe.
     let mut no_carla = 0;
@@ -847,12 +847,12 @@ fn cambio_rapido(preguntas: u32) -> bool {
     bien
 }
 
-/// `RAM:` en memoria: lanza su prueba (`Programas/ram`) como el usuario `como` y espera a que acabe (hasta dos minutos:
+/// `RAM:` en memoria: lanza su prueba (`Programs/ram`) como el usuario `como` y espera a que acabe (hasta dos minutos:
 /// llenar el `RAM:` de Ana tarda). Lo que comprueba lo dice ella.
 fn prueba_ram(como: u32) -> bool {
-    let (e, p) = lanzar_como("Programas/ram", como);
+    let (e, p) = lanzar_como("Programs/ram", como);
     let acaba = e == 0 && esperar_fin(p, 120_000_000);
-    println!("  [guardian] RAM: lanza Programas/ram como el usuario {}: {}, acaba: {}", como, e, acaba);
+    println!("  [guardian] RAM: lanza Programs/ram como el usuario {}: {}, acaba: {}", como, e, acaba);
     acaba
 }
 

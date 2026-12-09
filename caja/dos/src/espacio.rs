@@ -25,7 +25,7 @@ use crate::*;
 pub struct CapasS4b<'a> {
     /// El usuario: `Home:` es `Usuarios:<usuario>`.
     pub usuario: &'a str,
-    /// Los cajones de `Paquetes:` de los paquetes instalados, en orden.
+    /// Los cajones de `Packages:` de los paquetes instalados, en orden.
     pub paquetes: &'a [&'a str],
     /// Perfil "aplicación" o "suelto" de S6b: sin la capa del usuario en `C:`, `LIBS:` y `FONTS:`.
     pub encerrado: bool,
@@ -310,7 +310,7 @@ impl<F: SistemaArchivos> Dos<F> {
             }
             if let Some(p) = en_paquete {
                 for paq in capas.paquetes {
-                    rutas.push(alloc::format!("Paquetes:{paq}/{p}"));
+                    rutas.push(alloc::format!("Packages:{paq}/{p}"));
                 }
             }
             rutas.push(alloc::format!("SYS:{en_sys}"));

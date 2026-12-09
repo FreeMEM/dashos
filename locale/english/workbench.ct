@@ -48,8 +48,8 @@ MSG_15
 Could not launch ({})
 ; No se lanzó ({})
 MSG_16
-Only programs in Programas can be launched
-; Solo se lanzan los de Programas
+Only programs in Programs can be launched
+; Solo se lanzan los de Programs
 MSG_17
 No permission to open {}
 ; Sin permiso para abrir {}

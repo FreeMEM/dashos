@@ -33,16 +33,16 @@ fn con_cosas_a_mano() -> Memoria {
     let mut m = disco();
     assert_eq!(Paq::nuevo().instalar(&mut m, &["saludo"]), Ok(1));
     // Un programa dentro del cajón de un paquete de Paq: no es de "a mano", no se manda.
-    m.poner("Paquetes:Saludo/Prog", Some(&elf("$VER: Saludo 1.0", 0)));
-    m.poner("Paquetes:Hecho/Hecho", Some(&elf("$VER: Hecho 2.1 (17.11.2026)", 10)));
-    m.poner("Paquetes:Hecho/Hecho.info", Some(&elf("", 0)));
-    m.poner("Paquetes:Hecho/LEEME", Some(b"$VER: Hecho 2.1\nUn texto, no un programa.\n"));
-    m.poner("Paquetes:Hecho/Libs/hecho.library", Some(&hunk("$VER: hecho.library 3.0 (1.1.2026)")));
-    m.poner("Paquetes:Viejo/C/viejo", Some(&hunk("sin cadena de versión")));
-    m.poner("Paquetes:Hondo/a/b/c/dentro", Some(&elf("", 0)));
-    m.poner("Paquetes:Hondo/a/b/c/d/demasiado", Some(&elf("", 0)));
-    m.poner("Paquetes:Raro/con\ttabulador", Some(&elf("", 0)));
-    m.poner("Paquetes:suelto", Some(&elf("$VER: Suelto v4.2", 0)));
+    m.poner("Packages:Saludo/Prog", Some(&elf("$VER: Saludo 1.0", 0)));
+    m.poner("Packages:Hecho/Hecho", Some(&elf("$VER: Hecho 2.1 (17.11.2026)", 10)));
+    m.poner("Packages:Hecho/Hecho.info", Some(&elf("", 0)));
+    m.poner("Packages:Hecho/LEEME", Some(b"$VER: Hecho 2.1\nUn texto, no un programa.\n"));
+    m.poner("Packages:Hecho/Libs/hecho.library", Some(&hunk("$VER: hecho.library 3.0 (1.1.2026)")));
+    m.poner("Packages:Viejo/C/viejo", Some(&hunk("sin cadena de versión")));
+    m.poner("Packages:Hondo/a/b/c/dentro", Some(&elf("", 0)));
+    m.poner("Packages:Hondo/a/b/c/d/demasiado", Some(&elf("", 0)));
+    m.poner("Packages:Raro/con\ttabulador", Some(&elf("", 0)));
+    m.poner("Packages:suelto", Some(&elf("$VER: Suelto v4.2", 0)));
     m
 }
 
@@ -78,7 +78,7 @@ fn inventario_de_lo_hecho_a_mano() {
     let inv = inventario(&mut m, &Nivel::de_todos(), &e).unwrap();
     let mut rutas = nombres(&inv);
     rutas.sort();
-    assert_eq!(rutas, ["Paquetes:Hecho/Hecho", "Paquetes:Hecho/Libs/hecho.library", "Paquetes:Hondo/a/b/c/dentro", "Paquetes:Viejo/C/viejo", "Paquetes:suelto"]);
+    assert_eq!(rutas, ["Packages:Hecho/Hecho", "Packages:Hecho/Libs/hecho.library", "Packages:Hondo/a/b/c/dentro", "Packages:Viejo/C/viejo", "Packages:suelto"]);
     assert_eq!((inv.saltados, inv.cortado), (1, false));
     let h = inv.ficheros.iter().find(|f| f.fichero == "Hecho").unwrap();
     assert_eq!((h.tamano, h.nombre.as_str(), h.version.as_str()), (elf("$VER: Hecho 2.1 (17.11.2026)", 10).len() as u64, "Hecho", "2.1"));
@@ -89,27 +89,27 @@ fn inventario_de_lo_hecho_a_mano() {
     // El cuerpo: una línea por fichero, con tabuladores.
     assert!(cuerpo(&inv.ficheros).lines().any(|x| x == format!("Hecho\t{}\tHecho\t2.1", h.tamano)));
     assert!(cuerpo(&inv.ficheros).lines().any(|x| x == format!("viejo\t{}\t\t", hunk("sin cadena de versión").len())));
-    // Lo de cada uno, igual en Home:Paquetes (vacío: nada).
+    // Lo de cada uno, igual en Home:Packages (vacío: nada).
     let mut m = Memoria::nueva(&["Home:"]);
     assert!(inventario(&mut m, &Nivel::del_usuario(), &Estado::default()).unwrap().ficheros.is_empty());
-    m.poner("Home:Paquetes/Mio/mio", Some(&elf("$VER: Mio 1.0", 0)));
-    assert_eq!(nombres(&inventario(&mut m, &Nivel::del_usuario(), &Estado::default()).unwrap()), ["Home:Paquetes/Mio/mio"]);
+    m.poner("Home:Packages/Mio/mio", Some(&elf("$VER: Mio 1.0", 0)));
+    assert_eq!(nombres(&inventario(&mut m, &Nivel::del_usuario(), &Estado::default()).unwrap()), ["Home:Packages/Mio/mio"]);
 }
 
 #[test]
 fn inventario_con_limites() {
     // Más programas de los que lee el servicio: se mandan los primeros y se dice.
-    let mut m = Memoria::nueva(&["Paquetes:"]);
+    let mut m = Memoria::nueva(&["Packages:"]);
     for i in 0..MAX_INVENTARIO + 10 {
-        m.poner(&format!("Paquetes:Muchos/p{i}"), Some(b"\x7fELF"));
+        m.poner(&format!("Packages:Muchos/p{i}"), Some(b"\x7fELF"));
     }
     let inv = inventario(&mut m, &Nivel::de_todos(), &Estado::default()).unwrap();
     assert_eq!((inv.ficheros.len(), inv.cortado), (MAX_INVENTARIO, true));
     // Uno más grande de lo que se mira: no se manda (y se cuenta).
-    let mut m = Memoria::nueva(&["Paquetes:"]);
+    let mut m = Memoria::nueva(&["Packages:"]);
     let mut grande = elf("$VER: Grande 1.0", 0);
     grande.resize(MAX_VER + 1, 0);
-    m.poner("Paquetes:Grande/grande", Some(&grande));
+    m.poner("Packages:Grande/grande", Some(&grande));
     let inv = inventario(&mut m, &Nivel::de_todos(), &Estado::default()).unwrap();
     assert_eq!((inv.ficheros.len(), inv.saltados), (0, 1));
 }
@@ -120,7 +120,7 @@ fn repo(url: &str) -> Repo {
 
 #[test]
 fn la_pregunta_y_su_query() {
-    let fs = vec![FicheroDisco { fichero: "Hecho".into(), tamano: 7, nombre: "Hecho".into(), version: "2.1".into(), ruta: "Paquetes:Hecho/Hecho".into() }];
+    let fs = vec![FicheroDisco { fichero: "Hecho".into(), tamano: 7, nombre: "Hecho".into(), version: "2.1".into(), ruta: "Packages:Hecho/Hecho".into() }];
     let n = nonce(3, &[0xab; 8]);
     assert_eq!(n, "0000000000000003abababababababab");
     let p = pregunta(&repo(URL), "aarch64-dashos", &n, &fs);
@@ -136,16 +136,16 @@ fn la_pregunta_y_su_query() {
 
 #[test]
 fn el_nonce_sube_y_no_baja() {
-    let mut m = Memoria::nueva(&["Paquetes:"]);
-    m.poner("Paquetes:Paq/x", Some(b""));
+    let mut m = Memoria::nueva(&["Packages:"]);
+    m.poner("Packages:Paq/x", Some(b""));
     let n = Nivel::de_todos();
     let az = [0u8; 8];
     assert_eq!(siguiente_nonce(&mut m, &n, &az).unwrap(), nonce(1, &az));
     assert_eq!(siguiente_nonce(&mut m, &n, &az).unwrap(), nonce(2, &az));
     // Un corte entre escribir el nuevo y cambiarle el nombre: queda `Nonce.nuevo` y se usa (el más alto).
-    m.poner("Paquetes:Paq/Nonce.nuevo", Some(b"10\n"));
+    m.poner("Packages:Paq/Nonce.nuevo", Some(b"10\n"));
     assert_eq!(siguiente_nonce(&mut m, &n, &az).unwrap(), nonce(11, &az));
-    assert!(m.ver("Paquetes:Paq/Nonce.nuevo").is_none());
+    assert!(m.ver("Packages:Paq/Nonce.nuevo").is_none());
     // Cortes de luz en cada escritura: el siguiente que sale bien nunca repite uno dado.
     for corte in 0..4 {
         let mut c = m.clone();
@@ -156,7 +156,7 @@ fn el_nonce_sube_y_no_baja() {
         assert!(siguiente_nonce(&mut c, &n, &az).unwrap() > nonce(11, &az), "corte {corte}");
     }
     // Uno estropeado cuenta como 0; el azar de detrás evita que se repita (como en el cliente de Hangar).
-    m.poner("Paquetes:Paq/Nonce", Some(b"basura"));
+    m.poner("Packages:Paq/Nonce", Some(b"basura"));
     let _ = siguiente_nonce(&mut m, &n, &[1; 8]).unwrap();
 }
 

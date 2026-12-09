@@ -477,7 +477,7 @@ fn nombres_hostiles(lectura: u32, copia: u32) -> &'static str {
         return "su tabla no es la de un programa sin raíces";
     }
     let mut fs = PorNombres { lectura, copia };
-    for c in [&b"LIBS:x"[..], b"C:Commands", b"ENVARC:", b"Programas:hola", b"T:"] {
+    for c in [&b"LIBS:x"[..], b"C:Commands", b"ENVARC:", b"Programs:hola", b"T:"] {
         if asig::abrir(&mut fs, &t, c).is_ok() {
             return "llega a algo por un nombre de su tabla";
         }
@@ -1212,11 +1212,11 @@ fn sesiones(memoria: u32) -> bool {
     // U2: lanzar un programa del disco, sin ser `guardian`.
     let mut p = [0u8; 32];
     p[0..4].copy_from_slice(&s::LANZAR.to_le_bytes());
-    p[4..8].copy_from_slice(&14u32.to_le_bytes());
-    p[12..26].copy_from_slice(b"Programas/hola");
+    p[4..8].copy_from_slice(&13u32.to_le_bytes());
+    p[12..25].copy_from_slice(b"Programs/hola");
     let (lectura, suyo) = dashos::canal_crear();
     let mut r12 = [0u8; 12];
-    let lanzar = if escribir(SESIONES, &p[..26], &[suyo]) && dashos::canal_leer_plazo(lectura, &mut r12, &mut [], 2_000_000).0 == 12 {
+    let lanzar = if escribir(SESIONES, &p[..25], &[suyo]) && dashos::canal_leer_plazo(lectura, &mut r12, &mut [], 2_000_000).0 == 12 {
         i32::from_le_bytes(r12[0..4].try_into().unwrap())
     } else {
         i32::MIN

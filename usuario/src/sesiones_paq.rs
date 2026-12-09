@@ -4,9 +4,9 @@
 //!   volver, quitar, limpiar) las hace el servicio `paq`, todas juntas en una generación: se le mandan las líneas
 //!   enseñadas, tal cual, por la copia sin marca de su canal que da `inicio` (`CANAL`). Contesta luego por el canal de
 //!   `sesiones`, con `MARCA_PAQ`, y entonces sigue la tanda (como con el comprobador).
-//! - **Las asignaciones de los paquetes** de todos (`Paquetes:Paq/Asignaciones`, que escribe Paq): se leen al arrancar
+//! - **Las asignaciones de los paquetes** de todos (`Packages:Paq/Asignaciones`, que escribe Paq): se leen al arrancar
 //!   y tras cada tanda de paquetes, y van en la tabla de nombres de cada proceso, encima de las de la sesión. Solo las
-//!   que llevan a `Paquetes:` y no tapan una del sistema: un paquete no puede cambiar `LIBS:` ni `SYS:` de nadie.
+//!   que llevan a `Packages:` y no tapan una del sistema: un paquete no puede cambiar `LIBS:` ni `SYS:` de nadie.
 
 use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -21,7 +21,7 @@ pub static ESPERANDO: AtomicBool = AtomicBool::new(false);
 /// Lo que se espera al servicio `paq` (bajar, comprobar y desempaquetar): más que al comprobador.
 pub const PLAZO_US: u64 = 120_000_000;
 /// Dónde está el fichero de las asignaciones, desde la raíz del disco (la raíz 0 de `sesiones`).
-pub const CAMINO: &[u8] = b"Paquetes/Paq/Asignaciones";
+pub const CAMINO: &[u8] = b"Packages/Paq/Asignaciones";
 pub const MAX: usize = 1024;
 const VA_PAQ: usize = 0x68_0000_0000;
 /// La orden al servicio (`ordenes::paq::APLICAR`).
@@ -32,24 +32,24 @@ struct Texto(UnsafeCell<([u8; MAX], usize)>);
 unsafe impl Sync for Texto {}
 static ASIGNACIONES: Texto = Texto(UnsafeCell::new(([0; MAX], 0)));
 
-/// S49: dónde están las de lo de cada persona, desde la raíz de su volumen (`Home:Paquetes/Paq/Asignaciones`), y a qué
+/// S49: dónde están las de lo de cada persona, desde la raíz de su volumen (`Home:Packages/Paq/Asignaciones`), y a qué
 /// pueden llevar.
-pub const CAJON_HOME: &[u8] = b"Paquetes/Paq";
+pub const CAJON_HOME: &[u8] = b"Packages/Paq";
 pub const FICHERO: &[u8] = b"Asignaciones";
-const DESTINO_HOME: &[u8] = b"Home:Paquetes/";
+const DESTINO_HOME: &[u8] = b"Home:Packages/";
 /// S49: las de cada persona con sesión abierta (usuario, texto, largo), leídas al entrar y quitadas al salir.
 struct DePersonas(UnsafeCell<[(u32, [u8; MAX], usize); 8]>);
 // SAFETY: como `Texto`: solo el hilo principal de `sesiones`, por `cargar_de`, `quitar_de` y `poner_de`.
 unsafe impl Sync for DePersonas {}
 static DE_PERSONAS: DePersonas = DePersonas(UnsafeCell::new([(0, [0; MAX], 0); 8]));
 
-/// Si `l` vale como asignación de un paquete de todos: `NOMBRE=Paquetes:camino`, una capa, sin tapar un volumen ni una
+/// Si `l` vale como asignación de un paquete de todos: `NOMBRE=Packages:camino`, una capa, sin tapar un volumen ni una
 /// asignación de la sesión.
 pub fn linea_valida(l: &[u8]) -> bool {
-    valida_con(l, b"Paquetes:")
+    valida_con(l, b"Packages:")
 }
 
-/// S49: lo mismo para lo de cada persona: tiene que llevar a su `Home:Paquetes/`. Solo le toca a ella, pero tampoco
+/// S49: lo mismo para lo de cada persona: tiene que llevar a su `Home:Packages/`. Solo le toca a ella, pero tampoco
 /// tapa `LIBS:`, `SYS:` ni nada de la sesión (S6b: eso no lo cambia un paquete).
 pub fn linea_valida_home(l: &[u8]) -> bool {
     valida_con(l, DESTINO_HOME) && l.len() > l.iter().position(|&c| c == b'=').unwrap_or(0) + 1 + DESTINO_HOME.len()
@@ -77,7 +77,7 @@ pub fn cargar(texto: &[u8]) -> (usize, usize) {
     llenar(b, largo, texto, linea_valida)
 }
 
-/// S49: se queda con las líneas que valen de lo de la persona `uid` (las de su `Home:Paquetes`). Sin sitio (ocho
+/// S49: se queda con las líneas que valen de lo de la persona `uid` (las de su `Home:Packages`). Sin sitio (ocho
 /// sesiones con algo), ninguna.
 pub fn cargar_de(uid: u32, texto: &[u8]) -> (usize, usize) {
     // SAFETY: ver `DePersonas`.
@@ -116,11 +116,19 @@ fn llenar(b: &mut [u8; MAX], largo: &mut usize, texto: &[u8], vale: fn(&[u8]) ->
         if l.is_empty() || l.starts_with(b"#") {
             continue;
         }
-        if !vale(l) || *largo + l.len() + 1 > MAX {
+        if *largo + l.len() + 1 > MAX {
             mal += 1;
             continue;
         }
-        b[*largo..*largo + l.len()].copy_from_slice(l);
+        // S53, paso 6b: un destino con el nombre de antes (`Paquetes:`, `Home:Paquetes/`, hasta que Paq las vuelve a
+        // escribir) se lee con el de ahora.
+        let linea = &mut b[*largo..*largo + l.len()];
+        linea.copy_from_slice(l);
+        dashos::cajones_ingles::asignacion_al_dia(linea);
+        if !vale(linea) {
+            mal += 1;
+            continue;
+        }
         b[*largo + l.len()] = b'\n';
         *largo += l.len() + 1;
         bien += 1;
@@ -193,14 +201,14 @@ mod pruebas {
 
     #[test]
     fn lineas() {
-        assert!(linea_valida(b"SALUDO=Paquetes:Saludo"));
-        assert!(linea_valida(b"MUI=Paquetes:MUI/Libs"));
-        for mala in [&b"LIBS=Paquetes:Malo"[..], b"SYS=Paquetes:x", b"PROGDIR=Paquetes:x", b"X=SYS:Libs", b"X=Paquetes:a,SYS:C", b"=Paquetes:x", b"X"] {
+        assert!(linea_valida(b"SALUDO=Packages:Saludo"));
+        assert!(linea_valida(b"MUI=Packages:MUI/Libs"));
+        for mala in [&b"LIBS=Packages:Malo"[..], b"SYS=Packages:x", b"PROGDIR=Packages:x", b"X=SYS:Libs", b"X=Packages:a,SYS:C", b"=Packages:x", b"X"] {
             assert!(!linea_valida(mala), "{:?}", core::str::from_utf8(mala));
         }
-        assert!(linea_valida_home(b"MIO=Home:Paquetes/Mio"));
-        assert!(linea_valida_home(b"MIO=Home:Paquetes/Mio/Libs"));
-        for mala in [&b"MIO=Paquetes:Mio"[..], b"MIO=Home:Paquetes/", b"MIO=Home:Paquetes/../Privado", b"MIO=Home:Privado", b"LIBS=Home:Paquetes/Mio", b"HOME=Home:Paquetes/x"] {
+        assert!(linea_valida_home(b"MIO=Home:Packages/Mio"));
+        assert!(linea_valida_home(b"MIO=Home:Packages/Mio/Libs"));
+        for mala in [&b"MIO=Packages:Mio"[..], b"MIO=Home:Packages/", b"MIO=Home:Packages/../Privado", b"MIO=Home:Privado", b"LIBS=Home:Packages/Mio", b"HOME=Home:Packages/x"] {
             assert!(!linea_valida_home(mala), "{:?}", core::str::from_utf8(mala));
         }
     }

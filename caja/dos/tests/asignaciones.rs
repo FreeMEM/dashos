@@ -276,7 +276,7 @@ fn capas_de_s4b() {
     let mut dos = Dos::nuevo(fs);
     dos.montar(&mut caja, "SYS", sys, true).unwrap();
     dos.montar(&mut caja, "Usuarios", usuarios, false).unwrap();
-    dos.montar(&mut caja, "Paquetes", paquetes, true).unwrap();
+    dos.montar(&mut caja, "Packages", paquetes, true).unwrap();
     dos.montar(&mut caja, "RAM", ram, false).unwrap();
     assert_eq!(dos.montar(&mut caja, "ram", ram, false), Err(ERROR_OBJECT_EXISTS));
     let fallos =

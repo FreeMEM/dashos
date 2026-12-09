@@ -1,5 +1,5 @@
 //! U6, cambio rápido de usuario (`docs/diseño/U6-cambio-rapido.md`): el programa de la prueba en `virt`. Está en el
-//! disco (`Programas/cambio`) y `guardian` lo lanza dos veces; hace un papel u otro según de quién sea su `Home:`.
+//! disco (`Programs/cambio`) y `guardian` lo lanza dos veces; hace un papel u otro según de quién sea su `Home:`.
 //!
 //! - **Ana (el testigo)**: escribe `Home:testigo.txt` y espera a que entre otra persona. Con su sesión detrás sigue en
 //!   marcha: escribe más en su fichero, y pedir la llave de un servicio o bloquear se le niega sin preguntar (quien
@@ -14,7 +14,7 @@
 //! programa y usuario: el permiso de plazo que concede Ana a `cambio` no vale para el `cambio` de Carla, al que se le
 //! pregunta (en la prueba, `guardian` dice que sí a Ana y que no a Carla).
 //!
-//! Y una prueba hostil: en el disco hay una copia de `cambio` llamada `Programas/panel`, que `guardian` lanza como
+//! Y una prueba hostil: en el disco hay una copia de `cambio` llamada `Programs/panel`, que `guardian` lanza como
 //! él mismo (sin `Home:`). Se llama como el panel rápido, pero los poderes del compositor (las capas, el bloqueo, los
 //! avisos de inactividad) son por el nombre que da `inicio`, no por el de un fichero: no los ve, y pedirlos da error.
 //!
@@ -588,7 +588,7 @@ fn esperar_activa(quiere: i32, max_us: u64, v: &mut Option<Ventana>, t: &mut Opt
     false
 }
 
-/// La prueba hostil: lanzado del disco como `Programas/panel`, sin los poderes del panel.
+/// La prueba hostil: lanzado del disco como `Programs/panel`, sin los poderes del panel.
 fn impostor() -> bool {
     let Some(mut v) = Ventana::conectar() else {
         println!("  [cambio] como panel: sin compositor: MAL");
@@ -891,10 +891,10 @@ fn espia(arch: &Archivos, home: u8) -> bool {
     let salir = con_textos(s::SALIR, b"Ana", b"");
     let mut p = [0u8; 32];
     p[0..4].copy_from_slice(&s::LANZAR.to_le_bytes());
-    p[4..8].copy_from_slice(&14u32.to_le_bytes());
+    p[4..8].copy_from_slice(&13u32.to_le_bytes());
     p[8..12].copy_from_slice(&1000u32.to_le_bytes());
-    p[12..26].copy_from_slice(b"Programas/hola");
-    let lanzar = estado(&p[..26]);
+    p[12..25].copy_from_slice(b"Programs/hola");
+    let lanzar = estado(&p[..25]);
     let como_ana = entrar == a::PROTEGIDO && volver == a::PROTEGIDO && salir == a::PROTEGIDO && lanzar == s::PROTEGIDO;
     println!("  [cambio] Carla, como Ana: entrar {}, volver {}, salir {}, lanzar {}: {}", entrar, volver, salir, lanzar, if como_ana { "bien" } else { "MAL" });
     // Su volumen, aun con la contraseña buena: abrir, ver y cerrar volúmenes no es cosa de un programa.

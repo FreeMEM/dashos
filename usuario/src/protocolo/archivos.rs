@@ -266,7 +266,7 @@ pub const D_REPARTIR: u32 = 2;
 pub const HUECO_PAPELERA: u8 = 0x80;
 /// S6, S36 (registro y permisos de `sesiones`): en el alta, con este bit en el hueco de una raíz (1 a 15), el último
 /// cajón de su camino se crea si falta, del cliente y 0755 (los de antes tienen que existir); y si ya está y no es
-/// del cliente, esa raíz no se da. Así un servicio tiene su cajón dentro de otro que no es suyo (`Home:Prefs/Permisos`
+/// del cliente, esa raíz no se da. Así un servicio tiene su cajón dentro de otro que no es suyo (`Home:Prefs/Permissions`
 /// de una persona) sin que nadie se lo cambie de sitio y ponga otro con lo que quiera.
 pub const HUECO_SUYO: u8 = 0x40;
 

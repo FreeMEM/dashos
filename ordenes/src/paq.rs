@@ -2,8 +2,8 @@
 //! biblioteca `paq` (`paq/`); aquí, el disco de DashOS (`Sistema` sobre el servicio de archivos), lo que se escribe y
 //! cómo se pide.
 //!
-//! - Lo de cada usuario (`Home:Paquetes`, con `--home`) lo hace la orden, con los permisos de quien la usa: es suyo.
-//! - Lo de todos (`Paquetes:`) solo lo escribe el servicio `paq`. La orden hace el plan y lo pide como una tanda de
+//! - Lo de cada usuario (`Home:Packages`, con `--home`) lo hace la orden, con los permisos de quien la usa: es suyo.
+//! - Lo de todos (`Packages:`) solo lo escribe el servicio `paq`. La orden hace el plan y lo pide como una tanda de
 //!   acciones de administrador (S6b, "un plan, una contraseña"): `guardian` enseña la lista entera y pide la contraseña
 //!   una vez, y `sesiones` pasa al servicio las líneas confirmadas, que hace solo esas. El servicio solo atiende a
 //!   `sesiones` (las llaves de su canal no las tiene nadie más) y lo vuelve a comprobar todo: firmas, huellas, el plan.
@@ -50,7 +50,7 @@ pub const TABLA: op::Tabla = op::Tabla {
         Suborden { nombre: "help", alias: &[], args: "", ayuda: "esta ayuda" },
     ],
     opciones: &[
-        Opcion { corta: None, larga: "home", valor: "", ayuda: "para ti (Home:Paquetes), sin administrador" },
+        Opcion { corta: None, larga: "home", valor: "", ayuda: "para ti (Home:Packages), sin administrador" },
         Opcion { corta: None, larga: "linux", valor: "", ayuda: "con install y remove: en la caja Linux (pacman)" },
         Opcion { corta: Some('a'), larga: "all", valor: "", ayuda: "con clean: guarda solo la generación de ahora" },
         Opcion { corta: Some('n'), larga: "dry-run", valor: "", ayuda: "enseña el plan y no hace nada" },
@@ -204,7 +204,7 @@ struct Modo {
 }
 
 fn donde(home: bool) -> (Nivel, &'static str) {
-    if home { (Nivel::del_usuario(), "para ti (Home:Paquetes)") } else { (Nivel::de_todos(), "para todos (Paquetes:)") }
+    if home { (Nivel::del_usuario(), "para ti (Home:Packages)") } else { (Nivel::de_todos(), "para todos (Packages:)") }
 }
 
 fn avisos(o: &mut Orden, v: &[String]) {
@@ -406,7 +406,7 @@ fn en_home(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Modo) 
         let n = motor::aplicar(&mut o.s, &nivel, &mut e, &rs, &maquina(), &p.cambios, &p.pedidos, &frase)?;
         motor::guardar_series(&mut o.s, &nivel, &vistas, &rs.series)?;
         motor::limpiar(&mut o.s, &nivel, &mut e, Conservar::Solo)?;
-        Ok(format!("Hecho: generación {n} de Home:Paquetes."))
+        Ok(format!("Hecho: generación {n} de Home:Packages."))
     })();
     motor::abrir(&mut o.s, &nivel);
     match r {
@@ -462,7 +462,7 @@ fn para_todos(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Mod
         if que == Que::Limpiar {
             di!(o, "Hecho: limpio.\n");
         } else {
-            di!(o, "Hecho: generación {} de Paquetes:.\n", n);
+            di!(o, "Hecho: generación {} de Packages:.\n", n);
         }
         return o.fin(shell::RC_BIEN);
     }
@@ -566,7 +566,7 @@ fn generaciones(o: &mut Orden, nivel: &Nivel, para: &str) -> u64 {
 /// Linux (los paquetes de Arch instalados a petición, que dice la caja: la base es la de pacman). Lo traído por otro
 /// paquete no sale (como `pacman -Qe`).
 fn lista(o: &mut Orden) -> u64 {
-    for (nivel, para) in [(Nivel::de_todos(), "DashOS, para todos (Paquetes:)"), (Nivel::del_usuario(), "DashOS, para ti (Home:Paquetes)")] {
+    for (nivel, para) in [(Nivel::de_todos(), "DashOS, para todos (Packages:)"), (Nivel::del_usuario(), "DashOS, para ti (Home:Packages)")] {
         let Ok(e) = motor::cargar(&mut o.s, &nivel) else { continue };
         let pedidos: Vec<_> = e.generacion.paquetes.iter().filter(|p| p.motivo == Motivo::Pedido).collect();
         di!(o, "{}: {}\n", para, pedidos.len());
@@ -780,13 +780,13 @@ fn hacer_tanda(s: &mut Sistema, texto: &str, quien: &str) -> Result<u32, Fallo> 
     r
 }
 
-/// El servicio `paq`: llave 1, el servicio de archivos (raíz 0, `Paquetes`, para leer y escribir; raíz 1, el disco,
+/// El servicio `paq`: llave 1, el servicio de archivos (raíz 0, `Packages`, para leer y escribir; raíz 1, el disco,
 /// para leer: `SYS:`); llave 2, su canal, que solo tiene `sesiones`.
 pub fn servicio(archivos: u32, canal: u32) -> u64 {
     let Some(fs) = Archivos::abrir_por(archivos) else {
-        // Sin disco (o sin `Paquetes` en él) no hay nada que hacer; pero no se acaba, para que `inicio` no lo relance
+        // Sin disco (o sin `Packages` en él) no hay nada que hacer; pero no se acaba, para que `inicio` no lo relance
         // una y otra vez: se queda contestando que no a lo que llegue.
-        dashos::println!("  [paq] sin el servicio de archivos (o sin Paquetes en el disco): no instala nada");
+        dashos::println!("  [paq] sin el servicio de archivos (o sin Packages en el disco): no instala nada");
         let mut m = [0u8; 256];
         let mut ll = [0u32; 4];
         loop {
@@ -804,10 +804,10 @@ pub fn servicio(archivos: u32, canal: u32) -> u64 {
             }
         }
     };
-    let tabla = Tabla::desde(b"*Paquetes=@0\n*SYS=@1\n").unwrap_or_default();
-    let mut s = Sistema::con(fs, tabla, "Paquetes:");
+    let tabla = Tabla::desde(b"*Packages=@0\n*SYS=@1\n").unwrap_or_default();
+    let mut s = Sistema::con(fs, tabla, "Packages:");
     let nivel = Nivel::de_todos();
-    // Al arrancar: nadie más escribe en `Paquetes:`, así que un cerrojo que haya es de antes de reiniciar.
+    // Al arrancar: nadie más escribe en `Packages:`, así que un cerrojo que haya es de antes de reiniciar.
     if let Some(q) = motor::quien_cierra(&mut s, &nivel) {
         dashos::println!("  [paq] el cerrojo de antes de arrancar ({}) se quita", q);
         motor::abrir(&mut s, &nivel);
@@ -818,14 +818,14 @@ pub fn servicio(archivos: u32, canal: u32) -> u64 {
                 dashos::println!("  [paq] aviso: {}", x);
             }
             dashos::println!(
-                "  [paq] Paquetes: en orden: generación {}, {} paquetes; de una transacción cortada, {} restos borrados y {} cajones movidos",
+                "  [paq] Packages: en orden: generación {}, {} paquetes; de una transacción cortada, {} restos borrados y {} cajones movidos",
                 e.generacion.numero,
                 e.generacion.paquetes.len(),
                 ar.borrados,
                 ar.movidos
             );
         }
-        Err(f) => dashos::println!("  [paq] Paquetes: no se puede poner en orden: {}", f),
+        Err(f) => dashos::println!("  [paq] Packages: no se puede poner en orden: {}", f),
     }
     let mut m = [0u8; 256];
     let mut ll = [0u32; 4];

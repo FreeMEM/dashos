@@ -1,12 +1,12 @@
 //! `Open`: abre un programa instalado como lo abre el usuario con doble clic, **encerrado** (S6b, perfil
 //! "aplicación"; S36, decisión 1), para probarlo como lo verá: con su propia identidad (sus permisos, no los del
-//! Shell), solo su cajón `Home:Apps/<programa>` (que ve como `Datos:`), `SYS:` y su `PROGDIR:`, sin `Home:`, `Work:`
+//! Shell), solo su cajón `Home:Apps/<programa>` (que ve como `Data:`), `SYS:` y su `PROGDIR:`, sin `Home:`, `Work:`
 //! ni `RAM:`, y sin la capa del usuario en `C:`, `LIBS:`, `FONTS:` y `CLASSES:`, salvo que esté en modo de desarrollo
 //! (`Permission GRANT <programa> desarrollo`). Lo que se lanza escribiendo su nombre en el Shell, en cambio, lleva la ficha
 //! del Shell.
 //!
-//! `Open editor`, `Open Programas:editor` o `Open SYS:Programas/editor`; con `WAIT`, la orden no acaba hasta que
-//! acabe el programa. Solo lo instalado (`SYS:Programas`, el `Paquetes:` de hoy): un programa suelto no tiene aún
+//! `Open editor`, `Open Programs:editor` o `Open SYS:Programs/editor`; con `WAIT`, la orden no acaba hasta que
+//! acabe el programa. Solo lo instalado (`SYS:Programs`, el `Packages:` de hoy): un programa suelto no tiene aún
 //! identidad propia (S6b, perfil "suelto"), y abierto con la de otro se llevaría sus permisos.
 
 use crate::{di, Orden};
@@ -16,14 +16,14 @@ use dashos::protocolo::sesiones as s;
 /// Lo más que se espera con `WAIT` (un programa que no acaba no deja colgado el guion).
 const MAX_ESPERA_US: u64 = 300_000_000;
 
-/// El camino en el disco de lo que se pide (`Programas/<nombre>`), o `None` si no es un programa instalado.
+/// El camino en el disco de lo que se pide (`Programs/<nombre>`), o `None` si no es un programa instalado.
 pub fn camino_de(pedido: &str) -> Option<String> {
     let nombre = if let Some((vol, resto)) = pedido.split_once(':') {
-        if vol.eq_ignore_ascii_case("Programas") {
+        if vol.eq_ignore_ascii_case("Programs") {
             resto
         } else if vol.eq_ignore_ascii_case("SYS") {
             let (cajon, n) = resto.split_once('/')?;
-            if !cajon.eq_ignore_ascii_case("Programas") {
+            if !cajon.eq_ignore_ascii_case("Programs") {
                 return None;
             }
             n
@@ -33,13 +33,13 @@ pub fn camino_de(pedido: &str) -> Option<String> {
     } else {
         pedido
     };
-    let camino = alloc::format!("Programas/{}", nombre);
+    let camino = alloc::format!("Programs/{}", nombre);
     dashos_lanzables_vale(&camino).then_some(camino)
 }
 
 /// Lo mismo que mira `sesiones` (`lanzables::de_programas`): un nombre sin cajones, sin subir y sin letras de control.
 fn dashos_lanzables_vale(camino: &str) -> bool {
-    let Some(n) = camino.strip_prefix("Programas/") else { return false };
+    let Some(n) = camino.strip_prefix("Programs/") else { return false };
     !n.is_empty() && n.len() <= 30 && n != "." && n != ".." && !n.bytes().any(|c| c == b'/' || c == b':' || c < 0x20 || c == 0x7f)
 }
 
@@ -93,7 +93,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         return o.fin(shell::RC_ERROR);
     };
     let Some(camino) = camino_de(&pedido) else {
-        o.error(format_args!("{}: solo se abren encerrados los programas instalados (SYS:Programas); uno suelto, aún no", pedido));
+        o.error(format_args!("{}: solo se abren encerrados los programas instalados (SYS:Programs); uno suelto, aún no", pedido));
         return o.fin(shell::RC_ERROR);
     };
     // Que exista, antes de pedirlo: así el error es el del fichero (y no se confunde con el de `sesiones`).
@@ -110,7 +110,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         return o.fin(shell::RC_ERROR);
     };
     let (estado, pid) = (i32::from_le_bytes(r[0..4].try_into().unwrap()), u64::from_le_bytes(r[4..12].try_into().unwrap()));
-    let corto = &camino["Programas/".len()..];
+    let corto = &camino["Programs/".len()..];
     if estado != 0 {
         o.error(format_args!("{}: no se abre ({}): un programa encerrado no abre otros, y hace falta tu sesión abierta", corto, estado));
         return o.fin(shell::RC_ERROR);

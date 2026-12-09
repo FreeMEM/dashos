@@ -65,18 +65,18 @@ fn principal() -> u64 {
         if n == 12 { (i32::from_le_bytes(r[0..4].try_into().unwrap()), u64::from_le_bytes(r[4..12].try_into().unwrap())) } else { (i32::MIN, 0) }
     };
     let lanzar = |camino: &str| lanzar_como(camino, 0);
-    let (hola, pid) = lanzar("Programas/hola");
+    let (hola, pid) = lanzar("Programs/hola");
     let (texto, _) = lanzar("LEEME.txt");
     // Uno que habla con `sesiones` por la llave con que nace: repite la prueba de U4.
-    let (pide, pid_pide) = lanzar("Programas/pide");
+    let (pide, pid_pide) = lanzar("Programs/pide");
     let lanza = hola == 0 && pid >= 0x1_0000 && texto < 0 && pide == 0 && pid_pide == pid + 1;
-    println!("  [entrada] lanzar del disco: Programas/hola {} (proceso {}), un texto {}: {}", hola, pid, texto, if lanza { "bien" } else { "MAL" });
+    println!("  [entrada] lanzar del disco: Programs/hola {} (proceso {}), un texto {}: {}", hola, pid, texto, if lanza { "bien" } else { "MAL" });
     // U2: lanzar como Carla, con su sesión abierta: `pide` nace con su `Home:` (su volumen). Como Ana, que no ha
     // entrado, no. Después se sale: hasta que `pide` suelte lo suyo, salir da -13. Se espera hasta 40 s: `pide` puede
     // esperar a que el usuario conteste una pregunta de permisos (U4).
     let entra = pedir(ENTRAR, "Carla", "clave de Carla");
-    let (como_carla, _) = lanzar_como("Programas/pide", 1001);
-    let (como_ana, _) = lanzar_como("Programas/hola", 1000);
+    let (como_carla, _) = lanzar_como("Programs/pide", 1001);
+    let (como_ana, _) = lanzar_como("Programs/hola", 1000);
     let mut sale = i32::MIN;
     for _ in 0..80 {
         dashos::dormir_us(500_000);

@@ -1,4 +1,4 @@
-//! La prueba del selector de ficheros desde un programa del disco (`Programas/guarda`; lo lanza la barra, como la
+//! La prueba del selector de ficheros desde un programa del disco (`Programs/guarda`; lo lanza la barra, como la
 //! persona que está delante): nace con la llave del selector, la encuentra por su nombre en su tabla de llaves
 //! (`dashos::llaves`), guarda un fichero con "Guardar como" y lo sustituye después. Y lo hostil: lo que no debe
 //! conseguir del selector un programa cualquiera.
@@ -143,7 +143,7 @@ fn principal() -> u64 {
 
     // Dos peticiones a la vez: la segunda, ocupado. Y cancelar a medias: la primera se retira (con la ventana en
     // pantalla o antes de que salga) y contesta cancelado. La primera propone un camino en vez de un nombre.
-    let primera = ll.mandar(s::GUARDAR, "../../Estado/Servicios/sesiones/registro", "");
+    let primera = ll.mandar(s::GUARDAR, "../../State/Services/sesiones/registro", "");
     let (segunda, ..) = esperar(ll.mandar(s::GUARDAR, "otro.txt", ""), 5_000_000, &mut nombre);
     dashos::dormir_us(1_500_000);
     ll.cancelar();

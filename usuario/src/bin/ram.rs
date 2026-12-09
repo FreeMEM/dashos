@@ -1,5 +1,5 @@
 //! `RAM:` en memoria (docs/bitacoras/asignaciones.md): el programa de la prueba en `virt`. Está en el disco
-//! (`Programas/ram`) y `guardian` lo lanza tres veces; hace un papel u otro según de quién sea.
+//! (`Programs/ram`) y `guardian` lo lanza tres veces; hace un papel u otro según de quién sea.
 //!
 //! - **Ana**: su `ENV:` trae lo de `ENVARC:` y cambiarlo no toca `ENVARC:`. Deja un secreto en su `RAM:`. Y la llena
 //!   hasta el tope con datos que no se comprimen: tiene que dar "lleno" sin tumbar nada, la memoria libre de la máquina
@@ -512,7 +512,7 @@ fn carla_primera(arch: &Archivos, t: &Tabla) -> bool {
     // raíz, copiar) son de `sesiones`: con la llave de un programa no existen.
     let mut llega = 0;
     for raiz in 0..16 {
-        for camino in [&b"secreto-ram.txt"[..], b"../secreto-ram.txt", b"Estado/RAM/Ana/secreto-ram.txt", b"RAM/secreto-ram.txt", b"Ana/secreto-ram.txt"] {
+        for camino in [&b"secreto-ram.txt"[..], b"../secreto-ram.txt", b"State/RAM/Ana/secreto-ram.txt", b"RAM/secreto-ram.txt", b"Ana/secreto-ram.txt"] {
             llega += (arch.esta(raiz, camino) == a::BIEN) as u32;
         }
     }

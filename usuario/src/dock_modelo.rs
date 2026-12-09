@@ -59,7 +59,7 @@ pub const RAYA_ESCONDIDO: i32 = 6;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ventana {
     pub id: u32,
-    /// El programa (su nombre en `Programas/`, o "linux:foot" para los de las cajas).
+    /// El programa (su nombre en `Programs/`, o "linux:foot" para los de las cajas).
     pub programa: String,
     pub titulo: String,
     pub espacio: u32,
@@ -493,7 +493,7 @@ pub fn inicial(programa: &str) -> String {
     }
 }
 
-/// El nombre que se enseña de un programa: el de `Programas/` tal cual; el de una caja, sin el prefijo.
+/// El nombre que se enseña de un programa: el de `Programs/` tal cual; el de una caja, sin el prefijo.
 pub fn nombre_visible(programa: &str) -> &str {
     // A2: los de la caja Amiga llevan su ruta ("amiga:AmigaOS:Apps/hippoplayerupdate/HiP"): lo de tras la última barra.
     // Con argumentos ("amiga:AmigaOS:Apps/HiP AmigaOS:Apps/Mods/mod.Elysium"), el nombre es el del programa.

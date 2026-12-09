@@ -1,6 +1,6 @@
 //! Lo que `sesiones` guarda en el disco con clientes suyos del servicio de archivos aparte del de siempre: el registro
-//! común (`Estado:Registros/`, `dashos::registro`) y los permisos concedidos (`Home:Prefs/Permisos/` de cada persona y
-//! `Estado:Prefs/Permisos/` para los programas del sistema, `dashos::permisos_texto`).
+//! común (`State:Logs/`, `dashos::registro`) y los permisos concedidos (`Home:Prefs/Permissions/` de cada persona y
+//! `State:Prefs/Permissions/` para los programas del sistema, `dashos::permisos_texto`).
 //!
 //! Cada cliente nace con un alta que `sesiones` manda sin marca (como a lo que lanza), con su usuario (el de `sesiones`)
 //! y una raíz con `HUECO_SUYO`: el cajón se crea si falta, suyo, y si ya está y no es suyo no se le da. Así nadie
@@ -38,9 +38,9 @@ impl Cliente {
     }
 
     /// S49: un cliente que lee como la persona `uid` (no como `sesiones`) su cajón `cam` del volumen `vol`, que tiene que
-    /// estar: para lo que ella escribe, como las asignaciones de su `Home:Paquetes`. Solo para leer.
+    /// estar: para lo que ella escribe, como las asignaciones de su `Home:Packages`. Solo para leer.
     pub fn abrir_para_leer(altas: u32, marca: u64, uid: u32, vol: &[u8], cam: &[u8], va: usize) -> Option<Cliente> {
-        Self::alta(altas, marca, uid, b"Estado", 1, 4, vol, cam, va)
+        Self::alta(altas, marca, uid, b"State", 1, 4, vol, cam, va)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -215,7 +215,7 @@ const MARCA_REGISTRO: u64 = 0x7265_6700_0000_0001;
 const VA_REGISTRO: usize = 0x50_0000_0000;
 const VA_LEER: usize = 0x54_0000_0000;
 
-/// El registro común en el disco: un cliente propio con su cajón (`Estado/Registros`, de `sesiones`, 0700) y, por cada
+/// El registro común en el disco: un cliente propio con su cajón (`State/Logs`, de `sesiones`, 0700) y, por cada
 /// fichero, su asa, lo que mide y cuántas veces ha rotado.
 pub struct Registro {
     c: Option<Cliente>,
@@ -455,7 +455,7 @@ pub enum Fallo {
 /// Lee lo concedido del cajón `cam` del volumen `vol` (el de una persona, o vacío: el disco) y llama a `cada` con cada
 /// línea que vale. Sin fichero, nada y bien. Un fichero que no es de `sesiones` no se lee.
 pub fn leer_permisos(altas: u32, vol: &[u8], cam: &[u8], mut cada: impl FnMut(&[u8], &[u8], Option<u32>)) -> Result<usize, Fallo> {
-    let c = Cliente::abrir(altas, MARCA_PERMISOS, SESIONES_UID, b"Estado", vol, cam, VA_PERMISOS).ok_or(Fallo::Cajon)?;
+    let c = Cliente::abrir(altas, MARCA_PERMISOS, SESIONES_UID, b"State", vol, cam, VA_PERMISOS).ok_or(Fallo::Cajon)?;
     let r_ = (|| {
         let (e, asa, tam, _) = c.orden(a::BUSCAR, 1, 0, 0, pt::FICHERO.as_bytes());
         if e == a::NO_EXISTE {
@@ -514,7 +514,7 @@ pub fn leer_de_persona(altas: u32, uid: u32, vol: &[u8], cam: &[u8], fichero: &[
 /// Escribe entero el fichero de lo concedido en el cajón `cam` del volumen `vol`: la cabecera y las líneas que da
 /// `lineas` (programa, permiso y, en el del sistema, el usuario).
 pub fn guardar_permisos<'x>(altas: u32, vol: &[u8], cam: &[u8], lineas: impl Iterator<Item = (&'x [u8], &'x [u8], Option<u32>)>) -> Result<usize, Fallo> {
-    let c = Cliente::abrir(altas, MARCA_PERMISOS, SESIONES_UID, b"Estado", vol, cam, VA_PERMISOS).ok_or(Fallo::Cajon)?;
+    let c = Cliente::abrir(altas, MARCA_PERMISOS, SESIONES_UID, b"State", vol, cam, VA_PERMISOS).ok_or(Fallo::Cajon)?;
     let r_ = (|| {
         let v = c.ventana();
         let cab = pt::CABECERA.as_bytes();
@@ -569,7 +569,7 @@ const MARCA_VOLUMEN: u64 = 0x6375_6500_0000_0002;
 const VA_CUENTAS: usize = 0x60_0000_0000;
 const VA_VOLUMEN: usize = 0x64_0000_0000;
 
-/// Lee `Estado:Cuentas/usuarios` y `grupos` en `usuarios` y `grupos` (que miden `cuentas::MAX_FICHERO` + 1, para ver si
+/// Lee `State:Accounts/usuarios` y `grupos` en `usuarios` y `grupos` (que miden `cuentas::MAX_FICHERO` + 1, para ver si
 /// pasan del tope). Da lo que se leyó de cada uno (0 si no está). Un fichero que no es de `sesiones` (puesto a mano)
 /// no se lee: es `Fallo::Ajeno`, y no se lee el otro tampoco.
 pub fn leer_cuentas(altas: u32, usuarios: &mut [u8], grupos: &mut [u8]) -> Result<(usize, usize), Fallo> {
@@ -606,7 +606,7 @@ pub fn leer_cuentas(altas: u32, usuarios: &mut [u8], grupos: &mut [u8]) -> Resul
     r_
 }
 
-/// Escribe entero el fichero `nombre` (`usuarios` o `grupos`) de `Estado:Cuentas/` con `texto`, de una sola escritura
+/// Escribe entero el fichero `nombre` (`usuarios` o `grupos`) de `State:Accounts/` con `texto`, de una sola escritura
 /// (una transacción del servicio de archivos): si lo nuevo es más corto que lo de antes, se rellena con un comentario
 /// hasta su largo y después se recorta. Así un corte de luz deja lo de antes o lo nuevo entero, nunca lo nuevo con el
 /// final de lo de antes (que podría devolver una línea borrada). El cajón 0755 y el fichero 0644: lo leen todos.
@@ -671,7 +671,7 @@ pub fn guardar_cuenta(altas: u32, nombre: &[u8], texto: &[u8]) -> Result<(), Fal
 /// recuperación (que deja en `codigo`), su raíz suya y 0700 (S6b), y lo deja cerrado. Con `barato`, el Argon2 de las
 /// pruebas. Un estado del servicio si no se pudo.
 pub fn hacer_volumen(altas: u32, uid: u32, nombre: &[u8], clave: &[u8], barato: bool, codigo: &mut [u8; dashos::cuentas::LARGO_CODIGO]) -> Result<(), i32> {
-    let c = Cliente::abrir_como(altas, MARCA_VOLUMEN, uid, a::D_ADMINISTRAR, b"Estado", VA_VOLUMEN).ok_or(a::ERROR_DEL_DISCO)?;
+    let c = Cliente::abrir_como(altas, MARCA_VOLUMEN, uid, a::D_ADMINISTRAR, b"State", VA_VOLUMEN).ok_or(a::ERROR_DEL_DISCO)?;
     let r_ = (|| {
         let v = c.ventana();
         let clave = &clave[..clave.len().min(128)];
@@ -716,7 +716,7 @@ pub fn hacer_volumen(altas: u32, uid: u32, nombre: &[u8], clave: &[u8], barato: 
 /// recuperación, que se gasta: el nuevo queda en `codigo`. El estado del servicio (`PROTEGIDO` si lo de ahora no vale).
 /// Las contraseñas solo pasan por la ventana, y se borran.
 pub fn cambiar_clave(altas: u32, nombre: &[u8], vieja: &[u8], nueva: &[u8], codigo: Option<&mut [u8; dashos::cuentas::LARGO_CODIGO]>) -> i32 {
-    let Some(c) = Cliente::abrir_como(altas, MARCA_VOLUMEN, SESIONES_UID, a::D_ADMINISTRAR, b"Estado", VA_VOLUMEN) else { return a::ERROR_DEL_DISCO };
+    let Some(c) = Cliente::abrir_como(altas, MARCA_VOLUMEN, SESIONES_UID, a::D_ADMINISTRAR, b"State", VA_VOLUMEN) else { return a::ERROR_DEL_DISCO };
     let (vieja, nueva) = (&vieja[..vieja.len().min(128)], &nueva[..nueva.len().min(128)]);
     let v = c.ventana();
     v[..vieja.len()].copy_from_slice(vieja);
@@ -743,7 +743,7 @@ pub fn cambiar_clave(altas: u32, nombre: &[u8], vieja: &[u8], nueva: &[u8], codi
 /// Quita del todo el volumen `nombre` (el de una cuenta borrada a la que se le acabó el plazo), con un cliente con el
 /// derecho de administrar. El estado del servicio.
 pub fn quitar_volumen(altas: u32, nombre: &[u8]) -> i32 {
-    let Some(c) = Cliente::abrir_como(altas, MARCA_VOLUMEN, SESIONES_UID, a::D_ADMINISTRAR, b"Estado", VA_VOLUMEN) else { return a::ERROR_DEL_DISCO };
+    let Some(c) = Cliente::abrir_como(altas, MARCA_VOLUMEN, SESIONES_UID, a::D_ADMINISTRAR, b"State", VA_VOLUMEN) else { return a::ERROR_DEL_DISCO };
     let e = c.orden(a::QUITAR_VOLUMEN, 0, 0, 0, nombre).0;
     c.orden(a::VACIAR, 0, 0, 0, b"");
     c.cerrar(altas);

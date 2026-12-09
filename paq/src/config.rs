@@ -1,6 +1,6 @@
-//! Los repositorios y las claves de confianza (S8, decidido el 2026-11-16): ficheros de texto en `Estado:` que todos
-//! leen, la lista en uno (`Repositorios`) y las claves un fichero por clave (`Claves/<nombre>`). Hasta que `Estado:` sea
-//! un volumen, en `SYS:Estado/Paq/`.
+//! Los repositorios y las claves de confianza (S8, decidido el 2026-11-16): ficheros de texto en `State:` que todos
+//! leen, la lista en uno (`Repositorios`) y las claves un fichero por clave (`Claves/<nombre>`). Hasta que `State:` sea
+//! un volumen, en `SYS:State/Paq/`.
 //!
 //! La lista, con los bloques del formato 2 (sección 5) sin las claves:
 //!
@@ -31,9 +31,9 @@ use crate::firma;
 use crate::huella;
 use crate::texto::{bloques, campo, campos};
 
-pub const CAJON: &str = "SYS:Estado/Paq";
-pub const REPOSITORIOS: &str = "SYS:Estado/Paq/Repositorios";
-pub const CLAVES: &str = "SYS:Estado/Paq/Claves";
+pub const CAJON: &str = "SYS:State/Paq";
+pub const REPOSITORIOS: &str = "SYS:State/Paq/Repositorios";
+pub const CLAVES: &str = "SYS:State/Paq/Claves";
 /// Lo más que mide la lista o una clave.
 pub const MAX_FICHERO: usize = 16 * 1024;
 /// Repositorios y claves, como mucho.

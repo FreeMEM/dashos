@@ -67,14 +67,14 @@ pub mod dns;
 pub mod sntp;
 pub mod syslog;
 pub mod zona;
-/// S6, S36: el registro común en `Estado:Registros/` (el formato de la línea, quién ve qué, el ritmo) y los permisos
+/// S6, S36: el registro común en `State:Logs/` (el formato de la línea, quién ve qué, el ritmo) y los permisos
 /// concedidos en texto con su frase en llano (sin dependencias: se prueban en el PC).
 pub mod registro;
 pub mod permisos_texto;
 /// S6, S36 (decisión 1 del 2026-11-16): la tanda de acciones de administrador (la lista, su frase en llano y la
 /// respuesta), sin dependencias: se prueba en el PC.
 pub mod tanda;
-/// S6b, rama `cuentas`: las cuentas de usuario en `Estado:Cuentas/` (leer, comprobar, cambiar y escribir), sin
+/// S6b, rama `cuentas`: las cuentas de usuario en `State:Accounts/` (leer, comprobar, cambiar y escribir), sin
 /// dependencias: se prueba en el PC.
 pub mod cuentas;
 /// S53, fase 2: los ficheros de ajustes de `ENV:` con los nombres de antes, traducidos al pasar a `ENV:` (sin

@@ -1,4 +1,4 @@
-//! Trasfondo: un programa del disco (`Programas/espera`) que no hace nada durante 90 s y acaba. Lo lanza la barra como
+//! Trasfondo: un programa del disco (`Programs/espera`) que no hace nada durante 90 s y acaba. Lo lanza la barra como
 //! la persona de delante, para que el monitor del sistema tenga un proceso suyo que cerrar en la prueba.
 //!
 //! S6b, S36 (rama `admin-desarrollo`): además, las pruebas del encierro y de la tanda (`prueba_encierro.rs`), según

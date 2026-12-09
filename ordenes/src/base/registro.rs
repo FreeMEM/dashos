@@ -1,4 +1,4 @@
-//! `Log`: el registro común del sistema (S6, regla 2 de S36), en `Estado:Registros/`. Lo lee `sesiones`, que da a
+//! `Log`: el registro común del sistema (S6, regla 2 de S36), en `State:Logs/`. Lo lee `sesiones`, que da a
 //! cada uno lo suyo y lo del sistema; todo, solo a un administrador que lo confirma con su contraseña (`TODO`).
 //!
 //! `Log [PROGRAM nombre] [CLASS clase] [SINCE fecha] [UNTIL fecha] [LAST n] [FILE fichero] [ALL] [FOLLOW]`:

@@ -871,6 +871,46 @@ struct Ficha {
     papelera: Option<(u64, TreePtr<Node>)>,
 }
 
+/// S47, tarea 3, y S53, paso 6: en `tx`, el cajón `viejo` de `padre` (vacío: la raíz) pasa a llamarse `nuevo`, con todo
+/// lo que tenga (`cajones_ingles::paso`); sin `hacer`, solo se mira. `ENOENT` si no está el padre o el viejo (no hay nada
+/// que mudar), `EEXIST` si están los dos (no se mezclan: se queda como está), `ENOTDIR` si el viejo es un fichero.
+fn mudar_cajon<D: Disk>(tx: &mut dashfs::Transaction<D>, padre: &str, viejo: &str, nuevo: &str, hacer: bool) -> Result<()> {
+    // El cajón padre (sin él, tampoco está el viejo).
+    let mut raiz = TreePtr::<Node>::root();
+    for parte in padre.split('/').filter(|p| !p.is_empty()) {
+        let n = tx.find_node(raiz, parte)?;
+        if !n.data().is_dir() {
+            return Err(Error::new(ENOENT));
+        }
+        raiz = n.ptr();
+    }
+    let n = tx.find_node(raiz, viejo)?;
+    let nuevo_esta = tx.find_node(raiz, nuevo).is_ok();
+    match dashos::cajones_ingles::paso(Some(n.data().is_dir()), nuevo_esta) {
+        dashos::cajones_ingles::Paso::LosDos => Err(Error::new(EEXIST)),
+        dashos::cajones_ingles::Paso::NoEsCajon => Err(Error::new(ENOTDIR)),
+        _ if !hacer => Ok(()),
+        _ => tx.rename_node_no_replace(raiz, viejo, raiz, nuevo).map(|_| ()),
+    }
+}
+
+/// S53, paso 6b: los cajones del disco del sistema con el nombre de antes (`cajones_ingles::SISTEMA`: `Estado` y lo de
+/// dentro, `Packages`) pasan al nuevo al montar el disco, antes de atender a nadie: las raíces que da `inicio` al lanzar
+/// los servicios (`State/Services/<servicio>`, `Packages`) tienen que estar ya. Si están los dos, no se mezclan y se
+/// dice. Nunca se borra nada. Con el disco de solo lectura no se toca: solo se dice lo que queda por pasar.
+fn cajones_mudar(fs: &mut FileSystem<Medio>, solo_lectura: bool) {
+    for (v, n) in dashos::cajones_ingles::SISTEMA {
+        let Some((padre, viejo, nuevo)) = dashos::cajones_ingles::partes(v, n) else { continue };
+        match fs.tx(|tx| mudar_cajon(tx, padre, viejo, nuevo, !solo_lectura)) {
+            Ok(()) if solo_lectura => println!("  [archivos] SYS:{} no pasa a SYS:{}: el disco va de solo lectura", v, n),
+            Ok(()) => println!("  [archivos] SYS:{} pasa a SYS:{}", v, n),
+            Err(e) if e.errno == ENOENT => {}
+            Err(e) if e.errno == EEXIST => println!("  [archivos] están SYS:{} y SYS:{}; no se mezclan", v, n),
+            Err(e) => println!("  [archivos] SYS:{} no pasa a SYS:{} ({})", v, n, e),
+        }
+    }
+}
+
 /// S28: lo más que se prueba para no pisar un nombre en la papelera ("nombre.1" a "nombre.999").
 const MAX_EN_PAPELERA: u32 = 999;
 
@@ -2867,24 +2907,7 @@ fn ram_orden(fs: &mut Fs, altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Opti
                         Err(_) => mal(NO_EXISTE),
                         Ok((_, u)) if u != sesion => mal(PROTEGIDO),
                         Ok((id, _)) => {
-                            let r = fs.tx_in(id, |tx| {
-                                // El cajón padre (sin él, tampoco está el viejo).
-                                let mut raiz = TreePtr::<Node>::root();
-                                for parte in padre.split('/').filter(|p| !p.is_empty()) {
-                                    let n = tx.find_node(raiz, parte)?;
-                                    if !n.data().is_dir() {
-                                        return Err(Error::new(ENOENT));
-                                    }
-                                    raiz = n.ptr();
-                                }
-                                let n = tx.find_node(raiz, viejo)?;
-                                let nuevo_esta = tx.find_node(raiz, nuevo).is_ok();
-                                match dashos::cajones_ingles::paso(Some(n.data().is_dir()), nuevo_esta) {
-                                    dashos::cajones_ingles::Paso::LosDos => Err(Error::new(EEXIST)),
-                                    dashos::cajones_ingles::Paso::NoEsCajon => Err(Error::new(ENOTDIR)),
-                                    _ => tx.rename_node_no_replace(raiz, viejo, raiz, nuevo).map(|_| n.id()),
-                                }
-                            });
+                            let r = fs.tx_in(id, |tx| mudar_cajon(tx, padre, viejo, nuevo, true));
                             match r {
                                 Ok(_) => {
                                     rec.olvidar();
@@ -3511,6 +3534,9 @@ fn principal() -> u64 {
             solo_lectura_al_arrancar = true;
         }
     }
+
+    // S53, paso 6b: los cajones del sistema con el nombre de antes, antes de que nadie los abra.
+    cajones_mudar(&mut fs, solo_lectura_al_arrancar);
 
     // Paso B: las transacciones se confirman en memoria y van al disco al cerrar lo cambiado, al vaciar, con `GUARDAR`,
     // con las órdenes de `SIEMPRE_AL_DISCO`, al juntarse `MAX_SUCIO` o tras `PLAZO_US`. Si se va la luz, el disco

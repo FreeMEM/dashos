@@ -1,8 +1,8 @@
 //! Los permisos concedidos en texto (regla 3 de S36; S6b, "Dónde está lo concedido y cómo se mira"), y la frase en
 //! llano de cada permiso.
 //!
-//! Lo concedido a los programas de una persona está en su `Home:Prefs/Permisos/concedidos`; lo de los programas del
-//! sistema (que no son de nadie), en `Estado:Prefs/Permisos/concedidos`. Una línea por permiso: el programa y el
+//! Lo concedido a los programas de una persona está en su `Home:Prefs/Permissions/concedidos`; lo de los programas del
+//! sistema (que no son de nadie), en `State:Prefs/Permissions/concedidos`. Una línea por permiso: el programa y el
 //! permiso (y, en el del sistema, el usuario del sistema con que corre). El cajón y el fichero son de `sesiones`, que es
 //! el único que los escribe; su dueño los lee. Un fichero o un cajón que no es de `sesiones` (alguien lo cambió de
 //! sitio y puso otro, o lo hizo a mano) no se lee: así nadie se da permisos escribiendo una línea.
@@ -12,10 +12,10 @@
 //!
 //! Sin `alloc` ni nada del sistema: se prueba en el PC con `rustc --edition 2024 --test usuario/src/permisos_texto.rs`.
 
-/// El cajón de lo concedido, desde la raíz del volumen de cada persona (`Home:Prefs/Permisos`).
-pub const CAJON_PERSONA: &str = "Prefs/Permisos";
-/// El de lo concedido a los programas del sistema, desde la raíz del disco (`Estado:Prefs/Permisos`).
-pub const CAJON_SISTEMA: &str = "Estado/Prefs/Permisos";
+/// El cajón de lo concedido, desde la raíz del volumen de cada persona (`Home:Prefs/Permissions`).
+pub const CAJON_PERSONA: &str = "Prefs/Permissions";
+/// El de lo concedido a los programas del sistema, desde la raíz del disco (`State:Prefs/Permissions`).
+pub const CAJON_SISTEMA: &str = "State/Prefs/Permissions";
 /// El fichero, dentro de cualquiera de los dos.
 pub const FICHERO: &str = "concedidos";
 /// Lo que lleva delante el fichero: qué es y cómo se cambia.

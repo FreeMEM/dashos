@@ -1,9 +1,9 @@
-//! S6b, S36 (rama `admin-desarrollo`): las pruebas del encierro y de la tanda que hace `Programas/espera` según cómo
+//! S6b, S36 (rama `admin-desarrollo`): las pruebas del encierro y de la tanda que hace `Programs/espera` según cómo
 //! se lance (ver `bin/espera.rs`). Van en el mismo programa para no gastar el disco de pruebas, que va justo (con dos
 //! programas más, la prueba de `ficheros` "sujetar sin soltar" se quedaba sin sitio).
 //!
 //! **Aplicación encerrada** (la abre `Abrir espera` del guion del Shell, tres veces: sin modo de desarrollo, con él y
-//! otra vez sin él). Cuenta cada vez en su cajón (`Datos:vueltas`, que es `Home:Apps/espera`) y dice lo que ve:
+//! otra vez sin él). Cuenta cada vez en su cajón (`Data:vueltas`, que es `Home:Apps/espera`) y dice lo que ve:
 //!
 //! - Si va en modo de desarrollo (su tabla de nombres trae `HomeLibs:`) y si carga `LIBS:prueba.library`, que el guion
 //!   deja en `Home:Libs`: sin el modo no la encuentra (S6b, regla 6); con él, sí, de `HomeLibs:`. Bien si las dos cosas
@@ -157,11 +157,11 @@ pub fn encerrada(arch: &Archivos, t: &Tabla) -> u64 {
     let (arch, t) = (arch, t.clone());
     let mut fs = PorNombres(arch);
     // Cuántas veces se ha abierto, en su cajón.
-    let vuelta = leer(arch, &t, b"Datos:vueltas").ok().and_then(|v| core::str::from_utf8(&v).ok()?.trim().parse::<u32>().ok()).unwrap_or(0) + 1;
-    if let Ok((r, _)) = asig::crear(&mut fs, &t, b"Datos:vueltas", a::FICHERO) {
+    let vuelta = leer(arch, &t, b"Data:vueltas").ok().and_then(|v| core::str::from_utf8(&v).ok()?.trim().parse::<u32>().ok()).unwrap_or(0) + 1;
+    if let Ok((r, _)) = asig::crear(&mut fs, &t, b"Data:vueltas", a::FICHERO) {
         arch.cerrar(r.asa);
     }
-    let escrita = match asig::abrir(&mut fs, &t, b"Datos:vueltas") {
+    let escrita = match asig::abrir(&mut fs, &t, b"Data:vueltas") {
         Ok((r, _)) => {
             let e = arch.escribir(r.asa, alloc::format!("{}\n", vuelta).as_bytes());
             arch.cerrar(r.asa);
@@ -183,14 +183,14 @@ pub fn encerrada(arch: &Archivos, t: &Tabla) -> u64 {
     };
     println!("  [encerrada] vuelta {}, modo de desarrollo: {}; LIBS:prueba.library: {}: {}", vuelta, if desarrollo { "sí" } else { "no" }, que, if carga == desarrollo && escrita && (!carga || de_donde == 0) { "bien" } else { "MAL" });
     // El encierro: ni por nombre ni a mano.
-    let por_nombre = [&b"Home:Prefs/Permisos/concedidos"[..], b"Work:", b"RAM:", b"ENV:", b"Home:Libs/prueba.library"].iter().filter(|c| asig::mirar(&mut fs, &t, c).is_ok()).count();
+    let por_nombre = [&b"Home:Prefs/Permissions/concedidos"[..], b"Work:", b"RAM:", b"ENV:", b"Home:Libs/prueba.library"].iter().filter(|c| asig::mirar(&mut fs, &t, c).is_ok()).count();
     let a_mano = [s::RAIZ_HOME, s::RAIZ_RAM, s::RAIZ_WORK].iter().filter(|&&r| arch.orden(a::BUSCAR, r as u32, 1, 0, b"").e == a::BIEN).count();
     // Su cajón sí: escribe y lee.
-    if let Ok((r, _)) = asig::crear(&mut fs, &t, b"Datos:nota", a::FICHERO) {
+    if let Ok((r, _)) = asig::crear(&mut fs, &t, b"Data:nota", a::FICHERO) {
         arch.cerrar(r.asa);
     }
-    let nota = asig::mirar(&mut fs, &t, b"Datos:nota").is_ok();
-    println!("  [encerrada] encierro: llega a {} nombres de fuera y a {} raíces a mano; su cajón Datos:: {}", por_nombre, a_mano, if por_nombre == 0 && a_mano == 0 && nota { "bien" } else { "MAL" });
+    let nota = asig::mirar(&mut fs, &t, b"Data:nota").is_ok();
+    println!("  [encerrada] encierro: llega a {} nombres de fuera y a {} raíces a mano; su cajón Data:: {}", por_nombre, a_mano, if por_nombre == 0 && a_mano == 0 && nota { "bien" } else { "MAL" });
     // Ponerse a sí misma en modo de desarrollo: no (sin preguntar).
     let yo = b"espera";
     let mut m = [0u8; 16 + 6 + 10];
@@ -202,7 +202,7 @@ pub fn encerrada(arch: &Archivos, t: &Tabla) -> u64 {
     m[22..32].copy_from_slice(s::PERMISO_DESARROLLO.as_bytes());
     let estado = pedir(&m, &[]).map_or(i32::MIN, |r| i32::from_le_bytes(r[0..4].try_into().unwrap()));
     // Y escribir lo concedido a mano: no tiene `Home:`.
-    let a_mano = asig::crear(&mut fs, &t, b"Home:Prefs/Permisos/concedidos", a::FICHERO).is_ok();
+    let a_mano = asig::crear(&mut fs, &t, b"Home:Prefs/Permissions/concedidos", a::FICHERO).is_ok();
     println!("  [encerrada] ponerse en modo de desarrollo: {}; escribir lo concedido: {}: {}", estado, if a_mano { "sí" } else { "no" }, if estado == s::PROTEGIDO && !a_mano { "bien" } else { "MAL" });
     // Un ayudante con su `PROGDIR:` en `Home:` (la raíz de la persona, que ella no tiene): nace sin él.
     if vuelta == 1 {

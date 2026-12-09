@@ -92,7 +92,7 @@ fn pedir(permiso: &[u8], detalle: &[u8]) -> (i32, u32) {
 }
 
 /// S6, S36: lo que la guardia niega sin preguntar (el bloque de arranque de una imagen, por ejemplo) va al registro común
-/// (`Estado:Registros/sistema`, clase "guardia"), por la misma llave de `sesiones`: la hora, el programa (la caja) y el
+/// (`State:Logs/sistema`, clase "guardia"), por la misma llave de `sesiones`: la hora, el programa (la caja) y el
 /// usuario los pone `sesiones`. Si va demasiado deprisa, `sesiones` no lo apunta y lo cuenta. Sin la llave, nada.
 pub fn apuntar(que: &str, motivo: &str) {
     use dashos::protocolo::sesiones::APUNTAR;

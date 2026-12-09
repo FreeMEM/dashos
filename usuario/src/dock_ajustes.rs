@@ -208,7 +208,7 @@ pub struct Dock {
     pub capa_encima: bool,
     /// `isolateDisplays`: en el dock de cada monitor, solo las ventanas de ese monitor.
     pub aislar_monitores: bool,
-    /// Los programas fijados (`SessionData.pinnedApps` en DMS), por su nombre en `Programas/`.
+    /// Los programas fijados (`SessionData.pinnedApps` en DMS), por su nombre en `Programs/`.
     pub fijados: Vec<String>,
 }
 

@@ -389,7 +389,7 @@ fn version_bonita(v: &str) -> &str {
     v.strip_suffix("-1").unwrap_or(v)
 }
 
-/// La frase de un cambio de Paq: lo de todos (`Paquetes:`), con sus palabras (las de `paq/src/cambio.rs`).
+/// La frase de un cambio de Paq: lo de todos (`Packages:`), con sus palabras (las de `paq/src/cambio.rs`).
 fn frase_de_paq(f: &mut core::fmt::Formatter<'_>, accion: &str, resto: &str) -> core::fmt::Result {
     let mut p = resto.split(' ');
     let (a, b, c, d) = (p.next().unwrap_or("?"), p.next().unwrap_or("?"), p.next().unwrap_or("?"), p.next().unwrap_or(""));
@@ -485,7 +485,7 @@ mod pruebas {
         assert_eq!(lee("").unwrap_err(), Mala::Vacia);
         assert_eq!(lee("\n \n").unwrap_err(), Mala::Vacia);
         // Lo que no es de administrador: ni lo de un programa cualquiera ni un nombre parecido.
-        for no in ["bloquear", "dar red", "Matar 3", "comprobar2", "apagar", "lanzar Programas/hola", "permiso"] {
+        for no in ["bloquear", "dar red", "Matar 3", "comprobar2", "apagar", "lanzar Programs/hola", "permiso"] {
             assert_eq!(lee(no).unwrap_err(), Mala::NoEsDeAdministrador(1), "{}", no);
         }
         // Una mala en medio tira la lista entera (con su número de línea, sin contar las vacías).

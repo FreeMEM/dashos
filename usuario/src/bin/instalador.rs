@@ -6,7 +6,7 @@
 //!
 //! Lo que pone este servicio (`aplicar::Entorno`): el sistema y el cargador (los que leyó el cargador del pendrive),
 //! crecer el DashFS (el crate `dashfs`), las variables de arranque de la NVRAM (llamada 64, con su permiso) y el
-//! registro, que va a la consola, a quien pregunta y, al acabar, a `Estado:Registros/instalacion` del disco nuevo.
+//! registro, que va a la consola, a quien pregunta y, al acabar, a `State:Logs/instalacion` del disco nuevo.
 //! Encoger Windows (ntfsresize) o Linux (e2fsck y resize2fs) se hace en un dominio Linux, con solo esa partición
 //! prestada: el de x86 (`dominio_x86.rs`) o el de ARM (`dominio_arm.rs`), el que traiga el pendrive.
 //!
@@ -533,14 +533,14 @@ fn discos(nvme: Option<u32>, sata: Option<u32>) -> Vec<(String, DiscoCanal)> {
     v
 }
 
-/// Escribe el registro de la instalación en `Estado:Registros/instalacion` del DashFS nuevo.
+/// Escribe el registro de la instalación en `State:Logs/instalacion` del DashFS nuevo.
 fn guardar_registro(d: &mut dyn Disco, desde: u64, hasta: u64, texto: &str) -> Result<(), String> {
     use dashfs::{Node, TreePtr};
     let t = Trozo { d, desde, hasta };
     let mut fs = dashfs::FileSystem::open(t, None, Some(0), false).map_err(|e| format!("{}", e))?;
     fs.tx(|tx| {
         let mut dir = TreePtr::<Node>::root();
-        for parte in ["Estado", "Registros"] {
+        for parte in ["State", "Logs"] {
             dir = match tx.find_node(dir, parte) {
                 Ok(n) => n.ptr(),
                 Err(_) => tx.create_node(dir, parte, Node::MODE_DIR | 0o755, 0, 0)?.ptr(),
@@ -657,7 +657,7 @@ fn instalar(lista: &mut [(String, DiscoCanal)], vivo: &Vivo, variables: Option<u
     let ts = d.tam_sector() as u64;
     if r.is_ok() || r.as_ref().is_err_and(|m| m.starts_with("instalado")) {
         match guardar_registro(d, p.dashos.0, p.dashos.1, &registro) {
-            Ok(()) => println!("  [instalador] registro guardado en Estado:Registros/instalacion ({} bytes)", registro.len()),
+            Ok(()) => println!("  [instalador] registro guardado en State:Logs/instalacion ({} bytes)", registro.len()),
             Err(m) => println!("  [instalador] el registro no se pudo guardar en el disco nuevo: {}", m),
         }
     }

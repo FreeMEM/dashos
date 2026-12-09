@@ -23,7 +23,7 @@ int32_t dash_llave(const char *nombre);
    dash_con_iniciar   lee lo que dio quien lo lanzó (la primera vez; las demás lo hacen solas si hace falta).
                       1 si hay un Shell al otro lado, 0 si no.
    dash_con_args      los argumentos tal cual se escribieron, sin partir, como en el Amiga ("" si no hay).
-   dash_con_nombre    el nombre con que lo llamaron ("SYS:Programas/eco"; "" si no se dijo).
+   dash_con_nombre    el nombre con que lo llamaron ("SYS:Programs/eco"; "" si no se dijo).
    dash_con_cajon     el cajón actual de quien lo lanzó ("Work:proyectos"; "" sin Shell).
    dash_con_info      0 columnas y 1 filas de la consola (0 si no hay); 2: 1 si la entrada es el teclado de una
                       consola; 3: 1 si la salida va a una consola (no a un fichero ni a otra orden: sin colores).

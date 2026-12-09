@@ -50,7 +50,7 @@ fn archivo(h: &Hecho) -> Vec<u8> {
     gz::sin_comprimir(&tar)
 }
 
-/// Pone el repositorio en `m`: los paquetes, su índice firmado con `k` y la lista y la clave en `SYS:Estado/Paq`.
+/// Pone el repositorio en `m`: los paquetes, su índice firmado con `k` y la lista y la clave en `SYS:State/Paq`.
 fn repositorio(m: &mut Memoria, k: &SigningKey, serie: u64, ps: &[Hecho]) {
     repositorio_con(m, k, serie, ps, &|fichero, _| vec![fichero.to_string()]);
 }
@@ -96,7 +96,7 @@ fn normales() -> Vec<Hecho> {
 }
 
 pub(crate) fn disco() -> Memoria {
-    let mut m = Memoria::nueva(&["SYS:", "Paquetes:"]);
+    let mut m = Memoria::nueva(&["SYS:", "Packages:"]);
     m.solo_leer.push("SYS:".into());
     repositorio(&mut m, &clave(1), 5, &normales());
     m
@@ -136,13 +136,13 @@ impl Paq {
 }
 
 fn a_la_vista(m: &mut Memoria) -> Vec<String> {
-    let mut v: Vec<String> = m.listar("Paquetes:").unwrap().into_iter().map(|x| x.0).filter(|x| x != "Paq").collect();
+    let mut v: Vec<String> = m.listar("Packages:").unwrap().into_iter().map(|x| x.0).filter(|x| x != "Paq").collect();
     v.sort();
     v
 }
 
 fn leeme(m: &Memoria, cajon: &str) -> String {
-    String::from_utf8(m.ver(&format!("Paquetes:{cajon}/LEEME")).unwrap().datos.clone()).unwrap()
+    String::from_utf8(m.ver(&format!("Packages:{cajon}/LEEME")).unwrap().datos.clone()).unwrap()
 }
 
 #[test]
@@ -153,8 +153,8 @@ fn instalar_actualizar_volver_quitar_y_limpiar() {
     assert_eq!(p.instalar(&mut m, &["saludo"]), Ok(1));
     assert_eq!(a_la_vista(&mut m), ["Letras", "Saludo"]);
     assert_eq!(leeme(&m, "Saludo"), "saludo 1.1\n");
-    let a = String::from_utf8(m.ver("Paquetes:Paq/Asignaciones").unwrap().datos.clone()).unwrap();
-    assert!(a.contains("SALUDO=Paquetes:Saludo\n"), "{a}");
+    let a = String::from_utf8(m.ver("Packages:Paq/Asignaciones").unwrap().datos.clone()).unwrap();
+    assert!(a.contains("SALUDO=Packages:Saludo\n"), "{a}");
     let e = cargar(&mut m, &p.nivel).unwrap();
     assert_eq!(e.instalado("letras").unwrap().motivo, Motivo::Dependencia);
     assert_eq!(e.instalado("saludo").unwrap().motivo, Motivo::Pedido);
@@ -182,7 +182,7 @@ fn instalar_actualizar_volver_quitar_y_limpiar() {
 
 #[test]
 fn actualizar_y_volver_atras() {
-    let mut m = Memoria::nueva(&["SYS:", "Paquetes:"]);
+    let mut m = Memoria::nueva(&["SYS:", "Packages:"]);
     let mut ps = normales();
     ps.remove(1);
     repositorio(&mut m, &clave(1), 5, &ps);
@@ -282,7 +282,7 @@ fn paquetes_que_se_salen() {
     casos.push(paquete("sistema", "1.0", "Sistema", "Assigns: LIBS: Sistema"));
     casos.push(paquete("asignafuera", "1.0", "AsignaFuera", "Assigns: FUERA: Saludo"));
     let nombres: Vec<&str> = casos.iter().map(|h| h.nombre).collect();
-    let mut m = Memoria::nueva(&["SYS:", "Paquetes:"]);
+    let mut m = Memoria::nueva(&["SYS:", "Packages:"]);
     let mut todos = normales();
     todos.extend(casos);
     repositorio(&mut m, &clave(1), 5, &todos);
@@ -290,7 +290,7 @@ fn paquetes_que_se_salen() {
         let r = Paq::nuevo().instalar(&mut m, &[n]);
         assert!(matches!(r, Err(Fallo::Paquete(..))), "{n}: {r:?}");
         assert!(a_la_vista(&mut m).is_empty(), "{n}");
-        assert!(m.ver("Paquetes:Fuera.txt").is_none() && m.ver("SYS:C/Volumen").is_none());
+        assert!(m.ver("Packages:Fuera.txt").is_none() && m.ver("SYS:C/Volumen").is_none());
     }
     // Lo que dejó a medias se barre en la siguiente.
     let (_, a) = poner_en_orden(&mut m, &Nivel::de_todos()).unwrap();
@@ -391,7 +391,7 @@ fn tabla_danada() {
     let p = Paq::nuevo();
     p.instalar(&mut m, &["letras"]).unwrap();
     p.instalar(&mut m, &["circulo-a"]).unwrap();
-    let r = "Paquetes:Paq/Generaciones/2";
+    let r = "Packages:Paq/Generaciones/2";
     let mut t = m.ver(r).unwrap().datos.clone();
     t.truncate(t.len() - 4);
     m.poner(r, Some(&t));
@@ -405,12 +405,12 @@ fn tabla_danada() {
 
 #[test]
 fn cajon_ajeno_en_el_sitio() {
-    // En Home:Paquetes, el usuario puede haber hecho un cajón con el nombre: no se pisa.
+    // En Home:Packages, el usuario puede haber hecho un cajón con el nombre: no se pisa.
     let mut m = disco();
-    m.poner("Paquetes:Letras/mio.txt", Some(b"mio"));
+    m.poner("Packages:Letras/mio.txt", Some(b"mio"));
     let r = Paq::nuevo().instalar(&mut m, &["letras"]);
     assert!(matches!(&r, Err(Fallo::Danado(x)) if x.contains("no es de Paq")), "{r:?}");
-    assert_eq!(m.ver("Paquetes:Letras/mio.txt").unwrap().datos, b"mio".to_owned());
+    assert_eq!(m.ver("Packages:Letras/mio.txt").unwrap().datos, b"mio".to_owned());
 }
 
 /// El repositorio de pruebas de verdad (el que va al disco de QEMU, `tools/repo_paq.py`, con el `tarfile` de Python
@@ -429,7 +429,7 @@ fn repositorio_de_python() {
         std::eprintln!("tools/repo_paq.py no salió (¿falta cryptography?): no se prueba");
         return;
     }
-    let mut m = Memoria::nueva(&["SYS:", "Paquetes:"]);
+    let mut m = Memoria::nueva(&["SYS:", "Packages:"]);
     m.solo_leer.push("SYS:".into());
     fn meter(m: &mut Memoria, base: &Path, rel: &str) {
         for e in std::fs::read_dir(base.join(rel)).unwrap() {
@@ -458,7 +458,7 @@ fn repositorio_de_python() {
     assert!(a_la_vista(&mut m).is_empty());
     assert_eq!(p.instalar(&mut m, &["saludo"]), Ok(1));
     assert_eq!(leeme(&m, "Saludo"), "saludo 1.0\n");
-    assert_eq!(m.ver("Paquetes:Saludo/Saludo").unwrap().modo, 0o755);
+    assert_eq!(m.ver("Packages:Saludo/Saludo").unwrap().modo, 0o755);
     // La serie 2, copiada encima (como hace la prueba del Shell): Actualizar sube a la 1.1.
     for f in ["index.gz", "index.gz.sig"] {
         let d = m.ver(&format!("SYS:Work/Repos/prueba-2/{f}")).unwrap().datos.clone();
@@ -494,7 +494,7 @@ fn poner_copias_malas(m: &mut Memoria) {
 }
 
 fn disco_con_copias(letras: &dyn Fn(&str) -> Vec<String>) -> Memoria {
-    let mut m = Memoria::nueva(&["SYS:", "Paquetes:"]);
+    let mut m = Memoria::nueva(&["SYS:", "Packages:"]);
     m.solo_leer.push("SYS:".into());
     repositorio_con(&mut m, &clave(1), 5, &normales(), &|f, n| if n == "letras" { letras(f) } else { vec![f.to_string()] });
     poner_copias_malas(&mut m);
@@ -504,14 +504,14 @@ fn disco_con_copias(letras: &dyn Fn(&str) -> Vec<String>) -> Memoria {
 fn nada_de_letras(m: &mut Memoria) {
     assert!(a_la_vista(m).is_empty());
     assert_eq!(cargar(m, &Nivel::de_todos()).unwrap().generaciones.len(), 0);
-    assert!(m.listar("Paquetes:Paq/Almacen/letras").map_or(true, |v| v.is_empty()), "{:?}", m.listar("Paquetes:Paq/Almacen/letras"));
+    assert!(m.listar("Packages:Paq/Almacen/letras").map_or(true, |v| v.is_empty()), "{:?}", m.listar("Packages:Paq/Almacen/letras"));
 }
 
 #[test]
 fn copias_en_orden_hasta_la_buena() {
     let mut m = disco_con_copias(&|f| {
         let mut v: Vec<String> = LETRAS_MALAS.iter().map(|x| x.to_string()).collect();
-        v.extend(["SYS:Estado/Paq/Repositorios", "../prueba/aarch64-dashos/letras-1.0.paq", "javascript:alert(1)", "file:///etc/passwd", "ñññññññññññññññññ://x"].map(String::from));
+        v.extend(["SYS:State/Paq/Repositorios", "../prueba/aarch64-dashos/letras-1.0.paq", "javascript:alert(1)", "file:///etc/passwd", "ñññññññññññññññññ://x"].map(String::from));
         v.push(format!("{REPO}/aarch64-dashos/{f}"));
         v
     });
@@ -546,7 +546,7 @@ fn todas_las_copias_malas() {
 
 #[test]
 fn ninguna_copia_se_puede_bajar() {
-    let mut m = disco_con_copias(&|_| vec!["https://espejo.example/l.paq".into(), "SYS:Estado/Paq/Repositorios".into(), "noesta.paq".into()]);
+    let mut m = disco_con_copias(&|_| vec!["https://espejo.example/l.paq".into(), "SYS:State/Paq/Repositorios".into(), "noesta.paq".into()]);
     let r = Paq::nuevo().instalar(&mut m, &["letras"]);
     assert!(matches!(&r, Err(Fallo::Paquete(n, por)) if n == "letras" && por.starts_with("https://espejo.example/l.paq: es de la red") && por.contains("se sale del repositorio")), "{r:?}");
     nada_de_letras(&mut m);

@@ -118,7 +118,7 @@ name = "orden-paq"
 path = "src/bin/sueltas/paq.rs"
 test = false
 
-# S8: el servicio `paq`, que lanza `inicio`: el único que escribe en `Paquetes:`.
+# S8: el servicio `paq`, que lanza `inicio`: el único que escribe en `Packages:`.
 [[bin]]
 name = "paq"
 path = "src/bin/paq.rs"

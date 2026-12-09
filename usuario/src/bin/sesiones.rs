@@ -41,8 +41,8 @@ mod lanzables;
 mod preguntas_ficheros;
 use preguntas_ficheros as pf;
 
-// S6, S36: el registro común en `Estado:Registros/` y los permisos concedidos en `Home:Prefs/Permisos/` (y en
-// `Estado:Prefs/Permisos/` los del sistema), con clientes propios del servicio de archivos.
+// S6, S36: el registro común en `State:Logs/` y los permisos concedidos en `Home:Prefs/Permissions/` (y en
+// `State:Prefs/Permissions/` los del sistema), con clientes propios del servicio de archivos.
 #[path = "../sesiones_disco.rs"]
 #[allow(dead_code)]
 mod sesiones_disco;
@@ -76,7 +76,7 @@ const PROPIO: u32 = 7;
 /// marcada con su número.
 const ARCHIVOS_ALTAS: u32 = 8;
 /// Las raíces con que nace lo que lanza (`RAIZ_*` del protocolo): la 0, el cajón de donde salió (`PROGDIR:`); la 1, el
-/// disco para leer (`SYS:`, `Programas:`); si tiene cuenta, la 2, su volumen (`Home:`), la 3, su `RAM:` y la 4, `Work:`.
+/// disco para leer (`SYS:`, `Programs:`); si tiene cuenta, la 2, su volumen (`Home:`), la 3, su `RAM:` y la 4, `Work:`.
 /// Los programas del escritorio que se ceden a sí mismos esas mismas raíces (S6b): su tabla de nombres lleva también
 /// los volúmenes.
 const CEDEN_RAICES: &[&str] = &["workbench", "explorador"];
@@ -144,7 +144,7 @@ const SE_APUNTA: &[&str] = &["maquinas", "atajos", "fondo", "commodities"];
 /// Los permisos de cada programa (U4), provisionales hasta que salgan del paquete (S8). Lo que no esté aquí se le
 /// pregunta a `guardian`, si atiende preguntas, y lo que diga que sí se guarda (`CAMINO_PERMISOS`).
 /// U6: `cambio` (la prueba del cambio rápido de usuario) suena por el servicio de sonido.
-/// S10: `cambio` avisa desde la sesión de detrás, y `avisa` (`Programas/avisa`) es la prueba de un programa del disco que
+/// S10: `cambio` avisa desde la sesión de detrás, y `avisa` (`Programs/avisa`) es la prueba de un programa del disco que
 /// avisa.
 /// S10, Commodities (`docs/bitacoras/commodities.md`): las clásicas de `SYS:Tools/Commodities` y Exchange (la ventana y la
 /// orden de `SYS:C`), por el nombre de su fichero, como herramientas del sistema; y la prueba de `virt`.
@@ -173,7 +173,7 @@ const PERMISOS: &[(&str, &str)] = &[
     // Y la pantalla de bloqueo, lo que suena (como DMS) y sus botones.
     ("guardian", "sonido"),
 ];
-const CAMINO_PERMISOS: &[u8] = b"Estado/Servicios/sesiones/permisos";
+const CAMINO_PERMISOS: &[u8] = b"State/Services/sesiones/permisos";
 /// Permisos concedidos por el usuario, a la vez, y preguntas sin contestar.
 const MAX_CONCEDIDOS: usize = 32;
 const MAX_PREGUNTAS: usize = 8;
@@ -194,8 +194,8 @@ const PRESUPUESTO_LANZADO: u64 = 64 << 20;
 const GUARDIANES: &[&str] = &["guardian", "entrada"];
 /// Quién puede ver y retirar lo concedido (S10c): `guardian` y el centro de control. Nadie más se llama así (`inicio`).
 const VEN_PERMISOS: &[&str] = &["guardian", "entrada", "centro"];
-/// Quién lanza como la persona de delante, solo de `Programas/` (S10): la barra de la pantalla, con su lanzador, y el
-/// Workbench (doble clic en un programa de `Programas`).
+/// Quién lanza como la persona de delante, solo de `Programs/` (S10): la barra de la pantalla, con su lanzador, y el
+/// Workbench (doble clic en un programa de `Programs`).
 /// S27: y el dock (un programa fijado).
 const LANZADORES: &[&str] = &["barra", "workbench", "explorador", "dock"];
 /// Quién puede preguntar quién está delante (S27, oleada 2: la cabecera del panel rápido).
@@ -219,19 +219,19 @@ const PUEDE_APAGAR: &[&str] = &["panel", "instalar"];
 /// cajón (`CAMINO_REGISTRO`): la cuenta (u64) y un anillo de `DISCO_MAX` entradas. Al arrancar lee lo que hubiera.
 const REGISTRO_MAX: usize = 64;
 const DISCO_MAX: usize = 1024;
-const CAJON: &[u8] = b"Estado/Servicios/sesiones";
-const CAMINO_REGISTRO: &[u8] = b"Estado/Servicios/sesiones/registro";
+const CAJON: &[u8] = b"State/Services/sesiones";
+const CAMINO_REGISTRO: &[u8] = b"State/Services/sesiones/registro";
 struct Registro {
     entradas: [[u8; ENTRADA_REGISTRO]; REGISTRO_MAX],
     total: usize,
     /// Las últimas que faltan por llevar al disco, y la asa del fichero (0 si no hay).
     pendientes: usize,
     asa: u32,
-    /// S6, S36: el registro común, en texto (`Estado:Registros/`): lo de aquí va también a `seguridad`, en llano.
+    /// S6, S36: el registro común, en texto (`State:Logs/`): lo de aquí va también a `seguridad`, en llano.
     texto: sd::Registro,
     /// El usuario de lo que se apunta ahora: el de quien pide en el mensaje que se atiende (lo pone el bucle).
     uid: u32,
-    /// Lo que manda la consola, ya en líneas del registro, hasta llevarlo a `Estado:Registros/consola` de una vez
+    /// Lo que manda la consola, ya en líneas del registro, hasta llevarlo a `State:Logs/consola` de una vez
     /// (cuando se llena o en la ronda, cada `RONDA_US`): una escritura por línea sería un viaje al servicio de archivos
     /// por cada una.
     consola: [u8; CONSOLA_TANDA],
@@ -299,7 +299,7 @@ impl Registro {
     }
 
     /// Lo que manda la consola (líneas enteras, como salen por la serie): cada una, con la hora y su programa, a la
-    /// tanda de `Estado:Registros/consola`.
+    /// tanda de `State:Logs/consola`.
     fn de_consola(&mut self, m: &[u8]) {
         let mut h = [0u8; 24];
         let hn = rg::hora(dashos::hora_ns(), dashos::ahora_us(), &mut h);
@@ -614,7 +614,7 @@ struct Ficha {
     desarrollo: bool,
 }
 
-/// S6b, rama `cuentas`: las cuentas y los grupos, leídos de `Estado:Cuentas/` al arrancar (`cargar_cuentas`) y
+/// S6b, rama `cuentas`: las cuentas y los grupos, leídos de `State:Accounts/` al arrancar (`cargar_cuentas`) y
 /// cambiados solo por las acciones de administrador de una tanda. Antes, fijas en el código (Ana y Carla, y Ana en
 /// `admin`). Solo las toca el hilo principal (el del aviso de memoria no las mira), siempre por `con_cuentas` y
 /// `cambiar_cuentas`, que no dejan salir referencias: así no hay dos préstamos a la vez.
@@ -662,7 +662,7 @@ fn es_admin(uid: u32) -> bool {
     con_cuentas(|c| c.es_admin(uid))
 }
 
-/// Rama `cuentas-2`: si toca el primer arranque (S6b): se leyó `Estado:Cuentas/usuarios` y no tiene ninguna cuenta, ni
+/// Rama `cuentas-2`: si toca el primer arranque (S6b): se leyó `State:Accounts/usuarios` y no tiene ninguna cuenta, ni
 /// buena ni mala (si hay líneas que no valen, algo se dañó: no se ofrece crear una administradora nueva encima). Se
 /// apaga al crear la primera.
 static PRIMER_ARRANQUE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
@@ -1121,7 +1121,7 @@ fn progdir_ayudante(raiz: u8, sub: &[u8], dir: &[u8], cuenta: Option<&[u8]>, cam
 fn tabla_de(f: &Ficha, asignaciones: &Tabla, progdir: u8) -> Tabla {
     let mut propia = Tabla::vacia();
     let lanzado = f.marca >= PRIMER_PID_PROPIO;
-    // S6b, S36: una aplicación encerrada ve `SYS:`, su cajón (`Datos:`) y, en modo de desarrollo, la capa del usuario.
+    // S6b, S36: una aplicación encerrada ve `SYS:`, su cajón (`Data:`) y, en modo de desarrollo, la capa del usuario.
     if lanzado && f.perfil == PERFIL_APLICACION {
         let _ = propia.poner_volumen(b"SYS", RAIZ_SYS, b"");
         if tiene_cuenta(f.uid) {
@@ -1171,7 +1171,7 @@ const RONDA_US: u64 = 2_000_000;
 const MARCA_MEMORIA: u64 = MARCA_COMPROBADOR | 3;
 /// S8: la respuesta del servicio `paq` a una tanda de paquetes (va al hueco del comprobador: o uno o el otro).
 const MARCA_PAQ: u64 = MARCA_COMPROBADOR | 4;
-/// La de lo que manda la consola (lo que sale por la serie), para `Estado:Registros/consola`: la llave se la da
+/// La de lo que manda la consola (lo que sale por la serie), para `State:Logs/consola`: la llave se la da
 /// `sesiones` al recibir su canal (`CONSOLA_SUSCRIBIR`), y nadie más la tiene.
 const MARCA_CONSOLA: u64 = MARCA_COMPROBADOR | 5;
 
@@ -1193,8 +1193,8 @@ fn cargar_paquetes(a: &Archivos) {
     let (bien, mal) = sp::cargar(texto);
     println!("  [sesiones] asignaciones de los paquetes de todos: {} (y {} que no valen)", bien, mal);
 }
-/// S49: al entrar la persona `uid`, las asignaciones de lo que instaló para ella (`Home:Paquetes/Paq/Asignaciones`, que
-/// escribe `Paq ... HOME` con sus permisos). Lo que no lleva a su `Home:Paquetes/` o tapa algo de la sesión no vale.
+/// S49: al entrar la persona `uid`, las asignaciones de lo que instaló para ella (`Home:Packages/Paq/Asignaciones`, que
+/// escribe `Paq ... HOME` con sus permisos). Lo que no lleva a su `Home:Packages/` o tapa algo de la sesión no vale.
 /// Lo que instale después lo ve al entrar otra vez (como las de todos, que se leen tras cada tanda).
 fn cargar_paquetes_de(uid: u32) {
     if !CON_DISCO.load(core::sync::atomic::Ordering::Relaxed) {
@@ -1351,7 +1351,7 @@ fn hora_s() -> u64 {
     if s < 1_767_225_600 { 0 } else { s }
 }
 
-/// S6b, rama `cuentas`: lee las cuentas de `Estado:Cuentas/` al arrancar. Lo que no vale se salta (las buenas se quedan)
+/// S6b, rama `cuentas`: lee las cuentas de `State:Accounts/` al arrancar. Lo que no vale se salta (las buenas se quedan)
 /// y se dice, aquí y en el registro de seguridad. Después, las borradas a las que se les acabó el plazo se borran del
 /// todo, con su volumen.
 fn cargar_cuentas(registro: &mut Registro) {
@@ -1365,7 +1365,7 @@ fn cargar_cuentas(registro: &mut Registro) {
             PRIMER_ARRANQUE.store(c.todas().count() == 0 && iu.malas == 0, core::sync::atomic::Ordering::Relaxed);
             let admins = con_cuentas(|c| c.admins());
             println!(
-                "  [sesiones] cuentas de Estado:Cuentas: {} ({} activas), {} grupos, {} administradores",
+                "  [sesiones] cuentas de State:Accounts: {} ({} activas), {} grupos, {} administradores",
                 c.todas().count(),
                 c.todas().filter(|x| x.activa()).count(),
                 c.grupos().count(),
@@ -1375,15 +1375,15 @@ fn cargar_cuentas(registro: &mut Registro) {
                 if inf.malas > 0 {
                     let motivo = if inf.cortada { "el fichero está cortado o dañado: se saltan; las buenas se quedan" } else { "se saltan; las buenas se quedan" };
                     println!("  [sesiones] cuentas: {} líneas de {} no valen (la primera, la {}){}; {}", inf.malas, f, inf.primera_mala, if inf.cortada { ", la última cortada" } else { "" }, motivo);
-                    registro.linea(rg::SEGURIDAD, b"sesiones", 0, "cuentas", format_args!("{} líneas de Estado:Cuentas/{} no valen (la primera, la {})", inf.malas, f, inf.primera_mala), motivo);
+                    registro.linea(rg::SEGURIDAD, b"sesiones", 0, "cuentas", format_args!("{} líneas de State:Accounts/{} no valen (la primera, la {})", inf.malas, f, inf.primera_mala), motivo);
                 }
             }
             if PRIMER_ARRANQUE.load(core::sync::atomic::Ordering::Relaxed) {
                 println!("  [sesiones] cuentas: no hay ninguna: primer arranque, guardian puede crear la primera");
-                registro.linea(rg::SEGURIDAD, b"sesiones", 0, "cuentas", format_args!("no hay cuentas: primer arranque"), "falta Estado:Cuentas/usuarios, o está vacío");
+                registro.linea(rg::SEGURIDAD, b"sesiones", 0, "cuentas", format_args!("no hay cuentas: primer arranque"), "falta State:Accounts/usuarios, o está vacío");
             } else if con_cuentas(|c| c.todas().count()) == 0 {
                 println!("  [sesiones] cuentas: ninguna vale: nadie puede entrar (y no es un primer arranque)");
-                registro.linea(rg::SEGURIDAD, b"sesiones", 0, "cuentas", format_args!("ninguna cuenta vale: nadie puede entrar"), "Estado:Cuentas/usuarios tiene líneas, pero ninguna se entiende");
+                registro.linea(rg::SEGURIDAD, b"sesiones", 0, "cuentas", format_args!("ninguna cuenta vale: nadie puede entrar"), "State:Accounts/usuarios tiene líneas, pero ninguna se entiende");
             }
         }
         Err(f) => {
@@ -1393,7 +1393,7 @@ fn cargar_cuentas(registro: &mut Registro) {
                 sd::Fallo::Disco(_) => "el servicio de archivos no lo dio",
             };
             println!("  [sesiones] cuentas: {}; nadie puede entrar", motivo);
-            registro.linea(rg::SEGURIDAD, b"sesiones", 0, "cuentas", format_args!("no lee las cuentas de Estado:Cuentas"), motivo);
+            registro.linea(rg::SEGURIDAD, b"sesiones", 0, "cuentas", format_args!("no lee las cuentas de State:Accounts"), motivo);
         }
     }
     // Las borradas que vencieron: fuera, con su volumen (si no se puede quitar el volumen, la cuenta se queda).
@@ -1416,7 +1416,7 @@ fn cargar_cuentas(registro: &mut Registro) {
     }
 }
 
-/// Escribe las dos listas en `Estado:Cuentas/`. Primero `usuarios`: si falla `grupos`, un miembro que aún no está se
+/// Escribe las dos listas en `State:Accounts/`. Primero `usuarios`: si falla `grupos`, un miembro que aún no está se
 /// salta al leer.
 fn guardar_cuentas() -> Result<(), sd::Fallo> {
     let mut b = [0u8; cu::MAX_FICHERO];
@@ -1482,7 +1482,7 @@ fn cambiar_cuenta(t: &Tanda, a: &tanda::Accion, abiertas: &[u32; 8], registro: &
 }
 
 /// Crea la cuenta nueva de la tanda: su volumen cifrado (con la contraseña que tecleó el administrador y un código de
-/// recuperación), la línea en `Estado:Cuentas/usuarios` y el código a `guardian`, que lo enseña para apuntarlo en papel
+/// recuperación), la línea en `State:Accounts/usuarios` y el código a `guardian`, que lo enseña para apuntarlo en papel
 /// (el programa que la pidió no lo ve). Si algo falla, como estaba: sin cuenta y sin volumen.
 fn crear_cuenta(t: &Tanda, a: &tanda::Accion, nueva: &mut ClaveNueva, canal_guardian: u32, registro: &mut Registro) -> (i32, u64) {
     let uid = match con_cuentas(|c| c.puede_crear(a.cuenta(), a.objetivo as u32, a.otro())) {
@@ -1820,8 +1820,8 @@ fn conceder(concedidos: &mut [Option<Concedido>], programa: &[u8], permiso: &[u8
     }
 }
 
-/// S6b, S36: lee lo concedido de su sitio y lo junta con lo que hay: con `uid`, el `Home:Prefs/Permisos/` de esa persona
-/// (al entrar); sin él, el `Estado:Prefs/Permisos/` del sistema (al arrancar). Lo que no es de `sesiones` (un fichero
+/// S6b, S36: lee lo concedido de su sitio y lo junta con lo que hay: con `uid`, el `Home:Prefs/Permissions/` de esa persona
+/// (al entrar); sin él, el `State:Prefs/Permissions/` del sistema (al arrancar). Lo que no es de `sesiones` (un fichero
 /// o un cajón que alguien puso a mano) no se lee, y queda dicho en el registro.
 fn cargar_permisos(uid: Option<u32>, concedidos: &mut [Option<Concedido>], registro: &mut Registro) {
     if !CON_DISCO.load(core::sync::atomic::Ordering::Relaxed) {
@@ -1847,7 +1847,7 @@ fn cargar_permisos(uid: Option<u32>, concedidos: &mut [Option<Concedido>], regis
     });
     let donde = cuenta.as_ref().map_or("sistema", |c| c.as_str());
     match r {
-        Ok(_) => println!("  [sesiones] permisos concedidos ({}): {} leídos de su Prefs/Permisos", donde, van),
+        Ok(_) => println!("  [sesiones] permisos concedidos ({}): {} leídos de su Prefs/Permissions", donde, van),
         Err(f) => {
             let motivo = match f {
                 sd::Fallo::Ajeno => "el fichero no es de sesiones (alguien lo escribió a mano): no se lee",
@@ -1861,9 +1861,9 @@ fn cargar_permisos(uid: Option<u32>, concedidos: &mut [Option<Concedido>], regis
     }
 }
 
-/// S6b, S36: escribe lo concedido en su sitio: lo de la persona `uid` en su `Home:Prefs/Permisos/` (si su volumen está
+/// S6b, S36: escribe lo concedido en su sitio: lo de la persona `uid` en su `Home:Prefs/Permissions/` (si su volumen está
 /// abierto; si no, queda en `por_guardar` hasta que entre) o, con un `uid` del sistema, todo lo del sistema en
-/// `Estado:Prefs/Permisos/`. Lo de serie (`SIN_PREGUNTAR`) no se escribe: vuelve solo al arrancar.
+/// `State:Prefs/Permissions/`. Lo de serie (`SIN_PREGUNTAR`) no se escribe: vuelve solo al arrancar.
 fn guardar_de(uid: u32, concedidos: &[Option<Concedido>], abiertas: &[u32; 8], por_guardar: &mut [u32; 8], registro: &mut Registro) {
     if !CON_DISCO.load(core::sync::atomic::Ordering::Relaxed) {
         return;
@@ -1893,7 +1893,7 @@ fn guardar_de(uid: u32, concedidos: &[Option<Concedido>], abiertas: &[u32; 8], p
         ("sistema", sd::guardar_permisos(ARCHIVOS_ALTAS, b"", pt::CAJON_SISTEMA.as_bytes(), lineas))
     };
     match r {
-        (donde, Ok(n)) => println!("  [sesiones] permisos concedidos ({}): {} escritos en su Prefs/Permisos", donde, n),
+        (donde, Ok(n)) => println!("  [sesiones] permisos concedidos ({}): {} escritos en su Prefs/Permissions", donde, n),
         (donde, Err(f)) => {
             println!("  [sesiones] permisos concedidos ({}): no se escriben ({:?})", donde, f);
             registro.linea(rg::SEGURIDAD, b"sesiones", uid, "permiso", format_args!("no escribe lo concedido de {}", donde), "el cajón no es de sesiones o el disco no lo deja; queda en memoria hasta que se reinicie");
@@ -2153,7 +2153,7 @@ fn nombre(n: &[u8; 16]) -> &str {
 }
 
 /// Si la ficha es de uno de los programas del sistema `nombres` (S10): solo con el nombre que da `inicio`. Lo lanzado
-/// desde el disco se llama como su fichero, y un `Programas/guardian` lanzado por la barra no es `guardian`.
+/// desde el disco se llama como su fichero, y un `Programs/guardian` lanzado por la barra no es `guardian`.
 fn es(f: &Ficha, nombres: &[&str]) -> bool {
     lanzables::del_sistema(f.marca, nombre(&f.nombre), nombres)
 }
@@ -2401,7 +2401,7 @@ fn principal() -> u64 {
     let mut lee_todo = [0u64; MAX_LEE_TODO];
     let mut topados = [(0u64, 0u64); MAX];
     let mut memoria_baja = false;
-    // S6b, S36: las personas con lo concedido aún sin escribir en su `Home:Prefs/Permisos/` (su volumen estaba cerrado).
+    // S6b, S36: las personas con lo concedido aún sin escribir en su `Home:Prefs/Permissions/` (su volumen estaba cerrado).
     let mut por_guardar = [0u32; 8];
     // El canal de la consola (copia sin marca de `inicio`), para `CONSOLA_SIGUE`; 0 si no hay.
     let mut consola = 0u32;
@@ -2414,15 +2414,15 @@ fn principal() -> u64 {
         registro.abrir_disco(a);
         // S6, S36: el registro común, con su cliente propio.
         match registro.texto.abrir(ARCHIVOS_ALTAS) {
-            Ok(()) => println!("  [sesiones] registro común en Estado:Registros/: seguridad, sistema y programas"),
+            Ok(()) => println!("  [sesiones] registro común en State:Logs/: seguridad, sistema y programas"),
             Err(e) => println!("  [sesiones] sin el registro común en el disco ({}): lo que se apunte se pierde", e),
         }
         registro.linea(rg::SISTEMA, b"sesiones", 0, "servicio", format_args!("en marcha"), "");
-        // S6b, rama `cuentas`: las cuentas, de `Estado:Cuentas/`, antes que nada que las mire.
+        // S6b, rama `cuentas`: las cuentas, de `State:Accounts/`, antes que nada que las mire.
         cargar_cuentas(&mut registro);
         // S8: las asignaciones de los paquetes de todos.
         cargar_paquetes(a);
-        // S6b, S36: lo concedido a los programas del sistema, en `Estado:Prefs/Permisos/`; y lo de antes, en el cajón
+        // S6b, S36: lo concedido a los programas del sistema, en `State:Prefs/Permissions/`; y lo de antes, en el cajón
         // de `sesiones`, se pasa a su sitio (el de cada persona, cuando entre).
         cargar_permisos(None, &mut concedidos, &mut registro);
         if leer_permisos(a, &mut concedidos) > 0 {
@@ -2438,7 +2438,7 @@ fn principal() -> u64 {
             if e == 0 {
                 let borrado = a.orden(dashos::protocolo::archivos::BORRAR, cajon, 0, 0, b"permisos").0;
                 a.orden(dashos::protocolo::archivos::CERRAR, cajon, 0, 0, b"");
-                println!("  [sesiones] lo concedido pasa a Prefs/Permisos; el fichero de antes, fuera: {}", borrado);
+                println!("  [sesiones] lo concedido pasa a Prefs/Permissions; el fichero de antes, fuera: {}", borrado);
             }
         }
     }
@@ -2731,7 +2731,7 @@ fn principal() -> u64 {
                     usadas = 1;
                     println!("  [sesiones] pasará las tandas de paquetes al servicio paq");
                 }
-                // La consola: se le da la llave por la que manda lo que sale por la serie (`Estado:Registros/consola`), y se
+                // La consola: se le da la llave por la que manda lo que sale por la serie (`State:Logs/consola`), y se
                 // guarda su canal para decirle cuándo puede mandar la tanda siguiente.
                 if nombre(&quien) == "consola" && consola == 0 {
                     consola = ll[0];
@@ -2740,7 +2740,7 @@ fn principal() -> u64 {
                     let mut o = [0u8; 4];
                     o.copy_from_slice(&CONSOLA_SUSCRIBIR.to_le_bytes());
                     if llave != 0 && dashos::canal_escribir(ll[0], &o, &[llave]) == 0 {
-                        println!("  [sesiones] apunta la consola en Estado:Registros/consola");
+                        println!("  [sesiones] apunta la consola en State:Logs/consola");
                     } else {
                         if llave != 0 {
                             dashos::cerrar(llave);
@@ -2829,7 +2829,7 @@ fn principal() -> u64 {
                     let (nl, cl) = (u32_en(4) as usize, u32_en(8) as usize);
                     // U6: entrar en una sesión que ya está abierta (detrás) es volver a ella: la contraseña se comprueba
                     // sin tocar el volumen.
-                    // S6b, rama `cuentas`: la cuenta por su nombre exacto, de `Estado:Cuentas/usuarios`: para entrar y volver,
+                    // S6b, rama `cuentas`: la cuenta por su nombre exacto, de `State:Accounts/usuarios`: para entrar y volver,
                     // activa (una borrada no entra); para salir, la que sea. Su contraseña es la de su volumen.
                     let la_cuenta = m.get(12..12 + nl).and_then(|u| {
                         if u32_en(0) == SALIR { con_cuentas(|c| c.todas().find(|x| x.nombre.bytes() == u).map(|x| (x.uid, x.volumen))) } else { para_entrar(u) }
@@ -2924,7 +2924,7 @@ fn principal() -> u64 {
                                         println!("  [sesiones] enciende la caja Linux al entrar {}: {}", vol.as_str(), r);
                                         // Su `RAM:`, con `T:` y `ENV:`, antes de que corra nada suyo.
                                         grupos_sesion[i] = ram_entrar(uid, vol.as_str(), &fichas, t_entrar);
-                                        // S6b, S36: lo que concedió, de su `Home:Prefs/Permisos/`; y lo que se le concedió
+                                        // S6b, S36: lo que concedió, de su `Home:Prefs/Permissions/`; y lo que se le concedió
                                         // con el volumen cerrado, ahí.
                                         cargar_permisos(Some(uid), &mut concedidos, &mut registro);
                                         cargar_paquetes_de(uid);
@@ -2993,11 +2993,11 @@ fn principal() -> u64 {
                     let como = if abrir { 0 } else { u32_en(8) };
                     let nl = u32_en(4) as usize;
                     let camino = m.get(12..12 + nl).unwrap_or(b"");
-                    // S10: la barra lanza solo de `Programas/`, como la persona que está delante (nunca como sistema, ni
+                    // S10: la barra lanza solo de `Programs/`, como la persona que está delante (nunca como sistema, ni
                     // como otra), y solo si hay alguien delante.
                     let barra = !abrir && yo.is_some_and(|f| es(&f, LANZADORES)) && como == 0 && activa != 0 && lanzables::lanzable(camino);
                     // S6b, S36: abre encerrado un programa de una persona con su sesión abierta (el Shell y lo que lanza),
-                    // nunca uno encerrado, y solo lo instalado (`Programas/`), con su identidad: la de un programa suelto
+                    // nunca uno encerrado, y solo lo instalado (`Programs/`), con su identidad: la de un programa suelto
                     // (perfil "suelto", sin identidad propia aún) no se abre así.
                     let abre = abrir && yo.is_some_and(|f| f.uid >= PRIMERA_PERSONA && f.perfil == PERFIL_LIBRE && abiertas.contains(&f.uid)) && lanzables::de_programas(camino);
                     let guardian = abre || barra || (!abrir && yo.is_some_and(|f| es(&f, GUARDIANES)) && (como == 0 || abiertas.contains(&como)));
@@ -3305,7 +3305,7 @@ fn principal() -> u64 {
                         let lanzado = f.progdir[0] != 0;
                         let (sys, home, progdir) = if lanzado { (RAIZ_SYS, RAIZ_HOME, 0) } else { (SIN_RAIZ, SIN_RAIZ, SIN_RAIZ) };
                         poner(b"SYS", sys, b"", b"");
-                        poner(b"Programas", sys, b"", b"Programas");
+                        poner(b"Programs", sys, b"", b"Programs");
                         if let Some(vol) = volumen_de(f.uid) {
                             poner(b"Home", home, vol.bytes(), b"");
                         }
@@ -4010,7 +4010,7 @@ fn principal() -> u64 {
                     // S6b, rama `cuentas`: detrás, si la tanda crea una cuenta, su contraseña (largo u32 y la contraseña).
                     let ln = u32_en(16 + lu + lc) as usize;
                     let otra = m.get(20 + lu + lc..20 + lu + lc + ln).filter(|o| o.len() <= 128).unwrap_or(b"");
-                    // Un administrador (activo, del grupo `admin` de `Estado:Cuentas/grupos`) con su contraseña buena: la
+                    // Un administrador (activo, del grupo `admin` de `State:Accounts/grupos`) con su contraseña buena: la
                     // comprueba `sesiones` con su volumen, sin abrirlo.
                     // S36, decisión 1: la contraseña de una tanda: con la buena de un administrador, se hace la lista
                     // enseñada, en orden; si no, nada.
@@ -4487,7 +4487,7 @@ fn principal() -> u64 {
                     };
                     if estado != BIEN {
                         println!("  [sesiones] {} pide guardar ENV:{:?} en ENVARC:: {}", nombre(&quien), core::str::from_utf8(&fichero[..fichero.len().min(64)]).unwrap_or("?"), estado);
-                        // Lo negado, al registro común (`Estado:Registros/seguridad`, clase "ajustes"), con el porqué.
+                        // Lo negado, al registro común (`State:Logs/seguridad`, clase "ajustes"), con el porqué.
                         let porque = match estado {
                             PROTEGIDO => "no es un ajuste suyo",
                             -3 => "el nombre sale del cajón de los ajustes o no vale",

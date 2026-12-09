@@ -21,7 +21,7 @@
 //! - **Panel del escritorio** (trasfondo, como TrasfondoPrefs): si se enseña, la esquina, el intervalo, las gráficas y
 //!   qué bloques. Se guarda en `Prefs/monitor` y se le dice al fondo ("monitor"), que lo relee.
 //! - **Acerca de**: la versión, cuánto lleva encendido, la fecha y hora (UTC, A14) y cuántos procesos hay.
-//! - **Cuentas** (rama `cuentas-2`, el `Usuarios` de S4b; la última): quién usa el equipo, de `Estado:Cuentas/`, con
+//! - **Cuentas** (rama `cuentas-2`, el `Usuarios` de S4b; la última): quién usa el equipo, de `State:Accounts/`, con
 //!   su número, sus grupos y si está borrada (hasta cuándo se puede devolver). Crear una cuenta (el nombre, en el
 //!   campo), borrarla o devolverla y ponerla o quitarla de un grupo son acciones de la tanda de administrador (S36): la
 //!   ventana del sistema pide la contraseña de un administrador (y, al crear, la de la cuenta nueva, y enseña su código
@@ -505,7 +505,7 @@ struct FilaCuenta {
     grupos: Vec<String>,
 }
 
-/// Rama `cuentas-2`: las cuentas de `Estado:Cuentas/` (que leen todos), como filas en llano y por nombre. Sin poder
+/// Rama `cuentas-2`: las cuentas de `State:Accounts/` (que leen todos), como filas en llano y por nombre. Sin poder
 /// leerlas, una fila que lo dice.
 fn cuentas() -> (Vec<String>, Vec<FilaCuenta>) {
     use dashos::cuentas as cu;
@@ -1659,7 +1659,7 @@ struct VistaMonitor {
     filas: Vec<monitor::Visto>,
     medido: u64,
     sin_datos: bool,
-    /// S6b, rama `cuentas`: el nombre de cada usuario, de `Estado:Cuentas/usuarios` (se lee al abrir el monitor).
+    /// S6b, rama `cuentas`: el nombre de cada usuario, de `State:Accounts/usuarios` (se lee al abrir el monitor).
     nombres: Vec<(u32, String)>,
 }
 
@@ -1685,7 +1685,7 @@ fn usuario(uid: u32, nombres: &[(u32, String)]) -> String {
     }
 }
 
-/// S6b, rama `cuentas`: los nombres de las cuentas, de `Estado:Cuentas/usuarios` (que leen todos), por la raíz del disco.
+/// S6b, rama `cuentas`: los nombres de las cuentas, de `State:Accounts/usuarios` (que leen todos), por la raíz del disco.
 /// Sin él, ninguno (salen por su número).
 fn nombres_de_cuentas() -> Vec<(u32, String)> {
     use dashos::protocolo::archivos as a;

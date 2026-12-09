@@ -223,7 +223,7 @@ pub extern "C" fn dash_con_args() -> *const c_char {
     consola().args.as_ptr() as *const c_char
 }
 
-/// El nombre con que lo llamaron ("SYS:Programas/eco"): "" si no se dijo.
+/// El nombre con que lo llamaron ("SYS:Programs/eco"): "" si no se dijo.
 #[unsafe(no_mangle)]
 pub extern "C" fn dash_con_nombre() -> *const c_char {
     consola().nombre.as_ptr() as *const c_char

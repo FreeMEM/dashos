@@ -496,7 +496,7 @@ fn sesion_en_ingles() {
     assert!(!i.poner(&mut d, &P, "otro", 1));
     assert_eq!(P.texto(1, "Abrir"), "Abrir");
     let antes = d.pedidos.len();
-    assert!(i.catalogo(&mut d, "../../Estado/x", 0, "español").is_none());
+    assert!(i.catalogo(&mut d, "../../State/x", 0, "español").is_none());
     assert!(i.catalogo(&mut d, "", 0, "español").is_none());
     assert_eq!(d.pedidos.len(), antes);
 }
@@ -652,7 +652,7 @@ fn sesion_zona_rota_o_que_no_existe() {
         vec![0xff, 0xfe, 0x00, 0x41],
         b"Europe/Madrid\xc3".to_vec(),
         vec![0; 200],
-        b"../../Estado/RAM/Ana/zona".to_vec(),
+        b"../../State/RAM/Ana/zona".to_vec(),
         [b"Europe/Madrid\n".as_slice(), &[b'#'; MAX_ZONA]].concat(),
     ];
     for malo in malos {

@@ -10,7 +10,7 @@
 //!   las peticiones, las comprueba y se las pasa al xHCI. **Sin IOMMU y en cualquier máquina**: el dominio no ve ningún
 //!   registro ni hace DMA; solo pide transferencias, y cada una se comprueba aquí y en el xHCI.
 //! - **La máquina**: una vCPU, `RAM_MB` de RAM, el PL011 (su consola: cada línea va al registro del kernel con "linux: "
-//!   delante y al fichero del dominio en `Estado:Registros/dominio-red`, por `sesiones`), el canal con DashOS
+//!   delante y al fichero del dominio en `State:Logs/dominio-red`, por `sesiones`), el canal con DashOS
 //!   (`caja_vmm::dominio::canal`), la ventana y el tubo.
 //! - **El transporte**: el servicio contesta al conductor (info, funciones, la ventana, las colas, el estado) con lo
 //!   que el dominio ofreció por su canal, ya comprobado, y pone la memoria de las colas del conductor en el dominio

@@ -1,4 +1,4 @@
-//! S10: un programa del disco (`Programas/avisa`) que avisa. Lo lanza la barra como la persona que está delante: pide
+//! S10: un programa del disco (`Programs/avisa`) que avisa. Lo lanza la barra como la persona que está delante: pide
 //! la llave de `avisos` a `sesiones` (permiso fijo, `PERMISOS`) y manda un aviso. Llave 1: su canal con `sesiones`.
 
 #![no_std]

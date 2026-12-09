@@ -86,7 +86,8 @@ nombres. Se hace en pasos, cada uno con su PR:
    también el de antes. Los comentarios tras `;` se quedan como están. El indicador y el perfil están en la tabla del
    traductor (que los pone también en `ENV:`, donde nadie los lee); el historial, no.
 6. Los cajones y volúmenes, en dos partes (la tabla, abajo). 6a, hecho: los cajones que no son volúmenes ni `Estado`; los
-   de la persona los pasa `sesiones` al entrar ella. 6b: los volúmenes, `Estado` y lo concedido (`Prefs/Permisos`).
+   de la persona los pasa `sesiones` al entrar ella. 6b, hecho: los volúmenes, `Estado` y lo concedido (`Prefs/Permisos`);
+   los del sistema los pasa el servicio de archivos al montar el disco.
 
 ### Cómo se pasa lo guardado
 
@@ -149,10 +150,16 @@ Cómo se pasa cada uno:
   PC. Si está el viejo y no el nuevo, el viejo cambia de nombre con todo dentro; si están los dos, no se toca nada y se
   dice por el puerto serie ("están Home:X y Home:Y; no se mezclan"). Los nombres van en UTF-8 compuesto, como los
   escribe DashOS (`ú`, un carácter).
-- **Leer los dos**: un camino guardado en un ajuste con el cajón de antes se lee con el de ahora.
-- **Al arrancar** (6b): se renombra antes de que nadie lo abra. `inicio` da raíces como `Estado/Servicios/<servicio>` al
-  lanzar los servicios, antes que `sesiones`: lo tiene que hacer el servicio de archivos al montar el disco, o `inicio`
-  antes de lanzar.
+- **Leer los dos**: un camino guardado en un ajuste con el cajón de antes se lee con el de ahora. En 6b, las asignaciones
+  de Paq (`NOMBRE=Paquetes:Saludo`, `NOMBRE=Home:Paquetes/Mio`): `sesiones` las lee con el de ahora
+  (`cajones_ingles::asignacion_al_dia`) hasta que Paq las vuelve a escribir (el servicio, al arrancar; la orden, en la
+  siguiente transacción).
+- **Al arrancar** (6b): se renombra antes de que nadie lo abra. `inicio` da raíces como `State/Services/<servicio>` y
+  `Packages` al lanzar los servicios, antes que `sesiones`. Lo hace el servicio de archivos al montar el disco (decidido
+  al hacer 6b): tras comprobarlo y antes de leer la primera orden, así que ningún alta llega antes. `inicio` tendría que
+  esperar al servicio y pedírselo con una orden nueva; el servicio ya tiene el disco abierto y no depende de nadie. La
+  tabla es `SISTEMA`, en `usuario/src/cajones_ingles.rs`, con el mismo paso que al entrar (si están los dos, no se toca
+  nada y se dice por la serie: "están SYS:Estado y SYS:State; no se mezclan"). Con el disco de solo lectura no se toca.
 
 | Antes | Ahora | Quién lo crea | Sitios (en `main`, sin bitácoras) | En un disco instalado | Paso |
 |---|---|---|---|---|---|
@@ -168,12 +175,20 @@ Cómo se pasa cada uno:
 | `Home:Música`, `Home:Imágenes` | `Home:Music`, `Home:Pictures` | `sesiones` al entrar (las raíces de la caja Amiga, que se crean si faltan) | 19 en 9 | al entrar | 6a |
 | `Home:Descargas` | `Home:Downloads` | la caja Linux (`ficheros_caja.rs`, si falta) | unas 10 en 4 | al entrar (antes de que se encienda la caja) | 6a |
 | `Home:.Papelera` (`archivos`, `info`) | `Home:.Trash` (`files`, `info`) | el explorador, si falta; la caja Amiga, `.Papelera/amiga` | 22 en 7 | al entrar (`.Papelera` y después `.Trash/archivos`) | 6a |
-| `Home:Prefs/Permisos` | `Home:Prefs/Permissions` | `sesiones` (cajón suyo: si falta, lo crea vacío al leer) | 50 en 10, con el de `Estado` | al entrar, antes de leerlo | 6b, con el de `Estado`: comparten el código (`permisos_texto`) y el del sistema vive en `Estado` |
-| `Estado` (`Cuentas`, `Registros`, `Servicios`, `Prefs/Permisos`) | `State` (`Accounts`, `Logs`, `Services`, `Prefs/Permissions`) | la imagen, y se escribe en uso: las cuentas, el registro, lo concedido del sistema, los cajones de los servicios | unas 430 líneas en 60 ficheros (`Estado`); `Cuentas` y `Registros`, cientos más | al arrancar | 6b |
-| `Paquetes:` (`SYS:Paquetes`, `Home:Paquetes`) | `Packages:` | la imagen; lo escribe `paq` (lo instalado para todos) y, en el `Home:`, la persona (S49) | 132 en 21 | al arrancar el de `SYS:`, al entrar el de `Home:`; los caminos de `Paq/Asignaciones`, leer los dos | 6b |
-| `Programas:` (`SYS:Programas`) | `Programs:` | la imagen | 214 en 50 | imagen | 6b |
-| `Datos:` | `Data:` | la tabla de nombres de un programa encerrado (su `Home:Apps/<programa>`) | 44 en 21 | nada en el disco: es un nombre de la tabla | 6b |
+| `Home:Prefs/Permisos` | `Home:Prefs/Permissions` | `sesiones` (cajón suyo: si falta, lo crea vacío al leer) | 50 en 10, con el de `Estado` | al entrar, antes de leerlo (`cajones_mudar` va antes de `cargar_permisos`) | 6b, hecho |
+| `Estado` (`Cuentas`, `Registros`, `Servicios`, `Prefs/Permisos`) | `State` (`Accounts`, `Logs`, `Services`, `Prefs/Permissions`) | la imagen, y se escribe en uso: las cuentas, el registro, lo concedido del sistema, los cajones de los servicios | unas 430 líneas en 60 ficheros (`Estado`); `Cuentas` y `Registros`, cientos más | al arrancar, el servicio de archivos (`SISTEMA`). Lo de dentro que no está en la tabla (`Paq/Repositorios`, `Paq/Claves`, los ficheros de `Accounts` y `Logs`) se queda con su nombre | 6b, hecho |
+| `Paquetes:` (`SYS:Paquetes`, `Home:Paquetes`) | `Packages:` | la imagen; lo escribe `paq` (lo instalado para todos) y, en el `Home:`, la persona (S49) | 132 en 21 | al arrancar el de `SYS:` (`SISTEMA`), al entrar el de `Home:` (`HOME`); los caminos de `Paq/Asignaciones`, leer los dos | 6b, hecho |
+| `Programas:` (`SYS:Programas`) | `Programs:` | la imagen | 214 en 50 | imagen (el dock guarda los fijados por su nombre, sin el cajón) | 6b, hecho |
+| `Datos:` | `Data:` | la tabla de nombres de un programa encerrado (su `Home:Apps/<programa>`) | 44 en 21 | nada en el disco: es un nombre de la tabla | 6b, hecho |
 
-Fuera de la lista, con nombres en castellano aún: `Home:Linux/Documentos`, `Música`, `Imágenes` y `Vídeos` (las carpetas
+Cómo se probó 6b: las pruebas en el PC de las tablas, del paso y de las asignaciones (`cajones_ingles.rs`); y el disco de
+las pruebas trae `SYS:Paquetes` y el `Home:Paquetes` de Ana (con sus asignaciones escritas con `Home:Paquetes/`), que
+pasan al arrancar y al entrar, y un `SYS:Estado` de antes junto al `State` de ahora, que no se mezclan.
+
+Los nombres nuevos (`State`, `Programs`, `Data`, `Packages`) quedan reservados, con los de antes, para las cuentas y las
+asignaciones de los paquetes.
+
+Fuera de la lista, con nombres en castellano aún: `SYS:Amiga/Programas` (los programas de AmigaOS del usuario) y
+`SYS:Prefs/Menu/Linux/Programas`; `Home:Linux/Documentos`, `Música`, `Imágenes` y `Vídeos` (las carpetas
 de usuario de la caja Linux, `tools/caja_linux_invitado.py`); `SYS:Prefs/Network/hora` y `registro`; `SYS:Prefs/fuente`,
 `amigaos`, `programas-amiga` y `Menu`; y en el disco de las pruebas `SYS:Imagenes` y `Amiga:Iconos` (datos de prueba).

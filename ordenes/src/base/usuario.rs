@@ -2,7 +2,7 @@
 //! cambiar grupos es una acción de administrador: la orden arma la tanda y la pide a `sesiones`, y la ventana del
 //! sistema (`guardian`) enseña la lista entera y pide la contraseña de un administrador una vez (S36, decisión 1).
 //!
-//! - `User` o `User LIST`: las cuentas de `Estado:Cuentas/usuarios`, con su número, su nombre completo, sus
+//! - `User` o `User LIST`: las cuentas de `State:Accounts/usuarios`, con su número, su nombre completo, sus
 //!   grupos y si están borradas (y hasta cuándo se pueden devolver).
 //! - `User CREATE Berta "Berta Gil" +admin`: una cuenta nueva con su volumen cifrado (su `Home:`) y, si se pide, en
 //!   unos grupos, todo en la misma tanda. Su contraseña se teclea en la ventana del sistema, y allí sale su código de
@@ -24,10 +24,10 @@ use dashos::cuentas as cu;
 use dashos::tanda;
 
 /// Dónde están las cuentas, para leerlas (todos las leen; solo `sesiones` las escribe).
-const USUARIOS: &str = "SYS:Estado/Cuentas/usuarios";
-const GRUPOS: &str = "SYS:Estado/Cuentas/grupos";
+const USUARIOS: &str = "SYS:State/Accounts/usuarios";
+const GRUPOS: &str = "SYS:State/Accounts/grupos";
 
-/// Las cuentas de `Estado:Cuentas/`, como las lee `sesiones`. `None` si no se pueden leer.
+/// Las cuentas de `State:Accounts/`, como las lee `sesiones`. `None` si no se pueden leer.
 fn leer(o: &mut Orden) -> Option<cu::Cuentas> {
     let u = match o.s.leer_entero(USUARIOS, cu::MAX_FICHERO + 1) {
         Ok(b) => b,

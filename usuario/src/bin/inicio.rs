@@ -43,17 +43,17 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     ("selector", 1000, 1000, 2, ""),
     // S10c: el centro de control, para ver cuánto ocupa el disco (INFO): sin derechos. S44, parte 2c: su raíz 0 es un
     // cajón suyo vacío (sin raíz no hay alta); sus ajustes van en `ENV:` y su `Home:` se lo da `sesiones` al entrar.
-    ("centro", 1000, 1000, 0, "Estado/Servicios/centro"),
-    // S10: la barra, para listar los programas de su lanzador: del sistema, sin derechos y encerrada en `Programas`.
+    ("centro", 1000, 1000, 0, "State/Services/centro"),
+    // S10: la barra, para listar los programas de su lanzador: del sistema, sin derechos y encerrada en `Programs`.
     // Lanzar no lo hace ella: lo hace `sesiones`, como la persona que está delante.
-    ("barra", 1, 1, 0, "Programas"),
+    ("barra", 1, 1, 0, "Programs"),
     // S27: el dock, para leer sus ajustes (`ENV:Desktop/dock` y `osd`): de Ana y sin derechos. S44, parte 2: no lee
     // nada de su raíz 0, que es un cajón suyo vacío (sin raíz no hay alta); el disco para leer y el `RAM:` de la sesión
     // se los ponen `RAICES_DE_MAS` y `sesiones`, y lo que guarda va por `sesiones`.
-    ("dock", 1000, 1000, 0, "Estado/Servicios/dock"),
+    ("dock", 1000, 1000, 0, "State/Services/dock"),
     // C3: el fondo de escritorio, para leer las imágenes y su ajuste. S44, parte 2c: como el centro, un cajón suyo vacío;
     // los fondos, de `SYS:Wallpapers` y del `Home:` que le da `sesiones` al entrar; su ajuste, de `ENV:`.
-    ("fondo", 1000, 1000, 0, "Estado/Servicios/fondo"),
+    ("fondo", 1000, 1000, 0, "State/Services/fondo"),
     // S10: el Workbench, de Ana (1000), con el derecho de repartir, como el selector: al empezar se cede a sí mismo el
     // disco solo para leer (raíz 1, "Sistema") y `C` para leer y escribir (raíz 2, "Home" provisional), y solo va por
     // ellas.
@@ -68,25 +68,25 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     // el disco va aparte, solo para leer (`RAICES_DE_MAS`), y es su `SYS:`. Así el servicio niega escribir en el disco
     // aunque alguien se hiciera con la caja. Provisional, como todo `FICHAS`: con `sesiones`, su cajón será
     // `Home:Apps/<paquete>` (S6b, S47).
-    ("caja-amiga", 1000, 1000, 0, "Estado/Servicios/caja-amiga"),
+    ("caja-amiga", 1000, 1000, 0, "State/Services/caja-amiga"),
     // M7 (`docs/CHIPS_LOOP.md`): la máquina entera de la caja Amiga, de Ana y sin derechos. La lanza el kernel antes de
     // que entre nadie, así que no tiene el `Home:` de una persona: S44, parte 2, su raíz 0 es su cajón, que hace de su
     // `Home:` hasta que la lance `sesiones` como la persona. Lee de ahí su ajuste (`ENVARC:Amiga/machine`) y la ROM que
     // dice. El disco, solo para leer (`RAICES_DE_MAS`): su `SYS:`, con lo de fábrica.
-    ("caja-maquina", 1000, 1000, 0, "Estado/Servicios/caja-maquina"),
+    ("caja-maquina", 1000, 1000, 0, "State/Services/caja-maquina"),
     // Todo es una caja, tarea 4: la caja Linux, de Ana y sin derechos, para las carpetas compartidas (virtio-fs). Su
     // raíz 0 es un cajón suyo vacío (sin raíz no hay alta); el `Home:` se lo da `sesiones` al entrar (`RECIBEN_HOME`),
     // y el invitado solo ve las carpetas de `Home:Prefs/Linux/compartidas` (`ficheros_caja.rs`).
-    ("caja-linux", 1000, 1000, 0, "Estado/Servicios/caja-linux"),
+    ("caja-linux", 1000, 1000, 0, "State/Services/caja-linux"),
     // kit-c: la prueba de las ventanas de Dash, de Ana, sin derechos y encerrada en su cajón: lee su catálogo de
     // `Locale/Catalogs` de ahí (LOCALE:, provisional hasta las asignaciones).
-    ("dash-ventana", 1000, 1000, 0, "Estado/Servicios/dash-ventana"),
+    ("dash-ventana", 1000, 1000, 0, "State/Services/dash-ventana"),
     // S13: el servicio de red, para leer lo que se configura en `Prefs/Network` del disco del sistema (`hosts` y `hora`):
     // del sistema, sin derechos y encerrado ahí.
     ("red", 1, 1, 0, "Prefs/Network"),
-    // S8 (rama `paq`): el servicio de paquetes, del sistema (usuario 2, el dueño de `Paquetes`), con su raíz 0 en
-    // `Paquetes` para leer y escribir: es el único que escribe ahí.
-    ("paq", 2, 2, 0, "Paquetes"),
+    // S8 (rama `paq`): el servicio de paquetes, del sistema (usuario 2, el dueño de `Packages`), con su raíz 0 en
+    // `Packages` para leer y escribir: es el único que escribe ahí.
+    ("paq", 2, 2, 0, "Packages"),
 ];
 /// Raíces de más en el alta de archivos (U2, S6b capa 2): programa, hueco (1 a 15), tope (4 leer, 6 leer y escribir) y
 /// camino desde la raíz del disco.
@@ -95,7 +95,7 @@ const RAICES_DE_MAS: &[(&str, u8, u8, &str)] = &[
     ("caja-amiga", 1, 4, ""),
     // S28 (decisión del usuario del 2026-11-13): la papelera de la caja Amiga, junto a su cajón y fuera de su alcance:
     // lo que borra va ahí (`HUECO_PAPELERA`). Provisional, como su cajón.
-    ("caja-amiga", dashos::protocolo::archivos::HUECO_PAPELERA, 6, "Estado/Servicios/caja-amiga.papelera"),
+    ("caja-amiga", dashos::protocolo::archivos::HUECO_PAPELERA, 6, "State/Services/caja-amiga.papelera"),
     // S13: los ajustes del sistema, solo para leer, para la barra: de ahí saca la zona horaria (`Prefs/timezone`).
     ("barra", 1, 4, "Prefs"),
     // S43: y el disco entero, solo para leer: los iconos de los programas de las cajas en su menú (los `.info` del
@@ -106,7 +106,7 @@ const RAICES_DE_MAS: &[(&str, u8, u8, &str)] = &[
     // porque `RAM:` es un volumen en memoria que no existe hasta que entra su usuario: se la pone `sesiones` entonces
     // (`LEEN_IDIOMA`), como al Workbench. `sesiones` le pone los dos volúmenes en su tabla de nombres.
     ("centro", 1, 4, ""),
-    // S8: y el disco, solo para leer (su `SYS:`): los repositorios y `SYS:Estado/Paq` (la lista y las claves).
+    // S8: y el disco, solo para leer (su `SYS:`): los repositorios y `SYS:State/Paq` (la lista y las claves).
     ("paq", 1, 4, ""),
     // S27: el dock, igual: los ajustes de fábrica (`SYS:Prefs/Env-Archive`) antes de entrar nadie.
     ("dock", 1, 4, ""),
@@ -130,7 +130,7 @@ const SIGUEN_SESIONES: &[&str] = &["compositor", "sonido", "avisos"];
 /// un administrador (la acción "instalar-sistema" de una tanda).
 /// S8: y el servicio `paq`: solo `sesiones` le manda las tandas de paquetes ya confirmadas.
 /// La consola: `sesiones` le da por ahí la llave por la que le manda lo que sale por la serie, para apuntarlo en
-/// `Estado:Registros/consola` (lo contó el usuario, 2026-12-03).
+/// `State:Logs/consola` (lo contó el usuario, 2026-12-03).
 /// S43: y el explorador: `sesiones` le pasa lo que se busca en los archivos desde el menú de la barra
 /// (`BUSCAR_ARCHIVOS`).
 const A_SESIONES: &[&str] = &["selector", "instalador", "paq", "consola", "explorador"];

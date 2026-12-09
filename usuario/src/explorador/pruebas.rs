@@ -65,7 +65,7 @@ const RAIZ_HOME: u32 = 2;
 
 impl Falso {
     /// Un disco con: C (Home de Ana) con nota.txt, Fotos/{a.png, b.png}, Privado/carta.txt; DeCarla (0700, de Carla) con
-    /// secreto.txt; Programas/hola.
+    /// secreto.txt; Programs/hola.
     fn nuevo() -> Self {
         let raiz = Nodo { nombre: String::new(), cajon: true, datos: vec![], hijos: vec![], padre: 0, dueno: 1000, modo: 0o755, bits: 0, vivo: true };
         let mut f = Falso { nodos: vec![raiz], asas: BTreeMap::new(), siguiente: 16, ventana: vec![0; 4096], yo: 1000, cabe: 1 << 20, peticiones: 0 };
@@ -78,7 +78,7 @@ impl Falso {
         f.anadir(p, "carta.txt", false, b"querida Ana", 1000, 0o600);
         let carla = f.anadir(0, "DeCarla", true, b"", 1001, 0o700);
         f.anadir(carla, "secreto.txt", false, b"de Carla", 1001, 0o600);
-        let pr = f.anadir(0, "Programas", true, b"", 1, 0o755);
+        let pr = f.anadir(0, "Programs", true, b"", 1, 0o755);
         f.anadir(pr, "hola", false, b"\x7fELF", 1, 0o755);
         // Las raíces: Sistema (el disco, solo leer) y Home (C, leer y escribir).
         f.asas.insert(RAIZ_SISTEMA, (0, false));
@@ -615,10 +615,10 @@ fn por_sistema_no_se_escribe() {
     let mut t = Trabajo::nuevo(Tarea::Copiar, vec![el(home(&[]), "nota.txt", false)], Some(Lugar::raiz(RAIZ_SISTEMA)), None, vec![1, 2]);
     hasta_el_final(&mut t, &mut f);
     assert_eq!(t.errores.len(), 1);
-    let mut t = Trabajo::nuevo(Tarea::Borrar, vec![el(Lugar { raiz: RAIZ_SISTEMA, nombres: vec!["Programas".into()] }, "hola", false)], None, None, vec![1, 2]);
+    let mut t = Trabajo::nuevo(Tarea::Borrar, vec![el(Lugar { raiz: RAIZ_SISTEMA, nombres: vec!["Programs".into()] }, "hola", false)], None, None, vec![1, 2]);
     hasta_el_final(&mut t, &mut f);
     assert_eq!(t.errores.len(), 1);
-    assert!(f.en("Programas/hola").is_some());
+    assert!(f.en("Programs/hola").is_some());
 }
 
 #[test]

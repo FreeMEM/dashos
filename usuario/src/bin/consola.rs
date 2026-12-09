@@ -3,7 +3,7 @@
 //! el puerto serie y todo sale por aquí.
 //!
 //! Con `sesiones` (llave 3, su canal "consola", si lo tiene): lo mismo va también al registro común, al fichero
-//! `Estado:Registros/consola`, para que no se pierda al apagar (lo contó el usuario, 2026-12-03). `sesiones` manda por
+//! `State:Logs/consola`, para que no se pierda al apagar (lo contó el usuario, 2026-12-03). `sesiones` manda por
 //! ese canal una llave (`CONSOLA_SUSCRIBIR`) y desde entonces la consola le manda por ella tandas de líneas enteras en
 //! un objeto de memoria: lo de antes que aún guarde (el arranque) y lo que vaya saliendo. Una tanda cada vez: la
 //! siguiente, cuando `sesiones` dice que acabó con la anterior (`CONSOLA_SIGUE`). Así la consola nunca ocupa más de un
@@ -113,7 +113,7 @@ fn hilo_suscripcion(_: u64) -> u64 {
             }
             PUEDE.store(1, Ordering::Release);
             // Esta línea despierta al hilo principal, que manda lo que tenga guardado.
-            dashos::println!("  [consola] lo que sale por aquí se apunta también en Estado:Registros/consola");
+            dashos::println!("  [consola] lo que sale por aquí se apunta también en State:Logs/consola");
             continue;
         }
         if k == 0 && orden == Some(CONSOLA_SIGUE) {

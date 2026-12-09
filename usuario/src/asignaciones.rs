@@ -9,7 +9,7 @@
 //!
 //! ```text
 //! *SYS=@1            un volumen: la raíz 1 del servicio de archivos
-//! *Programas=@1/Programas   un volumen con subcamino
+//! *Programs=@1/Programs   un volumen con subcamino
 //! PROGDIR=@0         la única asignación con raíz directa (la pone `sesiones`)
 //! C=Home:C,SYS:C     una asignación con dos capas, que se prueban en orden
 //! ```
@@ -564,9 +564,9 @@ pub const DE_SESION: &[&[u8]] = &[
     b"HELP=SYS:Locale/Help",
     b"ENV=RAM:Env",
     b"T=RAM:T",
-    b"Programas=SYS:Programas",
+    b"Programs=SYS:Programs",
     // S8 (rama `paq`): lo instalado con Paq para todos; solo lo escribe el servicio `paq`.
-    b"Paquetes=SYS:Paquetes",
+    b"Packages=SYS:Packages",
 ];
 
 /// Las asignaciones en las que un programa encerrado no tiene la capa del usuario (S4b, S6b regla 6).
