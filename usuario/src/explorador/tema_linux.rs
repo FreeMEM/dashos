@@ -1,5 +1,5 @@
 //! S37: los iconos de un tema de Linux (norma de freedesktop) que el usuario instaló en `Home:Iconos/` y eligió en
-//! Ajustes > Apariencia (`Escritorio/iconos` de `ENV:`, o el guardado de `ENVARC:`). Sin elección (lo de serie: DashOS no trae ningún tema), nada de esto
+//! Ajustes > Apariencia (`Desktop/icons` de `ENV:`, o el guardado de `ENVARC:`). Sin elección (lo de serie: DashOS no trae ningún tema), nada de esto
 //! hace nada y salen los de la colección de DashOS.
 //!
 //! Se carga como las miniaturas: un icono por vuelta del bucle, de lo que se ve, y se guarda ya pintado a su tamaño

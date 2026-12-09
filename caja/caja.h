@@ -10,7 +10,7 @@
 #include "motor.h"
 
 /* La memoria del 68k: empieza con 4 MB y crece según la pidan sus programas (caja_ampliar_ram), hasta el tope de su
-   ajuste (Prefs/cajas, `memoria amiga`; de serie, 256 MB). Las direcciones del 68k son direcciones reales del proceso. */
+   ajuste (Desktop/boxes, `memory amiga`; de serie, 256 MB). Las direcciones del 68k son direcciones reales del proceso. */
 #define M68K_RAM     0x00100000UL
 #define M68K_RAM_LEN 0x00400000UL   /* lo de al principio */
 #define M68K_RAM_MAX 0xC0000000UL   /* hasta donde puede crecer, como mucho (deja sitio arriba) */

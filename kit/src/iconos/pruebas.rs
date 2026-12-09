@@ -451,12 +451,12 @@ fn pintar_iconos_de_un_tema() {
 #[test]
 fn la_eleccion_en_texto() {
     let t = freedesktop::texto_de_eleccion(Some("Papirus"), None);
-    assert!(t.contains("tema = Papirus") || t.contains("tema=Papirus"), "{t}");
+    assert!(t.contains("theme = Papirus") || t.contains("theme=Papirus"), "{t}");
     assert_eq!(freedesktop::eleccion_de(t.as_bytes()).as_deref(), Some("Papirus"));
     // Sobre lo que había: el comentario de quien lo editó a mano se queda.
-    let otra = freedesktop::texto_de_eleccion(None, Some(b"# mio\ntema = Papirus\n"));
+    let otra = freedesktop::texto_de_eleccion(None, Some(b"# mio\ntheme = Papirus\n"));
     assert!(otra.contains("# mio") && freedesktop::eleccion_de(otra.as_bytes()).is_none(), "{otra}");
-    for malo in [&b"tema = ../../C"[..], b"tema =", b"", b"\xff\xfe", b"nada", b"tema = a/b", b"tema = .oculto"] {
+    for malo in [&b"theme = ../../C"[..], b"theme =", b"tema = Papirus", b"", b"\xff\xfe", b"nada", b"theme = a/b", b"theme = .oculto"] {
         assert_eq!(freedesktop::eleccion_de(malo), None, "{malo:?}");
     }
     // Un nombre malo no se escribe: sale "dashos".
@@ -567,8 +567,8 @@ fn aplicaciones_malas() {
 fn el_estilo_en_texto() {
     use super::freedesktop::{eleccion_de, estilo_de, texto_de_eleccion, texto_de_estilo};
     assert_eq!(estilo_de(b""), Estilo::A);
-    assert_eq!(estilo_de(b"estilo = b\n"), Estilo::B);
-    assert_eq!(estilo_de(b"estilo = Z\n"), Estilo::A);
+    assert_eq!(estilo_de(b"style = b\n"), Estilo::B);
+    assert_eq!(estilo_de(b"style = Z\n"), Estilo::A);
     assert_eq!(estilo_de(b"\xff\xfe"), Estilo::A);
     // El estilo y el tema van en el mismo fichero sin pisarse.
     let t = texto_de_eleccion(Some("Papirus"), None);

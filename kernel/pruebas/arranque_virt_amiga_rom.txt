@@ -1,5 +1,5 @@
 # M7 (docs/CHIPS_LOOP.md, `make arranque-virt-amiga`, la segunda vuelta): la ROM de la máquina elegida en Ajustes. El
-# disco (tools/disco_rom_amiga.py rom) lleva `ENVARC:Amiga/maquina` con `kickstart = Home:Amiga/ROM/ventana.rom`, la ROM
+# disco (tools/disco_rom_amiga.py rom) lleva `ENVARC:Amiga/machine` con `kickstart = Home:Amiga/ROM/ventana.rom`, la ROM
 # de prueba propia de la ventana (caja/pruebas_linux/ventana.s, rellena hasta 256 KB). La máquina la toma en lugar de la
 # de AROS de la imagen y pinta sus escenas: del cuadro 300 al 449 la C (azul), con la huella de FS-UAE de maquina.sh
 # (39dc328fb280689d), en los cuadros que mira (--huellas) y en lo que deja en la ventana al acabar, con las líneas

@@ -644,7 +644,7 @@ impl Vista {
         }
     }
 
-    /// Pide al centro de control (que lee `ENV:Escritorio/avisos`) los ajustes, y que los dé cada vez que cambien, por
+    /// Pide al centro de control (que lee `ENV:Desktop/notifications`) los ajustes, y que los dé cada vez que cambien, por
     /// `puerta` (una de más de la barra). No espera: el centro puede estar ocupado con su ventana.
     pub fn vigilar_ajustes(&mut self, puerta: u32) {
         let (lectura, suyo) = dashos::canal_crear();

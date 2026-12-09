@@ -5,16 +5,17 @@
 //! `Modules/ControlCenter/utils/widgets.js` y `Common/settings/SettingsSpec.js`; MIT, copyright (c) 2025 Avenge Media
 //! LLC; aviso entero en `docs/licencias/DankMaterialShell-MIT.txt`).
 //!
-//! En texto (`ENV:Escritorio/centro-control`, S36 regla 1):
+//! En texto (`ENV:Desktop/control-center`, S36 regla 1):
 //!
 //! ```text
-//! columnas = 8
-//! mosaicos = usuario 5, ajustes 1 pequeño, bloquear 1 pequeño, apagar 1 pequeño, volumen 4, brillo 4, red 4, ...
+//! columns = 8
+//! widgets = user 5, settings 1 small, lock 1 small, power 1 small, volumeSlider 4, brightnessSlider 4, wifi 4, ...
 //! ```
 //!
-//! Cada mosaico: su nombre, su ancho en columnas (de media en media: `4.5`), su alto si no es 1 (`4x2`), `pequeño` (una
-//! fila de 48 en vez de 64, como `small`) y su sitio si se fijó (`@columna:fila`). También se aceptan los nombres de DMS
-//! (`volumeSlider`, `wifi`...), para traer sus ajustes. Lo de serie es lo del escritorio del usuario en shiva.
+//! Cada mosaico: su nombre, que es el de DMS (S53: `volumeSlider`, `wifi`...; así se traen sus ajustes tal cual), su
+//! ancho en columnas (de media en media: `4.5`), su alto si no es 1 (`4x2`), `small` (una fila de 48 en vez de 64) y su
+//! sitio si se fijó (`@columna:fila`). Lo de serie es lo del escritorio del usuario en shiva. Dentro del código cada
+//! uno tiene además su `id` (`volumen`, `red`...), que no sale al fichero.
 //!
 //! La rejilla: los mosaicos, en orden, van al primer hueco libre (de izquierda a derecha y de arriba abajo) o a su
 //! sitio, y bajan si chocan; al final suben lo que puedan ("gravedad"). Una fila con solo mosaicos pequeños mide 48.
@@ -74,9 +75,14 @@ pub const CATALOGO: &[Def] = &[
     d("fondos", "wallpaper", "Fondos", Tipo::Accion, 1, true),
 ];
 
-/// El índice en el catálogo de un nombre (el de DashOS o el de DMS, sin distinguir mayúsculas).
+/// El índice en el catálogo de un nombre (el `id` de dentro o el de DMS, sin distinguir mayúsculas).
 pub fn buscar(nombre: &str) -> Option<usize> {
     CATALOGO.iter().position(|x| x.id.eq_ignore_ascii_case(nombre) || x.dms.eq_ignore_ascii_case(nombre))
+}
+
+/// El índice en el catálogo de un nombre del fichero: solo el de DMS (S53), sin distinguir mayúsculas.
+pub fn buscar_en_fichero(nombre: &str) -> Option<usize> {
+    CATALOGO.iter().position(|x| x.dms.eq_ignore_ascii_case(nombre))
 }
 
 /// Cuántos mosaicos caben en el texto; y las columnas (`controlCenterColumns`: de 4 a 12, 8 de serie).
@@ -154,7 +160,7 @@ impl Rejilla {
         &self.puestos[..self.n]
     }
 
-    /// Lee `columnas` y `mosaicos` (sus valores, sin la clave). Lo que no se entiende, error: quien lee se queda con lo de
+    /// Lee `columns` y `widgets` (sus valores, sin la clave). Lo que no se entiende, error: quien lee se queda con lo de
     /// serie. "editar" se pone siempre (como DMS: sin él no se podría volver a editar).
     pub fn leer(columnas: Option<&str>, mosaicos: Option<&str>) -> Result<Rejilla, Mal> {
         let mut r = Rejilla::de_serie();
@@ -168,14 +174,14 @@ impl Rejilla {
                 return Err(Mal::Demasiados);
             }
             let mut partes = trozo.split_whitespace();
-            let def = buscar(partes.next().ok_or(Mal::Mosaico)?).ok_or(Mal::Mosaico)?;
+            let def = buscar_en_fichero(partes.next().ok_or(Mal::Mosaico)?).ok_or(Mal::Mosaico)?;
             if r.puestos().iter().any(|p| p.def as usize == def) {
                 return Err(Mal::Repetido);
             }
             let mut p = Puesto::nuevo(def);
             p.pequeno = false;
             for x in partes {
-                if x == "pequeño" || x == "pequeno" || x.eq_ignore_ascii_case("small") {
+                if x.eq_ignore_ascii_case("small") {
                     p.pequeno = true;
                 } else if let Some(s) = x.strip_prefix('@') {
                     let (c, f) = s.split_once(':').ok_or(Mal::Medida)?;
@@ -200,7 +206,7 @@ impl Rejilla {
         Ok(r)
     }
 
-    /// El valor de `mosaicos` en texto, en `sal`. Devuelve cuántos bytes (o `None` si no cabe).
+    /// El valor de `widgets` en texto, en `sal`. Devuelve cuántos bytes (o `None` si no cabe).
     pub fn escribir(&self, sal: &mut [u8]) -> Option<usize> {
         let mut n = 0;
         let mut pon = |s: &str, sal: &mut [u8]| -> Option<()> {
@@ -229,7 +235,7 @@ impl Rejilla {
             if k > 0 {
                 pon(", ", sal)?;
             }
-            pon(p.def().id, sal)?;
+            pon(p.def().dms, sal)?;
             pon(" ", sal)?;
             let (b, l) = num(p.w2);
             pon(core::str::from_utf8(&b[..l]).unwrap(), sal)?;
@@ -239,7 +245,7 @@ impl Rejilla {
                 pon(core::str::from_utf8(&b[..l]).unwrap(), sal)?;
             }
             if p.pequeno {
-                pon(" pequeño", sal)?;
+                pon(" small", sal)?;
             }
             if let Some((c, f)) = p.sitio {
                 pon(" @", sal)?;
@@ -523,8 +529,8 @@ mod pruebas {
     fn texto_ida_y_vuelta() {
         let r = Rejilla::de_serie();
         let t = texto(&r);
-        assert!(t.starts_with("usuario 5, ajustes 1 pequeño, bloquear 1 pequeño"));
-        assert!(t.ends_with("programas 4 pequeño @0:6"));
+        assert!(t.starts_with("user 5, settings 1 small, lock 1 small"));
+        assert!(t.ends_with("runningApps 4 small @0:6"));
         let x = Rejilla::leer(Some("8"), Some(&t)).unwrap();
         assert_eq!((x.columnas, x.puestos()), (r.columnas, r.puestos()));
         // Con los nombres de DMS, medias y altos.
@@ -532,19 +538,22 @@ mod pruebas {
         assert_eq!((x.columnas, x.n), (6, 4));
         assert_eq!((x.puestos[0].w2, x.puestos[1].h2, x.puestos[2].pequeno), (9, 4, true));
         assert_eq!(x.puestos[3].def().id, "editar");
-        assert_eq!(texto(&x), "volumen 4.5, red 2x2, oscuro 1.5 pequeño, editar 1 pequeño");
+        assert_eq!(texto(&x), "volumeSlider 4.5, wifi 2x2, darkMode 1.5 small, edit 1 small");
+        // Los nombres de antes (S53) ya no valen: los pasa `ajustes_ingles` al entrar.
+        assert_eq!(Rejilla::leer(None, Some("volumen 4")), Err(Mal::Mosaico));
+        assert_eq!(Rejilla::leer(None, Some("wifi 4 pequeño")), Err(Mal::Medida));
     }
 
     #[test]
     fn textos_malos() {
         for (c, m, e) in [(Some("3"), None, Mal::Columnas), (Some("13"), None, Mal::Columnas), (Some("ocho"), None, Mal::Columnas), (None, Some("tostadora 4"), Mal::Mosaico),
-            (None, Some("red 4, red 2"), Mal::Repetido), (None, Some("red 4.3"), Mal::Medida), (None, Some("red 0"), Mal::Medida), (None, Some("red 99"), Mal::Medida),
-            (None, Some("red 4 @x:1"), Mal::Medida), (None, Some("red 4 @1"), Mal::Medida), (None, Some("red -1"), Mal::Medida), (None, Some("red 4x0"), Mal::Medida)]
+            (None, Some("wifi 4, wifi 2"), Mal::Repetido), (None, Some("wifi 4.3"), Mal::Medida), (None, Some("wifi 0"), Mal::Medida), (None, Some("wifi 99"), Mal::Medida),
+            (None, Some("wifi 4 @x:1"), Mal::Medida), (None, Some("wifi 4 @1"), Mal::Medida), (None, Some("wifi -1"), Mal::Medida), (None, Some("wifi 4x0"), Mal::Medida)]
         {
             assert_eq!(Rejilla::leer(c, m), Err(e), "{:?} {:?}", c, m);
         }
         // Demasiados: más de MAX.
-        let mucho: String = (0..30).map(|_| "red 1").collect::<Vec<_>>().join(", ");
+        let mucho: String = (0..30).map(|_| "wifi 1").collect::<Vec<_>>().join(", ");
         assert!(Rejilla::leer(None, Some(&mucho)).is_err());
         // Vacío: solo "editar".
         let v = Rejilla::leer(None, Some("")).unwrap();
@@ -555,7 +564,7 @@ mod pruebas {
             let mut b = [0u8; 40];
             for x in b.iter_mut() {
                 s = s.wrapping_mul(1_103_515_245).wrapping_add(12345);
-                *x = b" ,.x@0123456789redvolumnpqe"[(s >> 16) as usize % 27];
+                *x = b" ,.x@0123456789wifvolumeSdr"[(s >> 16) as usize % 27];
             }
             if let Ok(t) = core::str::from_utf8(&b) {
                 let _ = Rejilla::leer(Some("8"), Some(t)).map(|r| colocar(&r, Some((0, 100))));

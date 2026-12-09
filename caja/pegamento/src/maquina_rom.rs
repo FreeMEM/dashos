@@ -1,7 +1,8 @@
 //! M7 (`docs/CHIPS_LOOP.md`): la ROM de la máquina entera elegida en Ajustes. Al arrancar, `caja-maquina`
 //! (`maquina_comun.c`, `cargar_rom`) pregunta aquí antes de tomar la ROM de AROS de la imagen (la llave "rom-amiga").
 //!
-//! Lee `ENVARC:Amiga/maquina` (`usuario/src/rom_amiga.rs`) por el servicio de archivos y, si dice
+//! Lee `ENVARC:Amiga/machine` (`usuario/src/rom_amiga.rs`; S53: si no está, el de antes, `Amiga/maquina`) por el
+//! servicio de archivos y, si dice
 //! `kickstart = <camino>`, abre ese fichero, mira que mida 256 KB, 512 KB o 1 MB y lo lee tal cual en la memoria del
 //! Amiga (no lo mira por dentro: `AGENTS.md`, regla 2). Sin ajuste, con uno que no se entiende, o si el fichero ya no
 //! está o no mide lo que una ROM, la de AROS, y lo dice.
@@ -122,9 +123,20 @@ fn mirar(destino: &mut [u8]) -> Fin {
         return Fin::Aros(String::from("el servicio de archivos no le abre sesión: la ROM de AROS"));
     };
     let tabla = Tabla::desde(TABLA).expect("la tabla fija vale");
-    let ajuste = alloc::format!("ENVARC:{}", rom_amiga::FICHERO);
+    let mut ajuste = alloc::format!("ENVARC:{}", rom_amiga::FICHERO);
+    let mut abierto = asig::abrir(&mut s, &tabla, ajuste.as_bytes());
+    // S53, paso 4: `ENVARC:` no pasa por la traducción de lo guardado (esa va a `ENV:`); sin el nuevo, el de antes, que
+    // tiene la misma clave.
+    if matches!(&abierto, Err(e) if *e == a::NO_EXISTE) {
+        let antes = alloc::format!("ENVARC:{}", rom_amiga::FICHERO_ANTES);
+        let otro = asig::abrir(&mut s, &tabla, antes.as_bytes());
+        if !matches!(&otro, Err(e) if *e == a::NO_EXISTE) {
+            ajuste = antes;
+            abierto = otro;
+        }
+    }
     // El ajuste: como mucho lo de un fichero de ajustes.
-    let texto = match asig::abrir(&mut s, &tabla, ajuste.as_bytes()) {
+    let texto = match abierto {
         Ok((r, _)) => {
             let largo = r.a as usize;
             let mut b = Vec::new();

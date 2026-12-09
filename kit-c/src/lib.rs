@@ -12,7 +12,7 @@
 //!   un desplegable o una casilla en el mismo grupo pasa a ser la etiqueta de ese control (Material 3); si no, es un
 //!   texto.
 //! - Los menús de una ventana son los del kit (`kit::menus`, S10): una fila arriba dentro de la ventana o, si el
-//!   ajuste de todo el sistema lo dice (`ENV:Escritorio/menus`), en la barra de arriba de la pantalla. El compositor
+//!   ajuste de todo el sistema lo dice (`ENV:Desktop/menus`), en la barra de arriba de la pantalla. El compositor
 //!   dice dónde (`dashos_menus_v1`) y kit-c se lo da siempre, para que el cambio sea al momento; lo que se elige en la
 //!   barra vuelve por el compositor. Con separadores, atajos (la tecla de MUI, como Ctrl y esa tecla), casillas,
 //!   opciones y un nivel de submenú (`docs/bitacoras/menus.md`).

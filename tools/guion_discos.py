@@ -351,30 +351,30 @@ def principal():
         clic(v[0] + 120, max(v[1] - 20, 1))
     if v:
         marca = len(texto())
-        for orden in ("Escritorio/discos.lado izquierda", "Escritorio/discos.altura abajo", "Escritorio/discos.tamano grande"):
+        for orden in ("Desktop/disks.side left", "Desktop/disks.vertical bottom", "Desktop/disks.size large"):
             teclear("Setting " + orden)
             time.sleep(1.5)
-        esperar(r"\[workbench\] discos: ajustes en marcha: a la vista, a la izquierda, abajo, grande", 15, marca)
+        esperar(r"\[workbench\] discos: ajustes en marcha: a la vista, a la izquierda, abajo, large", 15, marca)
         ir_a(ANCHO // 2, 30)
         capturar("8-izquierda", 2)
         marca = len(texto())
-        for orden in ("Escritorio/discos.lado derecha", "Escritorio/discos.altura centro", "Escritorio/discos.tamano pequeno", "Escritorio/discos.espacio no"):
+        for orden in ("Desktop/disks.side right", "Desktop/disks.vertical center", "Desktop/disks.size small", "Desktop/disks.usage no"):
             teclear("Setting " + orden)
             time.sleep(1.5)
         ir_a(ANCHO // 2, 30)
         capturar("9-compacto", 2)
-        for orden in ("Escritorio/discos.altura arriba", "Escritorio/discos.tamano mediano", "Escritorio/discos.espacio si"):
+        for orden in ("Desktop/disks.vertical top", "Desktop/disks.size medium", "Desktop/disks.usage yes"):
             teclear("Setting " + orden)
             time.sleep(1.5)
         # Esconderlos y sacarlos otra vez: el panel entra y sus tarjetas tras él (la tira de la animación).
-        teclear("Setting Escritorio/discos.mostrar no")
+        teclear("Setting Desktop/disks.show no")
         time.sleep(2)
-        teclear("Setting Escritorio/discos.mostrar si", intro=False)
+        teclear("Setting Desktop/disks.show yes", intro=False)
         mandar("sendkey ret")
         tira("anim-aparecer", 2.0)
         dock(v)
         # La señal de que acabó (la última línea de pruebas/capturas_discos.txt).
-        teclear("Setting Escritorio/discos.opacidad 81")
+        teclear("Setting Desktop/disks.opacity 81")
     apuntar("hecho")
 
 

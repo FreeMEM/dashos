@@ -5,7 +5,7 @@
 //!   una capa de abajo (wlr-layer-shell, capa 1), de serie arriba a la derecha bajo la barra, con una tarjeta por
 //!   volumen (icono de la colección, nombre, lo libre y la barra del espacio) y sus animaciones (`discos_modelo.rs`).
 //!   Un fondo de pantalla (capa 0) queda debajo y se ve. No pide el teclado: un clic en el escritorio no se lo quita a
-//!   la ventana que lo tiene. Sus ajustes, en `ENV:Escritorio/discos` (`discos_ajustes.rs`), vigilados. Botón derecho:
+//!   la ventana que lo tiene. Sus ajustes, en `ENV:Desktop/disks` (`discos_ajustes.rs`), vigilados. Botón derecho:
 //!   un menú con Abrir e Información.
 //! - Doble clic en un volumen o en un cajón abre una ventana de cajón (xdg_toplevel con el kit): iconos en rejilla o
 //!   lista con nombre, tamaño y fecha (un botón cambia). Doble clic en un cajón abre otra ventana; en un programa de
@@ -1046,13 +1046,13 @@ fn leer_ajustes(ar: &Archivos, c: &mut Cliente) -> (ajustes::Discos, Vec<String>
     (aj, dicho)
 }
 
-/// La vigilancia de `ENV:` y `ENV:Escritorio` (avisos de cambio por la puerta), como la del dock: así un cambio en
-/// Ajustes, con la orden `Ajuste` o en un editor se ve en marcha.
+/// La vigilancia de `ENV:` y `ENV:Desktop` (avisos de cambio por la puerta), como la del dock: así un cambio en
+/// Ajustes, con la orden `Setting` o en un editor se ve en marcha.
 struct Vigila {
     ids: [u32; 2],
 }
 
-const VIGILA: [&str; 2] = ["ENV:", "ENV:Escritorio"];
+const VIGILA: [&str; 2] = ["ENV:", "ENV:Desktop"];
 
 impl Vigila {
     /// Arma las que falten (sin sesión no hay `ENV:`: se vuelve a intentar al cambiar la sesión).

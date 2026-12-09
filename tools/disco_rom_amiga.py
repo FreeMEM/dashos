@@ -7,11 +7,12 @@ Un disco pequeño (el primer MB con la tabla de particiones, como el de `disco_a
 de 4 MB, todo del usuario 1000) con la ROM de prueba propia de la ventana (`caja/pruebas_linux/ventana.s`, en
 `ventana.bin`, rellena con ceros hasta 256 KB, como en `maquina.sh`) en `Amiga/ROM/ventana.rom` del cajón de
 `caja-maquina` (`Estado/Servicios/caja-maquina`, que hace de su `Home:` hasta que la lance `sesiones` como la persona;
-S44, parte 2). Lo que cambia es el ajuste, `Prefs/Env-Archive/Amiga/maquina` de ese cajón (su `ENVARC:`):
+S44, parte 2). Lo que cambia es el ajuste, `Prefs/Env-Archive/Amiga/machine` de ese cajón (su `ENVARC:`):
 
 - `sin`: no hay ajuste. La máquina arranca la ROM de AROS de la imagen, como antes.
 - `rom`: `kickstart = Home:Amiga/ROM/ventana.rom`. La máquina arranca esa y pinta sus escenas.
 - `falta`: `kickstart = Home:Amiga/ROM/ya-no-esta.rom`, que no está. La máquina dice que ya no está y arranca la de AROS.
+  Este va con el nombre de antes de S53 (`Amiga/maquina`): la máquina lo lee si no está el nuevo.
 
 Ninguna ROM de otros: la de la ventana es nuestra y está en git.
 """
@@ -22,7 +23,7 @@ import tempfile
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 VENTANA = os.path.join(AQUI, "..", "caja", "pruebas_linux", "ventana.bin")
-CABECERA = ("# La ROM de la máquina entera de la caja Amiga (Ajustes > Caja Amiga). Este fichero manda.\n"
+CABECERA = ("# The ROM of the whole machine of the Amiga box (Settings > Amiga Box). This file rules.\n"
             "# Puesto por tools/disco_rom_amiga.py para la prueba.\n")
 CASOS = {
     "sin": None,
@@ -50,7 +51,8 @@ def main():
         if CASOS[caso]:
             amiga = os.path.join(home, "Prefs", "Env-Archive", "Amiga")
             os.makedirs(amiga)
-            with open(os.path.join(amiga, "maquina"), "w") as f:
+            # S53, paso 4: el nombre nuevo; el caso `falta`, con el de antes.
+            with open(os.path.join(amiga, "maquina" if caso == "falta" else "machine"), "w") as f:
                 f.write(CABECERA + f"kickstart = {CASOS[caso]}\n")
         fs = os.path.join(t, "fs.img")
         with open(fs, "wb") as f:

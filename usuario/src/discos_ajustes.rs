@@ -1,4 +1,4 @@
-//! Los discos del escritorio (rama `dock-discos`): sus ajustes, en texto (S36, regla 1): `ENV:Escritorio/discos` (en
+//! Los discos del escritorio (rama `dock-discos`): sus ajustes, en texto (S36, regla 1): `ENV:Desktop/disks` (en
 //! uso) y `ENVARC:` (guardados), en el formato de `kit::idioma::texto` (`clave = valor`). Los lee el Workbench, que pinta
 //! los discos, y los cambia Ajustes > Dock (o la orden `Ajuste`, o un editor).
 //!
@@ -15,7 +15,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 /// El fichero, dentro de `ENV:` y `ENVARC:`.
-pub const FICHERO: &str = "Escritorio/discos";
+pub const FICHERO: &str = "Desktop/disks";
 
 /// A qué lado de la pantalla.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,8 +60,8 @@ pub struct Discos {
 impl Lado {
     fn nombre(self) -> &'static str {
         match self {
-            Lado::Derecha => "derecha",
-            Lado::Izquierda => "izquierda",
+            Lado::Derecha => "right",
+            Lado::Izquierda => "left",
         }
     }
 }
@@ -69,9 +69,9 @@ impl Lado {
 impl Altura {
     fn nombre(self) -> &'static str {
         match self {
-            Altura::Arriba => "arriba",
-            Altura::Centro => "centro",
-            Altura::Abajo => "abajo",
+            Altura::Arriba => "top",
+            Altura::Centro => "center",
+            Altura::Abajo => "bottom",
         }
     }
 }
@@ -79,9 +79,9 @@ impl Altura {
 impl Tamano {
     pub fn nombre(self) -> &'static str {
         match self {
-            Tamano::Pequeno => "pequeño",
-            Tamano::Mediano => "mediano",
-            Tamano::Grande => "grande",
+            Tamano::Pequeno => "small",
+            Tamano::Mediano => "medium",
+            Tamano::Grande => "large",
         }
     }
 }
@@ -106,14 +106,14 @@ impl Problema {
 
 fn si_no(v: &str) -> Option<bool> {
     match v.trim().to_lowercase().as_str() {
-        "sí" | "si" | "1" => Some(true),
+        "yes" | "sí" | "si" | "1" => Some(true),
         "no" | "0" => Some(false),
         _ => None,
     }
 }
 
 fn texto_si_no(b: bool) -> &'static str {
-    if b { "sí" } else { "no" }
+    if b { "yes" } else { "no" }
 }
 
 impl Discos {
@@ -131,28 +131,28 @@ impl Discos {
             let mal = |p: &mut Vec<Problema>| p.push(Problema::NoVale(clave.to_string()));
             let v = v.trim();
             match clave.to_lowercase().as_str() {
-                "mostrar" => match si_no(v) { Some(b) => d.mostrar = b, None => mal(&mut p) },
-                "espacio" => match si_no(v) { Some(b) => d.espacio = b, None => mal(&mut p) },
-                "titulo" => match si_no(v) { Some(b) => d.titulo = b, None => mal(&mut p) },
-                "animaciones" => match si_no(v) { Some(b) => d.animaciones = b, None => mal(&mut p) },
-                "lado" => match v.to_lowercase().as_str() {
-                    "derecha" => d.lado = Lado::Derecha,
-                    "izquierda" => d.lado = Lado::Izquierda,
+                "show" => match si_no(v) { Some(b) => d.mostrar = b, None => mal(&mut p) },
+                "usage" => match si_no(v) { Some(b) => d.espacio = b, None => mal(&mut p) },
+                "title" => match si_no(v) { Some(b) => d.titulo = b, None => mal(&mut p) },
+                "animations" => match si_no(v) { Some(b) => d.animaciones = b, None => mal(&mut p) },
+                "side" => match v.to_lowercase().as_str() {
+                    "right" => d.lado = Lado::Derecha,
+                    "left" => d.lado = Lado::Izquierda,
                     _ => mal(&mut p),
                 },
-                "altura" => match v.to_lowercase().as_str() {
-                    "arriba" => d.altura = Altura::Arriba,
-                    "centro" => d.altura = Altura::Centro,
-                    "abajo" => d.altura = Altura::Abajo,
+                "vertical" => match v.to_lowercase().as_str() {
+                    "top" => d.altura = Altura::Arriba,
+                    "center" => d.altura = Altura::Centro,
+                    "bottom" => d.altura = Altura::Abajo,
                     _ => mal(&mut p),
                 },
-                "tamano" | "tamaño" => match v.to_lowercase().as_str() {
-                    "pequeño" | "pequeno" => d.tamano = Tamano::Pequeno,
-                    "mediano" => d.tamano = Tamano::Mediano,
-                    "grande" => d.tamano = Tamano::Grande,
+                "size" => match v.to_lowercase().as_str() {
+                    "small" => d.tamano = Tamano::Pequeno,
+                    "medium" => d.tamano = Tamano::Mediano,
+                    "large" => d.tamano = Tamano::Grande,
                     _ => mal(&mut p),
                 },
-                "opacidad" => match v.parse::<i64>() {
+                "opacity" => match v.parse::<i64>() {
                     Ok(n) => {
                         let r = n.clamp(0, 100);
                         if r != n {
@@ -171,22 +171,22 @@ impl Discos {
     pub fn a_pares(&self) -> Vec<(&'static str, String)> {
         let s = |b: bool| texto_si_no(b).to_string();
         alloc::vec![
-            ("mostrar", s(self.mostrar)),
-            ("lado", self.lado.nombre().to_string()),
-            ("altura", self.altura.nombre().to_string()),
-            ("tamano", self.tamano.nombre().to_string()),
-            ("opacidad", self.opacidad.to_string()),
-            ("espacio", s(self.espacio)),
-            ("titulo", s(self.titulo)),
-            ("animaciones", s(self.animaciones)),
+            ("show", s(self.mostrar)),
+            ("side", self.lado.nombre().to_string()),
+            ("vertical", self.altura.nombre().to_string()),
+            ("size", self.tamano.nombre().to_string()),
+            ("opacity", self.opacidad.to_string()),
+            ("usage", s(self.espacio)),
+            ("title", s(self.titulo)),
+            ("animations", s(self.animaciones)),
         ]
     }
 }
 
 /// La cabecera del fichero (comentarios).
-pub const CABECERA: &str = "Los discos del escritorio (el Workbench; Ajustes > Dock). Este fichero manda; editarlo a mano vale igual que la ventana.\n\
-mostrar: sí o no. lado: derecha o izquierda. altura: arriba, centro o abajo. tamano: pequeño, mediano o grande.\n\
-opacidad: 0-100 % (lo que tapa el fondo del panel). espacio: la barra del espacio usado. titulo: la cabecera. animaciones: sí o no.";
+pub const CABECERA: &str = "The desktop disks (the Workbench; Settings > Dock). This file rules; editing it by hand is the same as using the window.\n\
+show: yes or no. side: right or left. vertical: top, center or bottom. size: small, medium or large.\n\
+opacity: 0-100 % (how much the panel background covers). usage: the used space bar. title: the header. animations: yes or no.";
 
 #[cfg(test)]
 #[path = "ajustes_texto.rs"]
@@ -228,17 +228,19 @@ mod pruebas {
 
     #[test]
     fn lo_que_no_vale_queda_de_serie_y_se_dice() {
-        let (d, p) = leer("lado = arriba\nopacidad = 400\naltura = CENTRO\ntamaño = Pequeño\nmostrar = quizá\nraro = 1\nopacidad = -3\n");
+        let (d, p) = leer("side = top\nopacity = 400\nvertical = CENTER\nsize = Small\nshow = quizá\nraro = 1\nopacity = -3\ntitle = sí\nusage = no\nlado = izquierda\n");
         assert_eq!(d.lado, Lado::Derecha);
         // La primera clave repetida vale (la de `kit::idioma::texto`): 400 recortado a 100.
         assert_eq!(d.opacidad, 100);
         assert_eq!(d.altura, Altura::Centro);
         assert_eq!(d.tamano, Tamano::Pequeno);
-        assert!(d.mostrar);
-        assert!(p.contains(&Problema::NoVale("lado".into())));
-        assert!(p.contains(&Problema::Recortado("opacidad".into())));
-        assert!(p.contains(&Problema::NoVale("mostrar".into())));
+        assert!(d.mostrar && d.titulo && !d.espacio);
+        assert!(p.contains(&Problema::NoVale("side".into())));
+        assert!(p.contains(&Problema::Recortado("opacity".into())));
+        assert!(p.contains(&Problema::NoVale("show".into())));
         assert!(p.contains(&Problema::Desconocida("raro".into())));
+        // Las claves de antes (S53) ya no valen: las pasa `ajustes_ingles` al entrar.
+        assert!(p.contains(&Problema::Desconocida("lado".into())));
     }
 
     #[test]
@@ -251,7 +253,7 @@ mod pruebas {
             x ^= x << 17;
             x
         };
-        let claves = ["mostrar", "lado", "altura", "tamano", "opacidad", "espacio", "titulo", "animaciones", "x"];
+        let claves = ["show", "side", "vertical", "size", "opacity", "usage", "title", "animations", "x"];
         for _ in 0..2000 {
             let n = (azar() % 300) as usize;
             let b: Vec<u8> = (0..n).map(|_| azar() as u8).collect();
@@ -263,7 +265,7 @@ mod pruebas {
             let mut t = String::new();
             for _ in 0..(azar() % 12) {
                 let c = claves[(azar() % claves.len() as u64) as usize];
-                let v: String = (0..(azar() % 8)).map(|_| char::from(b"0123456789-sinoderchaizqubtmpgl"[(azar() % 31) as usize])).collect();
+                let v: String = (0..(azar() % 8)).map(|_| char::from(b"0123456789-yesnorightlfcmdu"[(azar() % 27) as usize])).collect();
                 t.push_str(&format!("{} = {}\n", c, v));
             }
             let (d, _) = leer(&t);

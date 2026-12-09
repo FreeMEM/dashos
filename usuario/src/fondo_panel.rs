@@ -5,7 +5,7 @@
 //! Va en la misma conexión al compositor que la imagen (el compositor conoce a cada proceso por la marca de su llave:
 //! una conexión por proceso), y lo mueve el bucle principal de `fondo`, que espera en esa conexión. Lo que llega por el
 //! canal "fondo" (el centro de control) lo recoge un hilo aparte, que toca la puerta de la conexión para despertarlo.
-//! El centro, tras guardar `Escritorio/monitor`, se lo dice al fondo ("monitor"), y el panel relee sus ajustes.
+//! El centro, tras guardar `Desktop/monitor`, se lo dice al fondo ("monitor"), y el panel relee sus ajustes.
 //!
 //! Lo que enseña (Material 3, con los colores del tema y Roboto): la hora y la fecha, la CPU por núcleo con el historial
 //! de la máquina, la memoria, los seis procesos que más gastan (las cajas, con su pastilla 68K o LINUX), los discos y
@@ -92,7 +92,7 @@ fn que_quepa(aj: &Ajustes, d: &Datos, md: Medidas, alto_pantalla: i32) -> Ajuste
     if alto(&a, d, md) > max {
         a.graficas = false;
     }
-    for quita in ["reloj", "discos", "red"] {
+    for quita in ["clock", "disks", "network"] {
         if alto(&a, d, md) > max
             && let Some(k) = monitor::BLOQUES.iter().position(|b| b.0 == quita)
         {
@@ -107,22 +107,22 @@ fn alto_con(aj: &Ajustes, d: &Datos, md: Medidas, graficas: bool) -> i32 {
     let mut bloque = |x: i32| {
         h += x + HUECO_BLOQUE;
     };
-    if aj.bloque("reloj") {
+    if aj.bloque("clock") {
         bloque(64);
     }
     if aj.bloque("cpu") {
         bloque(ALTO_CAB + d.m.en_marcha.max(1) as i32 * ALTO_FILA_NUCLEO + if graficas { ALTO_GRAFICA + 6 } else { 0 });
     }
-    if aj.bloque("memoria") {
+    if aj.bloque("memory") {
         bloque(ALTO_CAB + 12 + if graficas { ALTO_GRAFICA + 6 } else { 0 });
     }
-    if aj.bloque("procesos") {
+    if aj.bloque("processes") {
         bloque(ALTO_CAB + monitor::LOS_QUE_MAS as i32 * ALTO_FILA_PROC);
     }
-    if aj.bloque("discos") {
+    if aj.bloque("disks") {
         bloque(ALTO_CAB + d.discos.len().max(1) as i32 * 30);
     }
-    if aj.bloque("red") {
+    if aj.bloque("network") {
         bloque(ALTO_CAB + 20 + if graficas { ALTO_GRAFICA + 6 } else { 0 });
     }
     (h - HUECO_BLOQUE + md.pad).clamp(2 * md.pad, ALTO_MAX)
@@ -219,7 +219,7 @@ pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos,
             a_la_derecha(&mut le.r, l, x1, y + 15, dato, 13, suave);
         }
     };
-    if aj.bloque("reloj") {
+    if aj.bloque("clock") {
         match d.hora {
             Some(f) => {
                 let hora = alloc::format!("{:02}:{:02}", f.hora, f.minuto);
@@ -256,7 +256,7 @@ pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos,
         }
         y += HUECO_BLOQUE;
     }
-    if aj.bloque("memoria") {
+    if aj.bloque("memory") {
         let (usada, total) = d.m.memoria.unwrap_or((0, 0));
         cabecera(&mut l, le, y, "Memoria", &if total > 0 { alloc::format!("{} de {}", monitor::bytes(usada), monitor::bytes(total)) } else { String::new() });
         y += ALTO_CAB;
@@ -269,7 +269,7 @@ pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos,
         }
         y += HUECO_BLOQUE;
     }
-    if aj.bloque("procesos") {
+    if aj.bloque("processes") {
         cabecera(&mut l, le, y, "Los que más gastan", if d.sin_procesos { "sin datos" } else { "" });
         y += ALTO_CAB;
         let col_mem = x1;
@@ -280,7 +280,7 @@ pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos,
         }
         y += (monitor::LOS_QUE_MAS - d.m.los_que_mas(monitor::LOS_QUE_MAS).len()) as i32 * ALTO_FILA_PROC + HUECO_BLOQUE;
     }
-    if aj.bloque("discos") {
+    if aj.bloque("disks") {
         cabecera(&mut l, le, y, "Discos", "");
         y += ALTO_CAB;
         if d.discos.is_empty() {
@@ -297,7 +297,7 @@ pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos,
         }
         y += HUECO_BLOQUE;
     }
-    if aj.bloque("red") {
+    if aj.bloque("network") {
         cabecera(&mut l, le, y, "Red", "");
         y += ALTO_CAB;
         let (e, s) = (d.m.entra_s.map_or(String::from("—"), monitor::caudal), d.m.sale_s.map_or(String::from("—"), monitor::caudal));
@@ -390,10 +390,10 @@ fn con_archivos_cerrojo<R>(f: impl FnOnce(u32) -> R) -> Option<R> {
     Some(r)
 }
 
-/// Los ajustes de `ENV:Escritorio/monitor` (o `ENVARC:`, o lo de fábrica; S44, parte 2: ya no en `C/Prefs`). Los de
+/// Los ajustes de `ENV:Desktop/monitor` (o `ENVARC:`, o lo de fábrica; S44, parte 2: ya no en `C/Prefs`). Los de
 /// serie si no hay o no se entienden.
 fn leer_ajustes() -> Ajustes {
-    const FICHERO: &str = "Escritorio/monitor";
+    const FICHERO: &str = "Desktop/monitor";
     match crate::fondo_lector::leer_ajuste(FICHERO).map(|b| b.map(|b| String::from(core::str::from_utf8(&b).unwrap_or("")))) {
         Ok(Some(t)) => Ajustes::leer(&t).unwrap_or_else(|porque| {
             println!("  [fondo] {}: {}; los de serie", FICHERO, porque);
@@ -511,7 +511,7 @@ impl Panel {
         }
     }
 
-    /// Los ajustes nuevos (el centro guardó `Escritorio/monitor`).
+    /// Los ajustes nuevos (el centro guardó `Desktop/monitor`).
     pub fn releer(&mut self) {
         self.aj = leer_ajustes();
         println!("  [fondo] panel: ajustes nuevos: {}", self.aj.escribir().replace('\n', "; "));

@@ -800,7 +800,7 @@ static int cargar_rom(void)
     long largo = -1;
 #if !defined(CAJA_LINUX)
     /* M7: en DashOS, antes de la ROM de la imagen (la llave "rom-amiga", de AROS), la que se eligió en Ajustes
-       (ENVARC:Amiga/maquina). Sin ella, o si ya no está o no mide lo que una ROM, la de la imagen, y se dice. Con
+       (ENVARC:Amiga/machine). Sin ella, o si ya no está o no mide lo que una ROM, la de la imagen, y se dice. Con
        ella, lo que se mira al acabar (la espera del disco y los pares de campos de FS-UAE) es de AROS: no vale. */
     static char camino[256], mensaje[384];
     if (rom[0] == 'l' && rom[1] == 'l' && rom[2] == 'a' && rom[3] == 'v' && rom[4] == 'e' && rom[5] == ':') {

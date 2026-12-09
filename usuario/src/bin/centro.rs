@@ -76,7 +76,7 @@ mod dock_ajustes;
 #[path = "../discos_ajustes.rs"]
 #[allow(dead_code)]
 mod discos_ajustes;
-// M7 (`docs/CHIPS_LOOP.md`): Ajustes > Caja Amiga, la ROM de la máquina entera (`ENVARC:Amiga/maquina`).
+// M7 (`docs/CHIPS_LOOP.md`): Ajustes > Caja Amiga, la ROM de la máquina entera (`ENVARC:Amiga/machine`).
 #[path = "../rom_amiga.rs"]
 #[allow(dead_code)]
 mod rom_amiga;
@@ -208,7 +208,7 @@ const VENTANAS_CAT: usize = 15;
 /// queda en la 3.
 const TEMA_VENTANAS_OBJ: u32 = 90;
 /// Los ajustes del panel del monitor (S44, parte 2: en `ENV:` y `ENVARC:`, como los demás ajustes en texto).
-const FICHERO_MONITOR: &str = "Escritorio/monitor";
+const FICHERO_MONITOR: &str = "Desktop/monitor";
 /// Cada cuánto se vuelve a medir con el monitor a la vista.
 const CADA_MONITOR_US: u64 = 2_000_000;
 const DISCOS: usize = 2;
@@ -247,7 +247,7 @@ const FILAS_FIJAS: usize = FILA_PALETA + 6;
 /// Los topes de memoria de la caja Amiga que da su fila, en MB.
 const MEMORIAS_AMIGA: [u32; 5] = [64, 128, 256, 512, 1024];
 /// Todo es una caja, tarea 2: el tope de la memoria del invitado de la caja Linux (0: automático, lo que da la regla de
-/// la máquina). Se guarda en `Prefs/cajas` (`memoria linux ...`) y lo aplica la caja con el globo, en el acto.
+/// la máquina). Se guarda en `Desktop/boxes` (`memory linux ...`) y lo aplica la caja con el globo, en el acto.
 const TOPES_LINUX: [u32; 5] = [0, 512, 1024, 1536, 2048];
 /// Lo que se elige en el desplegable de ampliar las ventanas Amiga, en su orden.
 const ESCALAS_AMIGA: [Escala; 4] = [Escala::Auto, Escala::Fija(1), Escala::Fija(2), Escala::Fija(3)];
@@ -437,7 +437,7 @@ fn resultado_comprobar(estado: i32, problemas: u64) -> String {
 }
 
 /// Comprobar el disco: la acción de administrador "comprobar" (U5) por `sesiones`, que se lo pregunta a `guardian`.
-/// S3: dice a `sesiones` el ajuste `memoria amiga`, para que ponga a la caja Amiga ese tope, y el tope de la caja Linux
+/// S3: dice a `sesiones` el ajuste `memory amiga`, para que ponga a la caja Amiga ese tope, y el tope de la caja Linux
 /// (`linux` MB, 0 automático; todo es una caja, tarea 2), que pasa a su caja. Lo que conteste (0 si lo puso), o
 /// `i32::MIN` si no contesta.
 fn cajas_a_sesiones(mb: u32, linux: u32) -> i32 {
@@ -467,7 +467,7 @@ fn cajas_al_dia(cajas: &Ajuste) {
     }
 }
 
-/// Todo es una caja, tarea 2: el tope de la caja Linux en `Prefs/cajas`, en MB, o 0 (automático).
+/// Todo es una caja, tarea 2: el tope de la caja Linux en `Desktop/boxes`, en MB, o 0 (automático).
 fn tope_linux(cajas: &Ajuste) -> u32 {
     cajas.memorias.iter().find(|c| c.0 == Caja::Linux).map_or(0, |c| c.1)
 }
@@ -618,11 +618,11 @@ const VA_ARCHIVOS: usize = 0x50_0000_0000;
 const FICHERO_FONDO_ENV: &str = "Desktop/wallpaper";
 /// S26: el aspecto de los programas de las cajas (el texto de `wayland::aspecto`). S44, parte 2: en `ENV:` (en uso) y
 /// `ENVARC:` (guardado), como los demás ajustes en texto.
-const FICHERO_CAJAS: &str = "Escritorio/cajas";
+const FICHERO_CAJAS: &str = "Desktop/boxes";
 /// S44, parte 2: el `Home:` de verdad (el volumen cifrado de quien entra), que `sesiones` le da al centro al entrar.
 /// Antes de entrar nadie no está: lo que se mira ahí sale vacío.
 const RAIZ_HOME: u32 = dashos::protocolo::sesiones::RAIZ_HOME as u32;
-/// S37: el tema de iconos elegido, `Escritorio/iconos` de `ENV:` y `ENVARC:` (`kit::iconos::freedesktop`).
+/// S37: el tema de iconos elegido, `Desktop/icons` de `ENV:` y `ENVARC:` (`kit::iconos::freedesktop`).
 const FICHERO_ICONOS: &str = kit::iconos::freedesktop::FICHERO_ELECCION;
 
 /// Una sesión con el servicio de archivos, con su ventana proyectada (se quita al soltarla).
@@ -1407,7 +1407,7 @@ fn colores_del_fondo(ap: &mut Apariencia, semilla: Option<u32>) -> Result<(), St
     Ok(())
 }
 
-/// S26: el aspecto de los programas de las cajas, de `ENV:Escritorio/cajas` (o `ENVARC:`, o lo de fábrica). `Err` con
+/// S26: el aspecto de los programas de las cajas, de `ENV:Desktop/boxes` (o `ENVARC:`, o lo de fábrica). `Err` con
 /// el porqué si no hay o no se entiende (y entonces, el de serie: todo como DashOS).
 fn leer_cajas() -> Result<Ajuste, String> {
     let bytes = leer_ajuste(FICHERO_CAJAS)?;
@@ -1761,9 +1761,9 @@ fn leer_ajustes_monitor() -> monitor::Ajustes {
     }
 }
 
-/// S52, parte 4: Ajustes > Ventanas, en `ENV:ventanas` (y guardado). El compositor lo recibe por
+/// S52, parte 4: Ajustes > Ventanas, en `ENV:windows` (y guardado). El compositor lo recibe por
 /// `dashos_tema_v1.ventanas`.
-const FICHERO_VENTANAS: &str = "ventanas";
+const FICHERO_VENTANAS: &str = "windows";
 const HUECOS_VENTANAS: [i32; 6] = [16, 8, 4, 0, 24, 32];
 /// Los anchos de Super+R (en milésimas, como los dice el compositor) y cómo se dicen.
 const ANCHOS_VENTANAS: [(&str, &str); 4] = [
@@ -1794,11 +1794,11 @@ impl AjVentanas {
     fn texto(&self) -> String {
         let espacios: Vec<String> = (1..=9).filter(|n| self.mosaico & (1 << (n - 1)) != 0).map(|n| alloc::format!("{}", n)).collect();
         alloc::format!(
-            "mosaico = {}\nhueco = {}\nanchos = {}\nguias = {}\n",
+            "tiling = {}\ngap = {}\nwidths = {}\nguides = {}\n",
             espacios.join(","),
             self.hueco,
             ANCHOS_VENTANAS[self.anchos.min(ANCHOS_VENTANAS.len() - 1)].0,
-            self.guias as u32
+            if self.guias { "yes" } else { "no" }
         )
     }
 }
@@ -1807,17 +1807,17 @@ fn leer_ventanas() -> AjVentanas {
     let mut a = AjVentanas::default();
     let Some(b) = leer_ajuste(FICHERO_VENTANAS).ok() else { return a };
     let Ok(x) = kit::idioma::texto::Ajustes::leer(&b) else { return a };
-    if let Some(v) = x.valor("mosaico") {
+    if let Some(v) = x.valor("tiling") {
         a.mosaico = v.split(',').filter_map(|n| n.trim().parse::<u32>().ok()).filter(|n| (1..=9).contains(n)).fold(0, |m, n| m | 1 << (n - 1));
     }
-    if let Some(h) = x.valor("hueco").and_then(|v| v.trim().parse::<i32>().ok()).filter(|h| (0..=64).contains(h)) {
+    if let Some(h) = x.valor("gap").and_then(|v| v.trim().parse::<i32>().ok()).filter(|h| (0..=64).contains(h)) {
         a.hueco = h;
     }
-    if let Some(k) = x.valor("anchos").and_then(|v| ANCHOS_VENTANAS.iter().position(|w| w.0 == v.trim().replace(' ', ""))) {
+    if let Some(k) = x.valor("widths").and_then(|v| ANCHOS_VENTANAS.iter().position(|w| w.0 == v.trim().replace(' ', ""))) {
         a.anchos = k;
     }
-    if let Some(g) = x.valor("guias") {
-        a.guias = g.trim() != "0";
+    if let Some(g) = x.valor("guides") {
+        a.guias = !matches!(g.trim(), "0" | "no");
     }
     a
 }
@@ -1855,7 +1855,7 @@ fn cambiar_ventanas(a: &mut AjVentanas, k: usize) -> Option<String> {
     let antes = leer_ajuste(FICHERO_VENTANAS).ok();
     let mut x = antes.as_deref().and_then(|b| kit::idioma::texto::Ajustes::leer(b).ok()).unwrap_or_else(|| {
         let mut x = kit::idioma::texto::Ajustes::nuevo();
-        x.comentar("Ajustes > Ventanas (S52): el mosaico de cada espacio, el hueco, los anchos de Super+R y las guías.");
+        x.comentar("Settings > Windows (S52): tiling (the workspaces where new windows tile), gap, the widths of Super+R\n(in thousandths) and guides (show where a dragged window will land: yes or no).");
         x
     });
     let texto = a.texto();
@@ -2151,7 +2151,7 @@ fn filas_dock(d: &dock_ajustes::Dock, o: &dock_ajustes::Osd, k: &discos_ajustes:
     v.push((Some(F::OsdMayusculas), trf(148, "Aviso de Bloq Mayús: {}", &[&si_no(o.mayusculas)])));
     cab(&mut v, tr(986, "Discos del escritorio"));
     let discos: Vec<String> = alloc::vec![
-        // Los discos del escritorio (el panel del Workbench, `ENV:Escritorio/discos`).
+        // Los discos del escritorio (el panel del Workbench, `ENV:Desktop/disks`).
         trf(150, "Discos del escritorio: {}", &[&si_no(k.mostrar)]),
         trf(151, "Discos: {}", &[&match (k.lado, k.altura) {
             (discos_ajustes::Lado::Derecha, discos_ajustes::Altura::Arriba) => tr(72, "arriba a la derecha"),
@@ -2331,7 +2331,7 @@ fn cambiar_dock(d: &mut dock_ajustes::Dock, o: &mut dock_ajustes::Osd, discos: &
     Some(alloc::format!("{}: en ENV: {}; guardado: {}", fichero, usado.map_or_else(|e| e, |n| alloc::format!("{} bytes", n)), guardado))
 }
 
-/// Cambia la fila `k` de los discos del escritorio (de Ajustes > Dock): como `cambiar_dock`, en `ENV:Escritorio/discos`
+/// Cambia la fila `k` de los discos del escritorio (de Ajustes > Dock): como `cambiar_dock`, en `ENV:Desktop/disks`
 /// y guardado; el Workbench vigila `ENV:` y lo aplica en marcha.
 fn cambiar_discos(d: &mut discos_ajustes::Discos, k: usize) -> Option<String> {
     use discos_ajustes::*;
@@ -2374,7 +2374,7 @@ fn cambiar_discos(d: &mut discos_ajustes::Discos, k: usize) -> Option<String> {
     Some(alloc::format!("{}: en ENV: {}; guardado: {}", FICHERO, usado.map_or_else(|e| e, |n| alloc::format!("{} bytes", n)), guardado))
 }
 
-/// Rama sonido-pro, Ajustes > Sonido: lo que se guarda en `ENV:Sonido` (texto de ajustes, como los demás) y se le dice
+/// Rama sonido-pro, Ajustes > Sonido: lo que se guarda en `ENV:Sound` (texto de ajustes, como los demás) y se le dice
 /// al servicio de sonido al arrancar y al cambiar. El mezclador (la ventana "Sonido") cambia lo mismo en marcha; aquí
 /// se elige lo que queda.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -2388,12 +2388,19 @@ struct AjSonido {
     latencia: u32,
 }
 
-const FICHERO_SONIDO: &str = "Sonido";
-const CABECERA_SONIDO: &str = "Los ajustes del sonido (Ajustes > Sonido). Los lee el centro al arrancar y se los da al servicio.";
+const FICHERO_SONIDO: &str = "Sound";
+const CABECERA_SONIDO: &str = "The sound settings (Settings > Sound). The control center reads them at startup and gives them to the sound service.\n\
+theme: crystal, soft or retro. sounds: yes or no. sounds_volume: 0-100. equalizer: flat, bass, treble, voice, rock, electronic,\n\
+classical or night. limiter: yes or no. spatial: off, widen or headphones. latency: normal, low or powersave.";
+/// Cómo se ven (en las filas de Ajustes) los temas, los preajustes del ecualizador, el sonido espacial y la latencia; y,
+/// en las de `_ID`, cómo se escriben en `ENV:Sound` (S53: en inglés), en el mismo orden.
 const TEMAS_SONIDO: [&str; 3] = ["Cristal", "Suave", "Retro"];
+const TEMAS_SONIDO_ID: [&str; 3] = ["crystal", "soft", "retro"];
 const PREAJUSTES_SONIDO: [&str; 8] = ["Plano", "Graves", "Agudos", "Voz", "Rock", "Electrónica", "Clásica", "Noche"];
+const PREAJUSTES_SONIDO_ID: [&str; 8] = ["flat", "bass", "treble", "voice", "rock", "electronic", "classical", "night"];
 const ESPACIAL: [&str; 3] = ["apagado", "ensanchar", "auriculares"];
-const LATENCIAS: [&str; 3] = ["normal", "para tocar", "ahorro"];
+const ESPACIAL_ID: [&str; 3] = ["off", "widen", "headphones"];
+const LATENCIAS_ID: [&str; 3] = ["normal", "low", "powersave"];
 const VOLUMENES_SONIDOS: [u32; 5] = [100, 70, 50, 30, 10];
 
 impl AjSonido {
@@ -2404,13 +2411,13 @@ impl AjSonido {
         let indice = |lista: &[&str], v: &str| lista.iter().position(|x| x.eq_ignore_ascii_case(v)).map(|i| i as u32);
         for (c, v) in pares {
             match c {
-                "tema" => a.tema = indice(&TEMAS_SONIDO, v).unwrap_or(a.tema),
-                "sonidos" => a.sonidos = v != "no",
-                "volumen_sonidos" => a.volumen_sonidos = v.parse::<u32>().map_or(a.volumen_sonidos, |x| x.min(100)),
-                "ecualizador" => a.preajuste = indice(&PREAJUSTES_SONIDO, v).unwrap_or(a.preajuste),
-                "limitador" => a.limitador = v != "no",
-                "espacial" => a.espacial = indice(&ESPACIAL, v).unwrap_or(a.espacial),
-                "latencia" => a.latencia = indice(&LATENCIAS, v).unwrap_or(a.latencia),
+                "theme" => a.tema = indice(&TEMAS_SONIDO_ID, v).unwrap_or(a.tema),
+                "sounds" => a.sonidos = v != "no",
+                "sounds_volume" => a.volumen_sonidos = v.parse::<u32>().map_or(a.volumen_sonidos, |x| x.min(100)),
+                "equalizer" => a.preajuste = indice(&PREAJUSTES_SONIDO_ID, v).unwrap_or(a.preajuste),
+                "limiter" => a.limitador = v != "no",
+                "spatial" => a.espacial = indice(&ESPACIAL_ID, v).unwrap_or(a.espacial),
+                "latency" => a.latencia = indice(&LATENCIAS_ID, v).unwrap_or(a.latencia),
                 _ => {}
             }
         }
@@ -2418,15 +2425,15 @@ impl AjSonido {
     }
 
     fn a_pares(&self) -> Vec<(&'static str, String)> {
-        let sn = |b: bool| String::from(if b { "si" } else { "no" });
+        let sn = |b: bool| String::from(if b { "yes" } else { "no" });
         alloc::vec![
-            ("tema", String::from(TEMAS_SONIDO[self.tema as usize % 3])),
-            ("sonidos", sn(self.sonidos)),
-            ("volumen_sonidos", alloc::format!("{}", self.volumen_sonidos)),
-            ("ecualizador", String::from(PREAJUSTES_SONIDO[self.preajuste as usize % 8])),
-            ("limitador", sn(self.limitador)),
-            ("espacial", String::from(ESPACIAL[self.espacial as usize % 3])),
-            ("latencia", String::from(LATENCIAS[self.latencia as usize % 3])),
+            ("theme", String::from(TEMAS_SONIDO_ID[self.tema as usize % 3])),
+            ("sounds", sn(self.sonidos)),
+            ("sounds_volume", alloc::format!("{}", self.volumen_sonidos)),
+            ("equalizer", String::from(PREAJUSTES_SONIDO_ID[self.preajuste as usize % 8])),
+            ("limiter", sn(self.limitador)),
+            ("spatial", String::from(ESPACIAL_ID[self.espacial as usize % 3])),
+            ("latency", String::from(LATENCIAS_ID[self.latencia as usize % 3])),
         ]
     }
 }
@@ -2489,7 +2496,7 @@ fn usar_sonido(a: &AjSonido) -> bool {
 
 // ---------------------------------------------------------------------------------------------------------------
 // M7 (`docs/CHIPS_LOOP.md`; lo pidió el usuario, 2026-11-29): Ajustes > Caja Amiga, la ROM de la máquina entera
-// (`caja-maquina`). El ajuste es `ENVARC:Amiga/maquina` (`usuario/src/rom_amiga.rs`): `kickstart = <camino>`, o sin él la
+// (`caja-maquina`). El ajuste es `ENVARC:Amiga/machine` (`usuario/src/rom_amiga.rs`): `kickstart = <camino>`, o sin él la
 // de AROS. "Elegir ROM…" enseña lo que hay en `Home:Amiga/ROM`, como Apariencia enseña los fondos de `Fondos/` (el
 // selector de ficheros no sirve aquí: da la asa y el nombre, nunca el camino, y el ajuste es un camino). La ROM no se
 // copia ni se lee: solo se mira lo que mide (256 KB, 512 KB o 1 MB).
@@ -2758,14 +2765,14 @@ fn filas(lista: &[(String, String)]) -> String {
 
 /// La ventana, abierta en la categoría `categoria`, hasta que el usuario la cierra.
 // ---------------------------------------------------------------------------------------------------------------
-// S27, oleada 3: los ajustes de los avisos y el centro de control, en texto (`ENV:Escritorio/avisos` y
-// `ENV:Escritorio/centro-control`; S36, regla 1). El centro los lee (de `ENV:` o, sin él, de `ENVARC:`), los aplica en
+// S27, oleada 3: los ajustes de los avisos y el centro de control, en texto (`ENV:Desktop/notifications` y
+// `ENV:Desktop/control-center`; S36, regla 1). El centro los lee (de `ENV:` o, sin él, de `ENVARC:`), los aplica en
 // marcha y se los da a quien los usa: los de los avisos al servicio de avisos (que se los pasa a la barra), y el del
 // centro de control al panel, por la puerta que este le dio ("cc vigilar"). Así el panel y la barra no leen ficheros.
 
-const FICHERO_AVISOS: &str = "Escritorio/avisos";
-const FICHERO_CC: &str = "Escritorio/centro-control";
-const CABECERA_CC: &str = "El centro de control (Ajustes > Centro de control, o Editar en el propio panel). Este fichero manda.\ncolumnas: de 4 a 12. mosaicos: separados por comas, cada uno \"nombre ancho\" (en columnas, de media en media), con \"x alto\" si no es 1,\n\"pequeño\" para una fila de 48 y \"@columna:fila\" para fijar su sitio. Los nombres de DMS (volumeSlider, wifi...) también valen.\nNombres: usuario, ajustes, bloquear, apagar, editar, volumen, brillo, red, bluetooth, salida, entrada, noche, oscuro, no_molestar,\ndespierto, bateria, disco, programas.";
+const FICHERO_AVISOS: &str = "Desktop/notifications";
+const FICHERO_CC: &str = "Desktop/control-center";
+const CABECERA_CC: &str = "The control center (Settings > Control Center, or Edit in the panel itself). This file rules.\ncolumns: from 4 to 12. widgets: comma separated, each \"name width\" (in columns, in halves), with \"x height\" if not 1,\n\"small\" for a 48 px row and \"@column:row\" to pin its place. The names are DMS's:\nuser, settings, lock, power, edit, volumeSlider, brightnessSlider, wifi, bluetooth, audioOutput, audioInput, nightMode, darkMode,\ndoNotDisturb, idleInhibitor, battery, diskUsage, runningApps, wallpaper.";
 /// La puerta del panel (una copia de su canal con el compositor), para darle el centro de control; 0 sin ella.
 static PUERTA_PANEL: AtomicU32 = AtomicU32::new(0);
 /// Lo que manda el centro por esa puerta, delante de la rejilla en bytes.
@@ -2780,7 +2787,7 @@ fn leer_cc() -> Result<cc_rejilla::Rejilla, String> {
         Err(e) => return Err(e),
     };
     let x = kit::idioma::texto::Ajustes::leer(&bytes).map_err(|_| String::from("no es texto"))?;
-    cc_rejilla::Rejilla::leer(x.valor("columnas"), x.valor("mosaicos")).map_err(|e| alloc::format!("no se entiende ({:?})", e))
+    cc_rejilla::Rejilla::leer(x.valor("columns"), x.valor("widgets")).map_err(|e| alloc::format!("no se entiende ({:?})", e))
 }
 
 /// El texto del centro de control, sobre el que había (sus comentarios y lo demás se quedan).
@@ -2794,8 +2801,8 @@ fn texto_de_cc(r: &cc_rejilla::Rejilla) -> Vec<u8> {
     });
     let mut m = [0u8; 1024];
     let n = r.escribir(&mut m).unwrap_or(0);
-    let _ = x.poner("columnas", &alloc::format!("{}", r.columnas));
-    let _ = x.poner("mosaicos", core::str::from_utf8(&m[..n]).unwrap_or(""));
+    let _ = x.poner("columns", &alloc::format!("{}", r.columnas));
+    let _ = x.poner("widgets", core::str::from_utf8(&m[..n]).unwrap_or(""));
     x.texto().into_bytes()
 }
 
@@ -3984,7 +3991,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                             cambio = true;
                         }
                         // Ampliar las ventanas Amiga: cada vez, la siguiente (automático, 1x, 2x, 3x y otra vez
-                        // automático). Se guarda en `Prefs/cajas` (`escala amiga ...`; sin línea, automático) y se da
+                        // automático). Se guarda en `Desktop/boxes` (`scale amiga ...`; sin línea, automático) y se da
                         // al compositor, como el aspecto.
                         k if k == FILA_ESCALA_AMIGA as i64 => {
                             let siguiente = ESCALAS_AMIGA[i.arbol.leer(ap_escala, atr::VALOR).map_or(0, Valor::int).clamp(0, ESCALAS_AMIGA.len() as i64 - 1) as usize];
@@ -4004,7 +4011,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                             cambio = true;
                         }
                         // La memoria de la caja Amiga: cada vez, el siguiente tope (64, 128, 256, 512, 1024 MB y otra
-                        // vez 64). Se guarda en `Prefs/cajas` (`memoria amiga ...`; sin línea, el de serie) y se da al
+                        // vez 64). Se guarda en `Desktop/boxes` (`memory amiga ...`; sin línea, el de serie) y se da al
                         // compositor, que lo reparte a la caja: su 68k crece según pidan sus programas, hasta ahí.
                         k if k == FILA_MEMORIA_AMIGA as i64 => {
                             let siguiente = MEMORIAS_AMIGA[i.arbol.leer(ap_memoria, atr::VALOR).map_or(2, Valor::int).clamp(0, MEMORIAS_AMIGA.len() as i64 - 1) as usize];
@@ -4027,7 +4034,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                             i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));
                             cambio = true;
                         }
-                        // Todo es una caja, tarea 2: el tope de la caja Linux. Se guarda en `Prefs/cajas` (`memoria
+                        // Todo es una caja, tarea 2: el tope de la caja Linux. Se guarda en `Desktop/boxes` (`memory
                         // linux ...`; sin línea, automático) y se le dice a `sesiones`, que se lo pasa a la caja.
                         k if k == FILA_TOPE_LINUX as i64 => {
                             let siguiente = TOPES_LINUX[i.arbol.leer(ap_linux, atr::VALOR).map_or(0, Valor::int).clamp(0, TOPES_LINUX.len() as i64 - 1) as usize];
@@ -4361,8 +4368,9 @@ fn adios_al_compositor() {
 const MARCA_PROPIA: u64 = u64::MAX;
 /// Cada cuánto se intenta vigilar `ENV:` mientras no se puede (antes de entrar nadie, o tras salir).
 const CADA_VIGILAR_US: u64 = 2_000_000;
-/// Lo que se vigila: `ENV:` (para ver aparecer los cajones) y los cajones de los ajustes que aplica.
-const VIGILA: [&str; 4] = ["ENV:", "ENV:Sys", "ENV:Escritorio", "ENV:Desktop"];
+/// Lo que se vigila: `ENV:` (para ver aparecer los cajones; y los de la raíz, `windows` y `Sound`) y los cajones de los
+/// ajustes que aplica. S53, paso 4: ya no `ENV:Escritorio`, que no tiene nada que se lea.
+const VIGILA: [&str; 3] = ["ENV:", "ENV:Sys", "ENV:Desktop"];
 /// El tema en texto: `modo` (claro u oscuro) y `acento` (un color de `ACENTOS`, o `fondo`).
 const TEMA_TEXTO: &str = "ENV:Desktop/appearance";
 
@@ -4455,7 +4463,7 @@ fn al_cambiar_env(v: &mut Vigila, idioma: &mut Option<idiomas::Idiomas>, uso: &m
     if !hubo && antes == v.ids {
         return;
     }
-    // Todo es una caja, tarea 2: la memoria de las cajas (`Escritorio/cajas`), por si la de quien entra es otra.
+    // Todo es una caja, tarea 2: la memoria de las cajas (`Desktop/boxes`), por si la de quien entra es otra.
     if let Ok(cajas) = leer_cajas() {
         cajas_al_dia(&cajas);
     }

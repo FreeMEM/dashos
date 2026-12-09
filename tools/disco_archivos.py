@@ -47,7 +47,7 @@ DESTINO = "x86_64-unknown-none" if os.environ.get("DASHOS_ARQ") == "x86_64" else
 # pruebas siguen con el disco entero. `USO_FUERA` es lo que no puede estar en él (lo mira `--comprobar-uso`).
 USO = os.environ.get("DASHOS_DISCO") == "uso"
 USO_FUERA = ["LEEME.txt", "Imagenes/", "DeCarla/", "Pruebas/", "Fondos/rota.png", "Fondos/enorme.png", "S/Prueba-Shell",
-             "Prefs/Env-Archive/Escritorio/centro-control", "Locale/Catalogs/english/rota.catalog",
+             "Prefs/Env-Archive/Desktop/control-center", "Locale/Catalogs/english/rota.catalog",
              "Locale/Catalogs/english/ajena.catalog", "Paquetes/Paq/Almacen/letras/", "Paquetes/Paq/Cerrojo",
              "Estado/Servicios/caja-amiga/C/viejo", "Estado/Servicios/caja-amiga/C/saludo",
              "Estado/Servicios/caja-amiga/Discos/", "Estado/Servicios/caja-amiga/Libs/",
@@ -475,12 +475,12 @@ PRUEBA_SHELL = "\n".join([
     "Setting language español",
     "Wait 1",
     "; S27, oleada 3: los avisos y el centro de control, a mano: el centro los aplica en marcha (a la barra y al panel).",
-    "Setting Escritorio/avisos.posicion abajo-derecha",
+    "Setting Desktop/notifications.position bottom-right",
     "Wait 1",
-    'Setting Escritorio/centro-control.mosaicos "usuario 8, volumen 4, red 4, editar 1 pequeño"',
+    'Setting Desktop/control-center.widgets "user 8, volumeSlider 4, wifi 4, edit 1 small"',
     "Wait 1",
-    "Setting Escritorio/avisos.posicion arriba-centro",
-    "Delete ENV:Escritorio/centro-control QUIET",
+    "Setting Desktop/notifications.position top-center",
+    "Delete ENV:Desktop/control-center QUIET",
     "Wait 1",
     "; S10, los menús de los programas (docs/bitacoras/menus.md): Setting menus, que el centro aplica en marcha (el",
     "; compositor lo dice a todos). Lo hostil: un sitio que no existe, y cien cambios seguidos a mano: queda el último.",
@@ -736,7 +736,7 @@ SYS_FICHEROS = [
     # S27, oleada 3: el centro de control de fábrica, roto (un mosaico repetido y otro que no existe; la basura, en las
     # pruebas de PC): el centro se queda el de serie (el del escritorio de shiva) hasta que el panel o Ajustes guarden
     # uno en el `ENVARC:` de Ana.
-    ("Prefs/Env-Archive/Escritorio/centro-control", b"# Roto a proposito (la prueba): se queda el de serie.\nmosaicos = volumen 4, volumen 4, nube 2\n"),
+    ("Prefs/Env-Archive/Desktop/control-center", b"# Broken on purpose (the test): the default one stays.\nwidgets = volumeSlider 4, volumeSlider 4, cloud 2\n"),
     # Un complemento de serie del Shell: unos alias. Los de cada usuario van en su `Home:S/Shell-Complementos`.
     ("S/Shell-Complementos/alias", "; Alias de serie del Shell. Los tuyos, en Home:S/Shell-Complementos.\nAlias ll List\nAlias la Dir ALL\nAlias md MakeDir\nAlias Exchange SYS:Tools/Commodities/Exchange\n".encode()),
     ("S/Prueba-Shell", PRUEBA_SHELL),
@@ -1364,10 +1364,10 @@ with tempfile.TemporaryDirectory() as t:
             de_fabrica = contenido
             continue
         if nombre == "cajas":
-            # S44, parte 2b: el aspecto de las cajas, el de fábrica (`SYS:Prefs/Env-Archive/Escritorio/cajas`).
-            escritorio = os.path.join(raiz, "Prefs", "Env-Archive", "Escritorio")
+            # S44, parte 2b: el aspecto de las cajas, el de fábrica (`SYS:Prefs/Env-Archive/Desktop/boxes`).
+            escritorio = os.path.join(raiz, "Prefs", "Env-Archive", "Desktop")
             os.makedirs(escritorio, exist_ok=True)
-            with open(os.path.join(escritorio, "cajas"), "w") as f:
+            with open(os.path.join(escritorio, "boxes"), "w") as f:
                 f.write(contenido.replace("\\n", "\n") + "\n")
             continue
         with open(os.path.join(prefs, nombre), "w") as f:

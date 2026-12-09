@@ -1651,7 +1651,7 @@ fn principal() -> u64 {
     if puerta != 0 {
         avs.suscribir(&mut c, puerta);
         b.d.sin_leer = avs.sin_leer;
-        // Los ajustes de los avisos los lee el centro de control (`ENV:Escritorio/avisos`) y los da por otra puerta.
+        // Los ajustes de los avisos los lee el centro de control (`ENV:Desktop/notifications`) y los da por otra puerta.
         let p2 = c.puerta_extra(MARCA_AJUSTES);
         if p2 != 0 {
             avs.vigilar_ajustes(p2);

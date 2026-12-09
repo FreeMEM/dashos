@@ -2113,22 +2113,22 @@ fn es(f: &Ficha, nombres: &[&str]) -> bool {
     lanzables::del_sistema(f.marca, nombre(&f.nombre), nombres)
 }
 
-/// S3: pone al grupo de la caja Amiga el tope de su ajuste (`memoria amiga`, `mb` MB, de 8 a 2048) más los 32 MB fijos
+/// S3: pone al grupo de la caja Amiga el tope de su ajuste (`memory amiga`, `mb` MB, de 8 a 2048) más los 32 MB fijos
 /// de la caja (llamada 54, con la llave del grupo que da `inicio` en el alta). El ajuste lo dice el centro de control
-/// (`CAJAS_CAMBIADAS`): `sesiones` no puede leer `Prefs/cajas`, que es del usuario (cajón 0700). Sin caja en marcha, no
+/// (`CAJAS_CAMBIADAS`): `sesiones` no puede leer `Desktop/boxes`, que es del usuario (cajón 0700). Sin caja en marcha, no
 /// hay nada que poner: se pone en su alta. 0, o negativo si el kernel no quiere.
 fn tope_caja_amiga(mb: u64, fichas: &[Option<Ficha>]) -> i32 {
     let mb = mb.clamp(8, 2048);
     let Some(caja) = fichas.iter().flatten().find(|f| nombre(&f.nombre) == "caja-amiga") else {
-        println!("  [sesiones] caja-amiga: no está en marcha; memoria amiga {} al lanzarla", mb);
+        println!("  [sesiones] caja-amiga: no está en marcha; memory amiga {} al lanzarla", mb);
         return 0;
     };
     let r = dashos::grupo_tope(caja.grupo, (mb + 32) << 20);
-    println!("  [sesiones] caja-amiga: tope de {} MB (memoria amiga {}): {}", mb + 32, mb, r);
+    println!("  [sesiones] caja-amiga: tope de {} MB (memory amiga {}): {}", mb + 32, mb, r);
     r as i32
 }
 
-/// Todo es una caja, tarea 2: el ajuste `memoria linux` del centro, en MB (0: automático).
+/// Todo es una caja, tarea 2: el ajuste `memory linux` del centro, en MB (0: automático).
 static TOPE_CAJA_LINUX: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// Le pasa a la caja Linux, si escucha el aviso de memoria, el tope de su invitado (`TOPE_LINUX`).
@@ -2320,7 +2320,7 @@ fn principal() -> u64 {
     let mut relanzos_amiga = [0u64; 3];
     // S3: si ya escucha el aviso de memoria baja (el permiso llega de `inicio`, `PERMISO_MEMORIA`).
     let mut memoria_escuchada = false;
-    // S3: el ajuste `memoria amiga` en MB, como lo dice el centro (256 de serie).
+    // S3: el ajuste `memory amiga` en MB, como lo dice el centro (256 de serie).
     let mut memoria_amiga = 256u64;
     let mut apagado_pendiente: Option<(u32, bool, [u8; 16], u64)> = None;
     // H9: lo de `SIN_PREGUNTAR` (por su servicio en `REPARTE`) que quien está delante quitó en el centro de control.

@@ -939,7 +939,7 @@ fn tema_ajeno() -> bool {
     println!("  [hostil] compositor: poner el tema sin ser el centro da error: {}; el tema sigue: {}", si(error), si(intacto));
     // S26: el aspecto de los programas de las cajas (versión 3), tampoco: ni "todo original" ni un texto roto.
     let mut cajas_error = true;
-    for malo in ["general original", "programa linux original ../../bin/sh"] {
+    for malo in ["general original", "program linux original ../../bin/sh"] {
         let Some((lectura, copia)) = conectar() else { return false };
         let mut e = Escritor::new();
         e.empezar(1, wl_display::req::GET_REGISTRY).uint(2).fin();

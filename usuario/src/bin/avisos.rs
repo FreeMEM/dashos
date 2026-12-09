@@ -15,7 +15,7 @@
 //! - U6: los avisos de una persona con la sesión detrás (`AVISO_DETRAS`, de `sesiones`) se guardan sin enseñarlos. Al
 //!   volver ella delante salen en el historial, sin leer y marcados como retenidos (la barra no los saca como emergente).
 //! - Solo la barra (el nombre `barra` que da `inicio`) se suscribe, lee, descarta o borra. "No molestar" lo ponen la
-//!   barra y el panel; los ajustes (`ENV:Escritorio/avisos`, en bytes) solo los da la barra (se los pasa el centro de
+//!   barra y el panel; los ajustes (`ENV:Desktop/notifications`, en bytes) solo los da la barra (se los pasa el centro de
 //!   control, que es quien lee los ficheros).
 //!
 //! - S27, oleada 6: lo que se ve en la pantalla de bloqueo lo pide `sesiones` sin marca (`AVISO_RESUMEN`, con la llave de
@@ -47,7 +47,7 @@ const MAX_NOMBRES: usize = 64;
 const LECTORES: &[&str] = &["barra"];
 /// Quién pone y mira "no molestar".
 const NO_MOLESTAN: &[&str] = &["barra", "panel"];
-/// Quién da los ajustes: la barra, que se los da el centro de control (que lee `ENV:Escritorio/avisos`).
+/// Quién da los ajustes: la barra, que se los da el centro de control (que lee `ENV:Desktop/notifications`).
 const AJUSTAN: &[&str] = &["barra"];
 
 #[derive(Clone, Copy)]

@@ -3,6 +3,6 @@
 ~│   [guardian] entra Ana
 ~│   [workbench] discos: entra 
 ~│   [workbench] menú de Work: Información
-~│   [workbench] discos: ajustes en marcha: a la vista, a la izquierda, abajo, grande
+~│   [workbench] discos: ajustes en marcha: a la vista, a la izquierda, abajo, large
 ~│   [workbench] discos del escritorio: escondidos
-~│   [workbench] discos: ajustes en marcha: a la vista, a la derecha, arriba, mediano, opacidad 81 %
+~│   [workbench] discos: ajustes en marcha: a la vista, a la derecha, arriba, medium, opacidad 81 %

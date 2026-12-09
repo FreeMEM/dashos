@@ -48,7 +48,7 @@ static DISPONIBLE: AtomicU64 = AtomicU64::new(0);
 static PEDIDA: AtomicU64 = AtomicU64::new(0);
 /// Cuántas cifras seguidas han dicho que al invitado le sobra mucho.
 static HOLGADO: AtomicU32 = AtomicU32::new(0);
-/// El tope que eligió el usuario para el invitado (Ajustes > Apariencia, `memoria linux`; lo pasa `sesiones` con
+/// El tope que eligió el usuario para el invitado (Ajustes > Apariencia, `memory linux`; lo pasa `sesiones` con
 /// `TOPE_LINUX`), en páginas; 0, sin tope. El globo nunca le deja más que eso.
 static TOPE: AtomicU64 = AtomicU64::new(0);
 

@@ -975,7 +975,7 @@ prueba-instalar-arm-ventana: virt-uso $(DISCO_NVME)
 # (pruebas/arranque_virt_amiga.txt) y que la imagen de la ventana en la captura (target/amiga-ventana.ppm, y .png) tiene
 # los campos que dice la caja (tools/captura_maquina.py). Sin la ROM de AROS en la caché de tools/rom_aros.sh, se salta.
 # M7: con un disco NVMe pequeño (tools/disco_rom_amiga.py) y tres vueltas: sin ROM elegida en Ajustes (AROS, como en
-# M5), con la ROM de prueba de la ventana elegida (ENVARC:Amiga/maquina; sus escenas, pruebas/arranque_virt_amiga_rom.txt,
+# M5), con la ROM de prueba de la ventana elegida (ENVARC:Amiga/machine; sus escenas, pruebas/arranque_virt_amiga_rom.txt,
 # y la captura en target/amiga-ventana-rom.png) y con una elegida que ya no está (AROS, y lo dice).
 VIRT_AMIGA := target/kernel8-virt-amiga.img
 VIRT_AMIGA_QEMU = MAQUINA=highmem=off QEMU_EXTRA="-device ramfb -drive file=$(abspath target/amiga-$(1).img),if=none,id=nv,format=raw -device nvme,serial=dashos,drive=nv"
