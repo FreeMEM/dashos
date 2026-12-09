@@ -21,8 +21,8 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 /// Los ficheros, dentro de `ENV:` y `ENVARC:`.
-pub const FICHERO_DOCK: &str = "Escritorio/dock";
-pub const FICHERO_OSD: &str = "Escritorio/osd";
+pub const FICHERO_DOCK: &str = "Desktop/dock";
+pub const FICHERO_OSD: &str = "Desktop/osd";
 /// Programas fijados, como mucho, y lo que mide cada nombre.
 pub const MAX_FIJADOS: usize = 64;
 pub const MAX_NOMBRE: usize = 64;
@@ -48,10 +48,10 @@ impl Borde {
     }
     fn nombre(self) -> &'static str {
         match self {
-            Borde::Arriba => "arriba",
-            Borde::Abajo => "abajo",
-            Borde::Izquierda => "izquierda",
-            Borde::Derecha => "derecha",
+            Borde::Arriba => "top",
+            Borde::Abajo => "bottom",
+            Borde::Izquierda => "left",
+            Borde::Derecha => "right",
         }
     }
     fn de(t: &str) -> Option<Borde> {
@@ -104,11 +104,11 @@ impl ColorActivo {
     pub const TODOS: [ColorActivo; 5] = [ColorActivo::Primario, ColorActivo::Secundario, ColorActivo::ContenedorPrimario, ColorActivo::Error, ColorActivo::Exito];
     pub fn nombre(self) -> &'static str {
         match self {
-            ColorActivo::Primario => "primario",
-            ColorActivo::Secundario => "secundario",
-            ColorActivo::ContenedorPrimario => "contenedor_primario",
+            ColorActivo::Primario => "primary",
+            ColorActivo::Secundario => "secondary",
+            ColorActivo::ContenedorPrimario => "primary_container",
             ColorActivo::Error => "error",
-            ColorActivo::Exito => "exito",
+            ColorActivo::Exito => "success",
         }
     }
 }
@@ -132,9 +132,9 @@ pub enum AlAbrir {
 impl AlAbrir {
     pub fn nombre(self) -> &'static str {
         match self {
-            AlAbrir::Latido => "latido",
-            AlAbrir::Rebote => "rebote",
-            AlAbrir::Nada => "nada",
+            AlAbrir::Latido => "pulse",
+            AlAbrir::Rebote => "bounce",
+            AlAbrir::Nada => "none",
         }
     }
 }
@@ -291,14 +291,14 @@ pub enum PosOsd {
 }
 
 pub const POSICIONES_OSD: [(PosOsd, &str); 8] = [
-    (PosOsd::ArribaDerecha, "arriba-derecha"),
-    (PosOsd::AbajoIzquierda, "abajo-izquierda"),
-    (PosOsd::ArribaIzquierda, "arriba-izquierda"),
-    (PosOsd::AbajoDerecha, "abajo-derecha"),
-    (PosOsd::ArribaCentro, "arriba-centro"),
-    (PosOsd::AbajoCentro, "abajo-centro"),
-    (PosOsd::IzquierdaCentro, "izquierda-centro"),
-    (PosOsd::DerechaCentro, "derecha-centro"),
+    (PosOsd::ArribaDerecha, "top-right"),
+    (PosOsd::AbajoIzquierda, "bottom-left"),
+    (PosOsd::ArribaIzquierda, "top-left"),
+    (PosOsd::AbajoDerecha, "bottom-right"),
+    (PosOsd::ArribaCentro, "top-center"),
+    (PosOsd::AbajoCentro, "bottom-center"),
+    (PosOsd::IzquierdaCentro, "left-center"),
+    (PosOsd::DerechaCentro, "right-center"),
 ];
 
 impl PosOsd {
@@ -372,14 +372,14 @@ impl Problema {
 
 fn si_no(v: &str) -> Option<bool> {
     match v.to_lowercase().as_str() {
-        "sí" | "si" | "1" => Some(true),
+        "yes" | "sí" | "si" | "1" => Some(true),
         "no" | "0" => Some(false),
         _ => None,
     }
 }
 
 pub fn texto_si_no(b: bool) -> &'static str {
-    if b { "sí" } else { "no" }
+    if b { "yes" } else { "no" }
 }
 
 /// Un número entero (con signo), recortado a `min..=max`.
@@ -455,10 +455,10 @@ impl Dock {
             let c = clave.to_lowercase();
             let mal = |p: &mut Vec<Problema>| p.push(Problema::NoVale(clave.to_string()));
             match c.as_str() {
-                "activo" => match si_no(v) { Some(b) => d.activo = b, None => mal(&mut p) },
-                "posicion" => match Borde::de(v) { Some(b) => d.posicion = b, None => mal(&mut p) },
-                "monitores" => {
-                    if v.eq_ignore_ascii_case("todos") {
+                "enabled" => match si_no(v) { Some(b) => d.activo = b, None => mal(&mut p) },
+                "position" => match Borde::de(v) { Some(b) => d.posicion = b, None => mal(&mut p) },
+                "monitors" => {
+                    if v.eq_ignore_ascii_case("all") {
                         d.monitores.clear();
                     } else {
                         let (l, fuera) = lista(v, MAX_MONITORES);
@@ -470,42 +470,42 @@ impl Dock {
                         }
                     }
                 }
-                "ultimo_monitor" => match si_no(v) { Some(b) => d.ultimo_monitor = b, None => mal(&mut p) },
-                "modo" => if let Some(m) = palabra!(clave, v, p, "compacto" => Modo::Compacto, "barra" => Modo::Barra) { d.modo = m },
-                "alinear" => if let Some(a) = palabra!(clave, v, p, "inicio" => Alinear::Inicio, "centro" => Alinear::Centro, "fin" => Alinear::Fin) { d.alinear = a },
-                "iconos" => if let Some(n) = numero(clave, v, 16, 96, &mut p) { d.iconos = n },
-                "relleno" => if let Some(n) = numero(clave, v, 0, 128, &mut p) { d.relleno = n },
-                "separacion" => if let Some(n) = numero(clave, v, 0, 32, &mut p) { d.separacion = n },
-                "margen" => if let Some(n) = numero(clave, v, 0, 128, &mut p) { d.margen = n },
-                "hueco" => if let Some(n) = numero(clave, v, -128, 128, &mut p) { d.hueco = n },
-                "opacidad" => if let Some(n) = numero(clave, v, 0, 100, &mut p) { d.opacidad = n as u32 },
-                "radio" => if let Some(n) = numero(clave, v, 0, 48, &mut p) { d.radio = n },
-                "autoocultar" => match si_no(v) { Some(b) => d.autoocultar = b, None => mal(&mut p) },
-                "ocultar_con_ventanas" => match si_no(v) { Some(b) => d.ocultar_con_ventanas = b, None => mal(&mut p) },
-                "agrupar" => match si_no(v) { Some(b) => d.agrupar = b, None => mal(&mut p) },
-                "separar_fijados" => match si_no(v) { Some(b) => d.separar_fijados = b, None => mal(&mut p) },
-                "indicador" => if let Some(i) = palabra!(clave, v, p, "circulo" => Indicador::Circulo, "círculo" => Indicador::Circulo, "linea" => Indicador::Linea, "línea" => Indicador::Linea, "ninguno" => Indicador::Ninguno) { d.indicador = i },
-                "borde" => match si_no(v) { Some(b) => d.borde = b, None => mal(&mut p) },
-                "color_borde" => if let Some(c) = palabra!(clave, v, p, "texto" => PapelBorde::Texto, "primario" => PapelBorde::Primario, "secundario" => PapelBorde::Secundario) { d.color_borde = c },
-                "opacidad_borde" => if let Some(n) = numero(clave, v, 0, 100, &mut p) { d.opacidad_borde = n as u32 },
-                "grosor_borde" => if let Some(n) = numero(clave, v, 1, 8, &mut p) { d.grosor_borde = n },
-                "lanzador" => match si_no(v) { Some(b) => d.lanzador = b, None => mal(&mut p) },
-                "max_fijados" => if let Some(n) = numero(clave, v, 0, 100, &mut p) { d.max_fijados = n as u32 },
-                "max_abiertos" => if let Some(n) = numero(clave, v, 0, 100, &mut p) { d.max_abiertos = n as u32 },
-                "insignia_desbordado" => match si_no(v) { Some(b) => d.insignia_desbordado = b, None => mal(&mut p) },
-                "aumento" => match si_no(v) { Some(b) => d.aumento = b, None => mal(&mut p) },
-                "escala_aumento" => if let Some(n) = numero(clave, v, 105, 160, &mut p) { d.escala_aumento = n as u32 },
-                "perfil_aumento" => if let Some(x) = palabra!(clave, v, p, "parabolico" => PerfilAumento::Parabolico, "parabólico" => PerfilAumento::Parabolico, "coseno" => PerfilAumento::Coseno, "gauss" => PerfilAumento::Gauss) { d.perfil_aumento = x },
-                "aumento_expandir" => match si_no(v) { Some(b) => d.aumento_expandir = b, None => mal(&mut p) },
-                "al_abrir" => if let Some(x) = palabra!(clave, v, p, "latido" => AlAbrir::Latido, "rebote" => AlAbrir::Rebote, "nada" => AlAbrir::Nada) { d.al_abrir = x },
-                "clic_central" => if let Some(x) = palabra!(clave, v, p, "cerrar" => ClicCentral::Cerrar, "abrir" => ClicCentral::Abrir) { d.clic_central = x },
-                "pantalla_completa" => match si_no(v) { Some(b) => d.pantalla_completa = b, None => mal(&mut p) },
-                "mostrar_abiertos" => match si_no(v) { Some(b) => d.mostrar_abiertos = b, None => mal(&mut p) },
-                "colorear_activo" => match si_no(v) { Some(b) => d.colorear_activo = b, None => mal(&mut p) },
-                "color_activo" => match ColorActivo::TODOS.into_iter().find(|c| c.nombre().eq_ignore_ascii_case(v.trim())) { Some(c) => d.color_activo = c, None => mal(&mut p) },
-                "capa_encima" => match si_no(v) { Some(b) => d.capa_encima = b, None => mal(&mut p) },
-                "aislar_monitores" => match si_no(v) { Some(b) => d.aislar_monitores = b, None => mal(&mut p) },
-                "fijados" => {
+                "last_monitor" => match si_no(v) { Some(b) => d.ultimo_monitor = b, None => mal(&mut p) },
+                "mode" => if let Some(m) = palabra!(clave, v, p, "compact" => Modo::Compacto, "bar" => Modo::Barra) { d.modo = m },
+                "align" => if let Some(a) = palabra!(clave, v, p, "start" => Alinear::Inicio, "center" => Alinear::Centro, "end" => Alinear::Fin) { d.alinear = a },
+                "icons" => if let Some(n) = numero(clave, v, 16, 96, &mut p) { d.iconos = n },
+                "padding" => if let Some(n) = numero(clave, v, 0, 128, &mut p) { d.relleno = n },
+                "spacing" => if let Some(n) = numero(clave, v, 0, 32, &mut p) { d.separacion = n },
+                "margin" => if let Some(n) = numero(clave, v, 0, 128, &mut p) { d.margen = n },
+                "gap" => if let Some(n) = numero(clave, v, -128, 128, &mut p) { d.hueco = n },
+                "opacity" => if let Some(n) = numero(clave, v, 0, 100, &mut p) { d.opacidad = n as u32 },
+                "radius" => if let Some(n) = numero(clave, v, 0, 48, &mut p) { d.radio = n },
+                "autohide" => match si_no(v) { Some(b) => d.autoocultar = b, None => mal(&mut p) },
+                "hide_with_windows" => match si_no(v) { Some(b) => d.ocultar_con_ventanas = b, None => mal(&mut p) },
+                "group" => match si_no(v) { Some(b) => d.agrupar = b, None => mal(&mut p) },
+                "separate_pinned" => match si_no(v) { Some(b) => d.separar_fijados = b, None => mal(&mut p) },
+                "indicator" => if let Some(i) = palabra!(clave, v, p, "circle" => Indicador::Circulo, "line" => Indicador::Linea, "none" => Indicador::Ninguno) { d.indicador = i },
+                "border" => match si_no(v) { Some(b) => d.borde = b, None => mal(&mut p) },
+                "border_color" => if let Some(c) = palabra!(clave, v, p, "text" => PapelBorde::Texto, "primary" => PapelBorde::Primario, "secondary" => PapelBorde::Secundario) { d.color_borde = c },
+                "border_opacity" => if let Some(n) = numero(clave, v, 0, 100, &mut p) { d.opacidad_borde = n as u32 },
+                "border_width" => if let Some(n) = numero(clave, v, 1, 8, &mut p) { d.grosor_borde = n },
+                "launcher" => match si_no(v) { Some(b) => d.lanzador = b, None => mal(&mut p) },
+                "max_pinned" => if let Some(n) = numero(clave, v, 0, 100, &mut p) { d.max_fijados = n as u32 },
+                "max_running" => if let Some(n) = numero(clave, v, 0, 100, &mut p) { d.max_abiertos = n as u32 },
+                "overflow_badge" => match si_no(v) { Some(b) => d.insignia_desbordado = b, None => mal(&mut p) },
+                "magnify" => match si_no(v) { Some(b) => d.aumento = b, None => mal(&mut p) },
+                "magnify_scale" => if let Some(n) = numero(clave, v, 105, 160, &mut p) { d.escala_aumento = n as u32 },
+                "magnify_curve" => if let Some(x) = palabra!(clave, v, p, "parabolic" => PerfilAumento::Parabolico, "cosine" => PerfilAumento::Coseno, "gauss" => PerfilAumento::Gauss) { d.perfil_aumento = x },
+                "magnify_expand" => match si_no(v) { Some(b) => d.aumento_expandir = b, None => mal(&mut p) },
+                "on_open" => if let Some(x) = palabra!(clave, v, p, "pulse" => AlAbrir::Latido, "bounce" => AlAbrir::Rebote, "none" => AlAbrir::Nada) { d.al_abrir = x },
+                "middle_click" => if let Some(x) = palabra!(clave, v, p, "close" => ClicCentral::Cerrar, "open" => ClicCentral::Abrir) { d.clic_central = x },
+                "fullscreen" => match si_no(v) { Some(b) => d.pantalla_completa = b, None => mal(&mut p) },
+                "show_running" => match si_no(v) { Some(b) => d.mostrar_abiertos = b, None => mal(&mut p) },
+                "color_active" => match si_no(v) { Some(b) => d.colorear_activo = b, None => mal(&mut p) },
+                "active_color" => match ColorActivo::TODOS.into_iter().find(|c| c.nombre().eq_ignore_ascii_case(v.trim())) { Some(c) => d.color_activo = c, None => mal(&mut p) },
+                "on_top" => match si_no(v) { Some(b) => d.capa_encima = b, None => mal(&mut p) },
+                "isolate_monitors" => match si_no(v) { Some(b) => d.aislar_monitores = b, None => mal(&mut p) },
+                "pinned" => {
                     let (l, fuera) = lista(v, MAX_FIJADOS);
                     if fuera {
                         mal(&mut p);
@@ -522,64 +522,64 @@ impl Dock {
     pub fn a_pares(&self) -> Vec<(&'static str, String)> {
         let s = |b: bool| texto_si_no(b).to_string();
         alloc::vec![
-            ("activo", s(self.activo)),
-            ("posicion", self.posicion.nombre().to_string()),
-            ("monitores", if self.monitores.is_empty() { "todos".to_string() } else { self.monitores.join(", ") }),
-            ("ultimo_monitor", s(self.ultimo_monitor)),
-            ("modo", match self.modo { Modo::Compacto => "compacto", Modo::Barra => "barra" }.to_string()),
-            ("alinear", match self.alinear { Alinear::Inicio => "inicio", Alinear::Centro => "centro", Alinear::Fin => "fin" }.to_string()),
-            ("iconos", self.iconos.to_string()),
-            ("relleno", self.relleno.to_string()),
-            ("separacion", self.separacion.to_string()),
-            ("margen", self.margen.to_string()),
-            ("hueco", self.hueco.to_string()),
-            ("opacidad", self.opacidad.to_string()),
-            ("radio", self.radio.to_string()),
-            ("autoocultar", s(self.autoocultar)),
-            ("ocultar_con_ventanas", s(self.ocultar_con_ventanas)),
-            ("agrupar", s(self.agrupar)),
-            ("separar_fijados", s(self.separar_fijados)),
-            ("indicador", match self.indicador { Indicador::Circulo => "circulo", Indicador::Linea => "linea", Indicador::Ninguno => "ninguno" }.to_string()),
-            ("borde", s(self.borde)),
-            ("color_borde", match self.color_borde { PapelBorde::Texto => "texto", PapelBorde::Primario => "primario", PapelBorde::Secundario => "secundario" }.to_string()),
-            ("opacidad_borde", self.opacidad_borde.to_string()),
-            ("grosor_borde", self.grosor_borde.to_string()),
-            ("lanzador", s(self.lanzador)),
-            ("max_fijados", self.max_fijados.to_string()),
-            ("max_abiertos", self.max_abiertos.to_string()),
-            ("insignia_desbordado", s(self.insignia_desbordado)),
-            ("aumento", s(self.aumento)),
-            ("escala_aumento", self.escala_aumento.to_string()),
-            ("perfil_aumento", match self.perfil_aumento { PerfilAumento::Parabolico => "parabolico", PerfilAumento::Coseno => "coseno", PerfilAumento::Gauss => "gauss" }.to_string()),
-            ("aumento_expandir", s(self.aumento_expandir)),
-            ("al_abrir", self.al_abrir.nombre().to_string()),
-            ("clic_central", match self.clic_central { ClicCentral::Cerrar => "cerrar", ClicCentral::Abrir => "abrir" }.to_string()),
-            ("pantalla_completa", s(self.pantalla_completa)),
-            ("mostrar_abiertos", s(self.mostrar_abiertos)),
-            ("colorear_activo", s(self.colorear_activo)),
-            ("color_activo", self.color_activo.nombre().to_string()),
-            ("capa_encima", s(self.capa_encima)),
-            ("aislar_monitores", s(self.aislar_monitores)),
-            ("fijados", self.fijados.join(", ")),
+            ("enabled", s(self.activo)),
+            ("position", self.posicion.nombre().to_string()),
+            ("monitors", if self.monitores.is_empty() { "all".to_string() } else { self.monitores.join(", ") }),
+            ("last_monitor", s(self.ultimo_monitor)),
+            ("mode", match self.modo { Modo::Compacto => "compact", Modo::Barra => "bar" }.to_string()),
+            ("align", match self.alinear { Alinear::Inicio => "start", Alinear::Centro => "center", Alinear::Fin => "end" }.to_string()),
+            ("icons", self.iconos.to_string()),
+            ("padding", self.relleno.to_string()),
+            ("spacing", self.separacion.to_string()),
+            ("margin", self.margen.to_string()),
+            ("gap", self.hueco.to_string()),
+            ("opacity", self.opacidad.to_string()),
+            ("radius", self.radio.to_string()),
+            ("autohide", s(self.autoocultar)),
+            ("hide_with_windows", s(self.ocultar_con_ventanas)),
+            ("group", s(self.agrupar)),
+            ("separate_pinned", s(self.separar_fijados)),
+            ("indicator", match self.indicador { Indicador::Circulo => "circle", Indicador::Linea => "line", Indicador::Ninguno => "none" }.to_string()),
+            ("border", s(self.borde)),
+            ("border_color", match self.color_borde { PapelBorde::Texto => "text", PapelBorde::Primario => "primary", PapelBorde::Secundario => "secondary" }.to_string()),
+            ("border_opacity", self.opacidad_borde.to_string()),
+            ("border_width", self.grosor_borde.to_string()),
+            ("launcher", s(self.lanzador)),
+            ("max_pinned", self.max_fijados.to_string()),
+            ("max_running", self.max_abiertos.to_string()),
+            ("overflow_badge", s(self.insignia_desbordado)),
+            ("magnify", s(self.aumento)),
+            ("magnify_scale", self.escala_aumento.to_string()),
+            ("magnify_curve", match self.perfil_aumento { PerfilAumento::Parabolico => "parabolic", PerfilAumento::Coseno => "cosine", PerfilAumento::Gauss => "gauss" }.to_string()),
+            ("magnify_expand", s(self.aumento_expandir)),
+            ("on_open", self.al_abrir.nombre().to_string()),
+            ("middle_click", match self.clic_central { ClicCentral::Cerrar => "close", ClicCentral::Abrir => "open" }.to_string()),
+            ("fullscreen", s(self.pantalla_completa)),
+            ("show_running", s(self.mostrar_abiertos)),
+            ("color_active", s(self.colorear_activo)),
+            ("active_color", self.color_activo.nombre().to_string()),
+            ("on_top", s(self.capa_encima)),
+            ("isolate_monitors", s(self.aislar_monitores)),
+            ("pinned", self.fijados.join(", ")),
         ]
     }
 }
 
 /// La cabecera del fichero del dock (comentarios), con la clave de DMS de cada ajuste.
-pub const CABECERA_DOCK: &str = "El dock (Ajustes > Dock). Este fichero manda; editarlo a mano vale igual que la ventana.\n\
-Como el dock de DankMaterialShell (dockConfigs); entre paréntesis, su clave allí.\n\
-activo (enabled): sí o no. posicion (position): abajo, arriba, izquierda o derecha.\n\
-monitores (screenPreferences): todos, o nombres separados por comas. ultimo_monitor (showOnLastDisplay): con un solo monitor, sale en él.\n\
-modo (mode): compacto o barra. alinear (taskbarAlign): inicio, centro o fin.\n\
-iconos (iconSize) 16-96, relleno (spacing) 0-128, separacion (itemSpacing) 0-32, margen (margin) 0-128, hueco (bottomGap) -128-128, en píxeles.\n\
-opacidad (transparency): 0-100 %. radio: el de las esquinas.\n\
-autoocultar (autoHide), ocultar_con_ventanas (smartAutoHide), agrupar (groupByApp), separar_fijados (separatePinnedAndRunningApps): sí o no.\n\
-indicador (indicatorStyle): circulo, linea o ninguno. borde, color_borde (texto, primario, secundario), opacidad_borde, grosor_borde.\n\
-lanzador (launcherEnabled). max_fijados y max_abiertos (maxVisibleApps, maxVisibleRunningApps; 0 sin límite). insignia_desbordado.\n\
-aumento (magnification), escala_aumento (105-160), perfil_aumento (parabolico, coseno, gauss), aumento_expandir (magnificationExpand).\n\
-al_abrir (no está en DMS): latido (el punto de abierto late hasta que sale la ventana), rebote o nada. clic_central: cerrar o abrir. pantalla_completa.\n\
-mostrar_abiertos (showRunningApps). colorear_activo (appsDockColorizeActive) y color_activo (appsDockActiveColorMode): primario, secundario, contenedor_primario, error o exito. capa_encima (useOverlayLayer). aislar_monitores (isolateDisplays).\n\
-fijados: los programas fijados, por su nombre en Programas (o amiga: y su ruta en la caja Amiga, o linux: y su .desktop), separados por comas.";
+pub const CABECERA_DOCK: &str = "The dock (Settings > Dock). This file rules; editing it by hand is the same as using the window.\n\
+Like the DankMaterialShell dock (dockConfigs); its key there, in brackets.\n\
+enabled: yes or no. position: bottom, top, left or right.\n\
+monitors (screenPreferences): all, or names separated by commas. last_monitor (showOnLastDisplay): with one monitor, it goes there.\n\
+mode: compact or bar. align (taskbarAlign): start, center or end.\n\
+icons (iconSize) 16-96, padding (spacing) 0-128, spacing (itemSpacing) 0-32, margin 0-128, gap (bottomGap) -128-128, in pixels.\n\
+opacity (transparency): 0-100 %. radius: the corners.\n\
+autohide, hide_with_windows (smartAutoHide), group (groupByApp), separate_pinned (separatePinnedAndRunningApps): yes or no.\n\
+indicator (indicatorStyle): circle, line or none. border, border_color (text, primary, secondary), border_opacity, border_width.\n\
+launcher (launcherEnabled). max_pinned and max_running (maxVisibleApps, maxVisibleRunningApps; 0 for no limit). overflow_badge.\n\
+magnify (magnification), magnify_scale (105-160), magnify_curve (parabolic, cosine, gauss), magnify_expand (magnificationExpand).\n\
+on_open (not in DMS): pulse (the running dot pulses until the window shows), bounce or none. middle_click: close or open. fullscreen.\n\
+show_running (showRunningApps). color_active (appsDockColorizeActive) and active_color (appsDockActiveColorMode): primary, secondary, primary_container, error or success. on_top (useOverlayLayer). isolate_monitors (isolateDisplays).\n\
+pinned: the pinned programs, by their name in Programs (or amiga: and its path in the Amiga box, or linux: and its .desktop), separated by commas.";
 
 impl Osd {
     pub fn de_pares<'a>(pares: impl IntoIterator<Item = (&'a str, &'a str)>) -> (Osd, Vec<Problema>) {
@@ -588,13 +588,13 @@ impl Osd {
         for (clave, v) in pares {
             let mal = |p: &mut Vec<Problema>| p.push(Problema::NoVale(clave.to_string()));
             match clave.to_lowercase().as_str() {
-                "posicion" => match PosOsd::de(v) { Some(x) => o.posicion = x, None => mal(&mut p) },
-                "siempre_valor" => match si_no(v) { Some(b) => o.siempre_valor = b, None => mal(&mut p) },
-                "volumen" => match si_no(v) { Some(b) => o.volumen = b, None => mal(&mut p) },
-                "brillo" => match si_no(v) { Some(b) => o.brillo = b, None => mal(&mut p) },
-                "mayusculas" => match si_no(v) { Some(b) => o.mayusculas = b, None => mal(&mut p) },
-                "espacio" => match si_no(v) { Some(b) => o.espacio = b, None => mal(&mut p) },
-                "redondez" => if let Some(n) = numero(clave, v, 0, 100, &mut p) { o.redondez = n as u32 },
+                "position" => match PosOsd::de(v) { Some(x) => o.posicion = x, None => mal(&mut p) },
+                "always_value" => match si_no(v) { Some(b) => o.siempre_valor = b, None => mal(&mut p) },
+                "volume" => match si_no(v) { Some(b) => o.volumen = b, None => mal(&mut p) },
+                "brightness" => match si_no(v) { Some(b) => o.brillo = b, None => mal(&mut p) },
+                "caps_lock" => match si_no(v) { Some(b) => o.mayusculas = b, None => mal(&mut p) },
+                "workspace" => match si_no(v) { Some(b) => o.espacio = b, None => mal(&mut p) },
+                "roundness" => if let Some(n) = numero(clave, v, 0, 100, &mut p) { o.redondez = n as u32 },
                 _ => p.push(Problema::Desconocida(clave.to_string())),
             }
         }
@@ -604,22 +604,22 @@ impl Osd {
     pub fn a_pares(&self) -> Vec<(&'static str, String)> {
         let s = |b: bool| texto_si_no(b).to_string();
         alloc::vec![
-            ("posicion", self.posicion.nombre().to_string()),
-            ("siempre_valor", s(self.siempre_valor)),
-            ("volumen", s(self.volumen)),
-            ("brillo", s(self.brillo)),
-            ("mayusculas", s(self.mayusculas)),
-            ("espacio", s(self.espacio)),
-            ("redondez", self.redondez.to_string()),
+            ("position", self.posicion.nombre().to_string()),
+            ("always_value", s(self.siempre_valor)),
+            ("volume", s(self.volumen)),
+            ("brightness", s(self.brillo)),
+            ("caps_lock", s(self.mayusculas)),
+            ("workspace", s(self.espacio)),
+            ("roundness", self.redondez.to_string()),
         ]
     }
 }
 
-pub const CABECERA_OSD: &str = "Los avisos en pantalla (OSD) del volumen, el brillo, Bloq Mayús y el espacio de trabajo (Ajustes > Dock).\n\
-Este fichero manda. Como los OSD de DankMaterialShell; entre paréntesis, su clave allí.\n\
-posicion (osdPosition): arriba-centro, abajo-centro, arriba-izquierda, arriba-derecha, abajo-izquierda, abajo-derecha, izquierda-centro o derecha-centro.\n\
-siempre_valor (osdAlwaysShowValue), volumen, brillo, mayusculas, espacio (osd*Enabled): sí o no.\n\
-redondez (radiusStrength): 0-100; 50 es una píldora.";
+pub const CABECERA_OSD: &str = "The on-screen displays (OSD) for volume, brightness, Caps Lock and the workspace (Settings > Dock).\n\
+This file rules. Like the DankMaterialShell OSDs; its key there, in brackets.\n\
+position (osdPosition): top-center, bottom-center, top-left, top-right, bottom-left, bottom-right, left-center or right-center.\n\
+always_value (osdAlwaysShowValue), volume, brightness, caps_lock, workspace (osd*Enabled): yes or no.\n\
+roundness (radiusStrength): 0-100; 50 is a pill.";
 
 /// `DockConfig.pick` con un solo dock: en qué monitores sale, de los que hay (por nombre). Nombrado y presente, en
 /// ese; "todos", en todos; si no casa ninguno y solo hay uno, en él si `ultimo_monitor`. Si no, en ninguno.
@@ -671,11 +671,11 @@ mod pruebas {
     #[test]
     fn al_abrir_de_serie_latido() {
         assert_eq!(Dock::de_serie().al_abrir, AlAbrir::Latido);
-        let (d, p) = leer("al_abrir = REBOTE\n");
+        let (d, p) = leer("on_open = BOUNCE\n");
         assert_eq!((d.al_abrir, p.len()), (AlAbrir::Rebote, 0));
-        let (d, p) = leer("al_abrir = saltito\n");
+        let (d, p) = leer("on_open = saltito\n");
         assert_eq!(d.al_abrir, AlAbrir::Latido);
-        assert_eq!(p, [Problema::NoVale("al_abrir".into())]);
+        assert_eq!(p, [Problema::NoVale("on_open".into())]);
         let mut d = Dock::de_serie();
         d.al_abrir = AlAbrir::Nada;
         let pares = d.a_pares();
@@ -702,7 +702,7 @@ mod pruebas {
 
     #[test]
     fn el_texto_con_comentarios() {
-        let (d, p) = leer("# El dock\nposicion = izquierda\nICONOS = 56\n; otro comentario\nfijados = Shell, hola , , Shell\nautoocultar = no\n");
+        let (d, p) = leer("# El dock\nposition = left\nICONS = 56\n; otro comentario\npinned = Shell, hola , , Shell\nautohide = no\n");
         assert!(p.is_empty(), "{p:?}");
         assert_eq!(d.posicion, Borde::Izquierda);
         assert_eq!(d.iconos, 56);
@@ -713,7 +713,7 @@ mod pruebas {
     #[test]
     fn hostil_fichero_malo() {
         // Números fuera de rango, palabras que no son nada, claves inventadas, nombres con barras: lo demás vale.
-        let (d, p) = leer("iconos = 100000\nrelleno = -5\nposicion = diagonal\nautoocultar = quizá\ninventada = 1\nfijados = ../../etc, ok, a/b, C:x\nhueco = 99999999999999999999\nopacidad = treinta\nmonitores = \nradio = 7\n");
+        let (d, p) = leer("icons = 100000\npadding = -5\nposition = diagonal\nautohide = quizá\ninventada = 1\npinned = ../../etc, ok, a/b, C:x\ngap = 99999999999999999999\nopacity = treinta\nmonitors = \nradius = 7\n");
         assert_eq!(d.iconos, 96);
         assert_eq!(d.relleno, 0);
         assert_eq!(d.posicion, Borde::Abajo);
@@ -724,15 +724,15 @@ mod pruebas {
         assert_eq!(d.radio, 7);
         assert!(d.monitores.is_empty());
         for esperado in [
-            Problema::Recortado("iconos".into()),
-            Problema::Recortado("relleno".into()),
-            Problema::NoVale("posicion".into()),
-            Problema::NoVale("autoocultar".into()),
+            Problema::Recortado("icons".into()),
+            Problema::Recortado("padding".into()),
+            Problema::NoVale("position".into()),
+            Problema::NoVale("autohide".into()),
             Problema::Desconocida("inventada".into()),
-            Problema::NoVale("fijados".into()),
-            Problema::NoVale("hueco".into()),
-            Problema::NoVale("opacidad".into()),
-            Problema::NoVale("monitores".into()),
+            Problema::NoVale("pinned".into()),
+            Problema::NoVale("gap".into()),
+            Problema::NoVale("opacity".into()),
+            Problema::NoVale("monitors".into()),
         ] {
             assert!(p.contains(&esperado), "falta {esperado:?} en {p:?}");
         }
@@ -745,10 +745,10 @@ mod pruebas {
             v.push_str(&format!("p{},", i));
         }
         v.push_str(&"x".repeat(5000));
-        let (d, p) = Dock::de_pares([("fijados", v.as_str())]);
+        let (d, p) = Dock::de_pares([("pinned", v.as_str())]);
         assert_eq!(d.fijados.len(), MAX_FIJADOS);
-        assert!(p.contains(&Problema::NoVale("fijados".into())));
-        let (d, _) = Dock::de_pares([("fijados", "a\u{7}b, \u{0}, ñandú")]);
+        assert!(p.contains(&Problema::NoVale("pinned".into())));
+        let (d, _) = Dock::de_pares([("pinned", "a\u{7}b, \u{0}, ñandú")]);
         assert_eq!(d.fijados, alloc::vec![String::from("ñandú")]);
     }
 

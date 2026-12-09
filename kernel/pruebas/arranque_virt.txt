@@ -350,8 +350,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [dock] OSD volumen: 
 ~│   [dock] OSD cerrado: juntó 7
 # S27: el dock (como el de DMS): escondido abajo, sale al pasar el ratón por el borde; trae una ventana, abre su menú,
-# fija el programa (en ENV:Escritorio/dock, guardado) y se esconde al salir el ratón. Bloq Mayús saca su OSD.
-~│   [dock] ajustes: abajo, iconos de 40, se esconde solo, 0 fijados; OSD arriba-centro
+# fija el programa (en ENV:Desktop/dock, guardado) y se esconde al salir el ratón. Bloq Mayús saca su OSD.
+~│   [dock] ajustes: abajo, iconos de 40, se esconde solo, 0 fijados; OSD top-center
 ~│   [dock] se ve: lanzador en (
 ~│   [dock] trae la ventana 
 ~│   [compositor] dock: activa la ventana 
@@ -359,11 +359,11 @@ DashOS en marcha con 4 núcleos.
 ~│   [dock] fija 
 ~│   [dock] se esconde
 ~│   [dock] OSD mayusculas: Bloq Mayús
-# Hostil: el dock solo escribe y guarda su fichero (`Escritorio/dock`); lo ajeno y los nombres que salen del cajón se
+# Hostil: el dock solo escribe y guarda su fichero (`Desktop/dock`); lo ajeno y los nombres que salen del cajón se
 # niegan (-2 o -3) y quedan en el registro común (lo mira la comprobación del disco).
-~│   [dock] hostil: escribir y guardar lo ajeno: Desktop/menus -2/-2, Sys/locale -2/-2, Prefs/Red/hora -2/-2, ../Escritorio/dock -3/-3, Escritorio/../menus -3/-3, /Escritorio/dock -3/-3, Escritorio/dock/../../Sys/locale -3/-3: bien
+~│   [dock] hostil: escribir y guardar lo ajeno: Desktop/menus -2/-2, Sys/locale -2/-2, Prefs/Red/hora -2/-2, ../Desktop/dock -3/-3, Desktop/../menus -3/-3, /Desktop/dock -3/-3, Desktop/dock/../../Sys/locale -3/-3: bien
 ~│   [sesiones] dock pide escribir ENV:"Desktop/menus": -2
-~│   [sesiones] dock escribe ENV:Escritorio/dock: 
+~│   [sesiones] dock escribe ENV:Desktop/dock: 
 # S10: el Workbench de Ana. Sus raíces: el disco solo para leer (SYS:) y Work:; Home: es su volumen cifrado, que le da
 # `sesiones` cuando entra (S44, parte 2), como al explorador. No lista el cajón de `sesiones` ni el de Carla, no abre
 # sus ficheros, no crea por SYS: ni sube por encima de Home; y los nombres con '|' o ':' no salen.

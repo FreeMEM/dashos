@@ -54,6 +54,34 @@ const TRANSICION: &[(&str, &str)] = &[
 const EFECTO: &[(&str, &str)] =
     &[("ninguno", "none"), ("luciernagas", "fireflies"), ("luciérnagas", "fireflies"), ("nieve", "snow")];
 
+const BORDE: &[(&str, &str)] = &[("arriba", "top"), ("abajo", "bottom"), ("izquierda", "left"), ("derecha", "right")];
+const MONITORES: &[(&str, &str)] = &[("todos", "all")];
+const MODO_DOCK: &[(&str, &str)] = &[("compacto", "compact"), ("barra", "bar")];
+const ALINEAR: &[(&str, &str)] = &[("inicio", "start"), ("centro", "center"), ("fin", "end")];
+const INDICADOR: &[(&str, &str)] =
+    &[("circulo", "circle"), ("círculo", "circle"), ("linea", "line"), ("línea", "line"), ("ninguno", "none")];
+const COLOR_BORDE: &[(&str, &str)] = &[("texto", "text"), ("primario", "primary"), ("secundario", "secondary")];
+const PERFIL: &[(&str, &str)] = &[("parabolico", "parabolic"), ("parabólico", "parabolic"), ("coseno", "cosine")];
+const AL_ABRIR: &[(&str, &str)] = &[("latido", "pulse"), ("rebote", "bounce"), ("nada", "none")];
+const CLIC_CENTRAL: &[(&str, &str)] = &[("cerrar", "close"), ("abrir", "open")];
+const COLOR_ACTIVO: &[(&str, &str)] = &[
+    ("primario", "primary"),
+    ("secundario", "secondary"),
+    ("contenedor_primario", "primary_container"),
+    ("exito", "success"),
+    ("éxito", "success"),
+];
+const POS_OSD: &[(&str, &str)] = &[
+    ("arriba-derecha", "top-right"),
+    ("abajo-izquierda", "bottom-left"),
+    ("arriba-izquierda", "top-left"),
+    ("abajo-derecha", "bottom-right"),
+    ("arriba-centro", "top-center"),
+    ("abajo-centro", "bottom-center"),
+    ("izquierda-centro", "left-center"),
+    ("derecha-centro", "right-center"),
+];
+
 pub const FICHEROS: &[Fichero] = &[
     Fichero {
         viejo: "Escritorio/apariencia",
@@ -83,6 +111,79 @@ pub const FICHEROS: &[Fichero] = &[
             ("carpeta", "folder"),
         ],
         valores: &[("image", IMAGEN), ("dark", IMAGEN), ("fit", AJUSTE), ("transition", TRANSICION), ("effect", EFECTO)],
+    },
+    Fichero {
+        viejo: "Escritorio/dock",
+        nuevo: "Desktop/dock",
+        claves: &[
+            ("activo", "enabled"),
+            ("posicion", "position"),
+            ("posición", "position"),
+            ("monitores", "monitors"),
+            ("ultimo_monitor", "last_monitor"),
+            ("modo", "mode"),
+            ("alinear", "align"),
+            ("iconos", "icons"),
+            ("relleno", "padding"),
+            ("separacion", "spacing"),
+            ("margen", "margin"),
+            ("hueco", "gap"),
+            ("opacidad", "opacity"),
+            ("radio", "radius"),
+            ("autoocultar", "autohide"),
+            ("ocultar_con_ventanas", "hide_with_windows"),
+            ("agrupar", "group"),
+            ("separar_fijados", "separate_pinned"),
+            ("indicador", "indicator"),
+            ("borde", "border"),
+            ("color_borde", "border_color"),
+            ("opacidad_borde", "border_opacity"),
+            ("grosor_borde", "border_width"),
+            ("lanzador", "launcher"),
+            ("max_fijados", "max_pinned"),
+            ("max_abiertos", "max_running"),
+            ("insignia_desbordado", "overflow_badge"),
+            ("aumento", "magnify"),
+            ("escala_aumento", "magnify_scale"),
+            ("perfil_aumento", "magnify_curve"),
+            ("aumento_expandir", "magnify_expand"),
+            ("al_abrir", "on_open"),
+            ("clic_central", "middle_click"),
+            ("pantalla_completa", "fullscreen"),
+            ("mostrar_abiertos", "show_running"),
+            ("colorear_activo", "color_active"),
+            ("color_activo", "active_color"),
+            ("capa_encima", "on_top"),
+            ("aislar_monitores", "isolate_monitors"),
+            ("fijados", "pinned"),
+        ],
+        valores: &[
+            ("position", BORDE),
+            ("monitors", MONITORES),
+            ("mode", MODO_DOCK),
+            ("align", ALINEAR),
+            ("indicator", INDICADOR),
+            ("border_color", COLOR_BORDE),
+            ("magnify_curve", PERFIL),
+            ("on_open", AL_ABRIR),
+            ("middle_click", CLIC_CENTRAL),
+            ("active_color", COLOR_ACTIVO),
+        ],
+    },
+    Fichero {
+        viejo: "Escritorio/osd",
+        nuevo: "Desktop/osd",
+        claves: &[
+            ("posicion", "position"),
+            ("posición", "position"),
+            ("siempre_valor", "always_value"),
+            ("volumen", "volume"),
+            ("brillo", "brightness"),
+            ("mayusculas", "caps_lock"),
+            ("espacio", "workspace"),
+            ("redondez", "roundness"),
+        ],
+        valores: &[("position", POS_OSD)],
     },
     Fichero { viejo: "Sys/locale", nuevo: "Sys/locale", claves: &[("idiomas", "languages"), ("pais", "country"), ("país", "country")], valores: &[] },
 ];
@@ -194,6 +295,15 @@ mod pruebas {
         let mut b = [0u8; 2048];
         let n = traducir(de_viejo(viejo).unwrap(), texto.as_bytes(), &mut b).unwrap();
         String::from_utf8(b[..n].to_vec()).unwrap()
+    }
+
+    #[test]
+    fn dock_y_osd() {
+        assert_eq!(
+            t("Escritorio/dock", "# El dock\nposicion = izquierda\nautoocultar = no\nfijados = Shell, linux:firefox\nmonitores = todos\nal_abrir = latido\ncolor_activo = contenedor_primario\n"),
+            "# El dock\nposition = left\nautohide = no\npinned = Shell, linux:firefox\nmonitors = all\non_open = pulse\nactive_color = primary_container\n"
+        );
+        assert_eq!(t("Escritorio/osd", "posicion = arriba-centro\nmayusculas = sí\n"), "position = top-center\ncaps_lock = sí\n");
     }
 
     #[test]

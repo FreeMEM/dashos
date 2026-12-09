@@ -99,7 +99,7 @@ const GUARDAN_AJUSTES: &[&str] = &["centro"];
 /// escritorio que no es la ventana de Ajustes: solo sus ficheros, uno a uno. El dock, el suyo (los programas fijados
 /// desde su menú). Su raíz de `RAM:` es solo para leer: no escribe `ENV:` por su cuenta.
 /// Rama `fondos`: el fondo de escritorio, el suyo (lo escribe su herramienta).
-const AJUSTES_PROPIOS: &[(&str, &[&str])] = &[("dock", &["Escritorio/dock"]), ("fondo", &["Desktop/wallpaper"])];
+const AJUSTES_PROPIOS: &[(&str, &[&str])] = &[("dock", &["Desktop/dock"]), ("fondo", &["Desktop/wallpaper"])];
 
 /// Si el programa de la ficha `f` puede escribir y guardar el ajuste `fichero`: el centro, cualquiera que valga; los de
 /// `AJUSTES_PROPIOS`, solo los suyos, tal cual (sin `..`, sin `/` de más: se compara el nombre entero).

@@ -15,9 +15,9 @@
 //!   de trabajo (si se pone en los ajustes; de serie no, como DMS) y el brillo (cuando haya quien lo lleve). Uno a la vez,
 //!   donde digan los ajustes (de serie, arriba en el centro, como en shiva), con la entrada de DMS: escala de 0,92 a 1 y
 //!   opacidad.
-//! - **Los ajustes**: `ENV:Escritorio/dock` y `ENV:Escritorio/osd` (S36, regla 1: el texto manda), vigilados: un cambio
+//! - **Los ajustes**: `ENV:Desktop/dock` y `ENV:Desktop/osd` (S36, regla 1: el texto manda), vigilados: un cambio
 //!   (de Ajustes > Dock, de la orden `Ajuste`, de un editor) se aplica en marcha. Sin ellos, lo de serie. Fijar y quitar
-//!   desde el menú escribe `ENV:Escritorio/dock` y lo guarda en `ENVARC:` (por `sesiones`, `GUARDAR_ENV`).
+//!   desde el menú escribe `ENV:Desktop/dock` y lo guarda en `ENVARC:` (por `sesiones`, `GUARDAR_ENV`).
 //!
 //! Llaves: 1 el canal "ventanas" (con capas y el dock, por su nombre), 2 "sesiones" (lanzar como quien está delante,
 //! solo de `Programas/`; la tabla de nombres) y 3 "archivos" (leer y vigilar `ENV:`).
@@ -433,7 +433,7 @@ fn leer_ajustes() -> (ajustes::Dock, ajustes::Osd, Vec<String>) {
 }
 
 /// Escribe `bytes` en `ENV:<fichero>` por `sesiones` (`ESCRIBIR_ENV`): el dock solo lee `ENV:`, y `sesiones` solo le
-/// deja escribir los suyos (`Escritorio/dock`). Los bytes van en un objeto de memoria. El estado.
+/// deja escribir los suyos (`Desktop/dock`). Los bytes van en un objeto de memoria. El estado.
 fn escribir_env(fichero: &str, bytes: &[u8]) -> i32 {
     const VA_ESCRIBIR: usize = 0x51_0000_0000;
     let tam = bytes.len().max(1).next_multiple_of(4096);
@@ -474,7 +474,7 @@ fn escribir_env(fichero: &str, bytes: &[u8]) -> i32 {
 /// S27, prueba hostil (solo en la imagen de las pruebas, con la llave "dock-prueba"): escribir y guardar ajustes que no
 /// son del dock. `sesiones` los niega todos (y los apunta en el registro común).
 fn prueba_hostil_ajustes() {
-    let ajenos = ["Desktop/menus", "Sys/locale", "Prefs/Red/hora", "../Escritorio/dock", "Escritorio/../menus", "/Escritorio/dock", "Escritorio/dock/../../Sys/locale"];
+    let ajenos = ["Desktop/menus", "Sys/locale", "Prefs/Red/hora", "../Desktop/dock", "Desktop/../menus", "/Desktop/dock", "Desktop/dock/../../Sys/locale"];
     let mut dicho = Vec::new();
     let mut bien = true;
     for f in ajenos {
@@ -516,7 +516,7 @@ fn cambiar_fijado(aj: &mut ajustes::Dock, programa: &str, fijar: bool) -> String
         x.comentar(ajustes::CABECERA_DOCK);
         x
     });
-    let _ = x.poner("fijados", &aj.fijados.join(", "));
+    let _ = x.poner("pinned", &aj.fijados.join(", "));
     let texto = x.texto();
     let usado = escribir_env(ajustes::FICHERO_DOCK, texto.as_bytes());
     let guardado = if usado == 0 { guardar_en_envarc(ajustes::FICHERO_DOCK) } else { -1 };
@@ -533,20 +533,21 @@ fn ordenar_fijados(aj: &mut ajustes::Dock, nuevo: Vec<String>) -> String {
         x.comentar(ajustes::CABECERA_DOCK);
         x
     });
-    let _ = x.poner("fijados", &aj.fijados.join(", "));
+    let _ = x.poner("pinned", &aj.fijados.join(", "));
     let texto = x.texto();
     let usado = escribir_env(ajustes::FICHERO_DOCK, texto.as_bytes());
     let guardado = if usado == 0 { guardar_en_envarc(ajustes::FICHERO_DOCK) } else { -1 };
     alloc::format!("en ENV: {} ({} bytes); guardado: {}", usado, texto.len(), guardado)
 }
 
-/// La vigilancia de `ENV:` y `ENV:Escritorio` (avisos de cambio por la puerta), y el temporizador de reintentar.
+/// La vigilancia de `ENV:`, `ENV:Desktop` (los suyos) y `ENV:Escritorio` (las barras) (avisos de cambio por la
+/// puerta), y el temporizador de reintentar.
 struct Vigila {
-    ids: [u32; 2],
+    ids: [u32; VIGILA.len()],
     temporizador: u32,
 }
 
-const VIGILA: [&str; 2] = ["ENV:", "ENV:Escritorio"];
+const VIGILA: [&str; 3] = ["ENV:", "ENV:Escritorio", "ENV:Desktop"];
 
 impl Vigila {
     fn armar(&mut self, puerta: u32) {
@@ -1941,7 +1942,7 @@ fn principal() -> u64 {
         pulsado: None,
         iconos_amiga: core::cell::RefCell::new(alloc::collections::BTreeMap::new()),
     };
-    let mut vigila = Vigila { ids: [0; 2], temporizador: 0 };
+    let mut vigila = Vigila { ids: [0; VIGILA.len()], temporizador: 0 };
     vigila.armar(puerta);
     // S27, la imagen de las pruebas: la prueba hostil de los ajustes, al entrar alguien o, si nadie entra, a los 2 min
     // (lo ajeno se niega antes de mirar si hay sesión). No al arrancar: sus negativas van al registro común, en el
@@ -2097,7 +2098,7 @@ fn principal() -> u64 {
             vigila.armar(puerta);
             // Alguien entra (hay `ENV:` por primera vez): se abre su escritorio y el dock se ve 5 s, como al arrancar
             // (lo de arrancar pasa detrás de la pantalla de entrada).
-            if antes == [0; 2] && vigila.ids != [0; 2] {
+            if antes == [0; VIGILA.len()] && vigila.ids != [0; VIGILA.len()] {
                 let ahora = dashos::ahora_us();
                 for m in &mut est.muelles {
                     m.vista.ensenar(ahora);

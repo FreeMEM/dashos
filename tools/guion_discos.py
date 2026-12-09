@@ -15,7 +15,7 @@ Uso (lo lanza `tools/prueba_uefi.sh` con DISCOS_CAPTURAS=prefijo; `make capturas
    sin la barra del espacio, pequeño, en el centro (PREFIJO.9-compacto); luego, lo de serie. Al final, esconderlos y
    sacarlos otra vez: la tira de cuadros de su entrada (PREFIJO.anim-aparecer-NN).
 6. El dock: el menú del Shell (PREFIJO.12-dock-menu) y Fijar; se cierra el Shell y se abre desde el fijado (la tira
-   del latido, PREFIJO.anim-al-abrir-NN); con otro Shell y la lupa encendida (`Setting Escritorio/dock.aumento si`), el
+   del latido, PREFIJO.anim-al-abrir-NN); con otro Shell y la lupa encendida (`Setting Desktop/dock.magnify yes`), el
    ratón de lado a lado (PREFIJO.anim-lupa-NN), sobre un icono (PREFIJO.10-dock-lupa) y entre dos (PREFIJO.11-...).
 
 Cada captura queda también en PNG. Lo que hace, con la hora, en PREFIJO.guion.txt.
@@ -218,7 +218,7 @@ def esconder(marca):
 def dock(v):
     """El dock: fija el Shell desde su menú; cierra el Shell y lo abre desde el fijado (el rebote hasta que sale su
     ventana); con otro Shell, la lupa encendida y el ratón de lado a lado."""
-    teclear("Setting Escritorio/dock.aumento si")
+    teclear("Setting Desktop/dock.magnify yes")
     time.sleep(2)
     marca = len(texto())
     s = revelar(marca)

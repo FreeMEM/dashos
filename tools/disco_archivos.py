@@ -1330,10 +1330,10 @@ with tempfile.TemporaryDirectory() as t:
             continue
         if nombre == "dock":
             # L5 (docs/CAJA_LINUX_X86_LOOP.md): el dock de fábrica con estos fijados ("linux:firefox, amiga:...").
-            escritorio = os.path.join(raiz, "Prefs", "Env-Archive", "Escritorio")
+            escritorio = os.path.join(raiz, "Prefs", "Env-Archive", "Desktop")
             os.makedirs(escritorio, exist_ok=True)
             with open(os.path.join(escritorio, "dock"), "w") as f:
-                f.write(f"fijados = {contenido}\n")
+                f.write(f"pinned = {contenido}\n")
             continue
         if nombre == "fondo_de":
             # Un fondo de fuera (para las capturas; nunca en git): se copia a SYS:Fondos y es el de fábrica.
