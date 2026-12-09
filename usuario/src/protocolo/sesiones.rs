@@ -407,7 +407,7 @@ pub const APUNTAR: u32 = 81;
 /// De `sesiones` a la consola, por la copia sin marca de su canal que le da `inicio`: la orden y una llave para
 /// escribir en el canal de `sesiones`, con su marca. Por ella la consola manda, desde entonces, lo que saca por la serie
 /// (también lo de antes que aún tenga): mensajes de 4 bytes (cuántos bytes, u32) con una llave de memoria solo para
-/// leer con líneas enteras (las de más de 256 bytes, recortadas). `sesiones` lo apunta en `Estado:Registros/consola`
+/// leer con líneas enteras (las de más de 256 bytes, recortadas). `sesiones` lo apunta en `State:Logs/consola`
 /// (`registro::CONSOLA`) y contesta `CONSOLA_SIGUE`: hasta entonces la consola no manda otra. Si llega otra
 /// `CONSOLA_SUSCRIBIR`, sustituye a la de antes (un `sesiones` relanzado).
 pub const CONSOLA_SUSCRIBIR: u32 = 140;
@@ -477,7 +477,7 @@ pub const LARGO_RESPUESTA_CLAVE: usize = 8;
 /// fue bien, el código nuevo (`cuentas::LARGO_CODIGO` bytes), que `guardian` enseña para apuntarlo. A otro, `PROTEGIDO`.
 pub const RECUPERAR: u32 = 132;
 pub const LARGO_RECUPERAR: usize = 8 + crate::cuentas::LARGO_CODIGO;
-/// De `guardian`, solo en el **primer arranque** (sin ninguna cuenta: no hay `Estado:Cuentas/usuarios`, o está vacío):
+/// De `guardian`, solo en el **primer arranque** (sin ninguna cuenta: no hay `State:Accounts/usuarios`, o está vacío):
 /// crear la primera cuenta, que es administradora, con su volumen cifrado y su código de recuperación (orden, lo que miden
 /// el nombre, el nombre completo y la contraseña (tres u32), y los tres). Contesta como `RECUPERAR` (el estado, 0 y el
 /// código). Si ya hay cuentas, `cuentas::Fallo::HayCuentas`, y queda en el registro de seguridad; a otro, `PROTEGIDO`.
@@ -514,7 +514,7 @@ pub const VOLUMEN_DATOS: &str = "Datos";
 pub const CAJON_DATOS: &str = "Apps";
 pub const CAJON_DATOS_ANTES: &str = "Datos";
 /// S6b, S36: el **modo de desarrollo** de una aplicación es un permiso más de lo concedido (en
-/// `Home:Prefs/Permisos/concedidos`, con la orden `Permiso` y en Ajustes, Permisos), que no se pide con `SERVICIO`: solo
+/// `Home:Prefs/Permissions/concedidos`, con la orden `Permiso` y en Ajustes, Permisos), que no se pide con `SERVICIO`: solo
 /// se da con `PERMISO_CAMBIAR` (con la confirmación de `guardian`) y nunca desde un programa encerrado. Con él, la
 /// aplicación abierta encerrada (`ABRIR`) carga también de la capa del usuario: estas raíces, solo para leer, con su
 /// volumen (hueco, volumen que ve el programa, cajón de `Home:` y la asignación a la que se pone delante).

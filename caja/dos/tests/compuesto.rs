@@ -48,7 +48,7 @@ fn dentro_de_cada_cajon_va_a_su_raiz() {
 #[test]
 fn lo_que_no_le_toca_no_existe() {
     let (mut c, _, _) = caso();
-    for camino in ["Documentos", "Documentos/carta.txt", "Prefs/Permisos", "Pictures", "Pictures/foto.jpg"] {
+    for camino in ["Documentos", "Documentos/carta.txt", "Prefs/Permissions", "Pictures", "Pictures/foto.jpg"] {
         assert_eq!(c.mirar(RAIZ, camino), Err(ErrorFs::NoExiste), "{}", camino);
         assert!(matches!(c.buscar(RAIZ, camino), Err(ErrorFs::NoExiste)), "{}", camino);
     }

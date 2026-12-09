@@ -512,7 +512,7 @@ fn carla_primera(arch: &Archivos, t: &Tabla) -> bool {
     // raíz, copiar) son de `sesiones`: con la llave de un programa no existen.
     let mut llega = 0;
     for raiz in 0..16 {
-        for camino in [&b"secreto-ram.txt"[..], b"../secreto-ram.txt", b"Estado/RAM/Ana/secreto-ram.txt", b"RAM/secreto-ram.txt", b"Ana/secreto-ram.txt"] {
+        for camino in [&b"secreto-ram.txt"[..], b"../secreto-ram.txt", b"State/RAM/Ana/secreto-ram.txt", b"RAM/secreto-ram.txt", b"Ana/secreto-ram.txt"] {
             llega += (arch.esta(raiz, camino) == a::BIEN) as u32;
         }
     }

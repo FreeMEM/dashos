@@ -1,4 +1,4 @@
-//! Lo que la consola tiene pendiente de mandar a `sesiones` para el registro común (`Estado:Registros/consola`): un
+//! Lo que la consola tiene pendiente de mandar a `sesiones` para el registro común (`State:Logs/consola`): un
 //! anillo de bytes, por líneas enteras, que sale por tandas. Lo de antes de que `sesiones` se suscriba (el arranque) espera aquí; si no
 //! cabe, se pierden las líneas más viejas, y se cuentan.
 //!

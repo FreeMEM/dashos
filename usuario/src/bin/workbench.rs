@@ -2262,8 +2262,8 @@ fn comprobar_lo_ajeno(ar: &Archivos, c: &mut Cliente) {
         }
         r.e
     };
-    let sesiones_l = listar_en(c, RAIZ_SISTEMA, "Estado/Servicios/sesiones");
-    let registro = abrir_en(c, RAIZ_SISTEMA, "Estado/Servicios/sesiones/registro");
+    let sesiones_l = listar_en(c, RAIZ_SISTEMA, "State/Services/sesiones");
+    let registro = abrir_en(c, RAIZ_SISTEMA, "State/Services/sesiones/registro");
     let carla_l = listar_en(c, RAIZ_SISTEMA, "DeCarla");
     let secreto = abrir_en(c, RAIZ_SISTEMA, "DeCarla/carta.txt");
     let crear = ar.pedir(c, a::CREAR, RAIZ_SISTEMA, a::FICHERO as u64, 0, b"workbench.txt");

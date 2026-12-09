@@ -56,7 +56,7 @@ DashOS en marcha con 4 núcleos
 ~avisa: "La red está fallando"
 ~[dominio-prueba] tres caídas seguidas y el aviso: bien
 ~[dominio-prueba] al final: eco TCP de 16 KB
-# Cada caída, en el registro común (Estado:Registros/sistema); la consola y los reinicios, en el del dominio.
+# Cada caída, en el registro común (State:Logs/sistema); la consola y los reinicios, en el del dominio.
 ~[dominio-prueba] el registro común tiene
 ~[dominio-prueba] el registro del dominio (dominio-red) tiene su consola
 ~[dominio-prueba] el dominio de red de punta a punta: bien

@@ -143,7 +143,7 @@ fn principal() -> u64 {
 
     // Dos peticiones a la vez: la segunda, ocupado. Y cancelar a medias: la primera se retira (con la ventana en
     // pantalla o antes de que salga) y contesta cancelado. La primera propone un camino en vez de un nombre.
-    let primera = ll.mandar(s::GUARDAR, "../../Estado/Servicios/sesiones/registro", "");
+    let primera = ll.mandar(s::GUARDAR, "../../State/Services/sesiones/registro", "");
     let (segunda, ..) = esperar(ll.mandar(s::GUARDAR, "otro.txt", ""), 5_000_000, &mut nombre);
     dashos::dormir_us(1_500_000);
     ll.cancelar();

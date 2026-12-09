@@ -1,4 +1,4 @@
-//! Las cuentas de usuario (S6b, "Dónde se guardan las cuentas"): `Estado:Cuentas/usuarios` y `Estado:Cuentas/grupos`,
+//! Las cuentas de usuario (S6b, "Dónde se guardan las cuentas"): `State:Accounts/usuarios` y `State:Accounts/grupos`,
 //! en texto. Solo las escribe `sesiones`; los demás las leen.
 //!
 //! - `usuarios`: una línea por cuenta, `nombre:uid:gid:nombre completo:volumen:estado`. El volumen es el cifrado de la
@@ -14,8 +14,8 @@
 //!
 //! Sin `alloc` ni nada del sistema: se prueba en el PC con `rustc --edition 2024 --test usuario/src/cuentas.rs`.
 
-/// El cajón, desde la raíz del disco (`Estado:Cuentas`), y sus dos ficheros.
-pub const CAJON: &str = "Estado/Cuentas";
+/// El cajón, desde la raíz del disco (`State:Accounts`), y sus dos ficheros.
+pub const CAJON: &str = "State/Accounts";
 pub const USUARIOS: &str = "usuarios";
 pub const GRUPOS: &str = "grupos";
 /// Lo que lleva delante cada fichero: qué es y cómo se cambia.
@@ -49,9 +49,10 @@ pub const PLAZO_RETIRADA_S: u64 = 30 * 24 * 3600;
 /// Nombres que no puede llevar una cuenta (ni su volumen), sin distinguir mayúsculas: los volúmenes y asignaciones del
 /// sistema (S4b), que se confundirían con su `Home:`, y los que el registro usa por su cuenta.
 pub const RESERVADOS: &[&str] = &[
-    "SYS", "RAM", "Work", "Home", "Estado", "Programas", "Datos", "PROGDIR", "ENV", "ENVARC", "T", "C", "S", "L", "LIBS", "FONTS", "DEVS",
-    "LOCALE", "CLASSES", "REXX", "HELP", "KEYMAPS", "PRINTERS", "NIL", "CON", "RAW", "PIPE", "Caja", "HomeC", "HomeLibs", "HomeFonts",
-    "HomeClasses", "sistema", "nadie", "admin", "root",
+    "SYS", "RAM", "Work", "Home", "Estado", "State", "Programas", "Programs", "Datos", "Data", "Paquetes", "Packages",
+    "PROGDIR", "ENV", "ENVARC", "T", "C", "S", "L", "LIBS", "FONTS", "DEVS", "LOCALE", "CLASSES", "REXX", "HELP",
+    "KEYMAPS", "PRINTERS", "NIL", "CON", "RAW", "PIPE", "Caja", "HomeC", "HomeLibs", "HomeFonts", "HomeClasses",
+    "sistema", "nadie", "admin", "root",
 ];
 
 /// Un nombre corto ya comprobado (cuenta, volumen o grupo).

@@ -370,7 +370,7 @@ leer y escribir), largo del volumen y del camino (un byte cada uno), el volumen 
 ponen al abrir la sesión. S28: con el hueco `HUECO_PAPELERA` (0x80), ese camino no es una raíz sino la **papelera** del
 cliente: lo que borra (un fichero, no un cajón) va ahí, con su nombre o "nombre.N" si ya hay uno, en vez de borrarse. Queda
 fuera de sus raíces (no la ve ni la vacía); si falta, se crea, suya y 0700. Hoy la tiene la caja Amiga
-(`Estado/Servicios/caja-amiga.papelera`). S6, S36: con el bit `HUECO_SUYO` (0x40) en el hueco de una raíz, el último
+(`State/Services/caja-amiga.papelera`). S6, S36: con el bit `HUECO_SUYO` (0x40) en el hueco de una raíz, el último
 cajón del camino se crea si falta (del cliente, 0755; los de antes que falten, del dueño de la raíz del volumen) y, si
 ya está y no es del cliente, esa raíz no se da: así `sesiones` tiene su cajón en el `Home:Prefs` de una persona sin que
 nadie se lo cambie por otro. Sin alta no hay sesión (-12). Con la orden 101, **baja**, también sin marca (la manda
@@ -512,7 +512,11 @@ Pendiente: la fecha de lo escrito (no hay reloj de la hora: va en 0), juntar esc
 (S6), cambiar si una carpeta distingue mayúsculas (para la caja Linux).
 
 **Al arrancar** (A10), antes de atender a nadie, se comprueban los metadatos y, si hay algo mal, se repara en una
-transacción (`archivos/dashfs/src/repair.rs`); si algo queda sin arreglar, el disco va de solo lectura.
+transacción (`archivos/dashfs/src/repair.rs`); si algo queda sin arreglar, el disco va de solo lectura. Después (S53,
+paso 6b), los cajones del sistema con el nombre de antes pasan al nuevo (`dashos::cajones_ingles::SISTEMA`: `Estado` a
+`State`, y dentro `Cuentas`, `Registros`, `Servicios` y `Prefs/Permisos` a `Accounts`, `Logs`, `Services` y
+`Prefs/Permissions`), con todo dentro: así las raíces que da `inicio` ya están. Si están el viejo y el nuevo, no se
+tocan y se dice por la serie; con el disco de solo lectura, tampoco.
 
 ## Sesiones (U2 a U6)
 
@@ -521,10 +525,10 @@ cada programa y el registro de seguridad. Diseño: `diseño/S6b-usuarios-y-permi
 `usuario/src/protocolo/sesiones.rs`. Llaves: 1 el permiso de la clase de plazo (para repartirlo), 2 su canal con
 archivos, 3 `eco` sin marca (para repartirlo), 4 su canal, 5 una copia sin marca de su canal (de ella salen las llaves
 con que nace lo que lanza) y 6 una copia sin marca del canal de archivos (las altas de lo que lanza). Su cajón,
-`Estado/Servicios/sesiones` (usuario 1, 0700): `registro` (la cuenta y un anillo de 1.024 entradas, el de antes de S36,
+`State/Services/sesiones` (usuario 1, 0700): `registro` (la cuenta y un anillo de 1.024 entradas, el de antes de S36,
 que sigue leyendo el centro de control). Las frases, provisionales en el código.
 
-**Las cuentas** (S6b; rama `cuentas`). En texto, en `Estado/Cuentas/` (cajón de `sesiones`, 0755; ficheros 0644: los
+**Las cuentas** (S6b; rama `cuentas`). En texto, en `State/Accounts/` (cajón de `sesiones`, 0755; ficheros 0644: los
 leen todos): `usuarios` (`nombre:uid:gid:nombre completo:volumen:estado`, con estado `activa` o `retirada <segundos>`)
 y `grupos` (`nombre:gid:miembros`; `admin`, gid 10, los administradores). Formato, lectura y cambios en
 `usuario/src/cuentas.rs`. `sesiones` las lee al arrancar: una línea que no vale (o la última cortada) se salta y se dice
@@ -535,7 +539,7 @@ de archivos con su usuario (su raíz es suya, 0700) y un código de recuperació
 Borrar la deja retirada (no entra; su volumen, cerrado) durante `cuentas::PLAZO_RETIRADA_S`; al arrancar, las
 vencidas se borran del todo, con su volumen. La contraseña de una cuenta es la de su volumen.
 
-**El registro común** (S6, regla 2 de S36; rama `registro-permisos`). Texto en `Estado/Registros/` (cajón de
+**El registro común** (S6, regla 2 de S36; rama `registro-permisos`). Texto en `State/Logs/` (cajón de
 `sesiones`, 0700): `seguridad` (lo que decide `sesiones`: permisos dados, quitados y negados, acciones de
 administrador, entradas, cierres), `sistema` (servicios que vuelven, quién topa con su tope de memoria, memoria baja,
 lo que niega la guardia de la caja Amiga) y `programas` (lo que apuntan los programas). Una línea por hecho: hora (UTC),
@@ -546,7 +550,7 @@ aparte, raíz con `HUECO_SUYO`). Cada uno lee lo suyo y lo del sistema; todo, co
 los del sistema, entre `registro::CLASES_DEL_SISTEMA`), y va con un ritmo por programa y usuario (`registro::RAFAGA`).
 
 **La consola en el registro** (2026-12-03, lo contó el usuario). Lo que sale por el puerto serie (lo que escriben los
-programas y el kernel desde que la consola toma el registro) va también a `Estado/Registros/consola`. `inicio` da a
+programas y el kernel desde que la consola toma el registro) va también a `State/Logs/consola`. `inicio` da a
 `sesiones` la copia sin marca del canal "consola"; `sesiones` manda por ahí `CONSOLA_SUSCRIBIR` con una llave a su
 propio canal (marca `MARCA_CONSOLA`, que no tiene nadie más), y la consola le manda por ella tandas: cuántos bytes y un
 objeto de memoria solo para leer con líneas enteras, hasta 16 KB (una línea de más de 256 bytes se recorta). Una tanda
@@ -557,11 +561,11 @@ a cada línea la hora y, como programa, lo que va entre corchetes al principio (
 trozos de 4 KB, en la ronda (cada 2 s) y antes de apagar. Su tope es 1 MB (`registro::TOPE_CONSOLA`). Solo lo lee un
 administrador ("registro"): lleva lo de todos los usuarios.
 
-**Lo concedido** (S6b, regla 3 de S36). En texto: lo de cada persona en su `Home:Prefs/Permisos/concedidos` (se lee
+**Lo concedido** (S6b, regla 3 de S36). En texto: lo de cada persona en su `Home:Prefs/Permissions/concedidos` (se lee
 al entrar y se escribe al cambiar; si su volumen está cerrado, cuando entre), y lo de los programas del sistema en
-`Estado/Prefs/Permisos/concedidos` (`usuario/src/permisos_texto.rs`). El cajón y el fichero son de `sesiones`; el
+`State/Prefs/Permissions/concedidos` (`usuario/src/permisos_texto.rs`). El cajón y el fichero son de `sesiones`; el
 dueño los lee. Un cajón o un fichero que no es de `sesiones` no se lee ni se escribe (queda en el registro). Lo de
-antes, en `Estado/Servicios/sesiones/permisos`, se pasa a su sitio al arrancar y se borra.
+antes, en `State/Services/sesiones/permisos`, se pasa a su sitio al arrancar y se borra.
 
 `DELANTE` (21, S27): quién está delante (un i32 y 16 bytes con el nombre). Solo al panel rápido y a la barra, por el
 nombre que da `inicio`; a otro, o sin nadie delante, -2 y nada más.
@@ -620,7 +624,7 @@ de respuesta:
 | 130 cambiar la propia contraseña | cualquiera, desde la sesión de delante; nunca un programa encerrado | Rama `cuentas-2`: u32 largo y el nombre de la cuenta (puede ir vacío). Siempre la de la persona del programa (la de delante, si lo pide el centro); otro nombre, -2 sin preguntar. Pregunta a `guardian` ("*clave"), que pide la de ahora y la nueva dos veces; el programa no ve ninguna. Contesta al acabar: 0, -2 (no), -1 (no es de una persona con cuenta), -3 (ya hay uno sin acabar) |
 | 131 intento de cambiar la contraseña | `guardian` | Número, largos de la de ahora y de la nueva, y las dos (vacías: dijo que no). La cambia el servicio de archivos (42). Contesta 8 bytes: estado (0; -2 la de ahora no es; -3 hay que esperar; -119 la nueva es corta) y segundos de espera; si no es 0 ni "no", la ventana sigue |
 | 132 recuperar | `guardian` | Rama `cuentas-2`, desde la pantalla de entrada: nombre, código de recuperación (como se teclee) y contraseña nueva. Las de antes se van y el código se gasta; contesta 37 bytes: estado, segundos de espera y el código nuevo. Un código malo o una cuenta que no existe, -2, y cuenta como mala |
-| 133 primera cuenta | `guardian`, solo en el primer arranque | Rama `cuentas-2`: sin ninguna cuenta (ni `Estado:Cuentas/usuarios`), crea la primera, administradora, con su volumen cifrado y su código de recuperación (nombre, nombre completo y contraseña). Contesta como 132. Con cuentas, -120 (y al registro) |
+| 133 primera cuenta | `guardian`, solo en el primer arranque | Rama `cuentas-2`: sin ninguna cuenta (ni `State:Accounts/usuarios`), crea la primera, administradora, con su volumen cifrado y su código de recuperación (nombre, nombre completo y contraseña). Contesta como 132. Con cuentas, -120 (y al registro) |
 | 134 cuentas de la entrada | `guardian` | Rama `cuentas-2`: las activas (nombre y nombre completo, 64 bytes cada una, 3 por página), cuántas hay y si toca el primer arranque |
 | 135 avisos del bloqueo | `guardian` | S27, oleada 6: lo que se ve de los avisos en la pantalla de bloqueo. `sesiones` lo pasa al servicio de avisos sin marca (`AVISO_RESUMEN`, con la llave de `guardian` y el usuario de delante) y el servicio contesta a `guardian`: cuántos actuales y, si el ajuste `bloqueo` lo deja, de quién (nunca el texto). A otro, o sin nadie delante, -2 |
 | 122 abrir | un programa de una persona con su sesión abierta, que no esté encerrado | S6b, S36 (rama `admin-desarrollo`): lanza un programa de `Programas/` **encerrado** (perfil "aplicación"), como con doble clic: con su identidad, raíces 0 (su cajón, `PROGDIR:`), 1 (`SYS:`, leer) y 10 (`Home:Apps/<programa>`, que se crea si falta y se ve como `Datos:`; S47: antes `Home:Datos`, que `sesiones` muda a `Home:Apps` al entrar la persona), sin `Home:`, `RAM:` ni `Work:`, y las asignaciones de la sesión sin la capa del usuario en `C:`, `LIBS:`, `FONTS:` y `CLASSES:`. Si su persona le dio `desarrollo`, además las raíces 11 a 14 (`Home:C`, `Home:Libs`, `Home:Fonts` y `Home:Classes`, solo leer) como `HomeC:`, `HomeLibs:`, `HomeFonts:` y `HomeClasses:`, delante en su asignación; el compositor marca sus ventanas y queda en el registro. Sus ayudantes (40) nacen igual de encerrados. La orden `Open`. Contesta como lanzar |
@@ -930,7 +934,7 @@ disco, apagado. El servicio lo lee al arrancar; para que vea un cambio hay que r
 **El registro hacia fuera** (2026-12-03, decidido con el usuario). `Prefs/Network/registro`: la primera línea que no está
 vacía ni empieza por `#`, con una dirección IPv4 y, si se quiere, `:puerto` (514 si no). Sin fichero, o con `ninguno`,
 no se manda nada. Hoy no vale un nombre: solo dirección. `sesiones` pasa al servicio de red, por su copia sin marca del
-canal, lo que escribe en `Estado:Registros/consola`, juntado hasta 16 KB y mandado en su ronda (cada 2 s) o al llenarse, para no llenar la cola del canal de la red, que es de 16 mensajes y la comparten sus clientes (`REGISTRO`: cuántos bytes y un objeto de memoria
+canal, lo que escribe en `State:Logs/consola`, juntado hasta 16 KB y mandado en su ronda (cada 2 s) o al llenarse, para no llenar la cola del canal de la red, que es de 16 mensajes y la comparten sus clientes (`REGISTRO`: cuántos bytes y un objeto de memoria
 solo para leer; no contesta). El servicio manda cada línea en un datagrama de syslog (RFC 5424, por UDP como en el RFC
 5426), desde un zócalo propio en un puerto al azar: `<14>1 hora dashos programa - clase - texto`
 (`usuario/src/syslog.rs`). Lo que no cabe en el zócalo (64 KB) se tira y se cuenta. Lo que se escribió antes de que `sesiones` tenga el canal de la red (el principio del arranque) solo queda en el disco. Al mandar no escribe nada en la

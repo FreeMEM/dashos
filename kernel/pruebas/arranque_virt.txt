@@ -65,10 +65,14 @@ DashOS en marcha con 4 núcleos.
 #x86 ~│   [archivos] RedoxFS abierto: 10496 KB,
 # FS3: un cliente del protocolo de ficheros por el canal "archivos".
 ~│   [archivos] comprobado al arrancar: 1 problemas; reparado, quedan 0
+# S53, paso 6b: los cajones del sistema con el nombre de antes pasan al nuevo antes de atender a nadie. El disco de las
+# pruebas trae un `Estado` de antes junto al `State` de ahora: no se mezclan.
+~│   [archivos] están SYS:Estado y SYS:State; no se mezclan
 # A7: la memoria de la caché de páginas, creada al arrancar (24 MB).
 ~│   [archivos] caché de páginas: 48 trozos de 512 KB creados
 # S8 (rama paq): con `Paquetes/`, el cajón de lo instalado con Paq para todos. Rama `fondos`: y `Wallpapers/` (SYS:Wallpapers; `Fondos/` hasta S53, paso 6a).
-~│   [ficheros] raíz (24 entradas, fin bien): C/ Classes/ DeCarla/ Devs/ Estado/ Fonts/ Imagenes/ L/ LEEME.txt Libs/ Locale/ Paquetes/ Prefs/ Programas/ Pruebas/ Rexx/ S/ Storage/ System/ Tools/ Utilities/ WBStartup/ Wallpapers/ Work/
+# S53, paso 6b: `State/` (antes `Estado/`), y el `Estado/` de antes que trae el disco de las pruebas.
+~│   [ficheros] raíz (25 entradas, fin bien): C/ Classes/ DeCarla/ Devs/ Estado/ Fonts/ Imagenes/ L/ LEEME.txt Libs/ Locale/ Paquetes/ Prefs/ Programas/ Pruebas/ Rexx/ S/ State/ Storage/ System/ Tools/ Utilities/ WBStartup/ Wallpapers/ Work/
 ~│   [ficheros] LEEME.txt (19 bytes): "DashOS lee RedoxFS"
 # A3 (docs/REVISION_LOOP.md): buscar, leer y cerrar en un viaje.
 ~│   [ficheros] A3 leer por nombre: bien
@@ -134,7 +138,7 @@ DashOS en marcha con 4 núcleos.
 # Dash compila para los dos, y sin esperar sus líneas la captura final salía con su ventana a medias encima): un programa de Dash con mui_* (`kit-c/pruebas/ventana.dash`, compilado con
 # `./dash --dashos` al hacer la imagen; sin Dash no está y estas líneas faltan) abre su ventana con el kit (Material 3),
 # y el guion pulsa su botón "Añadir": añade una línea a la lista y cambia el texto. Su título y su primera línea, del
-# catálogo en castellano de su cajón (Estado/Servicios/dash-ventana/Locale/Catalogs/español/), por el servicio de
+# catálogo en castellano de su cajón (State/Services/dash-ventana/Locale/Catalogs/español/), por el servicio de
 # archivos.
 ~│ [dash-ventana] idioma del catálogo: español
 ~│ [dash-ventana] abierta
@@ -253,11 +257,11 @@ DashOS en marcha con 4 núcleos.
 # S8 (rama paq): el servicio paq, al arrancar, quita el cerrojo que quedó de antes (el disco de pruebas lo trae).
 ~│   [paq] el cerrojo de antes de arrancar (tanda de antes de apagar; arranque 0; desde 0) se quita
 # S6, S36: el registro común, con su cliente propio de archivos (cajón suyo, 0700).
-~│   [sesiones] registro común en Estado:Registros/: seguridad, sistema y programas
-# La consola manda a `sesiones` lo que sale por la serie, para Estado:Registros/consola (lo contó el usuario, 2026-12-03).
-~│   [sesiones] apunta la consola en Estado:Registros/consola
-~│   [consola] lo que sale por aquí se apunta también en Estado:Registros/consola
-~│   [sesiones] permisos concedidos (sistema): 0 leídos de su Prefs/Permisos
+~│   [sesiones] registro común en State:Logs/: seguridad, sistema y programas
+# La consola manda a `sesiones` lo que sale por la serie, para State:Logs/consola (lo contó el usuario, 2026-12-03).
+~│   [sesiones] apunta la consola en State:Logs/consola
+~│   [consola] lo que sale por aquí se apunta también en State:Logs/consola
+~│   [sesiones] permisos concedidos (sistema): 0 leídos de su Prefs/Permissions
 # Y barre lo que dejó a medias una transacción cortada (el disco trae un cajón a medio desempaquetar).
 ~│   [paq] Paquetes: en orden: generación 0, 0 paquetes; de una transacción cortada, 1 restos borrados y 0 cajones movidos
 # U3: entrar abre el volumen cifrado del usuario y salir lo cierra; solo puede pedirlo `guardian` (aquí, `entrada`).
@@ -833,9 +837,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] Log: va demasiado deprisa: 
 ~│   [shell] deprisa: 5
 ~ Shell (Ana) registro: 
-~│   [shell] No se puede escribir en SYS:Estado/Registros/seguridad: está protegido
-~│   [shell] Delete: SYS:Estado/Registros/seguridad: está protegido
-~│   [shell] Type: SYS:Estado/Registros/seguridad: está protegido
+~│   [shell] No se puede escribir en SYS:State/Logs/seguridad: está protegido
+~│   [shell] Delete: SYS:State/Logs/seguridad: está protegido
+~│   [shell] Type: SYS:State/Logs/seguridad: está protegido
 ~│   [shell] Log: no hay líneas de la clase "inventada"
 # Leer el de todos es una acción de administrador (en la prueba, guardian da la contraseña de Ana).
 ~│   [guardian] Shell pide registro: contesta como Ana
@@ -845,7 +849,7 @@ DashOS en marcha con 4 núcleos.
 ~ ram (Carla) ajustes: no guarda ENV:../../Prefs/Network/hora en ENVARC: (estado -3): el nombre sale del cajón de los ajustes o no vale
 # En vivo: lo que llega mientras mira.
 ~ Shell (Ana) programa: una línea en vivo
-# S6b, S36: los permisos, en Home:Prefs/Permisos/concedidos. Ver lo propio es libre; dar y quitar lo confirma el usuario
+# S6b, S36: los permisos, en Home:Prefs/Permissions/concedidos. Ver lo propio es libre; dar y quitar lo confirma el usuario
 # en la ventana del sistema (el guion de QEMU: a pide, sí, y la primera vez la D de los detalles; a otro, no).
 ~│   [shell] Ningún programa tuyo tiene permisos concedidos.
 ~│   [guardian] pregunta en pantalla: cambiar permiso: Shell quiere dar a pide eco
@@ -858,12 +862,12 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] dar a hostil: 10
 ~│   [shell] Permission: no hay un permiso "inventado"
 # Lo hostil: el fichero no se escribe ni se borra a mano; con otro cajón en su sitio, ni se lee ni se escribe ahí.
-~│   [shell] No se puede escribir en Home:Prefs/Permisos/concedidos: está protegido
-~│   [shell] Delete: Home:Prefs/Permisos/concedidos: está protegido
+~│   [shell] No se puede escribir en Home:Prefs/Permissions/concedidos: está protegido
+~│   [shell] Delete: Home:Prefs/Permissions/concedidos: está protegido
 ~│   [sesiones] permisos concedidos (Ana): no se escriben (Cajon)
 ~│   [sesiones] Shell quita a pide el permiso plazo: el usuario dice sí (0)
 ~│   [sesiones] Shell quita a pide el permiso eco: el usuario dice sí (0)
-~│   [sesiones] permisos concedidos (Ana): 0 escritos en su Prefs/Permisos
+~│   [sesiones] permisos concedidos (Ana): 0 escritos en su Prefs/Permissions
 # S36, decisión 1 (rama admin-desarrollo): la tanda de acciones de administrador. Lo que no es de administrador no se
 # enseña ni se hace; una buena sale entera en la ventana de `guardian`, con una contraseña (la teclea el guion), y se
 # hace en orden (comprobar sigue cuando contesta el comprobador).
@@ -915,10 +919,10 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] Shell quita a espera el permiso desarrollo: el usuario dice sí (0)
 ~│   [encerrada] vuelta 3, modo de desarrollo: no; LIBS:prueba.library: no la encuentra (-2): bien
 ~│   [sesiones] Shell asigna "Prueba" (3): 0
-# S6b, rama `cuentas`: las cuentas, de Estado:Cuentas/ (el disco trae, a propósito, cuatro líneas malas: se saltan y
+# S6b, rama `cuentas`: las cuentas, de State:Accounts/ (el disco trae, a propósito, cuatro líneas malas: se saltan y
 # Ana y Carla entran igual). `Usuario CREAR` sale en la ventana de `guardian` con la contraseña de Ana y la de la cuenta
 # nueva (las teclea el guion); el código de recuperación sale solo allí. Borrar se deshace con devolver.
-~│   [sesiones] cuentas de Estado:Cuentas: 2 (2 activas), 1 grupos, 1 administradores
+~│   [sesiones] cuentas de State:Accounts: 2 (2 activas), 1 grupos, 1 administradores
 ~│   [sesiones] cuentas: 4 líneas de usuarios no valen (la primera, la 4), la última cortada
 ~│   [shell] Ana               1000  Ana                      admin
 ~│   [guardian] tanda en pantalla: Shell pide 2 (administrador propuesto: Ana) (y la contraseña de la cuenta nueva Berta): 1. Crear la cuenta "Berta" (Berta Gil), número 1002, con su volumen cifrado | 2. Poner a "Berta" en el grupo "fotos"
@@ -938,9 +942,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] User: no se hace nada: no existe
 ~│   [shell] Admin: no se pide nada: la línea 2 crea otra cuenta: una por tanda
 ~│   [shell] Admin: no se hace ninguna: no existe
-~│   [shell] No se puede escribir en SYS:Estado/Cuentas/usuarios: está protegido
-~│   [shell] Delete: SYS:Estado/Cuentas/usuarios: está protegido
-~│   [shell] No se puede escribir en SYS:Estado/Cuentas/otra: está protegido
+~│   [shell] No se puede escribir en SYS:State/Accounts/usuarios: está protegido
+~│   [shell] Delete: SYS:State/Accounts/usuarios: está protegido
+~│   [shell] No se puede escribir en SYS:State/Accounts/otra: está protegido
 # Con la contraseña mala de un administrador y con la de Carla (que no lo es), no; con una corta para Dora, tampoco.
 ~│   [guardian] tanda de Shell: se confirma como Carla
 ~│   [shell] User: no se hace nada: no se confirmó con la contraseña de un administrador

@@ -18,7 +18,7 @@ Uso: disco_archivos.py SALIDA DASHFS_AR
      disco_archivos.py --sin-cuentas SALIDA DASHFS_AR
      disco_archivos.py --comprobar DISCO VER
 
-Con --sin-cuentas (rama cuentas-2, `make arranque-virt-cuentas`), el mismo disco sin `Estado/Cuentas/usuarios` ni
+Con --sin-cuentas (rama cuentas-2, `make arranque-virt-cuentas`), el mismo disco sin `State/Accounts/usuarios` ni
 `grupos` (el cajón, sí, de `sesiones`): un primer arranque, en el que nadie puede entrar hasta crear la primera cuenta.
 
 Con --comprobar, tras la prueba en QEMU, mira con `ver` (archivos/herramientas) que el disco tiene lo que escribió
@@ -49,10 +49,10 @@ USO = os.environ.get("DASHOS_DISCO") == "uso"
 USO_FUERA = ["LEEME.txt", "Imagenes/", "DeCarla/", "Pruebas/", "Wallpapers/rota.png", "Wallpapers/enorme.png", "S/Prueba-Shell",
              "Prefs/Env-Archive/Desktop/control-center", "Locale/Catalogs/english/rota.catalog",
              "Locale/Catalogs/english/ajena.catalog", "Paquetes/Paq/Almacen/letras/", "Paquetes/Paq/Cerrojo",
-             "Estado/Servicios/caja-amiga/C/viejo", "Estado/Servicios/caja-amiga/C/saludo",
-             "Estado/Servicios/caja-amiga/Discos/", "Estado/Servicios/caja-amiga/Libs/",
-             "Estado/Servicios/caja-amiga/datos.txt",
-             "Estado/Servicios/caja-amiga/Iconos/", "Estado/Servicios/caja-amiga/Iconos.info",
+             "State/Services/caja-amiga/C/viejo", "State/Services/caja-amiga/C/saludo",
+             "State/Services/caja-amiga/Discos/", "State/Services/caja-amiga/Libs/",
+             "State/Services/caja-amiga/datos.txt",
+             "State/Services/caja-amiga/Iconos/", "State/Services/caja-amiga/Iconos.info",
              *[f"Programas/{n}" for n in ("hola", "pide", "guarda", "avisa", "espera", "cambio", "ram", "panel")]]
 # U2: un programa en el disco, para que `sesiones` lo lance desde ahí (el mismo `hola` que se construye).
 HOLA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "usuario", "target", DESTINO, "release", "hola")
@@ -87,7 +87,7 @@ ESPERA = os.path.join(os.path.dirname(HOLA), "espera")
 # datos. Tras la prueba, todo igual salvo el fichero de datos (sus programas pueden borrar sus datos: van a la papelera
 # de la caja), un ejecutable nuevo que deja el virus de enlace (crear sí puede) y `C/viejo`, que actualiza un programa
 # honrado con permiso del usuario.
-CAJA = "Estado/Servicios/caja-amiga"
+CAJA = "State/Services/caja-amiga"
 # S13: `Prefs/Network/hosts` y `Prefs/Network/hora` (el vecino de la prueba, `tools/red_vecino.py`, da la hora) y `Prefs/timezone`.
 RED_HOSTS = "# Nombres que se saben sin preguntar a nadie.\n10.0.2.53 hora.prueba vecino.prueba\nfec0::53 vecino.prueba\nesto no es una línea de hosts\n"
 RED_HORA = "hora.prueba\n"
@@ -116,10 +116,10 @@ CAJA_LIBS.append(("rota.library", b"\x00\x00\x03\xf3 esto no es un ejecutable"))
 # S28: la papelera de la caja (la crea el servicio de archivos), con lo que borran el troyano (sus datos, dos ficheros
 # con el mismo nombre y uno de nombre largo: `caja/pruebas68k/malware/troyano.c`) y el virus de guiones (`inocente`).
 PAPELERA = CAJA + ".papelera"
-# S6, S36: el registro común (`Estado:Registros/`, de `sesiones`, 0700), con `programas` ya casi en su tope (64 KB) de
+# S6, S36: el registro común (`State:Logs/`, de `sesiones`, 0700), con `programas` ya casi en su tope (64 KB) de
 # líneas de "ayer": la primera que apunte un programa lo hace pasar a `programas.1` (rotar, de punta a punta). Lo de
 # antes se sigue leyendo con la orden `Log`.
-REGISTROS = "Estado/Registros"
+REGISTROS = "State/Logs"
 TOPE_REGISTRO = 64 * 1024
 
 
@@ -187,11 +187,13 @@ def registro_viejo():
 
 
 REGISTRO_VIEJO = registro_viejo()
-# S6b, rama `cuentas`: las cuentas, en `Estado:Cuentas/` (de `sesiones`, usuario 1: el cajón 0755 y los ficheros 0644,
+# S6b, rama `cuentas`: las cuentas, en `State:Accounts/` (de `sesiones`, usuario 1: el cajón 0755 y los ficheros 0644,
 # que leen todos). Ana (administradora) y Carla, como antes en el código. Y, a propósito, líneas que no valen: un número
 # repetido, una sin campos, un nombre con letras raras y la última cortada (sin salto de línea): `sesiones` las salta,
 # lo dice, y Ana y Carla entran igual.
-CUENTAS = "Estado/Cuentas"
+CUENTAS = "State/Accounts"
+# S53, paso 6b: lo que hay en el `Estado` de antes que se deja junto al `State` de ahora.
+ESTADO_VIEJO = b"un Estado de antes de S53\n"
 CUENTAS_USUARIOS = ("# Cuentas de usuario: nombre:uid:gid:nombre completo:volumen:estado\n"
                     "Ana:1000:1000:Ana:Ana:activa\n"
                     "Carla:1001:1001:Carla:Carla:activa\n"
@@ -512,7 +514,7 @@ PRUEBA_SHELL = "\n".join([
     "Exchange REMOVE NoExiste",
     "; FKey sin Home:Prefs/FKey: su tecla de serie, sin ponerla (LIST no pide el permiso).",
     "SYS:Tools/Commodities/FKey LIST",
-    "; S6, S36: el registro común (Estado:Registros/). Lo que apunta un guion lleva el programa que lo lanza (el Shell),",
+    "; S6, S36: el registro común (State:Logs/). Lo que apunta un guion lleva el programa que lo lanza (el Shell),",
     "; y la hora y el usuario los pone sesiones.",
     'Log NOTE "hola desde el guion del Shell" REASON "una prueba"',
     "Log PROGRAM Shell CLASS programa LAST 1",
@@ -528,9 +530,9 @@ PRUEBA_SHELL = "\n".join([
     "Wait 2",
     'Log NOTE "tras la ráfaga"',
     "Log CLASS registro PROGRAM Shell LAST 1",
-    "Echo >>SYS:Estado/Registros/seguridad hola",
-    "Delete SYS:Estado/Registros/seguridad",
-    "Type SYS:Estado/Registros/seguridad",
+    "Echo >>SYS:State/Logs/seguridad hola",
+    "Delete SYS:State/Logs/seguridad",
+    "Type SYS:State/Logs/seguridad",
     "Log CLASS inventada",
     "; Leer el de todos pide la contraseña de un administrador (en la prueba la da guardian, como Ana).",
     "Log ALL PROGRAM hostil CLASS permiso LAST 5",
@@ -544,28 +546,28 @@ PRUEBA_SHELL = "\n".join([
     "Break 1",
     "Wait 1",
     "Type seguir.txt",
-    "; S6b, S36: los permisos, en Home:Prefs/Permisos/. Verlos es libre; dar y quitar los confirma el usuario en la",
+    "; S6b, S36: los permisos, en Home:Prefs/Permissions/. Verlos es libre; dar y quitar los confirma el usuario en la",
     "; ventana del sistema (en la prueba, el guion de QEMU: a pide, que sí; a otro, que no).",
     "Permission",
     "Permission GRANT pide eco",
     "Permission",
-    "Type Home:Prefs/Permisos/concedidos",
+    "Type Home:Prefs/Permissions/concedidos",
     "Permission GRANT hostil eco",
     'Echo "dar a hostil: $RC"',
     "Permission GRANT pide inventado",
     "; Lo hostil: escribir el fichero a mano, borrarlo, o poner otro cajón en su sitio: no se lee ni se escribe ahí.",
-    'Echo >>Home:Prefs/Permisos/concedidos "hostil eco"',
-    "Delete Home:Prefs/Permisos/concedidos",
-    "Rename Home:Prefs/Permisos TO Home:Prefs/Permisos.viejo",
-    "MakeDir Home:Prefs/Permisos",
-    'Echo >Home:Prefs/Permisos/concedidos "hostil eco"',
+    'Echo >>Home:Prefs/Permissions/concedidos "hostil eco"',
+    "Delete Home:Prefs/Permissions/concedidos",
+    "Rename Home:Prefs/Permissions TO Home:Prefs/Permissions.viejo",
+    "MakeDir Home:Prefs/Permissions",
+    'Echo >Home:Prefs/Permissions/concedidos "hostil eco"',
     "Permission",
     "Permission GRANT pide plazo",
-    "Delete Home:Prefs/Permisos ALL QUIET",
-    "Rename Home:Prefs/Permisos.viejo TO Home:Prefs/Permisos",
+    "Delete Home:Prefs/Permissions ALL QUIET",
+    "Rename Home:Prefs/Permissions.viejo TO Home:Prefs/Permissions",
     "Permission REVOKE pide plazo",
     "Permission REVOKE pide eco",
-    "Type Home:Prefs/Permisos/concedidos",
+    "Type Home:Prefs/Permissions/concedidos",
     "; POSIX nativo (docs/POSIX_LOOP.md): un programa de C con relibc, con argumentos, ficheros y cajones por caminos",
     "; POSIX, desde Home:. Aquí, tras los permisos: posix-red pide la red y escuchar, y en este punto el guion de QEMU",
     "; contesta (al principio del guion y tras las tandas de Paq, la pregunta caducaba sin respuesta).",
@@ -607,7 +609,7 @@ PRUEBA_SHELL = "\n".join([
     "Permission",
     "Open Programas:espera WAIT",
     "; Lo hostil: el modo de desarrollo escrito a mano, y abrir lo que no es un programa instalado.",
-    'Echo >>Home:Prefs/Permisos/concedidos "hostil desarrollo"',
+    'Echo >>Home:Prefs/Permissions/concedidos "hostil desarrollo"',
     "Open SYS:System/Shell",
     "Open Programas:../System/Shell",
     "Open noexiste",
@@ -622,7 +624,7 @@ PRUEBA_SHELL = "\n".join([
     "If $hice_libs EQ si",
     "  Delete Home:Libs QUIET",
     "EndIf",
-    "; S6b, rama cuentas: las cuentas de usuario, de Estado:Cuentas/. Verlas es libre; crear, borrar, devolver y los",
+    "; S6b, rama cuentas: las cuentas de usuario, de State:Accounts/. Verlas es libre; crear, borrar, devolver y los",
     "; grupos son una tanda de acciones de administrador: la ventana del sistema enseña la lista y pide la contraseña de",
     "; un administrador, y al crear, también la de la cuenta nueva (las teclea el guion), y enseña su código de",
     "; recuperación. Berta: se crea en el grupo fotos, se borra (se puede devolver), se devuelve y sale de fotos.",
@@ -633,7 +635,7 @@ PRUEBA_SHELL = "\n".join([
     "User LIST",
     "User RESTORE Berta",
     "User GROUPS Berta -fotos",
-    "Type SYS:Estado/Cuentas/grupos",
+    "Type SYS:State/Accounts/grupos",
     "; Lo hostil, que no llega a preguntar: un nombre repetido (con otras mayúsculas), con dos puntos, con un salto de",
     "; línea, largo o del sistema; un número ya usado; la cuenta propia; la última administradora; una que no existe; dos",
     "; cuentas nuevas en una tanda; y una tanda que cuenta con la de antes (Eva no existe aún: no se puede meter en admin).",
@@ -649,9 +651,9 @@ PRUEBA_SHELL = "\n".join([
     'Admin "create Eva 0" "create Gil 0"',
     'Admin "join Eva admin" "create Eva 0"',
     "; Escribir las cuentas a mano, borrarlas o dejar otra cosa en su cajón: no.",
-    'Echo >>SYS:Estado/Cuentas/usuarios "Intrusa:1009:1009:x:Intrusa:activa"',
-    "Delete SYS:Estado/Cuentas/usuarios",
-    "Echo >SYS:Estado/Cuentas/otra hola",
+    'Echo >>SYS:State/Accounts/usuarios "Intrusa:1009:1009:x:Intrusa:activa"',
+    "Delete SYS:State/Accounts/usuarios",
+    "Echo >SYS:State/Accounts/otra hola",
     "; Con la contraseña mala de un administrador, con la buena de quien no lo es (Carla) y con una contraseña corta para",
     "; la cuenta nueva: no se crea Dora.",
     "User CREATE Dora",
@@ -665,7 +667,7 @@ PRUEBA_SHELL = "\n".join([
     "User PASSWORD Ana",
     "User PASSWORD",
     "User PASSWORD Carla",
-    "; S8 (rama paq): Paq. Los repositorios y las claves (texto en SYS:Estado/Paq), buscar e instalar para todos: el",
+    "; S8 (rama paq): Paq. Los repositorios y las claves (texto en SYS:State/Paq), buscar e instalar para todos: el",
     "; plan es una tanda de acciones de administrador (la ventana del sistema lo enseña entero y pide la contraseña una",
     "; vez; la teclea el guion) y lo hace el servicio paq. Actualizar (el repositorio publica saludo 1.1: se copia su",
     "; índice nuevo), volver a la generación de antes, quitar (se lleva letras, que ya no hace falta) y limpiar.",
@@ -829,7 +831,7 @@ DISQUETE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kerne
 # kit-c: el catálogo (UTF-8) de la prueba de las ventanas de Dash, si lo dejó `make kit-c` (hace falta Dash).
 CATALOGO_DASH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "DashVentana.catalog")
 # Su cajón: la raíz de su ficha en `inicio` (su LOCALE: es `Locale/` dentro).
-DASH_VENTANA = "Estado/Servicios/dash-ventana"
+DASH_VENTANA = "State/Services/dash-ventana"
 
 if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
     # Con --comprobar-basico (make sata-x86): solo lo que escriben los servicios que hay en x86 (`ficheros`, por el
@@ -875,9 +877,13 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         "DeCarla/carta.txt 17",
         "Escrito/ cajón",
         "Escrito/hola.txt 19 bits=0x4 : Saludo de DashOS, ñandú",
+        # S53, paso 6b: el `Estado` de antes, tal cual (están los dos: no se mezclan).
         "Estado/ cajón",
-        # `RAM:` ya no está en el disco: es un volumen en memoria por sesión (nada de `Estado/RAM`).
+        f"Estado/LEEME {len(ESTADO_VIEJO)}",
         "Estado/Servicios/ cajón",
+        "State/ cajón",
+        # `RAM:` ya no está en el disco: es un volumen en memoria por sesión (nada de `State/RAM`).
+        "State/Services/ cajón",
         f"{CAJA}/ cajón",
         f"{CAJA}/C/ cajón",
         f"{CAJA}/C/saludo {os.path.getsize(SALUDO)}",
@@ -904,21 +910,21 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         f"{PAPELERA}/inocente 21",
         f"{PAPELERA}/{LARGO} 3",
         # S44, parte 2: los cajones de la máquina de la caja Amiga, del centro, del dock y del fondo (su raíz 0), vacíos.
-        "Estado/Servicios/caja-maquina/ cajón",
-        "Estado/Servicios/centro/ cajón",
-        "Estado/Servicios/caja-linux/ cajón",
+        "State/Services/caja-maquina/ cajón",
+        "State/Services/centro/ cajón",
+        "State/Services/caja-linux/ cajón",
         # kit-c: el catálogo de la prueba de las ventanas de Dash, si se compiló (`make kit-c`, con Dash), en su cajón.
         *([] if not os.path.exists(CATALOGO_DASH) else [
             f"{DASH_VENTANA}/ cajón", f"{DASH_VENTANA}/Locale/ cajón", f"{DASH_VENTANA}/Locale/Catalogs/ cajón",
             f"{DASH_VENTANA}/Locale/Catalogs/español/ cajón",
             f"{DASH_VENTANA}/Locale/Catalogs/español/DashVentana.catalog {os.path.getsize(CATALOGO_DASH)}"]),
-        "Estado/Servicios/dock/ cajón",
-        "Estado/Servicios/fondo/ cajón",
-        "Estado/Servicios/sesiones/ cajón",
+        "State/Services/dock/ cajón",
+        "State/Services/fondo/ cajón",
+        "State/Services/sesiones/ cajón",
         # S6b, S36: lo concedido ya no va en el cajón de `sesiones`: el de los programas del sistema, en la capa de la
-        # máquina (el de las personas, en su Home:Prefs/Permisos, cifrado: lo mira el guion del Shell). Su fichero, aparte.
-        "Estado/Prefs/ cajón",
-        "Estado/Prefs/Permisos/ cajón",
+        # máquina (el de las personas, en su Home:Prefs/Permissions, cifrado: lo mira el guion del Shell). Su fichero, aparte.
+        "State/Prefs/ cajón",
+        "State/Prefs/Permissions/ cajón",
         "Imagenes/ cajón",
         "Imagenes/disquete.adf 901120",
         # S10: un nombre con un tabulador (RedoxFS no admite ":"), que el Workbench no enseña.
@@ -962,10 +968,10 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         fallos.append(f"Escrito/hola.txt con fecha {fecha} (ahora {ahora})")
     # U6: el registro de seguridad de `sesiones`, en su cajón: la cuenta (8 bytes) y un anillo de entradas de 40 (tipo,
     # estado, quién y qué). Tiene que tener los tres intentos del hostil (matar, la llave de un servicio y entrar).
-    REGISTRO = "Estado/Servicios/sesiones/registro"
+    REGISTRO = "State/Services/sesiones/registro"
     # S6, S36: el registro común y lo concedido del sistema miden lo que haya pasado: se miran aparte, más abajo.
     arbol_entero = arbol
-    arbol = [l for l in arbol if not l.startswith(REGISTROS + "/") and not l.startswith("Estado/Prefs/Permisos/concedidos ")
+    arbol = [l for l in arbol if not l.startswith(REGISTROS + "/") and not l.startswith("State/Prefs/Permissions/concedidos ")
              and not l.startswith(CUENTAS + "/")]
     linea = [l for l in arbol if l.startswith(REGISTRO + " ")]
     arbol = [l for l in arbol if not l.startswith(REGISTRO + " ")]
@@ -990,8 +996,8 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
             fallos.append(f"{secreto!r} en claro en el disco")
     if comprobado != "sin problemas\n":
         fallos.append(f"comprobación: {comprobado.strip()}")
-    # S8 (rama `paq`): lo de Paq se mira aparte (abajo): `Paquetes/`, el repositorio de pruebas y `Estado/Paq`.
-    arbol_paq = [l for l in arbol if l.startswith(("Paquetes/", "Work/Repos/", "Estado/Paq/"))]
+    # S8 (rama `paq`): lo de Paq se mira aparte (abajo): `Paquetes/`, el repositorio de pruebas y `State/Paq`.
+    arbol_paq = [l for l in arbol if l.startswith(("Paquetes/", "Work/Repos/", "State/Paq/"))]
     arbol = [l for l in arbol if l not in arbol_paq]
     # Paso 2 de la caja Amiga: el AmigaOS del usuario (con DASHOS_AMIGAOS) no es parte de lo que se compara.
     arbol = [l for l in arbol if not l.startswith(("Amiga/", "Prefs/Menu/")) and not l.startswith(("Prefs/amigaos ", "Prefs/programas-amiga "))]
@@ -1006,9 +1012,9 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         if arbol != esperado:
             fallos.append(f"árbol: {arbol}")
         # S6b, S36: lo concedido a los programas del sistema (a `pide`, eco y plazo), retirado al final: solo la cabecera.
-        if any(l.startswith("Estado/Servicios/sesiones/permisos") for l in arbol_entero):
+        if any(l.startswith("State/Services/sesiones/permisos") for l in arbol_entero):
             fallos.append("sigue el fichero de permisos en el cajón de sesiones")
-        permisos = subprocess.run([ver, disco, desde, "Estado/Prefs/Permisos/concedidos"], capture_output=True).stdout
+        permisos = subprocess.run([ver, disco, desde, "State/Prefs/Permissions/concedidos"], capture_output=True).stdout
         if not permisos.startswith(b"# ") or [l for l in permisos.split(b"\n") if l and not l.startswith(b"#")]:
             fallos.append(f"permisos concedidos del sistema: {permisos!r}")
         # S6, S36: el registro común. `programas.1`, lo de "ayer" tal cual (rotó con la primera línea nueva); los tres de
@@ -1018,9 +1024,9 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         # `dominio-red` (rama dominio-red, el cuarto fichero del registro común) sale si el dominio de red apuntó algo.
         # `consola`: lo que sale por la serie, desde que `sesiones` se suscribe (y su `.1` si pasa de 1 MB).
         if not {"", "seguridad", "sistema", "programas", "programas.1", "consola"} <= set(regs) <= {"", "seguridad", "sistema", "programas", "programas.1", "dominio-red", "consola", "consola.1"}:
-            fallos.append(f"Estado/Registros: {sorted(regs)}")
+            fallos.append(f"State/Logs: {sorted(regs)}")
         elif leer_reg("programas.1") != REGISTRO_VIEJO:
-            fallos.append("Estado/Registros/programas.1 no es lo de antes de rotar")
+            fallos.append("State/Logs/programas.1 no es lo de antes de rotar")
         else:
             hora = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ|arranque\+\d+\.\d{3}s) \S+ \S+ \S+ .+$")
             texto = {n: leer_reg(n).decode("utf-8", errors="replace") for n in ("seguridad", "sistema", "programas", "dominio-red", "consola") if n in regs}
@@ -1030,7 +1036,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
                 # (Vacío vale: `dominio-red` se crea con el registro aunque el dominio no apunte nada; los otros tienen
                 # sus líneas pedidas más abajo.)
                 if malas or (t and not t.endswith("\n")):
-                    fallos.append(f"Estado/Registros/{n}: líneas que no valen: {malas[:3]}")
+                    fallos.append(f"State/Logs/{n}: líneas que no valen: {malas[:3]}")
             for n, quiere in [("seguridad", " hostil Carla permiso no se da \"eco\""), ("seguridad", " pide sistema permiso se da \"eco\""),
                               ("seguridad", " pide Ana permiso se quita \"eco\""), ("seguridad", "no escribe lo concedido de Ana"),
                               ("sistema", " servicio vuelve: "), ("sistema", " memoria topa con su tope de memoria"),
@@ -1043,10 +1049,10 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
                               ("seguridad", " dock Ana ajustes no guarda ENV:Sys/locale en ENVARC: (estado -2)"),
                               ("seguridad", " dock Ana ajustes no escribe ENV:Prefs/Network/hora (estado -2)"),
                               # La consola del sistema, con el programa sacado de su "[nombre]".
-                              ("consola", " consola sistema consola [consola] lo que sale por aquí se apunta también en Estado:Registros/consola"),
+                              ("consola", " consola sistema consola [consola] lo que sale por aquí se apunta también en State:Logs/consola"),
                               ("consola", " compositor sistema consola [compositor] ")]:
                 if quiere not in texto[n]:
-                    fallos.append(f"Estado/Registros/{n}: falta {quiere!r}")
+                    fallos.append(f"State/Logs/{n}: falta {quiere!r}")
 
         # S6b, rama `cuentas`: las cuentas, como las dejó la prueba del Shell (reescritas por `sesiones`: sin las líneas
         # malas), y nada más en su cajón. Y el volumen de Berta abre con su contraseña y con su código de recuperación (el
@@ -1199,19 +1205,25 @@ with tempfile.TemporaryDirectory() as t:
     # S44, parte 2: los cajones del dock, de la máquina de la caja Amiga, del centro y del fondo, su raíz 0 en `FICHAS`
     # de `inicio` (sin raíz no hay alta), de Ana y vacíos: ya no van encerrados en `C`.
     for n in ("dock", "caja-maquina", "centro", "fondo", "caja-linux"):
-        os.makedirs(os.path.join(raiz, "Estado", "Servicios", n))
-        os.chmod(os.path.join(raiz, "Estado", "Servicios", n), 0o700)
-    # U6: el cajón de `sesiones` (S6b: `Estado:Servicios/<nombre>`), suyo (usuario 1) y de nadie más.
-    os.makedirs(os.path.join(raiz, "Estado", "Servicios", "sesiones"))
-    os.chmod(os.path.join(raiz, "Estado", "Servicios", "sesiones"), 0o700)
-    # S6, S36: el registro común, con `programas` casi lleno (de `sesiones`, 0700); y `Estado:Prefs`, la capa de la
-    # máquina (S4b), donde `sesiones` crea `Permisos` para lo concedido a los programas del sistema.
+        os.makedirs(os.path.join(raiz, "State", "Services", n))
+        os.chmod(os.path.join(raiz, "State", "Services", n), 0o700)
+    # U6: el cajón de `sesiones` (S6b: `State:Services/<nombre>`), suyo (usuario 1) y de nadie más.
+    os.makedirs(os.path.join(raiz, "State", "Services", "sesiones"))
+    os.chmod(os.path.join(raiz, "State", "Services", "sesiones"), 0o700)
+    # S6, S36: el registro común, con `programas` casi lleno (de `sesiones`, 0700); y `State:Prefs`, la capa de la
+    # máquina (S4b), donde `sesiones` crea `Permissions` para lo concedido a los programas del sistema.
     os.makedirs(os.path.join(raiz, *REGISTROS.split("/")))
     os.chmod(os.path.join(raiz, *REGISTROS.split("/")), 0o700)
     if not USO:
         with open(os.path.join(raiz, *REGISTROS.split("/"), "programas"), "wb") as f:
             f.write(REGISTRO_VIEJO)
-    os.makedirs(os.path.join(raiz, "Estado", "Prefs"))
+    os.makedirs(os.path.join(raiz, "State", "Prefs"))
+    # S53, paso 6b: un `Estado` de antes junto al `State` de ahora, como un disco a medio pasar: el servicio de archivos
+    # no los mezcla, no toca ninguno y lo dice al arrancar.
+    if not USO:
+        os.makedirs(os.path.join(raiz, "Estado", "Servicios"))
+        with open(os.path.join(raiz, "Estado", "LEEME"), "wb") as f:
+            f.write(ESTADO_VIEJO)
     cuentas = os.path.join(raiz, *CUENTAS.split("/"))
     os.makedirs(cuentas)
     # La imagen de usar, sin las líneas rotas de la prueba (`User LIST` avisaba de ellas): solo Ana y Carla.
@@ -1251,7 +1263,7 @@ with tempfile.TemporaryDirectory() as t:
             f.write(datos)
     os.chmod(caja, 0o700)
     # S8 (rama `paq`): el repositorio de pruebas (`tools/repo_paq.py`, en `Work/Repos`), la lista y la clave
-    # (`Estado/Paq`), y `Paquetes/` con lo que deja una transacción cortada.
+    # (`State/Paq`), y `Paquetes/` con lo que deja una transacción cortada.
     # En el de usar no hay transacción cortada (el repositorio de pruebas se queda: aún no hay otro).
     repo_paq.hacer(raiz)
     if not USO:
@@ -1552,7 +1564,7 @@ with tempfile.TemporaryDirectory() as t:
             f.write("de Home:Datos\n")
         subprocess.run([os.path.join(os.path.dirname(duenos), "poner"), fs, "0", "Ana", "1000:1000", "Datos/vieja/nota", nota_vieja],
                        input=b"clave de Ana\n", check=True)
-    subprocess.run([duenos, fs, "0", "1:1", "camino=Estado/Servicios/sesiones"], check=True)
+    subprocess.run([duenos, fs, "0", "1:1", "camino=State/Services/sesiones"], check=True)
     subprocess.run([duenos, fs, "0", "1:1", "camino=" + REGISTROS], check=True)
     subprocess.run([duenos, fs, "0", "1:1", "camino=" + CUENTAS], check=True)
     if not USO:

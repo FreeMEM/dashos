@@ -1,5 +1,5 @@
 //! El registro común (S6, "El registro: uno solo y legible"; regla 2 de S36): lo que el sistema para, reinicia, niega o
-//! deshace deja una línea de texto en `Estado:Registros/`, con la hora, el programa, de quién es, la clase y el motivo.
+//! deshace deja una línea de texto en `State:Logs/`, con la hora, el programa, de quién es, la clase y el motivo.
 //!
 //! Lo escribe solo `sesiones` (es quien sabe quién es cada programa, por la marca de su llave): un programa le manda qué
 //! pasó y el motivo, y `sesiones` pone la hora, el nombre del programa y su usuario. Nadie elige en nombre de quién
@@ -32,8 +32,8 @@
 //!
 //! Sin `alloc` ni nada del sistema: se prueba en el PC con `rustc --edition 2024 --test usuario/src/registro.rs`.
 
-/// El cajón de los registros, desde la raíz del disco (`Estado:Registros/`, S4b).
-pub const CAJON: &str = "Estado/Registros";
+/// El cajón de los registros, desde la raíz del disco (`State:Logs/`, S4b).
+pub const CAJON: &str = "State/Logs";
 /// Los ficheros, por su número en el protocolo (`REGISTRO_LEER` de `protocolo::sesiones`).
 pub const FICHEROS: [&str; 5] = ["seguridad", "sistema", "programas", "dominio-red", "consola"];
 pub const SEGURIDAD: usize = 0;

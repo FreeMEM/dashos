@@ -3,7 +3,7 @@
 //!
 //! `Permission` lista lo concedido a tus programas, con la frase de cada permiso y su nombre interno entre paréntesis.
 //! `Permission GRANT programa permiso` y `Permission REVOKE programa permiso` piden el cambio; quitar revoca en el acto lo que
-//! el programa tuviera abierto. Lo concedido está en texto en `Home:Prefs/Permisos/concedidos`: se lee con `Type`, pero
+//! el programa tuviera abierto. Lo concedido está en texto en `Home:Prefs/Permissions/concedidos`: se lee con `Type`, pero
 //! solo lo escribe el sistema.
 
 use crate::{di, Orden};

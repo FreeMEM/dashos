@@ -6,7 +6,7 @@ Uso: disco_rom_amiga.py SALIDA DASHFS_AR CASO
 Un disco pequeño (el primer MB con la tabla de particiones, como el de `disco_archivos.py`, y desde el MB 1 un RedoxFS
 de 4 MB, todo del usuario 1000) con la ROM de prueba propia de la ventana (`caja/pruebas_linux/ventana.s`, en
 `ventana.bin`, rellena con ceros hasta 256 KB, como en `maquina.sh`) en `Amiga/ROM/ventana.rom` del cajón de
-`caja-maquina` (`Estado/Servicios/caja-maquina`, que hace de su `Home:` hasta que la lance `sesiones` como la persona;
+`caja-maquina` (`State/Services/caja-maquina`, que hace de su `Home:` hasta que la lance `sesiones` como la persona;
 S44, parte 2). Lo que cambia es el ajuste, `Prefs/Env-Archive/Amiga/machine` de ese cajón (su `ENVARC:`):
 
 - `sin`: no hay ajuste. La máquina arranca la ROM de AROS de la imagen, como antes.
@@ -39,7 +39,7 @@ def main():
     salida, ar, caso = sys.argv[1:]
     with tempfile.TemporaryDirectory() as t:
         raiz = os.path.join(t, "raiz")
-        home = os.path.join(raiz, "Estado", "Servicios", "caja-maquina")
+        home = os.path.join(raiz, "State", "Services", "caja-maquina")
         rom = os.path.join(home, "Amiga", "ROM")
         os.makedirs(rom)
         datos = open(VENTANA, "rb").read()

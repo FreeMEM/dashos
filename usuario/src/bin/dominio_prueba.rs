@@ -19,8 +19,8 @@
 //! 7. **Se cae el conductor**: mata a `virtio-red` (por `sesiones`); `inicio` lo relanza y el servicio se le vuelve a
 //!    presentar: la red sigue.
 //! 8. **Tres caídas seguidas**: el dominio se cae nada más arrancar, tres veces: aviso al usuario.
-//! 9. **Los registros**: cada caída del dominio quedó en `Estado:Registros/sistema` y su consola en
-//!    `Estado:Registros/dominio-red` (se leen por `sesiones`).
+//! 9. **Los registros**: cada caída del dominio quedó en `State:Logs/sistema` y su consola en
+//!    `State:Logs/dominio-red` (se leen por `sesiones`).
 //!
 //! Llaves (por nombre): "red" (el permiso de red), "dominio-control" (lo que avisa el servicio del dominio) y
 //! "sesiones" (leer el registro común y matar al conductor).

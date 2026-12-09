@@ -9,7 +9,7 @@
 //!
 //! Sus nombres (provisional, como `FICHAS` de `inicio`): a `caja-maquina` la lanza `inicio`, no `sesiones`, así que
 //! no tiene tabla de nombres de una sesión. Se usa una fija: `SYS:` es su raíz 1 (el disco, solo para leer), `Home:` su
-//! raíz 0 (su cajón, `Estado/Servicios/caja-maquina`: la lanza el kernel antes de que entre nadie, así que no tiene el
+//! raíz 0 (su cajón, `State/Services/caja-maquina`: la lanza el kernel antes de que entre nadie, así que no tiene el
 //! `Home:` de una persona; S44, parte 2) y `ENVARC:` es `Home:Prefs/Env-Archive` sobre `SYS:Prefs/Env-Archive` (lo de
 //! fábrica), como en una sesión (`dashos::asignaciones::DE_SESION`).
 

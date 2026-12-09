@@ -50,7 +50,7 @@ fn archivo(h: &Hecho) -> Vec<u8> {
     gz::sin_comprimir(&tar)
 }
 
-/// Pone el repositorio en `m`: los paquetes, su índice firmado con `k` y la lista y la clave en `SYS:Estado/Paq`.
+/// Pone el repositorio en `m`: los paquetes, su índice firmado con `k` y la lista y la clave en `SYS:State/Paq`.
 fn repositorio(m: &mut Memoria, k: &SigningKey, serie: u64, ps: &[Hecho]) {
     repositorio_con(m, k, serie, ps, &|fichero, _| vec![fichero.to_string()]);
 }
@@ -511,7 +511,7 @@ fn nada_de_letras(m: &mut Memoria) {
 fn copias_en_orden_hasta_la_buena() {
     let mut m = disco_con_copias(&|f| {
         let mut v: Vec<String> = LETRAS_MALAS.iter().map(|x| x.to_string()).collect();
-        v.extend(["SYS:Estado/Paq/Repositorios", "../prueba/aarch64-dashos/letras-1.0.paq", "javascript:alert(1)", "file:///etc/passwd", "ñññññññññññññññññ://x"].map(String::from));
+        v.extend(["SYS:State/Paq/Repositorios", "../prueba/aarch64-dashos/letras-1.0.paq", "javascript:alert(1)", "file:///etc/passwd", "ñññññññññññññññññ://x"].map(String::from));
         v.push(format!("{REPO}/aarch64-dashos/{f}"));
         v
     });
@@ -546,7 +546,7 @@ fn todas_las_copias_malas() {
 
 #[test]
 fn ninguna_copia_se_puede_bajar() {
-    let mut m = disco_con_copias(&|_| vec!["https://espejo.example/l.paq".into(), "SYS:Estado/Paq/Repositorios".into(), "noesta.paq".into()]);
+    let mut m = disco_con_copias(&|_| vec!["https://espejo.example/l.paq".into(), "SYS:State/Paq/Repositorios".into(), "noesta.paq".into()]);
     let r = Paq::nuevo().instalar(&mut m, &["letras"]);
     assert!(matches!(&r, Err(Fallo::Paquete(n, por)) if n == "letras" && por.starts_with("https://espejo.example/l.paq: es de la red") && por.contains("se sale del repositorio")), "{r:?}");
     nada_de_letras(&mut m);

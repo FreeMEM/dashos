@@ -183,7 +183,7 @@ pub fn encerrada(arch: &Archivos, t: &Tabla) -> u64 {
     };
     println!("  [encerrada] vuelta {}, modo de desarrollo: {}; LIBS:prueba.library: {}: {}", vuelta, if desarrollo { "sí" } else { "no" }, que, if carga == desarrollo && escrita && (!carga || de_donde == 0) { "bien" } else { "MAL" });
     // El encierro: ni por nombre ni a mano.
-    let por_nombre = [&b"Home:Prefs/Permisos/concedidos"[..], b"Work:", b"RAM:", b"ENV:", b"Home:Libs/prueba.library"].iter().filter(|c| asig::mirar(&mut fs, &t, c).is_ok()).count();
+    let por_nombre = [&b"Home:Prefs/Permissions/concedidos"[..], b"Work:", b"RAM:", b"ENV:", b"Home:Libs/prueba.library"].iter().filter(|c| asig::mirar(&mut fs, &t, c).is_ok()).count();
     let a_mano = [s::RAIZ_HOME, s::RAIZ_RAM, s::RAIZ_WORK].iter().filter(|&&r| arch.orden(a::BUSCAR, r as u32, 1, 0, b"").e == a::BIEN).count();
     // Su cajón sí: escribe y lee.
     if let Ok((r, _)) = asig::crear(&mut fs, &t, b"Datos:nota", a::FICHERO) {
@@ -202,7 +202,7 @@ pub fn encerrada(arch: &Archivos, t: &Tabla) -> u64 {
     m[22..32].copy_from_slice(s::PERMISO_DESARROLLO.as_bytes());
     let estado = pedir(&m, &[]).map_or(i32::MIN, |r| i32::from_le_bytes(r[0..4].try_into().unwrap()));
     // Y escribir lo concedido a mano: no tiene `Home:`.
-    let a_mano = asig::crear(&mut fs, &t, b"Home:Prefs/Permisos/concedidos", a::FICHERO).is_ok();
+    let a_mano = asig::crear(&mut fs, &t, b"Home:Prefs/Permissions/concedidos", a::FICHERO).is_ok();
     println!("  [encerrada] ponerse en modo de desarrollo: {}; escribir lo concedido: {}: {}", estado, if a_mano { "sí" } else { "no" }, if estado == s::PROTEGIDO && !a_mano { "bien" } else { "MAL" });
     // Un ayudante con su `PROGDIR:` en `Home:` (la raíz de la persona, que ella no tiene): nace sin él.
     if vuelta == 1 {

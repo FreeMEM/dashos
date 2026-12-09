@@ -55,8 +55,8 @@ pub const GUARDAR_DIAS: u64 = 30;
 
 /// Las asignaciones que un paquete no puede declarar: los volúmenes y las del sistema (S4b).
 pub const ASIGNACIONES_DEL_SISTEMA: &[&str] = &[
-    "SYS", "Home", "RAM", "Work", "PROGDIR", "Paquetes", "Programas", "Estado", "Usuarios", "C", "LIBS", "DEVS", "FONTS", "LOCALE", "S",
-    "ENVARC", "CLASSES", "REXX", "L", "KEYMAPS", "PRINTERS", "HELP", "ENV", "T", "Datos",
+    "SYS", "Home", "RAM", "Work", "PROGDIR", "Paquetes", "Packages", "Programas", "Programs", "Estado", "State", "Usuarios", "C", "LIBS", "DEVS", "FONTS", "LOCALE", "S",
+    "ENVARC", "CLASSES", "REXX", "L", "KEYMAPS", "PRINTERS", "HELP", "ENV", "T", "Datos", "Data",
 ];
 
 /// Si `c` vale como cajón de un paquete: una sola parte, que no sea la de Paq ni un icono.

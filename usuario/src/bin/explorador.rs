@@ -137,7 +137,7 @@ pub const RAIZ_LINUX: u32 = 0x4c69;
 /// Donde se lee un momento la lista de programas de la caja Linux, y lo más que mide.
 const VA_PROGRAMAS_LINUX: usize = 0x70_0000_0000;
 const MAX_PROGRAMAS_LINUX: usize = 32 << 20;
-const CAMINO_AMIGA: &[u8] = b"Estado/Servicios/caja-amiga";
+const CAMINO_AMIGA: &[u8] = b"State/Services/caja-amiga";
 const BOTON_IZQUIERDO: u32 = 0x110;
 const BOTON_DERECHO: u32 = 0x111;
 const BOTON_CENTRAL: u32 = 0x112;

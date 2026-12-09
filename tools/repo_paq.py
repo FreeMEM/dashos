@@ -7,7 +7,7 @@ su manifiesto (`<nombre>.readme`, formato 2) en la raíz y su cajón al lado. El
 `PKG-INDEX-2` (`index.gz.sig`).
 
 La clave es **de pruebas**: su semilla está aquí, a la vista, y no vale para nada más. Su pública va en
-`Estado/Paq/Claves/prueba`, y el repositorio en `Estado/Paq/Repositorios`.
+`State/Paq/Claves/prueba`, y el repositorio en `State/Paq/Repositorios`.
 
 Lo que deja en DESTINO (la raíz del disco de pruebas):
 
@@ -16,7 +16,7 @@ Lo que deja en DESTINO (la raíz del disco de pruebas):
   publicara una versión nueva) y `SYS:` no se escribe; Paq lo lee como `SYS:Work/Repos/prueba`.
 - `Work/Repos/prueba-2/`: el índice de serie 2 (sale saludo 1.1).
 - `Work/Repos/firmamal/aarch64-dashos/`: un repositorio cuyo índice está firmado con otra clave.
-- `Estado/Paq/Repositorios` y `Estado/Paq/Claves/prueba` (y `firmamal`, con la clave buena: el índice no lo está).
+- `State/Paq/Repositorios` y `State/Paq/Claves/prueba` (y `firmamal`, con la clave buena: el índice no lo está).
 
 Lo hostil: `fuera` (una ruta con `..`), `absoluto` (una ruta que empieza por `/`), `enlace` (un enlace simbólico),
 `cambiado` (el paquete cambiado después de hacer el índice), `vecino` (escribe en el cajón de otro paquete),
@@ -147,7 +147,7 @@ def hacer(destino):
     # Un repositorio firmado con una clave que no es la suya.
     ajeno = paquete("ajeno", "1.0", "Ajeno")
     repositorio(os.path.join(repos, "firmamal"), "firmamal", 1, [ajeno], {("ajeno", "1.0"): 1}, otra)
-    paq = os.path.join(destino, "Estado", "Paq")
+    paq = os.path.join(destino, "State", "Paq")
     escribir(os.path.join(paq, "Repositorios"), (
         "# Los repositorios de Paq (S8). Añadir o quitar uno es acción de administrador.\n"
         "Repository: prueba\nUrl: SYS:Work/Repos/prueba\nPriority: 20\nProtected: no\n\n"
