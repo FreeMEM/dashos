@@ -1199,7 +1199,9 @@ with tempfile.TemporaryDirectory() as t:
     os.makedirs(os.path.join(raiz, "Estado", "Prefs"))
     cuentas = os.path.join(raiz, *CUENTAS.split("/"))
     os.makedirs(cuentas)
-    for nombre, datos in (("usuarios", CUENTAS_USUARIOS), ("grupos", CUENTAS_GRUPOS)):
+    # La imagen de usar, sin las líneas rotas de la prueba (`User LIST` avisaba de ellas): solo Ana y Carla.
+    limpias = (b"".join(l + b"\n" for l in CUENTAS_FIN.split(b"\n") if l and not l.startswith(b"Berta:")), GRUPOS_FIN)
+    for nombre, datos in zip(("usuarios", "grupos"), limpias if USO else (CUENTAS_USUARIOS, CUENTAS_GRUPOS)):
         if sin_cuentas:
             continue
         with open(os.path.join(cuentas, nombre), "wb") as f:
