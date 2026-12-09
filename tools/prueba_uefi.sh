@@ -1196,9 +1196,11 @@ while time.time() - inicio < total:
         # fichero.fondo-color.ppm y fichero.fondo-atardecer.ppm.
         def fila_apariencia(empieza):
             import re
-            m = re.search(r"\[centro\] Apariencia: (Fondo: [^\n]*)", texto)
+            # S53: sin sesión, el centro va en inglés: "Wallpaper: ondas.png" en vez de "Fondo: ondas.png".
+            m = re.search(r"\[centro\] Apariencia: ((?:Fondo|Wallpaper): [^\n]*)", texto)
             filas = m.group(1).split("; ") if m else []
-            return next((k for k, f in enumerate(filas) if f.startswith(empieza)), None)
+            nombres = (empieza, empieza.replace("Fondo: ", "Wallpaper: ", 1))
+            return next((k for k, f in enumerate(filas) if f.startswith(nombres)), None)
         def elegir_fila(empieza, antes=()):
             k = fila_apariencia(empieza)
             return k is None or tc(*antes, "sendkey home", *["sendkey down"] * k, "sendkey ret", pausa=0.2)
