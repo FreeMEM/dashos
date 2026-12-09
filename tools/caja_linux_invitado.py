@@ -1534,17 +1534,56 @@ def arch_disco(tar, paquetes=(), propios=(), anadidos=()):
 
 
 def poner_dashos(args):
-    """Copia el RedoxFS del disco de las pruebas (`nvme.img`: MBR y la partición de DashOS del MB 1 al 8) en la
-    partición de DashOS del disco de Arch. Lo hace `make arranque-virt-arch` antes de cada prueba (QEMU usa el disco con
-    snapshot=on: nada de lo que escriban DashOS o Arch se queda)."""
+    """Copia el RedoxFS del disco de las pruebas (`nvme.img`: MBR y una partición de DashOS desde el MB 1) en la partición
+    de DashOS del disco de Arch. Lo hace `make arranque-virt-arch` (y las de las apps y los programas) antes de cada prueba,
+    sobre su copia (QEMU usa el disco con snapshot=on: nada de lo que escriban DashOS o Arch se queda).
+
+    El disco de Arch deja sitio para 7 MB (del MB 1 al 8). Si el RedoxFS ya no cabe (el disco de las pruebas crece con lo
+    que lleva: los programas de POSIX, los iconos de Linux...), la copia se rehace como la de x86: DashOS entero desde el MB
+    1 y la partición de la caja Linux detrás, en el MB siguiente, con el ext4 copiado sin los huecos. El de `~/.cache` no
+    se toca."""
     nvme, disco = Path(args.nvme), Path(args.disco)
     datos = nvme.read_bytes()
-    if len(datos) != INICIO_DASHOS + TAM_DASHOS or datos[510:512] != b"\x55\xaa":
-        raise SystemExit(f"{nvme} no es el disco de las pruebas (8 MB con MBR)")
-    with open(disco, "r+b") as f:
+    if len(datos) < 512 or datos[510:512] != b"\x55\xaa":
+        raise SystemExit(f"{nvme} no es el disco de las pruebas (sin MBR)")
+    inicio = int.from_bytes(datos[0x1be + 8:0x1be + 12], "little") * 512
+    tam = int.from_bytes(datos[0x1be + 12:0x1be + 16], "little") * 512
+    if inicio != INICIO_DASHOS or tam == 0 or inicio + tam > len(datos):
+        raise SystemExit(f"{nvme}: la partición de DashOS no empieza en el MB 1 ({inicio} bytes, {tam} de largo)")
+    redox = datos[inicio:inicio + tam]
+    if tam <= TAM_DASHOS:
+        with open(disco, "r+b") as f:
+            f.seek(INICIO_DASHOS)
+            f.write(redox)
+        print(f"RedoxFS de {nvme} en la partición de DashOS de {disco}")
+        return
+    # No cabe: se rehace la copia con la partición de DashOS a su medida.
+    tabla = subprocess.run(["sgdisk", "-p", disco], capture_output=True, text=True, check=True).stdout
+    filas = [l.split() for l in tabla.splitlines() if l.strip()[:1].isdigit() and len(l.split()) >= 6]
+    linux = [f for f in filas if f[0] == "2"]
+    if len(linux) != 1:
+        raise SystemExit(f"{disco}: no tiene la partición de la caja Linux (la 2)")
+    l0, l1 = int(linux[0][1]), int(linux[0][2])
+    tam_linux = (l1 - l0 + 1) * 512
+    d0, d1 = INICIO_DASHOS // 512, (INICIO_DASHOS + tam) // 512 - 1
+    primero = (d1 + 1 + 2047) // 2048 * 2048
+    total = primero * 512 + tam_linux + (1 << 20)
+    tmp = disco.with_suffix(".part")
+    if tmp.exists():
+        tmp.unlink()
+    with open(tmp, "wb") as f:
+        f.truncate(total)
         f.seek(INICIO_DASHOS)
-        f.write(datos[INICIO_DASHOS:])
-    print(f"RedoxFS de {nvme} en la partición de DashOS de {disco}")
+        f.write(redox)
+    run("dd", f"if={disco}", f"of={tmp}", "bs=1M", f"skip={l0 * 512 >> 20}", f"seek={primero * 512 >> 20}",
+        f"count={tam_linux >> 20}", "conv=sparse,notrunc", "status=none")
+    run("sgdisk", "-Z", tmp, capture_output=True)
+    run("sgdisk", "-o", "-n", f"1:{d0}:{d1}", "-t", f"1:{TIPO_DASHOS}", "-c", "1:DashOS",
+        "-n", f"2:{primero}:{primero + tam_linux // 512 - 1}", "-t", f"2:{TIPO_CAJA_LINUX}", "-c", "2:caja Linux", tmp,
+        capture_output=True)
+    tmp.rename(disco)
+    print(f"RedoxFS de {nvme} ({tam >> 20} MB, no cabe en los 7 del disco de Arch): {disco} rehecho, con la caja Linux "
+          f"desde el MB {primero * 512 >> 20}")
 
 
 def disco_x86(args):
