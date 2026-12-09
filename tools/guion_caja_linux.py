@@ -623,12 +623,18 @@ if modo == "wayland":
                 time.sleep(1.0)
                 mandar("sendkey ctrl-shift-c")
                 time.sleep(1.0)
-                # Arriba del todo, por su barra: la terminal de la caja (casi toda la pantalla) la taparía entera al tener el
-                # teclado, y así siempre se ve la franja de arriba de foot.
-                sube = (fy - 80) // 8
+                # Arriba, por su barra: la terminal de la caja (casi toda la pantalla) la taparía entera al tener el teclado,
+                # y así siempre se ve la franja de arriba de foot (por encima de la barra de la terminal). Sin llegar a la
+                # guía de arriba del mosaico (S52: soltar con el cursor a menos de BORDE_GUIA del borde de arriba del
+                # escritorio la maximiza): el cursor, en la barra de foot, se queda unos 90 píxeles abajo. Dónde acaba de
+                # verdad lo dice el compositor (los primeros pasos del arrastre no la mueven).
+                n_arrastres = len(re.findall(r"arrastre: .* acaba en", texto()))
+                sube = (fy - 110) // 8
                 arrastrar((fx + 200, fy - 20), sube, (0, -8))
-                fy -= sube * 8
-                movidas[len(ventanas_linux()) - 1] = (0, -sube * 8)
+                fin = re.findall(r"arrastre: .* acaba en \((-?\d+), (-?\d+)\)", texto()) if esperar_n(r"arrastre: .* acaba en", n_arrastres + 1, 10) else []
+                nx, ny = (int(fin[-1][0]), int(fin[-1][1])) if fin else (fx, fy - sube * 8)
+                movidas[len(ventanas_linux()) - 1] = (nx - fx, ny - fy)
+                fx, fy = nx, ny
                 # Pegar en la terminal de DashOS (nativa): echo y lo pegado.
                 a_la_terminal()
                 teclear_sin_intro("echo ")
@@ -656,7 +662,7 @@ if modo == "wayland":
                 esperar(r"terminal: seleccionado \"pegame-en-foot\"", 20)
                 mandar("sendkey ctrl-shift-c")
                 esperar(r"terminal: copiado", 20)
-                clic(fx + 100, fy + 40)
+                clic(fx + 100, fy + 16)
                 mandar("sendkey ctrl-shift-v")
                 time.sleep(2.0)
                 capturar(prefijo + ".portapapeles")
