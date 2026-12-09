@@ -277,8 +277,9 @@ impl CarpetasCaja {
 
 impl Ficheros for CarpetasCaja {
     fn atributos(&mut self, camino: &[&str]) -> Result<Atributos, i32> {
+        // La raíz, solo para su dueño (la persona de quien es la caja): los demás usuarios del invitado no entran.
         if camino.is_empty() {
-            return Ok(Atributos { cajon: true, modo: 0o755, ..Default::default() });
+            return Ok(Atributos { cajon: true, modo: 0o700, ..Default::default() });
         }
         let c = self.en_home(camino)?;
         let r = Self::bien(self.pedir(a::BUSCAR, RAIZ_HOME, 1, 0, c.as_bytes()))?;

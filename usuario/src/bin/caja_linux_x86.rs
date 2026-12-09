@@ -148,8 +148,18 @@ const PINES: [usize; 8] = [5, 6, 7, 9, 10, 11, 12, 14];
 const VA_FICHEROS: usize = 0x37_0000_0000;
 /// La etiqueta con que el invitado monta las carpetas compartidas (`mount -t virtiofs dashos /mnt/Home`, S47).
 const ETIQUETA_FICHEROS: &str = "dashos";
-/// El usuario `caja` del invitado (`caja_linux_invitado.py`), dueño de todo lo compartido.
+/// El usuario `caja` del invitado (`caja_linux_invitado.py`): dueño de lo compartido hasta que se sabe de quién es la
+/// caja (`DUENO`).
 const UID_CAJA: u32 = 1100;
+/// Las personas en la caja Linux (lo contó el usuario, 2026-12-09): la persona de quien es la caja (su `Home:` es el de
+/// las carpetas compartidas), que dice `sesiones` con cada programa (`LANZAR_LINUX`). En el invitado es su usuario de
+/// Linux, con el mismo número: dueño de todo lo compartido. 0 hasta que se sabe.
+static DUENO: AtomicU32 = AtomicU32::new(0);
+/// Donde se escribe un momento la tanda de `sudo` (`pedir_sudo`).
+const VA_TANDA: usize = 0x38_0000_0000;
+/// Lo que espera la caja a que alguien conteste en DashOS a un `sudo` (lo que espera `Paq`, y algo menos que el guion
+/// del invitado, `sudo-pregunta`).
+const PLAZO_SUDO_US: u64 = 160_000_000;
 /// La línea de órdenes del kernel: la consola temprana por COM1 y la de verdad por hvc0, el disco como raíz, la frecuencia
 /// del TSC (no la calibra) y los aparatos.
 fn linea(aparatos: usize) -> String {
@@ -272,7 +282,7 @@ fn escuchar_programas(sesiones: u32) -> bool {
 
 fn hilo_ordenes(lectura: u64) -> u64 {
     use dashos::protocolo::sesiones as ps;
-    let mut b = [0u8; 8 + ps::MAX_PROGRAMA_LINUX];
+    let mut b = [0u8; 8 + ps::MAX_PROGRAMA_LINUX + 6 + 16];
     let mut ll = [0u32; 1];
     loop {
         let (n, k) = dashos::canal_leer(lectura as u32, &mut b, &mut ll);
@@ -322,29 +332,136 @@ fn hilo_ordenes(lectura: u64) -> u64 {
             continue;
         }
         let nl = u32::from_le_bytes(b[4..8].try_into().unwrap()) as usize;
+        if nl > ps::MAX_PROGRAMA_LINUX || 8 + nl > n as usize {
+            continue;
+        }
+        // La persona, detrás del nombre (la de delante, o la que entra): " <uid> <usuario de Linux> <0|1>" para el
+        // agente. Si la caja tiene su `Home:`, es su dueña: la de lo compartido.
+        let persona = persona_de(&b[8 + nl..n as usize]);
+        if let Some((uid, _, true)) = persona.as_ref()
+            && DUENO.swap(*uid, Ordering::AcqRel) != *uid
+        {
+            println!("  [caja-linux] la caja es del usuario {}: lo compartido, suyo en Linux", uid);
+        }
+        let detras = persona.map_or_else(String::new, |(uid, u, casa)| alloc::format!(" {} {} {}", uid, u, casa as u8));
         if nl == 0 {
-            // Sin nombre: alguien entró en DashOS; la caja se enciende ya (sin abrir nada).
+            // Sin nombre: alguien entró en DashOS; la caja se enciende ya (sin abrir nada), y el agente le prepara su
+            // usuario de Linux.
             if !ENCENDER.swap(true, Ordering::AcqRel) {
                 println!("  [caja-linux] alguien entró: la caja se enciende");
             }
+            if !detras.is_empty() {
+                ORDENES.con(|q| {
+                    if q.len() < 4096 {
+                        q.extend(b"person");
+                        q.extend(detras.bytes());
+                        q.push_back(b'\n');
+                    }
+                });
+                COMPARTIDO.avisar();
+            }
             continue;
         }
-        let Some(id) = b.get(8..8 + nl).filter(|id| nl <= ps::MAX_PROGRAMA_LINUX && 8 + nl <= n as usize && !id.is_empty())
-        else {
-            continue;
-        };
+        let id = &b[8..8 + nl];
         if !id.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-')) {
             continue;
         }
-        println!("  [caja-linux] DashOS pide {}", core::str::from_utf8(id).unwrap_or("?"));
+        println!("  [caja-linux] DashOS pide {}{}", core::str::from_utf8(id).unwrap_or("?"), detras);
         ORDENES.con(|q| {
             if q.len() < 4096 {
                 q.extend(b"abrir ");
                 q.extend(id.iter());
+                q.extend(detras.bytes());
                 q.push_back(b'\n');
             }
         });
         COMPARTIDO.avisar();
+    }
+}
+
+/// La persona que pone `sesiones` tras un `LANZAR_LINUX`: número, lo que mide su nombre de cuenta, el nombre y si la
+/// caja tiene su `Home:`. Da su número, su usuario de Linux (el nombre en minúsculas) y eso último. `None` si no está o
+/// no vale.
+fn persona_de(t: &[u8]) -> Option<(u32, String, bool)> {
+    let uid = u32::from_le_bytes(t.get(0..4)?.try_into().ok()?);
+    let (casa, largo) = (*t.get(4)?, *t.get(5)? as usize);
+    let n = t.get(6..6 + largo)?;
+    // Lo de las cuentas de DashOS (una letra delante; letras, cifras, '-' y '_'; hasta 16), que en minúsculas vale en
+    // Linux; y un número de persona (ni root ni los del sistema).
+    let vale = !n.is_empty() && n.len() <= 16 && n[0].is_ascii_alphabetic() && n.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_');
+    if !vale || !(1000..65534).contains(&uid) || casa > 1 {
+        return None;
+    }
+    Some((uid, n.iter().map(|c| c.to_ascii_lowercase() as char).collect(), casa == 1))
+}
+
+// --- `sudo` en la terminal de la caja (lo contó el usuario, 2026-12-09) ---
+//
+// En el invitado, `sudo` no pide una contraseña de Linux: su PAM (`sudo-pregunta`, de `caja_linux_invitado.py`) le dice
+// al agente quién lo pide, y el agente a la caja, por hvc1: "sudo <número> <usuario>". La caja lo pide a `sesiones` como
+// una tanda de una acción (`linux-sudo <usuario>`): `guardian` pide la contraseña de un administrador de DashOS. La
+// respuesta va al agente: "sudo-yes <número>" o "sudo-no <número>". La contraseña no pasa por Linux ni por la caja.
+
+/// El `sudo` que espera respuesta: (número, usuario). Uno a la vez: los que llegan mientras, no.
+static SUDO: Compartida<Option<(String, String)>> = Compartida::nueva(None);
+static PILA_SUDO: PilaHilo = PilaHilo(UnsafeCell::new([0; 32 << 10]));
+/// Si está el hilo que pregunta (`hilo_sudo`); sin él, `sudo` dice que no enseguida.
+static SUDO_VIVO: AtomicBool = AtomicBool::new(false);
+
+/// Contesta al agente el `sudo` número `n`.
+fn contestar_sudo(n: &str, si: bool) {
+    ORDENES.con(|q| {
+        if q.len() < 4096 {
+            q.extend(if si { b"sudo-yes ".as_slice() } else { b"sudo-no ".as_slice() });
+            q.extend(n.bytes());
+            q.push_back(b'\n');
+        }
+    });
+    COMPARTIDO.avisar();
+}
+
+/// Pide a `sesiones` la tanda `linux-sudo <usuario>` y espera a que se conteste. Verdadero si se confirmó con la
+/// contraseña de un administrador.
+fn pedir_sudo(sesiones: u32, usuario: &str) -> bool {
+    use dashos::protocolo::sesiones as ps;
+    let texto = alloc::format!("linux-sudo {}", usuario);
+    let mem = dashos::memoria_crear(texto.len());
+    if (mem as i32) <= 0 {
+        return false;
+    }
+    if dashos::memoria_proyectar(mem, VA_TANDA, true) != 0 {
+        dashos::cerrar(mem);
+        return false;
+    }
+    // SAFETY: recién proyectada aquí con al menos `texto.len()` bytes; se quita en la línea siguiente.
+    unsafe { core::slice::from_raw_parts_mut(VA_TANDA as *mut u8, texto.len()) }.copy_from_slice(texto.as_bytes());
+    dashos::memoria_quitar(VA_TANDA);
+    let (lectura, suyo) = dashos::canal_crear();
+    let mut m = [0u8; 8];
+    m[0..4].copy_from_slice(&ps::TANDA.to_le_bytes());
+    m[4..8].copy_from_slice(&(texto.len() as u32).to_le_bytes());
+    if dashos::canal_escribir(sesiones, &m, &[suyo, mem]) != 0 {
+        for k in [lectura, suyo, mem] {
+            dashos::cerrar(k);
+        }
+        return false;
+    }
+    let mut r = [0u8; 256];
+    let (n, _, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_SUDO_US);
+    dashos::cerrar(lectura);
+    n > 0 && dashos::tanda::Resultado::de_bytes(&r[..n as usize]).is_some_and(|r| r.estado == 0 && r.total == 1 && r.hechas == 1)
+}
+
+/// El hilo de `sudo`: mira cada 200 ms si hay uno que preguntar.
+fn hilo_sudo(sesiones: u64) -> u64 {
+    loop {
+        dashos::dormir_us(200_000);
+        let Some((n, u)) = SUDO.con(|s| s.clone()) else { continue };
+        println!("  [caja-linux] {} pide sudo en Linux: se pregunta en DashOS", u);
+        let si = pedir_sudo(sesiones as u32, &u);
+        println!("  [caja-linux] sudo de {}: {}", u, if si { "sí (con la contraseña de un administrador)" } else { "no" });
+        SUDO.con(|s| *s = None);
+        contestar_sudo(&n, si);
     }
 }
 
@@ -433,6 +550,14 @@ impl caja_vmm::virtio::fuse::Ficheros for CarpetasCompartidas {
     }
     fn nombre_max(&self) -> usize {
         CARPETAS.con(|v| v.as_ref().map_or(255, |c| c.nombre_max()))
+    }
+    /// La persona de quien es la caja (`DUENO`), con su grupo (en el invitado, del mismo número); antes de saberlo, el
+    /// usuario `caja`.
+    fn dueno(&self) -> Option<(u32, u32)> {
+        match DUENO.load(Ordering::Acquire) {
+            0 => None,
+            u => Some((u, u)),
+        }
     }
 }
 /// Como mucho: programas, bytes de un icono y de una línea de hvc1.
@@ -566,6 +691,27 @@ struct Agente {
 impl Agente {
     /// Una línea entera del agente.
     fn linea(&mut self, l: &[u8]) {
+        if let Some(resto) = l.strip_prefix(b"sudo ") {
+            // "sudo <número> <usuario>": el número, hasta 32 cifras de hexadecimal; el usuario, uno de Linux.
+            let mut partes = resto.split(|&c| c == b' ');
+            let (n, u) = (partes.next().unwrap_or(b""), partes.next().unwrap_or(b""));
+            let n = core::str::from_utf8(n).ok().filter(|n| !n.is_empty() && n.len() <= 32 && n.bytes().all(|c| c.is_ascii_hexdigit()));
+            let u = core::str::from_utf8(u).ok().filter(|u| dashos::tanda::usuario_de_linux(u));
+            if let (Some(n), Some(u), None) = (n, u, partes.next()) {
+                let libre = SUDO_VIVO.load(Ordering::Acquire) && SUDO.con(|s| {
+                    let libre = s.is_none();
+                    if libre {
+                        *s = Some((String::from(n), String::from(u)));
+                    }
+                    libre
+                });
+                if !libre {
+                    println!("  [caja-linux] sudo de {}: ya hay otro esperando (o no hay a quién preguntar); no", u);
+                    contestar_sudo(n, false);
+                }
+            }
+            return;
+        }
         if l == b"listo" {
             if !AGENTE_LISTO.swap(true, Ordering::AcqRel) {
                 println!("  [caja-linux] el agente del invitado está listo");
@@ -895,6 +1041,13 @@ fn principal() -> u64 {
     // S7 ("arranque bajo demanda"): la caja escucha los programas que pida DashOS y no arranca Linux hasta el primero
     // (sin él, no gasta la RAM del invitado). `DASHOS_CAJA_LINUX_YA` al compilar la arranca enseguida (pruebas).
     let escucha = escuchar_programas(sesiones);
+    // `sudo` en la terminal de la caja: lo pregunta este hilo a `sesiones` (sin parar los demás).
+    // SAFETY: solo se llama una vez; la pila es del hilo desde ahora.
+    if dashos::hilos::crear(hilo_sudo, sesiones as u64, unsafe { &mut *PILA_SUDO.0.get() }, 0) >= 0 {
+        SUDO_VIVO.store(true, Ordering::Release);
+    } else {
+        println!("  [caja-linux] x86: sin el hilo de sudo: sudo dirá que no");
+    }
     // L8: la sesión de archivos, ya (antes de arrancar Linux): con ella, la lista de programas que mandó el invitado la
     // última vez, para el lanzador hasta que vuelva a mandarla.
     if let Some(c) = llave("archivos").and_then(|a| ficheros_caja::CarpetasCaja::abrir(a, VA_FICHEROS)) {

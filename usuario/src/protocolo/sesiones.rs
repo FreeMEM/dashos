@@ -230,6 +230,10 @@ pub const MAX_CAMINO_AMIGA: usize = 200;
 /// el nombre de su `.desktop`, sin ".desktop": `firefox`; letras, cifras, '.', '_' y '-', hasta `MAX_PROGRAMA_LINUX`).
 /// Como `LANZAR_AMIGA`, a la caja que escucha (la caja Linux también se apunta con `ESCUCHAR_LANZAR`). Sin nombre (largo
 /// 0) solo lo manda `sesiones` al entrar alguien: que la caja se encienda ya, sin abrir nada.
+/// Lo que pasa `sesiones` a la caja lleva detrás del nombre la persona (lo contó el usuario, 2026-12-09: todo iba como
+/// root): la de delante, o la que entra en el de largo 0. Su número (u32), si la caja tiene su `Home:` (u8, 1 si la caja
+/// es suya), lo que mide su nombre de cuenta (u8, hasta 16) y el nombre. El agente del invitado lo abre con su usuario
+/// de Linux (su nombre en minúsculas, con su número).
 pub const LANZAR_LINUX: u32 = 34;
 pub const MAX_PROGRAMA_LINUX: usize = 64;
 /// Todo es una caja, tarea 3: de la barra, el dock, el Workbench o el explorador (`LANZADORES`), los programas instalados
