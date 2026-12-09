@@ -427,9 +427,9 @@ fn remoto_manda_lo_justo() {
     // id 1, 4 × 4, ARGB, en línea, paso 16, una subida: entera.
     assert_eq!(m[sup + 14..sup + 24], [1, 4, 4, ARGB8888, FUENTE_EN_LINEA, 0, 0, 0, 16, 1]);
     assert_eq!(m[sup + 24..sup + 28], [0, 0, 4, 4]);
-    // El cursor, tras los 16 píxeles de la superficie: una imagen de 12 × 18.
+    // El cursor, tras los 16 píxeles de la superficie: una imagen de su cuadro (la punta, 1 dentro), cortada en 32 × 32.
     let cur = sup + 28 + 16;
-    assert_eq!(m[cur..cur + 5], [CAPA_IMAGEN, 20, 20, 12, 12]);
+    assert_eq!(m[cur..cur + 5], [CAPA_IMAGEN, 19, 19, 13, 13]);
 
     // Sin daños, nada.
     let n = p.transporte.mandados.len();

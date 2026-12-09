@@ -2720,9 +2720,10 @@ mod entrada {
         // El cursor no sale de la pantalla.
         escena.raton(-1000, 5000, 0);
         assert_eq!(escena.cursor, (0, 299));
-        // Y se ve: la punta de la flecha, negra, en su sitio.
+        // Y se ve: la punta del dardo, oscura (su borde negro, suavizado), en su sitio.
         escena.componer(&mut pantalla, 300, 300, 300, 0, &mut |_, _, _| {});
-        assert_eq!(pantalla[299 * 300], 0xff00_0000);
+        let punta = pantalla[299 * 300];
+        assert!([16, 8, 0].iter().all(|&s| (punta >> s) & 0xff < 0x80), "la punta: {:08x}", punta);
 
         // Cómo llega al cliente: enter y botón con su serie y frame (puntero de la versión 7).
         let cli = escena.clientes.get_mut(&1).unwrap();
