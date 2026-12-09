@@ -278,3 +278,6 @@ Lo pidió el usuario: Paq con "el formato de parámetros como se hace en Linux".
 - Pruebas: las del analizador en el PC (13); `cargo test` en `paq/` (41, con el repositorio de Python); en
   `arranque-virt`, el guion del Shell con la forma nueva, más `paq --help`, `paq --bogus` (el error y la pista),
   `paq update` antes y después de la serie 2 ("Con versión nueva para todos: 1") y `paq install --dry-run`.
+- Resultados: `make prueba`, bien; `make arranque-virt`, entera y bien a la primera (con `--comprobar`); `make
+  arranque-x86`, la 1.ª se paró en "[ventana] tecla 30 recibida" (una tecla perdida, ya pasado todo Paq), la 2.ª
+  entera y bien.
