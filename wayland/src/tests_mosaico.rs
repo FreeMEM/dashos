@@ -356,3 +356,54 @@ fn el_margen_de_la_geometria_no_mueve_lo_que_se_ve() {
     mandar(&mut escena, &mut con, 1, &e);
     assert_eq!(sitio(&escena, 20), Some(antes));
 }
+
+const CTRL: u8 = 0xE0;
+const U: u8 = 0x18;
+const I: u8 = 0x0C;
+
+/// S52, parte 5: los espacios como niri. Super+U/I cambia; con Ctrl la columna se va al de al lado y se va con ella;
+/// con Mayús el espacio entero cambia de número; Super y la rueda, con su pausa.
+#[test]
+fn espacios_como_niri() {
+    let (mut escena, mut con) = preparar();
+    assert_eq!(escena.espacio, 1);
+    teclas(&mut escena, &[SUPER, I]);
+    assert_eq!(escena.espacio, 1, "no hay espacio 0");
+    teclas(&mut escena, &[SUPER, U]);
+    assert_eq!(escena.espacio, 2);
+    teclas(&mut escena, &[SUPER, I]);
+    assert_eq!(escena.espacio, 1);
+    // Dos en la tira del 1; la 30 (con el teclado) se va al 2 con su ancho, y la vista con ella.
+    teclas(&mut escena, &[SUPER, ALT, T]);
+    ventana(&mut escena, &mut con, 20, false);
+    ventana(&mut escena, &mut con, 30, false);
+    teclas(&mut escena, &[SUPER, R]);
+    teclas(&mut escena, &[SUPER, CTRL, U]);
+    assert_eq!(escena.espacio, 2);
+    assert_eq!(escena.espacio_de((1, 30)), 2);
+    assert_eq!(escena.espacio_de((1, 20)), 1);
+    assert!(escena.tr.tiras[&(2, 0)].esta((1, 30)).is_some());
+    assert!(escena.tr.tiras[&(1, 0)].esta((1, 20)).is_some());
+    assert_eq!(escena.tr.tiras[&(2, 0)].columnas[0].ancho, crate::mosaico::Ancho::Parte(667));
+    assert_eq!(escena.teclado, Some((1, 30)));
+    // Mayús: el 2 pasa a ser el 3 (con su tira), y se sigue viendo.
+    teclas(&mut escena, &[SUPER, MAYUS, U]);
+    assert_eq!(escena.espacio, 3);
+    assert_eq!(escena.espacio_de((1, 30)), 3);
+    assert!(escena.tr.tiras.contains_key(&(3, 0)) && !escena.tr.tiras.contains_key(&(2, 0)));
+    // La rueda con Super: hacia atrás, el de abajo; enseguida otra vez, nada; pasada la pausa, sí.
+    escena.reloj_ms = 10_000;
+    escena.tecla(SUPER, true);
+    escena.rueda(-1);
+    assert_eq!(escena.espacio, 4);
+    escena.rueda(-1);
+    assert_eq!(escena.espacio, 4, "dentro de la pausa");
+    escena.reloj_ms += 200;
+    escena.rueda(1);
+    assert_eq!(escena.espacio, 3);
+    escena.tecla(SUPER, false);
+    // Sin Super, la rueda no cambia de espacio.
+    escena.reloj_ms += 200;
+    escena.rueda(1);
+    assert_eq!(escena.espacio, 3);
+}

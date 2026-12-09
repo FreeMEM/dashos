@@ -3817,6 +3817,12 @@ impl<M: Memorias> Escena<M> {
             return out;
         }
         self.actividad();
+        // S52: con Super, la rueda cambia de espacio (como niri); no llega a la ventana.
+        if self.mods & 64 != 0 && self.bloqueo.is_none() {
+            self.rueda_espacios(hid, &mut out);
+            out.append(&mut self.pendientes);
+            return out;
+        }
         if let Some((c, _)) = self.puntero {
             // En Wayland el eje vertical crece hacia abajo; en HID, la rueda hacia delante (arriba) es positiva.
             out.push((c, Entrada::Rueda { pasos: -hid.clamp(-127, 127) }));

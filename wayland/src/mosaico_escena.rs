@@ -26,6 +26,10 @@ type Llave = (u32, usize);
 const KEY_Q: u32 = 16;
 const KEY_R: u32 = 19;
 const KEY_T: u32 = 20;
+const KEY_U: u32 = 22;
+const KEY_I: u32 = 23;
+const KEY_REPAG: u32 = 104;
+const KEY_AVPAG: u32 = 109;
 const KEY_F: u32 = 33;
 const KEY_H: u32 = 35;
 const KEY_J: u32 = 36;
@@ -55,6 +59,9 @@ pub enum Guia {
     Maximizar,
 }
 
+/// Entre dos cambios de espacio con Super y la rueda, como mínimo (como niri), en milisegundos.
+pub const PAUSA_RUEDA_MS: u32 = 150;
+
 /// Lo ancho de la franja de cada borde del área que lleva a una guía, en píxeles.
 pub const BORDE_GUIA: i32 = 32;
 /// La opacidad del relleno de la guía (de 255); su borde, de `BORDE_ANCHO` píxeles, es opaco.
@@ -77,6 +84,8 @@ pub struct Estado {
     pub registro: Vec<String>,
     /// La guía que se ve mientras se arrastra una ventana, y lo que ocupa en la pantalla.
     pub guia: Option<(Guia, Rect)>,
+    /// Cuándo cambió de espacio la rueda por última vez (`reloj_ms`).
+    rueda_ms: Option<u32>,
 }
 
 impl<M: Memorias> Escena<M> {
@@ -413,6 +422,103 @@ impl<M: Memorias> Escena<M> {
         }
     }
 
+    /// Pone `v` en el espacio `n` (una ventana ya en pantalla).
+    fn poner_espacio(&mut self, (c, sup): Ventana, n: u32) {
+        if let Some(cli) = self.clientes.get_mut(&c)
+            && let Some(x) = cli.superficies.get(&sup).and_then(|s| s.rol).and_then(|r| cli.xdg.get_mut(&r))
+            && x.espacio != 0
+        {
+            x.espacio = n;
+        }
+    }
+
+    /// Super+Ctrl+U/I: la ventana con el teclado (en la tira, su columna entera, con su ancho) al espacio `n`, a su tira
+    /// tras el foco, y se va con ella.
+    pub fn llevar_a_espacio(&mut self, n: u32, out: &mut Vec<(Cliente, Entrada)>) {
+        if self.bloqueo.is_some() || n == self.espacio || !(1..=MAX_ESPACIOS).contains(&n) {
+            return;
+        }
+        let Some(v) = self.teclado else { return };
+        if self.espacio_de(v) == 0 {
+            return;
+        }
+        if let Some(k) = self.llave_de(v) {
+            let t = self.tr.tiras.get_mut(&k).unwrap();
+            let (ci, _) = t.esta(v).unwrap();
+            let col = t.columnas[ci].clone();
+            for &w in &col.ventanas {
+                t.quitar(w);
+            }
+            let nueva = (n, k.1);
+            let destino = self.tr.tiras.entry(nueva).or_default();
+            for (i, &w) in col.ventanas.iter().enumerate() {
+                let donde = if i == 0 { Donde::TrasFoco } else { Donde::En(destino.esta(col.ventanas[0]).map_or(0, |e| e.0), false) };
+                destino.meter(w, donde);
+            }
+            if let Some((cj, _)) = destino.esta(v) {
+                destino.columnas[cj].ancho = col.ancho;
+                destino.columnas[cj].entera = col.entera;
+            }
+            destino.enfocar(v);
+            for &w in &col.ventanas {
+                self.poner_espacio(w, n);
+            }
+            self.tr.registro.push(alloc::format!("columna del espacio {} al {}", k.0, n));
+            self.recolocar(k);
+            self.cambiar_espacio(n);
+            self.recolocar(nueva);
+        } else {
+            self.poner_espacio(v, n);
+            self.cambiar_espacio(n);
+        }
+        self.activar(v, out);
+    }
+
+    /// Super+Mayús+U/I: el espacio que se ve cambia su número por el `n` (el de al lado), con sus ventanas, sus tiras y
+    /// si las nuevas van en mosaico; se sigue viendo.
+    pub fn mover_espacio(&mut self, n: u32) {
+        let e = self.espacio;
+        if self.bloqueo.is_some() || n == e || !(1..=MAX_ESPACIOS).contains(&n) {
+            return;
+        }
+        for cli in self.clientes.values_mut() {
+            for x in cli.xdg.values_mut() {
+                if x.espacio == e {
+                    x.espacio = n;
+                } else if x.espacio == n {
+                    x.espacio = e;
+                }
+            }
+        }
+        let (be, bn) = (1u32 << (e - 1), 1u32 << (n - 1));
+        let m = self.tr.nuevas_en_mosaico;
+        self.tr.nuevas_en_mosaico = (m & !(be | bn)) | if m & be != 0 { bn } else { 0 } | if m & bn != 0 { be } else { 0 };
+        let tiras = core::mem::take(&mut self.tr.tiras);
+        self.tr.tiras = tiras.into_iter().map(|((esp, sal), t)| (if esp == e { (n, sal) } else if esp == n { (e, sal) } else { (esp, sal) }, t)).collect();
+        self.tr.registro.push(alloc::format!("el espacio {} pasa a ser el {}", e, n));
+        // Sigue viéndose: ahora es el `n`.
+        self.espacio = n;
+        self.tras_cambio_de_sesion();
+    }
+
+    /// Super y la rueda: el espacio de arriba (`hid` positivo, la rueda hacia delante) o el de abajo; con Ctrl, se
+    /// lleva la columna. Como mucho uno cada `PAUSA_RUEDA_MS`.
+    pub fn rueda_espacios(&mut self, hid: i32, out: &mut Vec<(Cliente, Entrada)>) {
+        if self.tr.rueda_ms.is_some_and(|t| self.reloj_ms.wrapping_sub(t) < PAUSA_RUEDA_MS) {
+            return;
+        }
+        let n = self.espacio as i32 - hid.signum();
+        if !(1..=MAX_ESPACIOS as i32).contains(&n) {
+            return;
+        }
+        self.tr.rueda_ms = Some(self.reloj_ms);
+        if self.mods & 4 != 0 {
+            self.llevar_a_espacio(n as u32, out);
+        } else {
+            self.cambiar_espacio(n as u32);
+        }
+    }
+
     /// Las teclas de la tira con Super (`mods`, sin Super). Devuelve si era suya; si no, sigue lo de antes (Super+Arriba
     /// y Abajo maximizan una flotante, Super+Mayús+1..9...).
     pub fn tecla_mosaico(&mut self, codigo: u32, mods: u8, out: &mut Vec<(Cliente, Entrada)>) -> bool {
@@ -431,6 +537,32 @@ impl<M: Memorias> Escena<M> {
                 return true;
             }
             return false;
+        }
+        // S52, parte 5: los espacios como niri. Super+U/I (o Av Pág/Re Pág) el de abajo o el de arriba; con Ctrl (o
+        // Super+Ctrl+Abajo/Arriba), la columna va a ese espacio y se va con ella; con Mayús, el espacio entero cambia
+        // de número.
+        let paso = match codigo {
+            KEY_U | KEY_AVPAG => Some(1),
+            KEY_I | KEY_REPAG => Some(-1),
+            KEY_ABAJO if ctrl && !mayus => Some(1),
+            KEY_ARRIBA if ctrl && !mayus => Some(-1),
+            _ => None,
+        };
+        if let Some(d) = paso
+            && !(ctrl && mayus)
+        {
+            let n = self.espacio as i32 + d;
+            if (1..=MAX_ESPACIOS as i32).contains(&n) {
+                let n = n as u32;
+                if ctrl {
+                    self.llevar_a_espacio(n, out);
+                } else if mayus {
+                    self.mover_espacio(n);
+                } else {
+                    self.cambiar_espacio(n);
+                }
+            }
+            return true;
         }
         let lado = match codigo {
             KEY_IZQUIERDA | KEY_H => Some(-1),
