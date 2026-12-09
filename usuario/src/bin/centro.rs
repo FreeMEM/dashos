@@ -269,7 +269,10 @@ const FILA_CAJAS_ORIGINAL: usize = FILA_PALETA + 2;
 const FILA_ESCALA_AMIGA: usize = FILA_PALETA + 3;
 const FILA_MEMORIA_AMIGA: usize = FILA_PALETA + 4;
 const FILA_TOPE_LINUX: usize = FILA_PALETA + 5;
-const FILAS_FIJAS: usize = FILA_PALETA + 6;
+/// El estilo y el tamaño del cursor (lo pidió el usuario, 2026-12-09).
+const FILA_CURSOR: usize = FILA_PALETA + 6;
+const FILA_CURSOR_TAMANO: usize = FILA_PALETA + 7;
+const FILAS_FIJAS: usize = FILA_PALETA + 8;
 /// Los topes de memoria de la caja Amiga que da su fila, en MB.
 const MEMORIAS_AMIGA: [u32; 5] = [64, 128, 256, 512, 1024];
 /// Todo es una caja, tarea 2: el tope de la memoria del invitado de la caja Linux (0: automático, lo que da la regla de
@@ -755,18 +758,76 @@ struct DelFondo {
     esquemas: [u32; kit::tema::ESQUEMAS],
 }
 
-/// La apariencia: modo, color (uno de `COLORES` o `DEL_FONDO`) y los colores del fondo (los últimos calculados).
+/// Lo más largo del nombre de un tema de cursores instalado (el de su cajón en `Icons/`).
+const MAX_TEMA_CURSOR: usize = 48;
+/// Los temas de cursores que se ofrecen, como mucho.
+const MAX_TEMAS_CURSOR: usize = 16;
+/// Lo más que se lee de un fichero de cursor (los animados con muchos tamaños rondan unos pocos MB).
+const MAX_FICHERO_CURSOR: usize = 4 << 20;
+/// Donde se ve un momento la memoria del paquete de cursores, mientras se llena.
+const VA_CURSORES: usize = 0x5a_0000_0000;
+/// Cómo se dice cada estilo de cursor en `Desktop/appearance` (`cursor`), y cada tamaño (`cursor-size`).
+const ID_ESTILOS_CURSOR: [&str; 3] = ["amiga", "theme", "installed"];
+const ID_TAMANOS_CURSOR: [&str; 3] = ["normal", "large", "huge"];
+
+/// El cursor de Ajustes > Apariencia (lo pidió el usuario, 2026-12-09): el estilo (0, Amiga, el rojo; 1, del tema, con
+/// el acento; 2, un tema Xcursor instalado en `Icons/`, con el nombre de su cajón) y el tamaño (0, normal; 1, grande;
+/// 2, muy grande). El nombre va en un arreglo para que la apariencia siga siendo `Copy`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Cursor {
+    estilo: u8,
+    tamano: u8,
+    tema: [u8; MAX_TEMA_CURSOR],
+    largo: u8,
+}
+
+impl Cursor {
+    const DE_SERIE: Cursor = Cursor { estilo: 0, tamano: 0, tema: [0; MAX_TEMA_CURSOR], largo: 0 };
+
+    /// Uno de los estilos propios (0 o 1), sin tema.
+    fn propio(estilo: u8, tamano: u8) -> Cursor {
+        Cursor { estilo: estilo.min(1), tamano: tamano.min(2), ..Cursor::DE_SERIE }
+    }
+
+    /// El tema instalado `nombre`, o nada si el nombre no vale (largo, o con algo que no va en un camino).
+    fn instalado(nombre: &str, tamano: u8) -> Option<Cursor> {
+        if nombre.is_empty() || nombre.len() > MAX_TEMA_CURSOR || !kit::iconos::freedesktop::nombre_seguro(nombre) || nombre.contains('|') {
+            return None;
+        }
+        let mut tema = [0u8; MAX_TEMA_CURSOR];
+        tema[..nombre.len()].copy_from_slice(nombre.as_bytes());
+        Some(Cursor { estilo: 2, tamano: tamano.min(2), tema, largo: nombre.len() as u8 })
+    }
+
+    fn tema(&self) -> &str {
+        core::str::from_utf8(&self.tema[..self.largo as usize]).unwrap_or("")
+    }
+
+    /// Para el registro.
+    fn nombre(&self) -> String {
+        let estilo = match self.estilo {
+            0 => String::from("Amiga"),
+            1 => String::from("del tema"),
+            _ => alloc::format!("instalado {}", self.tema()),
+        };
+        alloc::format!("{}, {}", estilo, ID_TAMANOS_CURSOR[self.tamano.min(2) as usize])
+    }
+}
+
+/// La apariencia: modo, color (uno de `COLORES` o `DEL_FONDO`), los colores del fondo (los últimos calculados) y el
+/// cursor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Apariencia {
     oscuro: bool,
     color: usize,
     fondo: Option<DelFondo>,
+    cursor: Cursor,
 }
 
 impl Apariencia {
     /// La de serie (S26, como en Material You y DMS): claro, con la paleta del fondo. Hasta que se sabe el color del
     /// fondo (o si no hay fondo), el violeta de referencia.
-    const DE_SERIE: Apariencia = Apariencia { oscuro: false, color: DEL_FONDO, fondo: None };
+    const DE_SERIE: Apariencia = Apariencia { oscuro: false, color: DEL_FONDO, fondo: None, cursor: Cursor::DE_SERIE };
 
     /// El color que va al compositor: el de la tabla, o la semilla del fondo (sin ella, el de serie).
     fn semilla(&self) -> u32 {
@@ -811,8 +872,8 @@ impl Apariencia {
     }
 
     /// Lo mismo que lee `leer_apariencia`, para comparar al releer.
-    fn guardable(&self) -> (bool, usize, u32) {
-        (self.oscuro, self.color, if self.color == DEL_FONDO { self.semilla() } else { 0 })
+    fn guardable(&self) -> (bool, usize, u32, Cursor) {
+        (self.oscuro, self.color, if self.color == DEL_FONDO { self.semilla() } else { 0 }, self.cursor)
     }
 }
 
@@ -827,7 +888,7 @@ fn hex6(t: &str) -> Option<u32> {
 /// calcularlos otra vez; se pueden borrar). La misma que escribe la orden `Ajuste`. Antes de entrar nadie no hay `ENV:`:
 /// vale la de fábrica (`SYS:Prefs/Env-Archive`, por `ENVARC:`) y lo que se elija queda en uso sin guardarse.
 const FICHERO_TEMA: &str = "Desktop/appearance";
-const CABECERA_TEMA: &str = "El tema (Ajustes > Apariencia; la orden `Setting theme` y `Setting accent`). Este fichero manda.\nmode: light o dark. accent: violet, blue, green, orange, mono, sapphire, terminal o wallpaper (la paleta del fondo de escritorio).\nseed y schemes: los colores del fondo, calculados por el centro de control; se pueden borrar.";
+const CABECERA_TEMA: &str = "El tema (Ajustes > Apariencia; la orden `Setting theme` y `Setting accent`). Este fichero manda.\nmode: light o dark. accent: violet, blue, green, orange, mono, sapphire, terminal o wallpaper (la paleta del fondo de escritorio).\nseed y schemes: los colores del fondo, calculados por el centro de control; se pueden borrar.\ncursor: amiga (sin línea), theme o installed (con cursor-theme, su cajón en Icons/). cursor-size: normal (sin línea), large o huge.";
 
 /// El fichero de ajustes `fichero` de `ENV:` o, si no está, de `ENVARC:`. `Err` con el porqué ("no hay" si en ninguno).
 fn leer_ajuste(fichero: &str) -> Result<Vec<u8>, String> {
@@ -894,10 +955,17 @@ fn apariencia_de_texto(bytes: &[u8]) -> Result<Apariencia, String> {
         "dark" => true,
         otro => return Err(alloc::format!("mode {:?} no es light ni dark", otro)),
     };
+    // El cursor: lo que no se entienda, como si no estuviera (el tema sigue valiendo).
+    let tamano = x.valor("cursor-size").and_then(|t| ID_TAMANOS_CURSOR.iter().position(|c| c.eq_ignore_ascii_case(t))).unwrap_or(0) as u8;
+    let cursor = match x.valor("cursor").and_then(|t| ID_ESTILOS_CURSOR.iter().position(|c| c.eq_ignore_ascii_case(t))) {
+        Some(2) => x.valor("cursor-theme").and_then(|t| Cursor::instalado(t, tamano)).unwrap_or(Cursor::propio(0, tamano)),
+        Some(k) => Cursor::propio(k as u8, tamano),
+        None => Cursor::propio(0, tamano),
+    };
     let acento = acento.unwrap_or("wallpaper");
     if acento != "wallpaper" {
         let color = ID_COLORES.iter().position(|c| c.eq_ignore_ascii_case(acento)).ok_or_else(|| alloc::format!("accent {:?} no es ninguno", acento))?;
-        return Ok(Apariencia { oscuro, color, fondo: None });
+        return Ok(Apariencia { oscuro, color, fondo: None, cursor });
     }
     // La paleta del fondo, con lo calculado si está entero (si no, se calcula al usarla).
     let fondo = x.valor("seed").and_then(hex6).map(|semilla| {
@@ -908,7 +976,7 @@ fn apariencia_de_texto(bytes: &[u8]) -> Result<Apariencia, String> {
         };
         DelFondo { semilla, esquemas }
     });
-    Ok(Apariencia { oscuro, color: DEL_FONDO, fondo })
+    Ok(Apariencia { oscuro, color: DEL_FONDO, fondo, cursor })
 }
 
 /// La apariencia en uso (`ENV:`) o, sin ella, la guardada o la de fábrica. `Err` con el porqué ("no hay").
@@ -944,6 +1012,28 @@ fn texto_de_apariencia(ap: &Apariencia, antes: Option<&[u8]>) -> Vec<u8> {
             let _ = x.poner("accent", ID_COLORES[k.min(ID_COLORES.len() - 1)]);
             x.quitar("seed");
             x.quitar("schemes");
+        }
+    }
+    // El cursor, solo si no es el de serie (así el fichero de siempre no cambia).
+    match ap.cursor.estilo {
+        0 => {
+            x.quitar("cursor");
+        }
+        k => {
+            let _ = x.poner("cursor", ID_ESTILOS_CURSOR[k.min(2) as usize]);
+        }
+    }
+    if ap.cursor.estilo == 2 {
+        let _ = x.poner("cursor-theme", ap.cursor.tema());
+    } else {
+        x.quitar("cursor-theme");
+    }
+    match ap.cursor.tamano {
+        0 => {
+            x.quitar("cursor-size");
+        }
+        k => {
+            let _ = x.poner("cursor-size", ID_TAMANOS_CURSOR[k.min(2) as usize]);
         }
     }
     x.texto().into_bytes()
@@ -1547,6 +1637,164 @@ fn temas_iconos() -> Vec<(String, String)> {
     }
     l.sort();
     l
+}
+
+/// Los cajones de `camino` en la raíz `raiz` con un nombre que vale (como mucho `max`).
+fn cajones_de(ses: &Sesion, raiz: u32, camino: &str, max: usize) -> Vec<String> {
+    use dashos::protocolo::archivos as a;
+    let mut cajones = Vec::new();
+    let (e, asa, _, _, _) = ses.pedir(a::BUSCAR, raiz, 0, 0, camino);
+    if e != a::BIEN {
+        return cajones;
+    }
+    let mut desde = 0u64;
+    'pag: while cajones.len() < max {
+        let (e, _, cuantas, siguiente, usados) = ses.pedir(a::LISTAR, asa, desde, 0, "");
+        if e != a::BIEN || cuantas == 0 {
+            break;
+        }
+        let v = ses.ventana();
+        let mut p = 0usize;
+        for _ in 0..cuantas {
+            if p + 24 > (usados as usize).min(v.len()) {
+                break 'pag;
+            }
+            let (tipo, ln, lc) = (v[p + 18], v[p + 19] as usize, v[p + 22] as usize);
+            let nombre = v.get(p + 24..p + 24 + ln).and_then(|b| core::str::from_utf8(b).ok()).unwrap_or("");
+            if tipo == a::CAJON && kit::iconos::freedesktop::nombre_seguro(nombre) && !nombre.contains('|') && cajones.len() < max {
+                cajones.push(String::from(nombre));
+            }
+            p = (p + 24 + ln + lc).next_multiple_of(8);
+        }
+        if siguiente == u64::MAX {
+            break;
+        }
+        desde = siguiente;
+    }
+    ses.pedir(a::CERRAR, asa, 0, 0, "");
+    cajones
+}
+
+/// Las raíces donde se buscan los temas de cursores, por orden: `Home:Icons` y `SYS:Icons` (si está).
+const RAICES_CURSORES: [u32; 2] = [RAIZ_HOME, 1];
+
+/// Los temas de cursores instalados (lo pidió el usuario, 2026-12-09): los cajones de `Home:Icons` y `SYS:Icons` con un
+/// cajón `cursors` dentro, sin repetir y por orden, como mucho `MAX_TEMAS_CURSOR`.
+fn temas_cursores() -> Vec<String> {
+    use dashos::protocolo::archivos as a;
+    use kit::iconos::freedesktop as fd;
+    let mut l: Vec<String> = Vec::new();
+    let Some(ses) = Sesion::abrir() else { return l };
+    for raiz in RAICES_CURSORES {
+        for c in cajones_de(&ses, raiz, fd::CAJON_TEMAS, 64) {
+            if l.len() >= MAX_TEMAS_CURSOR || c.len() > MAX_TEMA_CURSOR || l.contains(&c) {
+                continue;
+            }
+            let (e, asa, _, _, _) = ses.pedir(a::BUSCAR, raiz, 0, 0, &alloc::format!("{}/{}/cursors", fd::CAJON_TEMAS, c));
+            if e == a::BIEN {
+                ses.pedir(a::CERRAR, asa, 0, 0, "");
+                l.push(c);
+            }
+        }
+    }
+    l.sort();
+    l
+}
+
+/// Un fichero entero de la raíz `raiz`, por trozos de la ventana, si mide como mucho `tope`.
+fn leer_entero(ses: &Sesion, raiz: u32, camino: &str, tope: usize) -> Option<Vec<u8>> {
+    use dashos::protocolo::archivos as a;
+    let ventana = ses.ventana().len();
+    let mut bytes: Vec<u8> = Vec::new();
+    loop {
+        let (e, _, leidos, _, total) = ses.pedir_bytes(a::LEER_NOMBRE, raiz, bytes.len() as u64, ventana as u64, camino.as_bytes());
+        if e != a::BIEN || total > tope as u64 {
+            return None;
+        }
+        let falta = (total as usize).saturating_sub(bytes.len());
+        let leidos = (leidos as usize).min(ventana).min(falta);
+        bytes.extend_from_slice(&ses.ventana()[..leidos]);
+        if leidos == falta {
+            return Some(bytes);
+        }
+        if leidos == 0 {
+            return None;
+        }
+    }
+}
+
+/// El paquete de cursores del tema instalado `tema` (`wayland::cursores::escribir_paquete`): por cada forma, el primer
+/// fichero de sus nombres de Xcursor que esté en `Icons/<tema>/cursors/` (de `Home:` o, si no, de `SYS:`) y empiece
+/// como un Xcursor. Los nombres iguales o los ficheros iguales van una vez. Cuántas formas tiene; sin ninguna, nada.
+fn paquete_de_cursores(tema: &str) -> Option<(Vec<u8>, usize)> {
+    use kit::iconos::freedesktop as fd;
+    use wayland::cursores as wc;
+    let ses = Sesion::abrir()?;
+    let mut formas: Vec<(u32, usize)> = Vec::new();
+    let mut ficheros: Vec<Vec<u8>> = Vec::new();
+    // Cada nombre ya leído y su fichero.
+    let mut vistos: Vec<(&str, usize)> = Vec::new();
+    let mut total = 0usize;
+    for f in 1..=wc::forma::MAX {
+        'nombres: for &n in wc::nombres_xcursor(f) {
+            if let Some(&(_, k)) = vistos.iter().find(|x| x.0 == n) {
+                formas.push((f, k));
+                break;
+            }
+            for raiz in RAICES_CURSORES {
+                let camino = alloc::format!("{}/{}/cursors/{}", fd::CAJON_TEMAS, tema, n);
+                let Some(d) = leer_entero(&ses, raiz, &camino, MAX_FICHERO_CURSOR) else { continue };
+                if !d.starts_with(b"Xcur") {
+                    continue;
+                }
+                let k = match ficheros.iter().position(|x| *x == d) {
+                    Some(k) => k,
+                    // Ya no cabe: esta forma, del estilo Amiga.
+                    None if total + d.len() + 4096 > wc::MAX_PAQUETE => break 'nombres,
+                    None => {
+                        total += d.len();
+                        ficheros.push(d);
+                        ficheros.len() - 1
+                    }
+                };
+                vistos.push((n, k));
+                formas.push((f, k));
+                break 'nombres;
+            }
+        }
+    }
+    (!formas.is_empty()).then(|| (wc::escribir_paquete(&formas, &ficheros), formas.len()))
+}
+
+/// Lo del cursor que va al compositor por el objeto del tema (enlazado en `version`; desde la 9): el estilo propio y el
+/// tamaño o, con un tema instalado, su paquete en una memoria. Si el tema no se deja leer, el Amiga. Lo hecho, para el
+/// registro (nada si el compositor no sabe de cursores).
+fn mandar_cursor(e: &mut Escritor, version: u32, c: &Cursor) -> Option<String> {
+    if version < 9 {
+        return None;
+    }
+    if c.estilo == 2 {
+        match paquete_de_cursores(c.tema()) {
+            Some((p, formas)) => {
+                let mem = dashos::memoria_crear(p.len());
+                if (mem as i32) > 0 && dashos::memoria_proyectar(mem, VA_CURSORES, true) == 0 {
+                    // SAFETY: recién proyectada aquí con al menos `p.len()` bytes; se quita en la línea siguiente.
+                    unsafe { core::slice::from_raw_parts_mut(VA_CURSORES as *mut u8, p.len()) }.copy_from_slice(&p);
+                    dashos::memoria_quitar(VA_CURSORES);
+                    e.empezar(TEMA_OBJ, dashos_tema_v1::req::CURSORES_INSTALADOS).uint(c.tamano as u32).llave(mem).uint(p.len() as u32).fin();
+                    return Some(alloc::format!("{} ({} formas, {} bytes)", c.nombre(), formas, p.len()));
+                }
+                if (mem as i32) > 0 {
+                    dashos::cerrar(mem);
+                }
+            }
+            None => {}
+        }
+        e.empezar(TEMA_OBJ, dashos_tema_v1::req::CURSORES).uint(0).uint(c.tamano as u32).fin();
+        return Some(alloc::format!("{}: no se lee; el Amiga", c.nombre()));
+    }
+    e.empezar(TEMA_OBJ, dashos_tema_v1::req::CURSORES).uint(c.estilo as u32).uint(c.tamano as u32).fin();
+    Some(c.nombre())
 }
 
 /// Lo que se sabe de una pantalla (de su `wl_output`): su objeto, nombre, sitio, ancho, alto, frecuencia en mHz y
@@ -3119,7 +3367,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let gd = global("zxdg_decoration_manager_v1");
     // La versión del tema que se enlaza: la 2 trae los esquemas (C3).
     // La 3, el aspecto de los programas de las cajas (S26).
-    let version_tema = globales.iter().find(|g| g.1 == "dashos_tema_v1").map_or(1, |g| g.2.min(3));
+    // La 9, los cursores (2026-12-09). El centro no mira los eventos de este objeto: ninguno le estorba.
+    let version_tema = globales.iter().find(|g| g.1 == "dashos_tema_v1").map_or(1, |g| g.2.min(9));
     // S52: si el compositor sabe de Ajustes > Ventanas (la versión 8).
     let con_ventanas = globales.iter().any(|g| g.1 == "dashos_tema_v1" && g.2 >= 8);
     let mut pantalla: Vec<Pantalla> = Vec::new();
@@ -3156,6 +3405,12 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let ap_modo = arbol.crear(Segmentado, &[(atr::OPCIONES, Valor::Texto(alloc::format!("{}|{}", tr(33, "Light mode"), tr(34, "Dark mode")))), (atr::VALOR, Valor::Int(0))]);
     let ap_color = arbol.crear(Muestras, &[(atr::OPCIONES, Valor::Texto(COLORES.iter().map(|c| alloc::format!("{:06x}", c.1 & 0xff_ffff)).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0))]);
     let ap_fondo = arbol.crear(Interruptor, &[(atr::ETIQUETA, Valor::Texto(tr(36, "Wallpaper palette").into())), (atr::VALOR, Valor::Bool(false))]);
+    // El cursor (2026-12-09): el estilo (Amiga, del tema o uno de los temas instalados) y el tamaño.
+    let temas_cursor = temas_cursores();
+    let mut estilos_cursor = alloc::vec![String::from(tr(1004, "Amiga")), String::from(tr(1005, "Theme color"))];
+    estilos_cursor.extend(temas_cursor.iter().cloned());
+    let ap_cursor = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(estilos_cursor.join("|"))), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(1006, "Pointer").into()))]);
+    let ap_cursor_tam = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(alloc::format!("{}|{}|{}", tr(1007, "Normal"), tr(1008, "Large"), tr(1009, "Very large")))), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(1010, "Pointer size").into()))]);
     let ap_cajas = arbol.crear(Interruptor, &[(atr::ETIQUETA, Valor::Texto(tr(38, "Sandboxed programs: DashOS look").into())), (atr::VALOR, Valor::Bool(true))]);
     let ap_escala = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(ESCALAS_AMIGA.iter().map(|&e| escala_visible(e)).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(927, "Scale Amiga windows").into()))]);
     let ap_memoria = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(MEMORIAS_AMIGA.iter().map(|m| alloc::format!("{} MB", m)).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(928, "Amiga sandbox memory").into()))]);
@@ -3198,7 +3453,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     arbol.notificar(cc_columnas, atr::VALOR, Cuando::Siempre, marca, atr::TEXTO, Que::Fijo(Valor::Texto("cc-columnas".into())));
     // Apariencia con controles de verdad (lo pidió el usuario el 2026-12-01): cada uno, al cambiar, deja su nombre en la
     // marca y el bucle hace lo de su fila (`ap-*`).
-    for (o, que) in [(ap_modo, "ap-modo"), (ap_color, "ap-color"), (ap_fondo, "ap-fondo"), (ap_cajas, "ap-cajas"), (ap_escala, "ap-escala"), (ap_memoria, "ap-memoria"), (ap_linux, "ap-linux")] {
+    for (o, que) in [(ap_modo, "ap-modo"), (ap_color, "ap-color"), (ap_fondo, "ap-fondo"), (ap_cursor, "ap-cursor"), (ap_cursor_tam, "ap-cursor-tam"), (ap_cajas, "ap-cajas"), (ap_escala, "ap-escala"), (ap_memoria, "ap-memoria"), (ap_linux, "ap-linux")] {
         arbol.notificar(o, atr::VALOR, Cuando::Siempre, marca, atr::TEXTO, Que::Fijo(Valor::Texto(que.into())));
     }
     // Los controles de Apariencia, como están la apariencia y las cajas (solo lo que cambia; lo que dejen en la marca
@@ -3208,6 +3463,11 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
             (ap_modo, Valor::Int(ap.oscuro as i64)),
             (ap_color, Valor::Int(if ap.color < COLORES.len() { ap.color as i64 } else { -1 })),
             (ap_fondo, Valor::Bool(ap.color == DEL_FONDO)),
+            (ap_cursor, Valor::Int(match ap.cursor.estilo {
+                2 => temas_cursor.iter().position(|t| t == ap.cursor.tema()).map_or(0, |k| k as i64 + 2),
+                k => k as i64,
+            })),
+            (ap_cursor_tam, Valor::Int(ap.cursor.tamano as i64)),
             (ap_cajas, Valor::Bool(cajas.general == Aspecto::Dashos)),
             (ap_escala, Valor::Int(ESCALAS_AMIGA.iter().position(|&e| e == cajas.escala_de_caja(Caja::Amiga)).unwrap_or(0) as i64)),
             (ap_memoria, Valor::Int(MEMORIAS_AMIGA.iter().position(|&m| m == cajas.memoria_de_caja(Caja::Amiga)).unwrap_or(2) as i64)),
@@ -3230,7 +3490,14 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         let mut columna = alloc::vec![Hijo::Obj(titulo), Hijo::Obj(explica)];
         match cat {
             APARIENCIA => {
-                columna.push(Hijo::Recuadro(rq_tema, Box::new(Hijo::Columna(objs(&[ap_modo_t, ap_modo, ap_color_t, ap_color, ap_fondo])))));
+                columna.push(Hijo::Recuadro(rq_tema, Box::new(Hijo::Columna(alloc::vec![
+                    Hijo::Obj(ap_modo_t),
+                    Hijo::Obj(ap_modo),
+                    Hijo::Obj(ap_color_t),
+                    Hijo::Obj(ap_color),
+                    Hijo::Obj(ap_fondo),
+                    Hijo::Flujo { al_final: false, hijos: objs(&[ap_cursor, ap_cursor_tam]) },
+                ]))));
                 columna.push(Hijo::Recuadro(rq_cajas, Box::new(Hijo::Columna(alloc::vec![
                     Hijo::Obj(ap_cajas),
                     Hijo::Flujo { al_final: false, hijos: objs(&[ap_escala, ap_memoria, ap_linux]) },
@@ -3483,6 +3750,9 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         if let Some(gt) = gt {
             e.empezar(REGISTRO, wl_registry::req::BIND).uint(gt).texto(Some("dashos_tema_v1")).uint(version_tema).uint(TEMA_OBJ).fin();
             ap.mandar(&mut e, version_tema);
+            if let Some(hecho) = mandar_cursor(&mut e, version_tema, &ap.cursor) {
+                println!("  [centro] cursor al abrir: {}", hecho);
+            }
             // S52: otro, en la 8, para Ajustes > Ventanas.
             if con_ventanas {
                 e.empezar(REGISTRO, wl_registry::req::BIND).uint(gt).texto(Some("dashos_tema_v1")).uint(8).uint(TEMA_VENTANAS_OBJ).fin();
@@ -3920,6 +4190,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                     "ap-escala" => Some(FILA_ESCALA_AMIGA as i64),
                     "ap-memoria" => Some(FILA_MEMORIA_AMIGA as i64),
                     "ap-linux" => Some(FILA_TOPE_LINUX as i64),
+                    "ap-cursor" => Some(FILA_CURSOR as i64),
+                    "ap-cursor-tam" => Some(FILA_CURSOR_TAMANO as i64),
                     _ => None,
                 };
                 i.arbol.poner(marca, atr::TEXTO, Valor::Texto(if ap_fila.is_some() { "elegir".into() } else { String::new() }));
@@ -4212,6 +4484,15 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                             i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));
                             cambio = true;
                         }
+                        // El cursor: el estilo o el tamaño elegidos. Va al compositor como el tema, abajo.
+                        k if k == FILA_CURSOR as i64 || k == FILA_CURSOR_TAMANO as i64 => {
+                            let estilo = i.arbol.leer(ap_cursor, atr::VALOR).map_or(0, Valor::int).max(0) as usize;
+                            let tamano = i.arbol.leer(ap_cursor_tam, atr::VALOR).map_or(0, Valor::int).clamp(0, 2) as u8;
+                            ap.cursor = match estilo {
+                                0 | 1 => Cursor::propio(estilo as u8, tamano),
+                                k => temas_cursor.get(k - 2).and_then(|t| Cursor::instalado(t, tamano)).unwrap_or(Cursor::propio(0, tamano)),
+                            };
+                        }
                         k if k == FILA_PALETA as i64 => match colores_del_fondo(&mut ap, None) {
                             Ok(()) => ap.color = DEL_FONDO,
                             Err(porque) => println!("  [centro] Color del fondo: {}; se queda el de antes", porque),
@@ -4277,6 +4558,11 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                         if gt.is_some() {
                             let mut e = Escritor::new();
                             ap.mandar(&mut e, version_tema);
+                            if ap.cursor != antes.cursor
+                                && let Some(hecho) = mandar_cursor(&mut e, version_tema, &ap.cursor)
+                            {
+                                println!("  [centro] Apariencia: cursor {}", hecho);
+                            }
                             c.mandar(&e);
                         }
                         // Se ve ya y va a `ENV:` (en uso); Guardar, Usar o cerrar deciden si se guarda.
@@ -4338,6 +4624,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                 }
                 Some("cancelar") if cat == APARIENCIA => {
                     i.arbol.poner(marca, atr::TEXTO, Valor::Texto(String::new()));
+                    let cursor_antes = ap.cursor;
                     ap = al_abrir;
                     ce.uso = ap;
                     *pendiente = false;
@@ -4347,6 +4634,9 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                     if gt.is_some() {
                         let mut e = Escritor::new();
                         ap.mandar(&mut e, version_tema);
+                        if ap.cursor != cursor_antes {
+                            mandar_cursor(&mut e, version_tema, &ap.cursor);
+                        }
                         c.mandar(&e);
                     }
                     let usado = usar_apariencia(&ap);
@@ -4452,7 +4742,7 @@ const PIDEN_MODO: &[&str] = &["panel"];
 /// estado: 0, o -1 si no se pudo poner.
 fn aplicar_modo(oscuro: bool, uso: &mut Apariencia, via: &mut Option<ConVentana>) -> i32 {
     let ap = Apariencia { oscuro, ..*uso };
-    if poner_en_compositor(&ap, None, via) != 0 {
+    if poner_en_compositor(&ap, None, false, via) != 0 {
         return -1;
     }
     *uso = ap;
@@ -4470,11 +4760,14 @@ fn aplicar_modo(oscuro: bool, uso: &mut Apariencia, via: &mut Option<ConVentana>
 
 /// Pone la apariencia (y, con `cajas`, el aspecto de los programas de las cajas, S26) en el compositor: por la conexión
 /// de la ventana, si está abierta (sin esperar), o con una de un momento. 0 si el compositor lo hizo; -1 si no se pudo.
-fn poner_en_compositor(ap: &Apariencia, cajas: Option<&Ajuste>, via: &mut Option<ConVentana>) -> i32 {
+fn poner_en_compositor(ap: &Apariencia, cajas: Option<&Ajuste>, cursor: bool, via: &mut Option<ConVentana>) -> i32 {
     if let Some(v) = via.as_mut() {
         let Some(version) = v.tema else { return -1 };
         let mut e = Escritor::new();
         ap.mandar(&mut e, version);
+        if cursor && let Some(hecho) = mandar_cursor(&mut e, version, &ap.cursor) {
+            println!("  [centro] cursor: {}", hecho);
+        }
         if let Some(cajas) = cajas
             && version >= 3
         {
@@ -4499,14 +4792,18 @@ fn poner_en_compositor(ap: &Apariencia, cajas: Option<&Ajuste>, via: &mut Option
     // Al acabar, adiós al compositor: si no, la conexión siguiente le llega como la misma y rechaza sus objetos
     // ("número de objeto nuevo malo"); los reintentos lo tapaban.
     let adios = adios_al_compositor;
-    let Some((gt, version)) = globales.iter().find(|g| g.1 == "dashos_tema_v1").map(|g| (g.0, g.2.min(8))) else {
+    let Some((gt, version)) = globales.iter().find(|g| g.1 == "dashos_tema_v1").map(|g| (g.0, g.2.min(9))) else {
         adios();
         return -1;
     };
     const SYNC: u32 = 44;
     let mut e = Escritor::new();
     e.empezar(REGISTRO, wl_registry::req::BIND).uint(gt).texto(Some("dashos_tema_v1")).uint(version).uint(TEMA_OBJ).fin();
-    ap.mandar(&mut e, version.min(3));
+    ap.mandar(&mut e, version);
+    // El cursor (2026-12-09), si cambió o al arrancar.
+    if cursor && let Some(hecho) = mandar_cursor(&mut e, version, &ap.cursor) {
+        println!("  [centro] cursor: {}", hecho);
+    }
     if let Some(cajas) = cajas
         && version >= 3
     {
@@ -4666,7 +4963,7 @@ fn al_cambiar_env(v: &mut Vigila, idioma: &mut Option<idiomas::Idiomas>, uso: &m
                 let mut ap = *uso;
                 match colores_del_fondo(&mut ap, Some(semilla)) {
                     Ok(()) => {
-                        let puesto = poner_en_compositor(&ap, None, via);
+                        let puesto = poner_en_compositor(&ap, None, false, via);
                         let usado = usar_apariencia(&ap);
                         println!("  [centro] fondo nuevo ({}): el tema sale de él, semilla {:06x}; en el compositor: {}; en ENV: {:?}", nombre, semilla & 0xff_ffff, if puesto == 0 { "sí" } else { "no" }, usado.is_ok());
                         if puesto == 0 {
@@ -4723,7 +5020,7 @@ fn al_cambiar_env(v: &mut Vigila, idioma: &mut Option<idiomas::Idiomas>, uso: &m
             }
         }
         if ap.guardable() != uso.guardable() {
-            let puesto = poner_en_compositor(&ap, None, via);
+            let puesto = poner_en_compositor(&ap, None, ap.cursor != uso.cursor, via);
             println!("  [centro] tema en marcha: {}, color {}, de {}; en el compositor: {}", ap.modo(), ap.nombre(), TEMA_TEXTO, if puesto == 0 { "sí" } else { "no" });
             if puesto == 0 {
                 *uso = ap;
@@ -4769,7 +5066,7 @@ fn aplicar_al_arrancar() -> Apariencia {
     }
     let mut puesto = -1;
     for _ in 0..10 {
-        puesto = poner_en_compositor(&ap, Some(&cajas), &mut None);
+        puesto = poner_en_compositor(&ap, Some(&cajas), true, &mut None);
         if puesto == 0 {
             break;
         }
