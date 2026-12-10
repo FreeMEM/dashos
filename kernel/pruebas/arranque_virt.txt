@@ -557,9 +557,10 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] caja-amiga: tope de 288 MB (memory amiga 256): 0
 # Cuando el centro cambia el ajuste, la caja de pruebas ya acabó: sesiones lo guarda y lo pondrá al lanzarla.
 ~│   [sesiones] caja-amiga: no está en marcha; memory amiga 512 al lanzarla
-# Y Acerca de: versión, encendido, fecha y hora (del reloj de virt, A14), procesos, memoria en uso y lo que más gasta
-# (la orden MEMORIA de `sesiones`; la lista entera, en la consola).
+# Y Acerca de: versión, encendido, fecha y hora (del reloj de virt, A14; en la zona del sistema, como la barra, y con su
+# nombre), procesos, memoria en uso y lo que más gasta (la orden MEMORIA de `sesiones`; la lista entera, en la consola).
 ~│   [centro] Acerca de: DashOS, version 0.0.1; Up for 
+~ (Europe/Madrid); Running processes: 
 ~; Top memory users: 
 ~│   [centro] memoria por proceso (
 # Carla (`cambio`, con Ana detrás) no ve nada de Ana, tampoco en MEMORIA: todos los que ve, con su memoria.

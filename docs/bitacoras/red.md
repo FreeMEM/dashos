@@ -194,7 +194,7 @@ Pendiente (lo que falta):
 - Escuchar: no hay cola de espera por puerto (cada `ESCUCHAR` atiende a uno); la prueba de "puerto ocupado por otro
   programa" con TCP no está (solo hay un programa con el permiso); con UDP sí.
 - Zonas horarias: las reglas de fuera de Europa con cambio de hora, la historia y las zonas al estilo POSIX. Elegir la
-  zona en el centro de control. El centro de control ("Acerca de") sigue enseñando la hora en UTC.
+  zona en el centro de control. ("Acerca de" ya enseña la hora en la zona del sistema, con su nombre.)
 - La barra lee la zona al arrancar: un cambio pide relanzarla.
 - `hora`: varios servidores y descartar al que miente; no ajusta el ritmo.
 - Que `sesiones` reparta las llaves de "red" y "red-escuchar" en vez de `inicio`.
