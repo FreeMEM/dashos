@@ -1125,7 +1125,7 @@ fn texto_idioma_sistema() -> sd::Texto<{ MAX_IDIOMA_SISTEMA }> {
 
 /// S53, fase 3: quién puede pedir `CATALOGO_DELANTE` (los programas del sistema que enseñan textos a quien está delante
 /// y no leen sus ficheros).
-const PIDEN_CATALOGO: &[&str] = &["guardian", "barra", "dock", "panel"];
+const PIDEN_CATALOGO: &[&str] = &["guardian", "barra", "dock", "panel", "fondo"];
 
 /// S53, fase 3: los idiomas de `languages` en un `Sys/locale` (de `ENVARC:`), por orden, en `cada`.
 fn idiomas_de(uid: u32, vol: &[u8], cada: &mut dyn FnMut(&[u8]) -> bool) -> bool {

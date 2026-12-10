@@ -95,6 +95,32 @@ use wayland::tablas::{dashos_tema_v1, wl_display, wl_keyboard, wl_output, wl_poi
 use wayland::Escritor;
 
 dashos::programa!(principal);
+
+// S53, fase 3: los textos del panel del escritorio, en inglés y, por catálogo, en el idioma de quien está delante (se
+// lo da `sesiones`, como a la barra).
+#[path = "../catalogo_delante.rs"]
+#[allow(dead_code)]
+mod catalogo_delante;
+
+/// El nombre de su catálogo y su versión (`tools/catalogo.py` lo lee de aquí). Lo usa `fondo_panel`.
+const CATALOGO: (&str, u32) = ("fondo", 1);
+static TEXTOS: kit::idioma::Puesto = kit::idioma::Puesto::nuevo();
+/// Un texto, en el idioma de quien está delante. El número lo pone `tools/catalogo.py numerar` (se escribe 0).
+pub fn tr(numero: u32, de_siempre: &'static str) -> &'static str {
+    TEXTOS.texto(numero, de_siempre)
+}
+/// Un texto con huecos (`{}`), en el idioma de quien está delante.
+pub fn trf(numero: u32, de_siempre: &'static str, valores: &[&dyn core::fmt::Display]) -> alloc::string::String {
+    TEXTOS.con(numero, de_siempre, valores)
+}
+/// Dónde se proyecta un momento el catálogo que da `sesiones`.
+const VA_CATALOGO: usize = 0x74_0000_0000;
+static IDIOMA_DELANTE: catalogo_delante::Delante = catalogo_delante::Delante::nuevo();
+
+/// Pone el catálogo en el idioma de quien está delante (si no cambió, `sesiones` no lo lee otra vez).
+pub fn poner_idioma() {
+    IDIOMA_DELANTE.poner(fondo_panel::SESIONES, VA_CATALOGO, CATALOGO, &TEXTOS);
+}
 dashos::monton!();
 
 const CANAL: u32 = 5;

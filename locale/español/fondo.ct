@@ -1,0 +1,46 @@
+## version $VER: fondo.catalog 1.0 (10.12.2026)
+## language español
+## codeset 106
+;
+MSG_1
+lunes,martes,miércoles,jueves,viernes,sábado,domingo
+; Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday
+MSG_2
+enero,febrero,marzo,abril,mayo,junio,julio,agosto,septiembre,octubre,noviembre,diciembre
+; January,February,March,April,May,June,July,August,September,October,November,December
+MSG_3
+{0} {1} de {2}
+; {0} {1} {2}
+MSG_4
+encendido {} h {} min
+; up {} h {} min
+MSG_5
+encendido {} min
+; up {} min
+MSG_6
+Núcleo {}
+; Core {}
+MSG_7
+Memoria
+; Memory
+MSG_8
+{} de {}
+; {} of {}
+MSG_9
+Los que más gastan
+; Top consumers
+MSG_10
+sin datos
+; no data
+MSG_11
+Discos
+; Disks
+MSG_12
+Sin datos
+; No data
+MSG_13
+Disco del sistema
+; System disk
+MSG_14
+Red
+; Network

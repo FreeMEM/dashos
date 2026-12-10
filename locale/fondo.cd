@@ -1,0 +1,31 @@
+; Los textos de fondo (versión 1), de usuario/src/bin/fondo.rs, usuario/src/fondo_panel.rs
+; Hecho con tools/catalogo.py cd: no se edita a mano.
+;
+MSG_1 (1//)
+Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday
+MSG_2 (2//)
+January,February,March,April,May,June,July,August,September,October,November,December
+MSG_3 (3//)
+{0} {1} {2}
+MSG_4 (4//)
+up {} h {} min
+MSG_5 (5//)
+up {} min
+MSG_6 (6//)
+Core {}
+MSG_7 (7//)
+Memory
+MSG_8 (8//)
+{} of {}
+MSG_9 (9//)
+Top consumers
+MSG_10 (10//)
+no data
+MSG_11 (11//)
+Disks
+MSG_12 (12//)
+No data
+MSG_13 (13//)
+System disk
+MSG_14 (14//)
+Network
