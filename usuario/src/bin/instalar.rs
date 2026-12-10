@@ -1615,7 +1615,19 @@ fn principal() -> u64 {
             cambio = true;
         }
         match clic {
-            Some(Zona::Empezar) => e.pagina = Pagina::Disco,
+            Some(Zona::Empezar) => {
+                // S56, paso 1a: la ventana nace con el sistema, antes de la primera pantalla: el idioma y el teclado
+                // elegidos allí, otra vez, y con el idioma, la zona que se propone.
+                if let Some((_, _, idioma, tecl, _)) = ses.and_then(asistente::idioma_sistema) {
+                    if idioma != e.idioma || tecl != e.teclado {
+                        e.zona = asistente::PasoZona::nuevo(dashos::zona::ZONAS.iter().map(|z| z.nombre).collect(), ajustes::zona_por_idioma(&idioma));
+                        println!("  [instalar] sistema nuevo: idioma {}, teclado {}, zona propuesta {}", idioma, tecl, e.zona.zona);
+                        e.idioma = idioma;
+                        e.teclado = tecl;
+                    }
+                }
+                e.pagina = Pagina::Disco;
+            }
             Some(Zona::Disco(k)) => {
                 if e.disco != Some(k) {
                     e.disco = Some(k);

@@ -5355,6 +5355,10 @@ fn principal() -> u64 {
     // enseña textos: así el tema no espera a `sesiones` (la tabla de nombres) ni a los ficheros de idioma.
     let uso = aplicar_al_arrancar();
     let mut ce = Centro { nombres: alloc::collections::BTreeMap::new(), malos: 0, uso, idioma: poner_idioma(None), vigila: Vigila::nueva(), dados: (None, None) };
+    // S56, paso 1a: con qué idioma empieza la sesión (el de la cuenta, o el del sistema), para las pruebas.
+    if let Some(i) = &ce.idioma {
+        println!("  [centro] idioma al empezar: {} ({}), de {}", i.local.idioma(), i.local.pais_nombre, i.origen.unwrap_or("lo de serie"));
+    }
     // Ajustes en texto: vigilar `ENV:` (sin sesión aún, se reintenta con un temporizador).
     ce.vigila.armar();
     aplicar_avisos_y_cc(&mut ce.dados);
