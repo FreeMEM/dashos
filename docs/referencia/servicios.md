@@ -596,7 +596,10 @@ cada vez: la siguiente, tras `CONSOLA_SIGUE`, para no llenar la cola de `sesione
 clientes). Lo que espera lo guarda la consola (32 KB, por líneas; lo que no cabe se pierde y se dice). `sesiones` pone
 a cada línea la hora y, como programa, lo que va entre corchetes al principio ("[compositor]"; sin "│ " delante,
 `kernel`): el nombre lo escribe cada programa, así que sirve para filtrar, no para saber quién fue. Lo escribe en
-trozos de 4 KB, en la ronda (cada 2 s) y antes de apagar. Su tope es 1 MB (`registro::TOPE_CONSOLA`). Solo lo lee un
+trozos de 4 KB: al llenarse uno, en la primera ronda tras 30 s desde la última escritura (`CONSOLA_CADA_US`) y antes de
+apagar. Antes iba en cada ronda (cada 2 s), y cada escritura es una transacción del disco (unos 60 KB): con el
+escritorio quieto, unos 40 KB cada 5 s por las líneas que salen solas. Una caída se lleva lo de los últimos 30 s
+(sigue en la serie y en syslog, que salen en cada ronda). Su tope es 1 MB (`registro::TOPE_CONSOLA`). Solo lo lee un
 administrador ("registro"): lleva lo de todos los usuarios.
 
 **Lo concedido** (S6b, regla 3 de S36). En texto: lo de cada persona en su `Home:Prefs/Permissions/concedidos` (se lee

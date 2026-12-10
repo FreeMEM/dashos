@@ -233,10 +233,13 @@ struct Registro {
     /// El usuario de lo que se apunta ahora: el de quien pide en el mensaje que se atiende (lo pone el bucle).
     uid: u32,
     /// Lo que manda la consola, ya en líneas del registro, hasta llevarlo a `State:Logs/consola` de una vez
-    /// (cuando se llena o en la ronda, cada `RONDA_US`): una escritura por línea sería un viaje al servicio de archivos
-    /// por cada una.
+    /// (cuando se llena, en la primera ronda tras `CONSOLA_CADA_US` o al apagar): una escritura por línea sería un viaje
+    /// al servicio de archivos por cada una. Y cada escritura es una transacción del disco (unos 60 KB escritos aunque
+    /// sea una línea): en cada ronda, con el escritorio quieto, eran unos 40 KB cada 5 s.
     consola: [u8; CONSOLA_TANDA],
     consola_n: usize,
+    /// Cuándo se llevó la consola al disco la última vez (`dashos::ahora_us`).
+    consola_us: u64,
     /// Lo mismo, para el servicio de red (syslog): se junta hasta `FUERA_TANDA` y sale en la ronda o al llenarse, para
     /// no llenar la cola del canal de la red (16 mensajes, compartida con sus clientes) en las ráfagas del arranque.
     fuera: [u8; FUERA_TANDA],
@@ -275,6 +278,9 @@ const VA_FUERA: usize = 0x70_0000_0000;
 
 /// Lo que se junta de la consola antes de escribirlo (cabe en la ventana del cliente de archivos, de 4 KB como poco).
 const CONSOLA_TANDA: usize = 4096;
+/// Lo más que espera en memoria lo de la consola antes de ir al disco (si no se llena antes). Lo que sale por la serie y
+/// por syslog no espera.
+const CONSOLA_CADA_US: u64 = 30_000_000;
 /// Lo que se junta para el servicio de red antes de mandárselo (su tope de una tanda, `MAX_TANDA_REGISTRO` en `red`).
 const FUERA_TANDA: usize = 16 * 1024;
 /// Lo más que se lee de una tanda de la consola, y dónde se proyecta.
@@ -309,31 +315,36 @@ impl Registro {
         for t in m.split(|&c| c == b'\n').filter(|t| !t.is_empty()) {
             let n = rg::linea_de_consola(hora, t, &mut l);
             if self.consola_n + n > CONSOLA_TANDA {
-                self.vaciar_consola(false);
+                self.consola_al_disco();
             }
             self.consola[self.consola_n..self.consola_n + n].copy_from_slice(&l[..n]);
             self.consola_n += n;
+            // Y para la red, que lo manda fuera por syslog si `Prefs/Network/registro` dice a dónde (`dashos::syslog`).
+            if self.fuera_n + n > FUERA_TANDA {
+                self.mandar_fuera();
+            }
+            self.fuera[self.fuera_n..self.fuera_n + n].copy_from_slice(&l[..n]);
+            self.fuera_n += n;
         }
     }
 
-    /// Lleva al disco lo que se juntó de la consola, y al servicio de red, que lo manda fuera por syslog si
-    /// `Prefs/Network/registro` dice a dónde (`dashos::syslog`).
-    /// Lleva lo juntado de la consola al disco; y lo junta para la red, que sale si se llena o si `ronda` (la ronda y el
-    /// apagado).
-    fn vaciar_consola(&mut self, ronda: bool) {
+    /// Lo juntado de la consola, a `State:Logs/consola`.
+    fn consola_al_disco(&mut self) {
+        self.consola_us = dashos::ahora_us();
         if self.consola_n > 0 {
             let n = core::mem::replace(&mut self.consola_n, 0);
             let tanda = self.consola;
             self.texto.anadir(rg::CONSOLA, &tanda[..n]);
-            if self.fuera_n + n > FUERA_TANDA {
-                self.mandar_fuera();
-            }
-            self.fuera[self.fuera_n..self.fuera_n + n].copy_from_slice(&tanda[..n]);
-            self.fuera_n += n;
         }
-        if ronda {
-            self.mandar_fuera();
+    }
+
+    /// La ronda (y el apagado, con `todo`): lo juntado para la red sale ya; lo de la consola va al disco si pasó
+    /// `CONSOLA_CADA_US` desde la última vez, o con `todo`.
+    fn vaciar_consola(&mut self, todo: bool) {
+        if todo || dashos::ahora_us().saturating_sub(self.consola_us) >= CONSOLA_CADA_US {
+            self.consola_al_disco();
         }
+        self.mandar_fuera();
     }
 
     fn mandar_fuera(&mut self) {
@@ -2679,7 +2690,7 @@ fn principal() -> u64 {
     // Los programas pedidos a una caja (0 la Amiga, 1 la Linux) antes de que escuche (se pulsa el dock mientras arranca):
     // se mandan en cuanto se apunta, en vez de perderse (lo contó el usuario). Como mucho `MAX_ESPERANDO` de cada una.
     let mut esperando = [Esperando::nueva(), Esperando::nueva()];
-    let mut registro = Registro { entradas: [[0; ENTRADA_REGISTRO]; REGISTRO_MAX], total: 0, pendientes: 0, asa: 0, texto: sd::Registro::sin_disco(), uid: 0, consola: [0; CONSOLA_TANDA], consola_n: 0, fuera: [0; FUERA_TANDA], fuera_n: 0 };
+    let mut registro = Registro { entradas: [[0; ENTRADA_REGISTRO]; REGISTRO_MAX], total: 0, pendientes: 0, asa: 0, texto: sd::Registro::sin_disco(), uid: 0, consola: [0; CONSOLA_TANDA], consola_n: 0, consola_us: 0, fuera: [0; FUERA_TANDA], fuera_n: 0 };
     let mut siguiente_pid = PRIMER_PID_PROPIO;
     // Las últimas bajas, para decir cuándo vuelve un servicio relanzado por `inicio`.
     // Los usuarios con la sesión abierta (U2/U3): solo como ellos puede `guardian` lanzar algo.
@@ -2812,7 +2823,7 @@ fn principal() -> u64 {
                 if let Some(a) = aplazado.as_mut() {
                     a.rondas += 1;
                 }
-                registro.vaciar_consola(true);
+                registro.vaciar_consola(false);
                 ronda_topes(&fichas, &mut topados, &mut registro);
             } else if n == 24 && (u32_en(0) == 1) != memoria_baja {
                 memoria_baja = u32_en(0) == 1;
