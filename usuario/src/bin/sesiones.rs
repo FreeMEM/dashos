@@ -1688,6 +1688,21 @@ fn seguir_tanda(
                     if a.objetivo > u32::MAX as u64 { (NO_EXISTE, 0) } else if dashos::canal_escribir(l, &m, &[]) == 0 { (BIEN, a.objetivo) } else { (NO_EXISTE, 0) }
                 }
             },
+            // S56, paso 1a: la zona horaria de la máquina (`Setting zone`), en `SYS:Prefs/timezone`, que es de `sesiones`.
+            "set-zone" => {
+                let z = a.paq();
+                let mut t = [0u8; 64];
+                t[..z.len()].copy_from_slice(z);
+                t[z.len()] = b'\n';
+                match sd::guardar_suyo(ARCHIVOS_ALTAS, "Prefs", b"timezone", &t[..z.len() + 1]) {
+                    Ok(()) => {
+                        println!("  [sesiones] zona horaria de la máquina: {}", core::str::from_utf8(z).unwrap_or("?"));
+                        (BIEN, 0)
+                    }
+                    Err(sd::Fallo::Disco(e)) => (e, 0),
+                    Err(_) => (PROTEGIDO, 0),
+                }
+            }
             // S48, paso 5: a la caja Linux, que se lo pasa a su agente (y se enciende si estaba apagada). No espera a
             // `pacman`: quien lo pidió (`Paq`) lo ve llegar por el gancho de `pacman`.
             x if tanda::es_de_linux(x) => pedir_pacman(x == "linux-install", a.paq()),

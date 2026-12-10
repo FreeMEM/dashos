@@ -361,8 +361,6 @@ MSG_181 (181//)
 (default)
 MSG_182 (182//)
 And any other one as file.key, with the file inside ENV: (Desktop/bar.seconds).
-MSG_183 (183//)
-{} is a machine setting ({}): changing it needs guardian to confirm, and this command cannot ask yet. Nothing was changed
 MSG_184 (184//)
 {}; using the default
 MSG_185 (185//)
@@ -651,3 +649,25 @@ MSG_326 (326//)
 The plugin {} failed (code {}): skipping the rest of it
 MSG_327 (327//)
 The plugin {} cannot be read: {}
+MSG_328 (328//)
+[options] [NAME [VALUE]]
+MSG_329 (329//)
+Shows or changes one setting (Setting zone needs an administrator).
+MSG_330 (330//)
+also save it in ENVARC:, for good
+MSG_331 (331//)
+list the known settings with their values
+MSG_332 (332//)
+import the bars of a DankMaterialShell settings.json
+MSG_333 (333//)
+zone: {} is not a time zone DashOS knows (Setting zone shows the one in use). Nothing was changed
+MSG_334 (334//)
+Asking an administrator to confirm the time zone {} ...
+MSG_335 (335//)
+zone: {} ({})
+MSG_336 (336//)
+zone: not changed ({})
+MSG_337 (337//)
+zone: sesiones is not answering. Nothing was changed
+MSG_338 (338//)
+too many words: {} (a value with spaces goes in quotes)

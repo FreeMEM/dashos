@@ -14,8 +14,12 @@
 //!   (con `SAVE`, también a `ENVARC:`), sobre lo que hubiera, y dice lo que DashOS no tiene y se dejó fuera
 //!   (`docs/bitacoras/dms-barra.md`). `SYS:Prefs/Presets/DMS/shiva.json` es la barra del escritorio del usuario.
 //!
-//! Lo que es de la máquina (la zona horaria) o de seguridad (permisos, cuentas) no se cambia por aquí sin la
-//! confirmación de `guardian`, que esta orden aún no sabe pedir: se niega y lo dice. Leerlo, sí.
+//! Lo que es de la máquina (la zona horaria) no se cambia sin la confirmación de un administrador: `Setting zone
+//! Europe/Madrid` se la pide a `guardian` (la acción `set-zone` de una tanda, S56 paso 1a) y `sesiones` escribe
+//! `SYS:Prefs/timezone`. Lo de seguridad (permisos, cuentas) no se cambia por aquí.
+//!
+//! Opciones al estilo GNU (S54): `-s`/`--save`, `-l`/`--list`, `--dms FILE` y `-h`/`--help`. Las palabras de antes
+//! (`SAVE`, `LIST`, `DMS <fichero>`) siguen valiendo, para los guiones que las usan.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -227,15 +231,72 @@ fn listar(o: &mut Orden) {
     di!(o, "{}\n", crate::tr(182, "And any other one as file.key, with the file inside ENV: (Desktop/bar.seconds)."));
 }
 
+/// S54: lo que sabe `Setting` de sí misma, para `--help`.
+pub const TABLA: crate::opciones::Tabla = crate::opciones::Tabla {
+    orden: "Setting",
+    uso: crate::opciones::tr(328, "[options] [NAME [VALUE]]"),
+    resumen: crate::opciones::tr(329, "Shows or changes one setting (Setting zone needs an administrator)."),
+    subordenes: &[],
+    opciones: &[
+        crate::opciones::Opcion { corta: Some('s'), larga: "save", valor: "", ayuda: crate::opciones::tr(330, "also save it in ENVARC:, for good") },
+        crate::opciones::Opcion { corta: Some('l'), larga: "list", valor: "", ayuda: crate::opciones::tr(331, "list the known settings with their values") },
+        crate::opciones::Opcion { corta: None, larga: "dms", valor: "FILE", ayuda: crate::opciones::tr(332, "import the bars of a DankMaterialShell settings.json") },
+    ],
+};
+
+/// S56, paso 1a: pone la zona horaria de la máquina con la confirmación de un administrador (la acción `set-zone`).
+fn poner_zona(o: &mut Orden, valor: &str) -> u64 {
+    let Some(z) = dashos::zona::buscar(valor) else {
+        o.error(format_args!("{}", crate::trf(333, "zone: {} is not a time zone DashOS knows (Setting zone shows the one in use). Nothing was changed", &[&valor])));
+        return o.fin(shell::RC_FALLO);
+    };
+    di!(o, "{}\n", crate::trf(334, "Asking an administrator to confirm the time zone {} ...", &[&z.nombre]));
+    match crate::base::administrar::pedir_tanda(alloc::format!("set-zone {}\n", z.nombre).as_bytes()) {
+        Some(r) if r.estado == 0 && r.de_cada[0].0 == 0 => {
+            di!(o, "{}\n", crate::trf(335, "zone: {} ({})", &[&z.nombre, &crate::ZONA]));
+            o.fin(shell::RC_BIEN)
+        }
+        Some(r) => {
+            let e = if r.estado != 0 { r.estado } else { r.de_cada[0].0 };
+            o.error(format_args!("{}", crate::trf(336, "zone: not changed ({})", &[&e])));
+            o.fin(shell::RC_FALLO)
+        }
+        None => {
+            o.error(format_args!("{}", crate::tr(337, "zone: sesiones is not answering. Nothing was changed")));
+            o.fin(shell::RC_FALLO)
+        }
+    }
+}
+
 pub fn principal(o: &mut Orden) -> u64 {
-    let args = o.repartir(shell::ordenes::AJUSTE);
-    let nombre = args.texto("NAME").map(String::from);
-    let valor = args.texto("VALUE").map(String::from);
-    let guardar = args.si("SAVE");
-    if let Some(desde) = args.texto("DMS").map(String::from) {
+    let l = o.opciones(&TABLA);
+    // Las palabras de antes (AmigaDOS: SAVE, LIST, DMS <fichero>), donde vayan; lo demás, el nombre y el valor.
+    let (mut guardar, mut lista, mut dms) = (l.si("save"), l.si("list"), l.valor("dms").map(String::from));
+    let mut sueltos: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < l.args.len() {
+        let a = &l.args[i];
+        if a.eq_ignore_ascii_case("SAVE") {
+            guardar = true;
+        } else if a.eq_ignore_ascii_case("LIST") {
+            lista = true;
+        } else if a.eq_ignore_ascii_case("DMS") && i + 1 < l.args.len() {
+            dms = Some(l.args[i + 1].clone());
+            i += 1;
+        } else {
+            sueltos.push(a.clone());
+        }
+        i += 1;
+    }
+    if sueltos.len() > 2 {
+        o.mal_uso(&TABLA, format_args!("{}", crate::trf(338, "too many words: {} (a value with spaces goes in quotes)", &[&sueltos[2]])));
+    }
+    let nombre = sueltos.first().cloned();
+    let valor = sueltos.get(1).cloned();
+    if let Some(desde) = dms {
         return importar_dms(o, &desde, guardar);
     }
-    let Some(nombre) = nombre.filter(|_| !args.si("LIST")) else {
+    let Some(nombre) = nombre.filter(|_| !lista) else {
         listar(o);
         return o.fin(shell::RC_BIEN);
     };
@@ -248,12 +309,8 @@ pub fn principal(o: &mut Orden) -> u64 {
     };
     // De la máquina: se lee de su fichero; ponerlo pide `guardian`.
     if let Some(Conocido { clase: Clase::Maquina(camino), .. }) = conocido {
-        if valor.is_some() {
-            o.error(format_args!(
-                "{}",
-                crate::trf(183, "{} is a machine setting ({}): changing it needs guardian to confirm, and this command cannot ask yet. Nothing was changed", &[&nombre, &camino])
-            ));
-            return o.fin(shell::RC_FALLO);
+        if let Some(v) = &valor {
+            return poner_zona(o, v.trim());
         }
         return match o.s.leer_entero(camino, 256) {
             Ok(b) => {

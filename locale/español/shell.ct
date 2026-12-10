@@ -542,9 +542,6 @@ MSG_181
 MSG_182
 Y cualquier otro como fichero.clave, con el fichero dentro de ENV: (Desktop/bar.seconds).
 ; And any other one as file.key, with the file inside ENV: (Desktop/bar.seconds).
-MSG_183
-{} es un ajuste de la máquina ({}): cambiarlo pide la confirmación de guardian, y esta orden aún no sabe pedirla. No se ha cambiado nada
-; {} is a machine setting ({}): changing it needs guardian to confirm, and this command cannot ask yet. Nothing was changed
 MSG_184
 {}; se usa lo de serie
 ; {}; using the default
@@ -977,3 +974,36 @@ El complemento {} ha fallado (código {}): se salta lo que le quedaba
 MSG_327
 El complemento {} no se puede leer: {}
 ; The plugin {} cannot be read: {}
+MSG_328
+[opciones] [NOMBRE [VALOR]]
+; [options] [NAME [VALUE]]
+MSG_329
+Enseña o cambia un ajuste (Setting zone pide un administrador).
+; Shows or changes one setting (Setting zone needs an administrator).
+MSG_330
+guardarlo también en ENVARC:, para siempre
+; also save it in ENVARC:, for good
+MSG_331
+la lista de los ajustes que conoce, con su valor
+; list the known settings with their values
+MSG_332
+importar las barras de un settings.json de DankMaterialShell
+; import the bars of a DankMaterialShell settings.json
+MSG_333
+zone: {} no es una zona horaria que DashOS conozca (Setting zone dice la que se usa). No se ha cambiado nada
+; zone: {} is not a time zone DashOS knows (Setting zone shows the one in use). Nothing was changed
+MSG_334
+Se pide a un administrador que confirme la zona horaria {}...
+; Asking an administrator to confirm the time zone {} ...
+MSG_335
+zone: {} ({})
+; zone: {} ({})
+MSG_336
+zone: no se ha cambiado ({})
+; zone: not changed ({})
+MSG_337
+zone: sesiones no contesta. No se ha cambiado nada
+; zone: sesiones is not answering. Nothing was changed
+MSG_338
+sobran palabras: {} (un valor con espacios va entre comillas)
+; too many words: {} (a value with spaces goes in quotes)

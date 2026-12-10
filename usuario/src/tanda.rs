@@ -33,6 +33,12 @@
 mod cuentas;
 #[cfg(not(test))]
 use crate::cuentas;
+#[cfg(test)]
+#[path = "zona.rs"]
+#[allow(dead_code)]
+mod zona;
+#[cfg(not(test))]
+use crate::zona;
 
 /// Lo más que mide la lista en texto (lo que llega en la memoria del programa). Lo de más no se lee: la tanda no vale.
 pub const MAX_TEXTO: usize = 4096;
@@ -63,6 +69,8 @@ pub enum Argumento {
     Paquete,
     /// S48, paso 5: un paquete de la caja Linux (de `pacman`): su nombre, una palabra (`palabra_de_pacman`).
     PaqueteLinux,
+    /// S56, paso 1a: una zona horaria de las que hay (`zona::ZONAS`), por su nombre de la IANA.
+    Zona,
     /// Un usuario de la caja Linux (`usuario_de_linux`): el de la persona que pide `sudo` en su terminal.
     UsuarioLinux,
 }
@@ -90,6 +98,8 @@ pub const ACCIONES: &[(&str, Argumento)] = &[
     // S32: instalar DashOS con un plan (su número: el CRC-32 de su texto). Lo hace el servicio `instalador`, que solo
     // está en vivo (arrancado del pendrive), y solo con el plan de ese número. (Antes "instalar", que desde S8 es de Paq.)
     ("install-system", Argumento::Numero),
+    // S56, paso 1a: la zona horaria de la máquina (`SYS:Prefs/timezone`), de `Setting zone`. La escribe `sesiones`.
+    ("set-zone", Argumento::Zona),
     // S48, paso 5: instalar o quitar un paquete de Arch en la caja Linux. `sesiones` se lo pasa a la caja, y su agente lo
     // hace con `pacman` como root; lo que sale se sabe por el gancho de `pacman` (`paq list`).
     ("linux-install", Argumento::PaqueteLinux),
@@ -255,7 +265,7 @@ pub fn leer(texto: &[u8], sal: &mut [Accion; MAX_ACCIONES]) -> Result<usize, Mal
             Argumento::CuentaYGrupo => 3,
             Argumento::Crear => 4,
             Argumento::Paquete => 5,
-            Argumento::PaqueteLinux | Argumento::UsuarioLinux => 2,
+            Argumento::PaqueteLinux | Argumento::UsuarioLinux | Argumento::Zona => 2,
         };
         // Las partes: la de `crear`, hasta cuatro (el resto de la línea es el nombre completo); las demás, todas, y si
         // sobra alguna la línea no vale.
@@ -294,6 +304,10 @@ pub fn leer(texto: &[u8], sal: &mut [Accion; MAX_ACCIONES]) -> Result<usize, Mal
             (Argumento::PaqueteLinux, Some(p), None, _) if palabra_de_pacman(p) => {
                 accion.paq[..p.len()].copy_from_slice(p.as_bytes());
                 accion.lp = p.len() as u8;
+            }
+            (Argumento::Zona, Some(z), None, _) if zona::buscar(z).is_some_and(|x| x.nombre == z) => {
+                accion.paq[..z.len()].copy_from_slice(z.as_bytes());
+                accion.lp = z.len() as u8;
             }
             (Argumento::UsuarioLinux, Some(u), None, _) if usuario_de_linux(u) => {
                 accion.paq[..u.len()].copy_from_slice(u.as_bytes());
@@ -367,6 +381,7 @@ impl core::fmt::Display for Frase<'_> {
             "check" => f.write_str("Comprobar el disco"),
             "install-system" => write!(f, "Instalar DashOS en el disco, con el plan {} (lo que dice el plan se escribe; lo de otros sistemas no se toca)", a.objetivo),
             "log" => f.write_str("Leer el registro de todos los usuarios"),
+            "set-zone" => write!(f, "Poner la zona horaria del ordenador en {}", core::str::from_utf8(a.paq()).unwrap_or("?")),
             // Sin el nombre (quien lo escribe no lo sabe: la orden `Administrar`), por su número.
             "kill" if self.programa.is_empty() => write!(f, "Cerrar el proceso {}", self.accion.objetivo),
             "kill" => {
@@ -462,9 +477,20 @@ mod pruebas {
         leer(t.as_bytes(), &mut a).map(|n| (a, n))
     }
 
+    /// S56, paso 1a: `set-zone`, con una zona que hay y escrita como se guarda.
+    #[test]
+    fn poner_zona() {
+        let mut sal = [Accion::de(0, 0); MAX_ACCIONES];
+        assert_eq!(leer(b"set-zone Europe/Madrid\n", &mut sal), Ok(1));
+        assert_eq!((sal[0].nombre(), sal[0].paq()), ("set-zone", &b"Europe/Madrid"[..]));
+        for malo in [&b"set-zone Mars/Olympus\n"[..], b"set-zone\n", b"set-zone europe/madrid\n", b"set-zone UTC UTC\n"] {
+            assert!(leer(malo, &mut sal).is_err(), "{:?}", core::str::from_utf8(malo));
+        }
+    }
+
     #[test]
     fn las_acciones_son_las_de_sesiones() {
-        let nombres: [&str; 17] = ["check", "kill", "log", "create", "delete", "restore", "join", "leave", "install", "upgrade", "rollback", "remove", "clean", "install-system", "linux-install", "linux-remove", "linux-sudo"];
+        let nombres: [&str; 18] = ["check", "kill", "log", "create", "delete", "restore", "join", "leave", "install", "upgrade", "rollback", "remove", "clean", "install-system", "set-zone", "linux-install", "linux-remove", "linux-sudo"];
         assert_eq!(ACCIONES.iter().map(|a| a.0).collect::<std::vec::Vec<_>>(), nombres);
     }
 

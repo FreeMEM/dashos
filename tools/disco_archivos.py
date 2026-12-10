@@ -464,7 +464,8 @@ PRUEBA_SHELL = "\n".join([
     "Setting country atlantida",
     'Setting language "../x"',
     "Setting theme morado",
-    "Setting zone Europe/London",
+    # S56, paso 1a: una zona que no hay no llega a pedir la confirmación de un administrador (la buena, sí: `set-zone`).
+    "Setting zone Mars/Olympus",
     "Setting zone",
     "Setting nada",
     "Copy LOCALE:Countries/españa.country ENV:roto QUIET",
