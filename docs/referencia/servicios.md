@@ -834,6 +834,17 @@ distinto en cada pantalla) y `selector-animation` (`on`, u `off` para menos movi
 `blinds`, `diamonds`, `spiral`, `pixels`, `slide` y `curtain`. `wallpaper-request` entiende también `random` (uno al
 azar de los del pase, una vez; la orden `Wallpaper random`) y `selector` (para el selector; `fondo` no hace nada).
 
+**Los paneles del escritorio movidos con Amiga** (S59, `docs/diseño/S59-paneles-del-escritorio.md`): el panel del sistema
+de `fondo` y el de los discos de `workbench` se declaran con `dashos_tema_v1.panel_movil` (versión 12). Al recibir
+`panel_movido`, cada uno escribe por `sesiones` (sus `AJUSTES_PROPIOS`) y guarda en `ENVARC:` su fichero de sitio:
+`Desktop/monitor-place` (`fondo`) y `Desktop/disks-place` (`workbench`), en líneas `clave = valor` (`usuario/src/panel_sitio.rs`):
+`x` (`left N` o `right N`, la distancia a ese borde), `y` (`top N` o `bottom N`), `width` y `height`. Se guarda pegado
+a los bordes más cercanos; al ponerlo se recorta a la pantalla (el del sistema, de 240 × 200 a 800 × 2160; el de los
+discos, de 160 × 96 a 600 de ancho). Vacío, sin fichero o con algo que no se entiende: en su sitio de siempre (la
+esquina de `Desktop/monitor`, el lado y la altura de `Desktop/disks`). Ajustes > Escritorio enseña si cada uno está
+movido y lo vacía ("volver a su sitio"; al fondo se lo dice con "monitor"; el Workbench vigila `ENV:Desktop`), y tiene
+también enseñar u ocultar el de los discos (`show` de `Desktop/disks`).
+
 El compositor (rama `fondos`) no da el aviso de `frame` a una capa de fondo que no se ve: tapada por superficies opacas
 seguras (búfer sin alfa, o ventana maximizada), con la pantalla apagada (Blanker) o bloqueada. Lo da cuando se vuelve a
 ver. Un fondo animado que pinta un cuadro por aviso se para solo.
