@@ -10,6 +10,7 @@
 //! - `ciclos`: paleta animada sobre una imagen de paleta ("color cycling" de Deluxe Paint).
 //! - `ritmo`: cada cuánto se pinta un cuadro, con un tope de CPU medido y frenando si la máquina está ocupada.
 //! - `ajustes`: el fichero `Desktop/wallpaper` de `ENV:`/`ENVARC:` (texto, `clave = valor`).
+//! - `selector` (S57): lo del selector de fondos: grupos de color, índice, miniaturas, filtro, vistas y pase.
 //!
 //! Todo con enteros: el compositor y los programas de DashOS no tienen FPU.
 
@@ -17,6 +18,7 @@ pub mod ajustes;
 pub mod animado;
 pub mod ciclos;
 pub mod ritmo;
+pub mod selector;
 pub mod transicion;
 
 use crate::imagen::{encuadre, sobre, Imagen};
@@ -366,3 +368,5 @@ pub fn seno(a: i32) -> i32 {
 
 #[cfg(test)]
 mod pruebas;
+#[cfg(test)]
+mod pruebas_selector;
