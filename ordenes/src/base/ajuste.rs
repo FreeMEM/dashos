@@ -514,7 +514,7 @@ pub fn principal(o: &mut Orden) -> u64 {
     o.fin(shell::RC_BIEN)
 }
 
-/// `Setting DMS <settings.json> [SAVE]`: las barras de DMS a `ENV:Desktop/bar` (y a `ENVARC:`), sobre lo que hubiera
+/// `setting --dms <settings.json> [--save]`: las barras de DMS a `ENV:Desktop/bar` (y a `ENVARC:`), sobre lo que hubiera
 /// (sus comentarios se quedan). Si algo no vale, no se escribe nada.
 fn importar_dms(o: &mut Orden, desde: &str, guardar: bool) -> u64 {
     let bytes = match o.s.leer_entero(desde, 4 << 20) {

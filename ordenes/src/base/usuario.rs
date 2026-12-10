@@ -66,7 +66,7 @@ fn que_paso(e: i32) -> String {
 /// Rama `cuentas-2`: lo que tarda el usuario en la ventana (dos minutos) y un poco más.
 const PLAZO_CLAVE_US: u64 = 150_000_000;
 
-/// `User PASSWORD [nombre]`: pide a `sesiones` cambiar la contraseña de la propia cuenta; la ventana del sistema la pide.
+/// `user password [nombre]`: pide a `sesiones` cambiar la contraseña de la propia cuenta; la ventana del sistema la pide.
 fn clave(o: &mut Orden, nombre: Option<&str>) -> u64 {
     use dashos::protocolo::sesiones as s;
     let n = nombre.unwrap_or("").as_bytes();
