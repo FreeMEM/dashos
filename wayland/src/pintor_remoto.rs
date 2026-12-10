@@ -36,7 +36,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::escena::{Cliente, Rect};
-use crate::pintor::{cursor_pixel, cursor_rect, Capa, Cuadro, Fuente, Pintado, Pintor, PintorCpu};
+use crate::pintor::{Capa, Cuadro, Fuente, Pintado, Pintor, PintorCpu};
 use crate::shm::{Bufer, ARGB8888};
 
 pub const VERSION: u32 = 1;
@@ -188,16 +188,6 @@ pub fn mensaje(tipo: u32, palabras: &[u32]) -> Vec<u8> {
 
 impl<T: Transporte> PintorRemoto<T> {
     pub fn new(transporte: T) -> Self {
-        // Lo de fuera solo sabe de opaco o transparente: lo medio transparente (el suavizado del borde, la sombra) se
-        // queda o se va según su alfa, mezclado con negro.
-        let lado = crate::pintor::CURSOR_LADO;
-        let mut cursor = Vec::with_capacity((lado * lado * 4) as usize);
-        for y in 0..lado {
-            for x in 0..lado {
-                let c = cursor_pixel(x, y).filter(|c| c >> 24 >= 0xa0).map_or(0, |c| crate::pintor::sobre(c, 0xff00_0000));
-                cursor.extend_from_slice(&c.to_le_bytes());
-            }
-        }
         PintorRemoto {
             transporte,
             conectado: false,
@@ -215,7 +205,7 @@ impl<T: Transporte> PintorRemoto<T> {
             mandado: 0,
             m: Vec::new(),
             r: Vec::new(),
-            cursor,
+            cursor: Vec::new(),
         }
     }
 
@@ -372,11 +362,17 @@ impl<T: Transporte> PintorRemoto<T> {
             }
         }
         // El cursor, encima de todo, como una imagen más (opaco donde se ve, transparente donde no).
-        if let Some(cur) = c.cursor.filter(|_| !c.oscuro) {
-            let r = cursor_rect(cur);
-            let lado = crate::pintor::CURSOR_LADO as u32;
-            let b = Bufer { pool: 0, desplazamiento: 0, ancho: lado, alto: lado, linea: lado as usize * 4, formato: ARGB8888 };
-            let cursor = core::mem::take(&mut self.cursor);
+        // Lo de fuera solo sabe de opaco o transparente: lo medio transparente (el suavizado del borde, la sombra) se
+        // queda o se va según su alfa, mezclado con negro.
+        if let Some((en, img)) = c.cursor.filter(|_| !c.oscuro) {
+            let r = img.rect(en);
+            let mut cursor = core::mem::take(&mut self.cursor);
+            cursor.clear();
+            for p in &img.px {
+                let c = if *p >> 24 >= 0xa0 { crate::pintor::sobre(*p, 0xff00_0000) } else { 0 };
+                cursor.extend_from_slice(&c.to_le_bytes());
+            }
+            let b = Bufer { pool: 0, desplazamiento: 0, ancho: img.ancho as u32, alto: img.alto as u32, linea: img.ancho as usize * 4, formato: ARGB8888 };
             if self.escribir_capa_con(&mut m, &Capa::propia(r, (r.x, r.y), &cursor, b), bbox, CAPA_SALTAR_TRANSPARENTE) {
                 capas += 1;
             }

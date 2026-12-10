@@ -1061,7 +1061,7 @@ pub mod ext_idle_notification_v1 {
 
 pub static DASHOS_TEMA_V1: Interface = Interface {
     name: "dashos_tema_v1",
-    version: 8,
+    version: 9,
     requests: &[
         Message { name: "destroy", since: 1, destructor: true, args: &[] },
         Message { name: "poner", since: 1, destructor: false, args: &[Arg { name: "color", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "oscuro", kind: Kind::Uint, nullable: false, interface: None }] },
@@ -1074,6 +1074,8 @@ pub static DASHOS_TEMA_V1: Interface = Interface {
         Message { name: "marca", since: 6, destructor: false, args: &[Arg { name: "superficie", kind: Kind::Object, nullable: false, interface: Some("wl_surface") }, Arg { name: "derecha", kind: Kind::Int, nullable: false, interface: None }, Arg { name: "alto", kind: Kind::Int, nullable: false, interface: None }] },
         Message { name: "apilar", since: 7, destructor: false, args: &[Arg { name: "superficie", kind: Kind::Object, nullable: false, interface: Some("wl_surface") }, Arg { name: "fondo", kind: Kind::Uint, nullable: false, interface: None }] },
         Message { name: "ventanas", since: 8, destructor: false, args: &[Arg { name: "ajuste", kind: Kind::Str, nullable: false, interface: None }] },
+        Message { name: "cursores", since: 9, destructor: false, args: &[Arg { name: "estilo", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "tamano", kind: Kind::Uint, nullable: false, interface: None }] },
+        Message { name: "cursores_instalados", since: 9, destructor: false, args: &[Arg { name: "tamano", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "datos", kind: Kind::Fd, nullable: false, interface: None }, Arg { name: "largo", kind: Kind::Uint, nullable: false, interface: None }] },
     ],
     events: &[
         Message { name: "tema", since: 1, destructor: false, args: &[Arg { name: "color", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "oscuro", kind: Kind::Uint, nullable: false, interface: None }] },
@@ -1102,6 +1104,8 @@ pub mod dashos_tema_v1 {
         pub const MARCA: u16 = 8;
         pub const APILAR: u16 = 9;
         pub const VENTANAS: u16 = 10;
+        pub const CURSORES: u16 = 11;
+        pub const CURSORES_INSTALADOS: u16 = 12;
     }
     pub mod ev {
         pub const TEMA: u16 = 0;
@@ -1482,6 +1486,52 @@ pub mod dashos_dock_v1 {
     }
 }
 
+pub static WP_CURSOR_SHAPE_MANAGER_V1: Interface = Interface {
+    name: "wp_cursor_shape_manager_v1",
+    version: 2,
+    requests: &[
+        Message { name: "destroy", since: 1, destructor: true, args: &[] },
+        Message { name: "get_pointer", since: 1, destructor: false, args: &[Arg { name: "cursor_shape_device", kind: Kind::NewId, nullable: false, interface: Some("wp_cursor_shape_device_v1") }, Arg { name: "pointer", kind: Kind::Object, nullable: false, interface: Some("wl_pointer") }] },
+        Message { name: "get_tablet_tool_v2", since: 1, destructor: false, args: &[Arg { name: "cursor_shape_device", kind: Kind::NewId, nullable: false, interface: Some("wp_cursor_shape_device_v1") }, Arg { name: "tablet_tool", kind: Kind::Object, nullable: false, interface: Some("zwp_tablet_tool_v2") }] },
+    ],
+    events: &[
+
+    ],
+};
+
+/// Los números de las peticiones y eventos de `wp_cursor_shape_manager_v1`.
+pub mod wp_cursor_shape_manager_v1 {
+    pub mod req {
+        pub const DESTROY: u16 = 0;
+        pub const GET_POINTER: u16 = 1;
+        pub const GET_TABLET_TOOL_V2: u16 = 2;
+    }
+    pub mod ev {
+    }
+}
+
+pub static WP_CURSOR_SHAPE_DEVICE_V1: Interface = Interface {
+    name: "wp_cursor_shape_device_v1",
+    version: 2,
+    requests: &[
+        Message { name: "destroy", since: 1, destructor: true, args: &[] },
+        Message { name: "set_shape", since: 1, destructor: false, args: &[Arg { name: "serial", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "shape", kind: Kind::Uint, nullable: false, interface: None }] },
+    ],
+    events: &[
+
+    ],
+};
+
+/// Los números de las peticiones y eventos de `wp_cursor_shape_device_v1`.
+pub mod wp_cursor_shape_device_v1 {
+    pub mod req {
+        pub const DESTROY: u16 = 0;
+        pub const SET_SHAPE: u16 = 1;
+    }
+    pub mod ev {
+    }
+}
+
 /// Todas las interfaces, para buscarlas por nombre.
 pub static INTERFACES: &[&Interface] = &[
     &WL_DISPLAY,
@@ -1534,4 +1584,6 @@ pub static INTERFACES: &[&Interface] = &[
     &DASHOS_MENU_V1,
     &DASHOS_MENUS_BARRA_V1,
     &DASHOS_DOCK_V1,
+    &WP_CURSOR_SHAPE_MANAGER_V1,
+    &WP_CURSOR_SHAPE_DEVICE_V1,
 ];

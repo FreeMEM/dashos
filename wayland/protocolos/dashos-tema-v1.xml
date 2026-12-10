@@ -4,7 +4,7 @@
     Protocolo propio de DashOS (S10c, C3). Licencia MPL-2.0, como el resto de DashOS.
   </copyright>
 
-  <interface name="dashos_tema_v1" version="8">
+  <interface name="dashos_tema_v1" version="9">
     <description summary="el tema del sistema: color de acento y modo">
       El compositor guarda el tema y se lo dice a cada programa que se suscribe: al enlazar y cada vez que cambia.
       Solo el centro de control lo cambia; a otro, poner es un error de protocolo.
@@ -103,6 +103,30 @@
         que no vale es un error de protocolo.
       </description>
       <arg name="ajuste" type="string"/>
+    </request>
+
+    <request name="cursores" since="9">
+      <description summary="el estilo y el tamaño de los cursores">
+        Ajustes > Apariencia (lo pidió el usuario, 2026-12-09): el estilo de las formas propias del cursor (0 Amiga, el
+        rojo de siempre; 1 Del tema, las mismas formas con el color de acento, que siguen al tema cuando cambia) y el
+        tamaño (0 normal, 1 grande, 1,5×; 2 muy grande, 2×). Deja de usar un tema instalado. Solo el centro; a otro, o
+        con un número que no es ninguno, error de protocolo.
+      </description>
+      <arg name="estilo" type="uint"/>
+      <arg name="tamano" type="uint"/>
+    </request>
+
+    <request name="cursores_instalados" since="9">
+      <description summary="un tema de cursores instalado (Xcursor)">
+        Un tema de cursores de Linux (Xcursor) que el centro lee de `Home:Icons/&lt;tema&gt;/cursors/`: el paquete de
+        `wayland::cursores` (los ficheros Xcursor que hay para cada forma) en una memoria de `largo` bytes (como mucho
+        32 MB), y el tamaño (como en `cursores`; se usa el tamaño nominal más cercano: 24, 36 o 48). Las formas que no
+        traiga salen del estilo Amiga. Solo el centro; a otro, un tamaño que no es ninguno o un paquete que no vale,
+        error de protocolo.
+      </description>
+      <arg name="tamano" type="uint"/>
+      <arg name="datos" type="fd"/>
+      <arg name="largo" type="uint"/>
     </request>
 
     <event name="tema">

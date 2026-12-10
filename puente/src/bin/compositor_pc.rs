@@ -45,7 +45,7 @@ const DEL_PUENTE: Cliente = 1 << 32;
 
 /// Con `zwp_linux_dmabuf_v1` (G6): búferes de la tarjeta gráfica, lineales, que se leen con la CPU. Solo en el PC
 /// por ahora: en DashOS llegará con el puente (los dmabuf de la caja pasan a memoria).
-static GLOBALES: [Global; 10] = [
+static GLOBALES: [Global; 11] = [
     Global { nombre: 1, interfaz: &tablas::WL_COMPOSITOR, version: 6 },
     Global { nombre: 2, interfaz: &tablas::WL_SHM, version: 1 },
     Global { nombre: 3, interfaz: &tablas::XDG_WM_BASE, version: 6 },
@@ -53,13 +53,15 @@ static GLOBALES: [Global; 10] = [
     Global { nombre: 5, interfaz: &tablas::WL_SUBCOMPOSITOR, version: 1 },
     Global { nombre: 6, interfaz: &tablas::WL_OUTPUT, version: 4 },
     Global { nombre: 9, interfaz: &tablas::ZWP_LINUX_DMABUF_V1, version: 4 },
-    // Como en el compositor de DashOS (H9): el portapapeles, la selección primaria y la barra de DashOS.
+    // Como en el compositor de DashOS (H9): el portapapeles, la selección primaria, la barra de DashOS y las formas del
+    // cursor.
     Global { nombre: 14, interfaz: &tablas::WL_DATA_DEVICE_MANAGER, version: 3 },
     Global { nombre: 15, interfaz: &tablas::ZWP_PRIMARY_SELECTION_DEVICE_MANAGER_V1, version: 1 },
     Global { nombre: 16, interfaz: &tablas::ZXDG_DECORATION_MANAGER_V1, version: 1 },
+    Global { nombre: 42, interfaz: &tablas::WP_CURSOR_SHAPE_MANAGER_V1, version: 2 },
 ];
 /// Los de un escritorio (S10b, G4): además, las capas. Un cliente sin el poder ni los ve; si los pide igual, error.
-static GLOBALES_ESCRITORIO: [Global; 12] = [
+static GLOBALES_ESCRITORIO: [Global; 13] = [
     Global { nombre: 1, interfaz: &tablas::WL_COMPOSITOR, version: 6 },
     Global { nombre: 2, interfaz: &tablas::WL_SHM, version: 1 },
     Global { nombre: 3, interfaz: &tablas::XDG_WM_BASE, version: 6 },
@@ -72,6 +74,7 @@ static GLOBALES_ESCRITORIO: [Global; 12] = [
     Global { nombre: 14, interfaz: &tablas::WL_DATA_DEVICE_MANAGER, version: 3 },
     Global { nombre: 15, interfaz: &tablas::ZWP_PRIMARY_SELECTION_DEVICE_MANAGER_V1, version: 1 },
     Global { nombre: 16, interfaz: &tablas::ZXDG_DECORATION_MANAGER_V1, version: 1 },
+    Global { nombre: 42, interfaz: &tablas::WP_CURSOR_SHAPE_MANAGER_V1, version: 2 },
 ];
 
 /// Los descriptores que hacen de llaves, y lo que hay proyectado de cada uno.

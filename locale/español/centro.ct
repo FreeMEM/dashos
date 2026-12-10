@@ -872,3 +872,24 @@ Añadir
 MSG_1003
 Columnas
 ; Columns
+MSG_1004
+Amiga
+; Amiga
+MSG_1005
+Color del tema
+; Theme color
+MSG_1006
+Cursor
+; Pointer
+MSG_1007
+Normal
+; Normal
+MSG_1008
+Grande
+; Large
+MSG_1009
+Muy grande
+; Very large
+MSG_1010
+Tamaño del cursor
+; Pointer size

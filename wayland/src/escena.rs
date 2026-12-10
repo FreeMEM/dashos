@@ -10,7 +10,7 @@
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use crate::pintor::{cursor_rect, sombra_fuera, Capa as CapaCuadro, Cuadro, DeSuperficie, Fuente, Pintado, Pintor, PintorCpu, SOMBRA_RADIO};
+use crate::pintor::{sombra_fuera, Capa as CapaCuadro, Cuadro, DeSuperficie, Fuente, Pintado, Pintor, PintorCpu, SOMBRA_RADIO};
 use crate::servidor::{Conexion, ErrorProtocolo, Servicio, INVALID_METHOD};
 use crate::shm::{Memorias, Shm, ARGB8888};
 use crate::tablas::{
@@ -44,6 +44,9 @@ pub mod dock;
 // S52: la tira de columnas de cada espacio (el mosaico, como niri), en su fichero.
 #[path = "mosaico_escena.rs"]
 pub mod tira;
+// El cursor del ratón: el del compositor y el que piden los programas (lo pidió el usuario, 2026-12-09), en su fichero.
+#[path = "cursor_escena.rs"]
+pub mod cursor;
 
 /// Errores de `zwp_linux_buffer_params_v1` (de `linux-dmabuf-v1.xml`, G6).
 pub const DMABUF_USADO: u32 = 0;
@@ -326,6 +329,8 @@ pub struct Superficie {
     /// Lo que se ve de su búfer (píxeles con alfa), respecto al búfer, y el radio de su sombra: se calcula al componer
     /// la primera vez tras cada commit, no en cada cuadro (`visible`). `None`: por calcular; `Some(None)`: no se ve nada.
     pub alfa: core::cell::Cell<Option<Option<(Rect, i32)>>>,
+    /// Si tiene el papel de cursor (`wl_pointer.set_cursor`): su punto caliente y su imagen.
+    pub cursor: Option<cursor::DeSuperficie>,
 }
 
 /// Lo que pide una capa del escritorio (G4): tamaño (0: lo que dé la pantalla entre sus anclas), anclas, zona
@@ -566,6 +571,13 @@ pub struct DeCliente {
     pub posicionadores: BTreeMap<u32, emergentes::Posicionador>,
     /// Sus `wl_region` (firefox-entrada).
     pub regiones: BTreeMap<u32, Region>,
+    /// El cursor que pidió para sus superficies (vale mientras el puntero sigue en ellas) y el número de serie del último
+    /// `enter` del puntero que recibió (el que tiene que traer lo que pide).
+    pub cursor: Option<cursor::Pedido>,
+    pub serie_entra: Option<u32>,
+    /// Lo que ya se dijo al registro de lo que pidió (un bit por forma; el 0, una superficie; el 63, oculto): cada cosa,
+    /// una vez.
+    pub cursores_dichos: u64,
 }
 
 /// Todas las superficies de todos los clientes y el orden en que se apilan.
@@ -747,6 +759,13 @@ pub struct Escena<M: Memorias> {
     pub dk: dock::Estado,
     /// S52: las tiras del mosaico.
     pub tr: tira::Estado,
+    /// Los cursores del compositor (estilo, tamaño, lo ya dibujado), lo que se pintó en el último cuadro y si se anima.
+    pub cursores: crate::cursores::Cursores,
+    cursor_visto: Option<(Rect, alloc::rc::Rc<crate::cursores::Imagen>)>,
+    cursor_animado: bool,
+    /// Lo que pasa con los cursores, para el registro del compositor (la primera vez que un programa pide cada cosa, y
+    /// los ajustes del centro).
+    pub registro_cursor: Vec<alloc::string::String>,
 }
 
 /// U6: cada cuánto reciben sus avisos de `frame` las ventanas de una sesión de detrás (no se pintan, pero así no se
@@ -973,6 +992,10 @@ impl<M: Memorias> Escena<M> {
             mn: Default::default(),
             dk: Default::default(),
             tr: tira::Estado::default(),
+            cursores: crate::cursores::Cursores::new(TEMA_DE_SERIE),
+            cursor_visto: None,
+            cursor_animado: false,
+            registro_cursor: Vec::new(),
         }
     }
 
@@ -985,7 +1008,7 @@ impl<M: Memorias> Escena<M> {
     /// Si algo se está animando (un destello, o un borde de caja con neón a la vista): quien atiende compone cada
     /// `efectos::PASO_MS` aunque no llegue nada.
     pub fn animando(&self) -> bool {
-        !self.destellos.is_empty() || self.neon_a_la_vista
+        !self.destellos.is_empty() || self.neon_a_la_vista || self.cursor_animado
     }
 
     /// Si `c` es un cliente de una caja (la Linux o la Amiga).
@@ -2020,6 +2043,8 @@ impl<M: Memorias> Escena<M> {
         }
         // H9: las barras de DashOS que cambiaron, pintadas.
         self.pintar_marcos();
+        // El cursor de ahora; si cambió, sus daños.
+        let cursor = self.revisar_cursor(ms);
         // Las superficies de cada ventana, con sus subsuperficies (G3), de abajo arriba, con su sitio en la pantalla.
         let mut capas: Vec<(Cliente, u32, i32, i32)> = Vec::new();
         // H9: las barras de DashOS: antes de qué capa van (justo encima de la sombra de su ventana), dónde y de quién.
@@ -2303,10 +2328,11 @@ impl<M: Memorias> Escena<M> {
             zonas: &zonas,
             capas: &lista,
             oscuro: self.cx.oscuro,
-            cursor: self.con_cursor.then_some(self.cursor),
+            cursor: cursor.as_deref().map(|i| (self.cursor, i)),
         };
         let pintado = pintor.pintar(&cuadro);
         drop(lista);
+        self.avisos_de_cursores(ms, avisar);
         // Los avisos de frame: de lo que está en pantalla, se haya dañado o no (el cliente espera su turno).
         // Rama `fondos`: una capa de fondo que no se ve (tapada por ventanas opacas o maximizadas, con la pantalla
         // apagada o bloqueada) no recibe el suyo hasta que se vea: un fondo animado se para solo y no gasta nada.
@@ -2507,6 +2533,10 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
         if let Some(r) = self.menus(interfaz.name, objeto, orden, args) {
             return r;
         }
+        // El cursor del ratón (set_cursor, cursor-shape y los ajustes de Apariencia).
+        if let Some(r) = self.cursores(con, interfaz.name, objeto, orden, args) {
+            return r;
+        }
         let escena = &mut *self.escena;
         // H9: lo que hay para una ventana nueva (en la salida del cursor), para `configure_bounds`.
         let limites = escena.area_de(escena.salida_en(escena.cursor.0, escena.cursor.1).unwrap_or(0));
@@ -2555,6 +2585,7 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                 }
                 escena.tema = (args[0].uint() | 0xff00_0000, args[1].uint() != 0);
                 decoracion::poner_tema(escena.tema.0);
+                escena.cursores.poner_acento(escena.tema.0);
                 let todos: Vec<(Cliente, u32)> = escena.temas.clone();
                 escena.avisos_tema.extend(todos);
             }
@@ -3159,6 +3190,10 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                         if b != 0 && !yo.shm.buferes.contains_key(&b) {
                             return Err(ErrorProtocolo::new(objeto, INVALID_METHOD, "búfer que no es de shm"));
                         }
+                        // Un cursor que se corre (antes de la versión 5 de wl_surface): su punto caliente, al revés.
+                        if let Some(c) = s.cursor.as_mut() {
+                            c.punta = (c.punta.0 - args[1].int(), c.punta.1 - args[2].int());
+                        }
                         s.pendiente.bufer = Some((b != 0).then_some(b));
                     }
                     wl_surface::req::DAMAGE | wl_surface::req::DAMAGE_BUFFER => {
@@ -3172,6 +3207,12 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                         }
                     }
                     wl_surface::req::FRAME => s.pendiente.avisos.push(args[0].uint()),
+                    // Lo mismo desde la versión 5.
+                    wl_surface::req::OFFSET => {
+                        if let Some(c) = s.cursor.as_mut() {
+                            c.punta = (c.punta.0 - args[0].int(), c.punta.1 - args[1].int());
+                        }
+                    }
                     // Se copia ya: el cliente puede destruir la región después (firefox-entrada).
                     wl_surface::req::SET_INPUT_REGION => {
                         let r = args[0].uint();
@@ -3187,6 +3228,7 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                         }
                         let cliente = self.cliente;
                         escena.aplicar(cliente, objeto, p, con);
+                        escena.cursor_commit(cliente, objeto);
                         escena.colocar_capa(cliente, objeto);
                         escena.colocar_bloqueo(cliente, objeto)?;
                         escena.ajustar_redimension(cliente, objeto);
@@ -3416,6 +3458,10 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
         }
         yo.punteros.retain(|&p| p != objeto);
         yo.teclados.retain(|&t| t != objeto);
+        // La superficie de su cursor que se va: vuelve el del compositor.
+        if yo.cursor == Some(cursor::Pedido::Superficie(objeto)) {
+            yo.cursor = None;
+        }
         yo.regiones.remove(&objeto);
         // Un búfer que aún se ve se aparta y se suelta cuando la superficie ponga otro.
         let viendo: Vec<u32> = yo.superficies.iter().filter(|(_, s)| s.bufer == Some(objeto)).map(|(&k, _)| k).collect();
@@ -3698,16 +3744,10 @@ impl<M: Memorias> Escena<M> {
         let botones = self.commodities_botones(botones);
         self.actividad();
         let antes = self.cursor;
-        if !self.con_cursor {
-            self.con_cursor = true;
-            self.danos.push(cursor_rect(antes));
-        }
+        // Lo que dañan el cursor que aparece o se mueve, al componer (`revisar_cursor`).
+        self.con_cursor = true;
         // Dentro de alguna salida (multimonitor: pasa de una a otra por donde se tocan).
         self.cursor = self.limitar_desde(antes.0.saturating_add(dx), antes.1.saturating_add(dy), self.salida_en(antes.0, antes.1));
-        if self.cursor != antes {
-            self.danos.push(cursor_rect(antes));
-            self.danos.push(cursor_rect(self.cursor));
-        }
         // S10: con un menú desplegado en la barra, el clic de fuera solo lo cierra: para lo demás, ese botón no existe.
         let botones = self.menus_tragar(botones);
         // Arrastrando una ventana (Super y el botón izquierdo): va con el cursor, también de una salida a otra. Al
@@ -4321,6 +4361,13 @@ pub fn escribir_entrada(con: &mut Conexion, cli: &mut DeCliente, ev: Entrada, ms
         }
         Entrada::Entra { .. } | Entrada::Sale { .. } | Entrada::Mueve { .. } | Entrada::Boton { .. } | Entrada::Rueda { .. } => {
             let serie = con.serie_nueva();
+            // Al entrar o salir, el cursor que pidió deja de valer (al entrar, hasta que pida otro con esta serie).
+            if matches!(ev, Entrada::Entra { .. } | Entrada::Sale { .. }) {
+                cli.cursor = None;
+            }
+            if matches!(ev, Entrada::Entra { .. }) {
+                cli.serie_entra = Some(serie);
+            }
             for &p in &cli.punteros {
                 match ev {
                     Entrada::Entra { superficie, x, y } => {

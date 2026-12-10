@@ -209,6 +209,26 @@ Versión 5 (S27, oleada 2): petición `estado` (red: 0 sin servicio, 1 sin direc
 hay silencio), solo del panel rápido; a otro, error de protocolo. El compositor la recorta (red hasta 2, nivel hasta
 100), la guarda y se la da a la barra con el evento `estado`, al suscribirse y cada vez que cambia.
 
+Versión 9 (cursores, lo pidió el usuario el 2026-12-09): peticiones `cursores` (estilo: 0 Amiga, el dardo rojo; 1 del
+tema, con el acento y su degradado; tamaño: 0 normal, 1 grande, 1,5×; 2 muy grande, 2×) y `cursores_instalados`
+(tamaño, una memoria y su largo con el paquete de un tema Xcursor: cabecera "DCUR", versión, cuántas formas y cuántos
+ficheros; por forma, su número de cursor-shape y su fichero; por fichero, sitio y largo; los ficheros Xcursor, tal
+cual; hasta 32 MB). Solo el centro de control; a otro, o con un estilo, un tamaño o un paquete que no vale, error de
+protocolo. Del paquete se usa el tamaño nominal más cercano a 24, 36 o 48; lo que falte, del estilo Amiga. Ajustes >
+Apariencia los elige y los guarda en `Desktop/appearance` (`cursor`: `amiga`, `theme` o `installed`, con
+`cursor-theme`, el cajón en `Home:Icons/` o `SYS:Icons/` con `cursors/` dentro; `cursor-size`: `normal`, `large` o
+`huge`; sin línea, lo de serie).
+
+**El cursor de los programas.** `wl_pointer.set_cursor` (una superficie con su punto caliente; sin superficie, oculto;
+otra con papel, error `role`) y `wp_cursor_shape_manager_v1` / `wp_cursor_shape_device_v1` (global 42, versión 2;
+las formas de CSS, de `default` a `all-resize`; una que no existe, error `invalid_shape`). Valen con la serie del último
+`enter` del puntero y mientras el puntero sigue sobre una superficie del programa; al salir se olvidan y al volver
+vale la flecha hasta que lo pida otra vez. Fuera, el del compositor: la flecha, la forma de redimensionar en la franja
+de los bordes de la barra de DashOS y la de mover arrastrando. Las formas son propias (`wayland/src/cursores.rs`):
+flecha, texto, texto vertical, mano, mover, espera y progreso (animadas, 8 fases cada 100 ms), prohibido, cruz, ayuda
+y las cuatro de redimensionar; las demás de cursor-shape caen en la más parecida. La superficie del cursor recibe sus
+avisos de `frame` tras cada cuadro, se vea o no.
+
 **Multimonitor.** Un `wl_output` por pantalla, cada uno con su global (6 la principal; 11, 12 y 13 las demás), su
 nombre (DASHOS-1, DASHOS-2...) y su sitio en el espacio común (`geometry`; las pantallas van una al lado de otra, de
 izquierda a derecha). Sin xdg-output: la escala es 1 y el tamaño lógico es el del modo. Si las pantallas cambian con

@@ -9,6 +9,7 @@
 
 use alloc::vec::Vec;
 
+use crate::cursores::Imagen;
 use crate::escena::{decoracion, mezclar, Cliente, Rect};
 use crate::shm::{Bufer, ARGB8888};
 
@@ -68,8 +69,8 @@ pub struct Cuadro<'a> {
     pub capas: &'a [Capa<'a>],
     /// S10: la pantalla apagada (Blanker): negro encima de todo y sin cursor.
     pub oscuro: bool,
-    /// Dónde está el cursor, si se ve.
-    pub cursor: Option<(i32, i32)>,
+    /// Dónde está el ratón y la imagen del cursor (su punto caliente cae ahí), si se ve.
+    pub cursor: Option<((i32, i32), &'a Imagen)>,
 }
 
 /// Lo que hizo un pintor con un cuadro.
@@ -239,12 +240,12 @@ pub fn pintar_cpu(cuadro: &Cuadro, pantalla: &mut [u32], linea: usize) {
     }
     // El cursor, encima de todo.
     for d in cuadro.danos.iter().filter(|_| !cuadro.oscuro) {
-        let Some(cur) = cuadro.cursor else { break };
-        let r0 = cursor_rect(cur);
+        let Some((en, img)) = cuadro.cursor else { break };
+        let r0 = img.rect(en);
         let r = r0.cruce(*d);
         for fila in r.y..r.y + r.h {
             for col in r.x..r.x + r.w {
-                if let Some(c) = cursor_pixel(col - r0.x, fila - r0.y) {
+                if let Some(c) = img.pixel(col - r0.x, fila - r0.y) {
                     let i = fila as usize * linea + col as usize;
                     pantalla[i] = sobre(c, pantalla[i]);
                 }
@@ -286,147 +287,6 @@ pub fn alfa_sombra(v: Rect, radio: i32, x: i32, y: i32) -> u32 {
     SOMBRA_ALFA * f * f / (SOMBRA_BORROSA * SOMBRA_BORROSA) as u32
 }
 
-/// El cursor (lo pidió el usuario: con aire de Amiga, dibujado de nuevo; fino y estilizado): un dardo rojo, esbelto,
-/// que apunta arriba a la izquierda, simétrico respecto a la diagonal y con una cola estrecha; borde negro fino, un filo
-/// claro en el lado de la izquierda y una sombra suave. Suavizado (4 × 4 muestras por píxel). Se calcula al compilar
-/// (`CURSOR`), en ARGB sin premultiplicar.
-pub const CURSOR_LADO: i32 = 20;
-/// Dónde está la punta dentro de su cuadro: lo que el cuadro se corre respecto a la posición del ratón.
-pub const CURSOR_PUNTA: i32 = 1;
-
-/// El dardo, en píxeles: la punta, un ala, el entrante, la cola (dos puntos), el entrante y la otra ala.
-const DARDO: [(f32, f32); 7] = {
-    const E: f32 = 1.2;
-    const P: f32 = 1.2;
-    [
-        (P, P),
-        (P + 4.4 * E, P + 12.6 * E),
-        (P + 7.4 * E, P + 9.6 * E),
-        (P + 11.2 * E, P + 13.4 * E),
-        (P + 13.4 * E, P + 11.2 * E),
-        (P + 9.6 * E, P + 7.4 * E),
-        (P + 12.6 * E, P + 4.4 * E),
-    ]
-};
-
-const fn dentro_dardo(x: f32, y: f32) -> bool {
-    let mut dentro = false;
-    let mut i = 0;
-    let mut j = DARDO.len() - 1;
-    while i < DARDO.len() {
-        let (xi, yi) = DARDO[i];
-        let (xj, yj) = DARDO[j];
-        if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
-            dentro = !dentro;
-        }
-        j = i;
-        i += 1;
-    }
-    dentro
-}
-
-/// La distancia al cuadrado de (x, y) al lado `i` del dardo (del punto `i` al siguiente).
-const fn dist2_lado(x: f32, y: f32, i: usize) -> f32 {
-    let (ax, ay) = DARDO[i];
-    let (bx, by) = DARDO[(i + 1) % DARDO.len()];
-    let (dx, dy) = (bx - ax, by - ay);
-    let mut t = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy);
-    if t < 0.0 {
-        t = 0.0;
-    }
-    if t > 1.0 {
-        t = 1.0;
-    }
-    let (px, py) = (ax + t * dx - x, ay + t * dy - y);
-    px * px + py * py
-}
-
-const fn dist2_dardo(x: f32, y: f32) -> f32 {
-    let mut m = f32::MAX;
-    let mut i = 0;
-    while i < DARDO.len() {
-        let d = dist2_lado(x, y, i);
-        if d < m {
-            m = d;
-        }
-        i += 1;
-    }
-    m
-}
-
-/// Una muestra: (alfa, rojo, verde, azul), de 0 a 1. El borde va por dentro del dardo: la figura no engorda.
-const fn muestra(x: f32, y: f32) -> (f32, f32, f32, f32) {
-    const BORDE: f32 = 0.75;
-    const FILO: f32 = BORDE + 0.7;
-    if dentro_dardo(x, y) {
-        if dist2_dardo(x, y) < BORDE * BORDE {
-            return (1.0, 0.06, 0.05, 0.06);
-        }
-        if dist2_lado(x, y, 0) < FILO * FILO {
-            return (1.0, 1.0, 0.80, 0.74);
-        }
-        // Rojo, más oscuro hacia la cola.
-        let t = (x + y) / 30.0;
-        return (1.0, 0.93 - 0.28 * t, 0.24 - 0.12 * t, 0.20 - 0.10 * t);
-    }
-    // La sombra: el dardo corrido 0,7 a la derecha y 1,4 abajo, que se apaga en un píxel.
-    let (sx, sy) = (x - 0.7, y - 1.4);
-    if dentro_dardo(sx, sy) {
-        return (0.22, 0.0, 0.0, 0.0);
-    }
-    let d = dist2_dardo(sx, sy);
-    if d < 1.0 {
-        return (0.22 * (1.0 - d), 0.0, 0.0, 0.0);
-    }
-    (0.0, 0.0, 0.0, 0.0)
-}
-
-const fn canal_u8(v: f32) -> u32 {
-    (v * 255.0 + 0.5) as u32
-}
-
-const fn generar_cursor() -> [u32; (CURSOR_LADO * CURSOR_LADO) as usize] {
-    let mut t = [0u32; (CURSOR_LADO * CURSOR_LADO) as usize];
-    let mut py = 0;
-    while py < CURSOR_LADO {
-        let mut px = 0;
-        while px < CURSOR_LADO {
-            let (mut a, mut r, mut g, mut b) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
-            let mut sy = 0;
-            while sy < 4 {
-                let mut sx = 0;
-                while sx < 4 {
-                    let (ma, mr, mg, mb) = muestra(px as f32 + (sx as f32 + 0.5) / 4.0, py as f32 + (sy as f32 + 0.5) / 4.0);
-                    a += ma;
-                    r += mr * ma;
-                    g += mg * ma;
-                    b += mb * ma;
-                    sx += 1;
-                }
-                sy += 1;
-            }
-            if a > 0.0 {
-                let (r, g, b) = (r / a, g / a, b / a);
-                let a = a / 16.0;
-                t[(py * CURSOR_LADO + px) as usize] = (canal_u8(a) << 24) | (canal_u8(r) << 16) | (canal_u8(g) << 8) | canal_u8(b);
-            }
-            px += 1;
-        }
-        py += 1;
-    }
-    t
-}
-
-const CURSOR: [u32; (CURSOR_LADO * CURSOR_LADO) as usize] = generar_cursor();
-
-/// El píxel (x, y) del cuadro del cursor, en ARGB sin premultiplicar. `None` donde es transparente del todo.
-pub fn cursor_pixel(x: i32, y: i32) -> Option<u32> {
-    if !(0..CURSOR_LADO).contains(&x) || !(0..CURSOR_LADO).contains(&y) {
-        return None;
-    }
-    Some(CURSOR[(y * CURSOR_LADO + x) as usize]).filter(|c| c >> 24 != 0)
-}
-
 /// `c` (ARGB sin premultiplicar) encima de `fondo` (opaco).
 pub fn sobre(c: u32, fondo: u32) -> u32 {
     let a = c >> 24;
@@ -438,9 +298,4 @@ pub fn sobre(c: u32, fondo: u32) -> u32 {
         (f * a + b * (255 - a) + 127) / 255
     };
     0xff00_0000 | (canal(16) << 16) | (canal(8) << 8) | canal(0)
-}
-
-/// El cuadro del cursor con el ratón en `c` (la punta, en `CURSOR_PUNTA` dentro del cuadro).
-pub fn cursor_rect(c: (i32, i32)) -> Rect {
-    Rect { x: c.0 - CURSOR_PUNTA, y: c.1 - CURSOR_PUNTA, w: CURSOR_LADO, h: CURSOR_LADO }
 }

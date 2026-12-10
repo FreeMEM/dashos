@@ -403,7 +403,8 @@ fn con_cuadro<R>(danos_sup: &[Rect], danos: &[Rect], f: impl FnOnce(&Cuadro) -> 
         },
     ];
     let zonas = [Rect { x: 0, y: 0, w: 32, h: 32 }];
-    let c = Cuadro { medidas: (32, 32), fondo: 0xFF00_0000, danos, zonas: &zonas, capas: &capas, oscuro: false, cursor: Some((20, 20)) };
+    let flecha = crate::cursores::dibujar(crate::cursores::Propia::Flecha, 0, 2, &crate::cursores::AMIGA);
+    let c = Cuadro { medidas: (32, 32), fondo: 0xFF00_0000, danos, zonas: &zonas, capas: &capas, oscuro: false, cursor: Some(((20, 20), &flecha)) };
     f(&c)
 }
 
@@ -712,10 +713,8 @@ mod con_servidor {
             e.empezar(7, wl_surface::req::COMMIT).fin();
         });
         cuadro(&mut escena, &mut comp, &mut pantalla);
-        // El cursor se mueve; la pantalla se apaga y vuelve.
-        escena.danos.push(crate::pintor::cursor_rect(escena.cursor));
+        // El cursor se mueve (sus daños los pone la escena al componer); la pantalla se apaga y vuelve.
         escena.cursor = (300, 200);
-        escena.danos.push(crate::pintor::cursor_rect(escena.cursor));
         cuadro(&mut escena, &mut comp, &mut pantalla);
         escena.cx.oscuro = true;
         escena.danos.push(todo);
@@ -750,7 +749,8 @@ mod con_servidor {
             ];
             let zonas = [Rect { x: 0, y: 0, w: 200, h: 150 }];
             let danos = [Rect { x: 0, y: 0, w: 200, h: 150 }];
-            let c = Cuadro { medidas: (200, 150), fondo: 0xFF80_8080, danos: &danos, zonas: &zonas, capas: &capas, oscuro: false, cursor: Some((100, 100)) };
+            let flecha = crate::cursores::dibujar(crate::cursores::Propia::Flecha, 0, 2, &crate::cursores::AMIGA);
+            let c = Cuadro { medidas: (200, 150), fondo: 0xFF80_8080, danos: &danos, zonas: &zonas, capas: &capas, oscuro: false, cursor: Some(((100, 100), &flecha)) };
             comp.doble(&mut pantalla, 200).pintar(&c);
         }
         std::println!("G3 capas a mano: {} cuadros iguales", comp.cuadros);
