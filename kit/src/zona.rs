@@ -52,6 +52,11 @@ pub struct Estado {
     pub toma_tab: bool,
     /// De tamaño fijo, el mínimo (una imagen de MUI): no crece con su grupo.
     pub fija: bool,
+    /// En crudo (`dash_ui_canvas_raw` de kit-c, para SDL sobre kit-c): cada tecla es un evento al pulsarla y al
+    /// soltarla (también Mayúsculas, Ctrl, Alt...), Tab siempre es suyo y los tres botones del ratón cuentan (`boton`).
+    pub cruda: bool,
+    /// El botón del último pulsar o soltar: 1 izquierdo, 2 derecho, 3 medio (0 si aún ninguno).
+    pub boton: i32,
 }
 
 impl Estado {
@@ -64,6 +69,19 @@ impl Estado {
             self.px = alloc::vec![0xff00_0000; (w * h) as usize];
         }
         (&mut self.px, w, h)
+    }
+
+    /// En crudo, el botón `boton` (2 derecho, 3 medio: el izquierdo va por el kit, como siempre) se pulsó o se soltó
+    /// en (x, y) desde la esquina de la zona. Devuelve si es un evento (`atr::ENTRADA`): solo en crudo.
+    pub fn boton_crudo(&mut self, boton: i32, pulsado: bool, x: i32, y: i32) -> bool {
+        if !self.cruda {
+            return false;
+        }
+        self.que = if pulsado { PULSA } else { SUELTA };
+        self.boton = boton;
+        (self.x, self.y, self.puntero_x, self.puntero_y) = (x, y, x, y);
+        self.rueda = 0;
+        true
     }
 }
 
@@ -151,6 +169,9 @@ impl Clase for Zona {
         let pulsa = !e.pulsado;
         e.pulsado = true;
         e.que = if pulsa { PULSA } else { ARRASTRA };
+        if pulsa {
+            e.boton = 1;
+        }
         (e.x, e.y, e.puntero_x, e.puntero_y) = (x - r.x, y - r.y, x - r.x, y - r.y);
         e.rueda = 0;
         alloc::vec![(if pulsa { atr::ENTRADA } else { atr::MOVIMIENTO }, siguiente(attrs, if pulsa { atr::ENTRADA } else { atr::MOVIMIENTO }))]
@@ -178,9 +199,19 @@ impl Clase for Zona {
 
     fn tecla_cruda(&self, attrs: &BTreeMap<Atr, Valor>, codigo: u32, pulsada: bool, letra: Option<char>, mods: u32) -> Option<Vec<(Atr, Valor)>> {
         let mut e = self.estado.borrow_mut();
-        // (Tab pasa el foco, salvo si la zona lo toma)
-        if codigo == 15 && !e.toma_tab {
+        // (Tab pasa el foco, salvo si la zona lo toma o va en crudo)
+        if codigo == 15 && !e.toma_tab && !e.cruda {
             return None;
+        }
+        // En crudo, cada tecla al pulsarla y al soltarla, modificadores incluidos (SDL lleva el estado de cada una).
+        if e.cruda {
+            e.que = TECLA;
+            e.tecla = codigo;
+            e.tecla_pulsada = pulsada;
+            e.letra = if pulsada { letra.unwrap_or('\0') } else { '\0' };
+            e.modificadores = mods;
+            e.rueda = 0;
+            return Some(alloc::vec![(atr::ENTRADA, siguiente(attrs, atr::ENTRADA))]);
         }
         // (soltar una tecla, o pulsar solo un modificador, no es un evento: va con la tecla siguiente, como en MUI)
         if !pulsada || matches!(codigo, 29 | 42 | 54 | 56 | 58 | 97 | 100 | 125 | 126) {
@@ -207,6 +238,7 @@ impl Zona {
         }
         e.pulsado = false;
         e.que = SUELTA;
+        e.boton = 1;
         e.rueda = 0;
         alloc::vec![(atr::ENTRADA, siguiente(attrs, atr::ENTRADA))]
     }
@@ -279,5 +311,46 @@ mod pruebas {
         // el puntero sale
         i.raton(r.x + 20, r.y + r.h + 40, false);
         assert!(!estado.borrow().dentro);
+    }
+
+    /// En crudo (SDL sobre kit-c): soltar una tecla y pulsar un modificador son eventos, Tab es de la zona aunque no
+    /// lo tome, y el botón de cada pulsar y soltar se sabe (el derecho y el medio, por `boton_crudo`).
+    #[test]
+    fn zona_en_crudo() {
+        let mut a = Arbol::new();
+        let zona = Zona::new(100, 60);
+        let estado = zona.estado.clone();
+        estado.borrow_mut().cruda = true;
+        let z = a.crear(zona, &[]);
+        let b = a.crear(crate::controles::Boton, &[(atr::TEXTO, Valor::Texto("Vale".into()))]);
+        let mut i = Interfaz::new(a, Hijo::Columna(vec![Hijo::Obj(z), Hijo::Obj(b)]), Tema::CLARO);
+        i.colocar(Rect::new(0, 0, 300, 200));
+        let r = i.sitios[&z];
+        let entradas = |i: &Interfaz| i.arbol.leer(z, atr::ENTRADA).map_or(0, Valor::int);
+        // el botón izquierdo, por el kit: pulsar y soltar con su botón
+        i.raton(r.x + 5, r.y + 6, true);
+        assert_eq!((estado.borrow().que, estado.borrow().boton, estado.borrow().x, estado.borrow().y), (PULSA, 1, 5, 6));
+        i.raton(r.x + 5, r.y + 6, false);
+        assert_eq!((estado.borrow().que, estado.borrow().boton), (SUELTA, 1));
+        // el derecho, a mano (lo que hace kit-c con el botón 0x111 encima de la zona)
+        assert!(estado.borrow_mut().boton_crudo(2, true, 30, 40));
+        assert_eq!((estado.borrow().que, estado.borrow().boton, estado.borrow().x, estado.borrow().puntero_y), (PULSA, 2, 30, 40));
+        // las teclas: Mayúsculas sola, la a, soltar la a y soltar Mayúsculas, cada una su evento
+        let antes = entradas(&i);
+        i.tecla(42, true);
+        assert_eq!((estado.borrow().que, estado.borrow().tecla, estado.borrow().tecla_pulsada), (TECLA, 42, true));
+        i.tecla(30, true);
+        assert_eq!((estado.borrow().tecla, estado.borrow().letra), (30, 'A'));
+        i.tecla(30, false);
+        assert_eq!((estado.borrow().tecla, estado.borrow().tecla_pulsada, estado.borrow().letra), (30, false, '\0'));
+        i.tecla(42, false);
+        assert_eq!((estado.borrow().tecla, estado.borrow().tecla_pulsada), (42, false));
+        assert_eq!(entradas(&i), antes + 4);
+        // Tab no se va al botón
+        i.tecla(15, true);
+        assert_eq!((estado.borrow().tecla, i.foco), (15, Some(z)));
+        // sin crudo, el derecho no es nada
+        estado.borrow_mut().cruda = false;
+        assert!(!estado.borrow_mut().boton_crudo(2, true, 1, 1));
     }
 }
