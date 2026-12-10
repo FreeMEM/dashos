@@ -223,6 +223,25 @@ pub const PASO_MS: u32 = 40;
 pub const PASO_MOVIMIENTO_MS: u32 = 16;
 /// S58: lo más largo del texto de los efectos (`dashos_tema_v1.efectos`).
 pub const MAX_TEXTO: usize = 4096;
+/// S58: lo más que mide (en píxeles) una imagen de crecer o encoger: la foto de la que se va, la de la que aparece y
+/// su copia escalada (1,6 MB cada una). El pintor no escala, así que cada cuadro lleva su copia, y el compositor tiene
+/// 16 MB. Una ventana más grande (las del mosaico a 1920 x 1080) aparece fundiéndose con sus capas, sin copias, y al
+/// cerrarse se va sin más.
+pub const MAX_PX_ANIMACION: i64 = 400_000;
+
+/// S58: si una ventana de `r` cabe en `MAX_PX_ANIMACION` para crecer y encoger (con lo que se pasa una curva que
+/// rebota, hasta un 10 % por lado).
+pub fn cabe_animada(r: Rect) -> bool {
+    r.w > 0 && r.h > 0 && r.w as i64 * r.h as i64 * 121 / 100 <= MAX_PX_ANIMACION
+}
+
+/// S58: `n` bytes a cero, o `None` si no hay memoria (sin pánico: el cuadro va sin animar).
+pub fn reservar(n: usize) -> Option<Vec<u8>> {
+    let mut v = Vec::new();
+    v.try_reserve_exact(n).ok()?;
+    v.resize(n, 0);
+    Some(v)
+}
 /// S58: el fundido de menos movimiento.
 pub const FUNDIDO_CORTO_MS: u32 = 150;
 /// S58: lo que mide de grueso el borde que gira, y cada cuánto se repinta (a pocos cuadros por segundo: es una tira).
@@ -592,9 +611,9 @@ pub fn rect_crecer(r: Rect, escala: i32) -> Rect {
 
 /// S58: los píxeles `px` (ARGB, `w` x `h`, `linea` bytes por fila) a `nw` x `nh`, por el vecino más cercano (es lo que
 /// cuesta menos: lo de mientras crece; el último cuadro es la ventana de verdad, nítida).
-pub fn escalar_vecino(px: &[u8], w: i32, h: i32, linea: usize, nw: i32, nh: i32) -> Vec<u8> {
+pub fn escalar_vecino(px: &[u8], w: i32, h: i32, linea: usize, nw: i32, nh: i32) -> Option<Vec<u8>> {
     let (w, h, nw, nh) = (w.max(1) as usize, h.max(1) as usize, nw.max(1) as usize, nh.max(1) as usize);
-    let mut out = alloc::vec![0u8; nw * nh * 4];
+    let mut out = reservar(nw * nh * 4)?;
     let xs: Vec<usize> = (0..nw).map(|x| ((2 * x + 1) * w / (2 * nw)).min(w - 1) * 4).collect();
     for y in 0..nh {
         let sy = ((2 * y + 1) * h / (2 * nh)).min(h - 1);
@@ -604,7 +623,7 @@ pub fn escalar_vecino(px: &[u8], w: i32, h: i32, linea: usize, nw: i32, nh: i32)
             d.copy_from_slice(&fila[sx..sx + 4]);
         }
     }
-    out
+    Some(out)
 }
 
 /// S58: los colores del degradado del borde que gira: los del efecto o, si no tiene, los del tema (`tema`, hasta tres).
@@ -787,10 +806,10 @@ mod pruebas {
         assert_eq!(rect_crecer(r, 1050), Rect { x: 95, y: 48, w: 210, h: 105 });
         // 2x2 a 4x4: cada píxel, un cuadrado de 2x2; y vuelta.
         let px: Vec<u8> = [1u32, 2, 3, 4].iter().flat_map(|p| p.to_le_bytes()).collect();
-        let g = escalar_vecino(&px, 2, 2, 8, 4, 4);
+        let g = escalar_vecino(&px, 2, 2, 8, 4, 4).unwrap();
         let v: Vec<u32> = g.chunks(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
         assert_eq!(v, [1, 1, 2, 2, 1, 1, 2, 2, 3, 3, 4, 4, 3, 3, 4, 4]);
-        assert_eq!(escalar_vecino(&g, 4, 4, 16, 2, 2), px);
+        assert_eq!(escalar_vecino(&g, 4, 4, 16, 2, 2).unwrap(), px);
     }
 
     #[test]

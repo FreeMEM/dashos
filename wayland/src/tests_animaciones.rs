@@ -17,8 +17,8 @@ use crate::Escritor;
 #[derive(Default)]
 struct Mem(alloc::collections::BTreeMap<u32, Vec<u8>>);
 impl Memorias for Mem {
-    fn proyectar(&mut self, llave: u32, _t: usize) -> Option<*const u8> {
-        Some(self.0.entry(llave).or_insert_with(|| vec![0x40; 1 << 20]).as_ptr())
+    fn proyectar(&mut self, llave: u32, t: usize) -> Option<*const u8> {
+        Some(self.0.entry(llave).or_insert_with(|| vec![0x40; t.max(1 << 20)]).as_ptr())
     }
     fn soltar(&mut self, _: u32, _: *const u8, _: usize) {}
     fn llave_con(&mut self, _datos: &'static [u8]) -> Option<u32> {
@@ -241,6 +241,51 @@ fn la_ventana_que_se_cierra_se_encoge() {
     componer(&mut escena, &mut p, 1300);
     componer(&mut escena, &mut p, 1316);
     assert_eq!(pintados(&p, r), 0, "se fue");
+    assert!(!escena.moviendo());
+}
+
+/// Una ventana demasiado grande para copiarla (800 × 500, más que `efectos::MAX_PX_ANIMACION` con lo que se pasa al
+/// crecer): al abrir no crece, se funde con sus capas, entera desde el principio; al cerrar se va sin foto. Así el
+/// compositor no pide megas de más (a 1920 x 1080, las del mosaico lo llevaban a su tope de 16 MB).
+#[test]
+fn la_ventana_grande_se_funde_sin_copias() {
+    let (mut escena, mut con, mut p) = preparar("profile = none\nwindows.open = grow duration=300 curve=linear scale=50\nwindows.close = grow duration=200 curve=linear scale=50\n");
+    let mut e = Escritor::new();
+    e.empezar(4, wl_shm::req::CREATE_POOL).uint(200).llave(71).int(800 * 500 * 4).fin();
+    e.empezar(200, wl_shm_pool::req::CREATE_BUFFER).uint(21).int(0).int(800).int(500).int(3200).uint(XRGB8888).fin();
+    e.empezar(3, wl_compositor::req::CREATE_SURFACE).uint(20).fin();
+    e.empezar(8, xdg_wm_base::req::GET_XDG_SURFACE).uint(22).uint(20).fin();
+    e.empezar(22, xdg_surface::req::GET_TOPLEVEL).uint(23).fin();
+    e.empezar(20, wl_surface::req::COMMIT).fin();
+    mandar(&mut escena, &mut con, &e);
+    let ev = eventos(&con.sacar());
+    let serie = ev.iter().rev().find(|x| x.0 == 22).map(|x| u32::from_le_bytes(x.2[0..4].try_into().unwrap())).unwrap();
+    let mut e = Escritor::new();
+    e.empezar(22, xdg_surface::req::ACK_CONFIGURE).uint(serie).fin();
+    e.empezar(20, wl_surface::req::ATTACH).uint(21).int(0).int(0).fin();
+    e.empezar(20, wl_surface::req::COMMIT).fin();
+    mandar(&mut escena, &mut con, &e);
+    con.sacar();
+    escena.colocar(1, 20, 100, 50);
+    let r = Rect { x: 100, y: 50, w: 800, h: 500 };
+    assert!(!crate::escena::efectos::cabe_animada(r));
+    componer(&mut escena, &mut p, 1000);
+    componer(&mut escena, &mut p, 1150);
+    // A media: entera (sin escalar) y aún transparente en parte.
+    assert!(escena.moviendo() && !escena.apareciendo((1, 20)));
+    assert_eq!(pintados(&p, r), 800 * 500);
+    assert_eq!(grises(&p), 0, "aún no opaca");
+    componer(&mut escena, &mut p, 1300);
+    componer(&mut escena, &mut p, 1316);
+    assert_eq!(grises(&p), 800 * 500, "entera y opaca");
+    // Al cerrar, sin foto: el primer cuadro sin ella ya no se ve.
+    let mut e = Escritor::new();
+    e.empezar(23, xdg_toplevel::req::DESTROY).fin();
+    e.empezar(22, xdg_surface::req::DESTROY).fin();
+    e.empezar(20, wl_surface::req::DESTROY).fin();
+    mandar(&mut escena, &mut con, &e);
+    componer(&mut escena, &mut p, 1400);
+    assert_eq!(pintados(&p, r), 0);
     assert!(!escena.moviendo());
 }
 

@@ -54,6 +54,8 @@ pub struct Aparicion {
     foto: Option<Vec<u8>>,
     /// Lo que se pintó en el último cuadro (para dañarlo en el siguiente).
     pintado: Option<Rect>,
+    /// Demasiado grande para copiarla (`efectos::cabe_animada`): se funde con sus capas, sin escalar.
+    ligera: bool,
 }
 
 /// Un cambio de escritorio en marcha.
@@ -96,6 +98,8 @@ pub struct CuadroAparicion {
     pub rect: Rect,
     pub px: Vec<u8>,
     pub opacidad: u8,
+    /// Sin imagen: la ventana se pinta con sus capas, con esta opacidad (`Aparicion::ligera`).
+    pub ligera: bool,
 }
 
 /// El tamaño (en milésimas) y la opacidad de una aparición de efecto `e` con avance `p` (milésimas; puede pasar de
@@ -227,10 +231,10 @@ impl<M: Memorias> Escena<M> {
             Some(b) => super::cubrir(cuerpo, b),
             None => cuerpo,
         };
-        if r.w <= 0 || r.h <= 0 || r.w as i64 * r.h as i64 > 16 << 20 {
+        if !efectos::cabe_animada(r) {
             return None;
         }
-        let mut out = alloc::vec![0u8; (r.w * r.h * 4) as usize];
+        let mut out = efectos::reservar((r.w * r.h * 4) as usize)?;
         let fila = (r.w * 4) as usize;
         if let (Some(b), Some(m)) = (barra, self.marcos.get(&v))
             && m.rect == b
@@ -304,13 +308,14 @@ impl<M: Memorias> Escena<M> {
         }
         if matches!(abrir.tipo, Tipo::Crecer | Tipo::Desvanecer) {
             for &(v, r) in nuevas {
-                self.an.apariciones.push(Aparicion { ventana: Some(v), rect: r, inicio: None, efecto: abrir, avance: abrir.avance(), foto: None, pintado: None });
+                let ligera = !efectos::cabe_animada(r);
+                self.an.apariciones.push(Aparicion { ventana: Some(v), rect: r, inicio: None, efecto: abrir, avance: abrir.avance(), foto: None, pintado: None, ligera });
             }
         }
         if matches!(cerrar.tipo, Tipo::Crecer | Tipo::Desvanecer) {
             for (v, r, px) in fotos {
                 if idas.iter().any(|i| i.0 == v) {
-                    self.an.apariciones.push(Aparicion { ventana: None, rect: r, inicio: None, efecto: cerrar, avance: cerrar.avance(), foto: Some(px), pintado: None });
+                    self.an.apariciones.push(Aparicion { ventana: None, rect: r, inicio: None, efecto: cerrar, avance: cerrar.avance(), foto: Some(px), pintado: None, ligera: false });
                 }
             }
         }
@@ -322,15 +327,16 @@ impl<M: Memorias> Escena<M> {
         }
     }
 
-    /// Si `v` está apareciendo (se pinta escalada, no ella).
+    /// Si `v` está apareciendo (se pinta escalada, no ella; la ligera se pinta ella, fundiéndose).
     pub fn apareciendo(&self, v: Ventana) -> bool {
-        self.an.apariciones.iter().any(|a| a.ventana == Some(v))
+        self.an.apariciones.iter().any(|a| a.ventana == Some(v) && !a.ligera)
     }
 
     /// Las apariciones a la hora `ms`: lo que se pinta de cada una (y se daña donde estaba y donde está). Las acabadas
     /// se quitan (y se daña su sitio, para que se vea la de verdad).
     pub(super) fn cuadros_apariciones(&mut self, ms: u32) -> Vec<CuadroAparicion> {
         let mut out = Vec::new();
+        let mut ligeras = Vec::new();
         let mut k = 0;
         while k < self.an.apariciones.len() {
             // La que aparece: lo que ocupa ahora (puede moverse mientras crece).
@@ -350,17 +356,26 @@ impl<M: Memorias> Escena<M> {
             };
             a.rect = r;
             let (escala, opacidad) = escala_y_opacidad(&a.efecto, a.avance.en(t), a.ventana.is_none());
-            out.push((k, efectos::rect_crecer(r, escala), opacidad));
+            if a.ligera {
+                // Sin copias: con sus capas, sin escalar, fundiéndose.
+                let opacidad = escala_y_opacidad(&efectos::Efecto { tipo: Tipo::Desvanecer, ..a.efecto }, a.avance.en(t), false).1;
+                ligeras.push(CuadroAparicion { ventana: a.ventana, rect: r, px: Vec::new(), opacidad, ligera: true });
+                self.danos.push(r);
+            } else {
+                out.push((k, efectos::rect_crecer(r, escala), opacidad));
+            }
             k += 1;
         }
-        let mut cuadros = Vec::new();
+        let mut cuadros = ligeras;
         for (k, destino, opacidad) in out {
             let a = &self.an.apariciones[k];
+            // Si no hay memoria para la copia, este cuadro sin ella (la que aparece, con sus capas; la que se va, nada).
             let cuadro = match (&a.foto, a.ventana) {
-                (Some(px), _) => Some(CuadroAparicion { ventana: None, rect: destino, px: escalar(px, a.rect, destino), opacidad }),
-                (None, Some(v)) => self.imagen_ventana(v).map(|(r, img)| {
+                (Some(px), _) => escalar(px, a.rect, destino).map(|px| CuadroAparicion { ventana: None, rect: destino, px, opacidad, ligera: false }),
+                (None, Some(v)) => self.imagen_ventana(v).and_then(|(r, img)| {
                     let d = destino_de(r, a.rect, destino);
-                    CuadroAparicion { ventana: Some(v), rect: d, px: escalar(&img, r, d), opacidad }
+                    let px = if (r.w, r.h) == (d.w, d.h) { Some(img) } else { escalar(&img, r, d) };
+                    px.map(|px| CuadroAparicion { ventana: Some(v), rect: d, px, opacidad, ligera: false })
                 }),
                 _ => None,
             };
@@ -472,9 +487,12 @@ fn destino_de(img: Rect, ventana: Rect, destino: Rect) -> Rect {
 }
 
 /// La imagen `px` (lo que ocupa `r`) escalada a `destino`.
-fn escalar(px: &[u8], r: Rect, destino: Rect) -> Vec<u8> {
+fn escalar(px: &[u8], r: Rect, destino: Rect) -> Option<Vec<u8>> {
     if r.w == destino.w && r.h == destino.h {
-        return px.to_vec();
+        let mut v = efectos::reservar(0)?;
+        v.try_reserve_exact(px.len()).ok()?;
+        v.extend_from_slice(px);
+        return Some(v);
     }
     efectos::escalar_vecino(px, r.w, r.h, (r.w * 4) as usize, destino.w, destino.h)
 }

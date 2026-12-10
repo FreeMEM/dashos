@@ -2198,6 +2198,10 @@ impl<M: Memorias> Escena<M> {
         // S29: las capas de esas ventanas (de la primera a antes de la última) y a qué se recortan.
         let mut recortes: Vec<(usize, usize, Rect)> = Vec::new();
         for ((c, id), tf) in raices {
+            // S58: la que aparece y es demasiado grande para escalarla: con sus capas, fundiéndose.
+            let tf = tf.or_else(|| {
+                apariciones.iter().find(|a| a.ligera && a.ventana == Some((c, id))).map(|a| animaciones::Transformada { dx: 0, dy: 0, opacidad: a.opacidad })
+            });
             let Some(cli) = self.clientes.get(&c) else { continue };
             let Some((x, y)) = cli.superficies.get(&id).and_then(|s| s.sitio) else { continue };
             let (x, y) = tf.map_or((x, y), |t| (x + t.dx, y + t.dy));
@@ -2444,7 +2448,7 @@ impl<M: Memorias> Escena<M> {
             // S58: la que aparece, su imagen escalada en vez de sus capas (en el sitio de la primera).
             let raiz = raiz_de[k];
             let ultima_de_raiz = k + 1 == capas.len() || raiz_de[k + 1] != raiz;
-            if let Some(ap) = apariciones.iter().find(|a| a.ventana == Some(raiz)) {
+            if let Some(ap) = apariciones.iter().find(|a| a.ventana == Some(raiz) && !a.ligera) {
                 if k == 0 || raiz_de[k - 1] != raiz {
                     lista.push(capa_aparicion(ap));
                 }

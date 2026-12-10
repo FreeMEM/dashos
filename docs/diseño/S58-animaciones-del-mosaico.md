@@ -55,7 +55,11 @@ imagen...): van en una segunda parte, sobre lo de aquí.
 2. Desplazar el mosaico y mover ventanas con muelle y rebote. **Hecho**: `wayland/src/animaciones.rs` (las ventanas
    de la tira van a su sitio por la curva; si otro las mueve por el camino, se olvida).
 3. Crecer al abrir y encoger al cerrar. **Hecho**: la que se cierra, con una foto de sus píxeles justo antes de irse
-   (al destruirse su toplevel o su superficie, al quedarse sin búfer o al irse su programa).
+   (al destruirse su toplevel o su superficie, al quedarse sin búfer o al irse su programa). El pintor no escala, así
+   que cada cuadro lleva una copia escalada; con los 16 MB del compositor, una ventana de más de unos 330.000 píxeles
+   (`efectos::MAX_PX_ANIMACION`, contando lo que se pasa al rebotar) no crece: se funde con sus capas, y al cerrarse se
+   va sin más. A 1920 x 1080 son casi todas las del mosaico (las capturas lo vieron: el compositor se caía por memoria).
+   Queda que el pintor sepa escalar una capa (también el remoto, el de la GPU), para que crezcan todas.
 4. Deslizar con fundido al cambiar de escritorio. **Hecho**, en vertical (los espacios van uno debajo de otro, como en
    niri y como Super+U/I). Al desplazar el mosaico no se funde: va con muelle, que se ve mejor y cuesta menos.
 5. El borde que gira. **Hecho**: 3 px por fuera de la ventana activa, a 15 cuadros por segundo; de serie, el
