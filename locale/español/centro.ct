@@ -1052,3 +1052,63 @@ Derecha
 MSG_1063
 Abajo
 ; Bottom
+MSG_1064
+todos los monitores
+; all monitors
+MSG_1065
+apagado
+; off
+MSG_1066
+{} widgets
+; {} widgets
+MSG_1067
+Estilo de iconos: {}
+; Icon style: {}
+MSG_1068
+Iconos: los de DashOS
+; Icons: the DashOS ones
+MSG_1069
+Iconos: {}
+; Icons: {}
+MSG_1070
+Cristal
+; Crystal
+MSG_1071
+Suave
+; Soft
+MSG_1072
+Retro
+; Retro
+MSG_1073
+Plano
+; Flat
+MSG_1074
+Graves
+; Bass
+MSG_1075
+Agudos
+; Treble
+MSG_1076
+Voz
+; Voice
+MSG_1077
+Rock
+; Rock
+MSG_1078
+Electrónica
+; Electronic
+MSG_1079
+Clásica
+; Classical
+MSG_1080
+Noche
+; Night
+MSG_1081
+ensanchar
+; widen
+MSG_1082
+auriculares
+; headphones
+MSG_1083
+apagada
+; switched off
