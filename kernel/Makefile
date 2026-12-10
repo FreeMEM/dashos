@@ -1345,6 +1345,39 @@ x86-uso-linux: FORCE
 	DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 python3 ../tools/caja_linux_invitado.py disco-x86 $(DISCO_X86) target/disco-x86-linux.img
 	ACCEL=$(ACCEL_USO) DISCO=$(abspath target/disco-x86-linux.img) MEMORIA=$(or $(MEMORIA),4G) ../tools/qemu_x86_a_mano.sh
 
+# Rama `paq-red` (lo pidió el usuario): Paq con la red de verdad, en la imagen de usar de x86 y la red de usuario de QEMU,
+# que llega a Internet. Entra Ana, abre el Shell y, en un Shell hijo con LOG (lo que dice va también a la serie):
+# `paq update` lee el índice de Hangar (http://hangar.freemem.space/repo/main, su repositorio de serie) y el de un
+# repositorio `local` servido desde el PC (`tools/repo_paq.py servir` y `python3 -m http.server`, con la clave de
+# pruebas y el titanforce de x86 de TITANFORCE_X86, fuera de git); `paq install --home titanforce` lo baja la orden, y
+# `paq install titanforce` (para todos, con la contraseña de Ana en la ventana del sistema) el servicio `paq`. La
+# primera vez, `sesiones` pregunta si el Shell puede usar la red: siempre. El disco, con 48 MB más (titanforce ocupa 8
+# instalado; el de usar de serie no tiene sitio para él). Lo esperado, en pruebas/paq_red_x86.txt;
+# la serie y las capturas, en target/paq-red/guion/.
+TITANFORCE_X86 ?= $(HOME)/.cache/paq-hangar/x86_64-dashos/titanforce-0.4-1.paq
+PAQ_RED := target/paq-red
+PAQ_RED_PASOS := entrar shell \
+	"teclea SYS:System/Shell LOG COMMAND paq update" "tecla ret" "pregunta 60" "hasta Read local: series 1 120" \
+	"teclea SYS:System/Shell LOG COMMAND paq install --home titanforce" "tecla ret" "hasta generation 1 of Home:Packages|Error|error|failed 300" \
+	"teclea SYS:System/Shell LOG COMMAND paq info titanforce" "tecla ret" "espera 10" \
+	"teclea SYS:System/Shell LOG COMMAND paq install titanforce" "tecla ret" "tanda 120 clave de Ana" "hasta generation 1 of Packages:|Error|error|failed 300" \
+	"teclea SYS:System/Shell LOG COMMAND List Packages:TitanKaizark/TitanForce" "tecla ret" "espera 10" \
+	"captura fin" apagar
+prueba-paq-red-x86: x86-uso-imagen $(DISCO_X86)
+	@test -f "$(TITANFORCE_X86)" || { echo "Falta $(TITANFORCE_X86) (el paquete de x86 de titanforce)"; exit 1; }
+	mkdir -p $(PAQ_RED)/guion
+	rm -f $(PAQ_RED)/guion/guion.txt $(PAQ_RED)/guion/serie.txt
+	DASHOS_ARQ=x86_64 python3 ../tools/repo_paq.py servir $(PAQ_RED)/repo $(TITANFORCE_X86)
+	PUERTO=$$(python3 -I -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])"); \
+	python3 -I -m http.server $$PUERTO --bind 127.0.0.1 --directory $(PAQ_RED)/repo > $(PAQ_RED)/http.log 2>&1 & SERVIDOR=$$!; \
+	DASHOS_ARQ=x86_64 DASHOS_DISCO=uso DASHOS_DISCO_MAS_KB=49152 DASHOS_PAQ_LOCAL=http://10.0.2.2:$$PUERTO python3 ../tools/disco_archivos.py $(PAQ_RED)/disco.img $(DASHFS_AR) && \
+	DISCO=$(abspath $(PAQ_RED)/disco.img) python3 ../tools/guion_caja_x86.py $(PAQ_RED)/guion $(PAQ_RED_PASOS); \
+	R=$$?; kill $$SERVIDOR; exit $$R
+	@grep -v '^#' pruebas/paq_red_x86.txt | grep -v '^$$' | while IFS= read -r l; do \
+		grep -qF -- "$$l" $(PAQ_RED)/guion/serie.txt || { echo "FALTA: $$l"; exit 1; }; done
+	@if grep -n "is not used\|Error:\|MAL" $(PAQ_RED)/guion/serie.txt | grep "\[shell\]\|\[paq\]"; then echo "MAL: avisos o errores de Paq"; exit 1; fi
+	@echo "prueba-paq-red-x86: bien"
+
 # S32: el pendrive en vivo de x86 (`target/pendrive-x86.img`, para grabarlo en un USB con dd): GPT con una ESP que
 # lleva el cargador (con la imagen de usar dentro) como EFI/BOOT/BOOTX64.EFI y el sistema (el DashFS del disco de
 # serie) como EFI/DashOS/VIVO.IMG, que el cargador lee entero a la memoria. DashOS arranca en vivo, sin tocar los
