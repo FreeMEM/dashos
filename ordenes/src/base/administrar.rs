@@ -16,8 +16,8 @@ use dashos::tanda;
 /// Dónde se pone la lista para mandarla (una memoria que se da a `sesiones`, solo para leer).
 const VA_LISTA: usize = 0x46_0000_0000;
 /// Lo que tarda el usuario en contestar (la ventana espera dos minutos) y lo que tardan las acciones (comprobar el
-/// disco, hasta 20 s).
-const PLAZO_US: u64 = 160_000_000;
+/// disco, hasta 20 s; las de Paq, hasta 15 minutos: `sesiones_paq::PLAZO_US`, la imagen de `SYS:` de Paq-sistema).
+const PLAZO_US: u64 = 1_080_000_000;
 
 /// Manda la tanda `lista` a `sesiones` y espera su respuesta. `None` si no contesta.
 pub fn pedir_tanda(lista: &[u8]) -> Option<tanda::Resultado> {

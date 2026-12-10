@@ -707,11 +707,15 @@ PRUEBA_SHELL = "\n".join([
     "paq install saludo",
     "Execute Packages:Saludo/Saludo",
     "paq info saludo",
+    "; Paq-sistema, parte a: saludo también para Ana (Home:Packages), para que `paq upgrade` ponga al día los dos niveles.",
+    "Delete Home:Packages ALL QUIET",
+    "paq install -q saludo --home",
     "paq update",
     f"Copy SYS:Work/Repos/prueba-2/#? Work:Repos/prueba/{repo_paq.ARQ} QUIET",
     "paq update",
     "paq upgrade",
     "Execute Packages:Saludo/Saludo",
+    "Execute Home:Packages/Saludo/Saludo",
     "paq rollback",
     "Execute Packages:Saludo/Saludo",
     "paq remove saludo",
@@ -951,6 +955,8 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         "State/Services/fondo/ cajón",
         "State/Services/wallpapers/ cajón",
         "State/Services/sesiones/ cajón",
+        # Paq-sistema: el cajón de las imágenes de SYS: del servicio `paq` (lo crea `inicio`), vacío sin imagen nueva.
+        "State/System/ cajón",
         # S6b, S36: lo concedido ya no va en el cajón de `sesiones`: el de los programas del sistema, en la capa de la
         # máquina (el de las personas, en su Home:Prefs/Permissions, cifrado: lo mira el guion del Shell). Su fichero, aparte.
         "State/Prefs/ cajón",

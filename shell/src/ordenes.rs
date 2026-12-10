@@ -192,7 +192,7 @@ pub const PAQ: Tabla = Tabla {
         sub("info", op::tr(54, "<names...>"), op::tr(59, "show a package's version, permissions and files")),
         Suborden { nombre: "list", alias: &["ls"], args: NADA, ayuda: op::tr(60, "list what you installed, in DashOS and in the Linux box") },
         sub("update", NADA, op::tr(61, "read the indexes and count the available upgrades")),
-        Suborden { nombre: "upgrade", alias: &["up"], args: NADA, ayuda: op::tr(62, "upgrade what is installed") },
+        Suborden { nombre: "upgrade", alias: &["up"], args: NADA, ayuda: op::tr(62, "upgrade everything installed: everyone's and yours (with --home, only yours)") },
         Suborden { nombre: "generations", alias: &["gen"], args: NADA, ayuda: op::tr(63, "list the generations") },
         Suborden { nombre: "rollback", alias: &["back"], args: op::sin_traducir("[N]"), ayuda: op::tr(64, "go back to the previous generation, or to generation N") },
         sub("clean", NADA, op::tr(65, "delete old versions (keeps the current and the previous one)")),

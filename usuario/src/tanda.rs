@@ -114,6 +114,9 @@ pub const ACCIONES: &[(&str, Argumento)] = &[
     // de la persona puede hacer de root para esa orden. Solo la pide la caja Linux (`sesiones` lo mira), cuando su
     // agente le dice que `sudo` pregunta; `sesiones` no hace nada más que contestar que sí.
     ("linux-sudo", Argumento::UsuarioLinux),
+    // Paq-sistema (S8, S14): preparar la imagen de `SYS:` nueva (su versión y su serie) para el siguiente arranque. La
+    // hace el servicio `paq`, con las demás de Paq de la tanda.
+    ("system-upgrade", Argumento::Paquete),
 ];
 
 /// Si la acción `n` es de la caja Linux (S48, paso 5).
@@ -456,6 +459,7 @@ fn frase_de_paq(con: &mut impl FnMut(Texto, &[&dyn core::fmt::Display]) -> core:
         "upgrade" => con(tr(2053, "Upgrade for everyone {} from {} to {} (from {})"), &[&a, &vb, &vc, &d]),
         "rollback" => con(tr(2054, "Roll back for everyone {} from {} to {}"), &[&a, &vb, &vc]),
         "remove" => con(tr(2055, "Remove for everyone {} {}"), &[&a, &vb]),
+        "system-upgrade" => con(tr(2080, "Prepare the system update to DashOS {} (it is used from the next restart)"), &[&a]),
         "clean" if a == "all" => con(tr(2056, "Delete the old versions of everyone's packages (all the generations except the current one)"), &[]),
         _ => con(tr(2057, "Delete the old versions of everyone's packages (except the current one and the one before)"), &[]),
     }
@@ -532,7 +536,7 @@ mod pruebas {
 
     #[test]
     fn las_acciones_son_las_de_sesiones() {
-        let nombres: [&str; 18] = ["check", "kill", "log", "create", "delete", "restore", "join", "leave", "install", "upgrade", "rollback", "remove", "clean", "install-system", "set-zone", "linux-install", "linux-remove", "linux-sudo"];
+        let nombres: [&str; 19] = ["check", "kill", "log", "create", "delete", "restore", "join", "leave", "install", "upgrade", "rollback", "remove", "clean", "install-system", "set-zone", "linux-install", "linux-remove", "linux-sudo", "system-upgrade"];
         assert_eq!(ACCIONES.iter().map(|a| a.0).collect::<std::vec::Vec<_>>(), nombres);
     }
 
