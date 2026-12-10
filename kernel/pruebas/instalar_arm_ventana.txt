@@ -1,9 +1,19 @@
 # S32 en ARM: `make -C kernel prueba-instalar-arm-ventana`. La imagen de uso de virt en vivo, con un disco de Raspberry
 # Pi OS en el NVMe y sin plan sin manos: `tools/guion_instalar.py` entra como Ana, recorre el asistente de la ventana
 # "Instalar DashOS" y confirma con la contraseña de Ana.
+# S56, paso 1a: antes, la primera pantalla del pendrive (español y el teclado es); en el asistente, la zona y la cuenta;
+# y en el disco nuevo, los ajustes con la cuenta de Rosa (después, tools/prueba_instalador_arm.py lo arranca:
+# instalar_arm_instalado.txt).
+~[guardian] primera pantalla: elegidos idioma español y teclado es (
+~[sesiones] idioma y teclado del sistema, desde la primera pantalla:
 ~[guardian] entra Ana
+~[instalar] sistema nuevo: idioma español, teclado es, zona propuesta Europe/Madrid
+~[instalar] zona elegida: Europe/Madrid
+~[instalar] cuenta rosa (Rosa Muñoz), equipo dashos-
 ~[instalar] página resumen:
 ~[guardian] tanda en pantalla: instalar
 ~[instalador] un administrador confirmó el plan
 ~[instalador] copiando el sistema
+~[instalador] ajustes puestos
+~[instalar] cuenta rosa hecha, con su código de recuperación (en la pantalla)
 ~[instalar] DashOS está instalado

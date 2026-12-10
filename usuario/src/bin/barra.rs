@@ -2172,8 +2172,11 @@ fn principal() -> u64 {
                 pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);
             }
             (TECLADO, wl_keyboard::ev::KEYMAP) => {
+                // S56, paso 1a: las teclas, con la distribución que manda el compositor (la elegida).
                 if let Some(l) = c.juntador.tomar_llave() {
-                    dashos::cerrar(l);
+                    if let Some(Some(m)) = con_mapa_de_teclado(l, palabra(1), kit::teclado::mapa_de_xkb) {
+                        teclado.cambiar(m);
+                    }
                 }
             }
             // S10: con un menú abierto (su capa tiene el teclado), las teclas son suyas; y si el teclado se va, se cierra.

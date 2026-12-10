@@ -2666,6 +2666,27 @@ mod entrada {
         assert_eq!(pantalla[120 * 300 + 120], 0);
     }
 
+    /// S56, paso 1a: `sesiones` dice la distribución del teclado; los teclados que se piden después reciben ese mapa.
+    #[test]
+    fn aviso_de_teclado() {
+        let mut escena = Escena::new(Mem::default(), 0);
+        let mut m = [0u8; crate::escena::LARGO_AVISO_TECLADO];
+        m[0..4].copy_from_slice(&crate::escena::AVISO_TECLADO.to_le_bytes());
+        m[8..10].copy_from_slice(b"gb");
+        assert_eq!(escena.aviso_de_sesiones(0, &m), Some(crate::escena::AvisoSesiones::Teclado("gb")));
+        // De un cliente (con marca) o con un nombre que no hay, nada.
+        assert_eq!(escena.aviso_de_sesiones(5, &m), None);
+        m[8..10].copy_from_slice(b"xx");
+        assert_eq!(escena.aviso_de_sesiones(0, &m), None);
+        assert_eq!(escena.mapa_teclado.0, "gb");
+        let mut a = Conexion::new();
+        let ev = abrir(&mut escena, &mut a, 1, 100, 100);
+        let mapa = ev.iter().find(|e| (e.0, e.1) == (13, wl_keyboard::ev::KEYMAP)).expect("sin mapa");
+        let gb = crate::mapa_teclado("gb").unwrap();
+        assert_eq!(mapa.2[4..8], (gb.len() as u32).to_le_bytes());
+        assert_ne!(gb.len(), crate::MAPA_TECLADO.len());
+    }
+
     #[test]
     fn asiento_puntero_y_teclado() {
         let mut escena = Escena::new(Mem::default(), 0);

@@ -59,7 +59,7 @@ pub(super) static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // las variables de arranque de la NVRAM. Sirve "instalador" (la ventana y la orden del Shell).
     ("instalador", programa!("instalador"), &[("vivo-original", DATOS), ("variables", VARIABLES | OPCIONAL), ("hipervisor", MAQUINAS | OPCIONAL)], &["instalador", "nvme", "sata"]),
     // S32: la ventana "Instalar DashOS" (la misma que la orden `Instalar`), también solo en vivo.
-    ("instalar", programa!("instalar"), &[("vivo-original", DATOS)], &["ventanas", "instalador", "sesiones"]),
+    ("instalar", programa!("instalar"), &[("vivo-original", DATOS)], &["ventanas", "instalador", "sesiones", "archivos"]),
     // x86-gpu: la virtio-gpu (en QEMU, `virtio-vga`), como en `virt`: da sus cabezas al compositor por "ventanas" y la
     // pantalla del GOP queda de reserva. Al final, como en `inicio.rs`: las marcas de los demás no cambian. Con las
     // medidas del GOP, para que su primera cabeza tenga el modo que puso el firmware (y no el tamaño de la ventana de

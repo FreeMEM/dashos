@@ -387,6 +387,55 @@ def escenario_ventana(a):
     apuntar(bien, f"ventana: DashOS instalado desde el asistente (la salida, en {T}/salida-ventana.txt; capturas en {capturas})")
     apuntar("SIN MANOS" not in texto, "ventana: sin plan sin manos")
     comprobar(disco, huella)
+    if bien:
+        primer_arranque(disco, a, capturas)
+
+
+VER = os.path.join(RAIZ, "archivos", "herramientas", "target", "release", "ver")
+
+
+def primer_arranque(disco, a, capturas):
+    """S56, paso 1a: lo que el asistente dejó en el disco nuevo (desde el PC, con `ver`), y el disco instalado arrancado
+    con la imagen de uso (sin el pendrive: `archivos` sobre la partición de DashOS del NVMe), donde entra Rosa."""
+    leer = lambda ruta: subprocess.run([VER, disco, "tabla", ruta], capture_output=True).stdout.decode(errors="replace")
+    usuarios = leer("State/Accounts/usuarios")
+    nombres = [l.split(":")[0] for l in usuarios.splitlines() if l and not l.startswith("#")]
+    apuntar(nombres == ["rosa"], f"primer arranque: en el disco nuevo, solo la cuenta rosa (sin Ana ni Carla): {nombres}")
+    apuntar("Rosa Muñoz" in usuarios, "primer arranque: con su nombre completo")
+    grupos = leer("State/Accounts/grupos")
+    apuntar(any(l.startswith("admin:10:") and "rosa" in l.split(":")[2].split(",") for l in grupos.splitlines()), f"primer arranque: rosa es administradora: {grupos.strip()!r}")
+    zona = leer("Prefs/timezone").strip()
+    apuntar(zona == "Europe/Madrid", f"primer arranque: SYS:Prefs/timezone dice {zona!r}")
+    locale = leer("Prefs/Env-Archive/Sys/locale")
+    idiomas = next((l.split("=", 1)[1].strip() for l in locale.splitlines() if l.strip().startswith("languages")), "")
+    apuntar(idiomas.split(",")[0].strip() == "español", f"primer arranque: el idioma del sistema, español: {locale.strip()!r}")
+    teclado = leer("Prefs/Env-Archive/Sys/teclado").strip()
+    apuntar(teclado == "es", f"primer arranque: el teclado del sistema: {teclado!r}")
+    equipo = leer("Prefs/Network/hostname").strip()
+    apuntar(equipo.startswith("dashos-") and len(equipo) > 7, f"primer arranque: el nombre del equipo: {equipo!r}")
+    # La contraseña, nunca en claro: ni en el disco entero (DashFS y todo lo demás).
+    con_clave = False
+    with open(disco, "rb") as f:
+        resto = b""
+        while trozo := f.read(64 << 20):
+            if b"clave de Rosa" in resto + trozo:
+                con_clave = True
+                break
+            resto = trozo[-16:]
+    apuntar(not con_clave, "primer arranque: la contraseña de Rosa no está en claro en el disco")
+    # Y arrancado: entra Rosa, con su idioma y su teclado.
+    copia = os.path.join(T, "instalado-ventana.img")
+    run("cp", "--sparse=always", disco, copia)
+    guardar = os.path.join(T, "salida-instalado.txt")
+    env = dict(os.environ, GUARDAR=guardar, MEMORIA="3G", MAQUINA="highmem=off", ESPERA_FIN="10",
+               GUION=os.path.join(AQUI, "guion_instalar.py"), GUION_ENTRAR="rosa:clave de Rosa", GUION_CAPTURAS=capturas,
+               GUION_ERRORES=os.path.join(T, "guion-instalado.txt"),
+               QEMU_EXTRA="-device ramfb -device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0 -device usb-mouse,bus=xhci.0 "
+               f"-drive file={copia},if=none,id=nv,format=raw -device nvme,serial=raspberry,drive=nv")
+    env.pop("VIVO_IMG", None)
+    env.pop("VIVO_EXTRA", None)
+    r = subprocess.run([os.path.join(AQUI, "prueba_uefi.sh"), a[0], os.path.join(KERNEL, "pruebas", "instalar_arm_instalado.txt"), a[3]], env=env)
+    apuntar(r.returncode == 0, f"primer arranque: el disco instalado arranca y entra rosa, en español (la salida, en {guardar})")
 
 
 ESCENARIOS = {"bueno": escenario_bueno, "errores": escenario_errores, "pequeno": escenario_pequeno, "corte": escenario_corte,

@@ -464,7 +464,8 @@ PRUEBA_SHELL = "\n".join([
     "Setting country atlantida",
     'Setting language "../x"',
     "Setting theme morado",
-    "Setting zone Europe/London",
+    # S56, paso 1a: una zona que no hay no llega a pedir la confirmación de un administrador (la buena, sí: `set-zone`).
+    "Setting zone Mars/Olympus",
     "Setting zone",
     "Setting nada",
     "Copy LOCALE:Countries/españa.country ENV:roto QUIET",
@@ -1581,6 +1582,10 @@ with tempfile.TemporaryDirectory() as t:
     subprocess.run([duenos, fs, "0", "1:1", "camino=State/Services/sesiones"], check=True)
     subprocess.run([duenos, fs, "0", "1:1", "camino=" + REGISTROS], check=True)
     subprocess.run([duenos, fs, "0", "1:1", "camino=" + CUENTAS], check=True)
+    # S56, paso 1a: lo que escribe `sesiones` del sistema: el idioma y el teclado que se eligen al arrancar el pendrive
+    # (`Prefs/Env-Archive/Sys`) y la zona de `Setting zone` (`Prefs/timezone`).
+    subprocess.run([duenos, fs, "0", "1:1", "camino=Prefs/Env-Archive/Sys"], check=True)
+    subprocess.run([duenos, fs, "0", "1:1", "camino=Prefs/timezone"], check=True)
     if not USO:
         subprocess.run([duenos, fs, "0", "1001:1001", "camino=DeCarla"], check=True)
     subprocess.run([duenos, fs, "0", PAQUETES_UID, f"camino={PAQUETES_DISCO}"], check=True)

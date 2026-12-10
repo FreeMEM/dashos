@@ -306,6 +306,27 @@ impl Lamina {
     }
 }
 
+/// S56, paso 1a: dónde se mira el mapa de teclado que manda el compositor (`wl_keyboard.keymap`).
+pub const VA_MAPA_TECLADO: usize = 0x4e_0000_0000;
+
+/// Mira el mapa de teclado de un `wl_keyboard.keymap` (su llave, que se cierra, y su tamaño) con `f`, que lo recibe
+/// sin el 0 del final: así un cliente que traduce las teclas él mismo (`kit::teclado::mapa_de_xkb`) usa la distribución
+/// que eligió la persona. `None` si no hay mapa o no se puede proyectar.
+pub fn con_mapa_de_teclado<R>(llave: u32, tam: u32, f: impl FnOnce(&[u8]) -> R) -> Option<R> {
+    let r = if tam > 0 && dashos::memoria_proyectar(llave, VA_MAPA_TECLADO, false) == 0 {
+        let real = (dashos::memoria_tamano(llave).max(0) as usize).min(tam as usize);
+        // SAFETY: proyectada solo para leer en `VA_MAPA_TECLADO`, `real` bytes como mucho, y quitada antes de volver.
+        let texto = unsafe { core::slice::from_raw_parts(VA_MAPA_TECLADO as *const u8, real) };
+        let r = f(texto.strip_suffix(&[0]).unwrap_or(texto));
+        dashos::memoria_quitar(VA_MAPA_TECLADO);
+        Some(r)
+    } else {
+        None
+    };
+    dashos::cerrar(llave);
+    r
+}
+
 pub fn dormir() {
     let (a, b) = dashos::canal_crear();
     let t = dashos::temporizador_crear(b, 1_000, 0);

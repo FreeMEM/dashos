@@ -53,6 +53,19 @@ mod desenfoque;
 #[path = "../reloj.rs"]
 #[allow(dead_code)]
 mod reloj;
+// S56, paso 1a: la primera pantalla del pendrive en vivo (idioma y teclado), con los pasos del asistente.
+#[path = "../instalador/ajustes.rs"]
+#[allow(dead_code)]
+mod ajustes;
+#[allow(unused_imports)]
+mod cuentas {
+    pub use dashos::cuentas::*;
+}
+#[path = "../asistente.rs"]
+#[allow(dead_code)]
+mod asistente;
+#[path = "../primera_pantalla.rs"]
+mod primera_pantalla;
 #[path = "../dms_medidas.rs"]
 #[allow(dead_code)]
 mod dms_medidas;
@@ -181,6 +194,8 @@ fn principal() -> u64 {
         // Lo dice: en la imagen de usar, los códigos de recuperación no salen de su pantalla.
         let codigos = if CODIGOS.load(core::sync::atomic::Ordering::Relaxed) { "también en la consola (prueba)" } else { "solo en su pantalla" };
         println!("  [guardian] modo de uso: pantalla de entrada; los códigos de recuperación, {}", codigos);
+        // S56, paso 1a: en el pendrive en vivo, antes de nada, el idioma y el teclado.
+        primera_pantalla::si_toca(SESIONES);
         loop {
             if let Some(quien) = pantalla(None) {
                 println!("  [guardian] entra {}", quien);
@@ -1463,8 +1478,11 @@ fn preguntar_dentro(programa: &str, pregunta: &Pregunta, memoria: &mut u32) -> u
                 }
             }
             (TECLADO, wl_keyboard::ev::KEYMAP) => {
+                // S56, paso 1a: las teclas, con la distribución que manda el compositor (la elegida).
                 if let Some(l) = c.juntador.tomar_llave() {
-                    dashos::cerrar(l);
+                    if let Some(Some(m)) = con_mapa_de_teclado(l, palabra(1), kit::teclado::mapa_de_xkb) {
+                        teclado.cambiar(m);
+                    }
                 }
             }
             (TECLADO, wl_keyboard::ev::KEY) => {
@@ -3232,8 +3250,11 @@ fn pantalla_dentro(usuaria: Option<&str>, memoria: &mut u32) -> Option<String> {
                 repintar = true;
             }
             (TECLADO, wl_keyboard::ev::KEYMAP) => {
+                // S56, paso 1a: las teclas, con la distribución que manda el compositor (la elegida).
                 if let Some(l) = c.juntador.tomar_llave() {
-                    dashos::cerrar(l);
+                    if let Some(Some(m)) = con_mapa_de_teclado(l, palabra(1), kit::teclado::mapa_de_xkb) {
+                        teclado.cambiar(m);
+                    }
                 }
             }
             (PUNTERO, wl_pointer::ev::ENTER) => (rx, ry) = ((palabra(2) as i32) >> 8, (palabra(3) as i32) >> 8),

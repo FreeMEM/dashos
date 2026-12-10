@@ -13,8 +13,8 @@ hecho, salvo lo que se dice como existente.
 - Encoger Windows (`ntfsresize`) y Linux (`resize2fs`) en un dominio Linux pequeño (S35), con sus comprobaciones.
 - El asistente por pasos ("Instalar DashOS": bienvenida, disco, dónde, resumen, progreso y final) y la orden
   `Instalar`, con una sola confirmación de administrador.
-- Lo que falta: instalar encima de DashOS borra la partición entera, `Home:` incluido. No hay idioma, teclado, zona ni
-  cuenta en el asistente: el disco instalado arranca con las cuentas de la imagen.
+- Lo que falta: instalar encima de DashOS borra la partición entera, `Home:` incluido. (Idioma, teclado, zona y cuenta
+  en el asistente: hechos en el paso 1a.)
 
 ## 1. El primer arranque
 
@@ -38,6 +38,19 @@ nombre del equipo.
 
 Pasos: a) el asistente con idioma, teclado, zona y cuenta, escritos en el disco nuevo; b) la Bienvenida para la imagen
 de tarjeta; c) la red (Wi-Fi, cuando la haya).
+
+**Paso a), hecho** (2026-12-10, rama `primer-arranque`). La primera pantalla del pendrive la enseña `guardian` antes de
+la de entrada (`usuario/src/primera_pantalla.rs`): idioma (inglés de serie y los que tienen catálogo) y teclado (es, us,
+gb, de, fr) con su línea de prueba; `sesiones` los guarda como los del sistema y el compositor cambia el mapa de
+teclado en marcha. La ventana "Instalar DashOS" tiene dos páginas más antes del resumen: la zona (propuesta por el
+idioma, con buscador) y la cuenta (nombre, usuario, el nombre del equipo propuesto y la contraseña dos veces). Las
+páginas están en `usuario/src/asistente.rs`, para la Bienvenida. El instalador escribe en el disco nuevo
+`SYS:Prefs/timezone`, el idioma y el teclado del sistema, `Prefs/Network/hostname` y la cuenta, administradora, con su
+`Home:` y su idioma; quita Ana y Carla; la contraseña no se escribe. `Setting zone <zona>` cambia la zona con la
+confirmación de un administrador. El registro hacia fuera lleva el nombre del equipo. Prueba:
+`make -C kernel prueba-instalar-arm-ventana` (recorre todo y arranca el disco nuevo con la cuenta nueva).
+Queda: el resto de la ventana del instalador sigue en castellano (S53, paso 4); no se pregunta el país; la caja Amiga
+no recibe aún el teclado elegido; el texto de la primera pantalla va en inglés (`guardian` no lee catálogos).
 
 ## 2. Actualizar sin borrar
 

@@ -1,0 +1,7 @@
+# S56, paso 1a: `make -C kernel prueba-instalar-arm-ventana`, la segunda parte. El disco que dejó el asistente,
+# arrancado con la imagen de uso de virt (sin el pendrive): solo la cuenta del asistente, y `tools/guion_instalar.py`
+# (GUION_ENTRAR) entra con ella; su teclado y su idioma, los elegidos en la primera pantalla.
+~[sesiones] cuentas de State:Accounts: 1 (1 activas)
+~[guardian] entra rosa
+~[sesiones] teclado: es (de quien entra)
+~[sesiones] idioma de quien entra: español (de su Home:)

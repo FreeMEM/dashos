@@ -611,9 +611,53 @@ pub fn leer_cuentas(altas: u32, usuarios: &mut [u8], grupos: &mut [u8]) -> Resul
 /// hasta su largo y después se recorta. Así un corte de luz deja lo de antes o lo nuevo entero, nunca lo nuevo con el
 /// final de lo de antes (que podría devolver una línea borrada). El cajón 0755 y el fichero 0644: lo leen todos.
 pub fn guardar_cuenta(altas: u32, nombre: &[u8], texto: &[u8]) -> Result<(), Fallo> {
-    use dashos::cuentas as cu;
-    let raiz0 = cu::CAJON.rsplit_once('/').map_or("", |x| x.0);
-    let c = Cliente::abrir(altas, MARCA_CUENTAS, SESIONES_UID, raiz0.as_bytes(), b"", cu::CAJON.as_bytes(), VA_CUENTAS).ok_or(Fallo::Cajon)?;
+    guardar_entero(altas, dashos::cuentas::CAJON, nombre, texto)
+}
+
+/// S56, paso 1a: como `guardar_cuenta`, en otro cajón del disco que sea de `sesiones` (`Prefs/Env-Archive/Sys`, para el
+/// idioma y el teclado del sistema que se eligen al arrancar el pendrive; `Prefs`, para la zona de `Setting zone`).
+pub fn guardar_sistema(altas: u32, cajon: &str, nombre: &[u8], texto: &[u8]) -> Result<(), Fallo> {
+    guardar_entero(altas, cajon, nombre, texto)
+}
+
+/// S56, paso 1a: escribe entero un fichero de `sesiones` que ya está en un cajón que no es suyo (`Prefs/timezone`, de
+/// `Setting zone`: `Prefs` es del sistema). Sin el fichero, o si no es de `sesiones`, no se escribe.
+pub fn guardar_suyo(altas: u32, cajon: &str, nombre: &[u8], texto: &[u8]) -> Result<(), Fallo> {
+    let c = Cliente::abrir_como(altas, MARCA_CUENTAS, SESIONES_UID, 0, cajon.as_bytes(), VA_CUENTAS).ok_or(Fallo::Cajon)?;
+    let r_ = (|| {
+        let (e, asa, _, _) = c.orden(a::BUSCAR, 0, 0, 0, nombre);
+        if e != a::BIEN {
+            return Err(Fallo::Disco(e));
+        }
+        if !c.es_suyo(asa) {
+            c.orden(a::CERRAR, asa, 0, 0, b"");
+            return Err(Fallo::Ajeno);
+        }
+        let v = c.ventana();
+        if texto.len() > v.len() {
+            c.orden(a::CERRAR, asa, 0, 0, b"");
+            return Err(Fallo::Disco(a::SIN_SITIO));
+        }
+        v[..texto.len()].copy_from_slice(texto);
+        let (e, _, escrito, _) = c.orden(a::ESCRIBIR, asa, 0, texto.len() as u64, b"");
+        let recortado = if e == a::BIEN { c.orden(a::TAMANO, asa, texto.len() as u64, 0, b"").0 } else { a::BIEN };
+        c.orden(a::CERRAR, asa, 0, 0, b"");
+        c.orden(a::VACIAR, 0, 0, 0, b"");
+        if e != a::BIEN || escrito != texto.len() as u64 {
+            return Err(Fallo::Disco(if e != a::BIEN { e } else { a::LLENO }));
+        }
+        if recortado != a::BIEN {
+            return Err(Fallo::Disco(recortado));
+        }
+        Ok(())
+    })();
+    c.cerrar(altas);
+    r_
+}
+
+fn guardar_entero(altas: u32, cajon: &str, nombre: &[u8], texto: &[u8]) -> Result<(), Fallo> {
+    let raiz0 = cajon.rsplit_once('/').map_or("", |x| x.0);
+    let c = Cliente::abrir(altas, MARCA_CUENTAS, SESIONES_UID, raiz0.as_bytes(), b"", cajon.as_bytes(), VA_CUENTAS).ok_or(Fallo::Cajon)?;
     let r_ = (|| {
         c.orden(a::PROTEGER, 1, 0, 0o755, b"");
         let (e, asa, tam, _) = c.orden(a::BUSCAR, 1, 0, 0, nombre);

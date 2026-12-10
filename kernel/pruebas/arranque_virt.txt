@@ -789,7 +789,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] Setting: country: atlantida: there is no LOCALE:Countries/atlantida.country (List LOCALE:Countries shows the ones there are). Nothing was changed
 ~│   [shell] Setting: language: "../x" is not a valid language (or there are more than 10). Nothing was changed
 ~│   [shell] Setting: theme: "morado" is not valid: light, dark. Nothing was changed
-~│   [shell] Setting: zone is a machine setting (SYS:Prefs/timezone): changing it needs guardian to confirm, and this command cannot ask yet. Nothing was changed
+~│   [shell] Setting: zone: Mars/Olympus is not a time zone DashOS knows (Setting zone shows the one in use). Nothing was changed
 ~│   [shell] zone: Europe/Madrid (SYS:Prefs/timezone)
 ~│   [shell] Setting: nada: there is no setting with that name (Setting LIST shows them; or file.key)
 ~│   [shell] Setting: ENV:roto: not text; using the default

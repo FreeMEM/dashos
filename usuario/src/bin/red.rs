@@ -958,7 +958,7 @@ impl Servicio {
         let t = unsafe { core::slice::from_raw_parts(VA_REGISTRO as *const u8, largo) };
         let mut m = [0u8; dashos::syslog::MAX_MENSAJE];
         for linea in t.split(|&c| c == b'\n').filter(|l| !l.is_empty()) {
-            let n = dashos::syslog::mensaje(linea, &mut m);
+            let n = dashos::syslog::mensaje_de(linea, &equipo(), &mut m);
             if n == 0 {
                 continue;
             }
@@ -1739,6 +1739,23 @@ struct Nombres {
     registro: Option<([u8; 4], u16)>,
 }
 
+/// S56, paso 1a: el nombre del equipo (`Prefs/Network/hostname`), para el registro hacia fuera; vacío, el de serie.
+static EQUIPO: [core::sync::atomic::AtomicU8; 63] = [const { core::sync::atomic::AtomicU8::new(0) }; 63];
+static EQUIPO_LARGO: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+fn poner_equipo(e: &[u8]) {
+    let n = e.len().min(63);
+    for (k, &c) in e[..n].iter().enumerate() {
+        EQUIPO[k].store(c, core::sync::atomic::Ordering::Relaxed);
+    }
+    EQUIPO_LARGO.store(n, core::sync::atomic::Ordering::Release);
+}
+
+fn equipo() -> Vec<u8> {
+    let n = EQUIPO_LARGO.load(core::sync::atomic::Ordering::Acquire);
+    EQUIPO[..n].iter().map(|c| c.load(core::sync::atomic::Ordering::Relaxed)).collect()
+}
+
 /// La respuesta a `RESOLVER` por `aviso`, que se cierra (0: nadie espera).
 fn responder(aviso: u32, estado: i32, dirs: &[[u8; 16]], ttl: u32, origen: u32) {
     if aviso == 0 {
@@ -1790,6 +1807,11 @@ impl Nombres {
                 }
                 fichero_hora = aj.leer("hora", 256);
                 n.registro = aj.leer("registro", 1024).ok().and_then(|t| dashos::syslog::destino(&t));
+                // S56, paso 1a: el nombre del equipo (lo pone el instalador), para el registro hacia fuera.
+                if let Some(e) = aj.leer("hostname", 256).ok().as_deref().and_then(dashos::syslog::equipo) {
+                    poner_equipo(e);
+                    println!("  [red] nombre del equipo: {}", core::str::from_utf8(e).unwrap_or("?"));
+                }
             }
         }
         match n.registro {

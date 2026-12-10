@@ -747,6 +747,8 @@ pub struct Escena<M: Memorias> {
     pestana_desarrollo: marca::Pestana,
     /// S6b, S36: los clientes de una aplicación en modo de desarrollo (lo dice `sesiones`, `AVISO_DESARROLLO`).
     pub de_desarrollo: Vec<Cliente>,
+    /// S56, paso 1a: el mapa de teclado que reciben los teclados nuevos (`AVISO_TECLADO`; de serie, el español) y su nombre.
+    pub mapa_teclado: (&'static str, &'static [u8]),
     /// S29: si pegar (`receive`) pide una tecla o un clic reciente en el programa (`portapapeles::PEGAR_MS`); el
     /// compositor del PC, sin teclado ni ratón, lo quita. Y a quién se le negó, para que quien atiende lo diga.
     pub pegar_con_entrada: bool,
@@ -789,6 +791,11 @@ pub const LARGO_AVISO_PODER: usize = 24;
 /// (u32) y marca (u64): 16 bytes.
 pub const AVISO_DESARROLLO: u32 = 0x5536_0020;
 pub const LARGO_AVISO_DESARROLLO: usize = 16;
+/// S56, paso 1a: la distribución del teclado (la del sistema al arrancar, la de quien entra después): orden, 0 (u32) y su
+/// nombre de xkb (`es`, `us`...), con ceros detrás, en 8 bytes: 16 bytes. Lo que se conecte después recibe ese mapa (los
+/// clientes que ya tienen teclado se quedan con el suyo hasta que pidan otro).
+pub const AVISO_TECLADO: u32 = 0x5536_0030;
+pub const LARGO_AVISO_TECLADO: usize = 16;
 /// El primer usuario de una persona (los de debajo son del sistema).
 pub const PRIMERA_PERSONA: u32 = 1000;
 
@@ -802,6 +809,8 @@ pub enum AvisoSesiones {
     Poder { marca: Cliente, antes: u32, despues: u32 },
     /// S6b, S36: un cliente en modo de desarrollo.
     Desarrollo { marca: Cliente },
+    /// S56: la distribución del teclado de ahora.
+    Teclado(&'static str),
 }
 
 /// Un aviso de inactividad pedido (U3).
@@ -986,6 +995,7 @@ impl<M: Memorias> Escena<M> {
             neon_a_la_vista: false,
             pestana_desarrollo: marca::Pestana::de_pixeles(marca::TEXTO_DESARROLLO, marca::COLOR_DESARROLLO, marca::TINTA_DESARROLLO),
             de_desarrollo: Vec::new(),
+            mapa_teclado: ("es", crate::MAPA_TECLADO),
             pegar_con_entrada: true,
             pegados_negados: Vec::new(),
             cx: Default::default(),
@@ -1291,6 +1301,13 @@ impl<M: Memorias> Escena<M> {
                 }
                 self.danos.push(Rect { x: 0, y: 0, w: i32::MAX / 2, h: i32::MAX / 2 });
                 return Some(AvisoSesiones::Desarrollo { marca: cliente });
+            }
+            // S56: no cambia quién se ve: vuelve sin recomponer.
+            (AVISO_TECLADO, LARGO_AVISO_TECLADO) => {
+                let nombre = core::str::from_utf8(&m[8..16]).unwrap_or("").trim_end_matches('\0');
+                let m = crate::MAPAS_TECLADO.iter().find(|x| x.0 == nombre)?;
+                self.mapa_teclado = (m.0, m.1);
+                return Some(AvisoSesiones::Teclado(m.0));
             }
             (AVISO_PODER, LARGO_AVISO_PODER) => {
                 let cliente = u64::from_le_bytes(m[8..16].try_into().unwrap());
@@ -2559,8 +2576,9 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                     yo.teclados.push(id);
                     // El mapa de teclado de xkb (G2), en una memoria de solo lectura; si no se puede, sin mapa
                     // (no_keymap), con una llave vacía, como pide el evento.
-                    if let Some(llave) = mem.llave_con(crate::MAPA_TECLADO) {
-                        con.salida.empezar(id, wl_keyboard::ev::KEYMAP).uint(1).llave(llave).uint(crate::MAPA_TECLADO.len() as u32).fin();
+                    let mapa = escena.mapa_teclado.1;
+                    if let Some(llave) = mem.llave_con(mapa) {
+                        con.salida.empezar(id, wl_keyboard::ev::KEYMAP).uint(1).llave(llave).uint(mapa.len() as u32).fin();
                     } else if let Some(llave) = mem.llave_vacia() {
                         con.salida.empezar(id, wl_keyboard::ev::KEYMAP).uint(0).llave(llave).uint(0).fin();
                     }
