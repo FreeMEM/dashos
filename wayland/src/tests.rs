@@ -1970,7 +1970,7 @@ mod entrada {
             Global { nombre: 3, interfaz: &tablas::XDG_WM_BASE, version: 6 },
             Global { nombre: 4, interfaz: &tablas::WL_SEAT, version: 7 },
             Global { nombre: 5, interfaz: &tablas::EXT_IDLE_NOTIFIER_V1, version: 2 },
-            Global { nombre: 6, interfaz: &tablas::DASHOS_TEMA_V1, version: 5 },
+            Global { nombre: 6, interfaz: &tablas::DASHOS_TEMA_V1, version: 10 },
         ]
     }
 
@@ -2277,6 +2277,55 @@ mod entrada {
             escena.tecla(0xE3, true);
             escena.tecla(0x04, true);
             assert!(escena.avisos_panel.is_empty());
+        }
+    }
+
+    /// S57: Super+W abre el selector de fondos: solo lo recibe quien está en `abren_fondos`, con el nombre de la salida
+    /// del cursor; la W no llega a la ventana. Sin selector, la tecla sigue a la ventana, como antes.
+    #[test]
+    fn super_w_pide_el_selector_de_fondos() {
+        for con_ventana in [true, false] {
+            let mut escena = Escena::new(Mem::default(), 0);
+            let mut v = Conexion::new();
+            if con_ventana {
+                abrir(&mut escena, &mut v, 1, 100, 100);
+            }
+            let (mut otro, mut selector) = (Conexion::new(), Conexion::new());
+            for (con, c) in [(&mut otro, 2), (&mut selector, 3)] {
+                let mut e = Escritor::new();
+                e.empezar(1, wl_display::req::GET_REGISTRY).uint(2).fin();
+                e.empezar(2, wl_registry::req::BIND).uint(6).texto(Some("dashos_tema_v1")).uint(10).uint(60).fin();
+                mandar(&mut escena, con, c, &e);
+            }
+            // Sin nadie que lo abra: la W llega a la ventana (si la hay) y no hay aviso.
+            escena.tecla(0xE3, true);
+            let ev = escena.tecla(0x1A, true);
+            assert_eq!(ev.iter().any(|e| matches!(e.1, Entrada::Tecla { codigo: 17, .. })), con_ventana);
+            assert!(escena.avisos_fondos.is_empty());
+            escena.tecla(0x1A, false);
+            escena.abren_fondos.push(3);
+            let ev = escena.tecla(0x1A, true);
+            assert!(!ev.iter().any(|e| matches!(e.1, Entrada::Tecla { codigo: 17, .. })), "la W llegó a la ventana: {ev:?}");
+            let avisos = core::mem::take(&mut escena.avisos_fondos);
+            assert_eq!(avisos.len(), 1, "con ventana: {con_ventana}");
+            assert_eq!((avisos[0].0, avisos[0].1), (3, 60));
+            assert_eq!(avisos[0].2, escena.salidas.first().map_or(alloc::string::String::new(), |o| o.nombre.clone()));
+            // El aviso, por el protocolo: con la versión 10 sale, con el nombre de la salida.
+            let _ = selector.sacar();
+            avisar_fondos(&mut selector, 60, &avisos[0].2);
+            let ev = eventos(&selector.sacar());
+            assert_eq!(ev.iter().map(|x| (x.0, x.1)).collect::<Vec<_>>(), [(60, crate::tablas::dashos_tema_v1::ev::FONDOS)]);
+            escena.tecla(0x1A, false);
+            escena.tecla(0xE3, false);
+            // Sin Super, nada.
+            escena.tecla(0x1A, true);
+            assert!(escena.avisos_fondos.is_empty());
+            escena.tecla(0x1A, false);
+            // Si el selector se va, nadie más lo recibe.
+            escena.adios(3);
+            escena.tecla(0xE3, true);
+            escena.tecla(0x1A, true);
+            assert!(escena.avisos_fondos.is_empty());
         }
     }
 
