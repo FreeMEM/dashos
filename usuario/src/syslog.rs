@@ -59,6 +59,20 @@ pub fn destino(texto: &[u8]) -> Option<([u8; 4], u16)> {
 /// El mensaje de syslog de una línea del registro (sin su salto). Devuelve cuánto ocupa en `sal`; 0 si la línea no
 /// tiene los campos del registro.
 pub fn mensaje(linea: &[u8], sal: &mut [u8; MAX_MENSAJE]) -> usize {
+    mensaje_de(linea, MAQUINA.as_bytes(), sal)
+}
+
+/// S56, paso 1a: el nombre del equipo de `Prefs/Network/hostname` (lo escribe el instalador): su primera palabra, si es
+/// una etiqueta de DNS (de 1 a 63 letras sin acentos, cifras o `-`, sin `-` en los bordes), en minúsculas.
+pub fn equipo(t: &[u8]) -> Option<&[u8]> {
+    let linea = t.split(|&c| c == b'\n').map(|l| l.trim_ascii()).find(|l| !l.is_empty() && !l.starts_with(b"#"))?;
+    let p = linea.split(|c| c.is_ascii_whitespace()).next()?;
+    let vale = p.len() <= 63 && p.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') && p[0] != b'-' && p[p.len() - 1] != b'-';
+    vale.then_some(p)
+}
+
+/// Como `mensaje`, con el nombre del equipo que se dé (el de `Prefs/Network/hostname`; sin él, `MAQUINA`).
+pub fn mensaje_de(linea: &[u8], maquina: &[u8], sal: &mut [u8; MAX_MENSAJE]) -> usize {
     let linea = linea.strip_suffix(b"\n").unwrap_or(linea);
     let mut campos = linea.splitn(5, |&b| b == b' ');
     let (Some(hora), Some(programa), Some(_usuario), Some(clase), Some(texto)) = (campos.next(), campos.next(), campos.next(), campos.next(), campos.next()) else {
@@ -74,7 +88,8 @@ pub fn mensaje(linea: &[u8], sal: &mut [u8; MAX_MENSAJE]) -> usize {
     let programa: &[u8] = if campo(programa, 48) { programa } else { b"-" };
     let clase: &[u8] = if campo(clase, 32) { clase } else { b"-" };
     let mut o = 0;
-    for parte in [b"<14>1 " as &[u8], hora, b" ", MAQUINA.as_bytes(), b" ", programa, b" - ", clase, b" - ", texto] {
+    let maquina: &[u8] = if maquina.is_empty() { MAQUINA.as_bytes() } else { maquina };
+    for parte in [b"<14>1 " as &[u8], hora, b" ", maquina, b" ", programa, b" - ", clase, b" - ", texto] {
         let n = parte.len().min(MAX_MENSAJE - o);
         sal[o..o + n].copy_from_slice(&parte[..n]);
         o += n;
@@ -85,6 +100,18 @@ pub fn mensaje(linea: &[u8], sal: &mut [u8; MAX_MENSAJE]) -> usize {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn nombre_del_equipo() {
+        assert_eq!(equipo(b"dashos-k3f9\n"), Some(&b"dashos-k3f9"[..]));
+        assert_eq!(equipo(b"# el de Ana\n  pc-ana  \n"), Some(&b"pc-ana"[..]));
+        assert_eq!(equipo(b"PC\n"), None);
+        assert_eq!(equipo(b"-pc\n"), None);
+        assert_eq!(equipo(b""), None);
+        let mut m = [0u8; MAX_MENSAJE];
+        let n = mensaje_de(b"2026-12-03T12:16:28Z red sistema info hola", b"pc-ana", &mut m);
+        assert!(m[..n].starts_with(b"<14>1 2026-12-03T12:16:28Z pc-ana red - info - hola"), "{:?}", core::str::from_utf8(&m[..n]));
+    }
 
     #[test]
     fn destinos() {
