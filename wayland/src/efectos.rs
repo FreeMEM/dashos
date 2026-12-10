@@ -230,9 +230,9 @@ pub const MAX_TEXTO: usize = 4096;
 pub const MAX_PX_ANIMACION: i64 = 400_000;
 
 /// S58: si una ventana de `r` cabe en `MAX_PX_ANIMACION` para crecer y encoger (con lo que se pasa una curva que
-/// rebota, hasta un 10 % por lado).
+/// rebota, un 5 % por lado; si se pasa más, se pinta a su tamaño: `cuadros_apariciones`).
 pub fn cabe_animada(r: Rect) -> bool {
-    r.w > 0 && r.h > 0 && r.w as i64 * r.h as i64 * 121 / 100 <= MAX_PX_ANIMACION
+    r.w > 0 && r.h > 0 && r.w as i64 * r.h as i64 * 110 / 100 <= MAX_PX_ANIMACION
 }
 
 /// S58: `n` bytes a cero, o `None` si no hay memoria (sin pánico: el cuadro va sin animar).

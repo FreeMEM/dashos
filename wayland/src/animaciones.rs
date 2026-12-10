@@ -362,7 +362,9 @@ impl<M: Memorias> Escena<M> {
                 ligeras.push(CuadroAparicion { ventana: a.ventana, rect: r, px: Vec::new(), opacidad, ligera: true });
                 self.danos.push(r);
             } else {
-                out.push((k, efectos::rect_crecer(r, escala), opacidad));
+                // Lo que se pase del tope de memoria (una curva que rebota mucho), a su tamaño.
+                let d = efectos::rect_crecer(r, escala);
+                out.push((k, if d.w as i64 * d.h as i64 > efectos::MAX_PX_ANIMACION { r } else { d }, opacidad));
             }
             k += 1;
         }

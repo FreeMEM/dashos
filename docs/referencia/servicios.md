@@ -230,7 +230,7 @@ en %, `colors` = `theme` o `#rrggbb,#rrggbb[,#rrggbb]`), más `profile` (`vivid`
 entiende se salta. Lo que pinta el compositor: `tiling.scroll` y `windows.move` (`slide`: las ventanas de la tira van a su
 sitio por la curva, con rebote si el muelle está poco amortiguado; mientras, su sitio es el que se ve), `windows.open` y
 `windows.close` (`grow`: escalada desde su centro, del `scale` % a entera, y fundiéndose; `fade`; `flash`; una
-ventana de más de unos 330.000 píxeles, como las del mosaico a 1920 x 1080, no crece: se funde, y al cerrarse se va
+ventana de más de unos 360.000 píxeles, como las del mosaico a 1920 x 1080, no crece: se funde, y al cerrarse se va
 sin más, porque cada cuadro de crecer lleva una copia y el compositor tiene 16 MB),
 `workspaces.switch` (`slide-fade`, `slide`, `fade`: en vertical), `borders.active` (`spin`: un degradado alrededor de la
 ventana con el teclado, 3 px por fuera, que da una vuelta cada `duration`; `solid`) y `borders.always` (el borde de las
