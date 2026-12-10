@@ -1,0 +1,91 @@
+; Los textos de wallpapers (versión 1), de usuario/src/bin/wallpapers.rs
+; Hecho con tools/catalogo.py cd: no se edita a mano.
+;
+MSG_1 (1//)
+red
+MSG_2 (2//)
+orange
+MSG_3 (3//)
+yellow
+MSG_4 (4//)
+lime
+MSG_5 (5//)
+green
+MSG_6 (6//)
+spring green
+MSG_7 (7//)
+cyan
+MSG_8 (8//)
+azure
+MSG_9 (9//)
+blue
+MSG_10 (10//)
+violet
+MSG_11 (11//)
+magenta
+MSG_12 (12//)
+rose
+MSG_13 (13//)
+grey
+MSG_14 (14//)
+Wallpapers
+MSG_15 (15//)
+Strips
+MSG_16 (16//)
+Grid
+MSG_17 (17//)
+Honeycomb
+MSG_18 (18//)
+Random (R)
+MSG_19 (19//)
+Type to search
+MSG_20 (20//)
+All folders
+MSG_21 (21//)
+Home
+MSG_22 (22//)
+System
+MSG_23 (23//)
+Animated
+MSG_24 (24//)
+All types
+MSG_25 (25//)
+Pictures
+MSG_26 (26//)
+Any date
+MSG_27 (27//)
+This week
+MSG_28 (28//)
+This month
+MSG_29 (29//)
+This year
+MSG_30 (30//)
+By name
+MSG_31 (31//)
+By colour
+MSG_32 (32//)
+Newest first
+MSG_33 (33//)
+★ Favourites
+MSG_34 (34//)
+Fills the screen
+MSG_35 (35//)
+Slideshow: off
+MSG_36 (36//)
+Slideshow: every {} min
+MSG_37 (37//)
+Shuffled
+MSG_38 (38//)
+In order
+MSG_39 (39//)
+From the folder
+MSG_40 (40//)
+From favourites
+MSG_41 (41//)
+From this filter
+MSG_42 (42//)
+Each screen its own
+MSG_43 (43//)
+Enter keeps it · Shift+Enter: every screen · Esc goes back · Tab: view · F: favourite · R: random
+MSG_44 (44//)
+No wallpaper matches

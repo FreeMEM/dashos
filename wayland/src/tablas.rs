@@ -1061,7 +1061,7 @@ pub mod ext_idle_notification_v1 {
 
 pub static DASHOS_TEMA_V1: Interface = Interface {
     name: "dashos_tema_v1",
-    version: 9,
+    version: 10,
     requests: &[
         Message { name: "destroy", since: 1, destructor: true, args: &[] },
         Message { name: "poner", since: 1, destructor: false, args: &[Arg { name: "color", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "oscuro", kind: Kind::Uint, nullable: false, interface: None }] },
@@ -1087,6 +1087,7 @@ pub static DASHOS_TEMA_V1: Interface = Interface {
         Message { name: "espacios", since: 4, destructor: false, args: &[Arg { name: "actual", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "ocupados", kind: Kind::Uint, nullable: false, interface: None }] },
         Message { name: "volumen", since: 4, destructor: false, args: &[Arg { name: "paso", kind: Kind::Int, nullable: false, interface: None }] },
         Message { name: "estado", since: 5, destructor: false, args: &[Arg { name: "red", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "nivel", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "silencio", kind: Kind::Uint, nullable: false, interface: None }] },
+        Message { name: "fondos", since: 10, destructor: false, args: &[Arg { name: "salida", kind: Kind::Str, nullable: false, interface: None }] },
     ],
 };
 
@@ -1117,6 +1118,8 @@ pub mod dashos_tema_v1 {
         pub const ESPACIOS: u16 = 6;
         pub const VOLUMEN: u16 = 7;
         pub const ESTADO: u16 = 8;
+        /// S57: Super+W, al selector de fondos, con el nombre de la salida del cursor.
+        pub const FONDOS: u16 = 9;
     }
 }
 

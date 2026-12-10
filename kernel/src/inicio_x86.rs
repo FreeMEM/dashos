@@ -129,6 +129,8 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("red-prueba", programa!("red-prueba"), &[], &["red", "red-escuchar"]),
     ("sin-red", programa!("sin-red"), &[], &[]),
     ("panel", programa!("panel"), &[], &["ventanas", "sesiones", "centro", "sonido", "red-estado", "avisos"]),
+    // S57: el selector de fondos (Amiga+W). Llaves: 1 ventanas, 2 archivos y 3 sesiones.
+    ("wallpapers", programa!("wallpapers"), &[], &["ventanas", "archivos", "sesiones"]),
     ("caida", programa!("caida"), &[], &["caida"]),
     ("caida-cliente", programa!("hola"), &[], &["caida"]),
     ("explorador", programa!("explorador"), &[], &["ventanas", "archivos", "sesiones", "explorador"]),

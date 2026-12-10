@@ -2791,6 +2791,11 @@ fi
 if [ -n "${FONDOS_CAPTURAS:-}" ]; then
     python3 -I "$(dirname "$0")/guion_fondos.py" "$MONITOR" "$SEGUNDOS" "$SALIDA" "$FONDOS_CAPTURAS" >/dev/null 2>&1 &
 fi
+# S57: con SELECTOR_CAPTURAS=prefijo, `tools/guion_selector.py` entra y usa el selector de fondos (Amiga+W): las tres
+# vistas, la vista previa, el color, buscar, quedarse con uno y volver (`make arranque-virt-selector`).
+if [ -n "${SELECTOR_CAPTURAS:-}" ]; then
+    python3 -I "$(dirname "$0")/guion_selector.py" "$MONITOR" "$SEGUNDOS" "$SALIDA" "$SELECTOR_CAPTURAS" >/dev/null 2>&1 &
+fi
 # El Shell nativo en pantalla: con SHELL_CAPTURAS=prefijo, `tools/guion_shell.py` entra, abre el Shell desde el
 # lanzador, teclea en él y lo captura en cada momento (`make arranque-virt-shell`).
 if [ -n "${SHELL_CAPTURAS:-}" ]; then

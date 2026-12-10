@@ -361,6 +361,10 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     #[cfg(feature = "virt")]
     // S27, oleada 3: también "avisos", para el "no molestar" de su mosaico (el servicio solo le deja eso y mirarlo).
     ("panel", programa!("panel"), &[], &["ventanas", "sesiones", "centro", "sonido", "red-estado", "avisos"]),
+    // S57: el selector de fondos (Amiga+W), con el poder de las capas; lee los fondos y escribe sus miniaturas en su
+    // `Home:Apps/wallpapers`. Llaves: 1 ventanas, 2 archivos y 3 sesiones (la tabla de nombres y `ENV:`).
+    #[cfg(feature = "virt")]
+    ("wallpapers", programa!("wallpapers"), &[], &["ventanas", "archivos", "sesiones"]),
     // Un servicio que se cae a propósito (E6), solo en `virt`: `inicio` lo relanza tres veces y lo deja.
     #[cfg(all(feature = "virt", not(feature = "uso")))]
     ("caida", programa!("caida"), &[], &["caida"]),

@@ -1578,6 +1578,8 @@ fn apariencia(_ap: &Apariencia, _cajas: &Ajuste) -> (Vec<String>, Vec<String>) {
         }
     }
     l.push(herramienta);
+    // S57: y el selector de fondos (Amiga+W), la última.
+    l.push(String::from(tr(1011, "Desktop wallpapers: open the selector (Amiga+W)…")));
     (l, lista)
 }
 
@@ -4516,7 +4518,14 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                             cambio = true;
                         }
                         // Rama `fondos`: la herramienta de fondos (la última fila). La abre `fondo`, encima de todo.
-                        k if k as usize + 1 == FILAS_FIJAS + lineas_registro.len() && lineas_registro.last().is_some_and(|l| l.starts_with(tr(240, "Desktop wallpapers: open the wallpaper tool…"))) => {
+                        // S57: el selector de fondos (la última fila): lo abre `wallpapers`, al ver la petición en
+                        // `ENV:Desktop/wallpaper-request`.
+                        k if k as usize + 1 == FILAS_FIJAS + lineas_registro.len() && lineas_registro.last().is_some_and(|l| l.starts_with(tr(1011, "Desktop wallpapers: open the selector (Amiga+W)…"))) => {
+                            let texto = alloc::format!("# What asks the wallpaper programs for something (written and read, never saved).\nrequest = selector {}\n", dashos::ahora_us());
+                            let r = escribir_env("Desktop/wallpaper-request", texto.as_bytes());
+                            println!("  [centro] Apariencia: abre el selector de fondos: {}", match r { Ok(_) => String::from("0"), Err(e) => e });
+                        }
+                        k if k as usize + 2 == FILAS_FIJAS + lineas_registro.len() && lineas_registro.iter().rev().nth(1).is_some_and(|l| l.starts_with(tr(240, "Desktop wallpapers: open the wallpaper tool…"))) => {
                             let (estado, ..) = al_fondo("abrir");
                             println!("  [centro] Apariencia: abre la herramienta de fondos: {}", estado);
                         }

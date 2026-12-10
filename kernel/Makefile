@@ -313,6 +313,16 @@ arranque-virt-fondos: virt-uso $(DISCO_NVME)
 	@cat target/fondos/fondos.guion.txt
 	mkdir -p $(FONDOS_FUERA)/$(or $(DASHOS_PANTALLA),800x600) && cp target/fondos/*.png $(FONDOS_FUERA)/$(or $(DASHOS_PANTALLA),800x600)/ 2>/dev/null; true
 
+# S57 (lo pidió el usuario): el selector de fondos (`wallpapers`, Amiga+W), con `tools/guion_selector.py` y la imagen de
+# usar: las tres vistas, la vista previa, el filtro por color, buscar, quedarse con uno y volver; capturas en
+# target/selector/ (PNG). A 1280 × 800 si no se dice otra cosa (DASHOS_PANTALLA).
+arranque-virt-selector: virt-uso $(DISCO_NVME)
+	cd ../uefi && DASHOS_PANTALLA=$(or $(DASHOS_PANTALLA),1280x800) DASHOS_NUCLEO=$(abspath $(VIRT_USO)) cargo build --release
+	rm -rf target/selector && mkdir -p target/selector
+	DASHOS_PREFS="$(or $(DASHOS_PREFS),fondo=atardecer.png)" python3 ../tools/disco_archivos.py target/selector/disco.img $(DASHFS_AR)
+	GUARDAR=$(abspath target/salida_virt_selector.txt) SELECTOR_CAPTURAS=$(abspath target/selector/selector) SELECTOR_ANCHO=$(firstword $(subst x, ,$(or $(DASHOS_PANTALLA),1280x800))) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb $(USB_QEMU) -drive file=$(abspath target/selector/disco.img),if=none,id=nv,format=raw,discard=unmap -device nvme,serial=dashos,drive=nv" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_selector.txt 900
+	@cat target/selector/selector.guion.txt
+
 # La imagen para usar a mano (`tools/qemu_a_mano.sh`): `virt` con `uso`, sin los programas de prueba y con la pantalla
 # de entrada de verdad. No es una prueba: nada la comprueba.
 VIRT_USO := target/kernel8-virt-uso.img
@@ -1028,7 +1038,7 @@ FUNCIONES_X86 := archivos,ventanas,sonido,red,imagenes,ordenes,relevo
 RELEVO_PATCH := $(if $(RELEVO_DIR),--config 'patch."https://github.com/FreeMEM/RelevoJIT".relevo.path="$(abspath $(RELEVO_DIR))"')
 # X7, paso 4: los de `arranque-virt` (`inicio.rs` con `virt`) que no son de ARM, más los controladores de un PC. `paq`
 # sale de `ordenes/`, como en ARM. Y los programas del disco de la prueba (`tools/disco_archivos.py`), también de x86.
-SERVICIOS_X86 := inicio consola compositor xhci nvme disco ahci disco-sata archivos comprobador eco sesiones red virtio-red intel-red rtl-red fondo centro guardian pide entrada ficheros imagen adf-prueba ventana-a ventana-b ajustes sonido avisos barra dock avisador virtio-sonido hda tono-a tono-b selector hostil presa red-gloton red-prueba sin-red panel caida explorador workbench hola virtio-gpu presion sin-maquina espia hora commodity-prueba mezclador
+SERVICIOS_X86 := inicio consola compositor xhci nvme disco ahci disco-sata archivos comprobador eco sesiones red virtio-red intel-red rtl-red fondo centro guardian pide entrada ficheros imagen adf-prueba ventana-a ventana-b ajustes sonido avisos barra dock avisador virtio-sonido hda tono-a tono-b selector hostil presa red-gloton red-prueba sin-red panel wallpapers caida explorador workbench hola virtio-gpu presion sin-maquina espia hora commodity-prueba mezclador
 DISCO_PROGRAMAS_PRUEBA_X86 := pide cambio ram avisa guarda espera blanker nocapslock
 
 # X5c: el firmware del PHY de la RTL8125B (`rtl8125b-2.fw` de linux-firmware), si este sistema lo tiene: va dentro del
@@ -1269,7 +1279,7 @@ caja-x86: firmware-x86 $(DISCO_NVME) FORCE
 # (x86-gpu). Lo arranca `tools/qemu_x86_a_mano.sh` (PANTALLA=ANCHOxALTO, SONIDO_X86=hda|virtio, GPU_X86=virtio|vga,
 # VENTANA=gtk|sdl|none). No es una prueba: nada la comprueba. Con la caja Amiga de usar (A1, docs/CAJA_LINUX_X86_LOOP.md:
 # DASHOS_AMIGAOS para el AmigaOS del usuario, como en ARM). Con la caja Linux (Arch y Firefox), `make x86-uso-linux`.
-SERVICIOS_X86_USO := caja-linux-x86 inicio consola compositor xhci nvme ahci disco-vivo instalador instalar archivos comprobador eco sesiones red virtio-red fondo centro guardian imagen sonido avisos barra virtio-sonido hda selector panel explorador workbench hora virtio-gpu dock mezclador
+SERVICIOS_X86_USO := caja-linux-x86 inicio consola compositor xhci nvme ahci disco-vivo instalador instalar archivos comprobador eco sesiones red virtio-red fondo centro guardian imagen sonido avisos barra virtio-sonido hda selector panel wallpapers explorador workbench hora virtio-gpu dock mezclador
 # (`paq`, el servicio de paquetes, sale de `ordenes/`, que se compila entero aquí debajo.)
 # Los programas que van en el disco (`tools/disco_archivos.py`), también de x86.
 DISCO_PROGRAMAS_X86 := hola pide cambio ram avisa guarda espera blanker nocapslock

@@ -51,6 +51,8 @@ pub(super) static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("hda", programa!("hda"), &[("dma-hda", PERMISO_DMA), ("hda", REGISTROS), ("plazo", PLAZO), ("hda", INTERRUPCION | OPCIONAL)], &["sonido"]),
     ("selector", programa!("selector"), &[], &["ventanas", "archivos", "selector"]),
     ("panel", programa!("panel"), &[], &["ventanas", "sesiones", "centro", "sonido", "red-estado", "avisos"]),
+    // S57: el selector de fondos (Amiga+W). Llaves: 1 ventanas, 2 archivos y 3 sesiones.
+    ("wallpapers", programa!("wallpapers"), &[], &["ventanas", "archivos", "sesiones"]),
     ("explorador", programa!("explorador"), &[], &["ventanas", "archivos", "sesiones", "explorador"]),
     ("workbench", programa!("workbench"), &[], &["ventanas", "archivos", "sesiones", "explorador"]),
     // S13: la hora por la red (SNTP), con el permiso del reloj.

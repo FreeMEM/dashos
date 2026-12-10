@@ -1,4 +1,4 @@
-## version $VER: centro.catalog 1.0 (09.12.2026)
+## version $VER: centro.catalog 1.0 (10.12.2026)
 ## language español
 ## codeset 106
 ;
@@ -893,3 +893,6 @@ Muy grande
 MSG_1010
 Tamaño del cursor
 ; Pointer size
+MSG_1011
+Fondos de escritorio: abrir el selector (Amiga+W)…
+; Desktop wallpapers: open the selector (Amiga+W)…

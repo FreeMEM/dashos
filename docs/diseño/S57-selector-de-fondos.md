@@ -33,7 +33,7 @@ cambiar nada.
 - **Con varias pantallas**, el selector sale en la que tiene el ratón y pone el fondo de esa; con Mayúsculas, el de
   todas.
 - **Miniaturas**: se hacen una vez y se guardan en `State:Wallpapers/miniaturas` (por nombre, tamaño y fecha), para
-  abrir al instante. Se rehacen solas si el fichero cambia.
+  abrir al instante. Se rehacen solas si el fichero cambia. (Al final, en `Home:Apps/wallpapers`: ver Estado.)
 - **Animaciones**: entrada y salida cortas, y las franjas se mueven suaves. Con "menos movimiento" (Accesibilidad),
   sin animar.
 
@@ -77,6 +77,23 @@ Van después de lo anterior, porque piden piezas que aún no están:
 
 Cada paso, con sus pruebas de PC (`kit`) y una prueba de arranque que abre el selector, pasa por las vistas y elige
 uno, con capturas.
+
+## Estado (2026-12-10)
+
+Pasos 1, 2 y 3 hechos, en la rama `selector-fondos`. Lo que ve un programa, en `docs/referencia/servicios.md` (el
+evento `fondos` del compositor y el apartado del fondo de escritorio).
+
+- **Hecho**: `wallpapers`, programa aparte (la pregunta abierta, resuelta así), con Amiga+W por el evento `fondos` de
+  `dashos_tema_v1` (versión 10), la fila de Ajustes > Apariencia y `Wallpaper SELECTOR`; las tres vistas, la vista
+  previa por `ENV:Desktop/wallpaper-preview`, la pantalla del ratón y Mayúsculas para todas, las miniaturas guardadas,
+  las animaciones y "menos movimiento" (`selector-animation = off`); color, favoritos, filtros, buscar y el índice
+  (`kit::fondos::selector`); al azar, el pase en orden o al azar de favoritos o del filtro, uno por pantalla y las seis
+  transiciones nuevas (`blinds`, `diamonds`, `spiral`, `pixels`, `slide`, `curtain`). Prueba: `make -C kernel
+  arranque-virt-selector`; capturas de x86 con `tools/x86_selector_capturas.py`.
+- **Cambiado**: las miniaturas y el índice van en el `Home:` de cada persona (`Home:Apps/wallpapers/thumbnails` y
+  `index`), no en `State:Wallpapers`: `State:` es de todos y va sin cifrar, y los favoritos y los fondos son de cada uno.
+- **Falta**: cambiar el atajo en Ajustes > Teclado (ese panel aún no existe); "menos movimiento" sale del ajuste propio
+  del selector, porque Accesibilidad aún no lo tiene; y los pasos 4 y 5.
 
 ## Preguntas abiertas
 

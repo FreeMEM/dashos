@@ -160,6 +160,8 @@ const KEY_IZQUIERDA: u32 = 105;
 const KEY_DERECHA: u32 = 106;
 const KEY_L: u32 = 38;
 const KEY_A: u32 = 30;
+/// S57: Super+W, el selector de fondos.
+const KEY_W: u32 = 17;
 /// Las teclas del volumen (S27), que van al panel rápido.
 const KEY_SILENCIO: u32 = 113;
 const KEY_BAJAR_VOLUMEN: u32 = 114;
@@ -615,6 +617,10 @@ pub struct Escena<M: Memorias> {
     pub avisos_panel: Vec<(Cliente, u32)>,
     /// Quién recibe Super+A: lo pone quien atiende, por el nombre que da `inicio` (el panel rápido).
     pub abren_panel: Vec<Cliente>,
+    /// S57: Super+W: a qué suscritos del tema hay que mandar `fondos` (los de `abren_fondos`), con la salida del cursor.
+    pub avisos_fondos: Vec<(Cliente, u32, alloc::string::String)>,
+    /// Quién recibe Super+W: lo pone quien atiende, por el nombre que da `inicio` (el selector de fondos).
+    pub abren_fondos: Vec<Cliente>,
     /// Quién puede cambiar el tema: lo pone quien atiende, por el nombre que da `inicio` (el centro de control).
     pub ponen_tema: Vec<Cliente>,
     /// Las ventanas que se acaban de colocar, con su sitio: quien atiende lo dice (las pruebas del ratón lo usan) y lo
@@ -878,6 +884,13 @@ pub fn avisar_panel(con: &mut Conexion, objeto: u32) {
     con.salida.empezar(objeto, dashos_tema_v1::ev::PANEL).fin();
 }
 
+/// S57: Super+W, al selector de fondos, con el nombre de la salida del cursor (solo si enlazó la versión 10).
+pub fn avisar_fondos(con: &mut Conexion, objeto: u32, salida: &str) {
+    if con.objetos.get(&objeto).is_some_and(|o| o.version >= 10) {
+        con.salida.empezar(objeto, dashos_tema_v1::ev::FONDOS).texto(Some(salida)).fin();
+    }
+}
+
 /// Super sola (S10): que la barra abra o cierre el lanzador.
 pub fn avisar_lanzador(con: &mut Conexion, objeto: u32) {
     con.salida.empezar(objeto, dashos_tema_v1::ev::LANZADOR).fin();
@@ -936,6 +949,8 @@ impl<M: Memorias> Escena<M> {
             sombras_antes: Vec::new(),
             sombras: false,
             abren_panel: Vec::new(),
+            avisos_fondos: Vec::new(),
+            abren_fondos: Vec::new(),
             ponen_tema: Vec::new(),
             cursor: (0, 0),
             botones: 0,
@@ -1444,6 +1459,14 @@ impl<M: Memorias> Escena<M> {
         self.avisos_panel.extend(suyos);
     }
 
+    /// S57: Super+W: el selector de fondos (los suscritos al tema que están en `abren_fondos`), con la salida del cursor.
+    pub fn pedir_fondos(&mut self) {
+        let salida = self.salida_en(self.cursor.0, self.cursor.1).and_then(|i| self.salidas.get(i)).map_or(alloc::string::String::new(), |o| o.nombre.clone());
+        let abren = &self.abren_fondos;
+        let suyos: Vec<(Cliente, u32, alloc::string::String)> = self.temas.iter().filter(|t| abren.contains(&t.0)).map(|t| (t.0, t.1, salida.clone())).collect();
+        self.avisos_fondos.extend(suyos);
+    }
+
     /// Super sola (S10): el lanzador de la barra (los suscritos al tema que están en `barras`).
     pub fn pedir_lanzador(&mut self) {
         let barras = &self.barras;
@@ -1547,6 +1570,8 @@ impl<M: Memorias> Escena<M> {
         self.avisos_cajas.retain(|t| t.0 != cliente);
         self.avisos_panel.retain(|t| t.0 != cliente);
         self.abren_panel.retain(|&c| c != cliente);
+        self.avisos_fondos.retain(|t| t.0 != cliente);
+        self.abren_fondos.retain(|&c| c != cliente);
         self.ponen_tema.retain(|&c| c != cliente);
         self.barras.retain(|&c| c != cliente);
         self.ven_estado.retain(|&c| c != cliente);
@@ -4060,6 +4085,10 @@ impl<M: Memorias> Escena<M> {
             if pulsada && codigo == KEY_A && self.mods & 64 != 0 && self.bloqueo.is_none() {
                 self.pedir_panel();
             }
+            // S57: Super+W, el selector de fondos.
+            if pulsada && codigo == KEY_W && self.mods & 64 != 0 && self.bloqueo.is_none() {
+                self.pedir_fondos();
+            }
             return out;
         };
         if codigo == 0 {
@@ -4102,6 +4131,14 @@ impl<M: Memorias> Escena<M> {
         if self.mods & 64 != 0 && codigo == KEY_A && self.bloqueo.is_none() {
             if pulsada {
                 self.pedir_panel();
+            }
+            return out;
+        }
+        // S57: Super+W (Amiga+W, decisión del usuario del 2026-12-09), el selector de fondos. Tampoco llega a la
+        // ventana. Solo si hay quien lo abra (si no, la tecla sigue a la ventana, como antes).
+        if self.mods & 64 != 0 && codigo == KEY_W && self.bloqueo.is_none() && self.abren_fondos.iter().any(|c| self.temas.iter().any(|t| t.0 == *c)) {
+            if pulsada {
+                self.pedir_fondos();
             }
             return out;
         }

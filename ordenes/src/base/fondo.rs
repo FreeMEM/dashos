@@ -7,7 +7,8 @@
 //! - `Wallpaper <imagen>`: ese fondo (`atardecer.png` es de `Home:Wallpapers`; `SYS:Wallpapers/mar.png`; `animated:aurora`). Con
 //!   `DARK`, solo el del modo oscuro (con `LIGHT`, solo el del claro; sin ninguno, el de los dos); con
 //!   `SCREEN DASHOS-2`, el de esa pantalla.
-//! - `Wallpaper NEXT`: el siguiente de la carpeta del pase.
+//! - `Wallpaper NEXT`: el siguiente de la carpeta del pase. S57: `Wallpaper RANDOM`, uno al azar de los del pase;
+//!   `Wallpaper SELECTOR`, el selector de fondos (el de Amiga+W, otro programa: `wallpapers`).
 //! - `Wallpaper FIT mosaico`, `Wallpaper TRANSITION disolver`, `Wallpaper INTERVAL 5`, `Wallpaper EFFECT nieve`,
 //!   `Wallpaper CPU 2`, `Wallpaper DURATION 400`. En inglés, como las demás órdenes (lo pidió el usuario, 2026-12-09);
 //!   los valores, los del fichero (fase 2 de S53).
@@ -68,6 +69,8 @@ pub fn principal(o: &mut Orden) -> u64 {
         "OPEN" => return pedir(o, "open"),
         "CLOSE" => return pedir(o, "close"),
         "NEXT" => return pedir(o, "next"),
+        "RANDOM" => return pedir(o, "random"),
+        "SELECTOR" => return pedir(o, "selector"),
         "LIST" => {
             for carpeta in [ajustes::CAJON_HOME, ajustes::CAJON_SYS] {
                 match o.s.listar(carpeta) {

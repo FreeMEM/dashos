@@ -86,12 +86,12 @@ const CEDEN_RAICES: &[&str] = &["workbench", "explorador"];
 /// (los fondos de `Home:Wallpapers`).
 /// Todo es una caja, tarea 4: también la caja Linux, para las carpetas que se comparten con ella (como en ChromeOS:
 /// el invitado solo ve las de `Home:Prefs/Linux/compartidas`).
-const RECIBEN_HOME: &[&str] = &["workbench", "explorador", "centro", "fondo", "caja-linux"];
+const RECIBEN_HOME: &[&str] = &["workbench", "explorador", "centro", "fondo", "caja-linux", "wallpapers"];
 /// Idiomas (paso 4): programas de `inicio` que nacen con el disco en la raíz 1, solo para leer (`RAICES_DE_MAS` de
 /// `inicio`), y a los que `sesiones` pone en la 3, también solo para leer, el `RAM:` de la sesión de su usuario cuando
 /// entra (`ram_entrar`): su tabla de nombres trae `SYS:` y `RAM:`, y por ellos leen `LOCALE:` y `ENV:`.
 /// Rama `fondos`: también el fondo de escritorio (lee `ENV:Desktop/wallpaper` y los fondos de `SYS:Wallpapers`).
-const LEEN_IDIOMA: &[&str] = &["centro", "dock", "fondo", "instalar"];
+const LEEN_IDIOMA: &[&str] = &["centro", "dock", "fondo", "instalar", "wallpapers"];
 /// Ajustes en texto: los programas del escritorio que piden guardar un ajuste de `ENV:` en `ENVARC:` (`GUARDAR_ENV`) y
 /// escriben `ENV:` (su raíz de `RAM:`, para leer y escribir): el centro de control, que es la ventana de Ajustes.
 const GUARDAN_AJUSTES: &[&str] = &["centro"];
@@ -99,7 +99,8 @@ const GUARDAN_AJUSTES: &[&str] = &["centro"];
 /// escritorio que no es la ventana de Ajustes: solo sus ficheros, uno a uno. El dock, el suyo (los programas fijados
 /// desde su menú). Su raíz de `RAM:` es solo para leer: no escribe `ENV:` por su cuenta.
 /// Rama `fondos`: el fondo de escritorio, el suyo (lo escribe su herramienta).
-const AJUSTES_PROPIOS: &[(&str, &[&str])] = &[("dock", &["Desktop/dock"]), ("fondo", &["Desktop/wallpaper"])];
+/// S57: el selector de fondos, el ajuste del fondo (al quedarse con uno) y su vista previa (que no se guarda).
+const AJUSTES_PROPIOS: &[(&str, &[&str])] = &[("dock", &["Desktop/dock"]), ("fondo", &["Desktop/wallpaper"]), ("wallpapers", &["Desktop/wallpaper", "Desktop/wallpaper-preview"])];
 
 /// Si el programa de la ficha `f` puede escribir y guardar el ajuste `fichero`: el centro, cualquiera que valga; los de
 /// `AJUSTES_PROPIOS`, solo los suyos, tal cual (sin `..`, sin `/` de más: se compara el nombre entero).
@@ -207,7 +208,7 @@ const MONITORES: &[&str] = &["fondo", "barra", "centro"];
 const MATAN_POR_DELANTE: &[&str] = &["centro", "barra"];
 /// Los programas del escritorio (los que lanza `inicio` con estos nombres): salen en el monitor marcados así y nadie los
 /// cierra con `MATAR` (decisión del coordinador del 2026-11-14; el usuario puede cambiarla).
-const ESCRITORIO: &[&str] = &["fondo", "centro", "workbench", "explorador", "selector", "barra", "panel", "caja-amiga", "caja-linux", "dock"];
+const ESCRITORIO: &[&str] = &["fondo", "centro", "workbench", "explorador", "selector", "barra", "panel", "caja-amiga", "caja-linux", "dock", "wallpapers"];
 /// Las cajas, que salen por su nombre en el monitor (con su pastilla) si son del sistema o de quien mira; la de otra
 /// persona va sumada en "otros", como lo demás suyo.
 const CAJAS: &[(&str, u32)] = &[("caja-amiga", M_CAJA_AMIGA), ("caja-linux", M_CAJA_LINUX)];

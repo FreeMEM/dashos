@@ -63,7 +63,7 @@ static GLOBALES: [Global; 11] = [
     // hechos (C3); la 3, el aspecto de los programas de las cajas (S26); la 4 (S27), los espacios de trabajo y el
     // volumen, solo para la barra y el panel: a los demás, pedirlos es un error. Los `wl_output` van aparte, uno por
     // pantalla (multimonitor).
-    Global { nombre: 7, interfaz: &tablas::DASHOS_TEMA_V1, version: 9 },
+    Global { nombre: 7, interfaz: &tablas::DASHOS_TEMA_V1, version: 10 },
     // El portapapeles (H9): la selección de siempre y la primaria; y la barra de DashOS para quien la pida.
     PORTAPAPELES,
     PRIMARIA,
@@ -81,7 +81,7 @@ static GLOBALES_ESCRITORIO: [Global; 14] = [
     Global { nombre: 7, interfaz: &tablas::ZWLR_LAYER_SHELL_V1, version: 4 },
     Global { nombre: 8, interfaz: &tablas::EXT_SESSION_LOCK_MANAGER_V1, version: 1 },
     Global { nombre: 9, interfaz: &tablas::EXT_IDLE_NOTIFIER_V1, version: 2 },
-    Global { nombre: 10, interfaz: &tablas::DASHOS_TEMA_V1, version: 9 },
+    Global { nombre: 10, interfaz: &tablas::DASHOS_TEMA_V1, version: 10 },
     PORTAPAPELES,
     PRIMARIA,
     DECORACIONES,
@@ -98,7 +98,7 @@ static GLOBALES_CAPAS: [Global; 12] = [
     Global { nombre: 5, interfaz: &tablas::WL_SUBCOMPOSITOR, version: 1 },
     Global { nombre: 7, interfaz: &tablas::ZWLR_LAYER_SHELL_V1, version: 4 },
     // La 4 (S27): los espacios de trabajo a la barra y las teclas del volumen al panel.
-    Global { nombre: 10, interfaz: &tablas::DASHOS_TEMA_V1, version: 9 },
+    Global { nombre: 10, interfaz: &tablas::DASHOS_TEMA_V1, version: 10 },
     PORTAPAPELES,
     PRIMARIA,
     DECORACIONES,
@@ -237,12 +237,15 @@ const PONEN_TEMA: &[&str] = &["centro"];
 /// con las capas, el panel rápido (C2), la barra con su lanzador, el Workbench con los iconos del escritorio (S10) y el
 /// fondo de escritorio (C3, una capa de fondo).
 const ESCRITORIOS: &[&str] = &["guardian"];
-const CON_CAPAS: &[&str] = &["panel", "barra", "workbench", "fondo", "dock"];
+/// S57: y el selector de fondos (una capa encima de todo).
+const CON_CAPAS: &[&str] = &["panel", "barra", "workbench", "fondo", "dock", "wallpapers"];
 /// S27: el dock (y los avisos en pantalla): ve las ventanas abiertas de quien está delante y las trae o las cierra. S51,
 /// parte 2: y la barra, para su barra de tareas (los widgets `dock` y `programas`).
 const DOCKS: &[&str] = &["dock", "barra"];
 /// Quién recibe Super+A (C2 de S10c): el panel rápido.
 const ABREN_PANEL: &[&str] = &["panel"];
+/// S57: quién recibe Super+W (Amiga+W): el selector de fondos.
+const ABREN_FONDOS: &[&str] = &["wallpapers"];
 /// La barra de la pantalla (S10): pide el panel con su botón, y recibe Super sola (el lanzador) y el título de la
 /// ventana con el teclado.
 const BARRAS: &[&str] = &["barra"];
@@ -308,6 +311,15 @@ fn avisar_inactividad(escena: &mut Escena<Proyecciones>, clientes: &mut BTreeMap
     for (cl, objeto) in core::mem::take(&mut escena.avisos_panel) {
         if let Some(cli) = clientes.get_mut(&cl) {
             escena::avisar_panel(&mut cli.con, objeto);
+            if !mandar(cli) {
+                caidos.push(cl);
+            }
+        }
+    }
+    // S57: y Super+W, al selector de fondos.
+    for (cl, objeto, salida) in core::mem::take(&mut escena.avisos_fondos) {
+        if let Some(cli) = clientes.get_mut(&cl) {
+            escena::avisar_fondos(&mut cli.con, objeto, &salida);
             if !mandar(cli) {
                 caidos.push(cl);
             }
@@ -1199,6 +1211,9 @@ fn principal() -> u64 {
                 }
                 if nombres.get(&marca).is_some_and(|n| ABREN_PANEL.contains(&n.as_str())) && !escena.abren_panel.contains(&marca) {
                     escena.abren_panel.push(marca);
+                }
+                if nombres.get(&marca).is_some_and(|n| ABREN_FONDOS.contains(&n.as_str())) && !escena.abren_fondos.contains(&marca) {
+                    escena.abren_fondos.push(marca);
                 }
                 if nombres.get(&marca).is_some_and(|n| BARRAS.contains(&n.as_str())) && !escena.barras.contains(&marca) {
                     escena.barras.push(marca);

@@ -4,7 +4,7 @@
     Protocolo propio de DashOS (S10c, C3). Licencia MPL-2.0, como el resto de DashOS.
   </copyright>
 
-  <interface name="dashos_tema_v1" version="9">
+  <interface name="dashos_tema_v1" version="10">
     <description summary="el tema del sistema: color de acento y modo">
       El compositor guarda el tema y se lo dice a cada programa que se suscribe: al enlazar y cada vez que cambia.
       Solo el centro de control lo cambia; a otro, poner es un error de protocolo.
@@ -194,6 +194,13 @@
       <arg name="red" type="uint"/>
       <arg name="nivel" type="uint"/>
       <arg name="silencio" type="uint"/>
+    </event>
+    <event name="fondos" since="10">
+      <description summary="abrir o cerrar el selector de fondos">
+        S57: Super+W (Amiga+W), solo al selector de fondos (`wallpapers`). Lleva el nombre de la pantalla que tiene el
+        ratón, donde se abre. La tecla no llega a la ventana.
+      </description>
+      <arg name="salida" type="string"/>
     </event>
   </interface>
 </protocol>

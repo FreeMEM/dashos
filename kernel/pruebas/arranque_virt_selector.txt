@@ -1,0 +1,38 @@
+# S57 (`make arranque-virt-selector`, `tools/guion_selector.py`; lo pidió el usuario): con la imagen de usar, entra
+# Ana; Amiga+W abre el selector de fondos en la pantalla del ratón; las tres vistas; una flecha y la vista previa sale
+# detrás (la pinta `fondo`); el filtro por color y la búsqueda; F, otra flecha e Intro: se queda con él (en `ENV:` y
+# `ENVARC:`), y `fondo` sigue con él al acabar la vista previa; otra vez, una flecha y Esc: vuelve al de antes; y la
+# orden `Wallpaper SELECTOR` lo abre desde un Shell, con R al azar.
+~[wallpapers] ready: Amiga+W opens it
+[guardian] entra Ana
+[wallpapers] vigila ENV:Desktop (avisos de cambio)
+# Amiga+W, en franjas, y las miniaturas (hechas y guardadas en su Home:Apps/wallpapers).
+[wallpapers] Amiga+W on DASHOS-1
+[wallpapers] open on DASHOS-1
+[wallpapers] view strips:
+[wallpapers] thumbnails: 
+[wallpapers] preview 
+[fondo] vista previa del selector: 
+[wallpapers] view grid:
+[wallpapers] view honeycomb:
+# El color y la búsqueda.
+[wallpapers] filter: group=
+[wallpapers] filter: none
+[wallpapers] filter: search=mar
+[wallpapers] filter: none
+# Favorito, otra vista previa e Intro: al ajuste y a ENVARC:, y `fondo` se queda con él.
+[wallpapers] favourite 
+[wallpapers] kept 
+~on every screen (ENV: 0, ENVARC: 0)
+[fondo] vista previa del selector: acabada; se queda 
+~[wallpapers] index: 
+[wallpapers] closed
+# Otra vez y Esc: nada cambia.
+[wallpapers] open on DASHOS-1
+[wallpapers] preview 
+[wallpapers] back, nothing changed
+[fondo] vista previa del selector: acabada; se queda 
+# Desde el Shell, y R (nunca uno que no se lee, como rota.png).
+[wallpapers] asked to open
+[wallpapers] random: 
+[wallpapers] closed (opened 3 times)

@@ -9,6 +9,9 @@
 //! tabla de nombres (al arrancar, `sesiones` aún no contesta), `SYS:` es la raíz 1 (el disco, solo para leer).
 //!
 //! Lo usan dos hilos (el principal y el de las miniaturas): cada uno con su ventana de `archivos` en su dirección.
+//!
+//! S57: también el selector de fondos (`wallpapers`), con las mismas llaves (1 ventanas, 2 archivos, 3 sesiones): lista
+//! con la fecha, escribe ficheros enteros y crea cajones en su `Home:Apps/wallpapers`.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -81,8 +84,16 @@ impl Sesion {
     }
 
     pub fn ventana(&self) -> &[u8] {
-        // SAFETY: proyectada en `abrir` (solo para leer, `a::VENTANA` bytes) y quitada al soltar la sesión.
+        // SAFETY: proyectada en `abrir` (`a::VENTANA` bytes) y quitada al soltar la sesión.
         unsafe { core::slice::from_raw_parts(self.va as *const u8, a::VENTANA) }
+    }
+
+    /// S57: la ventana para escribir en ella lo que se manda (`ESCRIBIR`).
+    #[allow(clippy::mut_from_ref)]
+    pub fn ventana_mut(&self) -> &mut [u8] {
+        // SAFETY: proyectada en `abrir` para leer y escribir (`a::VENTANA` bytes) y quitada al soltar la sesión; la
+        // sesión es de un solo hilo a la vez (`CERROJO`), y nadie más tiene a la vez una vista de ella.
+        unsafe { core::slice::from_raw_parts_mut(self.va as *mut u8, a::VENTANA) }
     }
 
     /// Lo de la asa `asa` entero, si mide `max` como mucho (y la cierra). `Err` con el porqué.
@@ -177,6 +188,11 @@ pub fn leer(va: usize, camino: &str, max: u64) -> Result<Vec<u8>, String> {
 /// Lo que hay en el cajón `camino`: (nombre, tamaño) de los ficheros, en orden, como mucho `max`. Sin los nombres
 /// raros (".", "..", con '/', ':' o letras de control). `Err` con el porqué.
 pub fn listar(va: usize, camino: &str, max: usize) -> Result<Vec<(String, u64)>, String> {
+    listar_con_fecha(va, camino, max).map(|v| v.into_iter().map(|(n, t, _)| (n, t)).collect())
+}
+
+/// S57: como `listar`, con la fecha de cada uno (segundos desde 1970).
+pub fn listar_con_fecha(va: usize, camino: &str, max: usize) -> Result<Vec<(String, u64, u64)>, String> {
     let ses = Sesion::abrir(va).ok_or_else(|| String::from("sin servicio de archivos"))?;
     let (asa, _, tipo) = abrir(&ses, camino).map_err(|e| e.1)?;
     let mut v = Vec::new();
@@ -206,7 +222,7 @@ pub fn listar(va: usize, camino: &str, max: usize) -> Result<Vec<(String, u64)>,
                     && !n.contains(['/', ':'])
                     && !n.chars().any(char::is_control)
                 {
-                    v.push((String::from(n), u64::from_le_bytes(w[off..off + 8].try_into().unwrap())));
+                    v.push((String::from(n), u64::from_le_bytes(w[off..off + 8].try_into().unwrap()), u64::from_le_bytes(w[off + 8..off + 16].try_into().unwrap())));
                     if v.len() >= max {
                         break 'fuera;
                     }
@@ -225,6 +241,82 @@ pub fn listar(va: usize, camino: &str, max: usize) -> Result<Vec<(String, u64)>,
     }
     v.sort();
     Ok(v)
+}
+
+/// S57: escribe `bytes` entero en `camino` (por la tabla de nombres): si ya está, lo recorta antes; si no, lo crea. El
+/// estado (0 bien).
+pub fn escribir_fichero(va: usize, camino: &str, bytes: &[u8]) -> i32 {
+    let Some(tabla) = dashos::asignaciones::pedir_tabla(SESIONES) else { return a::NO_EXISTE };
+    let Some(ses) = Sesion::abrir(va) else { return -1 };
+    let asa = match dashos::asignaciones::abrir(&mut PorSesion(&ses), &tabla, camino.as_bytes()) {
+        Ok((r, _)) => {
+            let (e, ..) = ses.pedir(a::TAMANO, r.asa, 0, 0, b"");
+            if e != a::BIEN {
+                ses.pedir(a::CERRAR, r.asa, 0, 0, b"");
+                return e;
+            }
+            r.asa
+        }
+        Err(e) if e == a::NO_EXISTE => match dashos::asignaciones::crear(&mut PorSesion(&ses), &tabla, camino.as_bytes(), a::FICHERO as u8) {
+            Ok((r, _)) => r.asa,
+            Err(e) => return e,
+        },
+        Err(e) => return e,
+    };
+    let mut hecho = 0usize;
+    let mut estado = a::BIEN;
+    while hecho < bytes.len() {
+        let n = (bytes.len() - hecho).min(a::VENTANA);
+        ses.ventana_mut()[..n].copy_from_slice(&bytes[hecho..hecho + n]);
+        let (e, _, escritos, _, _) = ses.pedir(a::ESCRIBIR, asa, hecho as u64, n as u64, b"");
+        if e != a::BIEN || escritos == 0 {
+            estado = if e != a::BIEN { e } else { -1 };
+            break;
+        }
+        hecho += escritos as usize;
+    }
+    ses.pedir(a::CERRAR, asa, 0, 0, b"");
+    estado
+}
+
+/// S57: crea el cajón `camino` (y los de encima que falten). El estado: 0 si está (ya estaba o se hizo).
+pub fn crear_cajon(va: usize, camino: &str) -> i32 {
+    let Some(tabla) = dashos::asignaciones::pedir_tabla(SESIONES) else { return a::NO_EXISTE };
+    let Some(ses) = Sesion::abrir(va) else { return -1 };
+    let (vol, resto) = camino.split_once(':').unwrap_or(("", camino));
+    let mut hecho = String::from(vol);
+    hecho.push(':');
+    let mut estado = a::BIEN;
+    for (k, parte) in resto.split('/').filter(|p| !p.is_empty()).enumerate() {
+        if k > 0 {
+            hecho.push('/');
+        }
+        hecho.push_str(parte);
+        estado = match dashos::asignaciones::crear(&mut PorSesion(&ses), &tabla, hecho.as_bytes(), a::CAJON as u8) {
+            Ok((r, _)) => {
+                ses.pedir(a::CERRAR, r.asa, 0, 0, b"");
+                a::BIEN
+            }
+            Err(e) if e == a::YA_EXISTE => a::BIEN,
+            Err(e) => e,
+        };
+        if estado != a::BIEN {
+            break;
+        }
+    }
+    estado
+}
+
+/// S57: borra `nombre` del cajón `cajon`. El estado.
+pub fn borrar(va: usize, cajon: &str, nombre: &str) -> i32 {
+    let Some(ses) = Sesion::abrir(va) else { return -1 };
+    let (asa, _, tipo) = match abrir(&ses, cajon) {
+        Ok(x) => x,
+        Err(_) => return a::NO_EXISTE,
+    };
+    let e = if tipo == a::CAJON { ses.pedir(a::BORRAR, asa, 0, 0, nombre.as_bytes()).0 } else { a::NO_ES_CAJON };
+    ses.pedir(a::CERRAR, asa, 0, 0, b"");
+    e
 }
 
 /// El ajuste `fichero` de `ENV:` o, si no está, de `ENVARC:` (sin tabla: el de fábrica, por la raíz 1). `Ok(None)` si
@@ -319,6 +411,11 @@ impl Vigila {
     }
 
     pub fn armar(&mut self, puerta: u32) {
+        self.armar_como(puerta, "fondo")
+    }
+
+    /// Como `armar`, diciendo quién vigila en el registro (S57: también el selector de fondos).
+    pub fn armar_como(&mut self, puerta: u32, quien: &str) {
         if puerta == 0 {
             return;
         }
@@ -331,7 +428,7 @@ impl Vigila {
                 let (e, id, _, _) = dashos::vigilar::vigilar(ARCHIVOS, ses.lectura, r.asa, copia as u32, 2_000_000);
                 if e == a::BIEN {
                     self.id = id;
-                    println!("  [fondo] vigila ENV:Desktop (avisos de cambio)");
+                    println!("  [{}] vigila ENV:Desktop (avisos de cambio)", quien);
                 }
             }
             ses.pedir(a::CERRAR, r.asa, 0, 0, b"");
