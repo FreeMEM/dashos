@@ -37,6 +37,7 @@ pub mod aspecto;
 pub mod atajos;
 pub mod canal;
 pub mod cursores;
+pub mod curvas;
 pub mod escena;
 pub mod menus;
 pub mod mosaico;
