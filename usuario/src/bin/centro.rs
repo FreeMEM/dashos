@@ -99,6 +99,8 @@ use wayland::tablas::{
     xdg_surface, xdg_toplevel, xdg_wm_base, zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1,
 };
 use wayland::aspecto::{self, Ajuste, Aspecto, Caja, Escala};
+use wayland::curvas::Curva;
+use wayland::escena::efectos::{self, Efectos, Momento, Objetivo, Perfil, Tipo as TipoEfecto};
 use wayland::Escritor;
 
 dashos::programa!(principal);
@@ -182,12 +184,14 @@ const CATEGORIAS: &[(&str, &str)] = &[
     ("amiga", "Caja Amiga"),
     // S52: también al final.
     ("ventanas", "Ventanas"),
+    // S58: también al final.
+    ("efectos", "Efectos"),
 ];
 /// El icono de cada categoría (Material Symbols, en el orden de `CATEGORIAS`).
 const ICONOS_CATEGORIAS: [kit::iconos::Simbolo; CATEGORIAS.len()] = {
     use kit::iconos::simbolo as m;
     // Unión de union-dms: Cuentas, Barra, Avisos, Centro de control y Dock, tras Acerca de.
-    [m::KEY, m::SHIELD, m::HARD_DRIVE, m::MONITOR, m::PALETTE, m::MONITOR_HEART, m::DASHBOARD, m::INFO, m::MANAGE_ACCOUNTS, m::TOOLBAR, m::NOTIFICATIONS, m::TUNE, m::DOCK_TO_BOTTOM, m::VOLUME_UP, m::MEMORY, m::GRID_VIEW]
+    [m::KEY, m::SHIELD, m::HARD_DRIVE, m::MONITOR, m::PALETTE, m::MONITOR_HEART, m::DASHBOARD, m::INFO, m::MANAGE_ACCOUNTS, m::TOOLBAR, m::NOTIFICATIONS, m::TUNE, m::DOCK_TO_BOTTOM, m::VOLUME_UP, m::MEMORY, m::GRID_VIEW, m::SLIDESHOW_LLENO]
 };
 /// El nombre que se ve de la categoría `k` de `CATEGORIAS`, en el idioma del usuario (el de la tabla es el de la
 /// consola, siempre en castellano).
@@ -210,6 +214,7 @@ fn nombre_categoria(k: usize) -> &'static str {
         13 => tr(900, "Sound"),
         14 => tr(914, "Amiga box"),
         15 => tr(987, "Windows"),
+        16 => tr(1012, "Effects"),
         _ => "",
     }
 }
@@ -230,6 +235,8 @@ const SONIDO_CAT: usize = 13;
 const AMIGA_CAT: usize = 14;
 /// S52, parte 4: Ajustes > Ventanas (el mosaico).
 const VENTANAS_CAT: usize = 15;
+/// S58: Ajustes > Efectos (las animaciones del mosaico y de las ventanas).
+const EFECTOS_CAT: usize = 16;
 /// El objeto del tema en la versión 8 (para `ventanas`), en la ventana del centro: aparte del de `TEMA_OBJ`, que se
 /// queda en la 3.
 const TEMA_VENTANAS_OBJ: u32 = 90;
@@ -2149,6 +2156,173 @@ fn si_no(b: bool) -> &'static str {
     if b { tr(69, "yes") } else { tr(70, "no") }
 }
 
+/// S58: Ajustes > Efectos, en `ENV:Desktop/effects` (y guardado), el texto de `wayland::escena::efectos`. El compositor
+/// lo recibe por `dashos_tema_v1.efectos` (versión 11).
+const FICHERO_EFECTOS: &str = "Desktop/effects";
+
+fn leer_efectos() -> Efectos {
+    match leer_ajuste(FICHERO_EFECTOS) {
+        Ok(b) => Efectos::de_texto(core::str::from_utf8(&b).unwrap_or("")),
+        Err(_) => Efectos::default(),
+    }
+}
+
+/// Lo que se puede elegir en cada fila de Ajustes > Efectos (cada una, su objetivo y momento): el tipo, su curva y
+/// cuánto, y cómo se dice. La primera, la de serie del perfil "Vivo".
+fn opciones_efecto(o: Objetivo, m: Momento) -> Vec<(TipoEfecto, Option<Curva>, &'static str)> {
+    use TipoEfecto as T;
+    match (o, m) {
+        (Objetivo::Mosaico, Momento::Desplazar) => alloc::vec![
+            (T::Deslizar, Some(Curva::muelle(700, 550)), tr(1013, "slide, with bounce")),
+            (T::Deslizar, Some(Curva::muelle(800, 1000)), tr(1014, "slide, smooth")),
+            (T::Ninguno, None, tr(135, "none")),
+        ],
+        (Objetivo::Ventanas, Momento::Mover) => alloc::vec![
+            (T::Deslizar, Some(Curva::muelle(800, 600)), tr(1013, "slide, with bounce")),
+            (T::Deslizar, Some(Curva::muelle(800, 1000)), tr(1014, "slide, smooth")),
+            (T::Ninguno, None, tr(135, "none")),
+        ],
+        (Objetivo::Ventanas, Momento::Abrir) => alloc::vec![
+            (T::Crecer, Some(Curva::bezier(50, 900, 100, 1050)), tr(1015, "grow from the center")),
+            (T::Desvanecer, Some(Curva::Lineal), tr(1016, "fade in")),
+            (T::Destello, None, tr(1017, "flash around the edges")),
+            (T::Ninguno, None, tr(135, "none")),
+        ],
+        (Objetivo::Ventanas, Momento::Cerrar) => alloc::vec![
+            (T::Crecer, Some(Curva::bezier(400, 0, 900, 500)), tr(1018, "shrink and fade out")),
+            (T::Desvanecer, Some(Curva::Lineal), tr(1019, "fade out")),
+            (T::Destello, None, tr(1017, "flash around the edges")),
+            (T::Ninguno, None, tr(135, "none")),
+        ],
+        (Objetivo::Escritorios, Momento::Cambiar) => alloc::vec![
+            (T::DeslizarFundido, Some(Curva::bezier(200, 900, 200, 1000)), tr(1020, "slide and fade")),
+            (T::Deslizar, Some(Curva::bezier(200, 900, 200, 1000)), tr(1021, "slide")),
+            (T::Desvanecer, Some(Curva::Lineal), tr(1022, "fade")),
+            (T::Ninguno, None, tr(135, "none")),
+        ],
+        (Objetivo::Bordes, Momento::Activa) => alloc::vec![
+            (T::Giro, None, tr(1023, "spinning colors")),
+            (T::Fijo, None, tr(1024, "solid")),
+            (T::Ninguno, None, tr(135, "none")),
+        ],
+        (Objetivo::Bordes, Momento::Siempre) => alloc::vec![
+            (T::Neon, None, tr(1025, "neon")),
+            (T::Fijo, None, tr(1024, "solid")),
+            (T::Ninguno, None, tr(135, "none")),
+        ],
+        _ => Vec::new(),
+    }
+}
+
+/// Las filas de efectos, en su orden, con su etiqueta.
+fn filas_de_efectos() -> [(Objetivo, Momento, &'static str); 7] {
+    [
+        (Objetivo::Mosaico, Momento::Desplazar, tr(1026, "Scrolling the tiling view: {}")),
+        (Objetivo::Ventanas, Momento::Mover, tr(1027, "Windows moving in the strip: {}")),
+        (Objetivo::Ventanas, Momento::Abrir, tr(1028, "Opening a window: {}")),
+        (Objetivo::Ventanas, Momento::Cerrar, tr(1029, "Closing a window: {}")),
+        (Objetivo::Escritorios, Momento::Cambiar, tr(1030, "Switching workspaces: {}")),
+        (Objetivo::Bordes, Momento::Activa, tr(1031, "Border of the active window: {}")),
+        (Objetivo::Bordes, Momento::Siempre, tr(1032, "Border of the box windows: {}")),
+    ]
+}
+
+/// Cuál de `opciones_efecto` es el efecto `e` (el mismo tipo y, si la opción la tiene, la misma curva; si no, la
+/// primera del tipo).
+fn opcion_de(e: &efectos::Efecto, opciones: &[(TipoEfecto, Option<Curva>, &'static str)]) -> Option<usize> {
+    opciones.iter().position(|o| o.0 == e.tipo && o.1.is_none_or(|c| c == e.curva)).or_else(|| opciones.iter().position(|o| o.0 == e.tipo))
+}
+
+fn nombre_perfil(p: Perfil) -> &'static str {
+    match p {
+        Perfil::Sobrio => tr(1033, "Sober (no bounce, no spinning)"),
+        Perfil::Vivo => tr(1034, "Vivid (all four)"),
+        Perfil::Ninguno => tr(1035, "None"),
+        Perfil::Propio => tr(1036, "Custom"),
+    }
+}
+
+/// Las filas de Ajustes > Efectos, con lo que cambia cada una (`None`, las cabeceras): 0 el perfil, 1 menos
+/// movimiento, 10 y siguientes las de `filas_de_efectos`.
+fn filas_efectos(e: &Efectos) -> Vec<(Option<usize>, String)> {
+    let cab = |t: &str| (None, alloc::format!("{}{}", kit::controles::CABECERA_AJUSTES, t));
+    let mut v = alloc::vec![cab(tr(1037, "Profile"))];
+    v.push((Some(0), trf(1038, "Effects: {}", &[&nombre_perfil(e.perfil)])));
+    v.push((Some(1), trf(1039, "Reduce motion (only a short fade): {}", &[&si_no(e.menos_movimiento)])));
+    v.push(cab(tr(1040, "Each effect")));
+    for (k, (o, m, etiqueta)) in filas_de_efectos().into_iter().enumerate() {
+        let opciones = opciones_efecto(o, m);
+        let puesto = e.puesto(o, m);
+        let nombre = opcion_de(&puesto, &opciones).map_or(efectos::nombre_tipo(puesto.tipo), |i| opciones[i].2);
+        v.push((Some(10 + k), etiqueta.replace("{}", nombre)));
+    }
+    v
+}
+
+fn lineas_efectos(e: &Efectos) -> Vec<String> {
+    filas_efectos(e).into_iter().map(|f| f.1).collect()
+}
+
+/// Cambia la fila `k` de Ajustes > Efectos (la opción siguiente), en `ENV:` y guardado. El perfil pasa al siguiente
+/// (Vivo, Sobrio, Ninguno) y lo pone todo; cambiar un efecto deja el perfil en "propio". Lo que pasó, para la consola.
+fn cambiar_efectos(e: &mut Efectos, k: usize) -> Option<String> {
+    let fila = filas_efectos(e).get(k)?.0?;
+    match fila {
+        0 => {
+            let menos = e.menos_movimiento;
+            let siguiente = match e.perfil {
+                Perfil::Vivo => Perfil::Sobrio,
+                Perfil::Sobrio => Perfil::Ninguno,
+                Perfil::Ninguno | Perfil::Propio => Perfil::Vivo,
+            };
+            *e = Efectos::perfil(siguiente);
+            e.menos_movimiento = menos;
+        }
+        1 => e.menos_movimiento = !e.menos_movimiento,
+        10.. => {
+            let (o, m, _) = *filas_de_efectos().get(fila - 10)?;
+            let opciones = opciones_efecto(o, m);
+            let ahora = e.puesto(o, m);
+            let i = opcion_de(&ahora, &opciones).map_or(0, |i| (i + 1) % opciones.len());
+            let (tipo, curva, _) = opciones[i];
+            // Lo demás (duración, colores, cuánto), el de ese tipo en el perfil "Vivo" si lo tiene; si no, lo que había.
+            let vivo = Efectos::perfil(Perfil::Vivo).puesto(o, m);
+            let base = if vivo.tipo == tipo { vivo } else { ahora };
+            let mut nuevo = efectos::Efecto { tipo, ..base };
+            if let Some(c) = curva {
+                nuevo.curva = c;
+            }
+            if matches!(tipo, TipoEfecto::Desvanecer) {
+                nuevo.duracion_ms = 250;
+            }
+            if matches!(tipo, TipoEfecto::Destello) {
+                nuevo.duracion_ms = if m == Momento::Abrir { 600 } else { 450 };
+                nuevo.color = efectos::COLOR_DESTELLO;
+            }
+            if matches!(tipo, TipoEfecto::Deslizar) && o == Objetivo::Escritorios {
+                nuevo.duracion_ms = 350;
+            }
+            e.poner(o, m, nuevo);
+            e.perfil = Perfil::Propio;
+        }
+        _ => return None,
+    }
+    let antes = leer_ajuste(FICHERO_EFECTOS).ok();
+    let mut x = antes.as_deref().and_then(|b| kit::idioma::texto::Ajustes::leer(b).ok()).unwrap_or_else(|| {
+        let mut x = kit::idioma::texto::Ajustes::nuevo();
+        x.comentar("Settings > Effects (S58): profile (vivid, sober, none or custom), reduce_motion (yes or no) and one line per\neffect, target.moment = type with its duration, curve (bezier:x1,y1,x2,y2 or spring:stiffness:damping) and more.");
+        x
+    });
+    for linea in e.a_texto().lines() {
+        if let Some((c, v)) = linea.split_once(" = ") {
+            let _ = x.poner(c, v);
+        }
+    }
+    let usado = escribir_env(FICHERO_EFECTOS, x.texto().as_bytes());
+    let guardado = if usado.is_ok() { guardar_en_envarc(FICHERO_EFECTOS) } else { -1 };
+    Some(alloc::format!("{}: en ENV: {}; guardado: {}", FICHERO_EFECTOS, usado.map_or_else(|e| e, |n| alloc::format!("{} bytes", n)), guardado))
+}
+
 /// La esquina `k` de `monitor::ESQUINAS`, como se ve: en el idioma del usuario.
 fn nombre_esquina(k: usize) -> &'static str {
     match k {
@@ -3370,7 +3544,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     // La versión del tema que se enlaza: la 2 trae los esquemas (C3).
     // La 3, el aspecto de los programas de las cajas (S26).
     // La 9, los cursores (2026-12-09). El centro no mira los eventos de este objeto: ninguno le estorba.
-    let version_tema = globales.iter().find(|g| g.1 == "dashos_tema_v1").map_or(1, |g| g.2.min(9));
+    // La 11 (S58), los efectos.
+    let version_tema = globales.iter().find(|g| g.1 == "dashos_tema_v1").map_or(1, |g| g.2.min(11));
     // S52: si el compositor sabe de Ajustes > Ventanas (la versión 8).
     let con_ventanas = globales.iter().any(|g| g.1 == "dashos_tema_v1" && g.2 >= 8);
     let mut pantalla: Vec<Pantalla> = Vec::new();
@@ -3573,6 +3748,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let mut cc = leer_cc().unwrap_or_else(|_| cc_rejilla::Rejilla::de_serie());
     let (mut aj_dock, mut aj_osd, mut aj_discos) = leer_dock();
     let mut aj_ventanas = leer_ventanas();
+    let mut aj_efectos = leer_efectos();
     // Rama sonido-pro: los ajustes del sonido guardados, al servicio (al arrancar el centro: así quedan tras reiniciar).
     let mut aj_sonido = leer_sonido();
     // M7: la ROM de la máquina entera (se lee al entrar en la categoría).
@@ -3620,6 +3796,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
             (tr(237, "What the quick panel shows and in what order. Enter changes the width or adds; it shows at once."), reg.join("|"))
         } else if cat == DOCK {
             (tr(161, "The dock, the on-screen notices and the desktop disks, as in DMS. Enter changes a row."), reg.join("|"))
+        } else if cat == EFECTOS_CAT {
+            (tr(1041, "How the tiling view, the windows and the workspaces move: bounce, grow, slide and fade, a spinning border. Enter changes a row; it applies at once."), reg.join("|"))
         } else if cat == VENTANAS_CAT {
             (tr(995, "How windows are placed: tiled like niri, the gap, the widths and the drag guides. Enter changes a row; it applies at once."), reg.join("|"))
         } else if cat == SONIDO_CAT {
@@ -3634,7 +3812,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(contenido));
         // Las categorías de ajustes ("Etiqueta: valor" por fila): la lista de ajustes del kit, con sus interruptores y
         // sus valores, que se cambian con un clic (lo pidió el usuario el 2026-12-01).
-        let de_ajustes = matches!(cat, DOCK | SONIDO_CAT | AVISOS_CAT | PANEL_FONDO | AMIGA_CAT | VENTANAS_CAT);
+        let de_ajustes = matches!(cat, DOCK | SONIDO_CAT | AVISOS_CAT | PANEL_FONDO | AMIGA_CAT | VENTANAS_CAT | EFECTOS_CAT);
         i.arbol.poner(permisos, atr::ESTILO, Valor::Int(if de_ajustes { 2 } else { 0 }));
         // Rama `cuentas-2`: en Cuentas, debajo de la lista van el campo y dos filas de botones: la lista pide menos filas
         // (crece con lo que sobre) para que todo quepa en la ventana (las filas, más abajo, con las de Barra).
@@ -3698,6 +3876,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         lineas_registro = lineas_dock(&aj_dock, &aj_osd, &aj_discos);
     } else if cat == VENTANAS_CAT {
         lineas_registro = lineas_ventanas(&aj_ventanas);
+    } else if cat == EFECTOS_CAT {
+        lineas_registro = lineas_efectos(&aj_efectos);
     } else if cat == SONIDO_CAT {
         lineas_registro = lineas_sonido(&aj_sonido);
     } else if cat == AMIGA_CAT {
@@ -4026,6 +4206,10 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                             aj_ventanas = leer_ventanas();
                             lineas_ventanas(&aj_ventanas)
                         }
+                        EFECTOS_CAT => {
+                            aj_efectos = leer_efectos();
+                            lineas_efectos(&aj_efectos)
+                        }
                         SONIDO_CAT => {
                             aj_sonido = leer_sonido();
                             lineas_sonido(&aj_sonido)
@@ -4279,6 +4463,25 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                         };
                         lineas_registro = lineas_ventanas(&aj_ventanas);
                         println!("  [centro] Ventanas: {}; {}; al compositor: {}", lineas_registro[v as usize], r, puesto);
+                        i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));
+                        cambio = true;
+                    }
+                }
+                Some("elegir") if cat == EFECTOS_CAT => {
+                    i.arbol.poner(marca, atr::TEXTO, Valor::Texto(String::new()));
+                    let v = i.arbol.leer(permisos, atr::VALOR).map_or(-1, Valor::int);
+                    if let Some(r) = usize::try_from(v).ok().and_then(|k| cambiar_efectos(&mut aj_efectos, k)) {
+                        // Al compositor, ya (versión 11).
+                        let puesto = if version_tema >= 11 {
+                            let mut e = Escritor::new();
+                            e.empezar(TEMA_OBJ, dashos_tema_v1::req::EFECTOS).texto(Some(&aj_efectos.a_texto())).fin();
+                            c.mandar(&e);
+                            0
+                        } else {
+                            -1
+                        };
+                        lineas_registro = lineas_efectos(&aj_efectos);
+                        println!("  [centro] Efectos: {}; {}; al compositor: {}", lineas_registro[v as usize], r, puesto);
                         i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));
                         cambio = true;
                     }
@@ -4801,7 +5004,7 @@ fn poner_en_compositor(ap: &Apariencia, cajas: Option<&Ajuste>, cursor: bool, vi
     // Al acabar, adiós al compositor: si no, la conexión siguiente le llega como la misma y rechaza sus objetos
     // ("número de objeto nuevo malo"); los reintentos lo tapaban.
     let adios = adios_al_compositor;
-    let Some((gt, version)) = globales.iter().find(|g| g.1 == "dashos_tema_v1").map(|g| (g.0, g.2.min(9))) else {
+    let Some((gt, version)) = globales.iter().find(|g| g.1 == "dashos_tema_v1").map(|g| (g.0, g.2.min(11))) else {
         adios();
         return -1;
     };
@@ -4820,6 +5023,10 @@ fn poner_en_compositor(ap: &Apariencia, cajas: Option<&Ajuste>, cursor: bool, vi
         // S52: y al entrar, Ajustes > Ventanas (si el compositor sabe).
         if version >= 8 {
             e.empezar(TEMA_OBJ, dashos_tema_v1::req::VENTANAS).texto(Some(&leer_ventanas().texto())).fin();
+        }
+        // S58: y los efectos (si el compositor sabe).
+        if version >= 11 {
+            e.empezar(TEMA_OBJ, dashos_tema_v1::req::EFECTOS).texto(Some(&leer_efectos().a_texto())).fin();
         }
     }
     e.empezar(1, wl_display::req::SYNC).uint(SYNC).fin();

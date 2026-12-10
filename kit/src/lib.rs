@@ -24,5 +24,8 @@ pub mod textos;
 pub mod zona;
 mod trazos;
 
+/// S58: las curvas de las animaciones (bézier y muelle, con enteros), las mismas que usa el compositor.
+pub use wayland::curvas;
+
 /// Idiomas y catálogos (el crate `idioma`), para los programas que usan el kit.
 pub use idioma;

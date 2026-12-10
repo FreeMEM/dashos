@@ -837,7 +837,11 @@ if modo == "wayland":
             if f:
                 apuntar(f"firefox: primera ventana a los {time.time() - t0:.1f} s (desde que empieza, en el reloj del PC)")
                 esperar(r"título: Firefox en DashOS", 60)
-                time.sleep(20.0)
+                # Hasta 20 s para que se asiente, pero que el clic y lo tecleado (unos 10 s) acaben antes de que
+                # `prueba-firefox-guion` cierre esta ventana a los 150 s: con la máquina cargada salía a los 108 s, el
+                # cierre llegaba mientras se tecleaba, el teclado volvía a la terminal y el reintento caía en la
+                # segunda ventana ("FALTA: título: Index of file:///usr/local/share/dashos/").
+                time.sleep(max(2.0, min(20.0, 125.0 - (time.time() - t0))))
                 fx, fy = f[0] + (f[2][0] if f[2] else 0), f[1] + (f[2][1] if f[2] else 0)
                 # Un clic en su barra de direcciones (la segunda fila, bajo las pestañas: Firefox se pinta su barra),
                 # una dirección del disco tecleada e Intro. Si le llegan el ratón y el teclado, su título cambia (lo

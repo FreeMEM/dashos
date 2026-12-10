@@ -221,6 +221,22 @@ Apariencia los elige y los guarda en `Desktop/appearance` (`cursor`: `amiga`, `t
 `cursor-theme`, el cajón en `Home:Icons/` o `SYS:Icons/` con `cursors/` dentro; `cursor-size`: `normal`, `large` o
 `huge`; sin línea, lo de serie).
 
+Versión 11 (S58, animaciones, lo pidió el usuario el 2026-12-09; `docs/diseño/S58-animaciones-del-mosaico.md`):
+petición `efectos`, el texto de `ENV:Desktop/effects` (hasta 4096 bytes; más, error de protocolo). Solo el centro de
+control; a otro, error de protocolo. Una línea por efecto, `objetivo.momento = tipo clave=valor...` (`duration` en ms,
+`curve` = `linear`, `bezier:x1,y1,x2,y2` como Hyprland o `spring:rigidez:amortiguación` como niri, `scale` y `distance`
+en %, `colors` = `theme` o `#rrggbb,#rrggbb[,#rrggbb]`), más `profile` (`vivid`, `sober`, `none`, `custom`) y
+`reduce_motion` (`yes`: nada se mueve; abrir, cerrar y cambiar de escritorio, con un fundido de 150 ms). Lo que no se
+entiende se salta. Lo que pinta el compositor: `tiling.scroll` y `windows.move` (`slide`: las ventanas de la tira van a su
+sitio por la curva, con rebote si el muelle está poco amortiguado; mientras, su sitio es el que se ve), `windows.open` y
+`windows.close` (`grow`: escalada desde su centro, del `scale` % a entera, y fundiéndose; `fade`; `flash`; una
+ventana de más de unos 360.000 píxeles, como las del mosaico a 1920 x 1080, no crece: se funde, y al cerrarse se va
+sin más, porque cada cuadro de crecer lleva una copia y el compositor tiene 16 MB),
+`workspaces.switch` (`slide-fade`, `slide`, `fade`: en vertical), `borders.active` (`spin`: un degradado alrededor de la
+ventana con el teclado, 3 px por fuera, que da una vuelta cada `duration`; `solid`) y `borders.always` (el borde de las
+cajas: `neon`, `solid`). De serie, el perfil "Vivo". Mientras algo se mueve se compone cada 16 ms; si un cuadro no
+llega, se saltan pasos. Ajustes > Efectos los elige y el centro los manda al entrar.
+
 **El cursor de los programas.** `wl_pointer.set_cursor` (una superficie con su punto caliente; sin superficie, oculto;
 otra con papel, error `role`) y `wp_cursor_shape_manager_v1` / `wp_cursor_shape_device_v1` (global 42, versión 2;
 las formas de CSS, de `default` a `all-resize`; una que no existe, error `invalid_shape`). Valen con la serie del último

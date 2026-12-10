@@ -4,7 +4,7 @@
     Protocolo propio de DashOS (S10c, C3). Licencia MPL-2.0, como el resto de DashOS.
   </copyright>
 
-  <interface name="dashos_tema_v1" version="10">
+  <interface name="dashos_tema_v1" version="11">
     <description summary="el tema del sistema: color de acento y modo">
       El compositor guarda el tema y se lo dice a cada programa que se suscribe: al enlazar y cada vez que cambia.
       Solo el centro de control lo cambia; a otro, poner es un error de protocolo.
@@ -127,6 +127,15 @@
       <arg name="tamano" type="uint"/>
       <arg name="datos" type="fd"/>
       <arg name="largo" type="uint"/>
+    </request>
+
+    <request name="efectos" since="11">
+      <description summary="los efectos y las animaciones del escritorio (S58)">
+        Solo el centro de control. El texto de `ENV:Desktop/effects` (`wayland::escena::efectos`): una línea por efecto,
+        "objetivo.momento = tipo clave=valor...", más `profile` y `reduce_motion`. Lo que no se entiende se salta y
+        queda lo de fábrica; más de 4096 bytes es un error de protocolo.
+      </description>
+      <arg name="ajuste" type="string"/>
     </request>
 
     <event name="tema">

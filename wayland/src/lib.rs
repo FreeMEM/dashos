@@ -37,6 +37,7 @@ pub mod aspecto;
 pub mod atajos;
 pub mod canal;
 pub mod cursores;
+pub mod curvas;
 pub mod escena;
 pub mod menus;
 pub mod mosaico;
@@ -362,6 +363,9 @@ mod tests_pintor;
 
 #[cfg(test)]
 mod tests_mosaico;
+
+#[cfg(test)]
+mod tests_animaciones;
 
 #[cfg(test)]
 mod tests_cursores;

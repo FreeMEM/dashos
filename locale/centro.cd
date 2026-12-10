@@ -597,3 +597,63 @@ MSG_1010 (1010//)
 Pointer size
 MSG_1011 (1011//)
 Desktop wallpapers: open the selector (Amiga+W)…
+MSG_1012 (1012//)
+Effects
+MSG_1013 (1013//)
+slide, with bounce
+MSG_1014 (1014//)
+slide, smooth
+MSG_1015 (1015//)
+grow from the center
+MSG_1016 (1016//)
+fade in
+MSG_1017 (1017//)
+flash around the edges
+MSG_1018 (1018//)
+shrink and fade out
+MSG_1019 (1019//)
+fade out
+MSG_1020 (1020//)
+slide and fade
+MSG_1021 (1021//)
+slide
+MSG_1022 (1022//)
+fade
+MSG_1023 (1023//)
+spinning colors
+MSG_1024 (1024//)
+solid
+MSG_1025 (1025//)
+neon
+MSG_1026 (1026//)
+Scrolling the tiling view: {}
+MSG_1027 (1027//)
+Windows moving in the strip: {}
+MSG_1028 (1028//)
+Opening a window: {}
+MSG_1029 (1029//)
+Closing a window: {}
+MSG_1030 (1030//)
+Switching workspaces: {}
+MSG_1031 (1031//)
+Border of the active window: {}
+MSG_1032 (1032//)
+Border of the box windows: {}
+MSG_1033 (1033//)
+Sober (no bounce, no spinning)
+MSG_1034 (1034//)
+Vivid (all four)
+MSG_1035 (1035//)
+None
+MSG_1036 (1036//)
+Custom
+MSG_1037 (1037//)
+Profile
+MSG_1038 (1038//)
+Effects: {}
+MSG_1039 (1039//)
+Reduce motion (only a short fade): {}
+MSG_1040 (1040//)
+Each effect
+MSG_1041 (1041//)
+How the tiling view, the windows and the workspaces move: bounce, grow, slide and fade, a spinning border. Enter changes a row; it applies at once.

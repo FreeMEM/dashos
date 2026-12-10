@@ -427,7 +427,10 @@ impl<M: Memorias> Escena<M> {
             self.tr.tiras.remove(&llave);
             return;
         }
+        let vista = t.vista;
         let sitios = t.disponer(area, &m);
+        // S58: si la vista se desplazó, las ventanas van con el efecto de desplazar el mosaico; si no, con el de mover.
+        let desplazar = t.vista != vista;
         for (v, r) in sitios {
             let Some(cli) = self.clientes.get_mut(&v.0) else { continue };
             let barra = if decoracion::con_barra(cli, v.1) { decoracion::ALTO_BARRA } else { 0 };
@@ -436,12 +439,12 @@ impl<M: Memorias> Escena<M> {
             let g = x.geometria.unwrap_or_default();
             let tam = x.limitar((r.w, r.h - barra));
             let sitio = (r.x - g.x, r.y + barra - g.y);
-            let antes = decoracion::ventana_de(cli, v.1);
-            let s = cli.superficies.get_mut(&v.1).unwrap();
-            if s.sitio != Some(sitio) {
-                s.sitio = Some(sitio);
-                self.danos.extend(antes);
-                self.danos.extend(decoracion::ventana_de(&self.clientes[&v.0], v.1));
+            // S58: la que ya estaba en la tira va a su sitio por su curva (con rebote); la que acaba de entrar, de golpe.
+            if self.tr.pedido.contains_key(&v) {
+                self.llevar_animada(v, sitio, desplazar);
+            } else {
+                self.an.movimientos.remove(&v);
+                self.llevar_ya(v, sitio);
             }
             if self.tr.pedido.get(&v) != Some(&tam) {
                 self.tr.pedido.insert(v, tam);

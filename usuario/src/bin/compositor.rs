@@ -61,9 +61,9 @@ static GLOBALES: [Global; 11] = [
     Global { nombre: 5, interfaz: &tablas::WL_SUBCOMPOSITOR, version: 1 },
     // El tema del sistema (S10c): todos lo ven; cambiarlo, solo el centro de control. La versión 2 trae los esquemas ya
     // hechos (C3); la 3, el aspecto de los programas de las cajas (S26); la 4 (S27), los espacios de trabajo y el
-    // volumen, solo para la barra y el panel: a los demás, pedirlos es un error. Los `wl_output` van aparte, uno por
-    // pantalla (multimonitor).
-    Global { nombre: 7, interfaz: &tablas::DASHOS_TEMA_V1, version: 10 },
+    // volumen, solo para la barra y el panel: a los demás, pedirlos es un error. La 11 (S58), los efectos, solo del
+    // centro. Los `wl_output` van aparte, uno por pantalla (multimonitor).
+    Global { nombre: 7, interfaz: &tablas::DASHOS_TEMA_V1, version: 11 },
     // El portapapeles (H9): la selección de siempre y la primaria; y la barra de DashOS para quien la pida.
     PORTAPAPELES,
     PRIMARIA,
@@ -81,7 +81,7 @@ static GLOBALES_ESCRITORIO: [Global; 14] = [
     Global { nombre: 7, interfaz: &tablas::ZWLR_LAYER_SHELL_V1, version: 4 },
     Global { nombre: 8, interfaz: &tablas::EXT_SESSION_LOCK_MANAGER_V1, version: 1 },
     Global { nombre: 9, interfaz: &tablas::EXT_IDLE_NOTIFIER_V1, version: 2 },
-    Global { nombre: 10, interfaz: &tablas::DASHOS_TEMA_V1, version: 10 },
+    Global { nombre: 10, interfaz: &tablas::DASHOS_TEMA_V1, version: 11 },
     PORTAPAPELES,
     PRIMARIA,
     DECORACIONES,
@@ -98,7 +98,7 @@ static GLOBALES_CAPAS: [Global; 12] = [
     Global { nombre: 5, interfaz: &tablas::WL_SUBCOMPOSITOR, version: 1 },
     Global { nombre: 7, interfaz: &tablas::ZWLR_LAYER_SHELL_V1, version: 4 },
     // La 4 (S27): los espacios de trabajo a la barra y las teclas del volumen al panel.
-    Global { nombre: 10, interfaz: &tablas::DASHOS_TEMA_V1, version: 10 },
+    Global { nombre: 10, interfaz: &tablas::DASHOS_TEMA_V1, version: 11 },
     PORTAPAPELES,
     PRIMARIA,
     DECORACIONES,
@@ -405,6 +405,10 @@ fn avisar_inactividad(escena: &mut Escena<Proyecciones>, clientes: &mut BTreeMap
     escena.revisar_mosaico();
     for linea in core::mem::take(&mut escena.tr.registro) {
         println!("  [compositor] mosaico: {}", linea);
+    }
+    // S58: los efectos que llegan del centro.
+    for linea in core::mem::take(&mut escena.an.registro) {
+        println!("  [compositor] efectos: {}", linea);
     }
     // S27: lo del dock (las ventanas que cambiaron, el espacio, el volumen, Bloq Mayús).
     escena.revisar_dock();
@@ -914,7 +918,8 @@ fn principal() -> u64 {
     let mut escena = Escena::new(Proyecciones::default(), FONDO);
     // Material 3: las ventanas echan sombra.
     escena.sombras = true;
-    // Los efectos de fábrica: el neón del borde de las cajas y el destello al abrir y cerrar ventanas.
+    // Los efectos de fábrica (el perfil "Vivo", S58): el neón del borde de las cajas, crecer al abrir y encoger al
+    // cerrar, el mosaico con muelle, deslizar con fundido al cambiar de escritorio y el borde que gira.
     escena.efectos = escena::efectos::Efectos::default();
     // H9: la barra de DashOS, con el kit.
     escena.pintor = Some(pintor());
@@ -963,8 +968,10 @@ fn principal() -> u64 {
         };
         // U6: las ventanas de una sesión de detrás que esperan su aviso de frame, a ritmo bajo.
         let espera = if escena.hay_avisos_ocultos() { Some(espera.map_or(escena::RITMO_OCULTO_MS, |e| e.min(escena::RITMO_OCULTO_MS))) } else { espera };
-        // Mientras algo se anima (el neón del borde de las cajas, un destello), se compone cada `PASO_MS`.
-        let espera = if escena.animando() { Some(espera.map_or(escena::efectos::PASO_MS, |e| e.min(escena::efectos::PASO_MS))) } else { espera };
+        // Mientras algo se anima (el neón del borde de las cajas, un destello), se compone cada `PASO_MS`; S58: mientras
+        // algo se mueve o crece, más a menudo (`paso_ms`).
+        let paso = escena.paso_ms();
+        let espera = if escena.animando() { Some(espera.map_or(paso, |e| e.min(paso))) } else { espera };
         let (n, k, marca) = match espera {
             None => match dashos::servicio::recibir(ventanas, &mut buf, &mut ll) {
                 dashos::servicio::Recibido::Mensaje { n, k, marca } => (n, k, marca),

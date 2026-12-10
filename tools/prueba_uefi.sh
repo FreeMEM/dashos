@@ -285,6 +285,7 @@ preguntas = 0
 selector = 0
 entradas_antes = 0
 menu_intentos = 0
+menu_veces = 0
 menu_marca = 0
 menu_desde = 0
 ajustes_intentos = 0
@@ -2689,7 +2690,11 @@ while time.time() - inicio < total:
         # cierra, y el clic en la opción cae en la pantalla de bloqueo: otra vez al desbloquear, sin contarlo.
         if menu in (1, 2) and bloqueo_desde > menu_marca and "[ajustes] el desplegable dice: " not in texto:
             menu = 0
-        if ajustes and menu == 0 and sin_centro and sin_amiga and libre_caja and not bloqueado_ahora and not selector_espera and "[ajustes] el campo dice: DashOSa" in texto:
+        # S58: ni durante la prueba de `cambio` (U6: desde que `guardian` desbloquea y la lanza hasta su captura con
+        # Carla delante): el reintento, que sube Ajustes, tapaba su ventana, y mientras el guion movía el cursor (unos
+        # 2,5 s) la captura de Ana llegaba tarde, con su sesión ya bloqueada.
+        sin_cambio = "[guardian] desbloqueado con la contraseña buena" not in texto or "[cambio] Carla delante (" in texto
+        if ajustes and menu == 0 and sin_centro and sin_amiga and sin_cambio and libre_caja and not bloqueado_ahora and not selector_espera and "[ajustes] el campo dice: DashOSa" in texto:
             import re
             v = re.search(r"\[compositor\] ventana de ajustes en \((\d+), (\d+)\)", texto)
             d = re.search(r"\[ajustes\] desplegable en \((\d+), (\d+)\)", texto)
@@ -2698,6 +2703,14 @@ while time.time() - inicio < total:
                 menu_desde = time.time()
                 menu_marca = len(texto)
                 menus_antes = texto.count("[ajustes] menú abierto; la segunda opción en (")
+                # S58: al reintentar, antes un clic donde no hay nada que pulsar (a (296, 26) de su esquina, como al
+                # principio): sube Ajustes. Las ventanas que salieron mientras tanto podían taparla: la de Dash, en
+                # cascada, caía justo encima del desplegable y de sus opciones, y los tres intentos le llegaban a ella.
+                if menu_veces:
+                    ir_a(int(v.group(1)) + 296, int(v.group(2)) + 26)
+                    mandar("mouse_button 1", "mouse_button 0", pausa=0.1)
+                    time.sleep(0.5)
+                menu_veces += 1
                 ir_a(int(v.group(1)) + int(d.group(1)), int(v.group(2)) + int(d.group(2)))
                 if os.environ.get("CAPTURA_MENU"):
                     mandar("screendump " + os.environ["CAPTURA_MENU"].replace(".ppm", f"-abrir{menu_intentos}-{int(time.time()) % 1000}.ppm"))
