@@ -291,6 +291,32 @@ pub fn juntar_danos(mut v: Vec<Rect>, max: usize) -> Vec<Rect> {
     v
 }
 
+/// fondo-coste: las tiras de filas de `px` (de `ancho` píxeles por fila) que cambiaron desde la última vez, según la
+/// huella de cada fila guardada en `filas` (que se pone al día). Cambiado el alto, todas. Como mucho 8 tiras: las de
+/// más se juntan con la anterior. El panel del monitor (`fondo`) se repintaba entero cada intervalo (380 × 740 a 1920 × 1080: 281 kpx cada
+/// 2 s, tanto como las luciérnagas), y casi todo sigue igual: la hora, la CPU y poco más.
+pub fn filas_cambiadas(filas: &mut Vec<u64>, px: &[u32], ancho: usize) -> Vec<(i32, i32)> {
+    let alto = px.len() / ancho.max(1);
+    let nuevas: Vec<u64> = (0..alto)
+        .map(|y| px[y * ancho..(y + 1) * ancho].iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &p| (h ^ p as u64).wrapping_mul(0x0000_0100_0000_01b3)))
+        .collect();
+    let todas = filas.len() != nuevas.len();
+    let mut tiras: Vec<(i32, i32)> = Vec::new();
+    for y in 0..alto {
+        if !todas && filas[y] == nuevas[y] {
+            continue;
+        }
+        let llenas = tiras.len() >= 8;
+        match tiras.last_mut() {
+            Some((y0, h)) if *y0 + *h == y as i32 => *h += 1,
+            Some((y0, h)) if llenas => *h = y as i32 + 1 - *y0,
+            _ => tiras.push((y as i32, 1)),
+        }
+    }
+    *filas = nuevas;
+    tiras
+}
+
 /// Lo más que junta `juntar_danos` par a par (el coste crece con el cubo).
 const MUCHOS_DANOS: usize = 96;
 

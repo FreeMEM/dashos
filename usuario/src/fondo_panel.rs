@@ -480,6 +480,8 @@ pub struct Panel {
     siguiente: u64,
     gasto_desde: (u64, i64),
     md: Medidas,
+    /// fondo-coste: una huella de cada fila de lo último que se dio, para dañar solo las que cambian.
+    filas: Vec<u64>,
 }
 
 impl Panel {
@@ -501,6 +503,7 @@ impl Panel {
             siguiente: 0,
             gasto_desde: (dashos::ahora_us(), dashos::cpu_tiempo(0).max(0)),
             md: medidas(0),
+            filas: Vec::new(),
         }
     }
 
@@ -530,6 +533,8 @@ impl Panel {
     }
 
     fn quitar(&mut self, c: &mut Cliente) {
+        // La superficie que venga después se da entera.
+        self.filas.clear();
         if self.sup.take().is_none() {
             return;
         }
@@ -546,8 +551,10 @@ impl Panel {
     fn pintar_y_dar(&mut self, c: &mut Cliente, pantalla: (i32, i32)) {
         if let (Some((h, true)), Some(hoja)) = (self.sup, self.hoja.as_mut()) {
             let md = self.md;
-            pintar(hoja.px((md.ancho * h) as usize), md.ancho, h, &self.tema, &self.visto, &self.d, &mut self.le, md);
-            presentar(c, md.ancho, h);
+            let px = hoja.px((md.ancho * h) as usize);
+            pintar(px, md.ancho, h, &self.tema, &self.visto, &self.d, &mut self.le, md);
+            let danos = kit::fondos::filas_cambiadas(&mut self.filas, px, md.ancho as usize);
+            presentar(c, md.ancho, &danos);
             if self.primera {
                 self.primera = false;
                 decir(&self.d, &self.visto, md, h, pantalla.0);
@@ -652,6 +659,7 @@ impl Panel {
             }
             (CAPA, zwlr_layer_surface_v1::ev::CLOSED) => {
                 self.sup = None;
+                self.filas.clear();
                 if let Some(h) = self.hoja.take() {
                     let mut e = Escritor::new();
                     h.soltar(&mut e);
@@ -665,10 +673,16 @@ impl Panel {
     }
 }
 
-fn presentar(c: &mut Cliente, w: i32, h: i32) {
+/// Da lo pintado con el daño de las filas `danos` (desde, cuántas). Sin ninguna, no se manda nada.
+fn presentar(c: &mut Cliente, w: i32, danos: &[(i32, i32)]) {
+    if danos.is_empty() {
+        return;
+    }
     let mut e = Escritor::new();
     e.empezar(SUP, wl_surface::req::ATTACH).uint(BUFER_P).int(0).int(0).fin();
-    e.empezar(SUP, wl_surface::req::DAMAGE).int(0).int(0).int(w).int(h).fin();
+    for &(y, h) in danos {
+        e.empezar(SUP, wl_surface::req::DAMAGE).int(0).int(y).int(w).int(h).fin();
+    }
     e.empezar(SUP, wl_surface::req::COMMIT).fin();
     c.mandar(&e);
 }
