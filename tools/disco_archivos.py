@@ -1499,7 +1499,10 @@ with tempfile.TemporaryDirectory() as t:
     # mismo tamaño quedarían unos 150 KB menos libres que en ARM, y las pruebas que llenan el disco (la copia del
     # explorador) no caben.
     tamano += int(os.environ.get("DASHOS_DISCO_MAS_KB", "0")) << 10
-    tamano += (retro_ocupa + (1 << 20)) & ~((1 << 20) - 1)
+    # Y sitio para sus miniaturas del selector (S57: 384 × 216 en RGB, unos 250 KB cada una, en el `Home:` de quien lo
+    # abre): sin él, abrir el selector la primera vez llena el disco.
+    if retro_ocupa:
+        tamano += (retro_ocupa + len(fondos_retro.FONDOS) * (256 << 10) + (2 << 20)) & ~((1 << 20) - 1)
     if os.environ.get("DASHOS_POSIX") == "1":
         # Siempre 1 MB, para que lo que dicen del disco las pruebas no cambie con los programas (arranque_virt.txt).
         juntos = sum(os.path.getsize(o) for _, o in POSIX_PROGRAMAS if os.path.exists(o))
