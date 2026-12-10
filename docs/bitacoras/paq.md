@@ -337,3 +337,5 @@ Pruebas:
   de usar de serie no tiene sitio. Resultado: las dos instalaciones hechas, generación 1 en `Home:Packages` y en
   `Packages:`, y `Packages:TitanKaizark/TitanForce` de 5.089.704 bytes (la 5.ª vuelta, entera y bien; las de antes
   sacaron los dos arreglos de arriba).
+- `make arranque-x86`, entera y bien a la primera (el guion del Shell con el repositorio de pruebas de `x86_64-dashos`);
+  `make arranque-virt`, la 1.ª bien salvo el sonido (huecos de tiempo, con la máquina cargada), la 2.ª entera y bien.
