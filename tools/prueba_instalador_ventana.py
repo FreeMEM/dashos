@@ -5,7 +5,7 @@ el banco (`banco_instalador.py`; los discos base no se tocan). Disco vacío (NVM
 1. Entra Ana (la cuenta de la imagen de pruebas, administradora). La ventana del instalador está en el escritorio.
 2. "Borrar nvme0 entero": el plan con su dibujo, en la ventana (captura). "Instalar": la ventana del sistema pide la
    contraseña de un administrador (captura); con la de Ana, se instala.
-3. En el Shell: `Install` (los discos) y `Install nvme0 reinstalar` (el plan), sin escribir nada.
+3. En el Shell: `Install` (los discos) y `Install nvme0 reinstall` (el plan), sin escribir nada.
 4. DashOS arranca del disco por su entrada de la NVRAM.
 
 Uso: prueba_instalador_ventana.py. Capturas en CAPTURAS/ventana-NN.png.
@@ -124,7 +124,7 @@ def main():
                 q.escribir("Install\n")
                 time.sleep(6)
                 captura("shell-ver")
-                q.escribir("Install nvme0 reinstalar\n")
+                q.escribir("Install nvme0 reinstall\n")
                 time.sleep(6)
                 captura("shell-plan")
                 t = leer()[desde:]

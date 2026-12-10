@@ -11,7 +11,8 @@
 //! - Opciones y argumentos pueden ir mezclados, como en GNU.
 //! - Todas tienen `-h`/`--help` y `--version`, sin ponerlas en la tabla.
 //!
-//! Sin nada del sistema: se prueba en el PC con `rustc --edition 2024 --test ordenes/src/opciones.rs`.
+//! Sin nada del sistema: se prueba en el PC con las del Shell (`cd shell && cargo test`) o sola, con
+//! `rustc --edition 2024 --test shell/src/opciones.rs`.
 
 #[cfg(test)]
 extern crate alloc;
@@ -260,7 +261,14 @@ pub fn suborden<'a>(tabla: &'a Tabla, palabra: &str) -> Option<&'a Suborden> {
 /// La ayuda, como la de GNU: el uso, la frase, las subórdenes y las opciones, cada una con la suya, en el idioma de
 /// `tx`.
 pub fn ayuda(t: &Tabla, tx: Traductor) -> String {
-    let mut s = format!("{} {} {}\n{}\n", tx(tr(49, "Usage:")), t.orden, tx(t.uso), tx(t.resumen));
+    let mut s = format!("{} {}", tx(tr(49, "Usage:")), t.orden);
+    if !t.uso.ingles.is_empty() {
+        s.push(' ');
+        s.push_str(tx(t.uso));
+    }
+    s.push('\n');
+    s.push_str(tx(t.resumen));
+    s.push('\n');
     if !t.subordenes.is_empty() {
         let izq: Vec<String> = t
             .subordenes
@@ -316,6 +324,7 @@ fn columnas<'a>(s: &mut String, titulo: &str, izq: &[String], der: impl Iterator
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use alloc::string::ToString;
     use alloc::vec;
 
     /// Un texto sin número (las pruebas no van al catálogo).

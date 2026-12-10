@@ -1,9 +1,10 @@
 //! `Permission`: lo que has dejado hacer a cada programa (S6b, regla 3 de S36). Ver lo propio es libre; dar y quitar lo
 //! confirma el usuario en la ventana del sistema (`guardian`), con el teclado: un guion no se concede nada solo.
 //!
-//! `Permission` lista lo concedido a tus programas, con la frase de cada permiso y su nombre interno entre paréntesis.
-//! `Permission GRANT programa permiso` y `Permission REVOKE programa permiso` piden el cambio; quitar revoca en el acto lo que
-//! el programa tuviera abierto. Lo concedido está en texto en `Home:Prefs/Permissions/concedidos`: se lee con `Type`, pero
+//! `permission` (o `permission list`) lista lo concedido a tus programas, con la frase de cada permiso y su nombre
+//! interno entre paréntesis. `permission grant programa permiso` y `permission revoke programa permiso` piden el
+//! cambio; quitar revoca en el acto lo que el programa tuviera abierto. Subórdenes al estilo GNU (S54): `permission
+//! --help`; no distinguen mayúsculas (`Permission GRANT` sigue valiendo). Lo concedido está en texto en `Home:Prefs/Permissions/concedidos`: se lee con `Type`, pero
 //! solo lo escribe el sistema.
 
 use crate::{di, Orden};
@@ -33,18 +34,27 @@ fn campo(b: &[u8]) -> &str {
 }
 
 pub fn principal(o: &mut Orden) -> u64 {
-    let args = o.repartir(shell::ordenes::PERMISO);
-    let (dar, quitar) = (args.si("GRANT"), args.si("REVOKE"));
-    if !dar && !quitar {
+    let t = &shell::ordenes::PERMISO;
+    let l = o.opciones(t);
+    let sub = match l.args.first() {
+        None => "list",
+        Some(x) => match crate::opciones::suborden(t, x) {
+            Some(s) => s.nombre,
+            None => o.mal_uso(t, format_args!("{}", crate::trf(80, "unknown command: {}", &[x]))),
+        },
+    };
+    let dar = sub == "grant";
+    let quitar = sub == "revoke";
+    if sub == "list" {
+        if let Some(x) = l.args.get(1) {
+            o.mal_uso(t, format_args!("{}", crate::trf(338, "too many words: {} (a value with spaces goes in quotes)", &[x])));
+        }
         return listar(o);
     }
-    if dar && quitar {
-        o.error(format_args!("{}", crate::tr(249, "GRANT or REVOKE, not both")));
-        return o.fin(shell::RC_ERROR);
-    }
-    let (Some(programa), Some(permiso)) = (args.texto("PROGRAM"), args.texto("PERMISSION")) else {
-        o.error(format_args!("{}", crate::trf(250, "missing program and permission: Permission {} program permission", &[&(if dar { "GRANT" } else { "REVOKE" })])));
-        return o.fin(shell::RC_ERROR);
+    let (programa, permiso) = match &l.args[1..] {
+        [p, q] => (p.as_str(), q.as_str()),
+        [_, _, x, ..] => o.mal_uso(t, format_args!("{}", crate::trf(338, "too many words: {} (a value with spaces goes in quotes)", &[x]))),
+        _ => o.mal_uso(t, format_args!("{}", crate::trf(443, "missing program and permission: permission {} <program> <permission>", &[&sub]))),
     };
     let (p, q) = (programa.as_bytes(), permiso.as_bytes());
     if !pt::nombre_valido(p) || !pt::nombre_valido(q) {

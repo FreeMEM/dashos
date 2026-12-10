@@ -1,15 +1,17 @@
-//! `Install`: el instalador de DashOS desde el Shell (S32), lo mismo que la ventana "Instalar DashOS". Solo hay
-//! instalador en vivo (arrancado del pendrive); el trabajo lo hace el servicio `instalador`.
+//! `install`: el instalador de DashOS desde el Shell (S32), lo mismo que la ventana "Instalar DashOS". Solo hay
+//! instalador en vivo (arrancado del pendrive); el trabajo lo hace el servicio `instalador`. Opciones al estilo GNU
+//! (S54): `install --help`.
 //!
-//! - `Install`: los discos del ordenador y lo que tienen (Windows, Linux, la partición de arranque EFI...), y lo que
+//! - `install`: los discos del ordenador y lo que tienen (Windows, Linux, la partición de arranque EFI...), y lo que
 //!   no se toca y por qué.
-//! - `Install nvme0 hueco` (o `disco-entero`, `reinstalar`, `encoger 3`): el plan, con el dibujo del disco antes y
-//!   después. No escribe nada. Se puede guardar: `Install nvme0 hueco >RAM:plan`.
+//! - `install nvme0 free-space` (o `whole-disk`, `reinstall`, `shrink 3`): el plan, con el dibujo del disco antes y
+//!   después. No escribe nada. Se puede guardar: `install nvme0 free-space >RAM:plan`. Los modos de antes, en
+//!   castellano (`hueco`, `disco-entero`, `reinstalar`, `encoger`), siguen valiendo: son los que entiende el servicio.
 //!   En la Raspberry Pi 5, junto a Linux, arranca Linux por omisión y DashOS una vez con `sudo reboot "0 tryboot"`
-//!   desde Linux; con `dashos-primero` al final (`Install nvme0 encoger 2 dashos-primero`), al revés.
-//! - `Install PLAN RAM:plan`: aplica ese plan (que no haya cambiado el disco desde que se hizo). Antes, la ventana del
-//!   sistema enseña "Instalar DashOS con el plan N" y pide la contraseña de un administrador (S6b): una sola pregunta.
-//!   Escribe el registro de lo hecho.
+//!   desde Linux; con `--dashos-first` (`install nvme0 shrink 2 --dashos-first`), al revés.
+//! - `install --plan RAM:plan` (`-p`): aplica ese plan (que no haya cambiado el disco desde que se hizo). Antes, la
+//!   ventana del sistema enseña "Instalar DashOS con el plan N" y pide la contraseña de un administrador (S6b): una sola
+//!   pregunta. Escribe el registro de lo hecho.
 
 use crate::{di, Orden};
 use alloc::format;
@@ -81,6 +83,17 @@ fn pedir(llave: u32, orden: u32, entrada: &str, plazo: u64) -> Option<(i32, Stri
     res
 }
 
+/// Los modos en inglés (S53, S54), en la palabra que entiende el servicio `instalador`; lo demás, tal cual.
+fn modo_del_servicio(m: &str) -> &str {
+    match m.to_ascii_lowercase().as_str() {
+        "free-space" => "hueco",
+        "whole-disk" => "disco-entero",
+        "reinstall" => "reinstalar",
+        "shrink" => "encoger",
+        _ => m,
+    }
+}
+
 /// El número del plan para la tanda: su CRC-32 (el instalador hace lo mismo y solo aplica el plan autorizado).
 pub fn numero_del_plan(texto: &str) -> u32 {
     let mut c = !0u32;
@@ -94,10 +107,17 @@ pub fn numero_del_plan(texto: &str) -> u32 {
 }
 
 pub fn principal(o: &mut Orden) -> u64 {
-    let args = o.repartir(shell::ordenes::INSTALAR);
-    let disco = args.texto("DISK").map(String::from);
-    let mut modo: Vec<String> = args.varios("MODE").to_vec();
-    let plan = args.texto("PLAN").map(String::from);
+    let t = &shell::ordenes::INSTALAR;
+    let l = o.opciones(t);
+    let plan = l.valor("plan").map(String::from);
+    let disco = l.args.first().cloned();
+    // El modo, en la palabra que entiende el servicio (los de antes, en castellano, también valen).
+    let modo: Vec<String> = l.args.iter().skip(1).map(|m| String::from(modo_del_servicio(m))).collect();
+    let primero = l.si("dashos-first") || modo.last().is_some_and(|m| m.eq_ignore_ascii_case("dashos-primero"));
+    let modo: Vec<String> = modo.into_iter().filter(|m| !m.eq_ignore_ascii_case("dashos-primero")).collect();
+    if plan.is_some() && disco.is_some() {
+        o.mal_uso(t, format_args!("{}", crate::tr(441, "--plan goes alone, without a disk")));
+    }
     let Some(llave) = servicio(o) else { return o.fin(shell::RC_ERROR) };
     let r = if let Some(f) = plan {
         let texto = match o.s.leer_entero(&f, MAX_TEXTO) {
@@ -124,12 +144,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         pedir(llave, INSTALAR, &texto, PLAZO_US)
     } else if let Some(d) = disco {
         if modo.is_empty() {
-            di!(o, "{}\n", crate::tr(239, "Missing what to do: hueco, disco-entero, reinstalar or encoger <partition>."));
-            return o.fin(shell::RC_ERROR);
-        }
-        let primero = modo.last().is_some_and(|m| m.eq_ignore_ascii_case("dashos-primero"));
-        if primero {
-            modo.pop();
+            o.mal_uso(t, format_args!("{}", crate::tr(442, "missing what to do: free-space, whole-disk, reinstall or shrink <partition>")));
         }
         pedir(llave, PLAN, &format!("disco {}\npedido {}\n{}", d, modo.join(" "), if primero { "defecto dashos\n" } else { "" }), 30_000_000)
     } else {

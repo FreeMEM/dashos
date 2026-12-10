@@ -780,7 +780,7 @@ DashOS en marcha con 4 núcleos.
 # nombre que no hay, un fichero que no es texto y uno enorme (no se tocan). Un ajuste cualquiera (fichero.clave) con
 # GUARDAR. Y el tema: con la orden, a mano con Echo y otra vez con la orden; el centro lo aplica en marcha y lo reparte
 # el compositor: Ajustes (un programa del kit) y la barra lo cambian sin reiniciar.
-~│   [shell] Ajustes (Setting <nombre> <valor> lo pone en ENV:; con SAVE, también en ENVARC:):
+~│   [shell] Ajustes (setting <nombre> <valor> lo pone en ENV:; con --save, también en ENVARC:):
 ~│   [shell]   zone     Europe/Madrid        la zona horaria (de la máquina) (SYS:Prefs/timezone)
 ~│   [shell] language: english, español (en RAM:Env/Sys/locale)
 ~│   [centro] idioma en marcha: english (España), de ENV:Sys/locale
@@ -791,7 +791,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] Setting: theme: "morado" is not valid: light, dark. Nothing was changed
 ~│   [shell] Setting: zone: Mars/Olympus is not a time zone DashOS knows (Setting zone shows the one in use). Nothing was changed
 ~│   [shell] zone: Europe/Madrid (SYS:Prefs/timezone)
-~│   [shell] Setting: nada: there is no setting with that name (Setting LIST shows them; or file.key)
+~│   [shell] Setting: nada: there is no setting with that name (setting --list shows them; or file.key)
 ~│   [shell] Setting: ENV:roto: not text; using the default
 ~│   [shell] Setting: ENV:roto is not text: left untouched (fix it by hand or delete it). Nothing was changed
 ~│   [shell] Setting: ENV:enorme is too big: left untouched (fix it by hand or delete it). Nothing was changed

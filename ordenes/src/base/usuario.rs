@@ -2,19 +2,23 @@
 //! cambiar grupos es una acción de administrador: la orden arma la tanda y la pide a `sesiones`, y la ventana del
 //! sistema (`guardian`) enseña la lista entera y pide la contraseña de un administrador una vez (S36, decisión 1).
 //!
-//! - `User` o `User LIST`: las cuentas de `State:Accounts/usuarios`, con su número, su nombre completo, sus
+//! Subórdenes y opciones al estilo GNU (S54; `user --help`); las subórdenes no distinguen mayúsculas (`User LIST`
+//! sigue valiendo):
+//!
+//! - `user` o `user list [nombre]`: las cuentas de `State:Accounts/usuarios`, con su número, su nombre completo, sus
 //!   grupos y si están borradas (y hasta cuándo se pueden devolver).
-//! - `User CREATE Berta "Berta Gil" +admin`: una cuenta nueva con su volumen cifrado (su `Home:`) y, si se pide, en
-//!   unos grupos, todo en la misma tanda. Su contraseña se teclea en la ventana del sistema, y allí sale su código de
-//!   recuperación para apuntar en papel (esta orden no ve ninguno de los dos). `UID n` pide un número; sin él, el
-//!   siguiente libre.
-//! - `User DELETE Carla`: la cuenta queda borrada (no entra), con su volumen cerrado; se puede devolver durante
+//! - `user create berta "Berta Gil" -G admin`: una cuenta nueva con su volumen cifrado (su `Home:`) y, si se pide
+//!   (`-G`/`--groups`, separados por comas), en unos grupos, todo en la misma tanda. Su contraseña se teclea en la
+//!   ventana del sistema, y allí sale su código de recuperación para apuntar en papel (esta orden no ve ninguno de los
+//!   dos). `-u`/`--uid N` pide un número; sin él, el siguiente libre.
+//! - `user delete carla`: la cuenta queda borrada (no entra), con su volumen cerrado; se puede devolver durante
 //!   unos días (`cuentas::PLAZO_RETIRADA_S`), y pasado el plazo se borra del todo. Ni la propia ni la del último
 //!   administrador.
-//! - `User RESTORE Carla`: la vuelve a dejar como estaba.
-//! - `User GROUPS Carla`: sus grupos; `User GROUPS Carla +fotos -admin`: la pone y la quita.
-//! - `User PASSWORD` (rama `cuentas-2`): cambiar la propia contraseña. No es acción de administrador: la ventana del
-//!   sistema pide la de ahora y la nueva dos veces (esta orden no ve ninguna). Solo la propia: `User PASSWORD Carla`,
+//! - `user restore carla`: la vuelve a dejar como estaba.
+//! - `user groups carla`: sus grupos; `user join carla fotos` y `user leave carla admin`: la pone y la quita (antes,
+//!   `GROUPS Carla +fotos -admin`: con opciones al estilo GNU, `-admin` sería una opción).
+//! - `user password` (rama `cuentas-2`): cambiar la propia contraseña. No es acción de administrador: la ventana del
+//!   sistema pide la de ahora y la nueva dos veces (esta orden no ve ninguna). Solo la propia: `user password carla`,
 //!   siendo otra persona, no se pregunta. Cambia la llave de su volumen sin reescribir lo que hay dentro.
 
 use crate::{di, Orden};
@@ -149,50 +153,69 @@ fn listar(o: &mut Orden, solo: Option<&str>) -> u64 {
 }
 
 pub fn principal(o: &mut Orden) -> u64 {
-    let args = o.repartir(shell::ordenes::USUARIO);
-    let accion = args.texto("ACTION").unwrap_or("LIST");
-    let nombre = args.texto("NAME");
-    let mas: Vec<String> = args.varios("MORE").to_vec();
-    let uid = args.numero("UID");
-    // Los cambios de grupos: "+grupo" pone, "-grupo" quita.
-    let grupos = |n: &str| -> Vec<String> {
-        mas.iter()
-            .filter(|m| m.starts_with('+') || m.starts_with('-'))
-            .map(|g| alloc::format!("{} {} {}", if g.starts_with('+') { "join" } else { "leave" }, n, &g[1..]))
-            .collect()
+    let t = &shell::ordenes::USUARIO;
+    let l = o.opciones(t);
+    let accion = match l.args.first() {
+        None => "list",
+        Some(x) => match crate::opciones::suborden(t, x) {
+            Some(s) => s.nombre,
+            None => o.mal_uso(t, format_args!("{}", crate::trf(80, "unknown command: {}", &[x]))),
+        },
     };
-    let lineas: Vec<String> = match (accion.to_ascii_uppercase().as_str(), nombre) {
-        ("LIST", n) => return listar(o, n),
-        ("PASSWORD", n) => return clave(o, n),
-        ("GROUPS", Some(n)) if mas.is_empty() => return listar(o, Some(n)),
-        ("CREATE", Some(n)) => {
-            let completo: Vec<&str> = mas.iter().filter(|m| !m.starts_with('+') && !m.starts_with('-')).map(|m| m.as_str()).collect();
-            if completo.len() > 1 {
-                o.error(format_args!("{}", crate::trf(284, "the full name, in quotes: User CREATE {} \"{}\"", &[&n, &(completo.join(" "))])));
-                return o.fin(shell::RC_ERROR);
+    let nombre = l.args.get(1).map(String::as_str);
+    let mas: Vec<String> = l.args.iter().skip(2).cloned().collect();
+    if accion != "create" && (l.si("uid") || l.si("groups")) {
+        o.mal_uso(t, format_args!("{}", crate::tr(449, "--uid and --groups go with create")));
+    }
+    let uid = match l.valor("uid").map(|n| n.parse::<u32>()) {
+        None => 0,
+        Some(Ok(n)) => n,
+        Some(Err(_)) => o.mal_uso(t, format_args!("{}", crate::tr(450, "--uid: a number from 0 up"))),
+    };
+    let de_mas = |o: &mut Orden, desde: usize| {
+        if let Some(x) = mas.get(desde) {
+            o.mal_uso(t, format_args!("{}", crate::trf(338, "too many words: {} (a value with spaces goes in quotes)", &[x])));
+        }
+    };
+    let lineas: Vec<String> = match (accion, nombre) {
+        ("list", n) => {
+            de_mas(o, 0);
+            return listar(o, n);
+        }
+        ("password", n) => {
+            de_mas(o, 0);
+            return clave(o, n);
+        }
+        ("groups", Some(n)) => {
+            de_mas(o, 0);
+            return listar(o, Some(n));
+        }
+        ("create", Some(n)) => {
+            de_mas(o, 1);
+            let mut v = alloc::vec![match mas.first() {
+                None => alloc::format!("create {} {}", n, uid),
+                Some(completo) => alloc::format!("create {} {} {}", n, uid, completo),
+            }];
+            for g in l.valores("groups").iter().flat_map(|g| g.split(',')).map(str::trim).filter(|g| !g.is_empty()) {
+                v.push(alloc::format!("join {} {}", n, g));
             }
-            let u = uid.unwrap_or(0).clamp(0, u32::MAX as i64);
-            let mut v = alloc::vec![if completo.is_empty() { alloc::format!("create {} {}", n, u) } else { alloc::format!("create {} {} {}", n, u, completo[0]) }];
-            v.extend(grupos(n));
             v
         }
-        ("DELETE", Some(n)) => alloc::vec![alloc::format!("delete {}", n)],
-        ("RESTORE", Some(n)) => alloc::vec![alloc::format!("restore {}", n)],
-        ("GROUPS", Some(n)) => {
-            if mas.iter().any(|m| !m.starts_with('+') && !m.starts_with('-')) {
-                o.error(format_args!("{}", crate::trf(285, "groups go with + (add) or - (remove): User GROUPS {} +photos -admin", &[&n])));
-                return o.fin(shell::RC_ERROR);
+        ("delete", Some(n)) => {
+            de_mas(o, 0);
+            alloc::vec![alloc::format!("delete {}", n)]
+        }
+        ("restore", Some(n)) => {
+            de_mas(o, 0);
+            alloc::vec![alloc::format!("restore {}", n)]
+        }
+        (a @ ("join" | "leave"), Some(n)) => {
+            if mas.is_empty() {
+                o.mal_uso(t, format_args!("{}", crate::trf(451, "missing the groups: user {} {} <groups...>", &[&a, &n])));
             }
-            grupos(n)
+            mas.iter().map(|g| alloc::format!("{} {} {}", a, n, g)).collect()
         }
-        (a @ ("CREATE" | "DELETE" | "RESTORE" | "GROUPS"), None) => {
-            o.error(format_args!("{}", crate::trf(286, "missing account name: User {} name", &[&a])));
-            return o.fin(shell::RC_ERROR);
-        }
-        (otra, _) => {
-            o.error(format_args!("{}", crate::trf(287, "\"{}\" is not LIST, CREATE, DELETE, RESTORE, GROUPS or PASSWORD", &[&otra])));
-            return o.fin(shell::RC_ERROR);
-        }
+        (a, _) => o.mal_uso(t, format_args!("{}", crate::trf(452, "missing account name: user {} <name>", &[&a]))),
     };
     let lista = lineas.join("\n");
     // Se lee aquí también para decir en llano qué no vale sin molestar a nadie; `sesiones` la vuelve a leer, y prueba

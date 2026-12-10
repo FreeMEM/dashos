@@ -2,7 +2,8 @@
 //! acción"). La ventana del sistema (`guardian`) enseña la lista entera, en llano, y pide la contraseña de un
 //! administrador una vez; se hacen solo las de la lista, en orden, y se para en la primera que falle.
 //!
-//! `Admin check "kill 65540" log`, o `Admin FROM plan.txt` (una acción por línea). Las acciones
+//! `admin check "kill 65540" log`, o `admin --file plan.txt` (una acción por línea; S54, opciones al estilo GNU: `-f`,
+//! `--help`). Las acciones
 //! son las de la lista cerrada de S6b que existen hoy: `comprobar` (el disco), `matar <proceso>` (de otra persona o del
 //! sistema) y `registro` (leer el de todos, mientras viva la orden). Lo que no es de administrador no se enseña ni se
 //! hace: ni esa ni ninguna de la lista.
@@ -65,9 +66,9 @@ fn que_paso(e: i32) -> &'static str {
 }
 
 pub fn principal(o: &mut Orden) -> u64 {
-    let args = o.repartir(shell::ordenes::ADMINISTRAR);
+    let l = o.opciones(&shell::ordenes::ADMINISTRAR);
     let mut lista = String::new();
-    if let Some(desde) = args.texto("FROM") {
+    if let Some(desde) = l.valor("file") {
         match o.s.leer_entero(desde, tanda::MAX_TEXTO + 1) {
             Ok(b) => lista.push_str(&String::from_utf8_lossy(&b)),
             Err(e) => {
@@ -76,7 +77,7 @@ pub fn principal(o: &mut Orden) -> u64 {
             }
         }
     }
-    for a in args.varios("ACTION") {
+    for a in &l.args {
         if !lista.is_empty() && !lista.ends_with('\n') {
             lista.push('\n');
         }

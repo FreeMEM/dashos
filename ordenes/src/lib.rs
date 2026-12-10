@@ -19,8 +19,9 @@ use shell::{patron, ruta};
 pub use shell::{tr, trf};
 
 pub mod base;
-/// S54: las opciones al estilo GNU de las órdenes propias (`-q`, `--home`, `--help`...).
-pub mod opciones;
+/// S54: las opciones al estilo GNU de las órdenes propias (`-q`, `--home`, `--help`...), del crate `shell` (así el
+/// Shell las conoce al completar y al resaltar).
+pub use shell::opciones;
 /// `Paq` (S8): la orden y el servicio. Aparte de `base`: no va en `C/Commands` (lleva las firmas y el gzip).
 pub mod paq;
 
@@ -699,9 +700,7 @@ pub fn poner_idioma(s: &mut Sistema) {
 }
 
 /// Un texto de las tablas de ayuda (S54) en el idioma de la persona.
-pub fn traducir(t: opciones::Texto) -> &'static str {
-    tr(t.numero, t.ingles)
-}
+pub use shell::ordenes::traducir;
 
 /// Escribe en la salida de la orden, como `print!`.
 #[macro_export]
@@ -869,11 +868,7 @@ impl Orden {
     /// S54: reparte los argumentos al estilo GNU con `tabla`. Con `-h`/`--help` enseña la ayuda y acaba bien; con
     /// `--version`, la versión. Si no cuadran, lo dice con la pista de `--help` y la orden acaba con 10.
     pub fn opciones(&mut self, tabla: &opciones::Tabla) -> opciones::Leido {
-        let palabras = match plantilla::trozos(self.args.trim()) {
-            Ok(v) => v.into_iter().map(|t| t.texto).collect::<Vec<_>>(),
-            Err(e) => self.mal_uso(tabla, format_args!("{}", e)),
-        };
-        match opciones::leer(tabla.opciones, &palabras) {
+        match shell::ordenes::leer_opciones(tabla, &self.args) {
             Ok(l) if l.ayuda => {
                 let a = opciones::ayuda(tabla, &traducir);
                 di!(self, "{}", a);
@@ -886,7 +881,7 @@ impl Orden {
                 dashos::salir(rc)
             }
             Ok(l) => l,
-            Err(e) => self.mal_uso(tabla, format_args!("{}", e.texto(&traducir))),
+            Err(e) => self.mal_uso(tabla, format_args!("{}", e)),
         }
     }
 

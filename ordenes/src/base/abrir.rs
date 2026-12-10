@@ -5,8 +5,8 @@
 //! (`Permission GRANT <programa> desarrollo`). Lo que se lanza escribiendo su nombre en el Shell, en cambio, lleva la ficha
 //! del Shell.
 //!
-//! `Open editor`, `Open Programs:editor` o `Open SYS:Programs/editor`; con `WAIT`, la orden no acaba hasta que
-//! acabe el programa. Solo lo instalado (`SYS:Programs`, el `Packages:` de hoy): un programa suelto no tiene aún
+//! `open editor`, `open Programs:editor` o `open SYS:Programs/editor`; con `-w`/`--wait`, la orden no acaba hasta que
+//! acabe el programa (S54: opciones al estilo GNU). Solo lo instalado (`SYS:Programs`, el `Packages:` de hoy): un programa suelto no tiene aún
 //! identidad propia (S6b, perfil "suelto"), y abierto con la de otro se llevaría sus permisos.
 
 use crate::{di, Orden};
@@ -87,10 +87,12 @@ pub fn vivo(pid: u64) -> bool {
 }
 
 pub fn principal(o: &mut Orden) -> u64 {
-    let args = o.repartir(shell::ordenes::ABRIR);
-    let Some(pedido) = args.texto("PROGRAM").map(String::from) else {
-        o.error(format_args!("{}", crate::tr(146, "missing program: Open <program>")));
-        return o.fin(shell::RC_ERROR);
+    let t = &shell::ordenes::ABRIR;
+    let l = o.opciones(t);
+    let pedido = match l.args.as_slice() {
+        [p] => p.clone(),
+        [] => o.mal_uso(t, format_args!("{}", crate::tr(146, "missing program: open <program>"))),
+        [_, x, ..] => o.mal_uso(t, format_args!("{}", crate::trf(338, "too many words: {} (a value with spaces goes in quotes)", &[x]))),
     };
     let Some(camino) = camino_de(&pedido) else {
         o.error(format_args!("{}", crate::trf(147, "{}: only installed programs (SYS:Programs) open sandboxed; a loose one, not yet", &[&pedido])));
@@ -116,7 +118,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         return o.fin(shell::RC_ERROR);
     }
     di!(o, "{}\n", crate::trf(149, "Opened {} (process {}), sandboxed: it only sees SYS:, its PROGDIR: and its Home:Apps/{} directory.", &[&corto, &pid, &corto]));
-    if args.si("WAIT") {
+    if l.si("wait") {
         o.vaciar();
         let hasta = dashos::ahora_us() + MAX_ESPERA_US;
         while vivo(pid) {

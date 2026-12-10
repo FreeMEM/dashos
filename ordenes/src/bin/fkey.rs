@@ -6,7 +6,8 @@
 //! programa y sus argumentos (`Ctrl+Alt+T SYS:System/Shell`). `#` empieza un comentario. Sin el fichero, Ctrl+Alt+S abre
 //! el Shell. Una combinación que el compositor no da (reservada, ocupada por otra) se dice y se sigue con las demás.
 //!
-//! Con argumentos (desde el Shell), `FKey LIST` dice qué teclas leería, sin ponerlas.
+//! Desde el Shell, `fkey --list` (`-l`; S54, opciones al estilo GNU: `fkey --help`) dice qué teclas leería, sin
+//! ponerlas.
 //!
 //! Llaves: 1 `sesiones`, 2 archivos, 3 el compositor (4, el canal de arranque, si lo lanza el Shell).
 
@@ -147,6 +148,10 @@ fn lanzar(o: &mut Orden, camino: &str, args: &str) -> Result<u64, i32> {
 fn principal() -> u64 {
     dashos::monton::con_nombre(&"fkey");
     let mut o = Orden::arrancar("FKey");
+    let l = o.opciones(&shell::ordenes::FKEY);
+    if let Some(x) = l.args.first() {
+        o.mal_uso(&shell::ordenes::FKEY, format_args!("{}", ordenes::trf(338, "too many words: {} (a value with spaces goes in quotes)", &[x])));
+    }
     let texto = match o.s.leer_entero(PREFS, 16 << 10) {
         Ok(b) => String::from_utf8_lossy(&b).into_owned(),
         Err(_) => String::from(DE_SERIE),
@@ -155,7 +160,7 @@ fn principal() -> u64 {
     for (n, porque) in &malas {
         o.error(format_args!("{}, línea {}: {}", PREFS, n, porque));
     }
-    if o.args.trim().eq_ignore_ascii_case("LIST") {
+    if l.si("list") {
         for t in &teclas {
             di!(o, "{}  {}{}{}\n", t.combinacion, t.programa, if t.args.is_empty() { "" } else { " " }, t.args);
         }

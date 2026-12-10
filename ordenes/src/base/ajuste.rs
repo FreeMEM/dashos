@@ -1,17 +1,17 @@
 //! `Setting`: lee y pone un ajuste suelto (S36, regla 1; S27, apartado 7; `docs/bitacoras/ajustes-texto.md`).
 //!
-//! - `Setting LIST` (o sin nada): los ajustes que conoce, con su valor y su fichero.
-//! - `Setting <nombre>`: su valor (el de `ENV:`, el que está en uso; si no está, el guardado de `ENVARC:`).
-//! - `Setting <nombre> <valor>`: lo pone en `ENV:` (se ve ya; se pierde al salir). Con `SAVE`, también en `ENVARC:`
-//!   (la capa del usuario, `Home:Prefs/Env-Archive`), para siempre. Un valor con espacios, entre comillas.
+//! - `setting --list` (`-l`, o sin nada): los ajustes que conoce, con su valor y su fichero.
+//! - `setting <nombre>`: su valor (el de `ENV:`, el que está en uso; si no está, el guardado de `ENVARC:`).
+//! - `setting <nombre> <valor>`: lo pone en `ENV:` (se ve ya; se pierde al salir). Con `--save` (`-s`), también en
+//!   `ENVARC:` (la capa del usuario, `Home:Prefs/Env-Archive`), para siempre. Un valor con espacios, entre comillas.
 //!
 //! Cada ajuste es una clave de un fichero de texto de `ENV:`/`ENVARC:` (el formato de `idioma::texto`): la orden, la
 //! ventana de Ajustes y una persona con un editor escriben el mismo fichero, y solo cambia su línea. Además de los que
 //! conoce, vale cualquier `fichero.clave` (`Setting Desktop/bar.seconds yes`), sin más comprobación que la del
 //! formato.
 //!
-//! - `Setting DMS <settings.json>`: importa las barras de DankMaterialShell (`barConfigs`) a `ENV:Desktop/bar`
-//!   (con `SAVE`, también a `ENVARC:`), sobre lo que hubiera, y dice lo que DashOS no tiene y se dejó fuera
+//! - `setting --dms <settings.json>`: importa las barras de DankMaterialShell (`barConfigs`) a `ENV:Desktop/bar`
+//!   (con `--save`, también a `ENVARC:`), sobre lo que hubiera, y dice lo que DashOS no tiene y se dejó fuera
 //!   (`docs/bitacoras/dms-barra.md`). `SYS:Prefs/Presets/DMS/shiva.json` es la barra del escritorio del usuario.
 //!
 //! Lo que es de la máquina (la zona horaria) no se cambia sin la confirmación de un administrador: `Setting zone
@@ -35,7 +35,7 @@ use kit::idioma::Pais;
 mod barra_config;
 
 /// Lo que se comprueba de un valor.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Clase {
     /// Una lista de idiomas (`prefs::lista_de_idiomas`).
     Idiomas,
@@ -83,7 +83,7 @@ fn buscar(nombre: &str) -> Result<(String, String, Option<&'static Conocido>), S
         return Ok((c.fichero.into(), c.clave.into(), Some(c)));
     }
     let Some((fichero, clave)) = nombre.rsplit_once('.') else {
-        return Err(crate::trf(170, "{}: there is no setting with that name (Setting LIST shows them; or file.key)", &[&nombre]));
+        return Err(crate::trf(170, "{}: there is no setting with that name (setting --list shows them; or file.key)", &[&nombre]));
     };
     // El fichero, dentro de `ENV:`: sin volumen, sin subir y sin partes vacías.
     let parte_vale = |p: &str| !p.is_empty() && p != "." && p != ".." && !p.contains(':') && !p.chars().any(char::is_control);
@@ -197,6 +197,16 @@ fn comprobar(o: &mut Orden, c: &Conocido, valor: &str) -> Result<String, String>
     }
 }
 
+/// Las claves que cambia el valor `valor` (ya comprobado) del ajuste conocido `c`: `Some`, se pone; `None`, se quita.
+fn cambios(c: &Conocido, valor: &str) -> Vec<(&'static str, Option<String>)> {
+    alloc::vec![(c.clave, Some(String::from(valor)))]
+}
+
+/// El valor del ajuste conocido `c`. `Ok(None)`: no está.
+fn valor_conocido(o: &mut Orden, asignacion: &str, c: &Conocido) -> Result<Option<String>, String> {
+    valor_en(o, asignacion, c.fichero, c.clave)
+}
+
 /// El IFF del Amiga que va con `Sys/locale` (S36: el texto manda y el `.prefs` se genera de él): los idiomas y el
 /// país del texto, los datos del país de su `.country` y la diferencia con Greenwich de la zona del sistema (el Amiga
 /// no sabe de cambio de hora: la de ahora).
@@ -216,12 +226,12 @@ fn locale_prefs(o: &mut Orden, texto: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn listar(o: &mut Orden) {
-    di!(o, "{}\n", crate::tr(180, "Settings (Setting <name> <value> puts it in ENV:; with SAVE, also in ENVARC:):"));
+    di!(o, "{}\n", crate::tr(180, "Settings (setting <name> <value> puts it in ENV:; with --save, also in ENVARC:):"));
     for c in CONOCIDOS {
         let (valor, donde) = match c.clase {
             Clase::Maquina(camino) => (o.s.leer_entero(camino, 256).ok().and_then(|b| String::from_utf8(b).ok()).map(|t| String::from(t.lines().next().unwrap_or("").trim())), String::from(camino)),
             _ => {
-                let v = valor_en(o, "ENV", c.fichero, c.clave).ok().flatten();
+                let v = valor_conocido(o, "ENV", c).ok().flatten();
                 (v, alloc::format!("ENV:{} {}", c.fichero, c.clave))
             }
         };
@@ -232,17 +242,7 @@ fn listar(o: &mut Orden) {
 }
 
 /// S54: lo que sabe `Setting` de sí misma, para `--help`.
-pub const TABLA: crate::opciones::Tabla = crate::opciones::Tabla {
-    orden: "Setting",
-    uso: crate::opciones::tr(328, "[options] [NAME [VALUE]]"),
-    resumen: crate::opciones::tr(329, "Shows or changes one setting (Setting zone needs an administrator)."),
-    subordenes: &[],
-    opciones: &[
-        crate::opciones::Opcion { corta: Some('s'), larga: "save", valor: "", ayuda: crate::opciones::tr(330, "also save it in ENVARC:, for good") },
-        crate::opciones::Opcion { corta: Some('l'), larga: "list", valor: "", ayuda: crate::opciones::tr(331, "list the known settings with their values") },
-        crate::opciones::Opcion { corta: None, larga: "dms", valor: "FILE", ayuda: crate::opciones::tr(332, "import the bars of a DankMaterialShell settings.json") },
-    ],
-};
+pub const TABLA: crate::opciones::Tabla = shell::ordenes::AJUSTE;
 
 /// S56, paso 1a: pone la zona horaria de la máquina con la confirmación de un administrador (la acción `set-zone`).
 fn poner_zona(o: &mut Orden, valor: &str) -> u64 {
@@ -270,7 +270,8 @@ fn poner_zona(o: &mut Orden, valor: &str) -> u64 {
 
 pub fn principal(o: &mut Orden) -> u64 {
     let l = o.opciones(&TABLA);
-    // Las palabras de antes (AmigaDOS: SAVE, LIST, DMS <fichero>), donde vayan; lo demás, el nombre y el valor.
+    // Las palabras de antes (como en AmigaDOS: SAVE, LIST, DMS <fichero>), donde vayan, para los guiones que las usan;
+    // lo demás, el nombre y el valor.
     let (mut guardar, mut lista, mut dms) = (l.si("save"), l.si("list"), l.valor("dms").map(String::from));
     let mut sueltos: Vec<String> = Vec::new();
     let mut i = 0;
@@ -327,7 +328,11 @@ pub fn principal(o: &mut Orden) -> u64 {
     let Some(valor) = valor else {
         // Leer: el de `ENV:` y, si no está, el guardado.
         for asignacion in ["ENV", "ENVARC"] {
-            match valor_en(o, asignacion, &fichero, &clave) {
+            let leido = match conocido {
+                Some(c) => valor_conocido(o, asignacion, c),
+                None => valor_en(o, asignacion, &fichero, &clave),
+            };
+            match leido {
                 Ok(Some(v)) => {
                     di!(o, "{}: {} ({}:{} {})\n", nombre, v, asignacion, fichero, clave);
                     return o.fin(shell::RC_BIEN);
@@ -351,6 +356,10 @@ pub fn principal(o: &mut Orden) -> u64 {
             }
         },
         None => valor.trim().into(),
+    };
+    let claves: Vec<(&str, Option<String>)> = match conocido {
+        Some(c) => cambios(c, &valor),
+        None => alloc::vec![(clave.as_str(), Some(valor.clone()))],
     };
     // Primero se prepara todo (en `ENV:` y, con GUARDAR, en `ENVARC:`); si algo no vale, no se escribe nada.
     let mut por_escribir: Vec<(&str, Vec<u8>)> = Vec::new();
@@ -389,7 +398,13 @@ pub fn principal(o: &mut Orden) -> u64 {
                 return o.fin(shell::RC_FALLO);
             }
         };
-        if let Err(e) = x.poner(&clave, &valor) {
+        if let Err(e) = claves.iter().try_for_each(|(k, v)| match v {
+            Some(v) => x.poner(k, v),
+            None => {
+                x.quitar(k);
+                Ok(())
+            }
+        }) {
             let porque = match e {
                 texto::MalValor::Clave => crate::tr(191, "the key is not valid"),
                 texto::MalValor::Valor => crate::tr(192, "the value has line breaks or other control bytes, or is too long"),

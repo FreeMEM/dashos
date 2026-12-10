@@ -2,12 +2,14 @@
 //! orden `Exchange` de `SYS:C` y el programa de `SYS:Tools/Commodities`. Permiso `commodities`; solo ve las de su misma
 //! persona.
 //!
-//! - `Exchange` o `Exchange LIST`: cada commodity, si está activa, qué hace, su programa y sus teclas (y las que no
+//! - `exchange` o `exchange list`: cada commodity, si está activa, qué hace, su programa y sus teclas (y las que no
 //!   consiguió, con el porqué); y los ajustes ClickToFront y AutoPoint.
-//! - `Exchange ENABLE <nombre>`, `DISABLE <nombre>`, `SHOW <nombre>` (que enseñe su ventana), `REMOVE <nombre>`
+//! - `exchange enable <nombre>`, `disable <nombre>`, `show <nombre>` (que enseñe su ventana), `remove <nombre>`
 //!   (que se vaya; si no se va en 3 s, se dice: se para con `Break`).
-//! - `Exchange CLICKTOFRONT CLICK|DOUBLECLICK` y `Exchange AUTOPOINT YES|NO`: los cambia en el compositor y los guarda en
-//!   `Home:Prefs/commodities` (texto: `clicktofront clic`, `autopoint no`).
+//! - `exchange clicktofront click|doubleclick` y `exchange autopoint yes|no`: los cambia en el compositor y los guarda
+//!   en `Home:Prefs/commodities` (texto: `clicktofront clic`, `autopoint no`).
+//!
+//! Subórdenes al estilo GNU (S54; `exchange --help`); no distinguen mayúsculas (`Exchange LIST` sigue valiendo).
 //!
 //! Lanzado sin Shell (desde el Workbench o el lanzador), abre su ventana (`ventana`): la lista, lo que hace la elegida
 //! y sus teclas, los botones Activar, Desactivar, Enseñar y Quitar, y los dos ajustes. Lo mismo que la orden.
@@ -37,8 +39,6 @@ dashos::monton!();
 
 const COMPOSITOR: u32 = 3;
 const PREFS: &str = "Home:Prefs/commodities";
-/// En inglés, como las demás órdenes del Shell (lo pidió el usuario, 2026-12-09).
-const PLANTILLA: &str = "ACTION,NAME";
 /// Los ajustes (`dashos_exchange_v1.ajuste`).
 const CLICKTOFRONT: u32 = 1;
 const AUTOPOINT: u32 = 2;
@@ -102,12 +102,25 @@ fn principal() -> u64 {
     if o.cli.is_none() {
         return ventana::abrir(&mut o);
     }
-    let args = o.repartir(PLANTILLA);
-    let accion = args.texto("ACTION").unwrap_or("LIST").to_uppercase();
-    let nombre = args.texto("NAME").map(String::from);
+    let t = &shell::ordenes::EXCHANGE;
+    let l = o.opciones(t);
+    let accion = match l.args.first() {
+        None => "list",
+        Some(x) => match ordenes::opciones::suborden(t, x) {
+            Some(s) => s.nombre,
+            None => o.mal_uso(t, format_args!("{}", ordenes::trf(80, "unknown command: {}", &[x]))),
+        },
+    };
+    if let Some(x) = l.args.get(if accion == "list" { 1 } else { 2 }) {
+        o.mal_uso(t, format_args!("{}", ordenes::trf(338, "too many words: {} (a value with spaces goes in quotes)", &[x])));
+    }
+    let nombre = l.args.get(1).cloned();
+    if accion != "list" && nombre.is_none() {
+        o.mal_uso(t, format_args!("{}", ordenes::trf(453, "which one? exchange {} <name>", &[&accion])));
+    }
     let e = commodity_cliente::pedir_permiso(SESIONES, "commodities");
     if e != 0 {
-        o.error(format_args!("sin el permiso de ver y manejar las utilidades de fondo ({})", e));
+        o.error(format_args!("{}", ordenes::trf(454, "without the permission to see and control the commodities ({})", &[&e])));
         return o.fin(shell::RC_ERROR);
     }
     ventana_cliente::usar_llave(COMPOSITOR);
@@ -119,45 +132,40 @@ fn principal() -> u64 {
         }
     };
     let (todas, ajustes) = lista(&mut cx);
-    let buscar = |o: &mut Orden| -> Option<&Commodity> {
-        let Some(n) = nombre.as_deref() else {
-            o.error(format_args!("¿de qué commodity? {} {} <nombre>", "Exchange", accion));
-            return None;
-        };
-        let c = todas.iter().find(|c| c.nombre.eq_ignore_ascii_case(n));
-        if c.is_none() {
-            o.error(format_args!("no hay ninguna commodity en marcha que se llame {}", n));
-        }
-        c
-    };
-    match accion.as_str() {
-        "LIST" => {
+    match accion {
+        "list" => {
             if todas.is_empty() {
-                di!(o, "No hay commodities en marcha.\n");
+                di!(o, "{}\n", ordenes::tr(455, "No commodities running."));
             }
             for c in &todas {
-                di!(o, "{} ({}){}\n    {}{}\n", c.nombre, c.programa, if c.activa { "" } else { ", desactivada" }, c.titulo, if c.descripcion.is_empty() { String::new() } else { alloc::format!(": {}", c.descripcion) });
+                di!(o, "{} ({}){}\n    {}{}\n", c.nombre, c.programa, if c.activa { "" } else { ordenes::tr(456, ", disabled") }, c.titulo, if c.descripcion.is_empty() { String::new() } else { alloc::format!(": {}", c.descripcion) });
                 for (_, comb, estado) in &c.atajos {
                     match Motivo::de_numero(*estado) {
                         None => di!(o, "    {}\n", comb),
-                        Some(m) => di!(o, "    {}: no ({})\n", comb, m.texto()),
+                        Some(m) => di!(o, "    {}: {} ({})\n", comb, ordenes::tr(221, "no"), m.texto()),
                     }
                 }
             }
-            di!(o, "ClickToFront: {}. AutoPoint: {}.\n", if ajustes[0] != 0 { "doble clic" } else { "clic" }, if ajustes[1] != 0 { "sí" } else { "no" });
+            let clic = if ajustes[0] != 0 { ordenes::tr(457, "double click") } else { ordenes::tr(458, "click") };
+            let auto = if ajustes[1] != 0 { ordenes::tr(459, "yes") } else { ordenes::tr(221, "no") };
+            di!(o, "{}\n", ordenes::trf(460, "ClickToFront: {}. AutoPoint: {}.", &[&clic, &auto]));
             o.fin(shell::RC_BIEN)
         }
-        "ENABLE" | "DISABLE" | "SHOW" | "REMOVE" => {
-            let Some(c) = buscar(&mut o) else { return o.fin(shell::RC_ERROR) };
+        "enable" | "disable" | "show" | "remove" => {
+            let n = nombre.unwrap_or_default();
+            let Some(c) = todas.iter().find(|c| c.nombre.eq_ignore_ascii_case(&n)) else {
+                o.error(format_args!("{}", ordenes::trf(461, "there is no commodity running called {}", &[&n])));
+                return o.fin(shell::RC_ERROR);
+            };
             let (id, n) = (c.id, c.nombre.clone());
-            match accion.as_str() {
-                "ENABLE" => cx.activar(id, true),
-                "DISABLE" => cx.activar(id, false),
-                "REMOVE" => cx.quitar(id),
+            match accion {
+                "enable" => cx.activar(id, true),
+                "disable" => cx.activar(id, false),
+                "remove" => cx.quitar(id),
                 _ => cx.ensenar(id),
             }
             let mut ev = cx.hasta_hecho(5_000_000);
-            if accion == "REMOVE" {
+            if accion == "remove" {
                 // Se le dio tiempo a irse.
                 let hasta = dashos::ahora_us() + 3_000_000;
                 while !ev.iter().any(|e| matches!(e, Evento::XFuera { id: i } if *i == id)) && dashos::ahora_us() < hasta {
@@ -166,47 +174,40 @@ fn principal() -> u64 {
                     }
                 }
                 if !ev.iter().any(|e| matches!(e, Evento::XFuera { id: i } if *i == id)) {
-                    o.error(format_args!("{} no se fue: se puede parar con Break", n));
+                    o.error(format_args!("{}", ordenes::trf(462, "{} did not quit: it can be stopped with Break", &[&n])));
                     return o.fin(shell::RC_AVISO);
                 }
             }
-            let hecho = match accion.as_str() {
-                "ENABLE" => "activada",
-                "DISABLE" => "desactivada",
-                "REMOVE" => "quitada",
-                _ => "se le pidió que enseñe su ventana",
+            let hecho = match accion {
+                "enable" => ordenes::tr(463, "enabled"),
+                "disable" => ordenes::tr(464, "disabled"),
+                "remove" => ordenes::tr(465, "removed"),
+                _ => ordenes::tr(466, "asked to show its window"),
             };
             di!(o, "{}: {}\n", n, hecho);
             o.fin(shell::RC_BIEN)
         }
-        "CLICKTOFRONT" | "AUTOPOINT" => {
-            let v = nombre.as_deref().unwrap_or("").to_uppercase();
-            let (cual, valor) = match (accion.as_str(), v.as_str()) {
-                ("CLICKTOFRONT", "CLICK") => (CLICKTOFRONT, 0),
-                ("CLICKTOFRONT", "DOUBLECLICK") => (CLICKTOFRONT, 1),
-                ("AUTOPOINT", "YES") => (AUTOPOINT, 1),
-                ("AUTOPOINT", "NO") => (AUTOPOINT, 0),
-                _ => {
-                    o.error(format_args!("{} va con {}", accion, if accion == "AUTOPOINT" { "YES o NO" } else { "CLICK o DOUBLECLICK" }));
-                    return o.fin(shell::RC_ERROR);
-                }
+        _ => {
+            let v = nombre.unwrap_or_default().to_ascii_lowercase();
+            let (cual, valor) = match (accion, v.as_str()) {
+                ("clicktofront", "click") => (CLICKTOFRONT, 0),
+                ("clicktofront", "doubleclick") => (CLICKTOFRONT, 1),
+                ("autopoint", "yes") => (AUTOPOINT, 1),
+                ("autopoint", "no") => (AUTOPOINT, 0),
+                _ => o.mal_uso(t, format_args!("{}", ordenes::trf(467, "{} goes with {}", &[&accion, &(if accion == "autopoint" { "yes|no" } else { "click|doubleclick" })]))),
             };
             cx.ajuste(cual, valor);
             cx.hasta_hecho(5_000_000);
             let mut a = ajustes;
             a[cual as usize - 1] = valor;
             match guardar_ajustes(&mut o, a) {
-                Ok(()) => di!(o, "{} {}: puesto y guardado en {}\n", accion, v, PREFS),
+                Ok(()) => di!(o, "{}\n", ordenes::trf(468, "{} {}: set and saved in {}", &[&accion, &v, &PREFS])),
                 Err(e) => {
                     o.error_de(e, PREFS);
-                    di!(o, "{} {}: puesto (sin guardar)\n", accion, v);
+                    di!(o, "{}\n", ordenes::trf(469, "{} {}: set (not saved)", &[&accion, &v]));
                 }
             }
             o.fin(shell::RC_BIEN)
-        }
-        _ => {
-            o.error(format_args!("no sé {}: LIST, ENABLE, DISABLE, SHOW, REMOVE, CLICKTOFRONT o AUTOPOINT", accion));
-            o.fin(shell::RC_ERROR)
         }
     }
 }
