@@ -961,6 +961,8 @@ fn principal() -> u64 {
     let mut cpu_medida = dashos::cpu_tiempo(0).max(0) as u64;
     let mut cuadros_total = 0u64;
     let mut arrastre: Option<(u64, u64)> = None;
+    // fondo-coste: los cuadros de cada 10 s, por quién los hizo componer (el programa del mensaje, o "animación").
+    let mut causas: BTreeMap<String, u64> = BTreeMap::new();
     // fondo-coste: el mensaje leído antes de componer, y la tanda de mensajes sin componer (cuántos y desde cuándo).
     let mut siguiente: Option<(usize, usize, u64)> = None;
     let mut tanda = (0u32, 0u64);
@@ -1010,6 +1012,14 @@ fn principal() -> u64 {
                     avisos.push((cl, aviso, ms));
                 });
                 c.presentar(&danos);
+                // fondo-coste: estos cuadros también cuentan en la medida (antes solo los de tras un mensaje: con el
+                // borde que gira, faltaba más de un tercio).
+                if !danos.is_empty() {
+                    medida.0 += 1;
+                    medida.1 += dashos::ahora_us() - t0;
+                    medida.2 += danos.iter().map(|r| (r.w as u64) * (r.h as u64)).sum::<u64>();
+                    *causas.entry(String::from("animación")).or_default() += 1;
+                }
                 for (cl, aviso, ms) in avisos {
                     if let Some(cli) = clientes.get_mut(&cl) {
                         escena::avisar_frame(&mut cli.con, aviso, ms);
@@ -1420,6 +1430,9 @@ fn principal() -> u64 {
             avisos.push((cl, aviso, ms));
         });
         c.presentar(&danos);
+        if !danos.is_empty() {
+            *causas.entry(String::from(nombre_de(&nombres, &lanzados, marca))).or_default() += 1;
+        }
         // Lo que tarda el arranque: el primer cuadro con alguna ventana, desde el encendido (una vez).
         if !primera_ventana && !danos.is_empty() && !escena.orden.is_empty() {
             primera_ventana = true;
@@ -1456,16 +1469,22 @@ fn principal() -> u64 {
             if medida.0 > 0 {
                 // x86-gpu: y, de eso, lo que tardó la copia a las salidas (y a cuánto: MB por segundo).
                 let (us, px) = core::mem::take(&mut c.copia);
+                // fondo-coste: y quién hizo componer más (los tres primeros).
+                let mut quien: Vec<(String, u64)> = core::mem::take(&mut causas).into_iter().collect();
+                quien.sort_by(|a, b| b.1.cmp(&a.1));
+                let quien: Vec<String> = quien.iter().take(3).map(|(n, q)| alloc::format!("{} {}", n, q)).collect();
                 println!(
-                    "  [compositor] en 10 s: {} cuadros, {} ms componiendo, {} kpx; CPU {}‰ de un núcleo; copia {} ms ({} MB/s)",
+                    "  [compositor] en 10 s: {} cuadros, {} ms componiendo, {} kpx; CPU {}‰ de un núcleo; copia {} ms ({} MB/s); más: {}",
                     medida.0,
                     medida.1 / 1000,
                     medida.2 / 1000,
                     cpu.saturating_sub(cpu_medida) * 1000 / (t0 - medida.3).max(1),
                     us / 1000,
-                    px * 4 / us.max(1)
+                    px * 4 / us.max(1),
+                    quien.join(", ")
                 );
             }
+            causas.clear();
             cpu_medida = cpu;
             medida = (0, 0, 0, t0);
         }
