@@ -81,3 +81,21 @@ Hangar cuando publique `aarch64-dashos`: bitácora de Paq, "Para la sesión de H
 - **Los errores llevan el nombre de la orden como las demás de DashOS** (`Paq: opción desconocida: --x`), y debajo
   `Prueba "paq --help".`
 - **`--version`** dice `paq (DashOS) <versión de las órdenes>`, como `Version`.
+
+## Paso 3: el inventario (2026-12-10)
+
+Las órdenes que hay hoy y qué les toca. Las de AmigaDOS 3.1 se quedan con su plantilla de `ReadArgs`; las propias
+pasan a opciones al estilo GNU.
+
+| Dónde | De AmigaDOS 3.1 (se quedan) | Propias (pasan a GNU) |
+| --- | --- | --- |
+| `SYS:C/Commands` (`ordenes/src/base/`) | `Ask`, `Assign`, `Cd`, `Copy`, `Date`, `Delete`, `Dir`, `Echo`, `Filenote`, `Info`, `List`, `MakeDir`, `Protect`, `Rename`, `Type`, `Version`, `Wait` | `Admin`, `Install`, `Log`, `Open`, `Permission`, `Setting` (ya con opciones GNU desde S56, paso 1a), `User`, `Wallpaper` |
+| Programas sueltos (`ordenes/src/bin/`) | | `Paq` (hecha, paso 2), `Exchange` y `FKey` (las commodities son de AmigaOS, pero su uso desde el Shell, `Exchange LIST`, `FKey LIST`, es de DashOS) |
+| Internas del Shell | `Alias`, `Break`, `Get`, `GetEnv`, `NewShell`, `Path`, `Prompt`, `Run`, `Set`, `SetEnv`, `Status`, `Unalias`, `Unset`, `UnsetEnv`, `Which` | `Cls`, `Complete`, `Completion`, `Highlight`, `History`, `Panel`, `Timing`, `TypeText`, `Why` |
+| De control del Shell | `Else`, `EndCLI`, `EndIf`, `EndShell`, `EndSkip`, `Execute`, `FailAt`, `If`, `Lab`, `Quit`, `Skip` | |
+
+- `ordenes/src/bin/sueltas/` no trae órdenes nuevas: es cada orden de `SYS:C/Commands` en su programa (con
+  `DASHOS_ORDENES_SUELTAS=1`), con el mismo código.
+- `Zone` no existe como orden: la zona horaria es `Setting zone` (S56, paso 1a).
+- `SYS:System/Shell` con `FROM`, `LOG`, `NOSTARTUP` y `COMMAND` se queda: es lo que le pasan `NewShell` y `Run`, no una
+  orden que se teclee.
