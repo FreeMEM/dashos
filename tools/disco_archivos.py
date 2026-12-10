@@ -1373,6 +1373,23 @@ with tempfile.TemporaryDirectory() as t:
         with open(os.path.join(raiz, "Wallpapers", n), "wb") as f:
             f.write(open(os.path.join(hechos, n), "rb").read())
     de_fabrica = "atardecer.png" if USO else "enorme.png"
+    # Los fondos retro de serie (lo pidió el usuario, 2026-12-10): doce para Terminal y doce para Zafiro
+    # (`tools/fondos_retro.py`), solo en el disco de usar: el de las pruebas va justo. Hacerlos lleva un minuto, así
+    # que se guardan en ~/.cache/dashos-fondos-retro (DASHOS_FONDOS_RETRO cambia eso) y solo se rehacen si cambia el
+    # generador. Necesitan numpy y PIL; sin ellos, el disco sale sin estos fondos y se avisa. El disco crece lo que ocupan.
+    retro_ocupa = 0
+    if USO:
+        try:
+            import fondos_retro
+        except ImportError as e:
+            print(f"aviso: sin los fondos retro ({e}): hacen falta numpy y PIL", file=sys.stderr)
+        else:
+            dir_retro = os.environ.get("DASHOS_FONDOS_RETRO", os.path.expanduser("~/.cache/dashos-fondos-retro"))
+            for n in fondos_retro.fondos(dir_retro):
+                datos = open(os.path.join(dir_retro, n), "rb").read()
+                retro_ocupa += len(datos)
+                with open(os.path.join(raiz, "Wallpapers", n), "wb") as f:
+                    f.write(datos)
     # S27: con DASHOS_FONDO_EXTRA=imagen.png, un fondo más (para las capturas con el fondo del usuario: nunca en git).
     # S57: o varios, separados por ":" (las capturas del selector de fondos, con fondos de colores distintos).
     for extra in filter(None, os.environ.get("DASHOS_FONDO_EXTRA", "").split(":")):
@@ -1482,6 +1499,7 @@ with tempfile.TemporaryDirectory() as t:
     # mismo tamaño quedarían unos 150 KB menos libres que en ARM, y las pruebas que llenan el disco (la copia del
     # explorador) no caben.
     tamano += int(os.environ.get("DASHOS_DISCO_MAS_KB", "0")) << 10
+    tamano += (retro_ocupa + (1 << 20)) & ~((1 << 20) - 1)
     if os.environ.get("DASHOS_POSIX") == "1":
         # Siempre 1 MB, para que lo que dicen del disco las pruebas no cambie con los programas (arranque_virt.txt).
         juntos = sum(os.path.getsize(o) for _, o in POSIX_PROGRAMAS if os.path.exists(o))

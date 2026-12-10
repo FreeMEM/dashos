@@ -815,6 +815,8 @@ demasiado grande; -5 sin memoria; -6 sin pantalla; -7 no hay fondo), la semilla 
 color que valga, como una gris), ancho, alto y los milisegundos que costó (u32 cada uno). Tras `semilla` y `guardado`,
 detrás, el nombre del fondo que se ve (sin `Home:Wallpapers/`). Los cajones `Home:Wallpapers` y `SYS:Wallpapers` se
 llaman así desde S53 (paso 6a; antes, `Fondos`): un camino con el de antes en los ajustes se lee con el de ahora.
+En la imagen de usar, `SYS:Wallpapers` lleva además 24 fondos de serie de 1920 × 1080, doce para el tema Terminal
+(`terminal-*.png`) y doce para Zafiro (`zafiro-*.png`), hechos al construir el disco por `tools/fondos_retro.py`.
 
 **El selector de fondos** (S57, `usuario/src/bin/wallpapers.rs`, `docs/diseño/S57-selector-de-fondos.md`): un programa
 aparte que vive toda la sesión y se abre con Amiga+W (el evento `fondos`), con `request = selector <marca>` en
