@@ -31,6 +31,25 @@ extern crate alloc;
 
 #[path = "../ventana_cliente.rs"]
 mod ventana_cliente;
+// S56, paso 1a: la zona horaria, la cuenta y el nombre del equipo (los pasos del asistente, con la Bienvenida), y lo que
+// se escribe con ellos en el disco nuevo.
+#[path = "../instalador/ajustes.rs"]
+#[allow(dead_code)]
+mod ajustes;
+#[allow(unused_imports)]
+mod cuentas {
+    pub use dashos::cuentas::*;
+}
+#[path = "../asistente.rs"]
+#[allow(dead_code)]
+mod asistente;
+#[path = "../idiomas.rs"]
+#[allow(dead_code)]
+mod idiomas;
+/// El catálogo de la ventana (aún no lo hay: sus textos de antes van en castellano, S53 paso 4); el del kit trae los de
+/// los pasos del asistente.
+const CATALOGO: (&str, u32) = ("instalar", 1);
+static TEXTOS: idiomas::Puesto = idiomas::Puesto::nuevo();
 
 use alloc::format;
 use alloc::string::String;
@@ -62,6 +81,10 @@ const VA_LISTA: usize = 0x46_0000_0000;
 const MAX_TEXTO: usize = 64 * 1024;
 /// La página del progreso de una instalación, compartida con el instalador.
 const VA_PROGRESO: usize = 0x49_0000_0000;
+/// S56, paso 1a: como en el servicio `instalador`: la línea tras el plan con los ajustes del primer arranque, y la de la
+/// respuesta con el código de recuperación de la cuenta nueva.
+const MARCA_AJUSTES: &str = "#== ajustes\n";
+const LINEA_CODIGO: &str = "#= recuperacion\t";
 
 /// Los fondos de las tarjetas (Material 3, superficie clara: contenedor bajo y alto).
 const FONDO_TARJETA: Color = 0xfff3_edf7;
@@ -354,6 +377,9 @@ enum Pagina {
     Bienvenida,
     Disco,
     Donde,
+    /// S56, paso 1a: la zona horaria, y la cuenta con el nombre del equipo.
+    Zona,
+    Cuenta,
     Resumen,
     Instalando,
     Listo,
@@ -365,6 +391,8 @@ impl Pagina {
             Pagina::Bienvenida => "bienvenida",
             Pagina::Disco => "disco",
             Pagina::Donde => "dónde",
+            Pagina::Zona => "zona",
+            Pagina::Cuenta => "cuenta",
             Pagina::Resumen => "resumen",
             Pagina::Instalando => "instalando",
             Pagina::Listo => "listo",
@@ -386,6 +414,8 @@ enum Zona {
     Instalar,
     Reiniciar,
     Volver,
+    /// S56: lo de un paso del asistente (una fila, un campo).
+    Paso(asistente::Toque),
 }
 
 impl Zona {
@@ -402,6 +432,7 @@ impl Zona {
             Zona::Instalar => String::from("instalar"),
             Zona::Reiniciar => String::from("reiniciar"),
             Zona::Volver => String::from("volver"),
+            Zona::Paso(t) => t.nombre(),
         }
     }
 }
@@ -455,6 +486,13 @@ struct Estado {
     paso_texto: String,
     resultado: (bool, String, String),
     encima: Option<Zona>,
+    /// S56, paso 1a: el idioma y el teclado del sistema (los de la primera pantalla del pendrive), la zona, la cuenta
+    /// con el nombre del equipo, y el código de recuperación de la cuenta nueva (para enseñarlo al acabar).
+    idioma: String,
+    teclado: String,
+    zona: asistente::PasoZona,
+    cuenta: asistente::PasoCuenta,
+    codigo: String,
 }
 
 impl Estado {
@@ -504,6 +542,19 @@ impl Estado {
         }
     }
 
+    /// S56: lo elegido, como lo escribe el servicio.
+    fn ajustes(&self) -> ajustes::Ajustes {
+        let c = &self.cuenta.campos;
+        ajustes::Ajustes {
+            idioma: self.idioma.clone(),
+            teclado: self.teclado.clone(),
+            zona: String::from(self.zona.zona),
+            completo: String::from(c[asistente::COMPLETO].texto.trim()),
+            usuario: String::from(c[asistente::USUARIO].texto.trim()),
+            equipo: ajustes::equipo_normal(&c[asistente::EQUIPO].texto),
+        }
+    }
+
     fn eleccion(&self) -> Option<&Eleccion> {
         self.elegida.and_then(|k| self.opciones.get(k))
     }
@@ -518,6 +569,7 @@ impl Estado {
             Pagina::Bienvenida => true,
             Pagina::Disco => self.disco.and_then(|k| self.discos.get(k)).is_some_and(|d| d.no.is_none()),
             Pagina::Donde => self.plan_elegido().is_some(),
+            Pagina::Zona | Pagina::Cuenta => true,
             _ => false,
         }
     }
@@ -713,9 +765,20 @@ fn tarjeta_disco(l: &mut Lienzo, ctx: &mut Contexto, e: &Estado, r: Rect, d: &st
 /// El paso a paso de arriba: Disco · Dónde · Resumen · Instalar, con el de ahora resaltado.
 fn pasos_arriba(l: &mut Lienzo, ctx: &mut Contexto, e: &Estado, ancho: i32) {
     let tema = ctx.tema;
-    let pasos = [(Pagina::Disco, "Disco"), (Pagina::Donde, "Dónde"), (Pagina::Resumen, "Resumen"), (Pagina::Instalando, "Instalar")];
-    let actual = pasos.iter().position(|(p, _)| *p == e.pagina).unwrap_or(if e.pagina == Pagina::Listo { 4 } else { 0 });
-    let anchos: Vec<i32> = pasos.iter().map(|(_, t)| 28 + ctx.medium.medir(t, 13).ancho).collect();
+    let pasos = [
+        (Pagina::Disco, "Disco"),
+        (Pagina::Donde, "Dónde"),
+        (Pagina::Zona, asistente::PasoZona::corto()),
+        (Pagina::Cuenta, asistente::PasoCuenta::corto()),
+        (Pagina::Resumen, "Resumen"),
+        (Pagina::Instalando, "Instalar"),
+    ];
+    let actual = pasos.iter().position(|(p, _)| *p == e.pagina).unwrap_or(if e.pagina == Pagina::Listo { pasos.len() } else { 0 });
+    // Si no caben todos con su nombre (en la mitad de la ventana), solo el de ahora lo lleva.
+    let completo: i32 = pasos.iter().map(|(_, t)| 28 + ctx.medium.medir(t, 13).ancho).sum::<i32>() + 24 * (pasos.len() as i32 - 1);
+    let con_nombre = |k: usize| completo <= ancho / 2 + 40 || k == actual;
+    let pasos: Vec<(Pagina, &str)> = pasos.iter().enumerate().map(|(k, (p, t))| (*p, if con_nombre(k) { *t } else { "" })).collect();
+    let anchos: Vec<i32> = pasos.iter().map(|(_, t)| if t.is_empty() { 22 } else { 28 + ctx.medium.medir(t, 13).ancho }).collect();
     let total: i32 = anchos.iter().sum::<i32>() + 24 * (pasos.len() as i32 - 1);
     let mut x = ancho - MARGEN - total;
     let y = MARGEN + 8;
@@ -745,7 +808,7 @@ fn pasos_arriba(l: &mut Lienzo, ctx: &mut Contexto, e: &Estado, ancho: i32) {
 }
 
 /// Todo lo de la ventana. Devuelve las zonas que se pueden pulsar.
-fn dibujar(l: &mut Lienzo, ctx: &mut Contexto, e: &Estado, ancho: i32, alto: i32) -> Vec<(Rect, Zona)> {
+fn dibujar(l: &mut Lienzo, ctx: &mut Contexto, e: &mut Estado, ancho: i32, alto: i32) -> Vec<(Rect, Zona)> {
     let tema = ctx.tema;
     let mut zonas = Vec::new();
     let todo = Rect::new(0, 0, ancho, alto);
@@ -941,6 +1004,30 @@ fn dibujar(l: &mut Lienzo, ctx: &mut Contexto, e: &Estado, ancho: i32, alto: i32
                 zonas.push((r_principal, Zona::Siguiente));
             }
         }
+        // S56, paso 1a: la zona horaria y la cuenta, con los pasos del asistente.
+        Pagina::Zona | Pagina::Cuenta => {
+            pasos_arriba(l, ctx, e, ancho);
+            let (titulo, sub) = if e.pagina == Pagina::Zona {
+                (asistente::PasoZona::titulo(), asistente::PasoZona::subtitulo())
+            } else {
+                (asistente::PasoCuenta::titulo(), asistente::PasoCuenta::subtitulo())
+            };
+            ctx.regular.dibujar(l, MARGEN, MARGEN + 26, titulo, 26, tema.sobre_superficie);
+            let sub = recortar(&mut ctx.regular, sub, 14, w);
+            ctx.regular.dibujar(l, MARGEN, MARGEN + 52, &sub, 14, tema.sobre_variante_superficie);
+            let r = Rect::new(MARGEN, MARGEN + 72, w, pie - 16 - MARGEN - 72);
+            let encima = match e.encima {
+                Some(Zona::Paso(t)) => Some(t),
+                _ => None,
+            };
+            let mut f = asistente::Letras { regular: &mut ctx.regular, medium: &mut ctx.medium };
+            let toques = if e.pagina == Pagina::Zona { e.zona.dibujar(l, &mut f, &tema, r, encima) } else { e.cuenta.dibujar(l, &mut f, &tema, r, encima) };
+            zonas.extend(toques.into_iter().map(|(r, t)| (r, Zona::Paso(t))));
+            boton(l, ctx, r_atras, "Atrás", false, true, e.encima == Some(Zona::Atras), false);
+            zonas.push((r_atras, Zona::Atras));
+            boton(l, ctx, r_principal, "Siguiente", true, true, e.encima == Some(Zona::Siguiente), false);
+            zonas.push((r_principal, Zona::Siguiente));
+        }
         Pagina::Resumen => {
             pasos_arriba(l, ctx, e, ancho);
             ctx.regular.dibujar(l, MARGEN, MARGEN + 26, "Revisa antes de instalar", 26, tema.sobre_superficie);
@@ -948,7 +1035,15 @@ fn dibujar(l: &mut Lienzo, ctx: &mut Contexto, e: &Estado, ancho: i32, alto: i32
             let plan = e.plan_elegido().unwrap_or("");
             let tarjeta = Rect::new(MARGEN, MARGEN + 46, w, 168);
             tarjeta_disco(l, ctx, e, tarjeta, d, Some(plan));
-            let mut y = tarjeta.y + tarjeta.h + 16;
+            let mut y = tarjeta.y + tarjeta.h + 12;
+            // S56, paso 1a: lo elegido para el sistema nuevo (sin la contraseña), en dos líneas.
+            for linea in resumen_ajustes(&e.ajustes()) {
+                let t = recortar(&mut ctx.regular, &linea, 14, w - 28);
+                ctx.simbolos.pintar(l, MARGEN, y, 18, simbolo::TUNE, tema.primario);
+                ctx.regular.dibujar(l, MARGEN + 28, y + 14, &t, 14, tema.sobre_superficie);
+                y += 24;
+            }
+            y += 4;
             let peligro = e.eleccion().is_some_and(|o| o.op == Opcion::Borrar);
             if peligro {
                 let r = Rect::new(MARGEN, y, w, 40);
@@ -1042,6 +1137,16 @@ fn dibujar(l: &mut Lienzo, ctx: &mut Contexto, e: &Estado, ancho: i32, alto: i32
                 ctx.regular.dibujar(l, (ancho - m) / 2, y, linea, 15, tema.sobre_variante_superficie);
                 y += 22;
             }
+            // S56, paso 1a: el código de recuperación de la cuenta nueva, para apuntarlo (solo se enseña aquí).
+            if *bien && !e.codigo.is_empty() {
+                let r = Rect::new((ancho - w.min(620)) / 2, y + 6, w.min(620), 74);
+                l.redondeado(r, 12, FONDO_TARJETA);
+                let t = asistente::texto_codigo(&e.cuenta.campos[asistente::USUARIO].texto);
+                let t = recortar(&mut ctx.regular, &t, 13, r.w - 32);
+                ctx.regular.dibujar(l, r.x + 16, r.y + 24, &t, 13, tema.sobre_variante_superficie);
+                let m = ctx.medium.medir(&e.codigo, 20).ancho;
+                ctx.medium.dibujar(l, r.x + (r.w - m) / 2, r.y + 56, &e.codigo, 20, tema.primario);
+            }
             if *bien {
                 boton(l, ctx, r_principal, "Reiniciar ahora", true, true, e.encima == Some(Zona::Reiniciar), false);
                 zonas.push((r_principal, Zona::Reiniciar));
@@ -1120,10 +1225,100 @@ fn reiniciar(ses: u32) -> i32 {
     if n == 4 { i32::from_le_bytes(r) } else { -1 }
 }
 
+/// Ocho bytes del azar (para el nombre del equipo que se propone); sin azar, la hora.
+fn azar_u64() -> u64 {
+    let mut b = [0u8; 8];
+    if dashos::azar(&mut b) == Some(true) { u64::from_le_bytes(b) } else { dashos::ahora_us() }
+}
+
+/// S56, paso 1a: las líneas de lo elegido en el resumen (sin la contraseña).
+fn resumen_ajustes(a: &ajustes::Ajustes) -> [String; 2] {
+    let teclado = ajustes::TECLADOS.iter().find(|t| t.0 == a.teclado).map_or(a.teclado.as_str(), |t| t.1);
+    asistente::lineas_resumen(&ajustes::nombre_idioma(&a.idioma), teclado, &ajustes::nombre_zona(&a.zona), &a.completo, &a.usuario, &a.equipo)
+}
+
+/// S56, paso 1a: una sesión con el servicio de archivos, para leer los ficheros de idioma por la tabla de nombres
+/// (`dashos::asignaciones`): el catálogo del kit, con los textos de los pasos del asistente.
+struct Archivos {
+    canal: u32,
+    lectura: u32,
+}
+
+const VA_ARCHIVOS: usize = 0x4a_0000_0000;
+
+impl Archivos {
+    fn abrir(canal: u32) -> Option<Archivos> {
+        use dashos::protocolo::archivos as a;
+        let (lectura, suyo) = dashos::canal_crear();
+        let mut cab = [0u8; a::CABECERA];
+        cab[0..4].copy_from_slice(&a::SESION.to_le_bytes());
+        let mut r = [0u8; 32];
+        let mut ll = [0u32; 1];
+        let (n, k, _) = if dashos::canal_escribir(canal, &cab, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 2_000_000) } else { (-1, 0, 0) };
+        if n != 32 || k != 1 || dashos::memoria_proyectar(ll[0], VA_ARCHIVOS, true) != 0 {
+            if k == 1 {
+                dashos::cerrar(ll[0]);
+            }
+            dashos::cerrar(lectura);
+            return None;
+        }
+        dashos::cerrar(ll[0]);
+        Some(Archivos { canal, lectura })
+    }
+}
+
+impl Drop for Archivos {
+    fn drop(&mut self) {
+        dashos::memoria_quitar(VA_ARCHIVOS);
+        dashos::cerrar(self.lectura);
+    }
+}
+
+impl dashos::asignaciones::Fs for Archivos {
+    fn pedir(&mut self, orden: u32, asa: u32, x: u64, y: u64, nombre: &[u8]) -> dashos::asignaciones::Resp {
+        let mut p = [0u8; 256];
+        let n = nombre.len().min(224);
+        p[0..4].copy_from_slice(&orden.to_le_bytes());
+        p[4..8].copy_from_slice(&asa.to_le_bytes());
+        p[8..16].copy_from_slice(&x.to_le_bytes());
+        p[16..24].copy_from_slice(&y.to_le_bytes());
+        p[24..28].copy_from_slice(&(n as u32).to_le_bytes());
+        p[32..32 + n].copy_from_slice(&nombre[..n]);
+        let mut r = [0u8; 32];
+        if dashos::canal_escribir(self.canal, &p[..32 + n], &[]) != 0 || dashos::canal_leer_plazo(self.lectura, &mut r, &mut [], 2_000_000).0 != 32 {
+            return dashos::asignaciones::Resp { e: -1, asa: 0, a: 0, b: 0, c: 0 };
+        }
+        let u = |i: usize| u64::from_le_bytes(r[i..i + 8].try_into().unwrap());
+        dashos::asignaciones::Resp { e: i32::from_le_bytes(r[0..4].try_into().unwrap()), asa: u32::from_le_bytes(r[4..8].try_into().unwrap()), a: u(8), b: u(16), c: u(24) }
+    }
+
+    fn ventana(&self) -> &[u8] {
+        // SAFETY: proyectada en `abrir` (`VENTANA` bytes) y quitada al soltarla.
+        unsafe { core::slice::from_raw_parts(VA_ARCHIVOS as *const u8, dashos::protocolo::archivos::VENTANA) }
+    }
+}
+
+/// S56, paso 1a: el idioma de la persona (como el centro de control, `poner_idioma`): pone los catálogos del kit y de la
+/// ventana. Sin tabla de nombres o sin servicio de archivos, nada (los textos de siempre). Solo si cambió.
+fn poner_idioma(archivos: Option<u32>, ses: Option<u32>, antes: Option<idiomas::Idiomas>) -> Option<idiomas::Idiomas> {
+    let (Some(canal), Some(ses)) = (archivos, ses) else { return antes };
+    let Some(tabla) = dashos::asignaciones::pedir_tabla(ses) else { return antes };
+    let Some(mut fs) = Archivos::abrir(canal) else { return antes };
+    if let Some(i) = antes {
+        if !i.ha_cambiado(&mut idiomas::PorAsignaciones { fs: &mut fs, tabla: &tabla }) {
+            return Some(i);
+        }
+    }
+    let i = idiomas::arrancar(&mut fs, &tabla, &TEXTOS, CATALOGO);
+    println!("  [instalar] idioma de la ventana: {}", i.local.idiomas.first().map_or("english", |s| s.as_str()));
+    Some(i)
+}
+
 fn principal() -> u64 {
     dashos::monton::con_nombre(&"instalar");
     let tabla = dashos::llaves::Tabla::leer();
     let ses = tabla.buscar("sesiones");
+    let archivos = tabla.buscar("archivos");
     let Some(inst) = tabla.buscar("instalador") else {
         println!("  [instalar] sin el instalador: solo en vivo");
         return 0;
@@ -1166,7 +1361,22 @@ fn principal() -> u64 {
         paso_texto: String::new(),
         resultado: (false, String::new(), String::new()),
         encima: None,
+        idioma: String::from(ajustes::IDIOMA_DE_SERIE),
+        teclado: String::from("es"),
+        zona: asistente::PasoZona::nuevo(dashos::zona::ZONAS.iter().map(|z| z.nombre).collect(), "UTC"),
+        cuenta: asistente::PasoCuenta::nuevo(&ajustes::equipo_propuesto(azar_u64())),
+        codigo: String::new(),
     };
+    // S56, paso 1a: el idioma y el teclado del sistema (los de la primera pantalla del pendrive), y con el idioma, la
+    // zona que se propone.
+    if let Some((_, _, idioma, teclado, _)) = ses.and_then(asistente::idioma_sistema) {
+        e.zona = asistente::PasoZona::nuevo(dashos::zona::ZONAS.iter().map(|z| z.nombre).collect(), ajustes::zona_por_idioma(&idioma));
+        e.idioma = idioma;
+        e.teclado = teclado;
+    }
+    println!("  [instalar] sistema nuevo: idioma {}, teclado {}, zona propuesta {}, equipo propuesto {}", e.idioma, e.teclado, e.zona.zona, e.cuenta.campos[asistente::EQUIPO].texto);
+    let mut idioma_ventana = poner_idioma(archivos, ses, None);
+    let mut teclado = kit::teclado::Teclado::con(kit::teclado::mapa(&e.teclado).unwrap_or(kit::teclado::MAPAS[0]));
 
     // La llave del compositor no es la 1 (antes va la del pendrive, que solo hace que se lance en vivo).
     if let Some(v) = tabla.buscar("ventanas") {
@@ -1202,7 +1412,7 @@ fn principal() -> u64 {
     let (mut ancho, mut alto) = (ANCHO, ALTO);
     // El búfer de ahora (otro, con un número nuevo, cada vez que cambia el tamaño: al maximizar o al aparecer la barra).
     let mut bufer = BUFER;
-    let presentar = |c: &mut Cliente, ctx: &mut Contexto, e: &Estado, px: &mut [u32], adjuntar: Option<u32>, (ancho, alto): (i32, i32)| -> Vec<(Rect, Zona)> {
+    let presentar = |c: &mut Cliente, ctx: &mut Contexto, e: &mut Estado, px: &mut [u32], adjuntar: Option<u32>, (ancho, alto): (i32, i32)| -> Vec<(Rect, Zona)> {
         let mut l = Lienzo::new(&mut px[..(ancho * alto) as usize], ancho, alto, ancho as usize);
         let zonas = dibujar(&mut l, ctx, e, ancho, alto);
         let mut es = Escritor::new();
@@ -1276,7 +1486,7 @@ fn principal() -> u64 {
                         bufer = if bufer == BUFER { 200 } else { bufer + 1 };
                         es.empezar(POOL, wl_shm_pool::req::CREATE_BUFFER).uint(bufer).int(0).int(ancho).int(alto).int(ancho * 4).uint(wayland::shm::ARGB8888).fin();
                         c.mandar(&es);
-                        zonas = presentar(&mut c, &mut ctx, &e, px, Some(bufer), (ancho, alto));
+                        zonas = presentar(&mut c, &mut ctx, &mut e, px, Some(bufer), (ancho, alto));
                         println!("  [instalar] ventana de {} x {}", ancho, alto);
                         anunciar(&e, &zonas);
                     }
@@ -1288,7 +1498,7 @@ fn principal() -> u64 {
                     }
                     es.empezar(POOL, wl_shm_pool::req::CREATE_BUFFER).uint(bufer).int(0).int(ancho).int(alto).int(ancho * 4).uint(wayland::shm::ARGB8888).fin();
                     c.mandar(&es);
-                    zonas = presentar(&mut c, &mut ctx, &e, px, Some(bufer), (ancho, alto));
+                    zonas = presentar(&mut c, &mut ctx, &mut e, px, Some(bufer), (ancho, alto));
                     if maximizar {
                         let mut es = Escritor::new();
                         es.empezar(VENTANA, xdg_toplevel::req::SET_MAXIMIZED).fin();
@@ -1348,17 +1558,45 @@ fn principal() -> u64 {
                 e.arrastrando = false;
             }
             (TECLADO, wl_keyboard::ev::KEYMAP) => {
+                // S56, paso 1a: las teclas, con la distribución que manda el compositor (la elegida).
                 if let Some(l) = c.juntador.tomar_llave() {
-                    dashos::cerrar(l);
+                    if let Some(Some(m)) = con_mapa_de_teclado(l, palabra(1), kit::teclado::mapa_de_xkb) {
+                        teclado.cambiar(m);
+                    }
                 }
             }
-            // Intro: lo principal de la página; Esc: atrás.
-            (TECLADO, wl_keyboard::ev::KEY) if palabra(3) == 1 => {
-                clic = match palabra(2) {
-                    28 | 96 => zonas.iter().map(|(_, z)| *z).find(|z| matches!(z, Zona::Empezar | Zona::Siguiente | Zona::Instalar | Zona::Reiniciar | Zona::Volver)),
-                    1 => zonas.iter().map(|(_, z)| *z).find(|z| *z == Zona::Atras),
-                    _ => None,
-                };
+            // S56: al tener el teclado, el idioma otra vez (si cambió: la ventana nace antes de que entre nadie).
+            (TECLADO, wl_keyboard::ev::ENTER) => {
+                let antes = idioma_ventana.as_ref().map(|i| i.local.idiomas.first().cloned());
+                idioma_ventana = poner_idioma(archivos, ses, idioma_ventana.take());
+                if idioma_ventana.as_ref().map(|i| i.local.idiomas.first().cloned()) != antes {
+                    cambio = true;
+                }
+            }
+            // Intro: lo principal de la página; Esc: atrás. En la zona y la cuenta, lo demás va a sus campos.
+            (TECLADO, wl_keyboard::ev::KEY) => {
+                let (codigo, pulsada) = (palabra(2), palabra(3) == 1);
+                let t = teclado.tecla(codigo, pulsada);
+                if pulsada {
+                    clic = match codigo {
+                        28 | 96 => zonas.iter().map(|(_, z)| *z).find(|z| matches!(z, Zona::Empezar | Zona::Siguiente | Zona::Instalar | Zona::Reiniciar | Zona::Volver)),
+                        1 => zonas.iter().map(|(_, z)| *z).find(|z| *z == Zona::Atras),
+                        _ => None,
+                    };
+                    if clic.is_none() {
+                        if let Some(t) = t {
+                            cambio |= match e.pagina {
+                                Pagina::Zona => e.zona.tecla(t),
+                                Pagina::Cuenta => e.cuenta.tecla(t),
+                                _ => false,
+                            };
+                        }
+                    }
+                }
+            }
+            (PUNTERO, wl_pointer::ev::AXIS) if e.pagina == Pagina::Zona && palabra(1) == 0 => {
+                e.zona.desplazar(if (palabra(2) as i32) > 0 { 3 } else { -3 });
+                cambio = true;
             }
             (1, wl_display::ev::ERROR) => return 1,
             _ => {}
@@ -1395,14 +1633,32 @@ fn principal() -> u64 {
                     }
                     e.pagina = Pagina::Donde;
                 }
-                Pagina::Donde => e.pagina = Pagina::Resumen,
+                Pagina::Donde => e.pagina = Pagina::Zona,
+                Pagina::Zona => {
+                    println!("  [instalar] zona elegida: {}", e.zona.zona);
+                    e.pagina = Pagina::Cuenta;
+                }
+                // La cuenta, comprobada: si algo no vale, se dice en su campo y no se sigue.
+                Pagina::Cuenta => match e.cuenta.comprobar(&cuentas::Cuentas::vacia()) {
+                    Ok(()) => {
+                        let a = e.ajustes();
+                        println!("  [instalar] cuenta {} ({}), equipo {}", a.usuario, a.completo, a.equipo);
+                        e.pagina = Pagina::Resumen;
+                    }
+                    Err(m) => {
+                        println!("  [instalar] la cuenta no vale: {:?}", m);
+                        cambio = true;
+                    }
+                },
                 _ => {}
             },
             Some(Zona::Atras) => {
                 e.pagina = match e.pagina {
                     Pagina::Disco => Pagina::Bienvenida,
                     Pagina::Donde => Pagina::Disco,
-                    Pagina::Resumen => Pagina::Donde,
+                    Pagina::Zona => Pagina::Donde,
+                    Pagina::Cuenta => Pagina::Zona,
+                    Pagina::Resumen => Pagina::Cuenta,
                     p => p,
                 };
             }
@@ -1443,7 +1699,7 @@ fn principal() -> u64 {
                         e.fases[2] = EstadoFase::Hecha;
                     }
                     e.paso_texto = String::from("Se pide la contraseña de un administrador");
-                    zonas = presentar(&mut c, &mut ctx, &e, px, None, (ancho, alto));
+                    zonas = presentar(&mut c, &mut ctx, &mut e, px, None, (ancho, alto));
                     anunciar(&e, &zonas);
                     let r = confirmar(ses, crc32(p.as_bytes()));
                     e.resultado = if r != 0 {
@@ -1451,15 +1707,27 @@ fn principal() -> u64 {
                     } else {
                         let pi_linux = p.lines().any(|l| l.starts_with("pi ") && l.ends_with(" linux"));
                         let pi = p.lines().any(|l| l.starts_with("pi "));
-                        let respuesta = instalar_con_progreso(inst, &p, |t, hecho, total| {
+                        // S56, paso 1a: detrás del plan (lo confirmado), los ajustes del sistema nuevo con la contraseña de
+                        // la cuenta, que no se queda en ningún sitio: se borra aquí en cuanto se manda.
+                        let mut entrada = format!("{}{}{}", p, MARCA_AJUSTES, e.ajustes().texto(Some(e.cuenta.campos[asistente::CLAVE].texto.as_bytes())));
+                        e.cuenta.borrar_claves();
+                        let respuesta = instalar_con_progreso(inst, &entrada, |t, hecho, total| {
                             if let Some(t) = t {
                                 if t != e.paso_texto {
                                     e.avisar(t);
                                 }
                             }
                             e.copia = (hecho, total);
-                            presentar(&mut c, &mut ctx, &e, px, None, (ancho, alto));
+                            presentar(&mut c, &mut ctx, &mut e, px, None, (ancho, alto));
                         });
+                        unsafe { entrada.as_bytes_mut() }.fill(0);
+                        // El código de recuperación de la cuenta nueva (la línea que no va al registro del disco).
+                        if let Some((0, t)) = &respuesta {
+                            if let Some(c) = t.lines().find_map(|l| l.strip_prefix(LINEA_CODIGO)) {
+                                e.codigo = String::from(c.trim());
+                                println!("  [instalar] cuenta {} hecha, con su código de recuperación (en la pantalla)", e.cuenta.campos[asistente::USUARIO].texto);
+                            }
+                        }
                         match respuesta {
                             Some((0, _)) if pi_linux => (true, String::from("DashOS está instalado"), String::from("La Pi sigue arrancando Linux. Para entrar en DashOS una vez, desde Linux: sudo\u{a0}reboot\u{a0}\"0\u{a0}tryboot\".")),
                             Some((0, _)) if pi => (true, String::from("DashOS está instalado"), String::from("Al reiniciar, la Pi arrancará DashOS.")),
@@ -1472,6 +1740,16 @@ fn principal() -> u64 {
                     e.pagina = Pagina::Listo;
                 }
             }
+            Some(Zona::Paso(t)) => {
+                cambio |= match e.pagina {
+                    Pagina::Zona => e.zona.tocar(t),
+                    Pagina::Cuenta => e.cuenta.tocar(t),
+                    _ => false,
+                };
+                if e.pagina == Pagina::Zona {
+                    println!("  [instalar] zona: {}", e.zona.zona);
+                }
+            }
             Some(Zona::Deslizador) | None => {}
         }
         if e.pagina != antes {
@@ -1479,7 +1757,7 @@ fn principal() -> u64 {
         }
         if cambio && configurada {
             let habia: Vec<Zona> = zonas.iter().map(|(_, z)| *z).collect();
-            zonas = presentar(&mut c, &mut ctx, &e, px, None, (ancho, alto));
+            zonas = presentar(&mut c, &mut ctx, &mut e, px, None, (ancho, alto));
             // Se dice la página otra vez si cambia lo que se puede pulsar (al marcar la copia, "Instalar ahora").
             if e.pagina != antes || zonas.iter().map(|(_, z)| *z).collect::<Vec<_>>() != habia {
                 anunciar(&e, &zonas);

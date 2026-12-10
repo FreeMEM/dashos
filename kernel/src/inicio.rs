@@ -485,7 +485,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // S32 en ARM (`docs/bitacoras/pi5-instalador.md`): la ventana "Instalar DashOS", como en x86. Solo en vivo (sin
     // "vivo-original" no se lanza). Al final, para no cambiar las marcas de los de antes.
     #[cfg(feature = "virt")]
-    ("instalar", programa!("instalar"), &[("vivo-original", DATOS)], &["ventanas", "instalador", "sesiones"]),
+    ("instalar", programa!("instalar"), &[("vivo-original", DATOS)], &["ventanas", "instalador", "sesiones", "archivos"]),
     // A3 (`docs/CAJA_LINUX_X86_LOOP.md`): la caja Amiga de usar (`make -C caja uso`), sin sus pruebas, con su servidor
     // de programas (los que se abren desde el explorador y el dock, por `sesiones`). Al final: las marcas de los demás no
     // cambian. La demo lleva la suya (la de las capturas), más arriba.

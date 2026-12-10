@@ -19,6 +19,31 @@ use kit::teclado::Tecla;
 use kit::textos::tr;
 use kit::texto::Fuente;
 
+/// Lo que dice `sesiones` del idioma del sistema: (en vivo, ya elegido, idioma, teclado, idiomas con catálogo).
+pub fn idioma_sistema(sesiones: u32) -> Option<(bool, bool, String, String, Vec<String>)> {
+    use dashos::protocolo::sesiones::{IDIOMA_SISTEMA, MAX_IDIOMA_SISTEMA};
+    let (lectura, suyo) = dashos::canal_crear();
+    let mut r = [0u8; 16 + MAX_IDIOMA_SISTEMA];
+    let n = if dashos::canal_escribir(sesiones, &IDIOMA_SISTEMA.to_le_bytes(), &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
+    dashos::cerrar(lectura);
+    if n < 16 || r[0..4] != [0; 4] {
+        return None;
+    }
+    let palabra = |i: usize| u32::from_le_bytes(r[i..i + 4].try_into().unwrap());
+    let largo = (palabra(12) as usize).min(n as usize - 16);
+    let t = core::str::from_utf8(&r[16..16 + largo]).ok()?;
+    let (mut idioma, mut teclado, mut idiomas) = (String::from(ajustes::IDIOMA_DE_SERIE), String::from("es"), Vec::new());
+    for l in t.lines() {
+        match l.split_once(' ') {
+            Some(("idioma", v)) => idioma = String::from(v),
+            Some(("teclado", v)) => teclado = String::from(v),
+            Some(("idiomas", v)) => idiomas = v.split(',').filter(|x| !x.is_empty()).map(String::from).collect(),
+            _ => {}
+        }
+    }
+    Some((palabra(4) == 1, palabra(8) == 1, idioma, teclado, idiomas))
+}
+
 /// Las dos letras con que se dibuja: la normal y la de los títulos.
 pub struct Letras<'a> {
     pub regular: &'a mut Fuente,
@@ -278,6 +303,11 @@ impl PasoZona {
         tr(36, "Time zone")
     }
 
+    /// Su nombre en el paso a paso de arriba.
+    pub fn corto() -> &'static str {
+        tr(64, "Zone")
+    }
+
     pub fn subtitulo() -> &'static str {
         tr(37, "The clock and the dates of the computer go by it. Type to look for your city.")
     }
@@ -396,6 +426,11 @@ impl PasoCuenta {
         tr(41, "Your account")
     }
 
+    /// Su nombre en el paso a paso de arriba.
+    pub fn corto() -> &'static str {
+        tr(65, "Account")
+    }
+
     pub fn subtitulo() -> &'static str {
         tr(42, "It will be the administrator of this computer. The password opens your files: do not forget it.")
     }
@@ -506,6 +541,20 @@ impl PasoCuenta {
         }
         zonas
     }
+}
+
+/// Las dos líneas de un resumen de lo elegido (sin la contraseña): idioma, teclado y zona; y la cuenta con el equipo.
+pub fn lineas_resumen(idioma: &str, teclado: &str, zona: &str, completo: &str, usuario: &str, equipo: &str) -> [String; 2] {
+    let quien = if completo.is_empty() { String::from(usuario) } else { format!("{} ({})", completo, usuario) };
+    [
+        format!("{} {}  ·  {} {}  ·  {} {}", tr(66, "Language:"), idioma, tr(67, "Keyboard:"), teclado, tr(68, "Time zone:"), zona),
+        format!("{} {}, {}  ·  {} {}", tr(69, "Account:"), quien, tr(70, "administrator"), tr(71, "Computer:"), equipo),
+    ]
+}
+
+/// Lo que va sobre el código de recuperación de la cuenta nueva.
+pub fn texto_codigo(usuario: &str) -> String {
+    format!("{} {}", tr(72, "Write down the recovery code of"), format!("{}: {}", usuario, tr(73, "it opens your files if you forget the password.")))
 }
 
 /// Lo que dice un fallo, en el idioma del catálogo del kit.

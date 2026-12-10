@@ -91,7 +91,7 @@ const RECIBEN_HOME: &[&str] = &["workbench", "explorador", "centro", "fondo", "c
 /// `inicio`), y a los que `sesiones` pone en la 3, también solo para leer, el `RAM:` de la sesión de su usuario cuando
 /// entra (`ram_entrar`): su tabla de nombres trae `SYS:` y `RAM:`, y por ellos leen `LOCALE:` y `ENV:`.
 /// Rama `fondos`: también el fondo de escritorio (lee `ENV:Desktop/wallpaper` y los fondos de `SYS:Wallpapers`).
-const LEEN_IDIOMA: &[&str] = &["centro", "dock", "fondo"];
+const LEEN_IDIOMA: &[&str] = &["centro", "dock", "fondo", "instalar"];
 /// Ajustes en texto: los programas del escritorio que piden guardar un ajuste de `ENV:` en `ENVARC:` (`GUARDAR_ENV`) y
 /// escriben `ENV:` (su raíz de `RAM:`, para leer y escribir): el centro de control, que es la ventana de Ajustes.
 const GUARDAN_AJUSTES: &[&str] = &["centro"];

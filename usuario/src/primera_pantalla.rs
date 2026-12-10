@@ -9,7 +9,7 @@
 //! van en el suyo.
 
 use crate::ajustes;
-use crate::asistente::{Letras, PasoIdioma, Toque};
+use crate::asistente::{idioma_sistema, Letras, PasoIdioma, Toque};
 use crate::ventana_cliente::*;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -20,31 +20,6 @@ use kit::teclado::{Tecla, Teclado};
 use kit::texto::Fuente;
 use wayland::tablas::{ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1, wl_callback, wl_compositor, wl_display, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface};
 use wayland::Escritor;
-
-/// Lo que dice `sesiones` del idioma del sistema: (en vivo, ya elegido, idioma, teclado, idiomas con catálogo).
-pub fn idioma_sistema(sesiones: u32) -> Option<(bool, bool, String, String, Vec<String>)> {
-    use dashos::protocolo::sesiones::{IDIOMA_SISTEMA, MAX_IDIOMA_SISTEMA};
-    let (lectura, suyo) = dashos::canal_crear();
-    let mut r = [0u8; 16 + MAX_IDIOMA_SISTEMA];
-    let n = if dashos::canal_escribir(sesiones, &IDIOMA_SISTEMA.to_le_bytes(), &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
-    dashos::cerrar(lectura);
-    if n < 16 || r[0..4] != [0; 4] {
-        return None;
-    }
-    let palabra = |i: usize| u32::from_le_bytes(r[i..i + 4].try_into().unwrap());
-    let largo = (palabra(12) as usize).min(n as usize - 16);
-    let t = core::str::from_utf8(&r[16..16 + largo]).ok()?;
-    let (mut idioma, mut teclado, mut idiomas) = (String::from(ajustes::IDIOMA_DE_SERIE), String::from("es"), Vec::new());
-    for l in t.lines() {
-        match l.split_once(' ') {
-            Some(("idioma", v)) => idioma = String::from(v),
-            Some(("teclado", v)) => teclado = String::from(v),
-            Some(("idiomas", v)) => idiomas = v.split(',').filter(|x| !x.is_empty()).map(String::from).collect(),
-            _ => {}
-        }
-    }
-    Some((palabra(4) == 1, palabra(8) == 1, idioma, teclado, idiomas))
-}
 
 /// `PONER_IDIOMA_SISTEMA` a `sesiones`: el estado.
 fn poner(sesiones: u32, idioma: &str, teclado: &str) -> i32 {
