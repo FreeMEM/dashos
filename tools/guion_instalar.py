@@ -24,7 +24,7 @@ zona (busca "Madrid" y la elige; zona.ppm) y la cuenta (Rosa Muñoz, "rosa", el 
 contraseña dos veces; cuenta.ppm vacía, nombre.ppm escrita).
 
 Con GUION_ENTRAR="cuenta:contraseña" (el disco ya instalado), solo entra con esa cuenta en la pantalla de entrada y
-saca escritorio.ppm cuando el centro dice su idioma.
+saca escritorio.ppm cuando `sesiones` dice su idioma.
 """
 import os
 import re
@@ -121,11 +121,11 @@ def clic(destino):
     mandar("mouse_button 0")
 
 
-def pulsar(patron, cual, llega, desde=0, ventana=(0, 0)):
-    """Un clic en `cual` ("idioma 2", "seguir"...) de la última línea que casa con `patron`; hasta tres veces, hasta que
-    sale `llega`. Las coordenadas de la línea, dentro de `ventana`."""
+def pulsar(patron, cual, llega, ventana=(0, 0)):
+    """Un clic en `cual` ("idioma 2", "seguir"...) de la última línea que casa con `patron` (una pantalla se vuelve a
+    decir solo si cambian los sitios); hasta tres veces, hasta que sale `llega`. Las coordenadas, dentro de `ventana`."""
     for vez in range(3):
-        m = esperar(patron, desde)
+        m = esperar(patron)
         sitio = re.search(re.escape(cual) + r" en \((\d+), (\d+)\)", m[0])
         if not sitio:
             sys.exit(f"no hay {cual} en: {m[0]}")
@@ -150,7 +150,7 @@ if entrar:
     time.sleep(0.5)
     teclear(clave)
     esperar(r"\[guardian\] entra " + re.escape(cuenta))
-    esperar(r"\[centro\] idioma al empezar:")
+    esperar(r"\[sesiones\] idioma de quien entra:")
     time.sleep(8)
     captura("escritorio")
     sys.exit(0)
@@ -164,14 +164,13 @@ if instalar:
     esperar(PANTALLA)
     time.sleep(1.5)
     captura("idioma")
-    desde = len(leer())
     pulsar(PANTALLA, f"idioma {idiomas.index('español')}", r"\[guardian\] primera pantalla: idioma .* \(idioma español,")
-    pulsar(PANTALLA, "teclado 0", r"\[guardian\] primera pantalla: teclado 0 \(idioma español, teclado es\)", desde)
-    pulsar(PANTALLA, "campo 0", r"\[guardian\] primera pantalla: campo 0", desde)
+    pulsar(PANTALLA, "teclado 0", r"\[guardian\] primera pantalla: teclado 0 \(idioma español, teclado es\)")
+    pulsar(PANTALLA, "campo 0", r"\[guardian\] primera pantalla: campo 0")
     teclear("Año pequeño", intro=False)
     time.sleep(1.5)
     captura("teclado")
-    pulsar(PANTALLA, "seguir", r"\[guardian\] primera pantalla: elegidos idioma español y teclado es", desde)
+    pulsar(PANTALLA, "seguir", r"\[guardian\] primera pantalla: elegidos idioma español y teclado es")
     esperar(r"\[guardian\] pantalla de entrada pintada")
     time.sleep(1)
     teclear("Ana")
@@ -211,11 +210,10 @@ if instalar:
     teclear("Madrid", intro=False)
     esperar(r"\[instalar\] página zona: .*")
     time.sleep(1)
-    desde = len(leer())
-    pulsar(ZONA, "zona 0", r"\[instalar\] zona: Europe/Madrid", ventana=ventana)
+    pulsar(ZONA, "zona 0", r"\[instalar\] zona: Europe/Madrid", ventana)
     time.sleep(1)
     captura("zona")
-    pulsar(ZONA, "siguiente", r"\[instalar\] página cuenta:", desde, ventana)
+    pulsar(ZONA, "siguiente", r"\[instalar\] página cuenta:", ventana)
     esperar(r"\[instalar\] página cuenta: .*")
     time.sleep(1.5)
     captura("cuenta")

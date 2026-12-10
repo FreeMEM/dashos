@@ -4,4 +4,4 @@
 ~[sesiones] cuentas de State:Accounts: 1 (1 activas)
 ~[guardian] entra rosa
 ~[sesiones] teclado: es (de quien entra)
-~[centro] idioma al empezar: español
+~[sesiones] idioma de quien entra: español (de su Home:)

@@ -1170,6 +1170,27 @@ fn aviso_teclado(canal: u32, persona: Option<(u32, &[u8])>) {
     println!("  [sesiones] teclado: {} ({})", core::str::from_utf8(&n[..fin]).unwrap_or("?"), if persona.is_some() { "de quien entra" } else { "del sistema" });
 }
 
+/// S56, paso 1a: el idioma de quien entra, el de su `Home:Prefs/Env-Archive/Sys/locale` (la línea `languages`), en la
+/// consola, para las pruebas del primer arranque. Sin fichero suyo, nada (vale el del sistema).
+fn decir_idioma(uid: u32, vol: &[u8]) {
+    if !CON_DISCO.load(core::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let mut dicho = sd::Texto::<64>::nuevo();
+    let _ = sd::leer_de_persona(ARCHIVOS_ALTAS, uid, vol, b"Prefs/Env-Archive/Sys", b"locale", 1024, |t| {
+        let linea = t.split(|&c| c == b'\n').map(|l| l.trim_ascii()).find(|l| l.starts_with(b"languages"));
+        if let Some(v) = linea.and_then(|l| l.splitn(2, |&c| c == b'=').nth(1)) {
+            let v = v.trim_ascii();
+            if let Ok(v) = core::str::from_utf8(&v[..v.len().min(60)]) {
+                dicho = sd::Texto::de(format_args!("{}", v));
+            }
+        }
+    });
+    if dicho.n > 0 {
+        println!("  [sesiones] idioma de quien entra: {} (de su Home:)", core::str::from_utf8(dicho.bytes()).unwrap_or("?"));
+    }
+}
+
 /// S6b, S36: al compositor, que las ventanas de `marca` van en modo de desarrollo (`AVISO_DESARROLLO`).
 fn aviso_desarrollo(canal: u32, marca: u64) {
     if canal == 0 {
@@ -3093,6 +3114,7 @@ fn principal() -> u64 {
                                         grupos_sesion[i] = ram_entrar(uid, vol.as_str(), &fichas, t_entrar);
                                         // S56: su teclado.
                                         aviso_teclado(siguen.compositor, Some((uid, vol.as_str().as_bytes())));
+                                        decir_idioma(uid, vol.as_str().as_bytes());
                                         // S6b, S36: lo que concedió, de su `Home:Prefs/Permissions/`; y lo que se le concedió
                                         // con el volumen cerrado, ahí.
                                         cargar_permisos(Some(uid), &mut concedidos, &mut registro);
