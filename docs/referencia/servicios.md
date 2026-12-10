@@ -191,7 +191,9 @@ que cambia. Cada movimiento del ratón mueve la ventana. Provisional: el de verd
 
 `dashos_tema_v1` (protocolo propio, `wayland/protocolos/dashos-tema-v1.xml`), además del tema: Super+A al panel rápido
 (evento `panel`); para la barra (S10), la petición `panel` (como Super+A; a otro, error de protocolo), Super sola
-(evento `lanzador`) y el título de la ventana con el teclado (evento `titulo`, vacío con la sesión bloqueada). Las capas
+(evento `lanzador`) y el título de la ventana con el teclado (evento `titulo`, vacío con la sesión bloqueada). Versión
+10 (S57): Super+W (Amiga+W) al selector de fondos (evento `fondos`, con el nombre de la pantalla que tiene el ratón); si
+no lo hay, la tecla llega a la ventana. Las capas
 sin zona exclusiva propia se colocan dentro de lo que dejan las barras; las ventanas maximizadas se reajustan si la barra
 sale o se va.
 
@@ -736,8 +738,8 @@ Lo que se pone lo dice `Escritorio/fondo` de `ENV:` (en uso) y `ENVARC:` (guarda
 `duracion`, `pase` (minutos), `carpeta`, `efecto`, `cpu` (tope, % de un núcleo). `fondo` lo vigila (avisos de cambio) y
 lo aplica en marcha; lo escribe su herramienta (por `sesiones`, `ESCRIBIR_ENV` y `GUARDAR_ENV`: es de sus
 `AJUSTES_PROPIOS`) y la orden `Wallpaper`. Sin él (antes de entrar nadie), `C/Prefs/fondo` (una línea con el nombre de un
-PNG de `Wallpapers/`; si no hay, `ondas.png`), y al entrar se escribe en `ENV:` con eso. `ENV:Escritorio/fondo-pide`
-(`pide = abrir|cerrar|siguiente <marca>`) es lo que pide la orden `Wallpaper` (abrir la herramienta, el siguiente del pase).
+PNG de `Wallpapers/`; si no hay, `ondas.png`), y al entrar se escribe en `ENV:` con eso. `ENV:Desktop/wallpaper-request`
+(`request = open|close|next|random|selector <marca>`) es lo que pide la orden `Wallpaper` (abrir la herramienta, el siguiente del pase).
 
 Por su canal le hablan el centro de control y `guardian` (el nombre lo da `inicio`), en texto y con una llave para la
 respuesta:
@@ -759,6 +761,24 @@ demasiado grande; -5 sin memoria; -6 sin pantalla; -7 no hay fondo), la semilla 
 color que valga, como una gris), ancho, alto y los milisegundos que costó (u32 cada uno). Tras `semilla` y `guardado`,
 detrás, el nombre del fondo que se ve (sin `Home:Wallpapers/`). Los cajones `Home:Wallpapers` y `SYS:Wallpapers` se
 llaman así desde S53 (paso 6a; antes, `Fondos`): un camino con el de antes en los ajustes se lee con el de ahora.
+
+**El selector de fondos** (S57, `usuario/src/bin/wallpapers.rs`, `docs/diseño/S57-selector-de-fondos.md`): un programa
+aparte que vive toda la sesión y se abre con Amiga+W (el evento `fondos`), con `request = selector <marca>` en
+`ENV:Desktop/wallpaper-request` (la fila de Ajustes > Apariencia, la orden `Wallpaper SELECTOR`). Llaves: 1 "ventanas"
+(con capas), 2 "archivos", 3 "sesiones". Escribe, por `sesiones` (sus `AJUSTES_PROPIOS`), `Desktop/wallpaper` (al
+quedarse con uno, y el pase) y `Desktop/wallpaper-preview`, la vista previa: `image` (un fondo, o `none`), `output` (la
+pantalla; sin ella, todas) y `point` (x y, de dónde sale la transición). `fondo` la vigila: mientras hay imagen, la
+enseña sin tocar sus ajustes (los lee, pero no los aplica, y el pase espera); con `none`, vuelve a lo de sus ajustes.
+Guarda en el `Home:` de la persona `Apps/wallpapers/index` (texto, una línea por fondo: camino, tamaño, fecha, medida,
+color semilla y marcas, `f` favorito y `c` color sabido; `kit::fondos::selector`) y `Apps/wallpapers/thumbnails/` (una
+miniatura por fondo de 384 × 216, "DWT1" y RGB; el nombre sale del camino, el tamaño y la fecha).
+
+Las claves del pase y del selector en `Desktop/wallpaper` (S57): `interval-order` (`sequential` o `random`),
+`interval-source` (`folder`, `favorites` o `filter`: los favoritos o el filtro, del índice del selector),
+`interval-filter` (el filtro, como `group=blue;favorites;type=images`), `interval-screens` (`same`, o `each`: uno
+distinto en cada pantalla) y `selector-animation` (`on`, u `off` para menos movimiento). Transiciones nuevas:
+`blinds`, `diamonds`, `spiral`, `pixels`, `slide` y `curtain`. `wallpaper-request` entiende también `random` (uno al
+azar de los del pase, una vez; la orden `Wallpaper RANDOM`) y `selector` (para el selector; `fondo` no hace nada).
 
 El compositor (rama `fondos`) no da el aviso de `frame` a una capa de fondo que no se ve: tapada por superficies opacas
 seguras (búfer sin alfa, o ventana maximizada), con la pantalla apagada (Blanker) o bloqueada. Lo da cuando se vuelve a
