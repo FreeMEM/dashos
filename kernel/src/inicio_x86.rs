@@ -90,10 +90,11 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("comprobador", programa!("comprobador"), &[], &["disco", "archivos", "comprobar"]),
     ("eco", programa!("eco"), &[], &["eco"]),
     ("sesiones", programa!("sesiones"), &[("plazo", PLAZO), ("hipervisor", MAQUINAS)], &["archivos", "eco", "sesiones", "comprobar"]),
-    ("paq", programa!("paq"), &[], &["archivos", "paq"]),
     // X5c: la red, como en `virt` (S13): el servicio con la pila y los controladores de un PC (virtio-net, Intel y
     // Realtek); se lanza el que tenga su tarjeta.
     ("red", programa!("red"), &[], &["archivos", "red", "red-estado", "red-escuchar"]),
+    // S8: el servicio de paquetes, el único que escribe en `Packages:` (como en `inicio.rs`): tras `red`, con su llave.
+    ("paq", programa!("paq"), &[], &["archivos", "paq", "red"]),
     ("virtio-red", programa!("virtio-red"), &[("dma-vred", PERMISO_DMA), ("virtio-red", REGISTROS), ("vred-cfg", REGISTROS), ("virtio-red", INTERRUPCION | OPCIONAL)], &["red"]),
     // X5c: la red con cable de Intel: el I219 del PCH (pegaso) y el 82574L (el `e1000e` de QEMU). Como virtio-red.
     ("intel-red", programa!("intel-red"), &[("dma-ired", PERMISO_DMA), ("intel-red", REGISTROS), ("ired-cfg", REGISTROS), ("intel-red", INTERRUPCION | OPCIONAL)], &["red"]),
