@@ -6,7 +6,9 @@
 //!   volumen (icono de la colección, nombre, lo libre y la barra del espacio) y sus animaciones (`discos_modelo.rs`).
 //!   Un fondo de pantalla (capa 0) queda debajo y se ve. No pide el teclado: un clic en el escritorio no se lo quita a
 //!   la ventana que lo tiene. Sus ajustes, en `ENV:Desktop/disks` (`discos_ajustes.rs`), vigilados. Botón derecho:
-//!   un menú con Abrir e Información.
+//!   un menú con Abrir e Información. S59 (lo pidió el usuario): la persona lo mueve con Amiga y el botón izquierdo y le
+//!   cambia el tamaño con Amiga y un borde (o el derecho); lo lleva el compositor (`panel_movil`) y el sitio se guarda
+//!   en `ENV:Desktop/disks-place` (`panel_sitio.rs`).
 //! - Doble clic en un volumen o en un cajón abre una ventana de cajón (xdg_toplevel con el kit): iconos en rejilla o
 //!   lista con nombre, tamaño y fecha (un botón cambia). Doble clic en un cajón abre otra ventana; en un programa de
 //!   `Programs`, lo lanza `sesiones` como la persona que está delante (como la barra).
@@ -60,6 +62,9 @@ mod muelle;
 mod discos_modelo;
 #[path = "../cpu_propia.rs"]
 mod cpu_propia;
+#[path = "../panel_sitio.rs"]
+#[allow(dead_code)]
+mod panel_sitio;
 
 use alloc::collections::BTreeMap;
 use alloc::string::String;
@@ -127,6 +132,10 @@ const CUADRO_US: u64 = 16_667;
 const CADA_MEDIR_US: u64 = 5_000_000;
 /// Dónde se ve el búfer del menú de un disco (el de los discos va en `VA`).
 const VA_MENU: usize = VA + (1 << 32);
+/// S59: dónde se ve lo que se le da a `sesiones` para escribir el sitio del panel en `ENV:`.
+const VA_ESCRIBIR: usize = VA + (13 << 32);
+/// S59: el fichero del sitio que eligió la persona para el panel de los discos.
+const FICHERO_SITIO: &str = "Desktop/disks-place";
 const PRIMER_ID: u32 = 100;
 /// Dónde se ve la ventana del servicio de archivos, el escritorio (`VA`, de `ventana_cliente`) y las ventanas.
 const VA_ARCHIVOS: usize = 0x50_0000_0000;
@@ -829,7 +838,12 @@ struct Escritorio {
     /// que pidió; y lo que configuró el compositor.
     capa: bool,
     medida: bool,
-    pedido: (i32, i32, u32),
+    pedido: (i32, i32, u32, [i32; 4]),
+    /// S59: la versión del tema enlazada (la 12 deja mover el panel con Amiga), el sitio que eligió la persona y lo que
+    /// mide el hueco que dejan las barras (del primer configure).
+    tema_v: u32,
+    sitio: Option<panel_sitio::Sitio>,
+    area: (i32, i32),
     w: i32,
     h: i32,
     hoja: Option<Lamina>,
@@ -1061,6 +1075,67 @@ fn leer_ajustes(ar: &Archivos, c: &mut Cliente) -> (ajustes::Discos, Vec<String>
     (aj, dicho)
 }
 
+/// S59: el sitio que eligió la persona para los discos (`ENV:Desktop/disks-place`, o `ENVARC:`); `None` si no hay, está
+/// vacío o no se entiende.
+fn leer_sitio(ar: &Archivos, c: &mut Cliente) -> Option<panel_sitio::Sitio> {
+    let b = leer_ajuste(ar, c, FICHERO_SITIO).ok()??;
+    panel_sitio::Sitio::leer(core::str::from_utf8(&b).ok()?)
+}
+
+/// S59: una petición a `sesiones` con sus llaves (la del canal de la respuesta va primero): el estado que contesta.
+fn pedir_sesiones(m: &[u8], llave: Option<u32>) -> i32 {
+    let (lectura, suyo) = dashos::canal_crear();
+    let llaves: Vec<u32> = core::iter::once(suyo).chain(llave).collect();
+    let mut r = [0u8; 4];
+    let leido = if dashos::canal_escribir(SESIONES, m, &llaves) == 0 {
+        dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0
+    } else {
+        for l in llaves {
+            dashos::cerrar(l);
+        }
+        -1
+    };
+    dashos::cerrar(lectura);
+    if leido == 4 { i32::from_le_bytes(r) } else { -1 }
+}
+
+/// S59: escribe `bytes` en `ENV:<fichero>` por `sesiones` (`ESCRIBIR_ENV`, en un objeto de memoria) y, si se pudo, lo
+/// guarda en `ENVARC:` (`GUARDAR_ENV`), como el dock. Los dos estados.
+fn escribir_env(fichero: &str, bytes: &[u8]) -> (i32, i32) {
+    let tam = bytes.len().max(1).next_multiple_of(4096);
+    let m = dashos::memoria_crear(tam);
+    if (m as i32) <= 0 {
+        return (-1, -1);
+    }
+    if dashos::memoria_proyectar(m, VA_ESCRIBIR, true) != 0 {
+        dashos::cerrar(m);
+        return (-1, -1);
+    }
+    // SAFETY: recién proyectada aquí con `tam` bytes (al menos `bytes.len()`); se quita en la línea siguiente.
+    unsafe { core::slice::from_raw_parts_mut(VA_ESCRIBIR as *mut u8, bytes.len()) }.copy_from_slice(bytes);
+    dashos::memoria_quitar(VA_ESCRIBIR);
+    let copia = dashos::llave_duplicar(m, dashos::LEER | dashos::TRANSFERIR, 0);
+    dashos::cerrar(m);
+    if copia <= 0 {
+        return (-1, -1);
+    }
+    let n = fichero.len().min(128);
+    let mut p = [0u8; 12 + 128];
+    p[0..4].copy_from_slice(&s::ESCRIBIR_ENV.to_le_bytes());
+    p[4..8].copy_from_slice(&(n as u32).to_le_bytes());
+    p[8..12].copy_from_slice(&(bytes.len() as u32).to_le_bytes());
+    p[12..12 + n].copy_from_slice(&fichero.as_bytes()[..n]);
+    let escrito = pedir_sesiones(&p[..12 + n], Some(copia as u32));
+    if escrito != 0 {
+        return (escrito, escrito);
+    }
+    let mut g = [0u8; 8 + 128];
+    g[0..4].copy_from_slice(&s::GUARDAR_ENV.to_le_bytes());
+    g[4..8].copy_from_slice(&(n as u32).to_le_bytes());
+    g[8..8 + n].copy_from_slice(&fichero.as_bytes()[..n]);
+    (escrito, pedir_sesiones(&g[..8 + n], None))
+}
+
 /// La vigilancia de `ENV:` y `ENV:Desktop` (avisos de cambio por la puerta), como la del dock: así un cambio en
 /// Ajustes, con la orden `Setting` o en un editor se ve en marcha.
 struct Vigila {
@@ -1175,7 +1250,7 @@ impl App {
         e.empezar(REGISTRO, wl_registry::req::BIND).uint(gx).texto(Some("xdg_wm_base")).uint(6).uint(XDG).fin();
         e.empezar(REGISTRO, wl_registry::req::BIND).uint(ga).texto(Some("wl_seat")).uint(7).uint(ASIENTO).fin();
         e.empezar(REGISTRO, wl_registry::req::BIND).uint(gl).texto(Some("zwlr_layer_shell_v1")).uint(4).uint(CAPAS).fin();
-        e.empezar(REGISTRO, wl_registry::req::BIND).uint(gt).texto(Some("dashos_tema_v1")).uint(1).uint(TEMA).fin();
+        e.empezar(REGISTRO, wl_registry::req::BIND).uint(gt).texto(Some("dashos_tema_v1")).uint(self.esc.tema_v).uint(TEMA).fin();
         e.empezar(ASIENTO, wl_seat::req::GET_POINTER).uint(PUNTERO).fin();
         e.empezar(ASIENTO, wl_seat::req::GET_KEYBOARD).uint(TECLADO).fin();
         self.c.mandar(&e);
@@ -1190,20 +1265,23 @@ impl App {
     /// las barras). Primero, de arriba abajo en su lado y sin búfer, para saber el alto que hay; luego, del tamaño del
     /// panel (`pedir_tamano`). Solo el panel, no la pantalla: lo transparente de una capa se mezcla en cada composición.
     fn crear_capa(&mut self) {
-        let m = self.esc.panel.m();
-        let lado = if self.esc.aj.lado == ajustes::Lado::Derecha { 8 } else { 4 };
         let mut e = Escritor::new();
         e.empezar(COMPOSITOR, wl_compositor::req::CREATE_SURFACE).uint(SUP_ESC).fin();
         e.empezar(CAPAS, zwlr_layer_shell_v1::req::GET_LAYER_SURFACE).uint(CAPA_ESC).uint(SUP_ESC).uint(0).uint(1).texto(Some("workbench")).fin();
-        e.empezar(CAPA_ESC, zwlr_layer_surface_v1::req::SET_SIZE).uint(m.ancho as u32).uint(0).fin();
-        e.empezar(CAPA_ESC, zwlr_layer_surface_v1::req::SET_ANCHOR).uint(1 | 2 | lado).fin();
+        // S59: que la persona la mueva y le cambie el tamaño con Amiga.
+        if self.esc.tema_v >= 12 {
+            e.empezar(TEMA, dashos_tema_v1::req::PANEL_MOVIL).uint(SUP_ESC).uint(discos_modelo::MINIMO.0 as u32).uint(discos_modelo::MINIMO.1 as u32).fin();
+        }
+        // Para medir: de lado a lado y de arriba abajo (S59: el ancho también, para el sitio que eligió la persona).
+        e.empezar(CAPA_ESC, zwlr_layer_surface_v1::req::SET_SIZE).uint(0).uint(0).fin();
+        e.empezar(CAPA_ESC, zwlr_layer_surface_v1::req::SET_ANCHOR).uint(15).fin();
         e.empezar(CAPA_ESC, zwlr_layer_surface_v1::req::SET_EXCLUSIVE_ZONE).int(0).fin();
         e.empezar(CAPA_ESC, zwlr_layer_surface_v1::req::SET_KEYBOARD_INTERACTIVITY).uint(0).fin();
         e.empezar(SUP_ESC, wl_surface::req::COMMIT).fin();
         self.c.mandar(&e);
         self.esc.capa = true;
         self.esc.medida = false;
-        self.esc.pedido = (m.ancho, 0, 1 | 2 | lado);
+        self.esc.pedido = (0, 0, 15, [0; 4]);
         self.esc.w = 0;
         self.esc.h = 0;
     }
@@ -1247,17 +1325,66 @@ impl App {
             ajustes::Altura::Centro => 0,
             ajustes::Altura::Abajo => 2,
         };
-        if self.esc.pedido == (w, h, lado | alto) {
+        let mg = |b: u32| if (lado | alto) & b != 0 { m.margen } else { 0 };
+        // S59: o donde la puso la persona (el tamaño ya lo lleva el panel: `poner_sitio`).
+        let (anclas, margenes) = match self.esc.sitio.map(|s| s.en(self.esc.area.0, self.esc.area.1, discos_modelo::MINIMO, discos_modelo::MAXIMO)) {
+            Some(c) => (c.anclas, c.margenes),
+            None => (lado | alto, [mg(1), mg(8), mg(2), mg(4)]),
+        };
+        if self.esc.pedido == (w, h, anclas, margenes) {
             return;
         }
-        let mg = |b: u32| if (lado | alto) & b != 0 { m.margen } else { 0 };
         let mut e = Escritor::new();
         e.empezar(CAPA_ESC, zwlr_layer_surface_v1::req::SET_SIZE).uint(w as u32).uint(h as u32).fin();
-        e.empezar(CAPA_ESC, zwlr_layer_surface_v1::req::SET_ANCHOR).uint(lado | alto).fin();
-        e.empezar(CAPA_ESC, zwlr_layer_surface_v1::req::SET_MARGIN).int(mg(1)).int(mg(8)).int(mg(2)).int(mg(4)).fin();
+        e.empezar(CAPA_ESC, zwlr_layer_surface_v1::req::SET_ANCHOR).uint(anclas).fin();
+        e.empezar(CAPA_ESC, zwlr_layer_surface_v1::req::SET_MARGIN).int(margenes[0]).int(margenes[1]).int(margenes[2]).int(margenes[3]).fin();
         e.empezar(SUP_ESC, wl_surface::req::COMMIT).fin();
         self.c.mandar(&e);
-        self.esc.pedido = (w, h, lado | alto);
+        if self.esc.sitio.is_some() {
+            println!("  [workbench] discos en el sitio de la persona: {}x{}, anclas {}, márgenes {:?} (hueco de {}x{})", w, h, anclas, margenes, self.esc.area.0, self.esc.area.1);
+        }
+        self.esc.pedido = (w, h, anclas, margenes);
+    }
+
+    /// S59: el tamaño del sitio que eligió la persona (o ninguno) al panel; caben otras tarjetas, y se pide otro tamaño.
+    fn poner_sitio(&mut self) {
+        let fijo = self.esc.sitio.map(|s| {
+            let c = s.en(self.esc.area.0, self.esc.area.1, discos_modelo::MINIMO, discos_modelo::MAXIMO);
+            (c.ancho, c.alto)
+        });
+        if fijo != self.esc.panel.fijo {
+            self.esc.panel.fijo = fijo;
+            self.esc.dicho.clear();
+        }
+        self.poner_volumenes();
+        self.pedir_tamano();
+    }
+
+    /// S59: la persona movió o redimensionó el panel con Amiga (`panel_movido`): se guarda y se pone.
+    fn panel_movido(&mut self, n: [i32; 6]) {
+        let [x, y, w, h, aw, ah] = n;
+        let s = panel_sitio::Sitio::de_rect(x, y, w, h, aw, ah);
+        let texto = s.escribir();
+        let (escrito, guardado) = escribir_env(FICHERO_SITIO, texto.as_bytes());
+        println!("  [workbench] discos: la persona los dejó en ({}, {}) de {}x{}: {}; ENV: {}, ENVARC: {}", x, y, w, h, texto.trim_end().replace('\n', "; "), escrito, guardado);
+        self.esc.area = (aw.max(1), ah.max(1));
+        self.esc.sitio = Some(s);
+        self.poner_sitio();
+    }
+
+    /// S59: el sitio guardado otra vez (cambió `ENV:Desktop`: Ajustes lo vació, o entró otra persona).
+    fn releer_sitio(&mut self) {
+        let s = leer_sitio(&self.ar, &mut self.c);
+        if s == self.esc.sitio {
+            return;
+        }
+        match s {
+            Some(s) => println!("  [workbench] discos: sitio de {}: {}", FICHERO_SITIO, s.escribir().trim_end().replace('\n', "; ")),
+            None => println!("  [workbench] discos: en su sitio de siempre"),
+        }
+        self.esc.sitio = s;
+        self.poner_sitio();
+        self.pintar_escritorio();
     }
 
     /// Los volúmenes de ahora (con la sesión, `Home:` y `RAM:`) y lo que mide cada uno, al panel. Dice lo que se montó y
@@ -1317,11 +1444,13 @@ impl App {
         e.empezar(CAPA_ESC, zwlr_layer_surface_v1::req::ACK_CONFIGURE).uint(serie).fin();
         self.c.mandar(&e);
         if !self.esc.medida {
-            // El alto que dejan las barras: cuántas tarjetas caben. Y ya, el tamaño de verdad.
+            // El alto que dejan las barras: cuántas tarjetas caben. Y ya, el tamaño de verdad (S59: o el que eligió la
+            // persona, en el hueco que dejan las barras).
             self.esc.medida = true;
             self.esc.panel.alto_pantalla = h.clamp(1, 4320);
-            self.poner_volumenes();
-            self.pedir_tamano();
+            self.esc.area = (w.clamp(1, 16384), h.clamp(1, 16384));
+            self.esc.sitio = leer_sitio(&self.ar, &mut self.c);
+            self.poner_sitio();
             return;
         }
         let (w, h) = (w.clamp(1, 3840), h.clamp(1, 4320));
@@ -1419,6 +1548,7 @@ impl App {
 
     /// Lee los ajustes de los discos y los pone en marcha si cambiaron.
     fn releer_ajustes(&mut self) {
+        self.releer_sitio();
         let (aj, dicho) = leer_ajustes(&self.ar, &mut self.c);
         for d in &dicho {
             println!("  [workbench] {}", d);
@@ -1500,7 +1630,7 @@ impl App {
         // En la capa del menú, anclada como la de los discos, apartada hacia dentro de la pantalla.
         let m = self.esc.panel.m();
         let lado = if self.esc.aj.lado == ajustes::Lado::Derecha { 8 } else { 4 };
-        let (_, _, anclas) = self.esc.pedido;
+        let (_, _, anclas, _) = self.esc.pedido;
         let arriba_capa = match self.esc.aj.altura {
             ajustes::Altura::Arriba => m.margen,
             _ => 0,
@@ -1509,7 +1639,16 @@ impl App {
         e.empezar(COMPOSITOR, wl_compositor::req::CREATE_SURFACE).uint(SUP_MENU).fin();
         e.empezar(CAPAS, zwlr_layer_shell_v1::req::GET_LAYER_SURFACE).uint(CAPA_MENU).uint(SUP_MENU).uint(0).uint(3).texto(Some("workbench-menu")).fin();
         e.empezar(CAPA_MENU, zwlr_layer_surface_v1::req::SET_SIZE).uint(tam.0 as u32).uint(tam.1 as u32).fin();
-        if anclas & 1 != 0 {
+        let (aw, ah) = self.esc.area;
+        if let Some(p) = self.esc.sitio.map(|s| s.en(aw, ah, discos_modelo::MINIMO, discos_modelo::MAXIMO)) {
+            // S59: donde la puso la persona: a su derecha si cabe (si no, a su izquierda), a la altura de la tarjeta.
+            let x = if p.anclas & 8 != 0 { aw - p.margenes[1] - p.ancho } else { p.margenes[3] };
+            let y = if p.anclas & 2 != 0 { ah - p.margenes[2] - p.alto } else { p.margenes[0] };
+            let mx = if x + p.ancho + 4 + tam.0 <= aw { x + p.ancho + 4 } else { (x - 4 - tam.0).max(0) };
+            let my = (y + c.y).clamp(0, (ah - tam.1).max(0));
+            e.empezar(CAPA_MENU, zwlr_layer_surface_v1::req::SET_ANCHOR).uint(1 | 4).fin();
+            e.empezar(CAPA_MENU, zwlr_layer_surface_v1::req::SET_MARGIN).int(my).int(0).int(0).int(mx).fin();
+        } else if anclas & 1 != 0 {
             // Arriba: a la altura de la tarjeta.
             e.empezar(CAPA_MENU, zwlr_layer_surface_v1::req::SET_ANCHOR).uint(1 | lado).fin();
             let y = arriba_capa + c.y;
@@ -2394,7 +2533,10 @@ fn principal() -> u64 {
             aj,
             capa: false,
             medida: false,
-            pedido: (0, 0, 0),
+            pedido: (0, 0, 0, [0; 4]),
+            tema_v: globales.iter().find(|g| g.1 == "dashos_tema_v1").map_or(1, |g| g.2.min(12)),
+            sitio: None,
+            area: (0, 0),
             w: 0,
             h: 0,
             hoja: None,
@@ -2482,6 +2624,10 @@ fn principal() -> u64 {
                 if t != app.tema {
                     app.poner_tema(t);
                 }
+            }
+            // S59: la persona movió o redimensionó los discos con Amiga.
+            (TEMA, dashos_tema_v1::ev::PANEL_MOVIDO) if palabra(0) == SUP_ESC && app.esc.capa => {
+                app.panel_movido([1, 2, 3, 4, 5, 6].map(|k| palabra(k) as i32));
             }
             (CAPA_ESC, zwlr_layer_surface_v1::ev::CONFIGURE) => {
                 app.escritorio_configurado(palabra(0), palabra(1) as i32, palabra(2) as i32);

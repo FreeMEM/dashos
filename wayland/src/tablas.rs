@@ -1061,7 +1061,7 @@ pub mod ext_idle_notification_v1 {
 
 pub static DASHOS_TEMA_V1: Interface = Interface {
     name: "dashos_tema_v1",
-    version: 11,
+    version: 12,
     requests: &[
         Message { name: "destroy", since: 1, destructor: true, args: &[] },
         Message { name: "poner", since: 1, destructor: false, args: &[Arg { name: "color", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "oscuro", kind: Kind::Uint, nullable: false, interface: None }] },
@@ -1077,6 +1077,7 @@ pub static DASHOS_TEMA_V1: Interface = Interface {
         Message { name: "cursores", since: 9, destructor: false, args: &[Arg { name: "estilo", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "tamano", kind: Kind::Uint, nullable: false, interface: None }] },
         Message { name: "cursores_instalados", since: 9, destructor: false, args: &[Arg { name: "tamano", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "datos", kind: Kind::Fd, nullable: false, interface: None }, Arg { name: "largo", kind: Kind::Uint, nullable: false, interface: None }] },
         Message { name: "efectos", since: 11, destructor: false, args: &[Arg { name: "ajuste", kind: Kind::Str, nullable: false, interface: None }] },
+        Message { name: "panel_movil", since: 12, destructor: false, args: &[Arg { name: "superficie", kind: Kind::Object, nullable: false, interface: Some("wl_surface") }, Arg { name: "ancho_min", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "alto_min", kind: Kind::Uint, nullable: false, interface: None }] },
     ],
     events: &[
         Message { name: "tema", since: 1, destructor: false, args: &[Arg { name: "color", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "oscuro", kind: Kind::Uint, nullable: false, interface: None }] },
@@ -1089,6 +1090,7 @@ pub static DASHOS_TEMA_V1: Interface = Interface {
         Message { name: "volumen", since: 4, destructor: false, args: &[Arg { name: "paso", kind: Kind::Int, nullable: false, interface: None }] },
         Message { name: "estado", since: 5, destructor: false, args: &[Arg { name: "red", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "nivel", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "silencio", kind: Kind::Uint, nullable: false, interface: None }] },
         Message { name: "fondos", since: 10, destructor: false, args: &[Arg { name: "salida", kind: Kind::Str, nullable: false, interface: None }] },
+        Message { name: "panel_movido", since: 12, destructor: false, args: &[Arg { name: "superficie", kind: Kind::Object, nullable: false, interface: Some("wl_surface") }, Arg { name: "x", kind: Kind::Int, nullable: false, interface: None }, Arg { name: "y", kind: Kind::Int, nullable: false, interface: None }, Arg { name: "ancho", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "alto", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "area_ancho", kind: Kind::Uint, nullable: false, interface: None }, Arg { name: "area_alto", kind: Kind::Uint, nullable: false, interface: None }] },
     ],
 };
 
@@ -1109,6 +1111,7 @@ pub mod dashos_tema_v1 {
         pub const CURSORES: u16 = 11;
         pub const CURSORES_INSTALADOS: u16 = 12;
         pub const EFECTOS: u16 = 13;
+        pub const PANEL_MOVIL: u16 = 14;
     }
     pub mod ev {
         pub const TEMA: u16 = 0;
@@ -1122,6 +1125,7 @@ pub mod dashos_tema_v1 {
         pub const ESTADO: u16 = 8;
         /// S57: Super+W, al selector de fondos, con el nombre de la salida del cursor.
         pub const FONDOS: u16 = 9;
+        pub const PANEL_MOVIDO: u16 = 10;
     }
 }
 

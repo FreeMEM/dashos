@@ -925,3 +925,15 @@ MSG_1174 (1174//)
 Power
 MSG_1175 (1175//)
 The power off and restart menu
+MSG_1176 (1176//)
+Show the disks panel on the desktop: {}
+MSG_1177 (1177//)
+System panel: moved (Enter puts it back in its place)
+MSG_1178 (1178//)
+System panel: in its place
+MSG_1179 (1179//)
+Disks panel: moved (Enter puts it back in its place)
+MSG_1180 (1180//)
+Disks panel: in its place
+MSG_1181 (1181//)
+To move a panel, hold Amiga and drag it; to resize it, drag an edge or use the right button

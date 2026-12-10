@@ -369,3 +369,6 @@ mod tests_animaciones;
 
 #[cfg(test)]
 mod tests_cursores;
+
+#[cfg(test)]
+mod tests_paneles;

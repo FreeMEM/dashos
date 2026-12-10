@@ -1388,3 +1388,21 @@ Apagar
 MSG_1175
 El menú de apagar y reiniciar
 ; The power off and restart menu
+MSG_1176
+Enseñar el panel de los discos en el escritorio: {}
+; Show the disks panel on the desktop: {}
+MSG_1177
+Panel del sistema: movido (Intro lo devuelve a su sitio)
+; System panel: moved (Enter puts it back in its place)
+MSG_1178
+Panel del sistema: en su sitio
+; System panel: in its place
+MSG_1179
+Panel de los discos: movido (Intro lo devuelve a su sitio)
+; Disks panel: moved (Enter puts it back in its place)
+MSG_1180
+Panel de los discos: en su sitio
+; Disks panel: in its place
+MSG_1181
+Para mover un panel, mantén Amiga y arrástralo; para cambiar su tamaño, arrastra un borde o usa el botón derecho
+; To move a panel, hold Amiga and drag it; to resize it, drag an edge or use the right button

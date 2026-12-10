@@ -12,10 +12,18 @@
 //! de la máquina, la memoria, los seis procesos que más gastan (las cajas, con su pastilla 68K o LINUX), los discos y
 //! la red. Lo que sale de otros procesos lo da `sesiones` (`MONITOR`), con su privacidad.
 //!
+//! S59 (lo pidió el usuario): la persona lo mueve con Amiga y el botón izquierdo, y lo redimensiona con Amiga y un borde
+//! (o el derecho). Lo lleva el compositor (`dashos_tema_v1.panel_movil`); al soltar, `panel_movido` dice dónde quedó y
+//! el panel lo guarda en `ENV:Desktop/monitor-place` (y en `ENVARC:`), pegado a los bordes más cercanos
+//! (`panel_sitio.rs`). Con un sitio guardado, el ancho y el alto son los de la persona y el contenido se adapta: si
+//! sobra, más procesos; si falta, sin gráficas, menos procesos y sin reloj, discos y red. Sin fichero (o vacío, "Volver
+//! a su sitio" en Ajustes), en su esquina de siempre.
+//!
 //! Cuesta poco: una medida por intervalo (de 1 a 10 s) y un repintado si algo cambió. Lo que gasta el hilo se apunta
 //! en la consola cada minuto (con la llamada 52 sobre el grupo propio).
 
 use crate::monitor::{self, Ajustes, Esquina, Medidor, Visto};
+use crate::panel_sitio::{self, Sitio};
 use crate::reloj;
 use crate::{tr, trf};
 use crate::ventana_cliente::*;
@@ -50,8 +58,15 @@ const POOL_P: u32 = 65;
 /// Dónde se proyectan el búfer del panel y la ventana de `archivos` del panel (las de la imagen van aparte).
 const VA_PANEL: usize = 0x58_0000_0000;
 const VA_ARCHIVOS_PANEL: usize = 0x5c_0000_0000;
-/// Lo más alto que se hace (para la memoria del búfer).
+/// Lo más alto que se hace en su esquina de siempre (para la memoria del búfer).
 const ALTO_MAX: i32 = 1000;
+/// S59: lo menos y lo más que mide movido por la persona; y las filas de procesos como mucho.
+const MINIMO: (i32, i32) = (240, 200);
+const MAXIMO: (i32, i32) = (800, 2160);
+const MAX_FILAS_PROC: usize = 20;
+/// S59: el fichero del sitio que eligió la persona (`ENV:`), y la versión del tema enlazada (la 12 tiene `panel_movil`).
+pub const FICHERO_SITIO: &str = "Desktop/monitor-place";
+static VERSION_TEMA: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 /// Cada cuánto se mira el disco (cambia despacio).
 const CADA_DISCO_US: u64 = 30_000_000;
 
@@ -84,9 +99,39 @@ const ALTO_GRAFICA: i32 = 44;
 const ALTO_FILA_PROC: i32 = 24;
 const HUECO_BLOQUE: i32 = 18;
 
-/// El alto del panel con estos ajustes y estos datos.
+/// El alto del panel con estos ajustes y estos datos (con las filas de procesos de siempre).
 fn alto(aj: &Ajustes, d: &Datos, md: Medidas) -> i32 {
-    alto_con(aj, d, md, aj.graficas)
+    alto_con(aj, d, md, aj.graficas, monitor::LOS_QUE_MAS)
+}
+
+/// S59: lo que cabe en el alto `h` que eligió la persona, y cuántas filas de procesos. Si falta: sin gráficas, menos
+/// procesos (hasta 3), sin reloj, discos y red, y menos procesos aún. Si sobra, más procesos (hasta `MAX_FILAS_PROC`).
+fn encajar(aj: &Ajustes, d: &Datos, md: Medidas, h: i32) -> (Ajustes, usize) {
+    let mut a = aj.clone();
+    let mut n = monitor::LOS_QUE_MAS;
+    let cabe = |a: &Ajustes, n: usize| alto_con(a, d, md, a.graficas, n) <= h;
+    if !cabe(&a, n) {
+        a.graficas = false;
+    }
+    while !cabe(&a, n) && n > 3 {
+        n -= 1;
+    }
+    for quita in ["clock", "disks", "network"] {
+        if !cabe(&a, n)
+            && let Some(k) = monitor::BLOQUES.iter().position(|b| b.0 == quita)
+        {
+            a.bloques &= !(1 << k);
+        }
+    }
+    while !cabe(&a, n) && n > 1 {
+        n -= 1;
+    }
+    if a.bloque("processes") {
+        while n < MAX_FILAS_PROC && alto_con(&a, d, md, a.graficas, n + 1) <= h {
+            n += 1;
+        }
+    }
+    (a, n)
 }
 
 /// Los ajustes que caben en una pantalla de `alto_pantalla`: si no cabe, sin gráficas; si aún no, sin la hora ni los
@@ -107,7 +152,7 @@ fn que_quepa(aj: &Ajustes, d: &Datos, md: Medidas, alto_pantalla: i32) -> Ajuste
     a
 }
 
-fn alto_con(aj: &Ajustes, d: &Datos, md: Medidas, graficas: bool) -> i32 {
+fn alto_con(aj: &Ajustes, d: &Datos, md: Medidas, graficas: bool, filas_proc: usize) -> i32 {
     let mut h = md.pad;
     let mut bloque = |x: i32| {
         h += x + HUECO_BLOQUE;
@@ -122,7 +167,7 @@ fn alto_con(aj: &Ajustes, d: &Datos, md: Medidas, graficas: bool) -> i32 {
         bloque(ALTO_CAB + 12 + if graficas { ALTO_GRAFICA + 6 } else { 0 });
     }
     if aj.bloque("processes") {
-        bloque(ALTO_CAB + monitor::LOS_QUE_MAS as i32 * ALTO_FILA_PROC);
+        bloque(ALTO_CAB + filas_proc as i32 * ALTO_FILA_PROC);
     }
     if aj.bloque("disks") {
         bloque(ALTO_CAB + d.discos.len().max(1) as i32 * 30);
@@ -130,7 +175,7 @@ fn alto_con(aj: &Ajustes, d: &Datos, md: Medidas, graficas: bool) -> i32 {
     if aj.bloque("network") {
         bloque(ALTO_CAB + 20 + if graficas { ALTO_GRAFICA + 6 } else { 0 });
     }
-    (h - HUECO_BLOQUE + md.pad).clamp(2 * md.pad, ALTO_MAX)
+    (h - HUECO_BLOQUE + md.pad).clamp(2 * md.pad, MAXIMO.1)
 }
 
 /// La fecha del reloj del panel ("Monday 7 December"; en castellano, "lunes 7 de diciembre"): los nombres, en un texto
@@ -214,8 +259,9 @@ fn recortar(f: &mut Fuente, t: &str, tam: u32, ancho: i32) -> String {
     alloc::format!("{}…", s)
 }
 
-/// Pinta el panel en `px` (`w` × `h`, ARGB: transparente fuera de la tarjeta).
-pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos, le: &mut Letras, md: Medidas) {
+/// Pinta el panel en `px` (`w` × `h`, ARGB: transparente fuera de la tarjeta), con `filas_proc` filas de procesos.
+#[allow(clippy::too_many_arguments)]
+pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos, le: &mut Letras, md: Medidas, filas_proc: usize) {
     let mut l = Lienzo::new(&mut px[..(w * h) as usize], w, h, w as usize);
     l.borrar(Rect::new(0, 0, w, h), 0);
     // La tarjeta: el contenedor bajo del tema, translúcido (se intuye el fondo), con las esquinas de los diálogos.
@@ -289,11 +335,12 @@ pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos,
         y += ALTO_CAB;
         let col_mem = x1;
         let col_cpu = x1 - 76;
-        for v in d.m.los_que_mas(monitor::LOS_QUE_MAS) {
+        let vistos = d.m.los_que_mas(filas_proc);
+        for v in &vistos {
             fila_proceso(&mut l, le, v, x0, col_cpu, col_mem, y, texto, suave);
             y += ALTO_FILA_PROC;
         }
-        y += (monitor::LOS_QUE_MAS - d.m.los_que_mas(monitor::LOS_QUE_MAS).len()) as i32 * ALTO_FILA_PROC + HUECO_BLOQUE;
+        y += (filas_proc - vistos.len()) as i32 * ALTO_FILA_PROC + HUECO_BLOQUE;
     }
     if aj.bloque("disks") {
         cabecera(&mut l, le, y, tr(11, "Disks"), "");
@@ -419,6 +466,13 @@ fn leer_ajustes() -> Ajustes {
     }
 }
 
+/// S59: el sitio que eligió la persona (`ENV:Desktop/monitor-place`, o `ENVARC:`); `None` sin fichero, vacío o si no se
+/// entiende (en su esquina de siempre).
+fn leer_sitio() -> Option<Sitio> {
+    let b = crate::fondo_lector::leer_ajuste(FICHERO_SITIO).ok()??;
+    Sitio::leer(core::str::from_utf8(&b).ok()?)
+}
+
 /// Mide: núcleos, memoria, procesos (por `sesiones`), red y, si toca, discos.
 fn medir(d: &mut Datos, disco: &mut u64, zona_de_ahora: &zona::Zona) {
     let ahora = dashos::ahora_us();
@@ -525,6 +579,11 @@ pub struct Panel {
     zona: &'static zona::Zona,
     /// fondo-coste: una huella de cada fila de lo último que se dio, para dañar solo las que cambian.
     filas: Vec<u64>,
+    /// S59: el sitio que eligió la persona (si lo movió), lo que se le pidió al compositor con él (para ver si cambia:
+    /// otra resolución, otro sitio) y las filas de procesos que caben.
+    sitio: Option<Sitio>,
+    pedido: Option<panel_sitio::Capa>,
+    filas_proc: usize,
 }
 
 impl Panel {
@@ -548,22 +607,43 @@ impl Panel {
             md: medidas(0),
             zona: leer_zona(),
             filas: Vec::new(),
+            sitio: leer_sitio(),
+            pedido: None,
+            filas_proc: monitor::LOS_QUE_MAS,
         }
     }
 
     /// Enlaza el tema (versión 2: con los esquemas ya hechos).
     pub fn atar(e: &mut Escritor, globales: &[(u32, String, u32)]) {
+        // S59: la 12, si la hay, para que la persona lo mueva con Amiga (`panel_movil`).
         if let Some(g) = globales.iter().find(|g| g.1 == "dashos_tema_v1") {
-            e.empezar(REGISTRO, wayland::tablas::wl_registry::req::BIND).uint(g.0).texto(Some("dashos_tema_v1")).uint(g.2.min(2)).uint(TEMA_OBJ).fin();
+            let v = g.2.min(12);
+            VERSION_TEMA.store(v, core::sync::atomic::Ordering::Relaxed);
+            e.empezar(REGISTRO, wayland::tablas::wl_registry::req::BIND).uint(g.0).texto(Some("dashos_tema_v1")).uint(v).uint(TEMA_OBJ).fin();
         }
     }
 
-    /// Los ajustes nuevos (el centro guardó `Desktop/monitor`).
+    /// Los ajustes nuevos (el centro guardó `Desktop/monitor`, o dejó el panel en su sitio).
     pub fn releer(&mut self) {
         self.aj = leer_ajustes();
         self.zona = leer_zona();
+        self.releer_sitio();
         println!("  [fondo] panel: ajustes nuevos: {}", self.aj.escribir().replace('\n', "; "));
         self.siguiente = 0;
+    }
+
+    /// S59: el sitio otra vez (cambió algo en `ENV:Desktop`, o entró otra persona). Si cambió, se pone en el siguiente
+    /// tic.
+    pub fn releer_sitio(&mut self) {
+        let s = leer_sitio();
+        if s != self.sitio {
+            match s {
+                Some(s) => println!("  [fondo] panel: sitio de {}: {}", FICHERO_SITIO, s.escribir().trim_end().replace('\n', "; ")),
+                None => println!("  [fondo] panel: en su sitio de siempre"),
+            }
+            self.sitio = s;
+            self.siguiente = 0;
+        }
     }
 
     /// La imagen puso capas nuevas (van encima de las que ya hubiera): el panel se vuelve a crear, para quedar encima.
@@ -583,6 +663,7 @@ impl Panel {
         if self.sup.take().is_none() {
             return;
         }
+        self.pedido = None;
         let mut e = Escritor::new();
         e.empezar(CAPA, zwlr_layer_surface_v1::req::DESTROY).fin();
         e.empezar(SUP, wl_surface::req::DESTROY).fin();
@@ -597,7 +678,7 @@ impl Panel {
         if let (Some((h, true)), Some(hoja)) = (self.sup, self.hoja.as_mut()) {
             let md = self.md;
             let px = hoja.px((md.ancho * h) as usize);
-            pintar(px, md.ancho, h, &self.tema, &self.visto, &self.d, &mut self.le, md);
+            pintar(px, md.ancho, h, &self.tema, &self.visto, &self.d, &mut self.le, md, self.filas_proc);
             let danos = kit::fondos::filas_cambiadas(&mut self.filas, px, md.ancho as usize);
             presentar(c, md.ancho, &danos);
             if self.primera {
@@ -630,13 +711,47 @@ impl Panel {
         self.siguiente = ahora + self.aj.intervalo as u64 * 1_000_000;
         crate::poner_idioma();
         self.md = medidas(pantalla.0);
+        // S59: con un sitio elegido por la persona, su tamaño (recortado a la pantalla) y lo que cabe en él.
+        let pedido = self.sitio.map(|s| s.en(pantalla.0, pantalla.1, MINIMO, MAXIMO));
+        if let Some(p) = pedido {
+            self.md.ancho = p.ancho;
+        }
         let md = self.md;
         medir(&mut self.d, &mut self.disco, self.zona);
-        self.visto = que_quepa(&self.aj, &self.d, md, pantalla.1);
-        let h = alto(&self.visto, &self.d, md);
+        let h = match pedido {
+            Some(p) => {
+                (self.visto, self.filas_proc) = encajar(&self.aj, &self.d, md, p.alto);
+                p.alto
+            }
+            None => {
+                self.visto = que_quepa(&self.aj, &self.d, md, pantalla.1);
+                self.filas_proc = monitor::LOS_QUE_MAS;
+                alto(&self.visto, &self.d, md)
+            }
+        };
+        // S59: otro sitio u otro tamaño (lo movió la persona, se volvió a su sitio, otra resolución). Si solo cambian las
+        // anclas y los márgenes, se piden; si cambia el ancho, o el alto elegido, la capa se hace de nuevo.
+        if self.sup.is_some() && pedido != self.pedido {
+            let mismo_tamano = match (pedido, self.pedido) {
+                (Some(a), Some(b)) => (a.ancho, a.alto) == (b.ancho, b.alto),
+                _ => false,
+            };
+            if mismo_tamano && let Some(p) = pedido {
+                let mut e = Escritor::new();
+                e.empezar(CAPA, zwlr_layer_surface_v1::req::SET_ANCHOR).uint(p.anclas).fin();
+                e.empezar(CAPA, zwlr_layer_surface_v1::req::SET_MARGIN).int(p.margenes[0]).int(p.margenes[1]).int(p.margenes[2]).int(p.margenes[3]).fin();
+                e.empezar(SUP, wl_surface::req::COMMIT).fin();
+                c.mandar(&e);
+                self.pedido = pedido;
+                decir_sitio(p, pantalla);
+            } else {
+                self.quitar(c);
+            }
+        }
         let mut e = Escritor::new();
         if self.sup.is_none() {
-            let Some(l) = Lamina::nueva(&mut e, (md.ancho * ALTO_MAX * 4) as usize, VA_PANEL, POOL_P) else {
+            let alto_hoja = if pedido.is_some() { h } else { ALTO_MAX };
+            let Some(l) = Lamina::nueva(&mut e, (md.ancho * alto_hoja * 4) as usize, VA_PANEL, POOL_P) else {
                 println!("  [fondo] panel: sin memoria");
                 return;
             };
@@ -653,8 +768,18 @@ impl Panel {
             let anclas = if arriba { 1 } else { 2 } | if izquierda { 4 } else { 8 };
             let (m_arriba, m_abajo) = if arriba { (40 + md.margen, 0) } else { (0, md.margen) };
             let (m_izq, m_der) = if izquierda { (md.margen, 0) } else { (0, md.margen + 120) };
+            // S59: o donde la puso la persona.
+            let (anclas, [m_arriba, m_der, m_abajo, m_izq]) = pedido.map_or((anclas, [m_arriba, m_der, m_abajo, m_izq]), |p| (p.anclas, p.margenes));
+            self.pedido = pedido;
+            if let Some(p) = pedido {
+                decir_sitio(p, pantalla);
+            }
             e.empezar(COMPOSITOR, wl_compositor::req::CREATE_SURFACE).uint(SUP).fin();
             e.empezar(CAPAS, zwlr_layer_shell_v1::req::GET_LAYER_SURFACE).uint(CAPA).uint(SUP).uint(0).uint(0).texto(Some("monitor")).fin();
+            // S59: que la persona lo pueda mover y redimensionar con Amiga.
+            if VERSION_TEMA.load(core::sync::atomic::Ordering::Relaxed) >= 12 {
+                e.empezar(TEMA_OBJ, dashos_tema_v1::req::PANEL_MOVIL).uint(SUP).uint(MINIMO.0 as u32).uint(MINIMO.1 as u32).fin();
+            }
             e.empezar(CAPA, zwlr_layer_surface_v1::req::SET_SIZE).uint(md.ancho as u32).uint(h as u32).fin();
             e.empezar(CAPA, zwlr_layer_surface_v1::req::SET_ANCHOR).uint(anclas).fin();
             e.empezar(CAPA, zwlr_layer_surface_v1::req::SET_MARGIN).int(m_arriba).int(m_der).int(m_abajo).int(m_izq).fin();
@@ -693,6 +818,26 @@ impl Panel {
                 self.tema = Tema::del_sistema(palabra(0) | 0xff00_0000, palabra(1) != 0);
                 self.pintar_y_dar(c, pantalla);
             }
+            // S59: la persona lo movió o lo redimensionó con Amiga: se guarda, y en el siguiente tic se pone.
+            (TEMA_OBJ, dashos_tema_v1::ev::PANEL_MOVIDO) if palabra(0) == SUP && self.sup.is_some() => {
+                let n = |k: usize| palabra(k) as i32;
+                let s = Sitio::de_rect(n(1), n(2), n(3), n(4), n(5), n(6));
+                let texto = s.escribir();
+                let escrito = crate::fondo_lector::escribir_env(FICHERO_SITIO, texto.as_bytes());
+                let guardado = if escrito == 0 { crate::fondo_lector::guardar_en_envarc(FICHERO_SITIO) } else { escrito };
+                println!(
+                    "  [fondo] panel: la persona lo dejó en ({}, {}) de {}x{}: {}; ENV: {}, ENVARC: {}",
+                    n(1),
+                    n(2),
+                    n(3),
+                    n(4),
+                    texto.trim_end().replace('\n', "; "),
+                    escrito,
+                    guardado
+                );
+                self.sitio = Some(s);
+                self.siguiente = 0;
+            }
             (TEMA_OBJ, _) => {}
             (CAPA, zwlr_layer_surface_v1::ev::CONFIGURE) => {
                 let mut e = Escritor::new();
@@ -705,6 +850,7 @@ impl Panel {
             }
             (CAPA, zwlr_layer_surface_v1::ev::CLOSED) => {
                 self.sup = None;
+                self.pedido = None;
                 self.filas.clear();
                 if let Some(h) = self.hoja.take() {
                     let mut e = Escritor::new();
@@ -731,6 +877,14 @@ fn presentar(c: &mut Cliente, w: i32, danos: &[(i32, i32)]) {
     }
     e.empezar(SUP, wl_surface::req::COMMIT).fin();
     c.mandar(&e);
+}
+
+/// S59: dónde se pide el panel con el sitio de la persona (para las pruebas).
+fn decir_sitio(p: panel_sitio::Capa, pantalla: (i32, i32)) {
+    println!(
+        "  [fondo] panel en el sitio de la persona: {}x{}, anclas {}, márgenes {:?} (pantalla de {}x{})",
+        p.ancho, p.alto, p.anclas, p.margenes, pantalla.0, pantalla.1
+    );
 }
 
 /// Lo que se ve la primera vez, para las pruebas.

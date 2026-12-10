@@ -144,6 +144,8 @@ prueba: $(PRUEBAS) catalogos
 	cd ../usuario && rustc --edition 2024 --test src/dock_vivo.rs -o target/dock_vivo_pruebas && ./target/dock_vivo_pruebas -q
 	cd ../usuario && rustc --edition 2024 --test src/discos_ajustes.rs -o target/discos_ajustes_pruebas && ./target/discos_ajustes_pruebas -q
 	cd ../usuario && rustc --edition 2024 --test src/discos_modelo.rs -o target/discos_modelo_pruebas && ./target/discos_modelo_pruebas -q
+	@# S59: el sitio de los paneles del escritorio movidos con Amiga (bordes cercanos, otra resolución, ficheros hostiles).
+	cd ../usuario && rustc --edition 2024 --test src/panel_sitio.rs -o target/panel_sitio_pruebas && ./target/panel_sitio_pruebas -q
 	cd ../usuario && rustc --edition 2024 --test src/osd_modelo.rs -o target/osd_modelo_pruebas && ./target/osd_modelo_pruebas -q
 	@# tecla-pegada: cada teclado de arranque lo suyo (dos a la vez, el que se va suelta lo pulsado, informes malos) y la
 	@# cola sin sitio (nunca se tira un soltar; ráfagas).
@@ -1327,6 +1329,15 @@ x86-uso: export DASHOS_PREFS = fondo=atardecer.png$(if $(DOCK_X86),;dock=$(DOCK_
 x86-uso: x86-uso-imagen $(DISCO_X86)
 	ACCEL=$(ACCEL_USO) ../tools/qemu_x86_a_mano.sh
 endif
+
+# S59 (lo pidió el usuario): la prueba de los paneles del escritorio en la imagen de usar de x86 (sin la caja Linux), sin
+# ventana y por QMP (`tools/guion_paneles.py`): Ana mueve y redimensiona con Amiga el panel del sistema y el de los
+# discos, se comprueba lo que guardan, y Ajustes > Escritorio los vuelve a su sitio. Las capturas, en CAPTURAS_PANELES.
+CAPTURAS_PANELES ?= target/capturas-paneles
+arranque-x86-paneles: export DASHOS_PREFS = fondo=atardecer.png
+arranque-x86-paneles: FORCE
+	$(MAKE) x86-uso-imagen $(DISCO_X86) SIN_LINUX=1
+	python3 ../tools/guion_paneles.py $(CAPTURAS_PANELES)
 
 # L6 (docs/CAJA_LINUX_X86_LOOP.md): la imagen de usar de x86 con la caja Linux: Arch de x86-64 con Firefox (el kernel y
 # el disco, fuera de git: `DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 tools/caja_linux_invitado.py preparar-arch`), 1,5 GB

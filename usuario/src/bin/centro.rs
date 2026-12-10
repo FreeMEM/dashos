@@ -76,6 +76,9 @@ mod dock_ajustes;
 #[path = "../discos_ajustes.rs"]
 #[allow(dead_code)]
 mod discos_ajustes;
+#[path = "../panel_sitio.rs"]
+#[allow(dead_code)]
+mod panel_sitio;
 // M7 (`docs/CHIPS_LOOP.md`): Ajustes > Caja Amiga, la ROM de la máquina entera (`ENVARC:Amiga/machine`).
 #[path = "../rom_amiga.rs"]
 #[allow(dead_code)]
@@ -2348,8 +2351,27 @@ fn nombre_bloque(k: usize) -> &'static str {
     }
 }
 
+/// S59: los ficheros del sitio que eligió la persona para cada panel (los escriben `fondo` y `workbench` al moverlos con
+/// Amiga; aquí se vacían con "volver a su sitio").
+const SITIO_PANEL: &str = "Desktop/monitor-place";
+const SITIO_DISCOS: &str = "Desktop/disks-place";
+
+/// S59: si el panel del fichero `f` está movido (tiene un sitio que se entiende).
+fn panel_movido(f: &str) -> bool {
+    leer_ajuste(f).ok().and_then(|b| panel_sitio::Sitio::leer(core::str::from_utf8(&b).ok()?)).is_some()
+}
+
+/// S59: deja el panel del fichero `f` en su sitio de siempre (un fichero sin sitio, en `ENV:` y guardado).
+fn volver_a_su_sitio(f: &str) -> String {
+    match escribir_env(f, b"# S59: in its usual place\n") {
+        Ok(_) => alloc::format!("{} en su sitio; guardado: {}", f, guardar_en_envarc(f)),
+        Err(porque) => alloc::format!("{} no se vacía ({})", f, porque),
+    }
+}
+
 /// Las filas de Escritorio: (S10) dónde van los menús de los programas; y las del panel del fondo: enseñarlo, la
-/// esquina, el intervalo, las gráficas y un bloque por fila.
+/// esquina, el intervalo, las gráficas y un bloque por fila. S59, al final: enseñar el panel de los discos, volver cada
+/// panel a su sitio y cómo moverlos.
 fn lineas_panel(aj: &monitor::Ajustes) -> Vec<String> {
     let esquina = monitor::ESQUINAS.iter().position(|e| e.0 == aj.esquina).map_or("", nombre_esquina);
     let sitio = if MENUS_EN_USO.load(Ordering::Relaxed) == SITIO_BARRA { tr(103, "in the top bar") } else { tr(102, "in the window") };
@@ -2363,11 +2385,27 @@ fn lineas_panel(aj: &monitor::Ajustes) -> Vec<String> {
     for k in 0..monitor::BLOQUES.len() {
         l.push(alloc::format!("{}: {}", nombre_bloque(k), si_no(aj.bloques & (1 << k) != 0)));
     }
+    l.push(trf(1176, "Show the disks panel on the desktop: {}", &[&si_no(leer_dock().2.mostrar)]));
+    l.push(String::from(if panel_movido(SITIO_PANEL) { tr(1177, "System panel: moved (Enter puts it back in its place)") } else { tr(1178, "System panel: in its place") }));
+    l.push(String::from(if panel_movido(SITIO_DISCOS) { tr(1179, "Disks panel: moved (Enter puts it back in its place)") } else { tr(1180, "Disks panel: in its place") }));
+    l.push(String::from(tr(1181, "To move a panel, hold Amiga and drag it; to resize it, drag an edge or use the right button")));
     l
 }
 
 /// Cambia la fila `k` del panel del escritorio (la siguiente opción) y lo guarda; se lo dice al fondo.
 fn cambiar_panel(aj: &mut monitor::Ajustes, k: usize) -> Option<String> {
+    // S59: las filas de los paneles (al final): los discos, en su fichero; volver a su sitio; la de cómo moverlos, nada.
+    let n = 4 + monitor::BLOQUES.len();
+    match k.checked_sub(n) {
+        Some(0) => return cambiar_discos(&mut leer_dock().2, 0),
+        Some(1) => {
+            let r = volver_a_su_sitio(SITIO_PANEL);
+            return Some(alloc::format!("{}; el fondo: {}", r, al_fondo("monitor").0));
+        }
+        Some(2) => return Some(volver_a_su_sitio(SITIO_DISCOS)),
+        Some(_) => return None,
+        None => {}
+    }
     match k {
         0 => aj.mostrar = !aj.mostrar,
         1 => {

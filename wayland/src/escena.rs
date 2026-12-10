@@ -50,6 +50,9 @@ pub mod tira;
 // El cursor del ratón: el del compositor y el que piden los programas (lo pidió el usuario, 2026-12-09), en su fichero.
 #[path = "cursor_escena.rs"]
 pub mod cursor;
+// S59: los paneles del escritorio que se mueven y redimensionan con Super (`docs/diseño/S59-paneles-del-escritorio.md`).
+#[path = "paneles_escena.rs"]
+pub mod paneles;
 
 /// Errores de `zwp_linux_buffer_params_v1` (de `linux-dmabuf-v1.xml`, G6).
 pub const DMABUF_USADO: u32 = 0;
@@ -366,6 +369,8 @@ pub struct Capa {
     /// Es una barra (su espacio de nombres es "barra"): con zona propia, va pegada al borde antes que las demás, salgan
     /// cuando salgan (el dock sale antes que la barra al arrancar, y quedaba por fuera).
     pub barra: bool,
+    /// S59: su espacio de nombres (como mucho 32 letras), para el registro.
+    pub nombre: alloc::string::String,
 }
 
 /// El tamaño de una capa en una pantalla de `w` x `h`: el pedido, o lo que haya entre sus anclas.
@@ -772,6 +777,8 @@ pub struct Escena<M: Memorias> {
     pub dk: dock::Estado,
     /// S52: las tiras del mosaico.
     pub tr: tira::Estado,
+    /// S59: los paneles del escritorio que se mueven con Super.
+    pub pn: paneles::Estado,
     /// Los cursores del compositor (estilo, tamaño, lo ya dibujado), lo que se pintó en el último cuadro y si se anima.
     pub cursores: crate::cursores::Cursores,
     cursor_visto: Option<(Rect, alloc::rc::Rc<crate::cursores::Imagen>)>,
@@ -893,6 +900,14 @@ pub fn avisar_panel(con: &mut Conexion, objeto: u32) {
 pub fn avisar_fondos(con: &mut Conexion, objeto: u32, salida: &str) {
     if con.objetos.get(&objeto).is_some_and(|o| o.version >= 10) {
         con.salida.empezar(objeto, dashos_tema_v1::ev::FONDOS).texto(Some(salida)).fin();
+    }
+}
+
+/// S59: al programa, dónde quedó y qué tamaño pide la persona para un panel suyo (solo si enlazó la versión 12).
+pub fn avisar_panel_movido(con: &mut Conexion, a: &paneles::Aviso) {
+    if con.objetos.get(&a.tema).is_some_and(|o| o.version >= 12) {
+        let (r, (bw, bh)) = (a.rect, a.base);
+        con.salida.empezar(a.tema, dashos_tema_v1::ev::PANEL_MOVIDO).uint(a.sup).int(r.x).int(r.y).uint(r.w.max(1) as u32).uint(r.h.max(1) as u32).uint(bw.max(0) as u32).uint(bh.max(0) as u32).fin();
     }
 }
 
@@ -1023,6 +1038,7 @@ impl<M: Memorias> Escena<M> {
             mn: Default::default(),
             dk: Default::default(),
             tr: tira::Estado::default(),
+            pn: paneles::Estado::default(),
             cursores: crate::cursores::Cursores::new(TEMA_DE_SERIE),
             cursor_visto: None,
             cursor_animado: false,
@@ -1594,6 +1610,8 @@ impl<M: Memorias> Escena<M> {
         }
         self.inactividad.retain(|i| i.cliente != cliente);
         self.avisos_inactividad.retain(|a| a.0 != cliente);
+        // S59: sus paneles que se mueven.
+        self.paneles_adios(cliente);
         // S10: sus commodities (sus atajos quedan libres) y sus Exchange.
         self.commodities_adios(cliente);
         // S10: sus menús, y si era la barra, los menús vuelven a las ventanas.
@@ -1724,10 +1742,16 @@ impl<M: Memorias> Escena<M> {
         let i = self.indice_salida(self.clientes[&cliente].capas[&id].salida);
         let pantalla = self.rect_salida(i);
         let area = self.area_de(i);
+        // S59: un panel que se mueve no sale de lo que dejan las barras (al cambiar de resolución, al quitar una barra).
+        let movil = self.es_panel_movil(cliente, sup);
+        let yo = &self.clientes[&cliente];
+        let medida = yo.superficies[&sup].bufer.and_then(|b| yo.shm.pixeles(b)).map(|(_, b)| (b.ancho as i32, b.alto as i32));
+        let metido = |x: i32, y: i32, (bw, bh): (i32, i32)| -> (i32, i32) {
+            if movil { (x.clamp(area.x, (area.x + area.w - bw).max(area.x)), y.clamp(area.y, (area.y + area.h - bh).max(area.y))) } else { (x, y) }
+        };
         let yo = self.clientes.get_mut(&cliente).unwrap();
         let e = yo.capas[&id].actual;
         let antes = rect_de(yo, sup);
-        let medida = yo.superficies[&sup].bufer.and_then(|b| yo.shm.pixeles(b)).map(|(_, b)| (b.ancho as i32, b.alto as i32));
         let s = yo.superficies.get_mut(&sup).unwrap();
         match medida {
             Some((bw, bh)) => {
@@ -1741,7 +1765,7 @@ impl<M: Memorias> Escena<M> {
                     _ => pantalla,
                 };
                 let (x, y) = sitio_capa(&e, r.w, r.h, bw, bh);
-                let (x, y) = (r.x.saturating_add(x), r.y.saturating_add(y));
+                let (x, y) = metido(r.x.saturating_add(x), r.y.saturating_add(y), (bw, bh));
                 let movida = s.sitio.is_some_and(|p| p != (x, y));
                 s.sitio = Some((x, y));
                 if !self.capas.contains(&(cliente, sup)) {
@@ -1810,6 +1834,7 @@ impl<M: Memorias> Escena<M> {
     fn bloquear(&mut self, cliente: Cliente, objeto: u32) {
         self.bloqueo = Some(Bloqueo { cliente, objeto, vivo: true, superficies: Vec::new() });
         self.arrastre = None;
+        self.cortar_gesto_panel();
         let mut ev = Vec::new();
         self.soltar_teclado(&mut ev);
         self.pendientes.extend(ev);
@@ -2925,6 +2950,10 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                 }
                 escena.poner_efectos(texto);
             }
+            // S59: una capa suya que la persona mueve y redimensiona con Super.
+            "dashos_tema_v1" if orden == dashos_tema_v1::req::PANEL_MOVIL => {
+                escena.panel_movil(self.cliente, objeto, args[0].uint(), args[1].uint(), args[2].uint());
+            }
             // C2: bloquear ya, como Super+L; solo el panel rápido.
             "dashos_tema_v1" if orden == dashos_tema_v1::req::BLOQUEAR => {
                 if !escena.abren_panel.contains(&self.cliente) {
@@ -2938,6 +2967,7 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                 let cliente = self.cliente;
                 escena.temas.retain(|t| !(t.0 == cliente && t.1 == objeto));
                 escena.avisos_tema.retain(|t| !(t.0 == cliente && t.1 == objeto));
+                escena.pn.moviles.retain(|m| !(m.cliente == cliente && m.tema == objeto));
                 escena.avisos_cajas.retain(|t| !(t.0 == cliente && t.1 == objeto));
             }
             "ext_idle_notification_v1" if orden == ext_idle_notification_v1::req::DESTROY => {
@@ -3023,7 +3053,11 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                 // Su salida (multimonitor): la de ese `wl_output`; sin él (o con uno que no lo es), la principal.
                 let salida = yo.salidas.get(&args[2].uint()).copied();
                 let barra = matches!(args.get(4), Some(Valor::Str(Some("barra"))));
-                yo.capas.insert(id, Capa { superficie: sup, pendiente, salida, barra, ..Default::default() });
+                let nombre = match args.get(4) {
+                    Some(Valor::Str(Some(n))) => n.chars().take(32).collect(),
+                    _ => alloc::string::String::new(),
+                };
+                yo.capas.insert(id, Capa { superficie: sup, pendiente, salida, barra, nombre, ..Default::default() });
             }
             "zwlr_layer_surface_v1" => {
                 let Some(c) = yo.capas.get_mut(&objeto) else { return Ok(()) };
@@ -3916,7 +3950,7 @@ impl<M: Memorias> Escena<M> {
 
     /// H9: si se está arrastrando una ventana (para medir los cuadros mientras tanto).
     pub fn arrastrando(&self) -> bool {
-        self.arrastre.is_some() || self.redimension.is_some()
+        self.arrastre.is_some() || self.redimension.is_some() || self.pn.gesto.is_some()
     }
 
     /// Quita una superficie de la pantalla (un emergente que se va): fuera del orden, sin sitio, y sin el puntero.
@@ -4031,6 +4065,11 @@ impl<M: Memorias> Escena<M> {
             self.botones = botones;
             return out;
         }
+        // S59: moviendo o redimensionando un panel del escritorio con Super: el ratón no llega a nadie hasta soltar.
+        if self.seguir_gesto_panel(botones) {
+            self.botones = botones;
+            return out;
+        }
         // H9: redimensionando a petición del programa: el tamaño sigue al cursor hasta soltar el botón.
         if let Some(r) = self.redimension {
             if self.cursor != antes {
@@ -4114,6 +4153,18 @@ impl<M: Memorias> Escena<M> {
                     return out;
                 }
             }
+        // S59: Super y el botón izquierdo o el derecho sobre un panel del escritorio (sin una ventana encima): moverlo o
+        // redimensionarlo.
+        if self.mods & 64 != 0 && self.bloqueo.is_none() {
+            let nuevo = botones & !self.botones;
+            let bit = if nuevo & 1 != 0 { Some(0) } else if nuevo & 2 != 0 { Some(1) } else { None };
+            if let Some(bit) = bit
+                && self.empezar_gesto_panel(bit)
+            {
+                self.botones = botones;
+                return out;
+            }
+        }
         let bajo = self.bajo(self.cursor.0, self.cursor.1);
         let ahora = bajo.map(|b| b.0);
         if ahora != self.puntero {
@@ -4175,7 +4226,7 @@ impl<M: Memorias> Escena<M> {
     /// tiene el puntero, salvo arrastrando una ventana.
     pub fn rueda(&mut self, hid: i32) -> Vec<(Cliente, Entrada)> {
         let mut out = Vec::new();
-        if hid == 0 || self.arrastre.is_some() {
+        if hid == 0 || self.arrastre.is_some() || self.pn.gesto.is_some() {
             return out;
         }
         // S10: con la pantalla apagada, la rueda la despierta y no llega a nadie.

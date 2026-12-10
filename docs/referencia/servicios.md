@@ -193,7 +193,16 @@ que cambia. Cada movimiento del ratón mueve la ventana. Provisional: el de verd
 (evento `panel`); para la barra (S10), la petición `panel` (como Super+A; a otro, error de protocolo), Super sola
 (evento `lanzador`) y el título de la ventana con el teclado (evento `titulo`, vacío con la sesión bloqueada). Versión
 10 (S57): Super+W (Amiga+W) al selector de fondos (evento `fondos`, con el nombre de la pantalla que tiene el ratón); si
-no lo hay, la tecla llega a la ventana. Las capas
+no lo hay, la tecla llega a la ventana. Versión 12 (S59, `docs/diseño/S59-paneles-del-escritorio.md`): **paneles que
+se mueven**. Un programa declara una capa suya con `panel_movil(superficie, ancho_min, alto_min)` (con 0 y 0, deja de
+poderse; si no es una capa suya, nada; como mucho 8 por programa; el mínimo, al menos 32). Con Super, el botón izquierdo
+dentro del panel lo mueve (va con el ratón: el compositor le pone anclas arriba e izquierda y esos márgenes, en lo
+pendiente y en lo actual); el izquierdo en la franja de 12 del borde, o el derecho en cualquier sitio (desde la esquina
+más cercana), lo redimensiona (una guía con el tamaño nuevo hasta soltar). Si bajo el ratón hay una ventana, se mueve
+la ventana, como siempre. Nunca sale de lo que dejan las barras en su pantalla, ni al moverlo ni al cambiar de
+resolución. Al soltar, el evento `panel_movido(superficie, x, y, ancho, alto, area_ancho, area_alto)`: el rectángulo
+respecto a donde se ancla la capa (su pantalla con zona -1; lo que dejan las barras con zona 0) y lo que mide eso; el
+compositor ya le puso el sitio (y el tamaño en su estado); el programa pinta un búfer de ese tamaño. Las capas
 sin zona exclusiva propia se colocan dentro de lo que dejan las barras; las ventanas maximizadas se reajustan si la barra
 sale o se va.
 
@@ -824,6 +833,17 @@ Las claves del pase y del selector en `Desktop/wallpaper` (S57): `interval-order
 distinto en cada pantalla) y `selector-animation` (`on`, u `off` para menos movimiento). Transiciones nuevas:
 `blinds`, `diamonds`, `spiral`, `pixels`, `slide` y `curtain`. `wallpaper-request` entiende también `random` (uno al
 azar de los del pase, una vez; la orden `Wallpaper random`) y `selector` (para el selector; `fondo` no hace nada).
+
+**Los paneles del escritorio movidos con Amiga** (S59, `docs/diseño/S59-paneles-del-escritorio.md`): el panel del sistema
+de `fondo` y el de los discos de `workbench` se declaran con `dashos_tema_v1.panel_movil` (versión 12). Al recibir
+`panel_movido`, cada uno escribe por `sesiones` (sus `AJUSTES_PROPIOS`) y guarda en `ENVARC:` su fichero de sitio:
+`Desktop/monitor-place` (`fondo`) y `Desktop/disks-place` (`workbench`), en líneas `clave = valor` (`usuario/src/panel_sitio.rs`):
+`x` (`left N` o `right N`, la distancia a ese borde), `y` (`top N` o `bottom N`), `width` y `height`. Se guarda pegado
+a los bordes más cercanos; al ponerlo se recorta a la pantalla (el del sistema, de 240 × 200 a 800 × 2160; el de los
+discos, de 160 × 96 a 600 de ancho). Vacío, sin fichero o con algo que no se entiende: en su sitio de siempre (la
+esquina de `Desktop/monitor`, el lado y la altura de `Desktop/disks`). Ajustes > Escritorio enseña si cada uno está
+movido y lo vacía ("volver a su sitio"; al fondo se lo dice con "monitor"; el Workbench vigila `ENV:Desktop`), y tiene
+también enseñar u ocultar el de los discos (`show` de `Desktop/disks`).
 
 El compositor (rama `fondos`) no da el aviso de `frame` a una capa de fondo que no se ve: tapada por superficies opacas
 seguras (búfer sin alfa, o ventana maximizada), con la pantalla apagada (Blanker) o bloqueada. Lo da cuando se vuelve a

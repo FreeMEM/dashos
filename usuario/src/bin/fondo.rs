@@ -65,6 +65,9 @@ mod monitor;
 mod reloj;
 #[path = "../fondo_panel.rs"]
 mod fondo_panel;
+#[path = "../panel_sitio.rs"]
+#[allow(dead_code)]
+mod panel_sitio;
 #[path = "../desenfoque.rs"]
 #[allow(dead_code)]
 mod desenfoque;
@@ -891,6 +894,8 @@ fn principal() -> u64 {
                 f.pide_al_entrar();
             }
             if hubo || antes != f.vigila.id {
+                // S59: el sitio del panel (lo vació Ajustes, o entró otra persona).
+                panel.releer_sitio();
                 // S57: con la vista previa del selector, los ajustes se leen pero no se aplican (se aplican al acabar).
                 let cambia = f.leer_config();
                 if !f.mirar_vista_previa() && cambia {
