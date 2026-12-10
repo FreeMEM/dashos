@@ -1,4 +1,4 @@
-; Los textos de centro (versión 1), de usuario/src/bin/centro.rs
+; Los textos de centro (versión 1), de usuario/src/bin/centro.rs, usuario/src/barra_editor.rs
 ; Hecho con tools/catalogo.py cd: no se edita a mano.
 ;
 MSG_1 (1//)
@@ -657,3 +657,47 @@ MSG_1040 (1040//)
 Each effect
 MSG_1041 (1041//)
 How the tiling view, the windows and the workspaces move: bounce, grow, slide and fade, a spinning border. Enter changes a row; it applies at once.
+MSG_1042 (1042//)
+Position: {}
+MSG_1043 (1043//)
+Monitors: {}
+MSG_1044 (1044//)
+Active: {}
+MSG_1045 (1045//)
+Thickness: {} (padding {})
+MSG_1046 (1046//)
+square
+MSG_1047 (1047//)
+round
+MSG_1048 (1048//)
+Radii: {}
+MSG_1049 (1049//)
+Menu: {}
+MSG_1050 (1050//)
+by sections
+MSG_1051 (1051//)
+in the center
+MSG_1052 (1052//)
+New bar
+MSG_1053 (1053//)
+Remove bar
+MSG_1054 (1054//)
+Drag by the handle to reorder or move to another zone; changes show at once.
+MSG_1055 (1055//)
+{} · {} widgets
+MSG_1056 (1056//)
+No data yet: {}
+MSG_1057 (1057//)
+Not in DashOS: it is saved and not shown
+MSG_1058 (1058//)
++ Add widget
+MSG_1059 (1059//)
+Left
+MSG_1060 (1060//)
+Top
+MSG_1061 (1061//)
+Center
+MSG_1062 (1062//)
+Right
+MSG_1063 (1063//)
+Bottom

@@ -90,6 +90,7 @@ mod dash_reloj;
 mod calendario;
 // S53, fase 3: los textos, en inglés y, por catálogo, en el idioma de quien está delante (se lo da `sesiones`).
 #[path = "../catalogo_delante.rs"]
+#[allow(dead_code)]
 mod catalogo_delante;
 
 /// El nombre de su catálogo y su versión (`tools/catalogo.py` lo lee de aquí). Lo comparten los módulos que solo usa

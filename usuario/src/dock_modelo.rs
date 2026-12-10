@@ -27,6 +27,13 @@ pub mod ajustes;
 pub mod muelle;
 #[cfg(not(test))]
 use crate::{ajustes, muelle};
+// S53, fase 3: los textos, por el catálogo del dock (`crate::tr`); en el PC (las pruebas), tal cual.
+#[cfg(not(test))]
+use crate::tr;
+#[cfg(test)]
+fn tr(_: u32, de_siempre: &'static str) -> &'static str {
+    de_siempre
+}
 
 use ajustes::{Borde, Dock, Indicador, Modo};
 use muelle::{Curva, Muelle, Preset, Tramo, UNO};
@@ -680,15 +687,15 @@ pub fn opciones(e: &Elemento, ventanas: &[Ventana]) -> Vec<Opcion> {
     o
 }
 
-/// El texto de una opción (los de DMS, en castellano).
+/// El texto de una opción (los de DMS), en el idioma de quien está delante.
 pub fn texto_opcion(o: &Opcion) -> &str {
     match o {
         Opcion::Ventana { titulo, .. } => titulo,
         Opcion::Raya => "",
-        Opcion::Fijar => "Fijar en el dock",
-        Opcion::Quitar => "Quitar del dock",
-        Opcion::CerrarVentana => "Cerrar la ventana",
-        Opcion::CerrarTodas => "Cerrar todas las ventanas",
+        Opcion::Fijar => tr(3, "Pin to dock"),
+        Opcion::Quitar => tr(4, "Unpin from dock"),
+        Opcion::CerrarVentana => tr(5, "Close window"),
+        Opcion::CerrarTodas => tr(6, "Close all windows"),
     }
 }
 

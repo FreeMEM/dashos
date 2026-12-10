@@ -1,4 +1,4 @@
-; Los textos de kit (versión 1), de kit/src, usuario/src/permisos_kit.rs, usuario/src/asistente.rs, usuario/src/primera_pantalla.rs
+; Los textos de kit (versión 1), de kit/src, usuario/src/cc_rejilla.rs, usuario/src/permisos_kit.rs, usuario/src/asistente.rs, usuario/src/primera_pantalla.rs
 ; Hecho con tools/catalogo.py cd: no se edita a mano.
 ;
 MSG_1 (1//)
@@ -147,3 +147,41 @@ MSG_72 (72//)
 Write down the recovery code of
 MSG_73 (73//)
 it opens your files if you forget the password.
+MSG_74 (74//)
+User
+MSG_75 (75//)
+Settings
+MSG_76 (76//)
+Lock
+MSG_77 (77//)
+Power off
+MSG_78 (78//)
+Edit
+MSG_79 (79//)
+Volume
+MSG_80 (80//)
+Brightness
+MSG_81 (81//)
+Network
+MSG_82 (82//)
+Sound output
+MSG_83 (83//)
+Microphone
+MSG_84 (84//)
+Night mode
+MSG_85 (85//)
+Dark mode
+MSG_86 (86//)
+Do not disturb
+MSG_87 (87//)
+Keep awake
+MSG_88 (88//)
+Battery
+MSG_89 (89//)
+Disk
+MSG_90 (90//)
+Running programs
+MSG_91 (91//)
+Wallpapers
+MSG_92 (92//)
+not yet

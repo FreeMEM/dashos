@@ -34,6 +34,19 @@ impl Delante {
     }
 }
 
+impl Delante {
+    /// Solo el catálogo del kit (un programa sin catálogo propio: el panel). Si cambió.
+    pub fn poner_kit(&mut self, sesiones: u32, va: usize) -> bool {
+        match pedir(sesiones, va, kit::textos::CATALOGO, &mut self.idioma_kit) {
+            Some(c) => {
+                kit::textos::poner_catalogo(c);
+                true
+            }
+            None => false,
+        }
+    }
+}
+
 /// `Some(catálogo o ninguno)` si cambió el idioma (y lo deja en `idioma`); `None` si es el mismo o `sesiones` no contesta.
 fn pedir(sesiones: u32, va: usize, (nombre, version): (&str, u32), idioma: &mut String) -> Option<Option<Catalogo>> {
     if nombre.len() > s::MAX_NOMBRE_CATALOGO || idioma.len() > s::MAX_IDIOMA_CATALOGO {

@@ -24,6 +24,13 @@ pub mod ajustes;
 pub mod muelle;
 #[cfg(not(test))]
 use crate::{ajustes, muelle};
+// S53, fase 3: los textos, por el catálogo del dock (`crate::tr`); en el PC (las pruebas), tal cual.
+#[cfg(not(test))]
+use crate::tr;
+#[cfg(test)]
+fn tr(_: u32, de_siempre: &'static str) -> &'static str {
+    de_siempre
+}
 
 use ajustes::Osd as AjustesOsd;
 use muelle::{Curva, Muelle, Preset, Tramo, UNO};
@@ -84,10 +91,10 @@ impl Que {
     /// El texto del espacio (`Workspace %1`).
     pub fn etiqueta(&self) -> String {
         match self {
-            Que::Espacio { numero } => alloc::format!("Espacio de trabajo {}", numero),
-            Que::Volumen { silencio: true, .. } => "Silencio".to_string(),
+            Que::Espacio { numero } => alloc::format!("{} {}", tr(7, "Workspace"), numero),
+            Que::Volumen { silencio: true, .. } => tr(8, "Muted").to_string(),
             Que::Volumen { nivel, .. } | Que::Brillo { nivel } => alloc::format!("{}%", nivel),
-            Que::Mayusculas { activo } => (if *activo { "Bloq Mayús" } else { "Sin Bloq Mayús" }).to_string(),
+            Que::Mayusculas { activo } => (if *activo { tr(9, "Caps Lock") } else { tr(10, "Caps Lock off") }).to_string(),
         }
     }
 }

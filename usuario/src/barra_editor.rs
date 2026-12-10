@@ -22,6 +22,7 @@ use kit::objetos::{atr, Atr, Clase, Valor};
 use kit::tema::{con_opacidad, Estado};
 
 use crate::barra_config::{self as bc, Config, Tipo};
+use crate::{tr, trf};
 
 /// Lo pedido: "mover z k z2 k2", "alternar z k", "quitar z k", "opcion z k clave valor", "abrir z k", "anadir z",
 /// "elegido z id", "barra campo", "barra_nueva", "barra_quitar", "global campo". Lo vacía el centro.
@@ -85,21 +86,21 @@ pub fn filas(attrs: &BTreeMap<Atr, Valor>, r: Rect) -> Vec<(Rect, Que)> {
     };
     let Some(b) = c.barras.get(k) else { return v };
     let mon = match &b.monitores {
-        bc::Monitores::Todos => String::from("todos"),
+        bc::Monitores::Todos => String::from(tr(935, "all")),
         bc::Monitores::Estos(m) => m.join(", "),
     };
     // La cabecera: lo de la barra elegida, en chips que se pulsan (como los botones segmentados de DMS).
     let chips = [
-        ("barra posicion", format!("Posición: {}", b.posicion.nombre())),
-        ("barra monitores", format!("Monitores: {}", mon)),
-        ("barra activa", format!("Activa: {}", if b.activa { "sí" } else { "no" })),
-        ("barra relleno", format!("Grosor: {} (relleno {})", b.grosor(), b.relleno)),
-        ("barra opacidad", format!("Opacidad: {} %", b.opacidad)),
-        ("barra esquinas", format!("Esquinas: {}", if b.esquinas_rectas { "rectas" } else { "redondas" })),
-        ("global radios", format!("Radios: {}", c.radios)),
-        ("global menu", format!("Menú: {}", if c.menu_secciones { "por secciones" } else { "en el centro" })),
-        ("barra_nueva", String::from("Nueva barra")),
-        ("barra_quitar", String::from("Quitar barra")),
+        ("barra posicion", trf(1042, "Position: {}", &[&b.posicion.nombre()])),
+        ("barra monitores", trf(1043, "Monitors: {}", &[&mon])),
+        ("barra activa", trf(1044, "Active: {}", &[&if b.activa { tr(69, "yes") } else { tr(70, "no") }])),
+        ("barra relleno", trf(1045, "Thickness: {} (padding {})", &[&b.grosor(), &b.relleno])),
+        ("barra opacidad", trf(143, "Opacity: {} %", &[&b.opacidad])),
+        ("barra esquinas", trf(959, "Corners: {}", &[&if b.esquinas_rectas { tr(1046, "square") } else { tr(1047, "round") }])),
+        ("global radios", trf(1048, "Radii: {}", &[&c.radios])),
+        ("global menu", trf(1049, "Menu: {}", &[&if c.menu_secciones { tr(1050, "by sections") } else { tr(1051, "in the center") }])),
+        ("barra_nueva", String::from(tr(1052, "New bar"))),
+        ("barra_quitar", String::from(tr(1053, "Remove bar"))),
     ];
     // Los chips, en filas de lo que quepan (se colocan al dibujar; aquí, una fila por cada tres).
     for trozo in chips.chunks(3) {
@@ -130,7 +131,7 @@ pub fn filas(attrs: &BTreeMap<Atr, Valor>, r: Rect) -> Vec<(Rect, Que)> {
             }
         }
     }
-    fila(&mut v, &mut y, FILA, Que::Nada(String::from("Arrastra por el asa para ordenar o pasar a otra zona; los cambios se ven ya.")));
+    fila(&mut v, &mut y, FILA, Que::Nada(String::from(tr(1054, "Drag by the handle to reorder or move to another zone; changes show at once."))));
     v
 }
 
@@ -292,7 +293,7 @@ impl Clase for EditorBarra {
                 }
                 Que::Zona(z) => {
                     let n = b.zonas[z].len();
-                    ctx.medium.dibujar(l, fr.x + 4, base + 4, &format!("{} · {} widgets", nombre_zona(z, b.posicion.vertical()), n), tam, t.primario);
+                    ctx.medium.dibujar(l, fr.x + 4, base + 4, &trf(1055, "{} · {} widgets", &[&nombre_zona(z, b.posicion.vertical()), &n]), tam, t.primario);
                 }
                 Que::Widget(z, n) => {
                     let w = &b.zonas[z][n];
@@ -311,10 +312,10 @@ impl Clase for EditorBarra {
                     }
                     let (nombre, explica) = match w.ficha() {
                         Some(f) => (f.nombre.to_string(), match f.falta {
-                            Some(p) => format!("Sin datos aún: {}", p),
+                            Some(p) => trf(1056, "No data yet: {}", &[&p]),
                             None => f.explica.to_string(),
                         }),
-                        None => (w.id.clone(), String::from("No existe en DashOS: se guarda y no se enseña")),
+                        None => (w.id.clone(), String::from(tr(1057, "Not in DashOS: it is saved and not shown"))),
                     };
                     let apagado = !w.activo || w.ficha().is_none_or(|f| f.falta.is_some());
                     let tinta = if apagado { kit::tema::apagado(t.sobre_superficie) } else { t.sobre_superficie };
@@ -345,7 +346,7 @@ impl Clase for EditorBarra {
                     let w = &b.zonas[z][n];
                     let Some(op) = w.ficha().and_then(|f| f.opciones.get(o)) else { continue };
                     let valor = match op.tipo {
-                        Tipo::SiNo => String::from(if w.si(op.clave) { "sí" } else { "no" }),
+                        Tipo::SiNo => String::from(if w.si(op.clave) { tr(69, "yes") } else { tr(70, "no") }),
                         Tipo::Numero(..) => format!("−  {}  +", w.numero(op.clave)),
                         Tipo::Uno(_) => w.opcion(op.clave).unwrap_or(op.serie).to_string(),
                     };
@@ -356,7 +357,7 @@ impl Clase for EditorBarra {
                     ctx.medium.dibujar(l, chip.x + 12, base, &valor, 13, t.sobre_superficie);
                 }
                 Que::Anadir(_) => {
-                    ctx.medium.dibujar(l, fr.x + ASA + 8, base, "+ Añadir widget", 14, t.primario);
+                    ctx.medium.dibujar(l, fr.x + ASA + 8, base, tr(1058, "+ Add widget"), 14, t.primario);
                 }
                 Que::Elegible(_, id) => {
                     let f = bc::ficha_de(id);
@@ -392,11 +393,11 @@ impl Clase for EditorBarra {
 /// El nombre de una zona: en una barra de lado, de arriba abajo.
 pub fn nombre_zona(z: usize, vertical: bool) -> &'static str {
     match (z, vertical) {
-        (0, false) => "Izquierda",
-        (0, true) => "Arriba",
-        (1, _) => "Centro",
-        (_, false) => "Derecha",
-        (_, true) => "Abajo",
+        (0, false) => tr(1059, "Left"),
+        (0, true) => tr(1060, "Top"),
+        (1, _) => tr(1061, "Center"),
+        (_, false) => tr(1062, "Right"),
+        (_, true) => tr(1063, "Bottom"),
     }
 }
 

@@ -1,4 +1,4 @@
-## version $VER: kit.catalog 1.0 (09.12.2026)
+## version $VER: kit.catalog 1.0 (10.12.2026)
 ## language español
 ## codeset 106
 ;
@@ -221,3 +221,60 @@ Apunta el código de recuperación de
 MSG_73
 abre tus archivos si olvidas la contraseña.
 ; it opens your files if you forget the password.
+MSG_74
+Usuario
+; User
+MSG_75
+Ajustes
+; Settings
+MSG_76
+Bloquear
+; Lock
+MSG_77
+Apagar
+; Power off
+MSG_78
+Editar
+; Edit
+MSG_79
+Volumen
+; Volume
+MSG_80
+Brillo
+; Brightness
+MSG_81
+Red
+; Network
+MSG_82
+Salida de sonido
+; Sound output
+MSG_83
+Micrófono
+; Microphone
+MSG_84
+Modo noche
+; Night mode
+MSG_85
+Modo oscuro
+; Dark mode
+MSG_86
+No molestar
+; Do not disturb
+MSG_87
+Mantener despierto
+; Keep awake
+MSG_88
+Batería
+; Battery
+MSG_89
+Disco
+; Disk
+MSG_90
+Programas abiertos
+; Running programs
+MSG_91
+Fondos
+; Wallpapers
+MSG_92
+aún no
+; not yet
