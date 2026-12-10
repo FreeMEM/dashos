@@ -53,6 +53,19 @@ mod desenfoque;
 #[path = "../reloj.rs"]
 #[allow(dead_code)]
 mod reloj;
+// S56, paso 1a: la primera pantalla del pendrive en vivo (idioma y teclado), con los pasos del asistente.
+#[path = "../instalador/ajustes.rs"]
+#[allow(dead_code)]
+mod ajustes;
+#[allow(unused_imports)]
+mod cuentas {
+    pub use dashos::cuentas::*;
+}
+#[path = "../asistente.rs"]
+#[allow(dead_code)]
+mod asistente;
+#[path = "../primera_pantalla.rs"]
+mod primera_pantalla;
 #[path = "../dms_medidas.rs"]
 #[allow(dead_code)]
 mod dms_medidas;
@@ -181,6 +194,8 @@ fn principal() -> u64 {
         // Lo dice: en la imagen de usar, los códigos de recuperación no salen de su pantalla.
         let codigos = if CODIGOS.load(core::sync::atomic::Ordering::Relaxed) { "también en la consola (prueba)" } else { "solo en su pantalla" };
         println!("  [guardian] modo de uso: pantalla de entrada; los códigos de recuperación, {}", codigos);
+        // S56, paso 1a: en el pendrive en vivo, antes de nada, el idioma y el teclado.
+        primera_pantalla::si_toca(SESIONES);
         loop {
             if let Some(quien) = pantalla(None) {
                 println!("  [guardian] entra {}", quien);

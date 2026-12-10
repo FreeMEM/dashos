@@ -611,9 +611,18 @@ pub fn leer_cuentas(altas: u32, usuarios: &mut [u8], grupos: &mut [u8]) -> Resul
 /// hasta su largo y después se recorta. Así un corte de luz deja lo de antes o lo nuevo entero, nunca lo nuevo con el
 /// final de lo de antes (que podría devolver una línea borrada). El cajón 0755 y el fichero 0644: lo leen todos.
 pub fn guardar_cuenta(altas: u32, nombre: &[u8], texto: &[u8]) -> Result<(), Fallo> {
-    use dashos::cuentas as cu;
-    let raiz0 = cu::CAJON.rsplit_once('/').map_or("", |x| x.0);
-    let c = Cliente::abrir(altas, MARCA_CUENTAS, SESIONES_UID, raiz0.as_bytes(), b"", cu::CAJON.as_bytes(), VA_CUENTAS).ok_or(Fallo::Cajon)?;
+    guardar_entero(altas, dashos::cuentas::CAJON, nombre, texto)
+}
+
+/// S56, paso 1a: como `guardar_cuenta`, en otro cajón del disco que sea de `sesiones` (`Prefs/Env-Archive/Sys`, para el
+/// idioma y el teclado del sistema que se eligen al arrancar el pendrive; `Prefs`, para la zona de `Setting zone`).
+pub fn guardar_sistema(altas: u32, cajon: &str, nombre: &[u8], texto: &[u8]) -> Result<(), Fallo> {
+    guardar_entero(altas, cajon, nombre, texto)
+}
+
+fn guardar_entero(altas: u32, cajon: &str, nombre: &[u8], texto: &[u8]) -> Result<(), Fallo> {
+    let raiz0 = cajon.rsplit_once('/').map_or("", |x| x.0);
+    let c = Cliente::abrir(altas, MARCA_CUENTAS, SESIONES_UID, raiz0.as_bytes(), b"", cajon.as_bytes(), VA_CUENTAS).ok_or(Fallo::Cajon)?;
     let r_ = (|| {
         c.orden(a::PROTEGER, 1, 0, 0o755, b"");
         let (e, asa, tam, _) = c.orden(a::BUSCAR, 1, 0, 0, nombre);

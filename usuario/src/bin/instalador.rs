@@ -641,10 +641,10 @@ fn poner_ajustes(d: &mut dyn Disco, desde: u64, hasta: u64, aj: &instalador::aju
     let t = Trozo { d, desde, hasta };
     let mut fs = dashfs::FileSystem::open(t, None, Some(0), false).map_err(|x| format!("el sistema copiado no se abre: {}", x))?;
     let (usuarios, grupos, uid) = aj.cuentas().map_err(|m| format!("la cuenta no vale: {:?}", m))?;
-    // 1. Lo del sistema. La zona, de `sesiones` (usuario 1: la escribe `Setting zone`); lo demás, del dueño de su cajón.
+    // 1. Lo del sistema, de `sesiones` (usuario 1: escribe la zona con `Setting zone`, y el idioma y el teclado del
+    // sistema al arrancar el pendrive).
     for (camino, datos) in aj.ficheros_sistema() {
-        let dueno = (camino == ajustes::CAMINO_ZONA).then_some((1, 1));
-        fs.tx(|tx| poner_fichero(tx, camino, &datos, dueno, 0o644)).map_err(|x| format!("{}: {}", camino, x))?;
+        fs.tx(|tx| poner_fichero(tx, camino, &datos, Some((1, 1)), 0o644)).map_err(|x| format!("{}: {}", camino, x))?;
         e(&format!("ajustes: {} escrito", camino));
     }
     // 2. Fuera las cuentas de la imagen: sus volúmenes y sus ficheros (sin cuentas, si lo que sigue falla, `guardian`

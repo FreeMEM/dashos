@@ -89,3 +89,105 @@ Zafiro
 MSG_29
 Terminal
 ; Terminal
+MSG_30
+Idioma y teclado
+; Language and keyboard
+MSG_31
+Se usan ahora, mientras pruebas DashOS, y serán los del sistema instalado.
+; They are used now, while you try DashOS, and they will be the ones of the installed system.
+MSG_32
+Idioma
+; Language
+MSG_33
+Teclado
+; Keyboard
+MSG_34
+Escribe aquí para probar el teclado
+; Type here to try the keyboard
+MSG_35
+Por ejemplo:
+; For example:
+MSG_36
+Zona horaria
+; Time zone
+MSG_37
+El reloj y las fechas del ordenador van por ella. Escribe para buscar tu ciudad.
+; The clock and the dates of the computer go by it. Type to look for your city.
+MSG_38
+Buscar
+; Search
+MSG_39
+No hay ninguna zona horaria con ese nombre.
+; No time zone has that name.
+MSG_40
+Elegida:
+; Chosen:
+MSG_41
+Tu cuenta
+; Your account
+MSG_42
+Será la de administrador de este ordenador. La contraseña abre tus archivos: no la olvides.
+; It will be the administrator of this computer. The password opens your files: do not forget it.
+MSG_43
+Tu nombre
+; Your name
+MSG_44
+Nombre de usuario
+; User name
+MSG_45
+Nombre del equipo
+; Computer name
+MSG_46
+Contraseña
+; Password
+MSG_47
+Repite la contraseña
+; Password again
+MSG_48
+Letras sin acentos, cifras, - o _; empieza por una letra.
+; Letters without accents, digits, - or _; it starts with a letter.
+MSG_49
+Cómo se ve el ordenador en la red y en los registros.
+; How the computer is seen on the network and in the logs.
+MSG_50
+8 caracteres o más.
+; 8 characters or more.
+MSG_51
+Esta cuenta puede instalar programas y cambiar los ajustes de todos. Puedes hacer más cuentas después.
+; This account can install programs and change the settings of everyone. You can make more accounts later.
+MSG_52
+Escribe un nombre de usuario.
+; Write a user name.
+MSG_53
+Ese nombre es del sistema: elige otro.
+; That name belongs to the system: choose another.
+MSG_54
+Ya hay una cuenta con ese nombre.
+; There is already an account with that name.
+MSG_55
+Hasta 48 caracteres, sin dos puntos.
+; Up to 48 characters, without colons.
+MSG_56
+Hasta 16 letras sin acentos, cifras, - o _, empezando por una letra.
+; Up to 16 letters without accents, digits, - or _, starting with a letter.
+MSG_57
+La contraseña necesita 8 caracteres o más.
+; The password needs 8 characters or more.
+MSG_58
+Las dos contraseñas no son iguales.
+; The two passwords are not the same.
+MSG_59
+Hasta 63 letras sin acentos, cifras o -, que no vaya ni al principio ni al final.
+; Up to 63 letters without accents, digits or -, not at the start or the end.
+MSG_60
+Ese teclado no está.
+; That keyboard is not available.
+MSG_61
+Esa zona horaria no está.
+; That time zone is not available.
+MSG_62
+Ese idioma no está.
+; That language is not available.
+MSG_63
+Continuar
+; Continue

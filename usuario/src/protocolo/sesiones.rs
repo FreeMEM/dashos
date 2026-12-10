@@ -492,6 +492,20 @@ pub const CUENTAS_ENTRADA: u32 = 134;
 /// contesta a `guardian` directamente, según el ajuste `bloqueo` de los avisos. A otro, sin nadie delante o sin el
 /// servicio, `PROTEGIDO` (4 bytes).
 pub const AVISOS_BLOQUEO: u32 = 135;
+/// S56, paso 1a: **el idioma y el teclado del sistema** (orden). A cualquiera (no es secreto): contesta el estado (i32: 0),
+/// si es el pendrive en vivo (u32: 1), si ya se eligieron en este arranque (u32: 1), lo que mide el texto (u32) y el
+/// texto, hasta `MAX_IDIOMA_SISTEMA` bytes: `idioma <nombre>`, `teclado <xkb>` e `idiomas <a>,<b>...` (los que tienen
+/// catálogos en `LOCALE:Catalogs`, sin el de serie), una línea cada uno. Del idioma, el primero de `languages` de
+/// `SYS:Prefs/Env-Archive/Sys/locale` (sin él, el de serie); del teclado, `SYS:Prefs/Env-Archive/Sys/teclado`.
+pub const IDIOMA_SISTEMA: u32 = 136;
+pub const MAX_IDIOMA_SISTEMA: usize = 240;
+/// S56, paso 1a: de `guardian`, **poner el idioma y el teclado del sistema** en el pendrive en vivo (la primera pantalla,
+/// antes de entrar): orden, lo que mide el texto (u32) y el texto (`idioma <nombre>` y `teclado <xkb>`, una línea cada
+/// uno). `sesiones` los escribe en `SYS:Prefs/Env-Archive/Sys` (`locale` y `teclado`), y el teclado se lo dice al
+/// compositor (`AVISO_TECLADO`). Contesta el estado (i32): 0; `PROTEGIDO` a otro o si no es en vivo; -22 si no vale.
+pub const PONER_IDIOMA_SISTEMA: u32 = 137;
+/// El idioma de serie (S53): el del código, sin catálogo (`idioma::IDIOMA_DE_SERIE`).
+pub const IDIOMA_DE_SERIE_SISTEMA: &str = "english";
 pub const ENTRADA_CUENTA: usize = 64;
 pub const POR_PAGINA_ENTRADA: usize = 3;
 /// S6b, S36 (rama `admin-desarrollo`): abrir un programa instalado **encerrado**, con la ficha que tendría al abrirlo

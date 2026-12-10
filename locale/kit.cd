@@ -1,4 +1,4 @@
-; Los textos de kit (versión 1), de kit/src, usuario/src/permisos_kit.rs
+; Los textos de kit (versión 1), de kit/src, usuario/src/permisos_kit.rs, usuario/src/asistente.rs, usuario/src/primera_pantalla.rs
 ; Hecho con tools/catalogo.py cd: no se edita a mano.
 ;
 MSG_1 (1//)
@@ -59,3 +59,71 @@ MSG_28 (28//)
 Sapphire
 MSG_29 (29//)
 Terminal
+MSG_30 (30//)
+Language and keyboard
+MSG_31 (31//)
+They are used now, while you try DashOS, and they will be the ones of the installed system.
+MSG_32 (32//)
+Language
+MSG_33 (33//)
+Keyboard
+MSG_34 (34//)
+Type here to try the keyboard
+MSG_35 (35//)
+For example:
+MSG_36 (36//)
+Time zone
+MSG_37 (37//)
+The clock and the dates of the computer go by it. Type to look for your city.
+MSG_38 (38//)
+Search
+MSG_39 (39//)
+No time zone has that name.
+MSG_40 (40//)
+Chosen:
+MSG_41 (41//)
+Your account
+MSG_42 (42//)
+It will be the administrator of this computer. The password opens your files: do not forget it.
+MSG_43 (43//)
+Your name
+MSG_44 (44//)
+User name
+MSG_45 (45//)
+Computer name
+MSG_46 (46//)
+Password
+MSG_47 (47//)
+Password again
+MSG_48 (48//)
+Letters without accents, digits, - or _; it starts with a letter.
+MSG_49 (49//)
+How the computer is seen on the network and in the logs.
+MSG_50 (50//)
+8 characters or more.
+MSG_51 (51//)
+This account can install programs and change the settings of everyone. You can make more accounts later.
+MSG_52 (52//)
+Write a user name.
+MSG_53 (53//)
+That name belongs to the system: choose another.
+MSG_54 (54//)
+There is already an account with that name.
+MSG_55 (55//)
+Up to 48 characters, without colons.
+MSG_56 (56//)
+Up to 16 letters without accents, digits, - or _, starting with a letter.
+MSG_57 (57//)
+The password needs 8 characters or more.
+MSG_58 (58//)
+The two passwords are not the same.
+MSG_59 (59//)
+Up to 63 letters without accents, digits or -, not at the start or the end.
+MSG_60 (60//)
+That keyboard is not available.
+MSG_61 (61//)
+That time zone is not available.
+MSG_62 (62//)
+That language is not available.
+MSG_63 (63//)
+Continue

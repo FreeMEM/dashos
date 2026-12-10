@@ -1077,6 +1077,84 @@ fn teclado_de(persona: Option<(u32, &[u8])>) -> Option<[u8; 8]> {
     persona.and_then(|(uid, vol)| leer(uid, vol)).or_else(|| leer(1, b""))
 }
 
+/// S56, paso 1a: los idiomas que pueden tener catálogos (los nombres de `LOCALE:Catalogs`). Se ofrecen los que están en
+/// la imagen (con el catálogo del kit), además del de serie.
+const IDIOMAS_POSIBLES: &[&str] = &["español", "català", "galego", "euskara", "deutsch", "français", "italiano", "português"];
+/// Los teclados que hay (los de `kit::teclado` y los mapas del compositor).
+const TECLADOS: &[&str] = &["es", "us", "gb", "de", "fr"];
+/// S56: si ya se eligieron idioma y teclado en este arranque (la primera pantalla del pendrive se enseña una vez).
+static IDIOMA_ELEGIDO: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// S56, paso 1a: lo de `IDIOMA_SISTEMA`: el idioma del sistema, su teclado y los idiomas con catálogo.
+fn texto_idioma_sistema() -> sd::Texto<{ MAX_IDIOMA_SISTEMA }> {
+    use core::fmt::Write;
+    let mut idioma = sd::Texto::<32>::de(format_args!("{}", IDIOMA_DE_SERIE_SISTEMA));
+    let mut t = sd::Texto::<{ MAX_IDIOMA_SISTEMA }>::nuevo();
+    let mut idiomas = sd::Texto::<160>::nuevo();
+    if CON_DISCO.load(core::sync::atomic::Ordering::Relaxed) {
+        let _ = sd::leer_de_persona(ARCHIVOS_ALTAS, 1, b"", b"Prefs/Env-Archive/Sys", b"locale", 1024, |b| {
+            for l in core::str::from_utf8(b).unwrap_or("").lines() {
+                if let Some((k, v)) = l.split_once('=') {
+                    if k.trim() == "languages" {
+                        if let Some(p) = v.split(',').map(|x| x.trim()).find(|x| !x.is_empty() && x.len() <= 32) {
+                            idioma = sd::Texto::de(format_args!("{}", p));
+                        }
+                    }
+                }
+            }
+        });
+        for i in IDIOMAS_POSIBLES {
+            let cajon = sd::Texto::<64>::de(format_args!("Locale/Catalogs/{}", i));
+            if sd::leer_de_persona(ARCHIVOS_ALTAS, 1, b"", cajon.bytes(), b"kit.catalog", 16, |_| {}) == Ok(true) {
+                let _ = write!(idiomas, "{}{}", if idiomas.n > 0 { "," } else { "" }, i);
+            }
+        }
+    }
+    let n = teclado_de(None).unwrap_or(*b"es\0\0\0\0\0\0");
+    let teclado = core::str::from_utf8(&n[..n.iter().position(|&c| c == 0).unwrap_or(8)]).unwrap_or("es");
+    let _ = write!(
+        t,
+        "idioma {}\nteclado {}\nidiomas {}\n",
+        core::str::from_utf8(idioma.bytes()).unwrap_or(""),
+        teclado,
+        core::str::from_utf8(idiomas.bytes()).unwrap_or("")
+    );
+    t
+}
+
+/// S56, paso 1a: lo de `PONER_IDIOMA_SISTEMA`: escribe el idioma (con su país, si hay uno claro) y el teclado del sistema
+/// en `SYS:Prefs/Env-Archive/Sys`. El nombre del teclado, o el estado.
+fn poner_idioma_sistema(texto: &[u8]) -> Result<[u8; 8], i32> {
+    let t = core::str::from_utf8(texto).map_err(|_| -22)?;
+    let (mut idioma, mut teclado) = ("", "");
+    for l in t.lines() {
+        match l.split_once(' ') {
+            Some(("idioma", v)) => idioma = v.trim(),
+            Some(("teclado", v)) => teclado = v.trim(),
+            _ => {}
+        }
+    }
+    if !(idioma == IDIOMA_DE_SERIE_SISTEMA || IDIOMAS_POSIBLES.contains(&idioma)) || !TECLADOS.contains(&teclado) {
+        return Err(-22);
+    }
+    let pais = match idioma {
+        "español" => "country = españa\n",
+        "english" => "country = great_britain\n",
+        _ => "",
+    };
+    let locale = sd::Texto::<160>::de(format_args!("# Language and country (chosen when DashOS started; Setting language, Setting country).\nlanguages = {}\n{}", idioma, pais));
+    let fallo = |e: sd::Fallo| match e {
+        sd::Fallo::Disco(e) => e,
+        _ => -13,
+    };
+    let cajon = "Prefs/Env-Archive/Sys";
+    sd::guardar_sistema(ARCHIVOS_ALTAS, cajon, b"locale", locale.bytes()).map_err(fallo)?;
+    sd::guardar_sistema(ARCHIVOS_ALTAS, cajon, b"teclado", sd::Texto::<16>::de(format_args!("{}\n", teclado)).bytes()).map_err(fallo)?;
+    let mut n = [0u8; 8];
+    n[..teclado.len()].copy_from_slice(teclado.as_bytes());
+    Ok(n)
+}
+
 /// S56, paso 1a: al compositor, la distribución del teclado que va ahora (`AVISO_TECLADO`): la de quien entra, o la del
 /// sistema antes de entrar nadie y al salir. Sin fichero, nada (el compositor sigue con la que tenga).
 fn aviso_teclado(canal: u32, persona: Option<(u32, &[u8])>) {
@@ -4010,6 +4088,39 @@ fn principal() -> u64 {
                 }
                 // Rama `cuentas-2`: las cuentas para la pantalla de entrada (elegir la persona en vez de teclearla).
                 // S27, oleada 6: los avisos de la pantalla de bloqueo, de `guardian`: al servicio de avisos, que le contesta.
+                // S56, paso 1a: el idioma y el teclado del sistema (a cualquiera).
+                IDIOMA_SISTEMA => {
+                    let t = texto_idioma_sistema();
+                    let l = t.n;
+                    let mut r = [0u8; 16 + MAX_IDIOMA_SISTEMA];
+                    r[4..8].copy_from_slice(&((INSTALADOR.load(core::sync::atomic::Ordering::Relaxed) != 0) as u32).to_le_bytes());
+                    r[8..12].copy_from_slice(&(IDIOMA_ELEGIDO.load(core::sync::atomic::Ordering::Relaxed) as u32).to_le_bytes());
+                    r[12..16].copy_from_slice(&(l as u32).to_le_bytes());
+                    r[16..16 + l].copy_from_slice(t.bytes());
+                    dashos::canal_escribir(respuesta, &r[..16 + l], &[]);
+                }
+                // S56, paso 1a: ponerlos, desde la primera pantalla de `guardian` en el pendrive en vivo.
+                PONER_IDIOMA_SISTEMA => {
+                    let vivo = INSTALADOR.load(core::sync::atomic::Ordering::Relaxed) != 0;
+                    let largo = (u32_en(4) as usize).min(m.len().saturating_sub(8));
+                    let e = if !yo.is_some_and(|f| es(&f, GUARDIANES)) || !vivo {
+                        PROTEGIDO
+                    } else {
+                        match poner_idioma_sistema(&m[8..8 + largo]) {
+                            Ok(n) => {
+                                IDIOMA_ELEGIDO.store(true, core::sync::atomic::Ordering::Relaxed);
+                                let mut a = [0u8; LARGO_AVISO_TECLADO];
+                                a[0..4].copy_from_slice(&AVISO_TECLADO.to_le_bytes());
+                                a[8..16].copy_from_slice(&n);
+                                avisar(siguen.compositor, &a);
+                                0
+                            }
+                            Err(e) => e,
+                        }
+                    };
+                    println!("  [sesiones] idioma y teclado del sistema, desde la primera pantalla: {} ({})", core::str::from_utf8(&m[8..8 + largo]).unwrap_or("?").trim_end(), e);
+                    dashos::canal_escribir(respuesta, &e.to_le_bytes(), &[]);
+                }
                 AVISOS_BLOQUEO => {
                     let mut m = [0u8; LARGO_AVISO_RESUMEN];
                     m[0..4].copy_from_slice(&AVISO_RESUMEN.to_le_bytes());

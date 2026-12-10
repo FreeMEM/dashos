@@ -918,6 +918,8 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         "State/Services/caja-maquina/ cajón",
         "State/Services/centro/ cajón",
         "State/Services/caja-linux/ cajón",
+        # S56, paso 1a: el de la ventana "Instalar DashOS" (su raíz 0, vacía: lee su idioma del disco).
+        "State/Services/instalar/ cajón",
         # kit-c: el catálogo de la prueba de las ventanas de Dash, si se compiló (`make kit-c`, con Dash), en su cajón.
         *([] if not os.path.exists(CATALOGO_DASH) else [
             f"{DASH_VENTANA}/ cajón", f"{DASH_VENTANA}/Locale/ cajón", f"{DASH_VENTANA}/Locale/Catalogs/ cajón",
@@ -1581,6 +1583,10 @@ with tempfile.TemporaryDirectory() as t:
     subprocess.run([duenos, fs, "0", "1:1", "camino=State/Services/sesiones"], check=True)
     subprocess.run([duenos, fs, "0", "1:1", "camino=" + REGISTROS], check=True)
     subprocess.run([duenos, fs, "0", "1:1", "camino=" + CUENTAS], check=True)
+    # S56, paso 1a: lo que escribe `sesiones` del sistema: el idioma y el teclado que se eligen al arrancar el pendrive
+    # (`Prefs/Env-Archive/Sys`) y la zona de `Setting zone` (`Prefs/timezone`).
+    subprocess.run([duenos, fs, "0", "1:1", "camino=Prefs/Env-Archive/Sys"], check=True)
+    subprocess.run([duenos, fs, "0", "1:1", "camino=Prefs/timezone"], check=True)
     if not USO:
         subprocess.run([duenos, fs, "0", "1001:1001", "camino=DeCarla"], check=True)
     subprocess.run([duenos, fs, "0", PAQUETES_UID, f"camino={PAQUETES_DISCO}"], check=True)
