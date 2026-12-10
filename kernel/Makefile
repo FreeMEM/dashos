@@ -1389,6 +1389,56 @@ prueba-paq-red-x86: x86-uso-imagen $(DISCO_X86)
 	@if grep -n "is not used\|Error:\|MAL" $(PAQ_RED)/guion/serie.txt | grep "\[shell\]\|\[paq\]"; then echo "MAL: avisos o errores de Paq"; exit 1; fi
 	@echo "prueba-paq-red-x86: bien"
 
+# Paq-sistema (S8, S14; `make -C kernel prueba-sistema-x86`): la imagen de SYS: firmada, de punta a punta, en la imagen
+# de usar de x86, con el mismo disco en cinco arranques seguidos (`tools/guion_caja_x86.py`; entre uno y otro, el disco
+# que dejó el anterior). El disco lleva la imagen 1 (`tools/imagen_sys.py`, con la clave de pruebas de la imagen) y un
+# servidor http del PC sirve primero la 2 y, desde el tercer arranque, la 3:
+#   1. `paq upgrade` ve la 2, la tanda la deja preparada (Ana, administradora, da su contraseña).
+#   2. Al arrancar entra la 2 y se prueba; entra Ana, el arranque está sano y se queda.
+#   3. `paq upgrade` prepara la 3.
+#   4. Entra la 3 y se apaga en la pantalla de entrada, sin que entre nadie: no llega a estar sana.
+#   5. Al arrancar se vuelve a la 2, y `paq update` lo dice.
+# Lo que tiene que salir en cada arranque, en `pruebas/sistema_x86.txt` ("N|línea").
+SISTEMA_X86 := target/sistema-x86
+SISTEMA_SHELL := teclea SYS:System/Shell LOG COMMAND
+SISTEMA_PASOS_1 := entrar shell "$(SISTEMA_SHELL) paq upgrade" "tecla ret" "pregunta 40" "tanda 120 clave de Ana" \
+	"hasta Done: DashOS|Error|error|failed 600" "espera 3" "captura upgrade-2" apagar
+SISTEMA_PASOS_2 := "hasta pasa a la versi 120" entrar "hasta arranque sano 60" shell \
+	"$(SISTEMA_SHELL) Type SYS:System/Notes" "tecla ret" "espera 5" \
+	"$(SISTEMA_SHELL) paq update" "tecla ret" "pregunta 40" "hasta system is up to date|Error|error|failed 120" "espera 3" "captura con-la-2" apagar
+SISTEMA_PASOS_3 := entrar shell "$(SISTEMA_SHELL) paq upgrade" "tecla ret" "pregunta 40" "tanda 120 clave de Ana" \
+	"hasta Done: DashOS|Error|error|failed 600" "espera 3" apagar
+SISTEMA_PASOS_4 := "hasta pasa a la versi 120" "hasta pantalla de entrada pintada 300" "espera 2" "captura entrada-con-la-3" apagar
+SISTEMA_PASOS_5 := "hasta se vuelve a la 120" entrar shell \
+	"$(SISTEMA_SHELL) Type SYS:System/Notes" "tecla ret" "espera 5" \
+	"$(SISTEMA_SHELL) paq update" "tecla ret" "pregunta 40" "hasta System update:|Error|error|failed 120" "espera 3" "captura vuelta-a-la-2" apagar
+prueba-sistema-x86: x86-uso-imagen $(DISCO_X86)
+	mkdir -p $(SISTEMA_X86)/servido
+	rm -f $(SISTEMA_X86)/servido/x86_64-dashos/system $(SISTEMA_X86)/servido/x86_64-dashos/system.sig
+	PUERTO=$$(python3 -I -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])"); \
+	python3 -I -m http.server $$PUERTO --bind 127.0.0.1 --directory $(SISTEMA_X86)/servido > $(SISTEMA_X86)/http.log 2>&1 & SERVIDOR=$$!; \
+	R=0; DASHOS_ARQ=x86_64 DASHOS_DISCO=uso DASHOS_DISCO_MAS_KB=49152 DASHOS_SISTEMA=$(abspath $(SISTEMA_X86)) DASHOS_SISTEMA_URL=http://10.0.2.2:$$PUERTO \
+	    python3 ../tools/disco_archivos.py $(SISTEMA_X86)/disco.img $(DASHFS_AR) || R=1; \
+	cp -r $(SISTEMA_X86)/repo/. $(SISTEMA_X86)/servido/ || R=1; \
+	for n in 1 2 3 4 5; do \
+	    [ $$R = 0 ] || break; \
+	    if [ $$n = 3 ]; then cp -r $(SISTEMA_X86)/repo-3/. $(SISTEMA_X86)/servido/ || { R=1; break; }; fi; \
+	    mkdir -p $(SISTEMA_X86)/arranque-$$n && rm -f $(SISTEMA_X86)/arranque-$$n/guion.txt $(SISTEMA_X86)/arranque-$$n/serie.txt; \
+	    case $$n in 1) P='$(SISTEMA_PASOS_1)';; 2) P='$(SISTEMA_PASOS_2)';; 3) P='$(SISTEMA_PASOS_3)';; 4) P='$(SISTEMA_PASOS_4)';; 5) P='$(SISTEMA_PASOS_5)';; esac; \
+	    eval "set -- $$P"; \
+	    DISCO=$(abspath $(SISTEMA_X86)/disco.img) python3 ../tools/guion_caja_x86.py $(SISTEMA_X86)/arranque-$$n "$$@" || { R=1; break; }; \
+	    cp target/x86-uso/disco.img $(SISTEMA_X86)/disco.img || { R=1; break; }; \
+	done; \
+	kill $$SERVIDOR; exit $$R
+	@for n in 1 2 3 4 5; do \
+		grep "^$$n|" pruebas/sistema_x86.txt | cut -c3- | while IFS= read -r l; do \
+			case "$$l" in "!"*) ! grep -qF -- "$${l#!}" $(SISTEMA_X86)/arranque-$$n/serie.txt || { echo "SOBRA en el arranque $$n: $${l#!}"; exit 1; };; \
+			*) grep -qF -- "$$l" $(SISTEMA_X86)/arranque-$$n/serie.txt || { echo "FALTA en el arranque $$n: $$l"; exit 1; };; esac; \
+		done || exit 1; \
+		if grep -n "Error:\|MAL" $(SISTEMA_X86)/arranque-$$n/serie.txt | grep "\[shell\]\|\[paq\]"; then echo "MAL: errores de Paq en el arranque $$n"; exit 1; fi; \
+	done
+	@echo "prueba-sistema-x86: bien"
+
 # S32: el pendrive en vivo de x86 (`target/pendrive-x86.img`, para grabarlo en un USB con dd): GPT con una ESP que
 # lleva el cargador (con la imagen de usar dentro) como EFI/BOOT/BOOTX64.EFI y el sistema (el DashFS del disco de
 # serie) como EFI/DashOS/VIVO.IMG, que el cargador lee entero a la memoria. DashOS arranca en vivo, sin tocar los

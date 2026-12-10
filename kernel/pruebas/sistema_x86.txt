@@ -1,0 +1,32 @@
+# Paq-sistema (`make -C kernel prueba-sistema-x86`): lo que tiene que salir por la serie en cada uno de los cinco
+# arranques con el mismo disco ("N|línea", en cualquier orden; "N|!línea": lo que no tiene que salir).
+# 1. Con la 1; `paq upgrade` ve la 2 y la deja preparada.
+1|[paq] SYS: versión 1 (serie 1)
+1|[shell] System update: DashOS 1 to 2 (
+1|[guardian] tanda en pantalla: Shell pide 1
+1|[paq] SYS: la versión 2 (
+1|queda preparada para el siguiente arranque
+1|[shell] Done: DashOS 2 is ready and is used from the next restart.
+1|!pasa a la versión
+# 2. Entra la 2, se prueba, y con Ana dentro queda por buena.
+2|[archivos] SYS: pasa a la versión 2 (antes, la 1); se prueba en este arranque
+2|[sesiones] arranque sano: la imagen de SYS: nueva se queda
+2|[archivos] SYS: la versión 2 arrancó bien: se queda
+2|[paq] SYS: versión 2 (serie 2)
+2|[shell] DashOS de prueba 2: la imagen de SYS: nueva, puesta con paq upgrade.
+2|[shell] The system is up to date (DashOS 2).
+# 3. `paq upgrade` prepara la 3.
+3|!pasa a la versión
+3|[shell] System update: DashOS 2 to 3 (
+3|[paq] SYS: la versión 3 (
+3|[shell] Done: DashOS 3 is ready and is used from the next restart.
+# 4. Entra la 3, y se apaga en la pantalla de entrada: no llega a estar sana.
+4|[archivos] SYS: pasa a la versión 3 (antes, la 2); se prueba en este arranque
+4|[guardian] pantalla de entrada pintada
+4|!arranque sano
+# 5. Se vuelve a la 2, y `paq update` lo dice (y vuelve a ofrecer la 3).
+5|[archivos] SYS: la versión 3 no llegó a arrancar bien: se vuelve a la 2
+5|[shell] DashOS de prueba 2: la imagen de SYS: nueva, puesta con paq upgrade.
+5|[shell] The update to DashOS 3 did not start well, so DashOS 2 is back. paq upgrade tries it again.
+5|[shell] System update: DashOS 2 to 3 (
+5|!arranque sano
