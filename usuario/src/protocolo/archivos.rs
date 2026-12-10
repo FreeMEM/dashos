@@ -105,6 +105,11 @@ pub const CUOTA: u32 = 41;
 /// azar y lo deja en la ventana (en b de la respuesta, lo que mide), para apuntarlo otra vez. Solo con el derecho de
 /// administrar (lo pide `sesiones`). Lo de la ventana se borra al copiarlo.
 pub const CAMBIAR_CLAVE: u32 = 42;
+/// Paq-sistema (S8, S14): el arranque está sano (lo manda `sesiones` cuando `guardian` ya atiende). Si se estaba
+/// probando una imagen de `SYS:` nueva (`State/System/Trial`), queda por buena; sin ella, no hace nada. Además borra un
+/// poco de lo que se tira (`State/System/Discard`). Contesta en a con 1 si había una prueba, y en b con cuántos nodos
+/// se borraron. Solo con el derecho de administrar.
+pub const SISTEMA_SANO: u32 = 43;
 pub const CON_CODIGO: u64 = 1;
 /// Avisos de cambio (ajustes en texto, `docs/bitacoras/ajustes-texto.md`; como `StartNotify` del Amiga): vigilar lo que
 /// tiene la asa, un fichero o un cajón. El mensaje lleva una llave: la puerta (un extremo de escritura, normalmente una
