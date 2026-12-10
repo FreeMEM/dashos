@@ -63,12 +63,14 @@ pub const ENTRADA: usize = 56;
 pub const POR_PAGINA: usize = 4;
 
 impl Entrada {
-    /// El nombre que se enseña, en el idioma de quien está delante (S53, fase 3: del catálogo del kit): el del proceso, o
-    /// el de la suma.
+    /// El nombre que se enseña, en el idioma de quien está delante (S53, fase 3: del catálogo del kit): el del proceso, el
+    /// de la suma o el de la caja.
     pub fn visto(&self) -> String {
         match self.clase {
             M_SISTEMA => alloc::format!("{} ({})", tr(93, "System"), self.cuantos),
             M_OTROS => alloc::format!("{} ({})", tr(94, "Other users"), self.cuantos),
+            M_CAJA_AMIGA => String::from(tr(95, "Amiga box")),
+            M_CAJA_LINUX => String::from(tr(96, "Linux box")),
             _ => self.titulo(),
         }
     }

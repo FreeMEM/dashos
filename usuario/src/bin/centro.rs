@@ -20,7 +20,8 @@
 //!   pide a `sesiones` que lo cierre, que solo lo hace si es de quien está delante.
 //! - **Panel del escritorio** (trasfondo, como TrasfondoPrefs): si se enseña, la esquina, el intervalo, las gráficas y
 //!   qué bloques. Se guarda en `Prefs/monitor` y se le dice al fondo ("monitor"), que lo relee.
-//! - **Acerca de**: la versión, cuánto lleva encendido, la fecha y hora (UTC, A14) y cuántos procesos hay.
+//! - **Acerca de**: la versión, cuánto lleva encendido, la fecha y hora (A14; en la zona horaria del sistema, como la
+//!   barra: `SYS:Prefs/timezone`) y cuántos procesos hay.
 //! - **Cuentas** (rama `cuentas-2`, el `Usuarios` de S4b; la última): quién usa el equipo, de `State:Accounts/`, con
 //!   su número, sus grupos y si está borrada (hasta cuándo se puede devolver). Crear una cuenta (el nombre, en el
 //!   campo), borrarla o devolverla y ponerla o quitarla de un grupo son acciones de la tanda de administrador (S36): la
@@ -89,6 +90,7 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU32, Ordering};
 use dashos::println;
 use dashos::protocolo::sesiones as s;
+use dashos::zona;
 use dashos::servicio::{cerrar_llaves, recibir, Recibido, MAX_DATOS, MAX_LLAVES};
 use alloc::boxed::Box;
 use kit::cajas::{Desplazable, Recuadro};
@@ -416,8 +418,8 @@ fn registro() -> Vec<String> {
     lineas
 }
 
-/// Fecha y hora (UTC) de `ns` nanosegundos desde 1970: días a fecha civil, el algoritmo `civil_from_days` de Howard
-/// Hinnant (de dominio público).
+/// Fecha y hora ("aaaa-mm-dd hh:mm") de `ns` nanosegundos desde 1970, tal cual (UTC, o la hora local si viene de
+/// `zona::local_ns`): días a fecha civil, el algoritmo `civil_from_days` de Howard Hinnant (de dominio público).
 fn fecha(ns: u64) -> String {
     let s = ns / 1_000_000_000;
     let (dias, segundos) = ((s / 86_400) as i64, s % 86_400);
@@ -430,7 +432,7 @@ fn fecha(ns: u64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + (m <= 2) as i64;
-    alloc::format!("{:04}-{:02}-{:02} {:02}:{:02} (UTC)", y, m, d, segundos / 3600, segundos % 3600 / 60)
+    alloc::format!("{:04}-{:02}-{:02} {:02}:{:02}", y, m, d, segundos / 3600, segundos % 3600 / 60)
 }
 
 /// Megas con un decimal, en castellano ("7,0 MB").
@@ -546,7 +548,7 @@ fn cuentas() -> (Vec<String>, Vec<FilaCuenta>) {
             linea.push_str(&grupos.join(", "));
         }
         if let cu::Estado::Retirada(desde) = x.estado {
-            // La fecha, sin la hora (`fecha` la da en UTC, "aaaa-mm-dd hh:mm (UTC)").
+            // La fecha, sin la hora (`fecha` la da en UTC, "aaaa-mm-dd hh:mm").
             let hasta = fecha((desde + cu::PLAZO_RETIRADA_S).saturating_mul(1_000_000_000));
             linea.push_str(" · ");
             linea.push_str(&trf(107, "deleted: can be restored until {}", &[&hasta.split(' ').next().unwrap_or("?")]));
@@ -1861,7 +1863,10 @@ fn acerca() -> Vec<String> {
     let s = dashos::ahora_us() / 1_000_000;
     l.push(trf(55, "Up for {} min {} s", &[&(s / 60), &(s % 60)]));
     let ns = dashos::hora_ns();
-    l.push(if ns > 0 { trf(56, "Date and time: {}", &[&fecha(ns)]) } else { String::from(tr(57, "Date and time: unknown")) });
+    // En la zona del sistema, como la barra y el panel de `fondo`, con su nombre (UTC si no hay o no está en la tabla).
+    let z = zona::buscar(&zona_del_sistema()).unwrap_or(&zona::UTC);
+    let cuando = alloc::format!("{} ({})", fecha(zona::local_ns(z, ns)), z.nombre);
+    l.push(if ns > 0 { trf(56, "Date and time: {}", &[&cuando]) } else { String::from(tr(57, "Date and time: unknown")) });
     // Cuántos procesos: la cabecera de la primera página de `PROCESOS` (cuántos van y cuántos hay).
     let mut p = [0u8; 12];
     p[0..4].copy_from_slice(&s::PROCESOS.to_le_bytes());
@@ -5215,6 +5220,14 @@ impl Vigila {
     }
 }
 
+/// Unos textos de la ventana en el idioma en uso, para el registro: el título, una categoría, y la suma "System (N)" y la
+/// caja Amiga del monitor (que salen del catálogo del kit).
+fn lo_que_se_ve() -> String {
+    let suma = monitor::Entrada { marca: 0, cpu_us: 0, memoria: 0, uid: 0, gid: 0, clase: monitor::M_SISTEMA, cuantos: 3, nombre: String::new(), escritorio: false };
+    let caja = monitor::Entrada { clase: monitor::M_CAJA_AMIGA, cuantos: 0, ..suma.clone() };
+    alloc::format!("{}; {}; {}; {}", tr(96, "Settings"), nombre_categoria(5), suma.visto(), caja.visto())
+}
+
 /// Algo cambió en `ENV:` (o es hora de reintentar vigilarlo): pide los avisos, vuelve a vigilar lo que falte, y aplica el
 /// idioma y el tema si son otros.
 fn al_cambiar_env(v: &mut Vigila, idioma: &mut Option<idiomas::Idiomas>, uso: &mut Apariencia, via: &mut Option<ConVentana>) {
@@ -5262,6 +5275,9 @@ fn al_cambiar_env(v: &mut Vigila, idioma: &mut Option<idiomas::Idiomas>, uso: &m
         let de = |i: &idiomas::Idiomas| (i.local.idiomas.clone(), i.local.pais_nombre.clone());
         if idioma.as_ref().map(de) != Some(de(&nuevo)) {
             println!("  [centro] idioma en marcha: {} ({}), de {}", nuevo.local.idioma(), nuevo.local.pais_nombre, nuevo.origen.unwrap_or("lo de serie"));
+            // Lo que se ve con él (el título, una categoría y una suma del monitor, del catálogo del kit): las pruebas de
+            // arranque miran que Ajustes sale en castellano al entrar Ana y en inglés con `Setting language english`.
+            println!("  [centro] se ve: {}", lo_que_se_ve());
         }
         *idioma = Some(nuevo);
     }

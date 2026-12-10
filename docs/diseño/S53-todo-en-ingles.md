@@ -298,6 +298,18 @@ compositor soltara a `fondo` por no leer sus eventos (arranque-x86). Hecho:
   no se ve), al catálogo del centro: cada texto es un `barra_config::Texto` (número e inglés, `tr(n, "...")` en una
   función `const`), y lo traduce el editor de la barra (`barra_editor::visto`).
 
+- Ajustes (el centro) no pide su catálogo a `sesiones`: es de la persona (ve su `ENV:`, `LEEN_IDIOMA` en `sesiones`) y
+  lee su idioma como los demás programas (`idiomas::arrancar`). Antes de que entre nadie va en el idioma del sistema; al
+  entrar, vigila su `ENV:` y pasa al suyo ("idioma en marcha"), con el grupo "System (N)" de su monitor. Lo que parecía
+  un fallo ("sigue en inglés con Ana delante") era la prueba de arranque: lo que el guion hace en Ajustes va antes de que
+  entre Ana. La prueba mira ahora el cambio al entrar ella (`[centro] se ve:`, con el título, una categoría y la suma
+  del monitor) y otra vez al pasar a inglés con `Setting language english`.
+- Las cajas en las listas de procesos (la barra, Ajustes > Monitor del sistema y el panel de `fondo`): "Amiga box" y
+  "Linux box", "Caja Amiga" y "Caja Linux" en castellano (`monitor::Entrada::visto`, catálogo del kit). En el registro,
+  como antes (`titulo`).
+- Ajustes > Acerca de da la hora en la zona del sistema (`SYS:Prefs/timezone`, como la barra y el panel de `fondo`), con
+  su nombre; antes, en UTC.
+
 Falta:
 
 - Las preguntas de `guardian` (permisos, tandas de administrador, cambiar la contraseña, el código de otra cuenta,
@@ -305,13 +317,11 @@ Falta:
   E "Esta vez", D "Detalles". Hay que decidir las teclas en inglés antes de traducirlas (es lo que da un permiso). Las
   frases de las tandas (`tanda::Frase`) y de los permisos (`permisos_texto`) las compone `sesiones` sin montón y las
   manda hechas: tendrían que viajar como datos y componerse en `guardian`.
-- Ajustes (el centro) arranca antes de que entre nadie y sigue en inglés con Ana delante (ver abajo); con él, el
-  grupo "System (N)" de su monitor.
-- Las cajas en las listas de procesos ("Caja Amiga", "Caja Linux") no se traducen: son nombres (`monitor::titulo`).
 - Lo que los programas del sistema ya tienen en pantalla cuando cambia quien está delante se queda hasta que se
   repintan (la barra repinta al cambiar; el dock y el panel, en lo siguiente que abren).
 
-**En la prueba de arranque.** Lo que arranca antes de que entre nadie (el centro, `fondo`) no tiene el castellano de
-Ana y sale en inglés: el centro se titula "Settings", y el guion (`tools/prueba_uefi.sh`) lo acepta con los dos títulos
-y busca los fondos de Apariencia también como "Wallpaper:". Las líneas del registro (`println!`) no se traducen. Y como
+**En la prueba de arranque.** Lo que el guion hace en Ajustes (Permisos, Discos, Apariencia, Acerca de...) va antes de
+que entre Ana: el centro está en el idioma del sistema, el de serie, y sale en inglés. Se titula "Settings", y el guion
+(`tools/prueba_uefi.sh`) lo acepta con los dos títulos y busca los fondos de Apariencia también como "Wallpaper:". Al
+entrar Ana pasa a castellano (lo mira la prueba). Las líneas del registro (`println!`) no se traducen. Y como
 Ana tiene su `Sys/locale` en `Home:Prefs/Env-Archive`, `ENVARC:Sys` sale de su capa.
