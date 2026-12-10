@@ -110,7 +110,10 @@ fn abrir(escena: &mut Escena<Mem>, con: &mut Conexion, c: Cliente, w: i32, h: i3
 fn escena_800() -> Escena<Mem> {
     let mut escena = Escena::new(Mem::default(), 0xff20_4060);
     escena.sombras = false;
-    escena.efectos = efectos::Efectos::default();
+    // Los efectos de antes de S58 (el neón de las cajas y el destello), sin los que mueven o hacen crecer ventanas.
+    escena.efectos = efectos::Efectos::de_texto(
+        "profile = none\nborders.always = neon duration=2600\nwindows.open = flash duration=600\nwindows.close = flash duration=450 intensity=80\n",
+    );
     escena.poner_salidas(vec![Salida { global: 6, nombre: "DASHOS-1".into(), descripcion: String::new(), rect: Rect { x: 0, y: 0, w: 800, h: 600 }, mhz: 60_000 }]);
     escena
 }
@@ -230,13 +233,13 @@ fn efectos_del_borde() {
     let antes: Vec<u32> = (0..120).map(|y| en(&p, lx, ly + y)).collect();
     escena.componer(&mut p, 800, 600, 800, 700, &mut |_, _, _| {});
     assert_ne!((0..120).map(|y| en(&p, lx, ly + y)).collect::<Vec<_>>(), antes, "el neón cambia");
-    escena.poner_efectos("bordes.siempre = fijo\nventanas.abrir = ninguno\nventanas.cerrar = ninguno\n");
+    escena.poner_efectos("profile = none\nborders.always = solid\n");
     escena.componer(&mut p, 800, 600, 800, 5000, &mut |_, _, _| {});
     assert!(!escena.animando(), "fijo y sin destellos: nada que animar");
     let fijo = en(&p, lx, ly + 60);
     escena.componer(&mut p, 800, 600, 800, 9000, &mut |_, _, _| {});
     assert_eq!(en(&p, lx, ly + 60), fijo);
-    escena.poner_efectos("bordes.siempre = ninguno\n");
+    escena.poner_efectos("profile = none\nborders.always = none\n");
     escena.componer(&mut p, 800, 600, 800, 9100, &mut |_, _, _| {});
     assert_eq!(en(&p, lx, ly + 60) & 0xffffff, 0x404040, "sin borde");
 }
