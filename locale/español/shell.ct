@@ -1,4 +1,4 @@
-## version $VER: shell.catalog 1.0 (09.12.2026)
+## version $VER: shell.catalog 1.0 (10.12.2026)
 ## language español
 ## codeset 106
 ;
@@ -432,8 +432,8 @@ MSG_145
 Instalado {}: {} (de {}), en el cajón {}
 ; Installed {}: {} (from {}), in directory {}
 MSG_146
-falta el programa: Open <programa>
-; missing program: Open <program>
+falta el programa: open <programa>
+; missing program: open <program>
 MSG_147
 {}: solo se abren encerrados los programas instalados (SYS:Programs); uno suelto, aún no
 ; {}: only installed programs (SYS:Programs) open sandboxed; a loose one, not yet
@@ -504,8 +504,8 @@ MSG_169
 la zona horaria (de la máquina)
 ; the time zone (of the machine)
 MSG_170
-{}: no hay un ajuste con ese nombre (Setting LIST los enseña; o fichero.clave)
-; {}: there is no setting with that name (Setting LIST shows them; or file.key)
+{}: no hay un ajuste con ese nombre (setting --list los enseña; o fichero.clave)
+; {}: there is no setting with that name (setting --list shows them; or file.key)
 MSG_171
 {}: no vale como fichero.clave (el fichero, dentro de ENV:; la clave, letras, cifras, _ y -)
 ; {}: not valid as file.key (the file, inside ENV:; the key, letters, digits, _ and -)
@@ -534,8 +534,8 @@ MSG_179
 {} no vale: {}
 ; {} is not valid: {}
 MSG_180
-Ajustes (Setting <nombre> <valor> lo pone en ENV:; con SAVE, también en ENVARC:):
-; Settings (Setting <name> <value> puts it in ENV:; with SAVE, also in ENVARC:):
+Ajustes (setting <nombre> <valor> lo pone en ENV:; con --save, también en ENVARC:):
+; Settings (setting <name> <value> puts it in ENV:; with --save, also in ENVARC:):
 MSG_181
 (de serie)
 ; (default)
@@ -666,8 +666,8 @@ MSG_224
 el de todas
 ; the one for all
 MSG_225
-{} no vale como fondo (Wallpaper LIST dice los que hay)
-; {} is not a valid wallpaper (Wallpaper LIST shows the ones there are)
+{} no vale como fondo (wallpaper list dice los que hay)
+; {} is not a valid wallpaper (wallpaper list shows the ones there are)
 MSG_226
 Aviso: {} no se ve desde aquí; se pone igual
 ; Warning: {} cannot be seen from here; setting it anyway
@@ -707,9 +707,6 @@ No se instala: sesiones no contesta.
 MSG_238
 Instalando (no apagues el ordenador) ...
 ; Installing (do not turn off the computer) ...
-MSG_239
-Falta qué hacer: hueco, disco-entero, reinstalar o encoger <partición>.
-; Missing what to do: hueco, disco-entero, reinstalar or encoger <partition>.
 MSG_240
 No: {}
 ; No: {}
@@ -737,12 +734,6 @@ bytes
 MSG_248
 Cajón \"{}\"
 ; Directory \"{}\"
-MSG_249
-DAR o QUITAR, no los dos
-; GRANT or REVOKE, not both
-MSG_250
-falta el programa y el permiso: Permission {} programa permiso
-; missing program and permission: Permission {} program permission
 MSG_251
 \"{}\" o \"{}\" no es un nombre que valga
 ; \"{}\" or \"{}\" is not a valid name
@@ -788,9 +779,6 @@ no hay un registro \"{}\"; los hay de {}
 MSG_265
 leer el registro de todos pide la contraseña de un administrador, y no se dio
 ; reading everyone's log needs an administrator password, and it was not given
-MSG_266
-LAST: un número de 0 en adelante
-; LAST: a number from 0 up
 MSG_267
 {}: no se lee ({})
 ; {}: cannot be read ({})
@@ -800,9 +788,6 @@ Nada en el registro con eso.
 MSG_269
 Nada en el registro.
 ; Nothing in the log.
-MSG_270
-NOTE: falta qué apuntar
-; NOTE: missing what to write down
 MSG_271
 no se apuntó ({})
 ; not written down ({})
@@ -842,18 +827,6 @@ MSG_282
 MSG_283
 no hay una cuenta \"{}\"
 ; there is no account \"{}\"
-MSG_284
-el nombre completo, entre comillas: User CREATE {} \"{}\"
-; the full name, in quotes: User CREATE {} \"{}\"
-MSG_285
-los grupos van con + (poner) o - (quitar): User GROUPS {} +fotos -admin
-; groups go with + (add) or - (remove): User GROUPS {} +photos -admin
-MSG_286
-falta el nombre de la cuenta: User {} nombre
-; missing account name: User {} name
-MSG_287
-\"{}\" no es LIST, CREATE, DELETE, RESTORE, GROUPS ni PASSWORD
-; \"{}\" is not LIST, CREATE, DELETE, RESTORE, GROUPS or PASSWORD
 MSG_288
 no se hace nada: {}
 ; nothing done: {}
@@ -1007,3 +980,396 @@ zone: sesiones no contesta. No se ha cambiado nada
 MSG_338
 sobran palabras: {} (un valor con espacios va entre comillas)
 ; too many words: {} (a value with spaces goes in quotes)
+MSG_339
+[opciones] [ACCIONES...]
+; [options] [ACTIONS...]
+MSG_340
+Pide a un administrador que confirme una tanda de acciones (check, \"kill <proceso>\", log), en la ventana del sistema.
+; Asks an administrator to confirm a batch of actions (check, \"kill <process>\", log), in the system window.
+MSG_341
+también las acciones de FICHERO, una por línea
+; also the actions of FILE, one per line
+MSG_342
+[opciones] PROGRAMA
+; [options] PROGRAM
+MSG_343
+Abre encerrado un programa instalado, como con doble clic (solo SYS:, su PROGDIR: y Home:Apps/<programa>).
+; Opens an installed program sandboxed, as with a double click (only SYS:, its PROGDIR: and Home:Apps/<program>).
+MSG_344
+no acaba hasta que acabe el programa
+; do not finish until the program finishes
+MSG_345
+[ORDEN | IMAGEN] [opciones]
+; [COMMAND | IMAGE] [options]
+MSG_346
+El fondo de escritorio: la herramienta de fondos, la lista, o una imagen (Home:Wallpapers/x.png, SYS:Wallpapers/x.png, animated:aurora) y sus ajustes.
+; The desktop wallpaper: the wallpaper tool, the list, or an image (Home:Wallpapers/x.png, SYS:Wallpapers/x.png, animated:aurora) and its settings.
+MSG_347
+abre la herramienta de fondos (también sin nada)
+; open the wallpaper tool (also with nothing)
+MSG_348
+cierra la herramienta de fondos
+; close the wallpaper tool
+MSG_349
+los fondos que hay y los ajustes de ahora
+; the wallpapers there are and the settings in use
+MSG_350
+el siguiente del pase
+; the next one of the slideshow
+MSG_351
+uno al azar del pase
+; a random one of the slideshow
+MSG_352
+el selector de fondos (el de Amiga+W)
+; the wallpaper selector (the one of Amiga+W)
+MSG_353
+la imagen solo para el modo oscuro
+; the image only for dark mode
+MSG_354
+la imagen solo para el modo claro
+; the image only for light mode
+MSG_355
+la imagen solo para esa pantalla (DASHOS-2)
+; the image only for that screen (DASHOS-2)
+MSG_356
+fill, fit, center, tile o stretch
+; fill, fit, center, tile or stretch
+MSG_357
+none, fade, wipe, circle, dissolve, random, blinds, diamonds, spiral, pixels, slide o curtain
+; none, fade, wipe, circle, dissolve, random, blinds, diamonds, spiral, pixels, slide or curtain
+MSG_358
+lo que dura la transición, en ms (de 100 a 5000)
+; how long the transition lasts, in ms (100 to 5000)
+MSG_359
+minutos entre fondo y fondo del pase (0, sin pase)
+; minutes between wallpapers of the slideshow (0, no slideshow)
+MSG_360
+encima de una imagen: none, fireflies, snow o aurora
+; over an image: none, fireflies, snow or aurora
+MSG_361
+el tope de CPU de un fondo animado, % de un núcleo (de 1 a 50)
+; the CPU cap of an animated wallpaper, % of a core (1 to 50)
+MSG_362
+[opciones] [DISCO MODO [PARTICIÓN]]
+; [options] [DISK MODE [PARTITION]]
+MSG_363
+El instalador de DashOS (solo en vivo): los discos, el plan para uno (MODO: free-space, whole-disk, reinstall o shrink <partición>), o instalar con un plan guardado.
+; The DashOS installer (live only): the disks, the plan for one (MODE: free-space, whole-disk, reinstall or shrink <partition>), or installing with a saved plan.
+MSG_364
+instala con el plan guardado en FICHERO (pide un administrador)
+; install with the plan saved in FILE (asks an administrator)
+MSG_365
+en la Pi 5 junto a Linux: arranca DashOS por omisión, no Linux
+; on the Pi 5 next to Linux: DashOS starts by default, not Linux
+MSG_366
+[ORDEN] [PROGRAMA PERMISO]
+; [COMMAND] [PROGRAM PERMISSION]
+MSG_367
+Lo que pueden hacer tus programas. Dar y quitar lo confirma la ventana del sistema.
+; What your programs may do. Granting and revoking is confirmed in the system window.
+MSG_368
+lo concedido a tus programas (también sin nada)
+; what your programs have been granted (also with nothing)
+MSG_369
+<programa> <permiso>
+; <program> <permission>
+MSG_370
+da un permiso a un programa
+; grant a permission to a program
+MSG_371
+quita un permiso a un programa
+; revoke a permission from a program
+MSG_372
+[note TEXTO...] [opciones]
+; [note TEXT...] [options]
+MSG_373
+El registro del sistema: lo tuyo y lo del sistema (lo de todos, con un administrador), por la hora; o apuntar una línea.
+; The system log: yours and the system's (everyone's, with an administrator), by time; or write down a line.
+MSG_374
+<texto...>
+; <text...>
+MSG_375
+apunta una línea en el registro de los programas
+; write down a line in the programs log
+MSG_376
+solo las líneas de ese programa
+; only the lines of that program
+MSG_377
+solo esa clase (con note: la clase de la línea, para los programas del sistema)
+; only that class (with note: the class of the line, for system programs)
+MSG_378
+desde esa fecha (2026-11-16, \"2026-11-16 09\")
+; from that date on (2026-11-16, \"2026-11-16 09\")
+MSG_379
+hasta esa fecha
+; up to that date
+MSG_380
+las N últimas líneas (40; 10 con --follow)
+; the last N lines (40; 10 with --follow)
+MSG_381
+solo un registro: seguridad, sistema, programas, dominio-red o consola
+; only one log: seguridad, sistema, programas, dominio-red or consola
+MSG_382
+el registro de todos (pide un administrador)
+; everyone's log (asks an administrator)
+MSG_383
+sigue enseñando las líneas que llegan (Ctrl-C para acabar)
+; keep showing the lines that arrive (Ctrl-C to stop)
+MSG_384
+con note: el porqué
+; with note: why
+MSG_385
+con note: la misma línea N veces (para probar el ritmo)
+; with note: the same line N times (to test the rate limit)
+MSG_386
+[ORDEN] [opciones] [NOMBRE...]
+; [COMMAND] [options] [NAME...]
+MSG_387
+Las cuentas de usuario. Verlas es libre; cambiarlas lo pide a un administrador en la ventana del sistema.
+; The user accounts. Seeing them is free; changing them asks an administrator in the system window.
+MSG_388
+[nombre]
+; [name]
+MSG_389
+las cuentas, sus grupos y si están borradas (también sin nada)
+; the accounts, their groups and whether they are deleted (also with nothing)
+MSG_390
+<nombre> [\"nombre completo\"]
+; <name> [\"full name\"]
+MSG_391
+una cuenta nueva con su Home: cifrado (la contraseña, en la ventana del sistema)
+; a new account with its encrypted Home: (the password, in the system window)
+MSG_392
+<nombre>
+; <name>
+MSG_393
+borra una cuenta (se puede devolver durante unos días)
+; delete an account (it can be restored for some days)
+MSG_394
+devuelve una cuenta borrada
+; bring a deleted account back
+MSG_395
+los grupos de una cuenta
+; the groups of an account
+MSG_396
+<nombre> <grupos...>
+; <name> <groups...>
+MSG_397
+mete una cuenta en unos grupos
+; put an account in groups
+MSG_398
+saca una cuenta de unos grupos
+; take an account out of groups
+MSG_399
+cambia tu propia contraseña (en la ventana del sistema)
+; change your own password (in the system window)
+MSG_400
+con create: el número de la cuenta (si no, el siguiente libre)
+; with create: the account number (if not, the next free one)
+MSG_401
+con create: también en estos grupos (separados por comas)
+; with create: also in these groups (separated by commas)
+MSG_402
+[ORDEN] [NOMBRE | VALOR]
+; [COMMAND] [NAME | VALUE]
+MSG_403
+Las commodities en marcha: verlas y mandar en ellas. Sin Shell, su ventana.
+; The commodities running: list them and control them. Without a Shell, its window.
+MSG_404
+cada commodity, sus teclas y los dos ajustes (también sin nada)
+; each commodity, its keys and the two settings (also with nothing)
+MSG_405
+activa una commodity
+; enable a commodity
+MSG_406
+desactiva una commodity
+; disable a commodity
+MSG_407
+pide a una commodity que enseñe su ventana
+; ask a commodity to show its window
+MSG_408
+pide a una commodity que se vaya
+; ask a commodity to quit
+MSG_409
+trae una ventana delante con un clic o con doble clic (se guarda)
+; bring a window to the front with a click or a double click (saved)
+MSG_410
+activa la ventana que está bajo el puntero (se guarda)
+; activate the window under the pointer (saved)
+MSG_411
+[opciones]
+; [options]
+MSG_412
+Teclas que lanzan programas (Home:Prefs/FKey). Sin opciones, se queda en marcha.
+; Keys that start programs (Home:Prefs/FKey). Without options it stays running.
+MSG_413
+dice las teclas que leería, sin ponerlas
+; show the keys it would read, without setting them
+MSG_414
+Limpia este panel del Shell.
+; Clears this Shell panel.
+MSG_415
+[--] LÍNEA
+; [--] LINE
+MSG_416
+Dice lo que ofrecería Tab al final de LÍNEA (para verlo desde un guion).
+; Says what Tab would offer at the end of LINE (to see it from a script).
+MSG_417
+[ORDEN [PLANTILLA]]
+; [COMMAND [TEMPLATE]]
+MSG_418
+La plantilla de una orden para Tab y el resaltado, como en ReadArgs (FILE/A,QUIET/S; las opciones GNU, como --quiet/S). Sin orden, las que hay.
+; The template of a command for Tab and the highlighting, as in ReadArgs (FILE/A,QUIET/S; GNU options as --quiet/S). Without a command, the ones given.
+MSG_419
+La clase de cada letra de LÍNEA, como se resalta: o orden, x orden que no existe, c cadena, a cadena sin cerrar, r ruta, + operador, v variable, k palabra clave, ; comentario.
+; The class of each letter of LINE as it is highlighted: o command, x unknown command, c string, a unclosed string, r path, + operator, v variable, k keyword, ; comment.
+MSG_420
+Las líneas tecleadas en este Shell (ENVARC:Shell/History).
+; The lines typed in this Shell (ENVARC:Shell/History).
+MSG_421
+borra el historial, también del disco
+; clear the history, also on the disk
+MSG_422
+[ORDEN]
+; [COMMAND]
+MSG_423
+Los paneles de esta ventana del Shell, como con las teclas.
+; The panels of this Shell window, as with the keys.
+MSG_424
+parte este panel, uno encima del otro (también sin nada)
+; split this panel, one above the other (also with nothing)
+MSG_425
+parte este panel, uno al lado del otro
+; split this panel, side by side
+MSG_426
+una pestaña nueva
+; a new tab
+MSG_427
+cierra este panel
+; close this panel
+MSG_428
+pasa al panel siguiente
+; go to the next panel
+MSG_429
+Lo que ha costado la consola desde la última vez que se preguntó.
+; What the console has cost since the last time it was asked.
+MSG_430
+deja de copiar la consola en el registro del sistema (para una salida muy larga)
+; stop copying the console to the system log (for a very long output)
+MSG_431
+vuelve a copiar la consola en el registro del sistema
+; copy the console to the system log again
+MSG_432
+[--] TEXTO
+; [--] TEXT
+MSG_433
+Teclea TEXTO en este panel, como desde el teclado (<TAB>, <INTRO>, <ESC>, <ARRIBA>, <CTRL-R>...), y dice cómo queda la línea.
+; Types TEXT in this panel as from the keyboard (<TAB>, <INTRO>, <ESC>, <ARRIBA>, <CTRL-R>...) and says how the line looks.
+MSG_434
+Dice cómo acabó la última orden.
+; Says how the last command finished.
+MSG_435
+el puntero: amiga, theme (con el color del tema) o un tema Xcursor instalado (en Icons/)
+; the pointer: amiga, theme (with the accent) or an installed Xcursor theme (in Icons/)
+MSG_436
+el tamaño del puntero: normal, large o huge
+; the size of the pointer: normal, large or huge
+MSG_437
+installed va con el nombre del tema: setting cursor <tema> (instalados: {})
+; installed goes with the name of the theme: setting cursor <theme> (installed: {})
+MSG_438
+{} no vale: amiga, theme o un tema de cursores instalado (instalados: {})
+; {} is not valid: amiga, theme or an installed cursor theme (installed: {})
+MSG_439
+las opciones van con una imagen o un ajuste, no con una orden
+; the options go with an image or a setting, not with a command
+MSG_440
+--dark, --light y --screen van con una imagen; --save, con una imagen o un ajuste
+; --dark, --light and --screen go with an image; --save, with an image or a setting
+MSG_441
+--plan va solo, sin disco
+; --plan goes alone, without a disk
+MSG_442
+falta qué hacer: free-space, whole-disk, reinstall o shrink <partición>
+; missing what to do: free-space, whole-disk, reinstall or shrink <partition>
+MSG_443
+faltan el programa y el permiso: permission {} <programa> <permiso>
+; missing program and permission: permission {} <program> <permission>
+MSG_444
+--{} va con note
+; --{} goes with note
+MSG_445
+--lines: un número de 0 en adelante
+; --lines: a number from 0 up
+MSG_446
+--{} no va con note
+; --{} does not go with note
+MSG_447
+note: falta qué apuntar
+; note: missing what to write down
+MSG_448
+--times: un número de 1 en adelante
+; --times: a number from 1 up
+MSG_449
+--uid y --groups van con create
+; --uid and --groups go with create
+MSG_450
+--uid: un número de 0 en adelante
+; --uid: a number from 0 up
+MSG_451
+faltan los grupos: user {} {} <grupos...>
+; missing the groups: user {} {} <groups...>
+MSG_452
+falta el nombre de la cuenta: user {} <nombre>
+; missing account name: user {} <name>
+MSG_453
+¿cuál? exchange {} <nombre>
+; which one? exchange {} <name>
+MSG_454
+sin el permiso de ver y manejar las commodities ({})
+; without the permission to see and control the commodities ({})
+MSG_455
+No hay commodities en marcha.
+; No commodities running.
+MSG_456
+, desactivada
+; , disabled
+MSG_457
+doble clic
+; double click
+MSG_458
+clic
+; click
+MSG_459
+sí
+; yes
+MSG_460
+ClickToFront: {}. AutoPoint: {}.
+; ClickToFront: {}. AutoPoint: {}.
+MSG_461
+no hay ninguna commodity en marcha que se llame {}
+; there is no commodity running called {}
+MSG_462
+{} no se fue: se puede parar con Break
+; {} did not quit: it can be stopped with Break
+MSG_463
+activada
+; enabled
+MSG_464
+desactivada
+; disabled
+MSG_465
+quitada
+; removed
+MSG_466
+se le pidió que enseñe su ventana
+; asked to show its window
+MSG_467
+{} va con {}
+; {} goes with {}
+MSG_468
+{} {}: puesto y guardado en {}
+; {} {}: set and saved in {}
+MSG_469
+{} {}: puesto (sin guardar)
+; {} {}: set (not saved)

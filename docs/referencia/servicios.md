@@ -805,7 +805,7 @@ llaman así desde S53 (paso 6a; antes, `Fondos`): un camino con el de antes en l
 
 **El selector de fondos** (S57, `usuario/src/bin/wallpapers.rs`, `docs/diseño/S57-selector-de-fondos.md`): un programa
 aparte que vive toda la sesión y se abre con Amiga+W (el evento `fondos`), con `request = selector <marca>` en
-`ENV:Desktop/wallpaper-request` (la fila de Ajustes > Apariencia, la orden `Wallpaper SELECTOR`). Llaves: 1 "ventanas"
+`ENV:Desktop/wallpaper-request` (la fila de Ajustes > Apariencia, la orden `Wallpaper selector`). Llaves: 1 "ventanas"
 (con capas), 2 "archivos", 3 "sesiones". Escribe, por `sesiones` (sus `AJUSTES_PROPIOS`), `Desktop/wallpaper` (al
 quedarse con uno, y el pase) y `Desktop/wallpaper-preview`, la vista previa: `image` (un fondo, o `none`), `output` (la
 pantalla; sin ella, todas) y `point` (x y, de dónde sale la transición). `fondo` la vigila: mientras hay imagen, la
@@ -819,7 +819,7 @@ Las claves del pase y del selector en `Desktop/wallpaper` (S57): `interval-order
 `interval-filter` (el filtro, como `group=blue;favorites;type=images`), `interval-screens` (`same`, o `each`: uno
 distinto en cada pantalla) y `selector-animation` (`on`, u `off` para menos movimiento). Transiciones nuevas:
 `blinds`, `diamonds`, `spiral`, `pixels`, `slide` y `curtain`. `wallpaper-request` entiende también `random` (uno al
-azar de los del pase, una vez; la orden `Wallpaper RANDOM`) y `selector` (para el selector; `fondo` no hace nada).
+azar de los del pase, una vez; la orden `Wallpaper random`) y `selector` (para el selector; `fondo` no hace nada).
 
 El compositor (rama `fondos`) no da el aviso de `frame` a una capa de fondo que no se ve: tapada por superficies opacas
 seguras (búfer sin alfa, o ventana maximizada), con la pantalla apagada (Blanker) o bloqueada. Lo da cuando se vuelve a

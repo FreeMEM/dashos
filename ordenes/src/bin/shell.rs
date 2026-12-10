@@ -42,7 +42,8 @@ use shell::resaltar::{self, Clase};
 use shell::interprete::{Interprete, Mundo, Paso};
 use shell::linea::Orden as OrdenLinea;
 use shell::protocolo as p;
-use shell::{indicador, perfil, plantilla, ruta, RC_AVISO, RC_BIEN, RC_ERROR, RC_FALLO};
+use shell::ordenes::Forma;
+use shell::{indicador, opciones, perfil, plantilla, ruta, RC_AVISO, RC_BIEN, RC_ERROR, RC_FALLO};
 use wayland::canal::{self, Juntador, TROZO_CONECTAR, TROZO_DATOS};
 use wayland::tablas::{
     dashos_menu_v1, dashos_menus_v1, dashos_tema_v1, wl_buffer, wl_callback, wl_compositor, wl_display, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool,
@@ -1126,12 +1127,6 @@ impl Mundo for MundoShell<'_> {
     }
 }
 
-/// Un argumento que es todo él una cadena entre comillas, sin ellas (para pasar a una orden interna una línea con
-/// redirecciones, tuberías o comillas sin que el Shell las atienda); si no, tal cual.
-fn entre_comillas(texto: &str) -> String {
-    shell::plantilla::trozos(texto).ok().filter(|t| t.len() == 1 && t[0].comillas).map(|t| t[0].texto.clone()).unwrap_or_else(|| String::from(texto))
-}
-
 fn nombre_de_variable(n: &str) -> bool {
     !n.is_empty() && n.len() <= 30 && n.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.' || c == '-')
 }
@@ -1652,8 +1647,12 @@ impl Shell {
     /// Las órdenes que tocan el estado del Shell. `None` si `o` no es una. Lo que escriben, en `sal`.
     fn interna(&mut self, o: &OrdenLinea, sal: &mut String) -> Option<i32> {
         let n = o.nombre.to_ascii_lowercase();
-        // La plantilla de cada una, de la tabla de todas (`shell::ordenes`). `NewShell` pasa sus argumentos tal cual.
-        let plantilla_ = shell::ordenes::interna(&n)?;
+        // Cómo toma sus argumentos cada una, de la tabla de todas (`shell::ordenes`): las propias, con opciones al
+        // estilo GNU (S54); las de AmigaDOS, con su plantilla. `NewShell` pasa sus argumentos tal cual.
+        let plantilla_ = match shell::ordenes::interna(&n)? {
+            Forma::Opciones(t) => return Some(self.interna_gnu(o, t, sal)),
+            Forma::Plantilla(p) => p,
+        };
         let plantilla_ = if n == "newshell" { "ARGS/F" } else { plantilla_ };
         let args = match plantilla::leer(plantilla_, &o.args) {
             Ok(x) => x,
@@ -1839,6 +1838,58 @@ impl Shell {
                     RC_AVISO
                 }
             }
+            "prompt" => {
+                // Sin nada, el de los ajustes; con texto, ese (con %S, %N y %R, como en AmigaDOS).
+                let texto = args.texto("PROMPT").unwrap_or("");
+                let texto = shell::plantilla::trozos(texto).ok().filter(|t| t.len() == 1).map(|t| t[0].texto.clone()).unwrap_or_else(|| String::from(texto));
+                self.p.indicador_propio = (!texto.is_empty()).then_some(texto);
+                RC_BIEN
+            }
+            "newshell" => match self.buscar("SYS:System/Shell") {
+                Ok(Hallada::Programa { ruta }) => match self.lanzar(&ruta, "Shell", &o.args, false, Fuente_::Nada, Destino::Consola, false) {
+                    Ok(_) => {
+                        // No se le atiende: no es un trabajo de este Shell.
+                        if let Some(t) = self.p.trabajos.pop() {
+                            dashos::cerrar(t.canal);
+                        }
+                        RC_BIEN
+                    }
+                    Err(e) => {
+                        self.di_linea(&format!("NewShell: {}", orden::texto_error(e)));
+                        RC_FALLO
+                    }
+                },
+                _ => {
+                    self.di_linea(orden::tr(318, "NewShell: SYS:System/Shell is missing"));
+                    RC_FALLO
+                }
+            },
+            _ => RC_BIEN,
+        })
+    }
+
+    /// S54: las internas propias, con opciones al estilo GNU (`Timing --quiet`, `Panel vertical`, `History -c`). Con
+    /// `--help`, su ayuda; un error de uso, con la pista de `--help` y 10.
+    fn interna_gnu(&mut self, o: &OrdenLinea, t: &'static opciones::Tabla, sal: &mut String) -> i32 {
+        let l = match shell::ordenes::leer_opciones(t, &o.args) {
+            Ok(l) if l.ayuda => {
+                sal.push_str(&opciones::ayuda(t, &orden::traducir));
+                return RC_BIEN;
+            }
+            Ok(l) if l.version => {
+                sal.push_str(&format!("{} (DashOS) {}\n", t.orden, env!("CARGO_PKG_VERSION")));
+                return RC_BIEN;
+            }
+            Ok(l) => l,
+            Err(e) => return self.mal_uso(o, t, &e),
+        };
+        // Las que no llevan nada más que opciones.
+        if matches!(t.orden, "cls" | "why" | "history" | "timing")
+            && let Some(x) = l.args.first()
+        {
+            return self.mal_uso(o, t, &orden::trf(338, "too many words: {} (a value with spaces goes in quotes)", &[x]));
+        }
+        match t.orden {
             "why" => {
                 let (rc, r2) = (self.p.int.rc, self.p.int.resultado2);
                 if rc == 0 {
@@ -1859,7 +1910,9 @@ impl Shell {
             }
             "completion" => {
                 // Lo que dan los complementos: la plantilla de una orden, para completar y resaltar.
-                let (orden_, plantilla_nueva) = (args.texto("COMMAND").unwrap_or(""), args.texto("TEMPLATE").unwrap_or(""));
+                let orden_ = l.args.first().map_or("", String::as_str);
+                let plantilla_nueva = l.args.get(1..).map(|v| v.join(" ")).unwrap_or_default();
+                let plantilla_nueva = plantilla_nueva.as_str();
                 if orden_.is_empty() {
                     for (k, v) in &self.p.plantillas {
                         sal.push_str(&format!("{:<16} {}\n", k, v));
@@ -1876,10 +1929,11 @@ impl Shell {
                     RC_BIEN
                 }
             }
-            "timing" if args.si("QUIET") || args.si("VERBOSE") => {
+            "timing" if l.si("quiet") || l.si("verbose") => {
                 // Con `REGISTRO`, deja de copiar la consola al registro del sistema (para una salida muy larga, que lo
                 // llenaría) o vuelve a copiarla.
-                self.registro_callado = args.si("QUIET");
+                // Si se dan las dos, vale la última (como en GNU).
+                self.registro_callado = l.opciones.iter().rev().find(|x| x.0 == "quiet" || x.0 == "verbose").is_some_and(|x| x.0 == "quiet");
                 RC_BIEN
             }
             "timing" => {
@@ -1900,8 +1954,7 @@ impl Shell {
                 // Teclea en este panel, como desde el teclado: letras, y entre ángulos las teclas con nombre (<TAB>,
                 // <INTRO>, <ESC>, <ARRIBA>, <ABAJO>, <IZQUIERDA>, <DERECHA>, <INICIO>, <FIN>, <BORRA>, <CTRL-R>...).
                 // Después dice cómo queda la línea: lo tecleado, la sugerencia entre corchetes y el menú.
-                let texto = args.texto("TEXT").unwrap_or("");
-                let texto = shell::plantilla::trozos(texto).ok().filter(|t| t.len() == 1).map(|t| t[0].texto.clone()).unwrap_or_else(|| String::from(texto));
+                let texto = l.args.join(" ");
                 let mut resto = texto.as_str();
                 while let Some(c) = resto.chars().next() {
                     let nombre = resto.strip_prefix('<').and_then(|r| r.find('>').map(|f| &r[..f]));
@@ -1955,7 +2008,7 @@ impl Shell {
             }
             "complete" => {
                 // Lo que daría Tab al final de esa línea (para verlo desde un guion).
-                let linea_ = entre_comillas(args.texto("LINE").unwrap_or(""));
+                let linea_ = l.args.join(" ");
                 let c = completar::completar(&linea_, linea_.len(), &mut FuenteShell { shell: self });
                 let muestras: Vec<&str> = c.candidatos.iter().map(|x| x.muestra.as_str()).collect();
                 sal.push_str(&format!("{}{}\n", muestras.join("  "), if c.mas { "  ..." } else { "" }));
@@ -1964,7 +2017,7 @@ impl Shell {
             "highlight" => {
                 // La clase de cada letra de esa línea: o una orden que existe, x una que no, c una cadena, a una sin
                 // cerrar, r una ruta que existe, + un operador, v una variable, k una palabra de la plantilla.
-                let linea_ = entre_comillas(args.texto("LINE").unwrap_or(""));
+                let linea_ = l.args.join(" ");
                 self.cupo_de_miradas = 64;
                 let clases = resaltar::resaltar(&linea_, &mut MiraShell { shell: self });
                 let letras: String = clases
@@ -1986,7 +2039,7 @@ impl Shell {
                 RC_BIEN
             }
             "history" => {
-                if args.si("CLEAR") {
+                if l.si("clear") {
                     self.p.consola.editor.historial.borrar();
                     if self.ventana.is_some() {
                         let _ = self.escribir_fichero(HISTORIAL, b"", false);
@@ -2000,29 +2053,30 @@ impl Shell {
                 }
                 RC_BIEN
             }
-            "prompt" => {
-                // Sin nada, el de los ajustes; con texto, ese (con %S, %N y %R, como en AmigaDOS).
-                let texto = args.texto("PROMPT").unwrap_or("");
-                let texto = shell::plantilla::trozos(texto).ok().filter(|t| t.len() == 1).map(|t| t[0].texto.clone()).unwrap_or_else(|| String::from(texto));
-                self.p.indicador_propio = (!texto.is_empty()).then_some(texto);
-                RC_BIEN
-            }
             "panel" => {
                 // Lo mismo que las teclas: partir el panel, abrir una pestaña, cerrar este, pasar al siguiente.
+                let sub = match l.args.as_slice() {
+                    [] => "horizontal",
+                    [x] => match opciones::suborden(t, x) {
+                        Some(s) => s.nombre,
+                        None => return self.mal_uso(o, t, &orden::trf(80, "unknown command: {}", &[x])),
+                    },
+                    [_, x, ..] => return self.mal_uso(o, t, &orden::trf(338, "too many words: {} (a value with spaces goes in quotes)", &[x])),
+                };
                 if self.ventana.is_none() {
                     self.di_linea(orden::tr(316, "Panel: this Shell has no window"));
                     RC_AVISO
-                } else if args.si("CLOSE") {
+                } else if sub == "close" {
                     self.p.salir = Some(self.p.int.rc);
                     RC_BIEN
-                } else if args.si("NEXT") {
+                } else if sub == "next" {
                     let ids = self.disp.paneles_de(self.disp.pestana());
                     let k = ids.iter().position(|&x| x == self.disp.activo()).map_or(0, |k| (k + 1) % ids.len().max(1));
                     if let Some(&id) = ids.get(k) {
                         self.disp.activar(id);
                     }
                     RC_BIEN
-                } else if self.abrir_panel(args.si("VERTICAL"), args.si("TAB")) {
+                } else if self.abrir_panel(sub == "vertical", sub == "tab") {
                     sal.push_str(&format!("{} paneles en {} pestañas\n", self.disp.todos().len(), self.disp.pestanas()));
                     RC_BIEN
                 } else {
@@ -2030,27 +2084,15 @@ impl Shell {
                     RC_AVISO
                 }
             }
-            "newshell" => match self.buscar("SYS:System/Shell") {
-                Ok(Hallada::Programa { ruta }) => match self.lanzar(&ruta, "Shell", &o.args, false, Fuente_::Nada, Destino::Consola, false) {
-                    Ok(_) => {
-                        // No se le atiende: no es un trabajo de este Shell.
-                        if let Some(t) = self.p.trabajos.pop() {
-                            dashos::cerrar(t.canal);
-                        }
-                        RC_BIEN
-                    }
-                    Err(e) => {
-                        self.di_linea(&format!("NewShell: {}", orden::texto_error(e)));
-                        RC_FALLO
-                    }
-                },
-                _ => {
-                    self.di_linea(orden::tr(318, "NewShell: SYS:System/Shell is missing"));
-                    RC_FALLO
-                }
-            },
             _ => RC_BIEN,
-        })
+        }
+    }
+
+    /// S54: un error de uso de una interna propia, con la pista de `--help` debajo, como GNU. Da 10.
+    fn mal_uso(&mut self, o: &OrdenLinea, t: &opciones::Tabla, texto: &str) -> i32 {
+        self.di_linea(&format!("{}: {}", o.nombre, texto));
+        self.di_linea(&orden::trf(42, "Try \"{} --help\" for more information.", &[&t.orden]));
+        RC_ERROR
     }
 
     /// La ruta de `ruta_` con el nombre del volumen donde está de verdad (`C:Dir` es `SYS:C/Dir`).

@@ -81,3 +81,56 @@ Hangar cuando publique `aarch64-dashos`: bitácora de Paq, "Para la sesión de H
 - **Los errores llevan el nombre de la orden como las demás de DashOS** (`Paq: opción desconocida: --x`), y debajo
   `Prueba "paq --help".`
 - **`--version`** dice `paq (DashOS) <versión de las órdenes>`, como `Version`.
+
+## Paso 3: el inventario (2026-12-10)
+
+Las órdenes que hay hoy y qué les toca. Las de AmigaDOS 3.1 se quedan con su plantilla de `ReadArgs`; las propias
+pasan a opciones al estilo GNU.
+
+| Dónde | De AmigaDOS 3.1 (se quedan) | Propias (pasan a GNU) |
+| --- | --- | --- |
+| `SYS:C/Commands` (`ordenes/src/base/`) | `Ask`, `Assign`, `Cd`, `Copy`, `Date`, `Delete`, `Dir`, `Echo`, `Filenote`, `Info`, `List`, `MakeDir`, `Protect`, `Rename`, `Type`, `Version`, `Wait` | `Admin`, `Install`, `Log`, `Open`, `Permission`, `Setting` (ya con opciones GNU desde S56, paso 1a), `User`, `Wallpaper` |
+| Programas sueltos (`ordenes/src/bin/`) | | `Paq` (hecha, paso 2), `Exchange` y `FKey` (las commodities son de AmigaOS, pero su uso desde el Shell, `Exchange LIST`, `FKey LIST`, es de DashOS) |
+| Internas del Shell | `Alias`, `Break`, `Get`, `GetEnv`, `NewShell`, `Path`, `Prompt`, `Run`, `Set`, `SetEnv`, `Status`, `Unalias`, `Unset`, `UnsetEnv`, `Which` | `Cls`, `Complete`, `Completion`, `Highlight`, `History`, `Panel`, `Timing`, `TypeText`, `Why` |
+| De control del Shell | `Else`, `EndCLI`, `EndIf`, `EndShell`, `EndSkip`, `Execute`, `FailAt`, `If`, `Lab`, `Quit`, `Skip` | |
+
+- `ordenes/src/bin/sueltas/` no trae órdenes nuevas: es cada orden de `SYS:C/Commands` en su programa (con
+  `DASHOS_ORDENES_SUELTAS=1`), con el mismo código.
+- `Zone` no existe como orden: la zona horaria es `Setting zone` (S56, paso 1a).
+- `SYS:System/Shell` con `FROM`, `LOG`, `NOSTARTUP` y `COMMAND` se queda: es lo que le pasan `NewShell` y `Run`, no una
+  orden que se teclee.
+
+## Hecho: paso 3 (2026-12-10)
+
+Todas las órdenes propias del inventario tienen `--help`/`-h`, `--version`, y ante un error dicen la pista
+(`Try "orden --help" for more information.`) y acaban con 10. Lo que las lanza por dentro (los guiones de prueba de
+`tools/`, `disco_archivos.py`) usa la forma nueva. Y `Setting` sabe del cursor de Ajustes > Apariencia (PR #166):
+`cursor` (`amiga`, `theme` o un tema Xcursor instalado) y `cursor-size` (`normal`, `large`, `huge`).
+
+### Elegido al implementar
+
+- **El lector y las tablas, en el crate `shell`** (`shell::opciones` y `shell::ordenes`): así Tab y el resaltado saben
+  de cada `--opción` y de cada suborden sin cargar la orden. Cada orden de la lista es `Forma::Plantilla` (las de
+  AmigaDOS, su plantilla de `ReadArgs`) o `Forma::Opciones` (su tabla GNU). `Completion` sigue registrando plantillas
+  de `ReadArgs` para órdenes de fuera; una opción GNU se puede escribir ahí como `--quiet/S`.
+- **Tab ofrece las `--largas` solo si lo tecleado empieza por `-`**, y las subórdenes siempre (sus alias, no). Las
+  cortas (`-s`) se resaltan pero no se ofrecen.
+- **Las subórdenes no distinguen mayúsculas**: `User LIST`, `Panel VERTICAL`, `Permission GRANT` o `Wallpaper
+  SELECTOR` siguen valiendo. Las palabras clave de antes (`QUIET`, `WAIT`, `LAST`...) pasan a opciones (`--quiet`,
+  `--wait`, `-n`...). `Setting` sigue aceptando `SAVE`, `LIST` y `DMS <fichero>`, que usan guiones viejos.
+- **`User`**: los grupos al crear con `-G grupo1,grupo2`, y `join`/`leave` para meter y sacar (lo de `+grupo` y
+  `-grupo` ya no: `-admin` se leería como una opción). El número, con `--uid`.
+- **`Log note <texto>`** apunta; sin `note`, lee. `--reason` y `--times` van solo con `note`; las de leer, solo sin él.
+- **`Install`**: los modos en inglés (`free-space`, `whole-disk`, `reinstall`, `shrink`); los de antes en castellano
+  siguen valiendo. `--dashos-first` en vez de la palabra `dashos-primero` al final (que también vale).
+- **`Exchange`**: lo que dice en el Shell, en inglés con catálogo. Su ventana sigue en castellano, sin catálogo aún.
+- **`FKey`** entra (`--list`), aunque las commodities son de AmigaOS: su uso desde el Shell es de DashOS.
+- **El cursor en `Setting`** escribe lo mismo que Ajustes: `amiga` y `normal` quitan su línea; un tema instalado es un
+  cajón de `Home:Icons` o `SYS:Icons` con `cursors` dentro, y pone `cursor = installed` y `cursor-theme = <tema>`.
+  Leerlo dice el nombre del tema.
+
+### Queda
+
+- La ventana de `Exchange`, en castellano sin catálogo.
+- Los nombres de los ficheros del registro (`seguridad`, `programas`...) y las palabras del servicio del instalador
+  siguen en castellano por dentro; la orden los traduce donde hace falta.

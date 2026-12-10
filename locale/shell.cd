@@ -288,7 +288,7 @@ MSG_144 (144//)
 MSG_145 (145//)
 Installed {}: {} (from {}), in directory {}
 MSG_146 (146//)
-missing program: Open <program>
+missing program: open <program>
 MSG_147 (147//)
 {}: only installed programs (SYS:Programs) open sandboxed; a loose one, not yet
 MSG_148 (148//)
@@ -336,7 +336,7 @@ where menus go: window (in each window) or bar (at the top, like the Amiga)
 MSG_169 (169//)
 the time zone (of the machine)
 MSG_170 (170//)
-{}: there is no setting with that name (Setting LIST shows them; or file.key)
+{}: there is no setting with that name (setting --list shows them; or file.key)
 MSG_171 (171//)
 {}: not valid as file.key (the file, inside ENV:; the key, letters, digits, _ and -)
 MSG_172 (172//)
@@ -356,7 +356,7 @@ MSG_178 (178//)
 MSG_179 (179//)
 {} is not valid: {}
 MSG_180 (180//)
-Settings (Setting <name> <value> puts it in ENV:; with SAVE, also in ENVARC:):
+Settings (setting <name> <value> puts it in ENV:; with --save, also in ENVARC:):
 MSG_181 (181//)
 (default)
 MSG_182 (182//)
@@ -444,7 +444,7 @@ MSG_223 (223//)
 MSG_224 (224//)
 the one for all
 MSG_225 (225//)
-{} is not a valid wallpaper (Wallpaper LIST shows the ones there are)
+{} is not a valid wallpaper (wallpaper list shows the ones there are)
 MSG_226 (226//)
 Warning: {} cannot be seen from here; setting it anyway
 MSG_227 (227//)
@@ -471,8 +471,6 @@ MSG_237 (237//)
 Not installing: sesiones is not answering.
 MSG_238 (238//)
 Installing (do not turn off the computer) ...
-MSG_239 (239//)
-Missing what to do: hueco, disco-entero, reinstalar or encoger <partition>.
 MSG_240 (240//)
 No: {}
 MSG_241 (241//)
@@ -491,10 +489,6 @@ MSG_247 (247//)
 bytes
 MSG_248 (248//)
 Directory \"{}\"
-MSG_249 (249//)
-GRANT or REVOKE, not both
-MSG_250 (250//)
-missing program and permission: Permission {} program permission
 MSG_251 (251//)
 \"{}\" or \"{}\" is not a valid name
 MSG_252 (252//)
@@ -525,16 +519,12 @@ MSG_264 (264//)
 there is no log \"{}\"; there are logs of {}
 MSG_265 (265//)
 reading everyone's log needs an administrator password, and it was not given
-MSG_266 (266//)
-LAST: a number from 0 up
 MSG_267 (267//)
 {}: cannot be read ({})
 MSG_268 (268//)
 Nothing in the log matches that.
 MSG_269 (269//)
 Nothing in the log.
-MSG_270 (270//)
-NOTE: missing what to write down
 MSG_271 (271//)
 not written down ({})
 MSG_272 (272//)
@@ -561,14 +551,6 @@ MSG_282 (282//)
   deleted: can be restored until {}
 MSG_283 (283//)
 there is no account \"{}\"
-MSG_284 (284//)
-the full name, in quotes: User CREATE {} \"{}\"
-MSG_285 (285//)
-groups go with + (add) or - (remove): User GROUPS {} +photos -admin
-MSG_286 (286//)
-missing account name: User {} name
-MSG_287 (287//)
-\"{}\" is not LIST, CREATE, DELETE, RESTORE, GROUPS or PASSWORD
 MSG_288 (288//)
 nothing done: {}
 MSG_289 (289//)
@@ -671,3 +653,265 @@ MSG_337 (337//)
 zone: sesiones is not answering. Nothing was changed
 MSG_338 (338//)
 too many words: {} (a value with spaces goes in quotes)
+MSG_339 (339//)
+[options] [ACTIONS...]
+MSG_340 (340//)
+Asks an administrator to confirm a batch of actions (check, \"kill <process>\", log), in the system window.
+MSG_341 (341//)
+also the actions of FILE, one per line
+MSG_342 (342//)
+[options] PROGRAM
+MSG_343 (343//)
+Opens an installed program sandboxed, as with a double click (only SYS:, its PROGDIR: and Home:Apps/<program>).
+MSG_344 (344//)
+do not finish until the program finishes
+MSG_345 (345//)
+[COMMAND | IMAGE] [options]
+MSG_346 (346//)
+The desktop wallpaper: the wallpaper tool, the list, or an image (Home:Wallpapers/x.png, SYS:Wallpapers/x.png, animated:aurora) and its settings.
+MSG_347 (347//)
+open the wallpaper tool (also with nothing)
+MSG_348 (348//)
+close the wallpaper tool
+MSG_349 (349//)
+the wallpapers there are and the settings in use
+MSG_350 (350//)
+the next one of the slideshow
+MSG_351 (351//)
+a random one of the slideshow
+MSG_352 (352//)
+the wallpaper selector (the one of Amiga+W)
+MSG_353 (353//)
+the image only for dark mode
+MSG_354 (354//)
+the image only for light mode
+MSG_355 (355//)
+the image only for that screen (DASHOS-2)
+MSG_356 (356//)
+fill, fit, center, tile or stretch
+MSG_357 (357//)
+none, fade, wipe, circle, dissolve, random, blinds, diamonds, spiral, pixels, slide or curtain
+MSG_358 (358//)
+how long the transition lasts, in ms (100 to 5000)
+MSG_359 (359//)
+minutes between wallpapers of the slideshow (0, no slideshow)
+MSG_360 (360//)
+over an image: none, fireflies, snow or aurora
+MSG_361 (361//)
+the CPU cap of an animated wallpaper, % of a core (1 to 50)
+MSG_362 (362//)
+[options] [DISK MODE [PARTITION]]
+MSG_363 (363//)
+The DashOS installer (live only): the disks, the plan for one (MODE: free-space, whole-disk, reinstall or shrink <partition>), or installing with a saved plan.
+MSG_364 (364//)
+install with the plan saved in FILE (asks an administrator)
+MSG_365 (365//)
+on the Pi 5 next to Linux: DashOS starts by default, not Linux
+MSG_366 (366//)
+[COMMAND] [PROGRAM PERMISSION]
+MSG_367 (367//)
+What your programs may do. Granting and revoking is confirmed in the system window.
+MSG_368 (368//)
+what your programs have been granted (also with nothing)
+MSG_369 (369//)
+<program> <permission>
+MSG_370 (370//)
+grant a permission to a program
+MSG_371 (371//)
+revoke a permission from a program
+MSG_372 (372//)
+[note TEXT...] [options]
+MSG_373 (373//)
+The system log: yours and the system's (everyone's, with an administrator), by time; or write down a line.
+MSG_374 (374//)
+<text...>
+MSG_375 (375//)
+write down a line in the programs log
+MSG_376 (376//)
+only the lines of that program
+MSG_377 (377//)
+only that class (with note: the class of the line, for system programs)
+MSG_378 (378//)
+from that date on (2026-11-16, \"2026-11-16 09\")
+MSG_379 (379//)
+up to that date
+MSG_380 (380//)
+the last N lines (40; 10 with --follow)
+MSG_381 (381//)
+only one log: seguridad, sistema, programas, dominio-red or consola
+MSG_382 (382//)
+everyone's log (asks an administrator)
+MSG_383 (383//)
+keep showing the lines that arrive (Ctrl-C to stop)
+MSG_384 (384//)
+with note: why
+MSG_385 (385//)
+with note: the same line N times (to test the rate limit)
+MSG_386 (386//)
+[COMMAND] [options] [NAME...]
+MSG_387 (387//)
+The user accounts. Seeing them is free; changing them asks an administrator in the system window.
+MSG_388 (388//)
+[name]
+MSG_389 (389//)
+the accounts, their groups and whether they are deleted (also with nothing)
+MSG_390 (390//)
+<name> [\"full name\"]
+MSG_391 (391//)
+a new account with its encrypted Home: (the password, in the system window)
+MSG_392 (392//)
+<name>
+MSG_393 (393//)
+delete an account (it can be restored for some days)
+MSG_394 (394//)
+bring a deleted account back
+MSG_395 (395//)
+the groups of an account
+MSG_396 (396//)
+<name> <groups...>
+MSG_397 (397//)
+put an account in groups
+MSG_398 (398//)
+take an account out of groups
+MSG_399 (399//)
+change your own password (in the system window)
+MSG_400 (400//)
+with create: the account number (if not, the next free one)
+MSG_401 (401//)
+with create: also in these groups (separated by commas)
+MSG_402 (402//)
+[COMMAND] [NAME | VALUE]
+MSG_403 (403//)
+The commodities running: list them and control them. Without a Shell, its window.
+MSG_404 (404//)
+each commodity, its keys and the two settings (also with nothing)
+MSG_405 (405//)
+enable a commodity
+MSG_406 (406//)
+disable a commodity
+MSG_407 (407//)
+ask a commodity to show its window
+MSG_408 (408//)
+ask a commodity to quit
+MSG_409 (409//)
+bring a window to the front with a click or a double click (saved)
+MSG_410 (410//)
+activate the window under the pointer (saved)
+MSG_411 (411//)
+[options]
+MSG_412 (412//)
+Keys that start programs (Home:Prefs/FKey). Without options it stays running.
+MSG_413 (413//)
+show the keys it would read, without setting them
+MSG_414 (414//)
+Clears this Shell panel.
+MSG_415 (415//)
+[--] LINE
+MSG_416 (416//)
+Says what Tab would offer at the end of LINE (to see it from a script).
+MSG_417 (417//)
+[COMMAND [TEMPLATE]]
+MSG_418 (418//)
+The template of a command for Tab and the highlighting, as in ReadArgs (FILE/A,QUIET/S; GNU options as --quiet/S). Without a command, the ones given.
+MSG_419 (419//)
+The class of each letter of LINE as it is highlighted: o command, x unknown command, c string, a unclosed string, r path, + operator, v variable, k keyword, ; comment.
+MSG_420 (420//)
+The lines typed in this Shell (ENVARC:Shell/History).
+MSG_421 (421//)
+clear the history, also on the disk
+MSG_422 (422//)
+[COMMAND]
+MSG_423 (423//)
+The panels of this Shell window, as with the keys.
+MSG_424 (424//)
+split this panel, one above the other (also with nothing)
+MSG_425 (425//)
+split this panel, side by side
+MSG_426 (426//)
+a new tab
+MSG_427 (427//)
+close this panel
+MSG_428 (428//)
+go to the next panel
+MSG_429 (429//)
+What the console has cost since the last time it was asked.
+MSG_430 (430//)
+stop copying the console to the system log (for a very long output)
+MSG_431 (431//)
+copy the console to the system log again
+MSG_432 (432//)
+[--] TEXT
+MSG_433 (433//)
+Types TEXT in this panel as from the keyboard (<TAB>, <INTRO>, <ESC>, <ARRIBA>, <CTRL-R>...) and says how the line looks.
+MSG_434 (434//)
+Says how the last command finished.
+MSG_435 (435//)
+the pointer: amiga, theme (with the accent) or an installed Xcursor theme (in Icons/)
+MSG_436 (436//)
+the size of the pointer: normal, large or huge
+MSG_437 (437//)
+installed goes with the name of the theme: setting cursor <theme> (installed: {})
+MSG_438 (438//)
+{} is not valid: amiga, theme or an installed cursor theme (installed: {})
+MSG_439 (439//)
+the options go with an image or a setting, not with a command
+MSG_440 (440//)
+--dark, --light and --screen go with an image; --save, with an image or a setting
+MSG_441 (441//)
+--plan goes alone, without a disk
+MSG_442 (442//)
+missing what to do: free-space, whole-disk, reinstall or shrink <partition>
+MSG_443 (443//)
+missing program and permission: permission {} <program> <permission>
+MSG_444 (444//)
+--{} goes with note
+MSG_445 (445//)
+--lines: a number from 0 up
+MSG_446 (446//)
+--{} does not go with note
+MSG_447 (447//)
+note: missing what to write down
+MSG_448 (448//)
+--times: a number from 1 up
+MSG_449 (449//)
+--uid and --groups go with create
+MSG_450 (450//)
+--uid: a number from 0 up
+MSG_451 (451//)
+missing the groups: user {} {} <groups...>
+MSG_452 (452//)
+missing account name: user {} <name>
+MSG_453 (453//)
+which one? exchange {} <name>
+MSG_454 (454//)
+without the permission to see and control the commodities ({})
+MSG_455 (455//)
+No commodities running.
+MSG_456 (456//)
+, disabled
+MSG_457 (457//)
+double click
+MSG_458 (458//)
+click
+MSG_459 (459//)
+yes
+MSG_460 (460//)
+ClickToFront: {}. AutoPoint: {}.
+MSG_461 (461//)
+there is no commodity running called {}
+MSG_462 (462//)
+{} did not quit: it can be stopped with Break
+MSG_463 (463//)
+enabled
+MSG_464 (464//)
+disabled
+MSG_465 (465//)
+removed
+MSG_466 (466//)
+asked to show its window
+MSG_467 (467//)
+{} goes with {}
+MSG_468 (468//)
+{} {}: set and saved in {}
+MSG_469 (469//)
+{} {}: set (not saved)

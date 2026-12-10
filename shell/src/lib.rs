@@ -9,6 +9,7 @@
 //! - `consola`: el texto de la ventana (líneas, desplazamiento, selección) y el editor de la línea, con su historial.
 //! - `protocolo`: lo que hablan una orden y el Shell que la lanza.
 //! - `textos`: los textos para la persona, por catálogo (S53, fase 3).
+//! - `opciones`: las opciones al estilo GNU de las órdenes propias (S54): `-q`, `--home`, `--help`...
 
 #![no_std]
 
@@ -21,6 +22,7 @@ pub mod historial;
 pub mod indicador;
 pub mod interprete;
 pub mod linea;
+pub mod opciones;
 pub mod ordenes;
 pub mod paneles;
 pub mod patron;

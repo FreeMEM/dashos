@@ -221,14 +221,14 @@ pub fn completar(linea: &str, cursor: usize, f: &mut dyn Fuente) -> Completado {
         }
         Contexto::Orden | Contexto::Redireccion => rutas(f, &prefijo, con_comillas, &mut candidatos),
         Contexto::Argumento { orden, anterior } => {
-            let plantilla = ordenes::plantilla(orden).map(String::from).or_else(|| f.plantilla(orden));
-            let palabras = plantilla.as_deref().map(ordenes::palabras).unwrap_or_default();
+            let palabras = ordenes::palabras_de(orden).or_else(|| f.plantilla(orden).map(|p| ordenes::palabras(&p))).unwrap_or_default();
             // Tras una palabra que pide valor (`TO`, `EXISTS`), lo que toca es el valor.
             let pide_valor = anterior.as_ref().is_some_and(|a| palabras.iter().any(|p| !p.interruptor && p.clave && p.nombre.eq_ignore_ascii_case(a)));
             rutas(f, &prefijo, con_comillas, &mut candidatos);
             if !pide_valor && !con_comillas && !prefijo.contains([':', '/']) {
                 for p in &palabras {
-                    if p.se_ofrece && empieza(&p.nombre, &prefijo) {
+                    // Las opciones al estilo GNU (`--save`), solo cuando se empieza a escribir una (con su guion).
+                    if p.se_ofrece && empieza(&p.nombre, &prefijo) && (!p.nombre.starts_with('-') || prefijo.starts_with('-')) {
                         candidatos.push(Candidato { texto: p.nombre.clone(), muestra: p.nombre.clone(), cajon: false, entero: true });
                     }
                 }
@@ -329,6 +329,20 @@ mod pruebas {
         assert_eq!(c("mi-orden x SALIDA Do").0, ["Documentos/"]);
         // Una orden sin plantilla conocida: rutas.
         assert_eq!(c("ls D").0, ["Descargas/", "Documentos/"]);
+    }
+
+    #[test]
+    fn opciones_gnu() {
+        // S54: las largas de una orden propia, cuando se empieza a escribir una.
+        assert_eq!(c("Setting --s").0, ["--save"]);
+        assert_eq!(c("setting language x --"), (vec!["--dms".to_string(), "--help".into(), "--list".into(), "--save".into(), "--version".into()], "setting language x --".to_string()));
+        // Sin guion, ni una opción: las rutas (y las subórdenes).
+        assert!(!c("Setting ").0.iter().any(|x| x.starts_with('-')));
+        assert_eq!(c("paq inst").0, ["install"]);
+        assert_eq!(c("Panel v").0, ["vertical"]);
+        // Tras una que pide valor, el valor.
+        assert_eq!(c("Setting --dms no").0, ["nota.txt"]);
+        assert!(c("Setting --dms --").0.is_empty());
     }
 
     #[test]

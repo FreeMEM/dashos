@@ -83,7 +83,7 @@ pub fn resaltar(linea: &str, m: &mut dyn Mira) -> Vec<Clase> {
                 None => Clase::Normal,
             };
             pintar(desde, hasta, clase);
-            palabras = ordenes::plantilla(&texto).map(String::from).or_else(|| m.plantilla(&texto)).map(|p| ordenes::palabras(&p)).unwrap_or_default();
+            palabras = ordenes::palabras_de(&texto).or_else(|| m.plantilla(&texto).map(|p| ordenes::palabras(&p))).unwrap_or_default();
             orden = Some(texto);
             continue;
         } else if comillas % 2 == 1 {
@@ -195,6 +195,13 @@ mod pruebas {
         assert_eq!(r("Dir | nada x"), "ooo.+.xxxx..");
         // Letras de varios bytes: una clase por letra.
         assert_eq!(r("Echo ñandú $año"), "oooo.......vvvv");
+    }
+
+    #[test]
+    fn opciones_gnu() {
+        // S54: las de una orden propia, largas y cortas, también con el valor pegado; y sus subórdenes.
+        assert_eq!(r("Setting --save -s --dms=a --nada"), "xxxxxxx.kkkkkk.kk.kkkkk.........");
+        assert_eq!(r("paq install -n --home"), "xxx.kkkkkkk.kk.kkkkkk");
     }
 
     #[test]

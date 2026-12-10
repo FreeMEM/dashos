@@ -12,7 +12,7 @@ Uso (lo lanza `tools/prueba_uefi.sh` con SELECTOR_CAPTURAS=prefijo): guion_selec
 6. F: favorito. Otra flecha, la vista previa, e Intro: se queda con él (PREFIJO.7-elegido): `ENV:Desktop/wallpaper`
    cambia (lo dice el selector) y `fondo` lo pinta y se queda con él al acabar la vista previa.
 7. Otra vez Amiga+W, una flecha y Esc: vuelve al de antes sin cambiar nada (PREFIJO.8-vuelve).
-8. Desde Ajustes no (lo prueba la fila de Apariencia en otra prueba): la orden `Wallpaper SELECTOR` desde un Shell lo
+8. Desde Ajustes no (lo prueba la fila de Apariencia en otra prueba): la orden `Wallpaper selector` desde un Shell lo
    abre (PREFIJO.9-desde-shell) y R pone uno al azar en vista previa; Esc.
 
 Lo que hace, con la hora, en PREFIJO.guion.txt. Las capturas, en PNG.
@@ -251,12 +251,12 @@ def principal():
     esperar(r"\[wallpapers\] back, nothing changed", 10, marca)
     esperar(r"\[fondo\] vista previa del selector: acabada; se queda", 15, marca)
     capturar("8-vuelve", 2.5)
-    # 8. Desde el Shell: `Wallpaper SELECTOR`, y R (al azar).
+    # 8. Desde el Shell: `Wallpaper selector`, y R (al azar).
     marca = len(texto())
     if lanzar("shell") and esperar(r"\[shell\] ventana en pantalla", 60, marca):
         time.sleep(2)
         marca = len(texto())
-        teclear("Wallpaper SELECTOR")
+        teclear("Wallpaper selector")
         if esperar(r"\[wallpapers\] asked to open", 20, marca):
             esperar(r"\[wallpapers\] view \w+:", 20, marca)
             capturar("9-desde-shell", 1.5)

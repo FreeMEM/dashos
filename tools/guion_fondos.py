@@ -206,10 +206,10 @@ def principal():
     capturar("0-escritorio", 1)
     # 2. Las transiciones, de 2 s, una tras otra.
     pasos = [("circle", "SYS:Wallpapers/mar.png"), ("wipe", "atardecer.png"), ("fade", "ondas.png"), ("dissolve", "SYS:Wallpapers/mar.png")]
-    lineas = ["Wallpaper DURATION 2000"]
+    lineas = ["Wallpaper --duration 2000"]
     for clase, fondo in pasos:
-        lineas += [f"Wallpaper TRANSITION {clase}", "Wait 2", f"Wallpaper {fondo}", "Wait 6"]
-    lineas += ["Wallpaper DURATION 900", "Wallpaper TRANSITION circle"]
+        lineas += [f"Wallpaper --transition {clase}", "Wait 2", f"Wallpaper {fondo}", "Wait 6"]
+    lineas += ["Wallpaper --duration 900", "Wallpaper --transition circle"]
     marca = len(texto())
     guion_shell("t", lineas)
     rafagas = []
@@ -270,7 +270,7 @@ def principal():
     lineas = ["Wallpaper atardecer.png", "Wait 25"]
     for a in animados:
         lineas += [f"Wallpaper animated:{a}", "Wait 25"]
-    lineas += ["Wallpaper SYS:Wallpapers/mar.png", "Wait 25", "Wallpaper EFFECT snow", "Wallpaper atardecer.png", "Wait 25", "Wallpaper EFFECT none", "Wallpaper animated:aurora"]
+    lineas += ["Wallpaper SYS:Wallpapers/mar.png", "Wait 25", "Wallpaper --effect snow", "Wallpaper atardecer.png", "Wait 25", "Wallpaper --effect none", "Wallpaper animated:aurora"]
     marca = len(texto())
     guion_shell("m", lineas)
     ir_a(ANCHO - 10, 5)

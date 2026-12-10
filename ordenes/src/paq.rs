@@ -25,7 +25,7 @@ use pkg2::plan::Maquina;
 
 use crate::{Archivos, Orden, Sistema, di, tr, trf};
 
-use crate::opciones::{self as op, Opcion, Suborden};
+use crate::opciones as op;
 
 /// La red, para los repositorios `http://`.
 #[path = "paq_red.rs"]
@@ -34,34 +34,7 @@ pub mod red;
 /// S54: las subórdenes y las opciones, al estilo de apt (`paq install --home x`). De aquí salen el reparto y la ayuda.
 /// Los nombres, en inglés, como las demás órdenes del Shell (lo pidió el usuario, 2026-12-09); lo que dice, en el
 /// idioma del sistema.
-pub const TABLA: op::Tabla = op::Tabla {
-    orden: "paq",
-    uso: op::tr(52, "<command> [options] [names...]"),
-    resumen: op::tr(53, "Paq, the DashOS package manager."),
-    subordenes: &[
-        Suborden { nombre: "install", alias: &["in"], args: op::tr(54, "<names...>"), ayuda: op::tr(55, "install packages") },
-        Suborden { nombre: "remove", alias: &["rm"], args: op::tr(54, "<names...>"), ayuda: op::tr(56, "remove packages and anything no longer needed") },
-        Suborden { nombre: "search", alias: &["se"], args: op::tr(57, "[text]"), ayuda: op::tr(58, "search the repositories") },
-        Suborden { nombre: "info", alias: &[], args: op::tr(54, "<names...>"), ayuda: op::tr(59, "show a package's version, permissions and files") },
-        Suborden { nombre: "list", alias: &["ls"], args: op::sin_traducir(""), ayuda: op::tr(60, "list what you installed, in DashOS and in the Linux box") },
-        Suborden { nombre: "update", alias: &[], args: op::sin_traducir(""), ayuda: op::tr(61, "read the indexes and count the available upgrades") },
-        Suborden { nombre: "upgrade", alias: &["up"], args: op::sin_traducir(""), ayuda: op::tr(62, "upgrade what is installed") },
-        Suborden { nombre: "generations", alias: &["gen"], args: op::sin_traducir(""), ayuda: op::tr(63, "list the generations") },
-        Suborden { nombre: "rollback", alias: &["back"], args: op::sin_traducir("[N]"), ayuda: op::tr(64, "go back to the previous generation, or to generation N") },
-        Suborden { nombre: "clean", alias: &[], args: op::sin_traducir(""), ayuda: op::tr(65, "delete old versions (keeps the current and the previous one)") },
-        Suborden { nombre: "repos", alias: &[], args: op::sin_traducir(""), ayuda: op::tr(66, "list the repositories") },
-        Suborden { nombre: "keys", alias: &[], args: op::sin_traducir(""), ayuda: op::tr(67, "list the trusted keys") },
-        Suborden { nombre: "help", alias: &[], args: op::sin_traducir(""), ayuda: op::tr(68, "show this help") },
-    ],
-    opciones: &[
-        Opcion { corta: None, larga: "home", valor: "", ayuda: op::tr(69, "just for you (Home:Packages), no administrator needed") },
-        Opcion { corta: None, larga: "linux", valor: "", ayuda: op::tr(70, "with install and remove: in the Linux box (pacman)") },
-        Opcion { corta: Some('a'), larga: "all", valor: "", ayuda: op::tr(71, "with clean: keep only the current generation") },
-        Opcion { corta: Some('n'), larga: "dry-run", valor: "", ayuda: op::tr(72, "show the plan and change nothing") },
-        Opcion { corta: Some('q'), larga: "quiet", valor: "", ayuda: op::tr(73, "no plan: only the warnings and the result") },
-        Opcion { corta: Some('y'), larga: "yes", valor: "", ayuda: op::tr(74, "not needed: Paq never asks in the terminal (like apt -y)") },
-    ],
-};
+pub const TABLA: op::Tabla = shell::ordenes::PAQ;
 
 // ---------------------------------------------------------------------------------------------------------------
 // El disco de DashOS.
