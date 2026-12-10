@@ -82,19 +82,29 @@ pub enum Tipo {
     Uno(&'static [&'static str]),
 }
 
+/// S53, fase 3: un texto del registro que se ve en el editor de la barra (Ajustes > Barra): su número en el catálogo
+/// del centro y el texto en inglés. Aquí solo se guarda; lo traduce quien lo enseña (`barra_editor::visto`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Texto(pub u32, pub &'static str);
+
+/// Un `Texto` (el número lo pone `tools/catalogo.py numerar`, como los `tr` de los programas: se escribe 0).
+const fn tr(numero: u32, ingles: &'static str) -> Texto {
+    Texto(numero, ingles)
+}
+
 /// Una opción de un widget: su clave en el fichero, la de DMS, el nombre que se ve, su tipo y lo de serie (el de DMS).
 #[derive(Clone, Copy, Debug)]
 pub struct Opcion {
     pub clave: &'static str,
     pub dms: &'static str,
-    pub nombre: &'static str,
+    pub nombre: Texto,
     pub tipo: Tipo,
     pub serie: &'static str,
     /// Para `Uno`: cómo se llaman en DMS los valores (en el orden de `Tipo::Uno`).
     pub dms_valores: &'static [&'static str],
 }
 
-const fn si_no(clave: &'static str, dms: &'static str, nombre: &'static str, serie: bool) -> Opcion {
+const fn si_no(clave: &'static str, dms: &'static str, nombre: Texto, serie: bool) -> Opcion {
     Opcion { clave, dms, nombre, tipo: Tipo::SiNo, serie: if serie { "yes" } else { "no" }, dms_valores: &[] }
 }
 
@@ -105,87 +115,87 @@ pub struct Ficha {
     pub id: &'static str,
     /// El de DMS (`BarWidgetCatalog`), o "" si es solo de DashOS.
     pub dms: &'static str,
-    pub nombre: &'static str,
-    pub explica: &'static str,
+    pub nombre: Texto,
+    pub explica: Texto,
     /// El icono de Material Symbols (el de DMS), para cuando el kit los tenga.
     pub icono: &'static str,
     /// La zona en la que lo pone DMS al añadirlo (0 izquierda, 1 centro, 2 derecha).
     pub zona: usize,
     /// Si aún no hay de dónde sacar lo que enseña: el porqué. Se guarda en el fichero y en Ajustes, pero no se ve en la
     /// barra hasta que lo haya.
-    pub falta: Option<&'static str>,
+    pub falta: Option<Texto>,
     pub opciones: &'static [Opcion],
     /// Solo uno por barra.
     pub uno: bool,
 }
 
-const fn ficha(id: &'static str, dms: &'static str, nombre: &'static str, explica: &'static str, icono: &'static str, zona: usize) -> Ficha {
+const fn ficha(id: &'static str, dms: &'static str, nombre: Texto, explica: Texto, icono: &'static str, zona: usize) -> Ficha {
     Ficha { id, dms, nombre, explica, icono, zona, falta: None, opciones: &[], uno: false }
 }
 
-const MINIMO: Opcion = si_no("min_width", "minimumWidth", "Ancho fijo (no baila al cambiar el número)", true);
+const MINIMO: Opcion = si_no("min_width", "minimumWidth", tr(1084, "Fixed width (does not jump when the number changes)"), true);
 
 /// Los widgets, en el orden del catálogo de DMS (y los de DashOS donde tocan).
 pub const REGISTRO: &[Ficha] = &[
     Ficha {
-        opciones: &[Opcion { clave: "logo", dms: "launcherLogoMode", nombre: "Logo", tipo: Tipo::Uno(&["apps", "os"]), serie: "apps", dms_valores: &["apps", "os"] }],
-        ..ficha("launcher", "launcherButton", "Lanzador", "Abre el lanzador de programas", "apps", 0)
+        opciones: &[Opcion { clave: "logo", dms: "launcherLogoMode", nombre: tr(1085, "Logo"), tipo: Tipo::Uno(&["apps", "os"]), serie: "apps", dms_valores: &["apps", "os"] }],
+        ..ficha("launcher", "launcherButton", tr(1086, "Launcher"), tr(1087, "Opens the app launcher"), "apps", 0)
     },
     Ficha {
         opciones: &[
-            Opcion { clave: "style", dms: "workspaceIndicatorStyle", nombre: "Estilo", tipo: Tipo::Uno(&["pills", "dots", "lines", "cards"]), serie: "pills", dms_valores: &["pills", "dots", "lines", "cards"] },
-            si_no("index", "showWorkspaceIndex", "Con su número", false),
-            si_no("padding", "showWorkspacePadding", "Enseñar siempre unos cuantos", true),
-            Opcion { clave: "padding_count", dms: "workspacePaddingCount", nombre: "Cuántos como poco", tipo: Tipo::Numero(1, 9), serie: "3", dms_valores: &[] },
-            si_no("occupied_only", "showOccupiedWorkspacesOnly", "Solo los que tienen ventanas", false),
-            si_no("compact", "workspaceIndicatorCompact", "Compacto", false),
-            si_no("focused_border", "workspaceFocusedBorderEnabled", "Borde en el que se ve", false),
+            Opcion { clave: "style", dms: "workspaceIndicatorStyle", nombre: tr(1088, "Style"), tipo: Tipo::Uno(&["pills", "dots", "lines", "cards"]), serie: "pills", dms_valores: &["pills", "dots", "lines", "cards"] },
+            si_no("index", "showWorkspaceIndex", tr(1089, "With its number"), false),
+            si_no("padding", "showWorkspacePadding", tr(1090, "Always show a few"), true),
+            Opcion { clave: "padding_count", dms: "workspacePaddingCount", nombre: tr(1091, "How many at least"), tipo: Tipo::Numero(1, 9), serie: "3", dms_valores: &[] },
+            si_no("occupied_only", "showOccupiedWorkspacesOnly", tr(1092, "Only the ones with windows"), false),
+            si_no("compact", "workspaceIndicatorCompact", tr(1093, "Compact"), false),
+            si_no("focused_border", "workspaceFocusedBorderEnabled", tr(1094, "Border on the visible one"), false),
         ],
-        ..ficha("workspaces", "workspaceSwitcher", "Espacios de trabajo", "El que se ve y los demás; un clic cambia", "view_module", 0)
+        ..ficha("workspaces", "workspaceSwitcher", tr(1095, "Workspaces"), tr(1096, "The visible one and the others; a click switches"), "view_module", 0)
     },
     Ficha {
-        opciones: &[si_no("compact", "focusedWindowCompactMode", "Compacto", false)],
-        ..ficha("window", "focusedWindow", "Ventana con el teclado", "El título de la ventana en la que se escribe", "window", 0)
+        opciones: &[si_no("compact", "focusedWindowCompactMode", tr(1093, "Compact"), false)],
+        ..ficha("window", "focusedWindow", tr(1097, "Focused window"), tr(1098, "The title of the window you are typing in"), "window", 0)
     },
-    Ficha { uno: true, ..ficha("menus", "", "Menús del programa", "Los menús del programa activo, si van en la barra (Ajustes > Escritorio)", "menu", 0) },
-    ficha("running_apps", "runningApps", "Programas abiertos", "Los programas abiertos, con el que tiene el teclado", "apps", 0),
-    ficha("dock", "appsDock", "Dock en la barra", "Programas fijados y abiertos", "dock_to_bottom", 0),
-    Ficha { falta: Some("la isla de DMS no está hecha"), uno: true, ..ficha("island", "island", "Isla", "Lo que pasa, creciendo desde la barra", "blur_on", 1) },
+    Ficha { uno: true, ..ficha("menus", "", tr(1099, "Program menus"), tr(1100, "The menus of the active program, if they go in the bar (Settings > Desktop)"), "menu", 0) },
+    ficha("running_apps", "runningApps", tr(1101, "Running programs"), tr(1102, "Running programs, with the one that has the keyboard"), "apps", 0),
+    ficha("dock", "appsDock", tr(1103, "Dock in the bar"), tr(1104, "Pinned and running programs"), "dock_to_bottom", 0),
+    Ficha { falta: Some(tr(1105, "the DMS island is not done")), uno: true, ..ficha("island", "island", tr(1106, "Island"), tr(1107, "What is going on, growing out of the bar"), "blur_on", 1) },
     Ficha {
-        opciones: &[si_no("compact", "clockCompactMode", "Solo la hora", false), Opcion { clave: "order", dms: "clockDateOrder", nombre: "Orden", tipo: Tipo::Uno(&["time", "date"]), serie: "time", dms_valores: &["timeFirst", "dateFirst"] }],
-        ..ficha("clock", "clock", "Reloj", "La hora y la fecha", "schedule", 1)
+        opciones: &[si_no("compact", "clockCompactMode", tr(1108, "Time only"), false), Opcion { clave: "order", dms: "clockDateOrder", nombre: tr(1109, "Order"), tipo: Tipo::Uno(&["time", "date"]), serie: "time", dms_valores: &["timeFirst", "dateFirst"] }],
+        ..ficha("clock", "clock", tr(1110, "Clock"), tr(1111, "The time and the date"), "schedule", 1)
     },
-    Ficha { falta: Some("no hay servicio del tiempo"), ..ficha("weather", "weather", "El tiempo", "El tiempo que hace", "wb_sunny", 1) },
+    Ficha { falta: Some(tr(1112, "there is no weather service")), ..ficha("weather", "weather", tr(1113, "Weather"), tr(1114, "The current weather"), "wb_sunny", 1) },
     // Rama sonido-pro: lo que dicen los programas al servicio de sonido, con el visualizador y sus botones.
-    ficha("music", "music", "Música", "Lo que suena, su visualizador y sus botones", "music_note", 1),
-    Ficha { falta: Some("no hay historial del portapapeles"), ..ficha("clipboard", "clipboard", "Portapapeles", "El historial de lo copiado", "content_paste", 2) },
-    Ficha { opciones: &[MINIMO], ..ficha("cpu", "cpuUsage", "CPU", "Cuánto trabaja el procesador; un clic, los procesos", "memory", 2) },
-    Ficha { opciones: &[MINIMO, si_no("gb", "showInGb", "En GB", false)], ..ficha("memory", "memUsage", "Memoria", "La memoria en uso; un clic, los procesos", "developer_board", 2) },
-    Ficha { opciones: &[MINIMO], ..ficha("disk", "diskUsage", "Disco", "Lo ocupado del disco del sistema", "storage", 2) },
-    Ficha { falta: Some("no hay sensor de temperatura"), opciones: &[MINIMO], ..ficha("cpu_temp", "cpuTemp", "Temperatura", "La del procesador", "device_thermostat", 2) },
-    Ficha { falta: Some("no hay sensor de temperatura"), opciones: &[MINIMO], ..ficha("gpu_temp", "gpuTemp", "Temperatura de la GPU", "La de la tarjeta gráfica", "auto_awesome_mosaic", 2) },
-    Ficha { falta: Some("no hay bandeja de programas"), ..ficha("tray", "systemTray", "Bandeja", "Los iconos de los programas en segundo plano", "notifications", 2) },
-    Ficha { falta: Some("no se sabe aún quién usa el micrófono o la cámara"), ..ficha("privacy", "privacyIndicator", "Privacidad", "Si el micrófono, la cámara o la pantalla están en uso", "privacy_tip", 2) },
+    ficha("music", "music", tr(1115, "Music"), tr(1116, "What is playing, its visualizer and its buttons"), "music_note", 1),
+    Ficha { falta: Some(tr(1117, "there is no clipboard history")), ..ficha("clipboard", "clipboard", tr(1118, "Clipboard"), tr(1119, "The history of what was copied"), "content_paste", 2) },
+    Ficha { opciones: &[MINIMO], ..ficha("cpu", "cpuUsage", tr(61, "CPU"), tr(1120, "How busy the processor is; a click shows the processes"), "memory", 2) },
+    Ficha { opciones: &[MINIMO, si_no("gb", "showInGb", tr(1121, "In GB"), false)], ..ficha("memory", "memUsage", tr(77, "Memory"), tr(1122, "Memory in use; a click shows the processes"), "developer_board", 2) },
+    Ficha { opciones: &[MINIMO], ..ficha("disk", "diskUsage", tr(1123, "Disk"), tr(1124, "How full the system disk is"), "storage", 2) },
+    Ficha { falta: Some(tr(1125, "there is no temperature sensor")), opciones: &[MINIMO], ..ficha("cpu_temp", "cpuTemp", tr(1126, "Temperature"), tr(1127, "The processor one"), "device_thermostat", 2) },
+    Ficha { falta: Some(tr(1125, "there is no temperature sensor")), opciones: &[MINIMO], ..ficha("gpu_temp", "gpuTemp", tr(1128, "GPU temperature"), tr(1129, "The graphics card one"), "auto_awesome_mosaic", 2) },
+    Ficha { falta: Some(tr(1130, "there is no system tray")), ..ficha("tray", "systemTray", tr(1131, "System tray"), tr(1132, "The icons of background programs"), "notifications", 2) },
+    Ficha { falta: Some(tr(1133, "it is not known yet who uses the microphone or the camera")), ..ficha("privacy", "privacyIndicator", tr(1134, "Privacy"), tr(1135, "Whether the microphone, the camera or the screen are in use"), "privacy_tip", 2) },
     Ficha {
-        opciones: &[si_no("network", "showNetworkIcon", "Icono de la red", true), si_no("audio", "showAudioIcon", "Icono del sonido", true), si_no("percent", "showAudioPercent", "Volumen en %", false)],
-        ..ficha("control_center", "controlCenterButton", "Centro de control", "La red y el sonido; un clic abre el centro de control", "settings", 2)
+        opciones: &[si_no("network", "showNetworkIcon", tr(1136, "Network icon"), true), si_no("audio", "showAudioIcon", tr(1137, "Sound icon"), true), si_no("percent", "showAudioPercent", tr(1138, "Volume in %"), false)],
+        ..ficha("control_center", "controlCenterButton", tr(201, "Control center"), tr(1139, "Network and sound; a click opens the control center"), "settings", 2)
     },
-    ficha("notifications", "notificationButton", "Avisos", "La campana, con un punto si hay sin leer", "notifications", 2),
-    Ficha { falta: Some("no hay batería ni servicio de energía"), ..ficha("battery", "battery", "Batería", "La carga y la energía", "battery_std", 2) },
-    Ficha { falta: Some("no hay VPN"), ..ficha("vpn", "vpn", "VPN", "La VPN y conectar", "vpn_lock", 2) },
-    Ficha { falta: Some("no hay quien mantenga despierta la pantalla"), ..ficha("idle_inhibitor", "idleInhibitor", "Mantener despierto", "Que la pantalla no se apague", "local_cafe", 2) },
-    Ficha { falta: Some("la barra no sabe si las mayúsculas están puestas"), ..ficha("caps_lock", "capsLockIndicator", "Mayúsculas", "Si están puestas", "shift_lock", 2) },
+    ficha("notifications", "notificationButton", tr(200, "Notifications"), tr(1140, "The bell, with a dot if there are unread ones"), "notifications", 2),
+    Ficha { falta: Some(tr(1141, "there is no battery or power service")), ..ficha("battery", "battery", tr(1142, "Battery"), tr(1143, "Charge and power"), "battery_std", 2) },
+    Ficha { falta: Some(tr(1144, "there is no VPN")), ..ficha("vpn", "vpn", tr(1145, "VPN"), tr(1146, "The VPN and connecting"), "vpn_lock", 2) },
+    Ficha { falta: Some(tr(1147, "nothing keeps the screen awake")), ..ficha("idle_inhibitor", "idleInhibitor", tr(1148, "Keep awake"), tr(1149, "Keep the screen from turning off"), "local_cafe", 2) },
+    Ficha { falta: Some(tr(1150, "the bar does not know whether Caps Lock is on")), ..ficha("caps_lock", "capsLockIndicator", tr(1151, "Caps Lock"), tr(1152, "Whether it is on"), "shift_lock", 2) },
     Ficha {
-        opciones: &[Opcion { clave: "size", dms: "size", nombre: "Tamaño", tipo: Tipo::Numero(1, 400), serie: "20", dms_valores: &[] }],
-        ..ficha("spacer", "spacer", "Espacio", "Un hueco del tamaño que se diga", "more_horiz", 2)
+        opciones: &[Opcion { clave: "size", dms: "size", nombre: tr(1153, "Size"), tipo: Tipo::Numero(1, 400), serie: "20", dms_valores: &[] }],
+        ..ficha("spacer", "spacer", tr(1154, "Spacer"), tr(1155, "A gap of the size you choose"), "more_horiz", 2)
     },
-    ficha("separator", "separator", "Separador", "Una raya entre widgets", "remove", 2),
-    Ficha { falta: Some("la red no da aún la velocidad"), ..ficha("net_speed", "network_speed_monitor", "Velocidad de la red", "Lo que baja y lo que sube", "network_check", 2) },
-    Ficha { falta: Some("hay una sola distribución del teclado"), ..ficha("keyboard_layout", "keyboard_layout_name", "Teclado", "La distribución del teclado", "keyboard", 2) },
-    Ficha { falta: Some("no hay bloc de notas"), ..ficha("notepad", "notepadButton", "Notas", "El bloc de notas", "assignment", 2) },
-    Ficha { falta: Some("no hay cuentagotas"), ..ficha("color_picker", "colorPicker", "Cuentagotas", "Coger un color de la pantalla", "palette", 2) },
-    Ficha { falta: Some("Paq aún no avisa de actualizaciones"), ..ficha("updates", "systemUpdate", "Actualizaciones", "Si hay actualizaciones", "update", 2) },
-    Ficha { falta: Some("no hay menú de apagado"), ..ficha("power", "powerMenuButton", "Apagar", "El menú de apagar y reiniciar", "power_settings_new", 2) },
+    ficha("separator", "separator", tr(1156, "Separator"), tr(1157, "A line between widgets"), "remove", 2),
+    Ficha { falta: Some(tr(1158, "the network does not give the speed yet")), ..ficha("net_speed", "network_speed_monitor", tr(1159, "Network speed"), tr(1160, "Download and upload"), "network_check", 2) },
+    Ficha { falta: Some(tr(1161, "there is only one keyboard layout")), ..ficha("keyboard_layout", "keyboard_layout_name", tr(1162, "Keyboard"), tr(1163, "The keyboard layout"), "keyboard", 2) },
+    Ficha { falta: Some(tr(1164, "there is no notepad")), ..ficha("notepad", "notepadButton", tr(1165, "Notes"), tr(1166, "The notepad"), "assignment", 2) },
+    Ficha { falta: Some(tr(1167, "there is no color picker")), ..ficha("color_picker", "colorPicker", tr(1168, "Color picker"), tr(1169, "Pick a color from the screen"), "palette", 2) },
+    Ficha { falta: Some(tr(1170, "Paq does not report updates yet")), ..ficha("updates", "systemUpdate", tr(1171, "Updates"), tr(1172, "Whether there are updates"), "update", 2) },
+    Ficha { falta: Some(tr(1173, "there is no power menu")), ..ficha("power", "powerMenuButton", tr(1174, "Power"), tr(1175, "The power off and restart menu"), "power_settings_new", 2) },
 ];
 
 /// La ficha de `id` (el nombre de DashOS, sin distinguir mayúsculas).
@@ -1337,7 +1347,7 @@ fn importar_zona(l: &[Json], barra: &str, zona: &str, dice: &mut Vec<String>) ->
             dice.push(format!("{}: opciones que DashOS no tiene: {}", f.id, sin.join(", ")));
         }
         if let Some(porque) = f.falta {
-            dice.push(format!("{}: se guarda, pero no se ve hasta que haya de dónde ({})", f.id, porque));
+            dice.push(format!("{}: se guarda, pero no se ve hasta que haya de dónde ({})", f.id, porque.1));
         }
         v.push(w);
     }

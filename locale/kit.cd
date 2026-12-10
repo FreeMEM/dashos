@@ -1,4 +1,4 @@
-; Los textos de kit (versión 1), de kit/src, usuario/src/cc_rejilla.rs, usuario/src/permisos_kit.rs, usuario/src/asistente.rs, usuario/src/primera_pantalla.rs
+; Los textos de kit (versión 1), de kit/src, usuario/src/cc_rejilla.rs, usuario/src/permisos_kit.rs, usuario/src/asistente.rs, usuario/src/primera_pantalla.rs, usuario/src/monitor.rs
 ; Hecho con tools/catalogo.py cd: no se edita a mano.
 ;
 MSG_1 (1//)
@@ -185,3 +185,7 @@ MSG_91 (91//)
 Wallpapers
 MSG_92 (92//)
 not yet
+MSG_93 (93//)
+System
+MSG_94 (94//)
+Other users

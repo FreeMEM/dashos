@@ -1,0 +1,103 @@
+## version $VER: panel.catalog 1.0 (10.12.2026)
+## language español
+## codeset 106
+;
+MSG_1
+Apagar
+; Power off
+MSG_2
+Reiniciar
+; Restart
+MSG_3
+Cerrar sesión
+; Log out
+MSG_4
+Bloquear
+; Lock
+MSG_5
+Durante 15 minutos
+; For 15 minutes
+MSG_6
+Durante 30 minutos
+; For 30 minutes
+MSG_7
+Durante 1 hora
+; For 1 hour
+MSG_8
+Durante 2 horas
+; For 2 hours
+MSG_9
+Hasta que lo quites
+; Until you turn it off
+MSG_10
+Conectada
+; Connected
+MSG_11
+Sin dirección
+; No address
+MSG_12
+Sin red
+; No network
+MSG_13
+Encendido
+; On
+MSG_14
+Apagado
+; Off
+MSG_15
+Silencio
+; Muted
+MSG_16
+Quedan {} min
+; {} min left
+MSG_17
+No hay Bluetooth
+; No Bluetooth
+MSG_18
+No hay micrófono
+; No microphone
+MSG_19
+Aún no hay modo noche
+; No night mode yet
+MSG_20
+Aún no disponible
+; Not available yet
+MSG_21
+DashOS · encendido {} min
+; DashOS · up {} min
+MSG_22
+DashOS · encendido {} h {} min
+; DashOS · up {} h {} min
+MSG_23
+Este monitor no deja cambiar el brillo
+; Brightness is fixed on this monitor
+MSG_24
+Añadir al centro de control
+; Add to the control center
+MSG_25
+Volver
+; Back
+MSG_26
+Estado: {}
+; Status: {}
+MSG_27
+Dirección: {}
+; Address: {}
+MSG_28
+Dirección: ninguna
+; Address: none
+MSG_29
+Sale por {} · {}
+; Plays through {} · {}
+MSG_30
+ · en silencio
+;  · muted
+MSG_31
+Abrir el mezclador Sonido…
+; Open the Sound mixer…
+MSG_32
+Añadir
+; Add
+MSG_33
+Terminar
+; Done

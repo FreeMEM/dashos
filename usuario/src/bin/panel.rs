@@ -78,10 +78,22 @@ dashos::programa!(principal);
 dashos::monton!();
 
 const SESIONES: u32 = 2;
-// S53, fase 3: los textos del kit (los nombres de los mosaicos) en el idioma de quien está delante, por `sesiones`.
+// S53, fase 3: los textos del kit (los nombres de los mosaicos) y los del panel en el idioma de quien está delante, por
+// `sesiones`.
 #[path = "../catalogo_delante.rs"]
 #[allow(dead_code)]
 mod catalogo_delante;
+/// El nombre de su catálogo y su versión (`tools/catalogo.py` lo lee de aquí).
+const CATALOGO: (&str, u32) = ("panel", 1);
+static TEXTOS: kit::idioma::Puesto = kit::idioma::Puesto::nuevo();
+/// Un texto, en el idioma de quien está delante. El número lo pone `tools/catalogo.py numerar` (se escribe 0).
+fn tr(numero: u32, de_siempre: &'static str) -> &'static str {
+    TEXTOS.texto(numero, de_siempre)
+}
+/// Un texto con huecos (`{}`), en el idioma de quien está delante.
+fn trf(numero: u32, de_siempre: &'static str, valores: &[&dyn core::fmt::Display]) -> String {
+    TEXTOS.con(numero, de_siempre, valores)
+}
 /// Dónde se proyecta un momento el catálogo que da `sesiones`.
 const VA_CATALOGO: usize = 0x70_0000_0000;
 /// Cada cuánto se mira si cambió el idioma de quien está delante.
@@ -104,13 +116,24 @@ const ALTO_MAX: i32 = 900;
 /// La distancia a los bordes de arriba y de la derecha, y el relleno de dentro (`PopoutMetrics.contentPadding`).
 const MARGEN: i32 = 8;
 const RELLENO: i32 = cc_rejilla::RELLENO;
-/// Las filas del menú de apagado: lo que pone y la orden de `sesiones` (`None`: bloquear, como el candado).
+/// Las filas del menú de apagado: cómo se dice en el registro (lo que se ve, `energia_visto`) y la orden de `sesiones`
+/// (`None`: bloquear, como el candado).
 const ENERGIA: [(&str, Option<u32>); 4] = [
     ("Apagar", Some(dashos::protocolo::sesiones::MODO_APAGAR)),
     ("Reiniciar", Some(dashos::protocolo::sesiones::MODO_REINICIAR)),
     ("Cerrar sesión", Some(dashos::protocolo::sesiones::MODO_SALIR)),
     ("Bloquear", None),
 ];
+
+/// Lo que pone la fila `i` del menú de apagado.
+fn energia_visto(i: usize) -> &'static str {
+    match i {
+        0 => tr(1, "Power off"),
+        1 => tr(2, "Restart"),
+        2 => tr(3, "Log out"),
+        _ => tr(4, "Lock"),
+    }
+}
 const ALTO_FILA: i32 = 56;
 const BOTON_IZQUIERDO: u32 = 0x110;
 /// La marca de la puerta por la que el centro de control le da su configuración.
@@ -220,7 +243,19 @@ fn leer_sonido(palabras: &mut [u32]) -> Option<sonido_p::Estado> {
     None
 }
 
+/// Los plazos de no molestar: cómo se dice en el registro (lo que se ve, `plazo_visto`) y los minutos (0: sin plazo).
 const PLAZOS: [(&str, u32); 5] = [("Durante 15 minutos", 15), ("Durante 30 minutos", 30), ("Durante 1 hora", 60), ("Durante 2 horas", 120), ("Hasta que lo quites", 0)];
+
+/// Lo que pone la fila `i` de los plazos de no molestar.
+fn plazo_visto(i: usize) -> &'static str {
+    match i {
+        0 => tr(5, "For 15 minutes"),
+        1 => tr(6, "For 30 minutes"),
+        2 => tr(7, "For 1 hour"),
+        3 => tr(8, "For 2 hours"),
+        _ => tr(9, "Until you turn it off"),
+    }
+}
 const ALTO_FILA_DETALLE: i32 = 40;
 /// La tira de edición (`CcEditActions`): 56.
 const ALTO_TIRA: i32 = 56;
@@ -445,21 +480,21 @@ fn icono_de(l: &mut Lienzo, id: &str, r: Rect, e: &Estado, color: Color, _fondo:
 fn estado_de(id: &str, e: &Estado) -> (bool, String) {
     match id {
         "red" => (e.red == 2, String::from(match e.red {
-            2 => "Conectada",
-            1 => "Sin dirección",
-            _ => "Sin red",
+            2 => tr(10, "Connected"),
+            1 => tr(11, "No address"),
+            _ => tr(12, "No network"),
         })),
-        "oscuro" => (e.oscuro, String::from(if e.oscuro { "Encendido" } else { "Apagado" })),
-        "salida" => (!e.volumen.silencio, if e.volumen.silencio { String::from("Silencio") } else { alloc::format!("{} %", e.volumen.nivel) }),
+        "oscuro" => (e.oscuro, String::from(if e.oscuro { tr(13, "On") } else { tr(14, "Off") })),
+        "salida" => (!e.volumen.silencio, if e.volumen.silencio { String::from(tr(15, "Muted")) } else { alloc::format!("{} %", e.volumen.nivel) }),
         "no_molestar" => (e.no_molestar.0, match e.no_molestar {
-            (false, _) => String::from("Apagado"),
-            (true, 0) => String::from("Hasta que lo quites"),
-            (true, s) => alloc::format!("Quedan {} min", s.div_ceil(60)),
+            (false, _) => String::from(tr(14, "Off")),
+            (true, 0) => String::from(tr(9, "Until you turn it off")),
+            (true, s) => trf(16, "{} min left", &[&s.div_ceil(60)]),
         }),
-        "bluetooth" => (false, String::from("No hay Bluetooth")),
-        "entrada" => (false, String::from("No hay micrófono")),
-        "noche" => (false, String::from("Aún no hay modo noche")),
-        _ => (false, String::from("Aún no disponible")),
+        "bluetooth" => (false, String::from(tr(17, "No Bluetooth"))),
+        "entrada" => (false, String::from(tr(18, "No microphone"))),
+        "noche" => (false, String::from(tr(19, "No night mode yet"))),
+        _ => (false, String::from(tr(20, "Not available yet"))),
     }
 }
 
@@ -486,7 +521,7 @@ fn pintar_mosaico(l: &mut Lienzo, r: Rect, p: &Puesto, e: &Estado, fuente: &mut 
                 let q = que_quepa(medio, nombre, 16, ancho);
                 medio.dibujar(l, x, r.y + r.h / 2 - 3, &q, 16, t.sobre_superficie);
                 let min = dashos::ahora_us() / 60_000_000;
-                let encendido = if min < 60 { alloc::format!("DashOS · encendido {} min", min) } else { alloc::format!("DashOS · encendido {} h {} min", min / 60, min % 60) };
+                let encendido = if min < 60 { trf(21, "DashOS · up {} min", &[&min]) } else { trf(22, "DashOS · up {} h {} min", &[&(min / 60), &(min % 60)]) };
                 let q = que_quepa(fuente, &encendido, 12, ancho);
                 fuente.dibujar(l, x, r.y + r.h / 2 + 15, &q, 12, t.sobre_variante_superficie);
             }
@@ -519,7 +554,7 @@ fn pintar_mosaico(l: &mut Lienzo, r: Rect, p: &Puesto, e: &Estado, fuente: &mut 
             }
             l.redondeado(Rect::new(pista.x + lleno - 2, pista.y - 6, 4, 44), 2, activa);
             if !disponible {
-                fuente.dibujar(l, pista.x + 16, pista.y + 21, "Este monitor no deja cambiar el brillo", 12, apagado(t.sobre_superficie));
+                fuente.dibujar(l, pista.x + 16, pista.y + 21, tr(23, "Brightness is fixed on this monitor"), 12, apagado(t.sobre_superficie));
             }
         }
         Tipo::Mosaico => {
@@ -596,12 +631,12 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
                 _ => simbolo::LOCK,
             };
             simbolo_en(e, &mut l, cuadro, s, tinta);
-            medio.dibujar(&mut l, r.x + 68, r.y + 34, ENERGIA[i].0, 16, t.sobre_superficie);
+            medio.dibujar(&mut l, r.x + 68, r.y + 34, energia_visto(i), 16, t.sobre_superficie);
         }
         return;
     }
     if e.editando && e.anadiendo {
-        medio.dibujar(&mut l, RELLENO, RELLENO + 22, "Añadir al centro de control", 16, t.sobre_superficie);
+        medio.dibujar(&mut l, RELLENO, RELLENO + 22, tr(24, "Add to the control center"), 16, t.sobre_superficie);
         for &(r, a) in &d.zonas {
             match a {
                 Accion::Poner(k) => {
@@ -616,7 +651,7 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
                 }
                 Accion::Volver => {
                     l.redondeado(r, dms_medidas::pildora(40), t.contenedor_secundario());
-                    centrado(medio, &mut l, r, r.y + 25, "Volver", 14, t.sobre_contenedor_secundario());
+                    centrado(medio, &mut l, r, r.y + 25, tr(25, "Back"), 14, t.sobre_contenedor_secundario());
                 }
                 _ => {}
             }
@@ -656,19 +691,19 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
         }
         let lineas: Vec<String> = match p.def().id {
             "red" => alloc::vec![
-                alloc::format!("Estado: {}", estado_de("red", e).1),
-                if e.red == 2 { alloc::format!("Dirección: {}.{}.{}.{}", e.ip[0], e.ip[1], e.ip[2], e.ip[3]) } else { String::from("Dirección: ninguna") },
+                trf(26, "Status: {}", &[&estado_de("red", e).1]),
+                if e.red == 2 { trf(27, "Address: {}", &[&alloc::format!("{}.{}.{}.{}", e.ip[0], e.ip[1], e.ip[2], e.ip[3])]) } else { String::from(tr(28, "Address: none")) },
             ],
             "salida" => {
-                let mut v = alloc::vec![alloc::format!("Sale por {} · {}", e.sonido.as_ref().map_or("—", |s| s.nombre_defecto()), estado_de("salida", e).1)];
+                let mut v = alloc::vec![trf(29, "Plays through {} · {}", &[&e.sonido.as_ref().map_or("—", |s| s.nombre_defecto()), &estado_de("salida", e).1])];
                 for f in flujos_panel(e) {
                     let pc = (sonido_vista_mil(f.volumen[0]) + 5) / 10;
-                    v.push(alloc::format!("{} · {} %{}", sonido_p::nombre_visible(&f.nombre), pc, if f.silencio { " · en silencio" } else { "" }));
+                    v.push(alloc::format!("{} · {} %{}", sonido_p::nombre_visible(&f.nombre), pc, if f.silencio { tr(30, " · muted") } else { "" }));
                 }
-                v.push(String::from("Abrir el mezclador Sonido…"));
+                v.push(String::from(tr(31, "Open the Sound mixer…")));
                 v
             }
-            "no_molestar" => PLAZOS.iter().map(|p| String::from(p.0)).collect(),
+            "no_molestar" => (0..PLAZOS.len()).map(|i| String::from(plazo_visto(i))).collect(),
             _ => Vec::new(),
         };
         for (i, texto) in lineas.iter().enumerate() {
@@ -681,7 +716,7 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
     }
     if let Some(tira) = d.tira {
         l.rellenar(Rect::new(0, tira.y, d.ancho, 1), t.variante_contorno);
-        for (a, texto, lleno) in [(Accion::Anadir, "Añadir", false), (Accion::Hecho, "Terminar", true)] {
+        for (a, texto, lleno) in [(Accion::Anadir, tr(32, "Add"), false), (Accion::Hecho, tr(33, "Done"), true)] {
             let Some(r) = zona(a) else { continue };
             let (fondo, tinta) = if lleno { (t.primario, t.sobre_primario) } else { (t.contenedor_secundario(), t.sobre_contenedor_secundario()) };
             l.redondeado(r, dms_medidas::pildora(40), fondo);
@@ -1054,12 +1089,12 @@ fn principal() -> u64 {
     // Lo que hay que decir tras el próximo pintado (para las pruebas): (decir, recién abierto).
     let mut por_decir = (false, false);
     let delante = catalogo_delante::Delante::nuevo();
-    delante.poner_kit(SESIONES, VA_CATALOGO);
+    delante.poner(SESIONES, VA_CATALOGO, CATALOGO, &TEXTOS);
     let mut proximo_idioma = dashos::ahora_us() + CADA_IDIOMA_US;
     loop {
         if dashos::ahora_us() >= proximo_idioma {
             proximo_idioma = dashos::ahora_us() + CADA_IDIOMA_US;
-            delante.poner_kit(SESIONES, VA_CATALOGO);
+            delante.poner(SESIONES, VA_CATALOGO, CATALOGO, &TEXTOS);
         }
         // S27, oleada 2: cada `CADA_RED_US`, el estado de la red; si cambia algo, se dice (a la barra, por el compositor).
         if dashos::ahora_us() >= proxima_red {

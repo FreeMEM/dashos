@@ -1426,8 +1426,8 @@ fn leer_zona() -> Result<(), &'static str> {
         resultado = Err("Prefs/timezone no se lee");
         if e == a::BIEN {
             let v = unsafe { core::slice::from_raw_parts(VA_ARCHIVOS as *const u8, (leidos as usize).min(64)) };
-            let nombre = core::str::from_utf8(v).ok().and_then(|t| t.lines().next()).unwrap_or("");
-            resultado = match zona::ZONAS.iter().position(|z| z.nombre.eq_ignore_ascii_case(nombre.trim())) {
+            // Lo mismo que el panel del escritorio de `fondo` (`fondo_panel::leer_zona`).
+            resultado = match zona::de_fichero(v).and_then(|z| zona::ZONAS.iter().position(|x| x.nombre == z.nombre)) {
                 Some(i) => {
                     ZONA.store(i, core::sync::atomic::Ordering::Relaxed);
                     Ok(())

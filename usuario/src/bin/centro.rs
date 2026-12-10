@@ -2000,7 +2000,7 @@ fn ordenar(v: &mut VistaMonitor) {
     match v.orden {
         0 => f.sort_by(|a, b| b.cpu.cmp(&a.cpu).then(b.e.memoria.cmp(&a.e.memoria))),
         1 => f.sort_by(|a, b| b.e.memoria.cmp(&a.e.memoria)),
-        2 => f.sort_by(|a, b| a.e.titulo().to_lowercase().cmp(&b.e.titulo().to_lowercase())),
+        2 => f.sort_by(|a, b| a.e.visto().to_lowercase().cmp(&b.e.visto().to_lowercase())),
         _ => f.sort_by(|a, b| a.e.uid.cmp(&b.e.uid).then(b.cpu.cmp(&a.cpu))),
     }
     // Las sumas, siempre al final.
@@ -2017,8 +2017,8 @@ fn lineas_monitor(v: &VistaMonitor) -> Vec<String> {
     }
     for x in &v.filas {
         let nombre = match x.e.pastilla() {
-            Some(p) => alloc::format!("{} [{}]", x.e.titulo(), p),
-            None => x.e.titulo(),
+            Some(p) => alloc::format!("{} [{}]", x.e.visto(), p),
+            None => x.e.visto(),
         };
         // Los del escritorio se ven, pero no se cierran desde aquí.
         // Usuario y grupo (el grupo solo si no es el propio del usuario) y, si es del escritorio, que no se cierra.

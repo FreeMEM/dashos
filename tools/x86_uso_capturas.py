@@ -12,10 +12,10 @@ Antes de Ajustes, el Shell se cierra con el botón de su barra.
 
 1. La pantalla de entrada (01). Entra Ana: el escritorio (02).
 2. El lanzador de la barra con "shell" (03) e Intro: el Shell, con `List SYS:` (04).
-3. Sus menús, dentro de la ventana: "Editar" abierto (05); `Setting menus bar`: en la barra (06), "Shell" abierto
+3. Sus menús, dentro de la ventana: "Edit" abierto (05); `Setting menus bar`: en la barra (06), "Shell" abierto
    (07); `Setting menus window`.
 4. El desplegable de procesos de la barra (08) y, desde su pie, Ajustes (el monitor del sistema, 09), maximizado; sus
-   categorías Apariencia (10) y Acerca de (11).
+   categorías Apariencia (10) y Acerca de (11). Ajustes se cierra con el botón de su barra.
 5. El panel rápido, Super+A (12). Y el explorador desde el disco SYS: del Workbench (13).
 
 Lo que hace, con la hora, en CARPETA/guion.txt. Las capturas, en PNG (QEMU 7.1 o más).
@@ -203,8 +203,10 @@ def principal():
     # 3. Los menús, dentro y en la barra.
     menu = sitios(m[-1]) if m else {}
     apuntar(f"menús del Shell: {menu}")
-    if "Editar" in menu:
-        x, y = menu["Editar"]
+    # El menú "Edit" ("Editar" con el castellano).
+    editar = next((n for n in ("Edit", "Editar") if n in menu), None)
+    if editar:
+        x, y = menu[editar]
         clic(sx + x, sy + y)
         ir(sx + x + 40, sy + y + 70)
         capturar("05-menu-dentro")
@@ -235,10 +237,15 @@ def principal():
     px, py = (int(p[-1][0]), int(p[-1][1])) if p else (1090, 20)
     clic(px, py)
     d = esperar(r"\[barra\] procesos abiertos: [^\n]*abrir el monitor en \((\d+), (\d+)\)", 15, abiertos)
+    # La esquina del desplegable: la última capa de la barra que coloca el compositor (bajo la píldora; cambia con
+    # lo que lleve la barra).
+    e = esperar(r"\[compositor\] capa de barra en \((-?\d+), (-?\d+)\)", 5, abiertos)
+    ex, ey = (int(e[-1][0]), int(e[-1][1])) if e else (482, 44)
+    apuntar(f"desplegable de procesos en ({ex}, {ey})")
     capturar("08-procesos")
     centro = largo()
-    # El botón del pie, donde dice la barra (en el desplegable, con su esquina en (762, 50) a 1280 de ancho).
-    clic(*((762 + int(d[-1][0]), 50 + int(d[-1][1])) if d else (1028, 452)))
+    # El botón del pie, donde dice la barra (dentro del desplegable).
+    clic(*((ex + int(d[-1][0]), ey + int(d[-1][1])) if d else (ex + 125, ey + 573)))
     esperar(r"\[compositor\] ventana de centro en", 20, centro)
     w = ventana("centro", centro)
     if w:
@@ -246,11 +253,13 @@ def principal():
         clic(x + an // 2, max(y - 20, 1))
         tecla("meta_l", "up")
     capturar("09-ajustes-monitor", 4)
-    clic(90, 315)
+    # Las categorías de Ajustes, maximizado a 1280x720: una cada 30 desde y = 118 (Apariencia, la 5.ª; Acerca de, la 8.ª).
+    clic(90, 238)
     capturar("10-ajustes-apariencia", 3)
-    clic(90, 483)
+    clic(90, 328)
     capturar("11-ajustes-acerca", 3)
-    clic(1223, 383)
+    # Ajustes se cierra con el botón de su barra (maximizado: arriba a la derecha, bajo la barra del sistema).
+    clic(ANCHO - 20, 59)
     time.sleep(2)
     # 5. El panel rápido y el explorador.
     tecla("meta_l", "a")
@@ -260,7 +269,12 @@ def principal():
     tecla("meta_l", "a")
     esperar(r"\[panel\] cerrado", 10)
     time.sleep(1)
-    clic(1227, 87, veces=2)
+    # El disco SYS: del Workbench: su capa (la última que coloca el compositor) más el sitio que dice el Workbench.
+    cw = re.findall(r"\[compositor\] capa de workbench en \((-?\d+), (-?\d+)\)", texto())
+    iw = re.findall(r"\[workbench\] (?:en pantalla: \d+x\d+, )?icono de SYS en \((\d+), (\d+)\)", texto())
+    sys_x, sys_y = (int(cw[-1][0]) + int(iw[-1][0]), int(cw[-1][1]) + int(iw[-1][1])) if cw and iw else (1144, 122)
+    apuntar(f"SYS: del Workbench en ({sys_x}, {sys_y})")
+    clic(sys_x, sys_y, veces=2)
     esperar(r"\[explorador\] ventana \d+ en pantalla", 20)
     capturar("13-explorador", 4)
     apuntar("hecho")

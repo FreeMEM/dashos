@@ -58,6 +58,12 @@ pub enum Que {
 
 pub struct EditorBarra;
 
+/// Un texto del registro de widgets (`barra_config::REGISTRO`), en el idioma de quien está delante (S53, fase 3: del
+/// catálogo del centro, donde está `barra_config.rs`).
+fn visto(t: bc::Texto) -> &'static str {
+    tr(t.0, t.1)
+}
+
 fn par(t: &str) -> Option<(i32, i32)> {
     let (a, b) = t.split_once(',')?;
     Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
@@ -311,9 +317,9 @@ impl Clase for EditorBarra {
                         }
                     }
                     let (nombre, explica) = match w.ficha() {
-                        Some(f) => (f.nombre.to_string(), match f.falta {
-                            Some(p) => trf(1056, "No data yet: {}", &[&p]),
-                            None => f.explica.to_string(),
+                        Some(f) => (visto(f.nombre).to_string(), match f.falta {
+                            Some(p) => trf(1056, "No data yet: {}", &[&visto(p)]),
+                            None => visto(f.explica).to_string(),
                         }),
                         None => (w.id.clone(), String::from(tr(1057, "Not in DashOS: it is saved and not shown"))),
                     };
@@ -350,7 +356,7 @@ impl Clase for EditorBarra {
                         Tipo::Numero(..) => format!("−  {}  +", w.numero(op.clave)),
                         Tipo::Uno(_) => w.opcion(op.clave).unwrap_or(op.serie).to_string(),
                     };
-                    ctx.regular.dibujar(l, fr.x + ASA + 24, base, op.nombre, 13, t.sobre_superficie);
+                    ctx.regular.dibujar(l, fr.x + ASA + 24, base, visto(op.nombre), 13, t.sobre_superficie);
                     let wv = ctx.medium.medir(&valor, 13).ancho;
                     let chip = Rect::new(fr.x + fr.w - 24 - wv - 24, fr.y + 4, wv + 24, fr.h - 8);
                     l.redondeado(chip, chip.h / 2, t.contenedor_secundario());
@@ -362,11 +368,11 @@ impl Clase for EditorBarra {
                 Que::Elegible(_, id) => {
                     let f = bc::ficha_de(id);
                     let falta = f.is_some_and(|f| f.falta.is_some());
-                    let nombre = f.map_or(id, |f| f.nombre);
+                    let nombre = f.map_or(id, |f| visto(f.nombre));
                     let tinta = if falta { kit::tema::apagado(t.sobre_superficie) } else { t.sobre_superficie };
                     ctx.regular.dibujar(l, fr.x + ASA + 24, base, nombre, 13, tinta);
                     if let Some(p) = f.and_then(|f| f.falta) {
-                        let ex = crate::barra_widgets::que_quepa(&mut ctx.regular, p, 12, fr.w / 2);
+                        let ex = crate::barra_widgets::que_quepa(&mut ctx.regular, visto(p), 12, fr.w / 2);
                         let w = ctx.regular.medir(&ex, 12).ancho;
                         ctx.regular.dibujar(l, fr.x + fr.w - 16 - w, base, &ex, 12, t.sobre_variante_superficie);
                     }

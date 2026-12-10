@@ -1112,3 +1112,279 @@ auriculares
 MSG_1083
 apagada
 ; switched off
+MSG_1084
+Ancho fijo (no baila al cambiar el número)
+; Fixed width (does not jump when the number changes)
+MSG_1085
+Logo
+; Logo
+MSG_1086
+Lanzador
+; Launcher
+MSG_1087
+Abre el lanzador de programas
+; Opens the app launcher
+MSG_1088
+Estilo
+; Style
+MSG_1089
+Con su número
+; With its number
+MSG_1090
+Enseñar siempre unos cuantos
+; Always show a few
+MSG_1091
+Cuántos como poco
+; How many at least
+MSG_1092
+Solo los que tienen ventanas
+; Only the ones with windows
+MSG_1093
+Compacto
+; Compact
+MSG_1094
+Borde en el que se ve
+; Border on the visible one
+MSG_1095
+Espacios de trabajo
+; Workspaces
+MSG_1096
+El que se ve y los demás; un clic cambia
+; The visible one and the others; a click switches
+MSG_1097
+Ventana con el teclado
+; Focused window
+MSG_1098
+El título de la ventana en la que se escribe
+; The title of the window you are typing in
+MSG_1099
+Menús del programa
+; Program menus
+MSG_1100
+Los menús del programa activo, si van en la barra (Ajustes > Escritorio)
+; The menus of the active program, if they go in the bar (Settings > Desktop)
+MSG_1101
+Programas abiertos
+; Running programs
+MSG_1102
+Los programas abiertos, con el que tiene el teclado
+; Running programs, with the one that has the keyboard
+MSG_1103
+Dock en la barra
+; Dock in the bar
+MSG_1104
+Programas fijados y abiertos
+; Pinned and running programs
+MSG_1105
+la isla de DMS no está hecha
+; the DMS island is not done
+MSG_1106
+Isla
+; Island
+MSG_1107
+Lo que pasa, creciendo desde la barra
+; What is going on, growing out of the bar
+MSG_1108
+Solo la hora
+; Time only
+MSG_1109
+Orden
+; Order
+MSG_1110
+Reloj
+; Clock
+MSG_1111
+La hora y la fecha
+; The time and the date
+MSG_1112
+no hay servicio del tiempo
+; there is no weather service
+MSG_1113
+El tiempo
+; Weather
+MSG_1114
+El tiempo que hace
+; The current weather
+MSG_1115
+Música
+; Music
+MSG_1116
+Lo que suena, su visualizador y sus botones
+; What is playing, its visualizer and its buttons
+MSG_1117
+no hay historial del portapapeles
+; there is no clipboard history
+MSG_1118
+Portapapeles
+; Clipboard
+MSG_1119
+El historial de lo copiado
+; The history of what was copied
+MSG_1120
+Cuánto trabaja el procesador; un clic, los procesos
+; How busy the processor is; a click shows the processes
+MSG_1121
+En GB
+; In GB
+MSG_1122
+La memoria en uso; un clic, los procesos
+; Memory in use; a click shows the processes
+MSG_1123
+Disco
+; Disk
+MSG_1124
+Lo ocupado del disco del sistema
+; How full the system disk is
+MSG_1125
+no hay sensor de temperatura
+; there is no temperature sensor
+MSG_1126
+Temperatura
+; Temperature
+MSG_1127
+La del procesador
+; The processor one
+MSG_1128
+Temperatura de la GPU
+; GPU temperature
+MSG_1129
+La de la tarjeta gráfica
+; The graphics card one
+MSG_1130
+no hay bandeja de programas
+; there is no system tray
+MSG_1131
+Bandeja
+; System tray
+MSG_1132
+Los iconos de los programas en segundo plano
+; The icons of background programs
+MSG_1133
+no se sabe aún quién usa el micrófono o la cámara
+; it is not known yet who uses the microphone or the camera
+MSG_1134
+Privacidad
+; Privacy
+MSG_1135
+Si el micrófono, la cámara o la pantalla están en uso
+; Whether the microphone, the camera or the screen are in use
+MSG_1136
+Icono de la red
+; Network icon
+MSG_1137
+Icono del sonido
+; Sound icon
+MSG_1138
+Volumen en %
+; Volume in %
+MSG_1139
+La red y el sonido; un clic abre el centro de control
+; Network and sound; a click opens the control center
+MSG_1140
+La campana, con un punto si hay sin leer
+; The bell, with a dot if there are unread ones
+MSG_1141
+no hay batería ni servicio de energía
+; there is no battery or power service
+MSG_1142
+Batería
+; Battery
+MSG_1143
+La carga y la energía
+; Charge and power
+MSG_1144
+no hay VPN
+; there is no VPN
+MSG_1145
+VPN
+; VPN
+MSG_1146
+La VPN y conectar
+; The VPN and connecting
+MSG_1147
+no hay quien mantenga despierta la pantalla
+; nothing keeps the screen awake
+MSG_1148
+Mantener despierto
+; Keep awake
+MSG_1149
+Que la pantalla no se apague
+; Keep the screen from turning off
+MSG_1150
+la barra no sabe si las mayúsculas están puestas
+; the bar does not know whether Caps Lock is on
+MSG_1151
+Mayúsculas
+; Caps Lock
+MSG_1152
+Si están puestas
+; Whether it is on
+MSG_1153
+Tamaño
+; Size
+MSG_1154
+Espacio
+; Spacer
+MSG_1155
+Un hueco del tamaño que se diga
+; A gap of the size you choose
+MSG_1156
+Separador
+; Separator
+MSG_1157
+Una raya entre widgets
+; A line between widgets
+MSG_1158
+la red no da aún la velocidad
+; the network does not give the speed yet
+MSG_1159
+Velocidad de la red
+; Network speed
+MSG_1160
+Lo que baja y lo que sube
+; Download and upload
+MSG_1161
+hay una sola distribución del teclado
+; there is only one keyboard layout
+MSG_1162
+Teclado
+; Keyboard
+MSG_1163
+La distribución del teclado
+; The keyboard layout
+MSG_1164
+no hay bloc de notas
+; there is no notepad
+MSG_1165
+Notas
+; Notes
+MSG_1166
+El bloc de notas
+; The notepad
+MSG_1167
+no hay cuentagotas
+; there is no color picker
+MSG_1168
+Cuentagotas
+; Color picker
+MSG_1169
+Coger un color de la pantalla
+; Pick a color from the screen
+MSG_1170
+Paq aún no avisa de actualizaciones
+; Paq does not report updates yet
+MSG_1171
+Actualizaciones
+; Updates
+MSG_1172
+Si hay actualizaciones
+; Whether there are updates
+MSG_1173
+no hay menú de apagado
+; there is no power menu
+MSG_1174
+Apagar
+; Power
+MSG_1175
+El menú de apagar y reiniciar
+; The power off and restart menu

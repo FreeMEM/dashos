@@ -1,0 +1,69 @@
+; Los textos de panel (versión 1), de usuario/src/bin/panel.rs
+; Hecho con tools/catalogo.py cd: no se edita a mano.
+;
+MSG_1 (1//)
+Power off
+MSG_2 (2//)
+Restart
+MSG_3 (3//)
+Log out
+MSG_4 (4//)
+Lock
+MSG_5 (5//)
+For 15 minutes
+MSG_6 (6//)
+For 30 minutes
+MSG_7 (7//)
+For 1 hour
+MSG_8 (8//)
+For 2 hours
+MSG_9 (9//)
+Until you turn it off
+MSG_10 (10//)
+Connected
+MSG_11 (11//)
+No address
+MSG_12 (12//)
+No network
+MSG_13 (13//)
+On
+MSG_14 (14//)
+Off
+MSG_15 (15//)
+Muted
+MSG_16 (16//)
+{} min left
+MSG_17 (17//)
+No Bluetooth
+MSG_18 (18//)
+No microphone
+MSG_19 (19//)
+No night mode yet
+MSG_20 (20//)
+Not available yet
+MSG_21 (21//)
+DashOS · up {} min
+MSG_22 (22//)
+DashOS · up {} h {} min
+MSG_23 (23//)
+Brightness is fixed on this monitor
+MSG_24 (24//)
+Add to the control center
+MSG_25 (25//)
+Back
+MSG_26 (26//)
+Status: {}
+MSG_27 (27//)
+Address: {}
+MSG_28 (28//)
+Address: none
+MSG_29 (29//)
+Plays through {} · {}
+MSG_30 (30//)
+ · muted
+MSG_31 (31//)
+Open the Sound mixer…
+MSG_32 (32//)
+Add
+MSG_33 (33//)
+Done
