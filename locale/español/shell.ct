@@ -1268,6 +1268,18 @@ Teclea TEXTO en este panel, como desde el teclado (<TAB>, <INTRO>, <ESC>, <ARRIB
 MSG_434
 Dice cómo acabó la última orden.
 ; Says how the last command finished.
+MSG_435
+el puntero: amiga, theme (con el color del tema) o un tema Xcursor instalado (en Icons/)
+; the pointer: amiga, theme (with the accent) or an installed Xcursor theme (in Icons/)
+MSG_436
+el tamaño del puntero: normal, large o huge
+; the size of the pointer: normal, large or huge
+MSG_437
+installed va con el nombre del tema: setting cursor <tema> (instalados: {})
+; installed goes with the name of the theme: setting cursor <theme> (installed: {})
+MSG_438
+{} no vale: amiga, theme o un tema de cursores instalado (instalados: {})
+; {} is not valid: amiga, theme or an installed cursor theme (installed: {})
 MSG_439
 las opciones van con una imagen o un ajuste, no con una orden
 ; the options go with an image or a setting, not with a command

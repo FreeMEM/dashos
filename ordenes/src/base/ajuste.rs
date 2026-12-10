@@ -10,6 +10,10 @@
 //! conoce, vale cualquier `fichero.clave` (`Setting Desktop/bar.seconds yes`), sin más comprobación que la del
 //! formato.
 //!
+//! - El cursor (el de Ajustes > Apariencia, PR #166): `setting cursor amiga` (el rojo, el de serie), `theme` (con el
+//!   color del tema) o el nombre de un tema Xcursor instalado (su cajón de `Home:Icons` o `SYS:Icons`, con `cursors`
+//!   dentro): pone las claves `cursor` y `cursor-theme` de `Desktop/appearance` como las pone Ajustes. `setting
+//!   cursor-size normal`, `large` o `huge`. Lo de serie (amiga, normal) quita su línea, como Ajustes.
 //! - `setting --dms <settings.json>`: importa las barras de DankMaterialShell (`barConfigs`) a `ENV:Desktop/bar`
 //!   (con `--save`, también a `ENVARC:`), sobre lo que hubiera, y dice lo que DashOS no tiene y se dejó fuera
 //!   (`docs/bitacoras/dms-barra.md`). `SYS:Prefs/Presets/DMS/shiva.json` es la barra del escritorio del usuario.
@@ -47,6 +51,10 @@ enum Clase {
     Acento,
     /// De la máquina, en ese fichero (una línea): se lee, no se pone.
     Maquina(&'static str),
+    /// El cursor: `amiga`, `theme` o un tema Xcursor instalado (con la clave `cursor-theme`).
+    Cursor,
+    /// Uno de estos; el primero (el de serie) quita la línea, como Ajustes.
+    SinLineaElPrimero(&'static [&'static str]),
 }
 
 struct Conocido {
@@ -65,11 +73,26 @@ const CONOCIDOS: &[Conocido] = &[
     Conocido { nombre: "accent", fichero: "Desktop/appearance", clave: "accent", explica: crate::opciones::tr(167, "the color: violet, blue, green, orange, mono, sapphire, terminal or wallpaper"), clase: Clase::Acento },
     // S10: dónde van los menús de los programas (`docs/bitacoras/menus.md`); lo aplica el centro en marcha.
     Conocido { nombre: "menus", fichero: "Desktop/menus", clave: "place", explica: crate::opciones::tr(168, "where menus go: window (in each window) or bar (at the top, like the Amiga)"), clase: Clase::Uno(&["window", "bar"]) },
+    // El cursor de Ajustes > Apariencia (PR #166): las mismas claves y valores que escribe el centro de control.
+    Conocido { nombre: "cursor", fichero: "Desktop/appearance", clave: "cursor", explica: crate::opciones::tr(435, "the pointer: amiga, theme (with the accent) or an installed Xcursor theme (in Icons/)"), clase: Clase::Cursor },
+    Conocido { nombre: "cursor-size", fichero: "Desktop/appearance", clave: "cursor-size", explica: crate::opciones::tr(436, "the size of the pointer: normal, large or huge"), clase: Clase::SinLineaElPrimero(&TAMANOS_CURSOR) },
     Conocido { nombre: "zone", fichero: "", clave: "", explica: crate::opciones::tr(169, "the time zone (of the machine)"), clase: Clase::Maquina(crate::ZONA) },
 ];
 
+/// Los estilos del cursor que no son un tema instalado, y los tamaños (`ID_ESTILOS_CURSOR` y `ID_TAMANOS_CURSOR` del
+/// centro de control; el de serie, el primero).
+const ESTILOS_CURSOR: [&str; 2] = ["amiga", "theme"];
+const TAMANOS_CURSOR: [&str; 3] = ["normal", "large", "huge"];
+/// El estilo de un tema instalado, y la clave con su nombre.
+const INSTALADO: &str = "installed";
+const CLAVE_TEMA_CURSOR: &str = "cursor-theme";
+/// Lo más largo del nombre de un tema de cursores (`MAX_TEMA_CURSOR` del centro de control).
+const MAX_TEMA_CURSOR: usize = 48;
+/// Dónde están los temas de cursores, por orden (los mismos que mira el centro de control).
+const CAJONES_ICONOS: [&str; 2] = ["Home:Icons", "SYS:Icons"];
+
 /// Lo que lleva encima un `Desktop/appearance` nuevo (lo mismo que escribe el centro de control).
-const CABECERA_TEMA: &str = "El tema (Ajustes > Apariencia; la orden `Setting theme` y `Setting accent`). Este fichero manda.\nmode: light o dark. accent: violet, blue, green, orange, mono, sapphire, terminal o wallpaper (la paleta del fondo de escritorio).\nseed y schemes: los colores del fondo, calculados por el centro de control; se pueden borrar.";
+const CABECERA_TEMA: &str = "El tema (Ajustes > Apariencia; la orden `Setting theme` y `Setting accent`). Este fichero manda.\nmode: light o dark. accent: violet, blue, green, orange, mono, sapphire, terminal o wallpaper (la paleta del fondo de escritorio).\nseed y schemes: los colores del fondo, calculados por el centro de control; se pueden borrar.\ncursor: amiga (sin línea), theme o installed (con cursor-theme, su cajón en Icons/). cursor-size: normal (sin línea), large o huge.";
 
 /// Lo que lleva encima un `Desktop/menus` nuevo (lo mismo que escribe el centro de control).
 const CABECERA_MENUS: &str = "Dónde van los menús de los programas (Ajustes > Escritorio; la orden `Setting menus`). Este fichero manda.\nplace: window (una fila en cada ventana) o bar (los del programa activo en la barra de arriba, como en el Amiga).";
@@ -193,18 +216,73 @@ fn comprobar(o: &mut Orden, c: &Conocido, valor: &str) -> Result<String, String>
                 .map(|x| String::from(*x))
                 .ok_or_else(|| crate::trf(179, "{} is not valid: {}", &[&alloc::format!("{:?}", v), &ACENTOS.join(", ")]))
         }
+        Clase::SinLineaElPrimero(validos) => comprobar(o, &Conocido { clase: Clase::Uno(validos), ..*c }, valor),
+        Clase::Cursor => {
+            let v = valor.trim();
+            if let Some(x) = ESTILOS_CURSOR.iter().find(|x| x.eq_ignore_ascii_case(v)) {
+                return Ok(String::from(*x));
+            }
+            let instalados = temas_cursores(o);
+            if v.eq_ignore_ascii_case(INSTALADO) {
+                return Err(crate::trf(437, "installed goes with the name of the theme: setting cursor <theme> (installed: {})", &[&lista_o_ninguno(&instalados)]));
+            }
+            instalados.iter().find(|t| t.eq_ignore_ascii_case(v)).cloned().ok_or_else(|| {
+                crate::trf(438, "{} is not valid: amiga, theme or an installed cursor theme (installed: {})", &[&alloc::format!("{:?}", v), &lista_o_ninguno(&instalados)])
+            })
+        }
         Clase::Maquina(_) => Err(String::new()),
     }
 }
 
-/// Las claves que cambia el valor `valor` (ya comprobado) del ajuste conocido `c`: `Some`, se pone; `None`, se quita.
-fn cambios(c: &Conocido, valor: &str) -> Vec<(&'static str, Option<String>)> {
-    alloc::vec![(c.clave, Some(String::from(valor)))]
+/// `a, b` o "none".
+fn lista_o_ninguno(v: &[String]) -> String {
+    if v.is_empty() { String::from(crate::tr(217, "(none)")) } else { v.join(", ") }
 }
 
-/// El valor del ajuste conocido `c`. `Ok(None)`: no está.
+/// Los temas de cursores instalados, como los ve Ajustes > Apariencia: los cajones de `Home:Icons` y `SYS:Icons` con
+/// un cajón `cursors` dentro, sin repetir y por orden.
+fn temas_cursores(o: &mut Orden) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    for cajon in CAJONES_ICONOS {
+        let Ok(entradas) = o.s.listar(cajon) else { continue };
+        for e in entradas.into_iter().take(64) {
+            if !e.datos.cajon() || !nombre_de_tema(&e.nombre) || v.iter().any(|x| x.eq_ignore_ascii_case(&e.nombre)) {
+                continue;
+            }
+            if o.s.mirar(&alloc::format!("{}/{}/cursors", cajon, e.nombre)).is_ok_and(|d| d.cajon()) {
+                v.push(e.nombre);
+            }
+        }
+    }
+    v.sort_by_key(|x| x.to_lowercase());
+    v
+}
+
+/// Lo que vale como nombre de un tema de cursores (lo mismo que mira el centro de control: un nombre de cajón, sin
+/// subir, sin `|` y no muy largo).
+fn nombre_de_tema(n: &str) -> bool {
+    !n.is_empty() && n.len() <= MAX_TEMA_CURSOR && n != "." && n != ".." && !n.starts_with('.') && !n.contains(['/', '\\', ':', '\0', '|'])
+}
+
+/// Las claves que cambia el valor `valor` (ya comprobado) del ajuste conocido `c`: `Some`, se pone; `None`, se quita.
+fn cambios(c: &Conocido, valor: &str) -> Vec<(&'static str, Option<String>)> {
+    match c.clase {
+        Clase::Cursor if valor == ESTILOS_CURSOR[0] => alloc::vec![(c.clave, None), (CLAVE_TEMA_CURSOR, None)],
+        Clase::Cursor if valor == ESTILOS_CURSOR[1] => alloc::vec![(c.clave, Some(String::from(valor))), (CLAVE_TEMA_CURSOR, None)],
+        Clase::Cursor => alloc::vec![(c.clave, Some(String::from(INSTALADO))), (CLAVE_TEMA_CURSOR, Some(String::from(valor)))],
+        Clase::SinLineaElPrimero(v) if valor == v[0] => alloc::vec![(c.clave, None)],
+        _ => alloc::vec![(c.clave, Some(String::from(valor)))],
+    }
+}
+
+/// El valor del ajuste conocido `c` como lo escribe una persona: el de su clave o, para el cursor instalado, el nombre
+/// de su tema (`Adwaita`). `Ok(None)`: no está.
 fn valor_conocido(o: &mut Orden, asignacion: &str, c: &Conocido) -> Result<Option<String>, String> {
-    valor_en(o, asignacion, c.fichero, c.clave)
+    let v = valor_en(o, asignacion, c.fichero, c.clave)?;
+    if c.clase == Clase::Cursor && v.as_deref() == Some(INSTALADO) {
+        return Ok(valor_en(o, asignacion, c.fichero, CLAVE_TEMA_CURSOR)?.or(v));
+    }
+    Ok(v)
 }
 
 /// El IFF del Amiga que va con `Sys/locale` (S36: el texto manda y el `.prefs` se genera de él): los idiomas y el
@@ -236,7 +314,7 @@ fn listar(o: &mut Orden) {
             }
         };
         let valor = valor.filter(|v| !v.is_empty()).unwrap_or_else(|| String::from(crate::tr(181, "(default)")));
-        di!(o, "  {:<8} {:<20} {} ({})\n", c.nombre, valor, crate::traducir(c.explica), donde);
+        di!(o, "  {:<11} {:<20} {} ({})\n", c.nombre, valor, crate::traducir(c.explica), donde);
     }
     di!(o, "{}\n", crate::tr(182, "And any other one as file.key, with the file inside ENV: (Desktop/bar.seconds)."));
 }

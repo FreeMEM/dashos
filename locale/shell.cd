@@ -845,6 +845,14 @@ MSG_433 (433//)
 Types TEXT in this panel as from the keyboard (<TAB>, <INTRO>, <ESC>, <ARRIBA>, <CTRL-R>...) and says how the line looks.
 MSG_434 (434//)
 Says how the last command finished.
+MSG_435 (435//)
+the pointer: amiga, theme (with the accent) or an installed Xcursor theme (in Icons/)
+MSG_436 (436//)
+the size of the pointer: normal, large or huge
+MSG_437 (437//)
+installed goes with the name of the theme: setting cursor <theme> (installed: {})
+MSG_438 (438//)
+{} is not valid: amiga, theme or an installed cursor theme (installed: {})
 MSG_439 (439//)
 the options go with an image or a setting, not with a command
 MSG_440 (440//)

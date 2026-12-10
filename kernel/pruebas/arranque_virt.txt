@@ -781,7 +781,7 @@ DashOS en marcha con 4 núcleos.
 # GUARDAR. Y el tema: con la orden, a mano con Echo y otra vez con la orden; el centro lo aplica en marcha y lo reparte
 # el compositor: Ajustes (un programa del kit) y la barra lo cambian sin reiniciar.
 ~│   [shell] Ajustes (setting <nombre> <valor> lo pone en ENV:; con --save, también en ENVARC:):
-~│   [shell]   zone     Europe/Madrid        la zona horaria (de la máquina) (SYS:Prefs/timezone)
+~│   [shell]   zone        Europe/Madrid        la zona horaria (de la máquina) (SYS:Prefs/timezone)
 ~│   [shell] language: english, español (en RAM:Env/Sys/locale)
 ~│   [centro] idioma en marcha: english (España), de ENV:Sys/locale
 ~│   [shell] language: english, español (ENV:Sys/locale languages)
@@ -797,6 +797,18 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] Setting: ENV:enorme is too big: left untouched (fix it by hand or delete it). Nothing was changed
 ~│   [shell] Desktop/bar.seconds: yes (in RAM:Env/Desktop/bar and Home:Prefs/Env-Archive/Desktop/bar)
 ~│   [shell] Desktop/bar.seconds: yes (ENV:Desktop/bar seconds)
+# El cursor de Ajustes > Apariencia con la orden (PR #166, S54): del tema y grande, un tema Xcursor instalado (uno de
+# prueba sin ficheros: el centro pone el Amiga), uno que no hay; y otra vez el de serie, sin sus líneas.
+~│   [shell] cursor: theme (in RAM:Env/Desktop/appearance)
+~│   [shell] cursor-size: large (in RAM:Env/Desktop/appearance)
+~│   [centro] cursor: del tema, large
+~│   [shell] cursor: Prueba (in RAM:Env/Desktop/appearance)
+~│   [centro] cursor: instalado Prueba, large: no se lee; el Amiga
+~│   [shell] cursor: Prueba (ENV:Desktop/appearance cursor)
+~│   [shell] Setting: cursor: "nada" is not valid: amiga, theme or an installed cursor theme (installed: Prueba). Nothing was changed
+~│   [shell] Setting: cursor: installed goes with the name of the theme: setting cursor <theme> (installed: Prueba). Nothing was changed
+~│   [shell] cursor: amiga (in RAM:Env/Desktop/appearance)
+~│   [shell] cursor-size: (default; not in ENV:Desktop/appearance or ENVARC:Desktop/appearance)
 # La apariencia que Ana tenía guardada a mano y mal (modo morado): al entrar, el centro la lee de ENV: y deja el tema.
 ~│   [archivos] ENV:Desktop/appearance con el nombre de antes (Escritorio/apariencia): pasado a ENV:Desktop/appearance
 ~│   [centro] ENV:Desktop/appearance: mode "morado" no es light ni dark; se queda el tema que hay
