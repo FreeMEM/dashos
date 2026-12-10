@@ -1975,7 +1975,7 @@ fn principal() -> u64 {
     let mut lista_dicha = false;
     // S53, fase 3: los textos (el menú, la burbuja, el OSD) en el idioma de quien está delante; se mira cada tanto. Lo
     // que ya se ve se queda: lo siguiente que se abra sale en el nuevo.
-    let mut delante = catalogo_delante::Delante::default();
+    let delante = catalogo_delante::Delante::nuevo();
     delante.poner(SESIONES(), VA_CATALOGO, CATALOGO, &TEXTOS);
     let mut proximo_idioma = dashos::ahora_us() + CADA_IDIOMA_US;
     loop {

@@ -1,0 +1,91 @@
+; Los textos de guardian (versión 1), de usuario/src/bin/guardian.rs, usuario/src/bloqueo_vista.rs
+; Hecho con tools/catalogo.py cd: no se edita a mano.
+;
+MSG_1 (1//)
+Welcome to DashOS
+MSG_2 (2//)
+I forgot the password
+MSG_3 (3//)
+Your recovery code
+MSG_4 (4//)
+Switch user
+MSG_5 (5//)
+Sign in to DashOS
+MSG_6 (6//)
+Session locked
+MSG_7 (7//)
+Tab: I forgot the password
+MSG_8 (8//)
+Esc: back to the locked session
+MSG_9 (9//)
+Esc: back
+MSG_10 (10//)
+Esc: back to the list
+MSG_11 (11//)
+Esc: switch user
+MSG_12 (12//)
+Esc: choose another person
+MSG_13 (13//)
+Enter: change it
+MSG_14 (14//)
+Enter: create the account
+MSG_15 (15//)
+Enter: I have written it down, sign in
+MSG_16 (16//)
+Code
+MSG_17 (17//)
+New password
+MSG_18 (18//)
+Repeat it
+MSG_19 (19//)
+Short name
+MSG_20 (20//)
+Full name
+MSG_21 (21//)
+Password
+MSG_22 (22//)
+Too many attempts. Wait {} s and try again.
+MSG_23 (23//)
+That code is not the one of this account.
+MSG_24 (24//)
+It could not be done ({}).
+MSG_25 (25//)
+Another person…
+MSG_26 (26//)
+The recovery code of {} and a new password.
+MSG_27 (27//)
+Create the first account: it will administer this computer.
+MSG_28 (28//)
+It is the other key of the Home: of {}, in case you forget the password.
+MSG_29 (29//)
+Write it down on paper and keep it: it is not shown again.
+MSG_30 (30//)
+Caps Lock is on
+MSG_31 (31//)
+Who is signing in? Choose with the arrows or the mouse, or type your name.
+MSG_32 (32//)
+The code is on the paper you wrote when the account was created.
+MSG_33 (33//)
+The short name is for signing in: letters without accents and digits.
+MSG_34 (34//)
+With it, on this screen, you set another password if you forget it.
+MSG_35 (35//)
+Who are you?
+MSG_36 (36//)
+Password…
+MSG_37 (37//)
+Your name…
+MSG_38 (38//)
+Wrong password
+MSG_39 (39//)
+The two new passwords are not the same.
+MSG_40 (40//)
+Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday
+MSG_41 (41//)
+January,February,March,April,May,June,July,August,September,October,November,December
+MSG_42 (42//)
+{0}, {2} {1}
+MSG_43 (43//)
+1 new notification
+MSG_44 (44//)
+{} new notifications

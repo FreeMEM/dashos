@@ -9,3 +9,4 @@ shell/src ordenes/src paq/src
 usuario/src/bin/wallpapers.rs
 usuario/src/bin/barra.rs usuario/src/avisos_vista.rs usuario/src/procesos_vista.rs usuario/src/dash_reloj.rs
 usuario/src/bin/dock.rs usuario/src/dock_modelo.rs usuario/src/osd_modelo.rs
+usuario/src/bin/guardian.rs usuario/src/bloqueo_vista.rs

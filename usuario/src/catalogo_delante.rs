@@ -8,23 +8,32 @@
 
 use alloc::string::String;
 use dashos::protocolo::sesiones as s;
+use core::sync::atomic::{AtomicU64, Ordering};
 use kit::idioma::{Catalogo, Pedido, Puesto};
 
-/// Lo que se pidió la última vez: el idioma de cada catálogo (vacío, aún nada).
+/// Lo que se pidió la última vez: el idioma de cada catálogo (vacío, aún nada). Sin montón ni cerrojos, para poder ir en
+/// un `static` (`guardian` lo pide desde donde enseña una pantalla).
 #[derive(Default)]
 pub struct Delante {
-    pub idioma: String,
-    pub idioma_kit: String,
+    idioma: Guardado,
+    idioma_kit: Guardado,
 }
 
 impl Delante {
+    pub const fn nuevo() -> Self {
+        Delante { idioma: Guardado::nuevo(), idioma_kit: Guardado::nuevo() }
+    }
+
+    /// El idioma del catálogo del programa (vacío si aún no se pidió).
+    pub fn idioma(&self) -> String {
+        self.idioma.leer()
+    }
+
     /// Pone el catálogo del kit y el del programa (`catalogo`, en `puesto`) en el idioma de quien está delante. `va`: una
     /// dirección libre del programa donde proyectar el catálogo un momento. Si cambió el idioma del programa.
-    pub fn poner(&mut self, sesiones: u32, va: usize, catalogo: (&str, u32), puesto: &Puesto) -> bool {
-        if let Some(c) = pedir(sesiones, va, kit::textos::CATALOGO, &mut self.idioma_kit) {
-            kit::textos::poner_catalogo(c);
-        }
-        match pedir(sesiones, va, catalogo, &mut self.idioma) {
+    pub fn poner(&self, sesiones: u32, va: usize, catalogo: (&str, u32), puesto: &Puesto) -> bool {
+        self.poner_kit(sesiones, va);
+        match pedir(sesiones, va, catalogo, &self.idioma) {
             Some(c) => {
                 puesto.poner(c);
                 true
@@ -32,12 +41,10 @@ impl Delante {
             None => false,
         }
     }
-}
 
-impl Delante {
     /// Solo el catálogo del kit (un programa sin catálogo propio: el panel). Si cambió.
-    pub fn poner_kit(&mut self, sesiones: u32, va: usize) -> bool {
-        match pedir(sesiones, va, kit::textos::CATALOGO, &mut self.idioma_kit) {
+    pub fn poner_kit(&self, sesiones: u32, va: usize) -> bool {
+        match pedir(sesiones, va, kit::textos::CATALOGO, &self.idioma_kit) {
             Some(c) => {
                 kit::textos::poner_catalogo(c);
                 true
@@ -47,9 +54,38 @@ impl Delante {
     }
 }
 
+/// Un nombre de idioma de hasta `MAX_IDIOMA_CATALOGO` bytes, en palabras atómicas (lo que sobra, a 0).
+#[derive(Default)]
+struct Guardado([AtomicU64; s::MAX_IDIOMA_CATALOGO / 8]);
+
+impl Guardado {
+    const fn nuevo() -> Self {
+        Guardado([const { AtomicU64::new(0) }; s::MAX_IDIOMA_CATALOGO / 8])
+    }
+
+    fn leer(&self) -> String {
+        let mut b = [0u8; s::MAX_IDIOMA_CATALOGO];
+        for (k, w) in self.0.iter().enumerate() {
+            b[8 * k..8 * k + 8].copy_from_slice(&w.load(Ordering::Relaxed).to_le_bytes());
+        }
+        let n = b.iter().position(|&c| c == 0).unwrap_or(b.len());
+        String::from(core::str::from_utf8(&b[..n]).unwrap_or(""))
+    }
+
+    fn poner(&self, t: &str) {
+        let mut b = [0u8; s::MAX_IDIOMA_CATALOGO];
+        let n = t.len().min(b.len());
+        b[..n].copy_from_slice(&t.as_bytes()[..n]);
+        for (k, w) in self.0.iter().enumerate() {
+            w.store(u64::from_le_bytes(b[8 * k..8 * k + 8].try_into().unwrap()), Ordering::Relaxed);
+        }
+    }
+}
+
 /// `Some(catálogo o ninguno)` si cambió el idioma (y lo deja en `idioma`); `None` si es el mismo o `sesiones` no contesta.
-fn pedir(sesiones: u32, va: usize, (nombre, version): (&str, u32), idioma: &mut String) -> Option<Option<Catalogo>> {
-    if nombre.len() > s::MAX_NOMBRE_CATALOGO || idioma.len() > s::MAX_IDIOMA_CATALOGO {
+fn pedir(sesiones: u32, va: usize, (nombre, version): (&str, u32), guardado: &Guardado) -> Option<Option<Catalogo>> {
+    let idioma = guardado.leer();
+    if nombre.len() > s::MAX_NOMBRE_CATALOGO {
         return None;
     }
     let mut m = [0u8; s::LARGO_PEDIR_CATALOGO];
@@ -81,7 +117,7 @@ fn pedir(sesiones: u32, va: usize, (nombre, version): (&str, u32), idioma: &mut 
         suelta(k);
         return None;
     }
-    *idioma = String::from(nuevo);
+    guardado.poner(nuevo);
     let tam = palabra(4) as usize;
     if k != 1 || tam == 0 || tam > s::MAX_CATALOGO_DELANTE {
         suelta(k);

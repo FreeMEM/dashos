@@ -1053,7 +1053,7 @@ fn principal() -> u64 {
     };
     // Lo que hay que decir tras el próximo pintado (para las pruebas): (decir, recién abierto).
     let mut por_decir = (false, false);
-    let mut delante = catalogo_delante::Delante::default();
+    let delante = catalogo_delante::Delante::nuevo();
     delante.poner_kit(SESIONES, VA_CATALOGO);
     let mut proximo_idioma = dashos::ahora_us() + CADA_IDIOMA_US;
     loop {

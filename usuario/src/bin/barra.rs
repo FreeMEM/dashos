@@ -1691,7 +1691,7 @@ fn principal() -> u64 {
         println!("  [barra] barras: sin centro; las de serie");
     }
     // S53, fase 3: los textos en el idioma de quien está delante (o del sistema); se mira otra vez cada tanto.
-    let mut delante = catalogo_delante::Delante::default();
+    let delante = catalogo_delante::Delante::nuevo();
     delante.poner(SESIONES, VA_CATALOGO, CATALOGO, &TEXTOS);
     let mut proximo_idioma = dashos::ahora_us() + CADA_IDIOMA_US;
     poner_hora(&mut b);
@@ -1885,7 +1885,7 @@ fn principal() -> u64 {
         if dashos::ahora_us() >= proximo_idioma {
             proximo_idioma = dashos::ahora_us() + CADA_IDIOMA_US;
             if delante.poner(SESIONES, VA_CATALOGO, CATALOGO, &TEXTOS) {
-                println!("  [barra] idioma: {}", if delante.idioma.is_empty() { "?" } else { delante.idioma.as_str() });
+                println!("  [barra] idioma: {}", delante.idioma());
                 poner_hora(&mut b);
                 pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);
             }
