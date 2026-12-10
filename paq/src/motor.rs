@@ -40,7 +40,7 @@ use crate::ficha::{Ficha, Fichero};
 use crate::generacion::{Generacion, Instalado, Motivo};
 use crate::indice::{self, Entrada, Indice};
 use crate::texto::{self, bonita, hueco};
-use crate::{ARQUITECTURA, Fallo, firma, gz, huella, tar};
+use crate::{ARQUITECTURA, Fallo, firma, gz, http, huella, tar};
 
 /// El cajón de Paq en cada nivel: ningún paquete se puede llamar así.
 pub const CAJON_PAQ: &str = "Paq";
@@ -405,7 +405,7 @@ pub fn abrir(d: &mut dyn Disco, nivel: &Nivel) {
 #[derive(Clone, Debug)]
 pub struct Fuente {
     pub repo: Repo,
-    /// `<url>/aarch64-dashos`: de ahí cuelgan los paquetes.
+    /// `<url>/<arquitectura>` (`ARQUITECTURA`): de ahí cuelgan los paquetes.
     pub base: String,
     pub indice: Indice,
 }
@@ -501,13 +501,18 @@ pub fn cargar_repos(d: &mut dyn Disco, vistas: &[(String, u64)]) -> Result<Repos
 }
 
 fn cargar_indice(d: &mut dyn Disco, r: &Repo, claves: &[Clave], vistas: &[(String, u64)], hora: Option<u64>) -> Result<Fuente, String> {
-    if r.url.contains("://") {
-        return Err(RED.into());
-    }
+    let de_red = de_la_red(&r.url)?;
     let base = unir(&r.url, ARQUITECTURA);
     let ruta = unir(&base, "index.gz");
-    let datos = d.leer(&ruta, MAX_INDICE_GZ).map_err(|e| format!("no se puede leer su índice ({ruta}: error {e})"))?;
-    let sig = d.leer(&format!("{ruta}.sig"), firma::MAX_SIG).map_err(|_| "su índice no tiene firma".to_string())?;
+    let (datos, sig) = if de_red {
+        let datos = d.bajar(&ruta, MAX_INDICE_GZ).map_err(|e| format!("no se puede bajar su índice ({ruta}: {e})"))?;
+        let sig = d.bajar(&format!("{ruta}.sig"), firma::MAX_SIG).map_err(|e| format!("no se puede bajar la firma de su índice ({e})"))?;
+        (datos, sig)
+    } else {
+        let datos = d.leer(&ruta, MAX_INDICE_GZ).map_err(|e| format!("no se puede leer su índice ({ruta}: error {e})"))?;
+        let sig = d.leer(&format!("{ruta}.sig"), firma::MAX_SIG).map_err(|_| "su índice no tiene firma".to_string())?;
+        (datos, sig)
+    };
     let publicas = config::de_indice(claves, &r.nombre);
     if publicas.is_empty() {
         return Err("no hay ninguna clave de confianza para él".into());
@@ -923,38 +928,62 @@ fn dentro_de(ruta: &str, cajon: &str) -> bool {
     tar::ruta_valida(ruta) && (ruta == cajon || ruta.strip_prefix(cajon).is_some_and(|r| r.starts_with('/')))
 }
 
-/// La ruta en el disco de la dirección `url` de un paquete de `f`: relativa a `<url del repositorio>/<arquitectura>` o,
-/// entera, dentro de ahí (como las escribe la referencia, `repositorio.py`). Si no, por qué no: es de la red, o no es
-/// del repositorio (otro esquema, otro volumen, una ruta que se sale).
-fn ruta_de_copia(f: &Fuente, url: &str) -> Result<String, &'static str> {
+/// Si `url` (la de un repositorio) es de la red: `http://` sí, una ruta de un disco no; otro esquema, por qué no.
+fn de_la_red(url: &str) -> Result<bool, String> {
+    if http::es_de(url, "http") {
+        return Ok(true);
+    }
+    if http::es_de(url, "https") {
+        return Err(http::Error::Https(url.to_string()).to_string());
+    }
+    if url.contains("://") {
+        return Err(format!("{url}: Paq solo lee repositorios en un disco o por http://"));
+    }
+    Ok(false)
+}
+
+/// Dónde está una copia de un paquete.
+enum Sitio {
+    Disco(String),
+    Red(String),
+}
+
+/// Dónde está la dirección `url` de un paquete de `f`: relativa a `<url del repositorio>/<arquitectura>` o, entera,
+/// dentro de ahí (como las escribe la referencia, `repositorio.py`); o una dirección `http://` cualquiera (la suma del
+/// índice dice si es el paquete). Si no, por qué no: otro esquema, otro volumen, una ruta que se sale.
+fn sitio_de_copia(f: &Fuente, url: &str) -> Result<Sitio, String> {
     let rel = match url.get(..f.base.len()) {
         Some(p) if p.eq_ignore_ascii_case(&f.base) && url[f.base.len()..].starts_with('/') => &url[f.base.len() + 1..],
         _ => url,
     };
-    if rel.starts_with("http://") || rel.starts_with("https://") {
-        return Err(RED);
+    if http::es_de(rel, "http") || http::es_de(rel, "https") {
+        return http::partir(rel).map(|_| Sitio::Red(rel.to_string())).map_err(|e| e.to_string());
     }
     // `tar::ruta_valida` no deja `:` (ni esquemas ni volúmenes), `..`, `.`, partes vacías ni bytes de control.
     if !tar::ruta_valida(rel) {
-        return Err("se sale del repositorio");
+        return Err("se sale del repositorio".into());
     }
-    Ok(unir(&f.base, rel))
+    let r = unir(&f.base, rel);
+    Ok(if http::es_de(&f.base, "http") { Sitio::Red(r) } else { Sitio::Disco(r) })
 }
 
-/// Lo que se dice de un repositorio o de una dirección de la red (el mismo texto: se guarda una vez en `C:Paq`).
-const RED: &str = "es de la red, y Paq aún solo lee repositorios en un disco";
-
-/// Prueba una dirección de `x`: la lee (sin pasar de su `Size` ni de `MAX_PAQUETE`) y mira su tamaño y su SHA-256. `Err` con por qué no
-/// vale y si es que dio otra cosa (`true`: otro tamaño, más grande incluido, u otra suma) o que no se pudo bajar.
-fn probar_copia(d: &mut dyn Disco, f: &Fuente, x: &Entrada, url: &str) -> Result<Vec<u8>, (&'static str, bool)> {
-    let ruta = ruta_de_copia(f, url).map_err(|por| (por, false))?;
+/// Prueba una dirección de `x`: la lee o la baja (sin pasar de su `Size` ni de `MAX_PAQUETE`) y mira su tamaño y su
+/// SHA-256. `Err` con por qué no vale y si es que dio otra cosa (`true`: otro tamaño, más grande incluido, u otra suma)
+/// o que no se pudo bajar.
+fn probar_copia(d: &mut dyn Disco, f: &Fuente, x: &Entrada, url: &str) -> Result<Vec<u8>, (String, bool)> {
     // Nunca más de `MAX_PAQUETE`: con un `Size` mayor, lo leído no lo alcanza y es "otro tamaño".
-    match d.leer(&ruta, (x.tamano as usize).min(MAX_PAQUETE)) {
-        Ok(b) if b.len() as u64 != x.tamano => Err(("da otro tamaño", true)),
-        Ok(b) if huella::sha256(&b) != x.sha256 => Err(("da otra suma", true)),
-        Ok(b) => Ok(b),
-        Err(disco::LLENO) => Err(("da otro tamaño", true)),
-        Err(_) => Err(("no se puede leer", false)),
+    let tope = (x.tamano as usize).min(MAX_PAQUETE);
+    let leido = match sitio_de_copia(f, url).map_err(|por| (por, false))? {
+        Sitio::Disco(ruta) => d.leer(&ruta, tope).map_err(|e| if e == disco::LLENO { ("da otro tamaño".into(), true) } else { ("no se puede leer".into(), false) }),
+        Sitio::Red(u) => d.bajar(&u, tope).map_err(|e| match e {
+            http::Error::Grande(_) => ("da otro tamaño".into(), true),
+            e => (e.to_string(), false),
+        }),
+    };
+    match leido? {
+        b if b.len() as u64 != x.tamano => Err(("da otro tamaño".into(), true)),
+        b if huella::sha256(&b) != x.sha256 => Err(("da otra suma".into(), true)),
+        b => Ok(b),
     }
 }
 
