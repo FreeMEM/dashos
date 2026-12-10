@@ -1414,6 +1414,11 @@ fn principal() -> u64 {
         if tanda.0 < MAX_TANDA && ahora.saturating_sub(tanda.1) < MAX_TANDA_US {
             match dashos::canal_leer_plazo(ventanas, &mut buf, &mut ll, 1) {
                 (n, k, m) if n >= 0 => {
+                    // Lo que salió de lo atendido (Exchange, el título, los menús, el dock...), ya: en su orden con las
+                    // respuestas a lo siguiente. Si no, un `sync` de detrás contestaba antes (commodity-prueba no se
+                    // enteraba de que Exchange la desactivó).
+                    escena.reloj_ms = (dashos::ahora_us() / 1000) as u32;
+                    falta = avisar_inactividad(&mut escena, &mut clientes, &mut caidos);
                     siguiente = Some((n as usize, k, m));
                     tanda.0 += 1;
                     continue;
