@@ -1,0 +1,34 @@
+## version $VER: dock.catalog 1.0 (10.12.2026)
+## language español
+## codeset 106
+;
+MSG_1
+Programas
+; Programs
+MSG_2
+{} más
+; {} more
+MSG_3
+Fijar en el dock
+; Pin to dock
+MSG_4
+Quitar del dock
+; Unpin from dock
+MSG_5
+Cerrar la ventana
+; Close window
+MSG_6
+Cerrar todas las ventanas
+; Close all windows
+MSG_7
+Espacio de trabajo
+; Workspace
+MSG_8
+Silencio
+; Muted
+MSG_9
+Bloq Mayús
+; Caps Lock
+MSG_10
+Sin Bloq Mayús
+; Caps Lock off

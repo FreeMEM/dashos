@@ -35,6 +35,7 @@ use pkg2::resolutor::{self, Caso, Orden};
 
 use crate::cambio::{Cambio, MAX_CAMBIOS};
 use crate::config::{self, Clave, Repo};
+use crate::textos::{tr, trf};
 use crate::disco::{self, Disco, NO_EXISTE, YA_EXISTE, borrar_todo, unir};
 use crate::ficha::{Ficha, Fichero};
 use crate::generacion::{Generacion, Instalado, Motivo};
@@ -110,12 +111,12 @@ impl Nivel {
 }
 
 fn de_disco(e: i32, ruta: &str) -> Fallo {
-    if e == disco::LLENO { Fallo::Lleno(format!("{ruta}: el disco está lleno")) } else { Fallo::Disco(e, ruta.to_string()) }
+    if e == disco::LLENO { Fallo::Lleno(trf(586, "{}: the disk is full", &[&ruta])) } else { Fallo::Disco(e, ruta.to_string()) }
 }
 
 fn leer_texto(d: &mut dyn Disco, ruta: &str) -> Result<Option<String>, Fallo> {
     match d.leer(ruta, MAX_TEXTO) {
-        Ok(b) => String::from_utf8(b).map(Some).map_err(|_| Fallo::Danado(format!("{ruta} no es texto"))),
+        Ok(b) => String::from_utf8(b).map(Some).map_err(|_| Fallo::Danado(trf(587, "{} is not text", &[&ruta]))),
         Err(NO_EXISTE) => Ok(None),
         Err(e) => Err(de_disco(e, ruta)),
     }
@@ -197,7 +198,7 @@ pub fn cargar(d: &mut dyn Disco, nivel: &Nivel) -> Result<Estado, Fallo> {
     }
     for &n in &e.danadas {
         if n > e.generacion.numero {
-            e.avisos.push(format!("La generación {n} está dañada: se usa la {}", e.generacion.numero));
+            e.avisos.push(trf(588, "Generation {} is damaged: using {}", &[&n, &e.generacion.numero]));
         }
     }
     for (paquete, cajon) in listar_o_nada(d, &nivel.paq("Almacen"))? {
@@ -213,16 +214,16 @@ pub fn cargar(d: &mut dyn Disco, nivel: &Nivel) -> Result<Estado, Fallo> {
             let ficha = match Ficha::leer(&ficha) {
                 Ok(x) if x.es_su_manifiesto(&readme) && hueco(&x.version) == h && x.nombre == paquete => x,
                 Ok(_) => {
-                    e.avisos.push(format!("{paquete} {h} está en duda: su ficha no cuadra con su manifiesto"));
+                    e.avisos.push(trf(589, "{} {} is in doubt: its record does not match its manifest", &[&paquete, &h]));
                     continue;
                 }
                 Err(por) => {
-                    e.avisos.push(format!("{paquete} {h} está en duda: {por}"));
+                    e.avisos.push(trf(590, "{} {} is in doubt: {}", &[&paquete, &h, &por]));
                     continue;
                 }
             };
             let Ok(manifiesto) = pkg2::formato::leer(&readme, &format!("{paquete}.readme")) else {
-                e.avisos.push(format!("{paquete} {h} está en duda: su manifiesto no se entiende"));
+                e.avisos.push(trf(591, "{} {} is in doubt: its manifest is not understood", &[&paquete, &h]));
                 continue;
             };
             let en_uso = !dentro.iter().any(|(x, c)| *c && x == h);
@@ -265,7 +266,7 @@ pub fn reconciliar(d: &mut dyn Disco, nivel: &Nivel, e: &mut Estado) -> Result<u
     let quiere: Vec<(String, Version)> = e.generacion.paquetes.iter().map(|p| (p.nombre.clone(), p.version.clone())).collect();
     for (n, v) in &quiere {
         if e.guardada(n, v).is_none() {
-            return Err(Fallo::Danado(format!("falta {n} {} en el almacén; vuelve a instalarlo", bonita(v))));
+            return Err(Fallo::Danado(trf(592, "{} {} is missing from the store; install it again", &[&n, &bonita(v)])));
         }
     }
     // Primero, lo que está a la vista y no toca, de vuelta al almacén.
@@ -293,21 +294,21 @@ pub fn reconciliar(d: &mut dyn Disco, nivel: &Nivel, e: &mut Estado) -> Result<u
     }
     for i in perdidas.into_iter().rev() {
         let g = e.almacen.remove(i);
-        e.avisos.push(format!("El cajón de {} {} se perdió y se olvida (no estaba en uso)", g.ficha.nombre, bonita(&g.ficha.version)));
+        e.avisos.push(trf(593, "The drawer of {} {} was lost and is forgotten (it was not in use)", &[&g.ficha.nombre, &bonita(&g.ficha.version)]));
     }
     // Después, lo que toca, a la vista.
     for (n, v) in &quiere {
         let i = e.almacen.iter().position(|g| g.ficha.nombre == *n && g.ficha.version == *v).unwrap();
         if e.almacen[i].en_uso {
             if d.mirar(&nivel.en(&e.almacen[i].ficha.cajon)).map_err(|x| de_disco(x, &nivel.raiz))?.is_none() {
-                return Err(Fallo::Danado(format!("el cajón de {n} {} se perdió; vuelve a instalarlo", bonita(v))));
+                return Err(Fallo::Danado(trf(594, "the drawer of {} {} was lost; install it again", &[&n, &bonita(v)])));
             }
             continue;
         }
         let g = &e.almacen[i];
         let a = nivel.en(&g.ficha.cajon);
         if d.mirar(&a).map_err(|x| de_disco(x, &a))?.is_some() {
-            return Err(Fallo::Danado(format!("hay un cajón {a} que no es de Paq: apártalo y vuelve a probar")));
+            return Err(Fallo::Danado(trf(595, "there is a drawer {} that is not from Paq: move it away and try again", &[&a])));
         }
         let de = nivel.hueco(n, v);
         d.renombrar(&de, &a).map_err(|x| de_disco(x, &de))?;
@@ -472,7 +473,7 @@ pub fn cargar_repos(d: &mut dyn Disco, vistas: &[(String, u64)]) -> Result<Repos
             rs.repos = r;
             rs.avisos.extend(av);
         }
-        None => rs.avisos.push(format!("No hay lista de repositorios ({})", config::REPOSITORIOS)),
+        None => rs.avisos.push(trf(596, "There is no list of repositories ({})", &[&config::REPOSITORIOS])),
     }
     for (f, cajon) in listar_o_nada(d, config::CLAVES)? {
         if cajon || rs.claves.len() >= config::MAX_CLAVES {
@@ -482,9 +483,9 @@ pub fn cargar_repos(d: &mut dyn Disco, vistas: &[(String, u64)]) -> Result<Repos
         match leer_texto(d, &ruta) {
             Ok(Some(t)) => match config::leer_clave(&f, &t) {
                 Ok(c) => rs.claves.push(c),
-                Err(por) => rs.avisos.push(format!("La clave {f} no vale: {por}")),
+                Err(por) => rs.avisos.push(trf(597, "The key {} is not valid: {}", &[&f, &por])),
             },
-            _ => rs.avisos.push(format!("La clave {f} no se puede leer")),
+            _ => rs.avisos.push(trf(598, "The key {} cannot be read", &[&f])),
         }
     }
     let hora = d.hora().filter(|h| *h >= texto::CREIBLE_DESDE);
@@ -505,40 +506,40 @@ fn cargar_indice(d: &mut dyn Disco, r: &Repo, claves: &[Clave], vistas: &[(Strin
     let base = unir(&r.url, ARQUITECTURA);
     let ruta = unir(&base, "index.gz");
     let (datos, sig) = if de_red {
-        let datos = d.bajar(&ruta, MAX_INDICE_GZ).map_err(|e| format!("no se puede bajar su índice ({ruta}: {e})"))?;
-        let sig = d.bajar(&format!("{ruta}.sig"), firma::MAX_SIG).map_err(|e| format!("no se puede bajar la firma de su índice ({e})"))?;
+        let datos = d.bajar(&ruta, MAX_INDICE_GZ).map_err(|e| trf(599, "its index cannot be downloaded ({}: {})", &[&ruta, &e]))?;
+        let sig = d.bajar(&format!("{ruta}.sig"), firma::MAX_SIG).map_err(|e| trf(600, "the signature of its index cannot be downloaded ({})", &[&e]))?;
         (datos, sig)
     } else {
-        let datos = d.leer(&ruta, MAX_INDICE_GZ).map_err(|e| format!("no se puede leer su índice ({ruta}: error {e})"))?;
-        let sig = d.leer(&format!("{ruta}.sig"), firma::MAX_SIG).map_err(|_| "su índice no tiene firma".to_string())?;
+        let datos = d.leer(&ruta, MAX_INDICE_GZ).map_err(|e| trf(601, "its index cannot be read ({}: error {})", &[&ruta, &e]))?;
+        let sig = d.leer(&format!("{ruta}.sig"), firma::MAX_SIG).map_err(|_| tr(602, "its index has no signature").to_string())?;
         (datos, sig)
     };
     let publicas = config::de_indice(claves, &r.nombre);
     if publicas.is_empty() {
-        return Err("no hay ninguna clave de confianza para él".into());
+        return Err(tr(603, "there is no trusted key for it").into());
     }
     firma::comprobar(firma::INDICE, &datos, &sig, &publicas).map_err(|m| match m {
-        firma::Mala::SinClave => "su índice está firmado con una clave que no es de confianza".to_string(),
-        _ => "la firma de su índice no vale".to_string(),
+        firma::Mala::SinClave => tr(604, "its index is signed with a key that is not trusted").to_string(),
+        _ => tr(605, "the signature of its index is not valid").to_string(),
     })?;
-    let texto = gz::descomprimir(&datos, MAX_INDICE).map_err(|_| "su índice está estropeado".to_string())?;
-    let texto = core::str::from_utf8(&texto).map_err(|_| "su índice no es texto".to_string())?;
+    let texto = gz::descomprimir(&datos, MAX_INDICE).map_err(|_| tr(606, "its index is damaged").to_string())?;
+    let texto = core::str::from_utf8(&texto).map_err(|_| tr(607, "its index is not text").to_string())?;
     let ix = indice::leer(texto)?;
     if ix.repo != r.nombre {
-        return Err(format!("su índice dice que es de otro repositorio ({})", ix.repo));
+        return Err(trf(608, "its index says it is from another repository ({})", &[&ix.repo]));
     }
     if ix.arquitectura != ARQUITECTURA {
-        return Err(format!("su índice es de otra arquitectura ({})", ix.arquitectura));
+        return Err(trf(609, "its index is for another architecture ({})", &[&ix.arquitectura]));
     }
     if let Some((_, vista)) = vistas.iter().find(|(x, _)| *x == r.nombre)
         && ix.serie < *vista
     {
-        return Err(format!("su índice es más viejo que el último visto (serie {} < {vista})", ix.serie));
+        return Err(trf(610, "its index is older than the last one seen (serial {} < {})", &[&ix.serie, &vista]));
     }
     if let (Some(h), Some(c)) = (hora, ix.caduca)
         && h > c
     {
-        return Err(format!("su índice caducó el {}", texto::fecha_corta(c)));
+        return Err(trf(611, "its index expired on {}", &[&texto::fecha_corta(c)]));
     }
     Ok(Fuente { repo: r.clone(), base, indice: ix })
 }
@@ -601,20 +602,20 @@ fn paquete_de_guardada(g: &Guardada, nivel: &Nivel) -> Paquete {
 pub fn en_llano(x: &str) -> String {
     let p: Vec<&str> = x.split(' ').collect();
     match p.as_slice() {
-        ["missing", "pkg", n, ..] => format!("no hay ningún paquete {n} en los repositorios"),
-        ["missing", resto @ ..] => format!("falta {} y ningún paquete lo trae", resto.join(" ")),
-        ["conflict", a, b, ..] => format!("{a} choca con {b}"),
-        ["machine", resto @ ..] => format!("este ordenador no tiene lo que pide ({})", resto.join(" ")),
-        ["ambiguous", n, a, b] => format!("{n} está en {a} y en {b} con la misma prioridad: elige uno ({n}@{a})"),
-        ["too-complex"] => "el plan es demasiado complicado".into(),
-        ["requires", n, resto @ ..] => format!("{n} necesita {}", resto.join(" ")),
-        ["breaks", n, resto @ ..] => format!("{n} dejaría de funcionar: necesita {}", resto.join(" ")),
-        ["file", r, a, b] => format!("{a} y {b} quieren el mismo sitio ({r})"),
-        ["hold", n] => format!("{n} está retenido"),
-        ["downgrade", n] => format!("{n} bajaría de versión"),
-        ["repo-change", n] => format!("{n} cambiaría de repositorio"),
-        ["protected", n, r] => format!("{n} taparía uno del repositorio protegido {r}"),
-        ["space", v] => format!("no cabe en {v}"),
+        ["missing", "pkg", n, ..] => trf(531, "there is no package {} in the repositories", &[&n]),
+        ["missing", resto @ ..] => trf(612, "{} is missing and no package provides it", &[&resto.join(" ")]),
+        ["conflict", a, b, ..] => trf(613, "{} conflicts with {}", &[&a, &b]),
+        ["machine", resto @ ..] => trf(614, "this computer does not have what it asks for ({})", &[&resto.join(" ")]),
+        ["ambiguous", n, a, b] => trf(615, "{} is in {} and in {} with the same priority: choose one ({}@{})", &[&n, &a, &b, &n, &a]),
+        ["too-complex"] => tr(616, "the plan is too complicated").into(),
+        ["requires", n, resto @ ..] => trf(617, "{} needs {}", &[&n, &resto.join(" ")]),
+        ["breaks", n, resto @ ..] => trf(618, "{} would stop working: it needs {}", &[&n, &resto.join(" ")]),
+        ["file", r, a, b] => trf(619, "{} and {} want the same place ({})", &[&a, &b, &r]),
+        ["hold", n] => trf(620, "{} is held", &[&n]),
+        ["downgrade", n] => trf(621, "{} would go down a version", &[&n]),
+        ["repo-change", n] => trf(622, "{} would change repository", &[&n]),
+        ["protected", n, r] => trf(623, "{} would hide one from the protected repository {}", &[&n, &r]),
+        ["space", v] => trf(624, "it does not fit in {}", &[&v]),
         _ => x.to_string(),
     }
 }
@@ -677,7 +678,7 @@ fn aplicar_lineas(c: &Caso, lineas: &[String], destino: &mut Destino, quedan: &m
                     .iter()
                     .filter(|e| e.repo == *repo && e.nombre == *n && texto_ver(&e.version, e.version.release != 1) == *v)
                     .find(|e| id.is_none_or(|i| e.id == i))
-                    .ok_or_else(|| Fallo::Plan(vec![format!("el resolutor pide {n} {v}, que no está")]))?;
+                    .ok_or_else(|| Fallo::Plan(vec![trf(625, "the resolver asks for {} {}, which is not there", &[&n, &v])]))?;
                 destino.insert(n.to_string(), (e.version.clone(), repo.to_string(), motivo, false));
             }
             ["^", n, _vieja, "->", nueva, repo] => {
@@ -687,15 +688,15 @@ fn aplicar_lineas(c: &Caso, lineas: &[String], destino: &mut Destino, quedan: &m
                     .filter(|e| e.repo == *repo && e.nombre == *n && (texto_ver(&e.version, true) == *nueva || texto_ver(&e.version, false) == *nueva))
                     .collect();
                 es.sort_by_key(|e| e.rank);
-                let e = es.first().ok_or_else(|| Fallo::Plan(vec![format!("el resolutor pide {n} {nueva}, que no está")]))?;
+                let e = es.first().ok_or_else(|| Fallo::Plan(vec![trf(625, "the resolver asks for {} {}, which is not there", &[&n, &nueva])]))?;
                 let (motivo, hold) = destino.get(*n).map_or((Motivo::Dependencia, false), |x| (x.2, x.3));
                 destino.insert(n.to_string(), (e.version.clone(), repo.to_string(), motivo, hold));
             }
             ["-", n] => {
                 destino.remove(*n);
             }
-            ["=", n, resto @ ..] => quedan.push(format!("{n} se queda como está: {}", en_llano(resto.join(" ").trim_matches(|c| c == '(' || c == ')')))),
-            _ => return Err(Fallo::Plan(vec![format!("el resolutor dice algo que no se entiende: {l}")])),
+            ["=", n, resto @ ..] => quedan.push(trf(626, "{} stays as it is: {}", &[&n, &en_llano(resto.join(" ").trim_matches(|c| c == '(' || c == ')'))])),
+            _ => return Err(Fallo::Plan(vec![trf(627, "the resolver says something that is not understood: {}", &[&l])])),
         }
     }
     Ok(())
@@ -747,7 +748,7 @@ pub fn plan_instalar(e: &Estado, rs: &Repos, maquina: &Maquina, nivel: &Nivel, p
     for pedido in pedidos {
         let nombre = pedido.split('@').next().unwrap_or("");
         if let Some(i) = despues.get(nombre) {
-            p.avisos.push(format!("{nombre} ya está instalado ({})", bonita(&i.0)));
+            p.avisos.push(trf(628, "{} is already installed ({})", &[&nombre, &bonita(&i.0)]));
             continue;
         }
         let lineas = resolutor::resolver(&c, &Orden::Instalar(pedido.clone())).map_err(|x| {
@@ -797,7 +798,7 @@ pub fn plan_quitar(e: &Estado, nivel: &Nivel, nombres: &[String]) -> Result<Prop
     let mut despues = antes.clone();
     for n in nombres {
         if despues.remove(n.as_str()).is_none() {
-            return Err(Fallo::Plan(vec![format!("{n} no está instalado en {}", nivel.raiz)]));
+            return Err(Fallo::Plan(vec![trf(629, "{} is not installed in {}", &[&n, &nivel.raiz])]));
         }
     }
     // Lo que se alcanza desde lo pedido, siguiendo Requires y Recommends.
@@ -829,15 +830,15 @@ pub fn plan_quitar(e: &Estado, nivel: &Nivel, nombres: &[String]) -> Result<Prop
 pub fn plan_volver(e: &Estado, nivel: &Nivel, a: Option<u32>) -> Result<(Propuesta, u32), Fallo> {
     let actual = e.generacion.numero;
     let g = match a {
-        Some(n) => e.generaciones.iter().find(|g| g.numero == n).ok_or_else(|| Fallo::Plan(vec![format!("no hay ninguna generación {n} (mira Paq Generaciones)")]))?,
-        None => e.generaciones.iter().rev().find(|g| g.numero < actual).ok_or_else(|| Fallo::Plan(vec!["no hay ninguna generación anterior".into()]))?,
+        Some(n) => e.generaciones.iter().find(|g| g.numero == n).ok_or_else(|| Fallo::Plan(vec![trf(630, "there is no generation {} (see Paq generations)", &[&n])]))?,
+        None => e.generaciones.iter().rev().find(|g| g.numero < actual).ok_or_else(|| Fallo::Plan(vec![tr(631, "there is no earlier generation").into()]))?,
     };
     if g.numero == actual {
-        return Err(Fallo::Plan(vec![format!("la generación {actual} es la que está en uso")]));
+        return Err(Fallo::Plan(vec![trf(632, "generation {} is the one in use", &[&actual])]));
     }
     for p in &g.paquetes {
         if e.guardada(&p.nombre, &p.version).is_none() {
-            return Err(Fallo::Danado(format!("{} {} ya no está en el almacén", p.nombre, bonita(&p.version))));
+            return Err(Fallo::Danado(trf(633, "{} {} is no longer in the store", &[&p.nombre, &bonita(&p.version)])));
         }
     }
     let p = Propuesta { cambios: diferencia(&destino_de(&e.generacion), &destino_de(g)), avisos: Vec::new(), pedidos: g.paquetes.iter().map(|p| p.nombre.clone()).collect() };
@@ -884,12 +885,12 @@ fn destino_tras(e: &Estado, cambios: &[Cambio]) -> Result<Destino, Fallo> {
 /// cambia de repositorio sin pedirlo, y que cabe (`libre`, si se sabe).
 fn comprobar_plan(e: &Estado, rs: &Repos, nivel: &Nivel, maquina: &Maquina, cambios: &[Cambio], pedidos: &[String], libre: Option<u64>) -> Result<(), Fallo> {
     if cambios.len() > MAX_CAMBIOS {
-        return Err(Fallo::Plan(vec![format!("son {} cambios y caben {} en una confirmación: hazlo en dos veces", cambios.len(), MAX_CAMBIOS)]));
+        return Err(Fallo::Plan(vec![trf(634, "there are {} changes and {} fit in one confirmation: do it in two goes", &[&cambios.len(), &MAX_CAMBIOS])]));
     }
     destino_tras(e, cambios)?;
     let mut estado = plan::Estado { maquina: maquina.clone(), ..Default::default() };
     for p in &e.generacion.paquetes {
-        let g = e.guardada(&p.nombre, &p.version).ok_or_else(|| Fallo::Danado(format!("falta {} {} en el almacén", p.nombre, bonita(&p.version))))?;
+        let g = e.guardada(&p.nombre, &p.version).ok_or_else(|| Fallo::Danado(trf(635, "{} {} is missing from the store", &[&p.nombre, &bonita(&p.version)])))?;
         estado.instalados.push(plan::Instalado { paquete: paquete_de_guardada(g, nivel), hold: p.hold });
     }
     for f in rs.fuentes.iter().filter(|f| f.repo.protegido) {
@@ -908,7 +909,7 @@ fn comprobar_plan(e: &Estado, rs: &Repos, nivel: &Nivel, maquina: &Maquina, camb
                 let paquete = match e.guardada(c.nombre(), v) {
                     Some(g) => paquete_de_guardada(g, nivel),
                     None => {
-                        let (f, x) = rs.entrada(c.nombre(), v, repo).ok_or_else(|| Fallo::NoEsta(format!("{} {} (de {repo})", c.nombre(), bonita(v))))?;
+                        let (f, x) = rs.entrada(c.nombre(), v, repo).ok_or_else(|| Fallo::NoEsta(trf(636, "{} {} (from {})", &[&c.nombre(), &bonita(v), &repo])))?;
                         paquete_de_entrada(f, x, nivel)
                     }
                 };
@@ -937,7 +938,7 @@ fn de_la_red(url: &str) -> Result<bool, String> {
         return Err(http::Error::Https(url.to_string()).to_string());
     }
     if url.contains("://") {
-        return Err(format!("{url}: Paq solo lee repositorios en un disco o por http://"));
+        return Err(trf(637, "{}: Paq only reads repositories on a disk or over http://", &[&url]));
     }
     Ok(false)
 }
@@ -961,7 +962,7 @@ fn sitio_de_copia(f: &Fuente, url: &str) -> Result<Sitio, String> {
     }
     // `tar::ruta_valida` no deja `:` (ni esquemas ni volúmenes), `..`, `.`, partes vacías ni bytes de control.
     if !tar::ruta_valida(rel) {
-        return Err("se sale del repositorio".into());
+        return Err(tr(638, "it goes outside the repository").into());
     }
     let r = unir(&f.base, rel);
     Ok(if http::es_de(&f.base, "http") { Sitio::Red(r) } else { Sitio::Disco(r) })
@@ -974,15 +975,15 @@ fn probar_copia(d: &mut dyn Disco, f: &Fuente, x: &Entrada, url: &str) -> Result
     // Nunca más de `MAX_PAQUETE`: con un `Size` mayor, lo leído no lo alcanza y es "otro tamaño".
     let tope = (x.tamano as usize).min(MAX_PAQUETE);
     let leido = match sitio_de_copia(f, url).map_err(|por| (por, false))? {
-        Sitio::Disco(ruta) => d.leer(&ruta, tope).map_err(|e| if e == disco::LLENO { ("da otro tamaño".into(), true) } else { ("no se puede leer".into(), false) }),
+        Sitio::Disco(ruta) => d.leer(&ruta, tope).map_err(|e| if e == disco::LLENO { (tr(639, "gives another size").into(), true) } else { (tr(640, "cannot be read").into(), false) }),
         Sitio::Red(u) => d.bajar(&u, tope).map_err(|e| match e {
-            http::Error::Grande(_) => ("da otro tamaño".into(), true),
+            http::Error::Grande(_) => (tr(639, "gives another size").into(), true),
             e => (e.to_string(), false),
         }),
     };
     match leido? {
-        b if b.len() as u64 != x.tamano => Err(("da otro tamaño".into(), true)),
-        b if huella::sha256(&b) != x.sha256 => Err(("da otra suma".into(), true)),
+        b if b.len() as u64 != x.tamano => Err((tr(639, "gives another size").into(), true)),
+        b if huella::sha256(&b) != x.sha256 => Err((tr(641, "gives another checksum").into(), true)),
         b => Ok(b),
     }
 }
@@ -1020,57 +1021,57 @@ fn traer(d: &mut dyn Disco, nivel: &Nivel, f: &Fuente, x: &Entrada) -> Result<Gu
     let malo = |por: String| Fallo::Paquete(n.clone(), por);
     let datos = bajar(d, f, x)?;
     let tope = if x.instalado > 0 { (x.instalado as usize).saturating_add(1 << 20).min(MAX_PAQUETE) } else { MAX_PAQUETE };
-    let t = gz::descomprimir(&datos, tope.saturating_mul(2).min(MAX_PAQUETE)).map_err(|_| malo("su gzip está estropeado o es demasiado grande".into()))?;
+    let t = gz::descomprimir(&datos, tope.saturating_mul(2).min(MAX_PAQUETE)).map_err(|_| malo(tr(642, "its gzip is damaged or too big").into()))?;
     let es = tar::leer(&t, tope as u64).map_err(|m| malo(m.to_string()))?;
     let readmes: Vec<&tar::Entrada> = es.iter().filter(|x| !x.cajon && !x.ruta.contains('/') && x.ruta.to_ascii_lowercase().ends_with(".readme")).collect();
-    let [leeme] = readmes.as_slice() else { return Err(malo("no lleva su manifiesto (un .readme en la raíz)".into())) };
-    let readme = core::str::from_utf8(&t[leeme.datos.clone()]).map_err(|_| malo("su manifiesto no es UTF-8".into()))?.to_string();
-    let m = pkg2::formato::leer(&readme, &leeme.ruta).map_err(|errs| malo(format!("su manifiesto no vale ({})", errs.join("; "))))?;
+    let [leeme] = readmes.as_slice() else { return Err(malo(tr(643, "it does not carry its manifest (a .readme at the root)").into())) };
+    let readme = core::str::from_utf8(&t[leeme.datos.clone()]).map_err(|_| malo(tr(644, "its manifest is not UTF-8").into()))?.to_string();
+    let m = pkg2::formato::leer(&readme, &leeme.ruta).map_err(|errs| malo(trf(645, "its manifest is not valid ({})", &[&errs.join("; ")])))?;
     if m.formato < 2 {
-        return Err(malo("su manifiesto no es del formato 2 (Format: 2)".into()));
+        return Err(malo(tr(646, "its manifest is not format 2 (Format: 2)").into()));
     }
     if m.nombre != x.nombre || m.version.as_ref() != Some(&x.version) {
-        return Err(malo("su manifiesto dice otro nombre u otra versión que el índice".into()));
+        return Err(malo(tr(647, "its manifest gives another name or version than the index").into()));
     }
     if !m.arquitecturas.iter().any(|a| a == ARQUITECTURA || a == "generic") {
-        return Err(malo(format!("no es para {ARQUITECTURA}")));
+        return Err(malo(trf(648, "it is not for {}", &[&ARQUITECTURA])));
     }
     let install = m.install.trim();
     if install.starts_with("system") || install.starts_with("installer") {
-        return Err(Fallo::AunNo(format!("instalar paquetes \"{install}\" (solo \"drawer\")")));
+        return Err(Fallo::AunNo(trf(649, "install \"{}\" packages (only \"drawer\")", &[&install])));
     }
-    let cajon = cajon_de_install(install).ok_or_else(|| malo(format!("no dice en qué cajón va (Install: drawer Nombre), o el cajón no vale: \"{install}\"")))?;
+    let cajon = cajon_de_install(install).ok_or_else(|| malo(trf(650, "it does not say which drawer it goes in (Install: drawer Name), or the drawer is not valid: \"{}\"", &[&install])))?;
     if cajon_de_install(&x.install) != Some(cajon) {
-        return Err(malo("su cajón no es el que dice el índice".into()));
+        return Err(malo(tr(651, "its drawer is not the one the index says").into()));
     }
     if !m.variantes.is_empty() {
-        return Err(Fallo::AunNo("instalar paquetes con variantes (Variant:)".into()));
+        return Err(Fallo::AunNo(tr(652, "install packages with variants (Variant:)").into()));
     }
     for (a, c) in &m.assigns {
         let a = a.trim_end_matches(':');
         if !asignacion_valida(a) {
-            return Err(malo(format!("declara una asignación que no puede ser suya ({a}:)")));
+            return Err(malo(trf(653, "it declares an assign that cannot be its own ({}:)", &[&a])));
         }
         if !dentro_de(c, cajon) {
-            return Err(malo(format!("su asignación {a}: no lleva a su cajón ({c})")));
+            return Err(malo(trf(654, "its assign {}: does not lead to its drawer ({})", &[&a, &c])));
         }
     }
     for s in &m.startup {
         let ok = s.strip_prefix("Run ").is_some_and(|r| dentro_de(r.trim(), cajon)) && m.permisos.iter().any(|p| p == "autostart");
         if !ok {
-            return Err(malo(format!("su línea de arranque no es \"Run <su programa>\" con el permiso autostart: {s}")));
+            return Err(malo(trf(655, "its startup line is not \"Run <its program>\" with the autostart permission: {}", &[&s])));
         }
     }
     let prefijo = format!("{cajon}/");
     let mut total = 0u64;
     for en in es.iter().filter(|en| en.ruta != leeme.ruta) {
         if en.ruta != cajon && !en.ruta.starts_with(&prefijo) {
-            return Err(malo(format!("{} está fuera de su cajón ({cajon})", en.ruta)));
+            return Err(malo(trf(656, "{} is outside its drawer ({})", &[&en.ruta, &cajon])));
         }
         total += en.datos.len() as u64;
     }
     if x.instalado > 0 && total > x.instalado {
-        return Err(malo("ocupa más de lo que dice el índice".into()));
+        return Err(malo(tr(657, "it takes more than the index says").into()));
     }
     // Al almacén, en un cajón que aún no cuenta (`.nuevo`); entero, se cambia de nombre.
     let h = hueco(&x.version);
@@ -1122,7 +1123,7 @@ fn traer(d: &mut dyn Disco, nivel: &Nivel, f: &Fuente, x: &Entrada) -> Result<Gu
 /// que dice `que` en la generación nueva. Devuelve su número.
 pub fn aplicar(d: &mut dyn Disco, nivel: &Nivel, e: &mut Estado, rs: &Repos, maquina: &Maquina, cambios: &[Cambio], pedidos: &[String], que: &str) -> Result<u32, Fallo> {
     if cambios.is_empty() {
-        return Err(Fallo::Plan(vec!["no hay nada que cambiar".into()]));
+        return Err(Fallo::Plan(vec![tr(658, "there is nothing to change").into()]));
     }
     let libre = d.libre(&nivel.raiz);
     comprobar_plan(e, rs, nivel, maquina, cambios, pedidos, libre)?;
@@ -1138,11 +1139,11 @@ pub fn aplicar(d: &mut dyn Disco, nivel: &Nivel, e: &mut Estado, rs: &Repos, maq
                 && x.sha256 != g.ficha.sha256
                 && g.ficha.repo == repo
             {
-                return Err(Fallo::Huella(format!("{} {} (el repositorio lo cambió sin cambiar su versión)", c.nombre(), bonita(v))));
+                return Err(Fallo::Huella(trf(659, "{} {} (the repository changed it without changing its version)", &[&c.nombre(), &bonita(v)])));
             }
             continue;
         }
-        let (f, x) = desde_indice.ok_or_else(|| Fallo::NoEsta(format!("{} {} (de {repo})", c.nombre(), bonita(v))))?;
+        let (f, x) = desde_indice.ok_or_else(|| Fallo::NoEsta(trf(636, "{} {} (from {})", &[&c.nombre(), &bonita(v), &repo])))?;
         let g = traer(d, nivel, f, x)?;
         e.almacen.push(g);
     }

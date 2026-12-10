@@ -504,6 +504,23 @@ pub const MAX_IDIOMA_SISTEMA: usize = 240;
 /// uno). `sesiones` los escribe en `SYS:Prefs/Env-Archive/Sys` (`locale` y `teclado`), y el teclado se lo dice al
 /// compositor (`AVISO_TECLADO`). Contesta el estado (i32): 0; `PROTEGIDO` a otro o si no es en vivo; -22 si no vale.
 pub const PONER_IDIOMA_SISTEMA: u32 = 137;
+/// S53, fase 3: **el catálogo de un programa en el idioma de quien está delante** (orden), para los programas del
+/// sistema que no leen `LOCALE:` ni el `ENV:` de la persona (`guardian`, la barra, el dock). Lleva lo que mide el nombre
+/// del catálogo (u32) y el nombre (`MAX_NOMBRE_CATALOGO` bytes), y lo que mide el idioma que ya tiene (u32) y el idioma
+/// (`MAX_IDIOMA_CATALOGO` bytes; vacío la primera vez). El idioma es el primero de `languages` del
+/// `Home:Prefs/Env-Archive/Sys/locale` de quien está delante que tenga `SYS:Locale/Catalogs/<idioma>/<nombre>.catalog`;
+/// sin nadie delante o sin el suyo, el del sistema (`SYS:Prefs/Env-Archive/Sys/locale`); y si no hay catálogo antes del
+/// de serie, el de serie. Contesta `LARGO_CATALOGO_DELANTE` bytes: el estado (i32: 0, o `CATALOGO_IGUAL` si es el que
+/// ya tiene), lo que mide el catálogo (u32), lo que mide el idioma (u32) y el idioma; con un catálogo, su llave (un objeto
+/// de memoria que se puede proyectar para leer). En el de serie, sin llave (y lo que mide, 0). A otro, `PROTEGIDO`.
+pub const CATALOGO_DELANTE: u32 = 138;
+pub const MAX_NOMBRE_CATALOGO: usize = 24;
+pub const MAX_IDIOMA_CATALOGO: usize = 32;
+pub const LARGO_PEDIR_CATALOGO: usize = 12 + MAX_NOMBRE_CATALOGO + MAX_IDIOMA_CATALOGO;
+pub const LARGO_CATALOGO_DELANTE: usize = 12 + MAX_IDIOMA_CATALOGO;
+pub const CATALOGO_IGUAL: i32 = 1;
+/// Lo más que mide un catálogo que se da así.
+pub const MAX_CATALOGO_DELANTE: usize = 64 * 1024;
 /// El idioma de serie (S53): el del código, sin catálogo (`idioma::IDIOMA_DE_SERIE`).
 pub const IDIOMA_DE_SERIE_SISTEMA: &str = "english";
 pub const ENTRADA_CUENTA: usize = 64;

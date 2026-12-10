@@ -29,6 +29,7 @@ pub mod motor;
 pub mod reconocer;
 pub mod tar;
 pub mod texto;
+pub mod textos;
 
 pub use fallo::Fallo;
 

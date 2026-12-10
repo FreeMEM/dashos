@@ -18,6 +18,8 @@ path = "src/lib.rs"
 
 [dependencies]
 pkg2 = { path = "../third_party/pkg2" }
+# S53, fase 3: los textos, con el catálogo que pone la orden `Paq` (`textos`).
+idioma = { package = "dashos-idioma", path = "../idioma" }
 ed25519-dalek = { version = "2.2", default-features = false }
 sha2 = { version = "0.10", default-features = false }
 miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }

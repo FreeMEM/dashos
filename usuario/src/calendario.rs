@@ -15,9 +15,6 @@ pub struct Dia {
     pub dia: u32,
 }
 
-pub const MESES: [&str; 12] = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-/// Las cabeceras de las columnas (`dayName(..., ShortFormat)` en es_ES), del lunes al domingo.
-pub const CORTOS: [&str; 7] = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
 
 pub fn bisiesto(a: i64) -> bool {
     (a % 4 == 0 && a % 100 != 0) || a % 400 == 0

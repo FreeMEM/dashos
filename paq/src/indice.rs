@@ -13,6 +13,7 @@ use alloc::vec::Vec;
 use pkg2::formato::{Opcion, Version, leer_lista, nombre_valido, numero, version_valida};
 
 use crate::huella;
+use crate::textos::{tr};
 use crate::texto::{bloques, campo, campos, leer_fecha};
 
 pub const CABECERA: &str = "PKG-INDEX 2";
@@ -139,18 +140,18 @@ fn entrada(cs: &[(String, String)]) -> Option<Entrada> {
 /// Lee el texto de un índice (ya descomprimido y con la firma comprobada).
 pub fn leer(t: &str) -> Result<Indice, String> {
     let mut b = bloques(t);
-    let cab = b.next().ok_or("el índice está vacío")?;
+    let cab = b.next().ok_or(tr(580, "the index is empty"))?;
     if cab.lines().next().map(|l| l.trim_end_matches('\r')) != Some(CABECERA) {
-        return Err("no es un índice PKG-INDEX 2".into());
+        return Err(tr(581, "it is not a PKG-INDEX 2 index").into());
     }
     let cs = campos(cab);
     let mut ix = Indice {
-        repo: campo(&cs, "repository").ok_or("al índice le falta Repository")?.to_string(),
-        arquitectura: campo(&cs, "architecture").ok_or("al índice le falta Architecture")?.to_string(),
-        serie: campo(&cs, "serial").and_then(|s| numero(s, i64::MAX as u64)).ok_or("el índice no tiene un Serial que valga")?,
+        repo: campo(&cs, "repository").ok_or(tr(582, "the index lacks Repository"))?.to_string(),
+        arquitectura: campo(&cs, "architecture").ok_or(tr(583, "the index lacks Architecture"))?.to_string(),
+        serie: campo(&cs, "serial").and_then(|s| numero(s, i64::MAX as u64)).ok_or(tr(584, "the index does not have a valid Serial"))?,
         caduca: match campo(&cs, "expires") {
             None => None,
-            Some(f) => Some(leer_fecha(f).ok_or("el Expires del índice no se entiende")?),
+            Some(f) => Some(leer_fecha(f).ok_or(tr(585, "the Expires of the index is not understood"))?),
         },
         ..Default::default()
     };

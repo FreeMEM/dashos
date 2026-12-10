@@ -1,0 +1,136 @@
+## version $VER: guardian.catalog 1.0 (10.12.2026)
+## language español
+## codeset 106
+;
+MSG_1
+Te damos la bienvenida a DashOS
+; Welcome to DashOS
+MSG_2
+Olvidé la contraseña
+; I forgot the password
+MSG_3
+Tu código de recuperación
+; Your recovery code
+MSG_4
+Cambiar de usuario
+; Switch user
+MSG_5
+Entrar en DashOS
+; Sign in to DashOS
+MSG_6
+Sesión bloqueada
+; Session locked
+MSG_7
+Tab: olvidé la contraseña
+; Tab: I forgot the password
+MSG_8
+Esc: volver a la sesión bloqueada
+; Esc: back to the locked session
+MSG_9
+Esc: volver
+; Esc: back
+MSG_10
+Esc: volver a la lista
+; Esc: back to the list
+MSG_11
+Esc: cambiar de usuario
+; Esc: switch user
+MSG_12
+Esc: elegir a otra persona
+; Esc: choose another person
+MSG_13
+Intro: cambiarla
+; Enter: change it
+MSG_14
+Intro: crear la cuenta
+; Enter: create the account
+MSG_15
+Intro: ya lo he apuntado, entrar
+; Enter: I have written it down, sign in
+MSG_16
+Código
+; Code
+MSG_17
+Contraseña nueva
+; New password
+MSG_18
+Repítela
+; Repeat it
+MSG_19
+Nombre corto
+; Short name
+MSG_20
+Nombre completo
+; Full name
+MSG_21
+Contraseña
+; Password
+MSG_22
+Demasiados intentos. Espera {} s y prueba otra vez.
+; Too many attempts. Wait {} s and try again.
+MSG_23
+Ese código no es el de esta cuenta.
+; That code is not the one of this account.
+MSG_24
+No se pudo ({}).
+; It could not be done ({}).
+MSG_25
+Otra persona…
+; Another person…
+MSG_26
+El código de recuperación de {} y una contraseña nueva.
+; The recovery code of {} and a new password.
+MSG_27
+Crea la primera cuenta: será la administradora del equipo.
+; Create the first account: it will administer this computer.
+MSG_28
+Es la otra llave del Home: de {}, por si olvidas la contraseña.
+; It is the other key of the Home: of {}, in case you forget the password.
+MSG_29
+Apúntalo en papel y guárdalo: no se vuelve a enseñar.
+; Write it down on paper and keep it: it is not shown again.
+MSG_30
+Bloq Mayús está activado
+; Caps Lock is on
+MSG_31
+¿Quién entra? Elige con las flechas o el ratón, o escribe tu nombre.
+; Who is signing in? Choose with the arrows or the mouse, or type your name.
+MSG_32
+El código está en el papel que apuntaste al crear la cuenta.
+; The code is on the paper you wrote when the account was created.
+MSG_33
+El nombre corto es para entrar: letras sin acentos y cifras.
+; The short name is for signing in: letters without accents and digits.
+MSG_34
+Con él, en esta pantalla, pones otra contraseña si la olvidas.
+; With it, on this screen, you set another password if you forget it.
+MSG_35
+¿Quién eres?
+; Who are you?
+MSG_36
+Contraseña…
+; Password…
+MSG_37
+Tu nombre…
+; Your name…
+MSG_38
+Contraseña incorrecta
+; Wrong password
+MSG_39
+Las dos contraseñas nuevas no son iguales.
+; The two new passwords are not the same.
+MSG_40
+lunes,martes,miércoles,jueves,viernes,sábado,domingo
+; Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday
+MSG_41
+enero,febrero,marzo,abril,mayo,junio,julio,agosto,septiembre,octubre,noviembre,diciembre
+; January,February,March,April,May,June,July,August,September,October,November,December
+MSG_42
+{0}, {1} de {2}
+; {0}, {2} {1}
+MSG_43
+1 aviso nuevo
+; 1 new notification
+MSG_44
+{} avisos nuevos
+; {} new notifications

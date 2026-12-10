@@ -22,13 +22,13 @@
 //!
 //! Una clave solo vale para el repositorio que nombra. Cambiar la lista o las claves es acción de administrador (S6b).
 
-use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use pkg2::formato::numero;
 
 use crate::firma;
 use crate::huella;
+use crate::textos::{tr, trf};
 use crate::texto::{bloques, campo, campos};
 
 pub const CAJON: &str = "SYS:State/Paq";
@@ -86,7 +86,7 @@ pub fn leer_repos(t: &str) -> (Vec<Repo>, Vec<String>) {
             (Some(p), Some(pr)) if nombre_valido(nombre) && !url.is_empty() && !v.iter().any(|r| r.nombre == nombre) && v.len() < MAX_REPOS => {
                 v.push(Repo { nombre: nombre.to_string(), url: url.to_string(), prioridad: p as i64, protegido: pr })
             }
-            _ => avisos.push(format!("un repositorio de la lista no vale y no se usa (\"{}\")", nombre)),
+            _ => avisos.push(trf(508, "a repository in the list is not valid and is not used (\"{}\")", &[&nombre])),
         }
     }
     (v, avisos)
@@ -95,9 +95,9 @@ pub fn leer_repos(t: &str) -> (Vec<Repo>, Vec<String>) {
 /// Lee una clave de su fichero.
 pub fn leer_clave(fichero: &str, t: &str) -> Result<Clave, String> {
     let cs = campos(t);
-    let repo = campo(&cs, "repository").filter(|r| nombre_valido(r)).ok_or("no dice de qué repositorio es")?;
-    let uso = campo(&cs, "use").filter(|u| *u == "index" || *u == "response").ok_or("no dice para qué es (Use: index)")?;
-    let publica = campo(&cs, "key").and_then(huella::de_hex::<32>).ok_or("la clave no son 64 cifras hexadecimales")?;
+    let repo = campo(&cs, "repository").filter(|r| nombre_valido(r)).ok_or(tr(509, "it does not say which repository it is from"))?;
+    let uso = campo(&cs, "use").filter(|u| *u == "index" || *u == "response").ok_or(tr(510, "it does not say what it is for (Use: index)"))?;
+    let publica = campo(&cs, "key").and_then(huella::de_hex::<32>).ok_or(tr(511, "the key is not 64 hexadecimal digits"))?;
     let nota = t.lines().filter_map(|l| l.strip_prefix('#')).map(str::trim).collect::<Vec<_>>().join(" ");
     Ok(Clave { fichero: fichero.to_string(), repo: repo.to_string(), uso: uso.to_string(), id: firma::id_de(&publica), publica, nota })
 }
@@ -114,6 +114,7 @@ pub fn de_respuestas(claves: &[Clave], repo: &str) -> Vec<[u8; 32]> {
 
 #[cfg(test)]
 mod pruebas {
+    use alloc::format;
     use super::*;
 
     #[test]

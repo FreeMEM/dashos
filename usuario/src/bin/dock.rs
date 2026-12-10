@@ -79,6 +79,27 @@ use wayland::tablas::{
 use wayland::{leer_args, Escritor, Valor};
 
 dashos::programa!(principal);
+
+// S53, fase 3: los textos, en inglés y, por catálogo, en el idioma de quien está delante (se lo da `sesiones`).
+#[path = "../catalogo_delante.rs"]
+#[allow(dead_code)]
+mod catalogo_delante;
+
+/// El nombre de su catálogo y su versión (`tools/catalogo.py` lo lee de aquí). Lo comparten `dock_modelo` y `osd_modelo`.
+const CATALOGO: (&str, u32) = ("dock", 1);
+static TEXTOS: kit::idioma::Puesto = kit::idioma::Puesto::nuevo();
+/// Un texto, en el idioma de quien está delante. El número lo pone `tools/catalogo.py numerar` (se escribe 0).
+pub fn tr(numero: u32, de_siempre: &'static str) -> &'static str {
+    TEXTOS.texto(numero, de_siempre)
+}
+/// Un texto con huecos (`{}`), en el idioma de quien está delante.
+pub fn trf(numero: u32, de_siempre: &'static str, valores: &[&dyn core::fmt::Display]) -> String {
+    TEXTOS.con(numero, de_siempre, valores)
+}
+/// Dónde se proyecta un momento el catálogo que da `sesiones`.
+const VA_CATALOGO: usize = VA + (12 << 32);
+/// Cada cuánto se mira si cambió el idioma de quien está delante.
+const CADA_IDIOMA_US: u64 = 5_000_000;
 dashos::monton!();
 
 /// Las llaves de "sesiones" y "archivos", por su nombre en la tabla de llaves (el número depende del orden en que
@@ -1611,9 +1632,9 @@ impl Estado {
         self.cerrar_burbuja(c);
         let it = &self.muelles[i].items[k];
         let texto = match it.tipo {
-            Tipo::Lanzador => String::from("Programas"),
+            Tipo::Lanzador => String::from(tr(1, "Programs")),
             Tipo::Separador => return,
-            Tipo::Desbordado => alloc::format!("{} más", it.cuantos),
+            Tipo::Desbordado => trf(2, "{} more", &[&it.cuantos]),
             _ => String::from(dock_modelo::nombre_visible(&it.programa)),
         };
         let m = self.fuente.medir(&texto, 12);
@@ -1952,8 +1973,17 @@ fn principal() -> u64 {
     let (mut sobre, mut px, mut py) = (0u32, 0i32, 0i32);
     let mut cpu = cpu_propia::CpuPropia::new("dock");
     let mut lista_dicha = false;
+    // S53, fase 3: los textos (el menú, la burbuja, el OSD) en el idioma de quien está delante; se mira cada tanto. Lo
+    // que ya se ve se queda: lo siguiente que se abra sale en el nuevo.
+    let delante = catalogo_delante::Delante::nuevo();
+    delante.poner(SESIONES(), VA_CATALOGO, CATALOGO, &TEXTOS);
+    let mut proximo_idioma = dashos::ahora_us() + CADA_IDIOMA_US;
     loop {
         let ahora = dashos::ahora_us();
+        if ahora >= proximo_idioma {
+            proximo_idioma = ahora + CADA_IDIOMA_US;
+            delante.poner(SESIONES(), VA_CATALOGO, CATALOGO, &TEXTOS);
+        }
         // Hacia dónde va cada dock (visto o escondido): así lo que acaba de pasar (el ratón) se mueve ya.
         for m in est.muelles.iter_mut() {
             m.vista.apuntar(&est.aj, &m.disp, ahora);

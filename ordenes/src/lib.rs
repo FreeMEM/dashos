@@ -83,6 +83,18 @@ pub struct Entrada {
     pub comentario: String,
 }
 
+/// Por qué el compositor no dio una tecla rápida, en el idioma de la persona (FKey y Exchange). El de
+/// `wayland::atajos::Motivo::texto` es el del registro del compositor, que no se traduce.
+pub fn texto_motivo(m: wayland::atajos::Motivo) -> &'static str {
+    use wayland::atajos::Motivo;
+    match m {
+        Motivo::NoVale => tr(499, "not valid: it takes Ctrl, Alt and a key (or a function key alone)"),
+        Motivo::Reservado => tr(500, "the system uses it"),
+        Motivo::Ocupado => tr(501, "another one has it"),
+        Motivo::Demasiados => tr(502, "too many"),
+    }
+}
+
 /// Lo que dice un estado del servicio de archivos (o de los nombres), para el usuario.
 pub fn texto_error(e: i32) -> &'static str {
     match e {
@@ -671,10 +683,11 @@ impl core::fmt::Write for Orden {
     }
 }
 
-/// S53, fase 3: pone el catálogo del Shell y de las órdenes (`shell::textos`) en el idioma de la persona. Lee solo lo
-/// que hace falta: `ENV:Sys/locale` (el texto, que manda; si no está o no trae ni idiomas ni país, `ENV:Sys/locale.prefs`)
-/// y el catálogo, en el primer idioma preferido que lo tenga antes del de serie. Ni los días ni la zona horaria, que las
-/// órdenes no usan; ni `ENVARC:`, que `sesiones` ya copió a `ENV:`. Lo que no se pueda leer, en inglés.
+/// S53, fase 3: pone el catálogo del Shell y de las órdenes (`shell::textos`, y el mismo en `paq::textos`) en el
+/// idioma de la persona. Lee solo lo que hace falta: `ENV:Sys/locale` (el texto, que manda; si no está o no trae ni
+/// idiomas ni país, `ENV:Sys/locale.prefs`) y el catálogo, en el primer idioma preferido que lo tenga antes del de
+/// serie. Ni los días ni la zona horaria, que las órdenes no usan; ni `ENVARC:`, que `sesiones` ya copió a `ENV:`. Lo
+/// que no se pueda leer, en inglés.
 pub fn poner_idioma(s: &mut Sistema) {
     use kit::idioma::{catalogo, letras, prefs::Prefs, sesion, Catalogo, Pedido, IDIOMA_DE_SERIE};
     let idiomas = match s.leer_entero(sesion::TEXTO, sesion::MAX_PREFS).map(|b| Prefs::de_texto(&b)) {
@@ -694,6 +707,10 @@ pub fn poner_idioma(s: &mut Sistema) {
         let Ok(b) = s.leer_entero(&alloc::format!("LOCALE:Catalogs/{}/{}.catalog", i, nombre), catalogo::MAX_BYTES) else { continue };
         if let Ok(c) = Catalogo::leer(&b, Pedido { programa: nombre, version }) {
             shell::textos::poner(Some(c));
+            // Los textos del crate `paq` van en el mismo catálogo (lo que dice `Paq` de sus fallos y sus cambios).
+            if let Some(c) = shell::textos::catalogo() {
+                ::paq::textos::compartir(c);
+            }
             return;
         }
     }

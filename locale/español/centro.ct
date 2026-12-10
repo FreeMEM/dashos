@@ -986,3 +986,129 @@ Cada efecto
 MSG_1041
 Cómo se mueven la vista del mosaico, las ventanas y los escritorios: rebote, crecer, deslizar con fundido, un borde que gira. Intro cambia una fila; se aplica al momento.
 ; How the tiling view, the windows and the workspaces move: bounce, grow, slide and fade, a spinning border. Enter changes a row; it applies at once.
+MSG_1042
+Posición: {}
+; Position: {}
+MSG_1043
+Monitores: {}
+; Monitors: {}
+MSG_1044
+Activa: {}
+; Active: {}
+MSG_1045
+Grosor: {} (relleno {})
+; Thickness: {} (padding {})
+MSG_1046
+rectas
+; square
+MSG_1047
+redondas
+; round
+MSG_1048
+Radios: {}
+; Radii: {}
+MSG_1049
+Menú: {}
+; Menu: {}
+MSG_1050
+por secciones
+; by sections
+MSG_1051
+en el centro
+; in the center
+MSG_1052
+Nueva barra
+; New bar
+MSG_1053
+Quitar barra
+; Remove bar
+MSG_1054
+Arrastra por el asa para ordenar o pasar a otra zona; los cambios se ven ya.
+; Drag by the handle to reorder or move to another zone; changes show at once.
+MSG_1055
+{} · {} widgets
+; {} · {} widgets
+MSG_1056
+Sin datos aún: {}
+; No data yet: {}
+MSG_1057
+No existe en DashOS: se guarda y no se enseña
+; Not in DashOS: it is saved and not shown
+MSG_1058
++ Añadir widget
+; + Add widget
+MSG_1059
+Izquierda
+; Left
+MSG_1060
+Arriba
+; Top
+MSG_1061
+Centro
+; Center
+MSG_1062
+Derecha
+; Right
+MSG_1063
+Abajo
+; Bottom
+MSG_1064
+todos los monitores
+; all monitors
+MSG_1065
+apagado
+; off
+MSG_1066
+{} widgets
+; {} widgets
+MSG_1067
+Estilo de iconos: {}
+; Icon style: {}
+MSG_1068
+Iconos: los de DashOS
+; Icons: the DashOS ones
+MSG_1069
+Iconos: {}
+; Icons: {}
+MSG_1070
+Cristal
+; Crystal
+MSG_1071
+Suave
+; Soft
+MSG_1072
+Retro
+; Retro
+MSG_1073
+Plano
+; Flat
+MSG_1074
+Graves
+; Bass
+MSG_1075
+Agudos
+; Treble
+MSG_1076
+Voz
+; Voice
+MSG_1077
+Rock
+; Rock
+MSG_1078
+Electrónica
+; Electronic
+MSG_1079
+Clásica
+; Classical
+MSG_1080
+Noche
+; Night
+MSG_1081
+ensanchar
+; widen
+MSG_1082
+auriculares
+; headphones
+MSG_1083
+apagada
+; switched off

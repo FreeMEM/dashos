@@ -895,7 +895,7 @@ fn hex6(t: &str) -> Option<u32> {
 /// calcularlos otra vez; se pueden borrar). La misma que escribe la orden `Ajuste`. Antes de entrar nadie no hay `ENV:`:
 /// vale la de fábrica (`SYS:Prefs/Env-Archive`, por `ENVARC:`) y lo que se elija queda en uso sin guardarse.
 const FICHERO_TEMA: &str = "Desktop/appearance";
-const CABECERA_TEMA: &str = "El tema (Ajustes > Apariencia; la orden `Setting theme` y `Setting accent`). Este fichero manda.\nmode: light o dark. accent: violet, blue, green, orange, mono, sapphire, terminal o wallpaper (la paleta del fondo de escritorio).\nseed y schemes: los colores del fondo, calculados por el centro de control; se pueden borrar.\ncursor: amiga (sin línea), theme o installed (con cursor-theme, su cajón en Icons/). cursor-size: normal (sin línea), large o huge.";
+const CABECERA_TEMA: &str = "The theme (Settings > Appearance; the commands `Setting theme` and `Setting accent`). This file rules.\nmode: light or dark. accent: violet, blue, green, orange, mono, sapphire, terminal or wallpaper (the palette of the desktop wallpaper).\nseed and schemes: the wallpaper colors, worked out by the control center; they can be deleted.\ncursor: amiga (no line), theme or installed (with cursor-theme, its drawer in Icons/). cursor-size: normal (no line), large or huge.";
 
 /// El fichero de ajustes `fichero` de `ENV:` o, si no está, de `ENVARC:`. `Err` con el porqué ("no hay" si en ninguno).
 fn leer_ajuste(fichero: &str) -> Result<Vec<u8>, String> {
@@ -1110,7 +1110,7 @@ fn escribir_env(fichero: &str, bytes: &[u8]) -> Result<usize, String> {
 /// se lo dice al compositor, que lo reparte a todos los programas y a la barra. La misma clave que escribe la orden
 /// `Ajuste menus`.
 const FICHERO_MENUS: &str = "Desktop/menus";
-const CABECERA_MENUS: &str = "Dónde van los menús de los programas (Ajustes > Escritorio; la orden `Setting menus`). Este fichero manda.\nplace: window (una fila en cada ventana) o bar (los del programa activo en la barra de arriba, como en el Amiga).";
+const CABECERA_MENUS: &str = "Where the menus of the programs go (Settings > Desktop; the command `Setting menus`). This file rules.\nplace: window (a row in each window) or bar (those of the active program in the top bar, as on the Amiga).";
 const SITIO_DENTRO: u32 = 0;
 const SITIO_BARRA: u32 = 1;
 /// El sitio de los menús que tiene el compositor ahora (lo último que se le puso).
@@ -1350,11 +1350,12 @@ fn filas_barras(c: &barra_config::Config) -> Vec<String> {
         .iter()
         .map(|b| {
             let mon = match &b.monitores {
-                barra_config::Monitores::Todos => String::from("todos los monitores"),
+                barra_config::Monitores::Todos => String::from(tr(1064, "all monitors")),
                 barra_config::Monitores::Estos(m) => m.join(", "),
             };
             let n = b.zonas.iter().flatten().filter(|w| w.se_ve()).count();
-            alloc::format!("{} · {} · {} · {} widgets{}", b.nombre, b.posicion.nombre(), mon, n, if b.activa { "" } else { " (apagada)" })
+            let apagada = if b.activa { String::new() } else { alloc::format!(" ({})", tr(1083, "switched off")) };
+            alloc::format!("{} · {} · {} · {}{}", b.nombre, b.posicion.nombre(), mon, trf(1066, "{} widgets", &[&n]), apagada)
         })
         .collect()
 }
@@ -1571,7 +1572,7 @@ fn apariencia(_ap: &Apariencia, _cajas: &Ajuste) -> (Vec<String>, Vec<String>) {
     // S37: el estilo de los iconos de DashOS (A tonal, B volumen, C biselado), que cambia con cada Intro.
     let actual = leer_ajuste(FICHERO_ICONOS).ok();
     let estilo = actual.as_deref().map_or(Default::default(), kit::iconos::freedesktop::estilo_de);
-    l.push(alloc::format!("Estilo de iconos: {}", estilo.nombre()));
+    l.push(trf(1067, "Icon style: {}", &[&estilo.nombre()]));
     // S37: los iconos de los ficheros, si el usuario ha instalado algún tema de Linux en `Home:Icons/` (si no, no hay
     // nada que elegir y no sale): los de DashOS o uno de ellos.
     let temas = temas_iconos();
@@ -1579,9 +1580,9 @@ fn apariencia(_ap: &Apariencia, _cajas: &Ajuste) -> (Vec<String>, Vec<String>) {
     let herramienta = String::from(tr(240, "Desktop wallpapers: open the wallpaper tool…"));
     if !temas.is_empty() {
         let elegido = actual.as_deref().and_then(kit::iconos::freedesktop::eleccion_de);
-        l.push(alloc::format!("{}{}", "Iconos: los de DashOS", marca(elegido.is_none())));
+        l.push(alloc::format!("{}{}", tr(1068, "Icons: the DashOS ones"), marca(elegido.is_none())));
         for (cajon, nombre) in &temas {
-            l.push(alloc::format!("Iconos: {}{}", nombre, marca(elegido.as_deref() == Some(cajon.as_str()))));
+            l.push(alloc::format!("{}{}", trf(1069, "Icons: {}", &[nombre]), marca(elegido.as_deref() == Some(cajon.as_str()))));
         }
     }
     l.push(herramienta);
@@ -2842,13 +2843,10 @@ const FICHERO_SONIDO: &str = "Sound";
 const CABECERA_SONIDO: &str = "The sound settings (Settings > Sound). The control center reads them at startup and gives them to the sound service.\n\
 theme: crystal, soft or retro. sounds: yes or no. sounds_volume: 0-100. equalizer: flat, bass, treble, voice, rock, electronic,\n\
 classical or night. limiter: yes or no. spatial: off, widen or headphones. latency: normal, low or powersave.";
-/// Cómo se ven (en las filas de Ajustes) los temas, los preajustes del ecualizador, el sonido espacial y la latencia; y,
-/// en las de `_ID`, cómo se escriben en `ENV:Sound` (S53: en inglés), en el mismo orden.
-const TEMAS_SONIDO: [&str; 3] = ["Cristal", "Suave", "Retro"];
+/// Cómo se escriben en `ENV:Sound` (S53: en inglés) los temas, los preajustes del ecualizador, el sonido espacial y la
+/// latencia. Cómo se ven, en `tema_sonido`, `preajuste_sonido` y `espacial`, en el mismo orden.
 const TEMAS_SONIDO_ID: [&str; 3] = ["crystal", "soft", "retro"];
-const PREAJUSTES_SONIDO: [&str; 8] = ["Plano", "Graves", "Agudos", "Voz", "Rock", "Electrónica", "Clásica", "Noche"];
 const PREAJUSTES_SONIDO_ID: [&str; 8] = ["flat", "bass", "treble", "voice", "rock", "electronic", "classical", "night"];
-const ESPACIAL: [&str; 3] = ["apagado", "ensanchar", "auriculares"];
 const ESPACIAL_ID: [&str; 3] = ["off", "widen", "headphones"];
 const LATENCIAS_ID: [&str; 3] = ["normal", "low", "powersave"];
 const VOLUMENES_SONIDOS: [u32; 5] = [100, 70, 50, 30, 10];
@@ -3147,6 +3145,35 @@ fn cambiar_amiga(aj: &mut AjAmiga, k: usize) -> Option<String> {
     }
 }
 
+/// Cómo se ven, en el idioma de quien está delante, un tema de sonido, un preajuste del ecualizador y el sonido
+/// espacial (en el orden de `TEMAS_SONIDO_ID`, `PREAJUSTES_SONIDO_ID` y `ESPACIAL_ID`).
+fn tema_sonido(k: usize) -> &'static str {
+    match k {
+        0 => tr(1070, "Crystal"),
+        1 => tr(1071, "Soft"),
+        _ => tr(1072, "Retro"),
+    }
+}
+fn preajuste_sonido(k: usize) -> &'static str {
+    match k {
+        0 => tr(1073, "Flat"),
+        1 => tr(1074, "Bass"),
+        2 => tr(1075, "Treble"),
+        3 => tr(1076, "Voice"),
+        4 => tr(1077, "Rock"),
+        5 => tr(1078, "Electronic"),
+        6 => tr(1079, "Classical"),
+        _ => tr(1080, "Night"),
+    }
+}
+fn espacial(k: usize) -> &'static str {
+    match k {
+        0 => tr(1065, "off"),
+        1 => tr(1081, "widen"),
+        _ => tr(1082, "headphones"),
+    }
+}
+
 /// Las filas de Ajustes > Sonido.
 fn lineas_sonido(a: &AjSonido) -> Vec<String> {
     let latencia = match a.latencia {
@@ -3156,12 +3183,12 @@ fn lineas_sonido(a: &AjSonido) -> Vec<String> {
     };
     alloc::vec![
         String::from(tr(904, "Open the Sound mixer")),
-        trf(905, "Sound theme: {}", &[&TEMAS_SONIDO[a.tema as usize % 3]]),
+        trf(905, "Sound theme: {}", &[&tema_sonido(a.tema as usize % 3)]),
         trf(906, "System sounds: {}", &[&si_no(a.sonidos)]),
         trf(907, "Volume of the sounds: {} %", &[&a.volumen_sonidos]),
-        trf(908, "Equalizer: {}", &[&PREAJUSTES_SONIDO[a.preajuste as usize % 8]]),
+        trf(908, "Equalizer: {}", &[&preajuste_sonido(a.preajuste as usize % 8)]),
         trf(909, "Limiter: {}", &[&si_no(a.limitador)]),
-        trf(910, "Spatial sound: {}", &[&ESPACIAL[a.espacial as usize % 3]]),
+        trf(910, "Spatial sound: {}", &[&espacial(a.espacial as usize % 3)]),
         trf(911, "Latency: {}", &[&latencia]),
         String::from(tr(912, "Try the notification sound")),
     ]

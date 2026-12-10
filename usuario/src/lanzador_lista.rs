@@ -119,20 +119,6 @@ impl Categoria {
             _ => Categoria::Utilidades,
         }
     }
-
-    /// Su nombre en el menú.
-    pub fn nombre(self) -> &'static str {
-        match self {
-            Categoria::Internet => "Internet",
-            Categoria::Oficina => "Oficina",
-            Categoria::Graficos => "Gráficos",
-            Categoria::Sonido => "Sonido y vídeo",
-            Categoria::Juegos => "Juegos",
-            Categoria::Programacion => "Programación",
-            Categoria::Utilidades => "Utilidades",
-            Categoria::Sistema => "Sistema",
-        }
-    }
 }
 
 /// Una sección del menú por secciones: los favoritos (los fijados del dock), todos, una categoría o un mundo.

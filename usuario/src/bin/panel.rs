@@ -78,6 +78,14 @@ dashos::programa!(principal);
 dashos::monton!();
 
 const SESIONES: u32 = 2;
+// S53, fase 3: los textos del kit (los nombres de los mosaicos) en el idioma de quien está delante, por `sesiones`.
+#[path = "../catalogo_delante.rs"]
+#[allow(dead_code)]
+mod catalogo_delante;
+/// Dónde se proyecta un momento el catálogo que da `sesiones`.
+const VA_CATALOGO: usize = 0x70_0000_0000;
+/// Cada cuánto se mira si cambió el idioma de quien está delante.
+const CADA_IDIOMA_US: u64 = 5_000_000;
 const RED: u32 = 3;
 const CENTRO: u32 = 4;
 const SONIDO: u32 = 5;
@@ -541,7 +549,7 @@ fn pintar_mosaico(l: &mut Lienzo, r: Rect, p: &Puesto, e: &Estado, fuente: &mut 
             let estrecho = r.w < 208;
             let (t1, t2) = if estrecho { (14, 12) } else { (16, 14) };
             let (c1, c2) = if disponible { (t.sobre_superficie, t.sobre_variante_superficie) } else { (apagado(t.sobre_superficie), apagado(t.sobre_superficie)) };
-            let q = que_quepa(medio, d.nombre, t1, ancho);
+            let q = que_quepa(medio, d.visto(), t1, ancho);
             medio.dibujar(l, x, r.y + r.h / 2 - 2, &q, t1, c1);
             let q = que_quepa(fuente, &abajo, t2, ancho);
             fuente.dibujar(l, x, r.y + r.h / 2 + 16, &q, t2, c2);
@@ -602,7 +610,7 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
                     let caja = Rect::new(r.x + 4, r.y + 4, 40, 40);
                     l.redondeado(caja, 20, t.contenedor_alto());
                     icono_de(&mut l, def.id, caja, e, t.primario, t.contenedor_alto());
-                    let texto = if def.disponible { String::from(def.nombre) } else { alloc::format!("{} (aún no)", def.nombre) };
+                    let texto = if def.disponible { String::from(def.visto()) } else { alloc::format!("{} ({})", def.visto(), cc_rejilla::aun_no()) };
                     let q = que_quepa(medio, &texto, 14, r.w - 60);
                     medio.dibujar(&mut l, r.x + 52, r.y + 30, &q, 14, t.sobre_superficie);
                 }
@@ -642,7 +650,7 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
         let p = e.cc.puestos[k];
         l.redondeado(tarjeta, dms_medidas::radio(28), t.contenedor());
         l.borde(tarjeta, dms_medidas::radio(28), 1, t.variante_contorno);
-        medio.dibujar(&mut l, tarjeta.x + 16, tarjeta.y + 37, p.def().nombre, 16, t.sobre_superficie);
+        medio.dibujar(&mut l, tarjeta.x + 16, tarjeta.y + 37, p.def().visto(), 16, t.sobre_superficie);
         if let Some(c) = zona(Accion::CerrarDetalle) {
             icono(e, &mut l, c, Icono::Quitar, t.sobre_variante_superficie);
         }
@@ -1045,7 +1053,14 @@ fn principal() -> u64 {
     };
     // Lo que hay que decir tras el próximo pintado (para las pruebas): (decir, recién abierto).
     let mut por_decir = (false, false);
+    let delante = catalogo_delante::Delante::nuevo();
+    delante.poner_kit(SESIONES, VA_CATALOGO);
+    let mut proximo_idioma = dashos::ahora_us() + CADA_IDIOMA_US;
     loop {
+        if dashos::ahora_us() >= proximo_idioma {
+            proximo_idioma = dashos::ahora_us() + CADA_IDIOMA_US;
+            delante.poner_kit(SESIONES, VA_CATALOGO);
+        }
         // S27, oleada 2: cada `CADA_RED_US`, el estado de la red; si cambia algo, se dice (a la barra, por el compositor).
         if dashos::ahora_us() >= proxima_red {
             proxima_red = dashos::ahora_us() + CADA_RED_US;

@@ -4,6 +4,7 @@
 
 use alloc::string::String;
 use alloc::vec::Vec;
+use crate::textos::{tr, trf};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fallo {
@@ -59,18 +60,18 @@ impl Fallo {
 /// Lo que dice un estado de Paq sin el detalle (el de una tanda: el detalle lo apunta el servicio en el registro).
 pub fn texto_de_estado(e: i32) -> Option<&'static str> {
     Some(match e {
-        -301 => "el disco no dejó hacerlo",
-        -302 => "otro Paq está trabajando",
-        -303 => "una firma no vale",
-        -304 => "un paquete no es el que dice el índice (está cambiado)",
-        -305 => "un paquete está mal hecho y no se instala",
-        -306 => "el plan no se puede hacer",
-        -307 => "no está en ningún repositorio",
-        -308 => "lo instalado cambió desde que se hizo el plan: pídelo otra vez",
-        -309 => "no cabe en el disco",
-        -310 => "lo de Paq en el disco está estropeado",
-        -311 => "Paq aún no sabe hacer eso",
-        -312 => "un índice no vale",
+        -301 => tr(513, "the disk did not allow it"),
+        -302 => tr(514, "another Paq is working"),
+        -303 => tr(515, "a signature is not valid"),
+        -304 => tr(516, "a package is not the one the index says (it was changed)"),
+        -305 => tr(517, "a package is badly made and is not installed"),
+        -306 => tr(518, "the plan cannot be carried out"),
+        -307 => tr(519, "it is not in any repository"),
+        -308 => tr(520, "what is installed changed since the plan was made: ask again"),
+        -309 => tr(521, "it does not fit on the disk"),
+        -310 => tr(522, "the Paq data on the disk is damaged"),
+        -311 => tr(523, "Paq cannot do that yet"),
+        -312 => tr(524, "an index is not valid"),
         _ => return None,
     })
 }
@@ -78,13 +79,13 @@ pub fn texto_de_estado(e: i32) -> Option<&'static str> {
 impl core::fmt::Display for Fallo {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Fallo::Disco(e, r) => write!(f, "no se puede con {r} (error {e} del disco)"),
-            Fallo::Ocupado(r) => write!(f, "otro Paq está trabajando en {r}; espera a que acabe"),
-            Fallo::Firma(q) => write!(f, "la firma de {q} no vale: no se toca nada"),
-            Fallo::Huella(q) => write!(f, "{q} no es el paquete que dice el índice (está cambiado): no se toca nada"),
-            Fallo::Paquete(n, por) => write!(f, "el paquete {n} no se instala: {por}"),
+            Fallo::Disco(e, r) => f.write_str(&trf(525, "cannot do it with {} (disk error {})", &[r, e])),
+            Fallo::Ocupado(r) => f.write_str(&trf(526, "another Paq is working on {}; wait until it finishes", &[r])),
+            Fallo::Firma(q) => f.write_str(&trf(527, "the signature of {} is not valid: nothing is touched", &[q])),
+            Fallo::Huella(q) => f.write_str(&trf(528, "{} is not the package the index says (it was changed): nothing is touched", &[q])),
+            Fallo::Paquete(n, por) => f.write_str(&trf(529, "package {} is not installed: {}", &[n, por])),
             Fallo::Plan(l) => {
-                f.write_str("no se puede: ")?;
+                f.write_str(tr(530, "cannot be done: "))?;
                 for (i, x) in l.iter().enumerate() {
                     if i > 0 {
                         f.write_str("; ")?;
@@ -93,11 +94,11 @@ impl core::fmt::Display for Fallo {
                 }
                 Ok(())
             }
-            Fallo::NoEsta(n) => write!(f, "no hay ningún paquete {n} en los repositorios"),
-            Fallo::PlanViejo(q) => write!(f, "lo instalado cambió desde que se hizo el plan ({q}): pídelo otra vez"),
-            Fallo::Lleno(q) => write!(f, "no cabe: {q}"),
-            Fallo::Danado(q) => write!(f, "lo de Paq está estropeado: {q}"),
-            Fallo::AunNo(q) => write!(f, "Paq aún no sabe {q}"),
+            Fallo::NoEsta(n) => f.write_str(&trf(531, "there is no package {} in the repositories", &[n])),
+            Fallo::PlanViejo(q) => f.write_str(&trf(532, "what is installed changed since the plan was made ({}): ask again", &[q])),
+            Fallo::Lleno(q) => f.write_str(&trf(533, "it does not fit: {}", &[q])),
+            Fallo::Danado(q) => f.write_str(&trf(534, "the Paq data is damaged: {}", &[q])),
+            Fallo::AunNo(q) => f.write_str(&trf(535, "Paq cannot {} yet", &[q])),
             Fallo::Indice(q) => write!(f, "{q}"),
         }
     }

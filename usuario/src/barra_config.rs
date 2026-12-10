@@ -1347,15 +1347,30 @@ fn importar_zona(l: &[Json], barra: &str, zona: &str, dice: &mut Vec<String>) ->
 // ---------------------------------------------------------------------------------------------------------------
 // La fecha, con el formato de DMS.
 
-/// Los nombres largos de los días (lunes en 0) y de los meses.
-pub const DIAS_LARGOS: [&str; 7] = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
-pub const MESES_LARGOS: [&str; 12] = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-pub const DIAS_CORTOS: [&str; 7] = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
-pub const MESES_CORTOS: [&str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+/// Los nombres de los días (lunes en 0) y de los meses, largos y cortos. Los de serie, en inglés (S53, fase 3); quien
+/// los enseña en otro idioma pone los suyos (la barra, de su catálogo).
+pub struct Nombres {
+    pub dias_largos: [&'static str; 7],
+    pub dias_cortos: [&'static str; 7],
+    pub meses_largos: [&'static str; 12],
+    pub meses_cortos: [&'static str; 12],
+}
+
+pub const INGLES: Nombres = Nombres {
+    dias_largos: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+    dias_cortos: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    meses_largos: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+    meses_cortos: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+};
 
 /// La fecha con un formato de Qt (el de `clockDateFormat`): d, dd, ddd, dddd, M, MM, MMM, MMMM, yy, yyyy; lo demás,
-/// tal cual; entre comillas simples, texto. `semana` 0 es el lunes; `mes` de 1 a 12.
+/// tal cual; entre comillas simples, texto. `semana` 0 es el lunes; `mes` de 1 a 12. Con los nombres en inglés.
 pub fn formato_fecha(formato: &str, anio: i64, mes: u32, dia: u32, semana: u32) -> String {
+    formato_fecha_con(formato, anio, mes, dia, semana, &INGLES)
+}
+
+/// Lo mismo, con los nombres de `n`.
+pub fn formato_fecha_con(formato: &str, anio: i64, mes: u32, dia: u32, semana: u32, n_: &Nombres) -> String {
     let formato = if formato.trim().is_empty() { "ddd d MMM" } else { formato };
     let mut s = String::new();
     let c: Vec<char> = formato.chars().collect();
@@ -1371,12 +1386,12 @@ pub fn formato_fecha(formato: &str, anio: i64, mes: u32, dia: u32, semana: u32) 
         match (x, n) {
             ('d', 1) => s.push_str(&dia.to_string()),
             ('d', 2) => s.push_str(&format!("{:02}", dia)),
-            ('d', 3) => s.push_str(DIAS_CORTOS[semana]),
-            ('d', _) => s.push_str(DIAS_LARGOS[semana]),
+            ('d', 3) => s.push_str(n_.dias_cortos[semana]),
+            ('d', _) => s.push_str(n_.dias_largos[semana]),
             ('M', 1) => s.push_str(&mes.to_string()),
             ('M', 2) => s.push_str(&format!("{:02}", mes)),
-            ('M', 3) => s.push_str(MESES_CORTOS[mes - 1]),
-            ('M', _) => s.push_str(MESES_LARGOS[mes - 1]),
+            ('M', 3) => s.push_str(n_.meses_cortos[mes - 1]),
+            ('M', _) => s.push_str(n_.meses_largos[mes - 1]),
             ('y', 2) | ('y', 3) => s.push_str(&format!("{:02}", anio.rem_euclid(100))),
             ('y', _) if n >= 4 => s.push_str(&anio.to_string()),
             ('\'', _) => {
@@ -1651,8 +1666,8 @@ mod pruebas {
     #[test]
     fn fechas() {
         // 16 de noviembre de 2026, lunes.
-        assert_eq!(formato_fecha("dddd, MMMM d", 2026, 11, 16, 0), "lunes, noviembre 16");
-        assert_eq!(formato_fecha("", 2026, 11, 16, 0), "lun 16 nov");
+        assert_eq!(formato_fecha("dddd, MMMM d", 2026, 11, 16, 0), "Monday, November 16");
+        assert_eq!(formato_fecha("", 2026, 11, 16, 0), "Mon 16 Nov");
         assert_eq!(formato_fecha("dd/MM/yy 'de' yyyy", 2026, 1, 2, 4), "02/01/26 de 2026");
         // Raro: sin pánico, y con tope.
         let _ = formato_fecha("'", 2026, 13, 40, 9);

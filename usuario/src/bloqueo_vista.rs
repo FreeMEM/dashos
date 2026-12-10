@@ -20,6 +20,22 @@ extern crate alloc;
 use alloc::format;
 use alloc::string::String;
 
+// S53, fase 3: los textos, por el catálogo de `guardian` (`crate::tr`); en el PC (las pruebas), tal cual.
+#[cfg(not(test))]
+use crate::{tr, trf};
+#[cfg(test)]
+fn tr(_: u32, de_siempre: &'static str) -> &'static str {
+    de_siempre
+}
+#[cfg(test)]
+fn trf(_: u32, de_siempre: &'static str, valores: &[&dyn core::fmt::Display]) -> String {
+    let mut t = String::from(de_siempre);
+    for (k, v) in valores.iter().enumerate() {
+        t = t.replace(&format!("{{{}}}", k), &format!("{}", v)).replacen("{}", &format!("{}", v), 1);
+    }
+    t
+}
+
 /// Un rectángulo (x, y, ancho, alto).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Caja {
@@ -131,16 +147,17 @@ pub fn hora(h: u32, m: u32) -> (String, String) {
     (format!("{:02}", h % 24), format!("{:02}", m % 60))
 }
 
-pub const DIAS_LARGOS: [&str; 7] = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
-pub const MESES_LARGOS: [&str; 12] =
-    ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-
-/// La fecha larga ("martes, 17 de noviembre"), como la de DMS (`dddd, MMMM d`, la del usuario en shiva) en castellano.
-/// `semana` de 0 (lunes) a 6, `mes` de 1 a 12.
+/// La fecha larga ("Tuesday, November 17"; en castellano, "Martes, 17 de noviembre"), como la de DMS (`dddd, MMMM d`, la
+/// del usuario en shiva). `semana` de 0 (lunes) a 6, `mes` de 1 a 12. Los nombres van en un texto cada lista, separados
+/// por comas, y el orden lo dice el catálogo (`{0}` el día de la semana, `{1}` el del mes, `{2}` el mes).
 pub fn fecha_larga(semana: u32, dia: u32, mes: u32) -> String {
-    let d = DIAS_LARGOS.get(semana as usize).copied().unwrap_or("");
-    let m = MESES_LARGOS.get((mes as usize).wrapping_sub(1)).copied().unwrap_or("");
-    let mut t = format!("{}, {} de {}", d, dia, m);
+    let d = tr(40, "Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday").split(',').nth(semana as usize).unwrap_or("").trim();
+    let m = tr(41, "January,February,March,April,May,June,July,August,September,October,November,December")
+        .split(',')
+        .nth((mes as usize).wrapping_sub(1))
+        .unwrap_or("")
+        .trim();
+    let mut t = trf(42, "{0}, {2} {1}", &[&d, &dia, &m]);
     // La primera en mayúscula, como al empezar una frase.
     if let Some(c) = t.chars().next() {
         let resto = String::from(&t[c.len_utf8()..]);
@@ -153,8 +170,8 @@ pub fn fecha_larga(semana: u32, dia: u32, mes: u32) -> String {
 pub fn texto_contador(n: u32) -> Option<String> {
     match n {
         0 => None,
-        1 => Some(String::from("1 aviso nuevo")),
-        n => Some(format!("{} avisos nuevos", n)),
+        1 => Some(String::from(tr(43, "1 new notification"))),
+        n => Some(trf(44, "{} new notifications", &[&n])),
     }
 }
 
@@ -210,13 +227,13 @@ mod pruebas {
     #[test]
     fn textos() {
         assert_eq!(hora(7, 5), (String::from("07"), String::from("05")));
-        assert_eq!(fecha_larga(1, 17, 11), "Martes, 17 de noviembre");
-        assert_eq!(fecha_larga(2, 1, 1), "Miércoles, 1 de enero");
+        assert_eq!(fecha_larga(1, 17, 11), "Tuesday, November 17");
+        assert_eq!(fecha_larga(2, 1, 1), "Wednesday, January 1");
         // Fuera de rango: no hay pánico.
-        assert_eq!(fecha_larga(9, 3, 0), ", 3 de ");
+        assert_eq!(fecha_larga(9, 3, 0), ",  3");
         assert_eq!(texto_contador(0), None);
-        assert_eq!(texto_contador(1).as_deref(), Some("1 aviso nuevo"));
-        assert_eq!(texto_contador(12).as_deref(), Some("12 avisos nuevos"));
+        assert_eq!(texto_contador(1).as_deref(), Some("1 new notification"));
+        assert_eq!(texto_contador(12).as_deref(), Some("12 new notifications"));
         assert_eq!(texto_chip("correo", 1), (String::from("correo"), None));
         assert_eq!(texto_chip("a\nb\x07c", 5000).1.as_deref(), Some("999"));
         assert_eq!(texto_chip("\n", 2).0, "?");

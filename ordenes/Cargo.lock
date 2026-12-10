@@ -107,6 +107,7 @@ dependencies = [
 name = "dashos-paq"
 version = "0.0.1"
 dependencies = [
+ "dashos-idioma",
  "ed25519-dalek",
  "miniz_oxide",
  "pkg2",

@@ -1,4 +1,4 @@
-; Los textos de centro (versión 1), de usuario/src/bin/centro.rs
+; Los textos de centro (versión 1), de usuario/src/bin/centro.rs, usuario/src/barra_editor.rs
 ; Hecho con tools/catalogo.py cd: no se edita a mano.
 ;
 MSG_1 (1//)
@@ -657,3 +657,87 @@ MSG_1040 (1040//)
 Each effect
 MSG_1041 (1041//)
 How the tiling view, the windows and the workspaces move: bounce, grow, slide and fade, a spinning border. Enter changes a row; it applies at once.
+MSG_1042 (1042//)
+Position: {}
+MSG_1043 (1043//)
+Monitors: {}
+MSG_1044 (1044//)
+Active: {}
+MSG_1045 (1045//)
+Thickness: {} (padding {})
+MSG_1046 (1046//)
+square
+MSG_1047 (1047//)
+round
+MSG_1048 (1048//)
+Radii: {}
+MSG_1049 (1049//)
+Menu: {}
+MSG_1050 (1050//)
+by sections
+MSG_1051 (1051//)
+in the center
+MSG_1052 (1052//)
+New bar
+MSG_1053 (1053//)
+Remove bar
+MSG_1054 (1054//)
+Drag by the handle to reorder or move to another zone; changes show at once.
+MSG_1055 (1055//)
+{} · {} widgets
+MSG_1056 (1056//)
+No data yet: {}
+MSG_1057 (1057//)
+Not in DashOS: it is saved and not shown
+MSG_1058 (1058//)
++ Add widget
+MSG_1059 (1059//)
+Left
+MSG_1060 (1060//)
+Top
+MSG_1061 (1061//)
+Center
+MSG_1062 (1062//)
+Right
+MSG_1063 (1063//)
+Bottom
+MSG_1064 (1064//)
+all monitors
+MSG_1065 (1065//)
+off
+MSG_1066 (1066//)
+{} widgets
+MSG_1067 (1067//)
+Icon style: {}
+MSG_1068 (1068//)
+Icons: the DashOS ones
+MSG_1069 (1069//)
+Icons: {}
+MSG_1070 (1070//)
+Crystal
+MSG_1071 (1071//)
+Soft
+MSG_1072 (1072//)
+Retro
+MSG_1073 (1073//)
+Flat
+MSG_1074 (1074//)
+Bass
+MSG_1075 (1075//)
+Treble
+MSG_1076 (1076//)
+Voice
+MSG_1077 (1077//)
+Rock
+MSG_1078 (1078//)
+Electronic
+MSG_1079 (1079//)
+Classical
+MSG_1080 (1080//)
+Night
+MSG_1081 (1081//)
+widen
+MSG_1082 (1082//)
+headphones
+MSG_1083 (1083//)
+switched off

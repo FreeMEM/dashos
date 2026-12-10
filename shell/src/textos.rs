@@ -19,6 +19,11 @@ pub fn poner(catalogo: Option<Catalogo>) {
     TEXTOS.poner(catalogo);
 }
 
+/// El catálogo puesto, si hay (para compartirlo con `paq::textos`).
+pub fn catalogo() -> Option<&'static Catalogo> {
+    TEXTOS.catalogo()
+}
+
 /// El texto número `numero` en el idioma de la persona, o el de siempre.
 pub fn tr(numero: u32, de_siempre: &'static str) -> &'static str {
     TEXTOS.texto(numero, de_siempre)

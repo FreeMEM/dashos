@@ -62,11 +62,11 @@ fn leer(texto: &str) -> (Vec<Tecla>, Vec<(usize, &'static str)>) {
         let mut r = resto.splitn(2, char::is_whitespace);
         let (programa, args) = (r.next().unwrap_or(""), r.next().unwrap_or("").trim());
         if programa.is_empty() {
-            malas.push((i + 1, "falta el programa"));
+            malas.push((i + 1, ordenes::tr(493, "the program is missing")));
         } else if atajos::Combinacion::leer(comb).is_err() {
-            malas.push((i + 1, "la combinación no se entiende"));
+            malas.push((i + 1, ordenes::tr(494, "the key combination is not understood")));
         } else if teclas.len() >= MAX_TECLAS {
-            malas.push((i + 1, "demasiadas teclas"));
+            malas.push((i + 1, ordenes::tr(495, "too many keys")));
         } else {
             teclas.push(Tecla { combinacion: comb.into(), programa: programa.into(), args: args.into() });
         }
@@ -158,7 +158,7 @@ fn principal() -> u64 {
     };
     let (teclas, malas) = leer(&texto);
     for (n, porque) in &malas {
-        o.error(format_args!("{}, línea {}: {}", PREFS, n, porque));
+        o.error(format_args!("{}", ordenes::trf(496, "{}, line {}: {}", &[&PREFS, n, porque])));
     }
     if l.si("list") {
         for t in &teclas {
@@ -168,7 +168,7 @@ fn principal() -> u64 {
     }
     let e = commodity_cliente::pedir_permiso(SESIONES, "atajos");
     if e != 0 {
-        o.error(format_args!("sin el permiso de usar teclas rápidas en todo el sistema ({})", e));
+        o.error(format_args!("{}", ordenes::trf(497, "without the permission to use system-wide hotkeys ({})", &[&e])));
         return o.fin(shell::RC_ERROR);
     }
     ventana_cliente::usar_llave(COMPOSITOR);
@@ -179,7 +179,7 @@ fn principal() -> u64 {
             return o.fin(shell::RC_FALLO);
         }
     };
-    let Some(yo) = cx.registrar("FKey", "FKey", "Teclas que lanzan programas") else { return o.fin(shell::RC_FALLO) };
+    let Some(yo) = cx.registrar("FKey", "FKey", ordenes::tr(498, "Keys that start programs")) else { return o.fin(shell::RC_FALLO) };
     for (i, t) in teclas.iter().enumerate() {
         cx.atajo(yo, i as u32, &t.combinacion);
     }
@@ -187,7 +187,7 @@ fn principal() -> u64 {
         if let Evento::Negado { numero, motivo, quien, .. } = ev
             && let Some(t) = teclas.get(numero as usize)
         {
-            let porque = atajos::Motivo::de_numero(motivo).map_or("no", |m| m.texto());
+            let porque = atajos::Motivo::de_numero(motivo).map_or(ordenes::tr(221, "no"), ordenes::texto_motivo);
             o.error(format_args!("{}: {}{}{}", t.combinacion, porque, if quien.is_empty() { "" } else { ": " }, quien));
         }
     }

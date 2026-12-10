@@ -1,0 +1,23 @@
+; Los textos de dock (versión 1), de usuario/src/bin/dock.rs, usuario/src/dock_modelo.rs, usuario/src/osd_modelo.rs
+; Hecho con tools/catalogo.py cd: no se edita a mano.
+;
+MSG_1 (1//)
+Programs
+MSG_2 (2//)
+{} more
+MSG_3 (3//)
+Pin to dock
+MSG_4 (4//)
+Unpin from dock
+MSG_5 (5//)
+Close window
+MSG_6 (6//)
+Close all windows
+MSG_7 (7//)
+Workspace
+MSG_8 (8//)
+Muted
+MSG_9 (9//)
+Caps Lock
+MSG_10 (10//)
+Caps Lock off

@@ -114,11 +114,26 @@ const M_PEGAR: u32 = 11;
 const M_LIMPIAR: u32 = 12;
 const KEY_F10: u32 = 68;
 
-/// Los menús del Shell: "Shell" (pestañas y paneles) y "Editar". Copiar, solo con algo seleccionado.
+/// Los menús del Shell: "Shell" (pestañas y paneles) y "Edit" ("Editar" en castellano). Copiar, solo con algo seleccionado.
 fn menus_del_shell(copiar: bool) -> Datos {
+    // Los atajos llevan el nombre de la tecla (Mayús en castellano), y se traducen con lo demás.
     let t = format!(
-        "menus 1\nM\tShell\nE\t{M_PESTANA}\tPestaña nueva\tCtrl+Mayús+T\nE\t{M_VERTICAL}\tPartir en vertical\tCtrl+Mayús+E\nE\t{M_HORIZONTAL}\tPartir en horizontal\tCtrl+Mayús+O\n-\nE\t{M_CERRAR}\tCerrar el panel\tCtrl+Mayús+W\nM\tEditar\nE\t{M_COPIAR}\tCopiar\tCtrl+Mayús+C{}\nE\t{M_PEGAR}\tPegar\tCtrl+Mayús+V\n-\nE\t{M_LIMPIAR}\tBorrar la pantalla\tCtrl+L\n",
-        if copiar { "" } else { "\t-" }
+        "menus 1\nM\tShell\nE\t{M_PESTANA}\t{}\t{}\nE\t{M_VERTICAL}\t{}\t{}\nE\t{M_HORIZONTAL}\t{}\t{}\n-\nE\t{M_CERRAR}\t{}\t{}\nM\t{}\nE\t{M_COPIAR}\t{}\t{}{}\nE\t{M_PEGAR}\t{}\t{}\n-\nE\t{M_LIMPIAR}\t{}\tCtrl+L\n",
+        orden::tr(470, "New Tab"),
+        orden::tr(471, "Ctrl+Shift+T"),
+        orden::tr(472, "Split Vertically"),
+        orden::tr(473, "Ctrl+Shift+E"),
+        orden::tr(474, "Split Horizontally"),
+        orden::tr(475, "Ctrl+Shift+O"),
+        orden::tr(476, "Close Pane"),
+        orden::tr(477, "Ctrl+Shift+W"),
+        orden::tr(478, "Edit"),
+        orden::tr(479, "Copy"),
+        orden::tr(480, "Ctrl+Shift+C"),
+        if copiar { "" } else { "\t-" },
+        orden::tr(481, "Paste"),
+        orden::tr(482, "Ctrl+Shift+V"),
+        orden::tr(483, "Clear Screen"),
     );
     Datos::leer(t.as_bytes()).unwrap_or_default()
 }

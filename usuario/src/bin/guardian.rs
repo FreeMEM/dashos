@@ -92,6 +92,35 @@ dashos::programa!(principal);
 dashos::monton!();
 
 const SESIONES: u32 = 2;
+
+// S53, fase 3: los textos de la entrada y del bloqueo, en inglés y, por catálogo, en el idioma de quien está delante (o
+// del sistema, en la entrada): se lo da `sesiones` (`guardian` no lee ficheros).
+#[path = "../catalogo_delante.rs"]
+#[allow(dead_code)]
+mod catalogo_delante;
+
+/// El nombre de su catálogo y su versión (`tools/catalogo.py` lo lee de aquí). Lo comparte `bloqueo_vista`.
+const CATALOGO: (&str, u32) = ("guardian", 1);
+static TEXTOS: kit::idioma::Puesto = kit::idioma::Puesto::nuevo();
+/// Un texto, en el idioma de quien está delante. El número lo pone `tools/catalogo.py numerar` (se escribe 0).
+pub fn tr(numero: u32, de_siempre: &'static str) -> &'static str {
+    TEXTOS.texto(numero, de_siempre)
+}
+/// Un texto con huecos (`{}`), en el idioma de quien está delante.
+pub fn trf(numero: u32, de_siempre: &'static str, valores: &[&dyn core::fmt::Display]) -> String {
+    TEXTOS.con(numero, de_siempre, valores)
+}
+/// Dónde se proyecta un momento el catálogo que da `sesiones`.
+const VA_CATALOGO: usize = 0x72_0000_0000;
+/// El idioma que se pidió la última vez (si no cambia, `sesiones` no lee el catálogo otra vez).
+static IDIOMA_DELANTE: catalogo_delante::Delante = catalogo_delante::Delante::nuevo();
+
+/// Pone los catálogos en el idioma de quien está delante (en la entrada, nadie: el del sistema), antes de una pantalla.
+fn poner_idioma() {
+    if IDIOMA_DELANTE.poner(SESIONES, VA_CATALOGO, CATALOGO, &TEXTOS) {
+        println!("  [guardian] idioma: {}", IDIOMA_DELANTE.idioma());
+    }
+}
 /// El canal del centro de control (S10c): por él se le pide que abra una categoría y (S27, oleada 6) la zona horaria
 /// del sistema. Por su nombre en la tabla de llaves: desde la oleada 6, `guardian` tiene también el canal "fondo", que va
 /// antes en el orden de los canales, y el centro dejó de ser la llave 3.
@@ -2000,12 +2029,12 @@ impl Pantalla {
     /// El título de arriba.
     fn titulo(&self) -> &'static str {
         match self.modo {
-            Modo::Asistente => "Te damos la bienvenida a DashOS",
-            Modo::Recuperar => "Olvidé la contraseña",
-            Modo::Codigo => "Tu código de recuperación",
-            _ if self.cambiando => "Cambiar de usuario",
-            _ if self.entrada => "Entrar en DashOS",
-            _ => "Sesión bloqueada",
+            Modo::Asistente => tr(1, "Welcome to DashOS"),
+            Modo::Recuperar => tr(2, "I forgot the password"),
+            Modo::Codigo => tr(3, "Your recovery code"),
+            _ if self.cambiando => tr(4, "Switch user"),
+            _ if self.entrada => tr(5, "Sign in to DashOS"),
+            _ => tr(6, "Session locked"),
         }
     }
 
@@ -2019,20 +2048,21 @@ impl Pantalla {
 
     /// Los botones del pie, en pastillas: lo que hacen y su tecla (el código de `wl_keyboard`). Se pulsan con el ratón
     /// o con la tecla (S0: todo se puede hacer con el ratón).
-    fn pie(&self) -> &'static [(&'static str, u32)] {
+    fn pie(&self) -> alloc::vec::Vec<(&'static str, u32)> {
         const ESC: u32 = TECLA_ESC;
+        let olvide = || (tr(7, "Tab: I forgot the password"), TECLA_TAB);
         match self.modo {
-            Modo::Lista if self.cambiando => &[("Esc: volver a la sesión bloqueada", ESC)],
-            Modo::Lista => &[],
-            Modo::Nombre if self.cambiando => &[("Esc: volver", ESC)],
-            Modo::Nombre if !self.cuentas.is_empty() => &[("Esc: volver a la lista", ESC)],
-            Modo::Nombre => &[],
-            Modo::Clave if !self.entrada && !self.cambiando => &[("Esc: cambiar de usuario", ESC), ("Tab: olvidé la contraseña", TECLA_TAB)],
-            Modo::Clave if self.cuentas.is_empty() && !self.cambiando => &[("Tab: olvidé la contraseña", TECLA_TAB)],
-            Modo::Clave => &[("Esc: elegir a otra persona", ESC), ("Tab: olvidé la contraseña", TECLA_TAB)],
-            Modo::Recuperar => &[("Esc: volver", ESC), ("Intro: cambiarla", TECLA_INTRO)],
-            Modo::Asistente => &[("Intro: crear la cuenta", TECLA_INTRO)],
-            Modo::Codigo => &[("Intro: ya lo he apuntado, entrar", TECLA_INTRO)],
+            Modo::Lista if self.cambiando => alloc::vec![(tr(8, "Esc: back to the locked session"), ESC)],
+            Modo::Lista => alloc::vec![],
+            Modo::Nombre if self.cambiando => alloc::vec![(tr(9, "Esc: back"), ESC)],
+            Modo::Nombre if !self.cuentas.is_empty() => alloc::vec![(tr(10, "Esc: back to the list"), ESC)],
+            Modo::Nombre => alloc::vec![],
+            Modo::Clave if !self.entrada && !self.cambiando => alloc::vec![(tr(11, "Esc: switch user"), ESC), olvide()],
+            Modo::Clave if self.cuentas.is_empty() && !self.cambiando => alloc::vec![olvide()],
+            Modo::Clave => alloc::vec![(tr(12, "Esc: choose another person"), ESC), olvide()],
+            Modo::Recuperar => alloc::vec![(tr(9, "Esc: back"), ESC), (tr(13, "Enter: change it"), TECLA_INTRO)],
+            Modo::Asistente => alloc::vec![(tr(14, "Enter: create the account"), TECLA_INTRO)],
+            Modo::Codigo => alloc::vec![(tr(15, "Enter: I have written it down, sign in"), TECLA_INTRO)],
         }
     }
 
@@ -2113,11 +2143,11 @@ impl Pantalla {
     }
 
     /// Las cajas del modo (etiqueta, texto que se ve), si las tiene.
-    fn etiquetas(&self) -> &'static [(&'static str, bool)] {
+    fn etiquetas(&self) -> alloc::vec::Vec<(&'static str, bool)> {
         match self.modo {
-            Modo::Recuperar => &[("Código", false), ("Contraseña nueva", true), ("Repítela", true)],
-            Modo::Asistente => &[("Nombre corto", false), ("Nombre completo", false), ("Contraseña", true), ("Repítela", true)],
-            _ => &[],
+            Modo::Recuperar => alloc::vec![(tr(16, "Code"), false), (tr(17, "New password"), true), (tr(18, "Repeat it"), true)],
+            Modo::Asistente => alloc::vec![(tr(19, "Short name"), false), (tr(20, "Full name"), false), (tr(21, "Password"), true), (tr(18, "Repeat it"), true)],
+            _ => alloc::vec![],
         }
     }
 
@@ -2218,15 +2248,15 @@ fn pedir_con_codigo(orden: u32, uno: &str, dos: &str, tres: &str) -> (i32, u32, 
 fn que_dice(e: i32, espera: u32) -> String {
     use dashos::protocolo::sesiones::{OCUPADO, PROTEGIDO};
     match e {
-        OCUPADO => alloc::format!("Demasiados intentos. Espera {} s y prueba otra vez.", espera),
-        PROTEGIDO => String::from("Ese código no es el de esta cuenta."),
+        OCUPADO => trf(22, "Too many attempts. Wait {} s and try again.", &[&espera]),
+        PROTEGIDO => String::from(tr(23, "That code is not the one of this account.")),
         e => match dashos::cuentas::Fallo::de_estado(e) {
             Some(f) => {
                 let t = f.texto();
                 let mut c = t.chars();
                 c.next().map_or(String::new(), |p| alloc::format!("{}{}.", p.to_uppercase(), c.as_str()))
             }
-            None => alloc::format!("No se pudo ({}).", e),
+            None => trf(24, "It could not be done ({}).", &[&e]),
         },
     }
 }
@@ -2601,7 +2631,7 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, p: &Pantalla, zona: Rect, fuent
                 let (principal, segundo, inicial) = match p.cuentas.get(i) {
                     Some((n, c)) if !c.is_empty() && c != n => (c.clone(), n.clone(), bv::inicial(n)),
                     Some((n, _)) => (n.clone(), String::new(), bv::inicial(n)),
-                    None => (String::from("Otra persona…"), String::new(), String::from("+")),
+                    None => (String::from(tr(25, "Another person…")), String::new(), String::from("+")),
                 };
                 let circulo = Rect::new(fila.x + 8, fila.y + 6, 36, 36);
                 l.redondeado(circulo, 18, t.primario);
@@ -2620,9 +2650,9 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, p: &Pantalla, zona: Rect, fuent
         }
         Modo::Recuperar | Modo::Asistente => {
             let texto = if p.modo == Modo::Recuperar {
-                alloc::format!("El código de recuperación de {} y una contraseña nueva.", p.visto())
+                trf(26, "The recovery code of {} and a new password.", &[&p.visto()])
             } else {
-                String::from("Crea la primera cuenta: será la administradora del equipo.")
+                String::from(tr(27, "Create the first account: it will administer this computer."))
             };
             let x = centrado(fuente, &texto, 16);
             fuente.dibujar(&mut l, x, y + 48, &texto, 16, contenido);
@@ -2643,8 +2673,8 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, p: &Pantalla, zona: Rect, fuent
         }
         Modo::Codigo => {
             let lineas = [
-                alloc::format!("Es la otra llave del Home: de {}, por si olvidas la contraseña.", p.visto()),
-                String::from("Apúntalo en papel y guárdalo: no se vuelve a enseñar."),
+                trf(28, "It is the other key of the Home: of {}, in case you forget the password.", &[&p.visto()]),
+                String::from(tr(29, "Write it down on paper and keep it: it is not shown again.")),
             ];
             for (i, linea) in lineas.iter().enumerate() {
                 let x = centrado(fuente, linea, 16);
@@ -2659,14 +2689,14 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, p: &Pantalla, zona: Rect, fuent
     // El aviso: el error, o qué hacer (en la fila de DMS, solo el error y Bloq Mayús, como su campo).
     let aviso = match (&p.aviso, p.modo) {
         // Con Bloq Mayús, también tras un error (DMS los dice los dos).
-        (Some(x), Modo::Clave | Modo::Nombre) if a.bloq_mayus => Some(alloc::format!("{} · Bloq Mayús está activado", x)),
+        (Some(x), Modo::Clave | Modo::Nombre) if a.bloq_mayus => Some(alloc::format!("{} · {}", x, tr(30, "Caps Lock is on"))),
         (Some(a), _) => Some(a.clone()),
-        (None, Modo::Clave | Modo::Nombre) if a.bloq_mayus => Some(String::from("Bloq Mayús está activado")),
+        (None, Modo::Clave | Modo::Nombre) if a.bloq_mayus => Some(String::from(tr(30, "Caps Lock is on"))),
         (None, Modo::Clave | Modo::Nombre) => None,
-        (None, Modo::Lista) => Some(String::from("¿Quién entra? Elige con las flechas o el ratón, o escribe tu nombre.")),
-        (None, Modo::Recuperar) => Some(String::from("El código está en el papel que apuntaste al crear la cuenta.")),
-        (None, Modo::Asistente) => Some(String::from("El nombre corto es para entrar: letras sin acentos y cifras.")),
-        (None, Modo::Codigo) => Some(String::from("Con él, en esta pantalla, pones otra contraseña si la olvidas.")),
+        (None, Modo::Lista) => Some(String::from(tr(31, "Who is signing in? Choose with the arrows or the mouse, or type your name."))),
+        (None, Modo::Recuperar) => Some(String::from(tr(32, "The code is on the paper you wrote when the account was created."))),
+        (None, Modo::Asistente) => Some(String::from(tr(33, "The short name is for signing in: letters without accents and digits."))),
+        (None, Modo::Codigo) => Some(String::from(tr(34, "With it, on this screen, you set another password if you forget it."))),
     };
     if let Some(texto) = aviso {
         let base = if p.de_fila() { d.aviso.y + 16 } else { p.abajo(ancho, alto) + 24 };
@@ -2699,10 +2729,10 @@ fn pintar_fila(l: &mut Lienzo, d: &bv::Disposicion, p: &Pantalla, fuente: &mut F
     let clave = p.modo == Modo::Clave;
     // Encima: "Cambiar de usuario" si toca, quién y su frase (o qué hacer, al teclear el nombre).
     if p.cambiando {
-        let x = centrado(fuente, "Cambiar de usuario", 16);
-        fuente.dibujar(l, x, d.nombre.y - 14, "Cambiar de usuario", 16, tenue);
+        let x = centrado(fuente, tr(4, "Switch user"), 16);
+        fuente.dibujar(l, x, d.nombre.y - 14, tr(4, "Switch user"), 16, tenue);
     }
-    let visto = if clave { p.visto() } else { String::from("¿Quién eres?") };
+    let visto = if clave { p.visto() } else { String::from(tr(35, "Who are you?")) };
     let x = centrado(titulo, &visto, 22);
     titulo.dibujar(l, x, d.nombre.y + 22, &visto, 22, contenido);
     if clave && let Some(f) = FRASES.iter().find(|f| f.0 == p.nombre) {
@@ -2736,7 +2766,7 @@ fn pintar_fila(l: &mut Lienzo, d: &bv::Disposicion, p: &Pantalla, fuente: &mut F
     l.recortar(hueco);
     let vacio = if clave { p.clave.is_empty() } else { p.nombre.is_empty() };
     if vacio {
-        let ph = if clave { "Contraseña…" } else { "Tu nombre…" };
+        let ph = if clave { tr(36, "Password…") } else { tr(37, "Your name…") };
         let m = fuente.medir(ph, 15);
         fuente.dibujar(l, tx, campo.y + (campo.h + m.sube - m.baja) / 2, ph, 15, t.contorno);
     } else if clave {
@@ -2861,6 +2891,7 @@ impl Drop for Otras {
 /// contraseña" (rama `cuentas-2`).
 fn pantalla_dentro(usuaria: Option<&str>, memoria: &mut u32) -> Option<String> {
     let entrada = usuaria.is_none();
+    poner_idioma();
     // Rama `cuentas-2`: la lista de cuentas (y si toca el primer arranque), para elegir en vez de teclear.
     let (cuentas, primer) = if entrada { cuentas_de_entrada() } else { (alloc::vec::Vec::new(), false) };
     let mut p = Pantalla::vacia(entrada);
@@ -2907,7 +2938,7 @@ fn pantalla_dentro(usuaria: Option<&str>, memoria: &mut u32) -> Option<String> {
         q.cuentas = p.cuentas.clone();
         q.nombre = String::from(usuaria.unwrap_or("Ana"));
         q.clave = String::from("12345678901234567890");
-        q.aviso = Some(String::from("Contraseña incorrecta"));
+        q.aviso = Some(String::from(tr(38, "Wrong password")));
         let mut a = Alrededor::nuevo();
         a.hora = Some(reloj::fecha(0));
         let todo = Rect::new(0, 0, W, H);
@@ -3071,11 +3102,11 @@ fn pantalla_dentro(usuaria: Option<&str>, memoria: &mut u32) -> Option<String> {
                 }
                 if estado == dashos::protocolo::sesiones::OCUPADO && n == 8 {
                     // Rama `cuentas-2`: tras varias malas seguidas, hay que esperar; no se probó.
-                    p.aviso = Some(alloc::format!("Demasiados intentos. Espera {} s y prueba otra vez.", espera));
+                    p.aviso = Some(trf(22, "Too many attempts. Wait {} s and try again.", &[&espera]));
                     println!("  [guardian] demasiados intentos con {}: espera {} s", p.nombre, espera);
                 } else {
                     malas += 1;
-                    p.aviso = Some(String::from("Contraseña incorrecta"));
+                    p.aviso = Some(String::from(tr(38, "Wrong password")));
                     // Tras el código (no debería fallar), a la contraseña: el código ya no se enseña.
                     if p.modo == Modo::Codigo {
                         p.modo = Modo::Clave;
@@ -3431,7 +3462,7 @@ fn pantalla_dentro(usuaria: Option<&str>, memoria: &mut u32) -> Option<String> {
                         }
                         if p.cajas[n - 1] != p.cajas[n - 2] {
                             println!("  [guardian] {}: las dos contraseñas no son iguales", if p.modo == Modo::Recuperar { "recuperar" } else { "primer arranque" });
-                            p.aviso = Some(String::from("Las dos contraseñas nuevas no son iguales."));
+                            p.aviso = Some(String::from(tr(39, "The two new passwords are not the same.")));
                             borrar(&mut p.cajas[n - 1]);
                             borrar(&mut p.cajas[n - 2]);
                             p.foco = n - 2;

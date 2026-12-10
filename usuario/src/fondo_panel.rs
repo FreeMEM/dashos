@@ -16,6 +16,7 @@
 
 use crate::monitor::{self, Ajustes, Esquina, Medidor, Visto};
 use crate::reloj;
+use crate::{tr, trf};
 use crate::ventana_cliente::*;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -29,7 +30,9 @@ use wayland::tablas::{dashos_tema_v1, wl_buffer, wl_compositor, wl_region, wl_sh
 use wayland::Escritor;
 
 const ARCHIVOS: u32 = 2;
-const SESIONES: u32 = 3;
+pub const SESIONES: u32 = 3;
+/// El nombre del disco del sistema en `Datos::discos` (el que se ve sale del catálogo).
+const DISCO_SISTEMA: &str = "System";
 const RED_ESTADO: u32 = 4;
 /// La marca de la puerta de la conexión (el hilo del canal "fondo" despierta por ella al bucle principal).
 pub const MARCA_PUERTA: u64 = 0x5452_4153_464f_4e44;
@@ -128,8 +131,18 @@ fn alto_con(aj: &Ajustes, d: &Datos, md: Medidas, graficas: bool) -> i32 {
     (h - HUECO_BLOQUE + md.pad).clamp(2 * md.pad, ALTO_MAX)
 }
 
-const DIAS_LARGOS: [&str; 7] = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
-const MESES_LARGOS: [&str; 12] = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+/// La fecha del reloj del panel ("Monday 7 December"; en castellano, "lunes 7 de diciembre"): los nombres, en un texto
+/// cada lista, separados por comas, y el orden lo dice el catálogo (`{0}` el día de la semana, `{1}` el del mes, `{2}` el
+/// mes).
+fn fecha_panel(semana: u32, dia: u32, mes: u32) -> String {
+    let d = tr(1, "Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday").split(',').nth(semana as usize % 7).unwrap_or("").trim();
+    let m = tr(2, "January,February,March,April,May,June,July,August,September,October,November,December")
+        .split(',')
+        .nth((mes as usize).clamp(1, 12) - 1)
+        .unwrap_or("")
+        .trim();
+    trf(3, "{0} {1} {2}", &[&d, &dia, &m])
+}
 
 /// Las letras: regular y medium.
 pub struct Letras {
@@ -224,10 +237,10 @@ pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos,
             Some(f) => {
                 let hora = alloc::format!("{:02}:{:02}", f.hora, f.minuto);
                 le.r.dibujar(&mut l, x0 - 2, y + 40, &hora, 44, texto);
-                let fecha = alloc::format!("{} {} de {}", DIAS_LARGOS[f.semana as usize % 7], f.dia, MESES_LARGOS[(f.mes as usize).clamp(1, 12) - 1]);
+                let fecha = fecha_panel(f.semana, f.dia, f.mes);
                 le.r.dibujar(&mut l, x0, y + 60, &fecha, 14, suave);
                 let s = dashos::ahora_us() / 1_000_000;
-                let encendido = if s >= 3600 { alloc::format!("encendido {} h {} min", s / 3600, s / 60 % 60) } else { alloc::format!("encendido {} min", s / 60) };
+                let encendido = if s >= 3600 { trf(4, "up {} h {} min", &[&(s / 3600), &(s / 60 % 60)]) } else { trf(5, "up {} min", &[&(s / 60)]) };
                 a_la_derecha(&mut le.r, &mut l, x1, y + 40, &encendido, 12, suave);
             }
             None => le.r.dibujar(&mut l, x0, y + 40, "--:--", 44, texto),
@@ -244,7 +257,7 @@ pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos,
                 continue;
             }
             let uso = d.m.uso_nucleo[n].unwrap_or(0);
-            le.r.dibujar(&mut l, x0, y + 14, &alloc::format!("Núcleo {}", n + 1), 12, suave);
+            le.r.dibujar(&mut l, x0, y + 14, &trf(6, "Core {}", &[&(n + 1)]), 12, suave);
             barra(&mut l, Rect::new(x0 + etiqueta, y + 6, ancho - etiqueta - 52, 8), uso, pista, t.primario);
             a_la_derecha(&mut le.r, &mut l, x1, y + 14, &alloc::format!("{} %", (uso + 5) / 10), 12, texto);
             y += ALTO_FILA_NUCLEO;
@@ -258,7 +271,7 @@ pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos,
     }
     if aj.bloque("memory") {
         let (usada, total) = d.m.memoria.unwrap_or((0, 0));
-        cabecera(&mut l, le, y, "Memoria", &if total > 0 { alloc::format!("{} de {}", monitor::bytes(usada), monitor::bytes(total)) } else { String::new() });
+        cabecera(&mut l, le, y, tr(7, "Memory"), &if total > 0 { trf(8, "{} of {}", &[&monitor::bytes(usada), &monitor::bytes(total)]) } else { String::new() });
         y += ALTO_CAB;
         barra(&mut l, Rect::new(x0, y + 2, ancho, 8), d.m.memoria_hist.ultimo().unwrap_or(0), pista, t.primario);
         y += 12;
@@ -270,7 +283,7 @@ pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos,
         y += HUECO_BLOQUE;
     }
     if aj.bloque("processes") {
-        cabecera(&mut l, le, y, "Los que más gastan", if d.sin_procesos { "sin datos" } else { "" });
+        cabecera(&mut l, le, y, tr(9, "Top consumers"), if d.sin_procesos { tr(10, "no data") } else { "" });
         y += ALTO_CAB;
         let col_mem = x1;
         let col_cpu = x1 - 76;
@@ -281,16 +294,17 @@ pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos,
         y += (monitor::LOS_QUE_MAS - d.m.los_que_mas(monitor::LOS_QUE_MAS).len()) as i32 * ALTO_FILA_PROC + HUECO_BLOQUE;
     }
     if aj.bloque("disks") {
-        cabecera(&mut l, le, y, "Discos", "");
+        cabecera(&mut l, le, y, tr(11, "Disks"), "");
         y += ALTO_CAB;
         if d.discos.is_empty() {
-            le.r.dibujar(&mut l, x0, y + 14, "Sin datos", 12, suave);
+            le.r.dibujar(&mut l, x0, y + 14, tr(12, "No data"), 12, suave);
             y += 30;
         }
         for (nombre, tam, libre) in &d.discos {
             let usado = tam.saturating_sub(*libre);
-            le.r.dibujar(&mut l, x0, y + 13, nombre, 13, texto);
-            a_la_derecha(&mut le.r, &mut l, x1, y + 13, &alloc::format!("{} de {}", monitor::bytes(usado), monitor::bytes(*tam)), 12, suave);
+            // El del sistema, con su nombre en el idioma de quien está delante.
+            le.r.dibujar(&mut l, x0, y + 13, if nombre == DISCO_SISTEMA { tr(13, "System disk") } else { nombre }, 13, texto);
+            a_la_derecha(&mut le.r, &mut l, x1, y + 13, &trf(8, "{} of {}", &[&monitor::bytes(usado), &monitor::bytes(*tam)]), 12, suave);
             let d10 = if *tam > 0 { (usado as u128 * 1000 / *tam as u128) as u32 } else { 0 };
             barra(&mut l, Rect::new(x0, y + 20, ancho, 6), d10, pista, if d10 > 900 { t.error } else { t.primario });
             y += 30;
@@ -298,7 +312,7 @@ pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos,
         y += HUECO_BLOQUE;
     }
     if aj.bloque("network") {
-        cabecera(&mut l, le, y, "Red", "");
+        cabecera(&mut l, le, y, tr(14, "Network"), "");
         y += ALTO_CAB;
         let (e, s) = (d.m.entra_s.map_or(String::from("—"), monitor::caudal), d.m.sale_s.map_or(String::from("—"), monitor::caudal));
         let medio = x0 + ancho / 2;
@@ -455,7 +469,7 @@ fn medir(d: &mut Datos, disco: &mut u64) {
         }) && e == a::BIEN
             && tam > 0
         {
-            d.discos = alloc::vec![(String::from("Disco del sistema"), tam, libre.min(tam))];
+            d.discos = alloc::vec![(String::from(DISCO_SISTEMA), tam, libre.min(tam))];
         }
     }
     let ns = dashos::hora_ns();
@@ -583,6 +597,7 @@ impl Panel {
             return;
         }
         self.siguiente = ahora + self.aj.intervalo as u64 * 1_000_000;
+        crate::poner_idioma();
         self.md = medidas(pantalla.0);
         let md = self.md;
         medir(&mut self.d, &mut self.disco);

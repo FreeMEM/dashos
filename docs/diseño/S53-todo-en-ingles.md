@@ -250,20 +250,59 @@ del Shell en que Ana pone `english` ve ya las órdenes en inglés.
 
 Los textos nuevos del centro (MSG_996 a MSG_1003, del centro que se adapta) se tradujeron al girar.
 
-**Dónde va el paso 2 (2026-12-09).** Hecho: lo común (`texto_error`, las plantillas, `--help` de las órdenes con
+**Dónde va el paso 2 (2026-12-10).** Hecho entero: lo común (`texto_error`, las plantillas, `--help` de las órdenes con
 opciones GNU), Paq, `Setting`, las de AmigaDOS de cada día, `User`, `Log`, `Admin`, `Permission`, `Install`,
-`Wallpaper`, `Open` y el Shell mismo (sus mensajes y los del crate `shell`). Todo en un catálogo, `shell`. Falta:
+`Wallpaper`, `Open`, el Shell mismo (sus mensajes, sus menús y los del crate `shell`), FKey y Exchange (sus mensajes y
+la ventana), y los mensajes del crate `paq`. Todo en un catálogo, `shell`; el crate `paq` lo comparte
+(`paq::textos::compartir`, que pone `ordenes::poner_idioma`). Las cabeceras en comentario de los ficheros de `ENV:`
+(`CABECERA_TEMA`, `CABECERA_MENUS`, `prefs::CABECERA_TEXTO`, la del fondo), en inglés: son contenido de fichero, no
+llevan catálogo.
 
-- Los menús del Shell ("Pestaña nueva", "Editar"...): la prueba de los menús (`tools/guion_menus.py`,
-  `arranque_virt_menus.txt`) los busca por su nombre en castellano; se pasan con ella.
-- FKey y Exchange (sus mensajes y la ventana de Exchange).
-- Los mensajes del crate `paq` (sus fallos, las frases de los cambios y de las generaciones), que Paq enseña tal cual.
-- Las cabeceras en comentario que `Setting` escribe en los ficheros nuevos de `ENV:` (`CABECERA_TEMA`, `CABECERA_MENUS`,
-  `prefs::CABECERA_TEXTO`).
+- Las generaciones de Paq guardan el cambio en líneas neutras (`cambio::para_generacion`: las de `Cambio::linea`,
+  "install hola 1.0 firmamal explicit", separadas por "; "), no en la frase; `Paq generations` las dice en el idioma
+  de quien mira (`cambio::describir`). Las generaciones de antes, con la frase en castellano, se enseñan tal cual.
+- El servicio `paq` no tiene persona: lo que dice en el registro sale en inglés (una línea esperada de la prueba lo
+  dice).
 - El Shell no cambia de idioma en marcha: un Shell abierto sigue en el suyo; las órdenes que lanza, no (cada una lee el
   idioma al arrancar).
-- En las capturas de x86 (2026-12-10), sin elegir idioma, siguen en castellano la fecha de la barra ("jue 10 dic") y
-  el panel del escritorio de la izquierda ("Discos", "Disco del sistema"): van con el paso 3.
+
+**Dónde va el paso 3 (2026-12-10).** Los programas del sistema que se ven antes no leen `LOCALE:` ni el `ENV:` de la
+persona (`guardian` no tiene servicio de archivos; la barra solo ve `Programs/` y `Prefs`). Le piden su catálogo a
+`sesiones`: `CATALOGO_DELANTE` (138, `docs/referencia/servicios.md`; el cliente, `usuario/src/catalogo_delante.rs`).
+`sesiones` elige el primer idioma de `languages` de la persona de delante (o, sin nadie o sin ninguno con ese catálogo,
+del sistema) que tenga `SYS:Locale/Catalogs/<idioma>/<nombre>.catalog`, y lo da en un objeto de memoria; si es el que
+ya tiene, no lo lee; y recuerda lo elegido por catálogo mientras sigue la misma persona delante (hasta 60 s, o
+hasta que alguien guarda un `Sys/locale`), así que pedirlo otra vez no mira el disco. Lo pide cada programa al arrancar y cada 5 s (la barra, el dock, el panel rápido), cada vez que
+enseña la pantalla (`guardian`) o antes de pintar (el panel de `fondo`). No se queda esperando: si `sesiones` tarda (está
+comprobando una contraseña, por ejemplo), la respuesta se recoge la vez siguiente; esperarla 3 s hacía que el
+compositor soltara a `fondo` por no leer sus eventos (arranque-x86). Hecho:
+
+- La barra (catálogo `barra`): el lanzador, los avisos (los emergentes y el centro), el monitor de procesos, el Dash
+  del reloj y los nombres de los días y los meses de la fecha (`barra_config::Nombres`; de serie, en inglés).
+- El dock (`dock`): el menú, la burbuja y el OSD.
+- Los mosaicos del centro de control: sus nombres van al catálogo del kit (`cc_rejilla::Def::visto`); el panel rápido
+  pide solo ese.
+- `guardian` (`guardian`): la entrada, el bloqueo, el primer arranque, recuperar la contraseña y el código, con la
+  fecha y el contador de avisos del bloqueo.
+- Ajustes: el editor de la barra (`barra_editor`, al catálogo del centro), la lista de barras, el estilo y los temas
+  de iconos, y los nombres de Sonido.
+- El panel del escritorio de `fondo` (`fondo`): el reloj, la CPU, la memoria, los discos y la red.
+
+Falta:
+
+- Las preguntas de `guardian` (permisos, tandas de administrador, cambiar la contraseña, el código de otra cuenta,
+  apagar con otras sesiones abiertas). Sus teclas van con las palabras en castellano: Mayús+S "Sí"/"Siempre", N "No",
+  E "Esta vez", D "Detalles". Hay que decidir las teclas en inglés antes de traducirlas (es lo que da un permiso). Las
+  frases de las tandas (`tanda::Frase`) y de los permisos (`permisos_texto`) las compone `sesiones` sin montón y las
+  manda hechas: tendrían que viajar como datos y componerse en `guardian`.
+- El resto del panel rápido (sus textos propios: el estado de la red y del sonido, el menú de apagar).
+- El grupo "Sistema (N)" de los procesos (`monitor.rs`), que sale en el desplegable de la barra, en Ajustes y en el
+  panel de `fondo`.
+- El widget "Disks" del escritorio (el de `workbench`: "Disks", "free of"), que sale en inglés con Ana delante.
+- El registro de widgets de la barra (`barra_config`: el nombre, lo que explica y sus opciones), que enseña el editor
+  de la barra.
+- Lo que los programas del sistema ya tienen en pantalla cuando cambia quien está delante se queda hasta que se
+  repintan (la barra repinta al cambiar; el dock y el panel, en lo siguiente que abren).
 
 **En la prueba de arranque.** Lo que arranca antes de que entre nadie (el centro, `fondo`) no tiene el castellano de
 Ana y sale en inglés: el centro se titula "Settings", y el guion (`tools/prueba_uefi.sh`) lo acepta con los dos títulos

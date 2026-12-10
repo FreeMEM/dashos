@@ -33,6 +33,12 @@ impl Puesto {
         self.0.store(nuevo, Ordering::Release);
     }
 
+    /// Usa un catálogo que ya está puesto en otro sitio (otro `Puesto`, que no lo libera nunca): dos crates con el
+    /// mismo catálogo, sin copiarlo (`paq::textos`, con el del Shell).
+    pub fn compartir(&self, catalogo: &'static Catalogo) {
+        self.0.store(catalogo as *const Catalogo as *mut Catalogo, Ordering::Release);
+    }
+
     /// El catálogo puesto.
     pub fn catalogo(&self) -> Option<&'static Catalogo> {
         let p = self.0.load(Ordering::Acquire);

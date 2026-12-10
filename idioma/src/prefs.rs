@@ -48,7 +48,7 @@ pub struct Prefs {
 pub const CLAVE_IDIOMAS: &str = "languages";
 pub const CLAVE_PAIS: &str = "country";
 /// Lo que lleva encima un `Sys/locale` nuevo.
-pub const CABECERA_TEXTO: &str = "Idioma y país (Ajustes > Idioma y región; la orden `Setting language`).\nEste fichero manda: Sys/locale.prefs, el que lee la caja Amiga, se genera de él.\nlanguages: por orden de preferencia, separados por comas (english, español). country: el de LOCALE:Countries.";
+pub const CABECERA_TEXTO: &str = "Language and country (Settings > Language and region; the command `Setting language`).\nThis file rules: Sys/locale.prefs, the one the Amiga box reads, is made from it.\nlanguages: in order of preference, separated by commas (english, español). country: the one in LOCALE:Countries.";
 
 /// Los idiomas de una lista separada por comas (`english, español`): sin vacíos ni repetidos, hasta `MAX_IDIOMAS`.
 /// `Err` con el primero que no vale como nombre de fichero (con barras, dos puntos, de control, largo) o si son más de

@@ -221,7 +221,7 @@ fn indice_con_firma_mala_o_viejo() {
     repositorio(&mut m, &clave(2), 5, &normales());
     let rs = cargar_repos(&mut m, &[]).unwrap();
     assert!(rs.fuentes.is_empty());
-    assert!(rs.malos[0].1.contains("clave que no es de confianza"), "{:?}", rs.malos);
+    assert!(rs.malos[0].1.contains("key that is not trusted"), "{:?}", rs.malos);
     // Bien firmado y cambiado después.
     let mut m = disco();
     let r = format!("{REPO}/aarch64-dashos/index.gz");
@@ -230,13 +230,13 @@ fn indice_con_firma_mala_o_viejo() {
     ix[i] ^= 1;
     m.poner(&r, Some(&ix));
     let rs = cargar_repos(&mut m, &[]).unwrap();
-    assert!(rs.fuentes.is_empty() && rs.malos[0].1.contains("firma de su índice no vale"));
+    assert!(rs.fuentes.is_empty() && rs.malos[0].1.contains("signature of its index is not valid"));
     assert!(matches!(Paq::nuevo().instalar(&mut m, &["saludo"]), Err(Fallo::NoEsta(_))));
     assert!(a_la_vista(&mut m).is_empty());
     // Uno bueno pero más viejo que el último visto.
     let mut m = disco();
     let rs = cargar_repos(&mut m, &[("prueba".into(), 9)]).unwrap();
-    assert!(rs.malos[0].1.contains("más viejo"));
+    assert!(rs.malos[0].1.contains("older than"));
 }
 
 #[test]
@@ -308,7 +308,7 @@ fn dependencias_en_circulo_imposibles_y_choques() {
     assert!(matches!(p.instalar(&mut m, &["noexiste"]), Err(Fallo::NoEsta(_))));
     assert_eq!(p.instalar(&mut m, &["saludo"]), Ok(2));
     let r = p.instalar(&mut m, &["choque"]);
-    assert!(matches!(&r, Err(Fallo::Plan(x)) if x[0].contains("choca")), "{r:?}");
+    assert!(matches!(&r, Err(Fallo::Plan(x)) if x[0].contains("conflicts")), "{r:?}");
     // Quitar letras rompería saludo.
     let nivel = p.nivel.clone();
     let r = p.hacer(&mut m, |e, _| Ok((plan_quitar(e, &nivel, &["letras".into()])?, String::new())));
@@ -397,7 +397,7 @@ fn tabla_danada() {
     m.poner(r, Some(&t));
     let (e, _) = poner_en_orden(&mut m, &p.nivel).unwrap();
     assert_eq!(e.generacion.numero, 1);
-    assert!(e.avisos.iter().any(|a| a.contains("La generación 2 está dañada")), "{:?}", e.avisos);
+    assert!(e.avisos.iter().any(|a| a.contains("Generation 2 is damaged")), "{:?}", e.avisos);
     assert_eq!(a_la_vista(&mut m), ["Letras"]);
     // La siguiente transacción es la 3, no pisa la 2.
     assert_eq!(p.instalar(&mut m, &["saludo"]), Ok(3));
@@ -409,7 +409,7 @@ fn cajon_ajeno_en_el_sitio() {
     let mut m = disco();
     m.poner("Packages:Letras/mio.txt", Some(b"mio"));
     let r = Paq::nuevo().instalar(&mut m, &["letras"]);
-    assert!(matches!(&r, Err(Fallo::Danado(x)) if x.contains("no es de Paq")), "{r:?}");
+    assert!(matches!(&r, Err(Fallo::Danado(x)) if x.contains("not from Paq")), "{r:?}");
     assert_eq!(m.ver("Packages:Letras/mio.txt").unwrap().datos, b"mio".to_owned());
 }
 
@@ -446,9 +446,9 @@ fn repositorio_de_python() {
     let _ = std::fs::remove_dir_all(&dir);
     let rs = cargar_repos(&mut m, &[]).unwrap();
     assert_eq!(rs.fuentes.len(), 1, "{:?}", rs.malos);
-    assert!(rs.malos.iter().any(|(r, por)| r == "firmamal" && por.contains("firma")), "{:?}", rs.malos);
+    assert!(rs.malos.iter().any(|(r, por)| r == "firmamal" && por.contains("key that is not trusted")), "{:?}", rs.malos);
     let p = Paq::nuevo();
-    for (n, que) in [("fuera", "se sale"), ("absoluto", "se sale"), ("enlace", "enlace simbólico"), ("vecino", "fuera de su cajón")] {
+    for (n, que) in [("fuera", "goes outside"), ("absoluto", "goes outside"), ("enlace", "symbolic link"), ("vecino", "outside its drawer")] {
         let r = p.instalar(&mut m, &[n]);
         assert!(matches!(&r, Err(Fallo::Paquete(_, por)) if por.contains(que)), "{n}: {r:?}");
     }
@@ -531,9 +531,9 @@ fn todas_las_copias_malas() {
     let mut m = disco_con_copias(&|_| LETRAS_MALAS.iter().map(|x| x.to_string()).collect());
     let r = Paq::nuevo().instalar(&mut m, &["letras"]);
     let Err(Fallo::Huella(q)) = &r else { panic!("{r:?}") };
-    for x in ["letras 1.0 (malas/tamano.paq: da otro tamaño; ", "malas/suma.paq: da otra suma", "malas/otra.paq: da otro tamaño",
-        "malas/enorme.paq: da otro tamaño", "https://espejo.example/letras.paq: es https", "ftp://espejo.example/letras.paq: se sale del repositorio",
-        "noesta.paq: no se puede leer)"]
+    for x in ["letras 1.0 (malas/tamano.paq: gives another size; ", "malas/suma.paq: gives another checksum", "malas/otra.paq: gives another size",
+        "malas/enorme.paq: gives another size", "https://espejo.example/letras.paq: it is https", "ftp://espejo.example/letras.paq: it goes outside the repository",
+        "noesta.paq: cannot be read)"]
     {
         assert!(q.contains(x), "falta «{x}» en: {q}");
     }
@@ -548,7 +548,7 @@ fn todas_las_copias_malas() {
 fn ninguna_copia_se_puede_bajar() {
     let mut m = disco_con_copias(&|_| vec!["https://espejo.example/l.paq".into(), "SYS:State/Paq/Repositorios".into(), "noesta.paq".into()]);
     let r = Paq::nuevo().instalar(&mut m, &["letras"]);
-    assert!(matches!(&r, Err(Fallo::Paquete(n, por)) if n == "letras" && por.starts_with("https://espejo.example/l.paq: es https") && por.contains("se sale del repositorio")), "{r:?}");
+    assert!(matches!(&r, Err(Fallo::Paquete(n, por)) if n == "letras" && por.starts_with("https://espejo.example/l.paq: it is https") && por.contains("it goes outside the repository")), "{r:?}");
     nada_de_letras(&mut m);
 }
 
@@ -625,31 +625,31 @@ fn repositorio_por_http_hostil() {
     // Sin índice (404), sin firma, firma de otra clave, el índice cambiado.
     let mut m = disco_en_la_red(base);
     m.red.as_mut().unwrap().web.retain(|k, _| !k.ends_with("index.gz"));
-    assert_eq!(malo(&mut m), format!("no se puede bajar su índice ({ix}: el servidor contestó 404 (no está))"));
+    assert_eq!(malo(&mut m), format!("its index cannot be downloaded ({ix}: the server answered 404 (not there))"));
     let mut m = disco_en_la_red(base);
     m.red.as_mut().unwrap().web.retain(|k, _| !k.ends_with(".sig"));
-    assert_eq!(malo(&mut m), "no se puede bajar la firma de su índice (el servidor contestó 404 (no está))");
+    assert_eq!(malo(&mut m), "the signature of its index cannot be downloaded (the server answered 404 (not there))");
     let mut m = disco_en_la_red(base);
     let gz = m.red.as_ref().unwrap().web.iter().find(|(k, _)| k.ends_with("index.gz")).map(|(_, v)| v.clone()).unwrap();
     let crate::http::mentira::Contesta::Bytes(r) = gz else { panic!() };
     let cuerpo = r[r.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4..].to_vec();
     m.red.as_mut().unwrap().ok(&format!("{ix}.sig"), firmar(&clave(2), firma::INDICE, &cuerpo).as_bytes());
-    assert!(malo(&mut m).contains("clave que no es de confianza"));
+    assert!(malo(&mut m).contains("key that is not trusted"));
     let mut m = disco_en_la_red(base);
     let mut otro = cuerpo.clone();
     let i = otro.len() / 2;
     otro[i] ^= 1;
     m.red.as_mut().unwrap().ok(&ix, &otro);
-    assert!(malo(&mut m).contains("firma de su índice no vale"));
+    assert!(malo(&mut m).contains("signature of its index is not valid"));
     // Un índice enorme no se baja entero.
     let mut m = disco_en_la_red(base);
     m.red.as_mut().unwrap().poner(&ix, crate::http::mentira::Contesta::Bytes(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", MAX_INDICE_GZ + 1).into_bytes()));
-    assert!(malo(&mut m).contains(&format!("pasa del tope de {MAX_INDICE_GZ} bytes")));
+    assert!(malo(&mut m).contains(&format!("it goes over the limit of {MAX_INDICE_GZ} bytes")));
     // Sin red, https, otro esquema, un servidor que no contesta.
     let mut m = disco_en_la_red(base);
     m.red = None;
-    assert!(malo(&mut m).contains("sin red"));
-    for (url, por) in [("https://repo.example/main", "es https"), ("ftp://repo.example/main", "solo lee repositorios en un disco o por http://"), ("http://otro.example/main", "no se pudo conectar a otro.example:80")] {
+    assert!(malo(&mut m).contains("no network"));
+    for (url, por) in [("https://repo.example/main", "it is https"), ("ftp://repo.example/main", "only reads repositories on a disk or over http://"), ("http://otro.example/main", "could not connect to otro.example:80")] {
         let mut m = disco_en_la_red(base);
         m.poner(config::REPOSITORIOS, Some(format!("Repository: prueba\nUrl: {url}\n").as_bytes()));
         assert!(malo(&mut m).contains(por), "{url}: {}", malo(&mut m));
@@ -667,7 +667,7 @@ fn repositorio_por_http_hostil() {
     r.extend_from_slice(&b[..b.len() / 2]);
     m.red.as_mut().unwrap().poner(&paq, crate::http::mentira::Contesta::Bytes(r));
     let r = Paq::nuevo().instalar(&mut m, &["letras"]);
-    assert!(matches!(&r, Err(Fallo::Paquete(n, por)) if n == "letras" && por.contains("la respuesta llegó cortada")), "{r:?}");
+    assert!(matches!(&r, Err(Fallo::Paquete(n, por)) if n == "letras" && por.contains("the answer arrived cut")), "{r:?}");
     nada_de_letras(&mut m);
     let mut m = disco_en_la_red(base);
     let mut b = bueno(&m);

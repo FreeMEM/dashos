@@ -84,8 +84,8 @@ impl Monitor {
                 let suma = matches!(e.clase, monitor::M_SISTEMA | monitor::M_OTROS);
                 let sistema = e.clase == monitor::M_SISTEMA || (e.uid < 1000 && !suma);
                 let usuario = match e.clase {
-                    monitor::M_OTROS => String::from("otras personas"),
-                    _ if sistema => String::from("sistema"),
+                    monitor::M_OTROS => String::from(crate::tr(53, "other people")),
+                    _ if sistema => String::from(crate::tr(54, "system")),
                     _ if delante.is_empty() => alloc::format!("{}", e.uid),
                     _ => String::from(delante),
                 };
@@ -286,16 +286,21 @@ impl Monitor {
         let cpu = m.total.ultimo().map_or(String::from("–"), monitor::por_ciento);
         let mem = m.memoria.map_or(String::from("–"), |(u, tt)| alloc::format!("{} / {}", monitor::bytes(u), monitor::bytes(tt)));
         tarjeta(&mut l, Rect::new(PAD, Y_TARJETAS, w, ALTO_TARJETA), "CPU", &cpu, &m.total.v, simbolo::MEMORY, t.primario, t, fuente, medio, sim);
-        tarjeta(&mut l, Rect::new(PAD + w + 8, Y_TARJETAS, w, ALTO_TARJETA), "Memoria", &mem, &m.memoria_hist.v, simbolo::MEMORY_ALT, t.secundario, t, fuente, medio, sim);
+        tarjeta(&mut l, Rect::new(PAD + w + 8, Y_TARJETAS, w, ALTO_TARJETA), crate::tr(55, "Memory"), &mem, &m.memoria_hist.v, simbolo::MEMORY_ALT, t.secundario, t, fuente, medio, sim);
         // El buscador y los filtros.
         let b = Self::buscador();
         l.redondeado(b, b.h / 2, t.contenedor_alto());
         l.borde(b, b.h / 2, 2, t.primario);
         sim.pintar(&mut l, b.x + 12, b.y + 10, 20, simbolo::SEARCH, t.sobre_variante_superficie);
-        let (texto, color) = if self.lista.busca.is_empty() { (String::from("Buscar…"), t.contorno) } else { (self.lista.busca.clone(), t.sobre_superficie) };
+        let (texto, color) = if self.lista.busca.is_empty() { (String::from(crate::tr(56, "Search…")), t.contorno) } else { (self.lista.busca.clone(), t.sobre_superficie) };
         let mt = fuente.medir(&texto, 14);
         fuente.dibujar(&mut l, b.x + 42, b.y + (b.h + mt.sube - mt.baja) / 2, &texto, 14, color);
-        for (i, (f, nombre)) in FILTROS.iter().enumerate() {
+        for (i, (f, _)) in FILTROS.iter().enumerate() {
+            let nombre = match f {
+                crate::procesos_lista::Filtro::Todos => crate::tr(57, "All"),
+                crate::procesos_lista::Filtro::Mios => crate::tr(58, "Mine"),
+                crate::procesos_lista::Filtro::Sistema => crate::tr(14, "System"),
+            };
             let r = Self::filtro(i);
             let elegido = *f == self.lista.filtro;
             if elegido {
@@ -312,7 +317,7 @@ impl Monitor {
         // La cabecera de las columnas: la que ordena, en el primario y con su flecha.
         let (fin_nombre, fin_cpu, fin_mem, x_u) = Self::columnas();
         let yb = Y_COLUMNAS + 22;
-        for (c, nombre, x, derecha) in [(Columna::Nombre, "Nombre", PAD + 32, false), (Columna::Cpu, "CPU", fin_cpu, true), (Columna::Memoria, "Memoria", fin_mem, true), (Columna::Usuario, "Usuario", x_u, false)] {
+        for (c, nombre, x, derecha) in [(Columna::Nombre, crate::tr(59, "Name"), PAD + 32, false), (Columna::Cpu, "CPU", fin_cpu, true), (Columna::Memoria, crate::tr(55, "Memory"), fin_mem, true), (Columna::Usuario, crate::tr(60, "User"), x_u, false)] {
             let ordena = self.lista.orden == c;
             let color = if ordena { t.primario } else { t.sobre_variante_superficie };
             let mc = medio.medir(nombre, 12);
@@ -329,11 +334,11 @@ impl Monitor {
         let vistas = self.lista.ver(&self.filas);
         if vistas.is_empty() {
             let texto = if self.sin_datos {
-                "sesiones no contesta"
+                crate::tr(32, "sesiones does not answer")
             } else if !self.lista.busca.is_empty() {
-                "Nada con ese nombre"
+                crate::tr(61, "Nothing with that name")
             } else {
-                "Nada que enseñar"
+                crate::tr(62, "Nothing to show")
             };
             fuente.dibujar(&mut l, PAD + 32, Y_FILAS + 24, texto, 13, t.sobre_variante_superficie);
         }
@@ -373,15 +378,15 @@ impl Monitor {
         if self.encima == Some(Toque::AbrirMonitor) {
             l.redondeado(bm, bm.h / 2, con_opacidad(t.primario, 20));
         }
-        let tm = "Abrir el monitor del sistema";
+        let tm = crate::tr(63, "Open the system monitor");
         let mm = medio.medir(tm, 13);
         medio.dibujar(&mut l, bm.x + (bm.w - mm.ancho) / 2, bm.y + (bm.h + mm.sube - mm.baja) / 2, tm, 13, t.primario);
         let bc = self.boton_cerrar();
         let (texto, activo) = match self.elegida().map(como_cerrar) {
-            Some(Cerrar::Propio(_)) => (String::from("Cerrar el proceso"), true),
-            Some(Cerrar::Administrador(_)) => (String::from("Cerrar (administrador)"), true),
-            Some(Cerrar::NoSe) => (String::from("Una suma no se cierra"), false),
-            None => (self.mensaje.clone().unwrap_or_else(|| String::from("Elige uno para cerrarlo")), false),
+            Some(Cerrar::Propio(_)) => (String::from(crate::tr(64, "Close the process")), true),
+            Some(Cerrar::Administrador(_)) => (String::from(crate::tr(65, "Close (administrator)")), true),
+            Some(Cerrar::NoSe) => (String::from(crate::tr(28, "A total cannot be closed")), false),
+            None => (self.mensaje.clone().unwrap_or_else(|| String::from(crate::tr(66, "Choose one to close it"))), false),
         };
         if activo {
             l.redondeado(bc, bc.h / 2, t.contenedor_secundario());

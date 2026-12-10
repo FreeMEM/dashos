@@ -53,27 +53,66 @@ const fn d(id: &'static str, dms: &'static str, nombre: &'static str, tipo: Tipo
 
 /// El catálogo (`Models/WidgetModel.qml` de DMS), con los que DashOS ya lleva y los que aún no.
 pub const CATALOGO: &[Def] = &[
-    d("usuario", "user", "Usuario", Tipo::Usuario, 5, true),
-    d("ajustes", "settings", "Ajustes", Tipo::Accion, 1, true),
-    d("bloquear", "lock", "Bloquear", Tipo::Accion, 1, true),
-    d("apagar", "power", "Apagar", Tipo::Accion, 1, true),
-    d("editar", "edit", "Editar", Tipo::Accion, 1, true),
-    d("volumen", "volumeSlider", "Volumen", Tipo::Deslizador, 4, true),
-    d("brillo", "brightnessSlider", "Brillo", Tipo::Deslizador, 4, false),
-    d("red", "wifi", "Red", Tipo::Mosaico, 4, true),
+    d("usuario", "user", "User", Tipo::Usuario, 5, true),
+    d("ajustes", "settings", "Settings", Tipo::Accion, 1, true),
+    d("bloquear", "lock", "Lock", Tipo::Accion, 1, true),
+    d("apagar", "power", "Power off", Tipo::Accion, 1, true),
+    d("editar", "edit", "Edit", Tipo::Accion, 1, true),
+    d("volumen", "volumeSlider", "Volume", Tipo::Deslizador, 4, true),
+    d("brillo", "brightnessSlider", "Brightness", Tipo::Deslizador, 4, false),
+    d("red", "wifi", "Network", Tipo::Mosaico, 4, true),
     d("bluetooth", "bluetooth", "Bluetooth", Tipo::Mosaico, 4, false),
-    d("salida", "audioOutput", "Salida de sonido", Tipo::Mosaico, 4, true),
-    d("entrada", "audioInput", "Micrófono", Tipo::Mosaico, 4, false),
-    d("noche", "nightMode", "Modo noche", Tipo::Mosaico, 4, false),
-    d("oscuro", "darkMode", "Modo oscuro", Tipo::Mosaico, 4, true),
-    d("no_molestar", "doNotDisturb", "No molestar", Tipo::Mosaico, 4, true),
-    d("despierto", "idleInhibitor", "Mantener despierto", Tipo::Mosaico, 4, false),
-    d("bateria", "battery", "Batería", Tipo::Mosaico, 4, false),
-    d("disco", "diskUsage", "Disco", Tipo::Mosaico, 4, false),
-    d("programas", "runningApps", "Programas abiertos", Tipo::Mosaico, 4, false),
+    d("salida", "audioOutput", "Sound output", Tipo::Mosaico, 4, true),
+    d("entrada", "audioInput", "Microphone", Tipo::Mosaico, 4, false),
+    d("noche", "nightMode", "Night mode", Tipo::Mosaico, 4, false),
+    d("oscuro", "darkMode", "Dark mode", Tipo::Mosaico, 4, true),
+    d("no_molestar", "doNotDisturb", "Do not disturb", Tipo::Mosaico, 4, true),
+    d("despierto", "idleInhibitor", "Keep awake", Tipo::Mosaico, 4, false),
+    d("bateria", "battery", "Battery", Tipo::Mosaico, 4, false),
+    d("disco", "diskUsage", "Disk", Tipo::Mosaico, 4, false),
+    d("programas", "runningApps", "Running programs", Tipo::Mosaico, 4, false),
     // Rama `fondos`: abre la herramienta de fondos (en DMS, el fondo va en el Dash; aquí, también en el centro de control).
-    d("fondos", "wallpaper", "Fondos", Tipo::Accion, 1, true),
+    d("fondos", "wallpaper", "Wallpapers", Tipo::Accion, 1, true),
 ];
+
+impl Def {
+    /// El nombre que se ve, en el idioma de quien está delante (S53, fase 3: del catálogo del kit; en el PC, tal cual).
+    pub fn visto(&self) -> &'static str {
+        match self.id {
+            "usuario" => tr(74, "User"),
+            "ajustes" => tr(75, "Settings"),
+            "bloquear" => tr(76, "Lock"),
+            "apagar" => tr(77, "Power off"),
+            "editar" => tr(78, "Edit"),
+            "volumen" => tr(79, "Volume"),
+            "brillo" => tr(80, "Brightness"),
+            "red" => tr(81, "Network"),
+            "salida" => tr(82, "Sound output"),
+            "entrada" => tr(83, "Microphone"),
+            "noche" => tr(84, "Night mode"),
+            "oscuro" => tr(85, "Dark mode"),
+            "no_molestar" => tr(86, "Do not disturb"),
+            "despierto" => tr(87, "Keep awake"),
+            "bateria" => tr(88, "Battery"),
+            "disco" => tr(89, "Disk"),
+            "programas" => tr(90, "Running programs"),
+            "fondos" => tr(91, "Wallpapers"),
+            _ => self.nombre,
+        }
+    }
+}
+
+/// Lo que se dice detrás de uno que DashOS aún no lleva ("no disponible").
+pub fn aun_no() -> &'static str {
+    tr(92, "not yet")
+}
+
+#[cfg(not(test))]
+use kit::textos::tr;
+#[cfg(test)]
+fn tr(_: u32, de_siempre: &'static str) -> &'static str {
+    de_siempre
+}
 
 /// El índice en el catálogo de un nombre (el `id` de dentro o el de DMS, sin distinguir mayúsculas).
 pub fn buscar(nombre: &str) -> Option<usize> {
