@@ -166,7 +166,15 @@ pub struct Cambios {
     pub desmontados: Vec<String>,
     /// Los que no caben (más de `MAX_TARJETAS` o de los que caben en la pantalla).
     pub fuera: usize,
+    /// fondo-coste: cambió poco lo usado de alguno y su barra saltó sin animarse: hay que pintar una vez.
+    pub repintar: bool,
 }
+
+/// fondo-coste: un cambio de lo usado menor que esto (en milésimas) salta sin animarse. En la imagen de usar de x86, el
+/// disco de 7 MB sube y baja unos 40 KB (6 milésimas) cada 5 o 10 s: cada vez, 700 ms de muelle a 60 cuadros por
+/// segundo (el 40 % de un núcleo en el Workbench y 46 cuadros cada 10 s en el compositor) para mover la barra un
+/// píxel o dos.
+pub const SALTO_USO: i32 = 20;
 
 /// El panel de los discos.
 #[derive(Clone, Debug)]
@@ -286,7 +294,13 @@ impl Panel {
                     cambios.montados.push(v.nombre.clone());
                 }
                 if t.vol.mide != v.mide || t.vol.libre != v.libre {
-                    ir(&mut t.uso, usado_milesimas(v.mide, v.libre));
+                    let uso = usado_milesimas(v.mide, v.libre);
+                    if t.uso.quieto() || (!t.uso.en_marcha && (t.uso.destino - uso as i64 * UNO).abs() < SALTO_USO as i64 * UNO) {
+                        t.uso.saltar(uso as i64 * UNO);
+                        cambios.repintar = true;
+                    } else {
+                        ir(&mut t.uso, uso);
+                    }
                 }
                 t.vol = (*v).clone();
                 tras = Some(k);
@@ -600,6 +614,29 @@ mod pruebas {
             assert!(w[0].1.y + w[0].1.h <= w[1].1.y);
         }
         assert_eq!(p.alto_panel(), p.alto_superficie());
+    }
+
+    /// fondo-coste: un cambio pequeño de lo usado (40 KB en un disco de 7 MB) salta y pide
+    /// pintar una vez, sin animar; uno grande se anima como siempre.
+    #[test]
+    fn poco_cambio_de_uso_salta_sin_animar() {
+        let mut p = Panel::nuevo(Discos::de_serie(), 560);
+        let mut vols = alloc::vec![vol("SYS", 7 << 20, 2_912_256)];
+        p.poner(&vols);
+        let mut t = 0;
+        asentar(&mut p, &mut t);
+        let antes = p.tarjetas[0].uso.entero();
+        vols[0].libre = 2_867_200;
+        let c = p.poner(&vols);
+        assert!(c.repintar && !p.animando(), "un cambio de 6 milésimas se anima");
+        assert_eq!(p.tarjetas[0].uso.entero(), usado_milesimas(7 << 20, 2_867_200));
+        assert!(p.tarjetas[0].uso.entero() > antes);
+        // Igual: nada.
+        assert!(!p.poner(&vols).repintar);
+        // Mucho: con su muelle.
+        vols[0].libre = 1 << 20;
+        let c = p.poner(&vols);
+        assert!(!c.repintar && p.animando());
     }
 
     #[test]

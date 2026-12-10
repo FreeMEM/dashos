@@ -1274,6 +1274,10 @@ impl App {
             println!("  [workbench] discos: {} no caben en la pantalla", cambios.fuera);
         }
         self.pedir_tamano();
+        // fondo-coste: un cambio pequeño de lo usado no anima: se pinta una vez (si se anima algo, ya se pinta).
+        if cambios.repintar && self.esc.bufer_tam.0 > 0 && !self.esc.panel.animando() {
+            self.pintar_escritorio();
+        }
     }
 
     /// Lo que mide y tiene libre cada volumen (`INFO` por su raíz). Si cambió algo, al panel.
