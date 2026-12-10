@@ -884,6 +884,10 @@ impl Cabezas {
     }
 }
 
+/// fondo-coste: lo más que se atiende seguido sin componer (mensajes y µs).
+const MAX_TANDA: u32 = 32;
+const MAX_TANDA_US: u64 = 4_000;
+
 fn principal() -> u64 {
     // Por UEFI, la pantalla llega como llave; si no, se pide al buzón (la Pi). El canal "ventanas" va detrás.
     let (p, ventanas) = match pantalla_uefi() {
@@ -957,6 +961,9 @@ fn principal() -> u64 {
     let mut cpu_medida = dashos::cpu_tiempo(0).max(0) as u64;
     let mut cuadros_total = 0u64;
     let mut arrastre: Option<(u64, u64)> = None;
+    // fondo-coste: el mensaje leído antes de componer, y la tanda de mensajes sin componer (cuántos y desde cuándo).
+    let mut siguiente: Option<(usize, usize, u64)> = None;
+    let mut tanda = (0u32, 0u64);
     loop {
         // Un mensaje que no vale no para el compositor (M6).
         // Con algo pendiente para un cliente que no leía, se vuelve a probar a los 2 ms (E8).
@@ -972,13 +979,15 @@ fn principal() -> u64 {
         // algo se mueve o crece, más a menudo (`paso_ms`).
         let paso = escena.paso_ms();
         let espera = if escena.animando() { Some(espera.map_or(paso, |e| e.min(paso))) } else { espera };
-        let (n, k, marca) = match espera {
-            None => match dashos::servicio::recibir(ventanas, &mut buf, &mut ll) {
+        // fondo-coste: el mensaje que ya se leyó antes de componer (`siguiente`), si lo hay; si no, se espera uno.
+        let (n, k, marca) = match (siguiente.take(), espera) {
+            (Some(m), _) => m,
+            (None, None) => match dashos::servicio::recibir(ventanas, &mut buf, &mut ll) {
                 dashos::servicio::Recibido::Mensaje { n, k, marca } => (n, k, marca),
                 dashos::servicio::Recibido::Cerrado => return 0,
                 dashos::servicio::Recibido::Nada => continue,
             },
-            Some(ms) => match dashos::canal_leer_plazo(ventanas, &mut buf, &mut ll, ms as u64 * 1000) {
+            (None, Some(ms)) => match dashos::canal_leer_plazo(ventanas, &mut buf, &mut ll, ms as u64 * 1000) {
                 (n, k, marca) if n >= 0 => (n as usize, k, marca),
                 (dashos::E_CERRADO, ..) => return 0,
                 (dashos::E_PLAZO, ..) => (usize::MAX, 0, 0),
@@ -1385,6 +1394,25 @@ fn principal() -> u64 {
                 }
             }
         }
+        // fondo-coste: si ya espera otro mensaje (los demás trozos de un mismo envío, o lo de otro programa a la vez), se
+        // atiende antes de componer: un cuadro por tanda, no uno por trozo de 256 bytes (con las luciérnagas, cinco
+        // trozos por cuadro). Como mucho `MAX_TANDA` mensajes o `MAX_TANDA_US` seguidos sin componer.
+        let ahora = dashos::ahora_us();
+        if tanda.0 == 0 {
+            tanda.1 = ahora;
+        }
+        if tanda.0 < MAX_TANDA && ahora.saturating_sub(tanda.1) < MAX_TANDA_US {
+            match dashos::canal_leer_plazo(ventanas, &mut buf, &mut ll, 1) {
+                (n, k, m) if n >= 0 => {
+                    siguiente = Some((n as usize, k, m));
+                    tanda.0 += 1;
+                    continue;
+                }
+                (dashos::E_CERRADO, ..) => return 0,
+                _ => {}
+            }
+        }
+        tanda.0 = 0;
         // Se compone lo dañado y se avisa a quien esperaba su cuadro.
         let mut avisos = Vec::new();
         let t0 = dashos::ahora_us();
