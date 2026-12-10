@@ -57,7 +57,12 @@ pub fn descomprimir(datos: &[u8], tope: usize) -> Result<Vec<u8>, Mal> {
     }
     let mut entrada = &datos[i..];
     let flags = inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
-    let mut sal: Vec<u8> = vec![0; entrada.len().saturating_mul(3).max(1024).min(tope.max(1))];
+    // De entrada, lo que dice la cola del gzip que mide (más uno, para que acabe sin pedir más sitio), si cabe en el tope;
+    // si no, el triple de lo comprimido. Es solo una pista (la cola se comprueba al final): con ella no se dobla la
+    // memoria al crecer, y el servicio `paq` cabe en su cupo con un paquete de varios MB (rama `paq-red`).
+    let dicho = u32::from_le_bytes(datos[datos.len() - 4..].try_into().unwrap()) as usize;
+    let inicio = if dicho < tope { dicho + 1 } else { entrada.len().saturating_mul(3) };
+    let mut sal: Vec<u8> = vec![0; inicio.max(1024).min(tope.max(1))];
     let mut d = Box::<DecompressorOxide>::default();
     let mut hecho = 0;
     let mut leido = 0;
