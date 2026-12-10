@@ -16,6 +16,12 @@
 //! La herramienta de fondos (`fondo_herramienta.rs`) va dentro de este programa, en una capa encima de todo: se abre
 //! con "abrir" por el canal, o escribiendo `ENV:Desktop/wallpaper-request` (la orden `Wallpaper` del Shell).
 //!
+//! S57: el selector de fondos (`wallpapers`, otro programa) le pide la vista previa por `ENV:Desktop/wallpaper-preview`
+//! (`image`, `output` y `point`, de dónde sale la transición): mientras está, se ve ese fondo sin tocar los ajustes; al
+//! quitarla (`image = none`), lo de los ajustes otra vez. Y el pase: en orden o al azar, de la carpeta, de los
+//! favoritos o de un filtro del índice del selector (`Home:Apps/wallpapers/index`), y uno distinto en cada pantalla si
+//! se quiere. "random" en `wallpaper-request` (la orden `Wallpaper RANDOM`): uno al azar de los del pase, una vez.
+//!
 //! Por su canal "fondo" le hablan el centro de control y `guardian`, por el nombre que da `inicio`, con una llave para
 //! la respuesta:
 //! - "poner <nombre>": pone `Home:Wallpapers/<nombre>` (o, si no está, `SYS:Wallpapers/<nombre>`) en todas las pantallas (lo de
@@ -63,6 +69,7 @@ mod fondo_panel;
 #[allow(dead_code)]
 mod desenfoque;
 #[path = "../fondo_lector.rs"]
+#[allow(dead_code)]
 mod fondo_lector;
 #[path = "../fondo_pantalla.rs"]
 mod fondo_pantalla;
@@ -127,6 +134,9 @@ fn ociosos() -> Option<u64> {
 
 /// El fichero por el que se pide abrir la herramienta (la orden `Wallpaper`).
 const FICHERO_PIDE: &str = "Desktop/wallpaper-request";
+/// S57: el de la vista previa del selector de fondos, y su índice.
+const FICHERO_VISTA: &str = "Desktop/wallpaper-preview";
+const INDICE: &str = "Home:Apps/wallpapers/index";
 
 const BIEN: i32 = 0;
 const PEDIDO_MALO: i32 = -1;
@@ -212,6 +222,9 @@ struct Fondo {
     /// S27, oleada 6: el fondo de la pantalla de bloqueo: memoria, ancho y alto.
     bloqueo: Option<(u32, usize, usize)>,
     azar: kit::fondos::Azar,
+    /// S57: la vista previa que pide el selector (lo que se leyó de su fichero, para no aplicarla dos veces) y si está.
+    vista_texto: Option<Vec<u8>>,
+    en_vista: bool,
 }
 
 impl Fondo {
@@ -306,6 +319,8 @@ impl Fondo {
             medida_us: dashos::ahora_us() + CADA_MEDIDA_US,
             bloqueo: None,
             azar: kit::fondos::Azar(0x00F0_4D05 ^ dashos::ahora_us() as u32),
+            vista_texto: None,
+            en_vista: false,
         })
     }
 
@@ -558,27 +573,107 @@ impl Fondo {
         self.herramienta.abrir(&mut self.c, medida, &config, self.tema.1);
     }
 
-    /// El siguiente fondo de la carpeta del pase (tras el que se ve).
-    fn siguiente_del_pase(&mut self) {
-        let carpeta = self.config.carpeta.clone();
-        let lista = match lector::listar(lector::VA_PRINCIPAL, &carpeta, fondo_herramienta::MAX_ENTRADAS) {
-            Ok(v) => v.into_iter().filter(|(n, _)| n.to_ascii_lowercase().ends_with(".png")).map(|(n, _)| alloc::format!("{}/{}", carpeta, n)).collect::<Vec<_>>(),
-            Err(e) => {
-                println!("  [fondo] pase: {} no se lista: {}", carpeta, e);
-                Vec::new()
+    /// Los caminos del pase: los PNG de la carpeta (como siempre) o, S57, los favoritos o los del filtro del índice del
+    /// selector.
+    fn lista_del_pase(&mut self) -> Vec<String> {
+        use kit::fondos::selector::{self as sel, FuentePase};
+        match self.config.pase_fuente {
+            FuentePase::Carpeta => {
+                let carpeta = self.config.carpeta.clone();
+                match lector::listar(lector::VA_PRINCIPAL, &carpeta, fondo_herramienta::MAX_ENTRADAS) {
+                    Ok(v) => v.into_iter().filter(|(n, _)| n.to_ascii_lowercase().ends_with(".png")).map(|(n, _)| alloc::format!("{}/{}", carpeta, n)).collect(),
+                    Err(e) => {
+                        println!("  [fondo] pase: {} no se lista: {}", carpeta, e);
+                        Vec::new()
+                    }
+                }
             }
-        };
+            fuente => {
+                let fichas = match lector::leer(lector::VA_PRINCIPAL, INDICE, 1 << 20) {
+                    Ok(b) => sel::leer_indice(&b),
+                    Err(e) => {
+                        println!("  [fondo] pase: {} no se lee: {}", INDICE, e);
+                        Vec::new()
+                    }
+                };
+                let filtro = sel::Filtro::de_texto(&self.config.pase_filtro).0;
+                sel::lista_pase(&fichas, fuente, &filtro, dashos::hora_ns() / 1_000_000_000)
+            }
+        }
+    }
+
+    /// El siguiente fondo del pase (tras el que se ve), en orden o al azar; S57: uno distinto en cada pantalla si así
+    /// se pidió. `una_vez`: "random" (uno al azar, aunque el pase vaya en orden).
+    fn siguiente_del_pase(&mut self) {
+        self.siguiente_del_pase_como(None);
+    }
+
+    fn siguiente_del_pase_como(&mut self, orden: Option<kit::fondos::selector::OrdenPase>) {
+        use kit::fondos::selector as sel;
+        let lista = self.lista_del_pase();
+        self.pase_us = if self.config.pase > 0 { dashos::ahora_us() + self.config.pase as u64 * 60_000_000 } else { u64::MAX };
         if lista.is_empty() {
+            println!("  [fondo] pase: no hay fondos ({})", self.config.pase_fuente.nombre());
             return;
         }
-        let ahora = self.salidas[0].visto.as_ref().map_or(String::new(), |v| v.nombre.clone());
-        let i = lista.iter().position(|x| *x == ahora).map_or(0, |i| (i + 1) % lista.len());
-        let camino = lista[i].clone();
-        println!("  [fondo] pase: {} ({} de {})", camino, i + 1, lista.len());
+        let orden = orden.unwrap_or(self.config.pase_orden);
+        let cada = self.config.pase_cada_pantalla && self.salidas.len() > 1;
+        let mut elegido: Option<String> = None;
         for k in 0..self.salidas.len() {
+            let ahora = self.salidas[k].visto.as_ref().map(|v| v.nombre.clone());
+            let camino = match (&elegido, cada) {
+                (Some(c), false) => c.clone(),
+                _ => {
+                    let Some(i) = sel::siguiente_pase(&lista, ahora.as_deref(), orden, &mut self.azar) else { return };
+                    println!("  [fondo] pase ({}, {}): {} ({} de {}){}", orden.nombre(), self.config.pase_fuente.nombre(), lista[i], i + 1, lista.len(), if cada { alloc::format!(" en {}", self.salidas[k].nombre) } else { String::new() });
+                    lista[i].clone()
+                }
+            };
+            elegido = Some(camino.clone());
             self.poner_en(k, &camino, None);
         }
-        self.pase_us = if self.config.pase > 0 { dashos::ahora_us() + self.config.pase as u64 * 60_000_000 } else { u64::MAX };
+    }
+
+    /// S57: la vista previa del selector de fondos (`ENV:Desktop/wallpaper-preview`): `image` (o `none`), `output` (una
+    /// pantalla, o todas sin ella) y `point` (de dónde sale la transición). Si cambió algo, se pone. Devuelve si hay
+    /// vista previa ahora.
+    fn mirar_vista_previa(&mut self) -> bool {
+        let b = lector::leer_ajuste(FICHERO_VISTA).ok().flatten().unwrap_or_default();
+        if self.vista_texto.as_deref() == Some(&b[..]) {
+            return self.en_vista;
+        }
+        self.vista_texto = Some(b.clone());
+        let x = kit::idioma::texto::Ajustes::leer(&b).ok();
+        let valor = |k: &str| x.as_ref().and_then(|x| x.valor(k)).map(|v| String::from(v.trim()));
+        let imagen = valor("image").filter(|v| !v.is_empty() && v != "none" && ajustes::nombre_vale(v)).map(|v| ajustes::camino(&v));
+        let salida = valor("output").filter(|v| !v.is_empty() && v != "*");
+        let punto = valor("point").and_then(|p| {
+            let mut n = p.split_whitespace().map(|n| n.parse::<i32>().ok());
+            Some((n.next()??, n.next()??))
+        });
+        match imagen {
+            Some(camino) => {
+                self.en_vista = true;
+                println!("  [fondo] vista previa del selector: {} en {}", corto(&camino), salida.as_deref().unwrap_or("todas"));
+                for k in 0..self.salidas.len() {
+                    let suya = salida.as_deref().is_none_or(|s| s.eq_ignore_ascii_case(&self.salidas[k].nombre));
+                    let ya = self.salidas[k].visto.as_ref().is_some_and(|v| v.nombre == camino);
+                    let quiere = if suya { camino.clone() } else { String::from(self.config.elegir(&self.salidas[k].nombre, self.tema.1)) };
+                    let ya_otro = self.salidas[k].visto.as_ref().is_some_and(|v| v.nombre == quiere);
+                    if (suya && !ya) || (!suya && !ya_otro) {
+                        self.poner_en(k, &quiere, punto);
+                    }
+                }
+            }
+            None if self.en_vista => {
+                self.en_vista = false;
+                self.leer_config();
+                println!("  [fondo] vista previa del selector: acabada; se queda {}", corto(self.config.elegir(&self.salidas[0].nombre, self.tema.1)));
+                self.aplicar(punto);
+            }
+            None => {}
+        }
+        self.en_vista
     }
 
     /// Al entrar alguien: lo que hubiera ya en `wallpaper-request` no se atiende (no se abre la herramienta al arrancar).
@@ -601,6 +696,9 @@ impl Fondo {
             Some("open") => self.abrir_herramienta(),
             Some("close") => self.herramienta.cerrar(&mut self.c),
             Some("next") => self.siguiente_del_pase(),
+            // S57: uno al azar de los del pase, una vez; "selector" es para el selector de fondos (otro programa).
+            Some("random") => self.siguiente_del_pase_como(Some(kit::fondos::selector::OrdenPase::Azar)),
+            Some("selector") => {}
             _ => println!("  [fondo] {}: no se entiende ({} bytes)", FICHERO_PIDE, t.len()),
         }
     }
@@ -705,7 +803,12 @@ fn principal() -> u64 {
             ocio_antes = (o, t);
         }
         if ahora >= f.pase_us {
-            f.siguiente_del_pase();
+            if f.en_vista {
+                // S57: con el selector abierto (vista previa), el pase espera.
+                f.pase_us = ahora + 30_000_000;
+            } else {
+                f.siguiente_del_pase();
+            }
         }
         if ahora >= f.medida_us {
             f.medida_us = ahora + CADA_MEDIDA_US;
@@ -762,7 +865,9 @@ fn principal() -> u64 {
                 f.pide_al_entrar();
             }
             if hubo || antes != f.vigila.id {
-                if f.leer_config() {
+                // S57: con la vista previa del selector, los ajustes se leen pero no se aplican (se aplican al acabar).
+                let cambia = f.leer_config();
+                if !f.mirar_vista_previa() && cambia {
                     println!("  [fondo] {} cambió: se aplica", ajustes::FICHERO);
                     f.aplicar(None);
                 }
