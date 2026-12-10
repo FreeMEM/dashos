@@ -78,6 +78,8 @@ pub struct Estado {
     pub(super) espacio_antes: u32,
     /// El borde que gira del último cuadro: dónde y en qué paso.
     pub giro: Option<(Rect, u32)>,
+    /// Lo que pasó, para la consola del compositor (los efectos que llegan).
+    pub registro: Vec<alloc::string::String>,
 }
 
 /// Cómo se pinta una ventana en este cuadro: desplazada y con una opacidad (el cambio de escritorio).

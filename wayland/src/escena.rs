@@ -1034,6 +1034,21 @@ impl<M: Memorias> Escena<M> {
     pub fn poner_efectos(&mut self, texto: &str) {
         self.efectos = efectos::Efectos::de_texto(texto);
         self.danos.extend(self.marcas_antes.iter().copied());
+        let e = &self.efectos;
+        let t = |o, m| efectos::nombre_tipo(e.de(o, m).tipo);
+        use efectos::{Momento as Mo, Objetivo as Ob};
+        self.an.registro.push(alloc::format!(
+            "{:?}{}: desplazar {}, mover {}, abrir {}, cerrar {}, escritorios {}, activa {}, cajas {}",
+            e.perfil,
+            if e.menos_movimiento { ", menos movimiento" } else { "" },
+            t(Ob::Mosaico, Mo::Desplazar),
+            t(Ob::Ventanas, Mo::Mover),
+            t(Ob::Ventanas, Mo::Abrir),
+            t(Ob::Ventanas, Mo::Cerrar),
+            t(Ob::Escritorios, Mo::Cambiar),
+            t(Ob::Bordes, Mo::Activa),
+            t(Ob::Bordes, Mo::Siempre)
+        ));
         // S58: el borde que gira, si se quita o cambia, se repinta.
         if let Some((r, _)) = self.an.giro.take() {
             self.danos.extend(efectos::tiras_giro(r));

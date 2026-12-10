@@ -406,6 +406,10 @@ fn avisar_inactividad(escena: &mut Escena<Proyecciones>, clientes: &mut BTreeMap
     for linea in core::mem::take(&mut escena.tr.registro) {
         println!("  [compositor] mosaico: {}", linea);
     }
+    // S58: los efectos que llegan del centro.
+    for linea in core::mem::take(&mut escena.an.registro) {
+        println!("  [compositor] efectos: {}", linea);
+    }
     // S27: lo del dock (las ventanas que cambiaron, el espacio, el volumen, Bloq Mayús).
     escena.revisar_dock();
     for linea in core::mem::take(&mut escena.dk.registro) {
