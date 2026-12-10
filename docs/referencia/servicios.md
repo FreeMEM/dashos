@@ -707,6 +707,31 @@ La ventana "Instalar DashOS" (`instalar`) tiene además las llaves "sesiones" (e
 de confirmar) y "archivos" (su idioma), y sus páginas de zona y cuenta salen de `usuario/src/asistente.rs`, que
 comparte con la primera pantalla de `guardian` (y, más adelante, con la Bienvenida).
 
+## Paquetes (S8; red, rama `paq-red`)
+
+El servicio `paq` (`ordenes/src/bin/paq.rs`) es el único que escribe en `Packages:`. Busca sus llaves por su nombre
+(`dashos::llaves`): "archivos" (raíz 0, `Packages`, para leer y escribir; raíz 1, el disco, para leer), "paq" (su
+canal: solo `sesiones` tiene una copia, por la que le manda las tandas confirmadas) y "red" (el servicio de red, para
+los repositorios `http://`; sin ella, un repositorio así no se usa). Va en `PROGRAMAS` tras `red`, que sirve ese canal.
+
+La orden `Paq` (`SYS:C/Paq`) hace lo de cada uno (`Home:Packages`) y los planes. Con un repositorio `http://` pide la
+llave de "red" a `sesiones` (orden `SERVICIO`) la primera vez que la necesita: lanzada desde el Shell, se pregunta si
+"Shell" puede usar la red, como a cualquier programa del Shell; sin el permiso, ese repositorio no se usa.
+
+Los repositorios (`SYS:State/Paq/Repositorios`) son de un disco (`Url: SYS:...`) o de la red (`Url: http://...`).
+De uno de la red se bajan `<url>/<arquitectura>/index.gz` y su `.sig`; cada paquete, de sus `Url:` del índice
+(relativas a ese cajón, o `http://` enteras, de cualquier servidor: lo que vale es el tamaño y la SHA-256 del índice
+firmado). La arquitectura es la de la máquina: `aarch64-dashos` en ARM y `x86_64-dashos` en x86 (`paq::ARQUITECTURA`).
+`https://` no vale aún (sin TLS): se dice así. El cliente (`paq/src/http.rs`) habla HTTP/1.1 sin compresión, con
+`Content-Length`, por trozos o hasta el cierre, y sigue hasta 5 redirecciones a `http://`. Topes: el índice, 16 MB; su
+firma, la de siempre; un paquete, su `Size` (64 MB como mucho); la cabecera, 16 KB. Plazos (`ordenes/src/paq_red.rs`):
+el nombre, 10 s; conectar, 15 s; sin moverse nada, 30 s; una bajada entera, 15 minutos. Los errores salen en llano:
+"no se pudo conectar a servidor:puerto: el nombre ... no existe", "el servidor contestó 404 (no está)", "la respuesta
+llegó cortada", "pasa del tope de N bytes"...
+
+El disco de usar trae de serie el repositorio `main` de Hangar (`http://hangar.freemem.space/repo/main`) y sus claves
+públicas de índice y de respuestas (`Claves/main` y `Claves/main-respuestas`), en vez del de pruebas.
+
 ## Imágenes del Amiga (S20, fase 1)
 
 `usuario/src/bin/imagen.rs` monta un ADF y lo sirve como un volumen de solo lectura por el canal "imagen", con el
@@ -892,7 +917,8 @@ recibir, esperar y cerrar; `estado`).
 
 **El permiso.** Solo llega a la red quien tiene una llave del canal "red". Hoy la da `inicio`, por nombre, a quien la
 pide en `PROGRAMAS`; más adelante la repartirá `sesiones`. El servicio sabe de quién es cada marca por `inicio` y no
-atiende marcas que no conoce. Un programa solo toca sus conexiones.
+atiende marcas que no conoce. Un programa solo toca sus conexiones. Entre los servicios, también el de paquetes (`paq`,
+para los repositorios `http://`; ver "Paquetes"). Los programas de las personas la piden a `sesiones` (`SERVICIO`).
 
 **Escuchar es otro permiso** (`red-escuchar`, S6b): la llave del canal "red-escuchar". Lo atiende otro hilo del
 servicio, que pasa al bucle principal lo que le llega (por la copia del servicio para escribirse en "red", con la marca
