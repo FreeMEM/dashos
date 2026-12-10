@@ -38,7 +38,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 pub const FICHERO: &str = "Desktop/wallpaper";
-pub const CABECERA: &str = "El fondo de escritorio (Ajustes > Apariencia > Fondos; la orden `Wallpaper`). Este fichero manda.\nimage y dark: una imagen (Home:Wallpapers/x.png, SYS:Wallpapers/x.png) o un fondo animado (animated:aurora), para el modo claro y el oscuro; image-<pantalla> y dark-<pantalla>, el de una pantalla.\nfit: fill, fit, center, tile o stretch. transition: none, fade, wipe, circle, dissolve, random, blinds, diamonds, spiral, pixels, slide o curtain.\ninterval: minutos entre fondo y fondo de folder (0, sin pase). effect: none, fireflies, snow o aurora. cpu: tope de un fondo animado (% de un núcleo).";
+pub const CABECERA: &str = "The desktop wallpaper (Settings > Appearance > Wallpapers; the command `Wallpaper`). This file rules.\nimage and dark: a picture (Home:Wallpapers/x.png, SYS:Wallpapers/x.png) or an animated wallpaper (animated:aurora), for light and dark mode; image-<screen> and dark-<screen>, the one of a screen.\nfit: fill, fit, center, tile or stretch. transition: none, fade, wipe, circle, dissolve, random, blinds, diamonds, spiral, pixels, slide or curtain.\ninterval: minutes between wallpapers of folder (0, no slideshow). effect: none, fireflies, snow or aurora. cpu: limit of an animated wallpaper (% of a core).";
 pub const DE_SERIE: &str = "Home:Wallpapers/ondas.png";
 pub const MAX_NOMBRE: usize = 200;
 

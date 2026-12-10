@@ -1,0 +1,208 @@
+## version $VER: barra.catalog 1.0 (10.12.2026)
+## language español
+## codeset 106
+;
+MSG_1
+lunes,martes,miércoles,jueves,viernes,sábado,domingo
+; Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday
+MSG_2
+lun,mar,mié,jue,vie,sáb,dom
+; Mon,Tue,Wed,Thu,Fri,Sat,Sun
+MSG_3
+enero,febrero,marzo,abril,mayo,junio,julio,agosto,septiembre,octubre,noviembre,diciembre
+; January,February,March,April,May,June,July,August,September,October,November,December
+MSG_4
+ene,feb,mar,abr,may,jun,jul,ago,sep,oct,nov,dic
+; Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec
+MSG_5
+Favoritos
+; Favorites
+MSG_6
+Todos los programas
+; All programs
+MSG_7
+Otros
+; Others
+MSG_8
+Oficina
+; Office
+MSG_9
+Gráficos
+; Graphics
+MSG_10
+Sonido y vídeo
+; Sound and video
+MSG_11
+Juegos
+; Games
+MSG_12
+Programación
+; Programming
+MSG_13
+Utilidades
+; Utilities
+MSG_14
+Sistema
+; System
+MSG_15
+Buscar \"{}\" en los archivos
+; Search \"{}\" in the files
+MSG_16
+Home y lo de dentro
+; Home and what is inside
+MSG_17
+Buscar programas y archivos
+; Search programs and files
+MSG_18
+No se puede leer Programas
+; Programs cannot be read
+MSG_19
+Nada en esta sección
+; Nothing in this section
+MSG_20
+Ningún programa se llama así
+; No program has that name
+MSG_21
+Arriba y abajo: elegir · a los lados: sección · Intro: abrir · Esc: cerrar
+; Up and down: choose · sideways: section · Enter: open · Esc: close
+MSG_22
+1 programa
+; 1 program
+MSG_23
+{} programas
+; {} programs
+MSG_24
+Buscar programas
+; Search programs
+MSG_25
+Intro
+; Enter
+MSG_26
+No hay programas
+; No programs
+MSG_27
+Flechas: elegir · Intro: abrir · Esc: cerrar
+; Arrows: choose · Enter: open · Esc: close
+MSG_28
+Una suma no se cierra
+; A total cannot be closed
+MSG_29
+{}: cerrado
+; {}: closed
+MSG_30
+{} ya no está
+; {} is no longer there
+MSG_31
+{}: hace falta un administrador
+; {}: an administrator is needed
+MSG_32
+sesiones no contesta
+; sesiones does not answer
+MSG_33
+Sin memoria para pedirlo
+; No memory to ask for it
+MSG_34
+{}: no se cerró
+; {}: it was not closed
+MSG_35
+Durante 15 minutos
+; For 15 minutes
+MSG_36
+Durante 30 minutos
+; For 30 minutes
+MSG_37
+Durante 1 hora
+; For 1 hour
+MSG_38
+Durante 3 horas
+; For 3 hours
+MSG_39
+Durante 8 horas
+; For 8 hours
+MSG_40
+Hasta mañana a las 8:00
+; Until 8:00 tomorrow
+MSG_41
+Hasta que lo quite
+; Until I turn it off
+MSG_42
+Contenido del aviso
+; Notification content
+MSG_43
+Borrar
+; Clear
+MSG_44
+No molestar
+; Do not disturb
+MSG_45
+No molestar · hasta que lo quites
+; Do not disturb · until you turn it off
+MSG_46
+No molestar · hasta las {}
+; Do not disturb · until {}
+MSG_47
+Descartar
+; Dismiss
+MSG_48
+Historial
+; History
+MSG_49
+Actuales
+; Current
+MSG_50
+El historial está vacío
+; The history is empty
+MSG_51
+Estás al día
+; You're all caught up
+MSG_52
+Borrar todo
+; Clear all
+MSG_53
+otras personas
+; other people
+MSG_54
+sistema
+; system
+MSG_55
+Memoria
+; Memory
+MSG_56
+Buscar…
+; Search…
+MSG_57
+Todos
+; All
+MSG_58
+Míos
+; Mine
+MSG_59
+Nombre
+; Name
+MSG_60
+Usuario
+; User
+MSG_61
+Nada con ese nombre
+; Nothing with that name
+MSG_62
+Nada que enseñar
+; Nothing to show
+MSG_63
+Abrir el monitor del sistema
+; Open the system monitor
+MSG_64
+Cerrar el proceso
+; Close the process
+MSG_65
+Cerrar (administrador)
+; Close (administrator)
+MSG_66
+Elige uno para cerrarlo
+; Choose one to close it
+MSG_67
+Avisos · {}
+; Notifications · {}
+MSG_68
+Resumen
+; Overview

@@ -895,7 +895,7 @@ fn hex6(t: &str) -> Option<u32> {
 /// calcularlos otra vez; se pueden borrar). La misma que escribe la orden `Ajuste`. Antes de entrar nadie no hay `ENV:`:
 /// vale la de fábrica (`SYS:Prefs/Env-Archive`, por `ENVARC:`) y lo que se elija queda en uso sin guardarse.
 const FICHERO_TEMA: &str = "Desktop/appearance";
-const CABECERA_TEMA: &str = "El tema (Ajustes > Apariencia; la orden `Setting theme` y `Setting accent`). Este fichero manda.\nmode: light o dark. accent: violet, blue, green, orange, mono, sapphire, terminal o wallpaper (la paleta del fondo de escritorio).\nseed y schemes: los colores del fondo, calculados por el centro de control; se pueden borrar.\ncursor: amiga (sin línea), theme o installed (con cursor-theme, su cajón en Icons/). cursor-size: normal (sin línea), large o huge.";
+const CABECERA_TEMA: &str = "The theme (Settings > Appearance; the commands `Setting theme` and `Setting accent`). This file rules.\nmode: light or dark. accent: violet, blue, green, orange, mono, sapphire, terminal or wallpaper (the palette of the desktop wallpaper).\nseed and schemes: the wallpaper colors, worked out by the control center; they can be deleted.\ncursor: amiga (no line), theme or installed (with cursor-theme, its drawer in Icons/). cursor-size: normal (no line), large or huge.";
 
 /// El fichero de ajustes `fichero` de `ENV:` o, si no está, de `ENVARC:`. `Err` con el porqué ("no hay" si en ninguno).
 fn leer_ajuste(fichero: &str) -> Result<Vec<u8>, String> {
@@ -1110,7 +1110,7 @@ fn escribir_env(fichero: &str, bytes: &[u8]) -> Result<usize, String> {
 /// se lo dice al compositor, que lo reparte a todos los programas y a la barra. La misma clave que escribe la orden
 /// `Ajuste menus`.
 const FICHERO_MENUS: &str = "Desktop/menus";
-const CABECERA_MENUS: &str = "Dónde van los menús de los programas (Ajustes > Escritorio; la orden `Setting menus`). Este fichero manda.\nplace: window (una fila en cada ventana) o bar (los del programa activo en la barra de arriba, como en el Amiga).";
+const CABECERA_MENUS: &str = "Where the menus of the programs go (Settings > Desktop; the command `Setting menus`). This file rules.\nplace: window (a row in each window) or bar (those of the active program in the top bar, as on the Amiga).";
 const SITIO_DENTRO: u32 = 0;
 const SITIO_BARRA: u32 = 1;
 /// El sitio de los menús que tiene el compositor ahora (lo último que se le puso).

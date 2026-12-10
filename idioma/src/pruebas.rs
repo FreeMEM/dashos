@@ -767,7 +767,7 @@ fn sesion_texto_manda() {
     let leido = Prefs::de_texto(&t).unwrap().unwrap();
     assert_eq!((leido.idiomas, leido.pais), (p.idiomas.clone(), p.pais.clone()));
     let nuevo = String::from_utf8(p.a_texto(None)).unwrap();
-    assert!(nuevo.starts_with("# Idioma y país") && nuevo.ends_with("languages = english, español\ncountry = great_britain\n"));
+    assert!(nuevo.starts_with("# Language and country") && nuevo.ends_with("languages = english, español\ncountry = great_britain\n"));
     // La lista de la orden: comas, espacios, repetidos; y lo que no vale.
     assert_eq!(crate::prefs::lista_de_idiomas(" english ,español,,English").unwrap(), ["english", "español"]);
     assert_eq!(crate::prefs::lista_de_idiomas("english, ../x").err(), Some(String::from("../x")));

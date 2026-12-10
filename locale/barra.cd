@@ -1,0 +1,139 @@
+; Los textos de barra (versión 1), de usuario/src/bin/barra.rs, usuario/src/avisos_vista.rs, usuario/src/procesos_vista.rs, usuario/src/dash_reloj.rs
+; Hecho con tools/catalogo.py cd: no se edita a mano.
+;
+MSG_1 (1//)
+Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday
+MSG_2 (2//)
+Mon,Tue,Wed,Thu,Fri,Sat,Sun
+MSG_3 (3//)
+January,February,March,April,May,June,July,August,September,October,November,December
+MSG_4 (4//)
+Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec
+MSG_5 (5//)
+Favorites
+MSG_6 (6//)
+All programs
+MSG_7 (7//)
+Others
+MSG_8 (8//)
+Office
+MSG_9 (9//)
+Graphics
+MSG_10 (10//)
+Sound and video
+MSG_11 (11//)
+Games
+MSG_12 (12//)
+Programming
+MSG_13 (13//)
+Utilities
+MSG_14 (14//)
+System
+MSG_15 (15//)
+Search \"{}\" in the files
+MSG_16 (16//)
+Home and what is inside
+MSG_17 (17//)
+Search programs and files
+MSG_18 (18//)
+Programs cannot be read
+MSG_19 (19//)
+Nothing in this section
+MSG_20 (20//)
+No program has that name
+MSG_21 (21//)
+Up and down: choose · sideways: section · Enter: open · Esc: close
+MSG_22 (22//)
+1 program
+MSG_23 (23//)
+{} programs
+MSG_24 (24//)
+Search programs
+MSG_25 (25//)
+Enter
+MSG_26 (26//)
+No programs
+MSG_27 (27//)
+Arrows: choose · Enter: open · Esc: close
+MSG_28 (28//)
+A total cannot be closed
+MSG_29 (29//)
+{}: closed
+MSG_30 (30//)
+{} is no longer there
+MSG_31 (31//)
+{}: an administrator is needed
+MSG_32 (32//)
+sesiones does not answer
+MSG_33 (33//)
+No memory to ask for it
+MSG_34 (34//)
+{}: it was not closed
+MSG_35 (35//)
+For 15 minutes
+MSG_36 (36//)
+For 30 minutes
+MSG_37 (37//)
+For 1 hour
+MSG_38 (38//)
+For 3 hours
+MSG_39 (39//)
+For 8 hours
+MSG_40 (40//)
+Until 8:00 tomorrow
+MSG_41 (41//)
+Until I turn it off
+MSG_42 (42//)
+Notification content
+MSG_43 (43//)
+Clear
+MSG_44 (44//)
+Do not disturb
+MSG_45 (45//)
+Do not disturb · until you turn it off
+MSG_46 (46//)
+Do not disturb · until {}
+MSG_47 (47//)
+Dismiss
+MSG_48 (48//)
+History
+MSG_49 (49//)
+Current
+MSG_50 (50//)
+The history is empty
+MSG_51 (51//)
+You're all caught up
+MSG_52 (52//)
+Clear all
+MSG_53 (53//)
+other people
+MSG_54 (54//)
+system
+MSG_55 (55//)
+Memory
+MSG_56 (56//)
+Search…
+MSG_57 (57//)
+All
+MSG_58 (58//)
+Mine
+MSG_59 (59//)
+Name
+MSG_60 (60//)
+User
+MSG_61 (61//)
+Nothing with that name
+MSG_62 (62//)
+Nothing to show
+MSG_63 (63//)
+Open the system monitor
+MSG_64 (64//)
+Close the process
+MSG_65 (65//)
+Close (administrator)
+MSG_66 (66//)
+Choose one to close it
+MSG_67 (67//)
+Notifications · {}
+MSG_68 (68//)
+Overview

@@ -7,3 +7,4 @@ usuario/src/bin/workbench.rs
 usuario/src/bin/explorador.rs usuario/src/explorador/entrada.rs usuario/src/explorador/iconos.rs usuario/src/explorador/logica.rs usuario/src/explorador/ops.rs usuario/src/explorador/pintar.rs
 shell/src ordenes/src paq/src
 usuario/src/bin/wallpapers.rs
+usuario/src/bin/barra.rs usuario/src/avisos_vista.rs usuario/src/procesos_vista.rs usuario/src/dash_reloj.rs

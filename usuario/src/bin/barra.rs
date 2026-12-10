@@ -88,6 +88,49 @@ mod dash_reloj;
 #[path = "../calendario.rs"]
 #[allow(dead_code)]
 mod calendario;
+// S53, fase 3: los textos, en inglés y, por catálogo, en el idioma de quien está delante (se lo da `sesiones`).
+#[path = "../catalogo_delante.rs"]
+mod catalogo_delante;
+
+/// El nombre de su catálogo y su versión (`tools/catalogo.py` lo lee de aquí). Lo comparten los módulos que solo usa
+/// la barra (`avisos_vista`, `procesos_vista`, `dash_reloj`).
+const CATALOGO: (&str, u32) = ("barra", 1);
+static TEXTOS: kit::idioma::Puesto = kit::idioma::Puesto::nuevo();
+/// Un texto, en el idioma de quien está delante. El número lo pone `tools/catalogo.py numerar` (se escribe 0).
+pub fn tr(numero: u32, de_siempre: &'static str) -> &'static str {
+    TEXTOS.texto(numero, de_siempre)
+}
+/// Un texto con huecos (`{}`), en el idioma de quien está delante.
+pub fn trf(numero: u32, de_siempre: &'static str, valores: &[&dyn core::fmt::Display]) -> String {
+    TEXTOS.con(numero, de_siempre, valores)
+}
+/// Dónde se proyecta un momento el catálogo que da `sesiones`.
+const VA_CATALOGO: usize = VA + (14 << 32);
+/// Cada cuánto se mira si cambió el idioma de quien está delante.
+const CADA_IDIOMA_US: u64 = 5_000_000;
+
+/// Los nombres de los días y de los meses de la fecha de la barra, en el idioma de quien está delante. Cada lista va en
+/// un texto, separada por comas (en inglés, "May" es corto y largo: en un texto por nombre, serían el mismo).
+fn nombres_fecha() -> barra_config::Nombres {
+    fn lista<const N: usize>(texto: &'static str, de_serie: [&'static str; N]) -> [&'static str; N] {
+        let mut v = de_serie;
+        let mut partes = texto.split(',').map(|x| x.trim());
+        for x in v.iter_mut() {
+            match partes.next() {
+                Some(p) if !p.is_empty() => *x = p,
+                _ => return de_serie,
+            }
+        }
+        if partes.next().is_some() { de_serie } else { v }
+    }
+    let i = barra_config::INGLES;
+    barra_config::Nombres {
+        dias_largos: lista(tr(1, "Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday"), i.dias_largos),
+        dias_cortos: lista(tr(2, "Mon,Tue,Wed,Thu,Fri,Sat,Sun"), i.dias_cortos),
+        meses_largos: lista(tr(3, "January,February,March,April,May,June,July,August,September,October,November,December"), i.meses_largos),
+        meses_cortos: lista(tr(4, "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec"), i.meses_cortos),
+    }
+}
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -525,12 +568,37 @@ impl Lanzador {
 /// S51: el nombre de una sección en el menú.
 fn nombre_seccion(s: Seccion) -> &'static str {
     match s {
-        Seccion::Favoritos => "Favoritos",
-        Seccion::Todos => "Todos los programas",
-        Seccion::De(c) => c.nombre(),
+        Seccion::Favoritos => tr(5, "Favorites"),
+        Seccion::Todos => tr(6, "All programs"),
+        Seccion::De(c) => nombre_categoria(c),
         Seccion::Mundo(Mundo::Amiga) => "Amiga",
         Seccion::Mundo(Mundo::Linux) => "Linux",
-        Seccion::Mundo(_) => "Otros",
+        Seccion::Mundo(_) => tr(7, "Others"),
+    }
+}
+
+/// S51: el nombre de una categoría en el menú, en el idioma de quien está delante.
+fn nombre_categoria(c: lanzador_lista::Categoria) -> &'static str {
+    use lanzador_lista::Categoria as C;
+    match c {
+        C::Internet => "Internet",
+        C::Oficina => tr(8, "Office"),
+        C::Graficos => tr(9, "Graphics"),
+        C::Sonido => tr(10, "Sound and video"),
+        C::Juegos => tr(11, "Games"),
+        C::Programacion => tr(12, "Programming"),
+        C::Utilidades => tr(13, "Utilities"),
+        C::Sistema => tr(14, "System"),
+    }
+}
+
+/// El nombre y la línea de debajo de una entrada del lanzador: la de buscar en los archivos, en el idioma de quien
+/// está delante; las demás, como son.
+fn textos_entrada(e: &Entrada) -> (String, String) {
+    if e.mundo == Mundo::Archivos {
+        (trf(15, "Search \"{}\" in the files", &[&e.clave]), String::from(tr(16, "Home and what is inside")))
+    } else {
+        (e.nombre.clone(), e.de.clone())
     }
 }
 
@@ -547,7 +615,7 @@ fn pintar_kickoff(px: &mut [u32], la: &Lanzador, t: &Tema, iconos: &Iconos, fuen
     let x = BUSCADOR_K.x + 48;
     let base = BUSCADOR_K.y + 30;
     let cursor = if lista.busca.is_empty() {
-        fuente.dibujar(&mut l, x + 4, base, "Buscar programas y archivos", 15, t.sobre_variante_superficie);
+        fuente.dibujar(&mut l, x + 4, base, tr(17, "Search programs and files"), 15, t.sobre_variante_superficie);
         x
     } else {
         let visto = que_quepa(fuente, &lista.busca, 15, BUSCADOR_K.w - 64);
@@ -592,21 +660,22 @@ fn pintar_kickoff(px: &mut [u32], la: &Lanzador, t: &Tema, iconos: &Iconos, fuen
             centrado(medio, &mut l, icono, icono.y + 22, &inicial, 15, t.sobre_contenedor_primario);
         }
         let ancho = r.w - 60 - 12;
-        let visto = que_quepa(medio, &entrada.nombre, 14, ancho);
+        let (nombre_e, de_e) = textos_entrada(entrada);
+        let visto = que_quepa(medio, &nombre_e, 14, ancho);
         medio.dibujar(&mut l, r.x + 54, r.y + 23, &visto, 14, if elegido { t.sobre_contenedor_secundario() } else { t.sobre_superficie });
-        let de = que_quepa(fuente, &entrada.de, 12, ancho);
+        let de = que_quepa(fuente, &de_e, 12, ancho);
         fuente.dibujar(&mut l, r.x + 54, r.y + 41, &de, 12, t.sobre_variante_superficie);
     }
     if lista.vistos.is_empty() {
-        let texto = if la.fallo.is_some() { "No se puede leer Programas" } else if lista.busca.is_empty() { "Nada en esta sección" } else { "Ningún programa se llama así" };
+        let texto = if la.fallo.is_some() { tr(18, "Programs cannot be read") } else if lista.busca.is_empty() { tr(19, "Nothing in this section") } else { tr(20, "No program has that name") };
         centrado(fuente, &mut l, Rect::new(ANCHO_SECC, Y_K, ANCHO_K - ANCHO_SECC, ALTO_FILA_K), Y_K + 30, texto, 14, t.sobre_variante_superficie);
     }
     let y = ALTO_K - PIE_K;
     l.rellenar(Rect::new(16, y, ANCHO_K - 32, 1), t.variante_contorno);
-    fuente.dibujar(&mut l, 24, y + 29, "Arriba y abajo: elegir · a los lados: sección · Intro: abrir · Esc: cerrar", 12, t.sobre_variante_superficie);
+    fuente.dibujar(&mut l, 24, y + 29, tr(21, "Up and down: choose · sideways: section · Enter: open · Esc: close"), 12, t.sobre_variante_superficie);
     let cuenta = match lista.vistos.iter().filter(|&&i| lista.programas[i].mundo != Mundo::Archivos).count() {
-        1 => String::from("1 programa"),
-        n => alloc::format!("{} programas", n),
+        1 => String::from(tr(22, "1 program")),
+        n => trf(23, "{} programs", &[&n]),
     };
     let w = fuente.medir(&cuenta, 12).ancho;
     fuente.dibujar(&mut l, ANCHO_K - 24 - w, y + 29, &cuenta, 12, t.sobre_variante_superficie);
@@ -698,7 +767,7 @@ fn pintar_lanzador(px: &mut [u32], la: &Lanzador, t: &Tema, iconos: &Iconos, fue
     let x = BUSCADOR.x + 52;
     let base = BUSCADOR.y + 34;
     let cursor = if lista.busca.is_empty() {
-        fuente.dibujar(&mut l, x + 4, base, "Buscar programas", 16, t.sobre_variante_superficie);
+        fuente.dibujar(&mut l, x + 4, base, tr(24, "Search programs"), 16, t.sobre_variante_superficie);
         x
     } else {
         let visto = que_quepa(fuente, &lista.busca, 16, BUSCADOR.w - 72);
@@ -716,7 +785,8 @@ fn pintar_lanzador(px: &mut [u32], la: &Lanzador, t: &Tema, iconos: &Iconos, fue
             l.redondeado(r, 16, con_opacidad(t.sobre_superficie, 20));
         }
         let entrada = &lista.programas[lista.vistos[v]];
-        let nombre = &entrada.nombre;
+        let (nombre_e, de_e) = textos_entrada(entrada);
+        let nombre = &nombre_e;
         let icono = Rect::new(r.x + 12, r.y + 8, 40, 40);
         if let Some(Some(img)) = iconos.get(&clave_icono(entrada)) {
             iconos_cajas::dibujo::pintar(&mut l, icono.x, icono.y, icono.w, img);
@@ -729,31 +799,32 @@ fn pintar_lanzador(px: &mut [u32], la: &Lanzador, t: &Tema, iconos: &Iconos, fue
         // Los de las cajas, sin etiqueta de su caja (lo pidió el usuario el 2026-12-04): solo el nombre.
         let visto = que_quepa(medio, nombre, 16, ancho);
         medio.dibujar(&mut l, r.x + 68, r.y + 25, &visto, 16, t.sobre_superficie);
-        let de = que_quepa(fuente, &entrada.de, 12, ancho);
+        let de = que_quepa(fuente, &de_e, 12, ancho);
         fuente.dibujar(&mut l, r.x + 68, r.y + 44, &de, 12, t.sobre_variante_superficie);
         if elegido {
-            // "Intro" en una etiqueta con contorno.
-            let w = medio.medir("Intro", 12).ancho + 16;
+            // "Enter" ("Intro") en una etiqueta con contorno.
+            let intro = tr(25, "Enter");
+            let w = medio.medir(intro, 12).ancho + 16;
             let e = Rect::new(r.x + r.w - 16 - w, r.y + (r.h - 24) / 2, w, 24);
             l.borde(e, 8, 1, t.contorno);
-            centrado(medio, &mut l, e, e.y + 16, "Intro", 12, t.sobre_variante_superficie);
+            centrado(medio, &mut l, e, e.y + 16, intro, 12, t.sobre_variante_superficie);
         }
     }
     if lista.vistos.is_empty() {
         let texto = match (la.fallo, lista.programas.is_empty()) {
-            (Some(_), _) => "No se puede leer Programas",
-            (None, true) => "No hay programas",
-            (None, false) => "Ningún programa se llama así",
+            (Some(_), _) => tr(18, "Programs cannot be read"),
+            (None, true) => tr(26, "No programs"),
+            (None, false) => tr(20, "No program has that name"),
         };
         centrado(fuente, &mut l, Rect::new(0, Y_FILAS, ANCHO_L, ALTO_FILA), Y_FILAS + 33, texto, 14, t.sobre_variante_superficie);
     }
     // El pie: una línea fina y las teclas, y cuántos casan.
     let y = alto - PIE_L;
     l.rellenar(Rect::new(24, y, ANCHO_L - 48, 1), t.variante_contorno);
-    fuente.dibujar(&mut l, 24, y + 31, "Flechas: elegir · Intro: abrir · Esc: cerrar", 12, t.sobre_variante_superficie);
+    fuente.dibujar(&mut l, 24, y + 31, tr(27, "Arrows: choose · Enter: open · Esc: close"), 12, t.sobre_variante_superficie);
     let cuenta = match lista.vistos.len() {
-        1 => String::from("1 programa"),
-        n => alloc::format!("{} programas", n),
+        1 => String::from(tr(22, "1 program")),
+        n => trf(23, "{} programs", &[&n]),
     };
     let w = fuente.medir(&cuenta, 12).ancho;
     fuente.dibujar(&mut l, ANCHO_L - 24 - w, y + 31, &cuenta, 12, t.sobre_variante_superficie);
@@ -1230,7 +1301,7 @@ fn cerrar_proceso(c: &mut Cliente, cerrar: procesos_lista::Cerrar, nombre: &str)
     let (marca, admin) = match cerrar {
         Cerrar::Propio(m) => (m, false),
         Cerrar::Administrador(m) => (m, true),
-        Cerrar::NoSe => return String::from("Una suma no se cierra"),
+        Cerrar::NoSe => return String::from(tr(28, "A total cannot be closed")),
     };
     if !admin {
         let mut p = [0u8; 12];
@@ -1243,10 +1314,10 @@ fn cerrar_proceso(c: &mut Cliente, cerrar: procesos_lista::Cerrar, nombre: &str)
         let estado = if n == 4 { i32::from_le_bytes(r) } else { i32::MIN };
         println!("  [barra] monitor: cerrar {} (proceso {}): {}", nombre, marca, estado);
         return match estado {
-            s::BIEN => alloc::format!("{}: cerrado", nombre),
-            s::NO_EXISTE => alloc::format!("{} ya no está", nombre),
-            s::PROTEGIDO => alloc::format!("{}: hace falta un administrador", nombre),
-            _ => String::from("sesiones no contesta"),
+            s::BIEN => trf(29, "{}: closed", &[&nombre]),
+            s::NO_EXISTE => trf(30, "{} is no longer there", &[&nombre]),
+            s::PROTEGIDO => trf(31, "{}: an administrator is needed", &[&nombre]),
+            _ => String::from(tr(32, "sesiones does not answer")),
         };
     }
     // La tanda: una acción, "kill <marca>", en una memoria que `sesiones` copia.
@@ -1256,7 +1327,7 @@ fn cerrar_proceso(c: &mut Cliente, cerrar: procesos_lista::Cerrar, nombre: &str)
         if (mem as i32) > 0 {
             dashos::cerrar(mem);
         }
-        return String::from("Sin memoria para pedirlo");
+        return String::from(tr(33, "No memory to ask for it"));
     }
     // SAFETY: recién proyectada aquí con al menos `lista.len()` bytes; se quita en la línea siguiente.
     unsafe { core::slice::from_raw_parts_mut(VA_TANDA as *mut u8, lista.len()) }.copy_from_slice(lista.as_bytes());
@@ -1278,7 +1349,7 @@ fn cerrar_proceso(c: &mut Cliente, cerrar: procesos_lista::Cerrar, nombre: &str)
     let res = dashos::tanda::Resultado::de_bytes(&r[..n.max(0) as usize]);
     let (estado, hechas) = res.map_or((i32::MIN, 0), |x| (x.estado, x.hechas));
     println!("  [barra] monitor: cerrar {} (proceso {}) como administrador: {} ({} hechas)", nombre, marca, estado, hechas);
-    if estado == 0 && hechas >= 1 { alloc::format!("{}: cerrado", nombre) } else { alloc::format!("{}: no se cerró", nombre) }
+    if estado == 0 && hechas >= 1 { trf(29, "{}: closed", &[&nombre]) } else { trf(34, "{}: it was not closed", &[&nombre]) }
 }
 
 /// S27: quién está delante, de `sesiones` (vacío si no hay nadie o no contesta), para el Dash.
@@ -1618,6 +1689,10 @@ fn principal() -> u64 {
     } else {
         println!("  [barra] barras: sin centro; las de serie");
     }
+    // S53, fase 3: los textos en el idioma de quien está delante (o del sistema); se mira otra vez cada tanto.
+    let mut delante = catalogo_delante::Delante::default();
+    delante.poner(SESIONES, VA_CATALOGO, CATALOGO, &TEXTOS);
+    let mut proximo_idioma = dashos::ahora_us() + CADA_IDIOMA_US;
     poner_hora(&mut b);
     // Trasfondo: lo que se mide (las píldoras y el desplegable) y el desplegable.
     let mut med = monitor::Medidor::default();
@@ -1804,6 +1879,15 @@ fn principal() -> u64 {
                 println!("  [barra] la hora se mueve: {} → {}", antes.0, b.d.hora);
             }
             pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);
+        }
+        // S53, fase 3: si cambió el idioma de quien está delante (entró otra persona, o cambió el suyo), de nuevo.
+        if dashos::ahora_us() >= proximo_idioma {
+            proximo_idioma = dashos::ahora_us() + CADA_IDIOMA_US;
+            if delante.poner(SESIONES, VA_CATALOGO, CATALOGO, &TEXTOS) {
+                println!("  [barra] idioma: {}", if delante.idioma.is_empty() { "?" } else { delante.idioma.as_str() });
+                poner_hora(&mut b);
+                pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);
+            }
         }
         // Trasfondo: la CPU, la memoria y el disco (se repinta si cambia lo que se ve) y, abierto, el desplegable.
         if dashos::ahora_us() >= proxima_medida {
@@ -2550,7 +2634,7 @@ fn poner_hora(b: &mut Barra) {
     match hora_ahora() {
         Some(f) => {
             b.d.hora = alloc::format!("{:02}:{:02}", f.hora, f.minuto);
-            b.d.fecha = barra_config::formato_fecha(&b.cfg.formato_fecha, f.anio, f.mes, f.dia, f.semana);
+            b.d.fecha = barra_config::formato_fecha_con(&b.cfg.formato_fecha, f.anio, f.mes, f.dia, f.semana, &nombres_fecha());
             b.d.dia_mes = alloc::format!("{:02}/{:02}", f.dia, f.mes);
         }
         None => {

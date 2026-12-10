@@ -14,7 +14,7 @@
 extern crate alloc;
 
 use crate::avisos_vista::{Capa, Letras, Reloj, Sitio};
-use crate::calendario::{rejilla, Dia, CORTOS, MESES};
+use crate::calendario::{rejilla, Dia};
 use crate::dms_medidas as dm;
 use crate::ventana_cliente::{Cliente, VA};
 use alloc::string::String;
@@ -239,7 +239,7 @@ impl Dash {
             Tarjeta::Sistema => {
                 // `SystemMonitorCard` ancha: una fila por medida con su barra de 12 (al 10 % del texto) y su valor.
                 l.redondeado(r, radio, t.contenedor());
-                let filas = [("CPU", self.uso.0, 600, 800), ("Memoria", self.uso.1, 750, 900)];
+                let filas = [("CPU", self.uso.0, 600, 800), (crate::tr(55, "Memory"), self.uso.1, 750, 900)];
                 let alto_fila = (r.h - 2 * dm::S) / 2;
                 for (k, (nombre, valor, aviso, error)) in filas.into_iter().enumerate() {
                     let y = r.y + dm::S + k as i32 * alto_fila;
@@ -261,10 +261,10 @@ impl Dash {
                 // Los actuales (la de DMS enseña su centro): una fila por aviso; sin ninguno, "Estás al día".
                 l.redondeado(r, radio, t.contenedor());
                 zonas.push((r, Zona::Avisos));
-                let titulo = alloc::format!("Avisos · {}", self.avisos.len());
+                let titulo = crate::trf(67, "Notifications · {}", &[&self.avisos.len()]);
                 le.m.dibujar(l, r.x + dm::M, r.y + dm::M + 14, &titulo, dm::LETRA_MEDIANA, t.sobre_superficie);
                 if self.avisos.is_empty() {
-                    let texto = "Estás al día";
+                    let texto = crate::tr(51, "You're all caught up");
                     let w = le.m.medir(texto, dm::LETRA_GRANDE).ancho;
                     le.m.dibujar(l, r.x + (r.w - w) / 2, r.y + r.h / 2, texto, dm::LETRA_GRANDE, t.sobre_variante_superficie);
                 }
@@ -313,7 +313,7 @@ impl Dash {
         zonas.push((antes, Zona::Antes));
         zonas.push((despues, Zona::Despues));
         zonas.push((hoy_b, Zona::Hoy));
-        let titulo = alloc::format!("{} {}", MESES[self.elegido.mes as usize - 1], self.elegido.anio);
+        let titulo = alloc::format!("{} {}", crate::nombres_fecha().meses_largos[self.elegido.mes as usize - 1], self.elegido.anio);
         let tt = recorta(le.m, &titulo, dm::LETRA_GRANDE, cabeza.w - 32 * 4);
         let w = le.m.medir(&tt, dm::LETRA_GRANDE).ancho;
         le.m.dibujar(l, cabeza.x + (cabeza.w - w) / 2, cabeza.y + 22, &tt, dm::LETRA_GRANDE, t.sobre_superficie);
@@ -321,7 +321,7 @@ impl Dash {
         let zona = Rect::new(dentro.x, cabeza.y + 32 + dm::S, dentro.w, dentro.h - 32 - dm::S);
         let celda_w = (zona.w - 6 * dm::XS) / 7;
         let celda_h = (zona.h - 20 - 6 * dm::XS) / 6;
-        for (k, d) in CORTOS.iter().enumerate() {
+        for (k, d) in crate::nombres_fecha().dias_cortos.iter().enumerate() {
             let x = zona.x + k as i32 * (celda_w + dm::XS);
             let w = le.m.medir(d, dm::LETRA_PEQUENA).ancho;
             le.m.dibujar(l, x + (celda_w - w) / 2, zona.y + 15, d, dm::LETRA_PEQUENA, t.sobre_variante_superficie);
@@ -420,7 +420,7 @@ fn pintar_pestanas(l: &mut Lienzo, r: Rect, t: &Tema, le: &mut Letras) {
     for (dx, dy) in [(-7, -7), (1, -7), (-7, 1), (1, 1)] {
         l.redondeado(Rect::new(cx + dx, ind.y + 16 + dy, 6, 6), 1, t.sobre_contenedor_secundario());
     }
-    let texto = "Resumen";
+    let texto = crate::tr(68, "Overview");
     let w = le.m.medir(texto, dm::LETRA_PEQUENA).ancho;
     le.m.dibujar(l, cx - w / 2, ind.y + 32 + 4 + 12, texto, dm::LETRA_PEQUENA, t.secundario);
 }

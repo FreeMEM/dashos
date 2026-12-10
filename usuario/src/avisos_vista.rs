@@ -83,14 +83,27 @@ const POR_GRUPO: usize = 10;
 /// El menú de "no molestar" (`DndPresets`): cuántos minutos (0, hasta que se quite; `MANANA`, hasta mañana a las 8).
 const MANANA: u32 = u32::MAX;
 const PLAZOS: [(&str, u32); 7] = [
-    ("Durante 15 minutos", 15),
-    ("Durante 30 minutos", 30),
-    ("Durante 1 hora", 60),
-    ("Durante 3 horas", 180),
-    ("Durante 8 horas", 480),
-    ("Hasta mañana a las 8:00", MANANA),
-    ("Hasta que lo quite", 0),
+    ("For 15 minutes", 15),
+    ("For 30 minutes", 30),
+    ("For 1 hour", 60),
+    ("For 3 hours", 180),
+    ("For 8 hours", 480),
+    ("Until 8:00 tomorrow", MANANA),
+    ("Until I turn it off", 0),
 ];
+
+/// El texto de un plazo de `PLAZOS`, en el idioma de quien está delante.
+fn texto_plazo(k: usize) -> &'static str {
+    match k {
+        0 => crate::tr(35, "For 15 minutes"),
+        1 => crate::tr(36, "For 30 minutes"),
+        2 => crate::tr(37, "For 1 hour"),
+        3 => crate::tr(38, "For 3 hours"),
+        4 => crate::tr(39, "For 8 hours"),
+        5 => crate::tr(40, "Until 8:00 tomorrow"),
+        _ => crate::tr(41, "Until I turn it off"),
+    }
+}
 const ALTO_PLAZO: i32 = 34;
 const ANCHO_MENU: i32 = 280;
 
@@ -128,11 +141,9 @@ impl Reloj {
         }
         let (f, hoy) = (self.fecha(ns), self.fecha(self.ns));
         let hm = alloc::format!("{:02}:{:02}", f.hora, f.minuto);
-        if (f.anio, f.mes, f.dia) == (hoy.anio, hoy.mes, hoy.dia) { hm } else { alloc::format!("{}, {}", DIAS_LARGOS[f.semana as usize % 7], hm) }
+        if (f.anio, f.mes, f.dia) == (hoy.anio, hoy.mes, hoy.dia) { hm } else { alloc::format!("{}, {}", crate::nombres_fecha().dias_largos[f.semana as usize % 7], hm) }
     }
 }
-
-pub const DIAS_LARGOS: [&str; 7] = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 
 /// Las letras: la normal y la medium.
 pub struct Letras<'a> {
@@ -264,7 +275,7 @@ fn alto_tarjeta(lineas_texto: usize, botones: usize) -> i32 {
 /// Cuántas líneas de texto lleva un aviso en una tarjeta de `ancho` (dos como mucho; con `privado`, una).
 fn lineas_de(a: &av::Aviso, ancho: i32, privado: bool, le: &mut Letras) -> Vec<String> {
     if privado {
-        return alloc::vec![String::from("Contenido del aviso")];
+        return alloc::vec![String::from(crate::tr(42, "Notification content"))];
     }
     if a.lx == 0 {
         return Vec::new();
@@ -869,7 +880,7 @@ impl Vista {
             indices.push(Some(k));
         }
         if !botones.is_empty() {
-            botones.push(String::from("Borrar"));
+            botones.push(String::from(crate::tr(43, "Clear")));
             indices.push(None);
         }
         let anchos: Vec<i32> = botones.iter().map(|b| ancho_boton(le.m, b)).collect();
@@ -1517,15 +1528,15 @@ impl Vista {
     /// Lo que dice el "no molestar" (`DndPresets.status`): "hasta las hh:mm" o "hasta que lo quites".
     fn estado_no_molestar(&self, reloj: &Reloj) -> String {
         if !self.no_molestar {
-            return String::from("No molestar");
+            return String::from(crate::tr(44, "Do not disturb"));
         }
         let (quedan, desde) = self.nm_quedan;
         if quedan == 0 || reloj.ns == 0 {
-            return String::from("No molestar · hasta que lo quites");
+            return String::from(crate::tr(45, "Do not disturb · until you turn it off"));
         }
         let fin = reloj.ns + (quedan as u64).saturating_sub(dashos::ahora_us().saturating_sub(desde) / 1_000_000) * 1_000_000_000;
         let f = reloj.fecha(fin);
-        alloc::format!("No molestar · hasta las {:02}:{:02}", f.hora, f.minuto)
+        crate::trf(46, "Do not disturb · until {}", &[&alloc::format!("{:02}:{:02}", f.hora, f.minuto)])
     }
 
     fn pintar_c(&mut self, c: &mut Cliente, t: &Tema, le: &mut Letras, reloj: &Reloj) {
@@ -1654,7 +1665,7 @@ fn disponer_centro(cn: &mut Centro, m: &mut Fuente) {
                 if botones > 0 {
                     let mut bx = r.x + RELLENO + ICONO + dm::M - dm::S;
                     let by = r.y + r.h - RELLENO - ALTO_ACCION;
-                    let etiquetas: Vec<&str> = a.acciones().iter().filter(|x| !x.por_defecto()).map(|x| x.etiqueta()).chain(core::iter::once("Descartar")).collect();
+                    let etiquetas: Vec<&str> = a.acciones().iter().filter(|x| !x.por_defecto()).map(|x| x.etiqueta()).chain(core::iter::once(crate::tr(47, "Dismiss"))).collect();
                     for (k, b) in etiquetas.iter().enumerate() {
                         let w = ancho_boton(m, b);
                         zonas.push((Zona::Boton(i, k), Rect::new(bx, by, w, ALTO_ACCION)));
@@ -1693,7 +1704,7 @@ fn pintar_centro(l: &mut Lienzo, cn: &Centro, t: &Tema, le: &mut Letras, reloj: 
         let Some(r) = zona(Zona::Pestana(h)) else { continue };
         let elegida = h == cn.historial;
         let n = if h { cn.total } else { cn.actuales };
-        let texto = alloc::format!("{} · {}", if h { "Historial" } else { "Actuales" }, n);
+        let texto = alloc::format!("{} · {}", if h { crate::tr(48, "History") } else { crate::tr(49, "Current") }, n);
         let color = if elegida { t.primario } else { t.sobre_variante_superficie };
         if cn.encima == Some(Zona::Pestana(h)) {
             l.redondeado(r, dm::radio(8), con_opacidad(t.sobre_superficie, 20));
@@ -1716,7 +1727,7 @@ fn pintar_centro(l: &mut Lienzo, cn: &Centro, t: &Tema, le: &mut Letras, reloj: 
         l.redondeado(Rect::new(cx - 20, cy - 24, 40, 40), 20, t.contenedor_secundario());
         linea(l, (cx - 9, cy - 4), (cx - 2, cy + 3), 3, t.primario);
         linea(l, (cx - 2, cy + 3), (cx + 10, cy - 10), 3, t.primario);
-        let texto = if cn.historial { "El historial está vacío" } else { "Estás al día" };
+        let texto = if cn.historial { crate::tr(50, "The history is empty") } else { crate::tr(51, "You're all caught up") };
         centrado(le.m, l, Rect::new(0, 0, ancho, 0), cy + 44, texto, dm::LETRA_GRANDE, t.sobre_variante_superficie);
     }
     let radio_fuera = dm::radio(16);
@@ -1734,7 +1745,7 @@ fn pintar_centro(l: &mut Lienzo, cn: &Centro, t: &Tema, le: &mut Letras, reloj: 
                     if cn.encima == Some(Zona::DescartarGrupo(g)) {
                         l.redondeado(d, dm::pildora(d.h), con_opacidad(t.primario, 20));
                     }
-                    centrado(le.m, l, d, d.y + 25, "Descartar", dm::LETRA_MEDIANA, t.primario);
+                    centrado(le.m, l, d, d.y + 25, crate::tr(47, "Dismiss"), dm::LETRA_MEDIANA, t.primario);
                 }
                 let c = Rect::new(chip.x, chip.y - cn.desplaza, chip.w, chip.h);
                 l.redondeado(c, dm::pildora(32), t.contenedor_alto());
@@ -1753,7 +1764,7 @@ fn pintar_centro(l: &mut Lienzo, cn: &Centro, t: &Tema, le: &mut Letras, reloj: 
                 let etiquetas: Vec<&str> = if cn.historial {
                     Vec::new()
                 } else {
-                    a.acciones().iter().filter(|x| !x.por_defecto()).map(|x| x.etiqueta()).chain(core::iter::once("Descartar")).collect()
+                    a.acciones().iter().filter(|x| !x.por_defecto()).map(|x| x.etiqueta()).chain(core::iter::once(crate::tr(47, "Dismiss"))).collect()
                 };
                 let encima_boton = match cn.encima {
                     Some(Zona::Boton(j, k)) if j == i => Some(k),
@@ -1782,7 +1793,7 @@ fn pintar_centro(l: &mut Lienzo, cn: &Centro, t: &Tema, le: &mut Letras, reloj: 
             l.redondeado(r, dm::pildora(PIE), con_opacidad(t.sobre_superficie, 20));
         }
         let color = if hay { t.sobre_contenedor_secundario() } else { con_opacidad(t.sobre_superficie, 97) };
-        centrado(le.m, l, r, r.y + 25, "Borrar todo", dm::LETRA_MEDIANA, color);
+        centrado(le.m, l, r, r.y + 25, crate::tr(52, "Clear all"), dm::LETRA_MEDIANA, color);
     }
     if let Some(r) = zona(Zona::Ajustes) {
         l.redondeado(r, dm::pildora(PIE), t.contenedor_alto());
@@ -1800,12 +1811,12 @@ fn pintar_centro(l: &mut Lienzo, cn: &Centro, t: &Tema, le: &mut Letras, reloj: 
         let fondo = Rect::new(primera.x, primera.y - dm::XS, ANCHO_MENU, PLAZOS.len() as i32 * ALTO_PLAZO + 2 * dm::XS);
         l.sombra(fondo, dm::radio(12), 2, 0, 6, 40);
         l.redondeado(fondo, dm::radio(12), t.contenedor_alto());
-        for (k, (texto, _)) in PLAZOS.iter().enumerate() {
+        for k in 0..PLAZOS.len() {
             let Some(r) = zona(Zona::Plazo(k)) else { continue };
             if cn.encima == Some(Zona::Plazo(k)) {
                 l.rellenar(r, con_opacidad(t.sobre_superficie, 20));
             }
-            le.f.dibujar(l, r.x + dm::M, r.y + 22, texto, dm::LETRA_MEDIANA, t.sobre_superficie);
+            le.f.dibujar(l, r.x + dm::M, r.y + 22, texto_plazo(k), dm::LETRA_MEDIANA, t.sobre_superficie);
         }
     }
 }
