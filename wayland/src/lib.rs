@@ -365,4 +365,7 @@ mod tests_pintor;
 mod tests_mosaico;
 
 #[cfg(test)]
+mod tests_animaciones;
+
+#[cfg(test)]
 mod tests_cursores;

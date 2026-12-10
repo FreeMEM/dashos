@@ -914,7 +914,8 @@ fn principal() -> u64 {
     let mut escena = Escena::new(Proyecciones::default(), FONDO);
     // Material 3: las ventanas echan sombra.
     escena.sombras = true;
-    // Los efectos de fábrica: el neón del borde de las cajas y el destello al abrir y cerrar ventanas.
+    // Los efectos de fábrica (el perfil "Vivo", S58): el neón del borde de las cajas, crecer al abrir y encoger al
+    // cerrar, el mosaico con muelle, deslizar con fundido al cambiar de escritorio y el borde que gira.
     escena.efectos = escena::efectos::Efectos::default();
     // H9: la barra de DashOS, con el kit.
     escena.pintor = Some(pintor());
@@ -963,8 +964,10 @@ fn principal() -> u64 {
         };
         // U6: las ventanas de una sesión de detrás que esperan su aviso de frame, a ritmo bajo.
         let espera = if escena.hay_avisos_ocultos() { Some(espera.map_or(escena::RITMO_OCULTO_MS, |e| e.min(escena::RITMO_OCULTO_MS))) } else { espera };
-        // Mientras algo se anima (el neón del borde de las cajas, un destello), se compone cada `PASO_MS`.
-        let espera = if escena.animando() { Some(espera.map_or(escena::efectos::PASO_MS, |e| e.min(escena::efectos::PASO_MS))) } else { espera };
+        // Mientras algo se anima (el neón del borde de las cajas, un destello), se compone cada `PASO_MS`; S58: mientras
+        // algo se mueve o crece, más a menudo (`paso_ms`).
+        let paso = escena.paso_ms();
+        let espera = if escena.animando() { Some(espera.map_or(paso, |e| e.min(paso))) } else { espera };
         let (n, k, marca) = match espera {
             None => match dashos::servicio::recibir(ventanas, &mut buf, &mut ll) {
                 dashos::servicio::Recibido::Mensaje { n, k, marca } => (n, k, marca),

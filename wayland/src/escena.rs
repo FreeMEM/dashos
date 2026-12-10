@@ -32,6 +32,9 @@ pub mod marca;
 // Los efectos del escritorio (el neón del borde de las cajas, el destello al abrir y cerrar), en su fichero.
 #[path = "efectos.rs"]
 pub mod efectos;
+// S58: lo que se anima (mover, crecer, cambiar de escritorio, el borde que gira), en su fichero.
+#[path = "animaciones.rs"]
+pub mod animaciones;
 // S10: Commodities y Exchange (atajos, inactividad, oscurecer, comportamientos), en su fichero.
 #[path = "commodities.rs"]
 pub mod commodities;
@@ -749,6 +752,8 @@ pub struct Escena<M: Memorias> {
     ventanas_antes: Vec<((Cliente, u32), Rect)>,
     /// Si en el último cuadro había un borde de caja con neón a la vista.
     neon_a_la_vista: bool,
+    /// S58: lo que se anima (`animaciones`).
+    pub an: animaciones::Estado,
     /// S6b, S36: la de una aplicación en modo de desarrollo.
     pestana_desarrollo: marca::Pestana,
     /// S6b, S36: los clientes de una aplicación en modo de desarrollo (lo dice `sesiones`, `AVISO_DESARROLLO`).
@@ -1008,6 +1013,7 @@ impl<M: Memorias> Escena<M> {
             destellos: Vec::new(),
             ventanas_antes: Vec::new(),
             neon_a_la_vista: false,
+            an: animaciones::Estado::default(),
             pestana_desarrollo: marca::Pestana::de_pixeles(marca::TEXTO_DESARROLLO, marca::COLOR_DESARROLLO, marca::TINTA_DESARROLLO),
             de_desarrollo: Vec::new(),
             mapa_teclado: ("es", crate::MAPA_TECLADO),
@@ -1033,7 +1039,12 @@ impl<M: Memorias> Escena<M> {
     /// Si algo se está animando (un destello, o un borde de caja con neón a la vista): quien atiende compone cada
     /// `efectos::PASO_MS` aunque no llegue nada.
     pub fn animando(&self) -> bool {
-        !self.destellos.is_empty() || self.neon_a_la_vista || self.cursor_animado
+        !self.destellos.is_empty() || self.neon_a_la_vista || self.cursor_animado || self.moviendo() || self.girando()
+    }
+
+    /// S58: si el borde de la ventana activa gira.
+    pub fn girando(&self) -> bool {
+        self.an.giro.is_some() && self.efectos.de(efectos::Objetivo::Bordes, efectos::Momento::Activa).tipo == efectos::Tipo::Giro
     }
 
     /// Si `c` es un cliente de una caja (la Linux o la Amiga).
@@ -1229,8 +1240,11 @@ impl<M: Memorias> Escena<M> {
         if !(1..=MAX_ESPACIOS).contains(&n) || n == self.espacio || self.bloqueo.is_some() {
             return;
         }
+        let de = self.espacio;
         self.espacio = n;
         self.arrastre = None;
+        // S58: el cambio, deslizando y fundiendo (`workspaces.switch`).
+        self.empezar_cambio(de);
         self.tras_cambio_de_sesion();
         // Si nadie tenía el teclado (el espacio de antes estaba vacío), a la ventana de arriba de este.
         self.devolver_teclado();
@@ -1547,6 +1561,8 @@ impl<M: Memorias> Escena<M> {
 
     /// Un cliente se fue: suelta su memoria y sus superficies.
     pub fn adios(&mut self, cliente: Cliente) {
+        // S58: la foto de sus ventanas, para encogerlas al irse.
+        self.guardar_fotos_de(cliente);
         // Si tenía el teclado una capa suya (una pregunta de `guardian`, U4) o una ventana suya (S27: si no, el teclado
         // se quedaba sin dueño hasta un clic), vuelve a la ventana de arriba.
         let capa_con_teclado = self.teclado.is_some_and(|t| t.0 == cliente);
@@ -1625,6 +1641,11 @@ impl<M: Memorias> Escena<M> {
         if !yo.superficies.contains_key(&id) {
             return;
         }
+        // S58: una ventana que se queda sin búfer deja de verse: su foto, para encogerla.
+        if p.bufer == Some(None) && yo.superficies[&id].bufer.is_some() {
+            self.guardar_foto((cliente, id));
+        }
+        let Some(yo) = self.clientes.get_mut(&cliente) else { return };
         if let Some(nuevo) = p.bufer {
             if let Some(viejo) = yo.superficies[&id].bufer.filter(|v| Some(*v) != nuevo) {
                 // Uno apartado (el cliente ya lo destruyó): se suelta sin avisar a nadie.
@@ -1965,15 +1986,20 @@ impl<M: Memorias> Escena<M> {
             self.destellos.clear();
             return;
         }
-        let nuevas: Vec<Rect> = ahora.iter().filter(|v| !self.ventanas_antes.iter().any(|a| a.0 == v.0)).map(|v| v.1).collect();
-        let idas: Vec<Rect> = self.ventanas_antes.iter().filter(|a| !ahora.iter().any(|v| v.0 == a.0)).map(|a| a.1).collect();
-        if nuevas.len() + idas.len() <= 3 && !self.cx.oscuro {
+        let nuevas: Vec<((Cliente, u32), Rect)> = ahora.iter().filter(|v| !self.ventanas_antes.iter().any(|a| a.0 == v.0)).copied().collect();
+        let idas: Vec<((Cliente, u32), Rect)> = self.ventanas_antes.iter().filter(|a| !ahora.iter().any(|v| v.0 == a.0)).copied().collect();
+        let vale = nuevas.len() + idas.len() <= 3 && !self.cx.oscuro;
+        // S58: la misma regla para crecer y encoger (y nada si se cambió de espacio).
+        let espacio_igual = self.an.espacio_antes == 0 || self.an.espacio_antes == self.espacio;
+        self.an.espacio_antes = self.espacio;
+        self.revisar_apariciones(&nuevas, &idas, vale && espacio_igual);
+        if vale && espacio_igual {
             let de = |r: Rect, efecto: efectos::Efecto, cerrar: bool| efectos::Destello { rect: r, desde_ms: ms, efecto, cerrar };
             if abrir.tipo == efectos::Tipo::Destello {
-                self.destellos.extend(nuevas.into_iter().map(|r| de(r, abrir, false)));
+                self.destellos.extend(nuevas.iter().map(|v| de(v.1, abrir, false)));
             }
             if cerrar.tipo == efectos::Tipo::Destello {
-                self.destellos.extend(idas.into_iter().map(|r| de(r, cerrar, true)));
+                self.destellos.extend(idas.iter().map(|v| de(v.1, cerrar, true)));
             }
         }
         self.ventanas_antes = ahora;
@@ -2083,6 +2109,8 @@ impl<M: Memorias> Escena<M> {
             }];
             self.recalcular_area();
         }
+        // S58: lo que se mueve, a su sitio de este cuadro (antes de las barras: van con su ventana).
+        self.avanzar_movimientos(ms);
         // H9: las barras de DashOS que cambiaron, pintadas.
         self.pintar_marcos();
         // El cursor de ahora; si cambió, sus daños.
@@ -2099,13 +2127,63 @@ impl<M: Memorias> Escena<M> {
         // neutro del lado izquierdo, `efectos`).
         let mut marcas: Vec<(usize, Rect, Rect, u8, bool)> = Vec::new();
         let borde = self.efectos.de(efectos::Objetivo::Bordes, efectos::Momento::Siempre);
-        // Las ventanas de verdad que se ven (ni capas como el dock o el fondo, ni emergentes), para sus destellos.
-        let mut ventanas: Vec<((Cliente, u32), Rect)> = Vec::new();
+        // S58: lo que se pinta, con lo del espacio que se va si se está cambiando (desplazado y fundiéndose).
+        let raices = self.raices_del_cuadro(ms);
+        // Las ventanas de verdad que se ven (ni capas como el dock o el fondo, ni emergentes), para sus destellos y para
+        // crecer al abrir y encoger al cerrar (S58).
+        let ventanas: Vec<((Cliente, u32), Rect)> = raices
+            .iter()
+            .filter(|(v, _)| !self.fuera(*v))
+            .filter_map(|&((c, id), _)| {
+                let cli = self.clientes.get(&c)?;
+                let s = cli.superficies.get(&id)?;
+                s.sitio?;
+                if s.capa.is_some() || s.rol.and_then(|r| cli.xdg.get(&r)).is_none_or(|x| x.emergente.is_some()) {
+                    return None;
+                }
+                Some(((c, id), decoracion::ventana_de(cli, id)?))
+            })
+            .collect();
+        self.revisar_destellos(ventanas.clone(), ms);
+        let apariciones = self.cuadros_apariciones(ms);
+        // S58: el borde de la ventana activa (`borders.active`): dónde y sus píxeles. Se daña cuando se mueve o cambia
+        // de paso (pocos cuadros por segundo).
+        let activa = self.efectos.de(efectos::Objetivo::Bordes, efectos::Momento::Activa);
+        let giro: Option<((Cliente, u32), Rect)> = if matches!(activa.tipo, efectos::Tipo::Giro | efectos::Tipo::Fijo)
+            && self.bloqueo.is_none()
+            && !self.cx.oscuro
+            && self.an.cambio.is_none()
+        {
+            self.teclado.filter(|v| !self.apareciendo(*v)).and_then(|v| ventanas.iter().find(|w| w.0 == v).map(|w| (v, self.marco_visible(v).unwrap_or(w.1))))
+        } else {
+            None
+        };
+        let paso_giro = if activa.tipo == efectos::Tipo::Giro { ms / efectos::PASO_GIRO_MS } else { 0 };
+        let giro_ahora = giro.map(|g| (g.1, paso_giro));
+        if giro_ahora != self.an.giro {
+            for (r, _) in [self.an.giro, giro_ahora].into_iter().flatten() {
+                self.danos.extend(efectos::tiras_giro(r));
+            }
+            self.an.giro = giro_ahora;
+        }
+        let colores_giro = if activa.tipo == efectos::Tipo::Fijo {
+            let c = efectos::colores_giro(&activa, self.colores_tema())[0];
+            alloc::vec![c, c]
+        } else {
+            efectos::colores_giro(&activa, self.colores_tema())
+        };
+        let pixeles_giro: Vec<(Rect, Vec<u8>)> = giro.map(|g| efectos::pixeles_giro(&activa, &colores_giro, g.1, ms)).unwrap_or_default();
+        // S58: de qué raíz es cada capa y cómo se pinta (el cambio de escritorio).
+        let mut raiz_de: Vec<(Cliente, u32)> = Vec::new();
+        let mut transformada: Vec<Option<animaciones::Transformada>> = Vec::new();
         // S29: las capas de esas ventanas (de la primera a antes de la última) y a qué se recortan.
         let mut recortes: Vec<(usize, usize, Rect)> = Vec::new();
-        for (c, id) in self.raices() {
+        for ((c, id), tf) in raices {
             let Some(cli) = self.clientes.get(&c) else { continue };
             let Some((x, y)) = cli.superficies.get(&id).and_then(|s| s.sitio) else { continue };
+            let (x, y) = tf.map_or((x, y), |t| (x + t.dx, y + t.dy));
+            // S58: la que aparece se pinta escalada (sin sombra, ni barra, ni marca: van en su imagen).
+            let aparece = self.apareciendo((c, id));
             // Las capas de fondo (capa 0) no echan sombra. Las demás capas, alrededor de lo que se ve de ellas (sus píxeles
             // con alfa), no de todo su búfer: el dock tiene sitio encima para el saltito de los iconos y, escondido, es
             // transparente del todo; con la sombra del búfer entero se veía una franja oscura encima del dock, o en el
@@ -2116,7 +2194,7 @@ impl<M: Memorias> Escena<M> {
             // menor que su búfer: GTK) no lleva otra.
             let geometria = cli.superficies.get(&id).and_then(|s| s.rol).and_then(|r| cli.xdg.get(&r)).and_then(|x| x.geometria);
             let propia = geometria.zip(rect_de(cli, id)).is_some_and(|(g, r)| g.w < r.w || g.h < r.h);
-            if self.sombras && !de_fondo && !propia && self.bloqueo.is_none() {
+            if self.sombras && !de_fondo && !propia && self.bloqueo.is_none() && tf.is_none() && !aparece {
                 let sombra = if capa.is_some() {
                     visible(cli, id)
                 } else {
@@ -2126,21 +2204,23 @@ impl<M: Memorias> Escena<M> {
                     sombras.push((capas.len(), r, radio));
                 }
             }
-            if let Some(b) = decoracion::barra_de(cli, id) {
+            if let Some(b) = decoracion::barra_de(cli, id)
+                && !aparece
+            {
+                let b = tf.map_or(b, |t| Rect { x: b.x + t.dx, y: b.y + t.dy, ..b });
                 barras.push((capas.len(), b, (c, id)));
             }
             let mut a = Vec::new();
             arbol(cli, id, x, y, &mut a);
             let desde = capas.len();
+            raiz_de.extend(a.iter().map(|_| (c, id)));
+            transformada.extend(a.iter().map(|_| tf));
             capas.extend(a.into_iter().map(|(s, x, y)| (c, s, x, y)));
+            if tf.is_some() || aparece {
+                continue;
+            }
             // S29: la marca de una ventana de la caja, encima de todo lo suyo (antes de la capa de la ventana siguiente);
             // lo suyo, recortado a lo que rodea la marca.
-            if capa.is_none()
-                && cli.superficies.get(&id).and_then(|s| s.rol).and_then(|r| cli.xdg.get(&r)).is_some_and(|x| x.emergente.is_none())
-                && let Some(v) = decoracion::ventana_de(cli, id)
-            {
-                ventanas.push(((c, id), v));
-            }
             let de_caja = self.es_de_caja(c);
             let desarrollo = self.de_desarrollo.contains(&c) && !de_caja;
             if de_caja
@@ -2173,7 +2253,6 @@ impl<M: Memorias> Escena<M> {
                 recortes.push((desde, capas.len(), caja));
             }
         }
-        self.revisar_destellos(ventanas, ms);
         // El borde de las cajas, con neón: se daña cada cuadro (es una tira fina) mientras se vea.
         self.neon_a_la_vista = borde.tipo == efectos::Tipo::Neon && !self.cx.oscuro && marcas.iter().any(|m| m.3 == 3);
         if self.neon_a_la_vista {
@@ -2295,8 +2374,15 @@ impl<M: Memorias> Escena<M> {
         let arrastrada = self.arrastre.map(|a| a.0);
         let mut guia_puesta = guia.is_empty();
         fn capa_guia((r, px): &(Rect, Vec<u8>)) -> CapaCuadro<'_> {
-            let b = crate::shm::Bufer { pool: 0, desplazamiento: 0, ancho: r.w as u32, alto: r.h as u32, linea: 0, formato: ARGB8888 };
+            // Paso 0 (la fila se repite) si es una sola fila de la guía; si no, sus filas.
+            let linea = if px.len() >= (r.w * r.h * 4) as usize && r.h > 1 { r.w as usize * 4 } else { 0 };
+            let b = crate::shm::Bufer { pool: 0, desplazamiento: 0, ancho: r.w as u32, alto: r.h as u32, linea, formato: ARGB8888 };
             CapaCuadro::propia(*r, (r.x, r.y), &px[..], b)
+        }
+        fn capa_aparicion(a: &animaciones::CuadroAparicion) -> CapaCuadro<'_> {
+            let r = a.rect;
+            let b = crate::shm::Bufer { pool: 0, desplazamiento: 0, ancho: r.w as u32, alto: r.h as u32, linea: r.w as usize * 4, formato: ARGB8888 };
+            CapaCuadro { opacidad: a.opacidad, ..CapaCuadro::propia(r, (r.x, r.y), &a.px[..], b) }
         }
         for (k, &(c, id, x, y)) in capas.iter().enumerate() {
             if !guia_puesta && arrastrada == Some((c, id)) {
@@ -2325,13 +2411,25 @@ impl<M: Memorias> Escena<M> {
                 lista.push(CapaCuadro { rect: fuera, origen: (0, 0), fuente: Fuente::Sombra { ventana: v, radio }, esquinas: None, opacidad: 255 });
                 s_i += 1;
             }
+            let opacidad = transformada[k].map_or(255, |t| t.opacidad);
             for bi in barras_aqui {
                 let (_, b, v) = barras[bi];
                 let Some(m) = self.marcos.get(&v) else { continue };
                 let bufer = crate::shm::Bufer { pool: 0, desplazamiento: 0, ancho: b.w as u32, alto: b.h as u32, linea: b.w as usize * 4, formato: ARGB8888 };
-                if m.px.len() >= bufer.linea * b.h as usize && m.rect == b {
-                    lista.push(CapaCuadro::propia(b, (b.x, b.y), &m.px[..], bufer));
+                // S58: la del cambio de escritorio, desplazada (su marco sigue donde está la ventana).
+                let en_su_sitio = transformada[k].map_or(m.rect == b, |t| Rect { x: m.rect.x + t.dx, y: m.rect.y + t.dy, ..m.rect } == b);
+                if m.px.len() >= bufer.linea * b.h as usize && en_su_sitio {
+                    lista.push(CapaCuadro { opacidad, ..CapaCuadro::propia(b, (b.x, b.y), &m.px[..], bufer) });
                 }
+            }
+            // S58: la que aparece, su imagen escalada en vez de sus capas (en el sitio de la primera).
+            let raiz = raiz_de[k];
+            let ultima_de_raiz = k + 1 == capas.len() || raiz_de[k + 1] != raiz;
+            if let Some(ap) = apariciones.iter().find(|a| a.ventana == Some(raiz)) {
+                if k == 0 || raiz_de[k - 1] != raiz {
+                    lista.push(capa_aparicion(ap));
+                }
+                continue;
             }
             let cli = &self.clientes[&c];
             let Some(b) = cli.superficies[&id].bufer else { continue };
@@ -2347,11 +2445,19 @@ impl<M: Memorias> Escena<M> {
             // H9: una ventana con la barra de DashOS lleva también redondeadas las esquinas de abajo.
             let esquinas = decoracion::con_barra(cli, id).then_some(r);
             let superficie = Some(DeSuperficie { clave: (c, id), danos: &danos_sup[k] });
-            lista.push(CapaCuadro { rect: r, origen: (x, y), fuente: Fuente::Pixeles { px, bufer, superficie }, esquinas, opacidad: 255 });
+            lista.push(CapaCuadro { rect: r, origen: (x, y), fuente: Fuente::Pixeles { px, bufer, superficie }, esquinas, opacidad });
+            // S58: el borde que gira, justo encima de la ventana activa.
+            if ultima_de_raiz && giro.is_some_and(|g| g.0 == raiz) {
+                lista.extend(pixeles_giro.iter().map(capa_guia));
+            }
         }
         // S29: la marca de la última ventana.
         for k in m_i..marcas.len() {
             lista.extend(capas_marca(k));
+        }
+        // S58: las que se van, encogiéndose y desvaneciéndose, encima de las ventanas.
+        for ap in apariciones.iter().filter(|a| a.ventana.is_none()) {
+            lista.push(capa_aparicion(ap));
         }
         if !guia_puesta {
             lista.extend(guia.iter().map(capa_guia));
@@ -3408,6 +3514,19 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
     }
 
     fn destruido(&mut self, _con: &mut Conexion, objeto: u32) {
+        // S58: si lo que se destruye es una ventana que se ve (su toplevel, su xdg_surface o su superficie), su foto,
+        // para encogerla al irse.
+        if let Some(cli) = self.escena.clientes.get(&self.cliente) {
+            let sup = if cli.superficies.contains_key(&objeto) {
+                Some(objeto)
+            } else {
+                cli.xdg.iter().find(|(k, x)| **k == objeto || x.toplevel == Some(objeto)).map(|(_, x)| x.superficie)
+            };
+            if let Some(sup) = sup {
+                let cliente = self.cliente;
+                self.escena.guardar_foto((cliente, sup));
+            }
+        }
         // H9: lo del portapapeles, las decoraciones y los emergentes.
         self.portapapeles_destruido(objeto);
         self.decoracion_destruida(objeto);
