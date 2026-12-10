@@ -647,7 +647,18 @@ de respuesta:
 | 133 primera cuenta | `guardian`, solo en el primer arranque | Rama `cuentas-2`: sin ninguna cuenta (ni `State:Accounts/usuarios`), crea la primera, administradora, con su volumen cifrado y su código de recuperación (nombre, nombre completo y contraseña). Contesta como 132. Con cuentas, -120 (y al registro) |
 | 134 cuentas de la entrada | `guardian` | Rama `cuentas-2`: las activas (nombre y nombre completo, 64 bytes cada una, 3 por página), cuántas hay y si toca el primer arranque |
 | 135 avisos del bloqueo | `guardian` | S27, oleada 6: lo que se ve de los avisos en la pantalla de bloqueo. `sesiones` lo pasa al servicio de avisos sin marca (`AVISO_RESUMEN`, con la llave de `guardian` y el usuario de delante) y el servicio contesta a `guardian`: cuántos actuales y, si el ajuste `bloqueo` lo deja, de quién (nunca el texto). A otro, o sin nadie delante, -2 |
+| 136 idioma del sistema | cualquiera | S56, paso 1a: el idioma y el teclado del sistema (`Prefs/Env-Archive/Sys/locale` y `teclado` de `SYS:`). Contesta i32 0, u32 si arrancó del pendrive (en vivo), u32 si ya se eligieron en la primera pantalla, u32 lo que mide y el texto: `idioma X`, `teclado Y` e `idiomas a,b` (los que tienen su catálogo en `LOCALE:`), una por línea, hasta 240 bytes. Lo piden `guardian` (la primera pantalla) e `instalar` |
+| 137 poner el idioma del sistema | `guardian`, solo en vivo | S56, paso 1a: u32 lo que mide y `idioma X\nteclado Y\n`. `sesiones` los escribe en `SYS:Prefs/Env-Archive/Sys/` (el cajón es suyo), da la elección por hecha y avisa al compositor del teclado (`AVISO_TECLADO`). Contesta el estado. A otro, o sin pendrive, -2 |
 | 122 abrir | un programa de una persona con su sesión abierta, que no esté encerrado | S6b, S36 (rama `admin-desarrollo`): lanza un programa de `Programs/` **encerrado** (perfil "aplicación"), como con doble clic: con su identidad, raíces 0 (su cajón, `PROGDIR:`), 1 (`SYS:`, leer) y 10 (`Home:Apps/<programa>`, que se crea si falta y se ve como `Data:`; S47: antes `Home:Datos`, que `sesiones` muda a `Home:Apps` al entrar la persona), sin `Home:`, `RAM:` ni `Work:`, y las asignaciones de la sesión sin la capa del usuario en `C:`, `LIBS:`, `FONTS:` y `CLASSES:`. Si su persona le dio `desarrollo`, además las raíces 11 a 14 (`Home:C`, `Home:Libs`, `Home:Fonts` y `Home:Classes`, solo leer) como `HomeC:`, `HomeLibs:`, `HomeFonts:` y `HomeClasses:`, delante en su asignación; el compositor marca sus ventanas y queda en el registro. Sus ayudantes (40) nacen igual de encerrados. La orden `Open`. Contesta como lanzar |
+
+**El teclado** (S56, paso 1a). El del sistema, en `SYS:Prefs/Env-Archive/Sys/teclado`; el de cada persona, en la
+misma ruta de su `Home:` (gana el suyo). Uno de `es`, `us`, `gb`, `de` y `fr`. `sesiones` se lo dice al compositor al
+tener su canal, al entrar alguien y al salir: `AVISO_TECLADO` (`protocolo/sesiones.rs`, 16 bytes con el nombre desde
+el byte 8). El compositor manda su mapa de xkb (`wayland/teclados/`) a todos los teclados de sus clientes, también a
+los que ya estaban; los programas del kit lo traducen con `kit::teclado::mapa_de_xkb`.
+
+**La zona horaria** (S56, paso 1a). `SYS:Prefs/timezone` (una línea con el nombre de la IANA) es de `sesiones`. La
+cambia la acción `set-zone <zona>` de una tanda (la orden `Setting zone <zona>`), que confirma un administrador.
 
 Las negativas (matar, servicio, entrar, lanzar, administrar, bloquear) y los procesos que mueren por un fallo quedan en
 el registro de antes; eso y más (lo que se da y se quita, lo que se cierra, quién topa con su tope, lo que vuelve, la
@@ -659,6 +670,24 @@ como su fichero, y un `Programs/guardian` no tiene los poderes de `guardian`.
 Cambio rápido de usuario (U6, `diseño/U6-cambio-rapido.md`): puede haber hasta 8 sesiones abiertas y una está
 **delante**, la del último que entró o volvió. Las de detrás siguen en marcha con su volumen abierto, sin preguntar al
 usuario, sin acciones de administrador y sin bloquear.
+
+## Instalador (S32, S56)
+
+El canal "instalador" (`usuario/src/bin/instalador.rs`, solo en vivo; diseño en `bitacoras/instalador.md`): ver,
+planear, instalar y el registro, con los textos en una memoria. S56, paso 1a: en **instalar** (orden 3), detrás del plan
+puede ir `#== ajustes` y los ajustes del sistema nuevo (`usuario/src/instalador/ajustes.rs`, una línea `clave valor`
+cada uno: `idioma`, `teclado`, `zona`, `completo`, `usuario`, `equipo` y `clave`, la contraseña en hexadecimal). El
+CRC-32 que confirma el administrador es solo el del plan. Tras copiar el sistema, el instalador escribe en el disco
+nuevo `SYS:Prefs/timezone`, `Prefs/Env-Archive/Sys/locale` y `teclado`, `Prefs/Network/hostname` (de `sesiones`,
+usuario 1), quita las cuentas que traía (y sus volúmenes), hace la cuenta nueva, administradora, con su volumen cifrado
+y su `Home:Prefs/Env-Archive/Sys/locale`, y escribe `State:Accounts/usuarios` y `grupos`. La contraseña no se escribe:
+abre el volumen; la ventana, la memoria compartida y el instalador la borran en cuanto la usan. La respuesta lleva
+además una línea `#= recuperacion\t<código>` con el código de recuperación, que no va al registro del disco
+(`State:Logs/instalacion`, donde quedan los ajustes sin la contraseña).
+
+La ventana "Instalar DashOS" (`instalar`) tiene además las llaves "sesiones" (el idioma del sistema, 136, y la tanda
+de confirmar) y "archivos" (su idioma), y sus páginas de zona y cuenta salen de `usuario/src/asistente.rs`, que
+comparte con la primera pantalla de `guardian` (y, más adelante, con la Bienvenida).
 
 ## Imágenes del Amiga (S20, fase 1)
 
@@ -956,8 +985,9 @@ vacía ni empieza por `#`, con una dirección IPv4 y, si se quiere, `:puerto` (5
 no se manda nada. Hoy no vale un nombre: solo dirección. `sesiones` pasa al servicio de red, por su copia sin marca del
 canal, lo que escribe en `State:Logs/consola`, juntado hasta 16 KB y mandado en su ronda (cada 2 s) o al llenarse, para no llenar la cola del canal de la red, que es de 16 mensajes y la comparten sus clientes (`REGISTRO`: cuántos bytes y un objeto de memoria
 solo para leer; no contesta). El servicio manda cada línea en un datagrama de syslog (RFC 5424, por UDP como en el RFC
-5426), desde un zócalo propio en un puerto al azar: `<14>1 hora dashos programa - clase - texto`
-(`usuario/src/syslog.rs`). Lo que no cabe en el zócalo (64 KB) se tira y se cuenta. Lo que se escribió antes de que `sesiones` tenga el canal de la red (el principio del arranque) solo queda en el disco. Al mandar no escribe nada en la
+5426), desde un zócalo propio en un puerto al azar: `<14>1 hora equipo programa - clase - texto`
+(`usuario/src/syslog.rs`). El equipo es el nombre de `Prefs/Network/hostname` (S56, paso 1a: lo pone el instalador; su
+primera línea, si es un nombre de DNS de una etiqueta), o `dashos` sin él. Lo que no cabe en el zócalo (64 KB) se tira y se cuenta. Lo que se escribió antes de que `sesiones` tenga el canal de la red (el principio del arranque) solo queda en el disco. Al mandar no escribe nada en la
 consola, porque volvería al registro y de ahí a la red. En la prueba de `virt`, el vecino lo recibe en el 514 y
 `tools/syslog_comprobar.py` mira lo que llegó.
 
