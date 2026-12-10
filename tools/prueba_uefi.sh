@@ -1162,8 +1162,9 @@ while time.time() - inicio < total:
                 time.sleep(0.25)
                 continue
             reintento = time.time() + 4
-        # Apariencia (con controles desde el 2026-12-01: modo, color, paleta del fondo, cajas, escala, memoria, tope de la
-        # caja Linux y la lista de los fondos, en ese orden para Tab): Tab al modo y la flecha a la derecha (modo oscuro).
+        # Apariencia (con controles desde el 2026-12-01: modo, color, paleta del fondo, el cursor y su tamaño (desde el
+        # 2026-12-09), cajas, escala, memoria, tope de la caja Linux y la lista de los fondos, en ese orden para Tab): Tab
+        # al modo y la flecha a la derecha (modo oscuro).
         if not selector_espera and centro == 8:
             if "[centro] Apariencia: Fondo: " not in texto and "[centro] Apariencia: Wallpaper: " not in texto:
                 if time.time() > reintento:
@@ -1210,8 +1211,8 @@ while time.time() - inicio < total:
                 continue
             centro = 15
             time.sleep(0.5)
-            # De las muestras a la lista de los fondos: seis Tab.
-            if not elegir_fila("Fondo: ondas.png", ["sendkey tab"] * 6):
+            # De las muestras a la lista de los fondos: ocho Tab.
+            if not elegir_fila("Fondo: ondas.png", ["sendkey tab"] * 8):
                 centro = 10
                 time.sleep(0.25)
                 continue
@@ -1225,8 +1226,8 @@ while time.time() - inicio < total:
                 time.sleep(0.8)
                 mandar("screendump " + captura_centro + ".fondo-ondas.ppm")
             time.sleep(0.5)
-            # La paleta del fondo, su interruptor: de la lista, cinco atrás, y espacio.
-            if not tc(*["sendkey shift-tab"] * 5, "sendkey spc", pausa=0.2):
+            # La paleta del fondo, su interruptor: de la lista, siete atrás, y espacio.
+            if not tc(*["sendkey shift-tab"] * 7, "sendkey spc", pausa=0.2):
                 centro = 15
                 time.sleep(0.25)
                 continue
@@ -1240,7 +1241,7 @@ while time.time() - inicio < total:
                 time.sleep(0.8)
                 mandar("screendump " + captura_centro + ".fondo-color.ppm")
             time.sleep(0.5)
-            if not elegir_fila("Fondo: rota.png", ["sendkey tab"] * 5):
+            if not elegir_fila("Fondo: rota.png", ["sendkey tab"] * 7):
                 centro = 16
                 time.sleep(0.25)
                 continue
@@ -1292,8 +1293,9 @@ while time.time() - inicio < total:
                 continue
             centro = 7
             time.sleep(0.5)
-            # De la memoria a las categorías (escala, cajas, paleta, color, modo y la lista de la izquierda) y abajo.
-            if not tc(*["sendkey shift-tab"] * 6, "sendkey down", pausa=0.3):
+            # De la memoria a las categorías (escala, cajas, tamaño del cursor, cursor, paleta, color, modo y la lista de
+            # la izquierda) y abajo.
+            if not tc(*["sendkey shift-tab"] * 8, "sendkey down", pausa=0.3):
                 centro = 20
                 time.sleep(0.25)
                 continue
