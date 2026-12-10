@@ -559,6 +559,156 @@ fn guardar_registro(d: &mut dyn Disco, desde: u64, hasta: u64, texto: &str) -> R
     .map_err(|e| format!("{}", e))
 }
 
+/// S56, paso 1a: la línea que separa, en la entrada de `INSTALAR`, el plan (lo que confirmó el administrador: su CRC-32)
+/// de los ajustes del primer arranque (`instalador::ajustes`, con la contraseña de la cuenta nueva).
+const MARCA_AJUSTES: &str = "#== ajustes\n";
+/// Y en la respuesta, la línea con el código de recuperación de la cuenta nueva (para que la ventana lo enseñe una vez):
+/// no va al registro del disco.
+const LINEA_CODIGO: &str = "#= recuperacion\t";
+
+/// La hora de ahora (segundos y nanosegundos desde 1970), para lo que se crea.
+fn hora() -> (u64, u32) {
+    let ns = dashos::hora_ns();
+    (ns / 1_000_000_000, (ns % 1_000_000_000) as u32)
+}
+
+/// Deja `datos` en `camino` del volumen en que está `tx` (creando los cajones que falten, de `dueno` si se da; si no,
+/// del de su padre). Un fichero que ya estaba se sustituye entero. Con `dueno`, el fichero es suyo.
+fn poner_fichero<D: dashfs::Disk>(tx: &mut dashfs::Transaction<D>, camino: &str, datos: &[u8], dueno: Option<(u32, u32)>, modo: u16) -> syscall::error::Result<()> {
+    use dashfs::{Node, TreePtr};
+    let (s, ns) = hora();
+    let partes: Vec<&str> = camino.split('/').filter(|p| !p.is_empty()).collect();
+    let Some((nombre, cajones)) = partes.split_last() else { return Err(syscall::error::Error::new(syscall::error::EINVAL)) };
+    let mut dir = TreePtr::<Node>::root();
+    for parte in cajones {
+        dir = match tx.find_node(dir, parte) {
+            Ok(n) if n.data().is_dir() => n.ptr(),
+            Ok(_) => return Err(syscall::error::Error::new(syscall::error::ENOTDIR)),
+            Err(_) => {
+                let n = tx.create_node(dir, parte, Node::MODE_DIR | 0o755, s, ns)?.ptr();
+                if let Some((u, g)) = dueno {
+                    let mut x = tx.read_tree(n)?;
+                    x.data_mut().set_uid(u);
+                    x.data_mut().set_gid(g);
+                    tx.sync_tree(x)?;
+                }
+                n
+            }
+        };
+    }
+    let n = match tx.find_node(dir, nombre) {
+        Ok(n) => {
+            tx.truncate_node(n.ptr(), 0, s, ns)?;
+            n.ptr()
+        }
+        Err(_) => tx.create_node(dir, nombre, Node::MODE_FILE | modo, s, ns)?.ptr(),
+    };
+    tx.write_node(n, 0, datos, s, ns)?;
+    if let Some((u, g)) = dueno {
+        let mut x = tx.read_tree(n)?;
+        x.data_mut().set_uid(u);
+        x.data_mut().set_gid(g);
+        tx.sync_tree(x)?;
+    }
+    Ok(())
+}
+
+/// Lo que hay en `camino` del volumen principal (hasta 64 KB), o nada.
+fn leer_fichero<D: dashfs::Disk>(fs: &mut dashfs::FileSystem<D>, camino: &str) -> Option<Vec<u8>> {
+    use dashfs::{Node, TreePtr};
+    fs.tx(|tx| {
+        let mut n = TreePtr::<Node>::root();
+        for parte in camino.split('/').filter(|p| !p.is_empty()) {
+            n = tx.find_node(n, parte)?.ptr();
+        }
+        let tam = (tx.read_tree(n)?.data().size() as usize).min(64 * 1024);
+        let mut v = alloc::vec![0u8; tam];
+        let (s, ns) = hora();
+        let leido = tx.read_node(n, 0, &mut v, s, ns)?;
+        v.truncate(leido);
+        Ok(v)
+    })
+    .ok()
+}
+
+/// S56, paso 1a: los ajustes del primer arranque en el DashFS nuevo (`desde`..`hasta` de `d`): el idioma, el teclado, la
+/// zona y el nombre del equipo en `SYS:`; las cuentas de la imagen (Ana y Carla, de las pruebas) fuera, con sus volúmenes;
+/// y la cuenta de la persona, administradora, con su volumen cifrado (su `Home:`), su idioma dentro y su código de
+/// recuperación, que se devuelve. La contraseña solo sirve para hacer el volumen (Argon2 de serie, S6b): no se escribe.
+/// Si la cuenta no se puede hacer, el disco se queda sin cuentas: al arrancar, `guardian` pide crear la primera.
+fn poner_ajustes(d: &mut dyn Disco, desde: u64, hasta: u64, aj: &instalador::ajustes::Ajustes, clave: &[u8], e: &mut dyn FnMut(&str)) -> Result<[u8; dashos::cuentas::LARGO_CODIGO], String> {
+    use instalador::{ajustes, cuentas as cu};
+    let t = Trozo { d, desde, hasta };
+    let mut fs = dashfs::FileSystem::open(t, None, Some(0), false).map_err(|x| format!("el sistema copiado no se abre: {}", x))?;
+    let (usuarios, grupos, uid) = aj.cuentas().map_err(|m| format!("la cuenta no vale: {:?}", m))?;
+    // 1. Lo del sistema. La zona, de `sesiones` (usuario 1: la escribe `Setting zone`); lo demás, del dueño de su cajón.
+    for (camino, datos) in aj.ficheros_sistema() {
+        let dueno = (camino == ajustes::CAMINO_ZONA).then_some((1, 1));
+        fs.tx(|tx| poner_fichero(tx, camino, &datos, dueno, 0o644)).map_err(|x| format!("{}: {}", camino, x))?;
+        e(&format!("ajustes: {} escrito", camino));
+    }
+    // 2. Fuera las cuentas de la imagen: sus volúmenes y sus ficheros (sin cuentas, si lo que sigue falla, `guardian`
+    // pide la primera al arrancar).
+    let camino_usuarios = alloc::format!("{}/{}", cu::CAJON, cu::USUARIOS);
+    let camino_grupos = alloc::format!("{}/{}", cu::CAJON, cu::GRUPOS);
+    let viejas = leer_fichero(&mut fs, &camino_usuarios).map(|u| ajustes::volumenes_de(&u)).unwrap_or_default();
+    for v in &viejas {
+        match fs.tx(|tx| {
+            let id = tx.find_volume(v)?;
+            tx.delete_volume(id)
+        }) {
+            Ok(()) => e(&format!("ajustes: la cuenta de la imagen {} no se copia (su volumen, fuera)", v)),
+            Err(x) if x.errno == syscall::error::ENOENT => e(&format!("ajustes: la cuenta de la imagen {} no tenía volumen", v)),
+            Err(x) => return Err(format!("el volumen de {} no se quita: {}", v, x)),
+        }
+    }
+    for c in [&camino_usuarios, &camino_grupos] {
+        fs.tx(|tx| poner_fichero(tx, c, b"", Some((1, 1)), 0o644)).map_err(|x| format!("{}: {}", c, x))?;
+    }
+    // 3. El volumen de la persona, cifrado con su contraseña y con la ranura del código de recuperación (como
+    // `HACER_VOLUMEN` de archivos con `CON_RECUPERACION`), de ella desde el principio.
+    let mut llaves = [0u8; 48 + 16 + 15];
+    if dashos::azar(&mut llaves) != Some(true) {
+        return Err(String::from("sin azar de calidad para las llaves del volumen"));
+    }
+    let mut codigo = dashos::cuentas::codigo_recuperacion(llaves[64..79].try_into().unwrap());
+    let master: [u8; 32] = llaves[..32].try_into().unwrap();
+    let sales = [llaves[32..48].try_into().unwrap(), llaves[48..64].try_into().unwrap()];
+    let (s, ns) = hora();
+    let hecho = fs.tx(|tx| tx.create_encrypted_volume_with_recovery(&aj.usuario, s, ns, clave, &codigo, &master, sales, dashfs::seal::Cost::NORMAL, (uid, uid)));
+    llaves.fill(0);
+    let id = match hecho {
+        Ok(id) => id,
+        Err(x) => {
+            codigo.fill(0);
+            return Err(format!("el volumen de {} no se hace: {}", aj.usuario, x));
+        }
+    };
+    e(&format!("ajustes: volumen cifrado de {} hecho (su Home:), con su código de recuperación", aj.usuario));
+    // Su raíz, solo suya (nace 0755), y su idioma en su capa de `ENVARC:`.
+    let dentro = fs.tx(|tx| tx.unlock_volume(id, clave)).and_then(|_| {
+        fs.tx_in(id, |tx| {
+            let mut r = tx.read_tree(dashfs::TreePtr::<dashfs::Node>::root())?;
+            r.data_mut().set_mode(dashfs::Node::MODE_DIR | 0o700);
+            tx.sync_tree(r)?;
+            for (camino, datos) in aj.ficheros_cuenta() {
+                poner_fichero(tx, camino, &datos, Some((uid, uid)), 0o644)?;
+            }
+            Ok(())
+        })
+    });
+    let _ = fs.tx(|tx| tx.lock_volume(id));
+    if let Err(x) = dentro {
+        codigo.fill(0);
+        return Err(format!("el Home: de {} no se prepara: {}", aj.usuario, x));
+    }
+    // 4. Las cuentas: solo la suya, administradora.
+    fs.tx(|tx| poner_fichero(tx, &camino_usuarios, &usuarios, Some((1, 1)), 0o644)).map_err(|x| format!("{}: {}", camino_usuarios, x))?;
+    fs.tx(|tx| poner_fichero(tx, &camino_grupos, &grupos, Some((1, 1)), 0o644)).map_err(|x| format!("{}: {}", camino_grupos, x))?;
+    e(&format!("ajustes: la cuenta {} (usuario {}), administradora; las de la imagen ({}), fuera", aj.usuario, uid, viejas.join(", ")));
+    Ok(codigo)
+}
+
 /// Lo que ve el instalador, en texto.
 /// Lo que hay: con `pi` (el pendrive trae ARRANQUE.PI), primero la línea "máquina: Raspberry Pi 5 ..." (la ventana
 /// `instalar` la mira para ofrecer que DashOS arranque por omisión).
@@ -638,8 +788,9 @@ fn hacer_plan(lista: &mut [(String, DiscoCanal)], arranque: &[u8; 16], pi: bool,
     Ok(plan::texto(&p, &v))
 }
 
-/// Aplica el plan en texto. Devuelve el registro.
-fn instalar(lista: &mut [(String, DiscoCanal)], vivo: &Vivo, variables: Option<u32>, hipervisor: Option<u32>, texto: &str) -> Result<String, String> {
+/// Aplica el plan en texto y, si vienen, los ajustes del primer arranque (S56: con la contraseña de la cuenta nueva).
+/// Devuelve el registro (y, con una cuenta nueva, la línea de su código de recuperación, que no va al disco).
+fn instalar(lista: &mut [(String, DiscoCanal)], vivo: &Vivo, variables: Option<u32>, hipervisor: Option<u32>, texto: &str, ajustes: Option<(instalador::ajustes::Ajustes, Vec<u8>)>) -> Result<String, String> {
     let mut registro = String::new();
     let p = plan::leer(texto)?;
     let (nombre, d) = lista.iter_mut().find(|(n, _)| *n == p.disco).ok_or("el disco del plan no está")?;
@@ -653,6 +804,34 @@ fn instalar(lista: &mut [(String, DiscoCanal)], vivo: &Vivo, variables: Option<u
         let _ = writeln!(registro, "NO SE ACABÓ: {}", m);
         println!("  [instalador] no se acabó: {}", m);
     }
+    // S56, paso 1a: los ajustes del primer arranque, en el sistema recién copiado.
+    let mut codigo = None;
+    let r = match (r, ajustes) {
+        (Ok(()), Some((aj, mut clave))) => {
+            let _ = writeln!(registro, "# Ajustes del primer arranque (sin la contraseña):\n{}", aj.texto(None).trim_end());
+            let mut apuntar = |l: &str| {
+                println!("  [instalador] {}", l);
+                let _ = writeln!(registro, "{}", l);
+                progreso(Some(l), 0, 0);
+            };
+            apuntar("ajustes: idioma, teclado, zona, cuenta y nombre del equipo");
+            let hecho = poner_ajustes(d, p.dashos.0, p.dashos.1, &aj, &clave, &mut apuntar);
+            clave.fill(0);
+            core::hint::black_box(&clave);
+            match hecho {
+                Ok(c) => {
+                    apuntar("ajustes puestos");
+                    codigo = Some(c);
+                    Ok(())
+                }
+                Err(m) => {
+                    apuntar(&format!("ajustes: no se acabaron: {}", m));
+                    Err(format!("instalado, pero la cuenta no se hizo ({}): al arrancar se pedirá crear la primera", m))
+                }
+            }
+        }
+        (r, _) => r,
+    };
     // El registro, en el disco nuevo (si lo hay ya; si no, se queda en la respuesta y en la consola).
     let ts = d.tam_sector() as u64;
     if r.is_ok() || r.as_ref().is_err_and(|m| m.starts_with("instalado")) {
@@ -662,7 +841,13 @@ fn instalar(lista: &mut [(String, DiscoCanal)], vivo: &Vivo, variables: Option<u
         }
     }
     let _ = ts;
-    r.map(|_| registro)
+    r.map(|_| {
+        if let Some(mut c) = codigo {
+            let _ = writeln!(registro, "{}{}", LINEA_CODIGO, core::str::from_utf8(&c).unwrap_or(""));
+            c.fill(0);
+        }
+        registro
+    })
 }
 
 fn principal() -> u64 {
@@ -707,7 +892,16 @@ fn principal() -> u64 {
                 Err(m) => r = Err(m),
             }
         }
-        match r.and_then(|_| instalar(&mut lista, &vivo, variables, hipervisor, &texto)) {
+        // S56: un plan sin manos puede llevar detrás los ajustes del primer arranque (las pruebas del banco).
+        let ajustes = match texto.find(MARCA_AJUSTES) {
+            Some(i) => {
+                let a = instalador::ajustes::Ajustes::leer(&texto[i + MARCA_AJUSTES.len()..]);
+                texto.truncate(i);
+                a
+            }
+            None => None,
+        };
+        match r.and_then(|_| instalar(&mut lista, &vivo, variables, hipervisor, &texto, ajustes)) {
             Ok(_) => println!("  [instalador] SIN MANOS: instalado"),
             Err(m) => println!("  [instalador] SIN MANOS: no instalado: {}", m),
         }
@@ -753,7 +947,15 @@ fn principal() -> u64 {
             (-1, String::new())
         } else {
             let entrada = unsafe { core::slice::from_raw_parts(VA_TEXTO as *const u8, largo) };
-            let entrada = String::from(core::str::from_utf8(entrada).unwrap_or(""));
+            let mut entrada = String::from(core::str::from_utf8(entrada).unwrap_or(""));
+            // S56: lo que trae puede llevar la contraseña de la cuenta nueva: fuera de la memoria compartida ya.
+            unsafe { core::ptr::write_bytes(VA_TEXTO as *mut u8, 0, largo) };
+            // Y separado del plan: el plan es lo que se confirmó; los ajustes, lo que se pone en el sistema nuevo.
+            let ajustes_texto = entrada.find(MARCA_AJUSTES).map(|i| {
+                let a = String::from(&entrada[i + MARCA_AJUSTES.len()..]);
+                entrada.truncate(i);
+                a
+            });
             let r = match orden {
                 VER => Ok(texto_ver(&mut lista, &vivo.arranque, !vivo.arranque_pi.is_empty())),
                 PLAN => hacer_plan(&mut lista, &vivo.arranque, !vivo.arranque_pi.is_empty(), &entrada, &mut azar),
@@ -766,7 +968,16 @@ fn principal() -> u64 {
                                 PROGRESO.store(true, core::sync::atomic::Ordering::Relaxed);
                             }
                         }
-                        let r = instalar(&mut lista, &vivo, variables, hipervisor, &entrada);
+                        let ajustes = match ajustes_texto.as_deref().map(instalador::ajustes::Ajustes::leer) {
+                            Some(None) => None,
+                            Some(a) => a,
+                            None => None,
+                        };
+                        let r = if ajustes_texto.is_some() && ajustes.is_none() {
+                            Err(String::from("los ajustes del primer arranque no se entienden: no se ha tocado nada"))
+                        } else {
+                            instalar(&mut lista, &vivo, variables, hipervisor, &entrada, ajustes)
+                        };
                         if PROGRESO.swap(false, core::sync::atomic::Ordering::Relaxed) {
                             dashos::memoria_quitar(VA_PROGRESO);
                         }
@@ -776,7 +987,7 @@ fn principal() -> u64 {
                         Err(String::from("sin la confirmación de un administrador para este plan"))
                     };
                     ultimo = match &r {
-                        Ok(t) => t.clone(),
+                        Ok(t) => String::from(t.split(LINEA_CODIGO).next().unwrap_or("")),
                         Err(m) => m.clone(),
                     };
                     r
@@ -784,6 +995,9 @@ fn principal() -> u64 {
                 REGISTRO => Ok(ultimo.clone()),
                 _ => Err(String::from("orden desconocida")),
             };
+            if let Some(mut a) = ajustes_texto {
+                unsafe { a.as_bytes_mut() }.fill(0);
+            }
             match r {
                 Ok(t) => (0, t),
                 Err(m) => (-2, m),
