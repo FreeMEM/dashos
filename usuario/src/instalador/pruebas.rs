@@ -7,9 +7,15 @@
 
 extern crate alloc;
 
+#[path = "ajustes.rs"]
+#[allow(dead_code)]
+mod ajustes;
 #[path = "aplicar.rs"]
 #[allow(dead_code)]
 mod aplicar;
+#[path = "../cuentas.rs"]
+#[allow(dead_code)]
+mod cuentas;
 #[path = "disco.rs"]
 #[allow(dead_code)]
 mod disco;
@@ -1179,4 +1185,147 @@ fn aplicar_gpt_encoger_ext4() {
 fn o_u32(s: &mut [u8], o: usize, bits: u32) {
     let v = disco::u32_en(s, o) | bits;
     disco::poner_u32(s, o, v);
+}
+
+// S56, paso 1a: lo del primer arranque (idioma, teclado, zona, la primera cuenta y el nombre del equipo).
+
+const ZONAS_PRUEBA: &[&str] = &["UTC", "Europe/Madrid", "Europe/London", "Atlantic/Canary", "America/Argentina/Buenos_Aires"];
+
+fn ajustes_ana() -> ajustes::Ajustes {
+    let mut a = ajustes::Ajustes::para("español", 12345);
+    a.completo = String::from("Ana García");
+    a.usuario = String::from("ana");
+    a
+}
+
+#[test]
+fn primer_arranque_lo_de_serie() {
+    let a = ajustes::Ajustes::para("español", 7);
+    assert_eq!((a.teclado.as_str(), a.zona.as_str()), ("es", "Europe/Madrid"));
+    let e = ajustes::Ajustes::para("english", 7);
+    assert_eq!((e.teclado.as_str(), e.zona.as_str()), ("us", "Europe/London"));
+    assert_eq!(ajustes::zona_por_idioma("klingon"), "UTC");
+    // La lista de idiomas: el de serie primero, los de los catálogos detrás, sin repetir ni nombres que no valen.
+    assert_eq!(ajustes::idiomas(&["español", "english", "español", "../x", ""]), vec!["english", "español"]);
+    assert_eq!(ajustes::nombre_idioma("español"), "Español");
+    assert!(ajustes::TECLADOS.iter().map(|t| t.0).eq(["es", "us", "gb", "de", "fr"]));
+}
+
+#[test]
+fn primer_arranque_nombre_del_equipo() {
+    let p = ajustes::equipo_propuesto(0xdead_beef);
+    assert!(p.starts_with("dashos-") && p.len() == 11 && ajustes::equipo_valido(&p), "{}", p);
+    assert_ne!(ajustes::equipo_propuesto(1), ajustes::equipo_propuesto(2));
+    for bueno in ["dashos-k3f9", "a", "pc-de-ana", &"x".repeat(63)] {
+        assert!(ajustes::equipo_valido(bueno), "{}", bueno);
+    }
+    for malo in ["", "-pc", "pc-", "pc de ana", "pc_ana", "pc.local", "señal", &"x".repeat(64)] {
+        assert!(!ajustes::equipo_valido(malo), "{}", malo);
+    }
+    assert_eq!(ajustes::equipo_normal("  PC-Ana "), "pc-ana");
+}
+
+#[test]
+fn primer_arranque_cuenta_y_claves() {
+    use ajustes::Mal;
+    let vacia = cuentas::Cuentas::vacia();
+    assert_eq!(ajustes::comprobar_cuenta(&vacia, "", "Ana"), Err(Mal::UsuarioVacio));
+    assert_eq!(ajustes::comprobar_cuenta(&vacia, "  ", "Ana"), Err(Mal::UsuarioVacio));
+    assert_eq!(ajustes::comprobar_cuenta(&vacia, "ana", "Ana García"), Ok(()));
+    assert_eq!(ajustes::comprobar_cuenta(&vacia, "1ana", ""), Err(Mal::Cuenta(cuentas::Fallo::NombreMalo)));
+    assert_eq!(ajustes::comprobar_cuenta(&vacia, "ana garcía", ""), Err(Mal::Cuenta(cuentas::Fallo::NombreMalo)));
+    assert_eq!(ajustes::comprobar_cuenta(&vacia, "root", ""), Err(Mal::Cuenta(cuentas::Fallo::Reservado)));
+    assert_eq!(ajustes::comprobar_cuenta(&vacia, "ana", "a:b"), Err(Mal::Cuenta(cuentas::Fallo::CompletoMalo)));
+    // Repetido: contra las que ya hay (en la Bienvenida puede haberlas), sin distinguir mayúsculas.
+    let (ya, _, _) = cuentas::Cuentas::leer(b"Ana:1000:1000:Ana:Ana:activa\n", b"admin:10:Ana\n");
+    assert_eq!(ajustes::comprobar_cuenta(&ya, "ANA", ""), Err(Mal::Cuenta(cuentas::Fallo::YaExiste)));
+    assert_eq!(ajustes::comprobar_claves(b"corta", b"corta"), Err(Mal::ClaveCorta));
+    assert_eq!(ajustes::comprobar_claves(b"una larga", b"otra larga"), Err(Mal::ClavesDistintas));
+    assert_eq!(ajustes::comprobar_claves(b"clave de ana", b"clave de ana"), Ok(()));
+    // El nombre de usuario que se propone.
+    assert_eq!(ajustes::usuario_propuesto("Ana García"), "ana");
+    assert_eq!(ajustes::usuario_propuesto("Íñigo"), "inigo");
+    assert_eq!(ajustes::usuario_propuesto("  Ñu "), "nu");
+    assert_eq!(ajustes::usuario_propuesto("123"), "");
+    assert_eq!(ajustes::usuario_propuesto("Root"), "");
+}
+
+#[test]
+fn primer_arranque_comprobar_todo() {
+    use ajustes::Mal;
+    let a = ajustes_ana();
+    assert_eq!(a.comprobar(ZONAS_PRUEBA), Ok(()));
+    let mut b = a.clone();
+    b.teclado = String::from("dvorak");
+    assert_eq!(b.comprobar(ZONAS_PRUEBA), Err(Mal::Teclado));
+    let mut b = a.clone();
+    b.zona = String::from("Mars/Olympus");
+    assert_eq!(b.comprobar(ZONAS_PRUEBA), Err(Mal::Zona));
+    let mut b = a.clone();
+    b.equipo = String::from("pc de ana");
+    assert_eq!(b.comprobar(ZONAS_PRUEBA), Err(Mal::Equipo));
+    let mut b = a.clone();
+    b.idioma = String::from("../x");
+    assert_eq!(b.comprobar(ZONAS_PRUEBA), Err(Mal::Idioma));
+    let mut b = a.clone();
+    b.usuario = String::new();
+    assert_eq!(b.comprobar(ZONAS_PRUEBA), Err(Mal::UsuarioVacio));
+    // La búsqueda de zonas.
+    assert_eq!(ajustes::buscar_zonas(ZONAS_PRUEBA, "mad"), vec!["Europe/Madrid"]);
+    assert_eq!(ajustes::buscar_zonas(ZONAS_PRUEBA, "EUROPE"), vec!["Europe/Madrid", "Europe/London"]);
+    assert_eq!(ajustes::buscar_zonas(ZONAS_PRUEBA, "buenos aires"), vec!["America/Argentina/Buenos_Aires"]);
+    assert_eq!(ajustes::buscar_zonas(ZONAS_PRUEBA, "").len(), ZONAS_PRUEBA.len());
+    assert!(ajustes::buscar_zonas(ZONAS_PRUEBA, "xyz").is_empty());
+    assert_eq!(ajustes::nombre_zona("America/Argentina/Buenos_Aires"), "Buenos Aires (America/Argentina)");
+    assert_eq!(ajustes::nombre_zona("UTC"), "UTC");
+}
+
+#[test]
+fn primer_arranque_texto_ida_y_vuelta() {
+    let a = ajustes_ana();
+    let t = a.texto(Some(b"clave: de\nAna \xff"));
+    assert!(!t.contains("clave: de"), "la contraseña va en hexadecimal: {}", t);
+    let (b, clave) = ajustes::Ajustes::leer(&t).unwrap();
+    assert_eq!(b, a);
+    assert_eq!(clave, b"clave: de\nAna \xff");
+    // Sin contraseña (el resumen, el registro): no la lleva.
+    let (_, sin) = ajustes::Ajustes::leer(&a.texto(None)).unwrap();
+    assert!(sin.is_empty());
+    // Falta un ajuste, sobra uno, se repite o la contraseña no es hexadecimal: no vale.
+    assert!(ajustes::Ajustes::leer("idioma english\n").is_none());
+    assert!(ajustes::Ajustes::leer(&(a.texto(None) + "otro x\n")).is_none());
+    assert!(ajustes::Ajustes::leer(&(a.texto(None) + "zona UTC\n")).is_none());
+    assert!(ajustes::Ajustes::leer(&(a.texto(None) + "clave zz\n")).is_none());
+    assert!(ajustes::Ajustes::leer(&(a.texto(None) + "clave abc\n")).is_none());
+}
+
+#[test]
+fn primer_arranque_lo_que_se_escribe() {
+    let a = ajustes_ana();
+    let f: std::collections::BTreeMap<&str, String> = a.ficheros_sistema().into_iter().map(|(c, d)| (c, String::from_utf8(d).unwrap())).collect();
+    assert_eq!(f["Prefs/timezone"], "Europe/Madrid\n");
+    assert_eq!(f["Prefs/Env-Archive/Sys/teclado"], "es\n");
+    assert!(f["Prefs/Network/hostname"].starts_with("dashos-"));
+    let locale = &f["Prefs/Env-Archive/Sys/locale"];
+    assert!(locale.contains("languages = español\n") && locale.contains("country = españa\n"), "{}", locale);
+    assert_eq!(ajustes::idioma_de_locale(locale.as_bytes()), "español");
+    assert_eq!(ajustes::idioma_de_locale(b"# nada\n"), "english");
+    assert_eq!(ajustes::idioma_de_locale(b"languages = , english\n"), "english");
+    assert_eq!(ajustes::teclado_de(b"gb\n"), Some("gb"));
+    assert_eq!(ajustes::teclado_de(b"xx\n"), None);
+    // La cuenta, en su volumen: su idioma.
+    assert_eq!(a.ficheros_cuenta(), vec![("Prefs/Env-Archive/Sys/locale", locale.clone().into_bytes())]);
+    // Las cuentas: solo la nueva, administradora, con su volumen de su nombre; nada de la contraseña.
+    let (u, g, uid) = a.cuentas().unwrap();
+    let (u, g) = (String::from_utf8(u).unwrap(), String::from_utf8(g).unwrap());
+    assert_eq!(uid, 1000);
+    assert!(u.ends_with("\nana:1000:1000:Ana García:ana:activa\n"), "{}", u);
+    assert!(g.ends_with("\nadmin:10:ana\n"), "{}", g);
+    assert!(!u.contains("Ana:") && !u.contains("Carla"));
+    let (c, informe, _) = cuentas::Cuentas::leer(u.as_bytes(), g.as_bytes());
+    assert_eq!((c.todas().count(), informe.malas, c.es_admin(1000)), (1, 0, true));
+    // Lo que hay en la imagen (Ana y Carla, y las líneas rotas del disco de pruebas): sus volúmenes, para borrarlos.
+    let imagen = b"# cabecera\nAna:1000:1000:Ana:Ana:activa\nCarla:1001:1001:Carla:Carla:activa\nesto no es una cuenta\n";
+    assert_eq!(ajustes::volumenes_de(imagen), vec!["Ana", "Carla"]);
+    assert!(ajustes::volumenes_de(b"").is_empty());
 }
