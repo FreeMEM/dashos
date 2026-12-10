@@ -260,14 +260,43 @@ pub fn juntar(a: Rect, b: Rect) -> Rect {
     Rect::new(x0, y0, (a.x + a.w).max(b.x + b.w) - x0, (a.y + a.h).max(b.y + b.h) - y0)
 }
 
-/// Junta los daños para que no pasen de `max`, sin cubrir de más: primero los que se tocan o casi (a menos de 8 píxeles);
-/// si aún son muchos, los de cada banda de 64 filas que estén a menos de 96 columnas; y, si ni así, uno por banda. Las
-/// partículas dan decenas de rectángulos pequeños: uno que los cubriera todos haría componer media pantalla.
+/// Junta los daños para que no pasen de `max`, sin cubrir de más. Las partículas dan decenas de rectángulos pequeños:
+/// uno que los cubriera todos haría componer media pantalla. fondo-coste: cada vez, el par que al juntarse añade menos
+/// área (los que se pisan, primero). Antes se juntaban de golpe todos los cercanos (a menos de 96 columnas en una banda
+/// de 64 filas) y salían rectángulos grandes: con 48 luciérnagas, el compositor llegaba a componer cuatro veces lo que
+/// cambiaba. Con cientos (más de `MUCHOS_DANOS`), antes por cercanía y por bandas (`juntar_por_bandas`), que es lineal.
 pub fn juntar_danos(mut v: Vec<Rect>, max: usize) -> Vec<Rect> {
     v.retain(|r| !r.vacio());
     if v.len() <= max {
         return v;
     }
+    if v.len() > MUCHOS_DANOS {
+        v = juntar_por_bandas(v, MUCHOS_DANOS);
+    }
+    let area = |r: Rect| r.w as i64 * r.h as i64;
+    let coste = |a: Rect, b: Rect| area(juntar(a, b)) - area(a) - area(b);
+    while v.len() > max.max(1) {
+        let mut mejor = (i64::MAX, 0, 1);
+        for i in 0..v.len() {
+            for j in i + 1..v.len() {
+                let c = coste(v[i], v[j]);
+                if c < mejor.0 {
+                    mejor = (c, i, j);
+                }
+            }
+        }
+        let b = v.swap_remove(mejor.2);
+        v[mejor.1] = juntar(v[mejor.1], b);
+    }
+    v
+}
+
+/// Lo más que junta `juntar_danos` par a par (el coste crece con el cubo).
+const MUCHOS_DANOS: usize = 96;
+
+/// Junta los daños hasta `max` deprisa: primero los que se tocan o casi (a menos de 8 píxeles); si aún son muchos, los
+/// de cada banda de 64 filas que estén a menos de 96 columnas; y, si ni así, uno por banda.
+pub(crate) fn juntar_por_bandas(mut v: Vec<Rect>, max: usize) -> Vec<Rect> {
     let cerca = |a: &Rect, b: &Rect, h: i32, w: i32| a.x - w < b.x + b.w && b.x - w < a.x + a.w && a.y - h < b.y + b.h && b.y - h < a.y + a.h;
     for (h, w) in [(8, 8), (64, 96)] {
         let mut hecho = true;

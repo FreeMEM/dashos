@@ -586,6 +586,20 @@ fn juntar_danos_sin_cubrir_de_mas() {
             assert!(j.iter().any(|d| d.contiene(x, y)));
         }
     }
+    // fondo-coste: 44 luciérnagas en una franja de 1920 × 546 (las de la mitad de abajo de la pantalla, en movimiento:
+    // de 15 a 26 píxeles de lado): juntas, menos de dos veces y media su área y menos de la mitad que antes (por bandas).
+    for semilla in 1..20 {
+        let mut z = Azar(semilla);
+        let v: Vec<Rect> = (0..44).map(|_| Rect::new(z.hasta(1900) as i32, z.hasta(530) as i32, 15 + z.hasta(12) as i32, 15 + z.hasta(12) as i32)).collect();
+        let area: i64 = v.iter().map(|r| (r.w * r.h) as i64).sum();
+        let suma = |j: &[Rect]| j.iter().map(|r| (r.w * r.h) as i64).sum::<i64>();
+        let (nuevo, viejo) = (juntar_danos(v.clone(), 32), super::juntar_por_bandas(v.clone(), 32));
+        assert!(nuevo.len() <= 32);
+        assert!(suma(&nuevo) < area * 5 / 2 && suma(&nuevo) * 2 < suma(&viejo), "semilla {}: área {} nuevo {} bandas {}", semilla, area, suma(&nuevo), suma(&viejo));
+        for r in &v {
+            assert!(nuevo.iter().any(|d| d.cruce(*r) == *r), "semilla {}: {:?} sin cubrir", semilla, r);
+        }
+    }
     // Hostil: mil iguales, vacíos, y un tope de 1.
     let mil = alloc::vec![Rect::new(5, 5, 3, 3); 1000];
     assert_eq!(juntar_danos(mil, 4), alloc::vec![Rect::new(5, 5, 3, 3)]);
