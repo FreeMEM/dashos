@@ -286,6 +286,10 @@ impl Salida {
     /// `frame` (si no espera ya uno).
     fn mandar(&mut self, c: &mut crate::ventana_cliente::Cliente, danos: &[Rect], con_aviso: bool, avisos: &mut Avisos) {
         let mut e = Escritor::new();
+        // fondo-coste: los commits de todas las franjas, juntos y aparte, en un mensaje de canal propio. El compositor
+        // compone tras cada mensaje del canal (de 256 bytes): con cada commit en el trozo de su franja, componía una vez
+        // por franja, dos cuadros por cada uno del fondo a 1920 x 1080 (lo vio el usuario).
+        let mut commits = Escritor::new();
         for f in &mut self.franjas {
             let r = Rect::new(0, f.y, self.ancho, f.alto);
             let suyos: Vec<Rect> = danos.iter().map(|d| d.cruce(r)).filter(|d| !d.vacio()).collect();
@@ -305,9 +309,10 @@ impl Salida {
                 f.aviso = id;
                 e.empezar(f.sup, wl_surface::req::FRAME).uint(id).fin();
             }
-            e.empezar(f.sup, wl_surface::req::COMMIT).fin();
+            commits.empezar(f.sup, wl_surface::req::COMMIT).fin();
         }
         c.mandar(&e);
+        c.mandar(&commits);
         if con_aviso {
             self.esperando_desde = dashos::ahora_us().max(1);
         }
