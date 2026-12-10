@@ -83,6 +83,18 @@ pub struct Entrada {
     pub comentario: String,
 }
 
+/// Por qué el compositor no dio una tecla rápida, en el idioma de la persona (FKey y Exchange). El de
+/// `wayland::atajos::Motivo::texto` es el del registro del compositor, que no se traduce.
+pub fn texto_motivo(m: wayland::atajos::Motivo) -> &'static str {
+    use wayland::atajos::Motivo;
+    match m {
+        Motivo::NoVale => tr(499, "not valid: it takes Ctrl, Alt and a key (or a function key alone)"),
+        Motivo::Reservado => tr(500, "the system uses it"),
+        Motivo::Ocupado => tr(501, "another one has it"),
+        Motivo::Demasiados => tr(502, "too many"),
+    }
+}
+
 /// Lo que dice un estado del servicio de archivos (o de los nombres), para el usuario.
 pub fn texto_error(e: i32) -> &'static str {
     match e {

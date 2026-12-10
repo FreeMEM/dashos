@@ -915,3 +915,69 @@ MSG_468 (468//)
 {} {}: set and saved in {}
 MSG_469 (469//)
 {} {}: set (not saved)
+MSG_470 (470//)
+New Tab
+MSG_471 (471//)
+Ctrl+Shift+T
+MSG_472 (472//)
+Split Vertically
+MSG_473 (473//)
+Ctrl+Shift+E
+MSG_474 (474//)
+Split Horizontally
+MSG_475 (475//)
+Ctrl+Shift+O
+MSG_476 (476//)
+Close Pane
+MSG_477 (477//)
+Ctrl+Shift+W
+MSG_478 (478//)
+Edit
+MSG_479 (479//)
+Copy
+MSG_480 (480//)
+Ctrl+Shift+C
+MSG_481 (481//)
+Paste
+MSG_482 (482//)
+Ctrl+Shift+V
+MSG_483 (483//)
+Clear Screen
+MSG_484 (484//)
+ (disabled)
+MSG_485 (485//)
+No commodities running
+MSG_486 (486//)
+Enable
+MSG_487 (487//)
+Disable
+MSG_488 (488//)
+Show
+MSG_489 (489//)
+With a click|With a double click
+MSG_490 (490//)
+Bring to front (ClickToFront)
+MSG_491 (491//)
+No|Yes
+MSG_492 (492//)
+Activate the window under the mouse (AutoPoint)
+MSG_493 (493//)
+the program is missing
+MSG_494 (494//)
+the key combination is not understood
+MSG_495 (495//)
+too many keys
+MSG_496 (496//)
+{}, line {}: {}
+MSG_497 (497//)
+without the permission to use system-wide hotkeys ({})
+MSG_498 (498//)
+Keys that start programs
+MSG_499 (499//)
+not valid: it takes Ctrl, Alt and a key (or a function key alone)
+MSG_500 (500//)
+the system uses it
+MSG_501 (501//)
+another one has it
+MSG_502 (502//)
+too many

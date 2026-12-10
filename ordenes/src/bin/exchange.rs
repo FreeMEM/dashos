@@ -142,7 +142,7 @@ fn principal() -> u64 {
                 for (_, comb, estado) in &c.atajos {
                     match Motivo::de_numero(*estado) {
                         None => di!(o, "    {}\n", comb),
-                        Some(m) => di!(o, "    {}: {} ({})\n", comb, ordenes::tr(221, "no"), m.texto()),
+                        Some(m) => di!(o, "    {}: {} ({})\n", comb, ordenes::tr(221, "no"), ordenes::texto_motivo(m)),
                     }
                 }
             }
@@ -233,11 +233,11 @@ mod ventana {
             .iter()
             .map(|c| {
                 let teclas: Vec<&str> = c.atajos.iter().filter(|a| a.2 == 0).map(|a| a.1.as_str()).collect();
-                let t = alloc::format!("{}{}{}{}", c.nombre, if c.activa { "" } else { " (desactivada)" }, if teclas.is_empty() { "" } else { " · " }, teclas.join(", "));
+                let t = alloc::format!("{}{}{}{}", c.nombre, if c.activa { "" } else { ordenes::tr(484, " (disabled)") }, if teclas.is_empty() { "" } else { " · " }, teclas.join(", "));
                 t.replace('|', "/")
             })
             .collect();
-        if f.is_empty() { String::from("No hay commodities en marcha") } else { f.join("|") }
+        if f.is_empty() { String::from(ordenes::tr(485, "No commodities running")) } else { f.join("|") }
     }
 
     /// Lo de la elegida: qué hace, su programa y las teclas que no consiguió.
@@ -245,7 +245,7 @@ mod ventana {
         let Some(c) = c else { return String::new() };
         let mut s = alloc::format!("{} ({})", if c.descripcion.is_empty() { &c.titulo } else { &c.descripcion }, c.programa);
         for (_, comb, estado) in c.atajos.iter().filter(|a| a.2 != 0) {
-            s.push_str(&alloc::format!(" · {}: no ({})", comb, Motivo::de_numero(*estado).map_or("", |m| m.texto())));
+            s.push_str(&alloc::format!(" · {}: {} ({})", comb, ordenes::tr(221, "no"), Motivo::de_numero(*estado).map_or("", ordenes::texto_motivo)));
         }
         s
     }
@@ -277,13 +277,13 @@ mod ventana {
         let texto = a.crear(Texto, &[(atr::TEXTO, Valor::Texto(detalle(todas.first()))), (atr::ESTILO, Valor::Int(2))]);
         let orden = a.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new()))]);
         let mut botones = Vec::new();
-        for (t, que) in [("Activar", "activar"), ("Desactivar", "desactivar"), ("Enseñar", "ensenar"), ("Quitar", "quitar")] {
+        for (t, que) in [(ordenes::tr(486, "Enable"), "activar"), (ordenes::tr(487, "Disable"), "desactivar"), (ordenes::tr(488, "Show"), "ensenar"), (ordenes::tr(110, "Remove"), "quitar")] {
             let b = a.crear(Boton, &[(atr::TEXTO, Valor::Texto(t.into())), (atr::ESTILO, Valor::Int(1))]);
             a.notificar(b, atr::CLIC, Cuando::Igual(Valor::Bool(true)), orden, atr::TEXTO, Que::Fijo(Valor::Texto(que.into())));
             botones.push(b);
         }
-        let clic = a.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto("Con un clic|Con doble clic".into())), (atr::VALOR, Valor::Int(ajustes[0] as i64)), (atr::ETIQUETA, Valor::Texto("Traer al frente (ClickToFront)".into()))]);
-        let auto = a.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto("No|Sí".into())), (atr::VALOR, Valor::Int(ajustes[1] as i64)), (atr::ETIQUETA, Valor::Texto("Activar la ventana bajo el ratón (AutoPoint)".into()))]);
+        let clic = a.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(ordenes::tr(489, "With a click|With a double click").into())), (atr::VALOR, Valor::Int(ajustes[0] as i64)), (atr::ETIQUETA, Valor::Texto(ordenes::tr(490, "Bring to front (ClickToFront)").into()))]);
+        let auto = a.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(ordenes::tr(491, "No|Yes").into())), (atr::VALOR, Valor::Int(ajustes[1] as i64)), (atr::ETIQUETA, Valor::Texto(ordenes::tr(492, "Activate the window under the mouse (AutoPoint)").into()))]);
         let raiz = Hijo::Columna(alloc::vec![
             Hijo::Obj(titulo),
             Hijo::Obj(lista_),

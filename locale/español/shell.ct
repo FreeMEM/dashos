@@ -1373,3 +1373,102 @@ MSG_468
 MSG_469
 {} {}: puesto (sin guardar)
 ; {} {}: set (not saved)
+MSG_470
+Pestaña nueva
+; New Tab
+MSG_471
+Ctrl+Mayús+T
+; Ctrl+Shift+T
+MSG_472
+Partir en vertical
+; Split Vertically
+MSG_473
+Ctrl+Mayús+E
+; Ctrl+Shift+E
+MSG_474
+Partir en horizontal
+; Split Horizontally
+MSG_475
+Ctrl+Mayús+O
+; Ctrl+Shift+O
+MSG_476
+Cerrar el panel
+; Close Pane
+MSG_477
+Ctrl+Mayús+W
+; Ctrl+Shift+W
+MSG_478
+Editar
+; Edit
+MSG_479
+Copiar
+; Copy
+MSG_480
+Ctrl+Mayús+C
+; Ctrl+Shift+C
+MSG_481
+Pegar
+; Paste
+MSG_482
+Ctrl+Mayús+V
+; Ctrl+Shift+V
+MSG_483
+Borrar la pantalla
+; Clear Screen
+MSG_484
+ (desactivada)
+;  (disabled)
+MSG_485
+No hay commodities en marcha
+; No commodities running
+MSG_486
+Activar
+; Enable
+MSG_487
+Desactivar
+; Disable
+MSG_488
+Enseñar
+; Show
+MSG_489
+Con un clic|Con doble clic
+; With a click|With a double click
+MSG_490
+Traer al frente (ClickToFront)
+; Bring to front (ClickToFront)
+MSG_491
+No|Sí
+; No|Yes
+MSG_492
+Activar la ventana bajo el ratón (AutoPoint)
+; Activate the window under the mouse (AutoPoint)
+MSG_493
+falta el programa
+; the program is missing
+MSG_494
+la combinación no se entiende
+; the key combination is not understood
+MSG_495
+demasiadas teclas
+; too many keys
+MSG_496
+{}, línea {}: {}
+; {}, line {}: {}
+MSG_497
+sin el permiso de usar teclas rápidas en todo el sistema ({})
+; without the permission to use system-wide hotkeys ({})
+MSG_498
+Teclas que lanzan programas
+; Keys that start programs
+MSG_499
+no vale: lleva Ctrl, Alt y una tecla (o es una de función sola)
+; not valid: it takes Ctrl, Alt and a key (or a function key alone)
+MSG_500
+es del sistema
+; the system uses it
+MSG_501
+la tiene otra
+; another one has it
+MSG_502
+demasiadas
+; too many
