@@ -46,7 +46,7 @@ DESTINO = "x86_64-unknown-none" if os.environ.get("DASHOS_ARQ") == "x86_64" else
 # solo sirve a las pruebas (ficheros de muestra, cosas rotas a propósito, lo de la otra usuaria, el daño de A10). Las
 # pruebas siguen con el disco entero. `USO_FUERA` es lo que no puede estar en él (lo mira `--comprobar-uso`).
 USO = os.environ.get("DASHOS_DISCO") == "uso"
-USO_FUERA = ["LEEME.txt", "Imagenes/", "DeCarla/", "Pruebas/", "Wallpapers/rota.png", "Wallpapers/enorme.png", "S/Prueba-Shell",
+USO_FUERA = ["Work/Repos/", "LEEME.txt", "Imagenes/", "DeCarla/", "Pruebas/", "Wallpapers/rota.png", "Wallpapers/enorme.png", "S/Prueba-Shell",
              "Prefs/Env-Archive/Desktop/control-center", "Locale/Catalogs/español/rota.catalog",
              "Locale/Catalogs/español/ajena.catalog", "Packages/Paq/Almacen/letras/", "Packages/Paq/Cerrojo",
              "State/Services/caja-amiga/C/viejo", "State/Services/caja-amiga/C/saludo",
@@ -685,7 +685,7 @@ PRUEBA_SHELL = "\n".join([
     "Execute Packages:Saludo/Saludo",
     "paq info saludo",
     "paq update",
-    "Copy SYS:Work/Repos/prueba-2/#? Work:Repos/prueba/aarch64-dashos QUIET",
+    f"Copy SYS:Work/Repos/prueba-2/#? Work:Repos/prueba/{repo_paq.ARQ} QUIET",
     "paq update",
     "paq upgrade",
     "Execute Packages:Saludo/Saludo",
@@ -1112,7 +1112,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         gen3 = subprocess.run([ver, disco, desde, "Packages/Paq/Generaciones/3"], capture_output=True).stdout.decode(errors="replace")
         if "Package: saludo 1.0-1 prueba explicit\n" not in gen3 or "Package: letras 1.0-1 prueba dependency\n" not in gen3:
             fallos.append(f"Packages/Paq/Generaciones/3: {gen3!r}")
-        ix = subprocess.run([ver, disco, desde, "Work/Repos/prueba/aarch64-dashos/index.gz"], capture_output=True).stdout
+        ix = subprocess.run([ver, disco, desde, f"Work/Repos/prueba/{repo_paq.ARQ}/index.gz"], capture_output=True).stdout
         ix2 = subprocess.run([ver, disco, desde, "Work/Repos/prueba-2/index.gz"], capture_output=True).stdout
         if not ix or ix != ix2:
             fallos.append("Work/Repos/prueba: el índice no es el de la serie 2")
@@ -1199,8 +1199,12 @@ with tempfile.TemporaryDirectory() as t:
         f.write("Topaz 8\n")
     # S13: `Prefs/Network` (hosts y el servidor de hora, que es el vecino de la prueba) y la zona horaria (`Prefs/timezone`;
     # hasta S53, paso 6a, `Prefs/Network` y `Prefs/zona`).
+    # En el de usar, sin lo del vecino de la prueba (rama `paq-red`): el registro iba a 10.0.2.53, que en la red de
+    # usuario de QEMU no contesta, y la pila se quedaba preguntando por él (ARP) sin llegar a los demás. Sin esos
+    # ficheros, la hora es la de serie (pool.ntp.org) y el registro no sale.
     os.makedirs(os.path.join(raiz, "Prefs", "Network"))
-    for nombre, texto in (("Network/hosts", RED_HOSTS), ("Network/hora", RED_HORA), ("Network/registro", RED_REGISTRO), ("timezone", ZONA)):
+    red_prueba = () if USO else (("Network/hosts", RED_HOSTS), ("Network/hora", RED_HORA), ("Network/registro", RED_REGISTRO))
+    for nombre, texto in red_prueba + (("timezone", ZONA),):
         with open(os.path.join(raiz, "Prefs", *nombre.split("/")), "w") as f:
             f.write(texto)
     os.makedirs(os.path.join(raiz, "Programs"))
@@ -1271,8 +1275,12 @@ with tempfile.TemporaryDirectory() as t:
     os.chmod(caja, 0o700)
     # S8 (rama `paq`): el repositorio de pruebas (`tools/repo_paq.py`, en `Work/Repos`), la lista y la clave
     # (`State/Paq`), y `Packages/` con lo que deja una transacción cortada.
-    # En el de usar no hay transacción cortada (el repositorio de pruebas se queda: aún no hay otro).
-    repo_paq.hacer(raiz)
+    # En el de usar no hay transacción cortada ni repositorio de pruebas: el de serie es el de Hangar, por http (rama
+    # `paq-red`, lo pidió el usuario), con su clave de índice.
+    if USO:
+        repo_paq.hangar(raiz)
+    else:
+        repo_paq.hacer(raiz)
     if not USO:
         os.makedirs(os.path.join(raiz, *PAQUETES_CORTADO.split("/")))
         with open(os.path.join(raiz, *PAQUETES_CORTADO.split("/"), "abc"), "wb") as f:
