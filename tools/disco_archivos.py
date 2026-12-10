@@ -919,8 +919,6 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         "State/Services/caja-maquina/ cajón",
         "State/Services/centro/ cajón",
         "State/Services/caja-linux/ cajón",
-        # S56, paso 1a: el de la ventana "Instalar DashOS" (su raíz 0, vacía: lee su idioma del disco).
-        "State/Services/instalar/ cajón",
         # kit-c: el catálogo de la prueba de las ventanas de Dash, si se compiló (`make kit-c`, con Dash), en su cajón.
         *([] if not os.path.exists(CATALOGO_DASH) else [
             f"{DASH_VENTANA}/ cajón", f"{DASH_VENTANA}/Locale/ cajón", f"{DASH_VENTANA}/Locale/Catalogs/ cajón",
