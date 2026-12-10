@@ -5215,11 +5215,12 @@ impl Vigila {
     }
 }
 
-/// Unos textos de la ventana en el idioma en uso, para el registro: el título, una categoría y la suma "System (N)" del
-/// monitor (que sale del catálogo del kit).
+/// Unos textos de la ventana en el idioma en uso, para el registro: el título, una categoría, y la suma "System (N)" y la
+/// caja Amiga del monitor (que salen del catálogo del kit).
 fn lo_que_se_ve() -> String {
     let suma = monitor::Entrada { marca: 0, cpu_us: 0, memoria: 0, uid: 0, gid: 0, clase: monitor::M_SISTEMA, cuantos: 3, nombre: String::new(), escritorio: false };
-    alloc::format!("{}; {}; {}", tr(96, "Settings"), nombre_categoria(5), suma.visto())
+    let caja = monitor::Entrada { clase: monitor::M_CAJA_AMIGA, cuantos: 0, ..suma.clone() };
+    alloc::format!("{}; {}; {}; {}", tr(96, "Settings"), nombre_categoria(5), suma.visto(), caja.visto())
 }
 
 /// Algo cambió en `ENV:` (o es hora de reintentar vigilarlo): pide los avisos, vuelve a vigilar lo que falte, y aplica el
