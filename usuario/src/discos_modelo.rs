@@ -18,6 +18,9 @@
 //! - **El ratón encima**: la capa de estado de Material (8 %) se enciende, y el icono crece un poco.
 //! - **Un clic**: la onda de Material desde donde se pulsó (450 ms, se apaga al final).
 //!
+//! S59 (lo pidió el usuario): la persona puede moverlo y cambiarle el tamaño con Amiga. Con un tamaño suyo (`fijo`), el
+//! panel mide eso: las tarjetas, de su ancho, y caben las que quepan en su alto, de arriba abajo; las demás no salen.
+//!
 //! Los valores que se animan van de 0 a 1000 (milésimas); el muelle puede pasarse un poco (el rebote).
 
 extern crate alloc;
@@ -188,8 +191,14 @@ pub struct Panel {
     pub elegido: Option<String>,
     /// El alto de la pantalla que se puede usar (para no salirse).
     pub alto_pantalla: i32,
+    /// S59: el ancho y el alto que eligió la persona (moviéndolo con Amiga), si los eligió.
+    pub fijo: Option<(i32, i32)>,
     puesto: bool,
 }
+
+/// S59: lo menos y lo más que mide el panel con un tamaño elegido.
+pub const MINIMO: (i32, i32) = (160, 96);
+pub const MAXIMO: (i32, i32) = (600, 4320);
 
 fn muelle_presencia(aj: &Discos, entra: bool) -> Muelle {
     let d = if aj.animaciones { muelle::media_ms(muelle::BASE_MS) * 2 } else { 0 };
@@ -212,17 +221,27 @@ fn ir(m: &mut Muelle, v: i32) {
 impl Panel {
     pub fn nuevo(aj: Discos, alto_pantalla: i32) -> Panel {
         let entrada = Muelle::preset(Preset::Expresivo, if aj.animaciones { muelle::media_ms(muelle::BASE_MS) * 2 } else { 0 });
-        Panel { aj, tarjetas: Vec::new(), entrada, encima: None, elegido: None, alto_pantalla: alto_pantalla.max(0), puesto: false }
+        Panel { aj, tarjetas: Vec::new(), entrada, encima: None, elegido: None, alto_pantalla: alto_pantalla.max(0), fijo: None, puesto: false }
     }
 
     pub fn m(&self) -> Medidas {
-        medidas(&self.aj)
+        let mut m = medidas(&self.aj);
+        if let Some((w, _)) = self.fijo {
+            m.ancho = w.clamp(MINIMO.0, MAXIMO.0);
+        }
+        m
     }
 
-    /// Las tarjetas que caben en `alto_pantalla` (al menos una).
+    /// S59: el alto elegido por la persona, recortado.
+    fn alto_fijo(&self) -> Option<i32> {
+        self.fijo.map(|f| f.1.clamp(MINIMO.1, MAXIMO.1))
+    }
+
+    /// Las tarjetas que caben en `alto_pantalla` (al menos una); con un tamaño elegido, en su alto.
     pub fn caben(&self) -> usize {
         let m = self.m();
-        let libre = self.alto_pantalla - 2 * m.margen - 2 * m.relleno - m.cabecera + m.hueco;
+        let alto = self.alto_fijo().map_or(self.alto_pantalla - 2 * m.margen, |h| h);
+        let libre = alto - 2 * m.relleno - m.cabecera + m.hueco;
         ((libre / (m.tarjeta + m.hueco)).max(1) as usize).min(MAX_TARJETAS)
     }
 
@@ -357,6 +376,9 @@ impl Panel {
     /// El alto que tiene que tener la superficie: con todas las tarjetas enteras, también las que salen. Solo cambia al
     /// cambiar las tarjetas (no a cada cuadro).
     pub fn alto_superficie(&self) -> i32 {
+        if let Some(h) = self.alto_fijo() {
+            return h;
+        }
         let m = self.m();
         let n = self.tarjetas.len().max(1) as i32;
         2 * m.relleno + m.cabecera + n * (m.tarjeta + m.hueco) - m.hueco
@@ -369,6 +391,9 @@ impl Panel {
 
     /// El alto del panel ahora (con las tarjetas a medias).
     pub fn alto_panel(&self) -> i32 {
+        if let Some(h) = self.alto_fijo() {
+            return h;
+        }
         let m = self.m();
         let n: i32 = self.tarjetas.iter().map(|t| self.alto_tarjeta(t)).sum();
         (2 * m.relleno + m.cabecera + n - m.hueco).max(2 * m.relleno + m.cabecera)
@@ -422,6 +447,8 @@ impl Panel {
         let hs = self.alto_superficie();
         let h = 2 * m.relleno + m.cabecera + n * (m.tarjeta + m.hueco) - m.hueco;
         let y0 = match self.aj.altura {
+            // S59: con un tamaño elegido, de arriba abajo.
+            _ if self.fijo.is_some() => 0,
             Altura::Arriba => 0,
             Altura::Centro => (hs - h) / 2,
             Altura::Abajo => hs - h,
@@ -778,6 +805,42 @@ mod pruebas {
                 }
             }
         }
+    }
+
+    /// S59: con el tamaño que eligió la persona, el panel mide eso, las tarjetas van de arriba abajo con su ancho, y
+    /// caben las que quepan (las demás no salen). Tamaños absurdos se recortan.
+    #[test]
+    fn con_un_tamano_elegido() {
+        let mut aj = Discos::de_serie();
+        aj.altura = Altura::Abajo;
+        let mut p = Panel::nuevo(aj, 560);
+        p.fijo = Some((400, 200));
+        let c = p.poner(&de_siempre());
+        let m = p.m();
+        assert_eq!(m.ancho, 400);
+        // 200 - 2 × 8 - 32 + 4 = 156: dos tarjetas de 60 + 4.
+        assert_eq!(p.caben(), 2);
+        assert_eq!(c.fuera, 2);
+        assert_eq!((p.ancho_superficie(), p.alto_superficie(), p.alto_panel()), (400, 200, 200));
+        let mut ahora = 0;
+        asentar(&mut p, &mut ahora);
+        assert_eq!(p.caja_panel(), Caja { x: 0, y: 0, w: 400, h: 200 });
+        assert_eq!(p.caja_final(0), Some(Caja { x: 8, y: 40, w: 384, h: 60 }));
+        assert_eq!(p.cajas()[1].1, Caja { x: 8, y: 104, w: 384, h: 60 });
+        // Más alto: caben todas.
+        p.fijo = Some((400, 600));
+        let c = p.poner(&de_siempre());
+        assert_eq!(c.fuera, 0);
+        assert_eq!(p.tarjetas.len(), 4);
+        // Absurdos: al mínimo y al máximo.
+        p.fijo = Some((-5, i32::MAX));
+        assert_eq!((p.m().ancho, p.alto_superficie()), (MINIMO.0, MAXIMO.1));
+        p.fijo = Some((i32::MAX, 0));
+        assert_eq!((p.m().ancho, p.alto_superficie()), (MAXIMO.0, MINIMO.1));
+        assert_eq!(p.caben(), 1);
+        // Sin tamaño, como siempre.
+        p.fijo = None;
+        assert_eq!(p.m().ancho, 248);
     }
 
     #[test]
