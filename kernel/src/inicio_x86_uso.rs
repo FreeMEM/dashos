@@ -32,9 +32,9 @@ pub(super) static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("comprobador", programa!("comprobador"), &[], &["disco", "archivos", "comprobar"]),
     ("eco", programa!("eco"), &[], &["eco"]),
     ("sesiones", programa!("sesiones"), &[("plazo", PLAZO), ("hipervisor", MAQUINAS)], &["archivos", "eco", "sesiones", "comprobar"]),
-    // S8: el servicio de paquetes, el único que escribe en `Packages:` (como en `inicio.rs`).
-    ("paq", programa!("paq"), &[], &["archivos", "paq"]),
     ("red", programa!("red"), &[], &["archivos", "red", "red-estado", "red-escuchar"]),
+    // S8: el servicio de paquetes, el único que escribe en `Packages:` (como en `inicio.rs`): tras `red`, con su llave.
+    ("paq", programa!("paq"), &[], &["archivos", "paq", "red"]),
     ("virtio-red", programa!("virtio-red"), &[("dma-vred", PERMISO_DMA), ("virtio-red", REGISTROS), ("vred-cfg", REGISTROS), ("virtio-red", INTERRUPCION | OPCIONAL)], &["red"]),
     ("fondo", programa!("fondo"), &[], &["ventanas", "archivos", "sesiones", "red-estado", "fondo"]),
     ("centro", programa!("centro"), &[], &["ventanas", "sesiones", "fondo", "centro", "archivos"]),

@@ -219,10 +219,6 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // eco y 6 su canal.
     #[cfg(feature = "virt")]
     ("sesiones", programa!("sesiones"), &[("plazo", PLAZO), ("hipervisor", MAQUINAS)], &["archivos", "eco", "sesiones", "comprobar"]),
-    // S8 (rama `paq`): el servicio de paquetes, el único que escribe en `Packages:`. Nombra "paq" antes que nadie (lo
-    // sirve); `sesiones` recibe de `inicio` una copia sin marca, y nadie más. Sus llaves: 1 archivos y 2 su canal.
-    #[cfg(feature = "virt")]
-    ("paq", programa!("paq"), &[], &["archivos", "paq"]),
     // Quien hace de `guardian` en la prueba de U3: pide entrar con una contraseña mala y con la buena, y salir.
     // Un programa con permiso para `eco` (U4): lo pide a `sesiones`, lo usa, renuncia y comprueba que ya no sirve.
     // Quien atiende las preguntas al usuario (U4): `sesiones` le pregunta si un programa puede usar un servicio.
@@ -235,6 +231,14 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // del servicio. Y es cliente de "archivos": lee `Prefs/Network` (hosts y el servidor de hora). Sus llaves: 1 archivos, 2
     // red, 3 red-estado, 4 red-escuchar y 5 a 7 las copias para escribirse.
     ("red", programa!("red"), &[], &["archivos", "red", "red-estado", "red-escuchar"]),
+    // S8 (rama `paq`): el servicio de paquetes, el único que escribe en `Packages:`. Nombra "paq" antes que nadie (lo
+    // sirve); `sesiones` recibe de `inicio` una copia sin marca, y nadie más. Rama `paq-red`: va tras `red`, que sirve
+    // "red", y lleva su llave (baja de los repositorios `http://`; lo pidió el usuario). Busca sus llaves por su nombre
+    // ("archivos", "paq", "red"): los números van en el orden en que salen los canales en esta lista.
+    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga")))]
+    ("paq", programa!("paq"), &[], &["archivos", "paq", "red"]),
+    #[cfg(all(feature = "virt", any(feature = "paula", feature = "carga")))]
+    ("paq", programa!("paq"), &[], &["archivos", "paq"]),
     #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga")))]
     ("virtio-red", programa!("virtio-red"), &[("dma-vred", PERMISO_DMA), ("virtio-red", REGISTROS), ("vred-cfg", REGISTROS), ("virtio-red", INTERRUPCION | OPCIONAL)], &["red"]),
     // C3: el fondo de escritorio, una capa de fondo con la imagen de `SYS:Wallpapers` o del `Home:` (poder de escritorio). Nombra "fondo" antes

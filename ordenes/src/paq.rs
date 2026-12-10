@@ -27,6 +27,10 @@ use crate::{Archivos, Orden, Sistema, di, tr, trf};
 
 use crate::opciones::{self as op, Opcion, Suborden};
 
+/// La red, para los repositorios `http://`.
+#[path = "paq_red.rs"]
+pub mod red;
+
 /// S54: las subórdenes y las opciones, al estilo de apt (`paq install --home x`). De aquí salen el reparto y la ayuda.
 /// Los nombres, en inglés, como las demás órdenes del Shell (lo pidió el usuario, 2026-12-09); lo que dice, en el
 /// idioma del sistema.
@@ -122,6 +126,10 @@ impl Disco for Sistema {
 
     fn hora(&mut self) -> Option<u64> {
         hora_s()
+    }
+
+    fn bajar(&mut self, url: &str, tope: usize) -> Result<Vec<u8>, paq::http::Error> {
+        red::bajar(url, tope)
     }
 }
 
@@ -781,9 +789,11 @@ fn hacer_tanda(s: &mut Sistema, texto: &str, quien: &str) -> Result<u32, Fallo> 
     r
 }
 
-/// El servicio `paq`: llave 1, el servicio de archivos (raíz 0, `Packages`, para leer y escribir; raíz 1, el disco,
-/// para leer: `SYS:`); llave 2, su canal, que solo tiene `sesiones`.
-pub fn servicio(archivos: u32, canal: u32) -> u64 {
+/// El servicio `paq`: `archivos`, la llave del servicio de archivos (raíz 0, `Packages`, para leer y escribir; raíz 1,
+/// el disco, para leer: `SYS:`); `canal`, la de su canal, que solo tiene `sesiones`; `red`, la del servicio de red, si
+/// la hay (para los repositorios `http://`).
+pub fn servicio(archivos: u32, canal: u32, red_: Option<u32>) -> u64 {
+    red::poner_llave(red_);
     let Some(fs) = Archivos::abrir_por(archivos) else {
         // Sin disco (o sin `Packages` en él) no hay nada que hacer; pero no se acaba, para que `inicio` no lo relance
         // una y otra vez: se queda contestando que no a lo que llegue.

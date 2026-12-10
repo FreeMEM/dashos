@@ -23,7 +23,16 @@ Lo hostil: `fuera` (una ruta con `..`), `absoluto` (una ruta que empieza por `/`
 `imposible` (pide un paquete que no existe), `circulo-a` y `circulo-b` (se piden el uno al otro) y `ajeno` (en el
 repositorio mal firmado).
 
-Uso: repo_paq.py DESTINO
+En el disco de usar (`hangar`), en vez de todo eso: el repositorio `main` de Hangar (por http) y su clave de índice
+(la pública, de `http://hangar.freemem.space/repo/main/keys`). Y con DASHOS_PAQ_LOCAL=URL, además un repositorio
+`local` en esa dirección, con la clave de pruebas: el de `servir`.
+
+`servir DIR PAQ...` (rama `paq-red`): un repositorio `local` en DIR para servirlo por http (`python3 -m http.server`):
+los `.paq` dados (de Hangar, o cualquiera del formato 2) y su índice, firmado con la clave de pruebas.
+
+La arquitectura, la de la imagen: `aarch64-dashos`, o `x86_64-dashos` con DASHOS_ARQ=x86_64.
+
+Uso: repo_paq.py DESTINO | repo_paq.py servir DIR PAQ...
 """
 import gzip
 import hashlib
@@ -35,7 +44,7 @@ import tarfile
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives import serialization
 
-ARQ = "aarch64-dashos"
+ARQ = "x86_64-dashos" if os.environ.get("DASHOS_ARQ") == "x86_64" else "aarch64-dashos"
 # Las semillas de las claves de pruebas (no valen para nada más).
 SEMILLA = bytes(range(1, 33))
 OTRA = bytes(range(101, 133))
@@ -158,5 +167,68 @@ def hacer(destino):
             f"Repository: {repo}\nUse: index\nKey: {publica(clave).hex()}\n").encode())
 
 
+# El repositorio `main` de Hangar y su clave de índice (la pública; la privada es de Hangar y nunca está aquí).
+HANGAR_URL = "http://hangar.freemem.space/repo/main"
+HANGAR_INDICE = "9f17dd187c0a2cba9b43e32a2fbc4525aa60ac746b9eb84767fc22ad4b7d505f"
+HANGAR_RESPUESTAS = "4b5e83e8e3bd9c068be0c6e024361e0fa437f648b2655bfcd73b839200d4f744"
+
+
+def hangar(destino):
+    """La lista y las claves del disco de usar: Hangar (y el repositorio `local` de DASHOS_PAQ_LOCAL, si se da)."""
+    paq = os.path.join(destino, "State", "Paq")
+    lista = ("# Los repositorios de Paq (S8). Añadir o quitar uno es acción de administrador.\n"
+             f"Repository: main\nUrl: {HANGAR_URL}\nPriority: 50\nProtected: no\n")
+    for uso, clave_ in (("index", HANGAR_INDICE), ("response", HANGAR_RESPUESTAS)):
+        escribir(os.path.join(paq, "Claves", "main" if uso == "index" else "main-respuestas"), (
+            f"# La clave de {'índice' if uso == 'index' else 'respuestas'} del repositorio main de Hangar ({HANGAR_URL}/keys).\n"
+            f"Repository: main\nUse: {uso}\nKey: {clave_}\n").encode())
+    local = os.environ.get("DASHOS_PAQ_LOCAL")
+    if local:
+        lista += f"\nRepository: local\nUrl: {local}\nPriority: 60\nProtected: no\n"
+        clave = Ed25519PrivateKey.from_private_bytes(SEMILLA)
+        escribir(os.path.join(paq, "Claves", "local"), (
+            "# La clave de pruebas de DashOS para el repositorio local de la prueba: solo vale para las pruebas.\n"
+            f"Repository: local\nUse: index\nKey: {publica(clave).hex()}\n").encode())
+    escribir(os.path.join(paq, "Repositorios"), lista.encode())
+
+
+def manifiesto(datos):
+    """Los campos del manifiesto (`<nombre>.readme` en la raíz) de un `.paq`."""
+    with tarfile.open(fileobj=io.BytesIO(gzip.decompress(datos))) as t:
+        m = next(i for i in t.getmembers() if i.isfile() and "/" not in i.name and i.name.endswith(".readme"))
+        texto = t.extractfile(m).read().decode()
+    campos = {}
+    for linea in texto.split("\n\n")[0].splitlines():
+        if ":" in linea and not linea.startswith((" ", "\t")):
+            k, v = linea.split(":", 1)
+            campos.setdefault(k.strip(), []).append(v.strip())
+    return campos
+
+
+def servir(dir_, paqs):
+    """El repositorio `local` en DIR: los `.paq` y su índice firmado con la clave de pruebas."""
+    clave = Ed25519PrivateKey.from_private_bytes(SEMILLA)
+    arq = os.path.join(dir_, ARQ)
+    t = f"PKG-INDEX 2\nRepository: local\nArchitecture: {ARQ}\nSerial: 1\nExpires: 2030-01-01T00:00:00Z\n"
+    for i, ruta in enumerate(paqs):
+        datos = open(ruta, "rb").read()
+        m = manifiesto(datos)
+        if ARQ not in m.get("Architecture", [""])[0].split() and "generic" not in m.get("Architecture", [""])[0].split():
+            raise SystemExit(f"{ruta} no es para {ARQ}")
+        fichero = os.path.basename(ruta)
+        escribir(os.path.join(arq, fichero), datos)
+        t += (f"\nName: {m['Name'][0]}\nVersion: {m['Version'][0]}\nRelease: {m.get('Release', ['1'])[0]}\nId: {i + 1}\n"
+              f"Url: {fichero}\nSize: {len(datos)}\nSha256: {hashlib.sha256(datos).hexdigest()}\nInstall: {m['Install'][0]}\n"
+              f"Short: {m.get('Short', [''])[0]}\n")
+        for k in ("Requires", "Conflicts", "Provides", "Assigns"):
+            t += "".join(f"{k}: {v}\n" for v in m.get(k, []))
+    ix = gzip.compress(t.encode(), mtime=0)
+    escribir(os.path.join(arq, "index.gz"), ix)
+    escribir(os.path.join(arq, "index.gz.sig"), firma(clave, b"PKG-INDEX-2", ix))
+
+
 if __name__ == "__main__":
-    hacer(sys.argv[1])
+    if sys.argv[1] == "servir":
+        servir(sys.argv[2], sys.argv[3:])
+    else:
+        hacer(sys.argv[1])

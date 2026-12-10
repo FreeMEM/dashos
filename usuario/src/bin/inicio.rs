@@ -613,6 +613,10 @@ fn principal() -> u64 {
             // La pantalla de bloqueo y de entrada de `guardian` es de pantalla entera (8,3 MB a 1920 × 1080), con su
             // montón y la capa de las preguntas al lado.
             "guardian" => 32 << 20,
+            // S8, rama `paq-red`: el servicio de paquetes tiene en memoria el `.paq` entero y lo que lleva dentro (el
+            // titanforce de Hangar: 2,9 MB y 8,6 descomprimido), más los índices (hasta 16 MB comprimidos). Con 16 MB
+            // no cabía un paquete de verdad.
+            "paq" => 96 << 20,
             // La caja Linux (H9): la RAM de su invitado de Linux sale de su cupo, más 106 MB del servicio (tablas de la etapa
             // 2, su montón con el disco del invitado y la terminal). Se calcula con la RAM de la máquina (decisión del
             // usuario del 2026-11-12 y del 2026-11-13): 256 MB con 2 GB, 512 con 4 y 1 GB con 8 o más. Sin Linux que

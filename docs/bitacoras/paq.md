@@ -154,8 +154,10 @@ apunta; aún no se lanza).
   (`sesiones` las lee al entrar; las de todos, tras cada tanda).
 - Un programa que ya está abierto (el Shell, por ejemplo) no ve las asignaciones nuevas hasta que se abre otra vez:
   su tabla es la de cuando nació (como dice S8 de las versiones). Lo lanzado desde él las hereda de él.
-- Los repositorios por la red (`https://`), las respuestas firmadas, los deltas, el fichero `keys` con las claves raíz
-  (S8, 15/11): Paq lee repositorios en un disco, con las claves de índice en `Estado:`.
+- Los repositorios por `https://` (no hay TLS), las respuestas firmadas, los deltas, el fichero `keys` con las claves
+  raíz (S8, 15/11): Paq lee repositorios en un disco o por `http://` (2026-12-10), con las claves de índice en
+  `Estado:`. Con `--home`, el índice se baja dos veces (el plan y la transacción). El permiso de red es de "Shell"
+  entero, no de Paq.
 - Añadir y quitar repositorios y claves (acción de administrador): `Paq Repos` y `Paq Claves` solo enseñan.
 - Paquetes sueltos (un `.tar.gz` de un USB, con `PKG-FILE-2` o sin firma, el "suelto" de S6b), `Install: system` y
   `installer` (programas Amiga), variantes (`Variant:`), `Config:` (`.new`), `Hold` desde la orden, `nombre@repo`
@@ -281,3 +283,59 @@ Lo pidió el usuario: Paq con "el formato de parámetros como se hace en Linux".
 - Resultados: `make prueba`, bien; `make arranque-virt`, entera y bien a la primera (con `--comprobar`); `make
   arranque-x86`, la 1.ª se paró en "[ventana] tecla 30 recibida" (una tecla perdida, ya pasado todo Paq), la 2.ª
   entera y bien.
+
+### 2026-12-10: Paq por la red, desde Hangar (rama `paq-red`)
+
+Lo pidió el usuario: que Paq instale desde Hangar, el repositorio de paquetes del proyecto.
+
+- **La arquitectura, la de la máquina.** `paq::ARQUITECTURA` es `x86_64-dashos` en x86 y `aarch64-dashos` en ARM (y en
+  las pruebas del PC, que traen repositorios de ARM). `tools/repo_paq.py` hace el repositorio de pruebas de la
+  arquitectura de la imagen (`DASHOS_ARQ`), y el guion del Shell copia la serie 2 a su cajón.
+- **Repositorios `Url: http://...`.** Se bajan `<url>/<arquitectura>/index.gz` y su `.sig`, y la firma se comprueba con
+  las claves de `SYS:State/Paq/Claves/`, como en un disco. Cada paquete, de sus `Url:` del índice: relativas, o `http://`
+  enteras de cualquier servidor (un espejo); vale lo que dé el `Size` y el `Sha256` del índice. Un repositorio de disco
+  también puede traer copias `http://`. `https://` se rechaza en llano (sin TLS aún: la integridad la dan la firma y las
+  sumas, así que basta http).
+- **El cliente HTTP** (`paq/src/http.rs`, sin `std`): HTTP/1.1 `GET` con `Connection: close` y sin compresión;
+  `Content-Length`, por trozos o hasta el cierre; hasta 5 redirecciones a `http://`; nunca guarda más del tope (un
+  `Content-Length` mayor ni se baja). Va sobre el rasgo `Transporte`; el disco gana `bajar` (sin red, "no tiene red").
+- **La red de DashOS** (`ordenes/src/paq_red.rs`): el nombre por el resolvedor del servicio de red (había DNS: no hizo
+  falta uno propio), la conexión con `red_cliente::Conexion`, plazos (nombre 10 s, conectar 15 s, 30 s sin moverse
+  nada, 15 minutos una bajada) y los errores en llano ("el nombre ... no existe", "el servidor de nombres no contesta",
+  "no contesta o no deja conectar", "el servidor contestó 404 (no está)", "la respuesta llegó cortada", "pasa del tope
+  de N bytes", "... tardó demasiado en contestar").
+- **El permiso.** El servicio `paq` nace con la llave de "red" (va en `PROGRAMAS` tras `red`, que sirve el canal, y
+  busca sus llaves por su nombre). La orden la pide a `sesiones` solo cuando hay un repositorio `http://`: la primera
+  vez se pregunta si "Shell" puede usar la red (lo que se lanza desde el Shell lleva su ficha).
+- **De serie, Hangar.** El disco de usar trae el repositorio `main` (`http://hangar.freemem.space/repo/main`, prioridad
+  50) y sus claves públicas de índice y de respuestas, en vez del de pruebas (ya no va `Work/Repos` en él). Ninguna
+  clave privada.
+- **Un arreglo de paso.** El disco de usar llevaba `Prefs/Network` de la prueba (registro por syslog y hora a
+  10.0.2.53, y su `hosts`). En la red de usuario de QEMU nadie contesta en 10.0.2.53, y la pila preguntaba su ARP cada
+  segundo sin preguntar nunca por los demás (ni el DNS 10.0.2.3 ni la puerta 10.0.2.2): ninguna conexión salía. Visto
+  con `RED_VOLCADO=f.pcap` (nuevo en `tools/qemu_x86_a_mano.sh`). Sin esos ficheros, la hora es la de serie y el
+  registro no sale. Y otro: el servicio `paq` tenía el cupo de serie de `inicio` (16 MB) y un paquete de verdad no
+  cabía (titanforce: 2,9 MB y 8,6 descomprimido; el gzip crecía doblando hasta 17 MB): ahora 96 MB (un tope, no una
+  reserva), y `gz::descomprimir` toma la medida de la cola del gzip, sin doblar. **De fondo queda** (servicio de red, no de esta rama): una dirección de la red local que no contesta
+  deja sin ARP a las demás.
+
+Pruebas:
+
+- `cargo test` en `paq/` (47): las del cliente con un servidor de mentira (200 con largo, por trozos y hasta el cierre,
+  vacío, 404, 500, que no conecta, cortada en la cabecera, en el cuerpo y en un trozo, callada, enorme con los tres
+  modos, lo que no es HTTP, dos `Content-Length`, comprimida, otra `Transfer-Encoding`, cabecera enorme, redirecciones
+  buenas, a https, sin `Location` y en bucle; siempre cierra); las del motor con un repositorio por http (instalar,
+  índice por trozos, sin índice, sin firma, firmado con otra clave, cambiado, enorme, sin red, https, ftp, servidor que
+  no contesta, paquete cortado, más largo o cambiado, y un espejo http detrás de una copia que da 404). Y una a mano
+  con la red del PC (`PAQ_HTTP=url cargo test -- --ignored red_del_pc`): el índice y las claves de Hangar, y titanforce
+  de un `http.server`, con su SHA-256.
+- QEMU, `make -C kernel prueba-paq-red-x86` (nueva): la imagen de usar de x86 con la red de usuario de QEMU (llega a
+  Internet). Entra Ana y, en un Shell con `LOG`: `paq update` lee el índice de Hangar y el de un repositorio `local`
+  servido desde el PC (`repo_paq.py servir` con la clave de pruebas y el titanforce de x86, y `python3 -m http.server`);
+  `paq install --home titanforce` (lo baja la orden), `paq info`, y `paq install titanforce` para todos (lo baja el
+  servicio `paq`, tras la contraseña de Ana). El disco de esa prueba lleva 48 MB más: titanforce ocupa 8 instalado y el
+  de usar de serie no tiene sitio. Resultado: las dos instalaciones hechas, generación 1 en `Home:Packages` y en
+  `Packages:`, y `Packages:TitanKaizark/TitanForce` de 5.089.704 bytes (la 5.ª vuelta, entera y bien; las de antes
+  sacaron los dos arreglos de arriba).
+- `make arranque-x86`, entera y bien a la primera (el guion del Shell con el repositorio de pruebas de `x86_64-dashos`);
+  `make arranque-virt`, la 1.ª bien salvo el sonido (huecos de tiempo, con la máquina cargada), la 2.ª entera y bien.

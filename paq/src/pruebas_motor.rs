@@ -532,7 +532,7 @@ fn todas_las_copias_malas() {
     let r = Paq::nuevo().instalar(&mut m, &["letras"]);
     let Err(Fallo::Huella(q)) = &r else { panic!("{r:?}") };
     for x in ["letras 1.0 (malas/tamano.paq: da otro tamaño; ", "malas/suma.paq: da otra suma", "malas/otra.paq: da otro tamaño",
-        "malas/enorme.paq: da otro tamaño", "https://espejo.example/letras.paq: es de la red", "ftp://espejo.example/letras.paq: se sale del repositorio",
+        "malas/enorme.paq: da otro tamaño", "https://espejo.example/letras.paq: es https", "ftp://espejo.example/letras.paq: se sale del repositorio",
         "noesta.paq: no se puede leer)"]
     {
         assert!(q.contains(x), "falta «{x}» en: {q}");
@@ -548,7 +548,7 @@ fn todas_las_copias_malas() {
 fn ninguna_copia_se_puede_bajar() {
     let mut m = disco_con_copias(&|_| vec!["https://espejo.example/l.paq".into(), "SYS:State/Paq/Repositorios".into(), "noesta.paq".into()]);
     let r = Paq::nuevo().instalar(&mut m, &["letras"]);
-    assert!(matches!(&r, Err(Fallo::Paquete(n, por)) if n == "letras" && por.starts_with("https://espejo.example/l.paq: es de la red") && por.contains("se sale del repositorio")), "{r:?}");
+    assert!(matches!(&r, Err(Fallo::Paquete(n, por)) if n == "letras" && por.starts_with("https://espejo.example/l.paq: es https") && por.contains("se sale del repositorio")), "{r:?}");
     nada_de_letras(&mut m);
 }
 
@@ -569,4 +569,131 @@ fn mil_copias_o_un_tamano_enorme() {
     let x = x.clone();
     let r = traer(&mut m, &Nivel::de_todos(), &rs.fuentes[0], &x);
     assert!(matches!(&r, Err(Fallo::Huella(q)) if q == "letras 1.0"), "{:?}", r.map(|_| ()));
+}
+
+/// El repositorio de `m` (el de `REPO`), servido por http en `url` (un servidor de mentira): sus ficheros, tal cual, y
+/// la lista de repositorios con `Url: <url>`.
+fn a_la_red(m: &mut Memoria, url: &str) -> crate::http::mentira::Mentira {
+    let mut web = crate::http::mentira::Mentira::default();
+    let pre = format!("{}/aarch64-dashos/", REPO.to_lowercase());
+    for (k, n) in m.nodos.iter().filter(|(k, n)| k.starts_with(&pre) && !n.cajon) {
+        web.ok(&format!("{}/aarch64-dashos/{}", url.trim_end_matches('/'), &k[pre.len()..]), &n.datos);
+    }
+    m.nodos.retain(|k, _| !k.starts_with(&pre));
+    m.poner(config::REPOSITORIOS, Some(format!("Repository: prueba\nUrl: {url}\nPriority: 20\n").as_bytes()));
+    web
+}
+
+fn disco_en_la_red(url: &str) -> Memoria {
+    let mut m = disco();
+    let web = a_la_red(&mut m, url);
+    m.red = Some(web);
+    m
+}
+
+#[test]
+fn repositorio_por_http() {
+    let mut m = disco_en_la_red("http://repo.example:8080/main/");
+    assert_eq!(Paq::nuevo().instalar(&mut m, &["saludo"]), Ok(1));
+    assert_eq!(leeme(&m, "Saludo"), "saludo 1.1\n");
+    let pedidas = &m.red.as_ref().unwrap().pedidas;
+    for x in ["index.gz", "index.gz.sig", "saludo-1.1.paq", "letras-1.0.paq"] {
+        assert!(pedidas.contains(&format!("repo.example:8080/main/aarch64-dashos/{x}")), "{x}: {pedidas:?}");
+    }
+    // El índice por trozos (chunked) vale igual.
+    let mut m = disco_en_la_red("http://repo.example/main");
+    let web = m.red.as_mut().unwrap();
+    let k = "repo.example:80/main/aarch64-dashos/index.gz".to_string();
+    let crate::http::mentira::Contesta::Bytes(r) = web.web[&k].clone() else { panic!() };
+    let cuerpo = &r[r.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4..];
+    let mut t = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n".to_vec();
+    for c in cuerpo.chunks(100) {
+        t.extend_from_slice(format!("{:x}\r\n", c.len()).as_bytes());
+        t.extend_from_slice(c);
+        t.extend_from_slice(b"\r\n");
+    }
+    t.extend_from_slice(b"0\r\n\r\n");
+    web.web.insert(k, crate::http::mentira::Contesta::Bytes(t));
+    assert_eq!(cargar_repos(&mut m, &[]).unwrap().fuentes.len(), 1);
+}
+
+#[test]
+fn repositorio_por_http_hostil() {
+    let base = "http://repo.example/main";
+    let ix = format!("{base}/aarch64-dashos/index.gz");
+    let malo = |m: &mut Memoria| cargar_repos(m, &[]).unwrap().malos.first().map(|x| x.1.clone()).unwrap_or_default();
+    // Sin índice (404), sin firma, firma de otra clave, el índice cambiado.
+    let mut m = disco_en_la_red(base);
+    m.red.as_mut().unwrap().web.retain(|k, _| !k.ends_with("index.gz"));
+    assert_eq!(malo(&mut m), format!("no se puede bajar su índice ({ix}: el servidor contestó 404 (no está))"));
+    let mut m = disco_en_la_red(base);
+    m.red.as_mut().unwrap().web.retain(|k, _| !k.ends_with(".sig"));
+    assert_eq!(malo(&mut m), "no se puede bajar la firma de su índice (el servidor contestó 404 (no está))");
+    let mut m = disco_en_la_red(base);
+    let gz = m.red.as_ref().unwrap().web.iter().find(|(k, _)| k.ends_with("index.gz")).map(|(_, v)| v.clone()).unwrap();
+    let crate::http::mentira::Contesta::Bytes(r) = gz else { panic!() };
+    let cuerpo = r[r.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4..].to_vec();
+    m.red.as_mut().unwrap().ok(&format!("{ix}.sig"), firmar(&clave(2), firma::INDICE, &cuerpo).as_bytes());
+    assert!(malo(&mut m).contains("clave que no es de confianza"));
+    let mut m = disco_en_la_red(base);
+    let mut otro = cuerpo.clone();
+    let i = otro.len() / 2;
+    otro[i] ^= 1;
+    m.red.as_mut().unwrap().ok(&ix, &otro);
+    assert!(malo(&mut m).contains("firma de su índice no vale"));
+    // Un índice enorme no se baja entero.
+    let mut m = disco_en_la_red(base);
+    m.red.as_mut().unwrap().poner(&ix, crate::http::mentira::Contesta::Bytes(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", MAX_INDICE_GZ + 1).into_bytes()));
+    assert!(malo(&mut m).contains(&format!("pasa del tope de {MAX_INDICE_GZ} bytes")));
+    // Sin red, https, otro esquema, un servidor que no contesta.
+    let mut m = disco_en_la_red(base);
+    m.red = None;
+    assert!(malo(&mut m).contains("sin red"));
+    for (url, por) in [("https://repo.example/main", "es https"), ("ftp://repo.example/main", "solo lee repositorios en un disco o por http://"), ("http://otro.example/main", "no se pudo conectar a otro.example:80")] {
+        let mut m = disco_en_la_red(base);
+        m.poner(config::REPOSITORIOS, Some(format!("Repository: prueba\nUrl: {url}\n").as_bytes()));
+        assert!(malo(&mut m).contains(por), "{url}: {}", malo(&mut m));
+    }
+    // Un paquete cortado, más largo de lo que dice el índice, o cambiado: no se instala nada.
+    let paq = format!("{base}/aarch64-dashos/letras-1.0.paq");
+    let bueno = |m: &Memoria| {
+        let k = "repo.example:80/main/aarch64-dashos/letras-1.0.paq";
+        let crate::http::mentira::Contesta::Bytes(r) = m.red.as_ref().unwrap().web[k].clone() else { panic!() };
+        r[r.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4..].to_vec()
+    };
+    let mut m = disco_en_la_red(base);
+    let b = bueno(&m);
+    let mut r = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", b.len()).into_bytes();
+    r.extend_from_slice(&b[..b.len() / 2]);
+    m.red.as_mut().unwrap().poner(&paq, crate::http::mentira::Contesta::Bytes(r));
+    let r = Paq::nuevo().instalar(&mut m, &["letras"]);
+    assert!(matches!(&r, Err(Fallo::Paquete(n, por)) if n == "letras" && por.contains("la respuesta llegó cortada")), "{r:?}");
+    nada_de_letras(&mut m);
+    let mut m = disco_en_la_red(base);
+    let mut b = bueno(&m);
+    b.push(0);
+    m.red.as_mut().unwrap().ok(&paq, &b);
+    assert_eq!(Paq::nuevo().instalar(&mut m, &["letras"]), Err(Fallo::Huella("letras 1.0".into())));
+    nada_de_letras(&mut m);
+    let mut m = disco_en_la_red(base);
+    let mut b = bueno(&m);
+    let i = b.len() / 2;
+    b[i] ^= 1;
+    m.red.as_mut().unwrap().ok(&paq, &b);
+    assert_eq!(Paq::nuevo().instalar(&mut m, &["letras"]), Err(Fallo::Huella("letras 1.0".into())));
+    nada_de_letras(&mut m);
+}
+
+#[test]
+fn copias_por_http() {
+    // Un repositorio de disco con la copia buena en un espejo por http (absoluta), detrás de una que no está (404).
+    let mut m = disco_con_copias(&|f| vec!["http://espejo.example/no.paq".into(), format!("http://espejo.example/{f}")]);
+    let mut web = crate::http::mentira::Mentira::default();
+    let b = m.ver(&format!("{REPO}/aarch64-dashos/letras-1.0.paq")).unwrap().datos.clone();
+    web.ok("http://espejo.example/letras-1.0.paq", &b);
+    m.red = Some(web);
+    m.nodos.retain(|k, _| !k.ends_with("letras-1.0.paq"));
+    assert_eq!(Paq::nuevo().instalar(&mut m, &["letras"]), Ok(1));
+    assert_eq!(leeme(&m, "Letras"), "letras 1.0\n");
+    assert_eq!(m.red.as_ref().unwrap().pedidas, ["espejo.example:80/no.paq", "espejo.example:80/letras-1.0.paq"]);
 }

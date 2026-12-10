@@ -22,6 +22,7 @@ pub mod ficha;
 pub mod firma;
 pub mod generacion;
 pub mod gz;
+pub mod http;
 pub mod huella;
 pub mod indice;
 pub mod motor;
@@ -31,5 +32,6 @@ pub mod texto;
 
 pub use fallo::Fallo;
 
-/// La arquitectura de los paquetes nativos (formato 2, sección 3).
-pub const ARQUITECTURA: &str = "aarch64-dashos";
+/// La arquitectura de los paquetes nativos (formato 2, sección 3): la de la máquina en que corre Paq. Las pruebas del
+/// PC (`cargo test`, en x86-64) hacen como si fuera ARM, que es lo que traen sus repositorios de prueba.
+pub const ARQUITECTURA: &str = if cfg!(all(target_arch = "x86_64", not(test))) { "x86_64-dashos" } else { "aarch64-dashos" };

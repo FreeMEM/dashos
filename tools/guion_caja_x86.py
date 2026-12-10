@@ -21,6 +21,11 @@ haya compilado `make -C kernel x86-uso-imagen target/nvme-x86.img`, y sigue los 
     arrastra X1 Y1 X2 Y2       arrastra con el botón izquierdo
     sys                        abre el explorador en SYS: (doble clic en su disco del Workbench)
     cosa NOMBRE [uno]          doble clic (o uno) en NOMBRE del explorador (lo que dice de sus sitios)
+    shell                      abre el Shell desde el lanzador de la barra ("shell" e Intro) y le da el teclado
+    pregunta SEG               espera, como mucho SEG segundos, una pregunta de permisos de `guardian` y dice que
+                               siempre (Mayús+S)
+    tanda SEG CLAVE            espera, como mucho SEG segundos, una tanda de administrador de `guardian` y teclea CLAVE
+                               (con Intro)
     apagar                     apaga QEMU
 
 La salida serie queda en CARPETA/serie.txt; lo que hace el guion, en CARPETA/guion.txt. Con ACCEL=kvm si hay /dev/kvm.
@@ -162,6 +167,8 @@ qemu = subprocess.Popen(orden, env=entorno, stdout=subprocess.DEVNULL,
                         stderr=open(os.path.join(carpeta, "qemu.err"), "w"))
 apuntar(f"QEMU en marcha (proceso {qemu.pid})")
 q = Qmp(qmp_ruta)
+# Las preguntas y las tandas de `guardian` ya contestadas por el guion.
+contestadas = {"pregunta": 0, "tanda": 0}
 try:
     i = 0
     while i < len(pasos):
@@ -269,6 +276,50 @@ try:
                 time.sleep(0.05)
                 clic(*sitio)
             apuntar(f"clic en {a[0]} del explorador, en {sitio}")
+        elif o == "shell":
+            # Como `tools/guion_shell.py`: el botón del lanzador de la barra, "shell" e Intro; un clic en su título.
+            for vez in range(3):
+                bb = hasta(r"\[barra\] botones: lanzador en \((\d+), (\d+)\)", 60)
+                if not bb:
+                    break
+                abiertos = texto().count("[barra] lanzador abierto")
+                time.sleep(1)
+                clic(int(bb[-1][0]), int(bb[-1][1]))
+                fin = time.time() + 10
+                while time.time() < fin and texto().count("[barra] lanzador abierto") <= abiertos:
+                    time.sleep(0.25)
+                if texto().count("[barra] lanzador abierto") > abiertos:
+                    break
+                apuntar("el lanzador no se abre: otra vez")
+            time.sleep(0.5)
+            desde = len(texto())
+            teclear("shell")
+            hasta(r'\[barra\] busca "shell": ', 15, desde)
+            time.sleep(0.5)
+            tecla("ret")
+            if hasta(r"\[shell\] ventana en pantalla", 60, desde):
+                v = hasta(r"\[compositor\] ventana de [Ss]hell en \((-?\d+), (-?\d+)\)", 10, desde)
+                time.sleep(2)
+                if v:
+                    clic(int(v[-1][0]) + 120, max(int(v[-1][1]) - 20, 1))
+                apuntar("el Shell, abierto")
+        elif o in ("pregunta", "tanda"):
+            # La siguiente que salga (contando las ya contestadas), si sale a tiempo.
+            linea = "[guardian] pregunta en pantalla: " if o == "pregunta" else "[guardian] tanda en pantalla: "
+            fin = time.time() + float(a[0])
+            while time.time() < fin and texto().count(linea) <= contestadas[o]:
+                time.sleep(0.25)
+            if texto().count(linea) <= contestadas[o]:
+                apuntar(f"sin {o} de guardian")
+                continue
+            contestadas[o] = texto().count(linea)
+            time.sleep(1.3)
+            if o == "pregunta":
+                tecla("shift", "s")
+            else:
+                teclear(" ".join(a[1:]))
+                tecla("ret")
+            apuntar(f"{o} de guardian contestada")
         elif o == "apagar":
             break
         else:

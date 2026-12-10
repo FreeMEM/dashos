@@ -1,11 +1,14 @@
-//! Lo que Paq necesita del disco, por rutas con nombre (`Packages:Paq/Generaciones/3`). En DashOS lo da el servicio de
-//! archivos (`ordenes::paq::DiscoDashOS`); en las pruebas, `Memoria`, un disco en memoria que se puede cortar en
-//! cualquier paso (un corte de luz: desde ahí no se escribe nada más).
+//! Lo que Paq necesita del disco, por rutas con nombre (`Packages:Paq/Generaciones/3`), y de la red (`bajar`, para los
+//! repositorios `http://`). En DashOS lo da el servicio de archivos y el de red (`ordenes::paq`); en las pruebas,
+//! `Memoria`, un disco en memoria que se puede cortar en cualquier paso (un corte de luz: desde ahí no se escribe nada
+//! más), con un servidor de mentira (`http::mentira`).
 //!
 //! Los errores son los del servicio de archivos (`dashos::protocolo::archivos`).
 
 use alloc::string::String;
 use alloc::vec::Vec;
+
+use crate::http;
 
 pub const MAL_FORMADO: i32 = -1;
 pub const NO_EXISTE: i32 = -2;
@@ -40,6 +43,11 @@ pub trait Disco {
     fn libre(&mut self, ruta: &str) -> Option<u64>;
     /// La hora del calendario (segundos desde 1970), si es creíble.
     fn hora(&mut self) -> Option<u64>;
+    /// Baja `url` (`http://`) entera, si no pasa de `tope` bytes (`http::bajar`). Sin red, no.
+    fn bajar(&mut self, url: &str, tope: usize) -> Result<Vec<u8>, http::Error> {
+        let _ = (url, tope);
+        Err(http::Error::SinRed("este Paq no tiene red".into()))
+    }
 }
 
 /// `base` y `nombre` juntos: `Packages:` + `Paq` es `Packages:Paq`; `Home:Packages` + `Paq`, `Home:Packages/Paq`.
@@ -101,6 +109,8 @@ pub mod memoria {
         pub corte: Option<usize>,
         pub hora: Option<u64>,
         pub libre: u64,
+        /// La red: un servidor de mentira (sin él, no hay red).
+        pub red: Option<crate::http::mentira::Mentira>,
     }
 
     fn clave(r: &str) -> String {
@@ -249,6 +259,13 @@ pub mod memoria {
 
         fn hora(&mut self) -> Option<u64> {
             self.hora
+        }
+
+        fn bajar(&mut self, url: &str, tope: usize) -> Result<Vec<u8>, http::Error> {
+            match self.red.as_mut() {
+                Some(m) => http::bajar(m, url, tope),
+                None => Err(http::Error::SinRed("sin red".into())),
+            }
         }
     }
 

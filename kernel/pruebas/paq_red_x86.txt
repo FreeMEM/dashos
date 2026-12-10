@@ -1,0 +1,14 @@
+# Rama `paq-red` (`make -C kernel prueba-paq-red-x86`): lo que tiene que salir por la serie, en cualquier orden.
+# El índice de Hangar (http://hangar.freemem.space/repo/main), por Internet, y el del repositorio local del PC.
+[shell] Read main: series
+[shell] Read local: series 1, 1 packages.
+# Para Ana (Home:Packages): lo baja la orden `Paq`.
+[shell] Done: generation 1 of Home:Packages.
+In local: 0.4 (2907 KB): Titan Kaizark: robots gigantes en 3D
+Installed for you: 0.4 (from local), in directory TitanKaizark
+TitanKaizark/TitanForce (5089704 bytes)
+# Para todos (Packages:): lo baja el servicio `paq`, tras la contraseña de Ana.
+[guardian] tanda en pantalla: Shell pide 1
+[paq] tanda de Shell (usuario 1000): hecha, generación 1
+[shell] Done: generation 1 of Packages:.
+[shell] TitanForce

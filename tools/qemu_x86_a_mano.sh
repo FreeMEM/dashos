@@ -15,6 +15,7 @@
 #   QMP=ruta           un socket de QMP en esa ruta (para capturas y entrada por guion, `tools/x86_uso_capturas.py`).
 #   DISCO=fichero      otro disco en vez del de serie (L4: el de la caja Linux, `caja_linux_invitado.py disco-x86`).
 #   MEMORIA=4G         la RAM de la máquina (de serie, 2G; la caja Linux con Firefox pide 4G o más).
+#   RED_VOLCADO=f.pcap lo que pasa por la tarjeta de red, en ese fichero (para Wireshark o tcpdump -r).
 #
 # El ratón es una tableta USB (posición absoluta): va donde esté el del PC, sin capturarlo. El disco es una copia del de
 # serie (`target/nvme-x86.img`): lo que se haga en DashOS se pierde al volver a lanzarlo. Lo que dice DashOS por el puerto
@@ -72,4 +73,4 @@ exec qemu-system-x86_64 -name DashOS -M q35 $CPU -smp 4 -m "${MEMORIA:-2G}" \
     -device usb-tablet,bus=xhci.0,port=2 \
     -drive file="$D/disco.img",if=none,id=nv,format=raw,discard=unmap -device nvme,serial=dashos,drive=nv \
     -audiodev "${AUDIO:-pipewire}",id=snd0 $SONIDO \
-    -netdev user,id=red0 -device virtio-net-pci,netdev=red0,disable-legacy=on,mac=52:54:00:12:34:56,romfile=
+    -netdev user,id=red0 ${RED_VOLCADO:+-object filter-dump,id=volcado,netdev=red0,file="$RED_VOLCADO"} -device virtio-net-pci,netdev=red0,disable-legacy=on,mac=52:54:00:12:34:56,romfile=
