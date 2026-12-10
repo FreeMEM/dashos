@@ -2191,7 +2191,6 @@ impl<M: Memorias> Escena<M> {
         } else {
             efectos::colores_giro(&activa, self.colores_tema())
         };
-        let pixeles_giro: Vec<(Rect, Vec<u8>)> = giro.map(|g| efectos::pixeles_giro(&activa, &colores_giro, g.1, ms)).unwrap_or_default();
         // S58: de qué raíz es cada capa y cómo se pinta (el cambio de escritorio).
         let mut raiz_de: Vec<(Cliente, u32)> = Vec::new();
         let mut transformada: Vec<Option<animaciones::Transformada>> = Vec::new();
@@ -2323,12 +2322,26 @@ impl<M: Memorias> Escena<M> {
         self.sombras_antes = ahora;
         // Los daños de cada superficie, pasados a la pantalla. G3: y guardados tal cual, para el pintor que guarda copias
         // de las superficies (la GPU): solo sube lo que cambió.
+        // fondo-coste: lo que tapa seguro cada capa (`tapa_de`). El daño de una superficie no se compone bajo lo opaco de
+        // encima: con el fondo animado debajo de una ventana, su daño se compondría y se copiaría a la pantalla sin que
+        // cambie nada de lo que se ve.
+        let tapas: Vec<(usize, Rect)> = (0..capas.len())
+            .filter_map(|k| {
+                let raiz = raiz_de[k];
+                if transformada[k].is_some() || apariciones.iter().any(|a| a.ventana == Some(raiz)) {
+                    return None;
+                }
+                let recorte = recortes.iter().find(|x| (x.0..x.1).contains(&k)).map(|x| x.2);
+                Some((k, self.tapa_de(capas[k], recorte)?))
+            })
+            .collect();
         let mut danos_sup: Vec<Vec<Rect>> = Vec::with_capacity(capas.len());
-        for &(c, id, x, y) in &capas {
+        for (k, &(c, id, x, y)) in capas.iter().enumerate() {
             let mut propios = Vec::new();
             if let Some(s) = self.clientes.get_mut(&c).and_then(|cli| cli.superficies.get_mut(&id)) {
                 for d in s.danos.drain(..) {
-                    self.danos.push(Rect { x: x.saturating_add(d.x), y: y.saturating_add(d.y), w: d.w, h: d.h });
+                    let r = Rect { x: x.saturating_add(d.x), y: y.saturating_add(d.y), w: d.w, h: d.h };
+                    self.danos.extend(recortar_tapado(r, tapas.iter().filter(|t| t.0 > k).map(|t| t.1)));
                     propios.push(d);
                 }
             }
@@ -2358,6 +2371,15 @@ impl<M: Memorias> Escena<M> {
                 k += 1;
             }
         }
+        // fondo-coste: los píxeles del borde que gira, solo si algo de lo que se compone cae en él (si no, el pintor no
+        // los mira): se calculaban en cada llamada, también en las que no componen nada, y un borde de una ventana de
+        // 656 x 496 son 7.000 píxeles con su degradado.
+        let pixeles_giro: Vec<(Rect, Vec<u8>)> = match giro {
+            Some(g) if efectos::tiras_giro(g.1).iter().any(|t| danos.iter().any(|d| !t.cruce(*d).vacio())) => {
+                efectos::pixeles_giro(&activa, &colores_giro, g.1, ms)
+            }
+            _ => Vec::new(),
+        };
         // Lo que se ve de cada superficie, si algo cambió en pantalla.
         if !danos.is_empty() {
             for &(c, id, _, _) in &capas {
@@ -2529,6 +2551,25 @@ impl<M: Memorias> Escena<M> {
         }
     }
 
+    /// fondo-coste: lo que tapa seguro la capa `(c, id, x, y)`: su búfer entero si es opaco (XRGB), recortado a la marca
+    /// de su caja (`recorte`) y sin las filas de abajo con las esquinas redondeadas (las ventanas con la barra de DashOS:
+    /// el pintor no las pinta ahí). Las ARGB no tapan: el pintor mira su alfa píxel a píxel.
+    fn tapa_de(&self, (c, id, x, y): (Cliente, u32, i32, i32), recorte: Option<Rect>) -> Option<Rect> {
+        let cli = self.clientes.get(&c)?;
+        let (_, bufer) = cli.shm.pixeles(cli.superficies.get(&id)?.bufer?)?;
+        if bufer.formato != crate::shm::XRGB8888 {
+            return None;
+        }
+        let mut r = Rect { x, y, w: bufer.ancho as i32, h: bufer.alto as i32 };
+        if let Some(caja) = recorte {
+            r = r.cruce(caja);
+        }
+        if decoracion::con_barra(cli, id) {
+            r.h -= decoracion::radio_marco().min(r.w / 2).min(r.h / 2).max(0);
+        }
+        (!r.vacio()).then_some(r)
+    }
+
     /// Rama `fondos`: si la capa `k` de `capas` (de abajo arriba) es de fondo y no se ve nada de ella: la pantalla
     /// apagada o bloqueada, o tapada por lo de encima que es opaco seguro (un búfer sin alfa, o una ventana maximizada,
     /// que el kit pinta entera). Lo que queda a la vista, si es menos de 1024 píxeles (una esquina redondeada) y poco de
@@ -2562,6 +2603,26 @@ impl<M: Memorias> Escena<M> {
         let (visto, total) = (quedan.iter().map(|q| q.w as i64 * q.h as i64).sum::<i64>(), r.w as i64 * r.h as i64);
         visto < 1024 && visto * 4 < total
     }
+}
+
+/// fondo-coste: lo que queda de `r` sin lo que tapan `tapas`. Si se partiría en más de 16 trozos, se deja de recortar ahí
+/// (componer de más no pinta mal; demasiados trozos cuestan más que lo que ahorran).
+pub fn recortar_tapado(r: Rect, tapas: impl Iterator<Item = Rect>) -> Vec<Rect> {
+    let mut quedan = alloc::vec![r];
+    for t in tapas {
+        if quedan.iter().all(|q| q.cruce(t).vacio()) {
+            continue;
+        }
+        let nuevos: Vec<Rect> = quedan.iter().flat_map(|q| restar(*q, t)).collect();
+        if nuevos.len() > 16 {
+            return quedan;
+        }
+        quedan = nuevos;
+        if quedan.is_empty() {
+            break;
+        }
+    }
+    quedan
 }
 
 /// Rama `fondos`: lo que queda de `a` quitándole `b` (hasta cuatro rectángulos).

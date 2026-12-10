@@ -884,6 +884,10 @@ impl Cabezas {
     }
 }
 
+/// fondo-coste: lo más que se atiende seguido sin componer (mensajes y µs).
+const MAX_TANDA: u32 = 32;
+const MAX_TANDA_US: u64 = 4_000;
+
 fn principal() -> u64 {
     // Por UEFI, la pantalla llega como llave; si no, se pide al buzón (la Pi). El canal "ventanas" va detrás.
     let (p, ventanas) = match pantalla_uefi() {
@@ -957,6 +961,11 @@ fn principal() -> u64 {
     let mut cpu_medida = dashos::cpu_tiempo(0).max(0) as u64;
     let mut cuadros_total = 0u64;
     let mut arrastre: Option<(u64, u64)> = None;
+    // fondo-coste: los cuadros de cada 10 s, por quién los hizo componer (el programa del mensaje, o "animación").
+    let mut causas: BTreeMap<String, u64> = BTreeMap::new();
+    // fondo-coste: el mensaje leído antes de componer, y la tanda de mensajes sin componer (cuántos y desde cuándo).
+    let mut siguiente: Option<(usize, usize, u64)> = None;
+    let mut tanda = (0u32, 0u64);
     loop {
         // Un mensaje que no vale no para el compositor (M6).
         // Con algo pendiente para un cliente que no leía, se vuelve a probar a los 2 ms (E8).
@@ -972,13 +981,15 @@ fn principal() -> u64 {
         // algo se mueve o crece, más a menudo (`paso_ms`).
         let paso = escena.paso_ms();
         let espera = if escena.animando() { Some(espera.map_or(paso, |e| e.min(paso))) } else { espera };
-        let (n, k, marca) = match espera {
-            None => match dashos::servicio::recibir(ventanas, &mut buf, &mut ll) {
+        // fondo-coste: el mensaje que ya se leyó antes de componer (`siguiente`), si lo hay; si no, se espera uno.
+        let (n, k, marca) = match (siguiente.take(), espera) {
+            (Some(m), _) => m,
+            (None, None) => match dashos::servicio::recibir(ventanas, &mut buf, &mut ll) {
                 dashos::servicio::Recibido::Mensaje { n, k, marca } => (n, k, marca),
                 dashos::servicio::Recibido::Cerrado => return 0,
                 dashos::servicio::Recibido::Nada => continue,
             },
-            Some(ms) => match dashos::canal_leer_plazo(ventanas, &mut buf, &mut ll, ms as u64 * 1000) {
+            (None, Some(ms)) => match dashos::canal_leer_plazo(ventanas, &mut buf, &mut ll, ms as u64 * 1000) {
                 (n, k, marca) if n >= 0 => (n as usize, k, marca),
                 (dashos::E_CERRADO, ..) => return 0,
                 (dashos::E_PLAZO, ..) => (usize::MAX, 0, 0),
@@ -1001,6 +1012,14 @@ fn principal() -> u64 {
                     avisos.push((cl, aviso, ms));
                 });
                 c.presentar(&danos);
+                // fondo-coste: estos cuadros también cuentan en la medida (antes solo los de tras un mensaje: con el
+                // borde que gira, faltaba más de un tercio).
+                if !danos.is_empty() {
+                    medida.0 += 1;
+                    medida.1 += dashos::ahora_us() - t0;
+                    medida.2 += danos.iter().map(|r| (r.w as u64) * (r.h as u64)).sum::<u64>();
+                    *causas.entry(String::from("animación")).or_default() += 1;
+                }
                 for (cl, aviso, ms) in avisos {
                     if let Some(cli) = clientes.get_mut(&cl) {
                         escena::avisar_frame(&mut cli.con, aviso, ms);
@@ -1385,6 +1404,30 @@ fn principal() -> u64 {
                 }
             }
         }
+        // fondo-coste: si ya espera otro mensaje (los demás trozos de un mismo envío, o lo de otro programa a la vez), se
+        // atiende antes de componer: un cuadro por tanda, no uno por trozo de 256 bytes (con las luciérnagas, cinco
+        // trozos por cuadro). Como mucho `MAX_TANDA` mensajes o `MAX_TANDA_US` seguidos sin componer.
+        let ahora = dashos::ahora_us();
+        if tanda.0 == 0 {
+            tanda.1 = ahora;
+        }
+        if tanda.0 < MAX_TANDA && ahora.saturating_sub(tanda.1) < MAX_TANDA_US {
+            match dashos::canal_leer_plazo(ventanas, &mut buf, &mut ll, 1) {
+                (n, k, m) if n >= 0 => {
+                    // Lo que salió de lo atendido (Exchange, el título, los menús, el dock...), ya: en su orden con las
+                    // respuestas a lo siguiente. Si no, un `sync` de detrás contestaba antes (commodity-prueba no se
+                    // enteraba de que Exchange la desactivó).
+                    escena.reloj_ms = (dashos::ahora_us() / 1000) as u32;
+                    falta = avisar_inactividad(&mut escena, &mut clientes, &mut caidos);
+                    siguiente = Some((n as usize, k, m));
+                    tanda.0 += 1;
+                    continue;
+                }
+                (dashos::E_CERRADO, ..) => return 0,
+                _ => {}
+            }
+        }
+        tanda.0 = 0;
         // Se compone lo dañado y se avisa a quien esperaba su cuadro.
         let mut avisos = Vec::new();
         let t0 = dashos::ahora_us();
@@ -1392,6 +1435,9 @@ fn principal() -> u64 {
             avisos.push((cl, aviso, ms));
         });
         c.presentar(&danos);
+        if !danos.is_empty() {
+            *causas.entry(String::from(nombre_de(&nombres, &lanzados, marca))).or_default() += 1;
+        }
         // Lo que tarda el arranque: el primer cuadro con alguna ventana, desde el encendido (una vez).
         if !primera_ventana && !danos.is_empty() && !escena.orden.is_empty() {
             primera_ventana = true;
@@ -1428,16 +1474,22 @@ fn principal() -> u64 {
             if medida.0 > 0 {
                 // x86-gpu: y, de eso, lo que tardó la copia a las salidas (y a cuánto: MB por segundo).
                 let (us, px) = core::mem::take(&mut c.copia);
+                // fondo-coste: y quién hizo componer más (los tres primeros).
+                let mut quien: Vec<(String, u64)> = core::mem::take(&mut causas).into_iter().collect();
+                quien.sort_by(|a, b| b.1.cmp(&a.1));
+                let quien: Vec<String> = quien.iter().take(3).map(|(n, q)| alloc::format!("{} {}", n, q)).collect();
                 println!(
-                    "  [compositor] en 10 s: {} cuadros, {} ms componiendo, {} kpx; CPU {}‰ de un núcleo; copia {} ms ({} MB/s)",
+                    "  [compositor] en 10 s: {} cuadros, {} ms componiendo, {} kpx; CPU {}‰ de un núcleo; copia {} ms ({} MB/s); más: {}",
                     medida.0,
                     medida.1 / 1000,
                     medida.2 / 1000,
                     cpu.saturating_sub(cpu_medida) * 1000 / (t0 - medida.3).max(1),
                     us / 1000,
-                    px * 4 / us.max(1)
+                    px * 4 / us.max(1),
+                    quien.join(", ")
                 );
             }
+            causas.clear();
             cpu_medida = cpu;
             medida = (0, 0, 0, t0);
         }

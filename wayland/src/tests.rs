@@ -1251,6 +1251,68 @@ mod ventanas {
         assert_eq!(trozos.iter().map(|t| t.w * t.h).sum::<i32>(), 100 - 16);
     }
 
+    /// fondo-coste: el daño de una capa de fondo no se compone bajo una ventana opaca (XRGB) de encima; sin la ventana,
+    /// entero (lo vio el usuario: el fondo animado bajo un Shell se componía y se copiaba a la pantalla igual).
+    #[test]
+    fn fondo_tapado_recorta_danos() {
+        use crate::tablas::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
+        let mut escena = Escena::new(Mem::default(), 0);
+        let mut pantalla = vec![0u32; 64 * 64];
+        escena.componer(&mut pantalla, 64, 64, 64, 0, &mut |_, _, _| {});
+        let mut fondo = Conexion::new();
+        let mut e = Escritor::new();
+        e.empezar(1, wl_display::req::GET_REGISTRY).uint(2).fin();
+        e.empezar(2, wl_registry::req::BIND).uint(1).texto(Some("wl_compositor")).uint(6).uint(3).fin();
+        e.empezar(2, wl_registry::req::BIND).uint(2).texto(Some("wl_shm")).uint(1).uint(4).fin();
+        e.empezar(2, wl_registry::req::BIND).uint(5).texto(Some("zwlr_layer_shell_v1")).uint(4).uint(30).fin();
+        e.empezar(3, wl_compositor::req::CREATE_SURFACE).uint(31).fin();
+        e.empezar(30, zwlr_layer_shell_v1::req::GET_LAYER_SURFACE).uint(32).uint(31).uint(0).uint(0).texto(Some("fondo")).fin();
+        e.empezar(32, zwlr_layer_surface_v1::req::SET_ANCHOR).uint(15).fin();
+        e.empezar(32, zwlr_layer_surface_v1::req::SET_EXCLUSIVE_ZONE).int(-1).fin();
+        e.empezar(31, wl_surface::req::COMMIT).fin();
+        let ev = mandar(&mut escena, &mut fondo, 9, &e);
+        let conf = ev.iter().find(|x| (x.0, x.1) == (32, zwlr_layer_surface_v1::ev::CONFIGURE)).expect("sin configure");
+        let mut e = Escritor::new();
+        e.empezar(32, zwlr_layer_surface_v1::req::ACK_CONFIGURE).uint(u32::from_le_bytes(conf.2[..4].try_into().unwrap())).fin();
+        e.empezar(4, wl_shm::req::CREATE_POOL).uint(33).llave(72).int(64 * 64 * 4).fin();
+        e.empezar(33, wl_shm_pool::req::CREATE_BUFFER).uint(34).int(0).int(64).int(64).int(256).uint(XRGB8888).fin();
+        e.empezar(31, wl_surface::req::ATTACH).uint(34).int(0).int(0).fin();
+        e.empezar(31, wl_surface::req::COMMIT).fin();
+        mandar(&mut escena, &mut fondo, 9, &e);
+        assert!(fondo.roto.is_none(), "{:?}", fondo.roto);
+        let todo = |escena: &mut Escena<Mem>, fondo: &mut Conexion, pantalla: &mut Vec<u32>| {
+            let mut e = Escritor::new();
+            e.empezar(31, wl_surface::req::ATTACH).uint(34).int(0).int(0).fin();
+            e.empezar(31, wl_surface::req::DAMAGE_BUFFER).int(0).int(0).int(64).int(64).fin();
+            e.empezar(31, wl_surface::req::COMMIT).fin();
+            mandar(escena, fondo, 9, &e);
+            escena.componer(pantalla, 64, 64, 64, 0, &mut |_, _, _| {})
+        };
+        escena.componer(&mut pantalla, 64, 64, 64, 0, &mut |_, _, _| {});
+        assert_eq!(todo(&mut escena, &mut fondo, &mut pantalla), vec![Rect { x: 0, y: 0, w: 64, h: 64 }]);
+        // Una ventana opaca de 16 x 16 encima: lo de debajo de ella no se compone.
+        let mut a = Conexion::new();
+        abrir(&mut escena, &mut a, 1, 70);
+        escena.componer(&mut pantalla, 64, 64, 64, 0, &mut |_, _, _| {});
+        let (x, y) = escena.clientes[&1].superficies[&7].sitio.unwrap();
+        let v = Rect { x, y, w: 16, h: 16 }.cruce(Rect { x: 0, y: 0, w: 64, h: 64 });
+        assert!(!v.vacio(), "la ventana, fuera de la pantalla: {:?}", (x, y));
+        let danos = todo(&mut escena, &mut fondo, &mut pantalla);
+        assert!(danos.iter().all(|d| d.cruce(v).vacio()), "se compone bajo la ventana: {:?} y {:?}", danos, v);
+        assert_eq!(danos.iter().map(|d| d.w * d.h).sum::<i32>(), 64 * 64 - v.w * v.h, "{:?}", danos);
+        // Se va: entero otra vez.
+        escena.adios(1);
+        escena.componer(&mut pantalla, 64, 64, 64, 0, &mut |_, _, _| {});
+        assert_eq!(todo(&mut escena, &mut fondo, &mut pantalla), vec![Rect { x: 0, y: 0, w: 64, h: 64 }]);
+        // Recortar a mano: lo que se partiría en demasiados trozos deja de recortarse (y queda a la vista lo de fuera).
+        let r = |x, y, w, h| Rect { x, y, w, h };
+        assert_eq!(recortar_tapado(r(0, 0, 10, 10), [r(0, 0, 10, 5)].into_iter()), vec![r(0, 5, 10, 5)]);
+        assert!(recortar_tapado(r(0, 0, 10, 10), [r(-1, -1, 20, 20)].into_iter()).is_empty());
+        let rejilla = (0..25).map(|k| r(k % 5 * 2, k / 5 * 2, 1, 1));
+        let trozos = recortar_tapado(r(0, 0, 10, 10), rejilla);
+        assert!(trozos.len() <= 16 && trozos.iter().map(|t| t.w * t.h).sum::<i32>() > 75, "{:?}", trozos);
+    }
+
     /// Una capa de la barra: cliente `c`, objetos 30 a 34, con tamaño, anclas, zona y márgenes; si cabe en la memoria
     /// de prueba, con su búfer. Devuelve el tamaño de su configure.
     fn capa(escena: &mut Escena<Mem>, con: &mut Conexion, c: Cliente, tam: (u32, u32), anclas: u32, zona: i32, margenes: [i32; 4]) -> (u32, u32) {

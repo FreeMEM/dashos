@@ -586,10 +586,48 @@ fn juntar_danos_sin_cubrir_de_mas() {
             assert!(j.iter().any(|d| d.contiene(x, y)));
         }
     }
+    // fondo-coste: 44 luciérnagas en una franja de 1920 × 546 (las de la mitad de abajo de la pantalla, en movimiento:
+    // de 15 a 26 píxeles de lado): juntas, menos de dos veces y media su área y menos de la mitad que antes (por bandas).
+    for semilla in 1..20 {
+        let mut z = Azar(semilla);
+        let v: Vec<Rect> = (0..44).map(|_| Rect::new(z.hasta(1900) as i32, z.hasta(530) as i32, 15 + z.hasta(12) as i32, 15 + z.hasta(12) as i32)).collect();
+        let area: i64 = v.iter().map(|r| (r.w * r.h) as i64).sum();
+        let suma = |j: &[Rect]| j.iter().map(|r| (r.w * r.h) as i64).sum::<i64>();
+        let (nuevo, viejo) = (juntar_danos(v.clone(), 32), super::juntar_por_bandas(v.clone(), 32));
+        assert!(nuevo.len() <= 32);
+        assert!(suma(&nuevo) < area * 5 / 2 && suma(&nuevo) * 2 < suma(&viejo), "semilla {}: área {} nuevo {} bandas {}", semilla, area, suma(&nuevo), suma(&viejo));
+        for r in &v {
+            assert!(nuevo.iter().any(|d| d.cruce(*r) == *r), "semilla {}: {:?} sin cubrir", semilla, r);
+        }
+    }
     // Hostil: mil iguales, vacíos, y un tope de 1.
     let mil = alloc::vec![Rect::new(5, 5, 3, 3); 1000];
     assert_eq!(juntar_danos(mil, 4), alloc::vec![Rect::new(5, 5, 3, 3)]);
     assert!(juntar_danos(alloc::vec![Rect::default(); 10], 2).is_empty());
     let v: Vec<Rect> = (0..200).map(|k| Rect::new((k * 37) % 1900, (k * 91) % 1000, 5, 5)).collect();
     assert_eq!(juntar_danos(v, 1).len(), 1);
+}
+
+/// fondo-coste: el panel del monitor daña solo las filas que cambian: la primera vez y con otro alto, todas; igual, nada;
+/// como mucho 8 tiras.
+#[test]
+fn filas_cambiadas_del_panel() {
+    let (w, h) = (10usize, 30usize);
+    let mut px = alloc::vec![7u32; w * h];
+    let mut filas = Vec::new();
+    assert_eq!(filas_cambiadas(&mut filas, &px, w), alloc::vec![(0, 30)]);
+    assert!(filas_cambiadas(&mut filas, &px, w).is_empty());
+    px[3 * w + 4] = 1;
+    px[4 * w] = 1;
+    px[20 * w + 9] = 1;
+    assert_eq!(filas_cambiadas(&mut filas, &px, w), alloc::vec![(3, 2), (20, 1)]);
+    // Muchas sueltas: 8 tiras, la última hasta la que cambió más abajo.
+    for y in (0..30).step_by(2) {
+        px[y * w] ^= 2;
+    }
+    let t = filas_cambiadas(&mut filas, &px, w);
+    assert_eq!(t.len(), 8);
+    assert_eq!(t[7].0 + t[7].1, 29);
+    // Otro alto: todas.
+    assert_eq!(filas_cambiadas(&mut filas, &px[..w * 20], w), alloc::vec![(0, 20)]);
 }
