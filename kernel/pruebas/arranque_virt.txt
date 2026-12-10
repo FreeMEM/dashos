@@ -900,8 +900,9 @@ DashOS en marcha con 4 núcleos.
 # S36, decisión 1 (rama admin-desarrollo): la tanda de acciones de administrador. Lo que no es de administrador no se
 # enseña ni se hace; una buena sale entera en la ventana de `guardian`, con una contraseña (la teclea el guion), y se
 # hace en orden (comprobar sigue cuando contesta el comprobador).
+# S53: la ventana compone cada frase en el idioma de quien la lee (Ana: castellano); lo que dice por la serie, en inglés.
 ~│   [shell] Admin: no se pide nada: la línea 1 no es una acción de administrador
-~│   [guardian] tanda en pantalla: Shell pide 2 (administrador propuesto: Ana): 1. Comprobar el disco | 2. Leer el registro de todos los usuarios
+~│   [guardian] tanda en pantalla: Shell pide 2 (administrador propuesto: Ana): 1. Check the disk | 2. Read the log of all users
 ~│   [sesiones] tanda de Shell: 1 de 2, se espera al comprobador
 ~│   [shell] 1. Comprobar el disco: hecho, sin problemas
 ~│   [shell] 2. Leer el registro de todos los usuarios: hecho
@@ -915,7 +916,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [tanda] otra mientras espera la primera, -3: bien
 ~│   [tanda] se hace la tanda enseñada, no la cambiada (0 2; vivos: false true true): bien
 ~│   [tanda] colar otra detrás pide su confirmación y no se hace (-2; vivo: true): bien
-~│   [sesiones] tanda de Shell: falla la 2 de 3 (-1): Cerrar "Shell", de Ana (proceso
+~│   [sesiones] tanda de Shell: falla la 2 de 3 (-1): Close "Shell", owned by Ana (process
 ~│   [tanda] se para en la que falla (-1 1 2; vivo: false): bien
 ~│   [sesiones] tanda de Shell: no es la contraseña de un administrador; no se hace nada
 ~│   [tanda] con la contraseña mala no se hace (-2; vivo: true): bien
@@ -954,7 +955,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] cuentas de State:Accounts: 2 (2 activas), 1 grupos, 1 administradores
 ~│   [sesiones] cuentas: 4 líneas de usuarios no valen (la primera, la 4), la última cortada
 ~│   [shell] Ana               1000  Ana                      admin
-~│   [guardian] tanda en pantalla: Shell pide 2 (administrador propuesto: Ana) (y la contraseña de la cuenta nueva Berta): 1. Crear la cuenta "Berta" (Berta Gil), número 1002, con su volumen cifrado | 2. Poner a "Berta" en el grupo "fotos"
+~│   [guardian] tanda en pantalla: Shell pide 2 (administrador propuesto: Ana) (y la contraseña de la cuenta nueva Berta): 1. Create the account "Berta" (Berta Gil), number 1002, with its encrypted volume | 2. Put "Berta" in the group "fotos"
 ~│   [sesiones] cuentas: crea Berta (usuario 1002), con su volumen cifrado y su código de recuperación
 ~│   [shell] 2. Poner a "Berta" en el grupo "fotos": hecho
 ~│   [guardian] código de recuperación de Berta: visto
@@ -1001,7 +1002,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] firmamal  SYS:Work/Repos/firmamal  prioridad 10: su índice no se usa
 ~  index para prueba (prueba): La clave de pruebas de DashOS para el repositorio prueba
 ~│   [shell] saludo 1.0 (prueba): saludo 1.0, de las pruebas de Paq
-~│   [guardian] tanda en pantalla: Shell pide 2 (administrador propuesto: Ana): 1. Instalar para todos letras 1.0 (de prueba; lo necesita otro) | 2. Instalar para todos saludo 1.0 (de prueba)
+~│   [guardian] tanda en pantalla: Shell pide 2 (administrador propuesto: Ana): 1. Install for everyone letras 1.0 (from prueba; another one needs it) | 2. Install for everyone saludo 1.0 (from prueba)
 ~│   [sesiones] tanda de Shell: 1 a 2 de 2, se espera al servicio de paquetes
 # El servicio `paq` no tiene persona: el porqué, del crate `paq`, sale en inglés (S53, fase 3).
 ~│   [paq] el repositorio firmamal no se usa: its index is signed with a key that is not trusted
@@ -1020,19 +1021,19 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] Con versión nueva para todos: 1 (paq upgrade).
 # Actualizar (el repositorio publica la serie 2, con saludo 1.1), volver a la de antes (del almacén, sin bajar nada) y
 # quitar (se lleva letras, que ya no necesita nadie). Lo que se ve es lo de cada generación.
-~│   [guardian] tanda en pantalla: Shell pide 1 (administrador propuesto: Ana): 1. Actualizar para todos saludo de 1.0 a 1.1 (de prueba)
+~│   [guardian] tanda en pantalla: Shell pide 1 (administrador propuesto: Ana): 1. Upgrade for everyone saludo from 1.0 to 1.1 (from prueba)
 ~│   [shell] Hecho: generación 2 de Packages:.
 ~│   [shell] Saludo 1.1, instalado con Paq
-~│   [guardian] tanda en pantalla: Shell pide 1 (administrador propuesto: Ana): 1. Volver para todos saludo de 1.1 a 1.0
+~│   [guardian] tanda en pantalla: Shell pide 1 (administrador propuesto: Ana): 1. Roll back for everyone saludo from 1.1 to 1.0
 ~│   [shell] Hecho: generación 3 de Packages:.
 ~│   [shell] Saludo 1.0, instalado con Paq
-~│   [guardian] tanda en pantalla: Shell pide 2 (administrador propuesto: Ana): 1. Quitar para todos letras 1.0 | 2. Quitar para todos saludo 1.0
+~│   [guardian] tanda en pantalla: Shell pide 2 (administrador propuesto: Ana): 1. Remove for everyone letras 1.0 | 2. Remove for everyone saludo 1.0
 ~│   [sesiones] asignaciones de los paquetes de todos: 0 (y 0 que no valen)
 ~│   [shell] Hecho: generación 4 de Packages:.
 ~│   [shell] Packages:Saludo quitado
 ~  Volver saludo de 1.1 a 1.0: 2 paquetes
 ~  Quitar letras 1.0; Quitar saludo 1.0: 0 paquetes (en uso)
-~│   [guardian] tanda en pantalla: Shell pide 1 (administrador propuesto: Ana): 1. Borrar las versiones viejas de los paquetes de todos (menos la de ahora y la de antes)
+~│   [guardian] tanda en pantalla: Shell pide 1 (administrador propuesto: Ana): 1. Delete the old versions of everyone's packages (except the current one and the one before)
 ~│   [paq] limpio: 2 generaciones y 1 versiones fuera (0 KB)
 ~│   [shell] Hecho: limpio.
 # Lo de cada uno (Home:Packages): sin administrador, lo hace la orden (con los atajos). `--dry-run`: el plan, y nada.
@@ -1064,7 +1065,7 @@ DashOS en marcha con 4 núcleos.
 ~  Quitar circulo-a 1.0; Quitar circulo-b 1.0; Quitar letras 1.0; Quitar saludo 1.1: 0 paquetes (en uso)
 ~│   [shell] No se puede escribir en Packages:intruso: está protegido
 ~│   [shell] Delete: Packages:Paq/Generaciones/4: está protegido
-~│   [guardian] tanda en pantalla: Shell pide 1 (administrador propuesto: Ana): 1. Instalar para todos letras 1.0 (de prueba)
+~│   [guardian] tanda en pantalla: Shell pide 1 (administrador propuesto: Ana): 1. Install for everyone letras 1.0 (from prueba)
 ~│   [sesiones] tanda de Shell: no es la contraseña de un administrador; no se hace nada
 ~│   [shell] Paq: no se hace nada: no se confirmó con la contraseña de un administrador (el detalle, en Registro)
 ~  Quitar letras 1.0; Quitar saludo 1.0: 0 paquetes (en uso)
@@ -1453,6 +1454,7 @@ DashOS en marcha con 4 núcleos.
 # Caja:C/viejo (un ejecutable) tres veces: "solo esta vez", "siempre" (lo guarda `sesiones`) y la tercera ya lo
 # recuerda `sesiones` sin preguntar al usuario. tools/disco_archivos.py mira después que quedó en la versión 4, y que
 # lo borrado por el troyano está en la papelera de la caja (fuera de su alcance).
+# S53: sin nadie delante, la pregunta sale en inglés: el guion contesta con O ("Only this time") y Mayús+A ("Always").
 ~│   [caja-amiga] guardia: enlace.exe quiere cambiar "saludo" (ejecutable): se pregunta (ejec:enlace): el usuario dice no
 ~│   [guardian] la caja Amiga: ¿enlace.exe puede cambiar saludo? El usuario dice no
 ~│   [sesiones] caja-amiga pide ejec:actualiza: 0 (el usuario dice sí, solo esta vez)

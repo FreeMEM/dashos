@@ -129,6 +129,16 @@ def bloqueada(t):
 def guardian_pendiente(t):
     return not bloqueada(t) and (t.count("[guardian] pregunta en pantalla: ") > t.count("El usuario dice ") or ventana_de_guardian(t))
 
+# S53: las teclas de las preguntas de `guardian`, las de sus palabras en el idioma en que las enseña: el último que dijo
+# ("[guardian] idioma: X", que dice al cambiar, antes de pintar la pregunta) o, sin ninguno, el de serie (inglés). En
+# inglés, Mayús+Y "Yes", Mayús+A "Always" y O "Only this time"; en castellano, Mayús+S "Sí" y "Siempre" y E "Esta vez". N
+# y D, en los dos. Antes de que entre Ana, las preguntas salen en inglés (nadie delante, o Carla).
+def teclas_guardian(t):
+    import re
+    idiomas = re.findall(r"\[guardian\] idioma: (\S+)", t)
+    es = bool(idiomas) and idiomas[-1] == "español"
+    return {"si": "shift-s" if es else "shift-y", "siempre": "shift-s" if es else "shift-a", "esta_vez": "e" if es else "o", "no": "n", "detalles": "d"}
+
 GUARDIAN_EN_PANTALLA = ("[guardian] pregunta en pantalla: ", "[guardian] tanda en pantalla: ", "[guardian] confirmación en pantalla: ",
                         "[guardian] código de recuperación en pantalla: ", "[guardian] cambio de contraseña en pantalla: ")
 
@@ -415,11 +425,11 @@ while time.time() - inicio < total:
                     time.sleep(1)
                     reinicio = 0
             elif reinicio == 3 and "[guardian] confirmación en pantalla: ¿reiniciar?" in texto:
-                # Sí pide Mayúsculas y S, como los permisos (cuando su ventana tenga el teclado).
+                # Sí pide Mayúsculas y su letra, como los permisos (cuando su ventana tenga el teclado).
                 time.sleep(1.3)
                 contestando = True
                 esperar_teclado_guardian()
-                mandar("sendkey shift-s")
+                mandar("sendkey " + teclas_guardian(open(serie, errors="replace").read())["si"])
                 reinicio = 4
             time.sleep(0.25)
             continue
@@ -880,7 +890,7 @@ while time.time() - inicio < total:
                 teclear("clave de " + nueva.group(1))
             else:
                 # S8 (rama paq): a la de instalar letras para todos sola, una mala (Paq no hace nada).
-                teclear("no es esta" if tandas_vistas == 4 or "letras 1.0 (de prueba)" in linea_t else "clave de Ana")
+                teclear("no es esta" if tandas_vistas == 4 or "letras 1.0 (from prueba)" in linea_t else "clave de Ana")
             time.sleep(0.5)
             continue
         # S6b, rama cuentas: el código de recuperación de la cuenta nueva, en la ventana del sistema: Intro (con
@@ -942,7 +952,7 @@ while time.time() - inicio < total:
                 time.sleep(0.3)
                 mandar("screendump " + captura_pregunta)
             # S28: la guardia de ficheros de la caja Amiga. A `actualiza.exe` (un programa honrado que actualiza
-            # otro), "E" (solo esta vez) la primera vez y "S" (siempre) la segunda; a los virus de laboratorio, "N". Con
+            # otro), "solo esta vez" la primera vez y "siempre" la segunda; a los virus de laboratorio, "N". Con
             # CAPTURA_PREGUNTA_CAJA=fichero.ppm, la primera de actualiza.
             caja_actualiza = " quiere cambiar " in linea and "actualiza.exe" in linea
             if caja_actualiza:
@@ -956,29 +966,32 @@ while time.time() - inicio < total:
             def sigue_preguntando():
                 t = open(serie, errors="replace").read()
                 return t.count("[guardian] pregunta en pantalla: ") > t.count("El usuario dice ")
+            k = teclas_guardian(texto)
             if "¿pide " in linea:
                 time.sleep(1.3)
-                mandar("sendkey shift-s")
+                mandar("sendkey " + k["si"])
             elif "¿Shell puede usar red" in linea:
                 # P3 de POSIX (docs/POSIX_LOOP.md): `C:posix-red`, un programa de C que lanza el Shell (y que pregunta con
-                # su nombre: un ayudante lleva la identidad de quien lo lanza), pide la red y escuchar: sí (Mayús+S).
+                # su nombre: un ayudante lleva la identidad de quien lo lanza), pide la red y escuchar: sí (Mayús+S, con
+                # Ana).
                 time.sleep(1.3)
-                mandar("sendkey shift-s")
+                mandar("sendkey " + k["si"])
             elif "pregunta en pantalla: cambiar permiso: " in linea:
                 # S6b, S36: la orden `Permiso` del Shell: a `pide`, que sí; a otro, que no. La primera vez, antes, la D
                 # (los detalles: el nombre interno del permiso).
                 time.sleep(1.3)
                 globals()["cambios_vistos"] = globals().get("cambios_vistos", 0) + 1
                 if cambios_vistos == 1 and sigue_preguntando():
-                    mandar("sendkey d")
+                    mandar("sendkey " + k["detalles"])
                     time.sleep(0.5)
                 if sigue_preguntando():
                     # S6b, S36: y a `espera`, el modo de desarrollo (dar y quitar).
-                    mandar("sendkey " + ("shift-s" if " a pide " in linea or " a espera " in linea else "n"))
+                    mandar("sendkey " + (k["si"] if " a pide " in linea or " a espera " in linea else k["no"]))
             elif " quiere cambiar " in linea:
+                # Antes de que entre Ana: en inglés, O "Only this time" y Mayús+A "Always".
                 time.sleep(1.3)
                 if sigue_preguntando():
-                    mandar("sendkey " + ("n" if not caja_actualiza else "e" if actualiza_vistas == 1 else "shift-s"))
+                    mandar("sendkey " + (k["no"] if not caja_actualiza else k["esta_vez"] if actualiza_vistas == 1 else k["siempre"]))
             else:
                 mandar("sendkey s")
                 time.sleep(1.3)

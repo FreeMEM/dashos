@@ -445,11 +445,13 @@ pub const PERMISO_CAMBIAR: u32 = 83;
 /// "*codigo", con el nombre de la cuenta donde va el programa y su código de recuperación en los bytes 40 a 68, que
 /// `guardian` enseña para apuntarlo; no se contesta. En la respuesta, el dato de `crear` es el número de la cuenta.
 pub const TANDA: u32 = 120;
-/// De `guardian`: la lista de la tanda `id` en llano, para enseñarla (orden, id u32, desde u32: el byte desde el que se
-/// lee). Contesta el estado (i32), lo que mide el texto (u32), cuántos bytes van (u32), cuántas acciones hay (u32), el
+/// De `guardian`: la lista de la tanda `id`, para enseñarla (orden, id u32, desde u32: el byte desde el que se lee).
+/// Contesta el estado (i32), lo que mide el texto (u32), cuántos bytes van (u32), cuántas acciones hay (u32), el
 /// administrador que se propone (16 bytes: la persona de delante si es administradora; si no, vacío) y hasta
-/// `POR_PAGINA_TANDA` bytes del texto: una línea por acción, numerada ("2. Cerrar "espera", de Ana (proceso 65540)").
-/// A otro, -2 y nada más.
+/// `POR_PAGINA_TANDA` bytes del texto: una línea por acción, como se escribe en la lista (`tanda::Accion::linea`: "kill
+/// 65540"; la de `create`, con el número que tendrá la cuenta) y, en la de `kill`, un tabulador, el programa que se
+/// cierra, otro tabulador y la persona de quien es (sin letras de control; vacía si no es de nadie). Desde S53, la frase
+/// en llano la compone `guardian` (`tanda::Frase`), en el idioma de quien la lee. A otro, -2 y nada más.
 pub const TANDA_LISTA: u32 = 121;
 pub const POR_PAGINA_TANDA: usize = 256 - 32;
 

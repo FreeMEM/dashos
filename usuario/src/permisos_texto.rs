@@ -7,10 +7,19 @@
 //! el único que los escribe; su dueño los lee. Un fichero o un cajón que no es de `sesiones` (alguien lo cambió de
 //! sitio y puso otro, o lo hizo a mano) no se lee: así nadie se da permisos escribiendo una línea.
 //!
-//! La frase de cada permiso es la de la tabla de S6b ("Editor quiere usar la red"): la ve el usuario en la pregunta de
-//! `guardian`, en la orden `Permiso` y en Ajustes. El nombre interno va en "Detalles".
+//! La frase de cada permiso es la de la tabla de S6b ("Editor wants to use the network"): la ve el usuario en la pregunta
+//! de `guardian` y en la orden `Permission`, en su idioma (S53: el inglés aquí, y su traducción en el catálogo de quien la
+//! enseña); el registro, en inglés. El nombre interno va en "Detalles".
 //!
-//! Sin `alloc` ni nada del sistema: se prueba en el PC con `rustc --edition 2024 --test usuario/src/permisos_texto.rs`.
+//! Sin `alloc` ni nada del sistema: se prueba en el PC con `rustc --edition 2024 --test usuario/src/permisos_texto.rs`
+//! (con `traducible.rs` al lado).
+
+#[cfg(test)]
+#[path = "traducible.rs"]
+mod traducible;
+#[cfg(not(test))]
+use crate::traducible;
+use traducible::{Texto, Traductor};
 
 /// El cajón de lo concedido, desde la raíz del volumen de cada persona (`Home:Prefs/Permissions`).
 pub const CAJON_PERSONA: &str = "Prefs/Permissions";
@@ -28,81 +37,83 @@ pub const MAX_NOMBRE: usize = 16;
 pub const MAX_FICHERO: usize = 8192;
 
 /// La frase de cada permiso: lo que va tras "<programa> quiere ..." (S6b, "Lista de permisos"). Los nombres internos
-/// son los de `sesiones` (los de su tabla de servicios) y los de S6b.
-pub const FRASES: &[(&str, &str)] = &[
-    ("red", "usar la red"),
-    ("red-escuchar", "que otros equipos se conecten a este ordenador"),
-    ("camara", "usar la cámara"),
-    ("microfono", "usar el micrófono"),
-    ("ubicacion", "saber dónde estás"),
-    ("ficheros", "ver y cambiar todos tus ficheros"),
-    ("volumenes", "usar Work: y los discos que enchufes"),
-    ("plazo", "tener prioridad para que el sonido no se corte"),
-    ("ventanas", "ver tu pantalla y escribir en otras ventanas"),
-    ("inicio", "abrirse solo cuando entras"),
-    ("sonido", "sonar por los altavoces"),
-    ("avisos", "enseñarte avisos"),
-    ("maquinas", "arrancar máquinas virtuales (la caja Linux)"),
-    ("eco", "usar el servicio de prueba \"eco\""),
+/// son los de `sesiones` (los de su tabla de servicios) y los de S6b. En inglés; la traduce quien la enseña (S53).
+pub const FRASES: &[(&str, Texto)] = &[
+    ("red", tr(2001, "use the network")),
+    ("red-escuchar", tr(2002, "let other computers connect to this one")),
+    ("camara", tr(2003, "use the camera")),
+    ("microfono", tr(2004, "use the microphone")),
+    ("ubicacion", tr(2005, "know where you are")),
+    ("ficheros", tr(2006, "see and change all your files")),
+    ("volumenes", tr(2007, "use Work: and the disks you plug in")),
+    ("plazo", tr(2008, "get priority so that the sound does not cut out")),
+    ("ventanas", tr(2009, "see your screen and type into other windows")),
+    ("inicio", tr(2010, "open by itself when you sign in")),
+    ("sonido", tr(2011, "play through the speakers")),
+    ("avisos", tr(2012, "show you notifications")),
+    ("maquinas", tr(2013, "start virtual machines (the Linux box)")),
+    ("eco", tr(2014, "use the test service \"eco\"")),
     // S10, Commodities (`docs/bitacoras/commodities.md`): poderes del compositor, sin llave.
-    ("atajos", "usar teclas rápidas en todo el sistema"),
-    ("fondo", "saber cuándo no usas el ordenador y apagar la pantalla"),
-    ("commodities", "ver y manejar tus utilidades de fondo"),
+    ("atajos", tr(2015, "use shortcut keys across the whole system")),
+    ("fondo", tr(2016, "know when you are not using the computer and turn off the screen")),
+    ("commodities", tr(2017, "see and manage your background utilities")),
     // S6b, S36: el modo de desarrollo de una aplicación (no da llave: con él, abierta encerrada carga de tu capa).
-    ("desarrollo", "cargar bibliotecas, órdenes y tipos de letra de tu Home: (modo de desarrollo)"),
+    ("desarrollo", tr(2018, "load libraries, commands and fonts from your Home: (development mode)")),
 ];
 
-/// Lo que puede cambiar un programa de la caja Amiga con cada permiso sin llave (S28), en plural.
-const CLASES_CAJA: &[(&str, &str)] = &[
-    ("ejec", "programas ejecutables"),
-    ("icono", "iconos"),
-    ("guion", "guiones de arranque"),
-    ("disco", "bloques de arranque de imágenes de disco"),
+/// Lo que puede cambiar un programa de la caja Amiga con cada permiso sin llave (S28): la frase entera, con el
+/// programa en el hueco.
+const CLASES_CAJA: &[(&str, Texto)] = &[
+    ("ejec", tr(2019, "let the Amiga program \"{}\" change executable programs")),
+    ("icono", tr(2020, "let the Amiga program \"{}\" change icons")),
+    ("guion", tr(2021, "let the Amiga program \"{}\" change startup scripts")),
+    ("disco", tr(2022, "let the Amiga program \"{}\" change boot blocks of disk images")),
 ];
 
-/// La frase en llano de un permiso, para escribirla con `{}`: "usar la red", "dar órdenes a Tachyon", "que el
-/// programa de Amiga "actualiza" cambie programas ejecutables". Lo que no se conoce, "usar "<nombre>"".
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Un texto de aquí (el número lo comparten los catálogos de `guardian` y del Shell, que lo enseñan).
+const fn tr(numero: u32, ingles: &'static str) -> Texto {
+    Texto(numero, ingles)
+}
+
+/// La frase en llano de un permiso, para escribirla con `{}`: "use the network", "send commands to Tachyon", "let the
+/// Amiga program "actualiza" change executable programs". Lo que no se conoce, "use "<nombre>"". En inglés; con
+/// `traducida`, en el idioma de quien la lee.
+#[derive(Clone, Copy)]
 pub struct Frase<'a> {
-    antes: &'static str,
+    texto: Texto,
     nombre: &'a str,
-    despues: &'static str,
+    tr: Traductor,
+}
+
+impl Frase<'_> {
+    /// La misma frase, traducida con `tr` (la función `tr` del programa que la enseña).
+    pub fn traducida(self, tr: Traductor) -> Self {
+        Frase { tr, ..self }
+    }
 }
 
 impl core::fmt::Display for Frase<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(self.antes)?;
         // El nombre llega de fuera (el de un puerto ARexx o un programa 68k): sin letras de control.
-        for c in self.nombre.chars() {
-            f.write_fmt(format_args!("{}", if c.is_control() { '?' } else { c }))?;
-        }
-        f.write_str(self.despues)
+        traducible::escribir(f, self.tr, self.texto, &[&traducible::Limpio(self.nombre)])
     }
 }
 
 /// La frase de `permiso`.
 pub fn frase(permiso: &str) -> Frase<'_> {
+    let con = |texto: Texto, nombre| Frase { texto, nombre, tr: traducible::sin_traducir };
     if let Some(&(_, t)) = FRASES.iter().find(|f| f.0 == permiso) {
-        return Frase { antes: t, nombre: "", despues: "" };
+        return con(t, "");
     }
     if let Some(puerto) = permiso.strip_prefix("arexx:").filter(|p| !p.is_empty()) {
-        return Frase { antes: "dar órdenes a ", nombre: puerto, despues: "" };
+        return con(tr(2023, "send commands to {}"), puerto);
     }
     if let Some((clase, prog)) = permiso.split_once(':') {
-        if let Some(&(_, que)) = CLASES_CAJA.iter().find(|c| c.0 == clase).filter(|_| !prog.is_empty()) {
-            return Frase { antes: "que el programa de Amiga \"", nombre: prog, despues: que_cambie(que) };
+        if let Some(&(_, t)) = CLASES_CAJA.iter().find(|c| c.0 == clase).filter(|_| !prog.is_empty()) {
+            return con(t, prog);
         }
     }
-    Frase { antes: "usar \"", nombre: permiso, despues: "\"" }
-}
-
-fn que_cambie(que: &str) -> &'static str {
-    match que {
-        "programas ejecutables" => "\" cambie programas ejecutables",
-        "iconos" => "\" cambie iconos",
-        "guiones de arranque" => "\" cambie guiones de arranque",
-        _ => "\" cambie bloques de arranque de imágenes de disco",
-    }
+    con(tr(2024, "use \"{}\""), permiso)
 }
 
 /// Si `n` vale como nombre de programa o de permiso en el fichero: de 1 a `MAX_NOMBRE` bytes, sin espacios, sin letras
@@ -178,19 +189,30 @@ mod pruebas {
 
     #[test]
     fn frases() {
-        assert_eq!(f("red"), "usar la red");
-        assert_eq!(f("plazo"), "tener prioridad para que el sonido no se corte");
-        assert_eq!(f("arexx:Tachyon"), "dar órdenes a Tachyon");
-        assert_eq!(f("ejec:actualiza"), "que el programa de Amiga \"actualiza\" cambie programas ejecutables");
-        assert_eq!(f("disco:x"), "que el programa de Amiga \"x\" cambie bloques de arranque de imágenes de disco");
-        assert_eq!(f("raro"), "usar \"raro\"");
-        assert_eq!(f("arexx:"), "usar \"arexx:\"");
-        assert_eq!(f("ejec:"), "usar \"ejec:\"");
+        assert_eq!(f("red"), "use the network");
+        assert_eq!(f("plazo"), "get priority so that the sound does not cut out");
+        assert_eq!(f("arexx:Tachyon"), "send commands to Tachyon");
+        assert_eq!(f("ejec:actualiza"), "let the Amiga program \"actualiza\" change executable programs");
+        assert_eq!(f("disco:x"), "let the Amiga program \"x\" change boot blocks of disk images");
+        assert_eq!(f("raro"), "use \"raro\"");
+        assert_eq!(f("arexx:"), "use \"arexx:\"");
+        assert_eq!(f("ejec:"), "use \"ejec:\"");
         // Lo de fuera, sin letras de control.
-        assert_eq!(f("arexx:a\x1b[2Jb"), "dar órdenes a a?[2Jb");
+        assert_eq!(f("arexx:a\x1b[2Jb"), "send commands to a?[2Jb");
+        // Traducida, con el nombre en su hueco.
+        fn es(n: u32, s: &'static str) -> &'static str {
+            match n {
+                2001 => "usar la red",
+                2023 => "dar órdenes a {}",
+                _ => s,
+            }
+        }
+        assert_eq!(format!("{}", frase("red").traducida(es)), "usar la red");
+        assert_eq!(format!("{}", frase("arexx:Tachyon").traducida(es)), "dar órdenes a Tachyon");
+        assert_eq!(format!("{}", frase("camara").traducida(es)), "use the camera");
         // Cada permiso de la tabla de S6b tiene la suya, y ninguna enseña el nombre interno.
         for (n, t) in FRASES {
-            assert!(!f(n).contains(&format!("\"{n}\"")) || *n == "eco", "{n}: {t}");
+            assert!(!f(n).contains(&format!("\"{n}\"")) || *n == "eco", "{n}: {t:?}");
         }
     }
 

@@ -23,7 +23,8 @@ haya compilado `make -C kernel x86-uso-imagen target/nvme-x86.img`, y sigue los 
     cosa NOMBRE [uno]          doble clic (o uno) en NOMBRE del explorador (lo que dice de sus sitios)
     shell                      abre el Shell desde el lanzador de la barra ("shell" e Intro) y le da el teclado
     pregunta SEG               espera, como mucho SEG segundos, una pregunta de permisos de `guardian` y dice que
-                               siempre (Mayús+S)
+                               sí o siempre, con la tecla de su idioma (S53: Mayús+Y "Yes" o Mayús+A "Always" en
+                               inglés; Mayús+S en castellano)
     tanda SEG CLAVE            espera, como mucho SEG segundos, una tanda de administrador de `guardian` y teclea CLAVE
                                (con Intro)
     apagar                     apaga QEMU
@@ -315,7 +316,12 @@ try:
             contestadas[o] = texto().count(linea)
             time.sleep(1.3)
             if o == "pregunta":
-                tecla("shift", "s")
+                # S53: la tecla de la palabra en el idioma en que la enseña `guardian` (el último que dijo; sin ninguno,
+                # inglés), y "Always" si es de un fichero de la caja Amiga.
+                t = texto()
+                idiomas = re.findall(r"\[guardian\] idioma: (\S+)", t)
+                fichero = " quiere cambiar " in t[t.rfind(linea):].split("\n", 1)[0]
+                tecla("shift", "s" if idiomas and idiomas[-1] == "español" else "a" if fichero else "y")
             else:
                 teclear(" ".join(a[1:]))
                 tecla("ret")

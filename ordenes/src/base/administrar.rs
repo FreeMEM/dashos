@@ -105,7 +105,7 @@ pub fn principal(o: &mut Orden) -> u64 {
     }
     for (i, a) in acciones[..n].iter().enumerate() {
         let (e, dato) = r.de_cada[i];
-        let frase = tanda::Frase { accion: *a, programa: "", persona: "" };
+        let frase = tanda::Frase::nueva(*a, "", "").traducida(crate::tr);
         match e {
             0 if a.nombre() == "check" && dato == 0 => di!(o, "{}. {}\n", i + 1, crate::trf(159, "{}: done, no problems", &[&frase])),
             0 if a.nombre() == "check" => di!(o, "{}. {}\n", i + 1, crate::trf(160, "{}: done, {} problems", &[&frase, &dato])),

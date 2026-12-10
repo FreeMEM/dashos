@@ -310,18 +310,39 @@ compositor soltara a `fondo` por no leer sus eventos (arranque-x86). Hecho:
 - Ajustes > Acerca de da la hora en la zona del sistema (`SYS:Prefs/timezone`, como la barra y el panel de `fondo`), con
   su nombre; antes, en UTC.
 
-Falta:
+- Las preguntas de `guardian` (2026-12-10): los permisos, los cambios de permiso (`Permission`), los ficheros de la caja
+  Amiga, las tandas de administrador, el código de recuperación, cambiar la contraseña y apagar o reiniciar con otras
+  sesiones abiertas. Cada pregunta pide su catálogo a `sesiones` antes de salir, como la pantalla de entrada: sale en el
+  idioma de quien está delante (sin nadie, en el del sistema). Lo que dice por la serie, igual que antes.
+- Sus teclas (decisión del usuario del 2026-12-10): en inglés, Mayús+Y "Yes" (permisos), Mayús+A "Always" (ficheros de
+  la caja Amiga; se guarda), O "Only this time", N "No" y D "Details"; en castellano, Mayús+S "Sí" y "Siempre", E "Esta
+  vez", N "No" y D "Detalles". La tecla es la primera letra de la palabra del catálogo (`respuestas` en `guardian`): el
+  botón la subraya y el bucle de las teclas mira lo mismo, así que lo que se ve y lo que vale no se separan. El sí y el
+  siempre siguen pidiendo Mayúsculas. Intro y Esc, como antes (tandas, código, contraseña). "Shift" ("Mayús") va pequeño
+  en el botón.
+- Las frases de los permisos (`permisos_texto`) y de las tandas (`tanda::Frase`) se escriben en inglés en el código, cada
+  una como `traducible::Texto` (número e inglés, un `tr` `const`), y las traduce quien las enseña con su `tr`
+  (`.traducida(tr)`): `guardian` y las órdenes `Permission`, `Admin` y `User`. Sus números (de 2001 en adelante) están en
+  los dos catálogos, el de `guardian` y el del Shell (`locale/programas.txt` lista los dos ficheros en las dos líneas). El
+  registro de `sesiones` y la serie las escriben sin traducir, en inglés.
+- La tanda viaja como datos (`TANDA_LISTA`): una línea por acción como se escribe en la lista (`tanda::Accion::linea`) y,
+  en las de `kill`, el programa y la persona. `guardian` la lee con `tanda::leer` (una línea que no se lee, no se enseña:
+  se contesta que no) y compone la frase.
+- El título de Ajustes en castellano es "Ajustes" ("Settings" en inglés); antes, "Centro de control", como una de sus
+  categorías. La ventana de prueba del kit (`ajustes`), que el guion busca por su título, pasa a "Ajustes del kit".
 
-- Las preguntas de `guardian` (permisos, tandas de administrador, cambiar la contraseña, el código de otra cuenta,
-  apagar con otras sesiones abiertas). Sus teclas van con las palabras en castellano: Mayús+S "Sí"/"Siempre", N "No",
-  E "Esta vez", D "Detalles". Hay que decidir las teclas en inglés antes de traducirlas (es lo que da un permiso). Las
-  frases de las tandas (`tanda::Frase`) y de los permisos (`permisos_texto`) las compone `sesiones` sin montón y las
-  manda hechas: tendrían que viajar como datos y componerse en `guardian`.
-- Lo que los programas del sistema ya tienen en pantalla cuando cambia quien está delante se queda hasta que se
-  repintan (la barra repinta al cambiar; el dock y el panel, en lo siguiente que abren).
+El paso 3 queda cerrado. Se sabe, y no se arregla aquí: lo que los programas del sistema ya tienen en pantalla cuando
+cambia quien está delante se queda hasta que se repintan (la barra repinta al cambiar; el dock y el panel, en lo
+siguiente que abren). Y por qué no vale una lista de una tanda (`tanda::Mala`, lo que dicen `Admin` y `User` si una línea
+no vale) sigue en castellano: es del paso 2, de las órdenes.
 
 **En la prueba de arranque.** Lo que el guion hace en Ajustes (Permisos, Discos, Apariencia, Acerca de...) va antes de
 que entre Ana: el centro está en el idioma del sistema, el de serie, y sale en inglés. Se titula "Settings", y el guion
 (`tools/prueba_uefi.sh`) lo acepta con los dos títulos y busca los fondos de Apariencia también como "Wallpaper:". Al
 entrar Ana pasa a castellano (lo mira la prueba). Las líneas del registro (`println!`) no se traducen. Y como
 Ana tiene su `Sys/locale` en `Home:Prefs/Env-Archive`, `ENVARC:Sys` sale de su capa.
+
+Las preguntas de `guardian` que salen antes de que entre Ana (los permisos de `pide`, los ficheros de la caja Amiga) van
+en inglés: el guion contesta con las teclas del idioma que dijo `guardian` la última vez ("[guardian] idioma: X"; sin
+ninguno, inglés): Mayús+Y, O y Mayús+A antes de Ana; Mayús+S y E con ella. Las frases de las tandas salen por la serie en
+inglés (las líneas esperadas también).
