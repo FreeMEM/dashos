@@ -193,7 +193,16 @@ que cambia. Cada movimiento del ratón mueve la ventana. Provisional: el de verd
 (evento `panel`); para la barra (S10), la petición `panel` (como Super+A; a otro, error de protocolo), Super sola
 (evento `lanzador`) y el título de la ventana con el teclado (evento `titulo`, vacío con la sesión bloqueada). Versión
 10 (S57): Super+W (Amiga+W) al selector de fondos (evento `fondos`, con el nombre de la pantalla que tiene el ratón); si
-no lo hay, la tecla llega a la ventana. Las capas
+no lo hay, la tecla llega a la ventana. Versión 12 (S59, `docs/diseño/S59-paneles-del-escritorio.md`): **paneles que
+se mueven**. Un programa declara una capa suya con `panel_movil(superficie, ancho_min, alto_min)` (con 0 y 0, deja de
+poderse; si no es una capa suya, nada; como mucho 8 por programa; el mínimo, al menos 32). Con Super, el botón izquierdo
+dentro del panel lo mueve (va con el ratón: el compositor le pone anclas arriba e izquierda y esos márgenes, en lo
+pendiente y en lo actual); el izquierdo en la franja de 12 del borde, o el derecho en cualquier sitio (desde la esquina
+más cercana), lo redimensiona (una guía con el tamaño nuevo hasta soltar). Si bajo el ratón hay una ventana, se mueve
+la ventana, como siempre. Nunca sale de lo que dejan las barras en su pantalla, ni al moverlo ni al cambiar de
+resolución. Al soltar, el evento `panel_movido(superficie, x, y, ancho, alto, area_ancho, area_alto)`: el rectángulo
+respecto a donde se ancla la capa (su pantalla con zona -1; lo que dejan las barras con zona 0) y lo que mide eso; el
+compositor ya le puso el sitio (y el tamaño en su estado); el programa pinta un búfer de ese tamaño. Las capas
 sin zona exclusiva propia se colocan dentro de lo que dejan las barras; las ventanas maximizadas se reajustan si la barra
 sale o se va.
 

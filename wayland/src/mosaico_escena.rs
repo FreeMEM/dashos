@@ -401,7 +401,8 @@ impl<M: Memorias> Escena<M> {
 
     /// Lo que pinta la guía: el relleno y las cuatro tiras del borde, cada una con su fila de color (que repite).
     pub fn capas_guia(&self) -> Vec<(Rect, Vec<u8>)> {
-        let Some((_, r)) = self.tr.guia else { return Vec::new() };
+        // S59: o la del tamaño nuevo de un panel del escritorio que se redimensiona con Super.
+        let Some(r) = self.tr.guia.map(|g| g.1).or(self.pn.guia) else { return Vec::new() };
         let b = BORDE_ANCHO.min(r.w / 2).min(r.h / 2).max(0);
         let dentro = Rect { x: r.x + b, y: r.y + b, w: r.w - 2 * b, h: r.h - 2 * b };
         let mut out = alloc::vec![(dentro, self.fila_guia(dentro.w, ALFA_GUIA))];

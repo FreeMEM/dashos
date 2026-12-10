@@ -91,6 +91,10 @@ impl<M: Memorias> Escena<M> {
         if self.arrastre.is_some() {
             return forma::MOVE;
         }
+        // S59: un panel del escritorio con Super.
+        if let Some(g) = self.pn.gesto {
+            return if g.bordes == 0 { forma::MOVE } else { forma_de_bordes(g.bordes) };
+        }
         if self.botones == 0
             && self.bloqueo.is_none()
             && let Some((_, b)) = self.borde_bajo(self.cursor.0, self.cursor.1)
@@ -102,7 +106,7 @@ impl<M: Memorias> Escena<M> {
 
     /// Lo que pide el programa que tiene el puntero, si pidió algo (y no se está redimensionando ni arrastrando).
     pub fn pedido_cursor(&self) -> Option<(Cliente, Pedido)> {
-        if self.redimension.is_some() || self.arrastre.is_some() {
+        if self.redimension.is_some() || self.arrastre.is_some() || self.pn.gesto.is_some() {
             return None;
         }
         let (c, _) = self.puntero?;

@@ -325,6 +325,26 @@ fn avisar_inactividad(escena: &mut Escena<Proyecciones>, clientes: &mut BTreeMap
             }
         }
     }
+    // S59: un panel del escritorio movido o redimensionado con Super, a su programa (que lo guarda).
+    for a in core::mem::take(&mut escena.pn.avisos) {
+        println!(
+            "  [compositor] panel {} {} a ({}, {}) de {}x{} (en {}x{})",
+            a.nombre,
+            if a.redimensionado { "redimensionado" } else { "movido" },
+            a.rect.x,
+            a.rect.y,
+            a.rect.w,
+            a.rect.h,
+            a.base.0,
+            a.base.1
+        );
+        if let Some(cli) = clientes.get_mut(&a.cliente) {
+            escena::avisar_panel_movido(&mut cli.con, &a);
+            if !mandar(cli) {
+                caidos.push(a.cliente);
+            }
+        }
+    }
     // Y a la barra (S10): Super sola y el título de la ventana con el teclado, si cambió.
     escena.revisar_titulo();
     for (cl, objeto) in core::mem::take(&mut escena.avisos_lanzador) {

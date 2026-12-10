@@ -4,7 +4,7 @@
     Protocolo propio de DashOS (S10c, C3). Licencia MPL-2.0, como el resto de DashOS.
   </copyright>
 
-  <interface name="dashos_tema_v1" version="11">
+  <interface name="dashos_tema_v1" version="12">
     <description summary="el tema del sistema: color de acento y modo">
       El compositor guarda el tema y se lo dice a cada programa que se suscribe: al enlazar y cada vez que cambia.
       Solo el centro de control lo cambia; a otro, poner es un error de protocolo.
@@ -138,6 +138,18 @@
       <arg name="ajuste" type="string"/>
     </request>
 
+    <request name="panel_movil" since="12">
+      <description summary="una capa suya que la persona puede mover y redimensionar con Amiga">
+        S59 (lo pidió el usuario): la capa de `superficie` (del mismo programa, con wlr-layer-shell) se puede mover con
+        Super (Amiga) y el botón izquierdo, y redimensionar con Super y un borde, o con Super y el botón derecho, sin
+        bajar de `ancho_min` × `alto_min` (como poco 32). Con 0 y 0 deja de poderse. Si no es una capa suya, no hace nada.
+        Al soltar, el evento `panel_movido`.
+      </description>
+      <arg name="superficie" type="object" interface="wl_surface"/>
+      <arg name="ancho_min" type="uint"/>
+      <arg name="alto_min" type="uint"/>
+    </request>
+
     <event name="tema">
       <description summary="el tema de ahora">Al enlazar y cada vez que cambia.</description>
       <arg name="color" type="uint"/>
@@ -210,6 +222,21 @@
         ratón, donde se abre. La tecla no llega a la ventana.
       </description>
       <arg name="salida" type="string"/>
+    </event>
+    <event name="panel_movido" since="12">
+      <description summary="la persona movió o redimensionó una capa suya">
+        S59: al soltar el botón tras mover o redimensionar con Super una capa declarada con `panel_movil`. Dónde quedó (x,
+        y) y el tamaño que pide la persona (ancho, alto), respecto al rectángulo en el que se ancla la capa (su pantalla
+        con zona -1; lo que dejan las barras con zona 0), que mide `area_ancho` × `area_alto`. El compositor ya le puso
+        anclas arriba e izquierda y esos márgenes; el tamaño lo pinta el programa (con `set_size` y un búfer nuevo).
+      </description>
+      <arg name="superficie" type="object" interface="wl_surface"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="ancho" type="uint"/>
+      <arg name="alto" type="uint"/>
+      <arg name="area_ancho" type="uint"/>
+      <arg name="area_alto" type="uint"/>
     </event>
   </interface>
 </protocol>
