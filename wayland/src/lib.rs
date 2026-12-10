@@ -18,6 +18,21 @@ use alloc::vec::Vec;
 /// `wl_keyboard.keymap`. Origen y licencia en `teclados/LEEME.md`.
 pub static MAPA_TECLADO: &[u8] = concat!(include_str!("../teclados/es.xkb"), "\0").as_bytes();
 
+/// S56, paso 1a: los demás mapas que se pueden elegir (los de `kit::teclado`), por su nombre de xkb. El de serie es el
+/// español; `sesiones` dice al compositor cuál va (`escena::AVISO_TECLADO`).
+pub static MAPAS_TECLADO: &[(&str, &[u8])] = &[
+    ("es", MAPA_TECLADO),
+    ("us", concat!(include_str!("../teclados/us.xkb"), "\0").as_bytes()),
+    ("gb", concat!(include_str!("../teclados/gb.xkb"), "\0").as_bytes()),
+    ("de", concat!(include_str!("../teclados/de.xkb"), "\0").as_bytes()),
+    ("fr", concat!(include_str!("../teclados/fr.xkb"), "\0").as_bytes()),
+];
+
+/// El mapa de xkb de una distribución (`es`, `us`, `gb`, `de`, `fr`), si la hay.
+pub fn mapa_teclado(nombre: &str) -> Option<&'static [u8]> {
+    MAPAS_TECLADO.iter().find(|m| m.0 == nombre).map(|m| m.1)
+}
+
 pub mod aspecto;
 pub mod atajos;
 pub mod canal;

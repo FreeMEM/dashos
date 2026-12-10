@@ -1056,6 +1056,42 @@ fn tiene_desarrollo(concedidos: &[Option<Concedido>], programa: &[u8], uid: u32)
     programa.len() <= 16 && concedidos.iter().flatten().any(|c| c.0 == p16 && c.2 == uid && permiso_de(c) == PERMISO_DESARROLLO)
 }
 
+/// S56, paso 1a: la distribución del teclado de `Sys/teclado` (de `ENVARC:`): la de la persona `uid` (en su volumen
+/// `vol`) si la tiene; si no, o sin persona, la de fábrica (`SYS:Prefs/Env-Archive`). `None` si no hay o no vale.
+fn teclado_de(persona: Option<(u32, &[u8])>) -> Option<[u8; 8]> {
+    if !CON_DISCO.load(core::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
+    let leer = |uid: u32, vol: &[u8]| {
+        let mut nombre: Option<[u8; 8]> = None;
+        let _ = sd::leer_de_persona(ARCHIVOS_ALTAS, uid, vol, b"Prefs/Env-Archive/Sys", b"teclado", 64, |t| {
+            let p = t.split(|c| c.is_ascii_whitespace()).find(|p| !p.is_empty()).unwrap_or(b"");
+            if !p.is_empty() && p.len() <= 8 && p.iter().all(|c| c.is_ascii_lowercase()) {
+                let mut n = [0u8; 8];
+                n[..p.len()].copy_from_slice(p);
+                nombre = Some(n);
+            }
+        });
+        nombre
+    };
+    persona.and_then(|(uid, vol)| leer(uid, vol)).or_else(|| leer(1, b""))
+}
+
+/// S56, paso 1a: al compositor, la distribución del teclado que va ahora (`AVISO_TECLADO`): la de quien entra, o la del
+/// sistema antes de entrar nadie y al salir. Sin fichero, nada (el compositor sigue con la que tenga).
+fn aviso_teclado(canal: u32, persona: Option<(u32, &[u8])>) {
+    if canal == 0 {
+        return;
+    }
+    let Some(n) = teclado_de(persona) else { return };
+    let mut m = [0u8; LARGO_AVISO_TECLADO];
+    m[0..4].copy_from_slice(&AVISO_TECLADO.to_le_bytes());
+    m[8..16].copy_from_slice(&n);
+    avisar(canal, &m);
+    let fin = n.iter().position(|&c| c == 0).unwrap_or(8);
+    println!("  [sesiones] teclado: {} ({})", core::str::from_utf8(&n[..fin]).unwrap_or("?"), if persona.is_some() { "de quien entra" } else { "del sistema" });
+}
+
 /// S6b, S36: al compositor, que las ventanas de `marca` van en modo de desarrollo (`AVISO_DESARROLLO`).
 fn aviso_desarrollo(canal: u32, marca: u64) {
     if canal == 0 {
@@ -2795,6 +2831,10 @@ fn principal() -> u64 {
                     usadas = 1;
                     avisar_todo(ll[0], &fichas, &detras_dicho);
                     println!("  [sesiones] avisará a {} de las sesiones", nombre(&quien));
+                    // S56: y al compositor, la distribución del teclado del sistema.
+                    if nombre(&quien) == "compositor" {
+                        aviso_teclado(ll[0], None);
+                    }
                 }
             }
         } else if k >= 1 {
@@ -2958,6 +2998,8 @@ fn principal() -> u64 {
                                         println!("  [sesiones] enciende la caja Linux al entrar {}: {}", vol.as_str(), r);
                                         // Su `RAM:`, con `T:` y `ENV:`, antes de que corra nada suyo.
                                         grupos_sesion[i] = ram_entrar(uid, vol.as_str(), &fichas, t_entrar);
+                                        // S56: su teclado.
+                                        aviso_teclado(siguen.compositor, Some((uid, vol.as_str().as_bytes())));
                                         // S6b, S36: lo que concedió, de su `Home:Prefs/Permissions/`; y lo que se le concedió
                                         // con el volumen cerrado, ahí.
                                         cargar_permisos(Some(uid), &mut concedidos, &mut registro);
@@ -2976,6 +3018,8 @@ fn principal() -> u64 {
                                                 ram_salir(uid, quien, grupos_sesion[i]);
                                                 grupos_sesion[i] = 0;
                                             }
+                                            // S56: otra vez el teclado del sistema (la pantalla de entrada).
+                                            aviso_teclado(siguen.compositor, None);
                                         }
                                     }
                                 }

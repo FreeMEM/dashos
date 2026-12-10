@@ -148,8 +148,11 @@ fn evento(app: &mut App, o: u32, orden: u16, cuerpo: &[u8]) {
             }
         }
         (TECLADO, wl_keyboard::ev::KEYMAP) => {
+            // S56, paso 1a: las teclas, con la distribución que manda el compositor (la elegida).
             if let Some(l) = app.c.juntador.tomar_llave() {
-                dashos::cerrar(l);
+                if let Some(Some(m)) = crate::ventana_cliente::con_mapa_de_teclado(l, palabra(1), kit::teclado::mapa_de_xkb) {
+                    app.teclado.cambiar(m);
+                }
             }
         }
         (TECLADO, wl_keyboard::ev::ENTER) => app.con_teclado = palabra(1),

@@ -530,6 +530,11 @@ pub const RAICES_DESARROLLO: &[(u8, &str, &str, &str)] = &[
 /// mismos números en `wayland::escena`.
 pub const AVISO_DESARROLLO: u32 = 0x5536_0020;
 pub const LARGO_AVISO_DESARROLLO: usize = 16;
+/// S56, paso 1a: al compositor, la distribución del teclado (la del sistema, o la de quien entra): orden, 0 (u32) y su
+/// nombre de xkb (`es`, `us`, `gb`, `de`, `fr`) con ceros detrás, en 8 bytes: 16 bytes. Sale de `Sys/teclado` de
+/// `ENVARC:` (el de la persona, o el de fábrica en `SYS:Prefs/Env-Archive`).
+pub const AVISO_TECLADO: u32 = 0x5536_0030;
+pub const LARGO_AVISO_TECLADO: usize = 16;
 
 // Lo que contesta `MATAR`.
 pub const BIEN: i32 = 0;

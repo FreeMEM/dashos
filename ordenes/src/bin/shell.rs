@@ -800,8 +800,19 @@ impl Ventana {
                     self.sucia = true;
                 }
             }
+            // S56, paso 1a: las teclas, con la distribución que manda el compositor (la elegida).
             (TECLADO, wl_keyboard::ev::KEYMAP) => {
                 if let Some(l) = b.juntador.tomar_llave() {
+                    const VA_MAPA: usize = 0x4e_0000_0000;
+                    let tam = (palabra(1) as usize).min(dashos::memoria_tamano(l).max(0) as usize);
+                    if tam > 0 && dashos::memoria_proyectar(l, VA_MAPA, false) == 0 {
+                        // SAFETY: proyectada solo para leer, `tam` bytes como mucho, y quitada enseguida.
+                        let texto = unsafe { core::slice::from_raw_parts(VA_MAPA as *const u8, tam) };
+                        if let Some(m) = kit::teclado::mapa_de_xkb(texto) {
+                            self.teclado.cambiar(m);
+                        }
+                        dashos::memoria_quitar(VA_MAPA);
+                    }
                     dashos::cerrar(l);
                 }
             }

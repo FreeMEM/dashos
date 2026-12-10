@@ -1025,6 +1025,25 @@ fn principal() -> u64 {
             Some(escena::AvisoSesiones::Desarrollo { marca: m }) => {
                 println!("  [compositor] {} va en modo de desarrollo: sus ventanas llevan la marca", nombre_de(&nombres, &lanzados, *m));
             }
+            // S56, paso 1a: otra distribución del teclado. A cada teclado que ya hay, el mapa nuevo (`wl_keyboard.keymap`
+            // se puede mandar otra vez cuando cambia); los que se pidan después ya lo reciben.
+            Some(escena::AvisoSesiones::Teclado(t)) => {
+                let mapa = escena.mapa_teclado.1;
+                let mut avisados = 0;
+                for (c, cli) in clientes.iter_mut() {
+                    let teclados = escena.clientes.get(c).map(|d| d.teclados.clone()).unwrap_or_default();
+                    for id in teclados {
+                        if let Some(llave) = escena.memorias.llave_con(mapa) {
+                            cli.con.salida.empezar(id, wayland::tablas::wl_keyboard::ev::KEYMAP).uint(1).llave(llave).uint(mapa.len() as u32).fin();
+                            avisados += 1;
+                        }
+                    }
+                    if !mandar(cli) {
+                        caidos.push(*c);
+                    }
+                }
+                println!("  [compositor] teclado: {} ({} teclados avisados)", t, avisados);
+            }
             Some(escena::AvisoSesiones::Detras(uids)) => {
                 let ocultos = clientes.keys().filter(|&&c| escena.oculto(c)).count();
                 println!("  [compositor] sesiones de detrás: {:?}; {} clientes sin pantalla ni entrada", uids, ocultos);

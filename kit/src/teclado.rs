@@ -126,6 +126,16 @@ pub fn mapa(nombre: &str) -> Option<&'static Mapa> {
     MAPAS.iter().copied().find(|m| m.nombre == nombre)
 }
 
+/// S56, paso 1a: el mapa que va con un mapa de xkb compilado (el texto de `wl_keyboard.keymap`), por el nombre de sus
+/// símbolos (`xkb_symbols "pc_es_inet(evdev)"`). Así un cliente traduce las teclas como el compositor, que cambia de
+/// mapa cuando se elige otro teclado.
+pub fn mapa_de_xkb(texto: &[u8]) -> Option<&'static Mapa> {
+    const MARCA: &[u8] = b"xkb_symbols \"pc_";
+    let i = texto.windows(MARCA.len()).position(|w| w == MARCA)? + MARCA.len();
+    let nombre = core::str::from_utf8(texto.get(i..i + 2)?).ok()?;
+    mapa(nombre)
+}
+
 impl Mapa {
     fn buscar(&self, codigo: u32) -> Option<([char; 3], u8)> {
         self.propias.iter().chain(QWERTY.iter()).find(|t| t.0 == codigo).map(|t| (t.1, t.2))
@@ -279,6 +289,22 @@ mod pruebas {
     extern crate std;
     use super::*;
     use std::string::String;
+
+    /// S56: el mapa de cada mapa de xkb del compositor, por sus símbolos.
+    #[test]
+    fn mapa_de_los_xkb_del_compositor() {
+        for (nombre, texto) in [
+            ("es", include_str!("../../wayland/teclados/es.xkb")),
+            ("us", include_str!("../../wayland/teclados/us.xkb")),
+            ("gb", include_str!("../../wayland/teclados/gb.xkb")),
+            ("de", include_str!("../../wayland/teclados/de.xkb")),
+            ("fr", include_str!("../../wayland/teclados/fr.xkb")),
+        ] {
+            assert_eq!(mapa_de_xkb(texto.as_bytes()).map(|m| m.nombre), Some(nombre));
+        }
+        assert!(mapa_de_xkb(b"xkb_keymap { }").is_none());
+        assert!(mapa_de_xkb(b"xkb_symbols \"pc_xx_inet\"").is_none());
+    }
 
     /// Escribe una secuencia de (código, pulsada) y junta las letras.
     fn escribir(t: &mut Teclado, teclas: &[(u32, bool)]) -> String {

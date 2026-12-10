@@ -1463,8 +1463,11 @@ fn preguntar_dentro(programa: &str, pregunta: &Pregunta, memoria: &mut u32) -> u
                 }
             }
             (TECLADO, wl_keyboard::ev::KEYMAP) => {
+                // S56, paso 1a: las teclas, con la distribución que manda el compositor (la elegida).
                 if let Some(l) = c.juntador.tomar_llave() {
-                    dashos::cerrar(l);
+                    if let Some(Some(m)) = con_mapa_de_teclado(l, palabra(1), kit::teclado::mapa_de_xkb) {
+                        teclado.cambiar(m);
+                    }
                 }
             }
             (TECLADO, wl_keyboard::ev::KEY) => {
@@ -3232,8 +3235,11 @@ fn pantalla_dentro(usuaria: Option<&str>, memoria: &mut u32) -> Option<String> {
                 repintar = true;
             }
             (TECLADO, wl_keyboard::ev::KEYMAP) => {
+                // S56, paso 1a: las teclas, con la distribución que manda el compositor (la elegida).
                 if let Some(l) = c.juntador.tomar_llave() {
-                    dashos::cerrar(l);
+                    if let Some(Some(m)) = con_mapa_de_teclado(l, palabra(1), kit::teclado::mapa_de_xkb) {
+                        teclado.cambiar(m);
+                    }
                 }
             }
             (PUNTERO, wl_pointer::ev::ENTER) => (rx, ry) = ((palabra(2) as i32) >> 8, (palabra(3) as i32) >> 8),
