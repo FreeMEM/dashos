@@ -2191,7 +2191,6 @@ impl<M: Memorias> Escena<M> {
         } else {
             efectos::colores_giro(&activa, self.colores_tema())
         };
-        let pixeles_giro: Vec<(Rect, Vec<u8>)> = giro.map(|g| efectos::pixeles_giro(&activa, &colores_giro, g.1, ms)).unwrap_or_default();
         // S58: de qué raíz es cada capa y cómo se pinta (el cambio de escritorio).
         let mut raiz_de: Vec<(Cliente, u32)> = Vec::new();
         let mut transformada: Vec<Option<animaciones::Transformada>> = Vec::new();
@@ -2372,6 +2371,15 @@ impl<M: Memorias> Escena<M> {
                 k += 1;
             }
         }
+        // fondo-coste: los píxeles del borde que gira, solo si algo de lo que se compone cae en él (si no, el pintor no
+        // los mira): se calculaban en cada llamada, también en las que no componen nada, y un borde de una ventana de
+        // 656 x 496 son 7.000 píxeles con su degradado.
+        let pixeles_giro: Vec<(Rect, Vec<u8>)> = match giro {
+            Some(g) if efectos::tiras_giro(g.1).iter().any(|t| danos.iter().any(|d| !t.cruce(*d).vacio())) => {
+                efectos::pixeles_giro(&activa, &colores_giro, g.1, ms)
+            }
+            _ => Vec::new(),
+        };
         // Lo que se ve de cada superficie, si algo cambió en pantalla.
         if !danos.is_empty() {
             for &(c, id, _, _) in &capas {
