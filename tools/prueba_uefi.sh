@@ -161,8 +161,9 @@ def teclado_en(t):
 escribiendo = None
 
 # S53, fase 3: el título del centro de control en la barra. El inglés es el idioma de serie, y el centro arranca antes
-# de que entre nadie (sin el castellano de Ana): sale "Settings". Con el castellano, "Centro de control".
-TITULOS_CENTRO = ("Centro de control", "Settings")
+# de que entre nadie (sin el castellano de Ana): sale "Settings". Con el castellano, "Ajustes" (hasta el 2026-12-10,
+# "Centro de control", como una de sus categorías). La ventana de prueba del kit se llama "Ajustes del kit".
+TITULOS_CENTRO = ("Ajustes", "Settings")
 
 
 def mandar(*ordenes, pausa=0.0, para=None):
@@ -2651,7 +2652,7 @@ while time.time() - inicio < total:
             # otras teclas que no eran para ella).
             def teclado_ajustes(plazo):
                 fin = time.time() + plazo
-                while teclado_en(open(serie, errors="replace").read()) != "Ajustes":
+                while teclado_en(open(serie, errors="replace").read()) != "Ajustes del kit":
                     if time.time() >= fin:
                         return False
                     time.sleep(0.2)
@@ -2661,12 +2662,12 @@ while time.time() - inicio < total:
                     ajustes, ajustes_intentos = False, ajustes_intentos + 1
             else:
                 if "[ajustes] el campo dice: " not in texto:
-                    mandar("sendkey a", para="Ajustes")
+                    mandar("sendkey a", para="Ajustes del kit")
                 time.sleep(0.5)
-                if mandar("sendkey meta_l-up", para="Ajustes"):
+                if mandar("sendkey meta_l-up", para="Ajustes del kit"):
                     time.sleep(2)
                     teclado_ajustes(3)
-                    mandar("sendkey meta_l-down", para="Ajustes")
+                    mandar("sendkey meta_l-down", para="Ajustes del kit")
                 ajustes_desde = time.time()
                 time.sleep(1)
                 if open(serie, errors="replace").read().count("[guardian] pregunta en pantalla: ") > preguntas_antes:

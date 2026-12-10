@@ -11,6 +11,9 @@
 
 extern crate alloc;
 
+/// El título de la ventana (lo busca `tools/prueba_uefi.sh` en la barra).
+const TITULO: &str = "Ajustes del kit";
+
 #[path = "../ventana_cliente.rs"]
 mod ventana_cliente;
 
@@ -148,7 +151,8 @@ fn principal() -> u64 {
     e.empezar(COMPOSITOR, wl_compositor::req::CREATE_SURFACE).uint(SUPERFICIE).fin();
     e.empezar(XDG, xdg_wm_base::req::GET_XDG_SURFACE).uint(XDG_SUPERFICIE).uint(SUPERFICIE).fin();
     e.empezar(XDG_SUPERFICIE, xdg_surface::req::GET_TOPLEVEL).uint(VENTANA).fin();
-    e.empezar(VENTANA, xdg_toplevel::req::SET_TITLE).texto(Some("Ajustes")).fin();
+    // S53: su título no es "Ajustes", que es el del centro de control en castellano (el guion busca cada ventana por él).
+    e.empezar(VENTANA, xdg_toplevel::req::SET_TITLE).texto(Some(TITULO)).fin();
     e.empezar(SUPERFICIE, wl_surface::req::COMMIT).fin();
     c.mandar(&e);
 
