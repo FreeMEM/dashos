@@ -580,6 +580,11 @@ DashOS en marcha con 4 núcleos.
 # su `RAM:`: un DashFS que el servicio de archivos monta sobre un objeto de memoria disperso, con `T:` y con `ENV:`
 # copiado de `ENVARC:`.
 ~│   [sesiones] RAM: de Ana: en memoria, hasta 
+# S53, fase 3: Ajustes (el centro) nace antes de que entre nadie y va en el idioma del sistema (aquí, el de serie: lo
+# que hace el guion en Ajustes, antes de entrar Ana, sale en inglés). Al entrar Ana ve su ENV: y pasa a su castellano:
+# el título, las categorías y la suma "Sistema (N)" del monitor (del catálogo del kit).
+~│   [centro] idioma en marcha: español (España), de ENV:Sys/locale
+~│   [centro] se ve: Centro de control; Monitor del sistema; Sistema (3)
 # S49: las asignaciones de lo que Ana instaló para ella, de su `Home:Packages/Paq/Asignaciones` (S53, paso 6b: escritas
 # con `Home:Paquetes/`, el de antes, y leídas con el de ahora: MiPaq lleva a Home:Packages/MiPaq).
 ~│   [sesiones] asignaciones de los paquetes de Ana: 1 (y 2 que no valen)
@@ -784,6 +789,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell]   zone        Europe/Madrid        la zona horaria (de la máquina) (SYS:Prefs/timezone)
 ~│   [shell] language: english, español (en RAM:Env/Sys/locale)
 ~│   [centro] idioma en marcha: english (España), de ENV:Sys/locale
+~│   [centro] se ve: Settings; System Monitor; System (3)
 ~│   [shell] language: english, español (ENV:Sys/locale languages)
 ~│   [shell] languages = english, español
 ~│   [shell] Setting: country: atlantida: there is no LOCALE:Countries/atlantida.country (List LOCALE:Countries shows the ones there are). Nothing was changed

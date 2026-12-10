@@ -5215,6 +5215,13 @@ impl Vigila {
     }
 }
 
+/// Unos textos de la ventana en el idioma en uso, para el registro: el título, una categoría y la suma "System (N)" del
+/// monitor (que sale del catálogo del kit).
+fn lo_que_se_ve() -> String {
+    let suma = monitor::Entrada { marca: 0, cpu_us: 0, memoria: 0, uid: 0, gid: 0, clase: monitor::M_SISTEMA, cuantos: 3, nombre: String::new(), escritorio: false };
+    alloc::format!("{}; {}; {}", tr(96, "Settings"), nombre_categoria(5), suma.visto())
+}
+
 /// Algo cambió en `ENV:` (o es hora de reintentar vigilarlo): pide los avisos, vuelve a vigilar lo que falte, y aplica el
 /// idioma y el tema si son otros.
 fn al_cambiar_env(v: &mut Vigila, idioma: &mut Option<idiomas::Idiomas>, uso: &mut Apariencia, via: &mut Option<ConVentana>) {
@@ -5262,6 +5269,9 @@ fn al_cambiar_env(v: &mut Vigila, idioma: &mut Option<idiomas::Idiomas>, uso: &m
         let de = |i: &idiomas::Idiomas| (i.local.idiomas.clone(), i.local.pais_nombre.clone());
         if idioma.as_ref().map(de) != Some(de(&nuevo)) {
             println!("  [centro] idioma en marcha: {} ({}), de {}", nuevo.local.idioma(), nuevo.local.pais_nombre, nuevo.origen.unwrap_or("lo de serie"));
+            // Lo que se ve con él (el título, una categoría y una suma del monitor, del catálogo del kit): las pruebas de
+            // arranque miran que Ajustes sale en castellano al entrar Ana y en inglés con `Setting language english`.
+            println!("  [centro] se ve: {}", lo_que_se_ve());
         }
         *idioma = Some(nuevo);
     }
