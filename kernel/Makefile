@@ -313,6 +313,16 @@ arranque-virt-fondos: virt-uso $(DISCO_NVME)
 	@cat target/fondos/fondos.guion.txt
 	mkdir -p $(FONDOS_FUERA)/$(or $(DASHOS_PANTALLA),800x600) && cp target/fondos/*.png $(FONDOS_FUERA)/$(or $(DASHOS_PANTALLA),800x600)/ 2>/dev/null; true
 
+# S57 (lo pidió el usuario): el selector de fondos (`wallpapers`, Amiga+W), con `tools/guion_selector.py` y la imagen de
+# usar: las tres vistas, la vista previa, el filtro por color, buscar, quedarse con uno y volver; capturas en
+# target/selector/ (PNG). A 1280 × 800 si no se dice otra cosa (DASHOS_PANTALLA).
+arranque-virt-selector: virt-uso $(DISCO_NVME)
+	cd ../uefi && DASHOS_PANTALLA=$(or $(DASHOS_PANTALLA),1280x800) DASHOS_NUCLEO=$(abspath $(VIRT_USO)) cargo build --release
+	rm -rf target/selector && mkdir -p target/selector
+	DASHOS_PREFS="$(or $(DASHOS_PREFS),fondo=atardecer.png)" python3 ../tools/disco_archivos.py target/selector/disco.img $(DASHFS_AR)
+	GUARDAR=$(abspath target/salida_virt_selector.txt) SELECTOR_CAPTURAS=$(abspath target/selector/selector) SELECTOR_ANCHO=$(firstword $(subst x, ,$(or $(DASHOS_PANTALLA),1280x800))) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb $(USB_QEMU) -drive file=$(abspath target/selector/disco.img),if=none,id=nv,format=raw,discard=unmap -device nvme,serial=dashos,drive=nv" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_selector.txt 900
+	@cat target/selector/selector.guion.txt
+
 # La imagen para usar a mano (`tools/qemu_a_mano.sh`): `virt` con `uso`, sin los programas de prueba y con la pantalla
 # de entrada de verdad. No es una prueba: nada la comprueba.
 VIRT_USO := target/kernel8-virt-uso.img
