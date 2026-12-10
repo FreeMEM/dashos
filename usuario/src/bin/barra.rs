@@ -1185,7 +1185,7 @@ fn cabecera_procesos(m: &monitor::Medidor) -> String {
     let min = dashos::ahora_us() / 60_000_000;
     let encendido = if min < 60 { alloc::format!("{} min", min) } else { alloc::format!("{} h {} min", min / 60, min % 60) };
     let n: u32 = m.vistos.iter().map(|v| v.e.cuantos.max(1)).sum();
-    alloc::format!("DashOS · encendido {} · {} procesos", encendido, n)
+    trf(69, "DashOS · up {} · {} processes", &[&encendido, &n])
 }
 
 fn pantalla_procesos(c: &mut Cliente, p: &mut Procesos, m: &monitor::Medidor, t: &Tema, fuente: &mut Fuente, medio: &mut Fuente, sim: &Simbolos) {

@@ -296,6 +296,9 @@ Falta:
   frases de las tandas (`tanda::Frase`) y de los permisos (`permisos_texto`) las compone `sesiones` sin montón y las
   manda hechas: tendrían que viajar como datos y componerse en `guardian`.
 - El resto del panel rápido (sus textos propios: el estado de la red y del sonido, el menú de apagar).
+- El grupo "Sistema (N)" de los procesos (`monitor.rs`), que sale en el desplegable de la barra, en Ajustes y en el
+  panel de `fondo`.
+- El widget "Disks" del escritorio (el de `workbench`: "Disks", "free of"), que sale en inglés con Ana delante.
 - El registro de widgets de la barra (`barra_config`: el nombre, lo que explica y sus opciones), que enseña el editor
   de la barra.
 - Lo que los programas del sistema ya tienen en pantalla cuando cambia quien está delante se queda hasta que se
