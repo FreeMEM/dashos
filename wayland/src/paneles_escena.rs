@@ -69,6 +69,20 @@ pub struct Estado {
     pub guia: Option<Rect>,
     /// Los avisos `panel_movido` por mandar (quien atiende los escribe y lo vacía).
     pub avisos: Vec<Aviso>,
+    /// Lo que pasa, para el registro (quien atiende lo escribe y lo vacía): un panel que se declara, o Amiga y un botón
+    /// sin panel debajo. Como mucho `MAX_DICHOS`.
+    pub dichos: Vec<String>,
+}
+
+/// Lo más que se guarda en `dichos` sin que nadie lo vacíe.
+const MAX_DICHOS: usize = 16;
+
+impl Estado {
+    fn decir(&mut self, t: String) {
+        if self.dichos.len() < MAX_DICHOS {
+            self.dichos.push(t);
+        }
+    }
 }
 
 /// Los bordes de `r` cerca de (x, y): los de la franja, con el botón izquierdo; con el derecho, los de la esquina más
@@ -144,7 +158,16 @@ impl<M: Memorias> Escena<M> {
             return;
         }
         let lado = |v: u32| (v.min(super::MAX_LADO as u32) as i32).max(MINIMO);
-        self.pn.moviles.push(Movil { cliente, sup, tema, min: (lado(ancho_min), lado(alto_min)) });
+        let min = (lado(ancho_min), lado(alto_min));
+        self.pn.moviles.push(Movil { cliente, sup, tema, min });
+        let nombre = self.nombre_capa(cliente, sup);
+        self.pn.decir(alloc::format!("panel {} se mueve con Amiga (mínimo {}x{})", nombre, min.0, min.1));
+    }
+
+    /// El nombre de la capa de `sup` (su espacio de nombres), para el registro.
+    fn nombre_capa(&self, cliente: Cliente, sup: u32) -> String {
+        let cli = self.clientes.get(&cliente);
+        cli.and_then(|cli| cli.superficies.get(&sup).and_then(|s| s.capa).and_then(|id| cli.capas.get(&id))).map_or(String::new(), |k| k.nombre.clone())
     }
 
     /// Si la capa de `sup` se puede mover.
@@ -202,7 +225,11 @@ impl<M: Memorias> Escena<M> {
                 return false;
             }
         }
-        let Some(panel) = self.panel_bajo(x, y) else { return false };
+        let Some(panel) = self.panel_bajo(x, y) else {
+            let n = self.pn.moviles.len();
+            self.pn.decir(alloc::format!("Amiga y un botón en ({}, {}): sin panel debajo ({} se mueven)", x, y, n));
+            return false;
+        };
         let Some(r) = self.clientes.get(&panel.0).and_then(|cli| rect_de(cli, panel.1)) else { return false };
         let bordes = bordes_en(r, x, y, bit == 1);
         self.super_sola = false;
@@ -241,8 +268,7 @@ impl<M: Memorias> Escena<M> {
             self.poner_panel(g.panel, base, r, redimensionado);
         }
         let Some(m) = self.pn.moviles.iter().find(|m| (m.cliente, m.sup) == g.panel).cloned() else { return true };
-        let cli = &self.clientes[&g.panel.0];
-        let nombre = cli.superficies.get(&g.panel.1).and_then(|s| s.capa).and_then(|id| cli.capas.get(&id)).map_or(String::new(), |k| k.nombre.clone());
+        let nombre = self.nombre_capa(g.panel.0, g.panel.1);
         let rel = Rect { x: r.x - base.x, y: r.y - base.y, w: r.w, h: r.h };
         self.pn.avisos.push(Aviso { cliente: m.cliente, tema: m.tema, sup: m.sup, rect: rel, base: (base.w, base.h), nombre, redimensionado });
         true

@@ -1330,6 +1330,15 @@ x86-uso: x86-uso-imagen $(DISCO_X86)
 	ACCEL=$(ACCEL_USO) ../tools/qemu_x86_a_mano.sh
 endif
 
+# S59 (lo pidió el usuario): la prueba de los paneles del escritorio en la imagen de usar de x86 (sin la caja Linux), sin
+# ventana y por QMP (`tools/guion_paneles.py`): Ana mueve y redimensiona con Amiga el panel del sistema y el de los
+# discos, se comprueba lo que guardan, y Ajustes > Escritorio los vuelve a su sitio. Las capturas, en CAPTURAS_PANELES.
+CAPTURAS_PANELES ?= target/capturas-paneles
+arranque-x86-paneles: export DASHOS_PREFS = fondo=atardecer.png
+arranque-x86-paneles: FORCE
+	$(MAKE) x86-uso-imagen $(DISCO_X86) SIN_LINUX=1
+	python3 ../tools/guion_paneles.py $(CAPTURAS_PANELES)
+
 # L6 (docs/CAJA_LINUX_X86_LOOP.md): la imagen de usar de x86 con la caja Linux: Arch de x86-64 con Firefox (el kernel y
 # el disco, fuera de git: `DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 tools/caja_linux_invitado.py preparar-arch`), 1,5 GB
 # para el invitado, Firefox fijado en el dock de fábrica y la RAM de QEMU en 4 GB (MEMORIA cambia eso). El disco: el de serie con la partición de la caja detrás (`target/disco-x86-linux.img`).

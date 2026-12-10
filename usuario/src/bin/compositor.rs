@@ -62,8 +62,9 @@ static GLOBALES: [Global; 11] = [
     // El tema del sistema (S10c): todos lo ven; cambiarlo, solo el centro de control. La versión 2 trae los esquemas ya
     // hechos (C3); la 3, el aspecto de los programas de las cajas (S26); la 4 (S27), los espacios de trabajo y el
     // volumen, solo para la barra y el panel: a los demás, pedirlos es un error. La 11 (S58), los efectos, solo del
-    // centro. Los `wl_output` van aparte, uno por pantalla (multimonitor).
-    Global { nombre: 7, interfaz: &tablas::DASHOS_TEMA_V1, version: 11 },
+    // centro; la 12 (S59), los paneles del escritorio que se mueven con Amiga. Los `wl_output` van aparte, uno por
+    // pantalla (multimonitor).
+    Global { nombre: 7, interfaz: &tablas::DASHOS_TEMA_V1, version: 12 },
     // El portapapeles (H9): la selección de siempre y la primaria; y la barra de DashOS para quien la pida.
     PORTAPAPELES,
     PRIMARIA,
@@ -81,7 +82,7 @@ static GLOBALES_ESCRITORIO: [Global; 14] = [
     Global { nombre: 7, interfaz: &tablas::ZWLR_LAYER_SHELL_V1, version: 4 },
     Global { nombre: 8, interfaz: &tablas::EXT_SESSION_LOCK_MANAGER_V1, version: 1 },
     Global { nombre: 9, interfaz: &tablas::EXT_IDLE_NOTIFIER_V1, version: 2 },
-    Global { nombre: 10, interfaz: &tablas::DASHOS_TEMA_V1, version: 11 },
+    Global { nombre: 10, interfaz: &tablas::DASHOS_TEMA_V1, version: 12 },
     PORTAPAPELES,
     PRIMARIA,
     DECORACIONES,
@@ -98,7 +99,7 @@ static GLOBALES_CAPAS: [Global; 12] = [
     Global { nombre: 5, interfaz: &tablas::WL_SUBCOMPOSITOR, version: 1 },
     Global { nombre: 7, interfaz: &tablas::ZWLR_LAYER_SHELL_V1, version: 4 },
     // La 4 (S27): los espacios de trabajo a la barra y las teclas del volumen al panel.
-    Global { nombre: 10, interfaz: &tablas::DASHOS_TEMA_V1, version: 11 },
+    Global { nombre: 10, interfaz: &tablas::DASHOS_TEMA_V1, version: 12 },
     PORTAPAPELES,
     PRIMARIA,
     DECORACIONES,
@@ -324,6 +325,10 @@ fn avisar_inactividad(escena: &mut Escena<Proyecciones>, clientes: &mut BTreeMap
                 caidos.push(cl);
             }
         }
+    }
+    // S59: lo que pasa con los paneles del escritorio, al registro.
+    for t in core::mem::take(&mut escena.pn.dichos) {
+        println!("  [compositor] {}", t);
     }
     // S59: un panel del escritorio movido o redimensionado con Super, a su programa (que lo guarda).
     for a in core::mem::take(&mut escena.pn.avisos) {
