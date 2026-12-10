@@ -139,7 +139,14 @@ impl<M: Memorias> Escena<M> {
 
     /// Cada cuánto quiere componer quien atiende mientras algo se anima (`animando`).
     pub fn paso_ms(&self) -> u32 {
-        if self.moviendo() { efectos::PASO_MOVIMIENTO_MS } else { efectos::PASO_MS }
+        if self.moviendo() {
+            efectos::PASO_MOVIMIENTO_MS
+        } else if self.destellos.is_empty() && !self.neon_a_la_vista && !self.cursor_animado {
+            // Solo el borde que gira: a su paso.
+            efectos::PASO_GIRO_MS
+        } else {
+            efectos::PASO_MS
+        }
     }
 
     /// Adónde va `v`: su sitio de destino si se está moviendo, o el que tiene.

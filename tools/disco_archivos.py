@@ -1367,6 +1367,14 @@ with tempfile.TemporaryDirectory() as t:
             with open(os.path.join(escritorio, "dock"), "w") as f:
                 f.write(f"pinned = {contenido}\n")
             continue
+        if nombre == "efectos":
+            # S58: los efectos de fábrica (`SYS:Prefs/Env-Archive/Desktop/effects`), el texto de
+            # `wayland::escena::efectos` ("\n", salto de línea): para las capturas de las animaciones, más lentas.
+            escritorio = os.path.join(raiz, "Prefs", "Env-Archive", "Desktop")
+            os.makedirs(escritorio, exist_ok=True)
+            with open(os.path.join(escritorio, "effects"), "w") as f:
+                f.write(contenido.replace("\\n", "\n") + "\n")
+            continue
         if nombre == "fondo_de":
             # Un fondo de fuera (para las capturas; nunca en git): se copia a SYS:Wallpapers y es el de fábrica.
             destino = os.path.basename(contenido)
