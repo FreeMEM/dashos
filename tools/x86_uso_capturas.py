@@ -13,7 +13,8 @@ Antes de Ajustes, el Shell se cierra con el botón de su barra.
 1. La pantalla de entrada (01). Entra Ana: el escritorio (02).
 2. El lanzador de la barra con "shell" (03) e Intro: el Shell, con `List SYS:` (04).
 3. Sus menús, dentro de la ventana: "Edit" abierto (05); `Setting menus bar`: en la barra (06), "Shell" abierto
-   (07); `Setting menus window`.
+   (07); `Setting menus window`. Con IDIOMA=español (o otro), `Setting language <idioma> --save`: Ajustes, la barra y lo
+   demás pasan a ese idioma, como si Ana lo eligiera (el disco de usar trae el inglés, el de serie).
 4. El desplegable de procesos de la barra (08) y, desde su pie, Ajustes (el monitor del sistema, 09), maximizado; sus
    categorías Apariencia (10) y Acerca de (11). Ajustes se cierra con el botón de su barra.
 5. El panel rápido, Super+A (12). Y el explorador desde el disco SYS: del Workbench (13).
@@ -116,7 +117,8 @@ def tecla(*nombres):
 
 # Teclado español: lo que hay que pulsar (posición de EE. UU.) para cada letra, como en `tools/guion_shell.py`.
 ESPECIALES = {" ": ("spc",), "-": ("slash",), ".": ("dot",), ",": ("comma",), "/": ("shift", "7"), "=": ("shift", "0"),
-              ":": ("shift", "dot"), "_": ("shift", "slash"), '"': ("shift", "2"), "?": ("shift", "minus")}
+              ":": ("shift", "dot"), "_": ("shift", "slash"), '"': ("shift", "2"), "?": ("shift", "minus"),
+              "ñ": ("semicolon",)}
 
 
 def teclear(t, intro=True):
@@ -226,6 +228,14 @@ def principal():
     clic(sx + 120, max(sy - 20, 1))
     teclear("Setting menus window")
     time.sleep(2)
+    if os.environ.get("IDIOMA"):
+        desde = largo()
+        teclear(f"Setting language {os.environ['IDIOMA']} --save")
+        if esperar(r"\[centro\] se ve: [^\n]*", 20, desde):
+            apuntar(f"idioma: {os.environ['IDIOMA']}")
+        else:
+            apuntar(f"el centro no cambia a {os.environ['IDIOMA']}")
+        time.sleep(1)
     # El Shell se cierra con el botón de su barra (a 20 del borde derecho, en medio de la barra de 40): así Ajustes
     # sale solo.
     clic(sx + sw - 20, max(sy - 20, 1))
