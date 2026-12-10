@@ -543,3 +543,39 @@ mod pruebas {
         assert_eq!(m.sin_cerrar, 0);
     }
 }
+
+/// Con la red de verdad del PC (a mano): `PAQ_HTTP=http://... cargo test -- --ignored red_del_pc --nocapture`.
+#[cfg(test)]
+mod red_del_pc {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    struct Pc(Option<TcpStream>);
+
+    impl Transporte for Pc {
+        fn conectar(&mut self, servidor: &str, puerto: u16) -> Result<(), Error> {
+            let s = TcpStream::connect((servidor, puerto)).map_err(|e| Error::Conectar(format!("{servidor}:{puerto}"), e.to_string()))?;
+            s.set_read_timeout(Some(std::time::Duration::from_secs(30))).unwrap();
+            self.0 = Some(s);
+            Ok(())
+        }
+        fn enviar(&mut self, datos: &[u8]) -> Result<(), Error> {
+            self.0.as_mut().unwrap().write_all(datos).map_err(|_| Error::Cortada)
+        }
+        fn recibir(&mut self, buf: &mut [u8]) -> Result<usize, Error> {
+            self.0.as_mut().unwrap().read(buf).map_err(|_| Error::Cortada)
+        }
+        fn cerrar(&mut self) {
+            self.0 = None;
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn red_del_pc() {
+        let url = std::env::var("PAQ_HTTP").unwrap();
+        let b = bajar(&mut Pc(None), &url, 64 << 20).unwrap();
+        std::println!("{url}: {} bytes, sha256 {}", b.len(), crate::huella::hex(&crate::huella::sha256(&b)));
+    }
+}
