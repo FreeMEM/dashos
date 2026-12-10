@@ -6,16 +6,19 @@ Uso: x86_animaciones_capturas.py QMP SERIE CARPETA [SEGUNDOS]
 
 Lo lanza quien arranca `tools/qemu_x86_a_mano.sh` con VENTANA=none, QMP=ruta y PANTALLA=1920x1080. Para que se vean
 bien con capturas cada ~0,1 s, la imagen puede llevar los efectos más lentos (DASHOS_PREFS="efectos=..." al hacer el
-disco, `tools/disco_archivos.py`). Entra Ana, pone el espacio 1 en mosaico (Super+Alt+T) y abre Shells:
+disco, `tools/disco_archivos.py`). Entra Ana y abre Shells:
 
-  01-crecer        la primera ventana sale pequeña desde su centro y crece
-  02-crecer-tira   la segunda, en la tira
-  03-desplazar     la tercera no cabe: la vista del mosaico se desplaza con muelle y rebota
-  04-rebote        Super+Inicio y Super+Fin: la vista va de un extremo al otro, rebotando
-  05-mover         Super+Mayús+Izquierda: la columna cambia de sitio
-  06-giro          el borde de la ventana activa da vueltas
-  07-escritorio    Super+U: al espacio 2, deslizando y fundiendo; 08-escritorio-vuelta, Super+I
-  09-encoger       Super+Q: la ventana se encoge y se desvanece
+  01-crecer        una Shell flotante sale pequeña desde su centro y crece
+  02-encoger       Super+Q: se encoge y se desvanece
+  03-mosaico       con el espacio 1 en mosaico (Super+Alt+T), otra: a 1920 x 1080 es demasiado grande para escalarla
+                   (`efectos::MAX_PX_ANIMACION`) y se funde; 04-mosaico-segunda, la segunda en la tira
+  05-desplazar     la tercera no cabe: la vista del mosaico se desplaza con muelle y rebota
+  06-rebote        Super+Inicio y Super+Fin: la vista va de un extremo al otro, rebotando (y 06-rebote-vuelta)
+  07-mover         Super+Mayús+Izquierda: la columna cambia de sitio
+  08-giro          el borde de la ventana activa da vueltas (un cuadro cada medio segundo)
+  09-escritorio    Super+U: al espacio 2, deslizando y fundiendo; 10-escritorio-vuelta, Super+I
+
+Cada ráfaga, un cuadro cada 50 ms (en PNG a la mitad) y su GIF.
 
 Lo que hace, con la hora, en CARPETA/guion.txt.
 """
@@ -133,8 +136,8 @@ def capturar(nombre, espera=1.0):
     apuntar(f"captura {nombre}" + ("" if "return" in r else " MAL"))
 
 
-def rafaga(nombre, segundos, accion=None):
-    """Capturas seguidas durante `segundos` (en PPM, que sale antes que el PNG), tras hacer `accion`."""
+def rafaga(nombre, segundos, accion=None, cada=0.05):
+    """Capturas cada `cada` s durante `segundos` (en PPM, que sale antes que el PNG), tras hacer `accion`."""
     d = os.path.join(carpeta, nombre)
     os.makedirs(d, exist_ok=True)
     if accion:
@@ -142,8 +145,10 @@ def rafaga(nombre, segundos, accion=None):
     t0 = time.time()
     n = 0
     while time.time() - t0 < segundos:
+        t = time.time()
         q.orden("screendump", filename=os.path.abspath(os.path.join(d, f"{n:03d}.ppm")), format="ppm")
         n += 1
+        time.sleep(max(0.0, cada - (time.time() - t)))
     apuntar(f"ráfaga {nombre}: {n} cuadros en {time.time() - t0:.1f} s")
 
 
@@ -165,7 +170,7 @@ def a_gif(nombre, escala=2):
     # Los repetidos seguidos, fuera (el compositor no pintó entre dos capturas).
     unicos = [c for k, c in enumerate(cuadros) if k == 0 or c.tobytes() != cuadros[k - 1].tobytes()]
     if unicos:
-        unicos[0].save(os.path.join(carpeta, nombre + ".gif"), save_all=True, append_images=unicos[1:], duration=120, loop=0)
+        unicos[0].save(os.path.join(carpeta, nombre + ".gif"), save_all=True, append_images=unicos[1:], duration=80, loop=0)
         apuntar(f"GIF {nombre}: {len(unicos)} cuadros distintos de {len(cuadros)}")
 
 
@@ -218,31 +223,33 @@ def principal():
     esperar(r"\[barra\] botones: lanzador en", 60)
     time.sleep(3)
     ir(ANCHO // 2, ALTO - 4)
+    capturar("00-escritorio", 1)
+    # Una flotante: crece y, con Super+Q, se encoge.
+    shell("01-crecer", 2.0)
+    rafaga("02-encoger", 2.0, lambda: tecla("meta_l", "q", espera=0))
+    time.sleep(1)
     # El espacio 1, en mosaico.
     tecla("meta_l", "alt", "t")
     esperar(r"\[compositor\] mosaico: espacio 1: las nuevas, en mosaico", 10)
-    capturar("00-escritorio", 1)
-    shell("01-crecer", 3.0)
-    shell("02-crecer-tira", 3.0)
-    shell("03-desplazar", 4.0)
-    capturar("03-desplazar-fin", 1)
-    rafaga("04-rebote", 4.0, lambda: tecla("meta_l", "home", espera=0))
-    rafaga("04-rebote-vuelta", 4.0, lambda: tecla("meta_l", "end", espera=0))
-    rafaga("05-mover", 4.0, lambda: tecla("meta_l", "shift", "left", espera=0))
+    shell("03-mosaico", 2.0)
+    shell("04-mosaico-segunda", 3.0)
+    shell("05-desplazar", 4.0)
+    capturar("05-desplazar-fin", 1)
+    rafaga("06-rebote", 4.0, lambda: tecla("meta_l", "home", espera=0))
+    rafaga("06-rebote-vuelta", 4.0, lambda: tecla("meta_l", "end", espera=0))
+    rafaga("07-mover", 4.0, lambda: tecla("meta_l", "shift", "left", espera=0))
     # El giro: cada medio segundo, 6 s.
-    d = os.path.join(carpeta, "06-giro")
+    d = os.path.join(carpeta, "08-giro")
     os.makedirs(d, exist_ok=True)
     for n in range(12):
         q.orden("screendump", filename=os.path.abspath(os.path.join(d, f"{n:03d}.ppm")), format="ppm")
         time.sleep(0.5)
     apuntar("giro: 12 cuadros")
-    rafaga("07-escritorio", 3.0, lambda: tecla("meta_l", "u", espera=0))
+    rafaga("09-escritorio", 3.0, lambda: tecla("meta_l", "u", espera=0))
     time.sleep(1)
-    rafaga("08-escritorio-vuelta", 3.0, lambda: tecla("meta_l", "i", espera=0))
-    time.sleep(1)
-    rafaga("09-encoger", 3.0, lambda: tecla("meta_l", "q", espera=0))
-    capturar("10-fin", 1.5)
-    for n in ("01-crecer", "02-crecer-tira", "03-desplazar", "04-rebote", "04-rebote-vuelta", "05-mover", "06-giro", "07-escritorio", "08-escritorio-vuelta", "09-encoger"):
+    rafaga("10-escritorio-vuelta", 3.0, lambda: tecla("meta_l", "i", espera=0))
+    capturar("11-fin", 1.5)
+    for n in ("01-crecer", "02-encoger", "03-mosaico", "04-mosaico-segunda", "05-desplazar", "06-rebote", "06-rebote-vuelta", "07-mover", "08-giro", "09-escritorio", "10-escritorio-vuelta"):
         a_gif(n)
     apuntar("hecho")
 
