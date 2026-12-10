@@ -1127,6 +1127,56 @@ fn texto_idioma_sistema() -> sd::Texto<{ MAX_IDIOMA_SISTEMA }> {
 /// y no leen sus ficheros).
 const PIDEN_CATALOGO: &[&str] = &["guardian", "barra", "dock", "panel", "fondo"];
 
+/// S53, fase 3: lo último que se eligió para `CATALOGO_DELANTE`, por catálogo: así, pedirlo otra vez (la barra, el dock,
+/// el panel y `fondo` lo piden cada pocos segundos) no lee nada del disco. Vale mientras sigue la misma persona delante,
+/// nadie guarda un `Sys/locale` y no pasa `VALE_CATALOGOS_US`.
+struct CatalogosVistos {
+    quien: u32,
+    desde_us: u64,
+    vistos: [(sd::Texto<{ MAX_NOMBRE_CATALOGO }>, sd::Texto<{ MAX_IDIOMA_CATALOGO }>); 8],
+    n: usize,
+}
+
+const VALE_CATALOGOS_US: u64 = 60_000_000;
+
+impl CatalogosVistos {
+    fn nuevos() -> Self {
+        CatalogosVistos { quien: u32::MAX, desde_us: 0, vistos: core::array::from_fn(|_| (sd::Texto::nuevo(), sd::Texto::nuevo())), n: 0 }
+    }
+
+    /// Lo olvida todo (cambió un idioma).
+    fn olvidar(&mut self) {
+        self.n = 0;
+        self.quien = u32::MAX;
+    }
+
+    /// El idioma elegido para `nombre` con `activa` delante, si se sabe y vale.
+    fn idioma(&mut self, activa: u32, nombre: &[u8]) -> Option<&[u8]> {
+        let ahora = dashos::ahora_us();
+        if self.quien != activa || ahora.saturating_sub(self.desde_us) > VALE_CATALOGOS_US {
+            self.n = 0;
+            self.quien = activa;
+            self.desde_us = ahora;
+        }
+        self.vistos[..self.n].iter().find(|v| v.0.bytes() == nombre).map(|v| v.1.bytes())
+    }
+
+    fn apuntar(&mut self, nombre: &[u8], idioma: &[u8]) {
+        let nuevo = (
+            sd::Texto::de(format_args!("{}", core::str::from_utf8(nombre).unwrap_or(""))),
+            sd::Texto::de(format_args!("{}", core::str::from_utf8(idioma).unwrap_or(""))),
+        );
+        match self.vistos[..self.n].iter().position(|v| v.0.bytes() == nombre) {
+            Some(k) => self.vistos[k] = nuevo,
+            None if self.n < self.vistos.len() => {
+                self.vistos[self.n] = nuevo;
+                self.n += 1;
+            }
+            None => {}
+        }
+    }
+}
+
 /// S53, fase 3: los idiomas de `languages` en un `Sys/locale` (de `ENVARC:`), por orden, en `cada`.
 fn idiomas_de(uid: u32, vol: &[u8], cada: &mut dyn FnMut(&[u8]) -> bool) -> bool {
     let mut hay = false;
@@ -2638,6 +2688,8 @@ fn principal() -> u64 {
     let mut grupos_sesion = [0u32; 8];
     // U6: el usuario de la sesión de delante (0: nadie).
     let mut activa = 0u32;
+    // S53, fase 3: lo que se eligió para `CATALOGO_DELANTE`.
+    let mut catalogos_vistos = CatalogosVistos::nuevos();
     // U6, paso 2: las llaves de los que siguen las sesiones y lo último que se les dijo de quién está detrás.
     let mut siguen = Siguen::default();
     // La llave sin marca del selector de ficheros (0 hasta que llegue de `inicio`): de ella sale la que se da a lo que
@@ -4240,7 +4292,14 @@ fn principal() -> u64 {
                         let ln = (u32_en(4) as usize).min(MAX_NOMBRE_CATALOGO);
                         let li = (u32_en(8 + MAX_NOMBRE_CATALOGO) as usize).min(MAX_IDIOMA_CATALOGO);
                         let (nombre_, conocido) = (&m[8..8 + ln], &m[12 + MAX_NOMBRE_CATALOGO..12 + MAX_NOMBRE_CATALOGO + li]);
-                        let (estado, tam, idioma, llave) = catalogo_delante(activa, nombre_, conocido);
+                        // Si se sabe y es el que ya tiene, sin mirar el disco.
+                        let sabido = catalogos_vistos.idioma(activa, nombre_).is_some_and(|i| !conocido.is_empty() && i == conocido);
+                        let (estado, tam, idioma, llave) = if sabido {
+                            (CATALOGO_IGUAL, 0, sd::Texto::de(format_args!("{}", core::str::from_utf8(conocido).unwrap_or(""))), 0)
+                        } else {
+                            catalogo_delante(activa, nombre_, conocido)
+                        };
+                        catalogos_vistos.apuntar(nombre_, idioma.bytes());
                         r[0..4].copy_from_slice(&estado.to_le_bytes());
                         r[4..8].copy_from_slice(&(tam as u32).to_le_bytes());
                         r[8..12].copy_from_slice(&(idioma.n as u32).to_le_bytes());
@@ -4274,6 +4333,7 @@ fn principal() -> u64 {
                         }
                     };
                     println!("  [sesiones] idioma y teclado del sistema, desde la primera pantalla: {} ({})", core::str::from_utf8(&m[8..8 + largo]).unwrap_or("?").trim_end(), e);
+                    catalogos_vistos.olvidar();
                     dashos::canal_escribir(respuesta, &e.to_le_bytes(), &[]);
                 }
                 AVISOS_BLOQUEO => {
@@ -4824,6 +4884,10 @@ fn principal() -> u64 {
                         let (e, bytes, _) = orden_ram(&r[..c + cuenta.len() + fichero.len()], None);
                         if e == BIEN {
                             println!("  [sesiones] {} guarda ENV:{} en ENVARC: de {}: {} bytes", nombre(&quien), core::str::from_utf8(fichero).unwrap_or("?"), cuenta, bytes);
+                            // S53, fase 3: otro idioma, quizá: `CATALOGO_DELANTE` mira otra vez.
+                            if fichero.starts_with(b"Sys/locale") {
+                                catalogos_vistos.olvidar();
+                            }
                         }
                         e
                     } else {

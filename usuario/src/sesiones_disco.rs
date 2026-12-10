@@ -21,6 +21,9 @@ pub struct Cliente {
     va: usize,
     tam: usize,
     marca: u64,
+    /// La llave de la ventana que dio el servicio (0 si no llegó): se suelta al cerrar. Antes se quedaba en la tabla de
+    /// llaves de `sesiones`, una por cada cliente abierto (S53, fase 3: con `CATALOGO_DELANTE` la llenaba).
+    memoria: u32,
 }
 
 impl Cliente {
@@ -72,11 +75,15 @@ impl Cliente {
         p[0..4].copy_from_slice(&a::SESION.to_le_bytes());
         let mut rr = [0u8; 32];
         let mut ll = [0u32; 1];
+        let mut memoria = 0;
         let bien = dashos::canal_escribir(escribir, &p, &[suyo]) == 0 && {
             let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut rr, &mut ll, PLAZO_US);
+            if k == 1 {
+                memoria = ll[0];
+            }
             n == 32 && k == 1 && i32::from_le_bytes(rr[0..4].try_into().unwrap()) == a::BIEN && dashos::memoria_proyectar(ll[0], va, true) == 0
         };
-        let c = Cliente { escribir, lectura, va, tam: (u64::from_le_bytes(rr[8..16].try_into().unwrap()) as usize).clamp(4096, a::VENTANA_MAX), marca };
+        let c = Cliente { escribir, lectura, va, tam: (u64::from_le_bytes(rr[8..16].try_into().unwrap()) as usize).clamp(4096, a::VENTANA_MAX), marca, memoria };
         if !bien {
             c.cerrar(altas);
             return None;
@@ -107,11 +114,15 @@ impl Cliente {
         p[0..4].copy_from_slice(&a::SESION.to_le_bytes());
         let mut rr = [0u8; 32];
         let mut ll = [0u32; 1];
+        let mut memoria = 0;
         let bien = dashos::canal_escribir(escribir, &p, &[suyo]) == 0 && {
             let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut rr, &mut ll, PLAZO_US);
+            if k == 1 {
+                memoria = ll[0];
+            }
             n == 32 && k == 1 && i32::from_le_bytes(rr[0..4].try_into().unwrap()) == a::BIEN && dashos::memoria_proyectar(ll[0], va, true) == 0
         };
-        let c = Cliente { escribir, lectura, va, tam: (u64::from_le_bytes(rr[8..16].try_into().unwrap()) as usize).clamp(4096, a::VENTANA_MAX), marca };
+        let c = Cliente { escribir, lectura, va, tam: (u64::from_le_bytes(rr[8..16].try_into().unwrap()) as usize).clamp(4096, a::VENTANA_MAX), marca, memoria };
         if !bien {
             c.cerrar(altas);
             return None;
@@ -160,6 +171,9 @@ impl Cliente {
         b[8..16].copy_from_slice(&self.marca.to_le_bytes());
         dashos::canal_escribir(altas, &b, &[]);
         dashos::memoria_quitar(self.va);
+        if self.memoria != 0 {
+            dashos::cerrar(self.memoria);
+        }
         dashos::cerrar(self.escribir);
         dashos::cerrar(self.lectura);
     }
