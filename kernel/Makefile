@@ -144,6 +144,8 @@ prueba: $(PRUEBAS) catalogos
 	cd ../usuario && rustc --edition 2024 --test src/dock_vivo.rs -o target/dock_vivo_pruebas && ./target/dock_vivo_pruebas -q
 	cd ../usuario && rustc --edition 2024 --test src/discos_ajustes.rs -o target/discos_ajustes_pruebas && ./target/discos_ajustes_pruebas -q
 	cd ../usuario && rustc --edition 2024 --test src/discos_modelo.rs -o target/discos_modelo_pruebas && ./target/discos_modelo_pruebas -q
+	@# S59: el sitio de los paneles del escritorio movidos con Amiga (bordes cercanos, otra resolución, ficheros hostiles).
+	cd ../usuario && rustc --edition 2024 --test src/panel_sitio.rs -o target/panel_sitio_pruebas && ./target/panel_sitio_pruebas -q
 	cd ../usuario && rustc --edition 2024 --test src/osd_modelo.rs -o target/osd_modelo_pruebas && ./target/osd_modelo_pruebas -q
 	@# tecla-pegada: cada teclado de arranque lo suyo (dos a la vez, el que se va suelta lo pulsado, informes malos) y la
 	@# cola sin sitio (nunca se tira un soltar; ráfagas).

@@ -100,7 +100,13 @@ const GUARDAN_AJUSTES: &[&str] = &["centro"];
 /// desde su menú). Su raíz de `RAM:` es solo para leer: no escribe `ENV:` por su cuenta.
 /// Rama `fondos`: el fondo de escritorio, el suyo (lo escribe su herramienta).
 /// S57: el selector de fondos, el ajuste del fondo (al quedarse con uno) y su vista previa (que no se guarda).
-const AJUSTES_PROPIOS: &[(&str, &[&str])] = &[("dock", &["Desktop/dock"]), ("fondo", &["Desktop/wallpaper"]), ("wallpapers", &["Desktop/wallpaper", "Desktop/wallpaper-preview"])];
+/// S59: el sitio de los paneles del escritorio movidos con Amiga: el fondo, el de su panel; el Workbench, el de los discos.
+const AJUSTES_PROPIOS: &[(&str, &[&str])] = &[
+    ("dock", &["Desktop/dock"]),
+    ("fondo", &["Desktop/wallpaper", "Desktop/monitor-place"]),
+    ("wallpapers", &["Desktop/wallpaper", "Desktop/wallpaper-preview"]),
+    ("workbench", &["Desktop/disks-place"]),
+];
 
 /// Si el programa de la ficha `f` puede escribir y guardar el ajuste `fichero`: el centro, cualquiera que valga; los de
 /// `AJUSTES_PROPIOS`, solo los suyos, tal cual (sin `..`, sin `/` de más: se compara el nombre entero).
