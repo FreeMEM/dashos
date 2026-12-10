@@ -1373,7 +1373,7 @@ with tempfile.TemporaryDirectory() as t:
         with open(os.path.join(raiz, "Wallpapers", n), "wb") as f:
             f.write(open(os.path.join(hechos, n), "rb").read())
     de_fabrica = "atardecer.png" if USO else "enorme.png"
-    # Los fondos retro de serie (lo pidió el usuario, 2026-12-10): doce para Terminal y doce para Zafiro
+    # Los fondos retro de serie (lo pidió el usuario, 2026-12-10): doce para Terminal y veinte para Zafiro
     # (`tools/fondos_retro.py`), solo en el disco de usar: el de las pruebas va justo. Hacerlos lleva un minuto, así
     # que se guardan en ~/.cache/dashos-fondos-retro (DASHOS_FONDOS_RETRO cambia eso) y solo se rehacen si cambia el
     # generador. Necesitan numpy y PIL; sin ellos, el disco sale sin estos fondos y se avisa. El disco crece lo que ocupan.

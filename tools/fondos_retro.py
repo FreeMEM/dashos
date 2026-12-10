@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Los fondos retro de serie (lo pidió el usuario, 2026-12-10): doce para el tema Terminal (oscuro, hacker,
-retrocomputing) y doce para Zafiro (azules hondos con brillo, en la línea de AmigaOS 4). Todo calculado aquí, sin
+retrocomputing) y veinte para Zafiro (azules hondos con brillo, en la línea de AmigaOS 4). Todo calculado aquí, sin
 imágenes de nadie: degradados, rejillas, curvas y texto en Roboto Mono (la del kit). Se calculan al doble y se reducen
 al guardar, para que los bordes salgan suaves. Necesita numpy y PIL.
 
@@ -825,6 +825,212 @@ def aurora():
     return vineta(img, 0.35)
 
 
+# ---------------------------------------------------------------- Zafiro, más
+
+def plano():
+    """El plano de un ordenador de los ochenta, en papel azul claro: placa, chips, ranuras y cotas en líneas finas."""
+    img = mezcla(col("#e9f0f8"), col("#cfdcec"), V)
+    paso = H // 54
+    rej = ((xx.astype(int) % paso == 0) | (yy.astype(int) % paso == 0))
+    img[rej] = mezcla(img, col("#9cb3d1"), 0.35)[rej]
+    grueso = ((xx.astype(int) % (paso * 5) == 0) | (yy.astype(int) % (paso * 5) == 0))
+    img[grueso] = mezcla(img, col("#7f9cc4"), 0.45)[grueso]
+    f = ImageFont.truetype(MONO, int(H / 60))
+    fg = ImageFont.truetype(MONO, int(H / 34))
+    def dib(dr):
+        x0, y0, x1, y1 = W * 0.18, H * 0.2, W * 0.84, H * 0.8
+        dr.rectangle([x0, y0, x1, y1], outline=255, width=3)
+        chips = [("CPU 68000", 0.08, 0.15, 0.22, 0.12), ("AGNUS", 0.40, 0.15, 0.14, 0.14), ("DENISE", 0.60, 0.15, 0.12, 0.10),
+                 ("PAULA", 0.60, 0.35, 0.12, 0.10), ("CIA A", 0.08, 0.40, 0.10, 0.08), ("CIA B", 0.22, 0.40, 0.10, 0.08),
+                 ("ROM", 0.40, 0.42, 0.14, 0.08), ("RAM 2 MB", 0.08, 0.62, 0.40, 0.12)]
+        bw, bh = x1 - x0, y1 - y0
+        for nombre, cx, cy, cw, ch in chips:
+            a, b = x0 + bw * cx, y0 + bh * cy
+            c, d = a + bw * cw, b + bh * ch
+            dr.rectangle([a, b, c, d], outline=255, width=2)
+            for k in range(int(cw * 60)):
+                px = a + (k + 0.5) * (c - a) / int(cw * 60)
+                dr.line([(px, b - 6), (px, b)], fill=255, width=1)
+                dr.line([(px, d), (px, d + 6)], fill=255, width=1)
+            dr.text((a + 8, b + 6), nombre, font=f, fill=255)
+        for i in range(4):
+            a = x0 + bw * (0.80 + 0.035 * i)
+            dr.rectangle([a, y0 + bh * 0.1, a + bw * 0.02, y0 + bh * 0.85], outline=255, width=2)
+        # cotas
+        dr.line([(x0, y1 + 30), (x1, y1 + 30)], fill=255, width=1)
+        for x in (x0, x1):
+            dr.line([(x, y1 + 20), (x, y1 + 40)], fill=255, width=1)
+        dr.text(((x0 + x1) / 2 - 60, y1 + 36), "350,0 mm", font=f, fill=255)
+        dr.text((x0, y0 - H * 0.07), "DASH 1000  -  MAINBOARD  REV. A", font=fg, fill=255)
+        dr.text((x1 - W * 0.16, y1 + H * 0.06), "SHEET 1 OF 1   SCALE 1:2", font=f, fill=255)
+    t = capa_texto(dib)
+    img = mezcla(img, col("#1f4f94"), t * 0.9)
+    img = brillo(img, W * 0.86, H * 0.12, W * 0.25, NARANJA * 0.5, 0.25)
+    return img
+
+
+def burbujas():
+    """Burbujas de cristal desenfocadas sobre azul claro, con una luz cálida."""
+    img = mezcla(col("#3a6fb5"), col("#e8f0fa"), np.clip(V * 1.1, 0, 1))
+    img = brillo(img, W * 0.2, H * 0.25, W * 0.3, col("#ffc27a"), 0.35)
+    rng = random.Random(31)
+    capa = np.zeros((H, W), np.float32)
+    for _ in range(45):
+        cx, cy, r = rng.uniform(0, W), rng.uniform(0, H), rng.uniform(0.02, 0.09) * W
+        d = np.hypot(xx - cx, yy - cy) / r
+        capa = np.maximum(capa, np.clip(1 - d, 0, 1) ** 0.3 * (d < 1) * rng.uniform(0.15, 0.45) + np.exp(-((d - 0.95) / 0.04) ** 2) * 0.35)
+    img = mezcla(img, LUZ, capa)
+    return img
+
+
+def seda():
+    """Cintas de seda azul y una naranja, finas y translúcidas, que cruzan en curva sobre acero claro."""
+    img = mezcla(col("#f2f6fb"), col("#a9bcd6"), V)
+    for k, (c, a) in enumerate([(col("#1f4f94"), 0.55), (col("#3a78c8"), 0.45), (NARANJA, 0.6), (col("#6f95c9"), 0.4), (col("#163b70"), 0.5)]):
+        centro = H * (0.35 + 0.12 * k) + H * 0.18 * np.sin(xx / W * 2.4 + k * 1.3) - (xx / W) * H * 0.25
+        ancho = H * (0.03 + 0.05 * (0.5 + 0.5 * np.sin(xx / W * 3 + k)))
+        d = (yy - centro) / ancho
+        m = np.exp(-d ** 2)
+        brillo_ = np.exp(-((d + 0.4) / 0.25) ** 2)
+        img = mezcla(img, c, m * a)
+        img = mezcla(img, LUZ, brillo_ * 0.6 * a)
+    return img
+
+
+def isometrico():
+    """Una ciudad isométrica de cubos en acero y azul, con algún tejado naranja, sobre cielo claro."""
+    img = mezcla(LUZ, col("#b9cbe2"), V)
+    lado = H / 16
+    rng = random.Random(33)
+    base = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
+    dr = ImageDraw.Draw(base)
+    cx0, cy0 = W * 0.5, H * 0.28
+    def iso(i, j, k):
+        return cx0 + (i - j) * lado * 0.866, cy0 + (i + j) * lado * 0.5 - k * lado
+    for s in range(0, 30):
+        for i in range(0, s + 1):
+            j = s - i
+            if i > 15 or j > 15:
+                continue
+            h = rng.choice([0, 0, 1, 1, 2, 3, 4])
+            for k in range(h + 1):
+                top = [iso(i, j, k + 1), iso(i + 1, j, k + 1), iso(i + 1, j + 1, k + 1), iso(i, j + 1, k + 1)]
+                izq = [iso(i, j + 1, k), iso(i + 1, j + 1, k), iso(i + 1, j + 1, k + 1), iso(i, j + 1, k + 1)]
+                der = [iso(i + 1, j, k), iso(i + 1, j + 1, k), iso(i + 1, j + 1, k + 1), iso(i + 1, j, k + 1)]
+                tejado = (k == h and rng.random() < 0.08)
+                dr.polygon(izq, fill=(120, 146, 184), outline=(70, 96, 140))
+                dr.polygon(der, fill=(84, 112, 160), outline=(60, 86, 130))
+                dr.polygon(top, fill=(240, 138, 36) if tejado else (214, 226, 242), outline=(140, 162, 196))
+    img = np.asarray(base, np.float32)
+    return img
+
+
+def plasma():
+    """El plasma de las demos, suave, en azules y un toque naranja, como un cielo de AmigaOS 4."""
+    v = (np.sin(xx / W * 7) + np.sin(yy / H * 5 + 1) + np.sin((xx + yy) / W * 6) + np.sin(np.hypot(xx - W * 0.7, yy - H * 0.3) / W * 11))
+    t = (v + 4) / 8
+    a, b, c = col("#1d4c8f"), col("#a9c4e6"), col("#f5d2a8")
+    img = mezcla(a, b, np.clip(t * 1.6, 0, 1))
+    img = mezcla(img, c, np.clip((t - 0.62) * 3, 0, 1) * 0.7)
+    img = mezcla(img, LUZ, np.clip((V - 0.6) / 0.4, 0, 1) * 0.4)
+    return img
+
+
+def disquete():
+    """Un disquete de 3,5" en plano y en despiece, en líneas azules sobre papel claro."""
+    img = mezcla(col("#eef3f9"), col("#d3deec"), V)
+    paso = H // 54
+    rej = ((xx.astype(int) % paso == 0) | (yy.astype(int) % paso == 0))
+    img[rej] = mezcla(img, col("#a9bdd8"), 0.3)[rej]
+    f = ImageFont.truetype(MONO, int(H / 55))
+    fg = ImageFont.truetype(MONO, int(H / 34))
+    def dib(dr):
+        def disco(x, y, s, w):
+            dr.rounded_rectangle([x, y, x + s, y + s], radius=s * 0.03, outline=255, width=w)
+            dr.rectangle([x + s * 0.25, y, x + s * 0.72, y + s * 0.3], outline=255, width=w)  # el metal
+            dr.rectangle([x + s * 0.55, y + s * 0.04, x + s * 0.65, y + s * 0.25], outline=255, width=w)
+            dr.rectangle([x + s * 0.15, y + s * 0.45, x + s * 0.85, y + s * 0.98], outline=255, width=w)  # etiqueta
+            dr.rectangle([x + s * 0.04, y + s * 0.85, x + s * 0.1, y + s * 0.93], outline=255, width=w)
+        s = H * 0.5
+        disco(W * 0.14, H * 0.24, s, 3 * SS)
+        dr.text((W * 0.14 + s * 0.2, H * 0.24 + s * 0.55), "WORKBENCH", font=fg, fill=255)
+        dr.text((W * 0.14 + s * 0.2, H * 0.24 + s * 0.65), "DASHOS  DISK 1", font=f, fill=255)
+        # despiece
+        x0, y0 = W * 0.6, H * 0.2
+        for i in range(3):
+            dr.rounded_rectangle([x0 + i * 40 * SS, y0 + i * 110 * SS, x0 + i * 40 * SS + s * 0.55, y0 + i * 110 * SS + s * 0.55], radius=12, outline=255, width=2 * SS)
+        rr = s * 0.2
+        cx, cy = x0 + 40 * SS + s * 0.275, y0 + 110 * SS + s * 0.275
+        dr.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=255, width=2 * SS)
+        dr.ellipse([cx - rr * 0.2, cy - rr * 0.2, cx + rr * 0.2, cy + rr * 0.2], outline=255, width=2 * SS)
+        dr.text((x0, y0 + 360 * SS), "1  SHELL   2  DISK   3  SHUTTER", font=f, fill=255)
+        dr.text((W * 0.14, H * 0.86), "880 KB  DOUBLE DENSITY   80 TRACKS x 2 SIDES x 11 SECTORS", font=f, fill=255)
+    t = capa_texto(dib)
+    img = mezcla(img, col("#1f4f94"), t * 0.9)
+    img = brillo(img, W * 0.9, H * 0.1, W * 0.2, NARANJA * 0.5, 0.25)
+    return img
+
+
+def teclado():
+    """Teclas de un teclado de los ochenta en perspectiva, gris claro, con una tecla naranja encendida."""
+    img = mezcla(col("#dfe6ef"), col("#9fb0c6"), V)
+    base = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
+    dr = ImageDraw.Draw(base)
+    f = ImageFont.truetype(MONO, int(H / 40))
+    filas = ["ESC F1 F2 F3 F4 F5 F6 F7 F8 F9 F10", "` 1 2 3 4 5 6 7 8 9 0 - = DEL", "TAB Q W E R T Y U I O P [ ] RET",
+             "CTRL A S D F G H J K L ; ' #", "SHIFT Z X C V B N M , . / SHIFT", "ALT A SPACE A ALT"]
+    def p(x, y):  # perspectiva: más lejos arriba
+        t = y / H
+        esc = 0.55 + 0.6 * t
+        return W / 2 + (x - W / 2) * esc, H * 0.12 + y * (0.45 + 0.55 * t)
+    tam = W / 16
+    y = H * 0.02
+    for fi, fila in enumerate(filas):
+        teclas = fila.split(" ")
+        x = W / 2 - len(teclas) * tam * 0.55
+        for tk in teclas:
+            w = tam * (2.2 if len(tk) > 2 and tk not in ("F10",) else (6 if tk == "SPACE" else 1.0))
+            x0, y0, x1, y1 = x, y, x + w * 1.0 - tam * 0.12, y + tam * 0.9
+            q = [p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1)]
+            luz = tk == "A" and fi == 5
+            dr.polygon([(a, b + 8 * SS) for a, b in q], fill=(110, 124, 146))
+            dr.polygon(q, fill=(240, 138, 36) if luz else (238, 242, 247), outline=(150, 164, 186))
+            cx, cy = p((x0 + x1) / 2 - tam * 0.2, (y0 + y1) / 2 - tam * 0.2)
+            dr.text((cx, cy), tk, font=f, fill=(255, 255, 255) if luz else (60, 80, 110))
+            x += w
+        y += tam * 1.0
+    img = np.asarray(base, np.float32)
+    img = mezcla(img, LUZ, np.clip(1 - V * 3, 0, 1) * 0.6)  # se pierde arriba
+    return img
+
+
+def hexagonos():
+    """Un mosaico de hexágonos de cristal en azules, más claros hacia una esquina, con unos pocos naranjas."""
+    img = mezcla(col("#2b5d9f"), col("#e8f0fa"), np.clip((U * 0.6 + V * 0.6), 0, 1))
+    r = H / 14
+    q = (2 / 3 * xx) / r
+    rr = (-1 / 3 * xx + math.sqrt(3) / 3 * yy) / r
+    # redondeo a la celda hexagonal (coordenadas cúbicas)
+    x3, z3 = q, rr
+    y3 = -x3 - z3
+    rx, ry, rz = np.round(x3), np.round(y3), np.round(z3)
+    dx, dy, dz = np.abs(rx - x3), np.abs(ry - y3), np.abs(rz - z3)
+    m1 = (dx > dy) & (dx > dz)
+    rx = np.where(m1, -ry - rz, rx)
+    m2 = ~m1 & (dy > dz)
+    ry = np.where(m2, -rx - rz, ry)
+    rz = np.where(~m1 & ~m2, -rx - ry, rz)
+    borde = np.maximum.reduce([np.abs(rx - x3), np.abs(ry - y3), np.abs(rz - z3)])
+    semilla = (rx * 73 + rz * 151) % 97
+    tono = (semilla / 97)
+    img = mezcla(img, LUZ, tono * 0.25)
+    naranja = semilla < 3
+    img[naranja] = mezcla(img, NARANJA, 0.7)[naranja]
+    linea = borde > 0.46
+    img[linea] = mezcla(img, LUZ, 0.7)[linea]
+    return img
+
+
 TERMINAL = [("terminal-rejilla.png", rejilla_neon), ("terminal-fosforo.png", fosforo), ("terminal-circuito.png", circuito),
             ("terminal-ciudad.png", ciudad), ("terminal-osciloscopio.png", osciloscopio), ("terminal-radar.png", radar),
             ("terminal-cinta.png", cinta), ("terminal-ascii.png", ascii_monte), ("terminal-raster.png", raster),
@@ -832,12 +1038,15 @@ TERMINAL = [("terminal-rejilla.png", rejilla_neon), ("terminal-fosforo.png", fos
 ZAFIRO = [("zafiro-planeta.png", planeta), ("zafiro-rayos.png", rayos), ("zafiro-aurora.png", aurora),
           ("zafiro-malla.png", malla), ("zafiro-facetas.png", lowpoly), ("zafiro-cromo.png", cromo),
           ("zafiro-guilloche.png", guilloche), ("zafiro-topografico.png", topografico), ("zafiro-tablero.png", tablero),
-          ("zafiro-cobre.png", barras_cobre), ("zafiro-cristal.png", cristal), ("zafiro-amanecer.png", amanecer)]
+          ("zafiro-cobre.png", barras_cobre), ("zafiro-cristal.png", cristal), ("zafiro-amanecer.png", amanecer),
+          ("zafiro-plano.png", plano), ("zafiro-burbujas.png", burbujas), ("zafiro-seda.png", seda),
+          ("zafiro-isometrico.png", isometrico), ("zafiro-plasma.png", plasma), ("zafiro-disquete.png", disquete),
+          ("zafiro-teclado.png", teclado), ("zafiro-hexagonos.png", hexagonos)]
 FONDOS = TERMINAL + ZAFIRO
 
 
 def fondos(dir_):
-    """Escribe los 24 fondos en `dir_`, salvo que ya estén y sean de esta versión del fichero. Devuelve sus nombres."""
+    """Escribe los 32 fondos en `dir_`, salvo que ya estén y sean de esta versión del fichero. Devuelve sus nombres."""
     huella = hashlib.sha256(open(os.path.abspath(__file__), "rb").read()).hexdigest()
     marca = os.path.join(dir_, ".huella")
     nombres = [n for n, _ in FONDOS]
