@@ -9,13 +9,22 @@
 //! oscuro-DASHOS-2 = otro-noche.png
 //! ajuste = llenar                    llenar, encajar, centrar, mosaico o estirar
 //! color = 204060                     el de las bandas y lo transparente
-//! transicion = circulo               ninguna, fundido, barrido, circulo, disolver o azar
+//! transicion = circulo               ninguna, fundido, barrido, circulo, disolver, azar y (S57) persiana, rombos,
+//!                                    espiral, píxeles, desplazar o cortina
 //! duracion = 900                     ms de la transición (de 100 a 5000)
 //! pase = 0                           minutos entre fondo y fondo (0, sin pase)
 //! carpeta = Home:Wallpapers          de dónde salen los del pase
 //! efecto = ninguno                   encima de una imagen: luciernagas, nieve o aurora
 //! cpu = 5                            tope de CPU de un fondo animado, % de un núcleo (de 1 a 50), con el compositor
+//! interval-order = sequential        S57: el pase en orden o al azar (random)
+//! interval-source = folder           S57: de la carpeta, de los favoritos (favorites) o del filtro (filter)
+//! interval-filter = group=blue       S57: el filtro del pase (`selector::Filtro::a_texto`)
+//! interval-screens = same            S57: el mismo en todas las pantallas, o uno distinto en cada una (each)
+//! selector-animation = on            S57: las animaciones del selector (off: sin animar, "menos movimiento")
 //! ```
+//!
+//! En inglés en el fichero: `image`, `dark`, `fit`, `transition`, `duration`, `interval`, `folder`, `effect`, `cpu`.
+//! Las claves de S57 solo se escriben si no son las de serie.
 //!
 //! Un fondo animado es un nombre `animated:aurora` (y los demás de `animado::NOMBRES`).
 //!
@@ -29,7 +38,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 pub const FICHERO: &str = "Desktop/wallpaper";
-pub const CABECERA: &str = "El fondo de escritorio (Ajustes > Apariencia > Fondos; la orden `Wallpaper`). Este fichero manda.\nimage y dark: una imagen (Home:Wallpapers/x.png, SYS:Wallpapers/x.png) o un fondo animado (animated:aurora), para el modo claro y el oscuro; image-<pantalla> y dark-<pantalla>, el de una pantalla.\nfit: fill, fit, center, tile o stretch. transition: none, fade, wipe, circle, dissolve o random.\ninterval: minutos entre fondo y fondo de folder (0, sin pase). effect: none, fireflies, snow o aurora. cpu: tope de un fondo animado (% de un núcleo).";
+pub const CABECERA: &str = "El fondo de escritorio (Ajustes > Apariencia > Fondos; la orden `Wallpaper`). Este fichero manda.\nimage y dark: una imagen (Home:Wallpapers/x.png, SYS:Wallpapers/x.png) o un fondo animado (animated:aurora), para el modo claro y el oscuro; image-<pantalla> y dark-<pantalla>, el de una pantalla.\nfit: fill, fit, center, tile o stretch. transition: none, fade, wipe, circle, dissolve, random, blinds, diamonds, spiral, pixels, slide o curtain.\ninterval: minutos entre fondo y fondo de folder (0, sin pase). effect: none, fireflies, snow o aurora. cpu: tope de un fondo animado (% de un núcleo).";
 pub const DE_SERIE: &str = "Home:Wallpapers/ondas.png";
 pub const MAX_NOMBRE: usize = 200;
 
@@ -48,6 +57,14 @@ pub struct Config {
     pub efecto: Option<String>,
     /// Tope de CPU en milésimas de un núcleo.
     pub cpu: u32,
+    /// S57: el pase, en orden o al azar; de dónde salen; su filtro (en texto, ya comprobado); y si cada pantalla lleva
+    /// el suyo.
+    pub pase_orden: super::selector::OrdenPase,
+    pub pase_fuente: super::selector::FuentePase,
+    pub pase_filtro: String,
+    pub pase_cada_pantalla: bool,
+    /// S57: las animaciones del selector (sin ellas, "menos movimiento").
+    pub animar: bool,
 }
 
 impl Default for Config {
@@ -64,6 +81,11 @@ impl Default for Config {
             carpeta: CAJON_HOME.to_string(),
             efecto: None,
             cpu: super::ritmo::TOPE_DE_SERIE,
+            pase_orden: Default::default(),
+            pase_fuente: Default::default(),
+            pase_filtro: String::new(),
+            pase_cada_pantalla: false,
+            animar: true,
         }
     }
 }
@@ -211,6 +233,41 @@ pub fn de_texto(bytes: &[u8]) -> (Config, Vec<String>) {
             avisos.push(format!("effect: {:?} no es ninguno", v));
         }
     }
+    // S57: el pase y el selector.
+    use super::selector::{Filtro, FuentePase, OrdenPase};
+    if let Some(v) = x.valor("interval-order") {
+        match OrdenPase::de_nombre(v) {
+            Some(o) => c.pase_orden = o,
+            None => avisos.push(format!("interval-order: {:?} no es ninguno (sequential o random)", v)),
+        }
+    }
+    if let Some(v) = x.valor("interval-source") {
+        match FuentePase::de_nombre(v) {
+            Some(f) => c.pase_fuente = f,
+            None => avisos.push(format!("interval-source: {:?} no es ninguno (folder, favorites o filter)", v)),
+        }
+    }
+    if let Some(v) = x.valor("interval-filter") {
+        let (f, malos) = Filtro::de_texto(v);
+        if malos > 0 {
+            avisos.push(format!("interval-filter: {} partes no se entienden", malos));
+        }
+        c.pase_filtro = f.a_texto();
+    }
+    if let Some(v) = x.valor("interval-screens") {
+        match v.trim().to_ascii_lowercase().as_str() {
+            "same" => c.pase_cada_pantalla = false,
+            "each" => c.pase_cada_pantalla = true,
+            _ => avisos.push(format!("interval-screens: {:?} no es ninguno (same o each)", v)),
+        }
+    }
+    if let Some(v) = x.valor("selector-animation") {
+        match v.trim().to_ascii_lowercase().as_str() {
+            "on" => c.animar = true,
+            "off" => c.animar = false,
+            _ => avisos.push(format!("selector-animation: {:?} no es on ni off", v)),
+        }
+    }
     (c, avisos)
 }
 
@@ -295,6 +352,22 @@ impl Config {
         let _ = x.poner("folder", &self.carpeta);
         let _ = x.poner("effect", self.efecto.as_deref().unwrap_or("none"));
         let _ = x.poner("cpu", &(self.cpu / 10).max(1).to_string());
+        // S57: solo si no son las de serie (y si lo son, fuera: el fichero no crece con lo que no cambia nada).
+        let serie = Config::default();
+        let opcionales: [(&str, bool, String); 5] = [
+            ("interval-order", self.pase_orden != serie.pase_orden, self.pase_orden.nombre().to_string()),
+            ("interval-source", self.pase_fuente != serie.pase_fuente, self.pase_fuente.nombre().to_string()),
+            ("interval-filter", !self.pase_filtro.is_empty(), self.pase_filtro.clone()),
+            ("interval-screens", self.pase_cada_pantalla, "each".to_string()),
+            ("selector-animation", !self.animar, "off".to_string()),
+        ];
+        for (clave, poner, valor) in opcionales {
+            if poner {
+                let _ = x.poner(clave, &valor);
+            } else {
+                x.quitar(clave);
+            }
+        }
         x.texto().into_bytes()
     }
 }

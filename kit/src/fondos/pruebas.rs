@@ -102,6 +102,16 @@ fn transiciones_acaban_en_lo_nuevo_y_dicen_lo_que_cambian() {
         Clase::Circulo(-500, 9000),
         Clase::Circulo(96, 60),
         Clase::Disolver,
+        // S57, paso 3.
+        Clase::Persiana,
+        Clase::Rombos,
+        Clase::Espiral,
+        Clase::Pixeles,
+        Clase::Desplazar(Lado::Izquierda),
+        Clase::Desplazar(Lado::Derecha),
+        Clase::Desplazar(Lado::Arriba),
+        Clase::Desplazar(Lado::Abajo),
+        Clase::Cortina,
     ];
     for clase in clases {
         let (mut v, mut n) = dos(w, h);
@@ -176,6 +186,77 @@ fn transiciones_a_rafagas() {
     assert_eq!(Clase::de_nombre("vaya", (1, 2), 0), None);
     for k in 0..12 {
         assert!(Clase::de_nombre("random", (0, 0), k).is_some());
+    }
+    // S57: cada nombre, de ida y vuelta (menos "random", que elige otra).
+    for n in Clase::NOMBRES.iter().filter(|n| **n != "random") {
+        assert_eq!(Clase::de_nombre(n, (0, 0), 0).map(|c| c.nombre()), Some(*n));
+    }
+    // "random" sale de todas, alguna vez.
+    let salen: Vec<&str> = (0..24u32).map(|k| Clase::de_nombre("random", (0, 0), k * 0x101).unwrap().nombre()).collect();
+    for n in ["fade", "wipe", "circle", "dissolve", "blinds", "diamonds", "spiral", "pixels", "slide", "curtain"] {
+        assert!(salen.contains(&n), "{} no sale al azar", n);
+    }
+}
+
+#[test]
+fn transiciones_nuevas_por_franjas_y_a_rafagas() {
+    // S57: con la pantalla en trozos de filas (como la tiene `fondo`), y medidas raras: acaban en lo nuevo y lo que
+    // cambia cae en los daños.
+    for (w, h) in [(1, 1), (3, 200), (200, 3), (130, 77)] {
+        for clase in [Clase::Persiana, Clase::Rombos, Clase::Espiral, Clase::Pixeles, Clase::Desplazar(Lado::Arriba), Clase::Desplazar(Lado::Izquierda), Clase::Cortina] {
+            let (mut v, mut n) = dos(w, h);
+            let por = 16.min(h);
+            let mut t = Transicion::nueva(clase, 400, w, h);
+            let mut ms = 0;
+            while !t.terminada() {
+                ms += 37;
+                let antes = v.clone();
+                let danos = {
+                    let trozos: Vec<&mut [u32]> = v.chunks_mut(por * w).collect();
+                    let mut vista = Marco::nuevo(w, h, por, trozos).unwrap();
+                    let tn: Vec<&mut [u32]> = n.chunks_mut(por * w).collect();
+                    let nueva = Marco::nuevo(w, h, por, tn).unwrap();
+                    t.paso(ms, &mut vista, &nueva)
+                };
+                assert!(cubre(&antes, &v, w, &danos), "{:?} a {}x{} en {} ms", clase, w, h, ms);
+                assert!(ms < 2000);
+            }
+            assert_eq!(v, n, "{:?} a {}x{}", clase, w, h);
+        }
+    }
+}
+
+#[test]
+fn transiciones_nuevas_tocan_poco() {
+    // S57: a 1920 × 1080, un paso de la persiana, la espiral o la cortina daña poco. Los rombos y los píxeles no: a
+    // mitad, en cada fila de casillas hay alguna que cambia (solo escriben lo que cambia, pero los daños son
+    // rectángulos, como el fundido).
+    let (w, h) = (1920, 1080);
+    let (mut v, mut n) = dos(w, h);
+    let nueva = Marco::entero(w, h, &mut n).unwrap();
+    for clase in [Clase::Persiana, Clase::Espiral, Clase::Cortina] {
+        let mut t = Transicion::nueva(clase, 1000, w, h);
+        let mut vista = Marco::entero(w, h, &mut v).unwrap();
+        t.paso(400, &mut vista, &nueva);
+        let danos = t.paso(433, &mut vista, &nueva);
+        let area: i64 = danos.iter().map(|r| r.w as i64 * r.h as i64).sum();
+        assert!(area > 0 && area < (w * h) as i64 / 2, "{:?}: {} píxeles dañados en un paso", clase, area);
+    }
+}
+
+#[test]
+fn espiral_pasa_por_todos() {
+    // Cada cuadro tiene su puesto, sin repetir, de 0 a cw × ch − 1; y el primero, arriba a la izquierda.
+    for (cw, ch) in [(1, 1), (1, 7), (7, 1), (2, 2), (5, 4), (60, 34)] {
+        let mut vistos = vec![false; cw * ch];
+        for by in 0..ch as i32 {
+            for bx in 0..cw as i32 {
+                let k = super::transicion::orden_espiral(bx, by, cw as i32, ch as i32) as usize;
+                assert!(k < cw * ch && !vistos[k], "{}x{}: ({}, {}) → {}", cw, ch, bx, by, k);
+                vistos[k] = true;
+            }
+        }
+        assert_eq!(super::transicion::orden_espiral(0, 0, cw as i32, ch as i32), 0);
     }
 }
 
@@ -445,6 +526,29 @@ fn ajustes_del_fondo() {
     c.poner_los_dos(Some("DASHOS-3"), "z.png");
     assert_eq!(c.elegir("DASHOS-3", true), "Home:Wallpapers/z.png");
     assert!(!ajustes::nombre_vale("animated:fuego") && !ajustes::nombre_vale("") && !ajustes::nombre_vale("a\u{7}b") && !ajustes::nombre_vale("Home:"));
+}
+
+#[test]
+fn ajustes_del_pase_y_del_selector() {
+    // S57: el pase al azar, de los favoritos o de un filtro, uno por pantalla; el selector sin animar.
+    use super::ajustes::{self, Config};
+    use super::selector::{FuentePase, OrdenPase};
+    let texto = b"image = a.png\ntransition = spiral\ninterval-order = random\ninterval-source = filter\ninterval-filter = favorites; group=blue;raro\ninterval-screens = each\nselector-animation = off\n";
+    let (c, avisos) = ajustes::de_texto(texto);
+    assert_eq!(avisos.len(), 1, "{:?}", avisos);
+    assert_eq!((c.pase_orden, c.pase_fuente, c.pase_cada_pantalla, c.animar), (OrdenPase::Azar, FuentePase::Filtro, true, false));
+    assert_eq!((c.pase_filtro.as_str(), c.transicion.as_str()), ("group=blue;favorites", "spiral"));
+    let t = c.a_texto(None);
+    assert_eq!(ajustes::de_texto(&t).0, c);
+    // Lo de serie no se escribe, y si estaba, se quita.
+    let serie = Config { fondo: c.fondo.clone(), ..Config::default() };
+    let t2 = String::from(core::str::from_utf8(&serie.a_texto(Some(&t))).unwrap());
+    for clave in ["interval-order", "interval-source", "interval-filter", "interval-screens", "selector-animation"] {
+        assert!(!t2.contains(clave), "{} en {}", clave, t2);
+    }
+    let malo = b"interval-order = loco\ninterval-source = nube\ninterval-screens = 3\nselector-animation = tal vez\n";
+    let (c, avisos) = ajustes::de_texto(malo);
+    assert_eq!((c, avisos.len()), (Config::default(), 4));
 }
 
 /// S53, paso 6a: los caminos con el cajón de antes (`Home:Fondos`, `SYS:Fondos`) se leen con el de ahora; lo demás, igual.

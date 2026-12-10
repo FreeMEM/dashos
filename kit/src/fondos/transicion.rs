@@ -1,5 +1,6 @@
 //! El paso de un fondo a otro, como los de DMS: fundido, barrido (con el borde suave), un círculo que crece desde un
-//! punto (el ratón) y disolver (por cuadros, a lo Amiga). Cada paso lleva `vista` (lo que se ve) un poco más hacia
+//! punto (el ratón) y disolver (por cuadros, a lo Amiga). S57, paso 3: persiana, rombos, espiral, píxeles que crecen,
+//! desplazar (lo nuevo empuja a lo de antes) y cortina (se abre desde el centro). Cada paso lleva `vista` (lo que se ve) un poco más hacia
 //! `nueva` y dice qué rectángulos cambió: el compositor solo compone eso (en el barrido y el círculo, una franja o un
 //! anillo; el fundido, toda la pantalla).
 //!
@@ -40,10 +41,30 @@ pub enum Clase {
     /// Desde (x, y) de la pantalla (puede estar fuera: crece igual hasta cubrirla).
     Circulo(i32, i32),
     Disolver,
+    /// S57: tablillas horizontales que se llenan de arriba abajo, todas a la vez.
+    Persiana,
+    /// Rombos que crecen desde el centro de cada casilla.
+    Rombos,
+    /// Cuadros que pasan en espiral, de fuera hacia dentro.
+    Espiral,
+    /// Cuadrados que crecen desde el centro de cada casilla, cada uno a su tiempo (revuelto).
+    Pixeles,
+    /// Lo nuevo entra por un lado y empuja a lo de antes, que sale por el otro.
+    Desplazar(Lado),
+    /// Se abre desde el centro hacia los lados, con el borde suave.
+    Cortina,
 }
 
+/// S57: el alto de las tablillas de la persiana, y el lado de las casillas de los rombos, la espiral y los píxeles.
+pub const TABLILLA: i32 = 48;
+pub const CASILLA: i32 = 64;
+pub const CUADRO_ESPIRAL: i32 = 32;
+pub const CASILLA_PIXELES: i32 = 32;
+/// El borde suave de la cortina.
+pub const BORDE_CORTINA: i32 = 48;
+
 impl Clase {
-    pub const NOMBRES: [&'static str; 6] = ["none", "fade", "wipe", "circle", "dissolve", "random"];
+    pub const NOMBRES: [&'static str; 12] = ["none", "fade", "wipe", "circle", "dissolve", "random", "blinds", "diamonds", "spiral", "pixels", "slide", "curtain"];
 
     pub fn nombre(self) -> &'static str {
         match self {
@@ -52,6 +73,12 @@ impl Clase {
             Clase::Barrido(_) => "wipe",
             Clase::Circulo(..) => "circle",
             Clase::Disolver => "dissolve",
+            Clase::Persiana => "blinds",
+            Clase::Rombos => "diamonds",
+            Clase::Espiral => "spiral",
+            Clase::Pixeles => "pixels",
+            Clase::Desplazar(_) => "slide",
+            Clase::Cortina => "curtain",
         }
     }
 
@@ -63,12 +90,24 @@ impl Clase {
             "wipe" => Clase::Barrido(Lado::Izquierda),
             "circle" => Clase::Circulo(punto.0, punto.1),
             "dissolve" => Clase::Disolver,
-            "random" => match azar % 6 {
+            "blinds" => Clase::Persiana,
+            "diamonds" => Clase::Rombos,
+            "spiral" => Clase::Espiral,
+            "pixels" => Clase::Pixeles,
+            "slide" => Clase::Desplazar(Lado::Derecha),
+            "curtain" => Clase::Cortina,
+            "random" => match azar % 12 {
                 0 => Clase::Fundido,
                 1 => Clase::Barrido(Lado::Izquierda),
                 2 => Clase::Barrido(Lado::Abajo),
                 3 => Clase::Disolver,
                 4 => Clase::Barrido(Lado::Derecha),
+                5 => Clase::Persiana,
+                6 => Clase::Rombos,
+                7 => Clase::Espiral,
+                8 => Clase::Pixeles,
+                9 => Clase::Desplazar(if azar & 0x100 != 0 { Lado::Izquierda } else { Lado::Derecha }),
+                10 => Clase::Cortina,
                 _ => Clase::Circulo(punto.0, punto.1),
             },
             _ => return None,
@@ -150,6 +189,12 @@ impl Transicion {
             Clase::Barrido(lado) => self.barrido(lado, a, b, vista, nueva),
             Clase::Circulo(cx, cy) => self.circulo(cx, cy, a, b, vista, nueva),
             Clase::Disolver => self.disolver(a, b, vista, nueva),
+            Clase::Persiana => self.persiana(a, b, vista, nueva),
+            Clase::Rombos => self.casillas(a, b, vista, nueva, true),
+            Clase::Pixeles => self.casillas(a, b, vista, nueva, false),
+            Clase::Espiral => self.espiral(a, b, vista, nueva),
+            Clase::Desplazar(lado) => self.desplazar(lado, a, b, vista, nueva),
+            Clase::Cortina => self.cortina(a, b, vista, nueva),
         }
     }
 
@@ -301,4 +346,239 @@ impl Transicion {
         }
         danos
     }
+    /// S57: tablillas de `TABLILLA` filas que se llenan de arriba abajo a la vez. Solo las filas que pasan a lo nuevo
+    /// en este paso; los daños, una franja por tablilla.
+    fn persiana(&self, a: u32, b: u32, vista: &mut Marco, nueva: &Marco) -> Vec<Rect> {
+        let filas = |p: u32| (p as i64 * TABLILLA as i64 / ENTERO as i64) as i32;
+        let (f0, f1) = (filas(a), if b >= ENTERO { TABLILLA } else { filas(b) });
+        if f1 <= f0 {
+            return Vec::new();
+        }
+        let mut danos = Vec::new();
+        let mut y0 = 0;
+        while y0 < self.alto {
+            let r = Rect::new(0, y0 + f0, self.ancho, f1 - f0).cruce(vista.rect());
+            if !r.vacio() {
+                vista.copiar_de(nueva, r);
+                danos.push(r);
+            }
+            y0 += TABLILLA;
+        }
+        danos
+    }
+
+    /// S57: en cada casilla, una figura que crece desde su centro hasta cubrirla: un rombo (`rombo`; todas a la vez) o
+    /// un cuadrado (los píxeles que crecen, cada casilla a su tiempo, revuelto). Se toca solo lo que entra en la figura
+    /// en este paso; los daños, lo que cambió en cada fila de casillas.
+    fn casillas(&self, a: u32, b: u32, vista: &mut Marco, nueva: &Marco, rombo: bool) -> Vec<Rect> {
+        let lado = if rombo { CASILLA } else { CASILLA_PIXELES };
+        let medio = lado / 2;
+        let (cw, ch) = ((self.ancho + lado - 1) / lado, (self.alto + lado - 1) / lado);
+        // El rombo cubre la casilla con un "radio" (|dx| + |dy|) de `lado`; el cuadrado, con medio lado.
+        let max = if rombo { lado } else { medio };
+        let fin = b >= ENTERO;
+        let mut danos = Vec::new();
+        for by in 0..ch {
+            let mut fila = Rect::default();
+            for bx in 0..cw {
+                // Cuándo empieza y cuándo acaba esta casilla (en 1/4096 del total): los rombos, todos a la vez; los
+                // cuadrados, empiezan cada uno en un momento de la primera mitad y crecen durante la otra mitad.
+                let (t0, t1) = if rombo {
+                    (0u32, ENTERO)
+                } else {
+                    let mut h = (by as u32).wrapping_mul(0x9E37_79B1) ^ (bx as u32).wrapping_mul(0x85EB_CA77) ^ 0x5bd1_e995;
+                    h ^= h >> 15;
+                    h = h.wrapping_mul(0x2C1B_3C6D);
+                    h ^= h >> 12;
+                    let t0 = h % (ENTERO / 2);
+                    (t0, t0 + ENTERO / 2)
+                };
+                let radio = |p: u32| -> i32 {
+                    if p <= t0 {
+                        -1
+                    } else if p >= t1 {
+                        max
+                    } else {
+                        ((p - t0) as i64 * (max + 1) as i64 / (t1 - t0) as i64) as i32 - 1
+                    }
+                };
+                let (r0, r1) = (radio(a), if fin { max } else { radio(b) });
+                if r1 <= r0 {
+                    continue;
+                }
+                let (cx, cy) = (bx * lado + medio, by * lado + medio);
+                let casilla = Rect::new(bx * lado, by * lado, lado, lado).cruce(vista.rect());
+                if casilla.vacio() {
+                    continue;
+                }
+                let mut tocado = Rect::default();
+                for y in casilla.y..casilla.y + casilla.h {
+                    let dy = (y - cy).abs();
+                    // El tramo de la fila dentro de la figura de radio r: [cx - m, cx + m) (m < 0: nada).
+                    let ancho = |r: i32| -> i32 { if rombo { r - dy } else if dy <= r { r } else { -1 } };
+                    let (m0, m1) = (ancho(r0), ancho(r1));
+                    if m1 < 0 || m1 <= m0 {
+                        continue;
+                    }
+                    let n = nueva.fila_de(y as usize);
+                    let v = vista.fila(y as usize);
+                    let (x_a, x_b) = (casilla.x, casilla.x + casilla.w);
+                    // Lo nuevo de este paso: dentro de m1 y fuera de m0 (los dos trozos de los lados).
+                    let tramos = if m0 < 0 { [(cx - m1 - 1, cx + m1 + 1), (0, 0)] } else { [(cx - m1 - 1, cx - m0 - 1), (cx + m0 + 1, cx + m1 + 1)] };
+                    for (x0, x1) in tramos {
+                        let (x0, x1) = (x0.max(x_a), x1.min(x_b));
+                        if x1 > x0 {
+                            v[x0 as usize..x1 as usize].copy_from_slice(&n[x0 as usize..x1 as usize]);
+                            tocado = juntar(tocado, Rect::new(x0, y, x1 - x0, 1));
+                        }
+                    }
+                }
+                fila = juntar(fila, tocado);
+            }
+            if !fila.vacio() {
+                danos.push(fila);
+            }
+        }
+        danos
+    }
+
+    /// S57: cuadros de `CUADRO_ESPIRAL` que pasan a lo nuevo en espiral, de fuera hacia dentro (empezando arriba a la
+    /// izquierda, en el sentido de las agujas del reloj). Daños: lo que cambió en cada fila de cuadros.
+    fn espiral(&self, a: u32, b: u32, vista: &mut Marco, nueva: &Marco) -> Vec<Rect> {
+        let q = CUADRO_ESPIRAL;
+        let (cw, ch) = ((self.ancho + q - 1) / q, (self.alto + q - 1) / q);
+        let total = (cw as u64 * ch as u64).max(1);
+        let fin = b >= ENTERO;
+        let mut danos = Vec::new();
+        for by in 0..ch {
+            let mut fila = Rect::default();
+            for bx in 0..cw {
+                let turno = (orden_espiral(bx, by, cw, ch) * ENTERO as u64 / total) as u32;
+                if turno < a || (turno >= b && !fin) {
+                    continue;
+                }
+                let r = Rect::new(bx * q, by * q, q, q).cruce(vista.rect());
+                vista.copiar_de(nueva, r);
+                fila = juntar(fila, r);
+            }
+            if !fila.vacio() {
+                danos.push(fila);
+            }
+        }
+        danos
+    }
+
+    /// S57: lo nuevo entra por `lado` y empuja a lo de antes, que se corre hacia el otro (en su sitio, fila a fila: no
+    /// hace falta copia de lo de antes). Cambia toda la pantalla en cada paso, como el fundido.
+    fn desplazar(&self, lado: Lado, a: u32, b: u32, vista: &mut Marco, nueva: &Marco) -> Vec<Rect> {
+        let horizontal = matches!(lado, Lado::Izquierda | Lado::Derecha);
+        let largo = if horizontal { self.ancho } else { self.alto };
+        let dentro = |p: u32| (p as i64 * largo as i64 / ENTERO as i64) as i32;
+        let (e0, e1) = (dentro(a), if b >= ENTERO { largo } else { dentro(b) });
+        let d = e1 - e0;
+        if d <= 0 {
+            return Vec::new();
+        }
+        let (w, h) = (self.ancho as usize, self.alto as usize);
+        let (d_, e1_) = (d as usize, e1 as usize);
+        match lado {
+            // Entra por la izquierda: lo de antes se corre a la derecha; a la izquierda, lo nuevo (su parte derecha).
+            Lado::Izquierda => {
+                for y in 0..h {
+                    let v = vista.fila(y);
+                    v.copy_within(0..w - d_, d_);
+                    let n = nueva.fila_de(y);
+                    v[..e1_].copy_from_slice(&n[w - e1_..]);
+                }
+            }
+            Lado::Derecha => {
+                for y in 0..h {
+                    let v = vista.fila(y);
+                    v.copy_within(d_.., 0);
+                    let n = nueva.fila_de(y);
+                    v[w - e1_..].copy_from_slice(&n[..e1_]);
+                }
+            }
+            // Entra por arriba: las filas de lo de antes bajan (de abajo arriba, para no pisarlas).
+            Lado::Arriba => {
+                for y in (d_..h).rev() {
+                    let fila: Vec<u32> = vista.fila_de(y - d_).to_vec();
+                    vista.fila(y).copy_from_slice(&fila);
+                }
+                for y in 0..e1_ {
+                    vista.fila(y).copy_from_slice(nueva.fila_de(h - e1_ + y));
+                }
+            }
+            Lado::Abajo => {
+                for y in 0..h - d_ {
+                    let fila: Vec<u32> = vista.fila_de(y + d_).to_vec();
+                    vista.fila(y).copy_from_slice(&fila);
+                }
+                for y in h - e1_..h {
+                    vista.fila(y).copy_from_slice(nueva.fila_de(y - (h - e1_)));
+                }
+            }
+        }
+        alloc::vec![vista.rect()]
+    }
+
+    /// S57: se abre desde el centro hacia los dos lados, con `BORDE_CORTINA` píxeles de mezcla. Solo se tocan las dos
+    /// franjas que cambian.
+    fn cortina(&self, a: u32, b: u32, vista: &mut Marco, nueva: &Marco) -> Vec<Rect> {
+        let f = BORDE_CORTINA;
+        let mitad = (self.ancho + 1) / 2;
+        let borde = |p: u32| (p as i64 * (mitad + f) as i64 / ENTERO as i64) as i32;
+        let (e0, e1) = (borde(a), borde(b));
+        let parte = |e: i32, t: i32| -> u32 {
+            if t < e - f {
+                ENTERO
+            } else if t >= e {
+                0
+            } else {
+                ((e - t) as u32 * ENTERO) / f as u32
+            }
+        };
+        // `t`: lo lejos que está la columna del centro (las dos de en medio, a 0).
+        let (t0, t1) = ((e0 - f).max(0), e1.min(mitad));
+        if t1 <= t0 {
+            return Vec::new();
+        }
+        let centro = self.ancho / 2;
+        let izq = Rect::new(centro - t1, 0, t1 - t0, self.alto).cruce(vista.rect());
+        let der = Rect::new(centro + t0, 0, t1 - t0, self.alto).cruce(vista.rect());
+        let fin = b >= ENTERO;
+        for r in [izq, der] {
+            for y in r.y..r.y + r.h {
+                let n = nueva.fila_de(y as usize);
+                let v = vista.fila(y as usize);
+                for x in r.x..r.x + r.w {
+                    let t = if x < centro { centro - 1 - x } else { x - centro };
+                    let (pa, pb) = (parte(e0, t), if fin { ENTERO } else { parte(e1, t) });
+                    v[x as usize] = avanzar(v[x as usize], n[x as usize], pa, pb);
+                }
+            }
+        }
+        [izq, der].into_iter().filter(|r| !r.vacio()).collect()
+    }
+}
+
+/// S57: el puesto del cuadro (bx, by) en una espiral de `cw` × `ch` cuadros, de fuera hacia dentro, empezando arriba a
+/// la izquierda en el sentido de las agujas del reloj (de 0 a cw × ch − 1).
+pub fn orden_espiral(bx: i32, by: i32, cw: i32, ch: i32) -> u64 {
+    let anillo = bx.min(by).min(cw - 1 - bx).min(ch - 1 - by).max(0);
+    // Los cuadros de los anillos de fuera: los de la caja entera menos los de la caja de dentro.
+    let antes = (cw as i64 * ch as i64 - (cw - 2 * anillo).max(0) as i64 * (ch - 2 * anillo).max(0) as i64) as u64;
+    let (x0, y0) = (anillo, anillo);
+    let (x1, y1) = (cw - 1 - anillo, ch - 1 - anillo);
+    let (w, h) = ((x1 - x0) as u64, (y1 - y0) as u64);
+    let dentro = if by == y0 {
+        (bx - x0) as u64
+    } else if bx == x1 {
+        w + (by - y0) as u64
+    } else if by == y1 {
+        w + h + (x1 - bx) as u64
+    } else {
+        2 * w + h + (y1 - by) as u64
+    };
+    antes + dentro
 }

@@ -49,7 +49,7 @@ const MAX_MINIATURAS: usize = 96;
 const QUIETO_US: u64 = 450_000;
 const PASES: [u32; 6] = [0, 1, 5, 15, 30, 60];
 const EFECTOS: [&str; 4] = ["none", "fireflies", "snow", "aurora"];
-const TRANSICIONES: [&str; 6] = ["circle", "fade", "wipe", "dissolve", "random", "none"];
+const TRANSICIONES: [&str; 12] = ["circle", "fade", "wipe", "dissolve", "blinds", "diamonds", "spiral", "pixels", "slide", "curtain", "random", "none"];
 
 // --- El hilo de las miniaturas ------------------------------------------------------------------------------------------
 
@@ -1040,6 +1040,12 @@ fn nombre_transicion(t: &str) -> &'static str {
         "wipe" => "barrido",
         "dissolve" => "disolver",
         "random" => "al azar",
+        "blinds" => "persiana",
+        "diamonds" => "rombos",
+        "spiral" => "espiral",
+        "pixels" => "píxeles",
+        "slide" => "desplazar",
+        "curtain" => "cortina",
         _ => "ninguna",
     }
 }
