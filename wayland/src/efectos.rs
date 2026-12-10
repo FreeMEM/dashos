@@ -221,6 +221,8 @@ pub const PASO_MS: u32 = 40;
 /// S58: cada cuánto, mientras algo se mueve o crece (60 cuadros por segundo; si un cuadro no llega a tiempo, la
 /// animación se salta pasos y acaba cuando toca).
 pub const PASO_MOVIMIENTO_MS: u32 = 16;
+/// S58: lo más largo del texto de los efectos (`dashos_tema_v1.efectos`).
+pub const MAX_TEXTO: usize = 4096;
 /// S58: el fundido de menos movimiento.
 pub const FUNDIDO_CORTO_MS: u32 = 150;
 /// S58: lo que mide de grueso el borde que gira, y cada cuánto se repinta (a pocos cuadros por segundo: es una tira).

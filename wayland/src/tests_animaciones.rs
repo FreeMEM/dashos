@@ -338,3 +338,35 @@ fn todo_a_la_vez_no_rompe_nada() {
     assert!(!escena.moviendo());
     assert_eq!(pintados(&p, Rect { x: 0, y: 0, w: ANCHO, h: ALTO }), 0);
 }
+
+/// Por el protocolo (`dashos_tema_v1.efectos`, versión 11): solo el centro; un texto demasiado largo, error; lo que
+/// manda se aplica (aquí, sin crecer al abrir).
+#[test]
+fn los_efectos_por_el_protocolo() {
+    use crate::tablas::dashos_tema_v1;
+    let (mut escena, _con, _p) = preparar("profile = vivid\n");
+    let globales = [Global { nombre: 6, interfaz: &tablas::DASHOS_TEMA_V1, version: 11 }];
+    let pedir = |escena: &mut Escena<Mem>, con: &mut Conexion, c: Cliente, t: &str| {
+        let mut e = Escritor::new();
+        e.empezar(1, wl_display::req::GET_REGISTRY).uint(2).fin();
+        e.empezar(2, wl_registry::req::BIND).uint(6).texto(Some("dashos_tema_v1")).uint(11).uint(60).fin();
+        e.empezar(60, dashos_tema_v1::req::EFECTOS).texto(Some(t)).fin();
+        con.juntador.meter(&e.bytes, &e.llaves).unwrap();
+        con.atender(&globales, &mut escena.de(c));
+    };
+    let mut h = Conexion::new();
+    pedir(&mut escena, &mut h, 4, "profile = none");
+    assert!(h.roto.is_some(), "un programa cualquiera, no");
+    assert_eq!(escena.efectos.perfil, crate::escena::efectos::Perfil::Vivo);
+    escena.ponen_tema.push(5);
+    let mut c = Conexion::new();
+    pedir(&mut escena, &mut c, 5, &"#".repeat(5000));
+    assert!(c.roto.is_some(), "demasiado largo");
+    let mut c = Conexion::new();
+    escena.adios(5);
+    escena.ponen_tema.push(6);
+    pedir(&mut escena, &mut c, 6, "profile = sober\nwindows.open = none\n");
+    assert!(c.roto.is_none(), "{:?}", c.roto);
+    assert_eq!(escena.efectos.perfil, crate::escena::efectos::Perfil::Sobrio);
+    assert_eq!(escena.efectos.de(crate::escena::efectos::Objetivo::Ventanas, crate::escena::efectos::Momento::Abrir).tipo, crate::escena::efectos::Tipo::Ninguno);
+}

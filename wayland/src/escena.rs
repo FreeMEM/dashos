@@ -1034,6 +1034,10 @@ impl<M: Memorias> Escena<M> {
     pub fn poner_efectos(&mut self, texto: &str) {
         self.efectos = efectos::Efectos::de_texto(texto);
         self.danos.extend(self.marcas_antes.iter().copied());
+        // S58: el borde que gira, si se quita o cambia, se repinta.
+        if let Some((r, _)) = self.an.giro.take() {
+            self.danos.extend(efectos::tiras_giro(r));
+        }
     }
 
     /// Si algo se está animando (un destello, o un borde de caja con neón a la vista): quien atiende compone cada
@@ -2829,6 +2833,17 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                     return Err(ErrorProtocolo::new(objeto, 0, "ajuste de las ventanas que no vale"));
                 };
                 escena.poner_ajuste_ventanas(&ajuste);
+            }
+            // S58: los efectos y las animaciones (Ajustes > Efectos, `ENV:Desktop/effects`). Solo el centro.
+            "dashos_tema_v1" if orden == dashos_tema_v1::req::EFECTOS => {
+                if !escena.ponen_tema.contains(&self.cliente) {
+                    return Err(ErrorProtocolo::new(objeto, 0, "solo el centro de control cambia los efectos"));
+                }
+                let texto = args[0].texto();
+                if texto.len() > efectos::MAX_TEXTO {
+                    return Err(ErrorProtocolo::new(objeto, 0, "efectos demasiado largos"));
+                }
+                escena.poner_efectos(texto);
             }
             // C2: bloquear ya, como Super+L; solo el panel rápido.
             "dashos_tema_v1" if orden == dashos_tema_v1::req::BLOQUEAR => {

@@ -896,3 +896,93 @@ Tamaño del cursor
 MSG_1011
 Fondos de escritorio: abrir el selector (Amiga+W)…
 ; Desktop wallpapers: open the selector (Amiga+W)…
+MSG_1012
+Efectos
+; Effects
+MSG_1013
+deslizar, con rebote
+; slide, with bounce
+MSG_1014
+deslizar, suave
+; slide, smooth
+MSG_1015
+crecer desde el centro
+; grow from the center
+MSG_1016
+aparecer fundiendo
+; fade in
+MSG_1017
+destello por los bordes
+; flash around the edges
+MSG_1018
+encoger y desvanecer
+; shrink and fade out
+MSG_1019
+desvanecer
+; fade out
+MSG_1020
+deslizar con fundido
+; slide and fade
+MSG_1021
+deslizar
+; slide
+MSG_1022
+fundido
+; fade
+MSG_1023
+colores que giran
+; spinning colors
+MSG_1024
+liso
+; solid
+MSG_1025
+neón
+; neon
+MSG_1026
+Desplazar la vista del mosaico: {}
+; Scrolling the tiling view: {}
+MSG_1027
+Ventanas que cambian de sitio en la tira: {}
+; Windows moving in the strip: {}
+MSG_1028
+Abrir una ventana: {}
+; Opening a window: {}
+MSG_1029
+Cerrar una ventana: {}
+; Closing a window: {}
+MSG_1030
+Cambiar de escritorio: {}
+; Switching workspaces: {}
+MSG_1031
+Borde de la ventana activa: {}
+; Border of the active window: {}
+MSG_1032
+Borde de las ventanas de las cajas: {}
+; Border of the box windows: {}
+MSG_1033
+Sobrio (sin rebote ni giro)
+; Sober (no bounce, no spinning)
+MSG_1034
+Vivo (los cuatro)
+; Vivid (all four)
+MSG_1035
+Ninguno
+; None
+MSG_1036
+Propio
+; Custom
+MSG_1037
+Perfil
+; Profile
+MSG_1038
+Efectos: {}
+; Effects: {}
+MSG_1039
+Menos movimiento (solo un fundido corto): {}
+; Reduce motion (only a short fade): {}
+MSG_1040
+Cada efecto
+; Each effect
+MSG_1041
+Cómo se mueven la vista del mosaico, las ventanas y los escritorios: rebote, crecer, deslizar con fundido, un borde que gira. Intro cambia una fila; se aplica al momento.
+; How the tiling view, the windows and the workspaces move: bounce, grow, slide and fade, a spinning border. Enter changes a row; it applies at once.
