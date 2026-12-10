@@ -1347,7 +1347,8 @@ impl Selector {
         let area;
         {
             let mut l = Lienzo::new(px, w, h, w as usize);
-            l.redondeado(Rect::new(0, dy, w, h + 40), 28, con_opacidad(t.contenedor_bajo(), 252));
+            // Opaco: con algo de transparencia se leían detrás las letras de los paneles del escritorio.
+            l.redondeado(Rect::new(0, dy, w, h + 40), 28, t.contenedor_bajo() | 0xff00_0000);
             // Fila 1: el título, las vistas, buscar, al azar y cerrar.
             let mut y = dy + 16;
             self.medium.dibujar(&mut l, pad, y + 25, tr(14, "Wallpapers"), 22, t.sobre_superficie);

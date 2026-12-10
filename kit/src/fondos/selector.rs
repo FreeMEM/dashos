@@ -688,8 +688,8 @@ fn franjas(n: usize, area: Rect, pos: i32) -> Disposicion {
         cx + d * paso / PASO + d.signum() * extra
     };
     let ancho_de = |d: i32| -> i32 { estrecha + (ancha - estrecha) * (PASO - d.abs().min(PASO)) / PASO };
-    // Las que caben a cada lado (y una más).
-    let caben = (area.w / (estrecha + HUECO)) / 2 + 2;
+    // Las que caben a cada lado, contando con que junto a un extremo todo se corre hasta media pantalla (y una más).
+    let caben = area.w / (estrecha + HUECO) + 2;
     let k0 = pos / PASO;
     let desde = (k0 - caben).max(0);
     let hasta = (k0 + caben + 1).min(n as i32 - 1);
@@ -698,11 +698,28 @@ fn franjas(n: usize, area: Rect, pos: i32) -> Disposicion {
         let w = ancho_de(d);
         let c = centro_de(d);
         let caja = Rect::new(c - w / 2 - s / 2, area.y, w + s, area.h);
-        if caja.x + caja.w < area.x || caja.x > area.x + area.w {
-            continue;
-        }
         formas.push(Forma { i: k as usize, caja, silueta: Silueta::Paralelogramo(s) });
     }
+    // Junto a los extremos de la lista, sin hueco: si la primera está entera y deja sitio a su izquierda, todo se corre a
+    // la izquierda hasta el borde (y lo mismo con la última a la derecha), salvo que todas quepan: entonces, centradas.
+    if let (Some(izq), Some(der)) = (formas.iter().map(|f| f.caja.x).min(), formas.iter().map(|f| f.caja.x + f.caja.w).max()) {
+        let con_primera = formas.iter().any(|f| f.i == 0);
+        let con_ultima = formas.iter().any(|f| f.i + 1 == n);
+        let ocupa = der - izq;
+        let corre = if con_primera && con_ultima && ocupa <= area.w {
+            area.x + (area.w - ocupa) / 2 - izq
+        } else if con_primera && izq > area.x {
+            area.x - izq
+        } else if con_ultima && der < area.x + area.w {
+            area.x + area.w - der
+        } else {
+            0
+        };
+        for f in formas.iter_mut() {
+            f.caja.x += corre;
+        }
+    }
+    formas.retain(|f| f.caja.x + f.caja.w >= area.x && f.caja.x <= area.x + area.w);
     // La ancha, la última (encima, si se pisan).
     formas.sort_by_key(|f| -(f.i as i32 * PASO - pos).abs());
     Disposicion { formas, columnas: 1, alto_total: area.h }

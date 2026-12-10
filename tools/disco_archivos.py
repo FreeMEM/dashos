@@ -863,7 +863,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         # verdad de Ana, su volumen cifrado (S44, parte 2): no está aquí, en `C`. Lo dicen sus líneas de la prueba.
         # C3: los fondos de escritorio de prueba (`tools/fondos_prueba.py`), en SYS:Wallpapers (S44, parte 2c).
         *[f"Wallpapers/{n} {os.path.getsize(os.path.join(FONDOS, n))}" for n in sorted(fondos_prueba.FONDOS)],
-        *([f"Wallpapers/{os.path.basename(os.environ['DASHOS_FONDO_EXTRA'])} {os.path.getsize(os.environ['DASHOS_FONDO_EXTRA'])}"] if os.environ.get("DASHOS_FONDO_EXTRA") else []),
+        *[f"Wallpapers/{os.path.basename(x)} {os.path.getsize(x)}" for x in filter(None, os.environ.get("DASHOS_FONDO_EXTRA", "").split(":"))],
         # El fondo de fábrica.
         "Prefs/Env-Archive/Desktop/ cajón",
         f"Prefs/Env-Archive/Desktop/wallpaper {len(b'image = SYS:Wallpapers/enorme.png\n')}",
@@ -1343,8 +1343,8 @@ with tempfile.TemporaryDirectory() as t:
             f.write(open(os.path.join(hechos, n), "rb").read())
     de_fabrica = "atardecer.png" if USO else "enorme.png"
     # S27: con DASHOS_FONDO_EXTRA=imagen.png, un fondo más (para las capturas con el fondo del usuario: nunca en git).
-    extra = os.environ.get("DASHOS_FONDO_EXTRA")
-    if extra:
+    # S57: o varios, separados por ":" (las capturas del selector de fondos, con fondos de colores distintos).
+    for extra in filter(None, os.environ.get("DASHOS_FONDO_EXTRA", "").split(":")):
         with open(os.path.join(raiz, "Wallpapers", os.path.basename(extra)), "wb") as f:
             f.write(open(extra, "rb").read())
     # S26 (`tools/aspecto_caja_linux.py`): con DASHOS_PREFS="fichero=contenido;...", otros Prefs del usuario (el fondo,

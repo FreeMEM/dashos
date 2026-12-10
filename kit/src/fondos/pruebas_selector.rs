@@ -321,6 +321,20 @@ fn vista_franjas() {
     let medio = disponer(Vista::Franjas, 30, area, 10 * PASO + PASO / 2, 0, 1920);
     let (w10, w11) = (medio.forma(10).unwrap().caja.w, medio.forma(11).unwrap().caja.w);
     assert!((w10 - w11).abs() <= 1 && w10 < ancha && w10 > estrecha);
+    // Con la primera elegida no queda hueco a la izquierda ni a la derecha: la lista empieza en el borde.
+    let inicio = disponer(Vista::Franjas, 30, area, 0, 0, 1920);
+    let izq = inicio.formas.iter().map(|f| f.caja.x).min().unwrap();
+    let der = inicio.formas.iter().map(|f| f.caja.x + f.caja.w).max().unwrap();
+    assert_eq!(izq, area.x);
+    assert!(der >= area.x + area.w, "hueco a la derecha: {}", der);
+    // Y con la última, lo mismo al revés.
+    let fin = disponer(Vista::Franjas, 30, area, 29 * PASO, 0, 1920);
+    assert_eq!(fin.formas.iter().map(|f| f.caja.x + f.caja.w).max().unwrap(), area.x + area.w);
+    assert!(fin.formas.iter().map(|f| f.caja.x).min().unwrap() <= area.x);
+    // Pocas que caben todas: centradas.
+    let pocas = disponer(Vista::Franjas, 3, area, 0, 0, 1920);
+    let (a, b) = (pocas.formas.iter().map(|f| f.caja.x).min().unwrap(), pocas.formas.iter().map(|f| f.caja.x + f.caja.w).max().unwrap());
+    assert!((a - area.x - (area.x + area.w - b)).abs() <= 1);
     // Una sola, y ninguna.
     assert_eq!(disponer(Vista::Franjas, 1, area, 0, 0, 1920).formas.len(), 1);
     assert!(disponer(Vista::Franjas, 0, area, 0, 0, 1920).formas.is_empty());
