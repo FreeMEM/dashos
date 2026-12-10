@@ -1,4 +1,4 @@
-; Los textos de centro (versión 1), de usuario/src/bin/centro.rs, usuario/src/barra_editor.rs
+; Los textos de centro (versión 1), de usuario/src/bin/centro.rs, usuario/src/barra_editor.rs, usuario/src/barra_config.rs
 ; Hecho con tools/catalogo.py cd: no se edita a mano.
 ;
 MSG_1 (1//)
@@ -741,3 +741,187 @@ MSG_1082 (1082//)
 headphones
 MSG_1083 (1083//)
 switched off
+MSG_1084 (1084//)
+Fixed width (does not jump when the number changes)
+MSG_1085 (1085//)
+Logo
+MSG_1086 (1086//)
+Launcher
+MSG_1087 (1087//)
+Opens the app launcher
+MSG_1088 (1088//)
+Style
+MSG_1089 (1089//)
+With its number
+MSG_1090 (1090//)
+Always show a few
+MSG_1091 (1091//)
+How many at least
+MSG_1092 (1092//)
+Only the ones with windows
+MSG_1093 (1093//)
+Compact
+MSG_1094 (1094//)
+Border on the visible one
+MSG_1095 (1095//)
+Workspaces
+MSG_1096 (1096//)
+The visible one and the others; a click switches
+MSG_1097 (1097//)
+Focused window
+MSG_1098 (1098//)
+The title of the window you are typing in
+MSG_1099 (1099//)
+Program menus
+MSG_1100 (1100//)
+The menus of the active program, if they go in the bar (Settings > Desktop)
+MSG_1101 (1101//)
+Running programs
+MSG_1102 (1102//)
+Running programs, with the one that has the keyboard
+MSG_1103 (1103//)
+Dock in the bar
+MSG_1104 (1104//)
+Pinned and running programs
+MSG_1105 (1105//)
+the DMS island is not done
+MSG_1106 (1106//)
+Island
+MSG_1107 (1107//)
+What is going on, growing out of the bar
+MSG_1108 (1108//)
+Time only
+MSG_1109 (1109//)
+Order
+MSG_1110 (1110//)
+Clock
+MSG_1111 (1111//)
+The time and the date
+MSG_1112 (1112//)
+there is no weather service
+MSG_1113 (1113//)
+Weather
+MSG_1114 (1114//)
+The current weather
+MSG_1115 (1115//)
+Music
+MSG_1116 (1116//)
+What is playing, its visualizer and its buttons
+MSG_1117 (1117//)
+there is no clipboard history
+MSG_1118 (1118//)
+Clipboard
+MSG_1119 (1119//)
+The history of what was copied
+MSG_1120 (1120//)
+How busy the processor is; a click shows the processes
+MSG_1121 (1121//)
+In GB
+MSG_1122 (1122//)
+Memory in use; a click shows the processes
+MSG_1123 (1123//)
+Disk
+MSG_1124 (1124//)
+How full the system disk is
+MSG_1125 (1125//)
+there is no temperature sensor
+MSG_1126 (1126//)
+Temperature
+MSG_1127 (1127//)
+The processor one
+MSG_1128 (1128//)
+GPU temperature
+MSG_1129 (1129//)
+The graphics card one
+MSG_1130 (1130//)
+there is no system tray
+MSG_1131 (1131//)
+System tray
+MSG_1132 (1132//)
+The icons of background programs
+MSG_1133 (1133//)
+it is not known yet who uses the microphone or the camera
+MSG_1134 (1134//)
+Privacy
+MSG_1135 (1135//)
+Whether the microphone, the camera or the screen are in use
+MSG_1136 (1136//)
+Network icon
+MSG_1137 (1137//)
+Sound icon
+MSG_1138 (1138//)
+Volume in %
+MSG_1139 (1139//)
+Network and sound; a click opens the control center
+MSG_1140 (1140//)
+The bell, with a dot if there are unread ones
+MSG_1141 (1141//)
+there is no battery or power service
+MSG_1142 (1142//)
+Battery
+MSG_1143 (1143//)
+Charge and power
+MSG_1144 (1144//)
+there is no VPN
+MSG_1145 (1145//)
+VPN
+MSG_1146 (1146//)
+The VPN and connecting
+MSG_1147 (1147//)
+nothing keeps the screen awake
+MSG_1148 (1148//)
+Keep awake
+MSG_1149 (1149//)
+Keep the screen from turning off
+MSG_1150 (1150//)
+the bar does not know whether Caps Lock is on
+MSG_1151 (1151//)
+Caps Lock
+MSG_1152 (1152//)
+Whether it is on
+MSG_1153 (1153//)
+Size
+MSG_1154 (1154//)
+Spacer
+MSG_1155 (1155//)
+A gap of the size you choose
+MSG_1156 (1156//)
+Separator
+MSG_1157 (1157//)
+A line between widgets
+MSG_1158 (1158//)
+the network does not give the speed yet
+MSG_1159 (1159//)
+Network speed
+MSG_1160 (1160//)
+Download and upload
+MSG_1161 (1161//)
+there is only one keyboard layout
+MSG_1162 (1162//)
+Keyboard
+MSG_1163 (1163//)
+The keyboard layout
+MSG_1164 (1164//)
+there is no notepad
+MSG_1165 (1165//)
+Notes
+MSG_1166 (1166//)
+The notepad
+MSG_1167 (1167//)
+there is no color picker
+MSG_1168 (1168//)
+Color picker
+MSG_1169 (1169//)
+Pick a color from the screen
+MSG_1170 (1170//)
+Paq does not report updates yet
+MSG_1171 (1171//)
+Updates
+MSG_1172 (1172//)
+Whether there are updates
+MSG_1173 (1173//)
+there is no power menu
+MSG_1174 (1174//)
+Power
+MSG_1175 (1175//)
+The power off and restart menu

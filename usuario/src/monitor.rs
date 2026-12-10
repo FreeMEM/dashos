@@ -14,6 +14,13 @@
 #[cfg(test)]
 extern crate alloc;
 
+#[cfg(not(test))]
+use kit::textos::tr;
+#[cfg(test)]
+fn tr(_: u32, de_siempre: &'static str) -> &'static str {
+    de_siempre
+}
+
 use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -56,7 +63,17 @@ pub const ENTRADA: usize = 56;
 pub const POR_PAGINA: usize = 4;
 
 impl Entrada {
-    /// El nombre que se enseña: el del proceso, o el de la suma.
+    /// El nombre que se enseña, en el idioma de quien está delante (S53, fase 3: del catálogo del kit): el del proceso, o
+    /// el de la suma.
+    pub fn visto(&self) -> String {
+        match self.clase {
+            M_SISTEMA => alloc::format!("{} ({})", tr(93, "System"), self.cuantos),
+            M_OTROS => alloc::format!("{} ({})", tr(94, "Other users"), self.cuantos),
+            _ => self.titulo(),
+        }
+    }
+
+    /// El nombre en el registro (lo que va al puerto serie no se traduce): el del proceso, o el de la suma.
     pub fn titulo(&self) -> String {
         match self.clase {
             M_SISTEMA => alloc::format!("Sistema ({})", self.cuantos),

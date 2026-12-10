@@ -352,7 +352,7 @@ fn fila_proceso(l: &mut Lienzo, le: &mut Letras, v: &Visto, x0: i32, col_cpu: i3
     if p > 0 {
         x += p + 8;
     }
-    let nombre = recortar(&mut le.r, &v.e.titulo(), 13, col_cpu - 64 - x);
+    let nombre = recortar(&mut le.r, &v.e.visto(), 13, col_cpu - 64 - x);
     le.r.dibujar(l, x, base, &nombre, 13, if suma { suave } else { texto });
     a_la_derecha(&mut le.r, l, col_cpu, base, &monitor::por_ciento(v.cpu), 12, texto);
     a_la_derecha(&mut le.r, l, col_mem, base, &monitor::bytes(v.e.memoria), 12, suave);

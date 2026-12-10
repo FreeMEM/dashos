@@ -1125,15 +1125,15 @@ fn texto_idioma_sistema() -> sd::Texto<{ MAX_IDIOMA_SISTEMA }> {
 
 /// S53, fase 3: quién puede pedir `CATALOGO_DELANTE` (los programas del sistema que enseñan textos a quien está delante
 /// y no leen sus ficheros).
-const PIDEN_CATALOGO: &[&str] = &["guardian", "barra", "dock", "panel", "fondo"];
+const PIDEN_CATALOGO: &[&str] = &["guardian", "barra", "dock", "panel", "fondo", "workbench"];
 
 /// S53, fase 3: lo último que se eligió para `CATALOGO_DELANTE`, por catálogo: así, pedirlo otra vez (la barra, el dock,
-/// el panel y `fondo` lo piden cada pocos segundos) no lee nada del disco. Vale mientras sigue la misma persona delante,
-/// nadie guarda un `Sys/locale` y no pasa `VALE_CATALOGOS_US`.
+/// el panel, `fondo` y el Workbench lo piden cada pocos segundos) no lee nada del disco. Vale mientras sigue la misma
+/// persona delante, nadie guarda un `Sys/locale` y no pasa `VALE_CATALOGOS_US`.
 struct CatalogosVistos {
     quien: u32,
     desde_us: u64,
-    vistos: [(sd::Texto<{ MAX_NOMBRE_CATALOGO }>, sd::Texto<{ MAX_IDIOMA_CATALOGO }>); 8],
+    vistos: [(sd::Texto<{ MAX_NOMBRE_CATALOGO }>, sd::Texto<{ MAX_IDIOMA_CATALOGO }>); 12],
     n: usize,
 }
 

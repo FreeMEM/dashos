@@ -272,7 +272,7 @@ persona (`guardian` no tiene servicio de archivos; la barra solo ve `Programs/` 
 `sesiones` elige el primer idioma de `languages` de la persona de delante (o, sin nadie o sin ninguno con ese catálogo,
 del sistema) que tenga `SYS:Locale/Catalogs/<idioma>/<nombre>.catalog`, y lo da en un objeto de memoria; si es el que
 ya tiene, no lo lee; y recuerda lo elegido por catálogo mientras sigue la misma persona delante (hasta 60 s, o
-hasta que alguien guarda un `Sys/locale`), así que pedirlo otra vez no mira el disco. Lo pide cada programa al arrancar y cada 5 s (la barra, el dock, el panel rápido), cada vez que
+hasta que alguien guarda un `Sys/locale`), así que pedirlo otra vez no mira el disco. Lo pide cada programa al arrancar y cada 5 s (la barra, el dock, el panel rápido, el Workbench), cada vez que
 enseña la pantalla (`guardian`) o antes de pintar (el panel de `fondo`). No se queda esperando: si `sesiones` tarda (está
 comprobando una contraseña, por ejemplo), la respuesta se recoge la vez siguiente; esperarla 3 s hacía que el
 compositor soltara a `fondo` por no leer sus eventos (arranque-x86). Hecho:
@@ -280,13 +280,23 @@ compositor soltara a `fondo` por no leer sus eventos (arranque-x86). Hecho:
 - La barra (catálogo `barra`): el lanzador, los avisos (los emergentes y el centro), el monitor de procesos, el Dash
   del reloj y los nombres de los días y los meses de la fecha (`barra_config::Nombres`; de serie, en inglés).
 - El dock (`dock`): el menú, la burbuja y el OSD.
-- Los mosaicos del centro de control: sus nombres van al catálogo del kit (`cc_rejilla::Def::visto`); el panel rápido
-  pide solo ese.
+- Los mosaicos del centro de control: sus nombres van al catálogo del kit (`cc_rejilla::Def::visto`).
+- El panel rápido (`panel`): el estado de la red y del sonido, los plazos de no molestar, el menú de apagar, el detalle
+  de cada mosaico y la tira de edición. Pide su catálogo y el del kit. Lo que dice al registro sigue igual (los
+  nombres del menú de apagar y de los plazos van aparte: `energia_visto`, `plazo_visto`).
 - `guardian` (`guardian`): la entrada, el bloqueo, el primer arranque, recuperar la contraseña y el código, con la
   fecha y el contador de avisos del bloqueo.
 - Ajustes: el editor de la barra (`barra_editor`, al catálogo del centro), la lista de barras, el estilo y los temas
   de iconos, y los nombres de Sonido.
 - El panel del escritorio de `fondo` (`fondo`): el reloj, la CPU, la memoria, los discos y la red.
+- El grupo "System (N)" y "Other users (N)" de los procesos (`monitor::Entrada::visto`, catálogo del kit), en el
+  desplegable de la barra, en Ajustes y en el panel de `fondo`. `titulo()` sigue para el registro, sin traducir.
+- El Workbench (`workbench`) pide sus catálogos a `sesiones` como los demás (antes leía el `ENV:` del sistema al
+  arrancar, antes de que entrase nadie): el widget "Disks" y sus menús salen en el idioma de quien está delante, y lo
+  mira otra vez cada 5 s (con la medida de los discos).
+- El registro de widgets de la barra (`barra_config::REGISTRO`: el nombre, lo que explica, sus opciones y por qué aún
+  no se ve), al catálogo del centro: cada texto es un `barra_config::Texto` (número e inglés, `tr(n, "...")` en una
+  función `const`), y lo traduce el editor de la barra (`barra_editor::visto`).
 
 Falta:
 
@@ -295,12 +305,9 @@ Falta:
   E "Esta vez", D "Detalles". Hay que decidir las teclas en inglés antes de traducirlas (es lo que da un permiso). Las
   frases de las tandas (`tanda::Frase`) y de los permisos (`permisos_texto`) las compone `sesiones` sin montón y las
   manda hechas: tendrían que viajar como datos y componerse en `guardian`.
-- El resto del panel rápido (sus textos propios: el estado de la red y del sonido, el menú de apagar).
-- El grupo "Sistema (N)" de los procesos (`monitor.rs`), que sale en el desplegable de la barra, en Ajustes y en el
-  panel de `fondo`.
-- El widget "Disks" del escritorio (el de `workbench`: "Disks", "free of"), que sale en inglés con Ana delante.
-- El registro de widgets de la barra (`barra_config`: el nombre, lo que explica y sus opciones), que enseña el editor
-  de la barra.
+- Ajustes (el centro) arranca antes de que entre nadie y sigue en inglés con Ana delante (ver abajo); con él, el
+  grupo "System (N)" de su monitor.
+- Las cajas en las listas de procesos ("Caja Amiga", "Caja Linux") no se traducen: son nombres (`monitor::titulo`).
 - Lo que los programas del sistema ya tienen en pantalla cuando cambia quien está delante se queda hasta que se
   repintan (la barra repinta al cambiar; el dock y el panel, en lo siguiente que abren).
 

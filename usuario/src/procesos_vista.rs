@@ -89,7 +89,7 @@ impl Monitor {
                     _ if delante.is_empty() => alloc::format!("{}", e.uid),
                     _ => String::from(delante),
                 };
-                Fila { clave: e.clave(), marca: e.marca, nombre: e.titulo(), pastilla: e.pastilla(), cpu: v.cpu, memoria: e.memoria, usuario, suma, sistema, escritorio: e.escritorio }
+                Fila { clave: e.clave(), marca: e.marca, nombre: e.titulo(), visto: e.visto(), pastilla: e.pastilla(), cpu: v.cpu, memoria: e.memoria, usuario, suma, sistema, escritorio: e.escritorio }
             })
             .collect();
         let vistas = self.lista.ver(&self.filas);
@@ -356,7 +356,7 @@ impl Monitor {
             // El icono: la inicial en un cuadrado (DMS, sin icono del programa).
             let ic = Rect::new(PAD, cy - 10, 20, 20);
             l.redondeado(ic, crate::dms_medidas::radio(4), t.contenedor_alto());
-            let ini: String = f.nombre.chars().next().map_or(String::from("?"), |c| c.to_uppercase().collect());
+            let ini: String = f.visto.chars().next().map_or(String::from("?"), |c| c.to_uppercase().collect());
             let mi = medio.medir(&ini, 12);
             medio.dibujar(&mut l, ic.x + (20 - mi.ancho) / 2, ic.y + (20 + mi.sube - mi.baja) / 2, &ini, 12, t.sobre_variante_superficie);
             let mut x = PAD + 32;
@@ -364,7 +364,7 @@ impl Monitor {
                 x += pastilla(&mut l, medio, x, cy, p) + 6;
             }
             let color = if f.suma { t.sobre_variante_superficie } else { t.sobre_superficie };
-            let nombre = que_quepa(fuente, &f.nombre, 14, fin_cpu - ANCHO_CPU - x);
+            let nombre = que_quepa(fuente, &f.visto, 14, fin_cpu - ANCHO_CPU - x);
             fuente.dibujar(&mut l, x, cy + 5, &nombre, 14, color);
             derecha(fuente, &mut l, fin_cpu, cy + 4, &monitor::por_ciento(f.cpu), 12, if f.cpu > 0 { t.sobre_superficie } else { t.sobre_variante_superficie });
             derecha(fuente, &mut l, fin_mem, cy + 4, &monitor::bytes(f.memoria), 12, t.sobre_superficie);

@@ -24,7 +24,9 @@ pub struct Fila {
     pub clave: u64,
     /// Su número de proceso (0 en una suma).
     pub marca: u64,
+    /// El nombre en el registro (y para ordenar); el que se ve, en `visto` (S53: en el idioma de quien está delante).
     pub nombre: String,
+    pub visto: String,
     /// La pastilla de una caja ("68K", "LINUX").
     pub pastilla: Option<&'static str>,
     /// CPU en décimas de punto y memoria en bytes.
@@ -113,7 +115,7 @@ impl Lista {
                     Filtro::Mios => !f.sistema && !f.suma,
                     Filtro::Sistema => f.sistema,
                 };
-                pasa && (busca.is_empty() || minusculas(&f.nombre).contains(&busca) || minusculas(&f.usuario).contains(&busca) || f.marca.to_string_sin_alloc().contains(&busca))
+                pasa && (busca.is_empty() || minusculas(&f.nombre).contains(&busca) || minusculas(&f.visto).contains(&busca) || minusculas(&f.usuario).contains(&busca) || f.marca.to_string_sin_alloc().contains(&busca))
             })
             .collect();
         let orden = self.orden;
@@ -239,7 +241,7 @@ mod pruebas {
     use super::*;
 
     fn fila(clave: u64, nombre: &str, cpu: u32, memoria: u64, usuario: &str, sistema: bool) -> Fila {
-        Fila { clave, marca: clave, nombre: nombre.into(), pastilla: None, cpu, memoria, usuario: usuario.into(), suma: false, sistema, escritorio: false }
+        Fila { clave, marca: clave, nombre: nombre.into(), visto: nombre.into(), pastilla: None, cpu, memoria, usuario: usuario.into(), suma: false, sistema, escritorio: false }
     }
 
     fn todas() -> Vec<Fila> {

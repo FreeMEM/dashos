@@ -42,7 +42,13 @@ mod ventana_cliente;
 #[path = "../permisos_kit.rs"]
 mod permisos_kit;
 #[path = "../idiomas.rs"]
+#[allow(dead_code)]
 mod idiomas;
+// S53, fase 3: los catálogos (el del kit y el suyo) en el idioma de quien está delante, por `sesiones`: el Workbench
+// arranca antes de que entre nadie y sigue con quien entre.
+#[path = "../catalogo_delante.rs"]
+#[allow(dead_code)]
+mod catalogo_delante;
 #[path = "../discos_ajustes.rs"]
 #[allow(dead_code)]
 mod ajustes;
@@ -84,7 +90,16 @@ dashos::monton!();
 const CATALOGO: (&str, u32) = ("workbench", 1);
 static TEXTOS: idiomas::Puesto = idiomas::Puesto::nuevo();
 
-/// Un texto, en el idioma del usuario (el castellano si no hay catálogo).
+/// Dónde se proyecta un momento el catálogo que da `sesiones`.
+const VA_CATALOGO: usize = VA + (12 << 32);
+static IDIOMA_DELANTE: catalogo_delante::Delante = catalogo_delante::Delante::nuevo();
+
+/// Pone los catálogos en el idioma de quien está delante. Si cambió el del Workbench.
+fn poner_idioma() -> bool {
+    IDIOMA_DELANTE.poner(SESIONES, VA_CATALOGO, CATALOGO, &TEXTOS)
+}
+
+/// Un texto, en el idioma de quien está delante (el inglés si no hay catálogo).
 fn tr(numero: u32, de_siempre: &'static str) -> &'static str {
     TEXTOS.texto(numero, de_siempre)
 }
@@ -2356,12 +2371,10 @@ fn principal() -> u64 {
         return 5;
     }
     comprobar_lo_ajeno(&ar, &mut c);
-    // Idiomas (paso 4): con sus raíces ya cedidas y antes de hacer ninguna interfaz, el idioma del usuario y su
-    // catálogo. La tabla de nombres es la misma que da luego los volúmenes; si no llega, se sigue en castellano.
+    // S53, fase 3: antes de hacer ninguna interfaz, los catálogos en el idioma de quien está delante (al arrancar no hay
+    // nadie: el del sistema). Se miran otra vez cada `CADA_MEDIR_US`. La tabla de nombres da luego los volúmenes.
+    poner_idioma();
     let tabla = dashos::asignaciones::pedir_tabla(SESIONES);
-    if let Some(t) = &tabla {
-        let _ = idiomas::arrancar(&mut PorNombres { ar: &ar, c: &mut c }, t, &TEXTOS, CATALOGO);
-    }
     // Los discos del escritorio: sus ajustes (sin sesión, los guardados de fábrica o los de serie).
     let (aj, dicho) = leer_ajustes(&ar, &mut c);
     for d in &dicho {
@@ -2439,6 +2452,11 @@ fn principal() -> u64 {
         }
         if dashos::ahora_us() >= medir {
             app.medir_volumenes();
+            if poner_idioma() {
+                println!("  [workbench] idioma de quien está delante: {}", IDIOMA_DELANTE.idioma());
+                app.poner_volumenes();
+                app.pintar_escritorio();
+            }
             medir = dashos::ahora_us() + CADA_MEDIR_US;
         }
         // Los avisos de cambio de `ENV:`: los ajustes de los discos otra vez.
