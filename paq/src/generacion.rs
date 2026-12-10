@@ -17,6 +17,7 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use pkg2::formato::{Version, nombre_valido};
+use crate::textos::{tr};
 
 use crate::texto::{campo, campos, con_suma, fecha, leer_fecha, leer_version, sin_suma, version};
 
@@ -80,13 +81,13 @@ impl Generacion {
     }
 
     pub fn leer(t: &str) -> Result<Generacion, &'static str> {
-        let cuerpo = sin_suma(t).ok_or("su suma no cuadra (se cortó o se tocó)")?;
+        let cuerpo = sin_suma(t).ok_or(tr(536, "its checksum does not match (it was cut or touched)"))?;
         if cuerpo.lines().next() != Some(CABECERA) {
-            return Err("no es una generación");
+            return Err(tr(547, "it is not a generation"));
         }
         let cs = campos(cuerpo);
         let mut g = Generacion {
-            numero: campo(&cs, "generation").and_then(|n| pkg2::formato::numero(n, u32::MAX as u64)).ok_or("sin número")? as u32,
+            numero: campo(&cs, "generation").and_then(|n| pkg2::formato::numero(n, u32::MAX as u64)).ok_or(tr(548, "without a number"))? as u32,
             fecha: campo(&cs, "date").and_then(leer_fecha),
             cambio: campo(&cs, "change").unwrap_or("").to_string(),
             paquetes: Vec::new(),
@@ -98,11 +99,11 @@ impl Generacion {
             let p: Vec<&str> = v.split(' ').collect();
             let (n, ver, repo, motivo) = match p.as_slice() {
                 [n, v, r, m] | [n, v, r, m, "hold"] => (*n, *v, *r, *m),
-                _ => return Err("una línea Package no se entiende"),
+                _ => return Err(tr(549, "a Package line is not understood")),
             };
-            let (Some(version), Some(motivo)) = (leer_version(ver), Motivo::de_palabra(motivo)) else { return Err("una línea Package no se entiende") };
+            let (Some(version), Some(motivo)) = (leer_version(ver), Motivo::de_palabra(motivo)) else { return Err(tr(549, "a Package line is not understood")) };
             if !nombre_valido(n) || g.paquetes.iter().any(|x| x.nombre == n) {
-                return Err("un paquete con un nombre que no vale o repetido");
+                return Err(tr(550, "a package with a name that is not valid or repeated"));
             }
             g.paquetes.push(Instalado { nombre: n.to_string(), version, repo: repo.to_string(), motivo, hold: p.len() == 5 });
         }

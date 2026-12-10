@@ -1,4 +1,4 @@
-; Los textos de shell (versión 1), de shell/src, ordenes/src
+; Los textos de shell (versión 1), de shell/src, ordenes/src, paq/src
 ; Hecho con tools/catalogo.py cd: no se edita a mano.
 ;
 MSG_1 (1//)
@@ -981,3 +981,403 @@ MSG_501 (501//)
 another one has it
 MSG_502 (502//)
 too many
+MSG_503 (503//)
+Install {} {} (from {})
+MSG_504 (504//)
+Install {} {} (from {}; another one needs it)
+MSG_505 (505//)
+Upgrade {} from {} to {} (from {})
+MSG_506 (506//)
+Roll back {} from {} to {}
+MSG_507 (507//)
+Remove {} {}
+MSG_508 (508//)
+a repository in the list is not valid and is not used (\"{}\")
+MSG_509 (509//)
+it does not say which repository it is from
+MSG_510 (510//)
+it does not say what it is for (Use: index)
+MSG_511 (511//)
+the key is not 64 hexadecimal digits
+MSG_512 (512//)
+this Paq has no network
+MSG_513 (513//)
+the disk did not allow it
+MSG_514 (514//)
+another Paq is working
+MSG_515 (515//)
+a signature is not valid
+MSG_516 (516//)
+a package is not the one the index says (it was changed)
+MSG_517 (517//)
+a package is badly made and is not installed
+MSG_518 (518//)
+the plan cannot be carried out
+MSG_519 (519//)
+it is not in any repository
+MSG_520 (520//)
+what is installed changed since the plan was made: ask again
+MSG_521 (521//)
+it does not fit on the disk
+MSG_522 (522//)
+the Paq data on the disk is damaged
+MSG_523 (523//)
+Paq cannot do that yet
+MSG_524 (524//)
+an index is not valid
+MSG_525 (525//)
+cannot do it with {} (disk error {})
+MSG_526 (526//)
+another Paq is working on {}; wait until it finishes
+MSG_527 (527//)
+the signature of {} is not valid: nothing is touched
+MSG_528 (528//)
+{} is not the package the index says (it was changed): nothing is touched
+MSG_529 (529//)
+package {} is not installed: {}
+MSG_530 (530//)
+cannot be done: 
+MSG_531 (531//)
+there is no package {} in the repositories
+MSG_532 (532//)
+what is installed changed since the plan was made ({}): ask again
+MSG_533 (533//)
+it does not fit: {}
+MSG_534 (534//)
+the Paq data is damaged: {}
+MSG_535 (535//)
+Paq cannot {} yet
+MSG_536 (536//)
+its checksum does not match (it was cut or touched)
+MSG_537 (537//)
+it is not a PKG-DB 2 record
+MSG_538 (538//)
+without a name
+MSG_539 (539//)
+without a version
+MSG_540 (540//)
+an F line is not understood
+MSG_541 (541//)
+a CRC is not understood
+MSG_542 (542//)
+a size is not understood
+MSG_543 (543//)
+without a repository
+MSG_544 (544//)
+without a checksum
+MSG_545 (545//)
+without a drawer
+MSG_546 (546//)
+without the checksum of the manifest
+MSG_547 (547//)
+it is not a generation
+MSG_548 (548//)
+without a number
+MSG_549 (549//)
+a Package line is not understood
+MSG_550 (550//)
+a package with a name that is not valid or repeated
+MSG_551 (551//)
+the address {} is not valid
+MSG_552 (552//)
+it is https, and Paq only downloads over http for now (signatures and checksums give the integrity)
+MSG_553 (553//)
+could not connect to {}: {}
+MSG_554 (554//)
+{} took too long to answer
+MSG_555 (555//)
+the answer arrived cut
+MSG_556 (556//)
+ (bad request)
+MSG_557 (557//)
+ (not allowed)
+MSG_558 (558//)
+ (not there)
+MSG_559 (559//)
+ (too many requests)
+MSG_560 (560//)
+ (server error)
+MSG_561 (561//)
+the server answered {}{}
+MSG_562 (562//)
+it goes over the limit of {} bytes
+MSG_563 (563//)
+the server answered something that is not valid HTTP ({})
+MSG_564 (564//)
+too many redirects
+MSG_565 (565//)
+a line too long
+MSG_566 (566//)
+the status line is not text
+MSG_567 (567//)
+the status line is not HTTP/1.x
+MSG_568 (568//)
+the status is not a number
+MSG_569 (569//)
+the header is too long
+MSG_570 (570//)
+a header line is not text
+MSG_571 (571//)
+a header line without ':'
+MSG_572 (572//)
+Content-Length is not a number
+MSG_573 (573//)
+two different Content-Length
+MSG_574 (574//)
+a Transfer-Encoding that is not chunked
+MSG_575 (575//)
+it comes compressed (Content-Encoding)
+MSG_576 (576//)
+a chunk without a size
+MSG_577 (577//)
+the size of a chunk is not hexadecimal
+MSG_578 (578//)
+a chunk does not end where it says
+MSG_579 (579//)
+a redirect without Location
+MSG_580 (580//)
+the index is empty
+MSG_581 (581//)
+it is not a PKG-INDEX 2 index
+MSG_582 (582//)
+the index lacks Repository
+MSG_583 (583//)
+the index lacks Architecture
+MSG_584 (584//)
+the index does not have a valid Serial
+MSG_585 (585//)
+the Expires of the index is not understood
+MSG_586 (586//)
+{}: the disk is full
+MSG_587 (587//)
+{} is not text
+MSG_588 (588//)
+Generation {} is damaged: using {}
+MSG_589 (589//)
+{} {} is in doubt: its record does not match its manifest
+MSG_590 (590//)
+{} {} is in doubt: {}
+MSG_591 (591//)
+{} {} is in doubt: its manifest is not understood
+MSG_592 (592//)
+{} {} is missing from the store; install it again
+MSG_593 (593//)
+The drawer of {} {} was lost and is forgotten (it was not in use)
+MSG_594 (594//)
+the drawer of {} {} was lost; install it again
+MSG_595 (595//)
+there is a drawer {} that is not from Paq: move it away and try again
+MSG_596 (596//)
+There is no list of repositories ({})
+MSG_597 (597//)
+The key {} is not valid: {}
+MSG_598 (598//)
+The key {} cannot be read
+MSG_599 (599//)
+its index cannot be downloaded ({}: {})
+MSG_600 (600//)
+the signature of its index cannot be downloaded ({})
+MSG_601 (601//)
+its index cannot be read ({}: error {})
+MSG_602 (602//)
+its index has no signature
+MSG_603 (603//)
+there is no trusted key for it
+MSG_604 (604//)
+its index is signed with a key that is not trusted
+MSG_605 (605//)
+the signature of its index is not valid
+MSG_606 (606//)
+its index is damaged
+MSG_607 (607//)
+its index is not text
+MSG_608 (608//)
+its index says it is from another repository ({})
+MSG_609 (609//)
+its index is for another architecture ({})
+MSG_610 (610//)
+its index is older than the last one seen (serial {} < {})
+MSG_611 (611//)
+its index expired on {}
+MSG_612 (612//)
+{} is missing and no package provides it
+MSG_613 (613//)
+{} conflicts with {}
+MSG_614 (614//)
+this computer does not have what it asks for ({})
+MSG_615 (615//)
+{} is in {} and in {} with the same priority: choose one ({}@{})
+MSG_616 (616//)
+the plan is too complicated
+MSG_617 (617//)
+{} needs {}
+MSG_618 (618//)
+{} would stop working: it needs {}
+MSG_619 (619//)
+{} and {} want the same place ({})
+MSG_620 (620//)
+{} is held
+MSG_621 (621//)
+{} would go down a version
+MSG_622 (622//)
+{} would change repository
+MSG_623 (623//)
+{} would hide one from the protected repository {}
+MSG_624 (624//)
+it does not fit in {}
+MSG_625 (625//)
+the resolver asks for {} {}, which is not there
+MSG_626 (626//)
+{} stays as it is: {}
+MSG_627 (627//)
+the resolver says something that is not understood: {}
+MSG_628 (628//)
+{} is already installed ({})
+MSG_629 (629//)
+{} is not installed in {}
+MSG_630 (630//)
+there is no generation {} (see Paq generations)
+MSG_631 (631//)
+there is no earlier generation
+MSG_632 (632//)
+generation {} is the one in use
+MSG_633 (633//)
+{} {} is no longer in the store
+MSG_634 (634//)
+there are {} changes and {} fit in one confirmation: do it in two goes
+MSG_635 (635//)
+{} {} is missing from the store
+MSG_636 (636//)
+{} {} (from {})
+MSG_637 (637//)
+{}: Paq only reads repositories on a disk or over http://
+MSG_638 (638//)
+it goes outside the repository
+MSG_639 (639//)
+gives another size
+MSG_640 (640//)
+cannot be read
+MSG_641 (641//)
+gives another checksum
+MSG_642 (642//)
+its gzip is damaged or too big
+MSG_643 (643//)
+it does not carry its manifest (a .readme at the root)
+MSG_644 (644//)
+its manifest is not UTF-8
+MSG_645 (645//)
+its manifest is not valid ({})
+MSG_646 (646//)
+its manifest is not format 2 (Format: 2)
+MSG_647 (647//)
+its manifest gives another name or version than the index
+MSG_648 (648//)
+it is not for {}
+MSG_649 (649//)
+install \"{}\" packages (only \"drawer\")
+MSG_650 (650//)
+it does not say which drawer it goes in (Install: drawer Name), or the drawer is not valid: \"{}\"
+MSG_651 (651//)
+its drawer is not the one the index says
+MSG_652 (652//)
+install packages with variants (Variant:)
+MSG_653 (653//)
+it declares an assign that cannot be its own ({}:)
+MSG_654 (654//)
+its assign {}: does not lead to its drawer ({})
+MSG_655 (655//)
+its startup line is not \"Run <its program>\" with the autostart permission: {}
+MSG_656 (656//)
+{} is outside its drawer ({})
+MSG_657 (657//)
+it takes more than the index says
+MSG_658 (658//)
+there is nothing to change
+MSG_659 (659//)
+{} {} (the repository changed it without changing its version)
+MSG_660 (660//)
+the Nonce counter ran out
+MSG_661 (661//)
+the answer is too big
+MSG_662 (662//)
+the answer is not signed
+MSG_663 (663//)
+the answer is signed with a key that is not the answer key of the repository
+MSG_664 (664//)
+the signature of the answer is not valid
+MSG_665 (665//)
+the answer is not text
+MSG_666 (666//)
+it is not a PKG-RESPONSE 2 answer
+MSG_667 (667//)
+the header of the answer does not have a {} (or has two)
+MSG_668 (668//)
+the Serial of the answer is not understood
+MSG_669 (669//)
+the answer is from another repository or another architecture ({} {})
+MSG_670 (670//)
+the answer is not the one for this question (it is for another, or repeated)
+MSG_671 (671//)
+the answer is older than the last one seen (serial {} < {})
+MSG_672 (672//)
+the answer brings {} lines for {} files
+MSG_673 (673//)
+a line of the answer is not understood: {}
+MSG_674 (674//)
+the answer talks about {} where {} was asked about
+MSG_675 (675//)
+the answer says something about {} that is not understood ({})
+MSG_676 (676//)
+the answer gives {} an Id that is not understood
+MSG_677 (677//)
+the answer recognizes {} without saying what it is
+MSG_678 (678//)
+the answer gives {} a path that is not valid
+MSG_679 (679//)
+the repository {} is on a disk (it is static): it does not answer signed questions
+MSG_680 (680//)
+there is no answer key for the repository {}
+MSG_681 (681//)
+the repository {} does not answer: {}
+MSG_682 (682//)
+the answer of {} is not valid: {}
+MSG_683 (683//)
+the tar archive is cut or not understood
+MSG_684 (684//)
+{} is a hard link
+MSG_685 (685//)
+{} is a symbolic link
+MSG_686 (686//)
+{} is not a file or a drawer (type {})
+MSG_687 (687//)
+the path \"{}\" goes outside the package
+MSG_688 (688//)
+{} is there twice
+MSG_689 (689//)
+the package is too big
+MSG_690 (690//)
+read the repositories
+MSG_691 (691//)
+ask for such a long change ({} characters)
+MSG_692 (692//)
+without permission to use the network (Paq asks for it when reading an http:// repository)
+MSG_693 (693//)
+the package service does not have the network
+MSG_694 (694//)
+no network (no address)
+MSG_695 (695//)
+too many open connections
+MSG_696 (696//)
+no permission
+MSG_697 (697//)
+the name {} does not exist
+MSG_698 (698//)
+the name server does not answer
+MSG_699 (699//)
+the name server fails
+MSG_700 (700//)
+{} cannot be found (error {})
+MSG_701 (701//)
+it does not answer or does not allow connecting
+MSG_702 (702//)
+it cut the connection

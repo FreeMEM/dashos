@@ -14,6 +14,7 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use dashos::protocolo::red as p;
 use dashos::red_cliente::{self as rc, Conexion};
 use paq::http::{Error, Transporte};
+use crate::{tr, trf};
 
 /// Donde se ve la memoria de la conexión (una a la vez).
 const VA_RED: usize = 0x4C_0000_0000;
@@ -36,9 +37,9 @@ pub fn poner_llave(llave: Option<u32>) {
 
 /// La llave de "red", pedida a `sesiones` la primera vez.
 fn llave() -> Result<u32, Error> {
-    let sin_permiso = || Error::SinRed("sin permiso para usar la red (Paq la pide al leer un repositorio http://)".into());
+    let sin_permiso = || Error::SinRed(tr(692, "without permission to use the network (Paq asks for it when reading an http:// repository)").into());
     match RED.load(Ordering::Relaxed) {
-        NINGUNA => return Err(Error::SinRed("el servicio de paquetes no tiene la red".into())),
+        NINGUNA => return Err(Error::SinRed(tr(693, "the package service does not have the network").into())),
         0 => {}
         l => return Ok(l),
     }
@@ -81,9 +82,9 @@ fn ipv4(s: &str) -> Option<[u8; 4]> {
 
 fn sin_red(e: i32) -> Option<&'static str> {
     match e {
-        p::SIN_DIRECCION => Some("no hay red (sin dirección)"),
-        p::LIMITE => Some("demasiadas conexiones abiertas"),
-        p::SIN_PERMISO => Some("sin permiso"),
+        p::SIN_DIRECCION => Some(tr(694, "no network (no address)")),
+        p::LIMITE => Some(tr(695, "too many open connections")),
+        p::SIN_PERMISO => Some(tr(696, "no permission")),
         _ => None,
     }
 }
@@ -119,10 +120,10 @@ impl Transporte for Tcp {
                 Ok(d) => d.v4(),
                 Err(e) => {
                     let por = match e {
-                        p::SIN_NOMBRE => format!("el nombre {servidor} no existe"),
-                        p::SIN_RESPUESTA => "el servidor de nombres no contesta".to_string(),
-                        p::FALLO_SERVIDOR => "el servidor de nombres falla".to_string(),
-                        e => sin_red(e).map_or_else(|| format!("no se encuentra {servidor} (error {e})"), str::to_string),
+                        p::SIN_NOMBRE => trf(697, "the name {} does not exist", &[&servidor]),
+                        p::SIN_RESPUESTA => tr(698, "the name server does not answer").to_string(),
+                        p::FALLO_SERVIDOR => tr(699, "the name server fails").to_string(),
+                        e => sin_red(e).map_or_else(|| trf(700, "{} cannot be found (error {})", &[&servidor, &e]), str::to_string),
                     };
                     return Err(Error::Conectar(quien, por));
                 }
@@ -137,8 +138,8 @@ impl Transporte for Tcp {
             }
             Err(e) => {
                 let por = match e {
-                    p::RECHAZADA => "no contesta o no deja conectar".to_string(),
-                    p::CORTADA => "cortó la conexión".to_string(),
+                    p::RECHAZADA => tr(701, "it does not answer or does not allow connecting").to_string(),
+                    p::CORTADA => tr(702, "it cut the connection").to_string(),
                     e => sin_red(e).map_or_else(|| format!("error {e}"), str::to_string),
                 };
                 Err(Error::Conectar(quien, por))

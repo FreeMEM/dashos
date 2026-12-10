@@ -14,6 +14,7 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::fmt;
+use crate::textos::{tr, trf};
 
 /// Lo más que mide la cabecera de una respuesta, y una línea de un trozo.
 pub const MAX_CABECERA: usize = 16 * 1024;
@@ -49,25 +50,25 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::SinRed(por) => write!(f, "{por}"),
-            Error::Url(u) => write!(f, "la dirección {u} no vale"),
-            Error::Https(_) => write!(f, "es https, y Paq aún solo baja por http (la integridad la dan las firmas y las sumas)"),
-            Error::Conectar(s, por) => write!(f, "no se pudo conectar a {s}: {por}"),
-            Error::Tarde(s) => write!(f, "{s} tardó demasiado en contestar"),
-            Error::Cortada => write!(f, "la respuesta llegó cortada"),
+            Error::Url(u) => f.write_str(&trf(551, "the address {} is not valid", &[u])),
+            Error::Https(_) => f.write_str(tr(552, "it is https, and Paq only downloads over http for now (signatures and checksums give the integrity)")),
+            Error::Conectar(s, por) => f.write_str(&trf(553, "could not connect to {}: {}", &[s, por])),
+            Error::Tarde(s) => f.write_str(&trf(554, "{} took too long to answer", &[s])),
+            Error::Cortada => f.write_str(tr(555, "the answer arrived cut")),
             Error::Estado(c) => {
                 let que = match c {
-                    400 => " (petición mala)",
-                    401 | 403 => " (no deja)",
-                    404 | 410 => " (no está)",
-                    429 => " (demasiadas peticiones)",
-                    500..=599 => " (error del servidor)",
+                    400 => tr(556, " (bad request)"),
+                    401 | 403 => tr(557, " (not allowed)"),
+                    404 | 410 => tr(558, " (not there)"),
+                    429 => tr(559, " (too many requests)"),
+                    500..=599 => tr(560, " (server error)"),
                     _ => "",
                 };
-                write!(f, "el servidor contestó {c}{que}")
+                f.write_str(&trf(561, "the server answered {}{}", &[c, &que]))
             }
-            Error::Grande(t) => write!(f, "pasa del tope de {t} bytes"),
-            Error::Mala(por) => write!(f, "el servidor contestó algo que no es HTTP válido ({por})"),
-            Error::Redirecciones => write!(f, "demasiadas redirecciones"),
+            Error::Grande(t) => f.write_str(&trf(562, "it goes over the limit of {} bytes", &[t])),
+            Error::Mala(por) => f.write_str(&trf(563, "the server answered something that is not valid HTTP ({})", &[por])),
+            Error::Redirecciones => f.write_str(tr(564, "too many redirects")),
         }
     }
 }
@@ -187,7 +188,7 @@ impl Lector<'_> {
                 return Ok(l);
             }
             if self.hay() > max {
-                return Err(Error::Mala("una línea demasiado larga"));
+                return Err(Error::Mala(tr(565, "a line too long")));
             }
             if !self.llenar()? {
                 return Err(Error::Cortada);
@@ -234,42 +235,42 @@ struct Cabecera {
 
 fn leer_cabecera(l: &mut Lector) -> Result<Cabecera, Error> {
     let primera = l.linea(MAX_CABECERA)?;
-    let primera = core::str::from_utf8(&primera).map_err(|_| Error::Mala("la línea de estado no es texto"))?;
+    let primera = core::str::from_utf8(&primera).map_err(|_| Error::Mala(tr(566, "the status line is not text")))?;
     let mut p = primera.splitn(3, ' ');
     let (version, codigo) = (p.next().unwrap_or(""), p.next().unwrap_or(""));
     if !matches!(version, "HTTP/1.1" | "HTTP/1.0") || codigo.len() != 3 {
-        return Err(Error::Mala("la línea de estado no es HTTP/1.x"));
+        return Err(Error::Mala(tr(567, "the status line is not HTTP/1.x")));
     }
-    let estado = codigo.parse::<u16>().map_err(|_| Error::Mala("el estado no es un número"))?;
+    let estado = codigo.parse::<u16>().map_err(|_| Error::Mala(tr(568, "the status is not a number")))?;
     let mut c = Cabecera { estado, largo: None, trozos: false, sitio: None };
     let mut medida = primera.len();
     loop {
         let linea = l.linea(MAX_CABECERA)?;
         medida += linea.len() + 2;
         if medida > MAX_CABECERA {
-            return Err(Error::Mala("la cabecera es demasiado larga"));
+            return Err(Error::Mala(tr(569, "the header is too long")));
         }
         if linea.is_empty() {
             break;
         }
-        let linea = core::str::from_utf8(&linea).map_err(|_| Error::Mala("una línea de la cabecera no es texto"))?;
-        let Some((nombre, valor)) = linea.split_once(':') else { return Err(Error::Mala("una línea de la cabecera sin ':'")) };
+        let linea = core::str::from_utf8(&linea).map_err(|_| Error::Mala(tr(570, "a header line is not text")))?;
+        let Some((nombre, valor)) = linea.split_once(':') else { return Err(Error::Mala(tr(571, "a header line without ':'"))) };
         let valor = valor.trim();
         match nombre.trim().to_ascii_lowercase().as_str() {
             "content-length" => {
-                let n = valor.parse::<usize>().map_err(|_| Error::Mala("Content-Length no es un número"))?;
+                let n = valor.parse::<usize>().map_err(|_| Error::Mala(tr(572, "Content-Length is not a number")))?;
                 if c.largo.is_some_and(|x| x != n) {
-                    return Err(Error::Mala("dos Content-Length distintos"));
+                    return Err(Error::Mala(tr(573, "two different Content-Length")));
                 }
                 c.largo = Some(n);
             }
             "transfer-encoding" => {
                 if !valor.split(',').all(|x| x.trim().eq_ignore_ascii_case("chunked")) {
-                    return Err(Error::Mala("una Transfer-Encoding que no es chunked"));
+                    return Err(Error::Mala(tr(574, "a Transfer-Encoding that is not chunked")));
                 }
                 c.trozos = true;
             }
-            "content-encoding" if !valor.eq_ignore_ascii_case("identity") => return Err(Error::Mala("viene comprimida (Content-Encoding)")),
+            "content-encoding" if !valor.eq_ignore_ascii_case("identity") => return Err(Error::Mala(tr(575, "it comes compressed (Content-Encoding)"))),
             "location" => c.sitio = Some(valor.to_string()),
             _ => {}
         }
@@ -282,8 +283,8 @@ fn leer_cuerpo(l: &mut Lector, c: &Cabecera, tope: usize) -> Result<Vec<u8>, Err
     if c.trozos {
         loop {
             let linea = l.linea(1024)?;
-            let tam = core::str::from_utf8(&linea).ok().and_then(|t| t.split(';').next()).map(str::trim).ok_or(Error::Mala("un trozo sin tamaño"))?;
-            let n = usize::from_str_radix(tam, 16).map_err(|_| Error::Mala("el tamaño de un trozo no es hexadecimal"))?;
+            let tam = core::str::from_utf8(&linea).ok().and_then(|t| t.split(';').next()).map(str::trim).ok_or(Error::Mala(tr(576, "a chunk without a size")))?;
+            let n = usize::from_str_radix(tam, 16).map_err(|_| Error::Mala(tr(577, "the size of a chunk is not hexadecimal")))?;
             if n == 0 {
                 // Lo de detrás (las cabeceras finales) se lee y se tira, hasta la línea en blanco.
                 while !l.linea(MAX_CABECERA)?.is_empty() {}
@@ -294,7 +295,7 @@ fn leer_cuerpo(l: &mut Lector, c: &Cabecera, tope: usize) -> Result<Vec<u8>, Err
             }
             l.copiar(n, &mut out)?;
             if !l.linea(2)?.is_empty() {
-                return Err(Error::Mala("un trozo no acaba donde dice"));
+                return Err(Error::Mala(tr(578, "a chunk does not end where it says")));
             }
         }
     }
@@ -335,7 +336,7 @@ pub fn bajar(t: &mut dyn Transporte, url: &str, tope: usize) -> Result<Vec<u8>, 
         match estado {
             200 => return Ok(cuerpo),
             301 | 302 | 303 | 307 | 308 => {
-                let s = sitio.ok_or(Error::Mala("una redirección sin Location"))?;
+                let s = sitio.ok_or(Error::Mala(tr(579, "a redirect without Location")))?;
                 u = if s.starts_with('/') && !s.starts_with("//") {
                     partir(&format!("http://{}:{}{s}", u.servidor, u.puerto))?
                 } else {
@@ -489,7 +490,7 @@ mod pruebas {
         }
         // 404, 500, no conecta.
         assert_eq!(bajar(&mut m, "http://x.org/no-esta", 10), Err(Error::Estado(404)));
-        assert_eq!(Error::Estado(404).to_string(), "el servidor contestó 404 (no está)");
+        assert_eq!(Error::Estado(404).to_string(), "the server answered 404 (not there)");
         m.poner("http://x.org/roto", Contesta::Bytes(b"HTTP/1.1 500 Internal Server Error\r\n\r\n".to_vec()));
         assert_eq!(bajar(&mut m, "http://x.org/roto", 10), Err(Error::Estado(500)));
         assert!(matches!(bajar(&mut m, "http://otro.org/a", 10), Err(Error::Conectar(ref s, _)) if s == "otro.org:80"));

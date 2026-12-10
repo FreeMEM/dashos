@@ -15,6 +15,7 @@ use alloc::vec::Vec;
 use pkg2::formato::{Version, nombre_valido};
 
 use crate::generacion::Motivo;
+use crate::textos::{trf};
 use crate::texto::{bonita, leer_version, version};
 
 /// Lo más que mide una línea (lo de la tanda de `sesiones`).
@@ -70,13 +71,25 @@ impl Cambio {
     /// En llano, para la orden (`guardian` tiene la suya, en `tanda.rs`, con las mismas palabras).
     pub fn frase(&self) -> String {
         match self {
-            Cambio::Instalar { nombre, version, repo, motivo: Motivo::Pedido } => format!("Instalar {nombre} {} (de {repo})", bonita(version)),
-            Cambio::Instalar { nombre, version, repo, motivo: Motivo::Dependencia } => format!("Instalar {nombre} {} (de {repo}; lo necesita otro)", bonita(version)),
-            Cambio::Actualizar { nombre, de, a, repo } => format!("Actualizar {nombre} de {} a {} (de {repo})", bonita(de), bonita(a)),
-            Cambio::Volver { nombre, de, a, .. } => format!("Volver {nombre} de {} a {}", bonita(de), bonita(a)),
-            Cambio::Quitar { nombre, version } => format!("Quitar {nombre} {}", bonita(version)),
+            Cambio::Instalar { nombre, version, repo, motivo: Motivo::Pedido } => trf(503, "Install {} {} (from {})", &[&nombre, &bonita(version), &repo]),
+            Cambio::Instalar { nombre, version, repo, motivo: Motivo::Dependencia } => trf(504, "Install {} {} (from {}; another one needs it)", &[&nombre, &bonita(version), &repo]),
+            Cambio::Actualizar { nombre, de, a, repo } => trf(505, "Upgrade {} from {} to {} (from {})", &[&nombre, &bonita(de), &bonita(a), &repo]),
+            Cambio::Volver { nombre, de, a, .. } => trf(506, "Roll back {} from {} to {}", &[&nombre, &bonita(de), &bonita(a)]),
+            Cambio::Quitar { nombre, version } => trf(507, "Remove {} {}", &[&nombre, &bonita(version)]),
         }
     }
+}
+
+/// Los cambios de una generación, para su `Change:`: sus líneas (`Cambio::linea`), separadas por "; ". Sin idioma: así
+/// sale en el de quien la mira (`describir`), y no en el de quien la hizo (el servicio `paq` no tiene persona).
+pub fn para_generacion(cambios: &[Cambio]) -> String {
+    cambios.iter().map(Cambio::linea).collect::<Vec<_>>().join("; ")
+}
+
+/// El `Change:` de una generación, en llano y en el idioma de quien lo lee: cada trozo que es una línea de cambio, con
+/// su frase; lo demás (los de antes de S53, "Volver a la generación 2", "tanda de Shell"), tal cual.
+pub fn describir(cambio: &str) -> String {
+    cambio.split("; ").map(|t| Cambio::leer(t).map_or_else(|| t.to_string(), |c| c.frase())).collect::<Vec<_>>().join("; ")
 }
 
 /// Las líneas de un plan; si una no se entiende, ninguna.
@@ -98,6 +111,9 @@ mod pruebas {
         for mala in ["install saludo 1.0 prueba explicit", "install Saludo 1.0-1 prueba explicit", "remove", "delete saludo 1.0-1", "remove saludo 1.0-1 extra", "install saludo 1.0-1 prueba porque"] {
             assert_eq!(Cambio::leer(mala), None, "{mala}");
         }
-        assert_eq!(Cambio::leer("install letras 1.0-1 prueba dependency").unwrap().frase(), "Instalar letras 1.0 (de prueba; lo necesita otro)");
+        assert_eq!(Cambio::leer("install letras 1.0-1 prueba dependency").unwrap().frase(), "Install letras 1.0 (from prueba; another one needs it)");
+        let c = [Cambio::leer("remove letras 1.0-1").unwrap(), Cambio::leer("rollback saludo 1.1-1 1.0-1 prueba").unwrap()];
+        assert_eq!(describir(&para_generacion(&c)), "Remove letras 1.0; Roll back saludo from 1.1 to 1.0");
+        assert_eq!(describir("Instalar saludo 1.0; tanda de Shell"), "Instalar saludo 1.0; tanda de Shell");
     }
 }

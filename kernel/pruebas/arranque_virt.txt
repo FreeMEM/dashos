@@ -996,7 +996,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] saludo 1.0 (prueba): saludo 1.0, de las pruebas de Paq
 ~│   [guardian] tanda en pantalla: Shell pide 2 (administrador propuesto: Ana): 1. Instalar para todos letras 1.0 (de prueba; lo necesita otro) | 2. Instalar para todos saludo 1.0 (de prueba)
 ~│   [sesiones] tanda de Shell: 1 a 2 de 2, se espera al servicio de paquetes
-~│   [paq] el repositorio firmamal no se usa: su índice está firmado con una clave que no es de confianza
+# El servicio `paq` no tiene persona: el porqué, del crate `paq`, sale en inglés (S53, fase 3).
+~│   [paq] el repositorio firmamal no se usa: its index is signed with a key that is not trusted
 ~│   [paq] tanda de Shell (usuario 1000): hecha, generación 1
 ~│   [sesiones] asignaciones de los paquetes de todos: 1 (y 0 que no valen)
 ~│   [sesiones] tanda de Shell: 2 de 2 hechas; estado 0

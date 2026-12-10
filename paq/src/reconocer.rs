@@ -23,6 +23,7 @@ use crate::config::{self, Clave, Repo};
 use crate::disco::{self, Disco, NO_EXISTE, YA_EXISTE, unir};
 use crate::motor::{CAJON_PAQ, Estado, Nivel};
 use crate::texto::{campo, campos};
+use crate::textos::{tr, trf};
 use crate::{Fallo, firma, huella, tar};
 
 /// La pregunta, tras `<url>/<arquitectura>/`.
@@ -231,7 +232,7 @@ pub fn siguiente_nonce(d: &mut dyn Disco, nivel: &Nivel, azar: &[u8; 8]) -> Resu
     let leer = |d: &mut dyn Disco, r: &str| -> u64 {
         d.leer(r, 64).ok().and_then(|b| String::from_utf8(b).ok()).and_then(|t| numero(t.trim(), i64::MAX as u64)).unwrap_or(0)
     };
-    let n = leer(d, &ruta).max(leer(d, &nueva)).checked_add(1).ok_or_else(|| Fallo::Danado("el contador del Nonce se acabó".into()))?;
+    let n = leer(d, &ruta).max(leer(d, &nueva)).checked_add(1).ok_or_else(|| Fallo::Danado(tr(660, "the Nonce counter ran out").into()))?;
     let mal = |x: i32, r: &str| Fallo::Disco(x, r.to_string());
     match d.borrar(&nueva) {
         Ok(()) | Err(NO_EXISTE) => {}
@@ -280,48 +281,48 @@ pub struct Cabecera {
 /// Devuelve la cabecera y lo de detrás de ella (tras la línea en blanco).
 pub fn comprobar<'a>(r: &'a Respuesta, repo: &str, arquitectura: &str, p: &Pregunta, claves: &[[u8; 32]], vista: Option<u64>) -> Result<(Cabecera, &'a str), String> {
     if r.cuerpo.len() > MAX_RESPUESTA {
-        return Err("la respuesta es demasiado grande".into());
+        return Err(tr(661, "the answer is too big").into());
     }
     let mut partes = r.firma.split(' ');
     let (Some(id), Some(f), None) = (partes.next(), partes.next(), partes.next()) else {
-        return Err("la respuesta no viene firmada".into());
+        return Err(tr(662, "the answer is not signed").into());
     };
     if r.firma.chars().any(char::is_control) {
-        return Err("la respuesta no viene firmada".into());
+        return Err(tr(662, "the answer is not signed").into());
     }
     firma::comprobar(firma::RESPUESTA, &r.cuerpo, format!("ed25519 {id} {f}").as_bytes(), claves).map_err(|m| match m {
-        firma::Mala::SinClave => "la respuesta está firmada con una clave que no es la de respuestas del repositorio".to_string(),
-        _ => "la firma de la respuesta no vale".to_string(),
+        firma::Mala::SinClave => tr(663, "the answer is signed with a key that is not the answer key of the repository").to_string(),
+        _ => tr(664, "the signature of the answer is not valid").to_string(),
     })?;
-    let t = core::str::from_utf8(&r.cuerpo).map_err(|_| "la respuesta no es texto".to_string())?;
+    let t = core::str::from_utf8(&r.cuerpo).map_err(|_| tr(665, "the answer is not text").to_string())?;
     let (cab, resto) = t.split_once("\n\n").unwrap_or((t, ""));
     if cab.lines().next() != Some("PKG-RESPONSE 2") {
-        return Err("no es una respuesta PKG-RESPONSE 2".into());
+        return Err(tr(666, "it is not a PKG-RESPONSE 2 answer").into());
     }
     let cs = campos(cab);
     for c in ["repository", "architecture", "serial", "query", "nonce"] {
         if cs.iter().filter(|x| x.0 == c).count() != 1 {
-            return Err(format!("la cabecera de la respuesta no tiene un {c} (o tiene dos)"));
+            return Err(trf(667, "the header of the answer does not have a {} (or has two)", &[&c]));
         }
     }
     let x = |c: &str| campo(&cs, c).unwrap_or("").to_string();
     let h = Cabecera {
         repo: x("repository"),
         arquitectura: x("architecture"),
-        serie: numero(&x("serial"), i64::MAX as u64).ok_or_else(|| "la Serial de la respuesta no se entiende".to_string())?,
+        serie: numero(&x("serial"), i64::MAX as u64).ok_or_else(|| tr(668, "the Serial of the answer is not understood").to_string())?,
         query: x("query"),
         nonce: x("nonce"),
     };
     if h.repo != repo || h.arquitectura != arquitectura {
-        return Err(format!("la respuesta es de otro repositorio o de otra arquitectura ({} {})", h.repo, h.arquitectura));
+        return Err(trf(669, "the answer is from another repository or another architecture ({} {})", &[&h.repo, &h.arquitectura]));
     }
     if h.nonce != p.nonce || h.query != p.query {
-        return Err("la respuesta no es la de esta pregunta (es de otra, o repetida)".into());
+        return Err(tr(670, "the answer is not the one for this question (it is for another, or repeated)").into());
     }
     if let Some(v) = vista
         && h.serie < v
     {
-        return Err(format!("la respuesta es más vieja que la última vista (serie {} < {v})", h.serie));
+        return Err(trf(671, "the answer is older than the last one seen (serial {} < {})", &[&h.serie, &v]));
     }
     Ok((h, resto))
 }
@@ -371,27 +372,27 @@ pub struct Reconocido {
 pub fn leer_lineas(resto: &str, fs: &[FicheroDisco]) -> Result<Vec<Reconocido>, String> {
     let lineas: Vec<&str> = if resto.is_empty() { Vec::new() } else { resto.strip_suffix('\n').unwrap_or(resto).split('\n').collect() };
     if lineas.len() != fs.len() {
-        return Err(format!("la respuesta trae {} líneas para {} ficheros", lineas.len(), fs.len()));
+        return Err(trf(672, "the answer brings {} lines for {} files", &[&lineas.len(), &fs.len()]));
     }
     let mut v = Vec::with_capacity(fs.len());
     for (l, f) in lineas.iter().zip(fs) {
         let p: Vec<&str> = l.split('\t').collect();
         let [fichero, situacion, id, nombre, local, catalogo, en_paquete] = p.as_slice() else {
-            return Err(format!("una línea de la respuesta no se entiende: {l}"));
+            return Err(trf(673, "a line of the answer is not understood: {}", &[&l]));
         };
         if *fichero != f.fichero {
-            return Err(format!("la respuesta habla de {fichero} donde se preguntó por {}", f.fichero));
+            return Err(trf(674, "the answer talks about {} where {} was asked about", &[&fichero, &f.fichero]));
         }
-        let situacion = Situacion::de_palabra(situacion).ok_or_else(|| format!("la respuesta dice de {fichero} algo que no se entiende ({situacion})"))?;
+        let situacion = Situacion::de_palabra(situacion).ok_or_else(|| trf(675, "the answer says something about {} that is not understood ({})", &[&fichero, &situacion]))?;
         let id = if situacion == Situacion::Desconocido {
             None
         } else {
-            let n = numero(id, i64::MAX as u64).ok_or_else(|| format!("la respuesta da a {fichero} un Id que no se entiende"))?;
+            let n = numero(id, i64::MAX as u64).ok_or_else(|| trf(676, "the answer gives {} an Id that is not understood", &[&fichero]))?;
             if nombre.is_empty() || local.is_empty() || catalogo.is_empty() {
-                return Err(format!("la respuesta reconoce {fichero} sin decir qué es"));
+                return Err(trf(677, "the answer recognizes {} without saying what it is", &[&fichero]));
             }
             if !en_paquete.is_empty() && !tar::ruta_valida(en_paquete) {
-                return Err(format!("la respuesta da a {fichero} una ruta que no vale"));
+                return Err(trf(678, "the answer gives {} a path that is not valid", &[&fichero]));
             }
             Some(n)
         };
@@ -458,11 +459,11 @@ pub fn reconocer(
     azar: &[u8; 8],
 ) -> Result<Reconocimiento, Fallo> {
     if !repo.url.contains("://") {
-        return Err(Fallo::Plan(alloc::vec![format!("el repositorio {} está en un disco (es estático): no contesta preguntas firmadas", repo.nombre)]));
+        return Err(Fallo::Plan(alloc::vec![trf(679, "the repository {} is on a disk (it is static): it does not answer signed questions", &[&repo.nombre])]));
     }
     let publicas = config::de_respuestas(claves, &repo.nombre);
     if publicas.is_empty() {
-        return Err(Fallo::Indice(format!("no hay ninguna clave de respuestas para el repositorio {}", repo.nombre)));
+        return Err(Fallo::Indice(trf(680, "there is no answer key for the repository {}", &[&repo.nombre])));
     }
     let inventario = inventario(d, nivel, e)?;
     if inventario.ficheros.is_empty() {
@@ -470,10 +471,10 @@ pub fn reconocer(
     }
     let nonce = siguiente_nonce(d, nivel, azar)?;
     let p = pregunta(repo, crate::ARQUITECTURA, &nonce, &inventario.ficheros);
-    let r = red.enviar(&p.url, &p.cuerpo, MAX_RESPUESTA).map_err(|x| Fallo::Indice(format!("el repositorio {} no contesta: {x}", repo.nombre)))?;
+    let r = red.enviar(&p.url, &p.cuerpo, MAX_RESPUESTA).map_err(|x| Fallo::Indice(trf(681, "the repository {} does not answer: {}", &[&repo.nombre, &x])))?;
     let vista = vistas.iter().find(|(x, _)| *x == repo.nombre).map(|x| x.1);
-    let (h, resto) = comprobar(&r, &repo.nombre, crate::ARQUITECTURA, &p, &publicas, vista).map_err(|x| Fallo::Indice(format!("la respuesta de {} no vale: {x}", repo.nombre)))?;
-    let reconocidos = leer_lineas(resto, &inventario.ficheros).map_err(|x| Fallo::Indice(format!("la respuesta de {} no vale: {x}", repo.nombre)))?;
+    let (h, resto) = comprobar(&r, &repo.nombre, crate::ARQUITECTURA, &p, &publicas, vista).map_err(|x| Fallo::Indice(trf(682, "the answer of {} is not valid: {}", &[&repo.nombre, &x])))?;
+    let reconocidos = leer_lineas(resto, &inventario.ficheros).map_err(|x| Fallo::Indice(trf(682, "the answer of {} is not valid: {}", &[&repo.nombre, &x])))?;
     Ok(Reconocimiento { inventario, reconocidos, serie: h.serie })
 }
 

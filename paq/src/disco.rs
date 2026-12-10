@@ -46,7 +46,7 @@ pub trait Disco {
     /// Baja `url` (`http://`) entera, si no pasa de `tope` bytes (`http::bajar`). Sin red, no.
     fn bajar(&mut self, url: &str, tope: usize) -> Result<Vec<u8>, http::Error> {
         let _ = (url, tope);
-        Err(http::Error::SinRed("este Paq no tiene red".into()))
+        Err(http::Error::SinRed(crate::textos::tr(512, "this Paq has no network").into()))
     }
 }
 
@@ -264,7 +264,7 @@ pub mod memoria {
         fn bajar(&mut self, url: &str, tope: usize) -> Result<Vec<u8>, http::Error> {
             match self.red.as_mut() {
                 Some(m) => http::bajar(m, url, tope),
-                None => Err(http::Error::SinRed("sin red".into())),
+                None => Err(http::Error::SinRed("no network".into())),
             }
         }
     }

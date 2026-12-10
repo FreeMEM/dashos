@@ -11,6 +11,7 @@
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::ops::Range;
+use crate::textos::{tr, trf};
 
 /// Lo más que se admite: entradas, profundidad y largo de una ruta.
 pub const MAX_ENTRADAS: usize = 4096;
@@ -45,13 +46,13 @@ pub enum Mal {
 impl core::fmt::Display for Mal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Mal::Formato => f.write_str("el archivo tar está cortado o no se entiende"),
-            Mal::Tipo(r, b'1') => write!(f, "{r} es un enlace duro"),
-            Mal::Tipo(r, b'2') => write!(f, "{r} es un enlace simbólico"),
-            Mal::Tipo(r, t) => write!(f, "{r} no es un fichero ni un cajón (tipo {})", *t as char),
-            Mal::Ruta(r) => write!(f, "la ruta \"{r}\" se sale del paquete"),
-            Mal::Repetida(r) => write!(f, "{r} está dos veces"),
-            Mal::Grande => f.write_str("el paquete es demasiado grande"),
+            Mal::Formato => f.write_str(tr(683, "the tar archive is cut or not understood")),
+            Mal::Tipo(r, b'1') => f.write_str(&trf(684, "{} is a hard link", &[r])),
+            Mal::Tipo(r, b'2') => f.write_str(&trf(685, "{} is a symbolic link", &[r])),
+            Mal::Tipo(r, t) => f.write_str(&trf(686, "{} is not a file or a drawer (type {})", &[r, &(*t as char)])),
+            Mal::Ruta(r) => f.write_str(&trf(687, "the path \"{}\" goes outside the package", &[r])),
+            Mal::Repetida(r) => f.write_str(&trf(688, "{} is there twice", &[r])),
+            Mal::Grande => f.write_str(tr(689, "the package is too big")),
         }
     }
 }

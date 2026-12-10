@@ -1472,3 +1472,603 @@ la tiene otra
 MSG_502
 demasiadas
 ; too many
+MSG_503
+Instalar {} {} (de {})
+; Install {} {} (from {})
+MSG_504
+Instalar {} {} (de {}; lo necesita otro)
+; Install {} {} (from {}; another one needs it)
+MSG_505
+Actualizar {} de {} a {} (de {})
+; Upgrade {} from {} to {} (from {})
+MSG_506
+Volver {} de {} a {}
+; Roll back {} from {} to {}
+MSG_507
+Quitar {} {}
+; Remove {} {}
+MSG_508
+un repositorio de la lista no vale y no se usa (\"{}\")
+; a repository in the list is not valid and is not used (\"{}\")
+MSG_509
+no dice de qué repositorio es
+; it does not say which repository it is from
+MSG_510
+no dice para qué es (Use: index)
+; it does not say what it is for (Use: index)
+MSG_511
+la clave no son 64 cifras hexadecimales
+; the key is not 64 hexadecimal digits
+MSG_512
+este Paq no tiene red
+; this Paq has no network
+MSG_513
+el disco no dejó hacerlo
+; the disk did not allow it
+MSG_514
+otro Paq está trabajando
+; another Paq is working
+MSG_515
+una firma no vale
+; a signature is not valid
+MSG_516
+un paquete no es el que dice el índice (está cambiado)
+; a package is not the one the index says (it was changed)
+MSG_517
+un paquete está mal hecho y no se instala
+; a package is badly made and is not installed
+MSG_518
+el plan no se puede hacer
+; the plan cannot be carried out
+MSG_519
+no está en ningún repositorio
+; it is not in any repository
+MSG_520
+lo instalado cambió desde que se hizo el plan: pídelo otra vez
+; what is installed changed since the plan was made: ask again
+MSG_521
+no cabe en el disco
+; it does not fit on the disk
+MSG_522
+lo de Paq en el disco está estropeado
+; the Paq data on the disk is damaged
+MSG_523
+Paq aún no sabe hacer eso
+; Paq cannot do that yet
+MSG_524
+un índice no vale
+; an index is not valid
+MSG_525
+no se puede con {} (error {} del disco)
+; cannot do it with {} (disk error {})
+MSG_526
+otro Paq está trabajando en {}; espera a que acabe
+; another Paq is working on {}; wait until it finishes
+MSG_527
+la firma de {} no vale: no se toca nada
+; the signature of {} is not valid: nothing is touched
+MSG_528
+{} no es el paquete que dice el índice (está cambiado): no se toca nada
+; {} is not the package the index says (it was changed): nothing is touched
+MSG_529
+el paquete {} no se instala: {}
+; package {} is not installed: {}
+MSG_530
+no se puede: 
+; cannot be done: 
+MSG_531
+no hay ningún paquete {} en los repositorios
+; there is no package {} in the repositories
+MSG_532
+lo instalado cambió desde que se hizo el plan ({}): pídelo otra vez
+; what is installed changed since the plan was made ({}): ask again
+MSG_533
+no cabe: {}
+; it does not fit: {}
+MSG_534
+lo de Paq está estropeado: {}
+; the Paq data is damaged: {}
+MSG_535
+Paq aún no sabe {}
+; Paq cannot {} yet
+MSG_536
+su suma no cuadra (se cortó o se tocó)
+; its checksum does not match (it was cut or touched)
+MSG_537
+no es una ficha PKG-DB 2
+; it is not a PKG-DB 2 record
+MSG_538
+sin nombre
+; without a name
+MSG_539
+sin versión
+; without a version
+MSG_540
+una línea F no se entiende
+; an F line is not understood
+MSG_541
+un CRC no se entiende
+; a CRC is not understood
+MSG_542
+un tamaño no se entiende
+; a size is not understood
+MSG_543
+sin repositorio
+; without a repository
+MSG_544
+sin huella
+; without a checksum
+MSG_545
+sin cajón
+; without a drawer
+MSG_546
+sin la suma del manifiesto
+; without the checksum of the manifest
+MSG_547
+no es una generación
+; it is not a generation
+MSG_548
+sin número
+; without a number
+MSG_549
+una línea Package no se entiende
+; a Package line is not understood
+MSG_550
+un paquete con un nombre que no vale o repetido
+; a package with a name that is not valid or repeated
+MSG_551
+la dirección {} no vale
+; the address {} is not valid
+MSG_552
+es https, y Paq aún solo baja por http (la integridad la dan las firmas y las sumas)
+; it is https, and Paq only downloads over http for now (signatures and checksums give the integrity)
+MSG_553
+no se pudo conectar a {}: {}
+; could not connect to {}: {}
+MSG_554
+{} tardó demasiado en contestar
+; {} took too long to answer
+MSG_555
+la respuesta llegó cortada
+; the answer arrived cut
+MSG_556
+ (petición mala)
+;  (bad request)
+MSG_557
+ (no deja)
+;  (not allowed)
+MSG_558
+ (no está)
+;  (not there)
+MSG_559
+ (demasiadas peticiones)
+;  (too many requests)
+MSG_560
+ (error del servidor)
+;  (server error)
+MSG_561
+el servidor contestó {}{}
+; the server answered {}{}
+MSG_562
+pasa del tope de {} bytes
+; it goes over the limit of {} bytes
+MSG_563
+el servidor contestó algo que no es HTTP válido ({})
+; the server answered something that is not valid HTTP ({})
+MSG_564
+demasiadas redirecciones
+; too many redirects
+MSG_565
+una línea demasiado larga
+; a line too long
+MSG_566
+la línea de estado no es texto
+; the status line is not text
+MSG_567
+la línea de estado no es HTTP/1.x
+; the status line is not HTTP/1.x
+MSG_568
+el estado no es un número
+; the status is not a number
+MSG_569
+la cabecera es demasiado larga
+; the header is too long
+MSG_570
+una línea de la cabecera no es texto
+; a header line is not text
+MSG_571
+una línea de la cabecera sin ':'
+; a header line without ':'
+MSG_572
+Content-Length no es un número
+; Content-Length is not a number
+MSG_573
+dos Content-Length distintos
+; two different Content-Length
+MSG_574
+una Transfer-Encoding que no es chunked
+; a Transfer-Encoding that is not chunked
+MSG_575
+viene comprimida (Content-Encoding)
+; it comes compressed (Content-Encoding)
+MSG_576
+un trozo sin tamaño
+; a chunk without a size
+MSG_577
+el tamaño de un trozo no es hexadecimal
+; the size of a chunk is not hexadecimal
+MSG_578
+un trozo no acaba donde dice
+; a chunk does not end where it says
+MSG_579
+una redirección sin Location
+; a redirect without Location
+MSG_580
+el índice está vacío
+; the index is empty
+MSG_581
+no es un índice PKG-INDEX 2
+; it is not a PKG-INDEX 2 index
+MSG_582
+al índice le falta Repository
+; the index lacks Repository
+MSG_583
+al índice le falta Architecture
+; the index lacks Architecture
+MSG_584
+el índice no tiene un Serial que valga
+; the index does not have a valid Serial
+MSG_585
+el Expires del índice no se entiende
+; the Expires of the index is not understood
+MSG_586
+{}: el disco está lleno
+; {}: the disk is full
+MSG_587
+{} no es texto
+; {} is not text
+MSG_588
+La generación {} está dañada: se usa la {}
+; Generation {} is damaged: using {}
+MSG_589
+{} {} está en duda: su ficha no cuadra con su manifiesto
+; {} {} is in doubt: its record does not match its manifest
+MSG_590
+{} {} está en duda: {}
+; {} {} is in doubt: {}
+MSG_591
+{} {} está en duda: su manifiesto no se entiende
+; {} {} is in doubt: its manifest is not understood
+MSG_592
+falta {} {} en el almacén; vuelve a instalarlo
+; {} {} is missing from the store; install it again
+MSG_593
+El cajón de {} {} se perdió y se olvida (no estaba en uso)
+; The drawer of {} {} was lost and is forgotten (it was not in use)
+MSG_594
+el cajón de {} {} se perdió; vuelve a instalarlo
+; the drawer of {} {} was lost; install it again
+MSG_595
+hay un cajón {} que no es de Paq: apártalo y vuelve a probar
+; there is a drawer {} that is not from Paq: move it away and try again
+MSG_596
+No hay lista de repositorios ({})
+; There is no list of repositories ({})
+MSG_597
+La clave {} no vale: {}
+; The key {} is not valid: {}
+MSG_598
+La clave {} no se puede leer
+; The key {} cannot be read
+MSG_599
+no se puede bajar su índice ({}: {})
+; its index cannot be downloaded ({}: {})
+MSG_600
+no se puede bajar la firma de su índice ({})
+; the signature of its index cannot be downloaded ({})
+MSG_601
+no se puede leer su índice ({}: error {})
+; its index cannot be read ({}: error {})
+MSG_602
+su índice no tiene firma
+; its index has no signature
+MSG_603
+no hay ninguna clave de confianza para él
+; there is no trusted key for it
+MSG_604
+su índice está firmado con una clave que no es de confianza
+; its index is signed with a key that is not trusted
+MSG_605
+la firma de su índice no vale
+; the signature of its index is not valid
+MSG_606
+su índice está estropeado
+; its index is damaged
+MSG_607
+su índice no es texto
+; its index is not text
+MSG_608
+su índice dice que es de otro repositorio ({})
+; its index says it is from another repository ({})
+MSG_609
+su índice es de otra arquitectura ({})
+; its index is for another architecture ({})
+MSG_610
+su índice es más viejo que el último visto (serie {} < {})
+; its index is older than the last one seen (serial {} < {})
+MSG_611
+su índice caducó el {}
+; its index expired on {}
+MSG_612
+falta {} y ningún paquete lo trae
+; {} is missing and no package provides it
+MSG_613
+{} choca con {}
+; {} conflicts with {}
+MSG_614
+este ordenador no tiene lo que pide ({})
+; this computer does not have what it asks for ({})
+MSG_615
+{} está en {} y en {} con la misma prioridad: elige uno ({}@{})
+; {} is in {} and in {} with the same priority: choose one ({}@{})
+MSG_616
+el plan es demasiado complicado
+; the plan is too complicated
+MSG_617
+{} necesita {}
+; {} needs {}
+MSG_618
+{} dejaría de funcionar: necesita {}
+; {} would stop working: it needs {}
+MSG_619
+{} y {} quieren el mismo sitio ({})
+; {} and {} want the same place ({})
+MSG_620
+{} está retenido
+; {} is held
+MSG_621
+{} bajaría de versión
+; {} would go down a version
+MSG_622
+{} cambiaría de repositorio
+; {} would change repository
+MSG_623
+{} taparía uno del repositorio protegido {}
+; {} would hide one from the protected repository {}
+MSG_624
+no cabe en {}
+; it does not fit in {}
+MSG_625
+el resolutor pide {} {}, que no está
+; the resolver asks for {} {}, which is not there
+MSG_626
+{} se queda como está: {}
+; {} stays as it is: {}
+MSG_627
+el resolutor dice algo que no se entiende: {}
+; the resolver says something that is not understood: {}
+MSG_628
+{} ya está instalado ({})
+; {} is already installed ({})
+MSG_629
+{} no está instalado en {}
+; {} is not installed in {}
+MSG_630
+no hay ninguna generación {} (mira Paq Generaciones)
+; there is no generation {} (see Paq generations)
+MSG_631
+no hay ninguna generación anterior
+; there is no earlier generation
+MSG_632
+la generación {} es la que está en uso
+; generation {} is the one in use
+MSG_633
+{} {} ya no está en el almacén
+; {} {} is no longer in the store
+MSG_634
+son {} cambios y caben {} en una confirmación: hazlo en dos veces
+; there are {} changes and {} fit in one confirmation: do it in two goes
+MSG_635
+falta {} {} en el almacén
+; {} {} is missing from the store
+MSG_636
+{} {} (de {})
+; {} {} (from {})
+MSG_637
+{}: Paq solo lee repositorios en un disco o por http://
+; {}: Paq only reads repositories on a disk or over http://
+MSG_638
+se sale del repositorio
+; it goes outside the repository
+MSG_639
+da otro tamaño
+; gives another size
+MSG_640
+no se puede leer
+; cannot be read
+MSG_641
+da otra suma
+; gives another checksum
+MSG_642
+su gzip está estropeado o es demasiado grande
+; its gzip is damaged or too big
+MSG_643
+no lleva su manifiesto (un .readme en la raíz)
+; it does not carry its manifest (a .readme at the root)
+MSG_644
+su manifiesto no es UTF-8
+; its manifest is not UTF-8
+MSG_645
+su manifiesto no vale ({})
+; its manifest is not valid ({})
+MSG_646
+su manifiesto no es del formato 2 (Format: 2)
+; its manifest is not format 2 (Format: 2)
+MSG_647
+su manifiesto dice otro nombre u otra versión que el índice
+; its manifest gives another name or version than the index
+MSG_648
+no es para {}
+; it is not for {}
+MSG_649
+instalar paquetes \"{}\" (solo \"drawer\")
+; install \"{}\" packages (only \"drawer\")
+MSG_650
+no dice en qué cajón va (Install: drawer Nombre), o el cajón no vale: \"{}\"
+; it does not say which drawer it goes in (Install: drawer Name), or the drawer is not valid: \"{}\"
+MSG_651
+su cajón no es el que dice el índice
+; its drawer is not the one the index says
+MSG_652
+instalar paquetes con variantes (Variant:)
+; install packages with variants (Variant:)
+MSG_653
+declara una asignación que no puede ser suya ({}:)
+; it declares an assign that cannot be its own ({}:)
+MSG_654
+su asignación {}: no lleva a su cajón ({})
+; its assign {}: does not lead to its drawer ({})
+MSG_655
+su línea de arranque no es \"Run <su programa>\" con el permiso autostart: {}
+; its startup line is not \"Run <its program>\" with the autostart permission: {}
+MSG_656
+{} está fuera de su cajón ({})
+; {} is outside its drawer ({})
+MSG_657
+ocupa más de lo que dice el índice
+; it takes more than the index says
+MSG_658
+no hay nada que cambiar
+; there is nothing to change
+MSG_659
+{} {} (el repositorio lo cambió sin cambiar su versión)
+; {} {} (the repository changed it without changing its version)
+MSG_660
+el contador del Nonce se acabó
+; the Nonce counter ran out
+MSG_661
+la respuesta es demasiado grande
+; the answer is too big
+MSG_662
+la respuesta no viene firmada
+; the answer is not signed
+MSG_663
+la respuesta está firmada con una clave que no es la de respuestas del repositorio
+; the answer is signed with a key that is not the answer key of the repository
+MSG_664
+la firma de la respuesta no vale
+; the signature of the answer is not valid
+MSG_665
+la respuesta no es texto
+; the answer is not text
+MSG_666
+no es una respuesta PKG-RESPONSE 2
+; it is not a PKG-RESPONSE 2 answer
+MSG_667
+la cabecera de la respuesta no tiene un {} (o tiene dos)
+; the header of the answer does not have a {} (or has two)
+MSG_668
+la Serial de la respuesta no se entiende
+; the Serial of the answer is not understood
+MSG_669
+la respuesta es de otro repositorio o de otra arquitectura ({} {})
+; the answer is from another repository or another architecture ({} {})
+MSG_670
+la respuesta no es la de esta pregunta (es de otra, o repetida)
+; the answer is not the one for this question (it is for another, or repeated)
+MSG_671
+la respuesta es más vieja que la última vista (serie {} < {})
+; the answer is older than the last one seen (serial {} < {})
+MSG_672
+la respuesta trae {} líneas para {} ficheros
+; the answer brings {} lines for {} files
+MSG_673
+una línea de la respuesta no se entiende: {}
+; a line of the answer is not understood: {}
+MSG_674
+la respuesta habla de {} donde se preguntó por {}
+; the answer talks about {} where {} was asked about
+MSG_675
+la respuesta dice de {} algo que no se entiende ({})
+; the answer says something about {} that is not understood ({})
+MSG_676
+la respuesta da a {} un Id que no se entiende
+; the answer gives {} an Id that is not understood
+MSG_677
+la respuesta reconoce {} sin decir qué es
+; the answer recognizes {} without saying what it is
+MSG_678
+la respuesta da a {} una ruta que no vale
+; the answer gives {} a path that is not valid
+MSG_679
+el repositorio {} está en un disco (es estático): no contesta preguntas firmadas
+; the repository {} is on a disk (it is static): it does not answer signed questions
+MSG_680
+no hay ninguna clave de respuestas para el repositorio {}
+; there is no answer key for the repository {}
+MSG_681
+el repositorio {} no contesta: {}
+; the repository {} does not answer: {}
+MSG_682
+la respuesta de {} no vale: {}
+; the answer of {} is not valid: {}
+MSG_683
+el archivo tar está cortado o no se entiende
+; the tar archive is cut or not understood
+MSG_684
+{} es un enlace duro
+; {} is a hard link
+MSG_685
+{} es un enlace simbólico
+; {} is a symbolic link
+MSG_686
+{} no es un fichero ni un cajón (tipo {})
+; {} is not a file or a drawer (type {})
+MSG_687
+la ruta \"{}\" se sale del paquete
+; the path \"{}\" goes outside the package
+MSG_688
+{} está dos veces
+; {} is there twice
+MSG_689
+el paquete es demasiado grande
+; the package is too big
+MSG_690
+leer los repositorios
+; read the repositories
+MSG_691
+pedir un cambio tan largo ({} letras)
+; ask for such a long change ({} characters)
+MSG_692
+sin permiso para usar la red (Paq la pide al leer un repositorio http://)
+; without permission to use the network (Paq asks for it when reading an http:// repository)
+MSG_693
+el servicio de paquetes no tiene la red
+; the package service does not have the network
+MSG_694
+no hay red (sin dirección)
+; no network (no address)
+MSG_695
+demasiadas conexiones abiertas
+; too many open connections
+MSG_696
+sin permiso
+; no permission
+MSG_697
+el nombre {} no existe
+; the name {} does not exist
+MSG_698
+el servidor de nombres no contesta
+; the name server does not answer
+MSG_699
+el servidor de nombres falla
+; the name server fails
+MSG_700
+no se encuentra {} (error {})
+; {} cannot be found (error {})
+MSG_701
+no contesta o no deja conectar
+; it does not answer or does not allow connecting
+MSG_702
+cortó la conexión
+; it cut the connection

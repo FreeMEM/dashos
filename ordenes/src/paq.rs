@@ -273,8 +273,8 @@ fn probar(o: &mut Orden, que: Que, nivel: &Nivel, para: &str, nombres: &[String]
         planear(o, que, &e, nivel, nombres)
     });
     match r {
-        Ok((p, _)) if p.cambios.is_empty() => di!(o, "{}\n", tr(84, "Nothing to change.")),
-        Ok((p, _)) => {
+        Ok(p) if p.cambios.is_empty() => di!(o, "{}\n", tr(84, "Nothing to change.")),
+        Ok(p) => {
             plan_en_pantalla(o, para, &p);
             di!(o, "{}\n", tr(85, "Nothing done (--dry-run)."));
         }
@@ -312,26 +312,24 @@ fn leer_indices(o: &mut Orden) -> u64 {
     o.fin(shell::RC_BIEN)
 }
 
-/// El plan de `que` sobre lo que hay: la propuesta y la frase de la generación.
-fn planear(o: &mut Orden, que: Que, e: &Estado, nivel: &Nivel, nombres: &[String]) -> Result<(motor::Propuesta, String), Fallo> {
+/// El plan de `que` sobre lo que hay.
+fn planear(o: &mut Orden, que: Que, e: &Estado, nivel: &Nivel, nombres: &[String]) -> Result<motor::Propuesta, Fallo> {
     match que {
         Que::Instalar => {
-            let rs = repos_avisando(o, nivel).ok_or(Fallo::AunNo("leer los repositorios".into()))?;
-            let p = motor::plan_instalar(e, &rs, &maquina(), nivel, nombres)?;
-            Ok((p, format!("Instalar {}", nombres.join(", "))))
+            let rs = repos_avisando(o, nivel).ok_or_else(|| Fallo::AunNo(tr(690, "read the repositories").into()))?;
+            motor::plan_instalar(e, &rs, &maquina(), nivel, nombres)
         }
         Que::Actualizar => {
-            let rs = repos_avisando(o, nivel).ok_or(Fallo::AunNo("leer los repositorios".into()))?;
-            Ok((motor::plan_actualizar(e, &rs, &maquina(), nivel)?, "Actualizar".into()))
+            let rs = repos_avisando(o, nivel).ok_or_else(|| Fallo::AunNo(tr(690, "read the repositories").into()))?;
+            motor::plan_actualizar(e, &rs, &maquina(), nivel)
         }
-        Que::Quitar => Ok((motor::plan_quitar(e, nivel, nombres)?, format!("Quitar {}", nombres.join(", ")))),
+        Que::Quitar => motor::plan_quitar(e, nivel, nombres),
         Que::Volver => {
             let n = match nombres.first() {
                 None => None,
                 Some(x) => Some(x.parse::<u32>().map_err(|_| Fallo::Plan(alloc::vec![trf(92, "{} is not a generation number", &[x])]))?),
             };
-            let (p, a) = motor::plan_volver(e, nivel, n)?;
-            Ok((p, format!("Volver a la generación {a}")))
+            Ok(motor::plan_volver(e, nivel, n)?.0)
         }
         _ => unreachable!(),
     }
@@ -371,12 +369,12 @@ fn en_home(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Modo) 
             let l = motor::limpiar(&mut o.s, &nivel, &mut e, if todo { Conservar::Actual } else { Conservar::Anterior })?;
             return Ok(trf(96, "Cleaned: {} generations and {} stored versions removed ({} KB).", &[&l.generaciones, &l.versiones, &(l.bytes / 1024)]));
         }
-        let (p, _) = planear(o, que, &e, &nivel, nombres)?;
+        let p = planear(o, que, &e, &nivel, nombres)?;
         if p.cambios.is_empty() {
             return Ok(tr(84, "Nothing to change.").into());
         }
-        // Lo que cambió, como en lo de todos: una frase por cambio.
-        let frase = p.cambios.iter().map(Cambio::frase).collect::<Vec<_>>().join("; ");
+        // Lo que cambió, como en lo de todos: sus líneas, que `Paq generations` dice en el idioma de quien mira.
+        let frase = cambio::para_generacion(&p.cambios);
         if modo.callado {
             avisos(o, &p.avisos);
         } else {
@@ -410,7 +408,7 @@ fn para_todos(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Mod
             Err(f) => return fallar(o, &f),
         };
         avisos(o, &e.avisos);
-        let (p, _) = match planear(o, que, &e, &nivel, nombres) {
+        let p = match planear(o, que, &e, &nivel, nombres) {
             Ok(x) => x,
             Err(f) => return fallar(o, &f),
         };
@@ -427,7 +425,7 @@ fn para_todos(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Mod
         p.cambios.iter().map(Cambio::linea).collect()
     };
     if let Some(l) = lineas.iter().find(|l| l.len() > cambio::MAX_LINEA) {
-        return fallar(o, &Fallo::AunNo(format!("pedir un cambio tan largo ({} letras)", l.len())));
+        return fallar(o, &Fallo::AunNo(trf(691, "ask for such a long change ({} characters)", &[&l.len()])));
     }
     if !modo.callado {
         di!(o, "{}\n", tr(98, "Asking for an administrator password in the system window..."));
@@ -538,7 +536,7 @@ fn generaciones(o: &mut Orden, nivel: &Nivel, para: &str) -> u64 {
     for g in &e.generaciones {
         let cuando = g.fecha.map_or_else(|| tr(118, "no date").to_string(), fecha_corta);
         let marca = if g.numero == e.generacion.numero { tr(119, " (in use)") } else { "" };
-        di!(o, "  {:>3}  {}  {}\n", g.numero, cuando, trf(120, "{}: {} packages{}", &[&g.cambio, &g.paquetes.len(), &marca]));
+        di!(o, "  {:>3}  {}  {}\n", g.numero, cuando, trf(120, "{}: {} packages{}", &[&cambio::describir(&g.cambio), &g.paquetes.len(), &marca]));
     }
     o.fin(shell::RC_BIEN)
 }
@@ -752,7 +750,7 @@ fn hacer_tanda(s: &mut Sistema, texto: &str, quien: &str) -> Result<u32, Fallo> 
             .filter(|c| matches!(c, Cambio::Volver { .. } | Cambio::Instalar { motivo: Motivo::Pedido, .. }))
             .map(|c| c.nombre().to_string())
             .collect();
-        let frase = cambios.iter().map(Cambio::frase).collect::<Vec<_>>().join("; ");
+        let frase = cambio::para_generacion(&cambios);
         let n = motor::aplicar(s, &nivel, &mut e, &rs, &maquina(), &cambios, &pedidos, &frase)?;
         motor::guardar_series(s, &nivel, &vistas, &rs.series)?;
         motor::limpiar(s, &nivel, &mut e, Conservar::Solo)?;

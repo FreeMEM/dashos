@@ -13,6 +13,7 @@ use alloc::vec::Vec;
 use pkg2::formato::{Version, nombre_valido, numero, version_valida};
 
 use crate::huella;
+use crate::textos::{tr};
 use crate::texto::{campo, campos, con_suma, fecha, leer_fecha, sin_suma, suma};
 
 pub const CABECERA: &str = "PKG-DB 2";
@@ -59,31 +60,31 @@ impl Ficha {
 
     /// Lee una ficha. Sin su `Sum:` o con una que no cuadra, no vale.
     pub fn leer(t: &str) -> Result<Ficha, &'static str> {
-        let cuerpo = sin_suma(t).ok_or("su suma no cuadra (se cortó o se tocó)")?;
+        let cuerpo = sin_suma(t).ok_or(tr(536, "its checksum does not match (it was cut or touched)"))?;
         if cuerpo.lines().next() != Some(CABECERA) {
-            return Err("no es una ficha PKG-DB 2");
+            return Err(tr(537, "it is not a PKG-DB 2 record"));
         }
         let cs = campos(cuerpo);
-        let nombre = campo(&cs, "name").filter(|n| nombre_valido(n)).ok_or("sin nombre")?;
-        let v = campo(&cs, "version").filter(|v| version_valida(v)).ok_or("sin versión")?;
+        let nombre = campo(&cs, "name").filter(|n| nombre_valido(n)).ok_or(tr(538, "without a name"))?;
+        let v = campo(&cs, "version").filter(|v| version_valida(v)).ok_or(tr(539, "without a version"))?;
         let n = |c: &str, d: u64| campo(&cs, c).map_or(Some(d), |x| numero(x, u32::MAX as u64));
         let mut ficheros = Vec::new();
         for l in cuerpo.lines().filter_map(|l| l.strip_prefix("F ")) {
             let mut p = l.splitn(3, ' ');
-            let (Some(c), Some(tam), Some(ruta)) = (p.next(), p.next(), p.next()) else { return Err("una línea F no se entiende") };
-            let crc = u32::from_str_radix(c, 16).map_err(|_| "un CRC no se entiende")?;
-            let tamano = numero(tam, i64::MAX as u64).ok_or("un tamaño no se entiende")?;
+            let (Some(c), Some(tam), Some(ruta)) = (p.next(), p.next(), p.next()) else { return Err(tr(540, "an F line is not understood")) };
+            let crc = u32::from_str_radix(c, 16).map_err(|_| tr(541, "a CRC is not understood"))?;
+            let tamano = numero(tam, i64::MAX as u64).ok_or(tr(542, "a size is not understood"))?;
             ficheros.push(Fichero { crc, tamano, ruta: ruta.to_string() });
         }
         Ok(Ficha {
             nombre: nombre.to_string(),
             version: Version { epoch: n("epoch", 0).ok_or("epoch")? as u32, version: v.to_string(), release: n("release", 1).ok_or("release")? as u32 },
-            repo: campo(&cs, "repository").ok_or("sin repositorio")?.to_string(),
+            repo: campo(&cs, "repository").ok_or(tr(543, "without a repository"))?.to_string(),
             id: campo(&cs, "id").unwrap_or("").to_string(),
-            sha256: campo(&cs, "sha256").and_then(huella::de_hex::<32>).ok_or("sin huella")?,
+            sha256: campo(&cs, "sha256").and_then(huella::de_hex::<32>).ok_or(tr(544, "without a checksum"))?,
             fecha: campo(&cs, "date").and_then(leer_fecha),
-            cajon: campo(&cs, "drawer").filter(|c| crate::motor::cajon_valido(c)).ok_or("sin cajón")?.to_string(),
-            manifiesto: campo(&cs, "manifest").ok_or("sin la suma del manifiesto")?.to_string(),
+            cajon: campo(&cs, "drawer").filter(|c| crate::motor::cajon_valido(c)).ok_or(tr(545, "without a drawer"))?.to_string(),
+            manifiesto: campo(&cs, "manifest").ok_or(tr(546, "without the checksum of the manifest"))?.to_string(),
             ficheros,
         })
     }

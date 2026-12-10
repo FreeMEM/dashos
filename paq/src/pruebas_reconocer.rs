@@ -314,23 +314,23 @@ fn reconoce_con_el_servicio() {
 fn respuestas_con_trampa() {
     use Trampa::*;
     for (t, dice) in [
-        (OtroNonce, "no es la de esta pregunta"),
-        (OtraQuery, "no es la de esta pregunta"),
-        (OtroRepo, "de otro repositorio"),
-        (OtraArquitectura, "otra arquitectura"),
-        (SerieVieja, "más vieja que la última vista"),
-        (FaltaUnaLinea, "líneas para"),
-        (SobraUnaLinea, "líneas para"),
-        (OtroFichero, "habla de Cambiado"),
-        (EstadoRaro, "no se entiende"),
-        (SinId, "Id que no se entiende"),
-        (RutaQueSeSale, "ruta que no vale"),
-        (QueryRepetida, "tiene dos"),
-        (UnBitCambiado, "la firma de la respuesta no vale"),
-        (ConLaClaveDelIndice, "no es la de respuestas"),
-        (SinFirma, "no viene firmada"),
-        (FirmaConSalto, "no viene firmada"),
-        (Enorme, "demasiado grande"),
+        (OtroNonce, "not the one for this question"),
+        (OtraQuery, "not the one for this question"),
+        (OtroRepo, "from another repository"),
+        (OtraArquitectura, "another architecture"),
+        (SerieVieja, "older than the last one seen"),
+        (FaltaUnaLinea, "lines for"),
+        (SobraUnaLinea, "lines for"),
+        (OtroFichero, "talks about Cambiado"),
+        (EstadoRaro, "not understood"),
+        (SinId, "Id that is not understood"),
+        (RutaQueSeSale, "path that is not valid"),
+        (QueryRepetida, "has two"),
+        (UnBitCambiado, "the signature of the answer is not valid"),
+        (ConLaClaveDelIndice, "not the answer key"),
+        (SinFirma, "is not signed"),
+        (FirmaConSalto, "is not signed"),
+        (Enorme, "too big"),
     ] {
         let mut m = con_cosas_a_mano();
         let mut s = Servicio::nuevo(t);
@@ -348,20 +348,20 @@ fn sin_red_sin_clave_o_sin_nada_que_preguntar() {
     let mut s = Servicio::nuevo(Trampa::Ninguna);
     // El repositorio de pruebas está en un disco: es estático y no contesta.
     let r_disco = reconocer(&mut m, &n, &e, &repo("SYS:Repos/prueba"), &claves, &[], &mut s, &[0; 8]);
-    assert!(matches!(&r_disco, Err(Fallo::Plan(x)) if x[0].contains("estático")));
+    assert!(matches!(&r_disco, Err(Fallo::Plan(x)) if x[0].contains("static")));
     // Sin la clave de respuestas (solo la de índice): no se pregunta.
     let r_sin = reconocer(&mut m, &n, &e, &r, &claves[..1], &[], &mut s, &[0; 8]);
-    assert!(matches!(&r_sin, Err(Fallo::Indice(x)) if x.contains("clave de respuestas")));
+    assert!(matches!(&r_sin, Err(Fallo::Indice(x)) if x.contains("answer key")));
     assert!(s.preguntas.is_empty());
     // Un servicio que no contesta.
     struct Caido;
     impl Red for Caido {
         fn enviar(&mut self, _: &str, _: &[u8], _: usize) -> Result<Respuesta, String> {
-            Err("no hay red".into())
+            Err("no network".into())
         }
     }
     let r_caido = reconocer(&mut m, &n, &e, &r, &claves, &[], &mut Caido, &[0; 8]);
-    assert!(matches!(&r_caido, Err(Fallo::Indice(x)) if x.contains("no contesta: no hay red")));
+    assert!(matches!(&r_caido, Err(Fallo::Indice(x)) if x.contains("does not answer: no network")));
     // Nada hecho a mano: no se pregunta.
     let mut m = disco();
     assert_eq!(Paq::nuevo().instalar(&mut m, &["saludo"]), Ok(1));
