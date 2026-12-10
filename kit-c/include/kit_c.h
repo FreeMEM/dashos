@@ -3,7 +3,8 @@
 
    Cada cosa es un número (> 0); 0, nada. Los textos van en UTF-8. Los que se devuelven valen hasta unas cuantas
    llamadas después: quien los quiera, que los copie. Un solo hilo. El montón es el del programa: malloc y free.
-   Se enlaza con libkit_c.a (make -C kernel kit-c en DashOS: ../build/libkit_c.a). */
+   Se enlaza con libkit_c.a (make -C kernel kit-c en DashOS: ../build/libkit_c.a). El sonido (dash_sonido_*, al final)
+   es lo único con un hilo propio. */
 #ifndef KIT_C_H
 #define KIT_C_H
 
@@ -75,12 +76,17 @@ int32_t dash_ui_cycle(const char *opciones);                      /* "Una|Dos|Tr
 /* Una zona de dibujo (el mui_canvas de Dash): se pinta en sus píxeles ARGB, a la medida con que se ve, y se enseña
    con _show. info: 0 qué pasó (1 pulsar, 2 soltar, 3 arrastrar, 4 rueda, 5 tecla), 1-2 x e y del clic o de la rueda,
    3-4 el puntero ahora, 5 encima, 6 botón pulsado, 7 rueda (+1 arriba, -1 abajo), 8 tecla (código de Linux), 9
-   pulsada, 10 letra (Unicode), 11 modificadores (1 Mayús, 2 Alt, 4 AltGr, 8 Ctrl, 16 Bloq Mayús), 12-13 ancho y alto */
+   pulsada, 10 letra (Unicode), 11 modificadores (1 Mayús, 2 Alt, 4 AltGr, 8 Ctrl, 16 Bloq Mayús), 12-13 ancho y alto,
+   14 el botón del último pulsar o soltar (1 izquierdo, 2 derecho, 3 medio) */
 int32_t dash_ui_canvas(int32_t ancho_min, int32_t alto_min);
 uint32_t *dash_ui_canvas_pixels(int32_t zona, int32_t *ancho, int32_t *alto);
 void dash_ui_canvas_show(int32_t zona);
 int32_t dash_ui_canvas_info(int32_t zona, int32_t que);
 void dash_ui_canvas_take_tab(int32_t zona, int32_t si);
+/* En crudo (1), para SDL sobre kit-c: cada tecla es un evento al pulsarla y al soltarla (también Mayús, Ctrl, Alt),
+   Tab es suyo, el botón derecho y el medio también dan pulsar y soltar (info 14), y la ventana va sin margen ni
+   esquinas redondas: la zona es toda la ventana y el ratón va en sus coordenadas. Tiene el teclado sin hacer clic. */
+void dash_ui_canvas_raw(int32_t zona, int32_t si);
 /* De tamaño fijo (1), el que pidió al crearla, o que crece con su grupo (0) */
 void dash_ui_canvas_fixed(int32_t obj, int32_t si);
 
@@ -144,5 +150,21 @@ int32_t dash_ui_wait_event(void);                                 /* -1: acabar 
 /* Como dash_ui_wait_event, esperando como mucho ms: 0 si no llegó nada (en el escritorio, también si otro hilo
    despierta al programa) */
 int32_t dash_ui_wait_event_until(int32_t ms);
+
+/* El sonido: una corriente por el servicio de sonido de DashOS (kit-c/src/sonido.rs). Muestras de 16 bits con signo
+   intercaladas, 1 o 2 canales, de 8000 a 192000 Hz (lo que toma el servicio tal cual; otra cosa da 0). Una corriente a la
+   vez. La llave: "sonido" de la tabla de llaves o, si no, la pide a sesiones; sin permiso, sesiones pregunta a quien está
+   delante y dash_sonido_abrir espera la respuesta (hasta un minuto). Lo negado no se vuelve a pedir.
+
+   dash_sonido_abrir     distinto de 0 si se abrió. Con rellenar, un hilo de kit-c la llama cuando cabe más en el
+                         anillo (unos 85 ms: al bajar de la mitad y cada 20 ms), con los bytes que caben (cuadros
+                         enteros); rellenar los da con dash_sonido_escribir desde ese hilo, y no tiene que tocar el resto
+                         de kit-c (es de un solo hilo). Sin rellenar (NULL), el programa escribe cuando quiere.
+   dash_sonido_escribir  los bytes escritos: sin rellenar, todos (espera a que quepan); con él, lo que quepa.
+   dash_sonido_cerrar    para el hilo (espera a que acabe su rellenar) y el servicio suena lo que quedaba. Hay que
+                         llamarla antes de acabar: un hilo vivo no deja acabar al proceso con la llamada salir (2). */
+int32_t dash_sonido_abrir(int32_t canales, int32_t hz, void (*rellenar)(void *dato, int32_t bytes), void *dato);
+int32_t dash_sonido_escribir(const void *datos, int32_t bytes);
+void dash_sonido_cerrar(void);
 
 #endif

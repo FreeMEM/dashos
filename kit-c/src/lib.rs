@@ -37,6 +37,9 @@ mod ventana_cliente;
 /// La consola de un programa lanzado desde el Shell nativo (`dash_con_*`).
 pub mod consola;
 
+/// El sonido (`dash_sonido_*`): una corriente por el servicio de sonido, con un hilo que pide las muestras.
+pub mod sonido;
+
 use alloc::collections::{BTreeMap, VecDeque};
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -215,6 +218,8 @@ struct Ventana {
     menu_dicho: Vec<u8>,
     /// Lo último dicho por la consola de lo que se ve de su menú desplegado (`Menus::lo_que_se_ve`).
     menu_visto: String,
+    /// Tiene una zona en crudo (`dash_ui_canvas_raw`): sin margen ni esquinas redondas, la zona es toda la ventana.
+    cruda: bool,
 }
 
 /// Dónde se proyectan los píxeles de las ventanas: dos sitios de 256 MB por ventana desde 320 GB (lejos del montón de
@@ -266,6 +271,9 @@ struct Estado {
     zonas: Vec<ZonaC>,
     /// C4: el temporizador: cuándo (µs de `dashos::ahora_us`) y su evento.
     reloj: Option<(u64, i32)>,
+    /// Lo dicho por la consola de las ventanas en crudo (teclas, botones, puntero): las primeras de cada, para las
+    /// pruebas y para depurar.
+    dichos_crudo: [u32; 3],
 }
 
 /// Una zona de dibujo: su número, su ventana, lo que comparte con el kit y el evento que pide pintarla (al verse por
@@ -303,6 +311,7 @@ impl Estado {
             pregunta: None,
             zonas: Vec::new(),
             reloj: None,
+            dichos_crudo: [0; 3],
         }
     }
 
@@ -833,6 +842,7 @@ impl Estado {
             }
             (TECLADO, wl_keyboard::ev::KEY) => {
                 if let Some(w) = self.teclado.filter(|&w| self.atiende(w)) {
+                    self.decir_crudo(w, 0, format_args!("tecla {} {}", palabra(2), if palabra(3) == 1 { "pulsada" } else { "soltada" }));
                     if let Some(i) = self.ventanas[w].interfaz.as_mut() {
                         if i.tecla(palabra(2), palabra(3) == 1) {
                             self.pintar(w, false);
@@ -854,11 +864,28 @@ impl Estado {
             }
             (PUNTERO, wl_pointer::ev::MOTION) => {
                 self.xy = ((palabra(1) as i32) >> 8, (palabra(2) as i32) >> 8);
+                if let Some(w) = self.puntero {
+                    let (x, y) = self.xy;
+                    self.decir_crudo(w, 2, format_args!("el puntero en ({}, {})", x, y));
+                }
                 self.raton(None);
             }
             (PUNTERO, wl_pointer::ev::BUTTON) if palabra(2) == 0x110 => {
                 self.pulsado = palabra(3) == 1;
+                if let Some(w) = self.puntero {
+                    let (x, y) = self.xy;
+                    self.decir_crudo(w, 1, format_args!("botón 1 {} en ({}, {})", if self.pulsado { "pulsado" } else { "soltado" }, x, y));
+                }
                 self.raton(Some(palabra(1)));
+            }
+            // En crudo, también el botón derecho y el medio, encima de la zona (el izquierdo va por el kit).
+            (PUNTERO, wl_pointer::ev::BUTTON) if palabra(2) == 0x111 || palabra(2) == 0x112 => {
+                if let Some(w) = self.puntero {
+                    let (x, y) = self.xy;
+                    let b = if palabra(2) == 0x111 { 2 } else { 3 };
+                    self.decir_crudo(w, 1, format_args!("botón {} {} en ({}, {})", b, if palabra(3) == 1 { "pulsado" } else { "soltado" }, x, y));
+                }
+                self.boton_crudo(if palabra(2) == 0x111 { 2 } else { 3 }, palabra(3) == 1);
             }
             (PUNTERO, wl_pointer::ev::AXIS) if palabra(1) == 0 => {
                 if let Some(w) = self.puntero.filter(|&w| self.atiende(w)) {
@@ -893,6 +920,60 @@ impl Estado {
             }
         }
         true
+    }
+
+    /// En una ventana en crudo, las primeras teclas (`cual` 0), botones (1) y movimientos del puntero (2) se dicen por la
+    /// consola: así las pruebas ven que llegan.
+    fn decir_crudo(&mut self, w: usize, cual: usize, que: core::fmt::Arguments) {
+        const CUANTOS: [u32; 3] = [16, 16, 2];
+        if self.ventanas.get(w).is_some_and(|v| v.cruda) && self.dichos_crudo[cual] < CUANTOS[cual] {
+            self.dichos_crudo[cual] += 1;
+            println!("  [dash-ui] en crudo: {}", que);
+        }
+    }
+
+    /// El botón derecho (2) o el medio (3) en una zona en crudo de la ventana del puntero: su evento de ratón o
+    /// teclado (`dash_ui_on` con 4), como el izquierdo.
+    fn boton_crudo(&mut self, boton: i32, pulsado: bool) {
+        let Some(w) = self.puntero.filter(|&w| self.atiende(w)) else { return };
+        let (x, y) = self.xy;
+        let Some(z) = self.zonas.iter().find(|z| z.w == w && z.estado.borrow().cruda && z.estado.borrow().sitio.contiene(x, y)) else { return };
+        let h = z.h;
+        let r = z.estado.borrow().sitio;
+        if !z.estado.borrow_mut().boton_crudo(boton, pulsado, x - r.x, y - r.y) {
+            return;
+        }
+        let Some((_, o)) = self.objeto(h) else { return };
+        let Some(arbol) = self.arbol(w) else { return };
+        let n = arbol.leer(o, atr::ENTRADA).map_or(0, Valor::int).wrapping_add(1);
+        arbol.poner(o, atr::ENTRADA, Valor::Int(n));
+    }
+
+    /// La zona `h` pasa a crudo en su ventana, si ya tiene interfaz: sin margen ni esquinas redondas, y con el foco del
+    /// teclado desde el principio (sin clic).
+    fn en_crudo(&mut self, h: i32) {
+        let Some((w, o)) = self.objeto(h) else { return };
+        let v = &mut self.ventanas[w];
+        let Some(i) = v.interfaz.as_mut() else { return };
+        v.cruda = true;
+        i.margen = 0;
+        i.esquinas = 0;
+        i.foco = Some(o);
+        v.recolocar = true;
+    }
+
+    /// La ventana `w` vuelve a lo de siempre si no le queda ninguna zona en crudo.
+    fn sin_crudo(&mut self, w: usize) {
+        if self.zonas.iter().any(|z| z.w == w && z.estado.borrow().cruda) {
+            return;
+        }
+        let Some(v) = self.ventanas.get_mut(w) else { return };
+        v.cruda = false;
+        if let Some(i) = v.interfaz.as_mut() {
+            i.margen = kit::tema::medidas().margen_dialogo;
+            i.esquinas = kit::tema::RADIO_VENTANA;
+        }
+        v.recolocar = true;
     }
 
     fn raton(&mut self, ms: Option<u32>) {
@@ -977,7 +1058,7 @@ impl Estado {
         self.mandar(&e);
         let v = &mut self.ventanas[w];
         if let Some(i) = v.interfaz.as_mut() {
-            i.esquinas = if maximizada { 0 } else { kit::tema::RADIO_VENTANA };
+            i.esquinas = if maximizada || v.cruda { 0 } else { kit::tema::RADIO_VENTANA };
         }
         v.recolocar = true;
         self.pintar(w, true);
@@ -1234,6 +1315,7 @@ pub unsafe extern "C" fn dash_ui_window_begin(titulo: *const c_char, _id: i32) -
         menu_obj: None,
         menu_dicho: Vec::new(),
         menu_visto: String::new(),
+        cruda: false,
     });
     let w = e.ventanas.len() - 1;
     e.construyendo = Some(w);
@@ -1259,6 +1341,11 @@ pub extern "C" fn dash_ui_window_end() {
     i.margen = kit::tema::medidas().margen_dialogo;
     i.esquinas = kit::tema::RADIO_VENTANA;
     v.interfaz = Some(i);
+    // (una zona que pasó a crudo antes de acabar la ventana: lo que pide, ahora que hay interfaz)
+    let crudas: Vec<i32> = e.zonas.iter().filter(|z| z.w == w && z.estado.borrow().cruda).map(|z| z.h).collect();
+    for h in crudas {
+        e.en_crudo(h);
+    }
     if !e.ventanas[w].menus.is_empty() {
         let datos = e.datos_menus(w);
         let fuera = e.sitio == SITIO_BARRA;
@@ -1445,6 +1532,7 @@ pub extern "C" fn dash_ui_canvas_info(obj: i32, que: i32) -> i32 {
         11 => e.modificadores as i32,
         12 => e.sitio.w,
         13 => e.sitio.h,
+        14 => e.boton,
         _ => 0,
     }
 }
@@ -1455,6 +1543,19 @@ pub extern "C" fn dash_ui_canvas_take_tab(obj: i32, si: i32) {
     if let Some(z) = est().zonas.iter().find(|z| z.h == obj) {
         z.estado.borrow_mut().toma_tab = si != 0;
     }
+}
+
+/// Una zona en crudo (1) o como siempre (0), para SDL sobre kit-c (`sdl_kit.c` de Dash): cada tecla es un evento al
+/// pulsarla y al soltarla (modificadores incluidos), Tab es suyo, el botón derecho y el medio también son eventos (info
+/// 14 dice cuál: 1 izquierdo, 2 derecho, 3 medio) y la ventana va sin margen ni esquinas redondas, así que la zona es
+/// toda la ventana y las coordenadas del ratón son las de la ventana. Tiene el foco del teclado sin hacer clic.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_canvas_raw(obj: i32, si: i32) {
+    let e = est();
+    let Some(z) = e.zonas.iter().find(|z| z.h == obj) else { return };
+    let w = z.w;
+    z.estado.borrow_mut().cruda = si != 0;
+    if si != 0 { e.en_crudo(obj) } else { e.sin_crudo(w) }
 }
 
 /// Una zona de tamaño fijo (1), el que pidió al crearla, o que crece con su grupo (0, lo de siempre): las imágenes de
@@ -2053,6 +2154,7 @@ pub unsafe extern "C" fn dash_ui_request(win: i32, titulo: *const c_char, t: *co
         menu_obj: None,
         menu_dicho: Vec::new(),
         menu_visto: String::new(),
+        cruda: false,
     });
     let w = e.ventanas.len() - 1;
     if !e.abrir(w) {
@@ -2112,4 +2214,32 @@ pub extern "C" fn dash_ui_wait_event_until(ms: i32) -> i32 {
     let e = est();
     let hasta = dashos::ahora_us().saturating_add(ms.max(0) as u64 * 1000);
     e.esperar_hasta(|id| !(PREGUNTA..=PREGUNTA + 64).contains(&id), Some(hasta))
+}
+
+// ---- el sonido (sonido.rs) ----
+
+/// Abre la corriente de sonido: `canales` 1 o 2, `hz` de 8.000 a 192.000, muestras de 16 bits con signo intercaladas.
+/// Con `rellenar`, un hilo de kit-c le pide las muestras cuando cabe más en el anillo (`rellenar(dato, bytes)`, cuadros
+/// enteros), y ella las da con `dash_sonido_escribir` desde ese hilo. Distinto de 0 si se abrió.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_sonido_abrir(canales: i32, hz: i32, rellenar: Option<unsafe extern "C" fn(*mut core::ffi::c_void, i32)>, dato: *mut core::ffi::c_void) -> i32 {
+    sonido::abrir(canales, hz, rellenar, dato)
+}
+
+/// Escribe `bytes` bytes de muestras. Devuelve los escritos: todos sin `rellenar` (espera a que quepan); con él, lo que
+/// quepa (desde `rellenar`, todo lo que pidió).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dash_sonido_escribir(datos: *const core::ffi::c_void, bytes: i32) -> i32 {
+    if datos.is_null() || bytes <= 0 {
+        return 0;
+    }
+    // SAFETY: quien llama da `bytes` bytes que se pueden leer en `datos`.
+    let d = unsafe { core::slice::from_raw_parts(datos as *const u8, bytes as usize) };
+    sonido::escribir(d) as i32
+}
+
+/// Cierra la corriente: el hilo acaba (se espera a su `rellenar`) y el servicio suena lo que quedaba.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_sonido_cerrar() {
+    sonido::cerrar();
 }
