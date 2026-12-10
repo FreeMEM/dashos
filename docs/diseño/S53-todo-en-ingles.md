@@ -304,6 +304,11 @@ compositor soltara a `fondo` por no leer sus eventos (arranque-x86). Hecho:
   un fallo ("sigue en inglés con Ana delante") era la prueba de arranque: lo que el guion hace en Ajustes va antes de que
   entre Ana. La prueba mira ahora el cambio al entrar ella (`[centro] se ve:`, con el título, una categoría y la suma
   del monitor) y otra vez al pasar a inglés con `Setting language english`.
+- Las cajas en las listas de procesos (la barra, Ajustes > Monitor del sistema y el panel de `fondo`): "Amiga box" y
+  "Linux box", "Caja Amiga" y "Caja Linux" en castellano (`monitor::Entrada::visto`, catálogo del kit). En el registro,
+  como antes (`titulo`).
+- Ajustes > Acerca de da la hora en la zona del sistema (`SYS:Prefs/timezone`, como la barra y el panel de `fondo`), con
+  su nombre; antes, en UTC.
 
 Falta:
 
@@ -312,7 +317,6 @@ Falta:
   E "Esta vez", D "Detalles". Hay que decidir las teclas en inglés antes de traducirlas (es lo que da un permiso). Las
   frases de las tandas (`tanda::Frase`) y de los permisos (`permisos_texto`) las compone `sesiones` sin montón y las
   manda hechas: tendrían que viajar como datos y componerse en `guardian`.
-- Las cajas en las listas de procesos ("Caja Amiga", "Caja Linux") no se traducen: son nombres (`monitor::titulo`).
 - Lo que los programas del sistema ya tienen en pantalla cuando cambia quien está delante se queda hasta que se
   repintan (la barra repinta al cambiar; el dock y el panel, en lo siguiente que abren).
 
