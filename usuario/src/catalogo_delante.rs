@@ -28,6 +28,11 @@ impl Delante {
         Delante { idioma: Guardado::nuevo(), idioma_kit: Guardado::nuevo() }
     }
 
+    /// Si queda una respuesta de `sesiones` por recoger (la recoge el siguiente `poner`).
+    pub fn pendiente(&self) -> bool {
+        self.idioma.pendiente.load(Ordering::Relaxed) != 0 || self.idioma_kit.pendiente.load(Ordering::Relaxed) != 0
+    }
+
     /// El idioma del catálogo del programa (vacío si aún no se pidió).
     pub fn idioma(&self) -> String {
         self.idioma.leer()

@@ -69,18 +69,18 @@ pub fn principal(o: &mut Orden) -> u64 {
     m[16..16 + p.len()].copy_from_slice(p);
     m[16 + p.len()..16 + p.len() + q.len()].copy_from_slice(q);
     if dar {
-        di!(o, "{}\n", crate::trf(252, "Asking in the system window: grant {} the permission to {}...", &[&programa, &pt::frase(permiso)]));
+        di!(o, "{}\n", crate::trf(252, "Asking in the system window: grant {} the permission to {}...", &[&programa, &pt::frase(permiso).traducida(crate::tr)]));
     } else {
-        di!(o, "{}\n", crate::trf(253, "Asking in the system window: revoke from {} the permission to {}...", &[&programa, &pt::frase(permiso)]));
+        di!(o, "{}\n", crate::trf(253, "Asking in the system window: revoke from {} the permission to {}...", &[&programa, &pt::frase(permiso).traducida(crate::tr)]));
     }
     o.vaciar();
     let estado = pedir(&m[..16 + p.len() + q.len()], PLAZO_PREGUNTA_US).map(|r| i32::from_le_bytes(r[0..4].try_into().unwrap()));
     match estado {
         Some(s::BIEN) => {
             if dar {
-                di!(o, "{}\n", crate::trf(254, "Done: {} can {} ({}).", &[&programa, &pt::frase(permiso), &permiso]));
+                di!(o, "{}\n", crate::trf(254, "Done: {} can {} ({}).", &[&programa, &pt::frase(permiso).traducida(crate::tr), &permiso]));
             } else {
-                di!(o, "{}\n", crate::trf(255, "Done: {} can no longer {} ({}).", &[&programa, &pt::frase(permiso), &permiso]));
+                di!(o, "{}\n", crate::trf(255, "Done: {} can no longer {} ({}).", &[&programa, &pt::frase(permiso).traducida(crate::tr), &permiso]));
             }
             o.fin(shell::RC_BIEN)
         }
@@ -136,7 +136,7 @@ fn listar(o: &mut Orden) -> u64 {
     todos.sort();
     for (p, q) in &todos {
         let (p, q) = (campo(p), campo(q));
-        di!(o, "{}: {} ({})\n", p, pt::frase(q), q);
+        di!(o, "{}: {} ({})\n", p, pt::frase(q).traducida(crate::tr), q);
     }
     o.fin(shell::RC_BIEN)
 }

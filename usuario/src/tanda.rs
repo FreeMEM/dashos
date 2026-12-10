@@ -25,7 +25,7 @@
 //! servicio `paq`, que hace solo las líneas enseñadas, todas juntas en una generación.
 //!
 //! Sin `alloc` ni nada del sistema: se prueba en el PC con `rustc --edition 2024 --test usuario/src/tanda.rs` (con
-//! `cuentas.rs` al lado).
+//! `cuentas.rs`, `zona.rs` y `traducible.rs` al lado).
 
 #[cfg(test)]
 #[path = "cuentas.rs"]
@@ -39,6 +39,12 @@ use crate::cuentas;
 mod zona;
 #[cfg(not(test))]
 use crate::zona;
+#[cfg(test)]
+#[path = "traducible.rs"]
+mod traducible;
+#[cfg(not(test))]
+use crate::traducible;
+use traducible::{Limpio, Texto, Traductor};
 
 /// Lo más que mide la lista en texto (lo que llega en la memoria del programa). Lo de más no se lee: la tanda no vale.
 pub const MAX_TEXTO: usize = 4096;
@@ -333,19 +339,33 @@ pub fn leer(texto: &[u8], sal: &mut [Accion; MAX_ACCIONES]) -> Result<usize, Mal
     if n == 0 { Err(Mala::Vacia) } else { Ok(n) }
 }
 
-/// La frase en llano de una acción, para la ventana de `guardian`, el registro y la orden `Administrar`. `programa` y
-/// `persona` son los del proceso que cierra `matar` (vacíos en las demás). Lo que llega de fuera, sin letras de control.
+/// La frase en llano de una acción, para la ventana de `guardian`, el registro y las órdenes `Admin` y `User`.
+/// `programa` y `persona` son los del proceso que cierra `kill` (vacíos en las demás). Lo que llega de fuera, sin letras
+/// de control. En inglés (el registro, la serie); con `traducida`, en el idioma de quien la lee (S53: sus textos están en
+/// el catálogo de `guardian` y en el del Shell).
+#[derive(Clone, Copy)]
 pub struct Frase<'a> {
     pub accion: Accion,
     pub programa: &'a str,
     pub persona: &'a str,
+    pub tr: Traductor,
 }
 
-fn limpio(f: &mut core::fmt::Formatter<'_>, t: &str) -> core::fmt::Result {
-    for c in t.chars() {
-        f.write_fmt(format_args!("{}", if c.is_control() { '?' } else { c }))?;
+impl<'a> Frase<'a> {
+    /// La frase de `accion`, en inglés.
+    pub fn nueva(accion: Accion, programa: &'a str, persona: &'a str) -> Self {
+        Frase { accion, programa, persona, tr: traducible::sin_traducir }
     }
-    Ok(())
+
+    /// La misma, traducida con `tr` (la función `tr` del programa que la enseña).
+    pub fn traducida(self, tr: Traductor) -> Self {
+        Frase { tr, ..self }
+    }
+}
+
+/// Un texto de aquí (el número lo comparten los catálogos de `guardian` y del Shell, que lo enseñan).
+const fn tr(numero: u32, ingles: &'static str) -> Texto {
+    Texto(numero, ingles)
 }
 
 impl core::fmt::Display for Frase<'_> {
@@ -355,46 +375,67 @@ impl core::fmt::Display for Frase<'_> {
         // menos letras de control y dos puntos, y va entre paréntesis.
         let cuenta = core::str::from_utf8(a.cuenta()).unwrap_or("?");
         let otro = core::str::from_utf8(a.otro()).unwrap_or("?");
+        let paq = core::str::from_utf8(a.paq()).unwrap_or("?");
+        let mut con = |t: Texto, v: &[&dyn core::fmt::Display]| traducible::escribir(f, self.tr, t, v);
         match a.nombre() {
             "create" => {
-                write!(f, "Crear la cuenta \"{}\"", cuenta)?;
-                if !otro.is_empty() {
-                    f.write_str(" (")?;
-                    limpio(f, otro)?;
-                    f.write_str(")")?;
-                }
-                match a.objetivo {
-                    0 => f.write_str(", con el primer número libre y su volumen cifrado"),
-                    u => write!(f, ", número {}, con su volumen cifrado", u),
+                let completo = Limpio(otro);
+                match (a.objetivo, otro.is_empty()) {
+                    (0, true) => con(tr(2031, "Create the account \"{}\", with the first free number and its encrypted volume"), &[&cuenta]),
+                    (0, false) => con(tr(2032, "Create the account \"{}\" ({}), with the first free number and its encrypted volume"), &[&cuenta, &completo]),
+                    (u, true) => con(tr(2033, "Create the account \"{}\", number {}, with its encrypted volume"), &[&cuenta, &u]),
+                    (u, false) => con(tr(2034, "Create the account \"{}\" ({}), number {}, with its encrypted volume"), &[&cuenta, &completo, &u]),
                 }
             }
-            "delete" => write!(f, "Borrar la cuenta \"{}\" (se puede devolver durante {} días)", cuenta, cuentas::PLAZO_RETIRADA_S / 86400),
-            "restore" => write!(f, "Devolver la cuenta \"{}\", que estaba borrada", cuenta),
-            "join" if otro == cuentas::ADMIN => write!(f, "Hacer administradora a \"{}\" (grupo admin)", cuenta),
-            "join" => write!(f, "Poner a \"{}\" en el grupo \"{}\"", cuenta, otro),
-            "leave" if otro == cuentas::ADMIN => write!(f, "Quitar a \"{}\" de administradora (grupo admin)", cuenta),
-            "leave" => write!(f, "Quitar a \"{}\" del grupo \"{}\"", cuenta, otro),
-            x if es_de_paq(x) => frase_de_paq(f, x, core::str::from_utf8(a.paq()).unwrap_or("?")),
-            "linux-install" => write!(f, "Instalar en la caja Linux el paquete de Arch {} (con pacman)", core::str::from_utf8(a.paq()).unwrap_or("?")),
-            "linux-remove" => write!(f, "Quitar de la caja Linux el paquete de Arch {} (con pacman)", core::str::from_utf8(a.paq()).unwrap_or("?")),
-            "linux-sudo" => write!(f, "Let {} run one command as root (sudo) in the Linux box", core::str::from_utf8(a.paq()).unwrap_or("?")),
-            "check" => f.write_str("Comprobar el disco"),
-            "install-system" => write!(f, "Instalar DashOS en el disco, con el plan {} (lo que dice el plan se escribe; lo de otros sistemas no se toca)", a.objetivo),
-            "log" => f.write_str("Leer el registro de todos los usuarios"),
-            "set-zone" => write!(f, "Poner la zona horaria del ordenador en {}", core::str::from_utf8(a.paq()).unwrap_or("?")),
-            // Sin el nombre (quien lo escribe no lo sabe: la orden `Administrar`), por su número.
-            "kill" if self.programa.is_empty() => write!(f, "Cerrar el proceso {}", self.accion.objetivo),
-            "kill" => {
-                f.write_str("Cerrar \"")?;
-                limpio(f, self.programa)?;
-                f.write_str("\"")?;
-                if !self.persona.is_empty() {
-                    f.write_str(", de ")?;
-                    limpio(f, self.persona)?;
-                }
-                write!(f, " (proceso {})", self.accion.objetivo)
-            }
+            "delete" => con(tr(2035, "Delete the account \"{}\" (it can be restored for {} days)"), &[&cuenta, &(cuentas::PLAZO_RETIRADA_S / 86400)]),
+            "restore" => con(tr(2036, "Restore the account \"{}\", which was deleted"), &[&cuenta]),
+            "join" if otro == cuentas::ADMIN => con(tr(2037, "Make \"{}\" an administrator (group admin)"), &[&cuenta]),
+            "join" => con(tr(2038, "Put \"{}\" in the group \"{}\""), &[&cuenta, &otro]),
+            "leave" if otro == cuentas::ADMIN => con(tr(2039, "Remove \"{}\" from the administrators (group admin)"), &[&cuenta]),
+            "leave" => con(tr(2040, "Take \"{}\" out of the group \"{}\""), &[&cuenta, &otro]),
+            x if es_de_paq(x) => frase_de_paq(&mut con, x, paq),
+            "linux-install" => con(tr(2041, "Install in the Linux box the Arch package {} (with pacman)"), &[&paq]),
+            "linux-remove" => con(tr(2042, "Remove from the Linux box the Arch package {} (with pacman)"), &[&paq]),
+            "linux-sudo" => con(tr(2043, "Let {} run one command as root (sudo) in the Linux box"), &[&paq]),
+            "check" => con(tr(2044, "Check the disk"), &[]),
+            "install-system" => con(tr(2045, "Install DashOS on the disk, with the plan {} (what the plan says is written; other systems are not touched)"), &[&a.objetivo]),
+            "log" => con(tr(2046, "Read the log of all users"), &[]),
+            "set-zone" => con(tr(2047, "Set the time zone of the computer to {}"), &[&paq]),
+            // Sin el nombre (quien lo escribe no lo sabe: la orden `Admin`), por su número.
+            "kill" if self.programa.is_empty() => con(tr(2048, "Close the process {}"), &[&a.objetivo]),
+            "kill" if self.persona.is_empty() => con(tr(2049, "Close \"{}\" (process {})"), &[&Limpio(self.programa), &a.objetivo]),
+            "kill" => con(tr(2050, "Close \"{}\", owned by {} (process {})"), &[&Limpio(self.programa), &Limpio(self.persona), &a.objetivo]),
             x => write!(f, "\"{}\"", x),
+        }
+    }
+}
+
+impl Accion {
+    /// La acción como se escribe en la lista (`kill 65540`, `create Berta 1002 Berta Gil`): `leer` la lee igual. Es lo
+    /// que `sesiones` manda a `guardian`, que compone la frase en el idioma de quien la lee (S53).
+    pub fn linea(&self) -> Linea<'_> {
+        Linea(self)
+    }
+}
+
+/// Lo que escribe `Accion::linea`.
+pub struct Linea<'a>(&'a Accion);
+
+impl core::fmt::Display for Linea<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let a = self.0;
+        fn texto(b: &[u8]) -> &str {
+            core::str::from_utf8(b).unwrap_or("?")
+        }
+        f.write_str(a.nombre())?;
+        match ACCIONES.get(a.cual).map_or(Argumento::Ninguno, |x| x.1) {
+            Argumento::Ninguno => Ok(()),
+            Argumento::Numero => write!(f, " {}", a.objetivo),
+            Argumento::Cuenta => write!(f, " {}", texto(a.cuenta())),
+            Argumento::CuentaYGrupo => write!(f, " {} {}", texto(a.cuenta()), texto(a.otro())),
+            Argumento::Crear if a.otro().is_empty() => write!(f, " {} {}", texto(a.cuenta()), a.objetivo),
+            Argumento::Crear => write!(f, " {} {} {}", texto(a.cuenta()), a.objetivo, texto(a.otro())),
+            Argumento::Paquete | Argumento::PaqueteLinux | Argumento::Zona | Argumento::UsuarioLinux => write!(f, " {}", texto(a.paq())),
         }
     }
 }
@@ -405,17 +446,18 @@ fn version_bonita(v: &str) -> &str {
 }
 
 /// La frase de un cambio de Paq: lo de todos (`Packages:`), con sus palabras (las de `paq/src/cambio.rs`).
-fn frase_de_paq(f: &mut core::fmt::Formatter<'_>, accion: &str, resto: &str) -> core::fmt::Result {
+fn frase_de_paq(con: &mut impl FnMut(Texto, &[&dyn core::fmt::Display]) -> core::fmt::Result, accion: &str, resto: &str) -> core::fmt::Result {
     let mut p = resto.split(' ');
     let (a, b, c, d) = (p.next().unwrap_or("?"), p.next().unwrap_or("?"), p.next().unwrap_or("?"), p.next().unwrap_or(""));
+    let (vb, vc) = (version_bonita(b), version_bonita(c));
     match accion {
-        "install" if d == "dependency" => write!(f, "Instalar para todos {} {} (de {}; lo necesita otro)", a, version_bonita(b), c),
-        "install" => write!(f, "Instalar para todos {} {} (de {})", a, version_bonita(b), c),
-        "upgrade" => write!(f, "Actualizar para todos {} de {} a {} (de {})", a, version_bonita(b), version_bonita(c), d),
-        "rollback" => write!(f, "Volver para todos {} de {} a {}", a, version_bonita(b), version_bonita(c)),
-        "remove" => write!(f, "Quitar para todos {} {}", a, version_bonita(b)),
-        "clean" if a == "all" => f.write_str("Borrar las versiones viejas de los paquetes de todos (todas las generaciones menos la de ahora)"),
-        _ => f.write_str("Borrar las versiones viejas de los paquetes de todos (menos la de ahora y la de antes)"),
+        "install" if d == "dependency" => con(tr(2051, "Install for everyone {} {} (from {}; another one needs it)"), &[&a, &vb, &c]),
+        "install" => con(tr(2052, "Install for everyone {} {} (from {})"), &[&a, &vb, &c]),
+        "upgrade" => con(tr(2053, "Upgrade for everyone {} from {} to {} (from {})"), &[&a, &vb, &vc, &d]),
+        "rollback" => con(tr(2054, "Roll back for everyone {} from {} to {}"), &[&a, &vb, &vc]),
+        "remove" => con(tr(2055, "Remove for everyone {} {}"), &[&a, &vb]),
+        "clean" if a == "all" => con(tr(2056, "Delete the old versions of everyone's packages (all the generations except the current one)"), &[]),
+        _ => con(tr(2057, "Delete the old versions of everyone's packages (except the current one and the one before)"), &[]),
     }
 }
 
@@ -568,11 +610,43 @@ mod pruebas {
         assert!(lee("create SYS 0").is_ok());
     }
 
+    /// El castellano de las frases (el de `locale/español/guardian.ct` y `shell.ct`), para ver que la traducción sale
+    /// como salía antes de S53.
+    fn es(n: u32, s: &'static str) -> &'static str {
+        match n {
+            2031 => "Crear la cuenta \"{}\", con el primer número libre y su volumen cifrado",
+            2032 => "Crear la cuenta \"{}\" ({}), con el primer número libre y su volumen cifrado",
+            2033 => "Crear la cuenta \"{}\", número {}, con su volumen cifrado",
+            2034 => "Crear la cuenta \"{}\" ({}), número {}, con su volumen cifrado",
+            2035 => "Borrar la cuenta \"{}\" (se puede devolver durante {} días)",
+            2036 => "Devolver la cuenta \"{}\", que estaba borrada",
+            2037 => "Hacer administradora a \"{}\" (grupo admin)",
+            2038 => "Poner a \"{}\" en el grupo \"{}\"",
+            2039 => "Quitar a \"{}\" de administradora (grupo admin)",
+            2040 => "Quitar a \"{}\" del grupo \"{}\"",
+            2041 => "Instalar en la caja Linux el paquete de Arch {} (con pacman)",
+            2042 => "Quitar de la caja Linux el paquete de Arch {} (con pacman)",
+            2044 => "Comprobar el disco",
+            2046 => "Leer el registro de todos los usuarios",
+            2048 => "Cerrar el proceso {}",
+            2049 => "Cerrar \"{}\" (proceso {})",
+            2050 => "Cerrar \"{}\", de {} (proceso {})",
+            2051 => "Instalar para todos {} {} (de {}; lo necesita otro)",
+            2052 => "Instalar para todos {} {} (de {})",
+            2053 => "Actualizar para todos {} de {} a {} (de {})",
+            2054 => "Volver para todos {} de {} a {}",
+            2055 => "Quitar para todos {} {}",
+            // Una traducción mala (pide un valor que no hay): sale el inglés.
+            2045 => "Instalar con el plan {3}",
+            _ => s,
+        }
+    }
+
     #[test]
     fn frases_de_cuentas() {
         let f = |t: &str| {
             let (a, _) = lee(t).unwrap();
-            std::format!("{}", Frase { accion: a[0], programa: "", persona: "" })
+            std::format!("{}", Frase::nueva(a[0], "", "").traducida(es))
         };
         assert_eq!(f("create Berta 0 Berta Gil"), "Crear la cuenta \"Berta\" (Berta Gil), con el primer número libre y su volumen cifrado");
         assert_eq!(f("create Berta 1002"), "Crear la cuenta \"Berta\", número 1002, con su volumen cifrado");
@@ -592,7 +666,8 @@ mod pruebas {
         let (a, n) = lee("install saludo 1.0-1 prueba explicit\ninstall letras 1.0-1 prueba dependency\nupgrade saludo 1.0-1 1.1-1 prueba\nrollback saludo 1.1-1 1.0-1 prueba\nremove saludo 1.0-1\nclean previous").unwrap();
         assert_eq!(n, 6);
         assert_eq!((a[0].nombre(), a[0].paq()), ("install", &b"saludo 1.0-1 prueba explicit"[..]));
-        let f = |a: Accion| std::format!("{}", Frase { accion: a, programa: "", persona: "" });
+        let f = |a: Accion| std::format!("{}", Frase::nueva(a, "", "").traducida(es));
+        assert_eq!(std::format!("{}", Frase::nueva(a[0], "", "")), "Install for everyone saludo 1.0 (from prueba)");
         assert_eq!(f(a[0]), "Instalar para todos saludo 1.0 (de prueba)");
         assert_eq!(f(a[1]), "Instalar para todos letras 1.0 (de prueba; lo necesita otro)");
         assert_eq!(f(a[2]), "Actualizar para todos saludo de 1.0 a 1.1 (de prueba)");
@@ -665,7 +740,12 @@ mod pruebas {
 
     #[test]
     fn frases_en_llano() {
-        let f = |a: Accion, p: &str, q: &str| std::format!("{}", Frase { accion: a, programa: p, persona: q });
+        let f = |a: Accion, p: &str, q: &str| std::format!("{}", Frase::nueva(a, p, q).traducida(es));
+        let en = |a: Accion, p: &str, q: &str| std::format!("{}", Frase::nueva(a, p, q));
+        assert_eq!(en(Accion::de(0, 0), "", ""), "Check the disk");
+        assert_eq!(en(Accion::de(1, 65540), "espera", "Ana"), "Close \"espera\", owned by Ana (process 65540)");
+        assert_eq!(en(Accion::de(13, 7), "", ""), "Install DashOS on the disk, with the plan 7 (what the plan says is written; other systems are not touched)");
+        assert_eq!(f(Accion::de(13, 7), "", ""), en(Accion::de(13, 7), "", ""));
         assert_eq!(f(Accion::de(0, 0), "", ""), "Comprobar el disco");
         assert_eq!(f(Accion::de(2, 0), "", ""), "Leer el registro de todos los usuarios");
         assert_eq!(f(Accion::de(1, 65540), "espera", "Ana"), "Cerrar \"espera\", de Ana (proceso 65540)");
@@ -673,6 +753,20 @@ mod pruebas {
         assert_eq!(f(Accion::de(1, 3), "", ""), "Cerrar el proceso 3");
         // Un nombre con escapes no pinta nada raro.
         assert_eq!(f(Accion::de(1, 3), "x\x1b[2J", "A\nB"), "Cerrar \"x?[2J\", de A?B (proceso 3)");
+    }
+
+    /// Lo que `sesiones` manda a `guardian` (`Accion::linea`) se lee igual.
+    #[test]
+    fn linea_ida_y_vuelta() {
+        let lista = "check\nkill 65540\nlog\ncreate Berta 1002 Berta Gil Núñez\ndelete Carla\nrestore Carla\njoin Berta fotos\n\
+                     leave Berta admin\ninstall saludo 1.0-1 prueba explicit\nclean all\ninstall-system 12345\nset-zone Europe/Madrid\n\
+                     linux-install cowsay\nlinux-sudo ana";
+        let (a, n) = lee(lista).unwrap();
+        assert_eq!(n, 14);
+        let escrita: std::vec::Vec<std::string::String> = a[..n].iter().map(|x| std::format!("{}", x.linea())).collect();
+        assert_eq!(escrita.join("\n"), lista.replace("                     ", ""));
+        let (b, m) = lee(&escrita.join("\n")).unwrap();
+        assert_eq!((&b[..m], m), (&a[..n], n));
     }
 
     #[test]

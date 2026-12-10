@@ -177,6 +177,7 @@ prueba: $(PRUEBAS) catalogos
 	@# S6, S36: el registro común (líneas hostiles, quién ve qué, rotar, el ritmo) y los permisos en texto con su frase.
 	cd ../usuario && rustc --edition 2024 --test src/registro.rs -o target/registro_pruebas && ./target/registro_pruebas -q
 	cd ../usuario && rustc --edition 2024 --test src/permisos_texto.rs -o target/permisos_texto_pruebas && ./target/permisos_texto_pruebas -q
+	cd ../usuario && rustc --edition 2024 --test src/traducible.rs -o target/traducible_pruebas && ./target/traducible_pruebas -q
 	@# S36, decisión 1: la tanda de acciones de administrador (listas malas y enormes, basura al azar, frases, respuesta).
 	cd ../usuario && rustc --edition 2024 --test src/tanda.rs -o target/tanda_pruebas && ./target/tanda_pruebas -q
 	@# S56, paso 1a: el registro hacia fuera (syslog) con el nombre del equipo.

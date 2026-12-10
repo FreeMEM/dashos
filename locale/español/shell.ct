@@ -2072,3 +2072,156 @@ no contesta o no deja conectar
 MSG_702
 cortó la conexión
 ; it cut the connection
+MSG_2001
+usar la red
+; use the network
+MSG_2002
+que otros equipos se conecten a este ordenador
+; let other computers connect to this one
+MSG_2003
+usar la cámara
+; use the camera
+MSG_2004
+usar el micrófono
+; use the microphone
+MSG_2005
+saber dónde estás
+; know where you are
+MSG_2006
+ver y cambiar todos tus ficheros
+; see and change all your files
+MSG_2007
+usar Work: y los discos que enchufes
+; use Work: and the disks you plug in
+MSG_2008
+tener prioridad para que el sonido no se corte
+; get priority so that the sound does not cut out
+MSG_2009
+ver tu pantalla y escribir en otras ventanas
+; see your screen and type into other windows
+MSG_2010
+abrirse solo cuando entras
+; open by itself when you sign in
+MSG_2011
+sonar por los altavoces
+; play through the speakers
+MSG_2012
+enseñarte avisos
+; show you notifications
+MSG_2013
+arrancar máquinas virtuales (la caja Linux)
+; start virtual machines (the Linux box)
+MSG_2014
+usar el servicio de prueba \"eco\"
+; use the test service \"eco\"
+MSG_2015
+usar teclas rápidas en todo el sistema
+; use shortcut keys across the whole system
+MSG_2016
+saber cuándo no usas el ordenador y apagar la pantalla
+; know when you are not using the computer and turn off the screen
+MSG_2017
+ver y manejar tus utilidades de fondo
+; see and manage your background utilities
+MSG_2018
+cargar bibliotecas, órdenes y tipos de letra de tu Home: (modo de desarrollo)
+; load libraries, commands and fonts from your Home: (development mode)
+MSG_2019
+que el programa de Amiga \"{}\" cambie programas ejecutables
+; let the Amiga program \"{}\" change executable programs
+MSG_2020
+que el programa de Amiga \"{}\" cambie iconos
+; let the Amiga program \"{}\" change icons
+MSG_2021
+que el programa de Amiga \"{}\" cambie guiones de arranque
+; let the Amiga program \"{}\" change startup scripts
+MSG_2022
+que el programa de Amiga \"{}\" cambie bloques de arranque de imágenes de disco
+; let the Amiga program \"{}\" change boot blocks of disk images
+MSG_2023
+dar órdenes a {}
+; send commands to {}
+MSG_2024
+usar \"{}\"
+; use \"{}\"
+MSG_2031
+Crear la cuenta \"{}\", con el primer número libre y su volumen cifrado
+; Create the account \"{}\", with the first free number and its encrypted volume
+MSG_2032
+Crear la cuenta \"{}\" ({}), con el primer número libre y su volumen cifrado
+; Create the account \"{}\" ({}), with the first free number and its encrypted volume
+MSG_2033
+Crear la cuenta \"{}\", número {}, con su volumen cifrado
+; Create the account \"{}\", number {}, with its encrypted volume
+MSG_2034
+Crear la cuenta \"{}\" ({}), número {}, con su volumen cifrado
+; Create the account \"{}\" ({}), number {}, with its encrypted volume
+MSG_2035
+Borrar la cuenta \"{}\" (se puede devolver durante {} días)
+; Delete the account \"{}\" (it can be restored for {} days)
+MSG_2036
+Devolver la cuenta \"{}\", que estaba borrada
+; Restore the account \"{}\", which was deleted
+MSG_2037
+Hacer administradora a \"{}\" (grupo admin)
+; Make \"{}\" an administrator (group admin)
+MSG_2038
+Poner a \"{}\" en el grupo \"{}\"
+; Put \"{}\" in the group \"{}\"
+MSG_2039
+Quitar a \"{}\" de administradora (grupo admin)
+; Remove \"{}\" from the administrators (group admin)
+MSG_2040
+Quitar a \"{}\" del grupo \"{}\"
+; Take \"{}\" out of the group \"{}\"
+MSG_2041
+Instalar en la caja Linux el paquete de Arch {} (con pacman)
+; Install in the Linux box the Arch package {} (with pacman)
+MSG_2042
+Quitar de la caja Linux el paquete de Arch {} (con pacman)
+; Remove from the Linux box the Arch package {} (with pacman)
+MSG_2043
+Dejar que {} haga una orden como root (sudo) en la caja Linux
+; Let {} run one command as root (sudo) in the Linux box
+MSG_2044
+Comprobar el disco
+; Check the disk
+MSG_2045
+Instalar DashOS en el disco, con el plan {} (lo que dice el plan se escribe; lo de otros sistemas no se toca)
+; Install DashOS on the disk, with the plan {} (what the plan says is written; other systems are not touched)
+MSG_2046
+Leer el registro de todos los usuarios
+; Read the log of all users
+MSG_2047
+Poner la zona horaria del ordenador en {}
+; Set the time zone of the computer to {}
+MSG_2048
+Cerrar el proceso {}
+; Close the process {}
+MSG_2049
+Cerrar \"{}\" (proceso {})
+; Close \"{}\" (process {})
+MSG_2050
+Cerrar \"{}\", de {} (proceso {})
+; Close \"{}\", owned by {} (process {})
+MSG_2051
+Instalar para todos {} {} (de {}; lo necesita otro)
+; Install for everyone {} {} (from {}; another one needs it)
+MSG_2052
+Instalar para todos {} {} (de {})
+; Install for everyone {} {} (from {})
+MSG_2053
+Actualizar para todos {} de {} a {} (de {})
+; Upgrade for everyone {} from {} to {} (from {})
+MSG_2054
+Volver para todos {} de {} a {}
+; Roll back for everyone {} from {} to {}
+MSG_2055
+Quitar para todos {} {}
+; Remove for everyone {} {}
+MSG_2056
+Borrar las versiones viejas de los paquetes de todos (todas las generaciones menos la de ahora)
+; Delete the old versions of everyone's packages (all the generations except the current one)
+MSG_2057
+Borrar las versiones viejas de los paquetes de todos (menos la de ahora y la de antes)
+; Delete the old versions of everyone's packages (except the current one and the one before)

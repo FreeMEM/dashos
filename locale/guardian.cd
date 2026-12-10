@@ -1,4 +1,4 @@
-; Los textos de guardian (versión 1), de usuario/src/bin/guardian.rs, usuario/src/bloqueo_vista.rs
+; Los textos de guardian (versión 1), de usuario/src/bin/guardian.rs, usuario/src/bloqueo_vista.rs, usuario/src/tanda.rs, usuario/src/permisos_texto.rs
 ; Hecho con tools/catalogo.py cd: no se edita a mano.
 ;
 MSG_1 (1//)
@@ -89,3 +89,211 @@ MSG_43 (43//)
 1 new notification
 MSG_44 (44//)
 {} new notifications
+MSG_45 (45//)
+a program
+MSG_46 (46//)
+a file
+MSG_47 (47//)
+The current password is not that one.
+MSG_48 (48//)
+The new one is short: 8 letters or more.
+MSG_49 (49//)
+The two new ones are not the same.
+MSG_50 (50//)
+Shut down the computer?
+MSG_51 (51//)
+Restart the computer?
+MSG_52 (52//)
+Give permission to \"{}\"?
+MSG_53 (53//)
+Amiga program
+MSG_54 (54//)
+Change a permission?
+MSG_55 (55//)
+Administrator action
+MSG_56 (56//)
+{} administrator actions
+MSG_57 (57//)
+Recovery code of {}
+MSG_58 (58//)
+Change the password of {}
+MSG_59 (59//)
+There are other sessions open, and they will be closed.
+MSG_60 (60//)
+Answer with the keyboard.
+MSG_61 (61//)
+It wants to {}.
+MSG_62 (62//)
+Details: permission \"{}\" ({}: hide).
+MSG_63 (63//)
+Answer with the keyboard ({}: details).
+MSG_64 (64//)
+{} wants to give {} the permission to {}.
+MSG_65 (65//)
+{} wants to take from {} the permission to {}.
+MSG_66 (66//)
+Answer with the keyboard ({}: hide the details).
+MSG_67 (67//)
+Details: permission \"{}\"
+MSG_68 (68//)
+Write it down on paper and give it to the owner of the account: it is the other key of their Home:, in case they forget the password.
+MSG_69 (69//)
+It is not shown again. Enter: I have written it down.
+MSG_70 (70//)
+{} asks to change your password. What is in your Home: does not change.
+MSG_71 (71//)
+Your phrase: \"{}\"
+MSG_72 (72//)
+Tab: the next box. Enter: change it. Esc: no.
+MSG_73 (73//)
+{} asks to do this, in this order:
+MSG_74 (74//)
+No phrase: type the name of an administrator.
+MSG_75 (75//)
+Tab: to the password. Enter: do it. Esc: no.
+MSG_76 (76//)
+Tab: to the password of the new account. Enter: do it. Esc: no.
+MSG_77 (77//)
+Tab: change administrator. Enter: do it. Esc: no.
+MSG_78 (78//)
+an executable program
+MSG_79 (79//)
+an icon
+MSG_80 (80//)
+a startup script
+MSG_81 (81//)
+the boot block of a disk image
+MSG_82 (82//)
+something protected
+MSG_83 (83//)
+the Amiga box
+MSG_84 (84//)
+{} wants to change {}, {}. Do you allow it? {} asks for it.
+MSG_85 (85//)
+Current
+MSG_86 (86//)
+New
+MSG_87 (87//)
+Administrator
+MSG_88 (88//)
+For the new one
+MSG_89 (89//)
+Shift
+MSG_90 (90//)
+Details
+MSG_91 (91//)
+No
+MSG_92 (92//)
+Yes
+MSG_93 (93//)
+Always
+MSG_94 (94//)
+Only this time
+MSG_95 (95//)
+Done
+MSG_96 (96//)
+Change
+MSG_97 (97//)
+Do it
+MSG_2001 (2001//)
+use the network
+MSG_2002 (2002//)
+let other computers connect to this one
+MSG_2003 (2003//)
+use the camera
+MSG_2004 (2004//)
+use the microphone
+MSG_2005 (2005//)
+know where you are
+MSG_2006 (2006//)
+see and change all your files
+MSG_2007 (2007//)
+use Work: and the disks you plug in
+MSG_2008 (2008//)
+get priority so that the sound does not cut out
+MSG_2009 (2009//)
+see your screen and type into other windows
+MSG_2010 (2010//)
+open by itself when you sign in
+MSG_2011 (2011//)
+play through the speakers
+MSG_2012 (2012//)
+show you notifications
+MSG_2013 (2013//)
+start virtual machines (the Linux box)
+MSG_2014 (2014//)
+use the test service \"eco\"
+MSG_2015 (2015//)
+use shortcut keys across the whole system
+MSG_2016 (2016//)
+know when you are not using the computer and turn off the screen
+MSG_2017 (2017//)
+see and manage your background utilities
+MSG_2018 (2018//)
+load libraries, commands and fonts from your Home: (development mode)
+MSG_2019 (2019//)
+let the Amiga program \"{}\" change executable programs
+MSG_2020 (2020//)
+let the Amiga program \"{}\" change icons
+MSG_2021 (2021//)
+let the Amiga program \"{}\" change startup scripts
+MSG_2022 (2022//)
+let the Amiga program \"{}\" change boot blocks of disk images
+MSG_2023 (2023//)
+send commands to {}
+MSG_2024 (2024//)
+use \"{}\"
+MSG_2031 (2031//)
+Create the account \"{}\", with the first free number and its encrypted volume
+MSG_2032 (2032//)
+Create the account \"{}\" ({}), with the first free number and its encrypted volume
+MSG_2033 (2033//)
+Create the account \"{}\", number {}, with its encrypted volume
+MSG_2034 (2034//)
+Create the account \"{}\" ({}), number {}, with its encrypted volume
+MSG_2035 (2035//)
+Delete the account \"{}\" (it can be restored for {} days)
+MSG_2036 (2036//)
+Restore the account \"{}\", which was deleted
+MSG_2037 (2037//)
+Make \"{}\" an administrator (group admin)
+MSG_2038 (2038//)
+Put \"{}\" in the group \"{}\"
+MSG_2039 (2039//)
+Remove \"{}\" from the administrators (group admin)
+MSG_2040 (2040//)
+Take \"{}\" out of the group \"{}\"
+MSG_2041 (2041//)
+Install in the Linux box the Arch package {} (with pacman)
+MSG_2042 (2042//)
+Remove from the Linux box the Arch package {} (with pacman)
+MSG_2043 (2043//)
+Let {} run one command as root (sudo) in the Linux box
+MSG_2044 (2044//)
+Check the disk
+MSG_2045 (2045//)
+Install DashOS on the disk, with the plan {} (what the plan says is written; other systems are not touched)
+MSG_2046 (2046//)
+Read the log of all users
+MSG_2047 (2047//)
+Set the time zone of the computer to {}
+MSG_2048 (2048//)
+Close the process {}
+MSG_2049 (2049//)
+Close \"{}\" (process {})
+MSG_2050 (2050//)
+Close \"{}\", owned by {} (process {})
+MSG_2051 (2051//)
+Install for everyone {} {} (from {}; another one needs it)
+MSG_2052 (2052//)
+Install for everyone {} {} (from {})
+MSG_2053 (2053//)
+Upgrade for everyone {} from {} to {} (from {})
+MSG_2054 (2054//)
+Roll back for everyone {} from {} to {}
+MSG_2055 (2055//)
+Remove for everyone {} {}
+MSG_2056 (2056//)
+Delete the old versions of everyone's packages (all the generations except the current one)
+MSG_2057 (2057//)
+Delete the old versions of everyone's packages (except the current one and the one before)

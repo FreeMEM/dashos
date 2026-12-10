@@ -134,3 +134,315 @@ MSG_43
 MSG_44
 {} avisos nuevos
 ; {} new notifications
+MSG_45
+un programa
+; a program
+MSG_46
+un fichero
+; a file
+MSG_47
+La contraseña de ahora no es esa.
+; The current password is not that one.
+MSG_48
+La nueva es corta: 8 letras o más.
+; The new one is short: 8 letters or more.
+MSG_49
+Las dos nuevas no son iguales.
+; The two new ones are not the same.
+MSG_50
+¿Apagar el equipo?
+; Shut down the computer?
+MSG_51
+¿Reiniciar el equipo?
+; Restart the computer?
+MSG_52
+¿Dar permiso a \"{}\"?
+; Give permission to \"{}\"?
+MSG_53
+Programa de Amiga
+; Amiga program
+MSG_54
+¿Cambiar un permiso?
+; Change a permission?
+MSG_55
+Acción de administrador
+; Administrator action
+MSG_56
+{} acciones de administrador
+; {} administrator actions
+MSG_57
+Código de recuperación de {}
+; Recovery code of {}
+MSG_58
+Cambiar la contraseña de {}
+; Change the password of {}
+MSG_59
+Hay otras sesiones abiertas y se cerrarán.
+; There are other sessions open, and they will be closed.
+MSG_60
+Contesta con el teclado.
+; Answer with the keyboard.
+MSG_61
+Quiere {}.
+; It wants to {}.
+MSG_62
+Detalles: permiso \"{}\" ({}: esconder).
+; Details: permission \"{}\" ({}: hide).
+MSG_63
+Contesta con el teclado ({}: detalles).
+; Answer with the keyboard ({}: details).
+MSG_64
+{} quiere dar a {} permiso para {}.
+; {} wants to give {} the permission to {}.
+MSG_65
+{} quiere quitar a {} el permiso de {}.
+; {} wants to take from {} the permission to {}.
+MSG_66
+Contesta con el teclado ({}: esconder los detalles).
+; Answer with the keyboard ({}: hide the details).
+MSG_67
+Detalles: permiso \"{}\"
+; Details: permission \"{}\"
+MSG_68
+Apúntalo en papel y dáselo a quien es la cuenta: es la otra llave de su Home:, por si olvida la contraseña.
+; Write it down on paper and give it to the owner of the account: it is the other key of their Home:, in case they forget the password.
+MSG_69
+No se vuelve a enseñar. Intro: ya lo he apuntado.
+; It is not shown again. Enter: I have written it down.
+MSG_70
+{} pide cambiar tu contraseña. Lo que hay en tu Home: no cambia.
+; {} asks to change your password. What is in your Home: does not change.
+MSG_71
+Tu frase: \"{}\"
+; Your phrase: \"{}\"
+MSG_72
+Tab: la caja siguiente. Intro: cambiarla. Esc: no.
+; Tab: the next box. Enter: change it. Esc: no.
+MSG_73
+{} pide hacer esto, en este orden:
+; {} asks to do this, in this order:
+MSG_74
+Sin frase: escribe el nombre de un administrador.
+; No phrase: type the name of an administrator.
+MSG_75
+Tab: a la contraseña. Intro: hacerlo. Esc: no.
+; Tab: to the password. Enter: do it. Esc: no.
+MSG_76
+Tab: a la contraseña de la cuenta nueva. Intro: hacerlo. Esc: no.
+; Tab: to the password of the new account. Enter: do it. Esc: no.
+MSG_77
+Tab: cambiar de administrador. Intro: hacerlo. Esc: no.
+; Tab: change administrator. Enter: do it. Esc: no.
+MSG_78
+un programa ejecutable
+; an executable program
+MSG_79
+un icono
+; an icon
+MSG_80
+un guion de arranque
+; a startup script
+MSG_81
+el bloque de arranque de una imagen de disco
+; the boot block of a disk image
+MSG_82
+algo protegido
+; something protected
+MSG_83
+la caja Amiga
+; the Amiga box
+MSG_84
+{} quiere cambiar {}, {}. ¿Lo dejas? Lo pide {}.
+; {} wants to change {}, {}. Do you allow it? {} asks for it.
+MSG_85
+Ahora
+; Current
+MSG_86
+Nueva
+; New
+MSG_87
+Administrador
+; Administrator
+MSG_88
+Para la nueva
+; For the new one
+MSG_89
+Mayús
+; Shift
+MSG_90
+Detalles
+; Details
+MSG_91
+No
+; No
+MSG_92
+Sí
+; Yes
+MSG_93
+Siempre
+; Always
+MSG_94
+Esta vez
+; Only this time
+MSG_95
+Hecho
+; Done
+MSG_96
+Cambiar
+; Change
+MSG_97
+Hacer
+; Do it
+MSG_2001
+usar la red
+; use the network
+MSG_2002
+que otros equipos se conecten a este ordenador
+; let other computers connect to this one
+MSG_2003
+usar la cámara
+; use the camera
+MSG_2004
+usar el micrófono
+; use the microphone
+MSG_2005
+saber dónde estás
+; know where you are
+MSG_2006
+ver y cambiar todos tus ficheros
+; see and change all your files
+MSG_2007
+usar Work: y los discos que enchufes
+; use Work: and the disks you plug in
+MSG_2008
+tener prioridad para que el sonido no se corte
+; get priority so that the sound does not cut out
+MSG_2009
+ver tu pantalla y escribir en otras ventanas
+; see your screen and type into other windows
+MSG_2010
+abrirse solo cuando entras
+; open by itself when you sign in
+MSG_2011
+sonar por los altavoces
+; play through the speakers
+MSG_2012
+enseñarte avisos
+; show you notifications
+MSG_2013
+arrancar máquinas virtuales (la caja Linux)
+; start virtual machines (the Linux box)
+MSG_2014
+usar el servicio de prueba \"eco\"
+; use the test service \"eco\"
+MSG_2015
+usar teclas rápidas en todo el sistema
+; use shortcut keys across the whole system
+MSG_2016
+saber cuándo no usas el ordenador y apagar la pantalla
+; know when you are not using the computer and turn off the screen
+MSG_2017
+ver y manejar tus utilidades de fondo
+; see and manage your background utilities
+MSG_2018
+cargar bibliotecas, órdenes y tipos de letra de tu Home: (modo de desarrollo)
+; load libraries, commands and fonts from your Home: (development mode)
+MSG_2019
+que el programa de Amiga \"{}\" cambie programas ejecutables
+; let the Amiga program \"{}\" change executable programs
+MSG_2020
+que el programa de Amiga \"{}\" cambie iconos
+; let the Amiga program \"{}\" change icons
+MSG_2021
+que el programa de Amiga \"{}\" cambie guiones de arranque
+; let the Amiga program \"{}\" change startup scripts
+MSG_2022
+que el programa de Amiga \"{}\" cambie bloques de arranque de imágenes de disco
+; let the Amiga program \"{}\" change boot blocks of disk images
+MSG_2023
+dar órdenes a {}
+; send commands to {}
+MSG_2024
+usar \"{}\"
+; use \"{}\"
+MSG_2031
+Crear la cuenta \"{}\", con el primer número libre y su volumen cifrado
+; Create the account \"{}\", with the first free number and its encrypted volume
+MSG_2032
+Crear la cuenta \"{}\" ({}), con el primer número libre y su volumen cifrado
+; Create the account \"{}\" ({}), with the first free number and its encrypted volume
+MSG_2033
+Crear la cuenta \"{}\", número {}, con su volumen cifrado
+; Create the account \"{}\", number {}, with its encrypted volume
+MSG_2034
+Crear la cuenta \"{}\" ({}), número {}, con su volumen cifrado
+; Create the account \"{}\" ({}), number {}, with its encrypted volume
+MSG_2035
+Borrar la cuenta \"{}\" (se puede devolver durante {} días)
+; Delete the account \"{}\" (it can be restored for {} days)
+MSG_2036
+Devolver la cuenta \"{}\", que estaba borrada
+; Restore the account \"{}\", which was deleted
+MSG_2037
+Hacer administradora a \"{}\" (grupo admin)
+; Make \"{}\" an administrator (group admin)
+MSG_2038
+Poner a \"{}\" en el grupo \"{}\"
+; Put \"{}\" in the group \"{}\"
+MSG_2039
+Quitar a \"{}\" de administradora (grupo admin)
+; Remove \"{}\" from the administrators (group admin)
+MSG_2040
+Quitar a \"{}\" del grupo \"{}\"
+; Take \"{}\" out of the group \"{}\"
+MSG_2041
+Instalar en la caja Linux el paquete de Arch {} (con pacman)
+; Install in the Linux box the Arch package {} (with pacman)
+MSG_2042
+Quitar de la caja Linux el paquete de Arch {} (con pacman)
+; Remove from the Linux box the Arch package {} (with pacman)
+MSG_2043
+Dejar que {} haga una orden como root (sudo) en la caja Linux
+; Let {} run one command as root (sudo) in the Linux box
+MSG_2044
+Comprobar el disco
+; Check the disk
+MSG_2045
+Instalar DashOS en el disco, con el plan {} (lo que dice el plan se escribe; lo de otros sistemas no se toca)
+; Install DashOS on the disk, with the plan {} (what the plan says is written; other systems are not touched)
+MSG_2046
+Leer el registro de todos los usuarios
+; Read the log of all users
+MSG_2047
+Poner la zona horaria del ordenador en {}
+; Set the time zone of the computer to {}
+MSG_2048
+Cerrar el proceso {}
+; Close the process {}
+MSG_2049
+Cerrar \"{}\" (proceso {})
+; Close \"{}\" (process {})
+MSG_2050
+Cerrar \"{}\", de {} (proceso {})
+; Close \"{}\", owned by {} (process {})
+MSG_2051
+Instalar para todos {} {} (de {}; lo necesita otro)
+; Install for everyone {} {} (from {}; another one needs it)
+MSG_2052
+Instalar para todos {} {} (de {})
+; Install for everyone {} {} (from {})
+MSG_2053
+Actualizar para todos {} de {} a {} (de {})
+; Upgrade for everyone {} from {} to {} (from {})
+MSG_2054
+Volver para todos {} de {} a {}
+; Roll back for everyone {} from {} to {}
+MSG_2055
+Quitar para todos {} {}
+; Remove for everyone {} {}
+MSG_2056
+Borrar las versiones viejas de los paquetes de todos (todas las generaciones menos la de ahora)
+; Delete the old versions of everyone's packages (all the generations except the current one)
+MSG_2057
+Borrar las versiones viejas de los paquetes de todos (menos la de ahora y la de antes)
+; Delete the old versions of everyone's packages (except the current one and the one before)

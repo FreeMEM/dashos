@@ -15,6 +15,8 @@ Antes de Ajustes, el Shell se cierra con el botón de su barra.
 3. Sus menús, dentro de la ventana: "Edit" abierto (05); `Setting menus bar`: en la barra (06), "Shell" abierto
    (07); `Setting menus window`. Con IDIOMA=español (o otro), `Setting language <idioma> --save`: Ajustes, la barra y lo
    demás pasan a ese idioma, como si Ana lo eligiera (el disco de usar trae el inglés, el de serie).
+   Una pregunta de `guardian`: `Permission grant Shell red`, en la ventana del sistema (04b), con sus detalles (04c, la
+   tecla D), y que no (N). Sus teclas, las de sus palabras en el idioma de Ana (S53: Mayús+Y "Yes" en inglés).
 4. El desplegable de procesos de la barra (08) y, desde su pie, Ajustes (el monitor del sistema, 09), maximizado; sus
    categorías Apariencia (10) y Acerca de (11). Ajustes se cierra con el botón de su barra.
 5. El panel rápido, Super+A (12). Y el explorador desde el disco SYS: del Workbench (13).
@@ -228,6 +230,20 @@ def principal():
     clic(sx + 120, max(sy - 20, 1))
     teclear("Setting menus window")
     time.sleep(2)
+    # Una pregunta de `guardian` (S53: con sus teclas en el idioma de quien la lee), sus detalles y que no.
+    desde = largo()
+    teclear("Permission grant Shell red")
+    if esperar(r"\[guardian\] ventana del sistema: tiene el teclado", 30, desde):
+        capturar("04b-pregunta-guardian", 1.5)
+        tecla("d")
+        esperar(r"\[guardian\] detalles de la pregunta: a la vista", 10, desde)
+        capturar("04c-pregunta-detalles", 1)
+        tecla("n")
+        esperar(r"El usuario dice no", 10, desde)
+        time.sleep(1)
+    else:
+        capturar("04b-sin-pregunta", 0)
+    clic(sx + 120, max(sy - 20, 1))
     if os.environ.get("IDIOMA"):
         desde = largo()
         teclear(f"Setting language {os.environ['IDIOMA']} --save")

@@ -47,6 +47,7 @@ use preguntas_ficheros as pf;
 #[allow(dead_code)]
 mod sesiones_disco;
 use dashos::permisos_texto as pt;
+use dashos::traducible::Limpio;
 use dashos::registro as rg;
 use dashos::cuentas as cu;
 use dashos::tanda;
@@ -1587,8 +1588,9 @@ fn matar_admin(fichas: &mut [Option<Ficha>], objetivo: u64, programa: &[u8; 16],
 }
 
 /// S36, decisión 1: una tanda de acciones de administrador, desde que se pide hasta que se contesta. `texto` es la lista
-/// en llano tal como la enseña `guardian` (una línea numerada por acción); `acciones`, lo que se hace, leído y comprobado
-/// una vez al pedirla: lo que el programa cambie después en su memoria no cuenta.
+/// que se manda a `guardian` (`TANDA_LISTA`: una línea por acción, como se escribe, y en las de `kill` el programa y la
+/// persona); `acciones`, lo que se hace, leído y comprobado una vez al pedirla: lo que el programa cambie después en su
+/// memoria no cuenta.
 #[derive(Clone, Copy)]
 struct Tanda {
     id: u32,
@@ -1604,18 +1606,22 @@ struct Tanda {
     /// El administrador que la confirmó (con su contraseña), para el registro.
     quien: [u8; 16],
 }
-const TEXTO_TANDA: usize = tanda::MAX_ACCIONES * 112;
+const TEXTO_TANDA: usize = tanda::MAX_ACCIONES * LINEA_TANDA;
+/// Lo más que mide una línea de `texto`: la acción (`tanda::MAX_LINEA`), y el programa y la persona de `kill`.
+const LINEA_TANDA: usize = 160;
 /// Tandas sin contestar a la vez (de programas distintos: una por programa).
 const MAX_TANDAS: usize = 4;
 /// Dónde se ve un momento la memoria con la lista que manda el programa (se copia y se quita).
 const VA_TANDA: usize = 0x5C_0000_0000;
 
 impl Tanda {
-    /// La línea `i` de la lista en llano, sin su número.
-    fn frase(&self, i: usize) -> &str {
+    /// La frase en llano de la acción `i` (en inglés: es para el registro y la serie), con el programa y la persona de
+    /// `kill` que van en su línea.
+    fn frase(&self, i: usize) -> tanda::Frase<'_> {
         let l = self.texto[..self.largo].split(|&c| c == b'\n').nth(i).unwrap_or(b"");
-        let l = l.iter().position(|&c| c == b' ').map_or(l, |p| &l[p + 1..]);
-        core::str::from_utf8(l).unwrap_or("?")
+        let mut partes = l.split(|&c| c == b'\t').skip(1).map(|p| core::str::from_utf8(p).unwrap_or("?"));
+        let (programa, persona) = (partes.next().unwrap_or(""), partes.next().unwrap_or(""));
+        tanda::Frase::nueva(self.acciones[i.min(tanda::MAX_ACCIONES - 1)], programa, persona)
     }
 }
 
@@ -4024,7 +4030,8 @@ fn principal() -> u64 {
                                     }
                                 }
                                 t.acciones = acciones;
-                                // La lista en llano, con el nombre de lo que se cierra: se enseña esta y se hace esta.
+                                // La lista, con el nombre de lo que se cierra: se enseña esta y se hace esta. `guardian` compone
+                                // cada frase en el idioma de quien la lee (S53).
                                 for (i, a) in acciones[..if e == BIEN { n } else { 0 }].iter().enumerate() {
                                     let destino = (a.nombre() == "kill").then(|| fichas.iter().flatten().find(|f| f.marca == a.objetivo).copied());
                                     let (prog, persona) = match destino {
@@ -4037,7 +4044,10 @@ fn principal() -> u64 {
                                         None => ([0; 16], None),
                                     };
                                     let persona = persona.as_ref().map_or("", |n| n.as_str());
-                                    let linea = sd::Texto::<112>::de(format_args!("{}. {}\n", i + 1, tanda::Frase { accion: *a, programa: nombre(&prog), persona }));
+                                    let linea = match destino {
+                                        Some(_) => sd::Texto::<LINEA_TANDA>::de(format_args!("{}\t{}\t{}\n", a.linea(), Limpio(nombre(&prog)), Limpio(persona))),
+                                        None => sd::Texto::<LINEA_TANDA>::de(format_args!("{}\n", a.linea())),
+                                    };
                                     let b = linea.bytes();
                                     let cabe = b.len().min(TEXTO_TANDA - t.largo);
                                     t.texto[t.largo..t.largo + cabe].copy_from_slice(&b[..cabe]);

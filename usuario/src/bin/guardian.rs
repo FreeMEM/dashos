@@ -981,7 +981,8 @@ fn prueba_cuentas() -> bool {
 const CAJA_ESPERADAS: u32 = 6;
 
 /// U4: pregunta al usuario si deja a `programa` usar `servicio`, en una capa encima de todo, en el centro, con el
-/// teclado (solo `guardian` puede poner capas: un programa no puede pintar una igual por encima). Sí con S y no con N;
+/// teclado (solo `guardian` puede poner capas: un programa no puede pintar una igual por encima). Sí con Mayús y su letra
+/// (S53: la de "Yes" o la de "Sí", según el idioma: `respuestas`) y no con N;
 /// lo que se pulse en el primer segundo no cuenta (quien estaba escribiendo no contesta sin querer), y sin respuesta en
 /// 30 s, no.
 fn preguntar(programa: &str, servicio: &str) -> bool {
@@ -1011,7 +1012,7 @@ fn de_permiso(q: &[u8; PREGUNTA]) -> bool {
         _ => return false,
     };
     let (programa, permiso) = pf::leer_detalle(&q[40..]);
-    let (programa, permiso) = (limpiar(programa, "un programa"), limpiar(permiso, "?"));
+    let (programa, permiso) = (limpiar(programa, tr(45, "a program")), limpiar(permiso, "?"));
     let mut memoria = 0;
     let r = preguntar_dentro(pide, &Pregunta::Cambio { dar, programa: &programa, permiso: &permiso }, &mut memoria);
     dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
@@ -1049,7 +1050,7 @@ fn de_tanda(q: &[u8; PREGUNTA]) -> bool {
     }
     // S6b, rama `cuentas`: si la tanda crea una cuenta, su nombre: se pide también su contraseña.
     let nueva = core::str::from_utf8(&q[48..48 + campo(&q[48..64])]).ok().filter(|n| !n.is_empty()).map(|n| limpiar(n, "?"));
-    let programa = limpiar(core::str::from_utf8(&q[8..8 + campo(&q[8..24])]).unwrap_or("?"), "un programa");
+    let programa = limpiar(core::str::from_utf8(&q[8..8 + campo(&q[8..24])]).unwrap_or("?"), tr(45, "a program"));
     // La lista, por páginas. Lo que no llegue entero no se enseña: se contesta que no.
     let mut texto: alloc::vec::Vec<u8> = alloc::vec::Vec::new();
     let mut admin = String::new();
@@ -1075,8 +1076,22 @@ fn de_tanda(q: &[u8; PREGUNTA]) -> bool {
             break;
         }
     }
-    let lineas: alloc::vec::Vec<String> = String::from_utf8_lossy(&texto).lines().take(tanda::MAX_ACCIONES).map(|l| limpiar(l, "?")).collect();
-    confirmar_admin(q, &programa, lineas, admin, entera, nueva);
+    // S53: cada línea es la acción como se escribe (y, en las de `kill`, el programa y la persona): la frase se compone
+    // aquí, en el idioma de quien la lee. Una línea que no se lee bien no se enseña: se contesta que no.
+    let mut acciones: alloc::vec::Vec<AccionVista> = alloc::vec::Vec::new();
+    for l in String::from_utf8_lossy(&texto).lines().take(tanda::MAX_ACCIONES) {
+        let mut partes = l.split('\t');
+        let linea = partes.next().unwrap_or("");
+        let (prog, persona) = (partes.next().unwrap_or(""), partes.next().unwrap_or(""));
+        let mut a = [tanda::Accion::default(); tanda::MAX_ACCIONES];
+        if tanda::leer(linea.as_bytes(), &mut a) != Ok(1) {
+            println!("  [guardian] tanda de {}: una línea no se entiende", programa);
+            entera = false;
+            break;
+        }
+        acciones.push(AccionVista { accion: a[0], programa: limpiar(prog, ""), persona: limpiar(persona, "") });
+    }
+    confirmar_admin(q, &programa, acciones, admin, entera, nueva);
     true
 }
 
@@ -1120,16 +1135,16 @@ fn de_accion(q: &[u8; PREGUNTA]) -> bool {
     let Some(accion) = q[24..24 + campo(&q[24..40])].strip_prefix(b"*") else { return false };
     // Entre programas se llaman como en `ACCIONES` del protocolo; en la tanda, en inglés y en el mismo orden (S53).
     let Some(cual) = dashos::protocolo::sesiones::ACCIONES.iter().position(|a| a.as_bytes() == accion) else { return false };
-    let programa = limpiar(core::str::from_utf8(&q[8..8 + campo(&q[8..24])]).unwrap_or("?"), "un programa");
+    let programa = limpiar(core::str::from_utf8(&q[8..8 + campo(&q[8..24])]).unwrap_or("?"), tr(45, "a program"));
     let objetivo = u64::from_le_bytes(q[40..48].try_into().unwrap());
-    let frase = alloc::format!("1. {}", tanda::Frase { accion: tanda::Accion::de(cual, objetivo), programa: "", persona: "" });
-    confirmar_admin(q, &programa, alloc::vec![frase], String::new(), true, None);
+    let accion = AccionVista { accion: tanda::Accion::de(cual, objetivo), programa: String::new(), persona: String::new() };
+    confirmar_admin(q, &programa, alloc::vec![accion], String::new(), true, None);
     true
 }
 
 /// La ventana de una tanda (o de una acción suelta) y la respuesta a `sesiones`. Con `nueva` (el nombre de la cuenta que
 /// crea), una caja más: su contraseña.
-fn confirmar_admin(q: &[u8; PREGUNTA], programa: &str, lineas: alloc::vec::Vec<String>, admin: String, entera: bool, nueva: Option<String>) {
+fn confirmar_admin(q: &[u8; PREGUNTA], programa: &str, lineas: alloc::vec::Vec<AccionVista>, admin: String, entera: bool, nueva: Option<String>) {
     let nombre = core::cell::RefCell::new(admin);
     let clave = core::cell::RefCell::new(String::new());
     let otra = core::cell::RefCell::new(String::new());
@@ -1233,15 +1248,18 @@ fn esperar_atendiendo(pid: u64, max_us: u64, preguntas: u32) -> bool {
 
 /// S28: la guardia de ficheros de la caja Amiga. `programa` es quien pide en `sesiones` (la caja), `permiso` el permiso
 /// sin llave (`ejec:...`) y `detalle` el programa 68k y el fichero (`preguntas_ficheros::detalle`), que no se fían: se
-/// enseñan limpios. Lo mismo que `preguntar`, con tres respuestas: Mayús+S siempre (se guarda), E solo esta vez y N no.
+/// enseñan limpios. Lo mismo que `preguntar`, con tres respuestas: siempre (se guarda), solo esta vez y no (S53: sus
+/// teclas, las de sus palabras en el idioma de quien lee: `respuestas`).
 /// Devuelve la respuesta para `sesiones` (`RESPUESTA_*`).
 fn preguntar_fichero(programa: &str, permiso: &[u8], detalle: &[u8]) -> u32 {
     let (prog68k, fichero) = pf::leer_detalle(detalle);
-    let (prog68k, fichero) = (limpiar(prog68k, "un programa"), limpiar(fichero, "un fichero"));
+    let (prog68k, fichero) = (limpiar(prog68k, tr(45, "a program")), limpiar(fichero, tr(46, "a file")));
+    // Lo que se escribe en la serie, como siempre; en la pantalla, en el idioma de quien la lee.
     let frase = pf::clase_de(permiso).map_or("algo protegido", |c| c.1);
-    let quien = if programa == "caja-amiga" { "la caja Amiga" } else { programa };
+    let caja = programa == "caja-amiga";
+    let quien = if caja { "la caja Amiga" } else { programa };
     let mut memoria = 0;
-    let r = preguntar_dentro(quien, &Pregunta::Fichero { prog68k: &prog68k, fichero: &fichero, frase }, &mut memoria);
+    let r = preguntar_dentro(quien, &Pregunta::Fichero { prog68k: &prog68k, fichero: &fichero, frase, clase: pf::clase_de(permiso).map(|c| c.0), caja }, &mut memoria);
     dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
     dashos::memoria_quitar(VA);
     if memoria > 0 {
@@ -1262,10 +1280,27 @@ fn limpiar(t: &str, si_no: &str) -> String {
     if t.trim().is_empty() { String::from(si_no) } else { t }
 }
 
+/// Una acción de una tanda, para enseñarla: la acción y, la de `kill`, el programa que cierra y de quién es. La frase la
+/// compone `tanda::Frase` al pintar, en el idioma de quien la lee (S53).
+struct AccionVista {
+    accion: tanda::Accion,
+    programa: String,
+    persona: String,
+}
+
+impl AccionVista {
+    /// La frase, con `tr` (la de `guardian`, o `traducible::sin_traducir` para la serie).
+    fn frase(&self, tr: dashos::traducible::Traductor) -> tanda::Frase<'_> {
+        tanda::Frase::nueva(self.accion, &self.programa, &self.persona).traducida(tr)
+    }
+}
+
 /// Lo que se pregunta: un servicio (U4) o un cambio en un fichero de la caja Amiga (S28).
 enum Pregunta<'a> {
     Servicio(&'a str),
-    Fichero { prog68k: &'a str, fichero: &'a str, frase: &'a str },
+    /// `frase`: la clase de fichero, para la serie; `clase`, su nombre corto (`pf::CLASES`), para la ventana; `caja`, si lo
+    /// pide la caja Amiga.
+    Fichero { prog68k: &'a str, fichero: &'a str, frase: &'a str, clase: Option<&'a str>, caja: bool },
     /// S6b, S36: dar o quitar un permiso a un programa, que pide otro (la orden `Permiso` del Shell).
     Cambio { dar: bool, programa: &'a str, permiso: &'a str },
     /// S36, decisión 1: una tanda de acciones de administrador (o una sola): la lista entera en llano, y el nombre y la
@@ -1273,7 +1308,7 @@ enum Pregunta<'a> {
     /// S6b, rama `cuentas`: y si crea una cuenta, su nombre y su contraseña (una caja más). `foco`: la caja que se
     /// teclea (0 el administrador, 1 su contraseña, 2 la de la cuenta nueva).
     Tanda {
-        lineas: &'a [String],
+        lineas: &'a [AccionVista],
         nombre: &'a core::cell::RefCell<String>,
         clave: &'a core::cell::RefCell<String>,
         foco: &'a core::cell::Cell<u8>,
@@ -1298,7 +1333,7 @@ fn de_clave(q: &[u8; PREGUNTA]) -> bool {
         return false;
     }
     let cuenta = limpiar(core::str::from_utf8(&q[8..8 + campo(&q[8..24])]).unwrap_or("?"), "?");
-    let quien = limpiar(core::str::from_utf8(&q[40..40 + campo(&q[40..56])]).unwrap_or("?"), "un programa");
+    let quien = limpiar(core::str::from_utf8(&q[40..40 + campo(&q[40..56])]).unwrap_or("?"), tr(45, "a program"));
     let cajas = [RefCell::new(String::new()), RefCell::new(String::new()), RefCell::new(String::new())];
     let foco = Cell::new(0u8);
     let aviso = RefCell::new(String::new());
@@ -1330,7 +1365,8 @@ fn de_clave(q: &[u8; PREGUNTA]) -> bool {
             break;
         }
         let (estado, espera) = mandar(cajas[0].borrow().as_bytes(), cajas[1].borrow().as_bytes());
-        let dice = match estado {
+        // Lo que se dice: en la serie, como siempre; en la ventana, en el idioma de quien la lee.
+        let (dice, visto) = match estado {
             0 => {
                 println!("  [guardian] cambio de contraseña de {}: cambiada", cuenta);
                 break;
@@ -1338,18 +1374,18 @@ fn de_clave(q: &[u8; PREGUNTA]) -> bool {
             PROTEGIDO => {
                 borrar(&mut cajas[0].borrow_mut());
                 foco.set(0);
-                String::from("La contraseña de ahora no es esa.")
+                (String::from("La contraseña de ahora no es esa."), String::from(tr(47, "The current password is not that one.")))
             }
             OCUPADO => {
                 borrar(&mut cajas[0].borrow_mut());
                 foco.set(0);
-                alloc::format!("Demasiados intentos. Espera {} s y prueba otra vez.", espera)
+                (alloc::format!("Demasiados intentos. Espera {} s y prueba otra vez.", espera), trf(22, "Too many attempts. Wait {} s and try again.", &[&espera]))
             }
             e if dashos::cuentas::Fallo::de_estado(e) == Some(dashos::cuentas::Fallo::NuevaCorta) => {
                 borrar(&mut cajas[1].borrow_mut());
                 borrar(&mut cajas[2].borrow_mut());
                 foco.set(1);
-                String::from("La nueva es corta: 8 letras o más.")
+                (String::from("La nueva es corta: 8 letras o más."), String::from(tr(48, "The new one is short: 8 letters or more.")))
             }
             NO_EXISTE => {
                 println!("  [guardian] cambio de contraseña de {}: sesiones ya no lo espera", cuenta);
@@ -1361,7 +1397,7 @@ fn de_clave(q: &[u8; PREGUNTA]) -> bool {
             }
         };
         println!("  [guardian] cambio de contraseña de {}: {}", cuenta, dice);
-        *aviso.borrow_mut() = dice;
+        *aviso.borrow_mut() = visto;
     }
     for c in cajas.iter() {
         borrar(&mut c.borrow_mut());
@@ -1377,6 +1413,16 @@ fn alto_tanda(n: usize, nueva: bool) -> i32 {
 fn preguntar_dentro(programa: &str, pregunta: &Pregunta, memoria: &mut u32) -> u32 {
     const CAPAS: u32 = 20;
     const CAPA: u32 = 21;
+    // S53: en el idioma de quien está delante (o del sistema, sin nadie), como la pantalla de entrada. Si `sesiones` no
+    // contesta enseguida (lee el catálogo del disco tras cambiar quien está delante), se le espera un poco, hasta 1 s:
+    // si no, la primera pregunta tras el cambio saldría en el idioma de antes. Aún no hay ventana: nadie espera eventos.
+    poner_idioma();
+    let hasta = dashos::ahora_us() + 1_000_000;
+    while IDIOMA_DELANTE.pendiente() && dashos::ahora_us() < hasta {
+        dashos::dormir_us(50_000);
+        poner_idioma();
+    }
+    let botones = respuestas(pregunta);
     // El diálogo; su sombra la pone el compositor, como a las demás capas. El de un fichero, más grande.
     let fichero = matches!(pregunta, Pregunta::Fichero { .. });
     // S6b, S36: el nombre interno del permiso, solo en "Detalles" (con la D). El de un cambio de permiso (la orden
@@ -1474,7 +1520,7 @@ fn preguntar_dentro(programa: &str, pregunta: &Pregunta, memoria: &mut u32) -> u
                     // Apagar o reiniciar con otras sesiones abiertas: una confirmación.
                     Pregunta::Servicio(servicio) if servicio.starts_with('*') => println!("  [guardian] confirmación en pantalla: ¿{}?", &servicio[1..]),
                     Pregunta::Servicio(servicio) => println!("  [guardian] pregunta en pantalla: ¿{} puede usar {}?", programa, servicio),
-                    Pregunta::Fichero { prog68k, fichero, frase } => {
+                    Pregunta::Fichero { prog68k, fichero, frase, .. } => {
                         println!("  [guardian] pregunta en pantalla: {}: {} quiere cambiar {}, {}", programa, prog68k, fichero, frase)
                     }
                     Pregunta::Cambio { dar, programa: p, permiso } => {
@@ -1482,7 +1528,9 @@ fn preguntar_dentro(programa: &str, pregunta: &Pregunta, memoria: &mut u32) -> u
                     }
                     Pregunta::Tanda { lineas, nombre, nueva, .. } => {
                         let con = nueva.map_or(String::new(), |(n, _)| alloc::format!(" (y la contraseña de la cuenta nueva {})", n));
-                        println!("  [guardian] tanda en pantalla: {} pide {} (administrador propuesto: {}){}: {}", programa, lineas.len(), nombre.borrow(), con, lineas.join(" | "))
+                        let lista: alloc::vec::Vec<String> =
+                            lineas.iter().enumerate().map(|(i, a)| alloc::format!("{}. {}", i + 1, a.frase(dashos::traducible::sin_traducir))).collect();
+                        println!("  [guardian] tanda en pantalla: {} pide {} (administrador propuesto: {}){}: {}", programa, lineas.len(), nombre.borrow(), con, lista.join(" | "))
                     }
                     Pregunta::Codigo { cuenta, .. } => println!("  [guardian] código de recuperación en pantalla: {}", cuenta),
                     Pregunta::Clave { cuenta, aviso, .. } => {
@@ -1539,7 +1587,7 @@ fn preguntar_dentro(programa: &str, pregunta: &Pregunta, memoria: &mut u32) -> u
                             borrar(&mut cajas[1].borrow_mut());
                             borrar(&mut cajas[2].borrow_mut());
                             foco.set(1);
-                            *aviso.borrow_mut() = String::from("Las dos nuevas no son iguales.");
+                            *aviso.borrow_mut() = String::from(tr(49, "The two new ones are not the same."));
                             println!("  [guardian] cambio de contraseña: las dos nuevas no son iguales");
                         }
                         Tecla::Intro => return pf::RESPUESTA_SIEMPRE,
@@ -1605,13 +1653,13 @@ fn preguntar_dentro(programa: &str, pregunta: &Pregunta, memoria: &mut u32) -> u
                     Some(Tecla::Letra(ch)) if !a_tiempo => {
                         println!("  [guardian] tecla {:?} antes de tiempo: no cuenta", ch);
                     }
-                    // "Siempre" (ficheros de la caja) y "Sí" (permisos de servicios) piden Mayúsculas y S (decisiones del
-                    // usuario del 2026-11-13): una "s" suelta, tecleando en otra ventana cuando sale la pregunta, no debe
-                    // dar un permiso.
-                    Some(Tecla::Letra('S')) => return pf::RESPUESTA_SIEMPRE,
-                    Some(Tecla::Letra('e' | 'E')) if fichero => return pf::RESPUESTA_ESTA_VEZ,
+                    // Las letras de las respuestas, las que se ven en sus botones (`respuestas`): "Yes" y "Always" (o "Sí" y
+                    // "Siempre") piden Mayúsculas (decisiones del usuario del 2026-11-13 y del 2026-12-10).
+                    Some(Tecla::Letra(ch)) if botones.iter().any(|r| r.vale(ch)) => {
+                        return botones.iter().find(|r| r.vale(ch)).map_or(pf::RESPUESTA_NO, |r| r.da);
+                    }
                     // S6b, S36: la D enseña (o esconde) el nombre interno del permiso: el detalle, a una tecla.
-                    Some(Tecla::Letra('d' | 'D')) if con_detalles && *memoria != 0 => {
+                    Some(Tecla::Letra(ch)) if con_detalles && *memoria != 0 && misma_letra(ch, letra_detalles()) => {
                         detalles = !detalles;
                         let tamano = (ancho_d * alto_d * 4) as usize;
                         let px = unsafe { core::slice::from_raw_parts_mut(VA as *mut u32, tamano / 4) };
@@ -1623,7 +1671,6 @@ fn preguntar_dentro(programa: &str, pregunta: &Pregunta, memoria: &mut u32) -> u
                         c.mandar(&e);
                         println!("  [guardian] detalles de la pregunta: {}", if detalles { "a la vista" } else { "escondidos" });
                     }
-                    Some(Tecla::Letra('n' | 'N')) => return pf::RESPUESTA_NO,
                     _ => {}
                 }
             }
@@ -1653,8 +1700,9 @@ const MAX_NOMBRE_VISTO: usize = 60;
 /// alto con esquinas de 28 (fuera, transparente; la sombra, del compositor), 24 de relleno, el título (headline small, 24), el texto (body
 /// medium, 14, en el color suave) y abajo a la derecha las respuestas. No se pulsan (`guardian` solo atiende al
 /// teclado): cada una lleva su tecla en una tecla dibujada, con contorno, y su nombre en el primario.
-/// S28: la de un fichero de la caja Amiga: "Programa de Amiga" de título, y "<programa> quiere cambiar <fichero>, un
-/// programa ejecutable. ¿Lo dejas?" partido en líneas; las respuestas, "Mayús+S Siempre", "E Esta vez" y "N No".
+/// S28: la de un fichero de la caja Amiga: "Amiga program" de título, y "<programa> wants to change <fichero>, an
+/// executable program. Do you allow it?" partido en líneas; las respuestas, "Always" (Mayús+A), "Only this time" y "No"
+/// (en castellano, "Siempre" con Mayús+S, "Esta vez" y "No"). S53: los textos, del catálogo de `guardian`.
 #[allow(clippy::too_many_arguments)]
 fn pintar_pregunta(px: &mut [u32], ancho: i32, alto: i32, programa: &str, pregunta: &Pregunta, detalles: bool, fuente: &mut Fuente, medio: &mut Fuente, t: &Tema) {
     let mut l = Lienzo::new(px, ancho, alto, ancho as usize);
@@ -1666,107 +1714,104 @@ fn pintar_pregunta(px: &mut [u32], ancho: i32, alto: i32, programa: &str, pregun
     // El título: la pregunta. Si el nombre es largo y no cabe a 24, a 22 y luego a 20. Apagar y reiniciar (con otras
     // sesiones abiertas), con su propio texto.
     let titulo = match pregunta {
-        Pregunta::Servicio("*apagar") => String::from("¿Apagar el equipo?"),
-        Pregunta::Servicio("*reiniciar") => String::from("¿Reiniciar el equipo?"),
-        Pregunta::Servicio(_) => alloc::format!("¿Dar permiso a \"{}\"?", programa),
-        Pregunta::Fichero { .. } => String::from("Programa de Amiga"),
-        Pregunta::Cambio { .. } => String::from("¿Cambiar un permiso?"),
-        Pregunta::Tanda { lineas, .. } if lineas.len() == 1 => String::from("Acción de administrador"),
-        Pregunta::Tanda { lineas, .. } => alloc::format!("{} acciones de administrador", lineas.len()),
-        Pregunta::Codigo { cuenta, .. } => alloc::format!("Código de recuperación de {}", recortar(cuenta).trim_matches('"')),
-        Pregunta::Clave { cuenta, .. } => alloc::format!("Cambiar la contraseña de {}", recortar(cuenta).trim_matches('"')),
+        Pregunta::Servicio("*apagar") => String::from(tr(50, "Shut down the computer?")),
+        Pregunta::Servicio("*reiniciar") => String::from(tr(51, "Restart the computer?")),
+        Pregunta::Servicio(_) => trf(52, "Give permission to \"{}\"?", &[&programa]),
+        Pregunta::Fichero { .. } => String::from(tr(53, "Amiga program")),
+        Pregunta::Cambio { .. } => String::from(tr(54, "Change a permission?")),
+        Pregunta::Tanda { lineas, .. } if lineas.len() == 1 => String::from(tr(55, "Administrator action")),
+        Pregunta::Tanda { lineas, .. } => trf(56, "{} administrator actions", &[&lineas.len()]),
+        Pregunta::Codigo { cuenta, .. } => trf(57, "Recovery code of {}", &[&recortar(cuenta).trim_matches('"')]),
+        Pregunta::Clave { cuenta, .. } => trf(58, "Change the password of {}", &[&recortar(cuenta).trim_matches('"')]),
     };
     let tam = [24u32, 22, 20].into_iter().find(|&tam| fuente.medir(&titulo, tam).ancho <= ancho_texto).unwrap_or(20);
     l.recortar(Rect::new(x, caja.y, ancho_texto, caja.h));
     fuente.dibujar(&mut l, x, caja.y + 24 + 24, &titulo, tam, t.sobre_superficie);
     // El texto, a 16 del título (de 32 de alto); líneas de 20.
     let y = caja.y + 24 + 32 + 16;
-    let (lineas, respuestas): (alloc::vec::Vec<String>, &[(&str, &str)]) = match pregunta {
-        Pregunta::Servicio(servicio) if servicio.starts_with('*') => (
-            alloc::vec![String::from("Hay otras sesiones abiertas y se cerrarán."), String::from("Contesta con el teclado.")],
-            &[("Mayús+S", "Sí"), ("N", "No")],
-        ),
+    // S53: la tecla de los detalles, la de su palabra en el catálogo (la misma que mira el bucle de las teclas).
+    let d = letra_detalles();
+    let lineas: alloc::vec::Vec<String> = match pregunta {
+        Pregunta::Servicio(servicio) if servicio.starts_with('*') => alloc::vec![
+            String::from(tr(59, "There are other sessions open, and they will be closed.")),
+            String::from(tr(60, "Answer with the keyboard.")),
+        ],
         // S6b, S36: la frase en llano del permiso; el nombre interno, solo en "Detalles".
         Pregunta::Servicio(servicio) => {
-            let mut v = partir(fuente, &alloc::format!("Quiere {}.", pt::frase(servicio)), ancho_texto, 2);
+            let mut v = partir(fuente, &trf(61, "It wants to {}.", &[&pt::frase(servicio).traducida(tr)]), ancho_texto, 2);
             v.push(if detalles {
-                alloc::format!("Detalles: permiso \"{}\" (D: esconder).", recortar(servicio).trim_matches('"'))
+                trf(62, "Details: permission \"{}\" ({}: hide).", &[&recortar(servicio).trim_matches('"'), &d])
             } else {
-                String::from("Contesta con el teclado (D: detalles).")
+                trf(63, "Answer with the keyboard ({}: details).", &[&d])
             });
-            (v, &[("Mayús+S", "Sí"), ("N", "No")])
+            v
         }
         Pregunta::Cambio { dar, programa: p, permiso } => {
-            let texto = alloc::format!(
-                "{} quiere {} {} {} {}.",
-                recortar(programa),
-                if *dar { "dar a" } else { "quitar a" },
-                recortar(p),
-                if *dar { "permiso para" } else { "el permiso de" },
-                pt::frase(permiso)
-            );
+            let frase = pt::frase(permiso).traducida(tr);
+            let texto = if *dar {
+                trf(64, "{} wants to give {} the permission to {}.", &[&recortar(programa), &recortar(p), &frase])
+            } else {
+                trf(65, "{} wants to take from {} the permission to {}.", &[&recortar(programa), &recortar(p), &frase])
+            };
             let mut v = partir(fuente, &texto, ancho_texto, 3);
-            v.push(String::from(if detalles { "Contesta con el teclado (D: esconder los detalles)." } else { "Contesta con el teclado (D: detalles)." }));
+            v.push(if detalles { trf(66, "Answer with the keyboard ({}: hide the details).", &[&d]) } else { trf(63, "Answer with the keyboard ({}: details).", &[&d]) });
             if detalles {
-                v.push(alloc::format!("Detalles: permiso \"{}\"", recortar(permiso).trim_matches('"')));
+                v.push(trf(67, "Details: permission \"{}\"", &[&recortar(permiso).trim_matches('"')]));
             }
-            (v, &[("Mayús+S", "Sí"), ("N", "No")])
+            v
         }
-        // S36, decisión 1: quién lo pide, la lista entera (una línea por acción, numerada) y cómo se contesta. El
-        // nombre y la contraseña van debajo, en sus cajas.
-        // El código va aparte, más grande, en el hueco de las dos líneas vacías.
-        Pregunta::Codigo { .. } => (
-            alloc::vec![
-                String::from("Apúntalo en papel y dáselo a quien es la cuenta: es la"),
-                String::from("otra llave de su Home:, por si olvida la contraseña."),
-                String::new(),
-                String::new(),
-                String::new(),
-                String::from("No se vuelve a enseñar. Intro: ya lo he apuntado."),
-            ],
-            &[("Intro", "Hecho")],
-        ),
+        // El código va aparte, más grande, en el hueco de las tres líneas vacías.
+        Pregunta::Codigo { .. } => {
+            let mut v = partir(fuente, tr(68, "Write it down on paper and give it to the owner of the account: it is the other key of their Home:, in case they forget the password."), ancho_texto, 2);
+            v.resize(5, String::new());
+            v.push(String::from(tr(69, "It is not shown again. Enter: I have written it down.")));
+            v
+        }
         // Rama `cuentas-2`: quién lo pide, la frase de la cuenta (si no sale, no es el sistema) y el aviso o las teclas.
         Pregunta::Clave { cuenta, aviso, .. } => {
-            let mut v = partir(fuente, &alloc::format!("{} pide cambiar tu contraseña. Lo que hay en tu Home: no cambia.", recortar(programa).trim_matches('"')), ancho_texto, 2);
+            let mut v = partir(fuente, &trf(70, "{} asks to change your password. What is in your Home: does not change.", &[&recortar(programa).trim_matches('"')]), ancho_texto, 2);
             match FRASES.iter().find(|f| f.0 == *cuenta) {
-                Some(f) => v.push(alloc::format!("Tu frase: \"{}\"", f.1)),
+                Some(f) => v.push(trf(71, "Your phrase: \"{}\"", &[&f.1])),
                 None => v.push(String::new()),
             }
             let a = aviso.borrow();
-            v.push(if a.is_empty() { String::from("Tab: la caja siguiente. Intro: cambiarla. Esc: no.") } else { a.clone() });
-            (v, &[("Intro", "Cambiar"), ("Esc", "No")])
+            v.push(if a.is_empty() { String::from(tr(72, "Tab: the next box. Enter: change it. Esc: no.")) } else { a.clone() });
+            v
         }
+        // S36, decisión 1: quién lo pide, la lista entera (una línea por acción, numerada) y cómo se contesta. El
+        // nombre y la contraseña van debajo, en sus cajas.
         Pregunta::Tanda { lineas: acciones, nombre, foco, nueva, .. } => {
-            let mut v = alloc::vec![alloc::format!("{} pide hacer esto, en este orden:", recortar(programa).trim_matches('"'))];
-            for a in acciones.iter() {
-                v.extend(partir(fuente, a, ancho_texto, 1));
+            let mut v = alloc::vec![trf(73, "{} asks to do this, in this order:", &[&recortar(programa).trim_matches('"')])];
+            for (i, a) in acciones.iter().enumerate() {
+                v.extend(partir(fuente, &alloc::format!("{}. {}", i + 1, a.frase(tr)), ancho_texto, 1));
             }
             v.push(String::new());
             // La frase que eligió el administrador (S6b): si no sale, no es el sistema.
             let nombre = nombre.borrow();
             match FRASES.iter().find(|f| f.0 == nombre.as_str()) {
-                Some(f) => v.push(alloc::format!("Tu frase: \"{}\"", f.1)),
-                None => v.push(String::from("Sin frase: escribe el nombre de un administrador.")),
+                Some(f) => v.push(trf(71, "Your phrase: \"{}\"", &[&f.1])),
+                None => v.push(String::from(tr(74, "No phrase: type the name of an administrator."))),
             }
             v.push(String::from(match (foco.get(), nueva.is_some()) {
-                (0, _) => "Tab: a la contraseña. Intro: hacerlo. Esc: no.",
-                (1, true) => "Tab: a la contraseña de la cuenta nueva. Intro: hacerlo. Esc: no.",
-                _ => "Tab: cambiar de administrador. Intro: hacerlo. Esc: no.",
+                (0, _) => tr(75, "Tab: to the password. Enter: do it. Esc: no."),
+                (1, true) => tr(76, "Tab: to the password of the new account. Enter: do it. Esc: no."),
+                _ => tr(77, "Tab: change administrator. Enter: do it. Esc: no."),
             }));
-            (v, &[("Intro", "Hacer"), ("Esc", "No")])
+            v
         }
-        Pregunta::Fichero { prog68k, fichero, frase } => {
-            let texto = alloc::format!(
-                "{} quiere cambiar {}, {}. ¿Lo dejas? Lo pide {}.",
-                recortar(prog68k),
-                recortar(fichero),
-                frase,
-                programa
-            );
+        Pregunta::Fichero { prog68k, fichero, clase, caja, .. } => {
+            let que = match *clase {
+                Some("ejec") => tr(78, "an executable program"),
+                Some("icono") => tr(79, "an icon"),
+                Some("guion") => tr(80, "a startup script"),
+                Some("disco") => tr(81, "the boot block of a disk image"),
+                _ => tr(82, "something protected"),
+            };
+            let quien = if *caja { tr(83, "the Amiga box") } else { programa };
+            let texto = trf(84, "{} wants to change {}, {}. Do you allow it? {} asks for it.", &[&recortar(prog68k), &recortar(fichero), &que, &quien]);
             let mut v = partir(fuente, &texto, ancho_texto, 4);
-            v.push(String::from("Contesta con el teclado."));
-            (v, &[("Mayús+S", "Siempre"), ("E", "Esta vez"), ("N", "No")])
+            v.push(String::from(tr(60, "Answer with the keyboard.")));
+            v
         }
     };
     // Rama `cuentas-2`: el aviso de cambiar la contraseña (la última línea), en el color de error.
@@ -1778,7 +1823,7 @@ fn pintar_pregunta(px: &mut [u32], ancho: i32, alto: i32, programa: &str, pregun
     // Rama `cuentas-2`: las tres cajas de cambiar la contraseña, con un punto por letra.
     if let Pregunta::Clave { cajas, foco, .. } = pregunta {
         let y0 = y + 20 * lineas.len() as i32 + 12;
-        for (k, etiqueta) in ["Ahora", "Nueva", "Repítela"].iter().enumerate() {
+        for (k, etiqueta) in [tr(85, "Current"), tr(86, "New"), tr(18, "Repeat it")].iter().enumerate() {
             let yc = y0 + 44 * k as i32;
             fuente.dibujar(&mut l, x, yc + 24, etiqueta, 14, t.sobre_variante_superficie);
             let caja = Rect::new(x + 120, yc, ancho_texto - 120, 36);
@@ -1798,10 +1843,10 @@ fn pintar_pregunta(px: &mut [u32], ancho: i32, alto: i32, programa: &str, pregun
     // La que se teclea, con el borde en el primario.
     if let Pregunta::Tanda { nombre, clave, foco, nueva, .. } = pregunta {
         let y0 = y + 20 * lineas.len() as i32 + 12;
-        let mut cajas = alloc::vec![("Administrador", nombre.borrow().clone(), foco.get() == 0), ("Contraseña", "•".repeat(clave.borrow().chars().count().min(24)), foco.get() == 1)];
+        let mut cajas = alloc::vec![(tr(87, "Administrator"), nombre.borrow().clone(), foco.get() == 0), (tr(21, "Password"), "•".repeat(clave.borrow().chars().count().min(24)), foco.get() == 1)];
         // S6b, rama `cuentas`: la contraseña de la cuenta nueva, también en puntos.
         if let Some((_, otra)) = nueva {
-            cajas.push(("Para la nueva", "•".repeat(otra.borrow().chars().count().min(24)), foco.get() == 2));
+            cajas.push((tr(88, "For the new one"), "•".repeat(otra.borrow().chars().count().min(24)), foco.get() == 2));
         }
         for (k, (etiqueta, valor, activa)) in cajas.iter().enumerate() {
             let yc = y0 + 44 * k as i32;
@@ -1816,33 +1861,113 @@ fn pintar_pregunta(px: &mut [u32], ancho: i32, alto: i32, programa: &str, pregun
     }
     l.soltar_recorte();
     // Las respuestas, abajo a la derecha (24 del borde), 8 entre una y otra: botones tonales de Material (píldoras de
-    // 40 de alto) con la palabra dentro y su tecla destacada (la primera letra, subrayada y en el color primario). Si
-    // la tecla pide Mayúsculas ("Mayús+S"), "Mayús" va pequeño detrás de la palabra, dentro del botón.
+    // 40 de alto) con la palabra dentro y, si se contesta con una letra, su tecla destacada (la primera letra, subrayada y
+    // en el color primario). Si la tecla pide Mayúsculas, "Shift" ("Mayús" en castellano) va pequeño detrás de la palabra,
+    // dentro del botón. Las mismas que mira el bucle de las teclas (`respuestas`).
     let fila = caja.y + caja.h - 24 - 40;
     let mut derecha = caja.x + caja.w - 24;
-    for (tecla, nombre) in respuestas.iter().rev() {
-        let con_mayus = tecla.starts_with("Mayús");
-        let mut letras = nombre.chars();
-        let primera: String = letras.next().map(String::from).unwrap_or_default();
+    let mayus = tr(89, "Shift");
+    for r in respuestas(pregunta).iter().rev() {
+        let (con_letra, con_mayus) = match r.tecla {
+            Pulsa::Letra { mayus } => (true, mayus),
+            _ => (false, false),
+        };
+        let mut letras = r.palabra.chars();
+        let primera: String = if con_letra { letras.next().map(String::from).unwrap_or_default() } else { String::new() };
         let resto: String = letras.collect();
         let mp = medio.medir(&primera, 14);
         let mr = medio.medir(&resto, 14);
-        let mm = medio.medir("Mayús", 11);
+        let mm = medio.medir(mayus, 11);
         let ancho_texto = mp.ancho + mr.ancho + if con_mayus { 6 + mm.ancho } else { 0 };
         let ancho_resp = 24 + ancho_texto + 24;
-        let r = Rect::new(derecha - ancho_resp, fila, ancho_resp, 40);
-        l.redondeado(r, 20, t.contenedor_primario);
-        let x0 = r.x + 24;
-        let y_base = fila + (40 - mp.alto()) / 2 + mp.sube;
-        medio.dibujar(&mut l, x0, y_base, &primera, 14, t.primario);
-        // El subrayado de la tecla, de 2 de grueso, bajo la letra.
-        l.redondeado(Rect::new(x0, fila + 40 / 2 + mp.alto() / 2 + 1, mp.ancho.max(2), 2), 1, t.primario);
+        let rect = Rect::new(derecha - ancho_resp, fila, ancho_resp, 40);
+        l.redondeado(rect, 20, t.contenedor_primario);
+        let x0 = rect.x + 24;
+        // La línea base, la de siempre: la de la letra destacada (o la de la palabra, si no lleva letra).
+        let (alto, sube) = if con_letra { (mp.alto(), mp.sube) } else { (mr.alto(), mr.sube) };
+        let y_base = fila + (40 - alto) / 2 + sube;
+        if con_letra {
+            medio.dibujar(&mut l, x0, y_base, &primera, 14, t.primario);
+            // El subrayado de la tecla, de 2 de grueso, bajo la letra.
+            l.redondeado(Rect::new(x0, fila + 40 / 2 + alto / 2 + 1, mp.ancho.max(2), 2), 1, t.primario);
+        }
         medio.dibujar(&mut l, x0 + mp.ancho, y_base, &resto, 14, t.sobre_contenedor_primario);
         if con_mayus {
             let ym = fila + (40 - mm.alto()) / 2 + mm.sube;
-            medio.dibujar(&mut l, x0 + mp.ancho + mr.ancho + 6, ym, "Mayús", 11, t.sobre_variante_superficie);
+            medio.dibujar(&mut l, x0 + mp.ancho + mr.ancho + 6, ym, mayus, 11, t.sobre_variante_superficie);
         }
-        derecha = r.x - 8;
+        derecha = rect.x - 8;
+    }
+}
+
+/// Cómo se contesta una respuesta: con una letra (la primera de su palabra; con Mayúsculas o sin ellas), con Intro o con
+/// Esc.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pulsa {
+    Letra { mayus: bool },
+    Intro,
+    Esc,
+}
+
+/// Una respuesta de una pregunta: su palabra (del catálogo), cómo se pulsa y lo que contesta (`pf::RESPUESTA_*`).
+/// S53 (decisión del usuario del 2026-12-10): la tecla de una letra es la primera de su palabra en el idioma de quien la
+/// lee: Mayús+Y "Yes", Mayús+A "Always", O "Only this time" y N "No" en inglés; Mayús+S "Sí" y "Siempre", E "Esta vez"
+/// y N "No" en castellano. El sí y el siempre piden Mayúsculas (una letra suelta, tecleando en otra ventana cuando sale
+/// la pregunta, no da un permiso). Lo que se dibuja y lo que vale salen de aquí.
+#[derive(Clone, Copy)]
+struct Respuesta {
+    palabra: &'static str,
+    tecla: Pulsa,
+    da: u32,
+}
+
+/// La primera letra de `palabra`, en mayúscula: su tecla.
+fn letra_de(palabra: &str) -> Option<char> {
+    palabra.chars().next().and_then(|c| c.to_uppercase().next())
+}
+
+/// La tecla de "Detalles" (la D en inglés y en castellano), de su palabra en el catálogo.
+fn letra_detalles() -> char {
+    letra_de(tr(90, "Details")).unwrap_or('D')
+}
+
+/// Si la letra pulsada `ch` es la de `letra` (sin mirar las Mayúsculas).
+fn misma_letra(ch: char, letra: char) -> bool {
+    ch.to_uppercase().next() == Some(letra)
+}
+
+impl Respuesta {
+    /// Si la letra pulsada `ch` la contesta: con Mayúsculas, solo la mayúscula (Mayús y la letra); sin ellas, las dos.
+    fn vale(&self, ch: char) -> bool {
+        let Pulsa::Letra { mayus } = self.tecla else { return false };
+        match letra_de(self.palabra) {
+            Some(l) if mayus => ch == l && ch.to_lowercase().next() != Some(ch),
+            Some(l) => misma_letra(ch, l),
+            None => false,
+        }
+    }
+}
+
+/// Las respuestas de cada pregunta, en el orden en que se ven (de izquierda a derecha).
+fn respuestas(pregunta: &Pregunta) -> alloc::vec::Vec<Respuesta> {
+    let letra = |palabra, mayus, da| Respuesta { palabra, tecla: Pulsa::Letra { mayus }, da };
+    let no = letra(tr(91, "No"), false, pf::RESPUESTA_NO);
+    match pregunta {
+        Pregunta::Servicio(_) | Pregunta::Cambio { .. } => alloc::vec![letra(tr(92, "Yes"), true, pf::RESPUESTA_SIEMPRE), no],
+        Pregunta::Fichero { .. } => alloc::vec![
+            letra(tr(93, "Always"), true, pf::RESPUESTA_SIEMPRE),
+            letra(tr(94, "Only this time"), false, pf::RESPUESTA_ESTA_VEZ),
+            no,
+        ],
+        Pregunta::Codigo { .. } => alloc::vec![Respuesta { palabra: tr(95, "Done"), tecla: Pulsa::Intro, da: pf::RESPUESTA_SIEMPRE }],
+        Pregunta::Clave { .. } => alloc::vec![
+            Respuesta { palabra: tr(96, "Change"), tecla: Pulsa::Intro, da: pf::RESPUESTA_SIEMPRE },
+            Respuesta { palabra: tr(91, "No"), tecla: Pulsa::Esc, da: pf::RESPUESTA_NO },
+        ],
+        Pregunta::Tanda { .. } => alloc::vec![
+            Respuesta { palabra: tr(97, "Do it"), tecla: Pulsa::Intro, da: pf::RESPUESTA_SIEMPRE },
+            Respuesta { palabra: tr(91, "No"), tecla: Pulsa::Esc, da: pf::RESPUESTA_NO },
+        ],
     }
 }
 

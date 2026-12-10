@@ -247,7 +247,7 @@ pub fn principal(o: &mut Orden) -> u64 {
     }
     for (i, a) in acciones[..n].iter().enumerate() {
         let (e, dato) = r.de_cada[i];
-        let frase = tanda::Frase { accion: *a, programa: "", persona: "" };
+        let frase = tanda::Frase::nueva(*a, "", "").traducida(crate::tr);
         match (e, a.nombre()) {
             (0, "create") => di!(o, "{}. {}\n", i + 1, crate::trf(289, "{}: done, number {}; its recovery code was shown in the system window", &[&frase, &dato])),
             (0, _) => di!(o, "{}. {}\n", i + 1, crate::trf(161, "{}: done", &[&frase])),
