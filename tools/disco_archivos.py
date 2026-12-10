@@ -926,6 +926,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
             f"{DASH_VENTANA}/Locale/Catalogs/español/DashVentana.catalog {os.path.getsize(CATALOGO_DASH)}"]),
         "State/Services/dock/ cajón",
         "State/Services/fondo/ cajón",
+        "State/Services/wallpapers/ cajón",
         "State/Services/sesiones/ cajón",
         # S6b, S36: lo concedido ya no va en el cajón de `sesiones`: el de los programas del sistema, en la capa de la
         # máquina (el de las personas, en su Home:Prefs/Permissions, cifrado: lo mira el guion del Shell). Su fichero, aparte.
@@ -1210,7 +1211,7 @@ with tempfile.TemporaryDirectory() as t:
             f.write(open(CATALOGO_DASH, "rb").read())
     # S44, parte 2: los cajones del dock, de la máquina de la caja Amiga, del centro y del fondo, su raíz 0 en `FICHAS`
     # de `inicio` (sin raíz no hay alta), de Ana y vacíos: ya no van encerrados en `C`.
-    for n in ("dock", "caja-maquina", "centro", "fondo", "caja-linux"):
+    for n in ("dock", "caja-maquina", "centro", "fondo", "caja-linux", "wallpapers"):
         os.makedirs(os.path.join(raiz, "State", "Services", n))
         os.chmod(os.path.join(raiz, "State", "Services", n), 0o700)
     # U6: el cajón de `sesiones` (S6b: `State:Services/<nombre>`), suyo (usuario 1) y de nadie más.

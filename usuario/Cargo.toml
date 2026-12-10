@@ -291,6 +291,13 @@ path = "src/bin/fondo.rs"
 test = false
 required-features = ["ventanas"]
 
+# S57: el selector de fondos (Amiga+W).
+[[bin]]
+name = "wallpapers"
+path = "src/bin/wallpapers.rs"
+test = false
+required-features = ["ventanas"]
+
 [[bin]]
 name = "selector"
 path = "src/bin/selector.rs"

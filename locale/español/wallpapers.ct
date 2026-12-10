@@ -1,0 +1,136 @@
+## version $VER: wallpapers.catalog 1.0 (10.12.2026)
+## language español
+## codeset 106
+;
+MSG_1
+rojo
+; red
+MSG_2
+naranja
+; orange
+MSG_3
+amarillo
+; yellow
+MSG_4
+lima
+; lime
+MSG_5
+verde
+; green
+MSG_6
+verde primavera
+; spring green
+MSG_7
+cian
+; cyan
+MSG_8
+celeste
+; azure
+MSG_9
+azul
+; blue
+MSG_10
+violeta
+; violet
+MSG_11
+magenta
+; magenta
+MSG_12
+rosa
+; rose
+MSG_13
+gris
+; grey
+MSG_14
+Fondos
+; Wallpapers
+MSG_15
+Franjas
+; Strips
+MSG_16
+Cuadrícula
+; Grid
+MSG_17
+Panal
+; Honeycomb
+MSG_18
+Al azar (R)
+; Random (R)
+MSG_19
+Teclea para buscar
+; Type to search
+MSG_20
+Todas las carpetas
+; All folders
+MSG_21
+Home
+; Home
+MSG_22
+Sistema
+; System
+MSG_23
+Animado
+; Animated
+MSG_24
+Todos los tipos
+; All types
+MSG_25
+Imágenes
+; Pictures
+MSG_26
+Cualquier fecha
+; Any date
+MSG_27
+Esta semana
+; This week
+MSG_28
+Este mes
+; This month
+MSG_29
+Este año
+; This year
+MSG_30
+Por nombre
+; By name
+MSG_31
+Por color
+; By colour
+MSG_32
+Los más nuevos
+; Newest first
+MSG_33
+★ Favoritos
+; ★ Favourites
+MSG_34
+Llena la pantalla
+; Fills the screen
+MSG_35
+Pase: no
+; Slideshow: off
+MSG_36
+Pase: cada {} min
+; Slideshow: every {} min
+MSG_37
+Al azar
+; Shuffled
+MSG_38
+En orden
+; In order
+MSG_39
+De la carpeta
+; From the folder
+MSG_40
+De los favoritos
+; From favourites
+MSG_41
+De este filtro
+; From this filter
+MSG_42
+Uno en cada pantalla
+; Each screen its own
+MSG_43
+Intro se lo queda · Mayús+Intro: todas las pantallas · Esc vuelve · Tab: vista · F: favorito · R: al azar
+; Enter keeps it · Shift+Enter: every screen · Esc goes back · Tab: view · F: favourite · R: random
+MSG_44
+Ningún fondo pasa el filtro
+; No wallpaper matches

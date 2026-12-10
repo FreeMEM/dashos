@@ -54,6 +54,9 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     // C3: el fondo de escritorio, para leer las imágenes y su ajuste. S44, parte 2c: como el centro, un cajón suyo vacío;
     // los fondos, de `SYS:Wallpapers` y del `Home:` que le da `sesiones` al entrar; su ajuste, de `ENV:`.
     ("fondo", 1000, 1000, 0, "State/Services/fondo"),
+    // S57: el selector de fondos, igual: un cajón suyo vacío; los fondos y su `Home:Apps/wallpapers` (miniaturas e
+    // índice), del `Home:` que le da `sesiones` al entrar.
+    ("wallpapers", 1000, 1000, 0, "State/Services/wallpapers"),
     // S10: el Workbench, de Ana (1000), con el derecho de repartir, como el selector: al empezar se cede a sí mismo el
     // disco solo para leer (raíz 1, "Sistema") y `C` para leer y escribir (raíz 2, "Home" provisional), y solo va por
     // ellas.
@@ -116,6 +119,8 @@ const RAICES_DE_MAS: &[(&str, u8, u8, &str)] = &[
     ("dock", 1, 4, ""),
     // Rama `fondos`: el fondo de escritorio, igual: los fondos del sistema (`SYS:Wallpapers`), solo para leer.
     ("fondo", 1, 4, ""),
+    // S57: y el selector de fondos.
+    ("wallpapers", 1, 4, ""),
     // M7: la máquina entera, igual: `SYS:Prefs/Env-Archive` (lo de fábrica de `ENVARC:`), solo para leer.
     ("caja-maquina", 1, 4, ""),
     // S56, paso 1a: la ventana "Instalar DashOS", igual: `LOCALE:` y lo de fábrica de `ENVARC:`, solo para leer.
@@ -598,6 +603,9 @@ fn principal() -> u64 {
             // (8 MB cada una a 1920 × 1080); la herramienta de fondos (su capa, 4,5 MB, y sus miniaturas), y un PNG a
             // medio leer (hasta una foto 4K, 33 MB, en el montón).
             "fondo" => 96 << 20,
+            // S57: el selector de fondos: su capa (8 MB a 1920 × 1080 de ancho y algo más de la mitad de alto, 4,5),
+            // hasta 72 miniaturas en memoria (330 KB cada una) y, en su hilo, un PNG a medio leer (hasta 33 MB).
+            "wallpapers" => 96 << 20,
             // El explorador: sus ventanas (3 MB cada una a 1100 × 720, 8 maximizada en Full HD), las fuentes, un PNG a
             // medio decodificar (hasta 1,5 Mpx) y 64 miniaturas. El Workbench, desde que los cajones los abre el
             // explorador, solo pinta los iconos y la Información: 16, lo de siempre.
