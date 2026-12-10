@@ -7,7 +7,8 @@
 //! canal "fondo" (el centro de control) lo recoge un hilo aparte, que toca la puerta de la conexión para despertarlo.
 //! El centro, tras guardar `Desktop/monitor`, se lo dice al fondo ("monitor"), y el panel relee sus ajustes.
 //!
-//! Lo que enseña (Material 3, con los colores del tema y Roboto): la hora y la fecha, la CPU por núcleo con el historial
+//! Lo que enseña (Material 3, con los colores del tema y Roboto): la hora y la fecha (en la zona horaria del sistema, la
+//! de la barra: `SYS:Prefs/timezone`), la CPU por núcleo con el historial
 //! de la máquina, la memoria, los seis procesos que más gastan (las cajas, con su pastilla 68K o LINUX), los discos y
 //! la red. Lo que sale de otros procesos lo da `sesiones` (`MONITOR`), con su privacidad.
 //!
@@ -23,6 +24,7 @@ use alloc::vec::Vec;
 use dashos::println;
 use dashos::protocolo::archivos as a;
 use dashos::protocolo::sesiones as s;
+use dashos::zona;
 use kit::lienzo::{Color, Lienzo, Rect};
 use kit::tema::{con_opacidad, Tema};
 use kit::texto::Fuente;
@@ -418,7 +420,7 @@ fn leer_ajustes() -> Ajustes {
 }
 
 /// Mide: núcleos, memoria, procesos (por `sesiones`), red y, si toca, discos.
-fn medir(d: &mut Datos, disco: &mut u64) {
+fn medir(d: &mut Datos, disco: &mut u64, zona_de_ahora: &zona::Zona) {
     let ahora = dashos::ahora_us();
     let presentes = dashos::medir(14, 0).max(0) as u64;
     let ociosos: [Option<u64>; monitor::MAX_NUCLEOS] = core::array::from_fn(|n| {
@@ -473,7 +475,32 @@ fn medir(d: &mut Datos, disco: &mut u64) {
         }
     }
     let ns = dashos::hora_ns();
-    d.hora = (ns > 0).then(|| reloj::fecha(ns));
+    d.hora = (ns > 0).then(|| reloj::fecha(zona::local_ns(zona_de_ahora, ns)));
+}
+
+/// La zona horaria del sistema, como la barra: `Prefs/timezone` del disco del sistema (por la raíz 1, `SYS:`), con
+/// `zona::de_fichero`. UTC si no hay fichero o no se entiende.
+fn leer_zona() -> &'static zona::Zona {
+    let z = con_archivos(|lect| {
+        let (e, asa, tam, _) = archivos_pedir(lect, a::BUSCAR, 1, 0, 0, "Prefs/timezone");
+        if e != a::BIEN {
+            return None;
+        }
+        let (e, _, leidos, _) = archivos_pedir(lect, a::LEER, asa, 0, tam.min(64), "");
+        // SAFETY: la ventana de `archivos` está proyectada en `VA_ARCHIVOS_PANEL` mientras dura `con_archivos`, y
+        // `LEER` deja ahí lo leído (64 bytes como mucho).
+        let z = (e == a::BIEN).then(|| zona::de_fichero(unsafe { core::slice::from_raw_parts(VA_ARCHIVOS_PANEL as *const u8, (leidos as usize).min(64)) })).flatten();
+        archivos_pedir(lect, a::CERRAR, asa, 0, 0, "");
+        z
+    })
+    .flatten();
+    match z {
+        Some(z) => z,
+        None => {
+            println!("  [fondo] panel: sin zona horaria en SYS:Prefs/timezone; la hora va en UTC");
+            &zona::UTC
+        }
+    }
 }
 
 /// El panel: sus ajustes, lo medido y su superficie. Lo mueve el bucle principal de `fondo`.
@@ -494,6 +521,8 @@ pub struct Panel {
     siguiente: u64,
     gasto_desde: (u64, i64),
     md: Medidas,
+    /// La zona horaria del reloj (la de la barra: `SYS:Prefs/timezone`).
+    zona: &'static zona::Zona,
     /// fondo-coste: una huella de cada fila de lo último que se dio, para dañar solo las que cambian.
     filas: Vec<u64>,
 }
@@ -517,6 +546,7 @@ impl Panel {
             siguiente: 0,
             gasto_desde: (dashos::ahora_us(), dashos::cpu_tiempo(0).max(0)),
             md: medidas(0),
+            zona: leer_zona(),
             filas: Vec::new(),
         }
     }
@@ -531,6 +561,7 @@ impl Panel {
     /// Los ajustes nuevos (el centro guardó `Desktop/monitor`).
     pub fn releer(&mut self) {
         self.aj = leer_ajustes();
+        self.zona = leer_zona();
         println!("  [fondo] panel: ajustes nuevos: {}", self.aj.escribir().replace('\n', "; "));
         self.siguiente = 0;
     }
@@ -600,7 +631,7 @@ impl Panel {
         crate::poner_idioma();
         self.md = medidas(pantalla.0);
         let md = self.md;
-        medir(&mut self.d, &mut self.disco);
+        medir(&mut self.d, &mut self.disco, self.zona);
         self.visto = que_quepa(&self.aj, &self.d, md, pantalla.1);
         let h = alto(&self.visto, &self.d, md);
         let mut e = Escritor::new();
