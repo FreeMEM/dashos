@@ -273,7 +273,9 @@ persona (`guardian` no tiene servicio de archivos; la barra solo ve `Programs/` 
 del sistema) que tenga `SYS:Locale/Catalogs/<idioma>/<nombre>.catalog`, y lo da en un objeto de memoria; si es el que
 ya tiene, no lo lee; y recuerda lo elegido por catálogo mientras sigue la misma persona delante (hasta 60 s, o
 hasta que alguien guarda un `Sys/locale`), así que pedirlo otra vez no mira el disco. Lo pide cada programa al arrancar y cada 5 s (la barra, el dock, el panel rápido), cada vez que
-enseña la pantalla (`guardian`) o antes de pintar (el panel de `fondo`). Hecho:
+enseña la pantalla (`guardian`) o antes de pintar (el panel de `fondo`). No se queda esperando: si `sesiones` tarda (está
+comprobando una contraseña, por ejemplo), la respuesta se recoge la vez siguiente; esperarla 3 s hacía que el
+compositor soltara a `fondo` por no leer sus eventos (arranque-x86). Hecho:
 
 - La barra (catálogo `barra`): el lanzador, los avisos (los emergentes y el centro), el monitor de procesos, el Dash
   del reloj y los nombres de los días y los meses de la fecha (`barra_config::Nombres`; de serie, en inglés).

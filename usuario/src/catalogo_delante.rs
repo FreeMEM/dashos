@@ -5,10 +5,14 @@
 //!
 //! Pide dos catálogos: el del kit (los textos comunes de la interfaz) y el del programa, cada uno en su `Puesto`. Sin
 //! catálogo (el idioma de serie, o no hay), el texto de siempre, en inglés.
+//!
+//! No se queda esperando a `sesiones`: si no contesta enseguida (está con otra cosa larga, como comprobar una
+//! contraseña), la respuesta se recoge en la siguiente vez que se pide. Así quien lo pide sigue leyendo sus eventos y
+//! el compositor no lo suelta.
 
 use alloc::string::String;
 use dashos::protocolo::sesiones as s;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use kit::idioma::{Catalogo, Pedido, Puesto};
 
 /// Lo que se pidió la última vez: el idioma de cada catálogo (vacío, aún nada). Sin montón ni cerrojos, para poder ir en
@@ -54,18 +58,27 @@ impl Delante {
     }
 }
 
-/// Un nombre de idioma de hasta `MAX_IDIOMA_CATALOGO` bytes, en palabras atómicas (lo que sobra, a 0).
+/// Un nombre de idioma de hasta `MAX_IDIOMA_CATALOGO` bytes, en palabras atómicas (lo que sobra, a 0); y el canal de una
+/// respuesta de `sesiones` que aún no llegó (0: ninguna).
 #[derive(Default)]
-struct Guardado([AtomicU64; s::MAX_IDIOMA_CATALOGO / 8]);
+struct Guardado {
+    nombre: [AtomicU64; s::MAX_IDIOMA_CATALOGO / 8],
+    pendiente: AtomicU32,
+    pedido: AtomicU32,
+}
+
+/// Lo que se espera a `sesiones` la primera vez (sin idioma aún: que la primera pantalla salga ya en el suyo) y las demás.
+const ESPERA_PRIMERA_US: u64 = 1_000_000;
+const ESPERA_US: u64 = 30_000;
 
 impl Guardado {
     const fn nuevo() -> Self {
-        Guardado([const { AtomicU64::new(0) }; s::MAX_IDIOMA_CATALOGO / 8])
+        Guardado { nombre: [const { AtomicU64::new(0) }; s::MAX_IDIOMA_CATALOGO / 8], pendiente: AtomicU32::new(0), pedido: AtomicU32::new(0) }
     }
 
     fn leer(&self) -> String {
         let mut b = [0u8; s::MAX_IDIOMA_CATALOGO];
-        for (k, w) in self.0.iter().enumerate() {
+        for (k, w) in self.nombre.iter().enumerate() {
             b[8 * k..8 * k + 8].copy_from_slice(&w.load(Ordering::Relaxed).to_le_bytes());
         }
         let n = b.iter().position(|&c| c == 0).unwrap_or(b.len());
@@ -76,14 +89,20 @@ impl Guardado {
         let mut b = [0u8; s::MAX_IDIOMA_CATALOGO];
         let n = t.len().min(b.len());
         b[..n].copy_from_slice(&t.as_bytes()[..n]);
-        for (k, w) in self.0.iter().enumerate() {
+        for (k, w) in self.nombre.iter().enumerate() {
             w.store(u64::from_le_bytes(b[8 * k..8 * k + 8].try_into().unwrap()), Ordering::Relaxed);
         }
     }
 }
 
-/// `Some(catálogo o ninguno)` si cambió el idioma (y lo deja en `idioma`); `None` si es el mismo o `sesiones` no contesta.
+/// `Some(catálogo o ninguno)` si cambió el idioma (y lo deja en `guardado`); `None` si es el mismo, si `sesiones` no
+/// contesta o si aún no ha contestado (se recoge la próxima vez).
 fn pedir(sesiones: u32, va: usize, (nombre, version): (&str, u32), guardado: &Guardado) -> Option<Option<Catalogo>> {
+    // Una respuesta de antes: si ya llegó, esa; si no, se sigue esperando sin pedir otra.
+    let antes = guardado.pendiente.load(Ordering::Relaxed);
+    if antes != 0 {
+        return recoger(antes, 1, va, (nombre, version), guardado);
+    }
     let idioma = guardado.leer();
     if nombre.len() > s::MAX_NOMBRE_CATALOGO {
         return None;
@@ -96,9 +115,25 @@ fn pedir(sesiones: u32, va: usize, (nombre, version): (&str, u32), guardado: &Gu
     m[o..o + 4].copy_from_slice(&(idioma.len() as u32).to_le_bytes());
     m[o + 4..o + 4 + idioma.len()].copy_from_slice(idioma.as_bytes());
     let (lectura, suyo) = dashos::canal_crear();
+    if dashos::canal_escribir(sesiones, &m, &[suyo]) != 0 {
+        dashos::cerrar(suyo);
+        dashos::cerrar(lectura);
+        return None;
+    }
+    let espera = if guardado.pedido.swap(1, Ordering::Relaxed) == 0 { ESPERA_PRIMERA_US } else { ESPERA_US };
+    recoger(lectura, espera, va, (nombre, version), guardado)
+}
+
+/// Lee la respuesta de `sesiones` por `lectura`, esperando como mucho `plazo_us`. Si no llega, deja `lectura` pendiente.
+fn recoger(lectura: u32, plazo_us: u64, va: usize, (nombre, version): (&str, u32), guardado: &Guardado) -> Option<Option<Catalogo>> {
     let mut r = [0u8; s::LARGO_CATALOGO_DELANTE];
     let mut ll = [0u32; 1];
-    let (n, k, _) = if dashos::canal_escribir(sesiones, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 3_000_000) } else { (-1, 0, 0) };
+    let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut ll, plazo_us);
+    if n == dashos::E_PLAZO {
+        guardado.pendiente.store(lectura, Ordering::Relaxed);
+        return None;
+    }
+    guardado.pendiente.store(0, Ordering::Relaxed);
     dashos::cerrar(lectura);
     let suelta = |k: usize| {
         if k == 1 {
