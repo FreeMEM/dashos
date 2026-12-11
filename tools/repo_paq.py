@@ -248,7 +248,7 @@ def amiga(salida, exe):
     `caja/pruebas68k/paqhola.exe`) en su cajón `PaqHola`, con un LEEME al lado que lee de PROGDIR:."""
     leeme = b"Hola: lo trajo Paq\n"
     readme_ = (f"Format: 2\nName: paqhola\nVersion: 1.0\nArchitecture: {AMIGA}\nInstall: drawer PaqHola\n"
-               f"Run: PaqHola/PaqHola\nShort: Hola desde Paq, un programa Amiga de prueba\n\n"
+               f"Run: PaqHola/PaqHola\nShort: Hola desde Paq, programa Amiga\n\n"
                f"Un programa Amiga de las pruebas de Paq: abre una ventana en la caja Amiga.\n").encode()
     escribir(salida, tar([
         ("PaqHola", None, 0o755, None),
