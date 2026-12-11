@@ -1,0 +1,155 @@
+# Bucle de uso: DashOS probado como lo usaría una persona
+
+Lo pidió el usuario el 2026-12-11. Se prueba DashOS de x86 (la imagen de usar con la caja Linux) como un usuario:
+programas nativos, de Amiga y de Linux; ficheros entre ellos; instalar con Hangar, Paq y pacman; ventanas, escritorios
+y todas las opciones de Ajustes. Lo que chirría o falla se apunta en la bitácora y se arregla (rama propia, prueba, PR
+y a main en cuanto pase).
+
+## Cómo se prueba
+
+La imagen: `make -C kernel x86-uso-imagen target/nvme-x86.img` y el disco de la caja Linux,
+`DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 python3 tools/caja_linux_invitado.py disco-x86 kernel/target/nvme-x86.img
+kernel/target/disco-x86-linux.img`. Luego el guion de x86 en modo interactivo, sin ventana y con QMP:
+
+```sh
+mkfifo T
+DISCO=$PWD/kernel/target/disco-x86-linux.img MEMORIA=4G INTERACTIVO=$PWD/T \
+  python3 tools/guion_caja_x86.py CARPETA entrar
+echo "lanza Hangar" > T; echo "captura 1-hangar" > T   # y se mira CARPETA/1-hangar.png
+```
+
+Se prueba a 2560x1440 (`PANTALLA=2560x1440`), la resolución de los monitores del usuario (lo pidió el 2026-12-11).
+
+Los pasos, en la cabecera de `tools/guion_caja_x86.py`. Lo que dice el sistema, en `kernel/target/x86-uso/serie.txt`.
+Cada captura se mira como la miraría quien lo usa: textos cortados, cosas solapadas, idioma mezclado, algo que no
+responde, lo que tarda, lo que no se entiende. Y a nivel visual (lo pidió el usuario, 2026-12-11): que ningún control
+quede tapado, cortado o fuera de la ventana, que nada salga raro (colores, bordes, sombras, alineación, letras), en
+claro y en oscuro, con ventanas pequeñas y maximizadas.
+
+## Lo que se puede hacer
+
+Cada fila es una dimensión. Una combinación toma una cosa de varias filas (por ejemplo: "Amiga" × "abrir un fichero
+de Linux" × "en el espacio 2" × "tema oscuro"). Con estas filas salen miles; cada vuelta prueba unas cuantas que no se
+hayan probado y las apunta en la bitácora con su código (A1×F3×E2...).
+
+### P. Programas
+
+- P1 nativos: Shell, Hangar, Exchange, Ajustes (centro), explorador, Workbench, mezclador (Sonido), lanzador de la
+  barra, selector de fondos, panel rápido, dock, avisos, monitor del sistema.
+- P2 Amiga (caja Amiga): HippoPlayer, ProTracker, el Workbench de AmigaOS, Shell de AmigaOS, Hangar(68K), programas de
+  Packages:Amiga instalados con Paq (amisnip, lupa, skinpatch...), demos y juegos de un ADF.
+- P3 Linux (caja Linux): foot, Firefox, programas de GTK, los instalados con pacman.
+- P4 Dash: programas con ventana de kit-c (titanforce, dash-ventana).
+
+### A. Abrir y cerrar
+
+- A1 desde el lanzador de la barra (buscar por nombre).
+- A2 desde el dock (fijado y no fijado; clic, clic central, derecho).
+- A3 desde el explorador o el Workbench (doble clic en el icono).
+- A4 desde el Shell (la orden, con y sin RUN).
+- A5 cerrar con la X de la barra de la ventana, con Super+Q o con el menú del dock; cerrar un programa colgado.
+- A6 abrir dos veces el mismo programa.
+
+### F. Ficheros
+
+- F1 crear, renombrar, copiar, mover y borrar en el explorador (arrastrar, menús, teclas).
+- F2 los mismos en el Shell (Copy, Rename, Delete, MakeDir, List).
+- F3 de Home: a la caja Linux (~/Home) y al revés.
+- F4 de Home: a la caja Amiga (sus volúmenes) y al revés.
+- F5 abrir con su programa (un .mod en HippoPlayer, una imagen, un texto) desde cada caja.
+- F6 RAM:, Work:, SYS: (solo lectura: que lo diga bien), Packages:.
+- F7 arrastrar un fichero de una ventana de una caja a otra (S46).
+- F8 copiar y pegar texto entre programas nativos, Amiga y Linux (portapapeles).
+
+### I. Instalar
+
+- I1 Hangar: buscar, instalar solo para mí, para todos (con la clave), quitar, actualizar; las tres vistas.
+- I2 Paq desde el Shell: update, search, install, remove, upgrade, info; --home.
+- I3 Amiga con Paq (Packages:Amiga) y que se vea y se abra en la caja Amiga.
+- I4 Linux con pacman en foot (sudo con la clave de admin de DashOS) y que salga en el lanzador y el dock.
+- I5 sin red, con la red cortada a medias, con un paquete que no existe.
+
+### V. Ventanas y escritorios
+
+- V1 mover, redimensionar, maximizar, minimizar, cerrar (por la barra y los bordes).
+- V2 mosaico (Super+Alt+T), ventanas nuevas en mosaico o flotantes.
+- V3 espacios: Super+1..9, Super+Mayús+1..9 (llevar la ventana), con ventanas de cada caja.
+- V4 traer al frente con clic, ClickToFront y AutoPoint (Exchange).
+- V5 pantalla completa y ventanas Amiga ampliadas (1x, 2x, 3x).
+- V6 dos pantallas (DASHOS-1 y DASHOS-2) y llevar ventanas de una a otra.
+
+### S. Ajustes (centro de control), cada sección y cada opción
+
+- S1 Permisos. S2 Seguridad. S3 Discos. S4 Pantallas. S5 Apariencia (claro/oscuro, acentos, paleta del fondo,
+  aspecto de los programas de las cajas, escala Amiga, memoria Amiga, tope Linux, cursor y su tamaño).
+- S6 Monitor del sistema. S7 Escritorio (fondos, paneles). S8 Acerca de. S9 Cuentas. S10 Barra. S11 Avisos.
+- S12 Centro de control (panel rápido). S13 Dock (sitio, pantallas, estilo, esconderse, clic central). S14 Sonido.
+- S15 Caja Amiga. S16 Ventanas. S17 Efectos.
+- Cada opción: cambiarla, ver que se aplica en el acto, salir y entrar (que se guarda), y en la otra cuenta (Carla)
+  que no se cuela.
+
+### C. Iconos y tooltypes
+
+- C1 los iconos del Workbench y del explorador (estilos de iconos, tamaños, de Amiga y nativos).
+- C2 tooltypes de un .info (ProTracker con RTG=WINDOW, cambiar uno y que se aplique).
+- C3 los iconos de los programas de Linux en el lanzador y el dock.
+
+### U. Cuentas y sesiones
+
+- U1 entrar como Ana y como Carla; bloquear y volver; cambiar de usuario con programas abiertos.
+- U2 permisos que pregunta el guardián (red, ficheros) y sus respuestas.
+- U3 apagar y reiniciar desde el panel.
+
+### X. Estados que se cruzan con todo
+
+- X1 tema claro / oscuro. X2 idioma inglés / castellano. X3 1920x1080 / 1280x720. X4 con mucha carga (Firefox y
+  una demo Amiga a la vez). X5 con la caja Linux apagada o aún arrancando.
+
+## Al final: el vídeo de la demo
+
+Lo pidió el usuario el 2026-12-11, para cuando el bucle deje el sistema fino. Un vídeo para presentar DashOS que haga
+que la gente quiera instalarlo ("traer el software de Amiga a 2026 como se merece"): música electrónica épica, letras
+grandes que entran con destellos y efectos, ritmo de demo. Lo que enseña:
+
+- programas y juegos Amiga de Coffin (`~/Descargas/Telegram Desktop/coffin_r65_32GB.7z.*`, fuera de git);
+- programas de Linux (VS Code, LibreOffice, Firefox) y de DashOS (Forja, Hangar, el Shell, Ajustes);
+- el Shell con la potencia de zsh y oh-my-zsh (en la caja Linux);
+- los temas claro y oscuro, las animaciones y efectos de las ventanas, los escritorios;
+- lo que se configura del escritorio (dock, barra, paneles, fondos, cursores, efectos);
+- que funciona en x86 y en ARM.
+
+Antes de hacerlo: la música tiene que poderse usar (con licencia libre o hecha por nosotros), y se pregunta al usuario
+antes de bajar nada y antes de publicar el vídeo.
+
+## Bitácora
+
+Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chirrió y qué se hizo.
+
+- 2026-12-11. A1×P1 (Hangar): salía sin barra de ventana, sin moverse ni cerrarse; Exchange igual. Arreglado (#186):
+  piden la barra del compositor, como el Shell.
+- 2026-12-11, vuelta 1 (rama uso-1). Probado: A1×P1 (Shell, Hangar, Ajustes), A1×P3 (foot), A2×P2 (HippoPlayer),
+  F2+F3 (fichero del Shell a Linux y al revés), I1 (Hangar, Amiga), V3 (HippoPlayer al espacio 2), A5 (Super+Q),
+  S5×X1 (modo oscuro en el acto). Arreglado:
+  - abrir algo desde el lanzador con otra ventana delante dejaba el teclado en la de detrás (lo tecleado en el
+    lanzador contaba como escribir en otro programa; `wayland/src/escena.rs`, con su prueba). Solo la barra: lo
+    tecleado en `guardian` sigue contando (si no, la prueba del desplegable de `arranque-x86` fallaba);
+  - en el dock, los programas de las cajas (fijados o no) no llevaban el punto de abierto ni el latido al abrirse;
+  - la terminal de Linux se abría en `~/Home`, donde no se puede escribir: ahora en `~/Home/Linux`;
+  - el lanzador ofrecía el Hangar de 68k (decidido en S47 que no);
+  - la barra se quedaba en UTC a ratos (pedía la zona antes de que el servicio de archivos contestara);
+  - Hangar instalaba los Amiga "solo para mí" de serie, y Paq no sabe: ahora van para todos, con la clave;
+  - Hangar enseñaba 4 programas Amiga que no se podían instalar: eran `.lha` con una dirección que no lo dice (las que
+    se suben a Hangar). Ahora se esconden los que no tienen copia `.paq`/`.tar.gz`; hoy son todos los del índice
+    Amiga de Hangar.
+  Pendiente (apuntado, no arreglado):
+  - `Work:` sigue en el panel de discos, el explorador y `SYS:` (S47, tarea 3, por hacer);
+  - los programas de DashOS no tienen icono (la inicial en el dock y el lanzador);
+  - los tamaños: el explorador cuenta en MB de 1000 ("120.5 MB") y el panel de discos en los de 1024 ("115 MB"), y
+    el panel del escritorio usa coma decimal aunque el sistema esté en inglés;
+  - las carpetas de Linux (`Documentos`, `Imágenes`...) en castellano, las de `Home:` en inglés;
+  - Hangar (el servidor, sesión de Dash "hangar-sistema"): las direcciones de bajada deberían llevar el nombre del
+    fichero, para saber su formato;
+  - `List` de `SYS:` (solo lectura) enseña `---rwed` en todo.
+  Para la vuelta 2 (lo contó el usuario): Tachyon (68k) no encaja en la ventana de DashOS, sus botones salen mal, no
+  carga https://freemem.space y no se cierra; en HippoPlayer, los botones del selector de ficheros salen mal
+  (¿GadTools, MUI o el pintado de la caja?). Y probar a 2560x1440.
