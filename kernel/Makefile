@@ -1419,6 +1419,50 @@ prueba-hangar-x86: x86-uso-imagen $(DISCO_X86)
 	@if grep -n "Error:\|MAL" $(HANGAR)/guion/serie.txt | grep "\[hangar\]\|\[paq\]"; then echo "MAL: errores de Paq"; exit 1; fi
 	@echo "prueba-hangar-x86: bien"
 
+# S48 (lo pidió el usuario): los mundos de Linux en Paq, de punta a punta, en la imagen de usar de x86 con la caja Linux
+# (Arch con Flatpak; el kernel y el disco de Arch, de LINUX_X86_PAQ, hechos con `DASHOS_CAJA_ARQ=x86_64
+# DASHOS_CAJA_APPS=1 DASHOS_CAJA_LINUX_CACHE=<su carpeta> tools/caja_linux_invitado.py preparar-arch`; fuera de git).
+# Necesita Internet: el invitado baja de Arch y de Flathub. Dos arranques con el mismo disco:
+# 1. Ana, en un Shell hijo con LOG: buscar en los tres mundos, instalar de Flathub y de Arch sin decir de dónde, la
+#    lista, poner al día (con la instantánea), instalar sl y volver (con Linux en marcha: al arrancar otra vez).
+# 2. La caja vuelve al arrancar; minitext y cowsay siguen, sl no.
+# Lo esperado, en pruebas/paq_linux_x86.txt; la serie y las capturas, en target/paq-linux/arranque-N/.
+LINUX_X86_PAQ ?= $(HOME)/.cache/dashos-caja-linux-x86-paq/bzImage-arch
+PAQ_LINUX := target/paq-linux
+PAQ_LINUX_SH := teclea SYS:System/Shell LOG COMMAND paq
+PAQ_LINUX_PASOS_1 := entrar shell \
+	"$(PAQ_LINUX_SH) search calculator" "tecla ret" "hasta \(Flathub\) 600" "espera 5" "captura 1-buscar" \
+	"$(PAQ_LINUX_SH) install minitext" "tecla ret" "tanda 300 clave de Ana" "hasta Done: io.github|\[shell\] Error 1200" "espera 3" "captura 2-flathub" \
+	"$(PAQ_LINUX_SH) install cowsay" "tecla ret" "tanda 300 clave de Ana" "hasta Done: cowsay|\[shell\] Error 600" "espera 3" "captura 3-arch" \
+	"$(PAQ_LINUX_SH) list" "tecla ret" "hasta Flathub, in the Linux box 60" "espera 3" "captura 4-lista" \
+	"$(PAQ_LINUX_SH) upgrade" "tecla ret" "tanda 300 clave de Ana" "hasta Arch is up to date|Syu failed|\[shell\] Error 2400" "espera 3" "captura 5-al-dia" \
+	"$(PAQ_LINUX_SH) install --linux sl" "tecla ret" "tanda 300 clave de Ana" "hasta Done: sl|\[shell\] Error 600" \
+	"$(PAQ_LINUX_SH) rollback --linux" "tecla ret" "tanda 120 clave de Ana" "hasta goes back the next|go back|\[shell\] Error 120" "espera 3" "captura 6-volver" apagar
+PAQ_LINUX_PASOS_2 := entrar "hasta Arch tiene .* paquetes 600" shell \
+	"$(PAQ_LINUX_SH) list" "tecla ret" "hasta Flathub, in the Linux box 60" "espera 3" "captura 7-tras-volver" apagar
+prueba-paq-linux-x86: LINUX_X86 = $(LINUX_X86_PAQ)
+prueba-paq-linux-x86: export DASHOS_CAJA_LINUX_MB = 1536
+prueba-paq-linux-x86: export DASHOS_ICONOS_LINUX = $(dir $(LINUX_X86_PAQ))iconos
+prueba-paq-linux-x86: x86-uso-imagen $(DISCO_X86)
+	@test -f "$(LINUX_X86_PAQ)" || { echo "Falta el kernel de la caja (LINUX_X86_PAQ=$(LINUX_X86_PAQ))"; exit 1; }
+	mkdir -p $(PAQ_LINUX)
+	DASHOS_CAJA_ARQ=x86_64 DASHOS_CAJA_APPS=1 DASHOS_CAJA_LINUX_CACHE=$(patsubst %/,%,$(dir $(LINUX_X86_PAQ))) \
+	    python3 ../tools/caja_linux_invitado.py disco-x86 $(DISCO_X86) $(PAQ_LINUX)/disco.img
+	R=0; for n in 1 2; do \
+	    mkdir -p $(PAQ_LINUX)/arranque-$$n && : > $(PAQ_LINUX)/arranque-$$n/serie.txt; \
+	    case $$n in 1) P='$(PAQ_LINUX_PASOS_1)';; 2) P='$(PAQ_LINUX_PASOS_2)';; esac; \
+	    eval "set -- $$P"; \
+	    MEMORIA=4G DISCO=$(abspath $(PAQ_LINUX)/disco.img) python3 ../tools/guion_caja_x86.py $(PAQ_LINUX)/arranque-$$n "$$@" || { R=1; break; }; \
+	    cp --reflink=auto --sparse=always target/x86-uso/disco.img $(PAQ_LINUX)/disco.img || { R=1; break; }; \
+	done; exit $$R
+	@for n in 1 2; do \
+		grep "^$$n|" pruebas/paq_linux_x86.txt | cut -c3- | while IFS= read -r l; do \
+			case "$$l" in "!"*) ! grep -qF -- "$${l#!}" $(PAQ_LINUX)/arranque-$$n/serie.txt || { echo "SOBRA en el arranque $$n: $${l#!}"; exit 1; };; \
+			*) grep -qF -- "$$l" $(PAQ_LINUX)/arranque-$$n/serie.txt || { echo "FALTA en el arranque $$n: $$l"; exit 1; };; esac; \
+		done || exit 1; \
+	done
+	@echo "prueba-paq-linux-x86: bien"
+
 # Paq-sistema (S8, S14; `make -C kernel prueba-sistema-x86`): la imagen de SYS: firmada, de punta a punta, en la imagen
 # de usar de x86, con el mismo disco en cinco arranques seguidos (`tools/guion_caja_x86.py`; entre uno y otro, el disco
 # que dejó el anterior). El disco lleva la imagen 1 (`tools/imagen_sys.py`, con la clave de pruebas de la imagen) y un
