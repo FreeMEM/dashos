@@ -699,6 +699,8 @@ fn camino_icono(e: &Entrada) -> Option<String> {
             let base = match vol {
                 v if v.eq_ignore_ascii_case("AmigaOS") => "Amiga/AmigaOS/",
                 v if v.eq_ignore_ascii_case("SYS") => "",
+                // S48, punto 7: los de Paq (`Packages:Amiga/...`).
+                v if v.eq_ignore_ascii_case("Packages") => "Packages/",
                 _ => return None,
             };
             Some(alloc::format!("{}{}.info", base, resto))
@@ -1073,6 +1075,14 @@ fn listar(c: &mut Cliente, iconos: &mut alloc::collections::BTreeMap<String, Opt
         let antes = entradas.len();
         entradas.extend(leer(&String::from_utf8_lossy(v)));
         println!("  [barra] {}: {} programas", camino, entradas.len() - antes);
+    }
+    // S48, punto 7: los programas Amiga que instaló Paq para todos (`Packages:Paq/Amiga`, que escribe Paq con el mismo
+    // formato), del disco entero.
+    if let Some(leidos) = leer_entero(c, lectura, RAIZ_DISCO, "Packages/Paq/Amiga", MAX_LISTA_CAJA) {
+        let v = unsafe { core::slice::from_raw_parts(VA_ARCHIVOS as *const u8, leidos) };
+        let antes = entradas.len();
+        entradas.extend(lanzador_lista::de_amiga(&String::from_utf8_lossy(v)));
+        println!("  [barra] Packages:Paq/Amiga: {} programas", entradas.len() - antes);
     }
     // Todo es una caja, tarea 3: si la caja Linux está en marcha, sus programas de verdad (los que tiene instalados
     // ahora, con sus iconos) en vez de la lista de cuando se hizo la imagen.

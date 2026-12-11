@@ -141,8 +141,12 @@ fn cerrojo_viejo(t: &str) -> bool {
 
 /// La máquina, para los requisitos de máquina de `aarch64-dashos` (`hypervisor`, la memoria). Pendiente: saberla de
 /// verdad (el kernel no lo dice aún a los programas); sin eso, un paquete que pide alguna de las dos no se instala.
+///
+/// S48, punto 7: y la de los programas Amiga, que es la caja (formato 2, sección 3; sus palabras no son las de
+/// DashOS): exec 40 (3.1) y un 68040 con FPU, lo que dice su `ExecBase` (`caja/exec`), sin chips AGA ni ECS, sin MMU ni
+/// RTG. Pendiente: preguntárselo a la caja (con las bibliotecas que tiene: MUI, TCP/IP) y su memoria.
 fn maquina() -> Maquina {
-    Maquina::default()
+    Maquina { os: 40, cpu: 68040, fpu: true, ..Maquina::default() }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -389,7 +393,9 @@ fn actualizar_todo(o: &mut Orden, modo: Modo, solo_linux: bool) -> i32 {
 fn leer_indices(o: &mut Orden) -> u64 {
     let Some(rs) = repos_avisando(o, &Nivel::de_todos()) else { return o.fin(shell::RC_ERROR) };
     for f in &rs.fuentes {
-        di!(o, "{}\n", trf(86, "Read {}: series {}, {} packages.", &[&f.repo.nombre, &f.indice.serie, &f.indice.entradas.len()]));
+        // S48, punto 7: el índice de los programas Amiga de un repositorio, con su nombre y "(Amiga)".
+        let de = if f.amiga { format!("{} (Amiga)", f.repo.nombre) } else { f.repo.nombre.clone() };
+        di!(o, "{}\n", trf(86, "Read {}: series {}, {} packages.", &[&de, &f.indice.serie, &f.indice.entradas.len()]));
     }
     let mut rc = shell::RC_BIEN;
     mirar_sistema(o, &mut rc);
@@ -902,10 +908,19 @@ fn generaciones(o: &mut Orden, nivel: &Nivel, para: &str) -> u64 {
 fn lista(o: &mut Orden) -> u64 {
     for (nivel, para) in [(Nivel::de_todos(), tr(121, "DashOS, for everyone (Packages:)")), (Nivel::del_usuario(), tr(122, "DashOS, for you (Home:Packages)"))] {
         let Ok(e) = motor::cargar(&mut o.s, &nivel) else { continue };
+        // S48, punto 7: los programas Amiga, aparte (su cajón está en `Amiga/`).
+        let amiga = |p: &&paq::generacion::Instalado| e.guardada(&p.nombre, &p.version).is_some_and(|g| motor::es_amiga(&g.ficha.cajon));
         let pedidos: Vec<_> = e.generacion.paquetes.iter().filter(|p| p.motivo == Motivo::Pedido).collect();
-        di!(o, "{}: {}\n", para, pedidos.len());
-        for p in pedidos {
+        let (de_amiga, de_dashos): (Vec<_>, Vec<_>) = pedidos.into_iter().partition(amiga);
+        di!(o, "{}: {}\n", para, de_dashos.len());
+        for p in de_dashos {
             di!(o, "  {} {}\n", p.nombre, bonita(&p.version));
+        }
+        if !de_amiga.is_empty() {
+            di!(o, "{}\n", trf(2172, "Amiga, for everyone (Packages:Amiga): {}", &[&de_amiga.len()]));
+            for p in de_amiga {
+                di!(o, "  {} {}\n", p.nombre, bonita(&p.version));
+            }
         }
     }
     match paquetes_linux() {
@@ -1033,7 +1048,8 @@ fn buscar(o: &mut Orden, texto: &str) -> u64 {
     let hallados: Vec<(String, String, String, String)> = rs
         .entradas()
         .filter(|(_, x)| casa(&t, &x.nombre, &x.corto))
-        .map(|(f, x)| (x.nombre.clone(), bonita(&x.version), f.repo.nombre.clone(), x.corto.clone()))
+        // S48, punto 7: los programas Amiga, con su origen a la vista ("Amiga, repositorio").
+        .map(|(f, x)| (x.nombre.clone(), bonita(&x.version), if f.amiga { format!("Amiga, {}", f.repo.nombre) } else { f.repo.nombre.clone() }, x.corto.clone()))
         .collect();
     for (nombre, version, repo, corto) in hallados {
         let donde: Vec<&str> = instalado_en(o, &nombre).iter().filter(|x| bonita(&x.1.ficha.version) == version).map(|x| x.0).collect();
@@ -1119,6 +1135,8 @@ pub struct Disponible {
     pub ocupa: u64,
     pub permisos: Vec<String>,
     pub seguridad: bool,
+    /// S48, punto 7: un programa Amiga (de su índice `m68k-amigaos`).
+    pub amiga: bool,
 }
 
 /// Lo que hay en los repositorios (los índices comprobados, como `paq search`), y lo que conviene decir: avisos y los
@@ -1143,6 +1161,7 @@ pub fn disponibles(s: &mut Sistema) -> Result<(Vec<Disponible>, Vec<String>), Fa
             ocupa: x.instalado,
             permisos: x.permisos.clone(),
             seguridad: x.seguridad,
+            amiga: f.amiga,
         })
         .collect();
     Ok((v, avisos))

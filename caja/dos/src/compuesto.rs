@@ -6,6 +6,10 @@
 //! La raíz del volumen es de mentira (`Compuesto::raiz`): un cajón que no se puede cambiar y que lista los cajones cuya
 //! raíz vale ya (antes de que entre nadie, ninguno). Lo de dentro de cada cajón va tal cual al sistema de debajo, desde
 //! su raíz. Todo lo demás, también.
+//!
+//! S48, punto 7: un cajón de dentro también puede ser un camino dentro de una raíz (`con_caminos`): el `Packages:` de la
+//! caja, con solo `Amiga` (`Packages/Amiga` del disco, para leer). Se busca cada vez, así que vale aunque se cree
+//! después de montar (al instalar el primer programa Amiga).
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -17,8 +21,8 @@ pub struct Compuesto<F: SistemaArchivos> {
     pub dentro: F,
     /// La raíz de mentira del volumen (un número de raíz que el servicio no da a la caja).
     raiz: Asa,
-    /// Los cajones de dentro: su nombre y la raíz del servicio que es cada uno.
-    hijos: Vec<(String, Asa)>,
+    /// Los cajones de dentro: su nombre, la raíz del servicio en que está y su camino ahí (vacío: la raíz misma).
+    hijos: Vec<(String, Asa, String)>,
 }
 
 /// Los datos de la raíz de mentira: un cajón vacío, de su dueño.
@@ -39,7 +43,12 @@ impl<F: SistemaArchivos> Compuesto<F> {
 
     /// El volumen compuesto: su raíz de mentira y sus cajones (nombre y raíz).
     pub fn con(dentro: F, raiz: Asa, hijos: &[(&str, Asa)]) -> Self {
-        Compuesto { dentro, raiz, hijos: hijos.iter().map(|&(n, a)| (String::from(n), a)).collect() }
+        Compuesto { dentro, raiz, hijos: hijos.iter().map(|&(n, a)| (String::from(n), a, String::new())).collect() }
+    }
+
+    /// Como `con`, con cada cajón en un camino de su raíz (nombre, raíz y camino).
+    pub fn con_caminos(dentro: F, raiz: Asa, hijos: &[(&str, Asa, &str)]) -> Self {
+        Compuesto { dentro, raiz, hijos: hijos.iter().map(|&(n, a, c)| (String::from(n), a, String::from(c))).collect() }
     }
 
     /// La raíz de mentira (para montarla como volumen).
@@ -47,11 +56,17 @@ impl<F: SistemaArchivos> Compuesto<F> {
         self.raiz
     }
 
-    /// El cajón por el que empieza `camino` y el resto. `None` si no es uno de los suyos.
-    fn hijo<'a>(&self, camino: &'a str) -> Option<(Asa, &'a str)> {
+    /// El cajón por el que empieza `camino`: su raíz y el camino en ella. `None` si no es uno de los suyos.
+    fn hijo(&self, camino: &str) -> Option<(Asa, String)> {
         let (primero, resto) = camino.split_once('/').unwrap_or((camino, ""));
         let k = nombres::clave(primero);
-        self.hijos.iter().find(|(n, _)| nombres::clave(n) == k).map(|&(_, a)| (a, resto))
+        let (_, a, base) = self.hijos.iter().find(|(n, _, _)| nombres::clave(n) == k)?;
+        let c = match (base.is_empty(), resto.is_empty()) {
+            (true, _) => String::from(resto),
+            (false, true) => base.clone(),
+            (false, false) => alloc::format!("{base}/{resto}"),
+        };
+        Some((*a, c))
     }
 }
 
@@ -64,7 +79,7 @@ impl<F: SistemaArchivos> SistemaArchivos for Compuesto<F> {
             return Ok((self.raiz, datos_raiz()));
         }
         let (a, resto) = self.hijo(camino).ok_or(ErrorFs::NoExiste)?;
-        self.dentro.buscar(a, resto).map_err(sin_raiz)
+        self.dentro.buscar(a, &resto).map_err(sin_raiz)
     }
 
     fn mirar(&mut self, asa: Asa, camino: &str) -> Result<Datos, ErrorFs> {
@@ -75,7 +90,7 @@ impl<F: SistemaArchivos> SistemaArchivos for Compuesto<F> {
             return Ok(datos_raiz());
         }
         let (a, resto) = self.hijo(camino).ok_or(ErrorFs::NoExiste)?;
-        self.dentro.mirar(a, resto).map_err(sin_raiz)
+        self.dentro.mirar(a, &resto).map_err(sin_raiz)
     }
 
     fn leer(&mut self, asa: Asa, desde: u64, buf: &mut [u8]) -> Result<usize, ErrorFs> {
@@ -99,8 +114,8 @@ impl<F: SistemaArchivos> SistemaArchivos for Compuesto<F> {
         // Todo en una página, desde la entrada `desde` (dos pide de una en una, con el número de la siguiente). Solo los
         // que ya valen (con la persona dentro).
         let mut entradas = Vec::new();
-        for (nombre, a) in self.hijos.clone() {
-            if let Ok(datos) = self.dentro.mirar(a, "") {
+        for (nombre, a, base) in self.hijos.clone() {
+            if let Ok(datos) = self.dentro.mirar(a, &base) {
                 entradas.push(Entrada { nombre, comentario: String::new(), datos });
             }
         }

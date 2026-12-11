@@ -95,6 +95,12 @@ segundo gancho, `PreTransaction`, la pide a DashOS por el agente y espera (con u
    con su ventana del kit (temas, acento e idioma de la persona). Busca en los repositorios de Paq, enseña lo instalado
    (lo de DashOS y lo de la caja Linux, "Arch") y lo que haría `paq upgrade` (con la imagen de `SYS:` y su aviso de
    reiniciar), y su ficha tiene Instalar (para todos o solo para mí), Quitar y Actualizar, que hacen la orden `paq`
-   misma (`docs/referencia/servicios.md`, "Hangar, la ventana de Paq"). Falta: Amiga y buscar en Arch y Flathub (Paq aún
-   no los tiene), las fichas con imágenes y valoraciones del escaparate de Hangar, y avisar de las novedades una vez al
-   día.
+   misma (`docs/referencia/servicios.md`, "Hangar, la ventana de Paq"). Falta: buscar en Arch y Flathub, las fichas con
+   imágenes y valoraciones del escaparate de Hangar, y avisar de las novedades una vez al día.
+   Amiga en `Paq`, lo mínimo de punta a punta (rama `paq-amiga`, 2026-12-11, lo pidió el usuario): el índice
+   `m68k-amigaos` de cada repositorio; `paq install` lo pone en `Packages:Amiga/<cajón>` con su ficha y su generación,
+   `paq search` (origen "Amiga"), `paq list`, `paq remove` y Hangar los enseñan; sale en el lanzador y se abre en la caja
+   Amiga, que ve `Packages:Amiga` (`docs/referencia/servicios.md`, "Programas Amiga en Paq"; prueba `make -C kernel
+   prueba-paq-amiga-x86`). Falta: ejecutar el guion de `Installer` en una caja de captura (hoy se copia el cajón entero),
+   los `.lha` de Aminet, las asignaciones y el arranque de un programa Amiga, instalarlo solo para una persona
+   (`Home:Packages`), la capa `Paquetes:Amiga` dentro del `SYS:` de la caja (S49) y preguntar su perfil a la caja.
