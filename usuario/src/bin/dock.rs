@@ -989,24 +989,29 @@ fn pintar_dock(px: &mut [u32], w: i32, h: i32, e: &Estado, m: &Muelle, ahora: u6
                     e.medio_dibujar(&mut l, br.x + (bw - mm) / 2, br.y + 13, &txt, t.sobre_primario);
                 }
             }
-            _ if (it.programa.starts_with(ajustes::PREFIJO_AMIGA) || it.programa.starts_with(ajustes::PREFIJO_LINUX)) && e.icono_de_amiga(&it.programa, |img| iconos_cajas::dibujo::pintar(&mut l, r.x, r.y, lado, img)) => {}
             _ => {
-                match icono_programa::icono(&it.programa, lado as u32) {
-                    Some(ic) if ic.px.len() == (ic.lado * ic.lado) as usize => {
-                        for y in 0..ic.lado as i32 {
-                            for x in 0..ic.lado as i32 {
-                                let p = ic.px[(y * ic.lado as i32 + x) as usize];
-                                l.punto(c.x + x, c.y + y, p | 0xff00_0000, p >> 24);
+                // El icono de las cajas (el .info de Amiga, el PNG de Linux) o el de DashOS; el punto y el latido, a todos.
+                // Antes, los de las cajas no llevaban ni punto ni latido (pruebas de uso, 2026-12-11).
+                let de_caja = (it.programa.starts_with(ajustes::PREFIJO_AMIGA) || it.programa.starts_with(ajustes::PREFIJO_LINUX))
+                    && e.icono_de_amiga(&it.programa, |img| iconos_cajas::dibujo::pintar(&mut l, r.x, r.y, lado, img));
+                if !de_caja {
+                    match icono_programa::icono(&it.programa, lado as u32) {
+                        Some(ic) if ic.px.len() == (ic.lado * ic.lado) as usize => {
+                            for y in 0..ic.lado as i32 {
+                                for x in 0..ic.lado as i32 {
+                                    let p = ic.px[(y * ic.lado as i32 + x) as usize];
+                                    l.punto(c.x + x, c.y + y, p | 0xff00_0000, p >> 24);
+                                }
                             }
                         }
-                    }
-                    _ => {
-                        // Sin icono, como DMS: un cuadrado redondeado con la inicial en el primario.
-                        l.redondeado(r, radio_icono, t.contenedor_alto());
-                        l.borde(r, radio_icono, 1, con_opacidad(t.primario, 77));
-                        let ini = dock_modelo::inicial(&it.programa);
-                        let tam = ((lado * 35) / 100).max(8) as u32;
-                        e.letra(&mut l, r, &ini, tam, t.primario);
+                        _ => {
+                            // Sin icono, como DMS: un cuadrado redondeado con la inicial en el primario.
+                            l.redondeado(r, radio_icono, t.contenedor_alto());
+                            l.borde(r, radio_icono, 1, con_opacidad(t.primario, 77));
+                            let ini = dock_modelo::inicial(&it.programa);
+                            let tam = ((lado * 35) / 100).max(8) as u32;
+                            e.letra(&mut l, r, &ini, tam, t.primario);
+                        }
                     }
                 }
                 // El latido: mientras se abre (aún sin ventana), su punto sale y late.

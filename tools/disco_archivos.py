@@ -144,6 +144,10 @@ def menu_amiga(amigaos):
             if len(cab) < 0x31 or cab[:2] != b"\xe3\x10" or cab[0x30] != 3:
                 continue
             nombre, padre = f[:-5], os.path.basename(d)
+            # El Hangar de 68k no se ofrece en DashOS: ahí está el nativo (S47, decisión del usuario del 2026-12-09).
+            # Sigue en el AmigaOS, y funciona si alguien lo abre desde el Workbench.
+            if nombre.lower() == "hangar":
+                continue
             if len(nombre) <= 4 and padre.lower().startswith(nombre.lower()) and padre != "Apps":
                 nombre = padre
             ruta = "/".join(os.path.relpath(os.path.join(d, f[:-5]), amigaos).split(os.sep))

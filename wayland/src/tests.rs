@@ -1739,6 +1739,24 @@ mod ventanas {
         assert_eq!(escena.teclado, Some((3, 7)));
     }
 
+    /// Pruebas de uso (2026-12-11): lo tecleado en la barra (el lanzador) no cuenta como escribir: la ventana del
+    /// programa que se abre con él se lleva el teclado, aunque haya otra delante.
+    #[test]
+    fn lo_abierto_desde_el_lanzador_se_lleva_el_teclado() {
+        let mut escena = Escena::new(Mem::default(), 0);
+        let (mut a, mut b, mut c) = (Conexion::new(), Conexion::new(), Conexion::new());
+        escena.reloj_ms = 1_000;
+        abrir(&mut escena, &mut a, 1, 70);
+        escena.barras.push(2);
+        abrir(&mut escena, &mut b, 2, 71);
+        assert_eq!(escena.teclado, Some((2, 7)));
+        escena.tecla(40, true);
+        escena.tecla(40, false);
+        escena.reloj_ms = 1_500;
+        abrir(&mut escena, &mut c, 3, 72);
+        assert_eq!(escena.teclado, Some((3, 7)), "lo abierto desde el lanzador no se llevó el teclado");
+    }
+
     /// E8: el mismo búfer otra vez, con un daño pequeño, solo compone ese trozo (antes, la superficie entera tres veces),
     /// y lo nuevo se ve. Un búfer distinto sí se compone entero.
     #[test]

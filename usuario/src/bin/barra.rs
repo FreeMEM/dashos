@@ -1673,9 +1673,15 @@ fn principal() -> u64 {
         mb.enlazar(&mut e, gm, globales.iter().find(|g| g.1 == "wl_output").map(|g| g.0));
     }
     c.mandar(&e);
-    // S13: la zona horaria, antes de la primera hora.
+    // S13: la zona horaria, antes de la primera hora. Si el servicio de archivos aún no contesta (la barra arranca antes
+    // que él), se vuelve a intentar cada 2 s durante un minuto: antes se quedaba en UTC para siempre y la hora salía
+    // una menos en Madrid, a ratos (pruebas de uso, 2026-12-11).
+    let mut zona_otra_vez: Option<(u64, u32)> = None;
     if let Err(porque) = leer_zona() {
         println!("  [barra] zona horaria: {}; se queda UTC", porque);
+        if porque == "sin servicio de archivos" {
+            zona_otra_vez = Some((dashos::ahora_us() + 2_000_000, 30));
+        }
     }
     let mut b = Barra { tema: Tema::CLARO, cfg: Config::de_serie(), d: Datos { espacio: 1, espacio_antes: 1, cambio: 1000, ..Datos::default() }, mb,
         simbolos: Simbolos::new(),
@@ -1885,6 +1891,22 @@ fn principal() -> u64 {
             if i.ocultar_en.is_some_and(|t| ahora >= t) {
                 poner_oculta(&mut c, i, true);
             }
+        }
+        // La zona horaria que no se pudo leer al arrancar.
+        if let Some((cuando, quedan)) = zona_otra_vez
+            && ahora >= cuando
+        {
+            zona_otra_vez = match leer_zona() {
+                Ok(()) => {
+                    println!("  [barra] zona horaria: leída al reintentar");
+                    None
+                }
+                Err("sin servicio de archivos") if quedan > 1 => Some((ahora + 2_000_000, quedan - 1)),
+                Err(porque) => {
+                    println!("  [barra] zona horaria: {}; se queda UTC", porque);
+                    None
+                }
+            };
         }
         // La hora, en cada vuelta: si cambió el minuto, se repinta.
         let antes = (b.d.hora.clone(), b.d.fecha.clone());
