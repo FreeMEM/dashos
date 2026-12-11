@@ -26,6 +26,8 @@ use syscall::error::{EACCES, EBUSY, EEXIST, EINVAL, EIO, EISDIR, ENOENT, ENOMEM,
 #[path = "../disco_ram.rs"]
 mod disco_ram;
 use disco_ram::{DiscoRam, Paginas as PaginasRam};
+#[path = "../archivos_sistema.rs"]
+mod imagen_sys;
 #[path = "../vigilancia.rs"]
 #[allow(dead_code)]
 mod vigilancia;
@@ -1705,7 +1707,7 @@ fn atender_orden(fs: &mut Fs, c: &mut Cliente, p: &Peticion, rec: &mut Recuerdos
     let ficha = c.ficha;
     // Las órdenes de volúmenes, instantáneas y comprobación, solo con el derecho de administrar (A13). Pedir la raíz
     // propia (VOLUMEN sin nombre) no lo necesita.
-    let de_administrar = matches!(p.orden, COMPROBAR | SUJETAR | SOLTAR | INSTANTANEAS | TOMAR | DESCARTAR | VOLVER | VOLUMENES | HACER_VOLUMEN | QUITAR_VOLUMEN | ABRIR_VOLUMEN | CERRAR_VOLUMEN | COMPROBAR_CLAVE | CAMBIAR_CLAVE | CRECER | CUOTA)
+    let de_administrar = matches!(p.orden, COMPROBAR | SUJETAR | SOLTAR | INSTANTANEAS | TOMAR | DESCARTAR | VOLVER | VOLUMENES | HACER_VOLUMEN | QUITAR_VOLUMEN | ABRIR_VOLUMEN | CERRAR_VOLUMEN | COMPROBAR_CLAVE | CAMBIAR_CLAVE | CRECER | CUOTA | SISTEMA_SANO)
         || (p.orden == VOLUMEN && !p.nombre.is_empty());
     if de_administrar && ficha.derechos & D_ADMINISTRAR == 0 {
         return mal(PROTEGIDO);
@@ -2438,6 +2440,23 @@ fn atender_orden(fs: &mut Fs, c: &mut Cliente, p: &Peticion, rec: &mut Recuerdos
             match fs.grow(pedido) {
                 Ok(tamano) => Respuesta { estado: BIEN, a: tamano, ..Default::default() },
                 Err(e) => mal(estado_de(Error::new(e.errno()))),
+            }
+        }
+        // Paq-sistema: el arranque está sano; la imagen de `SYS:` que se probaba queda por buena.
+        SISTEMA_SANO if solo_lectura => mal(SOLO_LECTURA),
+        SISTEMA_SANO => {
+            let r = imagen_sys::sano(fs, ahora());
+            let (borrados, queda) = imagen_sys::tirar(fs, 20_000);
+            if borrados > 0 {
+                println!("  [archivos] SYS: {} cosas tiradas de State/System/Discard{}", borrados, if queda { " (queda más)" } else { "" });
+            }
+            match r {
+                Ok(Some(v)) => {
+                    println!("  [archivos] SYS: la versión {} arrancó bien: se queda (la de antes, en State/System/Previous)", v);
+                    Respuesta { estado: BIEN, a: 1, b: borrados as u64, ..Default::default() }
+                }
+                Ok(None) => Respuesta { estado: BIEN, a: 0, b: borrados as u64, ..Default::default() },
+                Err(e) => mal(estado_de(e)),
             }
         }
         // S32: el tope de un volumen, y lo que usa.
@@ -3537,6 +3556,19 @@ fn principal() -> u64 {
 
     // S53, paso 6b: los cajones del sistema con el nombre de antes, antes de que nadie los abra.
     cajones_mudar(&mut fs, solo_lectura_al_arrancar);
+    // Paq-sistema (S8, S14): la imagen de `SYS:` preparada entra ahora, o se vuelve a la de antes si la que se probaba
+    // no llegó a arrancar bien; antes de que nadie abra nada de `SYS:`.
+    if solo_lectura_al_arrancar {
+        println!("  [archivos] SYS: el disco va de solo lectura: no se mira si hay una imagen nueva");
+    } else {
+        match imagen_sys::al_montar(&mut fs, ahora()) {
+            Ok(imagen_sys::Hecho::Nada) => {}
+            Ok(imagen_sys::Hecho::Aplicada(v, antes)) => println!("  [archivos] SYS: pasa a la versión {} (antes, la {}); se prueba en este arranque", v, antes),
+            Ok(imagen_sys::Hecho::Vuelta(v, antes)) => println!("  [archivos] SYS: la versión {} no llegó a arrancar bien: se vuelve a la {}", v, antes),
+            Ok(imagen_sys::Hecho::Pedida(v, antes)) => println!("  [archivos] SYS: se vuelve de la versión {} a la {}, como pidió un administrador", v, antes),
+            Err(e) => println!("  [archivos] SYS: no se pudo cambiar de imagen ({}): sigue la de antes", e),
+        }
+    }
 
     // Paso B: las transacciones se confirman en memoria y van al disco al cerrar lo cambiado, al vaciar, con `GUARDAR`,
     // con las órdenes de `SIEMPRE_AL_DISCO`, al juntarse `MAX_SUCIO` o tras `PLAZO_US`. Si se va la luz, el disco
@@ -3878,7 +3910,7 @@ fn tras_guardar(clientes: &mut [Option<Cliente>], solo_lectura: &mut bool) {
 }
 
 /// Las que cambian instantáneas o volúmenes: raras, y van al disco en seguida.
-const SIEMPRE_AL_DISCO: &[u32] = &[TOMAR, DESCARTAR, VOLVER, HACER_VOLUMEN, QUITAR_VOLUMEN, ABRIR_VOLUMEN, CERRAR_VOLUMEN, CAMBIAR_CLAVE, CRECER, CUOTA];
+const SIEMPRE_AL_DISCO: &[u32] = &[TOMAR, DESCARTAR, VOLVER, HACER_VOLUMEN, QUITAR_VOLUMEN, ABRIR_VOLUMEN, CERRAR_VOLUMEN, CAMBIAR_CLAVE, CRECER, CUOTA, SISTEMA_SANO];
 
 /// Pone o quita el temporizador del siguiente guardado según quede algo por guardar.
 fn al_disco(fs: &Fs, plazo: &mut Option<(u64, u32)>) {

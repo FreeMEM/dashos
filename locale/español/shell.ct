@@ -1,4 +1,4 @@
-## version $VER: shell.catalog 1.0 (10.12.2026)
+## version $VER: shell.catalog 1.0 (11.12.2026)
 ## language español
 ## codeset 106
 ;
@@ -186,8 +186,8 @@ MSG_61
 lee los índices y dice cuántos se pueden actualizar
 ; read the indexes and count the available upgrades
 MSG_62
-pone al día lo instalado
-; upgrade what is installed
+pone al día todo lo instalado: lo de todos y lo tuyo (con --home, solo lo tuyo)
+; upgrade everything installed: everyone's and yours (with --home, only yours)
 MSG_63
 la lista de generaciones
 ; list the generations
@@ -2225,3 +2225,90 @@ Borrar las versiones viejas de los paquetes de todos (todas las generaciones men
 MSG_2057
 Borrar las versiones viejas de los paquetes de todos (menos la de ahora y la de antes)
 ; Delete the old versions of everyone's packages (except the current one and the one before)
+MSG_2058
+No hay nada instalado con Paq: nada que poner al día.
+; Nothing installed with Paq: nothing to upgrade.
+MSG_2059
+no trae la lista de ficheros
+; it has no list of files
+MSG_2060
+no es una imagen del sistema de DashOS
+; it is not a DashOS system image
+MSG_2061
+su versión no vale
+; its version is not valid
+MSG_2062
+es para {} y este ordenador es {}
+; it is for {} and this computer is {}
+MSG_2063
+su serie no vale
+; its series is not valid
+MSG_2064
+no puede llevar el cajón {}
+; it cannot cover the directory {}
+MSG_2065
+no lleva System
+; it does not cover System
+MSG_2066
+la línea {} de su lista no vale
+; line {} of its list is not valid
+MSG_2067
+lleva demasiados ficheros
+; it has too many files
+MSG_2068
+no trae el cajón {} en su lista
+; it does not list the directory {}
+MSG_2069
+{}: Paq solo lee la imagen del sistema de un disco o por http://
+; {}: Paq only reads the system image from a disk or over http://
+MSG_2070
+{} es demasiado grande
+; {} is too big
+MSG_2071
+{} no se puede leer ({})
+; {} cannot be read ({})
+MSG_2072
+no se puede bajar la imagen del sistema ({})
+; the system image cannot be downloaded ({})
+MSG_2073
+no se puede bajar la firma de la imagen del sistema ({})
+; the signature of the system image cannot be downloaded ({})
+MSG_2074
+la imagen del sistema (no hay claves en {})
+; the system image (there are no keys in {})
+MSG_2075
+la imagen del sistema
+; the system image
+MSG_2076
+la imagen del sistema no es texto
+; the system image is not text
+MSG_2077
+la imagen del sistema no vale: {}
+; the system image is not valid: {}
+MSG_2078
+la imagen del sistema {} no es más nueva que la que se usa ({})
+; the system image {} is not newer than the one in use ({})
+MSG_2079
+la imagen del sistema necesita {} MB y quedan {} MB libres
+; the system image needs {} MB and there are {} MB free
+MSG_2080
+Preparar la actualización del sistema a DashOS {} (se usa desde el próximo reinicio)
+; Prepare the system update to DashOS {} (it is used from the next restart)
+MSG_2081
+Hecho: DashOS {} está preparado y se usa desde el próximo reinicio. Reinicia el ordenador cuando te venga bien.
+; Done: DashOS {} is ready and is used from the next restart. Restart the computer when it suits you.
+MSG_2082
+El sistema está al día (DashOS {}).
+; The system is up to date (DashOS {}).
+MSG_2083
+DashOS {} está preparado: reinicia el ordenador para usarlo.
+; DashOS {} is ready: restart the computer to use it.
+MSG_2084
+la de ahora
+; the current one
+MSG_2085
+Actualización del sistema: de DashOS {} a {} (cambian {} ficheros; se bajan {} KB como mucho).
+; System update: DashOS {} to {} ({} files change, {} KB to download at most).
+MSG_2086
+La actualización a DashOS {} no arrancó bien, así que vuelve DashOS {}. paq upgrade lo intenta otra vez.
+; The update to DashOS {} did not start well, so DashOS {} is back. paq upgrade tries it again.

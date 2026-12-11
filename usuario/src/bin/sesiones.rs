@@ -2681,6 +2681,7 @@ fn principal() -> u64 {
     let mut esperas = cu::Esperas::nuevas();
     let mut cambio_clave: Option<CambioClave> = None;
     let mut canal_guardian = 0u32;
+    let mut sano_dicho = false;
     // El permiso de apagar del kernel (llega de `inicio`, `PERMISO_APAGAR`) y lo que espera la respuesta de `guardian`
     // (número de la pregunta, si es reiniciar, quién lo pidió y cuándo: pasado un minuto sin respuesta, se olvida).
     let mut permiso_apagar = 0u32;
@@ -3289,6 +3290,18 @@ fn principal() -> u64 {
                                         // con el volumen cerrado, ahí.
                                         cargar_permisos(Some(uid), &mut concedidos, &mut registro);
                                         cargar_paquetes_de(uid);
+                                        // Paq-sistema (S14: sano es "escritorio y servicios básicos en marcha"):
+                                        // la primera persona que entra tiene su escritorio, así que el arranque está
+                                        // sano; si se probaba una imagen de `SYS:` nueva, se queda. Una vez por arranque.
+                                        if !sano_dicho {
+                                            sano_dicho = true;
+                                            if let Some(a) = &archivos {
+                                                let (e, _, habia) = a.orden(dashos::protocolo::archivos::SISTEMA_SANO, 0, 0, 0, b"");
+                                                if habia == 1 {
+                                                    println!("  [sesiones] arranque sano: la imagen de SYS: nueva se queda ({})", e);
+                                                }
+                                            }
+                                        }
                                         if por_guardar.contains(&uid) {
                                             guardar_de(uid, &concedidos, &abiertas, &mut por_guardar, &mut registro);
                                         }

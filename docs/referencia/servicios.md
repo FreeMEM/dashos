@@ -519,6 +519,7 @@ del cliente; la orden 21 da la raíz de otro volumen.
 | 29 comprobar clave | Mira si la contraseña es la del volumen cifrado `nombre`, sin abrirlo ni tocarlo (U3: volver de un bloqueo). Solo con el derecho de administrar | b largo de la contraseña (en la ventana, como en 25), nombre | estado: 0 es la suya, -12 no |
 | 40 crecer | Crece el sistema de archivos en uso hasta `a` bytes (S32): una transacción añade los bloques nuevos. Encoger no se hace en uso (es de `dashfs-resize`, sin montar). Solo con el derecho de administrar | a tamaño nuevo en bytes (0: todo el disco; si no es múltiplo de 4096, el múltiplo de antes) | a el tamaño que queda; -1 si es menos que ahora o más que el disco |
 | 42 cambiar la clave | Rama `cuentas-2`: la contraseña nueva de un volumen cifrado sin reescribir sus datos: solo la ranura que abre la de ahora, con la misma llave, una sal nueva y el mismo coste. Con a = 1, lo de ahora es el código de recuperación: se van todas las contraseñas, la nueva es la única y el código se gasta (el nuevo, del azar del kernel, va a la ventana). Solo con el derecho de administrar | a 0 o 1, b largo de la de ahora (32 bits de abajo) y de la nueva (de arriba), las dos en la ventana, nombre | estado: 0, -12 lo de ahora no vale, -14 sin azar; con a = 1, b lo que mide el código nuevo |
+| 43 sistema sano | Paq-sistema (S8, S14): el arranque está sano (lo manda `sesiones` cuando entra la primera persona). Si se estaba probando una imagen de `SYS:` nueva (`State/System/Trial`), queda por buena (`Result`: `applied`). Además borra hasta 20.000 nodos de `State/System/Discard`. Solo con el derecho de administrar | nada | a 1 si había una prueba (0 si no), b los nodos borrados |
 | 41 cuota | El tope del volumen `nombre` (S32; el principal no tiene) y lo que usa: lo suyo y lo que solo ven sus instantáneas. Pasado el tope, lo que lo haría crecer da -11 en ese volumen y en ningún otro; borrar y escribir encima valen siempre. Solo con el derecho de administrar | a tope en bytes (0: sin tope), b 1 para ponerlo (0: solo leer), nombre | a lo que usa, b su tope (bytes; a = 0 si aún no se ha contado) |
 | 31 prestar | Presta las páginas de la caché del fichero (A7): hasta 4 llaves de memoria, solo de leer, de 512 KB cada una, con los trozos seguidos desde el que tiene el byte a. Se leen sin viajes y siguen al día con lo que se escriba. Dejan de valer al cerrar la asa, cuando el cliente pasa de 8 prestadas (las suyas más viejas) y al volver a una instantánea, comprobar, o quitar o cerrar un volumen. Un fichero de menos de 512 KB no se presta (-6): con leer (2). En Rust, `dashos::prestados` | asa, a desde | a el byte donde empieza el primer trozo, b tamaño del fichero, c cuántas llaves; y las llaves |
 | 34 dueño | El dueño y el grupo de lo que tiene la asa, y el usuario de quien pregunta (S10: la Información del Workbench dice de quién es y si se puede cambiar) | asa | a dueño, b grupo, c el usuario del cliente |
@@ -723,7 +724,7 @@ comparte con la primera pantalla de `guardian` (y, más adelante, con la Bienven
 ## Paquetes (S8; red, rama `paq-red`)
 
 El servicio `paq` (`ordenes/src/bin/paq.rs`) es el único que escribe en `Packages:`. Busca sus llaves por su nombre
-(`dashos::llaves`): "archivos" (raíz 0, `Packages`, para leer y escribir; raíz 1, el disco, para leer), "paq" (su
+(`dashos::llaves`): "archivos" (raíz 0, `Packages`, para leer y escribir; raíz 1, el disco, para leer; raíz 2, `State/System`, para leer y escribir: la imagen de `SYS:` que prepara), "paq" (su
 canal: solo `sesiones` tiene una copia, por la que le manda las tandas confirmadas) y "red" (el servicio de red, para
 los repositorios `http://`; sin ella, un repositorio así no se usa). Va en `PROGRAMAS` tras `red`, que sirve ese canal.
 
@@ -741,6 +742,42 @@ firma, la de siempre; un paquete, su `Size` (64 MB como mucho); la cabecera, 16 
 el nombre, 10 s; conectar, 15 s; sin moverse nada, 30 s; una bajada entera, 15 minutos. Los errores salen en llano:
 "no se pudo conectar a servidor:puerto: el nombre ... no existe", "el servidor contestó 404 (no está)", "la respuesta
 llegó cortada", "pasa del tope de N bytes"...
+
+### La imagen de `SYS:` (Paq-sistema)
+
+`paq upgrade` pone al día lo instalado para todos, lo de quien lo pide y la imagen de `SYS:` (con `--home`, solo lo
+suyo). La imagen se prepara ahora y se usa desde el siguiente arranque: se avisa, nunca se fuerza.
+
+- **De dónde.** `SYS:State/Paq/System` (`Url: http://...` o `Url: SYS:...`). Sin él, no se miran imágenes. Se bajan
+  `<url>/<arquitectura>/system` (el manifiesto), `system.sig` y, de cada fichero que no esté ya igual en `SYS:`,
+  `objects/<sha256>.gz`.
+- **El manifiesto** (`DASHOS-SYSTEM 1`, texto): `Version:`, `Architecture:`, `Serial:` (un número que solo crece: se
+  prepara una imagen si su serie es mayor que la de la de ahora), `Date:` y `Covers:` (los cajones de la raíz que son
+  de la imagen; nunca `State`, `Packages`, `Prefs`, `Work`, `Amiga`, `Home`, `Users` ni sus nombres de antes, y
+  siempre `System`). Tras una línea en blanco, una por cajón (`D`, ruta, modo en octal) y por fichero (`F`, ruta,
+  modo, tamaño, SHA-256), separadas por tabuladores. Topes: 16 MB el manifiesto, 100.000 líneas, 64 MB un fichero.
+- **La firma**: Ed25519 sobre `DASHOS-SYSTEM-1`, un 0 y el manifiesto, como la de los índices (`ed25519 <id> <firma>`).
+  Las claves que valen, en `SYS:System/Keys/<nombre>` (`Key: <hex>`): no son las de Paq (`paq keys` no las toca) y
+  llegan con la propia imagen. La de pruebas y cómo se publica, en `tools/imagen_sys.py`.
+- **En uso**: `SYS:System/Manifest` y `Manifest.sig`.
+- **Preparar** (acción de tanda `system-upgrade <versión> <serie>`, en la misma tanda que los paquetes; los paquetes
+  primero, y si fallan la imagen no se prepara). Lo hace el servicio `paq`, en `SYS:State/System` (su raíz 2,
+  `SystemUpdate:`, suya; `inicio` la crea si falta): `Next.part`, con lo igual copiado de `SYS:` y lo demás bajado,
+  cada fichero con su SHA-256 comprobada; al final, el manifiesto y su firma, y `Next.part` pasa a `Next`. Necesita
+  el tamaño de la imagen más 16 MB libres. Un `Next.part` que quede a medias se tira al arrancar el servicio. El plazo
+  de una tanda de Paq (`sesiones_paq::PLAZO_US`) es de 15 minutos.
+- **Al arrancar**, el servicio de archivos, antes de atender a nadie y en una sola transacción de DashFS: con `Next`,
+  los cajones de la raíz de la imagen de ahora y de la nueva (sus `Covers:`) pasan a `State/System/Previous` (la
+  `Previous` de antes va a `Discard`), los de `Next` a la raíz, y se escribe `Trial`. Lo dice por la serie ("SYS: pasa
+  a la versión 2 (antes, la 1); se prueba en este arranque").
+- **Sano** (S14: escritorio y servicios en marcha): cuando entra la primera persona, `sesiones` manda la orden 43 y la
+  imagen se queda. Si se arranca otra vez con `Trial` (el arranque de prueba no llegó a que entrara nadie), se vuelve a
+  `Previous` y la que falló va a `Discard` (también lo que hubiera en `Next`). `State/System/Result` guarda lo último
+  (`trying`, `applied`, `rolled-back <la que falló> <la de ahora>`), y `paq update` y `paq upgrade` avisan de la vuelta
+  atrás. Con `State/System/Rollback` (aún sin orden que lo escriba) se vuelve a la de antes al arrancar, sin prueba.
+- **No cubre** el kernel ni la imagen de arranque (el A/B del firmware, S14), y al arrancar no se vuelve a comprobar
+  la firma (la comprueba Paq al prepararla). Los ficheros preparados quedan del usuario del servicio `paq` (2) con los
+  modos del manifiesto.
 
 El disco de usar trae de serie el repositorio `main` de Hangar (`http://hangar.freemem.space/repo/main`) y sus claves
 públicas de índice y de respuestas (`Claves/main` y `Claves/main-respuestas`), en vez del de pruebas.

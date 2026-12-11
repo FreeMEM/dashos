@@ -26,6 +26,13 @@ extern crate alloc;
 mod disco_ram;
 #[cfg(test)]
 mod disco_ram_pruebas;
+/// Paq-sistema: la imagen de `SYS:` al montar (aplicar, sano, volver atrás, tirar), lo mismo que usa el servicio de
+/// archivos: aquí solo se prueba.
+#[cfg(test)]
+#[path = "../../../usuario/src/archivos_sistema.rs"]
+mod archivos_sistema;
+#[cfg(test)]
+mod archivos_sistema_pruebas;
 
 struct Trozo {
     f: File,

@@ -27,6 +27,7 @@ pub mod huella;
 pub mod indice;
 pub mod motor;
 pub mod reconocer;
+pub mod sistema;
 pub mod tar;
 pub mod texto;
 pub mod textos;

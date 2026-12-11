@@ -104,6 +104,10 @@ impl Disco for Sistema {
     fn bajar(&mut self, url: &str, tope: usize) -> Result<Vec<u8>, paq::http::Error> {
         red::bajar(url, tope)
     }
+
+    fn vaciar(&mut self) {
+        self.fs.orden(a::VACIAR, 0, 0, 0, b"");
+    }
 }
 
 fn hora_s() -> Option<u64> {
@@ -212,9 +216,15 @@ fn repos_avisando(o: &mut Orden, nivel: &Nivel) -> Option<Repos> {
 }
 
 fn fallar(o: &mut Orden, f: &Fallo) -> u64 {
+    let rc = fallo_rc(o, f);
+    o.fin(rc)
+}
+
+/// Como `fallar`, sin acabar: para lo que hace más de una cosa (`paq upgrade`, que pone al día los dos niveles).
+fn fallo_rc(o: &mut Orden, f: &Fallo) -> i32 {
     o.error(format_args!("{}", f));
     o.resultado2 = f.estado();
-    o.fin(shell::RC_ERROR)
+    shell::RC_ERROR
 }
 
 pub fn principal(o: &mut Orden) -> u64 {
@@ -253,34 +263,84 @@ pub fn principal(o: &mut Orden) -> u64 {
                 o.error(format_args!("{}", tr(82, "in the Linux box Paq only installs and removes (upgrading is pacman -Syu with its snapshot: not yet)")));
                 return o.fin(shell::RC_ERROR);
             }
-            if modo.probar {
-                return probar(o, que, &nivel, para, &nombres);
+            if que == Que::Actualizar && !home {
+                let rc = actualizar_todo(o, modo);
+                return o.fin(rc);
             }
-            if home { en_home(o, que, &nombres, todo, modo) } else { para_todos(o, que, &nombres, todo, modo) }
+            let rc = if modo.probar {
+                probar(o, que, &nivel, para, &nombres)
+            } else if home {
+                en_home(o, que, &nombres, todo, modo)
+            } else {
+                para_todos(o, que, &nombres, todo, modo)
+            };
+            o.fin(rc)
         }
     }
 }
 
 /// `--dry-run`: el plan, sin cerrojo ni tanda, y nada más. Solo lee (lo que dejó a medias una transacción cortada se
 /// arregla en la de verdad).
-fn probar(o: &mut Orden, que: Que, nivel: &Nivel, para: &str, nombres: &[String]) -> u64 {
+fn probar(o: &mut Orden, que: Que, nivel: &Nivel, para: &str, nombres: &[String]) -> i32 {
     if que == Que::Limpiar {
         o.error(format_args!("{}", tr(83, "clean has no --dry-run")));
-        return o.fin(shell::RC_ERROR);
+        return shell::RC_ERROR;
     }
     let r = motor::cargar(&mut o.s, nivel).and_then(|e| {
         avisos(o, &e.avisos);
         planear(o, que, &e, nivel, nombres)
     });
     match r {
-        Ok(p) if p.cambios.is_empty() => di!(o, "{}\n", tr(84, "Nothing to change.")),
+        Ok(p) if p.cambios.is_empty() => nada_que_cambiar(o, que, para),
         Ok(p) => {
             plan_en_pantalla(o, para, &p);
             di!(o, "{}\n", tr(85, "Nothing done (--dry-run)."));
         }
-        Err(f) => return fallar(o, &f),
+        Err(f) => return fallo_rc(o, &f),
     }
-    o.fin(shell::RC_BIEN)
+    shell::RC_BIEN
+}
+
+/// Lo que se dice cuando el plan sale vacío: al actualizar, que lo de ese nivel está al día.
+fn nada_que_cambiar(o: &mut Orden, que: Que, para: &str) {
+    if que == Que::Actualizar {
+        di!(o, "{}\n", trf(90, "Everything installed {} is up to date.", &[&para]));
+    } else {
+        di!(o, "{}\n", tr(84, "Nothing to change."));
+    }
+}
+
+/// `paq upgrade` (sin `--home`): todo al día, como `pacman -Syu` (S8: "una sola orden que pone al día las dos cosas";
+/// S49: lo de todos y lo de cada uno). Primero lo de todos, con su tanda (la contraseña de un administrador, una vez), y
+/// después lo tuyo, sin contraseña. Un nivel sin nada instalado no se mira; lo que falle en uno no para el otro, y el
+/// código es el peor de los dos. Con `--dry-run`, los dos planes.
+fn actualizar_todo(o: &mut Orden, modo: Modo) -> i32 {
+    let mut rc = shell::RC_BIEN;
+    let con_algo = |o: &mut Orden, home: bool| motor::cargar(&mut o.s, &donde(home).0).is_ok_and(|e| !e.generacion.paquetes.is_empty());
+    // Sin `Home:` (un Shell sin persona) o sin `Packages:`, nada que poner al día ahí.
+    let (todos, tuyo) = (con_algo(o, false), con_algo(o, true));
+    let con_origen = paq::sistema::origen(&mut o.s).is_some();
+    // La imagen de `SYS:` va en la misma tanda que lo de todos.
+    let sistema = mirar_sistema(o, &mut rc);
+    if modo.probar {
+        if todos {
+            let (nivel, para) = donde(false);
+            rc = rc.max(probar(o, Que::Actualizar, &nivel, para, &[]));
+        } else if sistema.is_some() {
+            di!(o, "{}\n", tr(85, "Nothing done (--dry-run)."));
+        }
+    } else if todos || sistema.is_some() {
+        rc = rc.max(con_sistema(o, Que::Actualizar, &[], false, modo, todos, sistema));
+    }
+    if tuyo {
+        let (nivel, para) = donde(true);
+        let r = if modo.probar { probar(o, Que::Actualizar, &nivel, para, &[]) } else { en_home(o, Que::Actualizar, &[], false, modo) };
+        rc = rc.max(r);
+    }
+    if !todos && !tuyo && !con_origen {
+        di!(o, "{}\n", tr(2058, "Nothing installed with Paq: nothing to upgrade."));
+    }
+    rc
 }
 
 /// `update`, como `apt update`: lee y comprueba los índices de los repositorios (las firmas, la serie) y dice
@@ -290,7 +350,10 @@ fn leer_indices(o: &mut Orden) -> u64 {
     for f in &rs.fuentes {
         di!(o, "{}\n", trf(86, "Read {}: series {}, {} packages.", &[&f.repo.nombre, &f.indice.serie, &f.indice.entradas.len()]));
     }
-    for (nivel, para, opcion) in [(Nivel::de_todos(), tr(87, "for everyone"), ""), (Nivel::del_usuario(), tr(88, "for you"), " --home")] {
+    let mut rc = shell::RC_BIEN;
+    mirar_sistema(o, &mut rc);
+    // `paq upgrade` pone al día los dos niveles: la pista es la misma para los dos.
+    for (nivel, para, opcion) in [(Nivel::de_todos(), tr(87, "for everyone"), ""), (Nivel::del_usuario(), tr(88, "for you"), "")] {
         let Ok(e) = motor::cargar(&mut o.s, &nivel) else { continue };
         if e.generacion.paquetes.is_empty() {
             continue;
@@ -309,7 +372,7 @@ fn leer_indices(o: &mut Orden) -> u64 {
             di!(o, "{}\n", trf(91, "Upgradable {}: {} (paq upgrade{}).", &[&para, &n, &opcion]));
         }
     }
-    o.fin(shell::RC_BIEN)
+    o.fin(rc)
 }
 
 /// El plan de `que` sobre lo que hay.
@@ -344,7 +407,7 @@ fn plan_en_pantalla(o: &mut Orden, para: &str, p: &motor::Propuesta) {
 }
 
 /// Lo del usuario: lo hace la orden, con su cerrojo.
-fn en_home(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Modo) -> u64 {
+fn en_home(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Modo) -> i32 {
     let (nivel, para) = donde(true);
     let quien = texto_cerrojo("Paq");
     if let Err(Fallo::Ocupado(_)) = motor::cerrar(&mut o.s, &nivel, &quien) {
@@ -353,13 +416,13 @@ fn en_home(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Modo) 
                 di!(o, "{}\n", tr(94, "Warning: a previous Paq did not finish (its lock is stale): going on."));
                 motor::abrir(&mut o.s, &nivel);
                 if let Err(f) = motor::cerrar(&mut o.s, &nivel, &quien) {
-                    return fallar(o, &f);
+                    return fallo_rc(o, &f);
                 }
             }
-            _ => return fallar(o, &Fallo::Ocupado(nivel.raiz.clone())),
+            _ => return fallo_rc(o, &Fallo::Ocupado(nivel.raiz.clone())),
         }
     }
-    let r = (|| -> Result<String, Fallo> {
+    let r = (|| -> Result<Option<String>, Fallo> {
         let (mut e, arreglo) = motor::poner_en_orden(&mut o.s, &nivel)?;
         avisos(o, &e.avisos);
         if arreglo.borrados + arreglo.movidos > 0 {
@@ -367,11 +430,11 @@ fn en_home(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Modo) 
         }
         if que == Que::Limpiar {
             let l = motor::limpiar(&mut o.s, &nivel, &mut e, if todo { Conservar::Actual } else { Conservar::Anterior })?;
-            return Ok(trf(96, "Cleaned: {} generations and {} stored versions removed ({} KB).", &[&l.generaciones, &l.versiones, &(l.bytes / 1024)]));
+            return Ok(Some(trf(96, "Cleaned: {} generations and {} stored versions removed ({} KB).", &[&l.generaciones, &l.versiones, &(l.bytes / 1024)])));
         }
         let p = planear(o, que, &e, &nivel, nombres)?;
         if p.cambios.is_empty() {
-            return Ok(tr(84, "Nothing to change.").into());
+            return Ok(None);
         }
         // Lo que cambió, como en lo de todos: sus líneas, que `Paq generations` dice en el idioma de quien mira.
         let frase = cambio::para_generacion(&p.cambios);
@@ -385,47 +448,63 @@ fn en_home(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Modo) 
         let n = motor::aplicar(&mut o.s, &nivel, &mut e, &rs, &maquina(), &p.cambios, &p.pedidos, &frase)?;
         motor::guardar_series(&mut o.s, &nivel, &vistas, &rs.series)?;
         motor::limpiar(&mut o.s, &nivel, &mut e, Conservar::Solo)?;
-        Ok(trf(97, "Done: generation {} of Home:Packages.", &[&n]))
+        Ok(Some(trf(97, "Done: generation {} of Home:Packages.", &[&n])))
     })();
     motor::abrir(&mut o.s, &nivel);
     match r {
-        Ok(t) => {
+        Ok(Some(t)) => {
             di!(o, "{}\n", t);
-            o.fin(shell::RC_BIEN)
+            shell::RC_BIEN
         }
-        Err(f) => fallar(o, &f),
+        Ok(None) => {
+            nada_que_cambiar(o, que, para);
+            shell::RC_BIEN
+        }
+        Err(f) => fallo_rc(o, &f),
     }
 }
 
 /// Lo de todos: el plan aquí, y lo hace el servicio tras la contraseña de un administrador.
-fn para_todos(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Modo) -> u64 {
+fn para_todos(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Modo) -> i32 {
+    con_sistema(o, que, nombres, todo, modo, true, None)
+}
+
+/// Lo de todos (los paquetes, si `paquetes`) y, si se da, la imagen de `SYS:` nueva (su versión y su serie): todo en una
+/// tanda, con una contraseña (S6b, "un plan, una contraseña").
+fn con_sistema(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Modo, paquetes: bool, sistema: Option<(String, u64)>) -> i32 {
     let (nivel, para) = donde(false);
-    let lineas: Vec<String> = if que == Que::Limpiar {
+    let mut lineas: Vec<String> = if que == Que::Limpiar {
         alloc::vec![format!("clean {}", if todo { "all" } else { "previous" })]
-    } else {
+    } else if paquetes {
         let e = match motor::cargar(&mut o.s, &nivel) {
             Ok(e) => e,
-            Err(f) => return fallar(o, &f),
+            Err(f) => return fallo_rc(o, &f),
         };
         avisos(o, &e.avisos);
         let p = match planear(o, que, &e, &nivel, nombres) {
             Ok(x) => x,
-            Err(f) => return fallar(o, &f),
+            Err(f) => return fallo_rc(o, &f),
         };
         if p.cambios.is_empty() {
-            avisos(o, &[]);
-            di!(o, "{}\n", tr(84, "Nothing to change."));
-            return o.fin(shell::RC_BIEN);
-        }
-        if modo.callado {
+            nada_que_cambiar(o, que, para);
+        } else if modo.callado {
             avisos(o, &p.avisos);
         } else {
             plan_en_pantalla(o, para, &p);
         }
         p.cambios.iter().map(Cambio::linea).collect()
+    } else {
+        Vec::new()
     };
+    let con_paquetes = !lineas.is_empty();
+    if let Some((v, serie)) = &sistema {
+        lineas.push(format!("system-upgrade {v} {serie}"));
+    }
+    if lineas.is_empty() {
+        return shell::RC_BIEN;
+    }
     if let Some(l) = lineas.iter().find(|l| l.len() > cambio::MAX_LINEA) {
-        return fallar(o, &Fallo::AunNo(trf(691, "ask for such a long change ({} characters)", &[&l.len()])));
+        return fallo_rc(o, &Fallo::AunNo(trf(691, "ask for such a long change ({} characters)", &[&l.len()])));
     }
     if !modo.callado {
         di!(o, "{}\n", tr(98, "Asking for an administrator password in the system window..."));
@@ -434,16 +513,20 @@ fn para_todos(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Mod
     let texto = lineas.join("\n");
     let Some(r) = crate::base::administrar::pedir_tanda(texto.as_bytes()) else {
         o.error(format_args!("{}", tr(99, "sesiones is not answering")));
-        return o.fin(shell::RC_ERROR);
+        return shell::RC_ERROR;
     };
     if r.estado == 0 && r.hechas == r.total && r.total > 0 {
         let n = r.de_cada[0].1;
         if que == Que::Limpiar {
             di!(o, "{}\n", tr(100, "Done: cleaned."));
-        } else {
+        } else if con_paquetes {
             di!(o, "{}\n", trf(101, "Done: generation {} of Packages:.", &[&n]));
         }
-        return o.fin(shell::RC_BIEN);
+        if let Some((v, _)) = &sistema {
+            // Se avisa, nunca se fuerza (S8).
+            di!(o, "{}\n", trf(2081, "Done: DashOS {} is ready and is used from the next restart. Restart the computer when it suits you.", &[v]));
+        }
+        return shell::RC_BIEN;
     }
     let e = r.estado;
     let por = fallo::texto_de_estado(e).unwrap_or(match e {
@@ -454,7 +537,30 @@ fn para_todos(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Mod
     });
     o.error(format_args!("{}", trf(106, "nothing done: {} (details in Log)", &[&por])));
     o.resultado2 = e;
-    o.fin(shell::RC_ERROR)
+    shell::RC_ERROR
+}
+
+/// Cómo está la imagen de `SYS:` respecto a la publicada (`SYS:State/Paq/System`), dicho en pantalla. `None` si no hay
+/// de dónde bajarla o no se pudo mirar (con su error, en `rc`); la versión y la serie si hay una nueva que preparar.
+fn mirar_sistema(o: &mut Orden, rc: &mut i32) -> Option<(String, u64)> {
+    use paq::sistema::{self as sis, Estado as E};
+    let url = sis::origen(&mut o.s)?;
+    if let Some((fallo, ahora)) = sis::vuelta_atras(&mut o.s, sis::CAJON) {
+        di!(o, "{}\n", trf(2086, "The update to DashOS {} did not start well, so DashOS {} is back. paq upgrade tries it again.", &[&fallo, &ahora]));
+    }
+    match sis::mirar(&mut o.s, &url, sis::CAJON) {
+        Ok(E::AlDia { version }) => di!(o, "{}\n", trf(2082, "The system is up to date (DashOS {}).", &[&version])),
+        Ok(E::Preparada { version }) => di!(o, "{}\n", trf(2083, "DashOS {} is ready: restart the computer to use it.", &[&version])),
+        Ok(E::Nueva { de, a, serie, ficheros, bytes }) => {
+            let de = de.unwrap_or_else(|| tr(2084, "the current one").into());
+            di!(o, "{}\n", trf(2085, "System update: DashOS {} to {} ({} files change, {} KB to download at most).", &[&de, &a, &ficheros, &bytes.div_ceil(1024)]));
+            return Some((a, serie));
+        }
+        Err(f) => {
+            *rc = (*rc).max(fallo_rc(o, &f));
+        }
+    }
+    None
 }
 
 /// S48, paso 5: instalar o quitar paquetes de Arch en la caja Linux (`--linux`). Como lo de todos: la tanda, con la
@@ -718,8 +824,47 @@ fn contestar(llave: u32, estado: i32, lineas: u32, generacion: u64, por: &str) {
     dashos::cerrar(llave);
 }
 
-/// Una tanda confirmada: sus líneas, en el nivel de todos.
+/// Una tanda confirmada: sus líneas de paquetes, en el nivel de todos, y después la de la imagen de `SYS:`, si la hay
+/// (`system-upgrade <versión> <serie>`). Si los paquetes fallan, la imagen no se prepara.
 fn hacer_tanda(s: &mut Sistema, texto: &str, quien: &str) -> Result<u32, Fallo> {
+    let (de_sistema, de_paquetes): (Vec<&str>, Vec<&str>) = texto.lines().filter(|l| !l.trim().is_empty()).partition(|l| l.starts_with("system-upgrade "));
+    let n = if de_paquetes.is_empty() {
+        motor::cargar(s, &Nivel::de_todos()).map(|e| e.generacion.numero).unwrap_or(0)
+    } else {
+        hacer_paquetes(s, &de_paquetes.join("\n"), quien)?
+    };
+    for l in de_sistema {
+        let mut p = l.split(' ').skip(1);
+        let (Some(version), Some(serie), None) = (p.next(), p.next().and_then(|x| x.parse::<u64>().ok()), p.next()) else {
+            return Err(Fallo::Plan(alloc::vec!["una línea de la tanda no se entiende".into()]));
+        };
+        preparar_sistema(s, version, serie)?;
+    }
+    Ok(n)
+}
+
+/// El cajón de las imágenes de `SYS:` para el servicio (`State/System`, su raíz 2, para escribir).
+const CAJON_SISTEMA: &str = "SystemUpdate:";
+
+/// Prepara la imagen de `SYS:` de la serie `serie` para el siguiente arranque (`paq::sistema::preparar`).
+fn preparar_sistema(s: &mut Sistema, version: &str, serie: u64) -> Result<(), Fallo> {
+    let url = paq::sistema::origen(s).ok_or_else(|| Fallo::AunNo(format!("know where to download the system image from ({})", paq::sistema::ORIGEN)))?;
+    let t0 = dashos::ahora_us();
+    let p = paq::sistema::preparar(s, CAJON_SISTEMA, &url, serie)?;
+    dashos::println!(
+        "  [paq] SYS: la versión {} ({}) queda preparada para el siguiente arranque: {} ficheros copiados de SYS:, {} bajados ({} KB), en {} ms",
+        p.version,
+        version,
+        p.copiados,
+        p.bajados,
+        p.bytes_bajados / 1024,
+        (dashos::ahora_us() - t0) / 1000
+    );
+    Ok(())
+}
+
+/// Las líneas de paquetes de una tanda, en el nivel de todos.
+fn hacer_paquetes(s: &mut Sistema, texto: &str, quien: &str) -> Result<u32, Fallo> {
     let nivel = Nivel::de_todos();
     let primera = texto.lines().next().unwrap_or("");
     let limpiar = match primera {
@@ -786,7 +931,7 @@ pub fn servicio(archivos: u32, canal: u32, red_: Option<u32>) -> u64 {
             }
         }
     };
-    let tabla = Tabla::desde(b"*Packages=@0\n*SYS=@1\n").unwrap_or_default();
+    let tabla = Tabla::desde(b"*Packages=@0\n*SYS=@1\n*SystemUpdate=@2\n").unwrap_or_default();
     let mut s = Sistema::con(fs, tabla, "Packages:");
     let nivel = Nivel::de_todos();
     // Al arrancar: nadie más escribe en `Packages:`, así que un cerrojo que haya es de antes de reiniciar.
@@ -808,6 +953,15 @@ pub fn servicio(archivos: u32, canal: u32, red_: Option<u32>) -> u64 {
             );
         }
         Err(f) => dashos::println!("  [paq] Packages: no se puede poner en orden: {}", f),
+    }
+    // La imagen de `SYS:`: cuál está en uso y cuál preparada; lo que dejó a medias una preparación cortada se tira.
+    if paq::sistema::barrer(&mut s, CAJON_SISTEMA) {
+        dashos::println!("  [paq] SYS: se tira una imagen a medio preparar (de antes de apagar)");
+    }
+    match (paq::sistema::en_uso(&mut s), paq::sistema::preparada(&mut s, CAJON_SISTEMA)) {
+        (Some(u), Some(p)) => dashos::println!("  [paq] SYS: versión {} (serie {}); preparada la {} (serie {}) para el siguiente arranque", u.version, u.serie, p.version, p.serie),
+        (Some(u), None) => dashos::println!("  [paq] SYS: versión {} (serie {})", u.version, u.serie),
+        (None, _) => {}
     }
     let mut m = [0u8; 256];
     let mut ll = [0u32; 4];

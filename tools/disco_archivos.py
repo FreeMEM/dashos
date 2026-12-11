@@ -707,11 +707,15 @@ PRUEBA_SHELL = "\n".join([
     "paq install saludo",
     "Execute Packages:Saludo/Saludo",
     "paq info saludo",
+    "; Paq-sistema, parte a: saludo también para Ana (Home:Packages), para que `paq upgrade` ponga al día los dos niveles.",
+    "Delete Home:Packages ALL QUIET",
+    "paq install -q saludo --home",
     "paq update",
     f"Copy SYS:Work/Repos/prueba-2/#? Work:Repos/prueba/{repo_paq.ARQ} QUIET",
     "paq update",
     "paq upgrade",
     "Execute Packages:Saludo/Saludo",
+    "Execute Home:Packages/Saludo/Saludo",
     "paq rollback",
     "Execute Packages:Saludo/Saludo",
     "paq remove saludo",
@@ -951,6 +955,8 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         "State/Services/fondo/ cajón",
         "State/Services/wallpapers/ cajón",
         "State/Services/sesiones/ cajón",
+        # Paq-sistema: el cajón de las imágenes de SYS: del servicio `paq` (lo crea `inicio`), vacío sin imagen nueva.
+        "State/System/ cajón",
         # S6b, S36: lo concedido ya no va en el cajón de `sesiones`: el de los programas del sistema, en la capa de la
         # máquina (el de las personas, en su Home:Prefs/Permissions, cifrado: lo mira el guion del Shell). Su fichero, aparte.
         "State/Prefs/ cajón",
@@ -1594,6 +1600,38 @@ with tempfile.TemporaryDirectory() as t:
             shutil.copy(os.path.join(raiz, "Pruebas", n), os.path.join(home_ana, n))
         ocupa = sum(os.path.getsize(os.path.join(d, n)) for d, _, ns in os.walk(home_ana) for n in ns)
         tamano += (ocupa + (1 << 20)) & ~((1 << 20) - 1)
+    # Paq-sistema (S8, S14): con DASHOS_SISTEMA=CARPETA y DASHOS_SISTEMA_URL=URL (`make prueba-sistema-x86`), el disco
+    # lleva la imagen de SYS: en uso (la 1: su manifiesto firmado y la clave de pruebas de la imagen, en `System/`) y
+    # sabe de dónde bajar la siguiente (`State/Paq/System`); en CARPETA/repo se publican la 2 (con `System/Notes` nuevo)
+    # y en CARPETA/repo-3 la 3, para servirlas por http. Lleva sitio para tres copias del sistema: la de ahora, la de
+    # antes (`State/System/Previous`) y la que se prepara.
+    sistema = os.environ.get("DASHOS_SISTEMA")
+    if sistema:
+        import shutil
+        import imagen_sys
+        cubre = imagen_sys.instalar(raiz, "1", 1)
+        os.makedirs(os.path.join(raiz, "State", "System"), exist_ok=True)
+        os.makedirs(os.path.join(raiz, "State", "Paq"), exist_ok=True)
+        with open(os.path.join(raiz, "State", "Paq", "System"), "w") as f:
+            f.write("# De dónde se baja la imagen de SYS: (Paq-sistema). Cambiarlo es acción de administrador.\n"
+                    f"Url: {os.environ['DASHOS_SISTEMA_URL']}\n")
+        for v in (2, 3):
+            arbol = os.path.join(sistema, f"arbol-{v}")
+            if os.path.isdir(arbol):
+                shutil.rmtree(arbol)
+            for c in cubre:
+                shutil.copytree(os.path.join(raiz, c), os.path.join(arbol, c))
+            for n in ("Manifest", "Manifest.sig"):
+                os.remove(os.path.join(arbol, "System", n))
+            with open(os.path.join(arbol, "System", "Notes"), "w") as f:
+                f.write(f"DashOS de prueba {v}: la imagen de SYS: nueva, puesta con paq upgrade.\n")
+            repo = os.path.join(sistema, "repo" if v == 2 else "repo-3")
+            if os.path.isdir(repo):
+                shutil.rmtree(repo)
+            imagen_sys.publicar(arbol, repo, str(v), v, cubre)
+        ocupa = sum(os.path.getsize(os.path.join(d, n)) for c in cubre for d, _, ns in os.walk(os.path.join(raiz, c)) for n in ns)
+        tamano += (3 * ocupa + (48 << 20)) & ~((1 << 20) - 1)
+        print(f"disco_archivos: imagen de SYS: 1 en el disco ({ocupa // 1024} KB en {' '.join(cubre)}); 2 y 3 en {sistema}")
     fs = os.path.join(t, "fs.img")
     with open(fs, "wb") as f:
         f.truncate(tamano)
@@ -1650,6 +1688,9 @@ with tempfile.TemporaryDirectory() as t:
     if not USO:
         subprocess.run([duenos, fs, "0", "1001:1001", "camino=DeCarla"], check=True)
     subprocess.run([duenos, fs, "0", PAQUETES_UID, f"camino={PAQUETES_DISCO}"], check=True)
+    if sistema:
+        # El cajón de las imágenes de SYS:, del servicio `paq` (como `Packages`).
+        subprocess.run([duenos, fs, "0", PAQUETES_UID, "camino=State/System"], check=True)
     # A10: un daño que la comprobación encuentra y la reparación arregla (los enlaces de LEEME.txt, 7 en vez de 1).
     # El servicio de archivos repara al arrancar; al final, la comprobación desde Linux tiene que salir limpia.
     ver = os.path.join(os.path.dirname(duenos), "ver")

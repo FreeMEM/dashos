@@ -262,6 +262,14 @@ y con sus asignaciones (las de todos, en la tabla de nombres de cada proceso). G
 un almacén con cada versión y el cambio de vista por nombres; lo de todos, con una tanda de `guardian`; lo de cada uno
 en `Home:Paquetes`, sin administrador. Lo que queda, en la bitácora.
 
+**Hecho, la imagen de `SYS:`** (rama `paq-sistema`, 2026-12-11, lo pidió el usuario; `docs/bitacoras/paq.md`). `paq
+upgrade` pone al día los dos niveles y la imagen: la baja firmada (con su propia clave, en `SYS:System/Keys`, fuera de
+las de Paq), la deja preparada en `SYS:State/System/Next` y avisa de reiniciar. Al arrancar, el servicio de archivos la
+pone en una transacción y guarda la de antes en `State/System/Previous`; si el arranque no llega a que entre nadie, el
+siguiente vuelve a la de antes (S14). Cómo es por dentro, en `docs/referencia/servicios.md` ("La imagen de `SYS:`").
+Queda fuera: el kernel y la imagen de arranque (el A/B del firmware), el vigilante que reinicia solo, el aviso en
+pantalla tras volver atrás y la orden para volver a mano.
+
 ## Propuesta del 2026-12-02: DashOS como distribución
 
 Idea del usuario: instalar lo mínimo y completar el sistema desde Hangar, como una distribución de Linux; y que

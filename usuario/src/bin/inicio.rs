@@ -115,6 +115,9 @@ const RAICES_DE_MAS: &[(&str, u8, u8, &str)] = &[
     ("centro", 1, 4, ""),
     // S8: y el disco, solo para leer (su `SYS:`): los repositorios y `SYS:State/Paq` (la lista y las claves).
     ("paq", 1, 4, ""),
+    // Paq-sistema (S8, S14): y `State/System`, para leer y escribir: la imagen de `SYS:` que prepara para el siguiente
+    // arranque (`Next`). Suyo: si falta se crea, y si es de otro no se le da (`HUECO_SUYO`).
+    ("paq", 2 | dashos::protocolo::archivos::HUECO_SUYO, 6, "State/System"),
     // S27: el dock, igual: los ajustes de fábrica (`SYS:Prefs/Env-Archive`) antes de entrar nadie.
     ("dock", 1, 4, ""),
     // Rama `fondos`: el fondo de escritorio, igual: los fondos del sistema (`SYS:Wallpapers`), solo para leer.

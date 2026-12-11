@@ -18,8 +18,9 @@ use dashos::tanda;
 pub static CANAL: AtomicU32 = AtomicU32::new(0);
 /// Si lo que se espera (en el hueco del comprobador) es al servicio `paq`.
 pub static ESPERANDO: AtomicBool = AtomicBool::new(false);
-/// Lo que se espera al servicio `paq` (bajar, comprobar y desempaquetar): más que al comprobador.
-pub const PLAZO_US: u64 = 120_000_000;
+/// Lo que se espera al servicio `paq` (bajar, comprobar y desempaquetar): más que al comprobador. Paq-sistema: hasta 15
+/// minutos, lo que puede tardar en preparar una imagen de `SYS:` entera por una red lenta.
+pub const PLAZO_US: u64 = 900_000_000;
 /// Dónde está el fichero de las asignaciones, desde la raíz del disco (la raíz 0 de `sesiones`).
 pub const CAMINO: &[u8] = b"Packages/Paq/Asignaciones";
 pub const MAX: usize = 1024;

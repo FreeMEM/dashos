@@ -339,3 +339,52 @@ Pruebas:
   sacaron los dos arreglos de arriba).
 - `make arranque-x86`, entera y bien a la primera (el guion del Shell con el repositorio de pruebas de `x86_64-dashos`);
   `make arranque-virt`, la 1.ª bien salvo el sonido (huecos de tiempo, con la máquina cargada), la 2.ª entera y bien.
+
+### 2026-12-11: actualizar el sistema entero, como Silverblue (rama `paq-sistema`, lo pidió el usuario)
+
+Parte 1 de 3 del cierre de Paq. `paq upgrade` pone al día lo de todos, lo de quien lo pide y la imagen de `SYS:`; la
+imagen se prepara ahora y entra al reiniciar, y si ese arranque no llega a estar sano se vuelve a la de antes. Cómo es,
+en `docs/referencia/servicios.md` ("La imagen de `SYS:`").
+
+- **a. Los dos niveles.** Sin `--home`, `paq upgrade` hace una tanda con lo de todos (y la imagen, si hay) y luego lo
+  de quien lo pide, sin contraseña. `paq update` da la misma pista para los dos (`paq upgrade`). Si no hay nada
+  instalado ni de dónde bajar imágenes, lo dice.
+- **b. La imagen firmada.** `paq/src/sistema.rs`: el manifiesto (`DASHOS-SYSTEM 1`), su firma (Ed25519, etiqueta
+  propia) con las claves de `SYS:System/Keys` (no las de Paq: `paq keys` no las toca y llegan con la imagen), y
+  preparar: el servicio `paq` copia de `SYS:` lo que ya está igual y baja lo demás (`objects/<sha256>.gz`), con su suma
+  comprobada, en `State/System/Next.part`, que al acabar pasa a `Next`. `tools/imagen_sys.py` la publica y la firma
+  (clave de pruebas, semilla a la vista; la de verdad, con `--clave`).
+- **c. Al arrancar.** `usuario/src/archivos_sistema.rs`, en el servicio de archivos antes de atender a nadie, en una
+  transacción: lo de la imagen de ahora a `State/System/Previous`, lo de `Next` a la raíz, y `Trial`. Sano es que entre
+  alguien (S14: "escritorio y servicios básicos en marcha"): `sesiones` manda la orden 43 al entrar la primera persona.
+  Si se arranca con `Trial`, se vuelve a `Previous`; lo que se tira va a `Discard` y se borra poco a poco.
+
+Pruebas:
+
+- `cargo test` en `paq/` (50, 1 a mano) y en `archivos/herramientas/` (16; nueva: aplicar, sano, volver atrás, una
+  preparada sin manifiesto o que tapa `State`, tirar y volver cuando se pide, sobre DashFS en memoria). Lo que hace
+  `imagen_sys.py` lo lee y comprueba `paq::sistema` (a mano, en el PC).
+- QEMU, `make -C kernel prueba-sistema-x86` (nueva): la imagen de usar de x86 con KVM, el mismo disco en cinco
+  arranques y un `http.server` del PC con la imagen 2 y luego la 3. Entera y bien a la primera: la 2 preparada (33
+  ficheros copiados de `SYS:`, 1 bajado, 63 ms), aplicada y sana al entrar Ana (`Type SYS:System/Notes` la enseña); la 3
+  preparada, aplicada, y QEMU apagado en la pantalla de entrada; al arrancar otra vez, de vuelta a la 2, y `paq update`
+  lo dice y vuelve a ofrecer la 3.
+- `make arranque-virt` (con el guion del Shell: saludo también en `Home:Packages`, y `paq upgrade` pone al día los dos):
+  todos los esperados bien; la comprobación del disco de después falló por el cajón nuevo `State/System`, que no estaba
+  en su lista: añadido, y repetidas a mano sobre ese mismo disco esa comprobación y las de después (syslog, captura,
+  sonido, ventanas), bien. `make arranque-x86`, entera y bien a la primera.
+
+Lo que queda y las preguntas, para decidir:
+
+- El kernel y la imagen de arranque no van en la imagen: falta su A/B (tryboot en la Pi, BootNext en UEFI) y el
+  vigilante que reinicia solo si el arranque se cuelga. Hoy, si se cuelga, hay que reiniciar a mano.
+- ¿Sano es "entra alguien" o "sale la pantalla de entrada"? Con lo primero, apagar en la pantalla de entrada tras una
+  actualización la deshace (se vuelve a ofrecer con `paq upgrade`).
+- ¿De dónde baja las imágenes DashOS? El disco de usar no trae `SYS:State/Paq/System`, así que hoy no mira imágenes.
+- `Prefs` queda fuera de la imagen (mezcla lo de fábrica y lo de la máquina): sus cambios de fábrica no llegan así.
+- El aviso en pantalla tras volver atrás (S14) no está: solo lo dicen la serie y `paq update`/`paq upgrade`. Tampoco
+  hay orden para volver a mano (`State/System/Rollback` funciona, pero nadie lo escribe) ni `paq` dice cuál hay en
+  `Previous`.
+- Al arrancar no se vuelve a comprobar la firma de la imagen: solo al prepararla. Los ficheros preparados quedan del
+  usuario del servicio `paq` (2).
+- `paq upgrade` no pone al día la caja Linux (S48, paso 6: `pacman -Syu` con instantánea).

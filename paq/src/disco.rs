@@ -43,6 +43,8 @@ pub trait Disco {
     fn libre(&mut self, ruta: &str) -> Option<u64>;
     /// La hora del calendario (segundos desde 1970), si es creíble.
     fn hora(&mut self) -> Option<u64>;
+    /// Que lo escrito esté en el disco al volver (como `fsync`). Sin nada que hacer en un disco en memoria.
+    fn vaciar(&mut self) {}
     /// Baja `url` (`http://`) entera, si no pasa de `tope` bytes (`http::bajar`). Sin red, no.
     fn bajar(&mut self, url: &str, tope: usize) -> Result<Vec<u8>, http::Error> {
         let _ = (url, tope);

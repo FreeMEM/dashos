@@ -1014,15 +1014,24 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell]   Instalado para todos: 1.0 (de prueba), en el cajón Saludo
 ~│   [shell]   Asignaciones: SALUDO: Saludo
 ~│   [shell]     Saludo/LEEME (11 bytes)
+# Paq-sistema, parte a: saludo 1.0 también para Ana (Home:Packages, sin contraseña).
+~│   [shell] Hecho: generación 1 de Home:Packages.
 # S54: `paq update`, como `apt update`: lee los índices y dice si hay versiones nuevas (antes y después de la serie 2).
 ~│   [shell] Leído prueba: serie 1, 10 paquetes.
 ~│   [shell] Lo instalado para todos está al día.
+~│   [shell] Lo instalado para ti está al día.
 ~│   [shell] Leído prueba: serie 2, 11 paquetes.
 ~│   [shell] Con versión nueva para todos: 1 (paq upgrade).
+~│   [shell] Con versión nueva para ti: 1 (paq upgrade).
 # Actualizar (el repositorio publica la serie 2, con saludo 1.1), volver a la de antes (del almacén, sin bajar nada) y
 # quitar (se lleva letras, que ya no necesita nadie). Lo que se ve es lo de cada generación.
+# Paq-sistema, parte a: `paq upgrade` pone al día los dos niveles: lo de todos (la tanda) y lo de Ana (sin contraseña).
 ~│   [guardian] tanda en pantalla: Shell pide 1 (administrador propuesto: Ana): 1. Upgrade for everyone saludo from 1.0 to 1.1 (from prueba)
 ~│   [shell] Hecho: generación 2 de Packages:.
+~│   [shell] Plan para ti (Home:Packages):
+~│   [shell]   1. Actualizar saludo de 1.0 a 1.1 (de prueba)
+~│   [shell] Hecho: generación 2 de Home:Packages.
+~│   [shell] Saludo 1.1, instalado con Paq
 ~│   [shell] Saludo 1.1, instalado con Paq
 ~│   [guardian] tanda en pantalla: Shell pide 1 (administrador propuesto: Ana): 1. Roll back for everyone saludo from 1.1 to 1.0
 ~│   [shell] Hecho: generación 3 de Packages:.

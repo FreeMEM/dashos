@@ -1,4 +1,4 @@
-## version $VER: guardian.catalog 1.0 (10.12.2026)
+## version $VER: guardian.catalog 1.0 (11.12.2026)
 ## language español
 ## codeset 106
 ;
@@ -446,3 +446,6 @@ Borrar las versiones viejas de los paquetes de todos (todas las generaciones men
 MSG_2057
 Borrar las versiones viejas de los paquetes de todos (menos la de ahora y la de antes)
 ; Delete the old versions of everyone's packages (except the current one and the one before)
+MSG_2080
+Preparar la actualización del sistema a DashOS {} (se usa desde el próximo reinicio)
+; Prepare the system update to DashOS {} (it is used from the next restart)
