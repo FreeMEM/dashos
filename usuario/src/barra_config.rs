@@ -160,7 +160,7 @@ pub const REGISTRO: &[Ficha] = &[
     Ficha { uno: true, ..ficha("menus", "", tr(1099, "Program menus"), tr(1100, "The menus of the active program, if they go in the bar (Settings > Desktop)"), "menu", 0) },
     ficha("running_apps", "runningApps", tr(1101, "Running programs"), tr(1102, "Running programs, with the one that has the keyboard"), "apps", 0),
     ficha("dock", "appsDock", tr(1103, "Dock in the bar"), tr(1104, "Pinned and running programs"), "dock_to_bottom", 0),
-    Ficha { falta: Some(tr(1105, "the DMS island is not done")), uno: true, ..ficha("island", "island", tr(1106, "Island"), tr(1107, "What is going on, growing out of the bar"), "blur_on", 1) },
+    Ficha { falta: Some(tr(1105, "the island is not done yet")), uno: true, ..ficha("island", "island", tr(1106, "Island"), tr(1107, "What is going on, growing out of the bar"), "blur_on", 1) },
     Ficha {
         opciones: &[si_no("compact", "clockCompactMode", tr(1108, "Time only"), false), Opcion { clave: "order", dms: "clockDateOrder", nombre: tr(1109, "Order"), tipo: Tipo::Uno(&["time", "date"]), serie: "time", dms_valores: &["timeFirst", "dateFirst"] }],
         ..ficha("clock", "clock", tr(1110, "Clock"), tr(1111, "The time and the date"), "schedule", 1)

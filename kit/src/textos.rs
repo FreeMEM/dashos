@@ -24,6 +24,12 @@ pub fn tr(numero: u32, respaldo: &'static str) -> &'static str {
     TEXTOS.texto(numero, respaldo)
 }
 
+/// El separador decimal del idioma de quien está delante: "." en inglés, "," en castellano (pruebas de uso,
+/// 2026-12-11: el monitor ponía "12,3 %" con el sistema en inglés).
+pub fn decimal() -> &'static str {
+    tr(97, ".")
+}
+
 /// Lo que hace un programa al arrancar: lee el idioma del usuario, pone el catálogo del kit y deja en `puesto` el del
 /// programa (su nombre y su versión, como `CATALOGO`; escrito en castellano). Lo que no se pueda leer se queda como de
 /// serie.

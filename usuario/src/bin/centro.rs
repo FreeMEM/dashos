@@ -438,7 +438,7 @@ fn fecha(ns: u64) -> String {
 /// Megas con un decimal, en castellano ("7,0 MB").
 fn megas(b: u64) -> String {
     let d = b * 10 / (1 << 20);
-    alloc::format!("{},{} MB", d / 10, d % 10)
+    alloc::format!("{}{}{} MB", d / 10, kit::textos::decimal(), d % 10)
 }
 
 /// Lo de "Discos": una sesión con `archivos` y su INFO (tamaño y libre).
@@ -1835,7 +1835,12 @@ fn pantallas(ps: &[Pantalla]) -> Vec<String> {
         return alloc::vec![String::from(tr(44, "The compositor has not reported any display"))];
     }
     ps.sort_by_key(|p| (p.x, p.y));
-    let hz = |mhz: i32| alloc::format!("{},{:03} Hz", mhz / 1000, mhz % 1000);
+    // En milésimas de hercio: "60 Hz", o con dos decimales si los tiene ("59.95 Hz"; antes "60,000 Hz", que en inglés se
+    // leía sesenta mil).
+    let hz = |mhz: i32| {
+        let cent = (mhz + 5) / 10;
+        if cent % 100 == 0 { alloc::format!("{} Hz", cent / 100) } else { alloc::format!("{}{}{:02} Hz", cent / 100, kit::textos::decimal(), cent % 100) }
+    };
     let mut l: Vec<String> = if ps.len() == 1 {
         alloc::vec![trf(45, "Display {}: {} × {}", &[&ps[0].nombre, &ps[0].ancho, &ps[0].alto])]
     } else {
@@ -3517,8 +3522,8 @@ fn cambiar_avisos(a: &mut avisos_ajustes::Ajustes, k: usize) -> bool {
 fn lineas_cc(r: &cc_rejilla::Rejilla) -> Vec<String> {
     let mut l: Vec<String> = r.puestos().iter().enumerate().map(|(k, p)| {
         let d = p.def();
-        let ancho = if p.w2 % 2 == 0 { alloc::format!("{}", p.w2 / 2) } else { alloc::format!("{},5", p.w2 / 2) };
-        let mut t = trf(230, "{}. {} · {} columns", &[&(k + 1), &d.nombre, &ancho]);
+        let ancho = if p.w2 % 2 == 0 { alloc::format!("{}", p.w2 / 2) } else { alloc::format!("{}{}5", p.w2 / 2, kit::textos::decimal()) };
+        let mut t = if p.w2 == 2 { trf(1182, "{}. {} · 1 column", &[&(k + 1), &d.nombre]) } else { trf(230, "{}. {} · {} columns", &[&(k + 1), &d.nombre, &ancho]) };
         if p.pequeno {
             t.push_str(tr(231, " · small"));
         }
@@ -3859,13 +3864,13 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         } else if cat == CUENTAS {
             (tr(116, "Who uses this computer; changes, with an administrator."), reg.join("|"))
         } else if cat == BARRA_CAT {
-            (tr(125, "The bars and their widgets, as in DMS. Changes show at once."), reg.join("|"))
+            (tr(125, "The bars and their widgets. Changes show at once."), reg.join("|"))
         } else if cat == AVISOS_CAT {
-            (tr(236, "Popups and do not disturb, as in DMS. Enter changes a row; it shows at once."), reg.join("|"))
+            (tr(236, "Popups and do not disturb. Enter changes a row; it shows at once."), reg.join("|"))
         } else if cat == PANEL_CC {
             (tr(237, "What the quick panel shows and in what order. Enter changes the width or adds; it shows at once."), reg.join("|"))
         } else if cat == DOCK {
-            (tr(161, "The dock, the on-screen notices and the desktop disks, as in DMS. Enter changes a row."), reg.join("|"))
+            (tr(161, "The dock, the on-screen notices and the desktop disks. Enter changes a row."), reg.join("|"))
         } else if cat == EFECTOS_CAT {
             (tr(1041, "How the tiling view, the windows and the workspaces move: bounce, grow, slide and fade, a spinning border. Enter changes a row; it applies at once."), reg.join("|"))
         } else if cat == VENTANAS_CAT {

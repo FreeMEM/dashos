@@ -994,6 +994,14 @@ fn fila_lista() -> i32 {
     tema::medidas().fila
 }
 
+/// El alto de una fila de esta lista: en una de ajustes, lo bastante para el interruptor (32) con aire arriba y abajo
+/// (pruebas de uso, 2026-12-11: con las medidas compactas, 30, los interruptores de filas seguidas se tocaban).
+fn fila_de(attrs: &BTreeMap<Atr, Valor>) -> i32 {
+    let f = fila_lista();
+    if attrs.get(&atr::ESTILO).map_or(0, Valor::int) == ESTILO_AJUSTES { f.max(FILA_AJUSTES) } else { f }
+}
+const FILA_AJUSTES: i32 = 44;
+
 impl Lista {
     fn filas(attrs: &BTreeMap<Atr, Valor>) -> i64 {
         attrs.get(&atr::FILAS).map_or(5, Valor::int).max(1)
@@ -1107,7 +1115,7 @@ impl Clase for Lista {
             })
             .max()
             .unwrap_or(0);
-        let alto = Self::filas(attrs) as i32 * fila_lista();
+        let alto = Self::filas(attrs) as i32 * fila_de(attrs);
         let con_iconos = attrs.get(&atr::ICONOS).is_some_and(|v| !v.texto().is_empty());
         let ajustes = attrs.get(&atr::ESTILO).map_or(0, Valor::int) == ESTILO_AJUSTES;
         let crece = ajustes || attrs.get(&atr::CRECE).is_some_and(Valor::bool);
@@ -1134,7 +1142,7 @@ impl Clase for Lista {
         let iconos: Vec<&str> = if iconos.is_empty() { Vec::new() } else { iconos.split('|').collect() };
         // Material 3: la lista sobre un contenedor de esquinas de 12, sin marco; la fila elegida, en el contenedor
         // secundario, redondeada y separada 4 del borde. La de navegación, sin contenedor y con píldoras enteras.
-        let (dentro, radio) = if navegacion { (0, fila_lista() / 2) } else { (4, 12) };
+        let (dentro, radio) = if navegacion { (0, fila_de(attrs) / 2) } else { (4, 12) };
         if !navegacion {
             l.redondeado(r, 12, t.contenedor_bajo());
         }
@@ -1151,14 +1159,14 @@ impl Clase for Lista {
             return;
         }
         l.recortar(r);
-        let visibles = (Self::filas(attrs) as usize).max((r.h / fila_lista()) as usize);
+        let visibles = (Self::filas(attrs) as usize).max((r.h / fila_de(attrs)) as usize);
         // S55: con la barra a la vista, el texto no llega a ella.
         let carril = Self::carril(attrs, r);
         let r_texto = if carril.is_some() { Rect::new(r.x, r.y, r.w - 8, r.h) } else { r };
         let lisa = !navegacion && !ajustes;
         let hasta = l.recorte();
         for (k, o) in opciones.iter().enumerate().skip(primera).take(visibles) {
-            let fila = Rect::new(r_texto.x, r.y + (k - primera) as i32 * fila_lista(), r_texto.w, fila_lista());
+            let fila = Rect::new(r_texto.x, r.y + (k - primera) as i32 * fila_de(attrs), r_texto.w, fila_de(attrs));
             // S55: lo que no se ve (fuera del recorte: una lista larga en un grupo que se desplaza) no se pinta.
             if fila.cruce(hasta).vacio() {
                 continue;
@@ -1173,7 +1181,7 @@ impl Clase for Lista {
                 let titulo = titulo.as_str();
                 // La de la lista (la regular en ajustes), del tamaño de una etiqueta, pegada a la fila de debajo.
                 let m = f.medir(titulo, t.letra_etiqueta);
-                let base = fila.y + fila_lista() - 10 - m.alto() + m.sube;
+                let base = fila.y + fila_de(attrs) - 10 - m.alto() + m.sube;
                 let tinta = if e.desactivado { tema::apagado(t.primario) } else { t.primario };
                 f.dibujar(l, fila.x + 16, base, titulo, t.letra_etiqueta, tinta);
                 continue;
@@ -1206,12 +1214,12 @@ impl Clase for Lista {
             let primera_parte = partes.next().unwrap_or("");
             let resto: Vec<&str> = partes.collect();
             let m = f.medir(primera_parte, tam);
-            let base = fila.y + (fila_lista() - m.alto()) / 2 + m.sube;
+            let base = fila.y + (fila_de(attrs) - m.alto()) / 2 + m.sube;
             // Con icono: el de 20 a 8 del borde y el texto 6 después. Material 3 pide 24 y 12 en el cajón de navegación,
             // pero así cabe en la ventana de Ajustes de siempre (560 de ancho; con 600 se salía de una pantalla de 800).
             let mut x_texto = fila.x + 16;
             if let Some(d) = iconos.get(k).filter(|d| !d.is_empty()) {
-                ctx.simbolos.pintar_trazado(l, fila.x + 8, fila.y + (fila_lista() - 20) / 2, 20, d, tinta);
+                ctx.simbolos.pintar_trazado(l, fila.x + 8, fila.y + (fila_de(attrs) - 20) / 2, 20, d, tinta);
                 x_texto = fila.x + 8 + 20 + 6;
             }
             if ajustes && let Some((etiqueta, valor)) = partir_ajuste(primera_parte) {
@@ -1224,7 +1232,7 @@ impl Clase for Lista {
                 };
                 let etiqueta = cortar_con_puntos(f, etiqueta, tam, der - control - 12 - x_texto);
                 f.dibujar(l, x_texto, base, &etiqueta, tam, tinta);
-                let cy = fila.y + fila_lista() / 2;
+                let cy = fila.y + fila_de(attrs) / 2;
                 match si_no_de(valor) {
                     Some(on) => {
                         let carril = Rect::new(der - 52, cy - 16, 52, 32);
@@ -1265,7 +1273,7 @@ impl Clase for Lista {
         // S55: la barra (cuando hay más filas de las que se ven): el agarre, redondo, del color del texto al 38 %.
         if let Some(c) = carril {
             let n = opciones.len() as i32;
-            let (desde, largo) = crate::cajas::agarre(c.h, visibles as i32 * fila_lista(), n * fila_lista(), primera as i32 * fila_lista());
+            let (desde, largo) = crate::cajas::agarre(c.h, visibles as i32 * fila_de(attrs), n * fila_de(attrs), primera as i32 * fila_de(attrs));
             l.redondeado(Rect::new(c.x, c.y + desde, c.w, largo), c.w / 2, tema::con_opacidad(t.sobre_superficie, 97));
         }
         l.soltar_recorte();
@@ -1282,7 +1290,7 @@ impl Clase for Lista {
     fn zona_foco(&self, attrs: &BTreeMap<Atr, Valor>, r: Rect) -> Rect {
         let primera = attrs.get(&atr::PRIMERA).map_or(0, Valor::int);
         let k = (Self::actual(attrs) - primera).clamp(0, Self::visibles(attrs) - 1) as i32;
-        Rect::new(r.x, r.y + k * fila_lista(), r.w, fila_lista()).cruce(r)
+        Rect::new(r.x, r.y + k * fila_de(attrs), r.w, fila_de(attrs)).cruce(r)
     }
 
     /// La rueda desplaza la lista (`PRIMERA`) sin cambiar la elegida, sin pasar del principio ni del final.
@@ -1298,15 +1306,15 @@ impl Clase for Lista {
         if let Some(c) = Self::carril(attrs, r).filter(|_| x >= r.x + r.w - 16) {
             let n = Ciclo::opciones(attrs).len() as i32;
             let vis = Self::visibles(attrs) as i32;
-            let d = crate::cajas::desde_agarre(c.h, vis * fila_lista(), n * fila_lista(), y - c.y);
-            let p = ((d + fila_lista() / 2) / fila_lista()).clamp(0, (n - vis).max(0));
+            let d = crate::cajas::desde_agarre(c.h, vis * fila_de(attrs), n * fila_de(attrs), y - c.y);
+            let p = ((d + fila_de(attrs) / 2) / fila_de(attrs)).clamp(0, (n - vis).max(0));
             return alloc::vec![(atr::PRIMERA, Valor::Int(p as i64))];
         }
         if Self::vacia(attrs) {
             return Vec::new();
         }
         let primera = attrs.get(&atr::PRIMERA).map_or(0, Valor::int);
-        let k = primera + ((y - r.y).max(0) / fila_lista()) as i64;
+        let k = primera + ((y - r.y).max(0) / fila_de(attrs)) as i64;
         let opciones = Ciclo::opciones(attrs);
         if k >= opciones.len() as i64 {
             return Vec::new();
@@ -1767,7 +1775,8 @@ impl Interfaz {
                     otra = true;
                 }
                 if es(self, "lista") {
-                    let vis = (h.rect.h / fila_lista()).max(1) as i64;
+                    let fila = self.arbol.objeto(o).map_or(fila_lista(), |ob| fila_de(&ob.attrs));
+                    let vis = (h.rect.h / fila).max(1) as i64;
                     if self.arbol.leer(o, atr::VISIBLES).map_or(-1, Valor::int) != vis {
                         self.arbol.poner(o, atr::VISIBLES, Valor::Int(vis));
                     }
@@ -2075,7 +2084,8 @@ impl Interfaz {
         for (o, r) in listas {
             let n = self.arbol.objeto(o).map_or(0, |ob| Ciclo::opciones(&ob.attrs).len() as i64);
             let primera = self.arbol.leer(o, atr::PRIMERA).map_or(0, Valor::int);
-            let fila = ((y - r.y) / fila_lista()) as i64;
+            let alto = self.arbol.objeto(o).map_or(fila_lista(), |ob| fila_de(&ob.attrs));
+            let fila = ((y - r.y) / alto) as i64;
             let nueva = if bajo == Some(o) && y >= r.y && primera + fila < n { fila } else { -1 };
             if self.arbol.leer(o, atr::ENCIMA).map_or(-1, Valor::int) != nueva {
                 self.arbol.poner(o, atr::ENCIMA, Valor::Int(nueva));

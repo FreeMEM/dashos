@@ -15,10 +15,14 @@
 extern crate alloc;
 
 #[cfg(not(test))]
-use kit::textos::tr;
+use kit::textos::{decimal, tr};
 #[cfg(test)]
 fn tr(_: u32, de_siempre: &'static str) -> &'static str {
     de_siempre
+}
+#[cfg(test)]
+fn decimal() -> &'static str {
+    ","
 }
 
 use alloc::collections::BTreeMap;
@@ -319,9 +323,9 @@ impl Medidor {
     }
 }
 
-/// Décimas como "12,3 %".
+/// Décimas como "12,3 %" (o "12.3 %": el separador del idioma).
 pub fn por_ciento(d: Decimas) -> String {
-    alloc::format!("{},{} %", d / 10, d % 10)
+    alloc::format!("{}{}{} %", d / 10, decimal(), d % 10)
 }
 
 /// Bytes como "512 KB", "12,3 MB" o "1,2 GB".
@@ -335,10 +339,10 @@ pub fn bytes(b: u64) -> String {
         alloc::format!("{} KB", b / KB)
     } else if b < GB {
         let d = b * 10 / MB;
-        alloc::format!("{},{} MB", d / 10, d % 10)
+        alloc::format!("{}{}{} MB", d / 10, decimal(), d % 10)
     } else {
         let d = b / (GB / 10);
-        alloc::format!("{},{} GB", d / 10, d % 10)
+        alloc::format!("{}{}{} GB", d / 10, decimal(), d % 10)
     }
 }
 
