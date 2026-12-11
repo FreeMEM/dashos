@@ -254,6 +254,9 @@ struct Fondo {
     /// S57: la vista previa que pide el selector (lo que se leyó de su fichero, para no aplicarla dos veces) y si está.
     vista_texto: Option<Vec<u8>>,
     en_vista: bool,
+    /// Lo que mide de alto el selector abierto (su `selector`; 0, cerrado): el panel del sistema no se ve si queda
+    /// debajo (saldría cortado).
+    selector_alto: i32,
 }
 
 impl Fondo {
@@ -350,6 +353,7 @@ impl Fondo {
             azar: kit::fondos::Azar(0x00F0_4D05 ^ dashos::ahora_us() as u32),
             vista_texto: None,
             en_vista: false,
+            selector_alto: 0,
         })
     }
 
@@ -674,6 +678,7 @@ impl Fondo {
         self.vista_texto = Some(b.clone());
         let x = kit::idioma::texto::Ajustes::leer(&b).ok();
         let valor = |k: &str| x.as_ref().and_then(|x| x.valor(k)).map(|v| String::from(v.trim()));
+        self.selector_alto = valor("selector").and_then(|v| v.parse::<i32>().ok()).unwrap_or(0).max(0);
         let imagen = valor("image").filter(|v| !v.is_empty() && v != "none" && ajustes::nombre_vale(v)).map(|v| ajustes::camino(&v));
         let salida = valor("output").filter(|v| !v.is_empty() && v != "*");
         let punto = valor("point").and_then(|p| {
@@ -792,6 +797,7 @@ fn principal() -> u64 {
         for (o, orden, cuerpo) in core::mem::take(&mut f.pendientes) {
             evento(&mut f, &mut panel, o, orden, &cuerpo, medida);
         }
+        panel.selector(f.selector_alto);
         panel.tic(&mut f.c, medida);
         // Lo que llegó por el canal "fondo" y del hilo de las miniaturas.
         while let Some(m) = COLA.con(|c| c.sacar()) {

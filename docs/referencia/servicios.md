@@ -925,8 +925,10 @@ aparte que vive toda la sesión y se abre con Amiga+W (el evento `fondos`), con 
 `ENV:Desktop/wallpaper-request` (la fila de Ajustes > Apariencia, la orden `Wallpaper selector`). Llaves: 1 "ventanas"
 (con capas), 2 "archivos", 3 "sesiones". Escribe, por `sesiones` (sus `AJUSTES_PROPIOS`), `Desktop/wallpaper` (al
 quedarse con uno, y el pase) y `Desktop/wallpaper-preview`, la vista previa: `image` (un fondo, o `none`), `output` (la
-pantalla; sin ella, todas) y `point` (x y, de dónde sale la transición). `fondo` la vigila: mientras hay imagen, la
-enseña sin tocar sus ajustes (los lee, pero no los aplica, y el pase espera); con `none`, vuelve a lo de sus ajustes.
+pantalla; sin ella, todas), `point` (x y, de dónde sale la transición) y `selector` (lo que mide de alto el selector
+abierto, pegado abajo; lo escribe ya al abrirse, con `image = none`, y al cerrarse no va). `fondo` la vigila: mientras
+hay imagen, la enseña sin tocar sus ajustes (los lee, pero no los aplica, y el pase espera); con `none`, vuelve a lo de
+sus ajustes. Con `selector`, el panel del sistema no se ve si queda debajo del selector (saldría cortado).
 Guarda en el `Home:` de la persona `Apps/wallpapers/index` (texto, una línea por fondo: camino, tamaño, fecha, medida,
 color semilla y marcas, `f` favorito y `c` color sabido; `kit::fondos::selector`) y `Apps/wallpapers/thumbnails/` (una
 miniatura por fondo de 384 × 216, "DWT1" y RGB; el nombre sale del camino, el tamaño y la fecha).
