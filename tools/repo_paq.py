@@ -32,7 +32,10 @@ los `.paq` dados (de Hangar, o cualquiera del formato 2) y su índice, firmado c
 
 La arquitectura, la de la imagen: `aarch64-dashos`, o `x86_64-dashos` con DASHOS_ARQ=x86_64.
 
-Uso: repo_paq.py DESTINO | repo_paq.py servir DIR PAQ...
+`amiga SALIDA EXE` (S48, punto 7): el paquete Amiga de pruebas, `paqhola`, con el programa 68k EXE (el nuestro,
+`caja/pruebas68k/paqhola.exe`). `servir` pone los `.paq` de `m68k-amigaos` en su índice aparte (`DIR/m68k-amigaos`).
+
+Uso: repo_paq.py DESTINO | repo_paq.py servir DIR PAQ... | repo_paq.py amiga SALIDA EXE
 """
 import gzip
 import hashlib
@@ -206,29 +209,59 @@ def manifiesto(datos):
 
 
 def servir(dir_, paqs):
-    """El repositorio `local` en DIR: los `.paq` y su índice firmado con la clave de pruebas."""
+    """El repositorio `local` en DIR: los `.paq` y su índice firmado con la clave de pruebas. S48, punto 7: los de
+    `m68k-amigaos` van a su índice aparte, `DIR/m68k-amigaos` (el de DashOS se hace siempre, aunque quede vacío)."""
     clave = Ed25519PrivateKey.from_private_bytes(SEMILLA)
-    arq = os.path.join(dir_, ARQ)
-    t = f"PKG-INDEX 2\nRepository: local\nArchitecture: {ARQ}\nSerial: 1\nExpires: 2030-01-01T00:00:00Z\n"
-    for i, ruta in enumerate(paqs):
+    indices = {ARQ: [], AMIGA: []}
+    for ruta in paqs:
         datos = open(ruta, "rb").read()
         m = manifiesto(datos)
-        if ARQ not in m.get("Architecture", [""])[0].split() and "generic" not in m.get("Architecture", [""])[0].split():
-            raise SystemExit(f"{ruta} no es para {ARQ}")
-        fichero = os.path.basename(ruta)
-        escribir(os.path.join(arq, fichero), datos)
-        t += (f"\nName: {m['Name'][0]}\nVersion: {m['Version'][0]}\nRelease: {m.get('Release', ['1'])[0]}\nId: {i + 1}\n"
-              f"Url: {fichero}\nSize: {len(datos)}\nSha256: {hashlib.sha256(datos).hexdigest()}\nInstall: {m['Install'][0]}\n"
-              f"Short: {m.get('Short', [''])[0]}\n")
-        for k in ("Requires", "Conflicts", "Provides", "Assigns"):
-            t += "".join(f"{k}: {v}\n" for v in m.get(k, []))
-    ix = gzip.compress(t.encode(), mtime=0)
-    escribir(os.path.join(arq, "index.gz"), ix)
-    escribir(os.path.join(arq, "index.gz.sig"), firma(clave, b"PKG-INDEX-2", ix))
+        arqs = m.get("Architecture", [""])[0].split()
+        if AMIGA in arqs:
+            indices[AMIGA].append((ruta, datos, m))
+        elif ARQ in arqs or "generic" in arqs:
+            indices[ARQ].append((ruta, datos, m))
+        else:
+            raise SystemExit(f"{ruta} no es para {ARQ} ni para {AMIGA}")
+    for arq_, lista in indices.items():
+        if arq_ == AMIGA and not lista:
+            continue
+        t = f"PKG-INDEX 2\nRepository: local\nArchitecture: {arq_}\nSerial: 1\nExpires: 2030-01-01T00:00:00Z\n"
+        for i, (ruta, datos, m) in enumerate(lista):
+            fichero = os.path.basename(ruta)
+            escribir(os.path.join(dir_, arq_, fichero), datos)
+            t += (f"\nName: {m['Name'][0]}\nVersion: {m['Version'][0]}\nRelease: {m.get('Release', ['1'])[0]}\nId: {i + 1}\n"
+                  f"Url: {fichero}\nSize: {len(datos)}\nSha256: {hashlib.sha256(datos).hexdigest()}\nInstall: {m['Install'][0]}\n"
+                  f"Short: {m.get('Short', [''])[0]}\n")
+            for k in ("Requires", "Conflicts", "Provides", "Assigns", "Run"):
+                t += "".join(f"{k}: {v}\n" for v in m.get(k, []))
+        ix = gzip.compress(t.encode(), mtime=0)
+        escribir(os.path.join(dir_, arq_, "index.gz"), ix)
+        escribir(os.path.join(dir_, arq_, "index.gz.sig"), firma(clave, b"PKG-INDEX-2", ix))
+
+
+AMIGA = "m68k-amigaos"
+
+
+def amiga(salida, exe):
+    """S48, punto 7: el paquete Amiga de pruebas, `paqhola` (SALIDA, un `.paq`): el programa 68k EXE (el nuestro,
+    `caja/pruebas68k/paqhola.exe`) en su cajón `PaqHola`, con un LEEME al lado que lee de PROGDIR:."""
+    leeme = b"Hola: lo trajo Paq\n"
+    readme_ = (f"Format: 2\nName: paqhola\nVersion: 1.0\nArchitecture: {AMIGA}\nInstall: drawer PaqHola\n"
+               f"Run: PaqHola/PaqHola\nShort: Hola desde Paq, un programa Amiga de prueba\n\n"
+               f"Un programa Amiga de las pruebas de Paq: abre una ventana en la caja Amiga.\n").encode()
+    escribir(salida, tar([
+        ("PaqHola", None, 0o755, None),
+        ("PaqHola/PaqHola", open(exe, "rb").read(), 0o755, None),
+        ("PaqHola/LEEME", leeme, 0o644, None),
+        ("paqhola.readme", readme_, 0o644, None),
+    ]))
 
 
 if __name__ == "__main__":
     if sys.argv[1] == "servir":
         servir(sys.argv[2], sys.argv[3:])
+    elif sys.argv[1] == "amiga":
+        amiga(sys.argv[2], sys.argv[3])
     else:
         hacer(sys.argv[1])
