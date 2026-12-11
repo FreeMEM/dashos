@@ -555,6 +555,10 @@ ARCH_FICHEROS.update({
     "./etc/profile.d/dashos-wayland.sh":
         "# La caja Linux de DashOS: los programas gráficos van al puente de Wayland (sus ventanas salen en DashOS).\n"
         "export WAYLAND_DISPLAY=/run/wayland-0\n"
+        "# WebKitGTK (los programas de Tauri, como ArtCraft): sin GPU, su pintado por DMA-BUF deja la ventana vacía y\n"
+        "# transparente; con su modo de composición, deja de pintar al perder el foco (pruebas de uso, 2026-12-11). Lo mismo\n"
+        "# en el entorno del agente (dashos-como).\n"
+        "export WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1\n"
         "# El bus de sesión del agente (dashos-agente): lo que se abre desde la terminal habla con lo que abrió DashOS. El de\n"
         "# root es el del agente; el de una persona, el suyo (dashos-como).\n"
         "if [ \"$(id -u)\" = 0 ]; then export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dashos-bus\n"
@@ -942,12 +946,21 @@ gid=$(id -g "$u"); h=$(getent passwd "$u" | cut -d: -f6)
 r=/run/dashos/$uid
 install -d -m 755 /run/dashos
 install -d -m 700 -o "$uid" -g "$gid" "$r"
+# S26: el aspecto de DashOS (su agente, uno por persona, escribe en su carpeta y en $r/aspecto): GTK toma el tema de
+# GSettings en un fichero, las excepciones van por los envoltorios de $r/aspecto/bin, y Qt, con los colores de GTK 3.
+qt=
 como() { setpriv --reuid="$uid" --regid="$gid" --init-groups env -i HOME="$h" USER="$u" LOGNAME="$u" SHELL=/bin/bash \
-  PATH=/usr/local/sbin:/usr/local/bin:/usr/bin LANG=C.UTF-8 XDG_RUNTIME_DIR="$r" WAYLAND_DISPLAY=/run/wayland-0 XDG_SESSION_TYPE=wayland \
+  PATH="$r/aspecto/bin:/usr/local/sbin:/usr/local/bin:/usr/bin" LANG=C.UTF-8 GSETTINGS_BACKEND=keyfile $qt XDG_RUNTIME_DIR="$r" WAYLAND_DISPLAY=/run/wayland-0 XDG_SESSION_TYPE=wayland \
   PWD="$PWD" \
   DBUS_SESSION_BUS_ADDRESS="unix:path=$r/bus" PIPEWIRE_RUNTIME_DIR=/run/pipewire PULSE_SERVER=unix:/run/pipewire/pulse/native \
-  GTK_A11Y=none NO_AT_BRIDGE=1 MOZ_ENABLE_WAYLAND=1 ELECTRON_OZONE_PLATFORM_HINT=wayland "$@"; }
+  GTK_A11Y=none NO_AT_BRIDGE=1 MOZ_ENABLE_WAYLAND=1 ELECTRON_OZONE_PLATFORM_HINT=wayland WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 "$@"; }
 pgrep -u "$uid" -f "address=unix:path=$r/bus" > /dev/null || { rm -f "$r/bus"; como dbus-daemon --session --address="unix:path=$r/bus" --fork --nopidfile; }
+if ! pgrep -u "$uid" -x dashos-aspecto > /dev/null; then
+  como env DASHOS_ASPECTO_RUN="$r/aspecto" setsid dashos-aspecto /run/wayland-0 < /dev/null > /dev/null 2>&1 &
+  # El primer programa ya con el tema: lo escribe al enlazarlo (unas décimas).
+  i=0; while [ ! -s "$r/aspecto/linux" ] && [ $i -lt 30 ]; do sleep 0.1; i=$((i + 1)); done
+fi
+[ "$(cat "$r/aspecto/linux" 2>/dev/null)" = dashos ] && qt=QT_QPA_PLATFORMTHEME=gtk3
 # PWD: la shell (foot) enseña ~/Home/Linux, no /mnt/Home: es lo suyo que se puede escribir (en ~/Home solo están sus
 # carpetas, de solo lectura; antes la terminal se abría ahí y no dejaba crear nada; pruebas de uso, 2026-12-11).
 cd "$h/Home/Linux" 2>/dev/null || cd "$h/Home" 2>/dev/null || cd "$h" || cd /
@@ -1120,7 +1133,7 @@ ARCH_FICHEROS["./etc/pacman.d/hooks/00-dashos-instantanea.hook"] = (
 ARCH_FICHEROS["./etc/pacman.d/hooks/dashos.hook"] = (
     "# DashOS (S48): Paq se entera de lo que hace pacman, venga de Paq o de una terminal.\n"
     "[Trigger]\nOperation = Install\nOperation = Upgrade\nOperation = Remove\nType = Package\nTarget = *\n\n"
-    "[Action]\nDescription = Avisando a DashOS de los paquetes...\nWhen = PostTransaction\nExec = /usr/bin/touch /run/dashos-paquetes\n")
+    "[Action]\nDescription = Telling DashOS about the packages...\nWhen = PostTransaction\nExec = /usr/bin/touch /run/dashos-paquetes\n")
 # Firefox desde DashOS (el dock, el lanzador). Si ya está en marcha, una ventana nueva del que corre (por el bus de sesión
 # del agente); si no, lo de prueba-firefox con su servidor de órdenes encendido (lo vio el usuario el 2026-12-08: abrirlo
 # otra vez decía "Firefox is already running, but is not responding").
@@ -2037,6 +2050,15 @@ def arch_puente():
     return RAIZ / f"puente/target/{RUST_MUSL}/release/puente"
 
 
+def arch_aspecto():
+    """S26: el agente del aspecto (caja-linux/aspecto, Rust), estático (musl): pone los colores, el modo y la letra de
+    DashOS en GTK, Qt y foot. Lo lanza `dashos-como`, uno por persona (pruebas de uso, 2026-12-11)."""
+    run("cargo", "build", "--release", "--quiet", "--offline", "--manifest-path", RAIZ / "caja-linux/aspecto/Cargo.toml",
+        "--target", RUST_MUSL,
+        env=dict(os.environ, CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER="rust-lld", CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER="rust-lld"))
+    return RAIZ / f"caja-linux/aspecto/target/{RUST_MUSL}/release/dashos-aspecto"
+
+
 def arch_iconos(paquetes):
     """L7 (docs/CAJA_LINUX_X86_LOOP.md): el icono de cada programa instalado (su .desktop y su Icon=, el PNG de 48 o el
     más parecido del tema hicolor de los paquetes), en CACHE/iconos/<id>.png, para el disco de DashOS
@@ -2130,12 +2152,16 @@ def preparar_arch(_args):
     ventana = arch_ventana(sysroot)
     cuadros = arch_cuadros(sysroot)
     puente = arch_puente()
+    aspecto = arch_aspecto()
     arch_iconos(paquetes)
     propios = [("./usr/local/bin/puente", puente), ("./usr/local/bin/ventana_wayland", ventana),
-               ("./usr/local/bin/cuadros_gl", cuadros)]
+               ("./usr/local/bin/cuadros_gl", cuadros), ("./usr/local/bin/dashos-aspecto", aspecto)]
+    # Las letras de DashOS (Roboto y Roboto Mono, OFL, las del kit): las del tema de GTK y de foot.
+    for f in ("Roboto-Regular.ttf", "Roboto-Medium.ttf", "RobotoMono-Regular.ttf", "OFL.txt", "OFL-RobotoMono.txt"):
+        propios.append((f"./usr/local/share/fonts/dashos/{f}", RAIZ / "kit" / "fuentes" / f))
     if X86 and APPS:
         propios.append(("./usr/share/dashos/flathub.flatpakrepo", flathub_repo()))
-    fuentes = [tar, Path(__file__), puente, ventana, cuadros, *paquetes]
+    fuentes = [tar, Path(__file__), puente, ventana, cuadros, aspecto, *paquetes]
     anadidos = []
     if PROGRAMAS:
         # Lo de fuera de Arch Linux ARM (linux-apps-grandes): los .deb oficiales y el contenedor de Debian, en un tar.

@@ -773,3 +773,30 @@ fn pantalla_completa() {
     assert_eq!(sitio(&escena, 1), antes);
     assert!(decoracion::barra_de(&escena.clientes[&1], 7).is_some());
 }
+
+/// Pruebas de uso (2026-12-11): pulsar en la barra de DashOS de una ventana de debajo (foot tapado por otra) la sube,
+/// en cualquier punto de la barra (también sobre el título), y no solo le da el teclado.
+#[test]
+fn la_barra_sube_la_ventana() {
+    let mut escena = escena_800();
+    let (mut c1, mut c2) = (Conexion::new(), Conexion::new());
+    abrir(&mut escena, &mut c1, 1, 300, 200, Some(2));
+    abrir(&mut escena, &mut c2, 2, 300, 200, Some(2));
+    assert_eq!(escena.orden.last(), Some(&(2, 7)));
+    let b1 = decoracion::barra_de(&escena.clientes[&1], 7).unwrap();
+    let b2 = decoracion::barra_de(&escena.clientes[&2], 7).unwrap();
+    // Un punto de la barra de la 1 que no tapa la 2.
+    let (x, y) = (b1.x + 10, b1.y + ALTO_BARRA / 2);
+    assert!(!b2.tiene(x, y), "{b1:?} {b2:?}");
+    for dy in [-ALTO_BARRA / 2 + 2, 0, ALTO_BARRA / 2 - 2] {
+        let mut ev = ir(&mut escena, x, y + dy);
+        ev.extend(escena.raton(0, 0, 1));
+        ev.extend(escena.raton(0, 0, 0));
+        assert_eq!(escena.orden.last(), Some(&(1, 7)), "en ({x}, {}): {:?}", y + dy, escena.orden);
+        // Y otra vez la 2 encima, por su esquina de abajo (fuera de la 1).
+        ir(&mut escena, b2.x + b2.w - 5, b2.y + ALTO_BARRA + 195);
+        escena.raton(0, 0, 1);
+        escena.raton(0, 0, 0);
+        assert_eq!(escena.orden.last(), Some(&(2, 7)));
+    }
+}
