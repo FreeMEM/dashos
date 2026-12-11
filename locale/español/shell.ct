@@ -185,9 +185,6 @@ lo instalado a petición, en DashOS y en la caja Linux
 MSG_61
 lee los índices y dice cuántos se pueden actualizar
 ; read the indexes and count the available upgrades
-MSG_62
-pone al día todo lo instalado: lo de todos y lo tuyo (con --home, solo lo tuyo)
-; upgrade everything installed: everyone's and yours (with --home, only yours)
 MSG_63
 la lista de generaciones
 ; list the generations
@@ -2312,3 +2309,120 @@ Actualización del sistema: de DashOS {} a {} (cambian {} ficheros; se bajan {} 
 MSG_2086
 La actualización a DashOS {} no arrancó bien, así que vuelve DashOS {}. paq upgrade lo intenta otra vez.
 ; The update to DashOS {} did not start well, so DashOS {} is back. paq upgrade tries it again.
+MSG_2087
+[nombres...]
+; [names...]
+MSG_2088
+pone al día todo lo instalado: lo de todos y lo tuyo (con --home, solo lo tuyo); con nombres, solo esos
+; upgrade everything installed: everyone's and yours (with --home, only yours); with names, only those
+MSG_2089
+el sistema
+; the system
+MSG_2090
+No se pudo mirar si hay sistema nuevo: {}
+; The system update could not be checked: {}
+MSG_2091
+instalado
+; installed
+MSG_2092
+tuyo
+; yours
+MSG_2093
+La imagen del sistema (SYS:). Se usa desde el siguiente arranque.
+; The system image (SYS:). It is used from the next restart.
+MSG_2094
+Origen: Arch, en la caja Linux (pacman). Instalado: {}.
+; Origin: Arch, in the Linux box (pacman). Installed: {}.
+MSG_2095
+Un paquete de la caja Linux.
+; A package of the Linux box.
+MSG_2096
+Origen: DashOS, repositorio {}{}.
+; Origin: DashOS, repository {}{}.
+MSG_2097
+, {} instalado
+; , {} installed
+MSG_2098
+actualización de seguridad
+; security update
+MSG_2099
+Disponible: {} ({} para bajar{}){}.
+; Available: {} ({} to download{}){}.
+MSG_2100
+Ahora no está en los repositorios.
+; Not in the repositories now.
+MSG_2101
+, {} disponible
+; , {} available
+MSG_2102
+Instalado: no.
+; Installed: no.
+MSG_2103
+Instalado: {}.
+; Installed: {}.
+MSG_2104
+Buscar
+; Search
+MSG_2105
+Instalado
+; Installed
+MSG_2106
+Actualizaciones
+; Updates
+MSG_2107
+Buscar paquetes
+; Search packages
+MSG_2108
+Volver a leer
+; Refresh
+MSG_2109
+Leyendo los repositorios…
+; Reading the repositories…
+MSG_2110
+Para todos (pide la contraseña de un administrador)
+; For everyone (asks for an administrator password)
+MSG_2111
+Solo para mí (Home:Packages)
+; Just for me (Home:Packages)
+MSG_2112
+Dónde
+; Where
+MSG_2113
+Actualizar
+; Upgrade
+MSG_2114
+Ponerlo todo al día
+; Upgrade everything
+MSG_2115
+Los repositorios no tienen paquetes.
+; The repositories have no packages.
+MSG_2116
+No hay nada instalado con Paq.
+; Nothing installed with Paq.
+MSG_2117
+Todo está al día.
+; Everything is up to date.
+MSG_2119
+No se pudieron leer los repositorios: {}
+; The repositories could not be read: {}
+MSG_2120
+Poniéndolo todo al día…
+; Upgrading everything…
+MSG_2121
+Instalando {}…
+; Installing {}…
+MSG_2122
+Quitando {}…
+; Removing {}…
+MSG_2123
+Actualizando {}…
+; Upgrading {}…
+MSG_2124
+— hecho.
+; — done.
+MSG_2125
+— no se pudo hacer (lo que dijo Paq está debajo).
+; — it could not be done (what Paq said is below).
+MSG_2126
+En los repositorios: {}. Instalados: {}. Actualizaciones: {}.
+; In the repositories: {}. Installed: {}. Upgrades: {}.
