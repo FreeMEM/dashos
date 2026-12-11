@@ -77,14 +77,19 @@ segundo gancho, `PreTransaction`, la pide a DashOS por el agente y espera (con u
    y `/var/lib/pacman/local` cada 5 s y manda `pacman -Qe` ("paquetes", "q\tnombre\tversión", "fin"); la caja guarda
    la lista en su cajón (`paquetes`) y la da por `sesiones` (`PAQUETES_LINUX`) a cualquier programa de una persona;
    `paq list` enseña lo de DashOS (para todos y para ti) y lo de Linux. Falta Flatpak (no está en la caja aún).
-4. Flatpak con Flathub en la caja (S7 lo quería de serie).
+4. Flatpak con Flathub en la caja (S7 lo quería de serie). Hecho (rama `paq-mundos`, 2026-12-11): la imagen de Arch de
+   x86 lleva Flatpak con Flathub; el agente instala, quita y pone al día con él, y manda sus programas con la lista.
 5. `Paq` con los mundos: buscar, instalar, quitar, listar y actualizar en Linux por el agente. Instalar, quitar y listar,
    hechos (2026-12-09): `paq install|remove --linux <nombres>` (S54; antes `LINUX`) pide una tanda (`linux-instalar`, `linux-quitar`) con la
    contraseña de un administrador; `sesiones` la pasa a la caja (`PACMAN_LINUX`) y su agente hace `pacman -S --needed` o
    `pacman -Rs`, aparte; `Paq` espera (hasta 5 min) a verlo en la lista del gancho. El nombre se comprueba en la tanda,
    en la caja y en el agente (minúsculas, cifras y `@ . _ + -`, sin empezar por `-` ni `.`). Falta: buscar en Arch,
    elegir el mundo solo (sin `--linux`, con el orden de arriba) y actualizar (con la instantánea, paso 6).
-6. La instantánea antes de tocar Arch.
+   Hecho (rama `paq-mundos`, 2026-12-11): buscar en Arch y Flathub, elegir el mundo solo (o `--choose`), `--flathub`,
+   `paq upgrade` con la caja y `paq rollback --linux` (`docs/referencia/servicios.md`, "Linux en Paq").
+6. La instantánea antes de tocar Arch. Hecho (rama `paq-mundos`, 2026-12-11): el gancho `PreTransaction` la pide y
+   espera, también con `pacman` a mano; una sola instantánea, copia de lo viejo al escribir. Prueba de punta a punta:
+   `make -C kernel prueba-paq-linux-x86`. Falta en ARM.
 7. Amiga en `Paq` (S8 lo tiene diseñado) y Hangar como cara de `Paq` (proyecto Hangar). Hangar en DashOS, hecho
    (rama `hangar-ventana`, 2026-12-11, lo pidió el usuario): un solo Hangar para todo DashOS, `SYS:Programs/Hangar`,
    con su ventana del kit (temas, acento e idioma de la persona). Busca en los repositorios de Paq, enseña lo instalado
