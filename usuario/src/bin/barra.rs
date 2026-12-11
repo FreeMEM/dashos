@@ -107,8 +107,11 @@ pub fn trf(numero: u32, de_siempre: &'static str, valores: &[&dyn core::fmt::Dis
 }
 /// Dónde se proyecta un momento el catálogo que da `sesiones`.
 const VA_CATALOGO: usize = VA + (14 << 32);
-/// Cada cuánto se mira si cambió el idioma de quien está delante.
-const CADA_IDIOMA_US: u64 = 5_000_000;
+/// Cada cuánto se mira si cambió el idioma de quien está delante. Es poco: `sesiones` lo tiene ya sabido y no lee el
+/// disco (con 5 s, la barra tardaba hasta 6 en cambiar de idioma, más si `sesiones` no contestaba a la primera).
+const CADA_IDIOMA_US: u64 = 1_000_000;
+/// Si `sesiones` aún no contestó (tras cambiar el idioma lee los catálogos del disco), se mira otra vez tan pronto.
+const IDIOMA_PENDIENTE_US: u64 = 100_000;
 
 /// Los nombres de los días y de los meses de la fecha de la barra, en el idioma de quien está delante. Cada lista va en
 /// un texto, separada por comas (en inglés, "May" es corto y largo: en un texto por nombre, serían el mismo).
@@ -1790,6 +1793,7 @@ fn principal() -> u64 {
         let viz_activo = sonido_mira && b.d.medio.as_ref().is_some_and(|m| m.2) && b.cfg.barras.iter().any(|cb| cb.activa && cb.visible && cb.zonas.iter().flatten().any(|w| w.id == "music" && w.activo));
         let mut plazo = hasta_el_minuto().min(avs.plazo_us()).min(if dash.as_ref().is_some_and(|d| d.animando()) { 16_000 } else { u64::MAX });
         plazo = plazo.min(proxima_medida.saturating_sub(ahora_us).max(1));
+        plazo = plazo.min(proximo_idioma.saturating_sub(ahora_us).max(1));
         if animando {
             plazo = plazo.min(16_000);
         }
@@ -1893,8 +1897,9 @@ fn principal() -> u64 {
         }
         // S53, fase 3: si cambió el idioma de quien está delante (entró otra persona, o cambió el suyo), de nuevo.
         if dashos::ahora_us() >= proximo_idioma {
-            proximo_idioma = dashos::ahora_us() + CADA_IDIOMA_US;
-            if delante.poner(SESIONES, VA_CATALOGO, CATALOGO, &TEXTOS) {
+            let cambio = delante.poner(SESIONES, VA_CATALOGO, CATALOGO, &TEXTOS);
+            proximo_idioma = dashos::ahora_us() + if delante.pendiente() { IDIOMA_PENDIENTE_US } else { CADA_IDIOMA_US };
+            if cambio {
                 println!("  [barra] idioma: {}", delante.idioma());
                 poner_hora(&mut b);
                 pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);

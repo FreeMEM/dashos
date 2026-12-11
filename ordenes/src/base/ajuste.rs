@@ -510,8 +510,24 @@ pub fn principal(o: &mut Orden) -> u64 {
             o.error(format_args!("{}", crate::trf(194, "{} (the text was written)", &[&porque])));
         }
     }
+    // El idioma guardado: que `sesiones` lo mire otra vez, y la barra, el dock y los demás cambien ya.
+    if fichero == "Sys/locale" && guardar {
+        avisar_idioma();
+    }
     di!(o, "{}\n", crate::trf(195, "{}: {} (in {})", &[&nombre, &valor, &escritos.join(crate::tr(134, " and "))]));
     o.fin(shell::RC_BIEN)
+}
+
+/// Dice a `sesiones` que cambió un `Sys/locale` (`IDIOMA_CAMBIADO`). Si no contesta, nada: lo verá en un rato.
+fn avisar_idioma() {
+    let (lectura, suyo) = dashos::canal_crear();
+    if dashos::canal_escribir(crate::SESIONES, &dashos::protocolo::sesiones::IDIOMA_CAMBIADO.to_le_bytes(), &[suyo]) == 0 {
+        let mut r = [0u8; 4];
+        dashos::canal_leer_plazo(lectura, &mut r, &mut [], 1_000_000);
+    } else {
+        dashos::cerrar(suyo);
+    }
+    dashos::cerrar(lectura);
 }
 
 /// `setting --dms <settings.json> [--save]`: las barras de DMS a `ENV:Desktop/bar` (y a `ENVARC:`), sobre lo que hubiera

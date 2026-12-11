@@ -584,6 +584,9 @@ pub struct Panel {
     sitio: Option<Sitio>,
     pedido: Option<panel_sitio::Capa>,
     filas_proc: usize,
+    /// Lo que mide de alto el selector de fondos abierto, pegado abajo (0: cerrado), y si el panel se quitó por él.
+    selector: i32,
+    tapado: bool,
 }
 
 impl Panel {
@@ -610,6 +613,8 @@ impl Panel {
             sitio: leer_sitio(),
             pedido: None,
             filas_proc: monitor::LOS_QUE_MAS,
+            selector: 0,
+            tapado: false,
         }
     }
 
@@ -650,6 +655,15 @@ impl Panel {
     pub fn rehacer(&mut self) {
         self.rehacer = true;
         self.siguiente = 0;
+    }
+
+    /// El selector de fondos se abrió (lo que mide de alto, pegado abajo) o se cerró (0). Si el panel queda debajo, no se
+    /// ve mientras está abierto: saldría cortado por el borde del selector, encima de la vista previa.
+    pub fn selector(&mut self, alto: i32) {
+        if alto != self.selector {
+            self.selector = alto;
+            self.siguiente = 0;
+        }
     }
 
     /// Cuánto falta para la próxima medida (µs).
@@ -729,6 +743,23 @@ impl Panel {
                 alto(&self.visto, &self.d, md)
             }
         };
+        // Con el selector de fondos abierto, si el panel queda debajo de él, se quita hasta que se cierre.
+        let y0 = match pedido {
+            Some(p) if p.anclas & 1 != 0 => p.margenes[0],
+            Some(p) if p.anclas & 2 != 0 => pantalla.1 - p.margenes[2] - h,
+            Some(_) => (pantalla.1 - h) / 2,
+            None if matches!(self.aj.esquina, Esquina::ArribaIzquierda | Esquina::ArribaDerecha) => 40 + md.margen,
+            None => pantalla.1 - md.margen - h,
+        };
+        let tapado = self.selector > 0 && y0 + h > pantalla.1 - self.selector;
+        if tapado != self.tapado {
+            self.tapado = tapado;
+            println!("  [fondo] panel: {}", if tapado { "oculto mientras está el selector de fondos" } else { "otra vez a la vista" });
+        }
+        if tapado {
+            self.quitar(c);
+            return;
+        }
         // S59: otro sitio u otro tamaño (lo movió la persona, se volvió a su sitio, otra resolución). Si solo cambian las
         // anclas y los márgenes, se piden; si cambia el ancho, o el alto elegido, la capa se hace de nuevo.
         if self.sup.is_some() && pedido != self.pedido {

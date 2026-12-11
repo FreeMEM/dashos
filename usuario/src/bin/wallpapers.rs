@@ -622,6 +622,7 @@ impl Selector {
                 // Se estaba yendo: vuelve.
                 self.saliendo = false;
                 self.sucia = true;
+                self.decir_abierto();
             }
             return;
         }
@@ -647,6 +648,7 @@ impl Selector {
         e.empezar(SUP, wl_surface::req::COMMIT).fin();
         self.c.mandar(&e);
         self.abierto = true;
+        self.decir_abierto();
         self.configurada = false;
         self.saliendo = false;
         self.entra = if self.config.animar { 0 } else { 1024 };
@@ -729,6 +731,14 @@ impl Selector {
         }
     }
 
+    /// Dice a `fondo` que el selector está abierto y lo que mide (`selector`), sin vista previa aún: así quita el panel
+    /// del sistema si queda debajo.
+    fn decir_abierto(&mut self) {
+        let texto = alloc::format!("# The wallpaper selector's preview (S57): written and read by the programs, never saved.\nimage = none\nselector = {}\n", self.alto);
+        let e = lector::escribir_env(FICHERO_VISTA, texto.as_bytes());
+        println!("  [wallpapers] open, {} high: {}", self.alto, e);
+    }
+
     fn vista_previa(&mut self, k: usize) {
         let Some(&i) = self.lista.get(k) else { return };
         let camino = self.fichas[i].camino.clone();
@@ -738,8 +748,8 @@ impl Selector {
         let (x, y) = self.punto_de(k);
         let salida = self.salidas[self.salida].nombre.clone();
         let texto = alloc::format!(
-            "# The wallpaper selector's preview (S57): written and read by the programs, never saved.\nimage = {}\noutput = {}\npoint = {} {}\n",
-            camino, salida, x, y
+            "# The wallpaper selector's preview (S57): written and read by the programs, never saved.\nimage = {}\noutput = {}\npoint = {} {}\nselector = {}\n",
+            camino, salida, x, y, self.alto
         );
         let e = lector::escribir_env(FICHERO_VISTA, texto.as_bytes());
         println!("  [wallpapers] preview {} on {} from ({}, {}): {}", camino, salida, x, y, e);

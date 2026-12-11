@@ -653,7 +653,14 @@ fn en_linux(o: &mut Orden, instalar: bool, pedidos: &[(Mundo, String)], modo: Mo
         return shell::RC_ERROR;
     }
     if !modo.callado {
-        di!(o, "{}\n", tr(112, "Sent to the Linux box: pacman is doing it now (its output goes to the box's log)."));
+        // Lo hace pacman (Arch), Flatpak (Flathub) o los dos, según lo pedido.
+        let (arch, flathub) = (pedidos.iter().any(|(m, _)| *m == Mundo::Arch), pedidos.iter().any(|(m, _)| *m == Mundo::Flathub));
+        let dicho = match (arch, flathub) {
+            (true, true) => tr(2174, "Sent to the Linux box: pacman and Flatpak are doing it now (their output goes to the box's log)."),
+            (false, true) => tr(2175, "Sent to the Linux box: Flatpak is doing it now (its output goes to the box's log)."),
+            _ => tr(112, "Sent to the Linux box: pacman is doing it now (its output goes to the box's log)."),
+        };
+        di!(o, "{}\n", dicho);
     }
     o.vaciar();
     // Se mira cada 2 s, hasta 15 minutos (la caja puede estar arrancando, y pacman y Flatpak bajan de la red: un programa
