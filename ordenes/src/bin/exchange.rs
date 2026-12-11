@@ -38,6 +38,9 @@ dashos::programa!(principal);
 dashos::monton!();
 
 const COMPOSITOR: u32 = 3;
+/// La decoración del compositor: su gestor y la de nuestra ventana.
+const DECORACIONES: u32 = 44;
+const DECORACION: u32 = 45;
 const PREFS: &str = "Home:Prefs/commodities";
 /// Los ajustes (`dashos_exchange_v1.ajuste`).
 const CLICKTOFRONT: u32 = 1;
@@ -220,7 +223,7 @@ mod ventana {
     use kit::lienzo::{Lienzo, Rect};
     use kit::objetos::{atr, Arbol, Cuando, Que, Valor};
     use kit::tema::Tema;
-    use wayland::tablas::{wl_compositor, wl_display, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm_pool, wl_surface, xdg_surface, xdg_toplevel, xdg_wm_base};
+    use wayland::tablas::{wl_compositor, wl_display, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm_pool, wl_surface, xdg_surface, xdg_toplevel, xdg_wm_base, zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1};
     use wayland::Escritor;
 
     const ANCHO: i32 = 440;
@@ -310,6 +313,16 @@ mod ventana {
         e.empezar(vc::XDG, xdg_wm_base::req::GET_XDG_SURFACE).uint(vc::XDG_SUPERFICIE).uint(vc::SUPERFICIE).fin();
         e.empezar(vc::XDG_SUPERFICIE, xdg_surface::req::GET_TOPLEVEL).uint(vc::VENTANA).fin();
         e.empezar(vc::VENTANA, xdg_toplevel::req::SET_TITLE).texto(Some("Exchange")).fin();
+        // La barra de la ventana la pone el compositor (`zxdg_decoration_manager_v1`, modo 2), como en el Shell: título,
+        // moverla y cerrarla; sin ella salía sin marco. El tamaño es fijo (el búfer no cambia).
+        if let Some(gd) = global("zxdg_decoration_manager_v1") {
+            e.empezar(vc::REGISTRO, wl_registry::req::BIND).uint(gd).texto(Some("zxdg_decoration_manager_v1")).uint(1).uint(DECORACIONES).fin();
+            e.empezar(DECORACIONES, zxdg_decoration_manager_v1::req::GET_TOPLEVEL_DECORATION).uint(DECORACION).uint(vc::VENTANA).fin();
+            e.empezar(DECORACION, zxdg_toplevel_decoration_v1::req::SET_MODE).uint(2).fin();
+        }
+        e.empezar(vc::VENTANA, xdg_toplevel::req::SET_APP_ID).texto(Some("exchange")).fin();
+        e.empezar(vc::VENTANA, xdg_toplevel::req::SET_MIN_SIZE).int(ANCHO).int(ALTO).fin();
+        e.empezar(vc::VENTANA, xdg_toplevel::req::SET_MAX_SIZE).int(ANCHO).int(ALTO).fin();
         e.empezar(vc::SUPERFICIE, wl_surface::req::COMMIT).fin();
         cx.cli.mandar(&e);
 
