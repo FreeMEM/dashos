@@ -97,7 +97,8 @@ struct Datos {
     avisos: Vec<String>,
     fallo: Option<String>,
     puestos: Vec<Puesto>,
-    linux: Option<Vec<(String, String)>>,
+    /// Lo de la caja Linux: nombre, versión y si es de Flathub (si no, de Arch).
+    linux: Option<Vec<(String, String, bool)>>,
     nuevas: Vec<Nueva>,
     sistema: DeSistema,
 }
@@ -181,7 +182,9 @@ fn leer(o: &mut Orden) -> Datos {
         Err(f) => d.fallo = Some(format!("{}", f)),
     }
     d.puestos = pq::instalados(&mut o.s);
-    d.linux = pq::paquetes_linux().map(|t| t.lines().map(|l| l.split_once('\t').map_or((l.to_string(), String::new()), |(n, v)| (n.to_string(), v.to_string()))).collect());
+    d.linux = pq::paquetes_linux().map(|t| {
+        t.lines().filter_map(dashos::mundos_linux::paquete).map(|p| (p.nombre.to_string(), p.version.to_string(), p.mundo == dashos::mundos_linux::Mundo::Flathub)).collect()
+    });
     let (nuevas, malos) = pq::actualizables(&mut o.s);
     d.nuevas = nuevas;
     d.avisos.extend(malos);
@@ -227,8 +230,9 @@ enum Vista {
 #[derive(Clone, Default)]
 struct Fila {
     nombre: String,
-    /// De la caja Linux (Arch).
+    /// De la caja Linux (Arch, o Flathub si `flathub`).
     linux: bool,
+    flathub: bool,
     /// La imagen de `SYS:`.
     sistema: bool,
     disponible: Option<Disponible>,
@@ -245,7 +249,11 @@ impl Fila {
     }
 
     fn origen(&self) -> &'static str {
-        if self.linux { "Arch" } else { "DashOS" }
+        match (self.linux, self.flathub) {
+            (true, true) => "Flathub",
+            (true, false) => "Arch",
+            _ => "DashOS",
+        }
     }
 }
 
@@ -299,8 +307,8 @@ fn filas(d: &Datos, vista: Vista, busca: &str) -> Vec<Fila> {
                     v.push(con(&p.nombre, mejor(&p.nombre)));
                 }
             }
-            for (n, ver) in d.linux.iter().flatten().filter(|(n, _)| pq::casa(busca, n, "")) {
-                v.push(Fila { nombre: n.clone(), linux: true, version_linux: ver.clone(), ..Default::default() });
+            for (n, ver, flathub) in d.linux.iter().flatten().filter(|(n, ..)| pq::casa(busca, n, "")) {
+                v.push(Fila { nombre: n.clone(), linux: true, flathub: *flathub, version_linux: ver.clone(), ..Default::default() });
             }
         }
         Vista::Actualizaciones => {
@@ -350,6 +358,10 @@ fn ficha(f: Option<&Fila>, d: &Datos) -> (String, String, String) {
         return (String::from("DashOS"), String::from(tr(2093, "The system image (SYS:). It is used from the next restart.")), d.sistema.nota.clone());
     }
     let mut datos: Vec<String> = Vec::new();
+    if f.linux && f.flathub {
+        datos.push(trf(2165, "Origin: Flathub, in the Linux box (Flatpak). Installed: {}.", &[&f.version_linux]));
+        return (f.nombre.clone(), String::from(tr(2166, "A Flathub program of the Linux box.")), datos.join("\n"));
+    }
     if f.linux {
         datos.push(trf(2094, "Origin: Arch, in the Linux box (pacman). Installed: {}.", &[&f.version_linux]));
         return (f.nombre.clone(), String::from(tr(2095, "A package of the Linux box.")), datos.join("\n"));
@@ -642,7 +654,10 @@ impl Hangar {
                 let opcion = if home { "--home " } else { "" };
                 self.hacer(format!("install {}{}", opcion, n), trf(2121, "Installing {}…", &[&n]));
             }
-            "quitar" if f.linux => self.hacer(format!("remove --linux {}", n), trf(2122, "Removing {}…", &[&n])),
+            "quitar" if f.linux => {
+                let opcion = if f.flathub { "--flathub" } else { "--linux" };
+                self.hacer(format!("remove {} {}", opcion, n), trf(2122, "Removing {}…", &[&n]))
+            }
             "quitar" if !f.sistema => {
                 // Donde esté; si está en los dos sitios, en el elegido.
                 let home = match (f.para_todos.is_some(), f.para_ti.is_some()) {

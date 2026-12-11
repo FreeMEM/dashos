@@ -207,8 +207,8 @@ MSG_69
 para ti (Home:Packages), sin administrador
 ; just for you (Home:Packages), no administrator needed
 MSG_70
-con install y remove: en la caja Linux (pacman)
-; with install and remove: in the Linux box (pacman)
+en la caja Linux, con Arch (pacman): instalar y quitar; con upgrade y rollback, solo la caja
+; in the Linux box, with Arch (pacman): install and remove; with upgrade and rollback, only the box
 MSG_71
 con clean: guarda solo la generación de ahora
 ; with clean: keep only the current generation
@@ -243,8 +243,8 @@ MSG_81
 ¿qué paquete? paq {} <nombre>
 ; which package? paq {} <name>
 MSG_82
-en la caja Linux, Paq solo instala y quita (actualizar es pacman -Syu, con su instantánea: aún no)
-; in the Linux box Paq only installs and removes (upgrading is pacman -Syu with its snapshot: not yet)
+con --linux, Paq instala, quita, pone todo al día (paq upgrade --linux) y vuelve a la instantánea (paq rollback --linux); --flathub solo instala y quita
+; with --linux, Paq installs, removes, upgrades everything (paq upgrade --linux) and goes back to the snapshot (paq rollback --linux); --flathub only installs and removes
 MSG_83
 clean no tiene --dry-run
 ; clean has no --dry-run
@@ -320,9 +320,6 @@ no se hace nada: {} (el detalle, en Registro)
 MSG_107
 \"{}\" no es el nombre de un paquete de Arch (letras minúsculas, cifras y @ . _ + -)
 ; \"{}\" is not an Arch package name (lowercase letters, digits and @ . _ + -)
-MSG_108
-Plan para la caja Linux (Arch, con pacman):
-; Plan for the Linux box (Arch, with pacman):
 MSG_109
 Instalar
 ; Install
@@ -335,15 +332,6 @@ no hay caja Linux
 MSG_112
 Pedido a la caja Linux: pacman lo hace ahora (lo que dice, en el registro de la caja).
 ; Sent to the Linux box: pacman is doing it now (its output goes to the box's log).
-MSG_113
-Hecho: {} {} en la caja Linux.
-; Done: {} {} in the Linux box.
-MSG_114
-Hecho: {} quitado de la caja Linux.
-; Done: {} removed from the Linux box.
-MSG_115
-pacman no ha acabado en 5 minutos o no pudo (¿no existe el paquete?): mira paq list luego
-; pacman did not finish within 5 minutes or failed (does the package exist?): check paq list later
 MSG_116
 Aún no hay ninguna generación {}.
 ; No generations yet {}.
@@ -2426,3 +2414,123 @@ MSG_2125
 MSG_2126
 En los repositorios: {}. Instalados: {}. Actualizaciones: {}.
 ; In the repositories: {}. Installed: {}. Upgrades: {}.
+MSG_2127
+Instalar en la caja Linux el programa de Flathub {} (con Flatpak, para todos)
+; Install in the Linux box the Flathub program {} (with Flatpak, for everyone)
+MSG_2128
+Quitar de la caja Linux el programa de Flathub {} (con Flatpak)
+; Remove from the Linux box the Flathub program {} (with Flatpak)
+MSG_2129
+Poner al día la caja Linux: Arch (pacman -Syu, antes con una instantánea de la caja) y los programas de Flathub
+; Upgrade the Linux box: Arch (pacman -Syu, with a snapshot of the box first) and the Flathub programs
+MSG_2130
+Volver la caja Linux a como estaba en su instantánea, antes de su última puesta al día (se pierde lo que cambió desde entonces)
+; Put the Linux box back as it was in its snapshot, before its last upgrade (what changed since then is lost)
+MSG_2131
+con install y remove: un programa de Flathub en la caja Linux (su identificador)
+; with install and remove: a Flathub program in the Linux box (its ID)
+MSG_2132
+con install: si está en varios sitios (DashOS, Flathub, Arch), preguntar cuál
+; with install: if it is in several places (DashOS, Flathub, Arch), ask which one
+MSG_2133
+\"{}\" no es un programa de Flathub (su identificador, como org.gnome.Calculator)
+; \"{}\" is not a Flathub program (its ID, like org.gnome.Calculator)
+MSG_2134
+Plan para la caja Linux:
+; Plan for the Linux box:
+MSG_2135
+Hecho: {} {} en la caja Linux ({}).
+; Done: {} {} in the Linux box ({}).
+MSG_2136
+Hecho: {} quitado de la caja Linux ({}).
+; Done: {} removed from the Linux box ({}).
+MSG_2137
+pacman o Flatpak no han acabado en 15 minutos o no pudieron (¿existe?): mira paq list luego
+; pacman or Flatpak did not finish within 15 minutes or failed (does it exist?): check paq list later
+MSG_2138
+{} ya está instalado en la caja Linux ({} {}).
+; {} is already installed in the Linux box ({} {}).
+MSG_2139
+Buscando {} en la caja Linux (Flathub y Arch)...
+; Looking for {} in the Linux box (Flathub and Arch)...
+MSG_2140
+Aviso: la caja Linux no contestó ({}): solo se busca en DashOS.
+; Warning: the Linux box did not answer ({}): only DashOS is searched.
+MSG_2141
+{} está en varios sitios:
+; {} is in several places:
+MSG_2142
+¿Cuál (1-{}, o nada para saltarlo)? 
+; Which one (1-{}, or nothing to skip it)? 
+MSG_2143
+no hay ningún paquete {} en DashOS, Flathub ni Arch
+; there is no package {} in DashOS, Flathub or Arch
+MSG_2144
+Plan para la caja Linux: poner al día Arch (pacman -Syu, antes con una instantánea de la caja) y los programas de Flathub (flatpak update).
+; Plan for the Linux box: upgrade Arch (pacman -Syu, with a snapshot of the box first) and the Flathub programs (flatpak update).
+MSG_2145
+La caja Linux se está poniendo al día (lo que dice va a su registro); puede tardar un rato...
+; The Linux box is upgrading (its output goes to the box's log); this can take a while...
+MSG_2146
+Instantánea de la caja Linux tomada el {} (UTC), antes de poner Arch al día: paq rollback --linux vuelve a ella.
+; Snapshot of the Linux box taken on {} (UTC), before upgrading Arch: paq rollback --linux goes back to it.
+MSG_2147
+Aviso: el disco de la caja Linux no tiene sitio para instantáneas: Arch se puso al día sin ella.
+; Warning: the disk of the Linux box has no room for snapshots: Arch was upgraded without one.
+MSG_2148
+Hecho: Arch está al día.
+; Done: Arch is up to date.
+MSG_2149
+pacman -Syu falló (código {}): detalles en el registro de la caja
+; pacman -Syu failed (code {}): details in the box's log
+MSG_2150
+Hecho: los programas de Flathub están al día.
+; Done: the Flathub programs are up to date.
+MSG_2151
+flatpak update falló (código {}): detalles en el registro de la caja
+; flatpak update failed (code {}): details in the box's log
+MSG_2152
+la caja Linux no acabó de ponerse al día en 2 horas: mira su registro
+; the Linux box did not finish upgrading within 2 hours: look at its log
+MSG_2153
+su disco no tiene sitio para instantáneas
+; its disk has no room for snapshots
+MSG_2154
+su última instantánea se llenó y ya no vale
+; its last snapshot filled up and is no longer valid
+MSG_2155
+no tiene instantánea (se toma una antes de cada puesta al día de Arch)
+; it has no snapshot (one is taken before each upgrade of Arch)
+MSG_2156
+la caja Linux no puede volver: {}
+; the Linux box cannot go back: {}
+MSG_2157
+Plan para la caja Linux: volver a su instantánea del {} (UTC). Se pierde lo que cambió en la caja desde entonces.
+; Plan for the Linux box: go back to its snapshot of {} (UTC). What changed in the box since then is lost.
+MSG_2158
+Hecho: la caja Linux está como el {} (UTC).
+; Done: the Linux box is back as it was on {} (UTC).
+MSG_2159
+Hecho: la caja Linux está en marcha, así que vuelve la próxima vez que arranque DashOS. Reinicia el ordenador cuando te venga bien.
+; Done: the Linux box is running, so it goes back the next time DashOS starts. Restart the computer when it suits you.
+MSG_2160
+la caja Linux no pudo volver (detalles en Log)
+; the Linux box could not go back (details in Log)
+MSG_2161
+Linux (Flathub, en la caja Linux): {}
+; Linux (Flathub, in the Linux box): {}
+MSG_2162
+Buscando en la caja Linux (Arch y Flathub)...
+; Searching in the Linux box (Arch and Flathub)...
+MSG_2163
+ [instalado]
+;  [installed]
+MSG_2164
+Aviso: la caja Linux no contestó ({}).
+; Warning: the Linux box did not answer ({}).
+MSG_2165
+Origen: Flathub, en la caja Linux (Flatpak). Instalado: {}.
+; Origin: Flathub, in the Linux box (Flatpak). Installed: {}.
+MSG_2166
+Un programa de Flathub de la caja Linux.
+; A Flathub program of the Linux box.

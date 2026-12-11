@@ -202,7 +202,9 @@ pub const PAQ: Tabla = Tabla {
     ],
     opciones: &[
         larga("home", "", op::tr(69, "just for you (Home:Packages), no administrator needed")),
-        larga("linux", "", op::tr(70, "with install and remove: in the Linux box (pacman)")),
+        larga("linux", "", op::tr(70, "in the Linux box, with Arch (pacman): install and remove; with upgrade and rollback, only the box")),
+        larga("flathub", "", op::tr(2131, "with install and remove: a Flathub program in the Linux box (its ID)")),
+        larga("choose", "", op::tr(2132, "with install: if it is in several places (DashOS, Flathub, Arch), ask which one")),
         con('a', "all", "", op::tr(71, "with clean: keep only the current generation")),
         con('n', "dry-run", "", op::tr(72, "show the plan and change nothing")),
         con('q', "quiet", "", op::tr(73, "no plan: only the warnings and the result")),

@@ -24,6 +24,7 @@ use paq::{Fallo, fallo};
 use pkg2::plan::Maquina;
 
 use crate::{Archivos, Orden, Sistema, di, tr, trf};
+use dashos::mundos_linux::{self as ml, Mundo};
 
 use crate::opciones as op;
 
@@ -236,7 +237,7 @@ pub fn principal(o: &mut Orden) -> u64 {
         o.mal_uso(&TABLA, format_args!("{}", trf(80, "unknown command: {}", &[primera])));
     };
     let nombres: Vec<String> = l.args[1..].to_vec();
-    let (home, todo, linux) = (l.si("home"), l.si("all"), l.si("linux"));
+    let (home, todo, linux, flathub, elegir) = (l.si("home"), l.si("all"), l.si("linux"), l.si("flathub"), l.si("choose"));
     let modo = Modo { callado: l.si("quiet"), probar: l.si("dry-run") };
     let (nivel, para) = donde(home);
     match que {
@@ -256,16 +257,35 @@ pub fn principal(o: &mut Orden) -> u64 {
             if matches!(que, Que::Instalar | Que::Quitar) && nombres.is_empty() {
                 o.mal_uso(&TABLA, format_args!("{}", trf(81, "which package? paq {} <name>", &[&primera.to_ascii_lowercase()])));
             }
-            if linux && matches!(que, Que::Instalar | Que::Quitar) {
-                return en_linux(o, que == Que::Instalar, &nombres, modo);
+            // `--linux` es Arch (pacman) y `--flathub`, Flathub (Flatpak): el mundo dicho, sin elegir.
+            if (linux || flathub) && matches!(que, Que::Instalar | Que::Quitar) {
+                let mundo = if flathub { Mundo::Flathub } else { Mundo::Arch };
+                let pedidos: Vec<(Mundo, String)> = nombres.iter().map(|n| (mundo, n.clone())).collect();
+                let rc = en_linux(o, que == Que::Instalar, &pedidos, modo);
+                return o.fin(rc);
             }
-            if linux {
-                o.error(format_args!("{}", tr(82, "in the Linux box Paq only installs and removes (upgrading is pacman -Syu with its snapshot: not yet)")));
+            if linux && que == Que::Actualizar && nombres.is_empty() && !home {
+                let rc = actualizar_todo(o, modo, true);
+                return o.fin(rc);
+            }
+            if linux && que == Que::Volver && nombres.is_empty() && !home {
+                let rc = volver_linux(o, modo);
+                return o.fin(rc);
+            }
+            if linux || flathub {
+                o.error(format_args!("{}", tr(82, "with --linux, Paq installs, removes, upgrades everything (paq upgrade --linux) and goes back to the snapshot (paq rollback --linux); --flathub only installs and removes")));
                 return o.fin(shell::RC_ERROR);
+            }
+            // S48: sin decir el mundo, Paq lo elige (DashOS, después Flathub, después Arch), o pregunta con `--choose`.
+            if matches!(que, Que::Instalar | Que::Quitar)
+                && !home
+                && let Some(rc) = repartir_mundos(o, que, &nombres, elegir, modo)
+            {
+                return o.fin(rc);
             }
             // Con nombres (`paq upgrade x`, Hangar), solo esos, en su nivel; sin ellos, todo y la imagen de `SYS:`.
             if que == Que::Actualizar && !home && nombres.is_empty() {
-                let rc = actualizar_todo(o, modo);
+                let rc = actualizar_todo(o, modo, false);
                 return o.fin(rc);
             }
             let rc = if modo.probar {
@@ -315,7 +335,23 @@ fn nada_que_cambiar(o: &mut Orden, que: Que, para: &str) {
 /// S49: lo de todos y lo de cada uno). Primero lo de todos, con su tanda (la contraseña de un administrador, una vez), y
 /// después lo tuyo, sin contraseña. Un nivel sin nada instalado no se mira; lo que falle en uno no para el otro, y el
 /// código es el peor de los dos. Con `--dry-run`, los dos planes.
-fn actualizar_todo(o: &mut Orden, modo: Modo) -> i32 {
+///
+/// S48: y la caja Linux, si la hay, en la misma tanda: Arch (`pacman -Syu`, con una instantánea de la caja antes) y los
+/// programas de Flathub (`flatpak update`). Con `solo_linux` (`paq upgrade --linux`), solo la caja.
+fn actualizar_todo(o: &mut Orden, modo: Modo, solo_linux: bool) -> i32 {
+    let antes = estado_linux();
+    if solo_linux {
+        let Some(antes) = antes else {
+            o.error(format_args!("{}", tr(111, "there is no Linux box")));
+            return shell::RC_ERROR;
+        };
+        if modo.probar {
+            plan_linux_al_dia(o);
+            di!(o, "{}\n", tr(85, "Nothing done (--dry-run)."));
+            return shell::RC_BIEN;
+        }
+        return con_sistema(o, Que::Actualizar, &[], false, modo, false, None, Some(antes));
+    }
     let mut rc = shell::RC_BIEN;
     let con_algo = |o: &mut Orden, home: bool| motor::cargar(&mut o.s, &donde(home).0).is_ok_and(|e| !e.generacion.paquetes.is_empty());
     // Sin `Home:` (un Shell sin persona) o sin `Packages:`, nada que poner al día ahí.
@@ -327,18 +363,22 @@ fn actualizar_todo(o: &mut Orden, modo: Modo) -> i32 {
         if todos {
             let (nivel, para) = donde(false);
             rc = rc.max(probar(o, Que::Actualizar, &nivel, para, &[]));
-        } else if sistema.is_some() {
+        }
+        if antes.is_some() {
+            plan_linux_al_dia(o);
+        }
+        if !todos && (sistema.is_some() || antes.is_some()) {
             di!(o, "{}\n", tr(85, "Nothing done (--dry-run)."));
         }
-    } else if todos || sistema.is_some() {
-        rc = rc.max(con_sistema(o, Que::Actualizar, &[], false, modo, todos, sistema));
+    } else if todos || sistema.is_some() || antes.is_some() {
+        rc = rc.max(con_sistema(o, Que::Actualizar, &[], false, modo, todos, sistema, antes));
     }
     if tuyo {
         let (nivel, para) = donde(true);
         let r = if modo.probar { probar(o, Que::Actualizar, &nivel, para, &[]) } else { en_home(o, Que::Actualizar, &[], false, modo) };
         rc = rc.max(r);
     }
-    if !todos && !tuyo && !con_origen {
+    if !todos && !tuyo && !con_origen && antes.is_none() {
         di!(o, "{}\n", tr(2058, "Nothing installed with Paq: nothing to upgrade."));
     }
     rc
@@ -466,12 +506,14 @@ fn en_home(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Modo) 
 
 /// Lo de todos: el plan aquí, y lo hace el servicio tras la contraseña de un administrador.
 fn para_todos(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Modo) -> i32 {
-    con_sistema(o, que, nombres, todo, modo, true, None)
+    con_sistema(o, que, nombres, todo, modo, true, None, None)
 }
 
-/// Lo de todos (los paquetes, si `paquetes`) y, si se da, la imagen de `SYS:` nueva (su versión y su serie): todo en una
-/// tanda, con una contraseña (S6b, "un plan, una contraseña").
-fn con_sistema(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Modo, paquetes: bool, sistema: Option<(String, u64)>) -> i32 {
+/// Lo de todos (los paquetes, si `paquetes`) y, si se da, la imagen de `SYS:` nueva (su versión y su serie) y la puesta
+/// al día de la caja Linux (con cómo estaba antes): todo en una tanda, con una contraseña (S6b, "un plan, una
+/// contraseña").
+#[allow(clippy::too_many_arguments)]
+fn con_sistema(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Modo, paquetes: bool, sistema: Option<(String, u64)>, linux: Option<ml::Estado>) -> i32 {
     let (nivel, para) = donde(false);
     let mut lineas: Vec<String> = if que == Que::Limpiar {
         alloc::vec![format!("clean {}", if todo { "all" } else { "previous" })]
@@ -500,6 +542,12 @@ fn con_sistema(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Mo
     if let Some((v, serie)) = &sistema {
         lineas.push(format!("system-upgrade {v} {serie}"));
     }
+    if linux.is_some() {
+        if !modo.callado {
+            plan_linux_al_dia(o);
+        }
+        lineas.push("linux-upgrade".into());
+    }
     if lineas.is_empty() {
         return shell::RC_BIEN;
     }
@@ -525,6 +573,9 @@ fn con_sistema(o: &mut Orden, que: Que, nombres: &[String], todo: bool, modo: Mo
         if let Some((v, _)) = &sistema {
             // Se avisa, nunca se fuerza (S8).
             di!(o, "{}\n", trf(2081, "Done: DashOS {} is ready and is used from the next restart. Restart the computer when it suits you.", &[v]));
+        }
+        if let Some(antes) = linux {
+            return esperar_linux_al_dia(o, &antes);
         }
         return shell::RC_BIEN;
     }
@@ -563,68 +614,266 @@ fn mirar_sistema(o: &mut Orden, rc: &mut i32) -> Option<(String, u64)> {
     None
 }
 
-/// S48, paso 5: instalar o quitar paquetes de Arch en la caja Linux (`--linux`). Como lo de todos: la tanda, con la
-/// contraseña de un administrador (`linux-install`, `linux-remove`); `sesiones` se la pasa a la caja, cuyo agente lo
-/// hace con `pacman`. Luego se espera a verlo en lo que dice el gancho de `pacman` (`PAQUETES_LINUX`).
-fn en_linux(o: &mut Orden, instalar: bool, nombres: &[String], modo: Modo) -> u64 {
-    if let Some(malo) = nombres.iter().find(|n| !dashos::tanda::palabra_de_pacman(n)) {
-        o.error(format_args!("{}", trf(107, "\"{}\" is not an Arch package name (lowercase letters, digits and @ . _ + -)", &[malo])));
-        return o.fin(shell::RC_ERROR);
+/// S48, paso 5: instalar o quitar en la caja Linux paquetes de Arch (`pacman`) y programas de Flathub (Flatpak), cada
+/// uno de su mundo. Como lo de todos: la tanda, con la contraseña de un administrador (`linux-install`,
+/// `flathub-install`...); `sesiones` se la pasa a la caja, cuyo agente lo hace. Luego se espera a verlo en la lista de
+/// lo instalado (el gancho de `pacman` y la vigilancia de Flatpak, `PAQUETES_LINUX`).
+fn en_linux(o: &mut Orden, instalar: bool, pedidos: &[(Mundo, String)], modo: Modo) -> i32 {
+    if let Some((m, malo)) = pedidos.iter().find(|(m, n)| !ml::nombre_vale(*m, n)) {
+        match m {
+            Mundo::Arch => o.error(format_args!("{}", trf(107, "\"{}\" is not an Arch package name (lowercase letters, digits and @ . _ + -)", &[malo]))),
+            Mundo::Flathub => o.error(format_args!("{}", trf(2133, "\"{}\" is not a Flathub program (its ID, like org.gnome.Calculator)", &[malo]))),
+        }
+        return shell::RC_ERROR;
     }
-    let accion = if instalar { "linux-install" } else { "linux-remove" };
-    let texto = nombres.iter().map(|n| format!("{accion} {n}")).collect::<Vec<_>>().join("\n");
+    let accion = |m: Mundo| match (m, instalar) {
+        (Mundo::Arch, true) => "linux-install",
+        (Mundo::Arch, false) => "linux-remove",
+        (Mundo::Flathub, true) => "flathub-install",
+        (Mundo::Flathub, false) => "flathub-remove",
+    };
+    let texto = pedidos.iter().map(|(m, n)| format!("{} {n}", accion(*m))).collect::<Vec<_>>().join("\n");
     if !modo.callado || modo.probar {
-        di!(o, "{}\n", tr(108, "Plan for the Linux box (Arch, with pacman):"));
-        for (i, n) in nombres.iter().enumerate() {
-            di!(o, "  {}. {} {}\n", i + 1, if instalar { tr(109, "Install") } else { tr(110, "Remove") }, n);
+        di!(o, "{}\n", tr(2134, "Plan for the Linux box:"));
+        for (i, (m, n)) in pedidos.iter().enumerate() {
+            di!(o, "  {}. {} {} ({})\n", i + 1, if instalar { tr(109, "Install") } else { tr(110, "Remove") }, n, m.nombre());
         }
     }
     if modo.probar {
         di!(o, "{}\n", tr(85, "Nothing done (--dry-run)."));
-        return o.fin(shell::RC_BIEN);
+        return shell::RC_BIEN;
     }
-    if !modo.callado {
-        di!(o, "{}\n", tr(98, "Asking for an administrator password in the system window..."));
-    }
-    o.vaciar();
-    let Some(r) = crate::base::administrar::pedir_tanda(texto.as_bytes()) else {
-        o.error(format_args!("{}", tr(99, "sesiones is not answering")));
-        return o.fin(shell::RC_ERROR);
-    };
-    if !(r.estado == 0 && r.hechas == r.total && r.total > 0) {
-        let por = match r.estado {
-            dashos::protocolo::sesiones::PROTEGIDO => tr(102, "not confirmed with an administrator password"),
-            dashos::protocolo::sesiones::OCUPADO => tr(103, "another batch is already waiting"),
-            dashos::protocolo::sesiones::NO_EXISTE => tr(111, "there is no Linux box"),
-            _ => tr(105, "it could not be done"),
-        };
-        o.error(format_args!("{}", trf(106, "nothing done: {} (details in Log)", &[&por])));
-        o.resultado2 = r.estado;
-        return o.fin(shell::RC_ERROR);
+    if !tanda_linux(o, &texto) {
+        return shell::RC_ERROR;
     }
     if !modo.callado {
         di!(o, "{}\n", tr(112, "Sent to the Linux box: pacman is doing it now (its output goes to the box's log)."));
     }
     o.vaciar();
-    // Se mira cada 2 s, hasta 5 minutos (la caja puede estar arrancando, y pacman baja de la red).
-    let esta = |t: &str, n: &str| t.lines().any(|l| l.split('\t').next() == Some(n));
-    let hasta = dashos::ahora_us() + 300_000_000;
+    // Se mira cada 2 s, hasta 15 minutos (la caja puede estar arrancando, y pacman y Flatpak bajan de la red: un programa
+    // de Flathub trae su runtime, de cientos de MB).
+    let esta = |t: &str, m: Mundo, n: &str| t.lines().filter_map(ml::paquete).any(|p| p.mundo == m && p.nombre == n);
+    let hasta = dashos::ahora_us() + 900_000_000;
     loop {
         let t = paquetes_linux().unwrap_or_default();
-        if nombres.iter().all(|n| esta(&t, n) == instalar) {
-            for n in nombres {
-                match t.lines().find(|l| l.split('\t').next() == Some(n.as_str())) {
-                    Some(l) => di!(o, "{}\n", trf(113, "Done: {} {} in the Linux box.", &[n, &l.split('\t').nth(1).unwrap_or("")])),
-                    None => di!(o, "{}\n", trf(114, "Done: {} removed from the Linux box.", &[n])),
+        if pedidos.iter().all(|(m, n)| esta(&t, *m, n) == instalar) {
+            for (m, n) in pedidos {
+                match t.lines().filter_map(ml::paquete).find(|p| p.mundo == *m && p.nombre == n.as_str()) {
+                    Some(p) => di!(o, "{}\n", trf(2135, "Done: {} {} in the Linux box ({}).", &[n, &p.version, &m.nombre()])),
+                    None => di!(o, "{}\n", trf(2136, "Done: {} removed from the Linux box ({}).", &[n, &m.nombre()])),
                 }
             }
-            return o.fin(shell::RC_BIEN);
+            return shell::RC_BIEN;
         }
         if dashos::ahora_us() >= hasta {
-            o.error(format_args!("{}", tr(115, "pacman did not finish within 5 minutes or failed (does the package exist?): check paq list later")));
-            return o.fin(shell::RC_ERROR);
+            o.error(format_args!("{}", tr(2137, "pacman or Flatpak did not finish within 15 minutes or failed (does it exist?): check paq list later")));
+            return shell::RC_ERROR;
         }
+        o.pulso();
         dashos::dormir_us(2_000_000);
+    }
+}
+
+/// Pide la tanda `texto` (líneas de la caja Linux) y dice qué pasó si no se hizo. Verdadero si se confirmó y se mandó.
+fn tanda_linux(o: &mut Orden, texto: &str) -> bool {
+    di!(o, "{}\n", tr(98, "Asking for an administrator password in the system window..."));
+    o.vaciar();
+    let Some(r) = crate::base::administrar::pedir_tanda(texto.as_bytes()) else {
+        o.error(format_args!("{}", tr(99, "sesiones is not answering")));
+        return false;
+    };
+    if r.estado == 0 && r.hechas == r.total && r.total > 0 {
+        return true;
+    }
+    let por = match r.estado {
+        dashos::protocolo::sesiones::PROTEGIDO => tr(102, "not confirmed with an administrator password"),
+        dashos::protocolo::sesiones::OCUPADO => tr(103, "another batch is already waiting"),
+        dashos::protocolo::sesiones::NO_EXISTE => tr(111, "there is no Linux box"),
+        _ => tr(105, "it could not be done"),
+    };
+    o.error(format_args!("{}", trf(106, "nothing done: {} (details in Log)", &[&por])));
+    o.resultado2 = r.estado;
+    false
+}
+
+/// S48: sin `--linux` ni `--flathub`, dónde instalar o quitar cada nombre. `None` si todo es de DashOS (o no hay caja
+/// Linux): sigue como siempre. Al instalar, el orden decidido (S48): DashOS si está en sus repositorios; si no, Flathub
+/// si hay un programa que se llame así (los que tienen ventana); si no, Arch. Con `--choose`, se enseña dónde está y se
+/// pregunta. Al quitar, donde esté instalado.
+fn repartir_mundos(o: &mut Orden, que: Que, nombres: &[String], elegir: bool, modo: Modo) -> Option<i32> {
+    estado_linux()?;
+    let lista = paquetes_linux().unwrap_or_default();
+    let instalados: Vec<ml::Paquete> = lista.lines().filter_map(ml::paquete).collect();
+    let instalado = |n: &str| instalados.iter().copied().find(|p| p.nombre == n || (p.mundo == Mundo::Flathub && ml::casa_flathub(&n.to_lowercase(), p.nombre, "")));
+    let vistas = motor::leer_series(&mut o.s, &Nivel::de_todos());
+    let en_repos: Vec<String> = motor::cargar_repos(&mut o.s, &vistas).map(|rs| rs.entradas().map(|(_, x)| x.nombre.clone()).collect()).unwrap_or_default();
+    let (mut dashos, mut linux, mut rc) = (Vec::new(), Vec::new(), shell::RC_BIEN);
+    for n in nombres {
+        if que == Que::Quitar {
+            if !instalado_en(o, n).is_empty() {
+                dashos.push(n.clone());
+            } else if let Some(p) = instalado(n) {
+                linux.push((p.mundo, p.nombre.into()));
+            } else {
+                dashos.push(n.clone());
+            }
+            continue;
+        }
+        let de_dashos = en_repos.iter().any(|x| x == n);
+        if de_dashos && !elegir {
+            dashos.push(n.clone());
+            continue;
+        }
+        if let Some(p) = instalado(n) {
+            di!(o, "{}\n", trf(2138, "{} is already installed in the Linux box ({} {}).", &[n, &p.mundo.nombre(), &p.version]));
+            continue;
+        }
+        let t = n.to_lowercase();
+        let mut opciones: Vec<(Option<Mundo>, String, String)> = Vec::new();
+        if de_dashos {
+            opciones.push((None, n.clone(), String::new()));
+        }
+        if dashos::tanda::texto_de_busqueda_linux(&t) {
+            di!(o, "{}\n", trf(2139, "Looking for {} in the Linux box (Flathub and Arch)...", &[n]));
+            o.vaciar();
+            match pregunta_linux(dashos::protocolo::sesiones::PREGUNTA_BUSCAR, &t, PLAZO_BUSCAR_US) {
+                Ok(r) => {
+                    let hallados: Vec<ml::Resultado> = r.lines().filter_map(ml::resultado).collect();
+                    for x in hallados.iter().filter(|x| x.mundo == Mundo::Flathub && ml::casa_flathub(&t, x.id, x.nombre)).take(3) {
+                        opciones.push((Some(Mundo::Flathub), x.id.into(), format!("{} {}", x.version, x.nombre)));
+                    }
+                    if let Some(x) = hallados.iter().find(|x| x.mundo == Mundo::Arch && x.id == t) {
+                        opciones.push((Some(Mundo::Arch), x.id.into(), x.version.into()));
+                    }
+                }
+                Err(e) => di!(o, "{}\n", trf(2140, "Warning: the Linux box did not answer ({}): only DashOS is searched.", &[&e])),
+            }
+        }
+        let elegida = if opciones.len() > 1 && elegir {
+            di!(o, "{}\n", trf(2141, "{} is in several places:", &[n]));
+            for (i, (m, id, v)) in opciones.iter().enumerate() {
+                di!(o, "  {}. {} {} ({})\n", i + 1, id, v, m.map_or("DashOS", |m| m.nombre()));
+            }
+            di!(o, "{}", trf(2142, "Which one (1-{}, or nothing to skip it)? ", &[&opciones.len()]));
+            let l = o.leer_linea().unwrap_or_default();
+            l.trim().parse::<usize>().ok().filter(|&i| (1..=opciones.len()).contains(&i)).map(|i| opciones.swap_remove(i - 1))
+        } else {
+            opciones.into_iter().next()
+        };
+        match elegida {
+            Some((None, id, _)) => dashos.push(id),
+            Some((Some(m), id, _)) => linux.push((m, id)),
+            None if elegir => {}
+            None => {
+                o.error(format_args!("{}", trf(2143, "there is no package {} in DashOS, Flathub or Arch", &[n])));
+                rc = shell::RC_ERROR;
+            }
+        }
+    }
+    if rc != shell::RC_BIEN {
+        return Some(rc);
+    }
+    if linux.is_empty() && !elegir {
+        // Todo es de DashOS: como siempre (lo que no exista, lo dice el plan).
+        return None;
+    }
+    if !dashos.is_empty() {
+        let (nivel, para) = donde(false);
+        rc = if modo.probar { probar(o, que, &nivel, para, &dashos) } else { para_todos(o, que, &dashos, false, modo) };
+    }
+    if !linux.is_empty() {
+        rc = rc.max(en_linux(o, que == Que::Instalar, &linux, modo));
+    }
+    Some(rc)
+}
+
+/// Lo que se espera a que la caja busque (puede tener que arrancar).
+const PLAZO_BUSCAR_US: u64 = 180_000_000;
+
+/// Lo que dice el plan de la caja Linux al ponerla al día.
+fn plan_linux_al_dia(o: &mut Orden) {
+    di!(o, "{}\n", tr(2144, "Plan for the Linux box: upgrade Arch (pacman -Syu, with a snapshot of the box first) and the Flathub programs (flatpak update)."));
+}
+
+/// Tras la tanda: espera a que la caja diga que acabó de ponerse al día (hasta 2 horas) y lo dice, con la instantánea.
+fn esperar_linux_al_dia(o: &mut Orden, antes: &ml::Estado) -> i32 {
+    let t0 = dashos::hora_ns() / 1_000_000_000;
+    di!(o, "{}\n", tr(2145, "The Linux box is upgrading (its output goes to the box's log); this can take a while..."));
+    o.vaciar();
+    let hasta = dashos::ahora_us() + 7_200_000_000;
+    loop {
+        o.pulso();
+        dashos::dormir_us(3_000_000);
+        let Some(e) = estado_linux() else { continue };
+        if e.acabada > antes.pedidas {
+            if let ml::Instantanea::Tomada(f) = e.instantanea
+                && f >= t0
+            {
+                di!(o, "{}\n", trf(2146, "Snapshot of the Linux box taken on {} (UTC), before upgrading Arch: paq rollback --linux goes back to it.", &[&fecha_corta(f)]));
+            } else if e.instantanea == ml::Instantanea::SinSitio {
+                di!(o, "{}\n", tr(2147, "Warning: the disk of the Linux box has no room for snapshots: Arch was upgraded without one."));
+            }
+            let mut rc = shell::RC_BIEN;
+            if e.pacman == 0 {
+                di!(o, "{}\n", tr(2148, "Done: Arch is up to date."));
+            } else {
+                o.error(format_args!("{}", trf(2149, "pacman -Syu failed (code {}): details in the box's log", &[&e.pacman])));
+                rc = shell::RC_ERROR;
+            }
+            match e.flatpak {
+                -1 => {}
+                0 => di!(o, "{}\n", tr(2150, "Done: the Flathub programs are up to date.")),
+                c => {
+                    o.error(format_args!("{}", trf(2151, "flatpak update failed (code {}): details in the box's log", &[&c])));
+                    rc = shell::RC_ERROR;
+                }
+            }
+            return rc;
+        }
+        if dashos::ahora_us() >= hasta {
+            o.error(format_args!("{}", tr(2152, "the Linux box did not finish upgrading within 2 hours: look at its log")));
+            return shell::RC_ERROR;
+        }
+    }
+}
+
+/// `paq rollback --linux`: la caja, como estaba en su instantánea (la de antes de su última puesta al día). Con Linux
+/// apagado se hace ya; si no, al arrancar DashOS otra vez.
+fn volver_linux(o: &mut Orden, modo: Modo) -> i32 {
+    let Some(e) = estado_linux() else {
+        o.error(format_args!("{}", tr(111, "there is no Linux box")));
+        return shell::RC_ERROR;
+    };
+    let ml::Instantanea::Tomada(f) = e.instantanea else {
+        let por = match e.instantanea {
+            ml::Instantanea::SinSitio => tr(2153, "its disk has no room for snapshots"),
+            ml::Instantanea::Llena => tr(2154, "its last snapshot filled up and is no longer valid"),
+            _ => tr(2155, "it has no snapshot (one is taken before each upgrade of Arch)"),
+        };
+        o.error(format_args!("{}", trf(2156, "the Linux box cannot go back: {}", &[&por])));
+        return shell::RC_ERROR;
+    };
+    di!(o, "{}\n", trf(2157, "Plan for the Linux box: go back to its snapshot of {} (UTC). What changed in the box since then is lost.", &[&fecha_corta(f)]));
+    if modo.probar {
+        di!(o, "{}\n", tr(85, "Nothing done (--dry-run)."));
+        return shell::RC_BIEN;
+    }
+    if !tanda_linux(o, "linux-rollback") {
+        return shell::RC_ERROR;
+    }
+    match estado_linux().map(|e| e.vuelta) {
+        Some(ml::Vuelta::Hecha(_)) => {
+            di!(o, "{}\n", trf(2158, "Done: the Linux box is back as it was on {} (UTC).", &[&fecha_corta(f)]));
+            shell::RC_BIEN
+        }
+        Some(ml::Vuelta::AlArrancar) => {
+            di!(o, "{}\n", tr(2159, "Done: the Linux box is running, so it goes back the next time DashOS starts. Restart the computer when it suits you."));
+            shell::RC_BIEN
+        }
+        _ => {
+            o.error(format_args!("{}", tr(2160, "the Linux box could not go back (details in Log)")));
+            shell::RC_ERROR
+        }
     }
 }
 
@@ -661,10 +910,20 @@ fn lista(o: &mut Orden) -> u64 {
     }
     match paquetes_linux() {
         Some(t) => {
-            di!(o, "{}\n", trf(123, "Linux (Arch, in the Linux box): {}", &[&t.lines().count()]));
-            for l in t.lines() {
-                let (n, v) = l.split_once('\t').unwrap_or((l, ""));
-                di!(o, "  {} {}\n", n, v);
+            let todos: Vec<ml::Paquete> = t.lines().filter_map(ml::paquete).collect();
+            for m in [Mundo::Arch, Mundo::Flathub] {
+                let de: Vec<&ml::Paquete> = todos.iter().filter(|p| p.mundo == m).collect();
+                if m == Mundo::Flathub && de.is_empty() {
+                    continue;
+                }
+                let titulo = match m {
+                    Mundo::Arch => trf(123, "Linux (Arch, in the Linux box): {}", &[&de.len()]),
+                    Mundo::Flathub => trf(2161, "Linux (Flathub, in the Linux box): {}", &[&de.len()]),
+                };
+                di!(o, "{}\n", titulo);
+                for p in de {
+                    di!(o, "  {} {}\n", p.nombre, p.version);
+                }
             }
         }
         None => di!(o, "{}\n", tr(124, "Linux: the Linux box has not said yet (it is not there, or it has never started).")),
@@ -672,37 +931,59 @@ fn lista(o: &mut Orden) -> u64 {
     o.fin(shell::RC_BIEN)
 }
 
-/// S48, paso 3: los paquetes de Arch de la caja Linux ("nombre\tversión" por línea), por `sesiones`. `None` si la
-/// caja no lo ha dicho (no está, o nunca arrancó).
+/// S48, paso 3: lo instalado en la caja Linux (una línea por paquete, `mundos_linux::paquete`: de Arch y de Flathub),
+/// por `sesiones`. `None` si la caja no lo ha dicho (no está, o nunca arrancó).
 pub fn paquetes_linux() -> Option<String> {
-    use dashos::protocolo::sesiones as s;
+    pedir_a_la_caja(&dashos::protocolo::sesiones::PAQUETES_LINUX.to_le_bytes(), 2_000_000).ok()
+}
+
+/// S48: una pregunta a la caja Linux (`PREGUNTA_LINUX`): buscar en Arch y en Flathub, o cómo va. Lo que contesta, o el
+/// estado (-1 si no contestó en `plazo_us`).
+pub fn pregunta_linux(que: u32, texto: &str, plazo_us: u64) -> Result<String, i32> {
+    let mut m = Vec::with_capacity(12 + texto.len());
+    m.extend_from_slice(&dashos::protocolo::sesiones::PREGUNTA_LINUX.to_le_bytes());
+    m.extend_from_slice(&que.to_le_bytes());
+    m.extend_from_slice(&(texto.len() as u32).to_le_bytes());
+    m.extend_from_slice(texto.as_bytes());
+    pedir_a_la_caja(&m, plazo_us)
+}
+
+/// Cómo va la caja Linux (`None` si no hay caja).
+pub fn estado_linux() -> Option<ml::Estado> {
+    pregunta_linux(dashos::protocolo::sesiones::PREGUNTA_ESTADO, "", 2_000_000).ok().map(|t| ml::Estado::de_texto(&t))
+}
+
+/// Manda `pedido` a `sesiones` (que lo pasa a la caja) y lee lo que contesta la caja: un i32 (0) y lo que mide, con una
+/// memoria solo de leer.
+fn pedir_a_la_caja(pedido: &[u8], plazo_us: u64) -> Result<String, i32> {
     const VA_PAQUETES_LINUX: usize = 0x4B_0000_0000;
     let (lectura, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(crate::SESIONES, &s::PAQUETES_LINUX.to_le_bytes(), &[suyo]) != 0 {
+    if dashos::canal_escribir(crate::SESIONES, pedido, &[suyo]) != 0 {
         dashos::cerrar(lectura);
-        return None;
+        return Err(-1);
     }
     let mut r = [0u8; 8];
     let mut ll = [0u32; 1];
-    let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 2_000_000);
+    let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut ll, plazo_us);
     dashos::cerrar(lectura);
-    if n != 8 || k != 1 || i32::from_le_bytes(r[0..4].try_into().unwrap()) != 0 {
+    let estado = if n >= 4 { i32::from_le_bytes(r[0..4].try_into().unwrap()) } else { -1 };
+    if n != 8 || k != 1 || estado != 0 {
         if k == 1 {
             dashos::cerrar(ll[0]);
         }
-        return None;
+        return Err(if estado == 0 { -1 } else { estado });
     }
     let largo = u32::from_le_bytes(r[4..8].try_into().unwrap()) as usize;
     let proyectada = largo <= 4 << 20 && dashos::memoria_proyectar(ll[0], VA_PAQUETES_LINUX, false) == 0;
     dashos::cerrar(ll[0]);
     if !proyectada {
-        return None;
+        return Err(-1);
     }
     // SAFETY: la memoria que da la caja, proyectada aquí para leer, de al menos `largo` bytes (lo dice ella).
     let b = unsafe { core::slice::from_raw_parts(VA_PAQUETES_LINUX as *const u8, largo) };
     let t = core::str::from_utf8(b).ok().map(String::from);
     dashos::memoria_quitar(VA_PAQUETES_LINUX);
-    t
+    t.ok_or(-1)
 }
 
 fn repos(o: &mut Orden) -> u64 {
@@ -759,6 +1040,24 @@ fn buscar(o: &mut Orden, texto: &str) -> u64 {
         let marca = if donde.is_empty() { String::new() } else { trf(133, " [installed {}]", &[&donde.join(tr(134, " and "))]) };
         di!(o, "{} {} ({}){}: {}\n", nombre, version, repo, marca, corto);
         n += 1;
+    }
+    // S48: y en la caja Linux (Arch y Flathub), con su origen a la vista. Sin caja, o sin texto, no.
+    if dashos::tanda::texto_de_busqueda_linux(&t) && estado_linux().is_some() {
+        di!(o, "{}\n", tr(2162, "Searching in the Linux box (Arch and Flathub)..."));
+        o.vaciar();
+        match pregunta_linux(dashos::protocolo::sesiones::PREGUNTA_BUSCAR, &t, PLAZO_BUSCAR_US) {
+            Ok(r) => {
+                for x in r.lines().filter_map(ml::resultado) {
+                    let marca = if x.instalado { tr(2163, " [installed]") } else { "" };
+                    match x.mundo {
+                        Mundo::Arch => di!(o, "{} {} (Arch){}: {}\n", x.id, x.version, marca, x.descripcion),
+                        Mundo::Flathub => di!(o, "{} {} (Flathub){}: {} - {}\n", x.id, x.version, marca, x.nombre, x.descripcion),
+                    }
+                    n += 1;
+                }
+            }
+            Err(e) => di!(o, "{}\n", trf(2164, "Warning: the Linux box did not answer ({}).", &[&e])),
+        }
     }
     if n == 0 {
         di!(o, "{}\n", trf(135, "Nothing matches \"{}\".", &[&texto]));

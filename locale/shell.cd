@@ -138,7 +138,7 @@ show this help
 MSG_69 (69//)
 just for you (Home:Packages), no administrator needed
 MSG_70 (70//)
-with install and remove: in the Linux box (pacman)
+in the Linux box, with Arch (pacman): install and remove; with upgrade and rollback, only the box
 MSG_71 (71//)
 with clean: keep only the current generation
 MSG_72 (72//)
@@ -162,7 +162,7 @@ unknown command: {}
 MSG_81 (81//)
 which package? paq {} <name>
 MSG_82 (82//)
-in the Linux box Paq only installs and removes (upgrading is pacman -Syu with its snapshot: not yet)
+with --linux, Paq installs, removes, upgrades everything (paq upgrade --linux) and goes back to the snapshot (paq rollback --linux); --flathub only installs and removes
 MSG_83 (83//)
 clean has no --dry-run
 MSG_84 (84//)
@@ -213,8 +213,6 @@ MSG_106 (106//)
 nothing done: {} (details in Log)
 MSG_107 (107//)
 \"{}\" is not an Arch package name (lowercase letters, digits and @ . _ + -)
-MSG_108 (108//)
-Plan for the Linux box (Arch, with pacman):
 MSG_109 (109//)
 Install
 MSG_110 (110//)
@@ -223,12 +221,6 @@ MSG_111 (111//)
 there is no Linux box
 MSG_112 (112//)
 Sent to the Linux box: pacman is doing it now (its output goes to the box's log).
-MSG_113 (113//)
-Done: {} {} in the Linux box.
-MSG_114 (114//)
-Done: {} removed from the Linux box.
-MSG_115 (115//)
-pacman did not finish within 5 minutes or failed (does the package exist?): check paq list later
 MSG_116 (116//)
 No generations yet {}.
 MSG_117 (117//)
@@ -1617,3 +1609,83 @@ MSG_2125 (2125//)
 — it could not be done (what Paq said is below).
 MSG_2126 (2126//)
 In the repositories: {}. Installed: {}. Upgrades: {}.
+MSG_2127 (2127//)
+Install in the Linux box the Flathub program {} (with Flatpak, for everyone)
+MSG_2128 (2128//)
+Remove from the Linux box the Flathub program {} (with Flatpak)
+MSG_2129 (2129//)
+Upgrade the Linux box: Arch (pacman -Syu, with a snapshot of the box first) and the Flathub programs
+MSG_2130 (2130//)
+Put the Linux box back as it was in its snapshot, before its last upgrade (what changed since then is lost)
+MSG_2131 (2131//)
+with install and remove: a Flathub program in the Linux box (its ID)
+MSG_2132 (2132//)
+with install: if it is in several places (DashOS, Flathub, Arch), ask which one
+MSG_2133 (2133//)
+\"{}\" is not a Flathub program (its ID, like org.gnome.Calculator)
+MSG_2134 (2134//)
+Plan for the Linux box:
+MSG_2135 (2135//)
+Done: {} {} in the Linux box ({}).
+MSG_2136 (2136//)
+Done: {} removed from the Linux box ({}).
+MSG_2137 (2137//)
+pacman or Flatpak did not finish within 15 minutes or failed (does it exist?): check paq list later
+MSG_2138 (2138//)
+{} is already installed in the Linux box ({} {}).
+MSG_2139 (2139//)
+Looking for {} in the Linux box (Flathub and Arch)...
+MSG_2140 (2140//)
+Warning: the Linux box did not answer ({}): only DashOS is searched.
+MSG_2141 (2141//)
+{} is in several places:
+MSG_2142 (2142//)
+Which one (1-{}, or nothing to skip it)? 
+MSG_2143 (2143//)
+there is no package {} in DashOS, Flathub or Arch
+MSG_2144 (2144//)
+Plan for the Linux box: upgrade Arch (pacman -Syu, with a snapshot of the box first) and the Flathub programs (flatpak update).
+MSG_2145 (2145//)
+The Linux box is upgrading (its output goes to the box's log); this can take a while...
+MSG_2146 (2146//)
+Snapshot of the Linux box taken on {} (UTC), before upgrading Arch: paq rollback --linux goes back to it.
+MSG_2147 (2147//)
+Warning: the disk of the Linux box has no room for snapshots: Arch was upgraded without one.
+MSG_2148 (2148//)
+Done: Arch is up to date.
+MSG_2149 (2149//)
+pacman -Syu failed (code {}): details in the box's log
+MSG_2150 (2150//)
+Done: the Flathub programs are up to date.
+MSG_2151 (2151//)
+flatpak update failed (code {}): details in the box's log
+MSG_2152 (2152//)
+the Linux box did not finish upgrading within 2 hours: look at its log
+MSG_2153 (2153//)
+its disk has no room for snapshots
+MSG_2154 (2154//)
+its last snapshot filled up and is no longer valid
+MSG_2155 (2155//)
+it has no snapshot (one is taken before each upgrade of Arch)
+MSG_2156 (2156//)
+the Linux box cannot go back: {}
+MSG_2157 (2157//)
+Plan for the Linux box: go back to its snapshot of {} (UTC). What changed in the box since then is lost.
+MSG_2158 (2158//)
+Done: the Linux box is back as it was on {} (UTC).
+MSG_2159 (2159//)
+Done: the Linux box is running, so it goes back the next time DashOS starts. Restart the computer when it suits you.
+MSG_2160 (2160//)
+the Linux box could not go back (details in Log)
+MSG_2161 (2161//)
+Linux (Flathub, in the Linux box): {}
+MSG_2162 (2162//)
+Searching in the Linux box (Arch and Flathub)...
+MSG_2163 (2163//)
+ [installed]
+MSG_2164 (2164//)
+Warning: the Linux box did not answer ({}).
+MSG_2165 (2165//)
+Origin: Flathub, in the Linux box (Flatpak). Installed: {}.
+MSG_2166 (2166//)
+A Flathub program of the Linux box.
