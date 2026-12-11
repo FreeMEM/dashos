@@ -176,3 +176,9 @@ name = "exchange"
 path = "src/bin/exchange.rs"
 test = false
 
+# S48: Hangar, la cara gráfica de Paq (`SYS:Programs/Hangar`): buscar, instalar, quitar y actualizar con la orden `paq`.
+[[bin]]
+name = "hangar"
+path = "src/bin/hangar.rs"
+test = false
+

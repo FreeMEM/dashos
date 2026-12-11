@@ -671,6 +671,9 @@ pub struct Orden {
     vaciado_us: u64,
     /// El estado del último error (el segundo resultado, `$Result2`).
     pub resultado2: i32,
+    /// Hangar (S48): a dónde va lo que escribe la orden, en vez del Shell o del registro: la ventana que la hace
+    /// (`p::SALIDA` o `p::ERRORES`, y el texto).
+    pub salida: Option<fn(u32, &str)>,
 }
 
 impl core::fmt::Write for Orden {
@@ -754,7 +757,7 @@ impl Orden {
                 columnas = x.columnas;
             }
         }
-        Orden { nombre, llamada, s, args, cli, interactiva, a_consola, columnas, bufer: String::new(), leido: Vec::new(), vaciado_us: dashos::ahora_us(), resultado2: 0 }
+        Orden { nombre, llamada, s, args, cli, interactiva, a_consola, columnas, bufer: String::new(), leido: Vec::new(), vaciado_us: dashos::ahora_us(), resultado2: 0, salida: None }
     }
 
     /// Si se pulsó Ctrl-C, la orden acaba aquí mismo (el Shell dice `***Break`).
@@ -768,6 +771,10 @@ impl Orden {
     }
 
     fn escribir_en(&mut self, donde: u32, texto: &str) {
+        if let Some(f) = self.salida {
+            f(donde, texto);
+            return;
+        }
         let Some(c) = &mut self.cli else {
             // Sin Shell (lanzada por la barra): al registro del sistema.
             dashos::escribir(texto);

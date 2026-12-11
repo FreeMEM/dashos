@@ -85,4 +85,11 @@ segundo gancho, `PreTransaction`, la pide a DashOS por el agente y espera (con u
    en la caja y en el agente (minúsculas, cifras y `@ . _ + -`, sin empezar por `-` ni `.`). Falta: buscar en Arch,
    elegir el mundo solo (sin `--linux`, con el orden de arriba) y actualizar (con la instantánea, paso 6).
 6. La instantánea antes de tocar Arch.
-7. Amiga en `Paq` (S8 lo tiene diseñado) y Hangar como cara de `Paq` (proyecto Hangar).
+7. Amiga en `Paq` (S8 lo tiene diseñado) y Hangar como cara de `Paq` (proyecto Hangar). Hangar en DashOS, hecho
+   (rama `hangar-ventana`, 2026-12-11, lo pidió el usuario): un solo Hangar para todo DashOS, `SYS:Programs/Hangar`,
+   con su ventana del kit (temas, acento e idioma de la persona). Busca en los repositorios de Paq, enseña lo instalado
+   (lo de DashOS y lo de la caja Linux, "Arch") y lo que haría `paq upgrade` (con la imagen de `SYS:` y su aviso de
+   reiniciar), y su ficha tiene Instalar (para todos o solo para mí), Quitar y Actualizar, que hacen la orden `paq`
+   misma (`docs/referencia/servicios.md`, "Hangar, la ventana de Paq"). Falta: Amiga y buscar en Arch y Flathub (Paq aún
+   no los tiene), las fichas con imágenes y valoraciones del escaparate de Hangar, y avisar de las novedades una vez al
+   día.

@@ -214,6 +214,35 @@ fn actualizar_y_volver_atras() {
     assert_eq!(a_la_vista(&mut m), ["Letras", "Saludo"]);
 }
 
+/// Hangar: actualizar solo uno sube ese y deja los demás como estaban.
+#[test]
+fn actualizar_solo_uno() {
+    let mut m = Memoria::nueva(&["SYS:", "Packages:"]);
+    let viejos = vec![
+        paquete("saludo", "1.0", "Saludo", "Requires: pkg:letras >= 1.0\nAssigns: SALUDO: Saludo"),
+        paquete("letras", "1.0", "Letras", ""),
+    ];
+    repositorio(&mut m, &clave(1), 5, &viejos);
+    let p = Paq::nuevo();
+    assert_eq!(p.instalar(&mut m, &["saludo"]), Ok(1));
+    let mut nuevos = viejos;
+    nuevos.push(paquete("saludo", "1.1", "Saludo", "Requires: pkg:letras >= 1.0\nAssigns: SALUDO: Saludo"));
+    nuevos.push(paquete("letras", "1.1", "Letras", ""));
+    repositorio(&mut m, &clave(1), 6, &nuevos);
+    let nivel = p.nivel.clone();
+    let e = cargar(&mut m, &nivel).unwrap();
+    let vistas = leer_series(&mut m, &nivel);
+    let rs = cargar_repos(&mut m, &vistas).unwrap();
+    assert_eq!(plan_actualizar(&e, &rs, &Maquina::default(), &nivel).unwrap().cambios.len(), 2);
+    let solo = plan_actualizar_solo(&e, &rs, &Maquina::default(), &nivel, &["letras".into()]).unwrap();
+    assert_eq!(solo.cambios.iter().map(|c| c.nombre()).collect::<Vec<_>>(), ["letras"]);
+    assert!(plan_actualizar_solo(&e, &rs, &Maquina::default(), &nivel, &["noesta".into()]).is_err());
+    p.hacer(&mut m, |e, rs| Ok((plan_actualizar_solo(e, rs, &Maquina::default(), &nivel, &["letras".into()])?, "Actualizar letras".into()))).unwrap();
+    let e = cargar(&mut m, &nivel).unwrap();
+    assert_eq!(bonita(&e.instalado("letras").unwrap().version), "1.1");
+    assert_eq!(bonita(&e.instalado("saludo").unwrap().version), "1.0");
+}
+
 #[test]
 fn indice_con_firma_mala_o_viejo() {
     let mut m = disco();

@@ -782,6 +782,22 @@ suyo). La imagen se prepara ahora y se usa desde el siguiente arranque: se avisa
 El disco de usar trae de serie el repositorio `main` de Hangar (`http://hangar.freemem.space/repo/main`) y sus claves
 públicas de índice y de respuestas (`Claves/main` y `Claves/main-respuestas`), en vez del de pruebas.
 
+`paq upgrade <nombres>` (con `--home`, en lo tuyo) pone al día solo esos (`paq::motor::plan_actualizar_solo`): del
+plan de todo al día, lo suyo, y lo nuevo que pidan si hace falta; sin la imagen de `SYS:`.
+
+### Hangar, la ventana de Paq (S48)
+
+`SYS:Programs/Hangar` (`ordenes/src/bin/hangar.rs`), en el disco de usar: sale en el lanzador y se puede fijar en el
+dock. Llaves: 1 `sesiones`, 2 archivos, 3 el compositor, como cualquier programa de `Programs/`. Lee con lo mismo que la
+orden (`ordenes::paq`: `disponibles`, `instalados`, `paquetes_linux`, `actualizables` y `estado_sistema`) y cambia con
+la orden misma (`ordenes::paq::ejecutar`, con lo que escribe en su ventana por `Orden::salida`): `paq install [--home]`,
+`paq remove [--home|--linux]`, `paq upgrade [--home] <nombre>` y `paq upgrade`. Así lo de todos va en una tanda de
+`guardian` que dice "Hangar", y lo tuyo sin contraseña. La red la pide como la orden: la primera vez, `sesiones`
+pregunta si "Hangar" puede usarla. Lo que hace con Paq va en un hilo aparte (la ventana no se para mientras baja o
+espera la tanda), que avisa por la puerta de su conexión con el compositor. Por la serie dice dónde tiene cada cosa
+(`[hangar] sitios: ...`, para `tools/guion_caja_x86.py pulsa`), lo que enseña (`[hangar] buscar "x": N filas: ...`), lo
+que pide (`[hangar] pide: paq ...`), lo que dice Paq (`[hangar] paq: ...`) y cómo acaba (`[hangar] hecho: ...`).
+
 ## Imágenes del Amiga (S20, fase 1)
 
 `usuario/src/bin/imagen.rs` monta un ADF y lo sirve como un volumen de solo lectura por el canal "imagen", con el

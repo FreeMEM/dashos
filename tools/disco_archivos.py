@@ -237,6 +237,10 @@ SUELTAS = ["Open", "Admin", "Ask", "Assign", "Cd", "Copy", "Date", "Delete", "Di
 
 # S8 (rama `paq`): la orden `Paq`, siempre suelta (`C/Paq`): lleva las firmas y el gzip, que no van en `C/Commands`.
 PAQ = os.path.join(ORDENES_BIN, "orden-paq")
+# S48: Hangar, la cara gráfica de Paq, en `Programs/Hangar` (sale en el lanzador) del disco de usar. El de las pruebas no
+# lo lleva: su tamaño lo miran las pruebas (`arranque_virt.txt`), y su prueba va en la imagen de usar de x86
+# (`make -C kernel prueba-hangar-x86`).
+HANGAR = os.path.join(ORDENES_BIN, "hangar")
 # El cajón de los paquetes de todos (`Packages:`), del servicio `paq` (usuario 2): lo demás solo lo lee. Trae lo que
 # deja una transacción cortada (un cajón a medio desempaquetar y el cerrojo), que el servicio barre al arrancar.
 PAQUETES_UID = "2:2"
@@ -1328,7 +1332,11 @@ with tempfile.TemporaryDirectory() as t:
             with open(os.path.join(raiz, "C", nombre), "wb") as f:
                 f.write(open(origen, "rb").read())
             os.chmod(os.path.join(raiz, "C", nombre), 0o755)
-    # Los programas de prueba del lanzador (en el de usar, `Programs/` se queda vacío).
+    # Los programas de prueba del lanzador (en el de usar, `Programs/` solo lleva Hangar).
+    if USO:
+        with open(os.path.join(raiz, "Programs", "Hangar"), "wb") as f:
+            f.write(open(HANGAR, "rb").read())
+        os.chmod(os.path.join(raiz, "Programs", "Hangar"), 0o755)
     if not USO:
         with open(os.path.join(raiz, "Programs", "hola"), "wb") as f:
             f.write(open(HOLA, "rb").read())
@@ -1505,6 +1513,9 @@ with tempfile.TemporaryDirectory() as t:
     # mismo tamaño quedarían unos 150 KB menos libres que en ARM, y las pruebas que llenan el disco (la copia del
     # explorador) no caben.
     tamano += int(os.environ.get("DASHOS_DISCO_MAS_KB", "0")) << 10
+    # S48: y lo que ocupa Hangar en el de usar, para que le quede el mismo sitio libre.
+    if USO:
+        tamano += (os.path.getsize(HANGAR) + (1 << 20) - 1) & ~((1 << 20) - 1)
     # Y sitio para sus miniaturas del selector (S57: 384 × 216 en RGB, unos 250 KB cada una, en el `Home:` de quien lo
     # abre): sin él, abrir el selector la primera vez llena el disco.
     if retro_ocupa:

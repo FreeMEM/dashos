@@ -778,6 +778,28 @@ pub fn plan_actualizar(e: &Estado, rs: &Repos, maquina: &Maquina, nivel: &Nivel)
     Ok(p)
 }
 
+/// Hangar (S48): al día solo `nombres` (`paq upgrade <nombres>`). Del plan de todo al día, lo que les toca a ellos; si
+/// eso solo no vale (piden una dependencia nueva), también lo que se instala nuevo. Lo demás se queda como está.
+pub fn plan_actualizar_solo(e: &Estado, rs: &Repos, maquina: &Maquina, nivel: &Nivel, nombres: &[String]) -> Result<Propuesta, Fallo> {
+    for n in nombres {
+        if e.instalado(n).is_none() {
+            return Err(Fallo::Plan(vec![trf(629, "{} is not installed in {}", &[&n, &nivel.raiz])]));
+        }
+    }
+    let todo = plan_actualizar(e, rs, maquina, nivel)?;
+    let suyo = |c: &Cambio| nombres.iter().any(|n| n == c.nombre());
+    let solo: Vec<Cambio> = todo.cambios.iter().filter(|c| suyo(c)).cloned().collect();
+    if solo.is_empty() {
+        return Ok(Propuesta { avisos: todo.avisos, ..Default::default() });
+    }
+    if comprobar_plan(e, rs, nivel, maquina, &solo, &[], None).is_ok() {
+        return Ok(Propuesta { cambios: solo, avisos: todo.avisos, pedidos: Vec::new() });
+    }
+    let con_nuevos: Vec<Cambio> = todo.cambios.iter().filter(|c| suyo(c) || matches!(c, Cambio::Instalar { .. })).cloned().collect();
+    comprobar_plan(e, rs, nivel, maquina, &con_nuevos, &[], None)?;
+    Ok(Propuesta { cambios: con_nuevos, avisos: todo.avisos, pedidos: Vec::new() })
+}
+
 /// Si `x` (lo que queda) cumple la opción `o`.
 fn cumple(o: &Opcion, x: &Paquete) -> bool {
     match o {
