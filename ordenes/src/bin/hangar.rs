@@ -48,7 +48,7 @@ use kit::tema::Tema;
 use ordenes::paq::{self as pq, Disponible, Nueva, Puesto};
 use ordenes::{tr, trf, Orden};
 use ventana_cliente::{self as vc, Cliente, Lamina};
-use wayland::tablas::{dashos_tema_v1, wl_buffer, wl_compositor, wl_display, wl_keyboard, wl_pointer, wl_registry, wl_seat, xdg_surface, xdg_toplevel, xdg_wm_base};
+use wayland::tablas::{dashos_tema_v1, wl_buffer, wl_compositor, wl_display, wl_keyboard, wl_pointer, wl_registry, wl_seat, xdg_surface, xdg_toplevel, xdg_wm_base, zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1};
 use wayland::Escritor;
 
 dashos::programa!(principal);
@@ -64,6 +64,10 @@ const MAX_ALTO: i32 = 2160;
 const POOL_2: u32 = 17;
 const BUFER_2: u32 = 16;
 const TEMA: u32 = 43;
+/// La barra de la ventana la pone el compositor (`zxdg_decoration_manager_v1`, modo 2), como en el Shell y Ajustes:
+/// título, moverla, cambiarle el tamaño, maximizarla y cerrarla. Sin ella, la ventana salía sin marco.
+const DECORACIONES: u32 = 44;
+const DECORACION: u32 = 45;
 const VA_1: usize = 0x58_0000_0000;
 const VA_2: usize = 0x5a_0000_0000;
 const MARCA_PUERTA: u64 = 0x4841_4e47_0000_0001;
@@ -837,6 +841,13 @@ fn principal() -> u64 {
     e.empezar(vc::XDG, xdg_wm_base::req::GET_XDG_SURFACE).uint(vc::XDG_SUPERFICIE).uint(vc::SUPERFICIE).fin();
     e.empezar(vc::XDG_SUPERFICIE, xdg_surface::req::GET_TOPLEVEL).uint(vc::VENTANA).fin();
     e.empezar(vc::VENTANA, xdg_toplevel::req::SET_TITLE).texto(Some(TITULO)).fin();
+    // Se pide antes del primer búfer, como manda el protocolo.
+    if let Some(gd) = global("zxdg_decoration_manager_v1") {
+        e.empezar(vc::REGISTRO, wl_registry::req::BIND).uint(gd.0).texto(Some("zxdg_decoration_manager_v1")).uint(1).uint(DECORACIONES).fin();
+        e.empezar(DECORACIONES, zxdg_decoration_manager_v1::req::GET_TOPLEVEL_DECORATION).uint(DECORACION).uint(vc::VENTANA).fin();
+        e.empezar(DECORACION, zxdg_toplevel_decoration_v1::req::SET_MODE).uint(2).fin();
+    }
+    e.empezar(vc::VENTANA, xdg_toplevel::req::SET_APP_ID).texto(Some("hangar")).fin();
     e.empezar(vc::SUPERFICIE, wayland::tablas::wl_surface::req::COMMIT).fin();
     c.mandar(&e);
     let Some(mut b) = bufer(&mut c, (ANCHO, ALTO), false) else { return 20 };
