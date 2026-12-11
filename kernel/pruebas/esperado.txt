@@ -1,4 +1,4 @@
-DashOS 0.0.1
+DashOS 0.1.0
 Nivel de excepción: EL1
 Árbol de dispositivos en 0x
 MMU: encendida (SCTLR=

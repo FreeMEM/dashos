@@ -1,7 +1,7 @@
 # El diagnóstico de la Pi 5 en QEMU virt (`make arranque-virt-diag`, docs/bitacoras/pi5.md): la consola del kernel en la
 # pantalla que deja EDK2 (ramfb, por el simple-framebuffer que pone el cargador UEFI), el panel con la CPU y la prueba
 # de big-endian en EL0, y solo la consola y la caja Amiga como programas.
-DashOS 0.0.1
+DashOS 0.1.0
 ~por el simple-framebuffer del árbol
 CPU: fabricante 0x41
 Memoria física:

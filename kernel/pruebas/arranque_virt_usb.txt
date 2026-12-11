@@ -1,7 +1,7 @@
 # El USB de la Pi 5 en QEMU virt (`make arranque-virt-usb`, docs/bitacoras/pi5.md): sin RP1, el panel lo dice y sigue;
 # el xHCI de QEMU hace de `xhci0`, sin compositor, y cada tecla (TECLAS=1 manda una "a" cada medio segundo) y cada
 # movimiento del ratón salen en el registro y en el panel.
-DashOS 0.0.1
+DashOS 0.1.0
 ~por el simple-framebuffer del árbol
 DashOS en marcha con 4 núcleos.
 rp1: sin PCIe de la BCM2712

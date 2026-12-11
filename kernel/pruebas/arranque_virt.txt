@@ -5,7 +5,7 @@
 # U3: la imagen normal en QEMU virt, arrancada por EDK2 con el programa de UEFI: llega a inicio, que lanza la consola
 # y los servicios que tienen sus aparatos (en virt, ni USB ni buzón ni GPU).
 DashOS: fuera de los servicios de arranque
-DashOS 0.0.1
+DashOS 0.1.0
 Orden de bytes: little-endian
 # A14: la hora del calendario, del PL031 de virt.
 ~Hora: del reloj de la placa
@@ -559,7 +559,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] caja-amiga: no está en marcha; memory amiga 512 al lanzarla
 # Y Acerca de: versión, encendido, fecha y hora (del reloj de virt, A14; en la zona del sistema, como la barra, y con su
 # nombre), procesos, memoria en uso y lo que más gasta (la orden MEMORIA de `sesiones`; la lista entera, en la consola).
-~│   [centro] Acerca de: DashOS, version 0.0.1; Up for 
+~│   [centro] Acerca de: DashOS, version 0.1.0; Up for 
 ~ (Europe/Madrid); Running processes: 
 ~; Top memory users: 
 ~│   [centro] memoria por proceso (

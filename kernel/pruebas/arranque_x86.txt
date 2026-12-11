@@ -8,7 +8,7 @@
 DashOS: arranque por UEFI en x86-64
 DashOS: kernel ELF de
 ~DashOS: fuera de los servicios de arranque
-~DashOS 0.0.1 (x86-64)
+~DashOS 0.1.0 (x86-64)
 ~Orden de bytes: little-endian
 ~GDT, TSS e IDT cargadas
 ~Mapa de memoria de UEFI:

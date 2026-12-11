@@ -5,7 +5,7 @@
 # (39dc328fb280689d), en los cuadros que mira (--huellas) y en lo que deja en la ventana al acabar, con las líneas
 # dobladas (no es entrelazada). Ni la espera del disco ni los pares de AROS: no son de esta ROM. Después,
 # tools/captura_maquina.py mira que la ventana de la captura tenga esa misma imagen.
-DashOS 0.0.1
+DashOS 0.1.0
 ~[compositor] pantalla de UEFI de
 ~[caja-maquina] maquina: ROM: la ROM elegida en Ajustes: Home:Amiga/ROM/ventana.rom (256 KB)
 ~[caja-maquina] maquina: ROM: la espera del disco y la pantalla de FS-UAE son de la de AROS: no se miran

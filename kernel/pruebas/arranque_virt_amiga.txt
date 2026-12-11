@@ -4,7 +4,7 @@
 # la deja con el último cuadro: los dos campos de la pantalla entrelazada de AROS, tejidos, con las huellas de FS-UAE
 # (M3). Después, tools/captura_maquina.py mira que la ventana de la captura de QEMU tenga esos mismos campos.
 # M7: con el disco de tools/disco_rom_amiga.py sin ajuste: no hay ROM elegida en Ajustes y va la de AROS, como antes.
-DashOS 0.0.1
+DashOS 0.1.0
 ~[compositor] pantalla de UEFI de
 ~[caja-maquina] máquina entera (M4b): la ROM de AROS de la imagen
 ~[caja-maquina] maquina: ROM: sin ROM elegida en Ajustes (no hay ENVARC:Amiga/machine): la ROM de AROS

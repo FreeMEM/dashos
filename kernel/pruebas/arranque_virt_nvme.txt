@@ -2,7 +2,7 @@
 # panel lo dice), el NVMe de QEMU con un disco de Raspberry Pi OS de mentira (MBR con firma 2a5f1e70, p1 FAT32, p2
 # ext4). `nvme` en modo diagnóstico: los pasos 10 a 13, el aviso de apagado y quieto. Después, el Makefile mira que el
 # disco no haya cambiado.
-DashOS 0.0.1
+DashOS 0.1.0
 ~por el simple-framebuffer del árbol
 DashOS en marcha con 4 núcleos.
 pcie1: el árbol no trae pcie@1000110000: no es una Pi 5

@@ -1,6 +1,6 @@
 [package]
 name = "dashos-ordenes"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2024"
 license = "MPL-2.0"
 description = "El Shell nativo de DashOS (SYS:System/Shell) y las órdenes de SYS:C, un programa cada una"

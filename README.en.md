@@ -11,7 +11,8 @@ x86-64 code as it runs) executes their code, and their system calls go to native
 AmigaOS 4 and Trance in MorphOS. DashOS will also imitate the Amiga chips, so that games and demos that drive the
 hardware directly work too.
 
-The project is in development and there is no release to use yet. In QEMU it already boots to the desktop, with the
+The project is in development. The first release, DashOS 0.1 "Hangar" (`CHANGELOG.md`), is a preview for QEMU.
+In QEMU it already boots to the desktop, with the
 Amiga box, the Amiga chips and the Linux box, on ARM and on x86-64; on real machines almost everything is still to be
 tried. What is done and what is missing is listed below.
 
@@ -170,7 +171,8 @@ Since 2026-11-14 the PC is a platform too (`docs/diseño/S30-x86.md`, log in `do
 
 - **Real machines**: the Pi 4 (H6: boot, network, HDMI, sound, USB over PCIe), the Pi 5 and a real PC (X9), with each
   PC's devices (AHCI, HDA sound, more network cards).
-- **DashOS 0.1** (H8): signed A/B updates and the base system as an image, and trying everything on real machines.
+- **What is left of H8**: trying everything on real machines (the signed `SYS:` image and going back are done, with
+  `paq upgrade`, since DashOS 0.1).
 - **The shared graphics card on PC** (S34): a domain with the vendor drivers for Intel, AMD and NVIDIA.
 - **RelevoJIT as the only engine**, on ARM too, once it beats Emu68 on real programs.
 - Later: GPU with Mesa, Wi-Fi and Bluetooth, and the PowerPC box (S17, postponed on x86).

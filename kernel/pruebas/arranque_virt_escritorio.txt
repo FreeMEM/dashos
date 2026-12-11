@@ -1,6 +1,6 @@
 # El escritorio de la Pi 5 en QEMU virt (`make arranque-virt-escritorio`, docs/bitacoras/pi5.md, paso 4): el kernel pinta
 # su diagnóstico y da la pantalla al compositor; dos clientes de Wayland, Ajustes y la caja Amiga con su ventana.
-DashOS 0.0.1
+DashOS 0.1.0
 Diagnóstico: big-endian en EL0: BIEN
 pantalla de la consola del kernel, al compositor:
 ~[compositor] pantalla de UEFI de
