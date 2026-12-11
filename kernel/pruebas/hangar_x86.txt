@@ -2,8 +2,7 @@
 # línea por cosa; cada una, tal cual, en alguna línea de la serie.
 [hangar] ventana en pantalla
 [hangar] buscar "titan": 1 filas: titanforce
-[hangar] pide: paq install titanforce
-[hangar] paq: Done: generation 1 of Packages:.
+[hangar] pide: paq install --home titanforce
+[hangar] paq: Done: generation 1 of Home:Packages.
 (código 0)
 [hangar] instalado "titan": 1 filas: titanforce
-[paq] tanda de Hangar

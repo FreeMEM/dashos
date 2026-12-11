@@ -874,3 +874,14 @@ fn amiga_mal_hecho() {
     assert_eq!(rs.malos[0].0, "prueba (m68k-amigaos)");
     assert_eq!(p.instalar(&mut m, &["letras"]), Ok(1));
 }
+
+/// Decisión del usuario (2026-12-11): lo que solo viene en `.lha` no se enseña hasta que Paq lo sepa abrir.
+#[test]
+fn amiga_solo_lha_no_se_ve() {
+    let con = |urls: &[&str]| Entrada { urls: urls.iter().map(|u| u.to_string()).collect(), ..Default::default() };
+    assert!(solo_lha(&con(&["http://aminet.net/util/misc/Algo.lha"])));
+    assert!(solo_lha(&con(&["Algo.LHA", "https://espejo/Algo.lha"])));
+    assert!(!solo_lha(&con(&["Algo.lha", "Algo-1.0.paq"])));
+    assert!(!solo_lha(&con(&["paqhola-1.0.paq"])));
+    assert!(!solo_lha(&con(&[])));
+}

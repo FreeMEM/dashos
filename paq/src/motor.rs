@@ -574,6 +574,9 @@ pub fn cargar_repos(d: &mut dyn Disco, vistas: &[(String, u64)]) -> Result<Repos
                 if f.indice.entradas.len() < antes {
                     rs.avisos.push(trf(2167, "{} has {} Amiga programs with the name of one of its DashOS packages: they are not used", &[&r.nombre, &(antes - f.indice.entradas.len())]));
                 }
+                // Decisión del usuario (2026-12-11): lo que solo viene en `.lha` (el de Aminet) no se enseña hasta que
+                // Paq lo sepa abrir (`traer`): no se podría instalar.
+                f.indice.entradas.retain(|x| !solo_lha(x));
                 rs.series.push((serie_amiga(&r.nombre), f.indice.serie));
                 rs.fuentes.push(f);
             }
@@ -582,6 +585,11 @@ pub fn cargar_repos(d: &mut dyn Disco, vistas: &[(String, u64)]) -> Result<Repos
         }
     }
     Ok(rs)
+}
+
+/// Si todas las copias de `x` vienen en `.lha` (las de Aminet), que Paq aún no abre.
+pub fn solo_lha(x: &Entrada) -> bool {
+    !x.urls.is_empty() && x.urls.iter().all(|u| u.to_ascii_lowercase().ends_with(".lha"))
 }
 
 /// La clave de la serie vista del índice Amiga de un repositorio (formato 2: "por repositorio y arquitectura").

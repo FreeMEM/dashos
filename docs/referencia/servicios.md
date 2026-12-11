@@ -793,8 +793,9 @@ dock. Llaves: 1 `sesiones`, 2 archivos, 3 el compositor, como cualquier programa
 orden (`ordenes::paq`: `disponibles`, `instalados`, `paquetes_linux`, `actualizables` y `estado_sistema`) y cambia con
 la orden misma (`ordenes::paq::ejecutar`, con lo que escribe en su ventana por `Orden::salida`): `paq install [--home]`,
 `paq remove [--home|--linux]`, `paq upgrade [--home] <nombre>` y `paq upgrade`. Así lo de todos va en una tanda de
-`guardian` que dice "Hangar", y lo tuyo sin contraseña. La red la pide como la orden: la primera vez, `sesiones`
-pregunta si "Hangar" puede usarla. Lo que hace con Paq va en un hilo aparte (la ventana no se para mientras baja o
+`guardian` que dice "Hangar", y lo tuyo sin contraseña. De serie instala solo para ti (sin contraseña), y el texto
+filtra solo en Buscar (Instalado y Actualizaciones lo enseñan todo). La red la tiene de serie, sin pregunta
+(`sesiones`, `PERMISOS`). Las tres cosas, decisión del usuario del 2026-12-11. Lo que hace con Paq va en un hilo aparte (la ventana no se para mientras baja o
 espera la tanda), que avisa por la puerta de su conexión con el compositor. Por la serie dice dónde tiene cada cosa
 (`[hangar] sitios: ...`, para `tools/guion_caja_x86.py pulsa`), lo que enseña (`[hangar] buscar "x": N filas: ...`), lo
 que pide (`[hangar] pide: paq ...`), lo que dice Paq (`[hangar] paq: ...`) y cómo acaba (`[hangar] hecho: ...`).
@@ -835,7 +836,8 @@ DashOS se queda con el de DashOS, y se avisa.
   DashOS. Ningún paquete de DashOS puede usar el cajón `Amiga`. El manifiesto tiene que decir `m68k-amigaos`.
 - **Con guion de `Installer`** (`Install: installer X/guion`): Paq aún no lo ejecuta; se copia el cajón `X` entero (S8).
 - **Aún no** (Paq lo dice: "Paq cannot ... yet"): un programa Amiga solo para una persona (`--home`), con `Assigns` o
-  `Startup`, o en `.lha` (los de Aminet; Paq solo abre su `tar.gz`).
+  `Startup`, o en `.lha` (los de Aminet; Paq solo abre su `tar.gz`). Lo que solo viene en `.lha` no se enseña: no sale en
+  `paq search` ni en Hangar hasta que Paq lo sepa abrir (decisión del usuario del 2026-12-11; `motor::solo_lha`).
 - **La máquina** de sus requisitos es la caja: exec 40 y un 68040 con FPU (lo que dice su `ExecBase`).
 - **El lanzador.** Paq escribe en `Packages:Paq/Amiga` (como `SYS:Prefs/Menu/Amiga`: ruta de dos, tabulador, nombre)
   el programa de cada uno: su `Run`, o el fichero de su cajón que se llama como el cajón. La barra lo lee del disco
