@@ -1393,13 +1393,13 @@ prueba-paq-red-x86: x86-uso-imagen $(DISCO_X86)
 
 # S48 (lo pidió el usuario): Hangar, la cara gráfica de Paq, en la imagen de usar de x86, con el repositorio `local` de
 # `prueba-paq-red-x86` (titanforce, servido desde el PC) y el de Hangar por la red. Entra Ana, abre Hangar desde el
-# lanzador (la primera vez, `sesiones` pregunta si puede usar la red: siempre), busca "titan", lo instala para todos (la
-# contraseña de Ana en la ventana del sistema) y mira "Instalado" y "Actualizaciones". Capturas en cada paso; lo
+# lanzador (usa la red de serie, sin pregunta), busca "titan", lo instala solo para Ana (lo de serie, sin
+# contraseña) y mira "Instalado" y "Actualizaciones". Capturas en cada paso; lo
 # esperado, en pruebas/hangar_x86.txt; la serie y las capturas, en target/hangar/guion/ (y en HANGAR_CAPTURAS, si se da).
 HANGAR := target/hangar
-HANGAR_PASOS := entrar "lanza Hangar" "pregunta 60" "hasta \[hangar\] leído en 180" "espera 2" "captura 1-abierto" \
+HANGAR_PASOS := entrar "lanza Hangar" "hasta \[hangar\] leído en 180" "espera 2" "captura 1-abierto" \
 	"pulsa hangar buscar" "teclea titan" "hasta \[hangar\] buscar .titan.: 20" "espera 2" "captura 2-ficha" \
-	"pulsa hangar instalar" "tanda 120 clave de Ana" "espera 3" "captura 3-instalando" \
+	"pulsa hangar instalar" "espera 3" "captura 3-instalando" \
 	"hasta \[hangar\] hecho: 300" "hasta \[hangar\] leído en 120" "espera 2" "captura 4-instalado" \
 	"pulsa hangar instalado-vista" "hasta \[hangar\] instalado 20" "espera 2" "captura 5-vista-instalado" \
 	"pulsa hangar actualizaciones-vista" "hasta \[hangar\] actualizaciones 20" "espera 2" "captura 6-vista-actualizaciones" apagar
@@ -1417,6 +1417,7 @@ prueba-hangar-x86: x86-uso-imagen $(DISCO_X86)
 	@grep -v '^#' pruebas/hangar_x86.txt | grep -v '^$$' | while IFS= read -r l; do \
 		grep -qF -- "$$l" $(HANGAR)/guion/serie.txt || { echo "FALTA: $$l"; exit 1; }; done
 	@if grep -n "Error:\|MAL" $(HANGAR)/guion/serie.txt | grep "\[hangar\]\|\[paq\]"; then echo "MAL: errores de Paq"; exit 1; fi
+	@if grep -n "\[guardian\] pregunta en pantalla\|\[guardian\] tanda en pantalla" $(HANGAR)/guion/serie.txt; then echo "MAL: Hangar preguntó (la red es de serie; instala solo para ti)"; exit 1; fi
 	@echo "prueba-hangar-x86: bien"
 
 # S48, punto 7 (lo pidió el usuario): los programas Amiga en Paq, de punta a punta, en la imagen de usar de x86. El

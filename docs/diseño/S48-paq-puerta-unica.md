@@ -104,3 +104,9 @@ segundo gancho, `PreTransaction`, la pide a DashOS por el agente y espera (con u
    prueba-paq-amiga-x86`). Falta: ejecutar el guion de `Installer` en una caja de captura (hoy se copia el cajón entero),
    los `.lha` de Aminet, las asignaciones y el arranque de un programa Amiga, instalarlo solo para una persona
    (`Home:Packages`), la capa `Paquetes:Amiga` dentro del `SYS:` de la caja (S49) y preguntar su perfil a la caja.
+   Decidido por el usuario (2026-12-11, "como recomiendas"): Hangar instala de serie solo para ti, tiene la red de
+   serie y su texto filtra solo en Buscar; lo que solo viene en `.lha` no se enseña hasta que Paq lo abra; la caja ve
+   `Packages:` con solo el cajón `Amiga`; Hangar tendrá su propio catálogo de textos (hoy usa el del Shell; pendiente);
+   las imágenes de `SYS:` se bajarán de `http://hangar.freemem.space/repo/main/<arq>/system` (pendiente de que Hangar
+   las publique: hasta entonces el disco no lleva `State/Paq/System` y Paq no las busca); un arranque está sano cuando
+   entra alguien; `Prefs` no entra en la imagen.

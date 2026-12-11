@@ -169,6 +169,9 @@ const PERMISOS: &[(&str, &str)] = &[
     ("Blanker", "fondo"),
     ("NoCapsLock", "fondo"),
     ("Exchange", "commodities"),
+    // Decisión del usuario (2026-12-11): Hangar (`SYS:Programs/Hangar`, la ventana de Paq) usa la red de serie, sin
+    // preguntar la primera vez: sin ella no ve los repositorios.
+    ("Hangar", "red"),
     // Lo que se lanza desde el Shell lleva su ficha (se llama "Shell"): la orden `Exchange` es eso. Mandar en las
     // commodities de su persona es menos que matarlas, que el Shell ya puede (`MATAR`, lo suyo). Los permisos que dejan
     // observar (`atajos`, `fondo`) no: se preguntan.

@@ -11,7 +11,8 @@ Los programas 68k de AmigaOS 3.x se ejecutan sin emular un Amiga entero. Un JIT 
 idea de Petunia en AmigaOS 4 y de Trance en MorphOS. Además, DashOS imitará los chips del Amiga para que también
 funcionen los juegos y demos que los tocan directamente.
 
-El proyecto está en desarrollo y todavía no hay una versión para usar. En QEMU ya arranca hasta el escritorio, con la
+El proyecto está en desarrollo. La primera versión, DashOS 0.1 "Hangar" (`CHANGELOG.md`), es una vista previa para QEMU.
+En QEMU ya arranca hasta el escritorio, con la
 caja Amiga, los chips del Amiga y la caja Linux, en ARM y en x86-64; en máquinas reales falta casi todo por probar.
 Abajo está el detalle de lo hecho y lo que falta.
 
@@ -171,7 +172,8 @@ Desde el 2026-11-14 el PC también es plataforma (`docs/diseño/S30-x86.md`, bit
 
 - **Máquinas reales**: la Pi 4 (H6: arranque, red, HDMI, sonido, USB por PCIe), la Pi 5 y un PC de verdad (X9), con
   los aparatos de cada PC (AHCI, sonido HDA, más tarjetas de red).
-- **DashOS 0.1** (H8): actualizaciones firmadas A/B y el sistema base como imagen, y probarlo todo en máquinas reales.
+- **Lo que quedó de H8**: probarlo todo en máquinas reales (la imagen de `SYS:` firmada y su vuelta atrás ya están, con
+  `paq upgrade`, desde DashOS 0.1).
 - **La gráfica compartida en PC** (S34): un dominio con los controladores del fabricante para Intel, AMD y NVIDIA.
 - **RelevoJIT como único motor**, también en ARM, cuando gane a Emu68 en programas reales.
 - Después: GPU con Mesa, Wi-Fi y Bluetooth, y la caja PowerPC (S17, aplazada en x86).

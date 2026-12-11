@@ -93,7 +93,7 @@ dependencies = [
 
 [[package]]
 name = "dashos-ordenes"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "dashos-kit",
  "dashos-paq",
@@ -123,7 +123,7 @@ dependencies = [
 
 [[package]]
 name = "dashos-usuario"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "linked_list_allocator",
 ]

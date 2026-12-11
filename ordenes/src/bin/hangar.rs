@@ -3,8 +3,9 @@
 //! DashOS: no hay uno por caja.
 //!
 //! - **Buscar**: lo que hay en los repositorios de Paq (sus índices firmados, como `paq search`), con su versión y su
-//!   origen ("DashOS", "Amiga"; los de la caja Linux, "Arch", solo en "Instalado": Paq aún no busca en Arch).
-//!   Se filtra al teclear, por el nombre y la descripción.
+//!   origen ("DashOS", "Amiga"; los de la caja Linux, "Arch" y "Flathub", solo en "Instalado": Hangar aún no
+//!   busca en ellos).
+//!   Se filtra al teclear, por el nombre y la descripción (solo aquí: las otras dos vistas lo enseñan todo).
 //! - **Instalado**: lo de `paq list` (para todos, para ti y lo de la caja Linux).
 //! - **Actualizaciones**: lo que haría `paq upgrade`, con la imagen de `SYS:` nueva si la hay (y su aviso de reiniciar),
 //!   y el botón de ponerlo todo al día.
@@ -275,6 +276,8 @@ fn tamano(b: u64) -> String {
 
 /// Las filas de una vista, con el filtro `busca` (en minúsculas).
 fn filas(d: &Datos, vista: Vista, busca: &str) -> Vec<Fila> {
+    // Decisión del usuario (2026-12-11): el texto filtra solo en Buscar; Instalado y Actualizaciones lo enseñan todo.
+    let busca = if vista == Vista::Buscar { busca } else { "" };
     let mut v: Vec<Fila> = Vec::new();
     let puesto = |nombre: &str, home: bool| d.puestos.iter().find(|p| p.nombre == nombre && p.home == home).cloned();
     let nueva = |nombre: &str, home: bool| d.nuevas.iter().find(|n| n.nombre == nombre && n.home == home).map(|n| n.a.clone());
@@ -462,7 +465,8 @@ fn interfaz() -> (Interfaz, Objetos) {
     let datos = a.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(2)), (atr::PARTIR, Valor::Bool(true))]);
     let donde = a.crear(Ciclo, &[
         (atr::OPCIONES, Valor::Texto(format!("{}|{}", tr(2110, "For everyone (asks for an administrator password)"), tr(2111, "Just for me (Home:Packages)")))),
-        (atr::VALOR, Valor::Int(0)),
+        // Decisión del usuario (2026-12-11): de serie, solo para quien está delante (sin contraseña).
+        (atr::VALOR, Valor::Int(1)),
         (atr::ETIQUETA, Valor::Texto(tr(2112, "Where").into())),
     ]);
     let instalar = boton(&mut a, tr(109, "Install"), 0, "instalar");

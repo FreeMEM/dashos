@@ -1,6 +1,6 @@
 # La imagen normal, sin pruebas: arranca los cuatro núcleos y pasa el sistema al programa de inicio (C47), que lanza
 # la consola (C48). Desde que la consola toma el registro, todo sale por ella; las líneas de los programas llevan "│ ".
-DashOS 0.0.1
+DashOS 0.1.0
 Orden de bytes: little-endian
 # C51: la ventana de entrada del PCIe. QEMU no emula el controlador y quita su nodo del árbol.
 PCIe: no está en el árbol de dispositivos: ventana de entrada sin tocar

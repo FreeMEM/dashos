@@ -2,7 +2,7 @@
 # disco (tools/disco_rom_amiga.py falta) lleva `kickstart = Home:Amiga/ROM/ya-no-esta.rom`, que no existe, con el nombre
 # de antes de S53 (`ENVARC:Amiga/maquina`: la máquina lo lee si no está `Amiga/machine`). La máquina lo
 # dice y arranca la ROM de AROS de la imagen, entera, como sin ajuste (con su espera del disco y su pantalla de FS-UAE).
-DashOS 0.0.1
+DashOS 0.1.0
 ~[compositor] pantalla de UEFI de
 ~[caja-maquina] maquina: ROM: la ROM elegida en Ajustes, Home:Amiga/ROM/ya-no-esta.rom, ya no está: la ROM de AROS
 ~[caja-maquina] maquina: ventana: abierta, "Amiga"
