@@ -588,6 +588,10 @@ pub struct DeCliente {
     /// Lo que ya se dijo al registro de lo que pidió (un bit por forma; el 0, una superficie; el 63, oculto): cada cosa,
     /// una vez.
     pub cursores_dichos: u64,
+    /// Sus `org_kde_kwin_server_decoration` (la de GTK 3; pruebas de uso, 2026-12-11): objeto → su `wl_surface`.
+    pub kde: BTreeMap<u32, u32>,
+    /// Lo que pidió por ellas, por `wl_surface`: con la barra de DashOS (`true`) o con la suya.
+    pub kde_modo: BTreeMap<u32, bool>,
 }
 
 /// Todas las superficies de todos los clientes y el orden en que se apilan.
@@ -3327,6 +3331,10 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                             return Err(ErrorProtocolo::new(objeto, ALREADY_CONSTRUCTED, "ya es una ventana"));
                         }
                         x.toplevel = Some(args[0].uint());
+                        // GTK 3: lo que pidió por `org_kde_kwin_server_decoration` antes de ser ventana.
+                        if let Some(&ssd) = yo.kde_modo.get(&x.superficie) {
+                            x.ssd = ssd;
+                        }
                     }
                     xdg_surface::req::ACK_CONFIGURE => {
                         let serie = args[0].uint();
@@ -3578,6 +3586,10 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
     fn enlazado(&mut self, con: &mut Conexion, global: &crate::servidor::Global, id: u32) {
         if core::ptr::eq(global.interfaz, &tablas::DASHOS_MENUS_V1) {
             self.menus_enlazado(con, id);
+        }
+        // GTK 3 se pinta su barra salvo que el compositor diga que el modo de serie es el suyo (pruebas de uso, 2026-12-11).
+        if core::ptr::eq(global.interfaz, &tablas::ORG_KDE_KWIN_SERVER_DECORATION_MANAGER) {
+            con.salida.empezar(id, tablas::org_kde_kwin_server_decoration_manager::ev::DEFAULT_MODE).uint(decoracion::KDE_SERVIDOR).fin();
         }
         if core::ptr::eq(global.interfaz, &tablas::DASHOS_DOCK_V1) {
             self.dock_enlazado(con, id);

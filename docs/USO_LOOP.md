@@ -68,6 +68,11 @@ hayan probado y las apunta en la bitácora con su código (A1×F3×E2...).
 - I3 Amiga con Paq (Packages:Amiga) y que se vea y se abra en la caja Amiga.
 - I4 Linux con pacman en foot (sudo con la clave de admin de DashOS) y que salga en el lanzador y el dock.
 - I5 sin red, con la red cortada a medias, con un paquete que no existe.
+- I6 los programas grandes de Linux, instalados con Paq o Hangar y usados un rato (lo pidió el usuario el 2026-12-11):
+  LibreOffice, OBS, VS Code, GIMP, Thunderbird, Inkscape; que abran, que se vean bien a 2560x1440, abrir y guardar en
+  `Home:`, y que salgan en el lanzador y el dock.
+- I7 la suite Craft de storytold en la caja (S60): PhotoCraft, WordCraft, ArtCraft (de sus paquetes de Arch firmados);
+  más adelante GridCraft y DeckCraft.
 
 ### V. Ventanas y escritorios
 
@@ -196,3 +201,32 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
   - lo contó el usuario: el selector de reqtools (HippoPlayer) se ve de Amiga, gris y con relieve. Idea: con "aspecto
     DashOS", los colores básicos de la pantalla con los del tema, y los botones y campos de Intuition pintados como
     los de DashOS (no solo los de GadTools).
+- 2026-12-11, vuelta 4 (rama uso-4): programas de Linux grandes en la caja, a 2560x1440. Lo pidió el usuario: la suite
+  Craft (S60), LibreOffice, OBS, VS Code, GIMP, Thunderbird, Inkscape..., "que funcione fino, bien integrado
+  visualmente". Visto con PhotoCraft, WordCraft y ArtCraft (sus paquetes de Arch firmados, `pacman -U`):
+  - WordCraft, bien. Los tres salen solos en el lanzador de DashOS tras instalarlos.
+  - PhotoCraft: la franja del menú, vacía, y los iconos de las herramientas no salen.
+  - ArtCraft (Tauri, WebKitGTK): la ventana sale vacía y transparente; con `WEBKIT_DISABLE_DMABUF_RENDERER=1` pinta,
+    pero se queda congelada a media animación. Y dos barras de título: la de GTK y la suya.
+  - GTK 3 no usa xdg-decoration (el compositor lo da; GTK 4, Qt y foot lo usan): para quitar su barra propia y poner el
+    marco de DashOS hace falta `org_kde_kwin_server_decoration`, el que entiende GTK 3.
+  - el gancho de pacman dice "Avisando a DashOS de los paquetes" en castellano con el sistema en inglés.
+  - el guion de pruebas no teclea `|`, `{` ni `}` en foot.
+  Plan: (1) WebKitGTK sin DMA-BUF en la caja de serie y su repintado; (2) `org_kde_kwin_server_decoration`; (3) los
+  colores, el cursor y la letra de DashOS en GTK y Qt (claro y oscuro); (4) PhotoCraft; (5) los programas grandes con
+  Paq.
+  Hecho en la vuelta:
+  - WebKitGTK, de serie en la caja sin DMA-BUF y sin su modo de composición: ArtCraft pinta entero y sigue pintando al
+    perder el foco.
+  - `org_kde_kwin_server_decoration` en el compositor (con su prueba): GTK 3 pide la barra de DashOS y la tiene. Los
+    que llevan su cabecera (gtk3-demo, la de Tauri de ArtCraft) piden la suya, como en KDE.
+  - El agente del aspecto (S26) entra en la caja de x86, uno por persona (lo lanza `dashos-como`): GTK 3, Qt (Qt
+    Designer) y foot salen con los colores de la paleta del fondo y la letra de DashOS. Ya no pisa la configuración
+    de la persona (`foot.ini`, `settings.ini`, sus claves de GSettings).
+  - El gancho de pacman, en inglés.
+  Visto, sin arreglar:
+  - Subir una ventana con un clic, a veces no: dos veces, pulsar en el título de foot (tapado por ArtCraft o Qt) le
+    dio el teclado sin subirlo; y un clic dentro de Qt Designer no lo subió encima de foot. Luego, en los mismos
+    sitios, sí. La lógica del compositor sí lo hace (prueba `la_barra_sube_la_ventana`): falta dar con el caso.
+  - ArtCraft lleva sus botones de ventana dentro de la página, además de la cabecera de GTK.
+  - El cambio a oscuro con programas de Linux abiertos, sin mirar.

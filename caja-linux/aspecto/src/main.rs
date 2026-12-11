@@ -72,11 +72,78 @@ fn escribir(ruta: &Path, datos: &str, modo_ejecutable: bool) -> std::io::Result<
     fs::rename(&tmp, ruta)
 }
 
-/// Quita un fichero si lo escribió este agente (su primera o segunda línea lo dice): uno del usuario no se toca.
+/// Si el fichero lo escribió este agente (su primera o segunda línea lo dice).
+fn es_mio(ruta: &Path) -> bool {
+    fs::read_to_string(ruta).is_ok_and(|t| t.lines().take(2).any(|l| l.contains("dashos-aspecto")))
+}
+
+/// Quita un fichero si lo escribió este agente: uno del usuario no se toca.
 fn quitar_si_es_mio(ruta: &Path) {
-    if fs::read_to_string(ruta).is_ok_and(|t| t.lines().take(2).any(|l| l.contains("dashos-aspecto"))) {
+    if es_mio(ruta) {
         let _ = fs::remove_file(ruta);
     }
+}
+
+/// Escribe un fichero de la configuración de la persona solo si no está o es de este agente: el suyo no se pisa
+/// (pruebas de uso, 2026-12-11: cada persona de la caja Linux tiene su carpeta, y puede tener su `foot.ini`).
+fn escribir_si_libre(ruta: &Path, datos: &str) -> std::io::Result<()> {
+    if ruta.exists() && !es_mio(ruta) {
+        decir(&format!("aspecto: {} es de la persona; no se toca", ruta.display()));
+        return Ok(());
+    }
+    escribir(ruta, datos, false)
+}
+
+/// El fichero de GSettings con las claves de `nuevo` puestas y las demás como estaban: en él guardan sus ajustes todos
+/// los programas de GTK de la persona (con `GSETTINGS_BACKEND=keyfile`), y no se pueden perder al cambiar el tema.
+fn mezclar_keyfile(viejo: &str, nuevo: &str) -> String {
+    // Las secciones y claves de `nuevo`, en orden.
+    let mut poner: Vec<(String, Vec<(String, String)>)> = Vec::new();
+    for l in nuevo.lines() {
+        let l = l.trim();
+        if let Some(sec) = l.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
+            poner.push((sec.to_string(), Vec::new()));
+        } else if let (Some((k, v)), Some(ultima)) = (l.split_once('='), poner.last_mut()) {
+            ultima.1.push((k.trim().to_string(), v.trim().to_string()));
+        }
+    }
+    if viejo.trim().is_empty() {
+        return nuevo.to_string();
+    }
+    let mut salida = String::new();
+    let mut hechas: Vec<&str> = Vec::new();
+    let mut seccion: Option<&(String, Vec<(String, String)>)> = None;
+    let cerrar = |salida: &mut String, sec: Option<&(String, Vec<(String, String)>)>| {
+        if let Some((_, claves)) = sec {
+            for (k, v) in claves {
+                salida.push_str(&format!("{}={}\n", k, v));
+            }
+        }
+    };
+    for l in viejo.lines() {
+        let t = l.trim();
+        if let Some(sec) = t.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
+            cerrar(&mut salida, seccion);
+            seccion = poner.iter().find(|(n, _)| n == sec);
+            if seccion.is_some() {
+                hechas.push(sec);
+            }
+        } else if let (Some((_, claves)), Some((k, _))) = (seccion, t.split_once('=')) {
+            if claves.iter().any(|(c, _)| c == k.trim()) {
+                continue;
+            }
+        }
+        salida.push_str(l);
+        salida.push('\n');
+    }
+    cerrar(&mut salida, seccion);
+    for p in &poner {
+        if !hechas.contains(&p.0.as_str()) {
+            salida.push_str(&format!("[{}]\n", p.0));
+            cerrar(&mut salida, Some(p));
+        }
+    }
+    salida
 }
 
 /// Pone en la caja lo que dice el tema de DashOS.
@@ -108,22 +175,24 @@ fn aplicar(e: &Estado) -> std::io::Result<String> {
     }
     let nombre_gtk = if dashos { nombre_vivo.as_str() } else { "Adwaita" };
     for v in [3u32, 4] {
-        escribir(&config.join(format!("gtk-{}.0", v)).join("settings.ini"), &plantillas::gtk_ajustes(nombre_gtk, dashos, e.oscuro), false)?;
+        escribir_si_libre(&config.join(format!("gtk-{}.0", v)).join("settings.ini"), &plantillas::gtk_ajustes(nombre_gtk, dashos, e.oscuro))?;
     }
     // GSettings (con GSETTINGS_BACKEND=keyfile, que pone /etc/profile.d/dashos-aspecto.sh): en Wayland, GTK 3 y 4
     // toman de aquí el tema, la letra y el modo (por encima de settings.ini), y miran si cambia el fichero.
     let primario = if e.oscuro { oscuro.primario } else { claro.primario };
-    escribir(&config.join("glib-2.0/settings/keyfile"), &plantillas::gsettings(nombre_gtk, dashos, e.oscuro, primario), false)?;
+    let keyfile = config.join("glib-2.0/settings/keyfile");
+    let viejo = fs::read_to_string(&keyfile).unwrap_or_default();
+    escribir(&keyfile, &mezclar_keyfile(&viejo, &plantillas::gsettings(nombre_gtk, dashos, e.oscuro, primario)), false)?;
     // libadwaita no usa temas: sus colores, por el CSS del usuario de GTK 4 (solo colores y variables).
     let usuario4 = config.join("gtk-4.0").join("gtk.css");
     if dashos {
-        escribir(&usuario4, &plantillas::libadwaita_css(if e.oscuro { &oscuro } else { &claro }, e.oscuro), false)?;
+        escribir_si_libre(&usuario4, &plantillas::libadwaita_css(if e.oscuro { &oscuro } else { &claro }, e.oscuro))?;
     } else {
         quitar_si_es_mio(&usuario4);
     }
     let foot = config.join("foot").join("foot.ini");
     if dashos {
-        escribir(&foot, &plantillas::foot_ini(&claro, &oscuro, e.oscuro), false)?;
+        escribir_si_libre(&foot, &plantillas::foot_ini(&claro, &oscuro, e.oscuro))?;
     } else {
         quitar_si_es_mio(&foot);
     }
@@ -300,5 +369,24 @@ fn main() {
     if let Err(e) = servicio(&ruta) {
         decir(&format!("aspecto: {} ({})", e, ruta.display()));
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::mezclar_keyfile;
+
+    #[test]
+    fn el_keyfile_guarda_lo_de_los_programas() {
+        let nuevo = "# Lo escribe dashos-aspecto\n[org/gnome/desktop/interface]\ngtk-theme='DashOS-2'\ncolor-scheme='prefer-dark'\n";
+        assert_eq!(mezclar_keyfile("", nuevo), nuevo);
+        let viejo = "# Lo escribe dashos-aspecto\n[org/gtk/settings/file-chooser]\nsort-column='name'\n\n[org/gnome/desktop/interface]\ngtk-theme='DashOS-1'\ncursor-size=32\n";
+        let m = mezclar_keyfile(viejo, nuevo);
+        assert!(m.contains("sort-column='name'") && m.contains("cursor-size=32"), "{m}");
+        assert!(m.contains("gtk-theme='DashOS-2'") && !m.contains("DashOS-1") && m.contains("color-scheme='prefer-dark'"), "{m}");
+        assert_eq!(m.matches("[org/gnome/desktop/interface]").count(), 1, "{m}");
+        // Sin la sección: se añade al final.
+        let m = mezclar_keyfile("[org/gtk/settings/file-chooser]\nsort-column='name'\n", nuevo);
+        assert!(m.starts_with("[org/gtk/settings/file-chooser]") && m.ends_with("color-scheme='prefer-dark'\n"), "{m}");
     }
 }

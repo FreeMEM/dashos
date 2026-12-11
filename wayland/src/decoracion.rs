@@ -23,7 +23,7 @@ use super::{arbol, rect_de, Cliente, DeCliente, Escena, PorCliente, Rect};
 use crate::Valor;
 use crate::servidor::{Conexion, ErrorProtocolo};
 use crate::shm::Memorias;
-use crate::tablas::{xdg_surface, xdg_toplevel, zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1};
+use crate::tablas::{org_kde_kwin_server_decoration, org_kde_kwin_server_decoration_manager, xdg_surface, xdg_toplevel, zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1};
 
 /// Lo que mide de alto la barra (Material 3: la de una ventana compacta).
 pub const ALTO_BARRA: i32 = 40;
@@ -53,6 +53,11 @@ pub const BORDE: i32 = 6;
 /// Los modos de `zxdg_toplevel_decoration_v1`.
 pub const MODO_CLIENTE: u32 = 1;
 pub const MODO_SERVIDOR: u32 = 2;
+/// Los modos de `org_kde_kwin_server_decoration` (el protocolo de KDE que mira GTK 3): ninguna barra, la del programa o
+/// la del compositor.
+pub const KDE_NINGUNA: u32 = 0;
+pub const KDE_CLIENTE: u32 = 1;
+pub const KDE_SERVIDOR: u32 = 2;
 /// Errores de `zxdg_toplevel_decoration_v1`.
 pub const DECO_BUFER: u32 = 0;
 pub const DECO_YA_HECHA: u32 = 1;
@@ -338,7 +343,25 @@ impl<M: Memorias> PorCliente<'_, M> {
                     x.pedidos.push(serie);
                 }
             }
-            ("zxdg_decoration_manager_v1" | "zxdg_toplevel_decoration_v1", _) => {}
+            // GTK 3 (pruebas de uso, 2026-12-11): `org_kde_kwin_server_decoration`. Al crearla, el modo de serie (la barra
+            // de DashOS); el programa pide después el que quiere (el suyo si tiene barra propia, como una de GTK con
+            // botones), y se le contesta con el que vale. Un modo que no existe, el de serie.
+            ("org_kde_kwin_server_decoration_manager", org_kde_kwin_server_decoration_manager::req::CREATE) => {
+                let (id, sup) = (args[0].uint(), args[1].uint());
+                yo.kde.insert(id, sup);
+                con.salida.empezar(id, org_kde_kwin_server_decoration::ev::MODE).uint(KDE_SERVIDOR).fin();
+                poner_kde(con, escena, self.cliente, sup, true);
+            }
+            ("org_kde_kwin_server_decoration", org_kde_kwin_server_decoration::req::REQUEST_MODE) => {
+                let Some(&sup) = yo.kde.get(&objeto) else { return Some(Ok(())) };
+                let modo = match args[0].uint() {
+                    m @ (KDE_NINGUNA | KDE_CLIENTE) => m,
+                    _ => KDE_SERVIDOR,
+                };
+                con.salida.empezar(objeto, org_kde_kwin_server_decoration::ev::MODE).uint(modo).fin();
+                poner_kde(con, escena, self.cliente, sup, modo == KDE_SERVIDOR);
+            }
+            ("zxdg_decoration_manager_v1" | "zxdg_toplevel_decoration_v1" | "org_kde_kwin_server_decoration_manager" | "org_kde_kwin_server_decoration", _) => {}
             _ => return None,
         }
         Some(Ok(()))
@@ -347,10 +370,47 @@ impl<M: Memorias> PorCliente<'_, M> {
     /// Una decoración destruida: la ventana vuelve a pintarse la suya.
     pub(super) fn decoracion_destruida(&mut self, objeto: u32) {
         if let Some(yo) = self.escena.clientes.get_mut(&self.cliente)
+            && let Some(sup) = yo.kde.remove(&objeto)
+        {
+            yo.kde_modo.remove(&sup);
+            if let Some(x) = yo.xdg.values_mut().find(|x| x.superficie == sup && x.deco.is_none()) {
+                x.ssd = false;
+            }
+        }
+        if let Some(yo) = self.escena.clientes.get_mut(&self.cliente)
             && let Some(x) = yo.xdg.values_mut().find(|x| x.deco == Some(objeto))
         {
             x.deco = None;
             x.ssd = false;
         }
+    }
+}
+
+/// GTK 3: la barra de DashOS (`ssd`) o la del programa para la ventana de la superficie `sup`. Si ya es una ventana
+/// configurada y cambia, un configure más (lo que le cabe cambia con la barra), como con xdg-decoration; si aún no es
+/// ventana, se aplica al serlo (`kde_modo`).
+fn poner_kde<M: Memorias>(con: &mut Conexion, escena: &mut Escena<M>, cliente: Cliente, sup: u32, ssd: bool) {
+    let teclado = escena.teclado;
+    let Some(yo) = escena.clientes.get_mut(&cliente) else { return };
+    yo.kde_modo.insert(sup, ssd);
+    let Some((&rol, x)) = yo.xdg.iter_mut().find(|(_, x)| x.superficie == sup) else { return };
+    if x.deco.is_some() || x.ssd == ssd {
+        return;
+    }
+    x.ssd = ssd;
+    if let Some(t) = x.toplevel
+        && (x.configurada || !x.pedidos.is_empty())
+    {
+        let serie = con.serie_nueva();
+        let mut estados = Vec::new();
+        if x.antes_de_maximizar.is_some() {
+            estados.extend_from_slice(&1u32.to_le_bytes());
+        }
+        if teclado.is_some_and(|k| k.0 == cliente && k.1 == x.superficie) {
+            estados.extend_from_slice(&4u32.to_le_bytes());
+        }
+        con.salida.empezar(t, xdg_toplevel::ev::CONFIGURE).int(0).int(0).array(&estados).fin();
+        con.salida.empezar(rol, xdg_surface::ev::CONFIGURE).uint(serie).fin();
+        x.pedidos.push(serie);
     }
 }

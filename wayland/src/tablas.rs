@@ -1123,7 +1123,6 @@ pub mod dashos_tema_v1 {
         pub const ESPACIOS: u16 = 6;
         pub const VOLUMEN: u16 = 7;
         pub const ESTADO: u16 = 8;
-        /// S57: Super+W, al selector de fondos, con el nombre de la salida del cursor.
         pub const FONDOS: u16 = 9;
         pub const PANEL_MOVIDO: u16 = 10;
     }
@@ -1541,6 +1540,50 @@ pub mod wp_cursor_shape_device_v1 {
     }
 }
 
+pub static ORG_KDE_KWIN_SERVER_DECORATION_MANAGER: Interface = Interface {
+    name: "org_kde_kwin_server_decoration_manager",
+    version: 1,
+    requests: &[
+        Message { name: "create", since: 1, destructor: false, args: &[Arg { name: "id", kind: Kind::NewId, nullable: false, interface: Some("org_kde_kwin_server_decoration") }, Arg { name: "surface", kind: Kind::Object, nullable: false, interface: Some("wl_surface") }] },
+    ],
+    events: &[
+        Message { name: "default_mode", since: 1, destructor: false, args: &[Arg { name: "mode", kind: Kind::Uint, nullable: false, interface: None }] },
+    ],
+};
+
+/// Los números de las peticiones y eventos de `org_kde_kwin_server_decoration_manager`.
+pub mod org_kde_kwin_server_decoration_manager {
+    pub mod req {
+        pub const CREATE: u16 = 0;
+    }
+    pub mod ev {
+        pub const DEFAULT_MODE: u16 = 0;
+    }
+}
+
+pub static ORG_KDE_KWIN_SERVER_DECORATION: Interface = Interface {
+    name: "org_kde_kwin_server_decoration",
+    version: 1,
+    requests: &[
+        Message { name: "release", since: 1, destructor: true, args: &[] },
+        Message { name: "request_mode", since: 1, destructor: false, args: &[Arg { name: "mode", kind: Kind::Uint, nullable: false, interface: None }] },
+    ],
+    events: &[
+        Message { name: "mode", since: 1, destructor: false, args: &[Arg { name: "mode", kind: Kind::Uint, nullable: false, interface: None }] },
+    ],
+};
+
+/// Los números de las peticiones y eventos de `org_kde_kwin_server_decoration`.
+pub mod org_kde_kwin_server_decoration {
+    pub mod req {
+        pub const RELEASE: u16 = 0;
+        pub const REQUEST_MODE: u16 = 1;
+    }
+    pub mod ev {
+        pub const MODE: u16 = 0;
+    }
+}
+
 /// Todas las interfaces, para buscarlas por nombre.
 pub static INTERFACES: &[&Interface] = &[
     &WL_DISPLAY,
@@ -1595,4 +1638,6 @@ pub static INTERFACES: &[&Interface] = &[
     &DASHOS_DOCK_V1,
     &WP_CURSOR_SHAPE_MANAGER_V1,
     &WP_CURSOR_SHAPE_DEVICE_V1,
+    &ORG_KDE_KWIN_SERVER_DECORATION_MANAGER,
+    &ORG_KDE_KWIN_SERVER_DECORATION,
 ];
