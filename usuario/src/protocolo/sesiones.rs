@@ -543,6 +543,11 @@ pub const LARGO_CATALOGO_DELANTE: usize = 12 + MAX_IDIOMA_CATALOGO;
 pub const CATALOGO_IGUAL: i32 = 1;
 /// Lo más que mide un catálogo que se da así.
 pub const MAX_CATALOGO_DELANTE: usize = 64 * 1024;
+/// **Cambió un `Sys/locale`** (orden, sin nada más): quien lo escribió sin pasar por `sesiones` (la orden `Setting
+/// language ... --save`) se lo dice, y `CATALOGO_DELANTE` mira otra vez el disco en vez de lo que ya sabía (si no,
+/// la barra y los demás tardaban hasta un minuto en cambiar de idioma). Lo puede decir cualquiera: solo hace mirar.
+/// Contesta 0 (i32).
+pub const IDIOMA_CAMBIADO: u32 = 142;
 /// El idioma de serie (S53): el del código, sin catálogo (`idioma::IDIOMA_DE_SERIE`).
 pub const IDIOMA_DE_SERIE_SISTEMA: &str = "english";
 pub const ENTRADA_CUENTA: usize = 64;

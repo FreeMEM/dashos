@@ -4343,6 +4343,13 @@ fn principal() -> u64 {
                     r[16..16 + l].copy_from_slice(t.bytes());
                     dashos::canal_escribir(respuesta, &r[..16 + l], &[]);
                 }
+                // Cambió un `Sys/locale` (lo escribió la orden `Setting`): lo de `CATALOGO_DELANTE` se mira otra vez.
+                IDIOMA_CAMBIADO => {
+                    let quien = yo.map(|f| f.nombre).unwrap_or([b'?'; 16]);
+                    println!("  [sesiones] {} dice que cambió el idioma", nombre(&quien));
+                    catalogos_vistos.olvidar();
+                    dashos::canal_escribir(respuesta, &0i32.to_le_bytes(), &[]);
+                }
                 // S53, fase 3: el catálogo de un programa del sistema en el idioma de quien está delante.
                 CATALOGO_DELANTE => {
                     let mut r = [0u8; LARGO_CATALOGO_DELANTE];
