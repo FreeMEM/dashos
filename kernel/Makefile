@@ -180,6 +180,8 @@ prueba: $(PRUEBAS) catalogos
 	cd ../usuario && rustc --edition 2024 --test src/traducible.rs -o target/traducible_pruebas && ./target/traducible_pruebas -q
 	@# S36, decisión 1: la tanda de acciones de administrador (listas malas y enormes, basura al azar, frases, respuesta).
 	cd ../usuario && rustc --edition 2024 --test src/tanda.rs -o target/tanda_pruebas && ./target/tanda_pruebas -q
+	@# S48: lo que dicen la caja Linux y su agente de Arch y de Flathub (resultados, lista, estado; hostiles incluidos).
+	cd ../usuario && rustc --edition 2024 --test src/mundos_linux.rs -o target/mundos_linux_pruebas && ./target/mundos_linux_pruebas -q
 	@# S56, paso 1a: el registro hacia fuera (syslog) con el nombre del equipo.
 	cd ../usuario && rustc --edition 2024 --test src/syslog.rs -o target/syslog_pruebas && ./target/syslog_pruebas -q
 	@# S6b, rama cuentas: las cuentas de usuario (ficheros dañados y truncados, nombres hostiles, el último administrador).

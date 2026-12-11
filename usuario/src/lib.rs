@@ -77,6 +77,9 @@ pub mod traducible;
 /// S6, S36 (decisión 1 del 2026-11-16): la tanda de acciones de administrador (la lista, su frase en llano y la
 /// respuesta), sin dependencias: se prueba en el PC.
 pub mod tanda;
+/// S48: lo que dicen la caja Linux y su agente de Arch y de Flathub, para Paq y Hangar (sin dependencias: se prueba en
+/// el PC).
+pub mod mundos_linux;
 /// S6b, rama `cuentas`: las cuentas de usuario en `State:Accounts/` (leer, comprobar, cambiar y escribir), sin
 /// dependencias: se prueba en el PC.
 pub mod cuentas;

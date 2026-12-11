@@ -79,6 +79,8 @@ pub enum Argumento {
     Zona,
     /// Un usuario de la caja Linux (`usuario_de_linux`): el de la persona que pide `sudo` en su terminal.
     UsuarioLinux,
+    /// S48: un programa de Flathub, por su identificador (`id_de_flathub`).
+    AppFlathub,
 }
 
 /// Lo más que mide lo que lleva un cambio de Paq detrás de su acción.
@@ -114,14 +116,40 @@ pub const ACCIONES: &[(&str, Argumento)] = &[
     // de la persona puede hacer de root para esa orden. Solo la pide la caja Linux (`sesiones` lo mira), cuando su
     // agente le dice que `sudo` pregunta; `sesiones` no hace nada más que contestar que sí.
     ("linux-sudo", Argumento::UsuarioLinux),
+    // S48: lo mismo con un programa de Flathub (instalado para todos, con Flatpak en la caja); poner la caja al día
+    // (`pacman -Syu`, con una instantánea antes, y `flatpak update`), y volver a esa instantánea (S29).
+    ("flathub-install", Argumento::AppFlathub),
+    ("flathub-remove", Argumento::AppFlathub),
+    ("linux-upgrade", Argumento::Ninguno),
+    ("linux-rollback", Argumento::Ninguno),
     // Paq-sistema (S8, S14): preparar la imagen de `SYS:` nueva (su versión y su serie) para el siguiente arranque. La
     // hace el servicio `paq`, con las demás de Paq de la tanda.
     ("system-upgrade", Argumento::Paquete),
 ];
 
-/// Si la acción `n` es de la caja Linux (S48, paso 5).
+/// Si la acción `n` es de la caja Linux (S48, paso 5): la hace su agente.
 pub fn es_de_linux(n: &str) -> bool {
-    ACCIONES.iter().any(|a| a.0 == n && a.1 == Argumento::PaqueteLinux)
+    matches!(n, "linux-install" | "linux-remove" | "flathub-install" | "flathub-remove" | "linux-upgrade" | "linux-rollback")
+}
+
+/// Si `p` vale como identificador de un programa de Flathub (`org.gnome.Calculator`): de tres a ocho partes separadas
+/// por puntos, cada una de letras, cifras, `_` y `-` sin empezar por cifra ni por `-`, hasta 64 en total.
+pub fn id_de_flathub(p: &str) -> bool {
+    let partes = p.split('.').count();
+    p.len() <= 64
+        && (3..=8).contains(&partes)
+        && p.split('.').all(|x| !x.is_empty() && !x.starts_with(|c: char| c.is_ascii_digit() || c == '-') && x.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-'))
+}
+
+/// Si `t` vale como texto que buscar en la caja Linux (`pacman -Ss` y `flatpak search`): minúsculas, cifras, espacios
+/// sueltos y `. _ + -`, sin empezar por `-` ni por espacio, hasta 64.
+pub fn texto_de_busqueda_linux(t: &str) -> bool {
+    !t.is_empty()
+        && t.len() <= 64
+        && !t.starts_with(['-', ' '])
+        && !t.ends_with(' ')
+        && !t.contains("  ")
+        && t.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b" ._+-".contains(&c))
 }
 
 /// Si `p` vale como nombre de un paquete de `pacman`: letras minúsculas, cifras y `@ . _ + -`, sin empezar por `-` ni
@@ -274,7 +302,7 @@ pub fn leer(texto: &[u8], sal: &mut [Accion; MAX_ACCIONES]) -> Result<usize, Mal
             Argumento::CuentaYGrupo => 3,
             Argumento::Crear => 4,
             Argumento::Paquete => 5,
-            Argumento::PaqueteLinux | Argumento::UsuarioLinux | Argumento::Zona => 2,
+            Argumento::PaqueteLinux | Argumento::UsuarioLinux | Argumento::Zona | Argumento::AppFlathub => 2,
         };
         // Las partes: la de `crear`, hasta cuatro (el resto de la línea es el nombre completo); las demás, todas, y si
         // sobra alguna la línea no vale.
@@ -311,6 +339,10 @@ pub fn leer(texto: &[u8], sal: &mut [Accion; MAX_ACCIONES]) -> Result<usize, Mal
             (Argumento::Numero, Some(a), None, _) => accion.objetivo = numero_de(a).ok_or(Mala::Argumento(numero))?,
             (Argumento::Cuenta, Some(c), None, _) if nombre_de_lista(c) => accion.poner(c.as_bytes(), b""),
             (Argumento::PaqueteLinux, Some(p), None, _) if palabra_de_pacman(p) => {
+                accion.paq[..p.len()].copy_from_slice(p.as_bytes());
+                accion.lp = p.len() as u8;
+            }
+            (Argumento::AppFlathub, Some(p), None, _) if id_de_flathub(p) => {
                 accion.paq[..p.len()].copy_from_slice(p.as_bytes());
                 accion.lp = p.len() as u8;
             }
@@ -400,6 +432,10 @@ impl core::fmt::Display for Frase<'_> {
             "linux-install" => con(tr(2041, "Install in the Linux box the Arch package {} (with pacman)"), &[&paq]),
             "linux-remove" => con(tr(2042, "Remove from the Linux box the Arch package {} (with pacman)"), &[&paq]),
             "linux-sudo" => con(tr(2043, "Let {} run one command as root (sudo) in the Linux box"), &[&paq]),
+            "flathub-install" => con(tr(2127, "Install in the Linux box the Flathub program {} (with Flatpak, for everyone)"), &[&paq]),
+            "flathub-remove" => con(tr(2128, "Remove from the Linux box the Flathub program {} (with Flatpak)"), &[&paq]),
+            "linux-upgrade" => con(tr(2129, "Upgrade the Linux box: Arch (pacman -Syu, with a snapshot of the box first) and the Flathub programs"), &[]),
+            "linux-rollback" => con(tr(2130, "Put the Linux box back as it was in its snapshot, before its last upgrade (what changed since then is lost)"), &[]),
             "check" => con(tr(2044, "Check the disk"), &[]),
             "install-system" => con(tr(2045, "Install DashOS on the disk, with the plan {} (what the plan says is written; other systems are not touched)"), &[&a.objetivo]),
             "log" => con(tr(2046, "Read the log of all users"), &[]),
@@ -438,7 +474,7 @@ impl core::fmt::Display for Linea<'_> {
             Argumento::CuentaYGrupo => write!(f, " {} {}", texto(a.cuenta()), texto(a.otro())),
             Argumento::Crear if a.otro().is_empty() => write!(f, " {} {}", texto(a.cuenta()), a.objetivo),
             Argumento::Crear => write!(f, " {} {} {}", texto(a.cuenta()), a.objetivo, texto(a.otro())),
-            Argumento::Paquete | Argumento::PaqueteLinux | Argumento::Zona | Argumento::UsuarioLinux => write!(f, " {}", texto(a.paq())),
+            Argumento::Paquete | Argumento::PaqueteLinux | Argumento::Zona | Argumento::UsuarioLinux | Argumento::AppFlathub => write!(f, " {}", texto(a.paq())),
         }
     }
 }
@@ -534,9 +570,47 @@ mod pruebas {
         }
     }
 
+    /// S48: los programas de Flathub, poner al día y volver; los nombres y los textos que se buscan, hostiles incluidos.
+    #[test]
+    fn mundos_de_linux() {
+        let mut sal = [Accion::de(0, 0); MAX_ACCIONES];
+        assert_eq!(leer(b"flathub-install org.gnome.Calculator
+linux-upgrade
+linux-rollback
+", &mut sal), Ok(3));
+        assert_eq!((sal[0].nombre(), sal[0].paq()), ("flathub-install", &b"org.gnome.Calculator"[..]));
+        assert_eq!(std::format!("{}", sal[0].linea()), "flathub-install org.gnome.Calculator");
+        assert!(["linux-install", "flathub-remove", "linux-upgrade", "linux-rollback"].iter().all(|n| es_de_linux(n)));
+        assert!(!es_de_linux("linux-sudo") && !es_de_linux("install"));
+        for malo in [&b"flathub-install
+"[..], b"flathub-install gimp
+", b"flathub-install org.gimp
+", b"flathub-install -org.a.b
+",
+            b"flathub-install org.a.b c
+", b"flathub-install org..b.c
+", b"flathub-install org.a.b;sh
+", b"flathub-install org/a.b.c
+",
+            b"linux-upgrade now
+", b"linux-rollback 1
+", b"flathub-install org.1a.b
+"] {
+            assert!(leer(malo, &mut sal).is_err(), "{:?}", core::str::from_utf8(malo));
+        }
+        assert!(id_de_flathub("io.github.nokse22.minitext") && id_de_flathub("org.mozilla.firefox") && id_de_flathub("com.github.tchx84.Flatseal"));
+        assert!(!id_de_flathub(&"a.b.".repeat(30)) && !id_de_flathub("a.b.c.d.e.f.g.h.i"));
+        for bien in ["gimp", "text editor", "python3.12", "c++", "lib_x-y"] {
+            assert!(texto_de_busqueda_linux(bien), "{bien}");
+        }
+        for malo in ["", "Gimp", "-Syu", " gimp", "gimp ", "a  b", "a*", "a;b", "a$(b)", "a\nb", "ñ", &"a".repeat(65)] {
+            assert!(!texto_de_busqueda_linux(malo), "{malo}");
+        }
+    }
+
     #[test]
     fn las_acciones_son_las_de_sesiones() {
-        let nombres: [&str; 19] = ["check", "kill", "log", "create", "delete", "restore", "join", "leave", "install", "upgrade", "rollback", "remove", "clean", "install-system", "set-zone", "linux-install", "linux-remove", "linux-sudo", "system-upgrade"];
+        let nombres: [&str; 23] = ["check", "kill", "log", "create", "delete", "restore", "join", "leave", "install", "upgrade", "rollback", "remove", "clean", "install-system", "set-zone", "linux-install", "linux-remove", "linux-sudo", "flathub-install", "flathub-remove", "linux-upgrade", "linux-rollback", "system-upgrade"];
         assert_eq!(ACCIONES.iter().map(|a| a.0).collect::<std::vec::Vec<_>>(), nombres);
     }
 
@@ -630,6 +704,10 @@ mod pruebas {
             2040 => "Quitar a \"{}\" del grupo \"{}\"",
             2041 => "Instalar en la caja Linux el paquete de Arch {} (con pacman)",
             2042 => "Quitar de la caja Linux el paquete de Arch {} (con pacman)",
+            2127 => "Instalar en la caja Linux el programa de Flathub {} (con Flatpak, para todos)",
+            2128 => "Quitar de la caja Linux el programa de Flathub {} (con Flatpak)",
+            2129 => "Poner al día la caja Linux: Arch (pacman -Syu, antes con una instantánea de la caja) y los programas de Flathub",
+            2130 => "Volver la caja Linux a como estaba en su instantánea, antes de su última puesta al día (se pierde lo que cambió desde entonces)",
             2044 => "Comprobar el disco",
             2046 => "Leer el registro de todos los usuarios",
             2048 => "Cerrar el proceso {}",
@@ -662,6 +740,10 @@ mod pruebas {
         assert_eq!(f("linux-install cowsay"), "Instalar en la caja Linux el paquete de Arch cowsay (con pacman)");
         assert_eq!(f("linux-remove gtk3"), "Quitar de la caja Linux el paquete de Arch gtk3 (con pacman)");
         assert_eq!(f("linux-sudo ana"), "Let ana run one command as root (sudo) in the Linux box");
+        assert_eq!(f("flathub-install org.gnome.Calculator"), "Instalar en la caja Linux el programa de Flathub org.gnome.Calculator (con Flatpak, para todos)");
+        assert_eq!(f("flathub-remove org.gnome.Calculator"), "Quitar de la caja Linux el programa de Flathub org.gnome.Calculator (con Flatpak)");
+        assert!(f("linux-upgrade").starts_with("Poner al día la caja Linux"));
+        assert!(f("linux-rollback").starts_with("Volver la caja Linux"));
         assert_eq!(f("leave Carla fotos"), "Quitar a \"Carla\" del grupo \"fotos\"");
     }
 
