@@ -107,6 +107,17 @@ impl Transporte {
         sys::close(l as i32);
     }
 
+    /// Lo que hay en el fichero `l` (el memfd del mapa del teclado; como mucho `tam` bytes), copiado; se cierra.
+    pub fn leer_llave(l: u32, tam: usize) -> Option<Vec<u8>> {
+        let mut v = alloc::vec![0u8; tam.min(1 << 20)];
+        let r = sys::pread(l as i32, &mut v, 0).ok().map(|n| {
+            v.truncate(n);
+            v
+        });
+        sys::close(l as i32);
+        r
+    }
+
     /// Un memfd de `tam` bytes proyectado en `va`. La llave local no hace falta (0); la que se manda es el memfd, que
     /// `mandar` cierra al mandarlo.
     pub fn memoria(&mut self, tam: usize, va: usize) -> Option<(u32, u32)> {

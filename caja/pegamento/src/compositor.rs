@@ -549,10 +549,17 @@ impl CompositorWayland {
 
     fn teclado_ev(&mut self, orden: u16, c: &[u8]) {
         match orden {
-            // keymap: formato, la llave (aparte) y su tamaño. La caja no lo usa: la llave se suelta.
+            // keymap: formato, la llave (aparte) y su tamaño. De su nombre (`pc_es...`), la distribución que eligió la
+            // persona, con las tablas del kit, para los caracteres de las teclas (antes, siempre la de EE. UU.: con un
+            // teclado español, "https://" salía "https>&&"; pruebas de uso, 2026-12-11).
             wl_keyboard::ev::KEYMAP => {
                 if let Some(l) = self.t.tomar_llave() {
-                    Transporte::cerrar(l);
+                    let mapa = Transporte::leer_llave(l, palabra(c, 1) as usize);
+                    if let Some(m) = mapa.as_deref().and_then(kit::teclado::mapa_de_xkb) {
+                        let latin1 = |ch: char| if (ch as u32) <= 0xFF { ch as u8 } else { 0 };
+                        caja_intuition::teclado::poner_distribucion(m.teclas().map(|(e, s, _)| (e, s.map(latin1))));
+                        crate::plataforma::decir!("  [caja-amiga] teclado: distribución {}", m.nombre);
+                    }
                 }
             }
             // enter: serie, superficie, teclas.
