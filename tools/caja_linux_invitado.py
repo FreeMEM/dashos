@@ -29,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+import struct
 import tarfile
 import tempfile
 import time
@@ -507,13 +508,21 @@ TIPO_DASHOS = "d0a18dbf-bbf4-4b0e-8627-ce5006b50017"
 DISCO_ARCH = ARCH / "disco-arch.img"
 # 4 GB; 6 con DASHOS_CAJA_APPS=1 (H9, caja-linux-apps: GTK4 y Firefox con lo que piden ocupan 1,2 GB más).
 # 16 con DASHOS_CAJA_APPS=programas (linux-apps-grandes: unos 9 GB de sistema y programas, y sitio para usarlos).
-TAM_DISCO_ARCH = (16 if PROGRAMAS else 6 if APPS else 4) << 30
+# 12 la de x86 con DASHOS_CAJA_APPS=1 (S48: con Flatpak, un programa de Flathub trae su runtime, de 1 a 2 GB, y poner
+# Arch al día necesita sitio).
+TAM_DISCO_ARCH = (16 if PROGRAMAS else 12 if APPS and X86 else 6 if APPS else 4) << 30
 # La partición de DashOS: del MB 1 al 8, lo mismo que el RedoxFS del disco de las pruebas (`nvme.img`, 8 MB).
 INICIO_DASHOS = 1 << 20
 TAM_DASHOS = 7 << 20
 INICIO_PARTICION = 8 << 20
 # El final del disco: la copia de la GPT (33 sectores) y un MB de margen.
 TAM_PARTICION_ARCH = TAM_DISCO_ARCH - INICIO_PARTICION - (1 << 20)
+# S29 y S48: detrás del ext4, en la partición de `disco-x86`, el sitio de la instantánea de la caja (lo que cambia el
+# invitado tras tomarla, en trozos de 64 KB; `caja-linux/vmm/src/instantanea.rs`). 4 GB: una puesta al día de Arch
+# grande cambia 1 o 2 GB.
+ZONA_INSTANTANEA = 4 << 30
+TROZO_INSTANTANEA = 128
+MARCA_INSTANTANEA = b"DASHOS-INSTANT-1"
 
 # Lo que se cambia en el rootfs (lo mínimo). Rutas como en el tar ("./etc/...").
 ARCH_FICHEROS = {
@@ -784,66 +793,102 @@ else:
 # suyo para poca memoria); si no, la orden Exec del .desktop sin sus códigos de campo (%u, %F...). Nada más: ni rutas
 # ni argumentos de fuera. Sin persona, no se abre (nada va como root). "person <uid> <usuario> <casa>" (al entrar
 # alguien en DashOS) solo le prepara su usuario. El agente sigue como root: instala con pacman lo que pide Paq.
-ARCH_GUIONES["./usr/local/bin/dashos-agente"] = (
-    "#!/bin/sh\n# El agente de la caja Linux de DashOS: abre los programas que pide DashOS por /dev/hvc1.\n"
-    "export LANG=C.UTF-8\n"
-    "# Un bus de sesión de D-Bus de root (lo que se abra como root desde su consola).\n"
-    "pgrep -f 'address=unix:path=/run/dashos-bus' > /dev/null || { rm -f /run/dashos-bus; dbus-daemon --session --address=unix:path=/run/dashos-bus --fork --nopidfile; }\n"
-    "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dashos-bus\n"
-    "export DASHOS_CAJONES_DESKTOP=\"/usr/local/share/applications /usr/share/applications /var/lib/flatpak/exports/share/applications /home/caja/.local/share/flatpak/exports/share/applications\"\n"
-    "# Hasta que el puente de Wayland tenga su socket, nada (los programas no tendrían dónde abrir su ventana).\n"
-    "i=0; while [ ! -S /run/wayland-0 ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done\n"
-    "# Lo del agente en /run/dashos (de root): el cerrojo de hvc1 y las respuestas de sudo.\n"
-    "install -d -m 755 /run/dashos\ninstall -d -m 700 /run/dashos/sudo\ninstall -m 600 /dev/null /run/dashos/hvc1.lock\n"
-    "# hvc1 abierto todo el rato (sin eco, y solo de root), y \"listo\" a la caja: hasta entonces guarda las órdenes. Lo\n"
-    "# que se escribe en hvc1, siempre con el cerrojo (flock): las listas y lo de sudo-pregunta no se mezclan.\n"
-    "chmod 600 /dev/hvc1\nexec 3<>/dev/hvc1\nstty -echo <&3 2>/dev/null\necho listo >&3\n"
-    "# Todo es una caja, tarea 3: la lista de programas (los .desktop, con su icono) a la caja al empezar y cada vez que\n"
-    "# cambia algo en sus cajones (pacman o Flatpak instalan o quitan algo): se mira cada 5 s.\n"
-    "# S48, paso 3: y la de los paquetes de Arch instalados a petición (pacman -Qe), al empezar y cuando pacman instala,\n"
-    "# actualiza o quita algo, venga de Paq o de foot: el gancho de pacman (dashos.hook) toca /run/dashos-paquetes, y\n"
-    "# se mira también /var/lib/pacman/local (por si algo lo cambia sin gancho).\n"
-    "( antes=\"\"; antes_paq=\"\"; while :; do\n"
-    "    ahora=$(ls -l --time-style=+%s $DASHOS_CAJONES_DESKTOP 2>/dev/null | md5sum)\n"
-    "    if [ \"$ahora\" != \"$antes\" ]; then flock /run/dashos/hvc1.lock /usr/local/bin/dashos-programas >&3; antes=$ahora; fi\n"
-    "    ahora=$(ls -ld --time-style=+%s /var/lib/pacman/local /run/dashos-paquetes 2>/dev/null | md5sum)\n"
-    "    if [ \"$ahora\" != \"$antes_paq\" ]; then flock /run/dashos/hvc1.lock /usr/local/bin/dashos-paquetes >&3; antes_paq=$ahora; fi\n"
-    "    sleep 5\n  done ) &\n"
-    "export HOME=/root\ncd /\n"
-    "while read -r orden a b c d <&3; do\n"
-    "  case \"$orden\" in\n"
-    "  # S48, paso 5: instalar o quitar con pacman lo que pide Paq (tras la contraseña de un administrador en DashOS),\n"
-    "  # aparte, sin parar el agente; lo que sale va al registro (hvc0) y lo que cambia, por el gancho de pacman.\n"
-    "  instalar|quitar)\n"
-    "    case \"$a\" in \"\"|-*|.*|*[!a-z0-9@._+-]*) echo \"agente: no vale: $a\" > /dev/hvc0; continue;; esac\n"
-    "    echo \"agente: pacman, $orden $a\" > /dev/hvc0\n"
-    "    if [ \"$orden\" = instalar ]; then\n"
-    "      ( [ -f /var/lib/pacman/sync/core.db ] || pacman -Sy --noconfirm; pacman -S --noconfirm --needed -- \"$a\"; echo \"agente: pacman acabó ($orden $a): $?\" ) > /dev/hvc0 2>&1 &\n"
-    "    else\n"
-    "      ( pacman -Rs --noconfirm -- \"$a\"; echo \"agente: pacman acabó ($orden $a): $?\" ) > /dev/hvc0 2>&1 &\n"
-    "    fi;;\n"
-    "  # sudo en una terminal: lo que contestó DashOS (con la contraseña de un administrador, o no), a sudo-pregunta.\n"
-    "  sudo-yes|sudo-no)\n"
-    "    case \"$a\" in \"\"|*[!0-9a-f]*) continue;; esac\n"
-    "    [ \"$orden\" = sudo-yes ] && r=yes || r=no\n"
-    "    echo $r > \"/run/dashos/sudo/$a.nuevo\" && mv \"/run/dashos/sudo/$a.nuevo\" \"/run/dashos/sudo/$a\";;\n"
-    "  # Entra alguien en DashOS: su usuario de Linux, ya (abrir lo primero es más rápido).\n"
-    "  person)\n"
-    "    u=$(/usr/local/bin/dashos-persona \"$a\" \"$b\" \"$c\" 2>/dev/hvc0) && echo \"agente: $b es $u en Linux\" > /dev/hvc0;;\n"
-    "  abrir)\n"
-    "    case \"$a\" in \"\"|*[!A-Za-z0-9._-]*) echo \"agente: no vale: $a\" > /dev/hvc0; continue;; esac\n"
-    "    if ! u=$(/usr/local/bin/dashos-persona \"$b\" \"$c\" \"$d\" 2>/dev/hvc0); then\n"
-    "      echo \"agente: $a sin una persona de DashOS que valga ($b $c): no se abre\" > /dev/hvc0; continue\n"
-    "    fi\n"
-    "    if [ -x \"/usr/local/bin/dashos-abrir-$a\" ]; then\n"
-    "      echo \"agente: abre $a como $u\" > /dev/hvc0; setsid /usr/local/bin/dashos-como \"$u\" \"/usr/local/bin/dashos-abrir-$a\" > /dev/null 2>&1 &\n"
-    "      continue\n    fi\n"
-    "    f=\"\"; for k in /usr/local/share/applications /usr/share/applications; do [ -f \"$k/$a.desktop\" ] && f=\"$k/$a.desktop\" && break; done\n"
-    "    if [ -z \"$f\" ]; then echo \"agente: no hay $a\" > /dev/hvc0; continue; fi\n"
-    "    e=$(sed -n 's/^Exec=//p' \"$f\" | head -1 | sed 's/ *%[a-zA-Z]//g')\n"
-    "    echo \"agente: abre $a como $u ($e)\" > /dev/hvc0; setsid /usr/local/bin/dashos-como \"$u\" sh -c \"exec $e\" > /dev/null 2>&1 &;;\n"
-    "  esac\n"
-    "done\n")
+ARCH_GUIONES["./usr/local/bin/dashos-agente"] = r"""#!/bin/sh
+# El agente de la caja Linux de DashOS: abre los programas que pide DashOS por /dev/hvc1.
+export LANG=C.UTF-8
+# Un bus de sesión de D-Bus de root (lo que se abra como root desde su consola).
+pgrep -f 'address=unix:path=/run/dashos-bus' > /dev/null || { rm -f /run/dashos-bus; dbus-daemon --session --address=unix:path=/run/dashos-bus --fork --nopidfile; }
+export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dashos-bus
+export DASHOS_CAJONES_DESKTOP="/usr/local/share/applications /usr/share/applications /var/lib/flatpak/exports/share/applications /home/caja/.local/share/flatpak/exports/share/applications"
+# Hasta que el puente de Wayland tenga su socket, nada (los programas no tendrían dónde abrir su ventana).
+i=0; while [ ! -S /run/wayland-0 ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done
+# Lo del agente en /run/dashos (de root): el cerrojo de hvc1 y las respuestas de sudo y de las instantáneas.
+install -d -m 755 /run/dashos
+install -d -m 700 /run/dashos/sudo
+install -d -m 700 /run/dashos/instantanea
+install -m 600 /dev/null /run/dashos/hvc1.lock
+# hvc1 abierto todo el rato (sin eco, y solo de root), y "listo" a la caja: hasta entonces guarda las órdenes. Lo
+# que se escribe en hvc1, siempre con el cerrojo (flock): las listas y lo de sudo-pregunta no se mezclan.
+chmod 600 /dev/hvc1
+exec 3<>/dev/hvc1
+stty -echo <&3 2>/dev/null
+echo listo >&3
+# Todo es una caja, tarea 3: la lista de programas (los .desktop, con su icono) a la caja al empezar y cada vez que
+# cambia algo en sus cajones (pacman o Flatpak instalan o quitan algo): se mira cada 5 s.
+# S48, paso 3: y la de los paquetes instalados a petición (los de Arch, pacman -Qe, y los programas de Flathub), al
+# empezar y cuando cambian, venga de Paq o de foot: el gancho de pacman (dashos.hook) toca /run/dashos-paquetes, y se
+# miran también /var/lib/pacman/local (por si algo lo cambia sin gancho) y /var/lib/flatpak/app (Flatpak no tiene
+# ganchos).
+( antes=""; antes_paq=""; while :; do
+    ahora=$(ls -l --time-style=+%s $DASHOS_CAJONES_DESKTOP 2>/dev/null | md5sum)
+    if [ "$ahora" != "$antes" ]; then flock /run/dashos/hvc1.lock /usr/local/bin/dashos-programas >&3; antes=$ahora; fi
+    ahora=$(ls -ld --time-style=+%s /var/lib/pacman/local /run/dashos-paquetes /var/lib/flatpak/app 2>/dev/null | md5sum)
+    if [ "$ahora" != "$antes_paq" ]; then flock /run/dashos/hvc1.lock /usr/local/bin/dashos-paquetes >&3; antes_paq=$ahora; fi
+    sleep 5
+  done ) &
+export HOME=/root
+cd /
+while read -r orden a b c d <&3; do
+  case "$orden" in
+  # S48, paso 5: instalar o quitar con pacman lo que pide Paq (tras la contraseña de un administrador en DashOS),
+  # aparte, sin parar el agente; lo que sale va al registro (hvc0) y lo que cambia, por el gancho de pacman.
+  instalar|quitar)
+    case "$a" in ""|-*|.*|*[!a-z0-9@._+-]*) echo "agente: no vale: $a" > /dev/hvc0; continue;; esac
+    echo "agente: pacman, $orden $a" > /dev/hvc0
+    if [ "$orden" = instalar ]; then
+      ( [ -f /var/lib/pacman/sync/core.db ] || pacman -Sy --noconfirm; pacman -S --noconfirm --needed -- "$a"; echo "agente: pacman acabó ($orden $a): $?" ) > /dev/hvc0 2>&1 &
+    else
+      ( pacman -Rs --noconfirm -- "$a"; echo "agente: pacman acabó ($orden $a): $?" ) > /dev/hvc0 2>&1 &
+    fi;;
+  # S48: lo mismo con un programa de Flathub (su identificador: org.gnome.Calculator), para todos (--system); al
+  # quitarlo, también lo que ya no usa nadie (como pacman -Rs). Lo que cambia, por la vigilancia de /var/lib/flatpak/app.
+  flatpak-instalar|flatpak-quitar)
+    case "$a" in ""|-*|.*|*[!A-Za-z0-9._-]*) echo "agente: no vale: $a" > /dev/hvc0; continue;; esac
+    echo "agente: flatpak, $orden $a" > /dev/hvc0
+    if [ "$orden" = flatpak-instalar ]; then
+      ( flatpak install -y --noninteractive --system flathub "$a"; echo "agente: flatpak acabó ($orden $a): $?" ) > /dev/hvc0 2>&1 &
+    else
+      ( flatpak uninstall -y --noninteractive --system "$a" && flatpak uninstall -y --noninteractive --system --unused; echo "agente: flatpak acabó ($orden $a): $?" ) > /dev/hvc0 2>&1 &
+    fi;;
+  # S48: buscar en Arch y en Flathub ("buscar <n> <texto>"): la lista a la caja, con su número.
+  buscar)
+    case "$a" in ""|*[!0-9]*) continue;; esac
+    t=$(echo "$b $c $d" | tr -s ' ' | sed 's/^ //; s/ $//')
+    ( r=$(/usr/local/bin/dashos-buscar "$a" "$t" 2>/dev/hvc0); flock /run/dashos/hvc1.lock printf '%s\n' "$r" >&3 ) &;;
+  # S48: poner al día la caja ("actualizar <n>"): pacman -Syu (con la instantánea que pide su gancho) y flatpak update.
+  # Al acabar, "actualizado <n> <lo que dio pacman> <lo que dio flatpak>" a la caja.
+  actualizar)
+    case "$a" in ""|*[!0-9]*) continue;; esac
+    ( r=$(/usr/local/bin/dashos-actualizar 2>/dev/hvc0); flock /run/dashos/hvc1.lock echo "actualizado $a $r" >&3 ) &;;
+  # sudo en una terminal: lo que contestó DashOS (con la contraseña de un administrador, o no), a sudo-pregunta.
+  sudo-yes|sudo-no)
+    case "$a" in ""|*[!0-9a-f]*) continue;; esac
+    [ "$orden" = sudo-yes ] && r=yes || r=no
+    echo $r > "/run/dashos/sudo/$a.nuevo" && mv "/run/dashos/sudo/$a.nuevo" "/run/dashos/sudo/$a";;
+  # La instantánea que pidió el gancho de pacman (dashos-instantanea): lo que contestó la caja.
+  instantanea-yes|instantanea-no)
+    case "$a" in ""|*[!0-9a-f]*) continue;; esac
+    [ "$orden" = instantanea-yes ] && r=yes || r="no $b $c $d"
+    echo "$r" > "/run/dashos/instantanea/$a.nuevo" && mv "/run/dashos/instantanea/$a.nuevo" "/run/dashos/instantanea/$a";;
+  # Entra alguien en DashOS: su usuario de Linux, ya (abrir lo primero es más rápido).
+  person)
+    u=$(/usr/local/bin/dashos-persona "$a" "$b" "$c" 2>/dev/hvc0) && echo "agente: $b es $u en Linux" > /dev/hvc0;;
+  abrir)
+    case "$a" in ""|*[!A-Za-z0-9._-]*) echo "agente: no vale: $a" > /dev/hvc0; continue;; esac
+    if ! u=$(/usr/local/bin/dashos-persona "$b" "$c" "$d" 2>/dev/hvc0); then
+      echo "agente: $a sin una persona de DashOS que valga ($b $c): no se abre" > /dev/hvc0; continue
+    fi
+    if [ -x "/usr/local/bin/dashos-abrir-$a" ]; then
+      echo "agente: abre $a como $u" > /dev/hvc0; setsid /usr/local/bin/dashos-como "$u" "/usr/local/bin/dashos-abrir-$a" > /dev/null 2>&1 &
+      continue
+    fi
+    f=""; for k in /usr/local/share/applications /usr/share/applications /var/lib/flatpak/exports/share/applications; do [ -f "$k/$a.desktop" ] && f="$k/$a.desktop" && break; done
+    if [ -z "$f" ]; then echo "agente: no hay $a" > /dev/hvc0; continue; fi
+    e=$(sed -n 's/^Exec=//p' "$f" | head -1 | sed 's/ *%[a-zA-Z]//g')
+    echo "agente: abre $a como $u ($e)" > /dev/hvc0; setsid /usr/local/bin/dashos-como "$u" sh -c "exec $e" > /dev/null 2>&1 &;;
+  esac
+done
+"""
 # La persona de DashOS en Linux: "dashos-persona <uid> <nombre> <casa>" (de root; la llama el agente). Su usuario de
 # Linux es su nombre de cuenta en minúsculas, con su mismo número (el dueño de lo que se ve de su Home por virtio-fs,
 # `caja_linux_x86.rs`). Si el nombre ya es de otro usuario o grupo de Linux (de los del sistema: bin, mail, http...),
@@ -911,7 +956,7 @@ como "$@"
 # barra. Una línea "programas"; por cada .desktop que se ve en un menú (Type=Application, sin NoDisplay ni Hidden; el
 # primero de cada nombre, por el orden de los cajones), "p", su nombre sin ".desktop", lo que se ve, el comentario y
 # sus categorías (S51), separados por tabuladores (en español si lo trae); detrás, si tiene un PNG de icono (Icon= con la ruta, o el de 48
-# del tema hicolor o el más parecido, o el de pixmaps) de hasta 48 KB, "icono <nombre> <el PNG en base64>"; y "fin".
+# del tema hicolor o el más parecido, o el de pixmaps, o su SVG pasado a PNG) de hasta 48 KB, "icono <nombre> <el PNG en base64>"; y "fin".
 ARCH_GUIONES["./usr/local/bin/dashos-programas"] = r"""#!/bin/sh
 # Los programas instalados para el menú de DashOS (los lee la caja por hvc1).
 echo programas
@@ -949,7 +994,17 @@ for d in $DASHOS_CAJONES_DESKTOP; do
              [ -f "$b/$t/apps/$icono.png" ] && png="$b/$t/apps/$icono.png" && break 2
            done
          done
-         [ -z "$png" ] && [ -f "/usr/share/pixmaps/$icono.png" ] && png="/usr/share/pixmaps/$icono.png";;
+         [ -z "$png" ] && [ -f "/usr/share/pixmaps/$icono.png" ] && png="/usr/share/pixmaps/$icono.png"
+         # Solo en SVG (los de Flathub, casi siempre): pasado a un PNG de 48 con rsvg-convert, en /run/dashos/iconos.
+         if [ -z "$png" ] && command -v rsvg-convert > /dev/null; then
+           for b in /usr/share/icons/hicolor /var/lib/flatpak/exports/share/icons/hicolor; do
+             if [ -f "$b/scalable/apps/$icono.svg" ]; then
+               mkdir -p /run/dashos/iconos
+               rsvg-convert -w 48 -h 48 -o "/run/dashos/iconos/$id.png" "$b/scalable/apps/$icono.svg" 2>/dev/null && png="/run/dashos/iconos/$id.png"
+               break
+             fi
+           done
+         fi;;
     esac
     if [ -n "$png" ] && [ "$(stat -c %s "$png")" -le 49152 ]; then
       printf 'icono %s %s\n' "$id" "$(base64 -w0 "$png")"
@@ -958,11 +1013,108 @@ for d in $DASHOS_CAJONES_DESKTOP; do
 done
 echo fin
 """
-# S48, paso 3: los paquetes de Arch instalados a petición, para `paq list`: "paquetes", una línea "q", el nombre y la
-# versión (separados por tabuladores) por cada uno, y "fin". La base es la de pacman: DashOS solo guarda una copia.
-ARCH_GUIONES["./usr/local/bin/dashos-paquetes"] = (
-    "#!/bin/sh\n# Los paquetes de Arch instalados a petición, para Paq (los lee la caja por hvc1).\n"
-    "echo paquetes\npacman -Qe 2>/dev/null | head -n 4096 | while read -r n v; do printf 'q\\t%s\\t%s\\n' \"$n\" \"$v\"; done\necho fin\n")
+# S48, paso 3: los paquetes instalados a petición, para `paq list`: "paquetes", una línea "q", el nombre y la versión
+# (separados por tabuladores) por cada uno de Arch, una "f" con el identificador y la versión por cada programa de
+# Flathub (los de todos), y "fin". La base es la de pacman y la de Flatpak: DashOS solo guarda una copia.
+ARCH_GUIONES["./usr/local/bin/dashos-paquetes"] = r"""#!/bin/sh
+# Los paquetes instalados a petición (Arch y Flathub), para Paq (los lee la caja por hvc1).
+echo paquetes
+pacman -Qe 2>/dev/null | head -n 4096 | while read -r n v; do printf 'q\t%s\t%s\n' "$n" "$v"; done
+if command -v flatpak > /dev/null; then
+  flatpak list --app --system --columns=application,version,branch 2>/dev/null | head -n 1024 | while IFS='	' read -r n v r; do
+    [ -n "$v" ] || v=$r
+    printf 'f\t%s\t%s\n' "$n" "$(printf '%s' "$v" | tr -c '[:graph:]' '_')"
+  done
+fi
+echo fin
+"""
+# S48: buscar en los dos mundos de Linux, para `paq search` y para elegir dónde instalar: "dashos-buscar <n> <texto>".
+# Saca "busqueda <n>", una línea por resultado ("r", el mundo (arch o flathub), el nombre (de Flathub, su
+# identificador), la versión, lo que se ve, la descripción y si está instalado (1 o 0), separados por tabuladores) y
+# "fin". Primero lo que se llama justo así; como mucho 40 de cada mundo. El texto, en minúsculas, cifras, espacios y
+# ". _ + -" (pacman -Ss lo toma como expresiones: con eso no hay nada raro). Sin la base de pacman, la baja; sin el
+# catálogo de Flathub (o con uno de más de un día), lo pone al día.
+ARCH_GUIONES["./usr/local/bin/dashos-buscar"] = r"""#!/bin/sh
+# Busca en Arch (pacman -Ss) y en Flathub (flatpak search), para Paq.
+set -f
+n=$1; t=$2
+case "$n" in ""|*[!0-9]*) exit 1;; esac
+case "$t" in ""|-*|*[!a-z0-9\ ._+-]*) t="";; esac
+echo "busqueda $n"
+if [ -n "$t" ]; then
+  [ -f /var/lib/pacman/sync/core.db ] || pacman -Sy --noconfirm > /dev/hvc0 2>&1
+  LANG=C pacman -Ss -- $t 2>/dev/null | awk -v t="$t" '
+    function sale() {
+      gsub(/\t/, " ", desc)
+      printf "%d\tr\tarch\t%s\t%s\t%s\t%s\t%d\n", (nom == t) ? 0 : 1, nom, ver, nom, substr(desc, 1, 200), inst
+    }
+    /^[^ ]/ { if (hay) sale(); split($1, rn, "/"); nom = rn[2]; ver = $2; inst = ($0 ~ /\[installed/) ? 1 : 0; desc = ""; hay = 1; next }
+    /^ / { d = $0; sub(/^ +/, "", d); desc = d }
+    END { if (hay) sale() }' | sort -s -t '	' -k1,1n | cut -f2- | head -n 40
+  if command -v flatpak > /dev/null && flatpak remotes --system 2>/dev/null | grep -q '^flathub'; then
+    a=/var/lib/flatpak/appstream/flathub/x86_64/active
+    if [ ! -e "$a" ] || [ -z "$(find "$a" -maxdepth 0 -mmin -1440 2>/dev/null)" ]; then
+      flatpak update --appstream --system flathub > /dev/hvc0 2>&1
+    fi
+    hay=" $(flatpak list --app --system --columns=application 2>/dev/null | tr '\n' ' ') "
+    flatpak search --columns=application,version,name,description -- "$t" 2>/dev/null | awk -F '\t' -v t="$t" -v hay="$hay" '
+      NF >= 3 && $1 ~ /^[A-Za-z0-9._-]+$/ {
+        id = $1; if (visto[id]++) next; k = split(id, p, "."); exacto = (tolower(id) == t || tolower(p[k]) == t || tolower($3) == t)
+        v = $2; if (v == "") v = "-"; gsub(/[^[:graph:]]/, "_", v)
+        nombre = $3; d = $4; gsub(/\t/, " ", nombre); gsub(/\t/, " ", d)
+        printf "%d\tr\tflathub\t%s\t%s\t%s\t%s\t%d\n", exacto ? 0 : 1, id, v, substr(nombre, 1, 80), substr(d, 1, 200), index(hay, " " id " ") ? 1 : 0
+      }' | sort -s -t '	' -k1,1n | cut -f2- | head -n 40
+  fi
+fi
+echo fin
+"""
+# S48: poner al día la caja (de Paq, `paq upgrade`): pacman -Syu (su gancho pide antes la instantánea a DashOS) y
+# flatpak update. Lo que dicen, al registro (hvc0); por la salida, lo que dio cada uno ("-" si no hay Flatpak).
+ARCH_GUIONES["./usr/local/bin/dashos-actualizar"] = r"""#!/bin/sh
+# Pone al día la caja Linux de DashOS: Arch y los programas de Flathub.
+echo "agente: pone al día Arch (pacman -Syu)" > /dev/hvc0
+pacman -Syu --noconfirm > /dev/hvc0 2>&1; p=$?
+f=-
+if command -v flatpak > /dev/null; then
+  echo "agente: pone al día los programas de Flathub (flatpak update)" > /dev/hvc0
+  flatpak update -y --noninteractive --system > /dev/hvc0 2>&1; f=$?
+fi
+echo "agente: puesta al día: pacman $p, flatpak $f" > /dev/hvc0
+echo "$p $f"
+"""
+# S29 y S48: antes de poner al día Arch (pacman -Syu, venga de Paq o de una terminal), una instantánea del disco de la
+# caja, que hace DashOS (Linux no la ve ni la puede borrar). El gancho de pacman se la pide a la caja por hvc1
+# ("instantanea <número>", con el cerrojo, como sudo-pregunta) y espera su respuesta (hasta 2 minutos), que le deja el
+# agente en /run/dashos/instantanea/<número>. Sin respuesta, o si DashOS no puede (el disco no tiene sitio para
+# instantáneas), lo dice y pacman sigue: no se queda la caja sin poder ponerse al día.
+ARCH_GUIONES["./usr/local/lib/dashos/instantanea"] = r"""#!/bin/sh
+# Gancho de pacman (antes de poner al día): una instantánea de la caja Linux, de DashOS.
+[ -d /run/dashos/instantanea ] || { echo "The DashOS agent is not running: upgrading without a snapshot."; exit 0; }
+n=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+r=/run/dashos/instantanea/$n
+sync
+echo "DashOS takes a snapshot of the Linux box before the upgrade..."
+flock /run/dashos/hvc1.lock sh -c "echo 'instantanea $n' > /dev/hvc1" || exit 0
+i=0
+while [ $i -lt 1200 ]; do
+  if [ -f "$r" ]; then
+    a=$(cat "$r"); rm -f "$r"
+    case "$a" in
+      yes) echo "Snapshot taken: if the upgrade goes wrong, 'paq rollback --linux' in DashOS puts the box back.";;
+      *) echo "DashOS could not take a snapshot (${a#no }): upgrading without one.";;
+    esac
+    exit 0
+  fi
+  sleep 0.1; i=$((i + 1))
+done
+echo "DashOS did not answer: upgrading without a snapshot."
+exit 0
+"""
+ARCH_FICHEROS["./etc/pacman.d/hooks/00-dashos-instantanea.hook"] = (
+    "# DashOS (S29, S48): una instantánea de la caja antes de poner al día, venga de Paq o de una terminal.\n"
+    "[Trigger]\nOperation = Upgrade\nType = Package\nTarget = *\n\n"
+    "[Action]\nDescription = Asking DashOS for a snapshot of the Linux box...\nWhen = PreTransaction\n"
+    "Exec = /usr/local/lib/dashos/instantanea\n")
 # El gancho: tras cada transacción de pacman (instalar, actualizar o quitar), avisa al agente.
 ARCH_FICHEROS["./etc/pacman.d/hooks/dashos.hook"] = (
     "# DashOS (S48): Paq se entera de lo que hace pacman, venga de Paq o de una terminal.\n"
@@ -1180,6 +1332,17 @@ ARCH_FICHEROS["./etc/systemd/system/dashos-pacman-claves.service"] = (
     "[Service]\nType=oneshot\nExecStart=/usr/bin/pacman-key --init\n"
     f"ExecStart=/usr/bin/pacman-key --populate {'archlinux' if X86 else 'archlinuxarm'}\n\n"
     "[Install]\nWantedBy=multi-user.target\n")
+# Los usuarios y grupos que piden los paquetes (sysusers.d: polkitd, flatpak...): la imagen se hace sin pacman y lleva
+# /etc/.updated, así que systemd-sysusers no se ejecutaba (ConditionNeedsUpdate): sin polkitd, polkit no arrancaba.
+ARCH_FICHEROS["./etc/systemd/system/systemd-sysusers.service.d/dashos.conf"] = "[Unit]\nConditionNeedsUpdate=\n"
+# S7 y S48: Flathub, el repositorio de Flatpak, de serie (para todos: --system). Su fichero (con su clave) se baja en el
+# PC al hacer la imagen (`flathub_repo`); se pone al arrancar si falta, sin red.
+ARCH_FICHEROS["./etc/systemd/system/dashos-flathub.service"] = (
+    "[Unit]\nDescription=Flathub en la caja Linux de DashOS\nConditionPathExists=/usr/share/dashos/flathub.flatpakrepo\n"
+    "After=local-fs.target\n\n"
+    "[Service]\nType=oneshot\n"
+    "ExecStart=/usr/bin/flatpak remote-add --system --if-not-exists flathub /usr/share/dashos/flathub.flatpakrepo\n\n"
+    "[Install]\nWantedBy=multi-user.target\n")
 ARCH_ENLACES = {"./etc/systemd/system/multi-user.target.wants/dashos-pacman-claves.service":
                 "/etc/systemd/system/dashos-pacman-claves.service",
                 "./etc/systemd/system/multi-user.target.wants/dashos-puente.service":
@@ -1189,6 +1352,9 @@ ARCH_ENLACES = {"./etc/systemd/system/multi-user.target.wants/dashos-pacman-clav
                 "./etc/systemd/system/swap.target.wants/dashos-zram.service":
                 "/etc/systemd/system/dashos-zram.service"}
 ARCH_ENLACES.update(ARCH_ENLACES_X86)
+if X86 and APPS:
+    ARCH_ENLACES["./etc/systemd/system/multi-user.target.wants/dashos-flathub.service"] = \
+        "/etc/systemd/system/dashos-flathub.service"
 # Lo que se lleva ya instalado en la imagen (bajado de los servidores de Arch Linux ARM en el PC, con su firma
 # comprobada): libwayland para el cliente de prueba y foot, una terminal de Wayland de verdad, con una letra.
 # Con GL y Vulkan por software (Mesa: llvmpipe y lavapipe) y sus programas de prueba (es2gears_wayland, vkcube), para
@@ -1211,6 +1377,10 @@ if X86:
     # (aplay, speaker-test) para probarlo.
     # sudo: lo confirma un administrador de DashOS (`sudo-pregunta`).
     ARCH_PAQUETES = ["base"] + ARCH_PAQUETES + ["alsa-utils", "pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "sudo"]
+    # S7 y S48: Flatpak de serie, con Flathub (`dashos-flathub.service`), para los programas con ventana que instala
+    # Paq (o quien lo use a mano en foot).
+    if APPS:
+        ARCH_PAQUETES.append("flatpak")
 ANILLO = "archlinux" if X86 else "archlinuxarm"
 
 
@@ -1400,7 +1570,7 @@ def arch_tar(origen, destino, paquetes=(), propios=(), anadidos=()):
         nuevos = [n for n in ARCH_FICHEROS if n not in hecho]
         # Las carpetas que no traiga el rootfs, de arriba abajo (también las de los enlaces y los guiones).
         carpetas = set()
-        for n in [*nuevos, *ARCH_ENLACES, *ARCH_GUIONES]:
+        for n in [*nuevos, *ARCH_ENLACES, *ARCH_GUIONES, *(d for d, _ in propios)]:
             partes = n.split("/")
             carpetas.update("/".join(partes[:k]) for k in range(2, len(partes)))
         for c in sorted(carpetas, key=lambda c: c.count("/")):
@@ -1589,7 +1759,10 @@ def poner_dashos(args):
 def disco_x86(args):
     """L4 (docs/CAJA_LINUX_X86_LOOP.md): el disco de la imagen de usar de x86 con la caja Linux: la GPT del disco de serie
     (`target/nvme-x86.img`, su partición de DashOS tal cual, en su sitio) y, detrás, la partición de la caja Linux con el
-    ext4 de Arch de x86-64 (el de `disco-arch.img`, copiado sin los huecos). El de serie y el de Arch no se tocan."""
+    ext4 de Arch de x86-64 (el de `disco-arch.img`, copiado sin los huecos). El de serie y el de Arch no se tocan.
+
+    S29 y S48: la partición lleva detrás del ext4 el sitio para la instantánea de la caja (`ZONA_INSTANTANEA`: el mapa,
+    la zona de copias y la cabecera en su último sector; `caja-linux/vmm/src/instantanea.rs`). El invitado no lo ve."""
     nvme, salida = Path(args.nvme), Path(args.salida)
     arch = Path(args.arch) if args.arch else DISCO_ARCH
     tabla = subprocess.run(["sgdisk", "-p", nvme], capture_output=True, text=True, check=True).stdout
@@ -1599,19 +1772,28 @@ def disco_x86(args):
     d0, d1 = int(filas[0][1]), int(filas[0][2])
     primero = (d1 + 1 + 2047) // 2048 * 2048
     tam = TAM_PARTICION_ARCH
-    total = primero * 512 + tam + (1 << 20)
+    if tam % (TROZO_INSTANTANEA * 512):
+        raise SystemExit("el ext4 de Arch no mide un múltiplo de 64 KB: la instantánea no cabe")
+    particion = tam + ZONA_INSTANTANEA
+    total = primero * 512 + particion + (1 << 20)
     tmp = salida.with_suffix(".part")
     with open(tmp, "wb") as f:
         f.truncate(total)
     run("dd", f"if={nvme}", f"of={tmp}", "bs=1M", "conv=sparse,notrunc", "status=none")
     run("dd", f"if={arch}", f"of={tmp}", "bs=1M", f"skip={INICIO_PARTICION >> 20}", f"seek={primero * 512 >> 20}",
         f"count={tam >> 20}", "conv=sparse,notrunc", "status=none")
+    # La cabecera de la instantánea (sin ninguna tomada); el mapa, a cero por ser el fichero con huecos.
+    cabecera = MARCA_INSTANTANEA + struct.pack("<QIIQQ", tam // 512, 0, 0, 0, 0)
+    with open(tmp, "r+b") as f:
+        f.seek(primero * 512 + particion - 512)
+        f.write(cabecera.ljust(512, b"\0"))
     run("sgdisk", "-Z", tmp, capture_output=True)
     run("sgdisk", "-o", "-n", f"1:{d0}:{d1}", "-t", f"1:{TIPO_DASHOS}", "-c", "1:DashOS",
-        "-n", f"2:{primero}:{primero + tam // 512 - 1}", "-t", f"2:{TIPO_CAJA_LINUX}", "-c", "2:caja Linux", tmp,
+        "-n", f"2:{primero}:{primero + particion // 512 - 1}", "-t", f"2:{TIPO_CAJA_LINUX}", "-c", "2:caja Linux", tmp,
         capture_output=True)
     tmp.rename(salida)
-    print(f"disco de x86 con la caja Linux: {salida}, {total >> 20} MB (DashOS {(d1 - d0 + 1) >> 11} MB, caja Linux {tam >> 20} MB)")
+    print(f"disco de x86 con la caja Linux: {salida}, {total >> 20} MB (DashOS {(d1 - d0 + 1) >> 11} MB, caja Linux "
+          f"{tam >> 20} MB y {ZONA_INSTANTANEA >> 20} MB para su instantánea)")
 
 
 def arch_bases():
@@ -1918,6 +2100,21 @@ def linea_menu(ident, texto):
     return f"{ident}\t{nombre}\t{comentario}\t{categorias}\n"
 
 
+FLATHUB_URL = "https://dl.flathub.org/repo/flathub.flatpakrepo"
+
+
+def flathub_repo():
+    """S48: el fichero de Flathub (su dirección y su clave pública), bajado una vez. Se comprueba que es eso y que su
+    dirección es la de Flathub."""
+    f = ARCH / "flathub.flatpakrepo"
+    bajar(FLATHUB_URL, f)
+    t = f.read_text()
+    if not t.startswith("[Flatpak Repo]") or "\nUrl=https://dl.flathub.org/repo/" not in t or "\nGPGKey=" not in t:
+        f.unlink()
+        raise SystemExit(f"{FLATHUB_URL} no es el fichero de Flathub: borrado, vuelve a probar")
+    return f
+
+
 def preparar_arch(_args):
     """Image-arch (el kernel) y el disco de Arch Linux ARM, en ~/.cache/dashos-caja-linux, con el puente de Wayland,
     el cliente de prueba y los paquetes de `ARCH_PAQUETES` ya dentro."""
@@ -1935,6 +2132,8 @@ def preparar_arch(_args):
     arch_iconos(paquetes)
     propios = [("./usr/local/bin/puente", puente), ("./usr/local/bin/ventana_wayland", ventana),
                ("./usr/local/bin/cuadros_gl", cuadros)]
+    if X86 and APPS:
+        propios.append(("./usr/share/dashos/flathub.flatpakrepo", flathub_repo()))
     fuentes = [tar, Path(__file__), puente, ventana, cuadros, *paquetes]
     anadidos = []
     if PROGRAMAS:
