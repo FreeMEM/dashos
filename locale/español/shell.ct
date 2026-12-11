@@ -2555,3 +2555,9 @@ Amiga, para todos (Packages:Amiga): {}
 MSG_2173
 Origen: Amiga, repositorio {}{}. Se abre en la caja Amiga.
 ; Origin: Amiga, repository {}{}. It opens in the Amiga box.
+MSG_2174
+Pedido a la caja Linux: pacman y Flatpak lo hacen ahora (lo que dicen, en el registro de la caja).
+; Sent to the Linux box: pacman and Flatpak are doing it now (their output goes to the box's log).
+MSG_2175
+Pedido a la caja Linux: Flatpak lo hace ahora (lo que dice, en el registro de la caja).
+; Sent to the Linux box: Flatpak is doing it now (its output goes to the box's log).

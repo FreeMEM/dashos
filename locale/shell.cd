@@ -1703,3 +1703,7 @@ MSG_2172 (2172//)
 Amiga, for everyone (Packages:Amiga): {}
 MSG_2173 (2173//)
 Origin: Amiga, repository {}{}. It opens in the Amiga box.
+MSG_2174 (2174//)
+Sent to the Linux box: pacman and Flatpak are doing it now (their output goes to the box's log).
+MSG_2175 (2175//)
+Sent to the Linux box: Flatpak is doing it now (its output goes to the box's log).
