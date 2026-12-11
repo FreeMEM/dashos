@@ -263,7 +263,8 @@ pub fn principal(o: &mut Orden) -> u64 {
                 o.error(format_args!("{}", tr(82, "in the Linux box Paq only installs and removes (upgrading is pacman -Syu with its snapshot: not yet)")));
                 return o.fin(shell::RC_ERROR);
             }
-            if que == Que::Actualizar && !home {
+            // Con nombres (`paq upgrade x`, Hangar), solo esos, en su nivel; sin ellos, todo y la imagen de `SYS:`.
+            if que == Que::Actualizar && !home && nombres.is_empty() {
                 let rc = actualizar_todo(o, modo);
                 return o.fin(rc);
             }
@@ -358,9 +359,8 @@ fn leer_indices(o: &mut Orden) -> u64 {
         if e.generacion.paquetes.is_empty() {
             continue;
         }
-        let vistas = motor::leer_series(&mut o.s, &nivel);
-        let n = match motor::cargar_repos(&mut o.s, &vistas).and_then(|rs| motor::plan_actualizar(&e, &rs, &maquina(), &nivel)) {
-            Ok(p) => p.cambios.iter().filter(|c| matches!(c, Cambio::Actualizar { .. })).count(),
+        let n = match pendientes(&mut o.s, &nivel, &e) {
+            Ok(p) => p.len(),
             Err(f) => {
                 di!(o, "{}\n", trf(89, "Warning: {}: {}.", &[&para, &f]));
                 continue;
@@ -384,7 +384,7 @@ fn planear(o: &mut Orden, que: Que, e: &Estado, nivel: &Nivel, nombres: &[String
         }
         Que::Actualizar => {
             let rs = repos_avisando(o, nivel).ok_or_else(|| Fallo::AunNo(tr(690, "read the repositories").into()))?;
-            motor::plan_actualizar(e, &rs, &maquina(), nivel)
+            if nombres.is_empty() { motor::plan_actualizar(e, &rs, &maquina(), nivel) } else { motor::plan_actualizar_solo(e, &rs, &maquina(), nivel, nombres) }
         }
         Que::Quitar => motor::plan_quitar(e, nivel, nombres),
         Que::Volver => {
@@ -672,8 +672,9 @@ fn lista(o: &mut Orden) -> u64 {
     o.fin(shell::RC_BIEN)
 }
 
-/// S48, paso 3: los paquetes de Arch de la caja Linux ("nombre\tversión" por línea), por `sesiones`.
-fn paquetes_linux() -> Option<String> {
+/// S48, paso 3: los paquetes de Arch de la caja Linux ("nombre\tversión" por línea), por `sesiones`. `None` si la
+/// caja no lo ha dicho (no está, o nunca arrancó).
+pub fn paquetes_linux() -> Option<String> {
     use dashos::protocolo::sesiones as s;
     const VA_PAQUETES_LINUX: usize = 0x4B_0000_0000;
     let (lectura, suyo) = dashos::canal_crear();
@@ -750,7 +751,7 @@ fn buscar(o: &mut Orden, texto: &str) -> u64 {
     let mut n = 0;
     let hallados: Vec<(String, String, String, String)> = rs
         .entradas()
-        .filter(|(_, x)| t.is_empty() || x.nombre.contains(&t) || x.corto.to_lowercase().contains(&t))
+        .filter(|(_, x)| casa(&t, &x.nombre, &x.corto))
         .map(|(f, x)| (x.nombre.clone(), bonita(&x.version), f.repo.nombre.clone(), x.corto.clone()))
         .collect();
     for (nombre, version, repo, corto) in hallados {
@@ -795,6 +796,156 @@ fn info(o: &mut Orden, nombres: &[String]) -> u64 {
         }
     }
     o.fin(shell::RC_BIEN)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Para Hangar (S48, S8: "Hangar es el catálogo y `Paq` es el motor"): lo que lee la ventana, con lo mismo que usan
+// `search`, `list` y `update`; y lo que cambia, con la orden misma (`ejecutar`).
+
+/// Si un paquete casa con lo buscado (`t`, ya en minúsculas; vacío, todos): por su nombre o por su descripción.
+pub fn casa(t: &str, nombre: &str, corto: &str) -> bool {
+    t.is_empty() || nombre.contains(t) || corto.to_lowercase().contains(t)
+}
+
+/// Un paquete de los repositorios.
+#[derive(Clone, Debug, Default)]
+pub struct Disponible {
+    pub nombre: String,
+    pub version: String,
+    pub repo: String,
+    pub corto: String,
+    pub autor: String,
+    /// Lo que se baja y lo que ocupa instalado (0 si el índice no lo dice).
+    pub bajada: u64,
+    pub ocupa: u64,
+    pub permisos: Vec<String>,
+    pub seguridad: bool,
+}
+
+/// Lo que hay en los repositorios (los índices comprobados, como `paq search`), y lo que conviene decir: avisos y los
+/// repositorios que no se usan, con su porqué.
+pub fn disponibles(s: &mut Sistema) -> Result<(Vec<Disponible>, Vec<String>), Fallo> {
+    let nivel = Nivel::de_todos();
+    let vistas = motor::leer_series(s, &nivel);
+    let rs = motor::cargar_repos(s, &vistas)?;
+    let mut avisos = rs.avisos.clone();
+    for (r, por) in &rs.malos {
+        avisos.push(trf(78, "Warning: repository {} is not used: {}.", &[r, por]));
+    }
+    let v = rs
+        .entradas()
+        .map(|(f, x)| Disponible {
+            nombre: x.nombre.clone(),
+            version: bonita(&x.version),
+            repo: f.repo.nombre.clone(),
+            corto: x.corto.clone(),
+            autor: x.autor.clone(),
+            bajada: x.tamano,
+            ocupa: x.instalado,
+            permisos: x.permisos.clone(),
+            seguridad: x.seguridad,
+        })
+        .collect();
+    Ok((v, avisos))
+}
+
+/// Un paquete instalado con Paq, en un nivel.
+#[derive(Clone, Debug, Default)]
+pub struct Puesto {
+    pub nombre: String,
+    pub version: String,
+    /// En `Home:Packages` (si no, en `Packages:`).
+    pub home: bool,
+    /// Pedido por su nombre (si no, lo trajo otro).
+    pub pedido: bool,
+    pub repo: String,
+    pub cajon: String,
+    pub corto: String,
+    pub permisos: Vec<String>,
+    /// Lo que suman sus ficheros.
+    pub bytes: u64,
+}
+
+/// Lo instalado en los dos niveles (de su generación en uso), como `paq list` y `paq info`.
+pub fn instalados(s: &mut Sistema) -> Vec<Puesto> {
+    let mut v = Vec::new();
+    for home in [false, true] {
+        let Ok(e) = motor::cargar(s, &donde(home).0) else { continue };
+        for p in &e.generacion.paquetes {
+            let g = e.guardada(&p.nombre, &p.version);
+            v.push(Puesto {
+                nombre: p.nombre.clone(),
+                version: bonita(&p.version),
+                home,
+                pedido: p.motivo == Motivo::Pedido,
+                repo: p.repo.clone(),
+                cajon: g.map(|g| g.ficha.cajon.clone()).unwrap_or_default(),
+                corto: g.map(|g| g.manifiesto.corto.clone()).unwrap_or_default(),
+                permisos: g.map(|g| g.manifiesto.permisos.clone()).unwrap_or_default(),
+                bytes: g.map_or(0, |g| g.ficha.ficheros.iter().map(|f| f.tamano).sum()),
+            });
+        }
+    }
+    v
+}
+
+/// Lo que `paq upgrade` subiría en `nivel` (con lo que hay, `e`): sus cambios de versión.
+fn pendientes(s: &mut Sistema, nivel: &Nivel, e: &Estado) -> Result<Vec<Cambio>, Fallo> {
+    let vistas = motor::leer_series(s, nivel);
+    let rs = motor::cargar_repos(s, &vistas)?;
+    let p = motor::plan_actualizar(e, &rs, &maquina(), nivel)?;
+    Ok(p.cambios.into_iter().filter(|c| matches!(c, Cambio::Actualizar { .. })).collect())
+}
+
+/// Una actualización que haría `paq upgrade`.
+#[derive(Clone, Debug, Default)]
+pub struct Nueva {
+    pub nombre: String,
+    pub de: String,
+    pub a: String,
+    pub repo: String,
+    pub home: bool,
+}
+
+/// Lo que haría `paq upgrade` con los paquetes, en los dos niveles (un nivel sin nada no se mira), y lo que no se pudo
+/// mirar, en llano.
+pub fn actualizables(s: &mut Sistema) -> (Vec<Nueva>, Vec<String>) {
+    let (mut v, mut malos) = (Vec::new(), Vec::new());
+    for home in [false, true] {
+        let nivel = donde(home).0;
+        let Ok(e) = motor::cargar(s, &nivel) else { continue };
+        if e.generacion.paquetes.is_empty() {
+            continue;
+        }
+        match pendientes(s, &nivel, &e) {
+            Ok(cs) => {
+                for c in cs {
+                    if let Cambio::Actualizar { nombre, de, a, repo } = c {
+                        v.push(Nueva { nombre, de: bonita(&de), a: bonita(&a), repo, home });
+                    }
+                }
+            }
+            Err(f) => malos.push(format!("{}", f)),
+        }
+    }
+    (v, malos)
+}
+
+/// La imagen de `SYS:` respecto a la publicada, como la mira `paq upgrade`; `None` si no hay de dónde bajarla. Y, si
+/// el último arranque volvió a la de antes, cuál falló y cuál está.
+pub fn estado_sistema(s: &mut Sistema) -> Option<(Result<paq::sistema::Estado, Fallo>, Option<(String, String)>)> {
+    use paq::sistema as sis;
+    let url = sis::origen(s)?;
+    let vuelta = sis::vuelta_atras(s, sis::CAJON);
+    Some((sis::mirar(s, &url, sis::CAJON), vuelta))
+}
+
+/// Hace `paq <args>` en `o` (sin Shell: lo que dice va a `o.salida`), por la misma vía que la orden: lo de todos con
+/// la tanda de `guardian`, lo de cada uno aquí. Devuelve su código (`shell::RC_BIEN` si salió bien).
+pub fn ejecutar(o: &mut Orden, args: &str) -> u64 {
+    o.args = args.into();
+    o.resultado2 = 0;
+    principal(o)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
