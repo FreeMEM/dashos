@@ -2549,3 +2549,9 @@ instalar programas Amiga con asignaciones o líneas de arranque
 MSG_2171
 su Run no lleva a su cajón ({})
 ; its Run does not lead to its drawer ({})
+MSG_2172
+Amiga, para todos (Packages:Amiga): {}
+; Amiga, for everyone (Packages:Amiga): {}
+MSG_2173
+Origen: Amiga, repositorio {}{}. Se abre en la caja Amiga.
+; Origin: Amiga, repository {}{}. It opens in the Amiga box.

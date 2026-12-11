@@ -3,7 +3,7 @@
 //! DashOS: no hay uno por caja.
 //!
 //! - **Buscar**: lo que hay en los repositorios de Paq (sus índices firmados, como `paq search`), con su versión y su
-//!   origen ("DashOS"; los de la caja Linux, "Arch", solo en "Instalado": Paq aún no busca en Arch, ni tiene Amiga).
+//!   origen ("DashOS", "Amiga"; los de la caja Linux, "Arch", solo en "Instalado": Paq aún no busca en Arch).
 //!   Se filtra al teclear, por el nombre y la descripción.
 //! - **Instalado**: lo de `paq list` (para todos, para ti y lo de la caja Linux).
 //! - **Actualizaciones**: lo que haría `paq upgrade`, con la imagen de `SYS:` nueva si la hay (y su aviso de reiniciar),
@@ -252,8 +252,14 @@ impl Fila {
         match (self.linux, self.flathub) {
             (true, true) => "Flathub",
             (true, false) => "Arch",
+            _ if self.amiga() => "Amiga",
             _ => "DashOS",
         }
+    }
+
+    /// S48, punto 7: un programa Amiga (de su índice, o instalado en `Packages:Amiga`).
+    fn amiga(&self) -> bool {
+        self.disponible.as_ref().is_some_and(|d| d.amiga) || self.para_todos.as_ref().is_some_and(|p| paq::motor::es_amiga(&p.cajon))
     }
 }
 
@@ -368,7 +374,12 @@ fn ficha(f: Option<&Fila>, d: &Datos) -> (String, String, String) {
     }
     match &f.disponible {
         Some(x) => {
-            datos.push(trf(2096, "Origin: DashOS, repository {}{}.", &[&x.repo, &if x.autor.is_empty() { String::new() } else { format!(" · {}", x.autor) }]));
+            let autor = if x.autor.is_empty() { String::new() } else { format!(" · {}", x.autor) };
+            if x.amiga {
+                datos.push(trf(2173, "Origin: Amiga, repository {}{}. It opens in the Amiga box.", &[&x.repo, &autor]));
+            } else {
+                datos.push(trf(2096, "Origin: DashOS, repository {}{}.", &[&x.repo, &autor]));
+            }
             let ocupa = if x.ocupa > 0 { trf(2097, ", {} installed", &[&tamano(x.ocupa)]) } else { String::new() };
             let seguridad = if x.seguridad { format!(" · {}", tr(2098, "security update")) } else { String::new() };
             datos.push(trf(2099, "Available: {} ({} to download{}){}.", &[&x.version, &tamano(x.bajada), &ocupa, &seguridad]));

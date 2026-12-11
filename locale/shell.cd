@@ -1699,3 +1699,7 @@ MSG_2170 (2170//)
 install Amiga programs with assigns or startup lines
 MSG_2171 (2171//)
 its Run does not lead to its drawer ({})
+MSG_2172 (2172//)
+Amiga, for everyone (Packages:Amiga): {}
+MSG_2173 (2173//)
+Origin: Amiga, repository {}{}. It opens in the Amiga box.
