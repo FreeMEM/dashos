@@ -393,7 +393,9 @@ fn actualizar_todo(o: &mut Orden, modo: Modo, solo_linux: bool) -> i32 {
 fn leer_indices(o: &mut Orden) -> u64 {
     let Some(rs) = repos_avisando(o, &Nivel::de_todos()) else { return o.fin(shell::RC_ERROR) };
     for f in &rs.fuentes {
-        di!(o, "{}\n", trf(86, "Read {}: series {}, {} packages.", &[&f.repo.nombre, &f.indice.serie, &f.indice.entradas.len()]));
+        // S48, punto 7: el índice de los programas Amiga de un repositorio, con su nombre y "(Amiga)".
+        let de = if f.amiga { format!("{} (Amiga)", f.repo.nombre) } else { f.repo.nombre.clone() };
+        di!(o, "{}\n", trf(86, "Read {}: series {}, {} packages.", &[&de, &f.indice.serie, &f.indice.entradas.len()]));
     }
     let mut rc = shell::RC_BIEN;
     mirar_sistema(o, &mut rc);
