@@ -360,8 +360,8 @@ MSG_124
 Barra
 ; Bar
 MSG_125
-Las barras y sus widgets, como en DMS. Lo que se cambia se ve ya.
-; The bars and their widgets, as in DMS. Changes show at once.
+Las barras y sus widgets. Lo que se cambia se ve ya.
+; The bars and their widgets. Changes show at once.
 MSG_126
 Dock
 ; Dock
@@ -465,8 +465,8 @@ MSG_160
 Animaciones de los discos: {}
 ; Disk animations: {}
 MSG_161
-El dock, los avisos en pantalla y los discos del escritorio, como en DMS. Intro cambia una fila.
-; The dock, the on-screen notices and the desktop disks, as in DMS. Enter changes a row.
+El dock, los avisos en pantalla y los discos del escritorio. Intro cambia una fila.
+; The dock, the on-screen notices and the desktop disks. Enter changes a row.
 MSG_163
 El aumento aparta a los vecinos: {}
 ; Magnifying pushes the neighbours aside: {}
@@ -546,8 +546,8 @@ MSG_235
 Volver a lo de serie
 ; Back to defaults
 MSG_236
-Los emergentes y el no molestar, como en DMS. Intro cambia una fila; se ve ya.
-; Popups and do not disturb, as in DMS. Enter changes a row; it shows at once.
+Los emergentes y el no molestar. Intro cambia una fila; se ve ya.
+; Popups and do not disturb. Enter changes a row; it shows at once.
 MSG_237
 Qué sale en el panel rápido y en qué orden. Intro cambia el ancho o añade; se ve ya.
 ; What the quick panel shows and in what order. Enter changes the width or adds; it shows at once.
@@ -1176,8 +1176,8 @@ MSG_1104
 Programas fijados y abiertos
 ; Pinned and running programs
 MSG_1105
-la isla de DMS no está hecha
-; the DMS island is not done
+la isla aún no está hecha
+; the island is not done yet
 MSG_1106
 Isla
 ; Island
@@ -1406,3 +1406,6 @@ Panel de los discos: en su sitio
 MSG_1181
 Para mover un panel, mantén Amiga y arrástralo; para cambiar su tamaño, arrastra un borde o usa el botón derecho
 ; To move a panel, hold Amiga and drag it; to resize it, drag an edge or use the right button
+MSG_1182
+{}. {} · 1 columna
+; {}. {} · 1 column

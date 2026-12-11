@@ -176,3 +176,23 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
   - los acentos (teclas muertas) aún no componen en la caja: "´" y "a" dan "´a";
   - la casilla del contador del selector de reqtools ("0") sale descolocada;
   - el `keymap` que da `AskKeyMapDefault` se hace al empezar la caja, aún con la distribución de EE. UU.
+- 2026-12-11, vuelta 3 (rama uso-3), Ajustes a 2560x1440, sección a sección, en claro. Ningún control cortado ni
+  tapado. Arreglado:
+  - los números salían siempre con coma decimal ("12,3 %", "778,2 MB") aunque el sistema estuviera en inglés. El
+    separador sale ahora del idioma (`kit::textos::decimal`, MSG_97 del catálogo del kit): lo usan el monitor, el
+    panel del escritorio, la barra y Ajustes;
+  - Pantallas decía "Refresh rate: 60,000 Hz", que en inglés se lee sesenta mil: ahora "60 Hz" (o "59.95 Hz");
+  - Centro de control: "1 columns" pasa a "1 column";
+  - Barra, Dock y Avisos decían "as in DMS" en su descripción: nadie sabe qué es DMS. Quitado.
+  - lo contó el usuario: los controles salían muy juntos; con las medidas compactas una fila de ajustes medía 30 y
+    su interruptor 32, así que los de filas seguidas se tocaban. Las listas de ajustes llevan ahora filas de 44
+    (`kit/src/controles.rs`, `fila_de`).
+  Visto y no arreglado:
+  - la ventana de Ajustes abre a 720x500 también en 2560x1440: se ve pequeña, y la lista de secciones no cabe sin
+    desplazar (sobran Ventanas y Efectos, abajo);
+  - el orden de las secciones es el de cuando se fueron añadiendo (Permisos, Seguridad, Discos... Acerca de, Cuentas,
+    Barra...): pide agruparlas (sistema, apariencia y escritorio, cuentas, cajas);
+  - el monitor enseña los nombres internos de los procesos ("fondo", "explorador", "wallpapers", "imagen").
+  - lo contó el usuario: el selector de reqtools (HippoPlayer) se ve de Amiga, gris y con relieve. Idea: con "aspecto
+    DashOS", los colores básicos de la pantalla con los del tema, y los botones y campos de Intuition pintados como
+    los de DashOS (no solo los de GadTools).

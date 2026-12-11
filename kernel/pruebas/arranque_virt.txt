@@ -294,9 +294,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [centro] Seguridad, con negativas del hostil: sí;
 # Discos: el disco de pruebas, 7 MB (sin derechos: solo INFO).
 #[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
-~│   [centro] Discos: System disk: 11,0 MB; Used: 
+~│   [centro] Discos: System disk: 11.0 MB; Used: 
 #]
-#x86 ~│   [centro] Discos: System disk: 10,2 MB; Used: 
+#x86 ~│   [centro] Discos: System disk: 10.2 MB; Used: 
 # Y comprobar el disco desde ahí: acción de administrador; `guardian` contesta (en la prueba, como Ana).
 ~│   [guardian] centro pide comprobar: contesta como Ana
 # S10c: la pantalla de bloqueo y la de entrada siguen el tema del sistema (el del centro: oscuro, del fondo, C3).
@@ -516,7 +516,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [barra] Dash cerrado
 ~│   [centro] Comprobar el disco: 0, 0 problemas
 # Pantallas: lo que dice el compositor de la de virt (ramfb, 800x600).
-~│   [centro] Pantallas: Display DASHOS-1: 800 × 600; Refresh rate: 60,000 Hz; Scale: 1
+~│   [centro] Pantallas: Display DASHOS-1: 800 × 600; Refresh rate: 60 Hz; Scale: 1
 # Apariencia (C3; con controles desde el 2026-12-01): modo oscuro, y la ventana se repinta con el esquema oscuro.
 ~│   [centro] Apariencia: Wallpaper: 
 # S26: la de serie es la paleta del fondo; aquí, sin fondo aún (el guardado es el enorme), sin calcular.

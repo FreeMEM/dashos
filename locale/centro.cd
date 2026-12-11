@@ -240,7 +240,7 @@ Type above the name of the group
 MSG_124 (124//)
 Bar
 MSG_125 (125//)
-The bars and their widgets, as in DMS. Changes show at once.
+The bars and their widgets. Changes show at once.
 MSG_126 (126//)
 Dock
 MSG_127 (127//)
@@ -310,7 +310,7 @@ Used space of each disk: {}
 MSG_160 (160//)
 Disk animations: {}
 MSG_161 (161//)
-The dock, the on-screen notices and the desktop disks, as in DMS. Enter changes a row.
+The dock, the on-screen notices and the desktop disks. Enter changes a row.
 MSG_163 (163//)
 Magnifying pushes the neighbours aside: {}
 MSG_164 (164//)
@@ -364,7 +364,7 @@ Columns: {}
 MSG_235 (235//)
 Back to defaults
 MSG_236 (236//)
-Popups and do not disturb, as in DMS. Enter changes a row; it shows at once.
+Popups and do not disturb. Enter changes a row; it shows at once.
 MSG_237 (237//)
 What the quick panel shows and in what order. Enter changes the width or adds; it shows at once.
 MSG_238 (238//)
@@ -784,7 +784,7 @@ Dock in the bar
 MSG_1104 (1104//)
 Pinned and running programs
 MSG_1105 (1105//)
-the DMS island is not done
+the island is not done yet
 MSG_1106 (1106//)
 Island
 MSG_1107 (1107//)
@@ -937,3 +937,5 @@ MSG_1180 (1180//)
 Disks panel: in its place
 MSG_1181 (1181//)
 To move a panel, hold Amiga and drag it; to resize it, drag an edge or use the right button
+MSG_1182 (1182//)
+{}. {} · 1 column
