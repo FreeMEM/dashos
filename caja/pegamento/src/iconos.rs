@@ -9,7 +9,7 @@ use crate::memoria::MemoriaCaja;
 use crate::{CajaDos, Consola};
 
 pub(crate) struct EntornoCaja<'a> {
-    pub dos: &'a mut caja_dos::Dos<caja_dos::guardia::Guardia<caja_dos::compuesto::Compuesto<crate::archivos::Fs>>>,
+    pub dos: &'a mut caja_dos::Dos<crate::FsCaja>,
     pub consola: &'a mut Consola,
     pub gr: &'a mut caja_intuition::CajaGrafica<crate::compositor::CompositorWayland>,
 }

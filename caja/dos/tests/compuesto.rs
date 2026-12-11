@@ -71,3 +71,27 @@ fn la_raiz_no_se_cambia_y_lo_de_leer_tampoco() {
     c.cerrar(RAIZ).unwrap();
     assert!(c.listar(RAIZ, 0).is_ok());
 }
+
+/// S48, punto 7: el `Packages:` de la caja, con solo `Amiga` (un camino del disco), anidado sobre el `Home:`; vale
+/// aunque `Packages/Amiga` se cree después de montar.
+#[test]
+fn packages_con_solo_amiga() {
+    let mut fs = MemFs::nuevo();
+    let disco = fs.nuevo_volumen(true, 1 << 20);
+    let musica = fs.nuevo_volumen(true, 1 << 20);
+    fs.poner(musica, "mod.ejemplo", b"M.K.");
+    let home = Compuesto::con(fs, RAIZ, &[("Music", musica)]);
+    let mut c = Compuesto::con_caminos(home, 13, &[("Amiga", disco, "Packages/Amiga")]);
+    assert!(c.listar(13, 0).unwrap().entradas.is_empty());
+    assert_eq!(c.mirar(13, "Amiga/Hola/Hola"), Err(ErrorFs::NoExiste));
+    c.dentro.dentro.poner(disco, "Packages/Amiga/Hola/Hola", b"\0\0\x03\xf3");
+    c.dentro.dentro.poner(disco, "Packages/Paq/Cerrojo", b"x");
+    let p = c.listar(13, 0).unwrap();
+    assert_eq!(p.entradas.iter().map(|e| e.nombre.as_str()).collect::<Vec<_>>(), ["Amiga"]);
+    assert_eq!(c.mirar(13, "amiga/hola/HOLA").unwrap().tamano, 4);
+    assert_eq!(c.mirar(13, "Paq/Cerrojo"), Err(ErrorFs::NoExiste));
+    let (h, _) = c.buscar(13, "Amiga/Hola").unwrap();
+    assert_eq!(c.mirar(h, "Hola").unwrap().tamano, 4);
+    // Lo de debajo (el `Home:`) sigue igual.
+    assert_eq!(c.mirar(RAIZ, "Music/mod.ejemplo").unwrap().tamano, 4);
+}

@@ -187,6 +187,13 @@ const RAIZ_SYS: u32 = 1;
 /// S47, tarea 2: la raíz de mentira de `Home:` (`caja_dos::compuesto`), que el servicio no da.
 #[cfg(feature = "dashos")]
 const RAIZ_HOME: u32 = 15;
+/// S48, punto 7: y la de `Packages:`, con solo `Amiga` (`Packages/Amiga` del disco, para leer): los programas Amiga que
+/// instaló Paq para todos.
+#[cfg(feature = "dashos")]
+const RAIZ_PAQUETES: u32 = 14;
+
+/// Lo que hay debajo de dos en la caja: la guardia, el `Packages:` de mentira y el `Home:` de mentira, y los ficheros.
+pub type FsCaja = Guardia<Compuesto<Compuesto<Fs>>>;
 /// S47, tarea 2: los cajones de `Home:` que `sesiones` cede a la caja al entrar la persona, y en qué raíz (los mismos
 /// huecos que `HOME_AMIGA` de `usuario/src/bin/sesiones.rs`). `Amiga`, para leer y escribir; los otros, para leer.
 #[cfg(feature = "dashos")]
@@ -219,7 +226,7 @@ const AVISOS_A_LA_VISTA: u32 = 6;
 struct Caja {
     ex: Exec<MemoriaCaja>,
     consola: Consola,
-    dos: caja_dos::Dos<Guardia<Compuesto<Fs>>>,
+    dos: caja_dos::Dos<FsCaja>,
     gr: CajaGrafica<CompositorWayland>,
     util: Utilidad,
     timer: Temporizador,
@@ -781,7 +788,7 @@ pub unsafe extern "C" fn caja_rust_arrancar(
 /// Los volúmenes de dos: en DashOS, sobre el servicio de archivos: `SYS:` (el disco, de solo lectura) y `Caja:` (su
 /// cajón). Lo que dice de ellos, para la consola.
 #[cfg(feature = "dashos")]
-fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_dos::Dos<Guardia<Compuesto<Fs>>>, String) {
+fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_dos::Dos<FsCaja>, String) {
     let fs = Fs::abrir(llave_archivos());
     let hay_fs = fs.is_some();
     let mut fs = fs.unwrap_or_else(Fs::sin_servicio);
@@ -810,6 +817,7 @@ fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_
     let carpeta_amigaos = if cajon_home { amigaos_del_disco(&mut fs) } else { None };
     // S47, tarea 2: `Home:`, con los cajones de `Home:` que `sesiones` le cede al entrar la persona (`HOME_AMIGA`).
     let fs = if con_cajon { Compuesto::con(fs, RAIZ_HOME, &HOME_AMIGA) } else { Compuesto::nuevo(fs) };
+    let fs = if con_cajon { Compuesto::con_caminos(fs, RAIZ_PAQUETES, &[("Amiga", RAIZ_SYS, "Packages/Amiga")]) } else { Compuesto::nuevo(fs) };
     let mut dos = caja_dos::Dos::nuevo(Guardia::nueva(fs));
     // S28: con su cajón, lo que la guardia no deja cambiar se pregunta al usuario por `sesiones` y `guardian`.
     if con_cajon {
@@ -842,6 +850,10 @@ fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_
                 Ok(()) => di("Home: lo de la persona que le toca (Amiga, Music y Pictures), cuando entre"),
                 Err(e) => di(&format!("Home: no se monta (error {})", e)),
             }
+            match dos.montar(&mut cd, "Packages", RAIZ_PAQUETES, true) {
+                Ok(()) => di("Packages: los programas Amiga que instaló Paq (Packages:Amiga), de solo lectura"),
+                Err(e) => di(&format!("Packages: no se monta (error {})", e)),
+            }
         }
     }
     (dos, vol)
@@ -871,9 +883,9 @@ fn amigaos_del_disco(fs: &mut Fs) -> Option<String> {
 /// volumen de arranque (el programa empieza en el directorio actual de Linux: `crear_proceso`); `Caja:` y `SYS:`, el
 /// cajón de la caja (`$CAJA_AMIGA_SYS`, o `~/.local/share/caja-amiga`), con `LIBS:`, `T:`, `ENV:`... dentro.
 #[cfg(not(feature = "dashos"))]
-fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_dos::Dos<Guardia<Compuesto<Fs>>>, String) {
+fn montar_volumenes(ex: &mut Exec<MemoriaCaja>, consola: &mut Consola) -> (caja_dos::Dos<FsCaja>, String) {
     let cajon = archivos::cajon_de_la_caja();
-    let fs = Compuesto::nuevo(Fs::abrir_en(&cajon).unwrap_or_else(Fs::sin_servicio));
+    let fs = Compuesto::nuevo(Compuesto::nuevo(Fs::abrir_en(&cajon).unwrap_or_else(Fs::sin_servicio)));
     let mut dos = caja_dos::Dos::nuevo(Guardia::nueva(fs));
     // La guardia de ficheros (S28) pregunta por la terminal, o no pregunta con CAJA_AMIGA_PROTEGER=no.
     if preguntador::proteger() {

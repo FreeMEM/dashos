@@ -92,7 +92,7 @@ pub struct Asl {
 pub(crate) struct EntornoAsl<'a> {
     pub ex: &'a mut Exec<MemoriaCaja>,
     pub gr: &'a mut caja_intuition::CajaGrafica<crate::compositor::CompositorWayland>,
-    pub dos: &'a mut caja_dos::Dos<caja_dos::guardia::Guardia<caja_dos::compuesto::Compuesto<crate::archivos::Fs>>>,
+    pub dos: &'a mut caja_dos::Dos<crate::FsCaja>,
     pub consola: &'a mut crate::Consola,
     /// El modo de pantalla de la caja y el tamaño del escritorio.
     pub modo: (u32, u32, u32),
