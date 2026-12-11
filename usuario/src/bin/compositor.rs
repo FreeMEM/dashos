@@ -53,7 +53,7 @@ const FONDO: u32 = 0xff20_4060;
 
 /// Los globales de cada tipo de cliente, sin los `wl_output`: esos van uno por salida (multimonitor), con los
 /// números `GLOBAL_SALIDAS` (el 6, el de siempre, es la principal).
-static GLOBALES: [Global; 11] = [
+static GLOBALES: [Global; 12] = [
     Global { nombre: 1, interfaz: &tablas::WL_COMPOSITOR, version: 6 },
     Global { nombre: 2, interfaz: &tablas::WL_SHM, version: 1 },
     Global { nombre: 3, interfaz: &tablas::XDG_WM_BASE, version: 6 },
@@ -69,11 +69,12 @@ static GLOBALES: [Global; 11] = [
     PORTAPAPELES,
     PRIMARIA,
     DECORACIONES,
+    DECORACIONES_KDE,
     MENUS,
     FORMAS_CURSOR,
 ];
 /// Los de un escritorio (S10b, G4): además, las capas y el bloqueo de la sesión (G5). Un cliente sin el poder ni los ve; si los pide igual, error.
-static GLOBALES_ESCRITORIO: [Global; 14] = [
+static GLOBALES_ESCRITORIO: [Global; 15] = [
     Global { nombre: 1, interfaz: &tablas::WL_COMPOSITOR, version: 6 },
     Global { nombre: 2, interfaz: &tablas::WL_SHM, version: 1 },
     Global { nombre: 3, interfaz: &tablas::XDG_WM_BASE, version: 6 },
@@ -86,12 +87,13 @@ static GLOBALES_ESCRITORIO: [Global; 14] = [
     PORTAPAPELES,
     PRIMARIA,
     DECORACIONES,
+    DECORACIONES_KDE,
     MENUS,
     FORMAS_CURSOR,
 ];
 /// Los de las capas del escritorio (S10): solo las capas, sin el bloqueo de la sesión ni los avisos de inactividad. Con
 /// el bloqueo, un programa podría enseñar una pantalla de bloqueo falsa y quedarse con la contraseña.
-static GLOBALES_CAPAS: [Global; 12] = [
+static GLOBALES_CAPAS: [Global; 13] = [
     Global { nombre: 1, interfaz: &tablas::WL_COMPOSITOR, version: 6 },
     Global { nombre: 2, interfaz: &tablas::WL_SHM, version: 1 },
     Global { nombre: 3, interfaz: &tablas::XDG_WM_BASE, version: 6 },
@@ -103,6 +105,7 @@ static GLOBALES_CAPAS: [Global; 12] = [
     PORTAPAPELES,
     PRIMARIA,
     DECORACIONES,
+    DECORACIONES_KDE,
     MENUS,
     FORMAS_CURSOR,
 ];
@@ -113,6 +116,9 @@ const PORTAPAPELES: Global = Global { nombre: 14, interfaz: &tablas::WL_DATA_DEV
 const PRIMARIA: Global = Global { nombre: 15, interfaz: &tablas::ZWP_PRIMARY_SELECTION_DEVICE_MANAGER_V1, version: 1 };
 /// La barra de DashOS para los programas que no se pintan la suya (H9, `xdg-decoration`).
 const DECORACIONES: Global = Global { nombre: 16, interfaz: &tablas::ZXDG_DECORATION_MANAGER_V1, version: 1 };
+/// La misma barra para los de GTK 3, que no miran xdg-decoration sino el protocolo de KDE (pruebas de uso, 2026-12-11:
+/// Thunderbird, GIMP, Inkscape y los de Tauri, como ArtCraft, salían con su barra de GTK).
+const DECORACIONES_KDE: Global = Global { nombre: 17, interfaz: &tablas::ORG_KDE_KWIN_SERVER_DECORATION_MANAGER, version: 1 };
 /// S10: Commodities y Exchange. Solo lo ve quien tiene alguno de sus permisos (`atajos`, `fondo`, `commodities`), que
 /// dice `sesiones` (`escena::AVISO_PODER`); a los demás no se les anuncia, y pedirlo es "global que no existe". El 21,
 /// lejos de los de las salidas.

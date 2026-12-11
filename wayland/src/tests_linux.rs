@@ -44,7 +44,7 @@ fn cerradas() -> Vec<u32> {
     CERRADAS.with(|c| core::mem::take(&mut *c.borrow_mut()))
 }
 
-fn globales() -> [Global; 8] {
+fn globales() -> [Global; 9] {
     [
         Global { nombre: 1, interfaz: &tablas::WL_COMPOSITOR, version: 6 },
         Global { nombre: 2, interfaz: &tablas::WL_SHM, version: 1 },
@@ -54,6 +54,7 @@ fn globales() -> [Global; 8] {
         Global { nombre: 6, interfaz: &tablas::ZWP_PRIMARY_SELECTION_DEVICE_MANAGER_V1, version: 1 },
         Global { nombre: 7, interfaz: &tablas::ZXDG_DECORATION_MANAGER_V1, version: 1 },
         Global { nombre: 8, interfaz: &tablas::WL_SUBCOMPOSITOR, version: 1 },
+        Global { nombre: 9, interfaz: &tablas::ORG_KDE_KWIN_SERVER_DECORATION_MANAGER, version: 1 },
     ]
 }
 
@@ -151,6 +152,60 @@ fn ir(escena: &mut Escena<Mem>, x: i32, y: i32) -> Vec<(Cliente, Entrada)> {
 
 fn sitio(escena: &Escena<Mem>, c: Cliente) -> (i32, i32) {
     escena.clientes[&c].superficies[&7].sitio.unwrap()
+}
+
+/// GTK 3 (pruebas de uso, 2026-12-11): no mira xdg-decoration, sino `org_kde_kwin_server_decoration`. Al enlazar el
+/// gestor, el modo de serie es el del compositor; la decoración se crea con la superficie (antes de ser ventana) y pide
+/// su modo: con el del servidor, la ventana sale con la barra de DashOS; con el del cliente, sin ella y con un configure;
+/// al soltarla, sin barra.
+#[test]
+fn barra_de_dashos_para_gtk3() {
+    use crate::tablas::{org_kde_kwin_server_decoration, org_kde_kwin_server_decoration_manager};
+    let mut escena = escena_800();
+    let mut c = Conexion::new();
+    let (w, h) = (200, 100);
+    let mut e = Escritor::new();
+    e.empezar(1, wl_display::req::GET_REGISTRY).uint(2).fin();
+    for (n, nombre, v, id) in [(1, "wl_compositor", 6, 3), (2, "wl_shm", 1, 4), (3, "xdg_wm_base", 6, 8), (9, "org_kde_kwin_server_decoration_manager", 1, 18)] {
+        e.empezar(2, wl_registry::req::BIND).uint(n).texto(Some(nombre)).uint(v).uint(id).fin();
+    }
+    let ev = bien(&mut escena, &mut c, 1, &e);
+    assert!(ev.iter().any(|x| x.0 == 18 && x.1 == org_kde_kwin_server_decoration_manager::ev::DEFAULT_MODE && u32_en(&x.2, 0) == decoracion::KDE_SERVIDOR), "{ev:?}");
+    let mut e = Escritor::new();
+    e.empezar(4, wl_shm::req::CREATE_POOL).uint(5).llave(71).int(w * h * 4).fin();
+    e.empezar(5, wl_shm_pool::req::CREATE_BUFFER).uint(6).int(0).int(w).int(h).int(w * 4).uint(XRGB8888).fin();
+    e.empezar(3, wl_compositor::req::CREATE_SURFACE).uint(7).fin();
+    e.empezar(18, org_kde_kwin_server_decoration_manager::req::CREATE).uint(21).uint(7).fin();
+    e.empezar(21, org_kde_kwin_server_decoration::req::REQUEST_MODE).uint(decoracion::KDE_SERVIDOR).fin();
+    e.empezar(8, xdg_wm_base::req::GET_XDG_SURFACE).uint(9).uint(7).fin();
+    e.empezar(9, xdg_surface::req::GET_TOPLEVEL).uint(10).fin();
+    e.empezar(10, xdg_toplevel::req::SET_TITLE).texto(Some("GTK 3")).fin();
+    e.empezar(7, wl_surface::req::COMMIT).fin();
+    let ev = bien(&mut escena, &mut c, 1, &e);
+    assert!(ev.iter().any(|x| x.0 == 21 && x.1 == org_kde_kwin_server_decoration::ev::MODE && u32_en(&x.2, 0) == decoracion::KDE_SERVIDOR), "{ev:?}");
+    let serie = ev.iter().rev().find(|x| x.0 == 9).map(|x| u32_en(&x.2, 0)).unwrap();
+    let mut e = Escritor::new();
+    e.empezar(9, xdg_surface::req::ACK_CONFIGURE).uint(serie).fin();
+    e.empezar(7, wl_surface::req::ATTACH).uint(6).int(0).int(0).fin();
+    e.empezar(7, wl_surface::req::COMMIT).fin();
+    bien(&mut escena, &mut c, 1, &e);
+    let (x, y) = sitio(&escena, 1);
+    assert_eq!(decoracion::barra_de(&escena.clientes[&1], 7), Some(Rect { x, y: y - ALTO_BARRA, w, h: ALTO_BARRA }));
+    // Con su barra (una ventana de GTK con botones en la barra): sin la de DashOS, y un configure.
+    let mut e = Escritor::new();
+    e.empezar(21, org_kde_kwin_server_decoration::req::REQUEST_MODE).uint(decoracion::KDE_CLIENTE).fin();
+    let ev = bien(&mut escena, &mut c, 1, &e);
+    assert!(ev.iter().any(|x| x.0 == 21 && u32_en(&x.2, 0) == decoracion::KDE_CLIENTE) && ev.iter().any(|x| x.0 == 9), "{ev:?}");
+    assert_eq!(decoracion::barra_de(&escena.clientes[&1], 7), None);
+    // Otra vez la de DashOS, y al soltar la decoración, ninguna.
+    let mut e = Escritor::new();
+    e.empezar(21, org_kde_kwin_server_decoration::req::REQUEST_MODE).uint(decoracion::KDE_SERVIDOR).fin();
+    bien(&mut escena, &mut c, 1, &e);
+    assert!(decoracion::barra_de(&escena.clientes[&1], 7).is_some());
+    let mut e = Escritor::new();
+    e.empezar(21, org_kde_kwin_server_decoration::req::RELEASE).fin();
+    bien(&mut escena, &mut c, 1, &e);
+    assert_eq!(decoracion::barra_de(&escena.clientes[&1], 7), None);
 }
 
 /// La barra de DashOS (H9): el programa la pide (`set_mode` servidor) y sale encima de su ventana, que se coloca
