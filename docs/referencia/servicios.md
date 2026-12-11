@@ -793,7 +793,9 @@ dock. Llaves: 1 `sesiones`, 2 archivos, 3 el compositor, como cualquier programa
 orden (`ordenes::paq`: `disponibles`, `instalados`, `paquetes_linux`, `actualizables` y `estado_sistema`) y cambia con
 la orden misma (`ordenes::paq::ejecutar`, con lo que escribe en su ventana por `Orden::salida`): `paq install [--home]`,
 `paq remove [--home|--linux]`, `paq upgrade [--home] <nombre>` y `paq upgrade`. Así lo de todos va en una tanda de
-`guardian` que dice "Hangar", y lo tuyo sin contraseña. De serie instala solo para ti (sin contraseña), y el texto
+`guardian` que dice "Hangar", y lo tuyo sin contraseña. De serie instala solo para ti (sin contraseña), salvo los programas Amiga, que van
+siempre para todos al AmigaOS común (S47; Paq aún no los instala solo para una persona): con ellos no enseña "Dónde" y
+la ficha lo dice. El texto
 filtra solo en Buscar (Instalado y Actualizaciones lo enseñan todo). La red la tiene de serie, sin pregunta
 (`sesiones`, `PERMISOS`). Las tres cosas, decisión del usuario del 2026-12-11. Lo que hace con Paq va en un hilo aparte (la ventana no se para mientras baja o
 espera la tanda), que avisa por la puerta de su conexión con el compositor. Por la serie dice dónde tiene cada cosa
@@ -837,7 +839,9 @@ DashOS se queda con el de DashOS, y se avisa.
 - **Con guion de `Installer`** (`Install: installer X/guion`): Paq aún no lo ejecuta; se copia el cajón `X` entero (S8).
 - **Aún no** (Paq lo dice: "Paq cannot ... yet"): un programa Amiga solo para una persona (`--home`), con `Assigns` o
   `Startup`, o en `.lha` (los de Aminet; Paq solo abre su `tar.gz`). Lo que solo viene en `.lha` no se enseña: no sale en
-  `paq search` ni en Hangar hasta que Paq lo sepa abrir (decisión del usuario del 2026-12-11; `motor::solo_lha`).
+  `paq search` ni en Hangar hasta que Paq lo sepa abrir (decisión del usuario del 2026-12-11; `motor::solo_lha`). Cuenta
+  como `.lha` toda copia cuya dirección no acabe en `.paq`, `.tar.gz` o `.tgz`: las que se suben a Hangar
+  (`.../amiga/v1/bajar/N?fichero=M`) no dicen su formato, y hoy son todas `.lha`.
 - **La máquina** de sus requisitos es la caja: exec 40 y un 68040 con FPU (lo que dice su `ExecBase`).
 - **El lanzador.** Paq escribe en `Packages:Paq/Amiga` (como `SYS:Prefs/Menu/Amiga`: ruta de dos, tabulador, nombre)
   el programa de cada uno: su `Run`, o el fichero de su cajón que se llama como el cajón. La barra lo lee del disco

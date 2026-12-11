@@ -2561,3 +2561,6 @@ Pedido a la caja Linux: pacman y Flatpak lo hacen ahora (lo que dicen, en el reg
 MSG_2175
 Pedido a la caja Linux: Flatpak lo hace ahora (lo que dice, en el registro de la caja).
 ; Sent to the Linux box: Flatpak is doing it now (its output goes to the box's log).
+MSG_2176
+Los programas Amiga van al AmigaOS común, para todos: instalar uno pide la clave de un administrador.
+; Amiga programs go into the common AmigaOS, for everyone: installing one asks for an administrator password.

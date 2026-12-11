@@ -884,4 +884,7 @@ fn amiga_solo_lha_no_se_ve() {
     assert!(!solo_lha(&con(&["Algo.lha", "Algo-1.0.paq"])));
     assert!(!solo_lha(&con(&["paqhola-1.0.paq"])));
     assert!(!solo_lha(&con(&[])));
+    // Las que sube la gente a Hangar no dicen su formato: no se enseñan (hoy son todas .lha).
+    assert!(solo_lha(&con(&["http://hangar.freemem.space/amiga/v1/bajar/1209959?fichero=11"])));
+    assert!(!solo_lha(&con(&["http://repo.example/Algo-1.0.tar.gz?x=1"])));
 }
