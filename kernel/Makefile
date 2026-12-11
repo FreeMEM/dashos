@@ -1419,6 +1419,37 @@ prueba-hangar-x86: x86-uso-imagen $(DISCO_X86)
 	@if grep -n "Error:\|MAL" $(HANGAR)/guion/serie.txt | grep "\[hangar\]\|\[paq\]"; then echo "MAL: errores de Paq"; exit 1; fi
 	@echo "prueba-hangar-x86: bien"
 
+# S48, punto 7 (lo pidió el usuario): los programas Amiga en Paq, de punta a punta, en la imagen de usar de x86. El
+# repositorio `local` del PC sirve `paqhola` (`tools/repo_paq.py amiga`, con el programa 68k nuestro
+# `caja/pruebas68k/paqhola.exe`) en su índice `m68k-amigaos`. Entra Ana; en un Shell hijo con LOG: lo busca (origen
+# "Amiga"), lo instala para todos (su contraseña), lo ve en la lista; lo abre desde el lanzador de la barra, en la caja
+# Amiga (su ventana "Hola desde Paq"); y en otro Shell lo quita. Lo esperado, en pruebas/paq_amiga_x86.txt; la serie y
+# las capturas, en target/paq-amiga/guion/ (y en PAQ_AMIGA_CAPTURAS, si se da).
+PAQ_AMIGA := target/paq-amiga
+PAQ_AMIGA_SH := teclea SYS:System/Shell LOG COMMAND paq
+PAQ_AMIGA_PASOS := entrar shell \
+	"$(PAQ_AMIGA_SH) search hola" "tecla ret" "pregunta 60" "hasta \(Amiga, local\)|Error 180" "espera 3" "captura 1-buscar" \
+	"$(PAQ_AMIGA_SH) install paqhola" "tecla ret" "tanda 120 clave de Ana" "hasta generation 1 of Packages:|Error|error|failed 300" "espera 3" "captura 2-instalar" \
+	"$(PAQ_AMIGA_SH) list" "tecla ret" "hasta Amiga, for everyone|Error 60" "espera 3" "captura 3-lista" \
+	"lanza paqhola" "hasta paqhola: ventana abierta|paqhola: .* NULL 120" "espera 4" "captura 4-abierto" \
+	shell "$(PAQ_AMIGA_SH) remove paqhola" "tecla ret" "tanda 120 clave de Ana" "hasta generation 2 of Packages:|Error|error|failed 300" \
+	"$(PAQ_AMIGA_SH) list" "tecla ret" "espera 8" "captura 5-quitado" apagar
+prueba-paq-amiga-x86: x86-uso-imagen $(DISCO_X86)
+	mkdir -p $(PAQ_AMIGA)/guion
+	rm -f $(PAQ_AMIGA)/guion/guion.txt $(PAQ_AMIGA)/guion/serie.txt $(PAQ_AMIGA)/guion/*.png
+	python3 ../tools/repo_paq.py amiga $(PAQ_AMIGA)/paqhola-1.0-1.paq ../caja/pruebas68k/paqhola.exe
+	DASHOS_ARQ=x86_64 python3 ../tools/repo_paq.py servir $(PAQ_AMIGA)/repo $(PAQ_AMIGA)/paqhola-1.0-1.paq
+	PUERTO=$$(python3 -I -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])"); \
+	python3 -I -m http.server $$PUERTO --bind 127.0.0.1 --directory $(PAQ_AMIGA)/repo > $(PAQ_AMIGA)/http.log 2>&1 & SERVIDOR=$$!; \
+	DASHOS_ARQ=x86_64 DASHOS_DISCO=uso DASHOS_DISCO_MAS_KB=49152 DASHOS_PAQ_LOCAL=http://10.0.2.2:$$PUERTO python3 ../tools/disco_archivos.py $(PAQ_AMIGA)/disco.img $(DASHFS_AR) && \
+	DISCO=$(abspath $(PAQ_AMIGA)/disco.img) python3 ../tools/guion_caja_x86.py $(PAQ_AMIGA)/guion $(PAQ_AMIGA_PASOS); \
+	R=$$?; kill $$SERVIDOR; exit $$R
+	@if [ -n "$(PAQ_AMIGA_CAPTURAS)" ]; then mkdir -p "$(PAQ_AMIGA_CAPTURAS)" && cp $(PAQ_AMIGA)/guion/*.png "$(PAQ_AMIGA_CAPTURAS)/"; fi
+	@grep -v '^#' pruebas/paq_amiga_x86.txt | grep -v '^$$' | while IFS= read -r l; do \
+		grep -qF -- "$$l" $(PAQ_AMIGA)/guion/serie.txt || { echo "FALTA: $$l"; exit 1; }; done
+	@if grep -n "Error:\|MAL" $(PAQ_AMIGA)/guion/serie.txt | grep "\[shell\]\|\[paq\]"; then echo "MAL: errores de Paq"; exit 1; fi
+	@echo "prueba-paq-amiga-x86: bien"
+
 # S48 (lo pidió el usuario): los mundos de Linux en Paq, de punta a punta, en la imagen de usar de x86 con la caja Linux
 # (Arch con Flatpak; el kernel y el disco de Arch, de LINUX_X86_PAQ, hechos con `DASHOS_CAJA_ARQ=x86_64
 # DASHOS_CAJA_APPS=1 DASHOS_CAJA_LINUX_CACHE=<su carpeta> tools/caja_linux_invitado.py preparar-arch`; fuera de git).

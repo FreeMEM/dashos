@@ -1,0 +1,15 @@
+# S48, punto 7: lo que tiene que decir la serie en `make -C kernel prueba-paq-amiga-x86` (programas Amiga en Paq). Una
+# línea por cosa; cada una, tal cual, en alguna línea de la serie.
+# Buscar: con su origen.
+paqhola 1.0 (Amiga, local): Hola desde Paq, programa Amiga
+# Instalar para todos: la tanda, y el servicio lo pone en Packages:Amiga.
+[paq] tanda de Shell (usuario 1000): hecha, generación 1
+[shell] Done: generation 1 of Packages:.
+Amiga, for everyone (Packages:Amiga): 1
+# El lanzador lo enseña y lo abre en la caja Amiga, que lo ve en Packages:.
+[barra] Packages:Paq/Amiga: 1 programas
+[barra] pide a la caja Amiga Packages:Amiga/PaqHola/PaqHola
+PROGDIR:LEEME dice "Hola: lo trajo Paq"
+[caja-amiga] paqhola: ventana abierta
+# Quitar.
+[shell] Done: generation 2 of Packages:.

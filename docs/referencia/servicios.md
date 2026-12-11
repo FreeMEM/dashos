@@ -821,6 +821,32 @@ Paq busca, instala, quita, lista y pone al día lo de la caja Linux de x86 (Arch
 - La prueba: `make -C kernel prueba-paq-linux-x86` (necesita Internet y el disco de Arch con Flatpak de
   `~/.cache/dashos-caja-linux-x86-paq`).
 
+### Programas Amiga en Paq (S48, punto 7)
+
+Lo pidió el usuario (2026-12-10). Cada repositorio puede tener, además del de DashOS, su índice de programas Amiga:
+`<url>/m68k-amigaos/index.gz` y su `.sig` (formato 2, sección 5), firmado con las mismas claves. Sin él (un 404, o no
+está en el disco), nada que decir; mal firmado o de otro repositorio, no se usa ("`repo (m68k-amigaos)` is not used").
+Su serie vista se apunta aparte (`repo/m68k-amigaos` en `Paq/Series`). Un nombre que el repositorio tiene también en
+DashOS se queda con el de DashOS, y se avisa.
+
+- **Dónde.** Lo de ese índice va a `Packages:Amiga/<cajón>` (el `Install: drawer X` del manifiesto): la ficha dice
+  `Drawer: Amiga/X` y sus ficheros, `Amiga/X/...`; lo demás (almacén, generaciones, deshacer) es como con los de
+  DashOS. Ningún paquete de DashOS puede usar el cajón `Amiga`. El manifiesto tiene que decir `m68k-amigaos`.
+- **Con guion de `Installer`** (`Install: installer X/guion`): Paq aún no lo ejecuta; se copia el cajón `X` entero (S8).
+- **Aún no** (Paq lo dice: "Paq cannot ... yet"): un programa Amiga solo para una persona (`--home`), con `Assigns` o
+  `Startup`, o en `.lha` (los de Aminet; Paq solo abre su `tar.gz`).
+- **La máquina** de sus requisitos es la caja: exec 40 y un 68040 con FPU (lo que dice su `ExecBase`).
+- **El lanzador.** Paq escribe en `Packages:Paq/Amiga` (como `SYS:Prefs/Menu/Amiga`: ruta de dos, tabulador, nombre)
+  el programa de cada uno: su `Run`, o el fichero de su cajón que se llama como el cajón. La barra lo lee del disco
+  cada vez que abre el lanzador y lo abre en la caja Amiga (`LANZAR_AMIGA`). Sin ninguno de los dos, no sale.
+- **En la caja**, `Packages:` es un volumen de solo lectura con solo el cajón `Amiga` (`Packages/Amiga` del disco): la
+  ruta es la misma que en DashOS, `Packages:Amiga/PaqHola/PaqHola`.
+- `paq search` los enseña con su origen ("`nombre versión (Amiga, repo): ...`"), `paq list` aparte ("Amiga, for
+  everyone (Packages:Amiga)"), `paq update` lee su índice ("Read repo (Amiga): ...") y Hangar les pone el origen
+  "Amiga".
+- La prueba: `make -C kernel prueba-paq-amiga-x86`, con `paqhola` (`tools/repo_paq.py amiga`; el programa 68k es
+  `caja/pruebas68k/paqhola.c`).
+
 ## Imágenes del Amiga (S20, fase 1)
 
 `usuario/src/bin/imagen.rs` monta un ADF y lo sirve como un volumen de solo lectura por el canal "imagen", con el
@@ -1283,7 +1309,8 @@ dirección 4; llamada 49 de `kernel.md`), 2 el canal "ventanas" y 3 el canal "ar
 los dos.
 
 - **Archivos**: su ficha en `inicio` (`FICHAS`) es la de Ana (1000), con la raíz del disco. dos.library la monta como
-  `SYS:`, de solo lectura: el adaptador de la caja no manda al servicio nada que escriba (la ficha dejaría). La ventana del servicio va por encima de
+  `SYS:`, de solo lectura: el adaptador de la caja no manda al servicio nada que escriba (la ficha dejaría). S48, punto 7: con su cajón, también `Packages:`, de
+  solo lectura y con solo `Amiga` (los programas Amiga que instaló Paq). La ventana del servicio va por encima de
   4 GB, donde el 68k no llega.
 - **Ventanas**: un cliente de Wayland como los demás. Cada ventana de Intuition es un `xdg_toplevel` con un búfer
   `wl_shm` XRGB8888 del tamaño de la ventana entera; los bordes y gadgets de Intuition van dentro del búfer. El

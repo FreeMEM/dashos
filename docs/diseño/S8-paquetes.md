@@ -270,6 +270,13 @@ siguiente vuelve a la de antes (S14). Cómo es por dentro, en `docs/referencia/s
 Queda fuera: el kernel y la imagen de arranque (el A/B del firmware), el vigilante que reinicia solo, el aviso en
 pantalla tras volver atrás y la orden para volver a mano.
 
+**Hecho, los programas Amiga, lo mínimo** (rama `paq-amiga`, 2026-12-11, lo pidió el usuario; S48, punto 7). `Paq`
+lee el índice `m68k-amigaos` de cada repositorio e instala lo suyo en `Packages:Amiga/<cajón>`, con su ficha, sus
+generaciones y su deshacer; la máquina de sus requisitos es la caja. Sale en el lanzador y se abre en la caja Amiga, que
+ve `Packages:Amiga`. Un guion de `Installer` aún no se ejecuta: se copia el cajón entero, como dice arriba para cuando
+falta el `Installer`. Queda fuera: la caja de instalación con captura, los `.lha`, las asignaciones y el arranque, y lo
+de cada persona. Cómo es, en `docs/referencia/servicios.md` ("Programas Amiga en Paq").
+
 ## Propuesta del 2026-12-02: DashOS como distribución
 
 Idea del usuario: instalar lo mínimo y completar el sistema desde Hangar, como una distribución de Linux; y que
