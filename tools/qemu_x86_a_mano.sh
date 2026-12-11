@@ -54,9 +54,15 @@ case "${VENTANA:-gtk}" in
 esac
 W=${PANTALLA%x*}
 H=${PANTALLA#*x}
+# La VGA de virtio-vga tiene 8 MB, y OVMF solo da los modos que caben (hasta 1920x1080): para más (los 2560x1440 de
+# las pruebas de uso, 2026-12-11), la VGA de siempre con 32 MB, que llega a 2560x1600 (DashOS usa la pantalla de UEFI).
+if [ "${GPU_X86:-virtio}" = virtio ] && [ $((W * H * 4)) -gt $((8 * 1024 * 1024)) ]; then
+    echo "qemu_x86_a_mano: ${PANTALLA} no cabe en la VGA de virtio-vga; con GPU_X86=vga" >&2
+    GPU_X86=vga
+fi
 case "${GPU_X86:-virtio}" in
     virtio) GPU="-vga none -device virtio-vga,xres=$W,yres=$H" ;;
-    vga) GPU="-vga std" ;;
+    vga) GPU="-vga none -device VGA,vgamem_mb=32" ;;
     *) echo "GPU_X86 tiene que ser virtio o vga" >&2; exit 1 ;;
 esac
 case "${SONIDO_X86:-hda}" in
