@@ -37,3 +37,8 @@ pub use fallo::Fallo;
 /// La arquitectura de los paquetes nativos (formato 2, sección 3): la de la máquina en que corre Paq. Las pruebas del
 /// PC (`cargo test`, en x86-64) hacen como si fuera ARM, que es lo que traen sus repositorios de prueba.
 pub const ARQUITECTURA: &str = if cfg!(all(target_arch = "x86_64", not(test))) { "x86_64-dashos" } else { "aarch64-dashos" };
+
+/// S48, punto 7 (S8, "Programas Amiga"): la arquitectura de los programas Amiga. Cada repositorio puede tener también
+/// su índice `<url>/m68k-amigaos/index.gz` (formato 2, sección 5: "DashOS lee también el índice `m68k-amigaos`"), y lo
+/// suyo va a `Packages:Amiga/<cajón>`, para la caja Amiga.
+pub const ARQ_AMIGA: &str = "m68k-amigaos";

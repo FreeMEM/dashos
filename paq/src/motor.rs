@@ -41,7 +41,7 @@ use crate::ficha::{Ficha, Fichero};
 use crate::generacion::{Generacion, Instalado, Motivo};
 use crate::indice::{self, Entrada, Indice};
 use crate::texto::{self, bonita, hueco};
-use crate::{ARQUITECTURA, Fallo, firma, gz, http, huella, tar};
+use crate::{ARQ_AMIGA, ARQUITECTURA, Fallo, firma, gz, http, huella, tar};
 
 /// El cajón de Paq en cada nivel: ningún paquete se puede llamar así.
 pub const CAJON_PAQ: &str = "Paq";
@@ -60,9 +60,29 @@ pub const ASIGNACIONES_DEL_SISTEMA: &[&str] = &[
     "ENVARC", "CLASSES", "REXX", "L", "KEYMAPS", "PRINTERS", "HELP", "ENV", "T", "Datos", "Data",
 ];
 
-/// Si `c` vale como cajón de un paquete: una sola parte, que no sea la de Paq ni un icono.
+/// S48, punto 7: el cajón de cada nivel donde van los programas Amiga (`Packages:Amiga/<cajón>`). Ningún paquete de
+/// DashOS se puede llamar así.
+pub const CAJON_AMIGA: &str = "Amiga";
+
+/// Si `c` vale como el cajón de un paquete tal como viene en él (`Install: drawer X`): una sola parte, que no sea la de
+/// Paq ni la de los programas Amiga ni un icono.
+fn parte_valida(c: &str) -> bool {
+    tar::ruta_valida(c)
+        && !c.contains('/')
+        && c.len() <= 64
+        && !c.eq_ignore_ascii_case(CAJON_PAQ)
+        && !c.eq_ignore_ascii_case(CAJON_AMIGA)
+        && !c.to_ascii_lowercase().ends_with(".info")
+}
+
+/// Si `c` vale como cajón de un paquete en su nivel: el suyo (`Saludo`) o, de un programa Amiga, `Amiga/<el suyo>`.
 pub fn cajon_valido(c: &str) -> bool {
-    tar::ruta_valida(c) && !c.contains('/') && c.len() <= 64 && !c.eq_ignore_ascii_case(CAJON_PAQ) && !c.to_ascii_lowercase().ends_with(".info")
+    parte_valida(c) || c.strip_prefix("Amiga/").is_some_and(parte_valida)
+}
+
+/// Si el cajón `c` (como en la ficha) es de un programa Amiga.
+pub fn es_amiga(c: &str) -> bool {
+    c.starts_with("Amiga/")
 }
 
 /// Si `n` vale como nombre de una asignación de paquete: lo de `dashos::asignaciones::nombre_valido` sin las del sistema.
@@ -310,12 +330,16 @@ pub fn reconciliar(d: &mut dyn Disco, nivel: &Nivel, e: &mut Estado) -> Result<u
         if d.mirar(&a).map_err(|x| de_disco(x, &a))?.is_some() {
             return Err(Fallo::Danado(trf(595, "there is a drawer {} that is not from Paq: move it away and try again", &[&a])));
         }
+        if es_amiga(&g.ficha.cajon) {
+            hacer(d, &nivel.en(CAJON_AMIGA))?;
+        }
         let de = nivel.hueco(n, v);
         d.renombrar(&de, &a).map_err(|x| de_disco(x, &de))?;
         e.almacen[i].en_uso = true;
         movidos += 1;
     }
     escribir_asignaciones(d, nivel, e)?;
+    escribir_programas_amiga(d, nivel, e)?;
     Ok(movidos)
 }
 
@@ -336,16 +360,55 @@ pub fn asignaciones(nivel: &Nivel, e: &Estado) -> String {
 }
 
 fn escribir_asignaciones(d: &mut dyn Disco, nivel: &Nivel, e: &Estado) -> Result<(), Fallo> {
-    let ruta = nivel.paq("Asignaciones");
-    let nuevo = asignaciones(nivel, e);
-    if leer_texto(d, &ruta)?.as_deref() == Some(nuevo.as_str()) {
+    reescribir(d, &nivel.paq("Asignaciones"), &asignaciones(nivel, e))
+}
+
+/// El fichero de los programas Amiga de los paquetes en uso (`Paq/Amiga`).
+pub const PROGRAMAS_AMIGA: &str = "Amiga";
+
+/// S48, punto 7: los programas Amiga de la generación en uso, para el lanzador (`Paq/Amiga`, como `SYS:Prefs/Menu/Amiga`:
+/// una ruta de dos por línea y, tras un tabulador, el nombre que se ve). El programa es su `Run` (relativo a donde se
+/// instaló); sin él, el fichero de su cajón que se llama como el cajón (`Amiga/Hola/Hola`), si lo hay. Sin ninguno, no
+/// sale: se abre desde su cajón.
+pub fn programas_amiga(nivel: &Nivel, e: &Estado) -> String {
+    let mut t = String::from("# Los programas Amiga de los paquetes en uso. Lo escribe Paq; lo lee el lanzador.\n");
+    for p in &e.generacion.paquetes {
+        let Some(g) = e.guardada(&p.nombre, &p.version) else { continue };
+        let Some(cajon) = g.ficha.cajon.strip_prefix("Amiga/") else { continue };
+        let run = g.manifiesto.run.trim();
+        let programa = if !run.is_empty() {
+            run.to_string()
+        } else if g.ficha.ficheros.iter().any(|f| f.ruta == format!("Amiga/{cajon}/{cajon}")) {
+            format!("{cajon}/{cajon}")
+        } else {
+            continue;
+        };
+        let visto = programa.rsplit('/').next().unwrap_or(cajon);
+        t += &format!("{}\t{}\n", nivel.en(&cajon_en_nivel(&programa, true)), visto);
+    }
+    t
+}
+
+fn escribir_programas_amiga(d: &mut dyn Disco, nivel: &Nivel, e: &Estado) -> Result<(), Fallo> {
+    let ruta = nivel.paq(PROGRAMAS_AMIGA);
+    let nuevo = programas_amiga(nivel, e);
+    // Sin programas Amiga nunca, sin fichero.
+    if !nuevo.contains('\t') && d.mirar(&ruta).map_err(|x| de_disco(x, &ruta))?.is_none() {
+        return Ok(());
+    }
+    reescribir(d, &ruta, &nuevo)
+}
+
+/// Pone `nuevo` en `ruta`, si cambia (lo de antes se borra y se guarda entero, de una vez).
+fn reescribir(d: &mut dyn Disco, ruta: &str, nuevo: &str) -> Result<(), Fallo> {
+    if leer_texto(d, ruta)?.as_deref() == Some(nuevo) {
         return Ok(());
     }
     match d.borrar(&ruta) {
         Ok(()) | Err(NO_EXISTE) => {}
-        Err(x) => return Err(de_disco(x, &ruta)),
+        Err(x) => return Err(de_disco(x, ruta)),
     }
-    d.guardar(&ruta, nuevo.as_bytes()).map_err(|x| de_disco(x, &ruta))
+    d.guardar(ruta, nuevo.as_bytes()).map_err(|x| de_disco(x, ruta))
 }
 
 /// Lo que se hizo al poner en orden un nivel (al empezar una transacción, o el servicio al arrancar).
@@ -406,9 +469,11 @@ pub fn abrir(d: &mut dyn Disco, nivel: &Nivel) {
 #[derive(Clone, Debug)]
 pub struct Fuente {
     pub repo: Repo,
-    /// `<url>/<arquitectura>` (`ARQUITECTURA`): de ahí cuelgan los paquetes.
+    /// `<url>/<arquitectura>` (`ARQUITECTURA`, o `ARQ_AMIGA`): de ahí cuelgan los paquetes.
     pub base: String,
     pub indice: Indice,
+    /// S48, punto 7: el índice `m68k-amigaos` del repositorio (lo suyo va a `Amiga/<cajón>`).
+    pub amiga: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -490,27 +555,59 @@ pub fn cargar_repos(d: &mut dyn Disco, vistas: &[(String, u64)]) -> Result<Repos
     }
     let hora = d.hora().filter(|h| *h >= texto::CREIBLE_DESDE);
     for r in rs.repos.clone() {
-        match cargar_indice(d, &r, &rs.claves, vistas, hora) {
-            Ok(f) => {
+        let mut nativos: Vec<String> = Vec::new();
+        match cargar_indice(d, &r, &rs.claves, vistas, hora, false) {
+            Ok(Some(f)) => {
                 rs.series.push((r.nombre.clone(), f.indice.serie));
+                nativos = f.indice.entradas.iter().map(|x| x.nombre.clone()).collect();
                 rs.fuentes.push(f);
             }
+            Ok(None) => {}
             Err(por) => rs.malos.push((r.nombre.clone(), por)),
+        }
+        // S48, punto 7: y su índice de programas Amiga, si lo tiene (sin él, nada que decir). Un nombre que el
+        // repositorio tiene también en DashOS se queda con el de DashOS: dentro de un repositorio, un nombre es uno.
+        match cargar_indice(d, &r, &rs.claves, vistas, hora, true) {
+            Ok(Some(mut f)) => {
+                let antes = f.indice.entradas.len();
+                f.indice.entradas.retain(|x| !nativos.contains(&x.nombre));
+                if f.indice.entradas.len() < antes {
+                    rs.avisos.push(trf(2167, "{} has {} Amiga programs with the name of one of its DashOS packages: they are not used", &[&r.nombre, &(antes - f.indice.entradas.len())]));
+                }
+                rs.series.push((serie_amiga(&r.nombre), f.indice.serie));
+                rs.fuentes.push(f);
+            }
+            Ok(None) => {}
+            Err(por) => rs.malos.push((format!("{} ({})", r.nombre, ARQ_AMIGA), por)),
         }
     }
     Ok(rs)
 }
 
-fn cargar_indice(d: &mut dyn Disco, r: &Repo, claves: &[Clave], vistas: &[(String, u64)], hora: Option<u64>) -> Result<Fuente, String> {
+/// La clave de la serie vista del índice Amiga de un repositorio (formato 2: "por repositorio y arquitectura").
+fn serie_amiga(repo: &str) -> String {
+    format!("{repo}/{ARQ_AMIGA}")
+}
+
+/// El índice de `r` de DashOS o, con `amiga`, el de los programas Amiga. `Ok(None)` si el de los programas Amiga no
+/// está (el repositorio no tiene).
+fn cargar_indice(d: &mut dyn Disco, r: &Repo, claves: &[Clave], vistas: &[(String, u64)], hora: Option<u64>, amiga: bool) -> Result<Option<Fuente>, String> {
     let de_red = de_la_red(&r.url)?;
-    let base = unir(&r.url, ARQUITECTURA);
+    let arq = if amiga { ARQ_AMIGA } else { ARQUITECTURA };
+    let base = unir(&r.url, arq);
     let ruta = unir(&base, "index.gz");
     let (datos, sig) = if de_red {
-        let datos = d.bajar(&ruta, MAX_INDICE_GZ).map_err(|e| trf(599, "its index cannot be downloaded ({}: {})", &[&ruta, &e]))?;
+        let datos = match d.bajar(&ruta, MAX_INDICE_GZ) {
+            Err(http::Error::Estado(404)) if amiga => return Ok(None),
+            x => x.map_err(|e| trf(599, "its index cannot be downloaded ({}: {})", &[&ruta, &e]))?,
+        };
         let sig = d.bajar(&format!("{ruta}.sig"), firma::MAX_SIG).map_err(|e| trf(600, "the signature of its index cannot be downloaded ({})", &[&e]))?;
         (datos, sig)
     } else {
-        let datos = d.leer(&ruta, MAX_INDICE_GZ).map_err(|e| trf(601, "its index cannot be read ({}: error {})", &[&ruta, &e]))?;
+        let datos = match d.leer(&ruta, MAX_INDICE_GZ) {
+            Err(NO_EXISTE) if amiga => return Ok(None),
+            x => x.map_err(|e| trf(601, "its index cannot be read ({}: error {})", &[&ruta, &e]))?,
+        };
         let sig = d.leer(&format!("{ruta}.sig"), firma::MAX_SIG).map_err(|_| tr(602, "its index has no signature").to_string())?;
         (datos, sig)
     };
@@ -528,10 +625,11 @@ fn cargar_indice(d: &mut dyn Disco, r: &Repo, claves: &[Clave], vistas: &[(Strin
     if ix.repo != r.nombre {
         return Err(trf(608, "its index says it is from another repository ({})", &[&ix.repo]));
     }
-    if ix.arquitectura != ARQUITECTURA {
+    if ix.arquitectura != arq {
         return Err(trf(609, "its index is for another architecture ({})", &[&ix.arquitectura]));
     }
-    if let Some((_, vista)) = vistas.iter().find(|(x, _)| *x == r.nombre)
+    let clave_serie = if amiga { serie_amiga(&r.nombre) } else { r.nombre.clone() };
+    if let Some((_, vista)) = vistas.iter().find(|(x, _)| *x == clave_serie)
         && ix.serie < *vista
     {
         return Err(trf(610, "its index is older than the last one seen (serial {} < {})", &[&ix.serie, &vista]));
@@ -541,24 +639,32 @@ fn cargar_indice(d: &mut dyn Disco, r: &Repo, claves: &[Clave], vistas: &[(Strin
     {
         return Err(trf(611, "its index expired on {}", &[&texto::fecha_corta(c)]));
     }
-    Ok(Fuente { repo: r.clone(), base, indice: ix })
+    Ok(Some(Fuente { repo: r.clone(), base, indice: ix, amiga }))
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Planes.
 
-fn cajon_de_install(install: &str) -> Option<&str> {
+/// El cajón de un paquete tal como viene en él, de su `Install`: `drawer X`; de un programa Amiga, también `installer
+/// X/guion` (S8: sin el `Installer`, que Paq aún no ejecuta, se copia el cajón entero).
+fn cajon_de_install(install: &str, amiga: bool) -> Option<&str> {
     let mut p = install.split_whitespace();
     match (p.next(), p.next(), p.next()) {
-        (Some("drawer"), Some(c), None) if cajon_valido(c) => Some(c),
+        (Some("drawer"), Some(c), None) if parte_valida(c) => Some(c),
+        (Some("installer"), Some(g), None) if amiga && tar::ruta_valida(g) => g.split('/').next().filter(|c| parte_valida(c) && *c != g),
         _ => None,
     }
 }
 
+/// Dónde se ve en su nivel el cajón `c` de un paquete: igual, o, de un programa Amiga, en `Amiga/`.
+fn cajon_en_nivel(c: &str, amiga: bool) -> String {
+    if amiga { unir(CAJON_AMIGA, c) } else { c.to_string() }
+}
+
 fn paquete_de_entrada(f: &Fuente, e: &Entrada, nivel: &Nivel) -> Paquete {
     let mut ficheros = Vec::new();
-    if let Some(c) = cajon_de_install(&e.install) {
-        ficheros.push(nivel.en(c));
+    if let Some(c) = cajon_de_install(&e.install, f.amiga) {
+        ficheros.push(nivel.en(&cajon_en_nivel(c, f.amiga)));
     }
     for (n, _) in &e.asignaciones {
         ficheros.push(format!("assign:{}", n.trim_end_matches(':')));
@@ -623,7 +729,10 @@ pub fn en_llano(x: &str) -> String {
 fn caso_de(e: &Estado, rs: &Repos, maquina: &Maquina) -> Caso {
     let mut c = Caso { maquina: maquina.clone(), ..Default::default() };
     for f in &rs.fuentes {
-        c.repos.push(resolutor::Repo { nombre: f.repo.nombre.clone(), prioridad: f.repo.prioridad, protegido: f.repo.protegido });
+        // Un repositorio con programas Amiga tiene dos índices: para el resolutor, uno solo.
+        if !c.repos.iter().any(|r| r.nombre == f.repo.nombre) {
+            c.repos.push(resolutor::Repo { nombre: f.repo.nombre.clone(), prioridad: f.repo.prioridad, protegido: f.repo.protegido });
+        }
         for x in &f.indice.entradas {
             c.entradas.push(resolutor::Entrada {
                 repo: f.repo.nombre.clone(),
@@ -932,6 +1041,11 @@ fn comprobar_plan(e: &Estado, rs: &Repos, nivel: &Nivel, maquina: &Maquina, camb
                     Some(g) => paquete_de_guardada(g, nivel),
                     None => {
                         let (f, x) = rs.entrada(c.nombre(), v, repo).ok_or_else(|| Fallo::NoEsta(trf(636, "{} {} (from {})", &[&c.nombre(), &bonita(v), &repo])))?;
+                        // S48, punto 7: los programas Amiga, de momento solo para todos (la caja de cada persona
+                        // aún no ve su `Home:Packages`).
+                        if f.amiga && nivel.raiz != Nivel::de_todos().raiz {
+                            return Err(Fallo::AunNo(tr(2168, "install Amiga programs just for you").into()));
+                        }
                         paquete_de_entrada(f, x, nivel)
                     }
                 };
@@ -1042,6 +1156,10 @@ fn traer(d: &mut dyn Disco, nivel: &Nivel, f: &Fuente, x: &Entrada) -> Result<Gu
     let n = x.nombre.clone();
     let malo = |por: String| Fallo::Paquete(n.clone(), por);
     let datos = bajar(d, f, x)?;
+    // Los de Aminet vienen en `.lha` (formato 2, sección 1); Paq aún solo abre su `tar.gz`.
+    if datos.len() > 7 && datos[2] == b'-' && datos[3] == b'l' && datos[6] == b'-' {
+        return Err(Fallo::AunNo(tr(2169, "open packages in .lha (Aminet's)").into()));
+    }
     let tope = if x.instalado > 0 { (x.instalado as usize).saturating_add(1 << 20).min(MAX_PAQUETE) } else { MAX_PAQUETE };
     let t = gz::descomprimir(&datos, tope.saturating_mul(2).min(MAX_PAQUETE)).map_err(|_| malo(tr(642, "its gzip is damaged or too big").into()))?;
     let es = tar::leer(&t, tope as u64).map_err(|m| malo(m.to_string()))?;
@@ -1055,19 +1173,27 @@ fn traer(d: &mut dyn Disco, nivel: &Nivel, f: &Fuente, x: &Entrada) -> Result<Gu
     if m.nombre != x.nombre || m.version.as_ref() != Some(&x.version) {
         return Err(malo(tr(647, "its manifest gives another name or version than the index").into()));
     }
-    if !m.arquitecturas.iter().any(|a| a == ARQUITECTURA || a == "generic") {
-        return Err(malo(trf(648, "it is not for {}", &[&ARQUITECTURA])));
+    let arq = if f.amiga { ARQ_AMIGA } else { ARQUITECTURA };
+    if !m.arquitecturas.iter().any(|a| a == arq || a == "generic") {
+        return Err(malo(trf(648, "it is not for {}", &[&arq])));
     }
     let install = m.install.trim();
-    if install.starts_with("system") || install.starts_with("installer") {
+    if install.starts_with("system") || (install.starts_with("installer") && !f.amiga) {
         return Err(Fallo::AunNo(trf(649, "install \"{}\" packages (only \"drawer\")", &[&install])));
     }
-    let cajon = cajon_de_install(install).ok_or_else(|| malo(trf(650, "it does not say which drawer it goes in (Install: drawer Name), or the drawer is not valid: \"{}\"", &[&install])))?;
-    if cajon_de_install(&x.install) != Some(cajon) {
+    let cajon = cajon_de_install(install, f.amiga).ok_or_else(|| malo(trf(650, "it does not say which drawer it goes in (Install: drawer Name), or the drawer is not valid: \"{}\"", &[&install])))?;
+    if cajon_de_install(&x.install, f.amiga) != Some(cajon) {
         return Err(malo(tr(651, "its drawer is not the one the index says").into()));
     }
     if !m.variantes.is_empty() {
         return Err(Fallo::AunNo(tr(652, "install packages with variants (Variant:)").into()));
+    }
+    // S48, punto 7: un programa Amiga, de momento sin asignaciones ni arranque (las de la caja, por hacer).
+    if f.amiga && (!m.assigns.is_empty() || !m.startup.is_empty()) {
+        return Err(Fallo::AunNo(tr(2170, "install Amiga programs with assigns or startup lines").into()));
+    }
+    if f.amiga && !m.run.is_empty() && !dentro_de(m.run.trim(), cajon) {
+        return Err(malo(trf(2171, "its Run does not lead to its drawer ({})", &[&m.run])));
     }
     for (a, c) in &m.assigns {
         let a = a.trim_end_matches(':');
@@ -1118,7 +1244,7 @@ fn traer(d: &mut dyn Disco, nivel: &Nivel, f: &Fuente, x: &Entrada) -> Result<Gu
         } else {
             let b = &t[en.datos.clone()];
             d.escribir(&r, b, en.modo).map_err(|e| de_disco(e, &r))?;
-            ficheros.push(Fichero { crc: huella::crc32(b), tamano: b.len() as u64, ruta: en.ruta.clone() });
+            ficheros.push(Fichero { crc: huella::crc32(b), tamano: b.len() as u64, ruta: cajon_en_nivel(&en.ruta, f.amiga) });
         }
     }
     let final_ = unir(&dir_paquete, &h);
@@ -1130,7 +1256,7 @@ fn traer(d: &mut dyn Disco, nivel: &Nivel, f: &Fuente, x: &Entrada) -> Result<Gu
         id: x.id.clone(),
         sha256: x.sha256,
         fecha: d.hora().filter(|h| *h >= texto::CREIBLE_DESDE),
-        cajon: cajon.to_string(),
+        cajon: cajon_en_nivel(cajon, f.amiga),
         manifiesto: texto::suma(&readme),
         ficheros,
     };

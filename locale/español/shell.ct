@@ -2534,3 +2534,18 @@ Origen: Flathub, en la caja Linux (Flatpak). Instalado: {}.
 MSG_2166
 Un programa de Flathub de la caja Linux.
 ; A Flathub program of the Linux box.
+MSG_2167
+{} tiene {} programas Amiga con el nombre de uno de sus paquetes de DashOS: no se usan
+; {} has {} Amiga programs with the name of one of its DashOS packages: they are not used
+MSG_2168
+instalar programas Amiga solo para ti
+; install Amiga programs just for you
+MSG_2169
+abrir paquetes en .lha (los de Aminet)
+; open packages in .lha (Aminet's)
+MSG_2170
+instalar programas Amiga con asignaciones o líneas de arranque
+; install Amiga programs with assigns or startup lines
+MSG_2171
+su Run no lleva a su cajón ({})
+; its Run does not lead to its drawer ({})

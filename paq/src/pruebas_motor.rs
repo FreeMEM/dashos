@@ -33,12 +33,21 @@ fn paquete(nombre: &'static str, version: &'static str, cajon: &'static str, cam
 }
 
 fn readme(h: &Hecho) -> String {
-    format!("Format: 2\nName: {}\nVersion: {}\nArchitecture: aarch64-dashos\nInstall: drawer {}\nShort: prueba\n{}\nUn paquete de prueba.\n", h.nombre, h.version, h.cajon, h.campos)
+    readme_de(h, "aarch64-dashos")
+}
+
+fn readme_de(h: &Hecho, arq: &str) -> String {
+    let install = if h.campos.contains("Install:") { String::new() } else { format!("Install: drawer {}\n", h.cajon) };
+    format!("Format: 2\nName: {}\nVersion: {}\nArchitecture: {arq}\n{install}Short: prueba\n{}\nUn paquete de prueba.\n", h.nombre, h.version, h.campos)
 }
 
 fn archivo(h: &Hecho) -> Vec<u8> {
+    archivo_de(h, "aarch64-dashos")
+}
+
+fn archivo_de(h: &Hecho, arq: &str) -> Vec<u8> {
     let tar = h.tar_a_mano.clone().unwrap_or_else(|| {
-        let r = readme(h);
+        let r = readme_de(h, arq);
         let mut es: Vec<(&str, bool, u16, &[u8])> = vec![(h.cajon, true, 0o755, b"")];
         for (ruta, b) in &h.ficheros {
             es.push((ruta, false, 0o755, b));
@@ -725,4 +734,143 @@ fn copias_por_http() {
     assert_eq!(Paq::nuevo().instalar(&mut m, &["letras"]), Ok(1));
     assert_eq!(leeme(&m, "Letras"), "letras 1.0\n");
     assert_eq!(m.red.as_ref().unwrap().pedidas, ["espejo.example:80/no.paq", "espejo.example:80/letras-1.0.paq"]);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// S48, punto 7: los programas Amiga (el índice `m68k-amigaos` de cada repositorio, a `Packages:Amiga/<cajón>`).
+
+/// Pone en el repositorio de `m` su índice de programas Amiga, con los paquetes `ps` (su `Install` es el del índice;
+/// el del manifiesto sale de `campos` si lo dice, y si no `drawer <cajón>`).
+fn repositorio_amiga(m: &mut Memoria, serie: u64, ps: &[Hecho]) {
+    let mut ix = format!("PKG-INDEX 2\nRepository: prueba\nArchitecture: m68k-amigaos\nSerial: {serie}\nExpires: 2030-01-01T00:00:00Z\n");
+    for (i, h) in ps.iter().enumerate() {
+        let a = archivo_de(h, "m68k-amigaos");
+        let fichero = format!("{}-{}.paq", h.nombre, h.version);
+        m.poner(&format!("{REPO}/m68k-amigaos/{fichero}"), Some(&a));
+        let install = h.campos.lines().find_map(|l| l.strip_prefix("Install: ")).map_or(format!("drawer {}", h.cajon), |x| x.to_string());
+        ix += &format!(
+            "\nName: {}\nVersion: {}\nId: {}\nUrl: {fichero}\nSize: {}\nSha256: {}\nInstall: {install}\nShort: {} de Amiga\n",
+            h.nombre,
+            h.version,
+            100 + i,
+            a.len(),
+            huella::hex(&huella::sha256(&a)),
+            h.nombre
+        );
+    }
+    let gz = gz::sin_comprimir(ix.as_bytes());
+    m.poner(&format!("{REPO}/m68k-amigaos/index.gz.sig"), Some(firmar(&clave(1), firma::INDICE, &gz).as_bytes()));
+    m.poner(&format!("{REPO}/m68k-amigaos/index.gz"), Some(&gz));
+}
+
+/// Un programa Amiga de prueba: su cajón con el programa (`<cajón>/<cajón>`, un hunk de mentira) y un LEEME.
+fn amiga(nombre: &'static str, cajon: &'static str, campos: &'static str) -> Hecho {
+    Hecho {
+        nombre,
+        version: "1.0",
+        cajon,
+        campos,
+        ficheros: vec![(format!("{cajon}/{cajon}"), vec![0, 0, 3, 0xf3, 0, 0, 0, 0]), (format!("{cajon}/LEEME"), format!("{nombre} de Amiga\n").into_bytes())],
+        tar_a_mano: None,
+    }
+}
+
+fn texto_de(m: &Memoria, ruta: &str) -> String {
+    String::from_utf8(m.ver(ruta).unwrap().datos.clone()).unwrap()
+}
+
+#[test]
+fn amiga_instalar_lanzador_y_quitar() {
+    let mut m = disco();
+    repositorio_amiga(&mut m, 3, &[amiga("hola68k", "Hola", ""), amiga("otro68k", "Otro", "Run: Otro/LEEME")]);
+    let rs = cargar_repos(&mut m, &[]).unwrap();
+    assert!(rs.malos.is_empty(), "{:?}", rs.malos);
+    assert_eq!(rs.fuentes.iter().filter(|f| f.amiga).count(), 1);
+    assert!(rs.series.contains(&("prueba/m68k-amigaos".to_string(), 3)), "{:?}", rs.series);
+    let p = Paq::nuevo();
+    assert_eq!(p.instalar(&mut m, &["hola68k"]), Ok(1));
+    assert_eq!(a_la_vista(&mut m), ["Amiga"]);
+    assert_eq!(texto_de(&m, "Packages:Amiga/Hola/LEEME"), "hola68k de Amiga\n");
+    let e = cargar(&mut m, &p.nivel).unwrap();
+    let g = e.guardada("hola68k", &texto::leer_version("1.0-1").unwrap()).unwrap();
+    assert_eq!(g.ficha.cajon, "Amiga/Hola");
+    assert!(g.ficha.ficheros.iter().any(|f| f.ruta == "Amiga/Hola/Hola"), "{:?}", g.ficha.ficheros);
+    // Para el lanzador: el que se llama como su cajón.
+    let lista = texto_de(&m, "Packages:Paq/Amiga");
+    assert!(lista.ends_with("\nPackages:Amiga/Hola/Hola\tHola\n"), "{lista}");
+    // Las series: también la del índice Amiga.
+    assert!(leer_series(&mut m, &p.nivel).contains(&("prueba/m68k-amigaos".to_string(), 3)));
+    // Con `Run`, ese.
+    assert_eq!(p.instalar(&mut m, &["otro68k"]), Ok(2));
+    let lista = texto_de(&m, "Packages:Paq/Amiga");
+    assert!(lista.contains("Packages:Amiga/Otro/LEEME\tLEEME\n"), "{lista}");
+    // Quitar: fuera de la vista y del lanzador.
+    let nivel = p.nivel.clone();
+    p.hacer(&mut m, |e, _| Ok((plan_quitar(e, &nivel, &["hola68k".into(), "otro68k".into()])?, "Quitar".into()))).unwrap();
+    assert!(m.ver("Packages:Amiga/Hola").is_none());
+    assert!(!texto_de(&m, "Packages:Paq/Amiga").contains('\t'));
+}
+
+#[test]
+fn amiga_lo_que_aun_no_y_lo_hostil() {
+    let mut m = disco();
+    repositorio_amiga(
+        &mut m,
+        1,
+        &[
+            amiga("asigna68k", "Asigna", "Assigns: ASIGNA: Asigna"),
+            amiga("guion68k", "Guion", "Install: installer Guion/Instalar"),
+            amiga("saludo", "Saludo", ""),
+            amiga("fuera68k", "Fuera", "Run: Otro/Fuera"),
+        ],
+    );
+    let rs = cargar_repos(&mut m, &[]).unwrap();
+    // Un nombre que el repositorio tiene en DashOS: el de DashOS, y se avisa.
+    assert!(rs.avisos.iter().any(|a| a.contains("Amiga programs with the name")), "{:?}", rs.avisos);
+    assert!(rs.entradas().filter(|(f, x)| f.amiga && x.nombre == "saludo").count() == 0);
+    let p = Paq::nuevo();
+    assert!(matches!(p.instalar(&mut m, &["asigna68k"]), Err(Fallo::AunNo(_))));
+    assert!(matches!(&p.instalar(&mut m, &["fuera68k"]), Err(Fallo::Paquete(_, por)) if por.contains("Run")));
+    // Con guion de `Installer`: se copia el cajón entero (S8).
+    assert_eq!(p.instalar(&mut m, &["guion68k"]), Ok(1));
+    assert_eq!(texto_de(&m, "Packages:Amiga/Guion/LEEME"), "guion68k de Amiga\n");
+    // Solo para una persona, aún no.
+    let casa = Paq { nivel: Nivel::del_usuario() };
+    let mut m2 = Memoria::nueva(&["SYS:", "Home:"]);
+    m2.solo_leer.push("SYS:".into());
+    repositorio(&mut m2, &clave(1), 5, &normales());
+    repositorio_amiga(&mut m2, 1, &[amiga("hola68k", "Hola", "")]);
+    assert!(matches!(casa.instalar(&mut m2, &["hola68k"]), Err(Fallo::AunNo(_))));
+    // Un paquete de DashOS no puede ocupar el cajón de los programas Amiga.
+    assert!(!cajon_valido("Amiga") && !cajon_valido("amiga") && cajon_valido("Amiga/Hola") && !cajon_valido("Amiga/Paq"));
+    assert_eq!(cajon_de_install("drawer Amiga", false), None);
+}
+
+#[test]
+fn amiga_mal_hecho() {
+    // Un manifiesto que dice DashOS en el índice Amiga, y un `.lha`.
+    let mut m = disco();
+    repositorio_amiga(&mut m, 1, &[amiga("hola68k", "Hola", ""), amiga("lha68k", "Lha", "")]);
+    let a = archivo_de(&amiga("hola68k", "Hola", ""), "aarch64-dashos");
+    let mut lha = vec![0x20, 0x00];
+    lha.extend_from_slice(b"-lh5-");
+    lha.extend_from_slice(&[0; 40]);
+    let mut ix = String::from("PKG-INDEX 2\nRepository: prueba\nArchitecture: m68k-amigaos\nSerial: 2\n");
+    for (n, c, b) in [("hola68k", "Hola", &a), ("lha68k", "Lha", &lha)] {
+        m.poner(&format!("{REPO}/m68k-amigaos/{n}.paq"), Some(b));
+        ix += &format!("\nName: {n}\nVersion: 1.0\nId: 9{}\nUrl: {n}.paq\nSize: {}\nSha256: {}\nInstall: drawer {c}\n", b.len(), b.len(), huella::hex(&huella::sha256(b)));
+    }
+    let gz = gz::sin_comprimir(ix.as_bytes());
+    m.poner(&format!("{REPO}/m68k-amigaos/index.gz.sig"), Some(firmar(&clave(1), firma::INDICE, &gz).as_bytes()));
+    m.poner(&format!("{REPO}/m68k-amigaos/index.gz"), Some(&gz));
+    let p = Paq::nuevo();
+    assert!(matches!(&p.instalar(&mut m, &["hola68k"]), Err(Fallo::Paquete(_, por)) if por.contains("m68k-amigaos")), "{:?}", p.instalar(&mut m, &["hola68k"]));
+    assert!(matches!(p.instalar(&mut m, &["lha68k"]), Err(Fallo::AunNo(_))));
+    assert!(m.ver("Packages:Amiga").is_none());
+    // Un índice Amiga mal firmado no se usa, y el de DashOS sigue.
+    m.poner(&format!("{REPO}/m68k-amigaos/index.gz.sig"), Some(firmar(&clave(2), firma::INDICE, &gz).as_bytes()));
+    let rs = cargar_repos(&mut m, &[]).unwrap();
+    assert_eq!(rs.malos.len(), 1);
+    assert_eq!(rs.malos[0].0, "prueba (m68k-amigaos)");
+    assert_eq!(p.instalar(&mut m, &["letras"]), Ok(1));
 }
