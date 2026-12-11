@@ -1,0 +1,9 @@
+# S48: lo que tiene que decir la serie en `make -C kernel prueba-hangar-x86` (Hangar, la cara gráfica de Paq). Una
+# línea por cosa; cada una, tal cual, en alguna línea de la serie.
+[hangar] ventana en pantalla
+[hangar] buscar "titan": 1 filas: titanforce
+[hangar] pide: paq install titanforce
+[hangar] paq: Done: generation 1 of Packages:.
+(código 0)
+[hangar] instalado "titan": 1 filas: titanforce
+[paq] tanda de Hangar

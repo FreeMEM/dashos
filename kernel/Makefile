@@ -1389,6 +1389,34 @@ prueba-paq-red-x86: x86-uso-imagen $(DISCO_X86)
 	@if grep -n "is not used\|Error:\|MAL" $(PAQ_RED)/guion/serie.txt | grep "\[shell\]\|\[paq\]"; then echo "MAL: avisos o errores de Paq"; exit 1; fi
 	@echo "prueba-paq-red-x86: bien"
 
+# S48 (lo pidió el usuario): Hangar, la cara gráfica de Paq, en la imagen de usar de x86, con el repositorio `local` de
+# `prueba-paq-red-x86` (titanforce, servido desde el PC) y el de Hangar por la red. Entra Ana, abre Hangar desde el
+# lanzador (la primera vez, `sesiones` pregunta si puede usar la red: siempre), busca "titan", lo instala para todos (la
+# contraseña de Ana en la ventana del sistema) y mira "Instalado" y "Actualizaciones". Capturas en cada paso; lo
+# esperado, en pruebas/hangar_x86.txt; la serie y las capturas, en target/hangar/guion/ (y en HANGAR_CAPTURAS, si se da).
+HANGAR := target/hangar
+HANGAR_PASOS := entrar "lanza Hangar" "pregunta 60" "hasta \[hangar\] leído en 180" "espera 2" "captura 1-abierto" \
+	"pulsa hangar buscar" "teclea titan" "hasta \[hangar\] buscar .titan.: 20" "espera 2" "captura 2-ficha" \
+	"pulsa hangar instalar" "tanda 120 clave de Ana" "espera 3" "captura 3-instalando" \
+	"hasta \[hangar\] hecho: 300" "hasta \[hangar\] leído en 120" "espera 2" "captura 4-instalado" \
+	"pulsa hangar instalado-vista" "hasta \[hangar\] instalado 20" "espera 2" "captura 5-vista-instalado" \
+	"pulsa hangar actualizaciones-vista" "hasta \[hangar\] actualizaciones 20" "espera 2" "captura 6-vista-actualizaciones" apagar
+prueba-hangar-x86: x86-uso-imagen $(DISCO_X86)
+	@test -f "$(TITANFORCE_X86)" || { echo "Falta $(TITANFORCE_X86) (el paquete de x86 de titanforce)"; exit 1; }
+	mkdir -p $(HANGAR)/guion
+	rm -f $(HANGAR)/guion/guion.txt $(HANGAR)/guion/serie.txt $(HANGAR)/guion/*.png
+	DASHOS_ARQ=x86_64 python3 ../tools/repo_paq.py servir $(HANGAR)/repo $(TITANFORCE_X86)
+	PUERTO=$$(python3 -I -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])"); \
+	python3 -I -m http.server $$PUERTO --bind 127.0.0.1 --directory $(HANGAR)/repo > $(HANGAR)/http.log 2>&1 & SERVIDOR=$$!; \
+	DASHOS_ARQ=x86_64 DASHOS_DISCO=uso DASHOS_DISCO_MAS_KB=49152 DASHOS_PAQ_LOCAL=http://10.0.2.2:$$PUERTO python3 ../tools/disco_archivos.py $(HANGAR)/disco.img $(DASHFS_AR) && \
+	DISCO=$(abspath $(HANGAR)/disco.img) python3 ../tools/guion_caja_x86.py $(HANGAR)/guion $(HANGAR_PASOS); \
+	R=$$?; kill $$SERVIDOR; exit $$R
+	@if [ -n "$(HANGAR_CAPTURAS)" ]; then mkdir -p "$(HANGAR_CAPTURAS)" && cp $(HANGAR)/guion/*.png "$(HANGAR_CAPTURAS)/"; fi
+	@grep -v '^#' pruebas/hangar_x86.txt | grep -v '^$$' | while IFS= read -r l; do \
+		grep -qF -- "$$l" $(HANGAR)/guion/serie.txt || { echo "FALTA: $$l"; exit 1; }; done
+	@if grep -n "Error:\|MAL" $(HANGAR)/guion/serie.txt | grep "\[hangar\]\|\[paq\]"; then echo "MAL: errores de Paq"; exit 1; fi
+	@echo "prueba-hangar-x86: bien"
+
 # Paq-sistema (S8, S14; `make -C kernel prueba-sistema-x86`): la imagen de SYS: firmada, de punta a punta, en la imagen
 # de usar de x86, con el mismo disco en cinco arranques seguidos (`tools/guion_caja_x86.py`; entre uno y otro, el disco
 # que dejó el anterior). El disco lleva la imagen 1 (`tools/imagen_sys.py`, con la clave de pruebas de la imagen) y un

@@ -22,6 +22,9 @@ haya compilado `make -C kernel x86-uso-imagen target/nvme-x86.img`, y sigue los 
     sys                        abre el explorador en SYS: (doble clic en su disco del Workbench)
     cosa NOMBRE [uno]          doble clic (o uno) en NOMBRE del explorador (lo que dice de sus sitios)
     shell                      abre el Shell desde el lanzador de la barra ("shell" e Intro) y le da el teclado
+    lanza NOMBRE               abre un programa desde el lanzador de la barra (su nombre e Intro) y espera su ventana
+    pulsa PROGRAMA COSA        un clic en COSA de la ventana de PROGRAMA: lo que dice "[programa] sitios: COSA en (x, y)"
+                               más dónde puso el compositor su ventana (Hangar lo dice así)
     pregunta SEG               espera, como mucho SEG segundos, una pregunta de permisos de `guardian` y dice que
                                sí o siempre, con la tecla de su idioma (S53: Mayús+Y "Yes" o Mayús+A "Always" en
                                inglés; Mayús+S en castellano)
@@ -277,6 +280,39 @@ try:
                 time.sleep(0.05)
                 clic(*sitio)
             apuntar(f"clic en {a[0]} del explorador, en {sitio}")
+        elif o == "lanza":
+            # Como "shell", con otro nombre: el lanzador de la barra, el nombre e Intro; espera su ventana.
+            bb = hasta(r"\[barra\] botones: lanzador en \((\d+), (\d+)\)", 60)
+            if not bb:
+                continue
+            abiertos = texto().count("[barra] lanzador abierto")
+            time.sleep(1)
+            clic(int(bb[-1][0]), int(bb[-1][1]))
+            fin = time.time() + 10
+            while time.time() < fin and texto().count("[barra] lanzador abierto") <= abiertos:
+                time.sleep(0.25)
+            time.sleep(0.5)
+            desde = len(texto())
+            teclear(a[0].lower())
+            hasta(r'\[barra\] busca "%s": ' % re.escape(a[0].lower()), 15, desde)
+            time.sleep(0.5)
+            tecla("ret")
+            if hasta(r"\[compositor\] ventana de %s en" % re.escape(a[0]), 60, desde):
+                apuntar(f"{a[0]}, abierto")
+            else:
+                apuntar(f"{a[0]} no abre su ventana")
+        elif o == "pulsa":
+            # Un clic en una cosa de la ventana de un programa (lo que dice de sus sitios, sobre su ventana).
+            prog, cosa = a[0], a[1]
+            sitios = re.findall(r"\[%s\] sitios: ([^\n]*)" % re.escape(prog.lower()), texto())
+            m = re.search(r"(?:^|; )%s en \((-?\d+), (-?\d+)\)" % re.escape(cosa), sitios[-1]) if sitios else None
+            w = re.findall(r"\[compositor\] ventana de %s en \((-?\d+), (-?\d+)\)" % re.escape(prog), texto(), re.I)
+            if not m or not w:
+                apuntar(f"{prog} no dice dónde está {cosa}")
+                continue
+            x, y = int(w[-1][0]) + int(m.group(1)), int(w[-1][1]) + int(m.group(2))
+            clic(x, y)
+            apuntar(f"clic en {cosa} de {prog}, en ({x}, {y})")
         elif o == "shell":
             # Como `tools/guion_shell.py`: el botón del lanzador de la barra, "shell" e Intro; un clic en su título.
             for vez in range(3):
