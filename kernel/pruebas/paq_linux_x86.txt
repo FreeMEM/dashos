@@ -1,0 +1,21 @@
+# prueba-paq-linux-x86 (S48): lo que tiene que salir por la serie en cada arranque, "N|línea"; con "!" delante, lo que no.
+# Sin versiones: Arch y Flathub las cambian. Necesita Internet.
+1|Searching in the Linux box (Arch and Flathub)...
+1|(Arch): An arbitrary precision calculator language
+1|(Flathub): Calculator
+1|  1. Install io.github.nokse22.minitext (Flathub)
+1|Done: io.github.nokse22.minitext 
+1|  1. Install cowsay (Arch)
+1|Done: cowsay 
+1|Linux (Flathub, in the Linux box): 1
+1|Snapshot of the Linux box taken on
+1|Done: Arch is up to date.
+1|Done: the Flathub programs are up to date.
+1|Done: sl 
+1|Done: the Linux box is running, so it goes back the next time DashOS starts.
+1|![shell] Error
+2|la caja vuelve a su instantánea, como se pidió
+2|Arch tiene 3 paquetes instalados a petición, y Flathub 1 programas
+2|  cowsay 
+2|  io.github.nokse22.minitext 
+2|!  sl 

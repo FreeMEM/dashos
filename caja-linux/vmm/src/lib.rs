@@ -29,6 +29,8 @@ pub mod arranque;
 pub mod disposicion;
 pub mod dominio;
 pub mod fdt;
+/// S29 y S48: la instantánea del disco de la caja Linux (copia de lo viejo al escribir), que Linux no ve.
+pub mod instantanea;
 pub mod gic;
 pub mod maquina;
 pub mod memoria;

@@ -210,7 +210,7 @@ MSG_69
 No se vuelve a enseñar. Intro: ya lo he apuntado.
 ; It is not shown again. Enter: I have written it down.
 MSG_70
-{} pide cambiar tu contraseña. Lo que hay en tu Home: no cambia.
+en la caja Linux, con Arch (pacman): instalar y quitar; con upgrade y rollback, solo la caja
 ; {} asks to change your password. What is in your Home: does not change.
 MSG_71
 Tu frase: \"{}\"
@@ -246,7 +246,7 @@ MSG_81
 el bloque de arranque de una imagen de disco
 ; the boot block of a disk image
 MSG_82
-algo protegido
+con --linux, Paq instala, quita, pone todo al día (paq upgrade --linux) y vuelve a la instantánea (paq rollback --linux); --flathub solo instala y quita
 ; something protected
 MSG_83
 la caja Amiga
@@ -449,3 +449,15 @@ Borrar las versiones viejas de los paquetes de todos (menos la de ahora y la de 
 MSG_2080
 Preparar la actualización del sistema a DashOS {} (se usa desde el próximo reinicio)
 ; Prepare the system update to DashOS {} (it is used from the next restart)
+MSG_2127
+Instalar en la caja Linux el programa de Flathub {} (con Flatpak, para todos)
+; Install in the Linux box the Flathub program {} (with Flatpak, for everyone)
+MSG_2128
+Quitar de la caja Linux el programa de Flathub {} (con Flatpak)
+; Remove from the Linux box the Flathub program {} (with Flatpak)
+MSG_2129
+Poner al día la caja Linux: Arch (pacman -Syu, antes con una instantánea de la caja) y los programas de Flathub
+; Upgrade the Linux box: Arch (pacman -Syu, with a snapshot of the box first) and the Flathub programs
+MSG_2130
+Volver la caja Linux a como estaba en su instantánea, antes de su última puesta al día (se pierde lo que cambió desde entonces)
+; Put the Linux box back as it was in its snapshot, before its last upgrade (what changed since then is lost)

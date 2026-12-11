@@ -798,6 +798,29 @@ espera la tanda), que avisa por la puerta de su conexión con el compositor. Por
 (`[hangar] sitios: ...`, para `tools/guion_caja_x86.py pulsa`), lo que enseña (`[hangar] buscar "x": N filas: ...`), lo
 que pide (`[hangar] pide: paq ...`), lo que dice Paq (`[hangar] paq: ...`) y cómo acaba (`[hangar] hecho: ...`).
 
+### Linux en Paq (S48)
+
+Paq busca, instala, quita, lista y pone al día lo de la caja Linux de x86 (Arch con `pacman` y Flathub con Flatpak), por
+`sesiones`, que lo pasa a la caja, y la caja a su agente del invitado:
+
+- `paq search <texto>` busca también en Arch y Flathub (`PREGUNTA_LINUX`, `PREGUNTA_BUSCAR`; si Linux está apagado, la
+  caja se enciende), con el origen a la vista: "nombre versión (Arch): descripción" o "id versión (Flathub): nombre -
+  descripción".
+- `paq install <nombre>` sin decir el mundo elige DashOS, después Flathub (si hay un programa con ese nombre) y después
+  Arch; con `--choose`, enseña dónde está y pregunta. `--linux` es Arch y `--flathub`, Flathub, sin elegir.
+- `paq upgrade` pone al día también la caja (`pacman -Syu` y `flatpak update`; tanda `linux-upgrade`). Antes de tocar
+  Arch, el gancho `PreTransaction` del invitado pide una instantánea del disco de la caja y espera a que esté hecha; vale
+  también para `pacman` a mano en foot. `paq rollback --linux` (tanda `linux-rollback`) vuelve a ella: si Linux está
+  en marcha, al arrancar DashOS la vez siguiente.
+- `PACMAN_LINUX` lleva en "qué" `PACMAN_INSTALAR`, `PACMAN_QUITAR`, `FLATHUB_INSTALAR`, `FLATHUB_QUITAR`,
+  `LINUX_ACTUALIZAR` y `LINUX_VOLVER`; `PREGUNTA_ESTADO` dice cómo va la última puesta al día y la instantánea
+  (`usuario/src/protocolo/sesiones.rs`).
+- La instantánea (`caja-linux/vmm/src/instantanea.rs`): una sola, copia de lo viejo al escribir en trozos de 64 KB, con
+  su mapa, su zona de copias y su cabecera detrás del ext4, en la partición de la caja (`caja_linux_invitado.py
+  disco-x86` deja 4 GB). Sin cabecera, el disco va como antes.
+- La prueba: `make -C kernel prueba-paq-linux-x86` (necesita Internet y el disco de Arch con Flatpak de
+  `~/.cache/dashos-caja-linux-x86-paq`).
+
 ## Imágenes del Amiga (S20, fase 1)
 
 `usuario/src/bin/imagen.rs` monta un ADF y lo sirve como un volumen de solo lectura por el canal "imagen", con el

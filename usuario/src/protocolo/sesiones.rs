@@ -251,6 +251,26 @@ pub const PAQUETES_LINUX: u32 = 39;
 /// dos bytes sin usar y el nombre del paquete (`tanda::palabra_de_pacman`). La caja se lo pasa a su agente, que lo hace
 /// con `pacman`; no contesta: lo que cambia llega por el gancho de `pacman` (`PAQUETES_LINUX`).
 pub const PACMAN_LINUX: u32 = 41;
+/// Lo que lleva `PACMAN_LINUX` en "qué": instalar o quitar un paquete de Arch, instalar o quitar un programa de Flathub
+/// (su identificador: `tanda::id_de_flathub`), poner la caja al día (sin nombre) y volver a su instantánea (sin nombre).
+pub const PACMAN_INSTALAR: u8 = 1;
+pub const PACMAN_QUITAR: u8 = 2;
+pub const FLATHUB_INSTALAR: u8 = 3;
+pub const FLATHUB_QUITAR: u8 = 4;
+pub const LINUX_ACTUALIZAR: u8 = 5;
+pub const LINUX_VOLVER: u8 = 6;
+/// S48: de `Paq` o de un lanzador (`LANZADORES`), con una llave de contestar: una pregunta a la caja Linux, que contesta
+/// ella como a `PAQUETES_LINUX` (un i32, 0, y un u32, lo que mide, con una memoria solo de leer). Orden, qué (u32) y lo
+/// que mide el texto (u32), y el texto:
+/// - `PREGUNTA_BUSCAR`: buscar en Arch y en Flathub (`tanda::texto_de_busqueda_linux`, hasta `MAX_BUSCAR_LINUX`). La
+///   caja se lo pide a su agente (si Linux está apagado, la caja se enciende) y contesta cuando él acaba: una línea por
+///   resultado, `buscar_linux::Resultado`.
+/// - `PREGUNTA_ESTADO`: cómo va la última puesta al día y la instantánea (`buscar_linux::Estado`), sin texto. Contesta
+///   enseguida.
+pub const PREGUNTA_LINUX: u32 = 42;
+pub const PREGUNTA_BUSCAR: u32 = 1;
+pub const PREGUNTA_ESTADO: u32 = 2;
+pub const MAX_BUSCAR_LINUX: usize = 64;
 
 /// Lee lo que da la caja con `PROGRAMAS_LINUX`: la lista, en el formato de `SYS:Prefs/Menu/Linux` (una línea por programa:
 /// nombre del `.desktop`, lo que se ve y el comentario, separados por tabuladores), y los iconos, (nombre, PNG). El
