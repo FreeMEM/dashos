@@ -6,7 +6,8 @@
 //! tabla MP, el APIC local y el IOAPIC emulados, COM1 para `earlyprintk`), con los aparatos virtio-mmio de la caja de
 //! ARM, que Linux encuentra por su línea de órdenes (`virtio_mmio.device=`):
 //! - la consola (virtio-console, hvc0): cada línea, al registro con "linux: " delante;
-//! - el disco (virtio-blk): la partición de la caja Linux en el disco, por el servicio "disco" (`disco_caja.rs`);
+//! - el disco (virtio-blk): la partición de la caja Linux en el disco, por el servicio "disco" (`disco_caja.rs`), con
+//!   su instantánea (S29 y S48, `caja_vmm::instantanea`), que pide el gancho de pacman antes de poner Arch al día;
 //! - vsock: el puente de Wayland (`puente_caja.rs`): los programas gráficos de Linux, en ventanas de DashOS.
 //!
 //! Con `VCPUS` vCPU (L3), cada una en su hilo: la máquina (los aparatos, los APIC y el IOAPIC) la comparten con un
@@ -57,7 +58,8 @@ use alloc::boxed::Box;
 use alloc::rc::Rc;
 use alloc::string::String;
 use alloc::vec::Vec;
-use caja_vmm::virtio::bloque::Bloque;
+use caja_vmm::instantanea::{Estado as EstadoInstantanea, Fallo as FalloInstantanea, Instantaneas};
+use caja_vmm::virtio::bloque::{Bloque, Bloques, ErrorBloques};
 use caja_vmm::virtio::fuse::{Atributos, Entrada};
 use caja_vmm::virtio::consola::{Consola, ExtremoConsola};
 use caja_vmm::virtio::globo::Globo;
@@ -294,29 +296,50 @@ fn hilo_ordenes(lectura: u64) -> u64 {
             dashos::cerrar(ll[0]);
             continue;
         }
-        // S48, paso 5: instalar o quitar con `pacman` (solo lo manda `sesiones`, tras la contraseña de un administrador):
-        // al agente, con el nombre comprobado otra vez. Si Linux está apagado, la orden lo enciende.
+        // S48, paso 5: instalar o quitar con `pacman` o con Flatpak, poner la caja al día y volver a su instantánea
+        // (solo lo manda `sesiones`, tras la contraseña de un administrador): al agente, con el nombre comprobado otra
+        // vez. Si Linux está apagado, la orden lo enciende (menos volver, que se hace aquí mismo).
         if n >= 8 && k == 0 && u32::from_le_bytes(b[0..4].try_into().unwrap()) == ps::PACMAN_LINUX {
             let nl = b[5] as usize;
-            let que = match b[4] {
-                1 => "instalar",
-                2 => "quitar",
+            let Some(id) = b.get(8..8 + nl).filter(|_| 8 + nl <= n as usize).and_then(|x| core::str::from_utf8(x).ok()) else { continue };
+            let orden = match b[4] {
+                ps::PACMAN_INSTALAR | ps::PACMAN_QUITAR if dashos::tanda::palabra_de_pacman(id) => {
+                    let que = if b[4] == ps::PACMAN_INSTALAR { "instalar" } else { "quitar" };
+                    println!("  [caja-linux] DashOS pide {} {} con pacman", que, id);
+                    alloc::format!("{} {}", que, id)
+                }
+                ps::FLATHUB_INSTALAR | ps::FLATHUB_QUITAR if dashos::tanda::id_de_flathub(id) => {
+                    let que = if b[4] == ps::FLATHUB_INSTALAR { "flatpak-instalar" } else { "flatpak-quitar" };
+                    println!("  [caja-linux] DashOS pide {} {} con Flatpak", que, id);
+                    alloc::format!("{} {}", que, id)
+                }
+                ps::LINUX_ACTUALIZAR if id.is_empty() => {
+                    let n = ESTADO.con(|e| {
+                        e.pedidas += 1;
+                        e.pedidas
+                    });
+                    println!("  [caja-linux] DashOS pide poner la caja al día ({})", n);
+                    alloc::format!("actualizar {}", n)
+                }
+                ps::LINUX_VOLVER if id.is_empty() => {
+                    volver_a_la_instantanea();
+                    continue;
+                }
                 _ => continue,
             };
-            let Some(id) = b.get(8..8 + nl).filter(|_| 8 + nl <= n as usize).and_then(|x| core::str::from_utf8(x).ok()) else { continue };
-            if !dashos::tanda::palabra_de_pacman(id) {
-                continue;
-            }
-            println!("  [caja-linux] DashOS pide {} {} con pacman", que, id);
             ORDENES.con(|q| {
                 if q.len() < 4096 {
-                    q.extend(que.as_bytes());
-                    q.push_back(b' ');
-                    q.extend(id.as_bytes());
+                    q.extend(orden.bytes());
                     q.push_back(b'\n');
                 }
             });
             COMPARTIDO.avisar();
+            continue;
+        }
+        if n >= 12 && k == 1 && u32::from_le_bytes(b[0..4].try_into().unwrap()) == ps::PREGUNTA_LINUX {
+            if !preguntar(&b[..n as usize], ll[0]) {
+                dashos::cerrar(ll[0]);
+            }
             continue;
         }
         if n >= 4 && k == 1 && u32::from_le_bytes(b[0..4].try_into().unwrap()) == ps::PAQUETES_LINUX {
@@ -463,6 +486,174 @@ fn hilo_sudo(sesiones: u64) -> u64 {
         SUDO.con(|s| *s = None);
         contestar_sudo(&n, si);
     }
+}
+
+// --- S48: los mundos de Linux para Paq (buscar, poner al día) y la instantánea del disco (S29) ---
+//
+// Paq pregunta por `sesiones` (`PREGUNTA_LINUX`): buscar en Arch y en Flathub ("buscar <n> <texto>" al agente, que
+// contesta "busqueda <n>", las líneas "r" y "fin"), o cómo va la puesta al día. La puesta al día la pide una tanda
+// (`linux-upgrade`): "actualizar <n>" al agente, que acaba con "actualizado <n> <pacman> <flatpak>". Antes de tocar
+// Arch, el gancho de pacman pide la instantánea ("instantanea <número>"), que se toma aquí, sobre el disco, con Linux
+// en marcha (sus escrituras pasan por el mismo cerrojo): el agente recibe "instantanea-yes <número>" o
+// "instantanea-no <número> <por qué>". Volver (`linux-rollback`) se hace enseguida si Linux no ha arrancado; si no, al
+// arrancar DashOS otra vez (la cabecera lo apunta).
+
+/// El disco de Arch con su instantánea: lo usan el aparato virtio-blk (por `DiscoCompartido`) y el agente.
+static DISCO: Compartida<Option<Instantaneas<DiscoNvme>>> = Compartida::nueva(None);
+/// Linux arrancó: volver ya no se puede hacer en marcha.
+static LINUX_EN_MARCHA: AtomicBool = AtomicBool::new(false);
+/// Las búsquedas que esperan al agente: (su número, la llave por donde contestar).
+static BUSQUEDAS: Compartida<Vec<(u32, u32)>> = Compartida::nueva(Vec::new());
+static SIGUIENTE_BUSQUEDA: AtomicU32 = AtomicU32::new(1);
+const MAX_BUSQUEDAS: usize = 4;
+/// Cómo va la puesta al día y la última vuelta (la instantánea se mira en el disco al preguntar).
+static ESTADO: Compartida<dashos::mundos_linux::Estado> = Compartida::nueva(dashos::mundos_linux::Estado {
+    pedidas: 0,
+    acabada: 0,
+    pacman: -1,
+    flatpak: -1,
+    instantanea: dashos::mundos_linux::Instantanea::NoSe,
+    vuelta: dashos::mundos_linux::Vuelta::Nada,
+});
+
+/// El disco que ve el invitado: el de `DISCO`, con su cerrojo.
+struct DiscoCompartido {
+    sectores: u64,
+}
+
+impl Bloques for DiscoCompartido {
+    fn sectores(&self) -> u64 {
+        self.sectores
+    }
+    fn leer(&mut self, sector: u64, buf: &mut [u8]) -> Result<(), ErrorBloques> {
+        DISCO.con(|d| d.as_mut().ok_or(ErrorBloques)?.leer(sector, buf))
+    }
+    fn escribir(&mut self, sector: u64, datos: &[u8]) -> Result<(), ErrorBloques> {
+        DISCO.con(|d| d.as_mut().ok_or(ErrorBloques)?.escribir(sector, datos))
+    }
+    fn vaciar(&mut self) -> Result<(), ErrorBloques> {
+        DISCO.con(|d| d.as_mut().ok_or(ErrorBloques)?.vaciar())
+    }
+    fn id(&self) -> [u8; 20] {
+        *b"dashos-caja-arch\0\0\0\0"
+    }
+}
+
+/// La instantánea, como la dice `PREGUNTA_ESTADO`.
+fn como_esta_la_instantanea() -> dashos::mundos_linux::Instantanea {
+    use dashos::mundos_linux::Instantanea as I;
+    DISCO.con(|d| match d.as_ref() {
+        None => I::NoSe,
+        Some(d) if !d.con_sitio() => I::SinSitio,
+        Some(d) => match d.cabecera().estado {
+            EstadoInstantanea::Ninguna => I::Ninguna,
+            EstadoInstantanea::Tomada => I::Tomada(d.cabecera().fecha),
+            EstadoInstantanea::Llena => I::Llena,
+        },
+    })
+}
+
+fn por_que(f: FalloInstantanea) -> &'static str {
+    match f {
+        FalloInstantanea::SinSitio => "the disk of the box has no room for snapshots",
+        FalloInstantanea::SinInstantanea => "there is no snapshot",
+        FalloInstantanea::Disco => "disk error",
+    }
+}
+
+/// `linux-rollback`: con Linux sin arrancar, ya; si no, apuntado para el arranque siguiente de DashOS.
+fn volver_a_la_instantanea() {
+    use dashos::mundos_linux::Vuelta;
+    let ahora = !LINUX_EN_MARCHA.load(Ordering::Acquire);
+    let r = DISCO.con(|d| {
+        let d = d.as_mut().ok_or(FalloInstantanea::Disco)?;
+        if ahora { d.volver().map(Vuelta::Hecha) } else { d.pedir_volver().map(|_| Vuelta::AlArrancar) }
+    });
+    let v = match r {
+        Ok(Vuelta::Hecha(n)) => {
+            println!("  [caja-linux] la caja vuelve a su instantánea: {} trozos de 64 KB a su sitio", n);
+            Vuelta::Hecha(n)
+        }
+        Ok(v) => {
+            println!("  [caja-linux] la caja volverá a su instantánea al arrancar DashOS otra vez (Linux está en marcha)");
+            v
+        }
+        Err(f) => {
+            println!("  [caja-linux] no se puede volver a la instantánea: {}", por_que(f));
+            Vuelta::Fallo
+        }
+    };
+    ESTADO.con(|e| e.vuelta = v);
+}
+
+/// Una `PREGUNTA_LINUX` (con la llave de contestar `llave`). Falso si ya no hace falta la llave (contestada o mala).
+fn preguntar(b: &[u8], llave: u32) -> bool {
+    use dashos::protocolo::sesiones as ps;
+    let u32_en = |i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
+    match u32_en(4) {
+        ps::PREGUNTA_ESTADO => {
+            let i = como_esta_la_instantanea();
+            let e = ESTADO.con(|e| {
+                e.instantanea = i;
+                *e
+            });
+            let mut t = String::new();
+            let _ = e.escribir(&mut t);
+            dar_memoria(llave, Some(t.into_bytes()));
+            false
+        }
+        ps::PREGUNTA_BUSCAR => {
+            let nl = u32_en(8) as usize;
+            let texto = b.get(12..12 + nl.min(ps::MAX_BUSCAR_LINUX)).filter(|_| nl <= ps::MAX_BUSCAR_LINUX).and_then(|x| core::str::from_utf8(x).ok());
+            let Some(texto) = texto.filter(|t| dashos::tanda::texto_de_busqueda_linux(t)) else {
+                dashos::canal_escribir(llave, &ps::PROTEGIDO.to_le_bytes(), &[]);
+                return false;
+            };
+            let n = SIGUIENTE_BUSQUEDA.fetch_add(1, Ordering::AcqRel);
+            let cabe = BUSQUEDAS.con(|v| {
+                let cabe = v.len() < MAX_BUSQUEDAS;
+                if cabe {
+                    v.push((n, llave));
+                }
+                cabe
+            });
+            if !cabe {
+                dashos::canal_escribir(llave, &ps::OCUPADO.to_le_bytes(), &[]);
+                return false;
+            }
+            println!("  [caja-linux] Paq busca \"{}\" en Arch y en Flathub ({})", texto, n);
+            ORDENES.con(|q| {
+                if q.len() < 4096 {
+                    q.extend(alloc::format!("buscar {} {}\n", n, texto).bytes());
+                }
+            });
+            COMPARTIDO.avisar();
+            true
+        }
+        _ => {
+            dashos::canal_escribir(llave, &ps::NO_EXISTE.to_le_bytes(), &[]);
+            false
+        }
+    }
+}
+
+/// Lo que pidió el gancho de pacman: la instantánea, ya. Contesta al agente.
+fn tomar_instantanea(n: &str) {
+    let ahora = dashos::hora_ns() / 1_000_000_000;
+    let r = DISCO.con(|d| d.as_mut().ok_or(FalloInstantanea::Disco)?.tomar(ahora));
+    let respuesta = match r {
+        Ok(()) => {
+            let (_, huecos) = DISCO.con(|d| d.as_ref().map_or((0, 0), |d| d.ocupacion()));
+            println!("  [caja-linux] instantánea de la caja tomada antes de poner Arch al día (sitio para {} MB de cambios)", huecos / 16);
+            alloc::format!("instantanea-yes {}\n", n)
+        }
+        Err(f) => {
+            println!("  [caja-linux] el gancho de pacman pide una instantánea y no se puede: {}", por_que(f));
+            alloc::format!("instantanea-no {} {}\n", n, por_que(f))
+        }
+    };
+    ORDENES.con(|q| q.extend(respuesta.bytes()));
+    COMPARTIDO.avisar();
 }
 
 // --- Todo es una caja, tarea 3: los programas instalados en el invitado, para el menú de la barra ---
@@ -646,8 +837,16 @@ fn dar_programas(respuesta: u32) {
     dar_memoria(respuesta, PROGRAMAS.con(|p| p.as_ref().map(en_bytes)));
 }
 
+/// Que no proyecten dos a la vez en `VA_PROGRAMAS` (contestan el hilo de las órdenes y el de la vCPU, con lo que busca
+/// el agente).
+static PROYECTAR: Compartida<()> = Compartida::nueva(());
+
 /// Contesta por `respuesta` con `blob` en una memoria solo de leer (0 y lo que mide); sin él, `NO_EXISTE`.
 fn dar_memoria(respuesta: u32, blob: Option<Vec<u8>>) {
+    PROYECTAR.con(|_| dar_memoria_ya(respuesta, blob))
+}
+
+fn dar_memoria_ya(respuesta: u32, blob: Option<Vec<u8>>) {
     let Some(blob) = blob else {
         dashos::canal_escribir(respuesta, &dashos::protocolo::archivos::NO_EXISTE.to_le_bytes(), &[]);
         return;
@@ -686,6 +885,8 @@ struct Agente {
     nueva: Option<Programas>,
     /// S48, paso 3: la lista de paquetes que se está recibiendo (entre "paquetes" y "fin").
     paquetes: Option<String>,
+    /// S48: la búsqueda que se está recibiendo (entre "busqueda <n>" y "fin"): su número y las líneas.
+    busqueda: Option<(u32, String)>,
 }
 
 impl Agente {
@@ -712,6 +913,55 @@ impl Agente {
             }
             return;
         }
+        if let Some(resto) = l.strip_prefix(b"instantanea ") {
+            if let Ok(n) = core::str::from_utf8(resto)
+                && !n.is_empty()
+                && n.len() <= 32
+                && n.bytes().all(|c| c.is_ascii_hexdigit())
+            {
+                tomar_instantanea(n);
+            }
+            return;
+        }
+        if let Some(resto) = l.strip_prefix(b"actualizado ") {
+            // "actualizado <n> <lo que dio pacman> <lo que dio flatpak, o ->".
+            let t = core::str::from_utf8(resto).unwrap_or("");
+            let mut p = t.split(' ');
+            let (n, a, f) = (p.next().and_then(|x| x.parse::<u64>().ok()), p.next().and_then(|x| x.parse::<i32>().ok()), p.next().map(|x| x.parse::<i32>().unwrap_or(-1)));
+            if let (Some(n), Some(a), Some(f), None) = (n, a, f, p.next()) {
+                println!("  [caja-linux] la caja está al día ({}): pacman {}, flatpak {}", n, a, f);
+                ESTADO.con(|e| {
+                    e.acabada = n;
+                    e.pacman = a;
+                    e.flatpak = f;
+                });
+            }
+            return;
+        }
+        if let Some(resto) = l.strip_prefix(b"busqueda ") {
+            self.busqueda = core::str::from_utf8(resto).ok().and_then(|n| n.parse::<u32>().ok()).map(|n| (n, String::new()));
+            return;
+        }
+        if let (Some((_, t)), Some(resto)) = (self.busqueda.as_mut(), l.strip_prefix(b"r\t")) {
+            if let Ok(x) = core::str::from_utf8(resto)
+                && dashos::mundos_linux::resultado(x).is_some()
+                && t.lines().count() < dashos::mundos_linux::MAX_RESULTADOS
+            {
+                t.push_str(x);
+                t.push('\n');
+            }
+            return;
+        }
+        if l == b"fin" && self.busqueda.is_some() {
+            let (n, t) = self.busqueda.take().unwrap_or_default();
+            let llave = BUSQUEDAS.con(|v| v.iter().position(|x| x.0 == n).map(|i| v.remove(i).1));
+            println!("  [caja-linux] lo que buscó Paq ({}): {} resultados", n, t.lines().count());
+            if let Some(ll) = llave {
+                dar_memoria(ll, Some(t.into_bytes()));
+                dashos::cerrar(ll);
+            }
+            return;
+        }
         if l == b"listo" {
             if !AGENTE_LISTO.swap(true, Ordering::AcqRel) {
                 println!("  [caja-linux] el agente del invitado está listo");
@@ -721,23 +971,33 @@ impl Agente {
             self.nueva = Some(Programas::default());
         } else if l == b"paquetes" {
             self.paquetes = Some(String::new());
-        } else if let (Some(t), Some(resto)) = (self.paquetes.as_mut(), l.strip_prefix(b"q\t")) {
-            // "q\t<nombre>\t<versión>": un nombre y una versión de pacman, sin nada raro.
+        } else if let (Some(t), Some(resto), flathub) = (
+            self.paquetes.as_mut(),
+            l.strip_prefix(b"q\t").or_else(|| l.strip_prefix(b"f\t")),
+            l.starts_with(b"f\t"),
+        ) {
+            // "q\t<nombre>\t<versión>": un nombre y una versión de pacman, sin nada raro. "f\t<identificador>\t<versión>":
+            // un programa de Flathub, que se guarda con "flathub" detrás (`mundos_linux::paquete`).
             let vale = |x: &[u8]| !x.is_empty() && x.len() <= 128 && x.iter().all(|&c| c.is_ascii_graphic());
             let mut partes = resto.split(|&c| c == b'\t');
             if let (Some(n), Some(v), None) = (partes.next(), partes.next(), partes.next())
                 && vale(n)
                 && vale(v)
+                && (!flathub || core::str::from_utf8(n).is_ok_and(dashos::tanda::id_de_flathub))
                 && t.lines().count() < MAX_PAQUETES
             {
                 t.push_str(core::str::from_utf8(n).unwrap_or("?"));
                 t.push('\t');
                 t.push_str(core::str::from_utf8(v).unwrap_or("?"));
+                if flathub {
+                    t.push_str("\tflathub");
+                }
                 t.push('\n');
             }
         } else if l == b"fin" && self.paquetes.is_some() {
             let t = self.paquetes.take().unwrap_or_default();
-            println!("  [caja-linux] Arch tiene {} paquetes instalados a petición", t.lines().count());
+            let de_flathub = t.lines().filter(|l| l.ends_with("\tflathub")).count();
+            println!("  [caja-linux] Arch tiene {} paquetes instalados a petición, y Flathub {} programas", t.lines().count() - de_flathub, de_flathub);
             let cambia = PAQUETES.con(|v| {
                 let cambia = v.as_deref() != Some(t.as_str());
                 *v = Some(t.clone());
@@ -1027,7 +1287,7 @@ fn principal() -> u64 {
         return 0;
     };
     let cuentas = Rc::new(RefCell::new(CuentasDisco::default()));
-    let disco = match llave("disco").map(|d| DiscoNvme::abrir(d, &cuentas)) {
+    let disco = match llave("disco").map(|d| DiscoNvme::abrir(d, &cuentas)).map(|r| r.and_then(|d| Instantaneas::abrir(d).map_err(|_| String::from("su cabecera no se lee")))) {
         Some(Ok(d)) => d,
         Some(Err(e)) => {
             println!("  [caja-linux] x86: sin disco para Arch: {}", e);
@@ -1038,6 +1298,37 @@ fn principal() -> u64 {
             return 0;
         }
     };
+    // S29 y S48: la instantánea del disco. Si se pidió volver a ella con Linux en marcha, se vuelve ahora, antes de nada.
+    let mut disco = disco;
+    if !disco.con_sitio() {
+        println!("  [caja-linux] x86: el disco de Arch no tiene sitio para instantáneas");
+    } else {
+        let c = disco.cabecera();
+        let (usados, huecos) = disco.ocupacion();
+        println!(
+            "  [caja-linux] x86: el disco de Arch tiene sitio para una instantánea ({} MB); {}",
+            huecos / 16,
+            match c.estado {
+                EstadoInstantanea::Ninguna => alloc::format!("no hay ninguna"),
+                EstadoInstantanea::Tomada => alloc::format!("la hay, con {} MB de cambios guardados", usados / 16),
+                EstadoInstantanea::Llena => alloc::format!("la última se llenó y ya no vale"),
+            }
+        );
+        if c.volver {
+            match disco.volver() {
+                Ok(n) => {
+                    println!("  [caja-linux] x86: la caja vuelve a su instantánea, como se pidió: {} trozos de 64 KB a su sitio", n);
+                    ESTADO.con(|e| e.vuelta = dashos::mundos_linux::Vuelta::Hecha(n));
+                }
+                Err(f) => {
+                    println!("  [caja-linux] x86: no se pudo volver a la instantánea: {}", por_que(f));
+                    ESTADO.con(|e| e.vuelta = dashos::mundos_linux::Vuelta::Fallo);
+                }
+            }
+        }
+    }
+    let sectores = disco.sectores();
+    DISCO.con(|d| *d = Some(disco));
     // S7 ("arranque bajo demanda"): la caja escucha los programas que pida DashOS y no arranca Linux hasta el primero
     // (sin él, no gasta la RAM del invitado). `DASHOS_CAJA_LINUX_YA` al compilar la arranca enseguida (pruebas).
     let escucha = escuchar_programas(sesiones);
@@ -1084,6 +1375,7 @@ fn principal() -> u64 {
         }
         println!("  [caja-linux] x86: se pide un programa o entró alguien: arranca Linux");
     }
+    LINUX_EN_MARCHA.store(true, Ordering::Release);
     let permiso = match pedir_permiso(sesiones) {
         Ok(p) => p,
         Err(e) => {
@@ -1103,14 +1395,10 @@ fn principal() -> u64 {
             return 1;
         }
     };
-    let sectores = {
-        use caja_vmm::virtio::bloque::Bloques;
-        disco.sectores()
-    };
     let mut consola = Consola::nueva(Box::new(Registro { linea: Vec::new() }));
     consola.tamaño(80, 25);
     d.mq.poner(VIRTIO, Box::new(TransporteMmio::nuevo(consola)), PINES[0]);
-    d.mq.poner(VIRTIO + 0x1000, Box::new(TransporteMmio::nuevo(Bloque::nuevo(Box::new(disco)))), PINES[1]);
+    d.mq.poner(VIRTIO + 0x1000, Box::new(TransporteMmio::nuevo(Bloque::nuevo(Box::new(DiscoCompartido { sectores })))), PINES[1]);
     // El puente de Wayland: con la RAM del invitado (desde 0), el compositor lee sus búferes sin copia.
     let wayland = llave("ventanas").is_some_and(|v| puente_caja::abrir(v, d.trozos(), 0));
     if wayland {

@@ -1894,7 +1894,17 @@ fn seguir_tanda(
             }
             // S48, paso 5: a la caja Linux, que se lo pasa a su agente (y se enciende si estaba apagada). No espera a
             // `pacman`: quien lo pidió (`Paq`) lo ve llegar por el gancho de `pacman`.
-            x if tanda::es_de_linux(x) => pedir_pacman(x == "linux-install", a.paq()),
+            x if tanda::es_de_linux(x) => {
+                let que = match x {
+                    "linux-install" => PACMAN_INSTALAR,
+                    "linux-remove" => PACMAN_QUITAR,
+                    "flathub-install" => FLATHUB_INSTALAR,
+                    "flathub-remove" => FLATHUB_QUITAR,
+                    "linux-upgrade" => LINUX_ACTUALIZAR,
+                    _ => LINUX_VOLVER,
+                };
+                pedir_pacman(que, a.paq())
+            }
             // Lo hace la caja: con la tanda confirmada, su agente deja seguir a `sudo`.
             "linux-sudo" => (BIEN, 0),
             "check" if comprobando.is_some() => (dashos::protocolo::archivos::EN_USO, 0),
@@ -1939,20 +1949,30 @@ fn seguir_tanda(
     true
 }
 
-/// S48, paso 5: manda a la caja Linux que instale o quite con `pacman` el paquete `nombre` (ya comprobado por
-/// `tanda::leer`). Sin caja, `NO_EXISTE`.
-fn pedir_pacman(instalar: bool, nombre: &[u8]) -> (i32, u64) {
+/// S48, paso 5: manda a la caja Linux lo de una línea de la tanda (`PACMAN_LINUX`): instalar o quitar con `pacman` o con
+/// Flatpak `nombre` (ya comprobado por `tanda::leer`), o, sin nombre, ponerla al día o volver a su instantánea. Sin
+/// caja, `NO_EXISTE`.
+fn pedir_pacman(que: u8, nombre: &[u8]) -> (i32, u64) {
     let oyente = OYENTE_LINUX.load(core::sync::atomic::Ordering::Acquire);
-    if oyente == 0 || nombre.is_empty() || nombre.len() > MAX_PROGRAMA_LINUX {
+    let sin_nombre = matches!(que, LINUX_ACTUALIZAR | LINUX_VOLVER);
+    if oyente == 0 || nombre.is_empty() != sin_nombre || nombre.len() > MAX_PROGRAMA_LINUX {
         return (NO_EXISTE, 0);
     }
     let mut m = [0u8; 8 + MAX_PROGRAMA_LINUX];
     m[0..4].copy_from_slice(&PACMAN_LINUX.to_le_bytes());
-    m[4] = if instalar { 1 } else { 2 };
+    m[4] = que;
     m[5] = nombre.len() as u8;
     m[8..8 + nombre.len()].copy_from_slice(nombre);
     let r = dashos::canal_escribir(oyente, &m[..8 + nombre.len()], &[]);
-    println!("  [sesiones] pide a la caja Linux {} {}: {}", if instalar { "instalar" } else { "quitar" }, core::str::from_utf8(nombre).unwrap_or("?"), r);
+    let dicho = match que {
+        PACMAN_INSTALAR => "instalar con pacman",
+        PACMAN_QUITAR => "quitar con pacman",
+        FLATHUB_INSTALAR => "instalar con Flatpak",
+        FLATHUB_QUITAR => "quitar con Flatpak",
+        LINUX_ACTUALIZAR => "ponerse al día",
+        _ => "volver a su instantánea",
+    };
+    println!("  [sesiones] pide a la caja Linux {} {}: {}", dicho, core::str::from_utf8(nombre).unwrap_or(""), r);
     if r == 0 { (BIEN, 0) } else { (NO_EXISTE, 0) }
 }
 
@@ -4804,19 +4824,22 @@ fn principal() -> u64 {
                     println!("  [sesiones] {} abre el programa de Linux {}: {}", nombre(&pide), core::str::from_utf8(id).unwrap_or("?"), r);
                     dashos::canal_escribir(respuesta, &r.to_le_bytes(), &[]);
                 }
-                PROGRAMAS_LINUX | PAQUETES_LINUX => {
+                PROGRAMAS_LINUX | PAQUETES_LINUX | PREGUNTA_LINUX => {
                     // Todo es una caja, tarea 3: a la caja Linux, que contesta ella por una copia de un solo uso. S48,
                     // paso 3: la de los paquetes, a cualquier programa de una persona (la orden `Paq` se lanza desde el
-                    // disco): no es secreta, es lo que da `pacman -Qe` en su caja.
+                    // disco): no es secreta, es lo que da `pacman -Qe` en su caja. Lo mismo las preguntas de Paq
+                    // (buscar en Arch y en Flathub, cómo va la puesta al día), que pasan tal cual: la caja las comprueba.
                     let oyente = OYENTE_LINUX.load(core::sync::atomic::Ordering::Acquire);
-                    let puede = yo.is_some_and(|f| es(&f, LANZADORES) || (u32_en(0) == PAQUETES_LINUX && f.uid >= PRIMERA_PERSONA));
+                    let orden = u32_en(0);
+                    let puede = yo.is_some_and(|f| es(&f, LANZADORES) || (orden != PROGRAMAS_LINUX && f.uid >= PRIMERA_PERSONA));
                     let copia = if puede && oyente != 0 {
                         u32::try_from(dashos::llave_duplicar(respuesta, dashos::ESCRIBIR | dashos::TRANSFERIR | dashos::UNA_VEZ, 0)).ok().filter(|&c| c > 0)
                     } else {
                         None
                     };
+                    let pedido = if orden == PREGUNTA_LINUX { &m[..m.len().min(12 + MAX_BUSCAR_LINUX)] } else { &m[..4] };
                     match copia {
-                        Some(c) if dashos::canal_escribir(oyente, &u32_en(0).to_le_bytes(), &[c]) == 0 => {}
+                        Some(c) if dashos::canal_escribir(oyente, pedido, &[c]) == 0 => {}
                         otra => {
                             if let Some(c) = otra {
                                 dashos::cerrar(c);
