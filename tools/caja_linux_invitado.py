@@ -948,8 +948,9 @@ como() { setpriv --reuid="$uid" --regid="$gid" --init-groups env -i HOME="$h" US
   DBUS_SESSION_BUS_ADDRESS="unix:path=$r/bus" PIPEWIRE_RUNTIME_DIR=/run/pipewire PULSE_SERVER=unix:/run/pipewire/pulse/native \
   GTK_A11Y=none NO_AT_BRIDGE=1 MOZ_ENABLE_WAYLAND=1 ELECTRON_OZONE_PLATFORM_HINT=wayland "$@"; }
 pgrep -u "$uid" -f "address=unix:path=$r/bus" > /dev/null || { rm -f "$r/bus"; como dbus-daemon --session --address="unix:path=$r/bus" --fork --nopidfile; }
-# PWD: la shell (foot) enseña ~/Home, no /mnt/Home.
-cd "$h/Home" 2>/dev/null || cd "$h" || cd /
+# PWD: la shell (foot) enseña ~/Home/Linux, no /mnt/Home: es lo suyo que se puede escribir (en ~/Home solo están sus
+# carpetas, de solo lectura; antes la terminal se abría ahí y no dejaba crear nada; pruebas de uso, 2026-12-11).
+cd "$h/Home/Linux" 2>/dev/null || cd "$h/Home" 2>/dev/null || cd "$h" || cd /
 como "$@"
 """
 # Todo es una caja, tarea 3: lo que el agente manda a la caja por hvc1 con los programas instalados, para el menú de la

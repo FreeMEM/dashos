@@ -384,6 +384,7 @@ fn ficha(f: Option<&Fila>, d: &Datos) -> (String, String, String) {
             let autor = if x.autor.is_empty() { String::new() } else { format!(" · {}", x.autor) };
             if x.amiga {
                 datos.push(trf(2173, "Origin: Amiga, repository {}{}. It opens in the Amiga box.", &[&x.repo, &autor]));
+                datos.push(String::from(tr(2176, "Amiga programs go into the common AmigaOS, for everyone: installing one asks for an administrator password.")));
             } else {
                 datos.push(trf(2096, "Origin: DashOS, repository {}{}.", &[&x.repo, &autor]));
             }
@@ -612,7 +613,8 @@ impl Hangar {
         a.poner(self.o.actualizar, atr::DESACTIVADO, Valor::Bool(!(libre && act)));
         a.poner(self.o.todo, atr::DESACTIVADO, Valor::Bool(!(libre && actualizables)));
         a.poner(self.o.todo, atr::OCULTO, Valor::Bool(self.vista != Vista::Actualizaciones));
-        a.poner(self.o.donde, atr::OCULTO, Valor::Bool(f.as_ref().is_some_and(|f| f.linux || f.sistema)));
+        // Los Amiga, siempre para todos (en el AmigaOS común, S47): Paq aún no los instala solo para una persona.
+        a.poner(self.o.donde, atr::OCULTO, Valor::Bool(f.as_ref().is_some_and(|f| f.linux || f.sistema || f.amiga())));
         a.poner(self.o.leer, atr::DESACTIVADO, Valor::Bool(!libre));
         a.poner(self.o.estado, atr::TEXTO, Valor::Texto(estado));
         a.poner(self.o.registro, atr::TEXTO, Valor::Texto(registro));
@@ -670,7 +672,9 @@ impl Hangar {
         let n = f.nombre.clone();
         match que {
             "instalar" if !f.linux && !f.sistema => {
-                let opcion = if home { "--home " } else { "" };
+                // Un Amiga, para todos aunque se eligiera "solo para mí" (de serie): antes Paq decía que no y no se
+                // podía instalar nada de lo que enseña Hangar (pruebas de uso, 2026-12-11).
+                let opcion = if home && !f.amiga() { "--home " } else { "" };
                 self.hacer(format!("install {}{}", opcion, n), trf(2121, "Installing {}…", &[&n]));
             }
             "quitar" if f.linux => {

@@ -4255,7 +4255,12 @@ impl<M: Memorias> Escena<M> {
         let codigo = crate::teclas::evdev(uso);
         self.actividad();
         if pulsada {
-            self.ultima_tecla_ms = Some(self.reloj_ms);
+            // Lo que se teclea en la barra (el lanzador) no es escribir en otro programa: lo que se abra desde ahí se lleva
+            // el teclado. Antes, abrir foot con el lanzador teniendo el Shell delante dejaba el teclado en el Shell (las
+            // teclas del lanzador contaban como escribir; pruebas de uso, 2026-12-11). Lo tecleado en `guardian` (una
+            // contraseña) sí cuenta: lo que salga justo después no se lleva el teclado.
+            let a_la_barra = self.teclado.is_some_and(|(c, _)| self.barras.contains(&c));
+            self.ultima_tecla_ms = if a_la_barra { None } else { Some(self.reloj_ms) };
         }
         // tecla-pegada: si quien tiene el teclado recibió esta tecla pulsada, su soltar le llega pase lo que pase
         // (aunque entre medias se haya pulsado Super o una commodity se haya puesto a tragar esa tecla).

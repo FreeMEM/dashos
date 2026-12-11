@@ -587,9 +587,16 @@ pub fn cargar_repos(d: &mut dyn Disco, vistas: &[(String, u64)]) -> Result<Repos
     Ok(rs)
 }
 
-/// Si todas las copias de `x` vienen en `.lha` (las de Aminet), que Paq aún no abre.
+/// Si ninguna copia de `x` viene en lo que Paq abre (su `tar.gz`: `.paq`, `.tar.gz` o `.tgz`). Las de Aminet son `.lha`,
+/// y las que sube la gente a Hangar (`.../amiga/v1/bajar/N?fichero=M`) no dicen su formato en la dirección y hoy son todas
+/// `.lha` (pruebas de uso, 2026-12-11: antes solo se miraba si acababa en `.lha`, y esas se colaban en Hangar sin poder
+/// instalarse).
 pub fn solo_lha(x: &Entrada) -> bool {
-    !x.urls.is_empty() && x.urls.iter().all(|u| u.to_ascii_lowercase().ends_with(".lha"))
+    let de_paq = |u: &String| {
+        let u = u.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase();
+        u.ends_with(".paq") || u.ends_with(".tar.gz") || u.ends_with(".tgz")
+    };
+    !x.urls.is_empty() && !x.urls.iter().any(de_paq)
 }
 
 /// La clave de la serie vista del índice Amiga de un repositorio (formato 2: "por repositorio y arquitectura").

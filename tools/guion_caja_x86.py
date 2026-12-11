@@ -12,6 +12,7 @@ haya compilado `make -C kernel x86-uso-imagen target/nvme-x86.img`, y sigue los 
     hasta TEXTO SEG            espera, como mucho SEG segundos, una línea de la serie que lleve TEXTO (expresión regular)
     captura NOMBRE             CARPETA/NOMBRE.png
     clic X Y [derecho]         un clic en (X, Y)
+    doble X Y                  un doble clic en (X, Y)
     ir X Y                     lleva el ratón a (X, Y)
     teclea TEXTO               teclea TEXTO (teclado español) sin Intro
     tecla A [B...]             una combinación (nombres de QMP: ret, esc, meta_l...)
@@ -31,6 +32,9 @@ haya compilado `make -C kernel x86-uso-imagen target/nvme-x86.img`, y sigue los 
     tanda SEG CLAVE            espera, como mucho SEG segundos, una tanda de administrador de `guardian` y teclea CLAVE
                                (con Intro)
     apagar                     apaga QEMU
+
+Con INTERACTIVO=TUBERIA (una tubería de `mkfifo`), tras los pasos de la orden sigue con los que se escriban en ella, uno
+por línea, hasta "apagar": para probar a mano. Cada paso queda en guion.txt, y "hecho" al acabarlo.
 
 La salida serie queda en CARPETA/serie.txt; lo que hace el guion, en CARPETA/guion.txt. Con ACCEL=kvm si hay /dev/kvm.
 """
@@ -131,7 +135,12 @@ def tecla(*nombres):
 
 
 ESPECIALES = {" ": ("spc",), "-": ("slash",), ".": ("dot",), ",": ("comma",), "/": ("shift", "7"), "=": ("shift", "0"),
-              ":": ("shift", "dot"), "_": ("shift", "slash"), '"': ("shift", "2"), "?": ("shift", "minus")}
+              ":": ("shift", "dot"), "_": ("shift", "slash"), '"': ("shift", "2"), "?": ("shift", "minus"),
+              ">": ("shift", "less"), "<": ("less",), "!": ("shift", "1"), "$": ("shift", "4"), "%": ("shift", "5"),
+              "&": ("shift", "6"), "(": ("shift", "8"), ")": ("shift", "9"), "'": ("minus",), "+": ("bracket_right",),
+              "*": ("shift", "bracket_right"), ";": ("shift", "comma"), "|": ("alt_r", "1"), "@": ("alt_r", "2"),
+              "#": ("alt_r", "3"), "~": ("alt_r", "4"), "\\": ("alt_r", "grave_accent"), "[": ("alt_r", "bracket_left"),
+              "]": ("alt_r", "bracket_right"), "{": ("alt_r", "apostrophe"), "}": ("alt_r", "backslash")}
 
 
 def teclear(t):
@@ -161,6 +170,21 @@ def icono_dock(que):
     return None
 
 
+def todos_los_pasos():
+    """Los pasos de la orden y, con INTERACTIVO=TUBERIA, después los que lleguen por esa tubería (una línea cada uno; el
+    guion espera el siguiente hasta "apagar"). Para probar a mano, paso a paso: `mkfifo t` y `echo "captura a" > t`."""
+    yield from pasos
+    tuberia = os.environ.get("INTERACTIVO")
+    if not tuberia:
+        return
+    apuntar(f"esperando pasos por {tuberia}")
+    while True:
+        with open(tuberia) as f:
+            for linea in f:
+                yield linea.strip()
+                apuntar("hecho")
+
+
 entorno = dict(os.environ, VENTANA="none", QMP=qmp_ruta, PANTALLA=PANTALLA)
 if os.path.exists("/dev/kvm") and "ACCEL" not in os.environ and not ARM:
     entorno["ACCEL"] = "kvm"
@@ -174,12 +198,11 @@ q = Qmp(qmp_ruta)
 # Las preguntas y las tandas de `guardian` ya contestadas por el guion.
 contestadas = {"pregunta": 0, "tanda": 0}
 try:
-    i = 0
-    while i < len(pasos):
-        p = pasos[i].split()
-        i += 1
+    for paso in todos_los_pasos():
+        p = paso.split()
         if not p:
             continue
+        apuntar(f"paso: {paso}")
         o, a = p[0], p[1:]
         if o == "entrar":
             if not hasta(r"\[guardian\] pantalla de entrada pintada", 300):
@@ -202,6 +225,10 @@ try:
             captura(a[0])
         elif o == "clic":
             clic(int(a[0]), int(a[1]), "right" if a[2:] == ["derecho"] else "left")
+        elif o == "doble":
+            clic(int(a[0]), int(a[1]))
+            time.sleep(0.05)
+            clic(int(a[0]), int(a[1]))
         elif o == "arrastra":
             # Pulsa en (X1, Y1), lleva el ratón a (X2, Y2) en pasos y suelta.
             x1, y1, x2, y2 = map(int, a[:4])
@@ -365,7 +392,7 @@ try:
         elif o == "apagar":
             break
         else:
-            apuntar(f"paso desconocido: {pasos[i - 1]}")
+            apuntar(f"paso desconocido: {paso}")
 finally:
     try:
         q.orden("quit")
