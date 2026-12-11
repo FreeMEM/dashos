@@ -150,6 +150,29 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
   - Hangar (el servidor, sesión de Dash "hangar-sistema"): las direcciones de bajada deberían llevar el nombre del
     fichero, para saber su formato;
   - `List` de `SYS:` (solo lectura) enseña `---rwed` en todo.
-  Para la vuelta 2 (lo contó el usuario): Tachyon (68k) no encaja en la ventana de DashOS, sus botones salen mal, no
-  carga https://freemem.space y no se cierra; en HippoPlayer, los botones del selector de ficheros salen mal
-  (¿GadTools, MUI o el pintado de la caja?). Y probar a 2560x1440.
+- 2026-12-11, vuelta 2 (rama uso-2), a 2560x1440. Lo contó el usuario: Tachyon no encaja en su ventana, sus botones
+  salen mal, no carga https://freemem.space y no se cierra; en HippoPlayer, los botones del selector de ficheros salen
+  mal. Arreglado:
+  - a 2560x1440 no se podía entrar: la pantalla de entrada (14,7 MB) no cabía en el tope de `guardian` (32 MB) ni la
+    del compositor en el suyo (16). Los topes de lo que pinta a pantalla entera (compositor, `guardian`, fondo,
+    explorador) llegan ahora a 4K (`usuario/src/bin/inicio.rs`); un tope no aparta memoria;
+  - `tools/qemu_x86_a_mano.sh`: la VGA de virtio-vga tiene 8 MB y OVMF no da más de 1920x1080; para más, la VGA de
+    siempre con 32 MB;
+  - la caja Amiga escribía siempre con el teclado de EE. UU.: con uno español, "https://" salía "https>&&" (por eso
+    Tachyon no cargaba nada). Ahora usa la distribución que manda el compositor, con las tablas del kit (es, us, gb,
+    de, fr; `caja/intuition/src/teclado.rs`, su prueba en `tests/distribucion.rs`);
+  - los botones de reqtools (el selector de HippoPlayer) salían "C lear" y ". info": escribe la etiqueta en dos trozos
+    para subrayar la tecla rápida, y con la letra de DashOS, más estrecha que topaz, quedaba un hueco. Los trozos
+    seguidos se juntan, con la fila de debajo, donde reqtools pinta la raya (si no, la raya se quedaba donde estaba en
+    topaz; `caja/intuition/src/lienzo.rs` y `nitido.rs`).
+  Visto y no arreglado:
+  - Tachyon abre su propia pantalla (`pantalla=si` en sus preferencias) y DashOS enseña la pantalla entera como una
+    ventana, con la de Tachyon dentro. La caja de Linux ya saca sueltas las ventanas de una pantalla propia
+    (`pantallas_sueltas`); en DashOS, por decidir con el usuario;
+  - los iconos de la barra de Tachyon (`iconos/*.iff`, con Dtpic.mui) no se ven: botones vacíos. Sin mirar aún;
+  - HippoPlayer se cae al abrirlo después de haber abierto y cerrado Tachyon (excepción 4 y luego 2); abierto el
+    primero, va bien;
+  - con la letra de DashOS, la tilde de las mayúsculas (Ñ) se corta en los campos de texto Amiga;
+  - los acentos (teclas muertas) aún no componen en la caja: "´" y "a" dan "´a";
+  - la casilla del contador del selector de reqtools ("0") sale descolocada;
+  - el `keymap` que da `AskKeyMapDefault` se hace al empezar la caja, aún con la distribución de EE. UU.

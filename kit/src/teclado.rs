@@ -137,6 +137,13 @@ pub fn mapa_de_xkb(texto: &[u8]) -> Option<&'static Mapa> {
 }
 
 impl Mapa {
+    /// Todas sus teclas: (código, signos normal/mayúsculas/AltGr con `\0` si no da, teclas muertas), las propias y
+    /// las de QWERTY que no cambia. Para quien traduce las teclas con otra tabla (la caja Amiga, su `keymap`).
+    pub fn teclas(&self) -> impl Iterator<Item = (u32, [char; 3], u8)> + '_ {
+        let propias = self.propias.iter().copied();
+        propias.chain(QWERTY.iter().copied().filter(|q| !self.propias.iter().any(|p| p.0 == q.0)))
+    }
+
     fn buscar(&self, codigo: u32) -> Option<([char; 3], u8)> {
         self.propias.iter().chain(QWERTY.iter()).find(|t| t.0 == codigo).map(|t| (t.1, t.2))
     }

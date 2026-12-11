@@ -114,6 +114,23 @@ impl Transporte {
         dashos::cerrar(l);
     }
 
+    /// Lo que hay en la memoria de la llave `l` (como mucho `tam` bytes), copiado; la llave se cierra. Para el mapa del
+    /// teclado (`wl_keyboard.keymap`). Se proyecta un momento en `VA_LEER`, solo para leer.
+    pub fn leer_llave(l: u32, tam: usize) -> Option<Vec<u8>> {
+        const VA_LEER: usize = 0xE_0000_0000;
+        let real = (dashos::memoria_tamano(l).max(0) as usize).min(tam);
+        let r = if real > 0 && dashos::memoria_proyectar(l, VA_LEER, false) == 0 {
+            // SAFETY: proyectada solo para leer en `VA_LEER`, `real` bytes como mucho (lo que mide), y quitada aquí.
+            let v = unsafe { core::slice::from_raw_parts(VA_LEER as *const u8, real) }.to_vec();
+            dashos::memoria_quitar(VA_LEER);
+            Some(v)
+        } else {
+            None
+        };
+        dashos::cerrar(l);
+        r
+    }
+
     /// Memoria nueva de `tam` bytes, proyectada para escribir en `va`: su llave y la que se manda al compositor (una
     /// copia de solo lectura, que se va con el mensaje).
     pub fn memoria(&mut self, tam: usize, va: usize) -> Option<(u32, u32)> {

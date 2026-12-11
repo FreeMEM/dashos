@@ -5,7 +5,46 @@
 //! Las teclas del PC que el Amiga no tiene (Inicio, Fin, Re Pág, Av Pág, Insert, F11, F12, Impr Pant) no dan
 //! código crudo (provisional: AmigaOS 3.1 no los tiene; 3.2 y los adaptadores de PC usan otros).
 
+use core::sync::atomic::{AtomicU32, Ordering};
+
 use crate::estructuras::ie;
+
+/// La distribución del teclado de DashOS (la que eligió la persona, la del `wl_keyboard.keymap` del compositor): de
+/// cada tecla de evdev, sus signos en Latin-1 (byte 0 normal, 1 con mayúsculas, 2 con AltGr; 0 si no da) y, en el bit
+/// 31, que la tecla está. Sin nada, la estadounidense de siempre. Pruebas de uso (2026-12-11): con un teclado español,
+/// "https://" se escribía "https>&&" en Tachyon.
+static DISTRIBUCION: [AtomicU32; 128] = [const { AtomicU32::new(0) }; 128];
+
+/// Pone la distribución: (evdev, [normal, mayúsculas, AltGr]) en Latin-1. Lo que no venga, como en EE. UU.
+pub fn poner_distribucion(teclas: impl Iterator<Item = (u32, [u8; 3])>) {
+    for t in DISTRIBUCION.iter() {
+        t.store(0, Ordering::Relaxed);
+    }
+    for (e, [a, b, g]) in teclas {
+        if let Some(t) = DISTRIBUCION.get(e as usize) {
+            t.store(1 << 31 | (g as u32) << 16 | (b as u32) << 8 | a as u32, Ordering::Relaxed);
+        }
+    }
+}
+
+/// El signo de una tecla con la distribución puesta, si la tecla está en ella (`Some(0)`: no da nada).
+fn de_la_distribucion(evdev: u32, q: Calificadores) -> Option<u8> {
+    let v = DISTRIBUCION.get(evdev as usize)?.load(Ordering::Relaxed);
+    if v & 1 << 31 == 0 {
+        return None;
+    }
+    let [normal, may, altgr, _] = v.to_le_bytes();
+    if q.bits & ie::RALT != 0 {
+        return Some(altgr);
+    }
+    // Bloq Mayús solo cambia las letras (también ñ, ç...: las minúsculas de Latin-1 que tienen mayúscula).
+    let letra = normal.is_ascii_lowercase() || (normal >= 0xE0 && normal != 0xF7 && may == normal - 0x20);
+    let mut con = q.mayusculas();
+    if letra && q.bits & ie::CAPSLOCK != 0 {
+        con = !con;
+    }
+    Some(if con { may } else { normal })
+}
 
 /// El código crudo del Amiga de un código de evdev, y si es del teclado numérico. `None` si no tiene.
 pub fn crudo(evdev: u32) -> Option<(u8, bool)> {
@@ -125,12 +164,15 @@ impl Calificadores {
     }
 }
 
-/// El carácter (Latin-1) de una tecla con una distribución estadounidense, para cuando el compositor no lo da.
+/// El carácter (Latin-1) de una tecla con la distribución puesta (`poner_distribucion`) o, sin ella, la
+/// estadounidense, para cuando el compositor no lo da.
 /// Con Control, las letras dan su código de control. `None` si la tecla no escribe.
 pub fn caracter_por_defecto(evdev: u32, q: Calificadores) -> Option<u8> {
     const SIN: &[u8; 58] = b"\0\x1b1234567890-=\x08\tqwertyuiop[]\r\0asdfghjkl;'`\0\\zxcvbnm,./\0*\0 ";
     const CON: &[u8; 58] = b"\0\x1b!@#$%^&*()_+\x08\tQWERTYUIOP{}\r\0ASDFGHJKL:\"~\0|ZXCVBNM<>?\0*\0 ";
+    let propio = de_la_distribucion(evdev, q);
     let c = match evdev {
+        _ if propio.is_some() => propio.unwrap_or(0),
         0..=57 => {
             let mut may = q.mayusculas();
             let base = SIN[evdev as usize];

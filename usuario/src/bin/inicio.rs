@@ -605,17 +605,24 @@ fn principal() -> u64 {
             // Rama `fondos`: 96: por pantalla, lo que se ve, la imagen quieta de debajo y, en una transición, la nueva
             // (8 MB cada una a 1920 × 1080); la herramienta de fondos (su capa, 4,5 MB, y sus miniaturas), y un PNG a
             // medio leer (hasta una foto 4K, 33 MB, en el montón).
-            "fondo" => 96 << 20,
+            // Pruebas de uso (2026-12-11): los topes de lo que pinta a pantalla entera, para hasta 4K (3840 × 2160, 33 MB
+            // cada pantalla), no para Full HD: a 2560 × 1440 (14,7 MB) no cabían la pantalla de entrada de `guardian` ni
+            // la del compositor, y no se podía entrar. Un tope no aparta nada: solo es hasta dónde puede llegar.
+            // El fondo: tres pantallas (la que se ve, la de debajo y la nueva) y el PNG a medio leer.
+            "fondo" => 160 << 20,
             // S57: el selector de fondos: su capa (8 MB a 1920 × 1080 de ancho y algo más de la mitad de alto, 4,5),
             // hasta 72 miniaturas en memoria (330 KB cada una) y, en su hilo, un PNG a medio leer (hasta 33 MB).
             "wallpapers" => 96 << 20,
             // El explorador: sus ventanas (3 MB cada una a 1100 × 720, 8 maximizada en Full HD), las fuentes, un PNG a
             // medio decodificar (hasta 1,5 Mpx) y 64 miniaturas. El Workbench, desde que los cajones los abre el
             // explorador, solo pinta los iconos y la Información: 16, lo de siempre.
-            "explorador" => 32 << 20,
+            "explorador" => 96 << 20,
             // La pantalla de bloqueo y de entrada de `guardian` es de pantalla entera (8,3 MB a 1920 × 1080), con su
             // montón y la capa de las preguntas al lado.
-            "guardian" => 32 << 20,
+            // Dos pantallas enteras (la otra salida también se bloquea), su montón y las preguntas.
+            "guardian" => 96 << 20,
+            // El compositor compone en un búfer propio del tamaño de la pantalla (antes, 16 MB, lo de todos).
+            "compositor" => 128 << 20,
             // S8, rama `paq-red`: el servicio de paquetes tiene en memoria el `.paq` entero y lo que lleva dentro (el
             // titanforce de Hangar: 2,9 MB y 8,6 descomprimido), más los índices (hasta 16 MB comprimidos). Con 16 MB
             // no cabía un paquete de verdad.

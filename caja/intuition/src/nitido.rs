@@ -72,6 +72,10 @@ pub struct TextoNitido {
     /// El cursor de un campo de texto (`Estilo::Celdas`): delante de qué letra y de qué color. Se pinta con la letra
     /// de DashOS, en su sitio (a 1x va en topaz, en la celda).
     pub cursor: Option<(usize, u32)>,
+    /// Filas del hueco por debajo del texto, que no cuentan para el tamaño de la letra: la de debajo de un texto
+    /// escrito en trozos (reqtools subraya ahí la letra de su tecla rápida, fuera del alto de topaz). Así se ve que la
+    /// raya cambió y va bajo su letra, no donde la dejó topaz.
+    pub abajo: u32,
 }
 
 impl TextoNitido {
@@ -295,11 +299,18 @@ pub fn escribir_con(l: &mut dyn Letras, t: &TextoNitido, f: u32, px: &mut [u32],
         }
         return;
     }
-    if let Some(p) = plan(l, t.estilo, &texto, t.alinea, an, al) {
+    let al_letra = ((t.r.alto().saturating_sub(t.abajo)).max(1) * f) as i32;
+    if let Some(p) = plan(l, t.estilo, &texto, t.alinea, an, al_letra) {
         let e = encima.unwrap_or_default();
         l.escribir(t.estilo, px, an, al, p.x, p.base, &p.texto, p.tam, e.color.unwrap_or(t.color));
         if let Some(ry) = e.raya {
-            subrayar(l, t.estilo, &p, ry, f, px, an, al);
+            // Cada letra de topaz mide lo mismo: la del medio de la raya es la subrayada (antes, el principio de la
+            // raya entre lo que mide, que fallaba si la raya no medía una letra justa).
+            let celda = (t.r.ancho() as i32 / t.texto.len().max(1) as i32).max(1);
+            // Una raya en las filas de debajo (`abajo`) va en su fila y con su grosor, como las de los botones de al
+            // lado que no se juntaron; una dentro del alto de topaz, justo bajo la letra.
+            let fila = (ry.y as u32 >= t.r.alto().saturating_sub(t.abajo)).then_some(ry.y);
+            subrayar(l, t.estilo, &p, ry, celda, fila, f, px, an, al);
         }
         if let Some((color, puntos)) = e.trama {
             let fi = f as i32;
@@ -317,17 +328,30 @@ pub fn escribir_con(l: &mut dyn Letras, t: &TextoNitido, f: u32, px: &mut [u32],
 }
 
 #[allow(clippy::too_many_arguments)]
-fn subrayar(l: &mut dyn Letras, estilo: Estilo, p: &Plan, ry: Raya, f: u32, px: &mut [u32], an: i32, al: i32) {
-    let paso = ry.x1 - ry.x0 + 1;
+fn subrayar(l: &mut dyn Letras, estilo: Estilo, p: &Plan, ry: Raya, celda: i32, fila: Option<i32>, f: u32, px: &mut [u32], an: i32, al: i32) {
     let letras: Vec<char> = p.texto.chars().collect();
-    let k = (ry.x0 / paso.max(1)) as usize;
+    let k = ((ry.x0 + ry.x1) / 2 / celda) as usize;
     let Some(c) = letras.get(k) else { return };
     let antes: String = letras[..k].iter().collect();
     let mut b = [0u8; 4];
     let xa = p.x + l.ancho(estilo, &antes, p.tam);
-    let xb = xa + l.ancho(estilo, c.encode_utf8(&mut b), p.tam);
-    let grosor = (f as i32 / 2).max(1);
-    let ya = (p.base + f as i32).min(al - grosor);
+    let mut xb = xa + l.ancho(estilo, c.encode_utf8(&mut b), p.tam);
+    let mut xa = xa;
+    // Una raya de debajo, al menos tan ancha como la de topaz (bajo una "l" o una "i" se quedaba en nada), centrada.
+    if fila.is_some() {
+        let ancho = (ry.x1 - ry.x0 + 1) * f as i32;
+        if xb - xa < ancho {
+            let centro = (xa + xb) / 2;
+            (xa, xb) = (centro - ancho / 2, centro - ancho / 2 + ancho);
+        }
+    }
+    let (grosor, ya) = match fila {
+        Some(y) => (f as i32, y * f as i32),
+        None => {
+            let g = (f as i32 / 2).max(1);
+            (g, (p.base + f as i32).min(al - g))
+        }
+    };
     for y in ya.max(0)..(ya + grosor).min(al) {
         for x in xa.max(0)..xb.min(an) {
             px[(y * an + x) as usize] = ry.color | 0xFF00_0000;
@@ -474,7 +498,7 @@ mod pruebas {
                 despues[y * w + x] = pix[(r.y0 as usize + y) * ancho as usize + r.x0 as usize + x];
             }
         }
-        TextoNitido { r, texto: s.to_vec(), color: 0xff00_00ff, alinea: Alinea::Izquierda, estilo: Estilo::Normal, antes: vec![0xffff_ffff; w * h], despues, cursor: None }
+        TextoNitido { r, texto: s.to_vec(), color: 0xff00_00ff, alinea: Alinea::Izquierda, estilo: Estilo::Normal, antes: vec![0xffff_ffff; w * h], despues, cursor: None, abajo: 0 }
     }
 
     #[test]
@@ -600,6 +624,7 @@ mod pruebas {
             despues: vec![0xff00_0000; despues],
             // Un cursor fuera de todo (más allá del texto y del hueco): no se sale.
             cursor: Some((usize::MAX, 0xffff_0000)),
+            abajo: 0,
         };
         let malos = [
             // Fuera, a medias, negativo, vacío, con instantáneas que no cuadran.

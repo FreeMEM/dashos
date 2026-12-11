@@ -140,7 +140,9 @@ ESPECIALES = {" ": ("spc",), "-": ("slash",), ".": ("dot",), ",": ("comma",), "/
               "&": ("shift", "6"), "(": ("shift", "8"), ")": ("shift", "9"), "'": ("minus",), "+": ("bracket_right",),
               "*": ("shift", "bracket_right"), ";": ("shift", "comma"), "|": ("alt_r", "1"), "@": ("alt_r", "2"),
               "#": ("alt_r", "3"), "~": ("alt_r", "4"), "\\": ("alt_r", "grave_accent"), "[": ("alt_r", "bracket_left"),
-              "]": ("alt_r", "bracket_right"), "{": ("alt_r", "apostrophe"), "}": ("alt_r", "backslash")}
+              "]": ("alt_r", "bracket_right"), "{": ("alt_r", "apostrophe"), "}": ("alt_r", "backslash"),
+              "ñ": ("semicolon",), "Ñ": ("shift", "semicolon"), "ç": ("backslash",), "Ç": ("shift", "backslash"),
+              "¡": ("equal",), "¿": ("shift", "equal"), "º": ("grave_accent",), "ª": ("shift", "grave_accent")}
 
 
 def teclear(t):
