@@ -511,7 +511,6 @@ impl<M: Memoria> Pinta for Vista<'_, M> {
             }
             return;
         }
-        let despues = self.copiar(r);
         self.l.textos.retain(|t| t.r != r);
         if self.l.textos.len() >= MAX_TEXTOS {
             let textos = core::mem::take(&mut self.l.textos);
@@ -526,7 +525,48 @@ impl<M: Memoria> Pinta for Vista<'_, M> {
                 self.l.textos.remove(0);
             }
         }
-        self.l.textos.push(TextoNitido { r, texto: texto.to_vec(), color, alinea, estilo, antes, despues, cursor: None });
+        // Un texto de un programa que sigue justo donde acabó el anterior, en la misma línea, con el mismo color y la
+        // misma letra, es el mismo texto en trozos: reqtools y otros escriben "C" y "lear" aparte para subrayar la "l"
+        // de "Clear". Cada trozo por su lado dejaba un hueco (la letra de DashOS es más estrecha que topaz: "C lear");
+        // juntos, se escriben de corrido (pruebas de uso, 2026-12-11, el selector de ficheros de HippoPlayer).
+        let mut r = r;
+        let (mut texto, mut antes) = (texto.to_vec(), antes);
+        let pegado = |t: &TextoNitido| {
+            t.alinea == Alinea::Recorte
+                && alinea == Alinea::Recorte
+                && t.estilo == estilo
+                && t.color == color
+                && t.cursor.is_none()
+                && t.r.y0 == r.y0
+                && t.r.y1 - t.abajo as i32 == r.y1
+                && t.r.x1 + 1 == r.x0
+                && t.texto.len() + texto.len() <= MAX_LETRAS
+        };
+        let mut abajo = 0;
+        if let Some(t) = self.l.textos.last().cloned()
+            && pegado(&t)
+            && self.vale(&t)
+        {
+            self.l.textos.pop();
+            let (wa, wb) = (t.r.ancho() as usize, r.ancho() as usize);
+            let mut juntos = Vec::with_capacity(t.antes.len() + antes.len() + wa + wb);
+            for (fa, fb) in t.antes.chunks(wa).zip(antes.chunks(wb)) {
+                juntos.extend_from_slice(fa);
+                juntos.extend_from_slice(fb);
+            }
+            let mut letras = t.texto;
+            letras.extend_from_slice(&texto);
+            r = Rect { x0: t.r.x0, ..r };
+            // La fila de debajo, como está ahora (sin la raya, que se pinta después): en el hueco, para ver la raya.
+            let debajo = Rect { y0: r.y1 + 1, y1: r.y1 + 1, ..r };
+            if debajo.interseccion(&self.l.rect()) == debajo {
+                juntos.extend(self.copiar(debajo));
+                (r, abajo) = (Rect { y1: r.y1 + 1, ..r }, 1);
+            }
+            (texto, antes) = (letras, juntos);
+        }
+        let despues = self.copiar(r);
+        self.l.textos.push(TextoNitido { r, texto, color, alinea, estilo, antes, despues, cursor: None, abajo });
     }
     fn cursor_del_ultimo(&mut self, x: i32, y: i32, cursor: usize, color: u32) {
         let Some(i) = self.l.textos.len().checked_sub(1) else { return };
@@ -651,5 +691,30 @@ impl Pinta for LienzoPropio {
     }
     fn poner_fondo(&mut self, fondo: u32) {
         self.l.poner_fondo(fondo)
+    }
+}
+
+#[cfg(test)]
+mod pruebas_trozos {
+    use super::*;
+
+    /// "C" y "lear" escritos aparte, uno detrás de otro (reqtools, para subrayar la "l"), quedan en un solo texto
+    /// nítido: "Clear", sin hueco. Uno que no sigue justo detrás, o de otro color, va aparte.
+    #[test]
+    fn los_trozos_seguidos_son_un_texto() {
+        let mut p = LienzoPropio::nuevo(64, 16, 0xFFAA_AAAA, 0);
+        p.l.nitido = true;
+        let fondo = |w: i32| alloc::vec![0xFFAA_AAAAu32; (w * 8) as usize];
+        p.apuntar_texto(Rect::nuevo(0, 0, 7, 7), fondo(8), b"C", 0xFF00_0000, Alinea::Recorte, Estilo::Normal);
+        p.apuntar_texto(Rect::nuevo(8, 0, 39, 7), fondo(32), b"lear", 0xFF00_0000, Alinea::Recorte, Estilo::Normal);
+        assert_eq!(p.l.textos().len(), 1);
+        let t = &p.l.textos()[0];
+        // Con la fila de debajo, donde reqtools subraya la "l".
+        assert_eq!((t.texto.as_slice(), t.r, t.abajo), (&b"Clear"[..], Rect::nuevo(0, 0, 39, 8), 1));
+        assert_eq!(t.antes.len(), 40 * 9);
+        // Con un hueco entre medias, u otro color: aparte.
+        p.apuntar_texto(Rect::nuevo(48, 0, 55, 7), fondo(8), b"x", 0xFF00_0000, Alinea::Recorte, Estilo::Normal);
+        p.apuntar_texto(Rect::nuevo(56, 0, 63, 7), fondo(8), b"y", 0xFFFF_FFFF, Alinea::Recorte, Estilo::Normal);
+        assert_eq!(p.l.textos().len(), 3);
     }
 }
