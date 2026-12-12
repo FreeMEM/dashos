@@ -74,8 +74,11 @@ const VA_2: usize = 0x5a_0000_0000;
 const MARCA_PUERTA: u64 = 0x4841_4e47_0000_0001;
 /// Las líneas de lo que dice Paq que se ven a la vez.
 const LINEAS_A_LA_VISTA: usize = 6;
-/// Las filas de la lista que se ven.
+/// Las filas de la lista que se ven, como poco; con la ventana más alta, más (pruebas de uso, 2026-12-12: con 8 fijas,
+/// media ventana se quedaba vacía, y más maximizada).
 const FILAS: i64 = 8;
+/// Lo que ocupa lo demás de la ventana en alto (título, buscador, lo de debajo y lo que dice Paq): el resto, para filas.
+const ALTO_SIN_LISTA: i32 = 180;
 /// Buscar en la caja Linux: la pausa tras la última tecla (lo tecleado seguido es una sola búsqueda), lo más que se
 /// espera (la primera vez, pacman y Flatpak bajan sus índices) y cuántos resultados se enseñan.
 const PAUSA_BUSCAR_US: u64 = 500_000;
@@ -421,6 +424,11 @@ fn filas(d: &Datos, vista: Vista, busca: &str, hallados: &[Hallado]) -> Vec<Fila
     // Lo hallado en la caja Linux, debajo y en su orden; primero lo que se llama justo así (el paquete "gimp", o el
     // programa "GIMP" de Flathub).
     if vista == Vista::Buscar {
+        // Los paquetes de idioma (gimp-help-de, libreoffice-fresh-es, firefox-i18n-fr...), fuera, salvo si se buscan:
+        // con "gimp" eran 40 de 48 (pruebas de uso, 2026-12-12).
+        let de_idioma = |id: &str| ["-help-", "-i18n-", "-l10n-", "-langpack-", "-lang-"].iter().any(|t| id.contains(t)) || id.starts_with("libreoffice-fresh-") || id.starts_with("libreoffice-still-");
+        let pide_idioma = de_idioma(&format!("{}-", busca)) || ["help", "i18n", "l10n", "lang"].iter().any(|t| busca.contains(t));
+        let hallados: Vec<&Hallado> = hallados.iter().filter(|h| pide_idioma || !de_idioma(&h.id)).collect();
         let mut l: Vec<Fila> = hallados
             .iter()
             .map(|h| Fila {
@@ -678,6 +686,7 @@ impl Hangar {
                 Vista::Actualizaciones => tr(2117, "Everything is up to date.").to_string(),
             }
         };
+        let filas = self.filas_a_la_vista();
         let a = &mut self.i.arbol;
         a.poner(self.o.lista, atr::OPCIONES, Valor::Texto(opciones.join("|")));
         a.poner(self.o.lista, atr::VACIA, Valor::Texto(vacia));
@@ -685,7 +694,6 @@ impl Hangar {
         a.poner(self.o.lista, atr::VALOR, Valor::Int(k));
         if k >= 0 {
             // Que se vea la elegida.
-            let filas = FILAS;
             a.poner(self.o.lista, atr::PRIMERA, Valor::Int((k - filas + 1).max(0)));
         }
         let nombres: Vec<&str> = self.filas.iter().map(|f| f.nombre.as_str()).collect();
@@ -749,7 +757,16 @@ impl Hangar {
         self.colocar();
     }
 
+    /// Las filas de la lista que caben con la ventana de ahora.
+    fn filas_a_la_vista(&self) -> i64 {
+        (((self.medida.1 - ALTO_SIN_LISTA) / kit::tema::medidas().fila.max(1)) as i64).max(FILAS)
+    }
+
     fn colocar(&mut self) {
+        let filas = self.filas_a_la_vista();
+        if self.i.arbol.leer(self.o.lista, atr::FILAS).map_or(0, Valor::int) != filas {
+            self.i.arbol.poner(self.o.lista, atr::FILAS, Valor::Int(filas));
+        }
         self.i.colocar(Rect::new(0, 0, self.medida.0, self.medida.1));
         let s = &self.i.sitios;
         let centro = |o: &Obj| s.get(o).map_or((0, 0), |r| (r.x + r.w / 2, r.y + r.h / 2));
