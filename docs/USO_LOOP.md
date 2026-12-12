@@ -272,3 +272,11 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
   - Esc cierra el panel rápido: abierto, se lleva el teclado (como el de GNOME) y, al cerrarse, vuelve a la ventana
     de antes (visto con foot: se escribe en ella sin un clic).
   - Hangar: una versión de más de 10 letras sale recortada en la lista ("0.4.5+gim…"); entera, en la ficha.
+- 2026-12-12, vuelta 9 (rama uso-9): instalar Inkscape desde Hangar y abrirlo.
+  - Buscar "inkscape" da 3 resultados (Arch, Flathub y un paquete de TeX); se instala con la clave de administrador en
+    unos 2 minutos, y abre desde el lanzador: la bienvenida y luego Inkscape 1.4.4 con la barra de DashOS.
+  - Con la lista más alta de la vuelta 6, lo que dice Paq al instalar (plan, la clave, "Done...") se salía por abajo.
+    Ahora deja sitio para unas cinco líneas (visto instalando potrace).
+  Visto, sin arreglar:
+  - Inkscape no toma el tema de GTK de DashOS (lleva el suyo, gris con la pestaña azul de Adwaita).
+  - Hangar, abajo, cuenta solo lo de DashOS ("Installed: 0") aunque haya programas de Linux instalados.
