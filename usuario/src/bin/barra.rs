@@ -1712,6 +1712,7 @@ fn principal() -> u64 {
     // S53, fase 3: los textos en el idioma de quien está delante (o del sistema); se mira otra vez cada tanto.
     let delante = catalogo_delante::Delante::nuevo();
     delante.poner(SESIONES, VA_CATALOGO, CATALOGO, &TEXTOS);
+    lanzador_lista::poner_idioma_linux(&delante.idioma());
     let mut proximo_idioma = dashos::ahora_us() + CADA_IDIOMA_US;
     poner_hora(&mut b);
     // Trasfondo: lo que se mide (las píldoras y el desplegable) y el desplegable.
@@ -1923,6 +1924,7 @@ fn principal() -> u64 {
             proximo_idioma = dashos::ahora_us() + if delante.pendiente() { IDIOMA_PENDIENTE_US } else { CADA_IDIOMA_US };
             if cambio {
                 println!("  [barra] idioma: {}", delante.idioma());
+                lanzador_lista::poner_idioma_linux(&delante.idioma());
                 poner_hora(&mut b);
                 pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);
             }

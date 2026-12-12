@@ -248,3 +248,13 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
   - Hangar: la lista enseña 8 filas y deja media ventana vacía; buscar "gimp" da 48 resultados, casi todos
     `gimp-help-*`. Lo instalado en Linux se lee al abrirlo: si la caja aún arranca, sale 0 hasta pulsar Refresh.
   - `paq search` en el Shell: los repositorios de DashOS no se leen por falta de permiso de red.
+- 2026-12-12, vuelta 6 (rama uso-6): lo visto en la 5.
+  - Los programas de Linux, con su nombre y su comentario en el idioma de DashOS: la caja manda los de serie del
+    `.desktop` y, aparte, los de castellano; el lanzador y el explorador eligen. Visto en inglés (Firefox, "Fast and
+    private browser"); en castellano, solo con la prueba del lanzador.
+  - La fila "Buscar ... en los archivos" del lanzador ya salía en el idioma de DashOS (la barra la traduce al
+    pintarla): no era un fallo.
+  - Hangar: la lista crece con la ventana (16 filas a su tamaño; toda la ventana, maximizada), y los paquetes de idioma
+    (`gimp-help-*`, `*-i18n-*`...) no salen salvo que se busquen: "gimp" da 16 resultados que valen en vez de 48.
+  Visto, sin arreglar:
+  - Hangar, a su tamaño: una versión larga ("0.4.5+gimp3rc1") pisa el final del nombre.

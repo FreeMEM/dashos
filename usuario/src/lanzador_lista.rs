@@ -20,6 +20,8 @@ pub const MAX_BUSCA: usize = 30;
 
 /// Lo más largo de una línea de las listas de Amiga y de Linux que se tiene en cuenta (en bytes).
 pub const MAX_LINEA: usize = 512;
+/// Las de Linux, más: llevan también su nombre y su comentario en otro idioma.
+pub const MAX_LINEA_LINUX: usize = 1024;
 
 /// De qué mundo es un programa: dónde se abre.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -197,12 +199,29 @@ fn id_valido(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
 }
 
+/// El idioma de quien está delante, para los programas de Linux: el código de sus `.desktop` ("es"), o vacío (los de
+/// serie). Lo pone la barra (`poner_idioma_linux`) al arrancar y cuando cambia.
+static IDIOMA_LINUX: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// El idioma de DashOS de quien está delante (su nombre, como "español"): los programas de Linux con su nombre en él.
+pub fn poner_idioma_linux(idioma: &str) {
+    let codigo: [u8; 4] = match idioma {
+        "español" => *b"es\0\0",
+        _ => [0; 4],
+    };
+    IDIOMA_LINUX.store(u32::from_le_bytes(codigo), core::sync::atomic::Ordering::Relaxed);
+}
+
 /// Los programas de la caja Linux de `SYS:Prefs/Menu/Linux`: una línea por `.desktop`, con su nombre (sin
-/// ".desktop"), lo que se ve y su comentario, separados por tabuladores. Sin nombre que se vea, el del `.desktop`.
+/// ".desktop"), lo que se ve, su comentario y sus categorías, separados por tabuladores. Sin nombre que se vea, el del
+/// `.desktop`. Detrás, si los trae, su nombre y su comentario en otro idioma: "es", 0x1f, el nombre, 0x1f, el
+/// comentario; se usan si es el de quien está delante (`poner_idioma_linux`).
 pub fn de_linux(texto: &str) -> Vec<Entrada> {
+    let idioma = IDIOMA_LINUX.load(core::sync::atomic::Ordering::Relaxed).to_le_bytes();
+    let idioma = core::str::from_utf8(&idioma).unwrap_or("").trim_end_matches('\0');
     let mut v = Vec::new();
     for l in texto.lines() {
-        if l.len() > MAX_LINEA || l.starts_with('#') {
+        if l.len() > MAX_LINEA_LINUX || l.starts_with('#') {
             continue;
         }
         let mut c = l.split('\t');
@@ -210,10 +229,23 @@ pub fn de_linux(texto: &str) -> Vec<Entrada> {
         if !id_valido(id) {
             continue;
         }
-        let nombre = limpio(c.next().unwrap_or(""), 64);
-        let comentario = limpio(c.next().unwrap_or(""), 128);
+        let mut nombre = limpio(c.next().unwrap_or(""), 64);
+        let mut comentario = limpio(c.next().unwrap_or(""), 128);
         // S51: la cuarta columna, sus `Categories=` (las listas de antes no la llevan: Utilidades).
         let categoria = Categoria::de_freedesktop(c.next().unwrap_or(""));
+        // Y los de otros idiomas: el de quien está delante, si lo trae.
+        for otra in c {
+            let mut p = otra.split('\x1f');
+            if !idioma.is_empty() && p.next() == Some(idioma) {
+                let (n, m) = (limpio(p.next().unwrap_or(""), 64), limpio(p.next().unwrap_or(""), 128));
+                if !n.is_empty() {
+                    nombre = n;
+                }
+                if !m.is_empty() {
+                    comentario = m;
+                }
+            }
+        }
         v.push(Entrada {
             categoria,
             nombre: if nombre.is_empty() { String::from(id) } else { nombre },
@@ -543,6 +575,21 @@ mod pruebas {
         l.escribir('n');
         // "n" casa con nombres; la clave de Hangar no cuenta (es la de DashOS).
         assert!(l.nombres().contains("Hangar"));
+    }
+
+    /// Pruebas de uso (2026-12-12): el nombre de un programa de Linux, en el idioma de quien está delante si lo trae;
+    /// si no, el de serie.
+    #[test]
+    fn linux_en_su_idioma() {
+        let t = "gimp\tGNU Image Manipulation Program\tCreate images\tGraphics;\tes\x1fPrograma de GNU\x1fCrea imágenes\nfoot\tFoot\t\t\n";
+        poner_idioma_linux("english");
+        let v = de_linux(t);
+        assert_eq!((v[0].nombre.as_str(), v[0].de.as_str(), v[1].nombre.as_str()), ("GNU Image Manipulation Program", "Create images", "Foot"));
+        poner_idioma_linux("español");
+        let v = de_linux(t);
+        assert_eq!((v[0].nombre.as_str(), v[0].de.as_str(), v[1].nombre.as_str()), ("Programa de GNU", "Crea imágenes", "Foot"));
+        assert_eq!(v[0].categoria, Categoria::de_freedesktop("Graphics;"));
+        poner_idioma_linux("english");
     }
 
     /// Hostil: miles de programas con nombres enormes y raros, búsquedas largas, letras de control y moverse de más.

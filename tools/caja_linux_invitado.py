@@ -969,7 +969,9 @@ como "$@"
 # Todo es una caja, tarea 3: lo que el agente manda a la caja por hvc1 con los programas instalados, para el menú de la
 # barra. Una línea "programas"; por cada .desktop que se ve en un menú (Type=Application, sin NoDisplay ni Hidden; el
 # primero de cada nombre, por el orden de los cajones), "p", su nombre sin ".desktop", lo que se ve, el comentario y
-# sus categorías (S51), separados por tabuladores (en español si lo trae); detrás, si tiene un PNG de icono (Icon= con la ruta, o el de 48
+# sus categorías (S51), separados por tabuladores, los de serie de su .desktop; y, si los trae en castellano, una quinta
+# columna "es", 0x1f, su nombre, 0x1f, su comentario (el lanzador elige por el idioma de quien está delante; pruebas de
+# uso, 2026-12-12: antes iban siempre en castellano, también con DashOS en inglés); detrás, si tiene un PNG de icono (Icon= con la ruta, o el de 48
 # del tema hicolor o el más parecido, o el de pixmaps, o su SVG pasado a PNG) de hasta 48 KB, "icono <nombre> <el PNG en base64>"; y "fin".
 ARCH_GUIONES["./usr/local/bin/dashos-programas"] = r"""#!/bin/sh
 # Los programas instalados para el menú de DashOS (los lee la caja por hvc1).
@@ -992,9 +994,15 @@ for d in $DASHOS_CAJONES_DESKTOP; do
       }
       END {
         if (c["Type"] != "Application" || c["NoDisplay"] == "true" || c["Hidden"] == "true") exit
-        n = ("Name[es]" in c) ? c["Name[es]"] : c["Name"]
-        m = ("Comment[es]" in c) ? c["Comment[es]"] : ("Comment" in c) ? c["Comment"] : ("GenericName[es]" in c) ? c["GenericName[es]"] : c["GenericName"]
-        print id "\t" substr(n, 1, 128) "\t" substr(m, 1, 128) "\t" substr(c["Categories"], 1, 128)
+        m = ("Comment" in c) ? c["Comment"] : c["GenericName"]
+        linea = id "\t" substr(c["Name"], 1, 128) "\t" substr(m, 1, 128) "\t" substr(c["Categories"], 1, 128)
+        if (("Name[es]" in c) || ("Comment[es]" in c) || ("GenericName[es]" in c)) {
+          ne = ("Name[es]" in c) ? c["Name[es]"] : c["Name"]
+          me = ("Comment[es]" in c) ? c["Comment[es]"] : ("GenericName[es]" in c) ? c["GenericName[es]"] : m
+          gsub(/\037/, " ", ne); gsub(/\037/, " ", me)
+          linea = linea "\tes\037" substr(ne, 1, 128) "\037" substr(me, 1, 128)
+        }
+        print linea
       }' "$f")
     [ -n "$linea" ] || continue
     printf 'p\t%s\n' "$linea"
@@ -2116,11 +2124,17 @@ def linea_menu(ident, texto):
     if campos.get("Type") != "Application" or campos.get("NoDisplay") == "true" or campos.get("Hidden") == "true":
         return ""
     limpio = lambda t: " ".join(t.replace("\t", " ").split())[:128]
-    nombre = limpio(campos.get("Name[es]") or campos.get("Name", ""))
-    comentario = limpio(campos.get("Comment[es]") or campos.get("Comment") or campos.get("GenericName[es]") or campos.get("GenericName", ""))
+    nombre = limpio(campos.get("Name", ""))
+    comentario = limpio(campos.get("Comment") or campos.get("GenericName", ""))
     # S51: y sus categorías de freedesktop, tal cual (el menú por secciones las reparte).
     categorias = limpio(campos.get("Categories", ""))
-    return f"{ident}\t{nombre}\t{comentario}\t{categorias}\n"
+    # Y, si los trae, su nombre y su comentario en castellano, como los manda el agente (dashos-programas).
+    es = ""
+    if any(k in campos for k in ("Name[es]", "Comment[es]", "GenericName[es]")):
+        ne = limpio(campos.get("Name[es]") or campos.get("Name", "")).replace("\x1f", " ")
+        me = limpio(campos.get("Comment[es]") or campos.get("GenericName[es]") or comentario).replace("\x1f", " ")
+        es = f"\tes\x1f{ne}\x1f{me}"
+    return f"{ident}\t{nombre}\t{comentario}\t{categorias}{es}\n"
 
 
 FLATHUB_URL = "https://dl.flathub.org/repo/flathub.flatpakrepo"

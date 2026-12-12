@@ -434,7 +434,14 @@ fn programas_linux(c: &mut Cliente) -> Result<Vec<(String, String, Option<kit::i
             if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')) || id.len() > s::MAX_PROGRAMA_LINUX {
                 continue;
             }
-            let visto: String = c.next().unwrap_or("").chars().filter(|&ch| ch != '/' && ch != ':' && !ch.is_control()).take(64).collect();
+            let mut visto = c.next().unwrap_or("");
+            // Tras el comentario y las categorías, el nombre en otros idiomas ("es", 0x1f, el nombre, 0x1f, el comentario).
+            if IDIOMA_LINUX_ES.load(core::sync::atomic::Ordering::Relaxed)
+                && let Some(n) = c.skip(2).find_map(|x| x.strip_prefix("es\x1f")).and_then(|x| x.split('\x1f').next()).filter(|n| !n.trim().is_empty())
+            {
+                visto = n;
+            }
+            let visto: String = visto.chars().filter(|&ch| ch != '/' && ch != ':' && !ch.is_control()).take(64).collect();
             let visto = String::from(visto.trim());
             let img = imgs.remove(id).and_then(|png| kit::png::leer(png, 512 * 512).ok());
             v.push((if visto.is_empty() { String::from(id) } else { visto }, String::from(id), img));
@@ -2637,12 +2644,17 @@ pub fn preparar(app: &mut App) {
 /// deben, por sus capas: `C:` a `SYS:C` (no hay `Home:C`), `LIBS:` y `ENVARC:` a `SYS:`, `Programs:` a `SYS:Programs`;
 /// que `T:` es `RAM:T` (se mira con la persona dentro: S44, parte 2); que un camino que sube no vale; que por un nombre no se abre lo de Carla; y que un nombre que no
 /// está deja paso a lo de siempre.
+/// Si la persona tiene DashOS en castellano: los programas de Linux, con su nombre en castellano si lo traen.
+static IDIOMA_LINUX_ES: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 fn comprobar_nombres(app: &mut App) {
     match dashos::asignaciones::pedir_tabla(SESIONES) {
         Some(t) => {
             // Con la tabla, el idioma del usuario: antes de que se abra ninguna ventana (sin tabla, en castellano).
             let mut fs = PorNombres(app.fs());
-            idiomas::arrancar(&mut fs, &t, &TEXTOS, CATALOGO);
+            let idiomas = idiomas::arrancar(&mut fs, &t, &TEXTOS, CATALOGO);
+            // Los programas de Linux, con su nombre en el idioma de la persona si lo traen (como en el lanzador).
+            IDIOMA_LINUX_ES.store(idiomas.local.idioma() == "español", core::sync::atomic::Ordering::Relaxed);
             app.nombres = t;
         }
         None => println!("  [explorador] sin tabla de nombres"),
