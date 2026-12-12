@@ -3688,7 +3688,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let rq_cajas = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(997, "Boxes").into()))]);
     let rq_fondos = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(998, "Wallpapers and icons").into()))]);
     // El selector de fondos, con sus miniaturas, a la vista (pruebas de uso, vuelta 22: era la última fila de una lista de
-    // nombres de fichero, debajo de veinte fondos).
+    // nombres de fichero, debajo de veinte fondos). Debajo de la lista: el último para Tab, y así las cuentas de Tab de
+    // antes (la prueba de arranque llega a la lista con ellas) no cambian.
     // Su marca no empieza por "ap-": esas las toma Apariencia como filas.
     let ap_selector = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(1193, "Choose wallpaper…").into())), (atr::ESTILO, Valor::Int(1))]);
     let rq_mosaicos = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(999, "Quick panel tiles").into()))]);
@@ -3800,7 +3801,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                     Hijo::Obj(ap_cajas),
                     Hijo::Flujo { al_final: false, hijos: objs(&[ap_escala, ap_memoria, ap_linux]) },
                 ]))));
-                columna.push(Hijo::Recuadro(rq_fondos, Box::new(Hijo::Columna(alloc::vec![Hijo::Flujo { al_final: false, hijos: objs(&[ap_selector]) }, Hijo::Obj(permisos)]))));
+                columna.push(Hijo::Recuadro(rq_fondos, Box::new(Hijo::Columna(alloc::vec![Hijo::Obj(permisos), Hijo::Flujo { al_final: false, hijos: objs(&[ap_selector]) }]))));
             }
             PERMISOS | MONITOR_SIS => columna.push(Hijo::Recuadro(rq_lista, Box::new(Hijo::Columna(alloc::vec![Hijo::Obj(permisos), barra(&[quitar])])))),
             // Rama `cuentas-2`: la lista de cuentas, el nombre para una cuenta nueva o un grupo, y Crear, Grupo y Borrar.
