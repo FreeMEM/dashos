@@ -808,6 +808,14 @@ pi5: usuario FORCE
 	$(OBJCOPY) -O binary $(ELF) $(PI5)
 	@ls -l $(PI5)
 
+# El banco de la Pi 5 (G1 de docs/GPU_NATIVA_LOOP.md): `make pi5-banco` saca target/dashos-banco.img, la imagen de
+# `pi5` con el perro guardián y el reinicio a los 120 s (opción `banco`). La arranca `tools/banco_pi5.py` por tryboot.
+PI5_BANCO := target/dashos-banco.img
+pi5-banco: usuario FORCE
+	cargo build $(CARGO_PERFIL) --features banco
+	$(OBJCOPY) -O binary $(ELF) $(PI5_BANCO)
+	@ls -l $(PI5_BANCO)
+
 # La tarjeta (o el SSD) para la Pi 5: una imagen de disco con la partición FAT de arranque (config.txt, la imagen y los
 # árboles oficiales de la Pi 5, bajados de github.com/raspberrypi/firmware; nada de eso va en git). Fuera de git.
 TARJETA_PI5 ?= $(HOME)/.cache/dashos-pi5/dashos-pi5.img
@@ -904,6 +912,18 @@ pi5-vivo: usuario FORCE
 	cargo build $(CARGO_PERFIL) --features pi5,escritorio,usb,vivo
 	$(OBJCOPY) -O binary $(ELF) $(PI5_VIVO)
 	@ls -l $(PI5_VIVO)
+
+# El escritorio entero de main en la Pi 5 (`pi5_entero`; lo pidió el usuario, 2026-12-12): la imagen y el sistema en
+# memoria (el DashFS del disco de siempre, que el firmware deja en 0x10000000). Se prueba con el banco:
+# `tools/banco_pi5.py preparar target/dashos-entero.img --vivo target/vivo-entero.img`. No toca el NVMe de la Pi.
+PI5_ENTERO := target/dashos-entero.img
+VIVO_ENTERO := target/vivo-entero.img
+pi5-entero: usuario $(DISCO_NVME) FORCE
+	$(MAKE) -C ../caja uso
+	cargo build $(CARGO_PERFIL) --features pi5_entero
+	$(OBJCOPY) -O binary $(ELF) $(PI5_ENTERO)
+	python3 -c 'import sys; sys.path.insert(0, "../tools"); import pendrive_x86 as p; open(sys.argv[2], "wb").write(p.dashfs_de(sys.argv[1]))' $(DISCO_NVME) $(VIVO_ENTERO)
+	@ls -l $(PI5_ENTERO) $(VIVO_ENTERO)
 
 pendrive-pi5: pi5-instalado pi5-vivo $(DISCO_NVME)
 	python3 ../tools/pendrive_pi5.py $(PENDRIVE_PI5) $(PI5_VIVO) $(DISCO_NVME) --instalado $(PI5_INSTALADO) \

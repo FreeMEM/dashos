@@ -387,3 +387,39 @@ Con los tres, el diagnóstico entero en la pantalla de la Pi 5, grabado en víde
 big-endian en EL0 de verdad en el Cortex-A76, 4076 MB libres y la caja Amiga con el JIT de Emu68 (saludo.exe, hunks y
 las pruebas de la FPU del 68k, bien). Las imágenes `pi5-usb`, `pi5-nvme` y la del escritorio pasan por el mismo
 arranque, pero no se han probado en la placa con estos arreglos.
+
+## 2026-12-12 tarde: el teclado y el ratón, en la placa (rama `gpu-pi5`)
+
+Lo pidió el usuario. Probado con el banco de tryboot (`tools/banco_pi5.py`) y fotos de la pantalla, sin cable serie.
+
+- **Lo que deja el firmware** (con `pciex4_reset=0`): el enlace con el RP1 levantado (Gen2 x4), pero el puerto raíz sin
+  buses (0x18 a 0), la ventana de salida 0 en CPU `0x1C_0000_0000` → PCI `0x8000_0000`, la entrada 2 en PCI 0 de 64 GB
+  y el RP1 sin BAR ni orden. `rp1.rs` ya no solo mira: pone los buses (0/1/1), las ventanas como el árbol
+  (`pcie-bcm2712.md` §4.5.2 y §4.5.3; la del MIP cerrada) y las BAR del RP1 (la 1 en PCI 0, con la memoria apagada
+  mientras). Después, `sysinfo` 0x20001927 y los dos xHCI (1.10, 3 puertos, scratch 2, DWC3 0x5533330b).
+- **El xHCI0 sigue en marcha** (lo usó el firmware) y no se para: reinicio del núcleo DWC3 (GCTL bit 11, UG1087), en
+  modo anfitrión y con sus registros globales repuestos.
+- **En `xhci_comun.rs`**: la ranura se suelta si algo falla (se agotaban, código 9); la dirección se reintenta tras un
+  error de transacción; 10 ms de recuperación tras el reinicio del puerto; un concentrador enchufado en marcha se
+  recorre; el punto 0 de un aparato de plena velocidad se mide antes de pedir el descriptor (evaluar contexto).
+- **Resultado**: el teclado (3434:0a51, punto 0 de 64 bytes, daba balbuceo) y el ratón (145f:02be), detrás de un
+  concentrador (05e3:0610) en el puerto 2 del xHCI0, mandan teclas y movimientos en `pi5-usb`, y el escritorio de la
+  Pi 5 (`escritorio,usb`) responde a ellos (lo vio el usuario).
+- `make prueba` y `make arranque-virt-usb`: BIEN. Sin probar: `pi5-vivo` y `pi5-instalado` con el USB nuevo.
+
+
+## 2026-12-12 noche: el escritorio entero de main, en vivo en la placa (rama `gpu-pi5`)
+
+Lo pidió el usuario: probar en la Pi 5 lo de main, no el escritorio de prueba.
+
+- `make -C kernel pi5-entero` saca `target/dashos-entero.img` (opción `pi5_entero`: la lista de servicios de `virt,uso`
+  más xhci0 y xhci1 del RP1, sin nvme) y `target/vivo-entero.img` (el DashFS del disco de siempre).
+- `tools/banco_pi5.py preparar target/dashos-entero.img --vivo target/vivo-entero.img` lo mete en la zona en vivo con
+  su cabecera "DashVivo" y pone `initramfs dashos/vivo.img 0x10000000` en tryboot.txt. Sin la cabecera, el kernel no
+  reconoce la zona: arranca sin sistema en memoria, tarda 20 o 30 s y la entrada dice "Wrong password" aunque la
+  contraseña esté bien (la primera prueba).
+- En la placa (fotos del usuario): idioma y teclado, entrada como Ana, y el escritorio: la barra, los widgets de
+  discos y del sistema, el asistente de instalación y la ventana Amiga con el 68k ("Hola desde el 68k", "DashOS lee
+  RedoxFS"). El teclado y el ratón responden.
+- La entrada tiene un ojo (a la izquierda de la flecha) que enseña la contraseña en claro (lo pidió el usuario).
+- Esta imagen no se reinicia sola: para volver a Linux hay que quitar y poner la corriente.
