@@ -446,3 +446,8 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
     las letras; en una tanda, no, porque lleva nombre y contraseña). Los sitios de los botones salen de una función
     que usan el pintado y el ratón. Probado: clic en "Yes", el Shell tiene la red y `paq search tetris` da lo de Arch
     y Flathub.
+- 2026-12-12, vuelta 27 (rama uso-27): los puntos de los escritorios de la barra no decían si un escritorio tiene
+  ventanas: uno con ventanas iba al 30 % y uno vacío al 16 % (como DMS), y en la barra oscura no se distinguían.
+  - Ahora: el que se ve, en el color primario; uno con ventanas, relleno al 60 %; uno vacío, solo su borde; con el
+    ratón encima, al 80 %. Probado: Ajustes al escritorio 3 con Super+Mayús+3, y el 3 sale relleno y el 2 hueco.
+  - `limpiar.sh` no existe en el repositorio: el disco va al 64 %, sin limpiar nada.
