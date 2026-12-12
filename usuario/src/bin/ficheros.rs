@@ -353,6 +353,19 @@ fn principal() -> u64 {
     let desde = c.pedir(BUSCAR, cajon.asa, 0, 0, "grande.txt");
     println!("  [ficheros] rechazos: {}; desde un cajón: {}", si(rechazos), si(desde.estado == 0 && desde.a == g.a));
 
+    // Tras reiniciar (la prueba de arranque reinicia y corta QEMU poco después): lo que dejó el primer arranque sigue,
+    // y lo de abajo no se repite encima. Antes se repetía: CREAR "Escrito" daba "ya existe", el resto caía en la raíz
+    // (asa 0) y el disco se quedaba con lo que hubiera hecho al cortar (hola.txt, Sub y entre.bin en la raíz, Escrito
+    // dentro de Sub). Se mira que Escrito/hola.txt siga entero y se acaba.
+    let previo = c.pedir(BUSCAR, 0, 0, 0, "Escrito/hola.txt");
+    if previo.estado == 0 {
+        let l = c.pedir(LEER, previo.asa, 0, 64, "");
+        let sigue = l.estado == 0 && &c.ventana()[..l.a as usize] == b"hola desde DashOS!\n";
+        c.pedir(CERRAR, previo.asa, 0, 0, "");
+        println!("  [ficheros] tras reiniciar, Escrito/hola.txt sigue: {}; no se escribe más", si(sigue));
+        return 0;
+    }
+
     // FS4: escribir. Un cajón y un fichero de 200 KB, por trozos de 64 KB. Lo libre se mide tras esperar, si hace
     // falta, a que el comprobador suelte el disco (al soltarlo vuelve lo que retenía: si no, lo libre podría subir).
     const TAM: u64 = 200 * 1024;
