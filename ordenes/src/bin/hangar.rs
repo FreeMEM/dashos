@@ -34,6 +34,8 @@ extern crate alloc;
 mod ventana_cliente;
 // Pruebas de uso (2026-12-12): copiar y pegar en el buscador (Ctrl+C, Ctrl+X, Ctrl+V), con los programas de Linux y
 // los demás.
+#[path = "../hangar_orden.rs"]
+mod hangar_orden;
 #[path = "../../../usuario/src/portapapeles_cliente.rs"]
 mod portapapeles_cliente;
 #[path = "../../../usuario/src/idiomas.rs"]
@@ -449,10 +451,12 @@ fn filas(d: &Datos, vista: Vista, busca: &str, hallados: &[Hallado]) -> Vec<Fila
                 ..Default::default()
             })
             .collect();
-        let exacto = |f: &Fila, h: &Hallado| f.nombre == busca || h.nombre.to_lowercase() == busca;
-        let mut con_exacto: Vec<(bool, Fila)> = l.drain(..).zip(hallados).map(|(f, h)| (exacto(&f, h), f)).collect();
-        con_exacto.sort_by_key(|(e, _)| !*e);
-        v.extend(con_exacto.into_iter().map(|(_, f)| f));
+        // Por lo que casa: lo que se llama así, lo que empieza así, lo que lo lleva dentro y lo que solo lo dice su
+        // descripción (`hangar_orden.rs`).
+        let busca = busca.trim().to_lowercase();
+        let mut con_clave: Vec<((u8, usize), Fila)> = l.drain(..).zip(hallados).map(|(f, h)| (hangar_orden::clave(&busca, &h.id, &h.nombre), f)).collect();
+        con_clave.sort_by_key(|(c, _)| *c);
+        v.extend(con_clave.into_iter().map(|(_, f)| f));
     }
     v
 }
@@ -658,6 +662,10 @@ struct Hangar {
     filas: Vec<Fila>,
     /// El nombre de la fila elegida (para no perderla al volver a leer).
     elegida: Option<(String, bool)>,
+    /// La de Linux que estaba elegida mientras se vuelve a buscar en la caja (tras instalar o quitar, la lista se queda
+    /// sin lo de Linux un momento): se vuelve a elegir cuando llega (pruebas de uso, vuelta 14: tras instalar
+    /// libreoffice-fresh se elegía la primera fila, otro paquete sin instalar).
+    recuperar: Option<(String, bool)>,
     en_marcha: Option<EnMarcha>,
     lineas: Vec<(String, bool)>,
     resultado: String,
@@ -686,7 +694,14 @@ impl Hangar {
     fn rehacer_lista(&mut self) {
         self.filas = filas(&self.datos, self.vista, &self.busca, if self.linux_buscando { &[] } else { &self.hallados });
         let opciones: Vec<String> = self.filas.iter().map(|f| texto_fila(f, &self.datos, self.vista)).collect();
-        let k = self.elegida.as_ref().and_then(|(n, l)| self.filas.iter().position(|f| &f.nombre == n && f.linux == *l)).map_or(if self.filas.is_empty() { -1 } else { 0 }, |k| k as i64);
+        if self.linux_buscando && self.recuperar.is_none() && self.elegida.as_ref().is_some_and(|e| e.1) {
+            self.recuperar = self.elegida.clone();
+        }
+        let sitio = |e: &Option<(String, bool)>| e.as_ref().and_then(|(n, l)| self.filas.iter().position(|f| &f.nombre == n && f.linux == *l));
+        let k = sitio(&self.recuperar).or_else(|| sitio(&self.elegida)).map_or(if self.filas.is_empty() { -1 } else { 0 }, |k| k as i64);
+        if !self.linux_buscando {
+            self.recuperar = None;
+        }
         let vacia = if !self.leido {
             tr(2109, "Reading the repositories…").to_string()
         } else if self.vista == Vista::Buscar && self.linux_buscando {
@@ -956,6 +971,7 @@ impl Hangar {
         let busca = self.i.arbol.leer(self.o.busca, atr::TEXTO).map(Valor::texto).unwrap_or_default().trim().to_lowercase();
         if vista != self.vista || busca != self.busca {
             if busca != self.busca {
+                self.recuperar = None;
                 self.buscar_en_linux(&busca);
             }
             self.vista = vista;
@@ -965,6 +981,8 @@ impl Hangar {
         }
         let ahora = self.fila().map(|f| (f.nombre.clone(), f.linux));
         if ahora != self.elegida {
+            // Elegida a mano: lo que se iba a recuperar ya no vale.
+            self.recuperar = None;
             if let Some((n, _)) = &ahora {
                 println!("  [hangar] elegido {}", n);
             }
@@ -1033,6 +1051,7 @@ fn principal() -> u64 {
         busca: String::new(),
         filas: Vec::new(),
         elegida: None,
+        recuperar: None,
         en_marcha: None,
         lineas: Vec::new(),
         resultado: String::new(),

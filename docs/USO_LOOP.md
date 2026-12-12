@@ -308,3 +308,21 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
     en la barra de tareas no lo abría sin ventanas. Ahora sale en el lanzador con su nombre traducido ("Archivos") y
     también se encuentra por "files", "archivos" o "explorador". Se abre con `BUSCAR_ARCHIVOS` sin texto: una ventana
     en `Home:` (o una pestaña, si ya no caben más ventanas). Visto: "files" e Intro abren Files en Home.
+- 2026-12-12, vuelta 14 (rama uso-14): LibreOffice desde Hangar (P3).
+  - "libreoffice" en Hangar, instalar `libreoffice-fresh` (Arch) con la clave de administrador: unos 4 minutos. Abre
+    desde el lanzador (con Base, Calc, Draw, Impress, Math y Writer, cada uno con su icono). Writer: escribir y guardar
+    `carta.odt` en Documents, con el cuadro de guardar de GTK y el tema de DashOS.
+  - Arreglado: el paquete principal salía quinto, detrás de `libcdr` (que solo lo nombra en su descripción). Lo hallado
+    en Linux va ahora por lo que casa: el nombre exacto, lo que empieza así (lo más corto antes), lo que lo lleva dentro
+    y lo que solo lo dice la descripción (`ordenes/src/hangar_orden.rs`, con su prueba).
+  - Arreglado: tras instalar, Hangar elegía la primera fila (otro paquete, sin instalar) en vez de lo instalado: al
+    volver a buscar en Linux la lista se queda sin lo de Linux un momento. Ahora se recupera. Visto con
+    `libreoffice-extension-texmaths`.
+  - Arreglado: las carpetas de usuario de Linux (las de xdg) eran "Documentos", "Música", "Imágenes" y "Vídeos" junto a
+    "Downloads": ahora "Documents", "Music", "Pictures" y "Videos", como el resto del Home (S53); las de antes las
+    muda `sesiones` al entrar (`cajones_ingles.rs`, sin probar a mano: el disco de prueba es nuevo).
+  Visto, sin arreglar:
+  - En el cuadro de guardar de GTK, las filas del lateral sin elegir parecen desactivadas (gris claro, poco contraste).
+  - LibreOffice usa su letra (DejaVu), más grande que la de DashOS.
+  - La ficha de una aplicación de Flathub se titula con su identificador ("org.libreoffice.LibreOffice").
+  - En Hangar, la lista cambia de ancho según lo largo de la ficha.

@@ -728,12 +728,14 @@ if X86:
     # persona. Sin el aparato (una caja vieja, o sin el servicio de archivos), el montaje falla y se sigue.
     ARCH_FICHEROS["./etc/fstab"] += ("# El Home de la persona en DashOS (lo que le toca a Linux), por virtio-fs.\n"
                                      "dashos  /mnt/Home  virtiofs  nofail,x-systemd.device-timeout=2s  0 0\n")
-    _CARPETAS_LINUX = ("Documentos", "Música", "Imágenes", "Vídeos")
+    # En inglés, como `Downloads` y el resto del Home (S53; las de antes, en castellano, las muda `sesiones` al entrar:
+    # `usuario/src/cajones_ingles.rs`).
+    _CARPETAS_LINUX = ("Documents", "Music", "Pictures", "Videos")
     _USER_DIRS = ("# La caja Linux de DashOS (S47): las carpetas de usuario, en el Home de la persona.\n"
                   'XDG_DESKTOP_DIR="$HOME/Home/Linux"\nXDG_DOWNLOAD_DIR="$HOME/Home/Downloads"\n'
                   'XDG_TEMPLATES_DIR="$HOME/Home/Linux"\nXDG_PUBLICSHARE_DIR="$HOME/Home/Linux"\n'
-                  'XDG_DOCUMENTS_DIR="$HOME/Home/Linux/Documentos"\nXDG_MUSIC_DIR="$HOME/Home/Linux/Música"\n'
-                  'XDG_PICTURES_DIR="$HOME/Home/Linux/Imágenes"\nXDG_VIDEOS_DIR="$HOME/Home/Linux/Vídeos"\n')
+                  'XDG_DOCUMENTS_DIR="$HOME/Home/Linux/Documents"\nXDG_MUSIC_DIR="$HOME/Home/Linux/Music"\n'
+                  'XDG_PICTURES_DIR="$HOME/Home/Linux/Pictures"\nXDG_VIDEOS_DIR="$HOME/Home/Linux/Videos"\n')
     ARCH_FICHEROS["./root/.config/user-dirs.dirs"] = _USER_DIRS
     ARCH_FICHEROS["./home/caja/.config/user-dirs.dirs"] = _USER_DIRS
     # Que existan (si no, xdg-user-dirs-update las devuelve a $HOME). Las crea el servidor de DashOS en Home:Linux.

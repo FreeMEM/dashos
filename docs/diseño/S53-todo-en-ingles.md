@@ -173,6 +173,7 @@ Cómo se pasa cada uno:
 | `SYS:Prefs/zona` | `SYS:Prefs/timezone` | la imagen (nadie lo escribe aún: `Setting zone` no sabe) | 37 en 17 | imagen | 6a |
 | `SYS:Prefs/Red` | `SYS:Prefs/Network` | la imagen (solo se lee) | 48 en 16 | imagen | 6a |
 | `Home:Música`, `Home:Imágenes` | `Home:Music`, `Home:Pictures` | `sesiones` al entrar (las raíces de la caja Amiga, que se crean si faltan) | 19 en 9 | al entrar | 6a |
+| `Home:Linux/Documentos`, `Música`, `Imágenes`, `Vídeos` | `Home:Linux/Documents`, `Music`, `Pictures`, `Videos` | la caja Linux (`dashos-carpetas`, si faltan) | 2 en 1 | al entrar (pruebas de uso, vuelta 14) | 6a |
 | `Home:Descargas` | `Home:Downloads` | la caja Linux (`ficheros_caja.rs`, si falta) | unas 10 en 4 | al entrar (antes de que se encienda la caja) | 6a |
 | `Home:.Papelera` (`archivos`, `info`) | `Home:.Trash` (`files`, `info`) | el explorador, si falta; la caja Amiga, `.Papelera/amiga` | 22 en 7 | al entrar (`.Papelera` y después `.Trash/archivos`) | 6a |
 | `Home:Prefs/Permisos` | `Home:Prefs/Permissions` | `sesiones` (cajón suyo: si falta, lo crea vacío al leer) | 50 en 10, con el de `Estado` | al entrar, antes de leerlo (`cajones_mudar` va antes de `cargar_permisos`) | 6b, hecho |
@@ -189,8 +190,7 @@ Los nombres nuevos (`State`, `Programs`, `Data`, `Packages`) quedan reservados, 
 asignaciones de los paquetes.
 
 Fuera de la lista, con nombres en castellano aún: `SYS:Amiga/Programas` (los programas de AmigaOS del usuario) y
-`SYS:Prefs/Menu/Linux/Programas`; `Home:Linux/Documentos`, `Música`, `Imágenes` y `Vídeos` (las carpetas
-de usuario de la caja Linux, `tools/caja_linux_invitado.py`); `SYS:Prefs/Network/hora` y `registro`; `SYS:Prefs/fuente`,
+`SYS:Prefs/Menu/Linux/Programas`; `SYS:Prefs/Network/hora` y `registro`; `SYS:Prefs/fuente`,
 `amigaos`, `programas-amiga` y `Menu`; y en el disco de las pruebas `SYS:Imagenes` y `Amiga:Iconos` (datos de prueba).
 
 ## Fase 3: cómo se hace
