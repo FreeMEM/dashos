@@ -164,7 +164,10 @@ fn comprimido(datos: &[u8]) -> Vec<u8> {
 fn comprimir_programas(dir: &str, fuente: &str, destino: &str) {
     let usuario = format!("{}/../usuario/target/{}/release", dir, destino);
     let uso_x86 = fuente == "src/inicio_x86_uso.rs";
-    let uso_arm = !destino.starts_with("x86_64") && std::env::var_os("CARGO_FEATURE_USO").is_some() && std::env::var_os("CARGO_FEATURE_DEMO").is_none();
+    // La Pi 5 de usar (`pi5_entero`) lleva también la caja sin pruebas: sin ella salían sus demos (gadtools, guion.exe...).
+    let uso_arm = !destino.starts_with("x86_64")
+        && (std::env::var_os("CARGO_FEATURE_USO").is_some() || std::env::var_os("CARGO_FEATURE_PI5_ENTERO").is_some())
+        && std::env::var_os("CARGO_FEATURE_DEMO").is_none();
     println!("cargo:rerun-if-changed={}", fuente);
     let fuente = std::fs::read_to_string(format!("{}/{}", dir, fuente)).unwrap();
     let out = std::env::var("OUT_DIR").unwrap();

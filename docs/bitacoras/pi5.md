@@ -423,3 +423,28 @@ Lo pidió el usuario: probar en la Pi 5 lo de main, no el escritorio de prueba.
   RedoxFS"). El teclado y el ratón responden.
 - La entrada tiene un ojo (a la izquierda de la flecha) que enseña la contraseña en claro (lo pidió el usuario).
 - Esta imagen no se reinicia sola: para volver a Linux hay que quitar y poner la corriente.
+
+## 2026-12-12 noche: la imagen de usar en la placa (rama `gpu-pi5`)
+
+Lo pidió el usuario: en la Pi 5, lo mismo que la imagen de usar de x86. `make -C kernel pi5-uso` saca el kernel de
+`pi5_entero` y `target/vivo-pi5-uso.img`, el disco de las imágenes de usar (`DASHOS_DISCO=uso`, el AmigaOS del usuario
+con HippoPlayer y ProTracker en el dock, el fondo de serie y 48 MB libres), de unos 170 MB. Se copia con
+`tools/banco_pi5.py preparar target/dashos-entero.img --vivo target/vivo-pi5-uso.img`. Todo va en memoria: lo que se
+cambie se pierde al apagar.
+
+- La primera vez salían las demos de la caja (gadtools, guion.exe pidiendo permiso, ventanas de prueba): build.rs solo
+  metía la caja de usar con la opción `uso`. Ahora también con `pi5_entero`.
+- En la placa (el usuario): sin demos; HippoPlayer y ProTracker abren (la primera vez tardan más de 10 s, luego al
+  momento). Antes de la entrada sale el idioma y el teclado, y luego el asistente de instalación: es lo del modo en vivo
+  (S56), igual que el pendrive de x86.
+- Frente a x86 falta:
+  - La red (el Ethernet del RP1): Paq y Hangar no descargan.
+  - El sonido.
+  - La caja Linux, que pide un pendrive. Lo decide el usuario.
+  - Guardar lo que se cambia: todo va en memoria.
+  - Instalar en la Pi: el NVMe es de su Linux.
+  - La gráfica acelerada: G4 y siguientes.
+  - Volver a Linux sin quitar la corriente.
+  - Además, las ventanas y partes del escritorio parpadean de vez en cuando, sin mirar aún.
+- La prueba `make arranque-virt-cuentas` falla en main, no por esto: `tools/guion_cuentas.py:189` espera
+  `"crear Fran 0"` y, desde el paso al inglés, el centro escribe `"create Fran 0"`.

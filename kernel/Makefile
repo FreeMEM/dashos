@@ -934,6 +934,26 @@ pi5-entero: usuario $(DISCO_NVME) FORCE
 	python3 -c 'import sys; sys.path.insert(0, "../tools"); import pendrive_x86 as p; open(sys.argv[2], "wb").write(p.dashfs_de(sys.argv[1]))' $(DISCO_NVME) $(VIVO_ENTERO)
 	@ls -l $(PI5_ENTERO) $(VIVO_ENTERO)
 
+# La imagen de usar en la Pi 5 (lo pidió el usuario, 2026-12-12): el kernel de `pi5-entero` con el disco de las
+# imágenes de usar, como `x86-uso` (S44: sin lo de las pruebas; el AmigaOS del usuario si está, con HippoPlayer y
+# ProTracker en el dock, y el fondo de serie), con 48 MB libres para lo que se instale. Sin la caja Linux. Todo en
+# memoria: lo que se cambie se pierde al apagar. `tools/banco_pi5.py preparar target/dashos-entero.img --vivo
+# target/vivo-pi5-uso.img`.
+DISCO_PI5_USO := target/nvme-pi5-uso.img
+VIVO_PI5_USO := target/vivo-pi5-uso.img
+pi5-uso: export DASHOS_AMIGAOS = $(AMIGAOS_USO_X86)
+pi5-uso: export DASHOS_AMIGA_TOOLTYPES = $(AMIGA_TOOLTYPES_X86)
+pi5-uso: export DASHOS_PREFS = fondo=atardecer.png$(if $(DOCK_X86),;dock=$(DOCK_X86))
+pi5-uso: usuario catalogos posix-arm FORCE
+	$(MAKE) -C ../caja uso
+	cargo build $(CARGO_PERFIL) --features pi5_entero
+	$(OBJCOPY) -O binary $(ELF) $(PI5_ENTERO)
+	cd ../archivos/dashfs && cargo build --release --bin dashfs-ar --bin dashfs-volume
+	cd ../archivos/herramientas && cargo build --release
+	DASHOS_POSIX=$(DASHOS_POSIX_DISCO) DASHOS_DISCO=uso DASHOS_DISCO_MAS_KB=49152 python3 ../tools/disco_archivos.py $(DISCO_PI5_USO) $(DASHFS_AR)
+	python3 -c 'import sys; sys.path.insert(0, "../tools"); import pendrive_x86 as p; open(sys.argv[2], "wb").write(p.dashfs_de(sys.argv[1]))' $(DISCO_PI5_USO) $(VIVO_PI5_USO)
+	@ls -l $(PI5_ENTERO) $(VIVO_PI5_USO)
+
 pendrive-pi5: pi5-instalado pi5-vivo $(DISCO_NVME)
 	python3 ../tools/pendrive_pi5.py $(PENDRIVE_PI5) $(PI5_VIVO) $(DISCO_NVME) --instalado $(PI5_INSTALADO) \
 		$(if $(wildcard $(DOMINIO_EXT4)/Image),--dominio $(DOMINIO_EXT4)/Image $(DOMINIO_EXT4)/initramfs.cpio)
