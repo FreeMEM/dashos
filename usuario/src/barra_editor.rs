@@ -107,6 +107,8 @@ pub fn filas(attrs: &BTreeMap<Atr, Valor>, r: Rect) -> Vec<(Rect, Que)> {
         ("global menu", trf(1049, "App menu: {}", &[&if c.menu_secciones { tr(1050, "by sections, like KDE") } else { tr(1051, "centered") }])),
         ("barra_nueva", String::from(tr(1052, "New bar"))),
         ("barra_quitar", String::from(tr(1053, "Remove bar"))),
+        // S51: el estilo del escritorio, al final (no mueve los de antes).
+        ("global estilo", trf(1194, "Desktop style: {}", &[&if c.estilo_kde() { "KDE" } else { "DashOS" }])),
     ];
     // Los chips, en filas de lo que quepan (se colocan al dibujar; aquí, una fila por cada tres).
     for trozo in chips.chunks(3) {
