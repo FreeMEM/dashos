@@ -13,7 +13,7 @@
 /// Los cajones del `Home:` de la persona: (antes, ahora), desde la raíz de su volumen. Los dos de cada par, en el mismo
 /// cajón padre (solo cambia la última parte).
 /// Van por orden: `.Trash/archivos` se mira después de pasar `.Papelera`.
-pub const HOME: [(&str, &str); 10] = [
+pub const HOME: [(&str, &str); 14] = [
     ("Música", "Music"),
     ("Imágenes", "Pictures"),
     ("Descargas", "Downloads"),
@@ -25,6 +25,12 @@ pub const HOME: [(&str, &str); 10] = [
     // Paso 6b: lo concedido a sus programas (`permisos_texto`) y lo que instaló para ella (S49).
     ("Prefs/Permisos", "Prefs/Permissions"),
     ("Paquetes", "Packages"),
+    // Las carpetas de usuario de la caja Linux (xdg-user-dirs, `tools/caja_linux_invitado.py`), que se quedaron en
+    // castellano junto a `Downloads` (pruebas de uso, vuelta 14: el cuadro de guardar de LibreOffice mezclaba idiomas).
+    ("Linux/Documentos", "Linux/Documents"),
+    ("Linux/Música", "Linux/Music"),
+    ("Linux/Imágenes", "Linux/Pictures"),
+    ("Linux/Vídeos", "Linux/Videos"),
 ];
 
 /// Paso 6b: los cajones del disco del sistema (desde su raíz, `SYS:`) que se escriben en uso y no rehace la imagen. Los
