@@ -108,6 +108,21 @@ fn perro_guardian(reiniciar: bool) {
     }
 }
 
+/// El banco de la Pi 5 (G1 de docs/GPU_NATIVA_LOOP.md): el perro guardián del bloque PM de la BCM2712, el mismo que el
+/// de la BCM2835 (registros arriba, en `perro_guardian`), en 0x10_7D20_0000 (el árbol: `brcm,bcm2712-pm`, reg
+/// 0x7d200000 bajo `soc@107c000000`, que empieza en 0x10_0000_0000; su Linux lo da como "Broadcom BCM2835 Watchdog
+/// timer"). Lo arma para `segundos` (de 1 a 15; WDOG cuenta en 1/65536 s, 20 bits): si nadie lo vuelve a armar antes,
+/// la placa se reinicia entera.
+#[cfg(feature = "banco")]
+pub fn perro_armar(segundos: u32) {
+    const PM: usize = 0x10_7D20_0000;
+    const CLAVE: u32 = 0x5A00_0000;
+    let rstc = super::mmio::RegLe32::new(crate::mmu::virt(PM + 0x1c));
+    let wdog = super::mmio::RegLe32::new(crate::mmu::virt(PM + 0x24));
+    wdog.escribir(CLAVE | (segundos.clamp(1, 15) << 16));
+    rstc.escribir(CLAVE | (rstc.leer() & 0x00FF_FFCF) | 0x20);
+}
+
 /// Despierta los núcleos 1 a 3 y espera a que se presenten. Devuelve cuántos lo hicieron.
 pub fn despertar(como: Encendido) -> u32 {
     PSCI.store(
