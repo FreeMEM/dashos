@@ -95,9 +95,11 @@ impl Categoria {
         for parte in resto.split('/') {
             let p = parte.to_ascii_lowercase();
             let k = match p.as_str() {
-                x if x.contains("game") || x.contains("juego") => Categoria::Juegos,
+                // Pruebas de uso, vuelta 22: AMines y AmiMineSweeper salían en Utilidades, y AmigaAMP también.
+                x if x.contains("game") || x.contains("juego") || x.contains("mine") || x.contains("tetris") || x.contains("chess") || x.contains("puzzle") => Categoria::Juegos,
+                x if x.contains("amp3") || x.ends_with("amp") => Categoria::Sonido,
                 x if x.contains("player") || x.contains("tracker") || x.contains("music") || x.contains("sound") || x.contains("audio") || x.contains("mod") => Categoria::Sonido,
-                x if x.contains("graphic") || x.contains("gfx") || x.contains("paint") || x.contains("image") || x.contains("picture") => Categoria::Graficos,
+                x if x.contains("graphic") || x.contains("photo") || x.contains("gfx") || x.contains("paint") || x.contains("image") || x.contains("picture") => Categoria::Graficos,
                 x if x.contains("browse") || x.contains("net") || x.contains("mail") || x.contains("web") || x.contains("irc") => Categoria::Internet,
                 x if x.contains("office") || x.contains("word") || x.contains("text") || x.contains("calc") => Categoria::Oficina,
                 x if x.contains("devel") || x.contains("program") || x.contains("compil") || x.contains("asm") => Categoria::Programacion,
@@ -113,7 +115,7 @@ impl Categoria {
     /// La de un programa de DashOS (`Programs/`), por su nombre.
     pub fn de_dashos(nombre: &str) -> Categoria {
         match nombre.to_lowercase().as_str() {
-            "centro" | "ajustes" | "shell" | "consola" | "terminal" | "monitor" | "paq" | "instalador" => Categoria::Sistema,
+            "centro" | "ajustes" | "shell" | "consola" | "terminal" | "monitor" | "paq" | "instalador" | "hangar" => Categoria::Sistema,
             "editor" | "notas" | "texto" | "calendario" => Categoria::Oficina,
             "imagen" | "imágenes" | "visor" | "pintar" => Categoria::Graficos,
             "melodia" | "música" | "musica" | "sonido" | "reproductor" => Categoria::Sonido,
@@ -726,6 +728,17 @@ mod pruebas {
         // Las demás entradas de DashOS no son el explorador.
         assert!(!Entrada::dashos("Hangar").es_explorador());
         assert!(!Entrada::dashos("explorador2").es_explorador());
+    }
+
+    #[test]
+    fn categorias_de_amiga_por_su_cajon() {
+        assert_eq!(Categoria::de_amiga("AmigaOS:Apps/AMines12/AMines"), Categoria::Juegos);
+        assert_eq!(Categoria::de_amiga("AmigaOS:Apps/AmiMineSweeper/AmiMineSweeper"), Categoria::Juegos);
+        assert_eq!(Categoria::de_amiga("AmigaOS:Apps/AmigaAMP3-68k/AmigaAMP3/AmigaAMP"), Categoria::Sonido);
+        assert_eq!(Categoria::de_amiga("AmigaOS:Apps/hippoplayer/HippoPlayer/HiP"), Categoria::Sonido);
+        assert_eq!(Categoria::de_amiga("AmigaOS:Apps/DOpus5/DirectoryOpus"), Categoria::Utilidades);
+        assert_eq!(Categoria::de_amiga("AmigaOS:Apps/PhotoCraft/PhotoCraft"), Categoria::Graficos);
+        assert_eq!(Categoria::de_dashos("Hangar"), Categoria::Sistema);
     }
 
     #[test]

@@ -1573,6 +1573,12 @@ fn guardar_cajas(cajas: &Ajuste) -> String {
 /// la herramienta de fondos. El modo, el color, el aspecto de las cajas, su escala y su memoria van en controles (lo
 /// pidió el usuario el 2026-12-01): cada uno hace lo de su fila de antes, que sigue numerada igual (`FILA_*`); las de la
 /// lista van desde `FILAS_FIJAS`. También los nombres de los fondos.
+/// S57: pide el selector de fondos a `wallpapers` (lo abre al ver la petición en `ENV:Desktop/wallpaper-request`).
+fn pedir_selector_fondos() -> Result<usize, String> {
+    let texto = alloc::format!("# What asks the wallpaper programs for something (written and read, never saved).\nrequest = selector {}\n", dashos::ahora_us());
+    escribir_env("Desktop/wallpaper-request", texto.as_bytes())
+}
+
 fn apariencia(_ap: &Apariencia, _cajas: &Ajuste) -> (Vec<String>, Vec<String>) {
     let marca = |si: bool| if si { alloc::format!(" · {}", tr(32, "selected")) } else { String::new() };
     let mut l: Vec<String> = Vec::new();
@@ -3681,6 +3687,10 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let rq_tema = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(996, "Theme").into()))]);
     let rq_cajas = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(997, "Boxes").into()))]);
     let rq_fondos = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(998, "Wallpapers and icons").into()))]);
+    // El selector de fondos, con sus miniaturas, a la vista (pruebas de uso, vuelta 22: era la última fila de una lista de
+    // nombres de fichero, debajo de veinte fondos).
+    // Su marca no empieza por "ap-": esas las toma Apariencia como filas.
+    let ap_selector = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(1193, "Choose wallpaper…").into())), (atr::ESTILO, Valor::Int(1))]);
     let rq_mosaicos = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(999, "Quick panel tiles").into()))]);
     // El marco de la lista con su barra de botones (Permisos, Monitor, Cuentas), sin título.
     let rq_lista = arbol.crear(Recuadro, &[]);
@@ -3735,7 +3745,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let campo = arbol.crear(Campo, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ETIQUETA, Valor::Texto(tr(114, "Name (new account or group)").into()))]);
     let grupo = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(115, "Group").into())), (atr::ESTILO, Valor::Int(2))]);
     arbol.notificar(grupo, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto("grupo".into())));
-    for (o, que) in [(cc_ancho, "cc-ancho"), (cc_anadir_b, "cc-anadir"), (cc_serie, "cc-serie")] {
+    for (o, que) in [(cc_ancho, "cc-ancho"), (cc_anadir_b, "cc-anadir"), (cc_serie, "cc-serie"), (ap_selector, "selector-fondos")] {
         arbol.notificar(o, atr::CLIC, Cuando::Igual(Valor::Bool(true)), marca, atr::TEXTO, Que::Fijo(Valor::Texto(que.into())));
     }
     arbol.notificar(cc_columnas, atr::VALOR, Cuando::Siempre, marca, atr::TEXTO, Que::Fijo(Valor::Texto("cc-columnas".into())));
@@ -3790,7 +3800,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                     Hijo::Obj(ap_cajas),
                     Hijo::Flujo { al_final: false, hijos: objs(&[ap_escala, ap_memoria, ap_linux]) },
                 ]))));
-                columna.push(Hijo::Recuadro(rq_fondos, Box::new(Hijo::Obj(permisos))));
+                columna.push(Hijo::Recuadro(rq_fondos, Box::new(Hijo::Columna(alloc::vec![Hijo::Flujo { al_final: false, hijos: objs(&[ap_selector]) }, Hijo::Obj(permisos)]))));
             }
             PERMISOS | MONITOR_SIS => columna.push(Hijo::Recuadro(rq_lista, Box::new(Hijo::Columna(alloc::vec![Hijo::Obj(permisos), barra(&[quitar])])))),
             // Rama `cuentas-2`: la lista de cuentas, el nombre para una cuenta nueva o un grupo, y Crear, Grupo y Borrar.
@@ -4656,6 +4666,10 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                         cambio = true;
                     }
                 }
+                Some("selector-fondos") if cat == APARIENCIA => {
+                    i.arbol.poner(marca, atr::TEXTO, Valor::Texto(String::new()));
+                    println!("  [centro] Apariencia: abre el selector de fondos: {}", match pedir_selector_fondos() { Ok(_) => String::from("0"), Err(e) => e });
+                }
                 // S55: el ancho del elegido, añadir el del desplegable, las columnas y volver a lo de serie.
                 Some(q @ ("cc-ancho" | "cc-anadir" | "cc-columnas" | "cc-serie")) if cat == PANEL_CC => {
                     let q = String::from(q);
@@ -4858,8 +4872,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                         // S57: el selector de fondos (la última fila): lo abre `wallpapers`, al ver la petición en
                         // `ENV:Desktop/wallpaper-request`.
                         k if k as usize + 1 == FILAS_FIJAS + lineas_registro.len() && lineas_registro.last().is_some_and(|l| l.starts_with(tr(1011, "Desktop wallpapers: open the selector (Amiga+W)…"))) => {
-                            let texto = alloc::format!("# What asks the wallpaper programs for something (written and read, never saved).\nrequest = selector {}\n", dashos::ahora_us());
-                            let r = escribir_env("Desktop/wallpaper-request", texto.as_bytes());
+                            let r = pedir_selector_fondos();
                             println!("  [centro] Apariencia: abre el selector de fondos: {}", match r { Ok(_) => String::from("0"), Err(e) => e });
                         }
                         k if k as usize + 2 == FILAS_FIJAS + lineas_registro.len() && lineas_registro.iter().rev().nth(1).is_some_and(|l| l.starts_with(tr(240, "Desktop wallpapers: open the wallpaper tool…"))) => {

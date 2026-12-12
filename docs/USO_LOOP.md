@@ -405,3 +405,16 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
   - Arreglado: el Monitor del sistema (en Ajustes y en el escritorio) y "Top memory users" decían "centro", "fondo",
     "explorador"...; ahora "Settings", "Desktop wallpaper", "Files"... (`kit::textos::nombre_de_programa`).
   Visto, sin arreglar: "Running programs" sigue sin hacer nada; los fondos de Apariencia, sin miniaturas.
+- 2026-12-12, vuelta 22 (rama uso-22): el menú de programas por secciones (el usuario no lo encontraba), fondos y
+  "Running programs".
+  - El menú tipo KDE (Kickoff, S51) existe: Ajustes > Bar, el botón "Menu: in the center". Arreglado: el botón dice
+    ahora "App menu: centered" / "App menu: by sections, like KDE". El "Estilo del escritorio" de S51 (KDE, Windows)
+    sigue sin hacer.
+  - Arreglado: en el menú, los programas de Amiga caían en Utilidades (AmigaAMP, AMines, AmiMineSweeper, PhotoCraft)
+    y no salía Juegos; ahora van a Sonido, Juegos y Gráficos, y Hangar a Sistema (con su prueba).
+  - Arreglado: la línea de debajo de cada programa era su ruta ("AmigaOS:Apps/AMines12/", "Programs/Hangar"); ahora
+    "Amiga program" / "DashOS program" (los de Linux, su descripción).
+  - Arreglado: el selector de fondos era la última fila de una lista de veinte nombres; Apariencia tiene arriba de la
+    caja "Choose wallpaper…", que lo abre. (Su marca no puede empezar por "ap-": esas las toma Apariencia como filas.)
+  - Arreglado: el mosaico "Running programs" del panel no hacía nada; abre Ajustes > Monitor del sistema.
+  Visto, sin arreglar: el menú por secciones no tiene abajo la persona ni los botones de apagar (los dice S51).

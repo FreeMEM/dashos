@@ -497,6 +497,7 @@ fn estado_de(id: &str, e: &Estado) -> (bool, String) {
         "bluetooth" => (false, String::from(tr(17, "No Bluetooth"))),
         "entrada" => (false, String::from(tr(18, "No microphone"))),
         "noche" => (false, String::from(tr(19, "No night mode yet"))),
+        "programas" => (false, String::from(tr(34, "Open the System Monitor"))),
         _ => (false, String::from(tr(20, "Not available yet"))),
     }
 }
@@ -1345,6 +1346,14 @@ fn principal() -> u64 {
                                     abierto = false;
                                     cerrar(&mut c, &mut est, false);
                                     println!("  [panel] abre la herramienta de fondos: {}", r);
+                                    continue;
+                                }
+                                "programas" => {
+                                    // Los programas en marcha: el Monitor del sistema de Ajustes; y se cierra.
+                                    let r = dashos::canal_escribir(CENTRO, b"abrir monitor", &[]);
+                                    abierto = false;
+                                    cerrar(&mut c, &mut est, false);
+                                    println!("  [panel] abre el Monitor del sistema: {}", r);
                                     continue;
                                 }
                                 "ajustes" => {
