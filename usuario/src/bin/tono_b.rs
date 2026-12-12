@@ -15,7 +15,16 @@ dashos::programa!(principal);
 const VA: usize = 0x40_0000_0000;
 
 fn principal() -> u64 {
-    let Some(mut f) = sonido_cliente::abrir(1, sonido_cliente::F32, 2, 44_100, VA, 32 * 1024) else {
+    // Como tono-a: arranca a la vez que el servicio de sonido; si aún no atiende, otra vez, hasta 5 s.
+    let mut abierto = None;
+    for _ in 0..50 {
+        abierto = sonido_cliente::abrir(1, sonido_cliente::F32, 2, 44_100, VA, 32 * 1024);
+        if abierto.is_some() {
+            break;
+        }
+        dashos::dormir_us(100_000);
+    }
+    let Some(mut f) = abierto else {
         println!("  [tono-b] no abre el flujo");
         return 1;
     };

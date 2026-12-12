@@ -56,6 +56,17 @@ struct Cliente {
 }
 
 impl Cliente {
+    /// Un cajón que la prueba usa luego como padre: si no se tiene, la prueba se para y lo dice. Seguir con la asa 0
+    /// sería escribir en la raíz del disco (así se escondió un fallo: en el segundo arranque, CREAR "Escrito" daba "ya
+    /// existe" y lo de dentro acababa en la raíz).
+    fn o_parar(&self, r: R, que: &str) -> R {
+        if r.estado != 0 || r.asa == 0 {
+            println!("  [ficheros] {}: MAL (estado {}, asa {}): la prueba se para", que, r.estado, r.asa);
+            dashos::salir(10);
+        }
+        r
+    }
+
     fn leer_respuesta(&self, llaves: &mut [u32]) -> Option<(R, usize)> {
         let mut b = [0u8; 32];
         let (n, k) = dashos::canal_leer(self.lectura, &mut b, llaves);
@@ -371,7 +382,7 @@ fn principal() -> u64 {
     const TAM: u64 = 200 * 1024;
     c.dejar_sitio(TAM);
     let libre_antes = c.pedir(INFO, 0, 0, 0, "").b;
-    let dir = c.pedir(CREAR, 0, 2, 0, "Escrito");
+    let dir = c.o_parar(c.pedir(CREAR, 0, 2, 0, "Escrito"), "crear Escrito");
     let f = c.pedir(CREAR, dir.asa, 1, 0, "datos.bin");
     let mut escrito = dir.estado == 0 && f.estado == 0;
     let mut off = 0;
@@ -411,7 +422,7 @@ fn principal() -> u64 {
     let h = c.pedir(CREAR, dir.asa, 1, 0, "hola.txt");
     c.ventana_mut()[..20].copy_from_slice(b"hola desde DashOS!\n\0");
     let hola = h.estado == 0 && c.pedir(ESCRIBIR, h.asa, 0, 19, "").a == 19;
-    let sub = c.pedir(CREAR, dir.asa, 2, 0, "Sub");
+    let sub = c.o_parar(c.pedir(CREAR, dir.asa, 2, 0, "Sub"), "crear Escrito/Sub");
     let rechazos = c.pedir(CREAR, dir.asa, 1, 0, "hola.txt").estado == -9
         && c.pedir(CREAR, 0, 1, 0, "a/b").estado == -1
         && c.pedir(BORRAR, 0, 0, 0, "Escrito").estado == -10
@@ -491,7 +502,7 @@ fn principal() -> u64 {
 
     // A11: lo recién borrado espera en cuarentena hasta guardar. COMPROBAR ya no guarda antes: lo cuenta como libre
     // pendiente, no como perdido.
-    let escrito = c.pedir(BUSCAR, 0, 0, 0, "Escrito");
+    let escrito = c.o_parar(c.pedir(BUSCAR, 0, 0, 0, "Escrito"), "buscar Escrito");
     if let Some(a) = hacer(&c, escrito.asa, "a11.bin", 300 * 1024, 3) {
         c.pedir(CERRAR, a, 0, 0, "");
         c.pedir(BORRAR, escrito.asa, 0, 0, "a11.bin");
@@ -499,7 +510,7 @@ fn principal() -> u64 {
     c.pedir(CERRAR, escrito.asa, 0, 0, "");
     // A14: lo creado lleva la hora del sistema (la de antes de pedirlo, o hasta 2 s después); sin hora, 0.
     let h = dashos::hora_ns() / 1_000_000_000;
-    let escrito = c.pedir(BUSCAR, 0, 0, 0, "Escrito");
+    let escrito = c.o_parar(c.pedir(BUSCAR, 0, 0, 0, "Escrito"), "buscar Escrito");
     let fecha = match hacer(&c, escrito.asa, "fecha.bin", 100, 0) {
         Some(a) => {
             let d = c.pedir(DATOS, a, 0, 0, "");
@@ -515,7 +526,7 @@ fn principal() -> u64 {
     // mientras se escribe y se guarda otro fichero entre trozo y trozo (cada guardado recoge lo leído por adelantado y
     // lo da por no válido). Tiene que salir entero y bien.
     let frio = c.pedir(BUSCAR, 0, 0, 0, "Pruebas/frio.bin");
-    let escrito = c.pedir(BUSCAR, 0, 0, 0, "Escrito");
+    let escrito = c.o_parar(c.pedir(BUSCAR, 0, 0, 0, "Escrito"), "buscar Escrito");
     let otro = c.pedir(CREAR, escrito.asa, 1, 0, "entre.bin");
     let mut x: u64 = 0x2545_F491_4F6C_DD1D;
     let mut adelanto = frio.estado == 0 && otro.estado == 0;
@@ -540,7 +551,7 @@ fn principal() -> u64 {
     println!("  [ficheros] A14 lectura anticipada: {}", si(adelanto));
     // A14, TRIM: 256 KB que no se comprimen (xorshift), borrados y guardados. El disco los descarta; desde fuera,
     // `disco_archivos.py` comprueba que ya no están en la imagen.
-    let escrito = c.pedir(BUSCAR, 0, 0, 0, "Escrito");
+    let escrito = c.o_parar(c.pedir(BUSCAR, 0, 0, 0, "Escrito"), "buscar Escrito");
     let f = c.pedir(CREAR, escrito.asa, 1, 0, "descarte.bin");
     let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
     let mut trim = f.estado == 0;
@@ -585,7 +596,7 @@ fn principal() -> u64 {
     let tam = (info.b.saturating_sub(info.a / 16 + RESERVA) / 3 & !4095).min(200 * 1024);
     let mut sujeto = primero == 0 && segundo == EN_USO && tam >= 64 * 1024;
     let mut escribir_bien = true;
-    let escrito = c.pedir(BUSCAR, 0, 0, 0, "Escrito");
+    let escrito = c.o_parar(c.pedir(BUSCAR, 0, 0, 0, "Escrito"), "buscar Escrito");
     for vuelta in 0..3 {
         if let Some(a) = hacer(&c, escrito.asa, "a15.bin", tam, vuelta) {
             // Guardado antes de borrar, para que lo borrado quede sujeto.
@@ -610,7 +621,7 @@ fn principal() -> u64 {
     println!("  [ficheros] A15 sujetar: {}", si(sujeto));
     // A15, hostil: sujetar y no soltar mientras se escribe, guarda y borra mucho más de lo que cabe. El servicio suelta solo al
     // quedar poco sitio: ninguna escritura se queda sin sitio y el SOLTAR de después dice LLENO.
-    let escrito = c.pedir(BUSCAR, 0, 0, 0, "Escrito");
+    let escrito = c.o_parar(c.pedir(BUSCAR, 0, 0, 0, "Escrito"), "buscar Escrito");
     let mut lleno = sujetar() == 0;
     let mut x: u64 = 0x2545_F491_4F6C_DD1D;
     let mut rondas = 0;
@@ -663,7 +674,7 @@ fn principal() -> u64 {
     // FS9: una instantánea, un fichero nuevo, volver a ella (el fichero ya no está y las asas de antes no valen) y
     // descartarla. El disco queda como estaba, sin un problema.
     let tomada = c.pedir(TOMAR, 0, 0, 0, "antes").estado == 0 && c.pedir(TOMAR, 0, 0, 0, "antes").estado == -9;
-    let escrito = c.pedir(BUSCAR, 0, 0, 0, "Escrito");
+    let escrito = c.o_parar(c.pedir(BUSCAR, 0, 0, 0, "Escrito"), "buscar Escrito");
     let nuevo = c.pedir(CREAR, escrito.asa, 1, 0, "temporal.txt");
     let lista = c.pedir(INSTANTANEAS, 0, 0, 0, "");
     let en_lista = lista.estado == 0 && lista.a == 1 && &c.ventana()[8..14] == b"\x05antes";
@@ -735,7 +746,7 @@ fn principal() -> u64 {
         let h = c.pedir(CREAR, t.asa, ARCHIVO, 0, "y");
         let no_cabe = c.pedir(ESCRIBIR, h.asa, 0, 32 * 1024, "");
         // En el principal sí.
-        let escrito = c.pedir(BUSCAR, 0, 0, 0, "Escrito");
+        let escrito = c.o_parar(c.pedir(BUSCAR, 0, 0, 0, "Escrito"), "buscar Escrito");
         let p = c.pedir(CREAR, escrito.asa, ARCHIVO, 0, "tope.bin");
         let fuera = c.pedir(ESCRIBIR, p.asa, 0, 32 * 1024, "");
         c.pedir(CERRAR, p.asa, 0, 0, "");
@@ -876,8 +887,8 @@ fn memoria(c: &Cliente) {
     let nada = c.pedir(VOLUMEN, 0, 0, 0, "Gema").estado == NO_EXISTE;
     // Muchas cosas abiertas a la vez: 100 ficheros escritos sin guardar, y otra vez el enorme (el disco de la prueba
     // tiene poco sitio: 1 KB cada uno, en su nodo).
-    let dir = c.pedir(BUSCAR, 0, 0, 0, "Escrito");
-    let cajon = c.pedir(CREAR, dir.asa, 2, 0, "memoria");
+    let dir = c.o_parar(c.pedir(BUSCAR, 0, 0, 0, "Escrito"), "buscar Escrito");
+    let cajon = c.o_parar(c.pedir(CREAR, dir.asa, 2, 0, "memoria"), "crear Escrito/memoria");
     let mut asas = [0u32; 100];
     let mut escritos = true;
     let mut nb = [0u8; 4];
