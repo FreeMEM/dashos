@@ -187,3 +187,7 @@ hacer sobre eso sin `fork`; las tuberías entre procesos son la parte cara. Va a
   la cuenta), el primer cuadro en 9 ms, 30 cuadros y adiós.
 - libxkbcommon pide al crear el contexto que exista algún cajón de mapas: `SYS:Storage/Keymaps`. Avisa de que no hay
   fichero de Compose para `C.UTF-8`; sin él no hay teclas muertas, nada más.
+- `prueba-x86`: C28 (FPU por hilo) pide al menos 4 cambios de dueño de la FPU, y los dos procesos acaban en 3 o 4 tics.
+  Con este kernel, 3 cambios en 4 tics (5 vueltas, las 5 MAL). Con el kernel de `main` en el mismo árbol, una vuelta 4
+  en 4 tics (bien, justo) y otra 3 en 3 tics (MAL). Está en el filo también en `main`; no depende de la llamada 58.
+- Con `CAPTURA_RUST=fichero.ppm`, el guion de QEMU guarda la pantalla tras el primer cuadro de la ventana.

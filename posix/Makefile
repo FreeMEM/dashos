@@ -195,6 +195,9 @@ target/%/sysroot/lib/rust/libwayland-client.a: target/%/wayland/wayland-protocol
 	done
 	mkdir -p $(dir $@)pkgconfig
 	$(AR) rcs $@ $(call WAYLAND_OBJETOS,$*) $(call XKB_OBJETOS,$*)
+	@# Van compiladas con las cabeceras de relibc: llaman a las de relibc, no a las de forma musl de compat.c (en
+	@# AArch64, la struct stat de musl no casa con la de relibc, y stat decía que SYS:Storage/Keymaps no es un cajón).
+	$(OBJCOPY) $(foreach f,$(RENOMBRAR_RUST) $(RENOMBRAR_RUST_$*),--redefine-sym $(f)=__relibc_$(f)) $@
 	printf 'libdir=%s\nName: wayland-client\nDescription: libwayland-client para DashOS\nVersion: %s\nLibs: -L$${libdir} -lwayland-client\nCflags:\n' \
 		$(call sysroot,$*)/lib/rust $(WAYLAND_VERSION) > $(dir $@)pkgconfig/wayland-client.pc
 
