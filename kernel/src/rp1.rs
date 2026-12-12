@@ -52,6 +52,10 @@ pub struct Datos {
     pub usb: [Option<u64>; 2],
     /// El reinicio del puente (`resets`, "bridge"): los registros del controlador de reinicios y la línea. Solo se lee.
     pub puente: Option<(u64, u32)>,
+    /// La red: el GEM de Cadence bajo `rp1` (`raspberrypi,rp1-gem` o `cdns,macb`), como dirección del RP1, y la MAC
+    /// que pone el firmware en el árbol (`local-mac-address`).
+    pub gem: Option<u64>,
+    pub mac: Option<[u8; 6]>,
 }
 
 /// Las líneas del panel que pinta `examinar` (su número; quien llama las pone donde quiera).
@@ -60,6 +64,9 @@ pub const P_VENTANAS: usize = 1;
 pub const P_RP1: usize = 2;
 pub const P_USB0: usize = 3;
 pub const P_USB1: usize = 4;
+/// La red (la 5 es la del teclado, `L_TECLA`): el GEM y su PHY.
+pub const P_RED: usize = 6;
+pub const P_PHY: usize = 7;
 
 /// Lo que sale: líneas del panel (número, si fue bien o mal o es solo un dato, texto) y líneas del registro.
 pub trait Salida {
@@ -73,6 +80,8 @@ pub trait Salida {
 pub struct Resultado {
     pub usb: [Option<u64>; 2],
     pub dma: u64,
+    /// La física del GEM, si contesta.
+    pub gem: Option<u64>,
 }
 
 // Registros del controlador (docs/spec/hw/pcie.md §3; supuestos iguales en la 2712).
@@ -467,7 +476,156 @@ pub fn examinar(bus: &mut dyn Bus, d: &Datos, s: &mut dyn Salida) -> Option<Resu
         );
         usb[i] = Some(fisica);
     }
-    Some(Resultado { usb, dma })
+    // 6. La red: el GEM y, por su MDIO, el PHY.
+    let mut gem = None;
+    if let Some(dir) = d.gem {
+        let fisica = base_rp1 + dir.wrapping_sub(rp1_dir);
+        soltar_phy(bus, base_rp1);
+        if examinar_red(bus, fisica, d.mac, s) {
+            gem = Some(fisica);
+        }
+    } else {
+        s.panel(P_RED, Some(false), format_args!("Red: el árbol no trae el GEM del RP1"));
+    }
+    Some(Resultado { usb, dma, gem })
+}
+
+// El GEM de Cadence (los registros de `if_cgem_hw.h` de FreeBSD, BSD-2-Clause, y del manual público de la Zynq).
+const GEM_CTRL: u64 = 0x000;
+const GEM_CFG: u64 = 0x004;
+const GEM_ESTADO: u64 = 0x008;
+const GEM_PHY: u64 = 0x034;
+const GEM_DIR_BAJA: u64 = 0x088;
+const GEM_DIR_ALTA: u64 = 0x08C;
+const GEM_MODULO: u64 = 0x0FC;
+const GEM_DISENO1: u64 = 0x280;
+
+// La patilla ETH_RST_N del PHY: la GPIO 32 del RP1 (`phy-reset-gpios` del árbol: <&gpio 32 activa en bajo>,
+// `phy-reset-duration` 5 ms), la 4 del banco 1. Tras reiniciarse el RP1 queda de entrada con resistencia a masa: el PHY,
+// en reinicio y sin contestar por el MDIO. Lo que deja Linux en la placa (medido el 2026-12-12 con /dev/mem): el control
+// de la patilla (io_bank1 +0x24) a 0x85, función 5 (sys_rio); el pad (pads_bank1 +0x14) a 0x56; y en sys_rio1 la salida
+// y su habilitación con el bit 4. sys_rio tiene alias atómicos: +0x2000 pone bits, +0x3000 los quita.
+const RP1_IO_BANK1: u64 = 0x0D_4000;
+const RP1_SYS_RIO1: u64 = 0x0E_4000;
+const RP1_PADS_BANK1: u64 = 0x0F_4000;
+const RIO_PONER: u64 = 0x2000;
+const RIO_QUITAR: u64 = 0x3000;
+const PATILLA_PHY: u32 = 4;
+
+/// Espera unos `us` microsegundos leyendo un registro del RP1 (cada lectura por el PCIe tarda alrededor de uno).
+fn esperar_leyendo(bus: &mut dyn Bus, f: u64, us: u32) {
+    for _ in 0..us {
+        let _ = bus.leer(f);
+    }
+}
+
+/// Saca al PHY de su reinicio: la patilla como salida de sys_rio, a 0 durante 5 ms y luego a 1, y un rato para que
+/// arranque (unos 20 ms).
+fn soltar_phy(bus: &mut dyn Bus, rp1: u64) {
+    let rio = rp1 + RP1_SYS_RIO1;
+    let bit = 1 << PATILLA_PHY;
+    bus.escribir(rio + RIO_QUITAR, bit);
+    bus.escribir(rio + 4 + RIO_PONER, bit);
+    bus.escribir(rp1 + RP1_PADS_BANK1 + 4 + 4 * PATILLA_PHY as u64, 0x56);
+    bus.escribir(rp1 + RP1_IO_BANK1 + 8 * PATILLA_PHY as u64 + 4, 0x85);
+    esperar_leyendo(bus, rio, 5_000);
+    bus.escribir(rio + RIO_PONER, bit);
+    esperar_leyendo(bus, rio, 20_000);
+}
+
+/// Lee el registro `reg` del PHY `dir` por el MDIO del GEM (cláusula 22). `None` si no acaba.
+fn leer_phy(bus: &mut dyn Bus, f: u64, dir: u32, reg: u32) -> Option<u16> {
+    bus.escribir(f + GEM_PHY, 1 << 30 | 2 << 28 | dir << 23 | reg << 18 | 2 << 16);
+    // Que deje de estar libre (si no, el bit de libre puede ser aún el de antes) y que vuelva a estarlo.
+    for _ in 0..8 {
+        let _ = bus.leer(f + GEM_ESTADO);
+    }
+    for _ in 0..100_000 {
+        if bus.leer(f + GEM_ESTADO).unwrap_or(0) & 4 != 0 {
+            return Some((bus.leer(f + GEM_PHY).unwrap_or(0) & 0xffff) as u16);
+        }
+    }
+    None
+}
+
+/// El GEM en `f`: si contesta, lo que dejó el firmware y su PHY. Deja sus registros como estaban.
+fn examinar_red(bus: &mut dyn Bus, f: u64, mac: Option<[u8; 6]>, s: &mut dyn Salida) -> bool {
+    let modulo = bus.leer(f + GEM_MODULO).unwrap_or(u32::MAX);
+    let (ctrl, cfg) = (bus.leer(f + GEM_CTRL).unwrap_or(0), bus.leer(f + GEM_CFG).unwrap_or(0));
+    let diseno = bus.leer(f + GEM_DISENO1).unwrap_or(0);
+    let (baja, alta) = (bus.leer(f + GEM_DIR_BAJA).unwrap_or(0), bus.leer(f + GEM_DIR_ALTA).unwrap_or(0));
+    s.registro(format_args!(
+        "rp1: GEM en {:#x}: MODULE_ID {:#x}, NET_CTRL {:#x}, NET_CFG {:#x}, DESIGN_CFG1 {:#x}, SPEC_ADDR1 {:#x} {:#x}",
+        f, modulo, ctrl, cfg, diseno, baja, alta
+    ));
+    if modulo == u32::MAX || modulo == 0 {
+        s.panel(P_RED, Some(false), format_args!("Red: en {:#x} no contesta un GEM (MODULE_ID {:#x})", f, modulo));
+        return false;
+    }
+    let mut m = Texto::new();
+    match mac {
+        Some(b) => {
+            let _ = fmt::write(&mut m, format_args!("{:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}", b[0], b[1], b[2], b[3], b[4], b[5]));
+        }
+        None => {
+            let _ = fmt::write(&mut m, format_args!("sin MAC en el árbol"));
+        }
+    }
+    s.panel(
+        P_RED,
+        Some(mac.is_some()),
+        format_args!("Red: GEM {:#x} en {:#x}; {}; NET_CTRL {:#x}, NET_CFG {:#x}, DESIGN_CFG1 {:#x}, dir {:#x} {:#x}", modulo, f, m.as_str(), ctrl, cfg, diseno, baja, alta),
+    );
+    // El MDIO: con el reloj del MDC más lento si el divisor es pequeño (no se sabe el del bus) y el puerto encendido.
+    if (cfg >> 18) & 7 < 6 {
+        bus.escribir(f + GEM_CFG, cfg & !(7 << 18) | 6 << 18);
+    }
+    bus.escribir(f + GEM_CTRL, ctrl | 1 << 4);
+    let mut hallado = None;
+    for dir in 0..32 {
+        let (Some(i1), Some(i2)) = (leer_phy(bus, f, dir, 2), leer_phy(bus, f, dir, 3)) else {
+            s.panel(P_PHY, Some(false), format_args!("PHY: el MDIO del GEM no acaba (dirección {})", dir));
+            break;
+        };
+        if (i1, i2) != (0xffff, 0xffff) && (i1, i2) != (0, 0) {
+            hallado = Some((dir, i1, i2));
+            break;
+        }
+    }
+    if let Some((dir, i1, i2)) = hallado {
+        let _ = leer_phy(bus, f, dir, 1);
+        let bmsr = leer_phy(bus, f, dir, 1).unwrap_or(0);
+        let bmcr = leer_phy(bus, f, dir, 0).unwrap_or(0);
+        let lpa = leer_phy(bus, f, dir, 5).unwrap_or(0);
+        let gbsr = leer_phy(bus, f, dir, 10).unwrap_or(0);
+        let enlace = bmsr & 4 != 0;
+        s.panel(
+            P_PHY,
+            Some(enlace),
+            format_args!(
+                "PHY: en {}, id {:04x}:{:04x}; enlace {}, autonegociación {}; BMCR {:#x}, BMSR {:#x}, LPA {:#x}, 1000BASE-T {:#x}",
+                dir,
+                i1,
+                i2,
+                if enlace { "sí" } else { "no" },
+                if bmsr & 0x20 != 0 { "hecha" } else { "sin hacer" },
+                bmcr,
+                bmsr,
+                lpa,
+                gbsr
+            ),
+        );
+    } else {
+        s.panel(P_PHY, Some(false), format_args!("PHY: ninguno contesta por el MDIO del GEM"));
+    }
+    bus.escribir(f + GEM_CTRL, ctrl);
+    bus.escribir(f + GEM_CFG, cfg);
+    // La MAC del árbol, en la dirección 1 del GEM: de ahí la lee `gem-red`.
+    if let Some(b) = mac {
+        bus.escribir(f + GEM_DIR_BAJA, u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+        bus.escribir(f + GEM_DIR_ALTA, u32::from_le_bytes([b[4], b[5], 0, 0]));
+    }
+    true
 }
 
 /// Coloca las BAR de memoria del aparato del bus secundario (el índice de configuración ya apunta a él), con la memoria
@@ -699,6 +857,8 @@ mod pruebas {
             rp1: Some((0xC0_4000_0000, 0)),
             usb: [Some(0xC0_4020_0000), Some(0xC0_4030_0000)],
             puente: None,
+            gem: None,
+            mac: None,
         }
     }
 
@@ -707,7 +867,7 @@ mod pruebas {
         let mut m = Modelo::nuevo();
         let mut p = Pantalla::default();
         let r = examinar(&mut m, &datos(), &mut p).expect("debería llegar al USB");
-        assert_eq!(r, Resultado { usb: [Some(VENTANA + 0x20_0000), Some(VENTANA + 0x30_0000)], dma: 0x10_0000_0000 });
+        assert_eq!(r, Resultado { usb: [Some(VENTANA + 0x20_0000), Some(VENTANA + 0x30_0000)], dma: 0x10_0000_0000, gem: None });
         for l in [P_PCIE, P_VENTANAS, P_RP1, P_USB0, P_USB1] {
             assert_eq!(p.panel[&l].0, Some(true), "línea {}: {}", l, p.panel[&l].1);
         }

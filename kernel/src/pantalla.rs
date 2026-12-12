@@ -48,9 +48,9 @@ pub const L_USB: usize = 7;
 #[cfg(feature = "usb")]
 pub const L_TECLA: usize = 12;
 #[cfg(all(feature = "usb", not(feature = "nvme")))]
-const PRIMERA_FIJADA: usize = 13;
+const PRIMERA_FIJADA: usize = 15;
 #[cfg(all(feature = "usb", not(feature = "nvme")))]
-const LINEAS_PANEL: usize = 21;
+const LINEAS_PANEL: usize = 23;
 /// Con `nvme` (la Pi 5): trece líneas, una por paso del diagnóstico del conector PCIe externo y del NVMe
 /// (`docs/spec/hw/pcie-bcm2712.md` §9.2). Las nueve primeras las pinta el kernel (`pcie1.rs`); las cuatro últimas, el
 /// servicio `nvme` ("[nvme] paso N" en el registro, `fijar_si_importa`). Sin `usb`, en lugar de la caja Amiga; con
@@ -272,7 +272,7 @@ impl Estado {
             && ["el 68k dio", "saludo.exe: ", "saludo.exe acab", "hunk: hola", "hunk: 168", "no arrancan", "sin memoria para"]
                 .iter()
                 .any(|p| tiene(p));
-        if caja || tiene("caja-amiga acab") || tiene("inicio: caja-amiga no se lanza") || tiene("PÁNICO") || (cfg!(feature = "usb") && tiene("inicio: xhci")) || (cfg!(feature = "nvme") && tiene("inicio: nvme")) || (cfg!(feature = "gpu") && (tiene("drm") || tiene("v3d"))) {
+        if caja || tiene("caja-amiga acab") || tiene("inicio: caja-amiga no se lanza") || tiene("PÁNICO") || (cfg!(feature = "usb") && (tiene("inicio: xhci") || tiene("[gem-red]") || tiene("inicio: gem"))) || (cfg!(feature = "nvme") && tiene("inicio: nvme")) || (cfg!(feature = "gpu") && (tiene("drm") || tiene("v3d"))) {
             // Sin la marca "| ", los espacios del principio ni "[caja-amiga] ".
             let mut ini = 0;
             while ini < l.n && (l.b[ini] == b'|' || l.b[ini] == b' ') {

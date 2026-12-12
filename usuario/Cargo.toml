@@ -495,6 +495,12 @@ name = "xhci"
 path = "src/bin/xhci.rs"
 test = false
 
+# La red con cable de la Pi 5: el GEM de Cadence del RP1.
+[[bin]]
+name = "gem-red"
+path = "src/bin/gem_red.rs"
+test = false
+
 [[bin]]
 name = "xhci0"
 path = "src/bin/xhci0.rs"

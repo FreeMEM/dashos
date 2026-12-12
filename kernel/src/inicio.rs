@@ -125,6 +125,8 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
     ("xhci0", programa!("xhci0"), &[("dma-xhci0", PERMISO_DMA), ("xhci0", REGISTROS)], &[]),
     ("xhci1", programa!("xhci1"), &[("dma-xhci1", PERMISO_DMA), ("xhci1", REGISTROS)], &[]),
+    // La red con cable (`gem-red`): sin el servicio, se prueba sola con un DHCPDISCOVER.
+    ("gem-red", programa!("gem-red"), &[("dma-gem", PERMISO_DMA), ("gem", REGISTROS)], &[]),
     #[cfg(feature = "nvme")]
     ("nvme", programa!("nvme"), NVME_PI5, &["disco"]),
 ];
@@ -267,6 +269,9 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("paq", programa!("paq"), &[], &["archivos", "paq"]),
     #[cfg(all(entero, not(feature = "paula"), not(feature = "carga")))]
     ("virtio-red", programa!("virtio-red"), &[("dma-vred", PERMISO_DMA), ("virtio-red", REGISTROS), ("vred-cfg", REGISTROS), ("virtio-red", INTERRUPCION | OPCIONAL)], &["red"]),
+    // La red con cable de la Pi 5 (el GEM del RP1), hacia el servicio.
+    #[cfg(feature = "pi5_entero")]
+    ("gem-red", programa!("gem-red"), &[("dma-gem", PERMISO_DMA), ("gem", REGISTROS)], &["red"]),
     // C3: el fondo de escritorio, una capa de fondo con la imagen de `SYS:Wallpapers` o del `Home:` (poder de escritorio). Nombra "fondo" antes
     // que el centro, que le dice cuál poner: es su servidor.
     #[cfg(all(entero, not(feature = "paula"), not(feature = "carga")))]
@@ -866,6 +871,12 @@ pub fn lanzar() -> bool {
             apuntar(&mut llaves, nombre, REGISTROS, Llave::nueva(Objeto::Registros { fisica, tamano: 0x1_0000 }, DERECHOS));
             let permiso = Objeto::PermisoDma(alloc::sync::Arc::new(memoria::PermisoDma::nuevo(memoria::Zona::Dma1G, r.dma)));
             apuntar(&mut llaves, dma, PERMISO_DMA, Llave::nueva(permiso, DERECHOS));
+        }
+        // La red con cable: los registros del GEM (16 KB) y su permiso DMA, como los de los xHCI.
+        if let Some(fisica) = r.gem {
+            apuntar(&mut llaves, "gem", REGISTROS, Llave::nueva(Objeto::Registros { fisica, tamano: 0x4000 }, DERECHOS));
+            let permiso = Objeto::PermisoDma(alloc::sync::Arc::new(memoria::PermisoDma::nuevo(memoria::Zona::Dma1G, r.dma)));
+            apuntar(&mut llaves, "dma-gem", PERMISO_DMA, Llave::nueva(permiso, DERECHOS));
         }
     }
     // G3 (opción `gpu`): la V3D de la BCM2712, si el árbol la trae (`brcm,2712-v3d`, aunque esté "disabled": su Linux

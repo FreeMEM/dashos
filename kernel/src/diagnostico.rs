@@ -136,6 +136,19 @@ pub fn usb_pi5(d: &Dtb) -> Option<crate::rp1::Resultado> {
         datos.rp1 = Some((c(0) << 32 | c(1), c(3) << 32 | c(4)));
     }
     datos.puente = reinicios(d, &pcie).1;
+    // La red: el GEM bajo `rp1` y la MAC que pone el firmware.
+    d.cada_nodo(|n| {
+        if datos.gem.is_none()
+            && (d.es_compatible(n, "raspberrypi,rp1-gem") || d.es_compatible(n, "cdns,macb"))
+            && let Some((dir, _)) = d.reg(n, 0)
+            && datos.rp1.is_some_and(|(base, _)| dir >= base && dir < base + 0x0100_0000)
+        {
+            datos.gem = Some(dir);
+            if let Some((p, 6)) = d.propiedad(n, "local-mac-address") {
+                datos.mac = Some(core::array::from_fn(|i| d.u8(p + i)));
+            }
+        }
+    });
     let mut k = 0;
     d.cada_nodo(|n| {
         if k < 2 && d.es_compatible(n, "snps,dwc3")
@@ -167,6 +180,10 @@ pub fn usb_pi5(d: &Dtb) -> Option<crate::rp1::Resultado> {
                 None => TEXTO,
             };
             kprintln!("rp1: {}", args);
+            // Con `nvme`, las líneas de la red caerían sobre las suyas: solo al registro.
+            if cfg!(feature = "nvme") && linea >= rp1::P_RED {
+                return;
+            }
             pantalla::panel(pantalla::L_USB + linea, color, args);
         }
         fn registro(&mut self, args: core::fmt::Arguments) {
