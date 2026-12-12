@@ -84,7 +84,7 @@ hacer sobre eso sin `fork`; las tuberías entre procesos son la parte cara. Va a
 | R1 | `posix/rust`: `compat.c`, `libc-rust.a`, la comprobación de ABI, `cargo-dashos`; en `make -C posix` | hecho |
 | R2 | Hola con `std` (argumentos, entorno, hora, salida con código) en las pruebas del arranque de x86 y ARM | hecho |
 | R3 | Ficheros, hilos y red con `std`, desde el Shell (`arranque-virt` y x86) | hecho |
-| R4 | Un programa de Rust en `SYS:Programs`, desde el lanzador | hecho (x86: falla la comprobación del disco, ver bitácora) |
+| R4 | Un programa de Rust en `SYS:Programs`, desde el lanzador | hecho (el disco de x86 se arregla en `ficheros-reinicio`, sin PR) |
 | R5 | Wayland en la capa: socket de Unix falso hacia el compositor, `memfd` compartido, `dlopen` de tabla | hecho |
 | R6 | winit + softbuffer + egui: una ventana en el escritorio | hecho |
 | R7 | WordCraft dibujando por CPU | |
@@ -217,3 +217,22 @@ hacer sobre eso sin `fork`; las tuberías entre procesos son la parte cara. Va a
   x86 la prueba se paraba en las faltas del guion. Parece un fallo de DashFS (reutiliza un bloque que la raíz aún usa)
   que sale con la disposición del disco de x86 con POSIX. Una imagen rota, en `kernel/target/disco-roto-x86.img` (sin
   git). Pendiente de decidir quién lo mira.
+
+### 2026-12-12: el fallo del disco de x86 era la prueba, no DashFS; parada
+
+- La imagen rota no es del primer arranque sino del segundo. La cabecera más nueva (la 413) está bien y su árbol es el del
+  segundo arranque a mitad de la prueba de ficheros. En ese arranque `ficheros` se repetía encima de lo del primero:
+  CREAR "Escrito" daba "ya existe" y lo demás caía en la raíz (asa 0), con `hola.txt`, `Sub` y `entre.bin`, y `Escrito`
+  movido a `Sub/x`. El corte de QEMU dejaba el disco a medias. En main pasa igual, pero el corte llega antes de que
+  escriba; con POSIX el segundo arranque dura algo más. DashFS guardó bien lo que había al cortar.
+- Arreglo en la rama `ficheros-reinicio` (sobre main): tras reiniciar, `ficheros` mira que `Escrito/hola.txt` siga entero
+  y acaba; si le falta un cajón que usa como padre, dice MAL y acaba con código 10, en vez de seguir en la raíz (lo
+  añadió jefe-dash). Y `tono-b` reintenta abrir el sonido hasta 5 s, como `tono-a`: una vuelta falló solo por eso.
+- `guion-desplegable` ya está en main (PR #215).
+- Parada por orden del usuario (todo salvo dashos-gpu). R7 sin empezar.
+- Última vuelta de `arranque-x86` en rust-std con main y `ficheros-reinicio` unidos: todas las líneas y la comprobación del
+  disco bien ("tras reiniciar, Escrito/hola.txt sigue: bien"), pero sale 2 por el análisis del sonido: huecos en las
+  primeras ventanas de los dos tonos, 986 chasquidos y el tono de 1 kHz no acaba antes que el de 600 Hz. La vuelta anterior
+  falló porque `tono-b` no abrió el flujo. Las dos apuntan a un servicio de sonido que arranca tarde; queda por ver si el
+  reintento de `tono-b` lo empeora (empieza más tarde) o si el PC iba cargado. Por eso `ficheros-reinicio` queda subida,
+  sin PR.
