@@ -68,8 +68,9 @@ def main():
     dir_ = os.path.dirname(os.path.abspath(args[0]))
     ruta_salida = args[1] if len(args) > 1 else os.path.join(dir_, "salida_virt.txt")
     salida = open(ruta_salida, errors="replace").read() if os.path.exists(ruta_salida) else ""
-    # El fondo que se ve: el último que `fondo` dijo que puso.
-    puestos = re.findall(r"\[fondo\] (\S+) en pantalla:", salida)
+    # El fondo que se ve: el último que `fondo` dijo que puso. El panel del monitor dice lo mismo ("panel en pantalla") y
+    # a veces sale otra vez al final: no es una imagen.
+    puestos = [p for p in re.findall(r"\[fondo\] (\S+) en pantalla:", salida) if p != "panel"]
     imagen = fondos_prueba.pixeles(os.path.join(dir_, "fondos-prueba", puestos[-1])) if puestos else None
 
     # Trasfondo: el panel del monitor, en la capa de fondo, encima de la imagen (su sitio, de la línea del compositor, y
