@@ -39,7 +39,8 @@ mismas (son las del kernel), pero no en todo. Lo visto hasta ahora:
 - Las banderas de `posix_spawnattr_setflags` (relibc no las numera como bits) y el tamaño de `posix_spawnattr_t`.
 
 Se arregla sin tocar relibc: `posix/rust/compat.c` (MPL-2.0) da esas funciones con la forma de musl y llama a las de
-relibc, que en la `libc.a` para Rust se renombran (`llvm-objcopy --redefine-sym sigaction=__relibc_sigaction`). Los
+relibc, que en la `libc.a` para Rust (`sysroot/lib/rust/libc.a`) se renombran (`llvm-objcopy --redefine-sym
+sigaction=__relibc_sigaction`; la lista, `RENOMBRAR_RUST` en `posix/Makefile`). Los
 programas de C siguen con su `libc.a` de siempre. Para no ir a ciegas, `posix/rust/abi`: un programa de C contra las
 cabeceras de relibc y otro de Rust con el crate `libc` de musl sacan tamaños, desplazamientos y constantes de lo que usa
 `std`, y se comparan. Lo que difiera, a `compat.c`.
@@ -80,8 +81,8 @@ hacer sobre eso sin `fork`; las tuberías entre procesos son la parte cara. Va a
 | Paso | Qué | Estado |
 |---|---|---|
 | R0 | Diseño y prueba de enlace del `std` de musl contra relibc | hecho |
-| R1 | `posix/rust`: `compat.c`, `libc-rust.a`, la comprobación de ABI, `cargo-dashos`; en `make -C posix` | |
-| R2 | Hola con `std` (argumentos, entorno, hora, salida con código) en las pruebas del arranque de x86 y ARM | |
+| R1 | `posix/rust`: `compat.c`, `libc-rust.a`, la comprobación de ABI, `cargo-dashos`; en `make -C posix` | hecho |
+| R2 | Hola con `std` (argumentos, entorno, hora, salida con código) en las pruebas del arranque de x86 y ARM | hecho |
 | R3 | Ficheros, hilos y red con `std`, desde el Shell (`arranque-virt` y x86) | |
 | R4 | Un programa de Rust en `SYS:Programs`, desde el lanzador | |
 | R5 | Wayland en la capa: socket de Unix falso hacia el compositor, `memfd` compartido, `dlopen` de tabla | |
@@ -101,3 +102,32 @@ hacer sobre eso sin `fork`; las tuberías entre procesos son la parte cara. Va a
   `__xpg_strerror_r`; gnu pide siete bibliotecas de glibc y gcc. Elegido musl.
 - Revisadas a mano las estructuras de lo que usa `std` (162 funciones de la libc): `stat`, `dirent`, `passwd` y
   `pthread_attr_t` (32 bytes en relibc, 56 en musl: cabe) casan; `addrinfo`, `sigaction` y `posix_spawn` no.
+
+### 2026-12-12: R1 y R2, el hola de Rust con std en x86 y ARM
+
+- `posix/rust/abi/abi.py` (`make -C posix abi-<arch>`): `lista.txt` dice qué comparar (368 tamaños, desplazamientos y
+  constantes de lo que usa `std` y los crates de siempre); cada lado se compila a un objeto con los valores en una tabla
+  y se leen del ELF, sin ejecutar nada. Lo que difiere y está atendido va en `arreglado.txt`. Salió más de lo visto a
+  mano: `pthread_key_t` (8 bytes en relibc, 4 en musl: `pthread_key_create` escribía 4 bytes de más en la pila),
+  `epoll_event` en x86-64 (relibc no la empaqueta), y en AArch64 `struct stat` (relibc usa la de x86-64, y la capa
+  también) y los valores de `O_DIRECTORY`/`O_NOFOLLOW` (los de x86-64). También `PTHREAD_STACK_MIN` (64 KB en relibc).
+  Para C contra las cabeceras de relibc nada de eso importa.
+- `compat.c`: lo anterior y lo que relibc no tiene: `pthread_setname_np` (nada), `__xpg_strerror_r`, `clock_nanosleep`,
+  `sched_getaffinity`, `accept4`, `gettid` y `waitid` (por `syscall()` a la capa), `copy_file_range`, `sendfile` y
+  `splice` con `ENOSYS` (std copia leyendo y escribiendo), lo de procesos con `ENOSYS` (R8) y `__dso_handle`.
+- **El pánico**: libunwind busca las tablas con `dl_iterate_phdr`, y la de relibc no ve el programa cuando es estático:
+  un pánico acababa en "failed to initiate panic, error 5". `compat.c` da una que describe el programa desde
+  `__ehdr_start`. Ojo al probar: cargo no mira los ficheros que se pasan al enlazador, y seguía enlazando con el
+  `compat.o` viejo; `cargo-dashos` pone ahora una huella del sysroot en las opciones (`--cfg dashos_sysroot`).
+- La capa: `sched_getaffinity` (los núcleos de `medir(14)`), para `available_parallelism`.
+- `cargo-dashos` pone también `--cfg rustix_use_libc`: el camino propio de rustix hace las llamadas al sistema con
+  `syscall`/`svc`, que en DashOS no son las de Linux.
+- `posix/pruebas/rust`: un crate con un programa por `src/bin`. `hola-rust` (873 KB) en las pruebas del arranque:
+  argumentos, entorno (`set_var`), 3 MB de `Vec`, coma flotante, `sleep` e `Instant`, `SystemTime`, 4 hilos con `Mutex`
+  y `Condvar` y su `thread_local`, `available_parallelism`, `HashMap` (con azar), un pánico atrapado con
+  `catch_unwind` y la salida con 45. Pasa en `make -C kernel prueba-x86 ACCEL=kvm` y en `make -C kernel prueba` (ARM).
+  En ARM la hora de pared empieza en 1970 (la `raspi4b` de QEMU no tiene reloj): la prueba solo mira que ande.
+- Por el camino, un fallo mío en la prueba: `println!("{}", *m.lock().unwrap(), ... *m.lock().unwrap() ...)` bloquea dos
+  veces en la misma sentencia (los temporales viven hasta el final). Parecía un fallo de los hilos.
+- C28 (FPU por hilo, x86 con KVM) falló una vez por tiempos ("los procesos no se turnaron") y pasó al repetir. No es de
+  esta rama.

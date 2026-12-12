@@ -64,7 +64,11 @@ fn ficheros(args: &[String]) -> i32 {
     c.mira("read_dir", nombres == ["otra.txt"]);
     let raiz: Vec<String> = fs::read_dir("/").map(|d| d.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
     c.mira("read_dir de la raíz (los volúmenes)", raiz.iter().any(|n| n == "Home") && raiz.iter().any(|n| n == "SYS"));
-    c.mira("canonicalize", fs::canonicalize("otra.txt").map(|p| p == cwd.join("PruebaRust/otra.txt")).unwrap_or(false));
+    let canon = fs::canonicalize("otra.txt");
+    if let Err(e) = &canon {
+        println!("posix-rust ficheros: canonicalize: {e}");
+    }
+    c.mira("canonicalize", canon.map(|p| p == cwd.join("PruebaRust/otra.txt")).unwrap_or(false));
     c.mira("remove_file", fs::remove_file("otra.txt").is_ok());
     let _ = std::env::set_current_dir("..");
     fs::create_dir_all("PruebaRust/a/b").ok();
@@ -115,12 +119,15 @@ fn red() -> i32 {
     c.mira("UDP: send_to y recv_from con el eco", matches!(r, Ok((n, de)) if &b[..n] == b"hola por UDP desde Rust" && de.port() == 4007));
 
     // Escuchar: red_entra.py entra por el 7779, manda una línea y espera el eco.
-    let o = TcpListener::bind("0.0.0.0:7779");
-    let bien = o.and_then(|o| {
-        let (mut s, _) = o.accept()?;
+    let paso = |que: &str, e: std::io::Error| {
+        println!("posix-rust red: {que}: {e}");
+        e
+    };
+    let bien = TcpListener::bind("0.0.0.0:7779").map_err(|e| paso("bind", e)).and_then(|o| {
+        let (mut s, _) = o.accept().map_err(|e| paso("accept", e))?;
         let mut linea = String::new();
-        BufReader::new(s.try_clone()?).read_line(&mut linea)?;
-        s.write_all(linea.as_bytes())?;
+        BufReader::new(s.try_clone().map_err(|e| paso("try_clone", e))?).read_line(&mut linea).map_err(|e| paso("read_line", e))?;
+        s.write_all(linea.as_bytes()).map_err(|e| paso("write_all", e))?;
         Ok(linea == "hola desde fuera\n")
     });
     c.mira("bind, listen y accept: entra uno de fuera y se le hace eco", matches!(bien, Ok(true)));

@@ -76,7 +76,8 @@ fn errno(e: i32) -> isize {
 enum Clase {
     /// La consola: 0 la entrada, 1 la salida, 2 la de errores.
     Consola(u8),
-    Fichero { asa: u32, tam: u64, datos: Datos, acceso: usize, anadir: bool },
+    /// Con su camino POSIX, para `readlink` de `/proc/self/fd/N` (el `realpath` de relibc).
+    Fichero { asa: u32, tam: u64, datos: Datos, acceso: usize, anadir: bool, camino: String },
     /// Un cajón (`asa` es `None` en la raíz `/`), con su camino POSIX y su lista, pedida la primera vez.
     Cajon { asa: Option<u32>, camino: String, datos: Datos, lista: Option<Vec<(String, u8)>> },
     /// Un socket (`zocalos.rs`): el `Box`, que se suelta al cerrar el último descriptor.
@@ -423,13 +424,13 @@ pub fn openat(dirfd: i32, camino: *const u8, banderas: usize, _modo: usize) -> u
                                 }
                                 tam = 0;
                             }
-                            Clase::Fichero { asa, tam, datos: d, acceso, anadir: banderas & O_APPEND != 0 }
+                            Clase::Fichero { asa, tam, datos: d, acceso, anadir: banderas & O_APPEND != 0, camino: posix }
                         }
                     }
                     Err(a::NO_EXISTE) if banderas & O_CREAT != 0 => {
                         let asa = s.crear(&c, a::FICHERO).map_err(errno)?;
                         let datos = Datos { tipo: a::FICHERO, fecha: crate::hora_real() / 1_000_000_000, ..Default::default() };
-                        Clase::Fichero { asa, tam: 0, datos, acceso, anadir: banderas & O_APPEND != 0 }
+                        Clase::Fichero { asa, tam: 0, datos, acceso, anadir: banderas & O_APPEND != 0, camino: posix }
                     }
                     Err(x) => return Err(errno(x)),
                 }
@@ -695,6 +696,33 @@ pub fn newfstatat(dirfd: i32, camino: *const u8, st: *mut u8, banderas: usize) -
         let posix = e.resolver(dirfd, camino)?;
         let d = e.mirar(&posix)?;
         Ok(poner_stat(st, &d, inodo(&posix), if d.cajon() { 0 } else { d.tamano }))
+    }))
+}
+
+/// `readlinkat`: en DashOS no hay enlaces, salvo los de `/proc/self/fd/N`, que dan el camino POSIX con que se abrió el
+/// descriptor (así hace relibc `realpath`). Lo demás que existe no es un enlace (`EINVAL`).
+pub fn readlinkat(dirfd: i32, camino: *const u8, buf: *mut u8, largo: usize) -> usize {
+    let c = match texto_c(camino) {
+        Ok(c) => c,
+        Err(x) => return error(x),
+    };
+    if let Some(n) = c.strip_prefix(b"/proc/self/fd/") {
+        let Some(fd) = core::str::from_utf8(n).ok().and_then(|n| n.parse::<usize>().ok()) else { return error(ENOENT) };
+        return r(con_estado(|e| {
+            let ab = e.abierto(fd)?;
+            let destino = match &ab.clase {
+                Clase::Fichero { camino, .. } | Clase::Cajon { camino, .. } => camino.clone(),
+                _ => return Err(EINVAL),
+            };
+            let n = destino.len().min(largo);
+            // SAFETY: un búfer de `largo` bytes del programa.
+            unsafe { core::ptr::copy_nonoverlapping(destino.as_ptr(), buf, n) };
+            Ok(n)
+        }));
+    }
+    r(con_estado(|e| {
+        let posix = e.resolver(dirfd, camino)?;
+        e.mirar(&posix).and(Err(EINVAL))
     }))
 }
 
