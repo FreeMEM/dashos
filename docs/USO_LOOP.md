@@ -342,3 +342,8 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
   - Arreglado: el asistente proponía "DashOS" como nombre completo: el usuario de Linux de cada persona se creaba con
     ese nombre para todas. Ahora lleva el de la persona ("Ana"), y los ya creados se corrigen al entrar
     (`dashos-persona`). Visto con `getent passwd ana`.
+- 2026-12-12, vuelta 17 (rama uso-17): el portapapeles en el buscador del lanzador.
+  - Arreglado: Ctrl+V no hacía nada en el buscador del lanzador. Ahora pega lo del portapapeles donde acaba lo
+    escrito. La barra ya usaba los números de objeto 60 a 67 (los monitores), así que el portapapeles acepta otra base
+    (`Portapapeles::con_base`). Visto: "gimp" copiado en Hangar con Ctrl+C, y "han" más Ctrl+V da "hangimp".
+  - En la caja Linux no hay `wl-copy` (wl-clipboard) para copiar desde la terminal.

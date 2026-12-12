@@ -42,6 +42,8 @@ extern crate alloc;
 #[path = "../ventana_cliente.rs"]
 #[allow(dead_code)]
 mod ventana_cliente;
+#[path = "../portapapeles_cliente.rs"]
+mod portapapeles_cliente;
 #[path = "../lanzables.rs"]
 #[allow(dead_code)]
 mod lanzables;
@@ -328,6 +330,9 @@ impl Inst {
 /// `OBJ_SALIDA`. Por encima de los de `ventana_cliente` (2 a 14), de la barra (20 a 38), de los menús (45 a 55) y de
 /// los avisos y el Dash (unión de `dms-avisos`: 100 a 113, `avisos_vista` y `dash_reloj`).
 const OBJ_SALIDA: u32 = 60;
+/// Los cuatro objetos del portapapeles (pegar en el buscador del lanzador): lejos de los monitores (60 a 67), de las
+/// barras (desde 120) y de sus fuentes (desde 0x2000_0000).
+const PP_BASE: u32 = 0x1f00_0000;
 const MAX_SALIDAS: usize = 8;
 const OBJ_INST: u32 = 120;
 const MAX_INST: usize = barra_config::MAX_BARRAS * MAX_SALIDAS;
@@ -1668,6 +1673,9 @@ fn principal() -> u64 {
     e.empezar(REGISTRO, wl_registry::req::BIND).uint(gt).texto(Some("dashos_tema_v1")).uint(5).uint(TEMA).fin();
     e.empezar(ASIENTO, wl_seat::req::GET_POINTER).uint(PUNTERO).fin();
     e.empezar(ASIENTO, wl_seat::req::GET_KEYBOARD).uint(TECLADO).fin();
+    // Ctrl+V en el buscador del lanzador (pruebas de uso, vuelta 17).
+    let mut pp = portapapeles_cliente::Portapapeles::con_base(PP_BASE);
+    pp.enlazar(&mut e, &globales, REGISTRO, ASIENTO);
     // Los monitores: un `wl_output` por cada uno (su nombre dice qué barras van en él).
     let mut bs = Barras { salidas: Vec::new(), inst: Vec::new(), vez: 0, dicho: false };
     for g in globales.iter().filter(|g| g.1 == "wl_output").take(MAX_SALIDAS) {
@@ -1817,6 +1825,9 @@ fn principal() -> u64 {
         }
         if let Some(t) = bs.inst.iter().filter_map(|i| i.ocultar_en).min() {
             plazo = plazo.min(t.saturating_sub(ahora_us).max(1));
+        }
+        if pp.ocupado() {
+            plazo = plazo.min(20_000);
         }
         let ev = match c.evento_plazo(plazo) {
             Err(()) => {
@@ -1996,7 +2007,33 @@ fn principal() -> u64 {
                 pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);
             }
         }
+        // Lo pegado en el buscador del lanzador (si sigue abierto).
+        if let Some(datos) = pp.mover()
+            && b.d.lanzador_abierto
+        {
+            let texto = String::from_utf8_lossy(&datos);
+            let mut cambia = false;
+            for l in texto.chars().map(|l| if l.is_control() { ' ' } else { l }) {
+                cambia |= la.lista.escribir(l);
+            }
+            if cambia {
+                println!("  [barra] pega en el lanzador; busca \"{}\": {}", la.lista.busca, la.lista.nombres());
+                if lanzador_configurado {
+                    pantalla_lanzador(&mut c, &mut la, &b.tema, &b.iconos, &mut fuente, &mut medio);
+                }
+            }
+        }
         let Some((o, orden, cuerpo)) = ev else { continue };
+        {
+            let mut e = Escritor::new();
+            let del_pp = pp.evento(&mut e, o, orden, &cuerpo, &mut || c.juntador.tomar_llave());
+            if !e.bytes.is_empty() {
+                c.mandar(&e);
+            }
+            if del_pp {
+                continue;
+            }
+        }
         let palabra = |i: usize| cuerpo.get(4 * i..4 * i + 4).map_or(0, |p| u32::from_le_bytes(p.try_into().unwrap()));
         // Abrir o cerrar el lanzador.
         let alternar = |c: &mut Cliente, b: &mut Barra, bs: &mut Barras, la: &mut Lanzador, configurado: &mut bool, fuente: &mut Fuente, medio: &mut Fuente| {
@@ -2403,7 +2440,17 @@ fn principal() -> u64 {
                     continue;
                 }
                 let mut cambia = false;
+                let ctrl = teclado.modificadores() & kit::teclado::CTRL != 0;
                 match teclado.tecla(codigo, pulsada) {
+                    // Ctrl+V pega lo del portapapeles (llega luego, por `pp.mover`).
+                    Some(Tecla::Letra('v' | 'V')) if ctrl => {
+                        let mut e = Escritor::new();
+                        if pp.pegar(&mut e, false) {
+                            println!("  [barra] el lanzador pide lo del portapapeles");
+                        }
+                        c.mandar(&e);
+                    }
+                    Some(Tecla::Letra(_)) if ctrl => {}
                     Some(Tecla::Letra(l)) => cambia = la.lista.escribir(l),
                     Some(Tecla::Retroceso) => cambia = la.lista.borrar(),
                     Some(Tecla::Abajo | Tecla::Tabulador) => la.lista.mover(true),
