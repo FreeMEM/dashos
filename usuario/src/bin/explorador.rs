@@ -34,6 +34,8 @@ extern crate alloc;
 mod ventana_cliente;
 #[path = "../permisos_kit.rs"]
 mod permisos_kit;
+#[path = "../portapapeles_cliente.rs"]
+mod portapapeles_cliente;
 #[path = "../explorador/logica.rs"]
 #[allow(dead_code)]
 mod logica;
@@ -588,48 +590,8 @@ fn migas_con(l: &Lugar, papelera: &str, personal: &str) -> Vec<(String, Lugar)> 
     v
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Una línea de texto que se edita (el camino, la búsqueda, los nombres).
-
-#[derive(Clone, Default)]
-pub struct Linea {
-    pub texto: String,
-    /// Donde está el cursor (en bytes) y, si hay, desde dónde está marcado.
-    pub cursor: usize,
-    pub marca: Option<usize>,
-}
-
+// La línea de texto (`logica::Linea`): sus teclas, con las del kit.
 impl Linea {
-    pub fn con(t: &str) -> Self {
-        Linea { texto: String::from(t), cursor: t.len(), marca: Some(0) }
-    }
-
-    pub fn marcado(&self) -> (usize, usize) {
-        match self.marca {
-            Some(m) => (m.min(self.cursor), m.max(self.cursor)),
-            None => (self.cursor, self.cursor),
-        }
-    }
-
-    fn quitar_marcado(&mut self) -> bool {
-        let (x, y) = self.marcado();
-        self.marca = None;
-        if x == y {
-            return false;
-        }
-        self.texto.replace_range(x..y, "");
-        self.cursor = x;
-        true
-    }
-
-    fn anterior(&self, i: usize) -> usize {
-        self.texto[..i].char_indices().last().map_or(0, |x| x.0)
-    }
-
-    fn siguiente(&self, i: usize) -> usize {
-        self.texto[i..].chars().next().map_or(i, |c| i + c.len_utf8())
-    }
-
     /// Una tecla; verdad si la usó.
     pub fn tecla(&mut self, t: Tecla, mayus: bool) -> bool {
         match t {
@@ -675,11 +637,6 @@ impl Linea {
             _ => return false,
         }
         true
-    }
-
-    pub fn todo(&mut self) {
-        self.marca = Some(0);
-        self.cursor = self.texto.len();
     }
 }
 
@@ -996,6 +953,12 @@ pub struct App {
     teclado: Teclado,
     /// Lo copiado o cortado.
     portapapeles: Option<(Vec<Cosa>, bool)>,
+    /// El portapapeles de texto, el de Wayland (pruebas de uso, vuelta 12): lo que se copia o se pega en el camino, la
+    /// búsqueda y los nombres, con los demás programas. La serie de la última tecla (la pide `set_selection`) y la
+    /// superficie que espera un pegado (0: ninguna).
+    pub pp: portapapeles_cliente::Portapapeles,
+    pub serie_tecla: u32,
+    pub pegar_en: u32,
     pub trabajos: Vec<EnMarcha>,
     siguiente_trabajo: u32,
     pub arrastre: Option<Arrastre>,
@@ -2811,6 +2774,8 @@ fn principal() -> u64 {
     }
     e.empezar(ASIENTO, wl_seat::req::GET_POINTER).uint(PUNTERO).fin();
     e.empezar(ASIENTO, wl_seat::req::GET_KEYBOARD).uint(TECLADO).fin();
+    let mut pp = portapapeles_cliente::Portapapeles::default();
+    pp.enlazar(&mut e, &globales, REGISTRO, ASIENTO);
     c.mandar(&e);
     let mut app = App {
         c,
@@ -2837,6 +2802,9 @@ fn principal() -> u64 {
         con_teclado: 0,
         teclado: Teclado::new(),
         portapapeles: None,
+        pp,
+        serie_tecla: 0,
+        pegar_en: 0,
         trabajos: Vec::new(),
         siguiente_trabajo: 0,
         arrastre: None,

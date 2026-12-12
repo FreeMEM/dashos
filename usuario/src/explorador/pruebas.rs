@@ -739,3 +739,33 @@ fn mensajes_al_azar_no_lo_rompen() {
         let _ = mover_cursor(Some((azar() % 60) as usize), Paso::Abajo, n, (azar() % 5) as usize, 3);
     }
 }
+
+/// Pruebas de uso, vuelta 12: copiar, cortar y pegar en una línea (el camino, la búsqueda, un nombre).
+#[test]
+fn copiar_cortar_y_pegar_en_una_linea() {
+    use logica::Linea;
+    // Sin nada marcado se copia todo; con algo marcado, eso; vacía, nada.
+    let mut l = Linea { texto: String::from("Home:Fotos"), cursor: 10, marca: None };
+    assert_eq!(l.copia().as_deref(), Some("Home:Fotos"));
+    l.marca = Some(5);
+    assert_eq!(l.copia().as_deref(), Some("Fotos"));
+    assert_eq!(Linea::default().copia(), None);
+    // Cortar quita lo copiado; sin marca, todo.
+    assert_eq!(l.cortar().as_deref(), Some("Fotos"));
+    assert_eq!((l.texto.as_str(), l.cursor, l.marca), ("Home:", 5, None));
+    assert_eq!(l.cortar().as_deref(), Some("Home:"));
+    assert_eq!((l.texto.as_str(), l.cursor), ("", 0));
+    // Pegar en el cursor, en lugar de lo marcado; los saltos pasan a espacios y las letras de control se van.
+    let mut l = Linea::con("viejo");
+    assert!(l.pegar("año\n2026\t\u{1b}[1m"));
+    assert_eq!((l.texto.as_str(), l.cursor, l.marca), ("año 2026 [1m", 13, None));
+    l.cursor = 0;
+    assert!(l.pegar("Ñ"));
+    assert_eq!(l.texto, "Ñaño 2026 [1m");
+    // Lo que no cabe en los 200 bytes se queda fuera, sin partir una letra.
+    let mut l = Linea::default();
+    assert!(l.pegar(&"é".repeat(150)));
+    assert_eq!((l.texto.len(), l.cursor), (200, 200));
+    assert!(!l.pegar("más"));
+    assert!(!Linea::default().pegar("\u{7}"));
+}

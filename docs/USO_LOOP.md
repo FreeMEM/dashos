@@ -294,3 +294,12 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
     EE. UU., donde sigue siendo Alt.
   Visto, sin arreglar:
   - El explorador, Ajustes y el lanzador aún no usan el portapapeles en sus campos.
+- 2026-12-12, vuelta 12 (rama uso-12): portapapeles en el explorador (F8).
+  - El camino, la búsqueda, el cuadro de renombrar y los campos de Propiedades del explorador ya copian, cortan y pegan
+    con el portapapeles de Wayland (Ctrl+C, Ctrl+X, Ctrl+V; sin nada marcado se copia toda la línea). Visto con foot en
+    los dos sentidos: "Documents" copiado en foot y pegado en la búsqueda, que busca; "Linux" copiado en la búsqueda y
+    pegado en foot. La línea de texto pasa a `explorador/logica.rs`, con su prueba en el PC.
+  Visto, sin arreglar:
+  - En el lanzador no está el explorador: "files" (o "archivos") e Intro buscan esa palabra en los archivos en vez de
+    abrir el programa.
+  - Ajustes y el buscador del lanzador aún no usan el portapapeles.
