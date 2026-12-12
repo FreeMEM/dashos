@@ -80,7 +80,9 @@ const MAX_VERSION_FILA: usize = 10;
 /// media ventana se quedaba vacía, y más maximizada).
 const FILAS: i64 = 8;
 /// Lo que ocupa lo demás de la ventana en alto (título, buscador, lo de debajo y lo que dice Paq): el resto, para filas.
-const ALTO_SIN_LISTA: i32 = 180;
+/// Con sitio para unas cinco líneas de Paq al instalar (pruebas de uso, 2026-12-12: con 180, "pide la clave..." se
+/// salía por abajo).
+const ALTO_SIN_LISTA: i32 = 300;
 /// Buscar en la caja Linux: la pausa tras la última tecla (lo tecleado seguido es una sola búsqueda), lo más que se
 /// espera (la primera vez, pacman y Flatpak bajan sus índices) y cuántos resultados se enseñan.
 const PAUSA_BUSCAR_US: u64 = 500_000;
