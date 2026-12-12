@@ -15,10 +15,14 @@
 extern crate alloc;
 
 #[cfg(not(test))]
-use kit::textos::{decimal, tr};
+use kit::textos::{decimal, nombre_de_programa, tr};
 #[cfg(test)]
 fn tr(_: u32, de_siempre: &'static str) -> &'static str {
     de_siempre
+}
+#[cfg(test)]
+fn nombre_de_programa(nombre: &str) -> &str {
+    nombre
 }
 #[cfg(test)]
 fn decimal() -> &'static str {
@@ -75,7 +79,7 @@ impl Entrada {
             M_OTROS => alloc::format!("{} ({})", tr(94, "Other users"), self.cuantos),
             M_CAJA_AMIGA => String::from(tr(95, "Amiga box")),
             M_CAJA_LINUX => String::from(tr(96, "Linux box")),
-            _ => self.titulo(),
+            _ => String::from(nombre_de_programa(&self.nombre)),
         }
     }
 

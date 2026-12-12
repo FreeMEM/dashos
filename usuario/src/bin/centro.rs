@@ -1922,7 +1922,7 @@ fn acerca() -> Vec<String> {
     gasto.sort_by(|a, b| b.1.cmp(&a.1));
     let mb = |b: u64| { let d = b * 10 / (1 << 20); alloc::format!("{}{}{} MB", d / 10, kit::textos::decimal(), d % 10) };
     if !gasto.is_empty() {
-        let tres: Vec<String> = gasto.iter().take(3).map(|(n, b)| alloc::format!("{} {}", kit::textos::nombre_de_sonido(n), mb(*b))).collect();
+        let tres: Vec<String> = gasto.iter().take(3).map(|(n, b)| alloc::format!("{} {}", kit::textos::nombre_de_programa(n), mb(*b))).collect();
         l.push(trf(60, "Top memory users: {}", &[&tres.join(", ")]));
         let todo: Vec<String> = gasto.iter().map(|(n, b)| alloc::format!("{} {}", n, mb(*b))).collect();
         let suma: u64 = gasto.iter().map(|g| g.1).sum();
@@ -3840,6 +3840,10 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     // S3: el tope de la caja Amiga lo pone el kernel, desde su ajuste; `sesiones` no lee Prefs del usuario: se lo dice el
     // centro (al cambiarlo, también).
     cajas_al_dia(&cajas);
+    // Los controles de Apariencia, desde el principio como están (pruebas de uso, vuelta 21: abierta por "abrir apariencia",
+    // salía "Light mode", violeta y 64 MB con el escritorio en oscuro; solo se ponían al cambiar de categoría, y Guardar
+    // habría dejado el tema de fábrica).
+    sincronizar(&mut i, &ap, &cajas);
     // Los fondos de las filas de Apariencia, en su orden.
     let mut lista_fondos: Vec<String> = Vec::new();
     i.ctx.tema = ap.tema();
@@ -4277,6 +4281,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                     (lineas_registro, lista_fondos) = apariencia(&ap, &cajas);
                     i.arbol.poner(permisos, atr::OPCIONES, Valor::Texto(lineas_registro.join("|")));
                 }
+                // Y sus controles (el modo oscuro del panel con Apariencia abierta dejaba "Light mode" marcado).
+                sincronizar(&mut i, &ap, &cajas);
                 cambio = true;
             }
             // Otra categoría elegida en la barra lateral.

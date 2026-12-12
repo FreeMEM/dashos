@@ -272,7 +272,9 @@ fn disponer(est: &Estado) -> Disposicion {
             d.zonas.push((Rect::new(RELLENO, y, w, ALTO_FILA), Accion::Energia(i)));
             y += ALTO_FILA + 8;
         }
-        d.alto = y - 8 + RELLENO;
+        // Volver a los mosaicos sin cerrar el panel (pruebas de uso: solo se salía con Esc o cerrándolo).
+        d.zonas.push((Rect::new(RELLENO, y + 4, 120, 40), Accion::Volver));
+        d.alto = y + 4 + 40 + RELLENO;
         return d;
     }
     if est.editando && est.anadiendo {
@@ -641,6 +643,10 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
             simbolo_en(e, &mut l, cuadro, s, tinta);
             medio.dibujar(&mut l, r.x + 68, r.y + 34, energia_visto(i), 16, t.sobre_superficie);
         }
+        if let Some(r) = zona(Accion::Volver) {
+            l.redondeado(r, dms_medidas::pildora(40), t.contenedor_secundario());
+            centrado(medio, &mut l, r, r.y + 25, tr(25, "Back"), 14, t.sobre_contenedor_secundario());
+        }
         return;
     }
     if e.editando && e.anadiendo {
@@ -910,7 +916,8 @@ fn decir_sitios(e: &Estado, d: &Disposicion, abierto_ahora: bool) {
         let filas: Vec<String> = (0..ENERGIA.len())
             .filter_map(|i| zona(Accion::Energia(i)).map(|(x, y)| alloc::format!("{} ({}, {})", ENERGIA[i].0.to_lowercase(), x, y)))
             .collect();
-        println!("  [panel] menú de apagado: {}", filas.join(" "));
+        let volver = zona(Accion::Volver).map(|(x, y)| alloc::format!(" volver ({}, {})", x, y)).unwrap_or_default();
+        println!("  [panel] menú de apagado: {}{}", filas.join(" "), volver);
         return;
     }
     // Una línea por cosa (una larga se podría mezclar con lo de otro programa), con el número de esta vez.
@@ -1447,6 +1454,10 @@ fn principal() -> u64 {
                     Accion::Anadir => {
                         est.anadiendo = true;
                         println!("  [panel] añadir: la lista");
+                    }
+                    Accion::Volver if est.menu && !est.editando => {
+                        est.menu = false;
+                        println!("  [panel] menú de apagado: volver");
                     }
                     Accion::Volver => est.anadiendo = false,
                     Accion::Poner(def) => {

@@ -396,3 +396,12 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
     acento negro (mono) casi no se ve sobre el fondo oscuro.
   - Monitor del sistema: los procesos con su nombre interno (centro, fondo, explorador, workbench...).
   - Discos: solo el del sistema (115 MB), no Home: ni Work:.
+- 2026-12-12, vuelta 21 (rama uso-21): el panel rápido y Apariencia otra vez.
+  - Arreglado (grave): Ajustes abierto directamente en Apariencia (el lanzador, "abrir apariencia") marcaba "Light
+    mode", violeta y 64 MB con el escritorio en oscuro: los controles solo se ponían al cambiar de categoría, y Guardar
+    habría dejado el tema de fábrica. Ahora se ponen al abrir y cuando el tema cambia desde fuera (el panel).
+  - Arreglado: el menú de apagar del panel no tenía cómo volver a los mosaicos; ahora tiene "Back".
+  - Arreglado: el acento Monocromo (negro) no se veía sobre el fondo oscuro; las muestras llevan un filo fino.
+  - Arreglado: el Monitor del sistema (en Ajustes y en el escritorio) y "Top memory users" decían "centro", "fondo",
+    "explorador"...; ahora "Settings", "Desktop wallpaper", "Files"... (`kit::textos::nombre_de_programa`).
+  Visto, sin arreglar: "Running programs" sigue sin hacer nada; los fondos de Apariencia, sin miniaturas.

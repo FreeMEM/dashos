@@ -41,6 +41,24 @@ pub fn nombre_de_sonido(nombre: &str) -> &str {
     }
 }
 
+/// Cómo se ve un programa del sistema, en el idioma de quien está delante (pruebas de uso, vuelta 21: el Monitor del
+/// sistema decía "centro", "fondo" y "explorador"). Los que no son de serie, como en `nombre_de_sonido`.
+pub fn nombre_de_programa(nombre: &str) -> &str {
+    match nombre {
+        "centro" => tr(100, "Settings"),
+        "explorador" => tr(101, "Files"),
+        "fondo" => tr(102, "Desktop wallpaper"),
+        "wallpapers" => tr(103, "Wallpapers"),
+        "barra" => tr(104, "Bar"),
+        "panel" => tr(105, "Control center"),
+        "selector" => tr(106, "File chooser"),
+        "imagen" => tr(107, "Disk image"),
+        "dock" => "Dock",
+        "workbench" => "Workbench",
+        _ => nombre_de_sonido(nombre),
+    }
+}
+
 /// El separador decimal del idioma de quien está delante: "." en inglés, "," en castellano (pruebas de uso,
 /// 2026-12-11: el monitor ponía "12,3 %" con el sistema en inglés).
 pub fn decimal() -> &'static str {
