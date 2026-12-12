@@ -272,7 +272,9 @@ fn disponer(est: &Estado) -> Disposicion {
             d.zonas.push((Rect::new(RELLENO, y, w, ALTO_FILA), Accion::Energia(i)));
             y += ALTO_FILA + 8;
         }
-        d.alto = y - 8 + RELLENO;
+        // Volver a los mosaicos sin cerrar el panel (pruebas de uso: solo se salía con Esc o cerrándolo).
+        d.zonas.push((Rect::new(RELLENO, y + 4, 120, 40), Accion::Volver));
+        d.alto = y + 4 + 40 + RELLENO;
         return d;
     }
     if est.editando && est.anadiendo {
@@ -301,10 +303,11 @@ fn disponer(est: &Estado) -> Disposicion {
     let mut alto = RELLENO + c.alto + RELLENO;
     if est.editando {
         for (k, &(r, _)) in d.cajas.iter().enumerate() {
-            // La píldora de botones, arriba a la izquierda: antes, después y quitar (no en "editar"), de 20.
+            // La píldora de botones (`pildora_edicion`): antes, después y quitar (no en "editar"), de 20.
             let n = if cc.puestos[k].def().id == "editar" { 2 } else { 3 };
-            for (i, a) in [Accion::Subir(k), Accion::Bajar(k), Accion::Quitar(k)].into_iter().take(n).enumerate() {
-                d.zonas.push((Rect::new(r.x + 2 + i as i32 * 20, r.y + 2, 20, 20), a));
+            let p = pildora_edicion(r, n);
+            for (i, a) in [Accion::Subir(k), Accion::Bajar(k), Accion::Quitar(k)].into_iter().take(n as usize).enumerate() {
+                d.zonas.push((Rect::new(p.x + i as i32 * 20, p.y, 20, 20), a));
             }
         }
         // La tira: Añadir y Deshacer a la izquierda; Descartar y Terminar a la derecha.
@@ -494,8 +497,16 @@ fn estado_de(id: &str, e: &Estado) -> (bool, String) {
         "bluetooth" => (false, String::from(tr(17, "No Bluetooth"))),
         "entrada" => (false, String::from(tr(18, "No microphone"))),
         "noche" => (false, String::from(tr(19, "No night mode yet"))),
+        "programas" => (false, String::from(tr(34, "Open the System Monitor"))),
         _ => (false, String::from(tr(20, "Not available yet"))),
     }
+}
+
+/// La píldora de los botones de edición de un mosaico (`n` botones de 20): arriba a la izquierda, a caballo del borde
+/// de arriba (la mitad en el hueco entre filas). Dentro del mosaico tapaba el icono de los pequeños (ajustes, candado,
+/// apagar, el lápiz) y la caja del icono de los demás (pruebas de uso, vuelta 19).
+fn pildora_edicion(r: Rect, n: i32) -> Rect {
+    Rect::new(r.x + 8, r.y - 10, 20 * n, 20)
 }
 
 /// Un mosaico de la rejilla, como `CcTile` de DMS: una píldora en el contenedor, la caja del icono (redonda, en el
@@ -633,6 +644,10 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
             simbolo_en(e, &mut l, cuadro, s, tinta);
             medio.dibujar(&mut l, r.x + 68, r.y + 34, energia_visto(i), 16, t.sobre_superficie);
         }
+        if let Some(r) = zona(Accion::Volver) {
+            l.redondeado(r, dms_medidas::pildora(40), t.contenedor_secundario());
+            centrado(medio, &mut l, r, r.y + 25, tr(25, "Back"), 14, t.sobre_contenedor_secundario());
+        }
         return;
     }
     if e.editando && e.anadiendo {
@@ -661,10 +676,15 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
     for (k, &(r, _)) in d.cajas.iter().enumerate() {
         pintar_mosaico(&mut l, r, &e.cc.puestos[k], e, fuente, medio);
         if e.editando {
-            // El marco de edición (`DGridEditChrome`): anillo de 2 en el primario y la píldora de botones.
+            // El marco de edición (`DGridEditChrome`): anillo de 2 en el primario.
             l.borde(r, dms_medidas::pildora(r.h.min(64)), 2, t.primario);
+        }
+    }
+    // Las píldoras de botones, después de todos los mosaicos: asoman por encima de su mosaico y no las tapa el de arriba.
+    for (k, &(r, _)) in d.cajas.iter().enumerate() {
+        if e.editando {
             let n = if e.cc.puestos[k].def().id == "editar" { 2 } else { 3 };
-            let pildora = Rect::new(r.x + 2, r.y + 2, 20 * n, 20);
+            let pildora = pildora_edicion(r, n);
             l.redondeado(pildora, 10, t.contenedor_alto());
             l.borde(pildora, 10, 1, t.primario);
             for (i, ic) in [Icono::Subir, Icono::Bajar, Icono::Quitar].into_iter().take(n as usize).enumerate() {
@@ -695,10 +715,10 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
                 if e.red == 2 { trf(27, "Address: {}", &[&alloc::format!("{}.{}.{}.{}", e.ip[0], e.ip[1], e.ip[2], e.ip[3])]) } else { String::from(tr(28, "Address: none")) },
             ],
             "salida" => {
-                let mut v = alloc::vec![trf(29, "Plays through {} · {}", &[&e.sonido.as_ref().map_or("—", |s| s.nombre_defecto()), &estado_de("salida", e).1])];
+                let mut v = alloc::vec![trf(29, "Plays through {} · {}", &[&e.sonido.as_ref().map_or("—", |s| kit::textos::nombre_de_sonido(s.nombre_defecto())), &estado_de("salida", e).1])];
                 for f in flujos_panel(e) {
                     let pc = (sonido_vista_mil(f.volumen[0]) + 5) / 10;
-                    v.push(alloc::format!("{} · {} %{}", sonido_p::nombre_visible(&f.nombre), pc, if f.silencio { tr(30, " · muted") } else { "" }));
+                    v.push(alloc::format!("{} · {} %{}", kit::textos::nombre_de_sonido(&f.nombre), pc, if f.silencio { tr(30, " · muted") } else { "" }));
                 }
                 v.push(String::from(tr(31, "Open the Sound mixer…")));
                 v
@@ -897,7 +917,8 @@ fn decir_sitios(e: &Estado, d: &Disposicion, abierto_ahora: bool) {
         let filas: Vec<String> = (0..ENERGIA.len())
             .filter_map(|i| zona(Accion::Energia(i)).map(|(x, y)| alloc::format!("{} ({}, {})", ENERGIA[i].0.to_lowercase(), x, y)))
             .collect();
-        println!("  [panel] menú de apagado: {}", filas.join(" "));
+        let volver = zona(Accion::Volver).map(|(x, y)| alloc::format!(" volver ({}, {})", x, y)).unwrap_or_default();
+        println!("  [panel] menú de apagado: {}{}", filas.join(" "), volver);
         return;
     }
     // Una línea por cosa (una larga se podría mezclar con lo de otro programa), con el número de esta vez.
@@ -1327,6 +1348,14 @@ fn principal() -> u64 {
                                     println!("  [panel] abre la herramienta de fondos: {}", r);
                                     continue;
                                 }
+                                "programas" => {
+                                    // Los programas en marcha: el Monitor del sistema de Ajustes; y se cierra.
+                                    let r = dashos::canal_escribir(CENTRO, b"abrir monitor", &[]);
+                                    abierto = false;
+                                    cerrar(&mut c, &mut est, false);
+                                    println!("  [panel] abre el Monitor del sistema: {}", r);
+                                    continue;
+                                }
                                 "ajustes" => {
                                     // Abre Ajustes en el centro de control (sin esperar a que se cierre) y se cierra.
                                     let r = dashos::canal_escribir(CENTRO, b"abrir panel", &[]);
@@ -1434,6 +1463,10 @@ fn principal() -> u64 {
                     Accion::Anadir => {
                         est.anadiendo = true;
                         println!("  [panel] añadir: la lista");
+                    }
+                    Accion::Volver if est.menu && !est.editando => {
+                        est.menu = false;
+                        println!("  [panel] menú de apagado: volver");
                     }
                     Accion::Volver => est.anadiendo = false,
                     Accion::Poner(def) => {

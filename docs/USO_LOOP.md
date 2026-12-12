@@ -355,3 +355,81 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
     Como la lista quedaba más estrecha, Hangar se abre con 1080 de ancho (antes 920). Visto: el borde de la lista,
     en el mismo sitio con "gimp" y con "Resynthesizer" elegidos.
   - Sin hacer: Ctrl+V en Ajustes. Solo tiene un campo de texto (el nombre de una cuenta nueva).
+- 2026-12-12, vuelta 19 (rama uso-19): DashOS en oscuro con el fondo zafiro (el aspecto que prefiere el usuario).
+  - Hangar, la barra y el panel del monitor se ven bien en oscuro.
+  - Arreglado: una vez, el panel de los discos (`workbench`) salió vacío, solo con su título. Pide la tabla de nombres
+    a `sesiones` al arrancar, y esa vez no traía volúmenes ("volúmenes de su tabla de nombres: :"); no la volvía a
+    pedir. Ahora la pide otra vez cada 5 s mientras no haya volúmenes (como mucho 24 veces). En la sesión siguiente
+    la tabla llegó llena a la primera: el panel sale bien, pero el reintento no se vio funcionar.
+  - El centro de control (el panel de Super+A), mosaico a mosaico (lo pidió el usuario: "no funciona bien"). Van:
+    el volumen (un clic en el medio, 47 %), el detalle de la red (estado y dirección) y el de la salida de sonido,
+    el modo oscuro (claro y vuelta; lo siguen la barra, el explorador y la caja Amiga), Bluetooth ("aún no"), el menú
+    de apagar, bloquear y desbloquear con la clave, el modo de edición y el botón de Ajustes (abre "Control center").
+  - Arreglado: en el modo de edición, la píldora de botones (antes, después, quitar) iba dentro del mosaico, arriba a
+    la izquierda, y tapaba el icono de los pequeños (ajustes, candado, apagar, el lápiz) y la caja del icono de los
+    demás. Ahora asoma por el borde de arriba, a caballo del hueco entre filas, y se pinta tras todos los mosaicos.
+  - Arreglado: el detalle de la salida decía "Plays through Altavoces" y "Caja Linux" con el sistema en inglés. La
+    salida del servicio de sonido se llama "Speakers", los nombres de `nombre_visible` van en inglés, y el panel y el
+    mezclador los traducen con `kit::textos::nombre_de_sonido` (catálogo del kit, 98 y 99).
+  - Arreglado: Ajustes se abría a 720x540 también a 2560x1440: no se veían las categorías "Windows" ni "Effects", y la
+    lista de mosaicos solo enseñaba 6 filas. Ahora, si la pantalla es de 1600x1000 o más y nadie la ha cambiado de
+    tamaño, crece a 1000x720 al saber la pantalla (en las pruebas de 800x600 sigue igual).
+  - Para probar sin pisar una sesión abierta a mano: `CARPETA_X86=target/x86-uso-2` en `tools/qemu_x86_a_mano.sh` y
+    en `tools/guion_caja_x86.py`.
+  Visto, sin arreglar:
+  - El menú de apagar no tiene cómo volver a los mosaicos (solo Esc, que cierra el panel).
+  - "Running programs" sale como "aún no" (en DMS, los programas abiertos). La disposición es la de shiva: va solo en
+    su fila, con el lápiz encima.
+- 2026-12-12, vuelta 20 (rama uso-20): Ajustes, categoría a categoría (las 17), a 2560x1440 en oscuro.
+  - Arreglado: "settings" en el lanzador no encontraba Ajustes (buscaba en los archivos y abría el explorador). Ahora
+    Ajustes está en el lanzador ("Settings"; también por "ajustes", "preferences", "configuración"...) y abre
+    Apariencia por el canal "centro" de la barra; con su prueba en `lanzador_lista.rs`.
+  - Arreglado: Permisos y Seguridad enseñaban nombres internos ("caja-linux · maquinas", "service maquinas · done").
+    Ahora, el nombre visible del programa y la frase del permiso de `permisos_texto` ("Linux box · start virtual
+    machines (the Linux box)"); el catálogo de Ajustes lleva esas frases (`permisos_texto.rs` en `programas.txt`).
+  - Arreglado: Acerca de ponía la coma decimal con el sistema en inglés ("1017,2 MB") y "caja-linux" entre los que
+    más memoria gastan. Ahora, el separador del idioma y "Linux box" / "Amiga box".
+  - Arreglado: Avisos decía "top-center" (el nombre del fichero) y Ventanas "1/3, 1/2 y 2/3" (en castellano). Ahora,
+    "top center" y "1/3, 1/2 and 2/3", traducidos en el catálogo.
+  Visto, sin arreglar:
+  - Apariencia: los fondos salen como una lista de nombres ("Wallpaper: zafiro-amanecer.png"), sin miniaturas; el
+    acento negro (mono) casi no se ve sobre el fondo oscuro.
+  - Monitor del sistema: los procesos con su nombre interno (centro, fondo, explorador, workbench...).
+  - Discos: solo el del sistema (115 MB), no Home: ni Work:.
+- 2026-12-12, vuelta 21 (rama uso-21): el panel rápido y Apariencia otra vez.
+  - Arreglado (grave): Ajustes abierto directamente en Apariencia (el lanzador, "abrir apariencia") marcaba "Light
+    mode", violeta y 64 MB con el escritorio en oscuro: los controles solo se ponían al cambiar de categoría, y Guardar
+    habría dejado el tema de fábrica. Ahora se ponen al abrir y cuando el tema cambia desde fuera (el panel).
+  - Arreglado: el menú de apagar del panel no tenía cómo volver a los mosaicos; ahora tiene "Back".
+  - Arreglado: el acento Monocromo (negro) no se veía sobre el fondo oscuro; las muestras llevan un filo fino.
+  - Arreglado: el Monitor del sistema (en Ajustes y en el escritorio) y "Top memory users" decían "centro", "fondo",
+    "explorador"...; ahora "Settings", "Desktop wallpaper", "Files"... (`kit::textos::nombre_de_programa`).
+  Visto, sin arreglar: "Running programs" sigue sin hacer nada; los fondos de Apariencia, sin miniaturas.
+- 2026-12-12, vuelta 22 (rama uso-22): el menú de programas por secciones (el usuario no lo encontraba), fondos y
+  "Running programs".
+  - El menú tipo KDE (Kickoff, S51) existe: Ajustes > Bar, el botón "Menu: in the center". Arreglado: el botón dice
+    ahora "App menu: centered" / "App menu: by sections, like KDE". El "Estilo del escritorio" de S51 (KDE, Windows)
+    sigue sin hacer.
+  - Arreglado: en el menú, los programas de Amiga caían en Utilidades (AmigaAMP, AMines, AmiMineSweeper, PhotoCraft)
+    y no salía Juegos; ahora van a Sonido, Juegos y Gráficos, y Hangar a Sistema (con su prueba).
+  - Arreglado: la línea de debajo de cada programa era su ruta ("AmigaOS:Apps/AMines12/", "Programs/Hangar"); ahora
+    "Amiga program" / "DashOS program" (los de Linux, su descripción).
+  - Arreglado: el selector de fondos era la última fila de una lista de veinte nombres; Apariencia tiene, debajo de
+    la lista de fondos, "Choose wallpaper…", que lo abre. (Debajo y creado tras la lista: el kit sigue con Tab el orden de creación; antes cambiaba las cuentas de Tab con
+    que la prueba de arranque llega a la lista, el paso de Ajustes se atascaba y fallaba otro, el desplegable de
+    `ajustes`. Su marca no puede empezar por "ap-": esas las toma Apariencia como filas.)
+  - Arreglado: el mosaico "Running programs" del panel no hacía nada; abre Ajustes > Monitor del sistema.
+  Visto, sin arreglar: el menú por secciones no tiene abajo la persona ni los botones de apagar (los dice S51).
+- 2026-12-12, vuelta 23 (rama uso-23): el pie del menú por secciones (S51 lo pedía y no estaba).
+  - Hecho: abajo, quién está delante (su inicial y su nombre) y cuántos programas se ven; a la derecha, bloquear,
+    cerrar sesión, reiniciar y apagar, como el panel rápido. Sale la línea de las teclas, que ocupaba ese sitio.
+  - Bloquear va al compositor (`dashos_tema_v1.bloquear`), que ahora lo deja pedir también a la barra: por `sesiones`
+    contestaba -2 (la barra no corre como la persona). Probado: el candado del menú pone la pantalla de bloqueo. Los
+    otros tres botones, sin probar a mano (apagarían la máquina de prueba): usan el mismo pedido que el panel.
+- 2026-12-12, vuelta 24 (rama uso-24): comprobar pendientes de Linux, sin cambios de código.
+  - Firefox con DashOS en oscuro: sus barras salen oscuras (el tema de GTK del agente de aspecto); la página de
+    prueba es clara porque no tiene estilo oscuro. Bien.
+  - Pasar a claro desde el panel con Firefox abierto: Firefox cambia en el acto, con el escritorio. Bien (era "el
+    cambio a oscuro con programas de Linux abiertos, sin mirar", de la vuelta 4).
+  - Subir una ventana con un clic: Ajustes encima de Firefox, un clic en Firefox lo sube. Bien esta vez; el fallo de
+    la vuelta 4 (a veces no) sigue sin reproducirse.

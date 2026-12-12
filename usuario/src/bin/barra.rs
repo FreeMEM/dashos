@@ -224,7 +224,14 @@ const Y_K: i32 = 80;
 const ANCHO_SECC: i32 = 232;
 const ALTO_SECC: i32 = 40;
 const ALTO_FILA_K: i32 = 52;
-const PIE_K: i32 = 48;
+const PIE_K: i32 = 56;
+/// S51: los botones del pie del menú por secciones: el modo de `sesiones` (o bloquear, sin él) y su símbolo.
+const ENERGIA_K: [(Option<u32>, kit::iconos::Simbolo); 4] = [
+    (None, simbolo::LOCK),
+    (Some(dashos::protocolo::sesiones::MODO_SALIR), simbolo::LOGOUT),
+    (Some(dashos::protocolo::sesiones::MODO_REINICIAR), simbolo::RESTART_ALT),
+    (Some(dashos::protocolo::sesiones::MODO_APAGAR), simbolo::POWER_SETTINGS_NEW),
+];
 const FILAS_K: usize = ((ALTO_K - Y_K - PIE_K - 8) / ALTO_FILA_K) as usize;
 /// Dónde se ven las memorias de los búferes: la barra en `VA`, del ancho que tiene; el lanzador, el toast y el historial,
 /// cada uno en la suya, que se pide al abrirlo y se suelta al cerrarlo (kit-memoria: antes, 2,1 MB siempre, con la barra
@@ -541,6 +548,10 @@ struct Lanzador {
     por_secciones: bool,
     secciones: Vec<(Seccion, usize)>,
     seccion_encima: Option<usize>,
+    /// S51: quién está delante, para el pie del menú por secciones (se pregunta al abrirlo).
+    persona: String,
+    /// El botón del pie que tiene el ratón.
+    pie_encima: Option<usize>,
 }
 
 impl Lanzador {
@@ -556,6 +567,20 @@ impl Lanzador {
     /// La sección `k` de la columna de la izquierda.
     fn seccion(k: usize) -> Rect {
         Rect::new(8, Y_K + k as i32 * ALTO_SECC, ANCHO_SECC - 8, ALTO_SECC)
+    }
+
+    /// S51: los botones del pie del menú por secciones (bloquear, cerrar sesión, reiniciar y apagar), a la derecha.
+    fn boton_pie(k: usize) -> Rect {
+        let lado = 36;
+        Rect::new(ANCHO_K - 20 - (ENERGIA_K.len() - k) as i32 * (lado + 8) + 8, ALTO_K - PIE_K + (PIE_K - lado) / 2, lado, lado)
+    }
+
+    /// El botón del pie bajo (x, y), si lo hay.
+    fn boton_pie_en(&self, x: i32, y: i32) -> Option<usize> {
+        if !self.por_secciones {
+            return None;
+        }
+        (0..ENERGIA_K.len()).find(|&k| Self::boton_pie(k).contiene(x, y))
     }
 
     /// La sección bajo (x, y), si la hay.
@@ -607,8 +632,29 @@ fn textos_entrada(e: &Entrada) -> (String, String) {
     if e.mundo == Mundo::Archivos {
         (trf(15, "Search \"{}\" in the files", &[&e.clave]), String::from(tr(16, "Home and what is inside")))
     } else {
-        (e.nombre.clone(), e.de.clone())
+        // Qué es, no dónde está (pruebas de uso, vuelta 22: el menú decía "AmigaOS:Apps/AMines12/" y "Programs/Hangar").
+        // Los de Linux traen su descripción del `.desktop`.
+        let de = match e.mundo {
+            Mundo::Amiga => String::from(tr(72, "Amiga program")),
+            Mundo::DashOS if e.de.is_empty() || e.de.starts_with("Programs/") => String::from(tr(73, "DashOS program")),
+            _ => e.de.clone(),
+        };
+        (e.nombre.clone(), de)
     }
+}
+
+/// S51: el pie del menú por secciones: se pide a `sesiones` apagar, reiniciar o cerrar sesión (`APAGAR` con su modo,
+/// como el panel rápido). Lo que conteste.
+fn pedir_apagado(modo: u32) -> i32 {
+    use dashos::protocolo::sesiones as s;
+    let (lectura, escritura) = dashos::canal_crear();
+    let mut p = [0u8; 8];
+    p[0..4].copy_from_slice(&s::APAGAR.to_le_bytes());
+    p[4..8].copy_from_slice(&modo.to_le_bytes());
+    let mut r = [0u8; 4];
+    let n = if dashos::canal_escribir(SESIONES, &p, &[escritura]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
+    dashos::cerrar(lectura);
+    if n == 4 { i32::from_le_bytes(r) } else { i32::MIN }
 }
 
 /// S51: el menú por secciones (el Kickoff de KDE, con Material 3): el buscador arriba; a la izquierda, las secciones,
@@ -681,13 +727,29 @@ fn pintar_kickoff(px: &mut [u32], la: &Lanzador, t: &Tema, iconos: &Iconos, fuen
     }
     let y = ALTO_K - PIE_K;
     l.rellenar(Rect::new(16, y, ANCHO_K - 32, 1), t.variante_contorno);
-    fuente.dibujar(&mut l, 24, y + 29, tr(21, "Up and down: choose · sideways: section · Enter: open · Esc: close"), 12, t.sobre_variante_superficie);
+    // El pie, como el de KDE (S51; pruebas de uso, vuelta 23: no estaba): quién está delante, cuántos programas se ven,
+    // y a la derecha bloquear, cerrar sesión, reiniciar y apagar.
     let cuenta = match lista.vistos.iter().filter(|&&i| lista.programas[i].mundo != Mundo::Archivos).count() {
         1 => String::from(tr(22, "1 program")),
         n => trf(23, "{} programs", &[&n]),
     };
-    let w = fuente.medir(&cuenta, 12).ancho;
-    fuente.dibujar(&mut l, ANCHO_K - 24 - w, y + 29, &cuenta, 12, t.sobre_variante_superficie);
+    let avatar = Rect::new(20, y + (PIE_K - 36) / 2, 36, 36);
+    if !la.persona.is_empty() {
+        l.redondeado(avatar, 18, t.contenedor_primario);
+        let inicial: String = la.persona.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
+        centrado(medio, &mut l, avatar, avatar.y + 24, &inicial, 15, t.sobre_contenedor_primario);
+        medio.dibujar(&mut l, avatar.x + 48, y + 26, &la.persona, 14, t.sobre_superficie);
+        fuente.dibujar(&mut l, avatar.x + 48, y + 43, &cuenta, 12, t.sobre_variante_superficie);
+    } else {
+        fuente.dibujar(&mut l, 24, y + 33, &cuenta, 12, t.sobre_variante_superficie);
+    }
+    for (k, &(modo, s)) in ENERGIA_K.iter().enumerate() {
+        let r = Lanzador::boton_pie(k);
+        let encima = la.pie_encima == Some(k);
+        l.redondeado(r, r.h / 2, if encima { t.contenedor_alto() } else { t.contenedor() });
+        let tinta = if modo == Some(dashos::protocolo::sesiones::MODO_APAGAR) { t.error } else { t.sobre_variante_superficie };
+        la.simbolos.pintar(&mut l, r.x + 8, r.y + 8, 20, s, tinta);
+    }
 }
 
 /// S43: la clave de un programa en `Lanzador::iconos`.
@@ -1076,6 +1138,7 @@ fn listar(c: &mut Cliente, iconos: &mut alloc::collections::BTreeMap<String, Opt
     let mut entradas: Vec<Entrada> = programas.iter().map(|p| Entrada::dashos(p)).collect();
     // Pruebas de uso, vuelta 13: el explorador tampoco está en `Programs/` (va siempre en marcha).
     entradas.push(Entrada::explorador(tr(70, "Files")));
+    entradas.push(Entrada::ajustes(tr(71, "Settings")));
     for (camino, leer) in [
         ("Menu/Amiga", lanzador_lista::de_amiga as fn(&str) -> Vec<Entrada>),
         ("Menu/Linux", lanzador_lista::de_linux),
@@ -1781,6 +1844,8 @@ fn principal() -> u64 {
         por_secciones: false,
         secciones: Vec::new(),
         seccion_encima: None,
+        persona: String::new(),
+        pie_encima: None,
     };
     let mut lanzador_configurado = false;
     let mut teclado = Teclado::new();
@@ -2065,6 +2130,8 @@ fn principal() -> u64 {
                 let n = programas.len();
                 // S51: por secciones (el Kickoff), o en el centro como DMS.
                 la.por_secciones = b.cfg.menu_secciones;
+                la.persona = if la.por_secciones { quien_delante(c) } else { String::new() };
+                la.pie_encima = None;
                 la.seccion_encima = None;
                 if la.por_secciones {
                     la.lista.favoritos = b.cfg.favoritos.clone();
@@ -2128,6 +2195,7 @@ fn principal() -> u64 {
             alternar(c, b, bs, la, configurado, fuente, medio);
             match e.mundo {
                 Mundo::DashOS if e.es_explorador() => println!("  [barra] abre el explorador: {}", abrir_explorador(c)),
+                Mundo::DashOS if e.es_ajustes() => println!("  [barra] abre Ajustes: {}", dashos::canal_escribir(CENTRO, b"abrir apariencia", &[])),
                 Mundo::DashOS => {
                     let (estado, pid) = lanzar(c, &e.clave);
                     println!("  [barra] lanza Programs/{}: {} (proceso {})", e.clave, estado, pid);
@@ -2528,6 +2596,13 @@ fn principal() -> u64 {
                         pantalla_lanzador(&mut c, &mut la, &b.tema, &b.iconos, &mut fuente, &mut medio);
                     }
                 }
+                let pie_encima = if sobre == SUP_LANZADOR { la.boton_pie_en(x, y) } else { None };
+                if pie_encima != la.pie_encima {
+                    la.pie_encima = pie_encima;
+                    if b.d.lanzador_abierto && lanzador_configurado {
+                        pantalla_lanzador(&mut c, &mut la, &b.tema, &b.iconos, &mut fuente, &mut medio);
+                    }
+                }
                 let encima_p = if sobre == SUP_PROC { procs.mon.en(x, y) } else { None };
                 if b.d.procesos_abierto && encima_p != procs.mon.encima {
                     procs.mon.encima = encima_p;
@@ -2627,6 +2702,7 @@ fn principal() -> u64 {
                                     let e = t.entrada();
                                     let r = match e.mundo {
                                         Mundo::DashOS if e.es_explorador() => abrir_explorador(&mut c),
+                                        Mundo::DashOS if e.es_ajustes() => dashos::canal_escribir(CENTRO, b"abrir apariencia", &[]) as i32,
                                         Mundo::DashOS => lanzar(&mut c, &e.clave).0,
                                         Mundo::Amiga => lanzar_caja(&mut c, s::LANZAR_AMIGA, &e.clave),
                                         Mundo::Linux => lanzar_caja(&mut c, s::LANZAR_LINUX, &e.clave),
@@ -2681,6 +2757,22 @@ fn principal() -> u64 {
                         b.d.historial_abierto = avs.centro_abierto();
                         b.d.sin_leer = avs.sin_leer;
                         pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);
+                    }
+                } else if sobre == SUP_LANZADOR && b.d.lanzador_abierto && let Some(k) = la.boton_pie_en(x, y) {
+                    // S51: el pie del menú por secciones. Se cierra el menú y se pide a `sesiones` (bloquear, o apagar,
+                    // reiniciar o cerrar sesión, como el panel rápido).
+                    alternar(&mut c, &mut b, &mut bs, &mut la, &mut lanzador_configurado, &mut fuente, &mut medio);
+                    let que = ["bloquear", "cerrar sesión", "reiniciar", "apagar"][k];
+                    match ENERGIA_K[k].0 {
+                        // Bloquear, al compositor, como el candado del panel (`sesiones` no deja: la barra no es de la
+                        // persona).
+                        None => {
+                            let mut e = Escritor::new();
+                            e.empezar(TEMA, dashos_tema_v1::req::BLOQUEAR).fin();
+                            c.mandar(&e);
+                            println!("  [barra] menú: bloquear");
+                        }
+                        Some(modo) => println!("  [barra] menú: {}: {}", que, pedir_apagado(modo)),
                     }
                 } else if sobre == SUP_LANZADOR && b.d.lanzador_abierto {
                     if let Some(k) = (0..la.lista.filas).find(|&k| la.fila(k).contiene(x, y)).and_then(|k| la.lista.en_fila(k)) {

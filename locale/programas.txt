@@ -2,7 +2,7 @@
 # del repositorio. El nombre del catálogo y su versión los dice el código (`const CATALOGO`).
 kit/src usuario/src/cc_rejilla.rs usuario/src/permisos_kit.rs usuario/src/asistente.rs usuario/src/primera_pantalla.rs usuario/src/monitor.rs
 usuario/src/bin/cambio.rs
-usuario/src/bin/centro.rs usuario/src/barra_editor.rs usuario/src/barra_config.rs
+usuario/src/bin/centro.rs usuario/src/barra_editor.rs usuario/src/barra_config.rs usuario/src/permisos_texto.rs
 usuario/src/bin/workbench.rs
 usuario/src/bin/explorador.rs usuario/src/explorador/entrada.rs usuario/src/explorador/iconos.rs usuario/src/explorador/logica.rs usuario/src/explorador/ops.rs usuario/src/explorador/pintar.rs
 shell/src ordenes/src paq/src usuario/src/tanda.rs usuario/src/permisos_texto.rs
