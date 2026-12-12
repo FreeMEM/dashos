@@ -1453,7 +1453,15 @@ pub struct Interfaz {
     pistas_flujo: Vec<i32>,
     /// S55: lo desplazado con que se colocó cada grupo que se desplaza.
     desplazados: Desplazados,
+    /// Pruebas de uso (2026-12-12): Ctrl+V en un campo de texto: el programa tiene que pedir el portapapeles y dárselo
+    /// con `pegar` (lo toma con `quiere_pegar`).
+    pide_pegar: bool,
+    /// Ctrl+C o Ctrl+X en un campo de texto: lo que hay que poner en el portapapeles (lo toma con `quiere_copiar`).
+    para_copiar: Option<alloc::string::String>,
 }
+
+/// Lo más que se pega de una vez en un campo de texto.
+pub const MAX_PEGAR_CAMPO: usize = 1024;
 
 /// Lo que hace falta saber del último dibujo para repintar solo lo que cambia: si algo de esto es distinto, se repinta
 /// todo.
@@ -1551,7 +1559,59 @@ impl Interfaz {
             dentro_de: BTreeMap::new(),
             pistas_flujo: Vec::new(),
             desplazados: BTreeMap::new(),
+            pide_pegar: false,
+            para_copiar: None,
         }
+    }
+
+    /// Si se pulsó Ctrl+V en un campo de texto: el programa pide el portapapeles y lo da con `pegar`. Solo una vez.
+    pub fn quiere_pegar(&mut self) -> bool {
+        core::mem::take(&mut self.pide_pegar)
+    }
+
+    /// Lo que se copió (Ctrl+C) o cortó (Ctrl+X) de un campo de texto, para el portapapeles. Solo una vez.
+    pub fn quiere_copiar(&mut self) -> Option<alloc::string::String> {
+        self.para_copiar.take()
+    }
+
+    /// Pega `texto` en el campo de texto con el foco, donde está su cursor, como si se escribiera: los saltos de línea y
+    /// los tabuladores, un espacio; las demás letras de control, fuera; como mucho `MAX_PEGAR_CAMPO` letras. Devuelve si
+    /// hay que dibujar.
+    pub fn pegar(&mut self, texto: &str) -> bool {
+        let Some(o) = self.foco else { return false };
+        if self.arbol.objeto(o).is_none_or(|ob| ob.clase.nombre() != "campo" || desactivado(&ob.attrs)) {
+            return false;
+        }
+        let mut algo = false;
+        for c in texto.chars().map(|c| if matches!(c, '\n' | '\r' | '\t') { ' ' } else { c }).filter(|c| !c.is_control()).take(MAX_PEGAR_CAMPO) {
+            let obj = self.arbol.objeto(o).unwrap();
+            let cambios = obj.clase.escribir(&obj.attrs, crate::teclado::Tecla::Letra(c));
+            self.aplicar(o, cambios);
+            algo = true;
+        }
+        algo
+    }
+
+    /// Ctrl con una letra en un campo de texto: copiar, cortar o pegar; las demás, nada (antes se escribían: Ctrl+V
+    /// ponía una "v"). Devuelve `None` si no es para un campo.
+    fn atajo_de_campo(&mut self, letra: char) -> Option<bool> {
+        let o = self.foco?;
+        let obj = self.arbol.objeto(o)?;
+        if obj.clase.nombre() != "campo" || desactivado(&obj.attrs) {
+            return None;
+        }
+        let texto = texto_de(&obj.attrs);
+        match letra.to_ascii_lowercase() {
+            'v' => self.pide_pegar = true,
+            'c' if !texto.is_empty() => self.para_copiar = Some(texto),
+            'x' if !texto.is_empty() => {
+                self.para_copiar = Some(texto);
+                self.aplicar(o, alloc::vec![(atr::TEXTO, Valor::Texto(alloc::string::String::new())), (atr::CURSOR, Valor::Int(0))]);
+                return Some(true);
+            }
+            _ => {}
+        }
+        Some(false)
     }
 
     /// S10: lo que ocupa la fila de menús arriba (0 sin menús o con los menús fuera).
@@ -2178,6 +2238,16 @@ impl Interfaz {
             }
         }
         let Some(t) = t else { return false };
+        // Ctrl con una letra (sin AltGr, que escribe @, # o €) en un campo de texto: copiar, cortar y pegar.
+        let m = self.teclado.modificadores();
+        if self.menu.is_none()
+            && m & crate::teclado::CTRL != 0
+            && m & crate::teclado::ALTGR == 0
+            && let crate::teclado::Tecla::Letra(c) = t
+            && let Some(d) = self.atajo_de_campo(c)
+        {
+            return d;
+        }
         let tab = t == crate::teclado::Tecla::Tabulador || t == crate::teclado::Tecla::TabuladorAtras;
         if self.menu.is_some() {
             if !tab {
@@ -3079,6 +3149,43 @@ mod pruebas {
         i.dibujar(&mut l);
         i.tecla(28, true);
         assert_eq!(i.arbol.leer(ciclo, atr::VALOR), Some(&Valor::Int(7)));
+    }
+
+    #[test]
+    fn copiar_cortar_y_pegar_en_un_campo() {
+        let mut a = Arbol::new();
+        let campo = a.crear(Campo, &[(atr::TEXTO, Valor::Texto("hola".into()))]);
+        let mut i = Interfaz::new(a, Hijo::Columna(vec![Hijo::Obj(campo)]), Tema::CLARO);
+        i.colocar(Rect::new(0, 0, 300, 200));
+        // Sin foco, pegar no hace nada.
+        assert!(!i.pegar("x"));
+        let r = i.sitios[&campo];
+        clic(&mut i, (r.x + 20, r.y + 20));
+        // Ctrl+V (29 y 47): no escribe "v", pide el portapapeles (una vez).
+        i.tecla(29, true);
+        i.tecla(47, true);
+        i.tecla(47, false);
+        assert!(i.quiere_pegar());
+        assert!(!i.quiere_pegar());
+        assert_eq!(i.arbol.leer(campo, atr::TEXTO), Some(&Valor::Texto("hola".into())));
+        // Lo pegado va donde el cursor (al final), con los saltos como espacios y sin letras de control.
+        assert!(i.pegar(" gimp\ny\u{7}\tmás"));
+        assert_eq!(i.arbol.leer(campo, atr::TEXTO), Some(&Valor::Texto("hola gimp y más".into())));
+        // Ctrl+C (46): lo del campo, para el portapapeles; el campo no cambia.
+        i.tecla(46, true);
+        assert_eq!(i.quiere_copiar().as_deref(), Some("hola gimp y más"));
+        assert_eq!(i.quiere_copiar(), None);
+        // Ctrl+X (45): se lo lleva y lo vacía.
+        i.tecla(45, true);
+        i.tecla(29, false);
+        assert_eq!(i.quiere_copiar().as_deref(), Some("hola gimp y más"));
+        assert_eq!(i.arbol.leer(campo, atr::TEXTO), Some(&Valor::Texto("".into())));
+        // Sin Ctrl, la "v" se escribe.
+        i.tecla(47, true);
+        assert_eq!(i.arbol.leer(campo, atr::TEXTO), Some(&Valor::Texto("v".into())));
+        // Pegar de más: se queda en el tope.
+        i.pegar(&"ñ".repeat(5000));
+        assert_eq!(texto_de(&i.arbol.objeto(campo).unwrap().attrs).chars().count(), 1 + MAX_PEGAR_CAMPO);
     }
 
     #[test]
