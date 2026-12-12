@@ -75,20 +75,8 @@ POSIX_FICHEROS = os.path.join(POSIX_DIR, "ficheros")
 POSIX_PROGRAMAS = [("posix-ficheros", POSIX_FICHEROS), ("posix-red", os.path.join(POSIX_DIR, "red")),
                    ("posix-rust", os.path.join(POSIX_DIR, "posix-rust")),
                    ("rust-ventana", os.path.join(POSIX_DIR, "rust-ventana"))]
-# Lo que crece el disco por POSIX, y el relleno: lo que no ocupan los programas, en `C/posix-relleno`, para que quede
-# el mismo sitio libre que sin ellos (R6: con 1 MB libre de más, las pruebas de `ficheros` que esperan a que haya poco
-# sitio se adelantaban y chocaban con las de `entrada`).
+# Lo que crece el disco por POSIX.
 POSIX_CRECE = 8 << 20
-
-
-def posix_relleno():
-    """Lo que mide `C/posix-relleno` (0 sin DASHOS_POSIX=1): 8 MB menos los programas y 64 KB para lo que ocupan."""
-    if os.environ.get("DASHOS_POSIX") != "1":
-        return 0
-    juntos = sum(os.path.getsize(o) for _, o in POSIX_PROGRAMAS if os.path.exists(o))
-    return max(0, POSIX_CRECE - (64 << 10) - juntos)
-
-
 # U6: `cambio`, la prueba del cambio rápido de usuario (lo lanza `guardian`, como Ana y como Carla).
 CAMBIO = os.path.join(os.path.dirname(HOLA), "cambio")
 # `RAM:` en memoria: `ram`, su prueba (la lanza `guardian`, como Ana y como Carla).
@@ -920,7 +908,6 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         *[f"C/{n} {os.path.getsize(orden(n))}" for n in SUELTAS],
         # POSIX (docs/POSIX_LOOP.md): los programas de C, con DASHOS_POSIX=1 (los deja como estaban).
         *[f"C/{n} {os.path.getsize(o)}" for n, o in POSIX_PROGRAMAS if os.environ.get("DASHOS_POSIX") == "1" and os.path.exists(o)],
-        *([f"C/posix-relleno {posix_relleno()}"] if posix_relleno() else []),
         f"System/Shell {os.path.getsize(SHELL)}",
         # El explorador de archivos (su papelera, Viaje, lo que copia y lo que pone en nota.txt) trabaja en el `Home:` de
         # verdad de Ana, su volumen cifrado (S44, parte 2): no está aquí, en `C`. Lo dicen sus líneas de la prueba.
@@ -1359,9 +1346,6 @@ with tempfile.TemporaryDirectory() as t:
         with open(os.path.join(raiz, *destino), "wb") as f:
             f.write(open(origen, "rb").read())
         os.chmod(os.path.join(raiz, *destino), 0o755)
-    if posix_relleno():
-        with open(os.path.join(raiz, "C", "posix-relleno"), "wb") as f:
-            f.write((bytes(range(256)) * (posix_relleno() // 256 + 1))[:posix_relleno()])
     for nombre, origen in POSIX_PROGRAMAS:
         if os.environ.get("DASHOS_POSIX") == "1" and os.path.exists(origen):
             with open(os.path.join(raiz, "C", nombre), "wb") as f:

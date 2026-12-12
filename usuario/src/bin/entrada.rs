@@ -12,6 +12,10 @@ dashos::programa!(principal);
 
 /// Llave 1: el canal "sesiones".
 const SESIONES: u32 = 1;
+/// Lo que se espera a `sesiones`. Abrir un volumen pasa por `archivos`, que puede estar ocupado con la prueba de
+/// memoria de `ficheros` (lo llena hasta su tope a propósito): entonces tarda más de 5 s (R6 de docs/RUST_STD_LOOP.md,
+/// con el disco de x86 8 MB mayor por POSIX las dos pruebas coincidían).
+const PLAZO_US: u64 = 30_000_000;
 
 fn pedir(orden: u32, usuario: &str, clave: &str) -> i32 {
     let mut p = [0u8; 128];
@@ -23,7 +27,7 @@ fn pedir(orden: u32, usuario: &str, clave: &str) -> i32 {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
     let n = if dashos::canal_escribir(SESIONES, &p[..12 + usuario.len() + clave.len()], &[suyo]) == 0 {
-        dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0
+        dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_US).0
     } else {
         -1
     };
@@ -60,7 +64,7 @@ fn principal() -> u64 {
         p[12..12 + camino.len()].copy_from_slice(camino.as_bytes());
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 12];
-        let n = if dashos::canal_escribir(SESIONES, &p[..12 + camino.len()], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
+        let n = if dashos::canal_escribir(SESIONES, &p[..12 + camino.len()], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_US).0 } else { -1 };
         dashos::cerrar(lectura);
         if n == 12 { (i32::from_le_bytes(r[0..4].try_into().unwrap()), u64::from_le_bytes(r[4..12].try_into().unwrap())) } else { (i32::MIN, 0) }
     };

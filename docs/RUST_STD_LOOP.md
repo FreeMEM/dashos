@@ -174,9 +174,9 @@ hacer sobre eso sin `fork`; las tuberías entre procesos son la parte cara. Va a
   winit se cae al ver el teclado (`Context::new().unwrap()`).
 - `sesiones`, el Shell y FKey admitían programas de hasta 4 MB; ahora 16 MB (lo que mide un objeto de memoria), en una
   constante del protocolo (`MAX_PROGRAMA`). La ventana de egui mide 5,8 MB.
-- El disco de prueba crece 8 MB con POSIX y `C/posix-relleno` ocupa lo que no ocupan los programas: queda el mismo
-  sitio libre que sin ellos. Con 1 MB libre de más, en x86 las pruebas de `ficheros` que esperan a que haya poco sitio
-  se adelantaban y chocaban con las de `entrada` (`sesiones` no le contestaba a tiempo al volver a la sesión).
+- El disco de prueba crece 8 MB con POSIX. En x86 eso movió en el tiempo la prueba de memoria de `ficheros`, que llena
+  `archivos` hasta su tope a propósito, y coincidía con `entrada` al volver a la sesión de Carla (abrir su volumen pasa
+  por `archivos`): `sesiones` tardaba más de los 5 s que esperaba `entrada`. `entrada` espera ahora 30 s.
 
 ### 2026-12-12: R6, la ventana de egui
 
