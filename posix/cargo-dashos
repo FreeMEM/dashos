@@ -1,0 +1,44 @@
+#!/bin/sh
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+#
+# Compila un crate de Rust con std para DashOS (docs/RUST_STD_LOOP.md): el target <arch>-unknown-linux-musl, enlazado
+# contra el sysroot de posix/ (make -C posix) en vez de contra musl, con las opciones del ELF que acepta el kernel.
+#
+#   posix/cargo-dashos [--arch x86_64|aarch64] <orden de cargo> [argumentos]
+#   posix/cargo-dashos --arch aarch64 build --release
+#
+# El programa queda en target/<arch>-unknown-linux-musl/<perfil>/. El C de las dependencias (cc-rs) se compila con
+# clang contra las cabeceras de relibc.
+set -eu
+ARCH=x86_64
+if [ "${1:-}" = "--arch" ]; then ARCH=$2; shift 2; fi
+case $ARCH in x86_64|aarch64) ;; *) echo "cargo-dashos: arquitectura desconocida: $ARCH" >&2; exit 2 ;; esac
+[ $# -ge 1 ] || { echo "uso: cargo-dashos [--arch x86_64|aarch64] <orden de cargo> [argumentos]" >&2; exit 2; }
+AQUI=$(cd "$(dirname "$0")" && pwd)
+SYSROOT=$AQUI/target/$ARCH/sysroot
+for f in lib/crt0.o lib/rust/libc.a lib/rust/compat.o lib/rust/libunwind.a include/stdio.h; do
+    [ -f "$SYSROOT/$f" ] || { echo "cargo-dashos: falta $SYSROOT/$f (make -C posix ARCH=$ARCH)" >&2; exit 1; }
+done
+TRIPLE=$ARCH-unknown-linux-musl
+T=$(echo "$TRIPLE" | tr 'a-z-' 'A-Z_')
+t=$(echo "$TRIPLE" | tr '-' '_')
+
+# El ELF de DashOS (lo mismo que ENLAZAR en posix/Makefile): estático, sin PIE, cada segmento en sus páginas, sin RELRO,
+# pila de 8 MB en PT_GNU_STACK, desde 4 MB. rustix con la libc: su camino propio hace las llamadas al sistema con
+# `syscall`/`svc`, que en DashOS no son las de Linux.
+RF="-C linker-flavor=ld.lld -C link-self-contained=no -C relocation-model=static -C target-feature=+crt-static"
+RF="$RF -L native=$SYSROOT/lib/rust -C link-arg=$SYSROOT/lib/crt0.o -C link-arg=$SYSROOT/lib/rust/compat.o"
+RF="$RF -C link-arg=--no-pie -C link-arg=-zseparate-loadable-segments -C link-arg=-znorelro"
+RF="$RF -C link-arg=-zstack-size=8388608 -C link-arg=--image-base=0x400000 -C link-arg=-e_start"
+RF="$RF --cfg rustix_use_libc"
+# Cargo no mira los ficheros que se le pasan al enlazador: con la huella del sysroot en las opciones, si cambia, se
+# vuelve a compilar y a enlazar.
+HUELLA=$(cat "$SYSROOT/lib/crt0.o" "$SYSROOT/lib/rust/libc.a" "$SYSROOT/lib/rust/compat.o" "$SYSROOT/lib/rust/libunwind.a" | cksum | cut -d' ' -f1)
+RF="$RF --cfg dashos_sysroot=\"$HUELLA\""
+unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS
+export CARGO_TARGET_${T}_LINKER=ld.lld
+export CARGO_TARGET_${T}_RUSTFLAGS="$RF ${DASHOS_RUSTFLAGS:-}"
+export CC_$t=clang AR_$t=llvm-ar
+export CFLAGS_$t="--target=$ARCH-unknown-linux-gnu -nostdinc -isystem $SYSROOT/include -isystem $(clang -print-resource-dir)/include -fno-pic -fno-pie -fno-stack-protector"
+ORDEN=$1; shift
+exec cargo "$ORDEN" --target "$TRIPLE" "$@"

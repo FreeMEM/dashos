@@ -63,14 +63,16 @@ PIDE = os.path.join(os.path.dirname(HOLA), "pide")
 KIT_CONSOLA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "kit-consola")
 CON_KIT_CONSOLA = DESTINO.startswith("aarch64") and os.path.exists(KIT_CONSOLA)
 # POSIX nativo (docs/POSIX_LOOP.md): un programa de C con relibc, `C:posix-ficheros`, que ejecuta el guion del Shell.
-# Solo con DASHOS_POSIX=1 (`make arranque-virt`), y el disco crece 1 MB: así queda al menos el mismo sitio libre para
+# Solo con DASHOS_POSIX=1 (`make arranque-virt`), y el disco crece 2 MB: así queda al menos el mismo sitio libre para
 # las pruebas que lo llenan, y el disco de `arranque-virt-arch` (que va en una partición de 7 MB) no cambia. Lo saca
 # `make -C posix`; sin él, el guion lo salta.
 POSIX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "posix", "target",
                          "x86_64" if DESTINO.startswith("x86_64") else "aarch64")
 POSIX_FICHEROS = os.path.join(POSIX_DIR, "ficheros")
-# Los programas de C que van a `C:` (posix-ficheros, posix-red), de `make -C posix`.
-POSIX_PROGRAMAS = [("posix-ficheros", POSIX_FICHEROS), ("posix-red", os.path.join(POSIX_DIR, "red"))]
+# Los programas que van a `C:` (posix-ficheros, posix-red, posix-rust), de `make -C posix`.
+# Y el de Rust con std (R3 de docs/RUST_STD_LOOP.md), `C:posix-rust`, con `ficheros` y `red`.
+POSIX_PROGRAMAS = [("posix-ficheros", POSIX_FICHEROS), ("posix-red", os.path.join(POSIX_DIR, "red")),
+                   ("posix-rust", os.path.join(POSIX_DIR, "posix-rust"))]
 # U6: `cambio`, la prueba del cambio rápido de usuario (lo lanza `guardian`, como Ana y como Carla).
 CAMBIO = os.path.join(os.path.dirname(HOLA), "cambio")
 # `RAM:` en memoria: `ram`, su prueba (la lanza `guardian`, como Ana y como Carla).
@@ -613,6 +615,11 @@ PRUEBA_SHELL = "\n".join([
     "; P3: sockets (el eco TCP del PC, el UDP del vecino y escuchar en el 7778). La primera vez pide la red.",
     "If EXISTS C:posix-red",
     "  C:posix-red",
+    "EndIf",
+    "; R3 de Rust con std: lo mismo con std::fs y std::net (escucha en el 7779).",
+    "If EXISTS C:posix-rust",
+    '  C:posix-rust ficheros uno "dos tres"',
+    "  C:posix-rust red",
     "EndIf",
     "Cd Home:PruebaShell",
     "; S36, decisión 1: la tanda de acciones de administrador. Una tanda es una acción: la ventana del sistema enseña",
@@ -1525,11 +1532,11 @@ with tempfile.TemporaryDirectory() as t:
     if retro_ocupa:
         tamano += (retro_ocupa + len(fondos_retro.FONDOS) * (256 << 10) + (2 << 20)) & ~((1 << 20) - 1)
     if os.environ.get("DASHOS_POSIX") == "1":
-        # Siempre 1 MB, para que lo que dicen del disco las pruebas no cambie con los programas (arranque_virt.txt).
+        # Siempre 2 MB, para que lo que dicen del disco las pruebas no cambie con los programas (arranque_virt.txt).
         juntos = sum(os.path.getsize(o) for _, o in POSIX_PROGRAMAS if os.path.exists(o))
-        if juntos > 960 << 10:
-            raise SystemExit(f"los programas de POSIX pasan de 960 KB ({juntos >> 10} KB): no caben en el MB que crece el disco")
-        tamano += 1 << 20
+        if juntos > 1984 << 10:
+            raise SystemExit(f"los programas de POSIX pasan de 1984 KB ({juntos >> 10} KB): no caben en los 2 MB que crece el disco")
+        tamano += 2 << 20
     amigaos = os.environ.get("DASHOS_AMIGAOS")
     if amigaos:
         import shutil

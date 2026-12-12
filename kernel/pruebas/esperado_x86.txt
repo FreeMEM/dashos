@@ -137,6 +137,19 @@ espera: timerfd cada 20 ms, varios vencimientos de una lectura bien
 espera: epoll da el dato de cada uno y EPOLLONESHOT salta una vez bien
 espera: select ve el eventfd y la salida bien
 P4: poll, epoll, select, timerfd y eventfd con relibc bien
+# R2 (docs/RUST_STD_LOOP.md): un programa de Rust con std sobre relibc (posix/pruebas/rust/src/bin/hola-rust.rs).
+rust: hola desde Rust con std (programa, 1 argumento)
+rust: entorno HOME=/Home y set_var bien
+rust: Vec de 3 MB bien
+rust: coma flotante 1.414 bien
+rust: dormir 20 ms bien
+rust: SystemTime bien
+rust: 4 hilos suman 80000 con un Mutex y una Condvar bien
+rust: available_parallelism bien
+rust: HashMap bien
+rust: pánico atrapado (la pila se desenrolla) bien
+rust: stderr bien
+R2: un programa de Rust con std bien
 # X11: pasar un aparato del PCIe (el edu de QEMU) a una máquina virtual, con `usuario/src/bin/maquina_pci.rs` de
 # monitor y su invitado mínimo. Sin IOMMU, la llamada se niega; con ella, los pasos están en esperado_x86_iommu.txt.
 X11: pasar un aparato a una máquina virtual bien

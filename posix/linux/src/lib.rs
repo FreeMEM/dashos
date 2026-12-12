@@ -136,6 +136,7 @@ pub fn llamar(n: usize, a: [usize; 6]) -> usize {
         nr::GETTIMEOFDAY => gettimeofday(a[0] as *mut [i64; 2]),
         nr::NANOSLEEP => nanosleep(a[0] as *const [i64; 2]),
         nr::CLOCK_NANOSLEEP => clock_nanosleep(a[0], a[1], a[2] as *const [i64; 2]),
+        nr::SCHED_GETAFFINITY => sched_getaffinity(a[1], a[2] as *mut u8),
         nr::SCHED_YIELD => {
             dashos::dormir_us(1);
             0
@@ -286,6 +287,20 @@ fn clock_nanosleep(reloj: usize, banderas: usize, req: *const [i64; 2]) -> usize
 }
 
 // --- Lo demás ---
+
+/// `sched_getaffinity`: los núcleos que hay (`medir(14)`); el hilo puede ir a cualquiera. Lo usa el std de Rust para
+/// `available_parallelism`. Da los bytes escritos, como Linux.
+fn sched_getaffinity(tam: usize, mascara: *mut u8) -> usize {
+    if tam < 8 {
+        return error(EINVAL);
+    }
+    let nucleos = (dashos::medir(14, 0).max(1) as u64).to_le_bytes();
+    // SAFETY: un `cpu_set_t` de `tam` bytes del programa.
+    let m = unsafe { core::slice::from_raw_parts_mut(mascara, tam) };
+    m.fill(0);
+    m[..8].copy_from_slice(&nucleos);
+    8
+}
 
 fn getrandom(p: *mut u8, n: usize) -> usize {
     let mut hecho = 0;

@@ -1,0 +1,15 @@
+# Programas de prueba de Rust con std para DashOS (docs/RUST_STD_LOOP.md). Se compilan con posix/cargo-dashos.
+[package]
+name = "dashos-pruebas-rust"
+version = "0.0.0"
+edition = "2021"
+license = "MPL-2.0"
+publish = false
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+
+[workspace]

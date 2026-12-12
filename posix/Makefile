@@ -39,7 +39,7 @@ all: $(if $(ARCH),$(ARCH),$(ARCHS))
 
 PRUEBAS_C := hola ficheros hilos red espera
 
-$(ARCHS): %: target/%/sysroot/lib/libc.a target/%/sysroot/lib/crt0.o target/%/sysroot/include/stdio.h $(foreach p,$(PRUEBAS_C),target/%/$(p))
+$(ARCHS): %: target/%/sysroot/lib/libc.a target/%/sysroot/lib/crt0.o target/%/sysroot/include/stdio.h $(foreach p,$(PRUEBAS_C),target/%/$(p)) rust-%
 
 FUENTES := $(shell find linux/src sc/src -name '*.rs') linux/Cargo.toml sc/Cargo.toml $(wildcard ../usuario/src/*.rs)
 
@@ -101,6 +101,45 @@ target/$(1)/$(2): pruebas/$(2).c target/$(1)/sysroot/lib/libc.a target/$(1)/sysr
 	$$(ENLAZAR) -o $$@ $$(call sysroot,$(1))/lib/crt0.o $$(call destino,$(1))/$(2).o $$(call sysroot,$(1))/lib/libc.a
 endef
 $(foreach a,$(ARCHS),$(foreach p,$(PRUEBAS_C),$(eval $(call programa_c,$(a),$(p)))))
+
+# Rust con std (docs/RUST_STD_LOOP.md): el std de rustup para <arch>-unknown-linux-musl, enlazado contra el sysroot.
+# En target/<arch>/sysroot/lib/rust: libc.a (la de arriba con las funciones de RENOMBRAR_RUST como __relibc_<nombre>),
+# compat.o (esas funciones con la forma de musl, rust/compat.c) y libunwind.a (la de musl de rustup). cargo-dashos
+# compila con eso cualquier crate.
+RENOMBRAR_RUST := getaddrinfo freeaddrinfo sigaction pthread_key_create pthread_key_delete pthread_getspecific \
+	pthread_setspecific pthread_attr_setstacksize dl_iterate_phdr
+RENOMBRAR_RUST_x86_64 := epoll_ctl epoll_wait epoll_pwait
+RENOMBRAR_RUST_aarch64 := stat fstat lstat fstatat open openat
+PRUEBAS_RUST := hola-rust posix-rust
+
+# rust-<arch> y abi-<arch> no son ficheros (no van en .PHONY: make no busca reglas de patrón para esos).
+
+rust-%: target/%/sysroot/lib/rust/libc.a target/%/sysroot/lib/rust/compat.o target/%/sysroot/lib/rust/libunwind.a target/%/hola-rust
+	@true
+
+target/%/sysroot/lib/rust/libc.a: target/%/sysroot/lib/libc.a Makefile
+	mkdir -p $(dir $@)
+	$(OBJCOPY) $(foreach f,$(RENOMBRAR_RUST) $(RENOMBRAR_RUST_$*),--redefine-sym $(f)=__relibc_$(f)) $< $@
+
+target/%/sysroot/lib/rust/compat.o: rust/compat.c
+	mkdir -p $(dir $@)
+	clang --target=$(call triple,$*) -ffreestanding -fno-pic -fno-pie -fno-stack-protector -O2 -Wall -Werror \
+		-Wno-incompatible-library-redeclaration -c $< -o $@
+
+# Hace falta el target de rustup: rustup target add <arch>-unknown-linux-musl.
+target/%/sysroot/lib/rust/libunwind.a:
+	mkdir -p $(dir $@)
+	cp $$(rustc --print sysroot)/lib/rustlib/$*-unknown-linux-musl/lib/self-contained/libunwind.a $@
+
+# La comprobación de ABI entre relibc y el crate libc de musl (rust/abi): sale mal si algo difiere sin arreglar.
+abi-%: target/%/sysroot/include/stdio.h
+	python3 rust/abi/abi.py $* target/$*/sysroot target/$*/abi
+
+# Los programas de prueba de Rust (pruebas/rust, un crate con un programa por src/bin/*.rs).
+FUENTES_RUST := $(shell find pruebas/rust/src -name '*.rs') pruebas/rust/Cargo.toml
+target/%/hola-rust: $(FUENTES_RUST) target/%/sysroot/lib/rust/libc.a target/%/sysroot/lib/rust/compat.o target/%/sysroot/lib/rust/libunwind.a target/%/sysroot/lib/crt0.o cargo-dashos
+	CARGO_TARGET_DIR=$(call destino,$*)/cargo-rust ./cargo-dashos --arch $* build --release --manifest-path pruebas/rust/Cargo.toml
+	for p in $(PRUEBAS_RUST); do cp $(call destino,$*)/cargo-rust/$*-unknown-linux-musl/release/$$p $(call destino,$*)/$$p; done
 
 clean:
 	rm -rf target
