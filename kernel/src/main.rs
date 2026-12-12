@@ -237,6 +237,8 @@ pub fn kmain(dtb: usize) -> ! {
     diagnostico::tras_nucleos(n);
     #[cfg(feature = "banco")]
     banco::punto(6);
+    #[cfg(feature = "banco")]
+    banco::v3d();
 
     #[cfg(feature = "pruebas")]
     pruebas::ejecutar(dtb, n);

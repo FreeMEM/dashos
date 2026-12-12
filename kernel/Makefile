@@ -819,6 +819,15 @@ pi5-banco: usuario FORCE
 # La tarjeta (o el SSD) para la Pi 5: una imagen de disco con la partición FAT de arranque (config.txt, la imagen y los
 # árboles oficiales de la Pi 5, bajados de github.com/raspberrypi/firmware; nada de eso va en git). Fuera de git.
 TARJETA_PI5 ?= $(HOME)/.cache/dashos-pi5/dashos-pi5.img
+# Las gráficas nativas en la Pi 5 (G3 de docs/GPU_NATIVA_LOOP.md): `make pi5-gpu` saca target/dashos-gpu.img, la del
+# banco (`banco`) con el controlador de la V3D (`gpu`, drm/) en lugar de la caja Amiga. La arranca `tools/banco_pi5.py`.
+PI5_GPU := target/dashos-gpu.img
+pi5-gpu: usuario FORCE
+	$(MAKE) -C ../drm
+	cargo build $(CARGO_PERFIL) --features banco,gpu
+	$(OBJCOPY) -O binary $(ELF) $(PI5_GPU)
+	@ls -l $(PI5_GPU)
+
 tarjeta-pi5: pi5-escritorio pi5-usb pi5-le pi5-nvme pi5
 	python3 ../tools/preparar_pi5.py $(PI5) $(TARJETA_PI5) $(PI5_ESCRITORIO) $(PI5_USB) $(PI5_LE) $(PI5_NVME)
 

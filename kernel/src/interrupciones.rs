@@ -24,8 +24,8 @@ use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
 
-/// Interrupciones que se pueden dar a un proceso: las de aparatos (SPI), de la 32 a la 255, y las primeras `LPIS` LPI
-/// (desde la 8192), que en los mapas de bits van detrás, desde el bit 256. En x86, las GSI de los IOAPIC que caben
+/// Interrupciones que se pueden dar a un proceso: las de aparatos (SPI), de la 32 a la 319, y las primeras `LPIS` LPI
+/// (desde la 8192), que en los mapas de bits van detrás, desde el bit 320. En x86, las GSI de los IOAPIC que caben
 /// en sus vectores (de la 32 a la 159) y, como LPI, las MSI (X5).
 pub const PRIMERA: u32 = 32;
 pub const ULTIMA: u32 = arq::ULTIMA;
@@ -34,7 +34,9 @@ pub const LPIS: u32 = arq::LPIS;
 /// Lo que cambia con el controlador de interrupciones: el GIC (y su ITS) en ARM.
 #[cfg(target_arch = "aarch64")]
 mod arq {
-    pub const ULTIMA: u32 = 255;
+    /// Hasta la 319 (G3): las de la V3D de la Pi 5 son la 281 y la 282. En un GIC con menos, las que no existen no
+    /// llegan nunca (sus bits de habilitar no hacen nada).
+    pub const ULTIMA: u32 = 319;
     pub const LPIS: u32 = 64;
 
     /// Dirigida al núcleo 0, y habilitada.
@@ -128,7 +130,8 @@ pub fn msi() -> Option<(u32, u64, u32)> {
     arq::msi()
 }
 const PRIMERA_LPI: u32 = 8192;
-const PALABRAS: usize = 5;
+/// Las palabras de los mapas de bits: las SPI y, detrás, las LPI.
+const PALABRAS: usize = (ULTIMA + 1 + LPIS).div_ceil(64) as usize;
 
 fn es_lpi(intid: u32) -> bool {
     (PRIMERA_LPI..PRIMERA_LPI + LPIS).contains(&intid)
@@ -248,7 +251,7 @@ impl Drop for Interrupcion {
     }
 }
 
-/// La palabra y el bit de una interrupción en los mapas: las SPI por su número; las LPI, desde el bit 256.
+/// La palabra y el bit de una interrupción en los mapas: las SPI por su número; las LPI, detrás (desde `ULTIMA` + 1).
 fn bit(intid: u32) -> (usize, u64) {
     let i = if es_lpi(intid) { ULTIMA + 1 + intid - PRIMERA_LPI } else { intid };
     ((i / 64) as usize, 1u64 << (i % 64))

@@ -558,19 +558,44 @@ void kmem_free(void *addr, vm_size_t size)
 	soltar_paginas(m, atop(round_page(size)));
 }
 
+/*
+    El kmalloc de la LinuxKPI (linux_slab.c) pide con contigmalloc lo que pasa de una página, solo para que sea seguido
+    en la memoria física, y lo suelta con free. Aquí no hace falta: va al montón, con caché. Si fuera a los trozos de
+    DMA, que DashOS proyecta sin caché, los cerrojos de dentro (las estructuras grandes de DRM y de v3d los llevan)
+    fallarían en la Pi 5: las instrucciones exclusivas (LDAXR/STXR) en memoria sin caché dan un aborto externo
+    (medido en la placa, G3). Y free no sabría soltarlo.
+*/
+extern struct malloc_type M_KMALLOC[1];
+
+static void *kmalloc_grande(unsigned long size, int flags)
+{
+	void *p = fbsd_normal(size, PAGE_SIZE);
+	if (p == NULL && (flags & M_WAITOK))
+		fbsd_panico("kmalloc(%lu): no queda memoria", size);
+	return p;
+}
+
 void *contigmalloc(unsigned long size, struct malloc_type *type, int flags, vm_paddr_t low, vm_paddr_t high,
     unsigned long alignment, vm_paddr_t boundary)
 {
+	if (type == M_KMALLOC && alignment <= PAGE_SIZE)
+		return kmalloc_grande(size, flags);
 	return kmem_alloc_contig(size, flags, low, high, alignment, boundary, VM_MEMATTR_DEFAULT);
 }
 
 void *contigmalloc_domainset(unsigned long size, struct malloc_type *type, struct domainset *ds, int flags,
     vm_paddr_t low, vm_paddr_t high, unsigned long alignment, vm_paddr_t boundary)
 {
-	return kmem_alloc_contig(size, flags, low, high, alignment, boundary, VM_MEMATTR_DEFAULT);
+	return contigmalloc(size, type, flags, low, high, alignment, boundary);
 }
 
-void contigfree(void *addr, unsigned long size, struct malloc_type *type) { kmem_free(addr, size); }
+void contigfree(void *addr, unsigned long size, struct malloc_type *type)
+{
+	if (type == M_KMALLOC && addr != NULL && (uintptr_t)addr >= PLAT_NORMAL_BASE)
+		fbsd_normal_soltar(addr);
+	else
+		kmem_free(addr, size);
+}
 
 /* --- Vistas (kva y pmap_qenter): trozos enteros proyectados en fila --- */
 

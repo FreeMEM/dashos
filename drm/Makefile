@@ -104,9 +104,12 @@ OBJ_LIBKERN := $(foreach f,$(FUENTES_LIBKERN),$(call objeto,libkern,$(f)))
 OBJ_FBSD := $(foreach f,$(FUENTES_FBSD),$(call objeto,fbsd,$(f)))
 OBJ_UNION := $(foreach f,$(FUENTES_UNION),$(call objeto,union,$(f)))
 OBJ_PLAT := $(foreach f,$(FUENTES_PLAT),$(call objeto,plat,$(f))) $(OBJ)/plat/plataforma_linux_a64.o
+# G3: la plataforma de DashOS (el proceso del controlador en DashOS).
+FUENTES_DASHOS := $(AQUI)/plataforma_dashos.c $(AQUI)/principal_dashos.c
+OBJ_DASHOS := $(foreach f,$(FUENTES_DASHOS),$(call objeto,dashos,$(f))) $(OBJ)/dashos/plataforma_dashos_a64.o
 
 .PHONY: all simbolos deps clean prueba-linux
-all: $(OBJ)/kpi-drm-v3d.o $(OBJ)/drm-v3d-linux
+all: $(OBJ)/kpi-drm-v3d.o $(OBJ)/drm-v3d-linux $(OBJ)/drm-v3d
 
 $(OBJ)/maquina/machine:
 	mkdir -p $(@D) && ln -sfn $(FREEBSD)/$(MAQUINA)/include $@
@@ -134,8 +137,12 @@ $(foreach f,$(FUENTES_PLAT),$(eval $(call regla,plat,$(f),$$(OPC_PLAT))))
 $(OBJ)/plat/plataforma_linux_a64.o: $(AQUI)/plataforma_linux_a64.S
 	@mkdir -p $(@D)
 	clang --target=$(DESTINO) -c $< -o $@
+$(foreach f,$(FUENTES_DASHOS),$(eval $(call regla,dashos,$(f),$$(OPC_PLAT))))
+$(OBJ)/dashos/plataforma_dashos_a64.o: $(AQUI)/plataforma_dashos_a64.S
+	@mkdir -p $(@D)
+	clang --target=$(DESTINO) -c $< -o $@
 -include $(OBJ_KPI:.o=.d) $(OBJ_DRM:.o=.d) $(OBJ_V3D:.o=.d) $(OBJ_LIBKERN:.o=.d) $(OBJ_FBSD:.o=.d) $(OBJ_UNION:.o=.d) \
-	$(OBJ_PLAT:.o=.d)
+	$(OBJ_PLAT:.o=.d) $(OBJ_DASHOS:.o=.d)
 
 # Todo junto, sin enlazar del todo: lo que quede sin definir es lo que tiene que dar lo nuestro.
 $(OBJ)/kpi-drm-v3d.o: $(OBJ_KPI) $(OBJ_DRM) $(OBJ_V3D)
@@ -145,6 +152,12 @@ $(OBJ)/kpi-drm-v3d.o: $(OBJ_KPI) $(OBJ_DRM) $(OBJ_V3D)
 TODO := $(OBJ_KPI) $(OBJ_DRM) $(OBJ_V3D) $(OBJ_LIBKERN) $(OBJ_FBSD) $(OBJ_UNION)
 $(OBJ)/drm-v3d-linux: $(TODO) $(OBJ_PLAT)
 	ld.lld -static -e _start --no-undefined -z noexecstack -o $@ $^
+
+# El proceso para DashOS (G3): un ET_EXEC estático (el kernel no reubica; docs/referencia/kernel.md), cada segmento en
+# sus páginas y sin W y X a la vez, con 256 KB de pila. Lo mete en la imagen de la Pi 5 `make -C kernel pi5-gpu`.
+$(OBJ)/drm-v3d: $(TODO) $(OBJ_DASHOS)
+	ld.lld -static -e _start --no-undefined -z noexecstack -z separate-loadable-segments -z stack-size=262144 \
+		--image-base=0x400000 -o $@ $^
 
 prueba-linux: $(OBJ)/drm-v3d-linux
 	qemu-aarch64 $<

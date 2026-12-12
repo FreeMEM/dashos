@@ -189,6 +189,9 @@ fn comprimir_programas(dir: &str, fuente: &str, destino: &str) {
             format!("{}/../build/x64/{}", dir, nombre)
         } else if nombre == "dash-ventana" {
             format!("{}/../build/{}", dir, nombre)
+        } else if nombre == "drm-v3d" {
+            // G3 (docs/GPU_NATIVA_LOOP.md): el controlador de la V3D, de drm/ (`make -C drm`), con v3d de Linux (gpl/).
+            format!("{}/../drm/target/aarch64/drm-v3d", dir)
         } else if nombre == "paq" {
             // S8: el servicio de paquetes está en `ordenes/` (con la orden `Paq`, que comparte su biblioteca).
             format!("{}/../ordenes/target/{}/release/{}", dir, destino, nombre)

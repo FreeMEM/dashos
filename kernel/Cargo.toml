@@ -42,6 +42,10 @@ pi5 = ["diagnostico"]
 # el Linux de la Pi. Arma el perro guardián al empezar y lo vuelve a armar en cada segundo; a los `BANCO_SEGUNDOS`
 # (120) reinicia por PSCI. Si el kernel se cuelga, el perro vence a los 15 s. En los dos casos la Pi vuelve a su Linux.
 banco = ["pi5"]
+# Las gráficas nativas en la Pi 5 (G3 de docs/GPU_NATIVA_LOOP.md, `make pi5-gpu`, con `banco`): en lugar de la caja
+# Amiga, el controlador `drm-v3d` (drm/, con v3d de Linux en gpl/) con las llaves de la V3D: sus registros "hub" y
+# "core0", sus dos interrupciones y un permiso DMA (la V3D ve la RAM con la dirección física).
+gpu = ["pi5"]
 # La consola del kernel en la pantalla del firmware (buzón de la VideoCore o `simple-framebuffer` del árbol) con el
 # diagnóstico del primer arranque en una placa nueva, y solo la consola y la caja Amiga como programas
 # (`make pi5`, `make arranque-virt-diag`).

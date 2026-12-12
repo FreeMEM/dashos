@@ -60,10 +60,31 @@ fn caja_de_esta_cpu(nombre: &str, elf: &'static [u8]) -> &'static [u8] {
 /// sin escritorio, ni USB, ni disco. La caja no tiene "ventanas" ni "archivos": se queda sin compositor y sin SYS:, y
 /// prueba lo suyo (el JIT, exec y dos nativas, saludo.exe); ventana.exe y hostil.exe, que necesitan el compositor, salen
 /// mal, como se espera.
-#[cfg(all(feature = "diagnostico", not(feature = "escritorio"), not(feature = "usb"), not(feature = "nvme")))]
+#[cfg(all(feature = "diagnostico", not(feature = "escritorio"), not(feature = "usb"), not(feature = "nvme"), not(feature = "gpu")))]
 static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
     ("caja-amiga", programa!("caja-amiga"), &[("pagina0", PAGINA_CERO)], &[]),
+];
+
+/// Las gráficas nativas en la Pi 5 (opción `gpu`, G3 de docs/GPU_NATIVA_LOOP.md): la consola y `drm-v3d`, el proceso
+/// del controlador de la V3D (drm/). Sus llaves, por este orden: los registros "hub" y "core0", las interrupciones del
+/// hub y del núcleo 0, el permiso DMA y, en el banco, el de reiniciar (para acabar la prueba antes, si v3d arranca).
+#[cfg(all(feature = "gpu", not(feature = "escritorio"), not(feature = "usb"), not(feature = "nvme")))]
+static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
+    ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
+    (
+        "drm-v3d",
+        programa!("drm-v3d"),
+        &[
+            ("v3d-hub", REGISTROS),
+            ("v3d-core0", REGISTROS),
+            ("v3d-irq0", INTERRUPCION),
+            ("v3d-irq1", INTERRUPCION),
+            ("dma-v3d", PERMISO_DMA),
+            ("apagar", APAGAR | OPCIONAL),
+        ],
+        &[],
+    ),
 ];
 
 /// El NVMe del conector PCIe de la Pi 5 en solo lectura (opción `nvme` sin `escritorio` ni `usb`, `make pi5-nvme`;
@@ -841,6 +862,31 @@ pub fn lanzar() -> bool {
             let permiso = Objeto::PermisoDma(alloc::sync::Arc::new(memoria::PermisoDma::nuevo(memoria::Zona::Dma1G, r.dma)));
             apuntar(&mut llaves, dma, PERMISO_DMA, Llave::nueva(permiso, DERECHOS));
         }
+    }
+    // G3 (opción `gpu`): la V3D de la BCM2712, si el árbol la trae (`brcm,2712-v3d`, aunque esté "disabled": su Linux
+    // la enciende con un overlay; el firmware la deja con reloj y alimentación, medido con el banco). Sus registros
+    // ("hub" y "core0" de `reg-names`, en páginas enteras), sus dos interrupciones (SPI) y un permiso DMA de la zona
+    // normal sin desplazamiento: el bus `axi` ve la RAM 1:1 (`dma-ranges`).
+    #[cfg(feature = "gpu")]
+    if let Some(n) = d.compatible("brcm,2712-v3d") {
+        for (i, nombre) in ["v3d-hub", "v3d-core0"].into_iter().enumerate() {
+            let Some((fisica, tamano)) = d.reg_cpu(&n, i) else { continue };
+            let pagina = fisica & !(memoria::PAGINA - 1);
+            let tamano = (fisica + tamano - pagina).div_ceil(memoria::PAGINA) * memoria::PAGINA;
+            apuntar(&mut llaves, nombre, REGISTROS, Llave::nueva(Objeto::Registros { fisica: pagina, tamano }, DERECHOS));
+        }
+        if let Some((datos, _)) = d.propiedad(&n, "interrupts") {
+            for (i, nombre) in ["v3d-irq0", "v3d-irq1"].into_iter().enumerate() {
+                if d.celda(datos, 3 * i) != 0 {
+                    continue;
+                }
+                if let Some(irq) = interrupciones::Interrupcion::nueva(32 + d.celda(datos, 3 * i + 1)) {
+                    apuntar(&mut llaves, nombre, INTERRUPCION, Llave::nueva(Objeto::Interrupcion(irq), DERECHOS));
+                }
+            }
+        }
+        let permiso = Objeto::PermisoDma(alloc::sync::Arc::new(memoria::PermisoDma::nuevo(memoria::Zona::Normal, 0)));
+        apuntar(&mut llaves, "dma-v3d", PERMISO_DMA, Llave::nueva(permiso, DERECHOS));
     }
     // La Pi 5 (opción `nvme`): el NVMe del conector PCIe externo, si el pcie1 sube y todo cuadra (`diagnostico::nvme_pi5`
     // lo levanta y lo cuenta). Sus registros (la BAR 0, en la ventana de salida del pcie1) y un permiso DMA con el

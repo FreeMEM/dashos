@@ -272,7 +272,7 @@ impl Estado {
             && ["el 68k dio", "saludo.exe: ", "saludo.exe acab", "hunk: hola", "hunk: 168", "no arrancan", "sin memoria para"]
                 .iter()
                 .any(|p| tiene(p));
-        if caja || tiene("caja-amiga acab") || tiene("inicio: caja-amiga no se lanza") || tiene("PÁNICO") || (cfg!(feature = "usb") && tiene("inicio: xhci")) || (cfg!(feature = "nvme") && tiene("inicio: nvme")) {
+        if caja || tiene("caja-amiga acab") || tiene("inicio: caja-amiga no se lanza") || tiene("PÁNICO") || (cfg!(feature = "usb") && tiene("inicio: xhci")) || (cfg!(feature = "nvme") && tiene("inicio: nvme")) || (cfg!(feature = "gpu") && (tiene("drm") || tiene("v3d"))) {
             // Sin la marca "| ", los espacios del principio ni "[caja-amiga] ".
             let mut ini = 0;
             while ini < l.n && (l.b[ini] == b'|' || l.b[ini] == b' ') {

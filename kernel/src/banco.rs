@@ -76,6 +76,17 @@ pub fn contar(n: u32, codigo: u64) {
     crate::nucleos::reiniciar_psci();
 }
 
+/// G3: ¿está viva la V3D (encendida y con reloj) tal como la deja el firmware? Con `DASHOS_BANCO_PUNTO=96`, lee
+/// HUB_IDENT1 (0x10_0200_000C) y lo cuenta: 1 s si TVER es 7 (la 7.1 de la BCM2712), 3 si lee 0, 5 si todo unos, 7 si
+/// otra cosa. Si el bloque está apagado, la lectura puede no volver: vence el perro (unos 35 s fuera).
+pub fn v3d() {
+    if option_env!("DASHOS_BANCO_PUNTO").and_then(|p| p.parse::<u32>().ok()) != Some(96) {
+        return;
+    }
+    let v = crate::mmio::RegLe32::new(crate::mmu::virt(0x10_0200_000C)).leer();
+    contar(96, if v & 0xf == 7 { 1 } else if v == 0 { 3 } else if v == u32::MAX { 5 } else { 7 });
+}
+
 pub fn iniciar() {
     crate::nucleos::perro_armar(PERRO);
     let ahora = crate::reloj::ahora();
