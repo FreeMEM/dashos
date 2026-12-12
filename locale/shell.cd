@@ -1709,3 +1709,9 @@ MSG_2175 (2175//)
 Sent to the Linux box: Flatpak is doing it now (its output goes to the box's log).
 MSG_2176 (2176//)
 Amiga programs go into the common AmigaOS, for everyone: installing one asks for an administrator password.
+MSG_2177 (2177//)
+Origin: Flathub, in the Linux box (Flatpak). Available: {}.
+MSG_2178 (2178//)
+Origin: Arch, in the Linux box (pacman). Available: {}.
+MSG_2179 (2179//)
+Linux programs are installed for everyone in the Linux box: it asks for an administrator password.

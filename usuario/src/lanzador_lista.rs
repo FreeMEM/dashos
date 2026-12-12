@@ -301,6 +301,9 @@ pub struct Lista {
     pub programas: Vec<Entrada>,
     /// En minúsculas, para buscar sin rehacerlas a cada tecla.
     minusculas: Vec<String>,
+    /// La clave de los de Linux, en minúsculas (el nombre de su `.desktop`): también se busca por ella (pruebas de uso,
+    /// 2026-12-12: GIMP sale como "Programa de manipulación de imágenes de GNU" y "gimp" no lo encontraba).
+    claves: Vec<String>,
     pub busca: String,
     /// Los que casan con la búsqueda (por su sitio en `programas`).
     pub vistos: Vec<usize>,
@@ -322,6 +325,7 @@ impl Lista {
         programas.truncate(MAX_PROGRAMAS);
         programas.sort_by_cached_key(|p| (p.nombre.to_lowercase(), p.mundo as u8));
         self.minusculas = programas.iter().map(|p| p.nombre.to_lowercase()).collect();
+        self.claves = programas.iter().map(|p| if p.mundo == Mundo::Linux { p.clave.to_lowercase() } else { String::new() }).collect();
         self.programas = programas;
         self.filas = filas.max(1);
         self.busca.clear();
@@ -334,6 +338,7 @@ impl Lista {
         if self.programas.last().is_some_and(|p| p.mundo == Mundo::Archivos) {
             self.programas.pop();
             self.minusculas.pop();
+            self.claves.pop();
         }
         let b = self.busca.to_lowercase();
         let mut empiezan = Vec::new();
@@ -345,9 +350,10 @@ impl Lista {
             {
                 continue;
             }
+            let clave = &self.claves[i];
             if n.starts_with(&b) {
                 empiezan.push(i);
-            } else if n.contains(&b) {
+            } else if n.contains(&b) || (!b.trim().is_empty() && clave.contains(b.trim())) {
                 contienen.push(i);
             }
         }
@@ -355,6 +361,7 @@ impl Lista {
         if !self.busca.trim().is_empty() {
             self.programas.push(Entrada::buscar(&self.busca));
             self.minusculas.push(String::new());
+            self.claves.push(String::new());
             empiezan.push(self.programas.len() - 1);
         }
         self.vistos = empiezan;
@@ -513,6 +520,29 @@ mod pruebas {
         l.escribir(' ');
         assert!(l.programas.iter().all(|p| p.mundo != Mundo::Archivos));
         assert_eq!(l.programas.len(), 6);
+    }
+
+    /// Pruebas de uso (2026-12-12): un programa de Linux se encuentra también por el nombre de su `.desktop` (GIMP, con
+    /// su nombre en castellano, por "gimp"); los de DashOS, solo por su nombre.
+    #[test]
+    fn linux_por_su_desktop() {
+        let mut l = Lista::default();
+        let mut v = de_linux("gimp\tPrograma de manipulación de imágenes de GNU\tCrea imágenes\tGraphics;\norg.inkscape.Inkscape\tInkscape\t\t");
+        v.push(Entrada::dashos("Hangar"));
+        l.poner(v, 5);
+        for c in "gimp".chars() {
+            l.escribir(c);
+        }
+        assert_eq!(l.nombres(), "Programa de manipulación de imágenes de GNU(Linux)");
+        while l.borrar() {}
+        for c in "org".chars() {
+            l.escribir(c);
+        }
+        assert_eq!(l.nombres(), "Inkscape(Linux)");
+        while l.borrar() {}
+        l.escribir('n');
+        // "n" casa con nombres; la clave de Hangar no cuenta (es la de DashOS).
+        assert!(l.nombres().contains("Hangar"));
     }
 
     /// Hostil: miles de programas con nombres enormes y raros, búsquedas largas, letras de control y moverse de más.
