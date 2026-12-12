@@ -32,6 +32,10 @@ extern crate alloc;
 #[path = "../../../usuario/src/ventana_cliente.rs"]
 #[allow(dead_code)]
 mod ventana_cliente;
+// Pruebas de uso (2026-12-12): copiar y pegar en el buscador (Ctrl+C, Ctrl+X, Ctrl+V), con los programas de Linux y
+// los demás.
+#[path = "../../../usuario/src/portapapeles_cliente.rs"]
+mod portapapeles_cliente;
 #[path = "../../../usuario/src/idiomas.rs"]
 #[allow(dead_code)]
 mod idiomas;
@@ -1048,6 +1052,8 @@ fn principal() -> u64 {
     }
     e.empezar(vc::ASIENTO, wl_seat::req::GET_POINTER).uint(vc::PUNTERO).fin();
     e.empezar(vc::ASIENTO, wl_seat::req::GET_KEYBOARD).uint(vc::TECLADO).fin();
+    let mut pp = portapapeles_cliente::Portapapeles::default();
+    pp.enlazar(&mut e, &globales, vc::REGISTRO, vc::ASIENTO);
     // S10c: el tema del sistema (claro u oscuro y el acento); con la versión 2, los esquemas hechos por el centro.
     if let Some(gt) = global("dashos_tema_v1") {
         e.empezar(vc::REGISTRO, wl_registry::req::BIND).uint(gt.0).texto(Some("dashos_tema_v1")).uint(gt.1.min(2)).uint(TEMA).fin();
@@ -1085,7 +1091,8 @@ fn principal() -> u64 {
     let mut tema_actual = (0xff67_50a4u32, false);
     let mut segundo = dashos::ahora_us();
     loop {
-        let ev = match c.evento_plazo(250_000) {
+        // Mientras llega lo pegado, se mira a menudo.
+        let ev = match c.evento_plazo(if pp.ocupado() { 20_000 } else { 250_000 }) {
             Ok(x) => x,
             Err(()) => {
                 println!("  [hangar] el compositor cortó");
@@ -1175,13 +1182,39 @@ fn principal() -> u64 {
                         dashos::cerrar(l);
                     }
                 }
-                (vc::TECLADO, wl_keyboard::ev::KEY) => cambio |= h.i.tecla(palabra(2), palabra(3) == 1),
+                (vc::TECLADO, wl_keyboard::ev::KEY) => {
+                    // Su serie: la pide el compositor para poner lo copiado en el portapapeles.
+                    let serie_tecla = palabra(0);
+                    cambio |= h.i.tecla(palabra(2), palabra(3) == 1);
+                    let mut e = Escritor::new();
+                    if h.i.quiere_pegar() && pp.pegar(&mut e, false) {
+                        println!("  [hangar] pide lo del portapapeles");
+                    }
+                    if let Some(t) = h.i.quiere_copiar() {
+                        println!("  [hangar] al portapapeles: {} letras", t.chars().count());
+                        pp.copiar(&mut e, false, t, serie_tecla);
+                    }
+                    if !e.bytes.is_empty() {
+                        c.mandar(&e);
+                    }
+                }
                 (1, wl_display::ev::ERROR) => {
                     println!("  [hangar] error de protocolo en el objeto {}", palabra(0));
                     dashos::hilos::proceso_salir(20);
                 }
-                _ => {}
+                (o, orden) => {
+                    let mut e = Escritor::new();
+                    if pp.evento(&mut e, o, orden, &cuerpo, &mut || c.juntador.tomar_llave()) && !e.bytes.is_empty() {
+                        c.mandar(&e);
+                    }
+                }
             }
+        }
+        // Lo pegado, en el campo con el foco.
+        if let Some(datos) = pp.mover() {
+            let texto = String::from_utf8_lossy(&datos);
+            println!("  [hangar] pegado: {} letras", texto.chars().count());
+            cambio |= h.i.pegar(&texto);
         }
         cambio |= h.mirar();
         if cambio && configurada {

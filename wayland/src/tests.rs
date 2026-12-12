@@ -2861,6 +2861,18 @@ mod entrada {
             escena.tecla(0xE1, true),
             [(2, Entrada::Tecla { codigo: 42, pulsada: true }), (2, Entrada::Mods { pulsados: 1 })]
         );
+        escena.tecla(0xE1, false);
+        // Alt derecho (0xE6, la tecla 100): con el mapa español es AltGr, Mod5 (128); con el de EE. UU., Alt (8). Alt
+        // izquierdo, siempre Alt.
+        assert_eq!(escena.tecla(0xE6, true), [(2, Entrada::Tecla { codigo: 100, pulsada: true }), (2, Entrada::Mods { pulsados: 128 })]);
+        assert_eq!(escena.tecla(0xE6, false), [(2, Entrada::Tecla { codigo: 100, pulsada: false }), (2, Entrada::Mods { pulsados: 0 })]);
+        escena.mapa_teclado = ("us", crate::mapa_teclado("us").unwrap());
+        assert_eq!(escena.tecla(0xE6, true), [(2, Entrada::Tecla { codigo: 100, pulsada: true }), (2, Entrada::Mods { pulsados: 8 })]);
+        escena.tecla(0xE6, false);
+        assert_eq!(escena.tecla(0xE2, true), [(2, Entrada::Tecla { codigo: 56, pulsada: true }), (2, Entrada::Mods { pulsados: 8 })]);
+        escena.tecla(0xE2, false);
+        escena.mapa_teclado = ("es", crate::MAPA_TECLADO);
+        escena.tecla(0xE1, true);
         // Volver a a, donde no la tapa b, y pulsar: sube encima y se lleva el teclado.
         escena.raton(-35, -35, 0);
         let ev = escena.raton(0, 0, 1);

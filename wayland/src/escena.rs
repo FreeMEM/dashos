@@ -4305,7 +4305,11 @@ impl<M: Memorias> Escena<M> {
         let mascara = match uso {
             0xE1 | 0xE5 => 1,
             0xE0 | 0xE4 => 4,
-            0xE2 | 0xE6 => 8,
+            0xE2 => 8,
+            // Alt derecho: en los mapas con AltGr (todos menos el de EE. UU.) es ISO_Level3_Shift, que xkb pone en Mod5
+            // (128). Con 8 (Alt), los programas de Linux no sacaban "@", "#", "\", "{" ni "€" (pruebas de uso, 2026-12-12).
+            0xE6 if self.mapa_teclado.0 != "us" => 128,
+            0xE6 => 8,
             0xE3 | 0xE7 => 64,
             _ => 0,
         };

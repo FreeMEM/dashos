@@ -282,3 +282,15 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
   - Hangar, abajo, cuenta solo lo de DashOS ("Installed: 0") aunque haya programas de Linux instalados.
 - 2026-12-12, vuelta 10 (rama uso-10): Hangar cuenta también lo de la caja Linux ("Installed: 0, and 2 in the Linux
   box"), con su texto en el catálogo.
+- 2026-12-12, vuelta 11 (rama uso-11): escritorios con ventanas de las dos cajas (V3) y portapapeles (F8).
+  - V3: HippoPlayer (Amiga) al escritorio 2 y foot (Linux) al 3 con Super+Mayús+N; Super+N cambia y cada una sale en
+    el suyo, con el teclado.
+  - F8: los campos de texto del kit no sabían copiar ni pegar, y Ctrl+V escribía una "v". Ahora Ctrl+C, Ctrl+X y Ctrl+V
+    en un campo avisan al programa, que lo pasa al portapapeles de Wayland; Hangar es el primero que lo usa. Visto en
+    los dos sentidos con foot: copiado en foot, pegado en el buscador de Hangar (y busca); copiado en Hangar, pegado
+    en foot.
+  - En los programas de Linux no salían las letras con AltGr ("@", "#", "\", "{", "[", "|"): el compositor mandaba
+    Alt derecho como Alt (Mod1), y en los mapas con AltGr es Mod5. Ahora sí (visto en foot), salvo con el mapa de
+    EE. UU., donde sigue siendo Alt.
+  Visto, sin arreglar:
+  - El explorador, Ajustes y el lanzador aún no usan el portapapeles en sus campos.
