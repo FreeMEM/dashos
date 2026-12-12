@@ -28,6 +28,7 @@ const AT_RANDOM: usize = 25;
 /// Sin nombre de quien lo lanza.
 const ARGV0: &[u8] = b"programa";
 const ENTORNO: [&[u8]; 4] = [b"HOME=/Home", b"PATH=/C", b"TERM=dumb", b"LANG=C.UTF-8"];
+const WAYLAND: [&[u8]; 2] = [b"XDG_RUNTIME_DIR=/T", b"WAYLAND_DISPLAY=wayland-0"];
 const MAX_ARGS: usize = 128;
 const MAX_TEXTO: usize = p::MAX_ARRANQUE + 512;
 
@@ -237,11 +238,19 @@ pub unsafe extern "C" fn __dashos_posix_arranque(_sp: usize, frecuencia: u64) ->
             argc += partir(&datos[ln..ln + lg], texto, &mut usado, &mut args[1..]);
         }
 
-        let mut entorno = [0usize; 8];
+        let mut entorno = [0usize; 10];
         let mut ne = 0;
         for e in ENTORNO {
             entorno[ne] = copiar(e, texto, &mut usado);
             ne += 1;
+        }
+        // R5 (docs/RUST_STD_LOOP.md): con el compositor a mano (la llave "ventanas"), dónde está para libwayland. El
+        // socket no existe: `connect` a ese camino lo hace la capa (`unix.rs`).
+        if crate::unix::llave_ventanas().is_some() {
+            for e in WAYLAND {
+                entorno[ne] = copiar(e, texto, &mut usado);
+                ne += 1;
+            }
         }
         let mut cifras = [0u8; 10];
         let mut linea = [0u8; 32];

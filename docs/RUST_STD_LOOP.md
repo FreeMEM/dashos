@@ -83,10 +83,10 @@ hacer sobre eso sin `fork`; las tuberías entre procesos son la parte cara. Va a
 | R0 | Diseño y prueba de enlace del `std` de musl contra relibc | hecho |
 | R1 | `posix/rust`: `compat.c`, `libc-rust.a`, la comprobación de ABI, `cargo-dashos`; en `make -C posix` | hecho |
 | R2 | Hola con `std` (argumentos, entorno, hora, salida con código) en las pruebas del arranque de x86 y ARM | hecho |
-| R3 | Ficheros, hilos y red con `std`, desde el Shell (`arranque-virt` y x86) | |
+| R3 | Ficheros, hilos y red con `std`, desde el Shell (`arranque-virt` y x86) | hecho |
 | R4 | Un programa de Rust en `SYS:Programs`, desde el lanzador | |
-| R5 | Wayland en la capa: socket de Unix falso hacia el compositor, `memfd` compartido, `dlopen` de tabla | |
-| R6 | winit + softbuffer + egui: una ventana en el escritorio | |
+| R5 | Wayland en la capa: socket de Unix falso hacia el compositor, `memfd` compartido, `dlopen` de tabla | hecho |
+| R6 | winit + softbuffer + egui: una ventana en el escritorio | hecho en x86; ARM en prueba |
 | R7 | WordCraft dibujando por CPU | |
 | R8 | Procesos: `posix_spawn` sobre el lanzamiento de DashOS (si cabe) | |
 
@@ -131,3 +131,59 @@ hacer sobre eso sin `fork`; las tuberías entre procesos son la parte cara. Va a
   veces en la misma sentencia (los temporales viven hasta el final). Parecía un fallo de los hilos.
 - C28 (FPU por hilo, x86 con KVM) falló una vez por tiempos ("los procesos no se turnaron") y pasó al repetir. No es de
   esta rama.
+
+### 2026-12-12: R3, ficheros y red con std desde el Shell
+
+- `C:posix-rust` (`posix/pruebas/rust/src/bin/posix-rust.rs`), un programa con dos órdenes para que quepa en el disco:
+  `posix-rust ficheros uno "dos tres"` (desde `Home:`) y `posix-rust red`. Lo mismo que `ficheros.c` y `red.c`, con
+  `std::fs` (crear, `AlreadyExists`, `set_current_dir`, líneas, añadir, `metadata`, `seek`, `NotFound`, `rename`,
+  `read_dir` también de `/`, `canonicalize`, `create_dir_all` y `remove_dir_all`) y `std::net` (`to_socket_addrs`,
+  `TcpStream` con el eco y 192 KB, `UdpSocket` con el vecino, `TcpListener` en el 7779). El guion del Shell los ejecuta
+  tras `posix-red`. Con LTO y `opt-level = "z"`: 795 KB (relibc ocupa buena parte; el `ficheros` de C, 341 KB).
+- El disco de `arranque-virt` crece ahora 2 MB por POSIX (C y Rust juntos pasan del MB): las seis líneas que dicen su
+  tamaño, al día. Un tercer `red_entra.py` y otro `hostfwd` (el 7779) para el `TcpListener`.
+- **`canonicalize`** usa `realpath`, y el de relibc lee `/proc/self/fd/N`. La capa contesta ahora `readlinkat` de esos
+  caminos con el camino POSIX con que se abrió el descriptor (ficheros y cajones lo guardan); lo demás que existe no es
+  un enlace (`EINVAL`). Vale también para C.
+- Pasa todo en `make -C kernel arranque-virt`. La primera vez falló el `TcpListener` sin decir por qué; la prueba dice
+  ahora el error de cada paso, y la segunda pasó. Queda como intermitente sin explicar.
+- En x86 (`make -C kernel arranque-x86`), el disco lleva ahora también POSIX (`DASHOS_POSIX=1`) y pasa lo mismo. El
+  intermitente del `TcpListener` era un intento viejo de `red_entra.py` que llegaba tras cerrarse en el PC: la prueba
+  acepta hasta 10 conexiones y salta las que llegan vacías o se cierran al contestar.
+
+### 2026-12-12: R5, Wayland en la capa
+
+- **Kernel, llamada 58** (`memoria_paginas`, decisión de jefe-dash): poner páginas vale ahora en un objeto compartido
+  (soltar, no). Entran al momento en las proyecciones de quien llama; los demás procesos las proyectan al tocarlas
+  (`Espacio::rellenar` desde el fallo de traducción en ARM y el `#PF` de página ausente en x86; también las copias del
+  kernel). Dos que ponen la misma página a la vez se quedan con la misma. Solo crece, solo con derecho de escribir, con
+  el cupo del grupo; DMA y vistas, `E_DERECHOS`. Prueba nueva en `grupos` (pasos 53 a 57, con la orden 19 de `hijo`).
+  Así `wl_shm_pool.resize` funciona sin parchear softbuffer.
+- **`memfd`** (`posix/linux/src/memfd.rs`): un objeto disperso (llamada 57) con sitio para crecer (64 MB como poco,
+  1 GB como mucho); `ftruncate` pone páginas, `mmap` compartido proyecta el objeto (cada `mmap`, una proyección).
+  También lo crea `memfd_create` y lo leen `read`, `write`, `lseek`, `fstat` y `fcntl` (sellos, que no sellan).
+- **Socket de Unix falso** (`posix/linux/src/unix.rs`): `connect` a un camino que acaba en `wayland-*` da un socket
+  cuyo otro lado es el compositor: un canal nuevo que se le manda por la llave "ventanas" (`TROZO_CONECTAR`). Lo que se
+  escribe va en trozos de canal; `sendmsg` con `SCM_RIGHTS` manda las llaves de los `memfd`, y `recvmsg` convierte las
+  que llegan (el mapa de teclado) en `memfd`. `arranque.rs` pone `XDG_RUNTIME_DIR=/T` y `WAYLAND_DISPLAY=wayland-0`
+  si el programa tiene la llave "ventanas".
+- **libwayland-client 1.23.1 y libxkbcommon 1.7.0** (MIT), bajadas al construir con su huella y compiladas con clang
+  contra relibc, en `libwayland-client.a`. libffi, uno mínimo propio (`posix/wayland/ffi.c`: solo enteros y punteros,
+  lo que usa libwayland-client). winit abre libxkbcommon con `dlopen`: `compat.c` da un `dlopen` que contesta
+  `libxkbcommon.so*` con una tabla de lo enlazado dentro (`__dashos_xkb_tabla`, de `xkbcommon.map`). Sin libxkbcommon,
+  winit se cae al ver el teclado (`Context::new().unwrap()`).
+- `sesiones`, el Shell y FKey admitían programas de hasta 4 MB; ahora 16 MB (lo que mide un objeto de memoria), en una
+  constante del protocolo (`MAX_PROGRAMA`). La ventana de egui mide 5,8 MB.
+- El disco de prueba crece 8 MB con POSIX y `C/posix-relleno` ocupa lo que no ocupan los programas: queda el mismo
+  sitio libre que sin ellos. Con 1 MB libre de más, en x86 las pruebas de `ficheros` que esperan a que haya poco sitio
+  se adelantaban y chocaban con las de `entrada` (`sesiones` no le contestaba a tiempo al volver a la sesión).
+
+### 2026-12-12: R6, la ventana de egui
+
+- `C:rust-ventana` (`posix/pruebas/rust-ventana`): winit 0.30, softbuffer 0.4 y egui 0.34 con
+  `egui_software_backend` (dibuja por CPU en el búfer de softbuffer). Abre una ventana de 480x320, pinta y, con
+  `--cuadros N`, sale sola. 5,8 MB en x86 con LTO. El guion del Shell la lanza con `--cuadros 30`.
+- En x86 (`make -C kernel arranque-x86`): se conecta, abre la ventana (el compositor la pone en el escritorio y el dock
+  la cuenta), el primer cuadro en 9 ms, 30 cuadros y adiós.
+- libxkbcommon pide al crear el contexto que exista algún cajón de mapas: `SYS:Storage/Keymaps`. Avisa de que no hay
+  fichero de Compose para `C.UTF-8`; sin él no hay teclas muertas, nada más.

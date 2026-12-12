@@ -33,12 +33,15 @@ RF="$RF -C link-arg=-zstack-size=8388608 -C link-arg=--image-base=0x400000 -C li
 RF="$RF --cfg rustix_use_libc"
 # Cargo no mira los ficheros que se le pasan al enlazador: con la huella del sysroot en las opciones, si cambia, se
 # vuelve a compilar y a enlazar.
-HUELLA=$(cat "$SYSROOT/lib/crt0.o" "$SYSROOT/lib/rust/libc.a" "$SYSROOT/lib/rust/compat.o" "$SYSROOT/lib/rust/libunwind.a" | cksum | cut -d' ' -f1)
+HUELLA=$(cat "$SYSROOT/lib/crt0.o" "$SYSROOT/lib/rust/libc.a" "$SYSROOT/lib/rust/compat.o" "$SYSROOT/lib/rust/libunwind.a" "$SYSROOT/lib/rust/libwayland-client.a" 2>/dev/null | cksum | cut -d' ' -f1)
 RF="$RF --cfg dashos_sysroot=\"$HUELLA\""
 unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS
 export CARGO_TARGET_${T}_LINKER=ld.lld
 export CARGO_TARGET_${T}_RUSTFLAGS="$RF ${DASHOS_RUSTFLAGS:-}"
 export CC_$t=clang AR_$t=llvm-ar
 export CFLAGS_$t="--target=$ARCH-unknown-linux-gnu -nostdinc -isystem $SYSROOT/include -isystem $(clang -print-resource-dir)/include -fno-pic -fno-pie -fno-stack-protector"
+# R5: las bibliotecas de C del sysroot (libwayland-client), por pkg-config y estáticas; nunca las del PC.
+export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_ALL_STATIC=1
+export PKG_CONFIG_PATH_$t="$SYSROOT/lib/rust/pkgconfig" PKG_CONFIG_LIBDIR_$t="$SYSROOT/lib/rust/pkgconfig"
 ORDEN=$1; shift
 exec cargo "$ORDEN" --target "$TRIPLE" "$@"

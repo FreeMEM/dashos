@@ -30,19 +30,19 @@ DashOS en marcha con 4 núcleos.
 ~│   [xhci] avisos por su interrupción
 # U6d: un disco NVMe de 8 MB (target/nvme.img), su modelo y sus dos primeros sectores.
 ~nvme: en el PCIe 0:
-#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 2 MB por POSIX (C y Rust)
-~│   [nvme] disco de 26624 sectores de 512 bytes (13312 KB)
+#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); los dos, 8 MB más por POSIX (C y Rust)
+~│   [nvme] disco de 38912 sectores de 512 bytes (19456 KB)
 #]
-#x86 ~│   [nvme] disco de 23040 sectores de 512 bytes (11520 KB)
+#x86 ~│   [nvme] disco de 39424 sectores de 512 bytes (19712 KB)
 ~│   [nvme] sector 0: "DashOS: sector 0 del disco NVMe", firma 0xaa55
 ~│   [nvme] sector 1: "DashOS: sector 1", firma 0x0000
 # U6i: el NVMe espera sus órdenes con su interrupción.
 ~│   [nvme] avisos por su interrupción
 ~│   [nvme] descartar: sí
-#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 2 MB por POSIX (C y Rust)
-~│   [nvme] particiones: MBR; DashOS, sectores 2048 a 26623
+#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); los dos, 8 MB más por POSIX (C y Rust)
+~│   [nvme] particiones: MBR; DashOS, sectores 2048 a 38911
 #]
-#x86 ~│   [nvme] particiones: MBR; DashOS, sectores 2048 a 23039
+#x86 ~│   [nvme] particiones: MBR; DashOS, sectores 2048 a 39423
 # U6f: el servicio de disco, con un cliente de prueba.
 ~│   [disco] abierto: 2048 sectores de 512 bytes
 ~│   [disco] leer: bien; escribir y releer: bien; cruzando páginas: bien; rechazos: bien; vaciar: bien
@@ -54,15 +54,15 @@ DashOS en marcha con 4 núcleos.
 ~│   [disco] anillo con órdenes a la vez, en su orden: bien
 ~│   [disco] anillo otra vez: el nuevo va: bien; el viejo ya no se atiende: bien
 # A15: el comprobador aparte, con la partición de DashOS solo para leer (escribir y descartar, -6).
-#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 2 MB por POSIX (C y Rust)
-~│   [comprobador] la partición de DashOS, solo para leer: 24576 sectores, firma DashFS; escribir -6, descartar -6, fuera -2: bien
+#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); los dos, 8 MB más por POSIX (C y Rust)
+~│   [comprobador] la partición de DashOS, solo para leer: 36864 sectores, firma DashFS; escribir -6, descartar -6, fuera -2: bien
 #]
-#x86 ~│   [comprobador] la partición de DashOS, solo para leer: 20992 sectores, firma DashFS; escribir -6, descartar -6, fuera -2: bien
+#x86 ~│   [comprobador] la partición de DashOS, solo para leer: 37376 sectores, firma DashFS; escribir -6, descartar -6, fuera -2: bien
 # FS1: el servicio de archivos abre el RedoxFS que empieza en el MB 1 del disco, sin escribir nada.
-#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 2 MB por POSIX (C y Rust)
-~│   [archivos] RedoxFS abierto: 12288 KB,
+#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); los dos, 8 MB más por POSIX (C y Rust)
+~│   [archivos] RedoxFS abierto: 18432 KB,
 #]
-#x86 ~│   [archivos] RedoxFS abierto: 10496 KB,
+#x86 ~│   [archivos] RedoxFS abierto: 18688 KB,
 # FS3: un cliente del protocolo de ficheros por el canal "archivos".
 ~│   [archivos] comprobado al arrancar: 1 problemas; reparado, quedan 0
 # S53, paso 6b: los cajones del sistema con el nombre de antes pasan al nuevo antes de atender a nadie. El disco de las
@@ -79,10 +79,10 @@ DashOS en marcha con 4 núcleos.
 # A3 (docs/REVISION_LOOP.md): buscar, leer y cerrar en un viaje.
 ~│   [ficheros] A3 leer por nombre: bien
 ~│   [ficheros] Pruebas/grande.txt: 313890 bytes, 25000 líneas: bien
-#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 2 MB por POSIX (C y Rust)
-~│   [ficheros] datos: bien; volumen: 12288 KB,
+#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); los dos, 8 MB más por POSIX (C y Rust)
+~│   [ficheros] datos: bien; volumen: 18432 KB,
 #]
-#x86 ~│   [ficheros] datos: bien; volumen: 10496 KB,
+#x86 ~│   [ficheros] datos: bien; volumen: 18688 KB,
 ~│   [ficheros] rechazos: bien; desde un cajón: bien
 # FS4: escribir; tools/disco_archivos.py --comprobar mira después el disco en Linux.
 ~│   [ficheros] escribir 200 KB: bien; releer: bien; ocupa sitio: bien
@@ -293,10 +293,10 @@ DashOS en marcha con 4 núcleos.
 # Y Seguridad: el registro de sesiones, con lo que se le negó al hostil.
 ~│   [centro] Seguridad, con negativas del hostil: sí;
 # Discos: el disco de pruebas, 7 MB (sin derechos: solo INFO).
-#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 2 MB por POSIX (C y Rust)
-~│   [centro] Discos: System disk: 12.0 MB; Used: 
+#[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); los dos, 8 MB más por POSIX (C y Rust)
+~│   [centro] Discos: System disk: 18.0 MB; Used: 
 #]
-#x86 ~│   [centro] Discos: System disk: 10.2 MB; Used: 
+#x86 ~│   [centro] Discos: System disk: 18.2 MB; Used: 
 # Y comprobar el disco desde ahí: acción de administrador; `guardian` contesta (en la prueba, como Ana).
 ~│   [guardian] centro pide comprobar: contesta como Ana
 # S10c: la pantalla de bloqueo y la de entrada siguen el tema del sistema (el del centro: oscuro, del fondo, C3).
@@ -1078,7 +1078,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] tanda de Shell: no es la contraseña de un administrador; no se hace nada
 ~│   [shell] Paq: no se hace nada: no se confirmó con la contraseña de un administrador (el detalle, en Registro)
 ~  Quitar letras 1.0; Quitar saludo 1.0: 0 paquetes (en uso)
-#[arm: POSIX (docs/POSIX_LOOP.md): `C:posix-ficheros`, un programa de C con relibc, desde el guion del Shell, y `C:posix-rust` (R3 de docs/RUST_STD_LOOP.md), lo mismo con el std de Rust. En x86, aún no.
+# POSIX (docs/POSIX_LOOP.md): `C:posix-ficheros`, un programa de C con relibc, desde el guion del Shell, y `C:posix-rust`
+# (R3 de docs/RUST_STD_LOOP.md), lo mismo con el std de Rust. En ARM y en x86.
 ~│   [shell] posix-ficheros: 2 argumentos: [uno] [dos tres]
 ~│   [shell] posix-ficheros: el cajón actual es /Home
 ~│   [shell] posix-ficheros: mmap compartido: lo escrito vuelve al fichero bien
@@ -1106,7 +1107,12 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] posix-rust red: UDP: send_to y recv_from con el eco bien
 ~│   [shell] posix-rust red: bind, listen y accept: entra uno de fuera y se le hace eco bien
 ~│   [shell] posix-rust red: todo bien
-#]
+# R6 (docs/RUST_STD_LOOP.md): `C:rust-ventana`, una ventana de egui con winit y softbuffer por Wayland (libwayland-client
+# sobre el socket de Unix de la capa) dibujada por CPU: se conecta, abre la ventana, pinta 30 cuadros y se cierra.
+~│   [shell] rust-ventana: conectado al compositor
+~│   [shell] rust-ventana: ventana creada
+~│   [shell] rust-ventana: primer cuadro de
+~│   [shell] rust-ventana: 30 cuadros, adiós
 ~│   [shell] Home:PruebaShell borrado
 ~│   [shell] Fin de la prueba del Shell
 ~│   [shell] acaba con el código 0

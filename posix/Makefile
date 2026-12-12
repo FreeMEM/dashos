@@ -107,15 +107,96 @@ $(foreach a,$(ARCHS),$(foreach p,$(PRUEBAS_C),$(eval $(call programa_c,$(a),$(p)
 # compat.o (esas funciones con la forma de musl, rust/compat.c) y libunwind.a (la de musl de rustup). cargo-dashos
 # compila con eso cualquier crate.
 RENOMBRAR_RUST := getaddrinfo freeaddrinfo sigaction pthread_key_create pthread_key_delete pthread_getspecific \
-	pthread_setspecific pthread_attr_setstacksize dl_iterate_phdr
+	pthread_setspecific pthread_attr_setstacksize dl_iterate_phdr dlopen dlsym dlclose dlerror
 RENOMBRAR_RUST_x86_64 := epoll_ctl epoll_wait epoll_pwait
 RENOMBRAR_RUST_aarch64 := stat fstat lstat fstatat open openat
 PRUEBAS_RUST := hola-rust posix-rust
 
 # rust-<arch> y abi-<arch> no son ficheros (no van en .PHONY: make no busca reglas de patrón para esos).
 
-rust-%: target/%/sysroot/lib/rust/libc.a target/%/sysroot/lib/rust/compat.o target/%/sysroot/lib/rust/libunwind.a target/%/hola-rust
+rust-%: target/%/sysroot/lib/rust/libc.a target/%/sysroot/lib/rust/compat.o target/%/sysroot/lib/rust/libunwind.a \
+		target/%/sysroot/lib/rust/libdl.a target/%/sysroot/lib/rust/libwayland-client.a target/%/hola-rust \
+		target/%/rust-ventana
 	@true
+
+# R5: una libdl.a vacía, como la de musl (dlopen y compañía están en libc.a): hay crates que piden -ldl.
+target/%/sysroot/lib/rust/libdl.a:
+	mkdir -p $(dir $@)
+	$(AR) rcs $@
+
+# R5: libwayland-client (MIT), estática, para winit y softbuffer. Se baja al construir, con su huella, y no entra en
+# git; se compila con clang contra el sysroot, con un libffi mínimo propio (wayland/ffi.c) y lo que relibc no tiene
+# (wayland/apoyo.c). Las cabeceras del protocolo, con el wayland-scanner del PC. wayland-sys la encuentra por
+# lib/rust/pkgconfig/wayland-client.pc (cargo-dashos le da PKG_CONFIG_PATH).
+WAYLAND_VERSION := 1.23.1
+WAYLAND_HUELLA := 864fb2a8399e2d0ec39d56e9d9b753c093775beadc6022ce81f441929a81e5ed
+WAYLAND := target/wayland-$(WAYLAND_VERSION)
+WAYLAND_FUENTES := wayland-client connection wayland-os wayland-util
+WAYLAND_OBJETOS = $(foreach f,$(WAYLAND_FUENTES) wayland-protocol ffi apoyo,target/$(1)/wayland/$(f).o)
+
+$(WAYLAND)/src/wayland-client.c:
+	mkdir -p target
+	curl -sSL -o target/wayland-$(WAYLAND_VERSION).tar.xz \
+		https://gitlab.freedesktop.org/wayland/wayland/-/releases/$(WAYLAND_VERSION)/downloads/wayland-$(WAYLAND_VERSION).tar.xz
+	echo "$(WAYLAND_HUELLA)  target/wayland-$(WAYLAND_VERSION).tar.xz" | sha256sum -c --quiet
+	tar -C target -xf target/wayland-$(WAYLAND_VERSION).tar.xz
+	touch $@
+
+target/%/wayland/wayland-protocol.c: $(WAYLAND)/src/wayland-client.c
+	@# config.h también donde lo busca wayland-os.c ("../config.h", desde sub/).
+	mkdir -p $(dir $@)sub
+	cp wayland/config.h $(dir $@)config.h
+	sed -e 's/@WAYLAND_VERSION_MAJOR@/$(word 1,$(subst ., ,$(WAYLAND_VERSION)))/' \
+		-e 's/@WAYLAND_VERSION_MINOR@/$(word 2,$(subst ., ,$(WAYLAND_VERSION)))/' \
+		-e 's/@WAYLAND_VERSION_MICRO@/$(word 3,$(subst ., ,$(WAYLAND_VERSION)))/' \
+		-e 's/@WAYLAND_VERSION@/$(WAYLAND_VERSION)/' $(WAYLAND)/src/wayland-version.h.in > $(dir $@)wayland-version.h
+	wayland-scanner client-header $(WAYLAND)/protocol/wayland.xml $(dir $@)wayland-client-protocol.h
+	wayland-scanner public-code $(WAYLAND)/protocol/wayland.xml $@
+
+# R5: libxkbcommon (MIT), estática, para el teclado de winit: lo mismo, bajada con su huella. El analizador, con el
+# bison del PC. winit la abre con dlopen: va dentro de libwayland-client.a, con __dashos_xkb_tabla (cada función de
+# xkbcommon.map y dónde está), que rust/compat.c da a dlopen("libxkbcommon.so.0"). wayland/apoyo.c la arrastra.
+XKB_VERSION := 1.7.0
+XKB_HUELLA := 65782f0a10a4b455af9c6baab7040e2f537520caa2ec2092805cdfd36863b247
+XKB := target/libxkbcommon-$(XKB_VERSION)
+XKB_FUENTES := compose/parser compose/paths compose/state compose/table xkbcomp/action xkbcomp/ast-build xkbcomp/compat \
+	xkbcomp/expr xkbcomp/include xkbcomp/keycodes xkbcomp/keymap xkbcomp/keymap-dump xkbcomp/keywords xkbcomp/rules \
+	xkbcomp/scanner xkbcomp/symbols xkbcomp/types xkbcomp/vmod xkbcomp/xkbcomp atom context context-priv keysym \
+	keysym-utf keymap keymap-priv state text utf8 utils
+XKB_OBJETOS = $(foreach f,$(XKB_FUENTES) xkbcomp/parser-generado tabla,target/$(1)/xkb/$(subst /,_,$(f)).o)
+
+$(XKB)/xkbcommon.map:
+	mkdir -p target
+	curl -sSL -o target/libxkbcommon-$(XKB_VERSION).tar.xz https://xkbcommon.org/download/libxkbcommon-$(XKB_VERSION).tar.xz
+	echo "$(XKB_HUELLA)  target/libxkbcommon-$(XKB_VERSION).tar.xz" | sha256sum -c --quiet
+	tar -C target -xf target/libxkbcommon-$(XKB_VERSION).tar.xz
+	touch $@
+
+target/%/xkb/tabla.o: $(XKB)/xkbcommon.map xkbcommon/config.h xkbcommon/tabla.sh target/%/sysroot/include/stdio.h
+	mkdir -p $(dir $@)
+	cp xkbcommon/config.h $(dir $@)config.h
+	bison --defines=$(dir $@)parser.h -o $(dir $@)parser.c -p _xkbcommon_ $(XKB)/src/xkbcomp/parser.y
+	for f in $(XKB_FUENTES) GENERADO; do \
+		if [ $$f = GENERADO ]; then src=$(dir $@)parser.c; obj=xkbcomp_parser-generado; \
+		else src=$(XKB)/src/$$f.c; obj=$$(echo $$f | tr / _); fi; \
+		clang $(call CFLAGS_C,$*) -std=gnu11 -include xkbcommon/config.h -I$(dir $@) -I$(XKB) -I$(XKB)/include \
+			-I$(XKB)/src -I$(XKB)/src/xkbcomp -c $$src -o $(dir $@)$$obj.o || exit 1; \
+	done
+	sh xkbcommon/tabla.sh $(XKB)/xkbcommon.map > $(dir $@)tabla.c
+	clang $(call CFLAGS_C,$*) -c $(dir $@)tabla.c -o $@
+
+target/%/sysroot/lib/rust/libwayland-client.a: target/%/wayland/wayland-protocol.c wayland/ffi.c wayland/ffi.h \
+		wayland/apoyo.c wayland/config.h target/%/sysroot/include/stdio.h target/%/xkb/tabla.o
+	cp wayland/config.h target/$*/wayland/config.h
+	for f in $(foreach f,$(WAYLAND_FUENTES),$(WAYLAND)/src/$(f).c) $< wayland/ffi.c wayland/apoyo.c; do \
+		clang $(call CFLAGS_C,$*) -Wno-macro-redefined -D_GNU_SOURCE -include wayland/config.h -Iwayland \
+			-Itarget/$*/wayland/sub -Itarget/$*/wayland -I$(WAYLAND)/src -c $$f -o target/$*/wayland/$$(basename $$f .c).o \
+			|| exit 1; \
+	done
+	mkdir -p $(dir $@)pkgconfig
+	$(AR) rcs $@ $(call WAYLAND_OBJETOS,$*) $(call XKB_OBJETOS,$*)
+	printf 'libdir=%s\nName: wayland-client\nDescription: libwayland-client para DashOS\nVersion: %s\nLibs: -L$${libdir} -lwayland-client\nCflags:\n' \
+		$(call sysroot,$*)/lib/rust $(WAYLAND_VERSION) > $(dir $@)pkgconfig/wayland-client.pc
 
 target/%/sysroot/lib/rust/libc.a: target/%/sysroot/lib/libc.a Makefile
 	mkdir -p $(dir $@)
@@ -140,6 +221,12 @@ FUENTES_RUST := $(shell find pruebas/rust/src -name '*.rs') pruebas/rust/Cargo.t
 target/%/hola-rust: $(FUENTES_RUST) target/%/sysroot/lib/rust/libc.a target/%/sysroot/lib/rust/compat.o target/%/sysroot/lib/rust/libunwind.a target/%/sysroot/lib/crt0.o cargo-dashos
 	CARGO_TARGET_DIR=$(call destino,$*)/cargo-rust ./cargo-dashos --arch $* build --release --manifest-path pruebas/rust/Cargo.toml
 	for p in $(PRUEBAS_RUST); do cp $(call destino,$*)/cargo-rust/$*-unknown-linux-musl/release/$$p $(call destino,$*)/$$p; done
+
+# R6: la ventana de egui (pruebas/rust-ventana: winit, softbuffer y egui_software_backend), con libwayland-client.
+FUENTES_VENTANA := $(shell find pruebas/rust-ventana/src -name '*.rs') pruebas/rust-ventana/Cargo.toml pruebas/rust-ventana/Cargo.lock
+target/%/rust-ventana: $(FUENTES_VENTANA) target/%/hola-rust target/%/sysroot/lib/rust/libwayland-client.a target/%/sysroot/lib/rust/libdl.a
+	CARGO_TARGET_DIR=$(call destino,$*)/cargo-ventana ./cargo-dashos --arch $* build --release --manifest-path pruebas/rust-ventana/Cargo.toml
+	cp $(call destino,$*)/cargo-ventana/$*-unknown-linux-musl/release/rust-ventana $@
 
 clean:
 	rm -rf target

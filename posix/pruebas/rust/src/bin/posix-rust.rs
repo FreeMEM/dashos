@@ -123,12 +123,24 @@ fn red() -> i32 {
         println!("posix-rust red: {que}: {e}");
         e
     };
+    // QEMU acepta en el PC antes de que aquí se escuche, y reintenta la entrada después: la primera que llega puede ser
+    // un intento viejo que red_entra.py ya dejó (se lee su línea, o nada, y contestar da EPIPE). Se acepta hasta que
+    // una contesta.
     let bien = TcpListener::bind("0.0.0.0:7779").map_err(|e| paso("bind", e)).and_then(|o| {
-        let (mut s, _) = o.accept().map_err(|e| paso("accept", e))?;
-        let mut linea = String::new();
-        BufReader::new(s.try_clone().map_err(|e| paso("try_clone", e))?).read_line(&mut linea).map_err(|e| paso("read_line", e))?;
-        s.write_all(linea.as_bytes()).map_err(|e| paso("write_all", e))?;
-        Ok(linea == "hola desde fuera\n")
+        for _ in 0..10 {
+            let (mut s, _) = o.accept().map_err(|e| paso("accept", e))?;
+            let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut linea = String::new();
+            BufReader::new(s.try_clone().map_err(|e| paso("try_clone", e))?).read_line(&mut linea).ok();
+            if linea.is_empty() {
+                continue;
+            }
+            if s.write_all(linea.as_bytes()).is_err() {
+                continue;
+            }
+            return Ok(linea == "hola desde fuera\n");
+        }
+        Ok(false)
     });
     c.mira("bind, listen y accept: entra uno de fuera y se le hace eco", matches!(bien, Ok(true)));
     c.fin()

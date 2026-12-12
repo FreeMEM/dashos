@@ -19,7 +19,9 @@ mod consola;
 mod espera;
 mod ficheros;
 mod hilos;
+mod memfd;
 mod memoria;
+mod unix;
 mod zocalos;
 
 #[cfg(target_arch = "x86_64")]
@@ -48,6 +50,8 @@ pub(crate) const ENOTTY: isize = 25;
 pub(crate) const ESPIPE: isize = 29;
 pub(crate) const ENOSYS: isize = 38;
 pub(crate) const ENODEV: isize = 19;
+pub(crate) const ENXIO: isize = 6;
+pub(crate) const EACCES: isize = 13;
 pub(crate) const ERANGE: isize = 34;
 
 /// El usuario y el grupo que ve el programa, hasta que `sesiones` le pase los suyos (P1c).
@@ -87,6 +91,7 @@ pub fn llamar(n: usize, a: [usize; 6]) -> usize {
         nr::UNLINKAT => ficheros::unlinkat(a[0] as i32, a[1] as *const u8, a[2]),
         nr::RENAMEAT | nr::RENAMEAT2 => ficheros::renameat(a[0] as i32, a[1] as *const u8, a[2] as i32, a[3] as *const u8),
         nr::FTRUNCATE => ficheros::ftruncate(a[0], a[1]),
+        nr::MEMFD_CREATE => ficheros::memfd_create(a[0] as *const u8, a[1]),
         nr::FSYNC | nr::FDATASYNC => 0,
         nr::READLINKAT => ficheros::readlinkat(a[0] as i32, a[1] as *const u8, a[2] as *mut u8, a[3]),
 

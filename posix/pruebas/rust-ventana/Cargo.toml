@@ -1,0 +1,24 @@
+# R6 (docs/RUST_STD_LOOP.md): una ventana de egui en el escritorio de DashOS, con winit (Wayland), softbuffer y el
+# dibujo por CPU de egui_software_backend. Se compila con posix/cargo-dashos.
+[package]
+name = "rust-ventana"
+version = "0.0.0"
+edition = "2021"
+license = "MPL-2.0"
+publish = false
+
+[dependencies]
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "wayland"] }
+softbuffer = { version = "0.4", default-features = false, features = ["wayland"] }
+egui = "0.34"
+egui-winit = { version = "0.34", default-features = false, features = ["wayland"] }
+egui_software_backend = { version = "0.0.3", default-features = false, features = ["std"] }
+bytemuck = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+
+[workspace]

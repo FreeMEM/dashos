@@ -163,12 +163,20 @@ long syscall(long, ...);
 #define NR_ACCEPT4 288
 #define NR_GETTID 186
 #define NR_WAITID 247
+#define NR_TIMERFD_CREATE 283
+#define NR_TIMERFD_SETTIME 286
+#define NR_TIMERFD_GETTIME 287
+#define NR_MEMFD_CREATE 319
 #else
 #define NR_CLOCK_NANOSLEEP 115
 #define NR_SCHED_GETAFFINITY 123
 #define NR_ACCEPT4 242
 #define NR_GETTID 178
 #define NR_WAITID 95
+#define NR_TIMERFD_CREATE 85
+#define NR_TIMERFD_SETTIME 86
+#define NR_TIMERFD_GETTIME 87
+#define NR_MEMFD_CREATE 279
 #endif
 
 /* Las dos, por la llamada de Linux, que hace la capa. clock_nanosleep da el error, no -1. */
@@ -183,6 +191,11 @@ int sched_getaffinity(int pid, size_t tam, void *mascara) {
 int accept4(int fd, void *dir, void *largo, int banderas) { return syscall(NR_ACCEPT4, fd, dir, largo, banderas); }
 int gettid(void) { return syscall(NR_GETTID); }
 int waitid(int tipo, int id, void *info, int opciones) { return syscall(NR_WAITID, tipo, id, info, opciones, 0); }
+/* R5: calloop (winit) usa timerfd, y softbuffer memfd_create (por rustix); relibc no las tiene y la capa sí. */
+int timerfd_create(int reloj, int banderas) { return syscall(NR_TIMERFD_CREATE, reloj, banderas); }
+int timerfd_settime(int fd, int banderas, const void *nuevo, void *viejo) { return syscall(NR_TIMERFD_SETTIME, fd, banderas, nuevo, viejo); }
+int timerfd_gettime(int fd, void *actual) { return syscall(NR_TIMERFD_GETTIME, fd, actual); }
+int memfd_create(const char *nombre, unsigned banderas) { return syscall(NR_MEMFD_CREATE, nombre, banderas); }
 
 /* Los atajos de std::fs::copy e io::copy: con ENOSYS, std copia leyendo y escribiendo. */
 static long sin_hacer(void) {
@@ -405,3 +418,66 @@ int openat(int dir, const char *camino, int banderas, ...) {
 }
 
 #endif
+
+/* R5 (docs/RUST_STD_LOOP.md): dlopen de tabla. winit abre libxkbcommon con dlopen (xkbcommon-dl); en DashOS va
+ * enlazada dentro (en libwayland-client.a, que la arrastra: wayland/apoyo.c), y __dashos_xkb_tabla dice dónde está cada
+ * función (la genera posix/Makefile de xkbcommon.map). Sin ella (un programa sin Wayland), el símbolo débil queda a 0
+ * y todo va a relibc. */
+struct dashos_simbolo {
+    const char *nombre;
+    void *dir;
+};
+extern const struct dashos_simbolo __dashos_xkb_tabla[] __attribute__((weak));
+void *__relibc_dlopen(const char *, int);
+void *__relibc_dlsym(void *, const char *);
+int __relibc_dlclose(void *);
+char *__relibc_dlerror(void);
+int strcmp(const char *, const char *);
+int strncmp(const char *, const char *, size_t);
+
+static const char *error_dl;
+
+static const char *base_de(const char *camino)
+{
+    const char *b = camino;
+    for (const char *c = camino; *c; c++)
+        if (*c == '/')
+            b = c + 1;
+    return b;
+}
+
+void *dlopen(const char *nombre, int banderas)
+{
+    if (nombre && __dashos_xkb_tabla && strncmp(base_de(nombre), "libxkbcommon.so", 15) == 0)
+        return (void *)__dashos_xkb_tabla;
+    return __relibc_dlopen(nombre, banderas);
+}
+
+void *dlsym(void *asa, const char *nombre)
+{
+    if (asa && asa == (void *)__dashos_xkb_tabla) {
+        for (const struct dashos_simbolo *s = __dashos_xkb_tabla; s->nombre; s++)
+            if (strcmp(s->nombre, nombre) == 0)
+                return s->dir;
+        error_dl = "DashOS: el símbolo no está en la tabla de libxkbcommon";
+        return 0;
+    }
+    return __relibc_dlsym(asa, nombre);
+}
+
+int dlclose(void *asa)
+{
+    if (asa && asa == (void *)__dashos_xkb_tabla)
+        return 0;
+    return __relibc_dlclose(asa);
+}
+
+char *dlerror(void)
+{
+    if (error_dl) {
+        const char *e = error_dl;
+        error_dl = 0;
+        return (char *)e;
+    }
+    return __relibc_dlerror();
+}
