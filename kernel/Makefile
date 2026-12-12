@@ -808,6 +808,14 @@ pi5: usuario FORCE
 	$(OBJCOPY) -O binary $(ELF) $(PI5)
 	@ls -l $(PI5)
 
+# El banco de la Pi 5 (G1 de docs/GPU_NATIVA_LOOP.md): `make pi5-banco` saca target/dashos-banco.img, la imagen de
+# `pi5` con el perro guardián y el reinicio a los 120 s (opción `banco`). La arranca `tools/banco_pi5.py` por tryboot.
+PI5_BANCO := target/dashos-banco.img
+pi5-banco: usuario FORCE
+	cargo build $(CARGO_PERFIL) --features banco
+	$(OBJCOPY) -O binary $(ELF) $(PI5_BANCO)
+	@ls -l $(PI5_BANCO)
+
 # La tarjeta (o el SSD) para la Pi 5: una imagen de disco con la partición FAT de arranque (config.txt, la imagen y los
 # árboles oficiales de la Pi 5, bajados de github.com/raspberrypi/firmware; nada de eso va en git). Fuera de git.
 TARJETA_PI5 ?= $(HOME)/.cache/dashos-pi5/dashos-pi5.img
