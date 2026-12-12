@@ -38,7 +38,9 @@ vengan de código GPL. Lo que toque del kernel de DashOS (llamadas nuevas) es ge
 | Módulo abierto de NVIDIA | MIT salvo donde diga otra cosa | Fuera de la zona GPL |
 | v3d (Pi 4 y Pi 5) | GPL-2.0+ | Zona GPL, o sala limpia |
 | vc4 (pantalla de la Pi) | GPL-2.0-only | Zona GPL, o sala limpia |
-| Algunos ayudantes del núcleo (`dma-fence`, `drm_gem_shmem_helper`...) | GPL-2.0 (por comprobar uno a uno) | Zona GPL, o propios |
+| `dma-fence`, `dma-buf`, `sync_file`, `dma-fence-array/chain/unwrap` (Linux) | GPL-2.0-only | No se usan: drm-kmod los tiene reescritos en BSD |
+| `drm_managed.c` (Linux) | GPL-2.0 | No se usa: drm-kmod lo tiene en dominio público |
+| `drm_gem_shmem_helper.c` (lo pide v3d) | GPL-2.0 | Zona GPL, con v3d |
 | La capa (lo que imita el kernel) | LinuxKPI de FreeBSD (BSD-2) adaptada, y lo nuestro en MPL | Fuera de la zona GPL |
 | Mesa (v3dv, anv, radv, NVK) | MIT | Programas de usuario normales |
 | Cabeceras `include/linux/*` | GPL-2.0 | No se copian a la capa: la capa da las suyas |
@@ -47,7 +49,29 @@ Consecuencia: **AMD, Intel y NVIDIA pueden ir fuera de la zona GPL**, compatible
 drm-kmod. **Solo la Pi 5 obliga a GPL** (v3d), y su parte es pequeña. Un proceso que junte la capa (MPL) con v3d (GPL)
 se reparte como GPL: MPL-2.0 lo permite. Los ficheros de la capa siguen siendo MPL.
 
-## Cómo se monta (propuesta)
+## La base: drm-kmod y la LinuxKPI de FreeBSD
+
+Comprobado el 2026-12-12. FreeBSD lleva las gráficas de Linux con dos piezas:
+
+- **LinuxKPI** (`sys/compat/linuxkpi` de freebsd-src, BSD-2): 251 cabeceras `linux/*.h` y 33.000 líneas que imitan el
+  kernel de Linux sobre el de FreeBSD (`mtx`, `sx`, `malloc(9)`, `taskqueue`, `callout`, `bus_dma`, `vm_page`...).
+  Incluye 118 cabeceras distintas de FreeBSD.
+- **drm-kmod** (github.com/freebsd/drm-kmod): el núcleo de DRM de Linux 6.14 (MIT), el planificador, TTM, i915 y
+  amdgpu, más lo que en Linux es GPL ya reescrito: `dma-fence`, `dma-buf`, `sync_file`, `dma-resv` y compañía en BSD,
+  `drm_managed.c` en dominio público. De lo que compila, solo `drm_writeback.c` y `drm_panel_backlight_quirks.c` son
+  GPL, y son de pantalla: no hacen falta para la GPU.
+
+Así que el camino es **compilar LinuxKPI y drm-kmod casi sin tocar, sobre un "FreeBSD mínimo" propio** (MPL) que da
+lo de FreeBSD que piden (cerrojos, memoria, hilos, temporizadores, DMA, PCI, el dispositivo `/dev/dri`) con las
+llamadas de DashOS. Es lo que hace Haiku con los controladores de red de FreeBSD. Ventaja: ponerse al día con
+FreeBSD es copiar sus ficheros nuevos.
+
+- Intel A310: i915 de drm-kmod (DG2 va por i915; xe no está en drm-kmod).
+- AMD 610M: amdgpu de drm-kmod, con su firmware (comprobar que se puede repartir).
+- NVIDIA: nouveau no está en drm-kmod. Es MIT: se añade del mismo Linux 6.14, sobre la misma base.
+- Pi 5: v3d y `drm_gem_shmem_helper.c` del Linux de la misma versión que el núcleo de drm-kmod (6.14), en `gpl/`.
+
+## Cómo se monta
 
 ```
 programa (Mesa: v3dv, anv, radv)                         ← usuario normal, MIT
@@ -72,8 +96,8 @@ kernel de DashOS
   `dma_resv`, `syncobj`. Tal cual de Linux donde la licencia deje; lo GPL suelto, en la zona GPL o hecho propio.
 - **Un BO** (búfer de la GPU) es un objeto de memoria de DashOS. Su `mmap` en el programa es proyectar esa llave,
   que el controlador manda por el canal.
-- **Versión de Linux**: una LTS fija (la 6.18, por mirar), solo los ficheros que se usan, copiados con su ruta y su
-  licencia. Se pone al día de vez en cuando, toda junta.
+- **Versión de Linux**: la del núcleo de DRM de drm-kmod (hoy 6.14), para que v3d y nouveau casen con él. Solo los
+  ficheros que se usan, copiados con su ruta y su licencia. Se pone al día de vez en cuando, toda junta.
 
 ## Cómo se prueba en la Pi 5 de verdad
 
@@ -127,3 +151,7 @@ serie puesto.
   V3D, la referencia del kernel (llamadas para controladores en usuario) y POSIX.
 - Dato de jefe-dash sobre licencias, en la tabla de arriba.
 - Plan escrito. El usuario decidió las cuatro preguntas (arriba).
+- Licencias miradas fichero a fichero en Linux 6.18.67 (bajado de kernel.org, huella comprobada) y en drm-kmod
+  (5012c9fb, 2026-12-07): ver la tabla. El dato que cambia el plan: `dma-fence`, `dma-buf` y `sync_file` son
+  GPL-2.0-only en Linux, y drm-kmod los tiene en BSD. La base pasa a ser drm-kmod + LinuxKPI (sección nueva).
+  Fuentes bajadas en `~/.cache/dashos-gpu/` (fuera de git).
