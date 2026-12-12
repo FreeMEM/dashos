@@ -1461,6 +1461,8 @@ fn preguntar_dentro(programa: &str, pregunta: &Pregunta, memoria: &mut u32) -> u
         e.empezar(REGISTRO, wl_registry::req::BIND).uint(gt).texto(Some("dashos_tema_v1")).uint(1).uint(TEMA).fin();
     }
     e.empezar(ASIENTO, wl_seat::req::GET_KEYBOARD).uint(TECLADO).fin();
+    // Y el ratón (S0: todo se puede hacer con él; pruebas de uso, vuelta 26): un clic en una respuesta la da.
+    e.empezar(ASIENTO, wl_seat::req::GET_POINTER).uint(PUNTERO).fin();
     e.empezar(COMPOSITOR, wl_compositor::req::CREATE_SURFACE).uint(SUPERFICIE).fin();
     // Encima de todo (3), sin anclas (en el centro), con el teclado en exclusiva (1).
     e.empezar(CAPAS, zwlr_layer_shell_v1::req::GET_LAYER_SURFACE).uint(CAPA).uint(SUPERFICIE).uint(0).uint(3).texto(Some("guardian")).fin();
@@ -1474,6 +1476,8 @@ fn preguntar_dentro(programa: &str, pregunta: &Pregunta, memoria: &mut u32) -> u
     // guion-panel: si la ventana tiene el teclado, y se dice (tras "en pantalla", para que en la salida vaya siempre detrás
     // de la línea de su ventana): quien la conteste (el guion de las pruebas) espera a tenerlo, y no teclea en otra.
     let mut con_teclado = false;
+    // Dónde está el ratón en el diálogo (fuera, -1).
+    let (mut rx, mut ry) = (-1, -1);
     // Teclear una contraseña lleva más que una tecla: la de una tanda espera dos minutos.
     let fin = dashos::ahora_us() + if tanda { 120_000_000 } else { 30_000_000 };
     loop {
@@ -1546,6 +1550,22 @@ fn preguntar_dentro(programa: &str, pregunta: &Pregunta, memoria: &mut u32) -> u
                 con_teclado = true;
                 if vista.is_some() {
                     println!("  [guardian] ventana del sistema: tiene el teclado");
+                }
+            }
+            (PUNTERO, wl_pointer::ev::ENTER) => (rx, ry) = ((palabra(2) as i32) >> 8, (palabra(3) as i32) >> 8),
+            (PUNTERO, wl_pointer::ev::MOTION) => (rx, ry) = ((palabra(1) as i32) >> 8, (palabra(2) as i32) >> 8),
+            (PUNTERO, wl_pointer::ev::LEAVE) => (rx, ry) = (-1, -1),
+            // Un clic (el botón izquierdo, al pulsarlo) en una respuesta, la da; como las letras, no en el primer segundo
+            // (un clic que iba a otra ventana no contesta sin querer). En una tanda, no: lleva nombre y contraseña.
+            (PUNTERO, wl_pointer::ev::BUTTON) if palabra(2) == 0x110 && palabra(3) == 1 && !tanda => {
+                if !vista.is_some_and(|v| dashos::ahora_us() - v >= ESPERA_US) {
+                    println!("  [guardian] clic antes de tiempo: no cuenta");
+                    continue;
+                }
+                let sitios = sitios_respuestas(Rect::new(0, 0, ancho_d, alto_d), pregunta, &mut medio);
+                if let Some((r, _)) = respuestas(pregunta).iter().zip(sitios).find(|(_, s)| s.contiene(rx, ry)) {
+                    println!("  [guardian] clic en la respuesta {}", r.palabra);
+                    return r.da;
                 }
             }
             (TECLADO, wl_keyboard::ev::LEAVE) => {
@@ -1865,9 +1885,8 @@ fn pintar_pregunta(px: &mut [u32], ancho: i32, alto: i32, programa: &str, pregun
     // en el color primario). Si la tecla pide Mayúsculas, "Shift" ("Mayús" en castellano) va pequeño detrás de la palabra,
     // dentro del botón. Las mismas que mira el bucle de las teclas (`respuestas`).
     let fila = caja.y + caja.h - 24 - 40;
-    let mut derecha = caja.x + caja.w - 24;
     let mayus = tr(89, "Shift");
-    for r in respuestas(pregunta).iter().rev() {
+    for (r, rect) in respuestas(pregunta).iter().zip(sitios_respuestas(caja, pregunta, medio)) {
         let (con_letra, con_mayus) = match r.tecla {
             Pulsa::Letra { mayus } => (true, mayus),
             _ => (false, false),
@@ -1878,9 +1897,6 @@ fn pintar_pregunta(px: &mut [u32], ancho: i32, alto: i32, programa: &str, pregun
         let mp = medio.medir(&primera, 14);
         let mr = medio.medir(&resto, 14);
         let mm = medio.medir(mayus, 11);
-        let ancho_texto = mp.ancho + mr.ancho + if con_mayus { 6 + mm.ancho } else { 0 };
-        let ancho_resp = 24 + ancho_texto + 24;
-        let rect = Rect::new(derecha - ancho_resp, fila, ancho_resp, 40);
         l.redondeado(rect, 20, t.contenedor_primario);
         let x0 = rect.x + 24;
         // La línea base, la de siempre: la de la letra destacada (o la de la palabra, si no lleva letra).
@@ -1896,7 +1912,6 @@ fn pintar_pregunta(px: &mut [u32], ancho: i32, alto: i32, programa: &str, pregun
             let ym = fila + (40 - mm.alto()) / 2 + mm.sube;
             medio.dibujar(&mut l, x0 + mp.ancho + mr.ancho + 6, ym, mayus, 11, t.sobre_variante_superficie);
         }
-        derecha = rect.x - 8;
     }
 }
 
@@ -1910,6 +1925,30 @@ enum Pulsa {
 }
 
 /// Una respuesta de una pregunta: su palabra (del catálogo), cómo se pulsa y lo que contesta (`pf::RESPUESTA_*`).
+/// Dónde va cada respuesta de `pregunta` en el diálogo `caja`, en el orden de `respuestas`: abajo a la derecha (24 del
+/// borde), píldoras de 40 de alto, 8 entre una y otra, la última más a la derecha. Lo usan el pintado y el ratón.
+fn sitios_respuestas(caja: Rect, pregunta: &Pregunta, medio: &mut Fuente) -> alloc::vec::Vec<Rect> {
+    let fila = caja.y + caja.h - 24 - 40;
+    let mut derecha = caja.x + caja.w - 24;
+    let mayus = tr(89, "Shift");
+    let mut sitios = alloc::vec::Vec::new();
+    for r in respuestas(pregunta).iter().rev() {
+        let (con_letra, con_mayus) = match r.tecla {
+            Pulsa::Letra { mayus } => (true, mayus),
+            _ => (false, false),
+        };
+        let mut letras = r.palabra.chars();
+        let primera: String = if con_letra { letras.next().map(String::from).unwrap_or_default() } else { String::new() };
+        let resto: String = letras.collect();
+        let ancho_texto = medio.medir(&primera, 14).ancho + medio.medir(&resto, 14).ancho + if con_mayus { 6 + medio.medir(mayus, 11).ancho } else { 0 };
+        let ancho_resp = 24 + ancho_texto + 24;
+        sitios.push(Rect::new(derecha - ancho_resp, fila, ancho_resp, 40));
+        derecha -= ancho_resp + 8;
+    }
+    sitios.reverse();
+    sitios
+}
+
 /// S53 (decisión del usuario del 2026-12-10): la tecla de una letra es la primera de su palabra en el idioma de quien la
 /// lee: Mayús+Y "Yes", Mayús+A "Always", O "Only this time" y N "No" en inglés; Mayús+S "Sí" y "Siempre", E "Esta vez"
 /// y N "No" en castellano. El sí y el siempre piden Mayúsculas (una letra suelta, tecleando en otra ventana cuando sale
