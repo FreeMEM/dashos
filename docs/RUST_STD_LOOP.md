@@ -86,7 +86,7 @@ hacer sobre eso sin `fork`; las tuberías entre procesos son la parte cara. Va a
 | R3 | Ficheros, hilos y red con `std`, desde el Shell (`arranque-virt` y x86) | hecho |
 | R4 | Un programa de Rust en `SYS:Programs`, desde el lanzador | |
 | R5 | Wayland en la capa: socket de Unix falso hacia el compositor, `memfd` compartido, `dlopen` de tabla | hecho |
-| R6 | winit + softbuffer + egui: una ventana en el escritorio | hecho en x86; ARM en prueba |
+| R6 | winit + softbuffer + egui: una ventana en el escritorio | hecho |
 | R7 | WordCraft dibujando por CPU | |
 | R8 | Procesos: `posix_spawn` sobre el lanzamiento de DashOS (si cabe) | |
 
@@ -191,3 +191,7 @@ hacer sobre eso sin `fork`; las tuberías entre procesos son la parte cara. Va a
   Con este kernel, 3 cambios en 4 tics (5 vueltas, las 5 MAL). Con el kernel de `main` en el mismo árbol, una vuelta 4
   en 4 tics (bien, justo) y otra 3 en 3 tics (MAL). Está en el filo también en `main`; no depende de la llamada 58.
 - Con `CAPTURA_RUST=fichero.ppm`, el guion de QEMU guarda la pantalla tras el primer cuadro de la ventana.
+- En ARM (`make -C kernel arranque-virt`, entera, sin faltas): igual, el primer cuadro en 157 ms. Allí `stat` de
+  libxkbcommon iba a la versión de forma musl de `compat.c` (en AArch64 la `struct stat` de musl no casa con la de
+  relibc) y no veía el cajón: las bibliotecas de C que van en `libwayland-client.a` llaman ahora a las de relibc
+  (`llvm-objcopy --redefine-sym` con la misma lista que `libc.a`).
