@@ -104,7 +104,7 @@ pub fn filas(attrs: &BTreeMap<Atr, Valor>, r: Rect) -> Vec<(Rect, Que)> {
         ("barra opacidad", trf(143, "Opacity: {} %", &[&b.opacidad])),
         ("barra esquinas", trf(959, "Corners: {}", &[&if b.esquinas_rectas { tr(1046, "square") } else { tr(1047, "round") }])),
         ("global radios", trf(1048, "Radii: {}", &[&c.radios])),
-        ("global menu", trf(1049, "Menu: {}", &[&if c.menu_secciones { tr(1050, "by sections") } else { tr(1051, "in the center") }])),
+        ("global menu", trf(1049, "App menu: {}", &[&if c.menu_secciones { tr(1050, "by sections, like KDE") } else { tr(1051, "centered") }])),
         ("barra_nueva", String::from(tr(1052, "New bar"))),
         ("barra_quitar", String::from(tr(1053, "Remove bar"))),
     ];

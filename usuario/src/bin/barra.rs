@@ -607,7 +607,14 @@ fn textos_entrada(e: &Entrada) -> (String, String) {
     if e.mundo == Mundo::Archivos {
         (trf(15, "Search \"{}\" in the files", &[&e.clave]), String::from(tr(16, "Home and what is inside")))
     } else {
-        (e.nombre.clone(), e.de.clone())
+        // Qué es, no dónde está (pruebas de uso, vuelta 22: el menú decía "AmigaOS:Apps/AMines12/" y "Programs/Hangar").
+        // Los de Linux traen su descripción del `.desktop`.
+        let de = match e.mundo {
+            Mundo::Amiga => String::from(tr(72, "Amiga program")),
+            Mundo::DashOS if e.de.is_empty() || e.de.starts_with("Programs/") => String::from(tr(73, "DashOS program")),
+            _ => e.de.clone(),
+        };
+        (e.nombre.clone(), de)
     }
 }
 
