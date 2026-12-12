@@ -48,6 +48,12 @@ const char *dash_con_nombre(void);
 const char *dash_con_cajon(void);
 int32_t dash_con_info(int32_t que);
 int32_t dash_con_escribir(const char *datos, int32_t largo, int32_t errores);
+/* Para el runtime de Dash (runtime/dashos/dos.c): dash_arranque da el cajón actual del Shell y el nombre con que se
+   llamó al programa (1 si los hay, 0 sin Shell o si no caben); dash_resolver, un camino con nombre ("Home:x",
+   "Packages:TitanKaizark") por la tabla de nombres del proceso: la raíz del servicio de archivos de su capa `capa`
+   (0 la primera) y, en sub, el camino dentro de ella; -1 si no. */
+int32_t dash_arranque(char *actual, int32_t cap, char *llamada, int32_t cap_llamada);
+int32_t dash_resolver(const char *camino, int32_t capa, char *sub, int32_t cap);
 int32_t dash_con_leer(char *destino, int32_t max);
 int32_t dash_con_roto(void);
 void dash_con_salir(int32_t codigo);

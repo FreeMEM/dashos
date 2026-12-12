@@ -194,7 +194,7 @@ const MAX_DADAS: usize = 64;
 const VA_VENTANA: usize = 0x40_0000_0000;
 const VA_PROGRAMA: usize = 0x48_0000_0000;
 /// Lo más que mide un programa que se lanza desde el disco (lo que admite `proceso_crear`).
-const MAX_PROGRAMA: usize = 4 << 20;
+const MAX_PROGRAMA: usize = 32 << 20;
 /// Los números de proceso de lo que lanza `sesiones` empiezan aquí: los de `inicio` son el número del programa más 1.
 const PRIMER_PID_PROPIO: u64 = lanzables::PRIMER_PID_PROPIO;
 /// Lo que se da a cada programa que lanza (su grupo de recursos).
