@@ -183,10 +183,12 @@ impl Dash {
         let (alto, ancho) = (self.alto, self.ancho);
         let mut capa = core::mem::replace(&mut self.capa, Capa::vacia());
         let yo: &Dash = self;
+        let mut dy_pintado = 0;
         capa.pintar(c, alto, |px, alto| {
             // Al abrir: sube 16 hasta su sitio y aparece, en 250 ms con la curva expresiva (`DPopoutHost`).
             let p = dm::EXPRESIVA_ESPACIAL.en(dm::avance(abre, dashos::ahora_us(), 250));
             let dy = dm::entre(16, 0, p);
+            dy_pintado = dy;
             {
                 let mut l = Lienzo::new(&mut *px, ancho, alto, ancho as usize);
                 let tr = Rect::new(tarjeta.x, tarjeta.y + dy, tarjeta.w, tarjeta.h);
@@ -201,6 +203,11 @@ impl Dash {
             crate::avisos_vista::desvanecer_pub(px, ancho, alto, Rect::new(0, 0, ancho, alto), p.min(1.0));
         });
         self.capa = capa;
+        // Las zonas, en su sitio final: pintadas durante la subida de la animación, salían hasta 16 más abajo, y lo
+        // que se decía para las pruebas (en `configurar`, en el primer cuadro) caía en el borde de la zona de verdad.
+        for z in zonas.iter_mut() {
+            z.0.y -= dy_pintado;
+        }
         self.zonas = zonas;
     }
 
