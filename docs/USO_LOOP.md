@@ -380,3 +380,19 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
   - El menú de apagar no tiene cómo volver a los mosaicos (solo Esc, que cierra el panel).
   - "Running programs" sale como "aún no" (en DMS, los programas abiertos). La disposición es la de shiva: va solo en
     su fila, con el lápiz encima.
+- 2026-12-12, vuelta 20 (rama uso-20): Ajustes, categoría a categoría (las 17), a 2560x1440 en oscuro.
+  - Arreglado: "settings" en el lanzador no encontraba Ajustes (buscaba en los archivos y abría el explorador). Ahora
+    Ajustes está en el lanzador ("Settings"; también por "ajustes", "preferences", "configuración"...) y abre
+    Apariencia por el canal "centro" de la barra; con su prueba en `lanzador_lista.rs`.
+  - Arreglado: Permisos y Seguridad enseñaban nombres internos ("caja-linux · maquinas", "service maquinas · done").
+    Ahora, el nombre visible del programa y la frase del permiso de `permisos_texto` ("Linux box · start virtual
+    machines (the Linux box)"); el catálogo de Ajustes lleva esas frases (`permisos_texto.rs` en `programas.txt`).
+  - Arreglado: Acerca de ponía la coma decimal con el sistema en inglés ("1017,2 MB") y "caja-linux" entre los que
+    más memoria gastan. Ahora, el separador del idioma y "Linux box" / "Amiga box".
+  - Arreglado: Avisos decía "top-center" (el nombre del fichero) y Ventanas "1/3, 1/2 y 2/3" (en castellano). Ahora,
+    "top center" y "1/3, 1/2 and 2/3", traducidos en el catálogo.
+  Visto, sin arreglar:
+  - Apariencia: los fondos salen como una lista de nombres ("Wallpaper: zafiro-amanecer.png"), sin miniaturas; el
+    acento negro (mono) casi no se ve sobre el fondo oscuro.
+  - Monitor del sistema: los procesos con su nombre interno (centro, fondo, explorador, workbench...).
+  - Discos: solo el del sistema (115 MB), no Home: ni Work:.

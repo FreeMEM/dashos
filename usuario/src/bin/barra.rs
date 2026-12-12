@@ -1076,6 +1076,7 @@ fn listar(c: &mut Cliente, iconos: &mut alloc::collections::BTreeMap<String, Opt
     let mut entradas: Vec<Entrada> = programas.iter().map(|p| Entrada::dashos(p)).collect();
     // Pruebas de uso, vuelta 13: el explorador tampoco está en `Programs/` (va siempre en marcha).
     entradas.push(Entrada::explorador(tr(70, "Files")));
+    entradas.push(Entrada::ajustes(tr(71, "Settings")));
     for (camino, leer) in [
         ("Menu/Amiga", lanzador_lista::de_amiga as fn(&str) -> Vec<Entrada>),
         ("Menu/Linux", lanzador_lista::de_linux),
@@ -2128,6 +2129,7 @@ fn principal() -> u64 {
             alternar(c, b, bs, la, configurado, fuente, medio);
             match e.mundo {
                 Mundo::DashOS if e.es_explorador() => println!("  [barra] abre el explorador: {}", abrir_explorador(c)),
+                Mundo::DashOS if e.es_ajustes() => println!("  [barra] abre Ajustes: {}", dashos::canal_escribir(CENTRO, b"abrir apariencia", &[])),
                 Mundo::DashOS => {
                     let (estado, pid) = lanzar(c, &e.clave);
                     println!("  [barra] lanza Programs/{}: {} (proceso {})", e.clave, estado, pid);
@@ -2627,6 +2629,7 @@ fn principal() -> u64 {
                                     let e = t.entrada();
                                     let r = match e.mundo {
                                         Mundo::DashOS if e.es_explorador() => abrir_explorador(&mut c),
+                                        Mundo::DashOS if e.es_ajustes() => dashos::canal_escribir(CENTRO, b"abrir apariencia", &[]) as i32,
                                         Mundo::DashOS => lanzar(&mut c, &e.clave).0,
                                         Mundo::Amiga => lanzar_caja(&mut c, s::LANZAR_AMIGA, &e.clave),
                                         Mundo::Linux => lanzar_caja(&mut c, s::LANZAR_LINUX, &e.clave),

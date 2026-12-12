@@ -127,6 +127,10 @@ impl Categoria {
 pub const EXPLORADOR: &str = "explorador";
 /// Lo que también lo encuentra, se busque en el idioma que se busque.
 const CLAVES_EXPLORADOR: &str = "explorador files archivos";
+/// La clave de Ajustes (el centro de control, que no está en Programs/; lo abre la barra por su canal "centro").
+pub const AJUSTES: &str = "centro";
+/// Lo que también encuentra Ajustes (pruebas de uso, vuelta 20: "settings" buscaba en los archivos).
+const CLAVES_AJUSTES: &str = "settings ajustes preferences preferencias configuration configuración control";
 
 /// Una sección del menú por secciones: los favoritos (los fijados del dock), todos, una categoría o un mundo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -178,6 +182,21 @@ impl Entrada {
     /// Si es el explorador (se abre con `BUSCAR_ARCHIVOS`, no con `LANZAR`).
     pub fn es_explorador(&self) -> bool {
         self.mundo == Mundo::DashOS && self.clave == EXPLORADOR
+    }
+
+    /// Ajustes, con su nombre en el idioma de quien está delante.
+    pub fn ajustes(nombre: &str) -> Entrada {
+        Entrada {
+            nombre: String::from(nombre),
+            mundo: Mundo::DashOS,
+            clave: String::from(AJUSTES),
+            de: String::new(),
+            categoria: Categoria::Sistema,
+        }
+    }
+
+    pub fn es_ajustes(&self) -> bool {
+        self.mundo == Mundo::DashOS && self.clave == AJUSTES && self.de.is_empty()
     }
 
     pub fn dashos(nombre: &str) -> Entrada {
@@ -385,6 +404,7 @@ impl Lista {
             .map(|p| match p.mundo {
                 Mundo::Linux => p.clave.to_lowercase(),
                 _ if p.es_explorador() => String::from(CLAVES_EXPLORADOR),
+                _ if p.es_ajustes() => String::from(CLAVES_AJUSTES),
                 _ => String::new(),
             })
             .collect();
@@ -706,6 +726,24 @@ mod pruebas {
         // Las demás entradas de DashOS no son el explorador.
         assert!(!Entrada::dashos("Hangar").es_explorador());
         assert!(!Entrada::dashos("explorador2").es_explorador());
+    }
+
+    #[test]
+    fn ajustes_sale_por_su_nombre_y_sus_claves() {
+        let mut l = Lista::default();
+        let mut v = de_linux("foot\tFoot\tTerminal\tSystem;TerminalEmulator;\n");
+        v.push(Entrada::ajustes("Settings"));
+        v.push(Entrada::explorador("Files"));
+        l.poner(v, 8);
+        for b in ["sett", "ajustes", "preferences", "configuración"] {
+            l.busca = String::from(b);
+            l.filtrar();
+            let e = l.elegido().unwrap();
+            assert!(e.es_ajustes(), "{b}");
+            assert_eq!(e.nombre, "Settings");
+        }
+        // Un programa de Programs/ que se llamara "centro" no es Ajustes.
+        assert!(!Entrada::dashos("centro").es_ajustes());
     }
 
     #[test]

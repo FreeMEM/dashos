@@ -410,7 +410,12 @@ fn registro() -> Vec<String> {
                 s::PROTEGIDO => String::from(tr(18, "denied")),
                 e => trf(19, "error {}", &[&e]),
             };
-            lineas.push(alloc::format!("{} · {} {} · {}", texto(&e[8..24]), accion, texto(&e[24..40]), como).replace('|', "¦"));
+            // En llano (pruebas de uso, vuelta 20: salía "caja-linux · service maquinas · done"): el programa con su
+            // nombre visible y, en un servicio, la frase de su permiso.
+            let (quien, que) = (texto(&e[8..24]), texto(&e[24..40]));
+            let quien = kit::textos::nombre_de_sonido(&quien);
+            let hecho = if tipo == s::R_SERVICIO { alloc::format!("{}", dashos::permisos_texto::frase(&que).traducida(tr)) } else { alloc::format!("{} {}", accion, que) };
+            lineas.push(alloc::format!("{} · {} · {}", quien, hecho, como).replace('|', "¦"));
         }
         desde += van as u64;
         if desde as usize >= total {
@@ -1890,7 +1895,7 @@ fn acerca() -> Vec<String> {
     let (total, libres, nucleo, monton, arranque) = (c(5), c(6), c(7), c(12), c(13));
     if total > 0 && libres <= total {
         let mb = |paginas: u64| paginas * 4096 * 10 / (1 << 20);
-        let d = |x: u64| alloc::format!("{},{}", x / 10, x % 10);
+        let d = |x: u64| alloc::format!("{}{}{}", x / 10, kit::textos::decimal(), x % 10);
         l.push(trf(59, "Memory in use: {} MB of {} MB (kernel, {} MB, and its heap, {} MB; {} MB were already reserved at boot)",
             &[&d(mb(total - libres)), &(mb(total) / 10), &d(nucleo * 10 / (1 << 20)), &d(mb(monton)), &d(mb(arranque))]));
     }
@@ -1915,9 +1920,9 @@ fn acerca() -> Vec<String> {
         }
     }
     gasto.sort_by(|a, b| b.1.cmp(&a.1));
-    let mb = |b: u64| { let d = b * 10 / (1 << 20); alloc::format!("{},{} MB", d / 10, d % 10) };
+    let mb = |b: u64| { let d = b * 10 / (1 << 20); alloc::format!("{}{}{} MB", d / 10, kit::textos::decimal(), d % 10) };
     if !gasto.is_empty() {
-        let tres: Vec<String> = gasto.iter().take(3).map(|(n, b)| alloc::format!("{} {}", n, mb(*b))).collect();
+        let tres: Vec<String> = gasto.iter().take(3).map(|(n, b)| alloc::format!("{} {}", kit::textos::nombre_de_sonido(n), mb(*b))).collect();
         l.push(trf(60, "Top memory users: {}", &[&tres.join(", ")]));
         let todo: Vec<String> = gasto.iter().map(|(n, b)| alloc::format!("{} {}", n, mb(*b))).collect();
         let suma: u64 = gasto.iter().map(|g| g.1).sum();
@@ -2073,6 +2078,16 @@ const ANCHOS_VENTANAS: [(&str, &str); 4] = [
     ("333,500,667,1000", "1/3, 1/2, 2/3 y entera"),
 ];
 
+/// Cómo se dicen los anchos `k` de `ANCHOS_VENTANAS`, en el idioma de quien está delante.
+fn anchos_visibles(k: usize) -> &'static str {
+    match k {
+        0 => tr(1189, "1/3, 1/2 and 2/3"),
+        1 => tr(1190, "1/2 and full"),
+        2 => tr(1191, "1/4, 1/2 and 3/4"),
+        _ => tr(1192, "1/3, 1/2, 2/3 and full"),
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct AjVentanas {
     /// Bit n-1: en el espacio n, las nuevas entran en la tira.
@@ -2132,7 +2147,7 @@ fn filas_ventanas(a: &AjVentanas) -> Vec<(Option<usize>, String)> {
     }
     v.push(cab(tr(990, "The strip")));
     v.push((Some(10), trf(991, "Gap between windows: {}", &[&alloc::format!("{} px", a.hueco)])));
-    v.push((Some(11), trf(992, "Super+R widths: {}", &[&ANCHOS_VENTANAS[a.anchos.min(ANCHOS_VENTANAS.len() - 1)].1])));
+    v.push((Some(11), trf(992, "Super+R widths: {}", &[&anchos_visibles(a.anchos.min(ANCHOS_VENTANAS.len() - 1))])));
     v.push(cab(tr(993, "Dragging")));
     v.push((Some(12), trf(994, "Show where the window will land: {}", &[&si_no(a.guias)])));
     v
@@ -3287,7 +3302,12 @@ fn filas(lista: &[(String, String)]) -> String {
     if lista.is_empty() {
         return String::from(tr(84, "No program has been granted permissions"));
     }
-    let f: Vec<String> = lista.iter().map(|(p, s)| alloc::format!("{} · {}", p, s).replace('|', "¦")).collect();
+    // En llano (pruebas de uso, vuelta 20: salía "caja-linux · maquinas"): el programa con su nombre visible y la frase
+    // del permiso ("Linux box · start virtual machines (the Linux box)").
+    let f: Vec<String> = lista
+        .iter()
+        .map(|(p, s)| alloc::format!("{} · {}", kit::textos::nombre_de_sonido(p), dashos::permisos_texto::frase(s).traducida(tr)).replace('|', "¦"))
+        .collect();
     f.join("|")
 }
 
@@ -3364,6 +3384,19 @@ fn usar_cc(r: &cc_rejilla::Rejilla, guardar: bool) -> String {
 }
 
 /// Los ajustes de los avisos en uso. `Err` con el porqué si no valen (y entonces, los de serie).
+/// Dónde salen los avisos, como se dice (el nombre del fichero es "top-center").
+fn posicion_visible(p: avisos_ajustes::Posicion) -> &'static str {
+    use avisos_ajustes::Posicion as P;
+    match p {
+        P::ArribaDerecha => tr(1183, "top right"),
+        P::ArribaIzquierda => tr(1184, "top left"),
+        P::ArribaCentro => tr(1185, "top center"),
+        P::AbajoDerecha => tr(1186, "bottom right"),
+        P::AbajoIzquierda => tr(1187, "bottom left"),
+        P::AbajoCentro => tr(1188, "bottom center"),
+    }
+}
+
 fn leer_ajustes_avisos() -> Result<avisos_ajustes::Ajustes, String> {
     let bytes = match leer_ajuste(FICHERO_AVISOS) {
         Ok(b) => b,
@@ -3478,7 +3511,7 @@ fn lineas_avisos(a: &avisos_ajustes::Ajustes) -> Vec<String> {
         None => String::from(tr(211, "no schedule")),
     };
     alloc::vec![
-        trf(212, "Where they appear: {}", &[&a.posicion.nombre()]),
+        trf(212, "Where they appear: {}", &[&posicion_visible(a.posicion)]),
         trf(213, "Animation: {} ms", &[&a.animacion_ms]),
         trf(214, "Time for normal notifications: {}", &[&tiempo(a.tiempos_ms[1])]),
         trf(215, "Time for urgent ones: {}", &[&tiempo(a.tiempos_ms[2])]),
