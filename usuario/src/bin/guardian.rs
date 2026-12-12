@@ -3357,6 +3357,11 @@ fn pantalla_dentro(usuaria: Option<&str>, memoria: &mut u32) -> Option<String> {
             let primera = entera;
             // Las zonas: entera, o lo de en medio (si cambió) y las de más (el reloj, el estado, los avisos).
             let mut zonas = core::mem::take(&mut extras);
+            // Sin contraseña (comprobada, mala, borrada o a otra persona), el ojo vuelve a cerrarse: la siguiente no
+            // sale a la vista sin pedirlo.
+            if p.clave.is_empty() {
+                p.ver_clave = false;
+            }
             if entera {
                 zonas = alloc::vec![Rect::new(0, 0, ancho, alto)];
             } else if repintar {
@@ -3395,6 +3400,9 @@ fn pantalla_dentro(usuaria: Option<&str>, memoria: &mut u32) -> Option<String> {
                 if p.modo == Modo::Lista {
                     println!("  [guardian] la lista en ({}, {}), filas de {}", ancho / 2, Pantalla::arriba(ancho, alto) + 40 + (ALTO_FILA - 8) / 2, ALTO_FILA);
                 }
+                // Para las pruebas del ojo: dónde está (solo se ve con algo tecleado en la contraseña).
+                let o = boton_ojo(&bv::disponer(ancho, alto));
+                println!("  [guardian] el ojo en ({}, {})", o.x + o.w / 2, o.y + o.h / 2);
             }
             (CERROJO, ext_session_lock_v1::ev::LOCKED) => println!("  [guardian] sesión bloqueada"),
             (TEMA, wayland::tablas::dashos_tema_v1::ev::TEMA) => {
@@ -3534,6 +3542,8 @@ fn pantalla_dentro(usuaria: Option<&str>, memoria: &mut u32) -> Option<String> {
                     Some(Pulsado::Ojo) => {
                         p.ver_clave = !p.ver_clave;
                         repintar = true;
+                        // Solo si se ve o no; nunca lo tecleado.
+                        println!("  [guardian] el ojo: la contraseña {}", if p.ver_clave { "a la vista" } else { "en puntos" });
                     }
                     None => {}
                 }
