@@ -1,0 +1,53 @@
+diff -ruN a/drivers/gpu/drm/drm_gem_shmem_helper.c b/drivers/gpu/drm/drm_gem_shmem_helper.c
+--- a/drivers/gpu/drm/drm_gem_shmem_helper.c
++++ b/drivers/gpu/drm/drm_gem_shmem_helper.c
+@@ -90,6 +90,7 @@
+ 
+ 	INIT_LIST_HEAD(&shmem->madv_list);
+ 
++#ifdef __linux__	/* DashOS: sin shmem de Linux; las páginas las da drm_gem_get_pages de la plataforma */
+ 	if (!private) {
+ 		/*
+ 		 * Our buffers are kept pinned, so allocating them
+@@ -101,6 +102,7 @@
+ 		mapping_set_gfp_mask(obj->filp->f_mapping, GFP_HIGHUSER |
+ 				     __GFP_RETRY_MAYFAIL | __GFP_NOWARN);
+ 	}
++#endif
+ 
+ 	return shmem;
+ 
+@@ -480,7 +482,9 @@
+ 
+ 	shmem->madv = -1;
+ 
++#ifdef __linux__	/* DashOS: los procesos no ven el BO por una proyección del kernel */
+ 	drm_vma_node_unmap(&obj->vma_node, dev->anon_inode->i_mapping);
++#endif
+ 	drm_gem_free_mmap_offset(obj);
+ 
+ 	/* Our goal here is to return as much of the memory as
+@@ -488,9 +492,11 @@
+ 	 * To do this we must instruct the shmfs to drop all of its
+ 	 * backing pages, *now*.
+ 	 */
++#ifdef __linux__	/* DashOS: drm_gem_shmem_put_pages ya devolvió las páginas */
+ 	shmem_truncate_range(file_inode(obj->filp), 0, (loff_t)-1);
+ 
+ 	invalidate_mapping_pages(file_inode(obj->filp)->i_mapping, 0, (loff_t)-1);
++#endif
+ }
+ EXPORT_SYMBOL(drm_gem_shmem_purge);
+ 
+diff -ruN a/drivers/gpu/drm/v3d/v3d_gemfs.c b/drivers/gpu/drm/v3d/v3d_gemfs.c
+--- a/drivers/gpu/drm/v3d/v3d_gemfs.c
++++ b/drivers/gpu/drm/v3d/v3d_gemfs.c
+@@ -45,6 +45,8 @@
+ 
+ void v3d_gemfs_fini(struct v3d_dev *v3d)
+ {
++#ifdef __linux__	/* DashOS: no hay gemfs (v3d_gemfs_init lo deja a NULL) */
+ 	if (v3d->gemfs)
+ 		kern_unmount(v3d->gemfs);
++#endif
+ }
