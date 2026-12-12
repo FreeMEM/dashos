@@ -614,3 +614,89 @@ pub fn texto_seleccion(nombres: &[&str], bytes: u64, carpetas: usize) -> String 
         n => crate::trf(135, "{} items selected ({} not counting folders)", &[&n, &tamano(bytes)]),
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Una línea de texto que se edita (el camino, la búsqueda, los nombres).
+
+#[derive(Clone, Default)]
+pub struct Linea {
+    pub texto: String,
+    /// Donde está el cursor (en bytes) y, si hay, desde dónde está marcado.
+    pub cursor: usize,
+    pub marca: Option<usize>,
+}
+
+impl Linea {
+    pub fn con(t: &str) -> Self {
+        Linea { texto: String::from(t), cursor: t.len(), marca: Some(0) }
+    }
+
+    pub fn marcado(&self) -> (usize, usize) {
+        match self.marca {
+            Some(m) => (m.min(self.cursor), m.max(self.cursor)),
+            None => (self.cursor, self.cursor),
+        }
+    }
+
+    pub fn quitar_marcado(&mut self) -> bool {
+        let (x, y) = self.marcado();
+        self.marca = None;
+        if x == y {
+            return false;
+        }
+        self.texto.replace_range(x..y, "");
+        self.cursor = x;
+        true
+    }
+
+    pub fn anterior(&self, i: usize) -> usize {
+        self.texto[..i].char_indices().last().map_or(0, |x| x.0)
+    }
+
+    pub fn siguiente(&self, i: usize) -> usize {
+        self.texto[i..].chars().next().map_or(i, |c| i + c.len_utf8())
+    }
+
+    pub fn todo(&mut self) {
+        self.marca = Some(0);
+        self.cursor = self.texto.len();
+    }
+
+    /// Lo que se copia: lo marcado, o todo si no hay nada marcado (vacío: nada).
+    pub fn copia(&self) -> Option<String> {
+        let (x, y) = self.marcado();
+        let t = if x == y { &self.texto[..] } else { &self.texto[x..y] };
+        (!t.is_empty()).then(|| String::from(t))
+    }
+
+    /// Cortar: lo marcado, o todo; y lo quita.
+    pub fn cortar(&mut self) -> Option<String> {
+        let t = self.copia()?;
+        if self.marca.is_none_or(|m| m == self.cursor) {
+            self.todo();
+        }
+        self.quitar_marcado();
+        Some(t)
+    }
+
+    /// Pegar en el cursor (en lugar de lo marcado): los saltos de línea y tabuladores pasan a espacios, las demás letras
+    /// de control se quitan, y lo que no cabe en los 200 bytes de la línea se queda fuera. Verdad si cambió algo.
+    pub fn pegar(&mut self, t: &str) -> bool {
+        let quitado = self.quitar_marcado();
+        let mut puesto = false;
+        for c in t.chars() {
+            let c = match c {
+                '\n' | '\r' | '\t' => ' ',
+                c if c.is_control() => continue,
+                c => c,
+            };
+            if self.texto.len() + c.len_utf8() > 200 {
+                break;
+            }
+            self.texto.insert(self.cursor, c);
+            self.cursor += c.len_utf8();
+            puesto = true;
+        }
+        quitado || puesto
+    }
+}

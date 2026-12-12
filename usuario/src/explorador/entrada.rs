@@ -23,7 +23,7 @@ pub fn bucle(app: &mut App) -> u64 {
             }
         }
         let ocupado = !app.trabajos.is_empty() || app.ventanas.iter().any(|v| v.pestanas.iter().any(|p| p.busca.as_ref().is_some_and(|b| !b.acabada)));
-        let plazo = if ocupado { 1_000 } else { 200_000 };
+        let plazo = if ocupado { 1_000 } else if app.pp.ocupado() { 20_000 } else { 200_000 };
         let ev = match app.c.evento_plazo(plazo) {
             Err(()) => {
                 println!("  [explorador] se cortó la conexión con el compositor");
@@ -49,6 +49,9 @@ pub fn bucle(app: &mut App) -> u64 {
         }
         if let Some((o, orden, cuerpo)) = ev {
             evento(app, o, orden, &cuerpo);
+        }
+        if let Some(datos) = app.pp.mover() {
+            pegado(app, &String::from_utf8_lossy(&datos));
         }
         if ocupado {
             app.trabajar();
@@ -130,7 +133,77 @@ fn atender_pedido(app: &mut App, m: &[u8], marca: u64) {
     }
 }
 
+/// Lo pegado (del portapapeles de Wayland): a la línea que tenía el teclado cuando se pidió, si sigue ahí.
+fn pegado(app: &mut App, texto: &str) {
+    let sup = core::mem::take(&mut app.pegar_en);
+    let Some(k) = app.ventana_de(sup) else { return };
+    let v = &mut app.ventanas[k];
+    let (cambio, buscar) = match &mut v.dialogo {
+        Some(Dialogo::Nombre { linea, error, .. }) => {
+            *error = None;
+            (linea.pegar(texto), false)
+        }
+        Some(Dialogo::Propiedades { i, .. }) => (i.pegar(texto), false),
+        Some(_) => return,
+        None if v.foco != Foco::Contenido => (v.linea.pegar(texto), v.foco == Foco::Buscar),
+        None => return,
+    };
+    println!("  [explorador] pegado: {} letras", texto.chars().count());
+    if cambio && buscar {
+        app.buscar(k);
+    } else if cambio {
+        app.presentar(k);
+    }
+}
+
+/// Ctrl+C, Ctrl+X o Ctrl+V en una línea de texto (el camino, la búsqueda, un nombre): con el portapapeles de Wayland.
+/// Verdad si era uno de ellos.
+fn atajo_de_linea(app: &mut App, k: usize, codigo: u32) -> bool {
+    let sup = app.ventanas[k].sup;
+    let v = &mut app.ventanas[k];
+    let linea = match &mut v.dialogo {
+        Some(Dialogo::Nombre { linea, .. }) => linea,
+        _ => &mut v.linea,
+    };
+    let mut e = Escritor::new();
+    match codigo {
+        K_C | K_X => {
+            let t = if codigo == K_C { linea.copia() } else { linea.cortar() };
+            if let Some(t) = t {
+                println!("  [explorador] al portapapeles: {} letras", t.chars().count());
+                app.pp.copiar(&mut e, false, t, app.serie_tecla);
+            }
+            if codigo == K_X {
+                if app.ventanas[k].foco == Foco::Buscar && app.ventanas[k].dialogo.is_none() {
+                    app.buscar(k);
+                } else {
+                    app.presentar(k);
+                }
+            }
+        }
+        K_V => {
+            if app.pp.pegar(&mut e, false) {
+                app.pegar_en = sup;
+                println!("  [explorador] pide lo del portapapeles");
+            }
+        }
+        _ => return false,
+    }
+    if !e.bytes.is_empty() {
+        app.c.mandar(&e);
+    }
+    true
+}
+
 fn evento(app: &mut App, o: u32, orden: u16, cuerpo: &[u8]) {
+    let mut e = Escritor::new();
+    let del_pp = app.pp.evento(&mut e, o, orden, cuerpo, &mut || app.c.juntador.tomar_llave());
+    if !e.bytes.is_empty() {
+        app.c.mandar(&e);
+    }
+    if del_pp {
+        return;
+    }
     let palabra = |i: usize| cuerpo.get(4 * i..4 * i + 4).map_or(0, |p| u32::from_le_bytes(p.try_into().unwrap()));
     match (o, orden) {
         (XDG, xdg_wm_base::ev::PING) => {
@@ -169,6 +242,7 @@ fn evento(app: &mut App, o: u32, orden: u16, cuerpo: &[u8]) {
         }
         (TECLADO, wl_keyboard::ev::KEY) => {
             let (codigo, pulsada) = (palabra(2), palabra(3) == 1);
+            app.serie_tecla = palabra(0);
             match codigo {
                 K_CTRL | K_CTRL_D => app.ctrl = pulsada,
                 K_MAYUS | K_MAYUS_D => app.mayus = pulsada,
@@ -669,9 +743,23 @@ fn teclas_propiedades(app: &mut App, k: usize, codigo: u32, pulsada: bool) {
             return;
         }
         let cambio = i.tecla(codigo, pulsada);
+        // Copiar y pegar en sus campos (el nombre, el comentario), con el portapapeles de Wayland.
+        let (pegar, copia) = (i.quiere_pegar(), i.quiere_copiar());
         let que = i.arbol.leer(*marca, atr::TEXTO).map(Valor::texto).unwrap_or_default();
         if !que.is_empty() {
             i.arbol.poner(*marca, atr::TEXTO, Valor::Texto(String::new()));
+        }
+        let mut e = Escritor::new();
+        if pegar && app.pp.pegar(&mut e, false) {
+            app.pegar_en = app.ventanas[k].sup;
+            println!("  [explorador] pide lo del portapapeles");
+        }
+        if let Some(t) = copia {
+            println!("  [explorador] al portapapeles: {} letras", t.chars().count());
+            app.pp.copiar(&mut e, false, t, app.serie_tecla);
+        }
+        if !e.bytes.is_empty() {
+            app.c.mandar(&e);
         }
         match que.as_str() {
             "cancelar" => app.boton_dialogo(k, 0),
@@ -691,6 +779,10 @@ fn tecla(app: &mut App, k: usize, codigo: u32, t: Option<Tecla>) {
             (K_INTRO, _) => app.boton_dialogo(k, 1),
             (_, Some(t)) => {
                 match &mut app.ventanas[k].dialogo {
+                    Some(Dialogo::Nombre { .. }) if ctrl && matches!(codigo, K_C | K_X | K_V) => {
+                        atajo_de_linea(app, k, codigo);
+                        return;
+                    }
                     Some(Dialogo::Nombre { linea, error, .. }) => {
                         if ctrl && codigo == K_A {
                             linea.todo();
@@ -771,6 +863,9 @@ fn tecla(app: &mut App, k: usize, codigo: u32, t: Option<Tecla>) {
             (K_A, _) if ctrl => {
                 app.ventanas[k].linea.todo();
                 app.presentar(k);
+            }
+            (K_C | K_X | K_V, _) if ctrl => {
+                atajo_de_linea(app, k, codigo);
             }
             (K_L, _) if ctrl => {
                 let v = &mut app.ventanas[k];
