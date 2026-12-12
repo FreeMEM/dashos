@@ -1381,6 +1381,9 @@ pub enum Hijo {
     /// S55: una fila que baja a la línea siguiente lo que no cabe; con `al_final`, pegada a la derecha (una barra de
     /// botones). Como en una fila, su primer hijo puede ser una `Marca`.
     Flujo { al_final: bool, hijos: Vec<Hijo> },
+    /// Lo de dentro, con al menos el ancho que pide el objeto (aunque esté oculto): una columna que no cambia de ancho
+    /// al enseñar u ocultar ese objeto (la ficha de Hangar con su desplegable "Where"; pruebas de uso, vuelta 18).
+    Minimo(Obj, alloc::boxed::Box<Hijo>),
 }
 
 /// S55: lo que no cambia de un grupo que se desplaza entre colocar y colocar: cuánto se desplazó.
@@ -1737,6 +1740,14 @@ impl Interfaz {
                 todos.extend(objs);
                 (Nodo::Marco { relleno: crate::cajas::Recuadro::relleno(), arriba: m.min.1, ancho: m.min.0, hijo: alloc::boxed::Box::new(n) }, todos)
             }
+            Hijo::Minimo(o, hijo) => {
+                let ancho = self.arbol.objeto(*o).map_or(0, |obj| obj.clase.medida(&obj.attrs, &mut self.ctx).min.0);
+                let (n, objs) = self.nodo(hijo, flujo);
+                // Un marco sin borde: su hoja (la primera) no es de nadie.
+                let mut todos = alloc::vec![None];
+                todos.extend(objs);
+                (Nodo::Marco { relleno: 0, arriba: 0, ancho, hijo: alloc::boxed::Box::new(n) }, todos)
+            }
         }
     }
 
@@ -1765,6 +1776,7 @@ impl Interfaz {
                 }
                 self.marcar_dentro(hijo, padre, out);
             }
+            Hijo::Minimo(_, hijo) => self.marcar_dentro(hijo, padre, out),
             Hijo::Espacio(_) => {}
         }
     }
@@ -1776,7 +1788,7 @@ impl Interfaz {
             Hijo::Obj(o) => de(o).is_some_and(|(marca, oculto)| marca || oculto),
             Hijo::Fila(hs) | Hijo::Columna(hs) | Hijo::Flujo { hijos: hs, .. } => matches!(hs.first(), Some(Hijo::Obj(o)) if de(o) == Some((true, true))),
             Hijo::Desplazar(o, _) | Hijo::Recuadro(o, _) => de(o).is_some_and(|(_, oculto)| oculto),
-            Hijo::Espacio(_) => false,
+            Hijo::Espacio(_) | Hijo::Minimo(..) => false,
         }
     }
 
@@ -3396,6 +3408,28 @@ mod pruebas_ocultar {
     extern crate std;
     use super::*;
     use alloc::vec;
+
+    /// `Hijo::Minimo`: la columna de la derecha mide lo mismo con su objeto ancho a la vista que oculto, y la lista de
+    /// la izquierda no cambia de ancho (la ficha de Hangar).
+    #[test]
+    fn minimo_aunque_este_oculto() {
+        let mut a = Arbol::new();
+        let lista = a.crear(Lista, &[(atr::OPCIONES, Valor::Texto("uno|dos".into())), (atr::ELASTICO, Valor::Bool(true))]);
+        let corto = a.crear(Texto, &[(atr::TEXTO, Valor::Texto("x".into()))]);
+        let ancho = a.crear(Texto, &[(atr::TEXTO, Valor::Texto("un texto bastante largo que pide su sitio".into()))]);
+        let raiz = Hijo::Fila(vec![
+            Hijo::Obj(lista),
+            Hijo::Minimo(ancho, alloc::boxed::Box::new(Hijo::Columna(vec![Hijo::Obj(corto), Hijo::Obj(ancho)]))),
+        ]);
+        let mut i = Interfaz::new(a, raiz, Tema::CLARO);
+        i.colocar(Rect::new(0, 0, 800, 300));
+        let w = i.sitios[&lista].w;
+        i.arbol.poner(ancho, atr::OCULTO, Valor::Bool(true));
+        i.colocar(Rect::new(0, 0, 800, 300));
+        assert!(!i.sitios.contains_key(&ancho));
+        assert_eq!(i.sitios[&lista].w, w, "la lista no cambia de ancho");
+        assert!(i.sitios[&corto].x > i.sitios[&lista].x + i.sitios[&lista].w);
+    }
 
     /// Lo oculto (`atr::OCULTO`) no se coloca ni ocupa sitio, y vuelve al enseñarlo; un grupo, por su marca.
     #[test]
