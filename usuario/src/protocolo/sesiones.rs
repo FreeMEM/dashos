@@ -234,6 +234,10 @@ pub const MAX_CAMINO_AMIGA: usize = 200;
 /// root): la de delante, o la que entra en el de largo 0. Su número (u32), si la caja tiene su `Home:` (u8, 1 si la caja
 /// es suya), lo que mide su nombre de cuenta (u8, hasta 16) y el nombre. El agente del invitado lo abre con su usuario
 /// de Linux (su nombre en minúsculas, con su número).
+/// Lo más que mide un programa de DashOS que se lanza (`sesiones`, el Shell, FKey): lo más que mide un objeto de
+/// memoria (`memoria_crear`, 16 MB), donde va para `proceso_crear`. Antes 4 MB; los de Rust con std y egui, estáticos,
+/// pasan de eso (R6 de docs/RUST_STD_LOOP.md).
+pub const MAX_PROGRAMA: usize = 16 << 20;
 pub const LANZAR_LINUX: u32 = 34;
 pub const MAX_PROGRAMA_LINUX: usize = 64;
 /// Todo es una caja, tarea 3: de la barra, el dock, el Workbench o el explorador (`LANZADORES`), los programas instalados

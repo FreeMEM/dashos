@@ -60,7 +60,7 @@ const VENTANAS: u32 = 3;
 const VA_PROGRAMA: usize = 0x48_0000_0000;
 const VA_PIXELES: [usize; 2] = [0x50_0000_0000, 0x54_0000_0000];
 /// Lo más que mide un programa (lo que admite `sesiones`).
-const MAX_PROGRAMA: usize = 4 << 20;
+const MAX_PROGRAMA: usize = ps::MAX_PROGRAMA;
 /// Los programas que se guardan ya leídos (un guion que llama cien veces a `Echo` no lo lee cien veces).
 const MAX_GUARDADOS: usize = 8;
 /// Lo más que se lee de un fichero de entrada (`<fichero`).
