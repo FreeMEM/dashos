@@ -3,7 +3,9 @@
 la Pi, que se maneja por SSH; lo que escribe sale por el serie. La Pi vuelve sola a su Linux: tryboot vale para un
 arranque y la imagen `make -C kernel pi5-banco` reinicia a los 120 s (o vence su perro guardián si se cuelga).
 
-    tools/banco_pi5.py preparar IMAGEN     copia la imagen y escribe tryboot.txt; no reinicia
+    tools/banco_pi5.py preparar IMAGEN [--vivo SISTEMA]
+                                           copia la imagen (y el sistema en memoria, vivo.img, que el firmware deja
+                                           en 0x10000000) y escribe tryboot.txt; no reinicia
     tools/banco_pi5.py probar [--espera S] reinicia por tryboot, guarda el serie y espera a que vuelva su Linux
     tools/banco_pi5.py quitar              borra tryboot.txt y /boot/firmware/dashos/
     tools/banco_pi5.py estado              qué hay en la Pi
@@ -53,20 +55,29 @@ def ssh(orden, entrada=None, tiempo=60):
                           capture_output=True, timeout=tiempo)
 
 
-def preparar(imagen):
+def preparar(imagen, vivo=None):
+    if vivo:
+        r = ssh("cat > /tmp/dashos-vivo.img && sudo -n install -D -m 644 /tmp/dashos-vivo.img "
+                "/boot/firmware/dashos/vivo.img && rm /tmp/dashos-vivo.img", entrada=open(vivo, "rb").read(), tiempo=600)
+        if r.returncode != 0:
+            sys.exit("preparar vivo.img: " + r.stderr.decode(errors="replace"))
+    else:
+        ssh("sudo -n rm -f /boot/firmware/dashos/vivo.img")
     datos = open(imagen, "rb").read()
     r = ssh("cat > /tmp/dashos-banco.img && sudo -n install -D -m 644 /tmp/dashos-banco.img "
             "/boot/firmware/dashos/kernel_2712.img && rm /tmp/dashos-banco.img", entrada=datos, tiempo=120)
     if r.returncode != 0:
         sys.exit("preparar: " + r.stderr.decode(errors="replace"))
-    r = ssh("sudo -n tee /boot/firmware/tryboot.txt >/dev/null && sync", entrada=TRYBOOT.encode())
+    texto = TRYBOOT + ("initramfs dashos/vivo.img 0x10000000\n" if vivo else "")
+    r = ssh("sudo -n tee /boot/firmware/tryboot.txt >/dev/null && sync", entrada=texto.encode())
     if r.returncode != 0:
         sys.exit("tryboot.txt: " + r.stderr.decode(errors="replace"))
-    print("preparado: %s (%d bytes) en /boot/firmware/dashos/kernel_2712.img, y tryboot.txt" % (imagen, len(datos)))
+    print("preparado: %s (%d bytes) en /boot/firmware/dashos/kernel_2712.img, %stryboot.txt"
+          % (imagen, len(datos), "vivo.img (%s) y " % vivo if vivo else ""))
 
 
 def quitar():
-    r = ssh("sudo -n rm -f /boot/firmware/tryboot.txt /boot/firmware/dashos/kernel_2712.img && "
+    r = ssh("sudo -n rm -f /boot/firmware/tryboot.txt /boot/firmware/dashos/kernel_2712.img /boot/firmware/dashos/vivo.img && "
             "sudo -n rmdir /boot/firmware/dashos 2>/dev/null; sync; ls /boot/firmware | grep -c dashos || true")
     print(r.stdout.decode().strip() or r.stderr.decode())
 
@@ -149,6 +160,7 @@ def main():
     sub = a.add_subparsers(dest="orden", required=True)
     p = sub.add_parser("preparar")
     p.add_argument("imagen")
+    p.add_argument("--vivo", help="el sistema en memoria (vivo.img): el firmware lo deja en 0x10000000")
     p = sub.add_parser("probar")
     p.add_argument("--espera", type=int, default=300, help="segundos que se espera a que vuelva su Linux")
     p.add_argument("--si", action="store_true", help="el usuario dijo que sí al reinicio")
@@ -157,7 +169,7 @@ def main():
     sub.add_parser("estado")
     o = a.parse_args()
     if o.orden == "preparar":
-        preparar(o.imagen)
+        preparar(o.imagen, o.vivo)
     elif o.orden == "probar":
         if not o.si:
             sys.exit("probar reinicia la Pi: hace falta el sí del usuario (--si)")

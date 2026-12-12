@@ -922,6 +922,18 @@ pi5-vivo: usuario FORCE
 	$(OBJCOPY) -O binary $(ELF) $(PI5_VIVO)
 	@ls -l $(PI5_VIVO)
 
+# El escritorio entero de main en la Pi 5 (`pi5_entero`; lo pidió el usuario, 2026-12-12): la imagen y el sistema en
+# memoria (el DashFS del disco de siempre, que el firmware deja en 0x10000000). Se prueba con el banco:
+# `tools/banco_pi5.py preparar target/dashos-entero.img --vivo target/vivo-entero.img`. No toca el NVMe de la Pi.
+PI5_ENTERO := target/dashos-entero.img
+VIVO_ENTERO := target/vivo-entero.img
+pi5-entero: usuario $(DISCO_NVME) FORCE
+	$(MAKE) -C ../caja uso
+	cargo build $(CARGO_PERFIL) --features pi5_entero
+	$(OBJCOPY) -O binary $(ELF) $(PI5_ENTERO)
+	python3 -c 'import sys; sys.path.insert(0, "../tools"); import pendrive_x86 as p; open(sys.argv[2], "wb").write(p.dashfs_de(sys.argv[1]))' $(DISCO_NVME) $(VIVO_ENTERO)
+	@ls -l $(PI5_ENTERO) $(VIVO_ENTERO)
+
 pendrive-pi5: pi5-instalado pi5-vivo $(DISCO_NVME)
 	python3 ../tools/pendrive_pi5.py $(PENDRIVE_PI5) $(PI5_VIVO) $(DISCO_NVME) --instalado $(PI5_INSTALADO) \
 		$(if $(wildcard $(DOMINIO_EXT4)/Image),--dominio $(DOMINIO_EXT4)/Image $(DOMINIO_EXT4)/initramfs.cpio)

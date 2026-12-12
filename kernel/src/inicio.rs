@@ -133,7 +133,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
 /// sin GPU, teclado ni ratón. El compositor, dos clientes de Wayland, Ajustes y la caja Amiga, ahora con "ventanas": su
 /// ventana.exe abre una ventana Amiga en el escritorio (sin SYS:, que no hay servicio de archivos). Sin `sesiones` ni
 /// `archivos`: nada de fondo, barra ni centro.
-#[cfg(all(feature = "escritorio", not(feature = "ventana_amiga")))]
+#[cfg(all(feature = "escritorio", not(feature = "ventana_amiga"), not(feature = "pi5_entero")))]
 static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
     ("compositor", programa!("compositor"), &[("pantalla", FIRMWARE), ("pantalla-info", DATOS)], &["ventanas"]),
@@ -184,17 +184,17 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
 
 /// Los servicios que lanza `inicio`, en orden, con los aparatos (por nombre y tipo) y los canales (por nombre) que le
 /// pasa a cada uno. Lo que ve cada servicio de los demás está en `docs/referencia/servicios.md`.
-#[cfg(not(feature = "diagnostico"))]
+#[cfg(any(not(feature = "diagnostico"), feature = "pi5_entero"))]
 static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &["consola"]),
     ("buzon", programa!("buzon"), &[("dma-buzon", PERMISO_DMA), ("buzon", REGISTROS), ("vc", FIRMWARE)], &["buzon"]),
     // El compositor nombra "ventanas" antes que los controladores de USB y que los clientes de Wayland: el primero que
     // nombra un canal es quien lee (el servidor), y los demás le escriben con copias marcadas (U6, W7). Un proceso solo
     // espera en un canal, así que por él le llega todo.
-    #[cfg(not(feature = "virt"))]
+    #[cfg(not(entero))]
     ("compositor", programa!("compositor"), &[], &["buzon", "ventanas"]),
     // En QEMU `virt` (U4) no hay buzón: la pantalla es la del firmware de UEFI, que llega en el árbol.
-    #[cfg(feature = "virt")]
+    #[cfg(entero)]
     ("compositor", programa!("compositor"), &[("pantalla", FIRMWARE), ("pantalla-info", DATOS)], &["ventanas"]),
     ("usb", programa!("usb"), &[("dma", PERMISO_DMA), ("usb", REGISTROS), ("usb", INTERRUPCION)], &["ventanas"]),
     // El USB por xHCI (U6): el de los portátiles y el de QEMU `virt` (y, en la Pi 4, el VL805, por el PCIe).
@@ -206,39 +206,44 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // "usb-dominio" (lo nombra él antes que nadie: lo lee él).
     #[cfg(feature = "dominio")]
     ("xhci", programa!("xhci"), &[("dma-xhci", PERMISO_DMA), ("xhci", REGISTROS), ("xhci", INTERRUPCION | OPCIONAL)], &["ventanas", "usb-dominio"]),
+    // La Pi 5 con el escritorio entero: el teclado y el ratón por los dos xHCI del RP1 (`rp1.rs`), sin interrupción.
+    #[cfg(feature = "pi5_entero")]
+    ("xhci0", programa!("xhci0"), &[("dma-xhci0", PERMISO_DMA), ("xhci0", REGISTROS)], &["ventanas"]),
+    #[cfg(feature = "pi5_entero")]
+    ("xhci1", programa!("xhci1"), &[("dma-xhci1", PERMISO_DMA), ("xhci1", REGISTROS)], &["ventanas"]),
     // El disco NVMe (U6d), que sirve el disco por el canal "disco" (U6f).
     ("nvme", programa!("nvme"), &[("dma-nvme", PERMISO_DMA), ("nvme", REGISTROS), ("nvme", INTERRUPCION | OPCIONAL)], &["disco"]),
     // S32 en ARM (`docs/bitacoras/pi5-instalador.md`): en vivo (el sistema en memoria, del pendrive), `disco-vivo` sirve el
     // disco de `archivos` y el NVMe pasa a "nvme" (`canal`, abajo), que solo usa el instalador. Sin sistema en vivo no
     // se lanza (le falta "vivo") y nada cambia.
-    #[cfg(feature = "virt")]
+    #[cfg(entero)]
     ("disco-vivo", programa!("disco-vivo"), &[("vivo", DATOS)], &["disco"]),
     // Y el instalador, que ve el NVMe entero por "nvme" y encoge Linux en un dominio (el permiso de máquinas). Tampoco
     // se lanza sin sistema en vivo (le falta "vivo-original").
-    #[cfg(feature = "virt")]
+    #[cfg(entero)]
     ("instalador", programa!("instalador"), &[("vivo-original", DATOS), ("hipervisor", MAQUINAS | OPCIONAL)], &["instalador", "nvme"]),
     // Una prueba del servicio de disco (U6f), solo en `virt`: la Pi aún no tiene servicio de disco.
-    #[cfg(all(feature = "virt", not(feature = "uso")))]
+    #[cfg(all(entero, not(en_uso)))]
     ("disco", programa!("disco"), &[], &["disco"]),
     // El servicio de archivos (FS1, S5): sirve el RedoxFS del mismo disco por el canal "archivos" (FS3), con un
     // cliente de prueba. Solo en `virt`, como la prueba de arriba.
-    #[cfg(feature = "virt")]
+    #[cfg(entero)]
     ("archivos", programa!("archivos"), &[], &["disco", "archivos"]),
     // A15: el comprobador aparte: la partición de DashOS solo para leer, y archivos para sujetar el disco mientras la
     // recorre. Tras archivos, que es quien sirve ese canal.
-    #[cfg(feature = "virt")]
+    #[cfg(entero)]
     ("comprobador", programa!("comprobador"), &[], &["disco", "archivos", "comprobar"]),
     // Las fichas de los procesos (U2) y la entrada de los usuarios (U3), solo en `virt` por ahora. Va tras archivos,
     // del que es cliente (abre y cierra el volumen de cada usuario); `inicio` le da de alta también lo lanzado antes.
     // Sus llaves: 1 plazo, 2 archivos, 3 comprobar, 4 eco y 5 su canal "sesiones" (los canales van en el orden en que
     // aparecen por primera vez en esta lista, no en el de la lista de cada programa).
     // Un servicio de prueba que contesta lo que le llega (U4): solo se llega a él con la llave que reparte `sesiones`.
-    #[cfg(feature = "virt")]
+    #[cfg(entero)]
     ("eco", programa!("eco"), &[], &["eco"]),
     // El permiso de máquinas virtuales (caja Linux, H9) también lo reparte `sesiones` (decisión del usuario del
     // 2026-11-12): `inicio` solo se lo da a él. Sus llaves pasan a ser 1 plazo, 2 máquinas, 3 archivos, 4 comprobar, 5
     // eco y 6 su canal.
-    #[cfg(feature = "virt")]
+    #[cfg(entero)]
     ("sesiones", programa!("sesiones"), &[("plazo", PLAZO), ("hipervisor", MAQUINAS)], &["archivos", "eco", "sesiones", "comprobar"]),
     // Quien hace de `guardian` en la prueba de U3: pide entrar con una contraseña mala y con la buena, y salir.
     // Un programa con permiso para `eco` (U4): lo pide a `sesiones`, lo usa, renuncia y comprueba que ya no sirve.
@@ -246,7 +251,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // La red (S13): el servicio con la pila, que nombra "red" antes que nadie (es quien lee), y el controlador de
     // virtio-net, si lo hay. La llave del canal "red" es el permiso de red: hoy la da `inicio`; más adelante, `sesiones`.
     // Trasfondo: va antes del fondo, que lee "red-estado" para su panel (el primero que nombra un canal lo sirve).
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga")))]
     // También "red-estado": solo el estado, para leer (decisión del usuario del 2026-11-13); lo atiende un hilo aparte.
     // S13, segunda parte: "red-escuchar" es el permiso de escuchar (S6b), aparte del de conectar: lo atiende otro hilo
     // del servicio. Y es cliente de "archivos": lee `Prefs/Network` (hosts y el servidor de hora). Sus llaves: 1 archivos, 2
@@ -256,58 +261,58 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // sirve); `sesiones` recibe de `inicio` una copia sin marca, y nadie más. Rama `paq-red`: va tras `red`, que sirve
     // "red", y lleva su llave (baja de los repositorios `http://`; lo pidió el usuario). Busca sus llaves por su nombre
     // ("archivos", "paq", "red"): los números van en el orden en que salen los canales en esta lista.
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga")))]
     ("paq", programa!("paq"), &[], &["archivos", "paq", "red"]),
-    #[cfg(all(feature = "virt", any(feature = "paula", feature = "carga")))]
+    #[cfg(all(entero, any(feature = "paula", feature = "carga")))]
     ("paq", programa!("paq"), &[], &["archivos", "paq"]),
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga")))]
     ("virtio-red", programa!("virtio-red"), &[("dma-vred", PERMISO_DMA), ("virtio-red", REGISTROS), ("vred-cfg", REGISTROS), ("virtio-red", INTERRUPCION | OPCIONAL)], &["red"]),
     // C3: el fondo de escritorio, una capa de fondo con la imagen de `SYS:Wallpapers` o del `Home:` (poder de escritorio). Nombra "fondo" antes
     // que el centro, que le dice cuál poner: es su servidor.
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga")))]
     // Trasfondo: también "sesiones" (los procesos, con la vista de la persona de delante) y "red-estado" (lo que entra y
     // sale), para el panel del monitor. Llaves: 1 ventanas, 2 archivos, 3 sesiones, 4 red-estado y 5 su canal "fondo".
     ("fondo", programa!("fondo"), &[], &["ventanas", "archivos", "sesiones", "red-estado", "fondo"]),
     // El centro de control (S10c, C1): la ventana de Ajustes, con la categoría Permisos. Por "centro" solo se le pide
     // que abra una categoría (en la prueba, `guardian`). Va antes que él: el
     // primero que nombra un canal es su servidor.
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga")))]
     ("centro", programa!("centro"), &[], &["ventanas", "sesiones", "fondo", "centro", "archivos"]),
     // S27, oleada 6: `guardian` tiene también "fondo" (el de su pantalla de bloqueo, desenfocado): va tras el fondo, que
     // lo nombra antes (es su servidor). Busca sus llaves por el nombre.
     // Con `linux` (`make arranque-virt-linux`), sin `guardian` ni las pruebas que lo necesitan (pide, entrada, el hostil
     // y su presa, el selector): sus preguntas y sus pantallas de bloqueo se llevarían el teclado de la terminal de la
     // caja Linux.
-    #[cfg(all(feature = "virt", not(feature = "linux"), not(feature = "uso")))]
+    #[cfg(all(entero, not(feature = "linux"), not(en_uso)))]
     ("guardian", programa!("guardian"), &[], &["ventanas", "sesiones", "fondo", "centro"]),
     // Con `uso` (la imagen para usar a mano, `make virt-uso`), un canal más, "uso", que solo dice eso: `guardian`
     // pone la pantalla de entrada y atiende, sin el guion de las pruebas. Es el último suyo: no mueve los demás.
-    #[cfg(all(feature = "uso", not(feature = "cuentas")))]
+    #[cfg(all(en_uso, not(feature = "cuentas")))]
     ("guardian", programa!("guardian"), &[], &["ventanas", "sesiones", "fondo", "centro", "uso"]),
     // Rama cuentas-2: con `cuentas` (`make arranque-virt-cuentas`), otro más, "codigos": escribe los códigos de
     // recuperación en la consola, para su guion.
     #[cfg(feature = "cuentas")]
     ("guardian", programa!("guardian"), &[], &["ventanas", "sesiones", "fondo", "centro", "uso", "codigos"]),
-    #[cfg(all(feature = "virt", not(feature = "linux"), not(feature = "uso")))]
+    #[cfg(all(entero, not(feature = "linux"), not(en_uso)))]
     ("pide", programa!("pide"), &[], &["sesiones"]),
-    #[cfg(all(feature = "virt", not(feature = "linux"), not(feature = "uso")))]
+    #[cfg(all(entero, not(feature = "linux"), not(en_uso)))]
     ("entrada", programa!("entrada"), &[], &["sesiones"]),
-    #[cfg(all(feature = "virt", not(feature = "uso")))]
+    #[cfg(all(entero, not(en_uso)))]
     ("ficheros", programa!("ficheros"), &[], &["archivos"]),
     // Un ADF montado como volumen (S20, fase 1): el servicio lo lee por "archivos" y lo sirve por "imagen", con
     // un cliente de prueba.
-    #[cfg(feature = "virt")]
+    #[cfg(entero)]
     ("imagen", programa!("imagen"), &[], &["archivos", "imagen"]),
-    #[cfg(all(feature = "virt", not(feature = "uso")))]
+    #[cfg(all(entero, not(en_uso)))]
     ("adf-prueba", programa!("adf-prueba"), &[], &["imagen"]),
     ("gpu", programa!("gpu"), &[("dma-gpu", PERMISO_DMA), ("v3d", REGISTROS), ("v3d-puente", REGISTROS), ("pm", REGISTROS), ("cprman", REGISTROS)], &["buzon"]),
     // Dos clientes de Wayland de prueba (W7), cada uno con su ventana.
-    #[cfg(not(feature = "uso"))]
+    #[cfg(not(en_uso))]
     ("ventana-a", programa!("ventana-a"), &[], &["ventanas"]),
-    #[cfg(not(feature = "uso"))]
+    #[cfg(not(en_uso))]
     ("ventana-b", programa!("ventana-b"), &[], &["ventanas"]),
     // Una aplicación con el kit de interfaz (K7): Material 3, con el ratón.
-    #[cfg(not(feature = "uso"))]
+    #[cfg(not(en_uso))]
     ("ajustes", programa!("ajustes"), &[], &["ventanas"]),
     // El sonido (S19): el servicio, que nombra "sonido" antes que nadie (A4), y el controlador de virtio-sound (A3),
     // si lo hay, que espera su interrupción (o, sin ella, mira sus colas con un temporizador).
@@ -315,12 +320,12 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("sonido", programa!("sonido"), &[("plazo", PLAZO)], &["sonido"]),
     // S10: el servicio de avisos (las notificaciones), que nombra "avisos" antes que nadie. Sigue las sesiones (`inicio`
     // da a `sesiones` una copia sin marca de su canal). Antes que la barra, que se suscribe a él.
-    #[cfg(feature = "virt")]
+    #[cfg(entero)]
     ("avisos", programa!("avisos"), &[], &["avisos"]),
     // S10: la barra de la pantalla y su lanzador. El poder de escritorio (capas) por su nombre; "sesiones" para lanzar
     // (como quien está delante, solo de `Programs/`) y "archivos" para listar `Programs`. Tras el panel: su botón lo abre.
     // "avisos" para enseñar las notificaciones (S10).
-    #[cfg(feature = "virt")]
+    #[cfg(entero)]
     // Trasfondo: también "centro", para abrir el monitor del sistema desde su desplegable de procesos.
     // Rama sonido-pro: también "sonido": lo que suena (el widget de música, con su visualizador y sus botones). Su llave
     // va antes que la de "avisos" (el sonido se nombra antes): las dos se buscan por su nombre.
@@ -331,51 +336,51 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // En la imagen de las pruebas, también el canal "dock-prueba" (de nadie más): con él, el dock hace su prueba hostil
     // de los ajustes (escribir y guardar los que no son suyos). Rama sonido-pro: también "sonido" (el OSD del volumen
     // dice por qué salida suena); el dock busca sus llaves por el nombre.
-    #[cfg(all(feature = "virt", not(feature = "uso")))]
+    #[cfg(all(entero, not(en_uso)))]
     ("dock", programa!("dock"), &[], &["ventanas", "sesiones", "archivos", "sonido", "dock-prueba"]),
-    #[cfg(all(feature = "virt", feature = "uso"))]
+    #[cfg(all(entero, en_uso))]
     ("dock", programa!("dock"), &[], &["ventanas", "sesiones", "archivos", "sonido"]),
     // S10: la prueba hostil de los avisos: un programa cualquiera con la llave.
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "uso")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(en_uso)))]
     ("avisador", programa!("avisador"), &[], &["avisos"]),
     ("virtio-sonido", programa!("virtio-sonido"), &[("dma-vsonido", PERMISO_DMA), ("virtio-sonido", REGISTROS), ("vsonido-cfg", REGISTROS), ("plazo", PLAZO), ("virtio-sonido", INTERRUPCION | OPCIONAL)], &["sonido"]),
     // Dos programas que suenan a la vez por el servicio (A4), solo en `virt`.
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "uso")))]
+    #[cfg(all(entero, not(feature = "paula"), not(en_uso)))]
     ("tono-a", programa!("tono-a"), &[], &["sonido"]),
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "uso")))]
+    #[cfg(all(entero, not(feature = "paula"), not(en_uso)))]
     ("tono-b", programa!("tono-b"), &[], &["sonido"]),
     // audio.device nativo (S19, fase 2), en lugar de los tonos: `make sonido-paula`.
-    #[cfg(all(feature = "virt", feature = "paula"))]
+    #[cfg(all(entero, feature = "paula"))]
     ("paula-prueba", programa!("paula-prueba"), &[], &["sonido"]),
     // Cuatro programas que esperan medio segundo y giran sin parar 6 s, detrás de los tonos: los cortes del sonido con los núcleos ocupados (A6).
-    #[cfg(all(feature = "virt", feature = "carga"))]
+    #[cfg(all(entero, feature = "carga"))]
     ("carga-1", programa!("carga"), &[], &[]),
-    #[cfg(all(feature = "virt", feature = "carga"))]
+    #[cfg(all(entero, feature = "carga"))]
     ("carga-2", programa!("carga"), &[], &[]),
-    #[cfg(all(feature = "virt", feature = "carga"))]
+    #[cfg(all(entero, feature = "carga"))]
     ("carga-3", programa!("carga"), &[], &[]),
-    #[cfg(all(feature = "virt", feature = "carga"))]
+    #[cfg(all(entero, feature = "carga"))]
     ("carga-4", programa!("carga"), &[], &[]),
     // El selector (U5): enseña al usuario una ventana para elegir un fichero y cede a quien se lo pidió la lectura de lo
     // elegido, aunque su ficha no le deje. Va tras el sonido: así, en el hostil, su canal es la llave 5 y las demás no
     // cambian.
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "linux")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(feature = "linux")))]
     ("selector", programa!("selector"), &[], &["ventanas", "archivos", "selector"]),
     // Un cliente hostil (R1, `docs/REVISION_LOOP.md`), solo en `virt`: ataca a archivos, al sonido y al compositor y
     // comprueba que siguen contestando.
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "linux"), not(feature = "uso")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(feature = "linux"), not(en_uso)))]
     ("hostil", programa!("hostil"), &[], &["sesiones", "ventanas", "archivos", "sonido", "selector", "disco", "centro"]),
     // Un programa del mismo usuario que `hostil`, que este mata por `sesiones` (U2).
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "linux"), not(feature = "uso")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(feature = "linux"), not(en_uso)))]
     ("presa", programa!("presa"), &[], &["sesiones"]),
     // Las pruebas de la red (el servicio va antes del fondo): una con permiso (el eco del PC, caudal, basura), un glotón
     // de conexiones y uno sin la llave.
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "uso"), not(feature = "dominio")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(en_uso), not(feature = "dominio")))]
     ("red-gloton", programa!("red-gloton"), &[], &["red"]),
     // S13, segunda parte: `red-prueba` tiene además el permiso de escuchar; el glotón, no (y lo intenta).
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "uso"), not(feature = "dominio")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(en_uso), not(feature = "dominio")))]
     ("red-prueba", programa!("red-prueba"), &[], &["red", "red-escuchar"]),
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "uso")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(en_uso)))]
     ("sin-red", programa!("sin-red"), &[], &[]),
     // C2 de S10c: el panel rápido (Super+A), con el poder de escritorio para su capa, el canal del centro para el modo y
     // el del sonido para el volumen general. S27, oleada 2: también "sesiones" (quién está delante, para su cabecera) y
@@ -383,30 +388,30 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // 2026-11-13: sin la llave de "red", que es el permiso de red). Tras los servicios de sonido y de red, que son quienes
     // leen esos canales. Llaves: 1 ventanas, 2 sesiones, 3 red-estado (desde trasfondo, la red va antes del fondo), 4
     // centro y 5 sonido.
-    #[cfg(feature = "virt")]
+    #[cfg(entero)]
     // S27, oleada 3: también "avisos", para el "no molestar" de su mosaico (el servicio solo le deja eso y mirarlo).
     ("panel", programa!("panel"), &[], &["ventanas", "sesiones", "centro", "sonido", "red-estado", "avisos"]),
     // S57: el selector de fondos (Amiga+W), con el poder de las capas; lee los fondos y escribe sus miniaturas en su
     // `Home:Apps/wallpapers`. Llaves: 1 ventanas, 2 archivos y 3 sesiones (la tabla de nombres y `ENV:`).
-    #[cfg(feature = "virt")]
+    #[cfg(entero)]
     ("wallpapers", programa!("wallpapers"), &[], &["ventanas", "archivos", "sesiones"]),
     // Un servicio que se cae a propósito (E6), solo en `virt`: `inicio` lo relanza tres veces y lo deja.
-    #[cfg(all(feature = "virt", not(feature = "uso")))]
+    #[cfg(all(entero, not(en_uso)))]
     ("caida", programa!("caida"), &[], &["caida"]),
     // Un cliente suyo (el programa de saludo, que acaba solo): al relanzar a `caida`, `inicio` le vuelve a dar su
     // entrada del directorio.
-    #[cfg(all(feature = "virt", not(feature = "uso")))]
+    #[cfg(all(entero, not(en_uso)))]
     ("caida-cliente", programa!("hola"), &[], &["caida"]),
     // S10: el Workbench, con los iconos de los volúmenes en el escritorio (capa de abajo, por su nombre) y las ventanas
     // de cajón. "archivos" para ver los cajones (como Ana) y "sesiones" para lanzar de `Programs/` y saber si su sesión
     // está abierta. Al final, para no cambiar el número de los de antes.
     // El explorador de archivos (como Nautilus): su canal "explorador" (lo nombra antes que el Workbench, que le pide
     // abrir los volúmenes), "archivos" como Ana con el derecho de repartir y "sesiones" para lanzar de `Programs/`.
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga")))]
     ("explorador", programa!("explorador"), &[], &["ventanas", "archivos", "sesiones", "explorador"]),
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga")))]
     ("workbench", programa!("workbench"), &[], &["ventanas", "archivos", "sesiones", "explorador"]),
-    #[cfg(not(feature = "uso"))]
+    #[cfg(not(en_uso))]
     ("hola", programa!("hola"), &[], &[]),
     // El multimonitor: el controlador de virtio-gpu, si lo hay, que da sus cabezas al compositor por "ventanas"
     // (`protocolo::pantallas`). Al final: así las marcas de los demás no cambian.
@@ -420,18 +425,18 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // aviso-cajas: provoca el aviso de memoria baja (llena la memoria) cuando una caja dice por el canal "presion" que
     // tiene algo que soltar, para ver que lo suelta. Va antes de las cajas: es quien lee el canal (y cambia las marcas
     // de los de después, que no se usan en ningún sitio). Solo en las imágenes de prueba.
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "uso")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(en_uso)))]
     ("presion", programa!("presion"), &[], &["presion"]),
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "uso"), not(feature = "dominio")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(en_uso), not(feature = "dominio")))]
     ("caja-linux", programa!("caja-linux"), &[("sistema", DATOS), ("linux", DATOS | OPCIONAL), ("initrd", DATOS | OPCIONAL)], &["ventanas", "sesiones", "red", "disco", "presion"]),
-    #[cfg(all(feature = "virt", feature = "uso"))]
+    #[cfg(all(entero, en_uso))]
     ("caja-linux", programa!("caja-linux"), &[("sistema", DATOS), ("linux", DATOS | OPCIONAL), ("initrd", DATOS | OPCIONAL)], &["ventanas", "sesiones", "red", "disco"]),
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "uso"), not(feature = "dominio")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(en_uso), not(feature = "dominio")))]
     ("sin-maquina", programa!("sin-maquina"), &[("sistema", DATOS)], &["sesiones"]),
     // En la Pi 4 (decisión del usuario del 2026-11-12: no en la Pi 3, sin virtualización): la caja, que solo hace algo
     // si el firmware entró en EL2. Allí aún no hay `sesiones` (es solo de `virt`): hasta que lo haya, el permiso se lo
     // da `inicio`.
-    #[cfg(all(not(feature = "virt"), not(feature = "pi3")))]
+    #[cfg(all(not(entero), not(feature = "pi3")))]
     ("caja-linux", programa!("caja-linux"), &[("sistema", DATOS), ("hipervisor", MAQUINAS)], &[]),
     // H4 y H5: la caja Amiga (`caja/`): el JIT de Emu68 en un proceso big-endian, con exec, dos, graphics e intuition
     // nativas (en Rust); programas 68k que escriben, leen un fichero, abren una ventana en el escritorio y otros
@@ -446,11 +451,11 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // esa llave no hace lo nativo. Sin canales y sin esperarla: corre mientras la otra caja hace sus pruebas. Con
     // `DASHOS_KICKSTART` al construir, otra con el Kickstart del usuario (llave "kickstart"; no va en las pruebas).
     // M7: con "archivos", para leer la ROM elegida en Ajustes (`ENVARC:Amiga/machine`); sin ella, la de AROS.
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "uso")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(en_uso)))]
     ("caja-maquina", programa!("caja-amiga"), &[("rom-amiga", DATOS)], &["archivos"]),
-    #[cfg(all(feature = "virt", kickstart_usuario, not(feature = "paula"), not(feature = "carga"), not(feature = "uso")))]
+    #[cfg(all(entero, kickstart_usuario, not(feature = "paula"), not(feature = "carga"), not(en_uso)))]
     ("caja-kickstart", programa!("caja-amiga"), &[("kickstart", DATOS)], &[]),
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "uso")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(en_uso)))]
     // Rama amiga-apps: y "red" (bsdsocket.library nativa, S13) y "sonido" (ahi.device y audio.device nativos, S19);
     // la caja las busca por su nombre en su tabla de llaves.
     ("caja-amiga", programa!("caja-amiga"), &[("pagina0", PAGINA_CERO)], &["ventanas", "archivos", "sesiones", "presion", "red", "sonido"]),
@@ -460,7 +465,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // S29: malware de laboratorio (`docs/diseño/S29-malware-linux-y-dashos.md`): un programa cualquiera con ventanas
     // que intenta llenar la memoria, capturar la pantalla, hacerse pasar por la caja Linux y escuchar las teclas y el
     // portapapeles de los demás mientras el guion teclea contraseñas. Al final, para no cambiar las marcas de los de antes.
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "linux"), not(feature = "uso")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(feature = "linux"), not(en_uso)))]
     ("espia", programa!("espia"), &[], &["ventanas"]),
     // Las ventanas de Dash (kit-c): un programa de Dash con ventana, botón y lista (`kit-c/pruebas/ventana.dash`, en
     // `build/dash-ventana` si estaba Dash al compilar). Sus llaves (en el orden de los canales de esta lista): 1
@@ -471,7 +476,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // Con `linux`, fuera (como `espia`): a su ventana solo la lleva el guion de `arranque-virt`; en las pruebas de la
     // caja Linux nadie la cierra, sale encima de la terminal de la caja cuando acaba la caja Amiga y se queda con el
     // teclado y con los clics del guion (`arranque-virt-gpu` perdía así "terminal viva").
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "linux"), not(feature = "uso"), dash_ventana))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(feature = "linux"), not(en_uso), dash_ventana))]
     ("dash-ventana", programa!("dash-ventana"), &[], &["ventanas", "archivos", "sesiones", "selector"]),
     // S10, los menús (`make arranque-virt-menus`): la misma prueba en la imagen de usar, para verla con sus menús.
     #[cfg(all(feature = "menus", dash_ventana))]
@@ -482,12 +487,12 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("menus-prueba", programa!("menus-prueba"), &[], &["ventanas"]),
     // S13: la hora por la red (SNTP). El único con el permiso del reloj; de la red solo tiene la llave de conectar. Al
     // final, para no cambiar las marcas de los de antes.
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga")))]
     ("hora", programa!("hora"), &[("reloj", RELOJ)], &["red"]),
     // S10, Commodities (`docs/bitacoras/commodities.md`): la prueba de punta a punta y hostil (sin permiso, reservados,
     // cien atajos, dos con la misma, Exchange, el atajo de verdad que pulsa el guion). Llaves: 1 ventanas, 2 sesiones.
     // Al final, para no cambiar las marcas de los de antes.
-    #[cfg(all(feature = "virt", not(feature = "paula"), not(feature = "carga"), not(feature = "linux"), not(feature = "uso")))]
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(feature = "linux"), not(en_uso)))]
     ("commodity-prueba", programa!("commodity-prueba"), &[], &["ventanas", "sesiones"]),
     // S35, paso 2 (`docs/bitacoras/dominio-red.md`, `dominio-usb.md`): el dominio de red. El conductor de siempre,
     // `virtio-red`, sin aparato PCI: con "dominio-red" usa el transporte por mensajes (nombra ese canal antes que nadie:
@@ -509,16 +514,16 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // Rama sonido-pro: la ventana "Sonido" (el mezclador), que vive sin ventana hasta que se pide (el panel, Ajustes, la
     // barra: orden VENTANA del servicio). Con "sonido" mira el estado y mezcla. Al final, para no cambiar las marcas de
     // los de antes. Y en la imagen de las capturas del sonido, un reproductor de prueba que suena desde el arranque.
-    #[cfg(feature = "virt")]
+    #[cfg(entero)]
     ("mezclador", programa!("mezclador"), &[], &["ventanas", "sonido"]),
     // S32 en ARM (`docs/bitacoras/pi5-instalador.md`): la ventana "Instalar DashOS", como en x86. Solo en vivo (sin
     // "vivo-original" no se lanza). Al final, para no cambiar las marcas de los de antes.
-    #[cfg(feature = "virt")]
+    #[cfg(entero)]
     ("instalar", programa!("instalar"), &[("vivo-original", DATOS)], &["ventanas", "instalador", "sesiones", "archivos"]),
     // A3 (`docs/CAJA_LINUX_X86_LOOP.md`): la caja Amiga de usar (`make -C caja uso`), sin sus pruebas, con su servidor
     // de programas (los que se abren desde el explorador y el dock, por `sesiones`). Al final: las marcas de los demás no
     // cambian. La demo lleva la suya (la de las capturas), más arriba.
-    #[cfg(all(feature = "virt", feature = "uso", not(feature = "demo")))]
+    #[cfg(all(entero, en_uso, not(feature = "demo")))]
     ("caja-amiga", programa!("caja-amiga"), &[("pagina0", PAGINA_CERO), ("caja-uso", DATOS)], &["ventanas", "archivos", "sesiones", "red", "sonido"]),
     #[cfg(feature = "sonido_demo")]
     ("melodia", programa!("melodia"), &[], &["sonido"]),
@@ -937,7 +942,7 @@ pub fn lanzar() -> bool {
         apuntar(&mut llaves, "sistema", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER | crate::objetos::TRANSFERIR));
     }
     // A3 (`docs/CAJA_LINUX_X86_LOOP.md`): la marca de la caja Amiga de usar ("caja-uso"): `inicio` no la espera.
-    #[cfg(all(feature = "uso", not(feature = "demo")))]
+    #[cfg(all(en_uso, not(feature = "demo")))]
     if let Some(m) = memoria::Memoria::nueva(memoria::PAGINA as usize, &crate::cupo::Cupo::raiz()) {
         apuntar(&mut llaves, "caja-uso", DATOS, Llave::nueva(Objeto::Memoria(alloc::sync::Arc::new(m)), LEER | crate::objetos::TRANSFERIR));
     }

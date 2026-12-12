@@ -41,6 +41,17 @@ fn main() {
     }
     // La prueba de kit-c va en la imagen solo si se pudo compilar (hace falta Dash: `make kit-c`, y `make kit-c-x86` la
     // de x86, en `build/x64`).
+    // La lista de servicios del escritorio entero (`inicio.rs`): `entero` en `virt` y en la Pi 5 con `pi5_entero`;
+    // `en_uso`, lo de `uso` (el escritorio de usar), también en esa Pi 5.
+    println!("cargo::rustc-check-cfg=cfg(entero)");
+    println!("cargo::rustc-check-cfg=cfg(en_uso)");
+    let pi5_entero = std::env::var_os("CARGO_FEATURE_PI5_ENTERO").is_some();
+    if std::env::var_os("CARGO_FEATURE_VIRT").is_some() || pi5_entero {
+        println!("cargo:rustc-cfg=entero");
+    }
+    if std::env::var_os("CARGO_FEATURE_USO").is_some() || pi5_entero {
+        println!("cargo:rustc-cfg=en_uso");
+    }
     println!("cargo::rustc-check-cfg=cfg(dash_ventana)");
     if std::path::Path::new(&format!("{}/../build/{}dash-ventana", dir, if x86 { "x64/" } else { "" })).exists() {
         println!("cargo:rustc-cfg=dash_ventana");

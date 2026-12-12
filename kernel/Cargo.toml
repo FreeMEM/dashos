@@ -76,6 +76,10 @@ vivo = ["escritorio", "nvme"]
 # DashOS instalado en la Pi 5 (docs/bitacoras/pi5-instalador.md): el escritorio con `archivos` sobre la partición de
 # DashOS del NVMe (`nvme` en modo 2: escribe solo ahí). No va con `vivo`.
 instalado = ["escritorio", "nvme"]
+# El escritorio entero de main en la Pi 5 (lo pidió el usuario, 2026-12-12): la lista de servicios de `virt,uso`, con la
+# pantalla del firmware, el teclado y el ratón por el RP1 y el sistema en memoria (`initramfs`, como `vivo`). Sin `nvme`:
+# no toca el disco de la Pi. build.rs pone `entero` y `en_uso`, que la lista de `inicio.rs` mira en vez de `virt` y `uso`.
+pi5_entero = ["pi5", "escritorio", "usb"]
 # Con `virt`: cuatro programas que ocupan los cuatro núcleos mientras suena el sonido (S19, A6; `make sonido-carga`).
 carga = []
 # Con `virt`: audio.device nativo en lugar de los dos tonos (S19, fase 2; `make sonido-paula`).
