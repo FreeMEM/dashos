@@ -2564,3 +2564,12 @@ Pedido a la caja Linux: Flatpak lo hace ahora (lo que dice, en el registro de la
 MSG_2176
 Los programas Amiga van al AmigaOS común, para todos: instalar uno pide la clave de un administrador.
 ; Amiga programs go into the common AmigaOS, for everyone: installing one asks for an administrator password.
+MSG_2177
+Origen: Flathub, en la caja Linux (Flatpak). Disponible: {}.
+; Origin: Flathub, in the Linux box (Flatpak). Available: {}.
+MSG_2178
+Origen: Arch, en la caja Linux (pacman). Disponible: {}.
+; Origin: Arch, in the Linux box (pacman). Available: {}.
+MSG_2179
+Los programas de Linux se instalan para todos en la caja Linux: pide la clave de un administrador.
+; Linux programs are installed for everyone in the Linux box: it asks for an administrator password.

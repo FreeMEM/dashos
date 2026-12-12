@@ -259,6 +259,10 @@ struct PilaHilo(UnsafeCell<[u8; 32 << 10]>);
 unsafe impl Sync for PilaHilo {}
 static PILA_ORDENES: PilaHilo = PilaHilo(UnsafeCell::new([0; 32 << 10]));
 
+/// Cuántas veces se pide escuchar al encender, y cada cuánto: hasta unos 10 s.
+const ESCUCHAR_INTENTOS: u32 = 40;
+const ESCUCHAR_PAUSA_US: u64 = 250_000;
+
 /// Se apunta en `sesiones` y escucha en un hilo. Verdadero si escucha.
 fn escuchar_programas(sesiones: u32) -> bool {
     use dashos::protocolo::sesiones as ps;
@@ -1331,7 +1335,20 @@ fn principal() -> u64 {
     DISCO.con(|d| *d = Some(disco));
     // S7 ("arranque bajo demanda"): la caja escucha los programas que pida DashOS y no arranca Linux hasta el primero
     // (sin él, no gasta la RAM del invitado). `DASHOS_CAJA_LINUX_YA` al compilar la arranca enseguida (pruebas).
-    let escucha = escuchar_programas(sesiones);
+    // Al encender, `sesiones` puede no tener aún el alta de la caja (se la da `inicio` justo después de lanzarla) y
+    // contesta que no. Se prueba otra vez un rato (pruebas de uso, 2026-12-12: si perdía la carrera, la caja no escuchaba
+    // nunca: ni los programas del dock ni las búsquedas de Paq y Hangar llegaban a Linux).
+    let mut escucha = false;
+    for intento in 0..ESCUCHAR_INTENTOS {
+        if escuchar_programas(sesiones) {
+            escucha = true;
+            if intento > 0 {
+                println!("  [caja-linux] x86: sesiones la deja escuchar al intento {}", intento + 1);
+            }
+            break;
+        }
+        dashos::dormir_us(ESCUCHAR_PAUSA_US);
+    }
     // `sudo` en la terminal de la caja: lo pregunta este hilo a `sesiones` (sin parar los demás).
     // SAFETY: solo se llama una vez; la pila es del hilo desde ahora.
     if dashos::hilos::crear(hilo_sudo, sesiones as u64, unsafe { &mut *PILA_SUDO.0.get() }, 0) >= 0 {

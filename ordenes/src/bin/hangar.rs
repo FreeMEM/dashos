@@ -3,9 +3,10 @@
 //! DashOS: no hay uno por caja.
 //!
 //! - **Buscar**: lo que hay en los repositorios de Paq (sus índices firmados, como `paq search`), con su versión y su
-//!   origen ("DashOS", "Amiga"; los de la caja Linux, "Arch" y "Flathub", solo en "Instalado": Hangar aún no
-//!   busca en ellos).
-//!   Se filtra al teclear, por el nombre y la descripción (solo aquí: las otras dos vistas lo enseñan todo).
+//!   origen ("DashOS", "Amiga"), y debajo lo de la caja Linux, "Arch" y "Flathub" (como `paq search`; pruebas de uso,
+//!   2026-12-12: antes Hangar no buscaba en Linux y no se podía instalar GIMP desde él). Se filtra al teclear, por el
+//!   nombre y la descripción (solo aquí: las otras dos vistas lo enseñan todo); en la caja se busca lo último tecleado,
+//!   tras una pausa, en el hilo de Paq.
 //! - **Instalado**: lo de `paq list` (para todos, para ti y lo de la caja Linux).
 //! - **Actualizaciones**: lo que haría `paq upgrade`, con la imagen de `SYS:` nueva si la hay (y su aviso de reiniciar),
 //!   y el botón de ponerlo todo al día.
@@ -75,6 +76,11 @@ const MARCA_PUERTA: u64 = 0x4841_4e47_0000_0001;
 const LINEAS_A_LA_VISTA: usize = 6;
 /// Las filas de la lista que se ven.
 const FILAS: i64 = 8;
+/// Buscar en la caja Linux: la pausa tras la última tecla (lo tecleado seguido es una sola búsqueda), lo más que se
+/// espera (la primera vez, pacman y Flatpak bajan sus índices) y cuántos resultados se enseñan.
+const PAUSA_BUSCAR_US: u64 = 500_000;
+const PLAZO_BUSCAR_US: u64 = 180_000_000;
+const MAX_HALLADOS: usize = 60;
 
 // --- El hilo de Paq ---------------------------------------------------------------------------------------------------
 
@@ -83,6 +89,19 @@ enum Trabajo {
     Leer,
     /// `paq <args>`, y luego leer todo otra vez.
     Orden(String),
+    /// Buscar en la caja Linux lo que haya en `PEDIDA_LINUX`.
+    BuscarLinux,
+}
+
+/// Un paquete de Arch o un programa de Flathub hallado en la caja Linux.
+#[derive(Clone)]
+struct Hallado {
+    id: String,
+    nombre: String,
+    version: String,
+    descripcion: String,
+    flathub: bool,
+    instalado: bool,
 }
 
 /// Lo que se sabe de la imagen de `SYS:`.
@@ -114,9 +133,14 @@ enum Hecho {
     Linea(String, bool),
     /// La orden acabó, con su código.
     Fin(u64),
+    /// Lo hallado en la caja Linux para la búsqueda número n (`None`: no hay caja; `Err`: no contestó).
+    Linux(u32, Option<Result<Vec<Hallado>, String>>),
 }
 
-static TRABAJOS: dashos::hilos::Cola<Trabajo, 8> = dashos::hilos::Cola::nueva();
+static TRABAJOS: dashos::hilos::Cola<Trabajo, 32> = dashos::hilos::Cola::nueva();
+/// La búsqueda en la caja que se quiere ahora (su número y el texto): solo la última.
+static PEDIDA_LINUX: dashos::hilos::Cola<(u32, String), 2> = dashos::hilos::Cola::nueva();
+static BUSCA_LINUX: AtomicU32 = AtomicU32::new(0);
 static HECHOS: dashos::hilos::Cola<Hecho, 256> = dashos::hilos::Cola::nueva();
 static TIMBRE: AtomicU32 = AtomicU32::new(0);
 static PUERTA: AtomicU32 = AtomicU32::new(0);
@@ -163,10 +187,15 @@ fn hilo_paq(arg: u64) -> u64 {
     loop {
         let visto = TIMBRE.load(Ordering::Acquire);
         let Some(t) = TRABAJOS.con(|c| c.sacar()) else {
+            buscar_pendiente();
             dashos::hilos::esperar(&TIMBRE, visto, 10_000_000);
             continue;
         };
         match t {
+            Trabajo::BuscarLinux => {
+                buscar_pendiente();
+                continue;
+            }
             Trabajo::Leer => {}
             Trabajo::Orden(args) => {
                 println!("  [hangar] paq {}", args);
@@ -177,6 +206,52 @@ fn hilo_paq(arg: u64) -> u64 {
         }
         avisar(Hecho::Datos(Box::new(leer(o))));
     }
+}
+
+/// Busca en la caja Linux lo último pedido: tras la pausa, si no se tecleó más (si no, lo nuevo).
+fn buscar_pendiente() {
+    while let Some((n, t)) = PEDIDA_LINUX.con(|c| c.sacar()) {
+        if BUSCA_LINUX.load(Ordering::Acquire) != n {
+            continue;
+        }
+        dashos::dormir_us(PAUSA_BUSCAR_US);
+        if BUSCA_LINUX.load(Ordering::Acquire) != n {
+            continue;
+        }
+        let t0 = dashos::ahora_us();
+        let r = buscar_linux(&t);
+        println!(
+            "  [hangar] linux \"{}\": {} en {} ms",
+            t,
+            match &r {
+                None => String::from("sin caja"),
+                Some(Ok(v)) => format!("{} hallados ({})", v.len(), v.iter().take(8).map(|h| h.id.as_str()).collect::<Vec<_>>().join(", ")),
+                Some(Err(e)) => format!("no contesta ({})", e),
+            },
+            (dashos::ahora_us() - t0) / 1000
+        );
+        avisar(Hecho::Linux(n, r));
+    }
+}
+
+fn buscar_linux(t: &str) -> Option<Result<Vec<Hallado>, String>> {
+    pq::estado_linux()?;
+    Some(match pq::pregunta_linux(dashos::protocolo::sesiones::PREGUNTA_BUSCAR, t, PLAZO_BUSCAR_US) {
+        Ok(r) => Ok(r
+            .lines()
+            .filter_map(dashos::mundos_linux::resultado)
+            .take(MAX_HALLADOS)
+            .map(|x| Hallado {
+                id: x.id.into(),
+                nombre: x.nombre.into(),
+                version: x.version.into(),
+                descripcion: x.descripcion.into(),
+                flathub: x.mundo == dashos::mundos_linux::Mundo::Flathub,
+                instalado: x.instalado,
+            })
+            .collect()),
+        Err(e) => Err(format!("{}", e)),
+    })
 }
 
 fn leer(o: &mut Orden) -> Datos {
@@ -244,12 +319,18 @@ struct Fila {
     para_todos: Option<Puesto>,
     para_ti: Option<Puesto>,
     version_linux: String,
+    /// Hallado al buscar en la caja: su descripción, y si ya está instalado.
+    corto_linux: String,
+    instalado_linux: bool,
     nueva_todos: Option<String>,
     nueva_ti: Option<String>,
 }
 
 impl Fila {
     fn corto(&self) -> String {
+        if self.linux {
+            return self.corto_linux.clone();
+        }
         self.disponible.as_ref().map(|d| d.corto.clone()).or_else(|| self.para_todos.as_ref().or(self.para_ti.as_ref()).map(|p| p.corto.clone())).unwrap_or_default()
     }
 
@@ -279,7 +360,7 @@ fn tamano(b: u64) -> String {
 }
 
 /// Las filas de una vista, con el filtro `busca` (en minúsculas).
-fn filas(d: &Datos, vista: Vista, busca: &str) -> Vec<Fila> {
+fn filas(d: &Datos, vista: Vista, busca: &str, hallados: &[Hallado]) -> Vec<Fila> {
     // Decisión del usuario (2026-12-11): el texto filtra solo en Buscar; Instalado y Actualizaciones lo enseñan todo.
     let busca = if vista == Vista::Buscar { busca } else { "" };
     let mut v: Vec<Fila> = Vec::new();
@@ -321,7 +402,7 @@ fn filas(d: &Datos, vista: Vista, busca: &str) -> Vec<Fila> {
                 }
             }
             for (n, ver, flathub) in d.linux.iter().flatten().filter(|(n, ..)| pq::casa(busca, n, "")) {
-                v.push(Fila { nombre: n.clone(), linux: true, flathub: *flathub, version_linux: ver.clone(), ..Default::default() });
+                v.push(Fila { nombre: n.clone(), linux: true, flathub: *flathub, version_linux: ver.clone(), instalado_linux: true, ..Default::default() });
             }
         }
         Vista::Actualizaciones => {
@@ -337,6 +418,26 @@ fn filas(d: &Datos, vista: Vista, busca: &str) -> Vec<Fila> {
     }
     // El sistema primero, luego lo de DashOS y luego lo de Linux; cada grupo por nombre.
     v.sort_by(|a, b| (!a.sistema, a.linux, a.nombre.clone()).cmp(&(!b.sistema, b.linux, b.nombre.clone())));
+    // Lo hallado en la caja Linux, debajo y en su orden; primero lo que se llama justo así (el paquete "gimp", o el
+    // programa "GIMP" de Flathub).
+    if vista == Vista::Buscar {
+        let mut l: Vec<Fila> = hallados
+            .iter()
+            .map(|h| Fila {
+                nombre: h.id.clone(),
+                linux: true,
+                flathub: h.flathub,
+                version_linux: h.version.clone(),
+                corto_linux: if h.flathub && !h.nombre.is_empty() { format!("{} - {}", h.nombre, h.descripcion) } else { h.descripcion.clone() },
+                instalado_linux: h.instalado,
+                ..Default::default()
+            })
+            .collect();
+        let exacto = |f: &Fila, h: &Hallado| f.nombre == busca || h.nombre.to_lowercase() == busca;
+        let mut con_exacto: Vec<(bool, Fila)> = l.drain(..).zip(hallados).map(|(f, h)| (exacto(&f, h), f)).collect();
+        con_exacto.sort_by_key(|(e, _)| !*e);
+        v.extend(con_exacto.into_iter().map(|(_, f)| f));
+    }
     v
 }
 
@@ -354,7 +455,7 @@ fn texto_fila(f: &Fila, d: &Datos, vista: Vista) -> String {
     } else {
         f.disponible.as_ref().map(|x| x.version.clone()).unwrap_or_default()
     };
-    let marca = match (vista, f.para_todos.is_some() || f.para_ti.is_some()) {
+    let marca = match (vista, f.para_todos.is_some() || f.para_ti.is_some() || f.instalado_linux) {
         (Vista::Buscar, true) => format!(" ({})", tr(2091, "installed")),
         _ if !f.linux && f.para_ti.is_some() && f.para_todos.is_none() => format!(" ({})", tr(2092, "yours")),
         _ => String::new(),
@@ -371,13 +472,26 @@ fn ficha(f: Option<&Fila>, d: &Datos) -> (String, String, String) {
         return (String::from("DashOS"), String::from(tr(2093, "The system image (SYS:). It is used from the next restart.")), d.sistema.nota.clone());
     }
     let mut datos: Vec<String> = Vec::new();
+    if f.linux && !f.instalado_linux {
+        datos.push(if f.flathub {
+            trf(2177, "Origin: Flathub, in the Linux box (Flatpak). Available: {}.", &[&f.version_linux])
+        } else {
+            trf(2178, "Origin: Arch, in the Linux box (pacman). Available: {}.", &[&f.version_linux])
+        });
+        datos.push(String::from(tr(2102, "Installed: no.")));
+        datos.push(String::from(tr(2179, "Linux programs are installed for everyone in the Linux box: it asks for an administrator password.")));
+        let corto = if f.corto_linux.is_empty() { String::from(tr(2095, "A package of the Linux box.")) } else { f.corto_linux.clone() };
+        return (f.nombre.clone(), corto, datos.join("\n"));
+    }
     if f.linux && f.flathub {
         datos.push(trf(2165, "Origin: Flathub, in the Linux box (Flatpak). Installed: {}.", &[&f.version_linux]));
-        return (f.nombre.clone(), String::from(tr(2166, "A Flathub program of the Linux box.")), datos.join("\n"));
+        let corto = if f.corto_linux.is_empty() { String::from(tr(2166, "A Flathub program of the Linux box.")) } else { f.corto_linux.clone() };
+        return (f.nombre.clone(), corto, datos.join("\n"));
     }
     if f.linux {
         datos.push(trf(2094, "Origin: Arch, in the Linux box (pacman). Installed: {}.", &[&f.version_linux]));
-        return (f.nombre.clone(), String::from(tr(2095, "A package of the Linux box.")), datos.join("\n"));
+        let corto = if f.corto_linux.is_empty() { String::from(tr(2095, "A package of the Linux box.")) } else { f.corto_linux.clone() };
+        return (f.nombre.clone(), corto, datos.join("\n"));
     }
     match &f.disponible {
         Some(x) => {
@@ -418,7 +532,7 @@ fn botones(f: Option<&Fila>, home: bool) -> (bool, bool, bool) {
         return (false, false, false);
     }
     if f.linux {
-        return (false, true, false);
+        return (!f.instalado_linux, f.instalado_linux, false);
     }
     let instalada = if home { f.para_ti.is_some() } else { f.para_todos.is_some() };
     let nueva = f.nueva_todos.is_some() || f.nueva_ti.is_some();
@@ -529,6 +643,11 @@ struct Hangar {
     home_antes: bool,
     /// Lo último que se dijo de los sitios (para no repetirlo).
     sitios_dichos: String,
+    /// La búsqueda en la caja Linux: su número, si aún se espera, lo hallado y si no contestó.
+    linux_n: u32,
+    linux_buscando: bool,
+    hallados: Vec<Hallado>,
+    linux_fallo: Option<String>,
 }
 
 impl Hangar {
@@ -543,11 +662,13 @@ impl Hangar {
 
     /// Rehace la lista (con lo leído, la vista y lo buscado), conservando la elegida si sigue.
     fn rehacer_lista(&mut self) {
-        self.filas = filas(&self.datos, self.vista, &self.busca);
+        self.filas = filas(&self.datos, self.vista, &self.busca, if self.linux_buscando { &[] } else { &self.hallados });
         let opciones: Vec<String> = self.filas.iter().map(|f| texto_fila(f, &self.datos, self.vista)).collect();
         let k = self.elegida.as_ref().and_then(|(n, l)| self.filas.iter().position(|f| &f.nombre == n && f.linux == *l)).map_or(if self.filas.is_empty() { -1 } else { 0 }, |k| k as i64);
         let vacia = if !self.leido {
             tr(2109, "Reading the repositories…").to_string()
+        } else if self.vista == Vista::Buscar && self.linux_buscando {
+            tr(2162, "Searching in the Linux box (Arch and Flathub)...").to_string()
         } else if !self.busca.is_empty() {
             trf(135, "Nothing matches \"{}\".", &[&self.busca])
         } else {
@@ -591,6 +712,13 @@ impl Hangar {
             None if !self.leido => tr(2109, "Reading the repositories…").to_string(),
             None => trf(2126, "In the repositories: {}. Installed: {}. Upgrades: {}.", &[&self.datos.disponibles.iter().map(|d| &d.nombre).collect::<alloc::collections::BTreeSet<_>>().len(), &self.datos.puestos.iter().filter(|p| p.pedido).count(), &(self.datos.nuevas.len() + self.datos.sistema.nueva as usize)]),
         };
+        if self.en_marcha.is_none() && self.vista == Vista::Buscar {
+            if self.linux_buscando && !self.filas.is_empty() {
+                estado = format!("{}\n{}", estado, tr(2162, "Searching in the Linux box (Arch and Flathub)..."));
+            } else if let Some(e) = &self.linux_fallo {
+                estado = format!("{}\n{}", estado, trf(2164, "Warning: the Linux box did not answer ({}).", &[e]));
+            }
+        }
         if self.en_marcha.is_none() && self.vista == Vista::Actualizaciones && !self.datos.sistema.nota.is_empty() {
             estado = format!("{}\n{}", estado, self.datos.sistema.nota);
         }
@@ -677,6 +805,10 @@ impl Hangar {
                 let opcion = if home && !f.amiga() { "--home " } else { "" };
                 self.hacer(format!("install {}{}", opcion, n), trf(2121, "Installing {}…", &[&n]));
             }
+            "instalar" if f.linux && !f.instalado_linux => {
+                let opcion = if f.flathub { "--flathub" } else { "--linux" };
+                self.hacer(format!("install {} {}", opcion, n), trf(2121, "Installing {}…", &[&n]));
+            }
             "quitar" if f.linux => {
                 let opcion = if f.flathub { "--flathub" } else { "--linux" };
                 self.hacer(format!("remove {} {}", opcion, n), trf(2122, "Removing {}…", &[&n]))
@@ -702,6 +834,22 @@ impl Hangar {
         }
     }
 
+    /// Pide al hilo de Paq buscar `busca` en la caja Linux (lo último tecleado), o deja lo hallado si no vale.
+    fn buscar_en_linux(&mut self, busca: &str) {
+        self.linux_n = BUSCA_LINUX.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
+        self.hallados.clear();
+        self.linux_fallo = None;
+        self.linux_buscando = dashos::tanda::texto_de_busqueda_linux(busca) && busca.len() >= 2;
+        if self.linux_buscando {
+            let pedida = (self.linux_n, String::from(busca));
+            PEDIDA_LINUX.con(|c| {
+                while c.sacar().is_some() {}
+                let _ = c.meter(pedida);
+            });
+            pedir(Trabajo::BuscarLinux);
+        }
+    }
+
     /// Lo que llega del hilo de Paq. Si cambió algo que se ve.
     fn hecho(&mut self, h: Hecho) -> bool {
         match h {
@@ -717,6 +865,18 @@ impl Hangar {
                 }
                 self.rehacer_ficha();
             }
+            Hecho::Linux(n, r) => {
+                if n != self.linux_n {
+                    return false;
+                }
+                self.linux_buscando = false;
+                (self.hallados, self.linux_fallo) = match r {
+                    None => (Vec::new(), None),
+                    Some(Ok(v)) => (v, None),
+                    Some(Err(e)) => (Vec::new(), Some(e)),
+                };
+                self.rehacer_lista();
+            }
             Hecho::Fin(rc) => {
                 let que = self.en_marcha.take().map(|m| m.que).unwrap_or_default();
                 self.resultado = if rc == shell::RC_BIEN as u64 {
@@ -725,6 +885,11 @@ impl Hangar {
                     format!("{} {}", que.trim_end_matches('…'), tr(2125, "— it could not be done (what Paq said is below)."))
                 };
                 println!("  [hangar] hecho: {} (código {})", self.resultado, rc);
+                // Lo hallado en la caja dice si está instalado: se busca otra vez.
+                if !self.hallados.is_empty() {
+                    let busca = self.busca.clone();
+                    self.buscar_en_linux(&busca);
+                }
                 self.rehacer_ficha();
             }
         }
@@ -747,6 +912,9 @@ impl Hangar {
         };
         let busca = self.i.arbol.leer(self.o.busca, atr::TEXTO).map(Valor::texto).unwrap_or_default().trim().to_lowercase();
         if vista != self.vista || busca != self.busca {
+            if busca != self.busca {
+                self.buscar_en_linux(&busca);
+            }
             self.vista = vista;
             self.busca = busca;
             self.rehacer_lista();
@@ -828,6 +996,10 @@ fn principal() -> u64 {
         medida: (ANCHO, ALTO),
         home_antes: false,
         sitios_dichos: String::new(),
+        linux_n: 0,
+        linux_buscando: false,
+        hallados: Vec::new(),
+        linux_fallo: None,
     };
     h.rehacer_lista();
 

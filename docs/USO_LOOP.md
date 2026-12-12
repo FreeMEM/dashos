@@ -230,3 +230,21 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
     sitios, sí. La lógica del compositor sí lo hace (prueba `la_barra_sube_la_ventana`): falta dar con el caso.
   - ArtCraft lleva sus botones de ventana dentro de la página, además de la cabecera de GTK.
   - El cambio a oscuro con programas de Linux abiertos, sin mirar.
+- 2026-12-12, vuelta 5 (rama uso-5): instalar programas de Linux grandes desde Hangar, como una persona. GIMP: buscarlo,
+  instalarlo (con la clave de administrador) y abrirlo desde el lanzador.
+  - Hangar no buscaba en Linux: "gimp" daba "Nothing matches". Ahora busca también en Arch y en Flathub (en el hilo de
+    Paq, lo último tecleado tras una pausa), los enseña debajo con su origen e instala con `paq install --linux` o
+    `--flathub`. La ficha dice que pide la clave de un administrador.
+  - La caja Linux, a veces, no escuchaba nunca a DashOS: pedía escuchar antes de que `inicio` la diera de alta en
+    `sesiones`, que decía que no, y no lo volvía a pedir. Sin eso no llegaban a Linux ni los programas del dock ni las
+    búsquedas de Paq y Hangar. Ahora lo pide otra vez durante unos 10 s.
+  - El lanzador no encontraba GIMP por "gimp": su nombre es "Programa de manipulación de imágenes de GNU". Ahora los de
+    Linux se buscan también por el nombre de su `.desktop` (con su prueba).
+  - GIMP 3.2 abre con la barra de DashOS (GTK 3, por el protocolo de KDE) y su tema oscuro propio.
+  Visto, sin arreglar:
+  - Los nombres de los programas de Linux salen siempre en castellano (el agente toma `Name[es]`), también con DashOS en
+    inglés: la caja no sabe el idioma de DashOS.
+  - En el lanzador, la fila "Buscar ... en los archivos" y "Home y lo de dentro", en castellano con DashOS en inglés.
+  - Hangar: la lista enseña 8 filas y deja media ventana vacía; buscar "gimp" da 48 resultados, casi todos
+    `gimp-help-*`. Lo instalado en Linux se lee al abrirlo: si la caja aún arranca, sale 0 hasta pulsar Refresh.
+  - `paq search` en el Shell: los repositorios de DashOS no se leen por falta de permiso de red.
