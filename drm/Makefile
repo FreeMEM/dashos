@@ -87,7 +87,7 @@ FUENTES_LIBKERN := $(FREEBSD)/kern/subr_sbuf.c $(FREEBSD)/contrib/ck/src/ck_epoc
 # Lo nuestro: el FreeBSD mínimo (fbsd/) y lo que une la LinuxKPI con los aparatos de DashOS.
 FUENTES_FBSD := $(addprefix $(AQUI)/fbsd/,cerrojos.c hilos.c espera.c tiempo.c tareas.c memoria.c texto.c ficheros.c \
 	resto.c)
-FUENTES_UNION := $(addprefix $(AQUI)/,aparatos.c dma.c drm_extra.c principal.c)
+FUENTES_UNION := $(addprefix $(AQUI)/,aparatos.c dma.c drm_extra.c principal.c prueba_gpu.c)
 FUENTES_PLAT := $(AQUI)/plataforma_linux.c $(AQUI)/prueba_linux.c
 
 # Las cabeceras que FreeBSD genera al compilar (de los .m y de vnode_if.src).

@@ -20,6 +20,9 @@ void drm_principal_dashos(void)
 	printf("drm-v3d: %s\n", hay ? "llaves de la V3D recibidas" : "sin las llaves de la V3D");
 	int n = drm_arrancar();
 	printf("drm-v3d: %s\n", n > 0 ? "v3d en marcha" : "v3d no arrancó");
+	extern int dashos_prueba_tfu(void);
+	if (n > 0)
+		dashos_prueba_tfu();
 	/* El banco: la llave "apagar" es la última de nacimiento si está. */
 	extern long plat_dashos_llave(const char *nombre);
 	long apagar = plat_dashos_llave("apagar");

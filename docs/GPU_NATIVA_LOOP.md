@@ -157,7 +157,7 @@ mismo dentro de `cambiar_ttbr1` (arranque.s). Cada medida cuesta un reinicio de 
 | G0 | Este plan, las licencias y las decisiones del usuario | hecho |
 | G1 | Banco de la Pi 5: guion que manda el kernel, arranca DashOS, lee el serie y espera a que vuelva Linux | hecho, sin el serie de DashOS (falta el cable) |
 | G2 | La capa mínima y el núcleo de DRM, compilando v3d entero (sin hardware: que enlace) | enlaza y arranca en qemu-aarch64 |
-| G3 | v3d arranca en la Pi 5: identifica la 7.1, enciende, pone su MMU, atiende interrupciones | sonda entera en la placa; falta ver una interrupción (con G5) |
+| G3 | v3d arranca en la Pi 5: identifica la 7.1, enciende, pone su MMU, atiende interrupciones | hecho en la placa |
 | G4 | El servicio DRM y `/dev/dri/renderD128` en `posix/linux`: `ioctl` y `mmap` de los BO | |
 | G5 | Un primer trabajo: un programa en C con libdrm que borra un búfer en la GPU y lo comprueba | |
 | G6 | Mesa v3dv sobre relibc (con dashos-rust): `vulkaninfo` y un cubo a un búfer | |
@@ -246,3 +246,9 @@ Probe.
   sonda entera de v3d de Linux en un proceso de DashOS (versión, MMU con su tabla de 4 MB, planificador de DRM,
   interrupciones asociadas, minor registrado), y la Pi vuelve sola a Linux a los 20 s. Sin probar: que llegue una
   interrupción (no hay trabajo todavía), el reinicio de la GPU y GEM.
+  Las interrupciones, después, con `drm/prueba_gpu.c`: desde el propio proceso abre un fichero de DRM en el minor de
+  render (`drm_file_alloc`) y manda por la tabla de ioctl del controlador un trabajo de la TFU con todo a cero. La TFU
+  escribe en direcciones que la MMU de la GPU no tiene y la pantalla se llena de "v3d0: MMU error from client TLB (3)
+  at 0x..., write violation, pte invalid": cada una, una interrupción del hub que llega por el canal de DashOS y
+  atiende `v3d_hub_irq` de Linux (vídeo del usuario). G3 cerrado. Un trabajo que haga algo de verdad, con objetos GEM,
+  es G5.

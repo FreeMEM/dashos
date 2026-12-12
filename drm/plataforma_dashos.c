@@ -82,8 +82,14 @@ static const char *llaves_v3d[] = { "v3d-hub", "v3d-core0", "v3d-irq0", "v3d-irq
 static const struct plat_aparato aparato_v3d = { "brcm,2712-v3d", 4, recursos_v3d };
 static int hay_v3d;
 
-/* Las interrupciones: el extremo del canal donde llegan, una vez asociadas. */
+/* Las interrupciones: el extremo del canal donde llegan, una vez asociadas, y cuántas han llegado. */
 static long canal_irq[4];
+static volatile uint32_t llegadas[4];
+
+uint32_t plat_irq_llegadas(int a, int r)
+{
+	return a == 0 && r >= 0 && r < 4 ? __atomic_load_n(&llegadas[r], __ATOMIC_RELAXED) : 0;
+}
 
 void plat_iniciar(void)
 {
@@ -129,7 +135,10 @@ int plat_irq_esperar(int a, int r)
 	}
 	uint32_t num;
 	long n = dashos_sc(SC_CANAL_LEER, canal_irq[r], (long)&num, sizeof(num), 0, 0, 0);
-	return n == sizeof(num) ? 0 : -5;
+	if (n != sizeof(num))
+		return -5;
+	__atomic_add_fetch(&llegadas[r], 1, __ATOMIC_RELAXED);
+	return 0;
 }
 
 void plat_irq_terminar(int a, int r)

@@ -34,6 +34,12 @@
 static struct platform_device *aparatos[MAX_APARATOS];
 static int num_aparatos;
 
+/* El aparato i que ya sondeó bien (para las pruebas: prueba_gpu.c), o NULL. */
+struct platform_device *dashos_aparato(int i)
+{
+	return i >= 0 && i < num_aparatos ? aparatos[i] : NULL;
+}
+
 bool dashos_es_plataforma(struct device *d)
 {
 	for (int i = 0; i < num_aparatos; i++)

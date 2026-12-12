@@ -76,6 +76,8 @@ int plat_registros(int a, int r, uintptr_t va);
    no hay. Al atenderla, plat_irq_terminar la vuelve a abrir. */
 int plat_irq_esperar(int a, int r);
 void plat_irq_terminar(int a, int r);
+/* Cuántas veces ha llegado la interrupción del recurso `r` del aparato `a` (para las pruebas). */
+uint32_t plat_irq_llegadas(int a, int r);
 /* El reinicio del aparato (en la Pi 5, el del bloque de energía "pm"): con hacer = 0 dice si lo hay (0 sí, negativo
    no); con hacer = 1 lo reinicia (0 si fue bien). */
 int plat_reinicio(int a, int hacer);

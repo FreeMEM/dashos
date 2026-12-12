@@ -230,6 +230,13 @@ void plat_irq_terminar(int a, int r)
 	(void)r;
 }
 
+uint32_t plat_irq_llegadas(int a, int r)
+{
+	(void)a;
+	(void)r;
+	return 0;
+}
+
 unsigned long plat_reloj(int a, int encender)
 {
 	(void)a;
