@@ -1069,6 +1069,8 @@ fn listar(c: &mut Cliente, iconos: &mut alloc::collections::BTreeMap<String, Opt
         programas.push(String::from(lanzables::NOMBRE_SHELL));
     }
     let mut entradas: Vec<Entrada> = programas.iter().map(|p| Entrada::dashos(p)).collect();
+    // Pruebas de uso, vuelta 13: el explorador tampoco está en `Programs/` (va siempre en marcha).
+    entradas.push(Entrada::explorador(tr(70, "Files")));
     for (camino, leer) in [
         ("Menu/Amiga", lanzador_lista::de_amiga as fn(&str) -> Vec<Entrada>),
         ("Menu/Linux", lanzador_lista::de_linux),
@@ -1133,6 +1135,12 @@ fn lanzar(c: &mut Cliente, nombre: &str) -> (i32, u64) {
 
 /// S43: pide a `sesiones` que una caja abra un programa (`LANZAR_AMIGA` con su ruta de dos, o `LANZAR_LINUX` con el
 /// nombre de su `.desktop`), como el dock. El estado; si la caja aún arranca, `sesiones` lo guarda hasta que esté.
+/// Una ventana del explorador en `Home:` (pruebas de uso, vuelta 13): `BUSCAR_ARCHIVOS` sin texto, por `sesiones` al
+/// explorador de quien está delante. El explorador no se lanza: va siempre en marcha.
+fn abrir_explorador(c: &mut Cliente) -> i32 {
+    lanzar_caja(c, s::BUSCAR_ARCHIVOS, "")
+}
+
 fn lanzar_caja(c: &mut Cliente, orden: u32, ruta: &str) -> i32 {
     let n = ruta.len().min(s::MAX_CAMINO_AMIGA);
     let mut p = Vec::with_capacity(8 + n);
@@ -2082,6 +2090,7 @@ fn principal() -> u64 {
             let Some(e) = la.lista.elegido().cloned() else { return };
             alternar(c, b, bs, la, configurado, fuente, medio);
             match e.mundo {
+                Mundo::DashOS if e.es_explorador() => println!("  [barra] abre el explorador: {}", abrir_explorador(c)),
                 Mundo::DashOS => {
                     let (estado, pid) = lanzar(c, &e.clave);
                     println!("  [barra] lanza Programs/{}: {} (proceso {})", e.clave, estado, pid);
@@ -2570,6 +2579,7 @@ fn principal() -> u64 {
                                 if t.ventanas.is_empty() {
                                     let e = t.entrada();
                                     let r = match e.mundo {
+                                        Mundo::DashOS if e.es_explorador() => abrir_explorador(&mut c),
                                         Mundo::DashOS => lanzar(&mut c, &e.clave).0,
                                         Mundo::Amiga => lanzar_caja(&mut c, s::LANZAR_AMIGA, &e.clave),
                                         Mundo::Linux => lanzar_caja(&mut c, s::LANZAR_LINUX, &e.clave),

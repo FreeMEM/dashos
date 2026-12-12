@@ -4865,7 +4865,8 @@ fn principal() -> u64 {
                     let nl = u32_en(4) as usize;
                     let texto = m.get(8..8 + nl).unwrap_or(b"");
                     let pide = yo.map(|f| f.nombre).unwrap_or([b'?'; 16]);
-                    let vale = !texto.is_empty() && nl <= MAX_BUSCAR && core::str::from_utf8(texto).is_ok_and(|t| !t.chars().any(char::is_control));
+                    // Sin texto (pruebas de uso, vuelta 13): abrir el explorador, una ventana en `Home:`.
+                    let vale = nl <= MAX_BUSCAR && core::str::from_utf8(texto).is_ok_and(|t| !t.chars().any(char::is_control));
                     let suyo = fichas.iter().flatten().any(|f| nombre(&f.nombre) == "explorador" && f.uid == activa);
                     let r = if !(vale && yo.is_some_and(|f| es(&f, &["barra"])) && activa != 0) {
                         registro.apuntar(R_LANZAR, PROTEGIDO, &pide, texto);

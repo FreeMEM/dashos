@@ -123,6 +123,11 @@ impl Categoria {
     }
 }
 
+/// El nombre interno del explorador: su clave en el lanzador y en los favoritos de la barra de tareas.
+pub const EXPLORADOR: &str = "explorador";
+/// Lo que también lo encuentra, se busque en el idioma que se busque.
+const CLAVES_EXPLORADOR: &str = "explorador files archivos";
+
 /// Una sección del menú por secciones: los favoritos (los fijados del dock), todos, una categoría o un mundo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Seccion {
@@ -155,6 +160,24 @@ impl Entrada {
             de: String::from("Home y lo de dentro"),
             categoria: Categoria::Utilidades,
         }
+    }
+
+    /// El explorador de archivos (pruebas de uso, vuelta 13): no está en `Programs/` (va siempre en marcha, lo lanza
+    /// `inicio`), así que no salía en el lanzador y "archivos" buscaba esa palabra en vez de abrirlo. `nombre`, el suyo
+    /// en el idioma de quien está delante; se abre con `BUSCAR_ARCHIVOS` sin texto (una ventana en `Home:`).
+    pub fn explorador(nombre: &str) -> Entrada {
+        Entrada {
+            nombre: String::from(nombre),
+            mundo: Mundo::DashOS,
+            clave: String::from(EXPLORADOR),
+            de: String::from("Home:"),
+            categoria: Categoria::Utilidades,
+        }
+    }
+
+    /// Si es el explorador (se abre con `BUSCAR_ARCHIVOS`, no con `LANZAR`).
+    pub fn es_explorador(&self) -> bool {
+        self.mundo == Mundo::DashOS && self.clave == EXPLORADOR
     }
 
     pub fn dashos(nombre: &str) -> Entrada {
@@ -357,7 +380,14 @@ impl Lista {
         programas.truncate(MAX_PROGRAMAS);
         programas.sort_by_cached_key(|p| (p.nombre.to_lowercase(), p.mundo as u8));
         self.minusculas = programas.iter().map(|p| p.nombre.to_lowercase()).collect();
-        self.claves = programas.iter().map(|p| if p.mundo == Mundo::Linux { p.clave.to_lowercase() } else { String::new() }).collect();
+        self.claves = programas
+            .iter()
+            .map(|p| match p.mundo {
+                Mundo::Linux => p.clave.to_lowercase(),
+                _ if p.es_explorador() => String::from(CLAVES_EXPLORADOR),
+                _ => String::new(),
+            })
+            .collect();
         self.programas = programas;
         self.filas = filas.max(1);
         self.busca.clear();
@@ -658,6 +688,27 @@ mod pruebas {
     }
 
     #[test]
+    fn el_explorador_sale_por_su_nombre_y_sus_claves() {
+        let mut l = Lista::default();
+        let mut v = de_linux("foot\tFoot\tTerminal\tSystem;TerminalEmulator;\n");
+        v.push(Entrada::explorador("Archivos"));
+        v.push(Entrada::dashos("Hangar"));
+        l.poner(v, 8);
+        // Por su nombre, por su nombre en inglés y por el interno: el primero, antes de la fila de buscar en los archivos.
+        for b in ["arch", "files", "explorador"] {
+            l.busca = String::from(b);
+            l.filtrar();
+            let e = l.elegido().unwrap();
+            assert!(e.es_explorador(), "{b}");
+            assert_eq!(e.nombre, "Archivos");
+            assert_eq!(l.programas[*l.vistos.last().unwrap()].mundo, Mundo::Archivos);
+        }
+        // Las demás entradas de DashOS no son el explorador.
+        assert!(!Entrada::dashos("Hangar").es_explorador());
+        assert!(!Entrada::dashos("explorador2").es_explorador());
+    }
+
+    #[test]
     fn secciones_como_kickoff() {
         let mut v = de_linux("firefox\tFirefox\tNavegador\tNetwork;WebBrowser;\nfoot\tFoot\tTerminal\tSystem;TerminalEmulator;\nviejo\tViejo\tSin categorías\n");
         v.extend(de_amiga("AmigaOS:Apps/hippoplayer/HippoPlayer/HiP\tHippoPlayer\nAmigaOS:Prefs/Locale\n"));
@@ -690,7 +741,8 @@ mod pruebas {
         assert_eq!(l.nombres(), "Foot(Linux) Locale(68K)");
         // Escribir busca en todos, sea cual sea la sección.
         l.escribir('f');
-        assert_eq!(l.nombres(), "Firefox(Linux) Foot(Linux)");
+        // (el explorador, por su clave "files")
+        assert_eq!(l.nombres(), "Firefox(Linux) Foot(Linux) explorador");
     }
 
     #[test]

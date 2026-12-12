@@ -77,6 +77,22 @@ fn atender_pedido(app: &mut App, m: &[u8], marca: u64) {
     if marca == 0
         && let Some(texto) = m.strip_prefix(PEDIDO_BUSCAR)
     {
+        // Sin texto (pruebas de uso, vuelta 13): el explorador desde el lanzador o la barra de tareas, una ventana en
+        // `Home:` sin buscar nada.
+        if texto.is_empty() {
+            if !app.home_lista() {
+                println!("  [explorador] abrir desde el menú: sin Home: todavía");
+                return;
+            }
+            // Con todas las ventanas abiertas, una pestaña en la última.
+            if !app.nueva_ventana(Lugar::raiz(RAIZ_HOME))
+                && let Some(k) = app.ventanas.len().checked_sub(1)
+            {
+                app.nueva_pestana(k, Lugar::raiz(RAIZ_HOME));
+            }
+            println!("  [explorador] abrir desde el menú: Home:");
+            return;
+        }
         let Some(texto) = core::str::from_utf8(texto).ok().filter(|t| !t.trim().is_empty() && t.len() <= MAX_BUSCAR && !t.chars().any(char::is_control)) else {
             println!("  [explorador] buscar desde el menú: lo que se busca no vale");
             return;
