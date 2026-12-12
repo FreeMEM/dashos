@@ -193,8 +193,14 @@
 #define	VM_MAX_ADDRESS		(0xffffffffffffffffUL)
 
 /* 512 GiB of kernel addresses */
+#ifdef DASHOS_DRM
+/* DashOS (drm/plataforma.h): el "kernel" es un proceso; su memoria normal va de 448 a 512 GB. */
+#define	VM_MIN_KERNEL_ADDRESS	(0x7000000000UL)
+#define	VM_MAX_KERNEL_ADDRESS	(0x8000000000UL)
+#else
 #define	VM_MIN_KERNEL_ADDRESS	(0xffff000000000000UL)
 #define	VM_MAX_KERNEL_ADDRESS	(0xffff008000000000UL)
+#endif
 
 /* 128 GiB KASAN shadow map */
 #define	KASAN_MIN_ADDRESS	(0xffff008000000000UL)
@@ -234,8 +240,14 @@
 })
 
 /* 95 TiB maximum for the direct map region */
+#ifdef DASHOS_DRM
+/* DashOS (drm/plataforma.h): la memoria DMA del proceso se ve en 384 GB + su dirección de bus. */
+#define	DMAP_MIN_ADDRESS	(0x6000000000UL)
+#define	DMAP_MAX_ADDRESS	(0x7000000000UL)
+#else
 #define	DMAP_MIN_ADDRESS	(0xffffa00000000000UL)
 #define	DMAP_MAX_ADDRESS	(0xffffff0000000000UL)
+#endif
 
 #define	DMAP_MIN_PHYSADDR	(dmap_phys_base)
 #define	DMAP_MAX_PHYSADDR	(dmap_phys_max)

@@ -45,3 +45,4 @@ posix/linux/target/
 posix/linux/Cargo.lock
 __pycache__/
 drm/target/
+qemu_*.core

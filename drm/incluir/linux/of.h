@@ -2,7 +2,7 @@
 /*
     DashOS, gráficas nativas (docs/GPU_NATIVA_LOOP.md): lo del árbol de dispositivos que piden los controladores de
     plataforma. La LinuxKPI no trae nada (FreeBSD los lleva por PCI): la tabla de "compatible" y poco más. Lo demás del
-    árbol lo lee drm/plataforma_aparatos.c y lo deja en el aparato.
+    árbol lo lee drm/aparatos.c y lo deja en el aparato.
 */
 #ifndef DASHOS_LINUX_OF_H
 #define DASHOS_LINUX_OF_H

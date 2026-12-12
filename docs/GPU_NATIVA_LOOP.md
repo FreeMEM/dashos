@@ -99,6 +99,32 @@ kernel de DashOS
 - **Versión de Linux**: la del núcleo de DRM de drm-kmod (hoy 6.14), para que v3d y nouveau casen con él. Solo los
   ficheros que se usan, copiados con su ruta y su licencia. Se pone al día de vez en cuando, toda junta.
 
+## El FreeBSD mínimo (`drm/fbsd/`) y la unión con DashOS
+
+La LinuxKPI y drm-kmod se compilan como un módulo del kernel de FreeBSD (`-D_KERNEL -DKLD_MODULE -DSMP`, objetivo
+`aarch64-unknown-freebsd`). Debajo va un FreeBSD pequeño, nuestro, que hace sus funciones con lo que da la plataforma
+(`drm/plataforma.h`): `plataforma_dashos.c` (llamadas de DashOS, G3) o `plataforma_linux.c` (un programa de Linux con
+un aparato de mentira, para probar sin la Pi).
+
+- **Hilos y CPU**: cada hilo de FreeBSD es un hilo de la plataforma con su CPU virtual (64): su `cpuid`, su `struct
+  pcpu` (x18 apunta a ella, como en el kernel de FreeBSD en AArch64) y su copia de los datos por CPU. Así lo que
+  FreeBSD protege con `critical_enter` o `sched_pin` nunca lo comparten dos hilos, sin imitar que una CPU no se quita.
+- **Cerrojos y esperas**: `mtx`, `sx` y `rw` con futex sobre la palabra del cerrojo; colas de espera por canal en 128
+  cadenas; `condvar`, `sleep`, `pause`, `callout` (un hilo "reloj" a 100 Hz que también sube `ticks` y `jiffies`) y
+  `taskqueue` (como mucho 4 hilos por cola).
+- **Memoria**: la "RAM física" son trozos de memoria DMA (hasta 4 MB, sin caché, con su dirección de bus), vistos en
+  384 GB + su dirección de bus (`PHYS_TO_DMAP` es una suma; parche `0002` a `vmparam.h`). Cada página tiene su
+  `struct vm_page`. El montón (`malloc(9)`, `uma`) va en memoria normal desde 448 GB. Una vista seguida (`vmap`)
+  solo se puede hacer de trozos enteros (DashOS proyecta un trozo DMA de una vez), así que los objetos GEM se dan en
+  trozos enteros (`drm_gem_get_pages`, `drm/drm_extra.c`).
+- **De FreeBSD tal cual** (BSD): `subr_sbuf.c`, lo de `libkern` que se usa y `ck_epoch.c` (el RCU de la LinuxKPI).
+- **Unión** (`drm/*.c`): el bus de plataforma (`aparatos.c`: casa por "compatible", registros, una hebra por línea de
+  interrupción, relojes y reinicio de la plataforma), el mapeo DMA (`dma.c`, en vez de `linux_pci.c`: la dirección
+  física ya es la de bus), lo de DRM que falta (`drm_extra.c`: páginas GEM, KMS vacío) y el arranque (`principal.c`).
+- No hay: sysctl, kqueue, vnodes, mmap de procesos, señales. Lo que se llame de eso para con un mensaje claro.
+
+`make -C drm prueba-linux` lo corre en `qemu-aarch64`.
+
 ## Cómo se prueba en la Pi 5 de verdad
 
 QEMU no imita la V3D: hace falta la Pi. Lo decidido (decisión 1) es lo primero:
@@ -118,7 +144,7 @@ Antes de la V3D, una prueba en vacío: que DashOS arranque así, escriba por el 
 |---|---|---|
 | G0 | Este plan, las licencias y las decisiones del usuario | hecho |
 | G1 | Banco de la Pi 5: guion que manda el kernel, arranca DashOS, lee el serie y espera a que vuelva Linux | |
-| G2 | La capa mínima y el núcleo de DRM, compilando v3d entero (sin hardware: que enlace) | |
+| G2 | La capa mínima y el núcleo de DRM, compilando v3d entero (sin hardware: que enlace) | enlaza y arranca en qemu-aarch64 |
 | G3 | v3d arranca en la Pi 5: identifica la 7.1, enciende, pone su MMU, atiende interrupciones | |
 | G4 | El servicio DRM y `/dev/dri/renderD128` en `posix/linux`: `ioctl` y `mmap` de los BO | |
 | G5 | Un primer trabajo: un programa en C con libdrm que borra un búfer en la GPU y lo comprueba | |
@@ -155,3 +181,13 @@ serie puesto.
   (5012c9fb, 2026-12-07): ver la tabla. El dato que cambia el plan: `dma-fence`, `dma-buf` y `sync_file` son
   GPL-2.0-only en Linux, y drm-kmod los tiene en BSD. La base pasa a ser drm-kmod + LinuxKPI (sección nueva).
   Fuentes bajadas en `~/.cache/dashos-gpu/` (fuera de git).
+- G2a (commit f940dee8): la LinuxKPI, el núcleo de DRM de drm-kmod (6.14) y v3d con `drm_gem_shmem_helper` (Linux
+  6.14.11) compilan juntos para AArch64. Lo GPL, en `gpl/linux` (22 ficheros); lo de FreeBSD y drm-kmod, en
+  `third_party/` (`tools/drm_fuentes.py` los copia y apunta su origen en `ORIGEN`).
+- G2b: el FreeBSD mínimo y la unión, escritos. Todo enlaza sin símbolos sin definir (`ld.lld --no-undefined`) en un
+  programa estático de Linux. En `qemu-aarch64` arranca: hilos con su CPU virtual, reloj, colas, los SYSINIT de la
+  LinuxKPI y de DRM (`drm_core_init` crea sus 256 `/dev/drm/N`), sondeo de aparatos (el de prueba no casa con nada,
+  como debe) y sale con 0. Fallos encontrados por el camino: sin `-DSMP`, `MAXCPU` valía 1 y las copias por CPU
+  pisaban memoria; cinco funciones de Linux sin declarar (`dma_alloc_wc`...) compilaban como implícitas y truncaban
+  punteros: ahora la declaración implícita es error.
+  Sin probar todavía: v3d sobre un aparato (de mentira o de verdad), interrupciones, objetos GEM y vmap.

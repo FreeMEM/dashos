@@ -2,7 +2,7 @@
 /*
     DashOS, gráficas nativas (docs/GPU_NATIVA_LOOP.md): los aparatos de plataforma (los del árbol de dispositivos, como
     la V3D de la Pi). La LinuxKPI de FreeBSD solo trae avisos de "TODO" (FreeBSD lleva las gráficas por PCI); esta
-    cabecera la sustituye entera. Lo hace drm/plataforma_aparatos.c: el proceso crea el aparato con lo que le da
+    cabecera la sustituye entera. Lo hace drm/aparatos.c: el proceso crea el aparato con lo que le da
     DashOS (registros, interrupciones) y llama a la sonda del controlador que case por "compatible".
 */
 #ifndef DASHOS_LINUX_PLATFORM_DEVICE_H
@@ -29,6 +29,8 @@ struct platform_device {
 	bool id_auto;
 	struct device dev;
 	const char *compatible;               /* el "compatible" del árbol con el que casó */
+	const struct of_device_id *casado;    /* su fila de la tabla del controlador (of_device_get_match_data) */
+	int aparato;                          /* su número para la plataforma (drm/plataforma.h) */
 	int num_recursos;
 	struct dashos_recurso *recursos;
 };
@@ -41,8 +43,8 @@ struct platform_driver {
 };
 
 #define to_platform_device(d) container_of((d), struct platform_device, dev)
-#define dev_is_platform(d) ((d) != NULL && (d)->bus == &dashos_bus_plataforma)
-extern struct bus_type dashos_bus_plataforma;
+bool dashos_es_plataforma(struct device *d);
+#define dev_is_platform(d) dashos_es_plataforma(d)
 
 static inline void *platform_get_drvdata(const struct platform_device *pdev) { return dev_get_drvdata(&pdev->dev); }
 static inline void platform_set_drvdata(struct platform_device *pdev, void *d) { dev_set_drvdata(&pdev->dev, d); }

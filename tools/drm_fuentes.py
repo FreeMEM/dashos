@@ -69,9 +69,11 @@ def main():
             v[clave] = valor.strip()
     arboles["linux"] = (linux, arboles["linux"][1], "Linux %s.%s.%s" % (v["VERSION"], v["PATCHLEVEL"], v["SUBLEVEL"]))
 
-    salida = subprocess.check_output(
-        ["make", "-s", "-C", os.path.join(RAIZ, "drm"), "deps", "FREEBSD=" + os.path.join(freebsd, "sys"),
-         "DRMKMOD=" + drmkmod, "LINUXGPL=" + linux], text=True)
+    # Con su propio directorio de objetos: los enlaces y cabeceras generadas de drm/target apuntan a los árboles copiados.
+    with tempfile.TemporaryDirectory() as obj:
+        salida = subprocess.check_output(
+            ["make", "-s", "-C", os.path.join(RAIZ, "drm"), "deps", "FREEBSD=" + os.path.join(freebsd, "sys"),
+             "DRMKMOD=" + drmkmod, "LINUXGPL=" + linux, "OBJ=" + obj], text=True)
     usados = {k: set(EXTRA[k]) for k in arboles}
     for ruta in salida.split():
         for k, (origen, _, _) in arboles.items():

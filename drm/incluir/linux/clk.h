@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 /*
     DashOS, gráficas nativas (docs/GPU_NATIVA_LOOP.md): relojes. En la Pi los enciende el firmware (por el buzón); lo
-    hace drm/plataforma_aparatos.c antes de la sonda. Aquí, un reloj es solo su frecuencia.
+    hace drm/aparatos.c antes de la sonda. Aquí, un reloj es solo su frecuencia.
 */
 #ifndef DASHOS_LINUX_CLK_H
 #define DASHOS_LINUX_CLK_H
