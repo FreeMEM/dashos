@@ -426,3 +426,10 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
   - Bloquear va al compositor (`dashos_tema_v1.bloquear`), que ahora lo deja pedir también a la barra: por `sesiones`
     contestaba -2 (la barra no corre como la persona). Probado: el candado del menú pone la pantalla de bloqueo. Los
     otros tres botones, sin probar a mano (apagarían la máquina de prueba): usan el mismo pedido que el panel.
+- 2026-12-12, vuelta 24 (rama uso-24): comprobar pendientes de Linux, sin cambios de código.
+  - Firefox con DashOS en oscuro: sus barras salen oscuras (el tema de GTK del agente de aspecto); la página de
+    prueba es clara porque no tiene estilo oscuro. Bien.
+  - Pasar a claro desde el panel con Firefox abierto: Firefox cambia en el acto, con el escritorio. Bien (era "el
+    cambio a oscuro con programas de Linux abiertos, sin mirar", de la vuelta 4).
+  - Subir una ventana con un clic: Ajustes encima de Firefox, un clic en Firefox lo sube. Bien esta vez; el fallo de
+    la vuelta 4 (a veces no) sigue sin reproducirse.
