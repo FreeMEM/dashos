@@ -347,3 +347,11 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
     escrito. La barra ya usaba los números de objeto 60 a 67 (los monitores), así que el portapapeles acepta otra base
     (`Portapapeles::con_base`). Visto: "gimp" copiado en Hangar con Ctrl+C, y "han" más Ctrl+V da "hangimp".
   - En la caja Linux no hay `wl-copy` (wl-clipboard) para copiar desde la terminal.
+- 2026-12-12, vuelta 18 (rama uso-18): lo visto antes en Hangar.
+  - Arreglado: la lista de Hangar cambiaba de ancho al elegir otra fila. El kit da a la lista y a la ficha su mínimo y
+    reparte lo que sobra a medias, y el mínimo de la ficha cambiaba: el desplegable "Where" se oculta en lo de Linux
+    y Amiga, y el título no se partía. Ahora el kit tiene `Hijo::Minimo(obj, hijo)` (un grupo al menos tan ancho
+    como un objeto, aunque esté oculto; con su prueba), la ficha lo usa con "Where" y el título se parte en líneas.
+    Como la lista quedaba más estrecha, Hangar se abre con 1080 de ancho (antes 920). Visto: el borde de la lista,
+    en el mismo sitio con "gimp" y con "Resynthesizer" elegidos.
+  - Sin hacer: Ctrl+V en Ajustes. Solo tiene un campo de texto (el nombre de una cuenta nueva).
