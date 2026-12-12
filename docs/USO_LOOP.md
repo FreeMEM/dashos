@@ -280,3 +280,5 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
   Visto, sin arreglar:
   - Inkscape no toma el tema de GTK de DashOS (lleva el suyo, gris con la pestaña azul de Adwaita).
   - Hangar, abajo, cuenta solo lo de DashOS ("Installed: 0") aunque haya programas de Linux instalados.
+- 2026-12-12, vuelta 10 (rama uso-10): Hangar cuenta también lo de la caja Linux ("Installed: 0, and 2 in the Linux
+  box"), con su texto en el catálogo.
