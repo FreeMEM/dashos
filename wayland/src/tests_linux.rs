@@ -601,7 +601,9 @@ fn mover_y_redimensionar() {
     let mut e = Escritor::new();
     e.empezar(10, xdg_toplevel::req::RESIZE).uint(11).uint(1).uint(10).fin();
     bien(&mut escena, &mut c, 1, &e);
-    repartir(&mut escena, &mut [(1, &mut c)], Vec::new());
+    // El configure de cuando recibió el teclado (activa), confirmado como haría el programa.
+    let ev = repartir(&mut escena, &mut [(1, &mut c)], Vec::new());
+    confirmar(&mut escena, &mut c, 1, &ev);
     let ev = escena.raton(30, 20, 1);
     let ev = repartir(&mut escena, &mut [(1, &mut c)], ev);
     let conf = ev.iter().find(|x| x.1 == 10 && x.2 == xdg_toplevel::ev::CONFIGURE).unwrap();
@@ -708,6 +710,9 @@ fn tamano_minimo_y_maximo() {
     let x = escena.clientes[&1].xdg.values().find(|x| x.toplevel == Some(10)).unwrap();
     assert_eq!((x.minimo, x.maximo), ((0, MAX_LADO), (220, 110)));
     assert_eq!(x.limitar((500, 500)), (220, 110), "mínimo mayor que el máximo: gana el máximo");
+    // El configure de cuando recibió el teclado (activa), confirmado como haría el programa.
+    let ev = repartir(&mut escena, &mut [(1, &mut c)], Vec::new());
+    confirmar(&mut escena, &mut c, 1, &ev);
     // Redimensionar por abajo a la derecha 300 × 300: se queda en 220 × 110.
     let v = decoracion::ventana_de(&escena.clientes[&1], 7).unwrap();
     ir(&mut escena, v.x + v.w + 2, v.y + v.h + 2);
@@ -799,4 +804,29 @@ fn la_barra_sube_la_ventana() {
         escena.raton(0, 0, 0);
         assert_eq!(escena.orden.last(), Some(&(2, 7)));
     }
+}
+
+/// Pruebas de uso, vuelta 15: la ventana sabe si está activa (el estado 4 de `xdg_toplevel`) al recibir el teclado y al
+/// perderlo, con su tamaño de antes. GTK 3 lo mira para su `:backdrop`.
+#[test]
+fn activa_al_tener_el_teclado() {
+    let estados = |ev: &[(Cliente, u32, u16, Vec<u8>)], c: Cliente| -> Option<(u32, u32, Vec<u32>)> {
+        let conf = ev.iter().rev().find(|x| x.0 == c && x.1 == 10 && x.2 == xdg_toplevel::ev::CONFIGURE)?;
+        let n = u32_en(&conf.3, 2) as usize / 4;
+        Some((u32_en(&conf.3, 0), u32_en(&conf.3, 1), (0..n).map(|i| u32_en(&conf.3, 3 + i)).collect()))
+    };
+    let mut escena = escena_800();
+    let mut c1 = Conexion::new();
+    abrir(&mut escena, &mut c1, 1, 200, 100, Some(2));
+    let ev = repartir(&mut escena, &mut [(1, &mut c1)], Vec::new());
+    let (_, _, e) = estados(&ev, 1).expect("un configure al recibir el teclado");
+    assert!(e.contains(&4), "{e:?}");
+    confirmar(&mut escena, &mut c1, 1, &ev);
+    // Otra ventana se lleva el teclado: la primera deja de estar activa.
+    let mut c2 = Conexion::new();
+    abrir(&mut escena, &mut c2, 2, 200, 100, Some(2));
+    let ev = repartir(&mut escena, &mut [(1, &mut c1), (2, &mut c2)], Vec::new());
+    let (_, _, e1) = estados(&ev, 1).expect("un configure al perder el teclado");
+    assert!(!e1.contains(&4), "{e1:?}");
+    assert!(estados(&ev, 2).is_some_and(|x| x.2.contains(&4)));
 }

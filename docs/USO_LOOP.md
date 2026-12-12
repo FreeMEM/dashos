@@ -326,3 +326,13 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
   - LibreOffice usa su letra (DejaVu), más grande que la de DashOS.
   - La ficha de una aplicación de Flathub se titula con su identificador ("org.libreoffice.LibreOffice").
   - En Hangar, la lista cambia de ancho según lo largo de la ficha.
+- 2026-12-12, vuelta 15 (rama uso-15): lo visto en la vuelta 14.
+  - Arreglado: en los cuadros de abrir y guardar de GTK 3 (LibreOffice, Firefox), el lateral salía gris claro, como
+    desactivado. Era el `:backdrop` de Adwaita (el gris es justo la mitad entre su texto y su fondo): el compositor
+    mandaba el primer `configure` sin el estado "activa" y nunca otro, así que GTK 3 creía que ninguna ventana estaba
+    activa. Ahora, al recibir o perder el teclado, la ventana recibe un `configure` con su tamaño de antes y el estado
+    que toca (con su prueba en `tests_linux.rs`). Visto en Firefox: el lateral, con su color, y la ventana de detrás,
+    como inactiva.
+  - Arreglado: la ficha de una aplicación de Flathub se titula con su nombre ("LibreOffice") y no con su identificador.
+  Visto, sin arreglar:
+  - En Firefox, una raya gris vertical a la izquierda de la página.

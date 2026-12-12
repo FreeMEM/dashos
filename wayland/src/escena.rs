@@ -519,6 +519,9 @@ pub struct Xdg {
     pub antes_de_pantalla: Option<(i32, i32)>,
     /// El cliente ya confirmó un `configure`: puede poner búfer.
     pub configurada: bool,
+    /// El tamaño del último `configure` (0 × 0: el que quiera): se repite al decirle que está activa o que no
+    /// (`activa_o_no`).
+    pub tam_pedido: (i32, i32),
     pub titulo: alloc::string::String,
     pub app: alloc::string::String,
     /// Su `zxdg_toplevel_decoration_v1`, el último modo que se le dijo y si lleva la barra de DashOS (H9).
@@ -4644,6 +4647,35 @@ impl<M: Memorias> Escena<M> {
     }
 }
 
+/// Los `configure` sin confirmar que puede tener una ventana para mandarle otro de activa o no.
+const MAX_SIN_CONFIRMAR: usize = 8;
+
+/// Un `configure` a la ventana de `superficie` (si ya tiene uno) con su tamaño de antes, sus estados (maximizada, a
+/// pantalla completa) y, si `activa`, el 4: tiene el teclado.
+fn activa_o_no(con: &mut Conexion, cli: &mut DeCliente, superficie: u32, activa: bool) {
+    let Some((&rol, x)) = cli.xdg.iter_mut().find(|(_, x)| x.superficie == superficie && x.toplevel.is_some()) else { return };
+    let Some(toplevel) = x.toplevel else { return };
+    // Sin configurar aún (el primero va con su commit), o con muchos sin confirmar (un programa que solo confirma el
+    // primero): nada, que la lista no crezca sin fin.
+    if (!x.configurada && x.pedidos.is_empty()) || x.pedidos.len() >= MAX_SIN_CONFIRMAR {
+        return;
+    }
+    let mut estados = Vec::new();
+    if x.antes_de_maximizar.is_some() {
+        estados.extend_from_slice(&1u32.to_le_bytes());
+    }
+    if x.antes_de_pantalla.is_some() {
+        estados.extend_from_slice(&2u32.to_le_bytes());
+    }
+    if activa {
+        estados.extend_from_slice(&4u32.to_le_bytes());
+    }
+    let serie = con.serie_nueva();
+    con.salida.empezar(toplevel, xdg_toplevel::ev::CONFIGURE).int(x.tam_pedido.0).int(x.tam_pedido.1).array(&estados).fin();
+    con.salida.empezar(rol, xdg_surface::ev::CONFIGURE).uint(serie).fin();
+    x.pedidos.push(serie);
+}
+
 /// Escribe un evento de entrada en la conexión de su cliente, para todos sus `wl_pointer` o `wl_keyboard`.
 pub fn escribir_entrada(con: &mut Conexion, cli: &mut DeCliente, ev: Entrada, ms: u32) {
     // S29: la última tecla o el último clic que recibió (para pegar: `portapapeles::PEGAR_MS`).
@@ -4688,6 +4720,7 @@ pub fn escribir_entrada(con: &mut Conexion, cli: &mut DeCliente, ev: Entrada, ms
             con.salida.empezar(toplevel, xdg_toplevel::ev::CONFIGURE).int(ancho).int(alto).array(&estados).fin();
             con.salida.empezar(xdg, xdg_surface::ev::CONFIGURE).uint(serie).fin();
             x.pedidos.push(serie);
+            x.tam_pedido = (ancho, alto);
         }
         // H9: el portapapeles, cerrar con la barra de DashOS, cerrar un emergente y redimensionar.
         Entrada::Portapapeles => portapapeles::escribir_ofertas(con, &mut cli.pp),
@@ -4714,6 +4747,7 @@ pub fn escribir_entrada(con: &mut Conexion, cli: &mut DeCliente, ev: Entrada, ms
             con.salida.empezar(toplevel, xdg_toplevel::ev::CONFIGURE).int(ancho).int(alto).array(&estados).fin();
             con.salida.empezar(xdg, xdg_surface::ev::CONFIGURE).uint(serie).fin();
             x.pedidos.push(serie);
+            x.tam_pedido = (ancho, alto);
         }
         Entrada::Entra { .. } | Entrada::Sale { .. } | Entrada::Mueve { .. } | Entrada::Boton { .. } | Entrada::Rueda { .. } => {
             let serie = con.serie_nueva();
@@ -4757,6 +4791,12 @@ pub fn escribir_entrada(con: &mut Conexion, cli: &mut DeCliente, ev: Entrada, ms
             }
         }
         _ => {
+            // Pruebas de uso, vuelta 15: al recibir o perder el teclado, la ventana sabe si está activa (el estado 4 de
+            // `xdg_toplevel`). GTK 3 lo mira para su `:backdrop`: el primer configure va sin él y nunca llegaba otro, así
+            // que los programas de GTK 3 se pintaban como inactivos (el lateral del cuadro de abrir, en gris).
+            if let Entrada::TecladoEntra { superficie } | Entrada::TecladoSale { superficie } = ev {
+                activa_o_no(con, cli, superficie, matches!(ev, Entrada::TecladoEntra { .. }));
+            }
             let serie = con.serie_nueva();
             for &t in &cli.teclados {
                 match ev {
