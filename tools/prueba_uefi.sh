@@ -1770,8 +1770,12 @@ while time.time() - inicio < total:
                       12: "[barra] Dash cerrado" in texto}[avisos_paso]
             if not espera:
                 if time.time() > reintento_avisos:
-                    # No llegó: se deja (las líneas que falten lo dirán).
+                    # No llegó: se deja (las líneas que falten lo dirán). Sin dejar nada abierto ni el cursor encima de la
+                    # barra: los clics de siempre volvían a abrir el centro de avisos, que tapaba Ajustes, y el paso del
+                    # desplegable no podía abrir su menú.
                     avisos_paso = 99
+                    mandar("sendkey esc")
+                    ir_a(790, 590)
                 time.sleep(0.25)
                 continue
             time.sleep(0.6)
@@ -2274,11 +2278,16 @@ while time.time() - inicio < total:
                     time.sleep(0.4)
                     tecla_ex("ctrl-w")
             elif ex == 44:
-                # Cerrada la ventana de la búsqueda, el foco vuelve a Ventana A: su "a" (la de fondo no se manda mientras
-                # van estos pasos, y al acabar llegaba tarde: Ajustes ya se había llevado el foco).
+                # Cerrada la ventana de la búsqueda, el foco vuelve a Ventana A o a Ventana B (según cuál arrancó antes):
+                # su "a" (la de fondo no se manda mientras van estos pasos, y al acabar llegaba tarde: Ajustes ya se había
+                # llevado el foco). Si no, un clic en (80, 100), donde solo están ellas dos, se lo da a una.
                 sitio = True
-                if "[barra] título: Ventana A" in texto[texto.rfind("[explorador] sin ventanas abiertas"):]:
-                    tecla_ex("a")
+                tras = texto[texto.rfind("[explorador] sin ventanas abiertas"):]
+                if "[barra] título: Ventana A" not in tras and "[barra] título: Ventana B" not in tras:
+                    ir_ex(80, 100)
+                    clic_ex()
+                    time.sleep(0.4)
+                tecla_ex("a")
             if sitio is None:
                 # No se sabe dónde: se deja.
                 ex = 99
@@ -2720,7 +2729,15 @@ while time.time() - inicio < total:
         # Carla delante): el reintento, que sube Ajustes, tapaba su ventana, y mientras el guion movía el cursor (unos
         # 2,5 s) la captura de Ana llegaba tarde, con su sesión ya bloqueada.
         sin_cambio = "[guardian] desbloqueado con la contraseña buena" not in texto or "[cambio] Carla delante (" in texto
-        if ajustes and menu == 0 and sin_centro and sin_amiga and sin_cambio and libre_caja and not bloqueado_ahora and not selector_espera and "[ajustes] el campo dice: DashOSa" in texto:
+        # Ni mientras la caja Amiga pasa sus pruebas: abre y cierra ventanas una tras otra, y con el menú ya abierto una
+        # salía encima justo al elegir; el clic le llegaba a ella y el paso no volvía a intentarse (faltaba "el
+        # desplegable dice" y todo lo que el guion hace después: unas 80 líneas). Su última prueba es la de fuera de su
+        # memoria; tras ella no abre más ventanas.
+        caja_quieta = "[inicio] caja-amiga lanzado" not in texto or "programas caen y la caja sigue" in texto
+        # Ni con el centro de avisos o el Dash de la barra abiertos: son capas encima de todo y se llevan los clics.
+        sin_capas_barra = texto.rfind("[barra] centro de avisos abierto") <= texto.rfind("[barra] centro de avisos cerrado") \
+            and texto.rfind("[barra] Dash abierto") <= texto.rfind("[barra] Dash cerrado")
+        if ajustes and menu == 0 and sin_centro and sin_amiga and sin_cambio and caja_quieta and sin_capas_barra and libre_caja and not bloqueado_ahora and not selector_espera and "[ajustes] el campo dice: DashOSa" in texto:
             import re
             v = re.search(r"\[compositor\] ventana de ajustes en \((\d+), (\d+)\)", texto)
             d = re.search(r"\[ajustes\] desplegable en \((\d+), (\d+)\)", texto)
@@ -2773,6 +2790,12 @@ while time.time() - inicio < total:
                 # caja Amiga, no cuenta (el clic le llegó a ella).
                 menu_intentos += 0 if not sin_amiga else 1
                 menu = 0
+            elif time.time() - menu_desde > 6:
+                # Tres veces sin abrirse: se deja (faltará "el desplegable dice"). Antes se quedaba aquí, con el menú
+                # "por abrirse", y el guion ya no hacía nada más: faltaban también el explorador, dash-ventana y lo demás.
+                menu = 3
+                mandar("sendkey esc")
+                ir_a(790, 590)
             if menu == 1:
                 # Con el menú abierto o por abrirse, nada de lo de siempre: un clic fuera lo cierra sin elegir.
                 time.sleep(0.25)
@@ -2782,6 +2805,9 @@ while time.time() - inicio < total:
             # (sin contarlo si salió una ventana de la caja Amiga).
             menu_intentos += 0 if not sin_amiga else 1
             menu = 0
+        elif menu == 2 and "[ajustes] el desplegable dice: " not in texto and time.time() - menu_desde > 6:
+            # Tres veces sin elegirse: se deja, como arriba.
+            menu = 3
         paso += 1
         ordenes = ["mouse_move 10 5"]
         # guion-firme: con un paso escribiendo en una ventana (`escribiendo`), ni el clic ni la "a": le llegarían a ella.

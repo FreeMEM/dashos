@@ -433,3 +433,16 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
     cambio a oscuro con programas de Linux abiertos, sin mirar", de la vuelta 4).
   - Subir una ventana con un clic: Ajustes encima de Firefox, un clic en Firefox lo sube. Bien esta vez; el fallo de
     la vuelta 4 (a veces no) sigue sin reproducirse.
+- 2026-12-12, vuelta 25 (rama uso-25): el estilo del escritorio de S51, de una vez (el usuario buscaba "la barra
+  tipo KDE" y no la encontraba).
+  - Hecho: en Ajustes > Bar, "Desktop style: KDE / DashOS". KDE pone la primera barra abajo con esquinas rectas, el
+    menú por secciones y apaga el dock (iría encima de la barra); DashOS lo deja como de serie y enciende el dock.
+    Probado a 2560x1440: la barra baja, el dock se apaga y el menú por secciones se abre encima de la barra de abajo,
+    con su pie. Prueba nueva en `barra_config.rs`.
+  - El estilo Windows de S51 (barra de tareas con las ventanas abiertas) queda fuera: falta el widget de ventanas.
+- 2026-12-12, vuelta 26 (rama uso-26): `paq search` en el Shell (visto sin arreglar en la vuelta 5).
+  - Ya pregunta por el permiso de red al Shell, pero el diálogo de permisos no atendía al ratón: un clic en "Yes" no
+    hacía nada y, a los 30 s, contaba como "no". Ahora un clic en una respuesta la da (no en el primer segundo, como
+    las letras; en una tanda, no, porque lleva nombre y contraseña). Los sitios de los botones salen de una función
+    que usan el pintado y el ratón. Probado: clic en "Yes", el Shell tiene la red y `paq search tetris` da lo de Arch
+    y Flathub.
