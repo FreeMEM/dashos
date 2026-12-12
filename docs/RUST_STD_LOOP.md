@@ -84,7 +84,7 @@ hacer sobre eso sin `fork`; las tuberías entre procesos son la parte cara. Va a
 | R1 | `posix/rust`: `compat.c`, `libc-rust.a`, la comprobación de ABI, `cargo-dashos`; en `make -C posix` | hecho |
 | R2 | Hola con `std` (argumentos, entorno, hora, salida con código) en las pruebas del arranque de x86 y ARM | hecho |
 | R3 | Ficheros, hilos y red con `std`, desde el Shell (`arranque-virt` y x86) | hecho |
-| R4 | Un programa de Rust en `SYS:Programs`, desde el lanzador | |
+| R4 | Un programa de Rust en `SYS:Programs`, desde el lanzador | hecho (x86: falla la comprobación del disco, ver bitácora) |
 | R5 | Wayland en la capa: socket de Unix falso hacia el compositor, `memfd` compartido, `dlopen` de tabla | hecho |
 | R6 | winit + softbuffer + egui: una ventana en el escritorio | hecho |
 | R7 | WordCraft dibujando por CPU | |
@@ -195,3 +195,25 @@ hacer sobre eso sin `fork`; las tuberías entre procesos son la parte cara. Va a
   libxkbcommon iba a la versión de forma musl de `compat.c` (en AArch64 la `struct stat` de musl no casa con la de
   relibc) y no veía el cajón: las bibliotecas de C que van en `libwayland-client.a` llaman ahora a las de relibc
   (`llvm-objcopy --redefine-sym` con la misma lista que `libc.a`).
+
+### 2026-12-12: R4, desde el lanzador
+
+- `posix-rust` pasa de `C:` a `SYS:Programs` (`POSIX_CAJON` en `tools/disco_archivos.py`). Un programa más no cabía en los
+  8 MB que crece el disco por POSIX: en x86 ya van 7563 de 8128 KB, y `hola-rust` son 938. El Shell lo llama como
+  `SYS:Programs/posix-rust`.
+- Sin argumentos, como lo arranca el lanzador (por `sesiones`, sin Shell), prueba los argumentos, `HOME`, el cajón actual,
+  un fichero en `HOME` y un hilo. Su salida va al registro del sistema.
+- El guion de QEMU, en el paso de la barra que antes cerraba el lanzador con Esc, teclea "posix" e Intro.
+- En x86 y en ARM: `[sesiones] barra lanza Programs/posix-rust: 0` y sus cinco líneas en bien, con el cajón actual en
+  `/Home`. `arranque-virt` pasa entero.
+- La rama lleva fusionada `guion-desplegable`, que arregla la cadena del guion de x86 (el desplegable de Ajustes y lo que
+  va detrás), para poder probar entero.
+- `arranque-x86` saca todas sus líneas, pero falla la comprobación del disco tras la prueba (`disco_archivos.py
+  --comprobar`): falta `Escrito/`. En la lista de la raíz que lee `ver` faltan `Escrito` y están sus hijos de antes
+  (`hola.txt`, `Sub/x/hola.txt`, `entre.bin`, que la prueba de ficheros ya había borrado): la raíz apunta a un bloque con
+  contenido viejo de `Escrito`. En marcha, el servicio de archivos veía la raíz bien, también en el segundo arranque
+  ("comprobado al arrancar: limpio"). Pasa 3 de 3 veces. No es el corte de QEMU (igual esperando 20 s tras el segundo
+  arranque). Con el disco sin POSIX (como el de main) sale bien, y en ARM, con POSIX, también. Antes no se veía porque en
+  x86 la prueba se paraba en las faltas del guion. Parece un fallo de DashFS (reutiliza un bloque que la raíz aún usa)
+  que sale con la disposición del disco de x86 con POSIX. Una imagen rota, en `kernel/target/disco-roto-x86.img` (sin
+  git). Pendiente de decidir quién lo mira.
