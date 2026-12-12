@@ -43,6 +43,8 @@ hdmi_force_hotplug=1
 # La pantalla del firmware a 32 bits: si no, en la Pi 5 da 16 aunque el buzón pida 32 (medido con el banco).
 framebuffer_depth=32
 framebuffer_ignore_alpha=1
+# Que el firmware no reinicie el PCIe del RP1 al saltar a DashOS (el USB lo usa tal cual, como en la tarjeta).
+pciex4_reset=0
 """
 
 
