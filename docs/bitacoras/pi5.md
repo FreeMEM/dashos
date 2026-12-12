@@ -407,3 +407,19 @@ Lo pidió el usuario. Probado con el banco de tryboot (`tools/banco_pi5.py`) y f
   Pi 5 (`escritorio,usb`) responde a ellos (lo vio el usuario).
 - `make prueba` y `make arranque-virt-usb`: BIEN. Sin probar: `pi5-vivo` y `pi5-instalado` con el USB nuevo.
 
+
+## 2026-12-12 noche: el escritorio entero de main, en vivo en la placa (rama `gpu-pi5`)
+
+Lo pidió el usuario: probar en la Pi 5 lo de main, no el escritorio de prueba.
+
+- `make -C kernel pi5-entero` saca `target/dashos-entero.img` (opción `pi5_entero`: la lista de servicios de `virt,uso`
+  más xhci0 y xhci1 del RP1, sin nvme) y `target/vivo-entero.img` (el DashFS del disco de siempre).
+- `tools/banco_pi5.py preparar target/dashos-entero.img --vivo target/vivo-entero.img` lo mete en la zona en vivo con
+  su cabecera "DashVivo" y pone `initramfs dashos/vivo.img 0x10000000` en tryboot.txt. Sin la cabecera, el kernel no
+  reconoce la zona: arranca sin sistema en memoria, tarda 20 o 30 s y la entrada dice "Wrong password" aunque la
+  contraseña esté bien (la primera prueba).
+- En la placa (fotos del usuario): idioma y teclado, entrada como Ana, y el escritorio: la barra, los widgets de
+  discos y del sistema, el asistente de instalación y la ventana Amiga con el 68k ("Hola desde el 68k", "DashOS lee
+  RedoxFS"). El teclado y el ratón responden.
+- La entrada tiene un ojo (a la izquierda de la flecha) que enseña la contraseña en claro (lo pidió el usuario).
+- Esta imagen no se reinicia sola: para volver a Linux hay que quitar y poner la corriente.
