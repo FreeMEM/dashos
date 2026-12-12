@@ -166,8 +166,13 @@ base mientras tanto, o arrancar DashOS en shiva directamente.
 3. **La capa parte de la LinuxKPI de FreeBSD** (BSD-2), adaptada a un proceso de DashOS. Va fuera de la zona GPL.
 4. **NVIDIA: la RTX 3050 de pegaso** (Ampere: nouveau con el firmware GSP, y NVK). Tarea G10.
 
-Pendiente del usuario: la dirección de la Pi 5, su usuario con `sudo`, una llave SSH de shiva en ella, y el cable
-serie puesto.
+Cable serie (jefe-dash, 2026-12-12): en shiva `/dev/ttyUSB0` (CP210x), 115200 8N1, a los pines 6/8/10 de la Pi
+(uart0 del RP1). El Linux de la Pi contesta "pi5 login:" por ahí. freemem está en `uucp`, pero la sesión gráfica aún
+no: `printf 'orden\n' | newgrp uucp`. El kernel de DashOS escribe en el UART10 (conector de depuración), así que para
+ver sus mensajes de muy pronto hace falta un Debug Probe ahí (pedido a jefe-dash).
+
+Pendiente del usuario: la dirección de la Pi 5, su usuario con `sudo`, una llave SSH de shiva en ella, y el Debug
+Probe.
 
 ## Bitácora
 
