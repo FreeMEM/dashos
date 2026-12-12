@@ -299,3 +299,27 @@ Sonidos del sistema
 MSG_99
 Altavoces
 ; Speakers
+MSG_100
+Ajustes
+; Settings
+MSG_101
+Archivos
+; Files
+MSG_102
+Fondo de escritorio
+; Desktop wallpaper
+MSG_103
+Fondos
+; Wallpapers
+MSG_104
+Barra
+; Bar
+MSG_105
+Centro de control
+; Control center
+MSG_106
+Selector de archivos
+; File chooser
+MSG_107
+Imagen de disco
+; Disk image
