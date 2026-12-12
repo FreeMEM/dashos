@@ -159,7 +159,7 @@ mismo dentro de `cambiar_ttbr1` (arranque.s). Cada medida cuesta un reinicio de 
 | G2 | La capa mínima y el núcleo de DRM, compilando v3d entero (sin hardware: que enlace) | enlaza y arranca en qemu-aarch64 |
 | G3 | v3d arranca en la Pi 5: identifica la 7.1, enciende, pone su MMU, atiende interrupciones | hecho en la placa |
 | G4 | El servicio DRM y `/dev/dri/renderD128` en `posix/linux`: `ioctl` y `mmap` de los BO | |
-| G5 | Un primer trabajo: un programa en C con libdrm que borra un búfer en la GPU y lo comprueba | |
+| G5 | Un primer trabajo: un programa en C con libdrm que borra un búfer en la GPU y lo comprueba | dentro del proceso, hecho en la placa (copia con la TFU); falta desde un programa (tras G4) |
 | G6 | Mesa v3dv sobre relibc (con dashos-rust): `vulkaninfo` y un cubo a un búfer | |
 | G7 | Lo que pinta la GPU, en una ventana del compositor | |
 | G8 | Intel Arc A310 (i915 o xe; MIT, fuera de la zona GPL) y anv | |
@@ -252,3 +252,10 @@ Probe.
   at 0x..., write violation, pte invalid": cada una, una interrupción del hub que llega por el canal de DashOS y
   atiende `v3d_hub_irq` de Linux (vídeo del usuario). G3 cerrado. Un trabajo que haga algo de verdad, con objetos GEM,
   es G5.
+- G5, dentro del proceso: `drm/prueba_gpu.c` crea dos objetos GEM de v3d (16 KB), llena uno con un patrón desde la CPU
+  (vmap), manda a la TFU copiarlo en el otro como imagen RGBA8 de 64 x 64 de raster a raster (los campos de la 7.1,
+  como los pone Mesa en `v3dx_tfu.c`), espera con `WAIT_BO` y compara. En la placa: "BIEN, la TFU copió 64x64 RGBA8
+  (espera 0, 1 interrupciones)". Prueba los objetos (shmem sobre trozos de DMA, vmap), la MMU de la GPU, el
+  planificador de DRM, el trabajo y su interrupción. Faltaba en la capa: `vm_pager_allocate` y `vm_object_deallocate`
+  (el shmem de la LinuxKPI crea un objeto de memoria virtual por objeto GEM; aquí no guarda páginas). Lo siguiente,
+  G4: el servicio de DRM, para que esto mismo lo haga un programa.

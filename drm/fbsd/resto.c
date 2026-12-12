@@ -350,8 +350,6 @@ NO_HAY(vm_object_t cdev_pager_allocate(void *handle, enum obj_type tp, const str
     vm_ooffset_t size, vm_prot_t prot, vm_ooffset_t foff, struct ucred *cred))
 NO_HAY(vm_object_t cdev_pager_lookup(void *handle))
 NO_HAY(void cdev_mgtdev_pager_free_pages(vm_object_t object))
-NO_HAY(vm_object_t vm_pager_allocate(objtype_t type, void *handle, vm_ooffset_t size, vm_prot_t prot,
-    vm_ooffset_t off, struct ucred *cred))
 NO_HAY(int vm_mmap_object(vm_map_t map, vm_offset_t *addr, vm_size_t size, vm_prot_t prot, vm_prot_t maxprot,
     int flags, vm_object_t object, vm_ooffset_t foff, boolean_t writecounted, struct thread *td))
 NO_HAY(int vm_fault_quick_hold_pages(vm_map_t map, vm_offset_t addr, vm_size_t len, vm_prot_t prot, vm_page_t *ma,

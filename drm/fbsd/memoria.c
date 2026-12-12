@@ -20,6 +20,8 @@
 #include <sys/mutex.h>
 #include <sys/malloc.h>
 #include <sys/domainset.h>
+#include <sys/rwlock.h>
+#include <sys/refcount.h>
 #include <vm/vm.h>
 #include <vm/vm_param.h>
 #include <vm/vm_page.h>
@@ -597,6 +599,31 @@ void contigfree(void *addr, unsigned long size, struct malloc_type *type)
 		kmem_free(addr, size);
 }
 
+/*
+    --- Objetos de memoria virtual: solo los del shmem de la LinuxKPI ---
+    shmem_file_setup (linux_shmemfs.c) crea uno por objeto GEM y lo suelta al cerrar el fichero. Aquí no guardan páginas:
+    las de los objetos GEM salen de trozos de DMA (drm_gem_get_pages en drm_extra.c). Basta con crearlo, contar sus
+    referencias y soltarlo.
+*/
+MALLOC_DEFINE(M_OBJETO_VM, "objeto_vm", "vm_object del shmem");
+
+vm_object_t vm_pager_allocate(objtype_t type, void *handle, vm_ooffset_t size, vm_prot_t prot, vm_ooffset_t off,
+    struct ucred *cred)
+{
+	vm_object_t o = malloc(sizeof(*o), M_OBJETO_VM, M_WAITOK | M_ZERO);
+	rw_init(&o->lock, "objeto_vm");
+	o->type = type;
+	o->size = atop(round_page(size));
+	refcount_init(&o->ref_count, 1);
+	return o;
+}
+
+void vm_object_deallocate(vm_object_t o)
+{
+	if (o != NULL && refcount_release(&o->ref_count))
+		free(o, M_OBJETO_VM);
+}
+
 /* --- Vistas (kva y pmap_qenter): trozos enteros proyectados en fila --- */
 
 void *kva_alloc(vm_size_t size)
@@ -707,6 +734,5 @@ NO_HAY(void vm_page_iter_init(struct pctrie_iter *pages, vm_object_t object))
 NO_HAY(void vm_page_iter_limit_init(struct pctrie_iter *pages, vm_object_t object, vm_pindex_t limit))
 NO_HAY(int vm_page_iter_insert(vm_page_t m, vm_object_t object, vm_pindex_t pindex, struct pctrie_iter *pages))
 NO_HAY(vm_page_t pmap_extract_and_hold(pmap_t pmap, vm_offset_t va, vm_prot_t prot))
-NO_HAY(void vm_object_deallocate(vm_object_t object))
 NO_HAY(void vm_object_page_remove(vm_object_t object, vm_pindex_t start, vm_pindex_t end, int options))
 NO_HAY(int vm_object_set_memattr(vm_object_t object, vm_memattr_t memattr))
