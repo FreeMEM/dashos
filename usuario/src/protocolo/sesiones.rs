@@ -323,7 +323,8 @@ impl<'a> Iterator for IconosLinux<'a> {
 /// (orden, largo (u32) y lo que se busca, hasta `MAX_BUSCAR` bytes sin letras de control). La barra es del sistema y no
 /// lee `Home:`: `sesiones` se lo pasa al explorador de esa persona por su canal (sin marca: `PEDIDO_BUSCAR` y el texto),
 /// que abre una ventana en `Home:` buscándolo. Contesta un i32: 0; `PROTEGIDO` si no es la barra, no hay nadie delante
-/// o el texto no vale; `NO_EXISTE` si esa persona no tiene explorador.
+/// o el texto no vale; `NO_EXISTE` si esa persona no tiene explorador. Sin texto (pruebas de uso, vuelta 13), abre el
+/// explorador sin buscar nada: una ventana en `Home:` (así lo abren el lanzador y la barra de tareas).
 pub const BUSCAR_ARCHIVOS: u32 = 35;
 pub const MAX_BUSCAR: usize = 128;
 /// Lo que `sesiones` le manda al explorador por `BUSCAR_ARCHIVOS`, delante del texto.

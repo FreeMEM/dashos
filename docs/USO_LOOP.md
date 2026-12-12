@@ -303,3 +303,8 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
   - En el lanzador no está el explorador: "files" (o "archivos") e Intro buscan esa palabra en los archivos en vez de
     abrir el programa.
   - Ajustes y el buscador del lanzador aún no usan el portapapeles.
+- 2026-12-12, vuelta 13 (rama uso-13): el explorador en el lanzador.
+  - El explorador no está en `Programs/` (va siempre en marcha), así que el lanzador no lo tenía, y el favorito fijado
+    en la barra de tareas no lo abría sin ventanas. Ahora sale en el lanzador con su nombre traducido ("Archivos") y
+    también se encuentra por "files", "archivos" o "explorador". Se abre con `BUSCAR_ARCHIVOS` sin texto: una ventana
+    en `Home:` (o una pestaña, si ya no caben más ventanas). Visto: "files" e Intro abren Files en Home.
