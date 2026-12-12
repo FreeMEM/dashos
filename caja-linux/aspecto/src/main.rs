@@ -147,6 +147,34 @@ fn mezclar_keyfile(viejo: &str, nuevo: &str) -> String {
 }
 
 /// Pone en la caja lo que dice el tema de DashOS.
+/// A los foot (y footclient) de esta persona que están abiertos, que pasen a sus colores oscuros (SIGUSR1,
+/// `[colors-dark]`) o claros (SIGUSR2, `[colors-light]`), como dice su manual. Solo los suyos: los de otro usuario no se
+/// pueden tocar, ni se intenta.
+fn avisar_a_foot(oscuro: bool) {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(yo) = fs::metadata("/proc/self").map(|m| m.uid()) else { return };
+    let Ok(dir) = fs::read_dir("/proc") else { return };
+    let mut pids = Vec::new();
+    for d in dir.flatten() {
+        let nombre = d.file_name();
+        let Some(pid) = nombre.to_str().filter(|n| n.bytes().all(|b| b.is_ascii_digit())) else { continue };
+        if d.metadata().map(|m| m.uid()).ok() != Some(yo) {
+            continue;
+        }
+        let comm = fs::read_to_string(d.path().join("comm")).unwrap_or_default();
+        if matches!(comm.trim(), "foot" | "footclient") {
+            pids.push(String::from(pid));
+        }
+    }
+    if pids.is_empty() {
+        return;
+    }
+    let kill = if std::path::Path::new("/usr/bin/kill").exists() { "/usr/bin/kill" } else { "kill" };
+    let senal = if oscuro { "-USR1" } else { "-USR2" };
+    let bien = std::process::Command::new(kill).arg(senal).args(&pids).status().is_ok_and(|s| s.success());
+    decir(&format!("aspecto: foot abiertos ({}) a {}: {}", pids.join(" "), if oscuro { "oscuro" } else { "claro" }, if bien { "sí" } else { "no" }));
+}
+
 fn aplicar(e: &Estado) -> std::io::Result<String> {
     let claro = Tema::del_sistema(e.color, false);
     let oscuro = Tema::del_sistema(e.color, true);
@@ -193,6 +221,9 @@ fn aplicar(e: &Estado) -> std::io::Result<String> {
     let foot = config.join("foot").join("foot.ini");
     if dashos {
         escribir_si_libre(&foot, &plantillas::foot_ini(&claro, &oscuro, e.oscuro))?;
+        // Los foot abiertos leen foot.ini solo al abrirse, pero cambian de claro a oscuro con una señal (pruebas de uso,
+        // 2026-12-12: al pasar DashOS a oscuro, foot se quedaba claro).
+        avisar_a_foot(e.oscuro);
     } else {
         quitar_si_es_mio(&foot);
     }

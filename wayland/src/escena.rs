@@ -1512,6 +1512,20 @@ impl<M: Memorias> Escena<M> {
         self.avisos_panel.extend(suyos);
     }
 
+    /// Pruebas de uso (2026-12-12): un clic fuera del panel rápido abierto (su capa "panel", con búfer) lo cierra, como
+    /// un menú; antes se quedaba abierto hasta pulsar su botón otra vez. El clic sigue su camino. En el panel no cuenta,
+    /// ni en una barra (su botón ya lo cierra: dos avisos lo volverían a abrir).
+    fn cerrar_panel_si_fuera(&mut self, sobre: Option<(Cliente, u32)>) {
+        if sobre.is_some_and(|(c, _)| self.abren_panel.contains(&c) || self.barras.contains(&c)) {
+            return;
+        }
+        let abierto = |c: &Cliente| {
+            self.clientes.get(c).is_some_and(|cli| cli.capas.values().any(|k| k.nombre == "panel" && cli.superficies.get(&k.superficie).is_some_and(|s| s.bufer.is_some())))
+        };
+        let suyos: Vec<(Cliente, u32)> = self.temas.iter().filter(|t| self.abren_panel.contains(&t.0) && abierto(&t.0)).copied().collect();
+        self.avisos_panel.extend(suyos);
+    }
+
     /// S57: Super+W: el selector de fondos (los suscritos al tema que están en `abren_fondos`), con la salida del cursor.
     pub fn pedir_fondos(&mut self) {
         let salida = self.salida_en(self.cursor.0, self.cursor.1).and_then(|i| self.salidas.get(i)).map_or(alloc::string::String::new(), |o| o.nombre.clone());
@@ -4206,6 +4220,7 @@ impl<M: Memorias> Escena<M> {
             // H9: un clic fuera de los emergentes con agarre los cierra.
             if pulsado {
                 self.cerrar_emergentes(ahora, &mut out);
+                self.cerrar_panel_si_fuera(ahora);
             }
             // S10: con los menús en la barra, el botón derecho sobre una ventana con menú los abre allí, como en el
             // Amiga; ni él ni su soltar llegan a la ventana, y no la sube.

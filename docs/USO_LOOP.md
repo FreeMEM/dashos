@@ -258,3 +258,13 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
     (`gimp-help-*`, `*-i18n-*`...) no salen salvo que se busquen: "gimp" da 16 resultados que valen en vez de 48.
   Visto, sin arreglar:
   - Hangar, a su tamaño: una versión larga ("0.4.5+gimp3rc1") pisa el final del nombre.
+- 2026-12-12, vuelta 7 (rama uso-7): pasar a oscuro y a claro desde el panel rápido con Firefox y foot abiertos.
+  - DashOS, la barra de DashOS de las ventanas de Linux y la de Firefox cambian al momento. foot se quedaba claro (lee
+    `foot.ini` solo al abrirse): ahora el agente del aspecto le manda SIGUSR1 u SIGUSR2, que lo pasan a sus colores
+    oscuros o claros. Visto en los dos sentidos.
+  - El panel rápido no se cerraba ni con Esc ni con un clic fuera: solo con su botón. Ahora un clic fuera lo cierra,
+    como un menú (con su prueba).
+  Visto, sin arreglar:
+  - La página de inicio de Firefox ("Firefox en DashOS") se queda clara en oscuro.
+  - Esc no cierra el panel rápido.
+  - El guion de pruebas espera las ventanas de Linux por su nombre de programa ("Firefox"), y su título es otro.
