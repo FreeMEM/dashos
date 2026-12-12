@@ -1,0 +1,129 @@
+# Gráficas nativas: plan y bitácora
+
+Encargo del usuario del 2026-12-12 (por jefe-dash): controladores nativos de gráficas en DashOS, en este orden:
+Raspberry Pi 5 (V3D 7.1 de la BCM2712), Intel Arc A310 (DG2) y Radeon 610M (Granite Ridge), las dos de shiva. Después,
+NVIDIA (el usuario la quiere también). Es la fase de gráficas de S41 (`docs/diseño/S41-controladores-de-linux-nativos.md`),
+camino B: el controlador de Linux tal cual, en un proceso de DashOS, con una capa que le imita el kernel de Linux.
+
+Rama `gpu-pi5`, worktree `.worktrees/gpu-pi5`, desde `origin/main` (ce98074e). PR y fusión en `main` solo con el sí
+del usuario (lo pide jefe-dash).
+
+Papel de esta sesión: **zona del controlador de Linux** (AGENTS.md, regla 7). Aquí se lee y se compila Linux. Por eso
+esta sesión no escribe controladores propios de sala limpia (camino A) ni pasa nada de lo leído a ficheros MPL que
+vengan de código GPL. Lo que toque del kernel de DashOS (llamadas nuevas) es genérico y no sale de Linux.
+
+## Lo que hay hoy
+
+- **La gráfica va por dominio**: una máquina virtual con Linux y sus controladores (S34, S35, S38). Funciona, pero
+  cuesta memoria, latencia y un hipervisor.
+- **V3D 4.2 de la Pi 4, propia (camino A, MPL)**: `docs/spec/hw/v3d.md` (lado del kernel; la sección 16 dice qué cambia
+  en la 7.1), `mesa-v3d.md` (lo que Mesa pide al kernel), `v3d-listas.md` (listas para borrar sin Mesa), y el código en
+  `usuario/src/graficos/` y el servicio `gpu` (C24, C27, C50). Probado solo en QEMU a medias: QEMU no imita la V3D.
+- **Un controlador en un proceso ya se puede hacer**: el proceso pide al kernel sus registros
+  (`registros_proyectar`), su interrupción (`interrupcion_asociar`, llega como mensaje por un canal) y memoria DMA
+  (`memoria_dma`, trozos contiguos de hasta 4 MB con su dirección de bus). Así van NVMe, xHCI, HDA, la red...
+- **POSIX** (`docs/POSIX_LOOP.md`): relibc sobre `posix/linux`. Hay `open`, `ioctl`, `mmap`, `poll`, hilos y futex.
+  Falta lo propio de DRM: un `/dev/dri/renderD128` que lleve sus `ioctl` y su `mmap` al controlador.
+- **La Pi 5 de verdad**: DashOS arrancó en ella con tarjeta y fotos (pantalla del firmware, escritorio). No hay banco de
+  pruebas: ni serie, ni arranque por red. El plan de arranque por red de 2026-11-28 no se llegó a montar.
+- **shiva**: la Arc A310 (0a:00.0, `i915`) lleva las tres pantallas del usuario. La Radeon 610M (01:00.0, `amdgpu`)
+  no tiene nada conectado.
+
+## Licencias (dato de jefe-dash, 2026-12-12; se comprueba fichero a fichero lo que se use)
+
+| Pieza | Licencia | Dónde puede ir |
+|---|---|---|
+| Núcleo de DRM (`drm_drv`, `drm_gem`, `drm_ioctl`, `drm_syncobj`, el planificador), `ttm` | MIT, o GPL-2.0 OR MIT | Fuera de la zona GPL, con su aviso |
+| amdgpu, i915, xe, nouveau | MIT | Fuera de la zona GPL |
+| Módulo abierto de NVIDIA | MIT salvo donde diga otra cosa | Fuera de la zona GPL |
+| v3d (Pi 4 y Pi 5) | GPL-2.0+ | Zona GPL, o sala limpia |
+| vc4 (pantalla de la Pi) | GPL-2.0-only | Zona GPL, o sala limpia |
+| Algunos ayudantes del núcleo (`dma-fence`, `drm_gem_shmem_helper`...) | GPL-2.0 (por comprobar uno a uno) | Zona GPL, o propios |
+| La capa (lo que imita el kernel) | LinuxKPI de FreeBSD (BSD-2) adaptada, y lo nuestro en MPL | Fuera de la zona GPL |
+| Mesa (v3dv, anv, radv, NVK) | MIT | Programas de usuario normales |
+| Cabeceras `include/linux/*` | GPL-2.0 | No se copian a la capa: la capa da las suyas |
+
+Consecuencia: **AMD, Intel y NVIDIA pueden ir fuera de la zona GPL**, compatibles con MPL, como hace FreeBSD con
+drm-kmod. **Solo la Pi 5 obliga a GPL** (v3d), y su parte es pequeña. Un proceso que junte la capa (MPL) con v3d (GPL)
+se reparte como GPL: MPL-2.0 lo permite. Los ficheros de la capa siguen siendo MPL.
+
+## Cómo se monta (propuesta)
+
+```
+programa (Mesa: v3dv, anv, radv)                         ← usuario normal, MIT
+   │ libdrm: open("/dev/dri/renderD128"), ioctl, mmap
+posix/linux: el fichero DRM es un canal al servicio drm  ← MPL
+   │ canal: ioctl con sus datos, llaves de memoria de los BO
+proceso del controlador ("drm-v3d", "drm-xe"...)
+   ├─ el controlador de Linux tal cual (v3d, xe, amdgpu)  ← GPL (v3d) o MIT
+   ├─ el núcleo de DRM que haga falta                     ← MIT (y GPL suelto en la zona)
+   └─ la capa: kmalloc, ioremap, request_irq, hilos...    ← MPL o BSD
+         │ llamadas de DashOS: registros, interrupción, memoria DMA, hilos, canales
+kernel de DashOS
+```
+
+- **La capa** da a Linux lo que espera, sobre llamadas de DashOS: memoria (`kmalloc`, `vmalloc`, páginas, `dma_alloc_*`,
+  tablas de dispersión sobre `memoria_dma`), registros (`ioremap` sobre `registros_proyectar`), interrupciones
+  (`request_irq`: un hilo que lee el canal y llama al manejador), hilos y colas de trabajo, cerrojos, `completion`,
+  colas de espera, `jiffies`, temporizadores, el modelo de dispositivos (`platform_device` con el árbol de
+  dispositivos, `pci_driver`), relojes y encendido (en la Pi 5 los da el firmware por el buzón), `printk` al registro.
+  Solo lo que pida cada controlador: se compila, se ve qué falta y se añade.
+- **El núcleo de DRM**: el reparto de `ioctl`, los ficheros abiertos, GEM, el planificador de la GPU, `dma_fence`,
+  `dma_resv`, `syncobj`. Tal cual de Linux donde la licencia deje; lo GPL suelto, en la zona GPL o hecho propio.
+- **Un BO** (búfer de la GPU) es un objeto de memoria de DashOS. Su `mmap` en el programa es proyectar esa llave,
+  que el controlador manda por el canal.
+- **Versión de Linux**: una LTS fija (la 6.18, por mirar), solo los ficheros que se usan, copiados con su ruta y su
+  licencia. Se pone al día de vez en cuando, toda junta.
+
+## Cómo se prueba en la Pi 5 de verdad
+
+QEMU no imita la V3D: hace falta la Pi. Lo decidido (decisión 1) es lo primero:
+
+- **Arranque de prueba desde su Linux y cable serie.** El Linux de la Pi copia el kernel de DashOS a una partición de
+  arranque y hace `reboot "0 tryboot"`: arranca DashOS una sola vez, sin tocar la EEPROM. DashOS escribe por el serie
+  (Raspberry Pi Debug Probe en el conector UART) y, al acabar o si se cuelga (perro guardián), reinicia: vuelve su
+  Linux. Desde aquí, por SSH y el serie, sin que el usuario haga nada en cada prueba.
+- Otra: arranque por red (TFTP desde shiva) y serie. Toca la EEPROM (`BOOT_ORDER`) y pide `sudo` para dnsmasq.
+- Sin serie: tarjeta y foto cada vez. Vale para el primer paso, pero es lento.
+
+Antes de la V3D, una prueba en vacío: que DashOS arranque así, escriba por el serie y vuelva solo a Linux.
+
+## Tareas
+
+| Tarea | Qué | Estado |
+|---|---|---|
+| G0 | Este plan, las licencias y las decisiones del usuario | hecho |
+| G1 | Banco de la Pi 5: guion que manda el kernel, arranca DashOS, lee el serie y espera a que vuelva Linux | |
+| G2 | La capa mínima y el núcleo de DRM, compilando v3d entero (sin hardware: que enlace) | |
+| G3 | v3d arranca en la Pi 5: identifica la 7.1, enciende, pone su MMU, atiende interrupciones | |
+| G4 | El servicio DRM y `/dev/dri/renderD128` en `posix/linux`: `ioctl` y `mmap` de los BO | |
+| G5 | Un primer trabajo: un programa en C con libdrm que borra un búfer en la GPU y lo comprueba | |
+| G6 | Mesa v3dv sobre relibc (con dashos-rust): `vulkaninfo` y un cubo a un búfer | |
+| G7 | Lo que pinta la GPU, en una ventana del compositor | |
+| G8 | Intel Arc A310 (i915 o xe; MIT, fuera de la zona GPL) y anv | |
+| G9 | Radeon 610M (amdgpu y su firmware) y radv | |
+| G10 | NVIDIA: la RTX 3050 de pegaso (nouveau, firmware GSP, NVK) | |
+
+Para G8 y G9 en shiva: la 610M no lleva pantallas y se puede pasar a QEMU con VFIO (como la red,
+`tools/vfio_red.sh`). La A310 lleva las tres pantallas: para probarla así, las pantallas tendrían que ir a la placa
+base mientras tanto, o arrancar DashOS en shiva directamente.
+
+## Decisiones del usuario (2026-12-12)
+
+1. **Banco de la Pi 5: arranque de prueba desde su Linux y cable serie** (`reboot "0 tryboot"`, sin tocar la EEPROM).
+   Se maneja por SSH desde shiva.
+2. **Lo GPL, en `gpl/` de este repo**, con su propia licencia: v3d y lo GPL suelto del núcleo de DRM.
+3. **La capa parte de la LinuxKPI de FreeBSD** (BSD-2), adaptada a un proceso de DashOS. Va fuera de la zona GPL.
+4. **NVIDIA: la RTX 3050 de pegaso** (Ampere: nouveau con el firmware GSP, y NVK). Tarea G10.
+
+Pendiente del usuario: la dirección de la Pi 5, su usuario con `sudo`, una llave SSH de shiva en ella, y el cable
+serie puesto.
+
+## Bitácora
+
+### 2026-12-12
+
+- Leído: S41, S38, `docs/bitacoras/pi5.md`, `pi5-instalador.md`, `tools/arranque_pi.py`, las especificaciones de la
+  V3D, la referencia del kernel (llamadas para controladores en usuario) y POSIX.
+- Dato de jefe-dash sobre licencias, en la tabla de arriba.
+- Plan escrito. El usuario decidió las cuatro preguntas (arriba).
