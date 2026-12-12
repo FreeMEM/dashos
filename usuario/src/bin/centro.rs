@@ -2840,18 +2840,24 @@ fn cambiar_dock(d: &mut dock_ajustes::Dock, o: &mut dock_ajustes::Osd, discos: &
         }
     };
     let (fichero, cabecera, pares) = if del_osd { (FICHERO_OSD, CABECERA_OSD, o.a_pares()) } else { (FICHERO_DOCK, CABECERA_DOCK, d.a_pares()) };
+    Some(escribir_dock(fichero, cabecera, &pares))
+}
+
+/// Los ajustes del dock o de sus avisos (`fichero`), en `ENV:` (sobre lo que haya, con `cabecera` si no hay nada) y
+/// guardados. Lo que pasó, para la consola.
+fn escribir_dock(fichero: &str, cabecera: &str, pares: &[(&str, String)]) -> String {
     let antes = leer_ajuste(fichero).ok();
     let mut x = antes.as_deref().and_then(|b| kit::idioma::texto::Ajustes::leer(b).ok()).unwrap_or_else(|| {
         let mut x = kit::idioma::texto::Ajustes::nuevo();
         x.comentar(cabecera);
         x
     });
-    for (c, v) in &pares {
+    for (c, v) in pares {
         let _ = x.poner(c, v);
     }
     let usado = escribir_env(fichero, x.texto().as_bytes());
     let guardado = if usado.is_ok() { guardar_en_envarc(fichero) } else { -1 };
-    Some(alloc::format!("{}: en ENV: {}; guardado: {}", fichero, usado.map_or_else(|e| e, |n| alloc::format!("{} bytes", n)), guardado))
+    alloc::format!("{}: en ENV: {}; guardado: {}", fichero, usado.map_or_else(|e| e, |n| alloc::format!("{} bytes", n)), guardado)
 }
 
 /// Cambia la fila `k` de los discos del escritorio (de Ajustes > Dock): como `cambiar_dock`, en `ENV:Desktop/disks`
@@ -4497,6 +4503,13 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                         let en_env = usar_barra(&cfg_barra);
                         BARRA_PENDIENTE.store(true, Ordering::Relaxed);
                         println!("  [centro] Barra: {}: {}; {}", pedido, hecho, en_env);
+                        // S51: con el estilo KDE, el dock se apaga (iría encima de la barra de abajo); con el de DashOS,
+                        // vuelve.
+                        if pedido == "global estilo" && aj_dock.activo == cfg_barra.estilo_kde() {
+                            aj_dock.activo = !cfg_barra.estilo_kde();
+                            let r = escribir_dock(dock_ajustes::FICHERO_DOCK, dock_ajustes::CABECERA_DOCK, &aj_dock.a_pares());
+                            println!("  [centro] Barra: el dock, {}: {}", if aj_dock.activo { "encendido" } else { "apagado" }, r);
+                        }
                         lineas_registro = filas_barras(&cfg_barra);
                         poner(&mut i, cat, &lista, &lineas_registro);
                         i.arbol.poner(permisos, atr::VALOR, Valor::Int(barra_k as i64));
