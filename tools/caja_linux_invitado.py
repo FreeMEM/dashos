@@ -908,6 +908,9 @@ case "$uid" in ""|*[!0-9]*) echo "persona: el número no vale: $uid" >&2; exit 1
 if [ "$uid" -lt 1000 ] || [ "$uid" -gt 65533 ]; then echo "persona: $uid no es de una persona" >&2; exit 1; fi
 case "$nombre" in ""|[!a-z]*|*[!a-z0-9_-]*) echo "persona: el nombre no vale: $nombre" >&2; exit 1;; esac
 if [ ${#nombre} -gt 16 ]; then echo "persona: el nombre es largo: $nombre" >&2; exit 1; fi
+# Su nombre para los programas (el "nombre completo" de Linux: Thunderbird lo propone al crear la cuenta de correo),
+# como lo escribe DashOS: con mayúscula ("Ana"). Antes era "DashOS" para todas (pruebas de uso, vuelta 16).
+completo=$(printf '%s' "$nombre" | sed 's/^./\U&/')
 u=$nombre
 de=$(getent passwd "$u" | cut -d: -f3)
 if [ -n "$de" ] && [ "$de" != "$uid" ] || { [ -z "$de" ] && getent group "$u" > /dev/null; }; then
@@ -921,10 +924,12 @@ if [ -z "$de" ]; then
   if getent group "$uid" > /dev/null; then groupadd "$u" || exit 1; else groupadd -g "$uid" "$u" || exit 1; fi
   g=$(getent group "$u" | cut -d: -f3)
   grupos=""; for x in audio wheel; do getent group $x > /dev/null && grupos="$grupos${grupos:+,}$x"; done
-  useradd -m -u "$uid" -g "$g" ${grupos:+-G "$grupos"} -s /bin/bash -c "DashOS" "$u" || exit 1
+  useradd -m -u "$uid" -g "$g" ${grupos:+-G "$grupos"} -s /bin/bash -c "$completo" "$u" || exit 1
   echo "persona: crea el usuario $u ($uid) de Linux" >&2
 elif [ "$de" != "$uid" ]; then
   echo "persona: $u tiene otro número en Linux ($de)" >&2; exit 1
+elif [ "$(getent passwd "$u" | cut -d: -f5)" = DashOS ]; then
+  usermod -c "$completo" "$u" && echo "persona: $u se llama $completo en Linux" >&2
 fi
 h=$(getent passwd "$u" | cut -d: -f6)
 if [ "$casa" = 1 ]; then

@@ -334,5 +334,11 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
     que toca (con su prueba en `tests_linux.rs`). Visto en Firefox: el lateral, con su color, y la ventana de detrás,
     como inactiva.
   - Arreglado: la ficha de una aplicación de Flathub se titula con su nombre ("LibreOffice") y no con su identificador.
-  Visto, sin arreglar:
-  - En Firefox, una raya gris vertical a la izquierda de la página.
+  Visto: en Firefox, una raya gris vertical a la izquierda de la página: es el borde de su barra lateral nueva (con su
+  botón arriba a la izquierda), de Firefox y no de DashOS.
+- 2026-12-12, vuelta 16 (rama uso-16): Thunderbird desde Hangar (P3).
+  - "thunderbird" en Hangar: el de Arch primero y el de Flathub detrás. Se instala con la clave de administrador en
+    unos 3 minutos, y "thunder" e Intro en el lanzador lo abren con su asistente de la primera vez.
+  - Arreglado: el asistente proponía "DashOS" como nombre completo: el usuario de Linux de cada persona se creaba con
+    ese nombre para todas. Ahora lleva el de la persona ("Ana"), y los ya creados se corrigen al entrar
+    (`dashos-persona`). Visto con `getent passwd ana`.
