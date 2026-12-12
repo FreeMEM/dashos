@@ -338,3 +338,37 @@ fn hostiles_y_versiones() {
     ir(&mut escena, 400, 500, 0);
     assert_eq!(rect(&escena, 1), (20, 430, 200, 150));
 }
+
+/// Pruebas de uso (2026-12-12): un clic fuera del panel rápido abierto lo cierra (un aviso `panel`); dentro de él, o en
+/// la barra (su botón ya lo cierra), no; ni sin el panel abierto, ni de otro programa con una capa "panel".
+#[test]
+fn un_clic_fuera_cierra_el_panel_rapido() {
+    let mut escena = Escena::new(Mem::default(), 0);
+    let mut pantalla = vec![0u32; 1000 * 600];
+    escena.componer(&mut pantalla, 1000, 600, 1000, 0, &mut |_, _, _| {});
+    let (mut barra, mut panel, mut otro) = (Conexion::new(), Conexion::new(), Conexion::new());
+    capa(&mut escena, &mut barra, 2, 12, 2, "barra", (0, 40), ARRIBA | IZQUIERDA | DERECHA, 40, [0; 4]);
+    escena.barras.push(2);
+    escena.abren_panel.push(3);
+    // Un programa cualquiera con una capa que se llama "panel": no es el panel rápido.
+    capa(&mut escena, &mut otro, 4, 12, 0, "panel", (100, 100), ABAJO | IZQUIERDA, -1, [0; 4]);
+    ir(&mut escena, 500, 300, 1);
+    ir(&mut escena, 500, 300, 0);
+    assert!(escena.avisos_panel.is_empty(), "sin el panel rápido abierto");
+    // El panel rápido, abierto arriba a la derecha: 300 x 200 bajo la barra.
+    capa(&mut escena, &mut panel, 3, 12, 2, "panel", (300, 200), ARRIBA | DERECHA, 0, [0; 4]);
+    let (x, y, w, h) = rect(&escena, 3);
+    // Dentro: nada.
+    ir(&mut escena, x + w / 2, y + h / 2, 1);
+    ir(&mut escena, x + w / 2, y + h / 2, 0);
+    assert!(escena.avisos_panel.is_empty(), "un clic dentro lo cerró");
+    // En la barra: nada (lo hace su botón).
+    ir(&mut escena, 100, 20, 1);
+    ir(&mut escena, 100, 20, 0);
+    assert!(escena.avisos_panel.is_empty(), "un clic en la barra lo cerró");
+    // Fuera: se cierra, una vez por clic (no al soltar).
+    ir(&mut escena, 200, 400, 1);
+    assert_eq!(core::mem::take(&mut escena.avisos_panel), [(3, 60)]);
+    ir(&mut escena, 200, 400, 0);
+    assert!(escena.avisos_panel.is_empty(), "al soltar, otra vez");
+}
