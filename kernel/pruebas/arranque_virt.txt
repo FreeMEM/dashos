@@ -343,12 +343,20 @@ DashOS en marcha con 4 núcleos.
 ~│   [barra] título: Settings
 ~│   [barra] título: (ninguno)
 # El lanzador: su botón lo abre con los programas de Programs/; "ho" deja hola, e Intro lo lanza por `sesiones`, como
-# la persona que está delante (Ana). Super sola lo abre otra vez y Esc lo cierra.
+# la persona que está delante (Ana). Super sola lo abre otra vez, y "posix" e Intro lanzan `posix-rust` (R4 de
+# docs/RUST_STD_LOOP.md: Rust con std sin Shell; su salida va al registro).
 ~│   [barra] lanzador abierto: 
 ~│   [barra] busca "ho": hola
 ~│   [sesiones] barra lanza Programs/hola: 0 (proceso 
 ~│   [barra] lanza Programs/hola: 0 (proceso 
 ~│   [barra] lanzador cerrado
+~│   [barra] busca "posix": posix-rust
+~│   [sesiones] barra lanza Programs/posix-rust: 0 (proceso 
+~posix-rust lanzador: 1 argumento (
+~posix-rust lanzador: HOME=/Home bien
+~posix-rust lanzador: un fichero en HOME: escrito, leído y borrado bien
+~posix-rust lanzador: un hilo bien
+~posix-rust lanzador: todo bien
 # S27: Super+2 cambia de espacio de trabajo (la barra lo enseña) y un clic en el 1 de la barra vuelve; las teclas del
 # volumen en ráfaga sacan un solo OSD, que las junta.
 ~│   [compositor] espacios: se ve el 2
@@ -1078,7 +1086,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] tanda de Shell: no es la contraseña de un administrador; no se hace nada
 ~│   [shell] Paq: no se hace nada: no se confirmó con la contraseña de un administrador (el detalle, en Registro)
 ~  Quitar letras 1.0; Quitar saludo 1.0: 0 paquetes (en uso)
-# POSIX (docs/POSIX_LOOP.md): `C:posix-ficheros`, un programa de C con relibc, desde el guion del Shell, y `C:posix-rust`
+# POSIX (docs/POSIX_LOOP.md): `C:posix-ficheros`, un programa de C con relibc, desde el guion del Shell, y `posix-rust`
 # (R3 de docs/RUST_STD_LOOP.md), lo mismo con el std de Rust. En ARM y en x86.
 ~│   [shell] posix-ficheros: 2 argumentos: [uno] [dos tres]
 ~│   [shell] posix-ficheros: el cajón actual es /Home

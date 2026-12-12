@@ -1593,7 +1593,14 @@ while time.time() - inicio < total:
             elif barra == 3:
                 mandar("sendkey meta_l")
             elif barra == 4:
-                mandar("sendkey esc")
+                # R4 de docs/RUST_STD_LOOP.md: un programa de Rust con std desde el lanzador (`SYS:Programs/posix-rust`,
+                # sin argumentos ni Shell). Lanzarlo cierra el lanzador, como el Esc de antes. Sin él en el disco, Esc.
+                if "Programs/posix-rust" in open(os.environ.get("ESPERADOS_GUION", "/dev/null"), errors="replace").read():
+                    mandar(*["sendkey " + c for c in "posix"], pausa=0.3)
+                    time.sleep(0.8)
+                    mandar("sendkey ret")
+                else:
+                    mandar("sendkey esc")
             elif barra == 5:
                 ir_barra(int(bb.group(3)), int(bb.group(4)))
             elif barra == 6:

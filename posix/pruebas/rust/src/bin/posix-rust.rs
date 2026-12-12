@@ -1,6 +1,8 @@
-// R3 (docs/RUST_STD_LOOP.md): ficheros y red con el std de Rust, desde el Shell. Va al disco como `C:posix-rust`, y el
-// guion del Shell lo ejecuta dos veces: `posix-rust ficheros uno "dos tres"` desde `Home:` y `posix-rust red`. Lo mismo
-// que `posix/pruebas/ficheros.c` y `red.c`, con std::fs y std::net.
+// R3 (docs/RUST_STD_LOOP.md): ficheros y red con el std de Rust, desde el Shell. Va al disco como
+// `SYS:Programs/posix-rust`, y el guion del Shell lo ejecuta dos veces: `posix-rust ficheros uno "dos tres"` desde
+// `Home:` y `posix-rust red`. Lo mismo que `posix/pruebas/ficheros.c` y `red.c`, con std::fs y std::net.
+// R4: sin argumentos, como lo arranca el lanzador de la barra (sin Shell): argumentos, entorno, el cajón actual, un
+// fichero en HOME y un hilo.
 // SPDX-License-Identifier: MPL-2.0
 
 use std::fs::{self, File, OpenOptions};
@@ -146,11 +148,30 @@ fn red() -> i32 {
     c.fin()
 }
 
+fn lanzador() -> i32 {
+    let mut c = Cuenta { que: "lanzador", mal: 0 };
+    let args: Vec<String> = std::env::args().collect();
+    c.mira(&format!("{} argumento ({})", args.len(), args.first().map(String::as_str).unwrap_or("?")), args.len() == 1);
+    let home = std::env::var("HOME").unwrap_or_default();
+    c.mira(&format!("HOME={}", home), !home.is_empty());
+    let actual = std::env::current_dir();
+    c.mira(&format!("cajón actual {:?}", actual.as_deref().unwrap_or(std::path::Path::new("?"))), actual.is_ok());
+    let camino = std::path::Path::new(&home).join("posix-rust-lanzador.txt");
+    let escrito = fs::write(&camino, "desde el lanzador\n").is_ok();
+    let leido = fs::read_to_string(&camino).map(|t| t == "desde el lanzador\n").unwrap_or(false);
+    let borrado = fs::remove_file(&camino).is_ok();
+    c.mira("un fichero en HOME: escrito, leído y borrado", escrito && leido && borrado);
+    let hilo = std::thread::spawn(|| 6 * 7).join().ok();
+    c.mira("un hilo", hilo == Some(42));
+    c.fin()
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let codigo = match args.first().map(String::as_str) {
         Some("ficheros") => ficheros(&args[1..]),
         Some("red") => red(),
+        None => lanzador(),
         _ => {
             eprintln!("uso: posix-rust ficheros|red [argumentos]");
             2

@@ -69,12 +69,15 @@ CON_KIT_CONSOLA = DESTINO.startswith("aarch64") and os.path.exists(KIT_CONSOLA)
 POSIX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "posix", "target",
                          "x86_64" if DESTINO.startswith("x86_64") else "aarch64")
 POSIX_FICHEROS = os.path.join(POSIX_DIR, "ficheros")
-# Los programas que van a `C:` (posix-ficheros, posix-red, posix-rust), de `make -C posix`.
-# Y el de Rust con std (R3 de docs/RUST_STD_LOOP.md), `C:posix-rust`, con `ficheros` y `red`; y la ventana de egui
-# (R6), `C:rust-ventana`, que abre una ventana en el escritorio por Wayland.
+# Los programas que van a `C:` (posix-ficheros, posix-red), de `make -C posix`.
+# Y el de Rust con std (R3 de docs/RUST_STD_LOOP.md), `posix-rust`, con `ficheros` y `red`: en `SYS:Programs`, para que
+# salga en el lanzador de la barra (R4; sin argumentos hace su prueba de lanzado sin Shell); y la ventana de egui (R6),
+# `C:rust-ventana`, que abre una ventana en el escritorio por Wayland.
 POSIX_PROGRAMAS = [("posix-ficheros", POSIX_FICHEROS), ("posix-red", os.path.join(POSIX_DIR, "red")),
                    ("posix-rust", os.path.join(POSIX_DIR, "posix-rust")),
                    ("rust-ventana", os.path.join(POSIX_DIR, "rust-ventana"))]
+# Los que no van a `C:`.
+POSIX_CAJON = {"posix-rust": "Programs"}
 # Lo que crece el disco por POSIX.
 POSIX_CRECE = 8 << 20
 # U6: `cambio`, la prueba del cambio rápido de usuario (lo lanza `guardian`, como Ana y como Carla).
@@ -621,9 +624,9 @@ PRUEBA_SHELL = "\n".join([
     "  C:posix-red",
     "EndIf",
     "; R3 de Rust con std: lo mismo con std::fs y std::net (escucha en el 7779).",
-    "If EXISTS C:posix-rust",
-    '  C:posix-rust ficheros uno "dos tres"',
-    "  C:posix-rust red",
+    "If EXISTS SYS:Programs/posix-rust",
+    '  SYS:Programs/posix-rust ficheros uno "dos tres"',
+    "  SYS:Programs/posix-rust red",
     "EndIf",
     "; R6: una ventana de egui (winit y softbuffer por Wayland, dibujada por CPU): 30 cuadros y se cierra.",
     "If EXISTS C:rust-ventana",
@@ -907,7 +910,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         f"C/Paq {os.path.getsize(PAQ)}",
         *[f"C/{n} {os.path.getsize(orden(n))}" for n in SUELTAS],
         # POSIX (docs/POSIX_LOOP.md): los programas de C, con DASHOS_POSIX=1 (los deja como estaban).
-        *[f"C/{n} {os.path.getsize(o)}" for n, o in POSIX_PROGRAMAS if os.environ.get("DASHOS_POSIX") == "1" and os.path.exists(o)],
+        *[f"{POSIX_CAJON.get(n, 'C')}/{n} {os.path.getsize(o)}" for n, o in POSIX_PROGRAMAS if os.environ.get("DASHOS_POSIX") == "1" and os.path.exists(o)],
         f"System/Shell {os.path.getsize(SHELL)}",
         # El explorador de archivos (su papelera, Viaje, lo que copia y lo que pone en nota.txt) trabaja en el `Home:` de
         # verdad de Ana, su volumen cifrado (S44, parte 2): no está aquí, en `C`. Lo dicen sus líneas de la prueba.
@@ -1348,9 +1351,10 @@ with tempfile.TemporaryDirectory() as t:
         os.chmod(os.path.join(raiz, *destino), 0o755)
     for nombre, origen in POSIX_PROGRAMAS:
         if os.environ.get("DASHOS_POSIX") == "1" and os.path.exists(origen):
-            with open(os.path.join(raiz, "C", nombre), "wb") as f:
+            cajon = POSIX_CAJON.get(nombre, "C")
+            with open(os.path.join(raiz, cajon, nombre), "wb") as f:
                 f.write(open(origen, "rb").read())
-            os.chmod(os.path.join(raiz, "C", nombre), 0o755)
+            os.chmod(os.path.join(raiz, cajon, nombre), 0o755)
     # Los programas de prueba del lanzador (en el de usar, `Programs/` solo lleva Hangar).
     if USO:
         with open(os.path.join(raiz, "Programs", "Hangar"), "wb") as f:
