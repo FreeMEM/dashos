@@ -606,21 +606,24 @@ pub fn pintar(
                 for &(_, marca, n) in &p.celdas {
                     let ocupado = d.ocupados & (1 << (n - 1)) != 0;
                     let activo = n == d.espacio;
-                    // DMS: el que se ve en el primario; los demás, el texto al 30 %; los vacíos de relleno, al 6 %.
+                    // El que se ve, en el primario; uno con ventanas, relleno, el texto al 60 %; uno vacío, solo su
+                    // borde (pruebas de uso, vuelta 27: al 30 % y al 16 %, como DMS, no se distinguían en la barra
+                    // oscura). Con el ratón encima, al 80 %.
                     let encima = v.encima == Some(Sitio { sub: n as u8, ..p.sitio });
+                    let vacio = !activo && !ocupado && !encima;
                     let color = if activo {
                         t.primario
                     } else if encima {
-                        con_opacidad(t.sobre_superficie, 102)
-                    } else if ocupado || !w.si("padding") {
-                        con_opacidad(t.sobre_superficie, 77)
+                        con_opacidad(t.sobre_superficie, 204)
+                    } else if ocupado {
+                        con_opacidad(t.sobre_superficie, 153)
                     } else {
-                        con_opacidad(t.sobre_superficie, 40)
+                        con_opacidad(t.sobre_superficie, 115)
                     };
                     let pulso_n = v.pulsado.filter(|(s, _)| mismo(*s) && s.sub == n as u8).map_or(0, |x| x.1);
                     let r0 = (marca.h.min(marca.w) / 2 * c.radios.min(50) as i32 / 50).max(1);
                     let radio = (r0 + (c.radio(4).min(r0) - r0) * pulso_n / 1000).max(0);
-                    if w.opcion("style") == Some("cards") && !activo {
+                    if (w.opcion("style") == Some("cards") && !activo) || vacio {
                         l.borde(marca, radio, 1, color);
                     } else {
                         l.redondeado(marca, radio, color);
