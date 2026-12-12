@@ -2140,6 +2140,8 @@ struct Pantalla {
     de_lista: bool,
     nombre: String,
     clave: String,
+    /// El ojo del campo: la contraseña en claro en vez de en puntos (lo pidió el usuario, 2026-12-12).
+    ver_clave: bool,
     /// Las cajas de recuperar (código, nueva, repítela) y del asistente (nombre, nombre completo, contraseña, repítela).
     cajas: [String; 4],
     foco: usize,
@@ -2168,6 +2170,8 @@ enum Pulsado {
     Fila(usize),
     Caja(usize),
     Tecla(u32),
+    /// El ojo del campo de la contraseña.
+    Ojo,
 }
 const ALTO_FILA: i32 = 56;
 
@@ -2183,6 +2187,7 @@ impl Pantalla {
             de_lista: false,
             nombre: String::new(),
             clave: String::new(),
+            ver_clave: false,
             cajas: Default::default(),
             foco: 0,
             aviso: None,
@@ -2286,6 +2291,9 @@ impl Pantalla {
         if self.de_fila() && lleno && boton_entrar(&bv::disponer(ancho, alto)).contiene(x, y) {
             return Some(Pulsado::Tecla(TECLA_INTRO));
         }
+        if self.de_fila() && self.modo == Modo::Clave && lleno && boton_ojo(&bv::disponer(ancho, alto)).contiene(x, y) {
+            return Some(Pulsado::Ojo);
+        }
         let arriba = Self::arriba(ancho, alto);
         match self.modo {
             Modo::Lista => {
@@ -2328,6 +2336,7 @@ impl Pantalla {
     /// A la lista (o a teclear el nombre, sin cuentas), con lo tecleado olvidado.
     fn a_la_lista(&mut self) {
         borrar(&mut self.clave);
+        self.ver_clave = false;
         self.nombre.clear();
         self.de_lista = false;
         self.modo = if self.cuentas.is_empty() { Modo::Nombre } else { Modo::Lista };
@@ -2684,6 +2693,12 @@ fn boton_entrar(d: &bv::Disposicion) -> Rect {
     Rect::new(d.campo.x + d.campo.w - 12 - 32, d.campo.y + (d.campo.h - 32) / 2, 32, 32)
 }
 
+/// El ojo, a la izquierda de la flecha: enseña u oculta la contraseña.
+fn boton_ojo(d: &bv::Disposicion) -> Rect {
+    let b = boton_entrar(d);
+    Rect::new(b.x - 4 - 32, b.y, 32, 32)
+}
+
 /// La zona de lo de en medio (lo que cambia al teclear), según el modo.
 fn zona_medio(p: &Pantalla, ancho: i32, alto: i32) -> Rect {
     if p.de_fila() {
@@ -2926,13 +2941,21 @@ fn pintar_fila(l: &mut Lienzo, d: &bv::Disposicion, p: &Pantalla, fuente: &mut F
     let simbolo = if clave { kit::iconos::simbolo::LOCK } else { kit::iconos::simbolo::MANAGE_ACCOUNTS };
     a.simbolos.centrado(l, icono, 20, simbolo, if fallo { t.sobre_superficie } else { t.sobre_contenedor_primario });
     let tx = icono.x + icono.w + 12;
-    let hueco = Rect::new(tx, campo.y, campo.x + campo.w - tx - 52, campo.h);
+    let hueco = Rect::new(tx, campo.y, campo.x + campo.w - tx - if clave { 88 } else { 52 }, campo.h);
     l.recortar(hueco);
     let vacio = if clave { p.clave.is_empty() } else { p.nombre.is_empty() };
     if vacio {
         let ph = if clave { tr(36, "Password…") } else { tr(37, "Your name…") };
         let m = fuente.medir(ph, 15);
         fuente.dibujar(l, tx, campo.y + (campo.h + m.sube - m.baja) / 2, ph, 15, t.contorno);
+    } else if clave && p.ver_clave {
+        // Con el ojo abierto, en claro: lo último que se tecleó, si no cabe todo.
+        let mut desde = 0;
+        while fuente.medir(&p.clave[desde..], 17).ancho > hueco.w - 4 && desde < p.clave.len() {
+            desde += p.clave[desde..].chars().next().map_or(1, |c| c.len_utf8());
+        }
+        let m = fuente.medir(&p.clave[desde..], 17);
+        fuente.dibujar(l, tx, campo.y + (campo.h + m.sube - m.baja) / 2, &p.clave[desde..], 17, t.sobre_superficie);
     } else if clave {
         // Un punto por letra (como el eco de contraseña de DMS), los últimos si no caben.
         let n = p.clave.chars().count() as i32;
@@ -2945,6 +2968,18 @@ fn pintar_fila(l: &mut Lienzo, d: &bv::Disposicion, p: &Pantalla, fuente: &mut F
         fuente.dibujar(l, tx, campo.y + (campo.h + m.sube - m.baja) / 2, &p.nombre, 17, t.sobre_superficie);
     }
     l.soltar_recorte();
+    if clave && !vacio {
+        // El ojo: un óvalo con su pupila; con la contraseña a la vista, la pupila llena.
+        let o = boton_ojo(d);
+        let ojo = Rect::new(o.x + 4, o.y + 10, o.w - 8, o.h - 20);
+        l.borde(ojo, ojo.h / 2, 2, t.sobre_superficie);
+        let pupila = Rect::new(o.x + o.w / 2 - 5, o.y + o.h / 2 - 5, 10, 10);
+        if p.ver_clave {
+            l.redondeado(pupila, 5, t.primario);
+        } else {
+            l.borde(pupila, 5, 2, t.sobre_superficie);
+        }
+    }
     if !vacio {
         let b = boton_entrar(d);
         l.redondeado(b, b.h / 2, t.contenedor_primario);
@@ -3496,6 +3531,10 @@ fn pantalla_dentro(usuaria: Option<&str>, memoria: &mut u32) -> Option<String> {
                         inyectadas.push_back(TECLA_INTRO);
                     }
                     Some(Pulsado::Tecla(t)) => inyectadas.push_back(t),
+                    Some(Pulsado::Ojo) => {
+                        p.ver_clave = !p.ver_clave;
+                        repintar = true;
+                    }
                     None => {}
                 }
                 if let Some(q) = inyectadas.back() {
