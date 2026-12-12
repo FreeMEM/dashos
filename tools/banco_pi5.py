@@ -57,8 +57,15 @@ def ssh(orden, entrada=None, tiempo=60):
 
 def preparar(imagen, vivo=None):
     if vivo:
+        zona = open(vivo, "rb").read()
+        # Un DashFS suelto (el de `make pi5-entero`) va dentro de la zona en vivo, con su cabecera "DashVivo": sin
+        # ella el kernel no lo reconoce (`vivo_fijo`) y arranca sin sistema en memoria.
+        if zona[:6] == b"DashFS":
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import pendrive_pi5
+            zona = pendrive_pi5.zona_vivo(zona)
         r = ssh("cat > /tmp/dashos-vivo.img && sudo -n install -D -m 644 /tmp/dashos-vivo.img "
-                "/boot/firmware/dashos/vivo.img && rm /tmp/dashos-vivo.img", entrada=open(vivo, "rb").read(), tiempo=600)
+                "/boot/firmware/dashos/vivo.img && rm /tmp/dashos-vivo.img", entrada=zona, tiempo=600)
         if r.returncode != 0:
             sys.exit("preparar vivo.img: " + r.stderr.decode(errors="replace"))
     else:
