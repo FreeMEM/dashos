@@ -69,7 +69,7 @@ mod sonido_p {
 }
 use ventana_cliente::*;
 use wayland::tablas::{
-    dashos_tema_v1, wl_buffer, wl_compositor, wl_display, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface, zwlr_layer_shell_v1,
+    dashos_tema_v1, wl_buffer, wl_compositor, wl_display, wl_pointer, wl_keyboard, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface, zwlr_layer_shell_v1,
     zwlr_layer_surface_v1,
 };
 use wayland::Escritor;
@@ -993,6 +993,8 @@ fn principal() -> u64 {
     // La 3: las teclas del volumen (S27).
     e.empezar(REGISTRO, wl_registry::req::BIND).uint(gt).texto(Some("dashos_tema_v1")).uint(5).uint(TEMA).fin();
     e.empezar(ASIENTO, wl_seat::req::GET_POINTER).uint(PUNTERO).fin();
+    // Pruebas de uso (2026-12-12): el teclado, para que Esc lo cierre (abierto, se lo lleva).
+    e.empezar(ASIENTO, wl_seat::req::GET_KEYBOARD).uint(TECLADO).fin();
     c.mandar(&e);
     // La memoria del dibujo, una vez; los búferes, según la medida.
     let tamano = (ANCHO_MAX * ALTO_MAX * 4) as usize;
@@ -1208,7 +1210,8 @@ fn principal() -> u64 {
                 if let Some(nm) = no_molestar(None) {
                     est.no_molestar = nm;
                 }
-                // Arriba a la derecha (anclas 1 arriba y 8 derecha), en la capa de encima (2), con el teclado a demanda (2).
+                // Arriba a la derecha (anclas 1 arriba y 8 derecha), en la capa de encima (2), con el teclado mientras se ve
+                // (1, exclusivo: Esc lo cierra, como un menú; un clic fuera también, eso lo hace el compositor).
                 // Sin zona propia: el compositor lo pone bajo la barra, si la hay (S10).
                 abierto = true;
                 veces_abierto += 1;
@@ -1223,7 +1226,7 @@ fn principal() -> u64 {
                 e.empezar(CAPA, zwlr_layer_surface_v1::req::SET_SIZE).uint(pedido.0 as u32).uint(pedido.1 as u32).fin();
                 e.empezar(CAPA, zwlr_layer_surface_v1::req::SET_ANCHOR).uint(1 | 8).fin();
                 e.empezar(CAPA, zwlr_layer_surface_v1::req::SET_MARGIN).int(MARGEN).int(MARGEN).int(0).int(0).fin();
-                e.empezar(CAPA, zwlr_layer_surface_v1::req::SET_KEYBOARD_INTERACTIVITY).uint(2).fin();
+                e.empezar(CAPA, zwlr_layer_surface_v1::req::SET_KEYBOARD_INTERACTIVITY).uint(1).fin();
                 e.empezar(SUPERFICIE, wl_surface::req::COMMIT).fin();
                 c.mandar(&e);
             }
@@ -1240,6 +1243,17 @@ fn principal() -> u64 {
                 pintar_o_pedir(&mut c, &est, configurado, &mut pedido, &mut buferes, &mut visto, &mut fuente, &mut medio, decir, ahora);
             }
             (CAPA, zwlr_layer_surface_v1::ev::CLOSED) => abierto = false,
+            (TECLADO, wl_keyboard::ev::KEYMAP) => {
+                if let Some(l) = c.juntador.tomar_llave() {
+                    dashos::cerrar(l);
+                }
+            }
+            // Esc (1), al pulsarla, con el panel abierto: se cierra.
+            (TECLADO, wl_keyboard::ev::KEY) if abierto && palabra(2) == 1 && palabra(3) == 1 => {
+                abierto = false;
+                cerrar(&mut c, &mut est, false);
+                println!("  [panel] cerrado con Esc");
+            }
             // S27: una tecla del volumen. Se cambia y se manda al servicio de sonido; el OSD lo enseña el dock.
             (TEMA, dashos_tema_v1::ev::VOLUMEN) => {
                 let paso = palabra(0) as i32;

@@ -268,3 +268,7 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
   - La página de inicio de Firefox ("Firefox en DashOS") se queda clara en oscuro.
   - Esc no cierra el panel rápido.
   - El guion de pruebas espera las ventanas de Linux por su nombre de programa ("Firefox"), y su título es otro.
+- 2026-12-12, vuelta 8 (rama uso-8): lo visto en la 6 y la 7.
+  - Esc cierra el panel rápido: abierto, se lleva el teclado (como el de GNOME) y, al cerrarse, vuelve a la ventana
+    de antes (visto con foot: se escribe en ella sin un clic).
+  - Hangar: una versión de más de 10 letras sale recortada en la lista ("0.4.5+gim…"); entera, en la ficha.

@@ -74,6 +74,8 @@ const VA_2: usize = 0x5a_0000_0000;
 const MARCA_PUERTA: u64 = 0x4841_4e47_0000_0001;
 /// Las líneas de lo que dice Paq que se ven a la vez.
 const LINEAS_A_LA_VISTA: usize = 6;
+/// Las letras de la versión en una fila de la lista, como mucho (la columna es de ancho fijo).
+const MAX_VERSION_FILA: usize = 10;
 /// Las filas de la lista que se ven, como poco; con la ventana más alta, más (pruebas de uso, 2026-12-12: con 8 fijas,
 /// media ventana se quedaba vacía, y más maximizada).
 const FILAS: i64 = 8;
@@ -470,6 +472,12 @@ fn texto_fila(f: &Fila, d: &Datos, vista: Vista) -> String {
     };
     let corto = f.corto();
     let t = if corto.is_empty() { format!("{}{}", f.nombre, marca) } else { format!("{}{} · {}", f.nombre, marca, corto) };
+    // Una versión larga ("0.4.5+gimp3rc1") pisaba el nombre: en la lista, recortada; entera, en la ficha.
+    let version = if version.chars().count() > MAX_VERSION_FILA {
+        format!("{}…", version.chars().take(MAX_VERSION_FILA - 1).collect::<String>())
+    } else {
+        version
+    };
     format!("{}\t{}\t{}", t.replace(['|', '\t'], " "), version, f.origen())
 }
 
