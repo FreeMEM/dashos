@@ -3687,11 +3687,6 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let rq_tema = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(996, "Theme").into()))]);
     let rq_cajas = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(997, "Boxes").into()))]);
     let rq_fondos = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(998, "Wallpapers and icons").into()))]);
-    // El selector de fondos, con sus miniaturas, a la vista (pruebas de uso, vuelta 22: era la última fila de una lista de
-    // nombres de fichero, debajo de veinte fondos). Debajo de la lista: el último para Tab, y así las cuentas de Tab de
-    // antes (la prueba de arranque llega a la lista con ellas) no cambian.
-    // Su marca no empieza por "ap-": esas las toma Apariencia como filas.
-    let ap_selector = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(1193, "Choose wallpaper…").into())), (atr::ESTILO, Valor::Int(1))]);
     let rq_mosaicos = arbol.crear(Recuadro, &[(atr::TEXTO, Valor::Texto(tr(999, "Quick panel tiles").into()))]);
     // El marco de la lista con su barra de botones (Permisos, Monitor, Cuentas), sin título.
     let rq_lista = arbol.crear(Recuadro, &[]);
@@ -3718,6 +3713,12 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let titulo = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(1))]);
     let explica = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(2)), (atr::PARTIR, Valor::Bool(true))]);
     let permisos = arbol.crear(Lista, &[(atr::OPCIONES, Valor::Texto(String::new())), (atr::FILAS, Valor::Int(4)), (atr::VALOR, Valor::Int(-1))]);
+    // El selector de fondos, con sus miniaturas, a la vista (pruebas de uso, vuelta 22: era la última fila de una lista de
+    // nombres de fichero, debajo de veinte fondos). Debajo de la lista y creado después de ella: el kit
+    // sigue con Tab el orden en que se crean los controles, y así las cuentas de Tab de antes (la prueba de arranque llega
+    // con ellas al modo, a las muestras y a la lista) no cambian.
+    // Su marca no empieza por "ap-": esas las toma Apariencia como filas.
+    let ap_selector = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(1193, "Choose wallpaper…").into())), (atr::ESTILO, Valor::Int(1))]);
     // S55: Centro de control: cambiar el ancho del mosaico elegido, añadir uno, las columnas y volver a lo de serie.
     let cc_ancho = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(1000, "Width").into())), (atr::ESTILO, Valor::Int(2))]);
     let cc_anadir = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(String::new())), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(1001, "Add to panel").into())), (atr::PESO, Valor::Int(0))]);

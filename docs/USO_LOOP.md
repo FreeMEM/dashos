@@ -415,7 +415,7 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
   - Arreglado: la línea de debajo de cada programa era su ruta ("AmigaOS:Apps/AMines12/", "Programs/Hangar"); ahora
     "Amiga program" / "DashOS program" (los de Linux, su descripción).
   - Arreglado: el selector de fondos era la última fila de una lista de veinte nombres; Apariencia tiene, debajo de
-    la lista de fondos, "Choose wallpaper…", que lo abre. (Debajo y no encima: arriba cambiaba las cuentas de Tab con
+    la lista de fondos, "Choose wallpaper…", que lo abre. (Debajo y creado tras la lista: el kit sigue con Tab el orden de creación; antes cambiaba las cuentas de Tab con
     que la prueba de arranque llega a la lista, el paso de Ajustes se atascaba y fallaba otro, el desplegable de
     `ajustes`. Su marca no puede empezar por "ap-": esas las toma Apariencia como filas.)
   - Arreglado: el mosaico "Running programs" del panel no hacía nada; abre Ajustes > Monitor del sistema.
