@@ -245,7 +245,10 @@ en_alto:
 // La copia de la imagen a 0x80000 (x1 = dónde está, por encima; x2 = 0x80000), hacia delante: el destino está por
 // debajo, así que nunca se pisa lo que falta por leer. Va al final de la imagen (enlace.ld, tras .data): el destino
 // acaba antes de llegar a estas instrucciones, que siguen intactas mientras se copia. Sin MMU: la copia va a la RAM.
-    .section .reubicar_codigo, "ax"
+    // Con push/pop: con `.section` y `.previous`, el ensamblador de LLVM dejaba en .reubicar todo lo que venía detrás
+    // (cambiar_ttbr1, trasladar, los núcleos 1 a 3), y el mapa del kernel lo proyecta como datos, sin ejecutar: la Pi 5
+    // se colgaba al pasar a ese mapa (G1 de docs/GPU_NATIVA_LOOP.md, hallado con el banco).
+    .pushsection .reubicar_codigo, "ax"
 reubicar:
     ldr     x3, =__datos_fin            // lo que hay que copiar: hasta el final del fichero (la .bss no viene)
     ldr     x4, =__kernel_inicio
@@ -262,7 +265,7 @@ reubicar:
     isb
     br      x2                          // a _start, ya en su sitio (x0 sigue siendo el árbol)
     .ltorg
-    .previous
+    .popsection
 .endif
 
 // cambiar_ttbr1(x0 = tabla nueva, x1 = tabla vacía, x2 = __tabla_l1; las tres físicas): pasa la mitad alta de este
@@ -270,8 +273,49 @@ reubicar:
 // proyección identidad, deja TTBR1 vacío, vacía la TLB y solo entonces pone la tabla nueva. Entre medias no toca la
 // memoria, ni la pila. Al volver, TTBR0 queda como estaba y se vacía la TLB otra vez, para que no queden entradas
 // globales de la proyección identidad.
+// El banco de la Pi 5 (BANCO_PASOS, opción `banco`): si x11 vale \n, reinicia ya por PSCI (SYSTEM_RESET por `smc`),
+// sin tocar memoria ni aparatos. Desde el Linux de la Pi, el tiempo fuera dice si llegó a ese paso.
+.macro BANCO_PASO n
+.if BANCO_PASOS
+    cmp     x11, #\n
+    b.ne    98f
+    movz    x0, #0x0009
+    movk    x0, #0x8400, lsl #16
+    smc     #0
+98:
+.endif
+.endm
+
+// El banco (paso 9): traduce con la MMU la dirección de x3 (`at s1e1r`) y lo cuenta en el tiempo: espera tantos
+// segundos como el código de fallo de PAR_EL1 (FST + 1; 0 si se traduce bien) y reinicia por PSCI. x12 a x15 se pisan.
+.macro BANCO_TRADUCIR
+.if BANCO_PASOS
+    cmp     x11, #9
+    b.ne    97f
+    at      s1e1r, x3
+    isb
+    mrs     x12, par_el1
+    mov     x13, #0
+    tbz     x12, #0, 96f
+    ubfx    x13, x12, #1, #6
+    add     x13, x13, #1
+96: mrs     x14, cntfrq_el0
+    mul     x14, x14, x13
+    mrs     x15, cntpct_el0
+    add     x14, x14, x15
+95: mrs     x15, cntpct_el0
+    cmp     x15, x14
+    b.lo    95b
+    movz    x0, #0x0009
+    movk    x0, #0x8400, lsl #16
+    smc     #0
+97:
+.endif
+.endm
+
     .globl  cambiar_ttbr1
 cambiar_ttbr1:
+    mov     x11, x3                     // el paso del banco (0: ninguno)
     mrs     x9, daif
     msr     daifset, #0xf
     mrs     x10, ttbr0_el1
@@ -280,24 +324,30 @@ cambiar_ttbr1:
     tlbi    vmalle1
     dsb     nsh
     isb
+    BANCO_PASO 1
     ldr     x4, =0xFFFFFF8000000000     // KERNEL_VA
     adr     x3, 1f
     sub     x3, x3, x4
     br      x3                          // a la misma instrucción por su dirección física
-1:  msr     ttbr1_el1, x1
+1:  BANCO_PASO 2
+    msr     ttbr1_el1, x1
     isb
     tlbi    vmalle1
     dsb     nsh
     isb
+    BANCO_PASO 3
     msr     ttbr1_el1, x0
     isb
     tlbi    vmalle1
     dsb     nsh
     isb
+    BANCO_PASO 4
     adr     x3, 2f
     add     x3, x3, x4
+    BANCO_TRADUCIR
     br      x3                          // de vuelta a la mitad alta, ya con el mapa nuevo
-2:  msr     ttbr0_el1, x10
+2:  BANCO_PASO 5
+    msr     ttbr0_el1, x10
     isb
     tlbi    vmalle1
     dsb     nsh
@@ -378,6 +428,7 @@ sec_alto:
     ldr     x3, =MAPA_VACIA_SECUNDARIOS
     ldr     x1, [x3]
     mrs     x2, ttbr0_el1
+    mov     x3, xzr                     // sin paso del banco
     bl      cambiar_ttbr1
 1:  ldr     x1, =__pilas_fin            // pila: una ranura de 32 KB por núcleo, hacia abajo desde el final
     lsl     x2, x19, #15

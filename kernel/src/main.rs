@@ -127,6 +127,8 @@ pub fn kmain(dtb: usize) -> ! {
     // Una placa nueva (la Pi 5): la pantalla y lo que se sabe ya, antes de nada que pueda pararse.
     #[cfg(feature = "diagnostico")]
     diagnostico::al_empezar(&d);
+    #[cfg(feature = "banco")]
+    banco::punto(2);
     // La semilla del azar, antes de copiar el árbol: se borra del original (R10).
     let semilla = azar::sembrar(&d);
     if azar::de_calidad() {
@@ -139,9 +141,17 @@ pub fn kmain(dtb: usize) -> ! {
     memoria::paginas().iniciar(&d, dtb);
     #[cfg(feature = "diagnostico")]
     diagnostico::tras_memoria(&d);
+    #[cfg(feature = "banco")]
+    banco::punto(3);
     mapa::construir();
+    #[cfg(feature = "banco")]
+    banco::punto(31);
     mapa::activar();
+    #[cfg(feature = "banco")]
+    banco::punto(32);
     base::copiar_arbol();
+    #[cfg(feature = "banco")]
+    banco::punto(4);
     // El hipervisor (caja Linux, H9): con la imagen ya en su sitio, la tabla de EL2 de verdad. En la Pi 5, aún no: el
     // primer arranque no lo necesita (no hay caja Linux) y así hay una cosa menos que pueda pararlo.
     #[cfg(not(feature = "pi5"))]
@@ -178,7 +188,15 @@ pub fn kmain(dtb: usize) -> ! {
     placa::reservar_kernel(dist, tam_dist.max(0x8000));
     placa::reservar_kernel(cpu, tam_cpu);
     let ppi = d.propiedad(&t, "interrupts").map(|(datos, _)| d.celda(datos, 4)).unwrap_or(14);
+    #[cfg(feature = "banco")]
+    banco::punto(40);
+    #[cfg(feature = "banco")]
+    banco::traducir(90, mmu::virt(dist as usize));
+    #[cfg(feature = "banco")]
+    banco::comparar(91, dist, [0x10_7FFF_9000, 0x7FFF_9000]);
     gic::iniciar(version, dist, cpu);
+    #[cfg(feature = "banco")]
+    banco::punto(41);
     // H9: el GIC virtual del GICv2 (sus regiones 3 y 4, GICH y GICV, y la interrupción de mantenimiento), si el árbol
     // lo trae y hay hipervisor: las interrupciones de los invitados de la caja Linux. Son del kernel, como el resto.
     if let (gic::Version::V2, Some((gich, tam_gich)), Some((gicv, tam_gicv))) = (version, d.reg_cpu(&g, 2), d.reg_cpu(&g, 3)) {
@@ -193,10 +211,18 @@ pub fn kmain(dtb: usize) -> ! {
             kprintln!("Hipervisor: GIC virtual con {} registros de lista; mantenimiento en la {}", base::hiper::lrs_servicio() + 1, mant);
         }
     }
+    #[cfg(feature = "banco")]
+    banco::punto(42);
     planificador::iniciar_nucleo();
+    #[cfg(feature = "banco")]
+    banco::punto(43);
     reloj::iniciar(ppi, 100);
+    #[cfg(feature = "banco")]
+    banco::punto(44);
     reloj::habilitar_irq();
     }
+    #[cfg(feature = "banco")]
+    banco::punto(5);
     // A14: la hora del calendario, del reloj de la placa si lo hay.
     match reloj::iniciar_hora(&d) {
         Some(_) => kprintln!("Hora: del reloj de la placa"),
@@ -213,6 +239,8 @@ pub fn kmain(dtb: usize) -> ! {
     interrupciones::iniciar();
     #[cfg(feature = "diagnostico")]
     diagnostico::tras_nucleos(n);
+    #[cfg(feature = "banco")]
+    banco::punto(6);
 
     #[cfg(feature = "pruebas")]
     pruebas::ejecutar(dtb, n);
@@ -226,6 +254,8 @@ pub fn kmain(dtb: usize) -> ! {
     // La imagen normal pasa el sistema al programa de inicio (C47). La de pruebas no: ahí mandan las pruebas.
     #[cfg(feature = "diagnostico")]
     diagnostico::big_endian_el0();
+    #[cfg(feature = "banco")]
+    banco::punto(7);
     #[cfg(not(feature = "pruebas"))]
     if !inicio::lanzar() {
         kprintln!("sin programa de inicio: el sistema se queda parado");

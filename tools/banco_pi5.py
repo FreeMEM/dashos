@@ -71,6 +71,9 @@ def estado():
     print(r.stdout.decode(), r.stderr.decode())
 
 
+REINICIO = []   # cuándo dijo el Linux de la Pi por el serie que se reiniciaba
+
+
 def leer_serie(puerto, fichero, parar):
     import serial
     try:
@@ -82,13 +85,15 @@ def leer_serie(puerto, fichero, parar):
         while not parar.is_set():
             b = s.read(4096)
             if b:
+                if not REINICIO and b"Restarting system" in b:
+                    REINICIO.append(time.time())
                 f.write(b)
                 f.flush()
                 sys.stdout.write(b.decode(errors="replace"))
                 sys.stdout.flush()
 
 
-def probar(espera):
+def probar(espera, normal=False):
     os.makedirs(REGISTROS, exist_ok=True)
     marca = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     parar = threading.Event()
@@ -100,12 +105,14 @@ def probar(espera):
             h.start()
             hilos.append((p, f))
     print("serie: %s" % ", ".join(p for p, _ in hilos) or "ninguno")
-    r = ssh("test -f /boot/firmware/tryboot.txt && test -f /boot/firmware/dashos/kernel_2712.img")
-    if r.returncode != 0:
-        sys.exit("falta preparar")
-    print("reinicio con tryboot")
+    if not normal:
+        r = ssh("test -f /boot/firmware/tryboot.txt && test -f /boot/firmware/dashos/kernel_2712.img")
+        if r.returncode != 0:
+            sys.exit("falta preparar")
+    print("reinicio normal" if normal else "reinicio con tryboot")
+    antes = time.time()
     try:
-        ssh("sudo -n systemd-run --on-active=1 /sbin/reboot '0 tryboot'", tiempo=20)
+        ssh("sudo -n systemd-run --on-active=1 /sbin/reboot" + ("" if normal else " '0 tryboot'"), tiempo=20)
     except subprocess.TimeoutExpired:
         pass
     time.sleep(20)
@@ -113,8 +120,13 @@ def probar(espera):
     vuelto = False
     while time.time() < hasta:
         try:
-            if ssh("cat /proc/uptime", tiempo=10).returncode == 0:
+            r = ssh("cat /proc/uptime", tiempo=10)
+            if r.returncode == 0:
                 vuelto = True
+                arranque = time.time() - float(r.stdout.split()[0])
+                desde = REINICIO[0] if REINICIO else antes
+                print("\nfuera de Linux: %.1f s (del reinicio%s al arranque de su kernel)" %
+                      (arranque - desde, "" if REINICIO else ", contado desde la orden"))
                 break
         except subprocess.TimeoutExpired:
             pass
@@ -135,6 +147,7 @@ def main():
     p = sub.add_parser("probar")
     p.add_argument("--espera", type=int, default=300, help="segundos que se espera a que vuelva su Linux")
     p.add_argument("--si", action="store_true", help="el usuario dijo que sí al reinicio")
+    p.add_argument("--normal", action="store_true", help="un reinicio normal, sin tryboot: para comparar tiempos")
     sub.add_parser("quitar")
     sub.add_parser("estado")
     o = a.parse_args()
@@ -143,7 +156,7 @@ def main():
     elif o.orden == "probar":
         if not o.si:
             sys.exit("probar reinicia la Pi: hace falta el sí del usuario (--si)")
-        sys.exit(probar(o.espera))
+        sys.exit(probar(o.espera, o.normal))
     elif o.orden == "quitar":
         quitar()
     else:

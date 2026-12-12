@@ -44,7 +44,8 @@ unsafe extern "C" {
     static __pilas_fin: u8;
     static __tabla_l1: u8;
     static __tabla_l2_g3: u8;
-    fn cambiar_ttbr1(nueva: u64, vacia: u64, arranque: u64);
+    /// `paso`: el del banco de la Pi 5 (opción `banco`, BANCO_PASOS en arranque.s); 0 sin banco.
+    fn cambiar_ttbr1(nueva: u64, vacia: u64, arranque: u64, paso: u64);
     fn trasladar(nueva: u64, vacia: u64, arranque: u64, destino: u64, origen: u64, tamano: u64);
 }
 
@@ -84,6 +85,14 @@ fn tipo_imagen(v: usize) -> Tipo {
     } else {
         Tipo::Datos
     }
+}
+
+/// El paso de `cambiar_ttbr1` donde el banco de la Pi 5 reinicia (`DASHOS_BANCO_PASO` al compilar), o 0.
+fn paso_del_banco() -> u64 {
+    if !cfg!(feature = "banco") {
+        return 0;
+    }
+    option_env!("DASHOS_BANCO_PASO").and_then(|p| p.parse().ok()).unwrap_or(0)
 }
 
 fn tabla_nueva() -> u64 {
@@ -311,8 +320,12 @@ pub fn activar() {
         mmu::imagen_trasladada(destino as usize);
         TRASLADADA.store(true, Ordering::Release);
     } else {
-        unsafe { cambiar_ttbr1(l1, vacia, arranque) };
+        #[cfg(feature = "banco")]
+        crate::banco::punto(33);
+        unsafe { cambiar_ttbr1(l1, vacia, arranque, paso_del_banco()) };
     }
+    #[cfg(feature = "banco")]
+    crate::banco::punto(34);
     wxn();
 }
 

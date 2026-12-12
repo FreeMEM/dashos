@@ -123,6 +123,20 @@ pub fn perro_armar(segundos: u32) {
     rstc.escribir(CLAVE | (rstc.leer() & 0x00FF_FFCF) | 0x20);
 }
 
+/// El banco: SYSTEM_RESET de PSCI por `smc`, sin esperar a la consola ni mirar cómo dice el árbol que se llama a PSCI
+/// (en la Pi 5, `smc`). Si vuelve, es que no se pudo.
+#[cfg(feature = "banco")]
+pub fn traducir(va: usize) -> u64 {
+    let par: u64;
+    unsafe { core::arch::asm!("at s1e1r, {v}", "isb", "mrs {p}, par_el1", v = in(reg) va, p = out(reg) par) };
+    par
+}
+
+#[cfg(feature = "banco")]
+pub fn reiniciar_psci() {
+    unsafe { core::arch::asm!("smc #0", inlateout("x0") PSCI_SYSTEM_RESET => _, options(nostack)) };
+}
+
 /// Despierta los núcleos 1 a 3 y espera a que se presenten. Devuelve cuántos lo hicieron.
 pub fn despertar(como: Encendido) -> u32 {
     PSCI.store(

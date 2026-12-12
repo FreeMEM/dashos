@@ -100,6 +100,8 @@ pub fn iniciar(version: Version, dist_fisica: u64, segunda_fisica: u64) {
     }
     d(GICD_CTLR).escribir(if version == Version::V3 { GICD_CTLR_V3 } else { 1 });
     esperar_rwp();
+    #[cfg(feature = "banco")]
+    crate::banco::punto(45);
     iniciar_cpu();
 }
 
