@@ -355,3 +355,9 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
     Como la lista quedaba más estrecha, Hangar se abre con 1080 de ancho (antes 920). Visto: el borde de la lista,
     en el mismo sitio con "gimp" y con "Resynthesizer" elegidos.
   - Sin hacer: Ctrl+V en Ajustes. Solo tiene un campo de texto (el nombre de una cuenta nueva).
+- 2026-12-12, vuelta 19 (rama uso-19): DashOS en oscuro con el fondo zafiro (el aspecto que prefiere el usuario).
+  - Hangar, la barra y el panel del monitor se ven bien en oscuro.
+  - Arreglado: una vez, el panel de los discos (`workbench`) salió vacío, solo con su título. Pide la tabla de nombres
+    a `sesiones` al arrancar, y esa vez no traía volúmenes ("volúmenes de su tabla de nombres: :"); no la volvía a
+    pedir. Ahora la pide otra vez cada 5 s mientras no haya volúmenes (como mucho 24 veces). En la sesión siguiente
+    la tabla llegó llena a la primera: el panel sale bien, pero el reintento no se vio funcionar.
