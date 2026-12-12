@@ -1,8 +1,11 @@
 //! El RP1 de la Raspberry Pi 5, visto desde la BCM2712: el controlador del PCIe que lleva a él, el RP1 en el bus y sus
-//! dos xHCI (el USB). Solo mira lo que dejó el firmware (con `pciex4_reset=0` en `config.txt`, el firmware no reinicia
-//! este PCIe y lo deja como lo configuró él: documentación pública de `config.txt`) y lo cuenta. Escribe dos cosas, y
-//! solo si todo lo de antes cuadra: el índice de configuración del puente (para leer la cabecera del RP1) y, si hace
-//! falta, los bits de memoria y de bus maestro de la orden PCI del RP1 (norma PCI, registro de orden).
+//! dos xHCI (el USB). Con `pciex4_reset=0` en `config.txt` el firmware no reinicia este PCIe y deja el enlace levantado
+//! (documentación pública de `config.txt`), pero no lo deja listo: en la placa (2026-12-12) el puerto raíz no tenía
+//! buses, las ventanas no eran las del árbol y la ventana de entrada era la suya (`pcie-bcm2712.md` §3.1, punto 5).
+//! Lo que falte lo pone DashOS, como Linux con el árbol: los buses del puerto raíz (norma PCI), la ventana de salida 0
+//! y las de entrada (`pcie-bcm2712.md` §4.5.2 y §4.5.3: una por entrada de `dma-ranges`, en orden, desde la BAR1; la del
+//! MIP se queda cerrada, sin MSI no hace falta), y las BAR del RP1 (la de periféricos donde dice el árbol). Lo que ya
+//! esté bien no se toca. Nunca toca el enlace ni el reinicio del puente.
 //!
 //! Sin dependencias: lo prueba el PC con un modelo falso (`make prueba`, `rustc --test`; las pruebas al final). El kernel
 //! le da un `Bus` con los registros de verdad (`inicio.rs`, opción `usb`).
@@ -41,6 +44,8 @@ pub struct Datos {
     pub salida: Option<(u64, u64, u64)>,
     /// La ventana de entrada que lleva a la RAM desde la física 0 (`dma-ranges`): (PCI, CPU, tamaño).
     pub entrada: Option<(u64, u64, u64)>,
+    /// Todas las entradas de `dma-ranges`, en orden: (PCI, CPU, tamaño). La de posición `i` va en la BAR `i + 1`.
+    pub entradas: [Option<(u64, u64, u64)>; 4],
     /// Dónde ve el árbol la BAR de periféricos del RP1 en el PCI (`ranges` del nodo `rp1`): (dirección del RP1, PCI).
     pub rp1: Option<(u64, u64)>,
     /// Los dos xHCI (`snps,dwc3` bajo `rp1`), como direcciones del RP1 (0xC0_4020_0000...).
@@ -74,19 +79,80 @@ pub struct Resultado {
 const MISC_CTRL: u64 = 0x4008;
 const WIN0_LO: u64 = 0x400C;
 const WIN0_HI: u64 = 0x4010;
-const RC_BAR1_LO: u64 = 0x402C;
-const RC_BAR2_LO: u64 = 0x4034;
-const RC_BAR2_HI: u64 = 0x4038;
-const RC_BAR3_LO: u64 = 0x403C;
 const PCIE_STATUS: u64 = 0x4068;
 const REVISION: u64 = 0x406C;
 const WIN0_BASE_LIMIT: u64 = 0x4070;
 const WIN0_BASE_HI: u64 = 0x4080;
 const WIN0_LIMIT_HI: u64 = 0x4084;
-const UBUS_BAR2_REMAP: u64 = 0x40B4;
 const HARD_DEBUG: u64 = 0x4304;
 const EXT_CFG_DATA: u64 = 0x8000;
 const EXT_CFG_INDEX: u64 = 0x9000;
+
+/// `RC_BARn_CONFIG_LO` de la ventana de entrada `n` (1 a 10; `pcie-bcm2712.md` §4.1): HI va 4 bytes después.
+fn bar_rc(n: u64) -> u64 {
+    if n <= 3 { 0x402C + 8 * (n - 1) } else { 0x40D4 + 8 * (n - 4) }
+}
+
+/// `UBUS_BARn_CONFIG_REMAP` LO de la ventana de entrada `n` (§4.1): HI va 4 bytes después.
+fn bar_remap(n: u64) -> u64 {
+    if n <= 3 { 0x40AC + 8 * (n - 1) } else { 0x410C + 8 * (n - 4) }
+}
+
+/// El código de tamaño de una ventana de entrada (`pcie.md` §5): potencia de dos de 4 KB a 64 GB; 0 si no vale.
+fn codificar_tamano(bytes: u64) -> u32 {
+    if bytes == 0 || !bytes.is_power_of_two() {
+        return 0;
+    }
+    match bytes.trailing_zeros() {
+        k @ 12..=15 => k - 12 + 0x1C,
+        k @ 16..=36 => k - 15,
+        _ => 0,
+    }
+}
+
+/// Las ventanas de entrada como las quiere el árbol: por cada BAR de 1 a 10, `Some([LO, HI, REMAP LO, REMAP HI])` si
+/// va abierta, `None` si va cerrada. Se abren la de la RAM (CPU 0) y las que dan a la ventana de salida (los periféricos
+/// del RP1); la del MIP no. `Err(i)` si la entrada `i` no se puede codificar.
+fn entradas_esperadas(d: &Datos) -> Result<[Option<[u32; 4]>; 10], usize> {
+    let mut e = [None; 10];
+    let salida = d.salida.map(|(_, cpu, tam)| cpu..cpu + tam);
+    for (i, ent) in d.entradas.iter().enumerate() {
+        let Some((pci, cpu, tam)) = *ent else { continue };
+        if !(cpu == 0 || salida.as_ref().is_some_and(|s| s.contains(&cpu))) {
+            continue;
+        }
+        let codigo = codificar_tamano(tam);
+        if codigo == 0 || pci % tam != 0 {
+            return Err(i);
+        }
+        e[i] = Some([(pci as u32) | codigo, (pci >> 32) as u32, (cpu as u32 & 0xFFFF_F000) | 1, (cpu >> 32) as u32 & 0xFF]);
+    }
+    Ok(e)
+}
+
+/// La ventana de salida 0 como la quiere el árbol: [LO, HI, BASE_LIMIT, BASE_HI, LIMIT_HI] (BASE_LIMIT, BASE_HI y
+/// LIMIT_HI, solo sus campos: `pcie-bcm2712.md` §4.5.3).
+fn salida_esperada(pci: u64, cpu: u64, tam: u64) -> [u32; 5] {
+    let (base, limite) = (cpu >> 20, (cpu + tam - 1) >> 20);
+    [pci as u32, (pci >> 32) as u32, ((limite as u32 & 0xFFF) << 20) | ((base as u32 & 0xFFF) << 4), (base >> 12) as u32 & 0xFF, (limite >> 12) as u32 & 0xFF]
+}
+
+/// Los campos de la ventana de salida 0 que cuentan, tal como se leen.
+fn salida_leida(bus: &mut dyn Bus, rc: u64) -> [u32; 5] {
+    let mut r = |o| bus.leer(rc + o).unwrap_or(0);
+    [r(WIN0_LO), r(WIN0_HI), r(WIN0_BASE_LIMIT) & 0xFFF0_FFF0, r(WIN0_BASE_HI) & 0xFF, r(WIN0_LIMIT_HI) & 0xFF]
+}
+
+/// ¿Están las ventanas de entrada como `e`? Las cerradas, con tamaño 0.
+fn entradas_bien(bus: &mut dyn Bus, rc: u64, e: &[Option<[u32; 4]>; 10]) -> bool {
+    (1..=10u64).all(|n| {
+        let lo = bus.leer(rc + bar_rc(n)).unwrap_or(0);
+        match e[n as usize - 1] {
+            Some(v) => [lo, bus.leer(rc + bar_rc(n) + 4).unwrap_or(0), bus.leer(rc + bar_remap(n)).unwrap_or(0), bus.leer(rc + bar_remap(n) + 4).unwrap_or(0)] == v,
+            None => lo & 0x1F == 0,
+        }
+    })
+}
 
 /// El fabricante de PCI de Raspberry Pi Ltd (lista pública de la PCI-SIG).
 pub const FABRICANTE_RPI: u32 = 0x1DE4;
@@ -155,7 +221,14 @@ pub fn examinar(bus: &mut dyn Bus, d: &Datos, s: &mut dyn Salida) -> Option<Resu
     // 2. El puerto raíz (bus 0, en los primeros 4 KB del controlador): su número, sus buses y su enlace (norma PCI y
     // PCI Express: lista de capacidades desde 0x34, la de PCI Express es la 0x10, estado del enlace en +0x12).
     let id_rc = r(bus, 0).unwrap_or(0);
-    let buses = r(bus, 0x18).unwrap_or(0);
+    let mut buses = r(bus, 0x18).unwrap_or(0);
+    // Sin bus secundario (lo deja así el firmware): primario 0, secundario 1, subordinado 1 (norma PCI, puente).
+    let buses_dashos = (buses >> 8) & 0xff == 0;
+    if buses_dashos {
+        s.registro(format_args!("rp1: el puerto raíz no tiene buses ({:#x}): se ponen 0/1/1", buses));
+        bus.escribir(rc + 0x18, (buses & 0xFF00_0000) | 0x0001_0100);
+        buses = r(bus, 0x18).unwrap_or(0);
+    }
     let secundario = (buses >> 8) & 0xff;
     let mut cap = r(bus, 0x34).unwrap_or(0) & 0xfc;
     let mut enlace = None;
@@ -185,58 +258,81 @@ pub fn examinar(bus: &mut dyn Bus, d: &Datos, s: &mut dyn Salida) -> Option<Resu
         P_PCIE,
         Some(modo_rc),
         format_args!(
-            "PCIe del RP1: enlace ARRIBA {}; rev {:#x}; raíz {:04x}:{:04x}; bus {}; estado {:#x}{}",
+            "PCIe del RP1: ARRIBA {}; rev {:#x}; raíz {:04x}:{:04x}; bus {}{}; estado {:#x}{}",
             texto_enlace.as_str(),
             revision,
             id_rc & 0xffff,
             id_rc >> 16,
             secundario,
+            if buses_dashos { " (DashOS)" } else { "" },
             estado,
             if modo_rc { "" } else { " (¡NO es complejo raíz!)" }
         ),
     );
     s.registro(format_args!("rp1: puerto raíz {:#010x}, buses {:#x}, enlace {}", id_rc, buses, texto_enlace.as_str()));
 
-    // 3. Las ventanas: la de salida 0 (CPU → PCI) y la de entrada 2 (PCI → RAM), contra el árbol.
-    let (wlo, whi, wbl, wbh, wlh) = (
-        r(bus, WIN0_LO).unwrap_or(0),
-        r(bus, WIN0_HI).unwrap_or(0),
-        r(bus, WIN0_BASE_LIMIT).unwrap_or(0),
-        r(bus, WIN0_BASE_HI).unwrap_or(0),
-        r(bus, WIN0_LIMIT_HI).unwrap_or(0),
-    );
-    let w_pci = (whi as u64) << 32 | wlo as u64;
-    let w_base = ((wbh as u64 & 0xff) << 12 | (wbl as u64 >> 4) & 0xfff) << 20;
-    let w_limite = (((wlh as u64 & 0xff) << 12 | (wbl as u64 >> 20) & 0xfff) << 20) | 0xF_FFFF;
-    let salida_bien = d.salida.is_some_and(|(pci, cpu, _)| pci == w_pci && cpu == w_base);
-    let (b1, b2lo, b2hi, b3, ubus) =
-        (r(bus, RC_BAR1_LO).unwrap_or(0), r(bus, RC_BAR2_LO).unwrap_or(0), r(bus, RC_BAR2_HI).unwrap_or(0), r(bus, RC_BAR3_LO).unwrap_or(0), r(bus, UBUS_BAR2_REMAP).unwrap_or(0));
-    let b2_pci = (b2hi as u64) << 32 | (b2lo & !0x1f) as u64;
-    let b2_tam = tamano_ventana(b2lo & 0x1f);
-    let entrada_bien = d.entrada.is_some_and(|(pci, _, _)| b2_tam != 0 && pci == b2_pci);
-    s.registro(format_args!(
-        "rp1: salida 0: PCI {:#x}, CPU {:#x}..{:#x} (registros {:#x} {:#x} {:#x} {:#x} {:#x}); árbol {:x?}",
-        w_pci, w_base, w_limite, wlo, whi, wbl, wbh, wlh, d.salida
-    ));
-    s.registro(format_args!(
-        "rp1: entrada: BAR1 {:#x}, BAR2 {:#x}:{:#x} (PCI {:#x}, {}), BAR3 {:#x}, UBUS_BAR2_REMAP {:#x}; árbol {:x?}",
-        b1, b2hi, b2lo, b2_pci, Tam(b2_tam), b3, ubus, d.entrada
-    ));
+    // 3. Las ventanas: la de salida 0 (CPU → PCI) y las de entrada (PCI → RAM y a los periféricos), contra el árbol. Si
+    // no cuadran, se ponen como él (`pcie-bcm2712.md` §4.5.2 y §4.5.3) y se vuelven a leer.
+    let esperadas = entradas_esperadas(d);
+    let (Some((s_pci, s_cpu, s_tam)), Ok(esperadas)) = (d.salida, esperadas) else {
+        s.panel(P_VENTANAS, Some(false), format_args!("Ventanas: el árbol no trae la de salida o una de entrada no vale ({:?})", esperadas.err()));
+        return None;
+    };
+    let w_esperada = salida_esperada(s_pci, s_cpu, s_tam);
+    let mut salida_bien = salida_leida(bus, rc) == w_esperada;
+    let mut entrada_bien = entradas_bien(bus, rc, &esperadas);
+    let ventanas_dashos = !(salida_bien && entrada_bien);
+    if ventanas_dashos {
+        let w = salida_leida(bus, rc);
+        let e: [u32; 6] = core::array::from_fn(|k| bus.leer(rc + bar_rc(1 + k as u64 / 2) + 4 * (k as u64 % 2)).unwrap_or(0));
+        s.registro(format_args!(
+            "rp1: ventanas del firmware: salida 0 {:#x?}; entrada 1-3 (LO, HI) {:#x?}; se ponen como el árbol",
+            w, e
+        ));
+        bus.escribir(rc + WIN0_LO, w_esperada[0]);
+        bus.escribir(rc + WIN0_HI, w_esperada[1]);
+        for (o, m, v) in [(WIN0_BASE_LIMIT, 0xFFF0_FFF0, w_esperada[2]), (WIN0_BASE_HI, 0xFF, w_esperada[3]), (WIN0_LIMIT_HI, 0xFF, w_esperada[4])] {
+            let x = r(bus, o).unwrap_or(0);
+            bus.escribir(rc + o, (x & !m) | v);
+        }
+        for n in 1..=10u64 {
+            match esperadas[n as usize - 1] {
+                Some(v) => {
+                    bus.escribir(rc + bar_rc(n), v[0]);
+                    bus.escribir(rc + bar_rc(n) + 4, v[1]);
+                    bus.escribir(rc + bar_remap(n), v[2]);
+                    bus.escribir(rc + bar_remap(n) + 4, v[3]);
+                }
+                None => {
+                    if r(bus, bar_rc(n)).is_some_and(|lo| lo & 0x1F != 0) {
+                        bus.escribir(rc + bar_rc(n), 0);
+                        let x = r(bus, bar_remap(n)).unwrap_or(0);
+                        bus.escribir(rc + bar_remap(n), x & !1);
+                    }
+                }
+            }
+        }
+        salida_bien = salida_leida(bus, rc) == w_esperada;
+        entrada_bien = entradas_bien(bus, rc, &esperadas);
+    }
     let dma = d.entrada.map(|(pci, cpu, _)| pci.wrapping_sub(cpu));
     s.panel(
         P_VENTANAS,
         Some(salida_bien && entrada_bien),
         format_args!(
-            "Ventanas: salida {:#x}->PCI {:#x} {}; entrada PCI {:#x} {} {}; DMA +{:#x}",
-            w_base,
-            w_pci,
-            if salida_bien { "bien" } else { "NO cuadra" },
-            b2_pci,
-            Tam(b2_tam),
-            if entrada_bien { "bien" } else { "NO cuadra" },
+            "Ventanas{}: salida CPU {:#x}->PCI {:#x} {}; entradas {}; DMA +{:#x}",
+            if ventanas_dashos { " (DashOS)" } else { "" },
+            s_cpu,
+            s_pci,
+            if salida_bien { "bien" } else { "MAL" },
+            if entrada_bien { "bien" } else { "MAL" },
             dma.unwrap_or(0)
         ),
     );
+    if !(salida_bien && entrada_bien) {
+        let w = salida_leida(bus, rc);
+        s.registro(format_args!("rp1: las ventanas no quedaron: salida 0 {:#x?}, esperada {:#x?}", w, w_esperada));
+    }
     let (Some(salida), Some(dma), Some((rp1_dir, rp1_pci))) = (d.salida, dma, d.rp1) else {
         s.panel(P_RP1, Some(false), format_args!("RP1: el árbol no trae la ventana de salida, la de entrada o el nodo rp1"));
         return None;
@@ -262,9 +358,22 @@ pub fn examinar(bus: &mut dyn Bus, d: &Datos, s: &mut dyn Salida) -> Option<Resu
         );
         return None;
     }
-    let orden = r(bus, EXT_CFG_DATA + 4).unwrap_or(0);
+    let (s_pci, s_cpu, s_tam) = salida;
     let clase = r(bus, EXT_CFG_DATA + 8).unwrap_or(0);
-    let bars = [r(bus, EXT_CFG_DATA + 0x10).unwrap_or(0), r(bus, EXT_CFG_DATA + 0x14).unwrap_or(0), r(bus, EXT_CFG_DATA + 0x18).unwrap_or(0)];
+    let leer_bars = |bus: &mut dyn Bus| [0x10, 0x14, 0x18].map(|o| bus.leer(rc + EXT_CFG_DATA + o).unwrap_or(0));
+    let mut bars = leer_bars(bus);
+    // Las BAR: si el firmware no dejó el puente listo, o la de periféricos no cae en la ventana de salida, las coloca
+    // DashOS (la de periféricos donde dice el árbol).
+    let bar1 = (bars[1] & !0xf) as u64;
+    let bars_dashos = buses_dashos || ventanas_dashos || !(bar1 >= s_pci && bar1 < s_pci + s_tam);
+    if bars_dashos {
+        if let Err(e) = colocar_bars(bus, rc, rp1_pci, (s_pci, s_tam), s) {
+            s.panel(P_RP1, Some(false), format_args!("RP1: {:04x}:{:04x}, bus {}; las BAR no se pudieron colocar: {}", id & 0xffff, id >> 16, secundario, e));
+            return None;
+        }
+        bars = leer_bars(bus);
+    }
+    let orden = r(bus, EXT_CFG_DATA + 4).unwrap_or(0);
     // Memoria (bit 1) y bus maestro (bit 2): sin el primero no se leen sus registros; sin el segundo, su DMA (el USB)
     // no sale.
     let encendida = orden & 6 != 6;
@@ -279,7 +388,6 @@ pub fn examinar(bus: &mut dyn Bus, d: &Datos, s: &mut dyn Salida) -> Option<Resu
     // Los periféricos, en la BAR 1 (hoja del RP1, 2.3.1). Si el firmware la puso en otro sitio que el árbol, se usa la
     // suya.
     let bar1 = (bars[1] & !0xf) as u64;
-    let (s_pci, s_cpu, s_tam) = salida;
     let base_rp1 = if bar1 >= s_pci && bar1 < s_pci + s_tam { s_cpu + (bar1 - s_pci) } else { s_cpu + rp1_pci.wrapping_sub(s_pci) };
     let sysinfo = bus.leer(base_rp1);
     let lee = sysinfo.is_some_and(|v| v != u32::MAX);
@@ -287,13 +395,14 @@ pub fn examinar(bus: &mut dyn Bus, d: &Datos, s: &mut dyn Salida) -> Option<Resu
         P_RP1,
         Some(lee && orden2 & 6 == 6),
         format_args!(
-            "RP1: {:04x}:{:04x}, bus {}, orden {:#x}{}; BAR1 {:#x} = CPU {:#x}; sysinfo {}",
+            "RP1: {:04x}:{:04x}, bus {}, orden {:#x} ({}); BAR1 {:#x} ({}) = CPU {:#x}; sysinfo {}",
             id & 0xffff,
             id >> 16,
             secundario,
             orden2 & 0xffff,
-            if encendida { " (puesta por DashOS)" } else { " (del firmware)" },
+            if encendida { "DashOS" } else { "firmware" },
             bar1,
+            if bars_dashos { "DashOS" } else { "firmware" },
             base_rp1,
             Hex(sysinfo)
         ),
@@ -361,6 +470,69 @@ pub fn examinar(bus: &mut dyn Bus, d: &Datos, s: &mut dyn Salida) -> Option<Resu
     Some(Resultado { usb, dma })
 }
 
+/// Coloca las BAR de memoria del aparato del bus secundario (el índice de configuración ya apunta a él), con la memoria
+/// y el bus maestro apagados mientras tanto (norma PCI: el tamaño, escribiendo todo unos y leyendo). La BAR1 (los
+/// periféricos del RP1) va en `bar1`, donde dice el árbol; las demás detrás, de mayor a menor, alineadas a su tamaño,
+/// dentro de la ventana de salida `(PCI, tamaño)`. Las de E/S no se tocan.
+fn colocar_bars(bus: &mut dyn Bus, rc: u64, bar1: u64, ventana: (u64, u64), s: &mut dyn Salida) -> Result<(), &'static str> {
+    let cfg = |o: u64| rc + EXT_CFG_DATA + o;
+    let orden = bus.leer(cfg(4)).unwrap_or(0);
+    bus.escribir(cfg(4), orden & 0xffff & !6);
+    // (desplazamiento, tamaño, de 64 bits)
+    let mut lista = [(0u64, 0u64, false); 6];
+    let mut n = 0;
+    let mut k = 0;
+    while k < 6 {
+        let o = 0x10 + 4 * k as u64;
+        let v = bus.leer(cfg(o)).unwrap_or(0);
+        if v & 1 != 0 {
+            k += 1;
+            continue;
+        }
+        let es64 = (v >> 1) & 3 == 2;
+        bus.escribir(cfg(o), 0xFFFF_FFFF);
+        let m = bus.leer(cfg(o)).unwrap_or(0) & !0xF;
+        bus.escribir(cfg(o), v);
+        let mut mascara = 0xFFFF_FFFF_0000_0000 | m as u64;
+        if es64 {
+            let vh = bus.leer(cfg(o + 4)).unwrap_or(0);
+            bus.escribir(cfg(o + 4), 0xFFFF_FFFF);
+            let mh = bus.leer(cfg(o + 4)).unwrap_or(0);
+            bus.escribir(cfg(o + 4), vh);
+            mascara = (mh as u64) << 32 | m as u64;
+        }
+        if m != 0 {
+            lista[n] = (o, (!mascara).wrapping_add(1), es64);
+            n += 1;
+        }
+        k += if es64 { 2 } else { 1 };
+    }
+    let lista = &mut lista[..n];
+    // La BAR1 primero; las demás, de mayor a menor.
+    lista.sort_unstable_by_key(|&(o, t, _)| (o != 0x14, u64::MAX - t));
+    if lista.first().is_none_or(|b| b.0 != 0x14) {
+        return Err("el RP1 no tiene BAR1 de memoria");
+    }
+    let (vpci, vtam) = ventana;
+    let mut cursor = bar1;
+    for &(o, t, es64) in lista.iter() {
+        let dir = (cursor + t - 1) & !(t - 1);
+        if o == 0x14 && dir != bar1 {
+            return Err("la BAR1 no cabe alineada donde dice el árbol");
+        }
+        if dir < vpci || dir + t > vpci + vtam {
+            return Err("una BAR no cabe en la ventana de salida");
+        }
+        bus.escribir(cfg(o), dir as u32);
+        if es64 {
+            bus.escribir(cfg(o + 4), (dir >> 32) as u32);
+        }
+        s.registro(format_args!("rp1: BAR{} ({}) en PCI {:#x}", (o - 0x10) / 4, Tam(t), dir));
+        cursor = dir + t;
+    }
+    Ok(())
+}
+
 /// Un `Option<u32>` en hexadecimal, o "fallo de bus".
 struct Hex(Option<u32>);
 
@@ -419,6 +591,7 @@ mod pruebas {
         regs: HashMap<u64, u32>,
         indice: u32,
         rp1: HashMap<u64, u32>,
+        mascaras: HashMap<u64, u32>,
         escrituras: Vec<(u64, u32)>,
     }
 
@@ -439,15 +612,22 @@ mod pruebas {
             regs.insert(RC + WIN0_BASE_LIMIT, 0xFFF0_0000); // base 0 MB, límite 0xFFF MB (bajos)
             regs.insert(RC + WIN0_BASE_HI, 0x1F);
             regs.insert(RC + WIN0_LIMIT_HI, 0x1F);
-            regs.insert(RC + RC_BAR2_LO, 21); // 64 GB
-            regs.insert(RC + RC_BAR2_HI, 0x10);
+            // Entrada 1: los periféricos (PCI 0, 4 MB → CPU 0x1F_0000_0000); entrada 2: la RAM (PCI 64 GB, 64 GB → 0).
+            regs.insert(RC + bar_rc(1), 7);
+            regs.insert(RC + bar_remap(1), 1);
+            regs.insert(RC + bar_remap(1) + 4, 0x1F);
+            regs.insert(RC + bar_rc(2), 21);
+            regs.insert(RC + bar_rc(2) + 4, 0x10);
+            regs.insert(RC + bar_remap(2), 1);
             let mut rp1 = HashMap::new();
             rp1.insert(0x00, 0x0001_1DE4);
             rp1.insert(0x04, 0x0010_0002); // solo memoria: falta el bus maestro
             rp1.insert(0x08, 0x0200_0000);
             rp1.insert(0x14, 0x0000_0000); // BAR1 en PCI 0
             rp1.insert(0x18, 0x0040_0000);
-            let mut m = Self { regs, indice: 0, rp1, escrituras: Vec::new() };
+            // Los tamaños de las BAR: 16 KB, 4 MB y 64 KB.
+            let mascaras = HashMap::from([(0x10, 0xFFFF_C000), (0x14, 0xFFC0_0000), (0x18, 0xFFFF_0000)]);
+            let mut m = Self { regs, indice: 0, rp1, mascaras, escrituras: Vec::new() };
             // sysinfo y los dos xHCI.
             m.regs.insert(VENTANA, 0x2000_1927);
             for base in [VENTANA + 0x20_0000, VENTANA + 0x30_0000] {
@@ -485,8 +665,10 @@ mod pruebas {
             self.escrituras.push((f, v));
             if f == RC + EXT_CFG_INDEX {
                 self.indice = v;
-            } else if f == RC + EXT_CFG_DATA + 4 && self.indice == 1 << 20 {
-                self.rp1.insert(4, v);
+            } else if (RC + EXT_CFG_DATA..RC + EXT_CFG_DATA + 0x1000).contains(&f) && self.indice == 1 << 20 {
+                let o = f - RC - EXT_CFG_DATA;
+                let v = self.mascaras.get(&o).map_or(v, |m| v & m);
+                self.rp1.insert(o, v);
             } else {
                 self.regs.insert(f, v);
             }
@@ -513,6 +695,7 @@ mod pruebas {
             rc: RC,
             salida: Some((0, VENTANA, 0xFFFF_FFFC)),
             entrada: Some((0x10_0000_0000, 0, 0x10_0000_0000)),
+            entradas: [Some((0, VENTANA, 0x40_0000)), Some((0x10_0000_0000, 0, 0x10_0000_0000)), Some((0xFF_FFFF_F000, 0x10_0013_0000, 0x1000)), None],
             rp1: Some((0xC0_4000_0000, 0)),
             usb: [Some(0xC0_4020_0000), Some(0xC0_4030_0000)],
             puente: None,
@@ -530,7 +713,7 @@ mod pruebas {
         }
         assert!(p.panel[&P_PCIE].1.contains("Gen2 x4"), "{}", p.panel[&P_PCIE].1);
         assert!(p.panel[&P_RP1].1.contains("1de4:0001"), "{}", p.panel[&P_RP1].1);
-        assert!(p.panel[&P_RP1].1.contains("puesta por DashOS"), "{}", p.panel[&P_RP1].1);
+        assert!(p.panel[&P_RP1].1.contains("orden 0x6 (DashOS)") && p.panel[&P_RP1].1.contains("BAR1 0x0 (firmware)"), "{}", p.panel[&P_RP1].1);
         for l in p.panel.values() {
             assert!(l.1.chars().count() <= 104, "línea larga para el panel: {}", l.1);
         }
@@ -581,13 +764,65 @@ mod pruebas {
     }
 
     #[test]
-    fn ventana_de_entrada_cerrada_se_dice() {
+    fn ventana_de_entrada_cerrada_se_abre() {
         let mut m = Modelo::nuevo();
-        m.regs.insert(RC + RC_BAR2_LO, 0);
+        m.regs.insert(RC + bar_rc(2), 0);
         let mut p = Pantalla::default();
         assert!(examinar(&mut m, &datos(), &mut p).is_some());
+        assert_eq!(p.panel[&P_VENTANAS].0, Some(true), "{}", p.panel[&P_VENTANAS].1);
+        assert!(p.panel[&P_VENTANAS].1.contains("(DashOS)"));
+        assert_eq!(m.regs[&(RC + bar_rc(2))], 21);
+    }
+
+    /// Como lo dejó el firmware en la placa (2026-12-12): sin buses, la salida 0 en CPU 0x1C_0000_0000 → PCI
+    /// 0x8000_0000, la entrada 2 en PCI 0 y 64 GB, la entrada 3 abierta (otra) y el RP1 sin colocar ni encender.
+    #[test]
+    fn como_lo_deja_el_firmware() {
+        let mut m = Modelo::nuevo();
+        m.regs.insert(RC + 0x18, 0);
+        m.regs.insert(RC + WIN0_LO, 0x8000_0000);
+        m.regs.insert(RC + WIN0_BASE_LIMIT, 0x7FF0_0000);
+        m.regs.insert(RC + WIN0_BASE_HI, 0x1C);
+        m.regs.insert(RC + WIN0_LIMIT_HI, 0x1C);
+        m.regs.insert(RC + bar_rc(1), 0);
+        m.regs.insert(RC + bar_remap(1), 0);
+        m.regs.insert(RC + bar_remap(1) + 4, 0);
+        m.regs.insert(RC + bar_rc(2), 21);
+        m.regs.insert(RC + bar_rc(2) + 4, 0);
+        m.regs.insert(RC + bar_rc(3), 0x1C);
+        m.regs.insert(RC + bar_remap(3), 0x1001);
+        m.rp1.insert(0x04, 0);
+        m.rp1.insert(0x14, 0);
+        m.rp1.insert(0x18, 0);
+        let mut p = Pantalla::default();
+        let r = examinar(&mut m, &datos(), &mut p).expect("DashOS lo pone todo y llega al USB");
+        assert_eq!(r.usb, [Some(VENTANA + 0x20_0000), Some(VENTANA + 0x30_0000)]);
+        for l in [P_PCIE, P_VENTANAS, P_RP1, P_USB0, P_USB1] {
+            assert_eq!(p.panel[&l].0, Some(true), "línea {}: {}", l, p.panel[&l].1);
+            assert!(p.panel[&l].1.chars().count() <= 104, "línea larga para el panel: {}", p.panel[&l].1);
+        }
+        assert_eq!(m.regs[&(RC + 0x18)], 0x0001_0100);
+        assert_eq!(m.regs[&(RC + bar_rc(3))] & 0x1F, 0, "la entrada 3 (la del MIP, o lo que haya) se cierra");
+        assert_eq!(m.regs[&(RC + bar_remap(3))] & 1, 0);
+        // Las BAR: la de periféricos en 0, la de 64 KB detrás, la de 16 KB después; memoria y bus maestro, encendidos.
+        assert_eq!((m.rp1[&0x14], m.rp1[&0x18], m.rp1[&0x10], m.rp1[&0x04] & 6), (0, 0x40_0000, 0x41_0000, 6));
+        assert!(p.panel[&P_PCIE].1.contains("bus 1 (DashOS)"), "{}", p.panel[&P_PCIE].1);
+        assert!(p.panel[&P_RP1].1.contains("BAR1 0x0 (DashOS)"), "{}", p.panel[&P_RP1].1);
+        // Las BAR se movieron con la memoria apagada.
+        let apagar = m.escrituras.iter().position(|e| *e == (RC + EXT_CFG_DATA + 4, 0)).expect("orden a 0");
+        let mover = m.escrituras.iter().position(|e| e.0 == RC + EXT_CFG_DATA + 0x14).unwrap();
+        assert!(apagar < mover);
+    }
+
+    #[test]
+    fn entrada_del_arbol_que_no_vale() {
+        let mut m = Modelo::nuevo();
+        let mut d = datos();
+        d.entradas[1] = Some((0x10_0000_0000, 0, 3 << 30));
+        let mut p = Pantalla::default();
+        assert!(examinar(&mut m, &d, &mut p).is_none());
         assert_eq!(p.panel[&P_VENTANAS].0, Some(false));
-        assert!(p.panel[&P_VENTANAS].1.contains("NO cuadra"));
+        assert!(m.escrituras.is_empty());
     }
 
     #[test]
