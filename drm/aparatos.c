@@ -74,13 +74,17 @@ static void __iomem *proyectar(struct platform_device *pdev, int r)
 {
 	if (r < 0)
 		return IOMEM_ERR_PTR(-EINVAL);
-	size_t largo = round_page(pdev->recursos[r].largo + (pdev->recursos[r].inicio & PAGE_MASK));
+	/* El desplazamiento dentro de la página. Ojo: aquí PAGE_MASK es el de Linux (las páginas, no el desplazamiento). */
+	uint64_t desp = pdev->recursos[r].inicio & (PAGE_SIZE - 1);
+	size_t largo = round_page(pdev->recursos[r].largo + desp);
 	uintptr_t va = (uintptr_t)kva_alloc(largo);
-	if (va == 0 || plat_registros(pdev->aparato, r, va) != 0) {
-		dev_err(&pdev->dev, "no se pudieron proyectar los registros \"%s\"\n", pdev->recursos[r].nombre);
+	int e = va == 0 ? 0 : plat_registros(pdev->aparato, r, va);
+	if (va == 0 || e != 0) {
+		dev_err(&pdev->dev, "no se pudieron proyectar los registros \"%s\" (%#lx bytes en %#lx: %d)\n",
+		    pdev->recursos[r].nombre, (unsigned long)largo, (unsigned long)va, e);
 		return IOMEM_ERR_PTR(-ENOMEM);
 	}
-	return (void __iomem *)(va + (pdev->recursos[r].inicio & PAGE_MASK));
+	return (void __iomem *)(va + desp);
 }
 
 void __iomem *devm_platform_ioremap_resource(struct platform_device *pdev, unsigned int n)

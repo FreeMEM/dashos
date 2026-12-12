@@ -83,7 +83,16 @@ void firmware_put(const struct firmware *fw, int flags) { }
 
 /* --- newbus --- */
 
+/*
+    Cada aparato empieza por su tabla de métodos de kobj, como en FreeBSD: los métodos de bus (BUS_READ_IVAR, que pide
+    pci_get_vendor) se buscan en ella. Aquí ninguna clase tiene métodos: todas las entradas apuntan a un método nulo,
+    así que la búsqueda acaba en kobj_lookup_method, que da el de por defecto.
+*/
+static kobj_method_t metodo_nulo = { NULL, NULL };
+static struct kobj_ops ops_vacio = { .cache = { [0 ... KOBJ_CACHE_SIZE - 1] = &metodo_nulo } };
+
 struct _device {
+	kobj_ops_t ops;             /* el primero: (kobj_t)dev->ops */
 	device_t padre;
 	char nombre[32];
 	char con_numero[40];
@@ -102,7 +111,7 @@ struct devclass {
 static struct sx cerrojo_topo;
 static int topo_listo;
 static struct devclass *clases;
-static struct _device raiz = { .nombre = "root", .con_numero = "root0" };
+static struct _device raiz = { .ops = &ops_vacio, .nombre = "root", .con_numero = "root0" };
 device_t root_bus = &raiz;
 
 static void topo_iniciar(void)
@@ -142,6 +151,7 @@ device_t device_add_child(device_t dev, const char *name, int unit)
 {
 	device_t d = malloc(sizeof(*d), M_RESTO, M_WAITOK | M_ZERO);
 	static int siguiente;
+	d->ops = &ops_vacio;
 	d->padre = dev;
 	strlcpy(d->nombre, name ? name : "aparato", sizeof(d->nombre));
 	d->unidad = unit >= 0 ? unit : siguiente++;
@@ -221,6 +231,14 @@ int make_dev_s(struct make_dev_args *args, struct cdev **cdev, const char *fmt, 
 	va_start(ap, fmt);
 	*cdev = cdev_nuevo(args->mda_devsw, args->mda_si_drv1, args->mda_si_drv2, fmt, ap);
 	va_end(ap);
+	/* También en la lista de su cdevsw, como en FreeBSD: por ahí busca linux_find_cdev (la LinuxKPI) los de un
+	   register_chrdev, y DRM los suyos al dar cada minor. Los alias no van. */
+	if (args->mda_devsw != NULL) {
+		dev_lock();
+		LIST_INSERT_HEAD(&args->mda_devsw->d_devs, *cdev, si_list);
+		(*cdev)->si_flags |= SI_NAMED;
+		dev_unlock();
+	}
 	return 0;
 }
 
@@ -253,6 +271,8 @@ void destroy_dev(struct cdev *dev)
 			*p = dev->si_parent;
 			break;
 		}
+	if (dev->si_flags & SI_NAMED)
+		LIST_REMOVE(dev, si_list);
 	dev_unlock();
 	free(dev, M_RESTO);
 }
@@ -346,7 +366,11 @@ void vt_unfreeze_main_vd(void) { }
 
 bool is_pci_device(device_t dev) { return false; }
 
-static int ivar_no_hay(device_t dev, device_t child, int index, uintptr_t *result) { return ENOENT; }
+static int ivar_no_hay(device_t dev, device_t child, int index, uintptr_t *result)
+{
+	*result = 0;   /* pci_get_vendor no mira el error: devuelve lo que haya */
+	return ENOENT;
+}
 struct kobjop_desc bus_read_ivar_desc = { 0, { &bus_read_ivar_desc, (kobjop_t)ivar_no_hay } };
 
 int copyinstr(const void *udaddr, void *kaddr, size_t len, size_t *lencopied)

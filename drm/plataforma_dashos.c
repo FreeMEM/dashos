@@ -106,7 +106,11 @@ int plat_registros(int a, int r, uintptr_t va)
 {
 	if (a != 0 || r < 0 || r > 1)
 		return -22;
-	return sc(SC_REGISTROS_PROYECTAR, llave(llaves_v3d[r]), (long)va, 0) == 0 ? 0 : -5;
+	long k = llave(llaves_v3d[r]);
+	if (k == 0)
+		return -100;   /* sin la llave */
+	long e = sc(SC_REGISTROS_PROYECTAR, k, (long)va, 0);
+	return e == 0 ? 0 : (int)e;   /* el error del kernel (E_ARGUMENTO -1, E_LIMITE -8...) */
 }
 
 int plat_irq_esperar(int a, int r)
