@@ -365,3 +365,25 @@ El compositor solo tomaba como teclas y ratón lo de los programas "usb" y "xhci
 leía como Wayland y se perdía. En el escritorio de la Pi 5 con `usb` no habría habido ni teclado ni ratón. Arreglado
 con la lista `ENTRADA_USB` del compositor; visto en QEMU con `arranque-virt-vivo-escritorio` (que ahora lleva `usb` y
 pulsa un botón con el ratón). Nada probado aún en la Pi 5 de verdad.
+
+## 2026-12-12: el primer arranque de verdad, y tres fallos que solo salían en la placa
+
+Hasta hoy, todo lo de la Pi 5 se había probado en QEMU `virt`, que no pasa por el código de la placa. La sesión de las
+gráficas nativas (rama `gpu-pi5`, `docs/GPU_NATIVA_LOOP.md` allí) montó un banco: DashOS arranca una vez por tryboot
+desde el Linux de la Pi, con el perro guardián armado, y la Pi vuelve sola a su Linux. Con puntos de control medidos por
+el tiempo que la Pi pasa fuera de Linux salieron tres fallos, los tres invisibles en QEMU:
+
+1. `arranque.s`: con `.section` y `.previous`, el ensamblador de LLVM dejaba `cambiar_ttbr1`, `trasladar` y la entrada
+   de los núcleos 1 a 3 en `.reubicar`, detrás de `.data`. El mapa del kernel la proyecta como datos sin ejecutar: la Pi
+   se colgaba al pasar al mapa nuevo. Ahora `.pushsection` y `.popsection`.
+2. `dtb.rs`: el árbol de la Pi 5 que trae Raspberry Pi OS pone `ranges` antes que `#address-cells` en `soc`. Las celdas
+   se tomaban de lo leído hasta entonces y no se traducía ninguna dirección del bus: el GIC y el buzón caían 64 GB por
+   debajo, en la RAM. Ahora las celdas se fijan al empezar el primer hijo.
+3. `pantalla.rs`: la respuesta del firmware a la pantalla se leía en posiciones equivocadas (20, 25, 26 y 30 por 19,
+   23, 24 y 28), y la dirección perdía los dos bits altos como en la Pi 4. Además, la Pi 5 da la pantalla a 16 bits
+   aunque el buzón pida 32: hace falta `framebuffer_depth=32` en `config.txt` (puesto en `tools/preparar_pi5.py`).
+
+Con los tres, el diagnóstico entero en la pantalla de la Pi 5, grabado en vídeo por el usuario: los 4 núcleos,
+big-endian en EL0 de verdad en el Cortex-A76, 4076 MB libres y la caja Amiga con el JIT de Emu68 (saludo.exe, hunks y
+las pruebas de la FPU del 68k, bien). Las imágenes `pi5-usb`, `pi5-nvme` y la del escritorio pasan por el mismo
+arranque, pero no se han probado en la placa con estos arreglos.
