@@ -1996,6 +1996,8 @@ fn caja_grupo(i: &Interfaz, h: &Hijo, marca: Obj) -> Option<Rect> {
                 juntar(i, &Hijo::Obj(*o), caja);
                 juntar(i, h, caja);
             }
+            // (el objeto de un mínimo no es parte del grupo: solo da el ancho)
+            Hijo::Minimo(_, h) => juntar(i, h, caja),
             Hijo::Espacio(_) => {}
         }
     }
