@@ -54,7 +54,7 @@ PANTALLA = os.environ.get("PANTALLA", "1920x1080")
 ANCHO, ALTO = map(int, PANTALLA.split("x"))
 # ARQ=arm: la imagen de usar de ARM (`tools/qemu_a_mano.sh`, que la compila), en TCG.
 ARM = os.environ.get("ARQ") == "arm"
-serie = os.path.join(RAIZ, "kernel/target/a-mano/serie.txt" if ARM else "kernel/target/x86-uso/serie.txt")
+serie = os.path.join(RAIZ, "kernel/target/a-mano/serie.txt" if ARM else os.path.join("kernel", os.environ.get("CARPETA_X86", "target/x86-uso"), "serie.txt"))
 # Corto: la ruta de un socket de Unix no pasa de 108 bytes (la de la carpeta temporal puede pasar).
 qmp_ruta = os.path.join(RAIZ, "kernel/target/qmp-guion.sock")
 inicio = time.time()

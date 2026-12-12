@@ -133,6 +133,9 @@ const CANAL: u32 = 5;
 /// Lo que mide al abrirse (cabe en la pantalla de 800 × 600 de las pruebas); se agranda por sus bordes o maximizada.
 const ANCHO: i32 = 720;
 const ALTO: i32 = 500;
+/// Lo que mide al abrirse en una pantalla grande (de 1600x1000 o más).
+const ANCHO_GRANDE: i32 = 1000;
+const ALTO_GRANDE: i32 = 720;
 /// S55: lo que llena lo que sobra a lo alto al final de una sección: así los botones de abajo quedan abajo.
 struct Hueco;
 
@@ -3967,7 +3970,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         let m = i.medida().min;
         (m.0.clamp(1, MAX_ANCHO), m.1.clamp(1, MAX_ALTO))
     };
-    let (ancho0, alto0) = {
+    let (mut ancho0, mut alto0) = {
         let m = minimo(&mut i);
         (ANCHO.max(m.0), ALTO.max(m.1))
     };
@@ -4085,7 +4088,18 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
             }};
         }
         let (mut x, mut y, mut pulsado, mut configurada) = (0i32, 0i32, false, false);
+        let (mut agrandada, mut crecer) = (false, None::<(i32, i32)>);
         loop {
+            // Lo que se pidió al saber la pantalla, ya configurada la ventana (antes no se le puede dar otro búfer).
+            if configurada && let Some((pa, pl)) = crecer.take() {
+                let nueva = (ANCHO_GRANDE.max(ancho0).min(MAX_ANCHO), ALTO_GRANDE.max(alto0).min(MAX_ALTO));
+                if !sujeta && pedida == (0, 0) && medida == (ancho0, alto0) && nueva != medida {
+                    (ancho0, alto0) = nueva;
+                    println!("  [centro] pantalla de {}x{}: se abre a {}x{}", pa, pl, nueva.0, nueva.1);
+                    let e = Escritor::new();
+                    redimensionar!(e, nueva, false);
+                }
+            }
             let Ok(ev) = c.evento_plazo(200_000) else { return None };
             // Sin evento (el plazo, o el timbre del hilo del canal), el objeto 0, que no es de nadie: no cambia nada, y
             // el resto de la vuelta (el canal, el monitor cada 2 s) se hace igual.
@@ -4147,6 +4161,12 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                 (o, wl_output::ev::MODE) if pantalla.iter().any(|p| p.objeto == o) => {
                     let p = pantalla.iter_mut().find(|p| p.objeto == o).unwrap();
                     (p.ancho, p.alto, p.mhz) = (palabra(1) as i32, palabra(2) as i32, palabra(3) as i32);
+                    // En una pantalla grande, más grande al abrirse (pruebas de uso, vuelta 19: a 2560x1440 no cabían
+                    // todas las categorías). Solo si nadie la ha cambiado aún de tamaño ni la sujeta el compositor.
+                    if !agrandada && p.ancho >= 1600 && p.alto >= 1000 {
+                        agrandada = true;
+                        crecer = Some((p.ancho, p.alto));
+                    }
                     false
                 }
                 (o, wl_output::ev::SCALE) if pantalla.iter().any(|p| p.objeto == o) => {
