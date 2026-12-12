@@ -301,10 +301,11 @@ fn disponer(est: &Estado) -> Disposicion {
     let mut alto = RELLENO + c.alto + RELLENO;
     if est.editando {
         for (k, &(r, _)) in d.cajas.iter().enumerate() {
-            // La píldora de botones, arriba a la izquierda: antes, después y quitar (no en "editar"), de 20.
+            // La píldora de botones (`pildora_edicion`): antes, después y quitar (no en "editar"), de 20.
             let n = if cc.puestos[k].def().id == "editar" { 2 } else { 3 };
-            for (i, a) in [Accion::Subir(k), Accion::Bajar(k), Accion::Quitar(k)].into_iter().take(n).enumerate() {
-                d.zonas.push((Rect::new(r.x + 2 + i as i32 * 20, r.y + 2, 20, 20), a));
+            let p = pildora_edicion(r, n);
+            for (i, a) in [Accion::Subir(k), Accion::Bajar(k), Accion::Quitar(k)].into_iter().take(n as usize).enumerate() {
+                d.zonas.push((Rect::new(p.x + i as i32 * 20, p.y, 20, 20), a));
             }
         }
         // La tira: Añadir y Deshacer a la izquierda; Descartar y Terminar a la derecha.
@@ -498,6 +499,13 @@ fn estado_de(id: &str, e: &Estado) -> (bool, String) {
     }
 }
 
+/// La píldora de los botones de edición de un mosaico (`n` botones de 20): arriba a la izquierda, a caballo del borde
+/// de arriba (la mitad en el hueco entre filas). Dentro del mosaico tapaba el icono de los pequeños (ajustes, candado,
+/// apagar, el lápiz) y la caja del icono de los demás (pruebas de uso, vuelta 19).
+fn pildora_edicion(r: Rect, n: i32) -> Rect {
+    Rect::new(r.x + 8, r.y - 10, 20 * n, 20)
+}
+
 /// Un mosaico de la rejilla, como `CcTile` de DMS: una píldora en el contenedor, la caja del icono (redonda, en el
 /// contenedor más alto; encendida, en el primario con esquinas de 12), el nombre en 16 medium y su estado en 14. Lo que
 /// DashOS aún no lleva, apagado (12 % y 38 %).
@@ -661,10 +669,15 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
     for (k, &(r, _)) in d.cajas.iter().enumerate() {
         pintar_mosaico(&mut l, r, &e.cc.puestos[k], e, fuente, medio);
         if e.editando {
-            // El marco de edición (`DGridEditChrome`): anillo de 2 en el primario y la píldora de botones.
+            // El marco de edición (`DGridEditChrome`): anillo de 2 en el primario.
             l.borde(r, dms_medidas::pildora(r.h.min(64)), 2, t.primario);
+        }
+    }
+    // Las píldoras de botones, después de todos los mosaicos: asoman por encima de su mosaico y no las tapa el de arriba.
+    for (k, &(r, _)) in d.cajas.iter().enumerate() {
+        if e.editando {
             let n = if e.cc.puestos[k].def().id == "editar" { 2 } else { 3 };
-            let pildora = Rect::new(r.x + 2, r.y + 2, 20 * n, 20);
+            let pildora = pildora_edicion(r, n);
             l.redondeado(pildora, 10, t.contenedor_alto());
             l.borde(pildora, 10, 1, t.primario);
             for (i, ic) in [Icono::Subir, Icono::Bajar, Icono::Quitar].into_iter().take(n as usize).enumerate() {
@@ -695,10 +708,10 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
                 if e.red == 2 { trf(27, "Address: {}", &[&alloc::format!("{}.{}.{}.{}", e.ip[0], e.ip[1], e.ip[2], e.ip[3])]) } else { String::from(tr(28, "Address: none")) },
             ],
             "salida" => {
-                let mut v = alloc::vec![trf(29, "Plays through {} · {}", &[&e.sonido.as_ref().map_or("—", |s| s.nombre_defecto()), &estado_de("salida", e).1])];
+                let mut v = alloc::vec![trf(29, "Plays through {} · {}", &[&e.sonido.as_ref().map_or("—", |s| kit::textos::nombre_de_sonido(s.nombre_defecto())), &estado_de("salida", e).1])];
                 for f in flujos_panel(e) {
                     let pc = (sonido_vista_mil(f.volumen[0]) + 5) / 10;
-                    v.push(alloc::format!("{} · {} %{}", sonido_p::nombre_visible(&f.nombre), pc, if f.silencio { tr(30, " · muted") } else { "" }));
+                    v.push(alloc::format!("{} · {} %{}", kit::textos::nombre_de_sonido(&f.nombre), pc, if f.silencio { tr(30, " · muted") } else { "" }));
                 }
                 v.push(String::from(tr(31, "Open the Sound mixer…")));
                 v

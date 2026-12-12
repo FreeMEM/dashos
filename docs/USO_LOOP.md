@@ -355,3 +355,28 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
     Como la lista quedaba más estrecha, Hangar se abre con 1080 de ancho (antes 920). Visto: el borde de la lista,
     en el mismo sitio con "gimp" y con "Resynthesizer" elegidos.
   - Sin hacer: Ctrl+V en Ajustes. Solo tiene un campo de texto (el nombre de una cuenta nueva).
+- 2026-12-12, vuelta 19 (rama uso-19): DashOS en oscuro con el fondo zafiro (el aspecto que prefiere el usuario).
+  - Hangar, la barra y el panel del monitor se ven bien en oscuro.
+  - Arreglado: una vez, el panel de los discos (`workbench`) salió vacío, solo con su título. Pide la tabla de nombres
+    a `sesiones` al arrancar, y esa vez no traía volúmenes ("volúmenes de su tabla de nombres: :"); no la volvía a
+    pedir. Ahora la pide otra vez cada 5 s mientras no haya volúmenes (como mucho 24 veces). En la sesión siguiente
+    la tabla llegó llena a la primera: el panel sale bien, pero el reintento no se vio funcionar.
+  - El centro de control (el panel de Super+A), mosaico a mosaico (lo pidió el usuario: "no funciona bien"). Van:
+    el volumen (un clic en el medio, 47 %), el detalle de la red (estado y dirección) y el de la salida de sonido,
+    el modo oscuro (claro y vuelta; lo siguen la barra, el explorador y la caja Amiga), Bluetooth ("aún no"), el menú
+    de apagar, bloquear y desbloquear con la clave, el modo de edición y el botón de Ajustes (abre "Control center").
+  - Arreglado: en el modo de edición, la píldora de botones (antes, después, quitar) iba dentro del mosaico, arriba a
+    la izquierda, y tapaba el icono de los pequeños (ajustes, candado, apagar, el lápiz) y la caja del icono de los
+    demás. Ahora asoma por el borde de arriba, a caballo del hueco entre filas, y se pinta tras todos los mosaicos.
+  - Arreglado: el detalle de la salida decía "Plays through Altavoces" y "Caja Linux" con el sistema en inglés. La
+    salida del servicio de sonido se llama "Speakers", los nombres de `nombre_visible` van en inglés, y el panel y el
+    mezclador los traducen con `kit::textos::nombre_de_sonido` (catálogo del kit, 98 y 99).
+  - Arreglado: Ajustes se abría a 720x540 también a 2560x1440: no se veían las categorías "Windows" ni "Effects", y la
+    lista de mosaicos solo enseñaba 6 filas. Ahora, si la pantalla es de 1600x1000 o más y nadie la ha cambiado de
+    tamaño, crece a 1000x720 al saber la pantalla (en las pruebas de 800x600 sigue igual).
+  - Para probar sin pisar una sesión abierta a mano: `CARPETA_X86=target/x86-uso-2` en `tools/qemu_x86_a_mano.sh` y
+    en `tools/guion_caja_x86.py`.
+  Visto, sin arreglar:
+  - El menú de apagar no tiene cómo volver a los mosaicos (solo Esc, que cierra el panel).
+  - "Running programs" sale como "aún no" (en DMS, los programas abiertos). La disposición es la de shiva: va solo en
+    su fila, con el lápiz encima.
