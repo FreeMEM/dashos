@@ -514,6 +514,11 @@ fn tratar(m: &mut Marco, del_kernel: bool) {
     let cr2 = if matches!(m.vector, 8 | 14) { super::cpu::cr2() } else { 0 };
 
     if !del_kernel {
+        // R5: una página ausente (bit 0 del código a 0) en un hueco de un objeto compartido que otro proceso ya llenó
+        // (llamada 58): se pone y se repite la instrucción.
+        if m.vector == 14 && m.codigo & 1 == 0 && crate::planificador::proceso_actual_arc().is_some_and(|p| p.espacio.tomar().rellenar(cr2)) {
+            return;
+        }
         match m.vector {
             // Una NMI no es del proceso: se avisa y se sigue.
             2 => {

@@ -155,6 +155,15 @@ fn tratar(marco: &mut Marco, tipo: u64) {
         crate::planificador::terminar_actual(crate::objetos::Fin::Fallo);
     }
 
+    // R5: un fallo de traducción (DFSC/IFSC 4 a 7, con FAR válida) en un hueco de un objeto compartido que otro
+    // proceso ya llenó (llamada 58): se pone la página y se repite la instrucción.
+    if tipo == 8 && matches!(clase, 0x20 | 0x24) && marco.esr & (1 << 10) == 0 && (4..=7).contains(&(marco.esr & 0x3f))
+        && let Some(p) = super::planificador::proceso_actual_arc()
+        && p.espacio.tomar().rellenar(marco.far)
+    {
+        return;
+    }
+
     // K5: un fallo de datos, de instrucción, de alineación o una instrucción no definida, con manejador puesto: va al
     // propio hilo. Si no hay manejador, si ya estaba dentro de él o si no se puede escribir el marco, sigue abajo y se
     // termina el proceso, como siempre.

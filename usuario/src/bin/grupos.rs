@@ -173,7 +173,7 @@ fn principal() -> u64 {
     println!("  [grupos] topes: el propio no se sube, uno por debajo de lo usado no quita nada y no deja cobrar, y el aviso de memoria pide su permiso");
     println!("  [grupos] topes: un nieto con tope de 64 MB bajo uno de 2 MB se para en {} KB; con la memoria llena ({} MB) falla limpio y todo vuelve", trozos_nieto * 64, lleno);
     println!("  [grupos] tiempo de CPU: el hijo que gira gastó {} ms en su grupo, cuenta también en el de arriba y no se pierde al matarlo", cpu_hijo / 1000);
-    println!("  [grupos] memoria dispersa: vacía no cobra más que su lista, cada página se cobra al ponerla y vuelve al soltarla, el tope de su grupo la para en {} KB, un hueco es un fallo y lo ajeno o compartido no se toca", puestas * 4);
+    println!("  [grupos] memoria dispersa: vacía no cobra más que su lista, cada página se cobra al ponerla y vuelve al soltarla, el tope de su grupo la para en {} KB, un hueco es un fallo, lo ajeno no se toca y lo compartido solo crece (otro proceso ve lo nuevo al tocarlo)", puestas * 4);
     42
 }
 
@@ -235,11 +235,11 @@ fn dispersa(tamano: usize) -> (u64, u64) {
     {
         return (48, 0);
     }
-    // 49: compartida no se toca. Una copia de la llave viaja en un mensaje (el canal la tiene): ni soltar ni poner.
-    // Leído el mensaje y cerrada la copia, otra vez sí.
+    // 49: compartida no se suelta. Una copia de la llave viaja en un mensaje (el canal la tiene): soltar no; poner sí
+    // (R5: solo crece), pero el grupo está lleno. Leído el mensaje y cerrada la copia, soltar otra vez sí.
     let (a, b) = canal_crear();
     let mut ll = [0u32; 1];
-    if canal_escribir(a, &[1], &[sin_escribir as u32]) != 0 || memoria_paginas(m, false, 9, 1) != -3 || memoria_paginas(m, true, 700, 1) != -3 {
+    if canal_escribir(a, &[1], &[sin_escribir as u32]) != 0 || memoria_paginas(m, false, 9, 1) != -3 || memoria_paginas(m, true, 700, 1) != -7 {
         return (49, 0);
     }
     if dashos::canal_leer(b, &mut [0u8; 8], &mut ll).1 != 1 || dashos::cerrar(ll[0]) != 0 || memoria_paginas(m, false, 9, 1) != 1 {
@@ -255,6 +255,38 @@ fn dispersa(tamano: usize) -> (u64, u64) {
     let p = hijo_en(g, tamano, &[18]);
     if p <= 0 || proceso_esperar(p as u32).0 != 2 {
         return (51, 0);
+    }
+    // 53 (R5): un hijo proyecta el objeto para leer; después se le pone aquí la página 700 (compartido: soltarla no),
+    // se escribe y el hijo la lee al tocarla, sin fallo. Al acabar él, soltarla otra vez sí.
+    let (a, b) = canal_crear();
+    let solo_ver = dashos::llave_duplicar(m, dashos::LEER | dashos::TRANSFERIR, 0);
+    if solo_ver <= 0 || canal_escribir(a, &[19], &[solo_ver as u32]) != 0 {
+        return (53, 0);
+    }
+    dashos::cerrar(solo_ver as u32);
+    let p = proceso_crear_en(g, 1, tamano, &[b]);
+    if p <= 0 || dashos::canal_leer_plazo(a, &mut [0u8; 8], &mut [0u32; 1], 10_000_000).0 != 1 {
+        return (54, 0);
+    }
+    if memoria_paginas(m, true, 700, 1) != 1 || memoria_paginas(m, false, 700, 1) != -3 {
+        return (55, 0);
+    }
+    unsafe { core::ptr::write_volatile(pagina(700), 0x5EA) };
+    if canal_escribir(a, &[2], &[]) != 0 || proceso_esperar(p as u32) != (0, 0x5EA) {
+        return (56, 0);
+    }
+    dashos::cerrar(a);
+    // Su proyección se va cuando su núcleo recoge sus restos (como en `vuelve_a_cero`): hasta 200 ms.
+    let mut soltada = memoria_paginas(m, false, 700, 1);
+    for _ in 0..200 {
+        if soltada != -3 {
+            break;
+        }
+        dashos::dormir_us(1000);
+        soltada = memoria_paginas(m, false, 700, 1);
+    }
+    if soltada != 1 || grupo_uso(g).1 != fijo {
+        return (57, 0);
     }
     // 52: quitada la proyección y cerradas las llaves, el grupo vuelve a cero: páginas puestas y lista.
     if dashos::memoria_quitar(VA) != 0 || dashos::cerrar(m) != 0 || dashos::cerrar(solo_leer as u32) != 0 || !vuelve_a_cero(g) {

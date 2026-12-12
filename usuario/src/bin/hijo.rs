@@ -177,6 +177,23 @@ fn principal() -> u64 {
             unsafe { core::ptr::write_volatile((va + 4096) as *mut u64, 7) };
             unsafe { core::ptr::read_volatile(va as *const u64) }
         }
+        // R5 (llamada 58 sobre un objeto compartido): proyecta para leer el objeto disperso que viene con la orden,
+        // avisa por su canal y espera a que el padre le ponga la página 700 (después de proyectarlo aquí). Leerla da lo
+        // que escribió el padre: la página entra al tocarla. Sale con lo leído, o 250 y siguientes si algo falla.
+        19 => {
+            let va = 0x30_0000_0000usize;
+            if llaves[0] == 0 || dashos::memoria_proyectar(llaves[0], va, false) != 0 {
+                return 250;
+            }
+            if dashos::canal_escribir(1, &[1], &[]) != 0 {
+                return 251;
+            }
+            let (n, _, _) = dashos::canal_leer_plazo(1, &mut buf, &mut [0u32; 1], 10_000_000);
+            if n != 1 {
+                return 252;
+            }
+            unsafe { core::ptr::read_volatile((va + 700 * 4096) as *const u64) }
+        }
         _ => 201,
     }
 }
