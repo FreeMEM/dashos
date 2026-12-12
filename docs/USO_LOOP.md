@@ -420,3 +420,9 @@ Una línea por vuelta: la fecha, lo que se probó (con sus códigos), lo que chi
     `ajustes`. Su marca no puede empezar por "ap-": esas las toma Apariencia como filas.)
   - Arreglado: el mosaico "Running programs" del panel no hacía nada; abre Ajustes > Monitor del sistema.
   Visto, sin arreglar: el menú por secciones no tiene abajo la persona ni los botones de apagar (los dice S51).
+- 2026-12-12, vuelta 23 (rama uso-23): el pie del menú por secciones (S51 lo pedía y no estaba).
+  - Hecho: abajo, quién está delante (su inicial y su nombre) y cuántos programas se ven; a la derecha, bloquear,
+    cerrar sesión, reiniciar y apagar, como el panel rápido. Sale la línea de las teclas, que ocupaba ese sitio.
+  - Bloquear va al compositor (`dashos_tema_v1.bloquear`), que ahora lo deja pedir también a la barra: por `sesiones`
+    contestaba -2 (la barra no corre como la persona). Probado: el candado del menú pone la pantalla de bloqueo. Los
+    otros tres botones, sin probar a mano (apagarían la máquina de prueba): usan el mismo pedido que el panel.
