@@ -334,6 +334,9 @@ struct Fila {
     version_linux: String,
     /// Hallado al buscar en la caja: su descripción, y si ya está instalado.
     corto_linux: String,
+    /// El nombre de una aplicación de Flathub ("LibreOffice"), para titular su ficha (pruebas de uso, vuelta 15: se
+    /// titulaba con su identificador, "org.libreoffice.LibreOffice"); vacío, el de la fila.
+    titulo_linux: String,
     instalado_linux: bool,
     nueva_todos: Option<String>,
     nueva_ti: Option<String>,
@@ -447,6 +450,7 @@ fn filas(d: &Datos, vista: Vista, busca: &str, hallados: &[Hallado]) -> Vec<Fila
                 flathub: h.flathub,
                 version_linux: h.version.clone(),
                 corto_linux: if h.flathub && !h.nombre.is_empty() { format!("{} - {}", h.nombre, h.descripcion) } else { h.descripcion.clone() },
+                titulo_linux: if h.flathub { h.nombre.trim().to_string() } else { String::new() },
                 instalado_linux: h.instalado,
                 ..Default::default()
             })
@@ -492,6 +496,20 @@ fn texto_fila(f: &Fila, d: &Datos, vista: Vista) -> String {
 }
 
 /// La ficha: (título, descripción, los datos).
+/// El título de la ficha de una fila de Linux: el nombre de la aplicación de Flathub, si lo hay; si no, el de la fila.
+fn titulo(f: &Fila) -> String {
+    if f.titulo_linux.is_empty() { f.nombre.clone() } else { f.titulo_linux.clone() }
+}
+
+/// La descripción de la ficha sin el nombre delante ("LibreOffice - The LibreOffice..." bajo el título "LibreOffice"
+/// lo diría dos veces).
+fn sin_titulo(f: &Fila, corto: String) -> String {
+    match corto.strip_prefix(&format!("{} - ", f.titulo_linux)) {
+        Some(resto) if !f.titulo_linux.is_empty() && !resto.is_empty() => resto.to_string(),
+        _ => corto,
+    }
+}
+
 fn ficha(f: Option<&Fila>, d: &Datos) -> (String, String, String) {
     let Some(f) = f else { return (String::new(), String::new(), String::new()) };
     if f.sistema {
@@ -507,12 +525,12 @@ fn ficha(f: Option<&Fila>, d: &Datos) -> (String, String, String) {
         datos.push(String::from(tr(2102, "Installed: no.")));
         datos.push(String::from(tr(2179, "Linux programs are installed for everyone in the Linux box: it asks for an administrator password.")));
         let corto = if f.corto_linux.is_empty() { String::from(tr(2095, "A package of the Linux box.")) } else { f.corto_linux.clone() };
-        return (f.nombre.clone(), corto, datos.join("\n"));
+        return (titulo(f), sin_titulo(f, corto), datos.join("\n"));
     }
     if f.linux && f.flathub {
         datos.push(trf(2165, "Origin: Flathub, in the Linux box (Flatpak). Installed: {}.", &[&f.version_linux]));
         let corto = if f.corto_linux.is_empty() { String::from(tr(2166, "A Flathub program of the Linux box.")) } else { f.corto_linux.clone() };
-        return (f.nombre.clone(), corto, datos.join("\n"));
+        return (titulo(f), sin_titulo(f, corto), datos.join("\n"));
     }
     if f.linux {
         datos.push(trf(2094, "Origin: Arch, in the Linux box (pacman). Installed: {}.", &[&f.version_linux]));
