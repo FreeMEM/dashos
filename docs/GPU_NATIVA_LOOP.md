@@ -157,7 +157,7 @@ mismo dentro de `cambiar_ttbr1` (arranque.s). Cada medida cuesta un reinicio de 
 | G0 | Este plan, las licencias y las decisiones del usuario | hecho |
 | G1 | Banco de la Pi 5: guion que manda el kernel, arranca DashOS, lee el serie y espera a que vuelva Linux | hecho, sin el serie de DashOS (falta el cable) |
 | G2 | La capa mínima y el núcleo de DRM, compilando v3d entero (sin hardware: que enlace) | enlaza y arranca en qemu-aarch64 |
-| G3 | v3d arranca en la Pi 5: identifica la 7.1, enciende, pone su MMU, atiende interrupciones | |
+| G3 | v3d arranca en la Pi 5: identifica la 7.1, enciende, pone su MMU, atiende interrupciones | sonda entera en la placa; falta ver una interrupción (con G5) |
 | G4 | El servicio DRM y `/dev/dri/renderD128` en `posix/linux`: `ioctl` y `mmap` de los BO | |
 | G5 | Un primer trabajo: un programa en C con libdrm que borra un búfer en la GPU y lo comprueba | |
 | G6 | Mesa v3dv sobre relibc (con dashos-rust): `vulkaninfo` y un cubo a un búfer | |
@@ -227,4 +227,22 @@ Probe.
   Pi vuelve 11,7 s antes.
   Pendiente: el serie de DashOS. Está en el UART10 (conector de depuración JST-SH de 3 patillas); el cable del
   usuario va a los pines 6, 8 y 10 (uart0 del RP1, el del Linux de la Pi). Con un cable JST-SH a Dupont vale su
-  mismo adaptador.
+  mismo adaptador. El usuario pide un Waveshare para el conector de depuración (llega en unos días); mientras, fotos
+  de la pantalla.
+- G3: `drm-v3d`, el proceso del controlador, en la imagen `make -C kernel pi5-gpu` (el banco con la opción `gpu`).
+  `inicio` le da los registros "hub" y "core0", las dos interrupciones (la 282 y la 281), un permiso DMA de la zona
+  normal (el bus `axi` ve la RAM 1:1) y el de reiniciar. Antes, con el banco (punto 96): el firmware deja la V3D
+  encendida y con reloj al arrancar DashOS (HUB_IDENT1 da la versión 7), así que el reloj y el reinicio son, de
+  momento, no hacer nada. Fallos que salieron en la placa, uno por arranque, con fotos de la pantalla:
+  1. El kernel de ARM solo daba interrupciones hasta la 255: ahora hasta la 319.
+  2. Aborto externo en un cerrojo: el kmalloc grande de la LinuxKPI va por contigmalloc, y eso caía en la memoria
+     DMA, que DashOS proyecta sin caché; en la Pi 5 las instrucciones exclusivas (LDAXR/STXR) fallan ahí. Ahora el
+     kmalloc grande va al montón, con caché. Regla para lo que venga: nada con cerrojos o atómicos en memoria DMA.
+  3. Los aparatos de newbus no empezaban por su tabla de kobj: `pci_get_vendor` (en `drm_dev_alias`) leía un nulo.
+  4. Los cdev no estaban en la lista de su cdevsw, donde los busca `linux_find_cdev`: DRM no podía dar su minor.
+  5. `aparatos.c` usaba `PAGE_MASK`, que con las cabeceras de la LinuxKPI es el de Linux: pedía 0x1002004000 bytes.
+  6. `dma_set_mask` de la LinuxKPI da -EIO sin `dma_priv`: el aparato de plataforma lo lleva ahora.
+  Con los seis, la pantalla dice "Initialized v3d 1.0.0 for v3d.0 on minor 0" y "drm-v3d: v3d en marcha": la
+  sonda entera de v3d de Linux en un proceso de DashOS (versión, MMU con su tabla de 4 MB, planificador de DRM,
+  interrupciones asociadas, minor registrado), y la Pi vuelve sola a Linux a los 20 s. Sin probar: que llegue una
+  interrupción (no hay trabajo todavía), el reinicio de la GPU y GEM.

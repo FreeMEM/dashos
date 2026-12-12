@@ -379,6 +379,9 @@ static int sondear(struct platform_driver *pdrv)
 		device_set_softc(dev->bsddev, dev);
 		dev->driver = &pdrv->driver;
 		INIT_LIST_HEAD(&dev->irqents);
+		/* dma_set_mask de la LinuxKPI da -EIO sin dma_priv (lo pone linux_pci.c a los de PCI). El nuestro (dma.c) no
+		   lo mira: basta con que no sea nulo. */
+		dev->dma_priv = pdev;
 		kobject_init(&dev->kobj, &linux_dev_ktype);
 		kobject_set_name(&dev->kobj, "%s.%d", pdrv->driver.name, num_aparatos);
 		spin_lock_init(&dev->devres_lock);
