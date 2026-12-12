@@ -2573,3 +2573,6 @@ Origen: Arch, en la caja Linux (pacman). Disponible: {}.
 MSG_2179
 Los programas de Linux se instalan para todos en la caja Linux: pide la clave de un administrador.
 ; Linux programs are installed for everyone in the Linux box: it asks for an administrator password.
+MSG_2180
+En los repositorios: {}. Instalados: {}, y {} en la caja Linux. Actualizaciones: {}.
+; In the repositories: {}. Installed: {}, and {} in the Linux box. Upgrades: {}.

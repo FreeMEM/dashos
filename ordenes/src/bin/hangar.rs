@@ -728,7 +728,19 @@ impl Hangar {
             Some(m) => format!("{} ({} s)", m.que, (dashos::ahora_us() - m.desde) / 1_000_000),
             None if !self.resultado.is_empty() => self.resultado.clone(),
             None if !self.leido => tr(2109, "Reading the repositories…").to_string(),
-            None => trf(2126, "In the repositories: {}. Installed: {}. Upgrades: {}.", &[&self.datos.disponibles.iter().map(|d| &d.nombre).collect::<alloc::collections::BTreeSet<_>>().len(), &self.datos.puestos.iter().filter(|p| p.pedido).count(), &(self.datos.nuevas.len() + self.datos.sistema.nueva as usize)]),
+            None => {
+                let (repos, puestos, nuevas) = (
+                    self.datos.disponibles.iter().map(|d| &d.nombre).collect::<alloc::collections::BTreeSet<_>>().len(),
+                    self.datos.puestos.iter().filter(|p| p.pedido).count(),
+                    self.datos.nuevas.len() + self.datos.sistema.nueva as usize,
+                );
+                // Pruebas de uso (2026-12-12): también lo de la caja Linux; contaba solo lo de DashOS ("Installed: 0"
+                // con Inkscape y GIMP puestos).
+                match self.datos.linux.as_ref().map_or(0, Vec::len) {
+                    0 => trf(2126, "In the repositories: {}. Installed: {}. Upgrades: {}.", &[&repos, &puestos, &nuevas]),
+                    n => trf(2180, "In the repositories: {}. Installed: {}, and {} in the Linux box. Upgrades: {}.", &[&repos, &puestos, &n, &nuevas]),
+                }
+            }
         };
         if self.en_marcha.is_none() && self.vista == Vista::Buscar {
             if self.linux_buscando && !self.filas.is_empty() {
