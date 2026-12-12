@@ -397,7 +397,7 @@ fn del_buzon() -> bool {
     }
     #[rustfmt::skip]
     let mut p = [
-        35 * 4, 0,
+        32 * 4, 0,
         0x0004_8003, 8, 0, ancho, alto,       // tamaño físico
         0x0004_8004, 8, 0, ancho, alto,       // tamaño virtual
         0x0004_8005, 4, 0, 32,                // bits por píxel
@@ -409,10 +409,14 @@ fn del_buzon() -> bool {
     if !hw::propiedades(&mut p, BUS) {
         return false;
     }
-    let (an, al, orden, base, tam, paso) = (p[5], p[6], p[20], p[25] & 0x3fff_ffff, p[26], p[30]);
+    // Las respuestas, en el sitio de cada valor: el tamaño en 5 y 6, el orden en 19, la pantalla en 23 (dirección) y 24
+    // (tamaño), los bytes por fila en 28. La dirección, tal cual: en la Pi 5 la VideoCore ve la RAM sin desplazamiento
+    // (antes se leían 20, 25, 26 y 30, y se quitaban los dos bits altos como en la Pi 4: la Pi 5 se quedaba sin
+    // pantalla; G1 de docs/GPU_NATIVA_LOOP.md).
+    let (an, al, orden, base, tam, paso) = (p[5], p[6], p[19], p[23] as u64 + BUS, p[24], p[28]);
     PEDIDA.store(((an as u64) << 32) | al as u64, core::sync::atomic::Ordering::Relaxed);
     // El orden 0 deja el píxel como 0x00RRGGBB en little-endian (a8r8g8b8); el 1, con rojo y azul cambiados.
-    hw::poner(base as u64, tam as u64, an, al, paso, orden == 1)
+    hw::poner(base, tam as u64, an, al, paso, orden == 1)
 }
 
 static PEDIDA: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);

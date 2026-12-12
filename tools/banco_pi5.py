@@ -40,6 +40,9 @@ enable_uart=1
 uart_2ndstage=1
 disable_fw_kms_setup=1
 hdmi_force_hotplug=1
+# La pantalla del firmware a 32 bits: si no, en la Pi 5 da 16 aunque el buzón pida 32 (medido con el banco).
+framebuffer_depth=32
+framebuffer_ignore_alpha=1
 """
 
 

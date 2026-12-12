@@ -35,6 +35,7 @@ pub fn punto(n: u32) {
 
 /// Con `DASHOS_BANCO_PUNTO=n`: en el punto `n`, traduce `va` con la MMU y lo cuenta en el tiempo antes de reiniciar:
 /// unos segundos según el código (ver abajo).
+#[allow(dead_code)] // herramienta para la próxima medida
 pub fn traducir(n: u32, va: usize) {
     let Some(p) = option_env!("DASHOS_BANCO_PUNTO") else { return };
     if p.parse::<u32>().ok() != Some(n) {
@@ -54,12 +55,19 @@ pub fn traducir(n: u32, va: usize) {
 
 /// Con `DASHOS_BANCO_PUNTO=n`: en el punto `n`, cuenta en el tiempo cuál de los `valores` vale `x` (1 s el primero, 3
 /// el segundo, 5 ninguno) y reinicia.
+#[allow(dead_code)] // herramienta para la próxima medida
 pub fn comparar(n: u32, x: u64, valores: [u64; 2]) {
+    contar(n, if x == valores[0] { 1 } else if x == valores[1] { 3 } else { 5 });
+}
+
+/// Con `DASHOS_BANCO_PUNTO=n`: en el punto `n`, espera `codigo` segundos (menos de 13, que el perro no lo tape) y
+/// reinicia.
+#[allow(dead_code)] // herramienta para la próxima medida
+pub fn contar(n: u32, codigo: u64) {
     let Some(p) = option_env!("DASHOS_BANCO_PUNTO") else { return };
     if p.parse::<u32>().ok() != Some(n) {
         return;
     }
-    let codigo = if x == valores[0] { 1 } else if x == valores[1] { 3 } else { 5 };
     let f = crate::base::cpu::frecuencia().max(1);
     let hasta = crate::base::cpu::contador() + codigo * f;
     while crate::base::cpu::contador() < hasta {

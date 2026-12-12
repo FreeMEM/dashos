@@ -190,10 +190,6 @@ pub fn kmain(dtb: usize) -> ! {
     let ppi = d.propiedad(&t, "interrupts").map(|(datos, _)| d.celda(datos, 4)).unwrap_or(14);
     #[cfg(feature = "banco")]
     banco::punto(40);
-    #[cfg(feature = "banco")]
-    banco::traducir(90, mmu::virt(dist as usize));
-    #[cfg(feature = "banco")]
-    banco::comparar(91, dist, [0x10_7FFF_9000, 0x7FFF_9000]);
     gic::iniciar(version, dist, cpu);
     #[cfg(feature = "banco")]
     banco::punto(41);

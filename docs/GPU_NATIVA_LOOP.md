@@ -138,12 +138,24 @@ QEMU no imita la V3D: hace falta la Pi. Lo decidido (decisión 1) es lo primero:
 
 Antes de la V3D, una prueba en vacío: que DashOS arranque así, escriba por el serie y vuelva solo a Linux.
 
+El banco hecho (G1): `make -C kernel pi5-banco` y `tools/banco_pi5.py preparar|probar|quitar|estado`. En la Pi solo
+se escriben `/boot/firmware/tryboot.txt` y `/boot/firmware/dashos/` (permiso del usuario). La imagen arma el perro
+guardián del bloque PM (0x10_7D20_0000, 15 s) y lo vuelve a armar cada segundo desde el reloj; a los 120 s reinicia
+por PSCI. `probar` mide el tiempo que la Pi está fuera de su Linux, del "Restarting system" de su serie al arranque
+de su kernel: un reinicio normal, 11 s; DashOS que vence el perro, unos 35; DashOS entero, unos 140.
+
+Sin el serie de DashOS (falta el cable del conector de depuración), ese tiempo es la medida. Con
+`DASHOS_BANCO_PUNTO=n` al compilar, el kernel reinicia por PSCI al llegar al punto `n` (en `kmain` y en `gic.rs`;
+el 8 es el primer tic): unos 19 s si llega, unos 35 si no. `banco::contar`, `comparar` y `traducir` esperan unos
+segundos según un valor antes de reiniciar (menos de 13, que el perro no lo tape), y `DASHOS_BANCO_PASO=n` hace lo
+mismo dentro de `cambiar_ttbr1` (arranque.s). Cada medida cuesta un reinicio de minuto y medio.
+
 ## Tareas
 
 | Tarea | Qué | Estado |
 |---|---|---|
 | G0 | Este plan, las licencias y las decisiones del usuario | hecho |
-| G1 | Banco de la Pi 5: guion que manda el kernel, arranca DashOS, lee el serie y espera a que vuelva Linux | |
+| G1 | Banco de la Pi 5: guion que manda el kernel, arranca DashOS, lee el serie y espera a que vuelva Linux | hecho, sin el serie de DashOS (falta el cable) |
 | G2 | La capa mínima y el núcleo de DRM, compilando v3d entero (sin hardware: que enlace) | enlaza y arranca en qemu-aarch64 |
 | G3 | v3d arranca en la Pi 5: identifica la 7.1, enciende, pone su MMU, atiende interrupciones | |
 | G4 | El servicio DRM y `/dev/dri/renderD128` en `posix/linux`: `ioctl` y `mmap` de los BO | |
@@ -196,3 +208,23 @@ Probe.
   pisaban memoria; cinco funciones de Linux sin declarar (`dma_alloc_wc`...) compilaban como implícitas y truncaban
   punteros: ahora la declaración implícita es error.
   Sin probar todavía: v3d sobre un aparato (de mentira o de verdad), interrupciones, objetos GEM y vmap.
+- G1: el banco (arriba). Era la primera vez que DashOS arrancaba en una Pi 5 de verdad: todo lo de la Pi 5 se había
+  probado en QEMU `virt`, que no pasa por el código de la placa. Con los puntos de control salieron tres fallos, los
+  tres invisibles en QEMU:
+  1. `arranque.s`: con `.section` y `.previous`, el ensamblador de LLVM dejaba `cambiar_ttbr1`, `trasladar` y la
+     entrada de los núcleos 1 a 3 en `.reubicar`, detrás de `.data`; el mapa del kernel la proyecta como datos sin
+     ejecutar y la Pi se colgaba al volver a la mitad alta con el mapa nuevo. Ahora `.pushsection`/`.popsection`.
+  2. `dtb.rs`: el árbol de la Pi 5 que trae Raspberry Pi OS pone `ranges` antes que `#address-cells` en `soc`; las
+     celdas se tomaban de lo leído hasta ese momento y ninguna dirección del bus se traducía: el GIC y el buzón,
+     64 GB por debajo, en la RAM. Las celdas se fijan ahora al empezar el primer hijo.
+  3. `pantalla.rs`: la respuesta del firmware a la pantalla se leía en posiciones equivocadas (20, 25, 26 y 30 por
+     19, 23, 24 y 28) y la dirección perdía los dos bits altos como en la Pi 4. Además, la Pi 5 da la pantalla a
+     16 bits aunque el buzón pida 32: hace falta `framebuffer_depth=32` en la configuración (puesto en `tryboot.txt`
+     y en `tools/preparar_pi5.py`).
+  Con los tres: el diagnóstico entero en la pantalla, grabado por el usuario. Los 4 núcleos, big-endian en EL0 de
+  verdad en el Cortex-A76, 4076 MB libres, la caja Amiga con el JIT de Emu68 (saludo.exe, hunks y las pruebas de
+  la FPU del 68k, bien) y vuelta sola a Linux a los 120 s. El perro guardián, comprobado: con 4 s en vez de 15, la
+  Pi vuelve 11,7 s antes.
+  Pendiente: el serie de DashOS. Está en el UART10 (conector de depuración JST-SH de 3 patillas); el cable del
+  usuario va a los pines 6, 8 y 10 (uart0 del RP1, el del Linux de la Pi). Con un cable JST-SH a Dupont vale su
+  mismo adaptador.
