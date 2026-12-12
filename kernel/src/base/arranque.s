@@ -247,7 +247,7 @@ en_alto:
 // acaba antes de llegar a estas instrucciones, que siguen intactas mientras se copia. Sin MMU: la copia va a la RAM.
     // Con push/pop: con `.section` y `.previous`, el ensamblador de LLVM dejaba en .reubicar todo lo que venía detrás
     // (cambiar_ttbr1, trasladar, los núcleos 1 a 3), y el mapa del kernel lo proyecta como datos, sin ejecutar: la Pi 5
-    // se colgaba al pasar a ese mapa (G1 de docs/GPU_NATIVA_LOOP.md, hallado con el banco).
+    // se colgaba al pasar a ese mapa (visto en la placa, docs/bitacoras/pi5.md).
     .pushsection .reubicar_codigo, "ax"
 reubicar:
     ldr     x3, =__datos_fin            // lo que hay que copiar: hasta el final del fichero (la .bss no viene)

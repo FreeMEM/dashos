@@ -132,7 +132,7 @@ impl Dtb {
                     off = alinear4(off + self.largo_cadena(off) + 1);
                     // Las celdas de los `ranges` del padre, ahora que se han leído todas sus propiedades (van antes
                     // que los hijos): `ranges` puede venir antes que `#address-cells` y `#size-cells` (el árbol de la
-                    // Pi 5 que trae Raspberry Pi OS lo hace así en `soc`; G1 de docs/GPU_NATIVA_LOOP.md).
+                    // Pi 5 que trae Raspberry Pi OS lo hace así en `soc`; visto en la placa, docs/bitacoras/pi5.md).
                     if prof >= 1 && rangos[prof - 1].largo != 0 {
                         let r = &mut rangos[prof - 1];
                         r.celdas_hijo = celdas_dir[prof];

@@ -1,4 +1,4 @@
-; Los textos de centro (versión 1), de usuario/src/bin/centro.rs, usuario/src/barra_editor.rs, usuario/src/barra_config.rs
+; Los textos de centro (versión 1), de usuario/src/bin/centro.rs, usuario/src/barra_editor.rs, usuario/src/barra_config.rs, usuario/src/permisos_texto.rs
 ; Hecho con tools/catalogo.py cd: no se edita a mano.
 ;
 MSG_1 (1//)
@@ -672,11 +672,11 @@ round
 MSG_1048 (1048//)
 Radii: {}
 MSG_1049 (1049//)
-Menu: {}
+App menu: {}
 MSG_1050 (1050//)
-by sections
+by sections, like KDE
 MSG_1051 (1051//)
-in the center
+centered
 MSG_1052 (1052//)
 New bar
 MSG_1053 (1053//)
@@ -939,3 +939,75 @@ MSG_1181 (1181//)
 To move a panel, hold Amiga and drag it; to resize it, drag an edge or use the right button
 MSG_1182 (1182//)
 {}. {} · 1 column
+MSG_1183 (1183//)
+top right
+MSG_1184 (1184//)
+top left
+MSG_1185 (1185//)
+top center
+MSG_1186 (1186//)
+bottom right
+MSG_1187 (1187//)
+bottom left
+MSG_1188 (1188//)
+bottom center
+MSG_1189 (1189//)
+1/3, 1/2 and 2/3
+MSG_1190 (1190//)
+1/2 and full
+MSG_1191 (1191//)
+1/4, 1/2 and 3/4
+MSG_1192 (1192//)
+1/3, 1/2, 2/3 and full
+MSG_1193 (1193//)
+Choose wallpaper…
+MSG_1194 (1194//)
+Desktop style: {}
+MSG_2001 (2001//)
+use the network
+MSG_2002 (2002//)
+let other computers connect to this one
+MSG_2003 (2003//)
+use the camera
+MSG_2004 (2004//)
+use the microphone
+MSG_2005 (2005//)
+know where you are
+MSG_2006 (2006//)
+see and change all your files
+MSG_2007 (2007//)
+use Work: and the disks you plug in
+MSG_2008 (2008//)
+get priority so that the sound does not cut out
+MSG_2009 (2009//)
+see your screen and type into other windows
+MSG_2010 (2010//)
+open by itself when you sign in
+MSG_2011 (2011//)
+play through the speakers
+MSG_2012 (2012//)
+show you notifications
+MSG_2013 (2013//)
+start virtual machines (the Linux box)
+MSG_2014 (2014//)
+use the test service \"eco\"
+MSG_2015 (2015//)
+use shortcut keys across the whole system
+MSG_2016 (2016//)
+know when you are not using the computer and turn off the screen
+MSG_2017 (2017//)
+see and manage your background utilities
+MSG_2018 (2018//)
+load libraries, commands and fonts from your Home: (development mode)
+MSG_2019 (2019//)
+let the Amiga program \"{}\" change executable programs
+MSG_2020 (2020//)
+let the Amiga program \"{}\" change icons
+MSG_2021 (2021//)
+let the Amiga program \"{}\" change startup scripts
+MSG_2022 (2022//)
+let the Amiga program \"{}\" change boot blocks of disk images
+MSG_2023 (2023//)
+send commands to {}
+MSG_2024 (2024//)
+use \"{}\"

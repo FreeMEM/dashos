@@ -412,7 +412,7 @@ fn del_buzon() -> bool {
     // Las respuestas, en el sitio de cada valor: el tamaño en 5 y 6, el orden en 19, la pantalla en 23 (dirección) y 24
     // (tamaño), los bytes por fila en 28. La dirección, tal cual: en la Pi 5 la VideoCore ve la RAM sin desplazamiento
     // (antes se leían 20, 25, 26 y 30, y se quitaban los dos bits altos como en la Pi 4: la Pi 5 se quedaba sin
-    // pantalla; G1 de docs/GPU_NATIVA_LOOP.md).
+    // pantalla; docs/bitacoras/pi5.md).
     let (an, al, orden, base, tam, paso) = (p[5], p[6], p[19], p[23] as u64 + BUS, p[24], p[28]);
     PEDIDA.store(((an as u64) << 32) | al as u64, core::sync::atomic::Ordering::Relaxed);
     // El orden 0 deja el píxel como 0x00RRGGBB en little-endian (a8r8g8b8); el 1, con rojo y azul cambiados.

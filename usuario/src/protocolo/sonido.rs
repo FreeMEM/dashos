@@ -156,12 +156,12 @@ pub const N_PRIVADA: u32 = 4;
 /// El nombre para enseñar de un programa que suena (los del sistema con nombre propio; los demás, tal cual).
 pub fn nombre_visible(programa: &str) -> &str {
     match programa {
-        "caja-amiga" => "Caja Amiga",
-        "caja-linux" => "Caja Linux",
-        "tono-a" => "Tono A",
-        "tono-b" => "Tono B",
-        "melodia" => "Melodía",
-        "sistema" => "Sonidos del sistema",
+        "caja-amiga" => "Amiga box",
+        "caja-linux" => "Linux box",
+        "tono-a" => "Tone A",
+        "tono-b" => "Tone B",
+        "melodia" => "Melody",
+        "sistema" => "System sounds",
         "paula-prueba" => "Paula",
         _ => programa,
     }

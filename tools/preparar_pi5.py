@@ -63,7 +63,7 @@ uart_2ndstage=1
 disable_fw_kms_setup=1
 hdmi_force_hotplug=1
 # La pantalla del firmware a 32 bits por píxel: sin esto, la Pi 5 la da de 16 aunque DashOS pida 32 por el buzón
-# (medido con el banco, docs/GPU_NATIVA_LOOP.md).
+# (medido en la placa, docs/bitacoras/pi5.md).
 framebuffer_depth=32
 framebuffer_ignore_alpha=1
 # Que el firmware no reinicie el PCIe del RP1 (el chip del USB) al saltar a DashOS: DashOS usa el enlace y las ventanas

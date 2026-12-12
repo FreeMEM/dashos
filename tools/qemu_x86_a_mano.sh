@@ -14,6 +14,7 @@
 #   AUDIO=pipewire     el sonido del PC (por omisión pipewire; none, en silencio).
 #   QMP=ruta           un socket de QMP en esa ruta (para capturas y entrada por guion, `tools/x86_uso_capturas.py`).
 #   DISCO=fichero      otro disco en vez del de serie (L4: el de la caja Linux, `caja_linux_invitado.py disco-x86`).
+#   CARPETA_X86=target/x86-uso-2  otra carpeta (la serie, el disco...) para tener dos sesiones a la vez.
 #   MEMORIA=4G         la RAM de la máquina (de serie, 2G; la caja Linux con Firefox pide 4G o más).
 #   RED_VOLCADO=f.pcap lo que pasa por la tarjeta de red, en ese fichero (para Wireshark o tcpdump -r).
 #
@@ -27,7 +28,8 @@ PANTALLA=${PANTALLA:-1920x1080}
 NUCLEO=$(realpath target/kernel-x86-uso.elf)
 # El cargador UEFI con la imagen dentro; el modo de pantalla va en él al compilar (DASHOS_PANTALLA).
 (cd ../uefi && DASHOS_PANTALLA="$PANTALLA" DASHOS_NUCLEO="$NUCLEO" cargo build --release --target x86_64-unknown-uefi)
-D=target/x86-uso
+# CARPETA_X86: otra carpeta de trabajo bajo kernel/ (para un guion mientras hay otra sesión abierta a mano).
+D=${CARPETA_X86:-target/x86-uso}
 # El registro serie de la vez anterior se guarda en target/registros-x86 (los 10 últimos), antes de vaciar $D.
 R=target/registros-x86
 if [ -s "$D/serie.txt" ]; then

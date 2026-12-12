@@ -545,6 +545,8 @@ impl Clase for Muestras {
                 l.borde(Rect::new(cx - 24, cy - 24, 48, 48), 24, 2, if e.anillo { t.secundario } else { t.sobre_superficie });
             }
             l.redondeado(Rect::new(cx - MUESTRA / 2, cy - MUESTRA / 2, MUESTRA, MUESTRA), MUESTRA / 2, if e.desactivado { tema::apagado(color) } else { color });
+            // Un filo fino: el negro (Monocromo) no se veía sobre el fondo oscuro, ni el blanco sobre el claro (pruebas de uso).
+            l.borde(Rect::new(cx - MUESTRA / 2, cy - MUESTRA / 2, MUESTRA, MUESTRA), MUESTRA / 2, 1, t.variante_contorno);
             if k as i64 == elegida {
                 let (x0, y0) = (cx - 9, cy - 9);
                 let p = |a: i32, b: i32| (x0 * 8 + a, y0 * 8 + b);
