@@ -3,8 +3,8 @@
 ## Encargo vigente: fase 4, A7 de Dash y UEFI (2026-11-06)
 
 Del usuario, el 2026-11-06 por la noche, en la sesión "DashOS" (que lleva DashOS y Dash para AArch64 desde el
-traspaso de ese día): "1, 2 y 3, en loop". Con `/loop`. El uso se mira en
-`~/.claude-ftapias/state/uso-7d-ftapias.txt` (la cuenta de esta sesión); al 90 % se para.
+traspaso de ese día): "1, 2 y 3, en loop". Con `/loop`. Al 90 % del uso semanal de
+la cuenta de esta sesión se para.
 
 1. **Fase 4 de S16**, tal como dice "Encargo de la fase 4 de S16" (abajo): terminar C49, C50, C51 y la auditoría de cierre.
 2. **A7 de Dash** (builtins de procesos, canales, llaves y grupos, C39-C48; y devolver memoria con `memoria_quitar`,

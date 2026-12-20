@@ -12,7 +12,7 @@ Worktree `.worktrees/revision`, rama `revision` (sale de `multitarea`). Commits 
   prueba` y `make -C kernel arranque-virt`, apuntar aquí y commit local.
 - Cada arreglo de seguridad o estabilidad entra con su prueba hostil, que falla antes y pasa después.
 - Emulador bajo `flock /run/user/1000/dash-emu-red.lock`. Parar solo procesos propios por PID.
-- Al 90 % de `~/.claude-ftapias/state/uso-7d-ftapias.txt` se para.
+- Al 90 % del uso semanal de la cuenta se para.
 - Quien cambie una llamada o una orden pone al día `docs/referencia/kernel.md` o `servicios.md` en el mismo commit.
 
 ## Orden
