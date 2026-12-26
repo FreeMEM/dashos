@@ -11,10 +11,25 @@ Los programas 68k de AmigaOS 3.x se ejecutan sin emular un Amiga entero. Un JIT 
 idea de Petunia en AmigaOS 4 y de Trance en MorphOS. Además, DashOS imitará los chips del Amiga para que también
 funcionen los juegos y demos que los tocan directamente.
 
-El proyecto está en desarrollo. La primera versión, DashOS 0.1 "Hangar" (`CHANGELOG.md`), es una vista previa para QEMU.
-En QEMU ya arranca hasta el escritorio, con la
-caja Amiga, los chips del Amiga y la caja Linux, en ARM y en x86-64; en máquinas reales falta casi todo por probar.
-Abajo está el detalle de lo hecho y lo que falta.
+El proyecto está en desarrollo, y ya funciona en una máquina real: en una **Raspberry Pi 5** arranca hasta el
+escritorio, con teclado y ratón, y abre programas de Amiga. En QEMU va además la caja Linux, en ARM y en x86-64. La
+primera versión es DashOS 0.1 "Hangar" (`CHANGELOG.md`). Abajo está el detalle de lo hecho y lo que falta.
+
+![Escritorio de DashOS con Firefox, el Shell y HippoPlayer a la vez](docs/capturas/portada/escritorio.png)
+
+Tres mundos en un escritorio: Firefox en la caja Linux, el Shell nativo de DashOS y HippoPlayer, un programa de Amiga,
+tocando un módulo. Capturas de DashOS en x86-64, en QEMU, del 2026-12-26.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/capturas/portada/lanzador.png" alt="El lanzador junta los programas de Amiga, los de Linux y los nativos"><br>El lanzador junta los programas de Amiga, los de Linux y los nativos</td>
+<td width="50%"><img src="docs/capturas/portada/claro.png" alt="El explorador y los Ajustes, en claro: los colores salen del fondo de escritorio"><br>El explorador y los Ajustes, en claro: los colores salen del fondo de escritorio</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/capturas/portada/forja.png" alt="Forja, el entorno de Dash: un programa de Amiga con los colores del sistema"><br>Forja, el entorno de Dash: un programa de Amiga con los colores del sistema</td>
+<td width="50%"><img src="docs/capturas/portada/protracker.png" alt="ProTracker 4.1, el clásico de la música en el Amiga"><br>ProTracker 4.1, el clásico de la música en el Amiga</td>
+</tr>
+</table>
 
 ## Por qué
 
@@ -28,14 +43,14 @@ ciudadanos de primera y conviven con programas nativos nuevos.
 ## Para quién
 
 - Quien tiene programas, juegos o costumbres de Amiga y quiere seguir usándolos en una máquina actual.
-- Quien programa para Amiga: el mismo programa en [Dash](https://github.com/FreeMEM/FreeMEMLang) compilará para
-  AmigaOS 3.x (68k) y para DashOS (ARM).
+- Quien programa para Amiga: el mismo programa en [Dash](https://github.com/FreeMEM/dash) compila para AmigaOS 3.x
+  (68k) y para DashOS (ARM y x86-64).
 - Quien quiere un sistema pequeño, que se entienda entero y que responda siempre.
 
 ## Lo que tendrá
 
-Todo lo de esta lista está decidido en los diseños (`docs/diseño/`). Casi todo está por hacer: el estado real está en
-la sección siguiente.
+Esta lista es el sistema entero, como está decidido en los diseños (`docs/diseño/`). Una parte ya está hecha y otra
+no: el estado real está en la sección siguiente.
 
 **Programas Amiga**
 
@@ -102,7 +117,7 @@ la sección siguiente.
 
 **Máquinas**
 
-- Raspberry Pi 4 primero, la Pi 3 también, y la Pi 5 después.
+- Raspberry Pi 5, la primera en la que ha arrancado, y también la Pi 4 y la Pi 3.
 - PC x86-64 (desde el 2026-11-14): sobremesas y portátiles, arrancando por UEFI desde un pendrive. El JIT 68k de x86
   es [RelevoJIT](https://github.com/FreeMEM/RelevoJIT), un proyecto aparte.
 - Otros ordenadores ARM que arrancan por UEFI, con menos prioridad: placas, portátiles ARM y Macs con Apple Silicon.
@@ -113,8 +128,17 @@ menos de 128 MB de memoria en reposo, y 60 cuadros por segundo moviendo ventanas
 
 ## Estado
 
-Casi todo se ha probado solo en QEMU: `raspi4b` y `virt` en ARM, `q35` en PC. Para las máquinas reales están
-preparadas la imagen de la Pi 5 (`docs/PI5_PRIMER_ARRANQUE.md`) y el pendrive de PC.
+La mayor parte se prueba en QEMU: `raspi4b` y `virt` en ARM, `q35` en PC. La primera máquina real es la Raspberry
+Pi 5, desde el 2026-12-12 (`docs/PI5_PRIMER_ARRANQUE.md` y la bitácora `docs/bitacoras/pi5.md`). Para PC está
+preparado el pendrive.
+
+### En una Raspberry Pi 5 de verdad
+
+- Arranca con los cuatro núcleos hasta la pantalla de entrada y el escritorio entero, con teclado y ratón por USB.
+- La caja Amiga ejecuta programas 68k con el JIT, en big-endian de verdad. HippoPlayer y ProTracker se
+  abren (con la rama `gpu-pi5`, aún sin fusionar).
+- Falta: el sonido, la red (en curso), la gráfica acelerada (en curso), la caja Linux y guardar los cambios, porque
+  hoy todo va en memoria. A veces parpadean las ventanas.
 
 ### Hecho en ARM (AArch64)
 
@@ -126,7 +150,7 @@ preparadas la imagen de la Pi 5 (`docs/PI5_PRIMER_ARRANQUE.md`) y el pendrive de
   (`docs/seguridad/`), y pruebas hostiles para cada fallo arreglado. Defensa contra el malware del Amiga y de Linux
   en las cajas (S28, S29).
 - **Máquinas**: Raspberry Pi 4 y Pi 3 en QEMU; QEMU `virt` por UEFI (árbol de dispositivos o ACPI, GICv2 o GICv3,
-  xHCI, NVMe, MSI-X); la Pi 5 por el firmware de la Pi, con pantalla, teclado y ratón por el RP1.
+  xHCI, NVMe, MSI-X); la Pi 5, en la placa, por el firmware de la Pi, con pantalla, teclado y ratón por el RP1.
 - **Controladores fuera del kernel**, como procesos: serie, SD, USB, NVMe, red, sonido (virtio-sound), virtio-gpu.
   También dominios de controladores con Linux para lo que no tiene controlador propio (S35: red y USB prestados).
 - **Escritorio**: compositor Wayland; kit de interfaz al estilo MUI con Material 3 y colores del fondo; un escritorio
@@ -170,8 +194,8 @@ Desde el 2026-11-14 el PC también es plataforma (`docs/diseño/S30-x86.md`, bit
 
 ### Falta
 
-- **Máquinas reales**: la Pi 4 (H6: arranque, red, HDMI, sonido, USB por PCIe), la Pi 5 y un PC de verdad (X9), con
-  los aparatos de cada PC (AHCI, sonido HDA, más tarjetas de red).
+- **Máquinas reales**: lo que falta en la Pi 5 (arriba), la Pi 4 (H6: arranque, red, HDMI, sonido, USB por PCIe) y un
+  PC de verdad (X9), con los aparatos de cada PC (AHCI, sonido HDA, más tarjetas de red).
 - **Lo que quedó de H8**: probarlo todo en máquinas reales (la imagen de `SYS:` firmada y su vuelta atrás ya están, con
   `paq upgrade`, desde DashOS 0.1).
 - **La gráfica compartida en PC** (S34): un dominio con los controladores del fabricante para Intel, AMD y NVIDIA.
