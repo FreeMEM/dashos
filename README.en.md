@@ -11,10 +11,25 @@ x86-64 code as it runs) executes their code, and their system calls go to native
 AmigaOS 4 and Trance in MorphOS. DashOS will also imitate the Amiga chips, so that games and demos that drive the
 hardware directly work too.
 
-The project is in development. The first release, DashOS 0.1 "Hangar" (`CHANGELOG.md`), is a preview for QEMU.
-In QEMU it already boots to the desktop, with the
-Amiga box, the Amiga chips and the Linux box, on ARM and on x86-64; on real machines almost everything is still to be
-tried. What is done and what is missing is listed below.
+The project is in development, and it already works on a real machine: on a **Raspberry Pi 5** it boots to the desktop,
+with keyboard and mouse, and opens Amiga programs. In QEMU the Linux box runs too, on ARM and on x86-64. The first
+release is DashOS 0.1 "Hangar" (`CHANGELOG.md`). What is done and what is missing is listed below.
+
+![DashOS desktop with Firefox, the Shell and HippoPlayer side by side](docs/capturas/portada/escritorio.png)
+
+Three worlds on one desktop: Firefox in the Linux box, the native DashOS Shell, and HippoPlayer, an Amiga program,
+playing a module. Screenshots of DashOS on x86-64, in QEMU, taken on 2026-12-26.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/capturas/portada/lanzador.png" alt="The launcher brings together Amiga, Linux and native programs"><br>The launcher brings together Amiga, Linux and native programs</td>
+<td width="50%"><img src="docs/capturas/portada/claro.png" alt="Files and Settings in light mode: the colours come from the wallpaper"><br>Files and Settings in light mode: the colours come from the wallpaper</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/capturas/portada/forja.png" alt="Forja, the Dash IDE: an Amiga program wearing the system colours"><br>Forja, the Dash IDE: an Amiga program wearing the system colours</td>
+<td width="50%"><img src="docs/capturas/portada/protracker.png" alt="ProTracker 4.1, the Amiga music classic"><br>ProTracker 4.1, the Amiga music classic</td>
+</tr>
+</table>
 
 The design documents and work logs are in Spanish.
 
@@ -30,14 +45,14 @@ citizens next to new native programs.
 ## Who it is for
 
 - People with Amiga programs, games or habits who want to keep using them on a current machine.
-- Amiga programmers: the same [Dash](https://github.com/FreeMEM/FreeMEMLang) program will compile for AmigaOS 3.x
-  (68k) and for DashOS (ARM).
+- Amiga programmers: the same [Dash](https://github.com/FreeMEM/dash) program compiles for AmigaOS 3.x (68k) and for
+  DashOS (ARM and x86-64).
 - Anyone who wants a small system that can be understood as a whole and always responds.
 
 ## What it will have
 
-Everything in this list is decided in the design (`docs/diseño/`). Almost all of it is still to be done: the real
-state is in the next section.
+This list is the whole system, as decided in the design (`docs/diseño/`). Some of it is done and some is not: the
+real state is in the next section.
 
 **Amiga programs**
 
@@ -103,7 +118,7 @@ state is in the next section.
 
 **Machines**
 
-- Raspberry Pi 4 first, the Pi 3 too, and the Pi 5 later.
+- Raspberry Pi 5, the first one it has booted on, and also the Pi 4 and the Pi 3.
 - x86-64 PCs (since 2026-11-14): desktops and laptops, booting through UEFI from a USB stick. The 68k JIT for x86 is
   [RelevoJIT](https://github.com/FreeMEM/RelevoJIT), a separate project.
 - Other ARM computers that boot through UEFI, with lower priority: boards, ARM laptops and Apple Silicon Macs.
@@ -114,8 +129,16 @@ under 128 MB of memory at idle, and 60 frames per second moving windows with all
 
 ## State
 
-Almost everything has only been tried in QEMU: `raspi4b` and `virt` on ARM, `q35` on PC. For real machines, the Pi 5
-image (`docs/PI5_PRIMER_ARRANQUE.md`) and the PC USB stick are ready.
+Most of it is tested in QEMU: `raspi4b` and `virt` on ARM, `q35` on PC. The first real machine is the Raspberry Pi 5,
+since 2026-12-12 (`docs/PI5_PRIMER_ARRANQUE.md` and the log `docs/bitacoras/pi5.md`). For PCs, the USB stick is ready.
+
+### On a real Raspberry Pi 5
+
+- It boots with all four cores to the login screen and the whole desktop, with USB keyboard and mouse.
+- The Amiga box runs 68k programs with the JIT, on real big-endian hardware. HippoPlayer and ProTracker
+  open (with the `gpu-pi5` branch, not merged yet).
+- Missing: sound, network (in progress), accelerated graphics (in progress), the Linux box and saving changes, because
+  today everything lives in memory. Windows sometimes flicker.
 
 ### Done on ARM (AArch64)
 
@@ -126,7 +149,7 @@ image (`docs/PI5_PRIMER_ARRANQUE.md`) and the PC USB stick are ready.
 - **Kernel security**: four hardening phases, each closed with an independent audit (`docs/seguridad/`), and hostile
   tests for every fixed bug. Defence against Amiga and Linux malware in the boxes (S28, S29).
 - **Machines**: Raspberry Pi 4 and Pi 3 in QEMU; QEMU `virt` through UEFI (device tree or ACPI, GICv2 or GICv3, xHCI,
-  NVMe, MSI-X); the Pi 5 through the Pi firmware, with screen, keyboard and mouse through the RP1.
+  NVMe, MSI-X); the Pi 5, on the board, through the Pi firmware, with screen, keyboard and mouse through the RP1.
 - **Drivers outside the kernel**, as processes: serial, SD, USB, NVMe, network, sound (virtio-sound), virtio-gpu.
   Also driver domains with Linux for what has no driver of its own (S35: lent network and USB).
 - **Desktop**: Wayland compositor; MUI-style interface kit with Material 3 and colours from the wallpaper; a desktop
@@ -169,8 +192,8 @@ Since 2026-11-14 the PC is a platform too (`docs/diseño/S30-x86.md`, log in `do
 
 ### Missing
 
-- **Real machines**: the Pi 4 (H6: boot, network, HDMI, sound, USB over PCIe), the Pi 5 and a real PC (X9), with each
-  PC's devices (AHCI, HDA sound, more network cards).
+- **Real machines**: what the Pi 5 lacks (above), the Pi 4 (H6: boot, network, HDMI, sound, USB over PCIe) and a real
+  PC (X9), with each PC's devices (AHCI, HDA sound, more network cards).
 - **What is left of H8**: trying everything on real machines (the signed `SYS:` image and going back are done, with
   `paq upgrade`, since DashOS 0.1).
 - **The shared graphics card on PC** (S34): a domain with the vendor drivers for Intel, AMD and NVIDIA.
