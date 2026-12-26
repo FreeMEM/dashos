@@ -2,9 +2,9 @@
 
 [Español](README.md)
 
-DashOS is a new operating system for ARM boards (the Raspberry Pi first) and x86-64 PCs. It is modern inside and
-Amiga outside: its own kernel in Rust, protected memory and all CPU cores, with the layout, ideas and programs of
-AmigaOS.
+DashOS is a new operating system for ARM boards (the Raspberry Pi first) and x86-64 PCs, with PowerPC machines planned
+for later. It is modern inside and Amiga outside: its own kernel in Rust, protected memory and all CPU cores, with the
+layout, ideas and programs of AmigaOS.
 
 AmigaOS 3.x 68k programs run without emulating a whole Amiga. A JIT (a translator that turns 68k code into ARM or
 x86-64 code as it runs) executes their code, and their system calls go to native libraries. It is the idea behind Petunia in
@@ -123,6 +123,9 @@ real state is in the next section.
   [RelevoJIT](https://github.com/FreeMEM/RelevoJIT), a separate project.
 - Other ARM computers that boot through UEFI, with lower priority: boards, ARM laptops and Apple Silicon Macs.
 - Candidates: THEA500 Mini and THEA1200.
+- Later on, the PowerPC machines of the Amiga community: AmigaOne X5000, Mirari, Pegasos II and A1222. There is a plan
+  (`docs/diseño/S40-ppc-anfitrion.md`, in Spanish) but no code yet: ARM and x86-64 come first. This is separate from
+  the PowerPC box, which will run PowerPC programs inside DashOS on ARM.
 
 Measurable goals (`docs/diseño/S0-principios.md`), not measured yet: power-on to desktop in under 5 s on a Pi 4,
 under 128 MB of memory at idle, and 60 frames per second moving windows with all four cores at 100 %.
