@@ -47,6 +47,7 @@ use alloc::{format, vec};
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::UnsafeCell;
 use core::ffi::{CStr, c_char};
+use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use dashos::println;
 use kit::controles::{Boton, Campo, Casilla, Ciclo, Hijo, Interfaz, Lista, Marca as MarcaGrupo, Texto};
@@ -274,7 +275,17 @@ struct Estado {
     /// Lo dicho por la consola de las ventanas en crudo (teclas, botones, puntero): las primeras de cada, para las
     /// pruebas y para depurar.
     dichos_crudo: [u32; 3],
+    /// Lo último copiado de un campo de texto: lo que se pega si no hay portapapeles del sistema.
+    copiado: String,
 }
+
+/// El portapapeles del sistema (`dash_ui_portapapeles`): 0 si no lo hay.
+static LEER_PORTAPAPELES: AtomicUsize = AtomicUsize::new(0);
+static PONER_PORTAPAPELES: AtomicUsize = AtomicUsize::new(0);
+type Leer = unsafe extern "C" fn(*mut c_char, usize) -> usize;
+type Poner = unsafe extern "C" fn(*const c_char, usize);
+/// Lo más que se lee de él para un campo (un campo toma menos).
+const MAX_PORTAPAPELES: usize = 16384;
 
 /// Una zona de dibujo: su número, su ventana, lo que comparte con el kit y el evento que pide pintarla (al verse por
 /// primera vez y con cada tamaño nuevo).
@@ -312,6 +323,7 @@ impl Estado {
             zonas: Vec::new(),
             reloj: None,
             dichos_crudo: [0; 3],
+            copiado: String::new(),
         }
     }
 
@@ -848,6 +860,7 @@ impl Estado {
                             self.pintar(w, false);
                         }
                     }
+                    self.portapapeles(w);
                     self.tras_menus(w);
                 }
             }
@@ -974,6 +987,36 @@ impl Estado {
             i.esquinas = kit::tema::RADIO_VENTANA;
         }
         v.recolocar = true;
+    }
+
+    /// Lo que un campo de texto de la ventana `w` acaba de copiar o quiere pegar (Ctrl con C, X o V): con el
+    /// portapapeles del sistema (`dash_ui_portapapeles`) y, sin él, con el del programa.
+    fn portapapeles(&mut self, w: usize) {
+        let (leer, poner) = (LEER_PORTAPAPELES.load(Relaxed), PONER_PORTAPAPELES.load(Relaxed));
+        let Some(i) = self.ventanas.get_mut(w).and_then(|v| v.interfaz.as_mut()) else { return };
+        if let Some(t) = i.quiere_copiar() {
+            if poner != 0 {
+                let f: Poner = unsafe { core::mem::transmute(poner) };
+                unsafe { f(t.as_ptr() as *const c_char, t.len()) };
+            }
+            self.copiado = t;
+        }
+        if !i.quiere_pegar() {
+            return;
+        }
+        let texto = if leer == 0 {
+            self.copiado.clone()
+        } else {
+            let f: Leer = unsafe { core::mem::transmute(leer) };
+            let mut b = vec![0u8; MAX_PORTAPAPELES];
+            let n = unsafe { f(b.as_mut_ptr() as *mut c_char, b.len()) }.min(b.len());
+            b.truncate(n);
+            // (un corte a mitad de una letra: esa, fuera)
+            String::from_utf8_lossy(&b).trim_end_matches('\u{fffd}').to_string()
+        };
+        if i.pegar(&texto) {
+            self.pintar(w, false);
+        }
     }
 
     fn raton(&mut self, ms: Option<u32>) {
@@ -1845,7 +1888,12 @@ pub unsafe extern "C" fn dash_ui_set_text(obj: i32, t: *const c_char) {
                 "botón" | "menú" => sin_tecla(&sin_codigos(&t)),
                 _ => sin_codigos(&t),
             };
+            let campo = e.clase(w, o) == "campo";
             if let Some(a) = e.arbol(w) {
+                if campo {
+                    // (lo seleccionado era del texto de antes)
+                    a.poner(o, atr::ANCLA, Valor::Int(-1));
+                }
                 a.poner(o, atr::TEXTO, Valor::Texto(t));
             }
             e.ventanas[w].recolocar = true;
@@ -2048,8 +2096,18 @@ pub extern "C" fn dash_ui_set_cursor(obj: i32, pos: i32) {
     let e = est();
     let Some((w, o)) = e.objeto(obj) else { return };
     if let Some(a) = e.arbol(w) {
+        a.poner(o, atr::ANCLA, Valor::Int(-1));
         a.poner(o, atr::CURSOR, Valor::Int(pos.max(0) as i64));
     }
+}
+
+/// El portapapeles del sistema para los campos de texto, si quien enlaza kit-c lo tiene (el escritorio): `leer` copia
+/// su texto UTF-8 en el búfer (como mucho los bytes que se le dicen) y devuelve cuántos; `poner` lo cambia. Sin ellos
+/// (NULL), lo copiado solo se pega dentro del programa.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_portapapeles(leer: Option<Leer>, poner: Option<Poner>) {
+    LEER_PORTAPAPELES.store(leer.map_or(0, |f| f as usize), Relaxed);
+    PONER_PORTAPAPELES.store(poner.map_or(0, |f| f as usize), Relaxed);
 }
 
 /// C4: el temporizador, uno solo: dentro de `ms` milisegundos, `dash_ui_wait_event` da `id`, una vez. Otro lo

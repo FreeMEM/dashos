@@ -8,6 +8,7 @@
 #ifndef KIT_C_H
 #define KIT_C_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* La tabla de llaves: quien lanza el programa (inicio o sesiones) dice qué es cada llave con que nace. dash_llave da
@@ -133,6 +134,9 @@ void dash_ui_set_active(int32_t objeto);
 int32_t dash_ui_active(int32_t ventana);
 int32_t dash_ui_get_cursor(int32_t objeto);
 void dash_ui_set_cursor(int32_t objeto, int32_t pos);
+/* El portapapeles del sistema para copiar, cortar y pegar en los campos de texto (UTF-8): leer copia en bufer como
+   mucho max bytes y devuelve cuántos; poner lo cambia. Sin llamarla, lo copiado solo se pega en el programa. */
+void dash_ui_portapapeles(size_t (*leer)(char *bufer, size_t max), void (*poner)(const char *texto, size_t n));
 /* x86-64: la frecuencia del TSC que el kernel dio al programa (la llama el arranque de Dash) */
 void dash_ui_tsc(uint64_t frecuencia);
 /* El siguiente evento sin esperar: 0 si no hay, -1 si no queda ventana */
