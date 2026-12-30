@@ -162,3 +162,9 @@ dice el manual del 68881 (al par más cercano).
   ARM (`qemu-aarch64`). Con la caja de antes, `ganchos` falla y Tachyon se cierra en x86 con la excepción 11.
 - `cargo test` en `caja/exec`: `ganchos_de_cambio` y `dejar_lista_antes_de_elegir`.
 - Tachyon 0.17.0-beta en la caja de Linux, x86 y ARM: abre y pinta una página local con JavaScript, SVG y marco.
+- Dentro de DashOS (QEMU, 1920x1080), en PC y en ARM, con `tools/guion_caja_x86.py`: Tachyon se abre desde el lanzador,
+  pinta su página de inicio y carga por la red del sistema la misma página de prueba. `ganchos` y `fpu040` acaban "bien".
+- El disco de DashOS no se hacía con un AmigaOS que tuviera nombres en Latin-1 (los `Catalogs/español` de Tachyon):
+  `tools/disco_archivos.py` los pasa a UTF-8 en su copia.
+- Sin arreglar, y no es de esto: el texto subrayado sale en topaz y con huecos, y los botones de la barra de Tachyon, sin
+  dibujo.
