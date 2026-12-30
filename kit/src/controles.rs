@@ -690,6 +690,9 @@ impl Clase for Deslizador {
 /// si tiene texto o el foco. Con `AYUDA` o `ERROR`, una línea de 12 debajo (4 de hueco, 16 de relleno); con un error,
 /// el contorno, la etiqueta, el cursor y esa línea van en el color de error. Intro pone su `CLIC` a sí y a no (como
 /// `MUIA_String_Acknowledge`).
+/// Se selecciona arrastrando, con Mayúsculas y las flechas, con doble clic (una palabra), con triple clic o Ctrl+A
+/// (todo); escribir, borrar o pegar cambia lo seleccionado, y Ctrl+C y Ctrl+X se lo llevan. Un texto más largo que el
+/// campo se desplaza para que se vea el cursor (`DESPLAZADO_X`); sin el foco se ve desde el principio.
 pub struct Campo;
 
 /// El contorno de un campo o un desplegable (esquinas de 4) y, si `etiqueta` no está vacía, la etiqueta flotante de
@@ -736,6 +739,134 @@ impl Campo {
 
     fn texto_atr(attrs: &BTreeMap<Atr, Valor>, a: Atr) -> alloc::string::String {
         attrs.get(&a).map(Valor::texto).unwrap_or_default()
+    }
+
+    /// Lo seleccionado, de una letra a otra (sin la última), si hay algo.
+    fn seleccion(attrs: &BTreeMap<Atr, Valor>) -> Option<(usize, usize)> {
+        let (t, c) = Self::partes(attrs);
+        let a = attrs.get(&atr::ANCLA).map_or(-1, Valor::int);
+        if a < 0 {
+            return None;
+        }
+        let a = (a as usize).min(t.chars().count());
+        (a != c).then(|| (a.min(c), a.max(c)))
+    }
+
+    /// El texto seleccionado ("" si no hay nada).
+    fn seleccionado(attrs: &BTreeMap<Atr, Valor>) -> alloc::string::String {
+        Self::seleccion(attrs).map_or_else(Default::default, |(a, b)| texto_de(attrs).chars().skip(a).take(b - a).collect())
+    }
+
+    /// Lo ancho de las `n` primeras letras.
+    fn ancho_hasta(texto: &str, n: usize, ctx: &mut Contexto) -> i32 {
+        let antes: alloc::string::String = texto.chars().take(n).collect();
+        let tam = ctx.tema.letra();
+        ctx.regular.medir(&antes, tam).ancho
+    }
+
+    /// Lo que se desplaza el texto a la izquierda en un sitio de `ancho`, para que se vea el cursor: lo que ya estaba
+    /// desplazado, si vale.
+    fn desplazado(attrs: &BTreeMap<Atr, Valor>, ancho: i32, foco: bool, ctx: &mut Contexto) -> i32 {
+        let (texto, cursor) = Self::partes(attrs);
+        // (2: el cursor, detrás de la última letra)
+        let total = Self::ancho_hasta(&texto, usize::MAX, ctx) + 2;
+        if !foco || total <= ancho {
+            return 0;
+        }
+        let x = Self::ancho_hasta(&texto, cursor, ctx);
+        let d = attrs.get(&atr::DESPLAZADO_X).map_or(0, Valor::int).clamp(0, (total - ancho) as i64) as i32;
+        d.min(x).max(x + 2 - ancho)
+    }
+
+    /// Entre qué letras cae `x`, en píxeles desde el principio del texto.
+    fn letra_en(texto: &str, x: i32, ctx: &mut Contexto) -> usize {
+        let (mut a, mut b) = (0, texto.chars().count());
+        while a < b {
+            let m = (a + b) / 2;
+            // (la mitad de la letra m, a su izquierda: el cursor va detrás de ella)
+            if (Self::ancho_hasta(texto, m, ctx) + Self::ancho_hasta(texto, m + 1, ctx)) / 2 <= x { a = m + 1 } else { b = m }
+        }
+        a
+    }
+
+    /// La palabra (letras y números, o los signos seguidos) donde está la letra `n`.
+    fn palabra(texto: &str, n: usize) -> (usize, usize) {
+        let l: Vec<char> = texto.chars().collect();
+        let Some(k) = l.len().checked_sub(1).map(|u| n.min(u)) else { return (0, 0) };
+        let clase = |c: char| if c.is_alphanumeric() || c == '_' { 0 } else if c.is_whitespace() { 1 } else { 2 };
+        let igual = |i: &usize| clase(l[*i]) == clase(l[k]);
+        let a = (0..=k).rev().take_while(igual).last().unwrap_or(k);
+        let b = (k..l.len()).take_while(igual).last().unwrap_or(k);
+        (a, b + 1)
+    }
+
+    /// Adónde lleva Ctrl con una flecha: al principio de la palabra (`atras`) o detrás de ella, saltando los signos.
+    fn salto(l: &[char], c: usize, atras: bool) -> usize {
+        let es = |c: char| c.is_alphanumeric() || c == '_';
+        let mut c = c;
+        if atras {
+            while c > 0 && !es(l[c - 1]) {
+                c -= 1;
+            }
+            while c > 0 && es(l[c - 1]) {
+                c -= 1;
+            }
+        } else {
+            while c < l.len() && !es(l[c]) {
+                c += 1;
+            }
+            while c < l.len() && es(l[c]) {
+                c += 1;
+            }
+        }
+        c
+    }
+
+    /// Una tecla con sus modificadores (`teclado::MAYUS` amplía lo seleccionado, `teclado::CTRL` va por palabras).
+    fn editar(attrs: &BTreeMap<Atr, Valor>, tecla: crate::teclado::Tecla, mods: u32) -> Vec<(Atr, Valor)> {
+        use crate::teclado::{CTRL, MAYUS, Tecla};
+        let (texto, c) = Self::partes(attrs);
+        let sel = Self::seleccion(attrs);
+        let mut letras: Vec<char> = texto.chars().collect();
+        let n = letras.len();
+        let (mayus, ctrl) = (mods & MAYUS != 0, mods & CTRL != 0);
+        // Lo que se quita (un trozo), lo que se pone en su lugar, o adónde va el cursor.
+        let (quitar, poner, destino) = match tecla {
+            Tecla::Letra(l) => (sel.unwrap_or((c, c)), Some(l), None),
+            Tecla::Retroceso if sel.is_some() || c > 0 => {
+                (sel.unwrap_or_else(|| (if ctrl { Self::salto(&letras, c, true) } else { c - 1 }, c)), None, None)
+            }
+            Tecla::Suprimir if sel.is_some() || c < n => {
+                (sel.unwrap_or_else(|| (c, if ctrl { Self::salto(&letras, c, false) } else { c + 1 })), None, None)
+            }
+            // (con algo seleccionado, una flecha sola va a su punta)
+            Tecla::Izquierda => ((c, c), None, Some(match sel {
+                Some((a, _)) if !mayus && !ctrl => a,
+                _ if ctrl => Self::salto(&letras, c, true),
+                _ => c.saturating_sub(1),
+            })),
+            Tecla::Derecha => ((c, c), None, Some(match sel {
+                Some((_, b)) if !mayus && !ctrl => b,
+                _ if ctrl => Self::salto(&letras, c, false),
+                _ => (c + 1).min(n),
+            })),
+            Tecla::Inicio => ((c, c), None, Some(0)),
+            Tecla::Fin => ((c, c), None, Some(n)),
+            Tecla::Intro => return alloc::vec![(atr::CLIC, Valor::Bool(true)), (atr::CLIC, Valor::Bool(false))],
+            _ => return alloc::vec![(atr::CURSOR, Valor::Int(c as i64))],
+        };
+        if let Some(d) = destino {
+            let ancla = if mayus { sel.map_or(c, |(a, b)| if c == a { b } else { a }) as i64 } else { -1 };
+            return alloc::vec![(atr::ANCLA, Valor::Int(ancla)), (atr::CURSOR, Valor::Int(d as i64))];
+        }
+        let (a, b) = quitar;
+        letras.splice(a..b, poner);
+        let cursor = a + poner.is_some() as usize;
+        alloc::vec![
+            (atr::ANCLA, Valor::Int(-1)),
+            (atr::TEXTO, Valor::Texto(letras.into_iter().collect())),
+            (atr::CURSOR, Valor::Int(cursor as i64)),
+        ]
     }
 
     /// Si reserva la línea de ayuda.
@@ -797,10 +928,23 @@ impl Clase for Campo {
             let me = ctx.regular.medir(&etiqueta, tam);
             ctx.regular.dibujar(l, caja.x + rel, caja.y + (caja.h - me.alto()) / 2 + me.sube, &etiqueta, tam, color_etiqueta);
         }
-        ctx.regular.dibujar(l, caja.x + rel, base, &texto, tam, tinta);
+        l.soltar_recorte();
+        // El texto, desplazado si no cabe y con lo seleccionado en el color del contenedor primario.
+        let x0 = caja.x + rel - Self::desplazado(attrs, caja.w - 2 * rel, e.foco, ctx);
+        let t = ctx.tema;
+        let visible = Rect::new(caja.x + rel - 2, caja.y + grosor, caja.w - 2 * rel + 4, caja.h - 2 * grosor);
+        l.recortar(visible);
+        ctx.regular.dibujar(l, x0, base, &texto, tam, tinta);
         if e.foco {
-            let antes: alloc::string::String = texto.chars().take(cursor).collect();
-            let x = caja.x + rel + ctx.regular.medir(&antes, tam).ancho;
+            if let Some((a, b)) = Self::seleccion(attrs) {
+                let (xa, xb) = (x0 + Self::ancho_hasta(&texto, a, ctx), x0 + Self::ancho_hasta(&texto, b, ctx));
+                let zona = Rect::new(xa, base - m.sube, xb - xa, m.alto());
+                l.rellenar(zona, t.contenedor_primario);
+                l.recortar(zona.cruce(visible));
+                ctx.regular.dibujar(l, x0, base, &texto, tam, t.sobre_contenedor_primario);
+                l.soltar_recorte();
+            }
+            let x = x0 + Self::ancho_hasta(&texto, cursor, ctx);
             l.rellenar(Rect::new(x, base - m.sube, 2, m.alto()), if con_error { t.error } else { t.primario });
         }
         l.soltar_recorte();
@@ -830,36 +974,7 @@ impl Clase for Campo {
     }
 
     fn escribir(&self, attrs: &BTreeMap<Atr, Valor>, tecla: crate::teclado::Tecla) -> Vec<(Atr, Valor)> {
-        use crate::teclado::Tecla;
-        let (texto, c) = Self::partes(attrs);
-        let mut letras: Vec<char> = texto.chars().collect();
-        let n = letras.len();
-        let (nuevo, cursor) = match tecla {
-            Tecla::Letra(l) => {
-                letras.insert(c, l);
-                (Some(letras), c + 1)
-            }
-            Tecla::Retroceso if c > 0 => {
-                letras.remove(c - 1);
-                (Some(letras), c - 1)
-            }
-            Tecla::Suprimir if c < n => {
-                letras.remove(c);
-                (Some(letras), c)
-            }
-            Tecla::Izquierda => (None, c.saturating_sub(1)),
-            Tecla::Derecha => (None, (c + 1).min(n)),
-            Tecla::Inicio => (None, 0),
-            Tecla::Fin => (None, n),
-            Tecla::Intro => return alloc::vec![(atr::CLIC, Valor::Bool(true)), (atr::CLIC, Valor::Bool(false))],
-            _ => (None, c),
-        };
-        let mut out = Vec::new();
-        if let Some(l) = nuevo {
-            out.push((atr::TEXTO, Valor::Texto(l.into_iter().collect())));
-        }
-        out.push((atr::CURSOR, Valor::Int(cursor as i64)));
-        out
+        Self::editar(attrs, tecla, 0)
     }
 }
 
@@ -1463,6 +1578,10 @@ pub struct Interfaz {
     pide_pegar: bool,
     /// Ctrl+C o Ctrl+X en un campo de texto: lo que hay que poner en el portapapeles (lo toma con `quiere_copiar`).
     para_copiar: Option<alloc::string::String>,
+    /// El último toque en un campo de texto (cuál, dónde y a qué hora) y cuántos van seguidos: dos eligen la palabra y
+    /// tres, todo.
+    toque_campo: Option<(Obj, i32, u32)>,
+    toques_campo: u32,
 }
 
 /// Lo más que se pega de una vez en un campo de texto.
@@ -1566,6 +1685,8 @@ impl Interfaz {
             desplazados: BTreeMap::new(),
             pide_pegar: false,
             para_copiar: None,
+            toque_campo: None,
+            toques_campo: 0,
         }
     }
 
@@ -1594,23 +1715,100 @@ impl Interfaz {
             self.aplicar(o, cambios);
             algo = true;
         }
+        self.ver_cursor(o);
         algo
     }
 
-    /// Ctrl con una letra en un campo de texto: copiar, cortar o pegar; las demás, nada (antes se escribían: Ctrl+V
-    /// ponía una "v"). Devuelve `None` si no es para un campo.
+    fn es_campo(&self, o: Obj) -> bool {
+        self.arbol.objeto(o).is_some_and(|ob| ob.clase.nombre() == "campo")
+    }
+
+    /// Desplaza el texto de un campo hasta que se vea su cursor.
+    fn ver_cursor(&mut self, o: Obj) {
+        let (Some(r), Some(obj)) = (self.sitios.get(&o), self.arbol.objeto(o)) else { return };
+        let d = Campo::desplazado(&obj.attrs, r.w - 2 * tema::medidas().campo_relleno, true, &mut self.ctx) as i64;
+        if obj.attrs.get(&atr::DESPLAZADO_X).map_or(0, Valor::int) != d {
+            self.arbol.poner(o, atr::DESPLAZADO_X, Valor::Int(d));
+        }
+    }
+
+    /// El ratón pulsado en un campo de texto (`primera`; `tenia`: ya con el foco) o arrastrado en él: pone el cursor y
+    /// selecciona.
+    fn tocar_campo(&mut self, o: Obj, x: i32, primera: bool, tenia: bool) {
+        let rel = tema::medidas().campo_relleno;
+        let r = self.sitios[&o];
+        let obj = self.arbol.objeto(o).unwrap();
+        let (texto, cursor) = Campo::partes(&obj.attrs);
+        // (sin el foco se veía desde el principio)
+        let d = if primera && !tenia { 0 } else { Campo::desplazado(&obj.attrs, r.w - 2 * rel, true, &mut self.ctx) };
+        let pos = Campo::letra_en(&texto, x - r.x - rel + d, &mut self.ctx);
+        let antes = Campo::seleccion(&obj.attrs);
+        let (ancla, nuevo) = if !primera {
+            if self.toques_campo > 1 {
+                return;
+            }
+            (obj.attrs.get(&atr::ANCLA).map_or(-1, Valor::int), pos)
+        } else {
+            let seguido = matches!((self.toque_campo, self.hora), (Some((u, ux, t)), Some(ms)) if u == o && (ux - x).abs() <= 4 && ms.wrapping_sub(t) <= DOBLE_MS);
+            self.toques_campo = if seguido { self.toques_campo + 1 } else { 1 };
+            self.toque_campo = self.hora.map(|ms| (o, x, ms));
+            if self.toques_campo == 2 {
+                let (a, b) = Campo::palabra(&texto, Campo::letra_en(&texto, x - r.x - rel + d - 4, &mut self.ctx));
+                (a as i64, b)
+            } else if self.toques_campo > 2 {
+                (0, texto.chars().count())
+            } else if self.teclado.modificadores() & crate::teclado::MAYUS != 0 {
+                (antes.map_or(cursor, |(a, b)| if cursor == a { b } else { a }) as i64, pos)
+            } else {
+                (pos as i64, pos)
+            }
+        };
+        self.arbol.poner(o, atr::DESPLAZADO_X, Valor::Int(d as i64));
+        self.arbol.poner(o, atr::ANCLA, Valor::Int(ancla));
+        self.arbol.poner(o, atr::CURSOR, Valor::Int(nuevo as i64));
+        self.ver_cursor(o);
+    }
+
+    /// Si una tecla es Ctrl con la A, la C, la X o la V en un campo de texto: suya, antes que el atajo de un menú.
+    fn es_de_campo(&self, codigo: u32, pulsada: bool) -> bool {
+        let m = self.teclado.modificadores();
+        pulsada
+            && self.menu.is_none()
+            && !self.menus.as_ref().is_some_and(|mn| mn.abierto())
+            && m & crate::teclado::CTRL != 0
+            && m & (crate::teclado::ALT | crate::teclado::ALTGR | crate::teclado::MAYUS) == 0
+            && self.foco.is_some_and(|o| self.es_campo(o) && !desactivado(&self.arbol.objeto(o).unwrap().attrs))
+            && matches!(self.teclado.clone().tecla(codigo, true), Some(crate::teclado::Tecla::Letra('a' | 'c' | 'x' | 'v' | 'A' | 'C' | 'X' | 'V')))
+    }
+
+    /// Ctrl con una letra en un campo de texto: copiar o cortar lo seleccionado (sin nada, todo), pegar o seleccionarlo
+    /// todo; las demás, nada (antes se escribían: Ctrl+V ponía una "v"). Devuelve `None` si no es para un campo.
     fn atajo_de_campo(&mut self, letra: char) -> Option<bool> {
         let o = self.foco?;
         let obj = self.arbol.objeto(o)?;
         if obj.clase.nombre() != "campo" || desactivado(&obj.attrs) {
             return None;
         }
-        let texto = texto_de(&obj.attrs);
+        let sel = Campo::seleccionado(&obj.attrs);
+        let hay = !sel.is_empty();
+        let texto = if hay { sel } else { texto_de(&obj.attrs) };
         match letra.to_ascii_lowercase() {
             'v' => self.pide_pegar = true,
+            'a' => {
+                let n = texto_de(&obj.attrs).chars().count() as i64;
+                self.aplicar(o, alloc::vec![(atr::ANCLA, Valor::Int(0)), (atr::CURSOR, Valor::Int(n))]);
+                self.ver_cursor(o);
+                return Some(true);
+            }
             'c' if !texto.is_empty() => self.para_copiar = Some(texto),
             'x' if !texto.is_empty() => {
                 self.para_copiar = Some(texto);
+                if hay {
+                    let cambios = Campo::editar(&obj.attrs, crate::teclado::Tecla::Suprimir, 0);
+                    self.aplicar(o, cambios);
+                    self.ver_cursor(o);
+                    return Some(true);
+                }
                 self.aplicar(o, alloc::vec![(atr::TEXTO, Valor::Texto(alloc::string::String::new())), (atr::CURSOR, Valor::Int(0))]);
                 return Some(true);
             }
@@ -2187,13 +2385,19 @@ impl Interfaz {
         match (self.pulsado, pulsado) {
             (None, true) => {
                 if let Some(o) = bajo {
+                    let tenia = self.foco == Some(o);
                     self.pulsado = Some(o);
                     self.foco = Some(o);
                     self.foco_teclado = false;
                     self.arbol.poner(o, atr::PULSADO, Valor::Bool(true));
-                    self.arrastre(o, x, y);
+                    if self.es_campo(o) {
+                        self.tocar_campo(o, x, true, tenia);
+                    } else {
+                        self.arrastre(o, x, y);
+                    }
                 }
             }
+            (Some(o), true) if self.es_campo(o) => self.tocar_campo(o, x, false, true),
             (Some(o), true) => self.arrastre(o, x, y),
             (Some(o), false) => {
                 self.pulsado = None;
@@ -2228,7 +2432,7 @@ impl Interfaz {
     /// el foco al siguiente que lo use. Devuelve si hay que dibujar.
     pub fn tecla(&mut self, codigo: u32, pulsada: bool) -> bool {
         // S10: los menús (F10, sus atajos con Ctrl, y lo abierto) antes que el foco.
-        if self.menu.is_none() && let Some(mn) = self.menus.as_mut() {
+        if self.menu.is_none() && !self.es_de_campo(codigo, pulsada) && let Some(mn) = self.menus.as_mut() {
             let r = mn.tecla(codigo, pulsada);
             if let Some(d) = self.de_menus(r) {
                 // La tecla también cuenta para el teclado de la interfaz (mayúsculas, teclas muertas).
@@ -2293,6 +2497,9 @@ impl Interfaz {
             let i = self.foco.and_then(|f| usan.iter().position(|&o| o == f)).map_or(0, |i| if atras { (i + n - 1) % n } else { (i + 1) % n });
             self.foco = Some(usan[i]);
             self.foco_teclado = true;
+            if self.es_campo(usan[i]) {
+                self.arbol.poner(usan[i], atr::ANCLA, Valor::Int(-1));
+            }
             self.mostrar_foco();
             return true;
         }
@@ -2301,13 +2508,17 @@ impl Interfaz {
         if !obj.clase.usa_teclado() || desactivado(&obj.attrs) {
             return false;
         }
-        let cambios = obj.clase.escribir(&obj.attrs, t);
+        let campo = obj.clase.nombre() == "campo";
+        let cambios = if campo { Campo::editar(&obj.attrs, t, self.teclado.modificadores()) } else { obj.clase.escribir(&obj.attrs, t) };
         // Una tecla que hace algo enseña el anillo; otra (una letra en un botón), no.
         let algo = !cambios.is_empty();
         if algo {
             self.foco_teclado = true;
         }
         self.aplicar(o, cambios);
+        if campo {
+            self.ver_cursor(o);
+        }
         if algo {
             self.mostrar_foco();
         }
@@ -3174,7 +3385,7 @@ mod pruebas {
         // Sin foco, pegar no hace nada.
         assert!(!i.pegar("x"));
         let r = i.sitios[&campo];
-        clic(&mut i, (r.x + 20, r.y + 20));
+        clic(&mut i, (r.x + 200, r.y + 20));
         // Ctrl+V (29 y 47): no escribe "v", pide el portapapeles (una vez).
         i.tecla(29, true);
         i.tecla(47, true);
@@ -3200,6 +3411,118 @@ mod pruebas {
         // Pegar de más: se queda en el tope.
         i.pegar(&"ñ".repeat(5000));
         assert_eq!(texto_de(&i.arbol.objeto(campo).unwrap().attrs).chars().count(), 1 + MAX_PEGAR_CAMPO);
+    }
+
+    /// Lo que hay en un campo: el texto, el cursor y lo seleccionado.
+    fn estado_campo(i: &Interfaz, o: Obj) -> (alloc::string::String, usize, alloc::string::String) {
+        let attrs = &i.arbol.objeto(o).unwrap().attrs;
+        let (t, c) = Campo::partes(attrs);
+        (t, c, Campo::seleccionado(attrs))
+    }
+
+    #[test]
+    fn seleccionar_en_un_campo() {
+        let mut a = Arbol::new();
+        let campo = a.crear(Campo, &[(atr::TEXTO, Valor::Texto("https://aminet.net/util".into()))]);
+        let mut i = Interfaz::new(a, Hijo::Columna(vec![Hijo::Obj(campo)]), Tema::CLARO);
+        i.poner_menus(crate::menus::Datos::leer(b"menus 1\nM\tProyecto\nE\t1\tPegar\tCtrl+V\nE\t2\tCopiar\tCtrl+C\n").unwrap());
+        i.colocar(Rect::new(0, 0, 400, 200));
+        let r = i.sitios[&campo];
+        let y = r.y + 28;
+        let en = |i: &mut Interfaz, n: usize| r.x + 16 + Campo::ancho_hasta("https://aminet.net/util", n, &mut i.ctx);
+        let est = |i: &Interfaz| estado_campo(i, campo);
+        let todo = "https://aminet.net/util";
+        // Un clic pone el cursor donde se pulsa; arrastrar selecciona, en los dos sentidos.
+        let (x8, x18) = (en(&mut i, 8), en(&mut i, 18));
+        clic(&mut i, (x8, y));
+        assert_eq!(est(&i), (todo.into(), 8, "".into()));
+        i.raton(x18, y, true);
+        i.raton(x8 + 9, y, true);
+        i.raton(x8, y, true);
+        i.raton(x8, y, false);
+        assert_eq!(est(&i), (todo.into(), 8, "aminet.net".into()));
+        // Ctrl+C va al campo aunque un menú tenga ese atajo, y lo seleccionado sigue.
+        i.tecla(29, true);
+        i.tecla(46, true);
+        assert_eq!(i.quiere_copiar().as_deref(), Some("aminet.net"));
+        assert_eq!(i.elegido_menu(), None);
+        // Ctrl+X se lo lleva; Ctrl+V pide el portapapeles y pega ahí.
+        i.tecla(45, true);
+        assert_eq!(i.quiere_copiar().as_deref(), Some("aminet.net"));
+        assert_eq!(est(&i), ("https:///util".into(), 8, "".into()));
+        i.tecla(47, true);
+        assert!(i.quiere_pegar());
+        i.pegar("aminet.net");
+        assert_eq!(est(&i), (todo.into(), 18, "".into()));
+        // Ctrl+A, todo; pegar encima lo cambia; Ctrl+A y borrar lo vacía.
+        i.tecla(30, true);
+        assert_eq!(est(&i).2, todo);
+        i.pegar("ab cd");
+        assert_eq!(est(&i), ("ab cd".into(), 5, "".into()));
+        // Ctrl y la flecha, una palabra; con Mayúsculas, seleccionándola; una letra la cambia.
+        i.tecla(105, true);
+        assert_eq!(est(&i), ("ab cd".into(), 3, "".into()));
+        i.tecla(42, true);
+        i.tecla(105, true);
+        assert_eq!(est(&i), ("ab cd".into(), 0, "ab ".into()));
+        i.tecla(29, false);
+        i.tecla(106, true);
+        assert_eq!(est(&i).2, "b ");
+        i.tecla(107, true);
+        assert_eq!(est(&i), ("ab cd".into(), 5, "cd".into()));
+        i.tecla(42, false);
+        i.tecla(29, true);
+        i.tecla(30, true);
+        i.tecla(29, false);
+        // Una flecha sola quita lo seleccionado y va a su punta.
+        i.tecla(105, true);
+        assert_eq!(est(&i), ("ab cd".into(), 0, "".into()));
+        i.tecla(42, true);
+        i.tecla(106, true);
+        i.tecla(106, true);
+        i.tecla(42, false);
+        i.tecla(45, true);
+        assert_eq!(est(&i), ("x cd".into(), 1, "".into()));
+        i.tecla(29, true);
+        i.tecla(30, true);
+        i.tecla(29, false);
+        i.tecla(14, true);
+        assert_eq!(est(&i), ("".into(), 0, "".into()));
+    }
+
+    #[test]
+    fn doble_y_triple_clic_y_un_texto_largo_en_un_campo() {
+        let largo = "https://aminet.net/util/arc/un_nombre_muy_largo_que_no_cabe_en_el_campo.lha?x=1";
+        let mut a = Arbol::new();
+        let campo = a.crear(Campo, &[(atr::TEXTO, Valor::Texto(largo.into()))]);
+        let mut i = Interfaz::new(a, Hijo::Columna(vec![Hijo::Obj(campo)]), Tema::CLARO);
+        i.colocar(Rect::new(0, 0, 300, 100));
+        let r = i.sitios[&campo];
+        let y = r.y + 28;
+        let n = largo.chars().count();
+        let x10 = r.x + 16 + Campo::ancho_hasta(largo, 10, &mut i.ctx);
+        // Sin el foco se ve desde el principio, y ahí cae el clic; dos seguidos, la palabra; tres, todo.
+        for (k, sel) in [(0, ""), (1, "aminet"), (2, largo)] {
+            i.raton_hora(x10, y, true, 1000 + k * 200);
+            i.raton_hora(x10, y, false, 1050 + k * 200);
+            assert_eq!(estado_campo(&i, campo).2, sel);
+        }
+        // El cursor está al final: el texto se ha desplazado para que se vea.
+        let d = i.arbol.leer(campo, atr::DESPLAZADO_X).map_or(0, Valor::int) as i32;
+        assert_eq!(d, Campo::ancho_hasta(largo, n, &mut i.ctx) + 2 - (r.w - 32));
+        // Un clic en el borde derecho, con el texto desplazado: la última letra. Inicio: otra vez al principio.
+        clic(&mut i, (r.x + r.w - 17, y));
+        assert_eq!(estado_campo(&i, campo).1, n);
+        i.tecla(102, true);
+        assert_eq!(i.arbol.leer(campo, atr::DESPLAZADO_X), Some(&Valor::Int(0)));
+        // Lo seleccionado se dibuja con el contenedor primario detrás.
+        i.tecla(42, true);
+        i.tecla(107, true);
+        let mut px = vec![0u32; 300 * 100];
+        let mut l = Lienzo::new(&mut px, 300, 100, 300);
+        i.dibujar(&mut l);
+        let c = px.iter().filter(|&&p| p == Tema::CLARO.contenedor_primario).count();
+        assert!(c > 1000, "{c}");
     }
 
     #[test]

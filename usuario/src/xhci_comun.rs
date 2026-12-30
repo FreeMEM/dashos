@@ -98,6 +98,7 @@ const T_ENLACE: u32 = 6;
 const T_PEDIR_RANURA: u32 = 9;
 const T_DIRECCION: u32 = 11;
 const T_CONFIGURAR_EP: u32 = 12;
+const T_EVALUAR: u32 = 13;
 const T_ORDEN_VACIA: u32 = 23;
 const T_NOOP: u32 = 8;
 const T_DESACTIVAR_RANURA: u32 = 10;
@@ -126,6 +127,14 @@ fn escribir(off: usize, v: u32) {
 }
 
 /// Espera a que se cumpla `cond`, como mucho `ms` milisegundos (girando: solo al arrancar).
+/// Del núcleo DWC3 (referencia pública UG1087): su identificador y su control global, con el reinicio del núcleo.
+const DWC3_GSNPSID: usize = 0xC120;
+const DWC3_GCTL: usize = 0xC110;
+const DWC3_CORESOFTRESET: u32 = 1 << 11;
+/// Los registros globales que deja el firmware y que se conservan en el reinicio del núcleo (UG1087): GSBUSCFG0 y 1,
+/// GUCTL, GUSB2PHYCFG, GUSB3PIPECTL y GFLADJ.
+const DWC3_CONSERVAR: [usize; 6] = [0xC100, 0xC104, 0xC12C, 0xC200, 0xC2C0, 0xC630];
+
 fn esperar(ms: u64, cond: impl Fn() -> bool) -> bool {
     let fin = dashos::ahora_us() + ms * 1000;
     while dashos::ahora_us() < fin {
@@ -453,9 +462,33 @@ fn principal() -> u64 {
     }
     // Parar (por si el firmware lo dejó en marcha) y reiniciar (4.2).
     escribir(op + USBCMD, leer(op + USBCMD) & !CMD_RUN);
-    if !esperar(20, || leer(op + USBSTS) & STS_HCH != 0) {
-        decir!("MAL: no se para (USBSTS {:#x})", leer(op + USBSTS));
-        return 2;
+    if !esperar(200, || leer(op + USBSTS) & STS_HCH != 0) {
+        // En la Pi 5 el firmware deja el xHCI del RP1 en marcha y no se para (visto en la placa, USBSTS 0x18). Si es un
+        // DWC3 de Synopsys (GSNPSID en 0xC120 empieza por "U3", 0x5533), su reinicio del núcleo: el bit 11 de GCTL
+        // (0xC110), puesto y quitado (referencia de registros pública de AMD-Xilinx, UG1087). Deja el xHCI parado.
+        let snps = leer(DWC3_GSNPSID);
+        if snps >> 16 != 0x5533 {
+            decir!("MAL: no se para (USBSTS {:#x})", leer(op + USBSTS));
+            return 2;
+        }
+        decir!("no se para en 200 ms (USBSTS {:#x}): reinicio del núcleo DWC3 ({:#x})", leer(op + USBSTS), snps);
+        // Lo que puso el firmware en el bus y en los PHY se guarda y se repone después, por si el reinicio lo borra.
+        let guardado = DWC3_CONSERVAR.map(|o| leer(o));
+        escribir(DWC3_GCTL, leer(DWC3_GCTL) | DWC3_CORESOFTRESET);
+        esperar(20, || false);
+        // Y en modo anfitrión: PRTCAPDIR (bits 13:12) = 01 (UG1087), por si el reinicio lo cambió.
+        escribir(DWC3_GCTL, (leer(DWC3_GCTL) & !DWC3_CORESOFTRESET & !(3 << 12)) | (1 << 12));
+        esperar(100, || false);
+        for (o, v) in DWC3_CONSERVAR.iter().zip(guardado) {
+            if leer(*o) != v {
+                decir!("DWC3: {:#x} pasó de {:#x} a {:#x} con el reinicio: se repone", o, v, leer(*o));
+                escribir(*o, v);
+            }
+        }
+        if !esperar(200, || leer(op + USBSTS) & STS_HCH != 0) {
+            decir!("MAL: no se para ni tras reiniciar el DWC3 (USBSTS {:#x}, GCTL {:#x})", leer(op + USBSTS), leer(DWC3_GCTL));
+            return 2;
+        }
     }
     escribir(op + USBCMD, CMD_HCRST);
     if !esperar(1000, || leer(op + USBCMD) & CMD_HCRST == 0 && leer(op + USBSTS) & STS_CNR == 0) {
@@ -574,6 +607,8 @@ fn principal() -> u64 {
             continue;
         }
         escribir(reg, (leer(reg) & !PORT_RW1C) | PORT_PRC);
+        // Recuperación tras el reinicio (USB 2.0, 7.1.7.3: 10 ms antes de darle dirección).
+        dashos::dormir_us(10_000);
         let velocidad_p = (leer(reg) >> 10) & 0xf;
         match configurar(&mut x, p as u32, velocidad_p, n, 0, None) {
             Some(r) => {
@@ -827,9 +862,11 @@ fn concentrador(x: &mut Xhci, p: u32, k: usize, tt: Option<(u32, u32)>, lista: &
     }
     dashos::dormir_us(espera.max(20) * 1000);
     for i in 1..=puertos.min(15) {
-        if *n >= max {
+        // El primer sitio libre (al arrancar, la lista va seguida y es `*n`; con un concentrador enchufado en marcha,
+        // puede haber huecos).
+        let Some(libre) = (0..max.min(MAX_RANURAS)).find(|&j| lista[j].is_none()) else {
             break;
-        }
+        };
         // GET_STATUS del puerto: estado (bit 0 conectado, 1 activo, 9 baja velocidad, 10 alta) y cambios.
         let estado = |x: &mut Xhci, h: &mut Ranura| -> Option<(u16, u16)> {
             x.control(h, k, [0xA3, 0, 0, 0, i as u8, 0, 4, 0], 4)?;
@@ -862,14 +899,14 @@ fn concentrador(x: &mut Xhci, p: u32, k: usize, tt: Option<(u32, u32)>, lista: &
         // Un aparato lento detrás de un concentrador de alta velocidad va por su traductor.
         let tt_hijo = if h.velocidad == 3 && velocidad < 3 { Some((h.id, i)) } else { tt };
         let ruta = h.ruta | i << (4 * salto);
-        match configurar(x, p, velocidad, *n, ruta, tt_hijo) {
+        match configurar(x, p, velocidad, libre, ruta, tt_hijo) {
             Some(mut r) => {
                 r.padre = Some((k, i));
-                lista[*n] = Some(r);
-                *n += 1;
+                lista[libre] = Some(r);
+                *n = (*n).max(libre + 1);
                 if r.hub && salto < 4 {
                     decir!("puerto {} ruta {:x}: ranura {}, concentrador, {}", p, ruta, r.id, Aparato(&r));
-                    concentrador(x, p, *n - 1, tt_hijo, lista, n, max);
+                    concentrador(x, p, libre, tt_hijo, lista, n, max);
                 } else {
                     decir!("puerto {} ruta {:x}: ranura {}, {}, {}", p, ruta, r.id, que_es(&r), Aparato(&r));
                 }
@@ -884,14 +921,36 @@ fn concentrador(x: &mut Xhci, p: u32, k: usize, tt: Option<(u32, u32)>, lista: &
 /// de interrupción y pide el primer informe (4.3.2 a 4.3.5). `k` es su sitio en la memoria.
 /// `ruta` es la cadena de ruta (4 bits por salto de concentrador, 4.3.3; 0 en un puerto raíz) y `tt`, el traductor
 /// de un aparato de baja o plena velocidad detrás de un concentrador de alta (ranura y puerto del concentrador).
+/// Pide una ranura y configura el aparato en ella. Si algo falla, suelta la ranura: si no, cada intento gasta una y al
+/// final no quedan (visto en la Pi 5: "pedir ranura: código 9"). Si al darle dirección da error de transacción (4),
+/// se prueba otra vez tras 50 ms.
 fn configurar(x: &mut Xhci, p: u32, velocidad: u32, k: usize, ruta: u32, tt: Option<(u32, u32)>) -> Option<Ranura> {
-    x.paso = "pedir ranura";
-    x.codigo = 0;
-    let (codigo, id) = x.orden(0, T_PEDIR_RANURA << 10)?;
-    // El número lo da el controlador: fuera de las ranuras que se le dieron, escribiría fuera de la tabla (S7).
-    if codigo != 1 || id == 0 || id as usize > MAX_RANURAS {
-        return None;
+    for intento in 0..2 {
+        x.paso = "pedir ranura";
+        x.codigo = 0;
+        let (codigo, id) = x.orden(0, T_PEDIR_RANURA << 10)?;
+        // El número lo da el controlador: fuera de las ranuras que se le dieron, escribiría fuera de la tabla (S7).
+        if codigo != 1 || id == 0 || id as usize > MAX_RANURAS {
+            x.codigo = codigo;
+            return None;
+        }
+        if let Some(r) = configurar_en(x, id, p, velocidad, k, ruta, tt) {
+            return Some(r);
+        }
+        let (paso, codigo) = (x.paso, x.codigo);
+        let _ = x.orden(0, (T_DESACTIVAR_RANURA << 10) | (id << 24));
+        x.poner64(M_DCBAA + 8 * id as usize, 0);
+        (x.paso, x.codigo) = (paso, codigo);
+        if !(intento == 0 && paso == "dar dirección" && codigo == 4) {
+            break;
+        }
+        decir!("puerto {}: error de transacción al darle dirección: otra vez", p);
+        dashos::dormir_us(50_000);
     }
+    None
+}
+
+fn configurar_en(x: &mut Xhci, id: u32, p: u32, velocidad: u32, k: usize, ruta: u32, tt: Option<(u32, u32)>) -> Option<Ranura> {
     let base = base_ranura(k);
     let bus = x.bus;
     // La tabla de contextos apunta a su contexto de salida.
@@ -921,6 +980,7 @@ fn configurar(x: &mut Xhci, p: u32, velocidad: u32, k: usize, ruta: u32, tt: Opt
     x.paso = "dar dirección";
     let (codigo, _) = x.orden(bus + e as u64, (T_DIRECCION << 10) | (id << 24))?;
     if codigo != 1 {
+        x.codigo = codigo;
         return None;
     }
     let mut r = Ranura {
@@ -947,6 +1007,28 @@ fn configurar(x: &mut Xhci, p: u32, velocidad: u32, k: usize, ruta: u32, tt: Opt
     };
     // SAFETY: solo lo toca el hilo principal (el del préstamo no lo mira).
     r.aparato = SIGUIENTE_APARATO.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    // Uno de plena velocidad puede tener el punto 0 de 8, 16, 32 o 64 bytes (USB 2.0, 9.6.1): se piden los 8 primeros
+    // del descriptor, que bastan con cualquiera, y si no es 8 se le dice al controlador con "evaluar contexto" (4.6.7:
+    // solo mira el tamaño del punto 0). Si no, el aparato manda paquetes más largos de lo esperado (en la Pi 5, el
+    // teclado del usuario: "descriptor de aparato: código 3", balbuceo).
+    if velocidad == 1 {
+        x.paso = "tamaño del punto 0";
+        x.control(&mut r, k, [0x80, 6, 0, 1, 0, 0, 8, 0], 8)?;
+        let m = x.datos(k, 8)[7] as u32;
+        if m != mps0 && matches!(m, 16 | 32 | 64) {
+            for i in (0..33 * c).step_by(4) {
+                x.poner32(e + i, 0);
+            }
+            x.poner32(e + 4, 0b10);
+            x.poner32(e + 2 * c + 4, (3 << 1) | (4 << 3) | (m << 16));
+            x.paso = "evaluar contexto";
+            let (codigo, _) = x.orden(bus + e as u64, (T_EVALUAR << 10) | (id << 24))?;
+            if codigo != 1 {
+                x.codigo = codigo;
+                return None;
+            }
+        }
+    }
     // Descriptor de aparato (18) y de configuración (9 y después entero).
     x.paso = "descriptor de aparato";
     x.control(&mut r, k, [0x80, 6, 0, 1, 0, 0, 18, 0], 18)?;
@@ -1742,7 +1824,8 @@ fn reenumerar(x: &mut Xhci, op: usize, lista: &mut [Option<Ranura>; MAX_RANURAS]
 }
 
 /// Un cambio en un puerto raíz (4.19.2): lo que se desenchufó se quita (si estaba prestado, el dominio lo pierde) y lo
-/// que se enchufa en un puerto vacío se configura (y se ofrece). Un concentrador enchufado en marcha no se recorre.
+/// que se enchufa en un puerto vacío se configura (y se ofrece). Un concentrador enchufado en marcha se recorre como al
+/// arrancar (en la Pi 5, el teclado y el ratón del usuario van detrás de uno).
 fn puerto_cambia(x: &mut Xhci, op: usize, pm: &mut Prestamos, lista: &mut [Option<Ranura>; MAX_RANURAS], puerto: u32, max: usize) {
     if puerto == 0 {
         return;
@@ -1776,15 +1859,26 @@ fn puerto_cambia(x: &mut Xhci, op: usize, pm: &mut Prestamos, lista: &mut [Optio
             return;
         }
         escribir(reg, (leer(reg) & !PORT_RW1C) | PORT_PRC);
+        dashos::dormir_us(10_000);
         let velocidad = (leer(reg) >> 10) & 0xf;
         match configurar(x, puerto, velocidad, k, 0, None) {
             Some(r) => {
                 lista[k] = Some(r);
                 decir!("puerto {}: se enchufa: ranura {}, {}, {}", puerto, r.id, que_es(&r), Aparato(&r));
-                if r.hub {
-                    decir!("puerto {}: un concentrador enchufado en marcha: sus puertos no se miran", puerto);
-                }
                 ofrecer(pm, &r);
+                if r.hub {
+                    // Sus puertos, como al arrancar; lo que cuelgue de él se ofrece igual.
+                    let antes = lista.map(|r| r.is_some());
+                    let mut n = 0;
+                    concentrador(x, puerto, k, None, lista, &mut n, max);
+                    for j in 0..MAX_RANURAS {
+                        if !antes[j]
+                            && let Some(h) = lista[j]
+                        {
+                            ofrecer(pm, &h);
+                        }
+                    }
+                }
             }
             None => decir!("puerto {}: se enchufa algo que no se pudo configurar (en {}: código {})", puerto, x.paso, x.codigo),
         }

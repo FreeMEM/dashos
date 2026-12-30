@@ -112,6 +112,8 @@ pub fn interrupcion(intid: u32) -> bool {
     }
     programar(PERIODO.load(Ordering::Relaxed));
     crate::planificador::marcar_reloj();
+    #[cfg(feature = "banco")]
+    crate::banco::tic();
     if crate::temporizadores::tic() {
         crate::interrupciones::despertar_repartidor();
     }
