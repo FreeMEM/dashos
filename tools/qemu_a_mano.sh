@@ -20,10 +20,10 @@ if [ -n "${PRUEBAS:-}" ]; then
     make virt target/nvme.img
     NUCLEO=$(realpath target/kernel8-virt.img)
 else
-    make virt-uso target/nvme.img
+    [ -n "${SIN_COMPILAR:-}" ] || make virt-uso target/nvme.img
     NUCLEO=$(realpath target/kernel8-virt-uso.img)
 fi
-(cd ../uefi && DASHOS_PANTALLA="$PANTALLA" DASHOS_NUCLEO="$NUCLEO" cargo build --release)
+[ -n "${SIN_COMPILAR:-}" ] || (cd ../uefi && DASHOS_PANTALLA="$PANTALLA" DASHOS_NUCLEO="$NUCLEO" cargo build --release)
 D=target/a-mano
 rm -rf "$D"
 mkdir -p "$D/arranque/EFI/BOOT"
