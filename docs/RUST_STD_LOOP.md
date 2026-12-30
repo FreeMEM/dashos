@@ -231,8 +231,13 @@ hacer sobre eso sin `fork`; las tuberías entre procesos son la parte cara. Va a
 - `guion-desplegable` ya está en main (PR #215).
 - Parada por orden del usuario (todo salvo dashos-gpu). R7 sin empezar.
 - Última vuelta de `arranque-x86` en rust-std con main y `ficheros-reinicio` unidos: todas las líneas y la comprobación del
-  disco bien ("tras reiniciar, Escrito/hola.txt sigue: bien"), pero sale 2 por el análisis del sonido: huecos en las
-  primeras ventanas de los dos tonos, 986 chasquidos y el tono de 1 kHz no acaba antes que el de 600 Hz. La vuelta anterior
-  falló porque `tono-b` no abrió el flujo. Las dos apuntan a un servicio de sonido que arranca tarde; queda por ver si el
-  reintento de `tono-b` lo empeora (empieza más tarde) o si el PC iba cargado. Por eso `ficheros-reinicio` queda subida,
-  sin PR.
+  disco bien ("tras reiniciar, Escrito/hola.txt sigue: bien"), pero salió 2 por el análisis del sonido.
+
+### 2026-12-31: el sonido también era la prueba
+
+- El WAV de QEMU lleva los dos arranques seguidos, y el segundo vuelve a tocar los tonos. `tools/sonido_wav.py` los
+  mezclaba con los del primero: de ahí los huecos, los chasquidos y que el tono de 1 kHz "no acabara antes". No era el
+  servicio de sonido, ni el reintento de `tono-b`, ni la carga del PC. Ahora solo mira los del primer arranque.
+- Con KVM salió otro choque entre pruebas: `ficheros` llena el disco a propósito cuando `pide` pide comprobarlo, y daba -11.
+  El comprobador empieza ahora otra vez si el servicio le suelta el disco por falta de sitio.
+- Las dos cosas, en `ficheros-reinicio`, unida aquí.
