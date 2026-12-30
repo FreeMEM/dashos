@@ -94,6 +94,8 @@ pub mod atr {
     pub const ELASTICO: Atr = 32;
     /// S55: en qué ejes se desplaza un grupo con desplazamiento: 1 a lo alto (de serie), 2 a lo ancho, 3 los dos.
     pub const EJES: Atr = 33;
+    /// Un campo de texto: el otro extremo de lo seleccionado, que va de aquí a `CURSOR` (-1 o igual que él: nada).
+    pub const ANCLA: Atr = 34;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -117,9 +117,14 @@ pub fn usb_pi5(d: &Dtb) -> Option<crate::rp1::Resultado> {
             datos.salida = Some((pci, d.traducir(&pcie, cpu), tam));
         }
     });
+    let mut n = 0;
     entradas("dma-ranges", &mut |_, pci, cpu, tam| {
         if cpu == 0 && datos.entrada.is_none() {
             datos.entrada = Some((pci, cpu, tam));
+        }
+        if n < datos.entradas.len() {
+            datos.entradas[n] = Some((pci, cpu, tam));
+            n += 1;
         }
     });
     // El nodo `rp1`: `ranges` = (dirección del RP1, 2 celdas; PCI, 3 celdas; tamaño, 2 celdas).
