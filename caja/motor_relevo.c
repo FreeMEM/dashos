@@ -235,7 +235,9 @@ int motor_iniciar(void)
     cfg.code_memory = MOTOR_JIT ? &codigo : 0;
     cfg.memory = 0;
     cfg.memory_size = 0x100000000ULL - RELEVO_PAGE_SIZE;   /* todo lo que se puede ver; solo lo que se mapea vale */
-    cfg.options = RELEVO_OPT_EXIT_ON_PC_ZERO | RELEVO_OPT_BASE_ZERO;
+    /* FPSP: la FPU hace también lo que un 68040 deja al software (FINTRZ, FMOVECR, FSIN...), que en un Amiga resuelve
+       68040.library y en la caja no hay quien. Lo usan los programas para 68020 con 68881 (Tachyon, Titán Kaizark). */
+    cfg.options = RELEVO_OPT_EXIT_ON_PC_ZERO | RELEVO_OPT_BASE_ZERO | RELEVO_OPT_FPSP;
     cfg.host.read = anfitrion_leer;
     cfg.host.write = anfitrion_escribir;
     cfg.host.line_a = linea_a;

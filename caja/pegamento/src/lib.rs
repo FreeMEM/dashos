@@ -298,6 +298,8 @@ struct Caja {
     por_forzar: Vec<u32>,
     dormidas: Vec<(u32, u64)>,
     inicio_turno: u64,
+    /// Corre el gancho de un cambio de tarea (`multitarea::gancho`): no se atiende a nadie más.
+    en_gancho: bool,
     cambios: u32,
     tareas_acabadas: u32,
     aparcadas: u32,
@@ -695,6 +697,7 @@ pub unsafe extern "C" fn caja_rust_arrancar(
         por_forzar: Vec::new(),
         dormidas: Vec::new(),
         inicio_turno: 0,
+        en_gancho: false,
         cambios: 0,
         tareas_acabadas: 0,
         aparcadas: 0,
@@ -945,6 +948,16 @@ fn comprobar_servicio(fs: &mut Fs) -> String {
             String::from("MAL: el servicio deja escribir en SYS:")
         }
     }
+}
+
+/// La pila del sistema (la de las excepciones, las interrupciones y los ganchos de cambio de tarea), en ExecBase:
+/// `SysStkLower` y `SysStkUpper`. Antes de `caja_poner_trampa`, que hace la foto de ExecBase.
+#[unsafe(no_mangle)]
+pub extern "C" fn caja_poner_pila_sistema(bajo: u32, alto: u32) {
+    let Some(c) = caja() else { return };
+    let b = c.ex.base();
+    let _ = c.ex.mem.escribir32(b + caja_exec::estructuras::execbase::SYSSTKLOWER, bajo);
+    let _ = c.ex.mem.escribir32(b + caja_exec::estructuras::execbase::SYSSTKUPPER, alto);
 }
 
 /// El `tc_TrapCode` por defecto: en `ExecBase->TaskTrapCode` y en cada proceso nuevo de la caja.
@@ -1685,6 +1698,8 @@ const MODO_DE_QUIEN_LLAMA: i32 = 0;
 const MODO_USUARIO: i32 = 1;
 /// En modo supervisor, con su pila, hasta un RTE (`Supervisor` de exec).
 const MODO_SUPERVISOR: i32 = 2;
+/// En modo supervisor, con su pila y las interrupciones cerradas, hasta un RTS (`tc_Switch` y `tc_Launch`).
+const MODO_GANCHO: i32 = 3;
 
 /// Como `ejecutar_68k`, en el modo `modo`.
 fn ejecutar_68k_en(dir: u32, regs: &Registros, modo: i32) -> Result<Registros, i32> {
@@ -1710,6 +1725,9 @@ fn ejecutar_68k_en(dir: u32, regs: &Registros, modo: i32) -> Result<Registros, i
 fn entregar_excepciones(a7: u32) -> bool {
     for _ in 0..4 {
         let Some(c) = caja() else { return true };
+        if c.en_gancho {
+            return true;
+        }
         let t = c.ex.tarea_actual();
         let (senales, codigo, datos) = match c.ex.tomar_excepcion() {
             Ok(Some(x)) => x,
@@ -2015,6 +2033,9 @@ fn forzar_cierre(c: &mut Caja, t: u32) {
 
 /// Atiende al compositor: sus eventos pasan a mensajes IDCMP y lo dibujado se manda; y a timer.device.
 fn atender(c: &mut Caja) {
+    if c.en_gancho {
+        return;
+    }
     ATENDIDO.store(plataforma::ahora_us(), core::sync::atomic::Ordering::Relaxed);
     revisar_temporizador(c);
     if c.sonido.activo() {
@@ -2137,6 +2158,8 @@ fn esperar(c: &mut Caja, t: u32) -> Espera {
 /// Quien la llama no puede usar después su referencia de `caja()`: pide otra.
 fn dormir(tics: u32, a7: u32) -> bool {
     let hasta = plataforma::ahora_us() + tics.min(50 * 3600) as u64 * 20_000;
+    let Some(c) = caja() else { return true };
+    let (t, ganchos) = (c.ex.tarea_actual(), multitarea::con_ganchos_en_el_sitio(c));
     loop {
         if let Some(c) = caja() {
             atender(c);
@@ -2148,7 +2171,14 @@ fn dormir(tics: u32, a7: u32) -> bool {
         if ahora >= hasta {
             return true;
         }
+        // (Los ganchos, en cada vuelta: lo de arriba corre con la tarea en marcha.)
+        if ganchos && !multitarea::gancho(t, caja_exec::Cambio::Deja, a7) {
+            return false;
+        }
         plataforma::dormir_us((hasta - ahora).min(10_000));
+        if ganchos && !multitarea::gancho(t, caja_exec::Cambio::Coge, a7) {
+            return false;
+        }
     }
 }
 
@@ -2278,6 +2308,9 @@ impl caja_intuition::Puente for PuenteCaja {
 /// reproductor a su ritmo, el fin de una vuelta de un sonido), con la pila `a7` (debajo de lo de la tarea, como una
 /// interrupción). Como mucho 64 ganchos seguidos. `false` si el programa acabó dentro de uno.
 fn sonar(a7: u32) -> bool {
+    if caja().is_some_and(|c| c.en_gancho) {
+        return true;
+    }
     // M6: lo que piden los chips del modo mixto (los CIA, Paula...), hacia el programa (`chips.rs`).
     if !chips::atender(a7) {
         return false;
@@ -2303,6 +2336,9 @@ fn sonar(a7: u32) -> bool {
 }
 
 fn atender_boopsi(a7: u32) -> bool {
+    if caja().is_some_and(|c| c.en_gancho) {
+        return true;
+    }
     if !cadena_entrada(a7) {
         return false;
     }
@@ -2632,10 +2668,7 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
         if multitarea::se_puede_cambiar() && !multitarea::tiene_nivel(t) {
             multitarea::quitar_tarea(c, t, false);
             recoger_avisos(c);
-            return match multitarea::siguiente(r, None) {
-                multitarea::Siguiente::Lista => C_SEGUIR,
-                multitarea::Siguiente::Plazo => plazo_acabado(),
-            };
+            return tras_siguiente(multitarea::siguiente(r, None));
         }
         di("una tarea acaba dentro de una llamada anidada suya o en modo supervisor: se acaba el programa");
         return C_ACABAR;
@@ -2702,7 +2735,7 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
     if aviso::tomar_pedido() {
         c.ex.pedir_soltar();
     }
-    let mut a = if c.ex.soltar_pendiente() && (5..=lvo::ENTRADAS).contains(&n) {
+    let mut a = if c.ex.soltar_pendiente() && !c.en_gancho && (5..=lvo::ENTRADAS).contains(&n) {
         c.ex.empezar_a_soltar(n, r)
     } else {
         primera(c, n, r)
@@ -2755,76 +2788,86 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
             }
             Fin::Bloquear if multitarea::puede_ceder(c) => {
                 // Se para con su llamada por repetir y corre otra (`multitarea.rs`).
-                if !multitarea::guardar(c, t, antes, caja_exec::Modo::Repetir(n)) {
+                if !multitarea::guardar(t, antes, caja_exec::Modo::Repetir(n), antes.a[7]) {
                     return C_ACABAR;
                 }
+                let Some(c) = caja() else { return C_RECHAZADA };
                 if c.ex.excepcion_en_espera(t) {
                     let _ = c.ex.despertar(t);
                 }
                 recoger_avisos(c);
-                return match multitarea::siguiente(r, Some((t, antes.a[7]))) {
-                    multitarea::Siguiente::Lista => C_SEGUIR,
-                    multitarea::Siguiente::Plazo => plazo_acabado(),
-                };
+                return tras_siguiente(multitarea::siguiente(r, Some((t, antes.a[7]))));
             }
-            Fin::Bloquear => match esperar(c, t) {
-                Espera::Lista => {
-                    // Exec sabe que es la repetición: la misma llamada con los mismos registros.
-                    *r = antes;
-                    a = primera(c, n, r);
-                    continue;
+            Fin::Bloquear => {
+                // Espera en el sitio, sin otra que corra; sus ganchos, como si cambiara (en el Amiga corre el sistema).
+                let ganchos = multitarea::con_ganchos_en_el_sitio(c);
+                if ganchos && !multitarea::gancho(t, caja_exec::Cambio::Deja, antes.a[7]) {
+                    return C_ACABAR;
                 }
-                Espera::Boopsi => {
-                    // Un clic en un gadget BOOPSI (su clase puede ser de 68k): se atiende y la espera se repite.
-                    if !atender_boopsi(antes.a[7]) {
-                        return C_ACABAR;
+                let Some(c) = caja() else { return C_RECHAZADA };
+                let e = esperar(c, t);
+                if ganchos && !matches!(e, Espera::Plazo) && !multitarea::gancho(t, caja_exec::Cambio::Coge, antes.a[7]) {
+                    return C_ACABAR;
+                }
+                let Some(c) = caja() else { return C_RECHAZADA };
+                match e {
+                    Espera::Lista => {
+                        // Exec sabe que es la repetición: la misma llamada con los mismos registros.
+                        *r = antes;
+                        a = primera(c, n, r);
+                        continue;
                     }
-                    let Some(c) = caja() else { return C_RECHAZADA };
-                    *r = antes;
-                    a = primera(c, n, r);
-                    continue;
-                }
-                Espera::Sonido => {
-                    if !sonar(antes.a[7]) {
-                        return C_ACABAR;
+                    Espera::Boopsi => {
+                        // Un clic en un gadget BOOPSI (su clase puede ser de 68k): se atiende y la espera se repite.
+                        if !atender_boopsi(antes.a[7]) {
+                            return C_ACABAR;
+                        }
+                        let Some(c) = caja() else { return C_RECHAZADA };
+                        *r = antes;
+                        a = primera(c, n, r);
+                        continue;
                     }
-                    let Some(c) = caja() else { return C_RECHAZADA };
-                    *r = antes;
-                    a = primera(c, n, r);
-                    continue;
-                }
-                Espera::Excepcion => {
-                    if !entregar_excepciones(antes.a[7]) {
-                        return C_ACABAR;
+                    Espera::Sonido => {
+                        if !sonar(antes.a[7]) {
+                            return C_ACABAR;
+                        }
+                        let Some(c) = caja() else { return C_RECHAZADA };
+                        *r = antes;
+                        a = primera(c, n, r);
+                        continue;
                     }
-                    let Some(c) = caja() else { return C_RECHAZADA };
-                    *r = antes;
-                    a = primera(c, n, r);
-                    continue;
+                    Espera::Excepcion => {
+                        if !entregar_excepciones(antes.a[7]) {
+                            return C_ACABAR;
+                        }
+                        let Some(c) = caja() else { return C_RECHAZADA };
+                        *r = antes;
+                        a = primera(c, n, r);
+                        continue;
+                    }
+                    Espera::Plazo => {
+                        di(&format!(
+                            "la tarea lleva {} s esperando sin que llegue nada: se corta",
+                            ESPERA_MAXIMA_US / 1_000_000
+                        ));
+                        res = C_ACABAR;
+                    }
                 }
-                Espera::Plazo => {
-                    di(&format!(
-                        "la tarea lleva {} s esperando sin que llegue nada: se corta",
-                        ESPERA_MAXIMA_US / 1_000_000
-                    ));
-                    res = C_ACABAR;
-                }
-            },
+            }
             Fin::Terminar => res = C_ACABAR,
             Fin::Dormir(tics) if multitarea::puede_ceder(c) => {
                 // Duerme aparcada hasta su hora y corre otra (`multitarea.rs`).
                 let hasta = plataforma::ahora_us() + tics.min(50 * 3600) as u64 * 20_000;
-                if !multitarea::guardar(c, t, *r, caja_exec::Modo::Volver) {
-                    return C_ACABAR;
-                }
+                // (Aparcada y dormida antes de guardarla: su `tc_Switch` la ve esperando, como en el Amiga.)
                 let _ = c.ex.aparcar(t);
                 c.dormidas.push((t, hasta));
+                if !multitarea::guardar(t, *r, caja_exec::Modo::Volver, r.a[7]) {
+                    return C_ACABAR;
+                }
+                let Some(c) = caja() else { return C_RECHAZADA };
                 recoger_avisos(c);
                 let a7 = r.a[7];
-                return match multitarea::siguiente(r, Some((t, a7))) {
-                    multitarea::Siguiente::Lista => C_SEGUIR,
-                    multitarea::Siguiente::Plazo => plazo_acabado(),
-                };
+                return tras_siguiente(multitarea::siguiente(r, Some((t, a7))));
             }
             Fin::Dormir(tics) => {
                 if !dormir(tics, r.a[7]) {
@@ -2883,16 +2926,22 @@ fn llamada(n: u16, r: &mut Registros) -> i32 {
             c.inicio_turno = plataforma::ahora_us();
         }
         if cambiar && t != 0 {
-            if !multitarea::guardar(c, t, *r, caja_exec::Modo::Volver) {
+            if !multitarea::guardar(t, *r, caja_exec::Modo::Volver, r.a[7]) {
                 return C_ACABAR;
             }
-            return match multitarea::siguiente(r, None) {
-                multitarea::Siguiente::Lista => C_SEGUIR,
-                multitarea::Siguiente::Plazo => plazo_acabado(),
-            };
+            return tras_siguiente(multitarea::siguiente(r, None));
         }
     }
     res
+}
+
+/// Lo que devuelve la llamada nativa después de `multitarea::siguiente`.
+fn tras_siguiente(s: multitarea::Siguiente) -> i32 {
+    match s {
+        multitarea::Siguiente::Lista => C_SEGUIR,
+        multitarea::Siguiente::Plazo => plazo_acabado(),
+        multitarea::Siguiente::Acabado => C_ACABAR,
+    }
 }
 
 /// Nadie se puso listo en el plazo: se corta el programa.
@@ -2972,7 +3021,7 @@ pub unsafe extern "C" fn caja_caida(regs: *mut Registros, vector: u32, pc: u32, 
             unsafe { *regs = r };
             1
         }
-        multitarea::Siguiente::Plazo => 0,
+        multitarea::Siguiente::Plazo | multitarea::Siguiente::Acabado => 0,
     }
 }
 

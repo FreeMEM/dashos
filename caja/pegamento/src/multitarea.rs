@@ -8,13 +8,19 @@
 //!
 //! Con una sola tarea no se cambia nada de lo de antes: espera y duerme en el sitio (`esperar`, `dormir` de
 //! `lib.rs`).
+//!
+//! En cada cambio se llama a los ganchos de las tareas que los tienen, como exec: `tc_Switch` de la que deja la CPU
+//! (`guardar`) y `tc_Launch` de la que la recibe (`siguiente`). También cuando la única tarea espera en el sitio, y
+//! cuando una que espera corre un rato prestada (BOOPSI, AHI): sus programas cuentan con ello para saber qué tarea
+//! tiene la CPU (los de Dash cambian ahí el montón de cada una). Lo que hace el Amiga lo dice el oráculo
+//! (`pruebas68k/ganchos.c`): ver `gancho`.
 
 use alloc::format;
 use alloc::vec::Vec;
 
-use caja_exec::{Contexto, Memoria, Modo, Registros};
+use caja_exec::{Cambio, Contexto, Memoria, Modo, Registros};
 
-use crate::{Caja, caja, di, plataforma};
+use crate::{ANIDADA_ACABADO, Caja, MODO_GANCHO, caja, di, ejecutar_68k_en, plataforma};
 
 unsafe extern "C" {
     fn caja_modo_usuario() -> i32;
@@ -89,9 +95,10 @@ pub(crate) fn turno_por_reloj(r: &mut Registros, usp: u32, pc: u32, sr: u32, rtr
     }
     let mut regs = *r;
     regs.a[7] = nu;
-    if !guardar(c, t, regs, Modo::Saltar(rtr)) {
+    if !guardar(t, regs, Modo::Saltar(rtr), r.a[7]) {
         return false;
     }
+    let Some(c) = caja() else { return false };
     c.por_reloj += 1;
     matches!(siguiente(r, None), Siguiente::Lista)
 }
@@ -126,10 +133,61 @@ fn fp_poner(ctx: &Contexto) {
     unsafe { caja_fp_poner(v.as_ptr()) };
 }
 
-/// Guarda el contexto de `t` (la tarea que deja de correr) con los registros `regs` y su coma flotante de ahora.
-pub(crate) fn guardar(c: &mut Caja, t: u32, regs: Registros, modo: Modo) -> bool {
+/// Si la tarea en marcha, que va a esperar en el sitio (no hay otra que corra mientras), tiene que pasar por sus ganchos:
+/// en modo de usuario y no prestada (una prestada ya pasó por el suyo al dejar la CPU, y lo hará al volver).
+pub(crate) fn con_ganchos_en_el_sitio(c: &Caja) -> bool {
+    se_puede_cambiar() && !prestada(c)
+}
+
+/// Llama al gancho de `t` para el cambio, si lo tiene: `tc_Switch` o `tc_Launch`. Como exec: en modo supervisor, con la
+/// pila del sistema y las interrupciones cerradas (exec solo las cierra en `tc_Launch`; en la caja, en los dos), A6 =
+/// ExecBase y `ThisTask` = `t`, hasta su RTS. En modo supervisor no se cambia de tarea, así que un gancho no lleva a
+/// otro. `a7`: la de la llamada nativa en curso (en modo de usuario no se usa: caja.c toma la del sistema). `false` si
+/// el programa acabó dentro.
+///
+/// Mientras tanto no se atiende a nadie más (`Caja::en_gancho`: ni sonido, ni ventanas, ni excepciones): sería código de
+/// otra tarea con la CPU a medio cambiar.
+///
+/// Quien la llama no puede usar después su referencia de `caja()`: pide otra (ver `ejecutar_68k`).
+pub(crate) fn gancho(t: u32, que: Cambio, a7: u32) -> bool {
+    let Some(c) = caja() else { return true };
+    let Some(dir) = c.ex.gancho_de_cambio(t, que) else { return true };
+    let mut r = Registros::default();
+    r.a[6] = c.ex.base();
+    r.a[7] = a7;
+    c.en_gancho = true;
+    // (Sin referencias de `caja()` a partir de aquí: ver `ejecutar_68k`.)
+    let hecho = ejecutar_68k_en(dir, &r, MODO_GANCHO);
+    let Some(c) = caja() else { return true };
+    c.en_gancho = false;
+    match hecho {
+        Ok(_) => c.anidadas += 1,
+        Err(ANIDADA_ACABADO) => return false,
+        Err(e) => {
+            c.anidadas_no += 1;
+            if c.anidadas_no <= 3 {
+                di(&format!("tarea ${:x}: su gancho de cambio en ${:x} no se pudo ejecutar ({})", t, dir, e));
+            }
+        }
+    }
+    true
+}
+
+/// Guarda el contexto de `t` (la tarea que deja de correr) con los registros `regs` y su coma flotante de ahora, y
+/// llama a su `tc_Switch`. Si no espera nada (cede, o acabó su turno), queda en `TaskReady`. `a7`: ver `gancho`.
+///
+/// Quien la llama no puede usar después su referencia de `caja()`: pide otra (ver `ejecutar_68k`).
+pub(crate) fn guardar(t: u32, regs: Registros, modo: Modo, a7: u32) -> bool {
     let mut ctx = Contexto::nuevo(regs, modo);
     fp_leer(&mut ctx);
+    let Some(c) = caja() else { return false };
+    if let Err(f) = c.ex.dejar_lista(t) {
+        di(&format!("tarea ${:x}: no se puede dejar lista ({:?})", t, f));
+    }
+    if !gancho(t, Cambio::Deja, a7) {
+        return false;
+    }
+    let Some(c) = caja() else { return false };
     match c.ex.guardar_contexto(t, ctx) {
         Ok(()) => true,
         Err(f) => {
@@ -145,6 +203,8 @@ pub(crate) enum Siguiente {
     Lista,
     /// Nadie se pone lista en el plazo: se corta el programa.
     Plazo,
+    /// El programa acabó dentro de código 68k que llamó la caja (un gancho de cambio, un gadget BOOPSI...).
+    Acabado,
 }
 
 /// Elige la tarea siguiente y deja sus registros en `r` (y su coma flotante en los registros del JIT). Si no hay
@@ -154,6 +214,8 @@ pub(crate) enum Siguiente {
 pub(crate) fn siguiente(r: &mut Registros, anfitriona: Option<(u32, u32)>) -> Siguiente {
     let maxima = crate::espera_maxima();
     let mut hasta = plataforma::ahora_us() + maxima;
+    // La pila de la llamada nativa en curso (para los ganchos): `r` pasa a tener los registros de otra tarea.
+    let a7_llamada = r.a[7];
     loop {
         let Some(c) = caja() else { return Siguiente::Plazo };
         despertar_dormidas(c);
@@ -165,6 +227,10 @@ pub(crate) fn siguiente(r: &mut Registros, anfitriona: Option<(u32, u32)>) -> Si
         if let Some(u) = c.ex.elegir_siguiente() {
             match c.ex.reanudar(u) {
                 Ok(ctx) => {
+                    if !gancho(u, Cambio::Coge, a7_llamada) {
+                        return Siguiente::Acabado;
+                    }
+                    let Some(c) = caja() else { return Siguiente::Plazo };
                     *r = ctx.regs;
                     fp_poner(&ctx);
                     c.inicio_turno = plataforma::ahora_us();
@@ -201,8 +267,8 @@ pub(crate) fn siguiente(r: &mut Registros, anfitriona: Option<(u32, u32)>) -> Si
             let _ = c.ex.desaparcar(h);
             let _ = c.ex.despertar(h);
             let _ = c.ex.poner_en_marcha(h);
-            if !crate::atender_boopsi(a7) {
-                return Siguiente::Plazo;
+            if !gancho(h, Cambio::Coge, a7_llamada) || !crate::atender_boopsi(a7) || !gancho(h, Cambio::Deja, a7_llamada) {
+                return Siguiente::Acabado;
             }
             let Some(c) = caja() else { return Siguiente::Plazo };
             if dormida {
@@ -221,8 +287,8 @@ pub(crate) fn siguiente(r: &mut Registros, anfitriona: Option<(u32, u32)>) -> Si
             let _ = c.ex.desaparcar(h);
             let _ = c.ex.despertar(h);
             let _ = c.ex.poner_en_marcha(h);
-            if !crate::sonar(a7) {
-                return Siguiente::Plazo;
+            if !gancho(h, Cambio::Coge, a7_llamada) || !crate::sonar(a7) || !gancho(h, Cambio::Deja, a7_llamada) {
+                return Siguiente::Acabado;
             }
             let Some(c) = caja() else { return Siguiente::Plazo };
             if dormida {
@@ -311,13 +377,14 @@ pub(crate) fn quitar_tarea(c: &mut Caja, t: u32, a_la_fuerza: bool) {
 pub(crate) fn aparcar_en_vuelta(r: &mut Registros, vuelta: u32) -> i32 {
     let Some(c) = caja() else { return 1 };
     let t = c.ex.tarea_actual();
-    if t == 0 || !se_puede_cambiar() || !guardar(c, t, *r, Modo::Saltar(vuelta)) {
+    if t == 0 || !se_puede_cambiar() || !guardar(t, *r, Modo::Saltar(vuelta), r.a[7]) {
         return 1;
     }
+    let Some(c) = caja() else { return 1 };
     let _ = c.ex.aparcar(t);
     c.aparcadas += 1;
     match siguiente(r, None) {
         Siguiente::Lista => 0,
-        Siguiente::Plazo => 1,
+        Siguiente::Plazo | Siguiente::Acabado => 1,
     }
 }

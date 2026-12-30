@@ -1,0 +1,27 @@
+una tarea nueva coge la CPU con su tc_Launch: si
+ida y vuelta: cada una ve lo suyo: si
+ida y vuelta: los dos ganchos, en cada cambio: si
+la que acabo dejo la CPU 1 veces menos de las que la cogio
+la del programa la coge tantas veces como la deja: si
+por turnos: corren: si
+por turnos: cada una ve lo suyo: si
+por turnos: varios cambios: si
+sin esperar, deja la CPU lista (TS_READY): si
+estados al dejarla esperando: $10
+un Wait con la senal ya puesta no llama a los ganchos: si
+sola y dormida, tambien la deja: si
+AddTask con los ganchos $0: tc_Flags $0
+AddTask con los ganchos $40: tc_Flags $40
+AddTask con los ganchos $80: tc_Flags $80
+AddTask con los ganchos $C0: tc_Flags $C0
+sin tc_Switch, solo tc_Launch: si
+con las banderas quitadas, ninguno: si
+quitados los de la del programa, ninguno: si
+en modo supervisor: si
+tc_Launch, con las interrupciones cerradas (nivel 7): si
+en la pila del sistema: si
+con A6 = ExecBase: si
+con ThisTask = la tarea del gancho: si
+tc_Launch con la tarea en marcha (TS_RUN): si
+fuera de orden: 0
+ReadEClock desde el gancho va hacia delante: si
