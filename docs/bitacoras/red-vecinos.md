@@ -48,3 +48,14 @@ Qué lleva la copia, su suma y cómo quitarla cuando lo arreglen ellos: `third_p
 
 La primera versión de `red-prueba` esperaba 0,3 s antes de conectar, y sin el cambio pasó una vuelta de cuatro: a los que insisten aún no
 les había tocado preguntar. Ahora espera 2 s.
+
+### La copia sin tocar da lo mismo que la publicada
+
+Arranques enteros del commit que solo mete la copia (`8c938b2c`), 2026-12-31:
+
+- PC: pasa entero, sin ningún MAL.
+- ARM: pasan todas las líneas esperadas (las de red también), el disco, el registro por red y la captura. Falla el sonido: el tono de
+  600 Hz suena al doble los primeros 18 ms. No es de aquí: `sonido/`, los programas y el kernel son los mismos que en main. El volumen
+  va por la cola del servicio y las muestras por memoria compartida, y a veces las muestras se mezclan antes. Se arregla aparte.
+- La primera vez, con el PC muy cargado (carga 56), fallaron los dos por plazos: comprobar el disco pasó de 10 s y el guion del Shell,
+  de 240 s. Repetidos con carga 5, no.
