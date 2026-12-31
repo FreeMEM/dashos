@@ -52,9 +52,17 @@ pub struct FileSystem<D: Disk> {
     /// DashOS, A15: while `Some`, a reader outside (the checker) may be reading any header made durable since `hold`,
     /// so the blocks they use are not reused: what `durable` would give back waits here until `release`.
     pub(crate) held: Option<Vec<BlockAddr>>,
+    /// DashOS: how many reads the disk has not answered since it was opened. What it did not give is not known to be
+    /// damaged: `repair` looks here before it throws anything away.
+    pub(crate) unanswered: u64,
 }
 
 impl<D: Disk> FileSystem<D> {
+    /// DashOS: how many reads the disk has not answered since it was opened (`repair` gives up when it grows).
+    pub fn unanswered(&self) -> u64 {
+        self.unanswered
+    }
+
     /// Open a file system on a disk
     pub fn open(
         disk: D,
@@ -162,6 +170,7 @@ impl<D: Disk> FileSystem<D> {
                 node_usages: BTreeMap::new(),
                 unlocked: BTreeMap::new(),
                 verified: alloc::collections::BTreeSet::new(),
+            unanswered: 0,
                 deferred: false,
                 header_dirty: false,
                 quarantine: Vec::new(),
@@ -289,6 +298,7 @@ impl<D: Disk> FileSystem<D> {
             node_usages: BTreeMap::new(),
             unlocked: BTreeMap::new(),
             verified: alloc::collections::BTreeSet::new(),
+            unanswered: 0,
             deferred: false,
             header_dirty: false,
             quarantine: Vec::new(),

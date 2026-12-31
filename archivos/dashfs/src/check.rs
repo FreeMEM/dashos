@@ -654,7 +654,8 @@ impl<D: Disk> Checker<'_, '_, D> {
             Ok(list) => list,
             Err(_) => {
                 self.problems.push(Problem::TreeBlock {
-                    first: prefix << (8 * (level + 1)),
+                    // (level 3: 32 bits, all of them; the prefix there is 0)
+                    first: prefix.checked_shl(8 * (level + 1)).unwrap_or(0),
                 });
                 return None;
             }
