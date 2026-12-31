@@ -11,7 +11,7 @@
 #[allow(dead_code)]
 mod sesiones_disco;
 
-use core::sync::atomic::{AtomicU32, Ordering::*};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::*};
 use dashos::println;
 use dashos::protocolo::archivos as a;
 use sesiones_disco as sd;
@@ -29,7 +29,9 @@ static ACABAN: AtomicU32 = AtomicU32::new(0);
 static ABREN: AtomicU32 = AtomicU32::new(0);
 static ALTAS: AtomicU32 = AtomicU32::new(0);
 
-static mut PILAS: [[u8; PILA]; CLIENTES + 2] = [[0; PILA]; CLIENTES + 2];
+static BASTA: AtomicBool = AtomicBool::new(false);
+
+static mut PILAS: [[u8; PILA]; CLIENTES + 4] = [[0; PILA]; CLIENTES + 4];
 
 fn hilo(i: usize, f: fn(u64) -> u64, x: u64) -> bool {
     // SAFETY: cada pila es de un solo hilo, que se crea una vez.
@@ -74,6 +76,38 @@ fn cliente(i: u64) -> u64 {
     0
 }
 
+/// Crea y cierra canales sin parar: coge en cada momento el primer número de llave libre del programa.
+fn gasta_numeros(_: u64) -> u64 {
+    while !BASTA.load(Acquire) {
+        let (a, b) = dashos::canal_crear();
+        dashos::cerrar(a);
+        dashos::cerrar(b);
+    }
+    0
+}
+
+/// Manda una llave a una cola llena mientras otros dos hilos cogen números: la llave no sale, y su número tiene que seguir
+/// siendo el de ese canal. Medio segundo. (Intentos, veces que se perdió.)
+fn llave_que_no_sale(llena: u32) -> (u32, u32) {
+    let (mut intentos, mut perdidas) = (0u32, 0);
+    let fin = dashos::ahora_us() + 500_000;
+    while dashos::ahora_us() < fin {
+        let (lee, escribe) = dashos::canal_crear();
+        let sale = dashos::canal_escribir(llena, b"con llave", &[escribe]);
+        let mut r = [0u8; 4];
+        let suya = dashos::canal_escribir(escribe, &intentos.to_le_bytes(), &[]) == 0
+            && dashos::canal_leer_plazo(lee, &mut r, &mut [], 1_000).0 == 4
+            && r == intentos.to_le_bytes();
+        if sale != dashos::E_LIMITE || !suya {
+            perdidas += 1;
+        }
+        intentos += 1;
+        dashos::cerrar(lee);
+        dashos::cerrar(escribe);
+    }
+    (intentos, perdidas)
+}
+
 fn cierra(canal: u64) -> u64 {
     dashos::dormir_us(100_000);
     dashos::cerrar(canal as u32);
@@ -100,6 +134,11 @@ fn principal() -> u64 {
     let t = dashos::ahora_us();
     let e = dashos::canal_pedir(escribe, b"y otro", &[]);
     let se_rinde = e == dashos::E_LIMITE && dashos::ahora_us() - t >= dashos::PLAZO_COLA_US;
+    // Con la cola aún llena.
+    let gastan = (2..4).all(|i| hilo(CLIENTES + i, gasta_numeros, 0));
+    let (intentos, perdidas) = llave_que_no_sale(escribe);
+    BASTA.store(true, Release);
+    println!("  [cola-llena] la llave que no sale sigue en su número: {} ({} intentos, perdidas {})", si(gastan && intentos > 0 && perdidas == 0), intentos, perdidas);
     let t = dashos::ahora_us();
     let nota = hilo(CLIENTES + 1, cierra, lee as u64) && dashos::canal_pedir(escribe, b"y otro", &[]) == dashos::E_CERRADO
         && dashos::ahora_us() - t < dashos::PLAZO_COLA_US;
