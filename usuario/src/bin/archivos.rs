@@ -895,6 +895,8 @@ struct Ficha {
     raices: [Option<(u64, TreePtr<Node>, u16)>; RAICES],
     /// S28: su papelera (`HUECO_PAPELERA` en el alta): lo que borra va ahí. Volumen y cajón.
     papelera: Option<(u64, TreePtr<Node>)>,
+    /// Cuántas veces se ha relanzado (los bytes 28 a 31 del alta).
+    vez: u32,
 }
 
 /// S47, tarea 3, y S53, paso 6: en `tx`, el cajón `viejo` de `padre` (vacío: la raíz) pasa a llamarse `nuevo`, con todo
@@ -2689,7 +2691,7 @@ fn alta(fs: &mut Fs, altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Option<Cl
             Err(_) => println!("  [archivos] alta: sin la raíz {} ({}:{})", hueco, vol, cam),
         }
     }
-    let f = Ficha { uid, gid, derechos, raiz: (0, raiz), raices, papelera };
+    let f = Ficha { uid, gid, derechos, raiz: (0, raiz), raices, papelera, vez: u32_en(28) };
     if altas.len() < 4 * MAX_CLIENTES || altas.contains_key(&marca) {
         altas.insert(marca, f);
     }
@@ -3649,6 +3651,11 @@ fn principal() -> u64 {
         let u64_en = |i: usize| u64::from_le_bytes(buf[i..i + 8].try_into().unwrap());
         // Sin marca solo escribe quien reparte las llaves: las altas (R6).
         if marca == 0 && n >= CABECERA && u32_en(0) == ALTA {
+            // Un relanzado (clave-perdida): la sesión del que cayó, fuera ya, sin esperar a su baja.
+            let de = u64_en(8);
+            if altas.get(&de).is_some_and(|f| f.vez < u32_en(28)) && let Some(i) = clientes.iter().position(|c| c.as_ref().is_some_and(|c| c.marca == de)) {
+                soltar(&mut fs, &mut clientes, i, &mut recuerdos.paginas, &mut vig);
+            }
             alta(&mut fs, &mut altas, &mut clientes, &buf[..n]);
             for &l in &ll[..k] {
                 dashos::cerrar(l);
@@ -3658,13 +3665,17 @@ fn principal() -> u64 {
         if marca == 0 && n >= CABECERA && u32_en(0) == BAJA {
             // U2: el programa de esa marca acabó (lo dice `sesiones`): fuera su sesión, con sus asas y raíces, y su alta.
             let de = u64::from_le_bytes(buf[8..16].try_into().unwrap());
+            for &l in &ll[..k] {
+                dashos::cerrar(l);
+            }
+            // La del que cayó, cuando ya está el alta del relanzado: no cuenta (clave-perdida).
+            if altas.get(&de).is_some_and(|f| f.vez > u32_en(28)) {
+                continue;
+            }
             if let Some(i) = clientes.iter().position(|c| c.as_ref().is_some_and(|c| c.marca == de)) {
                 soltar(&mut fs, &mut clientes, i, &mut recuerdos.paginas, &mut vig);
             }
             altas.remove(&de);
-            for &l in &ll[..k] {
-                dashos::cerrar(l);
-            }
             continue;
         }
         // `RAM:`: los volúmenes en memoria de las sesiones, también de quien reparte las llaves (`sesiones`).

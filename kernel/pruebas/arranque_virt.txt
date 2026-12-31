@@ -1224,8 +1224,14 @@ DashOS en marcha con 4 núcleos.
 ~│   [caida] arranca y cae a propósito
 ~│   [inicio] caida acabó (clase 0, código 3): se relanza (vez 1)
 ~│   [caida] relanzado, con 1 cliente en el directorio; cae a propósito
+# clave-perdida: y sigue teniendo los archivos (al caer, `sesiones` da su baja).
+~│   [caida] recién lanzado: sus archivos: bien
+~│   [caida] relanzado: sus archivos: bien
 ~│   [inicio] caida acabó (clase 0, código 3): se relanza (vez 3)
 ~│   [inicio] caida acabó (clase 0, código 3): se deja tras 3 relanzados
+# clave-perdida: `sesiones` con un servicio de archivos de mentira que contesta tarde o se cae.
+~│   [sesiones-tarde] recuperar con su código: a tiempo: bien; tarde: bien, y el código nuevo: bien
+~│   [sesiones-tarde] si el servicio se cae, se dice: bien; tras una orden perdida, cada respuesta es la suya: bien
 # S13: la red con cable. El controlador de virtio-net (en un concentrador con la red de usuario de QEMU y con
 # `tools/red_basura.py`), el servicio con smoltcp y su dirección por DHCP.
 ~virtio-red: en el PCIe 0:

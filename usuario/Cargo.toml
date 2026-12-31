@@ -394,6 +394,12 @@ path = "src/bin/disco_tarde.rs"
 test = false
 required-features = ["caja"]
 
+# clave-perdida: los clientes de archivos de `sesiones` con un servicio que contesta tarde (prueba).
+[[bin]]
+name = "sesiones-tarde"
+path = "src/bin/sesiones_tarde.rs"
+test = false
+
 # L1 (docs/CAJA_LINUX_X86_LOOP.md): la caja Linux de x86-64.
 [[bin]]
 name = "caja-linux-x86"

@@ -150,10 +150,11 @@ fn pedir(m: &[u8], mas: &[u32]) -> i32 {
 }
 
 /// Rama `cuentas-2`: como `pedir`, sin llaves de más, con la respuesta de 8 bytes (el estado y los segundos de espera).
+/// Sin plazo (clave-perdida): dejar de esperar no deshace el cambio, y diría que no a una contraseña que ya es otra.
 fn pedir_8(m: &[u8]) -> (i32, u32) {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 8];
-    let n = if dashos::canal_escribir(SESIONES, m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 10_000_000).0 } else { -1 };
+    let n = if dashos::canal_escribir(SESIONES, m, &[suyo]) == 0 { dashos::canal_leer(lectura, &mut r, &mut []).0 } else { -1 };
     dashos::cerrar(lectura);
     match n {
         8 => (i32::from_le_bytes(r[0..4].try_into().unwrap()), u32::from_le_bytes(r[4..8].try_into().unwrap())),
@@ -2402,8 +2403,9 @@ fn pedir_con_codigo(orden: u32, uno: &str, dos: &str, tres: &str) -> (i32, u32, 
     }
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; LARGO_RECUPERAR];
-    // Crear la primera cuenta hace su volumen (Argon2 dos veces): hasta un minuto con la máquina cargada.
-    let n = if dashos::canal_escribir(SESIONES, &m[..k], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 60_000_000).0 } else { -1 };
+    // Sin plazo (clave-perdida): si se dejara de esperar, la cuenta o la contraseña nueva quedarían hechas y el código de
+    // recuperación, perdido. Si `sesiones` se cae, su canal se cierra y es un error.
+    let n = if dashos::canal_escribir(SESIONES, &m[..k], &[suyo]) == 0 { dashos::canal_leer(lectura, &mut r, &mut []).0 } else { -1 };
     m.fill(0);
     dashos::cerrar(lectura);
     if n < 8 {

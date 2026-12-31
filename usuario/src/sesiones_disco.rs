@@ -11,7 +11,7 @@ use dashos::permisos_texto as pt;
 use dashos::protocolo::archivos as a;
 use dashos::registro as r;
 
-/// Lo que se espera al servicio de archivos.
+/// Lo que se espera al servicio de archivos, menos en lo que no se puede dejar a medias (`orden_entera`).
 const PLAZO_US: u64 = 5_000_000;
 
 /// Un cliente del servicio de archivos con su propia marca.
@@ -24,6 +24,8 @@ pub struct Cliente {
     /// La llave de la ventana que dio el servicio (0 si no llegó): se suelta al cerrar. Antes se quedaba en la tabla de
     /// llaves de `sesiones`, una por cada cliente abierto (S53, fase 3: con `CATALOGO_DELANTE` la llenaba).
     memoria: u32,
+    /// Una orden venció su plazo y el servicio aún debe su respuesta (clave-perdida).
+    debe: core::cell::Cell<bool>,
 }
 
 impl Cliente {
@@ -83,7 +85,7 @@ impl Cliente {
             }
             n == 32 && k == 1 && i32::from_le_bytes(rr[0..4].try_into().unwrap()) == a::BIEN && dashos::memoria_proyectar(ll[0], va, true) == 0
         };
-        let c = Cliente { escribir, lectura, va, tam: (u64::from_le_bytes(rr[8..16].try_into().unwrap()) as usize).clamp(4096, a::VENTANA_MAX), marca, memoria };
+        let c = Cliente { escribir, lectura, va, tam: (u64::from_le_bytes(rr[8..16].try_into().unwrap()) as usize).clamp(4096, a::VENTANA_MAX), marca, memoria, debe: core::cell::Cell::new(false) };
         if !bien {
             c.cerrar(altas);
             return None;
@@ -122,7 +124,7 @@ impl Cliente {
             }
             n == 32 && k == 1 && i32::from_le_bytes(rr[0..4].try_into().unwrap()) == a::BIEN && dashos::memoria_proyectar(ll[0], va, true) == 0
         };
-        let c = Cliente { escribir, lectura, va, tam: (u64::from_le_bytes(rr[8..16].try_into().unwrap()) as usize).clamp(4096, a::VENTANA_MAX), marca, memoria };
+        let c = Cliente { escribir, lectura, va, tam: (u64::from_le_bytes(rr[8..16].try_into().unwrap()) as usize).clamp(4096, a::VENTANA_MAX), marca, memoria, debe: core::cell::Cell::new(false) };
         if !bien {
             c.cerrar(altas);
             return None;
@@ -130,8 +132,42 @@ impl Cliente {
         Some(c)
     }
 
-    /// Una orden: (estado, asa, a, b) de la respuesta.
+    /// Una orden: (estado, asa, a, b) de la respuesta. Si no llega en `PLAZO_US`, error; el servicio la hará igual.
     pub fn orden(&self, orden: u32, asa: u32, x: u64, y: u64, nombre: &[u8]) -> (i32, u32, u64, u64) {
+        self.orden_en(Some(PLAZO_US), orden, asa, x, y, nombre)
+    }
+
+    /// clave-perdida: una orden de la que hay que saber cómo acabó: la contraseña nueva gasta el código de recuperación y
+    /// da otro. Con plazo, `sesiones` decía que no, el cambio se hacía igual y el código nuevo se perdía. Se espera lo que
+    /// haga falta; si el servicio se cae, su canal se cierra y es un error.
+    fn orden_entera(&self, orden: u32, asa: u32, x: u64, y: u64, nombre: &[u8]) -> (i32, u32, u64, u64) {
+        self.orden_en(None, orden, asa, x, y, nombre)
+    }
+
+    /// La respuesta que toca, en `plazo` (sin él, cuando llegue).
+    fn respuesta(&self, plazo: Option<u64>) -> Option<[u8; 32]> {
+        let mut rr = [0u8; 32];
+        let n = match plazo {
+            Some(us) => dashos::canal_leer_plazo(self.lectura, &mut rr, &mut [], us).0,
+            None => dashos::canal_leer(self.lectura, &mut rr, &mut []).0,
+        };
+        self.debe.set(n == dashos::E_PLAZO);
+        (n == 32).then_some(rr)
+    }
+
+    /// Si el servicio debe la respuesta de una orden que venció su plazo, la espera (como mucho otro plazo) y la tira: si
+    /// no, se tomaría por la de la siguiente. Con `false`, la sigue debiendo.
+    fn al_dia(&self) -> bool {
+        if self.debe.get() {
+            self.respuesta(Some(PLAZO_US));
+        }
+        !self.debe.get()
+    }
+
+    fn orden_en(&self, plazo: Option<u64>, orden: u32, asa: u32, x: u64, y: u64, nombre: &[u8]) -> (i32, u32, u64, u64) {
+        if !self.al_dia() {
+            return (a::ERROR_DEL_DISCO, 0, 0, 0);
+        }
         let mut p = [0u8; 256];
         let largo = nombre.len().min(256 - a::CABECERA);
         p[0..4].copy_from_slice(&orden.to_le_bytes());
@@ -143,18 +179,17 @@ impl Cliente {
         if dashos::canal_pedir(self.escribir, &p[..32 + largo], &[]) != 0 {
             return (a::ERROR_DEL_DISCO, 0, 0, 0);
         }
-        let mut rr = [0u8; 32];
-        if dashos::canal_leer_plazo(self.lectura, &mut rr, &mut [], PLAZO_US).0 != 32 {
-            return (a::ERROR_DEL_DISCO, 0, 0, 0);
-        }
+        let Some(rr) = self.respuesta(plazo) else { return (a::ERROR_DEL_DISCO, 0, 0, 0) };
         let u = |i: usize| u64::from_le_bytes(rr[i..i + 8].try_into().unwrap());
         (i32::from_le_bytes(rr[0..4].try_into().unwrap()), u32::from_le_bytes(rr[4..8].try_into().unwrap()), u(8), u(16))
     }
 
-    pub fn ventana(&self) -> &mut [u8] {
+    /// La ventana. Nada si el servicio aún debe una respuesta: puede estar usándola.
+    #[allow(clippy::mut_from_ref)]
+    pub fn ventana(&self) -> Option<&mut [u8]> {
         // SAFETY: la ventana del servicio, proyectada en `abrir` con ese tamaño; solo la usa el hilo principal de
         // `sesiones`, y una sola vez a la vez (cada cliente tiene su dirección).
-        unsafe { core::slice::from_raw_parts_mut(self.va as *mut u8, self.tam) }
+        self.al_dia().then(|| unsafe { core::slice::from_raw_parts_mut(self.va as *mut u8, self.tam) })
     }
 
     /// Si lo de `asa` es de este cliente (su usuario es el dueño): lo que no, no se toma por suyo.
@@ -312,9 +347,13 @@ impl Registro {
             }
             let c = self.c.as_ref().unwrap();
             let (asa, tam, _) = self.f[i];
-            let v = c.ventana();
-            v[..linea.len()].copy_from_slice(linea);
-            let (e, _, escrito, _) = c.orden(a::ESCRIBIR, asa, tam, linea.len() as u64, b"");
+            let (e, _, escrito, _) = match c.ventana() {
+                Some(v) => {
+                    v[..linea.len()].copy_from_slice(linea);
+                    c.orden(a::ESCRIBIR, asa, tam, linea.len() as u64, b"")
+                }
+                None => (a::ERROR_DEL_DISCO, 0, 0, 0),
+            };
             if e == a::BIEN && escrito == linea.len() as u64 {
                 self.f[i].1 += escrito;
                 return;
@@ -487,7 +526,7 @@ pub fn leer_permisos(altas: u32, vol: &[u8], cam: &[u8], mut cada: impl FnMut(&[
         if leido.0 != a::BIEN {
             return Err(Fallo::Disco(leido.0));
         }
-        let texto = &c.ventana()[..leido.2 as usize];
+        let texto = &c.ventana().ok_or(Fallo::Disco(a::ERROR_DEL_DISCO))?[..leido.2 as usize];
         let mut n = 0;
         for (p, s, u) in pt::lineas(texto) {
             cada(p, s, u);
@@ -518,7 +557,7 @@ pub fn leer_de_persona(altas: u32, uid: u32, vol: &[u8], cam: &[u8], fichero: &[
         if leido.0 != a::BIEN {
             return Err(Fallo::Disco(leido.0));
         }
-        cada(&c.ventana()[..leido.2 as usize]);
+        cada(&c.ventana().ok_or(Fallo::Disco(a::ERROR_DEL_DISCO))?[..leido.2 as usize]);
         Ok(true)
     })();
     c.cerrar(altas);
@@ -530,7 +569,7 @@ pub fn leer_de_persona(altas: u32, uid: u32, vol: &[u8], cam: &[u8], fichero: &[
 pub fn guardar_permisos<'x>(altas: u32, vol: &[u8], cam: &[u8], lineas: impl Iterator<Item = (&'x [u8], &'x [u8], Option<u32>)>) -> Result<usize, Fallo> {
     let c = Cliente::abrir(altas, MARCA_PERMISOS, SESIONES_UID, b"State", vol, cam, VA_PERMISOS).ok_or(Fallo::Cajon)?;
     let r_ = (|| {
-        let v = c.ventana();
+        let v = c.ventana().ok_or(Fallo::Disco(a::ERROR_DEL_DISCO))?;
         let cab = pt::CABECERA.as_bytes();
         v[..cab.len()].copy_from_slice(cab);
         let mut o = cab.len();
@@ -611,7 +650,7 @@ pub fn leer_cuentas(altas: u32, usuarios: &mut [u8], grupos: &mut [u8]) -> Resul
                 return Err(Fallo::Disco(leido.0));
             }
             let n = (leido.2 as usize).min(cuanto);
-            sal[..n].copy_from_slice(&c.ventana()[..n]);
+            sal[..n].copy_from_slice(&c.ventana().ok_or(Fallo::Disco(a::ERROR_DEL_DISCO))?[..n]);
             leidos[i] = n;
         }
         Ok((leidos[0], leidos[1]))
@@ -647,7 +686,7 @@ pub fn guardar_suyo(altas: u32, cajon: &str, nombre: &[u8], texto: &[u8]) -> Res
             c.orden(a::CERRAR, asa, 0, 0, b"");
             return Err(Fallo::Ajeno);
         }
-        let v = c.ventana();
+        let v = c.ventana().ok_or(Fallo::Disco(a::ERROR_DEL_DISCO))?;
         if texto.len() > v.len() {
             c.orden(a::CERRAR, asa, 0, 0, b"");
             return Err(Fallo::Disco(a::SIN_SITIO));
@@ -692,7 +731,7 @@ fn guardar_entero(altas: u32, cajon: &str, nombre: &[u8], texto: &[u8]) -> Resul
             e => return Err(Fallo::Disco(e)),
         };
         c.orden(a::PROTEGER, asa, 0, 0o644, b"");
-        let v = c.ventana();
+        let v = c.ventana().ok_or(Fallo::Disco(a::ERROR_DEL_DISCO))?;
         let largo = texto.len().max(antes);
         if largo > v.len() {
             c.orden(a::CERRAR, asa, 0, 0, b"");
@@ -731,13 +770,13 @@ fn guardar_entero(altas: u32, cajon: &str, nombre: &[u8], texto: &[u8]) -> Resul
 pub fn hacer_volumen(altas: u32, uid: u32, nombre: &[u8], clave: &[u8], barato: bool, codigo: &mut [u8; dashos::cuentas::LARGO_CODIGO]) -> Result<(), i32> {
     let c = Cliente::abrir_como(altas, MARCA_VOLUMEN, uid, a::D_ADMINISTRAR, b"State", VA_VOLUMEN).ok_or(a::ERROR_DEL_DISCO)?;
     let r_ = (|| {
-        let v = c.ventana();
+        let v = c.ventana().ok_or(a::ERROR_DEL_DISCO)?;
         let clave = &clave[..clave.len().min(128)];
         v[..clave.len()].copy_from_slice(clave);
         let tipo = if barato { 2 } else { 1 };
         // El servicio borra la contraseña de la ventana al copiarla, y deja ahí el código (donde estaba ella): no se
-        // borra aquí hasta copiarlo.
-        let (e, _, _, largo) = c.orden(a::HACER_VOLUMEN, 0, tipo | a::CON_RECUPERACION, clave.len() as u64, nombre);
+        // borra aquí hasta copiarlo. Se espera a que acabe: el volumen queda hecho aunque aquí se deje de esperar.
+        let (e, _, _, largo) = c.orden_entera(a::HACER_VOLUMEN, 0, tipo | a::CON_RECUPERACION, clave.len() as u64, nombre);
         if e != a::BIEN {
             v[..clave.len()].fill(0);
             return Err(e);
@@ -776,12 +815,15 @@ pub fn hacer_volumen(altas: u32, uid: u32, nombre: &[u8], clave: &[u8], barato: 
 pub fn cambiar_clave(altas: u32, nombre: &[u8], vieja: &[u8], nueva: &[u8], codigo: Option<&mut [u8; dashos::cuentas::LARGO_CODIGO]>) -> i32 {
     let Some(c) = Cliente::abrir_como(altas, MARCA_VOLUMEN, SESIONES_UID, a::D_ADMINISTRAR, b"State", VA_VOLUMEN) else { return a::ERROR_DEL_DISCO };
     let (vieja, nueva) = (&vieja[..vieja.len().min(128)], &nueva[..nueva.len().min(128)]);
-    let v = c.ventana();
+    let Some(v) = c.ventana() else {
+        c.cerrar(altas);
+        return a::ERROR_DEL_DISCO;
+    };
     v[..vieja.len()].copy_from_slice(vieja);
     v[vieja.len()..vieja.len() + nueva.len()].copy_from_slice(nueva);
     let largos = vieja.len() as u64 | (nueva.len() as u64) << 32;
     let con_codigo = codigo.is_some();
-    let (mut e, _, _, largo) = c.orden(a::CAMBIAR_CLAVE, 0, if con_codigo { a::CON_CODIGO } else { 0 }, largos, nombre);
+    let (mut e, _, _, largo) = c.orden_entera(a::CAMBIAR_CLAVE, 0, if con_codigo { a::CON_CODIGO } else { 0 }, largos, nombre);
     // El código nuevo, que el servicio dejó al principio de la ventana, antes de borrarla (antes se borraba primero y el
     // código salía a ceros: lo vio la comprobación del disco).
     if let Some(codigo) = codigo {
@@ -802,7 +844,7 @@ pub fn cambiar_clave(altas: u32, nombre: &[u8], vieja: &[u8], nueva: &[u8], codi
 /// derecho de administrar. El estado del servicio.
 pub fn quitar_volumen(altas: u32, nombre: &[u8]) -> i32 {
     let Some(c) = Cliente::abrir_como(altas, MARCA_VOLUMEN, SESIONES_UID, a::D_ADMINISTRAR, b"State", VA_VOLUMEN) else { return a::ERROR_DEL_DISCO };
-    let e = c.orden(a::QUITAR_VOLUMEN, 0, 0, 0, nombre).0;
+    let e = c.orden_entera(a::QUITAR_VOLUMEN, 0, 0, 0, nombre).0;
     c.orden(a::VACIAR, 0, 0, 0, b"");
     c.cerrar(altas);
     e
