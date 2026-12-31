@@ -42,3 +42,9 @@ Con el commit d10ae18a (este arreglo, el de `disco-tardio` y el del guion de las
 
 - **En una máquina de verdad no está probado.** Lo que se puede probar en la Pi 5 sin escribir en su SSD está en la rama
   `nvme-anular-placa`.
+- **SATA en QEMU: tras reiniciar el puerto por una orden vencida, el disco puede tardar en volver a leer.** 1 de cada 150
+  veces, y hasta 20 segundos. Reiniciar el controlador entero no lo cura. Parece de QEMU (su hilo principal estaba dormido
+  con la orden pendiente), pero no está demostrado. En `sata-x86` podría hacer fallar una pasada: se vio 1 vez en 80
+  arranques, con el disco a 1500 lecturas por segundo.
+- **`archivos` repara al arrancar aunque lo que falle sea el disco.** En esa pasada tomó los errores de lectura por daños y
+  dejó el disco de solo lectura. Ya pasaba antes de esta rama. Hay que mirar si puede perder ficheros.
