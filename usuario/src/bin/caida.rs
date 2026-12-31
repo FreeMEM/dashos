@@ -23,7 +23,7 @@ fn archivos(servicio: u32) -> (i32, i32) {
         p[0..4].copy_from_slice(&orden.to_le_bytes());
         p[24..28].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
         p[32..32 + nombre.len()].copy_from_slice(nombre);
-        if dashos::canal_escribir(servicio, &p[..32 + nombre.len()], llaves) != 0 {
+        if dashos::canal_pedir(servicio, &p[..32 + nombre.len()], llaves) != 0 {
             return i32::MIN;
         }
         let mut r = [0u8; 32];
