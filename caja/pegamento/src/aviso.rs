@@ -45,7 +45,7 @@ pub fn escuchar() {
     }
     let (lectura, escritura) = dashos::canal_crear();
     let (resp, vuelta) = dashos::canal_crear();
-    if dashos::canal_escribir(llave_sesiones(), &s::ESCUCHAR_MEMORIA.to_le_bytes(), &[vuelta, escritura]) != 0 {
+    if dashos::canal_pedir(llave_sesiones(), &s::ESCUCHAR_MEMORIA.to_le_bytes(), &[vuelta, escritura]) != 0 {
         for k in [lectura, escritura, resp, vuelta] {
             dashos::cerrar(k);
         }
@@ -105,7 +105,7 @@ pub fn informar(s_: Soltado, ram: u32) {
     m[0..4].copy_from_slice(&s::SOLTADO.to_le_bytes());
     m[4..12].copy_from_slice(&(s_.bytes as u64).to_le_bytes());
     let (lectura, vuelta) = dashos::canal_crear();
-    if dashos::canal_escribir(llave_sesiones(), &m, &[vuelta]) != 0 {
+    if dashos::canal_pedir(llave_sesiones(), &m, &[vuelta]) != 0 {
         dashos::cerrar(vuelta);
     }
     // La respuesta no hace falta.

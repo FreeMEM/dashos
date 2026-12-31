@@ -11,7 +11,7 @@ pub fn vigilar(archivos: u32, lectura: u32, asa: u32, puerta: u32, plazo_us: u64
     let mut m = [0u8; CABECERA];
     m[0..4].copy_from_slice(&VIGILAR.to_le_bytes());
     m[4..8].copy_from_slice(&asa.to_le_bytes());
-    if crate::canal_escribir(archivos, &m, &[puerta]) != 0 {
+    if crate::canal_pedir(archivos, &m, &[puerta]) != 0 {
         crate::cerrar(puerta);
         return (ERROR_DEL_DISCO, 0, 0, 0);
     }

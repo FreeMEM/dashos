@@ -60,7 +60,7 @@ impl Imagen {
         p[16..24].copy_from_slice(&b.to_le_bytes());
         p[24..28].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
         p[32..32 + nombre.len()].copy_from_slice(nombre);
-        if dashos::canal_escribir(1, &p[..32 + nombre.len()], llaves) != 0 {
+        if dashos::canal_pedir(1, &p[..32 + nombre.len()], llaves) != 0 {
             return None;
         }
         let mut r = [0u8; 32];

@@ -7,6 +7,9 @@ remuestreado). A5: `tono-a` muere a los 1,5 s escritos, a mitad de un ciclo; el 
 baja de la mitad y lo quita con un fundido, sin sonar lo que quedaba (unos 85 ms): suena unos 1,42 s. Se mide cada
 tono en ventanas de 0,1 s (las dos frecuencias caben enteras): `tono-a` con su nivel unas 13 a 15 ventanas, `tono-b` unas 20, juntos al menos 13, sin
 huecos y sin saltos entre muestras más grandes que los que dan los dos senos (el fundido no chasca).
+
+La prueba reinicia la máquina al final, y en el segundo arranque los dos programas vuelven a sonar hasta que se para
+QEMU: esos tonos quedan cortados en cualquier sitio, así que de ellos solo se mira que no chasquen (`tandas`).
 """
 
 import math
@@ -52,6 +55,21 @@ def nivel(x, hz, ritmo):
     return 2 * math.hypot(re, im) / len(x) / 32768
 
 
+# Entre los tonos de un arranque y los del siguiente hay minutos: con más de 5 s sin ninguno (en ventanas de 0,1 s), es
+# otra tanda. Un hueco así dentro de un arranque no se escapa: la primera tanda tiene que traer los tonos enteros.
+SEPARACION = 50
+
+
+def tandas(ventanas):
+    """Los números de ventana (en orden) en grupos: uno por arranque."""
+    grupos = []
+    for i in ventanas:
+        if not grupos or i - grupos[-1][-1] > SEPARACION:
+            grupos.append([])
+        grupos[-1].append(i)
+    return grupos
+
+
 def limite_tonos(ritmo):
     return 2 * math.pi * (1000 * 0.25 + 600 * 0.2) / ritmo * 32768 * 1.15
 
@@ -90,6 +108,12 @@ def comprobar(ruta):
     ventanas = [(nivel(izq[i : i + v], 1000, ritmo), nivel(izq[i : i + v], 600, ritmo)) for i in range(0, len(izq) - v + 1, v)]
     con_a = [i for i, (a, _) in enumerate(ventanas) if abs(a - 0.25) < 0.01]
     con_b = [i for i, (_, b) in enumerate(ventanas) if abs(b - 0.2) < 0.01]
+    por_arranque = tandas(sorted(set(con_a) | set(con_b)))
+    if por_arranque:
+        con_a = [i for i in con_a if i <= por_arranque[0][-1]]
+        con_b = [i for i in con_b if i <= por_arranque[0][-1]]
+    if len(por_arranque) > 2:
+        fallos.append(f"los tonos suenan {len(por_arranque)} veces y la máquina solo reinicia una")
     juntos = set(con_a) & set(con_b)
     if not 12 <= len(con_a) <= 16:
         fallos.append(f"el tono de 1 kHz suena con su nivel {len(con_a)} ventanas de 0,1 s, no unas 14")
@@ -106,14 +130,20 @@ def comprobar(ruta):
         fallos.append("la izquierda y la derecha no son iguales")
     # El salto más grande de una suma de senos: 2π(f1·A1 + f2·A2)/ritmo, en muestras de 16 bits, con margen. Rama
     # sonido-pro: solo donde suenan los tonos (y medio segundo más, por el fundido): después pueden sonar los sonidos del
-    # sistema (avisos, bloqueo), que se miden aparte.
-    fin_tonos = (max(con_a + con_b) + 6) * v if con_a or con_b else len(izq)
-    saltos = [i for i in range(1, min(fin_tonos, len(izq))) if abs(izq[i] - izq[i - 1]) > limite_tonos(ritmo)]
+    # sistema (avisos, bloqueo), que se miden aparte, hasta los tonos del arranque siguiente.
+    zonas = [(max(t[0] - 1, 0) * v, min((t[-1] + 6) * v, len(izq))) for t in por_arranque] or [(0, len(izq))]
+    zonas[0] = (0, zonas[0][1])
+    saltos = [i for a, b in zonas for i in range(a + 1, b) if abs(izq[i] - izq[i - 1]) > limite_tonos(ritmo)]
     if saltos:
         fallos.append(f"{len(saltos)} saltos (chasquidos), el primero en el cuadro {saltos[0]}")
-    sistema, fallos_sistema = sonidos_del_sistema(izq[fin_tonos:], ritmo)
-    fallos += fallos_sistema
+    sistema = 0
+    for (_, a), (b, _) in zip(zonas, zonas[1:] + [(len(izq), 0)]):
+        n, fallos_sistema = sonidos_del_sistema(izq[a:b], ritmo)
+        sistema += n
+        fallos += fallos_sistema
     resumen = f"1 kHz en {len(con_a)} ventanas, 600 Hz en {len(con_b)}, juntos en {len(juntos)}, sin huecos ni chasquidos; {sistema} sonidos del sistema después, sin chasquidos"
+    if len(por_arranque) > 1:
+        resumen += f"; los tonos suenan otra vez tras reiniciar ({len(por_arranque) - 1}), sin chasquidos"
     return ritmo, fallos, resumen
 
 

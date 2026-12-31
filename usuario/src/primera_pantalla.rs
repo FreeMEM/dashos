@@ -31,7 +31,7 @@ fn poner(sesiones: u32, idioma: &str, teclado: &str) -> i32 {
     m.extend_from_slice(t.as_bytes());
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
-    let n = if dashos::canal_escribir(sesiones, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(sesiones, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n == 4 { i32::from_le_bytes(r) } else { i32::MIN }
 }

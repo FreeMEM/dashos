@@ -15,11 +15,32 @@ dashos::programa!(principal);
 const VA: usize = 0x40_0000_0000;
 
 fn principal() -> u64 {
-    let Some(mut f) = sonido_cliente::abrir(1, sonido_cliente::F32, 2, 44_100, VA, 32 * 1024) else {
+    // Como tono-a: arranca a la vez que el servicio de sonido; si aún no atiende, otra vez, hasta 5 s.
+    let mut abierto = None;
+    for _ in 0..50 {
+        abierto = sonido_cliente::abrir(1, sonido_cliente::F32, 2, 44_100, VA, 32 * 1024);
+        if abierto.is_some() {
+            break;
+        }
+        dashos::dormir_us(100_000);
+    }
+    let Some(mut f) = abierto else {
         println!("  [tono-b] no abre el flujo");
         return 1;
     };
+    // Con la cola del servicio llena a propósito (mensajes que no conoce y tira): el volumen tiene que llegar igual. Se perdía, y
+    // el tono sonaba al doble (lo mide tools/sonido_wav.py en el arranque de PC).
+    let mut llena = false;
+    for _ in 0..1000 {
+        llena = dashos::canal_escribir(1, &[0; 4], &[]) == dashos::E_LIMITE;
+        if llena {
+            break;
+        }
+    }
     f.volumen(0.5, 0.5);
+    if !llena {
+        println!("  [tono-b] la cola del servicio no se llena: MAL");
+    }
     // El seno por giros de (cos w, sin w), w = 2π·600/44.100, en f64, renormalizando de vez en cuando.
     let (cw, sw) = (0.996_348_338_021_206_9f64, 0.085_381_434_295_628_47f64);
     let (mut c, mut s) = (1.0f64, 0.0f64);

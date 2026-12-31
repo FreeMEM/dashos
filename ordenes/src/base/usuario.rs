@@ -81,7 +81,7 @@ fn clave(o: &mut Orden, nombre: Option<&str>) -> u64 {
     m[4..8].copy_from_slice(&(n.len() as u32).to_le_bytes());
     m[8..8 + n.len()].copy_from_slice(n);
     let (lectura, suyo) = dashos::canal_crear();
-    let estado = if dashos::canal_escribir(crate::SESIONES, &m[..8 + n.len()], &[suyo]) == 0 {
+    let estado = if dashos::canal_pedir(crate::SESIONES, &m[..8 + n.len()], &[suyo]) == 0 {
         let mut r = [0u8; 4];
         let (leidos, _, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_CLAVE_US);
         (leidos == 4).then(|| i32::from_le_bytes(r))

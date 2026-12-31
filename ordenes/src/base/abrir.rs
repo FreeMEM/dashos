@@ -45,7 +45,7 @@ fn dashos_lanzables_vale(camino: &str) -> bool {
 
 fn pedir(m: &[u8]) -> Option<[u8; 12]> {
     let (lectura, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(crate::SESIONES, m, &[suyo]) != 0 {
+    if dashos::canal_pedir(crate::SESIONES, m, &[suyo]) != 0 {
         dashos::cerrar(lectura);
         dashos::cerrar(suyo);
         return None;
@@ -65,7 +65,7 @@ pub fn vivo(pid: u64) -> bool {
         m[4..12].copy_from_slice(&desde.to_le_bytes());
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 256];
-        let n = if dashos::canal_escribir(crate::SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(crate::SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         if n < 8 {
             return true;

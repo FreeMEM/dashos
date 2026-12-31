@@ -31,7 +31,7 @@ fn pedir_permiso() -> (i64, Option<u32>) {
     // Al arrancar, la cola de `sesiones` puede estar llena: se reintenta un rato.
     let mut e = -1;
     for _ in 0..100 {
-        e = dashos::canal_escribir(SESIONES, &m, &[suyo]);
+        e = dashos::canal_pedir(SESIONES, &m, &[suyo]);
         if e == 0 {
             break;
         }
