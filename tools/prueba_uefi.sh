@@ -2808,7 +2808,9 @@ while time.time() - inicio < total:
         # guion-firme: con un paso escribiendo en una ventana (`escribiendo`), ni el clic ni la "a": le llegarían a ella.
         if paso >= 15 and not escribiendo:
             ordenes += ["mouse_button 1", "mouse_button 0"]
-        if not escribiendo:
+        # Ni la "a" con el teclado en la ventana de `dash-ventana`, que lo coge al abrirse: iba a su campo, y con él a
+        # lista.txt, que salía con más bytes de los que se esperan.
+        if not escribiendo and teclado_en(open(serie, errors="replace").read()) not in ("Dash en DashOS", "Dash on DashOS"):
             ordenes.append("sendkey a")
         mandar(*ordenes, pausa=0.05)
     except OSError:
