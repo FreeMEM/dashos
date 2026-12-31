@@ -1388,7 +1388,7 @@ impl Shell {
         }
         let (lectura, respuesta) = dashos::canal_crear();
         let mut r = [0u8; 12];
-        let n = if dashos::canal_escribir(SESIONES, &pet, &[respuesta, mem, suyo]) == 0 {
+        let n = if dashos::canal_pedir(SESIONES, &pet, &[respuesta, mem, suyo]) == 0 {
             dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_SESIONES_US).0
         } else {
             for l in [respuesta, mem, suyo] {
@@ -3491,7 +3491,7 @@ fn matar(pid: u64) -> i32 {
     m[4..12].copy_from_slice(&pid.to_le_bytes());
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
-    let n = if dashos::canal_escribir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_SESIONES_US).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_SESIONES_US).0 } else { -1 };
     dashos::cerrar(lectura);
     if n == 4 { i32::from_le_bytes(r) } else { i32::MIN }
 }

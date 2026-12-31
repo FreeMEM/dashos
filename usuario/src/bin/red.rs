@@ -2105,7 +2105,7 @@ impl Ajustes {
         cab[0..4].copy_from_slice(&a::SESION.to_le_bytes());
         let mut r = [0u8; 32];
         let mut ll = [0u32; 1];
-        let (n, k, _) = if dashos::canal_escribir(ARCHIVOS, &cab, &[suyo]) == 0 {
+        let (n, k, _) = if dashos::canal_pedir(ARCHIVOS, &cab, &[suyo]) == 0 {
             dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 2_000_000)
         } else {
             dashos::cerrar(suyo);
@@ -2133,7 +2133,7 @@ impl Ajustes {
         m[24..28].copy_from_slice(&(n as u32).to_le_bytes());
         m[32..32 + n].copy_from_slice(&nombre.as_bytes()[..n]);
         let mut r = [0u8; 32];
-        if dashos::canal_escribir(ARCHIVOS, &m[..32 + n], &[]) != 0 || dashos::canal_leer_plazo(self.lectura, &mut r, &mut [], 5_000_000).0 != 32 {
+        if dashos::canal_pedir(ARCHIVOS, &m[..32 + n], &[]) != 0 || dashos::canal_leer_plazo(self.lectura, &mut r, &mut [], 5_000_000).0 != 32 {
             return (-1, 0, 0, 0, 0);
         }
         let u64_en = |i: usize| u64::from_le_bytes(r[i..i + 8].try_into().unwrap());

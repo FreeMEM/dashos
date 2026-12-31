@@ -409,7 +409,7 @@ fn decir_soltado(bytes: u64) {
     m[0..4].copy_from_slice(&s::SOLTADO.to_le_bytes());
     m[4..12].copy_from_slice(&bytes.to_le_bytes());
     let (lectura, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(ses, &m, &[suyo]) != 0 {
+    if dashos::canal_pedir(ses, &m, &[suyo]) != 0 {
         dashos::cerrar(suyo);
     }
     // La respuesta no hace falta: se cierra el lado de leer.
@@ -431,7 +431,7 @@ pub fn escuchar(sesiones: u32) {
     let mut m = [0u8; 4];
     m.copy_from_slice(&s::ESCUCHAR_MEMORIA.to_le_bytes());
     let (resp, suyo) = dashos::canal_crear();
-    let r = if dashos::canal_escribir(sesiones, &m, &[suyo, escritura]) == 0 {
+    let r = if dashos::canal_pedir(sesiones, &m, &[suyo, escritura]) == 0 {
         let mut b = [0u8; 4];
         let (n, _, _) = dashos::canal_leer_plazo(resp, &mut b, &mut [], 5_000_000);
         if n == 4 { i32::from_le_bytes(b) as i64 } else { n }

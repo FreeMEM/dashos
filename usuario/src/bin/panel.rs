@@ -774,7 +774,7 @@ fn pedir_apagado(modo: u32) -> i32 {
     p[0..4].copy_from_slice(&s::APAGAR.to_le_bytes());
     p[4..8].copy_from_slice(&modo.to_le_bytes());
     let mut r = [0u8; 4];
-    let n = if dashos::canal_escribir(SESIONES, &p, &[escritura]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &p, &[escritura]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n == 4 { i32::from_le_bytes(r) } else { i32::MIN }
 }
@@ -809,7 +809,7 @@ fn quien_delante() -> String {
     use dashos::protocolo::sesiones as s;
     let (lectura, escritura) = dashos::canal_crear();
     let mut r = [0u8; s::LARGO_DELANTE];
-    let n = if dashos::canal_escribir(SESIONES, &s::DELANTE.to_le_bytes(), &[escritura]) == 0 {
+    let n = if dashos::canal_pedir(SESIONES, &s::DELANTE.to_le_bytes(), &[escritura]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 300_000).0
     } else {
         -1

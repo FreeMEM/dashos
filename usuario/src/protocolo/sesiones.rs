@@ -1,8 +1,8 @@
 //! El protocolo de `sesiones` (U2 de `docs/diseño/S6b-usuarios-y-permisos.md`), para el servicio, `inicio` y los
 //! programas (E7).
 
-/// De `inicio`, sin marca: el alta de un programa (marca u64, uid u32, gid u32, 16 bytes de nombre; con la llave de
-/// su grupo).
+/// De `inicio`, sin marca: el alta de un programa (marca u64, uid u32, gid u32, 16 bytes de nombre y cuántas veces se ha
+/// relanzado, u32; con la llave de su grupo).
 pub const ALTA: u32 = 1;
 /// De un programa: la lista de procesos desde la ficha que se diga (u64), por páginas de `POR_PAGINA`. Solo los de su
 /// usuario y los del sistema (U6); `guardian`, todos.

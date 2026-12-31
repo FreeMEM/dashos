@@ -34,7 +34,7 @@ pub fn pedir_permiso(sesiones: u32, nombre: &str) -> i32 {
     let mut r = [0u8; 8];
     let mut ll = [0u32; 1];
     // Si `sesiones` lo pregunta al usuario, la respuesta espera: hasta un minuto.
-    let (leido, k, _) = if dashos::canal_escribir(sesiones, &p[..12 + n.len()], &[suyo]) == 0 {
+    let (leido, k, _) = if dashos::canal_pedir(sesiones, &p[..12 + n.len()], &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 60_000_000)
     } else {
         dashos::cerrar(suyo);

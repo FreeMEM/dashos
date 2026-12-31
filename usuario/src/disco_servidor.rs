@@ -12,6 +12,60 @@ use core::sync::atomic::{AtomicU32, Ordering::*};
 
 /// Órdenes del disco en vuelo a la vez, como mucho (A15); cada una tiene su sitio (0 a `EN_VUELO` - 1).
 pub const EN_VUELO: usize = 8;
+/// disco-cola: los lotes seguidos que se atienden de un anillo antes de mirar los demás.
+pub const LOTES: u32 = 2;
+
+/// disco-cola: cuándo leer el canal aunque los anillos sigan con trabajo. Sin esto, un cliente que no deja vacío su anillo
+/// deja sin disco a los que piden por el canal: ni se les contesta ni, con la cola llena de avisos, entra su petición.
+///
+/// Tras `SEGUIDAS` miradas con trabajo, el servicio se escribe a sí mismo y lee su canal hasta dar con su mensaje: así lee
+/// todo lo que hubiera sin quedarse esperando.
+pub struct Turno {
+    /// La llave para escribirse a sí mismo ("yo:" y el canal). Con 0, sin turnos: como antes.
+    yo: u32,
+    /// Su mensaje está en la cola: leer no espera.
+    puesto: bool,
+    seguidas: u32,
+}
+
+impl Turno {
+    const SEGUIDAS: u32 = 2;
+
+    /// Con el canal que lee este programa (solo uno).
+    pub fn nuevo() -> Self {
+        let t = crate::llaves::Tabla::leer();
+        let yo = (1..=t.cuantas() as u32).find(|&l| t.nombre(l).is_some_and(|n| n.starts_with(b"yo:"))).unwrap_or(0);
+        Self { yo, puesto: false, seguidas: 0 }
+    }
+
+    /// Si se está vaciando el canal: los anillos esperan.
+    pub fn vaciando(&self) -> bool {
+        self.puesto
+    }
+
+    /// Tras mirar los anillos: si toca leer el canal. `quedaba`: había trabajo en alguno (si no, siempre toca, y esperando).
+    pub fn toca(&mut self, quedaba: bool) -> bool {
+        if !quedaba {
+            self.seguidas = 0;
+            return true;
+        }
+        self.seguidas += 1;
+        if self.yo == 0 || self.seguidas < Self::SEGUIDAS {
+            return false;
+        }
+        // Con la cola llena no entra, pero entonces hay algo que leer.
+        self.puesto = crate::canal_escribir(self.yo, &[0; 4], &[]) == 0;
+        true
+    }
+
+    /// Lo leído traía la marca `marca`: si es el mensaje propio, el canal ya está al día.
+    pub fn leido(&mut self, marca: u64) {
+        if marca == u64::MAX {
+            self.puesto = false;
+            self.seguidas = 0;
+        }
+    }
+}
 /// La ventana de cada cliente: 128 KB de memoria DMA (dos mitades de 64 KB para el servicio de archivos, A14).
 pub const VENTANA: usize = 128 * 1024;
 /// Discos de un controlador, como mucho.
@@ -44,6 +98,9 @@ pub trait Controlador {
     /// La siguiente orden terminada del disco `d`, esperando como mucho `ms` (con 0, solo se mira): su identificador
     /// y si fue bien. Nada si no llega a tiempo.
     fn terminada(&mut self, d: usize, ms: u64) -> Option<(u16, bool)>;
+    /// disco-tardio: una orden del disco `d` venció su plazo. Deja sin efecto todo lo que tenga en vuelo y no vuelve hasta
+    /// que el controlador ya no pueda tocar la memoria de esas órdenes. Si no lo consigue, `enviar` no manda nada más.
+    fn anular(&mut self, d: usize);
     /// Lee el sector `s` del disco `d` en `b` (un sector), esperando (al arrancar: la tabla de particiones).
     fn leer_sector(&mut self, d: usize, s: u64, b: &mut [u8]) -> bool;
 }
@@ -182,12 +239,16 @@ fn preparar<C: Controlador>(ctl: &C, c: &Cliente, orden: u32, cuantos: u64, prim
     Ok(if orden == PEDIR_LEER { Orden::Leer { primero, cuantos, bus } } else { Orden::Escribir { primero, cuantos, bus } })
 }
 
-/// Manda una orden y espera su terminada; las de órdenes anteriores que vencieron su plazo se descartan (A16).
+/// Manda una orden y espera su terminada; las de órdenes anteriores que vencieron su plazo se descartan (A16). Si vence
+/// el suyo, no vuelve hasta que el disco ya no pueda tocar la ventana (disco-tardio).
 fn orden<C: Controlador>(ctl: &mut C, d: usize, o: Orden, sin_esperar: bool, nombre: &str) -> bool {
     let Some(id) = ctl.enviar(d, o, 0) else { return false };
     loop {
         let ms = if sin_esperar { 0 } else { ctl.plazo_ms() };
-        let Some((t, bien)) = ctl.terminada(d, ms) else { return false };
+        let Some((t, bien)) = ctl.terminada(d, ms) else {
+            ctl.anular(d);
+            return false;
+        };
         if t == id {
             return bien;
         }
@@ -237,7 +298,7 @@ fn atender_anillo<C: Controlador>(ctl: &mut C, c: &Cliente, nombre: &str) -> u32
     let Some((_, va, aviso)) = c.anillo else { return 0 };
     let tam = ctl.tam_sector(c.disco);
     let mut hechas = 0;
-    loop {
+    for _ in 0..LOTES {
         let (cabeza, cola) = (anillo(va, A_SQ_CABEZA).load(Relaxed), anillo(va, A_SQ_COLA).load(Acquire));
         let (cq_cabeza, cq_cola) = (anillo(va, A_CQ_CABEZA).load(Acquire), anillo(va, A_CQ_COLA).load(Relaxed));
         let sitio = A_ENTRADAS.saturating_sub(cq_cola.wrapping_sub(cq_cabeza));
@@ -247,6 +308,8 @@ fn atender_anillo<C: Controlador>(ctl: &mut C, c: &Cliente, nombre: &str) -> u32
         }
         let mut lote = [Pieza { orden: 0, primero: 0, cuantos: 0, off: 0, etiqueta: 0, id: None, estado: 0 }; EN_VUELO];
         let mut nl = 0;
+        // disco-tardio, para probar: con una orden 7 en el lote, el plazo del lote vence en el acto.
+        let mut vence = false;
         while nl < EN_VUELO && (nl as u32) < pendientes.min(sitio) {
             // Se copia el envío antes de mirarlo: el cliente puede cambiarlo a la vez.
             let e = va + A_SQ + 32 * (cabeza.wrapping_add(nl as u32) % A_ENTRADAS) as usize;
@@ -264,6 +327,10 @@ fn atender_anillo<C: Controlador>(ctl: &mut C, c: &Cliente, nombre: &str) -> u32
                 id: None,
                 estado: 0,
             };
+            if p.orden == PEDIR_LEER_SIN_ESPERA {
+                p.orden = PEDIR_LEER;
+                vence = true;
+            }
             let junta = p.orden == PEDIR_LEER || p.orden == PEDIR_ESCRIBIR || p.orden == PEDIR_DESCARTAR;
             if !junta {
                 // Sola, con nada en vuelo.
@@ -281,7 +348,8 @@ fn atender_anillo<C: Controlador>(ctl: &mut C, c: &Cliente, nombre: &str) -> u32
                 Err(e) => p.estado = e,
                 Ok(o) => match ctl.enviar(c.disco, o, nl) {
                     Some(id) => p.id = Some(id),
-                    None => p.estado = SIN_SITIO,
+                    // Un lote cabe siempre (salvo en un AHCI de menos de 8 ranuras): el disco está perdido (`anular`).
+                    None => p.estado = ERROR_DEL_DISCO,
                 },
             }
             lote[nl] = p;
@@ -290,8 +358,9 @@ fn atender_anillo<C: Controlador>(ctl: &mut C, c: &Cliente, nombre: &str) -> u32
         let fin = crate::ahora_us() + ctl.plazo_ms() * 1000;
         while lote[..nl].iter().any(|p| p.id.is_some()) {
             let ms = fin.saturating_sub(crate::ahora_us()).div_ceil(1000);
-            match ctl.terminada(c.disco, ms.max(1)) {
+            match ctl.terminada(c.disco, if vence { 0 } else { ms.max(1) }) {
                 None => {
+                    ctl.anular(c.disco);
                     for p in lote[..nl].iter_mut().filter(|p| p.id.is_some()) {
                         p.id = None;
                         p.estado = ERROR_DEL_DISCO;
@@ -330,27 +399,33 @@ pub fn servir<C: Controlador>(ctl: &mut C, permiso: u32, canal: u32, nombre: &st
     let mut nombres: [(u64, [u8; 16]); 8] = [(0, [0; 16]); 8];
     let mut buf = [0u8; 256];
     let mut ll = [0u32; 8];
-    loop {
-        // "Duermo" en cada anillo y una última mirada antes de dormir (como en el NVMe).
+    let mut turno = Turno::nuevo();
+    let duerme = |clientes: &[Option<Cliente>], v: u32| {
         for c in clientes.iter().flatten() {
             if let Some((_, va, _)) = c.anillo {
-                anillo(va, A_DUERME).store(1, SeqCst);
+                anillo(va, A_DUERME).store(v, SeqCst);
             }
         }
         core::sync::atomic::fence(SeqCst);
-        let mut quedaba = 0;
-        for c in clientes.iter().flatten() {
-            quedaba += atender_anillo(ctl, c, nombre);
-        }
-        if quedaba > 0 {
-            continue;
-        }
-        let (r, k, marca) = crate::canal_leer_marca(canal, &mut buf, &mut ll);
-        for c in clientes.iter().flatten() {
-            if let Some((_, va, _)) = c.anillo {
-                anillo(va, A_DUERME).store(0, SeqCst);
+    };
+    loop {
+        if !turno.vaciando() {
+            let mut quedaba: u32 = clientes.iter().flatten().map(|c| atender_anillo(ctl, c, nombre)).sum();
+            if quedaba == 0 {
+                // "Duermo" en cada anillo y una última mirada antes de dormir (como en el NVMe).
+                duerme(&clientes, 1);
+                quedaba = clientes.iter().flatten().map(|c| atender_anillo(ctl, c, nombre)).sum();
+            }
+            if quedaba > 0 {
+                duerme(&clientes, 0);
+            }
+            if !turno.toca(quedaba > 0) {
+                continue;
             }
         }
+        let (r, k, marca) = crate::canal_leer_marca(canal, &mut buf, &mut ll);
+        duerme(&clientes, 0);
+        turno.leido(marca);
         if r == E_CERRADO {
             return 0;
         }
@@ -458,6 +533,8 @@ pub fn servir<C: Controlador>(ctl: &mut C, permiso: u32, canal: u32, nombre: &st
         };
         let mut rsp = [0u8; 24];
         rsp[..4].copy_from_slice(&estado.to_le_bytes());
+        // disco-tardio: el número de la petición, tal cual, para que el cliente sepa de cuál es la respuesta.
+        rsp[4..8].copy_from_slice(&buf[20..24]);
         rsp[8..16].copy_from_slice(&suyos.to_le_bytes());
         rsp[16..20].copy_from_slice(&(tam as u32).to_le_bytes());
         rsp[20..24].copy_from_slice(&(VENTANA as u32).to_le_bytes());

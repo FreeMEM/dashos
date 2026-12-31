@@ -308,7 +308,7 @@ impl Sesion {
         let mut ll = [0u32; 1];
         // Al arrancar, el servicio de archivos puede tardar más de 2 s en contestar (comprueba el disco): se espera hasta
         // 10 s, y el dock no sale sin sus fijados (una vez de cuatro, en x86-uso).
-        let (n, k, _) = if dashos::canal_escribir(ARCHIVOS(), &cab, &[suyo]) == 0 {
+        let (n, k, _) = if dashos::canal_pedir(ARCHIVOS(), &cab, &[suyo]) == 0 {
             let mut x = (dashos::E_PLAZO, 0, 0);
             for _ in 0..5 {
                 x = dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 2_000_000);
@@ -341,7 +341,7 @@ impl Sesion {
         p[24..28].copy_from_slice(&(n as u32).to_le_bytes());
         p[32..32 + n].copy_from_slice(&nombre[..n]);
         let mut r = [0u8; 32];
-        if dashos::canal_escribir(ARCHIVOS(), &p[..32 + n], &[]) != 0 || dashos::canal_leer_plazo(self.lectura, &mut r, &mut [], 2_000_000).0 != 32 {
+        if dashos::canal_pedir(ARCHIVOS(), &p[..32 + n], &[]) != 0 || dashos::canal_leer_plazo(self.lectura, &mut r, &mut [], 2_000_000).0 != 32 {
             return (-1, 0, 0, 0, 0);
         }
         let u = |i: usize| u64::from_le_bytes(r[i..i + 8].try_into().unwrap());
@@ -481,7 +481,7 @@ fn escribir_env(fichero: &str, bytes: &[u8]) -> i32 {
     p[8..12].copy_from_slice(&(bytes.len() as u32).to_le_bytes());
     p[12..12 + n].copy_from_slice(&fichero.as_bytes()[..n]);
     let mut r = [0u8; 4];
-    let leido = if dashos::canal_escribir(SESIONES(), &p[..12 + n], &[suyo, copia as u32]) == 0 {
+    let leido = if dashos::canal_pedir(SESIONES(), &p[..12 + n], &[suyo, copia as u32]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0
     } else {
         dashos::cerrar(suyo);
@@ -515,7 +515,7 @@ fn guardar_en_envarc(fichero: &str) -> i32 {
     m[4..8].copy_from_slice(&(n as u32).to_le_bytes());
     m[8..8 + n].copy_from_slice(&fichero.as_bytes()[..n]);
     let mut r = [0u8; 4];
-    let leido = if dashos::canal_escribir(SESIONES(), &m[..8 + n], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
+    let leido = if dashos::canal_pedir(SESIONES(), &m[..8 + n], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if leido == 4 { i32::from_le_bytes(r) } else { -1 }
 }
@@ -645,7 +645,7 @@ fn lanzar(c: &mut Cliente, nombre: &str) -> (i32, u64) {
     p.extend_from_slice(camino.as_bytes());
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 12];
-    let n = if dashos::canal_escribir(SESIONES(), &p, &[suyo]) == 0 {
+    let n = if dashos::canal_pedir(SESIONES(), &p, &[suyo]) == 0 {
         let hasta = dashos::ahora_us() + PLAZO_LANZAR_US;
         loop {
             let n = dashos::canal_leer_plazo(lectura, &mut r, &mut [], 20_000).0;
@@ -671,7 +671,7 @@ fn lanzar_caja(c: &mut Cliente, orden: u32, ruta: &str) -> i32 {
     p.extend_from_slice(&ruta.as_bytes()[..n]);
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
-    let leido = if dashos::canal_escribir(SESIONES(), &p, &[suyo]) == 0 {
+    let leido = if dashos::canal_pedir(SESIONES(), &p, &[suyo]) == 0 {
         let hasta = dashos::ahora_us() + PLAZO_LANZAR_US;
         loop {
             let n = dashos::canal_leer_plazo(lectura, &mut r, &mut [], 20_000).0;
@@ -738,7 +738,7 @@ fn icono_de_la_caja_linux(id: &str) -> Option<kit::imagen::Imagen> {
     const VA_PROGRAMAS_LINUX: usize = VA + (8 << 32);
     const MAX: usize = 32 << 20;
     let (lectura, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(SESIONES(), &s::PROGRAMAS_LINUX.to_le_bytes(), &[suyo]) != 0 {
+    if dashos::canal_pedir(SESIONES(), &s::PROGRAMAS_LINUX.to_le_bytes(), &[suyo]) != 0 {
         dashos::cerrar(lectura);
         return None;
     }

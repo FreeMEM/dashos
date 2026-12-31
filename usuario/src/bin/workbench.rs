@@ -207,7 +207,7 @@ impl Archivos {
         p[0..4].copy_from_slice(&a::SESION.to_le_bytes());
         let mut r = [0u8; 32];
         let mut ll = [0u32; 1];
-        if dashos::canal_escribir(ARCHIVOS, &p, &[suyo]) != 0 {
+        if dashos::canal_pedir(ARCHIVOS, &p, &[suyo]) != 0 {
             return None;
         }
         // La respuesta de la sesión trae una llave: se lee aquí (`esperar` no las recoge).
@@ -269,7 +269,7 @@ impl Archivos {
         p[16..24].copy_from_slice(&y.to_le_bytes());
         p[24..28].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
         p[32..32 + nombre.len()].copy_from_slice(nombre);
-        if dashos::canal_escribir(ARCHIVOS, &p[..32 + nombre.len()], &[]) != 0 {
+        if dashos::canal_pedir(ARCHIVOS, &p[..32 + nombre.len()], &[]) != 0 {
             return FALLO;
         }
         let mut r = [0u8; 32];
@@ -382,7 +382,7 @@ fn listar(ar: &Archivos, c: &mut Cliente, asa: u32) -> Result<(Vec<Entrada>, usi
 /// Una petición a `sesiones` con su llave de respuesta: los bytes de la respuesta, o un error.
 fn a_sesiones(c: &mut Cliente, m: &[u8], r: &mut [u8]) -> i64 {
     let (lectura, suyo) = dashos::canal_crear();
-    let n = if dashos::canal_escribir(SESIONES, m, &[suyo]) == 0 { esperar(c, lectura, r, PLAZO_SESIONES_US) } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, m, &[suyo]) == 0 { esperar(c, lectura, r, PLAZO_SESIONES_US) } else { -1 };
     dashos::cerrar(lectura);
     n
 }
@@ -1087,7 +1087,7 @@ fn pedir_sesiones(m: &[u8], llave: Option<u32>) -> i32 {
     let (lectura, suyo) = dashos::canal_crear();
     let llaves: Vec<u32> = core::iter::once(suyo).chain(llave).collect();
     let mut r = [0u8; 4];
-    let leido = if dashos::canal_escribir(SESIONES, m, &llaves) == 0 {
+    let leido = if dashos::canal_pedir(SESIONES, m, &llaves) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0
     } else {
         for l in llaves {

@@ -559,7 +559,9 @@ Son límites de forma, aparte del cupo de cada grupo.
 | Memoria libre que solo usa el kernel | 32 MB |
 
 Con la cola llena, `canal_escribir` devuelve `E_LIMITE` y las llaves vuelven a sus números. Una interrupción que
-llega con la cola llena se pierde.
+llega con la cola llena se pierde. Para pedir algo a un servicio, `dashos::canal_pedir` (en la biblioteca, no es una
+llamada) espera a que haya sitio, 2 s como mucho. Solo hacia abajo: un servicio no la usa con sus clientes, para que no
+haya dos esperándose.
 
 Un número de llamada desconocido devuelve `E_ARGUMENTO` y se avisa en la consola. La 99 solo existe en la imagen de pruebas (opción `pruebas`).
 

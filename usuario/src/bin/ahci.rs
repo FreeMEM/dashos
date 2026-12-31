@@ -138,6 +138,8 @@ struct Puerto {
     fallidas: u32,
     ids: [u16; RANURAS as usize],
     siguiente_id: u16,
+    /// disco-tardio: una orden venció su plazo y el disco no volvió. No sale ninguna orden más hacia él.
+    perdido: bool,
 }
 
 impl Puerto {
@@ -155,6 +157,9 @@ struct Ahci {
     cap: u32,
     /// El canal de avisos (lectura y escritura) y la llave de la interrupción, si la hay.
     avisos: Option<(u32, u32, u32)>,
+    /// disco-tardio: un puerto no se paró y puede seguir tocando la ventana de un cliente, que es la misma para todos los
+    /// discos. No sale ninguna orden más hacia ninguno.
+    perdido: bool,
 }
 
 impl Ahci {
@@ -166,6 +171,9 @@ impl Ahci {
     /// HBA escribe en memoria); FIS H2D de 20 bytes (Serial ATA, 10.3.4).
     fn mandar(&mut self, d: usize, orden: u8, rasgos: u16, lba: u64, cuenta: u16, datos: Option<(u64, u32, bool)>) -> Option<u16> {
         let ranuras = self.ranuras;
+        if self.perdido || self.puerto(d).perdido {
+            return None;
+        }
         let p = self.puerto(d);
         let ocupadas = p.en_vuelo | p.fallidas | leer(p.reg(P_CI));
         let r = (0..ranuras).find(|r| ocupadas & (1 << r) == 0)? as usize;
@@ -372,6 +380,31 @@ impl ds::Controlador for Ahci {
         r
     }
 
+    /// Para el puerto, reinicia el enlace (así el disco deja la orden que tuviera a medias, 10.4.2) y lo vuelve a poner
+    /// en marcha. Con el puerto parado (PxCMD.CR a 0), el HBA ya no toca la memoria de sus órdenes.
+    fn anular(&mut self, d: usize) {
+        let p = self.puerto(d);
+        println!("  [ahci] puerto {}: una orden venció su plazo: se reinicia", p.n);
+        (p.en_vuelo, p.fallidas) = (0, 0);
+        escribir(p.reg(P_CMD), leer(p.reg(P_CMD)) & !CMD_ST);
+        let parado = || leer(p.reg(P_CMD)) & CMD_CR == 0;
+        esperar(500, parado);
+        let enlace = reiniciar_enlace(p);
+        if !esperar(500, parado) {
+            println!("  [ahci] puerto {}: no se para; no se pide nada más a ningún disco", p.n);
+            self.perdido = true;
+            return;
+        }
+        escribir(p.reg(P_IS), u32::MAX);
+        escribir(p.reg(P_CMD), leer(p.reg(P_CMD)) | CMD_FRE);
+        if !enlace || !esperar(10_000, || leer(p.reg(P_TFD)) & (TFD_BSY | TFD_DRQ) == 0) {
+            println!("  [ahci] puerto {}: el disco no vuelve (estado {:#x}): perdido", p.n, leer(p.reg(P_TFD)));
+            p.perdido = true;
+            return;
+        }
+        escribir(p.reg(P_CMD), leer(p.reg(P_CMD)) | CMD_ST);
+    }
+
     fn leer_sector(&mut self, d: usize, s: u64, b: &mut [u8]) -> bool {
         let (m, bus) = {
             let p = self.puerto(d);
@@ -385,7 +418,11 @@ impl ds::Controlador for Ahci {
                 }
                 true
             }
-            _ => false,
+            Some(_) => false,
+            None => {
+                self.anular(d);
+                false
+            }
         }
     }
 }
@@ -486,7 +523,7 @@ fn principal() -> u64 {
     let ranuras = ((cap >> 8) & 0x1f) + 1;
     println!("  [ahci] versión {}.{}, {} puertos ({:#x}), {} ranuras, 64 bits: {}", vs >> 16, (vs >> 8) & 0xff, (cap & 0x1f) + 1, pi, ranuras, if cap >> 31 != 0 { "sí" } else { "no" });
     dashos::dma_liberar(1);
-    let mut a = Ahci { puertos: [const { None }; MAX_PUERTOS], discos: [0; ds::MAX_DISCOS], cuantos: 0, ranuras: ranuras.min(RANURAS), cap, avisos };
+    let mut a = Ahci { puertos: [const { None }; MAX_PUERTOS], discos: [0; ds::MAX_DISCOS], cuantos: 0, ranuras: ranuras.min(RANURAS), cap, avisos, perdido: false };
     let mut b = [0u8; 64];
     // Los trozos de memoria DMA ya proyectados (uno por puerto que se probó; los de los que no valen se sueltan o se
     // quedan, pero su sitio no se reusa).
@@ -509,7 +546,7 @@ fn principal() -> u64 {
         for i in (0..POR_PUERTO).step_by(4) {
             poner32(m + i, 0);
         }
-        let p = Puerto { n, m, bus, sectores: 0, tam_sector: 512, trim: false, vaciar_ext: false, en_vuelo: 0, fallidas: 0, ids: [0; RANURAS as usize], siguiente_id: 0 };
+        let p = Puerto { n, m, bus, sectores: 0, tam_sector: 512, trim: false, vaciar_ext: false, en_vuelo: 0, fallidas: 0, ids: [0; RANURAS as usize], siguiente_id: 0, perdido: false };
         let Some(firma) = preparar_puerto(&p, cap) else {
             dashos::memoria_quitar(VA_DMA + m);
             dashos::cerrar(mem as u32);

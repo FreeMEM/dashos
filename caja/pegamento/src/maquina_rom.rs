@@ -39,7 +39,7 @@ impl Sesion {
         cab[0..4].copy_from_slice(&a::SESION.to_le_bytes());
         let mut r = [0u8; 32];
         let mut ll = [0u32; 1];
-        let (n, k, _) = if dashos::canal_escribir(canal, &cab, &[suyo]) == 0 {
+        let (n, k, _) = if dashos::canal_pedir(canal, &cab, &[suyo]) == 0 {
             dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 5_000_000)
         } else {
             dashos::cerrar(suyo);
@@ -71,7 +71,7 @@ impl Fs for Sesion {
         p[24..28].copy_from_slice(&(n as u32).to_le_bytes());
         p[32..32 + n].copy_from_slice(&nombre[..n]);
         let mut r = [0u8; 32];
-        if dashos::canal_escribir(self.canal, &p[..32 + n], &[]) != 0
+        if dashos::canal_pedir(self.canal, &p[..32 + n], &[]) != 0
             || dashos::canal_leer_plazo(self.lectura, &mut r, &mut [], 5_000_000).0 != 32
         {
             return Resp { e: -1, ..Resp::default() };

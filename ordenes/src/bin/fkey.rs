@@ -126,7 +126,7 @@ fn lanzar(o: &mut Orden, camino: &str, args: &str) -> Result<u64, i32> {
     pet.extend_from_slice(corto.as_bytes());
     let (lectura, respuesta) = dashos::canal_crear();
     let mut r = [0u8; 12];
-    let n = if dashos::canal_escribir(SESIONES, &pet, &[respuesta, mem, suyo]) == 0 {
+    let n = if dashos::canal_pedir(SESIONES, &pet, &[respuesta, mem, suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 20_000_000).0
     } else {
         for l in [respuesta, mem, suyo] {
