@@ -652,7 +652,7 @@ fn pedir_apagado(modo: u32) -> i32 {
     p[0..4].copy_from_slice(&s::APAGAR.to_le_bytes());
     p[4..8].copy_from_slice(&modo.to_le_bytes());
     let mut r = [0u8; 4];
-    let n = if dashos::canal_escribir(SESIONES, &p, &[escritura]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &p, &[escritura]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n == 4 { i32::from_le_bytes(r) } else { i32::MIN }
 }
@@ -923,7 +923,7 @@ fn esperar(c: &mut Cliente, lectura: u32, buf: &mut [u8], plazo_us: u64) -> i64 
 /// `sesiones`). Nada si la caja no está en marcha o aún no lo sabe.
 fn programas_linux(c: &mut Cliente) -> Option<(Vec<Entrada>, Vec<(String, kit::imagen::Imagen)>)> {
     let (lectura, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(SESIONES, &s::PROGRAMAS_LINUX.to_le_bytes(), &[suyo]) != 0 {
+    if dashos::canal_pedir(SESIONES, &s::PROGRAMAS_LINUX.to_le_bytes(), &[suyo]) != 0 {
         dashos::cerrar(lectura);
         return None;
     }
@@ -1196,7 +1196,7 @@ fn lanzar(c: &mut Cliente, nombre: &str) -> (i32, u64) {
     p.extend_from_slice(camino.as_bytes());
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 12];
-    let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { esperar(c, lectura, &mut r, PLAZO_LANZAR_US) } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { esperar(c, lectura, &mut r, PLAZO_LANZAR_US) } else { -1 };
     dashos::cerrar(lectura);
     if n == 12 { (i32::from_le_bytes(r[0..4].try_into().unwrap()), u64::from_le_bytes(r[4..12].try_into().unwrap())) } else { (i32::MIN, 0) }
 }
@@ -1217,7 +1217,7 @@ fn lanzar_caja(c: &mut Cliente, orden: u32, ruta: &str) -> i32 {
     p.extend_from_slice(&ruta.as_bytes()[..n]);
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
-    let leido = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { esperar(c, lectura, &mut r, PLAZO_LANZAR_US) } else { -1 };
+    let leido = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { esperar(c, lectura, &mut r, PLAZO_LANZAR_US) } else { -1 };
     dashos::cerrar(lectura);
     if leido == 4 { i32::from_le_bytes(r) } else { i32::MIN }
 }
@@ -1254,7 +1254,7 @@ fn medir_procesos(m: &mut monitor::Medidor) -> bool {
         p[4..8].copy_from_slice(&(entradas.len() as u32).to_le_bytes());
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 256];
-        let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 1_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 1_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         match (n > 0).then(|| monitor::leer_pagina(&r[..n as usize])).flatten() {
             Some((t, v)) if !v.is_empty() => {
@@ -1399,7 +1399,7 @@ fn cerrar_proceso(c: &mut Cliente, cerrar: procesos_lista::Cerrar, nombre: &str)
         p[4..12].copy_from_slice(&marca.to_le_bytes());
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 4];
-        let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { esperar(c, lectura, &mut r, 2_000_000) } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { esperar(c, lectura, &mut r, 2_000_000) } else { -1 };
         dashos::cerrar(lectura);
         let estado = if n == 4 { i32::from_le_bytes(r) } else { i32::MIN };
         println!("  [barra] monitor: cerrar {} (proceso {}): {}", nombre, marca, estado);
@@ -1427,7 +1427,7 @@ fn cerrar_proceso(c: &mut Cliente, cerrar: procesos_lista::Cerrar, nombre: &str)
     m[0..4].copy_from_slice(&s::TANDA.to_le_bytes());
     m[4..8].copy_from_slice(&(lista.len() as u32).to_le_bytes());
     let mut r = [0u8; 256];
-    let n = if dashos::canal_escribir(SESIONES, &m, &[suyo, mem]) == 0 {
+    let n = if dashos::canal_pedir(SESIONES, &m, &[suyo, mem]) == 0 {
         // Hasta que la persona conteste en la ventana del sistema (dos minutos y un poco más).
         esperar(c, lectura, &mut r, 160_000_000)
     } else {
@@ -1446,7 +1446,7 @@ fn cerrar_proceso(c: &mut Cliente, cerrar: procesos_lista::Cerrar, nombre: &str)
 fn quien_delante(c: &mut Cliente) -> String {
     let (lectura, escritura) = dashos::canal_crear();
     let mut r = [0u8; s::LARGO_DELANTE];
-    let n = if dashos::canal_escribir(SESIONES, &s::DELANTE.to_le_bytes(), &[escritura]) == 0 { esperar(c, lectura, &mut r, 300_000) } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &s::DELANTE.to_le_bytes(), &[escritura]) == 0 { esperar(c, lectura, &mut r, 300_000) } else { -1 };
     dashos::cerrar(lectura);
     if n != s::LARGO_DELANTE as i64 || r[..4] != [0; 4] {
         return String::new();

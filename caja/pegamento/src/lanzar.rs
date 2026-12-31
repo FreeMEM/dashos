@@ -49,7 +49,7 @@ pub extern "C" fn caja_lanzar_escuchar() {
     }
     let (lectura, escritura) = dashos::canal_crear();
     let (resp, vuelta) = dashos::canal_crear();
-    if dashos::canal_escribir(llave_sesiones(), &s::ESCUCHAR_LANZAR.to_le_bytes(), &[vuelta, escritura]) != 0 {
+    if dashos::canal_pedir(llave_sesiones(), &s::ESCUCHAR_LANZAR.to_le_bytes(), &[vuelta, escritura]) != 0 {
         for k in [lectura, escritura, resp, vuelta] {
             dashos::cerrar(k);
         }

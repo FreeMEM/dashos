@@ -26,7 +26,7 @@ const CADA_US: u64 = 1_000_000;
 /// Una petición a `sesiones` por la llave 1, con una llave para contestar: lo que contesta y la llave que traiga.
 fn pedir(m: &[u8], plazo: u64) -> Option<(Vec<u8>, Option<u32>)> {
     let (lectura, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(crate::SESIONES, m, &[suyo]) != 0 {
+    if dashos::canal_pedir(crate::SESIONES, m, &[suyo]) != 0 {
         dashos::cerrar(lectura);
         dashos::cerrar(suyo);
         return None;

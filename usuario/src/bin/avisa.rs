@@ -22,7 +22,7 @@ fn principal() -> u64 {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
     let mut ll = [0u32; 1];
-    let (n, k, _) = if dashos::canal_escribir(SESIONES, &p[..12 + nombre.len()], &[suyo]) == 0 {
+    let (n, k, _) = if dashos::canal_pedir(SESIONES, &p[..12 + nombre.len()], &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 10_000_000)
     } else {
         (-1, 0, 0)

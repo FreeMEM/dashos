@@ -13,15 +13,20 @@ Salió en un arranque completo de PC. Con el código de `main` pasaba en 6 de 70
 
 `dashos::canal_pedir` (`usuario/src/lib.rs`): como `canal_escribir`, pero con la cola llena espera a que haya sitio, 2 s como
 mucho. Es lo que ya hacían, cada uno con su bucle, las órdenes del Shell, la caja Amiga y la red. La usan todos los
-clientes de `archivos` y de `imagen`, y los que abren el disco (`archivos` y `comprobador`).
+clientes de `archivos`, de `imagen` y de `sesiones`, y los que abren el disco (`archivos` y `comprobador`).
 
 La caja Linux, con el disco, igual (`disco_caja.rs`): a ella la cola llena le salía como un error de su disco.
 
 También las altas y bajas que `sesiones` manda a `archivos`: con la cola llena se perdían sin decir nada.
 
-**Que no se esperen dos entre sí.** Se espera solo hacia abajo: los programas a `imagen` y a `archivos`;
-`sesiones`, `imagen` y `comprobador` a `archivos`; `archivos`, `comprobador` y la caja Linux al disco. Los servicios siguen contestando y avisando
-con `canal_escribir`, que no espera nunca. Mirado envío por envío el 2026-12-31.
+Lo de `sesiones` salió después, en el arranque completo de PC con otras ramas juntas: mientras esperaba a `archivos`,
+ocupado con sus pruebas de cifrado, su cola se llenó y a `entrada` le fallaron en el acto ocho pedidos seguidos (volver,
+salir, lanzar...). Con las contraseñas y los permisos pasando por ahí, a una persona le habría dicho que no puede entrar.
+
+**Que no se esperen dos entre sí.** Se espera solo hacia abajo: todos a `sesiones`; los programas a `imagen` y a
+`archivos`; `sesiones`, `imagen` y `comprobador` a `archivos`; `archivos`, `comprobador` y la caja Linux al disco. Los
+servicios siguen contestando y avisando con `canal_escribir`, que no espera nunca, y `sesiones` solo se queda esperando a
+`archivos`. Mirado envío por envío el 2026-12-31.
 
 ## La prueba
 
@@ -29,14 +34,17 @@ con `canal_escribir`, que no espera nunca. Mirado envío por envío el 2026-12-3
 mentira que no lee hasta que todos han pedido. La cola se llena siempre. Con `canal_escribir` entran 8 de 24; con
 `canal_pedir`, los 24. Además, la espera tiene fin si nadie lee, y si el servicio acaba se sabe enseguida.
 
+Y `tools/pedir_espera.sh`, al empezar `arranque-virt` y `arranque-x86`: dice dónde si alguien pide a `sesiones` o a
+`archivos` con `canal_escribir`. Con el código de antes, 95 sitios solo de `sesiones`.
+
 ## Resultados
 
 - Arranques cortos de PC, alternados: sin el arreglo, 3 de 20 con algún programa sin archivos; con él, 0 de 20.
 
 ## Lo que falta
 
-- Los que piden a `sesiones` hacen lo mismo que hacían los de `archivos`: a la primera cola llena, se rinden. No se ha visto
-  fallar.
+- Los demás servicios (sonido, red, avisos, el selector, el compositor) no se han mirado: sus clientes siguen rindiéndose a la
+  primera cola llena. No se ha visto fallar.
 - La caja Amiga conserva su propio bucle (`caja/pegamento/src/archivos.rs`), que reintenta con cualquier error.
 - Un programa que llene la cola de `archivos` a propósito hace esperar 2 s a los demás por cada petición, en lugar de que
   fallen en el acto.

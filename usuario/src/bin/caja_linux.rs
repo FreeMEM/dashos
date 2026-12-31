@@ -1275,7 +1275,7 @@ fn pedir_permiso(sesiones: u32) -> Result<u32, i64> {
     let mut ultimo = -1;
     while dashos::ahora_us() < hasta {
         let (lectura, suyo) = dashos::canal_crear();
-        if dashos::canal_escribir(sesiones, &m, &[suyo]) != 0 {
+        if dashos::canal_pedir(sesiones, &m, &[suyo]) != 0 {
             dashos::cerrar(lectura);
             dashos::cerrar(suyo);
             dashos::dormir_us(200_000);
