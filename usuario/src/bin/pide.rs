@@ -244,7 +244,7 @@ fn orden(lectura: u32, orden: u32, asa: u32, x: u64, nombre: &str) -> (i32, u32)
     p[8..16].copy_from_slice(&x.to_le_bytes());
     p[24..28].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
     p[32..32 + nombre.len()].copy_from_slice(nombre.as_bytes());
-    if dashos::canal_escribir(ARCHIVOS, &p[..32 + nombre.len()], &[]) != 0 {
+    if dashos::canal_pedir(ARCHIVOS, &p[..32 + nombre.len()], &[]) != 0 {
         return (i32::MIN, 0);
     }
     let mut r = [0u8; 32];
@@ -264,7 +264,7 @@ fn raices(t: &Nombres, home: bool) -> bool {
     s[0..4].copy_from_slice(&a::SESION.to_le_bytes());
     let mut r = [0u8; 32];
     let mut ventana = [0u32; 1];
-    let sesion = dashos::canal_escribir(ARCHIVOS, &s, &[suyo]) == 0
+    let sesion = dashos::canal_pedir(ARCHIVOS, &s, &[suyo]) == 0
         && dashos::canal_leer_plazo(lectura, &mut r, &mut ventana, 3_000_000).0 == 32
         && i32::from_le_bytes(r[0..4].try_into().unwrap()) == a::BIEN;
     if !sesion {

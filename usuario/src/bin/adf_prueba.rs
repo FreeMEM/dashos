@@ -52,7 +52,7 @@ impl Cliente {
         p[24..28].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
         p[32..32 + nombre.len()].copy_from_slice(nombre.as_bytes());
         let malo = R { estado: i32::MIN, asa: 0, a: 0, b: 0, c: 0 };
-        if dashos::canal_escribir(1, &p[..32 + nombre.len()], &[]) != 0 {
+        if dashos::canal_pedir(1, &p[..32 + nombre.len()], &[]) != 0 {
             return malo;
         }
         self.leer_respuesta(&mut []).map_or(malo, |r| r.0)
@@ -89,7 +89,7 @@ fn principal() -> u64 {
     let si = |b: bool| if b { "bien" } else { "MAL" };
     let mut p = [0u8; 32];
     p[0..4].copy_from_slice(&SESION.to_le_bytes());
-    if dashos::canal_escribir(1, &p, &[vuelta]) != 0 {
+    if dashos::canal_pedir(1, &p, &[vuelta]) != 0 {
         println!("  [adf-prueba] sin servicio de imágenes");
         return 1;
     }

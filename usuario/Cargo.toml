@@ -420,6 +420,11 @@ path = "src/bin/graficos_cliente.rs"
 test = false
 
 [[bin]]
+name = "cola-llena"
+path = "src/bin/cola_llena.rs"
+test = false
+
+[[bin]]
 name = "sin-maquina"
 path = "src/bin/sin_maquina.rs"
 test = false

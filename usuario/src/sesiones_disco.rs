@@ -66,7 +66,7 @@ impl Cliente {
         o += vol.len();
         m[o..o + cam.len()].copy_from_slice(cam);
         o += cam.len();
-        if dashos::canal_escribir(altas, &m[..o], &[]) != 0 {
+        if dashos::canal_pedir(altas, &m[..o], &[]) != 0 {
             return None;
         }
         let escribir = u32::try_from(dashos::llave_duplicar(altas, dashos::ESCRIBIR | dashos::TRANSFERIR, marca)).ok()?;
@@ -76,7 +76,7 @@ impl Cliente {
         let mut rr = [0u8; 32];
         let mut ll = [0u32; 1];
         let mut memoria = 0;
-        let bien = dashos::canal_escribir(escribir, &p, &[suyo]) == 0 && {
+        let bien = dashos::canal_pedir(escribir, &p, &[suyo]) == 0 && {
             let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut rr, &mut ll, PLAZO_US);
             if k == 1 {
                 memoria = ll[0];
@@ -105,7 +105,7 @@ impl Cliente {
         m[20..24].copy_from_slice(&uid.to_le_bytes());
         m[24..28].copy_from_slice(&(raiz0.len() as u32).to_le_bytes());
         m[a::CABECERA..a::CABECERA + raiz0.len()].copy_from_slice(raiz0);
-        if dashos::canal_escribir(altas, &m[..a::CABECERA + raiz0.len()], &[]) != 0 {
+        if dashos::canal_pedir(altas, &m[..a::CABECERA + raiz0.len()], &[]) != 0 {
             return None;
         }
         let escribir = u32::try_from(dashos::llave_duplicar(altas, dashos::ESCRIBIR | dashos::TRANSFERIR, marca)).ok()?;
@@ -115,7 +115,7 @@ impl Cliente {
         let mut rr = [0u8; 32];
         let mut ll = [0u32; 1];
         let mut memoria = 0;
-        let bien = dashos::canal_escribir(escribir, &p, &[suyo]) == 0 && {
+        let bien = dashos::canal_pedir(escribir, &p, &[suyo]) == 0 && {
             let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut rr, &mut ll, PLAZO_US);
             if k == 1 {
                 memoria = ll[0];
@@ -140,7 +140,7 @@ impl Cliente {
         p[16..24].copy_from_slice(&y.to_le_bytes());
         p[24..28].copy_from_slice(&(largo as u32).to_le_bytes());
         p[32..32 + largo].copy_from_slice(&nombre[..largo]);
-        if dashos::canal_escribir(self.escribir, &p[..32 + largo], &[]) != 0 {
+        if dashos::canal_pedir(self.escribir, &p[..32 + largo], &[]) != 0 {
             return (a::ERROR_DEL_DISCO, 0, 0, 0);
         }
         let mut rr = [0u8; 32];
@@ -169,7 +169,7 @@ impl Cliente {
         let mut b = [0u8; a::CABECERA];
         b[0..4].copy_from_slice(&a::BAJA.to_le_bytes());
         b[8..16].copy_from_slice(&self.marca.to_le_bytes());
-        dashos::canal_escribir(altas, &b, &[]);
+        dashos::canal_pedir(altas, &b, &[]);
         dashos::memoria_quitar(self.va);
         if self.memoria != 0 {
             dashos::cerrar(self.memoria);
