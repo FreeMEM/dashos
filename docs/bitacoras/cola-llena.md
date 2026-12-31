@@ -32,6 +32,13 @@ servicios siguen contestando y avisando con `canal_escribir`, que no espera nunc
 rompía `./dash --linux` y `--windows` con ventanas (comprobado compilándolo como lo hace Dash). `kit-c/src/sonido.rs` espera
 con lo que ese `dashos` ya tiene.
 
+**La llave que se perdía al no caber el mensaje.** Con la cola llena, el kernel devolvía cada llave a su número, pero entre
+sacarla y devolverla otro hilo del mismo programa podía quedarse con ese número. Entonces la llave se perdía sin decir nada, y
+el número pasaba a ser de otra cosa: al reintentar se habría mandado la llave de otro hilo. Estaba en main, y salió porque
+`cola-llena` dejaba fuera a uno o dos de sus 24 clientes en 1 de cada 15 arranques. Ahora el hueco queda apartado hasta saber
+si la llave salió (`TablaLlaves::apartar`), también al crear un proceso. Medido con dos hilos cogiendo números medio segundo:
+antes, 829 y 1.015 llaves perdidas de unas 30.000; con el arreglo, ninguna de 137.000.
+
 ## La prueba
 
 `cola-llena` (en las imágenes de prueba): 24 clientes, con el código de verdad de `sesiones`, piden a la vez a un servicio de
