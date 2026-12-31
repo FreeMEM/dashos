@@ -28,6 +28,10 @@ salir, lanzar...). Con las contraseñas y los permisos pasando por ahí, a una p
 servicios siguen contestando y avisando con `canal_escribir`, que no espera nunca, y `sesiones` solo se queda esperando a
 `archivos`. Mirado envío por envío el 2026-12-31.
 
+**En `kit-c`, su propia copia.** Dash compila `kit-c` en el PC con un `dashos` imitado que no tiene `canal_pedir`: usarla ahí
+rompía `./dash --linux` y `--windows` con ventanas (comprobado compilándolo como lo hace Dash). `kit-c/src/sonido.rs` espera
+con lo que ese `dashos` ya tiene.
+
 ## La prueba
 
 `cola-llena` (en las imágenes de prueba): 24 clientes, con el código de verdad de `sesiones`, piden a la vez a un servicio de
