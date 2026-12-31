@@ -26,7 +26,7 @@
 #![no_std]
 #![no_main]
 
-use dashos::println;
+use dashos::{disco_servidor::{Turno, LOTES}, println};
 
 dashos::programa!(principal);
 
@@ -831,7 +831,7 @@ fn atender_anillo(n: &Nvme, es: &mut Cola, c: &Cliente, tam_sector: usize) -> u3
     use core::sync::atomic::Ordering::*;
     let Some((_, va, aviso)) = c.anillo else { return 0 };
     let mut hechas = 0;
-    loop {
+    for _ in 0..LOTES {
         let (cabeza, cola) = (anillo(va, A_SQ_CABEZA).load(Relaxed), anillo(va, A_SQ_COLA).load(Acquire));
         let (cq_cabeza, cq_cola) = (anillo(va, A_CQ_CABEZA).load(Acquire), anillo(va, A_CQ_COLA).load(Relaxed));
         let sitio = A_ENTRADAS.saturating_sub(cq_cola.wrapping_sub(cq_cabeza));
@@ -949,28 +949,36 @@ fn servir(n: &Nvme, es: &mut Cola, tramos: [Option<(u64, u64)>; 5], tam_sector: 
     let mut nombres: [(u64, [u8; 16]); 8] = [(0, [0; 16]); 8];
     let mut buf = [0u8; 256];
     let mut ll = [0u32; 8];
-    loop {
-        // Antes de dormir: "duermo" en cada anillo y, después, una última mirada (un cliente que puso algo sin ver la
-        // marca lo habría puesto antes de ella y se ve aquí; uno que la ve, avisa).
-        let mut quedaba = 0;
+    let mut turno = Turno::nuevo();
+    let duerme = |clientes: &[Option<Cliente>], v: u32| {
         for c in clientes.iter().flatten() {
             if let Some((_, va, _)) = c.anillo {
-                anillo(va, A_DUERME).store(1, core::sync::atomic::Ordering::SeqCst);
+                anillo(va, A_DUERME).store(v, core::sync::atomic::Ordering::SeqCst);
             }
         }
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
-        for c in clientes.iter().flatten() {
-            quedaba += atender_anillo(n, es, c, tam_sector);
-        }
-        if quedaba > 0 {
-            continue;
-        }
-        let (r, k, marca) = dashos::canal_leer_marca(disco, &mut buf, &mut ll);
-        for c in clientes.iter().flatten() {
-            if let Some((_, va, _)) = c.anillo {
-                anillo(va, A_DUERME).store(0, core::sync::atomic::Ordering::SeqCst);
+    };
+    loop {
+        // disco-cola: con los anillos siempre con trabajo, también se lee el canal de vez en cuando (`Turno`).
+        if !turno.vaciando() {
+            let mut quedaba: u32 = clientes.iter().flatten().map(|c| atender_anillo(n, es, c, tam_sector)).sum();
+            if quedaba == 0 {
+                // Antes de dormir: "duermo" en cada anillo y, después, una última mirada (un cliente que puso algo sin
+                // ver la marca lo habría puesto antes de ella y se ve aquí; uno que la ve, avisa).
+                duerme(&clientes, 1);
+                quedaba = clientes.iter().flatten().map(|c| atender_anillo(n, es, c, tam_sector)).sum();
+            }
+            // Con trabajo, sin la marca: si no, cada orden que pongan deja otro aviso en la cola.
+            if quedaba > 0 {
+                duerme(&clientes, 0);
+            }
+            if !turno.toca(quedaba > 0) {
+                continue;
             }
         }
+        let (r, k, marca) = dashos::canal_leer_marca(disco, &mut buf, &mut ll);
+        duerme(&clientes, 0);
+        turno.leido(marca);
         if r == E_CERRADO {
             return 0;
         }

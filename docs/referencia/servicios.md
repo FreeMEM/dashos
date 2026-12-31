@@ -382,6 +382,10 @@ pone sus terminadas en el orden del anillo cuando acaba el lote. Lo que se pisa 
 escribe o descarta, o el mismo sitio de la ventana, si uno lee. Vaciar va solo, con nada en vuelo. Para el cliente,
 todo sale como si fuera de uno en uno.
 
+Un anillo siempre con trabajo no deja a los demás sin disco (disco-cola): de cada anillo se atienden como mucho dos lotes
+seguidos, y cada dos vueltas con trabajo el servicio lee todo lo que haya en su canal. Mientras hay trabajo no pone la
+marca "el servicio duerme", así que el cliente no manda avisos que no hacen falta.
+
 Pendiente: varias colas de E/S del NVMe (una por núcleo).
 
 ## AHCI, discos SATA (X5c, x86)

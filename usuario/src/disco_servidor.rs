@@ -12,6 +12,60 @@ use core::sync::atomic::{AtomicU32, Ordering::*};
 
 /// Órdenes del disco en vuelo a la vez, como mucho (A15); cada una tiene su sitio (0 a `EN_VUELO` - 1).
 pub const EN_VUELO: usize = 8;
+/// disco-cola: los lotes seguidos que se atienden de un anillo antes de mirar los demás.
+pub const LOTES: u32 = 2;
+
+/// disco-cola: cuándo leer el canal aunque los anillos sigan con trabajo. Sin esto, un cliente que no deja vacío su anillo
+/// deja sin disco a los que piden por el canal: ni se les contesta ni, con la cola llena de avisos, entra su petición.
+///
+/// Tras `SEGUIDAS` miradas con trabajo, el servicio se escribe a sí mismo y lee su canal hasta dar con su mensaje: así lee
+/// todo lo que hubiera sin quedarse esperando.
+pub struct Turno {
+    /// La llave para escribirse a sí mismo ("yo:" y el canal). Con 0, sin turnos: como antes.
+    yo: u32,
+    /// Su mensaje está en la cola: leer no espera.
+    puesto: bool,
+    seguidas: u32,
+}
+
+impl Turno {
+    const SEGUIDAS: u32 = 2;
+
+    /// Con el canal que lee este programa (solo uno).
+    pub fn nuevo() -> Self {
+        let t = crate::llaves::Tabla::leer();
+        let yo = (1..=t.cuantas() as u32).find(|&l| t.nombre(l).is_some_and(|n| n.starts_with(b"yo:"))).unwrap_or(0);
+        Self { yo, puesto: false, seguidas: 0 }
+    }
+
+    /// Si se está vaciando el canal: los anillos esperan.
+    pub fn vaciando(&self) -> bool {
+        self.puesto
+    }
+
+    /// Tras mirar los anillos: si toca leer el canal. `quedaba`: había trabajo en alguno (si no, siempre toca, y esperando).
+    pub fn toca(&mut self, quedaba: bool) -> bool {
+        if !quedaba {
+            self.seguidas = 0;
+            return true;
+        }
+        self.seguidas += 1;
+        if self.yo == 0 || self.seguidas < Self::SEGUIDAS {
+            return false;
+        }
+        // Con la cola llena no entra, pero entonces hay algo que leer.
+        self.puesto = crate::canal_escribir(self.yo, &[0; 4], &[]) == 0;
+        true
+    }
+
+    /// Lo leído traía la marca `marca`: si es el mensaje propio, el canal ya está al día.
+    pub fn leido(&mut self, marca: u64) {
+        if marca == u64::MAX {
+            self.puesto = false;
+            self.seguidas = 0;
+        }
+    }
+}
 /// La ventana de cada cliente: 128 KB de memoria DMA (dos mitades de 64 KB para el servicio de archivos, A14).
 pub const VENTANA: usize = 128 * 1024;
 /// Discos de un controlador, como mucho.
@@ -244,7 +298,7 @@ fn atender_anillo<C: Controlador>(ctl: &mut C, c: &Cliente, nombre: &str) -> u32
     let Some((_, va, aviso)) = c.anillo else { return 0 };
     let tam = ctl.tam_sector(c.disco);
     let mut hechas = 0;
-    loop {
+    for _ in 0..LOTES {
         let (cabeza, cola) = (anillo(va, A_SQ_CABEZA).load(Relaxed), anillo(va, A_SQ_COLA).load(Acquire));
         let (cq_cabeza, cq_cola) = (anillo(va, A_CQ_CABEZA).load(Acquire), anillo(va, A_CQ_COLA).load(Relaxed));
         let sitio = A_ENTRADAS.saturating_sub(cq_cola.wrapping_sub(cq_cabeza));
@@ -345,27 +399,33 @@ pub fn servir<C: Controlador>(ctl: &mut C, permiso: u32, canal: u32, nombre: &st
     let mut nombres: [(u64, [u8; 16]); 8] = [(0, [0; 16]); 8];
     let mut buf = [0u8; 256];
     let mut ll = [0u32; 8];
-    loop {
-        // "Duermo" en cada anillo y una última mirada antes de dormir (como en el NVMe).
+    let mut turno = Turno::nuevo();
+    let duerme = |clientes: &[Option<Cliente>], v: u32| {
         for c in clientes.iter().flatten() {
             if let Some((_, va, _)) = c.anillo {
-                anillo(va, A_DUERME).store(1, SeqCst);
+                anillo(va, A_DUERME).store(v, SeqCst);
             }
         }
         core::sync::atomic::fence(SeqCst);
-        let mut quedaba = 0;
-        for c in clientes.iter().flatten() {
-            quedaba += atender_anillo(ctl, c, nombre);
-        }
-        if quedaba > 0 {
-            continue;
-        }
-        let (r, k, marca) = crate::canal_leer_marca(canal, &mut buf, &mut ll);
-        for c in clientes.iter().flatten() {
-            if let Some((_, va, _)) = c.anillo {
-                anillo(va, A_DUERME).store(0, SeqCst);
+    };
+    loop {
+        if !turno.vaciando() {
+            let mut quedaba: u32 = clientes.iter().flatten().map(|c| atender_anillo(ctl, c, nombre)).sum();
+            if quedaba == 0 {
+                // "Duermo" en cada anillo y una última mirada antes de dormir (como en el NVMe).
+                duerme(&clientes, 1);
+                quedaba = clientes.iter().flatten().map(|c| atender_anillo(ctl, c, nombre)).sum();
+            }
+            if quedaba > 0 {
+                duerme(&clientes, 0);
+            }
+            if !turno.toca(quedaba > 0) {
+                continue;
             }
         }
+        let (r, k, marca) = crate::canal_leer_marca(canal, &mut buf, &mut ll);
+        duerme(&clientes, 0);
+        turno.leido(marca);
         if r == E_CERRADO {
             return 0;
         }

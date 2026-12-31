@@ -1,0 +1,30 @@
+# Un programa que acapara el disco (disco-cola)
+
+## El fallo
+
+Los servicios de disco (NVMe y SATA) atendían los anillos hasta dejarlos vacíos, y solo entonces leían su canal. Un programa
+que no dejaba nunca vacío su anillo se quedaba el disco para él: a los demás, que piden por el canal, no se les contestaba.
+
+Además, mientras el servicio miraba los anillos tenía puesta la marca "el servicio duerme". Con ella, cada orden del
+anillo manda un aviso al canal, donde caben 16 mensajes. Con 16 avisos la cola estaba llena y la petición de otro ni entraba:
+su programa veía un error de disco.
+
+Salió al estudiar por qué, una vez y con el PC muy cargado, `comprobador` no pudo abrir el disco (`disco-tardio`). No está
+demostrado que aquel fallo fuera este.
+
+## El arreglo
+
+- De cada anillo, dos lotes seguidos como mucho (`LOTES`); luego se mira el siguiente.
+- La marca "duerme" se pone solo cuando no queda trabajo, y después se mira otra vez, como antes.
+- Cada dos vueltas con trabajo, el servicio se escribe un mensaje a sí mismo y lee su canal hasta dar con él (`Turno`, en
+  `usuario/src/disco_servidor.rs`). Así lee todo lo que había sin quedarse esperando.
+
+## La prueba
+
+`disco` y `disco-sata` (`acaparar`, en `usuario/src/disco_vencido.rs`): el programa mantiene su anillo siempre con trabajo y,
+sin parar, pide una lectura por el canal. Tiene que entrar en la cola y ser contestada. Con el código de antes, en los tres
+discos: ni entra ni se contesta.
+
+## Resultados
+
+RESULTADOS
