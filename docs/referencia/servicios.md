@@ -339,9 +339,10 @@ canal del cliente (con derecho a transferir), por el que vuelve la respuesta.
 | 4-7 | sectores |
 | 8-15 | primer sector |
 | 16-19 | desplazamiento en la ventana (múltiplo de 4) |
+| 20-23 | número de la petición, el que quiera el cliente (0 si no lo usa) |
 
 Respuesta, 24 bytes: estado (0 bien; -1 mal formado o sin marca, -2 fuera del disco, -3 fuera de la ventana, -4 error
-del disco, -5 sin sitio, -6 sin tramo), en 8-15 los sectores de su tramo, en 16-19 el tamaño del sector y en 20-23 el de la ventana.
+del disco, -5 sin sitio, -6 sin tramo), en 4-7 el número de la petición tal como llegó, en 8-15 los sectores de su tramo, en 16-19 el tamaño del sector y en 20-23 el de la ventana.
 Al abrir lleva además la llave de la **ventana**: 64 KB de memoria DMA (sin caché) del cliente, compartida con el
 servicio, donde el disco lee y escribe directamente. Cada cliente se reconoce por la marca de su llave (la pone
 `inicio`): un mensaje sin marca se rechaza, y abrir otra vez da la misma ventana. Hasta 4 clientes. Una transferencia
@@ -349,6 +350,12 @@ puede ocupar la ventana entera (128 KB desde A14: el servicio de archivos usa do
 leer por adelantado), con una lista de páginas; si el controlador admite menos (MDTS), dos páginas (8
 KB desde un principio de página). La ventana lleva derecho a transferir, para que
 el cliente pueda dársela a otro proceso suyo.
+
+**Plazos** (disco-tardio). Si una orden vence su plazo en el disco, el servicio reinicia el controlador (NVMe) o el puerto
+(AHCI) antes de contestar -4: con la respuesta, el disco ya no toca la ventana. Si no se deja reiniciar, el disco se da por
+perdido y todo lo que se pida da error. Un cliente que se cansa de esperar antes de que llegue la respuesta no puede
+tocar la ventana ni fiarse de la siguiente que llegue: su petición sigue viva. Tiene que esperar la que se le debe, y la
+reconoce por su número. Así lo hace la caja Linux (`usuario/src/disco_caja.rs`); los demás esperan sin plazo.
 
 **Vaciar** (orden 5, FS2): sin sectores ni ventana. Cuando contesta, todo lo escrito antes está guardado en el disco,
 también lo que estuviera en su caché. Un sistema de archivos lo pide antes y después de escribir su cabecera: sin esto,

@@ -129,5 +129,7 @@ fn principal() -> u64 {
     let vuelve = leer(&mut d, 80, 0) == (true, true) && d.vaciar().is_ok();
     let sin_tocar = GUARDADO.load(Relaxed) == u64::from_le_bytes([0xA5; 8]);
     println!("  [disco-tarde] vence: {}; mientras no contesta, error: {}; después sigue bien: {}", si(vence), si(negada && sin_tocar), si(vuelve));
+    // El proceso acaba cuando acaban sus dos hilos: sin nadie que le escriba, el del servicio sale.
+    dashos::cerrar(pide);
     0
 }

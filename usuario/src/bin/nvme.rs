@@ -216,13 +216,17 @@ struct Nvme {
     espera_ms: u64,
     /// A16, para probar: la orden siguiente no espera su terminada (vence su plazo en el acto).
     sin_esperar: core::cell::Cell<bool>,
+    /// La dirección de bus de la memoria DMA del controlador (las colas).
+    bus: core::cell::Cell<u64>,
+    /// disco-tardio: una orden venció su plazo y el controlador no se dejó reiniciar. No sale ninguna orden más.
+    perdido: core::cell::Cell<bool>,
 }
 
 impl Nvme {
     /// Pone una orden en `c` y toca su timbre, sin esperar: su identificador. Nada si la cola está llena (el
     /// controlador aún no ha tomado las de antes).
     fn enviar(&self, c: &mut Cola, opcode: u8, nsid: u32, prp: (u64, u64), cdw: [u32; 6]) -> Option<u16> {
-        if (c.cola + 1) % ENTRADAS == c.sq_cabeza {
+        if self.perdido.get() || (c.cola + 1) % ENTRADAS == c.sq_cabeza {
             return None;
         }
         // Solo lectura: lo que no esté en la lista no sale, se pida como se pida.
@@ -285,16 +289,72 @@ impl Nvme {
         let sin_esperar = self.sin_esperar.replace(false);
         let Some(cid) = self.enviar(c, opcode, nsid, prp, cdw) else { return Err(u32::MAX) };
         loop {
-            // Si no llega, se deja pendiente: su terminada, cuando llegue, se descarta (abajo).
-            let Some((id, estado, dw0)) = self.terminada(c, if sin_esperar { 0 } else { self.espera_ms }) else { return Err(u32::MAX) };
+            let Some((id, estado, dw0)) = self.terminada(c, if sin_esperar { 0 } else { self.espera_ms }) else {
+                // disco-tardio: no se contesta hasta que el disco ya no pueda tocar la ventana.
+                if c.id != 0 {
+                    self.anular(c);
+                }
+                return Err(u32::MAX);
+            };
             // A16: la terminada de una orden anterior que venció su plazo. Antes se tomaba por la de esta, el
-            // identificador no casaba y desde ahí todo daba error. Se descarta y se sigue esperando la nuestra.
+            // identificador no casaba y desde ahí todo daba error. Se descarta y se sigue esperando la nuestra. Desde
+            // disco-tardio no debería llegar ninguna: al vencer un plazo las colas se vacían.
             if id != cid {
                 println!("  [nvme] terminada tardía descartada (orden {})", id);
                 continue;
             }
             return if estado != 0 { Err(estado) } else { Ok(dw0) };
         }
+    }
+
+    /// Enciende el controlador con las colas de administración vacías (3.5.1): si queda listo.
+    fn encender(&self) -> bool {
+        let (bus, q) = (self.bus.get(), (ENTRADAS - 1) as u32);
+        escribir(AQA, q | q << 16);
+        escribir64(ASQ, bus + M_ADM_SQ as u64);
+        escribir64(ACQ, bus + M_ADM_CQ as u64);
+        escribir(CC, CC_TAMANOS | CC_EN);
+        esperar(self.espera_ms, || leer(CSTS) & (CSTS_RDY | CSTS_CFS) != 0) && leer(CSTS) & CSTS_CFS == 0
+    }
+
+    /// Crea la cola de E/S, la 1: primero la de terminadas (con interrupción, la del vector 0, si la hay) y luego la de
+    /// envío (5.4, 5.5).
+    fn crear_colas(&self, adm: &mut Cola) -> bool {
+        let (bus, tam) = (self.bus.get(), ((ENTRADAS - 1) as u32) << 16 | 1);
+        self.orden(adm, O_CREAR_CQ, 0, (bus + M_ES_CQ as u64, 0), [tam, 1 | (self.avisos.is_some() as u32) << 1, 0, 0, 0, 0]).is_ok()
+            && self.orden(adm, O_CREAR_SQ, 0, (bus + M_ES_SQ as u64, 0), [tam, 1 << 16 | 1, 0, 0, 0, 0]).is_ok()
+    }
+
+    /// disco-tardio: una orden de `es` venció su plazo. El disco aún puede acabarla, y entonces leería o escribiría en la
+    /// ventana del cliente cuando ya sea para otra cosa: lo que se guardara después podía salir con datos de otro
+    /// sitio. Se apaga el controlador (cuando CSTS.RDY baja ya no queda ninguna orden viva, 3.7.2) y se enciende con las
+    /// colas vacías; hasta entonces no se contesta. Si no se deja, el disco se da por perdido: todo da error, y nada de
+    /// lo que haya en una ventana llega a él.
+    fn anular(&self, es: &mut Cola) {
+        println!("  [nvme] una orden venció su plazo: se reinicia el controlador");
+        escribir(CC, leer(CC) & !CC_EN);
+        if !esperar(self.espera_ms, || leer(CSTS) & CSTS_RDY == 0) {
+            self.perdido.set(true);
+            println!("  [nvme] el controlador no se apaga (CSTS {:#x}): disco perdido, no se le pide nada más", leer(CSTS));
+            return;
+        }
+        // Las terminadas viejas, a cero: el bit de fase de las nuevas empieza en 1.
+        for m in [M_ADM_CQ, M_ES_CQ] {
+            (0..16 * ENTRADAS).step_by(4).for_each(|i| poner32(m + i, 0));
+        }
+        dashos::barrera::total();
+        *es = Cola::nueva(1, M_ES_SQ, M_ES_CQ);
+        if !self.encender() || !self.crear_colas(&mut Cola::nueva(0, M_ADM_SQ, M_ADM_CQ)) {
+            self.perdido.set(true);
+            println!("  [nvme] el controlador no vuelve (CSTS {:#x}): disco perdido, no se le pide nada más", leer(CSTS));
+        }
+    }
+}
+
+impl Cola {
+    /// Una pareja de colas recién hecha: vacía.
+    fn nueva(id: usize, sq: usize, cq: usize) -> Cola {
+        Cola { id, sq, cq, cola: 0, cabeza: 0, fase: 1, cid: 0, sq_cabeza: 0 }
     }
 }
 
@@ -396,7 +456,7 @@ fn principal() -> u64 {
     });
     let cap = (leer(CAP) as u64) | (leer(CAP + 4) as u64) << 32;
     let vs = leer(VS);
-    let n = Nvme { avisos, paso: 4 << ((cap >> 32) & 0xf), espera_ms: 500 * ((cap >> 24) & 0xff).max(1), sin_esperar: core::cell::Cell::new(false) };
+    let n = Nvme { avisos, paso: 4 << ((cap >> 32) & 0xf), espera_ms: 500 * ((cap >> 24) & 0xff).max(1), sin_esperar: core::cell::Cell::new(false), bus: core::cell::Cell::new(0), perdido: core::cell::Cell::new(false) };
     if (cap >> 48) & 0xf != 0 {
         println!("  [nvme] no admite páginas de 4 KB");
         paso(10, false, format_args!("no admite páginas de 4 KB (CAP {:#x})", cap));
@@ -421,18 +481,13 @@ fn principal() -> u64 {
     for i in (0..TAM_DMA).step_by(4) {
         poner32(i, 0);
     }
-    // Colas de administración: tamaños (menos uno), direcciones, y encender (3.5.1).
-    let q = (ENTRADAS - 1) as u32;
-    escribir(AQA, q | q << 16);
-    escribir64(ASQ, bus + M_ADM_SQ as u64);
-    escribir64(ACQ, bus + M_ADM_CQ as u64);
-    escribir(CC, CC_TAMANOS | CC_EN);
-    if !esperar(n.espera_ms, || leer(CSTS) & (CSTS_RDY | CSTS_CFS) != 0) || leer(CSTS) & CSTS_CFS != 0 {
+    n.bus.set(bus);
+    if !n.encender() {
         println!("  [nvme] no se enciende");
         paso(10, false, format_args!("no se enciende (CSTS {:#x}): ¿el DMA no llega? Mira las líneas 4 (entrada) y 8 (bus maestro)", leer(CSTS)));
         return 5;
     }
-    let mut adm = Cola { id: 0, sq: M_ADM_SQ, cq: M_ADM_CQ, cola: 0, cabeza: 0, fase: 1, cid: 0, sq_cabeza: 0 };
+    let mut adm = Cola::nueva(0, M_ADM_SQ, M_ADM_CQ);
     let datos = bus + M_DATOS as u64;
     // Identify del controlador (CNS 1): modelo en los bytes 24 a 63.
     if n.orden(&mut adm, O_IDENTIFICAR, 0, (datos, 0), [1, 0, 0, 0, 0, 0]).is_err() {
@@ -476,17 +531,12 @@ fn principal() -> u64 {
         return 8;
     }
     paso(11, true, format_args!("{} sectores de {} bytes ({} MB)", sectores, tam_sector, sectores * tam_sector as u64 >> 20));
-    // Una cola de E/S, la 1: primero la de terminadas (con interrupción, la del vector 0, si la hay) y luego la de
-    // envío (5.4, 5.5).
-    let tam = q << 16 | 1;
-    if n.orden(&mut adm, O_CREAR_CQ, 0, (bus + M_ES_CQ as u64, 0), [tam, 1 | (n.avisos.is_some() as u32) << 1, 0, 0, 0, 0]).is_err()
-        || n.orden(&mut adm, O_CREAR_SQ, 0, (bus + M_ES_SQ as u64, 0), [tam, 1 << 16 | 1, 0, 0, 0, 0]).is_err()
-    {
+    if !n.crear_colas(&mut adm) {
         println!("  [nvme] no crea la cola de E/S");
         paso(12, false, format_args!("no crea la cola de E/S"));
         return 9;
     }
-    let mut es = Cola { id: 1, sq: M_ES_SQ, cq: M_ES_CQ, cola: 0, cabeza: 0, fase: 1, cid: 0, sq_cabeza: 0 };
+    let mut es = Cola::nueva(1, M_ES_SQ, M_ES_CQ);
     // Los dos primeros sectores (NLB va menos uno).
     if let Err(e) = n.orden(&mut es, O_LEER, 1, (datos, 0), [0, 0, 1, 0, 0, 0]) {
         println!("  [nvme] la lectura falla (estado {:#x})", e);
@@ -763,6 +813,8 @@ fn atender_anillo(n: &Nvme, es: &mut Cola, c: &Cliente, tam_sector: usize) -> u3
         }
         let mut lote = [Pieza { orden: 0, primero: 0, cuantos: 0, off: 0, etiqueta: 0, cid: None, estado: 0 }; EN_VUELO];
         let mut nl = 0;
+        // disco-tardio, para probar: con una orden 7 en el lote, el plazo del lote vence en el acto.
+        let mut vence = false;
         while nl < EN_VUELO && (nl as u32) < pendientes.min(sitio) {
             let e = va + A_SQ + 32 * (cabeza.wrapping_add(nl as u32) % A_ENTRADAS) as usize;
             let mut b = [0u8; 32];
@@ -779,6 +831,10 @@ fn atender_anillo(n: &Nvme, es: &mut Cola, c: &Cliente, tam_sector: usize) -> u3
                 cid: None,
                 estado: 0,
             };
+            if p.orden == PEDIR_LEER_SIN_ESPERA {
+                p.orden = PEDIR_LEER;
+                vence = true;
+            }
             let junta = p.orden == PEDIR_LEER || p.orden == PEDIR_ESCRIBIR || p.orden == PEDIR_DESCARTAR;
             if !junta {
                 // Sola, con nada en vuelo: si el lote ya tiene algo, en la vuelta siguiente.
@@ -796,19 +852,21 @@ fn atender_anillo(n: &Nvme, es: &mut Cola, c: &Cliente, tam_sector: usize) -> u3
                 Err(e) => p.estado = e,
                 Ok((op, prp, cdw)) => match n.enviar(es, op, 1, prp, cdw) {
                     Some(id) => p.cid = Some(id),
-                    None => p.estado = SIN_SITIO,
+                    // Un lote cabe siempre: no sale porque el disco está perdido (`anular`).
+                    None => p.estado = ERROR_DEL_DISCO,
                 },
             }
             lote[nl] = p;
             nl += 1;
         }
-        // Las terminadas del lote, en el orden en que lleguen; si alguna no llega a tiempo, las que falten, con error
-        // (su terminada, si llega después, se descarta como en A16).
+        // Las terminadas del lote, en el orden en que lleguen; si alguna no llega a tiempo, las que falten, con error,
+        // cuando el disco ya no pueda tocar la ventana (disco-tardio).
         let fin = dashos::ahora_us() + n.espera_ms * 1000;
         while lote[..nl].iter().any(|p| p.cid.is_some()) {
             let ms = fin.saturating_sub(dashos::ahora_us()).div_ceil(1000);
-            match n.terminada(es, ms.max(1)) {
+            match n.terminada(es, if vence { 0 } else { ms.max(1) }) {
                 None => {
+                    n.anular(es);
                     for p in lote[..nl].iter_mut().filter(|p| p.cid.is_some()) {
                         p.cid = None;
                         p.estado = ERROR_DEL_DISCO;
@@ -985,6 +1043,8 @@ fn servir(n: &Nvme, es: &mut Cola, tramos: [Option<(u64, u64)>; 5], tam_sector: 
         };
         let mut r = [0u8; 24];
         r[..4].copy_from_slice(&estado.to_le_bytes());
+        // disco-tardio: el número de la petición, tal cual, para que el cliente sepa de cuál es la respuesta.
+        r[4..8].copy_from_slice(&buf[20..24]);
         // Sus sectores: los de su tramo, que es lo que ve (A14).
         let suyos = tramo_de(&nombres, &tramos, marca).map_or(0, |t| t.1 - t.0);
         r[8..16].copy_from_slice(&suyos.to_le_bytes());

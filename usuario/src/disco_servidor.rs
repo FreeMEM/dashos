@@ -44,6 +44,9 @@ pub trait Controlador {
     /// La siguiente orden terminada del disco `d`, esperando como mucho `ms` (con 0, solo se mira): su identificador
     /// y si fue bien. Nada si no llega a tiempo.
     fn terminada(&mut self, d: usize, ms: u64) -> Option<(u16, bool)>;
+    /// disco-tardio: una orden del disco `d` venció su plazo. Deja sin efecto todo lo que tenga en vuelo y no vuelve hasta
+    /// que el controlador ya no pueda tocar la memoria de esas órdenes. Si no lo consigue, `enviar` no manda nada más.
+    fn anular(&mut self, d: usize);
     /// Lee el sector `s` del disco `d` en `b` (un sector), esperando (al arrancar: la tabla de particiones).
     fn leer_sector(&mut self, d: usize, s: u64, b: &mut [u8]) -> bool;
 }
@@ -182,12 +185,16 @@ fn preparar<C: Controlador>(ctl: &C, c: &Cliente, orden: u32, cuantos: u64, prim
     Ok(if orden == PEDIR_LEER { Orden::Leer { primero, cuantos, bus } } else { Orden::Escribir { primero, cuantos, bus } })
 }
 
-/// Manda una orden y espera su terminada; las de órdenes anteriores que vencieron su plazo se descartan (A16).
+/// Manda una orden y espera su terminada; las de órdenes anteriores que vencieron su plazo se descartan (A16). Si vence
+/// el suyo, no vuelve hasta que el disco ya no pueda tocar la ventana (disco-tardio).
 fn orden<C: Controlador>(ctl: &mut C, d: usize, o: Orden, sin_esperar: bool, nombre: &str) -> bool {
     let Some(id) = ctl.enviar(d, o, 0) else { return false };
     loop {
         let ms = if sin_esperar { 0 } else { ctl.plazo_ms() };
-        let Some((t, bien)) = ctl.terminada(d, ms) else { return false };
+        let Some((t, bien)) = ctl.terminada(d, ms) else {
+            ctl.anular(d);
+            return false;
+        };
         if t == id {
             return bien;
         }
@@ -247,6 +254,8 @@ fn atender_anillo<C: Controlador>(ctl: &mut C, c: &Cliente, nombre: &str) -> u32
         }
         let mut lote = [Pieza { orden: 0, primero: 0, cuantos: 0, off: 0, etiqueta: 0, id: None, estado: 0 }; EN_VUELO];
         let mut nl = 0;
+        // disco-tardio, para probar: con una orden 7 en el lote, el plazo del lote vence en el acto.
+        let mut vence = false;
         while nl < EN_VUELO && (nl as u32) < pendientes.min(sitio) {
             // Se copia el envío antes de mirarlo: el cliente puede cambiarlo a la vez.
             let e = va + A_SQ + 32 * (cabeza.wrapping_add(nl as u32) % A_ENTRADAS) as usize;
@@ -264,6 +273,10 @@ fn atender_anillo<C: Controlador>(ctl: &mut C, c: &Cliente, nombre: &str) -> u32
                 id: None,
                 estado: 0,
             };
+            if p.orden == PEDIR_LEER_SIN_ESPERA {
+                p.orden = PEDIR_LEER;
+                vence = true;
+            }
             let junta = p.orden == PEDIR_LEER || p.orden == PEDIR_ESCRIBIR || p.orden == PEDIR_DESCARTAR;
             if !junta {
                 // Sola, con nada en vuelo.
@@ -281,7 +294,8 @@ fn atender_anillo<C: Controlador>(ctl: &mut C, c: &Cliente, nombre: &str) -> u32
                 Err(e) => p.estado = e,
                 Ok(o) => match ctl.enviar(c.disco, o, nl) {
                     Some(id) => p.id = Some(id),
-                    None => p.estado = SIN_SITIO,
+                    // Un lote cabe siempre (salvo en un AHCI de menos de 8 ranuras): el disco está perdido (`anular`).
+                    None => p.estado = ERROR_DEL_DISCO,
                 },
             }
             lote[nl] = p;
@@ -290,8 +304,9 @@ fn atender_anillo<C: Controlador>(ctl: &mut C, c: &Cliente, nombre: &str) -> u32
         let fin = crate::ahora_us() + ctl.plazo_ms() * 1000;
         while lote[..nl].iter().any(|p| p.id.is_some()) {
             let ms = fin.saturating_sub(crate::ahora_us()).div_ceil(1000);
-            match ctl.terminada(c.disco, ms.max(1)) {
+            match ctl.terminada(c.disco, if vence { 0 } else { ms.max(1) }) {
                 None => {
+                    ctl.anular(c.disco);
                     for p in lote[..nl].iter_mut().filter(|p| p.id.is_some()) {
                         p.id = None;
                         p.estado = ERROR_DEL_DISCO;
@@ -458,6 +473,8 @@ pub fn servir<C: Controlador>(ctl: &mut C, permiso: u32, canal: u32, nombre: &st
         };
         let mut rsp = [0u8; 24];
         rsp[..4].copy_from_slice(&estado.to_le_bytes());
+        // disco-tardio: el número de la petición, tal cual, para que el cliente sepa de cuál es la respuesta.
+        rsp[4..8].copy_from_slice(&buf[20..24]);
         rsp[8..16].copy_from_slice(&suyos.to_le_bytes());
         rsp[16..20].copy_from_slice(&(tam as u32).to_le_bytes());
         rsp[20..24].copy_from_slice(&(VENTANA as u32).to_le_bytes());

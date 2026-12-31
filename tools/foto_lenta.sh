@@ -10,7 +10,7 @@
 # frenado, en casi todas las vueltas. Así salió que un guardado se escribía con datos de otro fichero: cuántas vueltas
 # fallan sin aquel arreglo está en docs/bitacoras/guardado-pisado.md.
 #
-# Las lecturas de los dos SATA van a 100 por segundo. Con los tres frenados, una orden que vence su plazo acaba siempre
+# Las lecturas de los dos SATA van a 40 por segundo. Con los tres frenados, una orden que vence su plazo acaba siempre
 # después de que el cliente tenga su error: `disco` y `disco-sata` miran que ya no toque la ventana, y `disco-tarde`, que
 # la caja Linux no se líe con una respuesta tardía (docs/bitacoras/disco-tardio.md).
 #
@@ -51,8 +51,8 @@ while [ "$v" -le "$VUELTAS" ]; do
         -device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0 -device usb-mouse,bus=xhci.0 \
         -drive file="$D/nvme.img",if=none,id=nv,format=raw,discard=unmap,throttling.iops-read="$LECTURAS" \
         -device nvme,serial=dashos,drive=nv \
-        -drive file="$D/sata0.img",if=none,id=s0,format=raw,throttling.iops-read=100 -device ide-hd,drive=s0,bus=ide.0 \
-        -drive file="$D/sata1.img",if=none,id=s1,format=raw,throttling.iops-read=100 -device ide-hd,drive=s1,bus=ide.1 \
+        -drive file="$D/sata0.img",if=none,id=s0,format=raw,throttling.iops-read=40 -device ide-hd,drive=s0,bus=ide.0 \
+        -drive file="$D/sata1.img",if=none,id=s1,format=raw,throttling.iops-read=40 -device ide-hd,drive=s1,bus=ide.1 \
         >/dev/null 2>&1 &
     Q=$!
     desde=$SECONDS parada=
