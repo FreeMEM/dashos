@@ -84,7 +84,8 @@ int32_t dash_ui_cycle(const char *opciones);                      /* "Una|Dos|Tr
    con _show. info: 0 qué pasó (1 pulsar, 2 soltar, 3 arrastrar, 4 rueda, 5 tecla), 1-2 x e y del clic o de la rueda,
    3-4 el puntero ahora, 5 encima, 6 botón pulsado, 7 rueda (+1 arriba, -1 abajo), 8 tecla (código de Linux), 9
    pulsada, 10 letra (Unicode), 11 modificadores (1 Mayús, 2 Alt, 4 AltGr, 8 Ctrl, 16 Bloq Mayús), 12-13 ancho y alto,
-   14 el botón del último pulsar o soltar (1 izquierdo, 2 derecho, 3 medio) */
+   14 el botón del último pulsar o soltar (1 izquierdo, 2 derecho, 3 medio), 15 el último arrastre (1 moviéndose con el
+   botón pulsado, 2 soltado, 0 un clic sin mover: lo de mui_canvas_drag) */
 int32_t dash_ui_canvas(int32_t ancho_min, int32_t alto_min);
 uint32_t *dash_ui_canvas_pixels(int32_t zona, int32_t *ancho, int32_t *alto);
 void dash_ui_canvas_show(int32_t zona);
@@ -122,7 +123,8 @@ int32_t dash_ui_menu_sub_begin(const char *titulo);
 void dash_ui_menu_sub_end(void);
 
 /* clase: 0 pulsar, 1 cambiar (valor o texto), 2 cerrar la ventana, 3 doble clic en una lista; en una zona, 4 ratón o
-   teclado, 5 el puntero se mueve encima (o sale), 6 hay que pintarla (al verse y con cada tamaño nuevo) */
+   teclado, 5 el puntero se mueve encima (o sale), 6 hay que pintarla (al verse y con cada tamaño nuevo), 7 al arrastrar
+   y al soltar tras arrastrar (info 15). Los de 5 y 7 sin recoger cuentan como uno */
 void dash_ui_on(int32_t objeto, int32_t clase, int32_t id);
 const char *dash_ui_get_text(int32_t objeto);
 void dash_ui_set_text(int32_t objeto, const char *texto);
