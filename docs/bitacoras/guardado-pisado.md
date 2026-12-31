@@ -64,9 +64,21 @@ Arranques cortos en QEMU (PC, KVM), con las lecturas del NVMe frenadas a 1500 po
 | con el arreglo | 20 | 0 |
 
 De los 15 malos, en 8 el disco no se podía ni abrir desde Linux, tal como quedó al apagar, y en 7 había un nodo con
-los datos ilegibles. Ninguno de los 35 se quedó sin probar.
+los datos ilegibles. Ninguno de los 35 se quedó sin probar. Esas vueltas llamaban a `tools/foto_lenta.sh` a mano; con la
+orden del repo, `make -C kernel foto-lenta-x86`, otras 7 con el arreglo, todas bien.
 
-@COMPLETOS@
+Arranques completos con el arreglo. Pasar es que salgan todas las líneas y que el disco, releído desde Linux, esté bien:
+
+- PC (`arranque-x86`, 1176 líneas esperadas): pasa a la segunda. En la primera la foto salió bien, pero el explorador no
+  encontró el servicio de archivos (abajo, Pendiente 3); la prueba se quedó ahí y se cortó.
+- ARM (`arranque-virt`, 1144 líneas esperadas): pasa a la tercera. En las dos primeras la foto también salió bien, con
+  el PC muy cargado por otras sesiones. En una el guion que maneja la pantalla se perdió y tecleó en otra ventana; en la
+  otra falló la prueba de cuentas (abajo, Pendiente 4). La tercera, con el PC tranquilo.
+
+En los cinco, ni una línea de "no se escribe en el disco" ni de "el anillo del disco no contesta".
+
+`DISCO_MAL` se ha probado con el servicio de `main` y las lecturas frenadas: en el segundo arranque la foto salió mal y
+quedó la copia del disco, que desde Linux ya no se abría.
 
 ### El mismo error en otros sitios
 
@@ -87,4 +99,16 @@ probarlo:
   la caja da error y sigue. La respuesta que llega tarde se toma por la de la petición siguiente, y desde ahí van
   descuadradas: puede dar por leído lo que aún no está.
 
-Las dos van en otra rama: son otra causa y esta tiene que poder unirse sola.
+- **Pendiente 3: un servicio que `inicio` relanza se queda sin archivos.** Cuando el explorador acaba, `sesiones` manda
+  su baja a `archivos`, que olvida su alta. `inicio`, al relanzarlo, repite las altas de los clientes del relanzado, pero
+  no la suya como cliente: `archivos` ya no lo conoce y le dice que no. Está leído en el código y cuadra con lo visto
+  en ese arranque: falló el primero y también los tres relanzados. Por qué falló el primero no está probado; el PC iba
+  muy cargado y el explorador espera 3 s como mucho.
+
+- **Pendiente 4: `sesiones` da por fallido un cambio de contraseña que sí se hizo.** Espera 5 s a `archivos`
+  (`PLAZO_US`, `usuario/src/sesiones_disco.rs`). En un arranque de ARM con el PC muy cargado, recuperar a Berta con su
+  código dio -7 (error del disco), pero la contraseña nueva valía después: `archivos` acabó, más tarde del plazo. Quien
+  lo pide ve un error y se queda sin el código de recuperación nuevo, y el viejo ya no vale. No es de este arreglo: sus
+  errores dejan siempre una línea en el registro y no hay ninguna.
+
+Los cuatro van en otra rama: son otras causas y esta tiene que poder unirse sola.
