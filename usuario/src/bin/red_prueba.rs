@@ -18,6 +18,9 @@
 #![no_std]
 #![no_main]
 
+use core::cell::UnsafeCell;
+use core::sync::atomic::{AtomicU32, Ordering};
+
 use dashos::println;
 use dashos::protocolo::red as p;
 use dashos::red_cliente::{estado, resolver, Conexion, Oido, Udp};
@@ -403,6 +406,75 @@ fn segunda_parte() {
     }
 }
 
+/// La pila de un hilo de `inundar`.
+#[repr(align(16))]
+struct Pila(UnsafeCell<[u8; 16 * 1024]>);
+// SAFETY: solo la usa el hilo al que se le da.
+unsafe impl Sync for Pila {}
+
+static INUNDA: AtomicU32 = AtomicU32::new(0);
+static AVISO_DE: AtomicU32 = AtomicU32::new(0);
+static LLENA: AtomicU32 = AtomicU32::new(0);
+
+/// Manda avisos de la conexión `AVISO_DE` mientras `INUNDA`, y cuenta las veces que no caben.
+fn inundar(_: u64) -> u64 {
+    let mut aviso = [0u8; 8];
+    aviso[..4].copy_from_slice(&p::AVISO.to_le_bytes());
+    aviso[4..].copy_from_slice(&AVISO_DE.load(Ordering::SeqCst).to_le_bytes());
+    while INUNDA.load(Ordering::SeqCst) != 0 {
+        if dashos::canal_escribir(SERVICIO, &aviso, &[]) == dashos::E_LIMITE {
+            LLENA.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    0
+}
+
+/// Con la cola del servicio llena a propósito, lo que se le pide tiene que llegar igual (docs/bitacoras/cola-llena.md). Cerrar: si la
+/// orden se pierde, la conexión sigue abierta hasta el siguiente latido (2 s), y entonces se corta en vez de cerrarse. Y mandar datos:
+/// el aviso puede perderse, porque el servicio mira todas las conexiones tras cada mensaje; el eco tiene que volver igual.
+fn cola_llena() {
+    let suyas = || estado(SERVICIO, 2_000_000).map_or(u32::MAX, |e| e[p::E_SUYAS]);
+    let antes = suyas();
+    let Ok(c) = Conexion::conectar(SERVICIO, ECO, PUERTO_ECO, VA, 4096, 15_000_000) else {
+        println!("  [red-prueba] con la cola del servicio llena: MAL, no se abre la conexión");
+        return;
+    };
+    // Dos hilos mandan avisos de esta conexión sin parar: la cola está llena casi siempre.
+    INUNDA.store(1, Ordering::SeqCst);
+    AVISO_DE.store(c.id(), Ordering::SeqCst);
+    static PILAS: [Pila; 2] = [const { Pila(UnsafeCell::new([0; 16 * 1024])) }; 2];
+    for pila in &PILAS {
+        // SAFETY: esta función se llama una vez; cada pila es de su hilo y de nadie más.
+        dashos::hilos::crear(inundar, 0, unsafe { &mut *pila.0.get() }, 0);
+    }
+    dashos::dormir_us(20_000);
+    // El peor eco de 20.
+    let (mut vuelve, mut peor) = (true, 0);
+    for i in 0..20u8 {
+        let t = dashos::ahora_us();
+        c.enviar(&[i; 64]);
+        let (mut b, mut n) = ([0u8; 64], 0);
+        while n < 64 && dashos::ahora_us() - t < 3_000_000 {
+            c.esperar(true, false, 500_000);
+            n += c.recibir(&mut b[n..]);
+        }
+        vuelve &= n == 64 && b == [i; 64];
+        peor = peor.max(dashos::ahora_us() - t);
+    }
+    let llenas = LLENA.load(Ordering::SeqCst);
+    let t = dashos::ahora_us();
+    c.cerrar();
+    INUNDA.store(0, Ordering::SeqCst);
+    while suyas() > antes && dashos::ahora_us() - t < 6_000_000 {
+        dashos::dormir_us(10_000);
+    }
+    let us = dashos::ahora_us() - t;
+    println!(
+        "  [red-prueba] con la cola del servicio llena ({} veces): {}; el eco vuelve, el peor a los {} ms: {}; al cerrar, la conexión se va a los {} ms: {}",
+        llenas, veredicto(llenas > 0 && vuelve && us < 1_000_000), peor / 1000, veredicto(vuelve), us / 1000, veredicto(us < 1_000_000)
+    );
+}
+
 fn principal() -> u64 {
     // La dirección: el servicio la tiene cuando DHCP acaba.
     let t0 = dashos::ahora_us();
@@ -553,6 +625,7 @@ fn principal() -> u64 {
         }
     }
 
+    cola_llena();
     segunda_parte();
 
     // La basura del PC: el controlador tira lo corto y lo largo; la pila, lo roto. Después, el eco sigue.

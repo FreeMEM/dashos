@@ -46,6 +46,11 @@ sonó a 0,4 en vez de a 0,2: `tono-b` pide la mitad de volumen nada más abrir s
 también lo compila Dash en el PC, con un `dashos` que no tiene `canal_pedir`. `tono-b` llena ahora la cola a propósito antes de
 pedir el volumen: sin el arreglo, el tono suena a 0,4 siempre (3 de 3 vueltas en que se abrió); con él, a 0,2 en 12 de 12.
 
+**Cerrar una conexión de red.** `Conexion::cerrar` tampoco esperaba sitio. Si la orden se perdía, la conexión seguía abierta hasta
+el siguiente latido del servicio (2 s), y entonces la cortaba en vez de cerrarla. Ahora la orden espera. El aviso de "ya hay sitio o
+datos" también puede perderse, pero no hace falta que espere: el servicio mira todas las conexiones tras cada mensaje que saca de la
+cola y, como mucho, cada 100 ms.
+
 ## La prueba
 
 `cola-llena` (en las imágenes de prueba): 24 clientes, con el código de verdad de `sesiones`, piden a la vez a un servicio de
@@ -60,7 +65,22 @@ asignaciones, los préstamos de lectura y la prueba `guarda`) y salieron repasan
 
 - Arranques cortos de PC, alternados: sin el arreglo, 3 de 20 con algún programa sin archivos; con él, 0 de 20.
 
+**La red** (`red-prueba`, "con la cola del servicio llena"): dos hilos mandan avisos sin parar mientras se hace el eco y se cierra.
+En arranques cortos de PC, sin el arreglo el cierre se perdió en 2 de 3 vueltas (la conexión se fue a los 2011 y 2013 ms; en la otra,
+a los 0 ms). Con él, una vuelta: 142 ms. Faltan vueltas. El eco volvió siempre, el peor a los 7 ms.
+
 ## Lo que falta
+
+- **La red no conecta con el eco del PC, a veces** (2026-12-31, sin causa). En esos arranques cortos, dos vueltas se quedaron en
+  "no conecta con el eco del PC", una sin el arreglo y otra con él, con el PC cargado (hasta 41 de carga). En las dos hay
+  dirección, y `red-gloton` tampoco llega a decir su tope: no conecta ninguno de los dos.
+
+      sin el arreglo (21:11)                                    con el arreglo (21:15)
+      359  hacerse pasar por el controlador (...): bien         356  hacerse pasar por el controlador (...): bien
+      773  no conecta con el eco del PC                         769  no conecta con el eco del PC
+
+  En una vuelta buena, `red-gloton` dice "tope en 8 conexiones" poco después. En los arranques enteros no ha salido. El eco lo
+  lanza QEMU por cada conexión (`guestfwd` con `cmd:`), así que puede ser suyo: hay que mirar las tramas (`filter-dump`).
 
 - Los demás servicios (sonido, red, avisos, el selector, el compositor) no se han mirado: sus clientes siguen rindiéndose a la
   primera cola llena. No se ha visto fallar.
