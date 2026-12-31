@@ -352,8 +352,8 @@ KB desde un principio de página). La ventana lleva derecho a transferir, para q
 el cliente pueda dársela a otro proceso suyo.
 
 **Plazos** (disco-tardio). Si una orden vence su plazo en el disco, el servicio la anula antes de contestar -4: con la
-respuesta, el disco ya no toca la ventana. En el NVMe borra su cola y la hace otra vez (y si el disco no contesta a eso,
-reinicia el controlador); en el AHCI, reinicia el puerto. Si no se deja, el disco se da por perdido y todo lo que se pida da
+respuesta, el disco ya no toca la ventana. En el NVMe le da 200 ms a que acabe sola; si no, borra su cola y la hace
+otra vez (y si el disco no contesta a eso, reinicia el controlador). En el AHCI, reinicia el puerto. Si no se deja, el disco se da por perdido y todo lo que se pida da
 error. Un cliente que se cansa de esperar antes de que llegue la respuesta no puede
 tocar la ventana ni fiarse de la siguiente que llegue: su petición sigue viva. Tiene que esperar la que se le debe, y la
 reconoce por su número. Así lo hace la caja Linux (`usuario/src/disco_caja.rs`); los demás esperan sin plazo.

@@ -64,6 +64,12 @@ const EN_VUELO: usize = 8;
 /// Su dirección de bus, cuando se sabe.
 static LISTA_BUS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 const ENTRADAS: usize = 16;
+/// Lo que se espera a que acabe sola una orden que ya venció su plazo, antes de anularla (`Nvme::anular`). Con 20 ms, en
+/// un PC muy cargado, aún salía el defecto de QEMU que se cuenta allí.
+const GRACIA_MS: u64 = 200;
+/// Para probar (`make -C kernel foto-lenta-x86`): "borrar" anula sin esperar a que la orden acabe sola, y "reiniciar" se
+/// salta además el borrar la cola. Así esos dos caminos se prueban con la orden aún viva.
+const ANULAR: Option<&str> = option_env!("DASHOS_ANULAR");
 
 // Órdenes (5 y NVM).
 const O_BORRAR_SQ: u8 = 0x00;
@@ -209,6 +215,8 @@ struct Cola {
     cid: u16,
     /// Hasta dónde ha tomado el controlador las órdenes (lo dice cada terminada): la cola no puede alcanzarla.
     sq_cabeza: usize,
+    /// Las órdenes mandadas de las que aún no ha llegado su terminada.
+    vivas: usize,
 }
 
 struct Nvme {
@@ -258,6 +266,7 @@ impl Nvme {
         }
         dashos::barrera::escrituras();
         c.cola = (c.cola + 1) % ENTRADAS;
+        c.vivas += 1;
         escribir(TIMBRES + (2 * c.id) * self.paso, c.cola as u32);
         Some(c.cid)
     }
@@ -285,6 +294,7 @@ impl Nvme {
         }
         escribir(TIMBRES + (2 * c.id + 1) * self.paso, c.cabeza as u32);
         c.sq_cabeza = (dw2 & 0xffff) as usize % ENTRADAS;
+        c.vivas = c.vivas.saturating_sub(1);
         Some(((dw3 & 0xffff) as u16, (dw3 >> 17) & 0x7fff, dw0))
     }
 
@@ -346,15 +356,30 @@ impl Nvme {
 
     /// disco-tardio: una orden de `es` venció su plazo. El disco aún puede acabarla, y entonces leería o escribiría en la
     /// ventana del cliente cuando ya sea para otra cosa: lo que se guardara después podía salir con datos de otro
-    /// sitio. Hasta que no quede ninguna viva no se contesta: se borra la cola y, si el controlador no contesta a eso, se
-    /// le apaga (cuando CSTS.RDY baja ya no queda ninguna, 3.7.2) y se enciende con las colas vacías. Si no se deja, el
-    /// disco se da por perdido: todo da error, y nada de lo que haya en una ventana llega a él.
+    /// sitio. Hasta que no quede ninguna viva no se contesta:
     ///
-    /// No se reinicia a la primera: en un disco de verdad puede tardar segundos, y el NVMe de QEMU, reiniciado con una orden
-    /// en vuelo, a veces se queda sin contestar a nada más, ni reiniciándolo otra vez.
+    /// 1. Se da un momento (`GRACIA_MS`) a que acaben solas. Si acaban, no hay nada que anular.
+    /// 2. Se borra la cola: como mucho, el plazo de una orden para cada paso.
+    /// 3. Si el controlador no contesta a eso a tiempo, se le apaga (cuando CSTS.RDY baja ya no queda ninguna, 3.7.2) y se enciende
+    ///    con las colas vacías. En un disco de verdad puede tardar segundos.
+    /// 4. Si no se deja, el disco se da por perdido: todo da error, y nada de lo que haya en una ventana llega a él.
+    ///
+    /// El paso 1 evita además un defecto del NVMe de QEMU (11.2): si una orden acaba justo mientras se anula, desde ahí
+    /// ejecuta lo que se le manda pero no entrega ninguna terminada más, ni reiniciándolo (`docs/bitacoras/disco-tardio.md`).
     fn anular(&self, es: &mut Cola) {
+        let fin = dashos::ahora_us() + if ANULAR.is_some() { 0 } else { GRACIA_MS * 1000 };
+        while es.vivas > 0 {
+            let queda = fin.saturating_sub(dashos::ahora_us()).div_ceil(1000);
+            if self.terminada(es, queda).is_none() {
+                break;
+            }
+        }
+        if es.vivas == 0 {
+            println!("  [nvme] una orden venció su plazo: acabó después");
+            return;
+        }
         let mut adm = self.adm.borrow_mut();
-        let Err(e) = self.rehacer_colas(&mut adm) else {
+        let Err(e) = (if ANULAR == Some("reiniciar") { Err(0) } else { self.rehacer_colas(&mut adm) }) else {
             println!("  [nvme] una orden venció su plazo: anulada");
             *es = Cola::nueva(1, M_ES_SQ, M_ES_CQ);
             return;
@@ -380,7 +405,7 @@ impl Nvme {
 impl Cola {
     /// Una pareja de colas recién hecha: vacía.
     fn nueva(id: usize, sq: usize, cq: usize) -> Cola {
-        Cola { id, sq, cq, cola: 0, cabeza: 0, fase: 1, cid: 0, sq_cabeza: 0 }
+        Cola { id, sq, cq, cola: 0, cabeza: 0, fase: 1, cid: 0, sq_cabeza: 0, vivas: 0 }
     }
 }
 

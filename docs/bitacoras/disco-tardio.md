@@ -18,9 +18,9 @@ plazo y no les pasa.
 
 **1.** Si una orden vence, el servicio no contesta hasta que el disco ya no pueda tocar la ventana:
 
-- NVMe: borra la cola de lecturas y escrituras y la hace otra vez. Cuando el disco contesta que la ha borrado, ya no queda
-  viva ninguna orden de las que tenía. Si no contesta a eso, apaga el controlador, espera a que diga que está apagado y lo
-  enciende con las colas vacías.
+- NVMe: primero da 200 ms a que la orden acabe sola; si acaba, no hay nada que anular. Si no, borra la cola de lecturas y
+  escrituras y la hace otra vez: cuando el disco contesta que la ha borrado, ya no queda viva ninguna orden de las que
+  tenía. Si no contesta a eso, apaga el controlador, espera a que diga que está apagado y lo enciende con las colas vacías.
 - SATA: para el puerto, reinicia el enlace con el disco y lo vuelve a poner en marcha.
 
 Si no se deja reiniciar, el disco se da por perdido: todo lo que se le pida da error, y nada de una ventana llega a él. En
@@ -46,17 +46,36 @@ SATA; frenados, en todas. `disco-tarde` da sus tres líneas mal. Con el arreglo:
 `disco-tarde` tiene que cerrar su canal al acabar: si no, su hilo de servicio sigue vivo, el proceso no termina e `inicio`,
 que lo espera, no lanza lo demás. Pasó en el primer arranque completo.
 
-**La primera versión reiniciaba siempre el controlador, y no valía.** Con los discos sin frenar, en cuatro de cada diez
-arranques el NVMe de QEMU no contestaba a nada más después, ni reiniciándolo otras tres veces: registros, orden y timbre
-estaban bien. Pasa si se le reinicia justo con una orden en vuelo; con el disco frenado, nunca, y por eso las siete vueltas
-de `foto-lenta-x86` y dos arranques completos no lo vieron. Borrando la cola, 60 arranques cortos seguidos sin un fallo.
+## El NVMe de QEMU se queda mudo
+
+La primera versión reiniciaba siempre el controlador. En unos tres de cada diez arranques cortos, con los discos sin frenar, el
+NVMe de QEMU (11.2.0) no contestaba a nada más después, ni reiniciándolo otras tres veces, y el servicio lo daba por
+perdido. Los registros, la orden y el timbre estaban bien.
+
+Las trazas de QEMU (`-trace events=...`, con `pci_nvme_*`) dicen cuándo: si la orden vencida ya había acabado, el reinicio va
+bien; si acaba justo entre que se apaga y se enciende, desde ahí el disco ejecuta lo que se le manda y dice que lo ha
+acabado, pero la contestación no llega nunca a la memoria. Es un defecto de QEMU. Con el disco frenado no sale, porque la
+orden acaba mucho después, y por eso `foto-lenta-x86` y dos arranques completos no lo vieron.
+
+Borrar la cola en vez de reiniciar lo dejó en 1 de 50 arranques: la misma carrera, más corta. Por eso se espera antes un
+momento a que la orden acabe sola: con 20 ms aún salió una vez, con el PC muy cargado; con 200 ms, ninguna en 60 arranques
+(912 órdenes vencidas). No esconde nada: el cliente recibe su error igual, y el servicio lo dice por el puerto serie. En un
+disco de verdad ahorra además tocar las colas por una orden que solo iba lenta.
+
+Un disco de verdad puede tardar mucho más que 200 ms. Esos dos caminos se prueban aparte, con la orden aún viva y los discos
+frenados: `make -C kernel foto-lenta-x86 ANULAR=borrar` y `ANULAR=reiniciar`. Cuatro vueltas de cada uno, 19 órdenes anuladas
+en cada vuelta: ninguna ventana pisada y el disco sigue bien.
+
+La prueba tenía su propio fallo: tras esperar en el anillo podía quedar un aviso en el canal, y la petición siguiente lo
+tomaba por su respuesta. Desde ahí todas iban cambiadas y salía un MAL en el SATA que no era del SATA (`sin_aviso`).
 
 ## Lo que falta
 
 - **En una máquina de verdad no está probado.**
-- El plazo de una orden del NVMe es el que da el disco para encenderse (CAP.TO). En uno que lo dé muy corto, a una orden solo
-  lenta se le borra la cola. Antes daba error y nada más.
-- No está probado el camino en que el disco no vuelve tras el reinicio y se da por perdido.
+- El plazo de una orden del NVMe es el que da el disco para encenderse (CAP.TO). En uno que lo dé muy corto, a una orden que
+  tarde más que eso y 200 ms se le borra la cola. Antes daba error y nada más.
+- Si la orden acaba justo al cumplirse los 200 ms, en QEMU aún puede salir el defecto de arriba. El disco se da entonces por
+  perdido y todo da error; ninguna ventana se pisa (visto diez veces con las versiones anteriores).
 - Una vez, en una vuelta con el PC muy cargado, `comprobador` no pudo abrir el disco (`no se abre el disco`), antes de que
   venciera ninguna orden. No ha vuelto a pasar en 101 arranques. No se sabe por qué; el mensaje dice ahora qué contestó
   el servicio.

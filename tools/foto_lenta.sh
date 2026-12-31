@@ -80,6 +80,9 @@ while [ "$v" -le "$VUELTAS" ]; do
         # Sin su línea, o con algo MAL en ella.
         [ "$(grep -a "$l" "$D/serie.txt" | grep -avc MAL)" = 1 ] || { BIEN=0; echo "falta o está MAL: $l"; }
     done
+    # Con `ANULAR` (kernel/Makefile), el NVMe anula las vencidas con la orden aún viva: cómo acabó cada una.
+    grep -aq "disco perdido" "$D/serie.txt" && { BIEN=0; echo "el NVMe se ha dado por perdido"; }
+    echo "vuelta $v: $(grep -a "nvme\] una orden venció" "$D/serie.txt" | sed 's/.*su plazo:* *//' | sort | uniq -c | tr -s ' ' | paste -sd ';')"
     # Si no venció ninguna, no se ha probado nada.
     grep -aq "vencidas 0;\|vencidas 0 y\|vencidas [0-9]* y 0;" "$D/serie.txt" && { BIEN=0; echo "no ha vencido ninguna orden"; }
     if [ "$BIEN" = 0 ]; then

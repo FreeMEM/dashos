@@ -65,8 +65,18 @@ pub fn vencer_en_anillo(anillo: usize, canal: u32, lectura: u32, tam_sector: usi
         // Sin respuesta, la prueba se queda aquí y falta su línea.
         dashos::canal_leer(lectura, &mut buf, &mut ll);
     }
+    sin_aviso(anillo, lectura);
     let estado = |i: u32| palabra(2048 + 16 * (cq0.wrapping_add(i) % 32) as usize + 4).load(Relaxed) as i32;
     let vencidas = (0..4).filter(|&i| estado(i) == -4).count();
     palabra(8).store(cq0.wrapping_add(4), Release);
     vencidas
+}
+
+/// Tras esperar en el anillo, deja `lectura` sin avisos: si el servicio ya había visto que se esperaba (quitó la marca), su
+/// aviso está al llegar y se recoge aquí. Si no, la petición siguiente por ese canal lo tomaría por su respuesta.
+pub fn sin_aviso(anillo: usize, lectura: u32) {
+    // SAFETY: la página del anillo, proyectada en `anillo`; el campo va alineado a 4.
+    if unsafe { &*((anillo + 20) as *const AtomicU32) }.swap(0, SeqCst) == 0 {
+        dashos::canal_leer(lectura, &mut [0u8; 8], &mut [0u32; 1]);
+    }
 }
