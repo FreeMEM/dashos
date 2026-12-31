@@ -634,6 +634,18 @@ struct Ficha {
     /// si es encerrado, si va en modo de desarrollo (carga de la capa del usuario). Lo heredan sus ayudantes.
     perfil: u8,
     desarrollo: bool,
+    /// Cuántas veces lo ha relanzado `inicio` (0 lo que lanza `sesiones`): va en su baja en archivos (clave-perdida).
+    vez: u32,
+}
+
+/// La baja en el servicio de archivos del programa de la ficha `f`: suelta su sesión y su alta. Con su vez: si `inicio`
+/// ya lo relanzó y dio su alta nueva, archivos no hace caso.
+fn baja_en_archivos(f: &Ficha) -> i64 {
+    let mut b = [0u8; dashos::protocolo::archivos::CABECERA];
+    b[0..4].copy_from_slice(&dashos::protocolo::archivos::BAJA.to_le_bytes());
+    b[8..16].copy_from_slice(&f.marca.to_le_bytes());
+    b[28..32].copy_from_slice(&f.vez.to_le_bytes());
+    dashos::canal_escribir(ARCHIVOS_ALTAS, &b, &[])
 }
 
 /// S6b, rama `cuentas`: las cuentas y los grupos, leídos de `State:Accounts/` al arrancar (`cargar_cuentas`) y
@@ -895,9 +907,16 @@ fn copiar_a_ram(uid: u32, vol: &[u8], origen: &[u8], destino: &[u8], solo_cajon:
 /// Workbench y el explorador), que nacieron antes de que entrara. Se va con él: al salir, el volumen se cierra y la raíz
 /// deja de valer.
 fn home_entrar(uid: u32, cuenta: &str, fichas: &[Option<Ficha>]) {
+    for f in fichas.iter().flatten().filter(|f| f.uid == uid) {
+        dar_home(f, cuenta);
+    }
+}
+
+/// `home_entrar`, a un solo programa (si es de los que lo reciben).
+fn dar_home(f: &Ficha, cuenta: &str) {
     use dashos::protocolo::archivos as a;
-    let vol = &cuenta.as_bytes()[..cuenta.len().min(16)];
-    for f in fichas.iter().flatten().filter(|f| f.uid == uid && es(f, RECIBEN_HOME)) {
+    let (uid, vol) = (f.uid, &cuenta.as_bytes()[..cuenta.len().min(16)]);
+    if es(f, RECIBEN_HOME) {
         let mut r = cabecera_ram(a::VOL_RAIZ, uid, uid);
         r[8..16].copy_from_slice(&f.marca.to_le_bytes());
         r[16] = RAIZ_HOME;
@@ -1011,12 +1030,8 @@ fn ram_entrar(uid: u32, cuenta: &str, fichas: &[Option<Ficha>], desde_us: u64) -
     let (e_suyo, suyos) = copiar_a_ram(uid, cuenta.as_bytes(), b"Prefs/Env-Archive", b"Env", false);
     // El escritorio nace antes de que entre nadie: su raíz de `RAM:` llega ahora. Al Workbench y al explorador, para
     // leer y escribir; a quien solo lee su idioma de `ENV:` (el centro de control), solo para leer.
-    for f in fichas.iter().flatten().filter(|f| f.uid == uid && (es(f, CEDEN_RAICES) || es(f, LEEN_IDIOMA))) {
-        let mut r = cabecera_ram(a::RAM_RAIZ, uid, uid);
-        r[8..16].copy_from_slice(&f.marca.to_le_bytes());
-        r[16] = RAIZ_RAM;
-        r[17] = if es(f, CEDEN_RAICES) || es(f, GUARDAN_AJUSTES) { 6 } else { 4 };
-        orden_ram(&r[..a::CABECERA], None);
+    for f in fichas.iter().flatten().filter(|f| f.uid == uid) {
+        dar_ram(f);
     }
     let ahora = dashos::ahora_us();
     println!(
@@ -1025,6 +1040,18 @@ fn ram_entrar(uid: u32, cuenta: &str, fichas: &[Option<Ficha>], desde_us: u64) -
     );
     println!("  [sesiones] RAM: de {}: creada en {} µs y ENV: en {} µs; entrar, {} µs en total", cuenta, t_creada - t0, ahora - t_creada, ahora - desde_us);
     g as u32
+}
+
+/// La raíz de `RAM:` de la sesión de su usuario, a un programa del escritorio (si es de los que la reciben).
+fn dar_ram(f: &Ficha) {
+    use dashos::protocolo::archivos as a;
+    if es(f, CEDEN_RAICES) || es(f, LEEN_IDIOMA) {
+        let mut r = cabecera_ram(a::RAM_RAIZ, f.uid, f.uid);
+        r[8..16].copy_from_slice(&f.marca.to_le_bytes());
+        r[16] = RAIZ_RAM;
+        r[17] = if es(f, CEDEN_RAICES) || es(f, GUARDAN_AJUSTES) { 6 } else { 4 };
+        orden_ram(&r[..a::CABECERA], None);
+    }
 }
 
 /// Al salir: el `RAM:` de la sesión se destruye con todo lo que tenga, y su grupo con él.
@@ -2949,10 +2976,7 @@ fn principal() -> u64 {
                 // Que archivos suelte su alta, con lo que dejara abierto o sujeto: lo que lanzó `sesiones` y también lo
                 // de `inicio` (misma marca en los dos; A15: si no, un comprobador caído dejaba el disco sujeto). Sin
                 // alta, archivos no hace nada.
-                let mut b = [0u8; dashos::protocolo::archivos::CABECERA];
-                b[0..4].copy_from_slice(&dashos::protocolo::archivos::BAJA.to_le_bytes());
-                b[8..16].copy_from_slice(&f.marca.to_le_bytes());
-                dashos::canal_escribir(ARCHIVOS_ALTAS, &b, &[]);
+                baja_en_archivos(&f);
                 if f.marca >= PRIMER_PID_PROPIO {
                     println!("  [sesiones] baja de {} (proceso {}, clase {})", nombre(&f.nombre), f.marca, u64_en(0));
                 } else {
@@ -3016,7 +3040,7 @@ fn principal() -> u64 {
             if u32_en(0) == ALTA && m.len() >= 36 && k >= 1 {
                 let mut nombre_ = [0u8; 16];
                 nombre_.copy_from_slice(&m[20..36]);
-                let f = Ficha { marca: u64_en(4), uid: u32_en(12), gid: u32_en(16), nombre: nombre_, grupo: ll[0], progdir: [0; 24], perfil: PERFIL_LIBRE, desarrollo: false };
+                let f = Ficha { marca: u64_en(4), uid: u32_en(12), gid: u32_en(16), nombre: nombre_, grupo: ll[0], progdir: [0; 24], perfil: PERFIL_LIBRE, desarrollo: false, vez: if m.len() >= 40 { u32_en(36) } else { 0 } };
                 let sitio = fichas.iter().position(|x| x.is_some_and(|x| x.marca == f.marca)).or_else(|| fichas.iter().position(|x| x.is_none()));
                 if let Some(i) = sitio {
                     if let Some(vieja) = fichas[i] {
@@ -3052,6 +3076,11 @@ fn principal() -> u64 {
                         }
                     }
                     if vuelve.is_some() {
+                        // Su alta en archivos es nueva (la dio `inicio`): las raíces que se dan al entrar, otra vez.
+                        if f.uid >= PRIMERA_PERSONA && abiertas.contains(&f.uid) && let Some(vol) = volumen_de(f.uid) {
+                            dar_home(&f, vol.as_str());
+                            dar_ram(&f);
+                        }
                         match nombre(&f.nombre) {
                             "compositor" => avisar_todo(siguen.compositor, &fichas, &detras_dicho),
                             "sonido" => avisar_todo(siguen.sonido, &fichas, &detras_dicho),
@@ -3228,10 +3257,7 @@ fn principal() -> u64 {
                     if guardian && u32_en(0) == SALIR && la_cuenta.is_some_and(|c| c.0 == caja_de && caja_de != 0) {
                         for f in fichas.iter().flatten().filter(|f| f.uid == caja_de && nombre(&f.nombre) == "caja-amiga") {
                             dashos::grupo_matar(f.grupo);
-                            let mut b = [0u8; dashos::protocolo::archivos::CABECERA];
-                            b[0..4].copy_from_slice(&dashos::protocolo::archivos::BAJA.to_le_bytes());
-                            b[8..16].copy_from_slice(&f.marca.to_le_bytes());
-                            let r = dashos::canal_escribir(ARCHIVOS_ALTAS, &b, &[]);
+                            let r = baja_en_archivos(f);
                             println!("  [sesiones] la caja Amiga del usuario {} se cierra al salir: baja en archivos {}", caja_de, r);
                         }
                         caja_de = 0;
@@ -3525,7 +3551,7 @@ fn principal() -> u64 {
                                     let mut progdir = [0u8; 24];
                                     progdir[..dir.len().min(24)].copy_from_slice(&dir[..dir.len().min(24)]);
                                     let perfil = if abre { PERFIL_APLICACION } else { PERFIL_LIBRE };
-                                    fichas[hueco] = Some(Ficha { marca: pid, uid, gid, nombre: n16, grupo: g as u32, progdir, perfil, desarrollo });
+                                    fichas[hueco] = Some(Ficha { marca: pid, uid, gid, nombre: n16, grupo: g as u32, progdir, perfil, desarrollo, vez: 0 });
                                     // Sus asignaciones: las del que lo lanza, si es de su usuario (con lo que cambiara);
                                     // si no (`guardian` lanza como Ana), las de la sesión. Encerrado (`ABRIR`), las de la
                                     // sesión sin la capa del usuario (o con ella delante, en modo de desarrollo): no hereda
@@ -3661,7 +3687,7 @@ fn principal() -> u64 {
                                     dashos::proceso_avisar(p_nuevo as u32, aviso as u32);
                                     dashos::cerrar(aviso as u32);
                                 }
-                                fichas[hueco] = Some(Ficha { marca: pid, uid: f.uid, gid: f.gid, nombre: f.nombre, grupo: g as u32, progdir: f.progdir, perfil: f.perfil, desarrollo: f.desarrollo });
+                                fichas[hueco] = Some(Ficha { marca: pid, uid: f.uid, gid: f.gid, nombre: f.nombre, grupo: g as u32, progdir: f.progdir, perfil: f.perfil, desarrollo: f.desarrollo, vez: 0 });
                                 asignaciones[hueco] = asignaciones[p].clone();
                                 ayudantes[ayudante % MAX] = (pid, if progdir.is_some() { RAIZ_PROGDIR_AYUDANTE } else { SIN_RAIZ });
                                 ayudante += 1;

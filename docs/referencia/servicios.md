@@ -422,6 +422,8 @@ cajón del camino se crea si falta (del cliente, 0755; los de antes que falten, 
 ya está y no es del cliente, esa raíz no se da: así `sesiones` tiene su cajón en el `Home:Prefs` de una persona sin que
 nadie se lo cambie por otro. Sin alta no hay sesión (-12). Con la orden 101, **baja**, también sin marca (la manda
 `sesiones` cuando acaba algo que lanzó): se sueltan la sesión de esa marca (bytes 8-15), sus asas y raíces, y su alta.
+En las dos, los bytes 28-31 son la **vez**: cuántas veces se ha relanzado ese programa con esa marca (0, la primera). El alta
+de un relanzado suelta la sesión del que cayó, y la baja del que cayó, si llega después de ese alta, no cuenta.
 Las fichas provisionales están en `usuario/src/bin/inicio.rs` (`FICHAS`). Con ellas:
 
 **`RAM:` en memoria** (`bitacoras/asignaciones.md`). Cada sesión de usuario tiene un volumen en memoria: un DashFS
@@ -639,8 +641,10 @@ registro y lo guarda. Si hay otras sesiones abiertas además de la de delante, p
 o "*reiniciar", contesta con `RESPUESTA`); sin `guardian`, no. Cerrar la sesión se lo pide a `guardian` ("*salir", como
 `BLOQUEAR`), que hace `SALIR` y pone la pantalla de entrada. Contesta 0 (hecho o preguntado) o -2.
 
-`inicio` da de alta cada programa (orden 1, sin marca: marca, usuario, grupo, nombre y la llave de su grupo) y pide
-su aviso de fin hacia `sesiones` (la baja llega con la marca y el bit alto puesto). Los programas piden, con una llave
+`inicio` da de alta cada programa (orden 1, sin marca: marca, usuario, grupo, nombre, cuántas veces se ha relanzado y la
+llave de su grupo) y pide su aviso de fin hacia `sesiones` (la baja llega con la marca y el bit alto puesto). Si el que
+vuelve es de la persona que está dentro (el explorador, el Workbench...), `sesiones` le da otra vez sus raíces `Home:` y
+`RAM:`. Los programas piden, con una llave
 de respuesta:
 
 | Orden | Quién | Qué |
