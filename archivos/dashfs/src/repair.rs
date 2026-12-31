@@ -30,6 +30,9 @@ const ROUNDS: usize = 6;
 
 /// Repairs the file system. `lost` is the name of the directory, under the root, for nodes that no directory leads
 /// to. Returns what was found before and what is left after; `None` after if nothing needed repair.
+///
+/// DashOS: only damage is repaired. If the disk does not answer a read (it is resetting, its cable is loose), what was
+/// there is not known: `EIO`, and nothing is written. It can be tried again when the disk answers.
 pub fn repair<D: Disk>(
     fs: &mut FileSystem<D>,
     opts: Options,
@@ -39,7 +42,10 @@ pub fn repair<D: Disk>(
     // DashOS, A11: the new allocator is made from what is in use; blocks still in quarantine would be freed again
     // when saving. Saved first, the quarantine is empty.
     fs.durable()?;
+    let unanswered = fs.unanswered;
+    let silent = |now: u64| if now == unanswered { Ok(()) } else { Err(syscall::error::Error::new(syscall::error::EIO)) };
     let before = fs.tx(|tx| check::check(tx, opts, allocator_read))?;
+    silent(fs.unanswered)?;
     if before.is_clean() {
         return Ok((before, None));
     }
@@ -108,9 +114,13 @@ pub fn repair<D: Disk>(
     }) {
         aligned(start, count, |addr| tx.deallocate.push(addr));
     }
+    // Until here nothing on the disk is lost: only blocks that were free have been written.
+    silent(tx.fs.unanswered)?;
     tx.commit(true)?;
 
     let after = fs.tx(|tx| check::check(tx, opts, true))?;
+    // Repaired, but not known how it was left: trying again says it.
+    silent(fs.unanswered)?;
     Ok((before, Some(after)))
 }
 

@@ -599,6 +599,15 @@ impl<'a, D: Disk> Transaction<'a, D> {
         Ok(true)
     }
 
+    /// Reads from the disk, counting what it does not answer (DashOS, `FileSystem::unanswered`).
+    unsafe fn disk_read(&mut self, block: u64, buf: &mut [u8]) -> Result<usize> {
+        let read = unsafe { self.fs.disk.read_at(block, buf) };
+        if !matches!(read, Ok(n) if n == buf.len()) {
+            self.fs.unanswered += 1;
+        }
+        read
+    }
+
     pub fn read_block<T: BlockTrait + DerefMut<Target = [u8]>>(
         &mut self,
         ptr: BlockPtr<T>,
@@ -632,11 +641,7 @@ impl<'a, D: Disk> Transaction<'a, D> {
         if let Some(raw) = self.write_cache.get(&ptr.addr()) {
             data.copy_from_slice(raw);
         } else {
-            let count = unsafe {
-                self.fs
-                    .disk
-                    .read_at(self.fs.block + ptr.addr().index(), &mut data)?
-            };
+            let count = unsafe { self.disk_read(self.fs.block + ptr.addr().index(), &mut data)? };
             if count != data.len() {
                 // Read wrong number of bytes
                 #[cfg(feature = "log")]
@@ -727,7 +732,7 @@ impl<'a, D: Disk> Transaction<'a, D> {
         {
             return Ok(false);
         }
-        let count = unsafe { self.fs.disk.read_at(self.fs.block + addr.index(), buf)? };
+        let count = unsafe { self.disk_read(self.fs.block + addr.index(), buf)? };
         if count != buf.len() {
             return Err(Error::new(EIO));
         }
