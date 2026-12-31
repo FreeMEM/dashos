@@ -1229,14 +1229,14 @@ arranque-x86: x86 $(DISCO_NVME_X86)
 	python3 ../tools/sonido_wav.py target/sonido-x86.wav
 	python3 ../tools/captura_cambio.py target/u6-x86.ana.ppm target/u6-x86.carla.ppm
 
-# La foto del disco (A15) con el NVMe frenado, VUELTAS arranques cortos (con KVM): que lo que se guarda llegue bien
+# Lo que se guarda, con el NVMe frenado, en VUELTAS arranques cortos (con KVM): que llegue bien al disco
 # aunque el disco esté leyendo por adelantado (docs/bitacoras/guardado-pisado.md).
 VUELTAS ?= 8
 foto-lenta-x86: x86 $(DISCO_NVME_X86)
 	cd ../uefi && DASHOS_PANTALLA=800x600 DASHOS_NUCLEO=$(abspath $(NUCLEO_X86)) cargo build --release --target x86_64-unknown-uefi
 	python3 ../tools/disco_sata.py crear target/sata0.img 0
 	python3 ../tools/disco_sata.py crear target/sata1.img 1
-	../tools/foto_lenta.sh ../uefi/target/x86_64-unknown-uefi/release/dashos-uefi.efi $(DISCO_NVME_X86) target/sata0.img target/sata1.img $(VUELTAS)
+	../tools/foto_lenta.sh ../uefi/target/x86_64-unknown-uefi/release/dashos-uefi.efi $(DISCO_NVME_X86) target/sata0.img target/sata1.img $(VER) $(VUELTAS)
 
 # X5c: un PC con un solo disco SATA y sin NVMe. El AHCI sirve entonces el canal "disco" y todo va por él: `disco` (la
 # prueba entera del NVMe, con el plazo vencido y el anillo) y `archivos`. El disco es el de arranque-virt

@@ -17,6 +17,7 @@
 Uso: disco_archivos.py SALIDA DASHFS_AR
      disco_archivos.py --sin-cuentas SALIDA DASHFS_AR
      disco_archivos.py --comprobar DISCO VER
+     disco_archivos.py --comprobar-adelanto DISCO VER
 
 Con --sin-cuentas (rama cuentas-2, `make arranque-virt-cuentas`), el mismo disco sin `State/Accounts/usuarios` ni
 `grupos` (el cajón, sí, de `sesiones`): un primer arranque, en el que nadie puede entrar hasta crear la primera cuenta.
@@ -874,6 +875,40 @@ CATALOGO_DASH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "
 # Su cajón: la raíz de su ficha en `inicio` (su LOCALE: es `Locale/` dentro).
 DASH_VENTANA = "State/Services/dash-ventana"
 
+def adelanto():
+    """`Escrito/adelanto.bin`, lo que `ficheros` guarda mientras el servicio de archivos lee por adelantado (A14): 4 KB
+    de ruido al principio de cada uno de los 16 registros de 128 KB; lo demás, a cero."""
+    y, r = 0x5DEECE66D1CE4E5B, bytearray(15 * 128 * 1024 + 4096)
+    for k in range(16):
+        for i in range(4096):
+            y ^= (y << 13) & 0xFFFFFFFFFFFFFFFF
+            y ^= y >> 7
+            y ^= (y << 17) & 0xFFFFFFFFFFFFFFFF
+            r[k * 128 * 1024 + i] = y & 0xFF
+    return bytes(r)
+
+
+def fallos_adelanto(disco, ver):
+    """Lo guardado con una lectura en vuelo, leído del disco y no de la caché (docs/bitacoras/guardado-pisado.md)."""
+    r = subprocess.run([ver, disco, "tabla", "Escrito/adelanto.bin"], capture_output=True)
+    bien = adelanto()
+    if r.returncode != 0 or len(r.stdout) != len(bien):
+        return [f"Escrito/adelanto.bin: no se lee entero del disco ({len(r.stdout)} bytes): {r.stderr.decode(errors='replace').strip()[-200:]}"]
+    malos = [k for k in range(16) if r.stdout[k << 17 : (k + 1) << 17] != bien[k << 17 : (k + 1) << 17]]
+    return [f"Escrito/adelanto.bin: en el disco no está lo que se guardó (registros {malos})"] if malos else []
+
+
+if sys.argv[1] == "--comprobar-adelanto":
+    # Para `tools/foto_lenta.sh`: solo eso, y nada roto en el disco.
+    disco, ver = sys.argv[2], sys.argv[3]
+    fallos = fallos_adelanto(disco, ver)
+    r = subprocess.run([ver, disco, "tabla", "--comprobar"], capture_output=True, text=True)
+    if r.stdout != "sin problemas\n":
+        fallos.append(f"comprobación: {(r.stdout + r.stderr).strip()[:300]}")
+    for f in fallos:
+        print("MAL:", f)
+    sys.exit(1 if fallos else 0)
+
 if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
     # Con --comprobar-basico (make sata-x86): solo lo que escriben los servicios que hay en x86 (`ficheros`, por el
     # servicio de archivos y el NVMe). Sin el árbol entero, que depende del escritorio completo de arranque-virt (las
@@ -917,6 +952,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         "DeCarla/ cajón",
         "DeCarla/carta.txt 17",
         "Escrito/ cajón",
+        f"Escrito/adelanto.bin {len(adelanto())}",
         "Escrito/hola.txt 19 bits=0x4 : Saludo de DashOS, ñandú",
         # S53, paso 6b: el `Estado` de antes, tal cual (están los dos: no se mezclan).
         "Estado/ cajón",
@@ -1161,6 +1197,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         fallos.append(f"Escrito/hola.txt: {hola!r}")
     if grande != "".join(f"línea {i}\n" for i in range(25000)).encode():
         fallos.append("Pruebas/grande.txt cambió")
+    fallos += fallos_adelanto(disco, ver)
     # A14, TRIM: lo que `ficheros` escribió en "Escrito/descarte.bin", borró y guardó ya no está en el disco (QEMU
     # descarta con discard=unmap). Se buscan 64 bytes de en medio.
     x, trozo = 0x9E3779B97F4A7C15, bytearray()
