@@ -98,7 +98,7 @@ impl Disk for Lector {
 fn archivos(lectura: u32, orden: u32) -> i32 {
     let mut p = [0u8; 32];
     p[0..4].copy_from_slice(&orden.to_le_bytes());
-    if dashos::canal_escribir(2, &p, &[]) != 0 {
+    if dashos::canal_pedir(2, &p, &[]) != 0 {
         return i32::MIN;
     }
     let mut r = [0u8; 32];
@@ -130,7 +130,7 @@ fn pedir(lectura: u32, vuelta: u32, orden: u32, cuantos: u32, primero: u64, off:
     p[8..16].copy_from_slice(&primero.to_le_bytes());
     p[16..20].copy_from_slice(&off.to_le_bytes());
     let copia = dashos::llave_duplicar(vuelta, dashos::ESCRIBIR | dashos::TRANSFERIR, 0);
-    if copia <= 0 || dashos::canal_escribir(1, &p, &[copia as u32]) != 0 {
+    if copia <= 0 || dashos::canal_pedir(1, &p, &[copia as u32]) != 0 {
         return None;
     }
     let mut r = [0u8; 24];
@@ -185,7 +185,7 @@ fn principal() -> u64 {
     let mut sesion = false;
     for _ in 0..200 {
         let Ok(copia) = u32::try_from(dashos::llave_duplicar(av, dashos::ESCRIBIR | dashos::TRANSFERIR, 0)) else { break };
-        if dashos::canal_escribir(2, &p, &[copia]) != 0 || dashos::canal_leer(al, &mut r, &mut ll).0 != 32 {
+        if dashos::canal_pedir(2, &p, &[copia]) != 0 || dashos::canal_leer(al, &mut r, &mut ll).0 != 32 {
             break;
         }
         if r[0..4] == [0; 4] {

@@ -210,7 +210,7 @@ impl Servicio {
         p[8..16].copy_from_slice(&(VENTANA_SERVICIO as u64).to_le_bytes());
         let mut r = [0u8; 32];
         let mut ll = [0u32; 1];
-        if dashos::canal_escribir(ARCHIVOS, &p, &[suyo]) != 0 {
+        if dashos::canal_pedir(ARCHIVOS, &p, &[suyo]) != 0 {
             return None;
         }
         let hasta = dashos::ahora_us() + PLAZO_US;
@@ -244,7 +244,7 @@ impl Servicio {
         p[16..24].copy_from_slice(&y.to_le_bytes());
         p[24..28].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
         p[32..32 + nombre.len()].copy_from_slice(nombre);
-        if dashos::canal_escribir(ARCHIVOS, &p[..32 + nombre.len()], &[]) != 0 {
+        if dashos::canal_pedir(ARCHIVOS, &p[..32 + nombre.len()], &[]) != 0 {
             return fallo;
         }
         let mut r = [0u8; 32];

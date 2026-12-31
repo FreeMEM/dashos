@@ -49,7 +49,7 @@ impl Archivos {
         let mut p = [0u8; a::CABECERA];
         p[0..4].copy_from_slice(&a::SESION.to_le_bytes());
         p[8..16].copy_from_slice(&(a::VENTANA_MAX as u64).to_le_bytes());
-        if dashos::canal_escribir(ARCHIVOS, &p, &[suyo]) != 0 {
+        if dashos::canal_pedir(ARCHIVOS, &p, &[suyo]) != 0 {
             return None;
         }
         let mut r = [0u8; 32];
@@ -72,7 +72,7 @@ impl Archivos {
         p[32..32 + largo].copy_from_slice(&nombre[..largo]);
         let mut r = [0u8; 32];
         // Llenar un mega con datos que no se comprimen tarda en QEMU: 30 s de plazo.
-        if dashos::canal_escribir(ARCHIVOS, &p[..32 + largo], &[]) != 0 || dashos::canal_leer_plazo(self.lectura, &mut r, &mut [], 30_000_000).0 != 32 {
+        if dashos::canal_pedir(ARCHIVOS, &p[..32 + largo], &[]) != 0 || dashos::canal_leer_plazo(self.lectura, &mut r, &mut [], 30_000_000).0 != 32 {
             return asig::Resp { e: i32::MIN, ..Default::default() };
         }
         let u = |i: usize| u64::from_le_bytes(r[i..i + 8].try_into().unwrap());

@@ -94,7 +94,7 @@ fn pedir_todo(lectura: u32, orden: u32, asa: u32, x: u64, y: u64, nombre: &str) 
     p[16..24].copy_from_slice(&y.to_le_bytes());
     p[24..28].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
     p[32..32 + nombre.len()].copy_from_slice(nombre.as_bytes());
-    if dashos::canal_escribir(ARCHIVOS, &p[..32 + nombre.len()], &[]) != 0 {
+    if dashos::canal_pedir(ARCHIVOS, &p[..32 + nombre.len()], &[]) != 0 {
         return (-1, 0, 0, 0, 0);
     }
     let mut r = [0u8; 32];
@@ -958,7 +958,7 @@ fn principal() -> u64 {
     s[0..4].copy_from_slice(&a::SESION.to_le_bytes());
     let mut ll1 = [0u32; 1];
     let mut r = [0u8; 32];
-    let sesion = dashos::canal_escribir(ARCHIVOS, &s, &[suyo]) == 0
+    let sesion = dashos::canal_pedir(ARCHIVOS, &s, &[suyo]) == 0
         && dashos::canal_leer(lectura, &mut r, &mut ll1).0 == 32
         && dashos::memoria_proyectar(ll1[0], VA_ARCHIVOS, false) == 0;
     if !sesion {

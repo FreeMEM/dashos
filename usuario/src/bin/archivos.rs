@@ -394,7 +394,7 @@ fn pedir_por(lectura: u32, vuelta: u32, orden: u32, cuantos: u32, primero: u64) 
     p[4..8].copy_from_slice(&cuantos.to_le_bytes());
     p[8..16].copy_from_slice(&primero.to_le_bytes());
     let copia = dashos::llave_duplicar(vuelta, dashos::ESCRIBIR | dashos::TRANSFERIR, 0);
-    if copia <= 0 || dashos::canal_escribir(1, &p, &[copia as u32]) != 0 {
+    if copia <= 0 || dashos::canal_pedir(1, &p, &[copia as u32]) != 0 {
         return None;
     }
     let mut r = [0u8; 24];

@@ -791,7 +791,7 @@ fn leer_entero(c: &mut Cliente, lectura: u32, raiz: u32, camino: &str, max: usiz
     p[24..28].copy_from_slice(&(camino.len() as u32).to_le_bytes());
     p[32..32 + camino.len()].copy_from_slice(camino.as_bytes());
     let mut r = [0u8; 32];
-    if dashos::canal_escribir(ARCHIVOS, &p[..32 + camino.len()], &[]) != 0 || esperar(c, lectura, &mut r, PLAZO_ARCHIVOS_US) != 32 {
+    if dashos::canal_pedir(ARCHIVOS, &p[..32 + camino.len()], &[]) != 0 || esperar(c, lectura, &mut r, PLAZO_ARCHIVOS_US) != 32 {
         return None;
     }
     let u = |i: usize| u64::from_le_bytes(r[i..i + 8].try_into().unwrap()) as usize;
@@ -1041,7 +1041,7 @@ fn abrir_archivos() -> Result<u32, &'static str> {
     cab[0..4].copy_from_slice(&a::SESION.to_le_bytes());
     let mut r = [0u8; 32];
     let mut ll = [0u32; 1];
-    let (n, k, _) = if dashos::canal_escribir(ARCHIVOS, &cab, &[suyo]) == 0 {
+    let (n, k, _) = if dashos::canal_pedir(ARCHIVOS, &cab, &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut ll, PLAZO_ARCHIVOS_US)
     } else {
         (-1, 0, 0)
@@ -1095,7 +1095,7 @@ fn listar(c: &mut Cliente, iconos: &mut alloc::collections::BTreeMap<String, Opt
         p[0..4].copy_from_slice(&a::LISTAR.to_le_bytes());
         p[8..16].copy_from_slice(&desde.to_le_bytes());
         let mut r = [0u8; 32];
-        if dashos::canal_escribir(ARCHIVOS, &p, &[]) != 0 || esperar(c, lectura, &mut r, PLAZO_ARCHIVOS_US) != 32 {
+        if dashos::canal_pedir(ARCHIVOS, &p, &[]) != 0 || esperar(c, lectura, &mut r, PLAZO_ARCHIVOS_US) != 32 {
             resultado = Err("archivos no contesta");
             break;
         }
@@ -1480,7 +1480,7 @@ fn leer_zona() -> Result<(), &'static str> {
     cab[0..4].copy_from_slice(&a::SESION.to_le_bytes());
     let mut r = [0u8; 32];
     let mut ll = [0u32; 1];
-    let (n, k, _) = if dashos::canal_escribir(ARCHIVOS, &cab, &[suyo]) == 0 {
+    let (n, k, _) = if dashos::canal_pedir(ARCHIVOS, &cab, &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut ll, PLAZO_ARCHIVOS_US)
     } else {
         (-1, 0, 0)
@@ -1502,7 +1502,7 @@ fn leer_zona() -> Result<(), &'static str> {
         p[24..28].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
         p[32..32 + nombre.len()].copy_from_slice(nombre.as_bytes());
         let mut r = [0u8; 32];
-        if dashos::canal_escribir(ARCHIVOS, &p[..32 + nombre.len()], &[]) != 0 || dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_ARCHIVOS_US).0 != 32 {
+        if dashos::canal_pedir(ARCHIVOS, &p[..32 + nombre.len()], &[]) != 0 || dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_ARCHIVOS_US).0 != 32 {
             return (-1, 0, 0);
         }
         (i32::from_le_bytes(r[0..4].try_into().unwrap()), u32::from_le_bytes(r[4..8].try_into().unwrap()), u64::from_le_bytes(r[8..16].try_into().unwrap()))
@@ -2875,7 +2875,7 @@ fn medir_disco() -> Option<u32> {
     cab[0..4].copy_from_slice(&a::SESION.to_le_bytes());
     let mut r = [0u8; 32];
     let mut ll = [0u32; 1];
-    let (n, k, _) = if dashos::canal_escribir(ARCHIVOS, &cab, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, PLAZO_ARCHIVOS_US) } else { (-1, 0, 0) };
+    let (n, k, _) = if dashos::canal_pedir(ARCHIVOS, &cab, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, PLAZO_ARCHIVOS_US) } else { (-1, 0, 0) };
     if n >= 0 && k == 1 {
         dashos::cerrar(ll[0]);
     }
@@ -2883,7 +2883,7 @@ fn medir_disco() -> Option<u32> {
     if n == 32 && k == 1 {
         let mut p = [0u8; a::CABECERA];
         p[0..4].copy_from_slice(&a::INFO.to_le_bytes());
-        if dashos::canal_escribir(ARCHIVOS, &p, &[]) == 0 && dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_ARCHIVOS_US).0 == 32 {
+        if dashos::canal_pedir(ARCHIVOS, &p, &[]) == 0 && dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_ARCHIVOS_US).0 == 32 {
             let u = |i: usize| u64::from_le_bytes(r[i..i + 8].try_into().unwrap());
             let (estado, tam, libre) = (i32::from_le_bytes(r[0..4].try_into().unwrap()), u(8), u(16));
             if estado == a::BIEN && tam > 0 {

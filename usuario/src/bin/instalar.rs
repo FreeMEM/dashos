@@ -1254,7 +1254,7 @@ impl Archivos {
         cab[0..4].copy_from_slice(&a::SESION.to_le_bytes());
         let mut r = [0u8; 32];
         let mut ll = [0u32; 1];
-        let (n, k, _) = if dashos::canal_escribir(canal, &cab, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 2_000_000) } else { (-1, 0, 0) };
+        let (n, k, _) = if dashos::canal_pedir(canal, &cab, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 2_000_000) } else { (-1, 0, 0) };
         if n != 32 || k != 1 || dashos::memoria_proyectar(ll[0], VA_ARCHIVOS, true) != 0 {
             if k == 1 {
                 dashos::cerrar(ll[0]);
@@ -1285,7 +1285,7 @@ impl dashos::asignaciones::Fs for Archivos {
         p[24..28].copy_from_slice(&(n as u32).to_le_bytes());
         p[32..32 + n].copy_from_slice(&nombre[..n]);
         let mut r = [0u8; 32];
-        if dashos::canal_escribir(self.canal, &p[..32 + n], &[]) != 0 || dashos::canal_leer_plazo(self.lectura, &mut r, &mut [], 2_000_000).0 != 32 {
+        if dashos::canal_pedir(self.canal, &p[..32 + n], &[]) != 0 || dashos::canal_leer_plazo(self.lectura, &mut r, &mut [], 2_000_000).0 != 32 {
             return dashos::asignaciones::Resp { e: -1, asa: 0, a: 0, b: 0, c: 0 };
         }
         let u = |i: usize| u64::from_le_bytes(r[i..i + 8].try_into().unwrap());

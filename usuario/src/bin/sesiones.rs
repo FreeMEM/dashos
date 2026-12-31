@@ -514,7 +514,7 @@ impl Archivos {
         let (lectura, suyo) = dashos::canal_crear();
         let mut p = [0u8; a::CABECERA];
         p[0..4].copy_from_slice(&a::SESION.to_le_bytes());
-        if dashos::canal_escribir(ARCHIVOS, &p, &[suyo]) != 0 {
+        if dashos::canal_pedir(ARCHIVOS, &p, &[suyo]) != 0 {
             return None;
         }
         let mut r = [0u8; 32];
@@ -544,7 +544,7 @@ impl Archivos {
         p[16..24].copy_from_slice(&b.to_le_bytes());
         p[24..28].copy_from_slice(&(largo as u32).to_le_bytes());
         p[32..32 + largo].copy_from_slice(&nombre[..largo]);
-        if dashos::canal_escribir(ARCHIVOS, &p[..32 + largo], &[]) != 0 {
+        if dashos::canal_pedir(ARCHIVOS, &p[..32 + largo], &[]) != 0 {
             return (-1, 0, 0);
         }
         let mut r = [0u8; 32];
@@ -598,7 +598,7 @@ impl Archivos {
         p[16..24].copy_from_slice(&b.to_le_bytes());
         p[24..28].copy_from_slice(&(largo as u32).to_le_bytes());
         p[32..32 + largo].copy_from_slice(&nombre[..largo]);
-        if dashos::canal_escribir(ARCHIVOS, &p[..32 + largo], &[]) != 0 {
+        if dashos::canal_pedir(ARCHIVOS, &p[..32 + largo], &[]) != 0 {
             return -1;
         }
         let mut r = [0u8; 32];
@@ -823,7 +823,7 @@ fn alta_archivos(pid: u64, uid: u32, gid: u32, dir: &[u8], cuenta: Option<&[u8]>
     if let Some((hueco, tope, vol, cam)) = extra {
         raiz(hueco, tope, vol, cam);
     }
-    dashos::canal_escribir(ARCHIVOS_ALTAS, &m[..o], &[]);
+    dashos::canal_pedir(ARCHIVOS_ALTAS, &m[..o], &[]);
 }
 
 /// `RAM:` en memoria (docs/bitacoras/asignaciones.md): lo que mide como mucho el de una sesión. La 32.ª parte de la
@@ -847,7 +847,7 @@ fn orden_ram(m: &[u8], llave: Option<u32>) -> (i32, u64, u64) {
     let llaves = [llave.unwrap_or(suyo), suyo];
     let llaves = if llave.is_some() { &llaves[..] } else { &llaves[..1] };
     let mut r = [0u8; 32];
-    let leido = if dashos::canal_escribir(ARCHIVOS_ALTAS, m, llaves) == 0 {
+    let leido = if dashos::canal_pedir(ARCHIVOS_ALTAS, m, llaves) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0
     } else {
         // No salió: las llaves siguen aquí.
@@ -2952,7 +2952,7 @@ fn principal() -> u64 {
                 let mut b = [0u8; dashos::protocolo::archivos::CABECERA];
                 b[0..4].copy_from_slice(&dashos::protocolo::archivos::BAJA.to_le_bytes());
                 b[8..16].copy_from_slice(&f.marca.to_le_bytes());
-                dashos::canal_escribir(ARCHIVOS_ALTAS, &b, &[]);
+                dashos::canal_pedir(ARCHIVOS_ALTAS, &b, &[]);
                 if f.marca >= PRIMER_PID_PROPIO {
                     println!("  [sesiones] baja de {} (proceso {}, clase {})", nombre(&f.nombre), f.marca, u64_en(0));
                 } else {
@@ -3231,7 +3231,7 @@ fn principal() -> u64 {
                             let mut b = [0u8; dashos::protocolo::archivos::CABECERA];
                             b[0..4].copy_from_slice(&dashos::protocolo::archivos::BAJA.to_le_bytes());
                             b[8..16].copy_from_slice(&f.marca.to_le_bytes());
-                            let r = dashos::canal_escribir(ARCHIVOS_ALTAS, &b, &[]);
+                            let r = dashos::canal_pedir(ARCHIVOS_ALTAS, &b, &[]);
                             println!("  [sesiones] la caja Amiga del usuario {} se cierra al salir: baja en archivos {}", caja_de, r);
                         }
                         caja_de = 0;
