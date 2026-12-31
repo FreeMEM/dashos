@@ -59,3 +59,18 @@ Rama `dash-ventanas`. Los programas de Dash con ventana (las funciones `mui_*`) 
   que no es de esta rama) y la cuarta se quedó parada en el paso del centro de control (Permisos en pantalla y nada
   más; `dash-ventana` aún no había empezado), sin repetirse en la quinta. En C, el selector tenía un cajón más que
   cuando lo usa el hostil: el guion busca Privado por su nombre (si entra en otro, Retroceso y la fila siguiente).
+
+## 2026-12-31: el reloj no tapa a la ventana, y arrastrar en una zona avisa
+
+- **El reloj.** `esperar_hasta` y `sondear` (`kit-c/src/lib.rs`) miraban el `mui_timer` antes que los eventos de la
+  ventana. Un programa que lo vuelve a poner siempre y tarda más que su plazo (el motor de una página) lo tenía vencido en
+  cada vuelta y no recibía nunca nada: 70 relojes y ningún clic en la prueba. Lo encontró la sesión de Tachyon. Ahora el
+  reloj y la ventana se turnan: con el reloj vencido va antes un evento de la ventana, si lo hay, y a la vez siguiente el
+  reloj. De uno en uno, porque cada evento se lee en el estado de su zona (soltar pisaría a pulsar).
+- **Arrastrar.** Las zonas de dibujo avisan al mover con el botón pulsado y al soltar tras arrastrar: clase 7 de
+  `dash_ui_on`, y `dash_ui_canvas_info(h, 15)` dice cuál (1 y 2). Los movimientos sin recoger cuentan como uno. Es lo que
+  le falta a `mui_canvas_on_drag` de Dash en el escritorio; la parte de Dash la hace su sesión.
+- `dash_arranque` y `dash_resolver` (los nombres para el runtime de Dash) solo se compilan en DashOS: `./dash --linux`
+  compila kit-c con un `dashos` imitado que no tiene tabla de nombres.
+- Probado con `./dash --linux` y un guion de ratón (`DASH_EVENTS`): cinco clics, dos ruedas, una tecla, tres movimientos
+  y un soltar, todos, con el reloj siempre vencido. Las 153 pruebas del kit pasan.

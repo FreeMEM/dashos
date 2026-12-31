@@ -222,7 +222,7 @@ fn flujos_panel(est: &Estado) -> Vec<sonido_p::Nodo> {
 /// Rama sonido-pro: un sonido del sistema (el servicio decide si suena: tema, silencio y "no molestar").
 fn sonar(evento: u32) {
     let b: Vec<u8> = [sonido_p::SONAR, evento].iter().flat_map(|w| w.to_le_bytes()).collect();
-    dashos::canal_escribir(SONIDO, &b, &[]);
+    dashos::canal_pedir(SONIDO, &b, &[]);
 }
 
 /// Un volumen del servicio (1,0 = 65.536) en milésimas.
@@ -838,7 +838,7 @@ fn decir_estado(c: &mut Cliente, e: &Estado, dicho: &mut Option<(u32, u32, u32)>
 fn pedir_volumen(por_ciento: u32) {
     let p: [u32; 2] = [GENERAL, (por_ciento as f32 / 100.0).to_bits()];
     let b: Vec<u8> = p.iter().flat_map(|w| w.to_le_bytes()).collect();
-    dashos::canal_escribir(SONIDO, &b, &[]);
+    dashos::canal_pedir(SONIDO, &b, &[]);
 }
 
 /// Un pedido al centro de control con su llave de respuesta: los bytes de la respuesta (o nada, si no contesta en
@@ -1055,7 +1055,7 @@ fn principal() -> u64 {
         let puerta_sonido = c.puerta_extra(MARCA_SONIDO);
         if (m as i32) > 0 && dashos::memoria_proyectar(m, VA_SONIDO, true) == 0 && puerta_sonido != 0 {
             let copia = dashos::llave_duplicar(m, dashos::LEER | dashos::ESCRIBIR | dashos::TRANSFERIR, 0);
-            dashos::canal_escribir(SONIDO, &sonido_p::SUSCRIBIR.to_le_bytes(), &[copia.max(0) as u32, puerta_sonido]);
+            dashos::canal_pedir(SONIDO, &sonido_p::SUSCRIBIR.to_le_bytes(), &[copia.max(0) as u32, puerta_sonido]);
         }
     }
     let mut general_visto: Option<u32> = None;
@@ -1154,7 +1154,7 @@ fn principal() -> u64 {
         if Some(est.no_molestar.0) != nm_dicho {
             nm_dicho = Some(est.no_molestar.0);
             let b: Vec<u8> = [sonido_p::NO_MOLESTAR, est.no_molestar.0 as u32].iter().flat_map(|w| w.to_le_bytes()).collect();
-            dashos::canal_escribir(SONIDO, &b, &[]);
+            dashos::canal_pedir(SONIDO, &b, &[]);
         }
         decir_estado(&mut c, &est, &mut estado_dicho);
         // Se espera como mucho hasta que toque preguntar otra vez a la red. (S27: el OSD del volumen lo enseña el dock,
@@ -1392,14 +1392,14 @@ fn principal() -> u64 {
                             cerrar(&mut c, &mut est, false);
                             cambia = false;
                         } else if i == flujos.len() + 1 {
-                            dashos::canal_escribir(SONIDO, &sonido_p::VENTANA.to_le_bytes(), &[]);
+                            dashos::canal_pedir(SONIDO, &sonido_p::VENTANA.to_le_bytes(), &[]);
                             println!("  [panel] abre la ventana Sonido");
                             abierto = false;
                             cerrar(&mut c, &mut est, false);
                             cambia = false;
                         } else if let Some(f) = i.checked_sub(1).and_then(|k| flujos.get(k)) {
                             let b: Vec<u8> = [sonido_p::NODO_SILENCIO, f.id, !f.silencio as u32].iter().flat_map(|w| w.to_le_bytes()).collect();
-                            dashos::canal_escribir(SONIDO, &b, &[]);
+                            dashos::canal_pedir(SONIDO, &b, &[]);
                             println!("  [panel] {}: {}", sonido_p::nombre_visible(&f.nombre), if f.silencio { "suena" } else { "en silencio" });
                         } else {
                             cambia = false;

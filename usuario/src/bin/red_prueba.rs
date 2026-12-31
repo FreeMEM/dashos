@@ -23,6 +23,9 @@ use dashos::protocolo::red as p;
 use dashos::red_cliente::{estado, resolver, Conexion, Oido, Udp};
 use dashos::sntp;
 
+#[path = "../inundar.rs"]
+mod inundar;
+
 dashos::programa!(principal);
 
 const SERVICIO: u32 = 1;
@@ -403,6 +406,48 @@ fn segunda_parte() {
     }
 }
 
+/// Con la cola del servicio llena a propósito, lo que se le pide tiene que llegar igual (docs/bitacoras/cola-llena.md). Cerrar: si la
+/// orden se pierde, la conexión sigue abierta hasta el siguiente latido (2 s), y entonces se corta en vez de cerrarse. Y mandar datos:
+/// el aviso puede perderse, porque el servicio mira todas las conexiones tras cada mensaje; el eco tiene que volver igual.
+fn cola_llena() {
+    let suyas = || estado(SERVICIO, 2_000_000).map_or(u32::MAX, |e| e[p::E_SUYAS]);
+    let antes = suyas();
+    let Ok(c) = Conexion::conectar(SERVICIO, ECO, PUERTO_ECO, VA, 4096, 15_000_000) else {
+        println!("  [red-prueba] con la cola del servicio llena: MAL, no se abre la conexión");
+        return;
+    };
+    // Avisos de esta conexión sin parar: la cola está llena casi siempre.
+    let mut aviso = [0u8; 8];
+    aviso[..4].copy_from_slice(&p::AVISO.to_le_bytes());
+    aviso[4..].copy_from_slice(&c.id().to_le_bytes());
+    inundar::empezar(SERVICIO, &aviso);
+    // El peor eco de 20.
+    let (mut vuelve, mut peor) = (true, 0);
+    for i in 0..20u8 {
+        let t = dashos::ahora_us();
+        c.enviar(&[i; 64]);
+        let (mut b, mut n) = ([0u8; 64], 0);
+        while n < 64 && dashos::ahora_us() - t < 3_000_000 {
+            c.esperar(true, false, 500_000);
+            n += c.recibir(&mut b[n..]);
+        }
+        vuelve &= n == 64 && b == [i; 64];
+        peor = peor.max(dashos::ahora_us() - t);
+    }
+    let llenas = inundar::llenas();
+    let t = dashos::ahora_us();
+    c.cerrar();
+    inundar::parar();
+    while suyas() > antes && dashos::ahora_us() - t < 6_000_000 {
+        dashos::dormir_us(10_000);
+    }
+    let us = dashos::ahora_us() - t;
+    println!(
+        "  [red-prueba] con la cola del servicio llena ({} veces): {}; el eco vuelve, el peor a los {} ms: {}; al cerrar, la conexión se va a los {} ms: {}",
+        llenas, veredicto(llenas > 0 && vuelve && us < 1_000_000), peor / 1000, veredicto(vuelve), us / 1000, veredicto(us < 1_000_000)
+    );
+}
+
 fn principal() -> u64 {
     // La dirección: el servicio la tiene cuando DHCP acaba.
     let t0 = dashos::ahora_us();
@@ -567,6 +612,7 @@ fn principal() -> u64 {
     );
     insisten.into_iter().flatten().for_each(Udp::cerrar);
 
+    cola_llena();
     segunda_parte();
 
     // La basura del PC: el controlador tira lo corto y lo largo; la pila, lo roto. Después, el eco sigue.
