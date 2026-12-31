@@ -210,7 +210,7 @@ impl Servicio {
         p[8..16].copy_from_slice(&(VENTANA_SERVICIO as u64).to_le_bytes());
         let mut r = [0u8; 32];
         let mut ll = [0u32; 1];
-        if dashos::canal_escribir(ARCHIVOS, &p, &[suyo]) != 0 {
+        if dashos::canal_pedir(ARCHIVOS, &p, &[suyo]) != 0 {
             return None;
         }
         let hasta = dashos::ahora_us() + PLAZO_US;
@@ -244,7 +244,7 @@ impl Servicio {
         p[16..24].copy_from_slice(&y.to_le_bytes());
         p[24..28].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
         p[32..32 + nombre.len()].copy_from_slice(nombre);
-        if dashos::canal_escribir(ARCHIVOS, &p[..32 + nombre.len()], &[]) != 0 {
+        if dashos::canal_pedir(ARCHIVOS, &p[..32 + nombre.len()], &[]) != 0 {
             return fallo;
         }
         let mut r = [0u8; 32];
@@ -334,7 +334,7 @@ impl Fs for Real<'_> {
 
 fn a_sesiones(c: &mut Cliente, m: &[u8], r: &mut [u8]) -> i64 {
     let (lectura, suyo) = dashos::canal_crear();
-    let n = if dashos::canal_escribir(SESIONES, m, &[suyo]) == 0 {
+    let n = if dashos::canal_pedir(SESIONES, m, &[suyo]) == 0 {
         let hasta = dashos::ahora_us() + 5_000_000;
         loop {
             let n = dashos::canal_leer_plazo(lectura, r, &mut [], 20_000).0;
@@ -397,7 +397,7 @@ fn lanzar_linux(c: &mut Cliente, id: &str) -> i32 {
 /// cada uno, lo que se ve, su `.desktop` y su icono. `Err` con el estado si la caja no está en marcha o aún no lo sabe.
 fn programas_linux(c: &mut Cliente) -> Result<Vec<(String, String, Option<kit::imagen::Imagen>)>, i32> {
     let (lectura, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(SESIONES, &s::PROGRAMAS_LINUX.to_le_bytes(), &[suyo]) != 0 {
+    if dashos::canal_pedir(SESIONES, &s::PROGRAMAS_LINUX.to_le_bytes(), &[suyo]) != 0 {
         dashos::cerrar(lectura);
         return Err(a::NO_EXISTE);
     }

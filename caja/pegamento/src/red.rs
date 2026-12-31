@@ -86,7 +86,7 @@ impl RedCaja {
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 4];
         let mut ll = [0u32; 1];
-        let (n, k, _) = if dashos::canal_escribir(sesiones, &m, &[suyo]) == 0 {
+        let (n, k, _) = if dashos::canal_pedir(sesiones, &m, &[suyo]) == 0 {
             dashos::canal_leer_plazo(lectura, &mut r, &mut ll, ESPERA_PERMISO_US)
         } else {
             dashos::cerrar(suyo);

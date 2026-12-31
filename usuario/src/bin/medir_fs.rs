@@ -59,7 +59,7 @@ impl Cliente {
         p[24..28].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
         p[32..32 + nombre.len()].copy_from_slice(nombre);
         let malo = R { estado: i32::MIN, asa: 0, a: 0, b: 0 };
-        if dashos::canal_escribir(1, &p[..32 + nombre.len()], &[]) != 0 {
+        if dashos::canal_pedir(1, &p[..32 + nombre.len()], &[]) != 0 {
             return malo;
         }
         self.leer_respuesta(&mut []).map_or(malo, |r| r.0)
@@ -124,7 +124,7 @@ fn principal() -> u64 {
     // Una ventana de 1 MB (A4): las medidas de siempre siguen con trozos de 64 KB, como fs.c en Linux.
     p[8..16].copy_from_slice(&TROZO_GRANDE.to_le_bytes());
     let mut ll = [0u32; 1];
-    if dashos::canal_escribir(1, &p, &[vuelta]) != 0
+    if dashos::canal_pedir(1, &p, &[vuelta]) != 0
         || !c.leer_respuesta(&mut ll).is_some_and(|(r, k)| r.estado == 0 && k == 1 && r.a == TROZO_GRANDE)
         || dashos::memoria_proyectar(ll[0], VA, true) != 0
     {

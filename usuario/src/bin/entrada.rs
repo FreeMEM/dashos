@@ -22,7 +22,7 @@ fn pedir(orden: u32, usuario: &str, clave: &str) -> i32 {
     p[12 + usuario.len()..12 + usuario.len() + clave.len()].copy_from_slice(clave.as_bytes());
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
-    let n = if dashos::canal_escribir(SESIONES, &p[..12 + usuario.len() + clave.len()], &[suyo]) == 0 {
+    let n = if dashos::canal_pedir(SESIONES, &p[..12 + usuario.len() + clave.len()], &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0
     } else {
         -1
@@ -60,7 +60,7 @@ fn principal() -> u64 {
         p[12..12 + camino.len()].copy_from_slice(camino.as_bytes());
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 12];
-        let n = if dashos::canal_escribir(SESIONES, &p[..12 + camino.len()], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &p[..12 + camino.len()], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         if n == 12 { (i32::from_le_bytes(r[0..4].try_into().unwrap()), u64::from_le_bytes(r[4..12].try_into().unwrap())) } else { (i32::MIN, 0) }
     };
@@ -113,7 +113,7 @@ fn registro_del_hostil() -> (usize, [bool; 3]) {
         p[4..12].copy_from_slice(&(desde as u64).to_le_bytes());
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 8 + ENTRADA_REGISTRO * POR_PAGINA_REGISTRO];
-        let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         if n < 8 {
             return (total, vistos);

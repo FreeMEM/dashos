@@ -161,6 +161,10 @@ pub const YO: u64 = u64::MAX;
 pub const ALTA: u32 = 100;
 /// Sin marca, como el alta (de `sesiones`): el programa de la marca de los bytes 8 a 15 acabó. Se suelta su sesión,
 /// con sus asas y sus raíces, y su alta.
+///
+/// En las dos, los bytes 28 a 31 son la **vez** (clave-perdida): cuántas veces se ha relanzado ese programa con esa misma
+/// marca (0 la primera). El alta la manda `inicio` y la baja, `sesiones`, cada uno por su lado: si la baja del que cayó
+/// llega cuando ya está el alta del relanzado, su vez es menor y no cuenta.
 pub const BAJA: u32 = 101;
 /// `RAM:` en memoria (docs/bitacoras/asignaciones.md): sin marca, como el alta (de `sesiones`), con una llave para la
 /// respuesta (32 bytes, como las demás: estado, asa, a, b y c). Cada sesión de usuario tiene un volumen en memoria: un

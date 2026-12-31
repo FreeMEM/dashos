@@ -36,7 +36,7 @@ impl Llaves {
         p[16..24].copy_from_slice(&y.to_le_bytes());
         p[24..28].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
         p[32..32 + nombre.len()].copy_from_slice(nombre.as_bytes());
-        if dashos::canal_escribir(self.archivos, &p[..32 + nombre.len()], &[]) != 0 {
+        if dashos::canal_pedir(self.archivos, &p[..32 + nombre.len()], &[]) != 0 {
             return (-1, 0, 0);
         }
         let mut r = [0u8; 32];
@@ -106,7 +106,7 @@ fn principal() -> u64 {
     sesion[0..4].copy_from_slice(&a::SESION.to_le_bytes());
     let mut ventana = [0u32; 1];
     let mut r = [0u8; 32];
-    if dashos::canal_escribir(archivos, &sesion, &[suyo]) != 0 || dashos::canal_leer(lectura, &mut r, &mut ventana).0 != 32 || dashos::memoria_proyectar(ventana[0], VA, true) != 0 {
+    if dashos::canal_pedir(archivos, &sesion, &[suyo]) != 0 || dashos::canal_leer(lectura, &mut r, &mut ventana).0 != 32 || dashos::memoria_proyectar(ventana[0], VA, true) != 0 {
         println!("  [guarda] sin sesión en archivos: MAL");
         return 1;
     }

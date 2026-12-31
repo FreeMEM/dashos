@@ -8,6 +8,10 @@
 
 use dashos::println;
 
+#[path = "../disco_vencido.rs"]
+mod disco_vencido;
+use disco_vencido as dv;
+
 dashos::programa!(principal);
 
 const VA: usize = 0x40_0000_0000;
@@ -141,6 +145,11 @@ fn principal() -> u64 {
     // QEMU a veces acaba la lectura en el acto y el plazo no vence: basta con que venza una vez.
     println!("  [disco] plazo vencido: {}; después sigue bien: {}", si(vencidas > 0), si(sigue));
     println!("  [disco] (plazo vencido {} de 3 veces)", vencidas);
+    // disco-tardio: con el error en la mano, la ventana vuelve a ser del cliente. Antes, el disco acababa después la
+    // lectura vencida y la dejaba encima de lo que el cliente ya hubiera puesto (y si era para guardar, se guardaba).
+    let (v1, p1) = dv::vencer_y_mirar(VA, || (0..3).filter(|_| estado(LEER_SIN_ESPERA, (dv::LARGO / t) as u32, 0, dv::SITIO as u32) == -4).count());
+    println!("  [disco] tras vencer el plazo, la ventana no se toca: {}", si(p1 == 0));
+    println!("  [disco] (vencidas {}; ventana pisada en {} de {} vueltas)", v1, p1, dv::VUELTAS);
     // El anillo, con su propio canal: por él llegan la respuesta y después los avisos de terminadas.
     let (l2, v2) = dashos::canal_crear();
     let Some(r) = pedir(l2, v2, ANILLO, 0, 0, 0).filter(|r| r.estado == 0) else {
@@ -164,6 +173,13 @@ fn principal() -> u64 {
     // A15: el servicio manda a la vez lo que puede del anillo; lo que se pisa tiene que salir en el orden del anillo.
     let ordenado = otro && probar_orden(l3);
     println!("  [disco] anillo con órdenes a la vez, en su orden: {}", si(ordenado));
+    // disco-tardio: lo mismo por el anillo, con cuatro lecturas vencidas a la vez.
+    let (v2, p2) = if otro { dv::vencer_y_mirar(VA, || dv::vencer_en_anillo(VA_ANILLO2, 1, l3, t)) } else { (0, 0) };
+    println!("  [disco] tras vencer el plazo en el anillo, la ventana no se toca: {}", si(otro && p2 == 0));
+    println!("  [disco] (vencidas {}; ventana pisada en {} de {} vueltas)", v2, p2, dv::VUELTAS);
+    // disco-cola: un cliente que no deja vacío su anillo no deja a los demás sin disco.
+    let (entra, contesta) = if otro { dv::acaparar(VA_ANILLO2, 1, t) } else { (false, false) };
+    println!("  [disco] con un anillo siempre ocupado, por el canal: entra la petición: {}; la contesta: {}", si(entra), si(contesta));
     BASE.store(VA_ANILLO, core::sync::atomic::Ordering::Relaxed);
     {
         use core::sync::atomic::Ordering::*;

@@ -18,7 +18,7 @@ const PLAZO_PREGUNTA_US: u64 = 70_000_000;
 
 fn pedir(m: &[u8], plazo: u64) -> Option<Vec<u8>> {
     let (lectura, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(crate::SESIONES, m, &[suyo]) != 0 {
+    if dashos::canal_pedir(crate::SESIONES, m, &[suyo]) != 0 {
         dashos::cerrar(lectura);
         dashos::cerrar(suyo);
         return None;

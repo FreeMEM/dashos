@@ -365,14 +365,23 @@ fn canal_escribir(h: u32, datos: u64, largo: u64, llaves: u64, n_llaves: u64) ->
                 None => return E_LLAVE,
             }
         }
+        if viajan.try_reserve_exact(numeros.len()).is_err() || !t.reservar_apartados(numeros.len()) {
+            return E_MEMORIA;
+        }
         for &n in &numeros {
-            let Some(l) = t.quitar(n) else { unreachable!() };
+            let Some(l) = t.apartar(n) else { unreachable!() };
             viajan.push(l);
         }
     }
     let m = Mensaje { datos, llaves: viajan, marca: destino.marca };
     match canal.escribir(lado, m) {
-        Ok(()) => 0,
+        Ok(()) => {
+            if !numeros.is_empty() {
+                let mut t = proc_.llaves.tomar();
+                numeros.iter().for_each(|&n| t.soltar_apartado(n));
+            }
+            0
+        }
         Err((error, m)) => {
             // No se pudo mandar: las llaves vuelven a sus huecos.
             let mut t = proc_.llaves.tomar();
@@ -850,7 +859,7 @@ fn interrupcion_terminar(h: u32) -> u64 {
 }
 
 /// Saca de la tabla del proceso las llaves de `numeros`, todas con derecho de transferir y sin repetir. Si alguna no
-/// vale, no saca ninguna.
+/// vale, no saca ninguna. Sus huecos quedan apartados: después, `reponer` o `soltar_apartado`.
 fn sacar_llaves(proc_: &objetos::Proceso, numeros: &[u32]) -> Result<Vec<objetos::Llave>, u64> {
     let mut t = proc_.llaves.tomar();
     for (i, &n) in numeros.iter().enumerate() {
@@ -863,7 +872,10 @@ fn sacar_llaves(proc_: &objetos::Proceso, numeros: &[u32]) -> Result<Vec<objetos
             None => return Err(E_LLAVE),
         }
     }
-    Ok(numeros.iter().filter_map(|&n| t.quitar(n)).collect())
+    if !t.reservar_apartados(numeros.len()) {
+        return Err(E_MEMORIA);
+    }
+    Ok(numeros.iter().filter_map(|&n| t.apartar(n)).collect())
 }
 
 /// En `n_llaves` de `proceso_crear`: tras la tabla de llaves van sus nombres (`NOMBRE_LLAVE` bytes cada uno).
@@ -935,7 +947,11 @@ fn proceso_crear(h: u32, tamano: u64, llaves: u64, n_llaves: u64, grupo: u32) ->
     match crate::procesos::lanzar_en_llamada(&binario, viajan, None, cupo, nombres) {
         Ok((control, _)) => {
             let llave = objetos::Llave::nueva(Objeto::Proceso(control.clone()), objetos::TODOS);
-            let instalada = proc_.llaves.tomar().instalar(llave);
+            let instalada = {
+                let mut t = proc_.llaves.tomar();
+                numeros.iter().for_each(|&n| t.soltar_apartado(n));
+                t.instalar(llave)
+            };
             match instalada {
                 Ok(n) => n as u64,
                 Err(_) => {
@@ -951,6 +967,8 @@ fn proceso_crear(h: u32, tamano: u64, llaves: u64, n_llaves: u64, grupo: u32) ->
             for (&n, l) in numeros.iter().zip(devueltas) {
                 t.reponer(n, l);
             }
+            // Las que no vuelven (no quedaba memoria para devolverlas): su hueco, libre.
+            numeros.iter().for_each(|&n| t.soltar_apartado(n));
             match error {
                 crate::procesos::Error::SinMemoria => E_MEMORIA,
                 crate::procesos::Error::Elf(_) => E_ARGUMENTO,

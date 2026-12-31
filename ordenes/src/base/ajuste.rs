@@ -521,7 +521,7 @@ pub fn principal(o: &mut Orden) -> u64 {
 /// Dice a `sesiones` que cambió un `Sys/locale` (`IDIOMA_CAMBIADO`). Si no contesta, nada: lo verá en un rato.
 fn avisar_idioma() {
     let (lectura, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(crate::SESIONES, &dashos::protocolo::sesiones::IDIOMA_CAMBIADO.to_le_bytes(), &[suyo]) == 0 {
+    if dashos::canal_pedir(crate::SESIONES, &dashos::protocolo::sesiones::IDIOMA_CAMBIADO.to_le_bytes(), &[suyo]) == 0 {
         let mut r = [0u8; 4];
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 1_000_000);
     } else {
