@@ -23,7 +23,8 @@ plazo y no les pasa.
   tenía. Si no contesta a eso, apaga el controlador, espera a que diga que está apagado y lo enciende con las colas vacías.
 - SATA: para el puerto, reinicia el enlace con el disco y lo vuelve a poner en marcha.
 
-Si no se deja reiniciar, el disco se da por perdido: todo lo que se le pida da error, y nada de una ventana llega a él. En
+Si no se deja reiniciar, el disco se da por perdido: todo lo que se le pida da error, y nada de una ventana llega a él. Cada 5 s
+se prueba otra vez (desde el 31/12/2026). En
 el SATA, si lo que no se para es el puerto, no se pide nada más a ningún disco, porque la ventana es la misma para todos.
 
 **2.** Cada petición lleva un número (bytes 20 a 23, antes sin uso) y la respuesta lo repite (bytes 4 a 7). Si vence el
@@ -51,6 +52,18 @@ que lo espera, no lanza lo demás. Pasó en el primer arranque completo.
 La primera versión reiniciaba siempre el controlador. En unos tres de cada diez arranques cortos, con los discos sin frenar, el
 NVMe de QEMU (11.2.0) no contestaba a nada más después, ni reiniciándolo otras tres veces, y el servicio lo daba por
 perdido. Los registros, la orden y el timbre estaban bien.
+
+**Corrección (31/12/2026).** No es el NVMe: es QEMU entero. El hilo que entrega las contestaciones de los discos se queda dormido
+con trabajo pendiente y no despierta hasta que le llega otra cosa. Se quedan mudos el NVMe y los SATA a la vez, y otras veces se
+para el firmware antes de cargar DashOS. En una vuelta con el NVMe perdido, 12 s sin tocar nada no cambiaron nada; al preguntarle
+algo al monitor de QEMU volvieron los dos discos. Con los discos frenados, `ANULAR=reiniciar` y `perder`: en 120 arranques, 38
+paradas del firmware y 6 discos mudos; preguntándole diez veces por segundo, en otros 120, nada. Desde ahí lo hacen los
+lanzadores de las pruebas (`tools/despertar_qemu.py`). La causa dentro de QEMU no se ha buscado. Lo que sigue es lo que se vio
+entonces.
+
+Y el servicio ya no da el disco por perdido para siempre: cada 5 s, lo siguiente que se le pida prueba otra vez a reiniciar el
+controlador. Antes, unos segundos de QEMU parado dejaban a `archivos` sin guardar nada hasta apagar (415 errores en un arranque).
+Se prueba con `make -C kernel foto-lenta-x86 ANULAR=perder`, que deja el controlador apagado y mira que vuelva.
 
 Las trazas de QEMU (`-trace events=...`, con `pci_nvme_*`) dicen cuándo: si la orden vencida ya había acabado, el reinicio va
 bien; si acaba justo entre que se apaga y se enciende, desde ahí el disco ejecuta lo que se le manda y dice que lo ha
