@@ -26,8 +26,8 @@ pub fn mandar(llave: u32, m: &[u8]) -> Option<Respuesta> {
 pub fn mandar_con(llave: u32, m: &[u8], extra: Option<u32>) -> Option<Respuesta> {
     let (lectura, suyo) = crate::canal_crear();
     let enviada = match extra {
-        Some(e) => crate::canal_escribir(llave, m, &[suyo, e]),
-        None => crate::canal_escribir(llave, m, &[suyo]),
+        Some(e) => crate::canal_pedir(llave, m, &[suyo, e]),
+        None => crate::canal_pedir(llave, m, &[suyo]),
     };
     if enviada != 0 {
         if let Some(e) = extra {

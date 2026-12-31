@@ -65,25 +65,31 @@ asignaciones, los préstamos de lectura y la prueba `guarda`) y salieron repasan
 
 - Arranques cortos de PC, alternados: sin el arreglo, 3 de 20 con algún programa sin archivos; con él, 0 de 20.
 
-**La red** (`red-prueba`, "con la cola del servicio llena"): dos hilos mandan avisos sin parar mientras se hace el eco y se cierra.
-En arranques cortos de PC, sin el arreglo el cierre se perdió en 2 de 3 vueltas (la conexión se fue a los 2011 y 2013 ms; en la otra,
-a los 0 ms). Con él, una vuelta: 142 ms. Faltan vueltas. El eco volvió siempre, el peor a los 7 ms.
+Con la cola llena a propósito (`usuario/src/inundar.rs`: dos hilos mandan sin parar), en arranques cortos de PC (2026-12-31):
+
+| Qué se pide | Sin el arreglo | Con el arreglo |
+|---|---|---|
+| Cerrar una conexión (`red-prueba`) | se pierde en 2 de 3 vueltas | en 0 de 51 |
+| Mandar un aviso (`avisador`, 20 por vuelta) | contestados 1 de 80 | 80 de 80 |
+| El panel, ver el estado del sonido (al arrancar) | se pierde en 2 de 6 vueltas | en 0 de 4 |
+
+El eco de la red volvió siempre, con el arreglo y sin él, el peor a los 16 ms.
 
 ## Lo que falta
 
-- **La red no conecta con el eco del PC, a veces** (2026-12-31, sin causa). En esos arranques cortos, dos vueltas se quedaron en
-  "no conecta con el eco del PC", una sin el arreglo y otra con él, con el PC cargado (hasta 41 de carga). En las dos hay
-  dirección, y `red-gloton` tampoco llega a decir su tope: no conecta ninguno de los dos.
+- **La red no conecta con nadie nuevo mientras se insiste a un equipo apagado** (visto el 2026-12-31 al probar esto; ya estaba en
+  `main`). En los arranques cortos, 3 de unas 55 vueltas se quedaron en "no conecta con el eco del PC". Las tramas de una de ellas
+  enseñan que DashOS solo pregunta por la dirección 10.0.2.53, una vez por segundo, y nunca por la del eco:
 
-      sin el arreglo (21:11)                                    con el arreglo (21:15)
-      359  hacerse pasar por el controlador (...): bien         356  hacerse pasar por el controlador (...): bien
-      773  no conecta con el eco del PC                         769  no conecta con el eco del PC
+      1798745573.137735 ARP, Request who-has 10.0.2.53 tell 10.0.2.15
+      1798745574.137684 ARP, Request who-has 10.0.2.53 tell 10.0.2.15
+      (... así unos 40 s; 10.0.2.100, el eco, no sale)
 
-  En una vuelta buena, `red-gloton` dice "tope en 8 conexiones" poco después. En los arranques enteros no ha salido. El eco lo
-  lanza QEMU por cada conexión (`guestfwd` con `cmd:`), así que puede ser suyo: hay que mirar las tramas (`filter-dump`).
-
-- Los demás servicios (sonido, red, avisos, el selector, el compositor) no se han mirado: sus clientes siguen rindiéndose a la
-  primera cola llena. No se ha visto fallar.
+  10.0.2.53 es el servidor de registro y de hora, que en esos arranques no existe. En los enteros sí está, y no pasa. Es de smoltcp
+  0.14: tras preguntar por un equipo calla un segundo para todos (`iface/neighbor.rs`, `SILENT_TIME`), y quien insiste vuelve a
+  adelantarse. Va en otra rama.
+- El selector, el compositor y los adioses de `guardian` no se han probado con la cola llena: sus clientes siguen rindiéndose a la
+  primera. No se ha visto fallar.
 - La caja Amiga conserva su propio bucle (`caja/pegamento/src/archivos.rs`), que reintenta con cualquier error.
 - Un programa que llene la cola de `archivos` a propósito hace esperar 2 s a los demás por cada petición, en lugar de que
   fallen en el acto.
