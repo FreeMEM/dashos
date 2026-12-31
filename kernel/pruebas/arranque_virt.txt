@@ -492,6 +492,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [avisos] avisador: demasiados avisos seguidos; los siguientes no se guardan
 ~│   [avisador] inundar: 100 mandados,
 ~demasiados: bien
+# Con la cola del servicio llena a propósito, los avisos llegan (docs/bitacoras/cola-llena.md).
+~│   [avisador] con la cola llena (
+~ veces), contestados 20 de 20: bien
 # S27, oleada 3: avisos con acciones. Uno bueno y su sustituto (el suyo, sí); acciones falsas a mano, un mensaje de 300
 # bytes, y lo que solo pueden la barra, el panel o el centro (pulsar acciones, descartar, "no molestar", los ajustes).
 ~│   [avisador] aviso con acciones: 0 (número
@@ -1251,6 +1254,10 @@ DashOS en marcha con 4 núcleos.
 ~conexiones abiertas): bien
 ~│   [red-gloton] cerradas las 8; otra vez abre: bien
 ~│   [red-prueba] puerto cerrado: rechazada: bien
+# Con la cola del servicio llena a propósito, el eco vuelve y cerrar llega (docs/bitacoras/cola-llena.md).
+~│   [red-prueba] con la cola del servicio llena (
+~ veces): bien; el eco vuelve, el peor a los 
+~ ms: bien; al cerrar, la conexión se va a los 
 # El PC manda basura (cortas, largas, enormes, IPv4 y ARP rotas): el controlador y el servicio siguen.
 ~│   [red-prueba] basura del PC tirada; eco después: bien
 # S13, segunda parte (docs/bitacoras/red.md). Sin Internet: contra el vecino del PC (`tools/red_vecino.py`, otro aparato

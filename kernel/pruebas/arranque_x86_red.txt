@@ -12,4 +12,8 @@
 ~conexiones abiertas): bien
 ~│   [red-gloton] cerradas las 8; otra vez abre: bien
 ~│   [red-prueba] puerto cerrado: rechazada: bien
+# Con la cola del servicio llena a propósito, el eco vuelve y cerrar llega (docs/bitacoras/cola-llena.md).
+~│   [red-prueba] con la cola del servicio llena (
+~ veces): bien; el eco vuelve, el peor a los 
+~ ms: bien; al cerrar, la conexión se va a los 
 ~│   [red-prueba] basura del PC tirada; eco después: bien

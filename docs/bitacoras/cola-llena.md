@@ -46,6 +46,11 @@ sonó a 0,4 en vez de a 0,2: `tono-b` pide la mitad de volumen nada más abrir s
 también lo compila Dash en el PC, con un `dashos` que no tiene `canal_pedir`. `tono-b` llena ahora la cola a propósito antes de
 pedir el volumen: sin el arreglo, el tono suena a 0,4 siempre (3 de 3 vueltas en que se abrió); con él, a 0,2 en 12 de 12.
 
+**Cerrar una conexión de red.** `Conexion::cerrar` tampoco esperaba sitio. Si la orden se perdía, la conexión seguía abierta hasta
+el siguiente latido del servicio (2 s), y entonces la cortaba en vez de cerrarla. Ahora la orden espera. El aviso de "ya hay sitio o
+datos" también puede perderse, pero no hace falta que espere: el servicio mira todas las conexiones tras cada mensaje que saca de la
+cola y, como mucho, cada 100 ms.
+
 ## La prueba
 
 `cola-llena` (en las imágenes de prueba): 24 clientes, con el código de verdad de `sesiones`, piden a la vez a un servicio de
@@ -60,10 +65,31 @@ asignaciones, los préstamos de lectura y la prueba `guarda`) y salieron repasan
 
 - Arranques cortos de PC, alternados: sin el arreglo, 3 de 20 con algún programa sin archivos; con él, 0 de 20.
 
+Con la cola llena a propósito (`usuario/src/inundar.rs`: dos hilos mandan sin parar), en arranques cortos de PC (2026-12-31):
+
+| Qué se pide | Sin el arreglo | Con el arreglo |
+|---|---|---|
+| Cerrar una conexión (`red-prueba`) | se pierde en 2 de 3 vueltas | en 0 de 51 |
+| Mandar un aviso (`avisador`, 20 por vuelta) | contestados 1 de 80 | 80 de 80 |
+| El panel, ver el estado del sonido (al arrancar) | se pierde en 2 de 6 vueltas | en 0 de 4 |
+
+El eco de la red volvió siempre, con el arreglo y sin él, el peor a los 16 ms.
+
 ## Lo que falta
 
-- Los demás servicios (sonido, red, avisos, el selector, el compositor) no se han mirado: sus clientes siguen rindiéndose a la
-  primera cola llena. No se ha visto fallar.
+- **La red no conecta con nadie nuevo mientras se insiste a un equipo apagado** (visto el 2026-12-31 al probar esto; ya estaba en
+  `main`). En los arranques cortos, 3 de unas 55 vueltas se quedaron en "no conecta con el eco del PC". Las tramas de una de ellas
+  enseñan que DashOS solo pregunta por la dirección 10.0.2.53, una vez por segundo, y nunca por la del eco:
+
+      1798745573.137735 ARP, Request who-has 10.0.2.53 tell 10.0.2.15
+      1798745574.137684 ARP, Request who-has 10.0.2.53 tell 10.0.2.15
+      (... así unos 40 s; 10.0.2.100, el eco, no sale)
+
+  10.0.2.53 es el servidor de registro y de hora, que en esos arranques no existe. En los enteros sí está, y no pasa. Es de smoltcp
+  0.14: tras preguntar por un equipo calla un segundo para todos (`iface/neighbor.rs`, `SILENT_TIME`), y quien insiste vuelve a
+  adelantarse. Va en otra rama.
+- El selector, el compositor y los adioses de `guardian` no se han probado con la cola llena: sus clientes siguen rindiéndose a la
+  primera. No se ha visto fallar.
 - La caja Amiga conserva su propio bucle (`caja/pegamento/src/archivos.rs`), que reintenta con cualquier error.
 - Un programa que llene la cola de `archivos` a propósito hace esperar 2 s a los demás por cada petición, en lugar de que
   fallen en el acto.
