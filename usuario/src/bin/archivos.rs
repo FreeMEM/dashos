@@ -3537,6 +3537,9 @@ fn aliviar(fs: &mut Fs, rec: &mut Recuerdos) {
     }
 }
 
+/// Lo que se espera al arrancar a un disco que no contesta, antes de seguir con él de solo lectura.
+const PLAZO_DISCO_CALLA_US: u64 = 30_000_000;
+
 fn principal() -> u64 {
     // Antes que nada: el colchón (rama `archivos-memoria`).
     if !dashos::monton::colchon(&MONTON, COLCHON) {
@@ -3564,7 +3567,22 @@ fn principal() -> u64 {
     // mal, se repara (en una transacción: si se va la luz a medias, el disco queda como estaba). Con algo sin
     // arreglar, el disco va de solo lectura hasta que un administrador lo arregle.
     let t0 = dashos::ahora_us();
-    let reparado = dashfs::repair::repair(&mut fs, dashfs::check::Options { data: false }, true, "Perdidos");
+    // Si el disco no contesta a una lectura (se está reiniciando, un cable flojo), no se sabe si hay algo mal: `repair` no
+    // toca nada y se mira otra vez, hasta `PLAZO_DISCO_CALLA_US`. Antes se daba por roto lo que no se había podido leer, y
+    // la reparación lo borraba (rama `reparar-disco-falla`).
+    let mut callado = false;
+    let reparado = loop {
+        let antes = fs.unanswered();
+        let r = dashfs::repair::repair(&mut fs, dashfs::check::Options { data: false }, true, "Perdidos");
+        if r.is_ok() || fs.unanswered() == antes || dashos::ahora_us() - t0 >= PLAZO_DISCO_CALLA_US {
+            break r;
+        }
+        if !callado {
+            println!("  [archivos] comprobar al arrancar: el disco no contesta a una lectura; no se repara nada, se mira otra vez");
+            callado = true;
+        }
+        dashos::dormir_us(1_000_000);
+    };
     let us = dashos::ahora_us() - t0;
     let mut solo_lectura_al_arrancar = false;
     match reparado {
