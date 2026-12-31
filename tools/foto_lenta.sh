@@ -47,7 +47,7 @@ while [ "$v" -le "$VUELTAS" ]; do
     timeout 90 qemu-system-x86_64 -M q35 -accel "${ACCEL_X86:-kvm}" -cpu "${CPU_X86:-host}" -smp 4 -m 2G \
         -drive if=pflash,format=raw,readonly=on,file="${OVMF:-/usr/share/edk2/x64/OVMF_CODE.4m.fd}" \
         -drive if=pflash,format=raw,file="$D/vars.fd" -drive file=fat:rw:"$D/esp",format=raw,if=virtio \
-        -display none -serial file:"$D/serie.txt" -net none \
+        -display none -serial file:"$D/serie.txt" -net none -monitor unix:"$D/despertar",server,nowait \
         -device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0 -device usb-mouse,bus=xhci.0 \
         -drive file="$D/nvme.img",if=none,id=nv,format=raw,discard=unmap,throttling.iops-read="$LECTURAS" \
         -device nvme,serial=dashos,drive=nv \
@@ -55,6 +55,7 @@ while [ "$v" -le "$VUELTAS" ]; do
         -drive file="$D/sata1.img",if=none,id=s1,format=raw,throttling.iops-read=40 -device ide-hd,drive=s1,bus=ide.1 \
         >/dev/null 2>&1 &
     Q=$!
+    python3 -I "$AQUI/despertar_qemu.py" "$D/despertar" &
     desde=$SECONDS parada=
     while kill -0 "$Q" 2>/dev/null; do
         # Las líneas, en el orden que salgan.
@@ -66,6 +67,7 @@ while [ "$v" -le "$VUELTAS" ]; do
     done
     kill "$Q" 2>/dev/null
     wait "$Q" 2>/dev/null
+    rm -f "$D/despertar"
     Q=
     if [ -n "$parada" ]; then
         paradas=$((paradas + 1))
@@ -82,6 +84,8 @@ while [ "$v" -le "$VUELTAS" ]; do
     done
     # Con `ANULAR` (kernel/Makefile), el NVMe anula las vencidas con la orden aún viva: cómo acabó cada una.
     grep -aq "disco perdido" "$D/serie.txt" && { BIEN=0; echo "el NVMe se ha dado por perdido"; }
+    # ANULAR=perder: tras cada vez que se da por perdido, tiene que volver.
+    [ "${DASHOS_ANULAR:-}" = perder ] && { n=$(grep -ac "nvme\] el controlador ha vuelto" "$D/serie.txt"); echo "vuelta $v: el controlador vuelve $n veces"; [ "$n" -gt 0 ] || BIEN=0; }
     echo "vuelta $v: $(grep -a "nvme\] una orden venció" "$D/serie.txt" | sed 's/.*su plazo:* *//' | sort | uniq -c | tr -s ' ' | paste -sd ';')"
     # Si no venció ninguna, no se ha probado nada.
     grep -aq "vencidas 0;\|vencidas 0 y\|vencidas [0-9]* y 0;" "$D/serie.txt" && { BIEN=0; echo "no ha vencido ninguna orden"; }

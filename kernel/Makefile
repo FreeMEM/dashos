@@ -1233,7 +1233,8 @@ arranque-x86: x86 $(DISCO_NVME_X86)
 
 # Lo que se guarda, con el NVMe frenado, en VUELTAS arranques cortos (con KVM): que llegue bien al disco
 # aunque el disco esté leyendo por adelantado (docs/bitacoras/guardado-pisado.md). Y que una orden vencida no toque después
-# la ventana, anulándola con la orden aún viva: ANULAR=borrar (la cola) o ANULAR=reiniciar (el controlador entero)
+# la ventana, anulándola con la orden aún viva: ANULAR=borrar (la cola) o ANULAR=reiniciar (el controlador entero);
+# con ANULAR=perder, el controlador se queda apagado y lo siguiente que se pida lo recupera
 # (docs/bitacoras/disco-tardio.md).
 VUELTAS ?= 8
 ANULAR ?= borrar
