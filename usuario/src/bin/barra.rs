@@ -1818,7 +1818,7 @@ fn principal() -> u64 {
         let pu = c.puerta_extra(MARCA_SONIDO);
         if (m as i32) > 0 && dashos::memoria_proyectar(m, VA_SONIDO, true) == 0 && pu != 0 {
             let copia = dashos::llave_duplicar(m, dashos::LEER | dashos::ESCRIBIR | dashos::TRANSFERIR, 0);
-            dashos::canal_escribir(sonido_llave, &sp::SUSCRIBIR.to_le_bytes(), &[copia.max(0) as u32, pu]) == 0
+            dashos::canal_pedir(sonido_llave, &sp::SUSCRIBIR.to_le_bytes(), &[copia.max(0) as u32, pu]) == 0
         } else {
             false
         }
@@ -1926,7 +1926,7 @@ fn principal() -> u64 {
         if avs.emergentes_salidos != avisos_sonados {
             avisos_sonados = avs.emergentes_salidos;
             let b2: Vec<u8> = [dashos::protocolo::sonido::SONAR, dashos::protocolo::sonido::SON_AVISO].iter().flat_map(|w| w.to_le_bytes()).collect();
-            dashos::canal_escribir(sonido_llave, &b2, &[]);
+            dashos::canal_pedir(sonido_llave, &b2, &[]);
         }
         if sonido_mira {
             let ahora = dashos::ahora_us();
@@ -2691,7 +2691,7 @@ fn principal() -> u64 {
                             use dashos::protocolo::sonido as sp;
                             let orden = [sp::ORDEN_ANTERIOR, sp::ORDEN_REPRODUCIR_PAUSAR, sp::ORDEN_SIGUIENTE][(n as usize).clamp(1, 3) - 1];
                             let b2: Vec<u8> = [sp::MEDIOS_ORDEN, medio_id, orden].iter().flat_map(|w| w.to_le_bytes()).collect();
-                            dashos::canal_escribir(sonido_llave, &b2, &[]);
+                            dashos::canal_pedir(sonido_llave, &b2, &[]);
                             println!("  [barra] música: botón {}", n);
                         }
                         // S51, parte 2: un programa de la barra de tareas: traer su ventana (la siguiente a la que

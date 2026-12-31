@@ -37,21 +37,24 @@ SALIDA=$(mktemp)
 # Los portátiles dan ACPI: queda para después. CPU=cortex-a76 (linux-apps-grandes): la de la Pi 5 (ARMv8.2), que piden
 # algunos programas de Linux (Blender 5 se compila para ARMv8.2-A con LSE, dotprod y fp16); la de serie, la de la Pi 4.
 MONITOR=$SALIDA.mon
+# El segundo monitor es para que QEMU no se duerma con las contestaciones de los discos sin entregar.
+DESPERTAR=$SALIDA.despertar
 if [ "$ARQ" = x86_64 ]; then
     OVMF=${OVMF:-/usr/share/edk2/x64/OVMF_CODE.4m.fd}
     VARS=$SALIDA.vars
     cp "${OVMF_VARS:-/usr/share/edk2/x64/OVMF_VARS.4m.fd}" "$VARS"
     # X10: con ACCEL_X86=kvm, KVM (y CPU_X86=host): así se prueba el hipervisor de verdad (AMD-V o VT-x anidados).
-    timeout "$SEGUNDOS" qemu-system-x86_64 -monitor unix:"$MONITOR",server,nowait -M q35${MAQUINA:+,$MAQUINA} ${ACCEL_X86:+-accel $ACCEL_X86} -cpu ${CPU_X86:-max} -smp 4 -m 2G \
+    timeout "$SEGUNDOS" qemu-system-x86_64 -monitor unix:"$MONITOR",server,nowait -monitor unix:"$DESPERTAR",server,nowait -M q35${MAQUINA:+,$MAQUINA} ${ACCEL_X86:+-accel $ACCEL_X86} -cpu ${CPU_X86:-max} -smp 4 -m 2G \
         -drive if=pflash,format=raw,readonly=on,file="$OVMF" -drive if=pflash,format=raw,file="$VARS" \
         -drive file=fat:rw:"$DISCO",format=raw,if=virtio \
         -display none -serial file:"$SALIDA" -net none ${QEMU_EXTRA:-} >/dev/null 2>&1 &
 else
-    timeout "$SEGUNDOS" qemu-system-aarch64 -monitor unix:"$MONITOR",server,nowait -M virt,gic-version=${GIC:-2},acpi=${ACPI:-off}${MAQUINA:+,$MAQUINA} -cpu ${CPU:-cortex-a72} -smp 4 -m ${MEMORIA:-2G} \
+    timeout "$SEGUNDOS" qemu-system-aarch64 -monitor unix:"$MONITOR",server,nowait -monitor unix:"$DESPERTAR",server,nowait -M virt,gic-version=${GIC:-2},acpi=${ACPI:-off}${MAQUINA:+,$MAQUINA} -cpu ${CPU:-cortex-a72} -smp 4 -m ${MEMORIA:-2G} \
         -bios "$FIRMWARE" -drive file=fat:rw:"$DISCO",format=raw,if=virtio \
         -display none -serial file:"$SALIDA" -net none ${QEMU_EXTRA:-} >/dev/null 2>&1 &
 fi
 QEMU=$!
+python3 -I "$(dirname "$0")/despertar_qemu.py" "$DESPERTAR" &
 # Con TECLAS=1, una "a" y un movimiento del ratón (10, 5) cada medio segundo desde el segundo 3 (U6: el xHCI). Desde
 # el paso 15 también un clic (W8): el cursor del compositor, que empieza en (0, 0), ya está en (150, 75), sobre la
 # ventana de prueba de arriba, que se lleva el teclado sin cambiar el orden de las ventanas.
@@ -3018,5 +3021,5 @@ else
     tail -40 "$SALIDA.txt"
 fi
 [ -n "${GUARDAR:-}" ] && cp "$SALIDA.txt" "$GUARDAR"
-rm -rf "$DISCO" "$SALIDA" "$SALIDA.txt" "$SALIDA.vars" "$MONITOR" "$LINEAS" "$SALIDA.reiniciar"
+rm -rf "$DISCO" "$SALIDA" "$SALIDA.txt" "$SALIDA.vars" "$MONITOR" "$DESPERTAR" "$LINEAS" "$SALIDA.reiniciar"
 exit $FALLO

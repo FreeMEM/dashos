@@ -67,8 +67,11 @@ const ENTRADAS: usize = 16;
 /// Lo que se espera a que acabe sola una orden que ya venció su plazo, antes de anularla (`Nvme::anular`). Con 20 ms, en
 /// un PC muy cargado, aún salía el defecto de QEMU que se cuenta allí.
 const GRACIA_MS: u64 = 200;
+/// Cada cuánto se prueba otra vez con un controlador que no se dejó reiniciar.
+const OTRA_VEZ_US: u64 = 5_000_000;
 /// Para probar (`make -C kernel foto-lenta-x86`): "borrar" anula sin esperar a que la orden acabe sola, y "reiniciar" se
-/// salta además el borrar la cola. Así esos dos caminos se prueban con la orden aún viva.
+/// salta además el borrar la cola. Así esos dos caminos se prueban con la orden aún viva. "perder" apaga el controlador y lo da
+/// por perdido: la orden siguiente lo tiene que recuperar.
 const ANULAR: Option<&str> = option_env!("DASHOS_ANULAR");
 
 // Órdenes (5 y NVM).
@@ -230,15 +233,16 @@ struct Nvme {
     bus: core::cell::Cell<u64>,
     /// Las colas de administración.
     adm: core::cell::RefCell<Cola>,
-    /// disco-tardio: una orden venció su plazo y el controlador no se dejó reiniciar. No sale ninguna orden más.
-    perdido: core::cell::Cell<bool>,
+    /// disco-tardio: una orden venció su plazo y el controlador no se dejó reiniciar. No sale ninguna orden hasta esta hora:
+    /// entonces se prueba otra vez (`recuperar`). 0, va bien.
+    perdido: core::cell::Cell<u64>,
 }
 
 impl Nvme {
     /// Pone una orden en `c` y toca su timbre, sin esperar: su identificador. Nada si la cola está llena (el
     /// controlador aún no ha tomado las de antes).
     fn enviar(&self, c: &mut Cola, opcode: u8, nsid: u32, prp: (u64, u64), cdw: [u32; 6]) -> Option<u16> {
-        if self.perdido.get() || (c.cola + 1) % ENTRADAS == c.sq_cabeza {
+        if self.perdido.get() != 0 || (c.cola + 1) % ENTRADAS == c.sq_cabeza {
             return None;
         }
         // Solo lectura: lo que no esté en la lista no sale, se pida como se pida.
@@ -362,7 +366,9 @@ impl Nvme {
     /// 2. Se borra la cola: como mucho, el plazo de una orden para cada paso.
     /// 3. Si el controlador no contesta a eso a tiempo, se le apaga (cuando CSTS.RDY baja ya no queda ninguna, 3.7.2) y se enciende
     ///    con las colas vacías. En un disco de verdad puede tardar segundos.
-    /// 4. Si no se deja, el disco se da por perdido: todo da error, y nada de lo que haya en una ventana llega a él.
+    /// 4. Si no se deja, el disco se da por perdido: todo da error, y nada de lo que haya en una ventana llega a él. Cada
+    ///    `OTRA_VEZ_US`, lo siguiente que se le pida prueba otra vez a reiniciarlo. Antes se daba por perdido para siempre: con
+    ///    QEMU parado unos segundos, `archivos` no volvía a guardar nada hasta apagar.
     ///
     /// El paso 1 evita además un defecto del NVMe de QEMU (11.2): si una orden acaba justo mientras se anula, desde ahí
     /// ejecuta lo que se le manda pero no entrega ninguna terminada más, ni reiniciándolo (`docs/bitacoras/disco-tardio.md`).
@@ -379,25 +385,47 @@ impl Nvme {
             return;
         }
         let mut adm = self.adm.borrow_mut();
-        let Err(e) = (if ANULAR == Some("reiniciar") { Err(0) } else { self.rehacer_colas(&mut adm) }) else {
+        let Err(e) = (if matches!(ANULAR, Some("reiniciar" | "perder")) { Err(0) } else { self.rehacer_colas(&mut adm) }) else {
             println!("  [nvme] una orden venció su plazo: anulada");
             *es = Cola::nueva(1, M_ES_SQ, M_ES_CQ);
             return;
         };
         println!("  [nvme] una orden venció su plazo y no se anula ({:#x}): se reinicia el controlador", e);
+        if ANULAR == Some("perder") {
+            escribir(CC, leer(CC) & !CC_EN);
+            esperar(self.espera_ms, || leer(CSTS) & CSTS_RDY == 0);
+            self.perdido.set(1);
+            return;
+        }
+        if let Err((que, e)) = self.reiniciar(es, &mut adm) {
+            self.perdido.set(dashos::ahora_us() + OTRA_VEZ_US);
+            println!("  [nvme] el controlador no {} (CSTS {:#x}, sus colas {:#x}): disco perdido; se prueba otra vez cada {} s", que, leer(CSTS), e, OTRA_VEZ_US / 1_000_000);
+        }
+    }
+
+    /// Apaga el controlador y lo enciende con las colas vacías. Cuando CSTS.RDY baja ya no queda viva ninguna orden (3.7.2).
+    fn reiniciar(&self, es: &mut Cola, adm: &mut Cola) -> Result<(), (&'static str, u32)> {
         escribir(CC, leer(CC) & !CC_EN);
         if !esperar(self.espera_ms, || leer(CSTS) & CSTS_RDY == 0) {
-            self.perdido.set(true);
-            println!("  [nvme] el controlador no se apaga (CSTS {:#x}): disco perdido, no se le pide nada más", leer(CSTS));
-            return;
+            return Err(("se apaga", 0));
         }
         Self::limpiar_terminadas(M_ADM_CQ);
         Self::limpiar_terminadas(M_ES_CQ);
         (*es, *adm) = (Cola::nueva(1, M_ES_SQ, M_ES_CQ), Cola::nueva(0, M_ADM_SQ, M_ADM_CQ));
-        let vuelve = if self.encender() { self.crear_colas(&mut adm) } else { Err(0) };
-        if let Err(e) = vuelve {
-            self.perdido.set(true);
-            println!("  [nvme] el controlador no vuelve (CSTS {:#x}, sus colas {:#x}): disco perdido, no se le pide nada más", leer(CSTS), e);
+        if self.encender() { self.crear_colas(adm).map_err(|e| ("vuelve", e)) } else { Err(("se enciende", 0)) }
+    }
+
+    /// Con el disco dado por perdido, y si ya toca, prueba otra vez a reiniciarlo. Se llama sin nada en vuelo.
+    fn recuperar(&self, es: &mut Cola) {
+        let cuando = self.perdido.get();
+        if cuando == 0 || dashos::ahora_us() < cuando {
+            return;
+        }
+        // Las órdenes de crear las colas también pasan por `enviar`.
+        self.perdido.set(0);
+        match self.reiniciar(es, &mut self.adm.borrow_mut()) {
+            Ok(()) => println!("  [nvme] el controlador ha vuelto: el disco sigue"),
+            Err(_) => self.perdido.set(dashos::ahora_us() + OTRA_VEZ_US),
         }
     }
 }
@@ -507,7 +535,7 @@ fn principal() -> u64 {
     });
     let cap = (leer(CAP) as u64) | (leer(CAP + 4) as u64) << 32;
     let vs = leer(VS);
-    let n = Nvme { avisos, paso: 4 << ((cap >> 32) & 0xf), espera_ms: 500 * ((cap >> 24) & 0xff).max(1), sin_esperar: core::cell::Cell::new(false), bus: core::cell::Cell::new(0), adm: core::cell::RefCell::new(Cola::nueva(0, M_ADM_SQ, M_ADM_CQ)), perdido: core::cell::Cell::new(false) };
+    let n = Nvme { avisos, paso: 4 << ((cap >> 32) & 0xf), espera_ms: 500 * ((cap >> 24) & 0xff).max(1), sin_esperar: core::cell::Cell::new(false), bus: core::cell::Cell::new(0), adm: core::cell::RefCell::new(Cola::nueva(0, M_ADM_SQ, M_ADM_CQ)), perdido: core::cell::Cell::new(0) };
     if (cap >> 48) & 0xf != 0 {
         println!("  [nvme] no admite páginas de 4 KB");
         paso(10, false, format_args!("no admite páginas de 4 KB (CAP {:#x})", cap));
@@ -750,6 +778,7 @@ fn transferir(n: &Nvme, es: &mut Cola, c: &Cliente, orden: u32, cuantos: u64, pr
         n.sin_esperar.set(false);
         return r;
     }
+    n.recuperar(es);
     if orden == PEDIR_VACIAR && solo_lectura() {
         return SIN_PERMISO;
     }
@@ -856,6 +885,7 @@ fn atender_anillo(n: &Nvme, es: &mut Cola, c: &Cliente, tam_sector: usize) -> u3
     use core::sync::atomic::Ordering::*;
     let Some((_, va, aviso)) = c.anillo else { return 0 };
     let mut hechas = 0;
+    n.recuperar(es);
     for _ in 0..LOTES {
         let (cabeza, cola) = (anillo(va, A_SQ_CABEZA).load(Relaxed), anillo(va, A_SQ_COLA).load(Acquire));
         let (cq_cabeza, cq_cola) = (anillo(va, A_CQ_CABEZA).load(Acquire), anillo(va, A_CQ_COLA).load(Relaxed));

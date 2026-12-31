@@ -36,7 +36,7 @@ impl Llaves {
         p[16..24].copy_from_slice(&y.to_le_bytes());
         p[24..28].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
         p[32..32 + nombre.len()].copy_from_slice(nombre.as_bytes());
-        if dashos::canal_escribir(self.archivos, &p[..32 + nombre.len()], &[]) != 0 {
+        if dashos::canal_pedir(self.archivos, &p[..32 + nombre.len()], &[]) != 0 {
             return (-1, 0, 0);
         }
         let mut r = [0u8; 32];

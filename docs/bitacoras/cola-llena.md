@@ -32,6 +32,20 @@ servicios siguen contestando y avisando con `canal_escribir`, que no espera nunc
 rompía `./dash --linux` y `--windows` con ventanas (comprobado compilándolo como lo hace Dash). `kit-c/src/sonido.rs` espera
 con lo que ese `dashos` ya tiene.
 
+**La llave que se perdía al no caber el mensaje.** Con la cola llena, el kernel devolvía cada llave a su número, pero entre
+sacarla y devolverla otro hilo del mismo programa podía quedarse con ese número. Entonces la llave se perdía sin decir nada, y
+el número pasaba a ser de otra cosa: al reintentar se habría mandado la llave de otro hilo. Estaba en main, y salió porque
+`cola-llena` dejaba fuera a uno o dos de sus 24 clientes en 1 de cada 15 arranques. Ahora el hueco queda apartado hasta saber
+si la llave salió (`TablaLlaves::apartar`), también al crear un proceso. Medido con dos hilos cogiendo números medio segundo:
+antes, 829 y 1.015 llaves perdidas de unas 30.000; con el arreglo, ninguna de 137.000.
+
+**Lo mismo con `sonido`.** Quien pedía algo al servicio de sonido tampoco esperaba sitio. En un arranque entero, el tono de 600 Hz
+sonó a 0,4 en vez de a 0,2: `tono-b` pide la mitad de volumen nada más abrir su flujo, la cola estaba llena y la petición se perdió
+(E_LIMITE, sin mirarlo). Otras veces no salía la de abrir, y el programa no sonaba. Ahora esperan sitio los programas
+(`sonido_cliente::pedir`), la barra, el dock, `guardian` y la ventana "Sonido". `sonido_cliente` lleva su propia espera porque
+también lo compila Dash en el PC, con un `dashos` que no tiene `canal_pedir`. `tono-b` llena ahora la cola a propósito antes de
+pedir el volumen: sin el arreglo, el tono suena a 0,4 siempre (3 de 3 vueltas en que se abrió); con él, a 0,2 en 12 de 12.
+
 ## La prueba
 
 `cola-llena` (en las imágenes de prueba): 24 clientes, con el código de verdad de `sesiones`, piden a la vez a un servicio de
@@ -39,7 +53,8 @@ mentira que no lee hasta que todos han pedido. La cola se llena siempre. Con `ca
 `canal_pedir`, los 24. Además, la espera tiene fin si nadie lee, y si el servicio acaba se sabe enseguida.
 
 Y `tools/pedir_espera.sh`, al empezar `arranque-virt` y `arranque-x86`: dice dónde si alguien pide a `sesiones` o a
-`archivos` con `canal_escribir`. Con el código de antes, 95 sitios solo de `sesiones`.
+`archivos` con `canal_escribir`. Los conoce por el nombre de la llave: tres se le escaparon la primera vez (las
+asignaciones, los préstamos de lectura y la prueba `guarda`) y salieron repasando una pasada de `sata-x86`. Con el código de antes, 95 sitios solo de `sesiones`.
 
 ## Resultados
 

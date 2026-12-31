@@ -58,6 +58,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [disco] anillo otra vez: el nuevo va: bien; el viejo ya no se atiende: bien
 # cola-llena: 24 clientes a la vez de un servicio que tarda en leer su canal, donde caben 16 mensajes.
 ~│   [cola-llena] 24 clientes a la vez de un servicio que tarda: entran 24: bien
+~│   [cola-llena] la llave que no sale sigue en su número: bien
 ~│   [cola-llena] si nadie lee, se rinde: bien; si el servicio acaba, lo sabe: bien
 # disco-tardio: el disco de la caja Linux con un servicio de mentira que contesta tarde.
 ~│   [disco-tarde] leer: bien; vence: bien; lo leído después es lo suyo: bien
