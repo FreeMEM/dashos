@@ -296,8 +296,26 @@ fn sujetar(al: u32) -> i32 {
     e
 }
 
+/// Las veces que se empieza una comprobación pedida si el servicio suelta el disco por falta de sitio.
+const INTENTOS: u32 = 4;
+
 /// Una comprobación pedida: sujetar, recorrer la foto (con los datos si `datos`) y soltar. Estado, problemas y KB.
+/// Si el servicio la interrumpe por falta de sitio, se empieza otra vez, un poco después: puede ser un apuro de un
+/// momento (en `arranque-x86` con KVM, la prueba hostil de `ficheros`, que llena el disco a propósito). Si sigue sin
+/// sitio, `LLENO`.
 fn comprobar(lectura: u32, vuelta: u32, sectores: u64, al: u32, datos: bool) -> (i32, u64, u64) {
+    let mut r = comprobar_una(lectura, vuelta, sectores, al, datos);
+    for _ in 1..INTENTOS {
+        if r.0 != LLENO {
+            break;
+        }
+        dashos::dormir_us(500_000);
+        r = comprobar_una(lectura, vuelta, sectores, al, datos);
+    }
+    r
+}
+
+fn comprobar_una(lectura: u32, vuelta: u32, sectores: u64, al: u32, datos: bool) -> (i32, u64, u64) {
     let e = sujetar(al);
     if e != BIEN {
         return (e, 0, 0);
