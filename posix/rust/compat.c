@@ -215,6 +215,32 @@ long splice(int a, void *pa, int b, void *pb, size_t n, unsigned f) {
     return sin_hacer();
 }
 
+/* Lo que pide rustix (R7, WordCraft: guardar un fichero sin dejarlo a medias) y relibc no tiene. Los atributos
+ * extendidos no existen en DashOS: ENOTSUP, que quien los copia de un fichero a otro ya espera. fstatfs: ENOSYS. */
+static long sin_atributos(void) {
+    *__errno_location() = 95; /* ENOTSUP */
+    return -1;
+}
+long getxattr(const char *c, const char *n, void *v, size_t t) { (void)c, (void)n, (void)v, (void)t; return sin_atributos(); }
+long lgetxattr(const char *c, const char *n, void *v, size_t t) { (void)c, (void)n, (void)v, (void)t; return sin_atributos(); }
+long fgetxattr(int fd, const char *n, void *v, size_t t) { (void)fd, (void)n, (void)v, (void)t; return sin_atributos(); }
+long listxattr(const char *c, char *l, size_t t) { (void)c, (void)l, (void)t; return sin_atributos(); }
+long llistxattr(const char *c, char *l, size_t t) { (void)c, (void)l, (void)t; return sin_atributos(); }
+long flistxattr(int fd, char *l, size_t t) { (void)fd, (void)l, (void)t; return sin_atributos(); }
+int setxattr(const char *c, const char *n, const void *v, size_t t, int b) { (void)c, (void)n, (void)v, (void)t, (void)b; return (int)sin_atributos(); }
+int lsetxattr(const char *c, const char *n, const void *v, size_t t, int b) { (void)c, (void)n, (void)v, (void)t, (void)b; return (int)sin_atributos(); }
+int fsetxattr(int fd, const char *n, const void *v, size_t t, int b) { (void)fd, (void)n, (void)v, (void)t, (void)b; return (int)sin_atributos(); }
+int removexattr(const char *c, const char *n) { (void)c, (void)n; return (int)sin_atributos(); }
+int lremovexattr(const char *c, const char *n) { (void)c, (void)n; return (int)sin_atributos(); }
+int fremovexattr(int fd, const char *n) { (void)fd, (void)n; return (int)sin_atributos(); }
+int statfs(const char *c, void *b) { (void)c, (void)b; return (int)sin_hacer(); }
+int fstatfs(int fd, void *b) { (void)fd, (void)b; return (int)sin_hacer(); }
+
+/* La fecha de un enlace, sin seguirlo (el crate filetime). DashOS no tiene enlaces simbólicos que dar: la del camino. */
+struct tiempo_us;
+int utimes(const char *, const struct tiempo_us *);
+int lutimes(const char *camino, const struct tiempo_us *t) { return utimes(camino, t); }
+
 /* Procesos (R8 de docs/RUST_STD_LOOP.md): aún no. Estas dan el error, no -1. */
 int pidfd_spawnp(int *pidfd, const char *f, const void *a, const void *b, char *const argv[], char *const envp[]) {
     (void)pidfd, (void)f, (void)a, (void)b, (void)argv, (void)envp;
@@ -419,7 +445,7 @@ int openat(int dir, const char *camino, int banderas, ...) {
 
 #endif
 
-/* R5 (docs/RUST_STD_LOOP.md): dlopen de tabla. winit abre libxkbcommon con dlopen (xkbcommon-dl); en DashOS va
+/* R5 y R7 (docs/RUST_STD_LOOP.md): dlopen de tabla. winit abre libxkbcommon con dlopen (xkbcommon-dl); en DashOS va
  * enlazada dentro (en libwayland-client.a, que la arrastra: wayland/apoyo.c), y __dashos_xkb_tabla dice dónde está cada
  * función (la genera posix/Makefile de xkbcommon.map). Sin ella (un programa sin Wayland), el símbolo débil queda a 0
  * y todo va a relibc. */
@@ -428,6 +454,9 @@ struct dashos_simbolo {
     void *dir;
 };
 extern const struct dashos_simbolo __dashos_xkb_tabla[] __attribute__((weak));
+/* R7: libwayland-client, que el winit de serie (su opción wayland-dlopen) también abre con dlopen. Entonces nadie la
+ * enlaza: la añade posix/enlazar.sh. */
+extern const struct dashos_simbolo __dashos_wayland_tabla[] __attribute__((weak));
 void *__relibc_dlopen(const char *, int);
 void *__relibc_dlsym(void *, const char *);
 int __relibc_dlclose(void *);
@@ -450,16 +479,18 @@ void *dlopen(const char *nombre, int banderas)
 {
     if (nombre && __dashos_xkb_tabla && strncmp(base_de(nombre), "libxkbcommon.so", 15) == 0)
         return (void *)__dashos_xkb_tabla;
+    if (nombre && __dashos_wayland_tabla && strncmp(base_de(nombre), "libwayland-client.so", 20) == 0)
+        return (void *)__dashos_wayland_tabla;
     return __relibc_dlopen(nombre, banderas);
 }
 
 void *dlsym(void *asa, const char *nombre)
 {
-    if (asa && asa == (void *)__dashos_xkb_tabla) {
-        for (const struct dashos_simbolo *s = __dashos_xkb_tabla; s->nombre; s++)
+    if (asa && (asa == (void *)__dashos_xkb_tabla || asa == (void *)__dashos_wayland_tabla)) {
+        for (const struct dashos_simbolo *s = asa; s->nombre; s++)
             if (strcmp(s->nombre, nombre) == 0)
                 return s->dir;
-        error_dl = "DashOS: el símbolo no está en la tabla de libxkbcommon";
+        error_dl = "DashOS: el símbolo no está en la tabla de la biblioteca";
         return 0;
     }
     return __relibc_dlsym(asa, nombre);
@@ -467,7 +498,7 @@ void *dlsym(void *asa, const char *nombre)
 
 int dlclose(void *asa)
 {
-    if (asa && asa == (void *)__dashos_xkb_tabla)
+    if (asa && (asa == (void *)__dashos_xkb_tabla || asa == (void *)__dashos_wayland_tabla))
         return 0;
     return __relibc_dlclose(asa);
 }

@@ -197,10 +197,17 @@ const VA_PROGRAMA: usize = 0x48_0000_0000;
 const MAX_PROGRAMA: usize = dashos::protocolo::sesiones::MAX_PROGRAMA;
 /// Los números de proceso de lo que lanza `sesiones` empiezan aquí: los de `inicio` son el número del programa más 1.
 const PRIMER_PID_PROPIO: u64 = lanzables::PRIMER_PID_PROPIO;
-/// Lo que se da a cada programa que lanza (su grupo de recursos).
+/// Lo menos que se da a cada programa que lanza (su grupo de recursos): ver `presupuesto_lanzado`.
 /// U6, paso 2: 8 MB, que un programa con montón (sus trozos son de 4 MB) y una ventana cabe; antes, 4. S3: desde que los
 /// cupos son topes y no se aparta nada al crearlos, 64 MB (una ventana a pantalla entera en Full HD son 8).
 const PRESUPUESTO_LANZADO: u64 = 64 << 20;
+/// El tope de memoria de un programa que se lanza y mide `tam`: lo que mide él y, para lo que use, la octava parte de la
+/// memoria de la máquina, entre 64 y 256 MB. Los grandes de Rust (R7) miden decenas de MB, y el Shell que los lee para
+/// lanzarlos los tiene enteros en memoria.
+fn presupuesto_lanzado(tam: usize) -> u64 {
+    let ram = (dashos::medir(5, 0).max(0) as u64) << 12;
+    (ram / 8).clamp(PRESUPUESTO_LANZADO, 256 << 20) + tam as u64
+}
 /// Quién puede pedir entrar y salir (U3): `guardian`, y `entrada`, que hace de él en las pruebas.
 const GUARDIANES: &[&str] = &["guardian", "entrada"];
 /// Quién puede ver y retirar lo concedido (S10c): `guardian` y el centro de control. Nadie más se llama así (`inicio`).
@@ -567,8 +574,9 @@ impl Archivos {
             if tam == 0 || tam > MAX_PROGRAMA {
                 return Err(a::MAL_FORMADO);
             }
-            let m = dashos::memoria_crear(tam);
-            if (m as i32) <= 0 || dashos::memoria_proyectar(m as u32, VA_PROGRAMA, true) != 0 {
+            let m = dashos::memoria_programa(tam).ok_or(a::SIN_SITIO)?;
+            if dashos::memoria_proyectar(m, VA_PROGRAMA, true) != 0 {
+                dashos::cerrar(m);
                 return Err(a::SIN_SITIO);
             }
             let mut hecho = 0;
@@ -576,7 +584,7 @@ impl Archivos {
                 let (e, _, n) = self.orden(a::LEER, asa, hecho as u64, a::VENTANA as u64, b"");
                 if e != a::BIEN || n == 0 {
                     dashos::memoria_quitar(VA_PROGRAMA);
-                    dashos::cerrar(m as u32);
+                    dashos::cerrar(m);
                     return Err(if e != a::BIEN { e } else { a::ERROR_DEL_DISCO });
                 }
                 let n = (n as usize).min(tam - hecho);
@@ -584,7 +592,7 @@ impl Archivos {
                 hecho += n;
             }
             dashos::memoria_quitar(VA_PROGRAMA);
-            Ok((m as u32, tam))
+            Ok((m, tam))
         })();
         self.orden(a::CERRAR, asa, 0, 0, b"");
         r
@@ -3418,8 +3426,8 @@ fn principal() -> u64 {
                         (Some(a), true, Some(hueco)) => match a.leer_entero(camino) {
                             Err(e) => (e, 0),
                             Ok((mem, tam)) => {
-                                // Su grupo, dentro del de `sesiones`: un tope de 64 MB, que no aparta nada (S3).
-                                let g = dashos::grupo_crear(PRESUPUESTO_LANZADO);
+                                // Su grupo, dentro del de `sesiones`: un tope, que no aparta nada (S3).
+                                let g = dashos::grupo_crear(presupuesto_lanzado(tam));
                                 // Nace con una llave: su canal con `sesiones`, marcado con su número (que viaja una vez).
                                 let pid = siguiente_pid;
                                 let canal_suyo = dashos::llave_duplicar(PROPIO, dashos::ESCRIBIR | dashos::TRANSFERIR | dashos::UNA_VEZ, pid);
@@ -3580,7 +3588,7 @@ fn principal() -> u64 {
                             (dashos::protocolo::archivos::SIN_SITIO, 0)
                         }
                         (Some(f), Some(p), Some(hueco)) => {
-                            let g = dashos::grupo_crear(PRESUPUESTO_LANZADO);
+                            let g = dashos::grupo_crear(presupuesto_lanzado(tam));
                             let pid = siguiente_pid;
                             let canal_suyo = dashos::llave_duplicar(PROPIO, dashos::ESCRIBIR | dashos::TRANSFERIR | dashos::UNA_VEZ, pid);
                             // Sus raíces, las de quien lo lanza (la 0, su mismo cajón) y una más: su `PROGDIR:`.

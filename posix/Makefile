@@ -132,7 +132,7 @@ WAYLAND_VERSION := 1.23.1
 WAYLAND_HUELLA := 864fb2a8399e2d0ec39d56e9d9b753c093775beadc6022ce81f441929a81e5ed
 WAYLAND := target/wayland-$(WAYLAND_VERSION)
 WAYLAND_FUENTES := wayland-client connection wayland-os wayland-util
-WAYLAND_OBJETOS = $(foreach f,$(WAYLAND_FUENTES) wayland-protocol ffi apoyo,target/$(1)/wayland/$(f).o)
+WAYLAND_OBJETOS = $(foreach f,$(WAYLAND_FUENTES) wayland-protocol ffi apoyo tabla,target/$(1)/wayland/$(f).o)
 
 $(WAYLAND)/src/wayland-client.c:
 	mkdir -p target
@@ -193,6 +193,15 @@ target/%/sysroot/lib/rust/libwayland-client.a: target/%/wayland/wayland-protocol
 			-Itarget/$*/wayland/sub -Itarget/$*/wayland -I$(WAYLAND)/src -c $$f -o target/$*/wayland/$$(basename $$f .c).o \
 			|| exit 1; \
 	done
+	@# R7: la tabla de libwayland-client, para los programas que la abren con dlopen (winit de serie). Va en su propio
+	@# objeto, que nadie nombra: solo la arrastra enlazar.sh, cuando hace falta.
+	{ echo 'struct s { const char *n; void *d; };'; \
+	$(NM) -g --defined-only $(foreach f,wayland-client wayland-util,target/$*/wayland/$(f).o) | \
+		sed -n 's/^[0-9a-f]* T \(wl_[a-z0-9_]*\)$$/\1/p' | sort -u > target/$*/wayland/tabla.txt; \
+	sed 's/.*/extern void &(void);/' target/$*/wayland/tabla.txt; \
+	echo 'const struct s __dashos_wayland_tabla[] = {'; \
+	sed 's/.*/    { "&", (void *)& },/' target/$*/wayland/tabla.txt; echo '    { 0, 0 }'; echo '};'; } > target/$*/wayland/tabla.c
+	clang $(call CFLAGS_C,$*) -Wno-incompatible-library-redeclaration -c target/$*/wayland/tabla.c -o target/$*/wayland/tabla.o
 	mkdir -p $(dir $@)pkgconfig
 	$(AR) rcs $@ $(call WAYLAND_OBJETOS,$*) $(call XKB_OBJETOS,$*)
 	@# Van compiladas con las cabeceras de relibc: llaman a las de relibc, no a las de forma musl de compat.c (en

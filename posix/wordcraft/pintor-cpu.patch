@@ -1,0 +1,55 @@
+diff --color -u -r '--color=never' a/src/egui_texture.rs b/src/egui_texture.rs
+--- a/src/egui_texture.rs
++++ b/src/egui_texture.rs
+@@ -20,6 +20,8 @@
+     pub height: usize,
+     pub fsize: Vec2,
+     pub options: TextureOptions,
++    /// Goes up when the pixels change under meshes that stay the same, so the cached ones are drawn again.
++    pub version: u32,
+ }
+ 
+ impl EguiTexture {
+@@ -46,6 +48,7 @@
+             fsize: vec2(size[0] as f32, size[1] as f32),
+             options,
+             uv_zero_val,
++            version: 0,
+         }
+     }
+ 
+diff --color -u -r '--color=never' a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -528,6 +528,7 @@
+                             egui::TextureId::Managed(id) => id as u32,
+                             egui::TextureId::User(id) => id as u32 + 9358476,
+                         });
++                        hasher.hash_wrap(self.textures.get(&px_mesh.texture_id).map_or(0, |t| t.version));
+                         for ind in &px_mesh.indices {
+                             let v = px_mesh.vertices[*ind as usize];
+ 
+@@ -705,6 +706,10 @@
+                 let size = delta.image.size();
+                 if let Some(pos) = delta.pos {
+                     if let Some(texture) = self.textures.get_mut(id) {
++                        // The font atlas only grows: the meshes already drawn don't use the new glyphs.
++                        if *id != egui::TextureId::default() {
++                            texture.version = texture.version.wrapping_add(1);
++                        }
+                         for y in 0..size[1] {
+                             for x in 0..size[0] {
+                                 let src_pos = x + y * size[0];
+@@ -719,8 +724,11 @@
+                         }
+                     }
+                 } else {
+-                    let new_texture =
++                    let mut new_texture =
+                         EguiTexture::new(self.output_field_order, delta.options, size, &pixels);
++                    if let Some(old) = self.textures.get(id) {
++                        new_texture.version = old.version.wrapping_add(1);
++                    }
+ 
+                     self.textures.insert(*id, new_texture);
+                 }

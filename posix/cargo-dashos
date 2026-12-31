@@ -34,9 +34,12 @@ RF="$RF --cfg rustix_use_libc"
 # Cargo no mira los ficheros que se le pasan al enlazador: con la huella del sysroot en las opciones, si cambia, se
 # vuelve a compilar y a enlazar.
 HUELLA=$(cat "$SYSROOT/lib/crt0.o" "$SYSROOT/lib/rust/libc.a" "$SYSROOT/lib/rust/compat.o" "$SYSROOT/lib/rust/libunwind.a" "$SYSROOT/lib/rust/libwayland-client.a" 2>/dev/null | cksum | cut -d' ' -f1)
+# DASHOS_HUELLA=otra: la de antes, para no recompilar un programa grande entero por una función más en compat.c que solo
+# hacía falta al enlazar (WordCraft).
+HUELLA=${DASHOS_HUELLA:-$HUELLA}
 RF="$RF --cfg dashos_sysroot=\"$HUELLA\""
 unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS
-export CARGO_TARGET_${T}_LINKER=ld.lld
+export CARGO_TARGET_${T}_LINKER="$AQUI/enlazar.sh"
 export CARGO_TARGET_${T}_RUSTFLAGS="$RF ${DASHOS_RUSTFLAGS:-}"
 export CC_$t=clang AR_$t=llvm-ar
 export CFLAGS_$t="--target=$ARCH-unknown-linux-gnu -nostdinc -isystem $SYSROOT/include -isystem $(clang -print-resource-dir)/include -fno-pic -fno-pie -fno-stack-protector"

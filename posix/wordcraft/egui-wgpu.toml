@@ -1,0 +1,33 @@
+# El egui-wgpu de la bifurcación de egui que usa WordCraft, con su `winit.rs` cambiado por pintor.rs. Lo monta hacer.sh.
+# Las mismas dependencias que el suyo, sin las gráficas de wgpu, y con softbuffer y el pintor por CPU.
+[package]
+name = "egui-wgpu"
+version = "0.37.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[features]
+default = ["fragile-send-sync-non-atomic-wasm", "macos-window-resize-jitter-fix"]
+capture = ["dep:egui"]
+winit = ["dep:winit", "winit/rwh_06", "dep:egui", "capture", "dep:softbuffer", "dep:egui_software_backend"]
+wayland = ["winit?/wayland"]
+x11 = ["winit?/x11"]
+fragile-send-sync-non-atomic-wasm = []
+macos-window-resize-jitter-fix = []
+
+[dependencies]
+ahash = { version = "0.8", default-features = false, features = ["no-rng", "std"] }
+bytemuck = "1.25"
+document-features = "0.2"
+egui = { version = "0.37", optional = true, default-features = false }
+egui_software_backend = { package = "hdrshot-egui-backend", path = "../pintor-cpu", optional = true }
+epaint = { version = "0.37", default-features = false, features = ["bytemuck"] }
+log = "0.4"
+profiling = { version = "1.0", default-features = false }
+softbuffer = { version = "0.4", default-features = false, features = ["wayland"], optional = true }
+thiserror = "2.0"
+type-map = "0.5"
+web-time = "1.1"
+wgpu = { version = "30.0", default-features = false, features = ["std", "wgsl"] }
+winit = { version = "0.30", optional = true, default-features = false }

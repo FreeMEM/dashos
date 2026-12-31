@@ -78,6 +78,10 @@ POSIX_PROGRAMAS = [("posix-ficheros", POSIX_FICHEROS), ("posix-red", os.path.joi
                    ("rust-ventana", os.path.join(POSIX_DIR, "rust-ventana"))]
 # Los que no van a `C:`.
 POSIX_CAJON = {"posix-rust": "Programs"}
+# R7 (docs/RUST_STD_LOOP.md): programas grandes compilados aparte (WordCraft, posix/wordcraft/hacer.sh), que no van de
+# serie. Con DASHOS_PROGRAMAS="WordCraft=/ruta/wordcraft,Otro=/ruta", van a `Programs/` con ese nombre (salen en el
+# lanzador) y el disco crece lo que miden y 8 MB más, para lo que guarden. Solo en el disco de usar.
+PROGRAMAS_MAS = [tuple(p.split("=", 1)) for p in os.environ.get("DASHOS_PROGRAMAS", "").split(",") if "=" in p]
 # Lo que crece el disco por POSIX.
 POSIX_CRECE = 8 << 20
 # U6: `cambio`, la prueba del cambio rápido de usuario (lo lanza `guardian`, como Ana y como Carla).
@@ -1360,6 +1364,10 @@ with tempfile.TemporaryDirectory() as t:
         with open(os.path.join(raiz, "Programs", "Hangar"), "wb") as f:
             f.write(open(HANGAR, "rb").read())
         os.chmod(os.path.join(raiz, "Programs", "Hangar"), 0o755)
+        for nombre, origen in PROGRAMAS_MAS:
+            with open(os.path.join(raiz, "Programs", nombre), "wb") as f:
+                f.write(open(origen, "rb").read())
+            os.chmod(os.path.join(raiz, "Programs", nombre), 0o755)
     if not USO:
         with open(os.path.join(raiz, "Programs", "hola"), "wb") as f:
             f.write(open(HOLA, "rb").read())
@@ -1539,6 +1547,8 @@ with tempfile.TemporaryDirectory() as t:
     # S48: y lo que ocupa Hangar en el de usar, para que le quede el mismo sitio libre.
     if USO:
         tamano += (os.path.getsize(HANGAR) + (1 << 20) - 1) & ~((1 << 20) - 1)
+        if PROGRAMAS_MAS:
+            tamano += (sum(os.path.getsize(o) for _, o in PROGRAMAS_MAS) + (9 << 20) - 1) & ~((1 << 20) - 1)
     # Y sitio para sus miniaturas del selector (S57: 384 × 216 en RGB, unos 250 KB cada una, en el `Home:` de quien lo
     # abre): sin él, abrir el selector la primera vez llena el disco.
     if retro_ocupa:

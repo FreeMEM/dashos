@@ -63,6 +63,8 @@ const VA_PIXELES: [usize; 2] = [0x50_0000_0000, 0x54_0000_0000];
 const MAX_PROGRAMA: usize = ps::MAX_PROGRAMA;
 /// Los programas que se guardan ya leídos (un guion que llama cien veces a `Echo` no lo lee cien veces).
 const MAX_GUARDADOS: usize = 8;
+/// Lo más que mide un programa para guardarlo.
+const MAX_GUARDADO: usize = 4 << 20;
 /// Lo más que se lee de un fichero de entrada (`<fichero`).
 const MAX_ENTRADA: usize = 1 << 20;
 /// Lo que cabe en un tubo entre dos órdenes: lleno, quien escribe espera a que la otra lea. Y lo más que se guarda de
@@ -1277,11 +1279,12 @@ impl Shell {
         if x.e != a::BIEN {
             return Err(x.e);
         }
-        let mem = dashos::memoria_crear(tam);
-        if (mem as i32) <= 0 || dashos::memoria_proyectar(mem, VA_PROGRAMA, true) != 0 {
-            if (mem as i32) > 0 {
-                dashos::cerrar(mem);
-            }
+        let Some(mem) = dashos::memoria_programa(tam) else {
+            self.s.cerrar(x.asa);
+            return Err(a::SIN_SITIO);
+        };
+        if dashos::memoria_proyectar(mem, VA_PROGRAMA, true) != 0 {
+            dashos::cerrar(mem);
             self.s.cerrar(x.asa);
             return Err(a::SIN_SITIO);
         }
@@ -1311,6 +1314,12 @@ impl Shell {
         if let Err(e) = r {
             dashos::cerrar(mem);
             return Err(e);
+        }
+        // Uno grande no se guarda: ocho así no caben en lo que se da al Shell.
+        if tam > MAX_GUARDADO {
+            let r = copia(mem);
+            dashos::cerrar(mem);
+            return Ok((r?, tam, raiz, cajon));
         }
         if self.guardados.len() >= MAX_GUARDADOS {
             let viejo = self.guardados.remove(0);

@@ -92,7 +92,10 @@ pub fn llamar(n: usize, a: [usize; 6]) -> usize {
         nr::RENAMEAT | nr::RENAMEAT2 => ficheros::renameat(a[0] as i32, a[1] as *const u8, a[2] as i32, a[3] as *const u8),
         nr::FTRUNCATE => ficheros::ftruncate(a[0], a[1]),
         nr::MEMFD_CREATE => ficheros::memfd_create(a[0] as *const u8, a[1]),
-        nr::FSYNC | nr::FDATASYNC => 0,
+        nr::FSYNC | nr::FDATASYNC => ficheros::fsync(a[0]),
+        nr::FLOCK => ficheros::flock(a[0], a[1]),
+        nr::FCHMOD => ficheros::fchmod(a[0]),
+        nr::FCHMODAT => ficheros::faccessat(a[0] as i32, a[1] as *const u8),
         nr::READLINKAT => ficheros::readlinkat(a[0] as i32, a[1] as *const u8, a[2] as *mut u8, a[3]),
 
         nr::PPOLL => espera::ppoll(a[0], a[1], a[2]),

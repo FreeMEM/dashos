@@ -459,6 +459,12 @@ que escribe, para que siempre se pueda borrar. Lo borrado se borra de verdad (no
 Un mensaje sin marca que no sea un alta se tira.
 Todo va en little-endian.
 
+Un programa que se lanza del disco mide como mucho 256 MB (`MAX_PROGRAMA`, `usuario/src/protocolo/sesiones.rs`; lo miran
+`sesiones`, el Shell y FKey). Quien lo lanza lo lee entero a un objeto de memoria con `dashos::memoria_programa`: hasta
+16 MB, uno de `memoria_crear`; más, uno disperso con todas sus páginas puestas. El grupo de recursos de lo lanzado tiene de
+tope lo que mide el programa más la octava parte de la memoria de la máquina (entre 64 y 256 MB), y no aparta nada. El
+Shell guarda ya leídos los ocho últimos programas de hasta 4 MB; los más grandes los lee cada vez.
+
 Lo que lanza `sesiones` nace con sus raíces en el alta (paso 2 de las asignaciones): 0 el cajón de donde salió, 1 el
 disco para leer, y si su usuario tiene cuenta, 2 su volumen, 3 su `RAM:` (el volumen en memoria de su sesión) y 4
 `Work` (su `Work:`, provisional), las dos para leer y escribir.

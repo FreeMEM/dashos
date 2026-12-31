@@ -87,7 +87,7 @@ hacer sobre eso sin `fork`; las tuberías entre procesos son la parte cara. Va a
 | R4 | Un programa de Rust en `SYS:Programs`, desde el lanzador | hecho (el disco de x86 se arregla en `ficheros-reinicio`, sin PR) |
 | R5 | Wayland en la capa: socket de Unix falso hacia el compositor, `memfd` compartido, `dlopen` de tabla | hecho |
 | R6 | winit + softbuffer + egui: una ventana en el escritorio | hecho |
-| R7 | WordCraft dibujando por CPU | |
+| R7 | WordCraft dibujando por CPU | en PC abre, escribe y saca su ventana de guardar; falta guardar de verdad, ARM y las pruebas largas |
 | R8 | Procesos: `posix_spawn` sobre el lanzamiento de DashOS (si cabe) | |
 
 ## Bitácora
@@ -241,3 +241,17 @@ hacer sobre eso sin `fork`; las tuberías entre procesos son la parte cara. Va a
 - Con KVM salió otro choque entre pruebas: `ficheros` llena el disco a propósito cuando `pide` pide comprobarlo, y daba -11.
   El comprobador empieza ahora otra vez si el servicio le suelta el disco por falta de sitio.
 - Las dos cosas, en `ficheros-reinicio`, unida aquí.
+
+### 2026-12-31: R7, WordCraft en DashOS de PC
+
+- `posix/wordcraft/hacer.sh` baja WordCraft (MIT o Apache-2.0) en un commit fijo, sin tocar su código, y le da otro
+  `egui-wgpu` que dibuja por CPU (`pintor.rs`, con `egui_software_backend`). El programa mide unos 128 MB.
+- En la imagen de usar de PC (QEMU, 1920 x 1080): abre su ventana, abre un documento en blanco, se escribe en él, y Ctrl+S
+  saca su propia ventana de guardar (no hay portal ni zenity). Sin probar: que el fichero quede en el disco, y ARM.
+- Hizo falta:
+  - Lanzar programas de hasta 256 MB, y que el tope de memoria de lo lanzado cuente lo que mide el programa.
+  - `fsync`, `fdatasync`, `flock` (dentro del programa), `fchmod` y `fchmodat`: con ellas guarda su configuración.
+  - Wayland por `dlopen`: su winit no enlaza libwayland, la abre al arrancar. `posix/enlazar.sh` la mete dentro si el
+    programa lleva su nombre, y `dlopen` da una tabla (`posix/rust/compat.c`).
+- Un fallo del enlazador que costó dos compilaciones: con muchos ficheros `xargs` llama a `grep` varias veces, y si una
+  no encuentra nada da error aunque otra sí. Ahora vale lo que `grep` escribe.

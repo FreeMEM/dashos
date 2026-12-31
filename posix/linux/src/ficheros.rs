@@ -106,6 +106,8 @@ struct Abierto {
     /// La posición en un fichero; en un cajón, la entrada siguiente.
     pos: u64,
     refs: u32,
+    /// `flock`: 0 nada, 1 compartido, 2 de uno solo.
+    candado: u8,
 }
 
 struct Estado {
@@ -223,7 +225,7 @@ impl Estado {
     }
 
     fn nuevo_abierto(&mut self, clase: Clase) -> usize {
-        let a = Abierto { clase, pos: 0, refs: 1 };
+        let a = Abierto { clase, pos: 0, refs: 1, candado: 0 };
         match self.abiertos.iter().position(|x| x.is_none()) {
             Some(i) => {
                 self.abiertos[i] = Some(a);
@@ -844,6 +846,67 @@ pub fn ftruncate(fd: usize, largo: usize) -> usize {
         let x = s.fs.orden(a::TAMANO, asa, largo as u64, 0, b"");
         if x.e == a::BIEN { Ok(0) } else { Err(errno(x.e)) }
     }))
+}
+
+/// `fsync` y `fdatasync`: que el servicio de archivos guarde ya (`VACIAR` es del volumen entero). Lo que no va al disco
+/// no tiene nada que guardar.
+pub fn fsync(fd: usize) -> usize {
+    r(con_estado(|e| {
+        if !matches!(e.abierto(fd)?.clase, Clase::Fichero { .. } | Clase::Cajon { asa: Some(_), .. }) {
+            return Ok(0);
+        }
+        let s = e.sis.as_mut().ok_or(EBADF)?;
+        match s.fs.orden(a::VACIAR, 0, 0, 0, b"").e {
+            // En un volumen de solo lectura no hay nada pendiente.
+            a::BIEN | a::SOLO_LECTURA => Ok(0),
+            x => Err(errno(x)),
+        }
+    }))
+}
+
+/// `fchmod`: el servicio de archivos no guarda permisos de Linux (lo de cada persona ya es solo suyo). Se acepta y no
+/// cambia nada, como los de `stat`, que son fijos.
+pub fn fchmod(fd: usize) -> usize {
+    r(con_estado(|e| match e.abierto(fd)?.clase {
+        Clase::Fichero { .. } | Clase::Cajon { .. } | Clase::Memoria(_) => Ok(0),
+        _ => Err(EINVAL),
+    }))
+}
+
+/// `flock`, dentro del programa: dos aperturas del mismo fichero se respetan, como en Linux. Otro programa no lo ve: el
+/// servicio de archivos no tiene cerrojos.
+pub fn flock(fd: usize, orden: usize) -> usize {
+    const SIN_ESPERAR: usize = 4;
+    let nuevo = match orden & !SIN_ESPERAR {
+        1 => 1u8,
+        2 => 2,
+        8 => 0,
+        _ => return error(EINVAL),
+    };
+    loop {
+        let puesto = con_estado(|e| {
+            let mio = e.fds.get(fd).copied().flatten().ok_or(EBADF)?;
+            let camino = match &e.abierto(fd)?.clase {
+                Clase::Fichero { camino, .. } | Clase::Cajon { camino, .. } => inodo(camino),
+                _ => return Err(EINVAL),
+            };
+            let choca = nuevo != 0
+                && e.abiertos.iter().enumerate().filter(|(i, _)| *i != mio).filter_map(|(_, x)| x.as_ref()).any(|x| {
+                    let igual = matches!(&x.clase, Clase::Fichero { camino: c, .. } | Clase::Cajon { camino: c, .. } if inodo(c) == camino);
+                    igual && (x.candado == 2 || (x.candado == 1 && nuevo == 2))
+                });
+            if !choca {
+                e.abierto(fd)?.candado = nuevo;
+            }
+            Ok(!choca)
+        });
+        match puesto {
+            Ok(true) => return 0,
+            Ok(false) if orden & SIN_ESPERAR != 0 => return error(crate::EAGAIN),
+            Ok(false) => dashos::dormir_us(1000),
+            Err(x) => return error(x),
+        };
+    }
 }
 
 /// `struct linux_dirent64`: d_ino (u64), d_off (i64), d_reclen (u16), d_type (u8) y el nombre con su cero, a 8 bytes.
