@@ -376,7 +376,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("wallpapers", programa!("wallpapers"), &[], &["ventanas", "archivos", "sesiones"]),
     // Un servicio que se cae a propósito (E6), solo en `virt`: `inicio` lo relanza tres veces y lo deja.
     #[cfg(all(entero, not(en_uso)))]
-    ("caida", programa!("caida"), &[], &["caida"]),
+    ("caida", programa!("caida"), &[], &["caida", "archivos"]),
     // Un cliente suyo (el programa de saludo, que acaba solo): al relanzar a `caida`, `inicio` le vuelve a dar su
     // entrada del directorio.
     #[cfg(all(entero, not(en_uso)))]
@@ -412,6 +412,9 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("caja-linux", programa!("caja-linux"), &[("sistema", DATOS), ("linux", DATOS | OPCIONAL), ("initrd", DATOS | OPCIONAL)], &["ventanas", "sesiones", "red", "disco"]),
     #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(en_uso), not(feature = "dominio")))]
     ("sin-maquina", programa!("sin-maquina"), &[("sistema", DATOS)], &["sesiones"]),
+    // clave-perdida: los clientes de archivos de `sesiones` con un servicio que contesta tarde. Solo en las de prueba.
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(en_uso), not(feature = "dominio")))]
+    ("sesiones-tarde", programa!("sesiones-tarde"), &[], &[]),
     // En la Pi 4 (decisión del usuario del 2026-11-12: no en la Pi 3, sin virtualización): la caja, que solo hace algo
     // si el firmware entró en EL2. Allí aún no hay `sesiones` (es solo de `virt`): hasta que lo haya, el permiso se lo
     // da `inicio`.

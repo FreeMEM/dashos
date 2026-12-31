@@ -37,6 +37,8 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     ("medir-fs", 1000, 1000, 1, ""),
     ("imagen", 1000, 1000, 0, ""),
     ("hostil", 1001, 1001, 0, "Pruebas"),
+    // clave-perdida: el servicio que se cae a propósito, para ver que relanzado sigue teniendo los archivos.
+    ("caida", 1000, 1000, 0, "Pruebas"),
     // U3: `sesiones` abre y cierra el volumen de cada usuario (administrar volúmenes); no lee lo de nadie.
     ("sesiones", 1, 1, 1, ""),
     // U5: el selector de prueba, del usuario 1000, con el derecho de repartir (ceder asas).
