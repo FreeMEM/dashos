@@ -177,6 +177,9 @@ fn principal() -> u64 {
     let (v2, p2) = if otro { dv::vencer_y_mirar(VA, || dv::vencer_en_anillo(VA_ANILLO2, 1, l3, t)) } else { (0, 0) };
     println!("  [disco] tras vencer el plazo en el anillo, la ventana no se toca: {}", si(otro && p2 == 0));
     println!("  [disco] (vencidas {}; ventana pisada en {} de {} vueltas)", v2, p2, dv::VUELTAS);
+    // disco-cola: un cliente que no deja vacío su anillo no deja a los demás sin disco.
+    let (entra, contesta) = if otro { dv::acaparar(VA_ANILLO2, 1, t) } else { (false, false) };
+    println!("  [disco] con un anillo siempre ocupado, por el canal: entra la petición: {}; la contesta: {}", si(entra), si(contesta));
     BASE.store(VA_ANILLO, core::sync::atomic::Ordering::Relaxed);
     {
         use core::sync::atomic::Ordering::*;

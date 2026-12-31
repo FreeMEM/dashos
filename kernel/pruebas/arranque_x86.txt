@@ -40,7 +40,9 @@ DashOS: kernel ELF de
 ~│   [disco-sata] disco 0: descartar: bien; se lee a cero: sí
 ~│   [disco-sata] disco 0: anillo: 16 lecturas, escribir y releer en orden y un rechazo: bien
 ~│   [disco-sata] disco 0: tras vencer el plazo, la ventana no se toca: bien; en el anillo: bien; después sigue bien: bien
+~│   [disco-sata] disco 0: con un anillo siempre ocupado, por el canal: entra la petición: bien; la contesta: bien
 ~│   [disco-sata] disco 1: escribir y releer: bien; cruzando páginas: bien; rechazos: bien; vaciar: bien
 ~│   [disco-sata] disco 1: anillo: 16 lecturas, escribir y releer en orden y un rechazo: bien
 ~│   [disco-sata] disco 1: tras vencer el plazo, la ventana no se toca: bien; en el anillo: bien; después sigue bien: bien
+~│   [disco-sata] disco 1: con un anillo siempre ocupado, por el canal: entra la petición: bien; la contesta: bien
 ~│   [disco-sata] 2 discos; el 2 no existe: bien

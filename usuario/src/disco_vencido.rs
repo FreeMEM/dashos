@@ -1,9 +1,11 @@
-//! disco-tardio: la prueba de que una orden que vence su plazo no toca después la ventana del cliente. La usan `disco`
-//! (NVMe) y `disco-sata` (AHCI), con la orden 7 del servicio (leer sin esperar la terminada: el plazo vence en el acto y
-//! el disco la acaba después, como uno que tropieza).
+//! Las pruebas que comparten `disco` (NVMe) y `disco-sata` (AHCI).
 //!
-//! Con el disco rápido, el disco puede acabar antes de que el cliente ponga lo suyo y no se ve nada;
-//! `make -C kernel foto-lenta-x86` la hace con los discos frenados.
+//! disco-tardio: una orden que vence su plazo no toca después la ventana del cliente. Con la orden 7 del servicio (leer sin
+//! esperar la terminada: el plazo vence en el acto y el disco la acaba después, como uno que tropieza). Con el disco
+//! rápido, puede acabar antes de que el cliente ponga lo suyo y no se ve nada; `make -C kernel foto-lenta-x86` la hace con
+//! los discos frenados.
+//!
+//! disco-cola: un cliente que no deja vacío su anillo no deja a los demás sin disco (`acaparar`).
 
 use core::sync::atomic::{fence, AtomicU32, Ordering::*};
 
@@ -65,8 +67,79 @@ pub fn vencer_en_anillo(anillo: usize, canal: u32, lectura: u32, tam_sector: usi
         // Sin respuesta, la prueba se queda aquí y falta su línea.
         dashos::canal_leer(lectura, &mut buf, &mut ll);
     }
+    sin_aviso(anillo, lectura);
     let estado = |i: u32| palabra(2048 + 16 * (cq0.wrapping_add(i) % 32) as usize + 4).load(Relaxed) as i32;
     let vencidas = (0..4).filter(|&i| estado(i) == -4).count();
     palabra(8).store(cq0.wrapping_add(4), Release);
     vencidas
+}
+
+/// Tras esperar en el anillo, deja `lectura` sin avisos: si el servicio ya había visto que se esperaba (quitó la marca), su
+/// aviso está al llegar y se recoge aquí. Si no, la petición siguiente por ese canal lo tomaría por su respuesta.
+pub fn sin_aviso(anillo: usize, lectura: u32) {
+    // SAFETY: la página del anillo, proyectada en `anillo`; el campo va alineado a 4.
+    if unsafe { &*((anillo + 20) as *const AtomicU32) }.swap(0, SeqCst) == 0 {
+        dashos::canal_leer(lectura, &mut [0u8; 8], &mut [0u32; 1]);
+    }
+}
+
+/// Cuántas lecturas se tienen siempre en el anillo en `acaparar`, y cuántas se mandan antes de probar el canal: cada una
+/// puede dejar un aviso, y en la cola de un canal caben 16.
+const A_LA_VEZ: u32 = 8;
+const ANTES: u32 = 48;
+
+/// disco-cola: un cliente que no deja nunca vacío su anillo no puede dejar sin disco a los demás. Tiene siempre
+/// `A_LA_VEZ` lecturas de un sector en el anillo (avisando, como todos, si el servicio dice que duerme). Tras `ANTES`, lee
+/// un sector pidiéndolo por el canal. Devuelve si la petición entró en la cola y si la contestaron bien con el anillo aún
+/// ocupado (en menos de 400 lecturas más, y 10 s).
+pub fn acaparar(anillo: usize, canal: u32, tam_sector: usize) -> (bool, bool) {
+    // SAFETY: la página del anillo, proyectada en `anillo`; los campos van alineados a 4.
+    let palabra = |off: usize| unsafe { &*((anillo + off) as *const AtomicU32) };
+    let (mut sq, mut cq) = (palabra(4).load(Relaxed), palabra(8).load(Relaxed));
+    let (lectura, suyo) = dashos::canal_crear();
+    let (mut mandadas, mut pedida, mut desde) = (0u32, false, 0);
+    let (mut entra, mut contestada) = (false, false);
+    let fin = dashos::ahora_us() + 10_000_000;
+    let mut buf = [0u8; 24];
+    let mut ll = [0u32; 1];
+    while !contestada && dashos::ahora_us() < fin && (!pedida || (entra && mandadas - desde < 400)) {
+        // Sin dormir: así el servicio encuentra siempre algo.
+        cq = palabra(12).load(Acquire);
+        palabra(8).store(cq, Release);
+        while sq.wrapping_sub(cq) < A_LA_VEZ {
+            let e = 64 + 32 * (sq % 32) as usize;
+            palabra(e).store(1, Relaxed);
+            palabra(e + 4).store(1, Relaxed);
+            palabra(e + 8).store(sq % 64, Relaxed);
+            palabra(e + 12).store(0, Relaxed);
+            palabra(e + 16).store((SITIO + tam_sector * (sq % A_LA_VEZ) as usize) as u32, Relaxed);
+            palabra(e + 20).store(500, Relaxed);
+            sq = sq.wrapping_add(1);
+            palabra(4).store(sq, Release);
+            fence(SeqCst);
+            if palabra(16).load(SeqCst) != 0 {
+                let mut p = [0u8; 24];
+                p[..4].copy_from_slice(&MIRAR.to_le_bytes());
+                dashos::canal_escribir(canal, &p, &[]);
+            }
+            mandadas += 1;
+        }
+        if mandadas >= ANTES && !pedida {
+            let mut p = [0u8; 24];
+            p[..4].copy_from_slice(&1u32.to_le_bytes());
+            p[4..8].copy_from_slice(&1u32.to_le_bytes());
+            entra = dashos::canal_escribir(canal, &p, &[suyo]) == 0;
+            (pedida, desde) = (true, mandadas);
+        }
+        if entra {
+            contestada = dashos::canal_leer_plazo(lectura, &mut buf, &mut ll, 1).0 == 24 && buf[..4] == [0; 4];
+        }
+    }
+    // Lo que quede en el anillo, hasta que acabe.
+    while palabra(12).load(Acquire) != sq && dashos::ahora_us() < fin + 10_000_000 {
+        dashos::dormir_us(1_000);
+    }
+    palabra(8).store(palabra(12).load(Acquire), Release);
+    dashos::cerrar(lectura);
+    (entra, contestada)
 }

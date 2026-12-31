@@ -54,6 +54,7 @@ DashOS en marcha con 4 núcleos.
 # A15: varias órdenes del anillo en el disco a la vez; lo que se pisa, en su orden.
 ~│   [disco] anillo con órdenes a la vez, en su orden: bien
 ~│   [disco] tras vencer el plazo en el anillo, la ventana no se toca: bien
+~│   [disco] con un anillo siempre ocupado, por el canal: entra la petición: bien; la contesta: bien
 ~│   [disco] anillo otra vez: el nuevo va: bien; el viejo ya no se atiende: bien
 # disco-tardio: el disco de la caja Linux con un servicio de mentira que contesta tarde.
 ~│   [disco-tarde] leer: bien; vence: bien; lo leído después es lo suyo: bien
