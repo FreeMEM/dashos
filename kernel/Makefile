@@ -243,6 +243,7 @@ RED_QEMU := $(RED_HUB) -device virtio-net-pci,netdev=red4,disable-legacy=on,mac=
 # POSIX (docs/POSIX_LOOP.md): el disco de esta prueba lleva `C:posix-ficheros` y `C:posix-red` (y crece 1 MB).
 arranque-virt: DASHOS_POSIX_DISCO := 1
 arranque-virt: virt $(DISCO_NVME)
+	../tools/pedir_espera.sh
 	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT)) cargo build --release
 	rm -f target/explorador*.ppm target/captura.ppm target/amiga.ppm target/dash.ppm target/dash-nativo.ppm target/dash-nativo-pregunta.ppm target/gadtools.ppm target/gadtools-menu.ppm target/gadtools-dash.ppm target/requester.ppm target/reaction.ppm target/reaction.orig.ppm target/sonido.wav $(RED)/qemu.sock $(RED)/pc.sock $(RED)/qemu2.sock $(RED)/vecino.sock target/u6.ana.ppm target/u6.carla.ppm
 	mkdir -p $(RED)
@@ -1206,6 +1207,7 @@ $(DISCO_NVME_X86): catalogos usuario-x86-servicios FORCE
 	cd ../archivos/herramientas && cargo build --release
 	DASHOS_ARQ=x86_64 DASHOS_DISCO_MAS_KB=256 python3 ../tools/disco_archivos.py $@ $(DASHFS_AR)
 arranque-x86: x86 $(DISCO_NVME_X86)
+	../tools/pedir_espera.sh
 	cd ../uefi && DASHOS_PANTALLA=800x600 DASHOS_NUCLEO=$(abspath $(NUCLEO_X86)) cargo build --release --target x86_64-unknown-uefi
 	rm -f target/sonido-x86.wav target/captura-x86.ppm target/u6-x86.ana.ppm target/u6-x86.carla.ppm
 	python3 ../tools/disco_sata.py crear target/sata0.img 0

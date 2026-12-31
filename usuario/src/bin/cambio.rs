@@ -89,7 +89,7 @@ fn texto(semilla: usize) -> [u8; LARGO] {
 fn pedir(p: &[u8], r: &mut [u8], plazo_us: u64) -> (i64, usize) {
     let (lectura, suyo) = dashos::canal_crear();
     let mut ll = [0u32; 1];
-    let (n, k) = if dashos::canal_escribir(SESIONES, p, &[suyo]) == 0 {
+    let (n, k) = if dashos::canal_pedir(SESIONES, p, &[suyo]) == 0 {
         let (n, k, _) = dashos::canal_leer_plazo(lectura, r, &mut ll, plazo_us);
         (n, k)
     } else {
@@ -288,7 +288,7 @@ fn servicio(orden: u32, nombre: &[u8]) -> (i32, u32) {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
     let mut ll = [0u32; 1];
-    let (n, k) = if dashos::canal_escribir(SESIONES, &p[..12 + nombre.len()], &[suyo]) == 0 {
+    let (n, k) = if dashos::canal_pedir(SESIONES, &p[..12 + nombre.len()], &[suyo]) == 0 {
         let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 35_000_000);
         (n, k)
     } else {

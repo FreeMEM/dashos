@@ -334,7 +334,7 @@ impl Fs for Real<'_> {
 
 fn a_sesiones(c: &mut Cliente, m: &[u8], r: &mut [u8]) -> i64 {
     let (lectura, suyo) = dashos::canal_crear();
-    let n = if dashos::canal_escribir(SESIONES, m, &[suyo]) == 0 {
+    let n = if dashos::canal_pedir(SESIONES, m, &[suyo]) == 0 {
         let hasta = dashos::ahora_us() + 5_000_000;
         loop {
             let n = dashos::canal_leer_plazo(lectura, r, &mut [], 20_000).0;
@@ -397,7 +397,7 @@ fn lanzar_linux(c: &mut Cliente, id: &str) -> i32 {
 /// cada uno, lo que se ve, su `.desktop` y su icono. `Err` con el estado si la caja no está en marcha o aún no lo sabe.
 fn programas_linux(c: &mut Cliente) -> Result<Vec<(String, String, Option<kit::imagen::Imagen>)>, i32> {
     let (lectura, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(SESIONES, &s::PROGRAMAS_LINUX.to_le_bytes(), &[suyo]) != 0 {
+    if dashos::canal_pedir(SESIONES, &s::PROGRAMAS_LINUX.to_le_bytes(), &[suyo]) != 0 {
         dashos::cerrar(lectura);
         return Err(a::NO_EXISTE);
     }

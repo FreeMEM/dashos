@@ -86,7 +86,7 @@ fn servicio(nombre: &str, cache: &AtomicU32) -> Result<u32, isize> {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
     let mut ll = [0u32; 1];
-    let (n, k, _) = if dashos::canal_escribir(sesiones, &m[..12 + nombre.len()], &[suyo]) == 0 {
+    let (n, k, _) = if dashos::canal_pedir(sesiones, &m[..12 + nombre.len()], &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 35_000_000)
     } else {
         dashos::cerrar(suyo);

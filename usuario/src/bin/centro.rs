@@ -319,7 +319,7 @@ const TECLA_SUPR: u32 = 111;
 /// Una petición a `sesiones` con su llave de respuesta: los bytes de la respuesta (como mucho 2 s).
 fn a_sesiones(p: &[u8], r: &mut [u8]) -> isize {
     let (lectura, suyo) = dashos::canal_crear();
-    let n = if dashos::canal_escribir(SESIONES, p, &[suyo]) == 0 {
+    let n = if dashos::canal_pedir(SESIONES, p, &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, r, &mut [], 2_000_000).0 as isize
     } else {
         -1
@@ -496,7 +496,7 @@ fn cajas_a_sesiones(mb: u32, linux: u32) -> i32 {
     p[8..12].copy_from_slice(&linux.to_le_bytes());
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
-    let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n == 4 { i32::from_le_bytes(r) } else { i32::MIN }
 }
@@ -592,7 +592,7 @@ fn tanda_de_cuentas(lista: &str) -> (i32, u32) {
     let mut m = [0u8; 8];
     m[0..4].copy_from_slice(&s::TANDA.to_le_bytes());
     m[4..8].copy_from_slice(&(lista.len() as u32).to_le_bytes());
-    let r = if dashos::canal_escribir(SESIONES, &m, &[suyo, mem]) == 0 {
+    let r = if dashos::canal_pedir(SESIONES, &m, &[suyo, mem]) == 0 {
         let mut r = [0u8; 256];
         let (n, _, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut [], 160_000_000);
         dashos::tanda::Resultado::de_bytes(&r[..n.max(0) as usize]).map_or((i32::MIN, 0), |x| (x.estado, x.hechas as u32))
@@ -611,7 +611,7 @@ fn mi_contrasena() -> i32 {
     m[0..4].copy_from_slice(&s::CLAVE_PROPIA.to_le_bytes());
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
-    let n = if dashos::canal_escribir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 160_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 160_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n == 4 { i32::from_le_bytes(r) } else { i32::MIN }
 }
@@ -653,7 +653,7 @@ fn comprobar_disco() -> (i32, u64) {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 12];
     // Hasta que el usuario conteste y se compruebe: 30 s.
-    let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 30_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 30_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n != 12 {
         return (i32::MIN, 0);
@@ -1261,7 +1261,7 @@ fn guardar_en_envarc(fichero: &str) -> i32 {
     m[4..8].copy_from_slice(&(n as u32).to_le_bytes());
     m[8..8 + n].copy_from_slice(&fichero.as_bytes()[..n]);
     let mut r = [0u8; 4];
-    let leido = if dashos::canal_escribir(SESIONES, &m[..8 + n], &[suyo]) == 0 {
+    let leido = if dashos::canal_pedir(SESIONES, &m[..8 + n], &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0
     } else {
         dashos::cerrar(suyo);
@@ -2990,7 +2990,7 @@ fn llave_sonido() -> u32 {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
     let mut ll = [0u32; 1];
-    let (n, k, _) = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 3_000_000) } else { (-1, 0, 0) };
+    let (n, k, _) = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 3_000_000) } else { (-1, 0, 0) };
     dashos::cerrar(lectura);
     if n == 4 && i32::from_le_bytes(r) == 0 && k == 1 {
         LLAVE_SONIDO.store(ll[0], Ordering::Relaxed);

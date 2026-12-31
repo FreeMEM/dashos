@@ -980,7 +980,7 @@ pub fn estado_linux() -> Option<ml::Estado> {
 fn pedir_a_la_caja(pedido: &[u8], plazo_us: u64) -> Result<String, i32> {
     const VA_PAQUETES_LINUX: usize = 0x4B_0000_0000;
     let (lectura, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(crate::SESIONES, pedido, &[suyo]) != 0 {
+    if dashos::canal_pedir(crate::SESIONES, pedido, &[suyo]) != 0 {
         dashos::cerrar(lectura);
         return Err(-1);
     }

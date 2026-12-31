@@ -371,7 +371,7 @@ pub fn escribir_env(fichero: &str, bytes: &[u8]) -> i32 {
     p[8..12].copy_from_slice(&(bytes.len() as u32).to_le_bytes());
     p[12..12 + n].copy_from_slice(&fichero.as_bytes()[..n]);
     let mut r = [0u8; 4];
-    let leido = if dashos::canal_escribir(SESIONES, &p[..12 + n], &[suyo, copia as u32]) == 0 {
+    let leido = if dashos::canal_pedir(SESIONES, &p[..12 + n], &[suyo, copia as u32]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0
     } else {
         dashos::cerrar(suyo);
@@ -391,7 +391,7 @@ pub fn guardar_en_envarc(fichero: &str) -> i32 {
     m[4..8].copy_from_slice(&(n as u32).to_le_bytes());
     m[8..8 + n].copy_from_slice(&fichero.as_bytes()[..n]);
     let mut r = [0u8; 4];
-    let leido = if dashos::canal_escribir(SESIONES, &m[..8 + n], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
+    let leido = if dashos::canal_pedir(SESIONES, &m[..8 + n], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if leido == 4 { i32::from_le_bytes(r) } else { -1 }
 }

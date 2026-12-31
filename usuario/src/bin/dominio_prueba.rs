@@ -258,7 +258,7 @@ fn pedir_a_sesiones(sesiones: u32, orden: u32, objetivo: u64, buf: &mut [u8]) ->
     let mut p = [0u8; 12];
     p[0..4].copy_from_slice(&orden.to_le_bytes());
     p[4..12].copy_from_slice(&objetivo.to_le_bytes());
-    if dashos::canal_escribir(sesiones, &p, &[suyo]) != 0 {
+    if dashos::canal_pedir(sesiones, &p, &[suyo]) != 0 {
         dashos::cerrar(lectura);
         dashos::cerrar(suyo);
         return -1;
@@ -310,7 +310,7 @@ fn lineas_del_registro(sesiones: u32, fichero: usize, vale: impl Fn(&str) -> boo
         m[0..4].copy_from_slice(&ps::REGISTRO_LEER.to_le_bytes());
         m[4..8].copy_from_slice(&(fichero as u32).to_le_bytes());
         m[12..20].copy_from_slice(&desde.to_le_bytes());
-        let r = dashos::canal_escribir(sesiones, &m, &[suyo]);
+        let r = dashos::canal_pedir(sesiones, &m, &[suyo]);
         if r != 0 {
             dashos::cerrar(lectura);
             dashos::cerrar(suyo);

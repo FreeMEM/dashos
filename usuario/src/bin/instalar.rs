@@ -137,7 +137,7 @@ fn confirmar(sesiones: u32, n: u32) -> i32 {
     let mut m = [0u8; 8];
     m[0..4].copy_from_slice(&s::TANDA.to_le_bytes());
     m[4..8].copy_from_slice(&(lista.len() as u32).to_le_bytes());
-    let r = if dashos::canal_escribir(sesiones, &m, &[suyo, mem]) == 0 {
+    let r = if dashos::canal_pedir(sesiones, &m, &[suyo, mem]) == 0 {
         let mut r = [0u8; 256];
         let (n, _, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut [], 160_000_000);
         if n > 0 { dashos::tanda::Resultado::de_bytes(&r[..n as usize]).map_or(-1, |r| r.estado) } else { -1 }
@@ -1220,7 +1220,7 @@ fn reiniciar(ses: u32) -> i32 {
     p[0..4].copy_from_slice(&s::APAGAR.to_le_bytes());
     p[4..8].copy_from_slice(&s::MODO_REINICIAR.to_le_bytes());
     let mut r = [0u8; 4];
-    let n = if dashos::canal_escribir(ses, &p, &[escritura]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(ses, &p, &[escritura]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n == 4 { i32::from_le_bytes(r) } else { -1 }
 }

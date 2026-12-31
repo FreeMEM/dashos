@@ -576,7 +576,7 @@ fn carla_primera(arch: &Archivos, t: &Tabla) -> bool {
         m[4..8].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
         m[8..8 + nombre.len()].copy_from_slice(nombre);
         let mut r = [0u8; 4];
-        let n = if dashos::canal_escribir(SESIONES, &m[..8 + nombre.len()], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &m[..8 + nombre.len()], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         if n == 4 { i32::from_le_bytes(r) } else { i32::MIN }
     };

@@ -22,7 +22,7 @@ fn pedir(orden: u32, servicio: &str) -> (i32, u32) {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
     let mut ll = [0u32; 1];
-    let (n, k, _) = if dashos::canal_escribir(SESIONES, &p[..12 + servicio.len()], &[suyo]) == 0 {
+    let (n, k, _) = if dashos::canal_pedir(SESIONES, &p[..12 + servicio.len()], &[suyo]) == 0 {
         // Si hace falta, contesta el usuario (U4): hasta 30 s.
         let (n, k, m) = dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 35_000_000);
         (n, k, m)
@@ -117,7 +117,7 @@ fn principal() -> u64 {
     let bloquear = {
         let (lect, suyo) = dashos::canal_crear();
         let mut r = [0u8; 4];
-        let n = if dashos::canal_escribir(SESIONES, &dashos::protocolo::sesiones::BLOQUEAR.to_le_bytes(), &[suyo]) == 0 {
+        let n = if dashos::canal_pedir(SESIONES, &dashos::protocolo::sesiones::BLOQUEAR.to_le_bytes(), &[suyo]) == 0 {
             dashos::canal_leer_plazo(lect, &mut r, &mut [], 5_000_000).0
         } else {
             -1
@@ -138,7 +138,7 @@ fn principal() -> u64 {
 fn nombres_home() -> bool {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 256];
-    let n = if dashos::canal_escribir(SESIONES, &NOMBRES.to_le_bytes(), &[suyo]) == 0 {
+    let n = if dashos::canal_pedir(SESIONES, &NOMBRES.to_le_bytes(), &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0
     } else {
         -1
@@ -155,7 +155,7 @@ fn nombres_home() -> bool {
 fn nombres() -> (bool, bool) {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 256];
-    let n = if dashos::canal_escribir(SESIONES, &NOMBRES.to_le_bytes(), &[suyo]) == 0 {
+    let n = if dashos::canal_pedir(SESIONES, &NOMBRES.to_le_bytes(), &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0
     } else {
         -1
@@ -216,7 +216,7 @@ fn buscar_proceso(nombre: &[u8]) -> u64 {
         p[4..12].copy_from_slice(&desde.to_le_bytes());
         let (lect, suyo) = dashos::canal_crear();
         let mut r = [0u8; 8 + FICHA * POR_PAGINA];
-        let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lect, &mut r, &mut [], 3_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lect, &mut r, &mut [], 3_000_000).0 } else { -1 };
         dashos::cerrar(lect);
         if n < 8 {
             return 0;
@@ -316,7 +316,7 @@ fn raices(t: &Nombres, home: bool) -> bool {
         p[12..21].copy_from_slice(b"comprobar");
         let (lect, suyo) = dashos::canal_crear();
         let mut r = [0u8; 12];
-        let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lect, &mut r, &mut [], 10_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lect, &mut r, &mut [], 10_000_000).0 } else { -1 };
         dashos::cerrar(lect);
         let (e, problemas) = (i32::from_le_bytes(r[0..4].try_into().unwrap()), u64::from_le_bytes(r[4..12].try_into().unwrap()));
         let bien = n == 12 && e == 0 && problemas == 0;
@@ -330,7 +330,7 @@ fn raices(t: &Nombres, home: bool) -> bool {
         p[12..17].copy_from_slice(b"matar");
         p[17..25].copy_from_slice(&eco.to_le_bytes());
         let (lect, suyo) = dashos::canal_crear();
-        let n = if eco != 0 && dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lect, &mut r, &mut [], 10_000_000).0 } else { -1 };
+        let n = if eco != 0 && dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lect, &mut r, &mut [], 10_000_000).0 } else { -1 };
         dashos::cerrar(lect);
         let matar = i32::from_le_bytes(r[0..4].try_into().unwrap());
         let sigue = buscar_proceso(b"eco") == eco;

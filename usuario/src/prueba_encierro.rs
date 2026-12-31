@@ -139,7 +139,7 @@ pub fn pedir(m: &[u8], mas: &[u32]) -> Option<[u8; 16]> {
     let mut llaves = [suyo, 0];
     llaves[1..1 + mas.len()].copy_from_slice(mas);
     let mut r = [0u8; 16];
-    let n = if dashos::canal_escribir(SESIONES, m, &llaves[..1 + mas.len()]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 10_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, m, &llaves[..1 + mas.len()]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 10_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     (n >= 4).then_some(r)
 }
@@ -257,7 +257,7 @@ fn mandar_tanda(largo: u32, mem: Option<u32>) -> Option<u32> {
     m[0..4].copy_from_slice(&s::TANDA.to_le_bytes());
     m[4..8].copy_from_slice(&largo.to_le_bytes());
     let llaves = [suyo, mem.unwrap_or(0)];
-    if dashos::canal_escribir(SESIONES, &m, &llaves[..if mem.is_some() { 2 } else { 1 }]) != 0 {
+    if dashos::canal_pedir(SESIONES, &m, &llaves[..if mem.is_some() { 2 } else { 1 }]) != 0 {
         dashos::cerrar(lectura);
         return None;
     }
@@ -307,7 +307,7 @@ fn vivo(pid: u64) -> bool {
         m[4..12].copy_from_slice(&desde.to_le_bytes());
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 256];
-        let n = if dashos::canal_escribir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         if n < 8 {
             return None;
@@ -452,7 +452,7 @@ pub fn tanda(arch: &Archivos, t: &Tabla) -> u64 {
     let estado_de = |m: &[u8]| -> i32 {
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 256];
-        let n = if dashos::canal_escribir(SESIONES, m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 10_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 10_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         if n >= 4 { i32::from_le_bytes(r[0..4].try_into().unwrap()) } else { i32::MIN }
     };

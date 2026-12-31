@@ -493,7 +493,7 @@ fn medir(d: &mut Datos, disco: &mut u64, zona_de_ahora: &zona::Zona) {
         p[4..8].copy_from_slice(&(entradas.len() as u32).to_le_bytes());
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 256];
-        let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 1_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 1_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         match (n > 0).then(|| monitor::leer_pagina(&r[..n as usize])).flatten() {
             Some((t, v)) if !v.is_empty() => {

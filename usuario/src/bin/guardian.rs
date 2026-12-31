@@ -140,7 +140,7 @@ fn pedir(m: &[u8], mas: &[u32]) -> i32 {
     llaves[1..1 + mas.len()].copy_from_slice(mas);
     // Rama `cuentas-2`: entrar y volver contestan 8 bytes cuando hay que esperar (el estado y los segundos).
     let mut r = [0u8; 8];
-    let n = if dashos::canal_escribir(SESIONES, m, &llaves[..1 + mas.len()]) == 0 {
+    let n = if dashos::canal_pedir(SESIONES, m, &llaves[..1 + mas.len()]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0
     } else {
         -1
@@ -154,7 +154,7 @@ fn pedir(m: &[u8], mas: &[u32]) -> i32 {
 fn pedir_8(m: &[u8]) -> (i32, u32) {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 8];
-    let n = if dashos::canal_escribir(SESIONES, m, &[suyo]) == 0 { dashos::canal_leer(lectura, &mut r, &mut []).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, m, &[suyo]) == 0 { dashos::canal_leer(lectura, &mut r, &mut []).0 } else { -1 };
     dashos::cerrar(lectura);
     match n {
         8 => (i32::from_le_bytes(r[0..4].try_into().unwrap()), u32::from_le_bytes(r[4..8].try_into().unwrap())),
@@ -755,7 +755,7 @@ fn lanzar_como(camino: &str, como: u32) -> (i32, u64) {
     p[12..12 + camino.len()].copy_from_slice(camino.as_bytes());
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 12];
-    let n = if dashos::canal_escribir(SESIONES, &p[..12 + camino.len()], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &p[..12 + camino.len()], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n == 12 { (i32::from_le_bytes(r[0..4].try_into().unwrap()), u64::from_le_bytes(r[4..12].try_into().unwrap())) } else { (i32::MIN, 0) }
 }
@@ -786,7 +786,7 @@ fn lanzar_con_argumentos(camino: &str, como: u32, args: &str) -> (i32, u64) {
     p[12..12 + camino.len()].copy_from_slice(camino.as_bytes());
     let (lectura, respuesta) = dashos::canal_crear();
     let mut r = [0u8; 12];
-    let n = if dashos::canal_escribir(SESIONES, &p[..12 + camino.len()], &[respuesta, suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &p[..12 + camino.len()], &[respuesta, suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n == 12 { (i32::from_le_bytes(r[0..4].try_into().unwrap()), u64::from_le_bytes(r[4..12].try_into().unwrap())) } else { (i32::MIN, 0) }
 }
@@ -801,7 +801,7 @@ fn vivo(pid: u64) -> Option<bool> {
         p[4..12].copy_from_slice(&desde.to_le_bytes());
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 8 + FICHA * POR_PAGINA];
-        let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         if n < 8 {
             return None;
@@ -1063,7 +1063,7 @@ fn de_tanda(q: &[u8; PREGUNTA]) -> bool {
         m[8..12].copy_from_slice(&(texto.len() as u32).to_le_bytes());
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 256];
-        let n = if dashos::canal_escribir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         if n < 32 || r[0..4] != [0; 4] {
             break;
@@ -2364,7 +2364,7 @@ fn cuentas_de_entrada() -> (alloc::vec::Vec<(String, String)>, bool) {
         m[4..8].copy_from_slice(&(v.len() as u32).to_le_bytes());
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 16 + ENTRADA_CUENTA * POR_PAGINA_ENTRADA];
-        let n = if dashos::canal_escribir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         if n < 16 || r[0..4] != [0; 4] {
             break;
@@ -2405,7 +2405,7 @@ fn pedir_con_codigo(orden: u32, uno: &str, dos: &str, tres: &str) -> (i32, u32, 
     let mut r = [0u8; LARGO_RECUPERAR];
     // Sin plazo (clave-perdida): si se dejara de esperar, la cuenta o la contraseña nueva quedarían hechas y el código de
     // recuperación, perdido. Si `sesiones` se cae, su canal se cierra y es un error.
-    let n = if dashos::canal_escribir(SESIONES, &m[..k], &[suyo]) == 0 { dashos::canal_leer(lectura, &mut r, &mut []).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &m[..k], &[suyo]) == 0 { dashos::canal_leer(lectura, &mut r, &mut []).0 } else { -1 };
     m.fill(0);
     dashos::cerrar(lectura);
     if n < 8 {
@@ -2452,7 +2452,7 @@ fn comprobar(orden: u32, usuaria: &str, clave: &mut String) -> Option<u32> {
     m[12..12 + u.len()].copy_from_slice(u);
     m[12 + u.len()..12 + u.len() + c.len()].copy_from_slice(c);
     let (lectura, suyo) = dashos::canal_crear();
-    let r = dashos::canal_escribir(SESIONES, &m[..12 + u.len() + c.len()], &[suyo]);
+    let r = dashos::canal_pedir(SESIONES, &m[..12 + u.len() + c.len()], &[suyo]);
     m.fill(0);
     // La contraseña, fuera de la memoria (S6b, regla 9).
     borrar(clave);
@@ -2599,7 +2599,7 @@ fn sonido_llave() -> u32 {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
     let mut ll = [0u32; 1];
-    let (n, k, _) = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 500_000) } else { (-1, 0, 0) };
+    let (n, k, _) = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 500_000) } else { (-1, 0, 0) };
     dashos::cerrar(lectura);
     if n != 4 || i32::from_le_bytes(r) != 0 || k != 1 {
         return 0;
@@ -2657,7 +2657,7 @@ fn avisos_de_bloqueo() -> Option<ResumenAvisos> {
     use dashos::protocolo::avisos::{CABECERA_RESUMEN, ENTRADA_RESUMEN, LARGO_RESUMEN, RESUMEN_PROGRAMAS};
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; LARGO_RESUMEN];
-    let n = if dashos::canal_escribir(SESIONES, &dashos::protocolo::sesiones::AVISOS_BLOQUEO.to_le_bytes(), &[suyo]) == 0 {
+    let n = if dashos::canal_pedir(SESIONES, &dashos::protocolo::sesiones::AVISOS_BLOQUEO.to_le_bytes(), &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 500_000).0
     } else {
         -1
