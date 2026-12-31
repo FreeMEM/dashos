@@ -10,6 +10,11 @@
 #[path = "../sesiones_disco.rs"]
 #[allow(dead_code)]
 mod sesiones_disco;
+#[path = "../ventana_cliente.rs"]
+#[allow(dead_code)]
+mod ventana_cliente;
+
+extern crate alloc;
 
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::*};
 use dashos::println;
@@ -17,6 +22,7 @@ use dashos::protocolo::archivos as a;
 use sesiones_disco as sd;
 
 dashos::programa!(principal);
+dashos::monton!();
 
 const CLIENTES: usize = 24;
 const PILA: usize = 12 * 1024;
@@ -31,7 +37,7 @@ static ALTAS: AtomicU32 = AtomicU32::new(0);
 
 static BASTA: AtomicBool = AtomicBool::new(false);
 
-static mut PILAS: [[u8; PILA]; CLIENTES + 4] = [[0; PILA]; CLIENTES + 4];
+static mut PILAS: [[u8; PILA]; CLIENTES + 5] = [[0; PILA]; CLIENTES + 5];
 
 fn hilo(i: usize, f: fn(u64) -> u64, x: u64) -> bool {
     // SAFETY: cada pila es de un solo hilo, que se crea una vez.
@@ -114,6 +120,48 @@ fn cierra(canal: u64) -> u64 {
     0
 }
 
+/// Lo primero que lee el compositor de mentira tras lo que llenaba su cola: 1, un adiós y luego la conexión; 2, otra cosa.
+static ORDEN: AtomicU32 = AtomicU32::new(0);
+
+fn compositor(canal: u64) -> u64 {
+    use wayland::canal::{TROZO_ADIOS, TROZO_CONECTAR};
+    let mut p = [0u8; 256];
+    let mut ll = [0u32; 1];
+    let mut adios = false;
+    loop {
+        let (n, k) = dashos::canal_leer(canal as u32, &mut p, &mut ll);
+        if n < 0 {
+            return 0;
+        }
+        if k == 1 {
+            dashos::cerrar(ll[0]);
+        }
+        match p[0] {
+            TROZO_ADIOS if n == 1 => adios = true,
+            TROZO_CONECTAR if n == 1 => ORDEN.store(if adios { 1 } else { 2 }, Release),
+            _ => {}
+        }
+    }
+}
+
+/// Adiós a un compositor parado y con la cola llena: vuelve pronto, y el adiós llega después, antes de la conexión siguiente.
+/// (Volvió pronto, llegó en su sitio.)
+fn adios_apuntado() -> (bool, bool) {
+    let (lee, escribe) = dashos::canal_crear();
+    while dashos::canal_escribir(escribe, &[0; 4], &[]) == 0 {}
+    ventana_cliente::usar_llave(escribe);
+    let t = dashos::ahora_us();
+    ventana_cliente::adios();
+    let pronto = dashos::ahora_us() - t < dashos::PLAZO_COLA_US / 2;
+    let conecta = hilo(CLIENTES + 4, compositor, lee as u64) && ventana_cliente::Cliente::conectar().is_some();
+    let fin = dashos::ahora_us() + 5_000_000;
+    while ORDEN.load(Acquire) == 0 && dashos::ahora_us() < fin {
+        dashos::dormir_us(1_000);
+    }
+    dashos::cerrar(escribe);
+    (pronto, conecta && ORDEN.load(Acquire) == 1)
+}
+
 fn principal() -> u64 {
     let si = |b: bool| if b { "bien" } else { "MAL" };
     let (lee, altas) = dashos::canal_crear();
@@ -144,5 +192,7 @@ fn principal() -> u64 {
         && dashos::ahora_us() - t < dashos::PLAZO_COLA_US;
     println!("  [cola-llena] si nadie lee, se rinde: {}; si el servicio acaba, lo sabe: {}", si(se_rinde), si(nota));
     dashos::cerrar(escribe);
+    let (pronto, en_su_sitio) = adios_apuntado();
+    println!("  [cola-llena] con el compositor parado, el adiós no espera más de la cuenta: {}; llega antes de la conexión siguiente: {}", si(pronto), si(en_su_sitio));
     0
 }

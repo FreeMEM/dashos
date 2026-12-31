@@ -1879,7 +1879,7 @@ impl App {
         if m.len() > 240 {
             return false;
         }
-        let e = dashos::canal_escribir(EXPLORADOR, &m, &[]);
+        let e = dashos::canal_pedir(EXPLORADOR, &m, &[]);
         println!("  [workbench] pide al explorador que abra {} ({})", lugar.texto(), e);
         e == 0
     }

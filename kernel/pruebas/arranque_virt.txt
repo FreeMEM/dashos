@@ -60,6 +60,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [cola-llena] 24 clientes a la vez de un servicio que tarda: entran 24: bien
 ~│   [cola-llena] la llave que no sale sigue en su número: bien
 ~│   [cola-llena] si nadie lee, se rinde: bien; si el servicio acaba, lo sabe: bien
+~│   [cola-llena] con el compositor parado, el adiós no espera más de la cuenta: bien; llega antes de la conexión siguiente: bien
 # disco-tardio: el disco de la caja Linux con un servicio de mentira que contesta tarde.
 ~│   [disco-tarde] leer: bien; vence: bien; lo leído después es lo suyo: bien
 ~│   [disco-tarde] vence: bien; lo escrito después es lo suyo: bien

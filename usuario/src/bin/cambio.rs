@@ -667,7 +667,7 @@ fn llaves_y_selector(persona: &str, con_selector: bool) -> bool {
         let n = sel::escribir_peticion(&mut b, sel::CONSULTA, "", "").unwrap_or(0);
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 64];
-        let leidos = if dashos::canal_escribir(llave, &b[..n], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
+        let leidos = if dashos::canal_pedir(llave, &b[..n], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         usize::try_from(leidos).ok().and_then(|l| sel::leer_respuesta(&r[..l])).is_some_and(|x| x.estado == sel::BIEN && x.nombre == "cambio")
     });

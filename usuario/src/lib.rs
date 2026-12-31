@@ -180,8 +180,17 @@ pub const PLAZO_COLA_US: u64 = 2_000_000;
 /// a la primera se quedaba sin el servicio (docs/bitacoras/cola-llena.md).
 ///
 /// Solo hacia abajo (un programa a `sesiones` o a `archivos`, `sesiones` a `archivos`, `archivos` al disco): un servicio no
-/// la usa para contestar ni para avisar a sus clientes. Así no hay dos esperándose el uno al otro.
+/// la usa para contestar ni para avisar a sus clientes. Así no hay dos esperándose el uno al otro: lo comprueba
+/// tools/pedir_espera.py, con la lista de quién espera a quién.
 pub fn canal_pedir(llave: u32, datos: &[u8], llaves: &[u32]) -> i64 {
+    canal_pedir_plazo(llave, datos, llaves, PLAZO_COLA_US)
+}
+
+/// Lo que espera como mucho quien atiende a muchos (`guardian`, `sesiones`): mientras espera, no atiende a nadie.
+pub const PLAZO_CORTO_US: u64 = 250_000;
+
+/// Como `canal_pedir`, con otro plazo.
+pub fn canal_pedir_plazo(llave: u32, datos: &[u8], llaves: &[u32], plazo_us: u64) -> i64 {
     let mut fin = 0;
     loop {
         // Con la cola llena, las llaves vuelven a sus números: se manda lo mismo otra vez.
@@ -191,7 +200,7 @@ pub fn canal_pedir(llave: u32, datos: &[u8], llaves: &[u32]) -> i64 {
         }
         let ahora = ahora_us();
         if fin == 0 {
-            fin = ahora + PLAZO_COLA_US;
+            fin = ahora + plazo_us;
         } else if ahora >= fin {
             return e;
         }

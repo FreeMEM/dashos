@@ -405,7 +405,7 @@ fn suscribir_cfg(puerta: u32) -> bool {
     if copia <= 0 || puerta == 0 {
         return false;
     }
-    dashos::canal_escribir(CENTRO, b"barra suscribir", &[copia as u32, puerta]) == 0
+    dashos::canal_pedir(CENTRO, b"barra suscribir", &[copia as u32, puerta]) == 0
 }
 
 /// Dónde se pega un desplegable que sale de la pieza `r` de una barra: anclas, márgenes (arriba, derecha, abajo,
@@ -1363,7 +1363,7 @@ fn hecho_procesos(c: &mut Cliente, b: &mut Barra, p: &mut Procesos, med: &mut mo
             true
         }
         Hecho::AbrirMonitor => {
-            let r = dashos::canal_escribir(CENTRO, b"abrir monitor", &[]);
+            let r = dashos::canal_pedir(CENTRO, b"abrir monitor", &[]);
             println!("  [barra] abre el monitor del sistema: {}", r);
             cerrar_procesos(c, b, p);
             true
@@ -2202,7 +2202,7 @@ fn principal() -> u64 {
             alternar(c, b, bs, la, configurado, fuente, medio);
             match e.mundo {
                 Mundo::DashOS if e.es_explorador() => println!("  [barra] abre el explorador: {}", abrir_explorador(c)),
-                Mundo::DashOS if e.es_ajustes() => println!("  [barra] abre Ajustes: {}", dashos::canal_escribir(CENTRO, b"abrir apariencia", &[])),
+                Mundo::DashOS if e.es_ajustes() => println!("  [barra] abre Ajustes: {}", dashos::canal_pedir(CENTRO, b"abrir apariencia", &[])),
                 Mundo::DashOS => {
                     let (estado, pid) = lanzar(c, &e.clave);
                     println!("  [barra] lanza Programs/{}: {} (proceso {})", e.clave, estado, pid);
@@ -2637,7 +2637,7 @@ fn principal() -> u64 {
             }
             // El botón derecho sobre una barra: sus ajustes (Ajustes > Barra), como el "Bar settings" de DMS.
             (PUNTERO, wl_pointer::ev::BUTTON) if palabra(2) == BOTON_DERECHO && palabra(3) == 1 && bs.inst.iter().any(|i| i.sup() == sobre) => {
-                let r = dashos::canal_escribir(CENTRO, b"abrir barra", &[]);
+                let r = dashos::canal_pedir(CENTRO, b"abrir barra", &[]);
                 println!("  [barra] abre Ajustes > Barra: {}", r);
             }
             // Soltar sobre una barra: lo pulsado vuelve a su forma (la animación sigue).
@@ -2709,7 +2709,7 @@ fn principal() -> u64 {
                                     let e = t.entrada();
                                     let r = match e.mundo {
                                         Mundo::DashOS if e.es_explorador() => abrir_explorador(&mut c),
-                                        Mundo::DashOS if e.es_ajustes() => dashos::canal_escribir(CENTRO, b"abrir apariencia", &[]) as i32,
+                                        Mundo::DashOS if e.es_ajustes() => dashos::canal_pedir(CENTRO, b"abrir apariencia", &[]) as i32,
                                         Mundo::DashOS => lanzar(&mut c, &e.clave).0,
                                         Mundo::Amiga => lanzar_caja(&mut c, s::LANZAR_AMIGA, &e.clave),
                                         Mundo::Linux => lanzar_caja(&mut c, s::LANZAR_LINUX, &e.clave),
