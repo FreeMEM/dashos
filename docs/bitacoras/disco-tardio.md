@@ -18,8 +18,9 @@ plazo y no les pasa.
 
 **1.** Si una orden vence, el servicio no contesta hasta que el disco ya no pueda tocar la ventana:
 
-- NVMe: apaga el controlador, espera a que diga que está apagado (ya no queda ninguna orden viva), lo enciende con las
-  colas vacías y vuelve a crear la cola de lecturas y escrituras.
+- NVMe: borra la cola de lecturas y escrituras y la hace otra vez. Cuando el disco contesta que la ha borrado, ya no queda
+  viva ninguna orden de las que tenía. Si no contesta a eso, apaga el controlador, espera a que diga que está apagado y lo
+  enciende con las colas vacías.
 - SATA: para el puerto, reinicia el enlace con el disco y lo vuelve a poner en marcha.
 
 Si no se deja reiniciar, el disco se da por perdido: todo lo que se le pida da error, y nada de una ventana llega a él. En
@@ -45,11 +46,16 @@ SATA; frenados, en todas. `disco-tarde` da sus tres líneas mal. Con el arreglo:
 `disco-tarde` tiene que cerrar su canal al acabar: si no, su hilo de servicio sigue vivo, el proceso no termina e `inicio`,
 que lo espera, no lanza lo demás. Pasó en el primer arranque completo.
 
+**La primera versión reiniciaba siempre el controlador, y no valía.** Con los discos sin frenar, en cuatro de cada diez
+arranques el NVMe de QEMU no contestaba a nada más después, ni reiniciándolo otras tres veces: registros, orden y timbre
+estaban bien. Pasa si se le reinicia justo con una orden en vuelo; con el disco frenado, nunca, y por eso las siete vueltas
+de `foto-lenta-x86` y dos arranques completos no lo vieron. Borrando la cola, 60 arranques cortos seguidos sin un fallo.
+
 ## Lo que falta
 
-- **En una máquina de verdad no está probado.** QEMU apaga y enciende su NVMe sin esperas; uno de verdad tarda.
-- El plazo de una orden del NVMe es el que da el disco para encenderse (CAP.TO). En uno que lo dé muy corto, una orden solo
-  lenta reinicia ahora el controlador. Antes daba error; ahora, error y reinicio.
+- **En una máquina de verdad no está probado.**
+- El plazo de una orden del NVMe es el que da el disco para encenderse (CAP.TO). En uno que lo dé muy corto, a una orden solo
+  lenta se le borra la cola. Antes daba error y nada más.
 - No está probado el camino en que el disco no vuelve tras el reinicio y se da por perdido.
 - Una vez, en una vuelta con el PC muy cargado, `comprobador` no pudo abrir el disco (`no se abre el disco`), antes de que
   venciera ninguna orden. No ha vuelto a pasar en 101 arranques. No se sabe por qué; el mensaje dice ahora qué contestó
