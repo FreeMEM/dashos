@@ -1053,8 +1053,9 @@ byte 64, cada una un período en estéreo de 16 bits. El servicio mueve "escrito
 normal, 2 para tocar, 8 ahorro); si al controlador no le queda ninguno, suena silencio y lo cuenta como vacío.
 
 **El anillo** de un programa (`usuario/src/sonido_cliente.rs`): cabecera de palabras (cabeza: bytes escritos; cola:
-bytes leídos; tamaño de los datos, potencia de dos) y los datos desde el byte 64. El programa mueve la cabeza y el
-servicio la cola. El servicio no se fía de la cabecera: lo disponible no pasa del tamaño.
+bytes leídos; tamaño de los datos, potencia de dos; el volumen propio, izquierdo y derecho, en f32; 1 si ese volumen vale) y
+los datos desde el byte 64. El programa mueve la cabeza y el servicio la cola. El volumen propio se pone ahí antes que las muestras, y
+vale desde la primera; `VOLUMEN` sigue valiendo para los programas de antes, pero puede llegar cuando ya suenan. El servicio no se fía de la cabecera: lo disponible no pasa del tamaño.
 
 Cuando el anillo baja de la mitad, el servicio escribe 4 bytes en el canal del programa para despertarlo (una vez
 hasta que la cabeza se mueva). Si ese canal está cerrado, el programa murió: su flujo sale con un fundido de 5 ms. Al

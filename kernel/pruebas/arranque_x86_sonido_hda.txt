@@ -12,3 +12,4 @@
 ~│   [sonido] tono-a ya no está: su flujo sale con fundido
 ~│   [sonido] tono-a: flujo cerrado
 ~│   [sonido] tono-b: flujo cerrado
+~│   [tono-b] con el servicio parado, espera y sigue: bien

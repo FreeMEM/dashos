@@ -414,6 +414,13 @@ impl Grafo {
         Ok(())
     }
 
+    /// El volumen pedido, ya, sin rampa: para un flujo que aún no ha sonado. Con ella, lo primero sonaría con el de antes.
+    pub fn volumen_ya(&mut self, id: Id) -> Result<(), Error> {
+        let n = self.nodo(id).ok_or(Error::NoExiste)?;
+        n.actual = n.pedida();
+        Ok(())
+    }
+
     pub fn silencio(&mut self, id: Id, si: bool) -> Result<(), Error> {
         self.nodo(id).ok_or(Error::NoExiste)?.silencio = si;
         Ok(())

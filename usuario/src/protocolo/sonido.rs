@@ -19,9 +19,14 @@
 pub const SALIDA: u32 = 1;
 pub const TIC: u32 = 2;
 pub const ABRIR: u32 = 10;
+/// El volumen propio de un flujo, por la cola: el de los programas de antes. Los de ahora lo ponen en la cabecera de su anillo.
 pub const VOLUMEN: u32 = 11;
 pub const CERRAR: u32 = 12;
 pub const GENERAL: u32 = 13;
+/// En la cabecera del anillo de un flujo (palabras): el volumen propio, izquierdo y derecho (f32), y si vale (1). Va con las muestras,
+/// y no por la cola, para que la primera suene ya con él.
+pub const ANILLO_VOLUMEN: usize = 3;
+pub const ANILLO_CON_VOLUMEN: usize = 5;
 /// Suscribirse al estado: llaves, la memoria (`TAM_ESTADO` bytes como poco) y un extremo para despertar al suscriptor.
 pub const SUSCRIBIR: u32 = 20;
 /// [id, izquierdo f32, derecho f32]: el volumen de un nodo (solo el mezclador).

@@ -2,7 +2,7 @@
 //!
 //! Cada flujo es un anillo en memoria compartida: el programa escribe muestras y mueve la cabeza; el servicio las lee y
 //! mueve la cola. Cabecera (palabras de 32 bits): cabeza (bytes escritos, desde el principio), cola (bytes leídos) y
-//! tamaño de los datos (potencia de dos); los datos, desde el byte 64. Con el flujo va también el extremo de escritura
+//! tamaño de los datos (potencia de dos), y el volumen propio; los datos, desde el byte 64. Con el flujo va también el extremo de escritura
 //! de un canal del programa: por él le despierta el servicio cuando el anillo baja de la mitad, y por él sabe el
 //! servicio que el programa murió (el canal se cierra).
 
@@ -12,7 +12,6 @@ use core::ptr::{read_volatile, write_volatile};
 use core::sync::atomic::{fence, Ordering};
 
 pub const ABRIR: u32 = 10;
-pub const VOLUMEN: u32 = 11;
 pub const CERRAR: u32 = 12;
 /// Lo que suena y las órdenes del mezclador (los mismos números que `dashos::protocolo::sonido`; aquí sin usar la
 /// biblioteca, que en los tonos de prueba, sin montón, no enlazaría).
@@ -22,6 +21,9 @@ pub const I16: u32 = 0;
 pub const I32: u32 = 1;
 pub const F32: u32 = 2;
 pub const DATOS: usize = 64;
+/// Las palabras de la cabecera del anillo con el volumen propio (dos f32) y con si vale.
+const ANILLO_VOLUMEN: usize = 3;
+const ANILLO_CON_VOLUMEN: usize = 5;
 
 /// Como `dashos::canal_pedir`: con la cola del servicio llena, espera sitio, dos segundos como mucho. Va aquí, y no con ella, porque
 /// kit-c también se compila en el PC dentro de Dash, con un `dashos` imitado que solo tiene `canal_escribir`.
@@ -187,11 +189,13 @@ impl Flujo {
         }
     }
 
+    /// El volumen propio: vale para lo que se escriba después. Va en la cabecera del anillo, con las muestras. Por la cola del servicio
+    /// podía llegar más tarde que ellas, y empezaban a sonar sin él.
     pub fn volumen(&self, izquierdo: f32, derecho: f32) {
-        let p: [u32; 4] = [VOLUMEN, izquierdo.to_bits(), derecho.to_bits(), self.indice.unwrap_or(0)];
-        let largo = if self.indice.is_some() { 16 } else { 12 };
-        let bytes = unsafe { core::slice::from_raw_parts(p.as_ptr() as *const u8, largo) };
-        pedir(self.canal, bytes, &[]);
+        poner(self.va, ANILLO_VOLUMEN, izquierdo.to_bits());
+        poner(self.va, ANILLO_VOLUMEN + 1, derecho.to_bits());
+        fence(Ordering::SeqCst);
+        poner(self.va, ANILLO_CON_VOLUMEN, 1);
     }
 
     /// Cierra el flujo: el servicio suena lo que quede en el anillo y lo quita.

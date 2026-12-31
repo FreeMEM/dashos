@@ -13,6 +13,7 @@ use dashos::println;
 dashos::programa!(principal);
 
 const VA: usize = 0x40_0000_0000;
+const VA_GUIA: usize = 0x41_0000_0000;
 
 fn principal() -> u64 {
     // Como tono-a: arranca a la vez que el servicio de sonido; si aún no atiende, otra vez, hasta 5 s.
@@ -28,19 +29,22 @@ fn principal() -> u64 {
         println!("  [tono-b] no abre el flujo");
         return 1;
     };
-    // Con la cola del servicio llena a propósito (mensajes que no conoce y tira): el volumen tiene que llegar igual. Se perdía, y
-    // el tono sonaba al doble (lo mide tools/sonido_wav.py en el arranque de PC).
-    let mut llena = false;
-    for _ in 0..1000 {
-        llena = dashos::canal_escribir(1, &[0; 4], &[]) == dashos::E_LIMITE;
-        if llena {
-            break;
+    // Hasta que el servicio mezcle de verdad: lo dice otro flujo, con un poco de silencio, cuando se lo lee. Si no, los dos tonos pueden
+    // empezar con la salida, y la entrada en rampa del flujo tapa lo que se quiere medir.
+    if let Some(mut guia) = sonido_cliente::abrir_en(1, sonido_cliente::I16, 1, 48_000, VA_GUIA, 4096, 1) {
+        guia.escribir_todo(&[0; 256]);
+        for _ in 0..500 {
+            if guia.leidos() != 0 {
+                break;
+            }
+            dashos::dormir_us(1_000);
         }
+        guia.soltar();
     }
+    dashos::dormir_us(6_000);
+    // El volumen va con las muestras, en el anillo: suena a la mitad desde la primera (lo mide tools/sonido_wav.py). Por la cola llegaba
+    // a la vez que ellas o después, y empezaba más alto.
     f.volumen(0.5, 0.5);
-    if !llena {
-        println!("  [tono-b] la cola del servicio no se llena: MAL");
-    }
     // El seno por giros de (cos w, sin w), w = 2π·600/44.100, en f64, renormalizando de vez en cuando.
     let (cw, sw) = (0.996_348_338_021_206_9f64, 0.085_381_434_295_628_47f64);
     let (mut c, mut s) = (1.0f64, 0.0f64);
@@ -63,5 +67,14 @@ fn principal() -> u64 {
     }
     f.cerrar();
     println!("  [tono-b] 2 s escritos");
+    // Con un servicio parado (uno de mentira, con la cola llena y que no lee), se pide, se espera un poco y se sigue.
+    let (lee, parado) = dashos::canal_crear();
+    while dashos::canal_escribir(parado, &[0; 4], &[]) == 0 {}
+    let t = dashos::ahora_us();
+    let r = sonido_cliente::pedir(parado, &[0; 4], &[]);
+    let espera = dashos::ahora_us() - t >= 2_000_000;
+    println!("  [tono-b] con el servicio parado, espera y sigue: {}", if r == dashos::E_LIMITE && espera { "bien" } else { "MAL" });
+    dashos::cerrar(parado);
+    dashos::cerrar(lee);
     0
 }
