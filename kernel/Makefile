@@ -1054,7 +1054,7 @@ NUCLEO_X86  := target/kernel-x86.elf
 # no recompilar la biblioteca entre una y otra.
 # X7, paso 4: también `imagenes` (el servicio de los ADF) y `ordenes` (`guardian` lanza el Shell), para el escritorio de
 # `arranque-virt`.
-FUNCIONES_X86 := archivos,ventanas,sonido,red,imagenes,ordenes,relevo
+FUNCIONES_X86 := archivos,ventanas,sonido,red,imagenes,ordenes,relevo,caja
 
 # X7a: el crate `relevo` (RelevoJIT) viene por git con `rev` fijo (usuario/Cargo.toml). RELEVO_DIR=<ruta> lo cambia por
 # un RelevoJIT local, para probar cambios suyos sin subirlos (un `[patch]` por `--config`). La `rev` de Cargo.toml tiene
@@ -1062,7 +1062,7 @@ FUNCIONES_X86 := archivos,ventanas,sonido,red,imagenes,ordenes,relevo
 RELEVO_PATCH := $(if $(RELEVO_DIR),--config 'patch."https://github.com/FreeMEM/RelevoJIT".relevo.path="$(abspath $(RELEVO_DIR))"')
 # X7, paso 4: los de `arranque-virt` (`inicio.rs` con `virt`) que no son de ARM, más los controladores de un PC. `paq`
 # sale de `ordenes/`, como en ARM. Y los programas del disco de la prueba (`tools/disco_archivos.py`), también de x86.
-SERVICIOS_X86 := inicio consola compositor xhci nvme disco ahci disco-sata archivos comprobador eco sesiones red virtio-red intel-red rtl-red fondo centro guardian pide entrada ficheros imagen adf-prueba ventana-a ventana-b ajustes sonido avisos barra dock avisador virtio-sonido hda tono-a tono-b selector hostil presa red-gloton red-prueba sin-red panel wallpapers caida explorador workbench hola virtio-gpu presion sin-maquina espia hora commodity-prueba mezclador cola-llena
+SERVICIOS_X86 := inicio consola compositor xhci nvme disco ahci disco-sata archivos comprobador eco sesiones red virtio-red intel-red rtl-red fondo centro guardian pide entrada ficheros imagen adf-prueba ventana-a ventana-b ajustes sonido avisos barra dock avisador virtio-sonido hda tono-a tono-b selector hostil presa red-gloton red-prueba sin-red panel wallpapers caida explorador workbench hola virtio-gpu presion sin-maquina espia hora commodity-prueba mezclador cola-llena disco-tarde
 DISCO_PROGRAMAS_PRUEBA_X86 := pide cambio ram avisa guarda espera blanker nocapslock
 
 # X5c: el firmware del PHY de la RTL8125B (`rtl8125b-2.fw` de linux-firmware), si este sistema lo tiene: va dentro del
@@ -1230,8 +1230,12 @@ arranque-x86: x86 $(DISCO_NVME_X86)
 	python3 ../tools/captura_cambio.py target/u6-x86.ana.ppm target/u6-x86.carla.ppm
 
 # Lo que se guarda, con el NVMe frenado, en VUELTAS arranques cortos (con KVM): que llegue bien al disco
-# aunque el disco esté leyendo por adelantado (docs/bitacoras/guardado-pisado.md).
+# aunque el disco esté leyendo por adelantado (docs/bitacoras/guardado-pisado.md). Y que una orden vencida no toque después
+# la ventana, anulándola con la orden aún viva: ANULAR=borrar (la cola) o ANULAR=reiniciar (el controlador entero)
+# (docs/bitacoras/disco-tardio.md).
 VUELTAS ?= 8
+ANULAR ?= borrar
+foto-lenta-x86: export DASHOS_ANULAR := $(ANULAR)
 foto-lenta-x86: x86 $(DISCO_NVME_X86)
 	cd ../uefi && DASHOS_PANTALLA=800x600 DASHOS_NUCLEO=$(abspath $(NUCLEO_X86)) cargo build --release --target x86_64-unknown-uefi
 	python3 ../tools/disco_sata.py crear target/sata0.img 0
@@ -1241,10 +1245,11 @@ foto-lenta-x86: x86 $(DISCO_NVME_X86)
 # X5c: un PC con un solo disco SATA y sin NVMe. El AHCI sirve entonces el canal "disco" y todo va por él: `disco` (la
 # prueba entera del NVMe, con el plazo vencido y el anillo) y `archivos`. El disco es el de arranque-virt
 # (`target/sata-disco.img`, nuevo en cada prueba) y se mira después en Linux. Sonido por HDA, sin red.
+# El disco, a 200 lecturas por segundo: si QEMU las acaba en el acto, ninguna vence su plazo y no se prueba nada.
 sata-x86: x86 FORCE
 	cd ../uefi && DASHOS_NUCLEO=$(abspath $(NUCLEO_X86)) cargo build --release --target x86_64-unknown-uefi
 	python3 ../tools/disco_archivos.py target/sata-disco.img $(DASHFS_AR)
-	$(ACCEL_QEMU) $(MAQUINA_IOMMU) GUARDAR=$(abspath target/salida_sata_x86.txt) ARQ=x86_64 QEMU_EXTRA="$(IOMMU_QEMU) -drive file=$(abspath target/sata-disco.img),if=none,id=s0,format=raw,discard=unmap -device ide-hd,drive=s0,bus=ide.1 -audiodev none,id=snd0 -device intel-hda -device hda-duplex,audiodev=snd0" ../tools/prueba_uefi.sh ../uefi/target/x86_64-unknown-uefi/release/dashos-uefi.efi pruebas/sata_x86.txt 180
+	$(ACCEL_QEMU) $(MAQUINA_IOMMU) GUARDAR=$(abspath target/salida_sata_x86.txt) ARQ=x86_64 QEMU_EXTRA="$(IOMMU_QEMU) -drive file=$(abspath target/sata-disco.img),if=none,id=s0,format=raw,discard=unmap,throttling.iops-read=200 -device ide-hd,drive=s0,bus=ide.1 -audiodev none,id=snd0 -device intel-hda -device hda-duplex,audiodev=snd0" ../tools/prueba_uefi.sh ../uefi/target/x86_64-unknown-uefi/release/dashos-uefi.efi pruebas/sata_x86.txt 180
 	python3 ../tools/disco_archivos.py --comprobar-basico target/sata-disco.img $(VER)
 
 # Los programas de usuario de x86-64 que no tocan aparatos (S30, X4), y el PIE de C29 (con las binutils del sistema).
@@ -1286,7 +1291,7 @@ DOMINIO_GRAFICOS ?= $(HOME)/recuperar/dashos-97/dominio-graficos
 NUCLEO_X86_GRAFICOS := target/kernel-x86-graficos.elf
 graficos-x86: FORCE
 	@test -f "$(DOMINIO_GRAFICOS)/bzImage" -a -f "$(DOMINIO_GRAFICOS)/initramfs.cpio" || { echo "Falta el dominio de gráficos en $(DOMINIO_GRAFICOS) (no va en git): python3 tools/dominio_graficos.py preparar"; exit 1; }
-	cd ../usuario && cargo build --release --target x86_64-unknown-none --features $(FUNCIONES_X86),caja $(RELEVO_PATCH) --bin inicio --bin consola --bin dominio-graficos --bin graficos-cliente
+	cd ../usuario && cargo build --release --target x86_64-unknown-none --features $(FUNCIONES_X86) $(RELEVO_PATCH) --bin inicio --bin consola --bin dominio-graficos --bin graficos-cliente
 	cargo build $(CARGO_PERFIL) --target x86_64-unknown-none --features graficos$(if $(PCID),$(coma)pcid)
 	$(OBJCOPY_X86) --strip-debug $(ELF_X86) $(NUCLEO_X86_GRAFICOS)
 	cd ../uefi && DASHOS_NUCLEO=$(abspath $(NUCLEO_X86_GRAFICOS)) cargo build --release --target x86_64-unknown-uefi

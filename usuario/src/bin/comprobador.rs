@@ -149,8 +149,10 @@ fn firma() -> [u8; 8] {
 
 fn principal() -> u64 {
     let (lectura, vuelta) = dashos::canal_crear();
-    let Some((0, sectores, Some(v))) = pedir(lectura, vuelta, ABRIR, 0, 0, 0) else {
-        println!("  [comprobador] no se abre el disco");
+    let abierto = pedir(lectura, vuelta, ABRIR, 0, 0, 0);
+    let Some((0, sectores, Some(v))) = abierto else {
+        // Con la respuesta del servicio de disco (estado, sectores y ventana); nada, si no contestó.
+        println!("  [comprobador] no se abre el disco: {:?}", abierto);
         return 1;
     };
     if dashos::memoria_proyectar(v, VA, true) != 0 {

@@ -143,6 +143,8 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("sin-maquina", programa!("sin-maquina"), &[("sistema", DATOS)], &["sesiones"]),
     // cola-llena: más clientes a la vez que mensajes caben en la cola de un servicio.
     ("cola-llena", programa!("cola-llena"), &[], &[]),
+    // disco-tardio: el disco de la caja Linux con un servicio que contesta tarde.
+    ("disco-tarde", programa!("disco-tarde"), &[], &[]),
     // X7: la caja Amiga de x86 (`caja/build-x86/caja-amiga`, con RelevoJIT), con sus programas de prueba, como en ARM:
     // 1 el permiso de página 0, 2 "ventanas", 3 "archivos", 4 "sesiones" y 5 "presion".
     ("caja-amiga", programa!("caja-amiga"), &[("pagina0", PAGINA_CERO)], &["ventanas", "archivos", "sesiones", "presion"]),
