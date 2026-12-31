@@ -304,10 +304,14 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // S10: la barra de la pantalla y su lanzador. El poder de escritorio (capas) por su nombre; "sesiones" para lanzar
     // (como quien está delante, solo de `Programs/`) y "archivos" para listar `Programs`. Tras el panel: su botón lo abre.
     // "avisos" para enseñar las notificaciones (S10).
-    #[cfg(entero)]
     // Trasfondo: también "centro", para abrir el monitor del sistema desde su desplegable de procesos.
     // Rama sonido-pro: también "sonido": lo que suena (el widget de música, con su visualizador y sus botones). Su llave
     // va antes que la de "avisos" (el sonido se nombra antes): las dos se buscan por su nombre.
+    // En la imagen de las pruebas, también el canal "barra-prueba" (de nadie más): con él, la barra prueba a apuntarse a los
+    // avisos cuando no puede a la primera y con la cola del servicio llena.
+    #[cfg(all(entero, not(en_uso)))]
+    ("barra", programa!("barra"), &[], &["ventanas", "sesiones", "archivos", "centro", "sonido", "avisos", "barra-prueba"]),
+    #[cfg(all(entero, en_uso))]
     ("barra", programa!("barra"), &[], &["ventanas", "sesiones", "archivos", "centro", "sonido", "avisos"]),
     // S27: el dock y los avisos en pantalla (OSD), como los de DMS. Las capas y la lista de ventanas por su nombre;
     // "sesiones" para lanzar lo fijado (como quien está delante, solo de `Programs/`) y la tabla de nombres, y

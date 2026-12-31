@@ -73,6 +73,9 @@ use barra_widgets::{accion, curva, disponer, pintar, que_quepa, Accion, Datos, D
 // S27, oleada 3: los emergentes y el centro de avisos, como en DMS.
 #[path = "../avisos_vista.rs"]
 mod avisos_vista;
+// Solo la usa la imagen de las pruebas (la llave "barra-prueba").
+#[path = "../inundar.rs"]
+mod inundar;
 #[path = "../avisos_ajustes.rs"]
 #[allow(dead_code)]
 mod avisos_ajustes;
@@ -1824,12 +1827,12 @@ fn principal() -> u64 {
         }
     };
     if puerta != 0 {
-        avs.suscribir(&mut c, puerta);
+        avs.suscribir(&mut c, puerta, dashos::llaves::buscar("barra-prueba").is_some());
         b.d.sin_leer = avs.sin_leer;
         // Los ajustes de los avisos los lee el centro de control (`ENV:Desktop/notifications`) y los da por otra puerta.
         let p2 = c.puerta_extra(MARCA_AJUSTES);
         if p2 != 0 {
-            avs.vigilar_ajustes(p2);
+            avs.vigilar_ajustes(&mut c, p2);
         }
     }
     let reloj = || avisos_vista::Reloj { ns: dashos::hora_ns(), zona: zona_de_ahora() };
@@ -2044,6 +2047,10 @@ fn principal() -> u64 {
         avs.ancho_pantalla = ancho_principal(&bs);
         avs.alto_util = alto_util_principal(&bs);
         avs.tic(&mut c, &b.tema, &mut avisos_vista::Letras { f: &mut fuente, m: &mut medio }, &reloj());
+        if avs.reintentar(&mut c) {
+            b.d.sin_leer = avs.sin_leer;
+            pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);
+        }
         if let Some(d) = dash.as_mut().filter(|d| d.animando()) {
             d.pintar(&mut c, &b.tema, &mut avisos_vista::Letras { f: &mut fuente, m: &mut medio }, &reloj());
         }

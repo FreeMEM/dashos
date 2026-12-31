@@ -115,7 +115,8 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // Desde la fusión con `revision`, el sonido y su controlador reciben el permiso de plazo (S3), como en ARM.
     ("sonido", programa!("sonido"), &[("plazo", PLAZO)], &["sonido"]),
     ("avisos", programa!("avisos"), &[], &["avisos"]),
-    ("barra", programa!("barra"), &[], &["ventanas", "sesiones", "archivos", "centro", "sonido", "avisos"]),
+    // "barra-prueba": la prueba de apuntarse a los avisos (`inicio.rs`).
+    ("barra", programa!("barra"), &[], &["ventanas", "sesiones", "archivos", "centro", "sonido", "avisos", "barra-prueba"]),
     ("dock", programa!("dock"), &[], &["ventanas", "sesiones", "archivos", "sonido", "dock-prueba"]),
     ("avisador", programa!("avisador"), &[], &["avisos"]),
     ("virtio-sonido", programa!("virtio-sonido"), &[("dma-vsonido", PERMISO_DMA), ("virtio-sonido", REGISTROS), ("vsonido-cfg", REGISTROS), ("plazo", PLAZO), ("virtio-sonido", INTERRUPCION | OPCIONAL)], &["sonido"]),
