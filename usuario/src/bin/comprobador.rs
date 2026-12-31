@@ -219,17 +219,48 @@ fn principal() -> u64 {
     let desde = dashos::ahora_us();
     let mut limpias = 0;
     let mut nodos = 0;
-    let mut problema = None;
-    for _ in 0..VUELTAS {
-        let informe = FileSystem::open(Lector::nuevo(lectura, vuelta, sectores, false), None, Some(0), false)
-            .and_then(|mut fs| fs.tx(|tx| dashfs::check::check(tx, dashfs::check::Options { data: false }, true)));
-        match informe {
+    // Lo que sale mal, junto: cada problema distinto, cuántas veces y en qué generaciones de la cabecera (cada apertura
+    // vuelve a leer el anillo). El mismo en todas es del disco; uno suelto, una lectura.
+    let mut males: alloc::vec::Vec<(alloc::string::String, u32, u64, u64)> = alloc::vec::Vec::new();
+    let (mut generacion, mut primera, mut cambios) = (0, 0, 0);
+    for v in 0..VUELTAS {
+        // `open_to_check`: con el registro de asignación ilegible también se abre, y se ve qué más falla.
+        let informe = FileSystem::open_to_check(Lector::nuevo(lectura, vuelta, sectores, false), None, Some(0)).and_then(|(mut fs, registro)| {
+            let g = fs.header.generation();
+            cambios += (v > 0 && g != generacion) as u32;
+            if v == 0 {
+                primera = g;
+            }
+            generacion = g;
+            fs.tx(|tx| dashfs::check::check(tx, dashfs::check::Options { data: false }, registro))
+        });
+        let problema = match informe {
             Ok(i) if i.is_clean() => {
                 limpias += 1;
                 nodos = i.nodes;
+                continue;
             }
-            Ok(i) => problema = i.problems.first().map(|p| alloc::format!("{p}")),
-            Err(e) => problema = Some(alloc::format!("error {}", e.errno)),
+            Ok(i) => {
+                let p = &i.problems[0];
+                let mut t = alloc::format!("{p}");
+                if let dashfs::check::Problem::NodeUnreadable { id } = p
+                    && let Some(bloque) = i.node_block(*id)
+                {
+                    t += &alloc::format!(", block {bloque}");
+                }
+                if i.problems.len() > 1 {
+                    t += &alloc::format!(" ({} more)", i.problems.len() - 1);
+                }
+                t
+            }
+            Err(e) => alloc::format!("error {}", e.errno),
+        };
+        match males.iter_mut().find(|m| m.0 == problema) {
+            Some(m) => {
+                m.1 += 1;
+                m.3 = generacion;
+            }
+            None => males.push((problema, 1, generacion, generacion)),
         }
     }
     let ms = (dashos::ahora_us() - desde) / 1000;
@@ -240,8 +271,11 @@ fn principal() -> u64 {
         println!("  [comprobador] A15 interrumpido: el servicio soltó el disco por falta de sitio ({} de {} vueltas limpias)", limpias, VUELTAS);
     } else {
         let bien = limpias == VUELTAS && datos_limpios && soltar == 0;
-        if let Some(p) = problema.filter(|_| !bien) {
-            println!("  [comprobador] la foto: {}", p);
+        if !bien {
+            println!("  [comprobador] la foto: cabeceras de la generación {} a la {}, {} cambios entre {} aperturas", primera, generacion, cambios, VUELTAS);
+            for (p, veces, desde, hasta) in males.iter().take(8) {
+                println!("  [comprobador] la foto: {} veces (generaciones {} a {}): {}", veces, desde, hasta, p);
+            }
         }
         println!("  [comprobador] A15 la foto sujeta, abierta y recorrida {} veces: {} limpias ({} nodos), soltar {}, {} ms",
             VUELTAS, limpias, nodos, soltar, ms);
