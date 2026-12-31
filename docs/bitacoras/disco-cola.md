@@ -27,4 +27,18 @@ discos: ni entra ni se contesta.
 
 ## Resultados
 
-RESULTADOS
+Con el commit d10ae18a (este arreglo, el de `disco-tardio` y el del guion de las pruebas), el 2026-12-31:
+
+- `arranque-x86` completo: bien.
+- `arranque-virt` completo (ARM): bien. En los dos, ninguna línea dice MAL.
+- 40 arranques cortos de PC: 40 bien.
+- `foto-lenta-x86` con el disco a 1500 lecturas por segundo, anulando por borrar la cola y por reiniciar: bien, dos vueltas
+  cada uno.
+- `sata-x86`: bien, 4 de 4. Antes hubo que arreglar la propia prueba: esperaba el tamaño viejo del disco (creció en
+  `main`), y el disco del emulador contestaba tan rápido que ninguna orden vencía. Ahora va a 200 lecturas por segundo y
+  vencen siempre (2 o 3 de las 3 primeras, 12 y 16 en las otras dos).
+
+## Lo que falta
+
+- **En una máquina de verdad no está probado.** Lo que se puede probar en la Pi 5 sin escribir en su SSD está en la rama
+  `nvme-anular-placa`.
