@@ -162,6 +162,7 @@ fn acentuar(acento: char, c: char) -> Option<char> {
     base.chars().position(|b| b == c).and_then(|i| con.chars().nth(i))
 }
 
+#[derive(Clone)]
 pub struct Teclado {
     mapa: &'static Mapa,
     mayus: u8,

@@ -36,6 +36,8 @@ pub use base::{cerrojo, cpu, espacio, excepciones, mapa, memoria, mmio, mmu, mon
 #[cfg(feature = "pruebas")]
 mod pruebas_hilos;
 mod reloj;
+#[cfg(feature = "banco")]
+mod banco;
 #[cfg(all(target_arch = "x86_64", feature = "pruebas"))]
 #[allow(unsafe_code)]
 #[path = "pruebas_x86.rs"]
@@ -116,6 +118,8 @@ pub fn kmain(dtb: usize) -> ! {
     kprintln!("MMU: {} (SCTLR={:#x}, TCR={:#x}); kmain en {:#x}", if sctlr & 1 != 0 { "encendida" } else { "apagada" }, sctlr, tcr, kmain as *const () as usize);
     kprintln!("Orden de bytes: {}", if 0x1122_3344u32.to_ne_bytes()[0] == 0x11 { "big-endian" } else { "little-endian" });
     excepciones::iniciar();
+    #[cfg(feature = "banco")]
+    banco::iniciar();
 
     let Some(d) = dtb::Dtb::desde() else {
         panic!("árbol de dispositivos no válido en {:#x}", dtb);

@@ -245,7 +245,10 @@ en_alto:
 // La copia de la imagen a 0x80000 (x1 = dónde está, por encima; x2 = 0x80000), hacia delante: el destino está por
 // debajo, así que nunca se pisa lo que falta por leer. Va al final de la imagen (enlace.ld, tras .data): el destino
 // acaba antes de llegar a estas instrucciones, que siguen intactas mientras se copia. Sin MMU: la copia va a la RAM.
-    .section .reubicar_codigo, "ax"
+    // Con push/pop: con `.section` y `.previous`, el ensamblador de LLVM dejaba en .reubicar todo lo que venía detrás
+    // (cambiar_ttbr1, trasladar, los núcleos 1 a 3), y el mapa del kernel lo proyecta como datos, sin ejecutar: la Pi 5
+    // se colgaba al pasar a ese mapa (visto en la placa, docs/bitacoras/pi5.md).
+    .pushsection .reubicar_codigo, "ax"
 reubicar:
     ldr     x3, =__datos_fin            // lo que hay que copiar: hasta el final del fichero (la .bss no viene)
     ldr     x4, =__kernel_inicio
@@ -262,7 +265,7 @@ reubicar:
     isb
     br      x2                          // a _start, ya en su sitio (x0 sigue siendo el árbol)
     .ltorg
-    .previous
+    .popsection
 .endif
 
 // cambiar_ttbr1(x0 = tabla nueva, x1 = tabla vacía, x2 = __tabla_l1; las tres físicas): pasa la mitad alta de este

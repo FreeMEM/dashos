@@ -2977,8 +2977,9 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
             }
             // C2: bloquear ya, como Super+L; solo el panel rápido.
             "dashos_tema_v1" if orden == dashos_tema_v1::req::BLOQUEAR => {
-                if !escena.abren_panel.contains(&self.cliente) {
-                    return Err(ErrorProtocolo::new(objeto, 0, "solo el panel rápido bloquea"));
+                // Y la barra (S51: el pie de su menú por secciones; pruebas de uso, vuelta 23).
+                if !escena.abren_panel.contains(&self.cliente) && !escena.barras.contains(&self.cliente) {
+                    return Err(ErrorProtocolo::new(objeto, 0, "solo el panel rápido y la barra bloquean"));
                 }
                 if escena.bloqueo.is_none() {
                     escena.bloquear_ya();

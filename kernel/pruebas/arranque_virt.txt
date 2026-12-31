@@ -182,7 +182,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [sonido] tono-b: flujo cerrado
 # Rama sonido-pro (S19b, E1): el motor es un grafo (flujos, mezcla de la salida, efectos y salida); la ventana "Sonido"
 # (el mezclador) y el panel miran su estado.
-~│   [sonido] el grafo: flujos -> mezcla -> eq -> espacial -> limitador -> Altavoces, en cuantos de 256
+~│   [sonido] el grafo: flujos -> mezcla -> eq -> espacial -> limitador -> Speakers, en cuantos de 256
 ~│   [sonido] mezclador mira el estado
 ~│   [sonido] panel mira el estado
 ~│   [sonido] latencia de la salida: media 

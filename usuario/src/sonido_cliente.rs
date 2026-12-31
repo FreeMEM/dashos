@@ -68,6 +68,9 @@ pub fn abrir_en(canal: u32, muestra: u32, canales: u32, frecuencia: u32, va: usi
 fn abrir_con(canal: u32, muestra: u32, canales: u32, frecuencia: u32, va: usize, tam: usize, indice: Option<u32>) -> Option<Flujo> {
     let m = dashos::memoria_crear(DATOS + tam);
     if (m as i32) <= 0 || dashos::memoria_proyectar(m, va, true) != 0 {
+        if (m as i32) > 0 {
+            dashos::cerrar(m);
+        }
         return None;
     }
     poner(va, 0, 0);
@@ -81,6 +84,14 @@ fn abrir_con(canal: u32, muestra: u32, canales: u32, frecuencia: u32, va: usize,
     // Una copia de la memoria: la proyección de aquí sigue con la llave propia.
     let copia = dashos::llave_duplicar(m, dashos::LEER | dashos::ESCRIBIR | dashos::TRANSFERIR, 0);
     if copia <= 0 || dashos::canal_escribir(canal, bytes, &[copia as u32, suyo]) != 0 {
+        // Sin dejar nada: quien llama puede volver a intentarlo en la misma dirección.
+        for ll in [copia.max(0) as u32, ordenes, suyo, aviso] {
+            if ll != 0 {
+                dashos::cerrar(ll);
+            }
+        }
+        dashos::memoria_quitar(va);
+        dashos::cerrar(m);
         return None;
     }
     Some(Flujo { canal, aviso, va, tam: tam as u32, ordenes, memoria: m, indice })

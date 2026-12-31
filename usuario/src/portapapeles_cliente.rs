@@ -26,7 +26,8 @@ pub const PLAZO_US: u64 = 10_000_000;
 pub const TIPOS: [&str; 5] = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"];
 
 /// Los números de objeto: por encima de los de `ventana_cliente` (hasta 14) y de los de la pantalla de la caja (40 a 44),
-/// y por debajo de los avisos de frame de la terminal (desde 100).
+/// y por debajo de los avisos de frame de la terminal (desde 100). Un programa que ya los usa da otra base con
+/// `con_base` (la barra, que tiene sus monitores del 60 al 67).
 const GESTOR: u32 = 60;
 const DISPOSITIVO: u32 = 61;
 const GESTOR_PRIMARIA: u32 = 62;
@@ -66,21 +67,33 @@ pub struct Portapapeles {
     siguiente: u32,
     pegado: Option<Pegado>,
     envios: Vec<Envio>,
+    /// Dónde empiezan sus cuatro números de objeto (0: en `GESTOR`, el 60).
+    base: u32,
     /// Cuentas, para el registro: pegados y copias servidas.
     pub pegados: u32,
     pub servidos: u32,
 }
 
 impl Portapapeles {
+    /// Con sus cuatro números de objeto desde `base` (y no desde el 60).
+    pub fn con_base(base: u32) -> Self {
+        Portapapeles { base, ..Default::default() }
+    }
+
+    /// El número de objeto de verdad de `GESTOR`, `DISPOSITIVO`... con la base de este portapapeles.
+    fn n(&self, objeto: u32) -> u32 {
+        if self.base == 0 { objeto } else { objeto - GESTOR + self.base }
+    }
+
     /// Enlaza los gestores (si el compositor los tiene) y pide los dispositivos del asiento `asiento`.
     pub fn enlazar(&mut self, e: &mut Escritor, globales: &[(u32, String, u32)], registro: u32, asiento: u32) -> bool {
         let g = |n: &str| globales.iter().find(|x| x.1 == n).map(|x| x.0);
         let Some(gd) = g("wl_data_device_manager") else { return false };
-        e.empezar(registro, wl_registry::req::BIND).uint(gd).texto(Some("wl_data_device_manager")).uint(3).uint(GESTOR).fin();
-        e.empezar(GESTOR, wl_data_device_manager::req::GET_DATA_DEVICE).uint(DISPOSITIVO).uint(asiento).fin();
+        e.empezar(registro, wl_registry::req::BIND).uint(gd).texto(Some("wl_data_device_manager")).uint(3).uint(self.n(GESTOR)).fin();
+        e.empezar(self.n(GESTOR), wl_data_device_manager::req::GET_DATA_DEVICE).uint(self.n(DISPOSITIVO)).uint(asiento).fin();
         if let Some(gp) = g("zwp_primary_selection_device_manager_v1") {
-            e.empezar(registro, wl_registry::req::BIND).uint(gp).texto(Some("zwp_primary_selection_device_manager_v1")).uint(1).uint(GESTOR_PRIMARIA).fin();
-            e.empezar(GESTOR_PRIMARIA, zwp_primary_selection_device_manager_v1::req::GET_DEVICE).uint(DISPOSITIVO_PRIMARIA).uint(asiento).fin();
+            e.empezar(registro, wl_registry::req::BIND).uint(gp).texto(Some("zwp_primary_selection_device_manager_v1")).uint(1).uint(self.n(GESTOR_PRIMARIA)).fin();
+            e.empezar(self.n(GESTOR_PRIMARIA), zwp_primary_selection_device_manager_v1::req::GET_DEVICE).uint(self.n(DISPOSITIVO_PRIMARIA)).uint(asiento).fin();
             self.primaria = true;
         }
         self.siguiente = PRIMERA_FUENTE;
@@ -93,6 +106,16 @@ impl Portapapeles {
         let texto = || -> String {
             let n = palabra(0) as usize;
             cuerpo.get(4..4 + n.saturating_sub(1)).and_then(|b| core::str::from_utf8(b).ok()).map(String::from).unwrap_or_default()
+        };
+        // Los dos dispositivos, a sus números de siempre para el `match` (y un objeto ajeno con esos números, a 0).
+        let o = if o == self.n(DISPOSITIVO) {
+            DISPOSITIVO
+        } else if o == self.n(DISPOSITIVO_PRIMARIA) {
+            DISPOSITIVO_PRIMARIA
+        } else if o == DISPOSITIVO || o == DISPOSITIVO_PRIMARIA {
+            0
+        } else {
+            o
         };
         match (o, orden) {
             (DISPOSITIVO, wl_data_device::ev::DATA_OFFER) | (DISPOSITIVO_PRIMARIA, zwp_primary_selection_device_v1::ev::DATA_OFFER) => {
@@ -170,17 +193,17 @@ impl Portapapeles {
         let id = self.siguiente;
         self.siguiente += 1;
         if primaria {
-            e.empezar(GESTOR_PRIMARIA, zwp_primary_selection_device_manager_v1::req::CREATE_SOURCE).uint(id).fin();
+            e.empezar(self.n(GESTOR_PRIMARIA), zwp_primary_selection_device_manager_v1::req::CREATE_SOURCE).uint(id).fin();
             for t in TIPOS {
                 e.empezar(id, zwp_primary_selection_source_v1::req::OFFER).texto(Some(t)).fin();
             }
-            e.empezar(DISPOSITIVO_PRIMARIA, zwp_primary_selection_device_v1::req::SET_SELECTION).uint(id).uint(serie).fin();
+            e.empezar(self.n(DISPOSITIVO_PRIMARIA), zwp_primary_selection_device_v1::req::SET_SELECTION).uint(id).uint(serie).fin();
         } else {
-            e.empezar(GESTOR, wl_data_device_manager::req::CREATE_DATA_SOURCE).uint(id).fin();
+            e.empezar(self.n(GESTOR), wl_data_device_manager::req::CREATE_DATA_SOURCE).uint(id).fin();
             for t in TIPOS {
                 e.empezar(id, wl_data_source::req::OFFER).texto(Some(t)).fin();
             }
-            e.empezar(DISPOSITIVO, wl_data_device::req::SET_SELECTION).uint(id).uint(serie).fin();
+            e.empezar(self.n(DISPOSITIVO), wl_data_device::req::SET_SELECTION).uint(id).uint(serie).fin();
         }
         // La de antes se destruye (ya no es la selección: el compositor le mandó `cancelled` o se lo mandará).
         if let Some((vieja, _)) = self.sel[k].fuente.replace((id, texto)) {

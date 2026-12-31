@@ -263,7 +263,7 @@ impl Vista {
             l.redondeado(ic, 20, t.contenedor_primario);
             pt.simbolos.centrado(l, ic, 22, vista::icono_flujo(f.dueno, &f.nombre), t.sobre_contenedor_primario);
             // Nombre y salida.
-            let nombre = pt.cortar(p::nombre_visible(&f.nombre), 15, 170);
+            let nombre = pt.cortar(kit::textos::nombre_de_sonido(&f.nombre), 15, 170);
             pt.negrita(l, r.x + 70, r.y + 32, &nombre, 15, t.sobre_superficie);
             let salida = e.nodo(f.destino).map(|s| s.nombre.as_str()).unwrap_or("sin salida");
             let chip = Rect::new(r.x + 70, r.y + 42, pt.ancho(salida, 12) + 34, 22);
@@ -301,7 +301,7 @@ impl Vista {
             l.redondeado(ic, 20, t.primario);
             let icono = if s.marcas & p::N_PRIVADA != 0 { simbolo::HEADPHONES_LLENO } else { simbolo::SPEAKER_LLENO };
             pt.simbolos.centrado(l, ic, 22, icono, t.sobre_primario);
-            pt.negrita(l, r.x + 70, r.y + 32, &s.nombre, 15, t.sobre_superficie);
+            pt.negrita(l, r.x + 70, r.y + 32, kit::textos::nombre_de_sonido(&s.nombre), 15, t.sobre_superficie);
             let detalle = if s.id == e.defecto { format!("Del sistema · {} cuadros", s.periodo) } else { String::from("Un clic la elige") };
             pt.texto(l, r.x + 70, r.y + 54, &detalle, 12, t.sobre_variante_superficie);
             self.zonas.push((Rect::new(r.x, r.y, 300, r.h), Accion::Defecto(s.id)));
@@ -347,7 +347,7 @@ impl Vista {
                 pt.simbolos.centrado(l, ic, 30, simbolo::MUSIC_NOTE_LLENO, t.sobre_primario);
                 let titulo = pt.cortar(&m.titulo, 18, wi - 330);
                 pt.negrita(l, r.x + 86, r.y + 44, &titulo, 18, t.sobre_superficie);
-                let artista = format!("{} · {}", m.artista, p::nombre_visible(&m.programa));
+                let artista = format!("{} · {}", m.artista, kit::textos::nombre_de_sonido(&m.programa));
                 pt.texto(l, r.x + 86, r.y + 68, &artista, 13, t.sobre_variante_superficie);
                 let estado = if m.estado == p::MED_SUENA { "Sonando" } else { "En pausa" };
                 pt.texto(l, r.x + 86, r.y + 92, estado, 12, t.primario);
@@ -812,7 +812,7 @@ fn principal() -> u64 {
         cuadros += 1;
         if cuadros == 45 {
             if let Some(es) = &v.estado {
-                let flujos: Vec<&str> = es.flujos().map(|n| p::nombre_visible(&n.nombre)).collect();
+                let flujos: Vec<&str> = es.flujos().map(|n| kit::textos::nombre_de_sonido(&n.nombre)).collect();
                 println!("  [mezclador] ventana Sonido en pantalla: {} flujos ({}), {} salidas, espectro de {} bandas", flujos.len(), flujos.join(", "), es.salidas().count(), es.bandas.len());
             }
         }

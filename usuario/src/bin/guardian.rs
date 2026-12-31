@@ -1461,6 +1461,8 @@ fn preguntar_dentro(programa: &str, pregunta: &Pregunta, memoria: &mut u32) -> u
         e.empezar(REGISTRO, wl_registry::req::BIND).uint(gt).texto(Some("dashos_tema_v1")).uint(1).uint(TEMA).fin();
     }
     e.empezar(ASIENTO, wl_seat::req::GET_KEYBOARD).uint(TECLADO).fin();
+    // Y el ratón (S0: todo se puede hacer con él; pruebas de uso, vuelta 26): un clic en una respuesta la da.
+    e.empezar(ASIENTO, wl_seat::req::GET_POINTER).uint(PUNTERO).fin();
     e.empezar(COMPOSITOR, wl_compositor::req::CREATE_SURFACE).uint(SUPERFICIE).fin();
     // Encima de todo (3), sin anclas (en el centro), con el teclado en exclusiva (1).
     e.empezar(CAPAS, zwlr_layer_shell_v1::req::GET_LAYER_SURFACE).uint(CAPA).uint(SUPERFICIE).uint(0).uint(3).texto(Some("guardian")).fin();
@@ -1474,6 +1476,8 @@ fn preguntar_dentro(programa: &str, pregunta: &Pregunta, memoria: &mut u32) -> u
     // guion-panel: si la ventana tiene el teclado, y se dice (tras "en pantalla", para que en la salida vaya siempre detrás
     // de la línea de su ventana): quien la conteste (el guion de las pruebas) espera a tenerlo, y no teclea en otra.
     let mut con_teclado = false;
+    // Dónde está el ratón en el diálogo (fuera, -1).
+    let (mut rx, mut ry) = (-1, -1);
     // Teclear una contraseña lleva más que una tecla: la de una tanda espera dos minutos.
     let fin = dashos::ahora_us() + if tanda { 120_000_000 } else { 30_000_000 };
     loop {
@@ -1546,6 +1550,22 @@ fn preguntar_dentro(programa: &str, pregunta: &Pregunta, memoria: &mut u32) -> u
                 con_teclado = true;
                 if vista.is_some() {
                     println!("  [guardian] ventana del sistema: tiene el teclado");
+                }
+            }
+            (PUNTERO, wl_pointer::ev::ENTER) => (rx, ry) = ((palabra(2) as i32) >> 8, (palabra(3) as i32) >> 8),
+            (PUNTERO, wl_pointer::ev::MOTION) => (rx, ry) = ((palabra(1) as i32) >> 8, (palabra(2) as i32) >> 8),
+            (PUNTERO, wl_pointer::ev::LEAVE) => (rx, ry) = (-1, -1),
+            // Un clic (el botón izquierdo, al pulsarlo) en una respuesta, la da; como las letras, no en el primer segundo
+            // (un clic que iba a otra ventana no contesta sin querer). En una tanda, no: lleva nombre y contraseña.
+            (PUNTERO, wl_pointer::ev::BUTTON) if palabra(2) == 0x110 && palabra(3) == 1 && !tanda => {
+                if !vista.is_some_and(|v| dashos::ahora_us() - v >= ESPERA_US) {
+                    println!("  [guardian] clic antes de tiempo: no cuenta");
+                    continue;
+                }
+                let sitios = sitios_respuestas(Rect::new(0, 0, ancho_d, alto_d), pregunta, &mut medio);
+                if let Some((r, _)) = respuestas(pregunta).iter().zip(sitios).find(|(_, s)| s.contiene(rx, ry)) {
+                    println!("  [guardian] clic en la respuesta {}", r.palabra);
+                    return r.da;
                 }
             }
             (TECLADO, wl_keyboard::ev::LEAVE) => {
@@ -1865,9 +1885,8 @@ fn pintar_pregunta(px: &mut [u32], ancho: i32, alto: i32, programa: &str, pregun
     // en el color primario). Si la tecla pide Mayúsculas, "Shift" ("Mayús" en castellano) va pequeño detrás de la palabra,
     // dentro del botón. Las mismas que mira el bucle de las teclas (`respuestas`).
     let fila = caja.y + caja.h - 24 - 40;
-    let mut derecha = caja.x + caja.w - 24;
     let mayus = tr(89, "Shift");
-    for r in respuestas(pregunta).iter().rev() {
+    for (r, rect) in respuestas(pregunta).iter().zip(sitios_respuestas(caja, pregunta, medio)) {
         let (con_letra, con_mayus) = match r.tecla {
             Pulsa::Letra { mayus } => (true, mayus),
             _ => (false, false),
@@ -1878,9 +1897,6 @@ fn pintar_pregunta(px: &mut [u32], ancho: i32, alto: i32, programa: &str, pregun
         let mp = medio.medir(&primera, 14);
         let mr = medio.medir(&resto, 14);
         let mm = medio.medir(mayus, 11);
-        let ancho_texto = mp.ancho + mr.ancho + if con_mayus { 6 + mm.ancho } else { 0 };
-        let ancho_resp = 24 + ancho_texto + 24;
-        let rect = Rect::new(derecha - ancho_resp, fila, ancho_resp, 40);
         l.redondeado(rect, 20, t.contenedor_primario);
         let x0 = rect.x + 24;
         // La línea base, la de siempre: la de la letra destacada (o la de la palabra, si no lleva letra).
@@ -1896,7 +1912,6 @@ fn pintar_pregunta(px: &mut [u32], ancho: i32, alto: i32, programa: &str, pregun
             let ym = fila + (40 - mm.alto()) / 2 + mm.sube;
             medio.dibujar(&mut l, x0 + mp.ancho + mr.ancho + 6, ym, mayus, 11, t.sobre_variante_superficie);
         }
-        derecha = rect.x - 8;
     }
 }
 
@@ -1910,6 +1925,30 @@ enum Pulsa {
 }
 
 /// Una respuesta de una pregunta: su palabra (del catálogo), cómo se pulsa y lo que contesta (`pf::RESPUESTA_*`).
+/// Dónde va cada respuesta de `pregunta` en el diálogo `caja`, en el orden de `respuestas`: abajo a la derecha (24 del
+/// borde), píldoras de 40 de alto, 8 entre una y otra, la última más a la derecha. Lo usan el pintado y el ratón.
+fn sitios_respuestas(caja: Rect, pregunta: &Pregunta, medio: &mut Fuente) -> alloc::vec::Vec<Rect> {
+    let fila = caja.y + caja.h - 24 - 40;
+    let mut derecha = caja.x + caja.w - 24;
+    let mayus = tr(89, "Shift");
+    let mut sitios = alloc::vec::Vec::new();
+    for r in respuestas(pregunta).iter().rev() {
+        let (con_letra, con_mayus) = match r.tecla {
+            Pulsa::Letra { mayus } => (true, mayus),
+            _ => (false, false),
+        };
+        let mut letras = r.palabra.chars();
+        let primera: String = if con_letra { letras.next().map(String::from).unwrap_or_default() } else { String::new() };
+        let resto: String = letras.collect();
+        let ancho_texto = medio.medir(&primera, 14).ancho + medio.medir(&resto, 14).ancho + if con_mayus { 6 + medio.medir(mayus, 11).ancho } else { 0 };
+        let ancho_resp = 24 + ancho_texto + 24;
+        sitios.push(Rect::new(derecha - ancho_resp, fila, ancho_resp, 40));
+        derecha -= ancho_resp + 8;
+    }
+    sitios.reverse();
+    sitios
+}
+
 /// S53 (decisión del usuario del 2026-12-10): la tecla de una letra es la primera de su palabra en el idioma de quien la
 /// lee: Mayús+Y "Yes", Mayús+A "Always", O "Only this time" y N "No" en inglés; Mayús+S "Sí" y "Siempre", E "Esta vez"
 /// y N "No" en castellano. El sí y el siempre piden Mayúsculas (una letra suelta, tecleando en otra ventana cuando sale
@@ -2101,6 +2140,8 @@ struct Pantalla {
     de_lista: bool,
     nombre: String,
     clave: String,
+    /// El ojo del campo: la contraseña en claro en vez de en puntos (lo pidió el usuario, 2026-12-12).
+    ver_clave: bool,
     /// Las cajas de recuperar (código, nueva, repítela) y del asistente (nombre, nombre completo, contraseña, repítela).
     cajas: [String; 4],
     foco: usize,
@@ -2129,6 +2170,8 @@ enum Pulsado {
     Fila(usize),
     Caja(usize),
     Tecla(u32),
+    /// El ojo del campo de la contraseña.
+    Ojo,
 }
 const ALTO_FILA: i32 = 56;
 
@@ -2144,6 +2187,7 @@ impl Pantalla {
             de_lista: false,
             nombre: String::new(),
             clave: String::new(),
+            ver_clave: false,
             cajas: Default::default(),
             foco: 0,
             aviso: None,
@@ -2247,6 +2291,9 @@ impl Pantalla {
         if self.de_fila() && lleno && boton_entrar(&bv::disponer(ancho, alto)).contiene(x, y) {
             return Some(Pulsado::Tecla(TECLA_INTRO));
         }
+        if self.de_fila() && self.modo == Modo::Clave && lleno && boton_ojo(&bv::disponer(ancho, alto)).contiene(x, y) {
+            return Some(Pulsado::Ojo);
+        }
         let arriba = Self::arriba(ancho, alto);
         match self.modo {
             Modo::Lista => {
@@ -2289,6 +2336,7 @@ impl Pantalla {
     /// A la lista (o a teclear el nombre, sin cuentas), con lo tecleado olvidado.
     fn a_la_lista(&mut self) {
         borrar(&mut self.clave);
+        self.ver_clave = false;
         self.nombre.clear();
         self.de_lista = false;
         self.modo = if self.cuentas.is_empty() { Modo::Nombre } else { Modo::Lista };
@@ -2645,6 +2693,12 @@ fn boton_entrar(d: &bv::Disposicion) -> Rect {
     Rect::new(d.campo.x + d.campo.w - 12 - 32, d.campo.y + (d.campo.h - 32) / 2, 32, 32)
 }
 
+/// El ojo, a la izquierda de la flecha: enseña u oculta la contraseña.
+fn boton_ojo(d: &bv::Disposicion) -> Rect {
+    let b = boton_entrar(d);
+    Rect::new(b.x - 4 - 32, b.y, 32, 32)
+}
+
 /// La zona de lo de en medio (lo que cambia al teclear), según el modo.
 fn zona_medio(p: &Pantalla, ancho: i32, alto: i32) -> Rect {
     if p.de_fila() {
@@ -2887,13 +2941,21 @@ fn pintar_fila(l: &mut Lienzo, d: &bv::Disposicion, p: &Pantalla, fuente: &mut F
     let simbolo = if clave { kit::iconos::simbolo::LOCK } else { kit::iconos::simbolo::MANAGE_ACCOUNTS };
     a.simbolos.centrado(l, icono, 20, simbolo, if fallo { t.sobre_superficie } else { t.sobre_contenedor_primario });
     let tx = icono.x + icono.w + 12;
-    let hueco = Rect::new(tx, campo.y, campo.x + campo.w - tx - 52, campo.h);
+    let hueco = Rect::new(tx, campo.y, campo.x + campo.w - tx - if clave { 88 } else { 52 }, campo.h);
     l.recortar(hueco);
     let vacio = if clave { p.clave.is_empty() } else { p.nombre.is_empty() };
     if vacio {
         let ph = if clave { tr(36, "Password…") } else { tr(37, "Your name…") };
         let m = fuente.medir(ph, 15);
         fuente.dibujar(l, tx, campo.y + (campo.h + m.sube - m.baja) / 2, ph, 15, t.contorno);
+    } else if clave && p.ver_clave {
+        // Con el ojo abierto, en claro: lo último que se tecleó, si no cabe todo.
+        let mut desde = 0;
+        while fuente.medir(&p.clave[desde..], 17).ancho > hueco.w - 4 && desde < p.clave.len() {
+            desde += p.clave[desde..].chars().next().map_or(1, |c| c.len_utf8());
+        }
+        let m = fuente.medir(&p.clave[desde..], 17);
+        fuente.dibujar(l, tx, campo.y + (campo.h + m.sube - m.baja) / 2, &p.clave[desde..], 17, t.sobre_superficie);
     } else if clave {
         // Un punto por letra (como el eco de contraseña de DMS), los últimos si no caben.
         let n = p.clave.chars().count() as i32;
@@ -2906,6 +2968,18 @@ fn pintar_fila(l: &mut Lienzo, d: &bv::Disposicion, p: &Pantalla, fuente: &mut F
         fuente.dibujar(l, tx, campo.y + (campo.h + m.sube - m.baja) / 2, &p.nombre, 17, t.sobre_superficie);
     }
     l.soltar_recorte();
+    if clave && !vacio {
+        // El ojo: un óvalo con su pupila; con la contraseña a la vista, la pupila llena.
+        let o = boton_ojo(d);
+        let ojo = Rect::new(o.x + 4, o.y + 10, o.w - 8, o.h - 20);
+        l.borde(ojo, ojo.h / 2, 2, t.sobre_superficie);
+        let pupila = Rect::new(o.x + o.w / 2 - 5, o.y + o.h / 2 - 5, 10, 10);
+        if p.ver_clave {
+            l.redondeado(pupila, 5, t.primario);
+        } else {
+            l.borde(pupila, 5, 2, t.sobre_superficie);
+        }
+    }
     if !vacio {
         let b = boton_entrar(d);
         l.redondeado(b, b.h / 2, t.contenedor_primario);
@@ -3283,6 +3357,11 @@ fn pantalla_dentro(usuaria: Option<&str>, memoria: &mut u32) -> Option<String> {
             let primera = entera;
             // Las zonas: entera, o lo de en medio (si cambió) y las de más (el reloj, el estado, los avisos).
             let mut zonas = core::mem::take(&mut extras);
+            // Sin contraseña (comprobada, mala, borrada o a otra persona), el ojo vuelve a cerrarse: la siguiente no
+            // sale a la vista sin pedirlo.
+            if p.clave.is_empty() {
+                p.ver_clave = false;
+            }
             if entera {
                 zonas = alloc::vec![Rect::new(0, 0, ancho, alto)];
             } else if repintar {
@@ -3321,6 +3400,9 @@ fn pantalla_dentro(usuaria: Option<&str>, memoria: &mut u32) -> Option<String> {
                 if p.modo == Modo::Lista {
                     println!("  [guardian] la lista en ({}, {}), filas de {}", ancho / 2, Pantalla::arriba(ancho, alto) + 40 + (ALTO_FILA - 8) / 2, ALTO_FILA);
                 }
+                // Para las pruebas del ojo: dónde está (solo se ve con algo tecleado en la contraseña).
+                let o = boton_ojo(&bv::disponer(ancho, alto));
+                println!("  [guardian] el ojo en ({}, {})", o.x + o.w / 2, o.y + o.h / 2);
             }
             (CERROJO, ext_session_lock_v1::ev::LOCKED) => println!("  [guardian] sesión bloqueada"),
             (TEMA, wayland::tablas::dashos_tema_v1::ev::TEMA) => {
@@ -3457,6 +3539,12 @@ fn pantalla_dentro(usuaria: Option<&str>, memoria: &mut u32) -> Option<String> {
                         inyectadas.push_back(TECLA_INTRO);
                     }
                     Some(Pulsado::Tecla(t)) => inyectadas.push_back(t),
+                    Some(Pulsado::Ojo) => {
+                        p.ver_clave = !p.ver_clave;
+                        repintar = true;
+                        // Solo si se ve o no; nunca lo tecleado.
+                        println!("  [guardian] el ojo: la contraseña {}", if p.ver_clave { "a la vista" } else { "en puntos" });
+                    }
                     None => {}
                 }
                 if let Some(q) = inyectadas.back() {

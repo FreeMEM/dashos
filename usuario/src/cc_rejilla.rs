@@ -70,7 +70,8 @@ pub const CATALOGO: &[Def] = &[
     d("despierto", "idleInhibitor", "Keep awake", Tipo::Mosaico, 4, false),
     d("bateria", "battery", "Battery", Tipo::Mosaico, 4, false),
     d("disco", "diskUsage", "Disk", Tipo::Mosaico, 4, false),
-    d("programas", "runningApps", "Running programs", Tipo::Mosaico, 4, false),
+    // Pruebas de uso, vuelta 22: no hacía nada; de momento abre Ajustes > Monitor del sistema.
+    d("programas", "runningApps", "Running programs", Tipo::Mosaico, 4, true),
     // Rama `fondos`: abre la herramienta de fondos (en DMS, el fondo va en el Dash; aquí, también en el centro de control).
     d("fondos", "wallpaper", "Wallpapers", Tipo::Accion, 1, true),
 ];

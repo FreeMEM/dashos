@@ -1529,6 +1529,19 @@ impl App {
         self.c.mandar(&e);
     }
 
+    /// Sin volúmenes (al arrancar, `sesiones` aún no tenía su tabla de nombres), la pide otra vez. Devuelve si cambió.
+    /// Sin esto el panel de los discos se quedaba vacío para siempre (pruebas de uso, vuelta 19).
+    fn pedir_volumenes(&mut self) -> bool {
+        // Como mucho 24 veces (dos minutos, una cada `CADA_MEDIR_US`): si la tabla no trae ninguno, no se insiste.
+        static VECES: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+        if !self.esc.volumenes.is_empty() || VECES.fetch_add(1, core::sync::atomic::Ordering::Relaxed) >= 24 {
+            return false;
+        }
+        let tabla = dashos::asignaciones::pedir_tabla(SESIONES);
+        self.esc.volumenes = volumenes_de_la_tabla(tabla.as_ref());
+        !self.esc.volumenes.is_empty()
+    }
+
     /// Mira si la sesión de Ana está abierta: con ella, `Home:` y `RAM:` entran en el panel (y salen sin ella).
     fn mirar_home(&mut self) {
         let abierta = sesion_abierta(&mut self.c);
@@ -2593,7 +2606,12 @@ fn principal() -> u64 {
             mirar = dashos::ahora_us() + CADA_ACTIVA_US;
         }
         if dashos::ahora_us() >= medir {
+            let nuevos = app.pedir_volumenes();
             app.medir_volumenes();
+            if nuevos {
+                app.poner_volumenes();
+                app.pintar_escritorio();
+            }
             if poner_idioma() {
                 println!("  [workbench] idioma de quien está delante: {}", IDIOMA_DELANTE.idioma());
                 app.poner_volumenes();

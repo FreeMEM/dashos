@@ -990,6 +990,13 @@ fn normalizar(b: &mut Barra, avisos: &mut Vec<String>) {
 
 /// Ajustes > Barra: aplica lo pedido por el editor (`barra_editor`) a la configuración (la barra `k`; `monitores`, los que hay, para ir de uno a otro). Lo que pasó,
 /// para la consola, o `None` si no se entiende.
+impl Config {
+    /// S51: si el escritorio va con el estilo KDE (la primera barra abajo y el menú por secciones).
+    pub fn estilo_kde(&self) -> bool {
+        self.menu_secciones && self.barras.first().is_some_and(|b| b.posicion == Posicion::Abajo)
+    }
+}
+
 pub fn aplicar_pedido(c: &mut Config, k: &mut usize, pedido: &str, monitores: &[String]) -> Option<String> {
     let p: Vec<&str> = pedido.split(' ').collect();
     let num = |i: usize| p.get(i).and_then(|x| x.parse::<usize>().ok());
@@ -1020,6 +1027,17 @@ pub fn aplicar_pedido(c: &mut Config, k: &mut usize, pedido: &str, monitores: &[
         "global" if p.get(1) == Some(&"radios") => {
             c.radios = if c.radios >= 100 { 0 } else { c.radios + 10 - c.radios % 10 };
             Some(format!("radios: {}", c.radios))
+        }
+        // S51: el estilo del escritorio, de una vez (pruebas de uso, vuelta 25: el usuario buscaba "la barra tipo KDE").
+        // KDE: la primera barra abajo, con esquinas rectas, y el menú por secciones; DashOS: arriba, redondeada y el
+        // menú en el centro. El dock (apagado con KDE: iría encima de la barra) lo pone Ajustes, que es su dueño.
+        "global" if p.get(1) == Some(&"estilo") => {
+            let kde = !c.estilo_kde();
+            let b = c.barras.first_mut()?;
+            b.posicion = if kde { Posicion::Abajo } else { Posicion::Arriba };
+            b.esquinas_rectas = kde;
+            c.menu_secciones = kde;
+            Some(format!("estilo: {}", if kde { "KDE" } else { "DashOS" }))
         }
         "global" if p.get(1) == Some(&"menu") => {
             c.menu_secciones = !c.menu_secciones;
@@ -1697,6 +1715,11 @@ mod pruebas {
         let mut k = 0;
         assert_eq!(aplicar_pedido(&mut c, &mut k, "global menu", &[]).as_deref(), Some("menú: en el centro"));
         assert!(!c.menu_secciones);
+        // El estilo KDE, de una vez, y de vuelta al de DashOS.
+        assert_eq!(aplicar_pedido(&mut c, &mut k, "global estilo", &[]).as_deref(), Some("estilo: KDE"));
+        assert!(c.estilo_kde() && c.barras[0].esquinas_rectas);
+        assert_eq!(aplicar_pedido(&mut c, &mut k, "global estilo", &[]).as_deref(), Some("estilo: DashOS"));
+        assert!(!c.estilo_kde() && !c.menu_secciones && c.barras[0].posicion == Posicion::Arriba);
         let (_, avisos) = Config::leer(b"menu = abajo\n");
         assert_eq!(avisos.len(), 1);
     }

@@ -63,7 +63,7 @@ dashos::monton!();
 
 const COMPOSITOR: u32 = 3;
 const TITULO: &str = "Hangar";
-const ANCHO: i32 = 920;
+const ANCHO: i32 = 1080;
 const ALTO: i32 = 700;
 const MAX_ANCHO: i32 = 3840;
 const MAX_ALTO: i32 = 2160;
@@ -623,7 +623,7 @@ fn interfaz() -> (Interfaz, Objetos) {
         (atr::ELASTICO, Valor::Bool(true)),
         (atr::VACIA, Valor::Texto(tr(2109, "Reading the repositories…").into())),
     ]);
-    let nombre = a.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(1))]);
+    let nombre = a.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(1)), (atr::PARTIR, Valor::Bool(true))]);
     let corto = a.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::PARTIR, Valor::Bool(true))]);
     let datos = a.crear(Texto, &[(atr::TEXTO, Valor::Texto(String::new())), (atr::ESTILO, Valor::Int(2)), (atr::PARTIR, Valor::Bool(true))]);
     let donde = a.crear(Ciclo, &[
@@ -644,7 +644,9 @@ fn interfaz() -> (Interfaz, Objetos) {
         Hijo::Fila(alloc::vec![
             Hijo::Obj(lista),
             Hijo::Espacio(8),
-            Hijo::Columna(alloc::vec![
+            // La ficha, al menos tan ancha como su desplegable "Where" (que se oculta en lo de Linux y Amiga): la lista
+            // no cambia de ancho al elegir otra cosa.
+            Hijo::Minimo(donde, alloc::boxed::Box::new(Hijo::Columna(alloc::vec![
                 Hijo::Obj(nombre),
                 Hijo::Obj(corto),
                 Hijo::Obj(datos),
@@ -652,7 +654,7 @@ fn interfaz() -> (Interfaz, Objetos) {
                 Hijo::Obj(donde),
                 Hijo::Fila(alloc::vec![Hijo::Obj(instalar), Hijo::Obj(quitar), Hijo::Obj(actualizar)]),
                 Hijo::Obj(todo),
-            ]),
+            ]))),
         ]),
         Hijo::Obj(estado),
         Hijo::Obj(registro),

@@ -679,7 +679,7 @@ fn principal() -> u64 {
                     continue;
                 }
                 periodo.resize(cuadros as usize, [0; 2]);
-                let Some(s) = nueva_salida(&mut sv.g, "Altavoces", ranuras, cuadros) else {
+                let Some(s) = nueva_salida(&mut sv.g, "Speakers", ranuras, cuadros) else {
                     println!("  [sonido] sin sitio en el grafo para la salida");
                     continue;
                 };
@@ -693,7 +693,7 @@ fn principal() -> u64 {
                     sv.conectar_a_defecto(id);
                 }
                 println!("  [sonido] salida por {}: {} ranuras de {} cuadros a 48 kHz", nombre, ranuras, cuadros);
-                println!("  [sonido] el grafo: flujos -> mezcla -> eq -> espacial -> limitador -> Altavoces, en cuantos de {}", sv.g.cuanto());
+                println!("  [sonido] el grafo: flujos -> mezcla -> eq -> espacial -> limitador -> Speakers, en cuantos de {}", sv.g.cuanto());
                 // La primera salida, al arrancar, no suena "conectar": eso es para lo que se enchufa después.
             }
             // Solo el controlador marca el ritmo de la mezcla (S8).

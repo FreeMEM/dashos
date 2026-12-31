@@ -24,6 +24,41 @@ pub fn tr(numero: u32, respaldo: &'static str) -> &'static str {
     TEXTOS.texto(numero, respaldo)
 }
 
+/// Cómo se ve un programa o una salida del servicio de sonido, en el idioma de quien está delante: los de serie del
+/// sistema, traducidos; los demás, tal cual (pruebas de uso, vuelta 19: el panel decía "Caja Linux" y "Altavoces" con el
+/// sistema en inglés).
+pub fn nombre_de_sonido(nombre: &str) -> &str {
+    match nombre {
+        "caja-amiga" => tr(95, "Amiga box"),
+        "caja-linux" => tr(96, "Linux box"),
+        "sistema" => tr(98, "System sounds"),
+        "Speakers" => tr(99, "Speakers"),
+        "tono-a" => "Tone A",
+        "tono-b" => "Tone B",
+        "melodia" => "Melody",
+        "paula-prueba" => "Paula",
+        _ => nombre,
+    }
+}
+
+/// Cómo se ve un programa del sistema, en el idioma de quien está delante (pruebas de uso, vuelta 21: el Monitor del
+/// sistema decía "centro", "fondo" y "explorador"). Los que no son de serie, como en `nombre_de_sonido`.
+pub fn nombre_de_programa(nombre: &str) -> &str {
+    match nombre {
+        "centro" => tr(100, "Settings"),
+        "explorador" => tr(101, "Files"),
+        "fondo" => tr(102, "Desktop wallpaper"),
+        "wallpapers" => tr(103, "Wallpapers"),
+        "barra" => tr(104, "Bar"),
+        "panel" => tr(105, "Control center"),
+        "selector" => tr(106, "File chooser"),
+        "imagen" => tr(107, "Disk image"),
+        "dock" => "Dock",
+        "workbench" => "Workbench",
+        _ => nombre_de_sonido(nombre),
+    }
+}
+
 /// El separador decimal del idioma de quien está delante: "." en inglés, "," en castellano (pruebas de uso,
 /// 2026-12-11: el monitor ponía "12,3 %" con el sistema en inglés).
 pub fn decimal() -> &'static str {
