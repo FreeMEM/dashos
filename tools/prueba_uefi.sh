@@ -75,7 +75,7 @@ QEMU=$!
 export REINICIO_SENAL="${REINICIO:+$SALIDA.reiniciar}"
 if [ -n "${TECLAS:-}" ]; then
     ESPERADOS_GUION="$ESPERADOS" python3 -I - "$MONITOR" "$SEGUNDOS" "$SALIDA" "${CAPTURA_PREGUNTA:-}" "${DIAG_REGISTROS:-}" "${CAPTURA_SELECTOR:-}" "${CAPTURA_CENTRO:-}" <<'PY' >/dev/null 2>"${GUION_ERRORES:-/dev/null}" &
-import os, socket, sys, time
+import os, shutil, socket, sys, time
 ruta, total, serie, captura_pregunta, diag_registros, captura_selector, captura_centro = sys.argv[1], float(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6], sys.argv[7]
 diag_hecho = False
 
@@ -382,6 +382,13 @@ while time.time() - inicio < total:
     try:
         contestando = False
         texto = open(serie, errors="replace").read()
+        # Con DISCO_MAL=origen:copia: si el comprobador ve mal la foto (A15), una copia del disco como está en ese momento,
+        # con la máquina parada; al acabar la vuelta ya se habría reescrito lo que estaba mal.
+        if os.environ.get("DISCO_MAL") and "[comprobador] A15 la foto: MAL" in texto:
+            origen, copia = os.environ.pop("DISCO_MAL").split(":")
+            mandar("stop")
+            shutil.copyfile(origen, copia)
+            mandar("cont")
         # Con ESTADO_GUION=fichero: el estado del guion cada 2 s (para ver en qué paso se queda).
         if os.environ.get("ESTADO_GUION") and time.time() - globals().get("estado_dicho", 0) > 2:
             estado_dicho = time.time()
