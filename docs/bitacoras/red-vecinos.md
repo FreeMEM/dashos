@@ -59,3 +59,16 @@ Arranques enteros del commit que solo mete la copia (`8c938b2c`), 2026-12-31:
   va por la cola del servicio y las muestras por memoria compartida, y a veces las muestras se mezclan antes. Se arregla aparte.
 - La primera vez, con el PC muy cargado (carga 56), fallaron los dos por plazos: comprobar el disco pasó de 10 s y el guion del Shell,
   de 240 s. Repetidos con carga 5, no.
+
+### La batería entera con el cambio
+
+Sobre `1ce7346a`, con `pedir-sitio` y Titán dentro, 2026-12-31, el PC tranquilo (carga media 6, máxima 11):
+
+- ARM: pasa entero, sin ningún MAL.
+- PC: la primera vez falla una línea que no es de la red; repetido solo ese arranque, pasa entero, sin ningún MAL. La barra pidió
+  apuntarse a los avisos sin esperar sitio en la cola (`usuario/src/avisos_vista.rs`), justo mientras `avisador` la llenaba a
+  propósito. Ya está en main; se arregla aparte.
+- `red-prueba`, con dos equipos apagados insistiendo: el nuevo contesta en 1 ms como mucho, en PC y en ARM.
+- Disco lento, NVMe en ARM y los 22 paquetes del PC: bien. SATA pasa, con las cuatro líneas MAL de main.
+
+Sin probar: en la Pi 5, y con más de dos equipos apagados dentro de DashOS (con 31, solo en el PC, en `vecinos.rs`).
