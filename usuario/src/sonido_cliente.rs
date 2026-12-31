@@ -23,6 +23,19 @@ pub const I32: u32 = 1;
 pub const F32: u32 = 2;
 pub const DATOS: usize = 64;
 
+/// Como `dashos::canal_pedir`: con la cola del servicio llena, espera sitio, dos segundos como mucho. Va aquí, y no con ella, porque
+/// kit-c también se compila en el PC dentro de Dash, con un `dashos` imitado que solo tiene `canal_escribir`.
+pub fn pedir(llave: u32, datos: &[u8], llaves: &[u32]) -> i64 {
+    let fin = dashos::ahora_us() + 2_000_000;
+    loop {
+        let e = dashos::canal_escribir(llave, datos, llaves);
+        if e != dashos::E_LIMITE || dashos::ahora_us() >= fin {
+            return e;
+        }
+        dashos::dormir_us(1_000);
+    }
+}
+
 pub struct Flujo {
     canal: u32,
     aviso: u32,
@@ -83,7 +96,7 @@ fn abrir_con(canal: u32, muestra: u32, canales: u32, frecuencia: u32, va: usize,
     let bytes = unsafe { core::slice::from_raw_parts(peticion.as_ptr() as *const u8, largo) };
     // Una copia de la memoria: la proyección de aquí sigue con la llave propia.
     let copia = dashos::llave_duplicar(m, dashos::LEER | dashos::ESCRIBIR | dashos::TRANSFERIR, 0);
-    if copia <= 0 || dashos::canal_escribir(canal, bytes, &[copia as u32, suyo]) != 0 {
+    if copia <= 0 || pedir(canal, bytes, &[copia as u32, suyo]) != 0 {
         // Sin dejar nada: quien llama puede volver a intentarlo en la misma dirección.
         for ll in [copia.max(0) as u32, ordenes, suyo, aviso] {
             if ll != 0 {
@@ -169,7 +182,7 @@ impl Flujo {
         b[28..28 + lt].copy_from_slice(&titulo.as_bytes()[..lt]);
         b[28 + lt..28 + lt + la].copy_from_slice(&artista.as_bytes()[..la]);
         let ll: &[u32] = if self.ordenes != 0 { &[self.ordenes] } else { &[] };
-        if dashos::canal_escribir(self.canal, &b[..28 + lt + la], ll) == 0 {
+        if pedir(self.canal, &b[..28 + lt + la], ll) == 0 {
             self.ordenes = 0;
         }
     }
@@ -178,7 +191,7 @@ impl Flujo {
         let p: [u32; 4] = [VOLUMEN, izquierdo.to_bits(), derecho.to_bits(), self.indice.unwrap_or(0)];
         let largo = if self.indice.is_some() { 16 } else { 12 };
         let bytes = unsafe { core::slice::from_raw_parts(p.as_ptr() as *const u8, largo) };
-        dashos::canal_escribir(self.canal, bytes, &[]);
+        pedir(self.canal, bytes, &[]);
     }
 
     /// Cierra el flujo: el servicio suena lo que quede en el anillo y lo quita.
@@ -190,7 +203,7 @@ impl Flujo {
         let p = [CERRAR, self.indice.unwrap_or(0)];
         let largo = if self.indice.is_some() { 8 } else { 4 };
         let bytes = unsafe { core::slice::from_raw_parts(p.as_ptr() as *const u8, largo) };
-        dashos::canal_escribir(self.canal, bytes, &[]);
+        pedir(self.canal, bytes, &[]);
     }
 
     /// Los bytes que ha leído ya el servicio, desde el principio (la cola del anillo; da la vuelta en 32 bits).

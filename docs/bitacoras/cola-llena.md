@@ -39,6 +39,13 @@ el número pasaba a ser de otra cosa: al reintentar se habría mandado la llave 
 si la llave salió (`TablaLlaves::apartar`), también al crear un proceso. Medido con dos hilos cogiendo números medio segundo:
 antes, 829 y 1.015 llaves perdidas de unas 30.000; con el arreglo, ninguna de 137.000.
 
+**Lo mismo con `sonido`.** Quien pedía algo al servicio de sonido tampoco esperaba sitio. En un arranque entero, el tono de 600 Hz
+sonó a 0,4 en vez de a 0,2: `tono-b` pide la mitad de volumen nada más abrir su flujo, la cola estaba llena y la petición se perdió
+(E_LIMITE, sin mirarlo). Otras veces no salía la de abrir, y el programa no sonaba. Ahora esperan sitio los programas
+(`sonido_cliente::pedir`), la barra, el dock, `guardian` y la ventana "Sonido". `sonido_cliente` lleva su propia espera porque
+también lo compila Dash en el PC, con un `dashos` que no tiene `canal_pedir`. `tono-b` llena ahora la cola a propósito antes de
+pedir el volumen: sin el arreglo, el tono suena a 0,4 siempre (3 de 3 vueltas en que se abrió); con él, a 0,2 en 12 de 12.
+
 ## La prueba
 
 `cola-llena` (en las imágenes de prueba): 24 clientes, con el código de verdad de `sesiones`, piden a la vez a un servicio de

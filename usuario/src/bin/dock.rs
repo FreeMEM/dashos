@@ -1887,7 +1887,7 @@ fn principal() -> u64 {
         dashos::cerrar(lectura);
         let ok = (m as i32) > 0 && dashos::memoria_proyectar(m, VA_SONIDO, true) == 0;
         let copia = if ok { dashos::llave_duplicar(m, dashos::LEER | dashos::ESCRIBIR | dashos::TRANSFERIR, 0) } else { -1 };
-        ok && copia > 0 && dashos::canal_escribir(l, &dashos::protocolo::sonido::SUSCRIBIR.to_le_bytes(), &[copia as u32, extremo]) == 0
+        ok && copia > 0 && dashos::canal_pedir(l, &dashos::protocolo::sonido::SUSCRIBIR.to_le_bytes(), &[copia as u32, extremo]) == 0
     });
     let mut sonido_palabras = alloc::vec![0u32; if sonido_visto { dashos::protocolo::sonido::TAM_ESTADO / 4 } else { 0 }];
     let Some((mut c, puerta)) = Cliente::conectar_con_puerta(MARCA_TIMBRE) else {

@@ -2612,7 +2612,7 @@ fn sonido_llave() -> u32 {
         return 0;
     }
     let copia = dashos::llave_duplicar(m, dashos::LEER | dashos::ESCRIBIR | dashos::TRANSFERIR, 0);
-    if copia <= 0 || dashos::canal_escribir(ll[0], &dashos::protocolo::sonido::SUSCRIBIR.to_le_bytes(), &[copia as u32, ext]) != 0 {
+    if copia <= 0 || dashos::canal_pedir(ll[0], &dashos::protocolo::sonido::SUSCRIBIR.to_le_bytes(), &[copia as u32, ext]) != 0 {
         return 0;
     }
     SONIDO_LLAVE.store(ll[0], Ordering::Relaxed);
@@ -3515,7 +3515,7 @@ fn pantalla_dentro(usuaria: Option<&str>, memoria: &mut u32) -> Option<String> {
                     use dashos::protocolo::sonido as sp;
                     let orden = [sp::ORDEN_ANTERIOR, sp::ORDEN_REPRODUCIR_PAUSAR, sp::ORDEN_SIGUIENTE][n as usize - 1];
                     let b: alloc::vec::Vec<u8> = [sp::MEDIOS_ORDEN, id, orden].iter().flat_map(|w| w.to_le_bytes()).collect();
-                    dashos::canal_escribir(sonido_llave(), &b, &[]);
+                    dashos::canal_pedir(sonido_llave(), &b, &[]);
                     println!("  [guardian] lo que suena: botón {}", n);
                     if n == 2 {
                         alrededor.medio = Some((id, texto, !suena));
