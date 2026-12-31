@@ -49,6 +49,18 @@ Qué lleva la copia, su suma y cómo quitarla cuando lo arreglen ellos: `third_p
 La primera versión de `red-prueba` esperaba 0,3 s antes de conectar, y sin el cambio pasó una vuelta de cuatro: a los que insisten aún no
 les había tocado preguntar. Ahora espera 2 s.
 
+### El router, que caduca cada minuto
+
+smoltcp olvida la dirección de cada vecino a los 60 s si no le llega nada de esa misma dirección. La del router caduca aunque no pare
+de haber tráfico por él, porque lo que llega trae la dirección del equipo de fuera. Es otro fallo conocido:
+https://github.com/smoltcp-rs/smoltcp/issues/1282. En `vecinos.rs`, dos pruebas más (2027-01-01):
+
+- **Con alguien insistiendo a un equipo apagado, al caducar el router.** Sin nuestro cambio no se vuelve a preguntar por él y no se
+  llama a nadie de fuera: todo el mundo sin Internet, a la vez. Con el cambio, se le llama en menos de 100 ms.
+- **Con tráfico seguido y nadie insistiendo.** Dos minutos mandando y recibiendo cada 10 ms: se pregunta por el router a los 0, 60 y
+  120 s, y el parón más largo es de 20 ms, con 10 ms de cada paso. Es lo que tarda el router en contestar. No se pierde ningún
+  datagrama y sale igual con el cambio y sin él. Si se perdiera esa pregunta o su respuesta, serían 1 s. No hace falta arreglarlo.
+
 ### La copia sin tocar da lo mismo que la publicada
 
 Arranques enteros del commit que solo mete la copia (`8c938b2c`), 2026-12-31:

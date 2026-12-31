@@ -1,0 +1,2 @@
+# Lo que compila `cargo test` aquí (kernel/Makefile, `prueba`).
+/target

@@ -17,12 +17,19 @@ nadie hasta que una caduca: no crece, y no salen más de 64 preguntas por segund
 - `src/iface/neighbor.rs`: `Cache::asked` en vez de `silent_until`, `lookup`, `limit_rate`, y dos pruebas.
 - `src/iface/interface/mod.rs`: la llamada a `limit_rate` dice por quién se ha preguntado.
 - `tests/vecinos.rs`: la prueba, con su entrada en `Cargo.toml` y un `Cargo.lock` para que use siempre las mismas bibliotecas.
+- `.gitignore`: nuestro, por lo que compilan las pruebas.
 
 Para comprobar que lo demás es lo publicado: bajar el paquete, mirar su suma, abrirlo y `diff -r` con esta carpeta.
 
 ## Quitarlo cuando lo arreglen ellos
 
-1. Mirar que su versión nueva ya no calla para todos, y que `tests/vecinos.rs` pasa con ella.
+Ya lo conocen (visto el 2027-01-01): el fallo es https://github.com/smoltcp-rs/smoltcp/issues/1209 y el arreglo, sin unir todavía,
+https://github.com/smoltcp-rs/smoltcp/pull/1246. No es igual que el nuestro: el suyo solo recuerda la última dirección por la que se
+preguntó, y el nuestro, las 64 últimas. Con el suyo, quien mande paquetes desde muchas direcciones inventadas nos hace llenar la red de
+preguntas: probado ese día, `direcciones_inventadas_no_llenan_la_red` falla (1.000 preguntas en un segundo) y las otras cinco pasan.
+Antes de cambiar, esa tiene que pasar con su versión.
+
+1. Mirar que su versión nueva ya no calla para todos, y que `tests/vecinos.rs` pasa entera con ella.
 2. En `usuario/Cargo.toml`, quitar el `[patch.crates-io]` y poner la versión nueva en `smoltcp`.
 3. `cargo update -p smoltcp` en `usuario/`, y borrar esta carpeta y su línea en `kernel/Makefile`.
 4. Pasar la prueba de red: `red-prueba` lo comprueba también dentro de DashOS.
