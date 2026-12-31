@@ -79,7 +79,7 @@ impl Prestados {
         p[0..4].copy_from_slice(&PRESTAR.to_le_bytes());
         p[4..8].copy_from_slice(&asa.to_le_bytes());
         p[8..16].copy_from_slice(&desde.to_le_bytes());
-        if crate::canal_escribir(peticion, &p, &[]) != 0 {
+        if crate::canal_pedir(peticion, &p, &[]) != 0 {
             return false;
         }
         self.viajes += 1;
