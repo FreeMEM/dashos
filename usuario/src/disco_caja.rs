@@ -55,7 +55,7 @@ impl DiscoNvme {
         if copia <= 0 {
             return None;
         }
-        if dashos::canal_escribir(self.canal, &p, &[copia as u32]) != 0 {
+        if dashos::canal_pedir(self.canal, &p, &[copia as u32]) != 0 {
             dashos::cerrar(copia as u32);
             return None;
         }

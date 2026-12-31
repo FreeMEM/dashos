@@ -15,10 +15,12 @@ Salió en un arranque completo de PC. Con el código de `main` pasaba en 6 de 70
 mucho. Es lo que ya hacían, cada uno con su bucle, las órdenes del Shell, la caja Amiga y la red. La usan todos los
 clientes de `archivos` y de `imagen`, y los que abren el disco (`archivos` y `comprobador`).
 
+La caja Linux, con el disco, igual (`disco_caja.rs`): a ella la cola llena le salía como un error de su disco.
+
 También las altas y bajas que `sesiones` manda a `archivos`: con la cola llena se perdían sin decir nada.
 
 **Que no se esperen dos entre sí.** Se espera solo hacia abajo: los programas a `imagen` y a `archivos`;
-`sesiones`, `imagen` y `comprobador` a `archivos`; `archivos` y `comprobador` al disco. Los servicios siguen contestando y avisando
+`sesiones`, `imagen` y `comprobador` a `archivos`; `archivos`, `comprobador` y la caja Linux al disco. Los servicios siguen contestando y avisando
 con `canal_escribir`, que no espera nunca. Mirado envío por envío el 2026-12-31.
 
 ## La prueba
