@@ -136,6 +136,9 @@ struct Disco {
     fin_lectura: u64,
     /// La ventana del disco tiene sitio para las dos mitades (128 KB o más).
     dos_mitades: bool,
+    /// Una espera del anillo falló: no se sabe qué sigue en vuelo, y el disco puede leer o escribir en la ventana en
+    /// cualquier momento. Desde entonces no se manda nada más por él: todo da EIO.
+    anillo_perdido: bool,
 }
 
 /// Bloques en memoria (paso F de docs/MULTITAREA_LOOP.md): sin ella, cada bloque que mira RedoxFS (el árbol de un
@@ -253,6 +256,9 @@ impl Disco {
     /// de cada una, en `fuera`.
     fn recoger(&mut self, cuantas: u32, fuera: &mut Vec<(u32, i32)>) -> Result<()> {
         use core::sync::atomic::{Ordering::*, fence};
+        if self.anillo_perdido {
+            return Err(Error::new(EIO));
+        }
         let (lectura, sq, mut cq) = self.anillo.unwrap();
         let palabra = |off: usize| unsafe { &*((VA_ANILLO + off) as *const core::sync::atomic::AtomicU32) };
         let mut buf = [0u8; 8];
@@ -264,6 +270,8 @@ impl Disco {
                 break;
             }
             if dashos::canal_leer(lectura, &mut buf, &mut ll).0 < 0 {
+                self.anillo_perdido = true;
+                println!("  [archivos] el anillo del disco no contesta: no se usa más");
                 return Err(Error::new(EIO));
             }
         }
@@ -278,20 +286,25 @@ impl Disco {
     }
 
     /// Recoge la lectura anticipada que vaya por delante, si la hay: su (bloque, desde dónde, bytes) si leyó bien y
-    /// aún vale.
+    /// aún vale. Si no se puede recoger, sigue apuntada: puede seguir en vuelo.
     fn recoger_adelanto(&mut self) -> Result<Option<(u64, usize, usize)>> {
-        let Some((bloque, off, largo, viejo)) = self.adelanto.take() else { return Ok(None) };
+        let Some((bloque, off, largo, viejo)) = self.adelanto else { return Ok(None) };
         let mut t = Vec::new();
         self.recoger(1, &mut t)?;
+        self.adelanto = None;
         Ok((t[0].1 == 0 && !viejo).then_some((bloque, off, largo)))
     }
 
     /// Manda por el anillo los tramos (orden escribir o descartar, bloque, desde dónde en la ventana, bytes) y, si
     /// `vaciar`, un vaciado detrás: el servicio los hace por orden, uno tras otro. Un aviso y una espera para todos. Un
-    /// descarte que falla no cuenta como error: es un aviso. Antes, recoge la lectura anticipada (A14): la ventana
-    /// es de los dos.
+    /// descarte que falla no cuenta como error: es un aviso. La lectura anticipada (A14) la recoge antes quien llama:
+    /// la ventana es de los dos, y aquí lo que se va a escribir ya está copiado en ella. Con una en vuelo (o con el
+    /// anillo perdido) no se escribe nada: EIO.
     fn por_anillo(&mut self, tramos: &[(u32, u64, usize, usize)], vaciar: bool) -> Result<()> {
-        self.recoger_adelanto()?;
+        if self.adelanto.is_some() || self.anillo_perdido {
+            println!("  [archivos] no se escribe en el disco: {}", if self.anillo_perdido { "el anillo se perdió" } else { "hay una lectura en vuelo en la ventana" });
+            return Err(Error::new(EIO));
+        }
         let mut entradas: Vec<(u32, u64, usize, usize)> = tramos.to_vec();
         if vaciar {
             entradas.push((DISCO_VACIAR, 0, 0, 0));
@@ -308,6 +321,9 @@ impl Disco {
     /// (empieza donde acabó la anterior) y son datos de un fichero, deja pedido el tramo siguiente en la otra mitad de
     /// la ventana: el disco lo lee mientras RedoxFS mira este.
     fn leer_tramo_anillo(&mut self, bloque: u64, destino: &mut [u8]) -> Result<()> {
+        if self.anillo_perdido {
+            return Err(Error::new(EIO));
+        }
         let n = destino.len();
         let bloques = (n as u64) / BLOCK_SIZE;
         let seguido = self.fin_lectura == bloque;
@@ -355,7 +371,7 @@ impl Disco {
 
     fn abrir() -> core::result::Result<Self, &'static str> {
         let (lectura, vuelta) = dashos::canal_crear();
-        let mut d = Self { lectura, vuelta, tam_sector: 0, sectores: 0, cache: Cache { bloques: BTreeMap::new(), reloj: 0, sucios: alloc::collections::BTreeSet::new() }, de_memoria: false, anillo: None, llenando: false, datos: false, por_descartar: Vec::new(), adelanto: None, fin_lectura: u64::MAX, dos_mitades: false };
+        let mut d = Self { lectura, vuelta, tam_sector: 0, sectores: 0, cache: Cache { bloques: BTreeMap::new(), reloj: 0, sucios: alloc::collections::BTreeSet::new() }, de_memoria: false, anillo: None, llenando: false, datos: false, por_descartar: Vec::new(), adelanto: None, fin_lectura: u64::MAX, dos_mitades: false, anillo_perdido: false };
         let Some((0, r, Some(v))) = d.pedir(DISCO_ABRIR, 0, 0) else { return Err("no se abre el disco") };
         if dashos::memoria_proyectar(v, VA_DISCO, true) != 0 {
             return Err("no se proyecta la ventana del disco");
@@ -501,6 +517,14 @@ impl Disk for Disco {
         }
         if self.anillo.is_some() {
             let t0 = reloj();
+            // La lectura anticipada que vaya por delante (A14), recogida antes de copiar nada: el disco la deja en esta
+            // misma ventana. Recogida después de copiar, si el disco iba lento caía encima de lo copiado y se escribían
+            // en su sitio datos de otro fichero; en la caché seguía lo bueno, así que nadie lo notaba hasta releerlo
+            // ("[comprobador] la foto: node 207 unreadable"; docs/bitacoras/guardado-pisado.md).
+            if let Err(e) = self.recoger_adelanto() {
+                self.cache.sucios.extend(sucios);
+                return Err(e);
+            }
             let mut i = 0;
             loop {
                 // Un lote: los tramos que caben en la ventana y en el anillo (con sitio para el vaciado).

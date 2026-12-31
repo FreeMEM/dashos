@@ -254,6 +254,12 @@ impl Report {
         self.problems.is_empty()
     }
 
+    /// The first block of node `id`, read or not (to say where an unreadable one is).
+    pub fn node_block(&self, id: u32) -> Option<u64> {
+        let at = self.node_ptrs.binary_search_by_key(&id, |n| n.0).ok()?;
+        Some(self.node_ptrs[at].1.addr().index())
+    }
+
     /// The path of a node from the root, as it was found; None if no directory leads to it.
     pub fn path(&self, id: u32) -> Option<String> {
         let mut parts = Vec::new();
