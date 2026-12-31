@@ -53,6 +53,8 @@ DashOS en marcha con 4 núcleos.
 # A15: varias órdenes del anillo en el disco a la vez; lo que se pisa, en su orden.
 ~│   [disco] anillo con órdenes a la vez, en su orden: bien
 ~│   [disco] anillo otra vez: el nuevo va: bien; el viejo ya no se atiende: bien
+# cola-llena: 24 clientes a la vez de un servicio que tarda en leer su canal, donde caben 16 mensajes.
+~│   [cola-llena] 24 clientes a la vez de un servicio que tarda: entran 24: bien
 # A15: el comprobador aparte, con la partición de DashOS solo para leer (escribir y descartar, -6).
 #[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
 ~│   [comprobador] la partición de DashOS, solo para leer: 22528 sectores, firma DashFS; escribir -6, descartar -6, fuera -2: bien
