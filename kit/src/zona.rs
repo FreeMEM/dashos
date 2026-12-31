@@ -1,7 +1,7 @@
 //! Una zona de dibujo (el `mui_canvas` de Dash: lo que es un `Area` de MUI con su `MUIM_Draw`). El programa pinta en
 //! sus píxeles (ARGB, del tamaño de la zona) y la zona los enseña tal cual; lo que hace el ratón y el teclado sobre ella
-//! queda en su `Estado` y se avisa con `atr::ENTRADA` (clic, rueda, tecla) y `atr::MOVIMIENTO` (el puntero se mueve
-//! encima o sale). Para Tachyon en el escritorio y en DashOS (Dash 3.0, E12a).
+//! queda en su `Estado` y se avisa con `atr::ENTRADA` (clic, rueda, tecla), `atr::MOVIMIENTO` (el puntero se mueve
+//! encima o sale) y `atr::ARRASTRE` (se mueve con el botón pulsado, y al soltarlo). Para Tachyon en el escritorio y en DashOS (Dash 3.0, E12a).
 
 use alloc::collections::BTreeMap;
 use alloc::rc::Rc;
@@ -40,6 +40,8 @@ pub struct Estado {
     pub puntero_y: i32,
     pub dentro: bool,
     pub pulsado: bool,
+    /// El último arrastre (como `mui_canvas_drag`): 1 moviéndose con el botón pulsado, 2 soltado, 0 un clic sin mover.
+    pub arrastre: i32,
     /// La rueda: +1 arriba, -1 abajo (como `mui_canvas_wheel`).
     pub rueda: i32,
     /// La última tecla: su código de Linux (evdev), si se pulsó o se soltó, la letra que da (o '\0') y los
@@ -169,12 +171,14 @@ impl Clase for Zona {
         let pulsa = !e.pulsado;
         e.pulsado = true;
         e.que = if pulsa { PULSA } else { ARRASTRA };
+        e.arrastre = if pulsa { 0 } else { 1 };
         if pulsa {
             e.boton = 1;
         }
         (e.x, e.y, e.puntero_x, e.puntero_y) = (x - r.x, y - r.y, x - r.x, y - r.y);
         e.rueda = 0;
-        alloc::vec![(if pulsa { atr::ENTRADA } else { atr::MOVIMIENTO }, siguiente(attrs, if pulsa { atr::ENTRADA } else { atr::MOVIMIENTO }))]
+        let avisos: &[Atr] = if pulsa { &[atr::ENTRADA] } else { &[atr::MOVIMIENTO, atr::ARRASTRE] };
+        avisos.iter().map(|&a| (a, siguiente(attrs, a))).collect()
     }
 
     fn clic(&self, attrs: &BTreeMap<Atr, Valor>) -> Vec<(Atr, Valor)> {
@@ -240,7 +244,12 @@ impl Zona {
         e.que = SUELTA;
         e.boton = 1;
         e.rueda = 0;
-        alloc::vec![(atr::ENTRADA, siguiente(attrs, atr::ENTRADA))]
+        let mut avisos = alloc::vec![(atr::ENTRADA, siguiente(attrs, atr::ENTRADA))];
+        if e.arrastre == 1 {
+            e.arrastre = 2;
+            avisos.push((atr::ARRASTRE, siguiente(attrs, atr::ARRASTRE)));
+        }
+        avisos
     }
 }
 
@@ -311,6 +320,34 @@ mod pruebas {
         // el puntero sale
         i.raton(r.x + 20, r.y + r.h + 40, false);
         assert!(!estado.borrow().dentro);
+    }
+
+    /// Arrastrar: un aviso por cada movimiento con el botón pulsado, también fuera de la zona, y otro al soltar. Un clic
+    /// sin mover no es arrastre.
+    #[test]
+    fn zona_arrastre() {
+        let mut a = Arbol::new();
+        let zona = Zona::new(100, 60);
+        let estado = zona.estado.clone();
+        let z = a.crear(zona, &[]);
+        let mut i = Interfaz::new(a, Hijo::Columna(vec![Hijo::Obj(z)]), Tema::CLARO);
+        i.colocar(Rect::new(0, 0, 300, 200));
+        let r = i.sitios[&z];
+        let arrastres = |i: &Interfaz| i.arbol.leer(z, atr::ARRASTRE).map_or(0, Valor::int);
+        i.raton(r.x + 5, r.y + 5, true);
+        i.raton(r.x + 5, r.y + 5, false);
+        assert_eq!((arrastres(&i), estado.borrow().arrastre), (0, 0));
+        i.raton(r.x + 5, r.y + 5, true);
+        i.raton(r.x + 9, r.y + 6, true);
+        assert_eq!((arrastres(&i), estado.borrow().arrastre), (1, 1));
+        i.raton(r.x + r.w + 40, r.y + 6, true);
+        assert_eq!((arrastres(&i), estado.borrow().x), (2, r.w + 40));
+        i.raton(r.x + r.w + 40, r.y + 6, false);
+        assert_eq!((arrastres(&i), estado.borrow().arrastre), (3, 2));
+        // el siguiente clic empieza de nuevo
+        i.raton(r.x + 5, r.y + 5, true);
+        i.raton(r.x + 5, r.y + 5, false);
+        assert_eq!((arrastres(&i), estado.borrow().arrastre), (3, 0));
     }
 
     /// En crudo (SDL sobre kit-c): soltar una tecla y pulsar un modificador son eventos, Tab es de la zona aunque no

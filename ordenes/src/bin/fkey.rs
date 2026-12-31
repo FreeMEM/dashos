@@ -38,7 +38,7 @@ const COMPOSITOR: u32 = 3;
 const PREFS: &str = "Home:Prefs/FKey";
 const DE_SERIE: &str = "Ctrl+Alt+S SYS:System/Shell\n";
 /// Lo más que mide un programa que se lanza (lo que admite `sesiones`).
-const MAX_PROGRAMA: usize = 4 << 20;
+const MAX_PROGRAMA: usize = ps::MAX_PROGRAMA;
 const VA_PROGRAMA: usize = 0x50_0000_0000;
 const MAX_TECLAS: usize = 32;
 

@@ -96,6 +96,9 @@ pub mod atr {
     pub const EJES: Atr = 33;
     /// Un campo de texto: el otro extremo de lo seleccionado, que va de aquí a `CURSOR` (-1 o igual que él: nada).
     pub const ANCLA: Atr = 34;
+    /// Una zona de dibujo: cuenta los arrastres (el puntero se mueve con el botón izquierdo pulsado en ella, esté donde
+    /// esté) y el soltar que los acaba. Un clic sin mover no cuenta.
+    pub const ARRASTRE: Atr = 35;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -301,7 +304,7 @@ impl Arbol {
         }
         obj.attrs.insert(a, v.clone());
         // (los atributos que son solo avisos de un evento no cambian cómo se ve)
-        if !matches!(a, atr::CLIC | atr::DOBLE | atr::ENTRADA | atr::MOVIMIENTO) {
+        if !matches!(a, atr::CLIC | atr::DOBLE | atr::ENTRADA | atr::MOVIMIENTO | atr::ARRASTRE) {
             obj.sucio = true;
         }
         if self.profundidad >= MAX_CADENA {

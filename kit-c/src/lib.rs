@@ -130,7 +130,11 @@ const PREGUNTA: i32 = 0x7fff_0000;
 // ---- clases propias ----
 
 /// Un buzón: no se ve; cada valor que le llega (por un aviso de otro objeto) es su evento en la cola.
-struct Buzon(i32);
+struct Buzon {
+    id: i32,
+    /// Los que llegan antes de que el programa recoja uno cuentan como uno (los movimientos del ratón).
+    juntar: bool,
+}
 
 impl Clase for Buzon {
     fn nombre(&self) -> &'static str {
@@ -138,7 +142,9 @@ impl Clase for Buzon {
     }
 
     fn ajustar(&self, _a: Atr, _v: Valor, _attrs: &BTreeMap<Atr, Valor>) -> Option<Valor> {
-        cola().push_back(self.0);
+        if !(self.juntar && cola().contains(&self.id)) {
+            cola().push_back(self.id);
+        }
         None
     }
 }
@@ -272,6 +278,8 @@ struct Estado {
     zonas: Vec<ZonaC>,
     /// C4: el temporizador: cuándo (µs de `dashos::ahora_us`) y su evento.
     reloj: Option<(u64, i32)>,
+    /// El reloj vencido cedió el turno a un evento de la ventana: la vez siguiente es suya (`antes_que_el_reloj`).
+    cedido: bool,
     /// Lo dicho por la consola de las ventanas en crudo (teclas, botones, puntero): las primeras de cada, para las
     /// pruebas y para depurar.
     dichos_crudo: [u32; 3],
@@ -322,6 +330,7 @@ impl Estado {
             pregunta: None,
             zonas: Vec::new(),
             reloj: None,
+            cedido: false,
             dichos_crudo: [0; 3],
             copiado: String::new(),
         }
@@ -1168,12 +1177,21 @@ impl Estado {
             if let Some((fin, id)) = self.reloj
                 && ahora >= fin
             {
+                match self.antes_que_el_reloj() {
+                    None => return -1,
+                    Some(true) => continue,
+                    Some(false) => {}
+                }
                 self.reloj = None;
                 cola().push_back(id);
                 continue;
             }
             if hasta.is_some_and(|h| ahora >= h) {
-                return 0;
+                match self.antes_que_el_reloj() {
+                    None => return -1,
+                    Some(true) => continue,
+                    Some(false) => return 0,
+                }
             }
             let fin = match (self.reloj.map(|r| r.0), hasta) {
                 (Some(a), Some(b)) => Some(a.min(b)),
@@ -1194,6 +1212,26 @@ impl Estado {
                 return -1;
             }
         }
+    }
+
+    /// Con el temporizador o el plazo vencidos: antes, lo que ya mandó el compositor (ratón, rueda, teclado), sin
+    /// esperar. Sin esto, un programa con un `mui_timer` siempre vencido no recibía nunca nada de su ventana (lo encontró
+    /// la sesión de Tachyon). `Some(true)` si hay un evento para el programa: solo el primero (cada uno se lee en el
+    /// estado de su zona, y soltar pisaría a pulsar), y a la vez siguiente le toca al reloj, que un ratón que no para no
+    /// lo deje sin turno. `None` si se cortó la conexión.
+    fn antes_que_el_reloj(&mut self) -> Option<bool> {
+        if core::mem::take(&mut self.cedido) {
+            return Some(false);
+        }
+        let habia = cola().len();
+        while cola().len() == habia {
+            let Some((o, orden, cuerpo)) = self.cliente.as_mut()?.evento_plazo(0).ok()? else { return Some(false) };
+            if !self.atender(o, orden, &cuerpo) {
+                return None;
+            }
+        }
+        self.cedido = true;
+        Some(true)
     }
 
     /// Como `esperar`, sin esperar: 0 si no hay nada (mui_poll_event de Dash en el escritorio, E12).
@@ -1220,6 +1258,11 @@ impl Estado {
             }
             if let Some((fin, id)) = self.reloj {
                 if dashos::ahora_us() >= fin {
+                    match self.antes_que_el_reloj() {
+                        None => return -1,
+                        Some(true) => continue,
+                        Some(false) => {}
+                    }
                     self.reloj = None;
                     cola().push_back(id);
                     continue;
@@ -1555,7 +1598,8 @@ pub extern "C" fn dash_ui_canvas_show(obj: i32) {
 /// la y del clic o de la rueda, 3 y 4 la x y la y del puntero ahora, 5 si está encima, 6 si el botón sigue pulsado, 7
 /// la rueda (+1 arriba, -1 abajo), 8 el código de la tecla (Linux), 9 si se pulsó (1) o se soltó (0), 10 la letra
 /// (Unicode, o 0), 11 los modificadores (1 Mayúsculas, 2 Alt, 4 AltGr, 8 Ctrl, 16 Bloq Mayús), 12 y 13 el ancho y el
-/// alto con que se ve.
+/// alto con que se ve, 14 el botón del último pulsar o soltar y 15 el último arrastre (1 moviéndose, 2 soltado, 0 un clic
+/// sin mover).
 #[unsafe(no_mangle)]
 pub extern "C" fn dash_ui_canvas_info(obj: i32, que: i32) -> i32 {
     let Some(z) = est().zonas.iter().find(|z| z.h == obj) else { return 0 };
@@ -1576,6 +1620,7 @@ pub extern "C" fn dash_ui_canvas_info(obj: i32, que: i32) -> i32 {
         12 => e.sitio.w,
         13 => e.sitio.h,
         14 => e.boton,
+        15 => e.arrastre,
         _ => 0,
     }
 }
@@ -1791,7 +1836,9 @@ pub extern "C" fn dash_ui_menu_end() {
 
 /// Que `obj` dé el evento `id`: `clase` 0 al pulsarlo, 1 al cambiar su valor o su texto, 2 al cerrar la ventana, 3 con
 /// un doble clic en una lista; en una zona de dibujo, 4 con el ratón (clic, rueda) o el teclado, 5 cuando el puntero
-/// se mueve encima o sale y 6 cuando hay que pintarla (al verse y con cada tamaño nuevo).
+/// se mueve encima o sale, 6 cuando hay que pintarla (al verse y con cada tamaño nuevo) y 7 al arrastrar (se mueve con
+/// el botón izquierdo pulsado en ella) y al soltar tras arrastrar: `dash_ui_canvas_info` 15 dice cuál. Los de 5 y 7 que
+/// llegan antes de que el programa recoja uno cuentan como uno.
 #[unsafe(no_mangle)]
 pub extern "C" fn dash_ui_on(obj: i32, clase: i32, id: i32) {
     let e = est();
@@ -1817,10 +1864,11 @@ pub extern "C" fn dash_ui_on(obj: i32, clase: i32, id: i32) {
         (3, _) => (atr::DOBLE, Cuando::Igual(Valor::Bool(true))),
         (4, "zona") => (atr::ENTRADA, Cuando::Siempre),
         (5, "zona") => (atr::MOVIMIENTO, Cuando::Siempre),
+        (7, "zona") => (atr::ARRASTRE, Cuando::Siempre),
         _ => return,
     };
     let Some(arbol) = e.arbol(w) else { return };
-    let buzon = arbol.crear(Buzon(id), &[]);
+    let buzon = arbol.crear(Buzon { id, juntar: matches!(clase, 5 | 7) }, &[]);
     arbol.notificar(o, a, cuando, buzon, atr::VALOR, Que::Disparo);
 }
 
@@ -2190,7 +2238,7 @@ pub unsafe extern "C" fn dash_ui_request(win: i32, titulo: *const c_char, t: *co
     for (k, b) in botones.iter().enumerate() {
         let o = a.crear(Boton, &[(atr::TEXTO, Valor::Texto(b.clone())), (atr::ESTILO, Valor::Int(if k == 0 { 0 } else { 2 }))]);
         let numero = if k + 1 == n { 0 } else { k as i32 + 1 };
-        let buzon = a.crear(Buzon(PREGUNTA + 1 + numero), &[]);
+        let buzon = a.crear(Buzon { id: PREGUNTA + 1 + numero, juntar: false }, &[]);
         a.notificar(o, atr::CLIC, Cuando::Igual(Valor::Bool(true)), buzon, atr::VALOR, Que::Disparo);
         fila.push(Hijo::Obj(o));
     }

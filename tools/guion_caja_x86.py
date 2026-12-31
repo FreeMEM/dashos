@@ -11,11 +11,12 @@ haya compilado `make -C kernel x86-uso-imagen target/nvme-x86.img`, y sigue los 
     espera SEG                 espera SEG segundos
     hasta TEXTO SEG            espera, como mucho SEG segundos, una línea de la serie que lleve TEXTO (expresión regular)
     captura NOMBRE             CARPETA/NOMBRE.png
-    clic X Y [derecho]         un clic en (X, Y)
+    clic X Y [derecho|centro]  un clic en (X, Y)
     doble X Y                  un doble clic en (X, Y)
     ir X Y                     lleva el ratón a (X, Y)
     teclea TEXTO               teclea TEXTO (teclado español) sin Intro
     tecla A [B...]             una combinación (nombres de QMP: ret, esc, meta_l...)
+    manten TECLA MS            TECLA (nombre de QMP) pulsada MS milisegundos y soltada
     dock TEXTO [derecho|centro] un clic en el icono del dock cuyo programa lleve TEXTO (lo que dice el dock por la serie)
     menu fijar                 en el menú abierto del dock, un clic en "Fijar" o "Quitar"
     ajustes                    abre Ajustes (el centro de control) desde el desplegable de procesos de la barra
@@ -226,7 +227,7 @@ try:
         elif o == "captura":
             captura(a[0])
         elif o == "clic":
-            clic(int(a[0]), int(a[1]), "right" if a[2:] == ["derecho"] else "left")
+            clic(int(a[0]), int(a[1]), {"derecho": "right", "centro": "middle"}.get(a[2] if a[2:] else "", "left"))
         elif o == "doble":
             clic(int(a[0]), int(a[1]))
             time.sleep(0.05)
@@ -246,6 +247,10 @@ try:
             teclear(" ".join(a))
         elif o == "tecla":
             tecla(*a)
+        elif o == "manten":
+            # Una tecla (nombre de QMP) pulsada MS milisegundos y soltada.
+            q.orden("send-key", keys=[{"type": "qcode", "data": a[0]}], **{"hold-time": int(a[1])})
+            time.sleep(int(a[1]) / 1000 + 0.2)
         elif o == "dock":
             ir(ANCHO // 2, ALTO - 1)
             time.sleep(1.5)
