@@ -1054,7 +1054,7 @@ NUCLEO_X86  := target/kernel-x86.elf
 # no recompilar la biblioteca entre una y otra.
 # X7, paso 4: también `imagenes` (el servicio de los ADF) y `ordenes` (`guardian` lanza el Shell), para el escritorio de
 # `arranque-virt`.
-FUNCIONES_X86 := archivos,ventanas,sonido,red,imagenes,ordenes,relevo
+FUNCIONES_X86 := archivos,ventanas,sonido,red,imagenes,ordenes,relevo,caja
 
 # X7a: el crate `relevo` (RelevoJIT) viene por git con `rev` fijo (usuario/Cargo.toml). RELEVO_DIR=<ruta> lo cambia por
 # un RelevoJIT local, para probar cambios suyos sin subirlos (un `[patch]` por `--config`). La `rev` de Cargo.toml tiene
@@ -1062,7 +1062,7 @@ FUNCIONES_X86 := archivos,ventanas,sonido,red,imagenes,ordenes,relevo
 RELEVO_PATCH := $(if $(RELEVO_DIR),--config 'patch."https://github.com/FreeMEM/RelevoJIT".relevo.path="$(abspath $(RELEVO_DIR))"')
 # X7, paso 4: los de `arranque-virt` (`inicio.rs` con `virt`) que no son de ARM, más los controladores de un PC. `paq`
 # sale de `ordenes/`, como en ARM. Y los programas del disco de la prueba (`tools/disco_archivos.py`), también de x86.
-SERVICIOS_X86 := inicio consola compositor xhci nvme disco ahci disco-sata archivos comprobador eco sesiones red virtio-red intel-red rtl-red fondo centro guardian pide entrada ficheros imagen adf-prueba ventana-a ventana-b ajustes sonido avisos barra dock avisador virtio-sonido hda tono-a tono-b selector hostil presa red-gloton red-prueba sin-red panel wallpapers caida explorador workbench hola virtio-gpu presion sin-maquina espia hora commodity-prueba mezclador
+SERVICIOS_X86 := inicio consola compositor xhci nvme disco ahci disco-sata archivos comprobador eco sesiones red virtio-red intel-red rtl-red fondo centro guardian pide entrada ficheros imagen adf-prueba ventana-a ventana-b ajustes sonido avisos barra dock avisador virtio-sonido hda tono-a tono-b selector hostil presa red-gloton red-prueba sin-red panel wallpapers caida explorador workbench hola virtio-gpu presion sin-maquina espia hora commodity-prueba mezclador disco-tarde
 DISCO_PROGRAMAS_PRUEBA_X86 := pide cambio ram avisa guarda espera blanker nocapslock
 
 # X5c: el firmware del PHY de la RTL8125B (`rtl8125b-2.fw` de linux-firmware), si este sistema lo tiene: va dentro del
@@ -1286,7 +1286,7 @@ DOMINIO_GRAFICOS ?= $(HOME)/recuperar/dashos-97/dominio-graficos
 NUCLEO_X86_GRAFICOS := target/kernel-x86-graficos.elf
 graficos-x86: FORCE
 	@test -f "$(DOMINIO_GRAFICOS)/bzImage" -a -f "$(DOMINIO_GRAFICOS)/initramfs.cpio" || { echo "Falta el dominio de gráficos en $(DOMINIO_GRAFICOS) (no va en git): python3 tools/dominio_graficos.py preparar"; exit 1; }
-	cd ../usuario && cargo build --release --target x86_64-unknown-none --features $(FUNCIONES_X86),caja $(RELEVO_PATCH) --bin inicio --bin consola --bin dominio-graficos --bin graficos-cliente
+	cd ../usuario && cargo build --release --target x86_64-unknown-none --features $(FUNCIONES_X86) $(RELEVO_PATCH) --bin inicio --bin consola --bin dominio-graficos --bin graficos-cliente
 	cargo build $(CARGO_PERFIL) --target x86_64-unknown-none --features graficos$(if $(PCID),$(coma)pcid)
 	$(OBJCOPY_X86) --strip-debug $(ELF_X86) $(NUCLEO_X86_GRAFICOS)
 	cd ../uefi && DASHOS_NUCLEO=$(abspath $(NUCLEO_X86_GRAFICOS)) cargo build --release --target x86_64-unknown-uefi

@@ -13,6 +13,10 @@
 use core::sync::atomic::{fence, AtomicU32, Ordering::*};
 use dashos::println;
 
+#[path = "../disco_vencido.rs"]
+mod disco_vencido;
+use disco_vencido as dv;
+
 dashos::programa!(principal);
 
 const VA: usize = 0x40_0000_0000;
@@ -24,6 +28,7 @@ const ANILLO: u32 = 3;
 const MIRAR: u32 = 4;
 const VACIAR: u32 = 5;
 const DESCARTAR: u32 = 6;
+const LEER_SIN_ESPERA: u32 = 7;
 const MARCA: &[u8] = b"DashOS: sector 0 del disco SATA";
 
 /// Una petición, con una copia de `vuelta` para la respuesta, que llega por `lectura`: (estado, sectores, tamaño del
@@ -199,6 +204,14 @@ fn principal() -> u64 {
             con_anillo = true;
         }
         println!("  [disco-sata] disco {}: anillo: 16 lecturas, escribir y releer en orden y un rechazo: {}", d, si(probar_anillo(lectura, t, true)));
+        // disco-tardio: una lectura que vence su plazo no toca después la ventana, ni sola ni por el anillo; y el disco
+        // sigue yendo bien.
+        let sola = dv::vencer_y_mirar(VA, || (0..3).filter(|_| estado(LEER_SIN_ESPERA, (dv::LARGO / t) as u32, 0, dv::SITIO as u32) == -4).count());
+        let anillo = dv::vencer_y_mirar(VA, || dv::vencer_en_anillo(VA_ANILLO, 1, lectura, t));
+        poner(8192, &[0xEE; 512]);
+        let sigue = estado(LEER, 1, 2, 8192) == 0 && empieza(8192, &texto);
+        println!("  [disco-sata] disco {}: tras vencer el plazo, la ventana no se toca: {}; en el anillo: {}; después sigue bien: {}", d, si(sola.1 == 0), si(anillo.1 == 0), si(sigue));
+        println!("  [disco-sata] (disco {}: vencidas {} y {}; ventana pisada en {} y {} de {} vueltas)", d, sola.0, anillo.0, sola.1, anillo.1, dv::VUELTAS);
         d += 1;
     }
 }

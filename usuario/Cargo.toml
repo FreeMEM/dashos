@@ -387,6 +387,13 @@ path = "src/bin/caja_linux.rs"
 test = false
 required-features = ["caja", "ventanas"]
 
+# disco-tardio: el disco de la caja Linux con un servicio que contesta tarde (prueba).
+[[bin]]
+name = "disco-tarde"
+path = "src/bin/disco_tarde.rs"
+test = false
+required-features = ["caja"]
+
 # L1 (docs/CAJA_LINUX_X86_LOOP.md): la caja Linux de x86-64.
 [[bin]]
 name = "caja-linux-x86"

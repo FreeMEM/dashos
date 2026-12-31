@@ -7,8 +7,10 @@
 ~│   [disco] leer: bien; escribir y releer: bien; cruzando páginas: bien; rechazos: bien; vaciar: bien
 ~│   [disco] descartar: bien; rechazos al descartar: bien
 ~│   [disco] plazo vencido: bien; después sigue bien: bien
+~│   [disco] tras vencer el plazo, la ventana no se toca: bien
 ~│   [disco] anillo: 16 lecturas y un rechazo: bien
 ~│   [disco] anillo con órdenes a la vez, en su orden: bien
+~│   [disco] tras vencer el plazo en el anillo, la ventana no se toca: bien
 ~│   [disco] anillo otra vez: el nuevo va: bien; el viejo ya no se atiende: bien
 ~│   [archivos] RedoxFS abierto: 7168 KB,
 ~│   [ficheros] escribir 200 KB: bien; releer: bien; ocupa sitio: bien

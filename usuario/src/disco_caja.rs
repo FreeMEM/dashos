@@ -41,6 +41,8 @@ pub struct DiscoNvme {
     lectura: u32,
     vuelta: u32,
     pub sectores: u64,
+    /// Lo que se espera a cada petición (`bin/disco_tarde.rs` lo acorta para no tardar tanto).
+    pub plazo_us: u64,
     cuentas: Rc<RefCell<CuentasDisco>>,
 }
 
@@ -75,7 +77,7 @@ impl DiscoNvme {
     /// Abre la partición de la caja: el disco, o por qué no.
     pub fn abrir(canal: u32, cuentas: &Rc<RefCell<CuentasDisco>>) -> Result<Self, String> {
         let (lectura, vuelta) = dashos::canal_crear();
-        let d = DiscoNvme { canal, lectura, vuelta, sectores: 0, cuentas: cuentas.clone() };
+        let d = DiscoNvme { canal, lectura, vuelta, sectores: 0, plazo_us: PLAZO_DISCO_US, cuentas: cuentas.clone() };
         let Some((estado, sectores, tam_sector, ventana)) = d.pedir(D_ABRIR, 0, 0, PLAZO_ABRIR_US) else {
             return Err(String::from("el servicio de disco no contesta"));
         };
@@ -105,7 +107,7 @@ impl DiscoNvme {
                 copiar(hecho, ventana);
                 dashos::barrera();
             }
-            let r = self.pedir(orden, (k / 512) as u32, sector + (hecho / 512) as u64, PLAZO_DISCO_US);
+            let r = self.pedir(orden, (k / 512) as u32, sector + (hecho / 512) as u64, self.plazo_us);
             let mut c = self.cuentas.borrow_mut();
             if !matches!(r, Some((0, ..))) {
                 c.errores += 1;
@@ -139,7 +141,7 @@ impl Bloques for DiscoNvme {
     }
     fn vaciar(&mut self) -> Result<(), ErrorBloques> {
         self.cuentas.borrow_mut().vaciados += 1;
-        match self.pedir(D_VACIAR, 0, 0, PLAZO_DISCO_US) {
+        match self.pedir(D_VACIAR, 0, 0, self.plazo_us) {
             Some((0, ..)) => Ok(()),
             _ => {
                 self.cuentas.borrow_mut().errores += 1;

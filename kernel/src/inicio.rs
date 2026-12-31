@@ -412,6 +412,9 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("caja-linux", programa!("caja-linux"), &[("sistema", DATOS), ("linux", DATOS | OPCIONAL), ("initrd", DATOS | OPCIONAL)], &["ventanas", "sesiones", "red", "disco"]),
     #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(en_uso), not(feature = "dominio")))]
     ("sin-maquina", programa!("sin-maquina"), &[("sistema", DATOS)], &["sesiones"]),
+    // disco-tardio: el disco de la caja Linux con un servicio que contesta tarde. Solo en las imágenes de prueba.
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(en_uso), not(feature = "dominio")))]
+    ("disco-tarde", programa!("disco-tarde"), &[], &[]),
     // En la Pi 4 (decisión del usuario del 2026-11-12: no en la Pi 3, sin virtualización): la caja, que solo hace algo
     // si el firmware entró en EL2. Allí aún no hay `sesiones` (es solo de `virt`): hasta que lo haya, el permiso se lo
     // da `inicio`.

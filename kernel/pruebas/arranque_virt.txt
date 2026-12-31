@@ -48,11 +48,17 @@ DashOS en marcha con 4 núcleos.
 ~│   [disco] leer: bien; escribir y releer: bien; cruzando páginas: bien; rechazos: bien; vaciar: bien
 ~│   [disco] descartar: bien; rechazos al descartar: bien
 ~│   [disco] plazo vencido: bien; después sigue bien: bien
+~│   [disco] tras vencer el plazo, la ventana no se toca: bien
 # U6l: el anillo de peticiones en memoria compartida.
 ~│   [disco] anillo: 16 lecturas y un rechazo: bien
 # A15: varias órdenes del anillo en el disco a la vez; lo que se pisa, en su orden.
 ~│   [disco] anillo con órdenes a la vez, en su orden: bien
+~│   [disco] tras vencer el plazo en el anillo, la ventana no se toca: bien
 ~│   [disco] anillo otra vez: el nuevo va: bien; el viejo ya no se atiende: bien
+# disco-tardio: el disco de la caja Linux con un servicio de mentira que contesta tarde.
+~│   [disco-tarde] leer: bien; vence: bien; lo leído después es lo suyo: bien
+~│   [disco-tarde] vence: bien; lo escrito después es lo suyo: bien
+~│   [disco-tarde] vence: bien; mientras no contesta, error: bien; después sigue bien: bien
 # A15: el comprobador aparte, con la partición de DashOS solo para leer (escribir y descartar, -6).
 #[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
 ~│   [comprobador] la partición de DashOS, solo para leer: 22528 sectores, firma DashFS; escribir -6, descartar -6, fuera -2: bien
