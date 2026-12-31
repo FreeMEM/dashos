@@ -39,7 +39,8 @@ mentira que no lee hasta que todos han pedido. La cola se llena siempre. Con `ca
 `canal_pedir`, los 24. Además, la espera tiene fin si nadie lee, y si el servicio acaba se sabe enseguida.
 
 Y `tools/pedir_espera.sh`, al empezar `arranque-virt` y `arranque-x86`: dice dónde si alguien pide a `sesiones` o a
-`archivos` con `canal_escribir`. Con el código de antes, 95 sitios solo de `sesiones`.
+`archivos` con `canal_escribir`. Los conoce por el nombre de la llave: tres se le escaparon la primera vez (las
+asignaciones, los préstamos de lectura y la prueba `guarda`) y salieron repasando una pasada de `sata-x86`. Con el código de antes, 95 sitios solo de `sesiones`.
 
 ## Resultados
 
