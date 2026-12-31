@@ -1230,8 +1230,12 @@ arranque-x86: x86 $(DISCO_NVME_X86)
 	python3 ../tools/captura_cambio.py target/u6-x86.ana.ppm target/u6-x86.carla.ppm
 
 # Lo que se guarda, con el NVMe frenado, en VUELTAS arranques cortos (con KVM): que llegue bien al disco
-# aunque el disco esté leyendo por adelantado (docs/bitacoras/guardado-pisado.md).
+# aunque el disco esté leyendo por adelantado (docs/bitacoras/guardado-pisado.md). Y que una orden vencida no toque después
+# la ventana, anulándola con la orden aún viva: ANULAR=borrar (la cola) o ANULAR=reiniciar (el controlador entero)
+# (docs/bitacoras/disco-tardio.md).
 VUELTAS ?= 8
+ANULAR ?= borrar
+foto-lenta-x86: export DASHOS_ANULAR := $(ANULAR)
 foto-lenta-x86: x86 $(DISCO_NVME_X86)
 	cd ../uefi && DASHOS_PANTALLA=800x600 DASHOS_NUCLEO=$(abspath $(NUCLEO_X86)) cargo build --release --target x86_64-unknown-uefi
 	python3 ../tools/disco_sata.py crear target/sata0.img 0
