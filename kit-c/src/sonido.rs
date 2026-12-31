@@ -102,19 +102,6 @@ fn llave() -> u32 {
     l
 }
 
-/// Como `dashos::canal_pedir`: con la cola de `sesiones` llena, espera sitio, dos segundos como mucho. Va aquí, y no con
-/// ella, porque kit-c también se compila en el PC dentro de Dash, con un `dashos` imitado que solo tiene `canal_escribir`.
-fn pedir_con_sitio(llave: u32, datos: &[u8], llaves: &[u32]) -> i64 {
-    let fin = dashos::ahora_us() + 2_000_000;
-    loop {
-        let e = dashos::canal_escribir(llave, datos, llaves);
-        if e != dashos::E_LIMITE || dashos::ahora_us() >= fin {
-            return e;
-        }
-        dashos::dormir_us(1_000);
-    }
-}
-
 /// Pide la llave "sonido" a `sesiones` (orden `SERVICIO`).
 fn pedir_a_sesiones() -> Option<u32> {
     let sesiones = dashos::llaves::buscar("sesiones")?;
@@ -126,7 +113,7 @@ fn pedir_a_sesiones() -> Option<u32> {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
     let mut ll = [0u32; 1];
-    let (n, k, _) = if pedir_con_sitio(sesiones, &m, &[suyo]) == 0 {
+    let (n, k, _) = if sonido_cliente::pedir(sesiones, &m, &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut ll, PLAZO_PERMISO_US)
     } else {
         dashos::cerrar(suyo);
