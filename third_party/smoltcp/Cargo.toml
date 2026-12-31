@@ -302,7 +302,11 @@ verbose = []
 name = "smoltcp"
 path = "src/lib.rs"
 
-# DashOS: sin los ejemplos, las medidas y la prueba de fuera de `src`, que no están en esta copia (DASHOS.md).
+# DashOS: sin los ejemplos, las medidas y la prueba de fuera de `src`, que no están en esta copia (DASHOS.md). La nuestra:
+[[test]]
+name = "vecinos"
+path = "tests/vecinos.rs"
+required-features = ["std", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-udp"]
 
 [dependencies.bitflags]
 version = "1.0"

@@ -1251,6 +1251,8 @@ DashOS en marcha con 4 núcleos.
 ~conexiones abiertas): bien
 ~│   [red-gloton] cerradas las 8; otra vez abre: bien
 ~│   [red-prueba] puerto cerrado: rechazada: bien
+# Dos zócalos insisten a equipos apagados: con otro nuevo se conecta igual (docs/bitacoras/red-vecinos.md).
+~│   [red-prueba] insistiendo a 2 equipos apagados, uno nuevo contesta a los 
 # El PC manda basura (cortas, largas, enormes, IPv4 y ARP rotas): el controlador y el servicio siguen.
 ~│   [red-prueba] basura del PC tirada; eco después: bien
 # S13, segunda parte (docs/bitacoras/red.md). Sin Internet: contra el vecino del PC (`tools/red_vecino.py`, otro aparato

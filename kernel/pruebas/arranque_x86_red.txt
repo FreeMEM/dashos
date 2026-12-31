@@ -12,4 +12,6 @@
 ~conexiones abiertas): bien
 ~│   [red-gloton] cerradas las 8; otra vez abre: bien
 ~│   [red-prueba] puerto cerrado: rechazada: bien
+# Dos zócalos insisten a equipos apagados: con otro nuevo se conecta igual (docs/bitacoras/red-vecinos.md).
+~│   [red-prueba] insistiendo a 2 equipos apagados, uno nuevo contesta a los 
 ~│   [red-prueba] basura del PC tirada; eco después: bien

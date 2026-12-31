@@ -1,0 +1,50 @@
+# Insistir a un equipo apagado no deja sin red a los demás
+
+## El fallo
+
+Para hablar con un equipo de la red local hay que preguntar antes su dirección de tarjeta (ARP; en IPv6, NDP). smoltcp 0.14, tras
+preguntar por uno, callaba un segundo **para todos**: `Cache::silent_until`, un solo reloj (`iface/neighbor.rs`). Si el equipo no
+contesta, quien le insiste vuelve a preguntar justo al acabar ese segundo, y va siempre primero, porque los zócalos se miran en
+orden. Los demás encuentran el silencio puesto otra vez, y no preguntan nunca.
+
+Bastaba con un equipo apagado al que se hablara cada segundo: el registro por red (`Prefs/Network`, `syslog`) hacia un PC apagado, o
+el servidor de hora. DashOS seguía con quien ya conocía y no conectaba con nadie nuevo.
+
+Se vio el 2026-12-31 en arranques cortos de PC, donde 10.0.2.53 (registro y hora) no existe: 3 de unas 55 vueltas se quedaban en "no
+conecta con el eco del PC". Las tramas de una (`filter-dump` de QEMU) solo llevan preguntas por 10.0.2.53, una por segundo. Según
+quién preguntara primero, pasaba o no.
+
+## El arreglo
+
+El silencio es de cada equipo: `Cache::asked`, una tabla de por quién se ha preguntado y hasta cuándo callar por él. Por cada uno se
+sigue preguntando una vez por segundo como mucho. Con 64 distintos en un segundo se calla para todos, como antes: así, quien mande
+paquetes desde direcciones inventadas no nos hace llenar la red de preguntas. 64 son más que los zócalos del servicio (32 conexiones,
+16 preguntas de nombres y unos pocos suyos), y cada zócalo pregunta una vez por segundo.
+
+Hay que cambiarlo en la biblioteca: desde fuera no se toca ese reloj ni el orden de los zócalos. La copia está en
+`third_party/smoltcp` (0BSD), y `usuario/Cargo.toml` la usa con `[patch.crates-io]`. Entró en dos commits: tal cual se publicó, y con
+nuestro cambio. La 0.14.0 es la última publicada, y en su rama principal seguía igual el 2026-12-31. No se les ha avisado.
+
+Qué lleva la copia, su suma y cómo quitarla cuando lo arreglen ellos: `third_party/smoltcp/DASHOS.md`.
+
+## La prueba
+
+- `third_party/smoltcp/tests/vecinos.rs`, en el PC, con una red de mentira y el reloj a mano: uno apagado y otro nuevo; 31 apagados y
+  otro nuevo; una pregunta por segundo y equipo; y mil direcciones inventadas.
+- `red-prueba`, en DashOS: dos zócalos insisten a equipos apagados, y conectar con otro por el que nadie había preguntado tarda menos
+  de un segundo.
+
+## Resultados
+
+2026-12-31, con la copia sin tocar y con nuestro cambio:
+
+| Prueba | Sin el cambio | Con el cambio |
+|---|---|---|
+| `vecinos.rs`, uno apagado y otro nuevo | en 10 s no lo llama nunca | en menos de 100 ms |
+| `vecinos.rs`, 31 apagados y otro nuevo | en 10 s no lo llama nunca | en menos de 100 ms |
+| `vecinos.rs`, una pregunta por segundo y equipo | falla: solo se pregunta por el primero | bien |
+| `vecinos.rs`, mil direcciones inventadas | bien | bien: 64 preguntas como mucho en un segundo |
+| `red-prueba`, en arranques cortos de PC | 10 s en conectar, 7 vueltas de 7 | al momento, 8 de 8 |
+
+La primera versión de `red-prueba` esperaba 0,3 s antes de conectar, y sin el cambio pasó una vuelta de cuatro: a los que insisten aún no
+les había tocado preguntar. Ahora espera 2 s.

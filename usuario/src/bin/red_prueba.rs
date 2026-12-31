@@ -543,6 +543,14 @@ fn principal() -> u64 {
     println!("  [red-prueba] con el glotón en su tope ({} conexiones abiertas): {}", tope, if tope >= p::POR_PROGRAMA as u32 { "bien" } else { "MAL, no llegó" });
     c.cerrar();
 
+    // Dos zócalos insisten a equipos apagados (el servicio guarda el datagrama y pregunta por ellos cada segundo): conectar con
+    // otro, por el que aún nadie ha preguntado, tiene que seguir yendo (docs/bitacoras/red-vecinos.md). El otro es 10.0.2.2, aquí
+    // abajo: si alguien le habla antes, esto no prueba nada.
+    let insisten = [VA2, VA3].map(|va| Udp::abrir(SERVICIO, 0, va, 4096, 5_000_000).ok());
+    let mandados = insisten.iter().enumerate().filter(|(i, z)| z.as_ref().is_some_and(|z| z.enviar4(b"hola", [10, 0, 2, 200 + *i as u8], 9))).count();
+    // Dos segundos: para que ya se estén repitiendo cuando llegue el nuevo. Antes de eso, a veces se les colaba.
+    dashos::dormir_us(2_000_000);
+    let t = dashos::ahora_us();
     // Un puerto cerrado del PC (10.0.2.2 es el PC para QEMU): el otro lado contesta que no.
     match Conexion::conectar(SERVICIO, [10, 0, 2, 2], 1, VA, 4096, 15_000_000) {
         Err(p::RECHAZADA) => println!("  [red-prueba] puerto cerrado: rechazada: bien"),
@@ -552,6 +560,12 @@ fn principal() -> u64 {
             c.cerrar();
         }
     }
+    let ms = (dashos::ahora_us() - t) / 1000;
+    println!(
+        "  [red-prueba] insistiendo a {} equipos apagados, uno nuevo contesta a los {} ms: {}",
+        mandados, ms, veredicto(mandados == 2 && ms < 1000)
+    );
+    insisten.into_iter().flatten().for_each(Udp::cerrar);
 
     segunda_parte();
 

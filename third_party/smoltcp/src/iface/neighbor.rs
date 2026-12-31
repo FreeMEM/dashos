@@ -45,8 +45,16 @@ impl Answer {
 #[derive(Debug)]
 pub struct Cache {
     storage: LinearMap<IpAddress, Neighbor, IFACE_NEIGHBOR_CACHE_COUNT>,
-    silent_until: Instant,
+    /// DashOS: the addresses asked for less than `SILENT_TIME` ago, and until when to keep silent about each. It was a
+    /// single `silent_until` for all of them: whoever insisted on a neighbor that never answers got every turn, and
+    /// nobody else could discover a new one.
+    asked: LinearMap<IpAddress, Instant, ASKED_COUNT>,
 }
+
+/// DashOS: how many addresses can be asked for within `SILENT_TIME`. With this many, nobody asks until one expires, so
+/// that packets from made-up addresses cannot make us flood the network with requests. More than the sockets of the
+/// `red` service of DashOS (32 connections, 16 name queries and a few of its own), and each socket asks once per second.
+const ASKED_COUNT: usize = 64;
 
 impl Cache {
     /// Minimum delay between discovery requests, in milliseconds.
@@ -59,7 +67,7 @@ impl Cache {
     pub fn new() -> Self {
         Self {
             storage: LinearMap::new(),
-            silent_until: Instant::from_millis(0),
+            asked: LinearMap::new(),
         }
     }
 
@@ -158,15 +166,21 @@ impl Cache {
             return Answer::Found(hardware_addr);
         }
 
-        if timestamp < self.silent_until {
+        let silent = |until: &Instant| timestamp < *until;
+        if self.asked.get(protocol_addr).is_some_and(silent)
+            || (self.asked.is_full() && self.asked.values().all(silent))
+        {
             Answer::RateLimited
         } else {
             Answer::NotFound
         }
     }
 
-    pub(crate) fn limit_rate(&mut self, timestamp: Instant) {
-        self.silent_until = timestamp + Self::SILENT_TIME;
+    /// `protocol_addr` has just been asked for.
+    pub(crate) fn limit_rate(&mut self, protocol_addr: IpAddress, timestamp: Instant) {
+        self.asked.retain(|_, until| timestamp < *until);
+        // It fits: `lookup` does not let anyone ask when it is full.
+        let _ = self.asked.insert(protocol_addr, timestamp + Self::SILENT_TIME);
     }
 
     pub(crate) fn flush(&mut self) {
@@ -305,15 +319,41 @@ mod test {
             Answer::NotFound
         );
 
-        cache.limit_rate(Instant::from_millis(0));
+        cache.limit_rate(MOCK_IP_ADDR_1.into(), Instant::from_millis(0));
         assert_eq!(
             cache.lookup(&MOCK_IP_ADDR_1.into(), Instant::from_millis(100)),
             Answer::RateLimited
+        );
+        // DashOS: only about that one.
+        assert_eq!(
+            cache.lookup(&MOCK_IP_ADDR_2.into(), Instant::from_millis(100)),
+            Answer::NotFound
         );
         assert_eq!(
             cache.lookup(&MOCK_IP_ADDR_1.into(), Instant::from_millis(2000)),
             Answer::NotFound
         );
+    }
+
+    /// DashOS: with too many addresses asked for at once, nobody asks until one expires.
+    #[test]
+    #[cfg(feature = "proto-ipv4")]
+    fn test_hush_full() {
+        let addr = |i: usize| IpAddress::v4(10, 0, 1, i as u8 + 1);
+        let mut cache = Cache::new();
+        for i in 0..ASKED_COUNT {
+            assert_eq!(
+                cache.lookup(&addr(i), Instant::from_millis(i as i64)),
+                Answer::NotFound
+            );
+            cache.limit_rate(addr(i), Instant::from_millis(i as i64));
+        }
+        let new = addr(ASKED_COUNT);
+        assert_eq!(cache.lookup(&new, Instant::from_millis(500)), Answer::RateLimited);
+        // The first one expires: there is room.
+        assert_eq!(cache.lookup(&new, Instant::from_millis(1000)), Answer::NotFound);
+        cache.limit_rate(new, Instant::from_millis(1000));
+        assert_eq!(cache.lookup(&new, Instant::from_millis(1000)), Answer::RateLimited);
     }
 
     #[test]
