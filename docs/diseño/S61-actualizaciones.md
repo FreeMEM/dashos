@@ -23,11 +23,65 @@ caja Amiga. Cambia la imagen del sistema al reiniciar y vuelve a la de antes si 
 5. **Nadie avisa.** Hay que ir a mirar.
 6. **OS4 y MorphOS** necesitan antes una caja que ejecute sus programas (S17).
 
+## El sistema, en paquetes
+
+Lo pidió el usuario el 2027-01-01: "uno de los éxitos de Linux es precisamente que era un kernel. Me gustaría separarlo todo en
+paquetes para que otros puedan crear sus distros y montarlo como deseen. Hasta podrían tener sus propios gestores de
+paquetes. Nosotros Hangar."
+
+### Cómo está hoy
+
+El kernel lleva dentro los servicios, el compositor y el escritorio (`kernel/src/inicio.rs` e `inicio_x86.rs`, con
+`include_bytes!`), con la tabla de quién arranca y qué permisos tiene. Cambiar la barra obliga a rehacer el kernel. De los
+protocolos entre piezas, solo `compartida` y `sonido` llevan número de versión.
+
+### Cómo queda
+
+| Paquete | Qué trae | Se puede cambiar por otro |
+|---|---|---|
+| **kernel** | El kernel, uno por máquina (Pi, PC, ARM con UEFI) | No: es lo que hace que sea DashOS |
+| **base** | Arranque, sesiones, permisos, ficheros, disco, red, hora | Pieza a pieza, si habla el mismo protocolo |
+| **controladores** | Uno por aparato o familia | Sí |
+| **posix** | relibc y lo que hace falta para programas de C y Rust | Sí |
+| **sonido** | El mezclador | Sí |
+| **compositor** | Las ventanas, por Wayland | Sí |
+| **kit** | Los controles y los temas | Sí |
+| **escritorio** | Barra, dock, centro de control, explorador, ajustes | Sí, entero o por partes |
+| **shell** | El Shell y las órdenes | Sí |
+| **caja Amiga**, **caja Linux** | Cada caja, con lo suyo | Sí, y se pueden no poner |
+| **paq** y **Hangar** | El motor de paquetes y la tienda | Sí: otra distribución puede traer los suyos |
+| **letras, iconos, fondos, idiomas** | Lo que se ve | Sí |
+
+**Una receta** es un fichero con la lista de paquetes, sus versiones y qué arranca con qué permisos. Con ella,
+`tools/componer.py` hace un disco o un pendrive. La de DashOS es una receta más. Quien quiera la suya copia la nuestra y cambia
+lo que quiera.
+
+**Paquetes y vuelta atrás a la vez.** Se baja solo el paquete que cambia, pero no se toca el sistema en marcha: con los paquetes
+de la receta nueva se compone un `SYS:` entero al lado, y se cambia de uno a otro al reiniciar, en una sola transacción. Si no
+arranca, vuelve el de antes. Así nadie se queda con medio sistema de una versión y medio de otra.
+
+### Lo que hay que prometer a quien haga la suya
+
+1. **Protocolos con versión.** Cada canal dice su versión al abrirse. Si una pieza es demasiado vieja se dice cuál, en vez de
+   colgarse. Hasta la 1.0 pueden cambiar; desde la 1.0, una versión vieja se sigue entendiendo un tiempo fijado.
+2. **El gestor no es especial.** `Paq` cambia el sistema con un permiso que le da la receta, no por llamarse `Paq`. Otro gestor
+   con ese permiso hace lo mismo.
+3. **El formato, escrito y abierto**: el del paquete, el de la receta y el del índice, con un programa que los comprueba.
+4. **Cada distribución, su clave.** La receta dice de quién se fía. La nuestra no manda en el sistema de otros.
+5. **El nombre y los dibujos.** El código es MPL-2.0 y se puede usar. Falta decidir qué puede llamarse DashOS.
+
+### Cómo se sabe que está separado de verdad
+
+La batería compone y arranca dos recetas más, además de la nuestra: una mínima, sin escritorio ni Hangar, que llega al Shell por
+la consola; y otra con un escritorio de una sola ventana. Si alguien vuelve a atar dos piezas, una de las dos deja de arrancar.
+
+Todo sigue en un solo repositorio: muchos paquetes, un solo sitio donde trabajar. Partirlo en varios ahora solo daría trabajo.
+
 ## Las fuentes
 
 | Fuente | Qué trae | Quién instala | Quién responde de que no venga cambiado | Estado |
 |---|---|---|---|---|
-| **DashOS, sistema** | La imagen de `SYS:` y el arranque | `Paq`, al reiniciar | Firma de DashOS, con su propia clave | El mecanismo, hecho en PC; sin servidor ni kernel |
+| **DashOS, sistema** | La receta y sus paquetes: kernel, base, escritorio... | `Paq`, al reiniciar | Firma de DashOS, con su propia clave | El mecanismo, hecho en PC; sin servidor ni kernel |
 | **DashOS, programas** | Programas nativos (`.paq`) | `Paq` | Índice firmado de Hangar | Hecho; vacío |
 | **Aminet** | Programas de Amiga (`.lha`) | `Paq`, dentro de la caja Amiga | La huella de cada fichero en el índice firmado, y el antivirus | Lo mínimo; falta `.lha` |
 | **Arch** | Órdenes, bibliotecas y herramientas de Linux | `pacman`, dentro de la caja | Las firmas de Arch, que mira `pacman` | Hecho en PC; falta ARM |
@@ -82,7 +136,8 @@ Cada fase acaba en algo que se puede usar y con su prueba.
 
 | Fase | Qué | Acaba cuando |
 |---|---|---|
-| **F1. Publicar el sistema** | Guion que construye, firma y sube la imagen; los dos canales en el servidor; el disco de usar sabe dónde buscar; la clave de verdad y su copia | Una máquina virtual con la versión de ayer pasa sola a la de hoy desde Internet, en PC y en ARM |
+| **F0. Separar** | Los servicios y el escritorio, fuera del kernel; la tabla de quién arranca, en la receta; protocolos con versión; `componer.py` | Las tres recetas arrancan en la batería, y cambiar la barra no obliga a rehacer el kernel |
+| **F1. Publicar el sistema** | Guion que construye, firma y sube los paquetes y la receta; los dos canales en el servidor; el disco de usar sabe dónde buscar; la clave de verdad y su copia | Una máquina virtual con la versión de ayer pasa sola a la de hoy desde Internet, en PC y en ARM |
 | **F2. El kernel, con vuelta atrás** | Kernel y `SYS:` juntos; `BootNext` y `tryboot`; el vigilante; lo de "sano"; volver a mano | Con un kernel que se cuelga a propósito, la máquina vuelve sola a la versión de antes. En la Pi 5, también |
 | **F3. Que se vea** | Aviso diario, "Poner todo al día", notas de cada versión, las fuentes en Ajustes, volver atrás en Hangar | Una persona pone todo al día sin abrir el Shell |
 | **F4. Programas de DashOS** | El repositorio con contenido: Tachyon, Chipnotik, Titán Kaizark y lo que esté listo; cómo se sube un `.paq` | Se instalan y se actualizan desde Hangar en un disco recién hecho |
@@ -90,7 +145,8 @@ Cada fase acaba en algo que se puede usar y con su prueba.
 | **F6. Linux, completo** | Buscar en Arch y Flathub desde la ventana; las actualizaciones de Linux en la misma lista; ARM | Lo mismo que hoy en el Shell, desde la ventana, en PC y en la Pi |
 | **F7. OS4 y MorphOS** | Detrás de la caja PowerPC (S17). Primero lo de Aminet, después OS4Depot y MorphOS-Storage con su permiso | Un programa de cada sistema se instala y se abre |
 
-F1 y F2 van primero aunque se vean menos: sin ellas, cada mejora de DashOS pide volver a grabar el disco. F4, F5 y F6 no
+F0, F1 y F2 van primero aunque se vean menos. Sin F0 se publicaría una imagen entera que luego habría que partir. Sin F1 y F2,
+cada mejora de DashOS pide volver a grabar el disco. F4, F5 y F6 no
 dependen entre sí y se pueden cambiar de orden.
 
 ## Lo que puede salir mal
@@ -112,5 +168,7 @@ dependen entre sí y se pueden cambiar de orden.
    apagarlo.*
 3. **La clave del sistema.** En el PC de quien publica, con una copia cifrada fuera de casa. *Recomendado: sí, y nunca en el
    servidor.*
-4. **Cuándo se empieza.** *Recomendado: F1 y F2 cuando se cierren las ramas abiertas, antes que los temas y el instalador de la
+4. **Cuándo se empieza.** *Recomendado: F0, F1 y F2 cuando se cierren las ramas abiertas, antes que los temas y el instalador de la
    Pi, porque a partir de ahí todo lo demás llega sin volver a grabar el disco.*
+5. **El nombre.** Si otra distribución puede llamarse DashOS o solo decir "hecha con DashOS". *Recomendado: lo segundo, como hacen
+   casi todos.*
