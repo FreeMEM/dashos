@@ -322,6 +322,7 @@ ex = 0
 # no bastaban: el paso se rendía con la ventana abierta, y la "a" de fondo de cada vuelta, que vuelve entonces, le
 # llegaba a ella ("busca aaaa..."): faltaban sus líneas de ahí en adelante ("por Tamano"). Solo cuesta cuando va lento.
 ESPERA_EX = 45
+ex_repetido = 0
 ex_mov = {}
 bloqueo_capturado = False
 cambio = 0
@@ -1410,7 +1411,10 @@ while time.time() - inicio < total:
         # fichero.panel-anadir.ppm (la lista para añadir).
         # (Ni con guardian preguntando: el panel saldría encima de su ventana y se llevaría el teclado; `mandar` no deja
         # pasar Super+A entonces, y el paso espera.)
-        if panel == 0 and "[guardian] bloqueo con la tecla: " in texto and dash_nativo not in (1, 2, 3, 31, 4, 5) \
+        # Ni con el desplegable de Ajustes abriéndose o recién elegido: con el PC cargado, los dos pasos quedaban libres a la vez, el panel
+        # salía encima y se llevaba el clic de la opción (batería de 27beda3c: faltaba "el desplegable dice: Destello").
+        if panel == 0 and not (menu in (1, 2) and "[ajustes] el desplegable dice: " not in texto) \
+                and "[guardian] bloqueo con la tecla: " in texto and dash_nativo not in (1, 2, 3, 31, 4, 5) \
                 and not guardian_pendiente(texto) and time.time() - guardian_visto > 4:
             time.sleep(0.5)
             if mandar("sendkey meta_l-a"):
@@ -1961,6 +1965,11 @@ while time.time() - inicio < total:
                       43: cuenta("[explorador] sin ventanas abiertas") >= 2}
             if ex > 1 and not espera.get(ex - 1, True):
                 if time.time() > reintento:
+                    if ex - 1 in (2, 3, 5, 9, 10) and ex_repetido != ex:
+                        # Los de un clic en la rejilla, una vez más: con el PC a carga 80 se perdió el de "Atrás" (27beda3c).
+                        ex_repetido = ex
+                        ex -= 1
+                        continue
                     # No llegó: se deja (las líneas que falten lo dirán).
                     ex = 99
                 time.sleep(0.25)
@@ -2747,7 +2756,8 @@ while time.time() - inicio < total:
         # Ni con el centro de avisos o el Dash de la barra abiertos: son capas encima de todo y se llevan los clics.
         sin_capas_barra = texto.rfind("[barra] centro de avisos abierto") <= texto.rfind("[barra] centro de avisos cerrado") \
             and texto.rfind("[barra] Dash abierto") <= texto.rfind("[barra] Dash cerrado")
-        if ajustes and menu == 0 and sin_centro and sin_amiga and sin_cambio and caja_quieta and sin_capas_barra and libre_caja and not bloqueado_ahora and not selector_espera and "[ajustes] el campo dice: DashOSa" in texto:
+        # Ni con el panel, al revés.
+        if ajustes and menu == 0 and not 1 <= panel <= 14 and sin_centro and sin_amiga and sin_cambio and caja_quieta and sin_capas_barra and libre_caja and not bloqueado_ahora and not selector_espera and "[ajustes] el campo dice: DashOSa" in texto:
             import re
             v = re.search(r"\[compositor\] ventana de ajustes en \((\d+), (\d+)\)", texto)
             d = re.search(r"\[ajustes\] desplegable en \((\d+), (\d+)\)", texto)
@@ -2825,7 +2835,8 @@ while time.time() - inicio < total:
             ordenes += ["mouse_button 1", "mouse_button 0"]
         # Ni la "a" con el teclado en la ventana de `dash-ventana`, que lo coge al abrirse: iba a su campo, y con él a
         # lista.txt, que salía con más bytes de los que se esperan.
-        if not escribiendo and teclado_en(open(serie, errors="replace").read()) not in ("Dash en DashOS", "Dash on DashOS"):
+        # Ni en la del explorador: si su paso se rindió, cada "a" era una búsqueda más en todo el disco, y el resto iba más lento.
+        if not escribiendo and teclado_en(open(serie, errors="replace").read()) not in ("Dash en DashOS", "Dash on DashOS", "Archivos", "Files"):
             ordenes.append("sendkey a")
         mandar(*ordenes, pausa=0.05)
     except OSError:
