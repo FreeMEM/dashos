@@ -140,7 +140,7 @@ fn pedir(m: &[u8], mas: &[u32]) -> i32 {
     llaves[1..1 + mas.len()].copy_from_slice(mas);
     // Rama `cuentas-2`: entrar y volver contestan 8 bytes cuando hay que esperar (el estado y los segundos).
     let mut r = [0u8; 8];
-    let n = if dashos::canal_escribir(SESIONES, m, &llaves[..1 + mas.len()]) == 0 {
+    let n = if dashos::canal_pedir(SESIONES, m, &llaves[..1 + mas.len()]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0
     } else {
         -1
@@ -150,10 +150,11 @@ fn pedir(m: &[u8], mas: &[u32]) -> i32 {
 }
 
 /// Rama `cuentas-2`: como `pedir`, sin llaves de más, con la respuesta de 8 bytes (el estado y los segundos de espera).
+/// Sin plazo (clave-perdida): dejar de esperar no deshace el cambio, y diría que no a una contraseña que ya es otra.
 fn pedir_8(m: &[u8]) -> (i32, u32) {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 8];
-    let n = if dashos::canal_escribir(SESIONES, m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 10_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, m, &[suyo]) == 0 { dashos::canal_leer(lectura, &mut r, &mut []).0 } else { -1 };
     dashos::cerrar(lectura);
     match n {
         8 => (i32::from_le_bytes(r[0..4].try_into().unwrap()), u32::from_le_bytes(r[4..8].try_into().unwrap())),
@@ -234,7 +235,7 @@ fn principal() -> u64 {
         // Rama `cuentas-2`: en la imagen de `make arranque-virt-cuentas` (la llave 5), Ajustes se abre en Cuentas, como
         // si se pulsara, para su guion (en la de usar no hay aún un botón para abrir Ajustes que el guion encuentre).
         if CODIGOS.load(core::sync::atomic::Ordering::Relaxed) {
-            println!("  [guardian] (prueba) pide al centro abrir Cuentas: {}", dashos::canal_escribir(centro(), b"abrir cuentas", &[]));
+            println!("  [guardian] (prueba) pide al centro abrir Cuentas: {}", dashos::canal_pedir(centro(), b"abrir cuentas", &[]));
         }
         atender_uso(preguntas);
     }
@@ -361,7 +362,7 @@ fn principal() -> u64 {
     dashos::dormir_us(3_000_000);
     // Con una llave de vuelta: el centro contesta al cerrarse, y hasta entonces no sigue (lo siguiente es bloquear).
     let (lectura, suyo) = dashos::canal_crear();
-    let mandado = dashos::canal_escribir(centro(), b"abrir permisos", &[suyo]);
+    let mandado = dashos::canal_pedir(centro(), b"abrir permisos", &[suyo]);
     let mut r4 = [0u8; 4];
     // Mientras está abierto, se siguen atendiendo las acciones de administrador (el centro comprueba el disco desde
     // Discos): en la prueba, a "centro" se le da la contraseña de Ana, como a `pide`.
@@ -601,7 +602,7 @@ fn esperar_bloqueo() -> bool {
                 dashos::cerrar(antes);
             }
         });
-        dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+        ventana_cliente::adios();
     };
     COLA_PREGUNTAS.con(|_| PUERTA_PREGUNTAS.store(puerta, core::sync::atomic::Ordering::Release));
     let globales = c.globales();
@@ -754,7 +755,7 @@ fn lanzar_como(camino: &str, como: u32) -> (i32, u64) {
     p[12..12 + camino.len()].copy_from_slice(camino.as_bytes());
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 12];
-    let n = if dashos::canal_escribir(SESIONES, &p[..12 + camino.len()], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &p[..12 + camino.len()], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n == 12 { (i32::from_le_bytes(r[0..4].try_into().unwrap()), u64::from_le_bytes(r[4..12].try_into().unwrap())) } else { (i32::MIN, 0) }
 }
@@ -785,7 +786,7 @@ fn lanzar_con_argumentos(camino: &str, como: u32, args: &str) -> (i32, u64) {
     p[12..12 + camino.len()].copy_from_slice(camino.as_bytes());
     let (lectura, respuesta) = dashos::canal_crear();
     let mut r = [0u8; 12];
-    let n = if dashos::canal_escribir(SESIONES, &p[..12 + camino.len()], &[respuesta, suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &p[..12 + camino.len()], &[respuesta, suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n == 12 { (i32::from_le_bytes(r[0..4].try_into().unwrap()), u64::from_le_bytes(r[4..12].try_into().unwrap())) } else { (i32::MIN, 0) }
 }
@@ -800,7 +801,7 @@ fn vivo(pid: u64) -> Option<bool> {
         p[4..12].copy_from_slice(&desde.to_le_bytes());
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 8 + FICHA * POR_PAGINA];
-        let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         if n < 8 {
             return None;
@@ -988,7 +989,7 @@ const CAJA_ESPERADAS: u32 = 6;
 fn preguntar(programa: &str, servicio: &str) -> bool {
     let mut memoria = 0;
     let r = preguntar_dentro(programa, &Pregunta::Servicio(servicio), &mut memoria);
-    dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+    ventana_cliente::adios();
     dashos::memoria_quitar(VA);
     if memoria > 0 {
         dashos::cerrar(memoria);
@@ -1015,7 +1016,7 @@ fn de_permiso(q: &[u8; PREGUNTA]) -> bool {
     let (programa, permiso) = (limpiar(programa, tr(45, "a program")), limpiar(permiso, "?"));
     let mut memoria = 0;
     let r = preguntar_dentro(pide, &Pregunta::Cambio { dar, programa: &programa, permiso: &permiso }, &mut memoria);
-    dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+    ventana_cliente::adios();
     dashos::memoria_quitar(VA);
     if memoria > 0 {
         dashos::cerrar(memoria);
@@ -1062,7 +1063,7 @@ fn de_tanda(q: &[u8; PREGUNTA]) -> bool {
         m[8..12].copy_from_slice(&(texto.len() as u32).to_le_bytes());
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 256];
-        let n = if dashos::canal_escribir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         if n < 32 || r[0..4] != [0; 4] {
             break;
@@ -1113,7 +1114,7 @@ fn ensenar_codigo(q: &[u8; PREGUNTA]) {
     }
     let mut memoria = 0;
     let r = preguntar_dentro("sesiones", &Pregunta::Codigo { cuenta: &cuenta, codigo: &codigo }, &mut memoria);
-    dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+    ventana_cliente::adios();
     if memoria > 0 {
         // La imagen con el código, a cero antes de soltarla.
         let tamano = (DIALOGO_CODIGO.0 * DIALOGO_CODIGO.1 * 4) as usize;
@@ -1153,7 +1154,7 @@ fn confirmar_admin(q: &[u8; PREGUNTA], programa: &str, lineas: alloc::vec::Vec<A
         let mut memoria = 0;
         let nueva = nueva.as_deref().map(|n| (n, &otra));
         let r = preguntar_dentro(programa, &Pregunta::Tanda { lineas: &lineas, nombre: &nombre, clave: &clave, foco: &foco, nueva }, &mut memoria);
-        dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+        ventana_cliente::adios();
         dashos::memoria_quitar(VA);
         if memoria > 0 {
             dashos::cerrar(memoria);
@@ -1260,7 +1261,7 @@ fn preguntar_fichero(programa: &str, permiso: &[u8], detalle: &[u8]) -> u32 {
     let quien = if caja { "la caja Amiga" } else { programa };
     let mut memoria = 0;
     let r = preguntar_dentro(quien, &Pregunta::Fichero { prog68k: &prog68k, fichero: &fichero, frase, clase: pf::clase_de(permiso).map(|c| c.0), caja }, &mut memoria);
-    dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+    ventana_cliente::adios();
     dashos::memoria_quitar(VA);
     if memoria > 0 {
         dashos::cerrar(memoria);
@@ -1354,7 +1355,7 @@ fn de_clave(q: &[u8; PREGUNTA]) -> bool {
     for _ in 0..12 {
         let mut memoria = 0;
         let r = preguntar_dentro(&quien, &Pregunta::Clave { cuenta: &cuenta, cajas: &cajas, foco: &foco, aviso: &aviso }, &mut memoria);
-        dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+        ventana_cliente::adios();
         dashos::memoria_quitar(VA);
         if memoria > 0 {
             dashos::cerrar(memoria);
@@ -2084,7 +2085,7 @@ fn esperar_inactividad(ms: u32, max_us: u64) -> Option<u64> {
             Ok(Some((o, ev, _))) if o == LISTO && ev == wayland::tablas::wl_callback::ev::DONE => break,
             Ok(_) if dashos::ahora_us() - desde < max_us => {}
             _ => {
-                dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+                ventana_cliente::adios();
                 return None;
             }
         }
@@ -2102,7 +2103,7 @@ fn esperar_inactividad(ms: u32, max_us: u64) -> Option<u64> {
             _ => {}
         }
     };
-    dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+    ventana_cliente::adios();
     r
 }
 
@@ -2363,7 +2364,7 @@ fn cuentas_de_entrada() -> (alloc::vec::Vec<(String, String)>, bool) {
         m[4..8].copy_from_slice(&(v.len() as u32).to_le_bytes());
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 16 + ENTRADA_CUENTA * POR_PAGINA_ENTRADA];
-        let n = if dashos::canal_escribir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         if n < 16 || r[0..4] != [0; 4] {
             break;
@@ -2402,8 +2403,9 @@ fn pedir_con_codigo(orden: u32, uno: &str, dos: &str, tres: &str) -> (i32, u32, 
     }
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; LARGO_RECUPERAR];
-    // Crear la primera cuenta hace su volumen (Argon2 dos veces): hasta un minuto con la máquina cargada.
-    let n = if dashos::canal_escribir(SESIONES, &m[..k], &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 60_000_000).0 } else { -1 };
+    // Sin plazo (clave-perdida): si se dejara de esperar, la cuenta o la contraseña nueva quedarían hechas y el código de
+    // recuperación, perdido. Si `sesiones` se cae, su canal se cierra y es un error.
+    let n = if dashos::canal_pedir(SESIONES, &m[..k], &[suyo]) == 0 { dashos::canal_leer(lectura, &mut r, &mut []).0 } else { -1 };
     m.fill(0);
     dashos::cerrar(lectura);
     if n < 8 {
@@ -2450,7 +2452,7 @@ fn comprobar(orden: u32, usuaria: &str, clave: &mut String) -> Option<u32> {
     m[12..12 + u.len()].copy_from_slice(u);
     m[12 + u.len()..12 + u.len() + c.len()].copy_from_slice(c);
     let (lectura, suyo) = dashos::canal_crear();
-    let r = dashos::canal_escribir(SESIONES, &m[..12 + u.len() + c.len()], &[suyo]);
+    let r = dashos::canal_pedir(SESIONES, &m[..12 + u.len() + c.len()], &[suyo]);
     m.fill(0);
     // La contraseña, fuera de la memoria (S6b, regla 9).
     borrar(clave);
@@ -2511,7 +2513,7 @@ fn zona_horaria() -> &'static dashos::zona::Zona {
     use core::sync::atomic::Ordering::Relaxed;
     if ZONA.load(Relaxed) == usize::MAX {
         let (lectura, suyo) = dashos::canal_crear();
-        if dashos::canal_escribir(centro(), b"zona", &[suyo]) == 0 {
+        if dashos::canal_pedir_plazo(centro(), b"zona", &[suyo], dashos::PLAZO_CORTO_US) == 0 {
             let mut r = [0u8; 64];
             let n = dashos::canal_leer_plazo(lectura, &mut r, &mut [], 1_500_000).0;
             if n >= 0 {
@@ -2544,7 +2546,7 @@ fn fondo_de_bloqueo() -> Option<(alloc::vec::Vec<u32>, usize, usize)> {
     const VA_FONDO: usize = 0x46_0000_0000;
     let llave = dashos::llaves::buscar("fondo")?;
     let (lectura, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(llave, b"bloqueo", &[suyo]) != 0 {
+    if dashos::canal_pedir_plazo(llave, b"bloqueo", &[suyo], dashos::PLAZO_CORTO_US) != 0 {
         dashos::cerrar(lectura);
         dashos::cerrar(suyo);
         return None;
@@ -2597,7 +2599,7 @@ fn sonido_llave() -> u32 {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
     let mut ll = [0u32; 1];
-    let (n, k, _) = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 500_000) } else { (-1, 0, 0) };
+    let (n, k, _) = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 500_000) } else { (-1, 0, 0) };
     dashos::cerrar(lectura);
     if n != 4 || i32::from_le_bytes(r) != 0 || k != 1 {
         return 0;
@@ -2610,7 +2612,7 @@ fn sonido_llave() -> u32 {
         return 0;
     }
     let copia = dashos::llave_duplicar(m, dashos::LEER | dashos::ESCRIBIR | dashos::TRANSFERIR, 0);
-    if copia <= 0 || dashos::canal_escribir(ll[0], &dashos::protocolo::sonido::SUSCRIBIR.to_le_bytes(), &[copia as u32, ext]) != 0 {
+    if copia <= 0 || dashos::canal_pedir(ll[0], &dashos::protocolo::sonido::SUSCRIBIR.to_le_bytes(), &[copia as u32, ext]) != 0 {
         return 0;
     }
     SONIDO_LLAVE.store(ll[0], Ordering::Relaxed);
@@ -2655,7 +2657,7 @@ fn avisos_de_bloqueo() -> Option<ResumenAvisos> {
     use dashos::protocolo::avisos::{CABECERA_RESUMEN, ENTRADA_RESUMEN, LARGO_RESUMEN, RESUMEN_PROGRAMAS};
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; LARGO_RESUMEN];
-    let n = if dashos::canal_escribir(SESIONES, &dashos::protocolo::sesiones::AVISOS_BLOQUEO.to_le_bytes(), &[suyo]) == 0 {
+    let n = if dashos::canal_pedir(SESIONES, &dashos::protocolo::sesiones::AVISOS_BLOQUEO.to_le_bytes(), &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 500_000).0
     } else {
         -1
@@ -3058,7 +3060,7 @@ fn pantalla(usuaria: Option<&str>) -> Option<String> {
     if let Some(quien) = &r {
         poner_delante(quien);
     }
-    dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+    ventana_cliente::adios();
     // Y la memoria de la pantalla fuera de su sitio, para la siguiente.
     dashos::memoria_quitar(VA);
     if memoria > 0 {
@@ -3513,7 +3515,7 @@ fn pantalla_dentro(usuaria: Option<&str>, memoria: &mut u32) -> Option<String> {
                     use dashos::protocolo::sonido as sp;
                     let orden = [sp::ORDEN_ANTERIOR, sp::ORDEN_REPRODUCIR_PAUSAR, sp::ORDEN_SIGUIENTE][n as usize - 1];
                     let b: alloc::vec::Vec<u8> = [sp::MEDIOS_ORDEN, id, orden].iter().flat_map(|w| w.to_le_bytes()).collect();
-                    dashos::canal_escribir(sonido_llave(), &b, &[]);
+                    dashos::canal_pedir(sonido_llave(), &b, &[]);
                     println!("  [guardian] lo que suena: botón {}", n);
                     if n == 2 {
                         alrededor.medio = Some((id, texto, !suena));

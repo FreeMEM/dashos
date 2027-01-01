@@ -394,7 +394,7 @@ fn pedir_por(lectura: u32, vuelta: u32, orden: u32, cuantos: u32, primero: u64) 
     p[4..8].copy_from_slice(&cuantos.to_le_bytes());
     p[8..16].copy_from_slice(&primero.to_le_bytes());
     let copia = dashos::llave_duplicar(vuelta, dashos::ESCRIBIR | dashos::TRANSFERIR, 0);
-    if copia <= 0 || dashos::canal_escribir(1, &p, &[copia as u32]) != 0 {
+    if copia <= 0 || dashos::canal_pedir(1, &p, &[copia as u32]) != 0 {
         return None;
     }
     let mut r = [0u8; 24];
@@ -895,6 +895,8 @@ struct Ficha {
     raices: [Option<(u64, TreePtr<Node>, u16)>; RAICES],
     /// S28: su papelera (`HUECO_PAPELERA` en el alta): lo que borra va ahí. Volumen y cajón.
     papelera: Option<(u64, TreePtr<Node>)>,
+    /// Cuántas veces se ha relanzado (los bytes 28 a 31 del alta).
+    vez: u32,
 }
 
 /// S47, tarea 3, y S53, paso 6: en `tx`, el cajón `viejo` de `padre` (vacío: la raíz) pasa a llamarse `nuevo`, con todo
@@ -2689,7 +2691,7 @@ fn alta(fs: &mut Fs, altas: &mut BTreeMap<u64, Ficha>, clientes: &mut [Option<Cl
             Err(_) => println!("  [archivos] alta: sin la raíz {} ({}:{})", hueco, vol, cam),
         }
     }
-    let f = Ficha { uid, gid, derechos, raiz: (0, raiz), raices, papelera };
+    let f = Ficha { uid, gid, derechos, raiz: (0, raiz), raices, papelera, vez: u32_en(28) };
     if altas.len() < 4 * MAX_CLIENTES || altas.contains_key(&marca) {
         altas.insert(marca, f);
     }
@@ -3535,6 +3537,9 @@ fn aliviar(fs: &mut Fs, rec: &mut Recuerdos) {
     }
 }
 
+/// Lo que se espera al arrancar a un disco que no contesta, antes de seguir con él de solo lectura.
+const PLAZO_DISCO_CALLA_US: u64 = 30_000_000;
+
 fn principal() -> u64 {
     // Antes que nada: el colchón (rama `archivos-memoria`).
     if !dashos::monton::colchon(&MONTON, COLCHON) {
@@ -3562,7 +3567,22 @@ fn principal() -> u64 {
     // mal, se repara (en una transacción: si se va la luz a medias, el disco queda como estaba). Con algo sin
     // arreglar, el disco va de solo lectura hasta que un administrador lo arregle.
     let t0 = dashos::ahora_us();
-    let reparado = dashfs::repair::repair(&mut fs, dashfs::check::Options { data: false }, true, "Perdidos");
+    // Si el disco no contesta a una lectura (se está reiniciando, un cable flojo), no se sabe si hay algo mal: `repair` no
+    // toca nada y se mira otra vez, hasta `PLAZO_DISCO_CALLA_US`. Antes se daba por roto lo que no se había podido leer, y
+    // la reparación lo borraba (rama `reparar-disco-falla`).
+    let mut callado = false;
+    let reparado = loop {
+        let antes = fs.unanswered();
+        let r = dashfs::repair::repair(&mut fs, dashfs::check::Options { data: false }, true, "Perdidos");
+        if r.is_ok() || fs.unanswered() == antes || dashos::ahora_us() - t0 >= PLAZO_DISCO_CALLA_US {
+            break r;
+        }
+        if !callado {
+            println!("  [archivos] comprobar al arrancar: el disco no contesta a una lectura; no se repara nada, se mira otra vez");
+            callado = true;
+        }
+        dashos::dormir_us(1_000_000);
+    };
     let us = dashos::ahora_us() - t0;
     let mut solo_lectura_al_arrancar = false;
     match reparado {
@@ -3649,6 +3669,11 @@ fn principal() -> u64 {
         let u64_en = |i: usize| u64::from_le_bytes(buf[i..i + 8].try_into().unwrap());
         // Sin marca solo escribe quien reparte las llaves: las altas (R6).
         if marca == 0 && n >= CABECERA && u32_en(0) == ALTA {
+            // Un relanzado (clave-perdida): la sesión del que cayó, fuera ya, sin esperar a su baja.
+            let de = u64_en(8);
+            if altas.get(&de).is_some_and(|f| f.vez < u32_en(28)) && let Some(i) = clientes.iter().position(|c| c.as_ref().is_some_and(|c| c.marca == de)) {
+                soltar(&mut fs, &mut clientes, i, &mut recuerdos.paginas, &mut vig);
+            }
             alta(&mut fs, &mut altas, &mut clientes, &buf[..n]);
             for &l in &ll[..k] {
                 dashos::cerrar(l);
@@ -3658,13 +3683,17 @@ fn principal() -> u64 {
         if marca == 0 && n >= CABECERA && u32_en(0) == BAJA {
             // U2: el programa de esa marca acabó (lo dice `sesiones`): fuera su sesión, con sus asas y raíces, y su alta.
             let de = u64::from_le_bytes(buf[8..16].try_into().unwrap());
+            for &l in &ll[..k] {
+                dashos::cerrar(l);
+            }
+            // La del que cayó, cuando ya está el alta del relanzado: no cuenta (clave-perdida).
+            if altas.get(&de).is_some_and(|f| f.vez > u32_en(28)) {
+                continue;
+            }
             if let Some(i) = clientes.iter().position(|c| c.as_ref().is_some_and(|c| c.marca == de)) {
                 soltar(&mut fs, &mut clientes, i, &mut recuerdos.paginas, &mut vig);
             }
             altas.remove(&de);
-            for &l in &ll[..k] {
-                dashos::cerrar(l);
-            }
             continue;
         }
         // `RAM:`: los volúmenes en memoria de las sesiones, también de quien reparte las llaves (`sesiones`).

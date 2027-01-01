@@ -41,6 +41,9 @@ use wayland::Escritor;
 pub type Esperar = fn(&mut Cliente, u32, &mut [u8], u64) -> i64;
 
 const PLAZO_US: u64 = 1_000_000;
+/// Si no consigue apuntarse a los avisos, cuánto espera para el intento siguiente: el doble cada vez, hasta el tope.
+const REINTENTO_US: u64 = 1_000_000;
+const REINTENTO_MAX_US: u64 = 30_000_000;
 /// Los objetos de Wayland y la memoria de las dos capas (lejos de los de la barra y sus menús).
 const SUP_E: u32 = 100;
 const CAPA_E: u32 = 101;
@@ -586,6 +589,21 @@ pub struct Vista {
     emergentes: Vec<Emergente>,
     capa_e: Option<Capa>,
     centro: Option<Centro>,
+    por_apuntar: Option<PorApuntar>,
+    /// Los ajustes que llegaron del centro y el servicio no tiene: se le dan al apuntarse.
+    por_dar: bool,
+}
+
+/// Lo que hace falta para apuntarse a los avisos, mientras no se haya conseguido.
+struct PorApuntar {
+    /// La puerta de la barra: a cada intento se le da una copia.
+    puerta: u32,
+    intentos: u32,
+    /// Cuándo toca el siguiente.
+    cuando: u64,
+    /// En la imagen de las pruebas: el primer intento es con un servicio parado (con la cola llena y que no lee), y el segundo,
+    /// con el de verdad y su cola llena a propósito.
+    prueba: bool,
 }
 
 impl Vista {
@@ -608,6 +626,29 @@ impl Vista {
             emergentes: Vec::new(),
             capa_e: None,
             centro: None,
+            por_apuntar: None,
+            por_dar: false,
+        }
+    }
+
+    /// Manda un pedido por `llave`. Con la cola llena espera a que haya sitio, `dashos::PLAZO_COLA_US` como mucho, y mientras
+    /// recoge lo del compositor (que echa a quien no lee). Si no sale, cierra las llaves.
+    fn mandar(c: &mut Cliente, llave: u32, m: &[u8], llaves: &[u32]) -> i64 {
+        let fin = dashos::ahora_us() + dashos::PLAZO_COLA_US;
+        loop {
+            let e = dashos::canal_escribir(llave, m, llaves);
+            if e == dashos::E_LIMITE && dashos::ahora_us() < fin {
+                if !c.recoger() {
+                    dashos::dormir_us(1_000);
+                }
+                continue;
+            }
+            if e != 0 {
+                llaves.iter().for_each(|&l| {
+                    dashos::cerrar(l);
+                });
+            }
+            return e;
         }
     }
 
@@ -617,14 +658,7 @@ impl Vista {
         llaves.push(suyo);
         llaves.extend_from_slice(extra);
         let mut r = [0u8; 256];
-        let n = if dashos::canal_escribir(self.llave, m, &llaves) == 0 {
-            (self.esperar)(c, lectura, &mut r, PLAZO_US)
-        } else {
-            llaves.iter().for_each(|&l| {
-                dashos::cerrar(l);
-            });
-            -1
-        };
+        let n = if Self::mandar(c, self.llave, m, &llaves) == 0 { (self.esperar)(c, lectura, &mut r, PLAZO_US) } else { -1 };
         dashos::cerrar(lectura);
         if n < av::CABECERA_LEER as i64 {
             return None;
@@ -633,14 +667,74 @@ impl Vista {
         Some(Resp { estado: u(0) as i32, sin: u(4), version: u(12), cuerpo: r[av::CABECERA_LEER..n as usize].to_vec() })
     }
 
-    /// Se suscribe al servicio con la puerta de la barra. Lo que ya hubiera no sale como emergente.
-    pub fn suscribir(&mut self, c: &mut Cliente, puerta: u32) {
-        match self.pedir(c, &orden(av::SUSCRIBIR, 0, 0), &[puerta]) {
+    /// Se suscribe al servicio con la puerta de la barra. Lo que ya hubiera no sale como emergente. Si no lo consigue, lo
+    /// vuelve a intentar (`reintentar`): por un fallo suelto se quedaba toda la sesión sin avisos.
+    pub fn suscribir(&mut self, c: &mut Cliente, puerta: u32, prueba: bool) {
+        self.por_apuntar = Some(PorApuntar { puerta, intentos: 0, cuando: 0, prueba });
+        self.reintentar(c);
+    }
+
+    /// Si no está apuntada y ya toca, lo intenta otra vez. Verdadero si se acaba de apuntar.
+    pub fn reintentar(&mut self, c: &mut Cliente) -> bool {
+        let ahora = dashos::ahora_us();
+        let Some(mut p) = self.por_apuntar.take_if(|p| ahora >= p.cuando) else { return false };
+        p.intentos += 1;
+        // Una copia de la puerta: si el servicio no la toma, queda la nuestra para el intento siguiente.
+        let copia = dashos::llave_duplicar(p.puerta, dashos::ESCRIBIR | dashos::TRANSFERIR | dashos::UNA_VEZ, 0).max(0) as u32;
+        let extra: &[u32] = if copia == 0 { &[] } else { &[copia] };
+        let m = orden(av::SUSCRIBIR, 0, 0);
+        let r = match p.intentos {
+            1 if p.prueba => self.con_uno_parado(|v| v.pedir(c, &m, extra)),
+            2 if p.prueba => {
+                crate::inundar::empezar(self.llave, &[0; 4]);
+                self.pedir(c, &m, extra)
+            }
+            _ => self.pedir(c, &m, extra),
+        };
+        self.apuntada(c, r, p.intentos);
+        if p.prueba && p.intentos == 2 {
+            let contestan = (0..20).filter(|_| self.pedir(c, &orden(av::ESTADO, 0, 0), &[]).is_some()).count();
+            let veces = crate::inundar::llenas();
+            crate::inundar::parar();
+            println!("  [barra] avisos con la cola llena: {} (apuntada: {}, contestados {} de 20, llena {} veces)",
+                if self.activo && veces > 0 && contestan == 20 { "bien" } else { "MAL" }, if self.activo { "sí" } else { "no" }, contestan, veces);
+        }
+        if self.activo {
+            dashos::cerrar(p.puerta);
+            return true;
+        }
+        p.cuando = dashos::ahora_us() + (REINTENTO_US << (p.intentos - 1).min(5)).min(REINTENTO_MAX_US);
+        self.por_apuntar = Some(p);
+        false
+    }
+
+    /// Para la prueba: hace `f` con un servicio que no lee y con la cola llena, en vez del de verdad.
+    fn con_uno_parado<T>(&mut self, f: impl FnOnce(&Self) -> T) -> T {
+        let (lectura, parado) = dashos::canal_crear();
+        while dashos::canal_escribir(parado, &[0; 4], &[]) == 0 {}
+        let el_bueno = core::mem::replace(&mut self.llave, parado);
+        let desde = dashos::ahora_us();
+        let r = f(self);
+        let tarda = dashos::ahora_us() - desde;
+        println!("  [barra] avisos con el servicio parado: {} (esperó sitio {} ms y sigue)", if tarda >= dashos::PLAZO_COLA_US { "bien" } else { "MAL" },
+            tarda / 1000);
+        self.llave = el_bueno;
+        dashos::cerrar(parado);
+        dashos::cerrar(lectura);
+        r
+    }
+
+    /// Lo que contestó el servicio al intento `intento` de apuntarse.
+    fn apuntada(&mut self, c: &mut Cliente, r: Option<Resp>, intento: u32) {
+        match r {
             Some(r) if r.estado == av::BIEN => {
                 self.activo = true;
                 self.sin_leer = r.sin;
                 if let Some(a) = self.pedir(c, &orden(av::LEER, u32::MAX, 0), &[]).and_then(|r| av::Aviso::leer(&r.cuerpo)) {
                     self.visto_hasta = a.numero;
+                }
+                if self.por_dar {
+                    self.dar_ajustes(c);
                 }
                 let total = self.pedir(c, &orden(av::LEER_AJUSTES, 0, 0), &[]).map(|r| {
                     self.version = r.version;
@@ -648,18 +742,19 @@ impl Vista {
                     r.sin
                 });
                 self.leer_no_molestar(c);
-                println!("  [barra] avisos: suscrita; {} sin leer; emergentes {}, no molestar {}", total.unwrap_or(0), self.ajustes.posicion.nombre(),
-                    if self.no_molestar { "puesto" } else { "quitado" });
+                println!("  [barra] avisos: suscrita; {} sin leer; emergentes {}, no molestar {}; al intento {}", total.unwrap_or(0),
+                    self.ajustes.posicion.nombre(), if self.no_molestar { "puesto" } else { "quitado" }, intento);
             }
-            r => println!("  [barra] sin servicio de avisos ({})", r.map_or(i32::MIN, |x| x.estado)),
+            r if intento == 1 => println!("  [barra] sin servicio de avisos ({}); lo volverá a intentar", r.map_or(i32::MIN, |x| x.estado)),
+            _ => {}
         }
     }
 
     /// Pide al centro de control (que lee `ENV:Desktop/notifications`) los ajustes, y que los dé cada vez que cambien, por
-    /// `puerta` (una de más de la barra). No espera: el centro puede estar ocupado con su ventana.
-    pub fn vigilar_ajustes(&mut self, puerta: u32) {
+    /// `puerta` (una de más de la barra). No espera la respuesta: el centro puede estar ocupado con su ventana.
+    pub fn vigilar_ajustes(&mut self, c: &mut Cliente, puerta: u32) {
         let (lectura, suyo) = dashos::canal_crear();
-        let r = dashos::canal_escribir(self.centro_llave, b"avisos vigilar", &[suyo, puerta]);
+        let r = Self::mandar(c, self.centro_llave, b"avisos vigilar", &[suyo, puerta]);
         dashos::cerrar(lectura);
         println!("  [barra] avisos: pide los ajustes al centro de control: {}", r);
     }
@@ -676,14 +771,7 @@ impl Vista {
         }
         let posicion = self.ajustes.posicion;
         self.ajustes = a;
-        let mut x = [0u8; 8 + crate::avisos_ajustes::LARGO];
-        x[0..4].copy_from_slice(&av::AJUSTES.to_le_bytes());
-        let n = a.escribir(&mut x[8..]);
-        x[4..8].copy_from_slice(&(n as u32).to_le_bytes());
-        let r = self.pedir(c, &x[..8 + n], &[]);
-        if let Some(r) = r.as_ref() {
-            self.version = r.version;
-        }
+        let r = self.dar_ajustes(c);
         println!("  [barra] avisos: ajustes del centro (emergentes {}, animación {} ms, barra de tiempo {}); al servicio: {}", a.posicion.nombre(),
             a.animacion_ms, if a.barra_tiempo { "sí" } else { "no" }, r.map_or(i32::MIN, |r| r.estado));
         if posicion != a.posicion {
@@ -693,6 +781,20 @@ impl Vista {
             }
         }
         self.repintar(c, t, le, reloj);
+    }
+
+    /// Da al servicio los ajustes de la barra.
+    fn dar_ajustes(&mut self, c: &mut Cliente) -> Option<Resp> {
+        let mut x = [0u8; 8 + crate::avisos_ajustes::LARGO];
+        x[0..4].copy_from_slice(&av::AJUSTES.to_le_bytes());
+        let n = self.ajustes.escribir(&mut x[8..]);
+        x[4..8].copy_from_slice(&(n as u32).to_le_bytes());
+        let r = self.pedir(c, &x[..8 + n], &[]);
+        if let Some(r) = r.as_ref() {
+            self.version = r.version;
+        }
+        self.por_dar = r.is_none();
+        r
     }
 
     fn ajustes_de(&mut self, cuerpo: &[u8]) {
@@ -743,7 +845,7 @@ impl Vista {
     /// Cuánto puede esperar la barra antes de volver a llamar a `tic` (animaciones, tiempos de los emergentes).
     pub fn plazo_us(&self) -> u64 {
         let ahora = dashos::ahora_us();
-        let mut p = u64::MAX;
+        let mut p = self.por_apuntar.as_ref().map_or(u64::MAX, |p| p.cuando.saturating_sub(ahora).max(1));
         let anim = self.emergentes.iter().any(|e| self.animando(e, ahora)) || self.centro.as_ref().is_some_and(|c| ahora < c.abre_us + 400_000);
         if anim {
             return 16_000;
@@ -1504,7 +1606,7 @@ impl Vista {
             Some(Zona::BorrarTodo) => self.borrar_todo(c, le),
             Some(Zona::Ajustes) => {
                 // Abre Ajustes en Avisos (no espera a que se cierre).
-                let r = dashos::canal_escribir(self.centro_llave, b"abrir avisos", &[]);
+                let r = Self::mandar(c, self.centro_llave, b"abrir avisos", &[]);
                 println!("  [barra] centro de avisos: abre Ajustes > Avisos: {}", r);
                 self.cerrar_centro(c);
                 return;

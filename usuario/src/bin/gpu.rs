@@ -34,7 +34,7 @@ fn buzon(m: &mut [u32]) -> bool {
         b[4 * i..4 * i + 4].copy_from_slice(&w.to_le_bytes());
     }
     let (mio, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(6, &b[..n], &[suyo]) != 0 {
+    if dashos::canal_pedir(6, &b[..n], &[suyo]) != 0 {
         dashos::cerrar(mio);
         dashos::cerrar(suyo);
         return false;

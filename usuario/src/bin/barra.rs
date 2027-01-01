@@ -73,6 +73,9 @@ use barra_widgets::{accion, curva, disponer, pintar, que_quepa, Accion, Datos, D
 // S27, oleada 3: los emergentes y el centro de avisos, como en DMS.
 #[path = "../avisos_vista.rs"]
 mod avisos_vista;
+// Solo la usa la imagen de las pruebas (la llave "barra-prueba").
+#[path = "../inundar.rs"]
+mod inundar;
 #[path = "../avisos_ajustes.rs"]
 #[allow(dead_code)]
 mod avisos_ajustes;
@@ -402,7 +405,7 @@ fn suscribir_cfg(puerta: u32) -> bool {
     if copia <= 0 || puerta == 0 {
         return false;
     }
-    dashos::canal_escribir(CENTRO, b"barra suscribir", &[copia as u32, puerta]) == 0
+    dashos::canal_pedir(CENTRO, b"barra suscribir", &[copia as u32, puerta]) == 0
 }
 
 /// Dónde se pega un desplegable que sale de la pieza `r` de una barra: anclas, márgenes (arriba, derecha, abajo,
@@ -652,7 +655,7 @@ fn pedir_apagado(modo: u32) -> i32 {
     p[0..4].copy_from_slice(&s::APAGAR.to_le_bytes());
     p[4..8].copy_from_slice(&modo.to_le_bytes());
     let mut r = [0u8; 4];
-    let n = if dashos::canal_escribir(SESIONES, &p, &[escritura]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &p, &[escritura]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n == 4 { i32::from_le_bytes(r) } else { i32::MIN }
 }
@@ -791,7 +794,7 @@ fn leer_entero(c: &mut Cliente, lectura: u32, raiz: u32, camino: &str, max: usiz
     p[24..28].copy_from_slice(&(camino.len() as u32).to_le_bytes());
     p[32..32 + camino.len()].copy_from_slice(camino.as_bytes());
     let mut r = [0u8; 32];
-    if dashos::canal_escribir(ARCHIVOS, &p[..32 + camino.len()], &[]) != 0 || esperar(c, lectura, &mut r, PLAZO_ARCHIVOS_US) != 32 {
+    if dashos::canal_pedir(ARCHIVOS, &p[..32 + camino.len()], &[]) != 0 || esperar(c, lectura, &mut r, PLAZO_ARCHIVOS_US) != 32 {
         return None;
     }
     let u = |i: usize| u64::from_le_bytes(r[i..i + 8].try_into().unwrap()) as usize;
@@ -923,7 +926,7 @@ fn esperar(c: &mut Cliente, lectura: u32, buf: &mut [u8], plazo_us: u64) -> i64 
 /// `sesiones`). Nada si la caja no está en marcha o aún no lo sabe.
 fn programas_linux(c: &mut Cliente) -> Option<(Vec<Entrada>, Vec<(String, kit::imagen::Imagen)>)> {
     let (lectura, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(SESIONES, &s::PROGRAMAS_LINUX.to_le_bytes(), &[suyo]) != 0 {
+    if dashos::canal_pedir(SESIONES, &s::PROGRAMAS_LINUX.to_le_bytes(), &[suyo]) != 0 {
         dashos::cerrar(lectura);
         return None;
     }
@@ -1041,7 +1044,7 @@ fn abrir_archivos() -> Result<u32, &'static str> {
     cab[0..4].copy_from_slice(&a::SESION.to_le_bytes());
     let mut r = [0u8; 32];
     let mut ll = [0u32; 1];
-    let (n, k, _) = if dashos::canal_escribir(ARCHIVOS, &cab, &[suyo]) == 0 {
+    let (n, k, _) = if dashos::canal_pedir(ARCHIVOS, &cab, &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut ll, PLAZO_ARCHIVOS_US)
     } else {
         (-1, 0, 0)
@@ -1095,7 +1098,7 @@ fn listar(c: &mut Cliente, iconos: &mut alloc::collections::BTreeMap<String, Opt
         p[0..4].copy_from_slice(&a::LISTAR.to_le_bytes());
         p[8..16].copy_from_slice(&desde.to_le_bytes());
         let mut r = [0u8; 32];
-        if dashos::canal_escribir(ARCHIVOS, &p, &[]) != 0 || esperar(c, lectura, &mut r, PLAZO_ARCHIVOS_US) != 32 {
+        if dashos::canal_pedir(ARCHIVOS, &p, &[]) != 0 || esperar(c, lectura, &mut r, PLAZO_ARCHIVOS_US) != 32 {
             resultado = Err("archivos no contesta");
             break;
         }
@@ -1196,7 +1199,7 @@ fn lanzar(c: &mut Cliente, nombre: &str) -> (i32, u64) {
     p.extend_from_slice(camino.as_bytes());
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 12];
-    let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { esperar(c, lectura, &mut r, PLAZO_LANZAR_US) } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { esperar(c, lectura, &mut r, PLAZO_LANZAR_US) } else { -1 };
     dashos::cerrar(lectura);
     if n == 12 { (i32::from_le_bytes(r[0..4].try_into().unwrap()), u64::from_le_bytes(r[4..12].try_into().unwrap())) } else { (i32::MIN, 0) }
 }
@@ -1217,7 +1220,7 @@ fn lanzar_caja(c: &mut Cliente, orden: u32, ruta: &str) -> i32 {
     p.extend_from_slice(&ruta.as_bytes()[..n]);
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
-    let leido = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { esperar(c, lectura, &mut r, PLAZO_LANZAR_US) } else { -1 };
+    let leido = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { esperar(c, lectura, &mut r, PLAZO_LANZAR_US) } else { -1 };
     dashos::cerrar(lectura);
     if leido == 4 { i32::from_le_bytes(r) } else { i32::MIN }
 }
@@ -1254,7 +1257,7 @@ fn medir_procesos(m: &mut monitor::Medidor) -> bool {
         p[4..8].copy_from_slice(&(entradas.len() as u32).to_le_bytes());
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 256];
-        let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 1_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 1_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         match (n > 0).then(|| monitor::leer_pagina(&r[..n as usize])).flatten() {
             Some((t, v)) if !v.is_empty() => {
@@ -1360,7 +1363,7 @@ fn hecho_procesos(c: &mut Cliente, b: &mut Barra, p: &mut Procesos, med: &mut mo
             true
         }
         Hecho::AbrirMonitor => {
-            let r = dashos::canal_escribir(CENTRO, b"abrir monitor", &[]);
+            let r = dashos::canal_pedir(CENTRO, b"abrir monitor", &[]);
             println!("  [barra] abre el monitor del sistema: {}", r);
             cerrar_procesos(c, b, p);
             true
@@ -1399,7 +1402,7 @@ fn cerrar_proceso(c: &mut Cliente, cerrar: procesos_lista::Cerrar, nombre: &str)
         p[4..12].copy_from_slice(&marca.to_le_bytes());
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 4];
-        let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { esperar(c, lectura, &mut r, 2_000_000) } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { esperar(c, lectura, &mut r, 2_000_000) } else { -1 };
         dashos::cerrar(lectura);
         let estado = if n == 4 { i32::from_le_bytes(r) } else { i32::MIN };
         println!("  [barra] monitor: cerrar {} (proceso {}): {}", nombre, marca, estado);
@@ -1427,7 +1430,7 @@ fn cerrar_proceso(c: &mut Cliente, cerrar: procesos_lista::Cerrar, nombre: &str)
     m[0..4].copy_from_slice(&s::TANDA.to_le_bytes());
     m[4..8].copy_from_slice(&(lista.len() as u32).to_le_bytes());
     let mut r = [0u8; 256];
-    let n = if dashos::canal_escribir(SESIONES, &m, &[suyo, mem]) == 0 {
+    let n = if dashos::canal_pedir(SESIONES, &m, &[suyo, mem]) == 0 {
         // Hasta que la persona conteste en la ventana del sistema (dos minutos y un poco más).
         esperar(c, lectura, &mut r, 160_000_000)
     } else {
@@ -1446,7 +1449,7 @@ fn cerrar_proceso(c: &mut Cliente, cerrar: procesos_lista::Cerrar, nombre: &str)
 fn quien_delante(c: &mut Cliente) -> String {
     let (lectura, escritura) = dashos::canal_crear();
     let mut r = [0u8; s::LARGO_DELANTE];
-    let n = if dashos::canal_escribir(SESIONES, &s::DELANTE.to_le_bytes(), &[escritura]) == 0 { esperar(c, lectura, &mut r, 300_000) } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &s::DELANTE.to_le_bytes(), &[escritura]) == 0 { esperar(c, lectura, &mut r, 300_000) } else { -1 };
     dashos::cerrar(lectura);
     if n != s::LARGO_DELANTE as i64 || r[..4] != [0; 4] {
         return String::new();
@@ -1480,7 +1483,7 @@ fn leer_zona() -> Result<(), &'static str> {
     cab[0..4].copy_from_slice(&a::SESION.to_le_bytes());
     let mut r = [0u8; 32];
     let mut ll = [0u32; 1];
-    let (n, k, _) = if dashos::canal_escribir(ARCHIVOS, &cab, &[suyo]) == 0 {
+    let (n, k, _) = if dashos::canal_pedir(ARCHIVOS, &cab, &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut ll, PLAZO_ARCHIVOS_US)
     } else {
         (-1, 0, 0)
@@ -1502,7 +1505,7 @@ fn leer_zona() -> Result<(), &'static str> {
         p[24..28].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
         p[32..32 + nombre.len()].copy_from_slice(nombre.as_bytes());
         let mut r = [0u8; 32];
-        if dashos::canal_escribir(ARCHIVOS, &p[..32 + nombre.len()], &[]) != 0 || dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_ARCHIVOS_US).0 != 32 {
+        if dashos::canal_pedir(ARCHIVOS, &p[..32 + nombre.len()], &[]) != 0 || dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_ARCHIVOS_US).0 != 32 {
             return (-1, 0, 0);
         }
         (i32::from_le_bytes(r[0..4].try_into().unwrap()), u32::from_le_bytes(r[4..8].try_into().unwrap()), u64::from_le_bytes(r[8..16].try_into().unwrap()))
@@ -1818,18 +1821,18 @@ fn principal() -> u64 {
         let pu = c.puerta_extra(MARCA_SONIDO);
         if (m as i32) > 0 && dashos::memoria_proyectar(m, VA_SONIDO, true) == 0 && pu != 0 {
             let copia = dashos::llave_duplicar(m, dashos::LEER | dashos::ESCRIBIR | dashos::TRANSFERIR, 0);
-            dashos::canal_escribir(sonido_llave, &sp::SUSCRIBIR.to_le_bytes(), &[copia.max(0) as u32, pu]) == 0
+            dashos::canal_pedir(sonido_llave, &sp::SUSCRIBIR.to_le_bytes(), &[copia.max(0) as u32, pu]) == 0
         } else {
             false
         }
     };
     if puerta != 0 {
-        avs.suscribir(&mut c, puerta);
+        avs.suscribir(&mut c, puerta, dashos::llaves::buscar("barra-prueba").is_some());
         b.d.sin_leer = avs.sin_leer;
         // Los ajustes de los avisos los lee el centro de control (`ENV:Desktop/notifications`) y los da por otra puerta.
         let p2 = c.puerta_extra(MARCA_AJUSTES);
         if p2 != 0 {
-            avs.vigilar_ajustes(p2);
+            avs.vigilar_ajustes(&mut c, p2);
         }
     }
     let reloj = || avisos_vista::Reloj { ns: dashos::hora_ns(), zona: zona_de_ahora() };
@@ -1926,7 +1929,7 @@ fn principal() -> u64 {
         if avs.emergentes_salidos != avisos_sonados {
             avisos_sonados = avs.emergentes_salidos;
             let b2: Vec<u8> = [dashos::protocolo::sonido::SONAR, dashos::protocolo::sonido::SON_AVISO].iter().flat_map(|w| w.to_le_bytes()).collect();
-            dashos::canal_escribir(sonido_llave, &b2, &[]);
+            dashos::canal_pedir(sonido_llave, &b2, &[]);
         }
         if sonido_mira {
             let ahora = dashos::ahora_us();
@@ -2044,6 +2047,10 @@ fn principal() -> u64 {
         avs.ancho_pantalla = ancho_principal(&bs);
         avs.alto_util = alto_util_principal(&bs);
         avs.tic(&mut c, &b.tema, &mut avisos_vista::Letras { f: &mut fuente, m: &mut medio }, &reloj());
+        if avs.reintentar(&mut c) {
+            b.d.sin_leer = avs.sin_leer;
+            pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);
+        }
         if let Some(d) = dash.as_mut().filter(|d| d.animando()) {
             d.pintar(&mut c, &b.tema, &mut avisos_vista::Letras { f: &mut fuente, m: &mut medio }, &reloj());
         }
@@ -2195,7 +2202,7 @@ fn principal() -> u64 {
             alternar(c, b, bs, la, configurado, fuente, medio);
             match e.mundo {
                 Mundo::DashOS if e.es_explorador() => println!("  [barra] abre el explorador: {}", abrir_explorador(c)),
-                Mundo::DashOS if e.es_ajustes() => println!("  [barra] abre Ajustes: {}", dashos::canal_escribir(CENTRO, b"abrir apariencia", &[])),
+                Mundo::DashOS if e.es_ajustes() => println!("  [barra] abre Ajustes: {}", dashos::canal_pedir(CENTRO, b"abrir apariencia", &[])),
                 Mundo::DashOS => {
                     let (estado, pid) = lanzar(c, &e.clave);
                     println!("  [barra] lanza Programs/{}: {} (proceso {})", e.clave, estado, pid);
@@ -2630,7 +2637,7 @@ fn principal() -> u64 {
             }
             // El botón derecho sobre una barra: sus ajustes (Ajustes > Barra), como el "Bar settings" de DMS.
             (PUNTERO, wl_pointer::ev::BUTTON) if palabra(2) == BOTON_DERECHO && palabra(3) == 1 && bs.inst.iter().any(|i| i.sup() == sobre) => {
-                let r = dashos::canal_escribir(CENTRO, b"abrir barra", &[]);
+                let r = dashos::canal_pedir(CENTRO, b"abrir barra", &[]);
                 println!("  [barra] abre Ajustes > Barra: {}", r);
             }
             // Soltar sobre una barra: lo pulsado vuelve a su forma (la animación sigue).
@@ -2691,7 +2698,7 @@ fn principal() -> u64 {
                             use dashos::protocolo::sonido as sp;
                             let orden = [sp::ORDEN_ANTERIOR, sp::ORDEN_REPRODUCIR_PAUSAR, sp::ORDEN_SIGUIENTE][(n as usize).clamp(1, 3) - 1];
                             let b2: Vec<u8> = [sp::MEDIOS_ORDEN, medio_id, orden].iter().flat_map(|w| w.to_le_bytes()).collect();
-                            dashos::canal_escribir(sonido_llave, &b2, &[]);
+                            dashos::canal_pedir(sonido_llave, &b2, &[]);
                             println!("  [barra] música: botón {}", n);
                         }
                         // S51, parte 2: un programa de la barra de tareas: traer su ventana (la siguiente a la que
@@ -2702,7 +2709,7 @@ fn principal() -> u64 {
                                     let e = t.entrada();
                                     let r = match e.mundo {
                                         Mundo::DashOS if e.es_explorador() => abrir_explorador(&mut c),
-                                        Mundo::DashOS if e.es_ajustes() => dashos::canal_escribir(CENTRO, b"abrir apariencia", &[]) as i32,
+                                        Mundo::DashOS if e.es_ajustes() => dashos::canal_pedir(CENTRO, b"abrir apariencia", &[]) as i32,
                                         Mundo::DashOS => lanzar(&mut c, &e.clave).0,
                                         Mundo::Amiga => lanzar_caja(&mut c, s::LANZAR_AMIGA, &e.clave),
                                         Mundo::Linux => lanzar_caja(&mut c, s::LANZAR_LINUX, &e.clave),
@@ -2875,7 +2882,7 @@ fn medir_disco() -> Option<u32> {
     cab[0..4].copy_from_slice(&a::SESION.to_le_bytes());
     let mut r = [0u8; 32];
     let mut ll = [0u32; 1];
-    let (n, k, _) = if dashos::canal_escribir(ARCHIVOS, &cab, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, PLAZO_ARCHIVOS_US) } else { (-1, 0, 0) };
+    let (n, k, _) = if dashos::canal_pedir(ARCHIVOS, &cab, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, PLAZO_ARCHIVOS_US) } else { (-1, 0, 0) };
     if n >= 0 && k == 1 {
         dashos::cerrar(ll[0]);
     }
@@ -2883,7 +2890,7 @@ fn medir_disco() -> Option<u32> {
     if n == 32 && k == 1 {
         let mut p = [0u8; a::CABECERA];
         p[0..4].copy_from_slice(&a::INFO.to_le_bytes());
-        if dashos::canal_escribir(ARCHIVOS, &p, &[]) == 0 && dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_ARCHIVOS_US).0 == 32 {
+        if dashos::canal_pedir(ARCHIVOS, &p, &[]) == 0 && dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_ARCHIVOS_US).0 == 32 {
             let u = |i: usize| u64::from_le_bytes(r[i..i + 8].try_into().unwrap());
             let (estado, tam, libre) = (i32::from_le_bytes(r[0..4].try_into().unwrap()), u(8), u(16));
             if estado == a::BIEN && tam > 0 {

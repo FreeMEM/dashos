@@ -850,7 +850,7 @@ pub fn asignar_en_sesiones(canal: u32, cambio: Cambio, texto: &[u8]) -> i32 {
 #[cfg(not(test))]
 fn pedir_a_sesiones(canal: u32, m: &[u8], r: &mut [u8]) -> Option<usize> {
     let (lectura, suyo) = crate::canal_crear();
-    let n = if crate::canal_escribir(canal, m, &[suyo]) == 0 { crate::canal_leer_plazo(lectura, r, &mut [], 5_000_000).0 } else { -1 };
+    let n = if crate::canal_pedir(canal, m, &[suyo]) == 0 { crate::canal_leer_plazo(lectura, r, &mut [], 5_000_000).0 } else { -1 };
     crate::cerrar(lectura);
     usize::try_from(n).ok()
 }

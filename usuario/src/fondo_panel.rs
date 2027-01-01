@@ -416,7 +416,7 @@ fn archivos_pedir(lectura: u32, orden: u32, asa: u32, x: u64, y: u64, nombre: &s
     p[24..28].copy_from_slice(&(n as u32).to_le_bytes());
     p[32..32 + n].copy_from_slice(&nombre.as_bytes()[..n]);
     let mut r = [0u8; 32];
-    if dashos::canal_escribir(ARCHIVOS, &p[..32 + n], &[]) != 0 || dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 != 32 {
+    if dashos::canal_pedir(ARCHIVOS, &p[..32 + n], &[]) != 0 || dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 != 32 {
         return (-1, 0, 0, 0);
     }
     let u = |i: usize| u64::from_le_bytes(r[i..i + 8].try_into().unwrap());
@@ -438,7 +438,7 @@ fn con_archivos_cerrojo<R>(f: impl FnOnce(u32) -> R) -> Option<R> {
     cab[0..4].copy_from_slice(&a::SESION.to_le_bytes());
     let mut r = [0u8; 32];
     let mut ll = [0u32; 1];
-    let (n, k, _) = if dashos::canal_escribir(ARCHIVOS, &cab, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 2_000_000) } else { (-1, 0, 0) };
+    let (n, k, _) = if dashos::canal_pedir(ARCHIVOS, &cab, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 2_000_000) } else { (-1, 0, 0) };
     if n != 32 || k != 1 || dashos::memoria_proyectar(ll[0], VA_ARCHIVOS_PANEL, true) != 0 {
         if k == 1 {
             dashos::cerrar(ll[0]);
@@ -493,7 +493,7 @@ fn medir(d: &mut Datos, disco: &mut u64, zona_de_ahora: &zona::Zona) {
         p[4..8].copy_from_slice(&(entradas.len() as u32).to_le_bytes());
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0u8; 256];
-        let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 1_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 1_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         match (n > 0).then(|| monitor::leer_pagina(&r[..n as usize])).flatten() {
             Some((t, v)) if !v.is_empty() => {

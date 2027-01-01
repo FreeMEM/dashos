@@ -60,7 +60,7 @@ const VENTANAS: u32 = 3;
 const VA_PROGRAMA: usize = 0x48_0000_0000;
 const VA_PIXELES: [usize; 2] = [0x50_0000_0000, 0x54_0000_0000];
 /// Lo más que mide un programa (lo que admite `sesiones`).
-const MAX_PROGRAMA: usize = 4 << 20;
+const MAX_PROGRAMA: usize = ps::MAX_PROGRAMA;
 /// Los programas que se guardan ya leídos (un guion que llama cien veces a `Echo` no lo lee cien veces).
 const MAX_GUARDADOS: usize = 8;
 /// Lo más que se lee de un fichero de entrada (`<fichero`).
@@ -1388,7 +1388,7 @@ impl Shell {
         }
         let (lectura, respuesta) = dashos::canal_crear();
         let mut r = [0u8; 12];
-        let n = if dashos::canal_escribir(SESIONES, &pet, &[respuesta, mem, suyo]) == 0 {
+        let n = if dashos::canal_pedir(SESIONES, &pet, &[respuesta, mem, suyo]) == 0 {
             dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_SESIONES_US).0
         } else {
             for l in [respuesta, mem, suyo] {
@@ -3491,7 +3491,7 @@ fn matar(pid: u64) -> i32 {
     m[4..12].copy_from_slice(&pid.to_le_bytes());
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
-    let n = if dashos::canal_escribir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_SESIONES_US).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_SESIONES_US).0 } else { -1 };
     dashos::cerrar(lectura);
     if n == 4 { i32::from_le_bytes(r) } else { i32::MIN }
 }

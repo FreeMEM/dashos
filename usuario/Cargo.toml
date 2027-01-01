@@ -45,6 +45,10 @@ relevo = { git = "https://github.com/FreeMEM/RelevoJIT", rev = "ac26a328c3a91066
 shell = { package = "dashos-shell", path = "../shell", optional = true }
 smoltcp = { version = "0.14.0", default-features = false, optional = true, features = ["alloc", "medium-ethernet", "proto-ipv4", "proto-dhcpv4", "proto-ipv6", "proto-ipv6-slaac", "socket-tcp", "socket-tcp-reno", "socket-udp", "socket-dhcpv4", "iface-max-addr-count-4", "iface-max-route-count-4"] }
 
+# smoltcp 0.14.0, de la copia de third_party, con un arreglo nuestro (ver su DASHOS.md).
+[patch.crates-io]
+smoltcp = { path = "../third_party/smoltcp" }
+
 [lib]
 name = "dashos"
 path = "src/lib.rs"
@@ -387,6 +391,19 @@ path = "src/bin/caja_linux.rs"
 test = false
 required-features = ["caja", "ventanas"]
 
+# disco-tardio: el disco de la caja Linux con un servicio que contesta tarde (prueba).
+[[bin]]
+name = "disco-tarde"
+path = "src/bin/disco_tarde.rs"
+test = false
+required-features = ["caja"]
+
+# clave-perdida: los clientes de archivos de `sesiones` con un servicio que contesta tarde (prueba).
+[[bin]]
+name = "sesiones-tarde"
+path = "src/bin/sesiones_tarde.rs"
+test = false
+
 # L1 (docs/CAJA_LINUX_X86_LOOP.md): la caja Linux de x86-64.
 [[bin]]
 name = "caja-linux-x86"
@@ -418,6 +435,12 @@ required-features = ["caja"]
 name = "graficos-cliente"
 path = "src/bin/graficos_cliente.rs"
 test = false
+
+[[bin]]
+name = "cola-llena"
+path = "src/bin/cola_llena.rs"
+test = false
+required-features = ["ventanas"]
 
 [[bin]]
 name = "sin-maquina"

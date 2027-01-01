@@ -36,7 +36,7 @@ impl Llaves {
         p[16..24].copy_from_slice(&y.to_le_bytes());
         p[24..28].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
         p[32..32 + nombre.len()].copy_from_slice(nombre.as_bytes());
-        if dashos::canal_escribir(self.archivos, &p[..32 + nombre.len()], &[]) != 0 {
+        if dashos::canal_pedir(self.archivos, &p[..32 + nombre.len()], &[]) != 0 {
             return (-1, 0, 0);
         }
         let mut r = [0u8; 32];
@@ -51,7 +51,7 @@ impl Llaves {
         let mut b = [0u8; 256];
         let Some(n) = s::escribir_peticion(&mut b, orden, propuesto, patron) else { return 0 };
         let (lectura, suyo) = dashos::canal_crear();
-        if dashos::canal_escribir(self.selector, &b[..n], &[suyo]) != 0 {
+        if dashos::canal_pedir(self.selector, &b[..n], &[suyo]) != 0 {
             dashos::cerrar(lectura);
             dashos::cerrar(suyo);
             return 0;
@@ -63,7 +63,7 @@ impl Llaves {
     fn cancelar(&self) {
         let mut b = [0u8; 16];
         if let Some(n) = s::escribir_peticion(&mut b, s::CANCELAR, "", "") {
-            dashos::canal_escribir(self.selector, &b[..n], &[]);
+            dashos::canal_pedir(self.selector, &b[..n], &[]);
         }
     }
 }
@@ -106,7 +106,7 @@ fn principal() -> u64 {
     sesion[0..4].copy_from_slice(&a::SESION.to_le_bytes());
     let mut ventana = [0u32; 1];
     let mut r = [0u8; 32];
-    if dashos::canal_escribir(archivos, &sesion, &[suyo]) != 0 || dashos::canal_leer(lectura, &mut r, &mut ventana).0 != 32 || dashos::memoria_proyectar(ventana[0], VA, true) != 0 {
+    if dashos::canal_pedir(archivos, &sesion, &[suyo]) != 0 || dashos::canal_leer(lectura, &mut r, &mut ventana).0 != 32 || dashos::memoria_proyectar(ventana[0], VA, true) != 0 {
         println!("  [guarda] sin sesión en archivos: MAL");
         return 1;
     }
@@ -122,12 +122,12 @@ fn principal() -> u64 {
         let mut b = [0u8; 20];
         b[..4].copy_from_slice(&s::MAGIA);
         b[4..8].copy_from_slice(&77u32.to_le_bytes());
-        if dashos::canal_escribir(selector, &b, &[suyo]) == 0 { esperar(lectura, 5_000_000, &mut nombre).0 } else { i32::MIN }
+        if dashos::canal_pedir(selector, &b, &[suyo]) == 0 { esperar(lectura, 5_000_000, &mut nombre).0 } else { i32::MIN }
     };
     let raiz = {
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0xffu8; 4];
-        let n = if dashos::canal_escribir(selector, b"raiz", &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(selector, b"raiz", &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         if n == 4 { u32::from_le_bytes(r) } else { u32::MAX }
     };

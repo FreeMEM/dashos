@@ -115,7 +115,8 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // Desde la fusión con `revision`, el sonido y su controlador reciben el permiso de plazo (S3), como en ARM.
     ("sonido", programa!("sonido"), &[("plazo", PLAZO)], &["sonido"]),
     ("avisos", programa!("avisos"), &[], &["avisos"]),
-    ("barra", programa!("barra"), &[], &["ventanas", "sesiones", "archivos", "centro", "sonido", "avisos"]),
+    // "barra-prueba": la prueba de apuntarse a los avisos (`inicio.rs`).
+    ("barra", programa!("barra"), &[], &["ventanas", "sesiones", "archivos", "centro", "sonido", "avisos", "barra-prueba"]),
     ("dock", programa!("dock"), &[], &["ventanas", "sesiones", "archivos", "sonido", "dock-prueba"]),
     ("avisador", programa!("avisador"), &[], &["avisos"]),
     ("virtio-sonido", programa!("virtio-sonido"), &[("dma-vsonido", PERMISO_DMA), ("virtio-sonido", REGISTROS), ("vsonido-cfg", REGISTROS), ("plazo", PLAZO), ("virtio-sonido", INTERRUPCION | OPCIONAL)], &["sonido"]),
@@ -132,7 +133,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("panel", programa!("panel"), &[], &["ventanas", "sesiones", "centro", "sonido", "red-estado", "avisos"]),
     // S57: el selector de fondos (Amiga+W). Llaves: 1 ventanas, 2 archivos y 3 sesiones.
     ("wallpapers", programa!("wallpapers"), &[], &["ventanas", "archivos", "sesiones"]),
-    ("caida", programa!("caida"), &[], &["caida"]),
+    ("caida", programa!("caida"), &[], &["caida", "archivos"]),
     ("caida-cliente", programa!("hola"), &[], &["caida"]),
     ("explorador", programa!("explorador"), &[], &["ventanas", "archivos", "sesiones", "explorador"]),
     ("workbench", programa!("workbench"), &[], &["ventanas", "archivos", "sesiones", "explorador"]),
@@ -141,6 +142,12 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("presion", programa!("presion"), &[], &["presion"]),
     // Sin la caja Linux, pero sí el programa que pide el permiso de máquinas virtuales sin tenerlo (H9): no es de ARM.
     ("sin-maquina", programa!("sin-maquina"), &[("sistema", DATOS)], &["sesiones"]),
+    // cola-llena: más clientes a la vez que mensajes caben en la cola de un servicio.
+    ("cola-llena", programa!("cola-llena"), &[], &[]),
+    // disco-tardio: el disco de la caja Linux con un servicio que contesta tarde.
+    ("disco-tarde", programa!("disco-tarde"), &[], &[]),
+    // clave-perdida: los clientes de archivos de `sesiones` con un servicio que contesta tarde.
+    ("sesiones-tarde", programa!("sesiones-tarde"), &[], &[]),
     // X7: la caja Amiga de x86 (`caja/build-x86/caja-amiga`, con RelevoJIT), con sus programas de prueba, como en ARM:
     // 1 el permiso de página 0, 2 "ventanas", 3 "archivos", 4 "sesiones" y 5 "presion".
     ("caja-amiga", programa!("caja-amiga"), &[("pagina0", PAGINA_CERO)], &["ventanas", "archivos", "sesiones", "presion"]),

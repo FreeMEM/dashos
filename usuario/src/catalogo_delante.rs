@@ -120,7 +120,7 @@ fn pedir(sesiones: u32, va: usize, (nombre, version): (&str, u32), guardado: &Gu
     m[o..o + 4].copy_from_slice(&(idioma.len() as u32).to_le_bytes());
     m[o + 4..o + 4 + idioma.len()].copy_from_slice(idioma.as_bytes());
     let (lectura, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(sesiones, &m, &[suyo]) != 0 {
+    if dashos::canal_pedir(sesiones, &m, &[suyo]) != 0 {
         dashos::cerrar(suyo);
         dashos::cerrar(lectura);
         return None;

@@ -82,7 +82,7 @@ impl CarpetasCaja {
         let mut p = [0u8; a::CABECERA];
         p[0..4].copy_from_slice(&a::SESION.to_le_bytes());
         p[8..16].copy_from_slice(&(a::VENTANA as u64).to_le_bytes());
-        if dashos::canal_escribir(canal, &p, &[suyo]) != 0 {
+        if dashos::canal_pedir(canal, &p, &[suyo]) != 0 {
             return None;
         }
         let mut r = [0u8; 32];
@@ -169,7 +169,7 @@ impl CarpetasCaja {
         p[24..28].copy_from_slice(&(nombre.len() as u32).to_le_bytes());
         p[32..32 + nombre.len()].copy_from_slice(nombre);
         let mut r = [0u8; 32];
-        if dashos::canal_escribir(self.canal, &p[..32 + nombre.len()], &[]) != 0
+        if dashos::canal_pedir(self.canal, &p[..32 + nombre.len()], &[]) != 0
             || dashos::canal_leer_plazo(self.lectura, &mut r, &mut [], 30_000_000).0 != 32
         {
             return Resp { e: -7, asa: 0, a: 0, b: 0, c: 0 };

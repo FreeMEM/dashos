@@ -24,7 +24,7 @@ pub fn idioma_sistema(sesiones: u32) -> Option<(bool, bool, String, String, Vec<
     use dashos::protocolo::sesiones::{IDIOMA_SISTEMA, MAX_IDIOMA_SISTEMA};
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 16 + MAX_IDIOMA_SISTEMA];
-    let n = if dashos::canal_escribir(sesiones, &IDIOMA_SISTEMA.to_le_bytes(), &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(sesiones, &IDIOMA_SISTEMA.to_le_bytes(), &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 3_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n < 16 || r[0..4] != [0; 4] {
         return None;

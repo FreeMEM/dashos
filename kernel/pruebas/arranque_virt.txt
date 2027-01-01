@@ -48,11 +48,23 @@ DashOS en marcha con 4 núcleos.
 ~│   [disco] leer: bien; escribir y releer: bien; cruzando páginas: bien; rechazos: bien; vaciar: bien
 ~│   [disco] descartar: bien; rechazos al descartar: bien
 ~│   [disco] plazo vencido: bien; después sigue bien: bien
+~│   [disco] tras vencer el plazo, la ventana no se toca: bien
 # U6l: el anillo de peticiones en memoria compartida.
 ~│   [disco] anillo: 16 lecturas y un rechazo: bien
 # A15: varias órdenes del anillo en el disco a la vez; lo que se pisa, en su orden.
 ~│   [disco] anillo con órdenes a la vez, en su orden: bien
+~│   [disco] tras vencer el plazo en el anillo, la ventana no se toca: bien
+~│   [disco] con un anillo siempre ocupado, por el canal: entra la petición: bien; la contesta: bien
 ~│   [disco] anillo otra vez: el nuevo va: bien; el viejo ya no se atiende: bien
+# cola-llena: 24 clientes a la vez de un servicio que tarda en leer su canal, donde caben 16 mensajes.
+~│   [cola-llena] 24 clientes a la vez de un servicio que tarda: entran 24: bien
+~│   [cola-llena] la llave que no sale sigue en su número: bien
+~│   [cola-llena] si nadie lee, se rinde: bien; si el servicio acaba, lo sabe: bien
+~│   [cola-llena] con el compositor parado, el adiós no espera más de la cuenta: bien; llega antes de la conexión siguiente: bien
+# disco-tardio: el disco de la caja Linux con un servicio de mentira que contesta tarde.
+~│   [disco-tarde] leer: bien; vence: bien; lo leído después es lo suyo: bien
+~│   [disco-tarde] vence: bien; lo escrito después es lo suyo: bien
+~│   [disco-tarde] vence: bien; mientras no contesta, error: bien; después sigue bien: bien
 # A15: el comprobador aparte, con la partición de DashOS solo para leer (escribir y descartar, -6).
 #[arm: el disco de x86 es 256 KB más grande (kernel/Makefile, arranque-x86); el de ARM, 1 MB por POSIX
 ~│   [comprobador] la partición de DashOS, solo para leer: 22528 sectores, firma DashFS; escribir -6, descartar -6, fuera -2: bien
@@ -180,6 +192,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [sonido] tono-a ya no está: su flujo sale con fundido
 ~│   [sonido] tono-a: flujo cerrado
 ~│   [sonido] tono-b: flujo cerrado
+~│   [tono-b] con el servicio parado, espera y sigue: bien
 # Rama sonido-pro (S19b, E1): el motor es un grafo (flujos, mezcla de la salida, efectos y salida); la ventana "Sonido"
 # (el mezclador) y el panel miran su estado.
 ~│   [sonido] el grafo: flujos -> mezcla -> eq -> espacial -> limitador -> Speakers, en cuantos de 256
@@ -470,6 +483,12 @@ DashOS en marcha con 4 núcleos.
 ~│   [avisos] en marcha: historial de 50, 8 por programa, 10 por minuto
 ~│   [avisos] la barra se suscribe:
 ~│   [barra] avisos: suscrita;
+# Con el servicio parado (aquí, uno de mentira, a propósito) la barra no se queda colgada y lo vuelve a intentar; y con la cola
+# del servicio de verdad llena, se apunta igual (docs/bitacoras/cola-llena.md).
+~│   [barra] avisos con el servicio parado: bien (esperó sitio
+~│   [barra] sin servicio de avisos (
+~); lo volverá a intentar
+~│   [barra] avisos con la cola llena: bien (apuntada: sí, contestados 20 de 20
 # Un programa cualquiera con la llave: avisa con su nombre de verdad (aunque mande una entrada de directorio o un
 # AVISO_PERSONA falsos o diga ser guardian), los mensajes mal hechos se rechazan, los bytes raros se limpian, y al
 # inundar topa con su ritmo. El servicio sigue.
@@ -481,6 +500,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [avisos] avisador: demasiados avisos seguidos; los siguientes no se guardan
 ~│   [avisador] inundar: 100 mandados,
 ~demasiados: bien
+# Con la cola del servicio llena a propósito, los avisos llegan (docs/bitacoras/cola-llena.md).
+~│   [avisador] con la cola llena (
+~ veces), contestados 20 de 20: bien
 # S27, oleada 3: avisos con acciones. Uno bueno y su sustituto (el suyo, sí); acciones falsas a mano, un mensaje de 300
 # bytes, y lo que solo pueden la barra, el panel o el centro (pulsar acciones, descartar, "no molestar", los ajustes).
 ~│   [avisador] aviso con acciones: 0 (número
@@ -1214,8 +1236,14 @@ DashOS en marcha con 4 núcleos.
 ~│   [caida] arranca y cae a propósito
 ~│   [inicio] caida acabó (clase 0, código 3): se relanza (vez 1)
 ~│   [caida] relanzado, con 1 cliente en el directorio; cae a propósito
+# clave-perdida: y sigue teniendo los archivos (al caer, `sesiones` da su baja).
+~│   [caida] recién lanzado: sus archivos: bien
+~│   [caida] relanzado: sus archivos: bien
 ~│   [inicio] caida acabó (clase 0, código 3): se relanza (vez 3)
 ~│   [inicio] caida acabó (clase 0, código 3): se deja tras 3 relanzados
+# clave-perdida: `sesiones` con un servicio de archivos de mentira que contesta tarde o se cae.
+~│   [sesiones-tarde] recuperar con su código: a tiempo: bien; tarde: bien, y el código nuevo: bien
+~│   [sesiones-tarde] si el servicio se cae, se dice: bien; tras una orden perdida, cada respuesta es la suya: bien
 # S13: la red con cable. El controlador de virtio-net (en un concentrador con la red de usuario de QEMU y con
 # `tools/red_basura.py`), el servicio con smoltcp y su dirección por DHCP.
 ~virtio-red: en el PCIe 0:
@@ -1234,6 +1262,13 @@ DashOS en marcha con 4 núcleos.
 ~conexiones abiertas): bien
 ~│   [red-gloton] cerradas las 8; otra vez abre: bien
 ~│   [red-prueba] puerto cerrado: rechazada: bien
+# Dos zócalos insisten a equipos apagados: con otro nuevo se conecta igual (docs/bitacoras/red-vecinos.md).
+~│   [red-prueba] insistiendo a 2 equipos apagados, uno nuevo contesta a los 
+~ ms: bien
+# Con la cola del servicio llena a propósito, el eco vuelve y cerrar llega (docs/bitacoras/cola-llena.md).
+~│   [red-prueba] con la cola del servicio llena (
+~ veces): bien; el eco vuelve, el peor a los 
+~ ms: bien; al cerrar, la conexión se va a los 
 # El PC manda basura (cortas, largas, enormes, IPv4 y ARP rotas): el controlador y el servicio siguen.
 ~│   [red-prueba] basura del PC tirada; eco después: bien
 # S13, segunda parte (docs/bitacoras/red.md). Sin Internet: contra el vecino del PC (`tools/red_vecino.py`, otro aparato
