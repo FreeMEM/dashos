@@ -49,7 +49,7 @@ protocolos entre piezas, solo `compartida` y `sonido` llevan número de versión
 | **escritorio** | Barra, dock, centro de control, explorador, ajustes | Sí, entero o por partes |
 | **shell** | El Shell y las órdenes | Sí |
 | **caja Amiga**, **caja Linux** | Cada caja, con lo suyo | Sí, y se pueden no poner |
-| **paq** y **Hangar** | El motor de paquetes y la tienda | Sí: otra distribución puede traer los suyos |
+| **paq** y **Hangar** | El motor de paquetes y su ventana | Sí: otra distribución puede traer los suyos |
 | **letras, iconos, fondos, idiomas** | Lo que se ve | Sí |
 
 **Una receta** es un fichero con la lista de paquetes, sus versiones y qué arranca con qué permisos. Con ella,
@@ -68,7 +68,8 @@ arranca, vuelve el de antes. Así nadie se queda con medio sistema de una versi�
    con ese permiso hace lo mismo.
 3. **El formato, escrito y abierto**: el del paquete, el de la receta y el del índice, con un programa que los comprueba.
 4. **Cada distribución, su clave.** La receta dice de quién se fía. La nuestra no manda en el sistema de otros.
-5. **El nombre y los dibujos.** El código es MPL-2.0 y se puede usar. Falta decidir qué puede llamarse DashOS.
+5. **El nombre y los dibujos.** El código es MPL-2.0 y se puede usar. Solo el sistema de este repositorio se llama DashOS: quien
+   haga el suyo le pone su nombre, y puede decir que está "hecho con DashOS".
 
 ### Cómo se sabe que está separado de verdad
 
@@ -104,7 +105,7 @@ caja se empieza por ahí, que no pide permiso a nadie nuevo.
 ## Cómo se pone al día
 
 1. **Mirar.** Una vez al día, con la máquina encendida y red, `Paq` lee los índices firmados. No manda nada de la persona: se
-   baja el índice entero y compara en casa.
+   baja el índice entero y compara en la propia máquina.
 2. **Avisar.** Un aviso al día como mucho, con el número y lo que pesa. Lo de seguridad se dice aparte y primero.
 3. **Bajar.** Lo del sistema, en segundo plano y solo lo que ha cambiado. Lo demás, al pulsar.
 4. **Poner.** Un botón, "Poner todo al día", y una lista donde quitar lo que no se quiera. Este orden: programas de DashOS,
@@ -161,14 +162,10 @@ dependen entre sí y se pueden cambiar de orden.
 | El servidor se cae | Todo sigue funcionando; solo no hay novedades |
 | Se ofrece algo que esta máquina no puede abrir | No se enseña: nada de OS4 ni de MorphOS hasta que su caja exista |
 
-## Por decidir por el usuario
+## Decidido por el usuario (2027-01-01)
 
-1. **Canales.** Estable y pruebas. *Recomendado: sí, los dos desde el principio.*
-2. **Bajar solo.** Que el sistema se baje en segundo plano y solo pregunte al reiniciar. *Recomendado: sí, con un ajuste para
-   apagarlo.*
-3. **La clave del sistema.** En el PC de quien publica, con una copia cifrada fuera de casa. *Recomendado: sí, y nunca en el
-   servidor.*
-4. **Cuándo se empieza.** *Recomendado: F0, F1 y F2 cuando se cierren las ramas abiertas, antes que los temas y el instalador de la
-   Pi, porque a partir de ahí todo lo demás llega sin volver a grabar el disco.*
-5. **El nombre.** Si otra distribución puede llamarse DashOS o solo decir "hecha con DashOS". *Recomendado: lo segundo, como hacen
-   casi todos.*
+1. **Dos canales**, estable y pruebas, desde el principio.
+2. **El sistema se baja solo** y pregunta cuándo reiniciar. Con un ajuste para apagarlo.
+3. **La clave del sistema**, en el PC de quien publica, con una copia cifrada en otro sitio. Nunca en el servidor.
+4. **Orden**: F0, F1 y F2 antes que lo demás de este plan.
+5. **El nombre**: otra distribución no se llama DashOS. Puede decir "hecho con DashOS".
