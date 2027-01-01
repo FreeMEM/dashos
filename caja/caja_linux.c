@@ -213,6 +213,7 @@ int caja_linux_main(void)
     }
     super_tope = super + SUPER_LEN;
     pon32(SUPER_BAJO, super + 512);
+    caja_poner_pila_sistema(super, (uint32_t)super_tope);
     caja_poner_trampa((uint32_t)TRAMPA_DEFECTO);
     long r0 = plat_pagina0_poner(p0);
     if (r0) {

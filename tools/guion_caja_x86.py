@@ -228,6 +228,15 @@ try:
             captura(a[0])
         elif o == "clic":
             clic(int(a[0]), int(a[1]), {"derecho": "right", "centro": "middle"}.get(a[2] if a[2:] else "", "left"))
+        elif o == "der":
+            # der X Y [X2 Y2 ...]: botón derecho apretado en X Y, pasa por los demás puntos y deja apretado; "suelta" lo suelta
+            v = list(map(int, a)); ir(v[0], v[1]); time.sleep(0.2)
+            q.orden("input-send-event", events=[{"type": "btn", "data": {"down": True, "button": "right"}}])
+            time.sleep(0.4)
+            for k in range(2, len(v), 2):
+                ir(v[k], v[k + 1]); time.sleep(0.35)
+        elif o == "suelta":
+            q.orden("input-send-event", events=[{"type": "btn", "data": {"down": False, "button": "right"}}])
         elif o == "doble":
             clic(int(a[0]), int(a[1]))
             time.sleep(0.05)

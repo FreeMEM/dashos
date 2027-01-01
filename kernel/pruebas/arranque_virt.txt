@@ -1623,6 +1623,10 @@ DashOS en marcha con 4 núcleos.
 ~│   [caja-amiga] procesos: una tarea que no llama a nada no se queda con la caja: bien
 ~│   [caja-amiga] procesos-e acabó por el vector -1 (D0 0)
 ~│   [caja-amiga] procesos: medida: 
+# Los ganchos del cambio de tarea (tc_Switch y tc_Launch, los usan los programas de Dash con tareas) y lo que un 68040
+# deja al software de su FPU: las dos pruebas del oráculo (Tachyon, 2026-12-28).
+~│   [caja-amiga] ganchos acabó por el vector -1 (D0 0), 0 avisos, 0 bloques sin soltar: bien
+~│   [caja-amiga] fpu040 acabó por el vector -1 (D0 0), 0 avisos, 0 bloques sin soltar: bien
 ~│   [caja-amiga] dash: Error: división por cero (excepción 5)
 ~│   [caja-amiga] Dash test_trap_divzero acabó con 20 (vector -1)
 # Su ventana va dentro de la pantalla que abre (clonando el Workbench): una subsuperficie de ella.

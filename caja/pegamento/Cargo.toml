@@ -41,7 +41,7 @@ default = ["dashos"]
 dashos = ["dep:dashos"]
 
 [target.'cfg(target_arch = "x86_64")'.dependencies]
-relevo = { git = "https://github.com/FreeMEM/RelevoJIT", rev = "f74486e", default-features = false }
+relevo = { git = "https://github.com/FreeMEM/RelevoJIT", rev = "535e031", default-features = false }
 
 [profile.release]
 panic = "abort"
