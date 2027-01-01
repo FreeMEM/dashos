@@ -21,16 +21,24 @@ pub(crate) struct Contorno {
     inicio: (f32, f32),
     pluma: (f32, f32),
     pub(crate) caja: [f32; 4],
+    /// El contorno es una raya (`rayar`), no un relleno: guarda también los tramos planos, y lo que no se cierra con Z
+    /// se queda abierto.
+    pub(crate) raya: bool,
 }
 
 impl Contorno {
     pub(crate) fn nuevo(escala: f32) -> Self {
-        Contorno { escala, tramos: Vec::new(), inicio: (0.0, 0.0), pluma: (0.0, 0.0), caja: [f32::MAX, f32::MAX, f32::MIN, f32::MIN] }
+        Contorno { escala, tramos: Vec::new(), inicio: (0.0, 0.0), pluma: (0.0, 0.0), caja: [f32::MAX, f32::MAX, f32::MIN, f32::MIN], raya: false }
+    }
+
+    /// El de una raya, con los puntos ya en píxeles.
+    pub(crate) fn de_raya() -> Self {
+        Contorno { raya: true, ..Self::nuevo(1.0) }
     }
 
     fn tramo(&mut self, x: f32, y: f32) {
         let (x0, y0) = self.pluma;
-        if y0 != y {
+        if y0 != y || self.raya && x0 != x {
             self.tramos.push([x0, y0, x, y]);
         }
         self.pluma = (x, y);
@@ -158,17 +166,30 @@ impl Mascara {
 
     /// La pinta en `l` con su esquina en (`x0` + `x`, `y0` + `y`), en `color` (con su alfa), dentro del recorte.
     pub(crate) fn pintar(&self, l: &mut crate::lienzo::Lienzo, x0: i32, y0: i32, color: crate::lienzo::Color) {
+        if color >> 24 != 0 {
+            self.por_filas(l, x0, y0, |_| color);
+        }
+    }
+
+    /// La pinta con un degradado de arriba abajo, de punta a punta de la máscara.
+    pub(crate) fn degradado(&self, l: &mut crate::lienzo::Lienzo, x0: i32, y0: i32, paradas: crate::piel::Degradado) {
+        let alto = (self.alto as i32 - 1).max(1);
+        self.por_filas(l, x0, y0, |fila| crate::lienzo::en_degradado(paradas, (fila * 255 / alto) as u32));
+    }
+
+    fn por_filas(&self, l: &mut crate::lienzo::Lienzo, x0: i32, y0: i32, color: impl Fn(i32) -> crate::lienzo::Color) {
         let r = l.recorte();
         let (bx, by) = (x0 + self.x, y0 + self.y);
         // Lo que cae dentro del recorte, en filas y columnas de la máscara.
         let (fx0, fx1) = ((r.x - bx).max(0), (r.x + r.w - bx).min(self.ancho as i32));
         let (fy0, fy1) = ((r.y - by).max(0), (r.y + r.h - by).min(self.alto as i32));
-        if fx0 >= fx1 || fy0 >= fy1 || color >> 24 == 0 {
+        if fx0 >= fx1 || fy0 >= fy1 {
             return;
         }
         for fy in fy0..fy1 {
             let fila = &self.bits[fy as usize * self.ancho..(fy as usize + 1) * self.ancho];
             let base = (by + fy) as usize * l.linea + bx as usize;
+            let color = color(fy);
             for fx in fx0..fx1 {
                 let cob = fila[fx as usize] as u32;
                 if cob > 0 {
@@ -178,6 +199,47 @@ impl Mascara {
             }
         }
     }
+}
+
+/// La cobertura de una raya de `grueso` píxeles a lo largo de los tramos de `c` (un contorno `de_raya`), con las puntas
+/// y las esquinas redondas, dentro del cuadro de 0 a `lado`.
+pub(crate) fn rayar(c: &Contorno, grueso: f32, lado: i32) -> Mascara {
+    if c.tramos.is_empty() || lado <= 0 || !(grueso > 0.0) {
+        return Mascara::default();
+    }
+    let medio = grueso / 2.0;
+    // Las columnas o filas (enteras, dentro del cuadro) a las que llega algo que va de `a` a `b`.
+    let entre = |a: f32, b: f32| {
+        let (a, b) = (if a < b { a } else { b }, if a < b { b } else { a });
+        let d = libm::floorf(a - medio - 0.5).max(0.0) as i32;
+        let h = (libm::ceilf(b + medio + 0.5).max(0.0) as i32).min(lado);
+        (d.min(lado), h)
+    };
+    let ((x0, x1), (y0, y1)) = (entre(c.caja[0], c.caja[2]), entre(c.caja[1], c.caja[3]));
+    if x0 >= x1 || y0 >= y1 {
+        return Mascara::default();
+    }
+    let (ancho, alto) = ((x1 - x0) as usize, (y1 - y0) as usize);
+    let mut bits = vec![0u8; ancho * alto];
+    // Una raya de menos de un píxel, entera pero más clara.
+    let fuerza = grueso.min(1.0) * 255.9;
+    let medio = medio.max(0.5);
+    for t in &c.tramos {
+        let (dx, dy) = (t[2] - t[0], t[3] - t[1]);
+        let largo2 = dx * dx + dy * dy;
+        let ((tx0, tx1), (ty0, ty1)) = (entre(t[0], t[2]), entre(t[1], t[3]));
+        for y in ty0..ty1 {
+            for x in tx0..tx1 {
+                let (px, py) = (x as f32 + 0.5 - t[0], y as f32 + 0.5 - t[1]);
+                let k = if largo2 > 0.0 { ((px * dx + py * dy) / largo2).clamp(0.0, 1.0) } else { 0.0 };
+                let d = libm::hypotf(px - k * dx, py - k * dy);
+                let cob = ((medio + 0.5 - d).clamp(0.0, 1.0) * fuerza) as u8;
+                let b = &mut bits[(y - y0) as usize * ancho + (x - x0) as usize];
+                *b = (*b).max(cob);
+            }
+        }
+    }
+    Mascara { x: x0, y: y0, ancho, alto, bits }
 }
 
 /// La cobertura de los tramos de `c` (con `y` hacia abajo, en píxeles) dentro del cuadro de 0 a `lado` en los dos

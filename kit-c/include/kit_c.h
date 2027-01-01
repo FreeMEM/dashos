@@ -79,6 +79,16 @@ int32_t dash_ui_button(const char *texto);
 int32_t dash_ui_string(const char *inicial, int32_t maximo);
 int32_t dash_ui_checkbox(int32_t marcada);
 int32_t dash_ui_cycle(const char *opciones);                      /* "Una|Dos|Tres" */
+int32_t dash_ui_slider(int32_t min, int32_t max, int32_t valor);
+int32_t dash_ui_gauge(int32_t max);                               /* una barra que se llena, de 0 a max */
+/* Un desplegable cuyas opciones son líneas (dash_ui_list_*) y que se lee y se pone por su texto. */
+int32_t dash_ui_combo(const char *texto, const char *opciones);
+/* Otros grupos, que también cierra dash_ui_group_end: con marco y título ("", sin título); en dos columnas, etiqueta y
+   control; y de páginas, una por hijo, con los botones que las eligen arriba. El número del de páginas es el de sus
+   botones: su valor es la página que se ve, y dash_ui_on(h, 1, id) avisa al cambiar. */
+int32_t dash_ui_frame_begin(const char *titulo);
+int32_t dash_ui_columns_begin(int32_t columnas);
+int32_t dash_ui_register_begin(const char *titulos);              /* "Una|Dos|Tres" */
 
 /* Una zona de dibujo (el mui_canvas de Dash): se pinta en sus píxeles ARGB, a la medida con que se ve, y se enseña
    con _show. info: 0 qué pasó (1 pulsar, 2 soltar, 3 arrastrar, 4 rueda, 5 tecla), 1-2 x e y del clic o de la rueda,

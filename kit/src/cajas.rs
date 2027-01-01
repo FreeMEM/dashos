@@ -92,6 +92,18 @@ impl Clase for Desplazable {
         let (v, h) = Self::barras(attrs, r);
         let fuerte = e.encima || e.pulsado;
         let color = tema::con_opacidad(t.sobre_superficie, if fuerte { 153 } else { 97 });
+        // S50: con piel, la barra entera: su carril y el agarre en relieve.
+        if let Some(p) = t.piel {
+            if let Some(c) = v {
+                let (desde, largo) = agarre(c.h, int(attrs, VISTA_ALTO), int(attrs, CONTENIDO_ALTO), int(attrs, atr::DESPLAZADO));
+                p.barra_de_lado(l, c, desde, largo, fuerte);
+            }
+            if let Some(c) = h {
+                let (desde, largo) = agarre(c.w, int(attrs, VISTA_ANCHO), int(attrs, CONTENIDO_ANCHO), int(attrs, atr::DESPLAZADO_X));
+                p.barra_de_lado(l, c, desde, largo, fuerte);
+            }
+            return;
+        }
         if let Some(c) = v {
             let (desde, largo) = agarre(c.h - 4, int(attrs, VISTA_ALTO), int(attrs, CONTENIDO_ALTO), int(attrs, atr::DESPLAZADO));
             l.redondeado(Rect::new(c.x + (c.w - 6) / 2 + 1, c.y + 2 + desde, 6, largo), 3, color);
@@ -174,14 +186,21 @@ impl Clase for Recuadro {
     fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
         let t = &ctx.tema;
         let radio = 12;
-        l.borde(r, radio, 1, t.variante_contorno);
+        match t.piel {
+            Some(p) => p.grupo(l, r),
+            None => l.borde(r, radio, 1, t.variante_contorno),
+        }
+        let (color_titulo, sombra) = t.piel.map_or((t.primario, None), |p| p.tintas_de_grupo());
         let titulo = attrs.get(&atr::TEXTO).map(Valor::texto).unwrap_or_default();
         if !titulo.is_empty() {
             let m = ctx.medium.medir(&titulo, 14);
             let p = Self::relleno();
             let base = r.y + p + (crate::controles::alto_de_linea(14) - m.alto()) / 2 + m.sube;
-            let tinta = if e.desactivado { tema::apagado(t.primario) } else { t.primario };
+            let tinta = if e.desactivado { tema::apagado(color_titulo) } else { color_titulo };
             l.recortar(r.dentro(1));
+            if let (Some(c), false) = (sombra, e.desactivado) {
+                ctx.medium.dibujar(l, r.x + p + 1, base + 1, &titulo, 14, c);
+            }
             ctx.medium.dibujar(l, r.x + p, base, &titulo, 14, tinta);
             l.soltar_recorte();
         }

@@ -428,6 +428,11 @@ fn estrella(px: &mut [u32], w: i32, clip: Rect, (cx, cy): (i32, i32), r: i32, co
 fn chip(l: &mut Lienzo, f: &mut Fuente, t: &Tema, (x, y): (i32, i32), texto: &str, activo: bool, encima: bool) -> Rect {
     let m = f.medir(texto, 13);
     let r = Rect::new(x, y, m.ancho + 28, 32);
+    if t.piel.is_some() {
+        let tinta = t.placa(l, r, 0, (0, 0), activo, encima);
+        f.dibujar(l, r.x + 14, r.y + 21, texto, 13, tinta);
+        return r;
+    }
     if activo {
         l.redondeado(r, 16, t.contenedor_secundario());
     } else {

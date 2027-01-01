@@ -7,6 +7,7 @@
 //! la especificación de Material 3. Nada copiado de Adwaita ni de otros temas: el tema importa el de GTK que viene en
 //! la propia biblioteca (por su recurso) y encima pone lo suyo.
 
+use kit::piel::{Degradado, Piel};
 use kit::tema::{Tema, mezcla};
 
 /// La letra de DashOS (la del kit: Roboto, OFL) y la de la terminal (Roboto Mono).
@@ -232,7 +233,147 @@ pub fn gtk_css(t: &Tema, oscuro: bool, version: u32, acento: u32) -> String {
     for (selectores, cuerpo) in reglas {
         regla(&mut css, &selectores, &cuerpo);
     }
+    if version >= 4 {
+        // En GTK 4 un emergente lleva la clase `background` (y el de un menú, `menu`), pero lo que se ve son su contenido y
+        // su flecha: él, transparente. Si no, se ve un cuadrado alrededor.
+        regla(&mut css, "popover, popover.background, popover.menu", "background-color: transparent; border: none; box-shadow: none;");
+        regla(&mut css, "popover > arrow, popover.background > arrow, popover.menu > arrow", &format!("background-color: {};", k.calto));
+    }
+    if let Some(p) = t.piel {
+        css.push_str("\n/* S50: un tema de relieves. Encima de lo anterior: botones, huecos y barras con volumen. */\n");
+        for (selectores, cuerpo) in reglas_de_piel(t, p, version) {
+            regla(&mut css, selectores, &cuerpo);
+        }
+    }
     css
+}
+
+/// Un degradado del kit, en CSS.
+fn degradado(d: Degradado) -> String {
+    // De un solo color: GTK quiere dos paradas por lo menos.
+    if let [(_, c)] = d {
+        return format!("linear-gradient({0}, {0})", rgba(*c));
+    }
+    let paradas: Vec<String> = d.iter().map(|&(en, c)| format!("{} {}%", rgba(c), en as u32 * 100 / 255)).collect();
+    format!("linear-gradient(to bottom, {})", paradas.join(", "))
+}
+
+/// Un color con su alfa, en CSS.
+fn rgba(c: u32) -> String {
+    match c >> 24 {
+        255 => hex(c),
+        a => format!("alpha({}, 0.{:02})", hex(c), a * 100 / 256),
+    }
+}
+
+/// Las reglas de un tema de relieves (`kit::piel`): los mismos colores que los controles de DashOS.
+fn reglas_de_piel(t: &Tema, p: &Piel, version: u32) -> Vec<(&'static str, String)> {
+    let s = hex(t.superficie);
+    // El radio de un botón, el de un hueco (y lo elegido), el de una ventana por abajo y el de un interruptor.
+    let (radio, rh, pie) = (p.radio_boton, p.radio_hueco, p.radio_pie());
+    let interruptor = if p.suave { 9999 } else { radio };
+    // Los menús: un tema puede llevarlos siempre en oscuro.
+    let tm = t.de_barra();
+    let pm = tm.piel.unwrap_or(p);
+    let raya = if p.raya_activa >> 24 != 0 { format!("2px solid {}", rgba(p.raya_activa)) } else { format!("1px solid {}", rgba(p.titulo_activo.raya)) };
+    // El bisel duro: la luz arriba y a la izquierda, y la sombra abajo y a la derecha (hundido, sin filo, al revés).
+    let canto = |luz: u32, sombra: u32| format!("border: 1px solid; border-color: {0} {1} {1} {0};", rgba(luz), rgba(sombra));
+    let boton = |fondo: Degradado, borde: u32, filo: u32, tinta: u32| {
+        if p.bisel {
+            let canto = if filo == 0 { canto(borde, p.filo) } else { canto(filo, borde) };
+            return format!("background-color: {s}; background-image: {}; {canto} border-radius: 0px; box-shadow: none; text-shadow: none; color: {};", degradado(fondo), rgba(tinta));
+        }
+        format!(
+            "background-color: {s}; background-image: {}; border: 1px solid {}; border-radius: {radio}px; box-shadow: inset 0 0 0 1px {}; color: {};",
+            degradado(fondo), rgba(borde), rgba(filo), rgba(tinta)
+        )
+    };
+    let hueco = if p.bisel {
+        format!("background-color: {}; {} border-radius: 0; box-shadow: none; color: {};", rgba(p.hueco), canto(p.borde_hueco, p.luz), hex(t.sobre_superficie))
+    } else {
+        format!(
+            "background-color: {}; border: 1px solid {}; border-radius: {rh}px; box-shadow: inset 1px 1px 2px {}; color: {};",
+            rgba(p.hueco), rgba(p.borde_hueco), rgba(p.sombra_hueco), hex(t.sobre_superficie)
+        )
+    };
+    let elegido = |p: &Piel| format!("background-color: {}; color: {}; border-radius: {rh}px;", rgba(p.seleccion), rgba(p.sobre_seleccion));
+    let (activo, inactivo) = (&p.titulo_activo, &p.titulo_inactivo);
+    // Borrar y lo que no tiene vuelta atrás: rojo con la letra blanca, en claro y en oscuro.
+    const PELIGRO: Degradado = &[(0, 0xffcf_4b45), (255, 0xffa3_211d)];
+    const PELIGRO_HUNDIDO: Degradado = &[(0, 0xff8c_1c19), (255, 0xffb0_2a25)];
+    const BORDE_PELIGRO: u32 = 0xff6d_1512;
+    let mut reglas = vec![
+        ("window.csd, window.csd decoration", format!("border-radius: {0}px {0}px {pie}px {pie}px;", if p.bisel { 0 } else { 8 })),
+        // La barra de título de los programas que se la pintan, como el marco de DashOS.
+        ("headerbar, .titlebar", format!("background-color: {s}; background-image: {}; color: {}; border-bottom: {raya}; text-shadow: 0 1px 1px {};", degradado(activo.fondo), rgba(activo.tinta), rgba(activo.sombra))),
+        ("headerbar:backdrop, .titlebar:backdrop", format!("background-color: {s}; background-image: {}; color: {}; border-bottom: 1px solid {}; text-shadow: none;", degradado(inactivo.fondo), rgba(inactivo.tinta), rgba(inactivo.raya))),
+        ("headerbar .title, headerbar label.title", "font-weight: 700;".into()),
+        ("headerbar button, .titlebar button", format!("color: {}; border-radius: {radio}px;", rgba(activo.tinta))),
+        ("headerbar:backdrop button, .titlebar:backdrop button", format!("color: {};", rgba(inactivo.tinta))),
+        ("button", boton(p.boton, p.borde_boton, p.filo, p.tinta_boton)),
+        ("button:hover", boton(p.boton_encima, p.borde_boton, p.filo, p.tinta_boton)),
+        ("button:active, button:checked", boton(p.boton_hundido, p.borde_boton, 0, p.tinta_boton)),
+        ("button.suggested-action, button.default, headerbar button.suggested-action", boton(p.principal, p.borde_principal, p.filo_principal, p.tinta_principal)),
+        ("button.suggested-action:active, button.default:active", boton(p.principal_hundido, p.borde_principal, 0, p.tinta_principal)),
+        ("button.destructive-action, headerbar button.destructive-action", boton(PELIGRO, BORDE_PELIGRO, 0x40ff_ffff, 0xffff_ffff)),
+        ("button.destructive-action:active", boton(PELIGRO_HUNDIDO, BORDE_PELIGRO, 0, 0xffff_ffff)),
+        ("button.flat, notebook tab button, popover modelbutton, menuitem", "background-image: none; background-color: transparent; border-color: transparent; box-shadow: none; border-radius: 2px;".into()),
+        ("treeview.view header button, columnview > header > button", boton(p.boton, p.borde_boton, p.filo, p.tinta_boton).replace(&format!("border-radius: {radio}px"), "border-radius: 0")),
+        ("entry, spinbutton:not(.vertical)", hueco.clone()),
+        ("entry selection, text selection, label selection, selection", elegido(p)),
+        ("check", format!("{} border-radius: 2px;", boton(p.boton, p.borde_boton, p.filo, p.acento))),
+        ("check:checked, check:indeterminate", format!("{} border-radius: 2px;", boton(p.boton, p.borde_boton, p.filo, p.acento))),
+        ("radio, radio:checked", format!("{} border-radius: 9999px;", boton(p.boton, p.borde_boton, p.filo, p.acento))),
+        ("switch", format!("background-color: {}; border: 1px solid {}; border-radius: {interruptor}px;", rgba(p.carril), rgba(p.borde_hueco))),
+        ("switch:checked", format!("background-color: {}; background-image: {}; border: 1px solid {};", rgba(p.seleccion), degradado(p.hecho), rgba(p.borde_principal))),
+        ("scale slider", boton(p.boton, p.borde_boton, p.filo, p.tinta_boton)),
+        ("switch slider, switch:checked slider", format!("{} border-radius: {interruptor}px;", boton(p.boton, p.borde_boton, p.filo, p.tinta_boton))),
+        ("scale trough, progressbar trough", format!("background-color: {}; border: 1px solid {}; border-radius: {rh}px;", rgba(p.carril), rgba(p.borde_hueco))),
+        ("scale highlight, progressbar progress", format!("background-color: {}; background-image: {}; border-radius: {rh}px;", rgba(p.seleccion), degradado(p.hecho))),
+        ("scale.horizontal trough, scale.horizontal highlight, progressbar.horizontal trough, progressbar.horizontal progress", "min-height: 8px;".into()),
+        ("scale.vertical trough, scale.vertical highlight, progressbar.vertical trough, progressbar.vertical progress", "min-width: 8px;".into()),
+        ("scrollbar trough", format!("background-color: {}; border: 1px solid {}; border-radius: {rh}px;", rgba(p.carril), rgba(p.borde_hueco))),
+        ("scrollbar slider", format!("{} border-radius: {}px; margin: 0;", boton(p.boton, p.borde_boton, p.filo, p.tinta_boton), rh.max(2))),
+        ("notebook > header tab", format!("{} border-radius: {radio}px {radio}px 0 0;", boton(p.boton, p.borde_boton, p.filo, p.tinta_boton))),
+        ("notebook > header tab:checked", format!("background-color: {s}; background-image: none; color: {}; box-shadow: inset 0 3px {};", hex(t.sobre_superficie), rgba(p.seleccion))),
+        ("list, listview, treeview.view, textview text, iconview, columnview, .view", format!("background-color: {};", rgba(p.hueco))),
+        ("row:selected, treeview.view:selected, .view:selected, row:selected:hover", elegido(p)),
+        ("frame > border, scrolledwindow.frame, .frame", format!("border: 1px solid {}; border-radius: {rh}px;", rgba(p.borde_hueco))),
+        // Los botones de la ventana: los tres iguales y, si el tema los lleva redondos, redondos.
+        ("button.titlebutton, windowcontrols > button", format!("min-width: 22px; min-height: 22px; padding: 0; border-radius: {interruptor}px;")),
+        ("popover > contents, popover.background > contents", format!("background-color: {}; border: 1px solid {}; border-radius: {rh}px;", rgba(p.menu), rgba(p.linea))),
+        ("menu, .menu, .context-menu, popover.menu > contents", format!("background-color: {}; color: {}; border: 1px solid {}; border-radius: {rh}px;", rgba(pm.menu), hex(tm.sobre_superficie), rgba(pm.linea))),
+        ("menuitem, popover.menu modelbutton", format!("color: {};", hex(tm.sobre_superficie))),
+        ("popover modelbutton:hover, menuitem:hover", elegido(pm)),
+    ];
+    if p.bisel {
+        // La barra de desplazar: el carril del color de lo elegido y una placa clara de canto negro. Y los botones de la
+        // ventana, del color de su barra.
+        let (carril, placa) = (rgba(p.seleccion), rgba(p.filo));
+        reglas.extend([
+            ("scrollbar trough", format!("background-color: {carril}; {} border-radius: 0;", canto(p.borde_hueco, p.luz))),
+            ("scrollbar slider, scrollbar slider:hover", format!("background-color: {placa}; background-image: none; border: 1px solid {}; border-radius: 0; box-shadow: none; margin: 1px;", rgba(p.borde_boton))),
+            ("check, check:checked, check:indeterminate", "border-radius: 0;".into()),
+            ("button.titlebutton, windowcontrols > button, .titlebar windowcontrols > button", boton(activo.fondo, p.borde_boton, p.filo, activo.tinta)),
+            ("headerbar:backdrop button.titlebutton, .titlebar:backdrop button.titlebutton, .titlebar:backdrop windowcontrols > button", boton(inactivo.fondo, p.borde_boton, p.filo, inactivo.tinta)),
+        ]);
+    }
+    if version >= 4 {
+        // GTK 4: el marco no tiene un nodo aparte para su borde, los botones de la ventana se estiran a todo el alto de la
+        // barra si no llevan margen, y la flecha del emergente es un nodo suyo.
+        let flecha = |p: &Piel| format!("background-color: {}; border: 1px solid {};", rgba(p.menu), rgba(p.linea));
+        reglas.extend([
+            ("frame", format!("border: 1px solid {}; border-radius: {rh}px;", rgba(p.borde_hueco))),
+            (".titlebar windowcontrols > button, windowcontrols > button", format!("margin: 11px 0; border-radius: {interruptor}px;")),
+            ("headerbar windowcontrols.end, headerbar windowcontrols.start", "margin-left: 0; margin-right: 0;".into()),
+            ("headerbar windowcontrols.end > button:last-child", "padding: 0;".into()),
+            ("windowcontrols > button > image", "min-width: 20px; min-height: 20px; background: none;".into()),
+            ("popover, popover.background, popover.menu", "background-color: transparent; border: none; box-shadow: none;".into()),
+            ("popover > arrow, popover.background > arrow", flecha(p)),
+            ("popover.menu > arrow", flecha(pm)),
+        ]);
+    }
+    reglas
 }
 
 /// Una regla con su peso (`:not(#dashos)` en cada selector) y, si pone un color de fondo, sin la imagen de fondo de
@@ -362,6 +503,31 @@ mod pruebas {
             }
         }
         assert!(gtk_css(&Tema::OSCURO, true, 3, 0xff67_50a4).contains("gtk-contained-dark.css"));
+    }
+
+    /// S50: un tema de relieves pone los suyos detrás de los de Material (mismo peso: ganan), con sus degradados.
+    #[test]
+    fn css_con_relieves() {
+        for llave in [kit::tema::ZAFIRO, kit::tema::AMBAR, kit::tema::OCHO] {
+            for (oscuro, version) in [(false, 3), (false, 4), (true, 3), (true, 4)] {
+                let t = Tema::del_sistema(llave, oscuro);
+                let css = gtk_css(&t, oscuro, version, llave);
+                let (antes, piel) = css.split_once("/* S50:").expect("los relieves");
+                assert!(!antes.contains("linear-gradient") && piel.contains(&degradado(t.piel.unwrap().boton)));
+                assert!(piel.contains("headerbar:not(#dashos)"));
+                // GTK 4: el emergente, transparente (se ven su contenido y su flecha), también sin relieves.
+                assert_eq!(antes.contains("popover:not(#dashos), popover.background:not(#dashos)"), version == 4);
+                assert_eq!(piel.contains("popover.menu > arrow:not(#dashos)"), version == 4);
+                // Los menús, con los colores de los suyos.
+                assert!(piel.contains(&rgba(t.de_barra().piel.unwrap().menu)));
+                // Llaves y paréntesis, cerrados.
+                for (a, c) in [('{', '}'), ('(', ')')] {
+                    assert_eq!(css.matches(a).count(), css.matches(c).count());
+                }
+                assert!(!gtk_css(&Tema::del_sistema(0xff00_61a4, oscuro), oscuro, version, 0xff00_61a4).contains("linear-gradient"));
+            }
+        }
+        assert_eq!(degradado(&[(0, 0xffff_ffff), (255, 0x80ab_cdef)]), "linear-gradient(to bottom, #ffffff 0%, alpha(#abcdef, 0.50) 100%)");
     }
 
     #[test]

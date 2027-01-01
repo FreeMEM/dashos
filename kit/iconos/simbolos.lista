@@ -84,3 +84,10 @@ equalizer       contorno
 mic_off         contorno
 spatial_audio_off contorno
 speed           contorno
+
+# Dentro de un texto, con "\33I[s:nombre]" (kit-c): los de un reproductor de música
+stop            lleno
+favorite        contorno lleno
+music_note      contorno
+album           contorno
+queue_music     contorno

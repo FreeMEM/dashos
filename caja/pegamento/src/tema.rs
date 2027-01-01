@@ -14,6 +14,7 @@
 //! con cualquier cosa que cambie lo que se ve, e intuition repinta sus ventanas.
 
 use caja_intuition::Tokens;
+use caja_intuition::relieve::{Barra, Menus, Relieve};
 use kit::tema::Tema;
 use wayland::aspecto::{Ajuste, Aspecto, Caja};
 
@@ -80,6 +81,53 @@ pub fn tokens(t: &Tema) -> Tokens {
         contenedor_alto: t.contenedor_alto(),
         contenedor_secundario: t.contenedor_secundario(),
         sobre_contenedor_secundario: t.sobre_contenedor_secundario(),
+        relieve: t.piel.map(|p| relieve(t, p)),
+    }
+}
+
+/// Los relieves de un tema que no es plano (S50), de la piel del kit.
+fn relieve(t: &Tema, p: &'static kit::piel::Piel) -> Relieve {
+    let barra = |t: &'static kit::piel::Titulo| Barra { fondo: t.fondo, tinta: t.tinta, raya: t.raya, luz: t.luz };
+    Relieve {
+        titulo_activo: barra(&p.titulo_activo),
+        titulo_inactivo: barra(&p.titulo_inactivo),
+        linea: p.linea,
+        boton: p.boton,
+        boton_hundido: p.boton_hundido,
+        borde_boton: p.borde_boton,
+        filo: p.filo,
+        tinta_boton: p.tinta_boton,
+        hueco: p.hueco,
+        borde_hueco: p.borde_hueco,
+        sombra_hueco: p.sombra_hueco,
+        raya: p.raya,
+        luz: p.luz,
+        acento: p.acento,
+        seleccion: p.seleccion,
+        sobre_seleccion: p.sobre_seleccion,
+        barra: p.barra,
+        raya_barra: p.raya_barra,
+        menu: p.menu,
+        carril: p.carril,
+        hecho: p.hecho,
+        raya_activa: p.raya_activa,
+        centrado: p.suave,
+        bisel: p.bisel,
+        menus: p.de_barra.map(|m| menus(&t.de_barra(), &m.piel)),
+    }
+}
+
+/// Los menús de un tema que no los lleva como las ventanas: `t` y `p`, los de su barra.
+fn menus(t: &Tema, p: &'static kit::piel::Piel) -> Menus {
+    Menus {
+        barra: p.barra,
+        raya_barra: p.raya_barra,
+        menu: p.menu,
+        linea: p.linea,
+        raya: p.raya,
+        tinta: t.sobre_superficie,
+        seleccion: p.seleccion,
+        sobre_seleccion: p.sobre_seleccion,
     }
 }
 

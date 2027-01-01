@@ -1,6 +1,6 @@
 //! La hoja de los iconos, para mirarla en el PC: `cargo run --release --example iconos -- hoja.ppm [simbolos.ppm]
 //! [acento]`. La colección de DashOS entera a 72, 48, 24 y 16 píxeles, en claro (izquierda) y en oscuro (derecha),
-//! con el acento de serie o el que se diga (0xRRGGBB); y, si se pide, los Material Symbols de la interfaz a 20, 24 y 48.
+//! con el acento de serie o el que se diga (0xRRGGBB, o "zafiro": los objetos de ese tema); y, si se pide, los Material Symbols de la interfaz a 20, 24 y 48.
 
 use kit::iconos::coleccion::Iconos;
 use kit::iconos::{simbolo, Simbolos};
@@ -41,7 +41,9 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let salida = args.get(1).map(String::as_str).unwrap_or("iconos.ppm");
     let acento = args.get(3).and_then(|a| u32::from_str_radix(a.trim_start_matches("0x"), 16).ok()).map(|c| 0xff00_0000 | c);
+    let acento = if args.get(3).is_some_and(|a| a == "zafiro") { Some(kit::tema::ZAFIRO) } else { acento };
     let (claro, oscuro) = match acento {
+        Some(c) if c == kit::tema::ZAFIRO => (Tema::del_sistema(c, false), Tema::del_sistema(c, true)),
         Some(c) => (Tema::desde_color(c, false), Tema::desde_color(c, true)),
         None => (Tema::CLARO, Tema::OSCURO),
     };

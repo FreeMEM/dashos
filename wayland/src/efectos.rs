@@ -498,9 +498,12 @@ fn pixel(color: u32, alfa: u32) -> [u8; 4] {
     (a << 24 | c(16) << 16 | c(8) << 8 | c(0)).to_le_bytes()
 }
 
-/// La tira del borde de una caja que ocupa `caja`: por dentro, en el lado izquierdo.
+/// La tira del borde de una caja que ocupa `caja`: por dentro, en el lado izquierdo. Con los temas que pintan el marco
+/// entero (S50), de esquina a esquina sin pisarlas: si no, se sale de lo redondo.
 pub fn tira_borde(caja: Rect) -> Rect {
-    Rect { x: caja.x, y: caja.y, w: ANCHO_BORDE.min(caja.w).max(0), h: caja.h.max(0) }
+    let m = super::decoracion::medidas();
+    let esquina = if m.lado > 0 && caja.h > 4 * m.radio { m.radio } else { 0 };
+    Rect { x: caja.x, y: caja.y + esquina, w: ANCHO_BORDE.min(caja.w).max(0), h: (caja.h - 2 * esquina).max(0) }
 }
 
 /// Los píxeles de la tira del borde (`tira_borde`) de alto `alto` a la hora `ms`: ARGB premultiplicado, `ANCHO_BORDE`
@@ -707,6 +710,23 @@ pub fn tiras_giro(r: Rect) -> [Rect; 4] {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    /// S50: con el marco entero, la tira de las cajas no pisa las esquinas redondas; con los demás, ocupa todo el lado.
+    #[test]
+    fn la_tira_respeta_las_esquinas_del_marco() {
+        use super::super::decoracion as d;
+        let v = Rect { x: 40, y: 76, w: 822, h: 424 };
+        d::poner_tema(0);
+        assert_eq!(tira_borde(v), Rect { x: 40, y: 76, w: ANCHO_BORDE, h: 424 });
+        for c in [d::TEMA_ZAFIRO, d::TEMA_AMBAR] {
+            d::poner_tema(c);
+            let r = d::radio_marco();
+            assert_eq!(tira_borde(v), Rect { x: 40, y: 76 + r, w: ANCHO_BORDE, h: 424 - 2 * r });
+            // Una ventana muy baja la lleva entera: que se siga viendo.
+            assert_eq!(tira_borde(Rect { h: 20, ..v }).h, 20);
+        }
+        d::poner_tema(0);
+    }
 
     #[test]
     fn onda_como_un_seno() {

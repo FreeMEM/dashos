@@ -434,12 +434,12 @@ impl<M: Memorias> Escena<M> {
         let desplazar = t.vista != vista;
         for (v, r) in sitios {
             let Some(cli) = self.clientes.get_mut(&v.0) else { continue };
-            let barra = if decoracion::con_barra(cli, v.1) { decoracion::ALTO_BARRA } else { 0 };
+            let marco = decoracion::grosor(decoracion::con_barra(cli, v.1));
             let Some(rol) = cli.superficies.get(&v.1).and_then(|s| s.rol) else { continue };
             let Some(x) = cli.xdg.get(&rol) else { continue };
             let g = x.geometria.unwrap_or_default();
-            let tam = x.limitar((r.w, r.h - barra));
-            let sitio = (r.x - g.x, r.y + barra - g.y);
+            let tam = x.limitar((r.w - marco.ancho, r.h - marco.alto));
+            let sitio = (r.x + marco.lado - g.x, r.y + marco.arriba - g.y);
             // S58: la que ya estaba en la tira va a su sitio por su curva (con rebote); la que acaba de entrar, de golpe.
             if self.tr.pedido.contains_key(&v) {
                 self.llevar_animada(v, sitio, desplazar);

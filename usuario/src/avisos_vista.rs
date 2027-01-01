@@ -289,7 +289,7 @@ fn lineas_de(a: &av::Aviso, ancho: i32, privado: bool, le: &mut Letras) -> Vec<S
 #[allow(clippy::too_many_arguments)]
 fn pintar_tarjeta(l: &mut Lienzo, r: Rect, a: &av::Aviso, texto: &[String], botones: &[&str], t: &Tema, le: &mut Letras, reloj: &Reloj,
     fondo: Color, radios: [i32; 4], con_cruz: bool, chip: Option<(usize, bool)>, encima_boton: Option<usize>, elegida: bool) -> Pintada {
-    l.redondeado_esquinas(r, radios, fondo);
+    t.tarjeta(l, r, radios, fondo);
     if elegida {
         l.borde(r, radios[0], 2, t.primario);
     }
@@ -318,7 +318,7 @@ fn pintar_tarjeta(l: &mut Lienzo, r: Rect, a: &av::Aviso, texto: &[String], boto
         let txt = alloc::format!("{}", n);
         let w = le.m.medir(&txt, dm::LETRA_PEQUENA).ancho + 8 + 24 + 8;
         let c = Rect::new(derecha - w, r.y + RELLENO, w, 32);
-        l.redondeado(c, dm::pildora(32), t.contenedor_alto());
+        t.placa(l, c, dm::pildora(32), (t.contenedor_alto(), 0), false, false);
         le.m.dibujar(l, c.x + 10, c.y + 21, &txt, dm::LETRA_PEQUENA, t.sobre_superficie);
         chevron(l, Rect::new(c.x + c.w - 30, c.y, 24, 32), !abierto, t.sobre_superficie);
         p.chip = Some(c);
@@ -348,10 +348,18 @@ fn pintar_tarjeta(l: &mut Lienzo, r: Rect, a: &av::Aviso, texto: &[String], boto
         for (k, b) in botones.iter().enumerate() {
             let w = ancho_boton(le.m, b);
             let br = Rect::new(bx, y, w, ALTO_ACCION);
-            if encima_boton == Some(k) {
-                l.redondeado(br, dm::pildora(ALTO_ACCION), con_opacidad(t.primario, 20));
-            }
-            centrado(le.m, l, br, br.y + 25, b, dm::LETRA_MEDIANA, t.primario);
+            let encima = encima_boton == Some(k);
+            let color = if t.piel.is_some() {
+                // S50: con piel, botones de verdad (un poco menos altos que su sitio).
+                let r = Rect::new(br.x, br.y + 5, br.w, br.h - 10);
+                t.placa(l, r, 0, (0, 0), false, encima)
+            } else {
+                if encima {
+                    l.redondeado(br, dm::pildora(ALTO_ACCION), con_opacidad(t.primario, 20));
+                }
+                t.primario
+            };
+            centrado(le.m, l, br, br.y + 25, b, dm::LETRA_MEDIANA, color);
             p.botones.push(br);
             bx += w + dm::XS;
         }
@@ -1798,8 +1806,7 @@ fn disponer_centro(cn: &mut Centro, m: &mut Fuente) {
 
 fn pintar_centro(l: &mut Lienzo, cn: &Centro, t: &Tema, le: &mut Letras, reloj: &Reloj, no_molestar: bool, estado_nm: &str) {
     let (ancho, alto) = (ANCHO_C, cn.alto);
-    l.redondeado(Rect::new(0, 0, ancho, alto), dm::RADIO_VENTANA, t.superficie);
-    l.borde(Rect::new(0, 0, ancho, alto), dm::RADIO_VENTANA, 1, t.variante_contorno);
+    t.suelta(l, Rect::new(0, 0, ancho, alto), dm::RADIO_VENTANA, t.superficie, Some(t.variante_contorno));
     let zona = |z: Zona| cn.zonas.iter().find(|x| x.0 == z).map(|x| x.1);
     // Las pestañas: el nombre y el número; la elegida en el primario con su indicador de 3.
     for h in [false, true] {
@@ -1817,7 +1824,7 @@ fn pintar_centro(l: &mut Lienzo, cn: &Centro, t: &Tema, le: &mut Letras, reloj: 
             l.redondeado_esquinas(Rect::new(r.x + (r.w - w) / 2, r.y + r.h - 3, w, 3), [3, 3, 0, 0], t.primario);
         }
     }
-    l.rellenar(Rect::new(0, RELLENO_C + PESTANAS, ancho, 1), t.variante_contorno);
+    l.rellenar(Rect::new(1, RELLENO_C + PESTANAS, ancho - 2, 1), t.variante_contorno);
     // La lista, recortada a su sitio.
     let y_lista = RELLENO_C + PESTANAS + dm::S;
     let caja = Rect::new(0, y_lista, ancho, cn.alto_lista);
@@ -1827,8 +1834,9 @@ fn pintar_centro(l: &mut Lienzo, cn: &Centro, t: &Tema, le: &mut Letras, reloj: 
         let cx = ancho / 2;
         let cy = y_lista + cn.alto_lista / 2 - 16;
         l.redondeado(Rect::new(cx - 20, cy - 24, 40, 40), 20, t.contenedor_secundario());
-        linea(l, (cx - 9, cy - 4), (cx - 2, cy + 3), 3, t.primario);
-        linea(l, (cx - 2, cy + 3), (cx + 10, cy - 10), 3, t.primario);
+        let marca = if t.piel.is_some() { t.sobre_contenedor_secundario() } else { t.primario };
+        linea(l, (cx - 9, cy - 4), (cx - 2, cy + 3), 3, marca);
+        linea(l, (cx - 2, cy + 3), (cx + 10, cy - 10), 3, marca);
         let texto = if cn.historial { crate::tr(50, "The history is empty") } else { crate::tr(51, "You're all caught up") };
         centrado(le.m, l, Rect::new(0, 0, ancho, 0), cy + 44, texto, dm::LETRA_GRANDE, t.sobre_variante_superficie);
     }
@@ -1839,7 +1847,7 @@ fn pintar_centro(l: &mut Lienzo, cn: &Centro, t: &Tema, le: &mut Letras, reloj: 
             Fila::Cabecera(g) => {
                 let Some(chip) = zona(Zona::Chip(g)) else { continue };
                 let r = Rect::new(RELLENO_C, chip.y - dm::M - cn.desplaza, ancho - 2 * RELLENO_C, 2 * dm::M + 32);
-                l.redondeado_esquinas(r, [radio_fuera, radio_fuera, radio_dentro, radio_dentro], t.contenedor());
+                t.tarjeta(l, r, [radio_fuera, radio_fuera, radio_dentro, radio_dentro], t.contenedor());
                 let nombre = que_quepa(le.m, &cn.grupos[g].0, dm::LETRA_MEDIANA, r.w - 200);
                 le.m.dibujar(l, r.x + dm::M, r.y + dm::M + 21, &nombre, dm::LETRA_MEDIANA, t.primario);
                 if let Some(d) = zona(Zona::DescartarGrupo(g)) {
@@ -1850,7 +1858,7 @@ fn pintar_centro(l: &mut Lienzo, cn: &Centro, t: &Tema, le: &mut Letras, reloj: 
                     centrado(le.m, l, d, d.y + 25, crate::tr(47, "Dismiss"), dm::LETRA_MEDIANA, t.primario);
                 }
                 let c = Rect::new(chip.x, chip.y - cn.desplaza, chip.w, chip.h);
-                l.redondeado(c, dm::pildora(32), t.contenedor_alto());
+                t.placa(l, c, dm::pildora(32), (t.contenedor_alto(), 0), false, false);
                 le.m.dibujar(l, c.x + 10, c.y + 21, &alloc::format!("{}", cn.grupos[g].1.len()), dm::LETRA_PEQUENA, t.sobre_superficie);
                 chevron(l, Rect::new(c.x + c.w - 30, c.y, 24, 32), false, t.sobre_superficie);
             }
@@ -1885,20 +1893,26 @@ fn pintar_centro(l: &mut Lienzo, cn: &Centro, t: &Tema, le: &mut Letras, reloj: 
     // El pie: "no molestar", "Borrar todo" (tonal) y Ajustes.
     if let Some(r) = zona(Zona::NoMolestar) {
         let (fondo, tinta) = if no_molestar { (t.primario, t.sobre_primario) } else { (t.contenedor_alto(), t.sobre_variante_superficie) };
-        l.redondeado(r, dm::pildora(PIE), fondo);
-        icono_no_molestar(l, r, tinta, fondo);
+        let color = t.placa(l, r, dm::pildora(PIE), (fondo, tinta), no_molestar, cn.encima == Some(Zona::NoMolestar));
+        icono_no_molestar(l, r, color, fondo);
     }
     if let Some(r) = zona(Zona::BorrarTodo) {
         let hay = !cn.avisos.is_empty();
-        l.redondeado(r, dm::pildora(PIE), if hay { t.contenedor_secundario() } else { con_opacidad(t.sobre_superficie, 31) });
-        if cn.encima == Some(Zona::BorrarTodo) && hay {
-            l.redondeado(r, dm::pildora(PIE), con_opacidad(t.sobre_superficie, 20));
-        }
-        let color = if hay { t.sobre_contenedor_secundario() } else { con_opacidad(t.sobre_superficie, 97) };
+        let encima = cn.encima == Some(Zona::BorrarTodo) && hay;
+        let color = if hay {
+            let color = t.placa(l, r, dm::pildora(PIE), (t.contenedor_secundario(), t.sobre_contenedor_secundario()), false, encima);
+            if encima && t.piel.is_none() {
+                l.redondeado(r, dm::pildora(PIE), con_opacidad(t.sobre_superficie, 20));
+            }
+            color
+        } else {
+            l.redondeado(r, dm::pildora(PIE), con_opacidad(t.sobre_superficie, 31));
+            con_opacidad(t.sobre_superficie, 97)
+        };
         centrado(le.m, l, r, r.y + 25, crate::tr(52, "Clear all"), dm::LETRA_MEDIANA, color);
     }
     if let Some(r) = zona(Zona::Ajustes) {
-        l.redondeado(r, dm::pildora(PIE), t.contenedor_alto());
+        t.placa(l, r, dm::pildora(PIE), (t.contenedor_alto(), 0), false, cn.encima == Some(Zona::Ajustes));
         icono_ajustes(l, r, t.sobre_variante_superficie, t.contenedor_alto());
     }
     // El estado del "no molestar", sobre el pie, si está puesto.
@@ -1911,8 +1925,12 @@ fn pintar_centro(l: &mut Lienzo, cn: &Centro, t: &Tema, le: &mut Letras, reloj: 
     if cn.menu {
         let primera = zona(Zona::Plazo(0)).unwrap_or(Rect::new(0, 0, 0, 0));
         let fondo = Rect::new(primera.x, primera.y - dm::XS, ANCHO_MENU, PLAZOS.len() as i32 * ALTO_PLAZO + 2 * dm::XS);
-        l.sombra(fondo, dm::radio(12), 2, 0, 6, 40);
-        l.redondeado(fondo, dm::radio(12), t.contenedor_alto());
+        if let Some(p) = t.piel {
+            p.menu(l, fondo);
+        } else {
+            l.sombra(fondo, dm::radio(12), 2, 0, 6, 40);
+            l.redondeado(fondo, dm::radio(12), t.contenedor_alto());
+        }
         for k in 0..PLAZOS.len() {
             let Some(r) = zona(Zona::Plazo(k)) else { continue };
             if cn.encima == Some(Zona::Plazo(k)) {

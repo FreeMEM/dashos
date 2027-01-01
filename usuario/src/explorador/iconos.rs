@@ -7,7 +7,7 @@
 
 use crate::logica::{clase_de, Clase, Entrada, Lugar};
 use alloc::collections::BTreeMap;
-use kit::iconos::coleccion::Iconos;
+use kit::iconos::coleccion::{de_programa, Iconos};
 use kit::lienzo::{Lienzo, Rect};
 use kit::tema::Tema;
 
@@ -71,7 +71,7 @@ pub fn nombre_de(f: &Fichero) -> &'static str {
     match icono_de(f) {
         QueIcono::Carpeta => carpeta(&f.e.nombre),
         QueIcono::Programa if f.caja == Some("amiga") => "programa-amiga",
-        QueIcono::Programa => programa(&f.e.nombre),
+        QueIcono::Programa => de_programa(&f.e.nombre),
         QueIcono::Imagen => "imagen",
         QueIcono::Disco => "imagen-disco",
         QueIcono::IconoAmiga => "icono-amiga",
@@ -100,31 +100,6 @@ pub fn nombre_de(f: &Fichero) -> &'static str {
             Some("db" | "sqlite") => "datos",
             _ => "fichero",
         },
-    }
-}
-
-/// El de un programa por su nombre (los de DashOS y los más corrientes): el de su tipo de aplicación; si no, el de
-/// programa.
-fn programa(nombre: &str) -> &'static str {
-    let n = nombre.to_lowercase();
-    match n.as_str() {
-        "shell" | "consola" | "terminal" | "foot" => "terminal-app",
-        "explorador" | "workbench" | "archivos" => "gestor-ficheros",
-        "centro" | "ajustes" | "prefs" => "ajustes-app",
-        "monitor" | "procesos" => "monitor-sistema",
-        "calculadora" | "calc" => "calculadora",
-        "reloj" | "hora" => "reloj",
-        "paq" => "paquetes-app",
-        "hangar" => "tienda",
-        "firefox" | "navegador" => "navegador",
-        "ed" | "editor" | "notas" => "editor-texto",
-        "dash" => "ide",
-        "guardian" => "seguridad-app",
-        "discos" | "particiones" => "discos-particiones",
-        "copias" => "copias-seguridad",
-        "imagen" | "visor" => "visor-imagenes",
-        "sonido" | "musica" | "música" => "musica",
-        _ => "programa",
     }
 }
 

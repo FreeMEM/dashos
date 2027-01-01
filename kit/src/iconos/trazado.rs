@@ -221,9 +221,7 @@ struct Pluma<'a> {
 
 impl Pluma<'_> {
     fn mover(&mut self, x: f32, y: f32) {
-        if self.abierto {
-            self.c.close();
-        }
+        self.soltar();
         let (px, py) = self.m.aplicar(x, y);
         self.c.move_to(px, py);
         self.abierto = true;
@@ -245,6 +243,14 @@ impl Pluma<'_> {
         let (c, d) = self.m.aplicar(x2, y2);
         let (px, py) = self.m.aplicar(x, y);
         self.c.curve_to(a, b, c, d, px, py);
+    }
+
+    /// Acaba el subtrazado sin Z: un relleno se cierra solo; una raya se queda abierta.
+    fn soltar(&mut self) {
+        if self.abierto && !self.c.raya {
+            self.c.close();
+        }
+        self.abierto = false;
     }
 
     fn cerrar(&mut self) {
@@ -424,6 +430,6 @@ pub(crate) fn trazar<const ARCOS: bool>(d: &str, m: &Matriz, c: &mut Contorno) -
             return Err("basura en el trazado");
         }
     }
-    p.cerrar();
+    p.soltar();
     Ok(())
 }

@@ -56,7 +56,7 @@ use alloc::vec::Vec;
 use dashos::println;
 use kit::iconos::{simbolo, Simbolo, Simbolos};
 use kit::lienzo::{Color, Lienzo, Rect};
-use kit::tema::{apagado, Tema};
+use kit::tema::{Tema, apagado, con_opacidad};
 use kit::texto::Fuente;
 use cc_rejilla::{Puesto, Rejilla, Tipo};
 use volumen_osd::Volumen;
@@ -519,7 +519,7 @@ fn pintar_mosaico(l: &mut Lienzo, r: Rect, p: &Puesto, e: &Estado, fuente: &mut 
     match d.tipo {
         Tipo::Usuario => {
             // Quien está delante: su inicial en un círculo del alto del puesto, "nombre" y "DashOS · encendido".
-            l.redondeado(r, radio, t.contenedor());
+            t.tarjeta(l, r, [radio; 4], t.contenedor());
             let lado = r.h - 16;
             let avatar = Rect::new(r.x + 8, r.y + 8, lado, lado);
             l.redondeado(avatar, lado / 2, t.contenedor_primario);
@@ -539,7 +539,7 @@ fn pintar_mosaico(l: &mut Lienzo, r: Rect, p: &Puesto, e: &Estado, fuente: &mut 
         }
         Tipo::Accion => {
             // Un botón de icono en su píldora; apagar, en el color de error.
-            l.redondeado(r, radio, t.contenedor());
+            t.placa(l, r, radio, (t.contenedor(), 0), false, false);
             let color = if d.id == "apagar" { t.error } else { t.primario };
             icono_de(l, d.id, r, e, color, t.contenedor());
         }
@@ -548,7 +548,11 @@ fn pintar_mosaico(l: &mut Lienzo, r: Rect, p: &Puesto, e: &Estado, fuente: &mut 
             let disponible = d.disponible;
             let boton = Rect::new(r.x, r.y + (r.h - 48) / 2, 48, 48);
             let (fondo, tinta) = if disponible { (t.contenedor_alto(), t.primario) } else { (kit::tema::fondo_apagado(t.sobre_superficie), apagado(t.sobre_superficie)) };
-            l.redondeado(boton, 24, fondo);
+            if disponible {
+                t.placa(l, boton, 24, (fondo, 0), false, false);
+            } else {
+                l.redondeado(boton, 24, fondo);
+            }
             icono_de(l, d.id, boton, e, tinta, fondo);
             let pista = pista_de(r);
             let valor = if d.id == "volumen" { e.volumen.efectivo() as i32 } else { 0 };
@@ -559,11 +563,18 @@ fn pintar_mosaico(l: &mut Lienzo, r: Rect, p: &Puesto, e: &Estado, fuente: &mut 
                 (apagado(t.sobre_superficie), kit::tema::fondo_apagado(t.sobre_superficie))
             };
             let rp = dms_medidas::pildora(32);
-            l.redondeado(pista, rp, resto);
-            if lleno > 6 {
-                l.redondeado_lados(Rect::new(pista.x, pista.y, lleno - 4, pista.h), rp, 4, activa);
+            if let (Some(p), true) = (t.piel, disponible) {
+                // S50: la pista, un hueco con lo hecho en relieve, y su agarre: un botón de pie.
+                p.medida(l, Rect::new(pista.x, pista.y + 8, pista.w, 16), if e.volumen.silencio { 0 } else { valor * 10 }, None);
+                let x = (pista.x + lleno - 7).clamp(pista.x, pista.x + pista.w - 14);
+                p.boton(l, Rect::new(x, pista.y + 1, 14, 30), false, kit::tema::Estado::default());
+            } else {
+                l.redondeado(pista, rp, resto);
+                if lleno > 6 {
+                    l.redondeado_lados(Rect::new(pista.x, pista.y, lleno - 4, pista.h), rp, 4, activa);
+                }
+                l.redondeado(Rect::new(pista.x + lleno - 2, pista.y - 6, 4, 44), 2, activa);
             }
-            l.redondeado(Rect::new(pista.x + lleno - 2, pista.y - 6, 4, 44), 2, activa);
             if !disponible {
                 fuente.dibujar(l, pista.x + 16, pista.y + 21, tr(23, "Brightness is fixed on this monitor"), 12, apagado(t.sobre_superficie));
             }
@@ -572,6 +583,22 @@ fn pintar_mosaico(l: &mut Lienzo, r: Rect, p: &Puesto, e: &Estado, fuente: &mut 
             let (encendido, abajo) = estado_de(d.id, e);
             let disponible = d.disponible;
             let fondo_cuerpo = if disponible { t.contenedor() } else { kit::tema::fondo_apagado(t.sobre_superficie) };
+            // S50: con piel, el mosaico entero es un botón: en azul, encendido.
+            if t.piel.is_some() && disponible {
+                let color = t.placa(l, r, radio, (fondo_cuerpo, 0), encendido, false);
+                let (caja, chico) = if compacto(p) { (r, true) } else { (caja_icono(r), false) };
+                icono_de(l, d.id, caja, e, if encendido { color } else { t.primario }, if encendido { t.primario } else { fondo_cuerpo });
+                if !chico {
+                    let x = caja.x + 48 + 12;
+                    let ancho = r.x + r.w - 12 - x;
+                    let (t1, t2) = if r.w < 208 { (14, 12) } else { (16, 14) };
+                    let q = que_quepa(medio, d.visto(), t1, ancho);
+                    medio.dibujar(l, x, r.y + r.h / 2 - 2, &q, t1, color);
+                    let q = que_quepa(fuente, &abajo, t2, ancho);
+                    fuente.dibujar(l, x, r.y + r.h / 2 + 16, &q, t2, if encendido { con_opacidad(color, 225) } else { t.sobre_variante_superficie });
+                }
+                return;
+            }
             l.redondeado(r, radio, fondo_cuerpo);
             if compacto(p) {
                 // Solo el icono, en su caja si está encendido.
@@ -625,16 +652,17 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
     let t = &e.tema;
     px[..(ancho * alto) as usize].fill(0);
     let mut l = Lienzo::new(px, ancho, alto, ancho as usize);
-    l.redondeado(Rect::new(0, 0, ancho, alto), dms_medidas::RADIO_VENTANA, t.superficie);
-    l.borde(Rect::new(0, 0, ancho, alto), dms_medidas::RADIO_VENTANA, 1, t.variante_contorno);
+    t.suelta(&mut l, Rect::new(0, 0, ancho, alto), dms_medidas::RADIO_VENTANA, t.superficie, Some(t.variante_contorno));
     let zona = |a: Accion| d.zonas.iter().find(|z| z.1 == a).map(|z| z.0);
     if e.menu && !e.editando {
         for &(r, a) in &d.zonas {
             let Accion::Energia(i) = a else { continue };
-            l.redondeado(r, dms_medidas::pildora(r.h), t.contenedor());
+            let color = t.placa(&mut l, r, dms_medidas::pildora(r.h), (t.contenedor(), t.sobre_superficie), false, false);
             let cuadro = Rect::new(r.x + 8, r.y + 4, 48, 48);
             let (fondo, tinta) = (t.contenedor_alto(), if i == 0 { t.error } else { t.primario });
-            l.redondeado(cuadro, 24, fondo);
+            if t.piel.is_none() {
+                l.redondeado(cuadro, 24, fondo);
+            }
             let s = match i {
                 0 => simbolo::POWER_SETTINGS_NEW,
                 1 => simbolo::RESTART_ALT,
@@ -642,11 +670,11 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
                 _ => simbolo::LOCK,
             };
             simbolo_en(e, &mut l, cuadro, s, tinta);
-            medio.dibujar(&mut l, r.x + 68, r.y + 34, energia_visto(i), 16, t.sobre_superficie);
+            medio.dibujar(&mut l, r.x + 68, r.y + 34, energia_visto(i), 16, color);
         }
         if let Some(r) = zona(Accion::Volver) {
-            l.redondeado(r, dms_medidas::pildora(40), t.contenedor_secundario());
-            centrado(medio, &mut l, r, r.y + 25, tr(25, "Back"), 14, t.sobre_contenedor_secundario());
+            let color = t.placa(&mut l, r, dms_medidas::pildora(40), (t.contenedor_secundario(), t.sobre_contenedor_secundario()), false, false);
+            centrado(medio, &mut l, r, r.y + 25, tr(25, "Back"), 14, color);
         }
         return;
     }
@@ -656,17 +684,19 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
             match a {
                 Accion::Poner(k) => {
                     let def = &cc_rejilla::CATALOGO[k];
-                    l.redondeado(r, dms_medidas::radio(20), t.contenedor());
+                    t.placa(&mut l, r, dms_medidas::radio(20), (t.contenedor(), 0), false, false);
                     let caja = Rect::new(r.x + 4, r.y + 4, 40, 40);
-                    l.redondeado(caja, 20, t.contenedor_alto());
+                    if t.piel.is_none() {
+                        l.redondeado(caja, 20, t.contenedor_alto());
+                    }
                     icono_de(&mut l, def.id, caja, e, t.primario, t.contenedor_alto());
                     let texto = if def.disponible { String::from(def.visto()) } else { alloc::format!("{} ({})", def.visto(), cc_rejilla::aun_no()) };
                     let q = que_quepa(medio, &texto, 14, r.w - 60);
                     medio.dibujar(&mut l, r.x + 52, r.y + 30, &q, 14, t.sobre_superficie);
                 }
                 Accion::Volver => {
-                    l.redondeado(r, dms_medidas::pildora(40), t.contenedor_secundario());
-                    centrado(medio, &mut l, r, r.y + 25, tr(25, "Back"), 14, t.sobre_contenedor_secundario());
+                    let color = t.placa(&mut l, r, dms_medidas::pildora(40), (t.contenedor_secundario(), t.sobre_contenedor_secundario()), false, false);
+                    centrado(medio, &mut l, r, r.y + 25, tr(25, "Back"), 14, color);
                 }
                 _ => {}
             }
@@ -703,8 +733,10 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
     if let (Some(tarjeta), Some(k)) = (d.detalle, e.detalle) {
         // El detalle (`CcDetailBand`): tarjeta con radio xl, el nombre en 16 medium y la cruz de 32; y sus filas.
         let p = e.cc.puestos[k];
-        l.redondeado(tarjeta, dms_medidas::radio(28), t.contenedor());
-        l.borde(tarjeta, dms_medidas::radio(28), 1, t.variante_contorno);
+        t.tarjeta(&mut l, tarjeta, [dms_medidas::radio(28); 4], t.contenedor());
+        if t.piel.is_none() {
+            l.borde(tarjeta, dms_medidas::radio(28), 1, t.variante_contorno);
+        }
         medio.dibujar(&mut l, tarjeta.x + 16, tarjeta.y + 37, p.def().visto(), 16, t.sobre_superficie);
         if let Some(c) = zona(Accion::CerrarDetalle) {
             icono(e, &mut l, c, Icono::Quitar, t.sobre_variante_superficie);
@@ -729,7 +761,7 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
         for (i, texto) in lineas.iter().enumerate() {
             let Some(r) = zona(Accion::Fila(i)) else { continue };
             if p.def().id == "no_molestar" {
-                l.redondeado(r, dms_medidas::radio(12), t.contenedor_alto());
+                t.placa(&mut l, r, dms_medidas::radio(12), (t.contenedor_alto(), 0), false, false);
             }
             fuente.dibujar(&mut l, r.x + 12, r.y + 26, texto, 14, t.sobre_superficie);
         }
@@ -738,18 +770,18 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, e: &Estado, d: &Disposicion, fu
         l.rellenar(Rect::new(0, tira.y, d.ancho, 1), t.variante_contorno);
         for (a, texto, lleno) in [(Accion::Anadir, tr(32, "Add"), false), (Accion::Hecho, tr(33, "Done"), true)] {
             let Some(r) = zona(a) else { continue };
-            let (fondo, tinta) = if lleno { (t.primario, t.sobre_primario) } else { (t.contenedor_secundario(), t.sobre_contenedor_secundario()) };
-            l.redondeado(r, dms_medidas::pildora(40), fondo);
+            let colores = if lleno { (t.primario, t.sobre_primario) } else { (t.contenedor_secundario(), t.sobre_contenedor_secundario()) };
+            let tinta = t.placa(&mut l, r, dms_medidas::pildora(40), colores, lleno, false);
             centrado(medio, &mut l, r, r.y + 25, texto, 14, tinta);
         }
         if let Some(r) = zona(Accion::Deshacer) {
-            l.redondeado(r, 20, t.contenedor_alto());
+            t.placa(&mut l, r, 20, (t.contenedor_alto(), 0), false, false);
             let activo = !e.deshacer.is_empty();
             let color = if activo { t.sobre_superficie } else { apagado(t.sobre_superficie) };
             simbolo_en(e, &mut l, r, simbolo::UNDO, color);
         }
         if let Some(r) = zona(Accion::Descartar) {
-            l.redondeado(r, 20, t.contenedor_alto());
+            t.placa(&mut l, r, 20, (t.contenedor_alto(), 0), false, false);
             icono(e, &mut l, r, Icono::Quitar, t.sobre_superficie);
         }
     }

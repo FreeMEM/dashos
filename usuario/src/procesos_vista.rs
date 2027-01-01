@@ -275,7 +275,7 @@ impl Monitor {
         let todo = Rect::new(0, 0, ANCHO, self.alto);
         l.borrar(todo, 0);
         let radio = crate::dms_medidas::radio(28);
-        l.redondeado(todo, radio, t.contenedor());
+        t.suelta(&mut l, todo, radio, t.contenedor(), None);
         // La cabecera: el logo y el sistema.
         sim.pintar(&mut l, PAD, Y_CABECERA, 22, simbolo::MONITOR_HEART, t.primario);
         let base = Y_CABECERA + 16;
@@ -289,8 +289,8 @@ impl Monitor {
         tarjeta(&mut l, Rect::new(PAD + w + 8, Y_TARJETAS, w, ALTO_TARJETA), crate::tr(55, "Memory"), &mem, &m.memoria_hist.v, simbolo::MEMORY_ALT, t.secundario, t, fuente, medio, sim);
         // El buscador y los filtros.
         let b = Self::buscador();
-        l.redondeado(b, b.h / 2, t.contenedor_alto());
-        l.borde(b, b.h / 2, 2, t.primario);
+        t.tarjeta(&mut l, b, [b.h / 2; 4], t.contenedor_alto());
+        l.borde(b, if t.piel.is_some() { 0 } else { b.h / 2 }, 2, t.primario);
         sim.pintar(&mut l, b.x + 12, b.y + 10, 20, simbolo::SEARCH, t.sobre_variante_superficie);
         let (texto, color) = if self.lista.busca.is_empty() { (String::from(crate::tr(56, "Search…")), t.contorno) } else { (self.lista.busca.clone(), t.sobre_superficie) };
         let mt = fuente.medir(&texto, 14);
@@ -303,16 +303,22 @@ impl Monitor {
             };
             let r = Self::filtro(i);
             let elegido = *f == self.lista.filtro;
-            if elegido {
-                l.redondeado(r, r.h / 2, t.contenedor_secundario());
+            let encima = self.encima == Some(Toque::Filtro(i));
+            let tinta = if t.piel.is_some() {
+                t.placa(&mut l, r, 0, (0, 0), elegido, encima)
             } else {
-                l.borde(r, r.h / 2, 1, t.variante_contorno);
-            }
-            if self.encima == Some(Toque::Filtro(i)) {
-                l.redondeado(r, r.h / 2, con_opacidad(t.sobre_superficie, 20));
-            }
+                if elegido {
+                    l.redondeado(r, r.h / 2, t.contenedor_secundario());
+                } else {
+                    l.borde(r, r.h / 2, 1, t.variante_contorno);
+                }
+                if encima {
+                    l.redondeado(r, r.h / 2, con_opacidad(t.sobre_superficie, 20));
+                }
+                if elegido { t.sobre_contenedor_secundario() } else { t.sobre_variante_superficie }
+            };
             let mn = medio.medir(nombre, 13);
-            medio.dibujar(&mut l, r.x + (r.w - mn.ancho) / 2, r.y + (r.h + mn.sube - mn.baja) / 2, nombre, 13, if elegido { t.sobre_contenedor_secundario() } else { t.sobre_variante_superficie });
+            medio.dibujar(&mut l, r.x + (r.w - mn.ancho) / 2, r.y + (r.h + mn.sube - mn.baja) / 2, nombre, 13, tinta);
         }
         // La cabecera de las columnas: la que ordena, en el primario y con su flecha.
         let (fin_nombre, fin_cpu, fin_mem, x_u) = Self::columnas();
@@ -329,7 +335,11 @@ impl Monitor {
             }
         }
         let _ = fin_nombre;
-        l.rellenar(Rect::new(PAD, Y_FILAS - 1, ANCHO - 2 * PAD, 1), con_opacidad(t.variante_contorno, 160));
+        if let Some(p) = t.piel {
+            p.hueco(&mut l, Rect::new(PAD / 2 - 1, Y_FILAS - 1, ANCHO - PAD + 2, self.caben() as i32 * ALTO_FILA + 2));
+        } else {
+            l.rellenar(Rect::new(PAD, Y_FILAS - 1, ANCHO - 2 * PAD, 1), con_opacidad(t.variante_contorno, 160));
+        }
         // Las filas.
         let vistas = self.lista.ver(&self.filas);
         if vistas.is_empty() {
@@ -347,11 +357,9 @@ impl Monitor {
             let f = &self.filas[i];
             let y = Y_FILAS + (k - self.lista.primera) as i32 * ALTO_FILA;
             let r = Rect::new(PAD / 2, y, ANCHO - PAD, ALTO_FILA);
-            if Some(k) == elegida {
-                l.redondeado(r, crate::dms_medidas::radio(12), t.contenedor_secundario());
-            } else if self.encima == Some(Toque::Fila(k)) {
-                l.redondeado(r, crate::dms_medidas::radio(12), con_opacidad(t.sobre_superficie, 14));
-            }
+            t.fila(&mut l, r, crate::dms_medidas::radio(12), Some(k) == elegida, self.encima == Some(Toque::Fila(k)), 14);
+            // (Sin piel, lo de la fila elegida va como lo demás: se distingue por su fondo.)
+            let (tinta, tinta_otra) = t.tintas_de_fila(Some(k) == elegida && t.piel.is_some());
             let cy = y + ALTO_FILA / 2;
             // El icono: la inicial en un cuadrado (DMS, sin icono del programa).
             let ic = Rect::new(PAD, cy - 10, 20, 20);
@@ -363,13 +371,13 @@ impl Monitor {
             if let Some(p) = f.pastilla {
                 x += pastilla(&mut l, medio, x, cy, p) + 6;
             }
-            let color = if f.suma { t.sobre_variante_superficie } else { t.sobre_superficie };
+            let color = if f.suma { tinta_otra } else { tinta };
             let nombre = que_quepa(fuente, &f.visto, 14, fin_cpu - ANCHO_CPU - x);
             fuente.dibujar(&mut l, x, cy + 5, &nombre, 14, color);
-            derecha(fuente, &mut l, fin_cpu, cy + 4, &monitor::por_ciento(f.cpu), 12, if f.cpu > 0 { t.sobre_superficie } else { t.sobre_variante_superficie });
-            derecha(fuente, &mut l, fin_mem, cy + 4, &monitor::bytes(f.memoria), 12, t.sobre_superficie);
+            derecha(fuente, &mut l, fin_cpu, cy + 4, &monitor::por_ciento(f.cpu), 12, if f.cpu > 0 { tinta } else { tinta_otra });
+            derecha(fuente, &mut l, fin_mem, cy + 4, &monitor::bytes(f.memoria), 12, tinta);
             let u = que_quepa(fuente, &f.usuario, 12, ANCHO_USUARIO);
-            fuente.dibujar(&mut l, x_u, cy + 4, &u, 12, t.sobre_variante_superficie);
+            fuente.dibujar(&mut l, x_u, cy + 4, &u, 12, tinta_otra);
         }
         // El pie: el monitor del sistema (botón de texto) y cerrar el elegido (tonal; si hace falta la contraseña de un
         // administrador, lo dice; una suma no se cierra).
@@ -388,14 +396,16 @@ impl Monitor {
             Some(Cerrar::NoSe) => (String::from(crate::tr(28, "A total cannot be closed")), false),
             None => (self.mensaje.clone().unwrap_or_else(|| String::from(crate::tr(66, "Choose one to close it"))), false),
         };
+        let mut tinta_cerrar = t.sobre_variante_superficie;
         if activo {
-            l.redondeado(bc, bc.h / 2, t.contenedor_secundario());
-            if self.encima == Some(Toque::Cerrar) {
+            let encima = self.encima == Some(Toque::Cerrar);
+            tinta_cerrar = t.placa(&mut l, bc, bc.h / 2, (t.contenedor_secundario(), t.sobre_contenedor_secundario()), false, encima);
+            if encima && t.piel.is_none() {
                 l.redondeado(bc, bc.h / 2, con_opacidad(t.sobre_contenedor_secundario(), 20));
             }
         }
         let mc = medio.medir(&texto, 13);
-        let color = if activo { t.sobre_contenedor_secundario() } else { t.sobre_variante_superficie };
+        let color = tinta_cerrar;
         medio.dibujar(&mut l, bc.x + (bc.w - mc.ancho) / 2, bc.y + (bc.h + mc.sube - mc.baja) / 2, &texto, 13, color);
     }
 }
@@ -404,9 +414,17 @@ impl Monitor {
 #[allow(clippy::too_many_arguments)]
 fn tarjeta(l: &mut Lienzo, r: Rect, titulo: &str, valor: &str, historia: &[u32], icono: kit::iconos::Simbolo, acento: Color, t: &Tema, fuente: &mut Fuente, medio: &mut Fuente, sim: &Simbolos) {
     let radio = crate::dms_medidas::radio(16);
-    l.redondeado(r, radio, t.contenedor_alto());
     // La gráfica, abajo: un área translúcida del acento con su línea.
     let g = Rect::new(r.x + 8, r.y + r.h - 30, r.w - 16, 24);
+    // S50: con piel, un grupo, y la gráfica en una pantalla oscura con sus líneas.
+    let (acento, acento_icono) = if let Some(p) = t.piel {
+        p.grupo(l, r);
+        p.pantalla(l, Rect::new(g.x - 1, g.y - 1, g.w + 2, g.h + 3));
+        (if acento == t.primario { p.lineas[0] } else { p.lineas[1] }, acento)
+    } else {
+        l.redondeado(r, radio, t.contenedor_alto());
+        (acento, acento)
+    };
     let n = historia.len().min(monitor::HISTORIAL);
     if n >= 2 {
         let datos = &historia[historia.len() - n..];
@@ -423,7 +441,7 @@ fn tarjeta(l: &mut Lienzo, r: Rect, titulo: &str, valor: &str, historia: &[u32],
             l.trazo((a.0 * 8, a.1 * 8), (b.0 * 8, b.1 * 8), 12, acento);
         }
     }
-    sim.pintar(l, r.x + 12, r.y + 10, 18, icono, acento);
+    sim.pintar(l, r.x + 12, r.y + 10, 18, icono, acento_icono);
     medio.dibujar(l, r.x + 36, r.y + 24, titulo, 12, t.sobre_variante_superficie);
     let mv = medio.medir(valor, 16);
     medio.dibujar(l, r.x + r.w - 12 - mv.ancho, r.y + 26, valor, 16, t.sobre_superficie);

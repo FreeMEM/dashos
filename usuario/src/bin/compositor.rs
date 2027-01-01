@@ -136,31 +136,34 @@ const DOCK: Global = Global { nombre: 41, interfaz: &tablas::DASHOS_DOCK_V1, ver
 
 /// H9: quien pinta la barra de DashOS de las ventanas que la llevan, con el kit (Material 3): el contenedor de
 /// superficie (alto si tiene el teclado), las esquinas de arriba redondeadas, el título (title small: 14, medium) a 16
-/// de la izquierda, recortado con "…" si no cabe, la X del botón de cerrar y el cuadrado del de maximizar.
+/// de la izquierda, recortado con "…" si no cabe, la X del botón de cerrar y el cuadrado del de maximizar. Con un tema
+/// de marco entero (S50, `kit::piel`), la barra con sus botones y, debajo, el pie.
 fn pintor() -> escena::decoracion::Pintor {
     use escena::decoracion::{LADO_BOTON, MARGEN_BOTON, RADIO_MARCO};
+    use kit::piel::Gadget;
     use kit::lienzo::{Lienzo, Rect as R};
     let mut fuente = kit::texto::Fuente::medium();
     let mut fuente_marca = kit::texto::Fuente::medium();
     alloc::boxed::Box::new(move |px: &mut [u32], w: i32, h: i32, titulo: &str, activa: bool, (color, oscuro): (u32, bool), marca: escena::decoracion::MarcaBarra| {
         let t = kit::tema::Tema::del_sistema(color, oscuro);
         let mut l = Lienzo::new(px, w, h, w as usize);
-        let fondo = if activa { t.contenedor_alto() } else { t.contenedor() };
-        // S50: con Zafiro, la barra con degradado de AmigaOS 4: azul con letra blanca la activa, gris las demás.
-        let degradado = kit::tema::estilo(color).titulo_degradado;
-        let tinta = if degradado {
-            let (arriba, abajo, tinta) = if activa {
-                (kit::tema::mezcla(t.primario, 0xffff_ffff, 90), t.primario, t.sobre_primario)
-            } else {
-                (kit::tema::mezcla(t.variante_superficie, 0xffff_ffff, 110), t.variante_superficie, t.sobre_variante_superficie)
-            };
-            for y in 0..h {
-                l.recortar(R::new(0, y, w, 1));
-                l.redondeado_esquinas(R::new(0, 0, w, h), [RADIO_MARCO, RADIO_MARCO, 0, 0], kit::tema::mezcla(arriba, abajo, (y * 255 / h.max(1)) as u32));
-                l.soltar_recorte();
+        // Lo alto trae también el pie: `h`, de aquí en adelante, es la barra.
+        let medidas = escena::decoracion::medidas();
+        let (h, pie) = (h - medidas.pie, medidas.pie);
+        // S50: con piel (Zafiro y Ámbar), el marco entero; `medidas` y el tema cambian a la vez, pero por si acaso se miran los dos.
+        let piel = t.piel.filter(|_| medidas.gadget > 0);
+        let tinta = if let Some(p) = piel {
+            let barra = R::new(0, 0, w, h);
+            p.barra_titulo(&mut l, barra, medidas.radio, activa);
+            p.pie(&mut l, R::new(0, h, w, pie), p.radio_pie(), activa);
+            let g = medidas.gadget;
+            for (x, que, corte) in [(0, Gadget::Cerrar, g - 1), (w - 2 * g, Gadget::Agrandar, w - 2 * g - 1), (w - g, Gadget::AlFondo, w - g - 1)] {
+                p.corte_titulo(&mut l, barra, corte, activa);
+                p.gadget(&mut l, R::new(x, 0, g, h), que, activa);
             }
-            tinta
+            p.titulo(activa).tinta
         } else {
+            let fondo = if activa { t.contenedor_alto() } else { t.contenedor() };
             l.redondeado_esquinas(R::new(0, 0, w, h), [RADIO_MARCO, RADIO_MARCO, 0, 0], fondo);
             if activa { t.sobre_superficie } else { t.sobre_variante_superficie }
         };
@@ -169,17 +172,18 @@ fn pintor() -> escena::decoracion::Pintor {
         let mut texto: String = titulo.chars().take(200).map(|c| if fuente.tiene(c) { c } else { '?' }).collect();
         // S29: la marca de la caja ("68K", "LINUX"), una pastilla de su color a 12 de la izquierda, con la misma letra
         // (11, medium); el título, detrás. La pinta el compositor: el programa no puede imitarla.
-        let mut izquierda = 16;
+        let inicio = piel.map_or(0, |_| medidas.gadget);
+        let mut izquierda = inicio + if piel.is_some() { 13 } else { 16 };
         if let Some((texto_marca, fondo_marca, tinta_marca)) = marca {
             const TAM_MARCA: u32 = 11;
             let mm = fuente_marca.medir(texto_marca, TAM_MARCA);
             let (pw, ph) = (mm.ancho + 16, 20);
-            let p = R::new(12, (h - ph) / 2, pw, ph);
+            let p = R::new(inicio + 12, (h - ph) / 2, pw, ph);
             l.redondeado(p, ph / 2, fondo_marca);
             fuente_marca.dibujar(&mut l, p.x + 8, p.y + (ph + mm.sube - mm.baja) / 2, texto_marca, TAM_MARCA, tinta_marca);
             izquierda = p.x + pw + 8;
         }
-        let cabe = w - izquierda - 2 * LADO_BOTON - MARGEN_BOTON - 8;
+        let cabe = w - izquierda - if piel.is_some() { 2 * medidas.gadget } else { 2 * LADO_BOTON + MARGEN_BOTON } - 8;
         if fuente.medir(&texto, TAM).ancho > cabe {
             let punto = if fuente.tiene('…') { "…" } else { "..." };
             while !texto.is_empty() && fuente.medir(&alloc::format!("{texto}{punto}"), TAM).ancho > cabe {
@@ -190,8 +194,18 @@ fn pintor() -> escena::decoracion::Pintor {
         let m = fuente.medir(&texto, TAM);
         if cabe > 0 {
             l.recortar(R::new(izquierda, 0, cabe, h));
-            fuente.dibujar(&mut l, izquierda, (h + m.sube - m.baja) / 2, &texto, TAM, tinta);
+            let base = (h + m.sube - m.baja) / 2;
+            // S50: en un tema de formas suaves, en medio de la barra (o lo más cerca que dejen la marca y los botones).
+            let hasta = (izquierda + cabe - m.ancho).max(izquierda);
+            let x = if piel.is_some_and(|p| p.suave) { ((w - m.ancho) / 2).clamp(izquierda, hasta) } else { izquierda };
+            if let Some(sombra) = piel.map(|p| p.titulo(activa).sombra).filter(|s| s >> 24 != 0) {
+                fuente.dibujar(&mut l, x, base + 1, &texto, TAM, sombra);
+            }
+            fuente.dibujar(&mut l, x, base, &texto, TAM, tinta);
             l.soltar_recorte();
+        }
+        if piel.is_some() {
+            return;
         }
         // La X: dos trazos de 10 px, de 2 px de grueso (en octavos de píxel), en el centro del botón.
         let (cx, cy) = ((w - MARGEN_BOTON - LADO_BOTON / 2) * 8, h / 2 * 8);
