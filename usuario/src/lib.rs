@@ -172,6 +172,42 @@ pub fn canal_escribir(llave: u32, datos: &[u8], llaves: &[u32]) -> i64 {
     llamada(4, [llave as u64, datos.as_ptr() as u64, datos.len() as u64, llaves.as_ptr() as u64, llaves.len() as u64]).0 as i64
 }
 
+/// Lo que `canal_pedir` espera a que haya sitio en la cola del servicio.
+pub const PLAZO_COLA_US: u64 = 2_000_000;
+
+/// Como `canal_escribir`, para pedir algo a un servicio: con su cola llena (16 mensajes de todos sus clientes), espera a
+/// que haya sitio, `PLAZO_COLA_US` como mucho, y entonces `E_LIMITE`. Al arrancar piden todos a la vez, y quien se rendía
+/// a la primera se quedaba sin el servicio (docs/bitacoras/cola-llena.md).
+///
+/// Solo hacia abajo (un programa a `sesiones` o a `archivos`, `sesiones` a `archivos`, `archivos` al disco): un servicio no
+/// la usa para contestar ni para avisar a sus clientes. Así no hay dos esperándose el uno al otro: lo comprueba
+/// tools/pedir_espera.py, con la lista de quién espera a quién.
+pub fn canal_pedir(llave: u32, datos: &[u8], llaves: &[u32]) -> i64 {
+    canal_pedir_plazo(llave, datos, llaves, PLAZO_COLA_US)
+}
+
+/// Lo que espera como mucho quien atiende a muchos (`guardian`, `sesiones`): mientras espera, no atiende a nadie.
+pub const PLAZO_CORTO_US: u64 = 250_000;
+
+/// Como `canal_pedir`, con otro plazo.
+pub fn canal_pedir_plazo(llave: u32, datos: &[u8], llaves: &[u32], plazo_us: u64) -> i64 {
+    let mut fin = 0;
+    loop {
+        // Con la cola llena, las llaves vuelven a sus números: se manda lo mismo otra vez.
+        let e = canal_escribir(llave, datos, llaves);
+        if e != E_LIMITE {
+            return e;
+        }
+        let ahora = ahora_us();
+        if fin == 0 {
+            fin = ahora + plazo_us;
+        } else if ahora >= fin {
+            return e;
+        }
+        dormir_us(1_000);
+    }
+}
+
 /// Lee un mensaje; devuelve (bytes, llaves recibidas), o un error negativo en los bytes.
 pub fn canal_leer(llave: u32, bufer: &mut [u8], llaves: &mut [u32]) -> (i64, usize) {
     let (n, k) = llamada(5, [llave as u64, bufer.as_mut_ptr() as u64, bufer.len() as u64, llaves.as_mut_ptr() as u64, llaves.len() as u64]);

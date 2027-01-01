@@ -339,9 +339,10 @@ canal del cliente (con derecho a transferir), por el que vuelve la respuesta.
 | 4-7 | sectores |
 | 8-15 | primer sector |
 | 16-19 | desplazamiento en la ventana (múltiplo de 4) |
+| 20-23 | número de la petición, el que quiera el cliente (0 si no lo usa) |
 
 Respuesta, 24 bytes: estado (0 bien; -1 mal formado o sin marca, -2 fuera del disco, -3 fuera de la ventana, -4 error
-del disco, -5 sin sitio, -6 sin tramo), en 8-15 los sectores de su tramo, en 16-19 el tamaño del sector y en 20-23 el de la ventana.
+del disco, -5 sin sitio, -6 sin tramo), en 4-7 el número de la petición tal como llegó, en 8-15 los sectores de su tramo, en 16-19 el tamaño del sector y en 20-23 el de la ventana.
 Al abrir lleva además la llave de la **ventana**: 64 KB de memoria DMA (sin caché) del cliente, compartida con el
 servicio, donde el disco lee y escribe directamente. Cada cliente se reconoce por la marca de su llave (la pone
 `inicio`): un mensaje sin marca se rechaza, y abrir otra vez da la misma ventana. Hasta 4 clientes. Una transferencia
@@ -349,6 +350,13 @@ puede ocupar la ventana entera (128 KB desde A14: el servicio de archivos usa do
 leer por adelantado), con una lista de páginas; si el controlador admite menos (MDTS), dos páginas (8
 KB desde un principio de página). La ventana lleva derecho a transferir, para que
 el cliente pueda dársela a otro proceso suyo.
+
+**Plazos** (disco-tardio). Si una orden vence su plazo en el disco, el servicio la anula antes de contestar -4: con la
+respuesta, el disco ya no toca la ventana. En el NVMe le da 200 ms a que acabe sola; si no, borra su cola y la hace
+otra vez (y si el disco no contesta a eso, reinicia el controlador). En el AHCI, reinicia el puerto. Si no se deja, el disco se da por perdido y todo lo que se pida da
+error. Un cliente que se cansa de esperar antes de que llegue la respuesta no puede
+tocar la ventana ni fiarse de la siguiente que llegue: su petición sigue viva. Tiene que esperar la que se le debe, y la
+reconoce por su número. Así lo hace la caja Linux (`usuario/src/disco_caja.rs`); los demás esperan sin plazo.
 
 **Vaciar** (orden 5, FS2): sin sectores ni ventana. Cuando contesta, todo lo escrito antes está guardado en el disco,
 también lo que estuviera en su caché. Un sistema de archivos lo pide antes y después de escribir su cabecera: sin esto,
@@ -373,6 +381,10 @@ Desde A15 el servicio manda al disco a la vez hasta 8 envíos seguidos del anill
 pone sus terminadas en el orden del anillo cuando acaba el lote. Lo que se pisa va detrás: el mismo sector, si uno
 escribe o descarta, o el mismo sitio de la ventana, si uno lee. Vaciar va solo, con nada en vuelo. Para el cliente,
 todo sale como si fuera de uno en uno.
+
+Un anillo siempre con trabajo no deja a los demás sin disco (disco-cola): de cada anillo se atienden como mucho dos lotes
+seguidos, y cada dos vueltas con trabajo el servicio lee todo lo que haya en su canal. Mientras hay trabajo no pone la
+marca "el servicio duerme", así que el cliente no manda avisos que no hacen falta.
 
 Pendiente: varias colas de E/S del NVMe (una por núcleo).
 
@@ -422,6 +434,8 @@ cajón del camino se crea si falta (del cliente, 0755; los de antes que falten, 
 ya está y no es del cliente, esa raíz no se da: así `sesiones` tiene su cajón en el `Home:Prefs` de una persona sin que
 nadie se lo cambie por otro. Sin alta no hay sesión (-12). Con la orden 101, **baja**, también sin marca (la manda
 `sesiones` cuando acaba algo que lanzó): se sueltan la sesión de esa marca (bytes 8-15), sus asas y raíces, y su alta.
+En las dos, los bytes 28-31 son la **vez**: cuántas veces se ha relanzado ese programa con esa marca (0, la primera). El alta
+de un relanzado suelta la sesión del que cayó, y la baja del que cayó, si llega después de ese alta, no cuenta.
 Las fichas provisionales están en `usuario/src/bin/inicio.rs` (`FICHAS`). Con ellas:
 
 **`RAM:` en memoria** (`bitacoras/asignaciones.md`). Cada sesión de usuario tiene un volumen en memoria: un DashFS
@@ -645,8 +659,10 @@ registro y lo guarda. Si hay otras sesiones abiertas además de la de delante, p
 o "*reiniciar", contesta con `RESPUESTA`); sin `guardian`, no. Cerrar la sesión se lo pide a `guardian` ("*salir", como
 `BLOQUEAR`), que hace `SALIR` y pone la pantalla de entrada. Contesta 0 (hecho o preguntado) o -2.
 
-`inicio` da de alta cada programa (orden 1, sin marca: marca, usuario, grupo, nombre y la llave de su grupo) y pide
-su aviso de fin hacia `sesiones` (la baja llega con la marca y el bit alto puesto). Los programas piden, con una llave
+`inicio` da de alta cada programa (orden 1, sin marca: marca, usuario, grupo, nombre, cuántas veces se ha relanzado y la
+llave de su grupo) y pide su aviso de fin hacia `sesiones` (la baja llega con la marca y el bit alto puesto). Si el que
+vuelve es de la persona que está dentro (el explorador, el Workbench...), `sesiones` le da otra vez sus raíces `Home:` y
+`RAM:`. Los programas piden, con una llave
 de respuesta:
 
 | Orden | Quién | Qué |
@@ -1043,8 +1059,9 @@ byte 64, cada una un período en estéreo de 16 bits. El servicio mueve "escrito
 normal, 2 para tocar, 8 ahorro); si al controlador no le queda ninguno, suena silencio y lo cuenta como vacío.
 
 **El anillo** de un programa (`usuario/src/sonido_cliente.rs`): cabecera de palabras (cabeza: bytes escritos; cola:
-bytes leídos; tamaño de los datos, potencia de dos) y los datos desde el byte 64. El programa mueve la cabeza y el
-servicio la cola. El servicio no se fía de la cabecera: lo disponible no pasa del tamaño.
+bytes leídos; tamaño de los datos, potencia de dos; el volumen propio, izquierdo y derecho, en f32; 1 si ese volumen vale) y
+los datos desde el byte 64. El programa mueve la cabeza y el servicio la cola. El volumen propio se pone ahí antes que las muestras, y
+vale desde la primera; `VOLUMEN` sigue valiendo para los programas de antes, pero puede llegar cuando ya suenan. El servicio no se fía de la cabecera: lo disponible no pasa del tamaño.
 
 Cuando el anillo baja de la mitad, el servicio escribe 4 bytes en el canal del programa para despertarlo (una vez
 hasta que la cabeza se mueva). Si ese canal está cerrado, el programa murió: su flujo sale con un fundido de 5 ms. Al

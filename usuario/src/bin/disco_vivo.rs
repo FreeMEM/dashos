@@ -164,6 +164,8 @@ fn principal() -> u64 {
         };
         let mut rsp = [0u8; 24];
         rsp[..4].copy_from_slice(&estado.to_le_bytes());
+        // disco-tardio: el número de la petición, tal cual.
+        rsp[4..8].copy_from_slice(&buf[20..24]);
         let suyos = if clientes.iter().flatten().any(|c| c.marca == marca) { sectores } else { 0 };
         rsp[8..16].copy_from_slice(&suyos.to_le_bytes());
         rsp[16..20].copy_from_slice(&(SECTOR as u32).to_le_bytes());

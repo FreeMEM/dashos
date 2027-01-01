@@ -346,5 +346,81 @@ pub extern "C" fn dash_con_salir(codigo: i32) {
     let mut m = [0u8; 12];
     m[0..4].copy_from_slice(&p::SALIR.to_le_bytes());
     m[4..8].copy_from_slice(&codigo.to_le_bytes());
-    let _ = dashos::canal_escribir(c.puerta, &m, &[]);
+    // Con el buzón lleno, se espera un poco: sin este mensaje el Shell no sabe con qué código acabó. (`canal_pedir` no está
+    // en el `dashos` imitado con el que Dash compila kit-c en el PC.)
+    for _ in 0..2_000 {
+        if dashos::canal_escribir(c.puerta, &m, &[]) != dashos::E_LIMITE {
+            break;
+        }
+        dashos::dormir_us(1_000);
+    }
+}
+
+// ---- el cajón y los nombres para el runtime de Dash (runtime/dashos/dos.c) ----
+
+/// Solo en DashOS: kit-c también se compila en el PC dentro de Dash (`./dash --linux`), con un `dashos` imitado que no
+/// tiene tabla de nombres.
+#[cfg(target_os = "none")]
+mod nombres {
+    use super::*;
+
+    /// Copia el texto `t` (con su cero) en `out`, de `cap` bytes. false si no cabe.
+    ///
+    /// # Safety
+    /// `out` apunta a `cap` bytes escribibles.
+    unsafe fn copiar_c(t: &[u8], out: *mut c_char, cap: i32) -> bool {
+        if out.is_null() || cap <= 0 || t.len() > cap as usize {
+            return false;
+        }
+        unsafe { core::ptr::copy_nonoverlapping(t.as_ptr(), out as *mut u8, t.len()) };
+        true
+    }
+
+    /// El cajón actual de quien lo lanzó ("Home:Packages/TitanKaizark") y el nombre con que lo llamaron
+    /// ("Packages:TitanKaizark/TitanForce"), con su cero. 1 si los hay (lo lanzó un Shell), 0 si no o si no caben.
+    ///
+    /// # Safety
+    /// `actual` apunta a `cap` bytes escribibles y `llamada` a `cap_llamada`.
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn dash_arranque(actual: *mut c_char, cap: i32, llamada: *mut c_char, cap_llamada: i32) -> i32 {
+        let c = consola();
+        if c.canal == 0 || c.cajon.len() <= 1 {
+            return 0;
+        }
+        (unsafe { copiar_c(&c.cajon, actual, cap) && copiar_c(&c.nombre, llamada, cap_llamada) }) as i32
+    }
+
+    struct Nombres(UnsafeCell<Option<Option<dashos::asignaciones::Tabla>>>);
+    // SAFETY: un solo hilo, como el resto de kit-c.
+    unsafe impl Sync for Nombres {}
+    static NOMBRES: Nombres = Nombres(UnsafeCell::new(None));
+
+    /// Un camino con nombre ("Home:x/y", "Packages:TitanKaizark") por la tabla de nombres del proceso (la que da
+    /// `sesiones`, como en las órdenes): la raíz del servicio de archivos de su capa `capa` (0 la primera) y, en `sub`, el
+    /// camino dentro de ella (con su cero). -1 si no hay ese nombre, esa capa o no cabe.
+    ///
+    /// # Safety
+    /// `camino` es un texto acabado en cero; `sub` apunta a `cap` bytes escribibles.
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn dash_resolver(camino: *const c_char, capa: i32, sub: *mut c_char, cap: i32) -> i32 {
+        if camino.is_null() || capa < 0 {
+            return -1;
+        }
+        // SAFETY: un solo hilo; nadie guarda la referencia.
+        let g = unsafe { &mut *NOMBRES.0.get() };
+        if g.is_none() {
+            *g = Some(dashos::llaves::buscar("sesiones").and_then(dashos::asignaciones::pedir_tabla));
+        }
+        let Some(Some(tabla)) = g.as_ref() else { return -1 };
+        let c = unsafe { core::ffi::CStr::from_ptr(camino) }.to_bytes();
+        let mut s = dashos::asignaciones::Sitios::nuevos();
+        if tabla.resolver(c, &mut s).is_err() {
+            return -1;
+        }
+        let Some((raiz, resto)) = s.sitio(capa as usize) else { return -1 };
+        let mut t = Vec::with_capacity(resto.len() + 1);
+        t.extend_from_slice(resto);
+        t.push(0);
+        if unsafe { copiar_c(&t, sub, cap) } { raiz as i32 } else { -1 }
+    }
 }

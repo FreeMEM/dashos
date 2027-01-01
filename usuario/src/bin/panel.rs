@@ -222,7 +222,7 @@ fn flujos_panel(est: &Estado) -> Vec<sonido_p::Nodo> {
 /// Rama sonido-pro: un sonido del sistema (el servicio decide si suena: tema, silencio y "no molestar").
 fn sonar(evento: u32) {
     let b: Vec<u8> = [sonido_p::SONAR, evento].iter().flat_map(|w| w.to_le_bytes()).collect();
-    dashos::canal_escribir(SONIDO, &b, &[]);
+    dashos::canal_pedir(SONIDO, &b, &[]);
 }
 
 /// Un volumen del servicio (1,0 = 65.536) en milésimas.
@@ -774,7 +774,7 @@ fn pedir_apagado(modo: u32) -> i32 {
     p[0..4].copy_from_slice(&s::APAGAR.to_le_bytes());
     p[4..8].copy_from_slice(&modo.to_le_bytes());
     let mut r = [0u8; 4];
-    let n = if dashos::canal_escribir(SESIONES, &p, &[escritura]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &p, &[escritura]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n == 4 { i32::from_le_bytes(r) } else { i32::MIN }
 }
@@ -788,7 +788,7 @@ fn conectar_con_el_estado() -> bool {
     let b: Vec<u8> = pedido.iter().flat_map(|w| w.to_le_bytes()).collect();
     let mut resp = [0u8; 16];
     let mut ll = [0u32; 4];
-    let (n, k) = if dashos::canal_escribir(RED, &b, &[escritura]) == 0 {
+    let (n, k) = if dashos::canal_pedir(RED, &b, &[escritura]) == 0 {
         let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut resp, &mut ll, 1_000_000);
         (n, k)
     } else {
@@ -809,7 +809,7 @@ fn quien_delante() -> String {
     use dashos::protocolo::sesiones as s;
     let (lectura, escritura) = dashos::canal_crear();
     let mut r = [0u8; s::LARGO_DELANTE];
-    let n = if dashos::canal_escribir(SESIONES, &s::DELANTE.to_le_bytes(), &[escritura]) == 0 {
+    let n = if dashos::canal_pedir(SESIONES, &s::DELANTE.to_le_bytes(), &[escritura]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 300_000).0
     } else {
         -1
@@ -838,14 +838,14 @@ fn decir_estado(c: &mut Cliente, e: &Estado, dicho: &mut Option<(u32, u32, u32)>
 fn pedir_volumen(por_ciento: u32) {
     let p: [u32; 2] = [GENERAL, (por_ciento as f32 / 100.0).to_bits()];
     let b: Vec<u8> = p.iter().flat_map(|w| w.to_le_bytes()).collect();
-    dashos::canal_escribir(SONIDO, &b, &[]);
+    dashos::canal_pedir(SONIDO, &b, &[]);
 }
 
 /// Un pedido al centro de control con su llave de respuesta: los bytes de la respuesta (o nada, si no contesta en
 /// `plazo_us`).
 fn al_centro(pedido: &[u8], respuesta: &mut [u8], plazo_us: u64) -> Option<usize> {
     let (lectura, escritura) = dashos::canal_crear();
-    let n = if dashos::canal_escribir(CENTRO, pedido, &[escritura]) == 0 {
+    let n = if dashos::canal_pedir(CENTRO, pedido, &[escritura]) == 0 {
         dashos::canal_leer_plazo(lectura, respuesta, &mut [], plazo_us).0
     } else {
         -1
@@ -898,7 +898,7 @@ fn no_molestar(poner: Option<(bool, u32)>) -> Option<(bool, u32)> {
     m[8..12].copy_from_slice(&b.to_le_bytes());
     let (lectura, escritura) = dashos::canal_crear();
     let mut r = [0u8; av::CABECERA_LEER + 8];
-    let n = if dashos::canal_escribir(llave, &m, &[escritura]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 300_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(llave, &m, &[escritura]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 300_000).0 } else { -1 };
     dashos::cerrar(lectura);
     let u = |i: usize| u32::from_le_bytes(r[i..i + 4].try_into().unwrap());
     (n == r.len() as i64 && u(0) == 0).then(|| (u(16) != 0, u(20)))
@@ -994,7 +994,7 @@ fn principal() -> u64 {
     };
     if puerta != 0 {
         let (lectura, suyo) = dashos::canal_crear();
-        let r = dashos::canal_escribir(CENTRO, b"cc vigilar", &[suyo, puerta]);
+        let r = dashos::canal_pedir(CENTRO, b"cc vigilar", &[suyo, puerta]);
         dashos::cerrar(lectura);
         println!("  [panel] pide el centro de control al centro: {}", r);
     }
@@ -1055,7 +1055,7 @@ fn principal() -> u64 {
         let puerta_sonido = c.puerta_extra(MARCA_SONIDO);
         if (m as i32) > 0 && dashos::memoria_proyectar(m, VA_SONIDO, true) == 0 && puerta_sonido != 0 {
             let copia = dashos::llave_duplicar(m, dashos::LEER | dashos::ESCRIBIR | dashos::TRANSFERIR, 0);
-            dashos::canal_escribir(SONIDO, &sonido_p::SUSCRIBIR.to_le_bytes(), &[copia.max(0) as u32, puerta_sonido]);
+            dashos::canal_pedir(SONIDO, &sonido_p::SUSCRIBIR.to_le_bytes(), &[copia.max(0) as u32, puerta_sonido]);
         }
     }
     let mut general_visto: Option<u32> = None;
@@ -1154,7 +1154,7 @@ fn principal() -> u64 {
         if Some(est.no_molestar.0) != nm_dicho {
             nm_dicho = Some(est.no_molestar.0);
             let b: Vec<u8> = [sonido_p::NO_MOLESTAR, est.no_molestar.0 as u32].iter().flat_map(|w| w.to_le_bytes()).collect();
-            dashos::canal_escribir(SONIDO, &b, &[]);
+            dashos::canal_pedir(SONIDO, &b, &[]);
         }
         decir_estado(&mut c, &est, &mut estado_dicho);
         // Se espera como mucho hasta que toque preguntar otra vez a la red. (S27: el OSD del volumen lo enseña el dock,
@@ -1342,7 +1342,7 @@ fn principal() -> u64 {
                                 }
                                 "fondos" => {
                                     // Rama `fondos`: la herramienta de fondos (la abre `fondo`, por el centro) y se cierra.
-                                    let r = dashos::canal_escribir(CENTRO, b"abrir fondos", &[]);
+                                    let r = dashos::canal_pedir(CENTRO, b"abrir fondos", &[]);
                                     abierto = false;
                                     cerrar(&mut c, &mut est, false);
                                     println!("  [panel] abre la herramienta de fondos: {}", r);
@@ -1350,7 +1350,7 @@ fn principal() -> u64 {
                                 }
                                 "programas" => {
                                     // Los programas en marcha: el Monitor del sistema de Ajustes; y se cierra.
-                                    let r = dashos::canal_escribir(CENTRO, b"abrir monitor", &[]);
+                                    let r = dashos::canal_pedir(CENTRO, b"abrir monitor", &[]);
                                     abierto = false;
                                     cerrar(&mut c, &mut est, false);
                                     println!("  [panel] abre el Monitor del sistema: {}", r);
@@ -1358,7 +1358,7 @@ fn principal() -> u64 {
                                 }
                                 "ajustes" => {
                                     // Abre Ajustes en el centro de control (sin esperar a que se cierre) y se cierra.
-                                    let r = dashos::canal_escribir(CENTRO, b"abrir panel", &[]);
+                                    let r = dashos::canal_pedir(CENTRO, b"abrir panel", &[]);
                                     abierto = false;
                                     cerrar(&mut c, &mut est, false);
                                     println!("  [panel] abre Ajustes: {}", r);
@@ -1386,20 +1386,20 @@ fn principal() -> u64 {
                         let flujos = flujos_panel(&est);
                         if i == 0 {
                             // La primera (por dónde sale): Ajustes > Sonido.
-                            let r = dashos::canal_escribir(CENTRO, b"abrir sonido", &[]);
+                            let r = dashos::canal_pedir(CENTRO, b"abrir sonido", &[]);
                             println!("  [panel] abre Ajustes > Sonido: {}", r);
                             abierto = false;
                             cerrar(&mut c, &mut est, false);
                             cambia = false;
                         } else if i == flujos.len() + 1 {
-                            dashos::canal_escribir(SONIDO, &sonido_p::VENTANA.to_le_bytes(), &[]);
+                            dashos::canal_pedir(SONIDO, &sonido_p::VENTANA.to_le_bytes(), &[]);
                             println!("  [panel] abre la ventana Sonido");
                             abierto = false;
                             cerrar(&mut c, &mut est, false);
                             cambia = false;
                         } else if let Some(f) = i.checked_sub(1).and_then(|k| flujos.get(k)) {
                             let b: Vec<u8> = [sonido_p::NODO_SILENCIO, f.id, !f.silencio as u32].iter().flat_map(|w| w.to_le_bytes()).collect();
-                            dashos::canal_escribir(SONIDO, &b, &[]);
+                            dashos::canal_pedir(SONIDO, &b, &[]);
                             println!("  [panel] {}: {}", sonido_p::nombre_visible(&f.nombre), if f.silencio { "suena" } else { "en silencio" });
                         } else {
                             cambia = false;

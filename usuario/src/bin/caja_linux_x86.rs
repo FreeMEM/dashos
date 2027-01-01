@@ -197,7 +197,7 @@ fn pedir_permiso(sesiones: u32) -> Result<u32, i64> {
     let mut ultimo = -1;
     while dashos::ahora_us() < hasta {
         let (lectura, suyo) = dashos::canal_crear();
-        if dashos::canal_escribir(sesiones, &m, &[suyo]) != 0 {
+        if dashos::canal_pedir(sesiones, &m, &[suyo]) != 0 {
             dashos::cerrar(lectura);
             dashos::cerrar(suyo);
             dashos::dormir_us(200_000);
@@ -268,7 +268,7 @@ fn escuchar_programas(sesiones: u32) -> bool {
     use dashos::protocolo::sesiones as ps;
     let (lectura, escritura) = dashos::canal_crear();
     let (resp, vuelta) = dashos::canal_crear();
-    if dashos::canal_escribir(sesiones, &ps::ESCUCHAR_LANZAR.to_le_bytes(), &[vuelta, escritura]) != 0 {
+    if dashos::canal_pedir(sesiones, &ps::ESCUCHAR_LANZAR.to_le_bytes(), &[vuelta, escritura]) != 0 {
         for k in [lectura, escritura, resp, vuelta] {
             dashos::cerrar(k);
         }
@@ -467,7 +467,7 @@ fn pedir_sudo(sesiones: u32, usuario: &str) -> bool {
     let mut m = [0u8; 8];
     m[0..4].copy_from_slice(&ps::TANDA.to_le_bytes());
     m[4..8].copy_from_slice(&(texto.len() as u32).to_le_bytes());
-    if dashos::canal_escribir(sesiones, &m, &[suyo, mem]) != 0 {
+    if dashos::canal_pedir(sesiones, &m, &[suyo, mem]) != 0 {
         for k in [lectura, suyo, mem] {
             dashos::cerrar(k);
         }

@@ -36,7 +36,7 @@ pub fn pedir_tanda(lista: &[u8]) -> Option<tanda::Resultado> {
     let mut m = [0u8; 8];
     m[0..4].copy_from_slice(&s::TANDA.to_le_bytes());
     m[4..8].copy_from_slice(&(lista.len() as u32).to_le_bytes());
-    let r = if dashos::canal_escribir(crate::SESIONES, &m, &[suyo, mem]) == 0 {
+    let r = if dashos::canal_pedir(crate::SESIONES, &m, &[suyo, mem]) == 0 {
         let mut r = [0u8; 256];
         let (n, _, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut [], PLAZO_US);
         if n > 0 { tanda::Resultado::de_bytes(&r[..n as usize]) } else { None }

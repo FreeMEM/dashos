@@ -37,7 +37,7 @@ fn servicio(o: &mut Orden) -> Option<u32> {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
     let mut ll = [0u32; 1];
-    let (n, k, _) = if dashos::canal_escribir(crate::SESIONES, &p[..12 + nombre.len()], &[suyo]) == 0 {
+    let (n, k, _) = if dashos::canal_pedir(crate::SESIONES, &p[..12 + nombre.len()], &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 130_000_000)
     } else {
         (-1, 0, 0)
@@ -65,7 +65,7 @@ fn pedir(llave: u32, orden: u32, entrada: &str, plazo: u64) -> Option<(i32, Stri
     p[0..4].copy_from_slice(&orden.to_le_bytes());
     p[4..8].copy_from_slice(&(n as u32).to_le_bytes());
     let mut r = [0u8; 8];
-    let res = if copia > 0 && dashos::canal_escribir(llave, &p, &[suyo, copia as u32]) == 0 {
+    let res = if copia > 0 && dashos::canal_pedir(llave, &p, &[suyo, copia as u32]) == 0 {
         let (k, _, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut [], plazo);
         (k == 8).then(|| {
             let estado = i32::from_le_bytes(r[0..4].try_into().unwrap());

@@ -23,6 +23,40 @@ pub fn usar_llave(llave: u32) {
 fn llave() -> u32 {
     LLAVE.load(core::sync::atomic::Ordering::Relaxed)
 }
+
+/// Un adiós que no cupo en la cola del compositor: se le manda antes de volver a conectarse.
+static DEBE_ADIOS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Adiós al compositor, para conectarse luego otra vez. Si se pierde, él se queda con la conexión vieja y la siguiente le llega como
+/// la misma: "número de objeto nuevo malo" (S26). Con su cola llena espera un cuarto de segundo; si sigue llena, queda apuntado y
+/// se manda antes de la conexión siguiente, sin parar a quien atiende a otros.
+pub fn adios() {
+    // Sin `canal_pedir_plazo`: este fichero también lo compila Dash en el PC, con un `dashos` imitado que no lo tiene.
+    let fin = dashos::ahora_us() + 250_000;
+    let llena = loop {
+        if dashos::canal_escribir(llave(), &[canal::TROZO_ADIOS], &[]) != dashos::E_LIMITE {
+            break false;
+        }
+        if dashos::ahora_us() >= fin {
+            break true;
+        }
+        dashos::dormir_us(1_000);
+    };
+    DEBE_ADIOS.store(llena, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Pide la conexión, con el adiós que se debiera por delante. Lo que dijo el canal.
+fn pedir_conexion(suyo: u32) -> i64 {
+    use core::sync::atomic::Ordering::Relaxed;
+    if DEBE_ADIOS.load(Relaxed) {
+        let e = dashos::canal_escribir(llave(), &[canal::TROZO_ADIOS], &[]);
+        if e != 0 {
+            return e;
+        }
+        DEBE_ADIOS.store(false, Relaxed);
+    }
+    dashos::canal_escribir(llave(), &[TROZO_CONECTAR], &[suyo])
+}
 pub const VA: usize = 0x40_0000_0000;
 pub const CUADROS: u32 = 30;
 
@@ -94,7 +128,7 @@ impl Cliente {
         // estar llena: se reintenta hasta 5 s en vez de rendirse. Si no, se dice por qué y se sueltan las llaves.
         let mut intentos = 0;
         let r = loop {
-            let e = dashos::canal_escribir(llave(), &[TROZO_CONECTAR], &[suyo]);
+            let e = pedir_conexion(suyo);
             if e == 0 || e == dashos::E_CERRADO || intentos >= 5_000 {
                 break e;
             }

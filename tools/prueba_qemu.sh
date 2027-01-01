@@ -85,10 +85,11 @@ while time.time() - inicio < total:
     time.sleep(0.5)
 PY
 TECLAS=$!
+python3 -I "$(dirname "$0")/despertar_qemu.py" "$SALIDA.despertar" &
 timeout "$SEGUNDOS" qemu-system-aarch64 -M raspi4b -kernel "$IMAGEN" -dtb "$DTB" \
     -display none -serial file:"$SALIDA" -serial null \
     -drive file="$SD",if=sd,format=raw -device usb-kbd -device usb-mouse \
-    -monitor unix:"$MONITOR",server,nowait ${QEMU_EXTRA:-} >/dev/null 2>&1
+    -monitor unix:"$MONITOR",server,nowait -monitor unix:"$SALIDA.despertar",server,nowait ${QEMU_EXTRA:-} >/dev/null 2>&1
 kill "$TECLAS" 2>/dev/null
 tr -d '\r' < "$SALIDA" > "$SALIDA.txt"
 
@@ -125,5 +126,5 @@ else
     cat "$SALIDA.txt"
 fi
 [ -n "${GUARDAR:-}" ] && cp "$SALIDA.txt" "$GUARDAR"
-rm -f "$SALIDA" "$SALIDA.txt" "$MONITOR"
+rm -f "$SALIDA" "$SALIDA.txt" "$MONITOR" "$SALIDA.despertar"
 exit $FALLO

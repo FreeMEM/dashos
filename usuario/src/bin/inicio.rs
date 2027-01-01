@@ -37,6 +37,8 @@ const FICHAS: &[(&str, u32, u32, u32, &str)] = &[
     ("medir-fs", 1000, 1000, 1, ""),
     ("imagen", 1000, 1000, 0, ""),
     ("hostil", 1001, 1001, 0, "Pruebas"),
+    // clave-perdida: el servicio que se cae a propósito, para ver que relanzado sigue teniendo los archivos.
+    ("caida", 1000, 1000, 0, "Pruebas"),
     // U3: `sesiones` abre y cierra el volumen de cada usuario (administrar volúmenes); no lee lo de nadie.
     ("sesiones", 1, 1, 1, ""),
     // U5: el selector de prueba, del usuario 1000, con el derecho de repartir (ceder asas).
@@ -272,18 +274,20 @@ fn usuario_de(programa: &str) -> (u32, u32) {
 
 /// Da de alta en `sesiones` (por `canal`, sin marca) al programa `nombre_cab` con la marca `marca` y una copia de la
 /// llave de su grupo `grupo`, para que pueda matarlo entero.
-fn alta_en_sesiones(canal: u32, nombre_cab: usize, marca: u64, grupo: u32) {
-    alta_en_sesiones_como(canal, nombre_cab, marca, grupo, None);
+fn alta_en_sesiones(canal: u32, nombre_cab: usize, marca: u64, vez: u32, grupo: u32) {
+    alta_en_sesiones_como(canal, nombre_cab, marca, vez, grupo, None);
 }
 
 /// Como `alta_en_sesiones`, con otro usuario que el de su ficha (`persona`: uid y gid; S47, la caja Amiga de quien entra).
-fn alta_en_sesiones_como(canal: u32, nombre_cab: usize, marca: u64, grupo: u32, persona: Option<(u32, u32)>) {
+/// `vez`: cuántas veces se ha relanzado, para que `sesiones` la ponga en su baja en archivos (clave-perdida).
+fn alta_en_sesiones_como(canal: u32, nombre_cab: usize, marca: u64, vez: u32, grupo: u32, persona: Option<(u32, u32)>) {
     let copia = llave_duplicar(grupo, 7, 0);
     if copia <= 0 {
         return;
     }
     let (uid, gid) = persona.unwrap_or_else(|| usuario_de(nombre(nombre_cab)));
-    let mut m = [0u8; 36];
+    let mut m = [0u8; 40];
+    m[36..40].copy_from_slice(&vez.to_le_bytes());
     m[0..4].copy_from_slice(&dashos::protocolo::sesiones::ALTA.to_le_bytes());
     m[4..12].copy_from_slice(&marca.to_le_bytes());
     m[12..16].copy_from_slice(&uid.to_le_bytes());
@@ -309,13 +313,14 @@ fn baja_en_sesiones(canal: u32, proceso: u32, marca: u64) {
     }
 }
 
-/// El alta de `programa`, con la marca `marca`, para el servicio de archivos: cabecera de 32 bytes y el cajón raíz.
-fn alta(programa: &str, marca: u64) -> Option<([u8; 160], usize)> {
-    alta_como(programa, marca, None)
+/// El alta de `programa`, con la marca `marca` y relanzado `vez` veces, para el servicio de archivos: cabecera de 32
+/// bytes y el cajón raíz.
+fn alta(programa: &str, marca: u64, vez: u32) -> Option<([u8; 160], usize)> {
+    alta_como(programa, marca, vez, None)
 }
 
 /// Como `alta`, con otro usuario que el de su ficha (`persona`: uid y gid). Las raíces, las mismas.
-fn alta_como(programa: &str, marca: u64, persona: Option<(u32, u32)>) -> Option<([u8; 160], usize)> {
+fn alta_como(programa: &str, marca: u64, vez: u32, persona: Option<(u32, u32)>) -> Option<([u8; 160], usize)> {
     let &(_, uid, gid, derechos, raiz) = FICHAS.iter().find(|f| f.0 == programa)?;
     let (uid, gid) = persona.unwrap_or((uid, gid));
     let mut m = [0u8; 160];
@@ -325,6 +330,7 @@ fn alta_como(programa: &str, marca: u64, persona: Option<(u32, u32)>) -> Option<
     m[16..20].copy_from_slice(&uid.to_le_bytes());
     m[20..24].copy_from_slice(&gid.to_le_bytes());
     m[24..28].copy_from_slice(&(raiz.len() as u32).to_le_bytes());
+    m[28..32].copy_from_slice(&vez.to_le_bytes());
     m[32..32 + raiz.len()].copy_from_slice(raiz.as_bytes());
     let mut n = 32 + raiz.len();
     // Las raíces de más: hueco, tope, largo del volumen (0: el principal), largo del camino y el camino.
@@ -539,7 +545,7 @@ fn principal() -> u64 {
                         }
                         // Al de archivos, además, su ficha (R6), también antes de que el cliente arranque.
                         if nombre(lector[c] + 16) == "archivos" {
-                            if let Some((m, n)) = alta(nombre(nombre_cab), marca) {
+                            if let Some((m, n)) = alta(nombre(nombre_cab), marca, 0) {
                                 for _ in 0..100 {
                                     if dashos::canal_escribir(pendientes[c], &m[..n], &[]) == 0 {
                                         break;
@@ -704,14 +710,14 @@ fn principal() -> u64 {
             }
             apagar_a_sesiones(sesiones);
             for &(cab, marca, grupo, p) in &antes[..n_antes] {
-                alta_en_sesiones(sesiones, cab, marca, grupo);
+                alta_en_sesiones(sesiones, cab, marca, 0, grupo);
                 baja_en_sesiones(sesiones, p, marca);
             }
         } else if sesiones == 0 && n_antes < antes.len() {
             antes[n_antes] = (nombre_cab, i as u64 + 1, g as u32, proceso as u32);
             n_antes += 1;
         } else if sesiones != 0 {
-            alta_en_sesiones(sesiones, nombre_cab, i as u64 + 1, g as u32);
+            alta_en_sesiones(sesiones, nombre_cab, i as u64 + 1, 0, g as u32);
             baja_en_sesiones(sesiones, proceso as u32, i as u64 + 1);
         }
         let mut vigilado = false;
@@ -756,6 +762,8 @@ fn principal() -> u64 {
     // E6: un servicio que acaba se relanza con las mismas llaves, tras 100, 200 y 400 ms; a la cuarta, se deja. Su
     // canal sigue siendo el mismo (inicio guarda una copia de su extremo): sus clientes no lo pierden.
     let mut buf = [0u8; 16];
+    // Cuántas veces se ha relanzado cada uno: va en su alta de archivos (clave-perdida).
+    let mut veces = [0u32; 64];
     loop {
         let (n, k, marca) = dashos::canal_leer_marca(avisos, &mut buf, &mut []);
         // S47, tarea 2e: lo que pide `sesiones` (la caja Amiga de quien entra), y el fin de esa caja.
@@ -798,7 +806,10 @@ fn principal() -> u64 {
         s.veces += 1;
         println!("  [inicio] {} acabó (clase {}, código {}): se relanza (vez {})", nombre(s.cab), clase, codigo, s.veces);
         dashos::dormir_us(100_000 << (s.veces - 1));
-        if !relanzar(s, &pendientes, &clientes_de, &lector, cabeceras, i as u64 + 1, sesiones) {
+        if i < 64 {
+            veces[i] = s.veces;
+        }
+        if !relanzar(s, &pendientes, &clientes_de, &lector, cabeceras, i as u64 + 1, &veces, sesiones) {
             println!("  [inicio] {}: no se pudo relanzar", nombre(s.cab));
             servicios[i] = None;
         }
@@ -873,7 +884,7 @@ fn lanzar_diferida(d: &mut Diferida, uid: u32, gid: u32, pendientes: &[u32; 32],
         }
     }
     if d.archivos != 0 {
-        if let Some((m, n)) = alta_como(nombre(d.cab), d.marca, Some((uid, gid))) {
+        if let Some((m, n)) = alta_como(nombre(d.cab), d.marca, d.veces, Some((uid, gid))) {
             escribir(d.archivos, &m[..n]);
         }
     }
@@ -899,7 +910,7 @@ fn lanzar_diferida(d: &mut Diferida, uid: u32, gid: u32, pendientes: &[u32; 32],
     d.grupo = g as u32;
     d.veces += 1;
     if sesiones != 0 {
-        alta_en_sesiones_como(sesiones, d.cab, d.marca, d.grupo, Some((uid, gid)));
+        alta_en_sesiones_como(sesiones, d.cab, d.marca, d.veces - 1, d.grupo, Some((uid, gid)));
         baja_en_sesiones(sesiones, d.proceso, d.marca);
     }
     let avisa = dashos::proceso_avisar(d.proceso, d.aviso);
@@ -912,8 +923,9 @@ const CABECERA: usize = 32;
 
 /// Relanza `s` con copias de sus llaves guardadas, en un grupo nuevo, y pide otra vez su aviso de fin. Antes deja en
 /// cada canal que lee un aviso sin marca de que es un relanzado y, otra vez, lo que se le dio de sus clientes (su
-/// entrada del directorio y, al de archivos, su alta): sin eso no sabría quién le habla.
-fn relanzar(s: &mut Servicio, pendientes: &[u32; 32], clientes_de: &[u64; 32], lector: &[usize; 32], cabeceras: usize, marca: u64, sesiones: u32) -> bool {
+/// entrada del directorio y, al de archivos, su alta): sin eso no sabría quién le habla. Y si `s` es cliente del de
+/// archivos, otra vez su alta: al caer, `sesiones` dio su baja (clave-perdida). `veces`: cuántas se ha relanzado cada uno.
+fn relanzar(s: &mut Servicio, pendientes: &[u32; 32], clientes_de: &[u64; 32], lector: &[usize; 32], cabeceras: usize, marca: u64, veces: &[u32; 64], sesiones: u32) -> bool {
     let escribir = |p: u32, m: &[u8]| {
         for _ in 0..100 {
             if dashos::canal_escribir(p, m, &[]) == 0 {
@@ -934,11 +946,18 @@ fn relanzar(s: &mut Servicio, pendientes: &[u32; 32], clientes_de: &[u64; 32], l
                 dir[8..].copy_from_slice(unsafe { core::slice::from_raw_parts(nombre_cab as *const u8, 16) });
                 escribir(p, &dir);
                 if nombre(lector[c] + 16) == "archivos" {
-                    if let Some((m, n)) = alta(nombre(nombre_cab), marca) {
+                    if let Some((m, n)) = alta(nombre(nombre_cab), marca, veces[j]) {
                         escribir(p, &m[..n]);
                     }
                 }
             }
+        }
+    }
+    let yo = marca as usize - 1;
+    for (c, &p) in pendientes.iter().enumerate().filter(|&(c, &p)| p != 0 && yo < 64 && clientes_de[c] & (1 << yo) != 0 && nombre(lector[c] + 16) == "archivos") {
+        // Si el relanzado es el propio archivos, ya va arriba.
+        if s.lee & (1 << c) == 0 && let Some((m, n)) = alta(nombre(s.cab), marca, s.veces) {
+            escribir(p, &m[..n]);
         }
     }
     let mut suyas = [0u32; 8];
@@ -958,7 +977,7 @@ fn relanzar(s: &mut Servicio, pendientes: &[u32; 32], clientes_de: &[u64; 32], l
     s.grupo = g as u32;
     // En `sesiones`, otra vez su ficha con el grupo nuevo y su baja cuando acabe (U2).
     if sesiones != 0 {
-        alta_en_sesiones(sesiones, s.cab, marca, s.grupo);
+        alta_en_sesiones(sesiones, s.cab, marca, s.veces, s.grupo);
         baja_en_sesiones(sesiones, s.proceso, marca);
         // Si el relanzado es `sesiones`, otra vez su permiso de apagar.
         if nombre(s.cab) == "sesiones" {

@@ -97,6 +97,8 @@ mod tests_amiga;
 mod tests_casefold;
 #[cfg(all(feature = "std", test))]
 mod tests_check;
+#[cfg(all(test, feature = "std"))]
+mod tests_disk_fails;
 #[cfg(all(feature = "std", test))]
 mod tests_snapshot;
 #[cfg(test)]

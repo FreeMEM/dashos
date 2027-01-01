@@ -252,7 +252,7 @@ fn principal() -> u64 {
     // La sesión: el extremo de escritura del canal de respuesta va con el mensaje.
     let mut p = [0u8; 32];
     p[0..4].copy_from_slice(&SESION.to_le_bytes());
-    if dashos::canal_escribir(1, &p, &[vuelta]) != 0 {
+    if dashos::canal_pedir(1, &p, &[vuelta]) != 0 {
         println!("  [ficheros] sin servicio de archivos");
         return 1;
     }

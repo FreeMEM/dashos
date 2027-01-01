@@ -337,7 +337,7 @@ fn pedir_a_sesiones(sesiones: u32, nombre: &[u8]) -> Result<u32, i64> {
     let mut ultimo = -1;
     while dashos::ahora_us() < hasta {
         let (lectura, suyo) = dashos::canal_crear();
-        if dashos::canal_escribir(sesiones, &m[..12 + n], &[suyo]) != 0 {
+        if dashos::canal_pedir(sesiones, &m[..12 + n], &[suyo]) != 0 {
             dashos::cerrar(lectura);
             dashos::cerrar(suyo);
             dashos::dormir_us(200_000);
@@ -378,7 +378,7 @@ fn apuntar(sesiones: u32, clase: &str, que: &str, motivo: &str) -> i32 {
     m.extend_from_slice(q);
     m.extend_from_slice(mo);
     let (lectura, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(sesiones, &m[..m.len().min(256)], &[suyo]) != 0 {
+    if dashos::canal_pedir(sesiones, &m[..m.len().min(256)], &[suyo]) != 0 {
         dashos::cerrar(lectura);
         dashos::cerrar(suyo);
         return -1;
@@ -610,7 +610,7 @@ fn saludar_conductor(l: &Llaves) -> bool {
     if para <= 0 {
         return false;
     }
-    if dashos::canal_escribir(l.conductor_hola, &b[..n], &[para as u32]) != 0 {
+    if dashos::canal_pedir(l.conductor_hola, &b[..n], &[para as u32]) != 0 {
         dashos::cerrar(para as u32);
         return false;
     }
@@ -625,7 +625,7 @@ fn saludar_xhci(l: &Llaves) -> bool {
     if para <= 0 {
         return false;
     }
-    if dashos::canal_escribir(l.usb, &b[..n], &[para as u32]) != 0 {
+    if dashos::canal_pedir(l.usb, &b[..n], &[para as u32]) != 0 {
         dashos::cerrar(para as u32);
         return false;
     }

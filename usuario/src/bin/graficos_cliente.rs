@@ -84,7 +84,7 @@ fn principal() -> u64 {
         return 2;
     }
     let pide = palabras(&[c::PONER, ANCHO, ALTO, ANCHO * 4, c::XRGB]);
-    if dashos::canal_escribir(g, &pide, &[copia as u32, escribe]) < 0 {
+    if dashos::canal_pedir(g, &pide, &[copia as u32, escribe]) < 0 {
         println!("  [graficos-cliente] el servicio no recibe");
         return 3;
     }
@@ -105,7 +105,7 @@ fn principal() -> u64 {
             pintado += dashos::ahora_us() - t;
         }
         let t = dashos::ahora_us();
-        if dashos::canal_escribir(g, &palabras(&[c::LISTO, ranura, k as u32, (k >> 32) as u32]), &[]) < 0 {
+        if dashos::canal_pedir(g, &palabras(&[c::LISTO, ranura, k as u32, (k >> 32) as u32]), &[]) < 0 {
             println!("  [graficos-cliente] el servicio ya no recibe (cuadro {})", k);
             break;
         }
@@ -129,7 +129,7 @@ fn principal() -> u64 {
             peor = peor.max(d);
         }
     }
-    let _ = dashos::canal_escribir(g, &palabras(&[c::ACABAR, ranura]), &[]);
+    let _ = dashos::canal_pedir(g, &palabras(&[c::ACABAR, ranura]), &[]);
     let n = vistos.saturating_sub(1).max(1);
     println!(
         "  [graficos-cliente] {} de {} cuadros vistos por el dominio; de listo a visto {} µs de media, {} el peor; pintar {} µs por cuadro",

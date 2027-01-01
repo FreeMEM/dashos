@@ -650,6 +650,9 @@ pub struct TablaLlaves {
     /// `instalar` recorren la tabla entera en cada mensaje.
     libres: usize,
     primero: usize,
+    /// Los huecos de las llaves que están saliendo en un mensaje o hacia un proceso nuevo: vacíos, pero de nadie más hasta
+    /// saber si salen (`apartar`). Sin esto, otro hilo se quedaba con el número y, al no poder mandarse, la llave se perdía.
+    apartados: Vec<u32>,
 }
 
 impl TablaLlaves {
@@ -664,7 +667,9 @@ impl TablaLlaves {
         }
         if self.libres > 0 {
             let desde = self.primero.max(1);
-            if let Some(i) = self.llaves[desde..].iter().position(|x| x.is_none()) {
+            let apartados = &self.apartados;
+            let libre = |(i, x): (usize, &Option<Llave>)| x.is_none() && !apartados.contains(&((desde + i) as u32));
+            if let Some(i) = self.llaves[desde..].iter().enumerate().position(libre) {
                 let i = desde + i;
                 self.llaves[i] = Some(l);
                 self.libres -= 1;
@@ -757,11 +762,37 @@ impl TablaLlaves {
         }
     }
 
-    /// Vuelve a poner una llave en el hueco `h`, que tiene que estar vacío (se quitó en la misma llamada).
+    /// Sitio para apartar `n` huecos más. Falso si no hay memoria.
+    pub fn reservar_apartados(&mut self, n: usize) -> bool {
+        self.apartados.try_reserve(n).is_ok()
+    }
+
+    /// Saca la llave `h` para mandarla. Su hueco queda apartado hasta `reponer` (no salió) o `soltar_apartado` (salió). Antes,
+    /// `reservar_apartados`.
+    pub fn apartar(&mut self, h: u32) -> Option<Llave> {
+        let l = self.llaves.get_mut(h as usize).and_then(|x| x.take())?;
+        self.apartados.push(h);
+        Some(l)
+    }
+
+    /// Falso si `h` no estaba apartado.
+    fn ya_no_apartado(&mut self, h: u32) -> bool {
+        let i = self.apartados.iter().position(|&x| x == h);
+        i.map(|i| self.apartados.swap_remove(i)).is_some()
+    }
+
+    /// La llave salió: su hueco queda libre.
+    pub fn soltar_apartado(&mut self, h: u32) {
+        if self.ya_no_apartado(h) {
+            self.libres += 1;
+            self.primero = self.primero.min(h as usize);
+        }
+    }
+
+    /// La llave no salió: vuelve al hueco `h`, que `apartar` guardó.
     pub fn reponer(&mut self, h: u32, l: Llave) {
-        if let Some(x @ None) = self.llaves.get_mut(h as usize) {
-            *x = Some(l);
-            self.libres -= 1;
+        if self.ya_no_apartado(h) {
+            self.llaves[h as usize] = Some(l);
         }
     }
 }

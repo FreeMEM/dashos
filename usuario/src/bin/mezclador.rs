@@ -132,7 +132,7 @@ fn copiar_estado(w: &mut [u32]) -> Option<p::Estado> {
 
 fn mandar(sonido: u32, palabras: &[u32]) {
     let b: Vec<u8> = palabras.iter().flat_map(|w| w.to_le_bytes()).collect();
-    dashos::canal_escribir(sonido, &b, &[]);
+    dashos::canal_pedir(sonido, &b, &[]);
 }
 
 /// Una firma de lo que se ve fijo (si cambia, se repinta el fondo).
@@ -588,7 +588,7 @@ fn principal() -> u64 {
     }
     let copia = dashos::llave_duplicar(m, dashos::LEER | dashos::ESCRIBIR | dashos::TRANSFERIR, 0);
     let b: Vec<u8> = p::SUSCRIBIR.to_le_bytes().to_vec();
-    if copia <= 0 || dashos::canal_escribir(sonido, &b, &[copia as u32, puerta]) != 0 {
+    if copia <= 0 || dashos::canal_pedir(sonido, &b, &[copia as u32, puerta]) != 0 {
         println!("  [mezclador] el servicio de sonido no contesta");
         return 1;
     }

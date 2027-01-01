@@ -252,7 +252,8 @@ llamada devuelve `E_ARGUMENTO` y el kernel sigue.
   - La llave por la que se escribe necesita el derecho de escribir.
   - Nunca bloquea: el mensaje se queda en la cola del otro extremo.
   - Una misma llave dos veces en la tabla devuelve `E_ARGUMENTO`, y no se manda nada.
-  - Si el otro extremo está cerrado, devuelve `E_CERRADO` y las llaves vuelven a sus números de antes.
+  - Si el otro extremo está cerrado (`E_CERRADO`) o su cola está llena (`E_LIMITE`), las llaves vuelven a sus números de
+    antes. Mientras dura la llamada, ningún otro hilo del programa recibe esos números.
 - **5, `canal_leer`.**
   - Si la cola está vacía, se bloquea hasta que llegue un mensaje o se cierre el otro extremo.
   - Las llaves recibidas toman números nuevos en la tabla de quien lee.
@@ -559,7 +560,9 @@ Son límites de forma, aparte del cupo de cada grupo.
 | Memoria libre que solo usa el kernel | 32 MB |
 
 Con la cola llena, `canal_escribir` devuelve `E_LIMITE` y las llaves vuelven a sus números. Una interrupción que
-llega con la cola llena se pierde.
+llega con la cola llena se pierde. Para pedir algo a un servicio, `dashos::canal_pedir` (en la biblioteca, no es una
+llamada) espera a que haya sitio, 2 s como mucho. Solo hacia abajo: un servicio no la usa con sus clientes, para que no
+haya dos esperándose.
 
 Un número de llamada desconocido devuelve `E_ARGUMENTO` y se avisa en la consola. La 99 solo existe en la imagen de pruebas (opción `pruebas`).
 

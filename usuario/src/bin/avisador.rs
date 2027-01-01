@@ -14,6 +14,9 @@ use dashos::println;
 use dashos::protocolo::avisos::*;
 use dashos::protocolo::sesiones as s;
 
+#[path = "../inundar.rs"]
+mod inundar;
+
 dashos::programa!(principal);
 
 const AVISOS: u32 = 1;
@@ -90,7 +93,14 @@ fn principal() -> u64 {
     }
     let inunda = guardados + 4 <= RITMO as usize && demasiados > 80 && otros == 0;
     println!("  [avisador] inundar: 100 mandados, {} guardados, {} demasiados: {}", guardados, demasiados, if inunda { "bien" } else { "MAL" });
-    if bueno && impostor && sin_resumen && rechazos && inunda && acciones { 0 } else { 1 }
+    // Con la cola del servicio llena a propósito, lo que se le manda tiene que llegar (docs/bitacoras/cola-llena.md).
+    inundar::empezar(AVISOS, &[0; 4]);
+    let contestados = (0..20).filter(|_| mandar(AVISOS, &[]).is_some()).count();
+    let llenas = inundar::llenas();
+    inundar::parar();
+    let llega = llenas > 0 && contestados == 20;
+    println!("  [avisador] con la cola llena ({} veces), contestados {} de 20: {}", llenas, contestados, if llega { "bien" } else { "MAL" });
+    if bueno && impostor && sin_resumen && rechazos && inunda && acciones && llega { 0 } else { 1 }
 }
 
 /// S27: avisos con acciones. Uno bueno (con su llave para oírlas) y su sustituto; acciones falsas escritas a mano; un

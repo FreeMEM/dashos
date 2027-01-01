@@ -304,10 +304,14 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     // S10: la barra de la pantalla y su lanzador. El poder de escritorio (capas) por su nombre; "sesiones" para lanzar
     // (como quien está delante, solo de `Programs/`) y "archivos" para listar `Programs`. Tras el panel: su botón lo abre.
     // "avisos" para enseñar las notificaciones (S10).
-    #[cfg(entero)]
     // Trasfondo: también "centro", para abrir el monitor del sistema desde su desplegable de procesos.
     // Rama sonido-pro: también "sonido": lo que suena (el widget de música, con su visualizador y sus botones). Su llave
     // va antes que la de "avisos" (el sonido se nombra antes): las dos se buscan por su nombre.
+    // En la imagen de las pruebas, también el canal "barra-prueba" (de nadie más): con él, la barra prueba a apuntarse a los
+    // avisos cuando no puede a la primera y con la cola del servicio llena.
+    #[cfg(all(entero, not(en_uso)))]
+    ("barra", programa!("barra"), &[], &["ventanas", "sesiones", "archivos", "centro", "sonido", "avisos", "barra-prueba"]),
+    #[cfg(all(entero, en_uso))]
     ("barra", programa!("barra"), &[], &["ventanas", "sesiones", "archivos", "centro", "sonido", "avisos"]),
     // S27: el dock y los avisos en pantalla (OSD), como los de DMS. Las capas y la lista de ventanas por su nombre;
     // "sesiones" para lanzar lo fijado (como quien está delante, solo de `Programs/`) y la tabla de nombres, y
@@ -376,7 +380,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("wallpapers", programa!("wallpapers"), &[], &["ventanas", "archivos", "sesiones"]),
     // Un servicio que se cae a propósito (E6), solo en `virt`: `inicio` lo relanza tres veces y lo deja.
     #[cfg(all(entero, not(en_uso)))]
-    ("caida", programa!("caida"), &[], &["caida"]),
+    ("caida", programa!("caida"), &[], &["caida", "archivos"]),
     // Un cliente suyo (el programa de saludo, que acaba solo): al relanzar a `caida`, `inicio` le vuelve a dar su
     // entrada del directorio.
     #[cfg(all(entero, not(en_uso)))]
@@ -412,6 +416,15 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("caja-linux", programa!("caja-linux"), &[("sistema", DATOS), ("linux", DATOS | OPCIONAL), ("initrd", DATOS | OPCIONAL)], &["ventanas", "sesiones", "red", "disco"]),
     #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(en_uso), not(feature = "dominio")))]
     ("sin-maquina", programa!("sin-maquina"), &[("sistema", DATOS)], &["sesiones"]),
+    // cola-llena: más clientes a la vez que mensajes caben en la cola de un servicio. Solo en las imágenes de prueba.
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(en_uso), not(feature = "dominio")))]
+    ("cola-llena", programa!("cola-llena"), &[], &[]),
+    // disco-tardio: el disco de la caja Linux con un servicio que contesta tarde. Solo en las imágenes de prueba.
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(en_uso), not(feature = "dominio")))]
+    ("disco-tarde", programa!("disco-tarde"), &[], &[]),
+    // clave-perdida: los clientes de archivos de `sesiones` con un servicio que contesta tarde. Solo en las de prueba.
+    #[cfg(all(entero, not(feature = "paula"), not(feature = "carga"), not(en_uso), not(feature = "dominio")))]
+    ("sesiones-tarde", programa!("sesiones-tarde"), &[], &[]),
     // En la Pi 4 (decisión del usuario del 2026-11-12: no en la Pi 3, sin virtualización): la caja, que solo hace algo
     // si el firmware entró en EL2. Allí aún no hay `sesiones` (es solo de `virt`): hasta que lo haya, el permiso se lo
     // da `inicio`.

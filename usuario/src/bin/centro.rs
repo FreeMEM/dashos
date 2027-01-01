@@ -319,7 +319,7 @@ const TECLA_SUPR: u32 = 111;
 /// Una petición a `sesiones` con su llave de respuesta: los bytes de la respuesta (como mucho 2 s).
 fn a_sesiones(p: &[u8], r: &mut [u8]) -> isize {
     let (lectura, suyo) = dashos::canal_crear();
-    let n = if dashos::canal_escribir(SESIONES, p, &[suyo]) == 0 {
+    let n = if dashos::canal_pedir(SESIONES, p, &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, r, &mut [], 2_000_000).0 as isize
     } else {
         -1
@@ -496,7 +496,7 @@ fn cajas_a_sesiones(mb: u32, linux: u32) -> i32 {
     p[8..12].copy_from_slice(&linux.to_le_bytes());
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
-    let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 2_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n == 4 { i32::from_le_bytes(r) } else { i32::MIN }
 }
@@ -592,7 +592,7 @@ fn tanda_de_cuentas(lista: &str) -> (i32, u32) {
     let mut m = [0u8; 8];
     m[0..4].copy_from_slice(&s::TANDA.to_le_bytes());
     m[4..8].copy_from_slice(&(lista.len() as u32).to_le_bytes());
-    let r = if dashos::canal_escribir(SESIONES, &m, &[suyo, mem]) == 0 {
+    let r = if dashos::canal_pedir(SESIONES, &m, &[suyo, mem]) == 0 {
         let mut r = [0u8; 256];
         let (n, _, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut [], 160_000_000);
         dashos::tanda::Resultado::de_bytes(&r[..n.max(0) as usize]).map_or((i32::MIN, 0), |x| (x.estado, x.hechas as u32))
@@ -611,7 +611,7 @@ fn mi_contrasena() -> i32 {
     m[0..4].copy_from_slice(&s::CLAVE_PROPIA.to_le_bytes());
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
-    let n = if dashos::canal_escribir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 160_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &m, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 160_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n == 4 { i32::from_le_bytes(r) } else { i32::MIN }
 }
@@ -653,7 +653,7 @@ fn comprobar_disco() -> (i32, u64) {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 12];
     // Hasta que el usuario conteste y se compruebe: 30 s.
-    let n = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 30_000_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 30_000_000).0 } else { -1 };
     dashos::cerrar(lectura);
     if n != 12 {
         return (i32::MIN, 0);
@@ -687,7 +687,7 @@ impl Sesion {
         cab[0..4].copy_from_slice(&a::SESION.to_le_bytes());
         let mut r = [0u8; 32];
         let mut ll = [0u32; 1];
-        let (n, k, _) = if dashos::canal_escribir(ARCHIVOS, &cab, &[suyo]) == 0 {
+        let (n, k, _) = if dashos::canal_pedir(ARCHIVOS, &cab, &[suyo]) == 0 {
             dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 2_000_000)
         } else {
             (-1, 0, 0)
@@ -719,7 +719,7 @@ impl Sesion {
         p[24..28].copy_from_slice(&(n as u32).to_le_bytes());
         p[32..32 + n].copy_from_slice(&nombre[..n]);
         let mut r = [0u8; 32];
-        if dashos::canal_escribir(ARCHIVOS, &p[..32 + n], &[]) != 0 || dashos::canal_leer_plazo(self.lectura, &mut r, &mut [], 2_000_000).0 != 32 {
+        if dashos::canal_pedir(ARCHIVOS, &p[..32 + n], &[]) != 0 || dashos::canal_leer_plazo(self.lectura, &mut r, &mut [], 2_000_000).0 != 32 {
             return (-1, 0, 0, 0, 0);
         }
         let u64_en = |i: usize| u64::from_le_bytes(r[i..i + 8].try_into().unwrap());
@@ -1261,7 +1261,7 @@ fn guardar_en_envarc(fichero: &str) -> i32 {
     m[4..8].copy_from_slice(&(n as u32).to_le_bytes());
     m[8..8 + n].copy_from_slice(&fichero.as_bytes()[..n]);
     let mut r = [0u8; 4];
-    let leido = if dashos::canal_escribir(SESIONES, &m[..8 + n], &[suyo]) == 0 {
+    let leido = if dashos::canal_pedir(SESIONES, &m[..8 + n], &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0
     } else {
         dashos::cerrar(suyo);
@@ -1312,6 +1312,30 @@ fn firma(b: &[u8]) -> u64 {
     b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &x| (h ^ x as u64).wrapping_mul(0x100_0000_01b3))
 }
 
+/// Algo que se dio a la barra o al panel no cupo en su cola: se les da otra vez en cuanto se pueda (`dar_lo_que_queda`). El centro
+/// no los espera: ellos sí esperan al centro, y se quedarían los dos parados.
+static QUEDA_POR_DAR: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+/// Cada cuánto se vuelve a dar lo que no cupo.
+const DAR_OTRA_VEZ_US: u64 = 500_000;
+
+/// Manda `m` a la puerta de la barra o del panel. Si no cabe, queda por dar.
+fn dar_por(puerta: u32, m: &[u8]) -> i64 {
+    let e = dashos::canal_escribir(puerta, m, &[]);
+    if e == dashos::E_LIMITE {
+        QUEDA_POR_DAR.store(true, Ordering::Relaxed);
+    }
+    e
+}
+
+/// Vuelve a dar a la barra y al panel lo que hay, si algo no cupo.
+fn dar_lo_que_queda(dados: &mut (Option<avisos_ajustes::Ajustes>, Option<cc_rejilla::Rejilla>)) {
+    if QUEDA_POR_DAR.swap(false, Ordering::Relaxed) {
+        *dados = (None, None);
+        aplicar_avisos_y_cc(dados);
+        barra_al_dia("lo que quedó por dar");
+    }
+}
+
 /// Da a la barra `texto` (vacío: lo de serie) si es otro que lo último que se le dio: lo escribe en su memoria (la vez,
 /// impar mientras escribe) y toca su timbre. Lo que pasó, para la consola (`None` si no había que hacer nada).
 fn dar_a_la_barra(texto: &[u8]) -> Option<&'static str> {
@@ -1339,7 +1363,14 @@ fn dar_a_la_barra(texto: &[u8]) -> Option<&'static str> {
     let nueva = (vez | 1).wrapping_add(1).max(2);
     poner32(4, nueva);
     VEZ_BARRA.store(nueva, O::Relaxed);
-    if dashos::canal_escribir(puerta, b"barra", &[]) != 0 {
+    let e = dashos::canal_escribir(puerta, b"barra", &[]);
+    if e == dashos::E_LIMITE {
+        // Su cola, llena: ya está en su memoria, y el timbre se toca luego.
+        FIRMA_BARRA.store(u64::MAX, O::Relaxed);
+        QUEDA_POR_DAR.store(true, O::Relaxed);
+        return Some("la barra está ocupada: se le da luego");
+    }
+    if e != 0 {
         // La barra se fue: ya no se le escribe.
         PUERTA_BARRA.store(0, O::Relaxed);
         dashos::cerrar(puerta);
@@ -1434,7 +1465,7 @@ fn tema_completo(color: u32) -> Option<(bool, &'static str)> {
 fn al_fondo(pedido: &str) -> (i32, u32, u32, u32, u32, String) {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 20 + 64];
-    let n = if dashos::canal_escribir(FONDO, pedido.as_bytes(), &[suyo]) == 0 {
+    let n = if dashos::canal_pedir(FONDO, pedido.as_bytes(), &[suyo]) == 0 {
         dashos::canal_leer_plazo(lectura, &mut r, &mut [], 30_000_000).0
     } else {
         -1
@@ -2990,7 +3021,7 @@ fn llave_sonido() -> u32 {
     let (lectura, suyo) = dashos::canal_crear();
     let mut r = [0u8; 4];
     let mut ll = [0u32; 1];
-    let (n, k, _) = if dashos::canal_escribir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 3_000_000) } else { (-1, 0, 0) };
+    let (n, k, _) = if dashos::canal_pedir(SESIONES, &p, &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut ll, 3_000_000) } else { (-1, 0, 0) };
     dashos::cerrar(lectura);
     if n == 4 && i32::from_le_bytes(r) == 0 && k == 1 {
         LLAVE_SONIDO.store(ll[0], Ordering::Relaxed);
@@ -3010,7 +3041,7 @@ fn usar_sonido(a: &AjSonido) -> bool {
     }
     let mandar = |w: &[u32]| {
         let b: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-        dashos::canal_escribir(l, &b, &[]) == 0
+        dashos::canal_pedir(l, &b, &[]) == 0
     };
     let mut ok = mandar(&[sp::SONIDOS, a.tema, !a.sonidos as u32, a.volumen_sonidos]);
     ok &= mandar(&[sp::EFECTO, sp::EF_EQ_PREAJUSTE, a.preajuste]);
@@ -3281,7 +3312,7 @@ fn cambiar_sonido(a: &mut AjSonido, k: usize) -> Option<String> {
             let l = llave_sonido();
             let w: &[u32] = if k == 0 { &[sp::VENTANA] } else { &[sp::SONAR, sp::SON_AVISO] };
             let b: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
-            let r = if l != 0 { dashos::canal_escribir(l, &b, &[]) } else { -1 };
+            let r = if l != 0 { dashos::canal_pedir(l, &b, &[]) } else { -1 };
             return Some(alloc::format!("{}: {}", if k == 0 { "abrir la ventana Sonido" } else { "probar el aviso" }, r));
         }
         1 => a.tema = (a.tema + 1) % 3,
@@ -3375,7 +3406,7 @@ fn dar_cc_al_panel(r: &cc_rejilla::Rejilla) -> i64 {
     let mut m = [0u8; 4 + 3 + 6 * cc_rejilla::MAX];
     m[..4].copy_from_slice(CCFG);
     let n = r.escribir_bytes(&mut m[4..]);
-    let e = dashos::canal_escribir(puerta, &m[..4 + n], &[]);
+    let e = dar_por(puerta, &m[..4 + n]);
     if e == dashos::E_CERRADO {
         dashos::cerrar(puerta);
         PUERTA_PANEL.store(0, Ordering::Relaxed);
@@ -3461,7 +3492,7 @@ fn dar_ajustes_a_avisos(a: &avisos_ajustes::Ajustes) -> i64 {
     let mut m = [0u8; 4 + avisos_ajustes::LARGO];
     m[..4].copy_from_slice(AVAJ);
     let n = a.escribir(&mut m[4..]);
-    let e = dashos::canal_escribir(puerta, &m[..4 + n], &[]);
+    let e = dar_por(puerta, &m[..4 + n]);
     if e == dashos::E_CERRADO {
         dashos::cerrar(puerta);
         PUERTA_AVISOS_BARRA.store(0, Ordering::Relaxed);
@@ -5771,6 +5802,8 @@ fn principal() -> u64 {
         if CANAL_CERRADO.load(Ordering::Acquire) && COLA.con(|c| c.is_empty()) {
             return 0;
         }
-        dashos::hilos::esperar(&LLEGADOS, visto, 0);
+        let plazo = if QUEDA_POR_DAR.load(Ordering::Relaxed) { DAR_OTRA_VEZ_US } else { 0 };
+        dashos::hilos::esperar(&LLEGADOS, visto, plazo);
+        dar_lo_que_queda(&mut ce.dados);
     }
 }

@@ -105,6 +105,9 @@ struct Cliente {
     nombre: String,
     /// El volumen que pidió el programa y el que puso el mezclador: suena el producto.
     volumen: (f32, f32),
+    /// El último que se leyó de la cabecera de su anillo (los bits), y si ya ha sonado algo suyo.
+    en_anillo: Option<[u32; 2]>,
+    empezado: bool,
     mezcla: [i64; 2],
     /// U6: en silencio porque su sesión está detrás, y lo que se leyó de su anillo así (bytes).
     silencio: bool,
@@ -159,16 +162,36 @@ fn disponibles(c: &Cliente) -> u32 {
     palabra(c.va, 0).wrapping_sub(palabra(c.va, 1)).min(c.tam)
 }
 
+/// El volumen propio que el programa puso en la cabecera de su anillo, si es otro.
+fn volumen_del_anillo(g: &mut Grafo, c: &mut Cliente) {
+    if palabra(c.va, p::ANILLO_CON_VOLUMEN) == 0 {
+        return;
+    }
+    let v = [palabra(c.va, p::ANILLO_VOLUMEN), palabra(c.va, p::ANILLO_VOLUMEN + 1)];
+    if c.en_anillo != Some(v) {
+        c.en_anillo = Some(v);
+        volumen_propio(g, c, f32::from_bits(v[0]), f32::from_bits(v[1]));
+    }
+}
+
+/// Pone el volumen propio de un flujo: en rampa, o de golpe si aún no ha sonado nada.
+fn volumen_propio(g: &mut Grafo, c: &mut Cliente, izquierdo: f32, derecho: f32) {
+    c.volumen = (izquierdo, derecho);
+    aplicar_volumen(g, c);
+    if !c.empezado {
+        let _ = g.volumen_ya(c.nodo);
+    }
+}
+
 /// Pasa al grafo lo que haga falta del anillo del programa.
 fn recoger(g: &mut Grafo, c: &mut Cliente, tmp: &mut Vec<u8>) {
-    if g.pendientes(c.nodo).unwrap_or(usize::MAX) >= RESERVA {
-        return;
-    }
     let n = disponibles(c).min(4096) as usize;
-    if n == 0 {
+    fence(Ordering::SeqCst);
+    // Después de ver cuánto hay: el programa pone el volumen antes que las muestras, así que el de estas ya está.
+    volumen_del_anillo(g, c);
+    if n == 0 || g.pendientes(c.nodo).unwrap_or(usize::MAX) >= RESERVA {
         return;
     }
-    fence(Ordering::SeqCst);
     let cola = palabra(c.va, 1);
     // En dos trozos (el anillo da la vuelta), de una vez: tras la valla, lo que hay entre la cola y la cabeza ya está
     // escrito (antes se copiaba byte a byte con lecturas volátiles: era lo que más costaba de un tic).
@@ -183,6 +206,7 @@ fn recoger(g: &mut Grafo, c: &mut Cliente, tmp: &mut Vec<u8>) {
     }
     let usados = g.escribir(c.nodo, tmp);
     poner(c.va, 1, cola.wrapping_add(usados as u32));
+    c.empezado |= usados > 0;
     if c.silencio {
         c.leido_en_silencio += usados as u64;
     }
@@ -868,6 +892,8 @@ fn principal() -> u64 {
                 sv.clientes.insert((marca, indice), Cliente {
                     nombre: para_mensajes,
                     volumen: (1.0, 1.0),
+                    en_anillo: None,
+                    empezado: false,
                     mezcla: [UNO_VOL; 2],
                     silencio: false,
                     leido_en_silencio: 0,
@@ -890,8 +916,7 @@ fn principal() -> u64 {
                 cerrar_llaves(&llaves);
                 let indice = if n == 16 { w(3).min(255) as u8 } else { 0 };
                 if let Some(c) = sv.clientes.get_mut(&(marca, indice)) {
-                    c.volumen = (f32::from_bits(w(1)), f32::from_bits(w(2)));
-                    aplicar_volumen(&mut sv.g, c);
+                    volumen_propio(&mut sv.g, c, f32::from_bits(w(1)), f32::from_bits(w(2)));
                 }
             }
             p::GENERAL if n == 8 => {

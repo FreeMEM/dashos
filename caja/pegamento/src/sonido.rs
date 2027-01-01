@@ -69,7 +69,7 @@ impl SalidaCaja {
             b[4 * i..4 * i + 4].copy_from_slice(&v.to_le_bytes());
         }
         let copia = dashos::llave_duplicar(m, dashos::LEER | dashos::ESCRIBIR | dashos::TRANSFERIR, 0);
-        if copia <= 0 || dashos::canal_escribir(canal, &b, &[copia as u32, suyo]) != 0 {
+        if copia <= 0 || dashos::canal_pedir(canal, &b, &[copia as u32, suyo]) != 0 {
             self.fallida = true;
             return false;
         }

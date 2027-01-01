@@ -39,7 +39,7 @@ pub fn estado(servicio: u32, plazo_us: u64) -> Result<[u32; p::E_PALABRAS], i64>
     let r = if copia <= 0 {
         Err(copia)
     } else {
-        let e = crate::canal_escribir(servicio, palabras(&[p::ESTADO], &mut [0; 32]), &[copia as u32]);
+        let e = crate::canal_pedir(servicio, palabras(&[p::ESTADO], &mut [0; 32]), &[copia as u32]);
         if e != 0 {
             crate::cerrar(copia as u32);
             Err(e)
@@ -230,6 +230,7 @@ impl Conexion {
         fence(Ordering::SeqCst);
         if self.palabra(p::SERVICIO_ESPERA) != 0 {
             self.poner(p::SERVICIO_ESPERA, 0);
+            // Con la cola llena no sale, y no hace falta: el servicio mira todas las conexiones tras cada mensaje que saca de ella.
             crate::canal_escribir(self.servicio, palabras(&[p::AVISO, self.id], &mut [0; 32]), &[]);
         }
     }
@@ -306,7 +307,8 @@ impl Conexion {
 
     /// Cierra: el servicio manda lo que quede en el anillo de envío y después cierra la conexión.
     pub fn cerrar(self) {
-        crate::canal_escribir(self.servicio, palabras(&[p::CERRAR, self.id], &mut [0; 32]), &[]);
+        // Espera sitio en la cola: si la orden se pierde, el servicio corta la conexión a los dos segundos en vez de cerrarla.
+        crate::canal_pedir(self.servicio, palabras(&[p::CERRAR, self.id], &mut [0; 32]), &[]);
         self.soltar();
     }
 }
@@ -679,7 +681,7 @@ impl Oido {
                 let memoria = ll[0];
                 if crate::memoria_tamano(memoria) < (p::DATOS + 2 * tam) as i64 || crate::memoria_proyectar(memoria, va, true) != 0 {
                     crate::cerrar(memoria);
-                    crate::canal_escribir(c.servicio, palabras(&[p::CERRAR, id], &mut [0; 32]), &[]);
+                    crate::canal_pedir(c.servicio, palabras(&[p::CERRAR, id], &mut [0; 32]), &[]);
                     c.soltar();
                     return Err(p::MAL_FORMADO);
                 }
