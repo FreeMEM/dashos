@@ -89,6 +89,10 @@ Al probarla en un arranque entero no podía entrar nadie, ni el administrador. E
   no espera si solo falla un sitio, y `sesiones` lee las cuentas cuando `archivos` contesta, aunque sea tarde.
 - `RAM:` tampoco se podía escribir, y no es del disco.
 
+- Con la carpeta principal de una persona rota, el Shell no encontraba ninguna orden: `C:` empieza por `Home:C`, y un error de disco
+  ahí cortaba la búsqueda. Ahora, si pasa eso, busca también en `SYS:C`. Solo para las órdenes: con los ajustes sería peligroso,
+  porque se darían por buenos los de fábrica y al guardar se pisarían los suyos.
+
 Y una más, ya reparado: el comprobador lee de 64 en 64 KB, y daba por malo lo que estaba cerca del sector apartado.
 
 ## Un fallo que ya estaba: la reparación de cada arranque y las carpetas cifradas
@@ -121,6 +125,9 @@ es él quien mira si falla siempre.
   `tools/qemu_x86_a_mano.sh`: da error al leer y al escribir). Arranca de solo lectura y Ana entra. El plan dice que se pierde ese
   cajón y que sus 4 ficheros van a `Perdidos`. Con un número equivocado no hace nada. Con el bueno, repara y se puede escribir
   sin reiniciar. Al arrancar otra vez, con el sector aún roto, el disco está limpio y queda todo lo demás.
+- Lo mismo con la carpeta cifrada de Ana. Con una carta estropeada, el disco arranca de solo lectura y se repara solo al entrar
+  ella. Con el sector de una carta roto, el plan dice cuál se pierde. Con el sector de su carpeta principal roto, que sin su llave
+  no se ve, el plan también sale, y lo que había dentro queda en `Home:Perdidos`.
 - Desde Linux, con la carpeta principal rota y con la de las cuentas rota: las dos se reparan y quedan limpias.
 
 ## Lo que hay que saber
