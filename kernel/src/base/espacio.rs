@@ -260,7 +260,11 @@ impl Espacio {
             return Copia::Falla;
         }
         let Some(e) = self.hoja(va) else { return Copia::Falla };
-        let v = unsafe { e.read_volatile() };
+        let mut v = unsafe { e.read_volatile() };
+        // R5: un hueco que otro proceso llenó (llamada 58 sobre un objeto compartido) se pone antes de copiar.
+        if v & VALIDO != VALIDO && self.rellenar(va) {
+            v = unsafe { e.read_volatile() };
+        }
         if v & VALIDO != VALIDO || v & AF == 0 || v & AP_EL0 == 0 || (escribir && v & AP_SOLO_LECTURA != 0) {
             return Copia::Falla;
         }
@@ -523,6 +527,43 @@ impl Espacio {
         }
     }
 
+    /// R5: el fallo de traducción de EL0 en `va` (o una copia del kernel que llega a un hueco), por si es una página
+    /// que otro proceso puso en un objeto compartido después de que este lo proyectara (llamada 58). Si `va` cae en
+    /// una proyección de un objeto cuya página ya existe y aquí aún no está, la pone con el permiso de esa proyección y
+    /// devuelve cierto: se repite el acceso. Si ya estaba (otro núcleo de este proceso llegó antes), cierto también.
+    /// Nunca quita ni cambia una entrada puesta. Hay que tener el espacio tomado.
+    pub fn rellenar(&self, va: u64) -> bool {
+        if !(VA_MINIMA..VA_LIMITE).contains(&va) {
+            return false;
+        }
+        let pagina = va & !(PAGINA - 1);
+        // La página 0 de la caja Amiga (dirección 0) es de una página, siempre puesta: no cuenta.
+        let Some((inicio, o, permiso)) = self
+            .proyectados
+            .iter()
+            .find(|(inicio, o, _, _)| *inicio != 0 && pagina >= *inicio && pagina - inicio < o.paginas() as u64 * PAGINA)
+            .map(|(inicio, o, _, permiso)| (*inicio, o, *permiso))
+        else {
+            return false;
+        };
+        let f = o.fisica(((pagina - inicio) / PAGINA) as usize);
+        if f == 0 {
+            return false;
+        }
+        let Some(e) = self.hoja(pagina) else { return false };
+        // SAFETY: `hoja` da una entrada de una tabla de este espacio, que vive mientras lo tengamos tomado.
+        if unsafe { e.read_volatile() } & VALIDO == VALIDO {
+            return true;
+        }
+        // Una entrada vacía que pasa a válida no pide vaciar ninguna TLB (no guardan las vacías).
+        escribir_hoja(e, f, permiso);
+        if matches!(permiso, Permiso::Codigo) {
+            // SAFETY: como en `poner_pagina`: lo que quedara de otro uso de la página, fuera de la caché de instrucciones.
+            unsafe { core::arch::asm!("dsb ish", "ic ialluis", "dsb ish", "isb") };
+        }
+        true
+    }
+
     /// Llamada 58: pone (`poner`) o suelta las páginas `primera..primera + n` del objeto `m` (`n` hasta
     /// [`MAX_PAGINAS_SUELTAS`]), en orden, y dice cuántas quedaron como se pedía desde la primera; se para en la primera
     /// que no puede. Una que ya estaba como se pedía cuenta como hecha.
@@ -532,17 +573,21 @@ impl Espacio {
     /// objeto. Soltar la quita de esas proyecciones, la saca de las TLB de todos los núcleos y la devuelve al sistema
     /// (y sus bytes al grupo): después, tocarla es un fallo del programa.
     ///
-    /// Solo con un objeto que no tiene nadie más que este proceso, como el globo de una máquina
+    /// Soltar, solo con un objeto que no tiene nadie más que este proceso, como el globo de una máquina
     /// (`hiper::Espacio::globo`): ni otro proceso, ni un mensaje en un canal, ni una vista, ni una máquina, ni una
     /// llave revocable. Se comprueba contando: sus `Arc` tienen que ser exactamente las proyecciones de este espacio
     /// más `mias`, las referencias que dice tener quien llama (las llaves de la tabla del proceso y la copia con la
-    /// que llama), que tiene tomado el cerrojo de esa tabla: así nadie del proceso saca otra mientras tanto. Tampoco
-    /// con memoria DMA ni con una vista.
+    /// que llama), que tiene tomado el cerrojo de esa tabla: así nadie del proceso saca otra mientras tanto.
+    ///
+    /// Poner vale también con el objeto compartido (R5, `docs/RUST_STD_LOOP.md`: un pool de `wl_shm` que crece tras
+    /// mandarlo al compositor): solo llena huecos, nunca quita nada. Aquí la página entra en las proyecciones de este
+    /// espacio; los demás que proyectan el objeto la ven al tocarla (`rellenar`, desde el fallo de traducción). Ni con
+    /// memoria DMA ni con una vista, que no cambian.
     pub fn paginas_de(&mut self, m: &alloc::sync::Arc<super::memoria::Memoria>, primera: usize, n: usize, poner: bool, mias: usize) -> Result<usize, FalloPaginas> {
         if n == 0 || n > MAX_PAGINAS_SUELTAS || primera.checked_add(n).is_none_or(|fin| fin > m.paginas()) {
             return Err(FalloPaginas::Fuera);
         }
-        if m.bus().is_some() || m.es_vista() || alloc::sync::Arc::strong_count(m) != self.proyecciones_de(m) + mias {
+        if m.bus().is_some() || m.es_vista() || (!poner && alloc::sync::Arc::strong_count(m) != self.proyecciones_de(m) + mias) {
             return Err(FalloPaginas::Compartida);
         }
         let mut hechas = 0;
@@ -550,12 +595,18 @@ impl Espacio {
             for k in primera..primera + n {
                 if m.fisica(k) == 0 {
                     let Some(f) = crate::memoria::pagina_usuario() else { break };
-                    if !m.reponer_pagina(k, f) {
+                    let puesta = if m.reponer_pagina(k, f) {
+                        f
+                    } else {
                         // SAFETY: recién sacada del repartidor y sin poner en ningún sitio: nadie más la tiene.
                         unsafe { paginas().liberar(f, 1) };
-                        break;
-                    }
-                    self.poner_pagina(m, k, f);
+                        // Otro proceso con el objeto llenó el hueco a la vez: vale la suya. Si no, no cupo en el tope.
+                        match m.fisica(k) {
+                            0 => break,
+                            otra => otra,
+                        }
+                    };
+                    self.poner_pagina(m, k, puesta);
                 }
                 hechas += 1;
             }

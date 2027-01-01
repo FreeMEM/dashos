@@ -268,7 +268,11 @@ impl Espacio {
             return Copia::Falla;
         }
         let Some(e) = self.hoja(va) else { return Copia::Falla };
-        let v = unsafe { e.read_volatile() };
+        let mut v = unsafe { e.read_volatile() };
+        // R5: un hueco que otro proceso llenó (llamada 58 sobre un objeto compartido) se pone antes de copiar.
+        if v & PRESENTE == 0 && self.rellenar(va) {
+            v = unsafe { e.read_volatile() };
+        }
         if v & PRESENTE == 0 || v & USUARIO == 0 || (escribir && v & ESCRITURA == 0) {
             return Copia::Falla;
         }
@@ -376,16 +380,42 @@ impl Espacio {
         if unsafe { e.read_volatile() } & PRESENTE != 0 {
             return Err(Error::Ocupada);
         }
-        let atributos = PRESENTE | USUARIO | ACCEDIDA
-            | match permiso {
-                Permiso::Codigo => 0,
-                Permiso::Datos | Permiso::DatosSinCache => ESCRITURA | SUCIA | nx(),
-                Permiso::SoloLectura | Permiso::SoloLecturaSinCache => nx(),
-                Permiso::Dispositivo => ESCRITURA | SUCIA | PCD | PWT | nx(),
-                Permiso::Pantalla => ESCRITURA | SUCIA | (if super::cpu::hay_wc() { PWT } else { 0 }) | nx(),
-            };
-        unsafe { e.write_volatile((fisica & DIRECCION) | atributos) };
+        unsafe { e.write_volatile((fisica & DIRECCION) | atributos(permiso)) };
         Ok(())
+    }
+
+    /// R5, como en ARM (`../espacio.rs`, `rellenar`): el fallo de página de una página ausente en `va` (o una copia del
+    /// kernel que llega a un hueco), por si es una página que otro proceso puso en un objeto compartido después de que
+    /// este lo proyectara (llamada 58). Si `va` cae en una proyección de un objeto cuya página ya existe y aquí no está,
+    /// la pone con el permiso de la proyección y devuelve cierto: se repite el acceso. Cierto también si ya estaba.
+    /// Nunca quita ni cambia una entrada puesta. Hay que tener el espacio tomado.
+    pub fn rellenar(&self, va: u64) -> bool {
+        if !(VA_MINIMA..VA_LIMITE).contains(&va) {
+            return false;
+        }
+        let pagina = va & !(PAGINA - 1);
+        // La página 0 de la caja Amiga (dirección 0) es de una página, siempre puesta: no cuenta.
+        let Some((inicio, o, permiso)) = self
+            .proyectados
+            .iter()
+            .find(|(inicio, o, _, _)| *inicio != 0 && pagina >= *inicio && pagina - inicio < o.paginas() as u64 * PAGINA)
+            .map(|(inicio, o, _, permiso)| (*inicio, o, *permiso))
+        else {
+            return false;
+        };
+        let f = o.fisica(((pagina - inicio) / PAGINA) as usize);
+        if f == 0 {
+            return false;
+        }
+        let Some(e) = self.hoja(pagina) else { return false };
+        // SAFETY: `hoja` da una entrada de una tabla de este espacio, que vive mientras lo tengamos tomado. Una entrada
+        // ausente que pasa a presente no pide vaciar la TLB (no guarda las ausentes).
+        unsafe {
+            if e.read_volatile() & PRESENTE == 0 {
+                e.write_volatile((f & DIRECCION) | atributos(permiso));
+            }
+        }
+        true
     }
 
     /// La página 0 de la caja Amiga (H4, llamada 49), como en ARM: un objeto de una sola página en la dirección 0, de
@@ -515,15 +545,17 @@ impl Espacio {
 
     /// Llamada 58, como en ARM (`../espacio.rs`, `paginas_de`): pone (`poner`) o suelta las páginas
     /// `primera..primera + n` del objeto `m` (`n` hasta [`MAX_PAGINAS_SUELTAS`]) en las proyecciones de este espacio, y
-    /// dice cuántas quedaron como se pedía desde la primera. Solo con un objeto que no tiene nadie más que este proceso
-    /// (sus `Arc` son las proyecciones de aquí más `mias`), ni memoria DMA ni una vista. Al soltar, las entradas se
+    /// dice cuántas quedaron como se pedía desde la primera. Soltar, solo con un objeto que no tiene nadie más que este
+    /// proceso (sus `Arc` son las proyecciones de aquí más `mias`); poner, también compartido. Ni memoria DMA ni una
+    /// vista. Al soltar, las entradas se
     /// borran y salen de la TLB de todos los núcleos (este, al volver al proceso; los demás, ya) antes de devolver las
     /// páginas al sistema.
     pub fn paginas_de(&mut self, m: &alloc::sync::Arc<super::memoria::Memoria>, primera: usize, n: usize, poner: bool, mias: usize) -> Result<usize, FalloPaginas> {
         if n == 0 || n > MAX_PAGINAS_SUELTAS || primera.checked_add(n).is_none_or(|fin| fin > m.paginas()) {
             return Err(FalloPaginas::Fuera);
         }
-        if m.bus().is_some() || m.es_vista() || alloc::sync::Arc::strong_count(m) != self.proyecciones_de(m) + mias {
+        // Poner vale también con el objeto compartido (R5, como en ARM): solo llena huecos; los demás lo ven al tocarlo.
+        if m.bus().is_some() || m.es_vista() || (!poner && alloc::sync::Arc::strong_count(m) != self.proyecciones_de(m) + mias) {
             return Err(FalloPaginas::Compartida);
         }
         let mut hechas = 0;
@@ -531,11 +563,17 @@ impl Espacio {
             for k in primera..primera + n {
                 if m.fisica(k) == 0 {
                     let Some(f) = crate::memoria::pagina_usuario() else { break };
-                    if !m.reponer_pagina(k, f) {
+                    let f = if m.reponer_pagina(k, f) {
+                        f
+                    } else {
                         // SAFETY: recién sacada del repartidor y sin poner en ningún sitio: nadie más la tiene.
                         unsafe { paginas().liberar(f, 1) };
-                        break;
-                    }
+                        // Otro proceso con el objeto llenó el hueco a la vez: vale la suya. Si no, no cupo en el tope.
+                        match m.fisica(k) {
+                            0 => break,
+                            otra => otra,
+                        }
+                    };
                     // Sus tablas ya existen (se crearon al proyectar el objeto entero) y la entrada está vacía: una
                     // entrada nueva no pide vaciar ninguna TLB.
                     let destinos: alloc::vec::Vec<(u64, Permiso)> =
@@ -693,4 +731,16 @@ pub(in crate::base) fn activar_vacio() {
 /// Dirección física de la tabla de la mitad baja vacía: el PML4 del kernel.
 pub fn vacia_fisica() -> u64 {
     super::mapa::pml4()
+}
+
+/// Los bits de una entrada de página del anillo 3 con `permiso`.
+fn atributos(permiso: Permiso) -> u64 {
+    PRESENTE | USUARIO | ACCEDIDA
+        | match permiso {
+            Permiso::Codigo => 0,
+            Permiso::Datos | Permiso::DatosSinCache => ESCRITURA | SUCIA | nx(),
+            Permiso::SoloLectura | Permiso::SoloLecturaSinCache => nx(),
+            Permiso::Dispositivo => ESCRITURA | SUCIA | PCD | PWT | nx(),
+            Permiso::Pantalla => ESCRITURA | SUCIA | (if super::cpu::hay_wc() { PWT } else { 0 }) | nx(),
+        }
 }

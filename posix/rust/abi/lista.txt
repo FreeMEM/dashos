@@ -1,0 +1,370 @@
+# Lo que usa el std de Rust para musl (y los crates de siempre) de la libc: tamaños, desplazamientos y constantes.
+# size <tipo C> | <tipo Rust>          off <tipo C> | <tipo Rust> | <campo>          const <NOMBRE>
+size struct stat | stat
+off struct stat | stat | st_dev
+off struct stat | stat | st_ino
+off struct stat | stat | st_mode
+off struct stat | stat | st_nlink
+off struct stat | stat | st_uid
+off struct stat | stat | st_rdev
+off struct stat | stat | st_size
+off struct stat | stat | st_blksize
+off struct stat | stat | st_blocks
+off struct stat | stat | st_atime
+off struct stat | stat | st_mtime
+off struct stat | stat | st_ctime
+size struct dirent | dirent
+off struct dirent | dirent | d_ino
+off struct dirent | dirent | d_type
+off struct dirent | dirent | d_name
+size struct timespec | timespec
+off struct timespec | timespec | tv_nsec
+size struct timeval | timeval
+size struct iovec | iovec
+off struct iovec | iovec | iov_len
+size struct pollfd | pollfd
+off struct pollfd | pollfd | events
+off struct pollfd | pollfd | revents
+size struct sockaddr | sockaddr
+size struct sockaddr_in | sockaddr_in
+off struct sockaddr_in | sockaddr_in | sin_port
+off struct sockaddr_in | sockaddr_in | sin_addr
+size struct sockaddr_in6 | sockaddr_in6
+off struct sockaddr_in6 | sockaddr_in6 | sin6_port
+off struct sockaddr_in6 | sockaddr_in6 | sin6_flowinfo
+off struct sockaddr_in6 | sockaddr_in6 | sin6_addr
+off struct sockaddr_in6 | sockaddr_in6 | sin6_scope_id
+size struct sockaddr_un | sockaddr_un
+off struct sockaddr_un | sockaddr_un | sun_path
+size struct sockaddr_storage | sockaddr_storage
+size struct addrinfo | addrinfo
+off struct addrinfo | addrinfo | ai_family
+off struct addrinfo | addrinfo | ai_socktype
+off struct addrinfo | addrinfo | ai_protocol
+off struct addrinfo | addrinfo | ai_addrlen
+off struct addrinfo | addrinfo | ai_addr
+off struct addrinfo | addrinfo | ai_canonname
+off struct addrinfo | addrinfo | ai_next
+size struct msghdr | msghdr
+off struct msghdr | msghdr | msg_namelen
+off struct msghdr | msghdr | msg_iov
+off struct msghdr | msghdr | msg_iovlen
+off struct msghdr | msghdr | msg_control
+off struct msghdr | msghdr | msg_controllen
+off struct msghdr | msghdr | msg_flags
+size struct cmsghdr | cmsghdr
+off struct cmsghdr | cmsghdr | cmsg_level
+off struct cmsghdr | cmsghdr | cmsg_type
+size struct linger | linger
+size struct ip_mreq | ip_mreq
+size struct ipv6_mreq | ipv6_mreq
+size struct passwd | passwd
+off struct passwd | passwd | pw_dir
+size struct sigaction | sigaction
+off struct sigaction | sigaction | sa_mask
+off struct sigaction | sigaction | sa_flags
+size sigset_t | sigset_t
+size stack_t | stack_t
+off stack_t | stack_t | ss_flags
+off stack_t | stack_t | ss_size
+size siginfo_t | siginfo_t
+size pthread_attr_t | pthread_attr_t
+size pthread_t | pthread_t
+size pthread_key_t | pthread_key_t
+size posix_spawnattr_t | posix_spawnattr_t
+size posix_spawn_file_actions_t | posix_spawn_file_actions_t
+size cpu_set_t | cpu_set_t
+size struct utsname | utsname
+size struct rlimit | rlimit
+size struct termios | termios
+size struct winsize | winsize
+size struct epoll_event | epoll_event
+size time_t | time_t
+size off_t | off_t
+size mode_t | mode_t
+size socklen_t | socklen_t
+size nfds_t | nfds_t
+size clockid_t | clockid_t
+size pid_t | pid_t
+size ino_t | ino_t
+size dev_t | dev_t
+size nlink_t | nlink_t
+size blksize_t | blksize_t
+const O_RDONLY
+const O_WRONLY
+const O_RDWR
+const O_CREAT
+const O_EXCL
+const O_TRUNC
+const O_APPEND
+const O_NONBLOCK
+const O_CLOEXEC
+const O_NOFOLLOW
+const O_DIRECTORY
+const O_NOCTTY
+const O_PATH
+const O_SYNC
+const O_DSYNC
+const O_TMPFILE
+const F_DUPFD
+const F_GETFD
+const F_SETFD
+const F_GETFL
+const F_SETFL
+const F_DUPFD_CLOEXEC
+const F_GETLK
+const F_SETLK
+const F_SETLKW
+const FD_CLOEXEC
+const AT_FDCWD
+const AT_REMOVEDIR
+const AT_SYMLINK_NOFOLLOW
+const AT_SYMLINK_FOLLOW
+const AT_EMPTY_PATH
+const S_IFMT
+const S_IFDIR
+const S_IFREG
+const S_IFLNK
+const S_IFCHR
+const S_IFBLK
+const S_IFIFO
+const S_IFSOCK
+const DT_UNKNOWN
+const DT_DIR
+const DT_REG
+const DT_LNK
+const SEEK_SET
+const SEEK_CUR
+const SEEK_END
+const UTIME_NOW
+const UTIME_OMIT
+const LOCK_SH
+const LOCK_EX
+const LOCK_NB
+const LOCK_UN
+const EPERM
+const ENOENT
+const EINTR
+const EIO
+const EBADF
+const ECHILD
+const EAGAIN
+const EWOULDBLOCK
+const ENOMEM
+const EACCES
+const EEXIST
+const EXDEV
+const ENOTDIR
+const EISDIR
+const EINVAL
+const EMFILE
+const ENOSPC
+const ESPIPE
+const EROFS
+const EMLINK
+const EPIPE
+const ERANGE
+const EDEADLK
+const ENAMETOOLONG
+const ENOSYS
+const ENOTEMPTY
+const ELOOP
+const ENOTSUP
+const EOPNOTSUPP
+const EADDRINUSE
+const EADDRNOTAVAIL
+const ENETDOWN
+const ENETUNREACH
+const ECONNABORTED
+const ECONNRESET
+const ENOTCONN
+const ETIMEDOUT
+const ECONNREFUSED
+const EHOSTUNREACH
+const EALREADY
+const EINPROGRESS
+const ETXTBSY
+const EFBIG
+const ESTALE
+const EDQUOT
+const ENOTSOCK
+const EPROTONOSUPPORT
+const EAFNOSUPPORT
+const EOVERFLOW
+const AF_UNSPEC
+const AF_UNIX
+const AF_INET
+const AF_INET6
+const SOCK_STREAM
+const SOCK_DGRAM
+const SOCK_RAW
+const SOCK_SEQPACKET
+const SOCK_CLOEXEC
+const SOCK_NONBLOCK
+const SOL_SOCKET
+const SO_REUSEADDR
+const SO_TYPE
+const SO_ERROR
+const SO_BROADCAST
+const SO_SNDBUF
+const SO_RCVBUF
+const SO_KEEPALIVE
+const SO_LINGER
+const SO_RCVTIMEO
+const SO_SNDTIMEO
+const SO_PEERCRED
+const SO_PASSCRED
+const SO_REUSEPORT
+const IPPROTO_IP
+const IPPROTO_TCP
+const IPPROTO_UDP
+const IPPROTO_IPV6
+const TCP_NODELAY
+const IP_TTL
+const IP_MULTICAST_LOOP
+const IP_MULTICAST_TTL
+const IP_ADD_MEMBERSHIP
+const IP_DROP_MEMBERSHIP
+const IPV6_V6ONLY
+const IPV6_MULTICAST_LOOP
+const IPV6_UNICAST_HOPS
+const IPV6_ADD_MEMBERSHIP
+const IPV6_DROP_MEMBERSHIP
+const MSG_PEEK
+const MSG_DONTWAIT
+const MSG_NOSIGNAL
+const MSG_CMSG_CLOEXEC
+const MSG_TRUNC
+const MSG_CTRUNC
+const MSG_WAITALL
+const SCM_RIGHTS
+const SCM_CREDENTIALS
+const SHUT_RD
+const SHUT_WR
+const SHUT_RDWR
+const POLLIN
+const POLLPRI
+const POLLOUT
+const POLLERR
+const POLLHUP
+const POLLNVAL
+const EPOLLIN
+const EPOLLOUT
+const EPOLLERR
+const EPOLLHUP
+const EPOLLET
+const EPOLL_CLOEXEC
+const EPOLL_CTL_ADD
+const EPOLL_CTL_DEL
+const EPOLL_CTL_MOD
+const CLOCK_REALTIME
+const CLOCK_MONOTONIC
+const CLOCK_BOOTTIME
+const AI_PASSIVE
+const AI_CANONNAME
+const AI_NUMERICHOST
+const AI_ADDRCONFIG
+const EAI_AGAIN
+const EAI_NONAME
+const EAI_SYSTEM
+const EAI_FAIL
+const SIGHUP
+const SIGINT
+const SIGQUIT
+const SIGILL
+const SIGABRT
+const SIGBUS
+const SIGFPE
+const SIGKILL
+const SIGSEGV
+const SIGPIPE
+const SIGALRM
+const SIGTERM
+const SIGCHLD
+const SIGCONT
+const SIGSTOP
+const SIGWINCH
+const SA_SIGINFO
+const SA_ONSTACK
+const SA_RESTART
+const SA_NODEFER
+const SA_RESETHAND
+const SS_DISABLE
+const MINSIGSTKSZ
+const SIGSTKSZ
+const SIG_BLOCK
+const SIG_UNBLOCK
+const SIG_SETMASK
+const _SC_PAGESIZE
+const _SC_NPROCESSORS_ONLN
+const _SC_NPROCESSORS_CONF
+const _SC_GETPW_R_SIZE_MAX
+const _SC_CLK_TCK
+const _SC_OPEN_MAX
+const PTHREAD_STACK_MIN
+const PROT_NONE
+const PROT_READ
+const PROT_WRITE
+const PROT_EXEC
+const MAP_SHARED
+const MAP_PRIVATE
+const MAP_FIXED
+const MAP_ANONYMOUS
+const MAP_NORESERVE
+const MAP_STACK
+const MREMAP_MAYMOVE
+const MS_SYNC
+const MS_ASYNC
+const MADV_DONTNEED
+const FIONBIO
+const FIOCLEX
+const FIONCLEX
+const FIONREAD
+const TIOCGWINSZ
+const TCGETS
+const TCSETS
+const STDIN_FILENO
+const STDOUT_FILENO
+const STDERR_FILENO
+const WNOHANG
+const WEXITED
+const WSTOPPED
+const WNOWAIT
+const P_PID
+const P_ALL
+const POSIX_SPAWN_RESETIDS
+const POSIX_SPAWN_SETPGROUP
+const POSIX_SPAWN_SETSIGDEF
+const POSIX_SPAWN_SETSIGMASK
+const POSIX_SPAWN_SETSID
+const RTLD_LAZY
+const RTLD_NOW
+const RTLD_GLOBAL
+const RTLD_LOCAL
+const RTLD_DEFAULT
+const AT_PAGESZ
+const AT_HWCAP
+const AT_HWCAP2
+const AT_RANDOM
+const AT_MINSIGSTKSZ
+const GRND_NONBLOCK
+const GRND_RANDOM
+const MFD_CLOEXEC
+const MFD_ALLOW_SEALING
+const F_ADD_SEALS
+const F_SEAL_SHRINK
+const F_SEAL_SEAL
+const SYS_futex
+const SYS_getrandom
+const SYS_statx
+const SYS_memfd_create
+const SYS_copy_file_range
+const SYS_pidfd_open
+const SYS_clone3
+const SYS_gettid
+const SYS_sched_getaffinity
+const FUTEX_WAIT
+const FUTEX_WAKE
+const FUTEX_WAIT_BITSET
+const FUTEX_PRIVATE_FLAG
+const FUTEX_CLOCK_REALTIME

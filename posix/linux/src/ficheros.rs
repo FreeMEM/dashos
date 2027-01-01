@@ -76,7 +76,8 @@ fn errno(e: i32) -> isize {
 enum Clase {
     /// La consola: 0 la entrada, 1 la salida, 2 la de errores.
     Consola(u8),
-    Fichero { asa: u32, tam: u64, datos: Datos, acceso: usize, anadir: bool },
+    /// Con su camino POSIX, para `readlink` de `/proc/self/fd/N` (el `realpath` de relibc).
+    Fichero { asa: u32, tam: u64, datos: Datos, acceso: usize, anadir: bool, camino: String },
     /// Un cajón (`asa` es `None` en la raíz `/`), con su camino POSIX y su lista, pedida la primera vez.
     Cajon { asa: Option<u32>, camino: String, datos: Datos, lista: Option<Vec<(String, u8)>> },
     /// Un socket (`zocalos.rs`): el `Box`, que se suelta al cerrar el último descriptor.
@@ -85,6 +86,8 @@ enum Clase {
     Propio(&'static [u8]),
     /// P4: `epoll`, `timerfd` o `eventfd` (`espera.rs`).
     Objeto(crate::espera::Objeto),
+    /// R5: un `memfd` (`memfd.rs`): un objeto de memoria de DashOS.
+    Memoria(crate::memfd::Memfd),
 }
 
 /// Los ficheros que da la capa, en `/etc`: el servidor de nombres es el de la capa (`zocalos.rs`, `DNS_PROPIO`), que
@@ -103,6 +106,8 @@ struct Abierto {
     /// La posición en un fichero; en un cajón, la entrada siguiente.
     pos: u64,
     refs: u32,
+    /// `flock`: 0 nada, 1 compartido, 2 de uno solo.
+    candado: u8,
 }
 
 struct Estado {
@@ -220,7 +225,7 @@ impl Estado {
     }
 
     fn nuevo_abierto(&mut self, clase: Clase) -> usize {
-        let a = Abierto { clase, pos: 0, refs: 1 };
+        let a = Abierto { clase, pos: 0, refs: 1, candado: 0 };
         match self.abiertos.iter().position(|x| x.is_none()) {
             Some(i) => {
                 self.abiertos[i] = Some(a);
@@ -423,13 +428,13 @@ pub fn openat(dirfd: i32, camino: *const u8, banderas: usize, _modo: usize) -> u
                                 }
                                 tam = 0;
                             }
-                            Clase::Fichero { asa, tam, datos: d, acceso, anadir: banderas & O_APPEND != 0 }
+                            Clase::Fichero { asa, tam, datos: d, acceso, anadir: banderas & O_APPEND != 0, camino: posix }
                         }
                     }
                     Err(a::NO_EXISTE) if banderas & O_CREAT != 0 => {
                         let asa = s.crear(&c, a::FICHERO).map_err(errno)?;
                         let datos = Datos { tipo: a::FICHERO, fecha: crate::hora_real() / 1_000_000_000, ..Default::default() };
-                        Clase::Fichero { asa, tam: 0, datos, acceso, anadir: banderas & O_APPEND != 0 }
+                        Clase::Fichero { asa, tam: 0, datos, acceso, anadir: banderas & O_APPEND != 0, camino: posix }
                     }
                     Err(x) => return Err(errno(x)),
                 }
@@ -510,6 +515,13 @@ fn escribir_en(fd: usize, datos: &[u8], en: Option<u64>) -> Result<usize, isize>
     }
     con_estado(|e| {
         let ab = e.abierto(fd)?;
+        if let Clase::Memoria(m) = &mut ab.clase {
+            let n = m.escribir(en.unwrap_or(ab.pos), datos)?;
+            if en.is_none() {
+                ab.pos += n as u64;
+            }
+            return Ok(n);
+        }
         let Clase::Fichero { asa, tam, acceso, anadir, .. } = &mut ab.clase else { return Err(EISDIR) };
         if *acceso == O_RDONLY {
             return Err(EBADF);
@@ -550,6 +562,13 @@ fn leer_de(fd: usize, buf: &mut [u8], en: Option<u64>) -> Result<usize, isize> {
     }
     con_estado(|e| {
         let ab = e.abierto(fd)?;
+        if let Clase::Memoria(m) = &mut ab.clase {
+            let n = m.leer(en.unwrap_or(ab.pos), buf)?;
+            if en.is_none() {
+                ab.pos += n as u64;
+            }
+            return Ok(n);
+        }
         if let Clase::Propio(d) = ab.clase {
             let desde = (en.unwrap_or(ab.pos) as usize).min(d.len());
             let n = (d.len() - desde).min(buf.len());
@@ -633,6 +652,7 @@ pub fn lseek(fd: usize, desp: i64, desde: usize) -> usize {
             Clase::Consola(_) | Clase::Zocalo(_) | Clase::Objeto(_) => return Err(ESPIPE),
             Clase::Propio(d) => d.len() as i64,
             Clase::Fichero { tam, .. } => *tam as i64,
+            Clase::Memoria(m) => m.tam as i64,
             Clase::Cajon { .. } => {
                 // Un cajón solo vuelve a una entrada que ya dio (`seekdir`, `rewinddir`).
                 if desde != SEEK_SET || desp < 0 {
@@ -670,6 +690,7 @@ pub fn fstat(fd: usize, st: *mut u8) -> usize {
             Clase::Propio(d) => poner_stat(st, &Datos { tipo: a::FICHERO, modo: 0o444, ..Default::default() }, 7, d.len() as u64),
             Clase::Fichero { datos, tam, asa, .. } => poner_stat(st, datos, *asa as u64 | 1 << 40, *tam),
             Clase::Cajon { datos, camino, .. } => poner_stat(st, datos, inodo(camino), 0),
+            Clase::Memoria(m) => poner_stat(st, &Datos { tipo: a::FICHERO, modo: 0o600, ..Default::default() }, 8 | 1 << 41, m.tam),
             Clase::Objeto(_) => {
                 let r = stat_consola(st);
                 // SAFETY: `stat_consola` comprobó el puntero; el modo, en el byte 24: sin tipo, como un anon_inode.
@@ -695,6 +716,33 @@ pub fn newfstatat(dirfd: i32, camino: *const u8, st: *mut u8, banderas: usize) -
         let posix = e.resolver(dirfd, camino)?;
         let d = e.mirar(&posix)?;
         Ok(poner_stat(st, &d, inodo(&posix), if d.cajon() { 0 } else { d.tamano }))
+    }))
+}
+
+/// `readlinkat`: en DashOS no hay enlaces, salvo los de `/proc/self/fd/N`, que dan el camino POSIX con que se abrió el
+/// descriptor (así hace relibc `realpath`). Lo demás que existe no es un enlace (`EINVAL`).
+pub fn readlinkat(dirfd: i32, camino: *const u8, buf: *mut u8, largo: usize) -> usize {
+    let c = match texto_c(camino) {
+        Ok(c) => c,
+        Err(x) => return error(x),
+    };
+    if let Some(n) = c.strip_prefix(b"/proc/self/fd/") {
+        let Some(fd) = core::str::from_utf8(n).ok().and_then(|n| n.parse::<usize>().ok()) else { return error(ENOENT) };
+        return r(con_estado(|e| {
+            let ab = e.abierto(fd)?;
+            let destino = match &ab.clase {
+                Clase::Fichero { camino, .. } | Clase::Cajon { camino, .. } => camino.clone(),
+                _ => return Err(EINVAL),
+            };
+            let n = destino.len().min(largo);
+            // SAFETY: un búfer de `largo` bytes del programa.
+            unsafe { core::ptr::copy_nonoverlapping(destino.as_ptr(), buf, n) };
+            Ok(n)
+        }));
+    }
+    r(con_estado(|e| {
+        let posix = e.resolver(dirfd, camino)?;
+        e.mirar(&posix).and(Err(EINVAL))
     }))
 }
 
@@ -785,6 +833,9 @@ pub fn renameat(dirviejo: i32, viejo: *const u8, dirnuevo: i32, nuevo: *const u8
 pub fn ftruncate(fd: usize, largo: usize) -> usize {
     r(con_estado(|e| {
         let ab = e.abierto(fd)?;
+        if let Clase::Memoria(m) = &mut ab.clase {
+            return m.truncar(largo as u64).map(|_| 0);
+        }
         let Clase::Fichero { asa, tam, acceso, .. } = &mut ab.clase else { return Err(EINVAL) };
         if *acceso == O_RDONLY {
             return Err(EBADF);
@@ -795,6 +846,67 @@ pub fn ftruncate(fd: usize, largo: usize) -> usize {
         let x = s.fs.orden(a::TAMANO, asa, largo as u64, 0, b"");
         if x.e == a::BIEN { Ok(0) } else { Err(errno(x.e)) }
     }))
+}
+
+/// `fsync` y `fdatasync`: que el servicio de archivos guarde ya (`VACIAR` es del volumen entero). Lo que no va al disco
+/// no tiene nada que guardar.
+pub fn fsync(fd: usize) -> usize {
+    r(con_estado(|e| {
+        if !matches!(e.abierto(fd)?.clase, Clase::Fichero { .. } | Clase::Cajon { asa: Some(_), .. }) {
+            return Ok(0);
+        }
+        let s = e.sis.as_mut().ok_or(EBADF)?;
+        match s.fs.orden(a::VACIAR, 0, 0, 0, b"").e {
+            // En un volumen de solo lectura no hay nada pendiente.
+            a::BIEN | a::SOLO_LECTURA => Ok(0),
+            x => Err(errno(x)),
+        }
+    }))
+}
+
+/// `fchmod`: el servicio de archivos no guarda permisos de Linux (lo de cada persona ya es solo suyo). Se acepta y no
+/// cambia nada, como los de `stat`, que son fijos.
+pub fn fchmod(fd: usize) -> usize {
+    r(con_estado(|e| match e.abierto(fd)?.clase {
+        Clase::Fichero { .. } | Clase::Cajon { .. } | Clase::Memoria(_) => Ok(0),
+        _ => Err(EINVAL),
+    }))
+}
+
+/// `flock`, dentro del programa: dos aperturas del mismo fichero se respetan, como en Linux. Otro programa no lo ve: el
+/// servicio de archivos no tiene cerrojos.
+pub fn flock(fd: usize, orden: usize) -> usize {
+    const SIN_ESPERAR: usize = 4;
+    let nuevo = match orden & !SIN_ESPERAR {
+        1 => 1u8,
+        2 => 2,
+        8 => 0,
+        _ => return error(EINVAL),
+    };
+    loop {
+        let puesto = con_estado(|e| {
+            let mio = e.fds.get(fd).copied().flatten().ok_or(EBADF)?;
+            let camino = match &e.abierto(fd)?.clase {
+                Clase::Fichero { camino, .. } | Clase::Cajon { camino, .. } => inodo(camino),
+                _ => return Err(EINVAL),
+            };
+            let choca = nuevo != 0
+                && e.abiertos.iter().enumerate().filter(|(i, _)| *i != mio).filter_map(|(_, x)| x.as_ref()).any(|x| {
+                    let igual = matches!(&x.clase, Clase::Fichero { camino: c, .. } | Clase::Cajon { camino: c, .. } if inodo(c) == camino);
+                    igual && (x.candado == 2 || (x.candado == 1 && nuevo == 2))
+                });
+            if !choca {
+                e.abierto(fd)?.candado = nuevo;
+            }
+            Ok(!choca)
+        });
+        match puesto {
+            Ok(true) => return 0,
+            Ok(false) if orden & SIN_ESPERAR != 0 => return error(crate::EAGAIN),
+            Ok(false) => dashos::dormir_us(1000),
+            Err(x) => return error(x),
+        };
+    }
 }
 
 /// `struct linux_dirent64`: d_ino (u64), d_off (i64), d_reclen (u16), d_type (u8) y el nombre con su cero, a 8 bytes.
@@ -898,7 +1010,14 @@ pub fn fcntl(fd: usize, orden: usize, arg: usize) -> usize {
     const F_GETFL: usize = 3;
     const F_SETFL: usize = 4;
     const F_DUPFD_CLOEXEC: usize = 1030;
+    // R5: los sellos de un `memfd` (softbuffer los pone): se aceptan y no se cumplen.
+    const F_ADD_SEALS: usize = 1033;
+    const F_GET_SEALS: usize = 1034;
     match orden {
+        F_ADD_SEALS | F_GET_SEALS => r(con_estado(|e| match e.abierto(fd)?.clase {
+            Clase::Memoria(_) => Ok(0),
+            _ => Err(EINVAL),
+        })),
         F_DUPFD | F_DUPFD_CLOEXEC => dup(fd, arg),
         F_SETFL => {
             if let Some(z) = zocalo(fd) {
@@ -917,7 +1036,7 @@ pub fn fcntl(fd: usize, orden: usize, arg: usize) -> usize {
                 Clase::Propio(_) => O_RDONLY,
                 // SAFETY: el zócalo vive mientras su descriptor esté abierto.
                 Clase::Zocalo(z) => 2 | if unsafe { (**z).no_bloquea } { O_NONBLOCK } else { 0 },
-                Clase::Objeto(_) => 2,
+                Clase::Objeto(_) | Clase::Memoria(_) => 2,
             })
         })),
         _ => error(EINVAL),
@@ -998,6 +1117,47 @@ pub(crate) fn nuevo_objeto(o: crate::espera::Objeto) -> usize {
     }))
 }
 
+/// R5: `memfd_create` (el nombre no se guarda; las banderas, `MFD_CLOEXEC` y `MFD_ALLOW_SEALING`, no cambian nada).
+pub fn memfd_create(_nombre: *const u8, _banderas: usize) -> usize {
+    r(con_estado(|e| {
+        let fd = e.fd_libre(0)?;
+        let k = e.nuevo_abierto(Clase::Memoria(crate::memfd::Memfd::nuevo()));
+        e.fds[fd] = Some(k);
+        Ok(fd)
+    }))
+}
+
+/// R5, para `mmap`: `None` si `fd` no es un `memfd`; si lo es, lo de `Memfd::para_proyectar`.
+pub(crate) fn memfd_para_proyectar(fd: usize) -> Option<Option<(u32, u64, bool)>> {
+    con_estado(|e| match &e.abierto(fd).ok()?.clase {
+        Clase::Memoria(m) => Some(m.para_proyectar()),
+        _ => None,
+    })
+}
+
+/// R5, para `SCM_RIGHTS` hacia el compositor: la llave que viaja por `fd` (solo un `memfd`, y solo para leer).
+pub(crate) fn llave_para_mandar(fd: usize) -> Result<u32, isize> {
+    con_estado(|e| match &e.abierto(fd)?.clase {
+        Clase::Memoria(m) => m.para_mandar(),
+        _ => Err(EINVAL),
+    })
+}
+
+/// R5, para `SCM_RIGHTS` desde el compositor: un descriptor para la llave `llave` (de memoria; si no, se cierra y
+/// `None`).
+pub(crate) fn descriptor_de_llave(llave: u32) -> Option<usize> {
+    let Some(m) = crate::memfd::Memfd::de_llave(llave) else {
+        dashos::cerrar(llave);
+        return None;
+    };
+    con_estado(|e| {
+        let fd = e.fd_libre(0).ok()?;
+        let k = e.nuevo_abierto(Clase::Memoria(m));
+        e.fds[fd] = Some(k);
+        Some(fd)
+    })
+}
+
 /// Lo que está listo de `fd` sin bloquear, con los bits de `poll` (`POLLNVAL` si no está abierto), y cuándo vence si
 /// es un temporizador. Los ficheros y cajones siempre están listos; la entrada interactiva de un Shell, solo si ya hay
 /// algo leído (si no, `ENTRADA_VACIA`).
@@ -1029,6 +1189,7 @@ pub(crate) fn listo(fd: usize) -> (u32, Option<u64>) {
                 (r, None)
             }
             Clase::Cajon { .. } | Clase::Propio(_) => (POLLIN | POLLRDNORM, None),
+            Clase::Memoria(_) => (POLLIN | POLLRDNORM | POLLOUT | POLLWRNORM, None),
             Clase::Objeto(o) => o.listo(),
             Clase::Zocalo(_) => (0, None),
         }

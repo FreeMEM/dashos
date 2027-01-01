@@ -39,6 +39,7 @@ const EHOSTUNREACH: isize = 113;
 const ECONNRESET: isize = 104;
 const EPIPE: isize = 32;
 
+const AF_UNIX: u16 = 1;
 const AF_INET: u16 = 2;
 const AF_INET6: u16 = 10;
 const SOCK_STREAM: usize = 1;
@@ -170,6 +171,8 @@ enum Clase {
     Oyente(Vec<(Oido, usize)>, VecDeque<(Conexion, usize)>),
     /// Un UDP "conectado" a `DNS_PROPIO`: las respuestas que esperan a que se lean.
     Dns(VecDeque<Vec<u8>>),
+    /// R5: un socket de Unix conectado al compositor (`unix.rs`).
+    Wayland(crate::unix::Wayland),
 }
 
 pub(crate) struct Zocalo {
@@ -215,16 +218,20 @@ impl Drop for Zocalo {
                     soltar_tramo(va);
                 }
             }
-            Clase::Nada | Clase::Dns(_) => {}
+            Clase::Nada | Clase::Dns(_) | Clase::Wayland(_) => {}
         }
     }
 }
 
 pub fn socket(dominio: usize, tipo: usize, _proto: usize) -> usize {
-    if dominio != AF_INET as usize && dominio != AF_INET6 as usize {
+    if dominio != AF_INET as usize && dominio != AF_INET6 as usize && dominio != AF_UNIX as usize {
         return error(EAFNOSUPPORT);
     }
     let t = tipo & 0xf;
+    // R5: de Unix, solo de flujo (el del compositor).
+    if dominio == AF_UNIX as usize && t != SOCK_STREAM {
+        return error(EPROTONOSUPPORT);
+    }
     if t != SOCK_STREAM && t != SOCK_DGRAM {
         return error(EPROTONOSUPPORT);
     }
@@ -262,6 +269,9 @@ fn abrir_udp(z: &mut Zocalo) -> Result<(), isize> {
 pub fn connect(fd: usize, a: *const u8, largo: usize) -> usize {
     let r = (|| {
         let z = zocalo(fd)?;
+        if z.familia == AF_UNIX {
+            return conectar_unix(z, a, largo);
+        }
         let d = leer_dir(a, largo)?;
         if z.tipo == SOCK_DGRAM {
             if d.familia == p::IPV4 && d.ip[..4] == DNS_PROPIO && d.puerto == 53 {
@@ -406,6 +416,7 @@ pub(crate) fn listo(z: &mut Zocalo) -> u32 {
         }
         Clase::Udp(u, _) => POLLOUT | POLLWRNORM | if u.pendiente().0 > 0 { POLLIN | POLLRDNORM } else { 0 },
         Clase::Dns(respuestas) => POLLOUT | POLLWRNORM | if respuestas.is_empty() { 0 } else { POLLIN | POLLRDNORM },
+        Clase::Wayland(w) => w.listo(),
         Clase::Oyente(oidos, listas) => {
             if listas.is_empty()
                 && let Ok(Some(x)) = aceptar_uno(oidos, puerto, 0)
@@ -466,10 +477,30 @@ pub fn accept4(fd: usize, a: *mut u8, largo: *mut u32, banderas: usize) -> usize
 }
 
 /// Envía `datos` por el zócalo (`a`: a quién, en UDP). `bloquea` falso: `MSG_DONTWAIT`.
+/// R5: `connect` de un socket de Unix: solo al compositor (`sockaddr_un`: la familia, u16, y el camino).
+fn conectar_unix(z: &mut Zocalo, a: *const u8, largo: usize) -> Result<usize, isize> {
+    if a.is_null() || largo <= 2 {
+        return Err(EINVAL);
+    }
+    if !matches!(z.clase, Clase::Nada) {
+        return Err(EISCONN);
+    }
+    // SAFETY: el `sockaddr_un` del programa, de `largo` bytes.
+    let d = unsafe { core::slice::from_raw_parts(a, largo.min(110)) };
+    let camino = &d[2..];
+    let camino = &camino[..camino.iter().position(|&c| c == 0).unwrap_or(camino.len())];
+    if !crate::unix::es_del_compositor(camino) {
+        return Err(crate::ENOENT);
+    }
+    z.clase = Clase::Wayland(crate::unix::Wayland::conectar()?);
+    Ok(0)
+}
+
 pub(crate) fn enviar(fd: usize, datos: &[u8], a: Option<Dir>, sin_esperar: bool) -> Result<usize, isize> {
     let z = zocalo(fd)?;
     let no_bloquea = z.no_bloquea || sin_esperar;
     match &mut z.clase {
+        Clase::Wayland(w) => w.enviar(datos, &[]),
         Clase::Tcp(c, _) => {
             let mut hecho = 0;
             while hecho < datos.len() {
@@ -527,6 +558,7 @@ pub(crate) fn recibir(fd: usize, buf: &mut [u8], sin_esperar: bool) -> Result<(u
     let fin = if z.plazo_us > 0 { dashos::ahora_us() + z.plazo_us } else { u64::MAX };
     let remoto = z.remoto;
     match &mut z.clase {
+        Clase::Wayland(w) => w.recibir(buf, no_bloquea).map(|n| (n, None)),
         Clase::Tcp(c, _) => loop {
             let n = c.recibir(buf);
             if n > 0 || buf.is_empty() {
@@ -601,7 +633,7 @@ pub fn recvfrom(fd: usize, buf: *mut u8, n: usize, banderas: usize, a: *mut u8, 
 }
 
 /// `struct msghdr`: nombre (puntero), su largo (u32), los trozos (`iovec`) y cuántos, el control y su largo, y las
-/// banderas. El control no se usa (sin `SCM_RIGHTS`).
+/// banderas. El control solo cuenta en los sockets de Unix (R5: `SCM_RIGHTS` hacia el compositor).
 pub fn sendmsg(fd: usize, m: *const usize, banderas: usize) -> usize {
     if m.is_null() {
         return error(EFAULT);
@@ -617,12 +649,116 @@ pub fn sendmsg(fd: usize, m: *const usize, banderas: usize) -> usize {
             datos.extend_from_slice(unsafe { core::slice::from_raw_parts(base as *const u8, largo) });
         }
     }
+    if let Ok(z) = zocalo(fd)
+        && let Clase::Wayland(w) = &mut z.clase
+    {
+        // SAFETY: el control y su largo, en el `msghdr`.
+        let (control, clargo) = unsafe { (*m.add(4) as *const u8, *m.add(5)) };
+        let llaves = match llaves_de_control(control, clargo) {
+            Ok(l) => l,
+            Err(e) => return error(e),
+        };
+        return w.enviar(&datos, &llaves).unwrap_or_else(error);
+    }
     sendto(fd, datos.as_ptr(), datos.len(), banderas, nombre as *const u8, nlargo)
+}
+
+const SOL_SOCKET: i32 = 1;
+const SCM_RIGHTS: i32 = 1;
+/// `struct cmsghdr`: largo (usize), nivel (i32) y tipo (i32); los datos detrás, alineados a 8.
+const CABECERA_CMSG: usize = 16;
+
+/// R5: las llaves que corresponden a los descriptores de los `SCM_RIGHTS` de un control. Si uno no se puede mandar, se
+/// cierran las ya sacadas y error.
+fn llaves_de_control(control: *const u8, largo: usize) -> Result<Vec<u32>, isize> {
+    let mut llaves = Vec::new();
+    let mut i = 0;
+    while !control.is_null() && i + CABECERA_CMSG <= largo {
+        // SAFETY: una cabecera dentro del control del programa.
+        let (clen, nivel, tipo) = unsafe { ((control.add(i) as *const usize).read_unaligned(), (control.add(i + 8) as *const i32).read_unaligned(), (control.add(i + 12) as *const i32).read_unaligned()) };
+        if clen < CABECERA_CMSG || i + clen > largo {
+            break;
+        }
+        if nivel == SOL_SOCKET && tipo == SCM_RIGHTS {
+            for k in 0..(clen - CABECERA_CMSG) / 4 {
+                // SAFETY: los descriptores, dentro de esa cabecera.
+                let fd = unsafe { (control.add(i + CABECERA_CMSG + 4 * k) as *const i32).read_unaligned() };
+                match crate::ficheros::llave_para_mandar(fd as usize) {
+                    Ok(l) => llaves.push(l),
+                    Err(e) => {
+                        llaves.iter().for_each(|&l| {
+                            dashos::cerrar(l);
+                        });
+                        return Err(e);
+                    }
+                }
+            }
+        }
+        i += clen.div_ceil(8) * 8;
+    }
+    Ok(llaves)
+}
+
+/// R5: `recvmsg` de un socket de Unix: los bytes en los trozos y las llaves que llegaron, como descriptores en un
+/// `SCM_RIGHTS` (las que quepan en el control; las demás, para la próxima).
+fn recvmsg_unix(w: &mut crate::unix::Wayland, m: *mut usize, banderas: usize, no_bloquea: bool) -> usize {
+    // SAFETY: un `struct msghdr` del programa.
+    let (iov, cuantos, control, clargo) = unsafe { (*m.add(2) as *const [usize; 2], *m.add(3), *m.add(4) as *mut u8, *m.add(5)) };
+    let total: usize = (0..cuantos).map(|i| unsafe { (*iov.add(i))[1] }).sum();
+    let mut b = alloc::vec![0u8; total];
+    let n = match w.recibir(&mut b, no_bloquea || banderas & MSG_DONTWAIT != 0) {
+        Ok(n) => n,
+        Err(e) => return error(e),
+    };
+    let mut hecho = 0;
+    for i in 0..cuantos {
+        // SAFETY: los trozos del programa.
+        let [base, largo] = unsafe { *iov.add(i) };
+        let c = largo.min(n - hecho);
+        unsafe { core::ptr::copy_nonoverlapping(b.as_ptr().add(hecho), base as *mut u8, c) };
+        hecho += c;
+    }
+    let caben = if control.is_null() || clargo < CABECERA_CMSG + 4 { 0 } else { (clargo - CABECERA_CMSG) / 4 };
+    let mut fds = Vec::new();
+    if n > 0 {
+        for l in w.tomar_llaves(caben) {
+            if let Some(fd) = crate::ficheros::descriptor_de_llave(l) {
+                fds.push(fd as i32);
+            }
+        }
+    }
+    let usado = if fds.is_empty() {
+        0
+    } else {
+        // SAFETY: cabe en el control del programa (`caben`).
+        unsafe {
+            (control as *mut usize).write_unaligned(CABECERA_CMSG + 4 * fds.len());
+            (control.add(8) as *mut i32).write_unaligned(SOL_SOCKET);
+            (control.add(12) as *mut i32).write_unaligned(SCM_RIGHTS);
+            for (k, fd) in fds.iter().enumerate() {
+                (control.add(CABECERA_CMSG + 4 * k) as *mut i32).write_unaligned(*fd);
+            }
+        }
+        (CABECERA_CMSG + 4 * fds.len()).div_ceil(8) * 8
+    };
+    // SAFETY: el largo del nombre, del control y las banderas, en el `msghdr`.
+    unsafe {
+        *(m.add(1) as *mut u32) = 0;
+        *m.add(5) = usado.min(clargo);
+        *(m.add(6) as *mut i32) = 0;
+    }
+    n
 }
 
 pub fn recvmsg(fd: usize, m: *mut usize, banderas: usize) -> usize {
     if m.is_null() {
         return error(EFAULT);
+    }
+    if let Ok(z) = zocalo(fd) {
+        let no_bloquea = z.no_bloquea;
+        if let Clase::Wayland(w) = &mut z.clase {
+            return recvmsg_unix(w, m, banderas, no_bloquea);
+        }
     }
     // SAFETY: un `struct msghdr` del programa.
     let (nombre, iov, cuantos) = unsafe { (*m as *mut u8, *m.add(2) as *const [usize; 2], *m.add(3)) };

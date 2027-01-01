@@ -8,7 +8,8 @@
 //! de su final, a cero). Con `MAP_SHARED` y para escribir, lo cambiado vuelve al fichero con `msync` y al quitarla
 //! (`munmap`, o al tapar el tramo con otro `MAP_FIXED`), hasta el tamaño que tenga el fichero entonces; la proyección
 //! retiene el fichero aunque el programa cierre su descriptor. Lo que otro escriba en el fichero no se ve en la
-//! proyección, y dos proyecciones del mismo fichero no se ven entre ellas: cada una es su copia.
+//! proyección, y dos proyecciones del mismo fichero no se ven entre ellas: cada una es su copia. Un `memfd` (R5,
+//! `memfd.rs`) sí: se proyecta su objeto de memoria.
 
 use crate::{ENOMEM, ENOSYS, EINVAL, ENODEV, error};
 use core::cell::UnsafeCell;
@@ -228,6 +229,27 @@ pub fn mmap(dir: usize, largo: usize, prot: usize, banderas: usize, fd: isize, d
     })
 }
 
+/// R5: proyecta entero el objeto de memoria `llave` (que mide `cabe` bytes) en un tramo nuevo, para escribir o solo para
+/// leer. El trozo apuntado mide `largo` (lo que pidió el `mmap`): `munmap` de ese tramo quita la proyección entera. El
+/// resto del objeto queda reservado detrás, sin dar a nadie.
+pub(crate) fn proyectar_objeto(llave: u32, cabe: usize, largo: usize, escribir: bool) -> Result<usize, isize> {
+    let cabe = cabe.div_ceil(PAGINA) * PAGINA;
+    let largo = largo.div_ceil(PAGINA).max(1) * PAGINA;
+    con_tabla(|t| {
+        if t.n == MAX_TROZOS || DESDE + t.repartido + cabe > HASTA {
+            return Err(ENOMEM);
+        }
+        let va = DESDE + t.repartido;
+        t.repartido += cabe;
+        if dashos::memoria_proyectar(llave, va, escribir) != 0 {
+            return Err(ENOMEM);
+        }
+        t.trozos[t.n] = Trozo { va, largo: largo.min(cabe), puesto: true };
+        t.n += 1;
+        Ok(va)
+    })
+}
+
 /// Un tramo de direcciones libre de `largo` bytes, sin memoria detrás: para proyectar ahí la de otro (la de una
 /// conexión de red, que da el servicio). Se suelta con `munmap`.
 pub(crate) fn reservar(largo: usize) -> Option<usize> {
@@ -239,6 +261,23 @@ pub(crate) fn reservar(largo: usize) -> Option<usize> {
 fn mmap_fichero(dir: usize, largo: usize, prot: usize, banderas: usize, fd: isize, desplazamiento: usize) -> usize {
     if fd < 0 || desplazamiento % PAGINA != 0 {
         return error(if fd < 0 { crate::EBADF } else { EINVAL });
+    }
+    // R5: un `memfd` es un objeto de memoria: se proyecta él (compartido de verdad), no una copia.
+    if let Some(m) = crate::ficheros::memfd_para_proyectar(fd as usize) {
+        let Some((llave, cabe, puede_escribir)) = m else { return error(crate::ENXIO) };
+        if desplazamiento != 0 || banderas & (MAP_FIXED | MAP_FIXED_NOREPLACE) != 0 || prot & PROT_EXEC != 0 {
+            return error(EINVAL);
+        }
+        if prot & PROT_WRITE != 0 && !puede_escribir {
+            return error(crate::EACCES);
+        }
+        if largo as u64 > cabe {
+            return error(crate::ENXIO);
+        }
+        return match proyectar_objeto(llave, cabe as usize, largo, prot & PROT_WRITE != 0) {
+            Ok(va) => va,
+            Err(e) => error(e),
+        };
     }
     // Que sea un fichero (no la consola ni un socket), y retenido si los cambios han de volver a él.
     let compartida = banderas & MAP_SHARED != 0 && prot & PROT_WRITE != 0;

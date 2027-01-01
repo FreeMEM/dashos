@@ -19,7 +19,9 @@ mod consola;
 mod espera;
 mod ficheros;
 mod hilos;
+mod memfd;
 mod memoria;
+mod unix;
 mod zocalos;
 
 #[cfg(target_arch = "x86_64")]
@@ -48,6 +50,8 @@ pub(crate) const ENOTTY: isize = 25;
 pub(crate) const ESPIPE: isize = 29;
 pub(crate) const ENOSYS: isize = 38;
 pub(crate) const ENODEV: isize = 19;
+pub(crate) const ENXIO: isize = 6;
+pub(crate) const EACCES: isize = 13;
 pub(crate) const ERANGE: isize = 34;
 
 /// El usuario y el grupo que ve el programa, hasta que `sesiones` le pase los suyos (P1c).
@@ -87,8 +91,12 @@ pub fn llamar(n: usize, a: [usize; 6]) -> usize {
         nr::UNLINKAT => ficheros::unlinkat(a[0] as i32, a[1] as *const u8, a[2]),
         nr::RENAMEAT | nr::RENAMEAT2 => ficheros::renameat(a[0] as i32, a[1] as *const u8, a[2] as i32, a[3] as *const u8),
         nr::FTRUNCATE => ficheros::ftruncate(a[0], a[1]),
-        nr::FSYNC | nr::FDATASYNC => 0,
-        nr::READLINKAT => error(EINVAL),
+        nr::MEMFD_CREATE => ficheros::memfd_create(a[0] as *const u8, a[1]),
+        nr::FSYNC | nr::FDATASYNC => ficheros::fsync(a[0]),
+        nr::FLOCK => ficheros::flock(a[0], a[1]),
+        nr::FCHMOD => ficheros::fchmod(a[0]),
+        nr::FCHMODAT => ficheros::faccessat(a[0] as i32, a[1] as *const u8),
+        nr::READLINKAT => ficheros::readlinkat(a[0] as i32, a[1] as *const u8, a[2] as *mut u8, a[3]),
 
         nr::PPOLL => espera::ppoll(a[0], a[1], a[2]),
         nr::EPOLL_CREATE1 => espera::epoll_create1(a[0]),
@@ -136,6 +144,7 @@ pub fn llamar(n: usize, a: [usize; 6]) -> usize {
         nr::GETTIMEOFDAY => gettimeofday(a[0] as *mut [i64; 2]),
         nr::NANOSLEEP => nanosleep(a[0] as *const [i64; 2]),
         nr::CLOCK_NANOSLEEP => clock_nanosleep(a[0], a[1], a[2] as *const [i64; 2]),
+        nr::SCHED_GETAFFINITY => sched_getaffinity(a[1], a[2] as *mut u8),
         nr::SCHED_YIELD => {
             dashos::dormir_us(1);
             0
@@ -286,6 +295,20 @@ fn clock_nanosleep(reloj: usize, banderas: usize, req: *const [i64; 2]) -> usize
 }
 
 // --- Lo demás ---
+
+/// `sched_getaffinity`: los núcleos que hay (`medir(14)`); el hilo puede ir a cualquiera. Lo usa el std de Rust para
+/// `available_parallelism`. Da los bytes escritos, como Linux.
+fn sched_getaffinity(tam: usize, mascara: *mut u8) -> usize {
+    if tam < 8 {
+        return error(EINVAL);
+    }
+    let nucleos = (dashos::medir(14, 0).max(1) as u64).to_le_bytes();
+    // SAFETY: un `cpu_set_t` de `tam` bytes del programa.
+    let m = unsafe { core::slice::from_raw_parts_mut(mascara, tam) };
+    m.fill(0);
+    m[..8].copy_from_slice(&nucleos);
+    8
+}
 
 fn getrandom(p: *mut u8, n: usize) -> usize {
     let mut hecho = 0;
