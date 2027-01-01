@@ -45,11 +45,10 @@ fn main() {
     // `en_uso`, lo de `uso` (el escritorio de usar), también en esa Pi 5.
     println!("cargo::rustc-check-cfg=cfg(entero)");
     println!("cargo::rustc-check-cfg=cfg(en_uso)");
-    let pi5_entero = std::env::var_os("CARGO_FEATURE_PI5_ENTERO").is_some();
-    if std::env::var_os("CARGO_FEATURE_VIRT").is_some() || pi5_entero {
+    if std::env::var_os("CARGO_FEATURE_VIRT").is_some() || std::env::var_os("CARGO_FEATURE_PI5_ENTERO").is_some() {
         println!("cargo:rustc-cfg=entero");
     }
-    if std::env::var_os("CARGO_FEATURE_USO").is_some() || pi5_entero {
+    if en_uso() {
         println!("cargo:rustc-cfg=en_uso");
     }
     println!("cargo::rustc-check-cfg=cfg(dash_ventana)");
@@ -157,6 +156,12 @@ fn comprimido(datos: &[u8]) -> Vec<u8> {
     salida
 }
 
+/// Si la imagen es la de usar el escritorio: `uso`, o `pi5_entero` en la Pi 5. De aquí salen la lista de servicios (`en_uso`)
+/// y la caja Amiga sin pruebas: con una condición para cada cosa, la Pi 5 abría al arrancar las ventanas de las pruebas.
+fn en_uso() -> bool {
+    std::env::var_os("CARGO_FEATURE_USO").is_some() || std::env::var_os("CARGO_FEATURE_PI5_ENTERO").is_some()
+}
+
 /// Los programas que nombra `fuente` (`src/inicio.rs`) con `programa!("...")`, de `usuario/target/<destino>`,
 /// comprimidos con LZ4 en OUT_DIR (`nombre.lz4`): el tamaño original (u32), su huella FNV-1a de 64 bits y el bloque. Los
 /// descomprime `src/lz4.rs` al arrancar. Uno que no esté compilado se salta (el `programa!` que lo nombra no llega a
@@ -164,7 +169,7 @@ fn comprimido(datos: &[u8]) -> Vec<u8> {
 fn comprimir_programas(dir: &str, fuente: &str, destino: &str) {
     let usuario = format!("{}/../usuario/target/{}/release", dir, destino);
     let uso_x86 = fuente == "src/inicio_x86_uso.rs";
-    let uso_arm = !destino.starts_with("x86_64") && std::env::var_os("CARGO_FEATURE_USO").is_some() && std::env::var_os("CARGO_FEATURE_DEMO").is_none();
+    let uso_arm = !destino.starts_with("x86_64") && en_uso() && std::env::var_os("CARGO_FEATURE_DEMO").is_none();
     println!("cargo:rerun-if-changed={}", fuente);
     let fuente = std::fs::read_to_string(format!("{}/{}", dir, fuente)).unwrap();
     let out = std::env::var("OUT_DIR").unwrap();

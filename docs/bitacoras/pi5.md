@@ -423,3 +423,15 @@ Lo pidió el usuario: probar en la Pi 5 lo de main, no el escritorio de prueba.
   RedoxFS"). El teclado y el ratón responden.
 - La entrada tiene un ojo (a la izquierda de la flecha) que enseña la contraseña en claro (lo pidió el usuario).
 - Esta imagen no se reinicia sola: para volver a Linux hay que quitar y poner la corriente.
+
+## 2027-01-01: fuera la demo del arranque (rama `pi5-sin-demo`)
+
+Al entrar, la Pi 5 abría sola las ventanas de prueba de la caja Amiga ("Ventana Amiga: 68k en DashOS", "Dash en DashOS",
+"GadTools Demo", "ReAction Demo"). Lo avisó el usuario: ya no hacen falta.
+
+- No tenían que estar: `make pi5-entero` compila la caja de usar (`make -C caja uso`), sin pruebas, pero `kernel/build.rs`
+  metía la otra (`caja/build`), porque para elegirla solo miraba la opción `uso` y esta imagen usa `pi5_entero`.
+- Ahora la lista de servicios y la caja salen de la misma función, `en_uso()`.
+- Mirado dentro de la imagen, buscando la huella de cada caja: antes, la de `caja/build`; ahora, las de `caja/build-uso` y
+  `caja/build-uso-le`. En la placa, sin probar todavía.
+- Los programas de prueba siguen en las imágenes de las pruebas (`make arranque-virt`), que los necesitan.
