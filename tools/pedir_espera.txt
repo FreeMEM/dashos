@@ -86,7 +86,7 @@ usuario/src/bin/buzon.rs  respuesta
 usuario/src/bin/caja_linux_x86.rs  llave x3 ; respuesta
 usuario/src/bin/centro.rs  ll[0] x8 ; l x1
 usuario/src/bin/compositor.rs  respuesta ; cli.respuesta ; llaves[0] x1
-usuario/src/bin/comprobador.rs  ll[0] x1
+usuario/src/bin/comprobador.rs  ll[0] x2
 usuario/src/bin/disco_tarde.rs  ll[0] x2
 usuario/src/bin/disco_vivo.rs  respuesta
 usuario/src/bin/dominio_graficos.rs  canal x1

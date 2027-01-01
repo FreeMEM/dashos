@@ -1222,19 +1222,28 @@ impl Shell {
 
     // --- Las órdenes ---
 
-    /// Dónde está la orden `nombre`: con ruta, solo ahí; sin ella, en el cajón actual, en los de `Path` y en `C:`.
+    /// Dónde está la orden `nombre`: con ruta, solo ahí; sin ella, en el cajón actual, en los de `Path` y en `C:`. Si el
+    /// disco no lee alguno (`C:` empieza por `Home:C`), también en `SYS:C`: con el `Home:` de alguien roto, la orden que
+    /// repara el disco tiene que seguir ahí.
     fn buscar(&mut self, nombre: &str) -> Result<Hallada, i32> {
+        let con_ruta = nombre.contains([':', '/']);
+        let r = self.buscar_en(nombre, "C:");
+        if matches!(r, Err(a::ERROR_DEL_DISCO)) && !con_ruta { self.buscar_en(nombre, "SYS:C/").or(r) } else { r }
+    }
+
+    /// `buscar`, con las órdenes del sistema en `c`.
+    fn buscar_en(&mut self, nombre: &str, c: &str) -> Result<Hallada, i32> {
         let mut sitios: Vec<String> = Vec::new();
         if nombre.contains([':', '/']) {
             sitios.push(String::from(nombre));
         } else {
             sitios.push(String::from(nombre));
             sitios.extend(self.p.camino.iter().map(|c| ruta::unir(c, nombre)));
-            sitios.push(format!("C:{}", nombre));
+            sitios.push(format!("{}{}", c, nombre));
             // Las órdenes de base van juntas en `C:Commands`, que hace la que se le diga: un programa suelto con ese
             // nombre en el camino va antes.
             if ordenes::base::es_de_base(nombre) {
-                sitios.push(String::from("C:Commands"));
+                sitios.push(format!("{}Commands", c));
             }
         }
         let mut error = a::NO_EXISTE;

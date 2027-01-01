@@ -969,8 +969,8 @@ MSG_339
 [opciones] [ACCIONES...]
 ; [options] [ACTIONS...]
 MSG_340
-Pide a un administrador que confirme una tanda de acciones (check, \"kill <proceso>\", log), en la ventana del sistema.
-; Asks an administrator to confirm a batch of actions (check, \"kill <process>\", log), in the system window.
+Pide a un administrador que confirme una tanda de acciones (check, repair-plan, \"repair <plan>\", \"kill <proceso>\", log), en la ventana del sistema.
+; Asks an administrator to confirm a batch of actions (check, repair-plan, \"repair <plan>\", \"kill <process>\", log), in the system window.
 MSG_341
 también las acciones de FICHERO, una por línea
 ; also the actions of FILE, one per line
@@ -2576,3 +2576,57 @@ Los programas de Linux se instalan para todos en la caja Linux: pide la clave de
 MSG_2180
 En los repositorios: {}. Instalados: {}, y {} en la caja Linux. Actualizaciones: {}.
 ; In the repositories: {}. Installed: {}, and {} in the Linux box. Upgrades: {}.
+MSG_2181
+Buscar sectores que el disco no puede leer y decir qué se perdería al reparar (no se cambia nada)
+; Look for sectors the disk cannot read, and say what would be lost by repairing (nothing is changed)
+MSG_2182
+Reparar el disco, con el plan {} (lo que el plan dice que se pierde, se pierde del todo)
+; Repair the disk, with the plan {} (what the plan says is lost for good)
+MSG_2183
+Sectores que el disco no puede leer: {}
+; Sectors the disk cannot read: {}
+MSG_2184
+Ficheros y cajones que pierden su sitio y van al cajón \"Perdidos\": {}
+; Files and drawers that lose their place and go to the drawer \"Perdidos\": {}
+MSG_2185
+Esto no se puede reparar: {}
+; This cannot be repaired: {}
+MSG_2186
+Se pierde: {}
+; Lost: {}
+MSG_2187
+Se pierden los nombres de lo que hay en {}
+; Lost, the names of what is in {}
+MSG_2188
+Se pierde un trozo de {}
+; Lost, a part of {}
+MSG_2189
+Se pierden el comentario y los atributos de {}
+; Lost, the comment and the attributes of {}
+MSG_2190
+Se pierden todas las instantáneas
+; Lost: all the snapshots
+MSG_2191
+Se pierde la instantánea {}
+; Lost: the snapshot {}
+MSG_2192
+Se pierden ficheros cuyos nombres tampoco se pueden leer
+; Lost: files whose names cannot be read either
+MSG_2193
+Y {} más.
+; And {} more.
+MSG_2194
+{}: hecho, el disco está bien
+; {}: done, the disk is well
+MSG_2195
+{}: hecho, pero quedan {} problemas: el disco sigue de solo lectura
+; {}: done, but {} problems are left: the disk is still read-only
+MSG_2196
+No se ha cambiado nada. Para reparar y perder eso: {}
+; Nothing has been changed. To repair and lose that: {}
+MSG_2197
+Ya se puede escribir en el disco. Reinicia el ordenador para que todos los programas empiecen con él reparado.
+; The disk can be written again. Restart the computer, so that every program starts with it repaired.
+MSG_2198
+ese ya no es el plan, pide otro con repair-plan
+; that is not the plan any more, ask for another with repair-plan

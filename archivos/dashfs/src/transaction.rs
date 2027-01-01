@@ -101,6 +101,8 @@ pub struct Transaction<'a, D: Disk> {
     pub(crate) volume_changes: BTreeMap<u64, Option<crate::volume::Volume>>,
     /// Whether the volume this transaction is in is encrypted, and its keys if it is unlocked (FS10c).
     pub(crate) sealed: bool,
+    /// While `tree_blocks` walks what may be damaged: how many blocks it could not read.
+    pub(crate) unread: Option<u64>,
     pub(crate) cipher: Option<alloc::sync::Arc<crate::seal::VolumeCipher>>,
     /// Blocks freed by this transaction while the file system is `deferred`: they join `FileSystem::quarantine` on
     /// commit, not the allocator.
@@ -150,6 +152,7 @@ impl<'a, D: Disk> Transaction<'a, D> {
             entered: None,
             volume_changes: BTreeMap::new(),
             sealed: false,
+            unread: None,
             cipher: None,
             quarantine: Vec::new(),
             fresh: Vec::new(),
@@ -601,9 +604,13 @@ impl<'a, D: Disk> Transaction<'a, D> {
 
     /// Reads from the disk, counting what it does not answer (DashOS, `FileSystem::unanswered`).
     unsafe fn disk_read(&mut self, block: u64, buf: &mut [u8]) -> Result<usize> {
+        let count = (buf.len() as u64).div_ceil(crate::BLOCK_SIZE);
+        if self.fs.is_bad(block, count) {
+            return Err(Error::new(EIO));
+        }
         let read = unsafe { self.fs.disk.read_at(block, buf) };
         if !matches!(read, Ok(n) if n == buf.len()) {
-            self.fs.unanswered += 1;
+            self.fs.not_answered(block, count);
         }
         read
     }
@@ -2343,6 +2350,10 @@ impl<'a, D: Disk> Transaction<'a, D> {
         mut offset: u64,
         buf: &mut [u8],
     ) -> Result<usize> {
+        // DashOS: the sectors given up are not read.
+        if node.data().flags().contains(NodeFlags::BAD_SECTORS) {
+            return Err(Error::new(EIO));
+        }
         let node_size = node.data().size();
 
         // Try reading from inline data

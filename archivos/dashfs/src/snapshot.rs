@@ -474,6 +474,18 @@ impl<D: Disk> Transaction<'_, D> {
         self.tree_list_blocks(unsafe { root.cast() }, 3, take)
     }
 
+    /// `read_block` for `tree_blocks`: with `unread`, what cannot be read is counted there and the walk goes on.
+    fn walk_block<T: BlockTrait + ops::DerefMut<Target = [u8]>>(&mut self, ptr: BlockPtr<T>) -> Result<Option<BlockData<T>>> {
+        match (self.read_block(ptr), &mut self.unread) {
+            (Ok(block), _) => Ok(Some(block)),
+            (Err(_), Some(unread)) => {
+                *unread += 1;
+                Ok(None)
+            }
+            (Err(err), None) => Err(err),
+        }
+    }
+
     fn tree_list_blocks(
         &mut self,
         ptr: BlockPtr<TreeList<BlockRaw>>,
@@ -483,13 +495,14 @@ impl<D: Disk> Transaction<'_, D> {
         if ptr.is_null() || !take(ptr.addr()) {
             return Ok(());
         }
-        let list = self.read_block(ptr)?;
+        let Some(list) = self.walk_block(ptr)? else { return Ok(()) };
         for child in list.data().ptrs.iter() {
             if level > 0 {
                 self.tree_list_blocks(unsafe { child.cast() }, level - 1, take)?;
             } else if !child.is_null() && take(child.addr()) {
-                let node = self.read_block::<Node>(unsafe { child.cast() })?;
-                self.node_blocks(node.data(), take)?;
+                if let Some(node) = self.walk_block::<Node>(unsafe { child.cast() })? {
+                    self.node_blocks(node.data(), take)?;
+                }
             }
         }
         Ok(())
@@ -536,7 +549,7 @@ impl<D: Disk> Transaction<'_, D> {
         if ptr.is_null() || !take(ptr.addr()) {
             return Ok(());
         }
-        let list = self.read_block(ptr)?;
+        let Some(list) = self.walk_block(ptr)? else { return Ok(()) };
         for child in list.data().ptrs.iter().filter(|p| !p.is_null()) {
             if depth == 1 {
                 take(child.addr());
@@ -557,7 +570,7 @@ impl<D: Disk> Transaction<'_, D> {
         if ptr.is_null() || !take(ptr.addr()) || levels == 0 {
             return Ok(());
         }
-        let block = self.read_block(ptr)?;
+        let Some(block) = self.walk_block(ptr)? else { return Ok(()) };
         for child in block.data().ptrs.iter().filter(|p| !p.is_null()) {
             self.index_blocks(unsafe { child.ptr.cast() }, levels - 1, take)?;
         }

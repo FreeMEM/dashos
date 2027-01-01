@@ -646,7 +646,7 @@ too many words: {} (a value with spaces goes in quotes)
 MSG_339 (339//)
 [options] [ACTIONS...]
 MSG_340 (340//)
-Asks an administrator to confirm a batch of actions (check, \"kill <process>\", log), in the system window.
+Asks an administrator to confirm a batch of actions (check, repair-plan, \"repair <plan>\", \"kill <process>\", log), in the system window.
 MSG_341 (341//)
 also the actions of FILE, one per line
 MSG_342 (342//)
@@ -1717,3 +1717,39 @@ MSG_2179 (2179//)
 Linux programs are installed for everyone in the Linux box: it asks for an administrator password.
 MSG_2180 (2180//)
 In the repositories: {}. Installed: {}, and {} in the Linux box. Upgrades: {}.
+MSG_2181 (2181//)
+Look for sectors the disk cannot read, and say what would be lost by repairing (nothing is changed)
+MSG_2182 (2182//)
+Repair the disk, with the plan {} (what the plan says is lost for good)
+MSG_2183 (2183//)
+Sectors the disk cannot read: {}
+MSG_2184 (2184//)
+Files and drawers that lose their place and go to the drawer \"Perdidos\": {}
+MSG_2185 (2185//)
+This cannot be repaired: {}
+MSG_2186 (2186//)
+Lost: {}
+MSG_2187 (2187//)
+Lost, the names of what is in {}
+MSG_2188 (2188//)
+Lost, a part of {}
+MSG_2189 (2189//)
+Lost, the comment and the attributes of {}
+MSG_2190 (2190//)
+Lost: all the snapshots
+MSG_2191 (2191//)
+Lost: the snapshot {}
+MSG_2192 (2192//)
+Lost: files whose names cannot be read either
+MSG_2193 (2193//)
+And {} more.
+MSG_2194 (2194//)
+{}: done, the disk is well
+MSG_2195 (2195//)
+{}: done, but {} problems are left: the disk is still read-only
+MSG_2196 (2196//)
+Nothing has been changed. To repair and lose that: {}
+MSG_2197 (2197//)
+The disk can be written again. Restart the computer, so that every program starts with it repaired.
+MSG_2198 (2198//)
+that is not the plan any more, ask for another with repair-plan

@@ -64,6 +64,7 @@ mod attributes;
 mod block;
 mod casefold;
 mod casefold_data;
+pub mod bad;
 pub mod check;
 #[cfg(feature = "std")]
 mod clone;
@@ -99,6 +100,8 @@ mod tests_casefold;
 mod tests_check;
 #[cfg(all(test, feature = "std"))]
 mod tests_disk_fails;
+#[cfg(all(test, feature = "std"))]
+mod tests_bad;
 #[cfg(all(feature = "std", test))]
 mod tests_snapshot;
 #[cfg(test)]

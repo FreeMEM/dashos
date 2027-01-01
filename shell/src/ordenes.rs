@@ -58,7 +58,7 @@ const NADA: Texto = op::sin_traducir("");
 pub const ADMINISTRAR: Tabla = Tabla {
     orden: "admin",
     uso: op::tr(339, "[options] [ACTIONS...]"),
-    resumen: op::tr(340, "Asks an administrator to confirm a batch of actions (check, \"kill <process>\", log), in the system window."),
+    resumen: op::tr(340, "Asks an administrator to confirm a batch of actions (check, repair-plan, \"repair <plan>\", \"kill <process>\", log), in the system window."),
     subordenes: &[],
     opciones: &[con('f', "file", "FILE", op::tr(341, "also the actions of FILE, one per line"))],
 };

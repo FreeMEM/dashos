@@ -47,6 +47,10 @@ fn clone_at<D: Disk, E: Disk, F: FnMut(u64)>(
         };
         let node_ptr_old = entry.node_ptr();
         let node_old = tx_old.read_tree(node_ptr_old)?;
+        // DashOS: the sectors given up are those of the old disk.
+        if node_old.data().flags().contains(NodeFlags::BAD_SECTORS) {
+            continue;
+        }
 
         //TODO: this slows down the clone, but Redox has issues without this (Linux is fine)
         if tx.write_cache.len() > 64 {
