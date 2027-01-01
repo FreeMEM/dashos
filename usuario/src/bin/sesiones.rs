@@ -188,6 +188,8 @@ const CAMINO_PERMISOS: &[u8] = b"State/Services/sesiones/permisos";
 /// Permisos concedidos por el usuario, a la vez, y preguntas sin contestar.
 const MAX_CONCEDIDOS: usize = 32;
 const MAX_PREGUNTAS: usize = 8;
+/// Los "no" que se recuerdan (qué programa abierto y qué servicio): se pisa el más viejo.
+const MAX_NEGADOS: usize = 64;
 /// Llaves repartidas que se pueden revocar, a la vez.
 const MAX_DADAS: usize = 64;
 /// Dónde ve su ventana del servicio de archivos, y dónde copia un programa que lanza.
@@ -2739,6 +2741,11 @@ fn principal() -> u64 {
     // respuesta del programa, su marca, su nombre y el servicio) y por dónde se le pregunta.
     let mut concedidos: [Option<Concedido>; MAX_CONCEDIDOS] = [None; MAX_CONCEDIDOS];
     let mut preguntas: [Option<(u32, u32, u64, [u8; 16], usize, u64)>; MAX_PREGUNTAS] = [None; MAX_PREGUNTAS];
+    // A qué programa abierto (su marca) se le dijo que no a qué servicio, o nadie contestó: no se vuelve a preguntar hasta
+    // que se abra otra vez, como en la guardia de ficheros de la caja Amiga. WordCraft volvía a pedir la red tras cada
+    // "no" y la pregunta no se iba nunca. Lo que se conceda luego en el centro o con `Permission` vale en el acto.
+    let mut negados: [Option<(u64, usize)>; MAX_NEGADOS] = [None; MAX_NEGADOS];
+    let mut negado = 0;
     // S28: el nombre del permiso sin llave de cada pregunta pendiente (en su mismo hueco).
     let mut pregunta_permiso = [[0u8; 16]; MAX_PREGUNTAS];
     // A15: la comprobación pedida al comprobador que aún no ha contestado: a quién contestar, qué programa la pidió,
@@ -3016,6 +3023,9 @@ fn principal() -> u64 {
                 registro.uid = f.uid;
                 if u64_en(0) == 2 {
                     registro.apuntar(R_FALLO, 2, &f.nombre, b"");
+                }
+                for x in negados.iter_mut().filter(|x| x.is_some_and(|x| x.0 == f.marca)) {
+                    *x = None;
                 }
                 // S6, S36: y si leía todo el registro, ya no.
                 for x in lee_todo.iter_mut().filter(|x| **x == f.marca) {
@@ -3906,6 +3916,8 @@ fn principal() -> u64 {
                             registro.apuntar_por(R_SERVICIO, PROTEGIDO, &programa, pedido.as_bytes(), "su sesión está detrás: no se pregunta");
                             PROTEGIDO
                         }
+                        // Ya se le dijo que no desde que se abrió: no se pregunta más (está en el registro una vez).
+                        (SERVICIO, Some(s)) if negados.contains(&Some((marca, s))) => PROTEGIDO,
                         // Sin permiso: si `guardian` atiende preguntas, se le pregunta al usuario y la respuesta
                         // espera (sin parar a los demás).
                         // Si ya se le está preguntando lo mismo (otra copia del programa), espera esa respuesta.
@@ -4725,6 +4737,8 @@ fn principal() -> u64 {
                             dar_servicio(&mut dadas, s, de, &programa, &siguen)
                         } else {
                             registro.apuntar_por(R_SERVICIO, PROTEGIDO, &programa, REPARTE[s].0.as_bytes(), motivo);
+                            negados[negado % MAX_NEGADOS] = Some((de, s));
+                            negado += 1;
                             (PROTEGIDO, None)
                         };
                         println!("  [sesiones] {} pide {}: el usuario dice {} ({})", nombre(&programa), REPARTE[s].0, if si { "sí" } else { "no" }, estado);

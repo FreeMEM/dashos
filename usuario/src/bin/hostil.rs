@@ -1060,6 +1060,18 @@ fn sesiones(memoria: u32) -> bool {
     if servicio != s::PROTEGIDO || k != 0 {
         println!("  [hostil] sesiones: la llave de eco sin permiso da {} con {} llaves (tenía que dar -2 y ninguna)", servicio, k);
     }
+    // Y otra vez: el "no" vale mientras siga abierto, así que contesta sin volver a preguntar al usuario (que tarda más de
+    // un segundo: lo que la pregunta tiene que llevar a la vista).
+    let (lectura, suyo) = dashos::canal_crear();
+    let otra_vez = if escribir(SESIONES, &p[..15], &[suyo]) && dashos::canal_leer_plazo(lectura, &mut r4, &mut llave, 900_000).0 == 4 {
+        i32::from_le_bytes(r4)
+    } else {
+        i32::MIN
+    };
+    dashos::cerrar(lectura);
+    if otra_vez != s::PROTEGIDO {
+        println!("  [hostil] sesiones: pedir eco otra vez tras el no da {} (tenía que dar -2 sin preguntar)", otra_vez);
+    }
     // U4: retirar a otro un permiso, sin ser `guardian`.
     let mut p = [0u8; 19];
     p[0..4].copy_from_slice(&s::RETIRAR.to_le_bytes());

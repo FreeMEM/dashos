@@ -1221,6 +1221,8 @@ DashOS en marcha con 4 núcleos.
 ~│   [pide] Home: crea 0 y borra 0 en el volumen de Carla: bien
 ~│   [entrada] lanzar como Carla (entró) 0, como Ana (no entró) -2, salir después 0: bien
 ~│   [sesiones] hostil pide eco: el usuario dice no (-2)
+# R7: pedido otra vez, el "no" vale mientras siga abierto: no se pregunta más.
+~│   [sesiones] hostil pide eco: -2
 ~│   [selector] el registro de sesiones: abrirlo -12, listar su cajón -12: bien
 ~│   [selector] raíz de solo lectura: por ella no crea, ni escribe lo que abre, ni borra, ni la cierra: bien
 # U5: el selector cede la lectura de un fichero; con esa asa se lee y nada más.
