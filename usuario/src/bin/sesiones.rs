@@ -86,8 +86,9 @@ const CEDEN_RAICES: &[&str] = &["workbench", "explorador"];
 /// de la caja Amiga, de `Home:Amiga/ROM`, los temas de iconos, de `Home:Icons`, y los fondos) y el fondo de escritorio
 /// (los fondos de `Home:Wallpapers`).
 /// Todo es una caja, tarea 4: también la caja Linux, para las carpetas que se comparten con ella (como en ChromeOS:
-/// el invitado solo ve las de `Home:Prefs/Linux/compartidas`).
-const RECIBEN_HOME: &[&str] = &["workbench", "explorador", "centro", "fondo", "caja-linux", "wallpapers"];
+/// el invitado solo ve las de `Home:Prefs/Linux/compartidas`). Y el selector de ficheros, que empieza ahí: los programas
+/// solo reciben lo que la persona elija.
+const RECIBEN_HOME: &[&str] = &["workbench", "explorador", "centro", "fondo", "caja-linux", "wallpapers", "selector"];
 /// Idiomas (paso 4): programas de `inicio` que nacen con el disco en la raíz 1, solo para leer (`RAICES_DE_MAS` de
 /// `inicio`), y a los que `sesiones` pone en la 3, también solo para leer, el `RAM:` de la sesión de su usuario cuando
 /// entra (`ram_entrar`): su tabla de nombres trae `SYS:` y `RAM:`, y por ellos leen `LOCALE:` y `ENV:`.
