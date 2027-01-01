@@ -481,6 +481,12 @@ DashOS en marcha con 4 núcleos.
 ~│   [avisos] en marcha: historial de 50, 8 por programa, 10 por minuto
 ~│   [avisos] la barra se suscribe:
 ~│   [barra] avisos: suscrita;
+# Con el servicio parado (aquí, uno de mentira, a propósito) la barra no se queda colgada y lo vuelve a intentar; y con la cola
+# del servicio de verdad llena, se apunta igual (docs/bitacoras/cola-llena.md).
+~│   [barra] avisos con el servicio parado: bien (esperó sitio
+~│   [barra] sin servicio de avisos (
+~); lo volverá a intentar
+~│   [barra] avisos con la cola llena: bien (apuntada: sí, contestados 20 de 20
 # Un programa cualquiera con la llave: avisa con su nombre de verdad (aunque mande una entrada de directorio o un
 # AVISO_PERSONA falsos o diga ser guardian), los mensajes mal hechos se rechazan, los bytes raros se limpian, y al
 # inundar topa con su ritmo. El servicio sigue.
