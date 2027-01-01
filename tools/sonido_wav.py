@@ -123,6 +123,15 @@ def comprobar(ruta):
         fallos.append("el tono de 1 kHz no acaba antes que el de 600 Hz: el programa muerto sigue sonando")
     if len(juntos) < 12:
         fallos.append(f"los dos tonos suenan juntos solo {len(juntos)} ventanas")
+    # El principio del tono de 600 Hz, en trozos de 5 ms: con su volumen desde la primera muestra (docs/bitacoras/sonido-volumen.md). Solo
+    # donde el de 1 kHz está quieto: si empieza a mitad de un trozo, ensucia la medida del otro.
+    c = ritmo // 200
+    for t in por_arranque:
+        for i in range(max(t[0] - 2, 0) * v, (t[0] + 2) * v, c // 4):
+            a, b = nivel(izq[i : i + c], 1000, ritmo), nivel(izq[i : i + c], 600, ritmo)
+            if b > 0.23 and (a < 0.01 or abs(a - 0.25) < 0.01):
+                fallos.append(f"el tono de 600 Hz empieza a {b:.2f}, no a 0,2: su volumen llega tarde (cuadro {i})")
+                break
     for nombre, lista in (("1 kHz", con_a), ("600 Hz", con_b)):
         if lista and lista[-1] - lista[0] + 1 != len(lista):
             fallos.append(f"el tono de {nombre} tiene huecos: ventanas {lista}")

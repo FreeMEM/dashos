@@ -125,6 +125,27 @@ fn cambiar_de_salida_sin_chasquido() {
     assert_eq!(g.conexiones(), vec![(f, s2)]);
 }
 
+/// Un flujo nuevo con su volumen puesto suena con él desde la primera muestra; sin `volumen_ya`, empieza más alto y baja en rampa.
+#[test]
+fn el_volumen_de_un_flujo_nuevo_vale_desde_la_primera_muestra() {
+    let empieza = |ya: bool| {
+        let mut g = Grafo::nuevo(FS, 256);
+        let f = g.flujo("a", 1, mono16(FS)).unwrap();
+        let s = g.salida("altavoces", 256).unwrap();
+        g.conectar(f, s).unwrap();
+        // La rampa de la conexión, fuera de la medida: un cuanto sin nada que sonar.
+        oir(&mut g, s, 256);
+        g.volumen(f, 0.5, 0.5).unwrap();
+        if ya {
+            g.volumen_ya(f).unwrap();
+        }
+        g.escribir(f, &constante(0.4, 1024));
+        pico(&oir(&mut g, s, 512))
+    };
+    assert!((empieza(true) - 0.2).abs() < 0.001, "{}", empieza(true));
+    assert!(empieza(false) > 0.35, "{}", empieza(false));
+}
+
 /// El silencio y el volumen van en rampa; el medidor ve el volumen.
 #[test]
 fn volumen_silencio_y_medidor() {
