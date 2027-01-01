@@ -55,7 +55,7 @@ pub use dispositivos::io;
 use estructuras::*;
 pub use memoria::{Memoria, MemoriaVec};
 pub use registros::Registros;
-pub use tareas::Espera;
+pub use tareas::{Cambio, Espera};
 pub use cambio::{Contexto, Modo};
 
 /// Lo que puede salir mal en una llamada. Ninguno tumba la caja: se apunta como aviso y la función devuelve lo que

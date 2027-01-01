@@ -437,6 +437,16 @@ path = "src/bin/graficos_cliente.rs"
 test = false
 
 [[bin]]
+name = "lineas-a"
+path = "src/bin/lineas_a.rs"
+test = false
+
+[[bin]]
+name = "lineas-b"
+path = "src/bin/lineas_b.rs"
+test = false
+
+[[bin]]
 name = "cola-llena"
 path = "src/bin/cola_llena.rs"
 test = false

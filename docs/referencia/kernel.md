@@ -174,7 +174,7 @@ llamada devuelve `E_ARGUMENTO` y el kernel sigue.
 
 | n | Llamada | Argumentos | Devuelve |
 |---|---|---|---|
-| 1 | `escribir` | `x0` texto, `x1` longitud | Bytes tomados: como mucho 256; hay que repetir con el resto |
+| 1 | `escribir` | `x0` texto, `x1` longitud | Bytes tomados: como mucho 1024 (256 hasta que la consola toma el registro); hay que repetir con el resto. Lo de una llamada sale seguido: una línea de hasta 1024 bytes, mandada de una vez, no se parte con la de otro programa |
 | 2 | `salir` | `x0` código | No vuelve |
 | 3 | `canal_crear` | — | `x0` y `x1`: las llaves de los dos extremos |
 | 4 | `canal_escribir` | `x0` llave, `x1` datos, `x2` longitud, `x3` tabla de llaves, `x4` cuántas | 0 |
@@ -545,7 +545,7 @@ llamada devuelve `E_ARGUMENTO` y el kernel sigue.
 ### Topes de trabajo
 
 Una llamada corre entera sin que el kernel se interrumpa, así que cada una tiene un tope (desde C35):
-`memoria_crear` pide como mucho 16 MB (con puntos de corte cada 256 KB), `memoria_paginas` pone o suelta como mucho 256 páginas (1 MB) y `escribir` toma como mucho 256 bytes. Para más, se llama varias veces.
+`memoria_crear` pide como mucho 16 MB (con puntos de corte cada 256 KB), `memoria_paginas` pone o suelta como mucho 256 páginas (1 MB) y `escribir` toma como mucho 1024 bytes. Para más, se llama varias veces.
 
 ### Límites
 

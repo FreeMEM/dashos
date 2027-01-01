@@ -148,6 +148,8 @@ uint32_t caja_avisos(void);
 int caja_compositor_sigue(void);
 /* Pone el tc_TrapCode por defecto (ExecBase->TaskTrapCode y el de las tareas nuevas). */
 void caja_poner_trampa(uint32_t defecto);
+/* Dice en ExecBase cuál es la pila del sistema (SysStkLower y SysStkUpper). Antes de caja_poner_trampa. */
+void caja_poner_pila_sistema(uint32_t bajo, uint32_t alto);
 /* Las llamadas anidadas de la última tarea (hechas y no hechas) y sus excepciones de tarea entregadas. */
 /* Los procesos nuevos, sin consola (pr_CIS y pr_COS a 0, como desde el Workbench) o con ella. */
 void caja_sin_consola(int si);
@@ -179,8 +181,10 @@ void caja_cuentas_tareas(uint32_t *cambios, uint32_t *acabadas, uint32_t *aparca
 
 /* --- Lo que la caja (caja.c) da a Rust --- */
 /* Ejecuta código 68k desde una función nativa (una llamada anidada): desde `pc`, con los registros r[0..7] = D0-D7
-   y r[8..15] = A0-A7, hasta que vuelve con su RTS. Con `usuario`, en el modo de usuario y en su pila (como exec con
-   tc_ExceptCode); si no, en el modo y la pila de quien llama. Deja en r los registros al volver. */
+   y r[8..15] = A0-A7, hasta que vuelve con su RTS. `usuario`: 0, en el modo y la pila de quien llama; 1, en el modo de
+   usuario y en su pila (como exec con tc_ExceptCode); 2, en modo supervisor y su pila, hasta un RTE (Supervisor); 3, en
+   modo supervisor y su pila, con las interrupciones cerradas, hasta un RTS (tc_Switch y tc_Launch). Deja en r los
+   registros al volver. */
 int caja_ejecutar_68k(uint32_t pc, uint32_t *r, int usuario);
 #define ANIDADA_BIEN     0
 #define ANIDADA_ACABADO  1   /* el programa acabó dentro (o se cortó): hay que deshacer todo */

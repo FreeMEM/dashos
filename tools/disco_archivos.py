@@ -1600,6 +1600,14 @@ with tempfile.TemporaryDirectory() as t:
     if amigaos:
         import shutil
         shutil.copytree(os.path.expanduser(amigaos), os.path.join(raiz, "Amiga", "AmigaOS"))
+        # Los nombres que escribió un Amiga (o FS-UAE) van en Latin-1 (Catalogs/español): DashFS los quiere en UTF-8, que
+        # es como los da la caja a sus programas. Sin esto, el disco no se hacía.
+        for d, cajones, ficheros in os.walk(os.fsencode(os.path.join(raiz, "Amiga", "AmigaOS")), topdown=False):
+            for n in cajones + ficheros:
+                try:
+                    n.decode()
+                except UnicodeDecodeError:
+                    os.rename(os.path.join(d, n), os.path.join(d, n.decode("latin-1").encode()))
         # S43: la copia es de todos y nadie la escribe: todo se puede leer (y entrar en los cajones, y ejecutar lo que su
         # dueño ejecutaba), aunque el original fuera solo de su dueño (iconos 600, cajones 766). Si no, la barra, que no
         # es Ana, no ve sus iconos.

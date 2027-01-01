@@ -26,6 +26,8 @@ prog_\nombre\()_fin:
         programa glotona, "pruebas68k/glotona.exe"
         programa memh, "pruebas68k/memh.exe"
         programa procesos, "pruebas68k/procesos.exe"
+        programa ganchos, "pruebas68k/ganchos.exe"
+        programa fpu040, "pruebas68k/fpu040.exe"
         programa ils, "pruebas68k/ils.exe"
         programa dtprueba, "pruebas68k/dtprueba.exe"
         programa cgx, "pruebas68k/cgx.exe"

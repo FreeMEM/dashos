@@ -300,10 +300,12 @@ static volatile int cortadas;
    su nivel acaba por el vector 31; ninguna llamada nativa más se ejecuta entretanto. */
 #define MAX_ANIDADO 16
 static volatile int anidado;                  /* niveles abiertos */
-static uint32_t dueno_nivel[MAX_ANIDADO + 1];  /* la tarea 68k que abrió cada nivel */
+/* (Uno más: el del gancho de un cambio de tarea, que no puede quedarse sin sitio. Dentro no se cambia de tarea, así que
+   no hay dos a la vez.) */
+static uint32_t dueno_nivel[MAX_ANIDADO + 2];  /* la tarea 68k que abrió cada nivel */
 static volatile int turnos_activos;           /* hay varias tareas: el reloj mira el turno (más abajo) */
-static volatile int vuelto[MAX_ANIDADO + 1];  /* 1: volvió a su VUELTA; 2: volvió con la pila más arriba (rota) */
-static uint32_t a7_esperado[MAX_ANIDADO + 1];
+static volatile int vuelto[MAX_ANIDADO + 2];  /* 1: volvió a su VUELTA; 2: volvió con la pila más arriba (rota) */
+static uint32_t a7_esperado[MAX_ANIDADO + 2];
 static volatile int programa_acabado;         /* acabó dentro de un nivel: se deshacen todos */
 static volatile uint32_t fin_marca, fin_d0;   /* cómo acabó (MARCA y D0 de ese momento) */
 static volatile int pilas_raras;
@@ -416,18 +418,23 @@ void caja_nativa(motor_regs *regs, uint32_t index)
 int caja_ejecutar_68k(uint32_t pc, uint32_t *r, int usuario)
 {
     if (programa_acabado) return ANIDADA_ACABADO;
-    if (anidado >= MAX_ANIDADO) return ANIDADA_TOPE;
+    if (anidado >= MAX_ANIDADO + (usuario == 3)) return ANIDADA_TOPE;
     uint32_t sr = motor_sr(), usp, isp, msp;
     motor_pilas(&usp, &isp, &msp);
     uint32_t a7 = r[15];
     /* usuario: 1, en modo de usuario y su pila; 2 (Supervisor de exec), en modo supervisor y su pila, hasta un RTE:
        la vuelta va en un marco de excepción de formato 0 (SR, PC y la palabra de formato), con el SR de supervisor
-       que tenga, para que el RTE siga en modo supervisor hasta la vuelta. */
+       que tenga, para que el RTE siga en modo supervisor hasta la vuelta. 3 (tc_Switch y tc_Launch): en modo supervisor
+       y su pila, con las interrupciones cerradas, hasta un RTS. */
     int super = usuario == 2;
     if (usuario == 1 && (sr & SR_S)) { a7 = usp; sr &= ~(SR_S | SR_M); }
     if (super) {
         if (!(sr & SR_S)) a7 = isp;
         sr = (sr | SR_S) & ~SR_M;
+    }
+    if (usuario == 3) {
+        if (!(sr & SR_S)) a7 = isp;
+        sr = (sr | SR_S | 0x0700) & ~SR_M;
     }
     uint32_t marco = super ? 8 : 4;
     a7 = (a7 - marco) & ~1u;
@@ -504,7 +511,7 @@ int caja_modo_usuario(void) { return !(motor_sr() & SR_S); }
    del hilo). */
 int caja_tiene_nivel(uint32_t t)
 {
-    for (int i = 1; i <= anidado && i <= MAX_ANIDADO; i++)
+    for (int i = 1; i <= anidado && i <= MAX_ANIDADO + 1; i++)
         if (dueno_nivel[i] == t) return 1;
     return 0;
 }
@@ -533,6 +540,8 @@ extern const uint8_t prog_capa[], prog_capa_fin[];
 extern const uint8_t prog_glotona[], prog_glotona_fin[];
 extern const uint8_t prog_memh[], prog_memh_fin[];
 extern const uint8_t prog_procesos[], prog_procesos_fin[];
+extern const uint8_t prog_ganchos[], prog_ganchos_fin[];
+extern const uint8_t prog_fpu040[], prog_fpu040_fin[];
 extern const uint8_t prog_ils[], prog_ils_fin[];
 extern const uint8_t prog_dtprueba[], prog_dtprueba_fin[];
 extern const uint8_t prog_servidor[], prog_servidor_fin[];
@@ -1207,6 +1216,7 @@ int caja_main(void)
     }
     super_tope = super + SUPER_LEN;
     pon32(SUPER_BAJO, super + 512);
+    caja_poner_pila_sistema(super, (uint32_t)super_tope);
     caja_poner_trampa((uint32_t)TRAMPA_DEFECTO);
     r0 = plat_pagina0_poner(p0);
     /* La caja la lee (EL0 puede leerla); otra vez, o en el resto de los primeros 64 KB, el kernel no deja. */
@@ -1745,6 +1755,19 @@ int caja_main(void)
                 di("procesos: medida: %u cambios de tarea en %u ms, %u ns por cambio (con su Wait y su Signal)\n", cambios,
                    (uint32_t)((t1 - t0) / 1000), (uint32_t)((t1 - t0) * 1000 / cambios));
             if (aparcadas >> 16) di("procesos: %u turnos quitados por el reloj\n", aparcadas >> 16);
+        }
+        /* 11b. Los ganchos del cambio de tarea (tc_Switch y tc_Launch) y lo que un 68040 deja al software de su FPU
+           (Tachyon, 2026-12-28): las dos pruebas del oráculo, que acaban con 0 si todo fue como en el Amiga. */
+        static const struct { const char *nombre; const uint8_t *desde, *hasta; } cambio[] = {
+            { "ganchos", prog_ganchos, prog_ganchos_fin }, { "fpu040", prog_fpu040, prog_fpu040_fin },
+        };
+        for (unsigned i = 0; i < sizeof(cambio) / sizeof(cambio[0]); i++) {
+            v = ejecuta_hunk(cambio[i].nombre, cambio[i].desde, (size_t)(cambio[i].hasta - cambio[i].desde), execbase, &d0,
+                             &llamadas, &sobras);
+            bien = v == -1 && d0 == 0 && caja_avisos() == 0 && sobras == 0 && caja_bloques(0) == sistema && anidado == 0;
+            di("%s acabó por el vector %d (D0 %d), %u avisos, %u bloques sin soltar: %s\n", cambio[i].nombre, v, (int)d0,
+               caja_avisos(), sobras, bien ? "bien" : "MAL");
+            if (!bien) { motor_volcar(); fallos++; }
         }
 
 #if CAJA_INTERACTIVA

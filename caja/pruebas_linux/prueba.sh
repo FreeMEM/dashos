@@ -5,6 +5,9 @@
 cd "$(dirname "$0")" || exit 1
 AQUI=$(pwd)
 fallos=0
+# Sin el escritorio de quien la lanza: con su distribución de teclado (una española), cx.exe daba otra cosa. Las que
+# abren ventanas llevan su compositor de mentira.
+unset WAYLAND_DISPLAY
 
 comprueba() {   # nombre, código esperado, salida, código, texto que tiene que salir
     if [ "$4" = "$2" ] && printf '%s\n' "$3" | grep -qF -- "$5"; then
@@ -47,7 +50,7 @@ prueba() {   # cómo lanzar la caja
     mkdir -p "$t/sys/Libs" && cp "$AQUI/../pruebas68k/manual.library" "$t/sys/Libs/"
     # sistema.exe y guion.exe lanzan eco.exe del cajón de la prueba.
     cp "$AQUI/../pruebas68k/eco.exe" "$t/"
-    for p in dosasl patron formato supervisor icono dos2 imagen ramlib2 dos3 cx fuente2 notify escala sistema clase guion notas enlace paquete cx2 dos4; do
+    for p in dosasl patron formato supervisor icono dos2 imagen ramlib2 dos3 cx fuente2 notify escala sistema clase guion notas enlace paquete cx2 dos4 ganchos fpu040; do
         s=$(cd "$t" && CAJA_AMIGA_PROTEGER=no CAJA_AMIGA_SYS="$t/sys" "$@" "$AQUI/../pruebas68k/$p.exe" 2>&1); r=$?
         if [ $r = 0 ] && [ "$s" = "$(cat "$AQUI/$p.esperado")" ]; then echo "  BIEN $p.exe: como el oráculo"
         else echo "  MAL  $p.exe (código $r): no es como el oráculo"; printf '%s\n' "$s" | diff "$AQUI/$p.esperado" - | sed 's/^/      /'
@@ -159,9 +162,11 @@ case "$(uname -m)" in
     aarch64) X86="qemu-x86_64" ; A64="" ;;
     *) X86="qemu-x86_64" ; A64="qemu-aarch64" ;;
 esac
-[ -x ../build-linux-x86/caja-amiga ] && prueba $X86 "$AQUI/../build-linux-x86/caja-amiga"
-[ -x ../build-linux/caja-amiga ] && prueba $A64 "$AQUI/../build-linux/caja-amiga"
+# SOLO=x86, SOLO=arm o SOLO=maquina: una de las tres partes (para lanzarlas a la vez).
+toca() { [ -z "${SOLO:-}" ] || [ "$SOLO" = "$1" ]; }
+toca x86 && [ -x ../build-linux-x86/caja-amiga ] && prueba $X86 "$AQUI/../build-linux-x86/caja-amiga"
+toca arm && [ -x ../build-linux/caja-amiga ] && prueba $A64 "$AQUI/../build-linux/caja-amiga"
 # M1: la máquina entera, solo en la de x86-64 (maquina.sh).
-[ -x ../build-linux-x86/caja-amiga ] && { sh "$AQUI/maquina.sh" $X86 "$AQUI/../build-linux-x86/caja-amiga"; fallos=$((fallos + $?)); }
+toca maquina && [ -x ../build-linux-x86/caja-amiga ] && { sh "$AQUI/maquina.sh" $X86 "$AQUI/../build-linux-x86/caja-amiga"; fallos=$((fallos + $?)); }
 echo "fallos: $fallos"
 exit $fallos
