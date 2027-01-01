@@ -1237,6 +1237,24 @@ mod ventanas {
         mandar(&mut escena, &mut fondo, 9, &e);
         let danos = escena.componer(&mut pantalla, 16, 16, 16, 0, &mut |_, _, _| {});
         assert_eq!(danos, vec![Rect { x: 2, y: 3, w: 4, h: 5 }], "la capa entera en cada commit");
+        // Lo dañado, recortado a la superficie (Mesa daña con números enormes): en una capa que no ocupa la pantalla, el
+        // resto no se compone.
+        {
+            let mut escena = Escena::new(Mem::default(), 0);
+            let mut pantalla = vec![0u32; 64 * 64];
+            let mut a = Conexion::new();
+            abrir(&mut escena, &mut a, 1, 70);
+            escena.componer(&mut pantalla, 64, 64, 64, 0, &mut |_, _, _| {});
+            let mut e = Escritor::new();
+            e.empezar(7, wl_surface::req::DAMAGE_BUFFER).int(0).int(0).int(i32::MAX).int(i32::MAX).fin();
+            e.empezar(7, wl_surface::req::DAMAGE).int(-5).int(-5).int(3).int(3).fin();
+            e.empezar(7, wl_surface::req::COMMIT).fin();
+            mandar(&mut escena, &mut a, 1, &e);
+            let danos = escena.componer(&mut pantalla, 64, 64, 64, 0, &mut |_, _, _| {});
+            let (_, b) = escena.clientes[&1].shm.pixeles(6).unwrap();
+            assert_eq!(danos.len(), 1, "{danos:?}");
+            assert_eq!((danos[0].w, danos[0].h), (b.ancho as i32, b.alto as i32), "más que la superficie");
+        }
         // La pantalla apagada (Blanker): tampoco; al encenderse, sí.
         escena.cx.oscuro = true;
         pedir(&mut escena, &mut fondo, 102);

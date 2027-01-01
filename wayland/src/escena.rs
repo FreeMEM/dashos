@@ -1732,7 +1732,10 @@ impl<M: Memorias> Escena<M> {
         }
         let s = yo.superficies.get_mut(&id).unwrap();
         s.alfa.set(None);
-        s.danos.extend(p.danos);
+        // Lo que cae fuera de la superficie no cuenta: Mesa daña "todo" con números enormes, y se componía y se copiaba
+        // la pantalla desde la esquina de la ventana hasta el final en cada cuadro.
+        let medida = s.bufer.and_then(|b| yo.shm.pixeles(b)).map(|(_, b)| Rect { x: 0, y: 0, w: b.ancho as i32, h: b.alto as i32 });
+        s.danos.extend(p.danos.into_iter().map(|d| medida.map_or(d, |m| d.cruce(m))).filter(|d| !d.vacio()));
         // Varios commit antes de componer: también con tope.
         if s.danos.len() > MAX_DANOS {
             let todo = s.danos.drain(..).fold(Rect::default(), cubrir);
