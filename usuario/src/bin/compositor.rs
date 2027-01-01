@@ -488,7 +488,7 @@ fn buzon(m: &mut [u32]) -> Option<u32> {
     }
     // La respuesta vuelve por un canal propio de esta petición: mandamos uno de sus extremos con ella.
     let (mio, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(1, &b[..n], &[suyo]) != 0 {
+    if dashos::canal_pedir(1, &b[..n], &[suyo]) != 0 {
         dashos::cerrar(mio);
         dashos::cerrar(suyo);
         return None;

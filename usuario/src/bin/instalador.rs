@@ -133,7 +133,7 @@ fn pedir(canal: u32, orden: u32, cuantos: u32, primero: u64, off: u32) -> Option
     p[4..8].copy_from_slice(&cuantos.to_le_bytes());
     p[8..16].copy_from_slice(&primero.to_le_bytes());
     p[16..20].copy_from_slice(&off.to_le_bytes());
-    let r = if dashos::canal_escribir(canal, &p, &[vuelta]) == 0 {
+    let r = if dashos::canal_pedir(canal, &p, &[vuelta]) == 0 {
         let mut r = [0u8; 24];
         let mut ll = [0u32; 1];
         let (n, k) = dashos::canal_leer(lectura, &mut r, &mut ll);

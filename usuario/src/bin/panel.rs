@@ -788,7 +788,7 @@ fn conectar_con_el_estado() -> bool {
     let b: Vec<u8> = pedido.iter().flat_map(|w| w.to_le_bytes()).collect();
     let mut resp = [0u8; 16];
     let mut ll = [0u32; 4];
-    let (n, k) = if dashos::canal_escribir(RED, &b, &[escritura]) == 0 {
+    let (n, k) = if dashos::canal_pedir(RED, &b, &[escritura]) == 0 {
         let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut resp, &mut ll, 1_000_000);
         (n, k)
     } else {
@@ -845,7 +845,7 @@ fn pedir_volumen(por_ciento: u32) {
 /// `plazo_us`).
 fn al_centro(pedido: &[u8], respuesta: &mut [u8], plazo_us: u64) -> Option<usize> {
     let (lectura, escritura) = dashos::canal_crear();
-    let n = if dashos::canal_escribir(CENTRO, pedido, &[escritura]) == 0 {
+    let n = if dashos::canal_pedir(CENTRO, pedido, &[escritura]) == 0 {
         dashos::canal_leer_plazo(lectura, respuesta, &mut [], plazo_us).0
     } else {
         -1
@@ -898,7 +898,7 @@ fn no_molestar(poner: Option<(bool, u32)>) -> Option<(bool, u32)> {
     m[8..12].copy_from_slice(&b.to_le_bytes());
     let (lectura, escritura) = dashos::canal_crear();
     let mut r = [0u8; av::CABECERA_LEER + 8];
-    let n = if dashos::canal_escribir(llave, &m, &[escritura]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 300_000).0 } else { -1 };
+    let n = if dashos::canal_pedir(llave, &m, &[escritura]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 300_000).0 } else { -1 };
     dashos::cerrar(lectura);
     let u = |i: usize| u32::from_le_bytes(r[i..i + 4].try_into().unwrap());
     (n == r.len() as i64 && u(0) == 0).then(|| (u(16) != 0, u(20)))
@@ -994,7 +994,7 @@ fn principal() -> u64 {
     };
     if puerta != 0 {
         let (lectura, suyo) = dashos::canal_crear();
-        let r = dashos::canal_escribir(CENTRO, b"cc vigilar", &[suyo, puerta]);
+        let r = dashos::canal_pedir(CENTRO, b"cc vigilar", &[suyo, puerta]);
         dashos::cerrar(lectura);
         println!("  [panel] pide el centro de control al centro: {}", r);
     }
@@ -1342,7 +1342,7 @@ fn principal() -> u64 {
                                 }
                                 "fondos" => {
                                     // Rama `fondos`: la herramienta de fondos (la abre `fondo`, por el centro) y se cierra.
-                                    let r = dashos::canal_escribir(CENTRO, b"abrir fondos", &[]);
+                                    let r = dashos::canal_pedir(CENTRO, b"abrir fondos", &[]);
                                     abierto = false;
                                     cerrar(&mut c, &mut est, false);
                                     println!("  [panel] abre la herramienta de fondos: {}", r);
@@ -1350,7 +1350,7 @@ fn principal() -> u64 {
                                 }
                                 "programas" => {
                                     // Los programas en marcha: el Monitor del sistema de Ajustes; y se cierra.
-                                    let r = dashos::canal_escribir(CENTRO, b"abrir monitor", &[]);
+                                    let r = dashos::canal_pedir(CENTRO, b"abrir monitor", &[]);
                                     abierto = false;
                                     cerrar(&mut c, &mut est, false);
                                     println!("  [panel] abre el Monitor del sistema: {}", r);
@@ -1358,7 +1358,7 @@ fn principal() -> u64 {
                                 }
                                 "ajustes" => {
                                     // Abre Ajustes en el centro de control (sin esperar a que se cierre) y se cierra.
-                                    let r = dashos::canal_escribir(CENTRO, b"abrir panel", &[]);
+                                    let r = dashos::canal_pedir(CENTRO, b"abrir panel", &[]);
                                     abierto = false;
                                     cerrar(&mut c, &mut est, false);
                                     println!("  [panel] abre Ajustes: {}", r);
@@ -1386,7 +1386,7 @@ fn principal() -> u64 {
                         let flujos = flujos_panel(&est);
                         if i == 0 {
                             // La primera (por dónde sale): Ajustes > Sonido.
-                            let r = dashos::canal_escribir(CENTRO, b"abrir sonido", &[]);
+                            let r = dashos::canal_pedir(CENTRO, b"abrir sonido", &[]);
                             println!("  [panel] abre Ajustes > Sonido: {}", r);
                             abierto = false;
                             cerrar(&mut c, &mut est, false);

@@ -2099,7 +2099,7 @@ fn dar_servicio(dadas: &mut [Option<(u64, usize, u32)>], s: usize, marca: u64, p
                 let mut dir = [0u8; 24];
                 dir[..8].copy_from_slice(&marca.to_le_bytes());
                 dir[8..].copy_from_slice(programa);
-                dashos::canal_escribir(llave, &dir, &[]);
+                avisar(llave, &dir);
             }
             (BIEN, Some(r as u32))
         }
@@ -2666,7 +2666,7 @@ fn hilo_memoria(lectura: u64) -> u64 {
         let nivel = u32::from_le_bytes(b[0..4].try_into().unwrap());
         let propia = AVISO_A_SESIONES.load(core::sync::atomic::Ordering::Acquire);
         if propia != 0 {
-            dashos::canal_escribir(propia, &b, &[]);
+            dashos::canal_pedir(propia, &b, &[]);
         }
         let libres = u64::from_le_bytes(b[8..16].try_into().unwrap()) >> 20;
         let total = u64::from_le_bytes(b[16..24].try_into().unwrap()) >> 20;
@@ -2692,12 +2692,28 @@ fn hilo_memoria(lectura: u64) -> u64 {
                 ANTES_DEL_AVISO[i].store(usado, core::sync::atomic::Ordering::Release);
                 println!("  [sesiones] {}: tiene {} KB cobrados; se le pide que suelte", caja.0, usado >> 10);
             }
-            let r = dashos::canal_escribir(canal, &m, &[]);
+            let r = dashos::canal_pedir(canal, &m, &[]);
             if r != 0 {
                 println!("  [sesiones] {}: el aviso no le llega ({})", caja.0, r);
             }
         }
     }
+}
+
+/// Pide a `inicio` la caja Amiga de `uid`. No espera: `inicio` también escribe a `sesiones`, y se podrían esperar los dos. Con su
+/// cola llena queda apuntada en `por_pedir`, para la ronda siguiente.
+fn pedir_caja(canal_inicio: u32, uid: u32, pedida: &mut u32, por_pedir: &mut u32) -> i64 {
+    let mut p = [0u8; 16];
+    p[..4].copy_from_slice(&PEDIR_CAJA.to_le_bytes());
+    p[4..8].copy_from_slice(&uid.to_le_bytes());
+    p[8..12].copy_from_slice(&uid.to_le_bytes());
+    let r = dashos::canal_escribir(canal_inicio, &p, &[]);
+    if r == 0 {
+        *pedida = uid;
+    } else if r == dashos::E_LIMITE {
+        *por_pedir = uid;
+    }
+    r
 }
 
 fn principal() -> u64 {
@@ -2739,6 +2755,8 @@ fn principal() -> u64 {
     // se pidió la última, y el de la que está en marcha por haberla pedido (se cierra cuando sale).
     let mut canal_inicio = 0u32;
     let mut caja_pedida = 0u32;
+    // De quién es la que no cupo pedir a `inicio` (su cola, llena): se le pide otra vez en la ronda.
+    let mut caja_por_pedir = 0u32;
     let mut caja_de = 0u32;
     // Cuándo se relanzó la caja Amiga de alguien que seguía dentro (los del último minuto).
     let mut relanzos_amiga = [0u64; 3];
@@ -2888,6 +2906,11 @@ fn principal() -> u64 {
                 }
                 registro.vaciar_consola(false);
                 ronda_topes(&fichas, &mut topados, &mut registro);
+                let uid = core::mem::take(&mut caja_por_pedir);
+                if uid != 0 && abiertas.contains(&uid) {
+                    let r = pedir_caja(canal_inicio, uid, &mut caja_pedida, &mut caja_por_pedir);
+                    println!("  [sesiones] pide otra vez a inicio la caja Amiga del usuario {}: {}", uid, r);
+                }
             } else if n == 24 && (u32_en(0) == 1) != memoria_baja {
                 memoria_baja = u32_en(0) == 1;
                 let (libres, total) = (u64_en(8) >> 20, u64_en(16) >> 20);
@@ -3021,14 +3044,7 @@ fn principal() -> u64 {
                     let libre = relanzos_amiga.iter().position(|&t| t == 0 || ahora.saturating_sub(t) >= 60_000_000);
                     if let Some(j) = libre.filter(|_| abiertas.contains(&uid) && canal_inicio != 0) {
                         relanzos_amiga[j] = ahora;
-                        let mut p = [0u8; 16];
-                        p[..4].copy_from_slice(&PEDIR_CAJA.to_le_bytes());
-                        p[4..8].copy_from_slice(&uid.to_le_bytes());
-                        p[8..12].copy_from_slice(&uid.to_le_bytes());
-                        let r = dashos::canal_escribir(canal_inicio, &p, &[]);
-                        if r == 0 {
-                            caja_pedida = uid;
-                        }
+                        let r = pedir_caja(canal_inicio, uid, &mut caja_pedida, &mut caja_por_pedir);
                         println!("  [sesiones] la caja Amiga del usuario {} se fue: se pide otra a inicio: {}", uid, r);
                     } else {
                         println!("  [sesiones] la caja Amiga del usuario {} se fue: no se relanza (ya van tres en un minuto, o no sigue dentro)", uid);
@@ -3311,14 +3327,7 @@ fn principal() -> u64 {
                                         // S47, tarea 2e: en la imagen de usar, `inicio` lanza ahora su caja Amiga, como
                                         // ella (en las de prueba ya va desde el arranque y no hace nada).
                                         if canal_inicio != 0 && caja_de == 0 {
-                                            let mut p = [0u8; 16];
-                                            p[..4].copy_from_slice(&PEDIR_CAJA.to_le_bytes());
-                                            p[4..8].copy_from_slice(&uid.to_le_bytes());
-                                            p[8..12].copy_from_slice(&uid.to_le_bytes());
-                                            let r = dashos::canal_escribir(canal_inicio, &p, &[]);
-                                            if r == 0 {
-                                                caja_pedida = uid;
-                                            }
+                                            let r = pedir_caja(canal_inicio, uid, &mut caja_pedida, &mut caja_por_pedir);
                                             println!("  [sesiones] pide a inicio la caja Amiga de {}: {}", vol.as_str(), r);
                                         }
                                         // La caja Linux se enciende ya, sin esperar a su primer programa (lo pidió el

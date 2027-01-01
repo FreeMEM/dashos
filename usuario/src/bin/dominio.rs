@@ -610,7 +610,7 @@ fn saludar_conductor(l: &Llaves) -> bool {
     if para <= 0 {
         return false;
     }
-    if dashos::canal_escribir(l.conductor_hola, &b[..n], &[para as u32]) != 0 {
+    if dashos::canal_pedir(l.conductor_hola, &b[..n], &[para as u32]) != 0 {
         dashos::cerrar(para as u32);
         return false;
     }
@@ -625,7 +625,7 @@ fn saludar_xhci(l: &Llaves) -> bool {
     if para <= 0 {
         return false;
     }
-    if dashos::canal_escribir(l.usb, &b[..n], &[para as u32]) != 0 {
+    if dashos::canal_pedir(l.usb, &b[..n], &[para as u32]) != 0 {
         dashos::cerrar(para as u32);
         return false;
     }

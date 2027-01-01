@@ -107,7 +107,7 @@ fn pedir(llave: u32, orden: u32, entrada: &str, plazo: u64) -> Option<(i32, Stri
     p[0..4].copy_from_slice(&orden.to_le_bytes());
     p[4..8].copy_from_slice(&(n as u32).to_le_bytes());
     let mut r = [0u8; 8];
-    let res = if copia > 0 && dashos::canal_escribir(llave, &p, &[suyo, copia as u32]) == 0 {
+    let res = if copia > 0 && dashos::canal_pedir(llave, &p, &[suyo, copia as u32]) == 0 {
         let (k, _, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut [], plazo);
         (k == 8).then(|| {
             let largo = (u32::from_le_bytes(r[4..8].try_into().unwrap()) as usize).min(MAX_TEXTO);
@@ -1180,7 +1180,7 @@ fn instalar_con_progreso(llave: u32, plan: &str, mut cada: impl FnMut(Option<&st
     let mut visto = 0u32;
     let inicio = dashos::ahora_us();
     let mut res = None;
-    if copia > 0 && copia_pg > 0 && dashos::canal_escribir(llave, &p, &[suyo, copia as u32, copia_pg as u32]) == 0 {
+    if copia > 0 && copia_pg > 0 && dashos::canal_pedir(llave, &p, &[suyo, copia as u32, copia_pg as u32]) == 0 {
         loop {
             let (k, _, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut [], 200_000);
             let base = VA_PROGRESO as *const u8;

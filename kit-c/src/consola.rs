@@ -346,7 +346,14 @@ pub extern "C" fn dash_con_salir(codigo: i32) {
     let mut m = [0u8; 12];
     m[0..4].copy_from_slice(&p::SALIR.to_le_bytes());
     m[4..8].copy_from_slice(&codigo.to_le_bytes());
-    let _ = dashos::canal_escribir(c.puerta, &m, &[]);
+    // Con el buzón lleno, se espera un poco: sin este mensaje el Shell no sabe con qué código acabó. (`canal_pedir` no está
+    // en el `dashos` imitado con el que Dash compila kit-c en el PC.)
+    for _ in 0..2_000 {
+        if dashos::canal_escribir(c.puerta, &m, &[]) != dashos::E_LIMITE {
+            break;
+        }
+        dashos::dormir_us(1_000);
+    }
 }
 
 // ---- el cajón y los nombres para el runtime de Dash (runtime/dashos/dos.c) ----
