@@ -39,7 +39,7 @@ pub fn estado(servicio: u32, plazo_us: u64) -> Result<[u32; p::E_PALABRAS], i64>
     let r = if copia <= 0 {
         Err(copia)
     } else {
-        let e = crate::canal_escribir(servicio, palabras(&[p::ESTADO], &mut [0; 32]), &[copia as u32]);
+        let e = crate::canal_pedir(servicio, palabras(&[p::ESTADO], &mut [0; 32]), &[copia as u32]);
         if e != 0 {
             crate::cerrar(copia as u32);
             Err(e)

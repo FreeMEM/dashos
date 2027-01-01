@@ -59,15 +59,39 @@ sitio 2 s como mucho, y mientras recoge lo que le manda el compositor, que echa 
 intentar: al segundo, a los 2, a los 4, y así hasta cada 30 s. Los ajustes que le dé el centro de control antes de apuntarse se los
 pasa al servicio después. La espera no puede cruzarse con otra: `avisos` avisa a la barra sin esperar nunca, y el centro también.
 
+## Los demás que se rendían a la primera (rama pedir-con-plazo)
+
+De los 393 usos de `canal_escribir`, unos 60 pedían algo una vez y seguían como si nada si la cola estaba llena. Ahora esperan
+sitio, 2 s como mucho: la barra y el panel al hablar con el centro, el centro con el fondo y con el sonido, `cambio`, el Workbench,
+los instaladores, los controladores de red y los dominios al presentarse, la caja Amiga con el sonido, y los programas de C y de POSIX
+al decir con qué código acaban.
+
+**Esperar también puede parar cosas.** Mirado uno por uno:
+
+- **Dos que se esperan.** La barra y el panel esperan al centro, así que el centro no los espera a ellos: si no caben los ajustes,
+  quedan apuntados y se dan otra vez a los 0,5 s. Antes se perdían, y si era la configuración de la barra, el centro creía que la barra
+  se había ido y no le daba ninguna más. `sesiones` tampoco espera a `inicio` al pedirle la caja Amiga: si no cabe, se la pide otra vez
+  en la ronda siguiente.
+- **Los que atienden a muchos.** `guardian` espera un cuarto de segundo como mucho. Su adiós al compositor no se puede perder (la ventana
+  siguiente, que puede ser la de la contraseña, fallaría): si no cabe, se manda justo antes de la conexión siguiente. `sesiones`
+  espera 0,2 s al decir a un servicio cómo se llama un programa; el aviso de memoria baja lo manda en un hilo aparte.
+- **Los que hacen bien en no esperar.** Respuestas, timbres, avisos de un servicio a su cliente y las líneas del registro para otra
+  máquina. Están en `tools/pedir_espera.txt`, cada grupo con su motivo.
+
+Todas las esperas tienen plazo. Al vencer, cada uno hace lo que ya hacía si el servicio no contestaba: decirlo y seguir sin ello.
+
 ## La prueba
 
 `cola-llena` (en las imágenes de prueba): 24 clientes, con el código de verdad de `sesiones`, piden a la vez a un servicio de
 mentira que no lee hasta que todos han pedido. La cola se llena siempre. Con `canal_escribir` entran 8 de 24; con
 `canal_pedir`, los 24. Además, la espera tiene fin si nadie lee, y si el servicio acaba se sabe enseguida.
 
-Y `tools/pedir_espera.sh`, al empezar `arranque-virt` y `arranque-x86`: dice dónde si alguien pide a `sesiones` o a
-`archivos` con `canal_escribir`. Los conoce por el nombre de la llave: tres se le escaparon la primera vez (las
-asignaciones, los préstamos de lectura y la prueba `guarda`) y salieron repasando una pasada de `sata-x86`. Con el código de antes, 95 sitios solo de `sesiones`.
+También ahí: el adiós a un compositor parado vuelve antes de 1 s, y llega después, antes de la conexión siguiente. Sin dejarlo
+apuntado no llega nunca (2 de 2); apuntado, 3 de 3.
+
+Y `tools/pedir_espera.py`, al empezar `arranque-virt` y `arranque-x86` (antes, `pedir_espera.sh`, que solo miraba unas cuantas llaves
+por su nombre y se dejó la barra). Parte de todos los usos de `canal_escribir`: el que no esté en la lista de los que hacen bien en no
+esperar, falla. Y con todas las esperas hace el mapa de quién espera a quién (`--mapa`) y falla si hay una vuelta.
 
 ## Resultados
 
@@ -101,10 +125,10 @@ El eco de la red volvió siempre, con el arreglo y sin él, el peor a los 16 ms.
   10.0.2.53 es el servidor de registro y de hora, que en esos arranques no existe. En los enteros sí está, y no pasa. Es de smoltcp
   0.14: tras preguntar por un equipo calla un segundo para todos (`iface/neighbor.rs`, `SILENT_TIME`), y quien insiste vuelve a
   adelantarse. Va en otra rama.
-- Al buscar lo de la barra han salido más programas que piden algo una vez y se rinden con la cola llena: el panel, el centro,
-  `guardian`, `cambio`, el Workbench, los instaladores y los controladores de red al presentarse. Van en otra rama.
-- El selector, el compositor y los adioses de `guardian` no se han probado con la cola llena: sus clientes siguen rindiéndose a la
-  primera. No se ha visto fallar.
+- De los que ahora esperan, solo la barra, el panel, los avisos, la red y el adiós se han probado con la cola llena a propósito. Los demás
+  usan la misma función, probada en `cola-llena`, pero no uno por uno.
+- El mapa solo mira la espera de sitio, no la de la respuesta. Y con la ventana de Ajustes abierta, lo que no cupo a la barra o al panel
+  se les da al cerrarla.
 - La caja Amiga conserva su propio bucle (`caja/pegamento/src/archivos.rs`), que reintenta con cualquier error.
 - Un programa que llene la cola de `archivos` a propósito hace esperar 2 s a los demás por cada petición, en lugar de que
   fallen en el acto.

@@ -107,7 +107,7 @@ pub fn abrir_red(red: u32, mac: [u8; 6], perdidas: &Rc<RefCell<(u64, u64, u64, u
     let mut m = [0u8; 10];
     m[0..4].copy_from_slice(&rp::PUERTO.to_le_bytes());
     m[4..10].copy_from_slice(&mac);
-    if dashos::canal_escribir(red, &m, &[suyo]) != 0 {
+    if dashos::canal_pedir(red, &m, &[suyo]) != 0 {
         dashos::cerrar(lectura);
         dashos::cerrar(suyo);
         return None;

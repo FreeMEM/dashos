@@ -201,7 +201,7 @@ pub(crate) fn despedirse(codigo: i32) {
     let mut m = [0u8; 12];
     m[0..4].copy_from_slice(&p::SALIR.to_le_bytes());
     m[4..8].copy_from_slice(&codigo.to_le_bytes());
-    let _ = dashos::canal_escribir(l.puerta, &m, &[]);
+    let _ = dashos::canal_pedir(l.puerta, &m, &[]);
 }
 
 /// `ioctl` de la consola: `TCGETS` (una `termios` de modo canónico, con eco) y `TIOCGWINSZ` (las filas y columnas que

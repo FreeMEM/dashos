@@ -727,7 +727,7 @@ fn principal() -> u64 {
     let mut hola = [0u8; 12];
     hola[..4].copy_from_slice(&p::TARJETA.to_le_bytes());
     hola[4..10].copy_from_slice(&mac);
-    if para_servicio <= 0 || copia <= 0 || dashos::canal_escribir(servicio, &hola, &[copia as u32, para_servicio as u32]) != 0 {
+    if para_servicio <= 0 || copia <= 0 || dashos::canal_pedir(servicio, &hola, &[copia as u32, para_servicio as u32]) != 0 {
         println!("  [rtl-red] el servicio no recibe la tarjeta");
         parar(&fabrica, true);
         return 5;

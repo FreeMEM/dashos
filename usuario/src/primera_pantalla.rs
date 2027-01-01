@@ -94,7 +94,7 @@ pub fn si_toca(sesiones: u32) -> bool {
         None => println!("  [guardian] primera pantalla: no se pudo enseñar"),
     }
     paso.prueba.borrar();
-    dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+    crate::ventana_cliente::adios();
     true
 }
 

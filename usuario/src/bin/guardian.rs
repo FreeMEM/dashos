@@ -235,7 +235,7 @@ fn principal() -> u64 {
         // Rama `cuentas-2`: en la imagen de `make arranque-virt-cuentas` (la llave 5), Ajustes se abre en Cuentas, como
         // si se pulsara, para su guion (en la de usar no hay aún un botón para abrir Ajustes que el guion encuentre).
         if CODIGOS.load(core::sync::atomic::Ordering::Relaxed) {
-            println!("  [guardian] (prueba) pide al centro abrir Cuentas: {}", dashos::canal_escribir(centro(), b"abrir cuentas", &[]));
+            println!("  [guardian] (prueba) pide al centro abrir Cuentas: {}", dashos::canal_pedir(centro(), b"abrir cuentas", &[]));
         }
         atender_uso(preguntas);
     }
@@ -362,7 +362,7 @@ fn principal() -> u64 {
     dashos::dormir_us(3_000_000);
     // Con una llave de vuelta: el centro contesta al cerrarse, y hasta entonces no sigue (lo siguiente es bloquear).
     let (lectura, suyo) = dashos::canal_crear();
-    let mandado = dashos::canal_escribir(centro(), b"abrir permisos", &[suyo]);
+    let mandado = dashos::canal_pedir(centro(), b"abrir permisos", &[suyo]);
     let mut r4 = [0u8; 4];
     // Mientras está abierto, se siguen atendiendo las acciones de administrador (el centro comprueba el disco desde
     // Discos): en la prueba, a "centro" se le da la contraseña de Ana, como a `pide`.
@@ -602,7 +602,7 @@ fn esperar_bloqueo() -> bool {
                 dashos::cerrar(antes);
             }
         });
-        dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+        ventana_cliente::adios();
     };
     COLA_PREGUNTAS.con(|_| PUERTA_PREGUNTAS.store(puerta, core::sync::atomic::Ordering::Release));
     let globales = c.globales();
@@ -989,7 +989,7 @@ const CAJA_ESPERADAS: u32 = 6;
 fn preguntar(programa: &str, servicio: &str) -> bool {
     let mut memoria = 0;
     let r = preguntar_dentro(programa, &Pregunta::Servicio(servicio), &mut memoria);
-    dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+    ventana_cliente::adios();
     dashos::memoria_quitar(VA);
     if memoria > 0 {
         dashos::cerrar(memoria);
@@ -1016,7 +1016,7 @@ fn de_permiso(q: &[u8; PREGUNTA]) -> bool {
     let (programa, permiso) = (limpiar(programa, tr(45, "a program")), limpiar(permiso, "?"));
     let mut memoria = 0;
     let r = preguntar_dentro(pide, &Pregunta::Cambio { dar, programa: &programa, permiso: &permiso }, &mut memoria);
-    dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+    ventana_cliente::adios();
     dashos::memoria_quitar(VA);
     if memoria > 0 {
         dashos::cerrar(memoria);
@@ -1114,7 +1114,7 @@ fn ensenar_codigo(q: &[u8; PREGUNTA]) {
     }
     let mut memoria = 0;
     let r = preguntar_dentro("sesiones", &Pregunta::Codigo { cuenta: &cuenta, codigo: &codigo }, &mut memoria);
-    dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+    ventana_cliente::adios();
     if memoria > 0 {
         // La imagen con el código, a cero antes de soltarla.
         let tamano = (DIALOGO_CODIGO.0 * DIALOGO_CODIGO.1 * 4) as usize;
@@ -1154,7 +1154,7 @@ fn confirmar_admin(q: &[u8; PREGUNTA], programa: &str, lineas: alloc::vec::Vec<A
         let mut memoria = 0;
         let nueva = nueva.as_deref().map(|n| (n, &otra));
         let r = preguntar_dentro(programa, &Pregunta::Tanda { lineas: &lineas, nombre: &nombre, clave: &clave, foco: &foco, nueva }, &mut memoria);
-        dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+        ventana_cliente::adios();
         dashos::memoria_quitar(VA);
         if memoria > 0 {
             dashos::cerrar(memoria);
@@ -1261,7 +1261,7 @@ fn preguntar_fichero(programa: &str, permiso: &[u8], detalle: &[u8]) -> u32 {
     let quien = if caja { "la caja Amiga" } else { programa };
     let mut memoria = 0;
     let r = preguntar_dentro(quien, &Pregunta::Fichero { prog68k: &prog68k, fichero: &fichero, frase, clase: pf::clase_de(permiso).map(|c| c.0), caja }, &mut memoria);
-    dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+    ventana_cliente::adios();
     dashos::memoria_quitar(VA);
     if memoria > 0 {
         dashos::cerrar(memoria);
@@ -1355,7 +1355,7 @@ fn de_clave(q: &[u8; PREGUNTA]) -> bool {
     for _ in 0..12 {
         let mut memoria = 0;
         let r = preguntar_dentro(&quien, &Pregunta::Clave { cuenta: &cuenta, cajas: &cajas, foco: &foco, aviso: &aviso }, &mut memoria);
-        dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+        ventana_cliente::adios();
         dashos::memoria_quitar(VA);
         if memoria > 0 {
             dashos::cerrar(memoria);
@@ -2085,7 +2085,7 @@ fn esperar_inactividad(ms: u32, max_us: u64) -> Option<u64> {
             Ok(Some((o, ev, _))) if o == LISTO && ev == wayland::tablas::wl_callback::ev::DONE => break,
             Ok(_) if dashos::ahora_us() - desde < max_us => {}
             _ => {
-                dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+                ventana_cliente::adios();
                 return None;
             }
         }
@@ -2103,7 +2103,7 @@ fn esperar_inactividad(ms: u32, max_us: u64) -> Option<u64> {
             _ => {}
         }
     };
-    dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+    ventana_cliente::adios();
     r
 }
 
@@ -2513,7 +2513,7 @@ fn zona_horaria() -> &'static dashos::zona::Zona {
     use core::sync::atomic::Ordering::Relaxed;
     if ZONA.load(Relaxed) == usize::MAX {
         let (lectura, suyo) = dashos::canal_crear();
-        if dashos::canal_escribir(centro(), b"zona", &[suyo]) == 0 {
+        if dashos::canal_pedir_plazo(centro(), b"zona", &[suyo], dashos::PLAZO_CORTO_US) == 0 {
             let mut r = [0u8; 64];
             let n = dashos::canal_leer_plazo(lectura, &mut r, &mut [], 1_500_000).0;
             if n >= 0 {
@@ -2546,7 +2546,7 @@ fn fondo_de_bloqueo() -> Option<(alloc::vec::Vec<u32>, usize, usize)> {
     const VA_FONDO: usize = 0x46_0000_0000;
     let llave = dashos::llaves::buscar("fondo")?;
     let (lectura, suyo) = dashos::canal_crear();
-    if dashos::canal_escribir(llave, b"bloqueo", &[suyo]) != 0 {
+    if dashos::canal_pedir_plazo(llave, b"bloqueo", &[suyo], dashos::PLAZO_CORTO_US) != 0 {
         dashos::cerrar(lectura);
         dashos::cerrar(suyo);
         return None;
@@ -3060,7 +3060,7 @@ fn pantalla(usuaria: Option<&str>) -> Option<String> {
     if let Some(quien) = &r {
         poner_delante(quien);
     }
-    dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+    ventana_cliente::adios();
     // Y la memoria de la pantalla fuera de su sitio, para la siguiente.
     dashos::memoria_quitar(VA);
     if memoria > 0 {

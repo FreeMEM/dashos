@@ -1,0 +1,212 @@
+# Los canales: quién escribe sin esperar sitio, y quién espera a quién. Lo comprueba tools/pedir_espera.py.
+#
+# Una línea por fichero: el fichero, dos espacios, y las llaves por las que escribe (el primer argumento, tal cual), separadas por
+# " ; ". " xN" detrás dice cuántas veces. " = servicio" dice a quién espera; con "(...)" detrás, espera en un hilo aparte y no para
+# al que atiende; con "(salvo X...)", ese programa trae el fichero pero no espera. Antes de apuntar uno que no espera: ¿qué pasa si la cola está llena y el mensaje no sale? Si alguien se queda sin
+# algo sin saberlo, es `canal_pedir`. Y antes de apuntar una espera: ¿puede el otro estar esperándole a él?
+
+[atienden: qué programas leen el canal de cada servicio]
+sesiones  sesiones
+archivos  archivos
+imagen  imagen
+disco  nvme ahci sd disco-vivo
+ventanas  compositor
+centro  centro
+fondo  fondo
+sonido  sonido
+avisos  avisos
+avisos y centro  avisos centro
+red  red
+selector  selector
+explorador  explorador
+buzón  buzon
+xhci  xhci
+conductor de red  virtio-red
+gráficos  graficos dominio-graficos
+instalador  instalador
+consola del Shell  shell
+cualquiera  archivos sesiones compositor sonido avisos fondo centro red imagen selector
+a quien avisa sesiones  compositor sonido avisos selector red instalador eco
+las cajas  caja-amiga caja-linux caja-linux-x86
+un servicio de prueba  cola-llena
+
+[nombres: las llaves que en todas partes son el mismo servicio]
+sesiones  SESIONES sesiones llave_sesiones ses
+archivos  ARCHIVOS archivos ARCHIVOS_ALTAS altas escribir self.escribir self.archivos
+ventanas  VENTANAS
+centro  CENTRO centro
+sonido  SONIDO sonido_llave sonido
+red  RED red
+selector  selector self.selector
+
+[esperan: las llaves cuyo nombre no lo dice]
+caja/pegamento/src/maquina_rom.rs  canal = archivos ; self.canal = archivos
+caja/pegamento/src/sonido.rs  canal = sonido
+ordenes/src/base/instalar.rs  llave = instalador
+ordenes/src/lib.rs  llave = archivos ; self.llave = archivos
+posix/linux/src/consola.rs  l.puerta = consola del Shell
+usuario/src/asignaciones.rs  canal = sesiones (salvo sesiones, que solo usa sus textos)
+usuario/src/avisos_cliente.rs  llave = avisos
+usuario/src/bin/adf_prueba.rs  1 = imagen
+usuario/src/bin/archivos.rs  1 = disco
+usuario/src/bin/caida.rs  servicio = archivos
+usuario/src/bin/cambio.rs  llave = selector
+usuario/src/bin/centro.rs  FONDO = fondo ; l = sonido
+usuario/src/bin/cola_llena.rs  escribe = un servicio de prueba (en un hilo aparte)
+usuario/src/bin/compositor.rs  1 = buzón
+usuario/src/bin/comprobador.rs  1 = disco ; 2 = archivos
+usuario/src/bin/dock.rs  l = sonido
+usuario/src/bin/dominio.rs  l.conductor_hola = conductor de red ; l.usb = xhci
+usuario/src/bin/ficheros.rs  1 = archivos
+usuario/src/bin/gpu.rs  6 = buzón
+usuario/src/bin/graficos_cliente.rs  g = gráficos
+usuario/src/bin/guardian.rs  llave = fondo ; ll[0] = sonido
+usuario/src/bin/imagen.rs  1 = archivos
+usuario/src/bin/instalador.rs  canal = disco
+usuario/src/bin/instalar.rs  llave = instalador ; canal = archivos ; self.canal = archivos
+usuario/src/bin/intel_red.rs  servicio = red
+usuario/src/bin/medir_fs.rs  1 = archivos
+usuario/src/bin/panel.rs  llave = avisos
+usuario/src/bin/rtl_red.rs  servicio = red
+usuario/src/bin/sesiones.rs  propia = sesiones (en el hilo de la memoria) ; canal = las cajas (en el hilo de la memoria)
+usuario/src/bin/tono_b.rs  parado = un servicio de prueba
+usuario/src/bin/virtio_red.rs  servicio = red
+usuario/src/bin/workbench.rs  EXPLORADOR = explorador
+usuario/src/disco_caja.rs  self.canal = disco
+usuario/src/ficheros_caja.rs  canal = archivos ; self.canal = archivos
+usuario/src/prestados.rs  peticion = archivos
+usuario/src/red_cliente.rs  c.servicio = red ; self.servicio = red ; servicio = red
+
+[respuesta: va por un canal que hizo quien pregunta, con sitio, y un servicio no espera a sus clientes]
+ordenes/src/paq.rs  llave x1
+usuario/src/bin/archivos.rs  llave x1 ; l x1
+usuario/src/bin/avisos.rs  ll[0] x1 ; respuesta
+usuario/src/bin/buzon.rs  respuesta
+usuario/src/bin/caja_linux_x86.rs  llave x3 ; respuesta
+usuario/src/bin/centro.rs  ll[0] x8 ; l x1
+usuario/src/bin/compositor.rs  respuesta ; cli.respuesta ; llaves[0] x1
+usuario/src/bin/comprobador.rs  ll[0] x1
+usuario/src/bin/disco_tarde.rs  ll[0] x2
+usuario/src/bin/disco_vivo.rs  respuesta
+usuario/src/bin/dominio_graficos.rs  canal x1
+usuario/src/bin/fondo.rs  llave x1 ; ll[0] x2
+usuario/src/bin/imagen.rs  llave x1
+usuario/src/bin/instalador.rs  respuesta
+usuario/src/bin/nvme.rs  respuesta
+usuario/src/bin/red.rs  llaves[0] x3
+usuario/src/bin/selector.rs  llave x1
+usuario/src/bin/sesiones.rs  respuesta ; a_quien ; t.a_quien ; c.a_quien
+usuario/src/bin/sesiones_tarde.rs  responder
+usuario/src/disco_servidor.rs  respuesta
+
+[canal recién hecho, vacío: lo que se manda cabe seguro]
+ordenes/src/bin/fkey.rs  nuestro x2
+ordenes/src/bin/shell.rs  nuestro x2
+usuario/src/bin/guardian.rs  nuestro x2
+usuario/src/bin/sesiones.rs  ll[0] x1 ; ll[1] x1
+
+[ya esperan con su propio bucle: con plazo, y dice a quién]
+caja/pegamento/src/archivos.rs  canal x1 = archivos ; self.canal x1 = archivos
+caja/pegamento/src/transporte.rs  llave x1 = ventanas ; self.llave x1 = ventanas
+kit-c/src/consola.rs  c.puerta x2 = consola del Shell
+ordenes/src/bin/shell.rs  VENTANAS x2 = ventanas
+ordenes/src/lib.rs  self.puerta x1 = consola del Shell
+posix/linux/src/consola.rs  l.puerta x1 = consola del Shell
+usuario/src/bin/cambio.rs  VENTANAS x3 = ventanas
+usuario/src/bin/centro.rs  VENTANAS x1 = ventanas
+usuario/src/bin/ficheros.rs  1 x1 = archivos
+usuario/src/bin/hda.rs  servicio x3 = sonido
+usuario/src/bin/inicio.rs  canal x4 = sesiones ; pendientes[c] x2 = cualquiera ; p x2 = cualquiera
+usuario/src/bin/red.rs  A_MI x1 = red (en su hilo aparte)
+usuario/src/bin/sesiones.rs  canal x1 = a quien avisa sesiones
+usuario/src/bin/virtio_gpu.rs  ventanas x1 = ventanas
+usuario/src/bin/virtio_sonido.rs  servicio x2 = sonido
+usuario/src/hid.rs  c x2 = ventanas
+usuario/src/puente_caja.rs  llave x1 = ventanas ; self.ventanas x1 = ventanas
+usuario/src/red_caja.rs  self.red x1 = red
+usuario/src/red_cliente.rs  self.servicio x2 = red ; servicio x2 = red
+usuario/src/ventana_cliente.rs  llave() x4 = ventanas
+
+[la función que espera, o un reintento sin parar: el plazo lo pone ella]
+usuario/src/avisos_vista.rs  llave x1 = avisos y centro ; parado x1
+usuario/src/bin/consola.rs  destino x1
+usuario/src/lib.rs  llave x1
+usuario/src/portapapeles_cliente.rs  en.llave x1
+usuario/src/sonido_cliente.rs  llave x1
+
+[no espera porque el otro sí le espera a él: si no cabe, queda apuntado y se manda luego]
+usuario/src/bin/centro.rs  puerta x2
+usuario/src/bin/sesiones.rs  canal_inicio x1
+
+[timbre: solo despierta; con la cola llena, quien lee ya tiene por qué despertarse]
+ordenes/src/bin/hangar.rs  p x1
+usuario/src/bin/archivos.rs  1 x1
+usuario/src/bin/avisos.rs  self.timbre x1
+usuario/src/bin/centro.rs  p x1
+usuario/src/bin/dominio.rs  p x1
+usuario/src/bin/fondo.rs  puerta x1
+usuario/src/bin/guardian.rs  p x1
+usuario/src/bin/intel_red.rs  servicio x1
+usuario/src/bin/nvme.rs  aviso x1
+usuario/src/bin/rtl_red.rs  servicio x1
+usuario/src/bin/sonido.rs  s.aviso x2 ; c.aviso x1
+usuario/src/bin/virtio_red.rs  servicio x1
+usuario/src/bin/wallpapers.rs  p x1
+usuario/src/disco_servidor.rs  self.yo x1 ; aviso x1
+usuario/src/fondo_herramienta.rs  p x1
+
+[un servicio avisa a su cliente: no puede quedarse esperando a uno que no lee]
+ordenes/src/bin/shell.rs  t.canal x1
+usuario/src/bin/avisos.rs  q.escucha x1
+usuario/src/bin/compositor.rs  g.canal x1
+usuario/src/bin/red.rs  self.aviso x2 ; aviso x3 ; pu.aviso x1 ; r.aviso x1
+usuario/src/bin/sonido.rs  m.orden x1
+usuario/src/xhci_comun.rs  reenvia x1 ; llave x1 ; d x3
+
+[el USB y la red de los dominios: si no cabe, se guarda, se vuelve a saludar o se mira la cola cada poco]
+usuario/src/bin/dominio.rs  k x4
+usuario/src/bin/virtio_red.rs  self.bus x1
+
+[`sesiones` atiende a todos y no se para: si no cabe, le contesta que no a quien lo pidió, o lo dice]
+usuario/src/bin/sesiones.rs  COMPROBADOR x1 ; canal_guardian x10 ; l x1 ; oyente x4 ; siguen.avisos x1 ; explorador x1
+usuario/src/sesiones_paq.rs  canal x1
+
+[`sesiones` a la red: líneas del registro para otra máquina. Con la red parada se pierden; no se para la sesión por ellas]
+usuario/src/bin/sesiones.rs  red x1
+
+[`sesiones` a la consola: solo hay uno pendiente cada vez, así que cabe]
+usuario/src/bin/sesiones.rs  consola x1
+
+[solo mira si hay compositor, para decirlo antes de salir]
+usuario/src/bin/workbench.rs  VENTANAS x1
+
+[pruebas: lo que se prueba es el canal mismo, o quien pide es la prueba]
+caja/pegamento/src/aviso.rs  llave_presion() x1
+usuario/src/bin/caja_linux.rs  a x1
+usuario/src/bin/cola_llena.rs  ll[0] x1 ; llena x1 ; escribe x3
+usuario/src/bin/disco.rs  1 x4
+usuario/src/bin/disco_sata.rs  1 x2
+usuario/src/bin/dominio_prueba.rs  al_servicio x2
+usuario/src/bin/eco.rs  ll[0] x1
+usuario/src/bin/espia.rs  VENTANAS x1
+usuario/src/bin/fallos.rs  1 x1
+usuario/src/bin/grupos.rs  a
+usuario/src/bin/hijo.rs  a ; a0 ; b0
+usuario/src/bin/hilos.rs  1 x1
+usuario/src/bin/hostil.rs  canal x1
+usuario/src/bin/lanzador.rs  a x1
+usuario/src/bin/llaves.rs  a2 as u32 ; am as u32 ; a ; am2 as u32 ; r as u32 ; r2 as u32 ; e2 as u32 ; x
+usuario/src/bin/malo.rs  a ; c
+usuario/src/bin/medir.rs  self.control ; h.control ; eco.control ; ping.control
+usuario/src/bin/medir_hijo.rs  CONTROL ; otro
+usuario/src/bin/padre.rs  a ; x
+usuario/src/bin/pide.rs  eco x1 ; a x1
+usuario/src/bin/red_gloton.rs  SERVICIO x2
+usuario/src/bin/red_prueba.rs  SERVICIO x4
+usuario/src/bin/sin_red.rs  k x1 ; escribe x1
+usuario/src/bin/tenis.rs  1 x1
+usuario/src/bin/tiempo.rs  c1 ; b4 ; b_ant
+usuario/src/bin/tono_b.rs  parado x1
+usuario/src/disco_vencido.rs  canal x3
+usuario/src/globo_caja.rs  p x1
+usuario/src/inundar.rs  LLAVE.load(SeqCst) x1

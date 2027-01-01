@@ -496,7 +496,7 @@ fn elegir(sv: &mut Servicio, quien: &str, p: &Pedido) -> Option<Elegido> {
     for &asa in &camino.asas {
         pedir(lectura, a::CERRAR, asa, 0, 0, "");
     }
-    dashos::canal_escribir(VENTANAS, &[wayland::canal::TROZO_ADIOS], &[]);
+    ventana_cliente::adios();
     dashos::memoria_quitar(VA);
     r
 }

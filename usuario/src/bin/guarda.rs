@@ -51,7 +51,7 @@ impl Llaves {
         let mut b = [0u8; 256];
         let Some(n) = s::escribir_peticion(&mut b, orden, propuesto, patron) else { return 0 };
         let (lectura, suyo) = dashos::canal_crear();
-        if dashos::canal_escribir(self.selector, &b[..n], &[suyo]) != 0 {
+        if dashos::canal_pedir(self.selector, &b[..n], &[suyo]) != 0 {
             dashos::cerrar(lectura);
             dashos::cerrar(suyo);
             return 0;
@@ -63,7 +63,7 @@ impl Llaves {
     fn cancelar(&self) {
         let mut b = [0u8; 16];
         if let Some(n) = s::escribir_peticion(&mut b, s::CANCELAR, "", "") {
-            dashos::canal_escribir(self.selector, &b[..n], &[]);
+            dashos::canal_pedir(self.selector, &b[..n], &[]);
         }
     }
 }
@@ -122,12 +122,12 @@ fn principal() -> u64 {
         let mut b = [0u8; 20];
         b[..4].copy_from_slice(&s::MAGIA);
         b[4..8].copy_from_slice(&77u32.to_le_bytes());
-        if dashos::canal_escribir(selector, &b, &[suyo]) == 0 { esperar(lectura, 5_000_000, &mut nombre).0 } else { i32::MIN }
+        if dashos::canal_pedir(selector, &b, &[suyo]) == 0 { esperar(lectura, 5_000_000, &mut nombre).0 } else { i32::MIN }
     };
     let raiz = {
         let (lectura, suyo) = dashos::canal_crear();
         let mut r = [0xffu8; 4];
-        let n = if dashos::canal_escribir(selector, b"raiz", &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
+        let n = if dashos::canal_pedir(selector, b"raiz", &[suyo]) == 0 { dashos::canal_leer_plazo(lectura, &mut r, &mut [], 5_000_000).0 } else { -1 };
         dashos::cerrar(lectura);
         if n == 4 { u32::from_le_bytes(r) } else { u32::MAX }
     };

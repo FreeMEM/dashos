@@ -440,6 +440,7 @@ test = false
 name = "cola-llena"
 path = "src/bin/cola_llena.rs"
 test = false
+required-features = ["ventanas"]
 
 [[bin]]
 name = "sin-maquina"
