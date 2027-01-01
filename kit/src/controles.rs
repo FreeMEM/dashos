@@ -684,6 +684,54 @@ impl Clase for Deslizador {
     }
 }
 
+/// Una barra de progreso de Material 3 (la de 2024): carril de 4 con los extremos redondos, lo hecho (`VALOR`, de 0 a
+/// `MAXIMO`) en el primario y lo que falta en el contenedor secundario, separados 4, y un punto de 4 al final. Con
+/// `TEXTO`, una línea encima. No se pulsa.
+pub struct Progreso;
+
+impl Clase for Progreso {
+    fn nombre(&self) -> &'static str {
+        "progreso"
+    }
+
+    fn medida(&self, attrs: &BTreeMap<Atr, Valor>, ctx: &mut Contexto) -> Medida {
+        let t = attrs.get(&atr::TEXTO).map(Valor::texto).unwrap_or_default();
+        let (ancho, arriba) = if t.is_empty() { (0, 0) } else { (ctx.regular.medir(&t, 14).ancho, alto_de_linea(14)) };
+        Medida { min: (ancho.max(80), arriba + 12), max: (SIN_MAX, arriba + 12), peso: 100 }
+    }
+
+    fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
+        let t = &ctx.tema;
+        let max = attrs.get(&atr::MAXIMO).map_or(100, Valor::int).max(1);
+        let v = attrs.get(&atr::VALOR).map_or(0, Valor::int).clamp(0, max);
+        let (hecho, falta, tinta) = if e.desactivado {
+            (tema::apagado(t.sobre_superficie), tema::fondo_apagado(t.sobre_superficie), tema::apagado(t.sobre_superficie))
+        } else {
+            (t.primario, t.contenedor_secundario(), t.sobre_superficie)
+        };
+        let y = r.y + r.h - 8;
+        let x = r.x + (v * r.w as i64 / max) as i32;
+        if x > r.x {
+            l.redondeado(Rect::new(r.x, y, (x - r.x).max(4), 4), 2, hecho);
+        }
+        let desde = if x > r.x { x.max(r.x + 4) + 4 } else { r.x };
+        let fin = r.x + r.w;
+        if desde < fin {
+            l.redondeado(Rect::new(desde, y, fin - desde, 4), 2, falta);
+            if fin - desde > 4 {
+                l.redondeado(Rect::new(fin - 4, y, 4, 4), 2, hecho);
+            }
+        }
+        let texto = attrs.get(&atr::TEXTO).map(Valor::texto).unwrap_or_default();
+        if !texto.is_empty() {
+            let m = ctx.regular.medir(&texto, 14);
+            l.recortar(r);
+            ctx.regular.dibujar(l, r.x, r.y + (alto_de_linea(14) - m.alto()) / 2 + m.sube, &texto, 14, tinta);
+            l.soltar_recorte();
+        }
+    }
+}
+
 /// Un campo de texto de Material 3, con contorno: 56 de alto, esquinas de 4, contorno de 1 (del texto encima; de 2 y
 /// del primario con el foco), texto de 16 con 16 de relleno y un cursor de 2. Con `ETIQUETA`, la etiqueta flotante: de
 /// 16 y dentro mientras está vacío y sin foco; de 12 y arriba, centrada sobre el borde (que se corta 4 a cada lado),
