@@ -84,15 +84,18 @@ const E_PLAZO: u64 = -9i64 as u64;
 /// Sin hipervisor (H9): el kernel no arrancó en EL2, así que no hay máquinas virtuales.
 const E_NO_HAY: u64 = -10i64 as u64;
 /// Topes de trabajo por llamada (C35, S16 E): la llamada corre entera con las IRQ enmascaradas. Poner a cero 4 MB
-/// lleva menos de un milisegundo en la Pi 4, y desde X6 se para tras cada página a atender las interrupciones; 256 bytes por la serie a 115200 baudios, unos 22 ms (provisional, hasta
-/// la consola como servicio).
+/// lleva menos de un milisegundo en la Pi 4, y desde X6 se para tras cada página a atender las interrupciones.
 /// Un objeto de memoria, hasta 16 MB (una pantalla de 2560 × 1440 a 32 bits): crearlo tiene puntos de corte cada
 /// 256 KB (S2), así que el tamaño no alarga lo que se pasa con las IRQ enmascaradas. La de DMA, 4 MB seguidos.
 const MAX_MEMORIA: u64 = 16 << 20;
 /// Lo más que mide un objeto de memoria disperso (llamada 57): 1 GB (2 MB de lista de páginas).
 const MAX_DISPERSA: u64 = 1 << 30;
 const MAX_DMA: u64 = 4 << 20;
-const MAX_ESCRIBIR: u64 = 256;
+/// Lo de `escribir` (`MAX_LINEA` en `usuario/`): con la consola como servicio solo se copia al registro, y así una línea larga
+/// no sale partida por la de otro programa. Mientras el kernel escribe directo al puerto serie, menos: 256 bytes a 115200
+/// baudios son unos 22 ms.
+const MAX_ESCRIBIR: u64 = 1024;
+const MAX_ESCRIBIR_DIRECTO: u64 = 256;
 
 fn error_espacio(e: crate::espacio::Error) -> u64 {
     match e {
@@ -284,9 +287,8 @@ pub fn atender(marco: &mut Marco) {
 }
 
 fn escribir_consola(p: u64, n: u64) -> u64 {
-    // Como mucho MAX_ESCRIBIR bytes por llamada (C35, trabajo acotado): la serie va byte a byte con las IRQ
-    // enmascaradas. Devuelve cuántos ha tomado; la biblioteca repite con el resto.
-    let n = n.min(MAX_ESCRIBIR);
+    // Trabajo acotado (C35): con las IRQ enmascaradas. Devuelve cuántos ha tomado; la biblioteca repite con el resto.
+    let n = n.min(if crate::registro::directo() { MAX_ESCRIBIR_DIRECTO } else { MAX_ESCRIBIR });
     let Some(texto) = leer_usuario(p, n as usize) else { return E_ARGUMENTO };
     // El texto nativo de DashOS es UTF-8 (S4b). Un byte que no lo sea sale como "?", sin perder el resto. Los
     // caracteres de control, salvo el salto de línea y el tabulador, también: así un proceso no manda secuencias
