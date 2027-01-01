@@ -145,7 +145,7 @@ fn llamada3(n: u64, a: [u64; 5]) -> (u64, u64, u64) {
 }
 
 /// Escribe en la consola del sistema (provisional).
-/// El kernel toma como mucho 256 bytes por llamada y dice cuántos tomó (C35): se repite con el resto.
+/// El kernel toma como mucho `MAX_LINEA` bytes por llamada y dice cuántos tomó (C35): se repite con el resto.
 pub fn escribir(texto: &str) {
     let mut resto = texto.as_bytes();
     while !resto.is_empty() {
@@ -960,16 +960,20 @@ impl fmt::Write for Consola {
     }
 }
 
+/// Lo que el kernel toma de una vez en `escribir` (llamada 1), y lo que mide una línea sin partirse.
+pub const MAX_LINEA: usize = 1024;
+
 /// Junta lo escrito en un búfer y lo manda de una vez (C50): así las líneas de dos procesos no se mezclan a medias.
-/// Si no cabe, se manda por trozos de 256 bytes.
+/// Si no cabe, se manda por trozos de `MAX_LINEA` bytes. Con trozos de 256, una línea larga del explorador salía a veces
+/// con la de otro programa en medio (docs/bitacoras/lineas-enteras.md).
 pub struct Linea {
-    buf: [u8; 256],
+    buf: [u8; MAX_LINEA],
     n: usize,
 }
 
 impl Linea {
     pub const fn nueva() -> Self {
-        Self { buf: [0; 256], n: 0 }
+        Self { buf: [0; MAX_LINEA], n: 0 }
     }
 
     fn vaciar(&mut self) {
@@ -987,7 +991,7 @@ impl Linea {
         }
     }
 
-    pub fn acabar(mut self) {
+    pub fn acabar(&mut self) {
         self.vaciar();
     }
 }
@@ -1007,12 +1011,16 @@ impl fmt::Write for Linea {
 
 #[macro_export]
 macro_rules! println {
-    ($($arg:tt)*) => {{
-        let mut l = $crate::Linea::nueva();
-        let _ = core::fmt::Write::write_fmt(&mut l, format_args!($($arg)*));
-        let _ = core::fmt::Write::write_str(&mut l, "\n");
-        l.acabar();
-    }};
+    ($($arg:tt)*) => { $crate::imprimir_linea(format_args!($($arg)*)) };
+}
+
+/// Lo de `println!`. Aparte y sin meterse en quien la llama: su búfer solo ocupa pila mientras escribe.
+#[inline(never)]
+pub fn imprimir_linea(args: fmt::Arguments) {
+    let mut l = Linea::nueva();
+    let _ = fmt::Write::write_fmt(&mut l, args);
+    let _ = fmt::Write::write_str(&mut l, "\n");
+    l.acabar();
 }
 
 /// Punto de entrada: cada programa define `fn principal() -> u64`.
