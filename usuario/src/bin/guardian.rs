@@ -412,9 +412,10 @@ fn principal() -> u64 {
     println!("  [guardian] U6: retirar a cambio el permiso de plazo: {}; a pide el de eco: {}", quitado, retirar("pide", "eco"));
     let cambio = cambio && quitado == 0;
     // Shell nativo: se lanza como Ana, con su guion de prueba (lo que escribe va al registro), y se espera a que acabe.
+    // Suele tardar tres minutos; con el PC muy cargado, bastante más, y cuatro de plazo se quedaban cortos.
     if quien.as_deref() == Some("Ana") {
         let (e_shell, p_shell) = lanzar_con_argumentos("System/Shell", 1000, "LOG COMMAND Execute S:Prueba-Shell");
-        let acaba = e_shell == 0 && esperar_atendiendo(p_shell, 240_000_000, preguntas);
+        let acaba = e_shell == 0 && esperar_atendiendo(p_shell, 600_000_000, preguntas);
         println!("  [guardian] Shell nativo: lanza System/Shell como Ana: {}, acaba: {}", e_shell, acaba);
         // Rama `cuentas-2`: con Berta hecha por el guion del Shell, la lista de entrada, recuperar y las esperas.
         let cuentas = prueba_cuentas();
