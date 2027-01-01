@@ -173,15 +173,15 @@ pub fn acabar() -> ! {
 }
 
 /// Una línea de la consola, en la pila (sin el montón: vale también en el manejador de pánico). Lo que no cabe sale
-/// en trozos.
+/// en trozos. 1024 es lo que DashOS toma de una vez: una línea así no sale partida por la de otro programa.
 pub struct Linea {
-    buf: [u8; 256],
+    buf: [u8; 1024],
     n: usize,
 }
 
 impl Linea {
     pub fn nueva() -> Linea {
-        Linea { buf: [0; 256], n: 0 }
+        Linea { buf: [0; 1024], n: 0 }
     }
 
     fn vaciar(&mut self) {

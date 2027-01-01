@@ -144,6 +144,10 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("sin-maquina", programa!("sin-maquina"), &[("sistema", DATOS)], &["sesiones"]),
     // cola-llena: más clientes a la vez que mensajes caben en la cola de un servicio.
     ("cola-llena", programa!("cola-llena"), &[], &[]),
+    // lineas-enteras: dos programas que escriben a la vez líneas de más de 256 letras. El canal no lo usan: a un programa
+    // sin llaves `inicio` lo espera, y no coincidirían.
+    ("lineas-a", programa!("lineas-a"), &[], &["lineas"]),
+    ("lineas-b", programa!("lineas-b"), &[], &["lineas"]),
     // disco-tardio: el disco de la caja Linux con un servicio que contesta tarde.
     ("disco-tarde", programa!("disco-tarde"), &[], &[]),
     // clave-perdida: los clientes de archivos de `sesiones` con un servicio que contesta tarde.
