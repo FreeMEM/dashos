@@ -51,6 +51,13 @@ el siguiente latido del servicio (2 s), y entonces la cortaba en vez de cerrarla
 datos" también puede perderse, pero no hace falta que espere: el servicio mira todas las conexiones tras cada mensaje que saca de la
 cola y, como mucho, cada 100 ms.
 
+**La barra se quedaba sin avisos toda la sesión.** Al arrancar se apunta una vez al servicio de avisos. Con la cola llena se
+rendía a la primera ("sin servicio de avisos") y no volvía a probar: ni emergentes ni campana hasta reiniciar. Salió en un arranque
+entero de PC el 2026-12-31, porque desde ese día `avisador` llena esa cola a propósito y la barra pidió justo entonces. Ahora espera
+sitio 2 s como mucho, y mientras recoge lo que le manda el compositor, que echa a quien no lee. Si aun así no lo consigue, lo vuelve a
+intentar: al segundo, a los 2, a los 4, y así hasta cada 30 s. Los ajustes que le dé el centro de control antes de apuntarse se los
+pasa al servicio después. La espera no puede cruzarse con otra: `avisos` avisa a la barra sin esperar nunca, y el centro también.
+
 ## La prueba
 
 `cola-llena` (en las imágenes de prueba): 24 clientes, con el código de verdad de `sesiones`, piden a la vez a un servicio de
@@ -72,6 +79,11 @@ Con la cola llena a propósito (`usuario/src/inundar.rs`: dos hilos mandan sin p
 | Cerrar una conexión (`red-prueba`) | se pierde en 2 de 3 vueltas | en 0 de 51 |
 | Mandar un aviso (`avisador`, 20 por vuelta) | contestados 1 de 80 | 80 de 80 |
 | El panel, ver el estado del sonido (al arrancar) | se pierde en 2 de 6 vueltas | en 0 de 4 |
+| La barra, apuntarse a los avisos y 20 pedidos más (2027-01-01) | mal en 3 de 4 vueltas | bien en 7 de 7 |
+
+Lo de la barra lo prueba ella misma en las imágenes de prueba (la llave "barra-prueba"), en dos pasos. El primer intento va a un
+servicio de mentira que no lee y con la cola llena: tiene que esperar sus 2 s, seguir viva y volver a intentarlo. Sin la espera eso
+falla siempre (2 de 2). El segundo va al de verdad con la cola llena por `inundar`. Sin el segundo intento no se apunta nunca (2 de 2).
 
 El eco de la red volvió siempre, con el arreglo y sin él, el peor a los 16 ms.
 
@@ -88,6 +100,8 @@ El eco de la red volvió siempre, con el arreglo y sin él, el peor a los 16 ms.
   10.0.2.53 es el servidor de registro y de hora, que en esos arranques no existe. En los enteros sí está, y no pasa. Es de smoltcp
   0.14: tras preguntar por un equipo calla un segundo para todos (`iface/neighbor.rs`, `SILENT_TIME`), y quien insiste vuelve a
   adelantarse. Va en otra rama.
+- Al buscar lo de la barra han salido más programas que piden algo una vez y se rinden con la cola llena: el panel, el centro,
+  `guardian`, `cambio`, el Workbench, los instaladores y los controladores de red al presentarse. Van en otra rama.
 - El selector, el compositor y los adioses de `guardian` no se han probado con la cola llena: sus clientes siguen rindiéndose a la
   primera. No se ha visto fallar.
 - La caja Amiga conserva su propio bucle (`caja/pegamento/src/archivos.rs`), que reintenta con cualquier error.
