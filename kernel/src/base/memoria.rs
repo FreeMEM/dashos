@@ -903,9 +903,14 @@ impl Memoria {
 
     /// Globo: vuelve a poner en el hueco `i` (soltado) la página `fisica`, recién sacada y a cero. Cobra sus bytes al
     /// grupo del objeto; falso si no caben (y entonces no pone nada) o si el hueco no estaba soltado.
+    ///
+    /// R5 (`docs/RUST_STD_LOOP.md`): un objeto compartido también gana páginas (llamada 58), y dos procesos pueden
+    /// llenar el mismo hueco a la vez. El hueco se llena con una comparación atómica: el que llega segundo no pone nada,
+    /// recupera lo cobrado y ve falso (con `fisica(i)` ya distinta de 0).
     pub(super) fn reponer_pagina(&self, i: usize, fisica: u64) -> bool {
+        use core::sync::atomic::Ordering;
         let Some(p) = self.paginas.get(i) else { return false };
-        if p.load(core::sync::atomic::Ordering::Acquire) != 0 {
+        if p.load(Ordering::Acquire) != 0 {
             return false;
         }
         if let Some(c) = &self.cargo
@@ -913,7 +918,12 @@ impl Memoria {
         {
             return false;
         }
-        p.store(fisica, core::sync::atomic::Ordering::Release);
+        if p.compare_exchange(0, fisica, Ordering::AcqRel, Ordering::Acquire).is_err() {
+            if let Some(c) = &self.cargo {
+                c.cupo().devolver(PAGINA);
+            }
+            return false;
+        }
         self.soltadas.fetch_sub(1, core::sync::atomic::Ordering::Relaxed);
         true
     }

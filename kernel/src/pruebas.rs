@@ -1533,10 +1533,13 @@ static POSIX_HILOS: &[u8] = include_bytes!("../../posix/target/aarch64/hilos");
 /// P4: esperar a varios descriptores (`posix/pruebas/espera.c`): `eventfd`, `poll` con un hilo y con plazo, `timerfd`,
 /// `epoll` y `select`. Sale con 44.
 static POSIX_ESPERA: &[u8] = include_bytes!("../../posix/target/aarch64/espera");
+/// R2 (docs/RUST_STD_LOOP.md): un programa de Rust con std (`posix/pruebas/rust/src/bin/hola-rust.rs`): argumentos,
+/// entorno, hora, hilos con Mutex y Condvar, thread_local, HashMap, un pánico atrapado. Sale con 45.
+static POSIX_HOLA_RUST: &[u8] = include_bytes!("../../posix/target/aarch64/hola-rust");
 
 fn prueba_posix() {
     use objetos::Fin;
-    for (elf, nombre, codigo, tarea) in [(POSIX_HOLA, "hola de C", 42, "P1a: un programa de C con relibc"), (POSIX_HILOS, "hilos de C", 43, "P2: hilos de POSIX con relibc"), (POSIX_ESPERA, "espera de C", 44, "P4: poll, epoll, select, timerfd y eventfd con relibc")] {
+    for (elf, nombre, codigo, tarea) in [(POSIX_HOLA, "hola de C", 42, "P1a: un programa de C con relibc"), (POSIX_HILOS, "hilos de C", 43, "P2: hilos de POSIX con relibc"), (POSIX_ESPERA, "espera de C", 44, "P4: poll, epoll, select, timerfd y eventfd con relibc"), (POSIX_HOLA_RUST, "hola de Rust", 45, "R2: un programa de Rust con std")] {
         let Some(grupo) = crate::cupo::Cupo::raiz().hijo(256 << 20) else { return };
         let fin = lanzar_elf_en(elf, alloc::vec::Vec::new(), 2, grupo.clone()).and_then(|c| esperar_fin(&c, 6000));
         let usado = esperar_cero(&grupo);

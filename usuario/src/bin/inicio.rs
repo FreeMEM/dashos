@@ -607,7 +607,9 @@ fn principal() -> u64 {
         // ventanas de los clientes (hasta 16 MB las grandes).
         let cupo = match nombre(nombre_cab) {
             "archivos" => 128 << 20,
-            "sesiones" => 512 << 20,
+            // R7 (docs/RUST_STD_LOOP.md): o la mitad de la memoria, si es más: un programa grande de Rust (WordCraft) se
+            // lee entero para lanzarlo y luego lo tiene él cargado.
+            "sesiones" => (ram / 2).max(512 << 20),
             // Rama `fondos`: 96: por pantalla, lo que se ve, la imagen quieta de debajo y, en una transición, la nueva
             // (8 MB cada una a 1920 × 1080); la herramienta de fondos (su capa, 4,5 MB, y sus miniaturas), y un PNG a
             // medio leer (hasta una foto 4K, 33 MB, en el montón).

@@ -397,6 +397,11 @@ while time.time() - inicio < total:
             estado_dicho = time.time()
             with open(os.environ["ESTADO_GUION"], "a") as f:
                 f.write(f"{time.time() - inicio:.0f} s: paso {paso} ajustes {ajustes} menu {menu} selector {selector} preguntas {preguntas} centro {centro} bloqueo {bloqueo} cambio {cambio} panel {panel} barra {barra} avisos {avisos_paso} caja {amiga}/{dash_amiga}/{gt_amiga}/{gt_dash}/{req_dash}\n")
+        # R6 (docs/RUST_STD_LOOP.md): con CAPTURA_RUST=fichero.ppm, la pantalla con la ventana de egui de `C:rust-ventana`,
+        # una vez, tras su primer cuadro. Solo mira: no mueve el cursor ni pulsa nada.
+        if os.environ.get("CAPTURA_RUST") and not globals().get("rust_capturada") and "rust-ventana: primer cuadro" in texto:
+            rust_capturada = True
+            mandar("screendump " + os.environ["CAPTURA_RUST"])
         # Con REINICIO: cuando ya salió todo lo esperado (la señal), Super+A, el botón de apagado del panel y Reiniciar.
         # Con otras sesiones abiertas (Carla sigue detrás de Ana), `guardian` lo pregunta: S, pasado su segundo. Lo demás
         # del guion ya no se hace (sus clics caerían en el panel).
@@ -1598,7 +1603,14 @@ while time.time() - inicio < total:
             elif barra == 3:
                 mandar("sendkey meta_l")
             elif barra == 4:
-                mandar("sendkey esc")
+                # R4 de docs/RUST_STD_LOOP.md: un programa de Rust con std desde el lanzador (`SYS:Programs/posix-rust`,
+                # sin argumentos ni Shell). Lanzarlo cierra el lanzador, como el Esc de antes. Sin él en el disco, Esc.
+                if "Programs/posix-rust" in open(os.environ.get("ESPERADOS_GUION", "/dev/null"), errors="replace").read():
+                    mandar(*["sendkey " + c for c in "posix"], pausa=0.3)
+                    time.sleep(0.8)
+                    mandar("sendkey ret")
+                else:
+                    mandar("sendkey esc")
             elif barra == 5:
                 ir_barra(int(bb.group(3)), int(bb.group(4)))
             elif barra == 6:

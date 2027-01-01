@@ -81,11 +81,9 @@ fn lanzar(o: &mut Orden, camino: &str, args: &str) -> Result<u64, i32> {
     if datos.len() < 64 || &datos[..4] != b"\x7fELF" {
         return Err(a::MAL_FORMADO);
     }
-    let mem = dashos::memoria_crear(datos.len());
-    if (mem as i32) <= 0 || dashos::memoria_proyectar(mem, VA_PROGRAMA, true) != 0 {
-        if (mem as i32) > 0 {
-            dashos::cerrar(mem);
-        }
+    let mem = dashos::memoria_programa(datos.len()).ok_or(a::SIN_SITIO)?;
+    if dashos::memoria_proyectar(mem, VA_PROGRAMA, true) != 0 {
+        dashos::cerrar(mem);
         return Err(a::SIN_SITIO);
     }
     // SAFETY: recién proyectada aquí con `datos.len()` bytes; se quita en la línea siguiente. Lo mismo que hace el

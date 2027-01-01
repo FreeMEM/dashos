@@ -45,6 +45,7 @@ caja/pegamento/src/sonido.rs  canal = sonido
 ordenes/src/base/instalar.rs  llave = instalador
 ordenes/src/lib.rs  llave = archivos ; self.llave = archivos
 posix/linux/src/consola.rs  l.puerta = consola del Shell
+posix/linux/src/unix.rs  compositor = ventanas ; self.compositor = ventanas
 usuario/src/asignaciones.rs  canal = sesiones (salvo sesiones, que solo usa sus textos)
 usuario/src/avisos_cliente.rs  llave = avisos
 usuario/src/bin/adf_prueba.rs  1 = imagen
@@ -112,6 +113,7 @@ kit-c/src/consola.rs  c.puerta x2 = consola del Shell
 ordenes/src/bin/shell.rs  VENTANAS x2 = ventanas
 ordenes/src/lib.rs  self.puerta x1 = consola del Shell
 posix/linux/src/consola.rs  l.puerta x1 = consola del Shell
+posix/linux/src/unix.rs  self.compositor x1 = ventanas
 usuario/src/bin/cambio.rs  VENTANAS x3 = ventanas
 usuario/src/bin/centro.rs  VENTANAS x1 = ventanas
 usuario/src/bin/ficheros.rs  1 x1 = archivos
@@ -191,7 +193,7 @@ usuario/src/bin/eco.rs  ll[0] x1
 usuario/src/bin/espia.rs  VENTANAS x1
 usuario/src/bin/fallos.rs  1 x1
 usuario/src/bin/grupos.rs  a
-usuario/src/bin/hijo.rs  a ; a0 ; b0
+usuario/src/bin/hijo.rs  1 ; a ; a0 ; b0
 usuario/src/bin/hilos.rs  1 x1
 usuario/src/bin/hostil.rs  canal x1
 usuario/src/bin/lanzador.rs  a x1

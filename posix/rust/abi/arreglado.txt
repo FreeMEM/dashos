@@ -1,0 +1,43 @@
+# Lo que difiere entre relibc y musl y ya está arreglado (en compat.c o porque no hace daño). Las líneas, como en lista.txt.
+# compat.c: getaddrinfo y freeaddrinfo.
+off struct addrinfo | addrinfo | ai_addr
+off struct addrinfo | addrinfo | ai_canonname
+# compat.c: sigaction. El sigset_t de relibc es de 8 bytes: sigemptyset y los demás escriben menos de lo que hay.
+size struct sigaction | sigaction
+off struct sigaction | sigaction | sa_mask
+off struct sigaction | sigaction | sa_flags
+size sigset_t | sigset_t
+# Más pequeño en relibc: cabe en lo que reserva Rust.
+size pthread_attr_t | pthread_attr_t
+# compat.c: pthread_key_*.
+size pthread_key_t | pthread_key_t
+# compat.c (x86-64): epoll_ctl, epoll_wait y epoll_pwait.
+size struct epoll_event | epoll_event
+# compat.c (AArch64): stat, fstat, lstat y fstatat.
+size struct stat | stat
+off struct stat | stat | st_mode
+off struct stat | stat | st_nlink
+off struct stat | stat | st_uid
+off struct stat | stat | st_rdev
+size nlink_t | nlink_t
+size blksize_t | blksize_t
+# compat.c (AArch64): open y openat.
+const O_NOFOLLOW
+const O_DIRECTORY
+# La capa no mira FD_CLOEXEC (no hay exec); std usa ioctl(FIOCLEX).
+const FD_CLOEXEC
+# Solo la cabecera de relibc: la capa da EAGAIN (11), que es el EWOULDBLOCK de Linux.
+const EWOULDBLOCK
+# El mismo bit con otro signo.
+const SA_RESETHAND
+# std usa su propio tamaño para la pila de señales.
+const MINSIGSTKSZ
+const SIGSTKSZ
+# compat.c: pthread_attr_setstacksize sube a 64 KB lo que pida menos.
+const PTHREAD_STACK_MIN
+# Procesos (R8): posix_spawn aún no va; se arregla entonces.
+size posix_spawnattr_t | posix_spawnattr_t
+size posix_spawn_file_actions_t | posix_spawn_file_actions_t
+const POSIX_SPAWN_SETSIGDEF
+const POSIX_SPAWN_SETSIGMASK
+const POSIX_SPAWN_SETSID

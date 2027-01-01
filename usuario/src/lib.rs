@@ -269,6 +269,30 @@ pub fn memoria_paginas(llave: u32, poner: bool, primera: usize, cuantas: usize) 
     llamada(58, [llave as u64, poner as u64, primera as u64, cuantas as u64, 0]).0 as i64
 }
 
+/// Memoria para el ELF de un programa que se va a lanzar (`proceso_crear`), de `tamano` bytes a cero, cobrada al grupo
+/// propio. Hasta 16 MB, un objeto normal; de ahí en adelante, uno disperso con todas sus páginas puestas (R7 de
+/// docs/RUST_STD_LOOP.md: los programas grandes de Rust, estáticos, pasan de 16 MB). `None` si no cabe.
+pub fn memoria_programa(tamano: usize) -> Option<u32> {
+    const NORMAL: usize = 16 << 20;
+    const DE_UNA_VEZ: usize = 256;
+    if tamano <= NORMAL {
+        let m = memoria_crear(tamano);
+        return (m as i32 > 0).then_some(m);
+    }
+    let m = u32::try_from(memoria_dispersa(tamano, 0)).ok().filter(|&m| m != 0)?;
+    let paginas = tamano.div_ceil(4096);
+    let mut puestas = 0;
+    while puestas < paginas {
+        let n = memoria_paginas(m, true, puestas, DE_UNA_VEZ.min(paginas - puestas));
+        if n <= 0 {
+            cerrar(m);
+            return None;
+        }
+        puestas += n as usize;
+    }
+    Some(m)
+}
+
 /// Quita la proyección de un objeto de memoria que empieza en `direccion` (C45).
 pub fn memoria_quitar(direccion: usize) -> i64 {
     llamada(21, [direccion as u64, 0, 0, 0, 0]).0 as i64

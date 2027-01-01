@@ -232,20 +232,20 @@ RED_MAC := 52:54:00:12:34:56
 # antes de arrancar QEMU), que QEMU reenvía al 7777 de DashOS (`hostfwd`): por él entra `tools/red_entra.py`.
 # P3 de POSIX (docs/POSIX_LOOP.md): otro puerto libre del PC, que QEMU reenvía al 7778, donde escucha `C:posix-red`; por
 # él entra otro `red_entra.py`.
-RED_ANTES_POSIX := RED_PUERTO2=$$(python3 -I -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])"); python3 -I ../tools/red_entra.py $$RED_PUERTO2 900 & ENTRA2=$$!
+RED_ANTES_POSIX := RED_PUERTO2=$$(python3 -I -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])"); python3 -I ../tools/red_entra.py $$RED_PUERTO2 900 & ENTRA2=$$!; RED_PUERTO3=$$(python3 -I -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])"); python3 -I ../tools/red_entra.py $$RED_PUERTO3 900 & ENTRA3=$$!
 RED_ANTES := RED_PUERTO=$$(python3 -I -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])"); python3 -I ../tools/red_vecino.py $(RED) $(RED_MAC) 900 & VECINO=$$!; python3 -I ../tools/red_entra.py $$RED_PUERTO 900 & ENTRA=$$!; $(RED_ANTES_POSIX)
-RED_DESPUES := kill $$BASURA $$VECINO $$ENTRA $$ENTRA2 2>/dev/null
+RED_DESPUES := kill $$BASURA $$VECINO $$ENTRA $$ENTRA2 $$ENTRA3 2>/dev/null
 # Con `restrict=on`, la red de usuario de QEMU no deja salir nada al PC ni a Internet (DHCP, `guestfwd` y `hostfwd` sí):
 # ninguna prueba habla con fuera (ni el DNS de QEMU, 10.0.2.3, que reenviaría al del PC). Así su DHCP no da puerta de
 # enlace ni servidor de nombres: DashOS no tiene ruta hacia fuera.
-RED_HUB := -netdev user,id=red0,restrict=on,hostfwd=tcp:127.0.0.1:$$RED_PUERTO-10.0.2.15:7777,hostfwd=tcp:127.0.0.1:$$RED_PUERTO2-10.0.2.15:7778,guestfwd=tcp:10.0.2.100:7-cmd:$(abspath ../tools/red_eco.py) -netdev dgram,id=red5,local.type=unix,local.path=$(RED)/qemu2.sock,remote.type=unix,remote.path=$(RED)/vecino.sock -netdev hubport,id=red6,hubid=0,netdev=red5 -netdev dgram,id=red1,local.type=unix,local.path=$(RED)/qemu.sock,remote.type=unix,remote.path=$(RED)/pc.sock -netdev hubport,id=red2,hubid=0,netdev=red0 -netdev hubport,id=red3,hubid=0,netdev=red1 -netdev hubport,id=red4,hubid=0
+RED_HUB := -netdev user,id=red0,restrict=on,hostfwd=tcp:127.0.0.1:$$RED_PUERTO-10.0.2.15:7777,hostfwd=tcp:127.0.0.1:$$RED_PUERTO2-10.0.2.15:7778,hostfwd=tcp:127.0.0.1:$$RED_PUERTO3-10.0.2.15:7779,guestfwd=tcp:10.0.2.100:7-cmd:$(abspath ../tools/red_eco.py) -netdev dgram,id=red5,local.type=unix,local.path=$(RED)/qemu2.sock,remote.type=unix,remote.path=$(RED)/vecino.sock -netdev hubport,id=red6,hubid=0,netdev=red5 -netdev dgram,id=red1,local.type=unix,local.path=$(RED)/qemu.sock,remote.type=unix,remote.path=$(RED)/pc.sock -netdev hubport,id=red2,hubid=0,netdev=red0 -netdev hubport,id=red3,hubid=0,netdev=red1 -netdev hubport,id=red4,hubid=0
 RED_QEMU := $(RED_HUB) -device virtio-net-pci,netdev=red4,disable-legacy=on,mac=$(RED_MAC),romfile=
 
 # Al final, el guion pulsa Reiniciar en el menú de apagado del panel y se espera al segundo arranque (REINICIO,
 # pruebas/arranque_virt_reinicio.txt; decisión del usuario del 2026-11-13). 900 s (antes 720): con las ramas de DMS y
 # de los iconos unidas, el guion hace también el dock, los avisos, el Dash y los iconos de la caja Amiga, y no llegaba
 # al último paso (el selector desde `guarda`).
-# POSIX (docs/POSIX_LOOP.md): el disco de esta prueba lleva `C:posix-ficheros` y `C:posix-red` (y crece 1 MB).
+# POSIX (docs/POSIX_LOOP.md): el disco de esta prueba lleva `C:posix-ficheros`, `C:posix-red` y `C:posix-rust` (y crece 2 MB).
 arranque-virt: DASHOS_POSIX_DISCO := 1
 arranque-virt: virt $(DISCO_NVME)
 	../tools/pedir_espera.py
@@ -1208,10 +1208,11 @@ ESPERADOS_VFIO = { sed -n '1,/^\# --- firmware/p' pruebas/arranque_x86_red_vfio.
 # discos) y delante de lo de la tarjeta de sonido y la de red que se elijan. Quien añada algo a arranque_virt.txt lo
 # añade a los dos; si no sale en x86, va en un bloque de ARM, con el porqué.
 DISCO_NVME_X86 := target/nvme-x86-prueba.img
-$(DISCO_NVME_X86): catalogos usuario-x86-servicios FORCE
+$(DISCO_NVME_X86): catalogos usuario-x86-servicios posix-x86 FORCE
 	cd ../archivos/dashfs && cargo build --release --bin dashfs-ar --bin dashfs-volume
 	cd ../archivos/herramientas && cargo build --release
-	DASHOS_ARQ=x86_64 DASHOS_DISCO_MAS_KB=256 python3 ../tools/disco_archivos.py $@ $(DASHFS_AR)
+	@# POSIX (docs/POSIX_LOOP.md, docs/RUST_STD_LOOP.md): los programas de C y de Rust del guion del Shell, como en ARM.
+	DASHOS_POSIX=1 DASHOS_ARQ=x86_64 DASHOS_DISCO_MAS_KB=256 python3 ../tools/disco_archivos.py $@ $(DASHFS_AR)
 arranque-x86: x86 $(DISCO_NVME_X86)
 	../tools/pedir_espera.py
 	cd ../uefi && DASHOS_PANTALLA=800x600 DASHOS_NUCLEO=$(abspath $(NUCLEO_X86)) cargo build --release --target x86_64-unknown-uefi
@@ -1230,7 +1231,7 @@ arranque-x86: x86 $(DISCO_NVME_X86)
 	$(ACCEL_QEMU) $(MAQUINA_IOMMU) GUARDAR=$(abspath target/salida_x86.txt) DISCO_MAL=$(abspath $(DISCO_NVME_X86)):$(abspath target/nvme-x86-foto-mal.img) CAPTURA=$(abspath target/captura-x86.ppm) CAPTURA_U6=$(abspath target/u6-x86) REINICIO=$(abspath pruebas/arranque_virt_reinicio.txt) ARQ=x86_64 TECLAS=1 QEMU_EXTRA="$(IOMMU_QEMU) -device qemu-xhci,id=xhci -device usb-hub,bus=xhci.0,port=1 -device usb-kbd,bus=xhci.0,port=1.1 -device usb-mouse,bus=xhci.0,port=2 -drive file=$(abspath $(DISCO_NVME_X86)),if=none,id=nv,format=raw,discard=unmap -device nvme,serial=dashos,drive=nv $(SATA_QEMU) -audiodev wav,id=snd0,path=$(abspath target/sonido-x86.wav),out.frequency=48000 $(SONIDO_QEMU) $(RED_HUB_X86) $(RED_TARJETA_X86)" ../tools/prueba_uefi.sh ../uefi/target/x86_64-unknown-uefi/release/dashos-uefi.efi target/esperados_arranque_x86.txt $(or $(TIEMPO_X86),900); \
 	R=$$?; $(RED_DESPUES); exit $$R
 	@if grep -q "fallo de DMA\|interrupción bloqueada" target/salida_x86.txt; then echo "MAL: fallos de DMA o interrupciones bloqueadas en el arranque"; grep "fallo de DMA\|interrupción bloqueada" target/salida_x86.txt | head; exit 1; fi
-	DASHOS_ARQ=x86_64 DASHOS_SALIDA=$(abspath target/salida_x86.txt) python3 ../tools/disco_archivos.py --comprobar $(DISCO_NVME_X86) $(VER)
+	DASHOS_POSIX=1 DASHOS_ARQ=x86_64 DASHOS_SALIDA=$(abspath target/salida_x86.txt) python3 ../tools/disco_archivos.py --comprobar $(DISCO_NVME_X86) $(VER)
 	python3 ../tools/disco_sata.py comprobar target/sata0.img 0
 	python3 ../tools/disco_sata.py comprobar target/sata1.img 1
 	python3 ../tools/captura_ventanas.py target/captura-x86.ppm target/salida_x86.txt

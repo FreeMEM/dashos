@@ -64,14 +64,27 @@ PIDE = os.path.join(os.path.dirname(HOLA), "pide")
 KIT_CONSOLA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "kit-consola")
 CON_KIT_CONSOLA = DESTINO.startswith("aarch64") and os.path.exists(KIT_CONSOLA)
 # POSIX nativo (docs/POSIX_LOOP.md): un programa de C con relibc, `C:posix-ficheros`, que ejecuta el guion del Shell.
-# Solo con DASHOS_POSIX=1 (`make arranque-virt`), y el disco crece 1 MB: así queda al menos el mismo sitio libre para
+# Solo con DASHOS_POSIX=1 (`make arranque-virt`), y el disco crece 8 MB (R6: la ventana de egui ocupa casi 6): así queda al menos el mismo sitio libre para
 # las pruebas que lo llenan, y el disco de `arranque-virt-arch` (que va en una partición de 7 MB) no cambia. Lo saca
 # `make -C posix`; sin él, el guion lo salta.
 POSIX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "posix", "target",
                          "x86_64" if DESTINO.startswith("x86_64") else "aarch64")
 POSIX_FICHEROS = os.path.join(POSIX_DIR, "ficheros")
-# Los programas de C que van a `C:` (posix-ficheros, posix-red), de `make -C posix`.
-POSIX_PROGRAMAS = [("posix-ficheros", POSIX_FICHEROS), ("posix-red", os.path.join(POSIX_DIR, "red"))]
+# Los programas que van a `C:` (posix-ficheros, posix-red), de `make -C posix`.
+# Y el de Rust con std (R3 de docs/RUST_STD_LOOP.md), `posix-rust`, con `ficheros` y `red`: en `SYS:Programs`, para que
+# salga en el lanzador de la barra (R4; sin argumentos hace su prueba de lanzado sin Shell); y la ventana de egui (R6),
+# `C:rust-ventana`, que abre una ventana en el escritorio por Wayland.
+POSIX_PROGRAMAS = [("posix-ficheros", POSIX_FICHEROS), ("posix-red", os.path.join(POSIX_DIR, "red")),
+                   ("posix-rust", os.path.join(POSIX_DIR, "posix-rust")),
+                   ("rust-ventana", os.path.join(POSIX_DIR, "rust-ventana"))]
+# Los que no van a `C:`.
+POSIX_CAJON = {"posix-rust": "Programs"}
+# R7 (docs/RUST_STD_LOOP.md): programas grandes compilados aparte (WordCraft, posix/wordcraft/hacer.sh), que no van de
+# serie. Con DASHOS_PROGRAMAS="WordCraft=/ruta/wordcraft,Otro=/ruta", van a `Programs/` con ese nombre (salen en el
+# lanzador) y el disco crece lo que miden y 8 MB más, para lo que guarden. Solo en el disco de usar.
+PROGRAMAS_MAS = [tuple(p.split("=", 1)) for p in os.environ.get("DASHOS_PROGRAMAS", "").split(",") if "=" in p]
+# Lo que crece el disco por POSIX.
+POSIX_CRECE = 8 << 20
 # U6: `cambio`, la prueba del cambio rápido de usuario (lo lanza `guardian`, como Ana y como Carla).
 CAMBIO = os.path.join(os.path.dirname(HOLA), "cambio")
 # `RAM:` en memoria: `ram`, su prueba (la lanza `guardian`, como Ana y como Carla).
@@ -615,6 +628,15 @@ PRUEBA_SHELL = "\n".join([
     "If EXISTS C:posix-red",
     "  C:posix-red",
     "EndIf",
+    "; R3 de Rust con std: lo mismo con std::fs y std::net (escucha en el 7779).",
+    "If EXISTS SYS:Programs/posix-rust",
+    '  SYS:Programs/posix-rust ficheros uno "dos tres"',
+    "  SYS:Programs/posix-rust red",
+    "EndIf",
+    "; R6: una ventana de egui (winit y softbuffer por Wayland, dibujada por CPU): 30 cuadros y se cierra.",
+    "If EXISTS C:rust-ventana",
+    "  C:rust-ventana --cuadros 30",
+    "EndIf",
     "Cd Home:PruebaShell",
     "; S36, decisión 1: la tanda de acciones de administrador. Una tanda es una acción: la ventana del sistema enseña",
     "; la lista entera, en llano, y pide la contraseña una vez (en la prueba la teclea el guion de QEMU). Lo que no es de",
@@ -927,7 +949,7 @@ if sys.argv[1] in ("--comprobar", "--comprobar-basico"):
         f"C/Paq {os.path.getsize(PAQ)}",
         *[f"C/{n} {os.path.getsize(orden(n))}" for n in SUELTAS],
         # POSIX (docs/POSIX_LOOP.md): los programas de C, con DASHOS_POSIX=1 (los deja como estaban).
-        *[f"C/{n} {os.path.getsize(o)}" for n, o in POSIX_PROGRAMAS if os.environ.get("DASHOS_POSIX") == "1" and os.path.exists(o)],
+        *[f"{POSIX_CAJON.get(n, 'C')}/{n} {os.path.getsize(o)}" for n, o in POSIX_PROGRAMAS if os.environ.get("DASHOS_POSIX") == "1" and os.path.exists(o)],
         f"System/Shell {os.path.getsize(SHELL)}",
         # El explorador de archivos (su papelera, Viaje, lo que copia y lo que pone en nota.txt) trabaja en el `Home:` de
         # verdad de Ana, su volumen cifrado (S44, parte 2): no está aquí, en `C`. Lo dicen sus líneas de la prueba.
@@ -1370,14 +1392,19 @@ with tempfile.TemporaryDirectory() as t:
         os.chmod(os.path.join(raiz, *destino), 0o755)
     for nombre, origen in POSIX_PROGRAMAS:
         if os.environ.get("DASHOS_POSIX") == "1" and os.path.exists(origen):
-            with open(os.path.join(raiz, "C", nombre), "wb") as f:
+            cajon = POSIX_CAJON.get(nombre, "C")
+            with open(os.path.join(raiz, cajon, nombre), "wb") as f:
                 f.write(open(origen, "rb").read())
-            os.chmod(os.path.join(raiz, "C", nombre), 0o755)
+            os.chmod(os.path.join(raiz, cajon, nombre), 0o755)
     # Los programas de prueba del lanzador (en el de usar, `Programs/` solo lleva Hangar).
     if USO:
         with open(os.path.join(raiz, "Programs", "Hangar"), "wb") as f:
             f.write(open(HANGAR, "rb").read())
         os.chmod(os.path.join(raiz, "Programs", "Hangar"), 0o755)
+        for nombre, origen in PROGRAMAS_MAS:
+            with open(os.path.join(raiz, "Programs", nombre), "wb") as f:
+                f.write(open(origen, "rb").read())
+            os.chmod(os.path.join(raiz, "Programs", nombre), 0o755)
     if not USO:
         with open(os.path.join(raiz, "Programs", "hola"), "wb") as f:
             f.write(open(HOLA, "rb").read())
@@ -1557,16 +1584,18 @@ with tempfile.TemporaryDirectory() as t:
     # S48: y lo que ocupa Hangar en el de usar, para que le quede el mismo sitio libre.
     if USO:
         tamano += (os.path.getsize(HANGAR) + (1 << 20) - 1) & ~((1 << 20) - 1)
+        if PROGRAMAS_MAS:
+            tamano += (sum(os.path.getsize(o) for _, o in PROGRAMAS_MAS) + (9 << 20) - 1) & ~((1 << 20) - 1)
     # Y sitio para sus miniaturas del selector (S57: 384 × 216 en RGB, unos 250 KB cada una, en el `Home:` de quien lo
     # abre): sin él, abrir el selector la primera vez llena el disco.
     if retro_ocupa:
         tamano += (retro_ocupa + len(fondos_retro.FONDOS) * (256 << 10) + (2 << 20)) & ~((1 << 20) - 1)
     if os.environ.get("DASHOS_POSIX") == "1":
-        # Siempre 1 MB, para que lo que dicen del disco las pruebas no cambie con los programas (arranque_virt.txt).
+        # Siempre 8 MB, para que lo que dicen del disco las pruebas no cambie con los programas (arranque_virt.txt).
         juntos = sum(os.path.getsize(o) for _, o in POSIX_PROGRAMAS if os.path.exists(o))
-        if juntos > 960 << 10:
-            raise SystemExit(f"los programas de POSIX pasan de 960 KB ({juntos >> 10} KB): no caben en el MB que crece el disco")
-        tamano += 1 << 20
+        if juntos > POSIX_CRECE - (64 << 10):
+            raise SystemExit(f"los programas de POSIX pasan de 8128 KB ({juntos >> 10} KB): no caben en los 8 MB que crece el disco")
+        tamano += POSIX_CRECE
     amigaos = os.environ.get("DASHOS_AMIGAOS")
     if amigaos:
         import shutil
