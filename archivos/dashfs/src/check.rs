@@ -733,6 +733,13 @@ impl<D: Disk> Checker<'_, '_, D> {
             None if node.is_dir() => self.problems.push(bad("directory with inline data")),
             None => {}
             Some(data) if node.is_dir() => self.dir(id, node, data, &mut counted),
+            // DashOS (`bad`): sectors the disk does not give back: they are in use, and are not read.
+            Some(data) if node.flags().contains(NodeFlags::BAD_SECTORS) => {
+                for ptr in data.level0.iter().filter(|p| !p.is_null()) {
+                    self.usage.mark(ptr.addr());
+                    counted += ptr.addr().level().blocks::<u64>();
+                }
+            }
             Some(data) => {
                 if node.record_level().0 > RECORD_LEVEL {
                     self.problems.push(bad("record level too large"));

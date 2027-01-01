@@ -55,6 +55,11 @@ pub struct FileSystem<D: Disk> {
     /// DashOS: how many reads the disk has not answered since it was opened. What it did not give is not known to be
     /// damaged: `repair` looks here before it throws anything away.
     pub(crate) unanswered: u64,
+    /// DashOS (`bad`): the reads not answered, as (first block in the file system, count), up to a few.
+    pub(crate) silent: Vec<(u64, u64)>,
+    /// DashOS (`bad`): what fails every time it is read, as an administrator was told. Reads that touch it fail at once and
+    /// do not count as not answered.
+    pub(crate) bad: Vec<(u64, u64)>,
 }
 
 impl<D: Disk> FileSystem<D> {
@@ -171,6 +176,8 @@ impl<D: Disk> FileSystem<D> {
                 unlocked: BTreeMap::new(),
                 verified: alloc::collections::BTreeSet::new(),
             unanswered: 0,
+            silent: Vec::new(),
+            bad: Vec::new(),
                 deferred: false,
                 header_dirty: false,
                 quarantine: Vec::new(),
@@ -299,6 +306,8 @@ impl<D: Disk> FileSystem<D> {
             unlocked: BTreeMap::new(),
             verified: alloc::collections::BTreeSet::new(),
             unanswered: 0,
+            silent: Vec::new(),
+            bad: Vec::new(),
             deferred: false,
             header_dirty: false,
             quarantine: Vec::new(),

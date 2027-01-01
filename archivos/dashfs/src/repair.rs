@@ -8,12 +8,14 @@
 //! of links and blocks, unknown flags and bits, attributes, directories (rebuilt with the entries that can be read,
 //! have a good name, lead to a node and are not repeated), blocks used twice (each owner gets its own copy) and
 //! nodes no directory leads to (into a directory of lost nodes; nothing is deleted). What is not:
-//! data that cannot be read, which stays as it is, and nodes of unknown type.
+//! data that cannot be read, which stays as it is, and nodes of unknown type. What the disk does not answer is not
+//! damage, and nothing is repaired: an administrator can give it up (`bad`).
 
 use alloc::{collections::BTreeSet, format, string::String, vec::Vec};
 use syscall::error::Result;
 
 use crate::allocator::RELEASE_LIST_ENTRIES;
+use crate::bad::{self, Mode, Plan};
 use crate::casefold;
 use crate::check::{self, FIRST_BLOCK, Options, Problem, Report};
 use crate::htree::HTreeNode;
@@ -39,6 +41,20 @@ pub fn repair<D: Disk>(
     allocator_read: bool,
     lost: &str,
 ) -> Result<(Report, Option<Report>)> {
+    run(fs, opts, allocator_read, lost, Mode::Strict).map(|(before, after, _)| (before, after))
+}
+
+/// `repair`, or the two steps of `bad`: then what is known to fail is damage, and so are the lists of a file and the
+/// snapshots that cannot be read.
+pub(crate) fn run<D: Disk>(
+    fs: &mut FileSystem<D>,
+    opts: Options,
+    allocator_read: bool,
+    lost: &str,
+    mode: Mode,
+) -> Result<(Report, Option<Report>, Plan)> {
+    let giving_up = !matches!(mode, Mode::Strict);
+    let mut plan = Plan { bad: if giving_up { fs.bad.clone() } else { Vec::new() }, ..Plan::default() };
     // DashOS, A11: the new allocator is made from what is in use; blocks still in quarantine would be freed again
     // when saving. Saved first, the quarantine is empty.
     fs.durable()?;
@@ -47,15 +63,17 @@ pub fn repair<D: Disk>(
     let before = fs.tx(|tx| check::check(tx, opts, allocator_read))?;
     silent(fs.unanswered)?;
     if before.is_clean() {
-        return Ok((before, None));
+        plan.clean = true;
+        return Ok((before, None, plan));
     }
     // Without the list of volumes, or with a volume that cannot be entered, their blocks would look free and
     // the repair would hand them out: better not to repair.
-    if before
-        .problems
-        .iter()
-        .any(|p| matches!(p, Problem::Volumes | Problem::VolumeUnreadable { .. }))
-    {
+    let volumes_lost = |p: &Problem| matches!(p, Problem::Volumes | Problem::VolumeUnreadable { .. });
+    if before.problems.iter().any(volumes_lost) {
+        if giving_up {
+            plan.left = before.problems.iter().filter(|p| volumes_lost(p)).cloned().collect();
+            return Ok((before, None, plan));
+        }
         return Err(syscall::error::Error::new(syscall::error::EIO));
     }
     let mut tx = Transaction::new(fs);
@@ -64,7 +82,14 @@ pub fn repair<D: Disk>(
 
     // Until the new header is written, only blocks that the old one does not use can be written.
     let total = tx.header.size() / crate::BLOCK_SIZE;
-    tx.allocator = Some(Allocator::from_free_runs(runs(FIRST_BLOCK, total, |i| !before.is_used(i))));
+    // Nor a sector that fails, marked or not: one in a list of snapshots is not (`check` gives up the whole list).
+    let bad = tx.fs.bad.clone();
+    let fails = |i: u64| bad.iter().any(|&(start, count)| (start..start + count).contains(&i));
+    // Giving up, also what is used for the old log and nobody sees: only a sector that fails leads to it, and if the
+    // power goes before the new header is written and the sector answers again, it must be all there.
+    let old = giving_up.then(|| tx.fs.allocator.clone());
+    let before_used = |i: u64| before.is_used(i) || old.as_ref().is_some_and(|old| !old.is_free(i));
+    tx.allocator = Some(Allocator::from_free_runs(runs(FIRST_BLOCK, total, |i| !before_used(i) && !fails(i))));
     tx.allocator_log.clear();
     tx.deallocate.clear();
     // The allocation log is written anew at the end: the old one is not in use from here on.
@@ -74,17 +99,24 @@ pub fn repair<D: Disk>(
     // Each volume in turn (FS10d), as if it were the only one: the main one, those without encryption and the
     // encrypted ones that are unlocked. A locked one is only checked: its contents cannot be read.
     let meta = Options { data: false };
-    let mut ids = Vec::from([0]);
+    let mut ids = Vec::from([(0, String::new())]);
     for volume in tx.volumes()? {
         if !volume.is_encrypted() || tx.is_unlocked(volume.id()) {
-            ids.push(volume.id());
+            ids.push((volume.id(), volume.name().into()));
         }
     }
-    for id in ids {
+    for (id, name) in ids {
         tx.enter_volume(id)?;
         let mut report = check::check(&mut tx, meta, true)?;
+        if giving_up {
+            bad::losses(&report, &name, &mut plan.losses);
+            bad::drop_bad_snapshots(&mut tx, &name, &mut plan.losses);
+            plan.losses.sort();
+            plan.losses.dedup();
+            report = check::check(&mut tx, meta, true)?;
+        }
         for _ in 0..ROUNDS {
-            if !fix(&mut tx, &report, lost)? {
+            if !fix(&mut tx, &report, lost, giving_up, &mut plan.moved)? {
                 break;
             }
             report = check::check(&mut tx, meta, true)?;
@@ -92,7 +124,11 @@ pub fn repair<D: Disk>(
         tx.leave_volume()?;
     }
     // What every volume uses now.
-    let report = check::check(&mut tx, meta, true)?;
+    let mut report = check::check(&mut tx, meta, true)?;
+    // The sectors that fail and nothing uses: nothing will.
+    if giving_up && bad::set_aside(&mut tx, &report, lost)? {
+        report = check::check(&mut tx, meta, true)?;
+    }
     // The count each volume keeps (the quota), as counted.
     for mut volume in tx.volumes()? {
         if let Some(&counted) = report.volume_used.get(&volume.id())
@@ -105,23 +141,27 @@ pub fn repair<D: Disk>(
     }
 
     // The new allocation log: free is what neither header uses; what only the old one uses is freed after it.
-    let used = |i| before.is_used(i) || report.is_used(i);
+    let used = |i| before_used(i) || report.is_used(i);
     tx.allocator = Some(Allocator::from_free_runs(runs(FIRST_BLOCK, total, |i| !used(i))));
     tx.allocator_log.clear();
     tx.deallocate = Vec::new();
     for (start, count) in runs(FIRST_BLOCK, total, |i| {
-        before.is_used(i) && !report.is_used(i)
+        before_used(i) && !report.is_used(i)
     }) {
         aligned(start, count, |addr| tx.deallocate.push(addr));
     }
     // Until here nothing on the disk is lost: only blocks that were free have been written.
     silent(tx.fs.unanswered)?;
+    plan.left = report.problems.iter().filter(|p| !bad::settles(p)).cloned().collect();
+    if matches!(mode, Mode::Look) {
+        return Ok((before, None, plan));
+    }
     tx.commit(true)?;
 
     let after = fs.tx(|tx| check::check(tx, opts, true))?;
     // Repaired, but not known how it was left: trying again says it.
     silent(fs.unanswered)?;
-    Ok((before, Some(after)))
+    Ok((before, Some(after), plan))
 }
 
 /// Runs of blocks in `first..end` for which `wanted` is true, as (first block, count).
@@ -158,7 +198,8 @@ fn aligned(mut start: u64, count: u64, mut f: impl FnMut(BlockAddr)) {
 }
 
 /// One round of repairs from `report`. False if there was nothing left to repair.
-fn fix<D: Disk>(tx: &mut Transaction<D>, report: &Report, lost: &str) -> Result<bool> {
+/// `giving_up`: also what `repair` leaves as it is (`bad`). `moved` counts what goes to the lost nodes.
+fn fix<D: Disk>(tx: &mut Transaction<D>, report: &Report, lost: &str, giving_up: bool, moved: &mut u64) -> Result<bool> {
     let mut changed = false;
     let mut rebuild_tree = !report.shared.is_empty();
     let mut release_list = !report.shared.is_empty();
@@ -229,10 +270,11 @@ fn fix<D: Disk>(tx: &mut Transaction<D>, report: &Report, lost: &str) -> Result<
             // the volume does not go on putting blocks in lists nobody sees; the blocks only they saw are freed at
             // the end, as nothing uses them.
             Problem::Snapshots => {
-                tx.header.snapshots = BlockPtr::default();
-                tx.header.dead = BlockPtr::default();
-                tx.header.latest = 0.into();
-                tx.header_changed = true;
+                bad::drop_snapshots(tx);
+                changed = true;
+            }
+            Problem::Data { id } if giving_up => {
+                bad::cut_lists(tx, *id)?;
                 changed = true;
             }
             // Left to the end (blocks), or not repairable (data).
@@ -289,7 +331,7 @@ fn fix<D: Disk>(tx: &mut Transaction<D>, report: &Report, lost: &str) -> Result<
     }
     // Nodes in no directory, once the directories are repaired: next round, if any was rebuilt.
     if dirs.is_empty() && !rebuild_tree && !orphans.is_empty() {
-        fix_orphans(tx, report, &orphans, lost)?;
+        *moved += fix_orphans(tx, report, &orphans, lost)?;
         changed = true;
     }
     Ok(changed)
@@ -695,7 +737,7 @@ fn fix_orphans<D: Disk>(
     report: &Report,
     orphans: &[u32],
     lost: &str,
-) -> Result<()> {
+) -> Result<u64> {
     let orphan_ids: BTreeSet<u32> = orphans.iter().copied().collect();
     // Orphans that another node leads to.
     let led: BTreeSet<u32> = report
@@ -714,24 +756,28 @@ fn fix_orphans<D: Disk>(
         tops.push(orphans[0]);
     }
 
-    let root = TreePtr::<Node>::root();
-    let dir = match tx.find_node(root, lost) {
-        Ok(node) if node.data().is_dir() => node.ptr(),
-        _ => {
-            let name = free_name(tx, root, lost);
-            tx.create_node(root, &name, Node::MODE_DIR | 0o700, 0, 0)?
-                .ptr()
-        }
-    };
-    for id in tops {
+    let dir = lost_directory(tx, lost)?;
+    for &id in &tops {
         let name = free_name(tx, dir, &format!("{id}"));
         tx.link_node(dir, &name, TreePtr::new(id))?;
     }
-    Ok(())
+    Ok(tops.len() as u64)
+}
+
+/// The directory of lost nodes, made if it is not there.
+pub(crate) fn lost_directory<D: Disk>(tx: &mut Transaction<D>, lost: &str) -> Result<TreePtr<Node>> {
+    let root = TreePtr::<Node>::root();
+    match tx.find_node(root, lost) {
+        Ok(node) if node.data().is_dir() => Ok(node.ptr()),
+        _ => {
+            let name = free_name(tx, root, lost);
+            Ok(tx.create_node(root, &name, Node::MODE_DIR | 0o700, 0, 0)?.ptr())
+        }
+    }
 }
 
 /// `name`, or `name.1`, `name.2`... the first that is not in `dir`.
-fn free_name<D: Disk>(tx: &mut Transaction<D>, dir: TreePtr<Node>, name: &str) -> String {
+pub(crate) fn free_name<D: Disk>(tx: &mut Transaction<D>, dir: TreePtr<Node>, name: &str) -> String {
     let mut candidate = String::from(name);
     let mut n = 0;
     while tx.find_node(dir, &candidate).is_ok() {
