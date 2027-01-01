@@ -267,14 +267,20 @@ impl Dock {
         }
     }
 
-    /// S50: estos ajustes con la forma que pide el tema, si es de relieves (`relieves`: si es de formas suaves): opaco, una
+    /// S50: estos ajustes con la forma que pide el tema, si es de relieves (`relieves`: cómo son): opaco, una
     /// casilla por programa (la de uno abierto, distinta: sin puntos) y, echado, con el nombre debajo del icono; con esquinas
-    /// pequeñas y un asa, o redondo y sin ella. Lo que lleva, dónde va, el tamaño de los iconos y si se esconde siguen siendo
+    /// pequeñas (o rectas) y un asa, o redondo y sin ella. Lo que lleva, dónde va, el tamaño de los iconos y si se esconde siguen siendo
     /// lo configurado, que no se toca.
-    pub fn del_tema(&self, relieves: Option<bool>) -> Dock {
+    pub fn del_tema(&self, relieves: Option<Relieves>) -> Dock {
         let mut d = self.clone();
-        if let Some(suave) = relieves {
-            (d.opacidad, d.radio, d.borde, d.indicador) = (100, if suave { 12 } else { 6 }, false, Indicador::Ninguno);
+        if let Some(forma) = relieves {
+            let suave = forma == Relieves::Suaves;
+            let radio = match forma {
+                Relieves::Suaves => 12,
+                Relieves::DeCanto => 6,
+                Relieves::DeBisel => 0,
+            };
+            (d.opacidad, d.radio, d.borde, d.indicador) = (100, radio, false, Indicador::Ninguno);
             if d.al_abrir == AlAbrir::Latido {
                 d.al_abrir = AlAbrir::Rebote;
             }
@@ -298,6 +304,15 @@ impl Dock {
     pub fn fijado(&self, programa: &str) -> bool {
         self.fijados.iter().any(|f| f == programa)
     }
+}
+
+/// S50: cómo son los relieves del tema (`kit::piel`): de canto casi recto (Zafiro), suaves (Ámbar) o de bisel duro (Ocho
+/// colores).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Relieves {
+    DeCanto,
+    Suaves,
+    DeBisel,
 }
 
 /// Las ocho posiciones de un OSD (`SettingsData.Position`: 0 arriba a la derecha... ver `alinear`).
@@ -705,16 +720,17 @@ mod pruebas {
         let mut d = Dock::de_serie();
         d.fijados = alloc::vec!["shell".into()];
         assert_eq!(d.del_tema(None), d);
-        let t = d.del_tema(Some(false));
+        let t = d.del_tema(Some(Relieves::DeCanto));
         assert_eq!((t.opacidad, t.borde, t.indicador, t.rotulos, t.iconos + t.separacion), (100, false, Indicador::Ninguno, 16, ANCHO_CASILLA));
         assert_eq!((&t.fijados, t.posicion, t.iconos, t.autoocultar), (&d.fijados, d.posicion, d.iconos, d.autoocultar));
-        assert_eq!(t.del_tema(Some(false)), t, "ponerlo dos veces es lo mismo");
-        let suave = d.del_tema(Some(true));
+        assert_eq!(t.del_tema(Some(Relieves::DeCanto)), t, "ponerlo dos veces es lo mismo");
+        let suave = d.del_tema(Some(Relieves::Suaves));
         assert_eq!((suave.asa, suave.radio, suave.rotulos), (0, 12, t.rotulos), "de formas suaves: redondo y sin asa");
         assert!(t.a_pares().iter().all(|(c, _)| !c.contains("rotul") && !c.contains("asa")));
         // De pie, sin nombres (no caben) ni asa.
         d.posicion = Borde::Izquierda;
-        assert_eq!((d.del_tema(Some(false)).rotulos, d.del_tema(Some(false)).asa), (0, 0));
+        assert_eq!(d.del_tema(Some(Relieves::DeBisel)), Dock { radio: 0, ..d.del_tema(Some(Relieves::DeCanto)) });
+        assert_eq!((d.del_tema(Some(Relieves::DeCanto)).rotulos, d.del_tema(Some(Relieves::DeCanto)).asa), (0, 0));
     }
 
     #[test]

@@ -23,6 +23,8 @@ pub mod coleccion;
 pub mod freedesktop;
 pub mod objetos;
 pub mod objetos_ambar;
+pub mod objetos_ocho;
+pub mod puntos;
 pub mod svg;
 pub mod trazado;
 

@@ -54,11 +54,14 @@ pub struct Relieve {
     pub hecho: Paradas,
     pub raya_activa: u32,
     pub centrado: bool,
-    /// Los menús, si van siempre en oscuro.
+    /// De bisel duro (Ocho colores): una línea clara arriba y a la izquierda (`filo`) y otra oscura abajo y a la derecha
+    /// (`borde_boton`), y todo liso.
+    pub bisel: bool,
+    /// Los menús, si no van como las ventanas.
     pub menus: Option<Menus>,
 }
 
-/// Los colores de los menús de un tema que los lleva siempre en oscuro (Ámbar).
+/// Los colores de los menús de un tema que no los lleva como las ventanas (Ámbar, siempre en oscuro; Ocho colores).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Menus {
     pub barra: Paradas,
@@ -152,6 +155,11 @@ impl Relieve {
             l.rellenar(r, self.borde_boton);
             return self.tinta_boton;
         }
+        if self.bisel {
+            degradado(l, r, if pulsado { self.boton_hundido } else { self.boton });
+            self.canto(l, r, pulsado);
+            return self.tinta_boton;
+        }
         marco(l, r, self.borde_boton, true);
         degradado(l, d, if pulsado { self.boton_hundido } else { self.boton });
         // El filo, si cabe algo dentro de él.
@@ -164,6 +172,10 @@ impl Relieve {
     /// Un hueco hundido de fondo `fondo`; `borde`: el suyo o el del foco.
     pub(crate) fn hueco(&self, l: &mut dyn Pinta, r: Rect, fondo: u32, borde: u32) {
         l.rellenar(r, fondo);
+        if self.bisel && borde == self.borde_hueco {
+            self.canto(l, r, true);
+            return;
+        }
         let d = dentro(r, 1);
         if !d.vacio() {
             tinte(l, Rect::nuevo(d.x0, d.y0, d.x1, d.y0), self.sombra_hueco);
@@ -172,8 +184,27 @@ impl Relieve {
         marco(l, r, borde, false);
     }
 
+    /// El canto de un punto del bisel duro, en relieve o hundido.
+    fn canto(&self, l: &mut dyn Pinta, r: Rect, hundido: bool) {
+        let (a, b) = if hundido { (self.borde_boton, self.filo) } else { (self.filo, self.borde_boton) };
+        tinte(l, Rect::nuevo(r.x0, r.y1, r.x1, r.y1), b);
+        tinte(l, Rect::nuevo(r.x1, r.y0, r.x1, r.y1 - 1), b);
+        tinte(l, Rect::nuevo(r.x0, r.y0, r.x1 - 1, r.y0), a);
+        tinte(l, Rect::nuevo(r.x0, r.y0 + 1, r.x0, r.y1 - 1), a);
+    }
+
     /// Una barra de desplazamiento o un deslizador: el carril y el mando.
     pub(crate) fn barra_de(&self, l: &mut dyn Pinta, pista: Rect, mando: Rect) {
+        if self.bisel {
+            // El carril, del color de lo elegido; el mando, una placa clara.
+            l.rellenar(pista, self.seleccion);
+            self.canto(l, pista, true);
+            l.rellenar(mando, self.borde_boton);
+            if !dentro(mando, 1).vacio() {
+                l.rellenar(dentro(mando, 1), self.filo);
+            }
+            return;
+        }
         l.rellenar(pista, self.carril);
         marco(l, pista, self.borde_hueco, false);
         self.boton(l, mando, false);
@@ -208,6 +239,10 @@ impl Relieve {
         let b = if activa { &self.titulo_activo } else { &self.titulo_inactivo };
         degradado(l, Rect::nuevo(0, 0, an - 1, ba - 2), b.fondo);
         l.rellenar(Rect::nuevo(0, ba - 1, an - 1, ba - 1), if activa && self.raya_activa >> 24 != 0 { self.raya_activa } else { b.raya });
+        if self.bisel {
+            tinte(l, Rect::nuevo(0, 0, an - 1, 0), b.luz);
+            tinte(l, Rect::nuevo(0, 0, 0, ba - 2), b.luz);
+        }
         let corte = |l: &mut dyn Pinta, x: i32| {
             tinte(l, Rect::nuevo(x, 0, x, ba - 2), b.raya);
             tinte(l, Rect::nuevo(x + 1, 0, x + 1, ba - 2), b.luz);
@@ -218,11 +253,22 @@ impl Relieve {
         if let Some(w) = cerrar {
             corte(l, w - 1);
             let x = (w - 1 - lado) / 2;
-            l.rellenar(Rect::nuevo(x, y, x + lado - 1, y + lado - 1), b.tinta);
+            l.rellenar(Rect::nuevo(x, y, x + lado - 1, y + lado - 1), if self.bisel { self.borde_boton } else { b.tinta });
+            if self.bisel && lado > 2 {
+                l.rellenar(Rect::nuevo(x + 1, y + 1, x + lado - 2, y + lado - 2), 0xffff_ffff);
+            }
         }
         if let Some(w) = fondo {
             corte(l, an - w);
             let x = an - w + (w - lado - 2) / 2;
+            if self.bisel && lado > 2 {
+                // Dos ventanas que se tapan: la de atrás, gris; la de delante, blanca.
+                for (x, y, c) in [(x, y - 1, 0xffaf_afaf), (x + 3, y + 2, 0xffff_ffff)] {
+                    l.rellenar(Rect::nuevo(x, y, x + lado - 1, y + lado - 1), self.borde_boton);
+                    l.rellenar(Rect::nuevo(x + 1, y + 1, x + lado - 2, y + lado - 2), c);
+                }
+                return b.tinta;
+            }
             marco(l, Rect::nuevo(x, y - 1, x + lado - 1, y + lado - 2), b.tinta, false);
             l.rellenar(Rect::nuevo(x + 3, y + 2, x + lado + 2, y + lado + 1), b.tinta);
         }

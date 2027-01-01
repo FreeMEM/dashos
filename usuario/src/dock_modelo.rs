@@ -837,7 +837,7 @@ mod pruebas {
     /// su nombre.
     #[test]
     fn casillas_del_tema() {
-        let aj = Dock::de_serie().del_tema(Some(false));
+        let aj = Dock::de_serie().del_tema(Some(crate::ajustes::Relieves::DeCanto));
         let vs = [v(1, "a", false), v(2, "b", true)];
         let it = construir(&aj, &vs, None);
         let d = disponer(&aj, &it, false, (1920, 1080));

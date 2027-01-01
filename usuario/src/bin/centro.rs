@@ -268,16 +268,22 @@ const DECO_MGR: u32 = 46;
 const DECO: u32 = 47;
 /// Los colores de acento que se ofrecen (el primero, el violeta de referencia de Material 3).
 // Los acentos y, detrás, el monocromo (dms-barra: el `scheme-monochrome` de matugen que usa DMS en shiva) y los
-// temas fijos de S50: Zafiro (al estilo de AmigaOS 4), Terminal (la web freemem.space) y Ámbar (al de MorphOS), que pidió
-// el usuario.
-const COLORES: &[(&str, u32)] = &[kit::tema::ACENTOS[0], kit::tema::ACENTOS[1], kit::tema::ACENTOS[2], kit::tema::ACENTOS[3], ("Monocromo", kit::tema::MONOCROMO), ("Zafiro", kit::tema::ZAFIRO), ("Terminal", kit::tema::TERMINAL), ("Ámbar", kit::tema::AMBAR)];
+// temas fijos de S50: Zafiro (al estilo de AmigaOS 4), Terminal (la web freemem.space), Ámbar (al de MorphOS) y Ocho
+// colores (al de los escritorios Amiga de ocho colores), que pidió el usuario.
+const COLORES: &[(&str, u32)] = &[kit::tema::ACENTOS[0], kit::tema::ACENTOS[1], kit::tema::ACENTOS[2], kit::tema::ACENTOS[3], ("Monocromo", kit::tema::MONOCROMO), ("Zafiro", kit::tema::ZAFIRO), ("Terminal", kit::tema::TERMINAL), ("Ámbar", kit::tema::AMBAR), ("Ocho colores", kit::tema::OCHO)];
 /// S53: cómo se llama cada uno de `COLORES` en `Desktop/appearance` (`accent`).
-const ID_COLORES: [&str; COLORES.len()] = ["violet", "blue", "green", "orange", "mono", "sapphire", "terminal", "amber"];
+const ID_COLORES: [&str; COLORES.len()] = ["violet", "blue", "green", "orange", "mono", "sapphire", "terminal", "amber", "eight-colors"];
 /// S50: los temas enteros, en tarjetas (Ajustes > Apariencia > Tema): su color y si son oscuros. Los dos
 /// primeros son DashOS, claro y oscuro, con el acento que se elija debajo; los demás traen sus colores y su fondo, y se
 /// pueden poner también en el otro modo.
-const TEMAS: [(u32, bool); 5] =
-    [(kit::tema::ACENTOS[1].1, false), (kit::tema::ACENTOS[1].1, true), (kit::tema::ZAFIRO, false), (kit::tema::AMBAR, false), (kit::tema::TERMINAL, true)];
+const TEMAS: [(u32, bool); 6] = [
+    (kit::tema::ACENTOS[1].1, false),
+    (kit::tema::ACENTOS[1].1, true),
+    (kit::tema::ZAFIRO, false),
+    (kit::tema::AMBAR, false),
+    (kit::tema::OCHO, false),
+    (kit::tema::TERMINAL, true),
+];
 /// Los colores de `COLORES` que son un acento (los que siguen son temas enteros, `TEMAS`).
 const ACENTOS_SUELTOS: usize = 5;
 /// El acento que se pone al volver a Claro u Oscuro desde un tema entero.
@@ -289,6 +295,7 @@ fn nombre_tema(k: usize) -> &'static str {
         1 => tr(1231, "Dark"),
         2 => tr(1232, "Sapphire"),
         3 => tr(1234, "Amber"),
+        4 => tr(1235, "Eight Colors"),
         _ => tr(1233, "Terminal"),
     }
 }
@@ -937,7 +944,7 @@ fn hex6(t: &str) -> Option<u32> {
 /// calcularlos otra vez; se pueden borrar). La misma que escribe la orden `Ajuste`. Antes de entrar nadie no hay `ENV:`:
 /// vale la de fábrica (`SYS:Prefs/Env-Archive`, por `ENVARC:`) y lo que se elija queda en uso sin guardarse.
 const FICHERO_TEMA: &str = "Desktop/appearance";
-const CABECERA_TEMA: &str = "The theme (Settings > Appearance; the commands `Setting theme` and `Setting accent`). This file rules.\nmode: light or dark. accent: violet, blue, green, orange, mono, sapphire, amber, terminal or wallpaper (the palette of the desktop wallpaper).\nseed and schemes: the wallpaper colors, worked out by the control center; they can be deleted.\ncursor: amiga (no line), theme or installed (with cursor-theme, its drawer in Icons/). cursor-size: normal (no line), large or huge.";
+const CABECERA_TEMA: &str = "The theme (Settings > Appearance; the commands `Setting theme` and `Setting accent`). This file rules.\nmode: light or dark. accent: violet, blue, green, orange, mono, sapphire, amber, eight-colors, terminal or wallpaper (the palette of the desktop wallpaper).\nseed and schemes: the wallpaper colors, worked out by the control center; they can be deleted.\ncursor: amiga (no line), theme or installed (with cursor-theme, its drawer in Icons/). cursor-size: normal (no line), large or huge.";
 
 /// El fichero de ajustes `fichero` de `ENV:` o, si no está, de `ENVARC:`. `Err` con el porqué ("no hay" si en ninguno).
 fn leer_ajuste(fichero: &str) -> Result<Vec<u8>, String> {
@@ -1482,11 +1489,13 @@ fn barra_al_dia(de_donde: &str) {
 
 /// C3: una petición al fondo de escritorio (por la llave 4), con una llave para la respuesta: (estado, semilla, ancho,
 /// alto, milisegundos) y el nombre del que se ve (tras "semilla"). Leer una imagen grande en QEMU tarda: hasta 30 s.
-/// S50, fase 2: lo que trae un tema fijo además de sus colores: si es oscuro y su fondo (en `SYS:Wallpapers`).
+/// S50, fase 2: lo que trae un tema fijo además de sus colores: si es oscuro y su fondo (en `SYS:Wallpapers`; con `|`, el
+/// del modo claro y el del oscuro).
 fn tema_completo(color: u32) -> Option<(bool, &'static str)> {
     match color | 0xff00_0000 {
         c if c == kit::tema::ZAFIRO => Some((false, "zafiro.png")),
         c if c == kit::tema::AMBAR => Some((false, "ambar.png")),
+        c if c == kit::tema::OCHO => Some((false, "ocho-colores.png|ocho-colores-noche.png")),
         c if c == kit::tema::TERMINAL => Some((true, "terminal.png")),
         _ => None,
     }
@@ -4850,14 +4859,13 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                         0 | 1 => ap.oscuro = v == 1,
                         k if (2..2 + COLORES.len() as i64).contains(&k) => {
                             ap.color = (k - 2) as usize;
-                            // S50, fase 2: un tema fijo (Zafiro, Terminal) trae su modo y su fondo, si está en la lista.
+                            // S50, fase 2: un tema fijo (Zafiro, Terminal) trae su modo y su fondo.
                             if let Some((oscuro, fondo)) = tema_completo(COLORES[ap.color].1) {
                                 ap.oscuro = oscuro;
-                                if lista_fondos.iter().any(|f| f == fondo) {
-                                    let (estado, ..) = al_fondo(&alloc::format!("poner {}", fondo));
-                                    let guardado = if estado == 0 { guardar_en_envarc(FICHERO_FONDO_ENV) } else { -1 };
-                                    println!("  [centro] Tema {}: modo {}, fondo {} ({}; guardado: {})", COLORES[ap.color].0, if oscuro { "oscuro" } else { "claro" }, fondo, estado, guardado);
-                                }
+                                // Sin mirar si está en la lista de Ajustes, que solo lleva los 16 primeros: el servicio lo dice.
+                                let (estado, ..) = al_fondo(&alloc::format!("poner {}", fondo));
+                                let guardado = if estado == 0 { guardar_en_envarc(FICHERO_FONDO_ENV) } else { -1 };
+                                println!("  [centro] Tema {}: modo {}, fondo {} ({}; guardado: {})", COLORES[ap.color].0, if oscuro { "oscuro" } else { "claro" }, fondo, estado, guardado);
                             }
                         }
                         // C3: el color del fondo: su semilla, y sus esquemas si no estaban.

@@ -40,12 +40,19 @@ fn miniatura(l: &mut Lienzo, r: Rect, t: &Tema, recto: bool) {
     let boton = Rect::new(v.x + v.w - 24, v.y + v.h - 11, 18, 7);
     match t.piel {
         Some(p) if p.suave => {
-            l.degradado(r, [0; 4], p.de_barra.unwrap_or(p).barra);
+            l.degradado(r, [0; 4], t.de_barra().piel.unwrap_or(p).barra);
             l.redondeado(v, 5, p.linea);
             l.degradado(Rect::new(v.x + 1, v.y + 1, v.w - 2, titulo.h - 1), [4, 4, 0, 0], p.titulo_activo.fondo);
             l.redondeado_esquinas(Rect::new(v.x + 1, v.y + titulo.h + 1, v.w - 2, v.h - titulo.h - 2), [0, 0, 4, 4], t.superficie);
             l.rellenar(Rect::new(v.x + 1, v.y + titulo.h, v.w - 2, 1), p.raya_activa);
             l.degradado(boton, [2; 4], p.hecho);
+        }
+        Some(p) if p.bisel => {
+            p.boton(l, r, false, Estado::default());
+            p.barra_titulo(l, Rect::new(v.x, v.y, v.w, titulo.h), 0, true);
+            l.rellenar(Rect::new(v.x, v.y + titulo.h, v.w, v.h - titulo.h), p.linea);
+            l.rellenar(Rect::new(v.x + 1, v.y + titulo.h, v.w - 2, v.h - titulo.h - 1), t.superficie);
+            p.boton(l, boton, true, Estado::default());
         }
         Some(p) => {
             l.rellenar(r, mezcla(p.seleccion, 0xff00_0000, 90));
@@ -98,6 +105,7 @@ impl Clase for Tarjetas {
                         l.redondeado(c, 7, p.raya_activa);
                         l.redondeado(c.dentro(2), 5, t.contenedor_primario);
                     }
+                    Some(p) if p.bisel => p.boton(l, c, true, Estado { pulsado: true, ..Estado::default() }),
                     Some(p) => {
                         l.rellenar(c, con_opacidad(p.seleccion, 70));
                         l.borde(c, 0, 2, p.seleccion);
@@ -114,7 +122,7 @@ impl Clase for Tarjetas {
             miniatura(l, Rect::new(c.x + (c.w - MINI.0) / 2, c.y + 6, MINI.0, MINI.1), &Tema::de_muestra(color, oscuro), tema::estilo(color).tope_radio < 8);
             let tinta = match (puesta, t.piel) {
                 (true, None) => t.sobre_contenedor_secundario(),
-                (true, Some(p)) if p.suave => t.sobre_contenedor_primario,
+                (true, Some(p)) if p.suave || p.bisel => t.sobre_contenedor_primario,
                 _ => t.sobre_superficie,
             };
             let f = if puesta { &mut ctx.medium } else { &mut ctx.regular };

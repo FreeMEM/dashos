@@ -480,8 +480,8 @@ MSG_166
 light o dark
 ; light or dark
 MSG_167
-el color: violet, blue, green, orange, mono, sapphire, amber, terminal o wallpaper
-; the color: violet, blue, green, orange, mono, sapphire, amber, terminal or wallpaper
+el color: violet, blue, green, orange, mono, sapphire, amber, eight-colors, terminal o wallpaper
+; the color: violet, blue, green, orange, mono, sapphire, amber, eight-colors, terminal or wallpaper
 MSG_168
 dónde van los menús: window (en cada ventana) o bar (arriba, como en el Amiga)
 ; where menus go: window (in each window) or bar (at the top, like the Amiga)

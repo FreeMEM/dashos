@@ -211,6 +211,22 @@ def ambar_px(ancho=960, alto=600):
     return ancho, alto, px
 
 
+def ocho_px(ancho=1920, alto=1200, grises=(0x95, 0xAF, 0x7B)):
+    """S50, el tema Ocho colores: losetas de un trenzado en grises, como los fondos de un Amiga de ocho colores. De puntos de
+    2 x 2, al tamaño de la pantalla: ampliado saldría borroso."""
+    gris, luz, sombra = ((g,) * 3 for g in grises)
+    px = []
+    for y in range(alto):
+        for x in range(ancho):
+            de_pie = (x // 32 + y // 32) % 2
+            n = (x if de_pie else y) // 2 % 4
+            px.append(luz if n == 0 else sombra if n == 3 else gris)
+    return ancho, alto, px
+
+
+NOCHE = (0x36, 0x43, 0x28)  # los grises de `ocho_px` en el modo oscuro
+
+
 def terminal_px(ancho=960, alto=600):
     """S50, el tema Terminal (la web freemem.space): casi negro, una rejilla de puntos tenue, líneas de barrido y un
     brillo verde abajo a la izquierda."""
@@ -237,6 +253,20 @@ def zafiro():
 def ambar():
     w, h, px = ambar_px()
     return png(w, h, 2, 8, lambda x, y: px[y * w + x], filtros=(1, 2, 4))
+
+
+def ocho(grises=(0x95, 0xAF, 0x7B)):
+    # Se repite cada 64 x 64: las filas se sacan de una losa, sin pasar punto a punto.
+    w, h = 1920, 1200
+    lw, lh, losa = ocho_px(64, 64, grises)
+    filas = [bytes(v for c in losa[y * lw:(y + 1) * lw] for v in c) * (w // lw) for y in range(lh)]
+    datos = b"".join(b"\0" + filas[y % lh] for y in range(h))
+    cab = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + trozo(b"IHDR", cab) + trozo(b"IDAT", zlib.compress(datos, 9)) + trozo(b"IEND", b"")
+
+
+def ocho_noche():
+    return ocho(NOCHE)
 
 
 def terminal():
@@ -338,9 +368,9 @@ def paleta_mar(ancho=640, alto=400):
             + trozo(b"tEXt", texto) + trozo(b"IDAT", zlib.compress(bytes(filas), 9)) + trozo(b"IEND", b""))
 
 
-FONDOS = {"ondas.png": ondas, "atardecer.png": atardecer, "rota.png": rota, "enorme.png": enorme, "zafiro.png": zafiro, "ambar.png": ambar, "terminal.png": terminal}
+FONDOS = {"ondas.png": ondas, "atardecer.png": atardecer, "rota.png": rota, "enorme.png": enorme, "zafiro.png": zafiro, "ambar.png": ambar, "ocho-colores.png": ocho, "ocho-colores-noche.png": ocho_noche, "terminal.png": terminal}
 # Los que se ven: sus píxeles, para `cubrir_en`.
-PIXELES = {"ondas.png": ondas_px, "atardecer.png": atardecer_px, "zafiro.png": zafiro_px, "ambar.png": ambar_px, "terminal.png": terminal_px}
+PIXELES = {"ondas.png": ondas_px, "atardecer.png": atardecer_px, "zafiro.png": zafiro_px, "ambar.png": ambar_px, "ocho-colores.png": ocho_px, "ocho-colores-noche.png": lambda: ocho_px(grises=NOCHE), "terminal.png": terminal_px}
 
 
 def fondos(dir_):

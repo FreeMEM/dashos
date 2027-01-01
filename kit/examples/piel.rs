@@ -1,6 +1,7 @@
 //! Una ventana entera con la piel de un tema (S50), en claro y en oscuro, en un PPM: su barra de título, sus menús, un
 //! grupo, una lista, los controles y el borde de abajo; al lado, otra sin el teclado con un menú abierto. Para compararla
-//! en el PC con su boceto: `cargo run --example piel -- salida.ppm` (`… salida.ppm ambar`, la de Ámbar).
+//! en el PC con su boceto: `cargo run --example piel -- salida.ppm` (`… salida.ppm ambar`, la de
+//! Ámbar; `ocho`, la de Ocho colores).
 
 use kit::cajas::Recuadro;
 use kit::controles::{Boton, Campo, Casilla, Ciclo, Deslizador, Hijo, Interfaz, Lista, Progreso, Segmentado, Texto};
@@ -64,7 +65,7 @@ fn ventana(tema: Tema, activa: bool, con_menu: bool) -> Vec<u32> {
     let mut l = Lienzo::new(&mut px, W, H, W as usize);
     l.rellenar(Rect::new(0, alto, 1, ch), p.linea);
     l.rellenar(Rect::new(W - 1, alto, 1, ch), p.linea);
-    p.barra_titulo(&mut l, Rect::new(0, 0, W, alto), 8, activa);
+    p.barra_titulo(&mut l, Rect::new(0, 0, W, alto), if p.bisel { 0 } else { 8 }, activa);
     p.pie(&mut l, Rect::new(0, H - pie, W, pie), p.radio_pie(), activa);
     let barra = Rect::new(0, 0, W, alto);
     for (x, g, corte) in [(0, Gadget::Cerrar, 32), (W - 66, Gadget::Agrandar, W - 67), (W - 33, Gadget::AlFondo, W - 34)] {
@@ -84,7 +85,11 @@ fn main() {
     let salida = std::env::args().nth(1).expect("falta el fichero de salida");
     let (w, h) = (2 * (W + 32), 2 * (H + 32));
     let mut px = vec![0xff25_528fu32; (w * h) as usize];
-    let llave = if std::env::args().nth(2).as_deref() == Some("ambar") { tema::AMBAR } else { tema::ZAFIRO };
+    let llave = match std::env::args().nth(2).as_deref() {
+        Some("ambar") => tema::AMBAR,
+        Some("ocho") => tema::OCHO,
+        _ => tema::ZAFIRO,
+    };
     for (fila, oscuro) in [false, true].into_iter().enumerate() {
         let t = Tema::del_sistema(llave, oscuro);
         for (col, (activa, menu)) in [(true, false), (false, true)].into_iter().enumerate() {

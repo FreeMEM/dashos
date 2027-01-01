@@ -112,11 +112,12 @@ fn relieve(t: &Tema, p: &'static kit::piel::Piel) -> Relieve {
         hecho: p.hecho,
         raya_activa: p.raya_activa,
         centrado: p.suave,
-        menus: p.de_barra.map(|m| menus(&t.de_barra(), m)),
+        bisel: p.bisel,
+        menus: p.de_barra.map(|m| menus(&t.de_barra(), &m.piel)),
     }
 }
 
-/// Los menús de un tema que los lleva siempre en oscuro: `t` y `p`, los de su barra.
+/// Los menús de un tema que no los lleva como las ventanas: `t` y `p`, los de su barra.
 fn menus(t: &Tema, p: &'static kit::piel::Piel) -> Menus {
     Menus {
         barra: p.barra,

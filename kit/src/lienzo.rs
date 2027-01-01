@@ -63,7 +63,7 @@ pub(crate) fn mezclar(d: u32, color: Color, cob: u32) -> u32 {
 
 /// S50: el tope de las esquinas del tema (`i32::MAX`, sin tope; el tema Terminal, casi rectas). Lo pone
 /// `tema::poner_estilo` al saber el tema del sistema. Los círculos (un cuadrado con radio de la mitad: un punto, el
-/// botón redondo de un icono) se quedan redondos.
+/// botón redondo de un icono) se quedan redondos, menos con el tope a 0 (Ocho colores): ahí todo es recto.
 static TOPE_RADIO: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(i32::MAX);
 
 /// Pone el tope de las esquinas (`i32::MAX`: sin tope).
@@ -78,7 +78,7 @@ pub fn radio_del_tema(r: Rect, radio: i32) -> i32 {
 
 /// El radio de `r` con ese tope.
 pub fn radio_con_tope(r: Rect, radio: i32, tope: i32) -> i32 {
-    if radio <= tope || (r.w == r.h && 2 * radio >= r.w) { radio } else { tope }
+    if radio <= tope || (tope > 0 && r.w == r.h && 2 * radio >= r.w) { radio } else { tope }
 }
 
 pub struct Lienzo<'a> {

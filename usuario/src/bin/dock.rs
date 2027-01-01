@@ -884,13 +884,25 @@ fn atenuar(px: &mut [u32], a: u32) {
     }
 }
 
+/// S50: los relieves del tema, si los tiene.
+fn relieves(t: &Tema) -> Option<ajustes::Relieves> {
+    t.piel.map(|p| match (p.bisel, p.suave) {
+        (true, _) => ajustes::Relieves::DeBisel,
+        (_, true) => ajustes::Relieves::Suaves,
+        _ => ajustes::Relieves::DeCanto,
+    })
+}
+
 /// S50: el cuerpo del dock con piel: su relieve, la línea de fuera y, echado, el asa rayada del principio.
 fn fondo_con_piel(l: &mut Lienzo, p: &kit::piel::Piel, r: Rect, aj: &ajustes::Dock) {
     l.redondeado(r, aj.radio, p.linea);
-    l.degradado(r.dentro(1), [aj.radio - 1; 4], p.dock);
+    l.degradado(r.dentro(1), [(aj.radio - 1).max(0); 4], p.dock);
     l.recortar(Rect::new(r.x + 1, r.y + 1, r.w - 2, 1));
-    l.redondeado(r.dentro(1), aj.radio - 1, p.dock_luz);
+    l.redondeado(r.dentro(1), (aj.radio - 1).max(0), p.dock_luz);
     l.soltar_recorte();
+    if p.bisel {
+        l.rellenar(Rect::new(r.x + 1, r.y + 1, 1, r.h - 2), p.dock_luz);
+    }
     if aj.asa > 0 {
         let asa = Rect::new(r.x + 4, r.y + 5, aj.asa - 8, r.h - 10);
         for y in (0..asa.h).step_by(4) {
@@ -925,7 +937,7 @@ fn casilla_con_piel(l: &mut Lienzo, p: &kit::piel::Piel, cuerpo: Rect, celda: Re
     // Las esquinas de la última (y, sin asa, las de la primera), las del dock.
     let (izq, der) = (c.x <= cuerpo.x + 1, c.x + c.w >= cuerpo.x + cuerpo.w - 1);
     let (arriba, abajo) = (c.y <= cuerpo.y + 1, c.y + c.h >= cuerpo.y + cuerpo.h - 1);
-    let r = aj.radio - 1;
+    let r = (aj.radio - 1).max(0);
     let radios = [(izq && arriba), (der && arriba), (izq && abajo), (der && abajo)].map(|si| if si { r } else { 0 });
     if abierto {
         l.degradado(c, radios, p.dock_abierto);
@@ -2264,7 +2276,7 @@ fn principal() -> u64 {
                 for d in &dicho {
                     println!("  [dock] {}", d);
                 }
-                let forma = est.tema.piel.map(|p| p.suave);
+                let forma = relieves(&est.tema);
                 let (aj, barras) = (aj.del_tema(forma), leer_barras().del_tema(forma.is_some()));
                 if barras != est.barras && aj == est.aj && osd_aj == est.osd_aj {
                     // Solo las barras: el dock va a lo que dejan ahora.
@@ -2290,10 +2302,10 @@ fn principal() -> u64 {
                 kit::tema::recordar_evento_esquema(&cuerpo);
             }
             (TEMA, dashos_tema_v1::ev::TEMA) => {
-                let antes = est.tema.piel.map(|p| p.suave);
+                let antes = relieves(&est.tema);
                 est.tema = Tema::del_sistema(palabra(0) | 0xff00_0000, palabra(1) != 0);
                 // S50: un tema de relieves también manda en la forma del dock (y de la barra, que le deja el sitio).
-                let forma = est.tema.piel.map(|p| p.suave);
+                let forma = relieves(&est.tema);
                 if forma != antes {
                     est.aj = leer_ajustes().0.del_tema(forma);
                     est.barras = leer_barras().del_tema(forma.is_some());

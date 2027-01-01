@@ -29,12 +29,13 @@ use crate::tablas::{org_kde_kwin_server_decoration, org_kde_kwin_server_decorati
 pub const ALTO_BARRA: i32 = 40;
 /// Radio de las esquinas de arriba de la barra (y de la sombra).
 pub const RADIO_MARCO: i32 = 8;
-/// S50: las llaves de los temas que cambian el marco (las mismas que `kit::tema::TERMINAL`, `ZAFIRO` y `AMBAR`; el
-/// compositor no usa el kit). Terminal, con las esquinas casi rectas (como `kit::tema::estilo`); los otros dos, con el
-/// marco entero.
+/// S50: las llaves de los temas que cambian el marco (las mismas que `kit::tema::TERMINAL`, `ZAFIRO`, `AMBAR` y `OCHO`;
+/// el compositor no usa el kit). Terminal, con las esquinas casi rectas (como `kit::tema::estilo`); los otros, con el marco
+/// entero (y Ocho colores, de esquinas rectas).
 pub const TEMA_TERMINAL: u32 = 0xff9b_ff7f;
 pub const TEMA_ZAFIRO: u32 = 0xff2f_5f9e;
 pub const TEMA_AMBAR: u32 = 0xffd9_8a1c;
+pub const TEMA_OCHO: u32 = 0xff3b_67a2;
 pub const RADIO_TERMINAL: i32 = 2;
 
 /// S50: lo que mide el marco de una ventana con el tema de ahora y dónde van sus botones.
@@ -53,11 +54,12 @@ pub struct MedidasMarco {
     pub gadget: i32,
 }
 
-const MARCOS: [MedidasMarco; 3] = [
+const MARCOS: [MedidasMarco; 4] = [
     MedidasMarco { alto: ALTO_BARRA, radio: RADIO_MARCO, pie: 0, lado: 0, gadget: 0 },
     MedidasMarco { alto: ALTO_BARRA, radio: RADIO_TERMINAL, pie: 0, lado: 0, gadget: 0 },
     // La barra y el pie suman lo que la barra de siempre: al cambiar de tema, lo de dentro no cambia de tamaño.
     MedidasMarco { alto: 32, radio: RADIO_MARCO, pie: 8, lado: 1, gadget: 33 },
+    MedidasMarco { alto: 32, radio: 0, pie: 8, lado: 1, gadget: 33 },
 ];
 /// Lo que se coge de una esquina de abajo, en el pie, para cambiar a la vez el ancho y el alto.
 const ESQUINA_PIE: i32 = 24;
@@ -103,6 +105,7 @@ pub fn poner_tema(color: u32) -> MedidasMarco {
     actual::poner(match color | 0xff00_0000 {
         TEMA_TERMINAL => 1,
         TEMA_ZAFIRO | TEMA_AMBAR => 2,
+        TEMA_OCHO => 3,
         _ => 0,
     });
     antes

@@ -60,8 +60,8 @@ de Amiga sientan el Look and feel". Zafiro deja de ser Material con otros colore
   a un tema liso, todo está como estaba.
 - **Las cajas** (S26): los programas Amiga reciben los relieves con los demás colores (`Tokens::relieve`), y los de Linux,
   unas reglas de CSS de más en su tema de GTK.
-- **Ajustes > Apariencia** empieza por el tema, en tarjetas con su muestra: Claro, Oscuro, Zafiro, Ámbar y Terminal. Los
-  acentos sueltos quedan debajo.
+- **Ajustes > Apariencia** empieza por el tema, en tarjetas con su muestra: Claro, Oscuro, Zafiro, Ámbar, Ocho colores y
+  Terminal. Los acentos sueltos quedan debajo.
 
 Fase 1e (2027-01-01): Ámbar, al estilo de MorphOS, con la misma pieza. Plata y pizarra, azul petróleo para lo elegido y
 ámbar para la raya del título activo, lo hecho de una barra y lo elegido de un menú. La piel gana lo que lo distingue de
@@ -70,13 +70,25 @@ Zafiro:
 - `suave`: el título en medio, los botones de la ventana redondos, un interruptor en vez de una casilla al final de una
   fila, y el dock redondo, sin asa ni rayas entre casillas.
 - `radio_hueco`, `cebra` y `fondo_grupo`: huecos redondeados, listas a rayas y grupos con fondo.
-- `de_barra`: la barra de la pantalla, el dock y los menús van siempre en oscuro, también en el modo claro. Quien los pinta
+- `de_barra`: la barra de la pantalla, el dock y los menús, con otra piel y otros colores: en Ámbar, siempre en oscuro. Quien los pinta
   pide `Tema::de_barra`; en los demás temas es el mismo tema. Quien no lo pida pinta con los colores claros: nunca queda
   letra oscura sobre un menú oscuro.
 - Su fondo, `ambar.png`: la última luz detrás de unas lomas, sin sol. Sus iconos, `kit::iconos::objetos_ambar`.
 
-Lo siguiente, con la misma pieza: un tema al estilo de Magic Workbench. Los nombres de cara al público no llevan marcas de
-otros.
+Fase 1f (2027-01-01): Ocho colores (`eight-colors`), al estilo de los escritorios Amiga de ocho colores de los noventa, que
+pidió el usuario ("me gustaría ver alguno del modo magicwb"). Cuatro grises, negro, blanco, azul, marrón y rosa. Lo suyo:
+
+- `bisel`: nada de degradados ni de esquinas redondas (el tope de radio es 0, también para los círculos). El volumen lo dan
+  una línea clara arriba y a la izquierda y otra oscura abajo y a la derecha; hundido, al revés. Los botones del título y
+  la marca de una casilla son dibujos de puntos.
+- `puntos` (`kit::iconos::puntos`): iconos de puntos con los ocho colores. Se amplían por un número entero, para que salgan
+  nítidos, y cada uno puede traer dos tamaños. Encima llevan la marca de su símbolo, de 9 x 9; si no hay marca, el símbolo
+  de siempre. Los dibujos, en `kit::iconos::objetos_ocho`.
+- En el explorador, cada icono va en su marco (`marco_icono`) sobre un fondo con grano (`grano`).
+- `de_barra`: los menús y la barra, blancos con lo elegido en negro; de noche, al revés.
+- Dos fondos, `ocho-colores.png` y `ocho-colores-noche.png`: cada modo, el suyo.
+
+Los nombres de cara al público no llevan marcas de otros.
 
 Fase 2: que elegir un tema ponga también su fondo (ver "El fichero del tema").
 

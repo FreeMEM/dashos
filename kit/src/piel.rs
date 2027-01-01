@@ -12,7 +12,9 @@
 use crate::lienzo::{Color, Lienzo, Rect};
 use crate::iconos::objetos::{self, Objetos};
 use crate::iconos::objetos_ambar;
-use crate::tema::{Estado, Tema};
+use crate::iconos::objetos_ocho::OCHO;
+use crate::iconos::puntos::{suelto, Puntos};
+use crate::tema::{Estado, Tema, COLORES};
 
 /// Un degradado de arriba abajo: (sitio de 0 a 255, color). Ver `Lienzo::degradado`.
 pub type Degradado = &'static [(u8, Color)];
@@ -99,8 +101,27 @@ pub struct Piel {
     pub fondo_pie: Color,
     /// La raya de color de debajo del título de la ventana activa (alfa 0: la del título).
     pub raya_activa: Color,
-    /// La piel de la barra de la pantalla, el dock y los menús desplegados, si van siempre en oscuro (`Tema::de_barra`).
-    pub de_barra: Option<&'static Piel>,
+    /// Lo de la barra de la pantalla, el dock y los menús desplegados, si no van como las ventanas (`Tema::de_barra`).
+    pub de_barra: Option<&'static DeBarra>,
+    /// De bisel duro (Ocho colores), como en una pantalla de pocos colores: todo liso y de canto recto, con una línea clara
+    /// arriba y a la izquierda (`filo`) y otra oscura abajo y a la derecha (`borde_boton`); hundido, al revés.
+    pub bisel: bool,
+    /// El título de un grupo y su sombra, un punto abajo y a la derecha (alfa 0: el de `acento`, sin sombra).
+    pub titulo_grupo: Color,
+    pub sombra_grupo: Color,
+    /// El grano del fondo de los iconos en el explorador (alfa 0: liso).
+    pub grano: Color,
+    /// Los iconos de puntos del tema; lo que no tengan, de `objetos`.
+    pub puntos: Option<&'static Puntos>,
+}
+
+/// Los colores de la barra, el dock y los menús de un tema que no los lleva como las ventanas: su piel y su esquema.
+#[derive(Debug, PartialEq, Eq)]
+pub struct DeBarra {
+    pub piel: Piel,
+    pub colores: [Color; COLORES],
+    pub error: Color,
+    pub oscuro: bool,
 }
 
 /// Los dibujos de los botones de una barra de título.
@@ -130,6 +151,18 @@ impl Piel {
             (false, false) if e.encima && !e.desactivado => (self.boton_encima, self.borde_boton, self.filo),
             (false, false) => (self.boton, self.borde_boton, self.filo),
         };
+        if self.bisel {
+            let liso = if e.desactivado { self.boton } else { fondo };
+            l.rellenar(r, liso.first().map_or(borde, |c| c.1));
+            let (luz, sombra) = if principal { (self.filo_principal, self.borde_principal) } else { (self.filo, self.borde_boton) };
+            match (e.desactivado, e.pulsado) {
+                // Sin relieve: una línea floja.
+                (true, _) => l.borde(r, 0, 1, crate::tema::con_opacidad(self.borde_boton, 110)),
+                (false, true) => canto(l, r, sombra, luz),
+                (false, false) => canto(l, r, luz, sombra),
+            }
+            return;
+        }
         if e.desactivado {
             l.redondeado_esquinas(r, radios, crate::tema::con_opacidad(self.borde_boton, 40));
             marco(l, r, radios, crate::tema::con_opacidad(self.borde_boton, 110));
@@ -161,6 +194,10 @@ impl Piel {
             return;
         }
         l.rellenar(r, fondo);
+        if self.bisel {
+            canto(l, r, borde, if borde == self.borde_hueco { self.luz } else { borde });
+            return;
+        }
         let d = r.dentro(1);
         // La sombra de dentro: una raya arriba y otra a la izquierda, y otra más floja arriba.
         l.rellenar(Rect::new(d.x, d.y, d.w, 1), self.sombra_hueco);
@@ -217,7 +254,9 @@ impl Piel {
     /// La caja de un menú: lisa, con la línea de las ventanas.
     pub fn menu(&self, l: &mut Lienzo, r: Rect) {
         let radio = if self.suave { self.radio_boton } else { 0 };
-        l.sombra(r, radio, 3, 1, 7, 70);
+        if !self.bisel {
+            l.sombra(r, radio, 3, 1, 7, 70);
+        }
         l.redondeado(r, radio, self.linea);
         l.redondeado(r.dentro(1), (radio - 1).max(0), self.menu);
     }
@@ -230,6 +269,13 @@ impl Piel {
 
     /// Una raya entre dos partes de un menú.
     pub fn raya_menu(&self, l: &mut Lienzo, r: Rect) {
+        if self.bisel {
+            // De puntos, de 2 en 2.
+            for x in (r.x..r.x + r.w - 1).step_by(4) {
+                l.rellenar(Rect::new(x, r.y, 2, 2), self.raya);
+            }
+            return;
+        }
         l.rellenar(Rect::new(r.x, r.y, r.w, 1), self.raya);
         l.rellenar(Rect::new(r.x, r.y + 1, r.w, 1), self.luz);
     }
@@ -252,6 +298,15 @@ impl Piel {
         self.carril(l, franja);
         let de_pie = franja.h >= franja.w;
         let agarre = if de_pie { Rect::new(franja.x, franja.y + desde, franja.w, largo) } else { Rect::new(franja.x + desde, franja.y, largo, franja.h) };
+        if self.bisel {
+            // Un carril del color de lo elegido con una placa clara dentro.
+            l.rellenar(franja, self.seleccion);
+            canto(l, franja, self.borde_boton, self.filo);
+            let placa = agarre.dentro(2);
+            l.rellenar(placa, self.borde_boton);
+            l.rellenar(placa.dentro(1), if encima { self.hueco } else { self.filo });
+            return;
+        }
         self.boton_esquinas(l, agarre, [if self.suave { self.radio_hueco } else { 2 }; 4], false, Estado { encima, ..Estado::default() });
         // Tres muescas en el centro, si caben.
         if largo < 24 {
@@ -290,7 +345,10 @@ impl Piel {
     /// La casilla de marcar, con su marca si está puesta.
     pub fn casilla(&self, l: &mut Lienzo, caja: Rect, marcada: bool, e: Estado) {
         self.boton_esquinas(l, caja, [2; 4], false, e);
-        if marcada {
+        if marcada && self.bisel {
+            let tinta = if e.desactivado { crate::tema::apagado(self.acento) } else { self.acento };
+            suelto(l, caja.x + (caja.w - 12) / 2, caja.y + (caja.h - 9) / 2, MARCA, tinta);
+        } else if marcada {
             let lado = caja.w;
             let tinta = if e.desactivado { crate::tema::apagado(self.acento) } else { self.acento };
             let p = |x: i32, y: i32| (caja.x * 8 + x * lado / 18, caja.y * 8 + y * lado / 18);
@@ -309,6 +367,11 @@ impl Piel {
         let dentro = radios.map(|v| (v - 1).max(0));
         l.degradado(d, dentro, t.fondo);
         l.rellenar(Rect::new(d.x, r.y + r.h - 1, d.w, 1), t.raya);
+        if self.bisel {
+            l.rellenar(Rect::new(d.x, d.y, d.w, 1), t.luz);
+            l.rellenar(Rect::new(d.x, d.y, 1, d.h), t.luz);
+            return;
+        }
         if activa && self.raya_activa >> 24 != 0 {
             l.rellenar(Rect::new(d.x, r.y + r.h - 2, d.w, 2), self.raya_activa);
         }
@@ -333,18 +396,67 @@ impl Piel {
             return;
         }
         l.soltar_recorte();
+        if self.bisel {
+            let d = Rect::new(r.x + 1, r.y, r.w - 2, r.h - 1);
+            l.degradado(d, [0; 4], t.pie);
+            l.rellenar(Rect::new(d.x, d.y, d.w, 1), t.raya);
+            l.rellenar(Rect::new(d.x, d.y + 1, d.w, 1), t.luz);
+            l.rellenar(Rect::new(d.x, d.y + 1, 1, d.h - 1), t.luz);
+            return;
+        }
         l.rellenar(Rect::new(r.x + 1, r.y, r.w - 2, 1), t.raya);
         l.degradado(Rect::new(r.x + 1, r.y + 1, r.w - 2, r.h - 2), radios.map(|v| (v - 1).max(0)), t.pie);
     }
 
     /// El radio de las esquinas de abajo de una ventana.
     pub fn radio_pie(&self) -> i32 {
-        if self.suave { 8 } else { 2 }
+        match (self.bisel, self.suave) {
+            (true, _) => 0,
+            (_, true) => 8,
+            _ => 2,
+        }
+    }
+
+    /// El fondo de los iconos en el explorador: su grano, encima del hueco. `dx` y `dy`: lo que se ha desplazado.
+    pub fn grano(&self, l: &mut Lienzo, r: Rect, dy: i32) {
+        if self.grano >> 24 == 0 {
+            return;
+        }
+        // Una losa de 16 x 16 puntos de 2 píxeles.
+        const PUNTOS: [(i32, i32); 11] = [(1, 2), (6, 0), (11, 3), (3, 7), (9, 8), (14, 6), (0, 12), (6, 13), (12, 12), (4, 10), (15, 15)];
+        let arriba = dy.rem_euclid(32);
+        for by in (-arriba..r.h).step_by(32) {
+            for bx in (0..r.w).step_by(32) {
+                for (x, y) in PUNTOS {
+                    l.rellenar(Rect::new(r.x + bx + 2 * x, r.y + by + 2 * y, 2, 2).cruce(r), self.grano);
+                }
+            }
+        }
+    }
+
+    /// El marco de un icono en el explorador: con el bisel, una placa en relieve, hundida y del color de lo elegido si lo está.
+    /// Falso si el tema no los lleva.
+    pub fn marco_icono(&self, l: &mut Lienzo, r: Rect, elegido: bool) -> bool {
+        if self.bisel {
+            self.boton(l, r, elegido, Estado { pulsado: elegido, ..Estado::default() });
+        }
+        self.bisel
+    }
+
+    /// El título de un grupo: su color y, si lleva, el de su sombra.
+    pub fn tintas_de_grupo(&self) -> (Color, Option<Color>) {
+        if self.titulo_grupo >> 24 == 0 { (self.acento, None) } else { (self.titulo_grupo, Some(self.sombra_grupo).filter(|s| s >> 24 != 0)) }
     }
 
     /// Un panel suelto en el escritorio: una placa de `fondo` con la línea de las ventanas y el filo de un botón.
     pub fn panel(&self, l: &mut Lienzo, r: Rect, fondo: Color) {
         let radio = self.radio_boton;
+        if self.bisel {
+            l.rellenar(r, self.linea);
+            l.rellenar(r.dentro(1), fondo);
+            canto(l, r.dentro(1), self.filo, self.contenedores[1]);
+            return;
+        }
         l.redondeado(r, radio, self.linea);
         l.redondeado(r.dentro(1), radio - 1, fondo);
         l.borde(r.dentro(1), radio - 1, 1, self.filo);
@@ -385,6 +497,15 @@ impl Piel {
         if self.suave {
             return self.gadget_redondo(l, r, g, activa);
         }
+        if self.bisel {
+            let filas = match g {
+                Gadget::Cerrar => CIERRA,
+                Gadget::Agrandar => AGRANDA,
+                Gadget::AlFondo => AL_FONDO,
+            };
+            let w = filas[0].len() as i32;
+            return suelto(l, r.x + (r.w - w) / 2, r.y + (r.h - filas.len() as i32) / 2, filas, tinta);
+        }
         let (x, y) = (r.x + (r.w - 11) / 2, r.y + (r.h - 11) / 2);
         match g {
             Gadget::Cerrar => l.rellenar(Rect::new(x + 1, y + 1, 9, 9), tinta),
@@ -424,6 +545,26 @@ impl Piel {
             }
         }
     }
+}
+
+/// Los dibujos de los botones del título y la marca de una casilla con el bisel, a su tamaño.
+const CIERRA: &[&str] = &["KKKKKKKK", "KWWWWWWK", "KWWWWWWK", "KWWWWWWK", "KWWWWWWK", "KWWWWWWK", "KWWWWWWK", "KWWWWWWK", "KWWWWWWK", "KWWWWWWK", "KKKKKKKK"];
+const AGRANDA: &[&str] = &[
+    "KKKKKKKKKKKKKKK", "KWWWWWKLLLLLLLK", "KWWWWWKLLLLLLLK", "KWWWWWKLLLLLLLK", "KWWWWWKLLLLLLLK", "KKKKKKKLLLLLLLK", "KLLLLLLLLLLLLLK", "KLLLLLLLLLLLLLK", "KLLLLLLLLLLLLLK", "KLLLLLLLLLLLLLK",
+    "KKKKKKKKKKKKKKK",
+];
+const AL_FONDO: &[&str] = &[
+    "KKKKKKKKKK.....", "KLLLLLLLLK.....", "KLLLLLLLLK.....", "KLLLLLLLLK.....", "KLLLLKKKKKKKKKK", "KLLLLKWWWWWWWWK", "KKKKKKWWWWWWWWK", ".....KWWWWWWWWK", ".....KWWWWWWWWK", ".....KWWWWWWWWK",
+    ".....KKKKKKKKKK",
+];
+const MARCA: &[&str] = &["..........##", ".........###", "........###.", "##.....###..", "###...###...", ".###.###....", "..#####.....", "...###......", "....#......."];
+
+/// El canto de un punto: `luz` arriba y a la izquierda, `sombra` abajo y a la derecha.
+fn canto(l: &mut Lienzo, r: Rect, luz: Color, sombra: Color) {
+    l.rellenar(Rect::new(r.x, r.y, r.w, 1), luz);
+    l.rellenar(Rect::new(r.x, r.y, 1, r.h), luz);
+    l.rellenar(Rect::new(r.x + 1, r.y + r.h - 1, r.w - 1, 1), sombra);
+    l.rellenar(Rect::new(r.x + r.w - 1, r.y + 1, 1, r.h - 1), sombra);
 }
 
 /// La línea de un punto de un rectángulo con un radio por esquina (lo que `Lienzo::borde` hace con uno solo para las
@@ -507,6 +648,11 @@ pub static ZAFIRO_CLARA: Piel = Piel {
     fondo_pie: 0,
     raya_activa: 0,
     de_barra: None,
+    bisel: false,
+    titulo_grupo: 0,
+    sombra_grupo: 0,
+    grano: 0,
+    puntos: None,
 };
 
 /// Zafiro, oscuro: el mismo azul en las barras y en lo elegido, sobre acero oscuro.
@@ -569,6 +715,11 @@ pub static ZAFIRO_OSCURA: Piel = Piel {
     fondo_pie: 0,
     raya_activa: 0,
     de_barra: None,
+    bisel: false,
+    titulo_grupo: 0,
+    sombra_grupo: 0,
+    grano: 0,
+    puntos: None,
 };
 
 // --- Ámbar: plata y pizarra, con el título en medio, botones redondos, azul petróleo y ámbar ---
@@ -638,6 +789,11 @@ pub static AMBAR_CLARA: Piel = Piel {
     fondo_pie: 0xffe9_edf0,
     raya_activa: 0xffe3_9a2d,
     de_barra: Some(&AMBAR_BARRA),
+    bisel: false,
+    titulo_grupo: 0,
+    sombra_grupo: 0,
+    grano: 0,
+    puntos: None,
 };
 
 const AMBAR_NOCHE: Piel = Piel {
@@ -692,22 +848,153 @@ const AMBAR_NOCHE: Piel = Piel {
     fondo_pie: 0xff22_2a32,
     raya_activa: 0xffe3_9a2d,
     de_barra: None,
+    bisel: false,
+    titulo_grupo: 0,
+    sombra_grupo: 0,
+    grano: 0,
+    puntos: None,
 };
 
 /// Ámbar, oscuro.
 pub static AMBAR_OSCURA: Piel = Piel { de_barra: Some(&AMBAR_BARRA), ..AMBAR_NOCHE };
 
 /// La barra, el dock y los menús de Ámbar, en los dos modos: los del oscuro, con lo elegido en ámbar.
-pub static AMBAR_BARRA: Piel = Piel { seleccion: 0xffd9_8a1c, sobre_seleccion: 0xff17_1008, ..AMBAR_NOCHE };
+pub static AMBAR_BARRA: DeBarra = DeBarra {
+    piel: Piel { seleccion: 0xffd9_8a1c, sobre_seleccion: 0xff17_1008, ..AMBAR_NOCHE },
+    colores: crate::tema::AMBAR_OSCURO,
+    error: 0xffff_b4ab,
+    oscuro: true,
+};
+
+// --- Ocho colores ---
+//
+// Lo pidió el usuario (2027-01-01: "me gustaría ver alguno del modo magicwb"): los escritorios Amiga de ocho colores de los
+// noventa. Cuatro grises, blanco, negro, azul, marrón y rosa, sin degradados ni esquinas redondas: el volumen lo da una
+// línea blanca y otra negra. Los dibujos son propios.
+
+const NEGRO: Color = 0xff00_0000;
+const BLANCO: Color = 0xffff_ffff;
+const GRIS: Color = 0xff95_9595;
+const GRIS_CLARO: Color = 0xffaf_afaf;
+const AZUL: Color = 0xff3b_67a2;
+const MARRON: Color = 0xffaa_907c;
+const ROSA: Color = 0xffff_a997;
+const AZUL_LISO: Degradado = &[(0, AZUL)];
+const GRIS_LISO: Degradado = &[(0, GRIS)];
+
+const OCHO_DIA: Piel = Piel {
+    titulo_activo: Titulo { fondo: AZUL_LISO, tinta: BLANCO, sombra: 0, raya: NEGRO, luz: BLANCO, pie: AZUL_LISO },
+    titulo_inactivo: Titulo { fondo: GRIS_LISO, tinta: NEGRO, sombra: 0, raya: NEGRO, luz: BLANCO, pie: GRIS_LISO },
+    linea: NEGRO,
+    boton: GRIS_LISO,
+    boton_encima: &[(0, GRIS_CLARO)],
+    boton_hundido: &[(0, 0xff7b_7b7b)],
+    borde_boton: NEGRO,
+    filo: BLANCO,
+    tinta_boton: NEGRO,
+    principal: AZUL_LISO,
+    principal_hundido: AZUL_LISO,
+    borde_principal: NEGRO,
+    filo_principal: BLANCO,
+    tinta_principal: BLANCO,
+    radio_boton: 0,
+    hueco: GRIS_CLARO,
+    borde_hueco: NEGRO,
+    sombra_hueco: 0,
+    raya: NEGRO,
+    luz: BLANCO,
+    acento: NEGRO,
+    seleccion: AZUL,
+    sobre_seleccion: BLANCO,
+    contenedores: [GRIS_CLARO, GRIS, GRIS_CLARO],
+    barra: &[(0, BLANCO)],
+    raya_barra: NEGRO,
+    menu: GRIS_CLARO,
+    dock: GRIS_LISO,
+    dock_abierto: &[(0, GRIS_CLARO)],
+    dock_luz: BLANCO,
+    carril: 0xff7b_7b7b,
+    pantalla: NEGRO,
+    rejilla: 0xff33_3333,
+    lineas: [ROSA, MARRON],
+    objetos: &Objetos(&[]),
+    suave: false,
+    radio_hueco: 0,
+    cebra: 0,
+    fondo_grupo: 0,
+    hecho: AZUL_LISO,
+    fila_menus: &[(0, BLANCO)],
+    fondo_pie: 0,
+    raya_activa: 0,
+    de_barra: None,
+    bisel: true,
+    titulo_grupo: BLANCO,
+    sombra_grupo: NEGRO,
+    grano: GRIS,
+    puntos: Some(&OCHO),
+};
+
+const NOCHE: Color = 0xff42_4242;
+const NOCHE_HONDA: Color = 0xff2c_2c2c;
+const NOCHE_LUZ: Color = 0xff8e_8e8e;
+const NOCHE_LISA: Degradado = &[(0, NOCHE)];
+
+const OCHO_NOCHE: Piel = Piel {
+    titulo_activo: Titulo { fondo: AZUL_LISO, tinta: BLANCO, sombra: 0, raya: NEGRO, luz: GRIS_CLARO, pie: AZUL_LISO },
+    titulo_inactivo: Titulo { fondo: NOCHE_LISA, tinta: 0xffcf_cfcf, sombra: 0, raya: NEGRO, luz: NOCHE_LUZ, pie: NOCHE_LISA },
+    boton: NOCHE_LISA,
+    boton_encima: &[(0, 0xff55_5555)],
+    boton_hundido: &[(0, NOCHE_HONDA)],
+    filo: NOCHE_LUZ,
+    tinta_boton: BLANCO,
+    filo_principal: GRIS_CLARO,
+    hueco: NOCHE_HONDA,
+    luz: NOCHE_LUZ,
+    acento: BLANCO,
+    contenedores: [NOCHE_HONDA, NOCHE, 0xff50_5050],
+    barra: &[(0, 0xff1a_1a1a)],
+    menu: 0xff1a_1a1a,
+    dock: NOCHE_LISA,
+    dock_abierto: &[(0, 0xff5a_5a5a)],
+    dock_luz: NOCHE_LUZ,
+    carril: 0xff1a_1a1a,
+    fila_menus: &[(0, 0xff1a_1a1a)],
+    grano: 0xff36_3636,
+    ..OCHO_DIA
+};
+
+/// Ocho colores, claro y oscuro.
+pub static OCHO_CLARA: Piel = Piel { de_barra: Some(&OCHO_BARRA), ..OCHO_DIA };
+pub static OCHO_OSCURA: Piel = Piel { de_barra: Some(&OCHO_BARRA_NOCHE), ..OCHO_NOCHE };
+
+/// La barra y los menús, en blanco y negro: blancos con lo elegido en negro y, de noche, al revés. El dock sigue en gris.
+pub static OCHO_BARRA: DeBarra = DeBarra {
+    piel: Piel { seleccion: NEGRO, menu: BLANCO, hueco: BLANCO, contenedores: [BLANCO, BLANCO, 0xffe2_e2e2], ..OCHO_DIA },
+    colores: [
+        0xff26_4a7c, BLANCO, AZUL, BLANCO, BLANCO, NEGRO, 0xffe2_e2e2, 0xff2e_2e2e, 0xff5a_5a5a, GRIS_CLARO, //
+        0xff6b_4630, ROSA, NEGRO,
+    ],
+    error: 0xffa8_1c12,
+    oscuro: false,
+};
+pub static OCHO_BARRA_NOCHE: DeBarra = DeBarra {
+    piel: Piel { seleccion: 0xffe2_e2e2, sobre_seleccion: NEGRO, ..OCHO_NOCHE },
+    colores: [
+        0xffa9_c6ee, 0xff0a_1c36, AZUL, BLANCO, 0xff1a_1a1a, BLANCO, 0xff3a_3a3a, 0xffcf_cfcf, 0xff8e_8e8e, 0xff5a_5a5a, //
+        ROSA, 0xff6b_4a3a, 0xffff_e3dc,
+    ],
+    error: 0xffff_b4ab,
+    oscuro: true,
+};
 
 /// Las formas de los programas que se pintan a mano (el menú de programas, el panel rápido, los avisos...): con un tema de
 /// relieves, las de su piel; sin él, el rectángulo redondeado de siempre, con el radio y el color que se dan.
 impl Tema {
-    /// El tema con el que se pintan la barra de la pantalla, el dock y los menús desplegados: el mismo, o el suyo oscuro si
-    /// el tema los lleva siempre así (Ámbar).
+    /// El tema con el que se pintan la barra de la pantalla, el dock y los menús desplegados: el mismo, o el que diga su piel
+    /// (Ámbar los lleva siempre en oscuro; Ocho colores, en blanco y negro).
     pub fn de_barra(&self) -> Tema {
         match self.piel.and_then(|p| p.de_barra) {
-            Some(p) => Tema { piel: Some(p), ..Tema::de_muestra(crate::tema::AMBAR, true) },
+            Some(b) => Tema { piel: Some(&b.piel), error: b.error, ..Tema::de_colores(&b.colores, b.oscuro) },
             None => *self,
         }
     }

@@ -194,7 +194,7 @@ impl Tema {
 pub const ACENTOS: [(&str, Color); 4] = [("Violeta", 0xff67_50a4), ("Azul", 0xff00_61a4), ("Verde", 0xff38_6a20), ("Naranja", 0xff8b_5000)];
 
 /// El nombre del acento número `i` de `ACENTOS`, en el idioma del usuario (el 4, `MONOCROMO`; del 5 al 7, los temas
-/// fijos de S50, `ZAFIRO`, `TERMINAL` y `AMBAR`).
+/// fijos de S50, `ZAFIRO`, `TERMINAL`, `AMBAR` y `OCHO`).
 pub fn nombre_acento(i: usize) -> &'static str {
     match i {
         0 => tr(10, "Violet"),
@@ -205,6 +205,7 @@ pub fn nombre_acento(i: usize) -> &'static str {
         5 => tr(28, "Sapphire"),
         6 => tr(29, "Terminal"),
         7 => tr(108, "Amber"),
+        8 => tr(109, "Eight Colors"),
         _ => "",
     }
 }
@@ -237,6 +238,8 @@ pub fn monocromo(oscuro: bool) -> Tema {
 pub const ZAFIRO: Color = 0xff2f_5f9e;
 /// Ámbar: plata y pizarra, con azul petróleo y ámbar, al estilo de MorphOS (lo pidió el usuario, 2027-01-01).
 pub const AMBAR: Color = 0xffd9_8a1c;
+/// Ocho colores: los escritorios Amiga de ocho colores de los noventa (ver `kit::piel`).
+pub const OCHO: Color = 0xff3b_67a2;
 /// Terminal: la web de freemem.space (casi negro, tinta gris clara, el verde de acento, líneas finas grises).
 pub const TERMINAL: Color = 0xff9b_ff7f;
 
@@ -252,9 +255,17 @@ const AMBAR_CLARO: [Color; COLORES] = [
     0xff2e_6488, 0xffff_ffff, 0xfffb_e9cb, 0xff3a_2404, 0xffe9_edf0, 0xff1d_262e, 0xffdb_e1e6, 0xff44_505a, 0xff74_808a, 0xffb9_c2c9,
     0xff8a_5206, 0xfffb_e9cb, 0xff3a_2404,
 ];
-const AMBAR_OSCURO: [Color; COLORES] = [
+pub(crate) const AMBAR_OSCURO: [Color; COLORES] = [
     0xff8c_c4e4, 0xff06_2333, 0xff5a_3c0c, 0xffff_e3b5, 0xff22_2a32, 0xffe8_edf1, 0xff33_3d47, 0xffba_c4cd, 0xff82_8e99, 0xff46_525e,
     0xfff4_b455, 0xff4a_340f, 0xffff_e3b5,
+];
+const OCHO_CLARO: [Color; COLORES] = [
+    0xff0f_2b54, 0xffff_ffff, 0xff3b_67a2, 0xffff_ffff, 0xff95_9595, 0xff00_0000, 0xffaf_afaf, 0xff1c_1c1c, 0xff3a_3a3a, 0xff7b_7b7b,
+    0xff4a_2a16, 0xffff_a997, 0xff00_0000,
+];
+const OCHO_OSCURO: [Color; COLORES] = [
+    0xffa9_c6ee, 0xff0a_1c36, 0xff3b_67a2, 0xffff_ffff, 0xff42_4242, 0xffff_ffff, 0xff55_5555, 0xffd8_d8d8, 0xff8e_8e8e, 0xff6a_6a6a,
+    0xffff_a997, 0xff6b_4a3a, 0xffff_e3dc,
 ];
 const TERMINAL_CLARO: [Color; COLORES] = [
     0xff1b_6e10, 0xffff_ffff, 0xffd4_f5c8, 0xff0b_2a05, 0xfff4_f4f0, 0xff14_1414, 0xffe2_e2dc, 0xff47_4747, 0xff6a_6a6a, 0xffc9_c9c9,
@@ -266,10 +277,11 @@ const TERMINAL_OSCURO: [Color; COLORES] = [
 ];
 
 /// Los temas fijos: su llave, sus trece colores claro y oscuro (en el orden de `Tema::colores`) y su error.
-const FIJOS: [(Color, &[Color; COLORES], &[Color; COLORES], Color, Color); 4] = [
+const FIJOS: [(Color, &[Color; COLORES], &[Color; COLORES], Color, Color); 5] = [
     (MONOCROMO, &MONO_CLARO, &MONO_OSCURO, 0xffba_1a1a, 0xffff_b4ab),
     (ZAFIRO, &ZAFIRO_CLARO, &ZAFIRO_OSCURO, 0xffba_1a1a, 0xffff_b4ab),
     (AMBAR, &AMBAR_CLARO, &AMBAR_OSCURO, 0xffb3_261e, 0xffff_b4ab),
+    (OCHO, &OCHO_CLARO, &OCHO_OSCURO, 0xff60_0000, 0xffff_b4ab),
     (TERMINAL, &TERMINAL_CLARO, &TERMINAL_OSCURO, 0xffc4_1010, 0xffff_9f9f),
 ];
 
@@ -291,6 +303,7 @@ pub fn estilo(color: Color) -> Estilo {
         TERMINAL => Estilo { tope_radio: 2, letra_mono: true, menus_juntos: false },
         ZAFIRO => Estilo { tope_radio: 4, letra_mono: false, menus_juntos: true },
         AMBAR => Estilo { tope_radio: 10, letra_mono: false, menus_juntos: true },
+        OCHO => Estilo { tope_radio: 0, letra_mono: false, menus_juntos: true },
         _ => Estilo { tope_radio: i32::MAX, letra_mono: false, menus_juntos: false },
     }
 }
@@ -308,6 +321,7 @@ pub fn piel(color: Color, oscuro: bool) -> Option<&'static Piel> {
     match color | 0xff00_0000 {
         ZAFIRO => Some(if oscuro { &crate::piel::ZAFIRO_OSCURA } else { &crate::piel::ZAFIRO_CLARA }),
         AMBAR => Some(if oscuro { &crate::piel::AMBAR_OSCURA } else { &crate::piel::AMBAR_CLARA }),
+        OCHO => Some(if oscuro { &crate::piel::OCHO_OSCURA } else { &crate::piel::OCHO_CLARA }),
         _ => None,
     }
 }
@@ -872,7 +886,7 @@ mod pruebas {
     /// S50: los temas fijos se leen (WCAG AA) y salen igual por `del_sistema` y por `esquemas`.
     #[test]
     fn temas_fijos_que_se_leen() {
-        for llave in [ZAFIRO, TERMINAL, AMBAR] {
+        for llave in [ZAFIRO, TERMINAL, AMBAR, OCHO] {
             for oscuro in [false, true] {
                 let t = Tema::del_sistema(llave, oscuro);
                 assert_eq!(esquemas(llave)[if oscuro { COLORES } else { 0 }..][..COLORES], t.colores());

@@ -250,6 +250,10 @@ pub fn gtk_css(t: &Tema, oscuro: bool, version: u32, acento: u32) -> String {
 
 /// Un degradado del kit, en CSS.
 fn degradado(d: Degradado) -> String {
+    // De un solo color: GTK quiere dos paradas por lo menos.
+    if let [(_, c)] = d {
+        return format!("linear-gradient({0}, {0})", rgba(*c));
+    }
     let paradas: Vec<String> = d.iter().map(|&(en, c)| format!("{} {}%", rgba(c), en as u32 * 100 / 255)).collect();
     format!("linear-gradient(to bottom, {})", paradas.join(", "))
 }
@@ -272,16 +276,26 @@ fn reglas_de_piel(t: &Tema, p: &Piel, version: u32) -> Vec<(&'static str, String
     let tm = t.de_barra();
     let pm = tm.piel.unwrap_or(p);
     let raya = if p.raya_activa >> 24 != 0 { format!("2px solid {}", rgba(p.raya_activa)) } else { format!("1px solid {}", rgba(p.titulo_activo.raya)) };
+    // El bisel duro: la luz arriba y a la izquierda, y la sombra abajo y a la derecha (hundido, sin filo, al revés).
+    let canto = |luz: u32, sombra: u32| format!("border: 1px solid; border-color: {0} {1} {1} {0};", rgba(luz), rgba(sombra));
     let boton = |fondo: Degradado, borde: u32, filo: u32, tinta: u32| {
+        if p.bisel {
+            let canto = if filo == 0 { canto(borde, p.filo) } else { canto(filo, borde) };
+            return format!("background-color: {s}; background-image: {}; {canto} border-radius: 0px; box-shadow: none; text-shadow: none; color: {};", degradado(fondo), rgba(tinta));
+        }
         format!(
             "background-color: {s}; background-image: {}; border: 1px solid {}; border-radius: {radio}px; box-shadow: inset 0 0 0 1px {}; color: {};",
             degradado(fondo), rgba(borde), rgba(filo), rgba(tinta)
         )
     };
-    let hueco = format!(
-        "background-color: {}; border: 1px solid {}; border-radius: {rh}px; box-shadow: inset 1px 1px 2px {}; color: {};",
-        rgba(p.hueco), rgba(p.borde_hueco), rgba(p.sombra_hueco), hex(t.sobre_superficie)
-    );
+    let hueco = if p.bisel {
+        format!("background-color: {}; {} border-radius: 0; box-shadow: none; color: {};", rgba(p.hueco), canto(p.borde_hueco, p.luz), hex(t.sobre_superficie))
+    } else {
+        format!(
+            "background-color: {}; border: 1px solid {}; border-radius: {rh}px; box-shadow: inset 1px 1px 2px {}; color: {};",
+            rgba(p.hueco), rgba(p.borde_hueco), rgba(p.sombra_hueco), hex(t.sobre_superficie)
+        )
+    };
     let elegido = |p: &Piel| format!("background-color: {}; color: {}; border-radius: {rh}px;", rgba(p.seleccion), rgba(p.sobre_seleccion));
     let (activo, inactivo) = (&p.titulo_activo, &p.titulo_inactivo);
     // Borrar y lo que no tiene vuelta atrás: rojo con la letra blanca, en claro y en oscuro.
@@ -289,7 +303,7 @@ fn reglas_de_piel(t: &Tema, p: &Piel, version: u32) -> Vec<(&'static str, String
     const PELIGRO_HUNDIDO: Degradado = &[(0, 0xff8c_1c19), (255, 0xffb0_2a25)];
     const BORDE_PELIGRO: u32 = 0xff6d_1512;
     let mut reglas = vec![
-        ("window.csd, window.csd decoration", format!("border-radius: 8px 8px {pie}px {pie}px;")),
+        ("window.csd, window.csd decoration", format!("border-radius: {0}px {0}px {pie}px {pie}px;", if p.bisel { 0 } else { 8 })),
         // La barra de título de los programas que se la pintan, como el marco de DashOS.
         ("headerbar, .titlebar", format!("background-color: {s}; background-image: {}; color: {}; border-bottom: {raya}; text-shadow: 0 1px 1px {};", degradado(activo.fondo), rgba(activo.tinta), rgba(activo.sombra))),
         ("headerbar:backdrop, .titlebar:backdrop", format!("background-color: {s}; background-image: {}; color: {}; border-bottom: 1px solid {}; text-shadow: none;", degradado(inactivo.fondo), rgba(inactivo.tinta), rgba(inactivo.raya))),
@@ -332,6 +346,18 @@ fn reglas_de_piel(t: &Tema, p: &Piel, version: u32) -> Vec<(&'static str, String
         ("menuitem, popover.menu modelbutton", format!("color: {};", hex(tm.sobre_superficie))),
         ("popover modelbutton:hover, menuitem:hover", elegido(pm)),
     ];
+    if p.bisel {
+        // La barra de desplazar: el carril del color de lo elegido y una placa clara de canto negro. Y los botones de la
+        // ventana, del color de su barra.
+        let (carril, placa) = (rgba(p.seleccion), rgba(p.filo));
+        reglas.extend([
+            ("scrollbar trough", format!("background-color: {carril}; {} border-radius: 0;", canto(p.borde_hueco, p.luz))),
+            ("scrollbar slider, scrollbar slider:hover", format!("background-color: {placa}; background-image: none; border: 1px solid {}; border-radius: 0; box-shadow: none; margin: 1px;", rgba(p.borde_boton))),
+            ("check, check:checked, check:indeterminate", "border-radius: 0;".into()),
+            ("button.titlebutton, windowcontrols > button, .titlebar windowcontrols > button", boton(activo.fondo, p.borde_boton, p.filo, activo.tinta)),
+            ("headerbar:backdrop button.titlebutton, .titlebar:backdrop button.titlebutton, .titlebar:backdrop windowcontrols > button", boton(inactivo.fondo, p.borde_boton, p.filo, inactivo.tinta)),
+        ]);
+    }
     if version >= 4 {
         // GTK 4: el marco no tiene un nodo aparte para su borde, los botones de la ventana se estiran a todo el alto de la
         // barra si no llevan margen, y la flecha del emergente es un nodo suyo.
@@ -482,7 +508,7 @@ mod pruebas {
     /// S50: un tema de relieves pone los suyos detrás de los de Material (mismo peso: ganan), con sus degradados.
     #[test]
     fn css_con_relieves() {
-        for llave in [kit::tema::ZAFIRO, kit::tema::AMBAR] {
+        for llave in [kit::tema::ZAFIRO, kit::tema::AMBAR, kit::tema::OCHO] {
             for (oscuro, version) in [(false, 3), (false, 4), (true, 3), (true, 4)] {
                 let t = Tema::del_sistema(llave, oscuro);
                 let css = gtk_css(&t, oscuro, version, llave);

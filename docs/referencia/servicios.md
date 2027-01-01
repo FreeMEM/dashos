@@ -925,7 +925,7 @@ respuesta:
 
 | Pedido | Quién | Qué hace |
 |---|---|---|
-| `poner <nombre>` | centro | Pone `Wallpapers/<nombre>` en todas las pantallas (y lo apunta en `ENV:` si lo hay); el centro lo guarda en `Prefs/fondo` |
+| `poner <nombre>` o `poner <nombre>\|<nombre>` | centro | Pone `Wallpapers/<nombre>` en todas las pantallas (y lo apunta en `ENV:` si lo hay); con dos, el segundo es el del modo oscuro; el centro lo guarda en `Prefs/fondo` |
 | `semilla` | centro | Dice el fondo de ahora (de la primera pantalla) |
 | `guardado` | centro | Pone lo de los ajustes (si no es ya lo que se ve) |
 | `abrir`, `cerrar` | centro | La herramienta de fondos (una capa encima de todo) |

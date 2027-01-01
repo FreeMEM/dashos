@@ -502,7 +502,7 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
             let x = if lat > 0 { lat + 8 } else { margen };
             let r = Rect::new(x, y0, w - margen - x, h - y0 - pie);
             p.hueco(l, r);
-            r.dentro(2)
+            r.dentro(if p.bisel { 1 } else { 2 })
         }
         None => Rect::new(x0, y0, w - x0, h - y0),
     };
@@ -588,6 +588,9 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
         }
     }
     l.recortar(dentro);
+    if let (Some(p), false) = (piel, p_lista) {
+        p.grano(l, dentro, desplaz);
+    }
     let busca = v.p().busca.is_some();
     if n == 0 {
         let p = v.p();
@@ -675,7 +678,12 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
             let cx = r.x + r.w / 2;
             let caja = Rect::new(r.x + 4, r.y + 2, r.w - 8, r.h - 4);
             let icono_r = Rect::new(cx - ICONO / 2 - 8, r.y + 4, ICONO + 16, ICONO + 12);
-            if elegida {
+            // S50: con el bisel duro, cada icono en su marco; el elegido, hundido y en azul.
+            if piel.is_some_and(|p| p.marco_icono(l, icono_r, elegida)) {
+                if es_destino && !elegida {
+                    l.rellenar(icono_r.dentro(1), con_opacidad(t.contenedor_primario, 120));
+                }
+            } else if elegida {
                 // S50: en un tema de relieves, el objeto se queda como es (con un velo azul) y lo elegido es su nombre.
                 match piel {
                     Some(p) => p.encima(l, icono_r),

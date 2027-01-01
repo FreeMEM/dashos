@@ -190,7 +190,7 @@ impl Clase for Recuadro {
             Some(p) => p.grupo(l, r),
             None => l.borde(r, radio, 1, t.variante_contorno),
         }
-        let color_titulo = t.piel.map_or(t.primario, |p| p.acento);
+        let (color_titulo, sombra) = t.piel.map_or((t.primario, None), |p| p.tintas_de_grupo());
         let titulo = attrs.get(&atr::TEXTO).map(Valor::texto).unwrap_or_default();
         if !titulo.is_empty() {
             let m = ctx.medium.medir(&titulo, 14);
@@ -198,6 +198,9 @@ impl Clase for Recuadro {
             let base = r.y + p + (crate::controles::alto_de_linea(14) - m.alto()) / 2 + m.sube;
             let tinta = if e.desactivado { tema::apagado(color_titulo) } else { color_titulo };
             l.recortar(r.dentro(1));
+            if let (Some(c), false) = (sombra, e.desactivado) {
+                ctx.medium.dibujar(l, r.x + p + 1, base + 1, &titulo, 14, c);
+            }
             ctx.medium.dibujar(l, r.x + p, base, &titulo, 14, tinta);
             l.soltar_recorte();
         }

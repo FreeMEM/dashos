@@ -867,13 +867,19 @@ impl Tema for Material {
                 self.barra(l, dentro_r, m);
             }
             kind::PALETTE => {
-                // Una tarjeta con contorno y muestras redondeadas; la elegida, con un aro del primario.
-                contorno(l, Forma::de(r, 32), 8, t.variante_contorno);
+                // Una tarjeta con contorno y muestras redondeadas; la elegida, con un aro del primario. Con el bisel duro, todo
+                // recto y la tarjeta hundida.
+                let recto = t.relieve.is_some_and(|p| p.bisel);
+                let muestra = if recto { 0 } else { 24 };
+                match &t.relieve {
+                    Some(p) if recto => p.hueco(l, r, p.hueco, p.borde_hueco),
+                    _ => contorno(l, Forma::de(r, 32), 8, t.variante_contorno),
+                }
                 let ind = s.indicador.clamp(0, LEJOS as i32);
                 if ind > 0 {
                     let ri = Rect::nuevo(r.x0 + 4, r.y0 + 2, r.x0 + ind - 2, r.y1 - 2);
                     let c = paleta.get((s.valor as i64 - s.desplaz as i64).max(0) as usize).copied().unwrap_or(t.superficie);
-                    let f = Forma::de(ri, 24);
+                    let f = Forma::de(ri, muestra);
                     forma(l, f, None, t.variante_contorno);
                     forma(l, f.encoger(8), None, c);
                 }
@@ -890,7 +896,7 @@ impl Tema for Material {
                         }
                         continue;
                     }
-                    let f = Forma::de(cel, 24);
+                    let f = Forma::de(cel, muestra);
                     if elegida {
                         forma(l, f, None, t.primario);
                         forma(l, f.encoger(12), None, t.superficie);
@@ -1422,6 +1428,7 @@ mod pruebas {
             hecho: &[(0, 0xff1c_0000)],
             raya_activa: 0,
             centrado: false,
+            bisel: false,
             menus: None,
         };
         let m = Material { t: Tokens { relieve: Some(R), ..T } };

@@ -8,6 +8,7 @@
 use alloc::vec::Vec;
 
 use super::objetos::{self, Objeto};
+use super::puntos;
 use super::trazado::Matriz;
 use super::{lado_valido, mascara_material, rasterizar, Cache, Simbolo};
 use crate::lienzo::{Color, Lienzo, Rect};
@@ -576,6 +577,17 @@ impl Iconos {
         // S50: con un tema de relieves, el objeto de la piel (con los iconos de serie; quien elige B o C, los suyos).
         if let (Some(p), Estilo::A) = (t.piel, self.estilo) {
             let forma = base.forma.map_or("", |f| self.c.formas[f].nombre);
+            if let Some((puntos, d)) = p.puntos.and_then(|q| q.buscar(base.nombre, forma, lado).map(|d| (q, d))) {
+                let emblema = base.emblema;
+                if let (Some((ex, ey, le)), Some(s)) = (puntos.pintar(l, x, y, lado, d, emblema.map(|s| s.nombre)), emblema) {
+                    if le >= 10 {
+                        if let Some(m) = self.cache.dar((Pieza::Emblema(s.llave()), le), || mascara_material(s.d, le)) {
+                            m.pintar(l, ex, ey, puntos::SIN_MARCA);
+                        }
+                    }
+                }
+                return;
+            }
             if let Some(o) = p.objetos.buscar(base.nombre, forma).map(|k| &p.objetos.0[k].1) {
                 let (familia, emblema) = (base.familia, base.emblema);
                 self.objeto(l, x, y, lado, o, familia, emblema);
