@@ -21,7 +21,7 @@ use alloc::vec::Vec;
 use dashos::println;
 use dashos::protocolo::archivos::*;
 use dashfs::{AmigaBits, BLOCK_SIZE, Disk, FileSystem, Node, TreeData, TreePtr};
-use syscall::error::{EACCES, EBUSY, EEXIST, EINVAL, EIO, EISDIR, ENOENT, ENOMEM, ENOSPC, ENOTDIR, ENOTEMPTY, EROFS, Error, Result};
+use syscall::error::{EACCES, EAGAIN, EBUSY, EEXIST, EINVAL, EIO, EISDIR, ENOENT, ENOMEM, ENOSPC, ENOTDIR, ENOTEMPTY, EROFS, Error, Result};
 
 #[path = "../disco_ram.rs"]
 mod disco_ram;
@@ -1128,6 +1128,73 @@ fn cerrar_nodo(fs: &mut Fs, vol: u64, n: TreePtr<Node>) {
     let _ = fs.tx_in(vol, |tx| tx.on_close_node(n));
 }
 
+/// El cajón de cada volumen donde van los nodos que ya no tienen sitio, al reparar.
+const PERDIDOS: &str = "Perdidos";
+
+/// Cada nodo del disco que alguien tiene abierto (volumen y nodo) y cómo reconocerlo: su tipo y cuándo se creó; `None`, no
+/// se puede leer. Antes y después de `REPARAR`: el número de un nodo perdido se vuelve a usar, y quien lo tenía abierto
+/// acabaría en un fichero de otro.
+fn abiertos(fs: &mut Fs, clientes: &[Option<Cliente>], altas: &BTreeMap<u64, Ficha>) -> BTreeMap<(u64, u32), Option<(u8, u64, u32)>> {
+    let mut nodos: BTreeMap<(u64, u32), Option<(u8, u64, u32)>> = BTreeMap::new();
+    let mut apunta = |vol: u64, n: TreePtr<Node>| {
+        if !es_ram(vol) {
+            nodos.insert((vol, n.id()), None);
+        }
+    };
+    for c in clientes.iter().flatten() {
+        c.asas.values().for_each(|&(vol, n)| apunta(vol, n));
+        c.raices.iter().flatten().for_each(|&(vol, n, _)| apunta(vol, n));
+    }
+    for f in altas.values().chain(clientes.iter().flatten().map(|c| &c.ficha)) {
+        f.raices.iter().flatten().for_each(|&(vol, n, _)| apunta(vol, n));
+        apunta(f.raiz.0, f.raiz.1);
+        f.papelera.iter().for_each(|&(vol, n)| apunta(vol, n));
+    }
+    for (&(vol, id), quien) in nodos.iter_mut() {
+        *quien = fs.tx_in(vol, |tx| tx.read_tree(TreePtr::<Node>::new(id))).ok().map(|n| {
+            let (s, ns) = n.data().ctime();
+            (tipo(n.data()), s, ns)
+        });
+    }
+    nodos
+}
+
+/// Tras `REPARAR`: las asas y las raíces de los nodos que se perdieron (o que ahora son otros) se sueltan. La carpeta
+/// principal de un volumen es siempre el mismo nodo, también si se ha rehecho: se queda.
+fn soltar_perdidos(fs: &mut Fs, clientes: &mut [Option<Cliente>], altas: &mut BTreeMap<u64, Ficha>, antes: &BTreeMap<(u64, u32), Option<(u8, u64, u32)>>) {
+    let ahora = abiertos(fs, clientes, altas);
+    let fuera = |vol: u64, n: TreePtr<Node>| {
+        let clave = (vol, n.id());
+        !es_ram(vol) && clave.1 != TreePtr::<Node>::root().id() && !matches!((antes.get(&clave), ahora.get(&clave)), (Some(Some(a)), Some(Some(b))) if a == b)
+    };
+    for c in clientes.iter_mut().flatten() {
+        c.asas.retain(|_, (vol, n)| !fuera(*vol, *n));
+        for raiz in c.raices.iter_mut() {
+            *raiz = raiz.filter(|r| !fuera(r.0, r.1));
+        }
+    }
+    for f in altas.values_mut().chain(clientes.iter_mut().flatten().map(|c| &mut c.ficha)) {
+        for raiz in f.raices.iter_mut() {
+            *raiz = raiz.filter(|r| !fuera(r.0, r.1));
+        }
+        f.papelera = f.papelera.filter(|p| !fuera(p.0, p.1));
+        // Sin su raíz, un programa no ve nada: el nodo 0 no existe.
+        if fuera(f.raiz.0, f.raiz.1) {
+            f.raiz.1 = TreePtr::new(0);
+        }
+    }
+    let mut cuantos = 0;
+    for &(vol, id) in ahora.keys() {
+        if fuera(vol, TreePtr::new(id)) {
+            fs.disco.node_usages.remove(&clave_uso(vol, id));
+            cuantos += 1;
+        }
+    }
+    if cuantos > 0 {
+        println!("  [archivos] {} abiertos que se perdieron: se sueltan", cuantos);
+    }
+}
+
 /// El último guardado que falló, para el bucle principal (A2): avisa a quien tenía cambios y pasa a solo lectura.
 static FALLO_GUARDADO: AtomicI32 = AtomicI32::new(0);
 /// Hubo un guardado bueno: lo de todos los clientes está en el disco.
@@ -1606,6 +1673,9 @@ struct Recuerdos {
 /// suyo: el nodo que cambia (y, al crear o borrar, su cajón y el nombre). CERRAR puede soltar un nodo borrado, pero a ese ya no
 /// se llega por su nombre (borrarlo lo olvidó todo) y, si su número se vuelve a usar, será al crear, que también.
 const SOLO_LEEN: &[u32] = &[BUSCAR, LEER, LISTAR, DATOS, DUENO, CERRAR, INFO, COMENTARIO, INSTANTANEAS, VOLUMENES, PERFIL, LEER_NOMBRE];
+/// Las demás que no escriben nada en el disco: con él de solo lectura, también valen. Sin abrir el volumen de una persona
+/// no entraba nadie, ni siquiera el administrador que tiene que arreglarlo; y sin sujetar no hay comprobación.
+const SIN_ESCRIBIR: &[u32] = &[VOLUMEN, PRESTAR, ABRIR_VOLUMEN, CERRAR_VOLUMEN, COMPROBAR_CLAVE, SUJETAR, SOLTAR, COMPROBAR, REPARAR, VACIAR];
 const MAX_RECUERDOS: usize = 1024;
 
 /// Una copia de un nodo leído (`Node` no es `Clone`: es un bloque de bytes).
@@ -1710,8 +1780,10 @@ fn atender_orden(fs: &mut Fs, c: &mut Cliente, p: &Peticion, rec: &mut Recuerdos
     // Una hora por petición: lo que cambia una orden lleva toda la misma. Las que solo leen no la piden (una llamada
     // al kernel menos).
     let hora = if SOLO_LEEN.contains(&p.orden) { (0, 0) } else { ahora() };
-    // Tras un guardado que falló, nada cambia el disco hasta que una comprobación lo dé por bueno (A2).
-    if solo_lectura && !SOLO_LEEN.contains(&p.orden) && ![COMPROBAR, VACIAR].contains(&p.orden) {
+    // Tras un guardado que falló, nada cambia el disco hasta que una comprobación lo dé por bueno (A2). Un `RAM:` no es
+    // del disco.
+    let en_ram = nodo_de(c, p.asa).is_some_and(|(vol, _)| es_ram(vol));
+    if solo_lectura && !en_ram && !SOLO_LEEN.contains(&p.orden) && !SIN_ESCRIBIR.contains(&p.orden) {
         return mal(SOLO_LECTURA);
     }
     // Lo que cambia algo por una asa necesita la W de su tope (la de su raíz); renombrar, también en el destino.
@@ -1733,7 +1805,7 @@ fn atender_orden(fs: &mut Fs, c: &mut Cliente, p: &Peticion, rec: &mut Recuerdos
     let ficha = c.ficha;
     // Las órdenes de volúmenes, instantáneas y comprobación, solo con el derecho de administrar (A13). Pedir la raíz
     // propia (VOLUMEN sin nombre) no lo necesita.
-    let de_administrar = matches!(p.orden, COMPROBAR | SUJETAR | SOLTAR | INSTANTANEAS | TOMAR | DESCARTAR | VOLVER | VOLUMENES | HACER_VOLUMEN | QUITAR_VOLUMEN | ABRIR_VOLUMEN | CERRAR_VOLUMEN | COMPROBAR_CLAVE | CAMBIAR_CLAVE | CRECER | CUOTA | SISTEMA_SANO)
+    let de_administrar = matches!(p.orden, COMPROBAR | REPARAR | SUJETAR | SOLTAR | INSTANTANEAS | TOMAR | DESCARTAR | VOLVER | VOLUMENES | HACER_VOLUMEN | QUITAR_VOLUMEN | ABRIR_VOLUMEN | CERRAR_VOLUMEN | COMPROBAR_CLAVE | CAMBIAR_CLAVE | CRECER | CUOTA | SISTEMA_SANO)
         || (p.orden == VOLUMEN && !p.nombre.is_empty());
     if de_administrar && ficha.derechos & D_ADMINISTRAR == 0 {
         return mal(PROTEGIDO);
@@ -2303,6 +2375,57 @@ fn atender_orden(fs: &mut Fs, c: &mut Cliente, p: &Peticion, rec: &mut Recuerdos
                     }
                 }
                 Err(e) => mal(estado_de(e)),
+            }
+        }
+        // Dar por perdidos los sectores que fallan siempre (lo pidió el usuario): la lista la trae el comprobador.
+        REPARAR => {
+            let v = c.ventana();
+            let Ok(numero) = u32::try_from(p.a) else { return mal(MAL_FORMADO) };
+            if p.b > v.len() as u64 || p.b % 16 != 0 {
+                return mal(MAL_FORMADO);
+            }
+            if fs.holding() {
+                return mal(EN_USO);
+            }
+            let u64_en = |b: &[u8]| u64::from_le_bytes(b.try_into().unwrap());
+            let malos: Vec<(u64, u64)> = v[..p.b as usize].chunks_exact(16).map(|s| (u64_en(&s[..8]), u64_en(&s[8..]))).collect();
+            let plan = match numero {
+                0 => dashfs::bad::look_without(fs, &malos, PERDIDOS),
+                n => dashfs::bad::give_up_without(fs, &malos, PERDIDOS, n),
+            };
+            let plan = match plan {
+                Ok(plan) => plan,
+                Err(e) => {
+                    println!("  [archivos] {}: {}", if numero == 0 { "no se sabe qué se perdería" } else { "no se repara" }, e);
+                    return mal(if e.errno == EAGAIN { NO_EXISTE } else { estado_de(e) });
+                }
+            };
+            if numero != 0 {
+                rec.paginas.olvidar_todo();
+            }
+            let sectores: u64 = plan.bad.iter().map(|b| b.1).sum();
+            println!("  [archivos] {} sectores que no se leen: {} pérdidas, {} a {}, {} sin arreglo{}", sectores, plan.losses.len(), plan.moved, PERDIDOS,
+                plan.left.len(), if numero == 0 { " (aún no se ha tocado nada)" } else { "; reparado" });
+            let mut texto = format!("sectors\t{}\nmoved\t{}\n", sectores, plan.moved);
+            for p in &plan.left {
+                texto += &format!("left\t{p}\n");
+            }
+            texto += &plan.text();
+            let mut n = 0;
+            for linea in texto.split_inclusive('\n') {
+                if n + linea.len() > v.len() {
+                    break;
+                }
+                v[n..n + linea.len()].copy_from_slice(linea.as_bytes());
+                n += linea.len();
+            }
+            Respuesta {
+                estado: BIEN,
+                asa: plan.left.len() as u32,
+                a: if plan.clean { 0 } else { plan.number() as u64 },
+                b: n as u64,
+                c: plan.losses.len() as u64,
+                ..Default::default()
             }
         }
         // FS9: instantáneas del volumen de la asa (0, el principal).
@@ -3573,13 +3696,22 @@ fn principal() -> u64 {
     let mut callado = false;
     let reparado = loop {
         let antes = fs.unanswered();
-        let r = dashfs::repair::repair(&mut fs, dashfs::check::Options { data: false }, true, "Perdidos");
+        let r = dashfs::repair::repair(&mut fs, dashfs::check::Options { data: false }, true, PERDIDOS);
         if r.is_ok() || fs.unanswered() == antes || dashos::ahora_us() - t0 >= PLAZO_DISCO_CALLA_US {
             break r;
         }
         if !callado {
             println!("  [archivos] comprobar al arrancar: el disco no contesta a una lectura; no se repara nada, se mira otra vez");
             callado = true;
+        }
+        // Si falla un sitio y el resto del disco contesta, esperar no lo arregla: es un sector malo, y hace falta que alguien
+        // pueda entrar a repararlo (`admin repair-plan`). Con el disco callado entero, un error: se sigue esperando.
+        match dashfs::bad::find(&mut fs, 2, || dashos::dormir_us(1_000_000)) {
+            Ok(malos) if !malos.is_empty() => {
+                println!("  [archivos] comprobar al arrancar: el disco no lee nunca {:?} (bloques) y lo demás sí; un administrador puede repararlo", malos);
+                break r;
+            }
+            _ => {}
         }
         dashos::dormir_us(1_000_000);
     };
@@ -3784,6 +3916,8 @@ fn principal() -> u64 {
                     cerrar_nodo(&mut fs, v, n);
                 }
             }
+            let reparar = orden == REPARAR && p.a != 0 && clientes[i].as_ref().unwrap().ficha.derechos & D_ADMINISTRAR != 0;
+            let antes = if reparar { abiertos(&mut fs, &clientes, &altas) } else { BTreeMap::new() };
             let r = if orden == CEDER {
                 ceder(&mut fs, &mut clientes, i, &p, &mut recuerdos)
             } else {
@@ -3819,7 +3953,10 @@ fn principal() -> u64 {
             if r.estado == BIEN && !SOLO_LEEN.contains(&orden) {
                 clientes[i].as_mut().unwrap().pendiente = true;
             }
-            if orden == COMPROBAR && r.estado == BIEN && r.a == 0 && solo_lectura {
+            if reparar {
+                soltar_perdidos(&mut fs, &mut clientes, &mut altas, &antes);
+            }
+            if (orden == COMPROBAR && r.a == 0 || reparar && r.asa == 0) && r.estado == BIEN && solo_lectura {
                 println!("  [archivos] disco comprobado: se puede escribir otra vez");
                 solo_lectura = false;
             }

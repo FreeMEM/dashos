@@ -461,3 +461,9 @@ Poner al día la caja Linux: Arch (pacman -Syu, antes con una instantánea de la
 MSG_2130
 Volver la caja Linux a como estaba en su instantánea, antes de su última puesta al día (se pierde lo que cambió desde entonces)
 ; Put the Linux box back as it was in its snapshot, before its last upgrade (what changed since then is lost)
+MSG_2181
+Buscar sectores que el disco no puede leer y decir qué se perdería al reparar (no se cambia nada)
+; Look for sectors the disk cannot read, and say what would be lost by repairing (nothing is changed)
+MSG_2182
+Reparar el disco, con el plan {} (lo que el plan dice que se pierde, se pierde del todo)
+; Repair the disk, with the plan {} (what the plan says is lost for good)

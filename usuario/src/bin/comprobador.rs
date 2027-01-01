@@ -2,7 +2,8 @@
 //! leer. Primero comprueba que escribir y descartar se le niegan (-6) y que la cabecera sigue igual. Después pide al
 //! servicio de archivos que sujete el disco (`SUJETAR`), abre la foto con la biblioteca de RedoxFS, como `ver`, y la
 //! recorre entera mientras el servicio sigue escribiendo, y la suelta. Luego atiende el canal "comprobar"
-//! (`dashos::protocolo::comprobar`): las comprobaciones que pide un administrador desde el centro, por `sesiones`.
+//! (`dashos::protocolo::comprobar`): las comprobaciones que pide un administrador desde el centro, por `sesiones`, y lo
+//! de un sector que el disco no devuelve nunca: aquí se buscan los que fallan, y `archivos` dice qué se pierde y repara.
 //!
 //! Llaves: 1 el canal "disco", 2 el canal "archivos" (con el derecho de administrar, para sujetar), 3 el canal
 //! "comprobar", que sirve.
@@ -13,7 +14,9 @@
 extern crate alloc;
 
 use dashos::println;
-use dashos::protocolo::archivos::{BIEN, EN_USO, ERROR_DEL_DISCO, LLENO, MAL_FORMADO, SESION, SOLTAR, SUJETAR};
+use alloc::vec::Vec;
+use dashos::protocolo::archivos::{self as pa, BIEN, EN_USO, ERROR_DEL_DISCO, LLENO, MAL_FORMADO, SESION, SOLTAR, SUJETAR};
+use dashos::protocolo::comprobar as pc;
 use dashfs::{BLOCK_SIZE, Disk, FileSystem};
 use syscall::error::{EIO, EROFS, Error, Result};
 
@@ -54,14 +57,18 @@ impl Disk for Lector {
             };
             if !dentro(datos, *desde) {
                 let n = ((bloques - block) * BLOCK_SIZE).min(TROZO as u64) as usize;
-                if pedir(self.lectura, self.vuelta, LEER, (n / 512) as u32, block * BLOCK_SIZE / 512, 0).map(|r| r.0) != Some(0) {
-                    return Err(Error::new(EIO));
+                if pedir(self.lectura, self.vuelta, LEER, (n / 512) as u32, block * BLOCK_SIZE / 512, 0).map(|r| r.0) == Some(0) {
+                    let mut d = alloc::vec![0u8; n];
+                    for (i, b) in d.iter_mut().enumerate() {
+                        *b = unsafe { core::ptr::read_volatile((VA + i) as *const u8) };
+                    }
+                    self.delante = (block, d);
+                } else {
+                    // Lo que falla puede ser un sector de más allá, que aquí no se pide (uno apartado, `dashfs::bad`): se lee
+                    // solo lo pedido, y ya no por delante, que cada fallo puede tardar segundos.
+                    self.por_delante = false;
+                    self.delante = (0, alloc::vec::Vec::new());
                 }
-                let mut d = alloc::vec![0u8; n];
-                for (i, b) in d.iter_mut().enumerate() {
-                    *b = unsafe { core::ptr::read_volatile((VA + i) as *const u8) };
-                }
-                self.delante = (block, d);
             }
             let (desde, datos) = &self.delante;
             if dentro(datos, *desde) {
@@ -116,6 +123,10 @@ fn archivos(lectura: u32, orden: u32) -> i32 {
 const VUELTAS: u32 = 50;
 
 const VA: usize = 0x43_0000_0000;
+/// La ventana de la sesión en `archivos` (la de serie, `VENTANA_ARCHIVOS`), y la memoria de la lista que se manda.
+const VA_ARCHIVOS: usize = 0x43_1000_0000;
+const VA_LISTA: usize = 0x43_2000_0000;
+const VENTANA_ARCHIVOS: usize = 64 * 1024;
 const ABRIR: u32 = 0;
 const LEER: u32 = 1;
 const ESCRIBIR: u32 = 2;
@@ -177,7 +188,8 @@ fn principal() -> u64 {
         return 3;
     }
 
-    // La sesión en archivos: el extremo de escritura de su canal de respuesta va con el mensaje (la ventana no hace falta).
+    // La sesión en archivos: el extremo de escritura de su canal de respuesta va con el mensaje. Su ventana es para
+    // `REPARAR`.
     let (al, av) = dashos::canal_crear();
     let mut p = [0u8; 32];
     p[0..4].copy_from_slice(&SESION.to_le_bytes());
@@ -187,11 +199,15 @@ fn principal() -> u64 {
     let mut sesion = false;
     for _ in 0..200 {
         let Ok(copia) = u32::try_from(dashos::llave_duplicar(av, dashos::ESCRIBIR | dashos::TRANSFERIR, 0)) else { break };
-        if dashos::canal_pedir(2, &p, &[copia]) != 0 || dashos::canal_leer(al, &mut r, &mut ll).0 != 32 {
+        if dashos::canal_pedir(2, &p, &[copia]) != 0 {
+            break;
+        }
+        let (n, k) = dashos::canal_leer(al, &mut r, &mut ll);
+        if n != 32 {
             break;
         }
         if r[0..4] == [0; 4] {
-            sesion = true;
+            sesion = k > 0 && dashos::memoria_proyectar(ll[0], VA_ARCHIVOS, true) == 0;
             break;
         }
         dashos::dormir_us(10_000);
@@ -227,6 +243,7 @@ fn principal() -> u64 {
     let (mut generacion, mut primera, mut cambios) = (0, 0, 0);
     for v in 0..VUELTAS {
         // `open_to_check`: con el registro de asignación ilegible también se abre, y se ve qué más falla.
+        let mut callado = false;
         let informe = FileSystem::open_to_check(Lector::nuevo(lectura, vuelta, sectores, false), None, Some(0)).and_then(|(mut fs, registro)| {
             let g = fs.header.generation();
             cambios += (v > 0 && g != generacion) as u32;
@@ -234,7 +251,9 @@ fn principal() -> u64 {
                 primera = g;
             }
             generacion = g;
-            fs.tx(|tx| dashfs::check::check(tx, dashfs::check::Options { data: false }, registro))
+            let informe = fs.tx(|tx| dashfs::check::check(tx, dashfs::check::Options { data: false }, registro));
+            callado = fs.unanswered() > 0;
+            informe
         });
         let problema = match informe {
             Ok(i) if i.is_clean() => {
@@ -263,6 +282,11 @@ fn principal() -> u64 {
                 m.3 = generacion;
             }
             None => males.push((problema, 1, generacion, generacion)),
+        }
+        // Un sector que no contesta puede tardar segundos en cada vuelta, y mientras no se atiende a nadie.
+        if callado {
+            println!("  [comprobador] el disco no contesta a una lectura: no se dan más vueltas");
+            break;
         }
     }
     let ms = (dashos::ahora_us() - desde) / 1000;
@@ -334,9 +358,87 @@ fn comprobar_una(lectura: u32, vuelta: u32, sectores: u64, al: u32, datos: bool)
     }
 }
 
+/// Cuántas veces más se lee un sector que falló, con un segundo por medio, antes de darlo por malo.
+const OTRAS: u32 = 3;
+
+/// Lo de un sector que el disco no devuelve (`comprobar::REPARAR`): se buscan los que fallan en la foto, sin parar el
+/// servicio, y `archivos` dice qué se perdería (`plan` 0) o lo hace. Los 24 bytes de la respuesta y la memoria con la lista.
+fn reparar(lectura: u32, vuelta: u32, sectores: u64, al: u32, plan: u32) -> ([u8; 24], Option<u32>) {
+    let mut r = [0u8; 24];
+    let mut con = |estado: i32| {
+        r[0..4].copy_from_slice(&estado.to_le_bytes());
+        r
+    };
+    let mut malos = Err(LLENO);
+    for vez in 0..INTENTOS {
+        if vez > 0 {
+            dashos::dormir_us(500_000);
+        }
+        let e = sujetar(al);
+        if e != BIEN {
+            return (con(e), None);
+        }
+        malos = FileSystem::open(Lector::nuevo(lectura, vuelta, sectores, false), None, Some(0), false)
+            .and_then(|mut fs| dashfs::bad::find(&mut fs, OTRAS, || dashos::dormir_us(1_000_000)))
+            .map_err(|_| ERROR_DEL_DISCO);
+        // Soltado antes por falta de sitio: lo leído desde entonces no vale.
+        if archivos(al, SOLTAR) != LLENO {
+            break;
+        }
+        malos = Err(LLENO);
+    }
+    let malos = match malos {
+        Ok(malos) => malos,
+        Err(e) => return (con(e), None),
+    };
+    println!("  [comprobador] no se leen nunca: {:?}", malos);
+    let bytes: Vec<u8> = malos.iter().flat_map(|&(b, n)| [b, n]).flat_map(u64::to_le_bytes).collect();
+    // SAFETY: la ventana de la sesión, proyectada en `principal` para siempre; `archivos` no la toca sin una petición.
+    let ventana = unsafe { core::slice::from_raw_parts_mut(VA_ARCHIVOS as *mut u8, VENTANA_ARCHIVOS) };
+    ventana[..bytes.len()].copy_from_slice(&bytes);
+    let mut p = [0u8; 32];
+    p[0..4].copy_from_slice(&pa::REPARAR.to_le_bytes());
+    p[8..16].copy_from_slice(&(plan as u64).to_le_bytes());
+    p[16..24].copy_from_slice(&(bytes.len() as u64).to_le_bytes());
+    let mut a = [0u8; 32];
+    if dashos::canal_pedir(2, &p, &[]) != 0 || dashos::canal_leer(al, &mut a, &mut [0u32; 1]).0 != 32 {
+        return (con(ERROR_DEL_DISCO), None);
+    }
+    let u64_en = |i: usize| u64::from_le_bytes(a[i..i + 8].try_into().unwrap());
+    let estado = i32::from_le_bytes(a[0..4].try_into().unwrap());
+    if estado != BIEN {
+        return (con(estado), None);
+    }
+    let quedan = u32::from_le_bytes(a[4..8].try_into().unwrap()) as u64;
+    con(BIEN);
+    r[8..16].copy_from_slice(&if plan == 0 { u64_en(8) } else { quedan }.to_le_bytes());
+    r[16..24].copy_from_slice(&u64_en(24).to_le_bytes());
+    let largo = (u64_en(16) as usize).min(pc::MAX_LISTA - 4);
+    (r, lista(&ventana[..largo]))
+}
+
+/// Una memoria con `texto` y su largo delante, solo para leer.
+fn lista(texto: &[u8]) -> Option<u32> {
+    let m = dashos::memoria_crear(4 + texto.len());
+    if (m as i32) <= 0 {
+        return None;
+    }
+    let mut copia = 0;
+    if dashos::memoria_proyectar(m, VA_LISTA, true) == 0 {
+        // SAFETY: recién proyectada aquí, con sitio para los 4 bytes y el texto; se quita en seguida.
+        let v = unsafe { core::slice::from_raw_parts_mut(VA_LISTA as *mut u8, 4 + texto.len()) };
+        v[..4].copy_from_slice(&(texto.len() as u32).to_le_bytes());
+        v[4..].copy_from_slice(texto);
+        dashos::memoria_quitar(VA_LISTA);
+        copia = dashos::llave_duplicar(m, dashos::LEER | dashos::TRANSFERIR, 0);
+    }
+    dashos::cerrar(m);
+    u32::try_from(copia).ok().filter(|&c| c != 0)
+}
+
 /// Atiende el canal "comprobar" (llave 3) hasta que nadie pueda escribir en él.
 fn servir(lectura: u32, vuelta: u32, sectores: u64, al: u32) -> u64 {
-    use dashos::protocolo::comprobar::{COMPROBAR, CON_DATOS};
+    use pc::{COMPROBAR, CON_DATOS, REPARAR};
     use dashos::servicio::{MAX_DATOS, MAX_LLAVES, Recibido, recibir};
     let mut b = [0u8; MAX_DATOS];
     let mut ll = [0u32; MAX_LLAVES];
@@ -358,6 +460,17 @@ fn servir(lectura: u32, vuelta: u32, sectores: u64, al: u32) -> u64 {
         }
         let u32_en = |i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
         let mut r = [0u8; 24];
+        if n >= 8 && u32_en(0) == REPARAR {
+            let t0 = dashos::ahora_us();
+            let (r, memoria) = reparar(lectura, vuelta, sectores, al, u32_en(4));
+            println!("  [comprobador] sectores que no se leen, plan {}: {} ({} ms)", u32_en(4), i32::from_le_bytes(r[0..4].try_into().unwrap()),
+                (dashos::ahora_us() - t0) / 1000);
+            if dashos::canal_escribir(ll[0], &r, memoria.as_slice()) != 0 && let Some(m) = memoria {
+                dashos::cerrar(m);
+            }
+            dashos::cerrar(ll[0]);
+            continue;
+        }
         let estado = if n >= 8 && u32_en(0) == COMPROBAR {
             let datos = u32_en(4) & CON_DATOS != 0;
             let t0 = dashos::ahora_us();

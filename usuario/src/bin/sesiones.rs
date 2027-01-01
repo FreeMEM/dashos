@@ -509,29 +509,38 @@ struct Archivos {
 const PLAZO_ARCHIVOS_US: u64 = 15_000_000;
 
 impl Archivos {
-    fn abrir() -> Option<Archivos> {
+    /// Pide la sesión. Si el servicio no contesta a tiempo, el canal por donde contestará (`llega`), si llega a hacerlo.
+    fn abrir() -> Result<Archivos, Option<u32>> {
         use dashos::protocolo::archivos as a;
         let (lectura, suyo) = dashos::canal_crear();
         let mut p = [0u8; a::CABECERA];
         p[0..4].copy_from_slice(&a::SESION.to_le_bytes());
         if dashos::canal_pedir(ARCHIVOS, &p, &[suyo]) != 0 {
-            return None;
+            return Err(None);
         }
-        let mut r = [0u8; 32];
-        let mut ll = [0u32; 1];
         // Sin disco, el servicio de archivos no contesta nunca (espera a su disco): sin plazo, `sesiones` no atendía a
         // nadie (H9: la caja Linux le pide su permiso en `make arranque-virt-vm`, que no tiene disco). Con disco contesta
-        // en menos de un segundo.
-        let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut ll, PLAZO_ARCHIVOS_US);
-        if n == dashos::E_PLAZO {
+        // en menos de un segundo; con uno dañado puede tardar más, y entonces llega tarde (orden-reparar).
+        let r = Self::llega(lectura, PLAZO_ARCHIVOS_US);
+        if matches!(r, Err(Some(_))) {
             println!("  [sesiones] el servicio de archivos no contesta en {} s", PLAZO_ARCHIVOS_US / 1_000_000);
-            dashos::cerrar(lectura);
-            return None;
+        }
+        r
+    }
+
+    /// Espera su respuesta en `lectura`, como mucho `plazo_us`. `Err` con el canal si aún no está.
+    fn llega(lectura: u32, plazo_us: u64) -> Result<Archivos, Option<u32>> {
+        let mut r = [0u8; 32];
+        let mut ll = [0u32; 1];
+        let (n, k, _) = dashos::canal_leer_plazo(lectura, &mut r, &mut ll, plazo_us);
+        if n == dashos::E_PLAZO {
+            return Err(Some(lectura));
         }
         if n != 32 || k != 1 || i32::from_le_bytes(r[0..4].try_into().unwrap()) != 0 || dashos::memoria_proyectar(ll[0], VA_VENTANA, true) != 0 {
-            return None;
+            dashos::cerrar(lectura);
+            return Err(None);
         }
-        Some(Archivos { lectura })
+        Ok(Archivos { lectura })
     }
 
     /// Una orden entera: (estado, asa, a) de la respuesta.
@@ -1577,23 +1586,35 @@ fn mirar_tope(f: &Ficha, visto: &mut (u64, u64), registro: &mut Registro) {
     *visto = (f.marca, t as u64);
 }
 
-/// A15: pide al comprobador aparte (llave `COMPROBADOR`) que recorra el disco con los datos, sin esperar: la respuesta
+/// Lo más que se espera al comprobador si busca sectores que no se leen, o repara: cada lectura de uno malo puede tardar
+/// muchos segundos, y se repiten.
+const PLAZO_REPARAR_US: u64 = 900_000_000;
+/// El plazo de lo que se le ha pedido al comprobador.
+static PLAZO_PEDIDO: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(PLAZO_COMPROBAR_US);
+
+/// A15: pide al comprobador aparte (llave `COMPROBADOR`) que recorra el disco con los datos o, con `reparar`, lo de un
+/// sector que no se lee (0, el plan; si no, el plan que se repara), sin esperar: la respuesta
 /// llega luego por el canal propio, con `MARCA_COMPROBADOR`. Devuelve la llave del temporizador del plazo (0 si no se
 /// pudo crear: entonces el plazo se mira con el siguiente mensaje), o None si no se pudo pedir.
-fn pedir_comprobar() -> Option<u32> {
-    use dashos::protocolo::comprobar::{COMPROBAR, CON_DATOS};
+fn pedir_comprobar(reparar: Option<u32>) -> Option<u32> {
+    use dashos::protocolo::comprobar::{COMPROBAR, CON_DATOS, REPARAR};
+    let (orden, dato, plazo) = match reparar {
+        None => (COMPROBAR, CON_DATOS, PLAZO_COMPROBAR_US),
+        Some(plan) => (REPARAR, plan, PLAZO_REPARAR_US),
+    };
     let Ok(vuelta) = u32::try_from(dashos::llave_duplicar(PROPIO, dashos::ESCRIBIR | dashos::TRANSFERIR | dashos::UNA_VEZ, MARCA_COMPROBADOR)) else {
         return None;
     };
     let mut p = [0u8; 8];
-    p[0..4].copy_from_slice(&COMPROBAR.to_le_bytes());
-    p[4..8].copy_from_slice(&CON_DATOS.to_le_bytes());
+    p[0..4].copy_from_slice(&orden.to_le_bytes());
+    p[4..8].copy_from_slice(&dato.to_le_bytes());
     if dashos::canal_escribir(COMPROBADOR, &p, &[vuelta]) != 0 {
         dashos::cerrar(vuelta);
         return None;
     }
+    PLAZO_PEDIDO.store(plazo, core::sync::atomic::Ordering::Relaxed);
     let Ok(aviso) = u32::try_from(dashos::llave_duplicar(PROPIO, dashos::ESCRIBIR, MARCA_PLAZO_COMPROBAR)) else { return Some(0) };
-    let t = dashos::temporizador_crear(aviso, PLAZO_COMPROBAR_US + 50_000, 0);
+    let t = dashos::temporizador_crear(aviso, plazo + 50_000, 0);
     dashos::cerrar(aviso);
     Some(u32::try_from(t).unwrap_or(0))
 }
@@ -1635,6 +1656,8 @@ struct Tanda {
     largo: usize,
     /// El administrador que la confirmó (con su contraseña), para el registro.
     quien: [u8; 16],
+    /// La memoria con la lista que trajo la última acción de reparar (0, ninguna): va con la respuesta.
+    lista: u32,
 }
 const TEXTO_TANDA: usize = tanda::MAX_ACCIONES * LINEA_TANDA;
 /// Lo más que mide una línea de `texto`: la acción (`tanda::MAX_LINEA`), y el programa y la persona de `kill`.
@@ -1746,6 +1769,41 @@ fn cargar_cuentas(registro: &mut Registro) {
     }
     if quitadas > 0 && guardar_cuentas().is_err() {
         println!("  [sesiones] cuentas: no se guardan tras borrar las vencidas");
+    }
+}
+
+/// Con el servicio de archivos en marcha: abre los registros y lee las cuentas, los paquetes y lo concedido.
+fn con_disco(a: &Archivos, concedidos: &mut [Option<Concedido>], abiertas: &[u32; 8], por_guardar: &mut [u32; 8], registro: &mut Registro) {
+    CON_DISCO.store(true, core::sync::atomic::Ordering::Relaxed);
+    registro.abrir_disco(a);
+    // S6, S36: el registro común, con su cliente propio.
+    match registro.texto.abrir(ARCHIVOS_ALTAS) {
+        Ok(()) => println!("  [sesiones] registro común en State:Logs/: seguridad, sistema y programas"),
+        Err(e) => println!("  [sesiones] sin el registro común en el disco ({}): lo que se apunte se pierde", e),
+    }
+    registro.linea(rg::SISTEMA, b"sesiones", 0, "servicio", format_args!("en marcha"), "");
+    // S6b, rama `cuentas`: las cuentas, de `State:Accounts/`, antes que nada que las mire.
+    cargar_cuentas(registro);
+    // S8: las asignaciones de los paquetes de todos.
+    cargar_paquetes(a);
+    // S6b, S36: lo concedido a los programas del sistema, en `State:Prefs/Permissions/`; y lo de antes, en el cajón
+    // de `sesiones`, se pasa a su sitio (el de cada persona, cuando entre).
+    cargar_permisos(None, concedidos, registro);
+    if leer_permisos(a, concedidos) > 0 {
+        for c in concedidos.iter().flatten() {
+            if c.2 >= PRIMERA_PERSONA && !por_guardar.contains(&c.2) {
+                if let Some(h) = por_guardar.iter_mut().find(|h| **h == 0) {
+                    *h = c.2;
+                }
+            }
+        }
+        guardar_de(0, concedidos, abiertas, por_guardar, registro);
+        let (e, cajon, _) = a.orden(dashos::protocolo::archivos::BUSCAR, 0, 0, 0, CAJON);
+        if e == 0 {
+            let borrado = a.orden(dashos::protocolo::archivos::BORRAR, cajon, 0, 0, b"permisos").0;
+            a.orden(dashos::protocolo::archivos::CERRAR, cajon, 0, 0, b"");
+            println!("  [sesiones] lo concedido pasa a Prefs/Permissions; el fichero de antes, fuera: {}", borrado);
+        }
     }
 }
 
@@ -1937,7 +1995,7 @@ fn seguir_tanda(
             }
             // Lo hace la caja: con la tanda confirmada, su agente deja seguir a `sudo`.
             "linux-sudo" => (BIEN, 0),
-            "check" if comprobando.is_some() => (dashos::protocolo::archivos::EN_USO, 0),
+            x if (x == "check" || tanda::es_de_reparar(x)) && comprobando.is_some() => (dashos::protocolo::archivos::EN_USO, 0),
             // S8: las de Paq, seguidas, al servicio `paq`, que las hace juntas; su respuesta llega luego (`MARCA_PAQ`).
             x if tanda::es_de_paq(x) && comprobando.is_some() => (dashos::protocolo::archivos::EN_USO, 0),
             x if tanda::es_de_paq(x) => {
@@ -1962,7 +2020,8 @@ fn seguir_tanda(
                 }
             }
             // A15: el comprobador aparte, sin esperar: su respuesta llega luego, y entonces se sigue.
-            "check" => match pedir_comprobar() {
+            "repair" if a.objetivo == 0 || a.objetivo > u32::MAX as u64 => (NO_EXISTE, 0),
+            x if x == "check" || tanda::es_de_reparar(x) => match pedir_comprobar((x != "check").then_some(a.objetivo as u32)) {
                 Some(temporizador) => {
                     *comprobando = Some((0, t.programa, t.quien, dashos::ahora_us(), temporizador));
                     println!("  [sesiones] tanda de {}: {} de {}, se espera al comprobador", nombre(&t.programa), i + 1, t.n);
@@ -2054,7 +2113,10 @@ fn acabar_tanda(t: &Tanda, registro: &mut Registro) {
         registro.uid = t.uid;
         registro.linea(rg::SEGURIDAD, &t.programa, t.uid, "administrar", format_args!("no se hace su tanda de {} acciones", t.n), "no se confirmó con la contraseña de un administrador");
     }
-    dashos::canal_escribir(t.a_quien, &r.en_bytes(), &[]);
+    let llaves: &[u32] = if t.lista != 0 { &[t.lista] } else { &[] };
+    if dashos::canal_escribir(t.a_quien, &r.en_bytes(), llaves) != 0 && t.lista != 0 {
+        dashos::cerrar(t.lista);
+    }
     dashos::cerrar(t.a_quien);
 }
 
@@ -2806,40 +2868,12 @@ fn principal() -> u64 {
     let mut consola = 0u32;
     let mut b = [0u8; dashos::servicio::MAX_DATOS];
     let mut ll = [0u32; dashos::servicio::MAX_LLAVES];
-    let archivos = Archivos::abrir();
+    // El canal por donde contestará el servicio de archivos, si no lo hizo a tiempo: se mira en cada ronda.
+    let mut tarde = None;
+    let mut archivos = Archivos::abrir().map_err(|canal| tarde = canal).ok();
     println!("  [sesiones] en marcha{}", if archivos.is_some() { ", con el servicio de archivos" } else { ", sin el servicio de archivos" });
     if let Some(a) = &archivos {
-        CON_DISCO.store(true, core::sync::atomic::Ordering::Relaxed);
-        registro.abrir_disco(a);
-        // S6, S36: el registro común, con su cliente propio.
-        match registro.texto.abrir(ARCHIVOS_ALTAS) {
-            Ok(()) => println!("  [sesiones] registro común en State:Logs/: seguridad, sistema y programas"),
-            Err(e) => println!("  [sesiones] sin el registro común en el disco ({}): lo que se apunte se pierde", e),
-        }
-        registro.linea(rg::SISTEMA, b"sesiones", 0, "servicio", format_args!("en marcha"), "");
-        // S6b, rama `cuentas`: las cuentas, de `State:Accounts/`, antes que nada que las mire.
-        cargar_cuentas(&mut registro);
-        // S8: las asignaciones de los paquetes de todos.
-        cargar_paquetes(a);
-        // S6b, S36: lo concedido a los programas del sistema, en `State:Prefs/Permissions/`; y lo de antes, en el cajón
-        // de `sesiones`, se pasa a su sitio (el de cada persona, cuando entre).
-        cargar_permisos(None, &mut concedidos, &mut registro);
-        if leer_permisos(a, &mut concedidos) > 0 {
-            for c in concedidos.iter().flatten() {
-                if c.2 >= PRIMERA_PERSONA && !por_guardar.contains(&c.2) {
-                    if let Some(h) = por_guardar.iter_mut().find(|h| **h == 0) {
-                        *h = c.2;
-                    }
-                }
-            }
-            guardar_de(0, &concedidos, &abiertas, &mut por_guardar, &mut registro);
-            let (e, cajon, _) = a.orden(dashos::protocolo::archivos::BUSCAR, 0, 0, 0, CAJON);
-            if e == 0 {
-                let borrado = a.orden(dashos::protocolo::archivos::BORRAR, cajon, 0, 0, b"permisos").0;
-                a.orden(dashos::protocolo::archivos::CERRAR, cajon, 0, 0, b"");
-                println!("  [sesiones] lo concedido pasa a Prefs/Permissions; el fichero de antes, fuera: {}", borrado);
-            }
-        }
+        con_disco(a, &mut concedidos, &abiertas, &mut por_guardar, &mut registro);
     }
     // S6, S36: la ronda (quién topó con su tope de memoria), cada `RONDA_US`.
     let ronda = u32::try_from(dashos::llave_duplicar(PROPIO, dashos::ESCRIBIR, MARCA_RONDA)).map_or(-1, |a| {
@@ -2904,6 +2938,18 @@ fn principal() -> u64 {
                 if let Some(a) = aplazado.as_mut() {
                     a.rondas += 1;
                 }
+                // El servicio de archivos, si contesta tarde (un disco dañado que tardó en mirarse): sin esto no entraba
+                // nadie, ni el administrador que lo tiene que reparar.
+                if let Some(canal) = tarde.take() {
+                    match Archivos::llega(canal, 1) {
+                        Ok(a) => {
+                            println!("  [sesiones] el servicio de archivos ya contesta: se leen las cuentas");
+                            con_disco(&a, &mut concedidos, &abiertas, &mut por_guardar, &mut registro);
+                            archivos = Some(a);
+                        }
+                        Err(canal) => tarde = canal,
+                    }
+                }
                 registro.vaciar_consola(false);
                 ronda_topes(&fichas, &mut topados, &mut registro);
                 let uid = core::mem::take(&mut caja_por_pedir);
@@ -2927,7 +2973,7 @@ fn principal() -> u64 {
         }
         // A15: la respuesta del comprobador, a quien la pidió; o, pasado el plazo, EN_USO (lo que conteste luego se tira).
         let paq = sp::ESPERANDO.load(core::sync::atomic::Ordering::Relaxed);
-        let plazo = if paq { sp::PLAZO_US } else { PLAZO_COMPROBAR_US };
+        let plazo = if paq { sp::PLAZO_US } else { PLAZO_PEDIDO.load(core::sync::atomic::Ordering::Relaxed) };
         let vencido = comprobando.is_some_and(|c| dashos::ahora_us().saturating_sub(c.3) > plazo);
         if marca == MARCA_COMPROBADOR || marca == MARCA_PLAZO_COMPROBAR || marca == MARCA_PAQ || vencido {
             let llego = (marca == MARCA_COMPROBADOR && n == 24 && !paq) || (marca == MARCA_PAQ && n >= 24 && paq);
@@ -2960,6 +3006,13 @@ fn principal() -> u64 {
                 // S36, decisión 1: la de una tanda sigue con las demás (o se para ahí si falló).
                 match tanda_comprobando.take() {
                     Some(h) if let Some(t) = tandas[h].as_mut() => {
+                        // La lista de lo que se pierde, para quien pidió la tanda.
+                        if marca == MARCA_COMPROBADOR && llego && k > 0 {
+                            if t.lista != 0 {
+                                dashos::cerrar(t.lista);
+                            }
+                            t.lista = core::mem::take(&mut ll[0]);
+                        }
                         let mut sigue = apuntar_en_tanda(t, estado, dato, &mut registro);
                         for _ in 1..juntas {
                             if !sigue || t.resultado.hechas >= t.n || !tanda::es_de_paq(t.acciones[t.resultado.hechas].nombre()) {
@@ -2979,7 +3032,7 @@ fn principal() -> u64 {
                 }
             }
             if marca == MARCA_COMPROBADOR || marca == MARCA_PLAZO_COMPROBAR || marca == MARCA_PAQ {
-                for &l in &ll[..k] {
+                for &l in ll[..k].iter().filter(|&&l| l != 0) {
                     dashos::cerrar(l);
                 }
                 continue;
@@ -4046,7 +4099,7 @@ fn principal() -> u64 {
                         r
                     };
                     let mut acciones = [tanda::Accion::default(); tanda::MAX_ACCIONES];
-                    let mut t = Tanda { id: 0, a_quien: respuesta, de: marca, programa, uid, n: 0, acciones, resultado: tanda::Resultado::nuevo(0), texto: [0; TEXTO_TANDA], largo: 0, quien: [0; 16] };
+                    let mut t = Tanda { id: 0, a_quien: respuesta, de: marca, programa, uid, n: 0, acciones, resultado: tanda::Resultado::nuevo(0), texto: [0; TEXTO_TANDA], largo: 0, quien: [0; 16], lista: 0 };
                     let mut por: Texto16 = Texto16::nuevo();
                     let mut estado = match copiada {
                         Err(e) => {
@@ -4560,7 +4613,7 @@ fn principal() -> u64 {
                             (true, Some(_)) if ACCIONES[accion] == "comprobar" => {
                                 if comprobando.is_some() {
                                     Some((dashos::protocolo::archivos::EN_USO, 0))
-                                } else if let Some(temporizador) = pedir_comprobar() {
+                                } else if let Some(temporizador) = pedir_comprobar(None) {
                                     let mut quien = [0u8; 16];
                                     quien[..usuario.len().min(16)].copy_from_slice(&usuario[..usuario.len().min(16)]);
                                     comprobando = Some((a_quien, programa, quien, dashos::ahora_us(), temporizador));

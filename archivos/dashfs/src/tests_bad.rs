@@ -432,6 +432,29 @@ fn a_sector_that_answers_in_the_end_is_not_bad() {
     assert_eq!(there(&fs.disk.data), there(&image));
 }
 
+/// As when the service starts: a repair finds that the disk does not answer, and who asks next which sectors fail does not
+/// read everything again to know.
+#[test]
+fn what_failed_in_a_repair_is_a_suspect() {
+    let image = healthy();
+    let drawer = block_of(&image, &["Letters", "Old"]);
+    let reads = |h: &Health| h.reads.get();
+    let (mut fs, health) = sick(&image, &[drawer]);
+    let failed = repair::repair(&mut fs, Options { data: false }, true, LOST).err().map(|e| e.errno);
+    assert_eq!(failed, Some(EIO));
+    let before = reads(&health);
+    assert_eq!(bad::find(&mut fs, 2, || ()).unwrap(), [(drawer, 1)]);
+    let after_repair = reads(&health) - before;
+    let (mut fs, health) = sick(&image, &[drawer]);
+    assert_eq!(bad::find(&mut fs, 2, || ()).unwrap(), [(drawer, 1)]);
+    assert!(after_repair < reads(&health), "{after_repair} and {}", reads(&health));
+    // It was the cable: nothing is bad.
+    let (mut fs, health) = sick(&image, &[drawer]);
+    assert!(repair::repair(&mut fs, Options { data: false }, true, LOST).is_err());
+    health.bad.borrow_mut().clear();
+    assert_eq!(bad::find(&mut fs, 2, || ()).unwrap(), []);
+}
+
 #[test]
 fn a_disk_that_does_not_answer_at_all_has_no_bad_sectors() {
     let image = healthy();

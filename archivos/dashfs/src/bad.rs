@@ -14,7 +14,7 @@
 
 use alloc::{format, string::String, vec::Vec};
 use core::fmt::Write;
-use syscall::error::{EAGAIN, EIO, Error, Result};
+use syscall::error::{EAGAIN, EINVAL, EIO, Error, Result};
 
 use crate::check::{self, EntryFault, Options, Problem, Report};
 use crate::transaction::FsCtx;
@@ -163,10 +163,11 @@ impl<D: Disk> FileSystem<D> {
             self.disk_alive()?;
         }
         for _ in 0..ROUNDS {
-            self.silent.clear();
-            let before = self.unanswered;
-            self.tx(|tx| check::check(tx, Options { data: false }, true))?;
-            if self.unanswered == before {
+            // What failed in a check before this is already a suspect: each read of a sector that fails can take seconds.
+            if self.silent.is_empty() {
+                self.tx(|tx| check::check(tx, Options { data: false }, true))?;
+            }
+            if self.silent.is_empty() {
                 return Ok(());
             }
             let mut suspects = core::mem::take(&mut self.silent);
@@ -191,17 +192,30 @@ impl<D: Disk> FileSystem<D> {
     }
 }
 
-/// Finds what fails and says what a repair would lose. `lost` is the directory for the nodes no directory leads to, as
-/// in `repair`.
-pub fn look<D: Disk>(fs: &mut FileSystem<D>, tries: u32, mut wait: impl FnMut(), lost: &str) -> Result<Plan> {
+/// The sectors that fail every time (see `FileSystem::find`). Only reads: whoever has the disk just to read can look for
+/// them, while the file system goes on, and hand them to the one that repairs.
+pub fn find<D: Disk>(fs: &mut FileSystem<D>, tries: u32, mut wait: impl FnMut()) -> Result<Vec<(u64, u64)>> {
     fs.find(tries, &mut wait)?;
+    Ok(fs.bad.clone())
+}
+
+/// Says what a repair would lose without the sectors `bad`, which `find` gave. `lost` is the directory for the nodes no
+/// directory leads to, as in `repair`. From here on, until `forget_bad`, a read that touches them fails at once. An error
+/// if something else does not answer either.
+pub fn look_without<D: Disk>(fs: &mut FileSystem<D>, bad: &[(u64, u64)], lost: &str) -> Result<Plan> {
+    let total = fs.header.size() / BLOCK_SIZE;
+    let good = |&(start, count): &(u64, u64)| count > 0 && start.checked_add(count).is_some_and(|end| end <= total);
+    if !bad.iter().all(good) || bad.iter().map(|b| b.1).sum::<u64>() > MAX_BAD {
+        return Err(Error::new(EINVAL));
+    }
+    fs.bad = bad.to_vec();
     Ok(crate::repair::run(fs, Options { data: false }, true, lost, Mode::Look)?.2)
 }
 
-/// Repairs, giving up the sectors that fail, if what is lost is what `number` says (`Plan::number`): `EAGAIN` if not, and
+/// Repairs, giving up the sectors `bad`, if what is lost is what `number` says (`Plan::number`): `EAGAIN` if not, and
 /// nothing is changed. A power cut leaves the disk as it was or repaired.
-pub fn give_up<D: Disk>(fs: &mut FileSystem<D>, tries: u32, wait: impl FnMut(), lost: &str, number: u32) -> Result<Plan> {
-    let plan = look(fs, tries, wait, lost)?;
+pub fn give_up_without<D: Disk>(fs: &mut FileSystem<D>, bad: &[(u64, u64)], lost: &str, number: u32) -> Result<Plan> {
+    let plan = look_without(fs, bad, lost)?;
     if plan.number() != number {
         return Err(Error::new(EAGAIN));
     }
@@ -213,6 +227,18 @@ pub fn give_up<D: Disk>(fs: &mut FileSystem<D>, tries: u32, wait: impl FnMut(), 
         done.left = after.problems;
     }
     Ok(done)
+}
+
+/// `find` and `look_without`, for whoever has the disk alone.
+pub fn look<D: Disk>(fs: &mut FileSystem<D>, tries: u32, wait: impl FnMut(), lost: &str) -> Result<Plan> {
+    let bad = find(fs, tries, wait)?;
+    look_without(fs, &bad, lost)
+}
+
+/// `find` and `give_up_without`.
+pub fn give_up<D: Disk>(fs: &mut FileSystem<D>, tries: u32, wait: impl FnMut(), lost: &str, number: u32) -> Result<Plan> {
+    let bad = find(fs, tries, wait)?;
+    give_up_without(fs, &bad, lost, number)
 }
 
 /// What `report`, the first check of a volume, says that the repair loses.

@@ -87,6 +87,17 @@ pub const DUENO: u32 = 34;
 /// La fecha de modificación de lo que tiene la asa: a, los segundos desde 1970; b, los nanosegundos (menos de mil
 /// millones). Solo el dueño, como comentar y proteger. Es lo que piden `SetFileDate` de la caja y `file_set_date` de Dash.
 pub const FECHAR: u32 = 35;
+/// Dar por perdidos los sectores que el disco no devuelve nunca (`dashfs::bad`), con el derecho de administrar. Los
+/// sectores los busca el comprobador, que lee el disco aparte: en la ventana, hasta `b` bytes, cada uno su primer bloque
+/// (u64) y cuántos (u64). a: 0, solo decir qué se perdería; si no, el número de ese plan, y se hace si sigue siendo el
+/// mismo (`NO_EXISTE` si no). `EN_USO` con el disco sujeto. Respuesta: asa, problemas que no se arreglan (el disco sigue
+/// de solo lectura si queda alguno); a, el número (0, el disco está bien); b, los bytes de la lista que deja en la
+/// ventana; c, las pérdidas que hay. La lista, en líneas: una palabra y lo suyo, con tabuladores. `sectors` y cuántos;
+/// `moved` y cuántos nodos van a `Perdidos`; `left` y el problema; y cada pérdida, `gone` (un fichero o un cajón),
+/// `names` (los nombres de dentro de un cajón), `part` (un trozo de un fichero), `attributes`, `snapshot` o `unnamed`
+/// (cosas que ya no tienen nombre), el volumen (vacío, el principal) y el camino. Si no cabe entera, acaba antes.
+/// (37: la 36 la usa otra rama.)
+pub const REPARAR: u32 = 37;
 /// S32: crecer el sistema de archivos en uso hasta a bytes (0: todo el disco; si no es múltiplo de 4096, el múltiplo
 /// de antes). Solo con el derecho de administrar. Contesta en a con el tamaño que queda. `MAL_FORMADO` si a es menos
 /// que ahora o más que el disco. Encoger no se hace en uso: es de la herramienta de discos, sin montar.
