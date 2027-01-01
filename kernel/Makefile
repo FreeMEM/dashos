@@ -94,6 +94,9 @@ $(PRUEBAS): usuario posix-arm FORCE
 catalogos: FORCE
 	python3 ../tools/catalogo.py todo --comprobar -o ../build/Locale
 
+# Lo que usa el servicio de red de smoltcp, para probar su copia en el PC.
+SMOLTCP_PRUEBAS = --no-default-features --features std,medium-ethernet,proto-ipv4,proto-ipv6,socket-tcp,socket-udp
+
 # Antes de QEMU, las pruebas de PC de las bibliotecas de los servicios (B6): Wayland y la mezcla del sonido.
 prueba: $(PRUEBAS) catalogos
 	@# Idiomas y catálogos: el crate (catálogos rotos, locale.prefs roto, formatos) y lo que hace tools/catalogo.py.
@@ -109,6 +112,8 @@ prueba: $(PRUEBAS) catalogos
 	@# Los iconos de las cajas: los .info de cada formato, hostiles y mil mutados; los .desktop y los temas.
 	cd ../iconos-cajas && cargo test --quiet
 	cd ../caja-linux/vmm && cargo test --quiet
+	@# smoltcp, nuestra copia: insistir a un equipo apagado no deja sin red a los demás (docs/bitacoras/red-vecinos.md).
+	cd ../third_party/smoltcp && cargo test --quiet $(SMOLTCP_PRUEBAS) --test vecinos && cargo test --quiet $(SMOLTCP_PRUEBAS) --lib iface::neighbor
 	$(MAKE) -C ../caja/pruebas_hunk
 	$(MAKE) -C ../caja/pruebas_fallo
 	mkdir -p target && rustc --edition 2024 --test src/rp1.rs -o target/rp1_pruebas && ./target/rp1_pruebas -q

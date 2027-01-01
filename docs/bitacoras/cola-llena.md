@@ -45,6 +45,7 @@ sonó a 0,4 en vez de a 0,2: `tono-b` pide la mitad de volumen nada más abrir s
 (`sonido_cliente::pedir`), la barra, el dock, `guardian` y la ventana "Sonido". `sonido_cliente` lleva su propia espera porque
 también lo compila Dash en el PC, con un `dashos` que no tiene `canal_pedir`. `tono-b` llena ahora la cola a propósito antes de
 pedir el volumen: sin el arreglo, el tono suena a 0,4 siempre (3 de 3 vueltas en que se abrió); con él, a 0,2 en 12 de 12.
+Después el volumen dejó de ir por la cola: `sonido-volumen.md`.
 
 **Cerrar una conexión de red.** `Conexion::cerrar` tampoco esperaba sitio. Si la orden se perdía, la conexión seguía abierta hasta
 el siguiente latido del servicio (2 s), y entonces la cortaba en vez de cerrarla. Ahora la orden espera. El aviso de "ya hay sitio o

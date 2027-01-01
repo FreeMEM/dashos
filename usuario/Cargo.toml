@@ -45,6 +45,10 @@ relevo = { git = "https://github.com/FreeMEM/RelevoJIT", rev = "ac26a328c3a91066
 shell = { package = "dashos-shell", path = "../shell", optional = true }
 smoltcp = { version = "0.14.0", default-features = false, optional = true, features = ["alloc", "medium-ethernet", "proto-ipv4", "proto-dhcpv4", "proto-ipv6", "proto-ipv6-slaac", "socket-tcp", "socket-tcp-reno", "socket-udp", "socket-dhcpv4", "iface-max-addr-count-4", "iface-max-route-count-4"] }
 
+# smoltcp 0.14.0, de la copia de third_party, con un arreglo nuestro (ver su DASHOS.md).
+[patch.crates-io]
+smoltcp = { path = "../third_party/smoltcp" }
+
 [lib]
 name = "dashos"
 path = "src/lib.rs"

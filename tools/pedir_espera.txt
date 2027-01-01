@@ -69,6 +69,7 @@ usuario/src/bin/medir_fs.rs  1 = archivos
 usuario/src/bin/panel.rs  llave = avisos
 usuario/src/bin/rtl_red.rs  servicio = red
 usuario/src/bin/sesiones.rs  propia = sesiones (en el hilo de la memoria) ; canal = las cajas (en el hilo de la memoria)
+usuario/src/bin/tono_b.rs  parado = un servicio de prueba
 usuario/src/bin/virtio_red.rs  servicio = red
 usuario/src/bin/workbench.rs  EXPLORADOR = explorador
 usuario/src/disco_caja.rs  self.canal = disco
@@ -205,7 +206,7 @@ usuario/src/bin/red_prueba.rs  SERVICIO x4
 usuario/src/bin/sin_red.rs  k x1 ; escribe x1
 usuario/src/bin/tenis.rs  1 x1
 usuario/src/bin/tiempo.rs  c1 ; b4 ; b_ant
-usuario/src/bin/tono_b.rs  1 x1
+usuario/src/bin/tono_b.rs  parado x1
 usuario/src/disco_vencido.rs  canal x3
 usuario/src/globo_caja.rs  p x1
 usuario/src/inundar.rs  LLAVE.load(SeqCst) x1

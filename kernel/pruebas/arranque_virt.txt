@@ -192,6 +192,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [sonido] tono-a ya no está: su flujo sale con fundido
 ~│   [sonido] tono-a: flujo cerrado
 ~│   [sonido] tono-b: flujo cerrado
+~│   [tono-b] con el servicio parado, espera y sigue: bien
 # Rama sonido-pro (S19b, E1): el motor es un grafo (flujos, mezcla de la salida, efectos y salida); la ventana "Sonido"
 # (el mezclador) y el panel miran su estado.
 ~│   [sonido] el grafo: flujos -> mezcla -> eq -> espacial -> limitador -> Speakers, en cuantos de 256
@@ -1261,6 +1262,9 @@ DashOS en marcha con 4 núcleos.
 ~conexiones abiertas): bien
 ~│   [red-gloton] cerradas las 8; otra vez abre: bien
 ~│   [red-prueba] puerto cerrado: rechazada: bien
+# Dos zócalos insisten a equipos apagados: con otro nuevo se conecta igual (docs/bitacoras/red-vecinos.md).
+~│   [red-prueba] insistiendo a 2 equipos apagados, uno nuevo contesta a los 
+~ ms: bien
 # Con la cola del servicio llena a propósito, el eco vuelve y cerrar llega (docs/bitacoras/cola-llena.md).
 ~│   [red-prueba] con la cola del servicio llena (
 ~ veces): bien; el eco vuelve, el peor a los 
