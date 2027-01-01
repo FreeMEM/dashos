@@ -1,9 +1,10 @@
-//! U5: `selector`, la ventana de "Abrir", de momento solo en `virt`. Quien le pide un fichero no elige: el selector
-//! enseña al usuario una ventana con lo que hay en `C` (lo del usuario, que el que pide no puede ver), el usuario entra
-//! en los cajones y vuelve ("../"), elige con las flechas e Intro o con doble clic, y solo el fichero elegido se cede,
-//! para leer. No se sale de `C`, y se va por asas, no por caminos de texto. Sin elegir (Cancelar, o un minuto sin nada), el que pide no recibe
-//! nada. Con la asa cedida lee ese fichero aunque su ficha no le deje, y nada más. La ventana dice quién lo pide, por
-//! el nombre que da `inicio` a cada marca (no por lo que diga quien pide).
+//! U5: `selector`, la ventana de "Abrir". Quien le pide un fichero no elige: el selector enseña al usuario una ventana
+//! con lo que hay en su `Home:` (que el que pide no puede ver), el usuario entra en los cajones y vuelve ("../"), elige
+//! con las flechas e Intro o con doble clic, y solo el fichero elegido se cede, para leer. No se sale de `Home:`, y se
+//! va por asas, no por caminos de texto. Sin elegir (Cancelar, o un minuto sin nada), el que pide no recibe nada. Con la
+//! asa cedida lee ese fichero aunque su ficha no le deje, y nada más. La ventana dice quién lo pide, por el nombre que
+//! da `inicio` a cada marca (no por lo que diga quien pide). En el disco de las pruebas automáticas, en vez de `Home:`,
+//! su cajón `Pruebas`.
 //!
 //! Con el pedido "carpeta", la misma ventana enseña solo los cajones y un botón "Elegir esta carpeta": la carpeta
 //! elegida se cede como raíz 3, para leer y escribir (lo eligió el usuario: para guardar ahí), y nada por encima de ella.
@@ -63,9 +64,26 @@ const TECLA_RETROCESO: u32 = 14;
 /// El objeto del tema del sistema (`dashos_tema_v1`, S10c), tras los de `ventana_cliente`.
 const TEMA: u32 = 43;
 const CANAL: u32 = 3;
-/// Donde empieza y de donde no se sale (en la prueba, lo del usuario 1000: sus ficheros de prueba; `Pruebas/Privado`
-/// el hostil no lo puede abrir). S44, parte 2d: ya no `C`, que solo lleva las órdenes del Shell.
-const RAIZ: &str = "Pruebas";
+
+/// Donde empieza y de donde no se sale.
+#[derive(Clone, Copy)]
+struct Origen {
+    /// La raíz del servicio de archivos, y el cajón desde ella ("": la raíz entera).
+    raiz: u32,
+    cajon: &'static str,
+    /// Cómo se llama si se elige entero, y lo que va delante de un camino de dentro.
+    nombre: &'static str,
+    delante: &'static str,
+}
+
+/// El `Home:` de quien ha entrado, que le da `sesiones` (`RECIBEN_HOME`). Antes de entrar nadie no está, y no se elige
+/// nada.
+const CASA: Origen = Origen { raiz: dashos::protocolo::sesiones::RAIZ_HOME as u32, cajon: "", nombre: "Home", delante: "Home:" };
+/// En el disco de las pruebas automáticas, sus ficheros de prueba (`Pruebas/Privado` el hostil no lo puede abrir).
+const DE_PRUEBA: Origen = Origen { raiz: 0, cajon: "Pruebas", nombre: "Pruebas", delante: "Pruebas/" };
+/// Lo que solo lleva ese disco (`tools/disco_archivos.py`).
+const NOTA_DE_PRUEBA: &str = "Pruebas/Privado/nota.txt";
+
 /// La fila para volver al cajón de arriba.
 const SUBIR: &str = "../";
 /// Dónde se proyecta la ventana del servicio de archivos (la de Wayland va en `VA`).
@@ -170,17 +188,18 @@ fn listar(lectura: u32, cajon: u32) -> (Vec<Entrada>, usize) {
     (entradas, raros)
 }
 
-/// Por dónde va el usuario: las asas de los cajones desde `RAIZ` (la primera) y sus nombres.
+/// Por dónde va el usuario: las asas de los cajones desde su origen (la primera) y sus nombres.
 struct Camino {
+    origen: Origen,
     asas: Vec<u32>,
     nombres: Vec<String>,
 }
 
 impl Camino {
-    /// Vuelve a abrir el camino por sus nombres, desde `RAIZ`: tras volver el disco a una instantánea, `archivos` suelta
+    /// Vuelve a abrir el camino por sus nombres, desde su origen: tras volver el disco a una instantánea, `archivos` suelta
     /// las asas de todos en ese volumen (dan `ASA_MALA`). Falso si algún cajón ya no está: entonces el camino no cambia.
     fn reabrir(&mut self, lectura: u32) -> bool {
-        let (e, raiz) = pedir(lectura, a::BUSCAR, 0, 0, 0, RAIZ);
+        let (e, raiz) = pedir(lectura, a::BUSCAR, self.origen.raiz, 0, 0, self.origen.cajon);
         if e != a::BIEN {
             return false;
         }
@@ -204,12 +223,15 @@ impl Camino {
     }
 
     fn texto(&self) -> String {
-        let mut t = String::from(RAIZ);
-        for n in &self.nombres {
-            t.push('/');
-            t.push_str(n);
+        if self.nombres.is_empty() {
+            return String::from(self.origen.delante.trim_end_matches('/'));
         }
-        t
+        alloc::format!("{}{}", self.origen.delante, self.nombres.join("/"))
+    }
+
+    /// El camino de `nombre`, que está en el cajón en que se está.
+    fn de(&self, nombre: &str) -> String {
+        alloc::format!("{}{}{}", self.texto(), if self.texto().ends_with(':') { "" } else { "/" }, nombre)
     }
 }
 
@@ -250,6 +272,7 @@ struct Elegido {
 /// El selector: su sesión de archivos, a quién conoce y quién espera.
 struct Servicio {
     lectura: u32,
+    origen: Origen,
     /// Quién es cada marca: lo dicen `inicio` y `sesiones`, sin marca (8 bytes de marca y 16 de nombre; con el nombre
     /// vacío, que se fue). A quien no está aquí no se le atiende.
     quienes: BTreeMap<u64, String>,
@@ -349,20 +372,20 @@ impl Servicio {
             // Las peticiones de antes: el texto tal cual, y se contesta con 4 bytes.
             usadas = 1;
             if m.starts_with(b"raiz") {
-                // S6b, capa 2 (solo para la prueba del hostil de `inicio`): `RAIZ` como raíz 2, solo para leer. A nadie
-                // más: sería leer todo `RAIZ` sin que el usuario elija nada. Un programa del disco que se llame "hostil"
+                // S6b, capa 2 (solo para la prueba del hostil de `inicio`, en su disco): `Pruebas` como raíz 2, solo para
+                // leer. A nadie más: sería leerlo todo sin que el usuario elija nada. Un programa del disco que se llame "hostil"
                 // tampoco (`del_sistema`).
                 let respuesta = if lanzables::del_sistema(marca, self.quien(marca), &["hostil"]) {
                     let lectura = self.lectura;
-                    let (e, mia) = pedir(lectura, a::BUSCAR, 0, 0, 0, RAIZ);
+                    let (e, mia) = pedir(lectura, a::BUSCAR, DE_PRUEBA.raiz, 0, 0, DE_PRUEBA.cajon);
                     let (estado, hueco) = if e == a::BIEN { pedir(lectura, a::CEDER, mia, marca, 4 | 2 << 8, "") } else { (e, 0) };
                     if e == a::BIEN {
                         pedir(lectura, a::CERRAR, mia, 0, 0, "");
                     }
-                    println!("  [selector] cede {} como raíz solo para leer: {} (hueco {})", RAIZ, estado, hueco);
+                    println!("  [selector] cede {} como raíz solo para leer: {} (hueco {})", DE_PRUEBA.nombre, estado, hueco);
                     if estado == a::BIEN { hueco } else { 0 }
                 } else {
-                    println!("  [selector] {} pide {} entero como raíz: no (eso no lo elige el usuario)", self.quien(marca), RAIZ);
+                    println!("  [selector] {} pide {} entero como raíz: no (eso no lo elige el usuario)", self.quien(marca), self.origen.nombre);
                     0
                 };
                 responder(ll[0], false, s::BIEN, respuesta, 0, "");
@@ -482,16 +505,18 @@ impl Servicio {
     }
 }
 
-/// La ventana, empezando en `RAIZ`: lo que elija el usuario (con las flechas e Intro, o con doble clic), o nada si
+/// La ventana, empezando en `sv.origen`: lo que elija el usuario (con las flechas e Intro, o con doble clic), o nada si
 /// cancela, no elige a tiempo o quien pidió ya no quiere. Nada elegido de antemano: un Intro de quien estaba
-/// escribiendo no abre nada. Elegir un cajón entra en él, y "../" vuelve, sin pasar de `RAIZ`.
+/// escribiendo no abre nada. Elegir un cajón entra en él, y "../" vuelve, sin pasar de ahí.
 fn elegir(sv: &mut Servicio, quien: &str, p: &Pedido) -> Option<Elegido> {
     let lectura = sv.lectura;
-    let (e, raiz) = pedir(lectura, a::BUSCAR, 0, 0, 0, RAIZ);
+    let origen = sv.origen;
+    let (e, raiz) = pedir(lectura, a::BUSCAR, origen.raiz, 0, 0, origen.cajon);
     if e != a::BIEN {
+        println!("  [selector] no se puede abrir {}: {}", origen.nombre, e);
         return None;
     }
-    let mut camino = Camino { asas: alloc::vec![raiz], nombres: Vec::new() };
+    let mut camino = Camino { origen, asas: alloc::vec![raiz], nombres: Vec::new() };
     let r = elegir_dentro(sv, &mut camino, quien, p);
     for &asa in &camino.asas {
         pedir(lectura, a::CERRAR, asa, 0, 0, "");
@@ -769,7 +794,7 @@ fn elegir_dentro(sv: &mut Servicio, camino: &mut Camino, quien: &str, p: &Pedido
                 // La carpeta en la que se está: su asa sale del camino (las demás se cierran al volver).
                 Some("esta") if carpeta => {
                     let texto = camino.texto();
-                    let nombre = camino.nombres.last().cloned().unwrap_or_else(|| String::from(RAIZ));
+                    let nombre = camino.nombres.last().cloned().unwrap_or_else(|| String::from(camino.origen.nombre));
                     let asa = camino.asas.pop()?;
                     return Some(Elegido { asa, camino: texto, nombre, con_raton, existia: false, cajon: None });
                 }
@@ -788,7 +813,7 @@ fn elegir_dentro(sv: &mut Servicio, camino: &mut Camino, quien: &str, p: &Pedido
                         }
                         // Ya se preguntó por este nombre, y el usuario pulsa el botón: se sustituye.
                         (Ok(()), Some((n, asa))) if n == nombre && de == "boton" => {
-                            let texto = alloc::format!("{}/{}", camino.texto(), nombre);
+                            let texto = camino.de(&nombre);
                             let cajon = camino.asas.pop();
                             return Some(Elegido { asa, camino: texto, nombre, con_raton, existia: true, cajon });
                         }
@@ -835,7 +860,7 @@ fn elegir_dentro(sv: &mut Servicio, camino: &mut Camino, quien: &str, p: &Pedido
                                 }
                                 let (estado, asa) = pedir(lectura, a::CREAR, aqui, a::FICHERO as u64, 0, &nombre);
                                 if estado == a::BIEN {
-                                    let texto = alloc::format!("{}/{}", camino.texto(), nombre);
+                                    let texto = camino.de(&nombre);
                                     let cajon = camino.asas.pop();
                                     return Some(Elegido { asa, camino: texto, nombre, con_raton, existia: false, cajon });
                                 } else if estado != a::YA_EXISTE {
@@ -895,7 +920,7 @@ fn elegir_dentro(sv: &mut Servicio, camino: &mut Camino, quien: &str, p: &Pedido
                             i.arbol.poner(marca, atr::TEXTO, Valor::Texto("intro".into()));
                             continue;
                         } else if tipo == a::FICHERO && !e.cajon {
-                            return Some(Elegido { asa, camino: alloc::format!("{}/{}", camino.texto(), e.nombre), nombre: e.nombre.clone(), con_raton, existia: false, cajon: None });
+                            return Some(Elegido { asa, camino: camino.de(&e.nombre), nombre: e.nombre.clone(), con_raton, existia: false, cajon: None });
                         } else {
                             pedir(lectura, a::CERRAR, asa, 0, 0, "");
                             println!("  [selector] {} cambió de tipo: no se abre", e.nombre);
@@ -965,12 +990,20 @@ fn principal() -> u64 {
         println!("  [selector] sin servicio de archivos");
         return 1;
     }
-    // S6b, capa 2: se cede a sí mismo `RAIZ` como raíz 1, solo para leer. Por su raíz 0 crea y borra en ella (es suyo);
-    // por la 1, no: el tope de la raíz manda aunque el fichero lo permita. Ni por lo que abre desde ella.
-    let raices = {
-        let (e, c) = pedir(lectura, a::BUSCAR, 0, 0, 0, RAIZ);
+    // Dónde empieza: en el disco de las pruebas, en sus ficheros; en los demás, en el `Home:` de quien entre.
+    let (e, nota) = pedir(lectura, a::BUSCAR, 0, 0, 0, NOTA_DE_PRUEBA);
+    if e == a::BIEN {
+        pedir(lectura, a::CERRAR, nota, 0, 0, "");
+    }
+    let origen = if e == a::BIEN { DE_PRUEBA } else { CASA };
+    println!("  [selector] empieza en {}", origen.nombre);
+    // S6b, capa 2 (solo en el disco de las pruebas): se cede a sí mismo `Pruebas` como raíz 1, solo para leer. Por su
+    // raíz 0 crea y borra en ella (es suyo); por la 1, no: el tope de la raíz manda aunque el fichero lo permita. Ni
+    // por lo que abre desde ella.
+    if origen.raiz == DE_PRUEBA.raiz {
+        let (e, c) = pedir(lectura, a::BUSCAR, DE_PRUEBA.raiz, 0, 0, DE_PRUEBA.cajon);
         let cedida = if e == a::BIEN { pedir(lectura, a::CEDER, c, a::YO, 4 | 1 << 8, "").0 } else { e };
-        // Por la asa de `RAIZ` que sale de su raíz 0, sí crea.
+        // Por la asa de `Pruebas` que sale de su raíz 0, sí crea.
         let por_0 = pedir(lectura, a::CREAR, c, a::FICHERO as u64, 0, "raiz.txt");
         if por_0.0 == a::BIEN {
             pedir(lectura, a::CERRAR, por_0.1, 0, 0, "");
@@ -995,9 +1028,8 @@ fn principal() -> u64 {
             println!("  [selector] raíces: ceder {}, crear por C {}, por la 1 {}, hijo {} ({}), escribirlo {}, borrar por la 1 {}, cerrarla {}, otra vez {}, borrar por C {}",
                 cedida, por_0.0, por_1, e_hijo, hijo, escribir_hijo, borrar_1, cerrar_1, otra_vez, borrar_0);
         }
-        bien
-    };
-    println!("  [selector] raíz de solo lectura: por ella no crea, ni escribe lo que abre, ni borra, ni la cierra: {}", if raices { "bien" } else { "MAL" });
+        println!("  [selector] raíz de solo lectura: por ella no crea, ni escribe lo que abre, ni borra, ni la cierra: {}", if bien { "bien" } else { "MAL" });
+    }
     // U6: el registro de seguridad es del cajón de `sesiones` (usuario 1, 0700): ni el dueño del resto del disco lo
     // abre ni lista ese cajón.
     let registro = pedir(lectura, a::BUSCAR, 0, 0, 0, "State/Services/sesiones/registro").0;
@@ -1010,7 +1042,7 @@ fn principal() -> u64 {
     println!("  [selector] el registro de sesiones: abrirlo {}, listar su cajón {}: {}", registro, listar, if ajeno { "bien" } else { "MAL" });
     let mut buf = [0u8; MAX_DATOS];
     let mut ll = [0u32; MAX_LLAVES];
-    let mut sv = Servicio { lectura, quienes: BTreeMap::new(), espera: VecDeque::new() };
+    let mut sv = Servicio { lectura, origen, quienes: BTreeMap::new(), espera: VecDeque::new() };
     loop {
         // Antes de abrir una ventana, lo que haya llegado ya: un "cancelar" que viene detrás de su petición la quita
         // sin que la ventana llegue a salir.

@@ -139,6 +139,8 @@ marca y 16 de nombre; con el nombre vacío, que se fue): a otro, `SIN_DERECHO`. 
 | carpeta | Un cajón | El hueco de raíz (de 15 a 8, el primero libre) en que queda cedido, para leer y escribir, y su nombre |
 | consulta | Nada (sin ventana) | `BIEN` y el nombre con que el selector conoce a quien pide |
 
+- **Empieza en el `Home:` de quien ha entrado**, y de ahí no sale. Antes de entrar nadie no está, y no se elige nada (en
+  el disco de las pruebas automáticas empieza en su cajón `Pruebas`).
 - **Solo el nombre, nunca el camino.** El programa sabe cómo se llama lo elegido (para su título, o para saber el
   formato por la extensión: es parte de lo que el usuario le entrega), pero no en qué cajón está ni cómo se llaman
   los cajones del usuario. Decisión tomada con S6b ("qué gana quien explota una aplicación": su cajón y los ficheros
