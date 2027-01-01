@@ -233,9 +233,15 @@ pub fn gtk_css(t: &Tema, oscuro: bool, version: u32, acento: u32) -> String {
     for (selectores, cuerpo) in reglas {
         regla(&mut css, &selectores, &cuerpo);
     }
+    if version >= 4 {
+        // En GTK 4 un emergente lleva la clase `background` (y el de un menú, `menu`), pero lo que se ve son su contenido y
+        // su flecha: él, transparente. Si no, se ve un cuadrado alrededor.
+        regla(&mut css, "popover, popover.background, popover.menu", "background-color: transparent; border: none; box-shadow: none;");
+        regla(&mut css, "popover > arrow, popover.background > arrow, popover.menu > arrow", &format!("background-color: {};", k.calto));
+    }
     if let Some(p) = t.piel {
         css.push_str("\n/* S50: un tema de relieves. Encima de lo anterior: botones, huecos y barras con volumen. */\n");
-        for (selectores, cuerpo) in reglas_de_piel(t, p) {
+        for (selectores, cuerpo) in reglas_de_piel(t, p, version) {
             regla(&mut css, selectores, &cuerpo);
         }
     }
@@ -257,7 +263,7 @@ fn rgba(c: u32) -> String {
 }
 
 /// Las reglas de un tema de relieves (`kit::piel`): los mismos colores que los controles de DashOS.
-fn reglas_de_piel(t: &Tema, p: &Piel) -> Vec<(&'static str, String)> {
+fn reglas_de_piel(t: &Tema, p: &Piel, version: u32) -> Vec<(&'static str, String)> {
     let s = hex(t.superficie);
     // El radio de un botón, el de un hueco (y lo elegido), el de una ventana por abajo y el de un interruptor.
     let (radio, rh, pie) = (p.radio_boton, p.radio_hueco, p.radio_pie());
@@ -278,7 +284,11 @@ fn reglas_de_piel(t: &Tema, p: &Piel) -> Vec<(&'static str, String)> {
     );
     let elegido = |p: &Piel| format!("background-color: {}; color: {}; border-radius: {rh}px;", rgba(p.seleccion), rgba(p.sobre_seleccion));
     let (activo, inactivo) = (&p.titulo_activo, &p.titulo_inactivo);
-    vec![
+    // Borrar y lo que no tiene vuelta atrás: rojo con la letra blanca, en claro y en oscuro.
+    const PELIGRO: Degradado = &[(0, 0xffcf_4b45), (255, 0xffa3_211d)];
+    const PELIGRO_HUNDIDO: Degradado = &[(0, 0xff8c_1c19), (255, 0xffb0_2a25)];
+    const BORDE_PELIGRO: u32 = 0xff6d_1512;
+    let mut reglas = vec![
         ("window.csd, window.csd decoration", format!("border-radius: 8px 8px {pie}px {pie}px;")),
         // La barra de título de los programas que se la pintan, como el marco de DashOS.
         ("headerbar, .titlebar", format!("background-color: {s}; background-image: {}; color: {}; border-bottom: {raya}; text-shadow: 0 1px 1px {};", degradado(activo.fondo), rgba(activo.tinta), rgba(activo.sombra))),
@@ -291,6 +301,8 @@ fn reglas_de_piel(t: &Tema, p: &Piel) -> Vec<(&'static str, String)> {
         ("button:active, button:checked", boton(p.boton_hundido, p.borde_boton, 0, p.tinta_boton)),
         ("button.suggested-action, button.default, headerbar button.suggested-action", boton(p.principal, p.borde_principal, p.filo_principal, p.tinta_principal)),
         ("button.suggested-action:active, button.default:active", boton(p.principal_hundido, p.borde_principal, 0, p.tinta_principal)),
+        ("button.destructive-action, headerbar button.destructive-action", boton(PELIGRO, BORDE_PELIGRO, 0x40ff_ffff, 0xffff_ffff)),
+        ("button.destructive-action:active", boton(PELIGRO_HUNDIDO, BORDE_PELIGRO, 0, 0xffff_ffff)),
         ("button.flat, notebook tab button, popover modelbutton, menuitem", "background-image: none; background-color: transparent; border-color: transparent; box-shadow: none; border-radius: 2px;".into()),
         ("treeview.view header button, columnview > header > button", boton(p.boton, p.borde_boton, p.filo, p.tinta_boton).replace(&format!("border-radius: {radio}px"), "border-radius: 0")),
         ("entry, spinbutton:not(.vertical)", hueco.clone()),
@@ -313,11 +325,29 @@ fn reglas_de_piel(t: &Tema, p: &Piel) -> Vec<(&'static str, String)> {
         ("list, listview, treeview.view, textview text, iconview, columnview, .view", format!("background-color: {};", rgba(p.hueco))),
         ("row:selected, treeview.view:selected, .view:selected, row:selected:hover", elegido(p)),
         ("frame > border, scrolledwindow.frame, .frame", format!("border: 1px solid {}; border-radius: {rh}px;", rgba(p.borde_hueco))),
+        // Los botones de la ventana: los tres iguales y, si el tema los lleva redondos, redondos.
+        ("button.titlebutton, windowcontrols > button", format!("min-width: 22px; min-height: 22px; padding: 0; border-radius: {interruptor}px;")),
         ("popover > contents, popover.background > contents", format!("background-color: {}; border: 1px solid {}; border-radius: {rh}px;", rgba(p.menu), rgba(p.linea))),
         ("menu, .menu, .context-menu, popover.menu > contents", format!("background-color: {}; color: {}; border: 1px solid {}; border-radius: {rh}px;", rgba(pm.menu), hex(tm.sobre_superficie), rgba(pm.linea))),
         ("menuitem, popover.menu modelbutton", format!("color: {};", hex(tm.sobre_superficie))),
         ("popover modelbutton:hover, menuitem:hover", elegido(pm)),
-    ]
+    ];
+    if version >= 4 {
+        // GTK 4: el marco no tiene un nodo aparte para su borde, los botones de la ventana se estiran a todo el alto de la
+        // barra si no llevan margen, y la flecha del emergente es un nodo suyo.
+        let flecha = |p: &Piel| format!("background-color: {}; border: 1px solid {};", rgba(p.menu), rgba(p.linea));
+        reglas.extend([
+            ("frame", format!("border: 1px solid {}; border-radius: {rh}px;", rgba(p.borde_hueco))),
+            (".titlebar windowcontrols > button, windowcontrols > button", format!("margin: 11px 0; border-radius: {interruptor}px;")),
+            ("headerbar windowcontrols.end, headerbar windowcontrols.start", "margin-left: 0; margin-right: 0;".into()),
+            ("headerbar windowcontrols.end > button:last-child", "padding: 0;".into()),
+            ("windowcontrols > button > image", "min-width: 20px; min-height: 20px; background: none;".into()),
+            ("popover, popover.background, popover.menu", "background-color: transparent; border: none; box-shadow: none;".into()),
+            ("popover > arrow, popover.background > arrow", flecha(p)),
+            ("popover.menu > arrow", flecha(pm)),
+        ]);
+    }
+    reglas
 }
 
 /// Una regla con su peso (`:not(#dashos)` en cada selector) y, si pone un color de fondo, sin la imagen de fondo de
@@ -459,6 +489,9 @@ mod pruebas {
                 let (antes, piel) = css.split_once("/* S50:").expect("los relieves");
                 assert!(!antes.contains("linear-gradient") && piel.contains(&degradado(t.piel.unwrap().boton)));
                 assert!(piel.contains("headerbar:not(#dashos)"));
+                // GTK 4: el emergente, transparente (se ven su contenido y su flecha), también sin relieves.
+                assert_eq!(antes.contains("popover:not(#dashos), popover.background:not(#dashos)"), version == 4);
+                assert_eq!(piel.contains("popover.menu > arrow:not(#dashos)"), version == 4);
                 // Los menús, con los colores de los suyos.
                 assert!(piel.contains(&rgba(t.de_barra().piel.unwrap().menu)));
                 // Llaves y paréntesis, cerrados.
