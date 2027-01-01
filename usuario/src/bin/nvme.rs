@@ -304,7 +304,9 @@ impl Nvme {
 
     /// Manda una orden por `c` y espera a que termine: su estado (0 = bien) y su DW0.
     fn orden(&self, c: &mut Cola, opcode: u8, nsid: u32, prp: (u64, u64), cdw: [u32; 6]) -> Result<u32, u32> {
-        let sin_esperar = self.sin_esperar.replace(false);
+        // El aviso es de la lectura del cliente: solo vale en la cola de lecturas y escrituras. Si antes hay que recuperar el
+        // disco, las órdenes de crear las colas no lo gastan: sin esperar su contestación, seguía perdido `OTRA_VEZ_US` más.
+        let sin_esperar = c.id != 0 && self.sin_esperar.replace(false);
         let Some(cid) = self.enviar(c, opcode, nsid, prp, cdw) else { return Err(u32::MAX) };
         loop {
             let Some((id, estado, dw0)) = self.terminada(c, if sin_esperar { 0 } else { self.espera_ms }) else {
@@ -425,7 +427,10 @@ impl Nvme {
         self.perdido.set(0);
         match self.reiniciar(es, &mut self.adm.borrow_mut()) {
             Ok(()) => println!("  [nvme] el controlador ha vuelto: el disco sigue"),
-            Err(_) => self.perdido.set(dashos::ahora_us() + OTRA_VEZ_US),
+            Err((que, e)) => {
+                self.perdido.set(dashos::ahora_us() + OTRA_VEZ_US);
+                println!("  [nvme] el controlador no {} (CSTS {:#x}, sus colas {:#x}): sigue perdido; se prueba otra vez en {} s", que, leer(CSTS), e, OTRA_VEZ_US / 1_000_000);
+            }
         }
     }
 }
@@ -773,10 +778,16 @@ fn anillo(va: usize, off: usize) -> &'static core::sync::atomic::AtomicU32 {
 /// Una lectura o escritura en la ventana de `c`, comprobada antes de llegar al disco: su estado.
 fn transferir(n: &Nvme, es: &mut Cola, c: &Cliente, orden: u32, cuantos: u64, primero: u64, off: usize, tam_sector: usize) -> i32 {
     if orden == PEDIR_LEER_SIN_ESPERA {
-        n.sin_esperar.set(true);
-        let r = transferir(n, es, c, PEDIR_LEER, cuantos, primero, off, tam_sector);
-        n.sin_esperar.set(false);
-        return r;
+        let una = |es: &mut Cola| {
+            n.sin_esperar.set(true);
+            let r = transferir(n, es, c, PEDIR_LEER, cuantos, primero, off, tam_sector);
+            n.sin_esperar.set(false);
+            r
+        };
+        let r = una(es);
+        // `ANULAR=perder`: otra igual en el acto, que tiene que recuperar el disco. De una en una desde fuera, casi siempre se
+        // colaba en medio la petición de otro programa, que sí esperaba, y no se probaba.
+        return if ANULAR == Some("perder") && n.perdido.get() != 0 { una(es) } else { r };
     }
     n.recuperar(es);
     if orden == PEDIR_VACIAR && solo_lectura() {

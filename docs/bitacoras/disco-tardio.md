@@ -82,6 +82,22 @@ en cada vuelta: ninguna ventana pisada y el disco sigue bien.
 La prueba tenía su propio fallo: tras esperar en el anillo podía quedar un aviso en el canal, y la petición siguiente lo
 tomaba por su respuesta. Desde ahí todas iban cambiadas y salía un MAL en el SATA que no era del SATA (`sin_aviso`).
 
+## El aviso de no esperar lo gastaba la recuperación (rama `disco-aviso-gastado`, 1/1/2027)
+
+`foto-perder` falló una vez en la noche del 31: tras la primera orden vencida, "después sigue bien: MAL", y `archivos` no
+arrancó. Estaba ya en main.
+
+- La orden 7 (leer sin esperar) deja puesto un aviso, `sin_esperar`, para la orden siguiente. Con el disco perdido, antes hay
+  que recuperarlo, y la orden siguiente era la de crear la cola de terminadas. Gastaba ella el aviso: miraba una vez, sin
+  esperar, y la recuperación se daba por fallida. El disco seguía perdido `OTRA_VEZ_US` (5 s) más.
+- Solo pasaba si la orden de detrás de la vencida era otra de no esperar. Casi siempre se cuela antes la petición de otro programa,
+  que sí espera: 60 vueltas buenas de 60. Con los demás programas parados 3 s, mal 4 de 4.
+- Ahora el aviso es solo de la cola de lecturas y escrituras. La orden 7 solo la mandan los programas de prueba.
+- Si el disco no vuelve, el servicio dice en qué paso se ha quedado. Antes callaba.
+- La prueba: con `ANULAR=perder`, el servicio repite la lectura vencida en el acto, sin que se cuele nadie. Sin el arreglo,
+  `foto-perder` falla en todas las vueltas; con él, seis de seis bien.
+- El SATA no lo tiene: allí el aviso va con cada orden.
+
 ## Lo que falta
 
 - **En una máquina de verdad no está probado.**

@@ -433,5 +433,5 @@ Al entrar, la Pi 5 abría sola las ventanas de prueba de la caja Amiga ("Ventana
   metía la otra (`caja/build`), porque para elegirla solo miraba la opción `uso` y esta imagen usa `pi5_entero`.
 - Ahora la lista de servicios y la caja salen de la misma función, `en_uso()`.
 - Mirado dentro de la imagen, buscando la huella de cada caja: antes, la de `caja/build`; ahora, las de `caja/build-uso` y
-  `caja/build-uso-le`. En la placa, sin probar todavía.
+  `caja/build-uso-le`. En la placa, el mismo día: el usuario entra y ya no sale ninguna.
 - Los programas de prueba siguen en las imágenes de las pruebas (`make arranque-virt`), que los necesitan.
