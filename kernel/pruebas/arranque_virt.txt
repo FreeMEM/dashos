@@ -1113,6 +1113,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] posix-ficheros: 2 argumentos: [uno] [dos tres]
 ~│   [shell] posix-ficheros: el cajón actual es /Home
 ~│   [shell] posix-ficheros: mmap compartido: lo escrito vuelve al fichero bien
+~│   [shell] posix-ficheros: st_dev y st_ino, iguales por el camino y abierto bien
+~│   [shell] posix-ficheros: st_ino no cambia al renombrar bien
+~│   [shell] posix-ficheros: fstat da la fecha de lo último escrito bien
 ~│   [shell] posix-ficheros: readdir de la raíz (los volúmenes) bien
 ~│   [shell] posix-ficheros: rmdir bien
 ~│   [shell] posix-ficheros: por la salida de errores

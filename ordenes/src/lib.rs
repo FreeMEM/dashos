@@ -302,6 +302,13 @@ impl Sistema {
         self.donde(camino).map(|d| d.2)
     }
 
+    /// El volumen, el número de nodo y la fecha de modificación de lo que hay en `nombre` desde la asa (o la raíz) `asa`; con `nombre` vacío, de lo
+    /// que tiene la asa. `None` si el servicio no lo dice.
+    pub fn nodo(&mut self, asa: u32, nombre: &str) -> Option<(u64, u64, u64)> {
+        let r = self.fs.orden(a::NODO, asa, 0, 0, nombre.as_bytes());
+        (r.e == a::BIEN).then_some((r.a, r.b, r.c))
+    }
+
     /// Abre `camino`: su asa (que hay que cerrar) y sus datos.
     pub fn abrir(&mut self, camino: &str) -> Result<(u32, Datos), i32> {
         let r = self.ruta(camino)?;

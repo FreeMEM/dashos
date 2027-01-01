@@ -87,6 +87,11 @@ pub const DUENO: u32 = 34;
 /// La fecha de modificación de lo que tiene la asa: a, los segundos desde 1970; b, los nanosegundos (menos de mil
 /// millones). Solo el dueño, como comentar y proteger. Es lo que piden `SetFileDate` de la caja y `file_set_date` de Dash.
 pub const FECHAR: u32 = 35;
+/// Qué nodo es: en a, el volumen; en b, su número dentro de él, y en c, su fecha de modificación (segundos). Con nombre, lo que hay en `nombre` desde la asa, sin
+/// abrirlo; sin nombre, lo que tiene la asa (aunque ya se haya borrado). Dos caminos o dos asas llevan a lo mismo si
+/// dan los dos números iguales, y renombrar no los cambia: es el `st_dev` y el `st_ino` de los programas de POSIX. El
+/// número de algo borrado se puede volver a usar.
+pub const NODO: u32 = 36;
 /// S32: crecer el sistema de archivos en uso hasta a bytes (0: todo el disco; si no es múltiplo de 4096, el múltiplo
 /// de antes). Solo con el derecho de administrar. Contesta en a con el tamaño que queda. `MAL_FORMADO` si a es menos
 /// que ahora o más que el disco. Encoger no se hace en uso: es de la herramienta de discos, sin montar.
