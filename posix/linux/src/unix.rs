@@ -63,16 +63,7 @@ impl Wayland {
         if (mio as i32) < 0 {
             return Err(ENOBUFS);
         }
-        let mut intentos = 0;
-        let r = loop {
-            let e = dashos::canal_escribir(compositor, &[TROZO_CONECTAR], &[suyo]);
-            if e == 0 || e == dashos::E_CERRADO || intentos >= REINTENTOS {
-                break e;
-            }
-            intentos += 1;
-            dashos::dormir_us(1_000);
-        };
-        if r != 0 {
+        if dashos::canal_pedir(compositor, &[TROZO_CONECTAR], &[suyo]) != 0 {
             dashos::cerrar(mio);
             dashos::cerrar(suyo);
             return Err(ECONNREFUSED);
@@ -207,7 +198,7 @@ impl Wayland {
 impl Drop for Wayland {
     fn drop(&mut self) {
         if !self.cerrada {
-            let _ = dashos::canal_escribir(self.compositor, &[TROZO_ADIOS], &[]);
+            let _ = dashos::canal_pedir_plazo(self.compositor, &[TROZO_ADIOS], &[], dashos::PLAZO_CORTO_US);
         }
         dashos::cerrar(self.respuesta);
         self.llaves.iter().for_each(|&l| {
