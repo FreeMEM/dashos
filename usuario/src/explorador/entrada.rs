@@ -434,6 +434,17 @@ fn raton_mueve(app: &mut App) {
         a.destino = d.filter(|l| !a.cosas.iter().any(|c| c.e.cajon && l.dentro_de(&c.donde.hijo(&c.e.nombre))));
         repintar = true;
     }
+    // S50: la barra de desplazar, cogida.
+    if app.boton
+        && let Some((Zona::Desplazar, _, py, _)) = app.ventanas[k].pulsado
+    {
+        let v = &mut app.ventanas[k];
+        let (recorrido, max) = v.desplazar;
+        let agarre = v.agarre;
+        v.pm().desplaz = agarre + (y - py) * max / recorrido.max(1);
+        app.presentar(k);
+        return;
+    }
     // El rectángulo de elegir.
     if app.boton
         && let Some((Zona::Fondo, px, py, ctrl)) = app.ventanas[k].pulsado
@@ -569,6 +580,22 @@ fn pulsar(app: &mut App, k: usize, z: Zona, x: i32, y: i32, ms: u32) {
             e.empezar(app.ventanas[k].top, xdg_toplevel::req::RESIZE).uint(ASIENTO).uint(app.serie).uint(b).fin();
             app.c.mandar(&e);
             app.ventanas[k].pulsado = None;
+        }
+        Zona::Desplazar => {
+            let v = &mut app.ventanas[k];
+            v.pm().anillo = false;
+            v.agarre = v.p().desplaz;
+            // Fuera del agarre, lo que se ve de una vez hacia ese lado.
+            let (recorrido, max) = v.desplazar;
+            let Some(franja) = v.zonas.iter().find(|(_, z)| *z == Zona::Desplazar).map(|(r, _)| *r) else { return };
+            let arriba = franja.y + recorrido * v.agarre / max.max(1);
+            let largo = franja.h - recorrido;
+            if y < arriba || y >= arriba + largo {
+                let pagina = (v.contenido.h - 60).max(60);
+                v.pm().desplaz += if y < arriba { -pagina } else { pagina };
+                v.pulsado = None;
+                app.presentar(k);
+            }
         }
         Zona::Barra => {
             let v = &app.ventanas[k];

@@ -755,15 +755,21 @@ impl Herramienta {
             *y += 40;
         }
         let r = Rect::new(*x, *y, m.ancho + 28, 32);
-        if activo {
-            l.redondeado(r, 16, t.contenedor_secundario());
+        let encima = self.dentro && r.contiene(self.raton.0, self.raton.1);
+        let tinta = if t.piel.is_some() {
+            t.placa(l, r, 0, (0, 0), activo, encima)
         } else {
-            l.borde(r, 16, 1, t.variante_contorno);
-        }
-        if self.dentro && r.contiene(self.raton.0, self.raton.1) {
-            l.redondeado(r, 16, con_opacidad(t.sobre_superficie, 20));
-        }
-        self.medium.dibujar(l, r.x + 14, r.y + 21, texto, 13, if activo { t.sobre_contenedor_secundario() } else { t.sobre_variante_superficie });
+            if activo {
+                l.redondeado(r, 16, t.contenedor_secundario());
+            } else {
+                l.borde(r, 16, 1, t.variante_contorno);
+            }
+            if encima {
+                l.redondeado(r, 16, con_opacidad(t.sobre_superficie, 20));
+            }
+            if activo { t.sobre_contenedor_secundario() } else { t.sobre_variante_superficie }
+        };
+        self.medium.dibujar(l, r.x + 14, r.y + 21, texto, 13, tinta);
         self.botones.push((r, a));
         *x += r.w + 8;
     }
@@ -773,7 +779,7 @@ impl Herramienta {
         let (w, h) = (self.ancho, self.alto);
         self.botones.clear();
         l.borrar(Rect::new(0, 0, w, h), 0);
-        l.redondeado(Rect::new(0, 0, w, h), 28, con_opacidad(t.contenedor_bajo(), 246));
+        t.suelta(l, Rect::new(0, 0, w, h), 28, con_opacidad(t.contenedor_bajo(), 246), None);
         let pad = 20;
         // Fila 1: título, pantallas, modo, buscar y cerrar.
         self.medium.dibujar(l, pad, pad + 26, "Fondos", 22, t.sobre_superficie);
@@ -795,7 +801,7 @@ impl Herramienta {
         self.chip(l, (&mut x, &mut y), (pad + 120, lim1), "Claro", !self.oscuro, Accion::Modo(false));
         self.chip(l, (&mut x, &mut y), (pad + 120, lim1), "Oscuro", self.oscuro, Accion::Modo(true));
         let rb = Rect::new(w - pad - 48 - ancho_b, y1, ancho_b, 32);
-        l.redondeado(rb, 16, t.contenedor_alto());
+        t.tarjeta(l, rb, [16; 4], t.contenedor_alto());
         let texto_b = if self.busca.is_empty() { String::from("Buscar…") } else { alloc::format!("{}|", self.busca) };
         self.regular.dibujar(l, rb.x + 16, rb.y + 21, &texto_b, 13, if self.busca.is_empty() { t.sobre_variante_superficie } else { t.sobre_superficie });
         let rc = Rect::new(w - pad - 36, y1 - 2, 36, 36);

@@ -17,16 +17,19 @@ pub struct Medida {
     pub max: (i32, i32),
     /// El peso al repartir lo que sobra (100 por defecto, como en MUI).
     pub peso: u32,
+    /// S50: cuánto de su alto, por arriba, es su etiqueta (un campo con piel): en una fila se alinea lo de debajo, no la
+    /// etiqueta, y los de al lado bajan con él.
+    pub arriba: i32,
 }
 
 impl Medida {
     pub const fn fija(w: i32, h: i32) -> Self {
-        Self { min: (w, h), max: (w, h), peso: 100 }
+        Self { min: (w, h), max: (w, h), peso: 100, arriba: 0 }
     }
 
     /// Al menos `w` × `h`, y crece todo lo que haga falta.
     pub const fn elastica(w: i32, h: i32) -> Self {
-        Self { min: (w, h), max: (SIN_MAX, SIN_MAX), peso: 100 }
+        Self { min: (w, h), max: (SIN_MAX, SIN_MAX), peso: 100, arriba: 0 }
     }
 }
 
@@ -122,20 +125,23 @@ pub fn medir(n: &Nodo) -> Medida {
             let suma = |de_min: bool| -> i32 {
                 ms.iter().map(|m| largo(m, de_min).0).fold(0i32, |s, v| s.saturating_add(v)).saturating_add(huecos)
             };
-            let ancho_min = ms.iter().map(|m| largo(m, true).1).max().unwrap_or(0) + 2 * margen;
+            // Las etiquetas de arriba, en una fila: la más alta, y debajo lo demás.
+            let arriba = if *horizontal { ms.iter().map(|m| m.arriba).max().unwrap_or(0) } else { 0 };
+            let sin = |m: &Medida| if *horizontal { m.arriba } else { 0 };
+            let ancho_min = ms.iter().map(|m| largo(m, true).1 - sin(m)).max().unwrap_or(0) + arriba + 2 * margen;
             // (como MUI: una fila no pasa del alto que admite el más bajo de sus hijos; sin hijos, sin límite. Una
             // columna sí crece con el más ancho: en MUI los botones y textos se ensanchan y en el kit tienen su ancho,
             // y con el menor la columna se quedaba estrecha, centrada; lo vio la sesión de DashOS en el centro)
-            let cruzados = ms.iter().map(|m| largo(m, false).1);
+            let cruzados = ms.iter().map(|m| largo(m, false).1 - sin(m) + arriba);
             let ancho_max = if *horizontal { cruzados.min().unwrap_or(SIN_MAX) } else { cruzados.max().unwrap_or(0) }
                 .saturating_add(2 * margen)
                 .max(ancho_min);
             let (min_l, max_l) = (suma(true), suma(false).min(SIN_MAX));
             let peso = ms.iter().map(|m| m.peso).max().unwrap_or(100);
             if *horizontal {
-                Medida { min: (min_l, ancho_min), max: (max_l, ancho_max.min(SIN_MAX)), peso }
+                Medida { min: (min_l, ancho_min), max: (max_l, ancho_max.min(SIN_MAX)), peso, arriba }
             } else {
-                Medida { min: (ancho_min, min_l), max: (ancho_max.min(SIN_MAX), max_l), peso }
+                Medida { min: (ancho_min, min_l), max: (ancho_max.min(SIN_MAX), max_l), peso, arriba: 0 }
             }
         }
         Nodo::Desplazar { ejes, minimo, hijo, .. } => {
@@ -147,14 +153,14 @@ pub fn medir(n: &Nodo) -> Medida {
             let min_h = if v { m.min.1.min(*minimo) } else { mas(m.min.1, if h { BARRA } else { 0 }) };
             let max_w = if h { m.max.0 } else { mas(m.max.0, if v { BARRA } else { 0 }) };
             let max_h = if v { m.max.1 } else { mas(m.max.1, if h { BARRA } else { 0 }) };
-            Medida { min: (min_w, min_h), max: (max_w.max(min_w), max_h.max(min_h)), peso: m.peso }
+            Medida { min: (min_w, min_h), max: (max_w.max(min_w), max_h.max(min_h)), peso: m.peso, arriba: 0 }
         }
         Nodo::Marco { relleno, arriba, ancho, hijo } => {
             let m = medir(hijo);
             let (dx, dy) = (2 * relleno, 2 * relleno + arriba);
             let mas = |a: i32, b: i32| a.saturating_add(b).min(SIN_MAX);
             let min = (mas(m.min.0, dx).max(*ancho), mas(m.min.1, dy));
-            Medida { min, max: (mas(m.max.0, dx).max(min.0), mas(m.max.1, dy).max(min.1)), peso: m.peso }
+            Medida { min, max: (mas(m.max.0, dx).max(min.0), mas(m.max.1, dy).max(min.1)), peso: m.peso, arriba: 0 }
         }
         Nodo::Flujo { espacio, ancho, hijos, .. } => {
             let mins: Vec<(i32, i32)> = hijos.iter().map(|h| medir(h).min).collect();
@@ -162,7 +168,7 @@ pub fn medir(n: &Nodo) -> Medida {
             let ls = medidas_lineas(&mins, *espacio, &lineas);
             let alto = ls.iter().map(|l| l.1).sum::<i32>() + espacio * (ls.len() as i32 - 1).max(0);
             let min_w = mins.iter().map(|m| m.0).max().unwrap_or(0);
-            Medida { min: (min_w, alto), max: (SIN_MAX, alto), peso: 100 }
+            Medida { min: (min_w, alto), max: (SIN_MAX, alto), peso: 100, arriba: 0 }
         }
     }
 }
@@ -233,13 +239,16 @@ fn colocar_en(n: &Nodo, r: Rect, recorte: Option<Rect>, out: &mut Colocacion) {
             let maxs: Vec<i32> = ms.iter().map(|m| eje(m.max)).collect();
             let pesos: Vec<u32> = ms.iter().map(|m| m.peso).collect();
             let tams = repartir(largo - huecos, &mins, &maxs, &pesos);
+            let arriba = if *horizontal { ms.iter().map(|m| m.arriba).max().unwrap_or(0) } else { 0 };
             let mut pos = 0;
             for ((hijo, m), t) in hijos.iter().zip(&ms).zip(&tams) {
                 // A lo ancho: todo lo que haya hasta su máximo, centrado; salvo en una fila lo alto (más de una línea:
                 // una lista, una columna), que va arriba (si no, al maximizar, bajaba al medio y dejaba un hueco
                 // encima).
-                let a = ancho.min(cruz(m.max)).max(cruz(m.min));
-                let off = if *horizontal && a > ALTO_DE_LINEA { 0 } else { (ancho - a) / 2 };
+                // Con etiquetas (`arriba`), se centra lo de debajo de ellas.
+                let suyo = if *horizontal { m.arriba } else { 0 };
+                let a = (ancho - arriba + suyo).min(cruz(m.max)).max(cruz(m.min));
+                let off = if *horizontal && a - suyo > ALTO_DE_LINEA { 0 } else { arriba - suyo + (ancho - arriba - (a - suyo)) / 2 };
                 let rh = if *horizontal {
                     Rect::new(dentro.x + pos, dentro.y + off, *t, a)
                 } else {
@@ -296,9 +305,10 @@ fn colocar_en(n: &Nodo, r: Rect, recorte: Option<Rect>, out: &mut Colocacion) {
                     let ps: Vec<u32> = ms[tramo.clone()].iter().map(|m| m.peso).collect();
                     repartir(total, &mn, &mx, &ps)
                 };
+                let sube = tramo.clone().map(|k| ms[k].arriba).max().unwrap_or(0);
                 for (j, k) in tramo.enumerate() {
                     let a = alto.min(ms[k].max.1).max(ms[k].min.1);
-                    colocar_en(&hijos[k], Rect::new(x, y + (alto - a) / 2, anchos[j], a), recorte, out);
+                    colocar_en(&hijos[k], Rect::new(x, if ms[k].arriba > 0 { y } else { y + sube + (alto - sube - a) / 2 }, anchos[j], a), recorte, out);
                     x += anchos[j] + espacio;
                 }
                 y += alto + espacio;
@@ -324,6 +334,16 @@ mod pruebas {
         let mut out = Vec::new();
         colocar(n, r, &mut out);
         out
+    }
+
+    #[test]
+    fn una_etiqueta_encima_no_descoloca_la_fila() {
+        // Un campo de 50 con 16 de etiqueta y un botón de 32: el botón se centra con los 34 de la caja.
+        let campo = Medida { min: (100, 50), max: (SIN_MAX, 50), peso: 100, arriba: 16 };
+        let n = Nodo::Grupo { horizontal: true, espacio: 0, margen: 0, hijos: vec![Nodo::Hoja(campo), Nodo::Hoja(Medida::fija(40, 32))] };
+        assert_eq!((medir(&n).min, medir(&n).max.1, medir(&n).arriba), ((140, 50), 50, 16));
+        let c = colocados(&n, Rect::new(0, 0, 200, 50));
+        assert_eq!((c[0], c[1]), (Rect::new(0, 0, 160, 50), Rect::new(160, 17, 40, 32)));
     }
 
     #[test]
@@ -355,14 +375,14 @@ mod pruebas {
     #[test]
     fn a_lo_ancho_centrado() {
         // Un botón de altura fija en una fila más alta: centrado.
-        let n = Nodo::Grupo { horizontal: true, espacio: 0, margen: 0, hijos: vec![Nodo::Hoja(Medida { min: (50, 20), max: (SIN_MAX, 20), peso: 100 })] };
+        let n = Nodo::Grupo { horizontal: true, espacio: 0, margen: 0, hijos: vec![Nodo::Hoja(Medida { min: (50, 20), max: (SIN_MAX, 20), peso: 100, arriba: 0 })] };
         assert_eq!(colocados(&n, Rect::new(0, 0, 100, 60)), [Rect::new(0, 20, 100, 20)]);
     }
 
     #[test]
     fn lo_alto_de_una_fila_arriba() {
         // Una lista de 200 de alto en una fila de 500: arriba, sin hueco encima.
-        let n = Nodo::Grupo { horizontal: true, espacio: 0, margen: 0, hijos: vec![Nodo::Hoja(Medida { min: (50, 200), max: (SIN_MAX, 200), peso: 100 })] };
+        let n = Nodo::Grupo { horizontal: true, espacio: 0, margen: 0, hijos: vec![Nodo::Hoja(Medida { min: (50, 200), max: (SIN_MAX, 200), peso: 100, arriba: 0 })] };
         assert_eq!(colocados(&n, Rect::new(0, 0, 100, 500)), [Rect::new(0, 0, 100, 200)]);
     }
 
@@ -370,7 +390,7 @@ mod pruebas {
     fn grupos_dentro_de_grupos() {
         // Una ventana: un texto arriba, y abajo una fila con dos botones.
         let n = columna(vec![
-            Nodo::Hoja(Medida { min: (100, 20), max: (SIN_MAX, 20), peso: 100 }),
+            Nodo::Hoja(Medida { min: (100, 20), max: (SIN_MAX, 20), peso: 100, arriba: 0 }),
             fila(vec![Nodo::Hoja(Medida::fija(80, 40)), Nodo::Hoja(Medida::fija(80, 40))]),
         ]);
         let m = medir(&n);

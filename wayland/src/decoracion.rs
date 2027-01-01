@@ -29,21 +29,83 @@ use crate::tablas::{org_kde_kwin_server_decoration, org_kde_kwin_server_decorati
 pub const ALTO_BARRA: i32 = 40;
 /// Radio de las esquinas de arriba de la barra (y de la sombra).
 pub const RADIO_MARCO: i32 = 8;
-/// S50: la llave del tema Terminal (la misma que `kit::tema::TERMINAL`; el compositor no usa el kit). Con él, las
-/// esquinas de las ventanas, casi rectas (como `kit::tema::estilo`).
+/// S50: las llaves de los temas que cambian el marco (las mismas que `kit::tema::TERMINAL`, `ZAFIRO` y `AMBAR`; el
+/// compositor no usa el kit). Terminal, con las esquinas casi rectas (como `kit::tema::estilo`); los otros dos, con el
+/// marco entero.
 pub const TEMA_TERMINAL: u32 = 0xff9b_ff7f;
+pub const TEMA_ZAFIRO: u32 = 0xff2f_5f9e;
+pub const TEMA_AMBAR: u32 = 0xffd9_8a1c;
 pub const RADIO_TERMINAL: i32 = 2;
-static RADIO: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(RADIO_MARCO);
+
+/// S50: lo que mide el marco de una ventana con el tema de ahora y dónde van sus botones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MedidasMarco {
+    /// La barra de título.
+    pub alto: i32,
+    /// El radio de las esquinas de arriba (y el de las de abajo, si no hay pie).
+    pub radio: i32,
+    /// El borde de abajo, del que se tira para cambiar el tamaño (0: no hay).
+    pub pie: i32,
+    /// La línea de los lados, por fuera de la ventana (0: no hay).
+    pub lado: i32,
+    /// El ancho de cada botón de la barra, de arriba abajo de ella, con cerrar a la izquierda y, a la derecha, agrandar y
+    /// mandar al fondo, como en el Amiga. 0: los de siempre (cuadrados de `LADO_BOTON`: agrandar y cerrar, a la derecha).
+    pub gadget: i32,
+}
+
+const MARCOS: [MedidasMarco; 3] = [
+    MedidasMarco { alto: ALTO_BARRA, radio: RADIO_MARCO, pie: 0, lado: 0, gadget: 0 },
+    MedidasMarco { alto: ALTO_BARRA, radio: RADIO_TERMINAL, pie: 0, lado: 0, gadget: 0 },
+    // La barra y el pie suman lo que la barra de siempre: al cambiar de tema, lo de dentro no cambia de tamaño.
+    MedidasMarco { alto: 32, radio: RADIO_MARCO, pie: 8, lado: 1, gadget: 33 },
+];
+/// Lo que se coge de una esquina de abajo, en el pie, para cambiar a la vez el ancho y el alto.
+const ESQUINA_PIE: i32 = 24;
+
+#[cfg(not(test))]
+mod actual {
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    static ACTUAL: AtomicUsize = AtomicUsize::new(0);
+    pub fn leer() -> usize {
+        ACTUAL.load(Ordering::Relaxed)
+    }
+    pub fn poner(n: usize) {
+        ACTUAL.store(n, Ordering::Relaxed);
+    }
+}
+/// En las pruebas, uno por hilo: van varias a la vez, cada una con su tema.
+#[cfg(test)]
+mod actual {
+    extern crate std;
+    use core::cell::Cell;
+    std::thread_local! { static ACTUAL: Cell<usize> = const { Cell::new(0) }; }
+    pub fn leer() -> usize {
+        ACTUAL.with(Cell::get)
+    }
+    pub fn poner(n: usize) {
+        ACTUAL.with(|a| a.set(n));
+    }
+}
+
+/// Las medidas del marco con el tema de ahora.
+pub fn medidas() -> MedidasMarco {
+    MARCOS[actual::leer()]
+}
 
 /// El radio de las esquinas de las ventanas con el tema de ahora.
 pub fn radio_marco() -> i32 {
-    RADIO.load(core::sync::atomic::Ordering::Relaxed)
+    medidas().radio
 }
 
-/// Lo llama el compositor al cambiar el tema del sistema.
-pub fn poner_tema(color: u32) {
-    let r = if color | 0xff00_0000 == TEMA_TERMINAL { RADIO_TERMINAL } else { RADIO_MARCO };
-    RADIO.store(r, core::sync::atomic::Ordering::Relaxed);
+/// Lo llama el compositor al cambiar el tema del sistema. Da las medidas del marco de antes.
+pub fn poner_tema(color: u32) -> MedidasMarco {
+    let antes = medidas();
+    actual::poner(match color | 0xff00_0000 {
+        TEMA_TERMINAL => 1,
+        TEMA_ZAFIRO | TEMA_AMBAR => 2,
+        _ => 0,
+    });
+    antes
 }
 /// El botón de cerrar: un cuadrado de este lado, a `MARGEN_BOTON` del borde derecho, centrado en la barra.
 pub const LADO_BOTON: i32 = 32;
@@ -63,8 +125,9 @@ pub const DECO_BUFER: u32 = 0;
 pub const DECO_YA_HECHA: u32 = 1;
 pub const DECO_MODO: u32 = 3;
 
-/// Quien pinta la barra: píxeles ARGB premultiplicados (ancho × alto, seguidos), ancho, alto, título, si tiene el
-/// teclado y el tema del sistema (color y si es oscuro).
+/// Quien pinta el marco: píxeles ARGB premultiplicados (ancho × alto, seguidos), ancho, alto, título, si tiene el
+/// teclado y el tema del sistema (color y si es oscuro). Lo alto es lo de la barra y, debajo, seguido, lo del pie
+/// (`medidas()`): la misma imagen lleva los dos.
 /// La marca de la caja dentro de la barra (S29, sin solapa: lo pidió el usuario el 2026-11-13): texto, color de la
 /// pastilla y color de su letra.
 pub type MarcaBarra = Option<(&'static str, u32, u32)>;
@@ -73,10 +136,14 @@ pub type Pintor = Box<dyn FnMut(&mut [u32], i32, i32, &str, bool, (u32, bool), M
 /// La barra pintada de una ventana.
 #[derive(Default)]
 pub struct Marco {
-    /// ARGB premultiplicado, en bytes (como un búfer de `wl_shm`).
+    /// La barra y, debajo, el pie: ARGB premultiplicado, en bytes (como un búfer de `wl_shm`).
     pub px: Vec<u8>,
-    /// Dónde se pintó la última vez (para dañar donde estaba al moverse o irse).
+    /// S50: la línea de un lado (los dos son iguales), del alto de la ventana.
+    pub px_lado: Vec<u8>,
+    /// Dónde se pintó la barra la última vez (para dañar donde estaba al moverse o irse).
     pub rect: Rect,
+    /// S50: dónde están el pie y los dos lados (vacíos si el tema no los lleva).
+    pub resto: [Rect; 3],
     pintado: Option<(String, bool, i32, (u32, bool), Option<&'static str>)>,
 }
 
@@ -87,10 +154,21 @@ pub enum Zona {
     Cerrar,
     /// El botón de maximizar (y de volver), a la izquierda del de cerrar (caja-linux-grandes).
     Maximizar,
+    /// S50: el de mandar la ventana al fondo, detrás de las demás (solo con los botones como en el Amiga).
+    AlFondo,
 }
 
 /// La zona de la barra de `ancho` en (x, y), relativos a su esquina.
 pub fn zona(ancho: i32, x: i32, y: i32) -> Zona {
+    let g = medidas().gadget;
+    if g > 0 {
+        return match x {
+            x if x < g => Zona::Cerrar,
+            x if x >= ancho - g => Zona::AlFondo,
+            x if x >= ancho - 2 * g => Zona::Maximizar,
+            _ => Zona::Barra,
+        };
+    }
     let bx = ancho - MARGEN_BOTON - LADO_BOTON;
     let by = (ALTO_BARRA - LADO_BOTON) / 2;
     let en = |bx: i32| x >= bx && x < bx + LADO_BOTON && y >= by && y < by + LADO_BOTON;
@@ -124,6 +202,15 @@ pub fn bordes(v: Rect, x: i32, y: i32) -> u32 {
         b |= 8;
     }
     b
+}
+
+/// S50: los bordes por los que se coge una ventana desde su pie (`pie`): el de abajo, y cerca de una esquina también el de
+/// ese lado. 0 si (x, y) no está en él.
+fn borde_del_pie(pie: Rect, x: i32, y: i32) -> u32 {
+    if !pie.tiene(x, y) {
+        return 0;
+    }
+    2 | if x < pie.x + ESQUINA_PIE { 4 } else { 0 } | if x >= pie.x + pie.w - ESQUINA_PIE { 8 } else { 0 }
 }
 
 /// La barra sin letras (sin pintor): el color de superficie de Material 3, las esquinas de arriba transparentes y una
@@ -183,17 +270,49 @@ pub fn barra_de(c: &DeCliente, sup: u32) -> Option<Rect> {
     if !con_barra(c, sup) {
         return None;
     }
-    let r = rect_de(c, sup)?;
-    Some(Rect { x: r.x, y: r.y.saturating_sub(ALTO_BARRA), w: r.w, h: ALTO_BARRA })
+    let (r, m) = (rect_de(c, sup)?, medidas());
+    Some(Rect { x: r.x.saturating_sub(m.lado), y: r.y.saturating_sub(m.alto), w: r.w.saturating_add(2 * m.lado), h: m.alto })
 }
 
-/// Lo que ocupa la ventana `sup` con su barra.
+/// S50: lo demás del marco de la ventana `sup`: el pie y los dos lados (vacíos si el tema no los lleva, o la ventana no
+/// lleva la barra de DashOS).
+pub fn resto_de(c: &DeCliente, sup: u32) -> [Rect; 3] {
+    let m = medidas();
+    match rect_de(c, sup) {
+        Some(r) if (m.pie > 0 || m.lado > 0) && con_barra(c, sup) => [
+            Rect { x: r.x.saturating_sub(m.lado), y: r.y.saturating_add(r.h), w: r.w.saturating_add(2 * m.lado), h: m.pie },
+            Rect { x: r.x.saturating_sub(m.lado), y: r.y, w: m.lado, h: r.h },
+            Rect { x: r.x.saturating_add(r.w), y: r.y, w: m.lado, h: r.h },
+        ],
+        _ => Default::default(),
+    }
+}
+
+/// Lo que ocupa la ventana `sup` con su marco.
 pub fn ventana_de(c: &DeCliente, sup: u32) -> Option<Rect> {
     let r = rect_de(c, sup)?;
+    let m = medidas();
     Some(match barra_de(c, sup) {
-        Some(b) => Rect { x: r.x, y: b.y, w: r.w, h: r.h.saturating_add(ALTO_BARRA) },
+        Some(b) => Rect { x: b.x, y: b.y, w: b.w, h: r.h.saturating_add(m.alto + m.pie) },
         None => r,
     })
+}
+
+/// Lo que el marco de DashOS quita a la ventana `sup`, si lo lleva: a cada lado, arriba, y en total de ancho y de alto.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Grosor {
+    pub lado: i32,
+    pub arriba: i32,
+    pub ancho: i32,
+    pub alto: i32,
+}
+
+pub fn grosor(lo_lleva: bool) -> Grosor {
+    if !lo_lleva {
+        return Grosor::default();
+    }
+    let m = medidas();
+    Grosor { lado: m.lado, arriba: m.alto, ancho: 2 * m.lado, alto: m.alto + m.pie }
 }
 
 impl<M: Memorias> Escena<M> {
@@ -215,20 +334,34 @@ impl<M: Memorias> Escena<M> {
             let clave = (String::from(titulo), teclado == Some((c, sup)), b.w, tema, marca.map(|m| m.0));
             vivos.push((c, sup));
             let m = self.marcos.entry((c, sup)).or_default();
-            if m.rect != b {
+            let resto = resto_de(cli, sup);
+            if m.rect != b || m.resto != resto {
                 self.danos.push(m.rect);
                 self.danos.push(b);
+                self.danos.extend(m.resto.iter().chain(&resto).filter(|r| !r.vacio()).copied());
                 m.rect = b;
+                m.resto = resto;
             }
+            let medidas = medidas();
+            let alto = medidas.alto + medidas.pie;
             if m.pintado.as_ref() != Some(&clave) {
-                let mut px = alloc::vec![0u32; (b.w as usize) * ALTO_BARRA as usize];
+                let mut px = alloc::vec![0u32; (b.w as usize) * alto as usize];
                 match &mut self.pintor {
-                    Some(p) => p(&mut px, b.w, ALTO_BARRA, &clave.0, clave.1, tema, marca),
-                    None => pintar_sencillo(&mut px, b.w, ALTO_BARRA, &clave.0, clave.1, tema, marca),
+                    Some(p) => p(&mut px, b.w, alto, &clave.0, clave.1, tema, marca),
+                    None => pintar_sencillo(&mut px, b.w, alto, &clave.0, clave.1, tema, marca),
                 }
                 m.px = px.iter().flat_map(|p| p.to_le_bytes()).collect();
+                m.px_lado.clear();
                 m.pintado = Some(clave);
                 self.danos.push(b);
+                self.danos.extend(resto.iter().filter(|r| !r.vacio()).copied());
+            }
+            // Los lados, del color de la línea de la barra (su primer píxel de la última fila).
+            let pide = (resto[1].w * resto[1].h * 4) as usize;
+            if m.px_lado.len() != pide {
+                let en = ((medidas.alto - 1) * b.w * 4) as usize;
+                let linea: Vec<u8> = m.px.get(en..en + 4).map_or(alloc::vec![0, 0, 0, 255], Vec::from);
+                m.px_lado = linea.into_iter().cycle().take(pide).collect();
             }
         }
         let danos = &mut self.danos;
@@ -236,6 +369,7 @@ impl<M: Memorias> Escena<M> {
             let sigue = vivos.contains(k);
             if !sigue {
                 danos.push(m.rect);
+                danos.extend(m.resto.iter().filter(|r| !r.vacio()).copied());
             }
             sigue
         });
@@ -251,7 +385,10 @@ impl<M: Memorias> Escena<M> {
                 && con_barra(cli, raiz)
                 && libre
             {
-                let b = bordes(v, x, y);
+                let b = match bordes(v, x, y) {
+                    0 => borde_del_pie(resto_de(cli, raiz)[0], x, y),
+                    b => b,
+                };
                 if b != 0 {
                     return Some(((c, raiz), b));
                 }
@@ -269,6 +406,13 @@ impl<M: Memorias> Escena<M> {
         None
     }
 
+    /// El cambio de marco al poner el tema `color`, para las pruebas.
+    #[cfg(test)]
+    pub fn cambiar_marcos_para_pruebas(&mut self, color: u32) {
+        let antes = poner_tema(color);
+        self.cambiar_marcos(antes);
+    }
+
     /// `borde_bajo`, para las pruebas.
     #[cfg(test)]
     pub fn borde_bajo_para_pruebas(&self, x: i32, y: i32) -> Option<((Cliente, u32), u32)> {
@@ -279,10 +423,16 @@ impl<M: Memorias> Escena<M> {
     pub(super) fn barra_bajo(&self, x: i32, y: i32) -> Option<((Cliente, u32), Zona)> {
         for (c, raiz) in self.raices().into_iter().rev() {
             let cli = &self.clientes[&c];
-            if let Some(b) = barra_de(cli, raiz)
-                && b.tiene(x, y)
-            {
-                return Some(((c, raiz), zona(b.w, x - b.x, y - b.y)));
+            if let Some(b) = barra_de(cli, raiz) {
+                if b.tiene(x, y) {
+                    return Some(((c, raiz), zona(b.w, x - b.x, y - b.y)));
+                }
+                // S50: el pie y los lados son de esta ventana, no de la de debajo. Maximizada, el pie no cambia su tamaño:
+                // pulsar en él es como pulsar en la barra (la trae delante).
+                let resto = resto_de(cli, raiz);
+                if resto.iter().any(|r| r.tiene(x, y)) {
+                    return self.borde_bajo(x, y).is_none().then_some(((c, raiz), Zona::Barra));
+                }
             }
             let Some((sx, sy)) = cli.superficies.get(&raiz).and_then(|s| s.sitio) else { continue };
             let mut a = Vec::new();

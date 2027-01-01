@@ -362,7 +362,7 @@ impl Clase for EditorBarra {
                     let wv = ctx.medium.medir(&valor, 13).ancho;
                     let chip = Rect::new(fr.x + fr.w - 24 - wv - 24, fr.y + 4, wv + 24, fr.h - 8);
                     l.redondeado(chip, chip.h / 2, t.contenedor_secundario());
-                    ctx.medium.dibujar(l, chip.x + 12, base, &valor, 13, t.sobre_superficie);
+                    ctx.medium.dibujar(l, chip.x + 12, base, &valor, 13, t.sobre_contenedor_secundario());
                 }
                 Que::Anadir(_) => {
                     ctx.medium.dibujar(l, fr.x + ASA + 8, base, tr(1058, "+ Add widget"), 14, t.primario);

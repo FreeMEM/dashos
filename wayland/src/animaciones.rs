@@ -228,7 +228,7 @@ impl<M: Memorias> Escena<M> {
         let cuerpo = rect_de(cli, v.1)?;
         let barra = decoracion::barra_de(cli, v.1);
         let r = match barra {
-            Some(b) => super::cubrir(cuerpo, b),
+            Some(b) => decoracion::ventana_de(cli, v.1).unwrap_or_else(|| super::cubrir(cuerpo, b)),
             None => cuerpo,
         };
         if !efectos::cabe_animada(r) {
@@ -240,10 +240,17 @@ impl<M: Memorias> Escena<M> {
             && m.rect == b
             && m.px.len() >= (b.w * b.h * 4) as usize
         {
-            for y in 0..b.h {
-                let d = ((b.y - r.y + y) as usize) * fila + ((b.x - r.x) as usize) * 4;
-                let o = (y * b.w * 4) as usize;
-                out[d..d + (b.w * 4) as usize].copy_from_slice(&m.px[o..o + (b.w * 4) as usize]);
+            // La barra y, con S50, el pie y los dos lados.
+            let barra = (b.w * b.h * 4) as usize;
+            for (b, px) in [(b, &m.px[..barra]), (m.resto[0], &m.px[barra..]), (m.resto[1], &m.px_lado[..]), (m.resto[2], &m.px_lado[..])] {
+                if b.vacio() || px.len() < (b.w * b.h * 4) as usize || b.cruce(r) != b {
+                    continue;
+                }
+                for y in 0..b.h {
+                    let d = ((b.y - r.y + y) as usize) * fila + ((b.x - r.x) as usize) * 4;
+                    let o = (y * b.w * 4) as usize;
+                    out[d..d + (b.w * 4) as usize].copy_from_slice(&px[o..o + (b.w * 4) as usize]);
+                }
             }
         }
         let (x, y) = cli.superficies.get(&v.1)?.sitio?;

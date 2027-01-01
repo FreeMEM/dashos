@@ -456,6 +456,12 @@ impl Barra {
         self.grosor() + if self.pegada { 0 } else { self.espaciado.clamp(0, MAX_ESPACIADO) } + self.hueco.clamp(0, MAX_HUECO)
     }
 
+    /// S50: con un tema de relieves (`kit::piel`), la forma de la barra es la del tema: de lado a lado, pegada al borde y
+    /// opaca, sin bordes ni contornos suyos. Lo que lleva y dónde va sigue siendo lo configurado, que no se toca.
+    pub fn del_tema(&self) -> Barra {
+        Barra { pegada: true, sin_fondo: false, opacidad: 100, borde: false, contorno: false, sombra: 0, relleno: 0, ..self.clone() }
+    }
+
     /// Lo que la separa del borde (sin él si va pegada).
     pub fn hueco_borde(&self) -> i32 {
         if self.pegada { 0 } else { self.espaciado.clamp(0, MAX_ESPACIADO) }
@@ -518,6 +524,15 @@ pub struct Config {
 }
 
 impl Config {
+    /// S50: esta configuración con la forma que pide el tema, si es de relieves (`con_piel`).
+    pub fn del_tema(&self, con_piel: bool) -> Config {
+        let mut c = self.clone();
+        if con_piel {
+            c.barras = c.barras.iter().map(Barra::del_tema).collect();
+        }
+        c
+    }
+
     pub fn de_serie() -> Config {
         Config { barras: alloc::vec![Barra::nueva(BARRA_DE_SERIE)], radios: 50, radio_ventanas: -1, clasico: false, formato_fecha: String::new(), menu_secciones: false, favoritos: Vec::new() }
     }
@@ -1447,6 +1462,19 @@ mod pruebas {
     /// Los ajustes de la barra de DMS del usuario (de shiva), sin nada que no sea de las barras más un par de claves
     /// globales que se usan y otras que no.
     const SHIVA: &str = include_str!("../pruebas/dms-barra-shiva.json");
+
+    /// S50: un tema de relieves cambia la forma de la barra, no lo que lleva ni dónde va; sin él, nada.
+    #[test]
+    fn la_forma_del_tema() {
+        let mut c = Config::de_serie();
+        (c.barras[0].opacidad, c.barras[0].borde, c.barras[0].relleno) = (60, true, 4);
+        assert_eq!(c.del_tema(false), c);
+        let t = c.del_tema(true);
+        let (a, b) = (&c.barras[0], &t.barras[0]);
+        assert!(b.pegada && b.opacidad == 100 && !b.borde && !b.contorno && b.sombra == 0);
+        assert_eq!((&b.zonas, b.posicion, b.autoocultar, &b.id), (&a.zonas, a.posicion, a.autoocultar, &a.id));
+        assert_eq!(t.del_tema(true), t, "ponerlo dos veces es lo mismo");
+    }
 
     #[test]
     fn lo_de_serie_y_sus_medidas() {

@@ -70,7 +70,7 @@ const CONOCIDOS: &[Conocido] = &[
     Conocido { nombre: "language", fichero: "Sys/locale", clave: prefs::CLAVE_IDIOMAS, explica: crate::opciones::tr(164, "the languages, in order (english, español)"), clase: Clase::Idiomas },
     Conocido { nombre: "country", fichero: "Sys/locale", clave: prefs::CLAVE_PAIS, explica: crate::opciones::tr(165, "the country: dates, numbers and money"), clase: Clase::Pais },
     Conocido { nombre: "theme", fichero: "Desktop/appearance", clave: "mode", explica: crate::opciones::tr(166, "light or dark"), clase: Clase::Uno(&["light", "dark"]) },
-    Conocido { nombre: "accent", fichero: "Desktop/appearance", clave: "accent", explica: crate::opciones::tr(167, "the color: violet, blue, green, orange, mono, sapphire, terminal or wallpaper"), clase: Clase::Acento },
+    Conocido { nombre: "accent", fichero: "Desktop/appearance", clave: "accent", explica: crate::opciones::tr(167, "the color: violet, blue, green, orange, mono, sapphire, amber, terminal or wallpaper"), clase: Clase::Acento },
     // S10: dónde van los menús de los programas (`docs/bitacoras/menus.md`); lo aplica el centro en marcha.
     Conocido { nombre: "menus", fichero: "Desktop/menus", clave: "place", explica: crate::opciones::tr(168, "where menus go: window (in each window) or bar (at the top, like the Amiga)"), clase: Clase::Uno(&["window", "bar"]) },
     // El cursor de Ajustes > Apariencia (PR #166): las mismas claves y valores que escribe el centro de control.
@@ -92,7 +92,7 @@ const MAX_TEMA_CURSOR: usize = 48;
 const CAJONES_ICONOS: [&str; 2] = ["Home:Icons", "SYS:Icons"];
 
 /// Lo que lleva encima un `Desktop/appearance` nuevo (lo mismo que escribe el centro de control).
-const CABECERA_TEMA: &str = "The theme (Settings > Appearance; the commands `Setting theme` and `Setting accent`). This file rules.\nmode: light or dark. accent: violet, blue, green, orange, mono, sapphire, terminal or wallpaper (the palette of the desktop wallpaper).\nseed and schemes: the wallpaper colors, worked out by the control center; they can be deleted.\ncursor: amiga (no line), theme or installed (with cursor-theme, its drawer in Icons/). cursor-size: normal (no line), large or huge.";
+const CABECERA_TEMA: &str = "The theme (Settings > Appearance; the commands `Setting theme` and `Setting accent`). This file rules.\nmode: light or dark. accent: violet, blue, green, orange, mono, sapphire, amber, terminal or wallpaper (the palette of the desktop wallpaper).\nseed and schemes: the wallpaper colors, worked out by the control center; they can be deleted.\ncursor: amiga (no line), theme or installed (with cursor-theme, its drawer in Icons/). cursor-size: normal (no line), large or huge.";
 
 /// Lo que lleva encima un `Desktop/menus` nuevo (lo mismo que escribe el centro de control).
 const CABECERA_MENUS: &str = "Where the menus of the programs go (Settings > Desktop; the command `Setting menus`). This file rules.\nplace: window (a row in each window) or bar (those of the active program in the top bar, as on the Amiga).";
@@ -208,7 +208,7 @@ fn comprobar(o: &mut Orden, c: &Conocido, valor: &str) -> Result<String, String>
         }
         Clase::Acento => {
             // Los nombres de `Desktop/appearance` (S53), los mismos que escribe el centro de control.
-            const ACENTOS: [&str; 8] = ["violet", "blue", "green", "orange", "mono", "sapphire", "terminal", "wallpaper"];
+            const ACENTOS: [&str; 9] = ["violet", "blue", "green", "orange", "mono", "sapphire", "amber", "terminal", "wallpaper"];
             let v = valor.trim();
             ACENTOS
                 .iter()

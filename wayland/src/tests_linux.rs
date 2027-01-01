@@ -633,6 +633,70 @@ fn confirmar(escena: &mut Escena<Mem>, con: &mut Conexion, c: Cliente, ev: &[(Cl
     }
 }
 
+/// S50: el marco entero de Zafiro: cerrar a la izquierda, agrandar y al fondo a la derecha, una línea a los lados y un pie
+/// del que se tira. Ponerlo con ventanas abiertas no cambia lo de dentro: solo sube con la barra, que es más baja.
+#[test]
+fn el_marco_de_zafiro() {
+    use decoracion::Zona;
+    let mut escena = escena_800();
+    let (mut c1, mut c2) = (Conexion::new(), Conexion::new());
+    abrir(&mut escena, &mut c1, 1, 200, 100, Some(2));
+    let antes = decoracion::ventana_de(&escena.clientes[&1], 7).unwrap();
+    escena.cambiar_marcos_para_pruebas(decoracion::TEMA_ZAFIRO);
+    let v = decoracion::ventana_de(&escena.clientes[&1], 7).unwrap();
+    assert_eq!((v.y, v.h, v.x, v.w), (antes.y, antes.h, antes.x - 1, antes.w + 2), "empieza donde empezaba y mide lo mismo de alto");
+    let m = decoracion::medidas();
+    assert_eq!(sitio(&escena, 1), (40, 40 + m.alto));
+    let [pie, izq, der] = decoracion::resto_de(&escena.clientes[&1], 7);
+    assert_eq!(pie, Rect { x: 39, y: 40 + m.alto + 100, w: 202, h: m.pie });
+    assert_eq!((izq, der), (Rect { x: 39, y: 40 + m.alto, w: 1, h: 100 }, Rect { x: 240, y: 40 + m.alto, w: 1, h: 100 }));
+    // Otra, ya con el tema puesto: en cascada, con su marco dentro de lo que queda.
+    abrir(&mut escena, &mut c2, 2, 200, 100, Some(2));
+    let v2 = decoracion::ventana_de(&escena.clientes[&2], 7).unwrap();
+    assert!(v2.x >= 0 && v2.y >= 0 && sitio(&escena, 2) == (v2.x + 1, v2.y + m.alto), "{v2:?}");
+    // Se pinta: nada del fondo en el pie ni en los lados.
+    let mut pantalla = vec![0u32; 800 * 600];
+    escena.componer(&mut pantalla, 800, 600, 800, 0, &mut |_, _, _| {});
+    let en = |x: i32, y: i32| pantalla[(y * 800 + x) as usize] & 0xff_ffff;
+    for (x, y) in [(pie.x + 20, pie.y + 3), (izq.x, izq.y + 50), (v2.x + v2.w - 1, v2.y + 60), (v2.x + 100, v2.y + v2.h - 2)] {
+        assert_ne!(en(x, y), 0x20_4060, "({x}, {y})");
+    }
+    // Los botones.
+    let g = m.gadget;
+    for (x, z) in [(0, Zona::Cerrar), (g - 1, Zona::Cerrar), (g, Zona::Barra), (202 - 2 * g, Zona::Maximizar), (202 - g, Zona::AlFondo), (201, Zona::AlFondo)] {
+        assert_eq!(decoracion::zona(202, x, 1), z, "{x}");
+    }
+    // Al fondo: la segunda, detrás de la primera, que se lleva el teclado.
+    assert_eq!(escena.orden.last(), Some(&(2, 7)));
+    ir(&mut escena, v2.x + v2.w - 5, v2.y + 5);
+    escena.raton(0, 0, 1);
+    escena.raton(0, 0, 0);
+    assert_eq!((escena.orden.first(), escena.teclado), (Some(&(2, 7)), Some((1, 7))));
+    // El pie: por él se cambia el alto y, en la esquina, también el ancho. No deja pasar el ratón a lo de debajo.
+    assert_eq!(escena.borde_bajo_para_pruebas(pie.x + 100, pie.y + 2).unwrap(), ((1, 7), 2));
+    assert_eq!(escena.borde_bajo_para_pruebas(pie.x + 3, pie.y + 2).unwrap(), ((1, 7), 6));
+    assert_eq!(escena.borde_bajo_para_pruebas(pie.x + pie.w - 3, pie.y + 2).unwrap(), ((1, 7), 10));
+    ir(&mut escena, pie.x + pie.w - 3, pie.y + 2);
+    escena.raton(0, 0, 1);
+    assert!(escena.arrastrando());
+    escena.raton(0, 0, 0);
+    // Agrandar: lo de dentro, sin el marco.
+    let b = decoracion::barra_de(&escena.clientes[&1], 7).unwrap();
+    ir(&mut escena, b.x + b.w - g - 5, b.y + 5);
+    let ev = escena.raton(0, 0, 1);
+    escena.raton(0, 0, 0);
+    let ev = repartir(&mut escena, &mut [(1, &mut c1), (2, &mut c2)], ev);
+    let conf = ev.iter().rev().find(|x| x.0 == 1 && x.1 == 10 && x.2 == xdg_toplevel::ev::CONFIGURE && u32_en(&x.3, 0) > 0).unwrap();
+    assert_eq!((u32_en(&conf.3, 0), u32_en(&conf.3, 1)), (798, (600 - m.alto - m.pie) as u32));
+    assert_eq!(sitio(&escena, 1), (1, m.alto));
+    // Cerrar, a la izquierda.
+    ir(&mut escena, 5, 5);
+    let ev = escena.raton(0, 0, 1);
+    escena.raton(0, 0, 0);
+    let ev = repartir(&mut escena, &mut [(1, &mut c1), (2, &mut c2)], ev);
+    assert!(ev.iter().any(|x| x.0 == 1 && x.1 == 10 && x.2 == xdg_toplevel::ev::CLOSE), "{ev:?}");
+}
+
 #[test]
 fn maximizar_y_redimensionar_con_la_barra() {
     let mut escena = escena_800();

@@ -265,6 +265,10 @@ struct Estado {
     medio: Fuente,
     /// La letra de los iconos sin imagen y de la insignia (se pinta con el estado prestado).
     letra: core::cell::RefCell<Fuente>,
+    /// S50: la de los nombres de debajo de los iconos (un tema de relieves).
+    letra_rotulo: core::cell::RefCell<Fuente>,
+    /// S50: la colección de iconos, para los de ese tema.
+    iconos: core::cell::RefCell<kit::iconos::coleccion::Iconos>,
     /// El botón izquierdo pulsado sobre un elemento (dock, elemento): se abre al soltar, o se arrastra si es un fijado.
     pulsado: Option<(usize, usize)>,
     /// A2: los iconos de los programas de la caja Amiga (su `.info`), leídos una vez; `None` si no tiene.
@@ -880,10 +884,69 @@ fn atenuar(px: &mut [u32], a: u32) {
     }
 }
 
+/// S50: el cuerpo del dock con piel: su relieve, la línea de fuera y, echado, el asa rayada del principio.
+fn fondo_con_piel(l: &mut Lienzo, p: &kit::piel::Piel, r: Rect, aj: &ajustes::Dock) {
+    l.redondeado(r, aj.radio, p.linea);
+    l.degradado(r.dentro(1), [aj.radio - 1; 4], p.dock);
+    l.recortar(Rect::new(r.x + 1, r.y + 1, r.w - 2, 1));
+    l.redondeado(r.dentro(1), aj.radio - 1, p.dock_luz);
+    l.soltar_recorte();
+    if aj.asa > 0 {
+        let asa = Rect::new(r.x + 4, r.y + 5, aj.asa - 8, r.h - 10);
+        for y in (0..asa.h).step_by(4) {
+            l.rellenar(Rect::new(asa.x, asa.y + y, asa.w, 1), p.borde_hueco);
+            l.rellenar(Rect::new(asa.x, asa.y + y + 1, asa.w, 1), p.dock_luz);
+        }
+    }
+}
+
+/// S50: la casilla de un programa (`celda`, su icono): de un lado a otro del dock, en azul si está abierto, teñida con el
+/// ratón encima, y la raya que la separa de la de antes (en un tema de formas suaves, una placa redonda y sin rayas).
+fn casilla_con_piel(l: &mut Lienzo, p: &kit::piel::Piel, cuerpo: Rect, celda: Rect, aj: &ajustes::Dock, it: &Elemento, encima: bool) {
+    let medio = aj.separacion / 2;
+    let c = if aj.posicion.vertical() {
+        Rect::new(cuerpo.x + 1, celda.y - medio, cuerpo.w - 2, celda.h + aj.separacion)
+    } else {
+        Rect::new(celda.x - medio, cuerpo.y + 1, celda.w + aj.separacion, cuerpo.h - 2)
+    }
+    .cruce(cuerpo.dentro(1));
+    let abierto = it.con_indicador();
+    if p.suave {
+        // Una placa redonda, más clara, suelta dentro del dock.
+        let c = c.dentro(3);
+        if abierto {
+            l.degradado(c, [8; 4], p.dock_abierto);
+        }
+        if encima {
+            l.redondeado(c, 8, con_opacidad(p.seleccion, 70));
+        }
+        return;
+    }
+    // Las esquinas de la última (y, sin asa, las de la primera), las del dock.
+    let (izq, der) = (c.x <= cuerpo.x + 1, c.x + c.w >= cuerpo.x + cuerpo.w - 1);
+    let (arriba, abajo) = (c.y <= cuerpo.y + 1, c.y + c.h >= cuerpo.y + cuerpo.h - 1);
+    let r = aj.radio - 1;
+    let radios = [(izq && arriba), (der && arriba), (izq && abajo), (der && abajo)].map(|si| if si { r } else { 0 });
+    if abierto {
+        l.degradado(c, radios, p.dock_abierto);
+    }
+    if encima {
+        l.redondeado_esquinas(c, radios, con_opacidad(p.seleccion, 36));
+    }
+    if aj.posicion.vertical() {
+        l.rellenar(Rect::new(c.x, c.y, c.w, 1), p.raya);
+        l.rellenar(Rect::new(c.x, c.y + 1, c.w, 1), p.dock_luz);
+    } else {
+        l.rellenar(Rect::new(c.x, c.y, 1, c.h), p.raya);
+        l.rellenar(Rect::new(c.x + 1, c.y, 1, c.h), p.dock_luz);
+    }
+}
+
 fn pintar_dock(px: &mut [u32], w: i32, h: i32, e: &Estado, m: &Muelle, ahora: u64) {
     px.fill(0);
     let aj = &e.aj;
-    let t = &e.tema;
+    // S50: un tema puede llevarlo siempre en oscuro.
+    let t = &e.tema.de_barra();
     let mut l = Lienzo::new(px, w, h, w as usize);
     let (sx, sy) = dock_modelo::sentido_escondido(aj.posicion);
     let d = m.vista.desliz.entero();
@@ -909,7 +972,11 @@ fn pintar_dock(px: &mut [u32], w: i32, h: i32, e: &Estado, m: &Muelle, ahora: u6
         let c0 = m.disp.cuerpo;
         let c0 = if vertical { Caja { y: c0.y + (c0.h - largo_cuerpo) / 2, h: largo_cuerpo, ..c0 } } else { Caja { x: c0.x + (c0.w - largo_cuerpo) / 2, w: largo_cuerpo, ..c0 } };
         let cuerpo = mover(c0, 0, 0);
-        l.redondeado(caja_a_rect(cuerpo), aj.radio, con_opacidad(t.superficie, aj.opacidad * 255 / 100));
+        if let Some(p) = t.piel {
+            fondo_con_piel(&mut l, p, caja_a_rect(cuerpo), aj);
+        } else {
+            l.redondeado(caja_a_rect(cuerpo), aj.radio, con_opacidad(t.superficie, aj.opacidad * 255 / 100));
+        }
         if aj.borde {
             let papel = match aj.color_borde {
                 ajustes::PapelBorde::Primario => t.primario,
@@ -940,6 +1007,23 @@ fn pintar_dock(px: &mut [u32], w: i32, h: i32, e: &Estado, m: &Muelle, ahora: u6
         let (lx, ly) = if vertical { (0, largo) } else { (largo, 0) };
         let celda = Caja { x: celda.x + lx, y: celda.y + ly, ..celda };
         let escala = escalas.get(k).copied().unwrap_or(1000);
+        // S50: con piel, su casilla (en azul si está abierto) y, debajo del icono, su nombre.
+        if let Some(p) = t.piel {
+            let cuerpo = caja_a_rect(mover(m.disp.cuerpo, 0, 0));
+            let nombre = match it.tipo {
+                Tipo::Lanzador => tr(1, "Programs").to_string(),
+                Tipo::Separador | Tipo::Desbordado => String::new(),
+                _ => dock_modelo::nombre_visible(&it.programa).to_string(),
+            };
+            casilla_con_piel(&mut l, p, cuerpo, caja_a_rect(mover(celda, 0, 0)), aj, it, m.encima == Some(k));
+            if aj.rotulos > 0 && !nombre.is_empty() {
+                let c = mover(celda, 0, 0);
+                e.rotulo(&mut l, Rect::new(c.x - aj.separacion / 2 + 4, c.y + c.h + 1, c.w + aj.separacion - 8, aj.rotulos), &nombre, t.sobre_superficie);
+            }
+            if it.tipo == Tipo::Separador {
+                continue;
+            }
+        }
         // Lo que sube (saltito, rebote) y lo que crece (lupa), sin salirse de la capa: lo que se saliera no se vería.
         let traves = if vertical { m.disp.capa.ancho } else { m.disp.capa.alto };
         let desde_borde = if vertical { if sx > 0 { m.disp.capa.ancho - celda.x - celda.w } else { celda.x } } else if sy > 0 { m.disp.capa.alto - celda.y - celda.h } else { celda.y };
@@ -1004,6 +1088,11 @@ fn pintar_dock(px: &mut [u32], w: i32, h: i32, e: &Estado, m: &Muelle, ahora: u6
                                 }
                             }
                         }
+                        // S50: en un tema de relieves, el objeto de su tipo de aplicación.
+                        _ if t.piel.is_some() => {
+                            let nombre = kit::iconos::coleccion::de_programa(&it.programa);
+                            e.iconos.borrow_mut().pintar_nombre(&mut l, r.x, r.y, lado, nombre, &t);
+                        }
                         _ => {
                             // Sin icono, como DMS: un cuadrado redondeado con la inicial en el primario.
                             l.redondeado(r, radio_icono, t.contenedor_alto());
@@ -1065,6 +1154,19 @@ impl Estado {
     fn medio_dibujar(&self, l: &mut Lienzo, x: i32, base: i32, t: &str, color: Color) {
         self.letra.borrow_mut().dibujar(l, x, base, t, 12, color);
     }
+    /// S50: el nombre de debajo de un icono, centrado en `r`; si no cabe, con "…".
+    fn rotulo(&self, l: &mut Lienzo, r: Rect, t: &str, color: Color) {
+        let mut f = self.letra_rotulo.borrow_mut();
+        let mut texto: String = t.chars().take(64).collect();
+        if f.medir(&texto, 12).ancho > r.w {
+            while !texto.is_empty() && f.medir(&alloc::format!("{texto}…"), 12).ancho > r.w {
+                texto.pop();
+            }
+            texto.push('…');
+        }
+        let m = f.medir(&texto, 12);
+        f.dibujar(l, r.x + (r.w - m.ancho) / 2, r.y + (r.h + m.sube - m.baja) / 2, &texto, 12, color);
+    }
     fn letra(&self, l: &mut Lienzo, r: Rect, t: &str, tam: u32, color: Color) {
         let mut f = self.letra.borrow_mut();
         let m = f.medir(t, tam);
@@ -1124,21 +1226,36 @@ fn pintar_osd(px: &mut [u32], w: i32, h: i32, que: &Que, aj: &ajustes::Osd, t: &
 /// y la fila bajo el ratón con la capa de estado; "Cerrar" en el color del error al pasar por encima.
 fn pintar_menu(px: &mut [u32], m: &Menu, aj: &ajustes::Dock, t: &Tema, fuente: &mut Fuente) {
     px.fill(0);
+    // S50: con piel, un menú como los de las ventanas.
+    let t = &t.de_barra();
     let (w, h) = m.tam;
     let mut l = Lienzo::new(px, w, h, w as usize);
-    l.redondeado(Rect::new(0, 0, w, h), aj.radio, t.contenedor());
+    match t.piel {
+        Some(p) => p.menu(&mut l, Rect::new(0, 0, w, h)),
+        None => l.redondeado(Rect::new(0, 0, w, h), aj.radio, t.contenedor()),
+    }
     for (k, o) in m.opciones.iter().enumerate() {
         let f = caja_a_rect(m.filas[k]);
         if *o == Opcion::Raya {
-            l.rellenar(f, t.variante_contorno);
+            match t.piel {
+                Some(p) => p.raya_menu(&mut l, f),
+                None => l.rellenar(f, t.variante_contorno),
+            }
             continue;
         }
         let cerrar = matches!(o, Opcion::CerrarVentana | Opcion::CerrarTodas);
         let encima = m.encima == Some(k);
-        if encima {
-            l.redondeado(f, 12 * 38 / 50, if cerrar { con_opacidad(t.error, 31) } else { con_opacidad(t.sobre_superficie, 20) });
-        }
-        let tinta = if cerrar && encima { t.error } else { t.sobre_superficie };
+        let tinta = match (encima, t.piel) {
+            (true, Some(p)) => {
+                p.elegido(&mut l, f, false);
+                p.sobre_seleccion
+            }
+            (true, None) => {
+                l.redondeado(f, 12 * 38 / 50, if cerrar { con_opacidad(t.error, 31) } else { con_opacidad(t.sobre_superficie, 20) });
+                if cerrar { t.error } else { t.sobre_superficie }
+            }
+            _ => t.sobre_superficie,
+        };
         let ix = f.x + dock_modelo::ESPACIO_S;
         let cy = f.y + f.h / 2;
         match o {
@@ -1965,6 +2082,8 @@ fn principal() -> u64 {
         fuente: Fuente::regular(),
         medio: Fuente::medium(),
         letra: core::cell::RefCell::new(Fuente::medium()),
+        letra_rotulo: core::cell::RefCell::new(Fuente::regular()),
+        iconos: Default::default(),
         pulsado: None,
         iconos_amiga: core::cell::RefCell::new(alloc::collections::BTreeMap::new()),
     };
@@ -2145,7 +2264,8 @@ fn principal() -> u64 {
                 for d in &dicho {
                     println!("  [dock] {}", d);
                 }
-                let barras = leer_barras();
+                let forma = est.tema.piel.map(|p| p.suave);
+                let (aj, barras) = (aj.del_tema(forma), leer_barras().del_tema(forma.is_some()));
                 if barras != est.barras && aj == est.aj && osd_aj == est.osd_aj {
                     // Solo las barras: el dock va a lo que dejan ahora.
                     est.barras = barras;
@@ -2170,7 +2290,17 @@ fn principal() -> u64 {
                 kit::tema::recordar_evento_esquema(&cuerpo);
             }
             (TEMA, dashos_tema_v1::ev::TEMA) => {
+                let antes = est.tema.piel.map(|p| p.suave);
                 est.tema = Tema::del_sistema(palabra(0) | 0xff00_0000, palabra(1) != 0);
+                // S50: un tema de relieves también manda en la forma del dock (y de la barra, que le deja el sitio).
+                let forma = est.tema.piel.map(|p| p.suave);
+                if forma != antes {
+                    est.aj = leer_ajustes().0.del_tema(forma);
+                    est.barras = leer_barras().del_tema(forma.is_some());
+                    est.cerrar_menu(&mut c);
+                    est.cerrar_burbuja(&mut c);
+                    est.rehacer(&mut c);
+                }
                 for i in 0..est.muelles.len() {
                     est.pintar(&mut c, i, false);
                 }

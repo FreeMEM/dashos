@@ -203,7 +203,12 @@ fn a_la_derecha(f: &mut Fuente, l: &mut Lienzo, x_der: i32, base: i32, t: &str, 
 }
 
 /// Una barra de uso: la pista y lo lleno (décimas).
-fn barra(l: &mut Lienzo, r: Rect, d: u32, pista: Color, lleno: Color) {
+fn barra(l: &mut Lienzo, r: Rect, d: u32, pista: Color, lleno: Color, t: &Tema) {
+    if let Some(p) = t.piel {
+        let r = Rect::new(r.x, r.y - 1, r.w, r.h + 2);
+        p.medida(l, r, d.min(1000) as i32, (lleno == t.error).then_some(lleno));
+        return;
+    }
     l.redondeado(r, r.h / 2, pista);
     let w = (r.w as i64 * d.min(1000) as i64 / 1000) as i32;
     if w > 0 {
@@ -212,7 +217,17 @@ fn barra(l: &mut Lienzo, r: Rect, d: u32, pista: Color, lleno: Color) {
 }
 
 /// Una gráfica de las últimas medidas (décimas de 0 a 1000): el área en el color al 16 % y la línea encima.
-fn grafica(l: &mut Lienzo, r: Rect, v: &[u32], color: Color, rejilla: Color) {
+/// Con un tema de relieves (S50), en una pantalla oscura, con sus colores (`cual`: el de la línea).
+fn grafica(l: &mut Lienzo, r: Rect, v: &[u32], cual: usize, color: Color, rejilla: Color, t: &Tema) {
+    let (r, color, rejilla) = match t.piel {
+        Some(p) => {
+            if rejilla != 0 {
+                p.pantalla(l, r);
+            }
+            (r.dentro(2), p.lineas[cual], if rejilla == 0 { 0 } else { p.rejilla })
+        }
+        None => (r, color, rejilla),
+    };
     for k in 1..4 {
         l.rellenar(Rect::new(r.x, r.y + r.h * k / 4, r.w, 1), rejilla);
     }
@@ -265,7 +280,11 @@ pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos,
     let mut l = Lienzo::new(&mut px[..(w * h) as usize], w, h, w as usize);
     l.borrar(Rect::new(0, 0, w, h), 0);
     // La tarjeta: el contenedor bajo del tema, translúcido (se intuye el fondo), con las esquinas de los diálogos.
-    l.redondeado(Rect::new(0, 0, w, h), 20, con_opacidad(t.contenedor_bajo(), 222));
+    // S50: en un tema de relieves, una placa.
+    match t.piel {
+        Some(p) => p.panel(&mut l, Rect::new(0, 0, w, h), t.superficie),
+        None => l.redondeado(Rect::new(0, 0, w, h), 20, con_opacidad(t.contenedor_bajo(), 222)),
+    }
     let (x0, x1) = (md.pad, w - md.pad);
     let ancho = x1 - x0;
     let texto = t.sobre_superficie;
@@ -306,13 +325,13 @@ pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos,
             }
             let uso = d.m.uso_nucleo[n].unwrap_or(0);
             le.r.dibujar(&mut l, x0, y + 14, &trf(6, "Core {}", &[&(n + 1)]), 12, suave);
-            barra(&mut l, Rect::new(x0 + etiqueta, y + 6, ancho - etiqueta - 52, 8), uso, pista, t.primario);
+            barra(&mut l, Rect::new(x0 + etiqueta, y + 6, ancho - etiqueta - 52, 8), uso, pista, t.primario, t);
             a_la_derecha(&mut le.r, &mut l, x1, y + 14, &alloc::format!("{} %", (uso + 5) / 10), 12, texto);
             y += ALTO_FILA_NUCLEO;
         }
         if aj.graficas {
             y += 6;
-            grafica(&mut l, Rect::new(x0, y, ancho, ALTO_GRAFICA), &d.m.total.v, t.primario, rejilla);
+            grafica(&mut l, Rect::new(x0, y, ancho, ALTO_GRAFICA), &d.m.total.v, 0, t.primario, rejilla, t);
             y += ALTO_GRAFICA;
         }
         y += HUECO_BLOQUE;
@@ -321,11 +340,11 @@ pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos,
         let (usada, total) = d.m.memoria.unwrap_or((0, 0));
         cabecera(&mut l, le, y, tr(7, "Memory"), &if total > 0 { trf(8, "{} of {}", &[&monitor::bytes(usada), &monitor::bytes(total)]) } else { String::new() });
         y += ALTO_CAB;
-        barra(&mut l, Rect::new(x0, y + 2, ancho, 8), d.m.memoria_hist.ultimo().unwrap_or(0), pista, t.primario);
+        barra(&mut l, Rect::new(x0, y + 2, ancho, 8), d.m.memoria_hist.ultimo().unwrap_or(0), pista, t.primario, t);
         y += 12;
         if aj.graficas {
             y += 6;
-            grafica(&mut l, Rect::new(x0, y, ancho, ALTO_GRAFICA), &d.m.memoria_hist.v, t.secundario, rejilla);
+            grafica(&mut l, Rect::new(x0, y, ancho, ALTO_GRAFICA), &d.m.memoria_hist.v, 1, t.secundario, rejilla, t);
             y += ALTO_GRAFICA;
         }
         y += HUECO_BLOQUE;
@@ -355,7 +374,7 @@ pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos,
             le.r.dibujar(&mut l, x0, y + 13, if nombre == DISCO_SISTEMA { tr(13, "System disk") } else { nombre }, 13, texto);
             a_la_derecha(&mut le.r, &mut l, x1, y + 13, &trf(8, "{} of {}", &[&monitor::bytes(usado), &monitor::bytes(*tam)]), 12, suave);
             let d10 = if *tam > 0 { (usado as u128 * 1000 / *tam as u128) as u32 } else { 0 };
-            barra(&mut l, Rect::new(x0, y + 20, ancho, 6), d10, pista, if d10 > 900 { t.error } else { t.primario });
+            barra(&mut l, Rect::new(x0, y + 20, ancho, 6), d10, pista, if d10 > 900 { t.error } else { t.primario }, t);
             y += 30;
         }
         y += HUECO_BLOQUE;
@@ -376,8 +395,8 @@ pub fn pintar(px: &mut [u32], w: i32, h: i32, t: &Tema, aj: &Ajustes, d: &Datos,
             let entra: Vec<u32> = d.m.red_hist.iter().map(|x| (x.0 as u128 * 1000 / max as u128) as u32).collect();
             let sale: Vec<u32> = d.m.red_hist.iter().map(|x| (x.1 as u128 * 1000 / max as u128) as u32).collect();
             let r = Rect::new(x0, y, ancho, ALTO_GRAFICA);
-            grafica(&mut l, r, &entra, t.primario, rejilla);
-            grafica(&mut l, r, &sale, t.secundario, 0);
+            grafica(&mut l, r, &entra, 0, t.primario, rejilla, t);
+            grafica(&mut l, r, &sale, 1, t.secundario, 0, t);
         }
     }
 }

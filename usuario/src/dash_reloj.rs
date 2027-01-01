@@ -192,8 +192,7 @@ impl Dash {
             {
                 let mut l = Lienzo::new(&mut *px, ancho, alto, ancho as usize);
                 let tr = Rect::new(tarjeta.x, tarjeta.y + dy, tarjeta.w, tarjeta.h);
-                l.redondeado(tr, dm::RADIO_VENTANA, t.superficie);
-                l.borde(tr, dm::RADIO_VENTANA, 1, t.variante_contorno);
+                t.suelta(&mut l, tr, dm::RADIO_VENTANA, t.superficie, Some(t.variante_contorno));
                 pintar_pestanas(&mut l, Rect::new(RELLENO, tr.y + RELLENO, ancho - 2 * RELLENO, PESTANAS), t, le);
                 for (q, r) in cajas {
                     let r = Rect::new(r.x, r.y + dy, r.w, r.h);
@@ -234,7 +233,7 @@ impl Dash {
             }
             Tarjeta::Usuario => {
                 // Estrecha (menos de 192): solo el avatar, centrado.
-                l.redondeado(r, radio, t.contenedor());
+                t.tarjeta(l, r, [radio; 4], t.contenedor());
                 let lado = 56.min(r.h - 16);
                 let a = Rect::new(r.x + (r.w - lado) / 2, r.y + (r.h - lado) / 2, lado, lado);
                 l.redondeado(a, lado / 2, t.contenedor_primario);
@@ -245,7 +244,7 @@ impl Dash {
             }
             Tarjeta::Sistema => {
                 // `SystemMonitorCard` ancha: una fila por medida con su barra de 12 (al 10 % del texto) y su valor.
-                l.redondeado(r, radio, t.contenedor());
+                t.tarjeta(l, r, [radio; 4], t.contenedor());
                 let filas = [("CPU", self.uso.0, 600, 800), (crate::tr(55, "Memory"), self.uso.1, 750, 900)];
                 let alto_fila = (r.h - 2 * dm::S) / 2;
                 for (k, (nombre, valor, aviso, error)) in filas.into_iter().enumerate() {
@@ -254,8 +253,14 @@ impl Dash {
                     let texto = valor.map_or(String::from("–"), |d| alloc::format!("{} %", (d + 5) / 10));
                     let ancho_valor = le.m.medir("100 %", dm::LETRA_MEDIANA).ancho;
                     let barra = Rect::new(r.x + 90, y + (alto_fila - 12) / 2, r.w - 90 - dm::M - ancho_valor - dm::M, 12);
-                    l.redondeado(barra, 6, con_opacidad(t.sobre_superficie, 26));
-                    if let Some(d) = valor {
+                    if let Some(p) = t.piel {
+                        let d = valor.unwrap_or(0);
+                        let color = if d > error { Some(t.error) } else if d > aviso { Some(p.lineas[1]) } else { None };
+                        p.medida(l, barra, d as i32, color);
+                    } else {
+                        l.redondeado(barra, 6, con_opacidad(t.sobre_superficie, 26));
+                    }
+                    if let (Some(d), None) = (valor, t.piel) {
                         let color = if d > error { t.error } else if d > aviso { t.contenedor_terciario } else { t.primario };
                         let w = (barra.w * d.min(1000) as i32 / 1000).max(12);
                         l.redondeado(Rect::new(barra.x, barra.y, w, 12), 6, color);
@@ -266,7 +271,7 @@ impl Dash {
             }
             Tarjeta::Avisos => {
                 // Los actuales (la de DMS enseña su centro): una fila por aviso; sin ninguno, "Estás al día".
-                l.redondeado(r, radio, t.contenedor());
+                t.tarjeta(l, r, [radio; 4], t.contenedor());
                 zonas.push((r, Zona::Avisos));
                 let titulo = crate::trf(67, "Notifications · {}", &[&self.avisos.len()]);
                 le.m.dibujar(l, r.x + dm::M, r.y + dm::M + 14, &titulo, dm::LETRA_MEDIANA, t.sobre_superficie);
@@ -303,7 +308,7 @@ impl Dash {
     /// `CalendarOverviewCard` con `DMonthGrid`: cabecera de 32 (anterior, "noviembre 2026", hoy y siguiente), los días
     /// de la semana en 20 y las 42 casillas a 4 una de otra.
     fn pintar_calendario(&self, l: &mut Lienzo, r: Rect, t: &Tema, le: &mut Letras, zonas: &mut Vec<(Rect, Zona)>) {
-        l.redondeado(r, dm::radio(12), t.contenedor());
+        t.tarjeta(l, r, [dm::radio(12); 4], t.contenedor());
         let pad = dm::S;
         let dentro = Rect::new(r.x + pad, r.y + pad, r.w - 2 * pad, r.h - 2 * pad);
         let cabeza = Rect::new(dentro.x, dentro.y, dentro.w, 32);
@@ -345,7 +350,14 @@ impl Dash {
             } else {
                 (con_opacidad(t.contenedor_alto(), 26), apagado(t.sobre_superficie))
             };
-            l.redondeado(celda, radio, fondo);
+            match t.piel {
+                // S50: con piel, los días del mes, botones; el elegido, en azul.
+                Some(_) if elegido || *del_mes => {
+                    t.placa(l, celda, radio, (fondo, tinta), elegido, false);
+                }
+                Some(_) => {}
+                None => l.redondeado(celda, radio, fondo),
+            }
             if es_hoy && !elegido {
                 l.borde(celda, radio, 2, t.primario);
             }
@@ -429,7 +441,7 @@ fn pintar_pestanas(l: &mut Lienzo, r: Rect, t: &Tema, le: &mut Letras) {
     }
     let texto = crate::tr(68, "Overview");
     let w = le.m.medir(texto, dm::LETRA_PEQUENA).ancho;
-    le.m.dibujar(l, cx - w / 2, ind.y + 32 + 4 + 12, texto, dm::LETRA_PEQUENA, t.secundario);
+    le.m.dibujar(l, cx - w / 2, ind.y + 32 + 4 + 12, texto, dm::LETRA_PEQUENA, t.piel.map_or(t.secundario, |p| p.acento));
 }
 
 /// Un trazo de `a` a `b` en píxeles, de `grosor` píxeles (el del kit va en octavos de píxel).

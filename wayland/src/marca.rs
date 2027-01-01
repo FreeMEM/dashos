@@ -140,6 +140,7 @@ pub fn caja_de(c: &DeCliente, raiz: u32) -> Option<Rect> {
         _ => rects_arbol(c, raiz),
     };
     rects.extend(decoracion::barra_de(c, raiz));
+    rects.extend(decoracion::resto_de(c, raiz));
     let mut it = rects.into_iter().filter(|r| r.w > 0 && r.h > 0);
     let primero = it.next()?;
     Some(it.fold(primero, |a, r| {

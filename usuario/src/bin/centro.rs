@@ -267,11 +267,38 @@ const TEMA_OBJ: u32 = 43;
 const DECO_MGR: u32 = 46;
 const DECO: u32 = 47;
 /// Los colores de acento que se ofrecen (el primero, el violeta de referencia de Material 3).
-// Los acentos y, detrás, el monocromo (dms-barra: el `scheme-monochrome` de matugen que usa DMS en shiva) y los dos
-// temas fijos de S50: Zafiro (AmigaOS 4 y MorphOS) y Terminal (la web freemem.space), que pidió el usuario.
-const COLORES: &[(&str, u32)] = &[kit::tema::ACENTOS[0], kit::tema::ACENTOS[1], kit::tema::ACENTOS[2], kit::tema::ACENTOS[3], ("Monocromo", kit::tema::MONOCROMO), ("Zafiro", kit::tema::ZAFIRO), ("Terminal", kit::tema::TERMINAL)];
+// Los acentos y, detrás, el monocromo (dms-barra: el `scheme-monochrome` de matugen que usa DMS en shiva) y los
+// temas fijos de S50: Zafiro (al estilo de AmigaOS 4), Terminal (la web freemem.space) y Ámbar (al de MorphOS), que pidió
+// el usuario.
+const COLORES: &[(&str, u32)] = &[kit::tema::ACENTOS[0], kit::tema::ACENTOS[1], kit::tema::ACENTOS[2], kit::tema::ACENTOS[3], ("Monocromo", kit::tema::MONOCROMO), ("Zafiro", kit::tema::ZAFIRO), ("Terminal", kit::tema::TERMINAL), ("Ámbar", kit::tema::AMBAR)];
 /// S53: cómo se llama cada uno de `COLORES` en `Desktop/appearance` (`accent`).
-const ID_COLORES: [&str; COLORES.len()] = ["violet", "blue", "green", "orange", "mono", "sapphire", "terminal"];
+const ID_COLORES: [&str; COLORES.len()] = ["violet", "blue", "green", "orange", "mono", "sapphire", "terminal", "amber"];
+/// S50: los temas enteros, en tarjetas (Ajustes > Apariencia > Tema): su color y si son oscuros. Los dos
+/// primeros son DashOS, claro y oscuro, con el acento que se elija debajo; los demás traen sus colores y su fondo, y se
+/// pueden poner también en el otro modo.
+const TEMAS: [(u32, bool); 5] =
+    [(kit::tema::ACENTOS[1].1, false), (kit::tema::ACENTOS[1].1, true), (kit::tema::ZAFIRO, false), (kit::tema::AMBAR, false), (kit::tema::TERMINAL, true)];
+/// Los colores de `COLORES` que son un acento (los que siguen son temas enteros, `TEMAS`).
+const ACENTOS_SUELTOS: usize = 5;
+/// El acento que se pone al volver a Claro u Oscuro desde un tema entero.
+const ACENTO_DE_VUELTA: usize = 1;
+
+fn nombre_tema(k: usize) -> &'static str {
+    match k {
+        0 => tr(1230, "Light"),
+        1 => tr(1231, "Dark"),
+        2 => tr(1232, "Sapphire"),
+        3 => tr(1234, "Amber"),
+        _ => tr(1233, "Terminal"),
+    }
+}
+
+/// La tarjeta del tema de una apariencia.
+fn tarjeta_de(ap: &Apariencia) -> usize {
+    let color = COLORES.get(ap.color).map_or(0, |c| c.1);
+    TEMAS.iter().skip(2).position(|t| t.0 == color).map_or(ap.oscuro as usize, |k| k + 2)
+}
+
 /// C3: el color "del fondo", tras los de la tabla.
 const DEL_FONDO: usize = COLORES.len();
 /// Las filas de Apariencia: los dos modos, los colores fijos, la paleta del fondo, (S26) el aspecto de los programas de
@@ -288,6 +315,8 @@ const FILA_TOPE_LINUX: usize = FILA_PALETA + 5;
 const FILA_CURSOR: usize = FILA_PALETA + 6;
 const FILA_CURSOR_TAMANO: usize = FILA_PALETA + 7;
 const FILAS_FIJAS: usize = FILA_PALETA + 8;
+/// S50: las tarjetas de los temas. No son filas de la lista (esos números son de sus fondos): van muy por encima.
+const FILA_TEMA: usize = 1 << 20;
 /// Los topes de memoria de la caja Amiga que da su fila, en MB.
 const MEMORIAS_AMIGA: [u32; 5] = [64, 128, 256, 512, 1024];
 /// Todo es una caja, tarea 2: el tope de la memoria del invitado de la caja Linux (0: automático, lo que da la regla de
@@ -908,7 +937,7 @@ fn hex6(t: &str) -> Option<u32> {
 /// calcularlos otra vez; se pueden borrar). La misma que escribe la orden `Ajuste`. Antes de entrar nadie no hay `ENV:`:
 /// vale la de fábrica (`SYS:Prefs/Env-Archive`, por `ENVARC:`) y lo que se elija queda en uso sin guardarse.
 const FICHERO_TEMA: &str = "Desktop/appearance";
-const CABECERA_TEMA: &str = "The theme (Settings > Appearance; the commands `Setting theme` and `Setting accent`). This file rules.\nmode: light or dark. accent: violet, blue, green, orange, mono, sapphire, terminal or wallpaper (the palette of the desktop wallpaper).\nseed and schemes: the wallpaper colors, worked out by the control center; they can be deleted.\ncursor: amiga (no line), theme or installed (with cursor-theme, its drawer in Icons/). cursor-size: normal (no line), large or huge.";
+const CABECERA_TEMA: &str = "The theme (Settings > Appearance; the commands `Setting theme` and `Setting accent`). This file rules.\nmode: light or dark. accent: violet, blue, green, orange, mono, sapphire, amber, terminal or wallpaper (the palette of the desktop wallpaper).\nseed and schemes: the wallpaper colors, worked out by the control center; they can be deleted.\ncursor: amiga (no line), theme or installed (with cursor-theme, its drawer in Icons/). cursor-size: normal (no line), large or huge.";
 
 /// El fichero de ajustes `fichero` de `ENV:` o, si no está, de `ENVARC:`. `Err` con el porqué ("no hay" si en ninguno).
 fn leer_ajuste(fichero: &str) -> Result<Vec<u8>, String> {
@@ -1457,6 +1486,7 @@ fn barra_al_dia(de_donde: &str) {
 fn tema_completo(color: u32) -> Option<(bool, &'static str)> {
     match color | 0xff00_0000 {
         c if c == kit::tema::ZAFIRO => Some((false, "zafiro.png")),
+        c if c == kit::tema::AMBAR => Some((false, "ambar.png")),
         c if c == kit::tema::TERMINAL => Some((true, "terminal.png")),
         _ => None,
     }
@@ -3734,7 +3764,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let ap_modo_t = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(tr(929, "Mode").into()))]);
     let ap_color_t = arbol.crear(Texto, &[(atr::TEXTO, Valor::Texto(tr(930, "Accent color").into()))]);
     let ap_modo = arbol.crear(Segmentado, &[(atr::OPCIONES, Valor::Texto(alloc::format!("{}|{}", tr(33, "Light mode"), tr(34, "Dark mode")))), (atr::VALOR, Valor::Int(0))]);
-    let ap_color = arbol.crear(Muestras, &[(atr::OPCIONES, Valor::Texto(COLORES.iter().map(|c| alloc::format!("{:06x}", c.1 & 0xff_ffff)).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0))]);
+    let ap_color = arbol.crear(Muestras, &[(atr::OPCIONES, Valor::Texto(COLORES[..ACENTOS_SUELTOS].iter().map(|c| alloc::format!("{:06x}", c.1 & 0xff_ffff)).collect::<Vec<_>>().join("|"))), (atr::VALOR, Valor::Int(0))]);
     let ap_fondo = arbol.crear(Interruptor, &[(atr::ETIQUETA, Valor::Texto(tr(36, "Wallpaper palette").into())), (atr::VALOR, Valor::Bool(false))]);
     // El cursor (2026-12-09): el estilo (Amiga, del tema o uno de los temas instalados) y el tamaño.
     let temas_cursor = temas_cursores();
@@ -3756,6 +3786,11 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     // con ellas al modo, a las muestras y a la lista) no cambian.
     // Su marca no empieza por "ap-": esas las toma Apariencia como filas.
     let ap_selector = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(1193, "Choose wallpaper…").into())), (atr::ESTILO, Valor::Int(1))]);
+    // S50: las tarjetas de los temas (creadas aquí por lo mismo que el selector: las cuentas de Tab).
+    let ap_tema = arbol.crear(kit::tarjetas::Tarjetas, &[
+        (atr::OPCIONES, Valor::Texto(TEMAS.iter().enumerate().map(|(k, t)| alloc::format!("{};{:06x};{}", nombre_tema(k), t.0 & 0xff_ffff, t.1 as u32)).collect::<Vec<_>>().join("|"))),
+        (atr::VALOR, Valor::Int(-1)),
+    ]);
     // S55: Centro de control: cambiar el ancho del mosaico elegido, añadir uno, las columnas y volver a lo de serie.
     let cc_ancho = arbol.crear(Boton, &[(atr::TEXTO, Valor::Texto(tr(1000, "Width").into())), (atr::ESTILO, Valor::Int(2))]);
     let cc_anadir = arbol.crear(Ciclo, &[(atr::OPCIONES, Valor::Texto(String::new())), (atr::VALOR, Valor::Int(0)), (atr::ETIQUETA, Valor::Texto(tr(1001, "Add to panel").into())), (atr::PESO, Valor::Int(0))]);
@@ -3790,7 +3825,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     arbol.notificar(cc_columnas, atr::VALOR, Cuando::Siempre, marca, atr::TEXTO, Que::Fijo(Valor::Texto("cc-columnas".into())));
     // Apariencia con controles de verdad (lo pidió el usuario el 2026-12-01): cada uno, al cambiar, deja su nombre en la
     // marca y el bucle hace lo de su fila (`ap-*`).
-    for (o, que) in [(ap_modo, "ap-modo"), (ap_color, "ap-color"), (ap_fondo, "ap-fondo"), (ap_cursor, "ap-cursor"), (ap_cursor_tam, "ap-cursor-tam"), (ap_cajas, "ap-cajas"), (ap_escala, "ap-escala"), (ap_memoria, "ap-memoria"), (ap_linux, "ap-linux")] {
+    for (o, que) in [(ap_modo, "ap-modo"), (ap_color, "ap-color"), (ap_tema, "ap-tema"), (ap_fondo, "ap-fondo"), (ap_cursor, "ap-cursor"), (ap_cursor_tam, "ap-cursor-tam"), (ap_cajas, "ap-cajas"), (ap_escala, "ap-escala"), (ap_memoria, "ap-memoria"), (ap_linux, "ap-linux")] {
         arbol.notificar(o, atr::VALOR, Cuando::Siempre, marca, atr::TEXTO, Que::Fijo(Valor::Texto(que.into())));
     }
     // Los controles de Apariencia, como están la apariencia y las cajas (solo lo que cambia; lo que dejen en la marca
@@ -3798,7 +3833,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
     let sincronizar = |i: &mut Interfaz, ap: &Apariencia, cajas: &Ajuste| {
         let valores = [
             (ap_modo, Valor::Int(ap.oscuro as i64)),
-            (ap_color, Valor::Int(if ap.color < COLORES.len() { ap.color as i64 } else { -1 })),
+            (ap_color, Valor::Int(if ap.color < ACENTOS_SUELTOS { ap.color as i64 } else { -1 })),
+            (ap_tema, Valor::Int(tarjeta_de(ap) as i64)),
             (ap_fondo, Valor::Bool(ap.color == DEL_FONDO)),
             (ap_cursor, Valor::Int(match ap.cursor.estilo {
                 2 => temas_cursor.iter().position(|t| t == ap.cursor.tema()).map_or(0, |k| k as i64 + 2),
@@ -3828,6 +3864,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
         match cat {
             APARIENCIA => {
                 columna.push(Hijo::Recuadro(rq_tema, Box::new(Hijo::Columna(alloc::vec![
+                    Hijo::Obj(ap_tema),
                     Hijo::Obj(ap_modo_t),
                     Hijo::Obj(ap_modo),
                     Hijo::Obj(ap_color_t),
@@ -3998,6 +4035,8 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
             _ => tr(85, "Remove"),
         };
         i.arbol.poner(quitar, atr::TEXTO, Valor::Texto(texto_quitar.into()));
+        // S50: Guardar es el botón principal de la ventana (tonal en los temas de Material, como siempre).
+        i.arbol.poner(quitar, atr::ESTILO, Valor::Int(if matches!(cat, APARIENCIA | BARRA_CAT) { 3 } else { 1 }));
         // Rama `cuentas-2`: en Cuentas, Cancelar es "Nueva cuenta" y Usar es "Mi contraseña". En Centro de control, Usar
         // y Cancelar mueven el mosaico elegido.
         let texto_usar = match cat {
@@ -4560,6 +4599,7 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                 ap_fila = match que.as_str() {
                     "ap-modo" => v(ap_modo).map(|x| x.int().clamp(0, 1)),
                     "ap-color" => v(ap_color).map(|x| 2 + x.int()).filter(|&k| k >= 2),
+                    "ap-tema" => v(ap_tema).map(|x| FILA_TEMA as i64 + x.int().clamp(0, TEMAS.len() as i64 - 1)),
                     // Encender la paleta del fondo es su fila; apagarla, volver al primer color fijo.
                     "ap-fondo" => Some(if v(ap_fondo).is_some_and(|x| x.bool()) { FILA_PALETA as i64 } else { 2 }),
                     "ap-cajas" => Some(if v(ap_cajas).is_some_and(|x| x.bool()) { FILA_CAJAS_DASHOS } else { FILA_CAJAS_ORIGINAL } as i64),
@@ -4788,8 +4828,24 @@ fn ventana_dentro(categoria: usize, ce: &mut Centro, respuestas: &mut Vec<u32>, 
                 Some("elegir") if cat == APARIENCIA => {
                     i.arbol.poner(marca, atr::TEXTO, Valor::Texto(String::new()));
                     let v = ap_fila.unwrap_or_else(|| i.arbol.leer(permisos, atr::VALOR).map_or(-1, Valor::int).max(-1 - FILAS_FIJAS as i64) + FILAS_FIJAS as i64);
-                    let v = if v < 0 { -1 } else { v };
+                    let mut v = if v < 0 { -1 } else { v };
                     let antes = ap;
+                    // S50: una tarjeta: la de un tema entero es su color (que trae modo y fondo); Claro y Oscuro, su modo,
+                    // y con el acento de vuelta si se sale de un tema entero.
+                    if v >= FILA_TEMA as i64 {
+                        let k = (v as usize - FILA_TEMA).min(TEMAS.len() - 1);
+                        let (color, oscuro) = TEMAS[k];
+                        println!("  [centro] Tema: {}", nombre_tema(k));
+                        v = match COLORES.iter().position(|c| c.1 == color).filter(|&k| k >= ACENTOS_SUELTOS) {
+                            Some(k) => 2 + k as i64,
+                            None => {
+                                if (ACENTOS_SUELTOS..COLORES.len()).contains(&ap.color) {
+                                    ap.color = ACENTO_DE_VUELTA;
+                                }
+                                oscuro as i64
+                            }
+                        };
+                    }
                     match v {
                         0 | 1 => ap.oscuro = v == 1,
                         k if (2..2 + COLORES.len() as i64).contains(&k) => {

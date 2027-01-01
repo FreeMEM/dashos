@@ -210,7 +210,14 @@ pub struct Dock {
     pub aislar_monitores: bool,
     /// Los programas fijados (`SessionData.pinnedApps` en DMS), por su nombre en `Programs/`.
     pub fijados: Vec<String>,
+    /// S50, del tema y no del fichero (`del_tema`): el alto de los nombres, debajo de los iconos (0: sin ellos), y el ancho
+    /// del asa del principio.
+    pub rotulos: i32,
+    pub asa: i32,
 }
+
+/// S50: el ancho de la casilla de un programa en el dock de un tema de relieves (cabe su nombre, a 12).
+pub const ANCHO_CASILLA: i32 = 92;
 
 impl Dock {
     /// Lo de serie: el `dockConfigs` de shiva (lo que no dice, lo de serie de DMS).
@@ -255,12 +262,36 @@ impl Dock {
             capa_encima: false,
             aislar_monitores: false,
             fijados: Vec::new(),
+            rotulos: 0,
+            asa: 0,
         }
+    }
+
+    /// S50: estos ajustes con la forma que pide el tema, si es de relieves (`relieves`: si es de formas suaves): opaco, una
+    /// casilla por programa (la de uno abierto, distinta: sin puntos) y, echado, con el nombre debajo del icono; con esquinas
+    /// pequeñas y un asa, o redondo y sin ella. Lo que lleva, dónde va, el tamaño de los iconos y si se esconde siguen siendo
+    /// lo configurado, que no se toca.
+    pub fn del_tema(&self, relieves: Option<bool>) -> Dock {
+        let mut d = self.clone();
+        if let Some(suave) = relieves {
+            (d.opacidad, d.radio, d.borde, d.indicador) = (100, if suave { 12 } else { 6 }, false, Indicador::Ninguno);
+            if d.al_abrir == AlAbrir::Latido {
+                d.al_abrir = AlAbrir::Rebote;
+            }
+            d.relleno = 8;
+            if d.posicion.vertical() {
+                d.separacion = 16;
+            } else {
+                (d.separacion, d.rotulos) = (ANCHO_CASILLA.max(d.iconos + 16) - d.iconos, 16);
+                d.asa = if d.modo == Modo::Compacto && !suave { 18 } else { 0 };
+            }
+        }
+        d
     }
 
     /// `DockConfig.effectiveThickness`: lo que mide de grueso (el icono y el relleno de los dos lados).
     pub fn grosor(&self) -> i32 {
-        self.iconos + self.relleno * 2
+        self.iconos + self.relleno * 2 + self.rotulos
     }
 
     /// Si está fijado `programa`.
@@ -666,6 +697,24 @@ mod pruebas {
         let o = Osd::de_serie();
         assert_eq!(o.posicion, PosOsd::ArribaCentro);
         assert!(o.siempre_valor && o.volumen && o.mayusculas && !o.espacio);
+    }
+
+    /// S50: un tema de relieves cambia la forma del dock; lo que lleva y dónde va, no. Y lo suyo no llega al fichero.
+    #[test]
+    fn la_forma_del_tema() {
+        let mut d = Dock::de_serie();
+        d.fijados = alloc::vec!["shell".into()];
+        assert_eq!(d.del_tema(None), d);
+        let t = d.del_tema(Some(false));
+        assert_eq!((t.opacidad, t.borde, t.indicador, t.rotulos, t.iconos + t.separacion), (100, false, Indicador::Ninguno, 16, ANCHO_CASILLA));
+        assert_eq!((&t.fijados, t.posicion, t.iconos, t.autoocultar), (&d.fijados, d.posicion, d.iconos, d.autoocultar));
+        assert_eq!(t.del_tema(Some(false)), t, "ponerlo dos veces es lo mismo");
+        let suave = d.del_tema(Some(true));
+        assert_eq!((suave.asa, suave.radio, suave.rotulos), (0, 12, t.rotulos), "de formas suaves: redondo y sin asa");
+        assert!(t.a_pares().iter().all(|(c, _)| !c.contains("rotul") && !c.contains("asa")));
+        // De pie, sin nombres (no caben) ni asa.
+        d.posicion = Borde::Izquierda;
+        assert_eq!((d.del_tema(Some(false)).rotulos, d.del_tema(Some(false)).asa), (0, 0));
     }
 
     #[test]

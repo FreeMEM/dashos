@@ -7,6 +7,7 @@
 
 use alloc::vec::Vec;
 
+use super::objetos::{self, Objeto};
 use super::trazado::Matriz;
 use super::{lado_valido, mascara_material, rasterizar, Cache, Simbolo};
 use crate::lienzo::{Color, Lienzo, Rect};
@@ -444,12 +445,39 @@ pub fn tonos(familia: Familia, t: &Tema) -> [Color; 8] {
     [fondo, hondo, acento, sobre, claro, papel, NEGRO, BLANCO]
 }
 
+/// El icono de la colección para un programa, por su nombre (los de DashOS y los más corrientes): el de su tipo de
+/// aplicación; si no, el de programa.
+pub fn de_programa(nombre: &str) -> &'static str {
+    let n = nombre.to_lowercase();
+    match n.as_str() {
+        "shell" | "consola" | "terminal" | "foot" => "terminal-app",
+        "explorador" | "workbench" | "archivos" => "gestor-ficheros",
+        "centro" | "ajustes" | "prefs" => "ajustes-app",
+        "monitor" | "procesos" => "monitor-sistema",
+        "calculadora" | "calc" => "calculadora",
+        "reloj" | "hora" => "reloj",
+        "paq" => "paquetes-app",
+        "hangar" => "tienda",
+        "firefox" | "navegador" => "navegador",
+        "ed" | "editor" | "notas" => "editor-texto",
+        "dash" => "ide",
+        "guardian" => "seguridad-app",
+        "discos" | "particiones" => "discos-particiones",
+        "copias" => "copias-seguridad",
+        "imagen" | "visor" => "visor-imagenes",
+        "sonido" | "musica" | "música" => "musica",
+        _ => "programa",
+    }
+}
+
 /// De quién es una máscara de la caché: una capa de una forma, de un icono, o un emblema (por su lado en píxeles).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Pieza {
     Forma(u16, u16),
     Icono(u16, u16),
     Emblema(usize),
+    /// Una pieza de un objeto de la piel (`objetos`), por su dirección (es estática), y si es su raya.
+    Objeto(usize, bool),
 }
 
 /// La colección de un programa, con su caché de máscaras.
@@ -545,6 +573,15 @@ impl Iconos {
             reserva(l, x, y, lado, t);
             return;
         };
+        // S50: con un tema de relieves, el objeto de la piel (con los iconos de serie; quien elige B o C, los suyos).
+        if let (Some(p), Estilo::A) = (t.piel, self.estilo) {
+            let forma = base.forma.map_or("", |f| self.c.formas[f].nombre);
+            if let Some(o) = p.objetos.buscar(base.nombre, forma).map(|k| &p.objetos.0[k].1) {
+                let (familia, emblema) = (base.familia, base.emblema);
+                self.objeto(l, x, y, lado, o, familia, emblema);
+                return;
+            }
+        }
         let e = self.estilo as usize;
         // El icono de este estilo, si lo tiene; si no, el de A con la forma de este estilo, si la hay.
         let di = base.variantes[e].map_or(i.0 as usize, |v| v as usize);
@@ -589,6 +626,34 @@ impl Iconos {
         }
         if roto || (d.capas.is_empty() && forma.is_none()) {
             reserva(l, x, y, lado, t);
+        }
+    }
+
+    /// Un objeto de la piel, con la marca del icono encima.
+    #[allow(clippy::too_many_arguments)]
+    fn objeto(&mut self, l: &mut Lienzo, x: i32, y: i32, lado: i32, o: &'static Objeto, familia: Familia, emblema: Option<Simbolo>) {
+        for p in o.piezas {
+            let llave = p as *const _ as usize;
+            if !p.fondo.is_empty() {
+                if let Some(m) = self.cache.dar((Pieza::Objeto(llave, false), lado), || objetos::mascara(o, p, false, lado)) {
+                    m.degradado(l, x, y, p.fondo);
+                }
+            }
+            if p.grueso > 0 {
+                if let Some(m) = self.cache.dar((Pieza::Objeto(llave, true), lado), || objetos::mascara(o, p, true, lado)) {
+                    m.pintar(l, x, y, p.borde);
+                }
+            }
+        }
+        let (Some(s), Some(m)) = (emblema, &o.marca) else { return };
+        if !m.siempre && lado < 24 {
+            return;
+        }
+        let a = |v: i32| (v * lado + o.caja as i32 / 2) / o.caja as i32;
+        let tinta = m.familias.iter().find(|(f, _)| *f == familia).map_or(m.tinta, |(_, c)| *c);
+        let le = a(m.lado).max(1);
+        if let Some(mask) = self.cache.dar((Pieza::Emblema(s.llave()), le), || mascara_material(s.d, le)) {
+            mask.pintar(l, x + a(m.x), y + a(m.y), tinta);
         }
     }
 

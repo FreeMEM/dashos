@@ -110,7 +110,7 @@ impl Clase for Zona {
 
     fn medida(&self, _attrs: &BTreeMap<Atr, Valor>, _ctx: &mut crate::controles::Contexto) -> Medida {
         let max = if self.estado.borrow().fija { self.minimo } else { (SIN_MAX, SIN_MAX) };
-        Medida { min: self.minimo, max, peso: 100 }
+        Medida { min: self.minimo, max, peso: 100, arriba: 0 }
     }
 
     fn dibujar(&self, _attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut crate::controles::Contexto, _e: EstadoVisual) {

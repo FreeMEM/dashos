@@ -189,6 +189,28 @@ def zafiro_px(ancho=960, alto=600):
     return ancho, alto, px
 
 
+def ambar_px(ancho=960, alto=600):
+    """S50, el tema Ámbar (al estilo de MorphOS): la última luz detrás de unas lomas de pizarra, sin sol."""
+    arriba, medio, luz = (0x12, 0x1E, 0x28), (0x33, 0x50, 0x60), (0xE8, 0xA4, 0x4C)
+    lomas = [  # (alto de su línea, lo que sube y baja, ondas, desfase, color)
+        (0.70, 0.050, 0.9, 2.6, (0x39, 0x48, 0x4D)), (0.80, 0.045, 1.1, 0.4, (0x24, 0x31, 0x38)), (0.91, 0.030, 0.8, 4.3, (0x13, 0x1C, 0x22))]
+    lineas = [[alto * (n - a * math.sin(2 * math.pi * f * x / ancho + d) - a * 0.3 * math.sin(2 * math.pi * 2.3 * f * x / ancho + d)) for x in range(ancho)]
+              for n, a, f, d, _ in lomas]
+    px = []
+    for y in range(alto):
+        t = y / alto
+        cielo = mezcla(arriba, medio, t / 0.48) if t < 0.48 else mezcla(medio, luz, min(1.0, (t - 0.48) / 0.24) ** 1.4)
+        for x in range(ancho):
+            c = cielo
+            for k, linea in enumerate(lineas):
+                # El borde, suavizado en una línea; y cada loma, más oscura hacia abajo.
+                dentro = min(1.0, max(0.0, y - linea[x] + 0.5))
+                if dentro > 0:
+                    c = mezcla(c, mezcla(lomas[k][4], (0x0C, 0x12, 0x17), min(1.0, (y - linea[x]) / (alto * 0.35)) * 0.6), dentro)
+            px.append(c)
+    return ancho, alto, px
+
+
 def terminal_px(ancho=960, alto=600):
     """S50, el tema Terminal (la web freemem.space): casi negro, una rejilla de puntos tenue, líneas de barrido y un
     brillo verde abajo a la izquierda."""
@@ -209,6 +231,11 @@ def terminal_px(ancho=960, alto=600):
 
 def zafiro():
     w, h, px = zafiro_px()
+    return png(w, h, 2, 8, lambda x, y: px[y * w + x], filtros=(1, 2, 4))
+
+
+def ambar():
+    w, h, px = ambar_px()
     return png(w, h, 2, 8, lambda x, y: px[y * w + x], filtros=(1, 2, 4))
 
 
@@ -311,9 +338,9 @@ def paleta_mar(ancho=640, alto=400):
             + trozo(b"tEXt", texto) + trozo(b"IDAT", zlib.compress(bytes(filas), 9)) + trozo(b"IEND", b""))
 
 
-FONDOS = {"ondas.png": ondas, "atardecer.png": atardecer, "rota.png": rota, "enorme.png": enorme, "zafiro.png": zafiro, "terminal.png": terminal}
+FONDOS = {"ondas.png": ondas, "atardecer.png": atardecer, "rota.png": rota, "enorme.png": enorme, "zafiro.png": zafiro, "ambar.png": ambar, "terminal.png": terminal}
 # Los que se ven: sus píxeles, para `cubrir_en`.
-PIXELES = {"ondas.png": ondas_px, "atardecer.png": atardecer_px, "zafiro.png": zafiro_px, "terminal.png": terminal_px}
+PIXELES = {"ondas.png": ondas_px, "atardecer.png": atardecer_px, "zafiro.png": zafiro_px, "ambar.png": ambar_px, "terminal.png": terminal_px}
 
 
 def fondos(dir_):

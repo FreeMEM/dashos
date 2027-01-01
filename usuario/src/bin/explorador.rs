@@ -92,7 +92,7 @@ use ops::{Elemento, Fs, Resp, Tarea, Trabajo};
 use ventana_cliente::*;
 use wayland::tablas::{
     dashos_tema_v1, wl_buffer, wl_compositor, wl_display, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool,
-    wl_surface, xdg_surface, xdg_toplevel, xdg_wm_base,
+    wl_surface, xdg_surface, xdg_toplevel, xdg_wm_base, zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1,
 };
 use wayland::Escritor;
 
@@ -118,7 +118,14 @@ const ARCHIVOS: u32 = 2;
 const SESIONES: u32 = 3;
 const CANAL: u32 = 4;
 const TEMA: u32 = 22;
+const DECO_MGR: u32 = 23;
 const PRIMER_ID: u32 = 100;
+
+/// El modo de la decoración: 2, el marco de DashOS; 1, el del programa.
+fn modo_marco(de_dashos: bool) -> u32 {
+    if de_dashos { 2 } else { 1 }
+}
+
 const VA_ARCHIVOS: usize = 0x50_0000_0000;
 /// La ventana que se pide al servicio: más grande que la de siempre, para copiar a trozos más grandes.
 const VENTANA_SERVICIO: usize = 256 * 1024;
@@ -774,6 +781,8 @@ pub enum Zona {
     CancelarTrabajo(usize),
     Deshacer,
     Vaciar,
+    /// S50: la barra de desplazar (con un tema de relieves, se coge).
+    Desplazar,
     Borde(u32),
     Velo,
 }
@@ -882,9 +891,23 @@ pub struct Ventana {
     /// Cuántas columnas y filas a la vista tiene la rejilla.
     pub columnas: usize,
     pub filas: usize,
+    /// S50: su decoración (0: el compositor no da), y si el marco lo pone DashOS (con un tema de relieves).
+    deco: u32,
+    con_marco: bool,
+    /// El título que se le dijo al compositor (con el marco de DashOS, el cajón que se ve).
+    titulo: String,
+    /// Lo que corre el agarre de la barra de desplazar y lo que se desplaza con ello.
+    pub desplazar: (i32, i32),
+    /// Lo desplazado que estaba al coger la barra.
+    agarre: i32,
 }
 
 impl Ventana {
+    /// Lo que se está pulsando.
+    pub fn pulsado_en(&self) -> Option<Zona> {
+        self.pulsado.as_ref().map(|p| p.0)
+    }
+
     pub fn p(&self) -> &Pestana {
         &self.pestanas[self.activa]
     }
@@ -929,6 +952,8 @@ pub struct App {
     /// nombre (`LIBS:`, `ENVARC:Sys`, `T:`) se resuelven por ella.
     nombres: dashos::asignaciones::Tabla,
     pub tema: Tema,
+    /// Si el compositor da decoraciones (`zxdg_decoration_manager_v1`).
+    decoraciones: bool,
     pub regular: Fuente,
     pub medio: Fuente,
     /// Los símbolos de la interfaz (Material Symbols) y la colección de iconos de DashOS, con sus cachés.
@@ -1033,8 +1058,10 @@ impl App {
             println!("  [explorador] ya hay {} ventanas abiertas", MAX_VENTANAS);
             return false;
         };
-        let b = self.ids(3);
+        let b = self.ids(4);
         let (sup, xsup, top) = (b, b + 1, b + 2);
+        let deco = if self.decoraciones { b + 3 } else { 0 };
+        let con_marco = self.tema.piel.is_some();
         let mut e = Escritor::new();
         e.empezar(COMPOSITOR, wl_compositor::req::CREATE_SURFACE).uint(sup).fin();
         e.empezar(XDG, xdg_wm_base::req::GET_XDG_SURFACE).uint(xsup).uint(sup).fin();
@@ -1042,6 +1069,10 @@ impl App {
         e.empezar(top, xdg_toplevel::req::SET_TITLE).texto(Some(tr(4, "Files"))).fin();
         e.empezar(top, xdg_toplevel::req::SET_APP_ID).texto(Some("explorador")).fin();
         e.empezar(top, xdg_toplevel::req::SET_MIN_SIZE).int(MIN_ANCHO).int(MIN_ALTO).fin();
+        if deco != 0 {
+            e.empezar(DECO_MGR, zxdg_decoration_manager_v1::req::GET_TOPLEVEL_DECORATION).uint(deco).uint(top).fin();
+            e.empezar(deco, zxdg_toplevel_decoration_v1::req::SET_MODE).uint(modo_marco(con_marco)).fin();
+        }
         e.empezar(sup, wl_surface::req::COMMIT).fin();
         self.c.mandar(&e);
         self.abiertas += 1;
@@ -1076,6 +1107,11 @@ impl App {
             contenido: Rect::default(),
             columnas: 1,
             filas: 1,
+            deco,
+            con_marco,
+            titulo: String::from(tr(4, "Files")),
+            desplazar: (0, 0),
+            agarre: 0,
         };
         v.pestanas.push(Pestana::nueva(lugar, false, false));
         self.ventanas.push(v);
@@ -1140,8 +1176,19 @@ impl App {
             pintar::pintar(&mut l, &mut v, self, ahora, ahora_us);
             self.ventanas[k] = v;
         }
-        let v = &self.ventanas[k];
+        let con_marco = self.tema.piel.is_some();
+        let v = &mut self.ventanas[k];
         let mut e = Escritor::new();
+        // S50: el marco, del programa o de DashOS según el tema; con el de DashOS, el título es el cajón que se ve.
+        if v.deco != 0 && v.con_marco != con_marco {
+            v.con_marco = con_marco;
+            e.empezar(v.deco, zxdg_toplevel_decoration_v1::req::SET_MODE).uint(modo_marco(con_marco)).fin();
+        }
+        let titulo = if con_marco { v.p().titulo() } else { String::from(tr(4, "Files")) };
+        if titulo != v.titulo {
+            e.empezar(v.top, xdg_toplevel::req::SET_TITLE).texto(Some(&titulo)).fin();
+            v.titulo = titulo;
+        }
         e.empezar(v.sup, wl_surface::req::ATTACH).uint(v.bufer).int(0).int(0).fin();
         e.empezar(v.sup, wl_surface::req::DAMAGE).int(0).int(0).int(v.w).int(v.h).fin();
         e.empezar(v.sup, wl_surface::req::COMMIT).fin();
@@ -1157,6 +1204,9 @@ impl App {
     fn cerrar_ventana(&mut self, k: usize) {
         let mut v = self.ventanas.remove(k);
         let mut e = Escritor::new();
+        if v.deco != 0 {
+            e.empezar(v.deco, zxdg_toplevel_decoration_v1::req::DESTROY).fin();
+        }
         e.empezar(v.top, xdg_toplevel::req::DESTROY).fin();
         e.empezar(v.xsup, xdg_surface::req::DESTROY).fin();
         e.empezar(v.sup, wl_surface::req::DESTROY).fin();
@@ -2586,6 +2636,11 @@ fn ventana_vacia() -> Ventana {
         contenido: Rect::default(),
         columnas: 1,
         filas: 1,
+        deco: 0,
+        con_marco: false,
+        titulo: String::new(),
+        desplazar: (0, 0),
+        agarre: 0,
     }
 }
 
@@ -2752,6 +2807,7 @@ fn principal() -> u64 {
         return 3;
     };
     let gt = global("dashos_tema_v1");
+    let gd = global("zxdg_decoration_manager_v1");
     let Some(sv) = Servicio::abrir(&mut c) else {
         println!("  [explorador] sin servicio de archivos");
         return 4;
@@ -2772,6 +2828,9 @@ fn principal() -> u64 {
     if let Some(gt) = gt {
         e.empezar(REGISTRO, wl_registry::req::BIND).uint(gt).texto(Some("dashos_tema_v1")).uint(1).uint(TEMA).fin();
     }
+    if let Some(gd) = gd {
+        e.empezar(REGISTRO, wl_registry::req::BIND).uint(gd).texto(Some("zxdg_decoration_manager_v1")).uint(1).uint(DECO_MGR).fin();
+    }
     e.empezar(ASIENTO, wl_seat::req::GET_POINTER).uint(PUNTERO).fin();
     e.empezar(ASIENTO, wl_seat::req::GET_KEYBOARD).uint(TECLADO).fin();
     let mut pp = portapapeles_cliente::Portapapeles::default();
@@ -2782,6 +2841,7 @@ fn principal() -> u64 {
         sv,
         nombres: dashos::asignaciones::Tabla::vacia(),
         tema: Tema::CLARO,
+        decoraciones: gd.is_some(),
         regular: Fuente::regular(),
         medio: Fuente::medium(),
         simbolos: kit::iconos::Simbolos::new(),

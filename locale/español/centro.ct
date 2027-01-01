@@ -1517,3 +1517,18 @@ Elegir fondo…
 MSG_1194
 Estilo del escritorio: {}
 ; Desktop style: {}
+MSG_1230
+Claro
+; Light
+MSG_1231
+Oscuro
+; Dark
+MSG_1232
+Zafiro
+; Sapphire
+MSG_1233
+Terminal
+; Terminal
+MSG_1234
+Ámbar
+; Amber

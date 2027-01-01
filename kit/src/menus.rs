@@ -35,6 +35,9 @@ const RADIO: i32 = 16;
 const RELLENO: i32 = 4;
 const OPCION: i32 = 44;
 const SEPARADOR: i32 = 17;
+/// S50: con los menús juntos (`usar_menus_juntos`), lo que miden.
+const OPCION_JUNTA: i32 = 30;
+const SEPARADOR_JUNTO: i32 = 9;
 const LADO: i32 = 12;
 /// La marca (casilla u opción) ocupa 24 y deja 12 hasta el título.
 const MARCA: i32 = 24;
@@ -52,6 +55,18 @@ const TAM: u32 = 14;
 const KEY_CTRL_I: u32 = 29;
 const KEY_CTRL_D: u32 = 97;
 const KEY_F10: u32 = 68;
+
+/// S50: si las filas de los menús van juntas (un tema de escritorio, como Zafiro). Lo pone `tema::poner_estilo`.
+static JUNTOS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+pub fn usar_menus_juntos(si: bool) {
+    JUNTOS.store(si, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// El alto de una entrada y el de un separador.
+fn altos() -> (i32, i32) {
+    if JUNTOS.load(core::sync::atomic::Ordering::Relaxed) { (OPCION_JUNTA, SEPARADOR_JUNTO) } else { (OPCION, SEPARADOR) }
+}
 
 /// Lo que pasó con un evento.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,7 +137,8 @@ fn mover(r: Rect, origen: (i32, i32)) -> Rect {
 }
 
 fn alto_cosa(c: &Cosa) -> i32 {
-    if matches!(c, Cosa::Separador) { SEPARADOR } else { OPCION }
+    let (opcion, separador) = altos();
+    if matches!(c, Cosa::Separador) { separador } else { opcion }
 }
 
 /// Si una cosa se puede elegir o abrir (las desactivadas y los separadores, no).
@@ -844,6 +860,20 @@ impl Menus {
             let Some(r) = self.sitio_titulo(k) else { continue };
             let r = mover(r, origen);
             let abierto = self.abierto.is_some_and(|a| a.menu == k);
+            // S50: con piel, el abierto va en el color de lo elegido, de arriba abajo de la fila.
+            if let Some(p) = t.piel {
+                let alto = mover(self.fila, origen);
+                let entero = Rect::new(r.x, alto.y, r.w, if alto.h > 0 { alto.h - 1 } else { r.h });
+                if abierto {
+                    p.elegido(l, entero, false);
+                } else if self.encima_titulo == Some(k) && m.activo {
+                    p.encima(l, entero);
+                }
+                let tinta = if !m.activo { tema::apagado(t.sobre_superficie) } else if abierto { p.sobre_seleccion } else { t.sobre_superficie };
+                let me = medium.medir(&m.titulo, TAM);
+                medium.dibujar(l, r.x + TITULO_LADO, r.y + (r.h - me.alto()) / 2 + me.sube, &m.titulo, TAM, tinta);
+                continue;
+            }
             if abierto {
                 l.redondeado(r, TITULO_ALTO / 2, t.contenedor_secundario());
             } else if self.encima_titulo == Some(k) && m.activo {
@@ -894,21 +924,33 @@ fn dibujar_caja(
     origen: (i32, i32),
     caja_real: Rect,
 ) {
-    l.sombra(caja, RADIO, 2, 2, 6, 38);
-    l.sombra(caja, RADIO, 1, 0, 2, 77);
-    l.redondeado(caja, RADIO, t.contenedor_bajo());
+    // S50: en un tema que los lleva en oscuro, los menús desplegados van como la barra de la pantalla.
+    let t = &t.de_barra();
+    let piel = t.piel;
+    if let Some(p) = piel {
+        p.menu(l, caja);
+    } else {
+        l.sombra(caja, RADIO, 2, 2, 6, 38);
+        l.sombra(caja, RADIO, 1, 0, 2, 77);
+        l.redondeado(caja, RADIO, t.contenedor_bajo());
+    }
     l.recortar(caja);
     let atenuada = tema::con_opacidad(t.sobre_superficie, 97);
     for (k, r) in Menus::filas(caja_real, cosas, primera) {
         let r = mover(r, origen);
         let c = &cosas[k];
         if matches!(c, Cosa::Separador) {
-            l.rellenar(Rect::new(r.x, r.y + SEPARADOR / 2, r.w, 1), t.variante_contorno);
+            match piel {
+                Some(p) => p.raya_menu(l, Rect::new(r.x + 8, r.y + r.h / 2, r.w - 16, 1)),
+                None => l.rellenar(Rect::new(r.x, r.y + r.h / 2, r.w, 1), t.variante_contorno),
+            }
             continue;
         }
         let esta = actual == Some(k) || sub_abierto == Some(k);
         let ok = activa(c);
-        if esta && ok {
+        if let (Some(p), true) = (piel, esta && ok) {
+            p.elegido(l, Rect::new(r.x + RELLENO, r.y, r.w - 2 * RELLENO, r.h), false);
+        } else if esta && ok {
             // La capa de estado, metida 4 por los lados y redondeada: no se sale de las esquinas de la caja.
             let capa = Rect::new(r.x + RELLENO, r.y, r.w - 2 * RELLENO, r.h);
             l.redondeado(capa, 12, tema::con_opacidad(t.sobre_superficie, if teclado && actual == Some(k) { 26 } else { 20 }));
@@ -916,8 +958,11 @@ fn dibujar_caja(
                 l.borde(capa, 12, 2, t.secundario);
             }
         }
-        let tinta = if ok { t.sobre_superficie } else { atenuada };
-        let suave = if ok { t.sobre_variante_superficie } else { atenuada };
+        let mut tinta = if ok { t.sobre_superficie } else { atenuada };
+        let mut suave = if ok { t.sobre_variante_superficie } else { atenuada };
+        if let (Some(p), true) = (piel, esta && ok) {
+            (tinta, suave) = (p.sobre_seleccion, p.sobre_seleccion);
+        }
         let mut x = r.x + LADO + RELLENO;
         let base = |f: &mut Fuente, texto: &str| {
             let me = f.medir(texto, TAM);
