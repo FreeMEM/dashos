@@ -3936,7 +3936,8 @@ impl<M: Memorias> Escena<M> {
 
     /// Si una ventana nueva de `cliente` puede llevarse el teclado sin que nadie lo pida (S8): sí cuando nadie lo tiene,
     /// cuando lo tiene el mismo programa, cuando es del sistema (`del_sistema`) o cuando no se ha pulsado una tecla en
-    /// `SIN_ROBAR_MS`.
+    /// `SIN_ROBAR_MS`. A una capa del sistema (una pregunta de `guardian`: "¿puede usar la red?"), nunca: un programa que
+    /// pregunta al arrancar abría su ventana después y la dejaba en pantalla sin teclado, pidiendo una tecla.
     pub fn puede_tomar_teclado(&self, cliente: Cliente) -> bool {
         // U6: ni bloqueada ni desde una sesión de detrás.
         if self.bloqueo.is_some() || self.oculto(cliente) {
@@ -3945,6 +3946,7 @@ impl<M: Memorias> Escena<M> {
         match self.teclado {
             None => true,
             Some((c, _)) if c == cliente || self.del_sistema.contains(&cliente) => true,
+            Some(t) if self.del_sistema.contains(&t.0) && self.capas.contains(&t) => false,
             _ => self.ultima_tecla_ms.is_none_or(|t| self.reloj_ms.wrapping_sub(t) >= SIN_ROBAR_MS),
         }
     }

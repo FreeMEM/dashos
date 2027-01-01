@@ -1808,6 +1808,30 @@ mod ventanas {
         assert!(escena.del_sistema.is_empty());
     }
 
+    /// Una pregunta del sistema en pantalla (una capa de `guardian` con el teclado en exclusiva) no lo pierde porque el
+    /// programa que pregunta abra su ventana después (WordCraft pide la red al arrancar). Al cerrarse la pregunta, el
+    /// teclado es de esa ventana.
+    #[test]
+    fn la_pregunta_del_sistema_no_pierde_el_teclado() {
+        use crate::tablas::zwlr_layer_surface_v1;
+        let mut escena = Escena::new(Mem::default(), 0);
+        let mut pantalla = vec![0u32; 200 * 150];
+        escena.componer(&mut pantalla, 200, 150, 200, 0, &mut |_, _, _| {});
+        let (mut guardian, mut a) = (Conexion::new(), Conexion::new());
+        escena.del_sistema.push(9);
+        capa_con_teclado(&mut escena, &mut guardian, 9, (40, 30), ARRIBA | IZQUIERDA, 0, [0; 4], 1);
+        assert_eq!(escena.teclado, Some((9, 31)));
+        escena.reloj_ms = 1_000 + crate::escena::SIN_ROBAR_MS;
+        abrir(&mut escena, &mut a, 1, 70);
+        assert_eq!(escena.teclado, Some((9, 31)), "la ventana nueva se llevó el teclado de la pregunta");
+        assert_eq!(escena.orden.last(), Some(&(1, 7)));
+        let mut e = Escritor::new();
+        e.empezar(32, zwlr_layer_surface_v1::req::DESTROY).fin();
+        e.empezar(31, wl_surface::req::DESTROY).fin();
+        mandar(&mut escena, &mut guardian, 9, &e);
+        assert_eq!(escena.teclado, Some((1, 7)));
+    }
+
     /// U6, el cambio rápido de usuario: con la sesión de Ana (1000) detrás, su ventana no se pinta, no recibe teclas ni
     /// clics, no se lleva el teclado y sus avisos de frame salen a ritmo bajo; al volver Ana, se ve otra vez. Quién está
     /// detrás solo lo dice un mensaje sin marca (de `sesiones`): con la marca de un cliente, nada.
