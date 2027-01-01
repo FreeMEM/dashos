@@ -199,6 +199,31 @@ pub fn find<D: Disk>(fs: &mut FileSystem<D>, tries: u32, mut wait: impl FnMut())
     Ok(fs.bad.clone())
 }
 
+/// What the disk has not answered since the last time this was asked, or `find` was: the sectors that may be bad.
+pub fn suspects<D: Disk>(fs: &mut FileSystem<D>) -> Vec<(u64, u64)> {
+    core::mem::take(&mut fs.silent)
+}
+
+/// `find`, and also whether `suspects` are bad: who repairs sees inside the encrypted volumes that are unlocked there, and
+/// who looks for bad sectors does not.
+pub fn find_also<D: Disk>(
+    fs: &mut FileSystem<D>,
+    suspects: &[(u64, u64)],
+    tries: u32,
+    wait: impl FnMut(),
+) -> Result<Vec<(u64, u64)>> {
+    let total = fs.header.size() / BLOCK_SIZE;
+    for &(start, count) in suspects {
+        if count == 0 || start.checked_add(count).is_none_or(|end| end > total) {
+            return Err(Error::new(EINVAL));
+        }
+        if !fs.silent.contains(&(start, count)) {
+            fs.silent.push((start, count));
+        }
+    }
+    find(fs, tries, wait)
+}
+
 /// Says what a repair would lose without the sectors `bad`, which `find` gave. `lost` is the directory for the nodes no
 /// directory leads to, as in `repair`. From here on, until `forget_bad`, a read that touches them fails at once. An error
 /// if something else does not answer either.
@@ -375,13 +400,13 @@ pub(crate) fn cut_lists<D: Disk>(tx: &mut Transaction<D>, id: u32) -> Result<()>
 }
 
 /// Puts the bad sectors that nothing uses now in a file of the directory of lost nodes, so that nothing uses them again.
-/// True if there was any.
-pub(crate) fn set_aside<D: Disk>(tx: &mut Transaction<D>, report: &Report, lost: &str) -> Result<bool> {
+/// True if there was any. Not those that are `kept`: they may be of a locked volume.
+pub(crate) fn set_aside<D: Disk>(tx: &mut Transaction<D>, report: &Report, lost: &str, kept: impl Fn(u64) -> bool) -> Result<bool> {
     let total = tx.header.size() / BLOCK_SIZE;
     let mut blocks: Vec<u64> = tx.fs.bad.iter().flat_map(|&(start, count)| start..start + count).collect();
     blocks.sort();
     blocks.dedup();
-    blocks.retain(|&b| b < total && !report.is_used(b));
+    blocks.retain(|&b| b < total && !report.is_used(b) && !kept(b));
     if blocks.is_empty() {
         return Ok(false);
     }

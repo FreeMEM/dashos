@@ -361,60 +361,77 @@ fn comprobar_una(lectura: u32, vuelta: u32, sectores: u64, al: u32, datos: bool)
 /// Cuántas veces más se lee un sector que falló, con un segundo por medio, antes de darlo por malo.
 const OTRAS: u32 = 3;
 
-/// Lo de un sector que el disco no devuelve (`comprobar::REPARAR`): se buscan los que fallan en la foto, sin parar el
-/// servicio, y `archivos` dice qué se perdería (`plan` 0) o lo hace. Los 24 bytes de la respuesta y la memoria con la lista.
-fn reparar(lectura: u32, vuelta: u32, sectores: u64, al: u32, plan: u32) -> ([u8; 24], Option<u32>) {
-    let mut r = [0u8; 24];
-    let mut con = |estado: i32| {
-        r[0..4].copy_from_slice(&estado.to_le_bytes());
-        r
-    };
-    let mut malos = Err(LLENO);
+/// Las veces que `archivos` puede decir que le falla algo más (cada una deja ver lo que había detrás).
+const RONDAS: u32 = 4;
+
+/// Los sectores que no se leen nunca, mirando la foto sin parar el servicio; también los `dudosos`, que los vio `archivos`.
+fn buscar_malos(lectura: u32, vuelta: u32, sectores: u64, al: u32, dudosos: &[(u64, u64)]) -> Result<Vec<(u64, u64)>, i32> {
     for vez in 0..INTENTOS {
         if vez > 0 {
             dashos::dormir_us(500_000);
         }
         let e = sujetar(al);
         if e != BIEN {
-            return (con(e), None);
+            return Err(e);
         }
-        malos = FileSystem::open(Lector::nuevo(lectura, vuelta, sectores, false), None, Some(0), false)
-            .and_then(|mut fs| dashfs::bad::find(&mut fs, OTRAS, || dashos::dormir_us(1_000_000)))
+        let malos = FileSystem::open(Lector::nuevo(lectura, vuelta, sectores, false), None, Some(0), false)
+            .and_then(|mut fs| dashfs::bad::find_also(&mut fs, dudosos, OTRAS, || dashos::dormir_us(1_000_000)))
             .map_err(|_| ERROR_DEL_DISCO);
         // Soltado antes por falta de sitio: lo leído desde entonces no vale.
         if archivos(al, SOLTAR) != LLENO {
-            break;
+            return malos;
         }
-        malos = Err(LLENO);
     }
-    let malos = match malos {
-        Ok(malos) => malos,
-        Err(e) => return (con(e), None),
+    Err(LLENO)
+}
+
+/// Lo de un sector que el disco no devuelve (`comprobar::REPARAR`): se buscan los que fallan, y `archivos` dice qué se
+/// perdería (`plan` 0) o lo hace. Los 24 bytes de la respuesta y la memoria con la lista.
+fn reparar(lectura: u32, vuelta: u32, sectores: u64, al: u32, plan: u32) -> ([u8; 24], Option<u32>) {
+    let mut r = [0u8; 24];
+    let mut con = |estado: i32| {
+        r[0..4].copy_from_slice(&estado.to_le_bytes());
+        r
     };
-    println!("  [comprobador] no se leen nunca: {:?}", malos);
-    let bytes: Vec<u8> = malos.iter().flat_map(|&(b, n)| [b, n]).flat_map(u64::to_le_bytes).collect();
     // SAFETY: la ventana de la sesión, proyectada en `principal` para siempre; `archivos` no la toca sin una petición.
     let ventana = unsafe { core::slice::from_raw_parts_mut(VA_ARCHIVOS as *mut u8, VENTANA_ARCHIVOS) };
-    ventana[..bytes.len()].copy_from_slice(&bytes);
-    let mut p = [0u8; 32];
-    p[0..4].copy_from_slice(&pa::REPARAR.to_le_bytes());
-    p[8..16].copy_from_slice(&(plan as u64).to_le_bytes());
-    p[16..24].copy_from_slice(&(bytes.len() as u64).to_le_bytes());
-    let mut a = [0u8; 32];
-    if dashos::canal_pedir(2, &p, &[]) != 0 || dashos::canal_leer(al, &mut a, &mut [0u32; 1]).0 != 32 {
-        return (con(ERROR_DEL_DISCO), None);
+    let mut dudosos: Vec<(u64, u64)> = Vec::new();
+    for _ in 0..RONDAS {
+        let malos = match buscar_malos(lectura, vuelta, sectores, al, &dudosos) {
+            Ok(malos) => malos,
+            Err(e) => return (con(e), None),
+        };
+        println!("  [comprobador] no se leen nunca: {:?}", malos);
+        let bytes: Vec<u8> = malos.iter().flat_map(|&(b, n)| [b, n]).flat_map(u64::to_le_bytes).collect();
+        ventana[..bytes.len()].copy_from_slice(&bytes);
+        let mut p = [0u8; 32];
+        p[0..4].copy_from_slice(&pa::REPARAR.to_le_bytes());
+        p[8..16].copy_from_slice(&(plan as u64).to_le_bytes());
+        p[16..24].copy_from_slice(&(bytes.len() as u64).to_le_bytes());
+        let mut a = [0u8; 32];
+        if dashos::canal_pedir(2, &p, &[]) != 0 || dashos::canal_leer(al, &mut a, &mut [0u32; 1]).0 != 32 {
+            break;
+        }
+        let u64_en = |i: usize| u64::from_le_bytes(a[i..i + 8].try_into().unwrap());
+        let estado = i32::from_le_bytes(a[0..4].try_into().unwrap());
+        let largo = (u64_en(16) as usize).min(pc::MAX_LISTA - 4);
+        if estado == ERROR_DEL_DISCO && largo > 0 {
+            // Los malos de antes también: aquí cada vez se abre la foto de nuevo, y si no se ven por ella se olvidarían.
+            let u64_de = |b: &[u8]| u64::from_le_bytes(b.try_into().unwrap());
+            dudosos = malos;
+            dudosos.extend(ventana[..largo].chunks_exact(16).map(|s| (u64_de(&s[..8]), u64_de(&s[8..]))));
+            continue;
+        }
+        if estado != BIEN {
+            return (con(estado), None);
+        }
+        let quedan = u32::from_le_bytes(a[4..8].try_into().unwrap()) as u64;
+        con(BIEN);
+        r[8..16].copy_from_slice(&if plan == 0 { u64_en(8) } else { quedan }.to_le_bytes());
+        r[16..24].copy_from_slice(&u64_en(24).to_le_bytes());
+        return (r, lista(&ventana[..largo]));
     }
-    let u64_en = |i: usize| u64::from_le_bytes(a[i..i + 8].try_into().unwrap());
-    let estado = i32::from_le_bytes(a[0..4].try_into().unwrap());
-    if estado != BIEN {
-        return (con(estado), None);
-    }
-    let quedan = u32::from_le_bytes(a[4..8].try_into().unwrap()) as u64;
-    con(BIEN);
-    r[8..16].copy_from_slice(&if plan == 0 { u64_en(8) } else { quedan }.to_le_bytes());
-    r[16..24].copy_from_slice(&u64_en(24).to_le_bytes());
-    let largo = (u64_en(16) as usize).min(pc::MAX_LISTA - 4);
-    (r, lista(&ventana[..largo]))
+    (con(ERROR_DEL_DISCO), None)
 }
 
 /// Una memoria con `texto` y su largo delante, solo para leer.

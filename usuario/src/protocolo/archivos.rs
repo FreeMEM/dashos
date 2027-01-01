@@ -90,7 +90,8 @@ pub const FECHAR: u32 = 35;
 /// Dar por perdidos los sectores que el disco no devuelve nunca (`dashfs::bad`), con el derecho de administrar. Los
 /// sectores los busca el comprobador, que lee el disco aparte: en la ventana, hasta `b` bytes, cada uno su primer bloque
 /// (u64) y cuántos (u64). a: 0, solo decir qué se perdería; si no, el número de ese plan, y se hace si sigue siendo el
-/// mismo (`NO_EXISTE` si no). `EN_USO` con el disco sujeto. Respuesta: asa, problemas que no se arreglan (el disco sigue
+/// mismo (`NO_EXISTE` si no). `EN_USO` con el disco sujeto. `ERROR_DEL_DISCO` si falla algo más (lo de un volumen cifrado
+/// abierto, que el comprobador no ve): en la ventana, `b` bytes con esos sectores, para que los mire. Respuesta: asa, problemas que no se arreglan (el disco sigue
 /// de solo lectura si queda alguno); a, el número (0, el disco está bien); b, los bytes de la lista que deja en la
 /// ventana; c, las pérdidas que hay. La lista, en líneas: una palabra y lo suyo, con tabuladores. `sectors` y cuántos;
 /// `moved` y cuántos nodos van a `Perdidos`; `left` y el problema; y cada pérdida, `gone` (un fichero o un cajón),

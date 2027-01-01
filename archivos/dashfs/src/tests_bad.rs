@@ -8,7 +8,7 @@ use std::rc::Rc;
 use syscall::error::{EAGAIN, EIO, Error, Result};
 
 use crate::bad::{self, Lost, MAX_BAD, Plan};
-use crate::check::{self, Options};
+use crate::check::{self, Options, Problem};
 use crate::{BLOCK_SIZE, Disk, FileSystem, Node, TreePtr, repair};
 
 const SIZE: u64 = 16 * 1024 * 1024;
@@ -598,4 +598,169 @@ fn shrinking_with_sectors_given_up() {
         assert!(clean(&mut fs, true));
         assert!(see(&mut fs).unwrap() == before, "block {block}: something changed");
     }
+}
+
+/// A disk with things of everybody and the encrypted volume of a person; the number of the volume.
+fn with_an_encrypted_volume() -> (Vec<u8>, u64) {
+    let sick = Sick { data: vec![0; SIZE as usize], cache: BTreeSet::new(), health: Rc::default() };
+    let mut fs = FileSystem::create(sick, None, 0, 0).unwrap();
+    let root = TreePtr::root();
+    let hers = fs
+        .tx(|tx| tx.create_encrypted_volume("Hers", 0, 0, PASSWORD, &[7; 32], [7; 16], crate::seal::Cost::CHEAP))
+        .unwrap();
+    for (volume, first) in [(0, 0), (hers, 40)] {
+        for d in 0..3 {
+            let drawer = fs.tx_in(volume, |tx| tx.create_node(root, &format!("drawer {d}"), DIR, 0, 0)).unwrap().ptr();
+            for i in 0..4 {
+                fs.tx_in(volume, |tx| {
+                    let file = tx.create_node(drawer, &format!("letter {i}"), FILE, 0, 0)?.ptr();
+                    tx.write_node(file, 0, &letter(first + d * 4 + i), 0, 0)?;
+                    if i == 0 { tx.set_comment(file, "comment") } else { Ok(()) }
+                })
+                .unwrap();
+            }
+        }
+    }
+    fs.durable().unwrap();
+    assert!(clean(&mut fs, true), "the disk of the test is not well");
+    (fs.disk.data, hers)
+}
+
+const PASSWORD: &[u8] = b"a password";
+
+/// The checker never has the key of an encrypted volume, and the service has it only while its person is in. Without it,
+/// nothing of the volume may be lost, whatever fails; with it, what fails in it is repaired like the rest.
+#[test]
+fn a_sector_of_an_encrypted_volume() {
+    let (image, hers) = with_an_encrypted_volume();
+    let with_key = |image: &[u8], health: &Rc<Health>| {
+        let mut fs = open(image, health)?;
+        fs.tx(|tx| tx.unlock_volume(hers, PASSWORD))?;
+        fs.disk.cache.clear();
+        Ok::<Fs, Error>(fs)
+    };
+    let before = see(&mut with_key(&image, &Rc::default()).unwrap()).unwrap();
+    let health = Rc::new(Health::default());
+    let mut fs = with_key(&image, &health).unwrap();
+    health.recording.set(true);
+    assert!(clean(&mut fs, false));
+    let blocks: Vec<u64> = health.read.borrow().iter().copied().collect();
+    let count = std::sync::Mutex::new(BTreeMap::<&str, u32>::new());
+    let failures = in_parallel(&blocks, |&block| {
+        let say = |what: &'static str| *count.lock().unwrap().entry(what).or_default() += 1;
+        let text = |what: &'static str| move |e: Error| format!("block {block}, {what}: {e}");
+        let bad = Rc::new(Health::default());
+        let mut checker = open(&image, &bad).map_err(text("open"))?;
+        checker.disk.cache.clear();
+        let mut closed = open(&image, &bad).map_err(text("open"))?;
+        closed.disk.cache.clear();
+        let mut opened = with_key(&image, &bad).map_err(text("open"))?;
+        bad.bad.borrow_mut().insert(block);
+        let found = bad::find(&mut checker, tries(), || {}).map_err(text("find"))?;
+        if found != [(block, 1)] {
+            say("not seen without the key");
+        }
+        // Without the key.
+        let plan = bad::look_without(&mut closed, &found, LOST).map_err(text("look, closed"))?;
+        if !plan.clean {
+            let done = bad::give_up_without(&mut closed, &found, LOST, plan.number()).map_err(text("give up, closed"))?;
+            say(if done.left.is_empty() { "repaired without the key" } else { "left without the key" });
+            let mut after = with_key(&closed.disk.data, &Rc::default()).map_err(text("after, closed"))?;
+            let seen = see(&mut after).map_err(text("see, closed"))?;
+            as_said(&done, &before, &seen).map_err(|e| format!("block {block}, closed: {e}"))?;
+        }
+        // With it. What the checker cannot see, the service does, and the checker makes sure.
+        let mut found = found;
+        let mut looked = bad::look_without(&mut opened, &found, LOST);
+        let suspects = bad::suspects(&mut opened);
+        if looked.as_ref().is_err_and(|e| e.errno == EIO) && !suspects.is_empty() {
+            found = bad::find_also(&mut checker, &suspects, tries(), || {}).map_err(text("find also"))?;
+            if found != [(block, 1)] {
+                return Err(format!("block {block}: found {found:?}"));
+            }
+            looked = bad::look_without(&mut opened, &found, LOST);
+        }
+        let plan = looked.map_err(text("look, open"))?;
+        if !plan.clean {
+            let done = bad::give_up_without(&mut opened, &found, LOST, plan.number()).map_err(text("give up, open"))?;
+            if !done.left.is_empty() {
+                return Err(format!("block {block}, open: left {:?}", done.left));
+            }
+            say("repaired with the key");
+            let again = Rc::new(Health::default());
+            again.bad.borrow_mut().insert(block);
+            let mut after = with_key(&opened.disk.data, &again).map_err(text("after, open"))?;
+            if !clean(&mut after, true) {
+                return Err(format!("block {block}, open: repaired, not clean"));
+            }
+            let seen = see(&mut after).map_err(text("see, open"))?;
+            as_said(&done, &before, &seen).map_err(|e| format!("block {block}, open: {e}"))?;
+        }
+        Ok(())
+    });
+    println!("{} blocks: {:?}", blocks.len(), count.lock().unwrap());
+    assert!(failures.is_empty(), "{} of {}\n{}", failures.len(), blocks.len(), failures.join("\n"));
+}
+
+/// The same with a block that is read and is not what it was, in the repair of every start: the volumes of the people are
+/// closed then. With the block as it was, everything is there.
+#[test]
+fn a_start_with_an_encrypted_volume_damaged_loses_nothing_of_it() {
+    let (image, hers) = with_an_encrypted_volume();
+    let with_key = |image: &[u8], health: &Rc<Health>| {
+        let mut fs = open(image, health)?;
+        fs.tx(|tx| tx.unlock_volume(hers, PASSWORD))?;
+        Ok::<Fs, Error>(fs)
+    };
+    let before = see(&mut with_key(&image, &Rc::default()).unwrap()).unwrap();
+    // The blocks of the volume: those that the check reads with the key and not without the volume.
+    let read = |fs: &mut Fs, health: &Health| {
+        fs.disk.cache.clear();
+        health.recording.set(true);
+        assert!(clean(fs, false));
+        health.read.take()
+    };
+    let health = Rc::new(Health::default());
+    let all = read(&mut with_key(&image, &health).unwrap(), &health);
+    let health = Rc::new(Health::default());
+    let mut without = with_key(&image, &health).unwrap();
+    without.tx(|tx| tx.lock_volume(hers)).unwrap();
+    without.tx(|tx| tx.delete_volume(hers)).unwrap();
+    without.durable().unwrap();
+    let others = read(&mut without, &health);
+    let blocks: Vec<u64> = all.difference(&others).copied().collect();
+    let failures = in_parallel(&blocks, |&block| {
+        let at = (block * BLOCK_SIZE) as usize..((block + 1) * BLOCK_SIZE) as usize;
+        let mut damaged = image.clone();
+        damaged[at.clone()].iter_mut().for_each(|b| *b ^= 0x5a);
+        let mut fs = open(&damaged, &Rc::default()).map_err(|e| format!("block {block}, open: {e}"))?;
+        let left = match repair::repair(&mut fs, Options { data: false }, true, LOST) {
+            // One of the two copies of its keys: written anew from the other.
+            Ok((first, Some(after))) if matches!(first.problems[..], [Problem::KeysCopy { .. }]) && after.is_clean() => {
+                let mut fs = with_key(&fs.disk.data, &Rc::default()).map_err(|e| format!("block {block}, keys: {e}"))?;
+                let same = see(&mut fs).is_ok_and(|now| now == before);
+                return if same { Ok(()) } else { Err(format!("block {block}: a copy of the keys, and something is lost")) };
+            }
+            // The list of free blocks, written anew when opening: it is not of the volume.
+            Ok((first, None)) if first.is_clean() => return Ok(()),
+            Ok((first, after)) => after.unwrap_or(first).problems,
+            Err(e) => return Err(format!("block {block}, repair: {e}")),
+        };
+        fs.durable().unwrap();
+        if fs.disk.data[at.clone()] != damaged[at.clone()] {
+            return Err(format!("block {block}: written over; left {left:?}"));
+        }
+        let mut healed = fs.disk.data.clone();
+        healed[at.clone()].copy_from_slice(&image[at]);
+        let mut fs = with_key(&healed, &Rc::default()).map_err(|e| format!("block {block}, healed: {e}"))?;
+        if see(&mut fs).map_err(|e| e.errno) != Ok(before.clone()) {
+            return Err(format!("block {block}: something is lost; left {left:?}"));
+        }
+        if !clean(&mut fs, true) {
+            let report = fs.tx(|tx| check::check(tx, Options { data: true }, true)).unwrap();
+            return Err(format!("block {block}: not clean: {:?}; left {left:?}", report.problems));
+        }
+        Ok(())
+    });
+    assert!(failures.is_empty(), "{} of {}\n{}", failures.len(), blocks.len(), failures.join("\n"));
 }

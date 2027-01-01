@@ -101,6 +101,8 @@ pub struct Transaction<'a, D: Disk> {
     pub(crate) volume_changes: BTreeMap<u64, Option<crate::volume::Volume>>,
     /// Whether the volume this transaction is in is encrypted, and its keys if it is unlocked (FS10c).
     pub(crate) sealed: bool,
+    /// While `tree_blocks` walks what may be damaged: how many blocks it could not read.
+    pub(crate) unread: Option<u64>,
     pub(crate) cipher: Option<alloc::sync::Arc<crate::seal::VolumeCipher>>,
     /// Blocks freed by this transaction while the file system is `deferred`: they join `FileSystem::quarantine` on
     /// commit, not the allocator.
@@ -150,6 +152,7 @@ impl<'a, D: Disk> Transaction<'a, D> {
             entered: None,
             volume_changes: BTreeMap::new(),
             sealed: false,
+            unread: None,
             cipher: None,
             quarantine: Vec::new(),
             fresh: Vec::new(),

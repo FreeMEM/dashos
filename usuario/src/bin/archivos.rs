@@ -2395,6 +2395,18 @@ fn atender_orden(fs: &mut Fs, c: &mut Cliente, p: &Peticion, rec: &mut Recuerdos
             };
             let plan = match plan {
                 Ok(plan) => plan,
+                // Un sector de dentro de un volumen cifrado abierto: el comprobador, que no tiene su llave, no lo podía ver.
+                // Se le dice, y es él quien mira si falla siempre.
+                Err(e) if e.errno == EIO => {
+                    let dudosos = dashfs::bad::suspects(fs);
+                    let mut n = 0;
+                    for s in dudosos.iter().flat_map(|&(b, n)| [b, n]).flat_map(u64::to_le_bytes).take(v.len() / 16 * 16) {
+                        v[n] = s;
+                        n += 1;
+                    }
+                    println!("  [archivos] un plan para reparar: fallan además {:?}", dudosos);
+                    return Respuesta { estado: ERROR_DEL_DISCO, b: n as u64, ..Default::default() };
+                }
                 Err(e) => {
                     println!("  [archivos] {}: {}", if numero == 0 { "no se sabe qué se perdería" } else { "no se repara" }, e);
                     return mal(if e.errno == EAGAIN { NO_EXISTE } else { estado_de(e) });
@@ -3717,11 +3729,18 @@ fn principal() -> u64 {
     };
     let us = dashos::ahora_us() - t0;
     let mut solo_lectura_al_arrancar = false;
+    // Lo que queda mal es de volúmenes cifrados, que al arrancar están cerrados: se repara al abrirlos.
+    let mut en_duda = false;
     match reparado {
         Ok((antes, None)) if antes.is_clean() => println!("  [archivos] comprobado al arrancar: limpio ({} µs)", us),
         Ok((antes, despues)) => {
-            let quedan = despues.map_or(0, |d| d.problems.len());
-            println!("  [archivos] comprobado al arrancar: {} problemas; reparado, quedan {} ({} µs)", antes.problems.len(), quedan, us);
+            let (habia, queda) = (antes.problems.len(), despues.unwrap_or(antes));
+            let quedan = queda.problems.len();
+            println!("  [archivos] comprobado al arrancar: {} problemas; reparado, quedan {} ({} µs)", habia, quedan, us);
+            en_duda = queda.waits_for_keys();
+            if en_duda {
+                println!("  [archivos] lo que queda es de un volumen cifrado, que está cerrado: se repara cuando entre su persona");
+            }
             solo_lectura_al_arrancar = quedan > 0;
         }
         Err(e) => {
@@ -3757,6 +3776,7 @@ fn principal() -> u64 {
     let mut clientes: Vec<Option<Cliente>> = (0..MAX_CLIENTES).map(|_| None).collect();
     let mut altas: BTreeMap<u64, Ficha> = BTreeMap::new();
     let mut solo_lectura = solo_lectura_al_arrancar;
+    let mut por_reparar = false;
     let mut recuerdos = Recuerdos { nombres: BTreeMap::new(), nodos: BTreeMap::new(), paginas: Paginas::nueva(), padre: None };
     let t_paginas = dashos::ahora_us();
     recuerdos.paginas.crear_todos();
@@ -3955,6 +3975,29 @@ fn principal() -> u64 {
             }
             if reparar {
                 soltar_perdidos(&mut fs, &mut clientes, &mut altas, &antes);
+            }
+            // Un volumen cifrado que estaba dañado al arrancar, ya con su llave: se repara antes de contestar, que lo primero
+            // que hace una sesión es escribir en él. Con el disco sujeto (el comprobador), en cuanto lo suelten.
+            por_reparar |= en_duda && orden == ABRIR_VOLUMEN && r.estado == BIEN;
+            if por_reparar && !fs.holding() {
+                por_reparar = false;
+                let antes = abiertos(&mut fs, &clientes, &altas);
+                let reparado = dashfs::repair::repair(&mut fs, dashfs::check::Options { data: false }, true, PERDIDOS);
+                recuerdos.olvidar();
+                recuerdos.paginas.olvidar_todo();
+                soltar_perdidos(&mut fs, &mut clientes, &mut altas, &antes);
+                match reparado {
+                    Ok((habia, queda)) => {
+                        let queda = queda.unwrap_or(habia);
+                        println!("  [archivos] comprobado con el volumen abierto: reparado, quedan {}", queda.problems.len());
+                        en_duda = queda.waits_for_keys();
+                        if queda.is_clean() && solo_lectura {
+                            println!("  [archivos] disco comprobado: se puede escribir otra vez");
+                            solo_lectura = false;
+                        }
+                    }
+                    Err(e) => println!("  [archivos] comprobar con el volumen abierto falló ({}): sigue de solo lectura", e),
+                }
             }
             if (orden == COMPROBAR && r.a == 0 || reparar && r.asa == 0) && r.estado == BIEN && solo_lectura {
                 println!("  [archivos] disco comprobado: se puede escribir otra vez");

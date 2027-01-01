@@ -33,6 +33,9 @@ const ROUNDS: usize = 6;
 /// Repairs the file system. `lost` is the name of the directory, under the root, for nodes that no directory leads
 /// to. Returns what was found before and what is left after; `None` after if nothing needed repair.
 ///
+/// A locked volume whose blocks do not add up (`Problem::Doubt`) is left for when it is unlocked, and nothing that may be
+/// its own is freed. If that is all there is, nothing is written, and it is still there in what was found.
+///
 /// DashOS: only damage is repaired. If the disk does not answer a read (it is resetting, its cable is loose), what was
 /// there is not known: `EIO`, and nothing is written. It can be tried again when the disk answers.
 pub fn repair<D: Disk>(
@@ -76,6 +79,16 @@ pub(crate) fn run<D: Disk>(
         }
         return Err(syscall::error::Error::new(syscall::error::EIO));
     }
+    // Nor without knowing what was free, with a locked volume in doubt: what it does not seem to use may be its own.
+    let in_doubt = !before.doubtful.is_empty();
+    let doubts = |p: &Problem| matches!(p, Problem::Doubt { .. });
+    if in_doubt && (!allocator_read || before.problems.iter().all(doubts)) {
+        if giving_up || allocator_read {
+            plan.left = before.problems.clone();
+            return Ok((before, None, plan));
+        }
+        return Err(syscall::error::Error::new(syscall::error::EACCES));
+    }
     let mut tx = Transaction::new(fs);
     // Reparar no falla porque un volumen pase de su tope.
     tx.unlimited = true;
@@ -87,9 +100,13 @@ pub(crate) fn run<D: Disk>(
     let fails = |i: u64| bad.iter().any(|&(start, count)| (start..start + count).contains(&i));
     // Giving up, also what is used for the old log and nobody sees: only a sector that fails leads to it, and if the
     // power goes before the new header is written and the sector answers again, it must be all there.
-    let old = giving_up.then(|| tx.fs.allocator.clone());
-    let before_used = |i: u64| before.is_used(i) || old.as_ref().is_some_and(|old| !old.is_free(i));
-    tx.allocator = Some(Allocator::from_free_runs(runs(FIRST_BLOCK, total, |i| !before_used(i) && !fails(i))));
+    let old = (giving_up || in_doubt).then(|| tx.fs.allocator.clone());
+    let was_taken = |i: u64| old.as_ref().is_some_and(|old| !old.is_free(i));
+    let before_used = |i: u64| before.is_used(i) || was_taken(i);
+    // Of a locked volume in doubt, or of nobody: it stays as it was.
+    let kept = |i: u64| in_doubt && !before.is_used(i) && was_taken(i);
+    let usable = |i: u64| !before_used(i) && !fails(i) && !before.is_contested(i);
+    tx.allocator = Some(Allocator::from_free_runs(runs(FIRST_BLOCK, total, usable)));
     tx.allocator_log.clear();
     tx.deallocate.clear();
     // The allocation log is written anew at the end: the old one is not in use from here on.
@@ -126,12 +143,13 @@ pub(crate) fn run<D: Disk>(
     // What every volume uses now.
     let mut report = check::check(&mut tx, meta, true)?;
     // The sectors that fail and nothing uses: nothing will.
-    if giving_up && bad::set_aside(&mut tx, &report, lost)? {
+    if giving_up && bad::set_aside(&mut tx, &report, lost, kept)? {
         report = check::check(&mut tx, meta, true)?;
     }
     // The count each volume keeps (the quota), as counted.
     for mut volume in tx.volumes()? {
         if let Some(&counted) = report.volume_used.get(&volume.id())
+            && !before.doubtful.contains(&volume.id())
             && counted != volume.used()
         {
             volume.set_used(counted);
@@ -141,18 +159,19 @@ pub(crate) fn run<D: Disk>(
     }
 
     // The new allocation log: free is what neither header uses; what only the old one uses is freed after it.
-    let used = |i| before_used(i) || report.is_used(i);
+    let used = |i| before_used(i) || report.is_used(i) && !before.is_contested(i);
     tx.allocator = Some(Allocator::from_free_runs(runs(FIRST_BLOCK, total, |i| !used(i))));
     tx.allocator_log.clear();
     tx.deallocate = Vec::new();
     for (start, count) in runs(FIRST_BLOCK, total, |i| {
-        before_used(i) && !report.is_used(i)
+        before_used(i) && !report.is_used(i) && !kept(i)
     }) {
         aligned(start, count, |addr| tx.deallocate.push(addr));
     }
     // Until here nothing on the disk is lost: only blocks that were free have been written.
     silent(tx.fs.unanswered)?;
-    plan.left = report.problems.iter().filter(|p| !bad::settles(p)).cloned().collect();
+    plan.left = report.problems.iter().filter(|p| !bad::settles(p) && !doubts(p)).cloned().collect();
+    plan.left.extend(before.problems.iter().filter(|p| doubts(p)).cloned());
     if matches!(mode, Mode::Look) {
         return Ok((before, None, plan));
     }
@@ -295,6 +314,7 @@ fn fix<D: Disk>(tx: &mut Transaction<D>, report: &Report, lost: &str, giving_up:
             | Problem::VolumeUnreadable { .. }
             | Problem::BeyondDisk { .. }
             | Problem::VolumeUsed { .. }
+            | Problem::Doubt { .. }
             | Problem::InVolume { .. } => {}
         }
     }
