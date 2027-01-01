@@ -12,6 +12,9 @@
 ~conexiones abiertas): bien
 ~│   [red-gloton] cerradas las 8; otra vez abre: bien
 ~│   [red-prueba] puerto cerrado: rechazada: bien
+# Dos zócalos insisten a equipos apagados: con otro nuevo se conecta igual (docs/bitacoras/red-vecinos.md).
+~│   [red-prueba] insistiendo a 2 equipos apagados, uno nuevo contesta a los 
+~ ms: bien
 # Con la cola del servicio llena a propósito, el eco vuelve y cerrar llega (docs/bitacoras/cola-llena.md).
 ~│   [red-prueba] con la cola del servicio llena (
 ~ veces): bien; el eco vuelve, el peor a los 
