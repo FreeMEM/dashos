@@ -18,6 +18,18 @@ use crate::{Accion, Exec, Fallo, InfoTarea, Memoria};
 
 /// `TF_EXCEPT` de `tc_Flags`: la tarea está en su código de excepción.
 const TF_EXCEPT: u8 = 1 << 5;
+/// `TF_SWITCH` y `TF_LAUNCH`: exec llama a su `tc_Switch` cuando deja la CPU y a su `tc_Launch` cuando la recibe.
+const TF_SWITCH: u8 = 1 << 6;
+const TF_LAUNCH: u8 = 1 << 7;
+
+/// Los ganchos de una tarea para el cambio (`Exec::gancho_de_cambio`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cambio {
+    /// Deja la CPU: `tc_Switch`.
+    Deja,
+    /// La recibe: `tc_Launch`.
+    Coge,
+}
 
 /// Lo que da una función que puede esperar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,6 +193,33 @@ impl<M: Memoria> Exec<M> {
         false
     }
 
+    /// La tarea en marcha va a dejar la CPU sin esperar nada (acabó su turno, o hay otra de más prioridad lista): pasa
+    /// a `TaskReady`, detrás de las de su prioridad, y `ThisTask` sigue siendo ella hasta `elegir_siguiente`, como la ve
+    /// su `tc_Switch` en el Amiga. Nada si no estaba en marcha (ya espera).
+    pub fn dejar_lista(&mut self, t: u32) -> Result<(), Fallo> {
+        if t == 0 || t != self.tarea_actual() || !self.tareas.contains_key(&t) || self.estado(t)? != ts::RUN {
+            return Ok(());
+        }
+        self.e8(t + task::TC_STATE, ts::READY)?;
+        self.enqueue(self.base + execbase::TASKREADY, t)
+    }
+
+    /// El código 68k que hay que llamar cuando `t` deja la CPU (`tc_Switch`, con `TF_SWITCH`) o la recibe (`tc_Launch`,
+    /// con `TF_LAUNCH`), si lo tiene.
+    pub fn gancho_de_cambio(&self, t: u32, que: Cambio) -> Option<u32> {
+        if !self.tareas.contains_key(&t) {
+            return None;
+        }
+        let (bandera, sitio) = match que {
+            Cambio::Deja => (TF_SWITCH, task::TC_SWITCH),
+            Cambio::Coge => (TF_LAUNCH, task::TC_LAUNCH),
+        };
+        if self.l8(t + task::TC_FLAGS).ok()? & bandera == 0 {
+            return None;
+        }
+        self.l32(t + sitio).ok().filter(|&d| d != 0)
+    }
+
     /// Dónde empieza una tarea añadida: `(pc, pila)`, para que la caja cree su hilo.
     pub fn arranque(&self, t: u32) -> Option<(u32, u32)> {
         self.tareas.get(&t).map(|i| (i.pc, i.sp))
@@ -259,6 +298,16 @@ impl<M: Memoria> Exec<M> {
             let s = self.l16(self.base + execbase::TASKTRAPALLOC)?;
             self.e16(t + task::TC_TRAPALLOC, s)?;
         }
+        // Las banderas de los ganchos las pone `AddTask` según haya dirección o no, vengan como vengan (lo dice el
+        // oráculo, `pruebas68k/ganchos.c`).
+        let mut f = self.l8(t + task::TC_FLAGS)? & !(TF_SWITCH | TF_LAUNCH);
+        if self.l32(t + task::TC_SWITCH)? != 0 {
+            f |= TF_SWITCH;
+        }
+        if self.l32(t + task::TC_LAUNCH)? != 0 {
+            f |= TF_LAUNCH;
+        }
+        self.e8(t + task::TC_FLAGS, f)?;
         self.e8(t + task::TC_IDNESTCNT, 0xFF)?;
         self.e8(t + task::TC_TDNESTCNT, 0xFF)?;
         self.e8(t + task::TC_STATE, ts::READY)?;

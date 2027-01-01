@@ -2,7 +2,7 @@
 
 mod comun;
 use caja_exec::estructuras::*;
-use caja_exec::{Accion, Fallo, Memoria, Registros};
+use caja_exec::{Accion, Cambio, Fallo, Memoria, Registros};
 use comun::*;
 
 fn estado(e: &caja_exec::Exec<caja_exec::MemoriaVec>, t: u32) -> u8 {
@@ -57,6 +57,63 @@ fn turnos_entre_iguales() {
         orden.push(e.elegir_siguiente().unwrap());
     }
     assert_eq!(orden, vec![b, c, a, b, c, a]);
+}
+
+/// `AddTask` pone `TF_SWITCH` y `TF_LAUNCH` según haya dirección en `tc_Switch` y `tc_Launch` (el oráculo,
+/// `pruebas68k/ganchos.c`), y después mandan las banderas.
+#[test]
+fn ganchos_de_cambio() {
+    let mut e = caja();
+    for (sw, la, antes, despues) in [(0, 0, 0xC0u8, 0u8), (0x2000, 0, 0, 0x40), (0, 0x3000, 0x40, 0x80), (0x2000, 0x3000, 0x10, 0xD0)] {
+        let t = e.alloc_mem(task::TAMANO, memf::CLEAR).unwrap();
+        let p = e.alloc_mem(1024, 0).unwrap();
+        e.mem.escribir32(t + task::TC_SPREG, p + 1024).unwrap();
+        e.mem.escribir32(t + task::TC_SWITCH, sw).unwrap();
+        e.mem.escribir32(t + task::TC_LAUNCH, la).unwrap();
+        e.mem.escribir8(t + task::TC_FLAGS, antes).unwrap();
+        e.add_task(t, 0x1000, 0).unwrap();
+        assert_eq!(l8(&e, t + task::TC_FLAGS), despues);
+        assert_eq!(e.gancho_de_cambio(t, Cambio::Deja), Some(sw).filter(|&d| d != 0));
+        assert_eq!(e.gancho_de_cambio(t, Cambio::Coge), Some(la).filter(|&d| d != 0));
+        e.mem.escribir8(t + task::TC_FLAGS, 0).unwrap();
+        assert_eq!(e.gancho_de_cambio(t, Cambio::Deja), None);
+        assert_eq!(e.gancho_de_cambio(t, Cambio::Coge), None);
+        // La bandera sin dirección no lleva a la 0.
+        e.mem.escribir8(t + task::TC_FLAGS, 0xC0).unwrap();
+        e.mem.escribir32(t + task::TC_SWITCH, 0).unwrap();
+        assert_eq!(e.gancho_de_cambio(t, Cambio::Deja), None);
+    }
+    assert_eq!(e.gancho_de_cambio(0, Cambio::Deja), None);
+    assert_eq!(e.gancho_de_cambio(0x1234, Cambio::Coge), None);
+}
+
+/// La que deja la CPU sin esperar pasa a `TaskReady` detrás de sus iguales, con `ThisTask` aún en ella; los turnos salen
+/// igual que sin pasar por ahí.
+#[test]
+fn dejar_lista_antes_de_elegir() {
+    let mut e = caja();
+    let a = e.crear_tarea("a", 0, 1024, 0x1000).unwrap();
+    let b = e.crear_tarea("b", 0, 1024, 0x1000).unwrap();
+    let c = e.crear_tarea("c", 0, 1024, 0x1000).unwrap();
+    assert_eq!(e.elegir_siguiente(), Some(a));
+    e.dejar_lista(b).unwrap();
+    assert_eq!(e.nodos(e.base() + execbase::TASKREADY).unwrap(), vec![b, c], "solo la que está en marcha");
+    let mut orden = vec![];
+    for _ in 0..6 {
+        assert!(e.fin_de_turno());
+        let t = e.tarea_actual();
+        e.dejar_lista(t).unwrap();
+        assert_eq!((e.tarea_actual(), estado(&e, t)), (t, ts::READY));
+        orden.push(e.elegir_siguiente().unwrap());
+        assert_eq!(estado(&e, e.tarea_actual()), ts::RUN);
+    }
+    assert_eq!(orden, vec![b, c, a, b, c, a]);
+    // La que espera se queda donde está.
+    let t = e.tarea_actual();
+    let s = e.alloc_signal(-1).unwrap();
+    e.wait(1 << s).unwrap();
+    e.dejar_lista(t).unwrap();
+    assert_eq!(estado(&e, t), ts::WAIT);
 }
 
 #[test]

@@ -124,3 +124,47 @@ Exec es un valor de Rust (`Exec<M>`); quien tiene el testigo de la caja tiene `&
 - Cargar bibliotecas de `LIBS:` (ramlib, con dos) cuando `OpenLibrary` no la encuentra.
 - Mensajes en vuelo de una tarea muerta: su memoria se suelta igual (S2 pide mantenerla hasta que vuelvan).
 - La prueba del oráculo de cada función, cuando la caja ejecute binarios 68k.
+
+## 2026-12-30: los ganchos del cambio de tarea y la FPU del 68040 (rama `tachyon-caja`)
+
+Tachyon 0.17 (Dash 3) se cerraba al abrir en la caja. Eran dos cosas (las encontró la sesión
+de Tachyon el 2026-12-28).
+
+### tc_Switch y tc_Launch
+
+La caja no los llamaba. Un programa de Dash con tareas cambia con ellos el montón de cada tarea: sin ellos, una tarea
+usaba la memoria de otra. Lo que hace el Kickstart 3.1 de verdad, medido con `pruebas68k/ganchos.c` en FS-UAE:
+
+- Los dos corren en modo supervisor, en la pila del sistema (`SysStkLower`/`SysStkUpper`), con A6 = ExecBase y
+  `ThisTask` = la tarea del gancho.
+- `tc_Switch`: la tarea ya está en `TS_READY` si le quitan el procesador y en `TS_WAIT` si espera. `tc_Launch`: en
+  `TS_RUN`, con las interrupciones cerradas (IPL 7).
+- `AddTask` pone o quita `TF_SWITCH` y `TF_LAUNCH` según haya algo en `tc_Switch` y `tc_Launch`. Al cambiar de tarea
+  mandan las banderas, no los punteros.
+- No se llama a `tc_Switch` cuando la tarea acaba. Un `Wait` con la señal ya puesta no llama a ninguno.
+
+En la caja: `tareas.rs` da el gancho que toca (`gancho_de_cambio`) y `multitarea.rs` lo ejecuta en un modo nuevo del
+68k anidado, el 3 (supervisor, en la pila del sistema). También van alrededor de las esperas que no cambian de tarea y
+de lo que se hace con una tarea prestada (BOOPSI, AHI). Dentro de un gancho no se cambia de tarea ni se entregan
+excepciones, avisos ni sonido. La caja no imita la bandera 0x08 (`TF_ETASK`) que el `AddTask` real pone.
+
+### Lo que un 68040 no hace en su FPU
+
+En x86, `FINTRZ`, `FMOVECR`, `FSIN` y las demás que el 68040 deja a `68040.library` daban la excepción 11. RelevoJIT ya
+lo resuelve con `RELEVO_OPT_FPSP`: sube de f74486e a 535e031 y `motor_relevo.c` pone la opción. En ARM las hacía Emu68.
+
+`pruebas68k/fpu040.c` las recorre. `FINT` de 2,5 no está en la prueba: FS-UAE da 3 y las dos cajas dan 2, que es lo que
+dice el manual del 68881 (al par más cercano).
+
+### Pruebas
+
+- `ganchos` y `fpu040`: salida igual a la del Kickstart 3.1 (`pruebas_linux/*.esperado`) en la caja de Linux de x86 y de
+  ARM (`qemu-aarch64`). Con la caja de antes, `ganchos` falla y Tachyon se cierra en x86 con la excepción 11.
+- `cargo test` en `caja/exec`: `ganchos_de_cambio` y `dejar_lista_antes_de_elegir`.
+- Tachyon 0.17.0-beta en la caja de Linux, x86 y ARM: abre y pinta una página local con JavaScript, SVG y marco.
+- Dentro de DashOS (QEMU, 1920x1080), en PC y en ARM, con `tools/guion_caja_x86.py`: Tachyon se abre desde el lanzador,
+  pinta su página de inicio y carga por la red del sistema la misma página de prueba. `ganchos` y `fpu040` acaban "bien".
+- El disco de DashOS no se hacía con un AmigaOS que tuviera nombres en Latin-1 (los `Catalogs/español` de Tachyon):
+  `tools/disco_archivos.py` los pasa a UTF-8 en su copia.
+- Sin arreglar, y no es de esto: el texto subrayado sale en topaz y con huecos, y los botones de la barra de Tachyon, sin
+  dibujo.
