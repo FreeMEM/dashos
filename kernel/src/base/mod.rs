@@ -24,13 +24,16 @@ pub mod usuario;
 pub mod placa;
 // Para arranque.s, en el mismo bloque: qué tablas de arranque se hacen (placa.rs).
 #[cfg(not(any(feature = "virt", feature = "pi3", feature = "pi5")))]
-core::arch::global_asm!(".equ PLACA_VIRT, 0", ".equ PLACA_PI3, 0", ".equ PLACA_PI5, 0", include_str!("arranque.s"));
+core::arch::global_asm!(".equ BANCO_PASOS, 0", ".equ PLACA_VIRT, 0", ".equ PLACA_PI3, 0", ".equ PLACA_PI5, 0", include_str!("arranque.s"));
 #[cfg(feature = "virt")]
-core::arch::global_asm!(".equ PLACA_VIRT, 1", ".equ PLACA_PI3, 0", ".equ PLACA_PI5, 0", include_str!("arranque.s"));
+core::arch::global_asm!(".equ BANCO_PASOS, 0", ".equ PLACA_VIRT, 1", ".equ PLACA_PI3, 0", ".equ PLACA_PI5, 0", include_str!("arranque.s"));
 #[cfg(feature = "pi3")]
-core::arch::global_asm!(".equ PLACA_VIRT, 0", ".equ PLACA_PI3, 1", ".equ PLACA_PI5, 0", include_str!("arranque.s"));
-#[cfg(feature = "pi5")]
-core::arch::global_asm!(".equ PLACA_VIRT, 0", ".equ PLACA_PI3, 0", ".equ PLACA_PI5, 1", include_str!("arranque.s"));
+core::arch::global_asm!(".equ BANCO_PASOS, 0", ".equ PLACA_VIRT, 0", ".equ PLACA_PI3, 1", ".equ PLACA_PI5, 0", include_str!("arranque.s"));
+#[cfg(all(feature = "pi5", not(feature = "banco")))]
+core::arch::global_asm!(".equ BANCO_PASOS, 0", ".equ PLACA_VIRT, 0", ".equ PLACA_PI3, 0", ".equ PLACA_PI5, 1", include_str!("arranque.s"));
+// El banco de la Pi 5 (G1 de docs/GPU_NATIVA_LOOP.md): con los pasos de `cambiar_ttbr1` (BANCO_PASO).
+#[cfg(feature = "banco")]
+core::arch::global_asm!(".equ BANCO_PASOS, 1", ".equ PLACA_VIRT, 0", ".equ PLACA_PI3, 0", ".equ PLACA_PI5, 1", include_str!("arranque.s"));
 core::arch::global_asm!(include_str!("contexto.s"));
 core::arch::global_asm!(include_str!("copia.s"));
 

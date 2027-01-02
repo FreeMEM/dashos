@@ -37,7 +37,10 @@ ENLAZAR = ld.lld -static -nostdlib --no-pie -z separate-loadable-segments -z nor
 
 all: $(if $(ARCH),$(ARCH),$(ARCHS))
 
-PRUEBAS_C := hola ficheros hilos red espera
+PRUEBAS_C := hola ficheros hilos red espera drm
+
+# Las cabeceras de DRM (de Linux, con licencia MIT) y las que piden ellas (uapi/, nuestras), para la prueba de la GPU.
+UAPI_DRM := -I$(AQUI)/uapi -I$(AQUI)/../third_party/drm-kmod/include/uapi/drm -I$(AQUI)/../gpl/linux/include/uapi/drm -I$(AQUI)/../drm/uapi
 
 $(ARCHS): %: target/%/sysroot/lib/libc.a target/%/sysroot/lib/crt0.o target/%/sysroot/include/stdio.h $(foreach p,$(PRUEBAS_C),target/%/$(p)) rust-%
 
@@ -97,7 +100,7 @@ target/%/sysroot/include/stdio.h: target/%/librelibc.a
 # como `C:posix-ficheros` y `C:posix-red` (los ejecuta el guion del Shell).
 define programa_c
 target/$(1)/$(2): pruebas/$(2).c target/$(1)/sysroot/lib/libc.a target/$(1)/sysroot/lib/crt0.o target/$(1)/sysroot/include/stdio.h
-	clang $$(call CFLAGS_C,$(1)) -c $$< -o $$(call destino,$(1))/$(2).o
+	clang $$(call CFLAGS_C,$(1)) $(if $(filter drm,$(2)),$(UAPI_DRM)) -c $$< -o $$(call destino,$(1))/$(2).o
 	$$(ENLAZAR) -o $$@ $$(call sysroot,$(1))/lib/crt0.o $$(call destino,$(1))/$(2).o $$(call sysroot,$(1))/lib/libc.a
 endef
 $(foreach a,$(ARCHS),$(foreach p,$(PRUEBAS_C),$(eval $(call programa_c,$(a),$(p)))))

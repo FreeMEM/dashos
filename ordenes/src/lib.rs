@@ -126,9 +126,17 @@ pub struct Archivos {
     llave: u32,
 }
 
+/// La llave `numero`, que en lo que lanzan `sesiones` y el Shell es la de `nombre`. Lo que lanza `inicio` lleva otras (un
+/// programa con "ventanas" y "drm"): si su tabla dice que esa es de otra cosa, la que se llame `nombre`, si la hay. Sin
+/// mirarlo, lo de los ficheros iba al servicio de otro.
+fn de_serie(nombre: &str, numero: u32) -> Option<u32> {
+    let t = dashos::llaves::Tabla::leer();
+    t.buscar(nombre).or_else(|| t.nombre(numero).is_none().then_some(numero))
+}
+
 impl Archivos {
     pub fn abrir() -> Option<Archivos> {
-        Archivos::abrir_por(ARCHIVOS)
+        Archivos::abrir_por(de_serie("archivos", ARCHIVOS)?)
     }
 
     /// Con el servicio de archivos en la llave `llave`.
@@ -209,7 +217,7 @@ fn bien(r: asig::Resp) -> Result<asig::Resp, i32> {
 impl Sistema {
     pub fn nuevo() -> Option<Sistema> {
         let fs = Archivos::abrir()?;
-        let tabla = asig::pedir_tabla(SESIONES).unwrap_or_default();
+        let tabla = de_serie("sesiones", SESIONES).and_then(asig::pedir_tabla).unwrap_or_default();
         // De serie, `Home:` si hay; si no, `SYS:`.
         let actual = if tabla.buscar(b"Home").is_some() { "Home:" } else { "SYS:" };
         Some(Sistema { fs, tabla, actual: String::from(actual), zona: None })
@@ -261,7 +269,7 @@ impl Sistema {
 
     /// Vuelve a pedir la tabla de nombres (tras un `Assign`).
     pub fn refrescar(&mut self) {
-        if let Some(t) = asig::pedir_tabla(SESIONES) {
+        if let Some(t) = de_serie("sesiones", SESIONES).and_then(asig::pedir_tabla) {
             self.tabla = t;
         }
     }

@@ -665,6 +665,11 @@ fn principal() -> u64 {
             "instalador" => 320 << 20,
             // X12: el dominio de gráficos de x86: la RAM del dominio (512 MB) y su kernel y su initramfs.
             "dominio-graficos" => 576 << 20,
+            // G4 (docs/GPU_NATIVA_LOOP.md): el controlador de la V3D crea los objetos de la GPU de todos los programas
+            // (texturas, búferes), que cuentan en su tope: hasta la mitad de la RAM.
+            "drm-v3d" => (ram / 2).max(64 << 20),
+            // G6 y G7: las pruebas de Vulkan: el compilador de shaders de Mesa y los objetos de la GPU que proyectan.
+            "prueba-vulkan" | "prueba-ventana" => 256 << 20,
             _ => 16 << 20,
         };
         // De un servicio, inicio guarda una copia de cada llave, con los mismos derechos, para relanzarlo (E6).

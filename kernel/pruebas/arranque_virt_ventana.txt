@@ -1,0 +1,8 @@
+# Vulkan en una ventana, en QEMU virt (`make arranque-virt-ventana`, G7 de docs/GPU_NATIVA_LOOP.md): no hay V3D. El programa,
+# con v3dv de Mesa y libwayland-client dentro, habla con el compositor y luego no encuentra GPU. Lo demás, en la Pi 5.
+DashOS 0.1.0
+DashOS en marcha con 4 núcleos.
+~drm: servicio en marcha, 40 vías
+~[compositor] pantalla de UEFI de
+~vulkan: el escritorio da una ventana
+~vulkan: no hay GPU (da 0, 0 aparatos)

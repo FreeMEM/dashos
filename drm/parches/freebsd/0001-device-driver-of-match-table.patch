@@ -1,0 +1,11 @@
+diff -ruN a/sys/compat/linuxkpi/common/include/linux/device.h b/sys/compat/linuxkpi/common/include/linux/device.h
+--- a/sys/compat/linuxkpi/common/include/linux/device.h
++++ b/sys/compat/linuxkpi/common/include/linux/device.h
+@@ -91,6 +91,7 @@
+ struct device_driver {
+ 	const char	*name;
+ 	const struct dev_pm_ops *pm;
++	const struct of_device_id *of_match_table;	/* DashOS: los aparatos del árbol (drm/plataforma_aparatos.c) */
+ 
+ 	void (*shutdown) (struct device *);
+ 	void (*coredump) (struct device *);

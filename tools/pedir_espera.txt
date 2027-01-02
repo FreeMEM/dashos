@@ -17,6 +17,7 @@ sonido  sonido
 avisos  avisos
 avisos y centro  avisos centro
 red  red
+gráficos de Linux  drm-v3d
 selector  selector
 explorador  explorador
 buzón  buzon
@@ -45,6 +46,7 @@ caja/pegamento/src/sonido.rs  canal = sonido
 ordenes/src/base/instalar.rs  llave = instalador
 ordenes/src/lib.rs  llave = archivos ; self.llave = archivos
 posix/linux/src/consola.rs  l.puerta = consola del Shell
+posix/linux/src/drm.rs  canal = gráficos de Linux
 posix/linux/src/unix.rs  compositor = ventanas ; self.compositor = ventanas
 usuario/src/asignaciones.rs  canal = sesiones (salvo sesiones, que solo usa sus textos)
 usuario/src/avisos_cliente.rs  llave = avisos
@@ -60,6 +62,7 @@ usuario/src/bin/dock.rs  l = sonido
 usuario/src/bin/dominio.rs  l.conductor_hola = conductor de red ; l.usb = xhci
 usuario/src/bin/ficheros.rs  1 = archivos
 usuario/src/bin/gpu.rs  6 = buzón
+usuario/src/bin/gem_red.rs  servicio = red
 usuario/src/bin/graficos_cliente.rs  g = gráficos
 usuario/src/bin/guardian.rs  llave = fondo ; ll[0] = sonido
 usuario/src/bin/imagen.rs  1 = archivos
@@ -147,6 +150,7 @@ usuario/src/bin/avisos.rs  self.timbre x1
 usuario/src/bin/centro.rs  p x1
 usuario/src/bin/dominio.rs  p x1
 usuario/src/bin/fondo.rs  puerta x1
+usuario/src/bin/gem_red.rs  servicio x1
 usuario/src/bin/guardian.rs  p x1
 usuario/src/bin/intel_red.rs  servicio x1
 usuario/src/bin/nvme.rs  aviso x1

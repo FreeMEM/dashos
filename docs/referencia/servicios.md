@@ -287,6 +287,43 @@ reiniciar la máquina, como puede leer toda la memoria con la GPU; es un servici
 El controlador del HVS está en la biblioteca, sin servicio propio: lo usará el compositor en la Pi 4 para componer con
 planos por hardware.
 
+## La GPU nativa: "drm" (G4 de `docs/GPU_NATIVA_LOOP.md`)
+
+`drm/servicio.c`, en el proceso del controlador (`drm-v3d`, imagen `make -C kernel pi5-gpu`). Da a un programa lo que en
+Linux es `/dev/dri/renderD128`: los `ioctl` y los `mmap` del controlador de DRM, con los números y las estructuras de
+las cabeceras `uapi` de Linux. Un programa POSIX no ve el protocolo: abre `/dev/dri/renderD128` (`posix/linux/src/drm.rs`)
+y llama a `ioctl`, `mmap`, `munmap` y `close`. El canal es "drm", en su tabla de llaves; sin él, la capa se lo pide a
+`sesiones`, que todavía no lo da: `open` devuelve `ENOENT`.
+
+El protocolo está en `drm/protocolo_drm.h`. Los mensajes son de 24 bytes: orden (u32), a (u32), b (u64) y c (u64).
+
+- Un `open` es una **conexión**: ve solo sus objetos. Sus llamadas van por **vías**, cada una un canal y una ventana de
+  64 KB que pone el programa. Por una vía va una llamada a la vez; otra vía deja que otro hilo llame mientras uno espera
+  a la GPU. Hasta 8 vías por conexión y 40 entre todas.
+- `ABRIR` (1) y `VIA` (2) van por el canal "drm" con las llaves del canal y de la ventana. La respuesta llega por la vía;
+  a `ABRIR`, con un secreto que `VIA` lleva en `b` para pedir otra vía de la misma conexión.
+- `IOCTL` (3): `a` es la petición de Linux; el argumento va al principio de la ventana y vuelve ahí. Si el argumento
+  lleva punteros, el servicio pide cada copia (`COPIA_DENTRO` 17, `COPIA_FUERA` 18: `a` bytes, dirección `b` del programa)
+  y el programa la hace en la ventana, desde el byte 16384, y contesta `COPIADO` (5) antes de 2 s.
+- `MMAP` (4): `b` es el desplazamiento y `c` el largo. Llegan las llaves de los trozos del objeto (`TROZOS` 19, hasta 8
+  por mensaje) para proyectarlos seguidos. La memoria vive mientras esté proyectada, aunque se cierre el objeto.
+- `IOCTL_DE` (6) es como `IOCTL`, sobre el descriptor `b` de la conexión, y `CERRAR` (7) lo cierra. Son los que dan los
+  `ioctl` de syncobj: una señal de la GPU como fichero (`sync_file`). Van en una tabla de la conexión, de 256; sus números
+  no valen en otra. En un programa POSIX son descriptores normales: `ioctl` (`SYNC_IOC_MERGE`, `SYNC_IOC_FILE_INFO`),
+  `dup` y `close`.
+- `HECHO` (16) acaba cada llamada: `a` es el resultado, con los errores de Linux en negativo.
+- Se cierra soltando las vías. Con la última, el servicio suelta los objetos de la conexión.
+
+Límites:
+
+- No hay PRIME (un objeto como descriptor, para pasarlo a otro programa) ni avisos por `eventfd`: `EOPNOTSUPP`.
+- Una señal como fichero solo vale en la conexión que la dio: en otra, `EINVAL`. `poll` sobre ella da `POLLNVAL`.
+- Unos 1000 objetos con memoria a la vez entre todos los programas (un trozo, una llave). La memoria cuenta en el tope del
+  controlador, la mitad de la RAM, y no hay un tope por programa.
+- La memoria de los objetos va sin caché: leerla con la CPU es lento, y en la Pi 5 las instrucciones atómicas fallan en
+  ella.
+- Un puntero malo dentro de un argumento es un fallo del programa que lo puso. El nulo da `EFAULT`.
+
 ## xHCI (U6)
 
 `usuario/src/bin/xhci.rs`. Llaves: 1 su permiso DMA, 2 sus registros (la BAR 0 del aparato del PCIe, que busca el

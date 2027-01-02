@@ -1,0 +1,25 @@
+# Copiado por tools/drm_fuentes.py (docs/GPU_NATIVA_LOOP.md). No se cambia a mano: los cambios van
+# en gpl/parches/linux/ y este guion los aplica.
+origen Linux 6.14.11
+fichero COPYING
+fichero LICENSES/exceptions/Linux-syscall-note
+fichero LICENSES/preferred/GPL-2.0
+fichero LICENSES/preferred/MIT
+fichero drivers/gpu/drm/drm_gem_shmem_helper.c
+fichero drivers/gpu/drm/v3d/v3d_bo.c
+fichero drivers/gpu/drm/v3d/v3d_drv.c
+fichero drivers/gpu/drm/v3d/v3d_drv.h
+fichero drivers/gpu/drm/v3d/v3d_fence.c
+fichero drivers/gpu/drm/v3d/v3d_gem.c
+fichero drivers/gpu/drm/v3d/v3d_gemfs.c
+fichero drivers/gpu/drm/v3d/v3d_irq.c
+fichero drivers/gpu/drm/v3d/v3d_mmu.c
+fichero drivers/gpu/drm/v3d/v3d_perfmon.c
+fichero drivers/gpu/drm/v3d/v3d_performance_counters.h
+fichero drivers/gpu/drm/v3d/v3d_regs.h
+fichero drivers/gpu/drm/v3d/v3d_sched.c
+fichero drivers/gpu/drm/v3d/v3d_submit.c
+fichero drivers/gpu/drm/v3d/v3d_sysfs.c
+fichero drivers/gpu/drm/v3d/v3d_trace.h
+fichero include/drm/drm_gem_shmem_helper.h
+fichero include/uapi/drm/v3d_drm.h

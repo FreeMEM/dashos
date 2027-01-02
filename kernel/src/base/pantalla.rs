@@ -19,6 +19,9 @@ static ALTO: AtomicU32 = AtomicU32::new(0);
 static PASO: AtomicU32 = AtomicU32::new(0);
 /// El orden de los colores: falso, 0xAARRGGBB en memoria little-endian (a8r8g8b8); cierto, R y B cambiados.
 static BGR: AtomicBool = AtomicBool::new(false);
+/// La pantalla que tomó un servicio (`soltar`), para las fotos del banco.
+#[cfg(feature = "banco")]
+static CEDIDA: AtomicU64 = AtomicU64::new(0);
 
 /// Apunta la pantalla: física, tamaño en bytes, medidas en píxeles, bytes por fila y si va en a8b8g8r8. Solo 32 bits por
 /// píxel. Falso, y sin pantalla, si no cabe en el mapa del arranque (los 4 primeros GB; 16 en `virt`), toca periféricos o no le salen las
@@ -50,7 +53,33 @@ pub fn medidas() -> Option<(u64, u32, u32, u32)> {
 
 /// La deja de usar el kernel (un servicio la toma): desde aquí no pinta nada más.
 pub fn soltar() {
+    #[cfg(feature = "banco")]
+    CEDIDA.store(FISICA.load(Ordering::Acquire), Ordering::Release);
     FISICA.store(0, Ordering::Release);
+}
+
+/// Una foto de la pantalla que tiene un servicio, para el banco (`banco::tic`): `foto` son filas de `ancho` píxeles, y en
+/// cada uno va el de la pantalla que le toca (0xRRGGBB). Falso si nadie la tomó.
+#[cfg(feature = "banco")]
+pub fn foto(foto: &mut [u32], ancho: usize) -> bool {
+    let f = CEDIDA.load(Ordering::Acquire) as usize;
+    let alto = foto.len() / ancho.max(1);
+    if f == 0 || alto == 0 {
+        return false;
+    }
+    let (an, al, paso) = (ANCHO.load(Ordering::Relaxed) as usize, ALTO.load(Ordering::Relaxed) as usize, PASO.load(Ordering::Relaxed) as usize);
+    for (i, p) in foto.iter_mut().enumerate() {
+        let (x, y) = (i % ancho * an / ancho, i / ancho * al / alto);
+        let va = crate::mmu::virt(f) + y.min(al - 1) * paso + x * 4;
+        // SEGURIDAD: dentro de la pantalla (`poner` comprobó que cabe en el mapa lineal). El kernel ya no pinta en ella, así
+        // que sus líneas de caché están limpias: `dc civac` las tira y se lee lo que el servicio dejó en la RAM.
+        let c = unsafe {
+            core::arch::asm!("dc civac, {}", "dsb sy", in(reg) va);
+            (va as *const u32).read_volatile()
+        };
+        *p = if BGR.load(Ordering::Relaxed) { (c & 0x00ff00) | (c >> 16 & 0xff) | (c & 0xff) << 16 } else { c & 0xffffff };
+    }
+    true
 }
 
 /// Si va en a8b8g8r8 (rojo y azul cambiados).

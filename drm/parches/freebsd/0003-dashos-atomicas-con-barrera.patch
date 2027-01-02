@@ -1,0 +1,144 @@
+diff --color -ruN a/sys/arm64/include/atomic.h b/sys/arm64/include/atomic.h
+--- a/sys/arm64/include/atomic.h
++++ b/sys/arm64/include/atomic.h
+@@ -77,6 +77,15 @@
+ #define	_ATOMIC_LSE_SUPPORTED	0
+ #endif
+ 
++/*
++ * DashOS: the unsuffixed operations are full barriers. LinuxKPI, drm and v3d
++ * rely on it (Linux orders every value-returning atomic, and LinuxKPI's
++ * smp_mb__before_atomic() is only a compiler barrier, as on amd64).
++ */
++#define	_ATOMIC_FULL_		__asm __volatile("dmb ish" : : : "memory")
++#define	_ATOMIC_FULL_acq_	(void)0
++#define	_ATOMIC_FULL_rel_	(void)0
++
+ #define	_ATOMIC_OP_PROTO(t, op, bar, flav)				\
+ static __inline void							\
+ atomic_##op##_##bar##t##flav(volatile uint##t##_t *p, uint##t##_t val)
+@@ -116,10 +125,12 @@
+ 									\
+ _ATOMIC_OP_PROTO(t, op, bar, )						\
+ {									\
++	_ATOMIC_FULL_##bar;						\
+ 	if (_ATOMIC_LSE_SUPPORTED)					\
+ 		atomic_##op##_##bar##t##_lse(p, val);			\
+ 	else								\
+ 		atomic_##op##_##bar##t##_llsc(p, val);			\
++	_ATOMIC_FULL_##bar;						\
+ }
+ 
+ #define	__ATOMIC_OP(op, llsc_asm_op, lse_asm_op, pre, bar, a, l)	\
+@@ -196,12 +207,15 @@
+ 									\
+ _ATOMIC_CMPSET_PROTO(t, bar, )						\
+ {									\
++	int res;							\
++									\
++	_ATOMIC_FULL_##bar;						\
+ 	if (_ATOMIC_LSE_SUPPORTED)					\
+-		return (atomic_cmpset_##bar##t##_lse(p, cmpval,		\
+-		    newval));						\
++		res = atomic_cmpset_##bar##t##_lse(p, cmpval, newval);	\
+ 	else								\
+-		return (atomic_cmpset_##bar##t##_llsc(p, cmpval,	\
+-		    newval));						\
++		res = atomic_cmpset_##bar##t##_llsc(p, cmpval, newval);	\
++	_ATOMIC_FULL_##bar;						\
++	return (res);							\
+ }									\
+ 									\
+ _ATOMIC_FCMPSET_PROTO(t, bar, _llsc)					\
+@@ -249,12 +263,15 @@
+ 									\
+ _ATOMIC_FCMPSET_PROTO(t, bar, )						\
+ {									\
++	int res;							\
++									\
++	_ATOMIC_FULL_##bar;						\
+ 	if (_ATOMIC_LSE_SUPPORTED)					\
+-		return (atomic_fcmpset_##bar##t##_lse(p, cmpval,	\
+-		    newval));						\
++		res = atomic_fcmpset_##bar##t##_lse(p, cmpval, newval);	\
+ 	else								\
+-		return (atomic_fcmpset_##bar##t##_llsc(p, cmpval,	\
+-		    newval));						\
++		res = atomic_fcmpset_##bar##t##_llsc(p, cmpval, newval); \
++	_ATOMIC_FULL_##bar;						\
++	return (res);							\
+ }
+ 
+ #define	_ATOMIC_CMPSET(bar, a, l)					\
+@@ -313,10 +330,15 @@
+ 									\
+ _ATOMIC_FETCHADD_PROTO(t, )						\
+ {									\
++	uint##t##_t ret;						\
++									\
++	_ATOMIC_FULL_;							\
+ 	if (_ATOMIC_LSE_SUPPORTED)					\
+-		return (atomic_fetchadd_##t##_lse(p, val));		\
++		ret = atomic_fetchadd_##t##_lse(p, val);		\
+ 	else								\
+-		return (atomic_fetchadd_##t##_llsc(p, val));		\
++		ret = atomic_fetchadd_##t##_llsc(p, val);		\
++	_ATOMIC_FULL_;							\
++	return (ret);							\
+ }
+ 
+ _ATOMIC_FETCHADD_IMPL(32, w)
+@@ -366,10 +388,15 @@
+ 									\
+ _ATOMIC_SWAP_PROTO(t, )							\
+ {									\
++	uint##t##_t ret;						\
++									\
++	_ATOMIC_FULL_;							\
+ 	if (_ATOMIC_LSE_SUPPORTED)					\
+-		return (atomic_swap_##t##_lse(p, val));			\
++		ret = atomic_swap_##t##_lse(p, val);			\
+ 	else								\
+-		return (atomic_swap_##t##_llsc(p, val));		\
++		ret = atomic_swap_##t##_llsc(p, val);			\
++	_ATOMIC_FULL_;							\
++	return (ret);							\
+ }									\
+ 									\
+ _ATOMIC_READANDCLEAR_PROTO(t, _llsc)					\
+@@ -396,10 +423,15 @@
+ 									\
+ _ATOMIC_READANDCLEAR_PROTO(t, )						\
+ {									\
++	uint##t##_t ret;						\
++									\
++	_ATOMIC_FULL_;							\
+ 	if (_ATOMIC_LSE_SUPPORTED)					\
+-		return (atomic_readandclear_##t##_lse(p));		\
++		ret = atomic_readandclear_##t##_lse(p);			\
+ 	else								\
+-		return (atomic_readandclear_##t##_llsc(p));		\
++		ret = atomic_readandclear_##t##_llsc(p);		\
++	_ATOMIC_FULL_;							\
++	return (ret);							\
+ }
+ 
+ _ATOMIC_SWAP_IMPL(32, w, wzr)
+@@ -448,10 +480,15 @@
+ 									\
+ _ATOMIC_TEST_OP_PROTO(t, op, bar, )					\
+ {									\
++	int ret;							\
++									\
++	_ATOMIC_FULL_##bar;						\
+ 	if (_ATOMIC_LSE_SUPPORTED)					\
+-		return (atomic_testand##op##_##bar##t##_lse(p, val));	\
++		ret = atomic_testand##op##_##bar##t##_lse(p, val);	\
+ 	else								\
+-		return (atomic_testand##op##_##bar##t##_llsc(p, val));	\
++		ret = atomic_testand##op##_##bar##t##_llsc(p, val);	\
++	_ATOMIC_FULL_##bar;						\
++	return (ret);							\
+ }
+ 
+ #define	_ATOMIC_TEST_OP(op, llsc_asm_op, lse_asm_op)			\

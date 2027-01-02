@@ -1,0 +1,6 @@
+#version 450
+// SPDX-License-Identifier: MPL-2.0
+// Una cuenta con resultado conocido: el cuadrado de cada número, más 7.
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) buffer Datos { uint v[]; };
+void main() { uint i = gl_GlobalInvocationID.x; v[i] = v[i] * v[i] + 7u; }
