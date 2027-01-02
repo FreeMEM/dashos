@@ -60,10 +60,49 @@ fn caja_de_esta_cpu(nombre: &str, elf: &'static [u8]) -> &'static [u8] {
 /// sin escritorio, ni USB, ni disco. La caja no tiene "ventanas" ni "archivos": se queda sin compositor y sin SYS:, y
 /// prueba lo suyo (el JIT, exec y dos nativas, saludo.exe); ventana.exe y hostil.exe, que necesitan el compositor, salen
 /// mal, como se espera.
-#[cfg(all(feature = "diagnostico", not(feature = "escritorio"), not(feature = "usb"), not(feature = "nvme")))]
+#[cfg(all(feature = "diagnostico", not(feature = "escritorio"), not(feature = "usb"), not(feature = "nvme"), not(feature = "gpu")))]
 static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
     ("caja-amiga", programa!("caja-amiga"), &[("pagina0", PAGINA_CERO)], &[]),
+];
+
+/// Las gráficas nativas en la Pi 5 (opción `gpu`, G3 y G4 de docs/GPU_NATIVA_LOOP.md): la consola; `drm-v3d`, el proceso
+/// del controlador de la V3D (drm/), que sirve el canal "drm"; y `prueba-drm` (posix/pruebas/drm.c), un programa de C que
+/// usa la GPU por ese canal. Con `virt`, en QEMU, no hay V3D y `drm-v3d` lleva su aparato de mentira.
+#[cfg(all(feature = "gpu", not(feature = "escritorio"), not(feature = "usb"), not(feature = "nvme")))]
+static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
+    ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
+    ("drm-v3d", programa!("drm-v3d"), DRM_APARATOS, &["drm"]),
+    #[cfg(not(feature = "vulkan"))]
+    ("prueba-drm", programa!("prueba-drm"), &[], &["drm"]),
+    // G6 (opción `vulkan`): Vulkan con v3dv de Mesa (posix/mesa/pruebas/vulkan.c).
+    #[cfg(feature = "vulkan")]
+    ("prueba-vulkan", programa!("prueba-vulkan"), &[], &["drm"]),
+];
+
+/// Las llaves de `drm-v3d` en la Pi 5: los registros "hub" y "core0", las interrupciones del hub y del núcleo 0, el
+/// permiso DMA y, en el banco, el de reiniciar (para acabar la prueba antes, si v3d arranca).
+#[cfg(all(feature = "gpu", not(feature = "virt")))]
+const DRM_APARATOS: &[(&str, u32)] = &[
+    ("v3d-hub", REGISTROS),
+    ("v3d-core0", REGISTROS),
+    ("v3d-irq0", INTERRUPCION),
+    ("v3d-irq1", INTERRUPCION),
+    ("dma-v3d", PERMISO_DMA),
+    ("apagar", APAGAR | OPCIONAL),
+];
+/// Y en QEMU `virt`: solo el permiso DMA de su aparato de mentira.
+#[cfg(all(feature = "gpu", feature = "virt"))]
+const DRM_APARATOS: &[(&str, u32)] = &[("dma-prueba", PERMISO_DMA)];
+
+/// G7 (opción `vulkan-ventana`, `make pi5-ventana`): lo que pinta la GPU, en una ventana del escritorio: el compositor, el
+/// controlador de la V3D y un programa con Vulkan y Wayland (posix/mesa/pruebas/ventana.c).
+#[cfg(all(feature = "gpu", feature = "escritorio"))]
+static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
+    ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
+    ("compositor", programa!("compositor"), &[("pantalla", FIRMWARE), ("pantalla-info", DATOS)], &["ventanas"]),
+    ("drm-v3d", programa!("drm-v3d"), DRM_APARATOS, &["drm"]),
+    ("prueba-ventana", programa!("prueba-ventana"), &[], &["drm", "ventanas"]),
 ];
 
 /// El NVMe del conector PCIe de la Pi 5 en solo lectura (opción `nvme` sin `escritorio` ni `usb`, `make pi5-nvme`;
@@ -104,6 +143,8 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
     ("xhci0", programa!("xhci0"), &[("dma-xhci0", PERMISO_DMA), ("xhci0", REGISTROS)], &[]),
     ("xhci1", programa!("xhci1"), &[("dma-xhci1", PERMISO_DMA), ("xhci1", REGISTROS)], &[]),
+    // La red con cable (`gem-red`): sin el servicio, se prueba sola con un DHCPDISCOVER.
+    ("gem-red", programa!("gem-red"), &[("dma-gem", PERMISO_DMA), ("gem", REGISTROS)], &[]),
     #[cfg(feature = "nvme")]
     ("nvme", programa!("nvme"), NVME_PI5, &["disco"]),
 ];
@@ -112,7 +153,7 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
 /// sin GPU, teclado ni ratón. El compositor, dos clientes de Wayland, Ajustes y la caja Amiga, ahora con "ventanas": su
 /// ventana.exe abre una ventana Amiga en el escritorio (sin SYS:, que no hay servicio de archivos). Sin `sesiones` ni
 /// `archivos`: nada de fondo, barra ni centro.
-#[cfg(all(feature = "escritorio", not(feature = "ventana_amiga"), not(feature = "pi5_entero")))]
+#[cfg(all(feature = "escritorio", not(feature = "gpu"), not(feature = "ventana_amiga"), not(feature = "pi5_entero")))]
 static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("consola", programa!("consola"), &[("registro", REGISTRO), ("serie", REGISTROS)], &[]),
     ("compositor", programa!("compositor"), &[("pantalla", FIRMWARE), ("pantalla-info", DATOS)], &["ventanas"]),
@@ -246,6 +287,9 @@ static PROGRAMAS: &[(&str, &[u8], &[(&str, u32)], &[&str])] = &[
     ("paq", programa!("paq"), &[], &["archivos", "paq"]),
     #[cfg(all(entero, not(feature = "paula"), not(feature = "carga")))]
     ("virtio-red", programa!("virtio-red"), &[("dma-vred", PERMISO_DMA), ("virtio-red", REGISTROS), ("vred-cfg", REGISTROS), ("virtio-red", INTERRUPCION | OPCIONAL)], &["red"]),
+    // La red con cable de la Pi 5 (el GEM del RP1), hacia el servicio.
+    #[cfg(feature = "pi5_entero")]
+    ("gem-red", programa!("gem-red"), &[("dma-gem", PERMISO_DMA), ("gem", REGISTROS)], &["red"]),
     // C3: el fondo de escritorio, una capa de fondo con la imagen de `SYS:Wallpapers` o del `Home:` (poder de escritorio). Nombra "fondo" antes
     // que el centro, que le dice cuál poner: es su servidor.
     #[cfg(all(entero, not(feature = "paula"), not(feature = "carga")))]
@@ -835,9 +879,22 @@ pub fn lanzar() -> bool {
     if let Some((fisica, tamano)) = d.memoria_vc() {
         apuntar(&mut llaves, "vc", FIRMWARE, Llave::nueva(Objeto::Firmware { fisica, tamano }, DERECHOS));
     }
+    // La Pi 5 (opciones `usb` y `banco`): el PCIe del RP1 y lo que cuelga de él, si están como hacen falta
+    // (`diagnostico::usb_pi5` lo mira y lo cuenta).
+    #[cfg(any(feature = "usb", feature = "banco"))]
+    let rp1 = crate::diagnostico::usb_pi5(&d);
+    // El serie del banco: el UART0 del RP1 (el cable del conector de 40, donde habla el Linux de la Pi), si el firmware lo
+    // dejó encendido. El kernel saca por él lo escrito hasta ahora, y la consola lo toma en lugar del UART10.
+    #[cfg(feature = "banco")]
+    let serie_rp1 = rp1.map(|r| r.serie).filter(|s| crate::serie::otra(*s));
+    #[cfg(not(feature = "banco"))]
+    let serie_rp1: Option<u64> = None;
     for &(nombre, compatible, con_irq) in APARATOS {
         let Some(n) = d.compatible(compatible) else { continue };
-        let Some((fisica, tamano)) = d.reg_cpu(&n, 0) else { continue };
+        let Some((mut fisica, tamano)) = d.reg_cpu(&n, 0) else { continue };
+        if nombre == "serie" && let Some(otra) = serie_rp1 {
+            fisica = otra;
+        }
         // La llave cubre páginas enteras: el buzón, por ejemplo, empieza a mitad de una (0x880).
         let pagina = fisica & !(memoria::PAGINA - 1);
         let tamano = (fisica + tamano - pagina).div_ceil(memoria::PAGINA) * memoria::PAGINA;
@@ -853,11 +910,10 @@ pub fn lanzar() -> bool {
             }
         }
     }
-    // La Pi 5 (opción `usb`): los dos xHCI del RP1, si el PCIe y el RP1 están como hacen falta (`diagnostico::usb_pi5`
-    // lo mira y lo cuenta). Sus registros (64 KB: los del xHCI y los globales del DWC3) y un permiso DMA cada uno, con el
+    // La Pi 5 (opción `usb`): los dos xHCI del RP1. Sus registros (64 KB: los del xHCI y los globales del DWC3) y un permiso DMA cada uno, con el
     // desplazamiento de bus del `dma-ranges` del PCIe (física + 64 GB). Se miran antes de dar la pantalla al compositor.
     #[cfg(feature = "usb")]
-    if let Some(r) = crate::diagnostico::usb_pi5(&d) {
+    if let Some(r) = rp1 {
         for (i, fisica) in r.usb.iter().enumerate() {
             let Some(fisica) = *fisica else { continue };
             let (nombre, dma) = if i == 0 { ("xhci0", "dma-xhci0") } else { ("xhci1", "dma-xhci1") };
@@ -865,6 +921,42 @@ pub fn lanzar() -> bool {
             let permiso = Objeto::PermisoDma(alloc::sync::Arc::new(memoria::PermisoDma::nuevo(memoria::Zona::Dma1G, r.dma)));
             apuntar(&mut llaves, dma, PERMISO_DMA, Llave::nueva(permiso, DERECHOS));
         }
+        // La red con cable: los registros del GEM (16 KB) y su permiso DMA, como los de los xHCI.
+        if let Some(fisica) = r.gem {
+            apuntar(&mut llaves, "gem", REGISTROS, Llave::nueva(Objeto::Registros { fisica, tamano: 0x4000 }, DERECHOS));
+            let permiso = Objeto::PermisoDma(alloc::sync::Arc::new(memoria::PermisoDma::nuevo(memoria::Zona::Dma1G, r.dma)));
+            apuntar(&mut llaves, "dma-gem", PERMISO_DMA, Llave::nueva(permiso, DERECHOS));
+        }
+    }
+    // G3 (opción `gpu`): la V3D de la BCM2712, si el árbol la trae (`brcm,2712-v3d`, aunque esté "disabled": su Linux
+    // la enciende con un overlay; el firmware la deja con reloj y alimentación, medido con el banco). Sus registros
+    // ("hub" y "core0" de `reg-names`, en páginas enteras), sus dos interrupciones (SPI) y un permiso DMA de la zona
+    // normal sin desplazamiento: el bus `axi` ve la RAM 1:1 (`dma-ranges`).
+    #[cfg(all(feature = "gpu", feature = "virt"))]
+    {
+        let permiso = Objeto::PermisoDma(alloc::sync::Arc::new(memoria::PermisoDma::nuevo(memoria::Zona::Normal, 0)));
+        apuntar(&mut llaves, "dma-prueba", PERMISO_DMA, Llave::nueva(permiso, DERECHOS));
+    }
+    #[cfg(all(feature = "gpu", not(feature = "virt")))]
+    if let Some(n) = d.compatible("brcm,2712-v3d") {
+        for (i, nombre) in ["v3d-hub", "v3d-core0"].into_iter().enumerate() {
+            let Some((fisica, tamano)) = d.reg_cpu(&n, i) else { continue };
+            let pagina = fisica & !(memoria::PAGINA - 1);
+            let tamano = (fisica + tamano - pagina).div_ceil(memoria::PAGINA) * memoria::PAGINA;
+            apuntar(&mut llaves, nombre, REGISTROS, Llave::nueva(Objeto::Registros { fisica: pagina, tamano }, DERECHOS));
+        }
+        if let Some((datos, _)) = d.propiedad(&n, "interrupts") {
+            for (i, nombre) in ["v3d-irq0", "v3d-irq1"].into_iter().enumerate() {
+                if d.celda(datos, 3 * i) != 0 {
+                    continue;
+                }
+                if let Some(irq) = interrupciones::Interrupcion::nueva(32 + d.celda(datos, 3 * i + 1)) {
+                    apuntar(&mut llaves, nombre, INTERRUPCION, Llave::nueva(Objeto::Interrupcion(irq), DERECHOS));
+                }
+            }
+        }
+        let permiso = Objeto::PermisoDma(alloc::sync::Arc::new(memoria::PermisoDma::nuevo(memoria::Zona::Normal, 0)));
+        apuntar(&mut llaves, "dma-v3d", PERMISO_DMA, Llave::nueva(permiso, DERECHOS));
     }
     // La Pi 5 (opción `nvme`): el NVMe del conector PCIe externo, si el pcie1 sube y todo cuadra (`diagnostico::nvme_pi5`
     // lo levanta y lo cuenta). Sus registros (la BAR 0, en la ventana de salida del pcie1) y un permiso DMA con el

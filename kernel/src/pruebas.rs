@@ -98,13 +98,14 @@ fn mapa_dispositivos(direccion: usize) {
         return;
     };
     kprintln!("Árbol de dispositivos: {} bytes", d.tamano());
-    if let Some(m) = d.por_nombre("memory") {
+    // Todos los nodos: QEMU 11.2 pone uno por zona de RAM (hasta la 11.1, uno solo con todas).
+    d.cada_tipo("memory", |m| {
         let mut i = 0;
-        while let Some((dir, tam)) = d.reg(&m, i) {
+        while let Some((dir, tam)) = d.reg(m, i) {
             kprintln!("  memoria: {:#x}, {} MB", dir, tam >> 20);
             i += 1;
         }
-    }
+    });
     if let Some(n) = d.compatible("arm,pl011") {
         if let Some((dir, _)) = d.reg_cpu(&n, 0) {
             kprintln!("  serie PL011: {:#x}", dir);

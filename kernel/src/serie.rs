@@ -78,6 +78,67 @@ pub fn escribir_byte(b: u8) {
         }
     }
     DR.escribir(b as u32);
+    #[cfg(feature = "banco")]
+    byte_otra(b);
+}
+
+/// El otro puerto serie del banco de la Pi 5: el UART0 del RP1. Su dirección en la mitad alta; 0, no hay.
+#[cfg(feature = "banco")]
+static OTRA: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(feature = "banco")]
+fn byte_otra(b: u8) {
+    let base = OTRA.load(Ordering::Relaxed);
+    if base == 0 {
+        return;
+    }
+    // Como en `escribir_byte`: si deja de avanzar, se da por muerto.
+    let mut vueltas = 0u32;
+    while RegLe32::new(base + 0x18).leer() & FR_TXFF != 0 {
+        vueltas += 1;
+        if vueltas > 200_000 {
+            OTRA.store(0, Ordering::Relaxed);
+            return;
+        }
+    }
+    RegLe32::new(base).escribir(b as u32);
+}
+
+/// El UART0 del RP1 en `fisica`, si es un PL011 y el firmware lo dejó encendido (`enable_rp1_uart=1` en config.txt, que
+/// lo pone a 115200): desde aquí el kernel escribe también por él, y saca primero lo que ya había en el registro.
+#[cfg(feature = "banco")]
+pub fn otra(fisica: u64) -> bool {
+    if !crate::placa::es_periferico(fisica) {
+        return false;
+    }
+    let base = crate::mmu::virt(fisica as usize);
+    let r = |off: usize| RegLe32::new(base + off).sondear();
+    // PrimeCell: PeriphID0 0x11 y PeriphID1 0x10 (manual del PL011, 3.3.15).
+    let (id0, id1, cr) = (r(0xFE0), r(0xFE4), r(0x30));
+    let es = id0.is_some_and(|v| v & 0xff == 0x11) && id1.is_some_and(|v| v & 0xff == 0x10);
+    // Encendido y con la transmisión (UARTEN y TXE).
+    let vale = es && cr.is_some_and(|v| v & 0x101 == 0x101);
+    crate::kprintln!("serie: UART0 del RP1 en {:#x}: PL011 {}, CR {:x?}, IBRD {:x?}, FBRD {:x?}: {}", fisica, es, cr, r(0x24), r(0x28),
+        if vale { "se escribe también por él" } else { "no se usa" });
+    if vale {
+        OTRA.store(base, Ordering::Relaxed);
+        let mut desde = 0;
+        let mut tramo = [0u8; 256];
+        loop {
+            let (n, sigue) = crate::registro::copiar(desde, &mut tramo);
+            for &b in &tramo[..n] {
+                if b == b'\n' {
+                    byte_otra(b'\r');
+                }
+                byte_otra(b);
+            }
+            if n == 0 {
+                break;
+            }
+            desde = sigue;
+        }
+    }
+    vale
 }
 
 #[cfg(target_arch = "aarch64")]

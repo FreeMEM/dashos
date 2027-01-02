@@ -1483,6 +1483,8 @@ fn proceso_salir(codigo: u64) -> u64 {
     if codigo != 0 || SALIDAS_VISIBLES.load(core::sync::atomic::Ordering::Relaxed) {
         kprintln!("  [hilo {}] acaba su proceso con código {}", planificador::actual_id(), codigo);
     }
+    #[cfg(feature = "banco")]
+    crate::banco::fin(codigo);
     SALIDAS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     planificador::terminar_actual(objetos::Fin::Salida(codigo));
 }

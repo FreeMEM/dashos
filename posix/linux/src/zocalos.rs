@@ -74,7 +74,7 @@ fn errno(e: i32) -> isize {
 
 /// La llave del servicio `nombre` ("red" o "red-escuchar"), pedida a `sesiones` la primera vez (puede preguntar al
 /// usuario: hasta 35 s).
-fn servicio(nombre: &str, cache: &AtomicU32) -> Result<u32, isize> {
+pub(crate) fn servicio(nombre: &str, cache: &AtomicU32) -> Result<u32, isize> {
     let l = cache.load(Ordering::Relaxed);
     if l != 0 {
         return Ok(l);

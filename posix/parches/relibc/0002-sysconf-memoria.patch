@@ -1,0 +1,48 @@
+DashOS: la memoria de la máquina y los núcleos en sysconf, por sysinfo y sched_getaffinity (relibc daba -1).
+
+--- a/src/header/unistd/sysconf/linux.rs
++++ b/src/header/unistd/sysconf/linux.rs
+@@ -126,6 +126,27 @@
+ const _POSIX_VERSION: c_long = 200809;
+ const _XOPEN_VERSION: c_long = 700;
+ 
++/// DashOS: los núcleos en los que puede ir el hilo, con `sched_getaffinity`; -1 si no se sabe.
++fn nucleos() -> c_long {
++    let mut mascara = [0u64; 16];
++    let r = unsafe { sc::syscall!(SCHED_GETAFFINITY, 0, size_of_val(&mascara), mascara.as_mut_ptr()) };
++    if r as isize <= 0 {
++        return -1;
++    }
++    mascara.iter().map(|m| c_long::from(m.count_ones())).sum()
++}
++
++/// DashOS: las páginas de RAM de la máquina (4) o las libres (5), de `sysinfo`: `totalram` y `freeram` son sus palabras 4
++/// y 5, en unidades de `mem_unit`, la mitad baja de la 13. -1 si no se sabe.
++fn paginas(cual: usize) -> c_long {
++    let mut info = [0u64; 14];
++    let r = unsafe { sc::syscall!(SYSINFO, info.as_mut_ptr()) };
++    if r as isize != 0 {
++        return -1;
++    }
++    (info[cual] * (info[13] & 0xffff_ffff) / PAGE_SIZE as u64) as c_long
++}
++
+ pub(super) fn sysconf_impl(name: c_int) -> c_long {
+     // Values from musl which we can assume is correct.
+     match name {
+@@ -211,12 +232,9 @@
+         _SC_THREAD_PRIO_INHERIT => -1,
+         _SC_THREAD_PRIO_PROTECT => -1,
+         _SC_THREAD_PROCESS_SHARED => _POSIX_VERSION,
+-        // TODO: Use getaffinity syscall on Linux
+-        _SC_NPROCESSORS_CONF => -1,
+-        _SC_NPROCESSORS_ONLN => -1,
+-        // TODO: sysinfo
+-        _SC_PHYS_PAGES => -1,
+-        _SC_AVPHYS_PAGES => -1,
++        _SC_NPROCESSORS_CONF | _SC_NPROCESSORS_ONLN => nucleos(),
++        _SC_PHYS_PAGES => paginas(4),
++        _SC_AVPHYS_PAGES => paginas(5),
+         _SC_ATEXIT_MAX => -1,
+         _SC_PASS_MAX => -1,
+         _SC_XOPEN_VERSION => _XOPEN_VERSION,

@@ -62,6 +62,19 @@ pub fn avisar() {
     }
 }
 
+/// Copia en `buf` lo del anillo desde la posición `desde` (0, el principio), sin sacarlo: cuántos bytes y la posición
+/// siguiente. Para el otro puerto serie del banco (`serie::otra`).
+#[cfg(feature = "banco")]
+pub fn copiar(desde: u64, buf: &mut [u8]) -> (usize, u64) {
+    let a = ANILLO.tomar();
+    let desde = desde.max(a.inicio);
+    let n = (a.fin.saturating_sub(desde) as usize).min(buf.len());
+    for (k, c) in buf[..n].iter_mut().enumerate() {
+        *c = a.datos[((desde + k as u64) % TAMANO as u64) as usize];
+    }
+    (n, desde + n as u64)
+}
+
 /// Toma el registro para la consola: lo que había (ya salió por el PL011) se descarta y el kernel deja la serie.
 fn tomar() {
     static UNA: AtomicBool = AtomicBool::new(false);

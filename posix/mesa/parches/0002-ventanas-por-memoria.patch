@@ -1,0 +1,33 @@
+DashOS: las ventanas de Vulkan van por memoria compartida (wl_shm), sin dma-buf ni aparato de pantalla.
+
+--- a/src/broadcom/vulkan/v3dv_device.c
++++ b/src/broadcom/vulkan/v3dv_device.c
+@@ -2527,7 +2527,8 @@
+ 
+    VkResult result;
+ 
+-   if (wsi_info) {
++   /* DashOS: sin aparato de pantalla (no hay KMS: enseña la pantalla el compositor), la memoria de siempre. */
++   if (wsi_info && pdevice->display_fd != -1) {
+       result = device_alloc_for_wsi(device, pAllocator, mem, alloc_size);
+    } else if (fd_info && fd_info->handleType) {
+       assert(fd_info->handleType == VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT ||
+--- a/src/broadcom/vulkan/v3dv_wsi.c
++++ b/src/broadcom/vulkan/v3dv_wsi.c
+@@ -104,13 +104,15 @@
+    const struct v3dv_instance *v3dv_instance =
+       container_of(physical_device->vk.instance, struct v3dv_instance, vk);
+ 
++   /* DashOS: las ventanas, por memoria compartida (wl_shm): la GPU copia cada cuadro a un búfer lineal y Mesa, de ahí a
++    * la ventana. Por dma-buf hace falta PRIME, que el servicio "drm" no tiene todavía. */
+    result = wsi_device_init(&physical_device->wsi_device,
+                             v3dv_physical_device_to_handle(physical_device),
+                             v3dv_wsi_proc_addr,
+                             &physical_device->vk.instance->alloc,
+                             physical_device->display_fd,
+                             &v3dv_instance->drirc.options,
+-                            &(struct wsi_device_options){.sw_device = false});
++                            &(struct wsi_device_options){.sw_device = true});
+ 
+    if (result != VK_SUCCESS)
+       return result;

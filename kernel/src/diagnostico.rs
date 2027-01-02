@@ -92,12 +92,13 @@ pub fn al_empezar(d: &Dtb) {
 
 /// La Pi 5 (opción `usb`): el PCIe del RP1, el RP1 y sus dos xHCI, tal como los dejó el firmware (`rp1.rs`), en el panel
 /// (desde `L_USB`) y en el registro. Lo que hay que dar a `xhci0` y `xhci1`: la física de cada uno y el desplazamiento
-/// de bus de su DMA. Con la MMU del kernel ya hecha (la ventana del RP1, el GB 124, solo está en ese mapa).
-#[cfg(feature = "usb")]
+/// de bus de su DMA. Con `banco`, también por su UART0 (el serie del banco). Con la MMU del kernel ya hecha (la ventana del RP1, el GB 124, solo está en ese mapa).
+#[cfg(any(feature = "usb", feature = "banco"))]
 pub fn usb_pi5(d: &Dtb) -> Option<crate::rp1::Resultado> {
     use crate::rp1;
     let Some(pcie) = d.por_nombre("pcie@1000120000\0") else {
         kprintln!("rp1: sin PCIe de la BCM2712 (el árbol no trae pcie@1000120000): no es una Pi 5");
+        #[cfg(feature = "usb")]
         pantalla::panel(pantalla::L_USB, TEXTO, format_args!("PCIe del RP1: sin PCIe de la BCM2712 en el árbol (no es una Pi 5): nada que mirar"));
         return None;
     };
@@ -136,6 +137,20 @@ pub fn usb_pi5(d: &Dtb) -> Option<crate::rp1::Resultado> {
         datos.rp1 = Some((c(0) << 32 | c(1), c(3) << 32 | c(4)));
     }
     datos.puente = reinicios(d, &pcie).1;
+    // La red: el GEM bajo `rp1` y la MAC que pone el firmware.
+    #[cfg(feature = "usb")]
+    d.cada_nodo(|n| {
+        if datos.gem.is_none()
+            && (d.es_compatible(n, "raspberrypi,rp1-gem") || d.es_compatible(n, "cdns,macb"))
+            && let Some((dir, _)) = d.reg(n, 0)
+            && datos.rp1.is_some_and(|(base, _)| dir >= base && dir < base + 0x0100_0000)
+        {
+            datos.gem = Some(dir);
+            if let Some((p, 6)) = d.propiedad(n, "local-mac-address") {
+                datos.mac = Some(core::array::from_fn(|i| d.u8(p + i)));
+            }
+        }
+    });
     let mut k = 0;
     d.cada_nodo(|n| {
         if k < 2 && d.es_compatible(n, "snps,dwc3")
@@ -161,13 +176,20 @@ pub fn usb_pi5(d: &Dtb) -> Option<crate::rp1::Resultado> {
     struct Panel;
     impl rp1::Salida for Panel {
         fn panel(&mut self, linea: usize, bien: Option<bool>, args: core::fmt::Arguments) {
-            let color = match bien {
-                Some(true) => BIEN,
-                Some(false) => MAL,
-                None => TEXTO,
-            };
             kprintln!("rp1: {}", args);
-            pantalla::panel(pantalla::L_USB + linea, color, args);
+            // Sin `usb` (solo por el UART0), el panel no tiene sitio para esto. Con `nvme`, las líneas de la red caerían
+            // sobre las suyas: solo al registro.
+            #[cfg(feature = "usb")]
+            if !cfg!(feature = "nvme") || linea < rp1::P_RED {
+                let color = match bien {
+                    Some(true) => BIEN,
+                    Some(false) => MAL,
+                    None => TEXTO,
+                };
+                pantalla::panel(pantalla::L_USB + linea, color, args);
+            }
+            #[cfg(not(feature = "usb"))]
+            let _ = (linea, bien);
         }
         fn registro(&mut self, args: core::fmt::Arguments) {
             kprintln!("{}", args);
@@ -179,7 +201,7 @@ pub fn usb_pi5(d: &Dtb) -> Option<crate::rp1::Resultado> {
 }
 
 /// El nodo con la `phandle` dada.
-#[cfg(any(feature = "usb", feature = "nvme"))]
+#[cfg(any(feature = "usb", feature = "nvme", feature = "banco"))]
 fn por_phandle(d: &Dtb, ph: u32) -> Option<crate::dtb::Nodo> {
     let mut r = None;
     d.cada_nodo(|n| {
@@ -193,7 +215,7 @@ fn por_phandle(d: &Dtb, ph: u32) -> Option<crate::dtb::Nodo> {
 /// Los reinicios de un controlador PCIe de la BCM2712 (`resets` del árbol, `docs/spec/hw/pcie-bcm2712.md` §2.2 y §4.2):
 /// los registros del rescal (el que no lleva argumento) y los del controlador de reinicios del puente con su línea (el
 /// que lleva uno).
-#[cfg(any(feature = "usb", feature = "nvme"))]
+#[cfg(any(feature = "usb", feature = "nvme", feature = "banco"))]
 fn reinicios(d: &Dtb, pcie: &crate::dtb::Nodo) -> (Option<u64>, Option<(u64, u32)>) {
     let (mut rescal, mut puente) = (None, None);
     let Some((datos, largo)) = d.propiedad(pcie, "resets") else { return (None, None) };

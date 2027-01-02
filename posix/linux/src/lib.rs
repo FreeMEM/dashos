@@ -16,6 +16,7 @@ extern crate alloc;
 
 mod arranque;
 mod consola;
+mod drm;
 mod espera;
 mod ficheros;
 mod hilos;
@@ -160,6 +161,7 @@ pub fn llamar(n: usize, a: [usize; 6]) -> usize {
         nr::PRLIMIT64 => prlimit(a[3] as *mut [u64; 2]),
         nr::GETRLIMIT => prlimit(a[1] as *mut [u64; 2]),
         nr::UMASK => 0o022,
+        nr::SYSINFO => sysinfo(a[0] as *mut [u64; 14]),
 
         // Señales: se aceptan y no hacen nada hasta P5.
         nr::RT_SIGACTION | nr::RT_SIGPROCMASK | nr::SIGALTSTACK | nr::SET_ROBUST_LIST => 0,
@@ -340,6 +342,23 @@ fn uname(u: *mut [u8; 65]) -> usize {
         // SAFETY: un `struct utsname` del programa.
         unsafe { *u.add(i) = f };
     }
+    0
+}
+
+/// `sysinfo`: el tiempo en marcha y la RAM de la máquina, total y libre (`medir(5)` y `medir(6)`, en páginas). Con esto,
+/// `sysconf(_SC_PHYS_PAGES)` de relibc; Mesa reparte por ella la memoria de la GPU. Lo demás, a cero.
+fn sysinfo(info: *mut [u64; 14]) -> usize {
+    if info.is_null() {
+        return error(EFAULT);
+    }
+    let paginas = |que| dashos::medir(que, 0).max(0) as u64 * 4096;
+    let mut i = [0u64; 14];
+    i[0] = dashos::ahora_us() / 1_000_000;
+    i[4] = paginas(5);
+    i[5] = paginas(6);
+    i[13] = 1; // mem_unit: bytes
+    // SAFETY: un `struct sysinfo` del programa: 112 bytes en las dos arquitecturas.
+    unsafe { info.write_unaligned(i) };
     0
 }
 

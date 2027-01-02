@@ -1,0 +1,17 @@
+# El servicio "drm" en QEMU virt (`make arranque-virt-drm`, G4 de docs/GPU_NATIVA_LOOP.md): el núcleo de DRM con un
+# aparato de mentira en `drm-v3d`, y un programa de C con relibc que lo usa por /dev/dri/renderD128.
+DashOS 0.1.0
+DashOS en marcha con 4 núcleos.
+~drm: dashos,drm-prueba casa con dashos-prueba; sondeo
+~drm: servicio en marcha, 40 vías
+~drm: dashos-prueba 1.0, "Aparato de prueba de DashOS": abre, da su versión y tiene syncobj bien
+~drm: la GPU copia 5 MB entre dos objetos y avisa por su syncobj bien
+~drm: dos conexiones no se ven los objetos y cerrar una no toca la otra bien
+~drm: un hilo espera a la GPU y otro sigue llamando a la vez bien
+~drm: las señales van y vuelven como ficheros, y juntas esperan a las dos bien
+~drm: los errores son los de Linux bien
+~drm: 400 objetos de 4 MB, uno tras otro, en
+~conexiones a la vez, las que sobran dan EMFILE y al cerrarlas vuelven bien
+~drm: un mensaje que no es del protocolo no para el servicio bien
+~drm: prueba entera bien
+~acaba su proceso con código 44

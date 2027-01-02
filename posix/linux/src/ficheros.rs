@@ -86,6 +86,10 @@ enum Clase {
     Propio(&'static [u8]),
     /// P4: `epoll`, `timerfd` o `eventfd` (`espera.rs`).
     Objeto(crate::espera::Objeto),
+    /// G4: la GPU, `/dev/dri/renderD128` (`drm.rs`).
+    Drm(alloc::sync::Arc<crate::drm::Aparato>),
+    /// Lo que dio uno de sus `ioctl` como descriptor: un `sync_file` o un syncobj.
+    DrmObjeto(alloc::sync::Arc<crate::drm::Objeto>),
     /// R5: un `memfd` (`memfd.rs`): un objeto de memoria de DashOS.
     Memoria(crate::memfd::Memfd),
 }
@@ -98,6 +102,10 @@ const PROPIOS: &[(&str, &[u8])] = &[
 ];
 
 fn propio(posix: &str) -> Option<&'static [u8]> {
+    let (uevent, datos) = crate::drm::UEVENT;
+    if posix == uevent && crate::drm::hay() {
+        return Some(datos);
+    }
     PROPIOS.iter().find(|(c, _)| *c == posix).map(|(_, d)| *d)
 }
 
@@ -291,6 +299,9 @@ impl Estado {
         if let Some(d) = propio(posix) {
             return Ok(Datos { tipo: a::FICHERO, tamano: d.len() as u64, modo: 0o444, ..Default::default() });
         }
+        if cajon_drm(posix) {
+            return Ok(Datos { tipo: a::CAJON, modo: 0o755, ..Default::default() });
+        }
         match amiga(posix) {
             None => Ok(Datos { tipo: a::CAJON, modo: 0o755, ..Default::default() }),
             Some(c) => self.sis()?.mirar(&c).map_err(errno),
@@ -299,7 +310,7 @@ impl Estado {
 
     /// Como `mirar`, con su `st_dev` y su `st_ino`.
     fn mirar_nodo(&mut self, posix: &str) -> Result<(Datos, (u64, u64)), isize> {
-        if let (None, Some(c)) = (propio(posix), amiga(posix)) {
+        if let (None, false, Some(c)) = (propio(posix), cajon_drm(posix), amiga(posix)) {
             let s = self.sis()?;
             let (raiz, dentro, d) = s.donde(&c).map_err(errno)?;
             return Ok((d, s.nodo(raiz as u32, &dentro).map_or((SIN_VOLUMEN, inodo(posix)), dev_ino)));
@@ -320,7 +331,8 @@ impl Estado {
         }
     }
 
-    fn soltar(&mut self, fd: usize) -> Result<(), isize> {
+    /// Cierra el descriptor `fd`. Lo que devuelve se suelta fuera del cerrojo (`soltar_abierto`).
+    fn soltar(&mut self, fd: usize) -> Result<Option<Clase>, isize> {
         let k = self.fds.get(fd).copied().flatten().ok_or(EBADF)?;
         self.fds[fd] = None;
         if fd <= 2 {
@@ -329,8 +341,9 @@ impl Estado {
         self.soltar_abierto(k)
     }
 
-    /// Una referencia menos al abierto `k` (de un descriptor o de una proyección de `mmap`); con la última, se cierra.
-    fn soltar_abierto(&mut self, k: usize) -> Result<(), isize> {
+    /// Una referencia menos al abierto `k` (de un descriptor o de una proyección de `mmap`); con la última, se cierra. Lo de
+    /// la GPU lo devuelve para que se suelte sin el cerrojo: hay que hablar con su servicio, que puede tardar.
+    fn soltar_abierto(&mut self, k: usize) -> Result<Option<Clase>, isize> {
         let ab = self.abiertos.get_mut(k).and_then(|a| a.as_mut()).ok_or(EBADF)?;
         ab.refs -= 1;
         if ab.refs == 0 {
@@ -338,7 +351,10 @@ impl Estado {
             if let Clase::Zocalo(z) = ab.clase {
                 // SAFETY: es el `Box` de `nuevo_zocalo`, y este era su último descriptor.
                 drop(unsafe { alloc::boxed::Box::from_raw(z) });
-                return Ok(());
+                return Ok(None);
+            }
+            if let Clase::Drm(_) | Clase::DrmObjeto(_) = ab.clase {
+                return Ok(Some(ab.clase));
             }
             if let Clase::Fichero { asa, .. } | Clase::Cajon { asa: Some(asa), .. } = ab.clase
                 && let Some(s) = self.sis.as_mut()
@@ -346,7 +362,7 @@ impl Estado {
                 s.cerrar(asa);
             }
         }
-        Ok(())
+        Ok(None)
     }
 }
 
@@ -410,9 +426,36 @@ fn stat_consola(st: *mut u8) -> usize {
     0
 }
 
+/// El `stat` de la GPU: un aparato de caracteres con el número que tiene en Linux.
+fn stat_drm(st: *mut u8) -> usize {
+    let r = stat_consola(st);
+    if r == 0 {
+        // SAFETY: `stat_consola` comprobó el puntero; el modo, en el byte 24, y `st_rdev`, en el 40.
+        unsafe {
+            (st.add(24) as *mut u32).write_unaligned(0o020000 | 0o666);
+            (st.add(40) as *mut u64).write_unaligned(crate::drm::NUMERO);
+        }
+    }
+    r
+}
+
+/// Si el camino es el de uno de los cajones de la GPU y el programa la tiene.
+fn cajon_drm(posix: &str) -> bool {
+    (posix == crate::drm::CAJON || posix == crate::drm::SYS_DRM) && crate::drm::hay()
+}
+
+/// Si el camino es el de la GPU y el programa la tiene.
+fn es_drm(posix: &str) -> bool {
+    posix == crate::drm::NODO && crate::drm::hay()
+}
+
 // --- Las llamadas ---
 
 pub fn openat(dirfd: i32, camino: *const u8, banderas: usize, _modo: usize) -> usize {
+    // La GPU, fuera del cerrojo: hay que esperar al servicio.
+    if con_estado(|e| e.resolver(dirfd, camino)).is_ok_and(|p| p == crate::drm::NODO) {
+        return r(crate::drm::Aparato::abrir().and_then(|gpu| nuevo_fd(Clase::Drm(gpu))));
+    }
     r(con_estado(|e| {
         let posix = e.resolver(dirfd, camino)?;
         let acceso = banderas & O_ACCMODE;
@@ -421,6 +464,10 @@ pub fn openat(dirfd: i32, camino: *const u8, banderas: usize, _modo: usize) -> u
                 return Err(EACCES);
             }
             Clase::Propio(d)
+        } else if posix == crate::drm::CAJON && crate::drm::hay() {
+            let nodo = crate::drm::NODO.rsplit('/').next().unwrap_or_default();
+            let lista = [(".", 4), ("..", 4), (nodo, 2)].map(|(n, t)| (String::from(n), t)).to_vec();
+            Clase::Cajon { asa: None, camino: posix, datos: Datos { tipo: a::CAJON, ..Default::default() }, lista: Some(lista) }
         } else if posix.starts_with("/etc/") || posix == "/etc" {
             return Err(ENOENT);
         } else {
@@ -491,7 +538,8 @@ pub fn openat(dirfd: i32, camino: *const u8, banderas: usize, _modo: usize) -> u
 }
 
 pub fn close(fd: usize) -> usize {
-    r(con_estado(|e| e.soltar(fd).map(|_| 0)))
+    let fuera = con_estado(|e| e.soltar(fd));
+    r(fuera.map(|_| 0))
 }
 
 /// Escribir en 1 o 2 mientras sean la consola de serie: directo, sin la tabla.
@@ -681,7 +729,7 @@ pub fn lseek(fd: usize, desp: i64, desde: usize) -> usize {
     r(con_estado(|e| {
         let ab = e.abierto(fd)?;
         let fin = match &ab.clase {
-            Clase::Consola(_) | Clase::Zocalo(_) | Clase::Objeto(_) => return Err(ESPIPE),
+            Clase::Consola(_) | Clase::Zocalo(_) | Clase::Objeto(_) | Clase::Drm(_) | Clase::DrmObjeto(_) => return Err(ESPIPE),
             Clase::Propio(d) => d.len() as i64,
             Clase::Fichero { tam, .. } => *tam as i64,
             Clase::Memoria(m) => m.tam as i64,
@@ -733,7 +781,8 @@ fn fstat_sin_nodo(clase: &Clase, st: *mut u8) -> usize {
         Clase::Propio(d) => poner_stat(st, &Datos { tipo: a::FICHERO, modo: 0o444, ..Default::default() }, (SIN_VOLUMEN, 7), d.len() as u64),
         Clase::Fichero { .. } | Clase::Cajon { .. } => error(EBADF),
         Clase::Memoria(m) => poner_stat(st, &Datos { tipo: a::FICHERO, modo: 0o600, ..Default::default() }, (SIN_VOLUMEN, 8 | 1 << 41), m.tam),
-        Clase::Objeto(_) => {
+        Clase::Drm(_) => stat_drm(st),
+        Clase::Objeto(_) | Clase::DrmObjeto(_) => {
             let r = stat_consola(st);
             // SAFETY: `stat_consola` comprobó el puntero; el modo, en el byte 24: sin tipo, como un anon_inode.
             unsafe { (st.add(24) as *mut u32).write_unaligned(0o600) };
@@ -755,13 +804,17 @@ pub fn newfstatat(dirfd: i32, camino: *const u8, st: *mut u8, banderas: usize) -
     }
     r(con_estado(|e| {
         let posix = e.resolver(dirfd, camino)?;
+        if es_drm(&posix) {
+            return Ok(stat_drm(st));
+        }
         let (d, nodo) = e.mirar_nodo(&posix)?;
         Ok(poner_stat(st, &d, nodo, if d.cajon() { 0 } else { d.tamano }))
     }))
 }
 
 /// `readlinkat`: en DashOS no hay enlaces, salvo los de `/proc/self/fd/N`, que dan el camino POSIX con que se abrió el
-/// descriptor (así hace relibc `realpath`). Lo demás que existe no es un enlace (`EINVAL`).
+/// descriptor (así hace relibc `realpath`), y el del bus de la GPU (`drm.rs`). Lo demás que existe no es un enlace
+/// (`EINVAL`).
 pub fn readlinkat(dirfd: i32, camino: *const u8, buf: *mut u8, largo: usize) -> usize {
     let c = match texto_c(camino) {
         Ok(c) => c,
@@ -783,6 +836,12 @@ pub fn readlinkat(dirfd: i32, camino: *const u8, buf: *mut u8, largo: usize) -> 
     }
     r(con_estado(|e| {
         let posix = e.resolver(dirfd, camino)?;
+        let (enlace, destino) = crate::drm::SUBSISTEMA;
+        if posix == enlace && crate::drm::hay() {
+            let n = largo.min(destino.len());
+            slice_mut(buf, n)?.copy_from_slice(&destino.as_bytes()[..n]);
+            return Ok(n);
+        }
         e.mirar(&posix).and(Err(EINVAL))
     }))
 }
@@ -790,6 +849,9 @@ pub fn readlinkat(dirfd: i32, camino: *const u8, buf: *mut u8, largo: usize) -> 
 pub fn faccessat(dirfd: i32, camino: *const u8) -> usize {
     r(con_estado(|e| {
         let posix = e.resolver(dirfd, camino)?;
+        if es_drm(&posix) {
+            return Ok(0);
+        }
         e.mirar(&posix).map(|_| 0)
     }))
 }
@@ -1027,10 +1089,11 @@ pub fn dup3(viejo: usize, nuevo: usize) -> usize {
     if nuevo >= MAX_FD {
         return error(EBADF);
     }
+    let mut fuera = None;
     r(con_estado(|e| {
         let k = e.fds.get(viejo).copied().flatten().ok_or(EBADF)?;
         if e.fds.get(nuevo).copied().flatten().is_some() {
-            e.soltar(nuevo)?;
+            fuera = e.soltar(nuevo)?;
         }
         if e.fds.len() <= nuevo {
             e.fds.resize(nuevo + 1, None);
@@ -1077,7 +1140,7 @@ pub fn fcntl(fd: usize, orden: usize, arg: usize) -> usize {
                 Clase::Propio(_) => O_RDONLY,
                 // SAFETY: el zócalo vive mientras su descriptor esté abierto.
                 Clase::Zocalo(z) => 2 | if unsafe { (**z).no_bloquea } { O_NONBLOCK } else { 0 },
-                Clase::Objeto(_) | Clase::Memoria(_) => 2,
+                Clase::Objeto(_) | Clase::Drm(_) | Clase::DrmObjeto(_) | Clase::Memoria(_) => 2,
             })
         })),
         _ => error(EINVAL),
@@ -1093,6 +1156,12 @@ pub fn ioctl(fd: usize, peticion: usize, arg: usize) -> usize {
             return 0;
         }
         return error(crate::ENOTTY);
+    }
+    if let Some(gpu) = drm(fd) {
+        return r(gpu.ioctl(None, peticion, arg));
+    }
+    if let Ok(o) = drm_objeto(fd) {
+        return r(o.gpu.ioctl(Some(&o), peticion, arg));
     }
     let consola = con_estado(|e| match e.abierto(fd)?.clase {
         Clase::Consola(c) => Ok::<_, isize>(Some(c)),
@@ -1150,12 +1219,37 @@ pub(crate) fn con_objeto<R>(fd: usize, f: impl FnOnce(&mut crate::espera::Objeto
 
 /// Un descriptor nuevo para un objeto de `espera.rs`.
 pub(crate) fn nuevo_objeto(o: crate::espera::Objeto) -> usize {
-    r(con_estado(|e| {
+    r(nuevo_fd(Clase::Objeto(o)))
+}
+
+fn nuevo_fd(clase: Clase) -> Result<usize, isize> {
+    con_estado(|e| {
         let fd = e.fd_libre(0)?;
-        let k = e.nuevo_abierto(Clase::Objeto(o));
+        let k = e.nuevo_abierto(clase);
         e.fds[fd] = Some(k);
         Ok(fd)
-    }))
+    })
+}
+
+/// La conexión con la GPU del descriptor `fd`, si lo es. Quien la usa la retiene: otro hilo puede cerrar el descriptor.
+pub(crate) fn drm(fd: usize) -> Option<alloc::sync::Arc<crate::drm::Aparato>> {
+    con_estado(|e| match &e.abierto(fd).ok()?.clase {
+        Clase::Drm(gpu) => Some(gpu.clone()),
+        _ => None,
+    })
+}
+
+/// Lo que dio un `ioctl` de la GPU como descriptor: `EBADF` si `fd` no está abierto y `EINVAL` si es otra cosa.
+pub(crate) fn drm_objeto(fd: usize) -> Result<alloc::sync::Arc<crate::drm::Objeto>, isize> {
+    con_estado(|e| match &e.abierto(fd)?.clase {
+        Clase::DrmObjeto(o) => Ok(o.clone()),
+        _ => Err(EINVAL),
+    })
+}
+
+/// Un descriptor nuevo para lo que dio un `ioctl` de la GPU. Si no cabe, se suelta aquí, sin el cerrojo.
+pub(crate) fn nuevo_drm(o: alloc::sync::Arc<crate::drm::Objeto>) -> Result<usize, isize> {
+    nuevo_fd(Clase::DrmObjeto(o.clone()))
 }
 
 /// R5: `memfd_create` (el nombre no se guarda; las banderas, `MFD_CLOEXEC` y `MFD_ALLOW_SEALING`, no cambian nada).
@@ -1232,7 +1326,10 @@ pub(crate) fn listo(fd: usize) -> (u32, Option<u64>) {
             Clase::Cajon { .. } | Clase::Propio(_) => (POLLIN | POLLRDNORM, None),
             Clase::Memoria(_) => (POLLIN | POLLRDNORM | POLLOUT | POLLWRNORM, None),
             Clase::Objeto(o) => o.listo(),
-            Clase::Zocalo(_) => (0, None),
+            // Un nodo de render no da avisos por `read`: nunca hay nada que leer.
+            Clase::Zocalo(_) | Clase::Drm(_) => (0, None),
+            // Esperar a un `sync_file` con `poll` no está hecho: se dice, para que nadie se quede esperando.
+            Clase::DrmObjeto(_) => (POLLNVAL, None),
         }
     })
 }

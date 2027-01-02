@@ -25,6 +25,8 @@
 # make pi5     la imagen para la Raspberry Pi 5 (target/kernel_2712.img), con el diagnóstico en pantalla
 # make tarjeta-pi5  esa imagen en una tarjeta para grabar (~/.cache/dashos-pi5/dashos-pi5.img, tools/preparar_pi5.py)
 # make arranque-virt-diag  el diagnóstico de la Pi 5 en QEMU virt (pantalla del firmware de UEFI): sus líneas y una captura
+# make arranque-virt-drm  el servicio "drm" (la GPU para los programas, G4) en QEMU virt, con un aparato de mentira
+# make pi5-vulkan  la imagen del banco de la Pi 5 con la prueba de Vulkan (G6); make arranque-virt-vulkan, en QEMU, sin GPU
 # make pi5-le   el diagnóstico de la Pi 5 con la caja Amiga en little-endian (U7: target/dashos-diag-le.img)
 # make pi5-usb  la imagen del USB de la Pi 5 (target/dashos-usb.img); make arranque-virt-usb, su prueba en QEMU virt
 # make pi5-nvme la imagen del NVMe de la Pi 5, solo lectura (target/dashos-nvme.img); make arranque-virt-nvme, en QEMU virt
@@ -826,6 +828,66 @@ pi5-banco: usuario FORCE
 # La tarjeta (o el SSD) para la Pi 5: una imagen de disco con la partición FAT de arranque (config.txt, la imagen y los
 # árboles oficiales de la Pi 5, bajados de github.com/raspberrypi/firmware; nada de eso va en git). Fuera de git.
 TARJETA_PI5 ?= $(HOME)/.cache/dashos-pi5/dashos-pi5.img
+# Las gráficas nativas en la Pi 5 (G3 de docs/GPU_NATIVA_LOOP.md): `make pi5-gpu` saca target/dashos-gpu.img, la del
+# banco (`banco`) con el controlador de la V3D (`gpu`, drm/) en lugar de la caja Amiga. La arranca `tools/banco_pi5.py`.
+PI5_GPU := target/dashos-gpu.img
+pi5-gpu: usuario posix-arm FORCE
+	$(MAKE) -C ../drm
+	cargo build $(CARGO_PERFIL) --features banco,gpu
+	$(OBJCOPY) -O binary $(ELF) $(PI5_GPU)
+	@ls -l $(PI5_GPU)
+
+# G6: la misma con la prueba de Vulkan (Mesa, posix/mesa): target/dashos-vulkan.img. La primera vez baja y compila Mesa.
+PI5_VULKAN := target/dashos-vulkan.img
+pi5-vulkan: usuario posix-arm FORCE
+	$(MAKE) -C ../drm
+	../posix/mesa/hacer.sh
+	cargo build $(CARGO_PERFIL) --features banco,vulkan
+	$(OBJCOPY) -O binary $(ELF) $(PI5_VULKAN)
+	@ls -l $(PI5_VULKAN)
+
+# Y en QEMU virt, sin la V3D: hasta donde llega sin GPU (el programa entero carga, libdrm encuentra el aparato de mentira y
+# v3dv lo descarta porque no es una V3D).
+VIRT_VULKAN := target/kernel8-virt-vulkan.img
+arranque-virt-vulkan: usuario posix-arm FORCE
+	$(MAKE) -C ../drm
+	../posix/mesa/hacer.sh
+	cargo build $(CARGO_PERFIL) --features virt,vulkan
+	$(OBJCOPY) -O binary $(ELF) $(VIRT_VULKAN)
+	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT_VULKAN)) cargo build --release
+	GUARDAR=$(abspath target/salida_virt_vulkan.txt) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_vulkan.txt 60
+
+# G7: lo que pinta la GPU, en una ventana del escritorio: target/dashos-ventana.img. A los DASHOS_BANCO_FOTO segundos saca
+# una foto de la pantalla por el serie (kernel/src/banco.rs; tools/cubo_png.py la vuelve a hacer imagen).
+PI5_VENTANA := target/dashos-ventana.img
+pi5-ventana: usuario posix-arm FORCE
+	$(MAKE) -C ../drm
+	../posix/mesa/hacer.sh
+	cargo build $(CARGO_PERFIL) --features banco,vulkan-ventana
+	$(OBJCOPY) -O binary $(ELF) $(PI5_VENTANA)
+	@ls -l $(PI5_VENTANA)
+
+# Y en QEMU virt, sin la V3D: el programa abre su ventana en el escritorio y se queda sin GPU.
+VIRT_VENTANA := target/kernel8-virt-ventana.img
+arranque-virt-ventana: usuario posix-arm FORCE
+	$(MAKE) -C ../drm
+	../posix/mesa/hacer.sh
+	cargo build $(CARGO_PERFIL) --features virt,vulkan-ventana
+	$(OBJCOPY) -O binary $(ELF) $(VIRT_VENTANA)
+	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT_VENTANA)) cargo build --release
+	GUARDAR=$(abspath target/salida_virt_ventana.txt) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_ventana.txt 60
+
+# G4: el servicio "drm" en QEMU virt, sin la V3D: `drm-v3d` lleva un aparato de DRM de mentira (drm/prueba_motor.c) y
+# `prueba-drm` (posix/pruebas/drm.c), un programa de C, lo usa por /dev/dri/renderD128. En la Pi 5, la misma prueba va en
+# la imagen de `pi5-gpu`, con la V3D.
+VIRT_DRM := target/kernel8-virt-drm.img
+arranque-virt-drm: usuario posix-arm FORCE
+	$(MAKE) -C ../drm
+	cargo build $(CARGO_PERFIL) --features virt,gpu
+	$(OBJCOPY) -O binary $(ELF) $(VIRT_DRM)
+	cd ../uefi && DASHOS_NUCLEO=$(abspath $(VIRT_DRM)) cargo build --release
+	GUARDAR=$(abspath target/salida_virt_drm.txt) MAQUINA=highmem=off QEMU_EXTRA="-device ramfb" ../tools/prueba_uefi.sh ../uefi/target/aarch64-unknown-uefi/release/dashos-uefi.efi pruebas/arranque_virt_drm.txt 60
+
 tarjeta-pi5: pi5-escritorio pi5-usb pi5-le pi5-nvme pi5
 	python3 ../tools/preparar_pi5.py $(PI5) $(TARJETA_PI5) $(PI5_ESCRITORIO) $(PI5_USB) $(PI5_LE) $(PI5_NVME)
 
@@ -931,6 +993,26 @@ pi5-entero: usuario $(DISCO_NVME) FORCE
 	$(OBJCOPY) -O binary $(ELF) $(PI5_ENTERO)
 	python3 -c 'import sys; sys.path.insert(0, "../tools"); import pendrive_x86 as p; open(sys.argv[2], "wb").write(p.dashfs_de(sys.argv[1]))' $(DISCO_NVME) $(VIVO_ENTERO)
 	@ls -l $(PI5_ENTERO) $(VIVO_ENTERO)
+
+# La imagen de usar en la Pi 5 (lo pidió el usuario, 2026-12-12): el kernel de `pi5-entero` con el disco de las
+# imágenes de usar, como `x86-uso` (S44: sin lo de las pruebas; el AmigaOS del usuario si está, con HippoPlayer y
+# ProTracker en el dock, y el fondo de serie), con 48 MB libres para lo que se instale. Sin la caja Linux. Todo en
+# memoria: lo que se cambie se pierde al apagar. `tools/banco_pi5.py preparar target/dashos-entero.img --vivo
+# target/vivo-pi5-uso.img`.
+DISCO_PI5_USO := target/nvme-pi5-uso.img
+VIVO_PI5_USO := target/vivo-pi5-uso.img
+pi5-uso: export DASHOS_AMIGAOS = $(AMIGAOS_USO_X86)
+pi5-uso: export DASHOS_AMIGA_TOOLTYPES = $(AMIGA_TOOLTYPES_X86)
+pi5-uso: export DASHOS_PREFS = fondo=atardecer.png$(if $(DOCK_X86),;dock=$(DOCK_X86))
+pi5-uso: usuario catalogos posix-arm FORCE
+	$(MAKE) -C ../caja uso
+	cargo build $(CARGO_PERFIL) --features pi5_entero
+	$(OBJCOPY) -O binary $(ELF) $(PI5_ENTERO)
+	cd ../archivos/dashfs && cargo build --release --bin dashfs-ar --bin dashfs-volume
+	cd ../archivos/herramientas && cargo build --release
+	DASHOS_POSIX=$(DASHOS_POSIX_DISCO) DASHOS_DISCO=uso DASHOS_DISCO_MAS_KB=49152 python3 ../tools/disco_archivos.py $(DISCO_PI5_USO) $(DASHFS_AR)
+	python3 -c 'import sys; sys.path.insert(0, "../tools"); import pendrive_x86 as p; open(sys.argv[2], "wb").write(p.dashfs_de(sys.argv[1]))' $(DISCO_PI5_USO) $(VIVO_PI5_USO)
+	@ls -l $(PI5_ENTERO) $(VIVO_PI5_USO)
 
 pendrive-pi5: pi5-instalado pi5-vivo $(DISCO_NVME)
 	python3 ../tools/pendrive_pi5.py $(PENDRIVE_PI5) $(PI5_VIVO) $(DISCO_NVME) --instalado $(PI5_INSTALADO) \

@@ -6,6 +6,7 @@
 #include <string.h>
 #include <time.h>
 #include <math.h>
+#include <sys/mman.h>
 #include <sys/utsname.h>
 #include <sys/random.h>
 
@@ -24,6 +25,24 @@ int main(int argc, char **argv) {
         suma += (unsigned char)p[i];
     free(p);
     printf("posix: malloc de 3 MB %s\n", suma == 0x5a * (n / 4096) ? "bien" : "MAL");
+
+    /* Las direcciones soltadas se vuelven a usar: 300 tramos de 1 GB, uno tras otro, no caben sin eso (hay 124 GB). Y dos
+       vivos a la vez no se pisan, aunque uno caiga en el hueco de otro. */
+    int tramos = 0;
+    while (tramos < 300) {
+        void *t = mmap(NULL, 1ul << 30, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (t == MAP_FAILED || munmap(t, 1ul << 30)) break;
+        tramos++;
+    }
+    int *v[8];
+    for (int i = 0; i < 8; i++) v[i] = mmap(NULL, 65536, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    for (int i = 0; i < 8; i += 2) munmap(v[i], 65536);
+    for (int i = 0; i < 8; i += 2) v[i] = mmap(NULL, i == 4 ? 131072 : 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    int limpios = 1;
+    for (int i = 0; i < 8; i++) limpios &= v[i] != MAP_FAILED && v[i][0] == 0;
+    for (int i = 0; i < 8 && limpios; i++) v[i][0] = v[i][1023] = i + 1;
+    for (int i = 0; i < 8 && limpios; i++) limpios &= v[i][0] == i + 1 && v[i][1023] == i + 1;
+    printf("posix: mmap vuelve a usar las direcciones %s (%d tramos de 1 GB)\n", tramos == 300 && limpios ? "bien" : "MAL", tramos);
 
     printf("posix: coma flotante %.3f %s\n", sqrt(2.0), fabs(sqrt(2.0) - 1.414) < 0.001 ? "bien" : "MAL");
 

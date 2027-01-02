@@ -5,7 +5,8 @@ arranque y la imagen `make -C kernel pi5-banco` reinicia a los 120 s (o vence su
 
     tools/banco_pi5.py preparar IMAGEN [--vivo SISTEMA]
                                            copia la imagen (y el sistema en memoria, vivo.img, que el firmware deja
-                                           en 0x10000000) y escribe tryboot.txt; no reinicia
+                                           en 0x10000000) y escribe tryboot.txt; comprueba la huella de lo
+                                           copiado; no reinicia. Sin --vivo, el vivo.img que hubiera se queda, sin usar
     tools/banco_pi5.py probar [--espera S] reinicia por tryboot, guarda el serie y espera a que vuelva su Linux
     tools/banco_pi5.py quitar              borra tryboot.txt y /boot/firmware/dashos/
     tools/banco_pi5.py estado              qué hay en la Pi
@@ -15,18 +16,33 @@ Permiso del usuario (2026-12-12): en el NVMe de la Pi solo se escriben /boot/fir
 le avisa: `probar` no lo hace sin --si.
 
 El serie pide el grupo uucp: si la sesión no lo tiene, `printf 'tools/banco_pi5.py probar --si\\n' | newgrp uucp`.
-Puertos: /dev/ttyUSB0 (pines 6/8/10, el uart0 del RP1: el Linux de la Pi) y, si está, /dev/ttyACM0 (Debug Probe en
-el conector de depuración, el UART10: el kernel de DashOS). Los registros, en ~/.cache/dashos-gpu/banco/.
+Puertos: /dev/ttyUSB0 (pines 6/8/10, el uart0 del RP1: el Linux de la Pi y, desde que mira el RP1, DashOS) y, si está,
+/dev/ttyACM0 (Debug Probe en el conector de depuración, el UART10: el kernel de DashOS desde el principio). Los registros, en ~/.cache/dashos-gpu/banco/.
 """
 import argparse
 import datetime
+import hashlib
 import os
 import subprocess
 import sys
 import threading
 import time
 
-PI = os.environ.get("DASHOS_PI5", "javier@10.42.0.211")
+CASA = os.path.expanduser("~/.config/dashos/pi5")
+
+
+def cual_pi():
+    """usuario@dirección de la Pi: DASHOS_PI5 o la primera línea de ~/.config/dashos/pi5. Nunca en el repositorio."""
+    pi = os.environ.get("DASHOS_PI5", "").strip()
+    if not pi and os.path.exists(CASA):
+        with open(CASA) as f:
+            pi = f.readline().strip()
+    if not pi:
+        sys.exit("falta la Pi: DASHOS_PI5=usuario@dirección, o esa línea en " + CASA)
+    return pi
+
+
+PI = None   # la pone main
 PUERTOS = ["/dev/ttyUSB0", "/dev/ttyACM0"]
 REGISTROS = os.path.expanduser("~/.cache/dashos-gpu/banco")
 
@@ -40,6 +56,8 @@ kernel_address=0x80000
 os_check=0
 enable_uart=1
 uart_2ndstage=1
+# El UART0 del RP1, el del conector de 40 (patillas 8 y 10), a 115200: por él habla DashOS con la opción `banco`.
+enable_rp1_uart=1
 disable_fw_kms_setup=1
 hdmi_force_hotplug=1
 # La pantalla del firmware a 32 bits: si no, en la Pi 5 da 16 aunque el buzón pida 32 (medido con el banco).
@@ -55,6 +73,17 @@ def ssh(orden, entrada=None, tiempo=60):
                           capture_output=True, timeout=tiempo)
 
 
+def copiar(datos, nombre, tiempo):
+    """Copia `datos` a /boot/firmware/dashos/`nombre` y comprueba allí su huella antes de dejarlo en su sitio."""
+    huella = hashlib.sha256(datos).hexdigest()
+    r = ssh("cat > /tmp/dashos-banco.tmp && echo '%s  /tmp/dashos-banco.tmp' | sha256sum -c --quiet && "
+            "sudo -n install -D -m 644 /tmp/dashos-banco.tmp /boot/firmware/dashos/%s && sync && "
+            "echo '%s  /boot/firmware/dashos/%s' | sha256sum -c --quiet; r=$?; rm -f /tmp/dashos-banco.tmp; exit $r"
+            % (huella, nombre, huella, nombre), entrada=datos, tiempo=tiempo)
+    if r.returncode != 0:
+        sys.exit("preparar %s: %s" % (nombre, (r.stdout + r.stderr).decode(errors="replace")))
+
+
 def preparar(imagen, vivo=None):
     if vivo:
         zona = open(vivo, "rb").read()
@@ -64,17 +93,9 @@ def preparar(imagen, vivo=None):
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             import pendrive_pi5
             zona = pendrive_pi5.zona_vivo(zona)
-        r = ssh("cat > /tmp/dashos-vivo.img && sudo -n install -D -m 644 /tmp/dashos-vivo.img "
-                "/boot/firmware/dashos/vivo.img && rm /tmp/dashos-vivo.img", entrada=zona, tiempo=600)
-        if r.returncode != 0:
-            sys.exit("preparar vivo.img: " + r.stderr.decode(errors="replace"))
-    else:
-        ssh("sudo -n rm -f /boot/firmware/dashos/vivo.img")
+        copiar(zona, "vivo.img", 600)
     datos = open(imagen, "rb").read()
-    r = ssh("cat > /tmp/dashos-banco.img && sudo -n install -D -m 644 /tmp/dashos-banco.img "
-            "/boot/firmware/dashos/kernel_2712.img && rm /tmp/dashos-banco.img", entrada=datos, tiempo=120)
-    if r.returncode != 0:
-        sys.exit("preparar: " + r.stderr.decode(errors="replace"))
+    copiar(datos, "kernel_2712.img", 120)
     texto = TRYBOOT + ("initramfs dashos/vivo.img 0x10000000\n" if vivo else "")
     r = ssh("sudo -n tee /boot/firmware/tryboot.txt >/dev/null && sync", entrada=texto.encode())
     if r.returncode != 0:
@@ -175,6 +196,8 @@ def main():
     sub.add_parser("quitar")
     sub.add_parser("estado")
     o = a.parse_args()
+    global PI
+    PI = cual_pi()
     if o.orden == "preparar":
         preparar(o.imagen, o.vivo)
     elif o.orden == "probar":

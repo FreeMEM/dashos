@@ -1,0 +1,74 @@
+DashOS: v3dv como biblioteca estática y sin lo que aquí no hace falta (MIT, como Mesa).
+
+- src/broadcom/vulkan/meson.build: los programas de DashOS son estáticos; el Vulkan de la GPU va dentro del programa.
+- src/util/meson.build: fuera el decodificador de ASTC por CPU (la V3D lee ASTC, y es C++ con la biblioteca estándar) y el
+  aviso de cambios en un fichero (pide inotify y eventfd; nadie lo usa en v3dv).
+- src/util/u_qsort.cpp: <thread> no hace falta para thread_local.
+- src/broadcom/cle/v3d_decoder.c: zlib solo se usa con expat.
+
+--- a/src/util/meson.build
++++ b/src/util/meson.build
+@@ -75,7 +75,6 @@
+   'os_time.c',
+   'os_time.h',
+   'os_file.c',
+-  'os_file_notify.c',
+   'os_memory_fd.c',
+   'os_misc.c',
+   'os_misc.h',
+@@ -123,12 +122,6 @@
+   'strndup.h',
+   'strtod.c',
+   'strtod.h',
+-  'texcompress_astc_luts.cpp',
+-  'texcompress_astc_luts.h',
+-  'texcompress_astc_luts_wrap.cpp',
+-  'texcompress_astc_luts_wrap.h',
+-  'texcompress_astc.cpp',
+-  'texcompress_astc.h',
+   'timespec.h',
+   'u_atomic.c',
+   'u_atomic.h',
+--- a/src/util/u_qsort.cpp
++++ b/src/util/u_qsort.cpp
+@@ -22,7 +22,6 @@
+  */
+ 
+ #include "u_qsort.h"
+-#include <thread>
+ 
+ thread_local int (*tl_qsort_r_compar)(const void *, const void *, void *);
+ thread_local void *tl_qsort_r_arg;
+--- a/src/broadcom/cle/v3d_decoder.c
++++ b/src/broadcom/cle/v3d_decoder.c
+@@ -32,9 +32,9 @@
+ #include <string.h>
+ #ifdef WITH_LIBEXPAT
+ #include <expat.h>
++#include <zlib.h>
+ #endif
+ #include <inttypes.h>
+-#include <zlib.h>
+ 
+ #include <util/log.h>
+ #include <util/macros.h>
+--- a/src/broadcom/vulkan/meson.build
++++ b/src/broadcom/vulkan/meson.build
+@@ -139,7 +139,7 @@
+ )
+ endforeach
+ 
+-libvulkan_broadcom = shared_library(
++libvulkan_broadcom = static_library(
+   'vulkan_broadcom',
+   [libv3dv_files, v3dv_entrypoints, v3dv_tracepoints, v3dv_drirc, sha1_h],
+   include_directories : [
+@@ -152,8 +152,6 @@
+   ],
+   dependencies : v3dv_deps,
+   c_args : v3dv_flags,
+-  link_args : [vulkan_icd_link_args, ld_args_build_id, ld_args_bsymbolic, ld_args_gc_sections],
+-  link_depends : vulkan_icd_link_depends,
+   gnu_symbol_visibility : 'hidden',
+   install : true,
+ )

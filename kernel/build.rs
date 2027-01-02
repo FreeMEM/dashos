@@ -205,6 +205,18 @@ fn comprimir_programas(dir: &str, fuente: &str, destino: &str) {
             format!("{}/../build/x64/{}", dir, nombre)
         } else if nombre == "dash-ventana" {
             format!("{}/../build/{}", dir, nombre)
+        } else if nombre == "drm-v3d" {
+            // G3 (docs/GPU_NATIVA_LOOP.md): el controlador de la V3D, de drm/ (`make -C drm`), con v3d de Linux (gpl/).
+            format!("{}/../drm/target/aarch64/drm-v3d", dir)
+        } else if nombre == "prueba-drm" {
+            // G4: un programa de C con relibc que usa la GPU por `/dev/dri/renderD128` (posix/pruebas/drm.c).
+            format!("{}/../posix/target/aarch64/drm", dir)
+        } else if nombre == "prueba-vulkan" {
+            // G6: Vulkan con v3dv de Mesa, dentro del programa (posix/mesa/hacer.sh).
+            format!("{}/../posix/target/aarch64/mesa/vulkan", dir)
+        } else if nombre == "prueba-ventana" {
+            // G7: lo mismo, en una ventana del escritorio.
+            format!("{}/../posix/target/aarch64/mesa/ventana", dir)
         } else if nombre == "paq" {
             // S8: el servicio de paquetes está en `ordenes/` (con la orden `Paq`, que comparte su biblioteca).
             format!("{}/../ordenes/target/{}/release/{}", dir, destino, nombre)
