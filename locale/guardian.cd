@@ -307,3 +307,7 @@ MSG_2129 (2129//)
 Upgrade the Linux box: Arch (pacman -Syu, with a snapshot of the box first) and the Flathub programs
 MSG_2130 (2130//)
 Put the Linux box back as it was in its snapshot, before its last upgrade (what changed since then is lost)
+MSG_2181 (2181//)
+Look for sectors the disk cannot read, and say what would be lost by repairing (nothing is changed)
+MSG_2182 (2182//)
+Repair the disk, with the plan {} (what the plan says is lost for good)

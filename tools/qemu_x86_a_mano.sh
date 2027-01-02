@@ -73,12 +73,23 @@ case "${SONIDO_X86:-hda}" in
     *) echo "SONIDO_X86 tiene que ser hda o virtio" >&2; exit 1 ;;
 esac
 # shellcheck disable=SC2086 # CPU, PANTALLA_QEMU, GPU y SONIDO son varias opciones de QEMU.
+# SECTORES_MALOS: sitios del disco (en bytes, separados por espacios) que dan un error cada vez que se leen o se escriben,
+# como los de un disco estropeado (docs/bitacoras/reparar-disco-falla.md).
+UNIDAD="file=$D/disco.img"
+if [ -n "${SECTORES_MALOS:-}" ]; then
+    UNIDAD="file.driver=blkdebug,file.image.driver=file,file.image.filename=$D/disco.img"
+    n=0
+    for sitio in $SECTORES_MALOS; do
+        UNIDAD="$UNIDAD,file.inject-error.$n.event=none,file.inject-error.$n.sector=$((sitio / 512)),file.inject-error.$n.errno=5"
+        n=$((n + 1))
+    done
+fi
 exec qemu-system-x86_64 -name DashOS -M q35 $CPU -smp 4 -m "${MEMORIA:-2G}" \
     -drive if=pflash,format=raw,readonly=on,file="$OVMF" -drive if=pflash,format=raw,file="$D/vars.fd" \
     -drive file=fat:rw:"$D/arranque",format=raw,if=virtio \
     $PANTALLA_QEMU $GPU -serial file:"$D/serie.txt" ${QMP:+-qmp unix:"$QMP",server,nowait} \
     -device qemu-xhci,id=xhci -device usb-hub,bus=xhci.0,port=1 -device usb-kbd,bus=xhci.0,port=1.1 \
     -device usb-tablet,bus=xhci.0,port=2 \
-    -drive file="$D/disco.img",if=none,id=nv,format=raw,discard=unmap -device nvme,serial=dashos,drive=nv \
+    -drive "$UNIDAD,if=none,id=nv,format=raw,discard=unmap" -device nvme,serial=dashos,drive=nv \
     -audiodev "${AUDIO:-pipewire}",id=snd0 $SONIDO \
     -netdev user,id=red0 ${RED_VOLCADO:+-object filter-dump,id=volcado,netdev=red0,file="$RED_VOLCADO"} -device virtio-net-pci,netdev=red0,disable-legacy=on,mac=52:54:00:12:34:56,romfile=

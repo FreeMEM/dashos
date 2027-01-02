@@ -410,6 +410,7 @@ DashOS en marcha con 4 núcleos.
 ~│   [sesiones] Home: de Ana a explorador: 0
 ~│   [sesiones] Home: de Ana a centro: 0
 ~│   [sesiones] Home: de Ana a fondo: 0
+~│   [sesiones] Home: de Ana a selector: 0
 ~│   [workbench] Home: (su volumen, de sesiones): se lista true, ".." no se abre, 1 nombres raros sin enseñar: bien
 # Sus discos, en una capa de abajo (rama dock-discos: un panel flotante de 248 de ancho, arriba a la derecha, a 12 de
 # los bordes y bajo la barra; antes, una columna de iconos de 104 de alto entero); Home y RAM, con la sesión de Ana.
@@ -1113,6 +1114,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [shell] posix-ficheros: 2 argumentos: [uno] [dos tres]
 ~│   [shell] posix-ficheros: el cajón actual es /Home
 ~│   [shell] posix-ficheros: mmap compartido: lo escrito vuelve al fichero bien
+~│   [shell] posix-ficheros: st_dev y st_ino, iguales por el camino y abierto bien
+~│   [shell] posix-ficheros: st_ino no cambia al renombrar bien
+~│   [shell] posix-ficheros: fstat da la fecha de lo último escrito bien
 ~│   [shell] posix-ficheros: readdir de la raíz (los volúmenes) bien
 ~│   [shell] posix-ficheros: rmdir bien
 ~│   [shell] posix-ficheros: por la salida de errores
@@ -1218,6 +1222,9 @@ DashOS en marcha con 4 núcleos.
 ~│   [pide] Home: crea 0 y borra 0 en el volumen de Carla: bien
 ~│   [entrada] lanzar como Carla (entró) 0, como Ana (no entró) -2, salir después 0: bien
 ~│   [sesiones] hostil pide eco: el usuario dice no (-2)
+# R7: pedido otra vez, el "no" vale mientras siga abierto: no se pregunta más.
+~│   [sesiones] hostil pide eco: -2
+~│   [selector] empieza en Pruebas
 ~│   [selector] el registro de sesiones: abrirlo -12, listar su cajón -12: bien
 ~│   [selector] raíz de solo lectura: por ella no crea, ni escribe lo que abre, ni borra, ni la cierra: bien
 # U5: el selector cede la lectura de un fichero; con esa asa se lee y nada más.

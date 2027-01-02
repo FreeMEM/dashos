@@ -1,7 +1,8 @@
 //! Checks a file system and says what is wrong with it (FS8).
 
-use std::{env, fs, process};
+use std::{env, fs, process, thread, time::Duration};
 
+use dashfs::bad::{self, Plan};
 use dashfs::check::{self, Options, Problem, Report};
 use dashfs::repair;
 use dashfs::{DiskFile, FileSystem};
@@ -11,10 +12,13 @@ const LOST: &str = "Perdidos";
 
 fn usage() -> ! {
     eprintln!("dashfs-fsck [--data] [--repair] DISK");
+    eprintln!("dashfs-fsck --bad-sectors | --give-up=PLAN DISK");
     eprintln!("  --data    read every record of data too, to check its checksum");
     eprintln!(
         "  --repair  repair what can be repaired, in one transaction (nodes in no directory go to /{LOST})"
     );
+    eprintln!("  --bad-sectors   look for sectors that the disk never gives back and say what would be lost without them");
+    eprintln!("  --give-up=PLAN  repair without them, if what is lost is still what --bad-sectors said (its number)");
     process::exit(2);
 }
 
@@ -33,6 +37,29 @@ fn print(report: &Report) {
         println!("no problems");
     } else {
         println!("{} problems", report.problems.len());
+    }
+}
+
+/// How many times more a sector that fails is read, and how long after.
+const TRIES: u32 = 3;
+const WAIT: Duration = Duration::from_secs(1);
+
+/// What is lost without the sectors that fail, before (`done` is false) or after giving them up.
+fn print_plan(plan: &Plan, done: bool) {
+    if plan.clean && plan.bad.is_empty() {
+        println!("every sector answers, and there are no problems");
+        return;
+    }
+    for (start, count) in &plan.bad {
+        println!("does not answer: block {start} ({count})");
+    }
+    print!("{}", plan.text().replace("\t\t", " ").replace('\t', " "));
+    println!("{} losses, {} nodes to /{LOST}", plan.losses.len(), plan.moved);
+    for problem in &plan.left {
+        println!("cannot be repaired: {problem}");
+    }
+    if !done {
+        println!("nothing has been changed; to repair and lose that: --give-up={}", plan.number());
     }
 }
 
@@ -64,17 +91,28 @@ fn main() {
     let mut opts = Options::default();
     let mut fix = false;
     let mut path = None;
+    // `Some(None)`, just look.
+    let mut give_up: Option<Option<u32>> = None;
     for arg in env::args().skip(1) {
         match arg.as_str() {
             "--data" => opts.data = true,
             "--repair" => fix = true,
+            "--bad-sectors" => give_up = Some(None),
+            _ if arg.starts_with("--give-up=") => match arg["--give-up=".len()..].parse() {
+                Ok(number) => give_up = Some(Some(number)),
+                Err(_) => usage(),
+            },
             _ if arg.starts_with('-') || path.is_some() => usage(),
             _ => path = Some(arg),
         }
     }
     let Some(path) = path else { usage() };
+    if give_up.is_some() && (fix || opts.data) {
+        usage();
+    }
 
-    let disk = match fs::OpenOptions::new().read(true).write(fix).open(&path) {
+    let write = fix || give_up.is_some_and(|number| number.is_some());
+    let disk = match fs::OpenOptions::new().read(true).write(write).open(&path) {
         Ok(file) => DiskFile::from(file),
         Err(err) => {
             eprintln!("dashfs-fsck: cannot open {path}: {err}");
@@ -88,9 +126,42 @@ fn main() {
             process::exit(2);
         }
     };
+    if let Some(number) = give_up {
+        if !allocator_read {
+            eprintln!("dashfs-fsck: the list of free blocks cannot be read: this cannot be repaired");
+            process::exit(2);
+        }
+        let wait = || thread::sleep(WAIT);
+        let plan = match number {
+            None => bad::look(&mut fs, TRIES, wait, LOST),
+            Some(number) => bad::give_up(&mut fs, TRIES, wait, LOST, number),
+        };
+        match plan {
+            Ok(plan) => {
+                print_plan(&plan, number.is_some());
+                if !plan.left.is_empty() || number.is_none() && !(plan.clean && plan.bad.is_empty()) {
+                    process::exit(1);
+                }
+            }
+            Err(err) => {
+                eprintln!("dashfs-fsck: nothing is repaired, the disk is as it was: {err}");
+                if err.errno == syscall::error::EAGAIN {
+                    eprintln!("dashfs-fsck: that is not the plan any more, look again with --bad-sectors");
+                }
+                process::exit(2);
+            }
+        }
+        return;
+    }
     if fix {
         match repair::repair(&mut fs, opts, allocator_read, LOST) {
-            Ok((before, None)) => print(&before),
+            Ok((before, None)) => {
+                print(&before);
+                if !before.is_clean() {
+                    println!("nothing has been changed");
+                    process::exit(1);
+                }
+            }
             Ok((before, Some(after))) => {
                 print(&before);
                 println!("repaired; left:");

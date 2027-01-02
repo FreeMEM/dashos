@@ -536,12 +536,30 @@ pub fn pintar(
     px: &mut [u32], ancho: i32, alto: i32, c: &Config, b: &Barra, d: &Datos, disp: &Disposicion, v: &Vista, t: &Tema, f: &mut Fuente, medio: &mut Fuente, sim: &Simbolos,
     iconos: &[&kit::imagen::Imagen],
 ) {
+    // S50: un tema puede llevarla siempre en oscuro.
+    let t = &t.de_barra();
     let m = disp.m;
     let mut l = Lienzo::new(px, ancho, alto, ancho as usize);
     l.borrar(Rect::new(0, 0, ancho, alto), 0);
     // La tira: la superficie del tema (`hostSurface`) con su opacidad; pegada al borde, sin redondear por ese lado.
     let radio = c.radio_barra(b).min(m.grosor / 2);
-    if !b.sin_fondo {
+    // S50: con piel, la tira en relieve y los widgets sin píldora: el de debajo del ratón se tiñe y el abierto va en el
+    // color de lo elegido, de arriba abajo.
+    let piel = t.piel;
+    if let Some(p) = piel {
+        let r = disp.tira;
+        match b.posicion {
+            Posicion::Arriba => p.barra(&mut l, r),
+            Posicion::Abajo => {
+                l.degradado(r, [0; 4], p.barra);
+                l.rellenar(Rect::new(r.x, r.y, r.w, 1), p.raya_barra);
+            }
+            _ => {
+                l.rellenar(r, t.contenedor());
+                l.borde(r, 0, 1, p.raya_barra);
+            }
+        }
+    } else if !b.sin_fondo {
         let fondo = con_opacidad(t.superficie, b.opacidad.min(100) * 255 / 100);
         let r = disp.tira;
         if b.pegada {
@@ -573,8 +591,16 @@ pub fn pintar(
         };
         let mismo = |s: Sitio| s.z == p.sitio.z && s.k == p.sitio.k;
         let pulso = v.pulsado.filter(|(s, _)| mismo(*s) && s.sub == 0).map_or(0, |x| x.1);
-        let (tinta, icono_c) = if abierto { (t.sobre_primario, t.sobre_primario) } else { (t.sobre_superficie, t.sobre_superficie) };
-        if !p.sin_pildora && !b.sin_fondo {
+        let sobre_abierto = piel.map_or(t.sobre_primario, |p| p.sobre_seleccion);
+        let (tinta, icono_c) = if abierto { (sobre_abierto, sobre_abierto) } else { (t.sobre_superficie, t.sobre_superficie) };
+        if let Some(pi) = piel {
+            let entero = if b.posicion.vertical() { Rect::new(disp.tira.x + 1, p.r.y, disp.tira.w - 2, p.r.h) } else { Rect::new(p.r.x, disp.tira.y, p.r.w, disp.tira.h - 1) };
+            if !p.sin_pildora && abierto {
+                l.rellenar(entero, pi.seleccion);
+            } else if !p.sin_pildora && v.encima.is_some_and(|s| mismo(s) && s.sub == 0) && !matches!(p.id, "workspaces" | "window" | "clock") {
+                pi.encima(&mut l, entero);
+            }
+        } else if !p.sin_pildora && !b.sin_fondo {
             // DMS: la píldora redonda se deforma hasta el radio pequeño al pulsar (y vuelve con rebote).
             let r0 = c.radio_pildora(b, m.g);
             let r1 = c.radio_pulsada(b, m.g);

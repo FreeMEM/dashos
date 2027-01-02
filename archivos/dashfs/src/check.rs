@@ -115,6 +115,10 @@ pub enum Problem {
     Keys { name: String },
     /// Something wrong in a volume other than the main one.
     InVolume { name: String, problem: Box<Problem> },
+    /// DashOS: an encrypted volume without its key, and the blocks it uses do not add up. Its nodes cannot be verified
+    /// without the key, so a damaged one is not seen: what nobody seems to use may be its own. Nothing is freed until a
+    /// repair with the volume unlocked.
+    Doubt { name: String },
     /// DashOS (S32): the header says the file system has `size` bytes and the disk (the partition) has only `disk`:
     /// what was beyond is gone. If nothing was in use there, shrinking to the disk fixes it.
     BeyondDisk { size: u64, disk: u64 },
@@ -193,6 +197,9 @@ impl fmt::Display for Problem {
             Problem::VolumeUsed { name, stored, counted } => {
                 write!(f, "volume {name:?}: {stored} blocks counted, {counted} used")
             }
+            Problem::Doubt { name } => {
+                write!(f, "volume {name:?}: damaged, and closed: it can be repaired when its person is in")
+            }
             Problem::BeyondDisk { size, disk } => {
                 write!(f, "the file system says {size} bytes and the disk has only {disk}")
             }
@@ -228,9 +235,18 @@ pub struct Report {
     pub(crate) released: BTreeSet<u32>,
     /// (directory, node) for every entry with a good name, to a node or not.
     pub(crate) edges: Vec<(u32, u32)>,
+    /// The locked volumes of `Problem::Doubt`, and the blocks that they seem to use and the allocator has as free: of the
+    /// two, one is wrong.
+    pub(crate) doubtful: BTreeSet<u64>,
+    pub(crate) contested: Vec<BlockAddr>,
 }
 
 impl Report {
+    /// Whether a locked volume in doubt seems to use block `i`, which is free.
+    pub(crate) fn is_contested(&self, i: u64) -> bool {
+        self.contested.iter().any(|a| (a.index()..a.index() + a.level().blocks::<u64>()).contains(&i))
+    }
+
     /// Whether block `i` is in use.
     pub(crate) fn is_used(&self, i: u64) -> bool {
         self.used_bits
@@ -252,6 +268,11 @@ impl Report {
 impl Report {
     pub fn is_clean(&self) -> bool {
         self.problems.is_empty()
+    }
+
+    /// Whether all that is wrong is in locked volumes: a repair with them unlocked will see it (`Problem::Doubt`).
+    pub fn waits_for_keys(&self) -> bool {
+        !self.is_clean() && self.problems.iter().all(|p| matches!(p, Problem::Doubt { .. }))
     }
 
     /// The first block of node `id`, read or not (to say where an unreadable one is).
@@ -306,6 +327,12 @@ impl Usage {
 
     fn is_set(&self, i: u64) -> bool {
         self.bits[(i / 64) as usize] & (1 << (i % 64)) != 0
+    }
+
+    /// Whether the blocks of `addr` are in the file system.
+    fn inside(&self, addr: BlockAddr) -> bool {
+        let start = addr.index();
+        start >= FIRST_BLOCK && start.saturating_add(addr.level().blocks::<u64>()) <= self.total
     }
 
     /// Marks the blocks of `addr` as used if none was: a block of a snapshot that the volume or another snapshot
@@ -369,6 +396,18 @@ struct Checker<'t, 'a, D: Disk> {
     data_lost: BTreeSet<u32>,
     /// Nodes in the tree that cannot be read: entries to them are not dangling.
     unreadable: BTreeSet<u32>,
+    /// See `Report`.
+    doubtful: BTreeSet<u64>,
+    contested: Vec<BlockAddr>,
+}
+
+/// What the allocator has as free, one bit each, with what will be when saved.
+#[derive(Default)]
+struct Free {
+    bits: Vec<u64>,
+    count: u64,
+    /// Free blocks outside the file system.
+    outside: u64,
 }
 
 /// Checks the file system as `tx` sees it. `allocator_read` is false when the allocation log could not be read
@@ -390,6 +429,8 @@ pub fn check<D: Disk>(
         places: BTreeMap::new(),
         data_lost: BTreeSet::new(),
         unreadable: BTreeSet::new(),
+        doubtful: BTreeSet::new(),
+        contested: Vec::new(),
     };
     if !allocator_read {
         c.problems.push(Problem::AllocLog);
@@ -407,14 +448,23 @@ pub fn check<D: Disk>(
     // The list as this transaction has it (a repair may have changed it), not as the disk had it.
     c.tx.write_volume_changes()?;
     c.alloc_log(allocator_read);
+    let free = allocator_read.then(|| c.free_bits());
     // Every volume (FS10), each as if it were the only one. The report is of the volume the transaction is in:
     // what is found in the others goes in `InVolume` (the main one has no name).
     let mut all = vec![(0, String::new(), 0)];
+    let volumes = c.volume_list();
+    let encrypted: Vec<u64> = volumes.iter().filter(|v| v.is_encrypted()).map(|v| v.id()).collect();
     all.extend(
-        c.volume_list()
+        volumes
             .into_iter()
             .map(|v| (v.id(), String::from(v.name()), v.used())),
     );
+    // Those without their key at the end: what they seem to use is compared with what the others use.
+    let unlocked = &c.tx.fs.unlocked;
+    let locked: BTreeSet<u64> = encrypted.into_iter().filter(|id| !unlocked.contains_key(id)).collect();
+    all.sort_by_key(|v| locked.contains(&v.0));
+    // Locked volumes that use another number of blocks than the one they keep.
+    let mut uneven = Vec::new();
     let mut volume_used = BTreeMap::new();
     let mut kept = VolumeState::default();
     let mut node_ptrs = Vec::new();
@@ -425,6 +475,26 @@ pub fn check<D: Disk>(
         }
         let outer = mem::take(&mut c.problems);
         let before = c.usage.used;
+        if c.tx.is_locked() {
+            let sound = c.locked_volume(free.as_ref());
+            c.problems = outer;
+            let counted = c.usage.used - before;
+            if !sound || !allocator_read && stored != 0 && stored != counted {
+                c.doubtful.insert(id);
+                c.problems.push(Problem::Doubt { name });
+            } else {
+                volume_used.insert(id, counted);
+                if stored != 0 && stored != counted {
+                    uneven.push((id, name, stored, counted));
+                }
+            }
+            let state = c.take_state();
+            c.tx.leave_volume()?;
+            if id == focus {
+                kept = state;
+            }
+            continue;
+        }
         let ptrs = c.volume();
         let inner = mem::replace(&mut c.problems, outer);
         if id != 0 {
@@ -452,7 +522,28 @@ pub fn check<D: Disk>(
     }
     c.tx.enter_volume(focus)?;
     c.put_state(kept);
-    let free = c.free_blocks(allocator_read);
+    let leaked = free.as_ref().map_or(0, |free| c.free_blocks(free));
+    // Blocks that nobody uses, and a locked volume that used more or less: they may be its own.
+    for (id, name, stored, counted) in uneven {
+        if leaked > 0 {
+            volume_used.remove(&id);
+            c.doubtful.insert(id);
+            c.problems.push(Problem::Doubt { name });
+        } else {
+            c.problems.push(Problem::VolumeUsed { name, stored, counted });
+        }
+    }
+    if leaked > 0 && c.doubtful.is_empty() {
+        c.problems.push(Problem::Leaked { count: leaked });
+    }
+    if let Some(&first) = c.usage.shared.iter().next() {
+        c.problems.push(Problem::Shared { count: c.usage.shared.len() as u64, first });
+    }
+    let outside = c.usage.outside + free.as_ref().map_or(0, |free| free.outside);
+    if outside > 0 {
+        c.problems.push(Problem::Outside { count: outside });
+    }
+    let free = free.map_or(total.saturating_sub(FIRST_BLOCK) - c.usage.used, |free| free.count);
     let dir_ids: BTreeSet<u32> = c.nodes.iter().filter(|n| n.1.dir).map(|n| *n.0).collect();
     let report = Report {
         nodes: c.nodes.len() as u64,
@@ -470,6 +561,8 @@ pub fn check<D: Disk>(
         dir_ids,
         released: c.released,
         edges: c.edges,
+        doubtful: c.doubtful,
+        contested: c.contested,
     };
     Ok(report)
 }
@@ -535,10 +628,6 @@ impl<D: Disk> Checker<'_, '_, D> {
 
     /// Checks the volume the transaction is in; returns its nodes.
     fn volume(&mut self) -> Vec<(u32, BlockPtr<Node>)> {
-        if self.tx.is_locked() {
-            self.locked_volume();
-            return Vec::new();
-        }
         self.release_list();
         let node_ptrs = self.tree();
         for &(id, ptr) in &node_ptrs {
@@ -550,15 +639,47 @@ impl<D: Disk> Checker<'_, '_, D> {
     }
 
     /// An encrypted volume without its key (FS10c): only which blocks it uses, from its structure. Its names,
-    /// links and contents are not checked.
-    fn locked_volume(&mut self) {
+    /// links and contents are not checked. False if what it uses cannot be known (`Problem::Doubt`): part of its
+    /// structure cannot be read, or what it says cannot be (a node is not verified without the key, and it may be
+    /// damaged). What is believed is marked in use.
+    fn locked_volume(&mut self, free: Option<&Free>) -> bool {
+        let shared = self.usage.shared.len();
+        let problems = self.problems.len();
         self.release_list();
         let root = self.tx.header.tree;
-        let usage = &mut self.usage;
-        if self.tx.tree_blocks(root, &mut |addr| usage.mark(addr)).is_err() {
-            self.problems.push(Problem::TreeBlock { first: 0 });
+        let mut sound = !root.is_null();
+        let (usage, contested) = (&mut self.usage, &mut self.contested);
+        // What does not fit is not marked: following it would take the blocks of others.
+        let mut take = |addr: BlockAddr, seen_before: bool, sound: &mut bool| {
+            let range = || addr.index()..addr.index() + addr.level().blocks::<u64>();
+            if !usage.inside(addr) {
+                *sound = false;
+            } else if free.is_some_and(|free| range().any(|i| free.bits[(i / 64) as usize] & (1 << (i % 64)) != 0)) {
+                *sound = false;
+                contested.push(addr);
+            } else if usage.mark_new(addr) {
+                return true;
+            } else if !seen_before {
+                *sound = false;
+            }
+            false
+        };
+        self.tx.unread = Some(0);
+        let mut walked = self.tx.tree_blocks(root, &mut |addr| take(addr, false, &mut sound)).is_ok();
+        match (self.tx.snapshot_list_blocks(), self.tx.snapshots()) {
+            (Ok(blocks), Ok(snapshots)) => {
+                for block in blocks {
+                    take(block, false, &mut sound);
+                }
+                // They share blocks with the volume and each other.
+                for snapshot in snapshots {
+                    walked &= self.tx.tree_blocks(snapshot.tree, &mut |addr| take(addr, true, &mut sound)).is_ok();
+                }
+            }
+            _ => sound = false,
         }
-        self.snapshots();
+        let unread = self.tx.unread.take();
+        sound && walked && unread == Some(0) && self.usage.shared.len() == shared && self.problems.len() == problems
     }
 
     fn take_state(&mut self) -> VolumeState {
@@ -733,6 +854,13 @@ impl<D: Disk> Checker<'_, '_, D> {
             None if node.is_dir() => self.problems.push(bad("directory with inline data")),
             None => {}
             Some(data) if node.is_dir() => self.dir(id, node, data, &mut counted),
+            // DashOS (`bad`): sectors the disk does not give back: they are in use, and are not read.
+            Some(data) if node.flags().contains(NodeFlags::BAD_SECTORS) => {
+                for ptr in data.level0.iter().filter(|p| !p.is_null()) {
+                    self.usage.mark(ptr.addr());
+                    counted += ptr.addr().level().blocks::<u64>();
+                }
+            }
             Some(data) => {
                 if node.record_level().0 > RECORD_LEVEL {
                     self.problems.push(bad("record level too large"));
@@ -1092,46 +1220,21 @@ impl<D: Disk> Checker<'_, '_, D> {
         }
     }
 
-    /// Compares the blocks in use with the free ones; returns how many are free.
-    fn free_blocks(&mut self, allocator_read: bool) -> u64 {
-        let usage = &self.usage;
-        let total = usage.total;
-        if let Some(&first) = usage.shared.iter().next() {
-            self.problems.push(Problem::Shared {
-                count: usage.shared.len() as u64,
-                first,
-            });
-        }
-        if !allocator_read {
-            if usage.outside > 0 {
-                self.problems.push(Problem::Outside {
-                    count: usage.outside,
-                });
-            }
-            return total.saturating_sub(FIRST_BLOCK) - usage.used;
-        }
-        let mut free = vec![0u64; usage.bits.len()];
-        let mut free_count = 0;
-        let mut used_but_free = 0;
-        let mut first_used = 0;
-        let mut outside = usage.outside;
+    /// What the allocator has as free.
+    fn free_bits(&mut self) -> Free {
+        let total = self.usage.total;
+        let mut free = Free { bits: vec![0u64; self.usage.bits.len()], ..Free::default() };
         for (level, indexes) in self.tx.allocator.as_ref().unwrap_or(&self.tx.fs.allocator).levels().iter().enumerate() {
             for &start in indexes {
                 for i in start..start + (1 << level) {
                     if !(FIRST_BLOCK..total).contains(&i) {
-                        outside += 1;
+                        free.outside += 1;
                         continue;
                     }
-                    if usage.is_set(i) {
-                        if used_but_free == 0 {
-                            first_used = i;
-                        }
-                        used_but_free += 1;
-                    }
                     let bit = 1 << (i % 64);
-                    if free[(i / 64) as usize] & bit == 0 {
-                        free[(i / 64) as usize] |= bit;
-                        free_count += 1;
+                    if free.bits[(i / 64) as usize] & bit == 0 {
+                        free.bits[(i / 64) as usize] |= bit;
+                        free.count += 1;
                     }
                 }
             }
@@ -1145,19 +1248,13 @@ impl<D: Disk> Checker<'_, '_, D> {
         for addr in self.tx.fs.quarantine.iter().chain(self.tx.quarantine.iter()).chain(held.iter()) {
             for i in addr.index()..addr.index() + addr.level().blocks::<u64>() {
                 if !(FIRST_BLOCK..total).contains(&i) {
-                    outside += 1;
+                    free.outside += 1;
                     continue;
                 }
                 let bit = 1 << (i % 64);
-                if free[(i / 64) as usize] & bit == 0 {
-                    free[(i / 64) as usize] |= bit;
-                    free_count += 1;
-                    if usage.is_set(i) {
-                        if used_but_free == 0 {
-                            first_used = i;
-                        }
-                        used_but_free += 1;
-                    }
+                if free.bits[(i / 64) as usize] & bit == 0 {
+                    free.bits[(i / 64) as usize] |= bit;
+                    free.count += 1;
                 } else {
                     if quarantine_free == 0 {
                         first_twice = i;
@@ -1169,26 +1266,28 @@ impl<D: Disk> Checker<'_, '_, D> {
         if quarantine_free > 0 {
             self.problems.push(Problem::QuarantineFree { count: quarantine_free, first: first_twice });
         }
-        let mut leaked = 0;
-        for i in FIRST_BLOCK..total {
-            let word = (i / 64) as usize;
-            let bit = 1 << (i % 64);
-            if usage.bits[word] & bit == 0 && free[word] & bit == 0 {
-                leaked += 1;
+        free
+    }
+
+    /// Compares the blocks in use with the free ones; returns how many are neither.
+    fn free_blocks(&mut self, free: &Free) -> u64 {
+        let usage = &self.usage;
+        let (mut both, mut first, mut neither) = (0, 0, 0);
+        for i in FIRST_BLOCK..usage.total {
+            match (usage.is_set(i), free.bits[(i / 64) as usize] & (1 << (i % 64)) != 0) {
+                (true, true) => {
+                    if both == 0 {
+                        first = i;
+                    }
+                    both += 1;
+                }
+                (false, false) => neither += 1,
+                _ => {}
             }
         }
-        if used_but_free > 0 {
-            self.problems.push(Problem::UsedButFree {
-                count: used_but_free,
-                first: first_used,
-            });
+        if both > 0 {
+            self.problems.push(Problem::UsedButFree { count: both, first });
         }
-        if leaked > 0 {
-            self.problems.push(Problem::Leaked { count: leaked });
-        }
-        if outside > 0 {
-            self.problems.push(Problem::Outside { count: outside });
-        }
-        free_count
+        neither
     }
 }

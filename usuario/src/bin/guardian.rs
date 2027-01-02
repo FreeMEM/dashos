@@ -412,9 +412,10 @@ fn principal() -> u64 {
     println!("  [guardian] U6: retirar a cambio el permiso de plazo: {}; a pide el de eco: {}", quitado, retirar("pide", "eco"));
     let cambio = cambio && quitado == 0;
     // Shell nativo: se lanza como Ana, con su guion de prueba (lo que escribe va al registro), y se espera a que acabe.
+    // Suele tardar tres minutos; con el PC muy cargado, bastante más, y cuatro de plazo se quedaban cortos.
     if quien.as_deref() == Some("Ana") {
         let (e_shell, p_shell) = lanzar_con_argumentos("System/Shell", 1000, "LOG COMMAND Execute S:Prueba-Shell");
-        let acaba = e_shell == 0 && esperar_atendiendo(p_shell, 240_000_000, preguntas);
+        let acaba = e_shell == 0 && esperar_atendiendo(p_shell, 600_000_000, preguntas);
         println!("  [guardian] Shell nativo: lanza System/Shell como Ana: {}, acaba: {}", e_shell, acaba);
         // Rama `cuentas-2`: con Berta hecha por el guion del Shell, la lista de entrada, recuperar y las esperas.
         let cuentas = prueba_cuentas();
@@ -1729,7 +1730,7 @@ fn pintar_pregunta(px: &mut [u32], ancho: i32, alto: i32, programa: &str, pregun
     let mut l = Lienzo::new(px, ancho, alto, ancho as usize);
     l.borrar(Rect::new(0, 0, ancho, alto), 0);
     let caja = Rect::new(0, 0, ancho, alto);
-    l.redondeado(caja, kit::tema::RADIO_DIALOGO, t.contenedor_alto());
+    t.suelta(&mut l, caja, kit::tema::RADIO_DIALOGO, t.contenedor_alto(), None);
     let x = caja.x + 24;
     let ancho_texto = caja.w - 48;
     // El título: la pregunta. Si el nombre es largo y no cabe a 24, a 22 y luego a 20. Apagar y reiniciar (con otras
@@ -2804,8 +2805,10 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, p: &Pantalla, zona: Rect, fuent
             for i in primera..(primera + FILAS_LISTA).min(filas) {
                 let fila = Rect::new(x0, yf, ancho_fila, ALTO_FILA - 8);
                 let elegida = i == p.elegida;
-                l.redondeado(fila, 24, if elegida { t.contenedor_primario } else { t.contenedor_alto() });
-                if elegida {
+                // (S50: con un tema de relieves, todo lo de esta pantalla son sus botones y sus huecos.)
+                let colores = if elegida { (t.contenedor_primario, t.sobre_contenedor_primario) } else { (t.contenedor_alto(), t.sobre_superficie) };
+                let color = t.placa(&mut l, fila, 24, colores, elegida, false);
+                if elegida && t.piel.is_none() {
                     l.borde(fila, 24, 2, t.primario);
                 }
                 // Un círculo con la inicial (o un "+" para teclear otro nombre) y el nombre al lado.
@@ -2815,15 +2818,14 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, p: &Pantalla, zona: Rect, fuent
                     None => (String::from(tr(25, "Another person…")), String::new(), String::from("+")),
                 };
                 let circulo = Rect::new(fila.x + 8, fila.y + 6, 36, 36);
-                l.redondeado(circulo, 18, t.primario);
+                let tinta = redondel(&mut l, circulo, t, (t.primario, t.sobre_primario), !elegida);
                 let mi = titulo.medir(&inicial, 18);
-                titulo.dibujar(&mut l, circulo.x + (36 - mi.ancho) / 2, circulo.y + (36 + mi.sube - mi.baja) / 2, &inicial, 18, t.sobre_primario);
-                let color = if elegida { t.sobre_contenedor_primario } else { t.sobre_superficie };
+                titulo.dibujar(&mut l, circulo.x + (36 - mi.ancho) / 2, circulo.y + (36 + mi.sube - mi.baja) / 2, &inicial, 18, tinta);
                 l.recortar(Rect::new(fila.x + 56, fila.y, fila.w - 64, fila.h));
                 fuente.dibujar(&mut l, fila.x + 56, fila.y + 30, &principal, 18, color);
                 if !segundo.is_empty() {
                     let ancho_p = fuente.medir(&principal, 18).ancho;
-                    fuente.dibujar(&mut l, fila.x + 56 + ancho_p + 10, fila.y + 30, &segundo, 14, t.sobre_variante_superficie);
+                    fuente.dibujar(&mut l, fila.x + 56 + ancho_p + 10, fila.y + 30, &segundo, 14, if elegida && t.piel.is_some() { color } else { t.sobre_variante_superficie });
                 }
                 l.soltar_recorte();
                 yf += ALTO_FILA;
@@ -2843,8 +2845,13 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, p: &Pantalla, zona: Rect, fuent
             for (i, (etiqueta, secreta)) in p.etiquetas().iter().enumerate() {
                 fuente.dibujar(&mut l, x0, yc + 26, etiqueta, 15, contenido);
                 let caja = Rect::new(x0 + 170, yc, ancho_f - 170, 40);
-                l.redondeado(caja, 12, t.contenedor_alto());
-                l.borde(caja, 12, if i == p.foco { 2 } else { 1 }, if i == p.foco { t.primario } else { t.variante_contorno });
+                match t.piel {
+                    Some(pi) => pi.hueco_de(&mut l, caja, pi.hueco, if i == p.foco { pi.seleccion } else { pi.borde_hueco }),
+                    None => {
+                        l.redondeado(caja, 12, t.contenedor_alto());
+                        l.borde(caja, 12, if i == p.foco { 2 } else { 1 }, if i == p.foco { t.primario } else { t.variante_contorno });
+                    }
+                }
                 let valor = if *secreta { "•".repeat(p.cajas[i].chars().count().min(24)) } else { p.cajas[i].clone() };
                 l.recortar(caja.dentro(4));
                 fuente.dibujar(&mut l, caja.x + 14, yc + 26, &valor, 16, t.sobre_superficie);
@@ -2862,7 +2869,7 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, p: &Pantalla, zona: Rect, fuent
                 fuente.dibujar(&mut l, x, y + 48 + 24 * i as i32, linea, 16, contenido);
             }
             let caja = Rect::new(ancho / 2 - 260, y + 92, 520, 64);
-            l.redondeado(caja, 16, t.contenedor_alto());
+            t.tarjeta(&mut l, caja, [16; 4], t.contenedor_alto());
             let x = centrado(titulo, &p.codigo, 26);
             titulo.dibujar(&mut l, x, y + 134, &p.codigo, 26, t.sobre_superficie);
         }
@@ -2893,10 +2900,24 @@ fn pintar(px: &mut [u32], ancho: i32, alto: i32, p: &Pantalla, zona: Rect, fuent
     // Al pie, en pastillas del contenedor (Material 3), los botones, con su tecla: se pulsan o se teclean.
     for (pastilla, texto, _) in p.pastillas(ancho, alto, fuente) {
         let m = fuente.medir(texto, 15);
-        l.redondeado(pastilla, 18, t.contenedor());
-        fuente.dibujar(&mut l, pastilla.x + 20, pastilla.y + (36 + m.sube - m.baja) / 2, texto, 15, t.sobre_variante_superficie);
+        let tinta = t.placa(&mut l, pastilla, 18, (t.contenedor(), t.sobre_variante_superficie), false, false);
+        fuente.dibujar(&mut l, pastilla.x + 20, pastilla.y + (36 + m.sube - m.baja) / 2, texto, 15, tinta);
     }
     zona
+}
+
+/// Un redondel con algo dentro (la inicial de alguien): con piel, un botón redondo; `principal`, en su color. Da la tinta.
+fn redondel(l: &mut Lienzo, r: Rect, t: &Tema, colores: (kit::lienzo::Color, kit::lienzo::Color), principal: bool) -> kit::lienzo::Color {
+    match t.piel {
+        Some(p) => {
+            p.boton_esquinas(l, r, [r.h / 2; 4], principal, kit::tema::Estado::default());
+            if principal { p.tinta_principal } else { p.tinta_boton }
+        }
+        None => {
+            l.redondeado(r, r.h / 2, colores.0);
+            colores.1
+        }
+    }
 }
 
 /// La fila de DMS (`LockAuthWidget`, estilo "expressive"): el avatar (la inicial en un círculo del contenedor primario)
@@ -2924,24 +2945,37 @@ fn pintar_fila(l: &mut Lienzo, d: &bv::Disposicion, p: &Pantalla, fuente: &mut F
     }
     // El avatar.
     let av = caja(d.avatar);
-    l.redondeado(av, av.h / 2, t.contenedor_primario);
+    let tinta_av = redondel(l, av, t, (t.contenedor_primario, t.sobre_contenedor_primario), true);
     let ini = if clave { bv::inicial(&p.nombre) } else { bv::inicial(&p.nombre).replace('?', "") };
     if ini.is_empty() {
-        a.simbolos.centrado(l, av, 28, kit::iconos::simbolo::MANAGE_ACCOUNTS, t.sobre_contenedor_primario);
+        a.simbolos.centrado(l, av, 28, kit::iconos::simbolo::MANAGE_ACCOUNTS, tinta_av);
     } else {
         let m = titulo.medir(&ini, 24);
-        titulo.dibujar(l, av.x + (av.w - m.ancho) / 2, av.y + (av.h + m.sube - m.baja) / 2, &ini, 24, t.sobre_contenedor_primario);
+        titulo.dibujar(l, av.x + (av.w - m.ancho) / 2, av.y + (av.h + m.sube - m.baja) / 2, &ini, 24, tinta_av);
     }
     // El campo.
     let campo = caja(d.campo);
     let radio = dms_medidas::radio(28);
     let fallo = p.aviso.is_some();
-    l.redondeado(campo, radio, t.contenedor_alto());
-    l.borde(campo, radio, 2, if fallo { error } else { t.primario });
+    match t.piel {
+        Some(pi) => pi.hueco_de(l, campo, pi.hueco, if fallo { error } else { pi.borde_hueco }),
+        None => {
+            l.redondeado(campo, radio, t.contenedor_alto());
+            l.borde(campo, radio, 2, if fallo { error } else { t.primario });
+        }
+    }
     let icono = Rect::new(campo.x + 8, campo.y + 8, campo.h - 16, campo.h - 16);
-    l.redondeado(icono, dms_medidas::radio(16), if fallo { kit::tema::con_opacidad(error, 72) } else { t.contenedor_primario });
+    if t.piel.is_none() {
+        l.redondeado(icono, dms_medidas::radio(16), if fallo { kit::tema::con_opacidad(error, 72) } else { t.contenedor_primario });
+    }
     let simbolo = if clave { kit::iconos::simbolo::LOCK } else { kit::iconos::simbolo::MANAGE_ACCOUNTS };
-    a.simbolos.centrado(l, icono, 20, simbolo, if fallo { t.sobre_superficie } else { t.sobre_contenedor_primario });
+    let tinta = match t.piel {
+        Some(_) if fallo => error,
+        Some(pi) => pi.acento,
+        None if fallo => t.sobre_superficie,
+        None => t.sobre_contenedor_primario,
+    };
+    a.simbolos.centrado(l, icono, 20, simbolo, tinta);
     let tx = icono.x + icono.w + 12;
     let hueco = Rect::new(tx, campo.y, campo.x + campo.w - tx - if clave { 88 } else { 52 }, campo.h);
     l.recortar(hueco);
@@ -2984,8 +3018,8 @@ fn pintar_fila(l: &mut Lienzo, d: &bv::Disposicion, p: &Pantalla, fuente: &mut F
     }
     if !vacio {
         let b = boton_entrar(d);
-        l.redondeado(b, b.h / 2, t.contenedor_primario);
-        a.simbolos.centrado(l, b, 18, kit::iconos::simbolo::ARROW_FORWARD, t.sobre_contenedor_primario);
+        let tinta = t.placa(l, b, b.h / 2, (t.contenedor_primario, t.sobre_contenedor_primario), true, false);
+        a.simbolos.centrado(l, b, 18, kit::iconos::simbolo::ARROW_FORWARD, tinta);
     }
 }
 

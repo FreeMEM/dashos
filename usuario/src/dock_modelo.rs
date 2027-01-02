@@ -376,7 +376,11 @@ pub fn disponer(aj: &Dock, items: &[Elemento], desplegado: bool, pantalla: (i32,
     // `availablePrimary`.
     let disponible = (largo_pantalla - (if compacto { aj.margen } else { 0 } + borde) * 2).max(0);
     let fila = largo_fila(aj, items, desplegado);
-    let largo_cuerpo = if compacto { (fila + aj.relleno * 2).min(disponible) } else { disponible };
+    // S50: con nombres debajo (`rotulos`), cada casilla va pegada a la de al lado: a los extremos, media separación; y
+    // delante, el asa. Los iconos, encima de su nombre.
+    let orilla = if aj.rotulos > 0 { aj.separacion / 2 } else { aj.relleno };
+    let bajo_icono = if aj.posicion == Borde::Abajo { aj.rotulos } else { 0 };
+    let largo_cuerpo = if compacto { (fila + orilla * 2 + aj.asa).min(disponible) } else { disponible };
     // La capa: a lo largo, lo que recibe el ratón (`dockMouseArea`: el cuerpo y el relleno de los lados); en modo
     // barra, de lado a lado.
     // Con la lupa, la capa deja sitio a lo largo para lo que crece (sin cambiar de tamaño a cada cuadro).
@@ -398,9 +402,9 @@ pub fn disponer(aj: &Dock, items: &[Elemento], desplegado: bool, pantalla: (i32,
     let al_inicio = (largo_capa - largo_cuerpo) / 2;
     let cuerpo_eje = (al_inicio, margen, largo_cuerpo, grosor);
     // Las celdas, en fila desde el relleno; en modo barra, según `alinear`.
-    let mut pos = al_inicio + aj.relleno;
+    let mut pos = al_inicio + orilla + aj.asa;
     if !compacto {
-        let sobra = (largo_cuerpo - aj.relleno * 2 - fila).max(0);
+        let sobra = (largo_cuerpo - orilla * 2 - aj.asa - fila).max(0);
         pos += match aj.alinear {
             ajustes::Alinear::Inicio => 0,
             ajustes::Alinear::Centro => sobra / 2,
@@ -411,10 +415,10 @@ pub fn disponer(aj: &Dock, items: &[Elemento], desplegado: bool, pantalla: (i32,
     for e in items {
         let l = largo(aj, e, desplegado);
         if l == 0 {
-            celdas_eje.push((pos, margen + aj.relleno, 0, 0));
+            celdas_eje.push((pos, margen + aj.relleno + bajo_icono, 0, 0));
             continue;
         }
-        celdas_eje.push((pos, margen + aj.relleno, l, aj.iconos));
+        celdas_eje.push((pos, margen + aj.relleno + bajo_icono, l, aj.iconos));
         pos += l + aj.separacion;
     }
     // Lo que recibe el ratón: visto, el cuerpo con su relleno y el hueco del saltito; escondido, una raya de
@@ -827,6 +831,23 @@ mod pruebas {
         assert_eq!(d.celdas.iter().filter(|c| c.w == 0).count(), 3);
         let d2 = disponer(&aj, &it, true, (1920, 1080));
         assert!(d2.cuerpo.w > d.cuerpo.w);
+    }
+
+    /// S50: el dock de un tema de relieves: el asa, una casilla por programa pegada a la de al lado, y el icono encima de
+    /// su nombre.
+    #[test]
+    fn casillas_del_tema() {
+        let aj = Dock::de_serie().del_tema(Some(crate::ajustes::Relieves::DeCanto));
+        let vs = [v(1, "a", false), v(2, "b", true)];
+        let it = construir(&aj, &vs, None);
+        let d = disponer(&aj, &it, false, (1920, 1080));
+        let paso = ajustes::ANCHO_CASILLA;
+        assert_eq!(d.cuerpo.w, aj.asa + 3 * paso);
+        assert_eq!(d.cuerpo.h, 40 + 2 * aj.relleno + aj.rotulos);
+        assert_eq!(d.celdas[1].x - d.celdas[0].x, paso);
+        // El primero, centrado en su casilla; debajo, sitio para el nombre.
+        assert_eq!(d.celdas[0].x - d.cuerpo.x - aj.asa, (paso - 40) / 2);
+        assert_eq!(d.cuerpo.y + d.cuerpo.h - (d.celdas[0].y + 40), aj.relleno + aj.rotulos);
     }
 
     #[test]

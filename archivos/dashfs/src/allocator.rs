@@ -47,6 +47,11 @@ impl Allocator {
         &self.levels
     }
 
+    /// Whether block `index` is free.
+    pub(crate) fn is_free(&self, index: u64) -> bool {
+        self.levels.iter().enumerate().any(|(level, free)| free.contains(&(index >> level << level)))
+    }
+
     /// Count the number of free [`BLOCK_SIZE`] available to this [`Allocator`].
     pub fn free(&self) -> u64 {
         let mut free = 0;

@@ -108,6 +108,8 @@ pub struct Tokens {
     /// El acento suave: la fila elegida de una lista, un botón tonal, el elemento señalado de un menú.
     pub contenedor_secundario: u32,
     pub sobre_contenedor_secundario: u32,
+    /// S50: los relieves, si el tema de DashOS no es plano (Zafiro).
+    pub relieve: Option<crate::relieve::Relieve>,
 }
 
 impl Tokens {
@@ -128,6 +130,7 @@ impl Tokens {
         contenedor_alto: 0xffee_e7ef,
         contenedor_secundario: 0xffe6_ddf1,
         sobre_contenedor_secundario: 0xff1d_1b20,
+        relieve: None,
     };
 }
 

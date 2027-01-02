@@ -55,9 +55,9 @@ impl Clase for Texto {
             let dado = attrs.get(&atr::ANCHO_DADO).map_or(0, Valor::int) as i32;
             let palabra = t.split([' ', '\n']).map(|p| f.medir(p, tam).ancho).max().unwrap_or(0);
             let n = partir_lineas(f, &t, tam, if dado > 0 { dado } else { SIN_MAX }).len().max(1) as i32;
-            return Medida { min: (palabra, n * alto), max: (SIN_MAX, n * alto), peso: 100 };
+            return Medida { min: (palabra, n * alto), max: (SIN_MAX, n * alto), peso: 100, arriba: 0 };
         }
-        Medida { min: (m.ancho, alto), max: (SIN_MAX, alto), peso: 100 }
+        Medida { min: (m.ancho, alto), max: (SIN_MAX, alto), peso: 100, arriba: 0 }
     }
 
     fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, _e: Estado) {
@@ -153,8 +153,9 @@ impl Clase for Marca {
     }
 }
 
-/// Un botón de Material 3: relleno (de serie), tonal o de texto, según su `ESTILO`. Su `CLIC` pasa a sí y vuelve a no
-/// con cada clic (para avisos con `Igual(sí)`).
+/// Un botón de Material 3: relleno (de serie), tonal (1), de texto (2) o el principal de la ventana (3: tonal, y en azul
+/// en un tema de relieves, donde los demás van neutros), según su `ESTILO`. Su `CLIC` pasa a sí y vuelve a no con cada
+/// clic (para avisos con `Igual(sí)`).
 pub struct Boton;
 
 impl Clase for Boton {
@@ -168,18 +169,35 @@ impl Clase for Boton {
         let md = tema::medidas();
         let relleno = if attrs.get(&atr::ESTILO).map_or(0, Valor::int) == 2 { md.boton_relleno } else { 2 * md.boton_relleno };
         let m = ctx.medium.medir(&texto_de(attrs), ctx.tema.letra_etiqueta);
-        Medida { min: (m.ancho + relleno, md.boton), max: (m.ancho + relleno, md.boton), peso: 100 }
+        Medida { min: (m.ancho + relleno, md.boton), max: (m.ancho + relleno, md.boton), peso: 100, arriba: 0 }
     }
 
     fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
         let t = &ctx.tema;
         let estilo = attrs.get(&atr::ESTILO).map_or(0, Valor::int);
+        // S50: con piel, todo botón va en relieve; el principal de la ventana, en azul.
+        if let Some(p) = t.piel {
+            // (sin piel, el relleno es el principal; en el escritorio, con `boton_neutro`, hay uno en cada fila: ahí solo
+            // lo es el que lo pide, `ESTILO` 3)
+            let principal = estilo == 3 || estilo == 0 && !tema::medidas().boton_neutro;
+            p.boton(l, r, principal, e);
+            let tinta = if e.desactivado { tema::apagado(t.sobre_superficie) } else if principal { p.tinta_principal } else { p.tinta_boton };
+            let tam = t.letra_etiqueta;
+            let texto = texto_de(attrs);
+            let m = ctx.medium.medir(&texto, tam);
+            let hundido = (e.pulsado && !e.desactivado) as i32;
+            ctx.medium.dibujar(l, r.x + (r.w - m.ancho) / 2, r.y + (r.h - m.alto()) / 2 + m.sube + hundido, &texto, tam, tinta);
+            if e.anillo && !e.desactivado {
+                p.foco(l, r.dentro(-2), p.radio_boton + 2);
+            }
+            return;
+        }
         let (fondo, tinta) = match (e.desactivado, estilo) {
             (true, 2) => (None, tema::apagado(t.sobre_superficie)),
             (true, _) => (Some(tema::fondo_apagado(t.sobre_superficie)), tema::apagado(t.sobre_superficie)),
-            (false, 1) => (Some(t.contenedor_secundario()), t.sobre_contenedor_secundario()),
+            (false, 1 | 3) => (Some(t.contenedor_secundario()), t.sobre_contenedor_secundario()),
             (false, 2) => (None, t.primario),
-            (false, _) if tema::medidas().boton_neutro => (Some(t.contenedor_alto()), t.sobre_superficie),
+            (false, 0) if tema::medidas().boton_neutro => (Some(t.contenedor_alto()), t.sobre_superficie),
             (false, _) => (Some(t.primario), t.sobre_primario),
         };
         let radio = match tema::medidas().boton_radio {
@@ -250,7 +268,7 @@ impl Clase for Casilla {
             return Medida::fija(z, z);
         }
         let m = ctx.regular.medir(&etiqueta, ctx.tema.letra());
-        Medida { min: (casilla_etiqueta() + m.ancho + 8, z), max: (SIN_MAX, z), peso: 100 }
+        Medida { min: (casilla_etiqueta() + m.ancho + 8, z), max: (SIN_MAX, z), peso: 100, arriba: 0 }
     }
 
     fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
@@ -270,6 +288,13 @@ impl Clase for Casilla {
         }
         let t = &ctx.tema;
         let caja = Rect::new(cx - lado / 2, cy - lado / 2, lado, lado);
+        if let Some(p) = t.piel {
+            p.casilla(l, caja, marcada, e);
+            if e.anillo && !e.desactivado {
+                p.foco(l, caja.dentro(-3), 3);
+            }
+            return;
+        }
         // La capa de estado es un círculo de 40 alrededor: del primario encima o con el foco de una marcada, y al
         // pulsar una sin marcar (va a quedar marcada); del texto en lo demás.
         let capa = if marcada != e.pulsado { t.primario } else { t.sobre_superficie };
@@ -347,7 +372,7 @@ impl Clase for Interruptor {
         let etiqueta = attrs.get(&atr::ETIQUETA).map(Valor::texto).unwrap_or_default();
         let m = if etiqueta.is_empty() { 0 } else { ctx.regular.medir(&etiqueta, ctx.tema.letra()).ancho + 16 };
         let alto = tema::medidas().interruptor;
-        Medida { min: (m + INTERRUPTOR_ANCHO + 8, alto), max: (SIN_MAX, alto), peso: 100 }
+        Medida { min: (m + INTERRUPTOR_ANCHO + 8, alto), max: (SIN_MAX, alto), peso: 100, arriba: 0 }
     }
 
     fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
@@ -360,6 +385,15 @@ impl Clase for Interruptor {
             ctx.regular.dibujar(l, r.x, r.y + (r.h - m.alto()) / 2 + m.sube, &etiqueta, tam, tinta);
         }
         let t = &ctx.tema;
+        // S50: con piel, una casilla (o un interruptor) al final de la fila.
+        if let Some(p) = t.piel {
+            let caja = Rect::new(r.x + r.w - 4 - 18, r.y + (r.h - 18) / 2, 18, 18);
+            p.si_o_no(l, caja, encendido, e);
+            if e.anillo && !e.desactivado {
+                p.foco(l, caja.dentro(-3), 3);
+            }
+            return;
+        }
         let carril = Rect::new(r.x + r.w - INTERRUPTOR_ANCHO - 4, r.y + (r.h - 32) / 2, INTERRUPTOR_ANCHO, 32);
         let cy = carril.y + 16;
         if encendido {
@@ -437,7 +471,7 @@ impl Clase for Segmentado {
         // Cada tramo, del ancho de la más larga, con la marca (18 y 8) y 12 de relleno a cada lado.
         let ancho = o.iter().map(|x| ctx.medium.medir(x, tam).ancho).max().unwrap_or(0) + 18 + 8 + 24;
         let alto = tema::medidas().segmentado;
-        Medida { min: (ancho * o.len().max(1) as i32, alto), max: (SIN_MAX, alto), peso: 100 }
+        Medida { min: (ancho * o.len().max(1) as i32, alto), max: (SIN_MAX, alto), peso: 100, arriba: 0 }
     }
 
     fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
@@ -449,6 +483,24 @@ impl Clase for Segmentado {
         }
         let fila = Self::tramo(r, 1, 0);
         let tam = ctx.tema.letra_etiqueta;
+        // S50: con piel, una fila de botones pegados, con el elegido puesto.
+        if let Some(p) = ctx.tema.piel {
+            for (k, texto) in o.iter().enumerate() {
+                let tr = Self::tramo(r, n, k);
+                // Cada uno tapa la línea del de al lado: entre dos, una sola.
+                let tr = if k == 0 { tr } else { Rect::new(tr.x - 1, tr.y, tr.w + 1, tr.h) };
+                let (izq, der) = (if k == 0 { p.radio_boton } else { 0 }, if k + 1 == n { p.radio_boton } else { 0 });
+                let puesto = k == elegida;
+                p.boton_esquinas(l, tr, [izq, der, izq, der], puesto, Estado { desactivado: e.desactivado, ..Estado::default() });
+                let tinta = if e.desactivado { tema::apagado(ctx.tema.sobre_superficie) } else if puesto { p.tinta_principal } else { p.tinta_boton };
+                let m = ctx.medium.medir(texto, tam);
+                ctx.medium.dibujar(l, tr.x + (tr.w - m.ancho) / 2, tr.y + (tr.h - m.alto()) / 2 + m.sube, texto, tam, tinta);
+            }
+            if e.anillo && !e.desactivado {
+                p.foco(l, fila.dentro(-2), p.radio_boton + 2);
+            }
+            return;
+        }
         for (k, texto) in o.iter().enumerate() {
             let t = &ctx.tema;
             let tr = Self::tramo(r, n, k);
@@ -532,7 +584,7 @@ impl Clase for Muestras {
 
     fn medida(&self, attrs: &BTreeMap<Atr, Valor>, _ctx: &mut Contexto) -> Medida {
         let n = opciones_de(attrs).len() as i32;
-        Medida { min: (n * MUESTRA_PASO, 56), max: (SIN_MAX, 56), peso: 100 }
+        Medida { min: (n * MUESTRA_PASO, 56), max: (SIN_MAX, 56), peso: 100, arriba: 0 }
     }
 
     fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
@@ -612,7 +664,7 @@ impl Clase for Deslizador {
 
     fn medida(&self, _attrs: &BTreeMap<Atr, Valor>, _ctx: &mut Contexto) -> Medida {
         let alto = tema::medidas().deslizador;
-        Medida { min: (120, alto), max: (SIN_MAX, alto), peso: 100 }
+        Medida { min: (120, alto), max: (SIN_MAX, alto), peso: 100, arriba: 0 }
     }
 
     fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
@@ -622,6 +674,24 @@ impl Clase for Deslizador {
         let (x0, ancho) = Self::carril(r);
         let x = x0 + ((v - min) * ancho as i64 / (max - min)) as i32;
         let cy = r.y + r.h / 2;
+        // S50: con piel, un carril hundido de 8, lo de delante en el azul y un agarre en relieve.
+        if let Some(p) = t.piel {
+            let carril = Rect::new(r.x, cy - 4, r.w, 8);
+            p.carril(l, carril);
+            if !e.desactivado && x > r.x + 2 {
+                l.degradado(Rect::new(carril.x + 1, carril.y + 1, (x - carril.x - 1).min(carril.w - 2), 6), [if p.suave { 3 } else { 0 }; 4], p.hecho);
+            }
+            let alto = tema::medidas().deslizador.min(22);
+            let agarre = Rect::new((x - 6).clamp(r.x, r.x + r.w - 12), cy - alto / 2, 12, alto);
+            p.boton(l, agarre, false, Estado { pulsado: false, encima: e.encima || e.pulsado, ..e });
+            let raya = if e.desactivado { tema::apagado(p.borde_boton) } else { p.borde_boton };
+            l.rellenar(Rect::new(agarre.x + 5, agarre.y + 5, 1, alto - 10), raya);
+            l.rellenar(Rect::new(agarre.x + 6, agarre.y + 5, 1, alto - 10), p.filo);
+            if e.anillo && !e.desactivado {
+                p.foco(l, agarre.dentro(-2), p.radio_boton + 2);
+            }
+            return;
+        }
         let (activo, inactivo, agarre) = if e.desactivado {
             let apagado = tema::apagado(t.sobre_superficie);
             (apagado, tema::fondo_apagado(t.sobre_superficie), apagado)
@@ -684,6 +754,62 @@ impl Clase for Deslizador {
     }
 }
 
+/// Una barra de progreso de Material 3 (la de 2024): carril de 4 con los extremos redondos, lo hecho (`VALOR`, de 0 a
+/// `MAXIMO`) en el primario y lo que falta en el contenedor secundario, separados 4, y un punto de 4 al final. Con
+/// `TEXTO`, una línea encima. No se pulsa.
+pub struct Progreso;
+
+impl Clase for Progreso {
+    fn nombre(&self) -> &'static str {
+        "progreso"
+    }
+
+    fn medida(&self, attrs: &BTreeMap<Atr, Valor>, ctx: &mut Contexto) -> Medida {
+        let t = attrs.get(&atr::TEXTO).map(Valor::texto).unwrap_or_default();
+        let (ancho, arriba) = if t.is_empty() { (0, 0) } else { (ctx.regular.medir(&t, 14).ancho, alto_de_linea(14)) };
+        Medida { min: (ancho.max(80), arriba + 12), max: (SIN_MAX, arriba + 12), peso: 100, arriba: 0 }
+    }
+
+    fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
+        let t = &ctx.tema;
+        let max = attrs.get(&atr::MAXIMO).map_or(100, Valor::int).max(1);
+        let v = attrs.get(&atr::VALOR).map_or(0, Valor::int).clamp(0, max);
+        let (hecho, falta, tinta) = if e.desactivado {
+            (tema::apagado(t.sobre_superficie), tema::fondo_apagado(t.sobre_superficie), tema::apagado(t.sobre_superficie))
+        } else {
+            (t.primario, t.contenedor_secundario(), t.sobre_superficie)
+        };
+        let y = r.y + r.h - 8;
+        let x = r.x + (v * r.w as i64 / max) as i32;
+        // S50: con piel, un hueco hundido de 12 con lo hecho en relieve dentro.
+        if let Some(p) = t.piel {
+            let caja = Rect::new(r.x, r.y + r.h - 12, r.w, 12);
+            p.hueco(l, caja);
+            let largo = (v * (caja.w - 4) as i64 / max) as i32;
+            if largo > 0 && !e.desactivado {
+                l.degradado(Rect::new(caja.x + 2, caja.y + 2, largo, 8), [if p.suave { 3.min(largo / 2) } else { 0 }; 4], p.hecho);
+            }
+        } else if x > r.x {
+            l.redondeado(Rect::new(r.x, y, (x - r.x).max(4), 4), 2, hecho);
+        }
+        let desde = if x > r.x { x.max(r.x + 4) + 4 } else { r.x };
+        let fin = r.x + r.w;
+        if desde < fin && t.piel.is_none() {
+            l.redondeado(Rect::new(desde, y, fin - desde, 4), 2, falta);
+            if fin - desde > 4 {
+                l.redondeado(Rect::new(fin - 4, y, 4, 4), 2, hecho);
+            }
+        }
+        let texto = attrs.get(&atr::TEXTO).map(Valor::texto).unwrap_or_default();
+        if !texto.is_empty() {
+            let m = ctx.regular.medir(&texto, 14);
+            l.recortar(r);
+            ctx.regular.dibujar(l, r.x, r.y + (alto_de_linea(14) - m.alto()) / 2 + m.sube, &texto, 14, tinta);
+            l.soltar_recorte();
+        }
+    }
+}
+
 /// Un campo de texto de Material 3, con contorno: 56 de alto, esquinas de 4, contorno de 1 (del texto encima; de 2 y
 /// del primario con el foco), texto de 16 con 16 de relleno y un cursor de 2. Con `ETIQUETA`, la etiqueta flotante: de
 /// 16 y dentro mientras está vacío y sin foco; de 12 y arriba, centrada sobre el borde (que se corta 4 a cada lado),
@@ -724,6 +850,23 @@ fn contorno_con_etiqueta(
         l.soltar_recorte();
     }
     ctx.regular.dibujar(l, caja.x + rel, caja.y - m.alto() / 2 + m.sube, etiqueta, 12, color);
+}
+
+/// S50: lo que pide de más un campo o un desplegable con piel si lleva etiqueta: va encima de la caja, no montada en su
+/// línea (en un hueco hundido no queda bien).
+const ETIQUETA_FUERA: i32 = 16;
+fn alto_etiqueta(attrs: &BTreeMap<Atr, Valor>, t: &Tema) -> i32 {
+    if t.piel.is_some() && attrs.get(&atr::ETIQUETA).is_some_and(|e| !e.texto().is_empty()) { ETIQUETA_FUERA } else { 0 }
+}
+
+/// Pinta esa etiqueta y da lo que queda para la caja.
+fn caja_con_piel(l: &mut Lienzo, caja: Rect, etiqueta: &str, color: crate::lienzo::Color, ctx: &mut Contexto) -> Rect {
+    if etiqueta.is_empty() {
+        return caja;
+    }
+    let m = ctx.regular.medir(etiqueta, 12);
+    ctx.regular.dibujar(l, caja.x + 1, caja.y + ETIQUETA_FUERA - 3 - m.baja, etiqueta, 12, color);
+    Rect::new(caja.x, caja.y + ETIQUETA_FUERA, caja.w, caja.h - ETIQUETA_FUERA)
 }
 
 /// Lo que mide la línea de ayuda o de error de un campo: 4 de hueco y 16 de línea (body small).
@@ -880,14 +1023,15 @@ impl Clase for Campo {
         "campo"
     }
 
-    fn medida(&self, attrs: &BTreeMap<Atr, Valor>, _ctx: &mut Contexto) -> Medida {
-        let alto = tema::medidas().campo + if Self::con_linea(attrs) { LINEA_AYUDA } else { 0 };
-        Medida { min: (200, alto), max: (SIN_MAX, alto), peso: 100 }
+    fn medida(&self, attrs: &BTreeMap<Atr, Valor>, ctx: &mut Contexto) -> Medida {
+        let arriba = alto_etiqueta(attrs, &ctx.tema);
+        let alto = tema::medidas().campo + arriba + if Self::con_linea(attrs) { LINEA_AYUDA } else { 0 };
+        Medida { min: (200, alto), max: (SIN_MAX, alto), peso: 100, arriba }
     }
 
     fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
         let t = &ctx.tema;
-        let (alto, rel) = (tema::medidas().campo, tema::medidas().campo_relleno);
+        let (alto, rel) = (tema::medidas().campo + alto_etiqueta(attrs, t), tema::medidas().campo_relleno);
         let caja = Rect::new(r.x, r.y, r.w, r.h.min(alto));
         let error = Self::texto_atr(attrs, atr::ERROR);
         let con_error = !error.is_empty() && !e.desactivado;
@@ -917,7 +1061,19 @@ impl Clase for Campo {
         } else {
             t.sobre_variante_superficie
         };
-        contorno_con_etiqueta(l, caja, grosor, borde, if flotante { &etiqueta } else { "" }, color_etiqueta, ctx);
+        // S50: con piel, un hueco hundido; la etiqueta, siempre encima.
+        let (caja, flotante) = if let Some(p) = t.piel {
+            let caja = caja_con_piel(l, caja, &etiqueta, color_etiqueta, ctx);
+            let borde = if e.desactivado { p.raya } else if con_error { ctx.tema.error } else if e.foco { p.seleccion } else { p.borde_hueco };
+            p.hueco_de(l, caja, if e.desactivado { ctx.tema.superficie } else { p.hueco }, borde);
+            if e.foco || con_error {
+                l.borde(caja.dentro(1), 0, 1, tema::con_opacidad(borde, 130));
+            }
+            (caja, true)
+        } else {
+            contorno_con_etiqueta(l, caja, grosor, borde, if flotante { &etiqueta } else { "" }, color_etiqueta, ctx);
+            (caja, flotante)
+        };
         let t = &ctx.tema;
         let tam = t.letra();
         let m = ctx.regular.medir(&texto, tam);
@@ -939,9 +1095,10 @@ impl Clase for Campo {
             if let Some((a, b)) = Self::seleccion(attrs) {
                 let (xa, xb) = (x0 + Self::ancho_hasta(&texto, a, ctx), x0 + Self::ancho_hasta(&texto, b, ctx));
                 let zona = Rect::new(xa, base - m.sube, xb - xa, m.alto());
-                l.rellenar(zona, t.contenedor_primario);
+                let (fondo, letra) = t.piel.map_or((t.contenedor_primario, t.sobre_contenedor_primario), |p| (p.seleccion, p.sobre_seleccion));
+                l.rellenar(zona, fondo);
                 l.recortar(zona.cruce(visible));
-                ctx.regular.dibujar(l, x0, base, &texto, tam, t.sobre_contenedor_primario);
+                ctx.regular.dibujar(l, x0, base, &texto, tam, letra);
                 l.soltar_recorte();
             }
             let x = x0 + Self::ancho_hasta(&texto, cursor, ctx);
@@ -959,8 +1116,8 @@ impl Clase for Campo {
                 t.sobre_variante_superficie
             };
             let m = ctx.regular.medir(&linea, 12);
-            l.recortar(Rect::new(caja.x + rel, caja.y + alto, caja.w - 2 * rel, LINEA_AYUDA));
-            ctx.regular.dibujar(l, caja.x + rel, caja.y + alto + 4 + m.sube, &linea, 12, color);
+            l.recortar(Rect::new(caja.x + rel, r.y + alto, caja.w - 2 * rel, LINEA_AYUDA));
+            ctx.regular.dibujar(l, caja.x + rel, r.y + alto + 4 + m.sube, &linea, 12, color);
             l.soltar_recorte();
         }
     }
@@ -1021,7 +1178,8 @@ impl Clase for Ciclo {
         // baja de línea, se montaba en la de al lado.
         let etiqueta = attrs.get(&atr::ETIQUETA).map(Valor::texto).unwrap_or_default();
         let por_etiqueta = if etiqueta.is_empty() { 0 } else { ctx.regular.medir(&etiqueta, 12).ancho + 2 * md.campo_relleno };
-        Medida { min: ((ancho + md.campo_relleno + 16 + 24 + md.campo_relleno - 4).max(por_etiqueta), md.campo), max: (SIN_MAX, md.campo), peso: 100 }
+        let arriba = alto_etiqueta(attrs, &ctx.tema);
+        Medida { min: ((ancho + md.campo_relleno + 16 + 24 + md.campo_relleno - 4).max(por_etiqueta), md.campo + arriba), max: (SIN_MAX, md.campo + arriba), peso: 100, arriba }
     }
 
     fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
@@ -1047,7 +1205,18 @@ impl Clase for Ciclo {
         } else {
             t.sobre_variante_superficie
         };
-        contorno_con_etiqueta(l, r, grosor, borde, &etiqueta, color_etiqueta, ctx);
+        // S50: con piel, un botón en relieve con su etiqueta encima.
+        let r = if let Some(p) = t.piel {
+            let caja = caja_con_piel(l, r, &etiqueta, color_etiqueta, ctx);
+            p.boton(l, caja, false, Estado { pulsado: e.pulsado || abierto, ..e });
+            if e.anillo && !e.desactivado {
+                p.foco(l, caja.dentro(-2), p.radio_boton + 2);
+            }
+            caja
+        } else {
+            contorno_con_etiqueta(l, r, grosor, borde, &etiqueta, color_etiqueta, ctx);
+            r
+        };
         let t = &ctx.tema;
         let (tinta, flecha) = if e.desactivado {
             (tema::apagado(t.sobre_superficie), tema::apagado(t.sobre_superficie))
@@ -1243,7 +1412,7 @@ impl Clase for Lista {
         if attrs.get(&atr::ELASTICO).is_some_and(Valor::bool) {
             w = w.min(if ajustes { ANCHO_ELASTICO_AJUSTES } else { ANCHO_ELASTICO });
         }
-        Medida { min: (w, alto), max: (SIN_MAX, if crece { SIN_MAX } else { alto }), peso: 100 }
+        Medida { min: (w, alto), max: (SIN_MAX, if crece { SIN_MAX } else { alto }), peso: 100, arriba: 0 }
     }
 
     fn dibujar(&self, attrs: &BTreeMap<Atr, Valor>, l: &mut Lienzo, r: Rect, ctx: &mut Contexto, e: Estado) {
@@ -1260,7 +1429,11 @@ impl Clase for Lista {
         // Material 3: la lista sobre un contenedor de esquinas de 12, sin marco; la fila elegida, en el contenedor
         // secundario, redondeada y separada 4 del borde. La de navegación, sin contenedor y con píldoras enteras.
         let (dentro, radio) = if navegacion { (0, fila_de(attrs) / 2) } else { (4, 12) };
-        if !navegacion {
+        // S50: con piel, toda lista (también la de navegación) es un hueco hundido con lo elegido de lado a lado.
+        let piel = t.piel;
+        if let Some(p) = piel {
+            p.hueco(l, r);
+        } else if !navegacion {
             l.redondeado(r, 12, t.contenedor_bajo());
         }
         // S55: vacía, lo que diga `VACIA`, en el centro y en el color suave.
@@ -1279,9 +1452,11 @@ impl Clase for Lista {
         let visibles = (Self::filas(attrs) as usize).max((r.h / fila_de(attrs)) as usize);
         // S55: con la barra a la vista, el texto no llega a ella.
         let carril = Self::carril(attrs, r);
-        let r_texto = if carril.is_some() { Rect::new(r.x, r.y, r.w - 8, r.h) } else { r };
-        let lisa = !navegacion && !ajustes;
+        let r_texto = if carril.is_some() { Rect::new(r.x, r.y, r.w - if piel.is_some() { 14 } else { 8 }, r.h) } else { r };
+        let lisa = !navegacion && !ajustes && piel.is_none();
         let hasta = l.recorte();
+        // Lo que ocupa la marca de una fila con piel: toda ella, sin pisar el borde del hueco ni la barra.
+        let marca_fila = |fila: Rect| fila.cruce(if carril.is_some() { Rect::new(r.x + 2, r.y + 2, r.w - 4 - 14, r.h - 4) } else { r.dentro(2) });
         for (k, o) in opciones.iter().enumerate().skip(primera).take(visibles) {
             let fila = Rect::new(r_texto.x, r.y + (k - primera) as i32 * fila_de(attrs), r_texto.w, fila_de(attrs));
             // S55: lo que no se ve (fuera del recorte: una lista larga en un grupo que se desplaza) no se pinta.
@@ -1303,7 +1478,19 @@ impl Clase for Lista {
                 f.dibujar(l, fila.x + 16, base, titulo, t.letra_etiqueta, tinta);
                 continue;
             }
-            if k as i64 == elegida {
+            if let Some(p) = piel {
+                if k as i64 != elegida {
+                    p.alterna(l, marca_fila(fila), k);
+                }
+                if k as i64 == elegida {
+                    p.elegido(l, marca_fila(fila), e.desactivado);
+                } else if !e.desactivado && attrs.get(&atr::ENCIMA).map_or(-1, Valor::int) == (k - primera) as i64 {
+                    p.encima(l, marca_fila(fila));
+                }
+                if k as i64 == actual {
+                    l.borde(marca_fila(fila), 0, 2, if k as i64 == elegida { p.borde_principal } else { p.seleccion });
+                }
+            } else if k as i64 == elegida {
                 let fondo = if e.desactivado { tema::fondo_apagado(t.sobre_superficie) } else { t.contenedor_secundario() };
                 l.redondeado(fila.dentro(dentro), radio, fondo);
             }
@@ -1311,17 +1498,17 @@ impl Clase for Lista {
                 tema::apagado(t.sobre_superficie)
             } else if k as i64 == elegida {
                 t.sobre_contenedor_secundario()
-            } else if navegacion {
+            } else if navegacion && piel.is_none() {
                 t.sobre_variante_superficie
             } else {
                 t.sobre_superficie
             };
             // Con el ratón encima: la capa de estado (8 % del color de su texto, Material 3).
-            if !e.desactivado && attrs.get(&atr::ENCIMA).map_or(-1, Valor::int) == (k - primera) as i64 {
+            if piel.is_none() && !e.desactivado && attrs.get(&atr::ENCIMA).map_or(-1, Valor::int) == (k - primera) as i64 {
                 l.redondeado(fila.dentro(dentro), radio, tema::con_opacidad(tinta, 20));
             }
             // La actual, con el foco del teclado: la capa de foco del color de su texto y el anillo por dentro.
-            if k as i64 == actual {
+            if piel.is_none() && k as i64 == actual {
                 l.redondeado(fila.dentro(dentro), radio, tema::con_opacidad(tinta, 26));
                 l.borde(fila.dentro(dentro), radio, 3, t.secundario);
             }
@@ -1351,6 +1538,10 @@ impl Clase for Lista {
                 f.dibujar(l, x_texto, base, &etiqueta, tam, tinta);
                 let cy = fila.y + fila_de(attrs) / 2;
                 match si_no_de(valor) {
+                    Some(on) if piel.is_some() => {
+                        let caja = Rect::new(der - 18, cy - 9, 18, 18);
+                        piel.unwrap().si_o_no(l, caja, on, Estado { desactivado: e.desactivado, ..Estado::default() });
+                    }
                     Some(on) => {
                         let carril = Rect::new(der - 52, cy - 16, 52, 32);
                         if on {
@@ -1363,7 +1554,7 @@ impl Clase for Lista {
                         }
                     }
                     None => {
-                        let suave = if e.desactivado { tinta } else { t.sobre_variante_superficie };
+                        let suave = if e.desactivado || (piel.is_some() && k as i64 == elegida) { tinta } else { t.sobre_variante_superficie };
                         let valor = cortar_con_puntos(f, valor, tam, control - 18);
                         let w = f.medir(&valor, tam).ancho;
                         f.dibujar(l, der - 18 - w, base, &valor, tam, suave);
@@ -1391,7 +1582,13 @@ impl Clase for Lista {
         if let Some(c) = carril {
             let n = opciones.len() as i32;
             let (desde, largo) = crate::cajas::agarre(c.h, visibles as i32 * fila_de(attrs), n * fila_de(attrs), primera as i32 * fila_de(attrs));
-            l.redondeado(Rect::new(c.x, c.y + desde, c.w, largo), c.w / 2, tema::con_opacidad(t.sobre_superficie, 97));
+            if let Some(p) = piel {
+                let franja = Rect::new(r.x + r.w - 15, r.y + 1, 14, r.h - 2);
+                let (desde, largo) = crate::cajas::agarre(franja.h, visibles as i32 * fila_de(attrs), n * fila_de(attrs), primera as i32 * fila_de(attrs));
+                p.barra_de_lado(l, franja, desde, largo, e.encima || e.pulsado);
+            } else {
+                l.redondeado(Rect::new(c.x, c.y + desde, c.w, largo), c.w / 2, tema::con_opacidad(t.sobre_superficie, 97));
+            }
         }
         l.soltar_recorte();
     }
@@ -1649,6 +1846,15 @@ fn juntar(mut rects: Vec<Rect>) -> Vec<Rect> {
 
 /// Lo más que separa los dos clics de un doble clic, en ms (lo de MUI y Workbench por defecto).
 pub const DOBLE_MS: u32 = 500;
+
+/// El fondo de la fila de menús de una ventana que ocupa `area`: su raya de abajo o, con piel (S50), la barra entera.
+fn fondo_menus(l: &mut Lienzo, area: Rect, t: &Tema) {
+    let fila = Rect::new(area.x, area.y, area.w, crate::menus::FILA);
+    match t.piel {
+        Some(p) => p.menus_de_ventana(l, fila),
+        None => l.rellenar(Rect::new(fila.x, fila.y + fila.h - 1, fila.w, 1), t.variante_contorno),
+    }
+}
 
 impl Interfaz {
     pub fn new(arbol: Arbol, raiz: Hijo, tema: Tema) -> Self {
@@ -2003,7 +2209,7 @@ impl Interfaz {
         // S10: la fila de menús, arriba, a todo lo ancho (con 8 a cada lado).
         let fila = self.alto_menus();
         let ancho_fila = if fila > 0 { self.menus.as_ref().map_or(0, |mn| mn.ancho_fila(&mut self.ctx.medium)) + 16 } else { 0 };
-        Medida { min: ((m.min.0 + dos).max(ancho_fila), m.min.1 + dos + fila), max: (mas(m.max.0), mas(m.max.1).saturating_add(fila).min(SIN_MAX)), peso: m.peso }
+        Medida { min: ((m.min.0 + dos).max(ancho_fila), m.min.1 + dos + fila), max: (mas(m.max.0), mas(m.max.1).saturating_add(fila).min(SIN_MAX)), peso: m.peso, arriba: 0 }
     }
 
     /// Coloca los objetos en `r` (con el `margen` alrededor).
@@ -2099,11 +2305,11 @@ impl Interfaz {
         // S10: la fila de menús (con su raya debajo) y, encima de todo, lo desplegado.
         if let (Some(mn), true) = (self.menus.as_ref(), self.alto_menus() > 0) {
             let t = self.ctx.tema;
-            l.rellenar(Rect::new(self.area.x, self.area.y + crate::menus::FILA - 1, self.area.w, 1), t.variante_contorno);
+            fondo_menus(l, self.area, &t);
             mn.dibujar_fila(l, &t, &mut self.ctx.medium, (0, 0));
             mn.dibujar_abierto(l, &t, &mut self.ctx.regular, &mut self.ctx.medium, (0, 0));
         }
-        l.esquinas_transparentes(todo, self.esquinas);
+        l.esquinas_transparentes(todo, self.radio_de_fuera());
         self.arbol.sucios();
         self.dibujado = Some(self.foto(l));
     }
@@ -2176,6 +2382,12 @@ impl Interfaz {
         movido
     }
 
+    /// El radio de las esquinas de la ventana. S50: con piel, ninguno: la cierra por abajo el borde que le pone el
+    /// compositor, que es el que lleva las esquinas.
+    fn radio_de_fuera(&self) -> i32 {
+        if self.ctx.tema.piel.is_some() { 0 } else { self.esquinas }
+    }
+
     /// Lo que hace falta para saber, la próxima vez, qué cambió.
     fn foto(&self, l: &Lienzo) -> Dibujado {
         Dibujado {
@@ -2244,10 +2456,10 @@ impl Interfaz {
             }
             if let (Some(mn), true) = (self.menus.as_ref(), self.alto_menus() > 0) {
                 let t = self.ctx.tema;
-                l.rellenar(Rect::new(self.area.x, self.area.y + crate::menus::FILA - 1, self.area.w, 1), t.variante_contorno);
+                fondo_menus(l, self.area, &t);
                 mn.dibujar_fila(l, &t, &mut self.ctx.medium, (0, 0));
             }
-            l.esquinas_transparentes(todo, self.esquinas);
+            l.esquinas_transparentes(todo, self.radio_de_fuera());
             l.soltar_recorte();
         }
         self.dibujado = Some(ahora);
@@ -2707,16 +2919,39 @@ impl Interfaz {
         let m = self.menu.unwrap();
         let opciones = self.opciones_menu();
         let elegida = self.arbol.leer(m.obj, atr::VALOR).map_or(-1, Valor::int);
-        let t = self.ctx.tema;
-        l.sombra(caja, 16, 2, 2, 6, 38);
-        l.sombra(caja, 16, 1, 0, 2, 77);
-        l.redondeado(caja, 16, t.contenedor_bajo());
+        let t = self.ctx.tema.de_barra();
+        let piel = t.piel;
+        if let Some(p) = piel {
+            p.menu(l, caja);
+        } else {
+            l.sombra(caja, 16, 2, 2, 6, 38);
+            l.sombra(caja, 16, 1, 0, 2, 77);
+            l.redondeado(caja, 16, t.contenedor_bajo());
+        }
         l.recortar(caja);
         let n = opciones.len();
         let tam = t.letra_etiqueta;
         for k in m.primera..(m.primera + filas).min(n) {
             let Some(r) = Self::opcion_menu(caja, &m, filas, k) else { continue };
             let elegida = k as i64 == elegida;
+            // S50: con piel, la que está debajo del ratón (o la del teclado), en el color de lo elegido; la que está
+            // puesta, con su marca.
+            if let Some(p) = piel {
+                let debajo = m.encima == Some(k) || (k == m.actual && self.foco_teclado);
+                if debajo {
+                    p.elegido(l, r, false);
+                }
+                let tinta = if debajo { p.sobre_seleccion } else { t.sobre_superficie };
+                let me = self.ctx.medium.medir(&opciones[k], tam);
+                let base = r.y + (r.h - me.alto()) / 2 + me.sube;
+                l.recortar(r.dentro(2));
+                self.ctx.medium.dibujar(l, r.x + 12, base, &opciones[k], tam, tinta);
+                l.soltar_recorte();
+                if elegida {
+                    self.ctx.simbolos.pintar(l, r.x + r.w - 26, r.y + (r.h - 18) / 2, 18, crate::iconos::simbolo::CHECK, tinta);
+                }
+                continue;
+            }
             // Esquinas: 12 la elegida; las demás 4, y 12 por fuera en la primera y la última que se ven.
             let (primera, ultima) = (k == m.primera, k + 1 == (m.primera + filas).min(n));
             let radios = if elegida {

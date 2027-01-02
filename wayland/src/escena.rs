@@ -1732,7 +1732,10 @@ impl<M: Memorias> Escena<M> {
         }
         let s = yo.superficies.get_mut(&id).unwrap();
         s.alfa.set(None);
-        s.danos.extend(p.danos);
+        // Lo que cae fuera de la superficie no cuenta: Mesa daña "todo" con números enormes, y se componía y se copiaba
+        // la pantalla desde la esquina de la ventana hasta el final en cada cuadro.
+        let medida = s.bufer.and_then(|b| yo.shm.pixeles(b)).map(|(_, b)| Rect { x: 0, y: 0, w: b.ancho as i32, h: b.alto as i32 });
+        s.danos.extend(p.danos.into_iter().map(|d| medida.map_or(d, |m| d.cruce(m))).filter(|d| !d.vacio()));
         // Varios commit antes de componer: también con tope.
         if s.danos.len() > MAX_DANOS {
             let todo = s.danos.drain(..).fold(Rect::default(), cubrir);
@@ -2214,7 +2217,9 @@ impl<M: Memorias> Escena<M> {
         // S58: el borde de la ventana activa (`borders.active`): dónde y sus píxeles. Se daña cuando se mueve o cambia
         // de paso (pocos cuadros por segundo).
         let activa = self.efectos.de(efectos::Objetivo::Bordes, efectos::Momento::Activa);
+        // S50: con un marco entero, la ventana activa ya se distingue por el color de su barra y su pie.
         let giro: Option<((Cliente, u32), Rect)> = if matches!(activa.tipo, efectos::Tipo::Giro | efectos::Tipo::Fijo)
+            && decoracion::medidas().pie == 0
             && self.bloqueo.is_none()
             && !self.cx.oscuro
             && self.an.cambio.is_none()
@@ -2509,8 +2514,18 @@ impl<M: Memorias> Escena<M> {
                 let bufer = crate::shm::Bufer { pool: 0, desplazamiento: 0, ancho: b.w as u32, alto: b.h as u32, linea: b.w as usize * 4, formato: ARGB8888 };
                 // S58: la del cambio de escritorio, desplazada (su marco sigue donde está la ventana).
                 let en_su_sitio = transformada[k].map_or(m.rect == b, |t| Rect { x: m.rect.x + t.dx, y: m.rect.y + t.dy, ..m.rect } == b);
-                if m.px.len() >= bufer.linea * b.h as usize && en_su_sitio {
-                    lista.push(CapaCuadro { opacidad, ..CapaCuadro::propia(b, (b.x, b.y), &m.px[..], bufer) });
+                let barra = bufer.linea * b.h as usize;
+                if m.px.len() >= barra && en_su_sitio {
+                    lista.push(CapaCuadro { opacidad, ..CapaCuadro::propia(b, (b.x, b.y), &m.px[..barra], bufer) });
+                    // S50: el pie y los lados, con la misma ventana.
+                    let (dx, dy) = (b.x - m.rect.x, b.y - m.rect.y);
+                    for (k, px) in [(0, &m.px[barra..]), (1, &m.px_lado[..]), (2, &m.px_lado[..])] {
+                        let r = Rect { x: m.resto[k].x + dx, y: m.resto[k].y + dy, ..m.resto[k] };
+                        let bufer = crate::shm::Bufer { pool: 0, desplazamiento: 0, ancho: r.w as u32, alto: r.h as u32, linea: r.w as usize * 4, formato: ARGB8888 };
+                        if !r.vacio() && px.len() >= bufer.linea * r.h as usize {
+                            lista.push(CapaCuadro { opacidad, ..CapaCuadro::propia(r, (r.x, r.y), px, bufer) });
+                        }
+                    }
                 }
             }
             // S58: la que aparece, su imagen escalada en vez de sus capas (en el sitio de la primera).
@@ -2534,7 +2549,8 @@ impl<M: Memorias> Escena<M> {
                 }
             }
             // H9: una ventana con la barra de DashOS lleva también redondeadas las esquinas de abajo.
-            let esquinas = decoracion::con_barra(cli, id).then_some(r);
+            // (con pie, S50, las esquinas de abajo son las suyas)
+            let esquinas = (decoracion::con_barra(cli, id) && decoracion::medidas().pie == 0).then_some(r);
             let superficie = Some(DeSuperficie { clave: (c, id), danos: &danos_sup[k] });
             lista.push(CapaCuadro { rect: r, origen: (x, y), fuente: Fuente::Pixeles { px, bufer, superficie }, esquinas, opacidad });
             // S58: el borde que gira, justo encima de la ventana activa.
@@ -2610,7 +2626,7 @@ impl<M: Memorias> Escena<M> {
         if let Some(caja) = recorte {
             r = r.cruce(caja);
         }
-        if decoracion::con_barra(cli, id) {
+        if decoracion::con_barra(cli, id) && decoracion::medidas().pie == 0 {
             r.h -= decoracion::radio_marco().min(r.w / 2).min(r.h / 2).max(0);
         }
         (!r.vacio()).then_some(r)
@@ -2863,7 +2879,8 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                     return Err(ErrorProtocolo::new(objeto, 0, "solo el centro de control cambia el tema"));
                 }
                 escena.tema = (args[0].uint() | 0xff00_0000, args[1].uint() != 0);
-                decoracion::poner_tema(escena.tema.0);
+                let antes = decoracion::poner_tema(escena.tema.0);
+                escena.cambiar_marcos(antes);
                 escena.cursores.poner_acento(escena.tema.0);
                 let todos: Vec<(Cliente, u32)> = escena.temas.clone();
                 escena.avisos_tema.extend(todos);
@@ -3476,8 +3493,8 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                                 // Desde la versión 4, lo que cabe (H9: GTK no abre más grande que la pantalla), sin la
                                 // barra de DashOS si la lleva.
                                 if con.objetos.get(&toplevel).is_some_and(|o| o.version >= 4) && limites.w < MAX_LADO {
-                                    let barra = if x.ssd { decoracion::ALTO_BARRA } else { 0 };
-                                    con.salida.empezar(toplevel, xdg_toplevel::ev::CONFIGURE_BOUNDS).int(limites.w).int(limites.h - barra).fin();
+                                    let marco = decoracion::grosor(x.ssd);
+                                    con.salida.empezar(toplevel, xdg_toplevel::ev::CONFIGURE_BOUNDS).int(limites.w - marco.ancho).int(limites.h - marco.alto).fin();
                                 }
                                 let serie = con.serie_nueva();
                                 con.salida.empezar(toplevel, xdg_toplevel::ev::CONFIGURE).int(0).int(0).array(&[]).fin();
@@ -3567,12 +3584,12 @@ impl<M: Memorias> Servicio for PorCliente<'_, M> {
                             let cli = escena.clientes.get(&cliente).unwrap();
                             let tam = cli.superficies.get(&objeto).and_then(|s| s.bufer).and_then(|b| cli.shm.pixeles(b)).map_or((0, 0), |(_, b)| (b.ancho as i32, b.alto as i32));
                             // H9: la geometría de la ventana (sin la sombra que se pinta el programa) y la barra de
-                            // DashOS, si la lleva, cuentan para colocarla.
+                            // DashOS (con su marco, S50), si la lleva, cuentan para colocarla.
                             let x_ = cli.superficies.get(&objeto).and_then(|s| s.rol).and_then(|r| cli.xdg.get(&r));
                             let g = x_.and_then(|x| x.geometria).unwrap_or(Rect { x: 0, y: 0, w: tam.0, h: tam.1 });
-                            let barra = if decoracion::con_barra(cli, objeto) { decoracion::ALTO_BARRA } else { 0 };
-                            let (x, y) = en_cascada(a, k, (g.w, g.h + barra));
-                            let (x, y) = (x - g.x, y + barra - g.y);
+                            let marco = decoracion::grosor(decoracion::con_barra(cli, objeto));
+                            let (x, y) = en_cascada(a, k, (g.w + marco.ancho, g.h + marco.alto));
+                            let (x, y) = (x + marco.lado - g.x, y + marco.arriba - g.y);
                             escena.colocar(cliente, objeto, x, y);
                             escena.recien_colocadas.push((cliente, x, y));
                             // S52: si su espacio las quiere en mosaico, entra en la tira al revisar.
@@ -3936,7 +3953,8 @@ impl<M: Memorias> Escena<M> {
 
     /// Si una ventana nueva de `cliente` puede llevarse el teclado sin que nadie lo pida (S8): sí cuando nadie lo tiene,
     /// cuando lo tiene el mismo programa, cuando es del sistema (`del_sistema`) o cuando no se ha pulsado una tecla en
-    /// `SIN_ROBAR_MS`.
+    /// `SIN_ROBAR_MS`. A una capa del sistema (una pregunta de `guardian`: "¿puede usar la red?"), nunca: un programa que
+    /// pregunta al arrancar abría su ventana después y la dejaba en pantalla sin teclado, pidiendo una tecla.
     pub fn puede_tomar_teclado(&self, cliente: Cliente) -> bool {
         // U6: ni bloqueada ni desde una sesión de detrás.
         if self.bloqueo.is_some() || self.oculto(cliente) {
@@ -3945,6 +3963,7 @@ impl<M: Memorias> Escena<M> {
         match self.teclado {
             None => true,
             Some((c, _)) if c == cliente || self.del_sistema.contains(&cliente) => true,
+            Some(t) if self.del_sistema.contains(&t.0) && self.capas.contains(&t) => false,
             _ => self.ultima_tecla_ms.is_none_or(|t| self.reloj_ms.wrapping_sub(t) >= SIN_ROBAR_MS),
         }
     }
@@ -3974,6 +3993,49 @@ impl<M: Memorias> Escena<M> {
             self.orden.insert(0, ventana);
             if let Some(r) = decoracion::ventana_de(&self.clientes[&ventana.0], ventana.1) {
                 self.danos.push(r);
+            }
+        }
+    }
+
+    /// S50: el botón de mandar al fondo: la ventana se va detrás de las demás y el teclado pasa a la que queda encima (si
+    /// era la única, se queda como está).
+    fn al_fondo(&mut self, ventana: (Cliente, u32), out: &mut Vec<(Cliente, Entrada)>) {
+        self.bajar(ventana);
+        if let Some(otra) = self.ventana_de_arriba()
+            && otra != ventana
+        {
+            self.activar(otra, out);
+        }
+    }
+
+    /// S50: el marco de las ventanas acaba de cambiar con el tema (`antes`: el de antes). Cada una con la barra de DashOS se
+    /// mueve lo justo para que su marco empiece donde empezaba: la barra y el pie nuevos suman lo mismo, y lo de dentro
+    /// no cambia de tamaño.
+    pub(super) fn cambiar_marcos(&mut self, antes: decoracion::MedidasMarco) {
+        let ahora = decoracion::medidas();
+        if antes == ahora {
+            return;
+        }
+        let dy = ahora.alto - antes.alto;
+        for &(c, sup) in &self.orden {
+            let Some(cli) = self.clientes.get_mut(&c) else { continue };
+            if !decoracion::con_barra(cli, sup) {
+                continue;
+            }
+            // Donde estaba, con el marco de antes (un poco de más), y donde queda.
+            if let Some(r) = rect_de(cli, sup) {
+                let (alto, lado) = (antes.alto.max(ahora.alto) + dy.abs(), antes.lado.max(ahora.lado));
+                self.danos.push(Rect { x: r.x - lado, y: r.y - alto, w: r.w + 2 * lado, h: r.h + 2 * alto });
+            }
+            if let Some(s) = cli.superficies.get_mut(&sup)
+                && let Some((x, y)) = s.sitio
+            {
+                s.sitio = Some((x, y + dy));
+                let rol = s.rol;
+                // (y, si está maximizada, donde vuelva)
+                if let Some(a) = rol.and_then(|r| cli.xdg.get_mut(&r)).and_then(|x| x.antes_de_maximizar.as_mut()) {
+                    a.1 += dy;
+                }
             }
         }
     }
@@ -4138,6 +4200,7 @@ impl<M: Memorias> Escena<M> {
                         let maximizada = rol.and_then(|r| cli.xdg.get(&r)).is_some_and(|x| x.antes_de_maximizar.is_some());
                         self.maximizar_esta((c, s), !maximizada, &mut out);
                     }
+                    decoracion::Zona::AlFondo => self.al_fondo((c, s), &mut out),
                     decoracion::Zona::Barra => {
                         let libre = rol.and_then(|r| cli.xdg.get(&r)).is_some_and(|x| x.antes_de_maximizar.is_none());
                         if let (true, Some((x, y))) = (libre, cli.superficies.get(&s).and_then(|su| su.sitio)) {
@@ -4477,7 +4540,7 @@ impl<M: Memorias> Escena<M> {
         let i = self.clientes.get(&c).and_then(|cli| rect_de(cli, sup)).map_or(0, |r| self.salida_de(r));
         let a = self.area_de(i);
         let Some(cli) = self.clientes.get_mut(&c) else { return };
-        let barra = if decoracion::con_barra(cli, sup) { decoracion::ALTO_BARRA } else { 0 };
+        let marco = decoracion::grosor(decoracion::con_barra(cli, sup));
         let Some(s) = cli.superficies.get(&sup) else { return };
         let (Some(rol), Some(sitio)) = (s.rol, s.sitio) else { return };
         let Some(x) = cli.xdg.get_mut(&rol) else { return };
@@ -4485,12 +4548,12 @@ impl<M: Memorias> Escena<M> {
             return;
         }
         let g = x.geometria.unwrap_or_default();
-        let (w, h) = (a.w, a.h - barra);
+        let (w, h) = (a.w - marco.ancho, a.h - marco.alto);
         // Un tamaño máximo menor que lo que queda: no se maximiza (un diálogo de tamaño fijo).
         if si && x.no_cabe_en(w, h) {
             return;
         }
-        let origen = (a.x - g.x, a.y + barra - g.y);
+        let origen = (a.x + marco.lado - g.x, a.y + marco.arriba - g.y);
         let nuevo = match (si, x.antes_de_maximizar) {
             (true, None) => {
                 x.antes_de_maximizar = Some(sitio);
@@ -4554,8 +4617,8 @@ impl<M: Memorias> Escena<M> {
             self.orden.push((c, sup));
             out.push((c, Entrada::ConfiguraCompleta { xdg: rol, ancho: pantalla.w, alto: pantalla.h }));
         } else if maximizada {
-            let barra = if decoracion::con_barra(cli, sup) { decoracion::ALTO_BARRA } else { 0 };
-            out.push((c, Entrada::Configura { xdg: rol, ancho: area.w, alto: area.h - barra, maximizada: true }));
+            let marco = decoracion::grosor(decoracion::con_barra(cli, sup));
+            out.push((c, Entrada::Configura { xdg: rol, ancho: area.w - marco.ancho, alto: area.h - marco.alto, maximizada: true }));
         } else {
             out.push((c, Entrada::Configura { xdg: rol, ancho: 0, alto: 0, maximizada: false }));
         }

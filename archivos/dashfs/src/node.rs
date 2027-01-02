@@ -31,6 +31,9 @@ bitflags::bitflags! {
         /// DashFS 2: a directory whose names are compared without case (see `casefold`). New subdirectories
         /// inherit it.
         const CASEFOLD = 0x2;
+        /// DashOS (`bad`): a file that owns sectors the disk does not give back, so that nothing else uses them. Its
+        /// blocks are never read. An older DashFS clears the mark when it repairs and the file stays, still owning them.
+        const BAD_SECTORS = 0x4;
     }
 }
 

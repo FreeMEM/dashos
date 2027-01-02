@@ -125,7 +125,16 @@ pub const ACCIONES: &[(&str, Argumento)] = &[
     // Paq-sistema (S8, S14): preparar la imagen de `SYS:` nueva (su versión y su serie) para el siguiente arranque. La
     // hace el servicio `paq`, con las demás de Paq de la tanda.
     ("system-upgrade", Argumento::Paquete),
+    // Un sector que el disco no devuelve nunca (lo pidió el usuario): qué se perdería, con un número y sin tocar nada; y
+    // repararlo con el plan de ese número. Los dos traen una lista con la respuesta (`protocolo::archivos::REPARAR`).
+    ("repair-plan", Argumento::Ninguno),
+    ("repair", Argumento::Numero),
 ];
+
+/// Si la acción `n` es de un sector que no se lee: la hace el comprobador, y trae una lista.
+pub fn es_de_reparar(n: &str) -> bool {
+    matches!(n, "repair-plan" | "repair")
+}
 
 /// Si la acción `n` es de la caja Linux (S48, paso 5): la hace su agente.
 pub fn es_de_linux(n: &str) -> bool {
@@ -438,6 +447,8 @@ impl core::fmt::Display for Frase<'_> {
             "linux-rollback" => con(tr(2130, "Put the Linux box back as it was in its snapshot, before its last upgrade (what changed since then is lost)"), &[]),
             "check" => con(tr(2044, "Check the disk"), &[]),
             "install-system" => con(tr(2045, "Install DashOS on the disk, with the plan {} (what the plan says is written; other systems are not touched)"), &[&a.objetivo]),
+            "repair-plan" => con(tr(2181, "Look for sectors the disk cannot read, and say what would be lost by repairing (nothing is changed)"), &[]),
+            "repair" => con(tr(2182, "Repair the disk, with the plan {} (what the plan says is lost for good)"), &[&a.objetivo]),
             "log" => con(tr(2046, "Read the log of all users"), &[]),
             "set-zone" => con(tr(2047, "Set the time zone of the computer to {}"), &[&paq]),
             // Sin el nombre (quien lo escribe no lo sabe: la orden `Admin`), por su número.
@@ -610,7 +621,7 @@ linux-rollback
 
     #[test]
     fn las_acciones_son_las_de_sesiones() {
-        let nombres: [&str; 23] = ["check", "kill", "log", "create", "delete", "restore", "join", "leave", "install", "upgrade", "rollback", "remove", "clean", "install-system", "set-zone", "linux-install", "linux-remove", "linux-sudo", "flathub-install", "flathub-remove", "linux-upgrade", "linux-rollback", "system-upgrade"];
+        let nombres: [&str; 25] = ["check", "kill", "log", "create", "delete", "restore", "join", "leave", "install", "upgrade", "rollback", "remove", "clean", "install-system", "set-zone", "linux-install", "linux-remove", "linux-sudo", "flathub-install", "flathub-remove", "linux-upgrade", "linux-rollback", "system-upgrade", "repair-plan", "repair"];
         assert_eq!(ACCIONES.iter().map(|a| a.0).collect::<std::vec::Vec<_>>(), nombres);
     }
 

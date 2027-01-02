@@ -87,7 +87,7 @@ hacer sobre eso sin `fork`; las tuberías entre procesos son la parte cara. Va a
 | R4 | Un programa de Rust en `SYS:Programs`, desde el lanzador | hecho (el disco de x86 se arregla en `ficheros-reinicio`, sin PR) |
 | R5 | Wayland en la capa: socket de Unix falso hacia el compositor, `memfd` compartido, `dlopen` de tabla | hecho |
 | R6 | winit + softbuffer + egui: una ventana en el escritorio | hecho |
-| R7 | WordCraft dibujando por CPU | en PC abre, escribe y saca su ventana de guardar; falta guardar de verdad, ARM y las pruebas largas |
+| R7 | WordCraft dibujando por CPU | en PC abre, escribe, guarda y lo guardado sigue tras reiniciar; faltan ARM y las pruebas largas |
 | R8 | Procesos: `posix_spawn` sobre el lanzamiento de DashOS (si cabe) | |
 
 ## Bitácora
@@ -255,3 +255,21 @@ hacer sobre eso sin `fork`; las tuberías entre procesos son la parte cara. Va a
     programa lleva su nombre, y `dlopen` da una tabla (`posix/rust/compat.c`).
 - Un fallo del enlazador que costó dos compilaciones: con muchos ficheros `xargs` llama a `grep` varias veces, y si una
   no encuentra nada da error aunque otra sí. Ahora vale lo que `grep` escribe.
+
+### 2027-01-01: R7, WordCraft guarda de verdad en PC (rama `wordcraft-guardar`)
+
+- Probado en la imagen de usar de PC (QEMU con KVM, 1920 x 1080): escribir, Ctrl+S, guardar en `/Home`, guardar encima,
+  cerrar, apagar DashOS, arrancarlo con el mismo disco y abrir la carta desde sus recientes. Falta ARM y las pruebas
+  largas.
+- Salieron tres fallos de DashOS, arreglados aquí:
+  - **No guardaba sus ajustes ni los recientes** ("the original's extended attributes cannot be kept... was replaced while
+    saving"). `st_ino` salía del camino, así que cambiaba al renombrar, y `stat` y `fstat` daban números distintos del
+    mismo fichero. El servicio de archivos tiene una orden nueva, `NODO` (36), con el volumen, el número del nodo y su
+    fecha. De paso, `fstat` daba la fecha de cuando se abrió el fichero, no la de lo último escrito. El `d_ino` de
+    `getdents` sigue saliendo del camino.
+  - **La pregunta "¿puede usar la red?" se quedaba sin teclado** si el programa abría su ventana después. Ahora una ventana
+    nueva no se lo quita a una capa del sistema.
+  - **Tras decir "no", volvía a preguntar** cada vez que el programa lo intentaba. Un "no" vale ahora mientras el programa
+    siga abierto, como en la guardia de ficheros de la caja Amiga.
+- En la imagen de usar salen líneas "MAL" del selector, el workbench y el explorador ("lo ajeno"...): son pruebas que buscan
+  cuentas y cajones que solo tiene la imagen de pruebas (Carla no existe, y da "no está" en vez de "no puedes").

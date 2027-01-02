@@ -25,7 +25,7 @@
 //! Por su canal "fondo" le hablan el centro de control y `guardian`, por el nombre que da `inicio`, con una llave para
 //! la respuesta:
 //! - "poner <nombre>": pone `Home:Wallpapers/<nombre>` (o, si no está, `SYS:Wallpapers/<nombre>`) en todas las pantallas (lo de
-//!   C3; también lo apunta en `ENV:`);
+//!   C3; también lo apunta en `ENV:`); con "<día>|<noche>", el segundo es el del modo oscuro;
 //! - "semilla": el color del fondo de ahora (el de la primera pantalla);
 //! - "guardado": pone el de `ENV:Desktop/wallpaper` (o el de `ENVARC:`), si no es ya el que se ve; lo pide el centro
 //!   al entrar alguien;
@@ -1045,22 +1045,30 @@ fn atender(m: Mensaje, f: &mut Fondo, nombres: &mut BTreeMap<u64, String>, malos
     }
     let visto = |f: &Fondo| f.salidas[0].visto.as_ref().map(|v| (BIEN, v.semilla, v.ancho, v.alto, 0)).unwrap_or((SIN_FONDO, 0, 0, 0, 0));
     let respuesta = match pedido.strip_prefix("poner ") {
-        Some(nombre) if del_centro && nombre_vale(nombre) => {
+        // Un fondo, o dos ("dia.png|noche.png"): el segundo, el del modo oscuro.
+        Some(nombres) if del_centro && nombres.split('|').count() <= 2 && nombres.split('|').all(nombre_vale) => {
             // Lo de C3 (Ajustes > Apariencia): el fondo de todas las pantallas, también en `ENV:` si lo hay.
-            let camino = ajustes::camino(nombre);
-            let camino = if lector::existe(lector::VA_PRINCIPAL, &camino) { camino } else { alloc::format!("{}/{}", ajustes::CAJON_SYS, nombre) };
+            let camino_de = |nombre: &str| {
+                let camino = ajustes::camino(nombre);
+                if lector::existe(lector::VA_PRINCIPAL, &camino) { camino } else { alloc::format!("{}/{}", ajustes::CAJON_SYS, nombre) }
+            };
+            let (dia, noche) = nombres.split_once('|').map_or((nombres, None), |(d, n)| (d, Some(n)));
+            let (camino, noche) = (camino_de(dia), noche.map(camino_de));
+            let visible = noche.as_ref().filter(|_| f.tema.1).unwrap_or(&camino).clone();
             let mut r = (SIN_PANTALLA, 0, 0, 0, 0);
             for s in 0..f.salidas.len() {
-                let x = f.poner_en(s, &camino, None);
+                let x = f.poner_en(s, &visible, None);
                 if s == 0 {
                     r = x;
                 }
             }
             if r.0 == BIEN {
                 f.config.fondo = camino;
-                f.config.oscuro = None;
+                let con_noche = noche.is_some();
+                f.config.oscuro = noche;
                 f.config.pantallas.clear();
-                if f.de_env {
+                // Dos no caben en lo de antes (un nombre suelto): con ellos, siempre en `ENV:`.
+                if f.de_env || con_noche {
                     f.escribir_config(false);
                 }
             }

@@ -198,7 +198,16 @@ fn amiga(posix: &str) -> Option<String> {
     Some(s)
 }
 
-/// Un número para `st_ino`, del camino.
+/// `st_dev` de lo que no está en ningún volumen de DashFS (`/`, `/etc/hosts`, la consola...).
+const SIN_VOLUMEN: u64 = 1;
+
+/// `st_dev` y `st_ino` de un nodo de DashFS: su volumen (el principal es el 0) y su número.
+fn dev_ino((vol, nodo, _): (u64, u64, u64)) -> (u64, u64) {
+    (vol + SIN_VOLUMEN + 1, nodo)
+}
+
+/// Un número para `st_ino`, del camino: de lo que no tiene nodo, y el `d_ino` de `getdents` (la lista del servicio no
+/// trae los nodos).
 fn inodo(c: &str) -> u64 {
     c.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b.to_ascii_lowercase() as u64).wrapping_mul(0x100_0000_01b3))
 }
@@ -288,6 +297,29 @@ impl Estado {
         }
     }
 
+    /// Como `mirar`, con su `st_dev` y su `st_ino`.
+    fn mirar_nodo(&mut self, posix: &str) -> Result<(Datos, (u64, u64)), isize> {
+        if let (None, Some(c)) = (propio(posix), amiga(posix)) {
+            let s = self.sis()?;
+            let (raiz, dentro, d) = s.donde(&c).map_err(errno)?;
+            return Ok((d, s.nodo(raiz as u32, &dentro).map_or((SIN_VOLUMEN, inodo(posix)), dev_ino)));
+        }
+        Ok((self.mirar(posix)?, (SIN_VOLUMEN, inodo(posix))))
+    }
+
+    /// El `st_dev` y el `st_ino` de un fichero o cajón abierto: los mismos que da `stat` por su camino, también si ha
+    /// cambiado de nombre después de abrirlo. Y pone en `datos` su fecha de ahora (la que tenía al abrirlo cambia al
+    /// escribir).
+    fn nodo_abierto(&mut self, asa: Option<u32>, camino: &str, datos: &mut Datos) -> (u64, u64) {
+        match asa.and_then(|asa| self.sis.as_mut()?.nodo(asa, "")) {
+            Some(n) => {
+                datos.fecha = n.2;
+                dev_ino(n)
+            }
+            None => (SIN_VOLUMEN, inodo(camino)),
+        }
+    }
+
     fn soltar(&mut self, fd: usize) -> Result<(), isize> {
         let k = self.fds.get(fd).copied().flatten().ok_or(EBADF)?;
         self.fds[fd] = None;
@@ -334,7 +366,7 @@ fn r(x: Result<usize, isize>) -> usize {
 }
 
 /// Rellena un `struct stat` de relibc (el de Linux en x86-64; 144 bytes).
-fn poner_stat(st: *mut u8, d: &Datos, ino: u64, tam: u64) -> usize {
+fn poner_stat(st: *mut u8, d: &Datos, (dev, ino): (u64, u64), tam: u64) -> usize {
     if st.is_null() {
         return error(EFAULT);
     }
@@ -347,7 +379,7 @@ fn poner_stat(st: *mut u8, d: &Datos, ino: u64, tam: u64) -> usize {
         core::ptr::write_bytes(st, 0, 144);
         let u64_en = |o: usize, v: u64| (st.add(o) as *mut u64).write_unaligned(v);
         let u32_en = |o: usize, v: u32| (st.add(o) as *mut u32).write_unaligned(v);
-        u64_en(0, 1);
+        u64_en(0, dev);
         u64_en(8, ino);
         u64_en(16, 1);
         u32_en(24, tipo | modo);
@@ -678,27 +710,36 @@ pub fn lseek(fd: usize, desp: i64, desde: usize) -> usize {
 
 pub fn fstat(fd: usize, st: *mut u8) -> usize {
     r(con_estado(|e| {
-        let ab = e.abierto(fd)?;
-        Ok(match &ab.clase {
-            Clase::Consola(_) => stat_consola(st),
-            Clase::Zocalo(_) => {
-                let r = stat_consola(st);
-                // SAFETY: `stat_consola` comprobó el puntero; el modo, en el byte 24: un socket.
-                unsafe { (st.add(24) as *mut u32).write_unaligned(0o140000 | 0o777) };
-                r
-            }
-            Clase::Propio(d) => poner_stat(st, &Datos { tipo: a::FICHERO, modo: 0o444, ..Default::default() }, 7, d.len() as u64),
-            Clase::Fichero { datos, tam, asa, .. } => poner_stat(st, datos, *asa as u64 | 1 << 40, *tam),
-            Clase::Cajon { datos, camino, .. } => poner_stat(st, datos, inodo(camino), 0),
-            Clase::Memoria(m) => poner_stat(st, &Datos { tipo: a::FICHERO, modo: 0o600, ..Default::default() }, 8 | 1 << 41, m.tam),
-            Clase::Objeto(_) => {
-                let r = stat_consola(st);
-                // SAFETY: `stat_consola` comprobó el puntero; el modo, en el byte 24: sin tipo, como un anon_inode.
-                unsafe { (st.add(24) as *mut u32).write_unaligned(0o600) };
-                r
-            }
-        })
+        let (mut datos, asa, camino, tam) = match &e.abierto(fd)?.clase {
+            Clase::Fichero { datos, tam, asa, camino, .. } => (*datos, Some(*asa), camino.clone(), *tam),
+            Clase::Cajon { datos, asa, camino, .. } => (*datos, *asa, camino.clone(), 0),
+            otra => return Ok(fstat_sin_nodo(otra, st)),
+        };
+        let nodo = e.nodo_abierto(asa, &camino, &mut datos);
+        Ok(poner_stat(st, &datos, nodo, tam))
     }))
+}
+
+/// `fstat` de lo que no es un fichero ni un cajón.
+fn fstat_sin_nodo(clase: &Clase, st: *mut u8) -> usize {
+    match clase {
+        Clase::Consola(_) => stat_consola(st),
+        Clase::Zocalo(_) => {
+            let r = stat_consola(st);
+            // SAFETY: `stat_consola` comprobó el puntero; el modo, en el byte 24: un socket.
+            unsafe { (st.add(24) as *mut u32).write_unaligned(0o140000 | 0o777) };
+            r
+        }
+        Clase::Propio(d) => poner_stat(st, &Datos { tipo: a::FICHERO, modo: 0o444, ..Default::default() }, (SIN_VOLUMEN, 7), d.len() as u64),
+        Clase::Fichero { .. } | Clase::Cajon { .. } => error(EBADF),
+        Clase::Memoria(m) => poner_stat(st, &Datos { tipo: a::FICHERO, modo: 0o600, ..Default::default() }, (SIN_VOLUMEN, 8 | 1 << 41), m.tam),
+        Clase::Objeto(_) => {
+            let r = stat_consola(st);
+            // SAFETY: `stat_consola` comprobó el puntero; el modo, en el byte 24: sin tipo, como un anon_inode.
+            unsafe { (st.add(24) as *mut u32).write_unaligned(0o600) };
+            r
+        }
+    }
 }
 
 pub fn newfstatat(dirfd: i32, camino: *const u8, st: *mut u8, banderas: usize) -> usize {
@@ -708,14 +749,14 @@ pub fn newfstatat(dirfd: i32, camino: *const u8, st: *mut u8, banderas: usize) -
         }
         return r(con_estado(|e| {
             let posix = e.actual.clone();
-            let d = e.mirar(&posix)?;
-            Ok(poner_stat(st, &d, inodo(&posix), 0))
+            let (d, nodo) = e.mirar_nodo(&posix)?;
+            Ok(poner_stat(st, &d, nodo, 0))
         }));
     }
     r(con_estado(|e| {
         let posix = e.resolver(dirfd, camino)?;
-        let d = e.mirar(&posix)?;
-        Ok(poner_stat(st, &d, inodo(&posix), if d.cajon() { 0 } else { d.tamano }))
+        let (d, nodo) = e.mirar_nodo(&posix)?;
+        Ok(poner_stat(st, &d, nodo, if d.cajon() { 0 } else { d.tamano }))
     }))
 }
 

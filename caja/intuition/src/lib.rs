@@ -41,6 +41,7 @@ pub mod modos;
 pub mod nitido;
 pub mod p96;
 pub mod regiones;
+pub mod relieve;
 pub mod teclado;
 pub mod entrada;
 

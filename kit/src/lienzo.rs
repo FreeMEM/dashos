@@ -63,7 +63,7 @@ pub(crate) fn mezclar(d: u32, color: Color, cob: u32) -> u32 {
 
 /// S50: el tope de las esquinas del tema (`i32::MAX`, sin tope; el tema Terminal, casi rectas). Lo pone
 /// `tema::poner_estilo` al saber el tema del sistema. Los círculos (un cuadrado con radio de la mitad: un punto, el
-/// botón redondo de un icono) se quedan redondos.
+/// botón redondo de un icono) se quedan redondos, menos con el tope a 0 (Ocho colores): ahí todo es recto.
 static TOPE_RADIO: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(i32::MAX);
 
 /// Pone el tope de las esquinas (`i32::MAX`: sin tope).
@@ -78,7 +78,7 @@ pub fn radio_del_tema(r: Rect, radio: i32) -> i32 {
 
 /// El radio de `r` con ese tope.
 pub fn radio_con_tope(r: Rect, radio: i32, tope: i32) -> i32 {
-    if radio <= tope || (r.w == r.h && 2 * radio >= r.w) { radio } else { tope }
+    if radio <= tope || (tope > 0 && r.w == r.h && 2 * radio >= r.w) { radio } else { tope }
 }
 
 pub struct Lienzo<'a> {
@@ -162,6 +162,29 @@ impl<'a> Lienzo<'a> {
                     self.px[i] = mezclar(self.px[i], color, 255);
                 } else if cob > 0 {
                     self.punto(x, y, color, cob);
+                }
+            }
+        }
+    }
+
+    /// Un rectángulo redondeado (un radio por esquina, como `redondeado_esquinas`) con un degradado de arriba abajo:
+    /// `paradas` son pares (sitio de 0 a 255, color), de menor a mayor. Dos paradas seguidas muy juntas dan el corte a
+    /// media altura de los botones y las barras de título con brillo.
+    pub fn degradado(&mut self, r: Rect, radios: [i32; 4], paradas: &[(u8, Color)]) {
+        let radios = radios.map(|v| radio_del_tema(r, v).min(r.w / 2).min(r.h / 2).max(0));
+        let borde = radios.into_iter().max().unwrap_or(0);
+        let rc = r.cruce(self.recorte());
+        for y in rc.y..rc.y + rc.h {
+            let color = en_degradado(paradas, ((y - r.y) * 255 / (r.h - 1).max(1)) as u32);
+            let opaco = color >> 24 == 255;
+            let esquina = y < r.y + borde || y >= r.y + r.h - borde;
+            for x in rc.x..rc.x + rc.w {
+                let cob = if esquina { cobertura_esquinas(r, radios, x, y) } else { 255 };
+                let i = y as usize * self.linea + x as usize;
+                if cob == 255 && opaco {
+                    self.px[i] = color;
+                } else if cob > 0 {
+                    self.px[i] = mezclar(self.px[i], color, cob);
                 }
             }
         }
@@ -282,6 +305,29 @@ impl<'a> Lienzo<'a> {
             }
         }
     }
+}
+
+/// El color de un degradado en `en` (de 0 a 255): entre las dos paradas que lo rodean, canal a canal (también el alfa).
+pub fn en_degradado(paradas: &[(u8, Color)], en: u32) -> Color {
+    let Some(&(_, primera)) = paradas.first() else { return 0 };
+    let mut antes = (0u32, primera);
+    for &(sitio, color) in paradas {
+        let sitio = sitio as u32;
+        if en <= sitio {
+            let largo = sitio - antes.0;
+            if largo == 0 {
+                return color;
+            }
+            let d = en - antes.0;
+            let canal = |s: u32| {
+                let (a, b) = ((antes.1 >> s) & 0xff, (color >> s) & 0xff);
+                ((a * (largo - d) + b * d + largo / 2) / largo) << s
+            };
+            return canal(24) | canal(16) | canal(8) | canal(0);
+        }
+        antes = (sitio, color);
+    }
+    antes.1
 }
 
 /// La parte del píxel (x, y) dentro del rectángulo redondeado, de 0 a 255: 4 × 4 muestras en las esquinas.
@@ -437,6 +483,26 @@ mod pruebas {
         assert!(px[41 * 60 + 30] >> 24 > px[18 * 60 + 30] >> 24);
         assert_eq!(raiz(0), 0);
         assert_eq!((raiz(15), raiz(16), raiz(17), raiz(1 << 30)), (3, 4, 4, 1 << 15));
+    }
+
+    #[test]
+    fn un_degradado() {
+        // En los extremos y en las paradas, su color; entre dos, la mezcla; con una parada doble, un corte.
+        let p = [(0u8, 0xff00_0000u32), (100, 0xff64_6464), (101, 0xffff_0000), (255, 0xffff_0000)];
+        assert_eq!(en_degradado(&p, 0), 0xff00_0000);
+        assert_eq!(en_degradado(&p, 50), 0xff32_3232);
+        assert_eq!(en_degradado(&p, 100), 0xff64_6464);
+        assert_eq!(en_degradado(&p, 101), 0xffff_0000);
+        assert_eq!(en_degradado(&p, 255), 0xffff_0000);
+        assert_eq!(en_degradado(&[], 9), 0);
+        // Pintado: arriba y abajo los de los extremos, las esquinas fuera y nada más allá del rectángulo.
+        let mut px = vec![0u32; 20 * 20];
+        let mut l = Lienzo::new(&mut px, 20, 20, 20);
+        l.degradado(Rect::new(2, 2, 16, 16), [6, 6, 0, 0], &[(0, 0xffff_ffff), (255, 0xff00_0000)]);
+        assert_eq!(px[2 * 20 + 10], 0xffff_ffff);
+        assert_eq!(px[17 * 20 + 10], 0xff00_0000);
+        assert_eq!((px[2 * 20 + 2], px[17 * 20 + 2]), (0, 0xff00_0000));
+        assert_eq!((px[20 + 10], px[18 * 20 + 10], px[10 * 20 + 1], px[10 * 20 + 18]), (0, 0, 0, 0));
     }
 
     #[test]

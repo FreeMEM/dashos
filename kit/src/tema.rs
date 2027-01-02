@@ -9,6 +9,7 @@
 use crate::textos::tr;
 use crate::color::{Paletas, Visto};
 use crate::lienzo::Color;
+use crate::piel::Piel;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 /// Radio de las esquinas de las ventanas (decisión del usuario del 2026-11-13: "que no sean tan redondeadas").
@@ -40,6 +41,8 @@ pub struct Tema {
     /// las medidas, ver `Tema::letra`).
     pub letra_etiqueta: u32,
     pub letra_texto: u32,
+    /// S50: los relieves, los degradados y los bordes del tema, si los tiene (Zafiro); sin ella, Material 3 liso.
+    pub piel: Option<&'static Piel>,
 }
 
 /// Lo que miden los controles y los huecos entre ellos. Material 3 está hecho para el dedo (botón de 40, campo de 56,
@@ -162,6 +165,7 @@ impl Tema {
         radio_boton: 20,
         letra_etiqueta: 14,
         letra_texto: 16,
+        piel: None,
     };
 
     pub const OSCURO: Tema = Tema {
@@ -182,14 +186,15 @@ impl Tema {
         radio_boton: 20,
         letra_etiqueta: 14,
         letra_texto: 16,
+        piel: None,
     };
 }
 
 /// Los colores de acento que ofrece el centro de control (S10c); el primero, el violeta de referencia.
 pub const ACENTOS: [(&str, Color); 4] = [("Violeta", 0xff67_50a4), ("Azul", 0xff00_61a4), ("Verde", 0xff38_6a20), ("Naranja", 0xff8b_5000)];
 
-/// El nombre del acento número `i` de `ACENTOS`, en el idioma del usuario (el 4, `MONOCROMO`; el 5 y el 6, los temas
-/// fijos de S50, `ZAFIRO` y `TERMINAL`).
+/// El nombre del acento número `i` de `ACENTOS`, en el idioma del usuario (el 4, `MONOCROMO`; del 5 al 7, los temas
+/// fijos de S50, `ZAFIRO`, `TERMINAL`, `AMBAR` y `OCHO`).
 pub fn nombre_acento(i: usize) -> &'static str {
     match i {
         0 => tr(10, "Violet"),
@@ -199,6 +204,8 @@ pub fn nombre_acento(i: usize) -> &'static str {
         4 => tr(26, "Monochrome"),
         5 => tr(28, "Sapphire"),
         6 => tr(29, "Terminal"),
+        7 => tr(108, "Amber"),
+        8 => tr(109, "Eight Colors"),
         _ => "",
     }
 }
@@ -227,18 +234,38 @@ pub fn monocromo(oscuro: bool) -> Tema {
 /// S50: los temas con colores puestos a mano, no sacados de un color (lo pidió el usuario el 2026-12-08: "uno tendiendo
 /// más a AmigaOS4 / MorphOS (...) y luego otro un enfoque más hacker, como mi web"). Como el monocromo, su "color" en el
 /// protocolo del tema es una llave: un color de fondo que diera justo esa no cambia nada que se note.
-/// Zafiro: el gris acero y el azul de AmigaOS 4, con el naranja de MorphOS de secundario.
+/// Zafiro: el gris acero y el azul de AmigaOS 4, con el naranja de secundario, y los relieves de su piel (`kit::piel`).
 pub const ZAFIRO: Color = 0xff2f_5f9e;
+/// Ámbar: plata y pizarra, con azul petróleo y ámbar, al estilo de MorphOS (lo pidió el usuario, 2027-01-01).
+pub const AMBAR: Color = 0xffd9_8a1c;
+/// Ocho colores: los escritorios Amiga de ocho colores de los noventa (ver `kit::piel`).
+pub const OCHO: Color = 0xff3b_67a2;
 /// Terminal: la web de freemem.space (casi negro, tinta gris clara, el verde de acento, líneas finas grises).
 pub const TERMINAL: Color = 0xff9b_ff7f;
 
 const ZAFIRO_CLARO: [Color; COLORES] = [
-    0xff2f_5f9e, 0xffff_ffff, 0xffc9_dbf2, 0xff0a_2140, 0xffe8_ecf1, 0xff1a_1f26, 0xffcf_d6e0, 0xff3a_4250, 0xff6e_7988, 0xffb4_bdc9,
-    0xff9a_5a0c, 0xfff3_dcc0, 0xff3d_2200,
+    0xff2f_5f9e, 0xffff_ffff, 0xffc8_daf1, 0xff0a_2140, 0xffdf_e4ea, 0xff17_212d, 0xffcd_d5df, 0xff3a_4654, 0xff6b_788a, 0xff9a_a6b5,
+    0xff8a_4f08, 0xfff3_dcc0, 0xff3d_2200,
 ];
 const ZAFIRO_OSCURO: [Color; COLORES] = [
-    0xff8f_b8ec, 0xff0a_2140, 0xff24_477a, 0xffd6_e6fa, 0xff1b_2230, 0xffdf_e5ee, 0xff2b_3446, 0xffb4_bdc9, 0xff6d_7a8f, 0xff3a_4558,
+    0xff8f_b8ec, 0xff0a_2140, 0xff2a_4c7c, 0xffd6_e6fa, 0xff26_2e3a, 0xffdf_e5ee, 0xff34_404f, 0xffb9_c2ce, 0xff7d_8aa0, 0xff46_5164,
     0xfff0_a94a, 0xff4a_3418, 0xfffb_e0bd,
+];
+const AMBAR_CLARO: [Color; COLORES] = [
+    0xff2e_6488, 0xffff_ffff, 0xfffb_e9cb, 0xff3a_2404, 0xffe9_edf0, 0xff1d_262e, 0xffdb_e1e6, 0xff44_505a, 0xff74_808a, 0xffb9_c2c9,
+    0xff8a_5206, 0xfffb_e9cb, 0xff3a_2404,
+];
+pub(crate) const AMBAR_OSCURO: [Color; COLORES] = [
+    0xff8c_c4e4, 0xff06_2333, 0xff5a_3c0c, 0xffff_e3b5, 0xff22_2a32, 0xffe8_edf1, 0xff33_3d47, 0xffba_c4cd, 0xff82_8e99, 0xff46_525e,
+    0xfff4_b455, 0xff4a_340f, 0xffff_e3b5,
+];
+const OCHO_CLARO: [Color; COLORES] = [
+    0xff0f_2b54, 0xffff_ffff, 0xff3b_67a2, 0xffff_ffff, 0xff95_9595, 0xff00_0000, 0xffaf_afaf, 0xff1c_1c1c, 0xff3a_3a3a, 0xff7b_7b7b,
+    0xff4a_2a16, 0xffff_a997, 0xff00_0000,
+];
+const OCHO_OSCURO: [Color; COLORES] = [
+    0xffa9_c6ee, 0xff0a_1c36, 0xff3b_67a2, 0xffff_ffff, 0xff42_4242, 0xffff_ffff, 0xff55_5555, 0xffd8_d8d8, 0xff8e_8e8e, 0xff6a_6a6a,
+    0xffff_a997, 0xff6b_4a3a, 0xffff_e3dc,
 ];
 const TERMINAL_CLARO: [Color; COLORES] = [
     0xff1b_6e10, 0xffff_ffff, 0xffd4_f5c8, 0xff0b_2a05, 0xfff4_f4f0, 0xff14_1414, 0xffe2_e2dc, 0xff47_4747, 0xff6a_6a6a, 0xffc9_c9c9,
@@ -250,9 +277,11 @@ const TERMINAL_OSCURO: [Color; COLORES] = [
 ];
 
 /// Los temas fijos: su llave, sus trece colores claro y oscuro (en el orden de `Tema::colores`) y su error.
-const FIJOS: [(Color, &[Color; COLORES], &[Color; COLORES], Color, Color); 3] = [
+const FIJOS: [(Color, &[Color; COLORES], &[Color; COLORES], Color, Color); 5] = [
     (MONOCROMO, &MONO_CLARO, &MONO_OSCURO, 0xffba_1a1a, 0xffff_b4ab),
     (ZAFIRO, &ZAFIRO_CLARO, &ZAFIRO_OSCURO, 0xffba_1a1a, 0xffff_b4ab),
+    (AMBAR, &AMBAR_CLARO, &AMBAR_OSCURO, 0xffb3_261e, 0xffff_b4ab),
+    (OCHO, &OCHO_CLARO, &OCHO_OSCURO, 0xff60_0000, 0xffff_b4ab),
     (TERMINAL, &TERMINAL_CLARO, &TERMINAL_OSCURO, 0xffc4_1010, 0xffff_9f9f),
 ];
 
@@ -263,17 +292,19 @@ pub struct Estilo {
     pub tope_radio: i32,
     /// Si todo el texto va en la letra mono (Roboto Mono), como la web freemem.space.
     pub letra_mono: bool,
-    /// Si la barra de título de las ventanas va con degradado (AmigaOS 4).
-    pub titulo_degradado: bool,
+    /// Si los menús van con las filas juntas (30 en vez de 44), como los de un escritorio con ratón.
+    pub menus_juntos: bool,
 }
 
-/// El estilo del tema de esa llave: Terminal, esquinas casi rectas (como la web, de 2 px) y letra mono; los demás, los
-/// de siempre.
+/// El estilo del tema de esa llave: Terminal, esquinas casi rectas (como la web, de 2 px) y letra mono; Zafiro, esquinas
+/// de 4 y menús juntos (lo demás suyo, en su piel); los demás, los de siempre.
 pub fn estilo(color: Color) -> Estilo {
     match color | 0xff00_0000 {
-        TERMINAL => Estilo { tope_radio: 2, letra_mono: true, titulo_degradado: false },
-        ZAFIRO => Estilo { tope_radio: i32::MAX, letra_mono: false, titulo_degradado: true },
-        _ => Estilo { tope_radio: i32::MAX, letra_mono: false, titulo_degradado: false },
+        TERMINAL => Estilo { tope_radio: 2, letra_mono: true, menus_juntos: false },
+        ZAFIRO => Estilo { tope_radio: 4, letra_mono: false, menus_juntos: true },
+        AMBAR => Estilo { tope_radio: 10, letra_mono: false, menus_juntos: true },
+        OCHO => Estilo { tope_radio: 0, letra_mono: false, menus_juntos: true },
+        _ => Estilo { tope_radio: i32::MAX, letra_mono: false, menus_juntos: false },
     }
 }
 
@@ -282,6 +313,17 @@ pub fn poner_estilo(color: Color) {
     let e = estilo(color);
     crate::lienzo::poner_tope_radio(e.tope_radio);
     crate::texto::usar_letra_mono(e.letra_mono);
+    crate::menus::usar_menus_juntos(e.menus_juntos);
+}
+
+/// La piel del tema de esa llave, si tiene.
+pub fn piel(color: Color, oscuro: bool) -> Option<&'static Piel> {
+    match color | 0xff00_0000 {
+        ZAFIRO => Some(if oscuro { &crate::piel::ZAFIRO_OSCURA } else { &crate::piel::ZAFIRO_CLARA }),
+        AMBAR => Some(if oscuro { &crate::piel::AMBAR_OSCURA } else { &crate::piel::AMBAR_CLARA }),
+        OCHO => Some(if oscuro { &crate::piel::OCHO_OSCURA } else { &crate::piel::OCHO_CLARA }),
+        _ => None,
+    }
 }
 
 /// El tema fijo de esa llave, si lo es.
@@ -290,6 +332,7 @@ pub fn fijo(color: Color, oscuro: bool) -> Option<Tema> {
     let &(_, claro, os, e_claro, e_oscuro) = FIJOS.iter().find(|f| f.0 == color)?;
     let mut t = Tema::de_colores(if oscuro { os } else { claro }, oscuro);
     t.error = if oscuro { e_oscuro } else { e_claro };
+    t.piel = piel(color, oscuro);
     Some(t)
 }
 
@@ -334,10 +377,16 @@ impl Tema {
     /// `desde_color`. Sin FPU (DashOS compila sin ella), `desde_color` cuesta de 180 a 340 ms en QEMU: un programa que
     /// lo calcula al abrir su ventana tarda en atender la entrada.
     pub fn del_sistema(color: Color, oscuro: bool) -> Tema {
-        let color = color | 0xff00_0000;
         // Fuera de las pruebas: en ellas las de píxeles cuentan con las esquinas de siempre, y van en paralelo.
         #[cfg(not(test))]
-        poner_estilo(color);
+        poner_estilo(color | 0xff00_0000);
+        Tema::de_muestra(color, oscuro)
+    }
+
+    /// El mismo esquema que `del_sistema`, sin poner su estilo en el programa (las esquinas y la letra son de todo él):
+    /// para enseñar un tema que no es el puesto.
+    pub fn de_muestra(color: Color, oscuro: bool) -> Tema {
+        let color = color | 0xff00_0000;
         if color == 0xff67_50a4 {
             return if oscuro { Tema::OSCURO } else { Tema::CLARO };
         }
@@ -540,24 +589,41 @@ impl Tema {
 
     /// Los contenedores de superficie de Material 3 (bajo, normal y alto: tonos 96, 94 y 92 en claro; 10, 12 y 17 en
     /// oscuro), sacados de la superficie hacia su texto, así guardan el matiz del acento sin otra paleta.
+    /// Con piel, los suyos.
     pub fn contenedor_bajo(&self) -> Color {
+        if let Some(p) = self.piel {
+            return p.contenedores[0];
+        }
         mezcla(self.superficie, self.sobre_superficie, if self.oscuro() { 12 } else { 6 })
     }
 
     pub fn contenedor(&self) -> Color {
+        if let Some(p) = self.piel {
+            return p.contenedores[1];
+        }
         mezcla(self.superficie, self.sobre_superficie, if self.oscuro() { 18 } else { 12 })
     }
 
     pub fn contenedor_alto(&self) -> Color {
+        if let Some(p) = self.piel {
+            return p.contenedores[2];
+        }
         mezcla(self.superficie, self.sobre_superficie, if self.oscuro() { 33 } else { 18 })
     }
 
-    /// El contenedor secundario (lo elegido en una lista, un botón tonal): la superficie con algo del primario.
+    /// El contenedor secundario (lo elegido en una lista, un botón tonal): la superficie con algo del primario. Con
+    /// piel, el color de lo elegido.
     pub fn contenedor_secundario(&self) -> Color {
+        if let Some(p) = self.piel {
+            return p.seleccion;
+        }
         mezcla(self.superficie, self.primario, if self.oscuro() { 80 } else { 40 })
     }
 
     pub fn sobre_contenedor_secundario(&self) -> Color {
+        if let Some(p) = self.piel {
+            return p.sobre_seleccion;
+        }
         self.sobre_superficie
     }
 }
@@ -812,13 +878,15 @@ mod pruebas {
         assert_eq!(radio_con_tope(Rect::new(0, 0, 10, 10), 5, tope), 5);
         assert_eq!(radio_con_tope(Rect::new(0, 0, 100, 40), 1, tope), 1);
         let tope = estilo(ZAFIRO).tope_radio;
+        assert_eq!(radio_con_tope(Rect::new(0, 0, 100, 40), 12, tope), 4);
+        let tope = estilo(MONOCROMO).tope_radio;
         assert_eq!(radio_con_tope(Rect::new(0, 0, 100, 40), 12, tope), 12);
     }
 
     /// S50: los temas fijos se leen (WCAG AA) y salen igual por `del_sistema` y por `esquemas`.
     #[test]
     fn temas_fijos_que_se_leen() {
-        for llave in [ZAFIRO, TERMINAL] {
+        for llave in [ZAFIRO, TERMINAL, AMBAR, OCHO] {
             for oscuro in [false, true] {
                 let t = Tema::del_sistema(llave, oscuro);
                 assert_eq!(esquemas(llave)[if oscuro { COLORES } else { 0 }..][..COLORES], t.colores());
@@ -831,8 +899,39 @@ mod pruebas {
                     ("sobre_contenedor_terciario", t.sobre_contenedor_terciario, t.contenedor_terciario),
                     ("primario en superficie", t.primario, t.superficie),
                     ("error en superficie", t.error, t.superficie),
+                    ("sobre_contenedor_secundario", t.sobre_contenedor_secundario(), t.contenedor_secundario()),
+                    ("sobre_superficie en contenedor_bajo", t.sobre_superficie, t.contenedor_bajo()),
+                    ("sobre_superficie en contenedor", t.sobre_superficie, t.contenedor()),
+                    ("sobre_variante en contenedor", t.sobre_variante_superficie, t.contenedor()),
                 ] {
                     assert!(contraste(texto, fondo) >= 4.5, "{llave:08x} oscuro {oscuro}: {papel} {}", contraste(texto, fondo));
+                }
+                // Con piel, también lo suyo: el texto sobre cada parada de sus relieves.
+                let Some(p) = t.piel else { continue };
+                let mut pares = alloc::vec![
+                    ("acento en superficie", p.acento, t.superficie, 4.5),
+                    ("texto en un hueco", t.sobre_superficie, p.hueco, 4.5),
+                    ("texto de un menú", t.sobre_superficie, p.menu, 4.5),
+                ];
+                for (papel, tinta, fondo, pide) in [
+                    ("botón", p.tinta_boton, p.boton, 4.5),
+                    ("botón encima", p.tinta_boton, p.boton_encima, 4.5),
+                    ("botón hundido", p.tinta_boton, p.boton_hundido, 4.5),
+                    ("barra", t.sobre_superficie, p.barra, 4.5),
+                    ("dock", t.sobre_superficie, p.dock, 4.5),
+                    ("dock abierto", t.sobre_superficie, p.dock_abierto, 4.5),
+                    ("título inactivo", p.titulo_inactivo.tinta, p.titulo_inactivo.fondo, 4.5),
+                ] {
+                    pares.extend(fondo.iter().map(|x| (papel, tinta, x.1, pide)));
+                }
+                // En los azules, la letra va en medium y con sombra, y por la mitad de la barra: ahí, 3:1 (WCAG para
+                // texto en negrita y controles); en la parada más clara, la de arriba, no hay letra.
+                for (papel, tinta, fondo) in [("principal", p.tinta_principal, p.principal), ("título activo", p.titulo_activo.tinta, p.titulo_activo.fondo)] {
+                    pares.extend(fondo.iter().skip(1).map(|x| (papel, tinta, x.1, 3.0)));
+                }
+                for (papel, tinta, fondo, pide) in pares {
+                    let k = contraste(tinta, fondo);
+                    assert!(k >= pide, "{llave:08x} oscuro {oscuro}: {papel} {tinta:08x} en {fondo:08x}, {k:.2}");
                 }
             }
         }

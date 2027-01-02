@@ -15,6 +15,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use ttf_parser::{Face, GlyphId};
 
+use crate::iconos::Simbolo;
 use crate::lienzo::{Color, Lienzo};
 use crate::trazos::{acumular, Contorno};
 
@@ -58,6 +59,35 @@ pub struct Fuente {
 
 /// S50: si el tema pide la letra mono para el texto (el tema Terminal). Lo pone `tema::poner_estilo`.
 static LETRA_MONO: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Los símbolos que caben dentro de un texto: el carácter `SIMBOLO_0` + n es el n-ésimo de la lista que puso
+/// `usar_simbolos` (del área de uso privado de Unicode, que Roboto no usa). Sin lista, ninguno: un programa que no los pide
+/// no los lleva.
+static SIMBOLOS: core::sync::atomic::AtomicPtr<&'static [Simbolo]> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+pub const SIMBOLO_0: u32 = 0xE000;
+
+/// Da la lista de símbolos que se pueden pintar dentro de los textos del programa.
+pub fn usar_simbolos(lista: &'static &'static [Simbolo]) {
+    SIMBOLOS.store(lista as *const _ as *mut _, core::sync::atomic::Ordering::Release);
+}
+
+/// El símbolo que va por el carácter `c`, si es uno de ellos.
+fn simbolo_de(c: char) -> Option<Simbolo> {
+    let n = (c as u32).checked_sub(SIMBOLO_0)? as usize;
+    let p = SIMBOLOS.load(core::sync::atomic::Ordering::Acquire);
+    // SAFETY: o nulo o una referencia `'static` de `usar_simbolos`.
+    unsafe { p.as_ref() }?.get(n).copied()
+}
+
+/// Un símbolo como una letra más: en un cuadro un cuarto mayor que la letra, centrado con las mayúsculas (`mayus`, su altura).
+fn glifo_de_simbolo(s: Simbolo, tam: u32, mayus: i32) -> Glifo {
+    let lado = (tam * 5 / 4) as i32;
+    let Some(m) = crate::iconos::mascara_material(s.trazado(), lado) else {
+        return Glifo { xmin: 0, ymin: 0, ancho: 0, alto: 0, avance: lado as f32, bits: Vec::new() };
+    };
+    let arriba = (mayus + lado) / 2 - m.y;
+    Glifo { xmin: m.x, ymin: arriba - m.alto as i32, ancho: m.ancho, alto: m.alto, avance: lado as f32, bits: m.bits }
+}
 
 /// Pone o quita la letra mono para todo el texto del programa.
 pub fn usar_letra_mono(si: bool) {
@@ -118,6 +148,10 @@ impl Fuente {
     }
 
     fn glifo(&mut self, c: char, tam: u32) -> &Glifo {
+        if let Some(s) = simbolo_de(c) {
+            let mayus = self.alturas(tam).0;
+            return self.glifos.entry((false, c, tam)).or_insert_with(|| glifo_de_simbolo(s, tam, mayus));
+        }
         let mono = self.cara().1;
         let cara = if mono { self.cara_mono.as_ref().unwrap() } else { &self.cara };
         // Una letra que la mono no tiene sale de la de siempre.
@@ -131,7 +165,7 @@ impl Fuente {
 
     /// Si la fuente tiene la letra (si no, sale su caja vacía).
     pub fn tiene(&self, c: char) -> bool {
-        self.cara.glyph_index(c).is_some() || self.cara().0.glyph_index(c).is_some()
+        simbolo_de(c).is_some() || self.cara.glyph_index(c).is_some() || self.cara().0.glyph_index(c).is_some()
     }
 
     fn escala(&self, tam: u32) -> f32 {

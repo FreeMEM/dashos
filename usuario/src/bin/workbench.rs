@@ -905,8 +905,23 @@ fn pintar_panel(px: &mut [u32], w: i32, h: i32, p: &Panel, t: &Tema, medio: &mut
     let caja = rect_de(p.caja_panel());
     let opacidad = p.aj.opacidad * 255 / 100;
     // El fondo: el contenedor del tema con la transparencia de los ajustes, y un filo para que se vea sobre cualquier fondo.
-    l.redondeado(caja, m.radio, con_opacidad(t.contenedor(), opacidad));
-    l.borde(caja, m.radio, 1, con_opacidad(t.variante_contorno, 70));
+    // S50: en un tema de relieves, una placa con la lista de los discos hundida.
+    if let Some(piel) = t.piel {
+        piel.panel(&mut l, caja, t.superficie);
+        let lista = p.cajas().into_iter().fold(None::<Rect>, |u, (_, c)| {
+            let c = rect_de(c);
+            Some(u.map_or(c, |u| {
+                let (y0, y1) = (u.y.min(c.y), (u.y + u.h).max(c.y + c.h));
+                Rect::new(c.x, y0, c.w, y1 - y0)
+            }))
+        });
+        if let Some(r) = lista {
+            piel.hueco(&mut l, Rect::new(r.x - 2, r.y - 2, r.w + 4, r.h + 4).cruce(caja));
+        }
+    } else {
+        l.redondeado(caja, m.radio, con_opacidad(t.contenedor(), opacidad));
+        l.borde(caja, m.radio, 1, con_opacidad(t.variante_contorno, 70));
+    }
     if p.aj.titulo {
         let cy = caja.y + m.relleno + m.cabecera / 2;
         simbolos.pintar(&mut l, caja.x + 14, cy - 9, 18, kit::iconos::simbolo::HARD_DRIVE, t.sobre_variante_superficie);
@@ -921,7 +936,11 @@ fn pintar_panel(px: &mut [u32], w: i32, h: i32, p: &Panel, t: &Tema, medio: &mut
         let entera = Rect::new(c.x, c.y, c.w, m.tarjeta);
         l.recortar(r);
         let elegido = p.elegido.as_deref() == Some(tj.vol.nombre.as_str());
-        l.redondeado(entera, m.radio_tarjeta, if elegido { con_opacidad(t.contenedor_secundario(), 240) } else { fondo_tarjeta });
+        match t.piel {
+            Some(piel) if elegido => piel.elegido(&mut l, entera, false),
+            Some(_) => {}
+            None => l.redondeado(entera, m.radio_tarjeta, if elegido { con_opacidad(t.contenedor_secundario(), 240) } else { fondo_tarjeta }),
+        }
         // La capa de estado del ratón encima (8 %, Material) y la onda del clic.
         let enc = tj.encima.entero().clamp(0, 1000) as u32;
         if enc > 0 {
@@ -962,6 +981,18 @@ fn pintar_panel(px: &mut [u32], w: i32, h: i32, p: &Panel, t: &Tema, medio: &mut
         if p.aj.espacio {
             let by = c.y + m.tarjeta * 46 / 60;
             let pista = Rect::new(tx, by, derecha - tx, 4);
+            if let Some(piel) = t.piel {
+                let aviso = (usado > 900).then_some(t.error);
+                piel.medida(&mut l, Rect::new(tx, by - 1, pista.w, 7), tj.uso.entero(), aviso);
+                l.soltar_recorte();
+                let pres = tj.presente() as u32;
+                if pres < 1000 {
+                    drop(l);
+                    atenuar(px, w, h, r, pres * 255 / 1000);
+                    l = Lienzo::new(px, w, h, w as usize);
+                }
+                continue;
+            }
             l.redondeado(pista, 2, con_opacidad(t.contorno, 51));
             let llena = pista.w * tj.uso.entero().clamp(0, 1000) / 1000;
             if llena > 0 {
@@ -987,23 +1018,36 @@ fn pintar_panel(px: &mut [u32], w: i32, h: i32, p: &Panel, t: &Tema, medio: &mut
 /// capa de estado.
 fn pintar_menu(px: &mut [u32], m: &MenuDiscos, t: &Tema, medio: &mut Fuente, simbolos: &kit::iconos::Simbolos, ahora: u64) {
     px.fill(0);
+    let t = &t.de_barra();
     let (w, h) = m.tam;
     let mut l = Lienzo::new(px, w, h, w as usize);
-    l.redondeado(Rect::new(0, 0, w, h), 12, t.contenedor());
-    l.borde(Rect::new(0, 0, w, h), 12, 1, con_opacidad(t.variante_contorno, 90));
+    match t.piel {
+        Some(p) => p.menu(&mut l, Rect::new(0, 0, w, h)),
+        None => {
+            l.redondeado(Rect::new(0, 0, w, h), 12, t.contenedor());
+            l.borde(Rect::new(0, 0, w, h), 12, 1, con_opacidad(t.variante_contorno, 90));
+        }
+    }
     for (k, o) in m.opciones.iter().enumerate() {
         let f = Rect::new(4, MENU_RELLENO + k as i32 * MENU_FILA, w - 8, MENU_FILA);
+        let (mut tinta, mut suave) = (t.sobre_superficie, t.sobre_variante_superficie);
         if m.encima == Some(k) {
-            l.redondeado(f, 8, con_opacidad(t.sobre_superficie, 20));
+            match t.piel {
+                Some(p) => {
+                    p.elegido(&mut l, f, false);
+                    (tinta, suave) = (p.sobre_seleccion, p.sobre_seleccion);
+                }
+                None => l.redondeado(f, 8, con_opacidad(t.sobre_superficie, 20)),
+            }
         }
         let s = match o {
             Opcion::Abrir => kit::iconos::simbolo::ARROW_FORWARD,
             Opcion::Informacion => kit::iconos::simbolo::INFO,
         };
-        simbolos.pintar(&mut l, f.x + 10, f.y + (f.h - 20) / 2, 20, s, t.sobre_variante_superficie);
+        simbolos.pintar(&mut l, f.x + 10, f.y + (f.h - 20) / 2, 20, s, suave);
         let texto = texto_opcion(*o);
         let mm = medio.medir(texto, 14);
-        medio.dibujar(&mut l, f.x + 42, f.y + (f.h + mm.sube - mm.baja) / 2, texto, 14, t.sobre_superficie);
+        medio.dibujar(&mut l, f.x + 42, f.y + (f.h + mm.sube - mm.baja) / 2, texto, 14, tinta);
     }
     drop(l);
     let a = m.aparece.valor(ahora).clamp(0, 255) as u32;

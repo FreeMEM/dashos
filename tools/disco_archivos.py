@@ -1522,7 +1522,7 @@ with tempfile.TemporaryDirectory() as t:
             acento = acento.split(" ")[0] or "wallpaper"
             modo = {"claro": "light", "oscuro": "dark"}.get(modo, modo)
             acento = {"violeta": "violet", "azul": "blue", "verde": "green", "naranja": "orange", "monocromo": "mono",
-                      "zafiro": "sapphire", "fondo": "wallpaper"}.get(acento, acento)
+                      "zafiro": "sapphire", "ambar": "amber", "ocho": "eight-colors", "fondo": "wallpaper"}.get(acento, acento)
             escritorio = os.path.join(raiz, "Prefs", "Env-Archive", "Desktop")
             os.makedirs(escritorio, exist_ok=True)
             with open(os.path.join(escritorio, "appearance"), "w") as f:

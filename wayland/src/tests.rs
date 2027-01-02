@@ -1237,6 +1237,24 @@ mod ventanas {
         mandar(&mut escena, &mut fondo, 9, &e);
         let danos = escena.componer(&mut pantalla, 16, 16, 16, 0, &mut |_, _, _| {});
         assert_eq!(danos, vec![Rect { x: 2, y: 3, w: 4, h: 5 }], "la capa entera en cada commit");
+        // Lo dañado, recortado a la superficie (Mesa daña con números enormes): en una capa que no ocupa la pantalla, el
+        // resto no se compone.
+        {
+            let mut escena = Escena::new(Mem::default(), 0);
+            let mut pantalla = vec![0u32; 64 * 64];
+            let mut a = Conexion::new();
+            abrir(&mut escena, &mut a, 1, 70);
+            escena.componer(&mut pantalla, 64, 64, 64, 0, &mut |_, _, _| {});
+            let mut e = Escritor::new();
+            e.empezar(7, wl_surface::req::DAMAGE_BUFFER).int(0).int(0).int(i32::MAX).int(i32::MAX).fin();
+            e.empezar(7, wl_surface::req::DAMAGE).int(-5).int(-5).int(3).int(3).fin();
+            e.empezar(7, wl_surface::req::COMMIT).fin();
+            mandar(&mut escena, &mut a, 1, &e);
+            let danos = escena.componer(&mut pantalla, 64, 64, 64, 0, &mut |_, _, _| {});
+            let (_, b) = escena.clientes[&1].shm.pixeles(6).unwrap();
+            assert_eq!(danos.len(), 1, "{danos:?}");
+            assert_eq!((danos[0].w, danos[0].h), (b.ancho as i32, b.alto as i32), "más que la superficie");
+        }
         // La pantalla apagada (Blanker): tampoco; al encenderse, sí.
         escena.cx.oscuro = true;
         pedir(&mut escena, &mut fondo, 102);
@@ -1806,6 +1824,30 @@ mod ventanas {
         assert_eq!(escena.teclado, Some((2, 7)));
         escena.adios(2);
         assert!(escena.del_sistema.is_empty());
+    }
+
+    /// Una pregunta del sistema en pantalla (una capa de `guardian` con el teclado en exclusiva) no lo pierde porque el
+    /// programa que pregunta abra su ventana después (WordCraft pide la red al arrancar). Al cerrarse la pregunta, el
+    /// teclado es de esa ventana.
+    #[test]
+    fn la_pregunta_del_sistema_no_pierde_el_teclado() {
+        use crate::tablas::zwlr_layer_surface_v1;
+        let mut escena = Escena::new(Mem::default(), 0);
+        let mut pantalla = vec![0u32; 200 * 150];
+        escena.componer(&mut pantalla, 200, 150, 200, 0, &mut |_, _, _| {});
+        let (mut guardian, mut a) = (Conexion::new(), Conexion::new());
+        escena.del_sistema.push(9);
+        capa_con_teclado(&mut escena, &mut guardian, 9, (40, 30), ARRIBA | IZQUIERDA, 0, [0; 4], 1);
+        assert_eq!(escena.teclado, Some((9, 31)));
+        escena.reloj_ms = 1_000 + crate::escena::SIN_ROBAR_MS;
+        abrir(&mut escena, &mut a, 1, 70);
+        assert_eq!(escena.teclado, Some((9, 31)), "la ventana nueva se llevó el teclado de la pregunta");
+        assert_eq!(escena.orden.last(), Some(&(1, 7)));
+        let mut e = Escritor::new();
+        e.empezar(32, zwlr_layer_surface_v1::req::DESTROY).fin();
+        e.empezar(31, wl_surface::req::DESTROY).fin();
+        mandar(&mut escena, &mut guardian, 9, &e);
+        assert_eq!(escena.teclado, Some((1, 7)));
     }
 
     /// U6, el cambio rápido de usuario: con la sesión de Ana (1000) detrás, su ventana no se pinta, no recibe teclas ni

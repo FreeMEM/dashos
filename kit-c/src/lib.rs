@@ -50,7 +50,8 @@ use core::ffi::{CStr, c_char};
 use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use dashos::println;
-use kit::controles::{Boton, Campo, Casilla, Ciclo, Hijo, Interfaz, Lista, Marca as MarcaGrupo, Texto};
+use kit::cajas::Recuadro;
+use kit::controles::{Boton, Campo, Casilla, Ciclo, Deslizador, Hijo, Interfaz, Lista, Marca as MarcaGrupo, Progreso, Segmentado, Texto};
 use kit::lienzo::{Lienzo, Rect};
 use kit::objetos::{Arbol, Atr, Clase, Cuando, Obj, Que, Valor, atr};
 use kit::menus::{Cosa as CosaMenu, Datos, Entrada as EntradaMenu, Marca, Menu, Sub};
@@ -179,9 +180,21 @@ struct MenuVentana {
     opciones: Vec<OpcionMenu>,
 }
 
+/// Qué es un grupo abierto.
+enum Grupo {
+    Fila,
+    Columna,
+    /// Con marco y título (`dash_ui_frame_begin`): su `cajas::Recuadro`.
+    Recuadro(Obj),
+    /// Páginas (`dash_ui_register_begin`), una por hijo: los botones segmentados que las eligen.
+    Paginas(Obj),
+    /// En dos columnas (`dash_ui_columns_begin`): una etiqueta que no pasó a su control va en su fila.
+    Columnas,
+}
+
 /// Un grupo abierto mientras se construye una ventana.
 struct Marco {
-    horizontal: bool,
+    grupo: Grupo,
     hijos: Vec<Hijo>,
     /// La última etiqueta, si es el último hijo: el control que venga detrás la toma.
     etiqueta: Option<(u32, Obj)>,
@@ -215,6 +228,8 @@ struct Ventana {
     listas: BTreeMap<Obj, Vec<String>>,
     /// Las etiquetas que pasaron a un control: su texto.
     etiquetas: BTreeMap<Obj, (String, Option<Obj>)>,
+    /// Los grupos de páginas: sus botones, la marca de cada página y la que se ve.
+    paginas: Vec<(Obj, Vec<Obj>, usize)>,
     /// Hay que volver a colocar (algo cambió de texto) y dibujar.
     recolocar: bool,
     dicha: bool,
@@ -455,6 +470,11 @@ impl Estado {
         }
     }
 
+    /// Si es un desplegable de `dash_ui_combo` (un ciclo con sus líneas aparte).
+    fn combo(&mut self, w: usize, o: Obj) -> bool {
+        self.clase(w, o) == "ciclo" && self.ventanas[w].listas.contains_key(&o)
+    }
+
     fn clase(&mut self, w: usize, o: Obj) -> &'static str {
         self.arbol(w).and_then(|a| a.objeto(o)).map_or("", |x| x.clase.nombre())
     }
@@ -635,7 +655,7 @@ impl Estado {
     fn rehacer_lista(&mut self, w: usize, o: Obj) {
         let Some(lineas) = self.ventanas.get(w).and_then(|v| v.listas.get(&o)) else { return };
         let n = lineas.len() as i64;
-        let texto = lineas.iter().map(|l| l.replace('|', "¦")).collect::<Vec<_>>().join("|");
+        let texto = lineas.iter().map(|l| sin_codigos(l).replace('|', "¦")).collect::<Vec<_>>().join("|");
         if let Some(a) = self.arbol(w) {
             a.poner(o, atr::OPCIONES, Valor::Texto(texto));
             let v = a.leer(o, atr::VALOR).map_or(-1, Valor::int);
@@ -725,6 +745,7 @@ impl Estado {
     /// eso es lo que se le dice al compositor que cambió (`damage`). Si no cambió nada, no se le manda nada.
     fn pintar(&mut self, w: usize, adjuntar: bool) {
         let v = &mut self.ventanas[w];
+        v.mirar_paginas();
         let (Some(i), Some(s)) = (v.interfaz.as_mut(), v.sup.as_mut()) else { return };
         if !s.configurada {
             return;
@@ -1290,7 +1311,16 @@ unsafe fn texto(p: *const c_char) -> String {
     String::from_utf8_lossy(unsafe { CStr::from_ptr(p) }.to_bytes()).into_owned()
 }
 
-/// Sin los códigos de MUI (ESC y una letra: "\33c", "\33b"...; "\33P[...]" e "\33I[...]" con su corchete).
+/// Los símbolos de Material que se pueden poner dentro de un texto, con "\33I[s:nombre]" ("\33I[c:nombre]", el de contorno,
+/// cuando están los dos).
+static SIMBOLOS: &[kit::iconos::Simbolo] = {
+    use kit::iconos::simbolo::*;
+    &[PLAY_ARROW_LLENO, PAUSE_LLENO, STOP_LLENO, SKIP_PREVIOUS_LLENO, SKIP_NEXT_LLENO, FAVORITE_LLENO, FAVORITE, ADD, MUSIC_NOTE, ALBUM, QUEUE_MUSIC,
+      SEARCH, CHECK, CLOSE, DELETE, EDIT, SETTINGS, INFO, HARD_DRIVE, ARROW_BACK, ARROW_FORWARD]
+};
+
+/// Sin los códigos de MUI (ESC y una letra: "\33c", "\33b"...; "\33P[...]" e "\33I[...]" con su corchete). "\33I[s:nombre]" deja
+/// el símbolo `nombre` de `SIMBOLOS` (nada, si no está).
 fn sin_codigos(t: &str) -> String {
     let mut out = String::new();
     let mut cs = t.chars().peekable();
@@ -1299,12 +1329,16 @@ fn sin_codigos(t: &str) -> String {
             out.push(c);
             continue;
         }
-        let Some(_) = cs.next() else { break };
+        let Some(orden) = cs.next() else { break };
         if cs.peek() == Some(&'[') {
-            for c in cs.by_ref() {
-                if c == ']' {
-                    break;
-                }
+            let dentro: String = cs.by_ref().take_while(|c| *c != ']').skip(1).collect();
+            if orden == 'I' {
+                let n = match dentro.split_once(':') {
+                    Some(("s", n)) => SIMBOLOS.iter().position(|s| s.nombre().0 == n),
+                    Some(("c", n)) => SIMBOLOS.iter().position(|s| s.nombre() == (n, false)),
+                    _ => None,
+                };
+                out.extend(n.and_then(|n| char::from_u32(kit::texto::SIMBOLO_0 + n as u32)));
             }
         }
     }
@@ -1362,6 +1396,7 @@ pub unsafe extern "C" fn dash_ui_app_begin(_titulo: *const c_char, _base: *const
     if !e.conectar() {
         return 0;
     }
+    kit::texto::usar_simbolos(&SIMBOLOS);
     e.cosa(Cosa::App)
 }
 
@@ -1388,13 +1423,14 @@ pub unsafe extern "C" fn dash_ui_window_begin(titulo: *const c_char, _id: i32) -
     e.ventanas.push(Ventana {
         titulo,
         arbol: Some(Arbol::new()),
-        pila: vec![Marco { horizontal: false, hijos: Vec::new(), etiqueta: None }],
+        pila: vec![Marco { grupo: Grupo::Columna, hijos: Vec::new(), etiqueta: None }],
         menus: Vec::new(),
         interfaz: None,
         sup: None,
         al_cerrar: None,
         listas: BTreeMap::new(),
         etiquetas: BTreeMap::new(),
+        paginas: Vec::new(),
         recolocar: false,
         dicha: false,
         siguiente_numero: 1,
@@ -1416,9 +1452,7 @@ pub extern "C" fn dash_ui_window_end() {
     let tema = e.tema;
     let v = &mut e.ventanas[w];
     while v.pila.len() > 1 {
-        let m = v.pila.pop().unwrap();
-        let g = if m.horizontal { Hijo::Fila(m.hijos) } else { Hijo::Columna(m.hijos) };
-        v.pila.last_mut().unwrap().hijos.push(g);
+        v.cerrar_grupo();
     }
     let hijos = v.pila.pop().map(|m| m.hijos).unwrap_or_default();
     let arbol = v.arbol.take().unwrap_or_default();
@@ -1460,8 +1494,76 @@ pub extern "C" fn dash_ui_window_close(win: i32) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn dash_ui_group_begin(horizontal: i32) -> i32 {
+impl Ventana {
+    /// Cierra el último grupo abierto y lo deja en el de fuera. Su primer hijo es su marca (`abrir_grupo`).
+    fn cerrar_grupo(&mut self) {
+        let Some(m) = self.pila.pop() else { return };
+        let mut hijos = m.hijos;
+        let g = match m.grupo {
+            Grupo::Fila => Hijo::Fila(hijos),
+            Grupo::Columna => Hijo::Columna(hijos),
+            Grupo::Recuadro(o) => {
+                let dentro = hijos.split_off(1);
+                hijos.push(Hijo::Recuadro(o, alloc::boxed::Box::new(Hijo::Columna(dentro))));
+                Hijo::Columna(hijos)
+            }
+            Grupo::Paginas(o) => {
+                let dentro = hijos.split_off(1);
+                hijos.push(Hijo::Obj(o));
+                let mut marcas = Vec::new();
+                for (k, h) in dentro.into_iter().enumerate() {
+                    let Some(a) = self.arbol.as_mut() else { break };
+                    let marca = a.crear(MarcaGrupo, &[(atr::OCULTO, Valor::Bool(k != 0))]);
+                    hijos.push(Hijo::Columna(vec![Hijo::Obj(marca), h]));
+                    marcas.push(marca);
+                }
+                self.paginas.push((o, marcas, 0));
+                Hijo::Columna(hijos)
+            }
+            Grupo::Columnas => {
+                let mut filas: Vec<Hijo> = Vec::new();
+                let mut suelta = false;
+                for h in hijos {
+                    let etiqueta = matches!(&h, Hijo::Obj(o) if self.etiquetas.contains_key(o));
+                    match filas.last_mut() {
+                        Some(Hijo::Fila(f)) if suelta => f.push(h),
+                        _ if etiqueta => filas.push(Hijo::Fila(vec![h])),
+                        _ => filas.push(h),
+                    }
+                    suelta = etiqueta && !suelta;
+                }
+                Hijo::Columna(filas)
+            }
+        };
+        if let Some(fuera) = self.pila.last_mut() {
+            fuera.hijos.push(g);
+        }
+    }
+
+    /// Enseña la página elegida de cada grupo de páginas, si cambió (un clic, una tecla o el programa).
+    fn mirar_paginas(&mut self) {
+        let arbol = match self.interfaz.as_mut() {
+            Some(i) => &mut i.arbol,
+            None => match self.arbol.as_mut() {
+                Some(a) => a,
+                None => return,
+            },
+        };
+        for (o, marcas, vista) in &mut self.paginas {
+            let quiere = arbol.leer(*o, atr::VALOR).map_or(0, Valor::int).max(0) as usize;
+            if quiere == *vista || quiere >= marcas.len() {
+                continue;
+            }
+            arbol.poner(marcas[*vista], atr::OCULTO, Valor::Bool(true));
+            arbol.poner(marcas[quiere], atr::OCULTO, Valor::Bool(false));
+            *vista = quiere;
+            self.recolocar = true;
+        }
+    }
+}
+
+/// Abre un grupo en el que se está construyendo. Da su número: el de su marca, para ocultarlo entero.
+fn abrir_grupo(grupo: Grupo) -> i32 {
     let e = est();
     let Some(w) = e.construyendo else { return 0 };
     if let Some(m) = e.ventanas[w].pila.last_mut() {
@@ -1469,8 +1571,53 @@ pub extern "C" fn dash_ui_group_begin(horizontal: i32) -> i32 {
     }
     // (su primer hijo, una marca sin sitio: el número del grupo, para ocultarlo entero)
     let Some(marca) = e.ventanas[w].arbol.as_mut().map(|a| a.crear(MarcaGrupo, &[])) else { return 0 };
-    e.ventanas[w].pila.push(Marco { horizontal: horizontal != 0, hijos: vec![Hijo::Obj(marca)], etiqueta: None });
+    e.ventanas[w].pila.push(Marco { grupo, hijos: vec![Hijo::Obj(marca)], etiqueta: None });
     e.cosa(Cosa::Obj(w, marca))
+}
+
+/// Un objeto de la ventana que se construye, sin ponerlo en ningún grupo.
+fn suelto(clase: impl Clase + 'static, attrs: &[(Atr, Valor)]) -> Option<(usize, Obj)> {
+    let e = est();
+    let w = e.construyendo?;
+    let o = e.ventanas[w].arbol.as_mut()?.crear(clase, attrs);
+    Some((w, o))
+}
+
+/// "Una|_Dos|Tres": las opciones, sin códigos ni teclas.
+unsafe fn opciones(t: *const c_char) -> Valor {
+    let t = unsafe { texto(t) };
+    Valor::Texto(t.split('|').map(|o| sin_tecla(&sin_codigos(o))).collect::<Vec<_>>().join("|"))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_group_begin(horizontal: i32) -> i32 {
+    abrir_grupo(if horizontal != 0 { Grupo::Fila } else { Grupo::Columna })
+}
+
+/// Un grupo en columna con un marco alrededor y su título (`""`, sin título). Se cierra con `dash_ui_group_end`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dash_ui_frame_begin(titulo: *const c_char) -> i32 {
+    let t = sin_codigos(&unsafe { texto(titulo) });
+    let Some((_, o)) = suelto(Recuadro, &[(atr::TEXTO, Valor::Texto(t))]) else { return 0 };
+    abrir_grupo(Grupo::Recuadro(o))
+}
+
+/// Un grupo de páginas ("Una|Dos|Tres"), cada hijo una: arriba, los botones segmentados que eligen cuál se ve. Da el
+/// número de los botones: su valor es la página, y `dash_ui_on(h, 1, id)` avisa al cambiar. Se cierra con
+/// `dash_ui_group_end`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dash_ui_register_begin(titulos: *const c_char) -> i32 {
+    let o = unsafe { opciones(titulos) };
+    let Some((w, o)) = suelto(Segmentado, &[(atr::OPCIONES, o), (atr::VALOR, Valor::Int(0))]) else { return 0 };
+    abrir_grupo(Grupo::Paginas(o));
+    est().cosa(Cosa::Obj(w, o))
+}
+
+/// Un grupo de etiquetas y controles en dos columnas: la etiqueta que no pueda ir en su control, delante de él. Se cierra
+/// con `dash_ui_group_end`.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_columns_begin(_columnas: i32) -> i32 {
+    abrir_grupo(Grupo::Columnas)
 }
 
 #[unsafe(no_mangle)]
@@ -1478,12 +1625,16 @@ pub extern "C" fn dash_ui_group_end() {
     let e = est();
     let Some(w) = e.construyendo else { return };
     let v = &mut e.ventanas[w];
-    if v.pila.len() < 2 {
-        return;
+    if v.pila.len() >= 2 {
+        v.cerrar_grupo();
     }
-    let m = v.pila.pop().unwrap();
-    let g = if m.horizontal { Hijo::Fila(m.hijos) } else { Hijo::Columna(m.hijos) };
-    v.pila.last_mut().unwrap().hijos.push(g);
+}
+
+/// Un deslizador de `min` a `max`. Su valor, con `dash_ui_get_value`; `dash_ui_on(h, 1, id)` avisa mientras se mueve.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_slider(min: i32, max: i32, valor: i32) -> i32 {
+    let (min, max) = (min as i64, max.max(min) as i64);
+    est().control(Deslizador, &[(atr::MINIMO, Valor::Int(min)), (atr::MAXIMO, Valor::Int(max)), (atr::VALOR, Valor::Int((valor as i64).clamp(min, max)))])
 }
 
 #[unsafe(no_mangle)]
@@ -1544,9 +1695,31 @@ pub extern "C" fn dash_ui_checkbox(marcada: i32) -> i32 {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dash_ui_cycle(opciones: *const c_char) -> i32 {
-    let t = unsafe { texto(opciones) };
-    let t: Vec<String> = t.split('|').map(|o| sin_tecla(&sin_codigos(o))).collect();
-    est().control(Ciclo, &[(atr::OPCIONES, Valor::Texto(t.join("|"))), (atr::VALOR, Valor::Int(0))])
+    let o = unsafe { self::opciones(opciones) };
+    est().control(Ciclo, &[(atr::OPCIONES, o), (atr::VALOR, Valor::Int(0))])
+}
+
+/// Un desplegable cuyas opciones se cambian como las líneas de una lista (`dash_ui_list_*`) y que se lee y se pone por su
+/// texto (`dash_ui_get_text`, `dash_ui_set_text`). Elegir una avisa por `dash_ui_on(h, 0, id)` y por `(h, 1, id)`; ponerla
+/// desde el programa, no.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dash_ui_combo(t: *const c_char, opciones: *const c_char) -> i32 {
+    let lineas = unsafe { texto(opciones) };
+    let lineas: Vec<String> = lineas.split('|').filter(|l| !l.is_empty()).map(|l| l.to_string()).collect();
+    let e = est();
+    let h = e.control(Ciclo, &[(atr::OPCIONES, Valor::Texto(String::new())), (atr::VALOR, Valor::Int(0))]);
+    if let Some(Cosa::Obj(w, o)) = e.de(h) {
+        e.ventanas[w].listas.insert(o, lineas);
+        e.rehacer_lista(w, o);
+        unsafe { dash_ui_set_text(h, t) };
+    }
+    h
+}
+
+/// Una barra que se va llenando, de 0 a `max`: su valor, con `dash_ui_set_value`; su texto, encima.
+#[unsafe(no_mangle)]
+pub extern "C" fn dash_ui_gauge(max: i32) -> i32 {
+    est().control(Progreso, &[(atr::MAXIMO, Valor::Int(max.max(1) as i64)), (atr::VALOR, Valor::Int(0))])
 }
 
 /// Una zona de dibujo de al menos `ancho` × `alto` (crece con la ventana). El programa pinta en sus píxeles
@@ -1858,6 +2031,7 @@ pub extern "C" fn dash_ui_on(obj: i32, clase: i32, id: i32) {
     let Some((w, o)) = e.objeto(obj) else { return };
     let nombre = e.clase(w, o);
     let (a, cuando) = match (clase, nombre) {
+        (0, "ciclo") => (atr::VALOR, Cuando::Siempre),
         (0, _) => (atr::CLIC, Cuando::Igual(Valor::Bool(true))),
         (1, "campo") => (atr::TEXTO, Cuando::Siempre),
         (1, _) => (atr::VALOR, Cuando::Siempre),
@@ -1884,6 +2058,10 @@ pub extern "C" fn dash_ui_get_text(obj: i32) -> *const c_char {
             _ => String::new(),
         },
         _ => match e.objeto(obj) {
+            Some((w, o)) if e.combo(w, o) => {
+                let k = e.arbol(w).and_then(|a| a.leer(o, atr::VALOR)).map_or(-1, Valor::int);
+                e.ventanas[w].listas[&o].get(k.max(0) as usize).cloned().unwrap_or_default()
+            }
             Some((w, o)) => e.arbol(w).and_then(|a| a.leer(o, atr::TEXTO)).map(Valor::texto).unwrap_or_default(),
             None => String::new(),
         },
@@ -1931,6 +2109,16 @@ pub unsafe extern "C" fn dash_ui_set_text(obj: i32, t: *const c_char) {
         }
         _ => {
             let Some((w, o)) = e.objeto(obj) else { return };
+            if e.combo(w, o) {
+                if let Some(k) = e.ventanas[w].listas[&o].iter().position(|l| *l == t) {
+                    let antes = cola().len();
+                    if let Some(a) = e.arbol(w) {
+                        a.poner(o, atr::VALOR, Valor::Int(k as i64));
+                    }
+                    cola().truncate(antes);
+                }
+                return;
+            }
             let t = match e.clase(w, o) {
                 "campo" => t,
                 "botón" | "menú" => sin_tecla(&sin_codigos(&t)),
@@ -2256,6 +2444,7 @@ pub unsafe extern "C" fn dash_ui_request(win: i32, titulo: *const c_char, t: *co
         al_cerrar: None,
         listas: BTreeMap::new(),
         etiquetas: BTreeMap::new(),
+        paginas: Vec::new(),
         recolocar: false,
         dicha: false,
         siguiente_numero: 1,

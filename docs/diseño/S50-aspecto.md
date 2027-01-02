@@ -26,14 +26,14 @@ pone a mano, no se calcula de una semilla (como el monocromo).
 
 | | Zafiro | Terminal |
 |---|---|---|
-| Inspiración | AmigaOS 4 y MorphOS | la web freemem.space |
+| Inspiración | AmigaOS 4 | la web freemem.space |
 | Paleta | gris acero y azul; naranja de secundario | casi negro `#0b0b0b`, tinta `#e2e2e2`, verde `#9bff7f`, amarillo `#ffe372` |
 | Modo de serie | claro (también oscuro) | oscuro (también claro, "papel") |
 | Fondo | `zafiro.png`: azul profundo con cintas de luz | `terminal.png`: negro, rejilla de puntos, barrido y brillo verde |
-| Esquinas | 8, como ahora | 2 a 4, casi rectas |
+| Esquinas | 4 como mucho | 2, casi rectas |
 | Letra | sans de siempre | mono en títulos, barra y etiquetas (Fira/Cascadia en la web) |
-| Barras de título | con degradado (lo de AmigaOS 4) | planas, con línea fina de borde |
-| Barra y dock | translúcidos, con brillo | opacos, borde de 1 px, pastillas cuadradas |
+| Barras de título | con brillo, un corte entre botones y borde abajo | planas, con línea fina de borde |
+| Barra y dock | opacos y en relieve; el dock, con una casilla y un nombre por programa | opacos, borde de 1 px, pastillas cuadradas |
 
 Fase 1 (hecha): las dos paletas en el kit (`kit::tema::ZAFIRO`, `TERMINAL`, con su prueba de contraste WCAG AA), en
 Ajustes > Apariencia y en el fichero de texto (`acento = zafiro` o `terminal`), y los dos fondos en `SYS:Fondos`.
@@ -43,6 +43,52 @@ Fase 1b (hecha): el estilo del tema (`kit::tema::estilo`). Con Terminal, todas l
 
 Fase 1c (hecha): con Terminal, todo el texto del kit va en Roboto Mono (cada letra lleva también la mono y elige al
 dibujar, así el cambio de tema se ve sin reabrir nada). Cuesta 125 KB más en cada programa del kit (Roboto Mono entera; pendiente recortarla como la Roboto).
+
+Fase 1d (hecha, 2027-01-01): la piel de Zafiro. El usuario pidió "un tema AOS4 y otro MOS para que los usuarios amantes
+de Amiga sientan el Look and feel". Zafiro deja de ser Material con otros colores y pasa a tener relieve:
+
+- **La piel** (`kit::piel`) es una tabla de colores y degradados que va en `Tema::piel`, y las pocas formas que salen de
+  ella: botón en relieve, hueco hundido, grupo con su raya, lo elegido, menú, barra de título. Un tema sin piel se pinta
+  como siempre. Un tema nuevo con relieves es otra tabla: no se toca ningún control.
+- **Quién la mira**: los controles del kit (también los de `kit-c`), los marcos de las ventanas (`wayland::decoracion`), la
+  barra, el dock, el explorador, los paneles del escritorio, el menú de programas, el panel rápido, los avisos, el reloj,
+  el monitor pequeño y las preguntas de permisos. Los que pintan a mano usan `Tema::suelta`, `tarjeta`, `placa`, `fila` y
+  `tintas_de_fila`, que sin piel dan el rectángulo redondeado de siempre.
+- **Los iconos** (`kit::iconos::objetos`): cajones, hojas, discos y aplicaciones por piezas con degradado y raya. Todo es
+  dibujo propio. Quien elige los estilos B o C de iconos, los sigue teniendo.
+- **La forma de la barra y del dock** la manda el tema (`del_tema`), sin tocar lo que cada uno tiene configurado: al volver
+  a un tema liso, todo está como estaba.
+- **Las cajas** (S26): los programas Amiga reciben los relieves con los demás colores (`Tokens::relieve`), y los de Linux,
+  unas reglas de CSS de más en su tema de GTK.
+- **Ajustes > Apariencia** empieza por el tema, en tarjetas con su muestra: Claro, Oscuro, Zafiro, Ámbar, Ocho colores y
+  Terminal. Los acentos sueltos quedan debajo.
+
+Fase 1e (2027-01-01): Ámbar, al estilo de MorphOS, con la misma pieza. Plata y pizarra, azul petróleo para lo elegido y
+ámbar para la raya del título activo, lo hecho de una barra y lo elegido de un menú. La piel gana lo que lo distingue de
+Zafiro:
+
+- `suave`: el título en medio, los botones de la ventana redondos, un interruptor en vez de una casilla al final de una
+  fila, y el dock redondo, sin asa ni rayas entre casillas.
+- `radio_hueco`, `cebra` y `fondo_grupo`: huecos redondeados, listas a rayas y grupos con fondo.
+- `de_barra`: la barra de la pantalla, el dock y los menús, con otra piel y otros colores: en Ámbar, siempre en oscuro. Quien los pinta
+  pide `Tema::de_barra`; en los demás temas es el mismo tema. Quien no lo pida pinta con los colores claros: nunca queda
+  letra oscura sobre un menú oscuro.
+- Su fondo, `ambar.png`: la última luz detrás de unas lomas, sin sol. Sus iconos, `kit::iconos::objetos_ambar`.
+
+Fase 1f (2027-01-01): Ocho colores (`eight-colors`), al estilo de los escritorios Amiga de ocho colores de los noventa, que
+pidió el usuario ("me gustaría ver alguno del modo magicwb"). Cuatro grises, negro, blanco, azul, marrón y rosa. Lo suyo:
+
+- `bisel`: nada de degradados ni de esquinas redondas (el tope de radio es 0, también para los círculos). El volumen lo dan
+  una línea clara arriba y a la izquierda y otra oscura abajo y a la derecha; hundido, al revés. Los botones del título y
+  la marca de una casilla son dibujos de puntos.
+- `puntos` (`kit::iconos::puntos`): iconos de puntos con los ocho colores. Se amplían por un número entero, para que salgan
+  nítidos, y cada uno puede traer dos tamaños. Encima llevan la marca de su símbolo, de 9 x 9; si no hay marca, el símbolo
+  de siempre. Los dibujos, en `kit::iconos::objetos_ocho`.
+- En el explorador, cada icono va en su marco (`marco_icono`) sobre un fondo con grano (`grano`).
+- `de_barra`: los menús y la barra, blancos con lo elegido en negro; de noche, al revés.
+- Dos fondos, `ocho-colores.png` y `ocho-colores-noche.png`: cada modo, el suyo.
+
+Los nombres de cara al público no llevan marcas de otros.
 
 Fase 2: que elegir un tema ponga también su fondo (ver "El fichero del tema").
 
@@ -79,7 +125,7 @@ Lanzador, Avisos, OSD, Bloqueo, Composición). Solo lo del aspecto. "Hay" es que
 | Borde de paneles y diálogos, y su color | Por hacer |
 | Esquinas: estilo y radio | Por hacer: `RADIO_VENTANA` y `RADIO_DIALOGO` salen del tema |
 | Anillo de foco: grosor y color | Por hacer |
-| Barras de título de las ventanas flotantes | Por hacer: plana, con degradado (Zafiro) o con borde (Terminal) |
+| Barras de título de las ventanas flotantes | Hay: la de la piel (Zafiro) o la plana. Por hacer: con borde (Terminal) |
 | Saturación de los contenedores | Por hacer |
 
 ### Letra y movimiento
@@ -193,7 +239,7 @@ tema" escribe lo que hay en un fichero nuevo; así se comparte y lo puede repart
 
 1. Paletas de Zafiro y Terminal, y sus fondos (hecho).
 2. El fichero del tema: elegir un tema pone paleta y fondo.
-3. Esquinas y bordes con el tema (kit y compositor), y títulos planos o con degradado.
+3. Esquinas y bordes con el tema (kit y compositor), y títulos planos o con relieve (hecho: fases 1b y 1d).
 4. La letra mono en Terminal (kit: barra, títulos, etiquetas).
 5. Que el tema ponga también los ajustes de barra y dock (Terminal: opacos, borde fino, esquinas rectas).
 6. Horario claro/oscuro y contraste.

@@ -99,6 +99,25 @@ int main(int argc, char **argv) {
     mira("un camino absoluto", snprintf(linea, sizeof linea, "%s/PruebaPosix/nota.txt", cwd) > 0 && stat(linea, &st) == 0);
     mira("open de lo que no está da ENOENT", open("no-esta", O_RDONLY) == -1 && errno == ENOENT);
 
+    /* R7 (docs/RUST_STD_LOOP.md): el número de un fichero es el mismo por su camino y abierto, y no cambia al renombrar. */
+    struct stat por_nombre, abierto, cajon;
+    int fn = open("nota.txt", O_RDONLY);
+    mira("st_dev y st_ino, iguales por el camino y abierto", fn >= 0 && stat("nota.txt", &por_nombre) == 0 && fstat(fn, &abierto) == 0
+        && por_nombre.st_ino == abierto.st_ino && por_nombre.st_dev == abierto.st_dev && stat(".", &cajon) == 0
+        && cajon.st_dev == abierto.st_dev && cajon.st_ino != abierto.st_ino);
+    mira("st_ino no cambia al renombrar", rename("nota.txt", "tercera.txt") == 0 && stat("tercera.txt", &st) == 0 && fstat(fn, &abierto) == 0
+        && st.st_ino == por_nombre.st_ino && abierto.st_ino == por_nombre.st_ino && rename("tercera.txt", "nota.txt") == 0);
+    if (fn >= 0)
+        close(fn);
+
+    /* La fecha de un fichero abierto es la de ahora, no la de cuando se abrió. */
+    fn = open("nota.txt", O_WRONLY | O_APPEND);
+    sleep(2);
+    mira("fstat da la fecha de lo último escrito", fn >= 0 && fstat(fn, &abierto) == 0 && write(fn, "x", 1) == 1 && fstat(fn, &st) == 0
+        && stat("nota.txt", &por_nombre) == 0 && st.st_mtime > abierto.st_mtime && st.st_mtime == por_nombre.st_mtime);
+    if (fn >= 0)
+        close(fn);
+
     mira("rename", rename("nota.txt", "otra.txt") == 0 && stat("nota.txt", &st) == -1 && stat("otra.txt", &st) == 0);
     mira("readdir", tiene(".", "otra.txt") && !tiene(".", "nota.txt"));
     mira("readdir de la raíz (los volúmenes)", tiene("/", "SYS"));

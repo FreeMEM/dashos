@@ -150,7 +150,7 @@ use kit::iconos::{simbolo, Simbolos};
 use kit::lienzo::{Color, Lienzo, Rect};
 use lanzador_lista::{Entrada, Lista, MAX_PROGRAMAS, Mundo, Seccion};
 use kit::teclado::{Tecla, Teclado};
-use kit::tema::{con_opacidad, Tema};
+use kit::tema::Tema;
 use kit::texto::Fuente;
 use ventana_cliente::*;
 use wayland::tablas::{
@@ -268,6 +268,8 @@ const PLAZO_ARCHIVOS_US: u64 = 1_000_000;
 struct Barra {
     tema: Tema,
     cfg: Config,
+    /// S50: la configuración como está en el fichero (`cfg` es ella con la forma que pide el tema).
+    leida: Config,
     d: Datos,
     /// S10: los menús del programa activo, si van en la barra.
     mb: barra_menus::MenusBarra,
@@ -547,6 +549,8 @@ struct Lanzador {
     /// La memoria de su búfer, mientras está abierto.
     hoja: Option<Lamina>,
     simbolos: Simbolos,
+    /// S50: la colección de iconos, para los de un tema de relieves (se lee la primera vez que hace falta).
+    objetos: core::cell::RefCell<Option<kit::iconos::coleccion::Iconos>>,
     /// S51: si se ve por secciones (lo dice `menu` de la configuración al abrirlo), las que hay y cuál tiene el ratón.
     por_secciones: bool,
     secciones: Vec<(Seccion, usize)>,
@@ -565,6 +569,22 @@ impl Lanzador {
     /// La fila `k` de las que se ven, en la vista que toca.
     fn fila(&self, k: usize) -> Rect {
         if self.por_secciones { Rect::new(ANCHO_SECC + 8, Y_K + k as i32 * ALTO_FILA_K, ANCHO_K - ANCHO_SECC - 16, ALTO_FILA_K) } else { fila(k) }
+    }
+
+    /// El icono de un programa en `r`: el suyo, si lo trae; si no, con un tema de relieves, el objeto de su tipo de
+    /// aplicación, y sin él su inicial (`letra`: su tamaño y dónde va su base).
+    fn icono(&self, l: &mut Lienzo, r: Rect, e: &Entrada, t: &Tema, iconos: &Iconos, medio: &mut Fuente, letra: (i32, u32, i32)) {
+        if let Some(Some(img)) = iconos.get(&clave_icono(e)) {
+            iconos_cajas::dibujo::pintar(l, r.x, r.y, r.w, img);
+        } else if t.piel.is_some() {
+            let nombre = if e.mundo == Mundo::Archivos { "gestor-ficheros" } else { kit::iconos::coleccion::de_programa(&e.clave) };
+            self.objetos.borrow_mut().get_or_insert_with(Default::default).pintar_nombre(l, r.x, r.y, r.w, nombre, t);
+        } else {
+            let (radio, tam, base) = letra;
+            l.redondeado(r, radio, t.contenedor_primario);
+            let inicial: String = textos_entrada(e).0.chars().find(|c| !c.is_control()).map(|c| c.to_uppercase().collect()).unwrap_or_default();
+            centrado(medio, l, r, r.y + base, &inicial, tam, t.sobre_contenedor_primario);
+        }
     }
 
     /// La sección `k` de la columna de la izquierda.
@@ -667,8 +687,14 @@ fn pintar_kickoff(px: &mut [u32], la: &Lanzador, t: &Tema, iconos: &Iconos, fuen
     px.fill(0);
     let lista = &la.lista;
     let mut l = Lienzo::new(px, ANCHO_K, ALTO_K, ANCHO_K as usize);
-    l.redondeado(Rect::new(0, 0, ANCHO_K, ALTO_K), 16, t.contenedor());
-    l.redondeado(BUSCADOR_K, BUSCADOR_K.h / 2, t.contenedor_alto());
+    t.suelta(&mut l, Rect::new(0, 0, ANCHO_K, ALTO_K), 16, t.contenedor(), None);
+    buscador(&mut l, t, BUSCADOR_K, ANCHO_K);
+    if let Some(p) = t.piel {
+        // S50: las secciones y los programas, cada uno en su hueco.
+        let alto = ALTO_K - Y_K - PIE_K - 7;
+        p.hueco(&mut l, Rect::new(8, Y_K - 1, ANCHO_SECC - 8, alto));
+        p.hueco(&mut l, Rect::new(ANCHO_SECC + 8, Y_K - 1, ANCHO_K - ANCHO_SECC - 16, alto));
+    }
     la.simbolos.pintar(&mut l, BUSCADOR_K.x + 12, BUSCADOR_K.y + 12, 24, simbolo::SEARCH, t.sobre_variante_superficie);
     let x = BUSCADOR_K.x + 48;
     let base = BUSCADOR_K.y + 30;
@@ -686,50 +712,41 @@ fn pintar_kickoff(px: &mut [u32], la: &Lanzador, t: &Tema, iconos: &Iconos, fuen
     for (k, (s, n)) in la.secciones.iter().enumerate() {
         let r = Lanzador::seccion(k);
         let marcada = vista == Some(*s);
-        if marcada {
-            l.redondeado(r, r.h / 2, t.contenedor_secundario());
-        } else if la.seccion_encima == Some(k) {
-            l.redondeado(r, r.h / 2, con_opacidad(t.sobre_superficie, 20));
-        }
-        let tinta = if marcada { t.sobre_contenedor_secundario() } else { t.sobre_superficie };
+        t.fila(&mut l, en_hueco(t, r), r.h / 2, marcada, la.seccion_encima == Some(k), 20);
+        let (tinta, tinta_cuenta) = t.tintas_de_fila(marcada);
         let nombre = que_quepa(medio, nombre_seccion(*s), 14, r.w - 64);
         medio.dibujar(&mut l, r.x + 16, r.y + 26, &nombre, 14, tinta);
         let cuenta = alloc::format!("{}", n);
         let w = fuente.medir(&cuenta, 12).ancho;
-        fuente.dibujar(&mut l, r.x + r.w - 16 - w, r.y + 25, &cuenta, 12, t.sobre_variante_superficie);
+        fuente.dibujar(&mut l, r.x + r.w - 16 - w, r.y + 25, &cuenta, 12, tinta_cuenta);
     }
-    l.rellenar(Rect::new(ANCHO_SECC, Y_K, 1, ALTO_K - Y_K - PIE_K - 8), t.variante_contorno);
+    if t.piel.is_none() {
+        l.rellenar(Rect::new(ANCHO_SECC, Y_K, 1, ALTO_K - Y_K - PIE_K - 8), t.variante_contorno);
+    }
     for k in 0..lista.filas {
         let Some(v) = lista.en_fila(k) else { break };
         let r = la.fila(k);
         let elegido = v == lista.elegido;
-        if elegido {
-            l.redondeado(r, 12, t.contenedor_secundario());
-        } else if la.encima == Some(v) {
-            l.redondeado(r, 12, con_opacidad(t.sobre_superficie, 20));
-        }
+        t.fila(&mut l, en_hueco(t, r), 12, elegido, la.encima == Some(v), 20);
+        let (tinta, tinta_de) = t.tintas_de_fila(elegido);
         let entrada = &lista.programas[lista.vistos[v]];
         let icono = Rect::new(r.x + 10, r.y + 10, 32, 32);
-        if let Some(Some(img)) = iconos.get(&clave_icono(entrada)) {
-            iconos_cajas::dibujo::pintar(&mut l, icono.x, icono.y, icono.w, img);
-        } else {
-            l.redondeado(icono, 10, t.contenedor_primario);
-            let inicial: String = entrada.nombre.chars().find(|c| !c.is_control()).map(|c| c.to_uppercase().collect()).unwrap_or_default();
-            centrado(medio, &mut l, icono, icono.y + 22, &inicial, 15, t.sobre_contenedor_primario);
-        }
+        la.icono(&mut l, icono, entrada, t, iconos, medio, (10, 15, 22));
         let ancho = r.w - 60 - 12;
         let (nombre_e, de_e) = textos_entrada(entrada);
         let visto = que_quepa(medio, &nombre_e, 14, ancho);
-        medio.dibujar(&mut l, r.x + 54, r.y + 23, &visto, 14, if elegido { t.sobre_contenedor_secundario() } else { t.sobre_superficie });
+        medio.dibujar(&mut l, r.x + 54, r.y + 23, &visto, 14, tinta);
         let de = que_quepa(fuente, &de_e, 12, ancho);
-        fuente.dibujar(&mut l, r.x + 54, r.y + 41, &de, 12, t.sobre_variante_superficie);
+        fuente.dibujar(&mut l, r.x + 54, r.y + 41, &de, 12, tinta_de);
     }
     if lista.vistos.is_empty() {
         let texto = if la.fallo.is_some() { tr(18, "Programs cannot be read") } else if lista.busca.is_empty() { tr(19, "Nothing in this section") } else { tr(20, "No program has that name") };
         centrado(fuente, &mut l, Rect::new(ANCHO_SECC, Y_K, ANCHO_K - ANCHO_SECC, ALTO_FILA_K), Y_K + 30, texto, 14, t.sobre_variante_superficie);
     }
     let y = ALTO_K - PIE_K;
-    l.rellenar(Rect::new(16, y, ANCHO_K - 32, 1), t.variante_contorno);
+    if t.piel.is_none() {
+        l.rellenar(Rect::new(16, y, ANCHO_K - 32, 1), t.variante_contorno);
+    }
     // El pie, como el de KDE (S51; pruebas de uso, vuelta 23: no estaba): quién está delante, cuántos programas se ven,
     // y a la derecha bloquear, cerrar sesión, reiniciar y apagar.
     let cuenta = match lista.vistos.iter().filter(|&&i| lista.programas[i].mundo != Mundo::Archivos).count() {
@@ -749,7 +766,7 @@ fn pintar_kickoff(px: &mut [u32], la: &Lanzador, t: &Tema, iconos: &Iconos, fuen
     for (k, &(modo, s)) in ENERGIA_K.iter().enumerate() {
         let r = Lanzador::boton_pie(k);
         let encima = la.pie_encima == Some(k);
-        l.redondeado(r, r.h / 2, if encima { t.contenedor_alto() } else { t.contenedor() });
+        t.placa(&mut l, r, r.h / 2, (if encima { t.contenedor_alto() } else { t.contenedor() }, 0), false, encima);
         let tinta = if modo == Some(dashos::protocolo::sesiones::MODO_APAGAR) { t.error } else { t.sobre_variante_superficie };
         la.simbolos.pintar(&mut l, r.x + 8, r.y + 8, 20, s, tinta);
     }
@@ -813,6 +830,17 @@ fn fila(k: usize) -> Rect {
 }
 
 
+/// El campo de buscar de los dos menús (`r`), en una ventana de `ancho`: con piel, un hueco tan ancho como las listas.
+fn buscador(l: &mut Lienzo, t: &Tema, r: Rect, ancho: i32) {
+    let r = if t.piel.is_some() { Rect::new(8, r.y, ancho - 16, r.h) } else { r };
+    t.tarjeta(l, r, [r.h / 2; 4], t.contenedor_alto());
+}
+
+/// S50: la fila `r` de una lista, dentro del borde de su hueco si el tema lo tiene.
+fn en_hueco(t: &Tema, r: Rect) -> Rect {
+    if t.piel.is_some() { Rect::new(r.x + 1, r.y, r.w - 2, r.h) } else { r }
+}
+
 fn centrado(f: &mut Fuente, l: &mut Lienzo, r: Rect, base: i32, texto: &str, tam: u32, color: Color) {
     let ancho = f.medir(texto, tam).ancho;
     f.dibujar(l, r.x + (r.w - ancho) / 2, base, texto, tam, color);
@@ -837,8 +865,11 @@ fn pintar_lanzador(px: &mut [u32], la: &Lanzador, t: &Tema, iconos: &Iconos, fue
     let alto = la.alto;
     let lista = &la.lista;
     let mut l = Lienzo::new(px, ANCHO_L, alto, ANCHO_L as usize);
-    l.redondeado(Rect::new(0, 0, ANCHO_L, alto), 28, t.contenedor());
-    l.redondeado(BUSCADOR, BUSCADOR.h / 2, t.contenedor_alto());
+    t.suelta(&mut l, Rect::new(0, 0, ANCHO_L, alto), 28, t.contenedor(), None);
+    buscador(&mut l, t, BUSCADOR, ANCHO_L);
+    if let Some(p) = t.piel {
+        p.hueco(&mut l, Rect::new(8, Y_FILAS - 1, ANCHO_L - 16, alto - Y_FILAS - PIE_L - 6));
+    }
     la.simbolos.pintar(&mut l, BUSCADOR.x + 12, BUSCADOR.y + 16, 24, simbolo::SEARCH, t.sobre_variante_superficie);
     let x = BUSCADOR.x + 52;
     let base = BUSCADOR.y + 34;
@@ -855,35 +886,27 @@ fn pintar_lanzador(px: &mut [u32], la: &Lanzador, t: &Tema, iconos: &Iconos, fue
         let Some(v) = lista.en_fila(k) else { break };
         let r = fila(k);
         let elegido = v == lista.elegido;
-        if elegido {
-            l.redondeado(r, 16, t.contenedor_secundario());
-        } else if la.encima == Some(v) {
-            l.redondeado(r, 16, con_opacidad(t.sobre_superficie, 20));
-        }
+        t.fila(&mut l, en_hueco(t, r), 16, elegido, la.encima == Some(v), 20);
+        // (Sin piel, lo de la fila elegida va como lo demás: se distingue por su fondo.)
+        let (tinta, tinta_de) = t.tintas_de_fila(elegido && t.piel.is_some());
         let entrada = &lista.programas[lista.vistos[v]];
         let (nombre_e, de_e) = textos_entrada(entrada);
         let nombre = &nombre_e;
         let icono = Rect::new(r.x + 12, r.y + 8, 40, 40);
-        if let Some(Some(img)) = iconos.get(&clave_icono(entrada)) {
-            iconos_cajas::dibujo::pintar(&mut l, icono.x, icono.y, icono.w, img);
-        } else {
-            l.redondeado(icono, 12, t.contenedor_primario);
-            let inicial: String = nombre.chars().find(|c| !c.is_control()).map(|c| c.to_uppercase().collect()).unwrap_or_default();
-            centrado(medio, &mut l, icono, icono.y + 27, &inicial, 18, t.sobre_contenedor_primario);
-        }
+        la.icono(&mut l, icono, entrada, t, iconos, medio, (12, 18, 27));
         let ancho = r.w - 68 - if elegido { 80 } else { 16 };
         // Los de las cajas, sin etiqueta de su caja (lo pidió el usuario el 2026-12-04): solo el nombre.
         let visto = que_quepa(medio, nombre, 16, ancho);
-        medio.dibujar(&mut l, r.x + 68, r.y + 25, &visto, 16, t.sobre_superficie);
+        medio.dibujar(&mut l, r.x + 68, r.y + 25, &visto, 16, tinta);
         let de = que_quepa(fuente, &de_e, 12, ancho);
-        fuente.dibujar(&mut l, r.x + 68, r.y + 44, &de, 12, t.sobre_variante_superficie);
+        fuente.dibujar(&mut l, r.x + 68, r.y + 44, &de, 12, tinta_de);
         if elegido {
             // "Enter" ("Intro") en una etiqueta con contorno.
             let intro = tr(25, "Enter");
             let w = medio.medir(intro, 12).ancho + 16;
             let e = Rect::new(r.x + r.w - 16 - w, r.y + (r.h - 24) / 2, w, 24);
-            l.borde(e, 8, 1, t.contorno);
-            centrado(medio, &mut l, e, e.y + 16, intro, 12, t.sobre_variante_superficie);
+            l.borde(e, 8, 1, if t.piel.is_some() { tinta_de } else { t.contorno });
+            centrado(medio, &mut l, e, e.y + 16, intro, 12, tinta_de);
         }
     }
     if lista.vistos.is_empty() {
@@ -896,7 +919,9 @@ fn pintar_lanzador(px: &mut [u32], la: &Lanzador, t: &Tema, iconos: &Iconos, fue
     }
     // El pie: una línea fina y las teclas, y cuántos casan.
     let y = alto - PIE_L;
-    l.rellenar(Rect::new(24, y, ANCHO_L - 48, 1), t.variante_contorno);
+    if t.piel.is_none() {
+        l.rellenar(Rect::new(24, y, ANCHO_L - 48, 1), t.variante_contorno);
+    }
     fuente.dibujar(&mut l, 24, y + 31, tr(27, "Arrows: choose · Enter: open · Esc: close"), 12, t.sobre_variante_superficie);
     let cuenta = match lista.vistos.len() {
         1 => String::from(tr(22, "1 program")),
@@ -1550,6 +1575,10 @@ fn hasta_el_minuto() -> u64 {
 struct Barras {
     salidas: Vec<Salida>,
     inst: Vec<Inst>,
+    /// Por qué hueco se empieza a buscar sitio para una barra nueva: el siguiente al último que se dio. Así una que se
+    /// rehace (S50: al llegar el tema) no estrena los objetos de la que se acaba de quitar, a los que aún le puede
+    /// venir de camino un `configure`.
+    hueco: usize,
     /// La vez de la configuración que se leyó.
     vez: u32,
     /// Ya se dijo dónde están los botones (para las pruebas: una vez).
@@ -1594,7 +1623,8 @@ fn reconciliar(c: &mut Cliente, b: &Barra, bs: &mut Barras) {
         if bs.inst.iter().any(|i| i.barra == id && i.salida == s.global) {
             continue;
         }
-        let Some(slot) = (0..MAX_INST).find(|n| !bs.inst.iter().any(|i| i.slot == *n)) else { break };
+        let Some(slot) = (0..MAX_INST).map(|n| (bs.hueco + n) % MAX_INST).find(|n| !bs.inst.iter().any(|i| i.slot == *n)) else { break };
+        bs.hueco = (slot + 1) % MAX_INST;
         let cb = b.cfg.barra(&id);
         let oculta = cb.is_some_and(|cb| cb.autoocultar).then_some(true);
         let retardo_us = cb.map_or(250, |cb| cb.retardo) as u64 * 1000;
@@ -1743,7 +1773,7 @@ fn principal() -> u64 {
     let mut pp = portapapeles_cliente::Portapapeles::con_base(PP_BASE);
     pp.enlazar(&mut e, &globales, REGISTRO, ASIENTO);
     // Los monitores: un `wl_output` por cada uno (su nombre dice qué barras van en él).
-    let mut bs = Barras { salidas: Vec::new(), inst: Vec::new(), vez: 0, dicho: false };
+    let mut bs = Barras { salidas: Vec::new(), inst: Vec::new(), hueco: 0, vez: 0, dicho: false };
     for g in globales.iter().filter(|g| g.1 == "wl_output").take(MAX_SALIDAS) {
         let obj = OBJ_SALIDA + bs.salidas.len() as u32;
         e.empezar(REGISTRO, wl_registry::req::BIND).uint(g.0).texto(Some("wl_output")).uint(g.2.min(4)).uint(obj).fin();
@@ -1765,7 +1795,7 @@ fn principal() -> u64 {
             zona_otra_vez = Some((dashos::ahora_us() + 2_000_000, 30));
         }
     }
-    let mut b = Barra { tema: Tema::CLARO, cfg: Config::de_serie(), d: Datos { espacio: 1, espacio_antes: 1, cambio: 1000, ..Datos::default() }, mb,
+    let mut b = Barra { tema: Tema::CLARO, cfg: Config::de_serie(), leida: Config::de_serie(), d: Datos { espacio: 1, espacio_antes: 1, cambio: 1000, ..Datos::default() }, mb,
         simbolos: Simbolos::new(),
         iconos: Default::default(),
         tareas: Vec::new(),
@@ -1844,6 +1874,7 @@ fn principal() -> u64 {
         alto: 0,
         hoja: None,
         simbolos: Simbolos::new(),
+        objetos: Default::default(),
         por_secciones: false,
         secciones: Vec::new(),
         seccion_encima: None,
@@ -2318,6 +2349,13 @@ fn principal() -> u64 {
         match (o, orden) {
             (TEMA, dashos_tema_v1::ev::TEMA) => {
                 b.tema = Tema::del_sistema(palabra(0) | 0xff00_0000, palabra(1) != 0);
+                // S50: un tema de relieves también manda en la forma de la barra.
+                let cfg = b.leida.del_tema(b.tema.piel.is_some());
+                if cfg != b.cfg {
+                    b.cfg = cfg;
+                    poner_tareas(&mut c, &mut b);
+                    reconciliar(&mut c, &b, &mut bs);
+                }
                 pintar_todas(&mut c, &b, &mut bs, &mut fuente, &mut medio);
                 // Ajustes en texto: el tema cambia en marcha (lo pone el centro, de `ENV:Desktop/appearance`).
                 println!("  [barra] tema del sistema: {}, color {:06x}", if palabra(1) != 0 { "oscuro" } else { "claro" }, palabra(0) & 0xff_ffff);
@@ -2811,7 +2849,7 @@ fn poner_cfg(b: &mut Barra, texto: &[u8]) -> bool {
     if avisos.len() > 8 {
         println!("  [barra] {}: y {} cosas más", barra_config::FICHERO, avisos.len() - 8);
     }
-    if cfg == b.cfg {
+    if cfg == b.leida {
         return false;
     }
     let resumen: Vec<String> = cfg
@@ -2820,7 +2858,8 @@ fn poner_cfg(b: &mut Barra, texto: &[u8]) -> bool {
         .map(|cb| alloc::format!("{} {} [{} | {} | {}]", cb.id, cb.posicion.nombre(), barra_config::escribir_zona(&cb.zonas[0]), barra_config::escribir_zona(&cb.zonas[1]), barra_config::escribir_zona(&cb.zonas[2])))
         .collect();
     println!("  [barra] configuración: {}", resumen.join(", "));
-    b.cfg = cfg;
+    b.cfg = cfg.del_tema(b.tema.piel.is_some());
+    b.leida = cfg;
     poner_hora(b);
     true
 }

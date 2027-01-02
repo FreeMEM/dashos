@@ -22,6 +22,13 @@ pub const ICONO: i32 = 72;
 pub const FILA: i32 = 40;
 pub const CAB_LISTA: i32 = 36;
 const BOTON: i32 = 36;
+/// S50, con un tema de relieves: lo que se separan la lista de sitios y el contenido del marco de la ventana, el alto
+/// del pie (lo que queda libre en el disco), el de una fila de un menú y el ancho de la barra de desplazar.
+const MARGEN: i32 = 10;
+const CABEZA_DIALOGO: i32 = 32;
+const PIE: i32 = 40;
+const FILA_MENU_PIEL: i32 = 32;
+const BARRA_LADO: i32 = 16;
 const BORDE: i32 = 6;
 
 /// Lo que se ve de la barra lateral: solo si la ventana es ancha.
@@ -151,8 +158,34 @@ pub fn miniatura(l: &mut Lienzo, img: &kit::imagen::Imagen, r: Rect, t: &Tema) {
 
 // ---------------------------------------------------------------------------------------------------------------
 
-/// Un botón redondo de la barra (sin fondo; al pasar por encima, una capa).
+/// Lo elegido: redondeado, o liso y recto en un tema de relieves (S50).
+fn elegido(l: &mut Lienzo, r: Rect, radio: i32, t: &Tema) {
+    match t.piel {
+        Some(p) => p.elegido(l, r, false),
+        None => l.redondeado(r, radio, t.contenedor_secundario()),
+    }
+}
+
+/// Lo que está debajo del ratón (`fuerza`, la opacidad de la capa de Material).
+fn encima(l: &mut Lienzo, r: Rect, radio: i32, fuerza: u32, t: &Tema) {
+    match t.piel {
+        Some(p) => p.encima(l, r),
+        None => l.redondeado(r, radio, con_opacidad(t.sobre_superficie, fuerza)),
+    }
+}
+
+/// Un botón redondo de la barra (sin fondo; al pasar por encima, una capa). En un tema de relieves (S50), de los suyos.
 fn boton(sim: &mut Simbolos, l: &mut Lienzo, v: &mut Ventana, r: Rect, z: Zona, s: Simbolo, t: &Tema, activo: bool) {
+    if let Some(p) = t.piel {
+        let pulsado = v.encima == z && v.pulsado_en() == Some(z);
+        let b = r.dentro(1);
+        p.boton(l, b, false, tema::Estado { encima: v.encima == z, pulsado, desactivado: !activo, ..Default::default() });
+        simbolo(sim, l, s, b.x + b.w / 2, b.y + b.h / 2 + pulsado as i32, if activo { p.tinta_boton } else { tema::apagado(p.tinta_boton) });
+        if activo {
+            v.zonas.push((r, z));
+        }
+        return;
+    }
     if !activo {
         simbolo(sim, l, s, r.x + r.w / 2, r.y + r.h / 2, tema::apagado(t.sobre_superficie));
         return;
@@ -187,6 +220,15 @@ fn linea(l: &mut Lienzo, f: &mut Fuente, r: Rect, ln: &Linea, t: &Tema, tam: u32
     l.soltar_recorte();
 }
 
+/// Qué hay elegido y cuánto mide.
+fn texto_elegido(p: &crate::Pestana, el: &[usize]) -> String {
+    let cosas: Vec<&crate::Cosa> = el.iter().filter_map(|&i| p.cosa(i)).collect();
+    let nombres: Vec<&str> = cosas.iter().map(|c| c.e.nombre.as_str()).collect();
+    let bytes: u64 = cosas.iter().filter(|c| !c.e.cajon).map(|c| c.e.tam).sum();
+    let carpetas = cosas.iter().filter(|c| c.e.cajon).count();
+    crate::logica::texto_seleccion(&nombres, bytes, carpetas)
+}
+
 pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_us: u64) {
     let t = app.tema;
     let (w, h) = (v.w, v.h);
@@ -196,30 +238,40 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
     let lat = if con_lateral(w) { LATERAL } else { 0 };
     let (reg, med, sim, ico, linux) = (&mut app.regular, &mut app.medio, &mut app.simbolos, &mut app.iconos, &app.iconos_linux);
 
+    // S50: con un tema de relieves, el marco de DashOS, la lista de sitios y el contenido hundidos, y un pie.
+    let piel = t.piel;
+    let (margen, pie) = if piel.is_some() { (MARGEN, PIE) } else { (0, 0) };
     // --- La barra lateral ---
     if lat > 0 {
-        let fondo = t.contenedor_bajo();
-        l.rellenar(Rect::new(0, 0, lat, h), fondo);
-        v.zonas.push((Rect::new(0, 0, lat, CABECERA), Zona::Barra));
-        med.dibujar(l, 22, CABECERA / 2 + 6, tr(4, "Files"), 16, t.sobre_superficie);
+        if let Some(p) = piel {
+            p.hueco(l, Rect::new(margen, CABECERA, lat - margen, h - CABECERA - pie));
+        } else {
+            let fondo = t.contenedor_bajo();
+            l.rellenar(Rect::new(0, 0, lat, h), fondo);
+            v.zonas.push((Rect::new(0, 0, lat, CABECERA), Zona::Barra));
+            med.dibujar(l, 22, CABECERA / 2 + 6, tr(4, "Files"), 16, t.sobre_superficie);
+        }
         let mut y = CABECERA + 6;
         let lugar = v.p().lugar.clone();
         let busca = v.p().busca.is_some();
         for (i, s) in sitios(v.p().ocultos).iter().enumerate() {
             if i == 2 {
                 y += 8;
-                l.rellenar(Rect::new(16, y, lat - 32, 1), t.variante_contorno);
+                match piel {
+                    Some(p) => p.raya_menu(l, Rect::new(margen + 10, y, lat - margen - 20, 2)),
+                    None => l.rellenar(Rect::new(16, y, lat - 32, 1), t.variante_contorno),
+                }
                 y += 9;
             }
-            let r = Rect::new(10, y, lat - 20, 40);
+            let r = if piel.is_some() { Rect::new(margen + 4, y, lat - margen - 8, 40) } else { Rect::new(10, y, lat - 20, 40) };
             let actual = !busca && (lugar == s.lugar || (i != 1 && lugar.dentro_de(&s.lugar) && !lugar.dentro_de(&crate::papelera())));
             let destino = app.arrastre.as_ref().is_some_and(|a| a.sobre == v.sup && a.destino.as_ref() == Some(&s.lugar));
             if actual {
-                l.redondeado(r, 20, t.contenedor_secundario());
+                elegido(l, r, 20, &t);
             } else if destino {
                 l.redondeado(r, 20, con_opacidad(t.primario, 60));
             } else if v.encima == Zona::Lugar(i) {
-                l.redondeado(r, 20, con_opacidad(t.sobre_superficie, 20));
+                encima(l, r, 20, 20, &t);
             }
             let tinta = if actual { t.sobre_contenedor_secundario() } else { t.sobre_variante_superficie };
             let que = match s.icono {
@@ -247,8 +299,8 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
             v.zonas.push((r, Zona::Lugar(i)));
             y += 42;
         }
-        // Abajo, lo que queda libre en el disco.
-        if app.disco.0 > 0 {
+        // Abajo, lo que queda libre en el disco (con un tema de relieves, en el pie).
+        if app.disco.0 > 0 && piel.is_none() {
             let (total, libre) = app.disco;
             let y = h - 52;
             reg.dibujar(l, 22, y, &trf(160, "{} free of {}", &[&tamano(libre), &tamano(total)]), 12, t.sobre_variante_superficie);
@@ -257,37 +309,44 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
             let usado = ((total - libre.min(total)) as i64 * barra.w as i64 / total.max(1) as i64) as i32;
             l.redondeado(Rect::new(barra.x, barra.y, usado.max(4), 4), 2, t.primario);
         }
-        l.rellenar(Rect::new(lat - 1, 0, 1, h), con_opacidad(t.variante_contorno, 160));
+        if piel.is_none() {
+            l.rellenar(Rect::new(lat - 1, 0, 1, h), con_opacidad(t.variante_contorno, 160));
+        }
     }
 
     // --- La barra de arriba ---
-    let x0 = lat;
-    v.zonas.push((Rect::new(x0, 0, w - x0, CABECERA), Zona::Barra));
+    let x0 = if piel.is_some() { margen - 8 } else { lat };
+    if piel.is_none() {
+        v.zonas.push((Rect::new(x0, 0, w - x0, CABECERA), Zona::Barra));
+    }
     let cy = CABECERA / 2;
     let hay_atras = !v.p().atras.is_empty();
     let hay_adelante = !v.p().adelante.is_empty();
     boton(sim, l, v, Rect::new(x0 + 8, cy - BOTON / 2, BOTON, BOTON), Zona::Atras, Simbolo::Atras, &t, hay_atras);
     boton(sim, l, v, Rect::new(x0 + 8 + BOTON + 2, cy - BOTON / 2, BOTON, BOTON), Zona::Adelante, Simbolo::Adelante, &t, hay_adelante);
     // A la derecha: Cerrar, Maximizar, Menú, Vista, Buscar.
-    let mut xr = w - 8 - BOTON;
-    let cerrar = Rect::new(xr, cy - BOTON / 2, BOTON, BOTON);
-    if v.encima == Zona::Cerrar {
-        l.redondeado(cerrar.dentro(4), (BOTON - 8) / 2, con_opacidad(t.sobre_superficie, 40));
-    } else {
-        l.redondeado(cerrar.dentro(6), (BOTON - 12) / 2, con_opacidad(t.sobre_superficie, 18));
+    let mut xr = w - if piel.is_some() { margen } else { 8 } - BOTON;
+    // S50: con el marco de DashOS, cerrar y maximizar van en él.
+    if piel.is_none() {
+        let cerrar = Rect::new(xr, cy - BOTON / 2, BOTON, BOTON);
+        if v.encima == Zona::Cerrar {
+            l.redondeado(cerrar.dentro(4), (BOTON - 8) / 2, con_opacidad(t.sobre_superficie, 40));
+        } else {
+            l.redondeado(cerrar.dentro(6), (BOTON - 12) / 2, con_opacidad(t.sobre_superficie, 18));
+        }
+        simbolo(sim, l, Simbolo::Cerrar, cerrar.x + BOTON / 2, cy, t.sobre_superficie);
+        v.zonas.push((cerrar, Zona::Cerrar));
+        xr -= BOTON + 2;
+        let maxi = Rect::new(xr, cy - BOTON / 2, BOTON, BOTON);
+        if v.encima == Zona::Maximizar {
+            l.redondeado(maxi.dentro(4), (BOTON - 8) / 2, con_opacidad(t.sobre_superficie, 40));
+        } else {
+            l.redondeado(maxi.dentro(6), (BOTON - 12) / 2, con_opacidad(t.sobre_superficie, 18));
+        }
+        simbolo(sim, l, Simbolo::Maximizar, maxi.x + BOTON / 2, cy, t.sobre_superficie);
+        v.zonas.push((maxi, Zona::Maximizar));
+        xr -= BOTON + 14;
     }
-    simbolo(sim, l, Simbolo::Cerrar, cerrar.x + BOTON / 2, cy, t.sobre_superficie);
-    v.zonas.push((cerrar, Zona::Cerrar));
-    xr -= BOTON + 2;
-    let maxi = Rect::new(xr, cy - BOTON / 2, BOTON, BOTON);
-    if v.encima == Zona::Maximizar {
-        l.redondeado(maxi.dentro(4), (BOTON - 8) / 2, con_opacidad(t.sobre_superficie, 40));
-    } else {
-        l.redondeado(maxi.dentro(6), (BOTON - 12) / 2, con_opacidad(t.sobre_superficie, 18));
-    }
-    simbolo(sim, l, Simbolo::Maximizar, maxi.x + BOTON / 2, cy, t.sobre_superficie);
-    v.zonas.push((maxi, Zona::Maximizar));
-    xr -= BOTON + 14;
     boton(sim, l, v, Rect::new(xr, cy - BOTON / 2, BOTON, BOTON), Zona::Menu, Simbolo::Menu, &t, true);
     xr -= BOTON + 2;
     let lista = v.p().lista;
@@ -295,8 +354,17 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
     xr -= BOTON + 2;
     let buscar = Rect::new(xr, cy - BOTON / 2, BOTON, BOTON);
     if v.foco == Foco::Buscar {
-        l.redondeado(buscar, BOTON / 2, t.contenedor_secundario());
-        simbolo(sim, l, Simbolo::Buscar, buscar.x + BOTON / 2, cy, t.sobre_contenedor_secundario());
+        let tinta = match piel {
+            Some(p) => {
+                p.boton(l, buscar.dentro(1), true, tema::Estado { pulsado: true, ..Default::default() });
+                p.tinta_principal
+            }
+            None => {
+                l.redondeado(buscar, BOTON / 2, t.contenedor_secundario());
+                t.sobre_contenedor_secundario()
+            }
+        };
+        simbolo(sim, l, Simbolo::Buscar, buscar.x + BOTON / 2, cy, tinta);
         v.zonas.push((buscar, Zona::Buscar));
     } else {
         boton(sim, l, v, buscar, Zona::Buscar, Simbolo::Buscar, &t, true);
@@ -305,8 +373,13 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
     let camino = Rect::new(x0 + 8 + 2 * (BOTON + 2) + 6, cy - 18, (xr - 10 - (x0 + 8 + 2 * (BOTON + 2) + 6)).max(60), 36);
     match v.foco {
         Foco::Camino | Foco::Buscar => {
-            l.redondeado(camino, 10, t.contenedor());
-            l.borde(camino, 10, 2, t.primario);
+            match piel {
+                Some(p) => p.hueco_de(l, camino.dentro(1), p.hueco, p.seleccion),
+                None => {
+                    l.redondeado(camino, 10, t.contenedor());
+                    l.borde(camino, 10, 2, t.primario);
+                }
+            }
             let (dentro, vacio) = if v.foco == Foco::Buscar {
                 simbolo(sim, l, Simbolo::Buscar, camino.x + 20, cy, t.sobre_variante_superficie);
                 (Rect::new(camino.x + 38, camino.y, camino.w - 50, camino.h), trf(161, "Search in {}", &[&migas(&v.p().lugar).last().map_or(String::new(), |m| m.0.clone())]))
@@ -318,7 +391,10 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
             v.zonas.push((camino, Zona::Camino));
         }
         Foco::Contenido => {
-            l.redondeado(camino, 10, t.contenedor());
+            match piel {
+                Some(p) => p.hueco(l, camino.dentro(1)),
+                None => l.redondeado(camino, 10, t.contenedor()),
+            }
             v.zonas.push((camino, Zona::Camino));
             let m = migas(&v.p().lugar);
             // La primera (la raíz), con su icono; si hay más, solo el icono (como Nautilus). Las demás, las que quepan
@@ -348,7 +424,7 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
                 let ancho = anchos[i].min(camino.x + camino.w - 8 - x);
                 let r = Rect::new(x, camino.y + 4, ancho, camino.h - 8);
                 if !ultima && v.encima == Zona::Miga(i) {
-                    l.redondeado(r, 8, con_opacidad(t.sobre_superficie, 22));
+                    encima(l, r, 8, 22, &t);
                 }
                 let destino = app.arrastre.as_ref().is_some_and(|a| a.sobre == v.sup && a.destino.as_ref() == Some(&m[i].1));
                 if destino {
@@ -376,13 +452,22 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
 
     // --- Las pestañas ---
     let mut y0 = CABECERA;
+    let x0 = if piel.is_some() && lat > 0 { lat } else { x0.max(0) };
     if v.pestanas.len() > 1 {
         let n = v.pestanas.len() as i32;
         let ancho_t = ((w - x0 - 16 - 40) / n).min(240);
         for (i, p) in v.pestanas.iter().enumerate() {
             let r = Rect::new(x0 + 8 + i as i32 * ancho_t, y0 + 2, ancho_t - 4, PESTANAS - 8);
             let activa = i == v.activa;
-            if activa {
+            if let Some(p) = piel {
+                // Una lengüeta en relieve; la de delante, del color del contenido.
+                let (arriba, r) = (v.encima == Zona::Pestana(i), Rect::new(r.x, r.y + 2, r.w, PESTANAS - 4));
+                p.boton_esquinas(l, r, [p.radio_boton, p.radio_boton, 0, 0], false, tema::Estado { encima: arriba && !activa, ..Default::default() });
+                if activa {
+                    l.rellenar(Rect::new(r.x + 1, r.y + 3, r.w - 2, r.h - 3), p.hueco);
+                    l.rellenar(Rect::new(r.x + 1, r.y + 1, r.w - 2, 3), p.seleccion);
+                }
+            } else if activa {
                 l.redondeado(r, 10, t.contenedor_alto());
             } else if v.encima == Zona::Pestana(i) || v.encima == Zona::CerrarPestana(i) {
                 l.redondeado(r, 10, con_opacidad(t.sobre_superficie, 16));
@@ -412,7 +497,15 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
     }
 
     // --- El contenido ---
-    let area = Rect::new(x0, y0, w - x0, h - y0);
+    let area = match piel {
+        Some(p) => {
+            let x = if lat > 0 { lat + 8 } else { margen };
+            let r = Rect::new(x, y0, w - margen - x, h - y0 - pie);
+            p.hueco(l, r);
+            r.dentro(if p.bisel { 1 } else { 2 })
+        }
+        None => Rect::new(x0, y0, w - x0, h - y0),
+    };
     v.contenido = area;
     v.zonas.push((area, Zona::Fondo));
     let p_lista = v.p().lista;
@@ -421,7 +514,15 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
     if p_lista && n > 0 {
         cab = CAB_LISTA;
     }
-    let dentro = Rect::new(area.x, area.y + cab, area.w, area.h - cab);
+    let mut dentro = Rect::new(area.x, area.y + cab, area.w, area.h - cab);
+    // S50: la barra de desplazar de un tema de relieves tiene su sitio, si hace falta.
+    let alto_con = |ancho: i32| if p_lista { n as i32 * FILA + 16 } else { n.div_ceil(((ancho - 24) / CELDA_W).max(1) as usize) as i32 * CELDA_H + 24 };
+    let area = if piel.is_some() && alto_con(dentro.w) > dentro.h {
+        dentro.w -= BARRA_LADO;
+        Rect::new(area.x, area.y, area.w - BARRA_LADO, area.h)
+    } else {
+        area
+    };
     // Las columnas de la lista.
     let col_fecha = 120;
     let col_tipo = if area.w >= 620 { 150 } else { 0 };
@@ -459,7 +560,11 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
         let (orden, asc) = (p.orden, p.asc);
         let mut cabeza = |l: &mut Lienzo, f: &mut Fuente, x: i32, ancho: i32, texto: &str, o: Orden, derecha: bool, zonas: &mut Vec<(Rect, Zona)>, encima: Zona| {
             let r = Rect::new(x, area.y + 4, ancho, CAB_LISTA - 8);
-            if encima == Zona::Columna(o) {
+            if let Some(p) = piel {
+                // Una tira de botones de canto recto, de lado a lado.
+                let r = Rect::new(x, area.y, ancho, CAB_LISTA - 2);
+                p.boton_esquinas(l, r, [0; 4], false, tema::Estado { encima: encima == Zona::Columna(o), ..Default::default() });
+            } else if encima == Zona::Columna(o) {
                 l.redondeado(r, 8, con_opacidad(t.sobre_superficie, 16));
             }
             let tw = f.medir(texto, 13).ancho;
@@ -471,15 +576,21 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
             zonas.push((r, Zona::Columna(o)));
         };
         let enc = v.encima;
-        cabeza(l, med, area.x + 8, x_tam - area.x - 8, tr(163, "Name"), Orden::Nombre, false, &mut v.zonas, enc);
+        let izda = if piel.is_some() { 0 } else { 8 };
+        cabeza(l, med, area.x + izda, x_tam - area.x - izda, tr(163, "Name"), Orden::Nombre, false, &mut v.zonas, enc);
         cabeza(l, med, x_tam, col_tam, tr(164, "Size"), Orden::Tamano, true, &mut v.zonas, enc);
         if col_tipo > 0 {
             cabeza(l, med, x_tipo, col_tipo, tr(165, "Type"), Orden::Tipo, false, &mut v.zonas, enc);
         }
-        cabeza(l, med, x_fecha, col_fecha, tr(166, "Modified"), Orden::Fecha, false, &mut v.zonas, enc);
-        l.rellenar(Rect::new(area.x + 8, area.y + CAB_LISTA - 1, area.w - 16, 1), t.variante_contorno);
+        cabeza(l, med, x_fecha, col_fecha + if piel.is_some() { area.x + area.w - x_fecha - col_fecha } else { 0 }, tr(166, "Modified"), Orden::Fecha, false, &mut v.zonas, enc);
+        if piel.is_none() {
+            l.rellenar(Rect::new(area.x + 8, area.y + CAB_LISTA - 1, area.w - 16, 1), t.variante_contorno);
+        }
     }
     l.recortar(dentro);
+    if let (Some(p), false) = (piel, p_lista) {
+        p.grano(l, dentro, desplaz);
+    }
     let busca = v.p().busca.is_some();
     if n == 0 {
         let p = v.p();
@@ -518,17 +629,20 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
         let e = &cosa.e;
         let elegida = p.sel.esta(i);
         let cursor = p.anillo && p.sel.cursor == Some(i);
-        let encima = v.encima == Zona::Cosa(i);
+        let por_encima = v.encima == Zona::Cosa(i);
         let es_destino = e.cajon && destino_arrastre.as_ref() == Some(&cosa.donde.hijo(&e.nombre));
         let mini = app.miniaturas.get(&(cosa.donde.clone(), e.nombre.clone())).and_then(|m| m.as_ref());
         let info = app.iconos_amiga.de(&cosa, &p.cosas, elegida);
         if p_lista {
+            if let (Some(p), false) = (piel, elegida) {
+                p.alterna(l, r, i);
+            }
             if elegida {
-                l.redondeado(r, 10, t.contenedor_secundario());
+                elegido(l, r, 10, &t);
             } else if es_destino {
                 l.redondeado(r, 10, con_opacidad(t.primario, 60));
-            } else if encima {
-                l.redondeado(r, 10, con_opacidad(t.sobre_superficie, 16));
+            } else if por_encima {
+                encima(l, r, 10, 16, &t);
             }
             if cursor {
                 l.borde(r, 10, 2, t.primario);
@@ -564,11 +678,20 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
             let cx = r.x + r.w / 2;
             let caja = Rect::new(r.x + 4, r.y + 2, r.w - 8, r.h - 4);
             let icono_r = Rect::new(cx - ICONO / 2 - 8, r.y + 4, ICONO + 16, ICONO + 12);
-            if elegida {
-                l.redondeado(icono_r, 14, t.contenedor_secundario());
+            // S50: con el bisel duro, cada icono en su marco; el elegido, hundido y en azul.
+            if piel.is_some_and(|p| p.marco_icono(l, icono_r, elegida)) {
+                if es_destino && !elegida {
+                    l.rellenar(icono_r.dentro(1), con_opacidad(t.contenedor_primario, 120));
+                }
+            } else if elegida {
+                // S50: en un tema de relieves, el objeto se queda como es (con un velo azul) y lo elegido es su nombre.
+                match piel {
+                    Some(p) => p.encima(l, icono_r),
+                    None => l.redondeado(icono_r, 14, t.contenedor_secundario()),
+                }
             } else if es_destino {
                 l.redondeado(caja, 14, con_opacidad(t.primario, 60));
-            } else if encima {
+            } else if por_encima && piel.is_none() {
                 l.redondeado(caja, 14, con_opacidad(t.sobre_superficie, 14));
             }
             icono(ico, linux, l, cx - ICONO / 2, r.y + 10, ICONO, &Fichero::de(e, &cosa.donde).con_info(info), &t, mini);
@@ -577,8 +700,18 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
             for ln in &lineas {
                 let lw = reg.medir(ln, 13).ancho;
                 if elegida {
-                    l.redondeado(Rect::new(cx - lw / 2 - 6, base - 15, lw + 12, 20), 6, t.primario);
-                    reg.dibujar(l, cx - lw / 2, base, ln, 13, t.sobre_primario);
+                    let r = Rect::new(cx - lw / 2 - 6, base - 15, lw + 12, 20);
+                    let tinta = match piel {
+                        Some(p) => {
+                            p.elegido(l, r, false);
+                            p.sobre_seleccion
+                        }
+                        None => {
+                            l.redondeado(r, 6, t.primario);
+                            t.sobre_primario
+                        }
+                    };
+                    reg.dibujar(l, cx - lw / 2, base, ln, 13, tinta);
                 } else {
                     reg.dibujar(l, cx - lw / 2, base, ln, 13, t.sobre_superficie);
                 }
@@ -600,16 +733,61 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
     if max_desplaz > 0 {
         let alto = (dentro.h * dentro.h / alto_total).max(32);
         let y = dentro.y + (dentro.h - alto) * desplaz / max_desplaz;
-        l.redondeado(Rect::new(dentro.x + dentro.w - 9, y + 2, 5, alto - 4), 3, con_opacidad(t.sobre_superficie, 90));
+        if let Some(p) = piel {
+            l.soltar_recorte();
+            let franja = Rect::new(dentro.x + dentro.w, area.y, BARRA_LADO, area.h);
+            let alto = (franja.h * dentro.h / alto_total).max(32);
+            p.barra_de_lado(l, franja, (franja.h - alto) * desplaz / max_desplaz, alto, v.encima == Zona::Desplazar);
+            v.zonas.push((franja, Zona::Desplazar));
+            v.desplazar = (franja.h - alto, max_desplaz);
+            l.recortar(dentro);
+        } else {
+            l.redondeado(Rect::new(dentro.x + dentro.w - 9, y + 2, 5, alto - 4), 3, con_opacidad(t.sobre_superficie, 90));
+        }
     }
     l.soltar_recorte();
 
+    // --- El pie, con un tema de relieves: lo elegido o lo que queda libre, y cuánto hay usado ---
+    if let Some(p) = piel {
+        let (total, libre) = app.disco;
+        let usado = total - libre.min(total);
+        let base = h - pie / 2 + 5;
+        let mut x1 = w - margen;
+        if total > 0 {
+            let tanto = alloc::format!("{} %", (usado as u128 * 100 / total as u128) as u32);
+            let tw = reg.medir(&tanto, 13).ancho;
+            reg.dibujar(l, x1 - tw, base, &tanto, 13, t.sobre_superficie);
+            let largo = (w / 3).clamp(120, 320);
+            let b = Rect::new(x1 - reg.medir("100 %", 13).ancho - 12 - largo, h - pie / 2 - 7, largo, 14);
+            p.hueco(l, b);
+            let hecho = (usado as i64 * (b.w - 4) as i64 / total as i64) as i32;
+            l.degradado(Rect::new(b.x + 2, b.y + 2, hecho.max(2), b.h - 4), [if p.suave { 3.min(hecho / 2) } else { 0 }; 4], p.hecho);
+            x1 = b.x - 14;
+        }
+        let q = v.p();
+        let el = q.sel.elegidos();
+        let texto = if el.is_empty() {
+            trf(160, "{} free of {}", &[&tamano(libre), &tamano(total)])
+        } else {
+            texto_elegido(q, &el)
+        };
+        if total > 0 || !el.is_empty() {
+            let texto = que_quepa(reg, &texto, 13, x1 - margen - 2);
+            reg.dibujar(l, margen + 2, base, &texto, 13, t.sobre_superficie);
+        }
+    }
+
     // --- Lo que flota: trabajos, lo elegido y los avisos ---
-    let mut abajo = h - 16;
+    let mut abajo = h - 16 - pie;
     for (j, m) in app.trabajos.iter().enumerate().take(3) {
         let r = Rect::new(w - 16 - 360, abajo - 76, 360, 76);
-        l.sombra(r, 16, 3, 0, 10, 60);
-        l.redondeado(r, 16, t.contenedor_alto());
+        match piel {
+            Some(p) => p.menu(l, r),
+            None => {
+                l.sombra(r, 16, 3, 0, 10, 60);
+                l.redondeado(r, 16, t.contenedor_alto());
+            }
+        }
         let titulo = que_quepa(med, &m.titulo, 14, r.w - 80);
         med.dibujar(l, r.x + 18, r.y + 26, &titulo, 14, t.sobre_superficie);
         let sub = if m.t.preparando() {
@@ -638,12 +816,8 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
         if v.aviso.is_some() {
             abajo -= 60;
         }
-        if !el.is_empty() && app.trabajos.is_empty() {
-            let cosas: Vec<&crate::Cosa> = el.iter().filter_map(|&i| p.cosa(i)).collect();
-            let nombres: Vec<&str> = cosas.iter().map(|c| c.e.nombre.as_str()).collect();
-            let bytes: u64 = cosas.iter().filter(|c| !c.e.cajon).map(|c| c.e.tam).sum();
-            let carpetas = cosas.iter().filter(|c| c.e.cajon).count();
-            let texto = crate::logica::texto_seleccion(&nombres, bytes, carpetas);
+        if !el.is_empty() && app.trabajos.is_empty() && piel.is_none() {
+            let texto = texto_elegido(p, &el);
             let texto = que_quepa(reg, &texto, 13, (area.w - 60).max(80));
             let tw = reg.medir(&texto, 13).ancho;
             let r = Rect::new(w - 16 - tw - 28, abajo - 34, tw + 28, 34);
@@ -663,7 +837,7 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
         let texto = que_quepa(reg, &av.texto, 14, (area.w - 160).max(120));
         let tw = reg.medir(&texto, 14).ancho;
         let aw = if accion { med.medir(tr(174, "Undo"), 14).ancho + 32 } else { 0 };
-        let r = Rect::new(area.x + (area.w - tw - aw - 40) / 2, h - 16 - 48 - if app.trabajos.is_empty() { 0 } else { 84 }, tw + aw + 40, 48);
+        let r = Rect::new(area.x + (area.w - tw - aw - 40) / 2, h - 16 - pie - 48 - if app.trabajos.is_empty() { 0 } else { 84 }, tw + aw + 40, 48);
         l.sombra(r, 24, 3, 0, 10, 70);
         l.redondeado(r, 24, t.sobre_superficie);
         reg.dibujar(l, r.x + 20, r.y + 30, &texto, 14, t.superficie);
@@ -680,7 +854,7 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
     if v.p().en_papelera() && n > 0 && v.dialogo.is_none() {
         let tw = med.medir(tr(85, "Empty Trash"), 13).ancho;
         let b = Rect::new(w - 16 - tw - 32, y0 + if p_lista { CAB_LISTA + 6 } else { 8 }, tw + 32, 34);
-        let b = if p_lista { Rect::new(b.x, h - 16 - 34 - if v.p().sel.cuantos() > 0 { 42 } else { 0 }, b.w, b.h) } else { b };
+        let b = if p_lista { Rect::new(b.x, h - 16 - pie - 34 - if v.p().sel.cuantos() > 0 { 42 } else { 0 }, b.w, b.h) } else { b };
         l.sombra(b, 17, 2, 0, 6, 40);
         l.redondeado(b, 17, if v.encima == Zona::Vaciar { mezcla(t.error, 0xffff_ffff, 30) } else { t.error });
         med.dibujar(l, b.x + 16, b.y + 22, tr(85, "Empty Trash"), 13, 0xffff_ffff);
@@ -689,19 +863,36 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
 
     // --- El menú ---
     if let Some(m) = &mut v.menu {
+        // (el tema de los menús: uno puede llevarlos siempre en oscuro)
+        let t = t.de_barra();
+        let piel = t.piel;
         let ancho = 252;
-        let alto: i32 = m.opciones.len() as i32 * 40 + 12;
+        // S50: en un tema de relieves, filas más juntas y de lado a lado.
+        let (fila, aire) = if piel.is_some() { (FILA_MENU_PIEL, 4) } else { (40, 6) };
+        let alto: i32 = m.opciones.len() as i32 * fila + 2 * aire;
         let x = m.x.clamp(4, (w - ancho - 4).max(4));
         let y = if m.y + alto > h - 4 { (m.y - alto).max(4) } else { m.y };
         let r = Rect::new(x, y, ancho, alto);
-        l.sombra(r, 14, 4, 0, 12, 70);
-        l.redondeado(r, 14, t.contenedor());
-        for (i, (texto, _, activa, _)) in m.opciones.iter().enumerate() {
-            let o = Rect::new(x + 6, y + 6 + i as i32 * 40, ancho - 12, 40);
-            if *activa && v.encima == Zona::Opcion(i) {
-                l.redondeado(o, 10, con_opacidad(t.sobre_superficie, 22));
+        match piel {
+            Some(p) => p.menu(l, r),
+            None => {
+                l.sombra(r, 14, 4, 0, 12, 70);
+                l.redondeado(r, 14, t.contenedor());
             }
-            reg.dibujar(l, o.x + 14, o.y + 25, texto, 14, if *activa { t.sobre_superficie } else { tema::apagado(t.sobre_superficie) });
+        }
+        for (i, (texto, _, activa, _)) in m.opciones.iter().enumerate() {
+            let o = Rect::new(x + aire, y + aire + i as i32 * fila, ancho - 2 * aire, fila);
+            let mut tinta = if *activa { t.sobre_superficie } else { tema::apagado(t.sobre_superficie) };
+            if *activa && v.encima == Zona::Opcion(i) {
+                match piel {
+                    Some(p) => {
+                        p.elegido(l, o, false);
+                        tinta = p.sobre_seleccion;
+                    }
+                    None => l.redondeado(o, 10, con_opacidad(t.sobre_superficie, 22)),
+                }
+            }
+            reg.dibujar(l, o.x + 14, o.y + fila / 2 + 5, texto, 14, tinta);
             if *activa {
                 v.zonas.push((o, Zona::Opcion(i)));
             }
@@ -762,14 +953,27 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
                 let campo = matches!(d, Dialogo::Nombre { .. });
                 let alto_texto = if texto.is_empty() { 0 } else { 44 };
                 let alto_filas = (filas.len().min(6) as i32) * 44 + if filas.is_empty() { 0 } else { 8 };
-                let alto = 24 + 36 + alto_texto + if campo { 92 } else { 0 } + alto_filas + 24 + 40 + 24;
+                // S50: con un tema de relieves, una ventana con su barra de título y botones más bajos.
+                let (alto_titulo, alto_boton, orilla) = if piel.is_some() { (CABEZA_DIALOGO + 6, 34, 16) } else { (60, 40, 24) };
+                let alto = alto_titulo + alto_texto + if campo { 92 } else { 0 } + alto_filas + 24 + alto_boton + orilla;
                 let r = Rect::new((w - ancho) / 2, ((h - alto) / 2).max(8), ancho, alto);
-                l.sombra(r, kit::tema::RADIO_DIALOGO, 6, 0, 18, 90);
-                l.redondeado(r, kit::tema::RADIO_DIALOGO, t.contenedor_alto());
-                let mut y = r.y + 24;
-                let tt = que_quepa(reg, &titulo, 22, r.w - 48);
-                reg.dibujar(l, r.x + 24, y + 26, &tt, 22, t.sobre_superficie);
-                y += 36;
+                if let Some(p) = piel {
+                    l.sombra(r, 8, 6, 0, 18, 90);
+                    l.redondeado_esquinas(r, [8, 8, 2, 2], p.linea);
+                    let cabeza = Rect::new(r.x, r.y, r.w, CABEZA_DIALOGO);
+                    l.rellenar(Rect::new(r.x + 1, r.y + CABEZA_DIALOGO, r.w - 2, r.h - CABEZA_DIALOGO - 1), t.superficie);
+                    p.barra_titulo(l, cabeza, 8, true);
+                    let tt = que_quepa(med, &titulo, 14, r.w - 28);
+                    let activo = p.titulo(true);
+                    med.dibujar(l, r.x + 14, r.y + 22, &tt, 14, activo.sombra);
+                    med.dibujar(l, r.x + 14, r.y + 21, &tt, 14, activo.tinta);
+                } else {
+                    l.sombra(r, kit::tema::RADIO_DIALOGO, 6, 0, 18, 90);
+                    l.redondeado(r, kit::tema::RADIO_DIALOGO, t.contenedor_alto());
+                    let tt = que_quepa(reg, &titulo, 22, r.w - 48);
+                    reg.dibujar(l, r.x + 24, r.y + 24 + 26, &tt, 22, t.sobre_superficie);
+                }
+                let mut y = r.y + alto_titulo;
                 if !texto.is_empty() {
                     let tx = que_quepa(reg, &texto, 14, r.w - 48);
                     reg.dibujar(l, r.x + 24, y + 26, &tx, 14, t.sobre_variante_superficie);
@@ -780,13 +984,21 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
                     y += 10;
                     let c = Rect::new(r.x + 24, y, r.w - 48, 52);
                     let color_borde = if error.is_some() { t.error } else { t.primario };
-                    l.borde(c, 6, 2, color_borde);
                     let etiqueta = tr(163, "Name");
-                    let ew = reg.medir(etiqueta, 12).ancho;
-                    l.rellenar(Rect::new(c.x + 10, c.y - 2, ew + 8, 4), t.contenedor_alto());
-                    reg.dibujar(l, c.x + 14, c.y + 4, etiqueta, 12, color_borde);
                     let ln = ln.clone();
-                    linea(l, reg, Rect::new(c.x + 16, c.y + 4, c.w - 32, c.h - 8), &ln, &t, 16, true, "");
+                    if let Some(p) = piel {
+                        // La etiqueta encima y el campo hundido.
+                        reg.dibujar(l, c.x, c.y + 8, etiqueta, 13, t.sobre_superficie);
+                        let hueco = Rect::new(c.x, c.y + 16, c.w, 36);
+                        p.hueco_de(l, hueco, p.hueco, if error.is_some() { t.error } else { p.seleccion });
+                        linea(l, reg, Rect::new(hueco.x + 10, hueco.y + 2, hueco.w - 20, hueco.h - 4), &ln, &t, 14, true, "");
+                    } else {
+                        l.borde(c, 6, 2, color_borde);
+                        let ew = reg.medir(etiqueta, 12).ancho;
+                        l.rellenar(Rect::new(c.x + 10, c.y - 2, ew + 8, 4), t.contenedor_alto());
+                        reg.dibujar(l, c.x + 14, c.y + 4, etiqueta, 12, color_borde);
+                        linea(l, reg, Rect::new(c.x + 16, c.y + 4, c.w - 32, c.h - 8), &ln, &t, 16, true, "");
+                    }
                     v.zonas.push((c, Zona::CampoDialogo));
                     y += 58;
                     if let Some(e) = error {
@@ -797,14 +1009,15 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
                 if let Dialogo::AbrirCon { programas, elegido, .. } = d {
                     for (i, p) in programas.iter().take(6).enumerate() {
                         let f = Rect::new(r.x + 16, y + i as i32 * 44, r.w - 32, 44);
-                        if *elegido == Some(i) {
-                            l.redondeado(f, 12, t.contenedor_secundario());
+                        let puesto = *elegido == Some(i);
+                        if puesto {
+                            self::elegido(l, f, 12, &t);
                         } else if v.encima == Zona::FilaDialogo(i) {
-                            l.redondeado(f, 12, con_opacidad(t.sobre_superficie, 16));
+                            encima(l, f, 12, 16, &t);
                         }
                         let e = Entrada { nombre: p.clone(), cajon: false, tam: 0, fecha: 0, modo: 0o755, bits: 0 };
                         icono(ico, linux, l, f.x + 10, f.y + 8, 28, &Fichero::de(&e, &crate::Lugar::raiz(crate::RAIZ_SISTEMA)), &t, None);
-                        reg.dibujar(l, f.x + 50, f.y + 28, p, 14, t.sobre_superficie);
+                        reg.dibujar(l, f.x + 50, f.y + 28, p, 14, if puesto && piel.is_some() { t.sobre_contenedor_secundario() } else { t.sobre_superficie });
                         v.zonas.push((f, Zona::FilaDialogo(i)));
                     }
                     if programas.is_empty() {
@@ -814,13 +1027,24 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
                 }
                 // Los botones, a la derecha: Cancelar (de texto) y el de hacer (lleno; rojo si borra).
                 let _ = y;
-                let by = r.y + r.h - 24 - 40;
+                let by = r.y + r.h - orilla - alto_boton;
                 let mut bx = r.x + r.w - 24;
                 for (i, b) in botones.iter().enumerate().rev() {
-                    let bw = med.medir(b, 14).ancho + 48;
+                    let tw = med.medir(b, 14).ancho;
+                    let bw = tw + if piel.is_some() { 36 } else { 48 };
                     bx -= bw;
-                    let br = Rect::new(bx, by, bw, 40);
+                    let br = Rect::new(bx, by, bw, alto_boton);
                     let peligro = i == 1 && matches!(d, Dialogo::Confirmar { .. });
+                    if let Some(p) = piel {
+                        let e = tema::Estado { encima: v.encima == Zona::BotonDialogo(i), ..Default::default() };
+                        p.boton(l, br, i == 1, e);
+                        let f = if i == 1 { &mut *med } else { &mut *reg };
+                        let tw = f.medir(b, 14).ancho;
+                        f.dibujar(l, bx + (bw - tw) / 2, by + alto_boton / 2 + 5, b, 14, if i == 1 { p.tinta_principal } else { p.tinta_boton });
+                        v.zonas.push((br, Zona::BotonDialogo(i)));
+                        bx -= 8;
+                        continue;
+                    }
                     if i == 1 {
                         let fondo = if peligro { t.error } else { t.primario };
                         l.redondeado(br, 20, if v.encima == Zona::BotonDialogo(i) { mezcla(fondo, 0xffff_ffff, 30) } else { fondo });
@@ -856,7 +1080,7 @@ pub fn pintar(l: &mut Lienzo, v: &mut Ventana, app: &mut App, ahora: u64, ahora_
     }
 
     // --- Los bordes para cambiar el tamaño y las esquinas ---
-    if !v.maximizada {
+    if !v.maximizada && piel.is_none() {
         let b = BORDE;
         v.zonas.push((Rect::new(0, 0, w, b), Zona::Borde(1)));
         v.zonas.push((Rect::new(0, h - b, w, b), Zona::Borde(2)));
